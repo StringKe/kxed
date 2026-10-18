@@ -88,7 +88,11 @@ fn respond(
         Requested::Part(range) => {
             let span = format!("{}-{}/{size}", range.start, range.end - 1);
             let length = range.end - range.start;
-            let mut response = streamed(reader.within(range), StatusCode::PARTIAL_CONTENT, length)?;
+            let mut response = streamed(
+                reader.with_range(range),
+                StatusCode::PARTIAL_CONTENT,
+                length,
+            )?;
             response
                 .headers_mut()
                 .insert(header::CONTENT_RANGE, content_range(span));

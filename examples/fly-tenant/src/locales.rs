@@ -52,8 +52,7 @@ fn order_messages_exist_in_both_languages() {
     let english = message_keys(EN_FTL);
     assert!(english.len() > 15, "{}", english.len());
     assert_eq!(english, message_keys(ZH_CN_FTL));
-    let bare = |tag: &str| Language::new(Locale::parse(tag).unwrap(), None);
-    let zh = bare("zh-CN");
+    let zh = Language::parse("zh-CN").unwrap();
     for key in &english {
         assert_ne!(
             MESSAGES.text(&zh, key),
@@ -62,5 +61,8 @@ fn order_messages_exist_in_both_languages() {
         );
     }
     assert_eq!(MESSAGES.text(&zh, "order-label"), "订单");
-    assert_eq!(MESSAGES.text(&bare("fr"), "order-label"), "Order");
+    assert_eq!(
+        MESSAGES.text(&Language::parse("fr").unwrap(), "order-label"),
+        "Order"
+    );
 }

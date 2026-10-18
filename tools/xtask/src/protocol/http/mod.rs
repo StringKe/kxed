@@ -8,7 +8,7 @@ use std::io::{Read, Write};
 use std::net::TcpStream;
 use std::time::Duration;
 
-pub(crate) use local::request_within;
+pub(crate) use local::request_for;
 pub use metrics::check_cron;
 pub(crate) use response::parse;
 pub use response::Response;

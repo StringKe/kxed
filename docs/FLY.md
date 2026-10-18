@@ -53,7 +53,7 @@ Fly 的 `ADMIN_STYLE` 只作用于 `.kxed-fly` 范围，遵守 [Fly 设计规范
 
 Fly 自带 `en` 与 `zh-CN` 目录，key 以 `fly-` 开头，与 `sdui-*`、`livecell-*` 走同一种查找顺序：先查应用目录里 page locale 这一种语言的同名 key，再查内置目录，最后回到英文，规则见 [Livecell 内置提示的文案](LIVECELL.md#内置提示的文案)。可协商的语言与默认语言只在 `livecell.i18n.supported` 与 `livecell.i18n.default_locale` 声明（见 [Livecell 界面语言](LIVECELL.md#界面语言)），Panel 不另列一份。内置目录不覆盖的语言要在应用 FTL 里补齐全部 `sdui-*`、`fly-*` 与 `livecell-*` 文案，没写的项回到英文；应用 FTL 也可以为 en 与 zh-CN 写同名 key 替换内置文案。
 
-应用文案只有一种接线：FTL 编进一份 `static MESSAGES: LazyLock<Builtin>`（`Builtin::new(&[(locale, FTL), ..])`，源表之间重复定义同一个 key 时返回 `I18nError::Duplicate`），在 `main` 里交给 `LivecellPlugin::new().with_messages(&MESSAGES)?`。它在预装 SDUI 与 Fly 内置 `en`、`zh-CN` 文案的目录（`kxed_livecell_fly::i18n::catalog_builder()`）上加入应用的源表，应用条目替换同一语言里同名的内置条目；不需要 Panel 实例，Panel 要连库才能构造、在 `FlyAccountPlugin::seaorm(..).panels(..)` 的回调里注册时，`LivecellPlugin` 照样在 `main` 里直接注册，预检才能判定语言清单。`livecell.i18n.supported` 里任一语言不在目录里时启动失败，注册了 `LivecellPlugin` 实例时预检同样失败，目录里有而配置没列的语言不参与协商。
+应用文案只有一种接线：FTL 编进一份 `static MESSAGES: LazyLock<Builtin>`（`Builtin::new(&[(locale, FTL), ..])`，源表之间重复定义同一个 key 时返回 `I18nError::Duplicate`），在 `main` 里交给 `LivecellPlugin::new().with_messages(&MESSAGES)?`。它在预装 SDUI 与 Fly 内置 `en`、`zh-CN` 文案的目录（`kxed_livecell_fly::i18n::catalog_builder()`）上加入应用的源表，应用条目替换同一语言里同名的内置条目；不需要 Panel 实例，Panel 要连库才能构造、在 `FlyAccountPlugin::seaorm(..).with_panels(..)` 的回调里注册时，`LivecellPlugin` 照样在 `main` 里直接注册，预检才能判定语言清单。`livecell.i18n.supported` 里任一语言不在目录里时启动失败，注册了 `LivecellPlugin` 实例时预检同样失败，目录里有而配置没列的语言不参与协商。
 
 Fly 页面在 render、mount 与事件里取文案都直接传所在的 ctx（`PageLanguage`），新建、编辑与动作表单提交后的字段错误也按页面语言与应用目录取，应用改写的 `sdui-rule-*` 在这里生效；`title`、`heading` 要用的文案在 mount 里按 `MountCtx::language()` 存下，规则见 [SDUI 界面语言](SDUI.md#界面语言)。
 
@@ -75,7 +75,7 @@ Fly 自己产生的 `ResourceError`（`ResourceAccess::require` 的权限拒绝�
 
 <!-- 不编译：main 里的接线片段，完整可运行的版本是 examples/fly-tenant/src/main.rs -->
 ```rust,ignore
-let accounts = FlyAccountPlugin::seaorm("/account", "/t/{tenant}/orders")?.panels(move |ready| {
+let accounts = FlyAccountPlugin::seaorm("/account", "/t/{tenant}/orders")?.with_panels(move |ready| {
     let orders = Orders::new(ready.connection(), ready.accounts())?;
     Panel::new("admin", "/t/{tenant}", ready.accounts())
         .tenant_parameter("tenant")
@@ -91,7 +91,7 @@ App::new()
 
 它返回组合 plugin `FlyDatabaseAccountPlugin`，依赖 `SeaOrmPlugin`：`livecell-fly-seaorm` 单独不导出 `kxed::plugins::seaorm`，经 facade 还要开任一 `seaorm-*`，没注册 `SeaOrmPlugin` 时预检与启动都报出这两个 feature。start 时用 `SeaOrmPlugin` 发布的连接、`fly.accounts.totp_key` 与 `fly.accounts.totp_issuer` 构造 `SeaOrmAccountService`，账户表的迁移由应用并进自己的 `Migrator`（见[参考实现 SeaOrmAccountService](#参考实现-seaormaccountservice)）。`totp_key` 不写时从 `app.key` 按用途 `fly totp` 派生并随 `app.previous_keys` 轮换；显式值的旧值写 `fly.accounts.previous_totp_keys`。旧 key 加密的 TOTP 密钥在本人下一次通过两步验证时按当前 key 重新加密写回；删掉旧 key 之前由运维运行 `fly totp rekey` 批量重新加密，步骤见 [账户运维命令](#账户运维命令)。`totp_key` 与 `app.key` 都没配，或取值不是 64 个十六进制字符时，预检与启动给出同一条报错，报错不回显取值。
 
-`panels` 的回调在服务进程与每条启动档命令的 start 里执行一次，参数 `FlyPanels` 的 `accounts()` 是账户句柄（`Arc<FlyAccounts>`，交给 `Panel::new` 的 access 参数与业务 service），`connection()` 是 `SeaOrmPlugin` 的连接池。回调返回错误时启动失败，已启动的 Session、Auth 与账户路由按回滚收尾。离线命令不执行 start，`./app routes` 列出九条账户路由，不列出回调里注册的 Panel 页面。
+`with_panels` 的回调在服务进程与每条启动档命令的 start 里执行一次，参数 `FlyPanels` 的 `accounts()` 是账户句柄（`Arc<FlyAccounts>`，交给 `Panel::new` 的 access 参数与业务 service），`connection()` 是 `SeaOrmPlugin` 的连接池。回调返回错误时启动失败，已启动的 Session、Auth 与账户路由按回滚收尾。离线命令不执行 start，`./app routes` 列出九条账户路由，不列出回调里注册的 Panel 页面。
 
 start 时在 `SeaOrmPlugin` 的库上建认证记录（`kxed_auth_subjects`、`kxed_auth_records`）与 session（`kxed_session_records`）三张表，审计 id 列按 `audit.actor_id_type`，认证记录的 namespace 是账户所属 guard 的名字。它自带数据库 session store，`session.backend` 不写或写 `database`，写 `memory` 或 `redis` 时预检与启动都报错。
 
@@ -360,7 +360,7 @@ code 的规则：与 auth `with_accounts()` 同一种失败用 auth 的 code（`
 
 表格要排序、筛选或展示表单外的列，详情要展示表单外的字段时，分别自己实现 `table`、`record_value` 与 `infolist`。
 
-service 的二次校验失败返回 `ResourceError::invalid(message)`，用 `on_field(name)` 标出字段；按字段规则校验时写 `ResourceError::validate(&Validator::from_schema(Self::form()), data, viewer)?`，一次调用按可信 viewer 跑全部规则，不合格时返回整张错误表转成的一个 `Invalid`；service 拿不到页面语言，文案是英文，已知请求语言（API handler、导入任务）时用 `validate_localized(.., &runtime.language(locale))`，规则文案与字段名按该语言与应用目录取，与页面一致。手里已有 `Validator::run_as` 的错误表时用 `ResourceError::from_validation(errors)` 转换，空表返回 `None`。`field_errors()` 带全部字段的文案（按字段名排序），`field()` 是其中第一个。`Invalid` 是输入问题，改了输入才会成功，不可重试；新建、编辑页与动作弹窗把带字段的 `Invalid` 文案只落在该字段下方并保留输入，不再弹通知。不带字段的写入失败（`Conflict`、`Failed`、`Denied` 与不带字段的 `Invalid`）显示在提交区上方带 `role="alert"` 的常驻提示里，下次提交时清除。唯一约束冲突仍是 `Conflict`。`From<RecordError>` 把 permanent 转成 `Invalid`，`Conflict` 经 `RecordError` 往返后因此读作 `Invalid`。
+service 的二次校验失败返回 `ResourceError::invalid(message)`，用 `on_field(name)` 标出字段；按字段规则校验时写 `ResourceError::validate(&Validator::from_schema(Self::form()), data, viewer)?`，一次调用按可信 viewer 跑全部规则，不合格时返回整张错误表转成的一个 `Invalid`；service 拿不到页面语言，文案是英文，API handler 与导入任务用 `validate_localized(.., &language)`，与页面一致（`language` 见 [页面之外的界面语言](LIVECELL.md#页面之外的界面语言)）。手里已有 `Validator::run_as` 的错误表时用 `ResourceError::from_validation(errors)` 转换，空表返回 `None`。`field_errors()` 带全部字段的文案（按字段名排序），`field()` 是其中第一个。`Invalid` 是输入问题，改了输入才会成功，不可重试；新建、编辑页与动作弹窗把带字段的 `Invalid` 文案只落在该字段下方并保留输入，不再弹通知。不带字段的写入失败（`Conflict`、`Failed`、`Denied` 与不带字段的 `Invalid`）显示在提交区上方带 `role="alert"` 的常驻提示里，下次提交时清除。唯一约束冲突仍是 `Conflict`。`From<RecordError>` 把 permanent 转成 `Invalid`，`Conflict` 经 `RecordError` 往返后因此读作 `Invalid`。
 
 `ListPage`、`CreatePage`、`EditPage`、`ViewPage` 通过 `ResourceRoutes` 交换 URL 和记录 ID。记录 ID 按单个路径段转义；ID 恰为 `create` 时，`view` 把首字母写成 `%63`，详情地址因此只匹配 `{id}` 而不落到新建页，但按解码路径裁决的 `AuthPlugin` 与 `AuthorizationPlugin` 规则看到的仍是 `/base/create`。ID 不能是 `.` 或 `..`：WHATWG URL 解析把这两个段及其 `%2E` 转义形式都当作点段折叠，服务端 `canonical_path` 对点段返回 400，因此这类记录没有可用的详情与编辑地址，业务 ID 需避开这两个值。编辑与详情每次 mount 重新取数；`mount_form` 的一次性副作用只在 `MountReason::Initial` 下执行。重挂会恢复表单输入并重新取得记录。
 

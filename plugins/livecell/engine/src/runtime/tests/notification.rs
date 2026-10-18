@@ -56,11 +56,11 @@ async fn each_page_renders_notifications_in_its_own_locale() {
         .i18n(catalog, en.clone(), vec![en.clone(), zh.clone()])
         .unwrap();
     runtime.page("/notifications", || Subscribed).unwrap();
-    runtime.set_notification_renderer(crate::NotificationRenderer::localized(|_, ctx| {
+    runtime.set_notification_renderer(crate::NotificationRenderer::new_localized(|_, language| {
         Html::text(&format!(
             "lang={} {}",
-            ctx.locale().as_str(),
-            ctx.t("greeting")
+            language.locale().as_str(),
+            crate::i18n::app_text(language, "greeting", &[])
         ))
     }));
     let viewer = Viewer::authenticated("alice");

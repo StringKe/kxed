@@ -126,12 +126,13 @@ impl SeaOrmAccounts {
         self.table
             .crypto
             .encrypt_json(&(id, secret))
-            .map_err(|error| AuthError::unavailable_by(UnavailableCause::Entropy, error))
+            .map_err(|error| AuthError::unavailable_detailed(UnavailableCause::Entropy, error))
     }
 
     pub(crate) fn open(&self, id: i64, sealed: &str) -> Result<String, AuthError> {
-        opened_by(&self.table.crypto, id, sealed)
-            .map_err(|reason| AuthError::unavailable_by(UnavailableCause::StoreCorrupt, reason))
+        opened_by(&self.table.crypto, id, sealed).map_err(|reason| {
+            AuthError::unavailable_detailed(UnavailableCause::StoreCorrupt, reason)
+        })
     }
 
     /// 已配置的 key 都解不开时为 `false`；只做判定，不计存储损坏。
@@ -169,7 +170,7 @@ impl AccountTable {
             .await
             .unwrap_or_else(|_| {
                 let detail = format!("{:?}", self.timeout);
-                Err(AuthError::unavailable_by(UnavailableCause::StoreTimeout, detail).into())
+                Err(AuthError::unavailable_detailed(UnavailableCause::StoreTimeout, detail).into())
             })
     }
 
@@ -282,7 +283,7 @@ pub(crate) fn user_id(subject: &str) -> Option<i64> {
 }
 
 pub(crate) fn unavailable(error: sea_orm::DbErr) -> AuthError {
-    AuthError::unavailable_by(UnavailableCause::StoreQuery, db_error_cause(&error))
+    AuthError::unavailable_detailed(UnavailableCause::StoreQuery, db_error_cause(&error))
 }
 
 /// 16 字节随机数的十六进制；取不到系统随机数时不签出可预测的戳。

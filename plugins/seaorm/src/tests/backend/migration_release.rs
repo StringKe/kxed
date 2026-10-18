@@ -73,7 +73,7 @@ async fn table_exists(db: &DatabaseConnection, table: &str) -> bool {
 }
 
 fn short_wait(name: &str) -> MigrationLock {
-    MigrationLock::new(name.to_owned()).wait(Duration::from_secs(1))
+    MigrationLock::new(name.to_owned()).with_wait(Duration::from_secs(1))
 }
 
 /// PostgreSQL 回滚前置 DDL，MySQL 与 TiDB 的 DDL 已隐式提交；两者的锁都在返回前释放，重跑立即成功。

@@ -40,7 +40,7 @@ async fn cron_placement_fails_closed_over_the_node_limit() {
     let peers = scheduling_peers(1..=MAX_NODES as u128);
     update_test_members(&handle, &peers);
     confirm_local_view(&handle, &peers);
-    assert!(!handle.is_within_node_limit());
+    assert!(!handle.is_under_node_limit());
 
     let (has_candidates, verdict) = cron_verdict(&handle);
     assert!(has_candidates && verdict.agreement().holds());

@@ -258,7 +258,9 @@ impl LivecellRuntime {
             assets,
             chrome,
             notices: match turn.reason {
-                MountReason::Initial => self.notice_copy(&turn.locale),
+                MountReason::Initial => {
+                    crate::NoticeCopy::resolve(&self.inner.language(turn.locale.clone()))
+                }
                 MountReason::Navigate | MountReason::Remount => crate::NoticeCopy::default(),
             },
             locale: turn.locale,

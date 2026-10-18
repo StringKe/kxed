@@ -1,4 +1,4 @@
-use crate::{Html, HtmlButton, HtmlSection, HtmlSpan, RenderCtx, ToHtml};
+use crate::{Html, HtmlButton, HtmlSection, HtmlSpan, Language, ToHtml};
 use std::sync::Arc;
 
 /// 已投递到 session 的一条通知；sdui 的 `Notification` 是构造它的 builder。
@@ -10,9 +10,8 @@ pub struct NotificationRecord {
     pub read: bool,
 }
 
-/// 通知列表的自定义渲染回调，产出替换默认样式的 `Html`；第二个参数带着通知所在 page 协商出的 locale 与应用目录。
-type NotificationRenderFn =
-    Arc<dyn Fn(&[NotificationRecord], &RenderCtx<'_>) -> Html + Send + Sync>;
+/// 通知列表的自定义渲染回调，产出替换默认样式的 `Html`；第二个参数是通知所在 page 的 `Language`。
+type NotificationRenderFn = Arc<dyn Fn(&[NotificationRecord], &Language) -> Html + Send + Sync>;
 
 #[derive(Clone)]
 pub struct NotificationRenderer(NotificationRenderFn);
@@ -25,15 +24,17 @@ impl NotificationRenderer {
         Self(Arc::new(move |notifications, _| renderer(notifications)))
     }
 
-    pub fn localized<F>(renderer: F) -> Self
+    /// 回调另外收到通知所在 page 的 `Language`，取文案时直接传它。
+    pub fn new_localized<F>(renderer: F) -> Self
     where
-        F: Fn(&[NotificationRecord], &RenderCtx<'_>) -> Html + Send + Sync + 'static,
+        F: Fn(&[NotificationRecord], &Language) -> Html + Send + Sync + 'static,
     {
         Self(Arc::new(renderer))
     }
 
-    pub fn render(&self, notifications: &[NotificationRecord], ctx: &RenderCtx<'_>) -> Html {
-        (self.0)(notifications, ctx)
+    /// 脱离 runtime 直接渲染时传 `Language::default()`（英文）或 `Language::from(locale)`。
+    pub fn render(&self, notifications: &[NotificationRecord], language: &Language) -> Html {
+        (self.0)(notifications, language)
     }
 }
 
@@ -41,9 +42,9 @@ impl NotificationRenderer {
 /// 委托按最近的动作元素命中，点关闭键不会同时标记已读。关闭键的可访问名按 `i18n::builtin_text` 的顺序取。
 impl Default for NotificationRenderer {
     fn default() -> Self {
-        Self::localized(|notifications, ctx| {
+        Self::new_localized(|notifications, language| {
             let close = crate::i18n::builtin_text(
-                ctx,
+                language,
                 crate::i18n::builtin(),
                 crate::i18n::NOTIFICATION_CLOSE_KEY,
                 &[],
@@ -90,10 +91,10 @@ mod tests {
         }
     }
 
-    fn render(locale: &Locale, catalog: Option<&Catalog>) -> String {
-        let ctx = RenderCtx::new("", 0).with_locale(locale, catalog);
+    fn render(tag: &str, catalog: Option<Arc<Catalog>>) -> String {
+        let language = Language::new(Locale::parse(tag).unwrap(), catalog);
         NotificationRenderer::default()
-            .render(&[record()], &ctx)
+            .render(&[record()], &language)
             .into_string()
     }
 
@@ -104,7 +105,7 @@ mod tests {
             ..record()
         };
         let html = NotificationRenderer::default()
-            .render(&[record], &RenderCtx::new("", 0))
+            .render(&[record], &Language::default())
             .into_string();
         assert!(!html.contains("x-on"), "{html}");
         assert!(html.contains("data-livecell-click=\"$notifications.read\""));
@@ -121,7 +122,7 @@ mod tests {
             ("zh-CN", "关闭通知"),
             ("ja", "Close notification"),
         ] {
-            let html = render(&Locale::parse(tag).unwrap(), None);
+            let html = render(tag, None);
             assert!(
                 html.contains(&format!("aria-label=\"{label}\"")),
                 "{tag}: {html}"
@@ -132,18 +133,20 @@ mod tests {
     /// 关闭键与 runtime 提示同一查找顺序：应用目录里 page locale 的条目优先，没写的语言仍取内置文案。
     #[test]
     fn the_application_catalog_supplies_the_close_button_label() {
-        let catalog = Catalog::builder()
-            .add_ftl("ja", "livecell-notification-close = 通知を閉じる")
-            .unwrap()
-            .add_ftl("en", "livecell-notification-close = Dismiss")
-            .unwrap()
-            .build();
+        let catalog = Arc::new(
+            Catalog::builder()
+                .add_ftl("ja", "livecell-notification-close = 通知を閉じる")
+                .unwrap()
+                .add_ftl("en", "livecell-notification-close = Dismiss")
+                .unwrap()
+                .build(),
+        );
         for (tag, label) in [
             ("ja", "通知を閉じる"),
             ("en", "Dismiss"),
             ("zh-CN", "关闭通知"),
         ] {
-            let html = render(&Locale::parse(tag).unwrap(), Some(&catalog));
+            let html = render(tag, Some(catalog.clone()));
             assert!(
                 html.contains(&format!("aria-label=\"{label}\"")),
                 "{tag}: {html}"

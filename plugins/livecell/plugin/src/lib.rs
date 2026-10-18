@@ -109,6 +109,7 @@ pub use config::{
 pub use ctx::AppCtxLivecell;
 pub use forward::{InboxFuture, LivecellForward, LivecellInbound};
 pub use live_error::live_error_of;
+pub use locale::RequestLanguage;
 pub use metrics::{idle_metrics, runtime_metrics};
 pub use notify::LivecellFanout;
 

@@ -39,7 +39,7 @@ impl TableColumn for JsonColumn {
     fn cell(&self, cell: &PreparedColumn<'_>) -> Html {
         match cell.value() {
             None | Some(serde_json::Value::Null) => Html::text(&cell.text()),
-            Some(value) => render_json(value, &self.view.localized(cell.ctx())),
+            Some(value) => render_json(value, &self.view.with_resolved_labels(cell.ctx())),
         }
     }
 }

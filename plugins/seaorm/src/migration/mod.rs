@@ -37,7 +37,7 @@ impl MigrationLock {
     }
 
     /// 取锁的等待上限。SQLite 排队写锁的上限来自连接的 `busy_timeout`，不受这个值约束。
-    pub fn wait(mut self, wait: Duration) -> Self {
+    pub fn with_wait(mut self, wait: Duration) -> Self {
         self.wait = wait;
         self
     }

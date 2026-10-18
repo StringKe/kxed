@@ -43,8 +43,8 @@ pub trait PageLanguage {
     fn catalog(&self) -> Option<&Catalog>;
 }
 
-/// ctx 之外唯一的 `PageLanguage` 值：组件在 mount 里存 `MountCtx::language()`，API handler 与命令取
-/// `LivecellRuntime::language(locale)`，两者都带应用目录；`Language::default()` 是不带应用目录的英文。
+/// ctx 之外唯一的 `PageLanguage` 值：组件在 mount 里存 `MountCtx::language()`，Task 与命令取
+/// `LivecellRuntime::language(locale)`，两者都带应用目录。不带应用目录的写 `Language::from(locale)`、`Language::parse(tag)?`，英文写 `Language::default()`。
 #[derive(Clone, Debug, Default)]
 pub struct Language {
     locale: Locale,
@@ -56,12 +56,23 @@ impl Language {
         Self { locale, catalog }
     }
 
+    /// 解析 BCP 47 标签，不带应用目录，规则同 `Locale::parse`。
+    pub fn parse(tag: &str) -> Result<Self, I18nError> {
+        Locale::parse(tag).map(Self::from)
+    }
+
     pub fn locale(&self) -> &Locale {
         &self.locale
     }
 
     pub fn catalog(&self) -> Option<&Catalog> {
         self.catalog.as_deref()
+    }
+}
+
+impl From<Locale> for Language {
+    fn from(locale: Locale) -> Self {
+        Self::new(locale, None)
     }
 }
 

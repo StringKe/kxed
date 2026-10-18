@@ -231,7 +231,7 @@ impl LivecellRuntime {
             let load = || component.schema_state();
             let base =
                 crate::store::CollectionBase::lazy(&load).with_collections(&page.collections);
-            match crate::store::apply_field_operation_within(
+            match crate::store::apply_field_operation_capped(
                 std::sync::Arc::make_mut(&mut page.field_store),
                 &mut page.store_bytes,
                 self.inner.config.max_field_store_bytes,

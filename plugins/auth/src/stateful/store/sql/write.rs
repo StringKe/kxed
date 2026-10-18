@@ -104,7 +104,10 @@ impl SqlAuthStore {
             .await
             .map_err(unavailable)?
             .ok_or_else(|| {
-                AuthError::unavailable_by(UnavailableCause::StoreQuery, "count returned no row")
+                AuthError::unavailable_detailed(
+                    UnavailableCause::StoreQuery,
+                    "count returned no row",
+                )
             })?
             .try_get("", "count")
             .map_err(unavailable)?;

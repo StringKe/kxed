@@ -346,7 +346,7 @@ plugin 所有的后台任务每个 `cleanup_interval` 分批删除过期认证�
 
 `AuthError::Unavailable` 对外只表现为 `503` 与 `Unavailable`。认证层、授权层与 session 层的存储不可用 `503` 都带 `Retry-After: 1`，客户端与负载均衡据此短暂退避，不在存储故障期间立即重试放大负载。
 
-产生它的唯一入口是 `AuthError::unavailable(cause)` 与 `AuthError::unavailable_by(cause, detail)`。每次调用都把进程内计数 `kxed_auth_unavailable_total{reason}` 加 1（`UnavailableCause::count()` 读取），并以 warn 写 `authentication unavailable` 日志，字段 `reason` 取闭集 `UnavailableCause`，`detail` 只放错误文本或 guard 名，不放记录内容与凭据。
+产生它的唯一入口是 `AuthError::unavailable(cause)` 与 `AuthError::unavailable_detailed(cause, detail)`。每次调用都把进程内计数 `kxed_auth_unavailable_total{reason}` 加 1（`UnavailableCause::count()` 读取），并以 warn 写 `authentication unavailable` 日志，字段 `reason` 取闭集 `UnavailableCause`，`detail` 只放错误文本或 guard 名，不放记录内容与凭据。
 
 `SqlAuthStore` 的数据库错误按 kxed-core `ErrorCause` 只写类别与错误码，`detail` 是 `<kind>` 或 `<kind> code=<code>`（例如 `database code=1`）。类别取 `pool_timeout`、`pool_closed`、`database`、`io`、`tls`、`configuration`、`protocol`、`worker_crashed`、`internal`、`driver`、`other`；code 是数据库返回的 SQLSTATE 或 SQLite 结果码，`io` 类别下是 IO 错误的 `ErrorKind`。不写驱动错误原文：原文可能带出 SQL 片段、约束冲突的键值与连接地址。续期失败日志的 `detail` 同样只写类别与错误码。旧词表见 [database-log-kinds](UPGRADING.md#database-log-kinds)。
 

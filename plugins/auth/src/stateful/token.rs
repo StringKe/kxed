@@ -30,7 +30,7 @@ impl AuthSessions {
         }
         let mut secret = [0_u8; 32];
         getrandom::fill(&mut secret)
-            .map_err(|error| AuthError::unavailable_by(UnavailableCause::Entropy, error))?;
+            .map_err(|error| AuthError::unavailable_detailed(UnavailableCause::Entropy, error))?;
         let token = format!(
             "{PREFIX}{}_{}.{}",
             self.guard,
@@ -88,7 +88,7 @@ impl AuthSessions {
 pub(super) fn random_id() -> Result<String, AuthError> {
     let mut bytes = [0_u8; 16];
     getrandom::fill(&mut bytes)
-        .map_err(|error| AuthError::unavailable_by(UnavailableCause::Entropy, error))?;
+        .map_err(|error| AuthError::unavailable_detailed(UnavailableCause::Entropy, error))?;
     Ok(const_hex::encode(bytes))
 }
 

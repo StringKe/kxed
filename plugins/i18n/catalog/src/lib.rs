@@ -108,7 +108,7 @@ impl I18n {
         &self.catalog
     }
 
-    /// 同一份目录的共享句柄：组件在 mount 时记下它，render 之外生成的文案也按应用目录取。
+    /// 同一份目录的共享句柄：Livecell runtime 用它构造 page 与 `LivecellRuntime::language` 给出的 `Language`，render 之外取的文案因此同查应用目录。
     pub fn shared_catalog(&self) -> Arc<Catalog> {
         Arc::clone(&self.catalog)
     }

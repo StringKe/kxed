@@ -254,7 +254,7 @@ pub(super) async fn begin(
 }
 
 /// sqlx 在 BEGIN 回复前被取消时不计事务深度，连接带着服务器端事务回池：MySQL 之后的读停在旧快照，写不提交。
-/// 独立任务让调用方离开后 BEGIN 仍能完成并带着许可回滚；期限见 `begin_within`。
+/// 独立任务让调用方离开后 BEGIN 仍能完成并带着许可回滚；期限见 `begin_bounded`。
 async fn begin_detached(
     database: &DatabaseConnection,
     isolation: Option<IsolationLevel>,
@@ -264,7 +264,7 @@ async fn begin_detached(
     permit: Option<OwnedSemaphorePermit>,
     cutoff: Cutoff,
 ) -> Result<SqlTransaction, TaskStoreError> {
-    let begin = begin_within(database.clone(), isolation, access, limit, deadline);
+    let begin = begin_bounded(database.clone(), isolation, access, limit, deadline);
     let begun = async move {
         begin.await.map(|transaction| SqlTransaction {
             transaction: Some(transaction),
@@ -281,7 +281,7 @@ async fn begin_detached(
 
 /// `limit` 只给回池时会关掉这类连接的自建池：黑洞连接上的 BEGIN 在期限后交还名额，调用方放弃后也不再占着 sqlx 的公平队列。
 /// 注入池回池时没有同样的清理，截断 BEGIN 会让连接带着事务回池，只能等它完成，调用方期限在这里不生效。
-async fn begin_within(
+async fn begin_bounded(
     database: DatabaseConnection,
     isolation: Option<IsolationLevel>,
     access: Option<AccessMode>,

@@ -82,8 +82,9 @@ impl TwoFactorAccounts for SeaOrmAccounts {
         let Some(sealed) = user.totp_secret else {
             return Ok(None);
         };
-        let secret = TotpSecret::from_base32(&self.open(user.id, &sealed)?)
-            .map_err(|error| AuthError::unavailable_by(UnavailableCause::StoreCorrupt, error))?;
+        let secret = TotpSecret::from_base32(&self.open(user.id, &sealed)?).map_err(|error| {
+            AuthError::unavailable_detailed(UnavailableCause::StoreCorrupt, error)
+        })?;
         Ok(Some(StoredTotp {
             secret,
             last_step: Some(user.totp_last_step),

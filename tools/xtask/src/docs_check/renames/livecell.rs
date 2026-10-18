@@ -154,4 +154,10 @@ pub(super) const RENAMES: &[(&str, &str, &str)] = &[
     ("Code::language", "Code::syntax", "livecell-language-carrier"),
     ("ViewerProfile::tenants", "ViewerProfile::menu_tenants", "login-page-intended"),
     ("fly-account-tenant-search", "fly-account-tenant-name-or-id", "login-page-intended"),
+    ("NotificationRenderer::localized", "NotificationRenderer::new_localized", "livecell-request-language"),
+    ("NotificationTheme::render_in", "NotificationTheme::render_localized", "livecell-request-language"),
+    ("ClosureCtx::localized", "ClosureCtx::with_page_language", "livecell-request-language"),
+    ("LivecellRuntime::notice_copy", "NoticeCopy::resolve(&runtime.language(locale))", "livecell-request-language"),
+    (".notice_copy(", "NoticeCopy::resolve(&runtime.language(locale))", "livecell-request-language"),
+    ("FlyDatabaseAccountPlugin::panels", "FlyDatabaseAccountPlugin::with_panels", "builder-and-error-names"),
 ];

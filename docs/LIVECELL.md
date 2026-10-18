@@ -196,11 +196,31 @@ Modal、Drawer 与通知要同时动遮罩和面板，或要按书写方向换�
 
 每个来源独立判定，解析失败或不在集合里就落到下一个来源。协商发生在 mount 之前，`ViewerProfile` 这时还没取到，所以账户里保存的语言不参与协商，语言跟着浏览器上的 `kxed_locale` cookie 走。用户在界面上切换语言时，`$kxed.setLocale(tag)` 经 `POST {endpoint}/locale` 写这个 cookie。Fly 的内置登录不保存、也不下发账户语言，换一台设备登录时按 `Accept-Language` 协商。应用自己保存账户语言、要它跨设备生效时，在自建登录路由的成功响应里多加一个 `Set-Cookie` 头，值是 `locale_set_cookie(&locale, secure)` 的返回值；facade 里这个函数在 `kxed::plugins::i18n::locale_set_cookie`（要开 `i18n` feature），只开 `livecell` 时直接依赖 `kxed-livecell`，路径是 `kxed_livecell::i18n::locale_set_cookie`。首屏 `<html lang>` 写协商结果。N>1 时由接入进程协商、随转发帧带给 owner，owner 只按本机集合复核，不在集合里时回到默认语言。
 
-render 用 `RenderCtx::t(key)` 与 `t_with(key, args)` 同步取文案。page 的语言与应用目录由 trait `kxed_livecell::PageLanguage` 给出：`RenderCtx`、`MountCtx`、`EventCtx` 与 `QueryCtx` 都实现它（`locale()` 与 `catalog()`，`catalog()` 都返回 `Option<&Catalog>`），取文案的方法都只收 `&impl PageLanguage`，直接把 ctx 传进去。ctx 之外只有一种值 `Language`：`title`、`heading` 这类没有 ctx 的同步方法要取文案时，组件在 mount 里存一份 `MountCtx::language()`；API handler、命令与宿主自己的 HTTP 页面已知请求语言时取 `LivecellRuntime::language(locale)`，它带着与 page 相同的应用目录；`Language::default()` 是不带应用目录的英文。组件声明期就要给出的文案写 `Text::msg(key)`，render 时按 page 的 locale 解析；普通字符串原样输出。
+render 用 `RenderCtx::t(key)` 与 `t_with(key, args)` 同步取文案。page 的语言与应用目录由 trait `kxed_livecell::PageLanguage` 给出：`RenderCtx`、`MountCtx`、`EventCtx` 与 `QueryCtx` 都实现它（`locale()` 与 `catalog()`，`catalog()` 都返回 `Option<&Catalog>`），取文案的方法都只收 `&impl PageLanguage`，直接把 ctx 传进去。ctx 之外只有一种值 `Language`：`title`、`heading` 这类没有 ctx 的同步方法要取文案时，组件在 mount 里存一份 `MountCtx::language()`；页面之外的入口见下文[页面之外的界面语言](#页面之外的界面语言)。测试与不需要应用目录的地方写 `Language::from(locale)` 或 `Language::parse(tag)?`，`Language::default()` 是不带应用目录的英文。组件声明期就要给出的文案写 `Text::msg(key)`，render 时按 page 的 locale 解析；普通字符串原样输出。
 
 `ctx.t`、`Text::resolve` 与 `kxed_livecell::i18n::app_text` 只查应用目录，组件库内置 key 按下文[内置提示的文案](#内置提示的文案)的顺序取。查不到的 key 依次查 `livecell.i18n.default_locale` 与 `en` 的目录，都没有时原样返回 key，同时计入 `kxed_livecell_i18n_missing_total{locale}`，每种语言第一次缺 key 时写一条 target 为 `kxed::i18n` 的 warn；规则与普通 HTTP 相同，见 [kxed-i18n 的回退规则](../plugins/i18n/catalog/README.md#回退规则)。
 
 `POST {endpoint}/locale` 接收 `{"locale": "zh-CN"}`，只接受集合里的语言，否则回 422；请求体不是合法 JSON 时回 400 `invalid_json`，与 kxed 其他 `Json` 提取器同一形状；成功时写 `kxed_locale` cookie（`HttpOnly`、`SameSite=Lax`、一年有效，与 `kxed_livecell::i18n::locale_set_cookie` 同一写法），响应体的 `remount` 告诉浏览器原地重挂（recovery 开启）还是整页重新加载，`notices` 是新语言下[内置提示的文案](#内置提示的文案)（键为 `<组>-<项>`），原地重挂成功后浏览器把它写回 page root，与 `<html lang>` 一起换成新语言。浏览器侧入口是 `$kxed.setLocale(tag)`。SDUI 与 Fly 的内置文案与切换控件见 [SDUI 界面语言](SDUI.md#界面语言)。
+
+### 页面之外的界面语言
+
+API handler、宿主自己的 HTTP 页面、Task 与运维命令不经过 mount，取与页面同一种语言的写法只有下面两种，都带着与 page 相同的应用目录：
+
+| 入口 | 写法 |
+|---|---|
+| HTTP handler | handler 参数 `RequestLanguage`（`kxed::plugins::livecell::RequestLanguage`）：按上表的 cookie 与 `Accept-Language` 在 `livecell.i18n.supported` 里协商，它实现 `PageLanguage`，取文案时直接传 `&language`；没有安装 `LivecellPlugin` 时 500、code `state_not_registered` |
+| Task、命令与已知语言标签的入口 | `ctx.livecell()?.language(locale)`：`locale` 是提交时记下的标签解析出的 `Locale`，不在可协商集合里时与 mount 一样回到默认语言 |
+
+<!-- 不编译：handler 片段，MESSAGES 是应用的 Builtin，validator 与 viewer 来自应用 -->
+```rust,ignore
+async fn import(language: RequestLanguage, Json(data): Json<Value>) -> Result<Json<Value>, AppErr> {
+    let errors = ResourceError::validate_localized(&validator, &data, &viewer, &language);
+    let title = MESSAGES.text(&language, "import-title");
+    // ..
+}
+```
+
+协商规则由 `LivecellRuntime::negotiate_locale(LocaleInputs { cookie, viewer, accept_language })` 给出，`RequestLanguage` 与首屏都调用它；应用自己保存了账户语言时，把它作为 `viewer` 传入再交给 `runtime.language(..)`，顺序是 cookie、账户语言、`Accept-Language`。I18nPlugin 的 `RequestLocale` 按另一份清单 `i18n.supported` 与 `i18n.dir` 下的目录协商，管普通 JSON handler 的文案；同一个应用两者都用时把两份清单写成同一组语言，两边对同一个请求才会选出同一种语言，见 [kxed-plugin-i18n](../plugins/i18n/README.md)。
 
 ### 内置提示的文案
 
@@ -963,7 +983,7 @@ session push channel 的容量是 `notification_channel_capacity` 条且 `max_se
 topic 消息转换为核心可消费的结果：
 
 - `morph`：`LivecellRuntime::realtime` 接收 `Html` 并更新指定 realtime region，同时交付该 HTML 登记的动态 assets；
-- notification：先以 `kxed_livecell::NotificationRecord`（`kxed_plugin_livecell` 与 `kxed::plugins::livecell` 再导出同一类型）写入 session mailbox，由可替换的 Rust `NotificationRenderer` 以 `&[NotificationRecord]` 生成 `Html`（`NotificationRenderer::localized` 的回调另外收到 `RenderCtx`，带着目标 page 在 mount 时协商出的 locale 与应用目录，`NotificationRenderer::new` 的回调不关心语言；默认 renderer 的条目根元素写 `data-livecell-click="$notifications.read"`，关闭键写 `data-livecell-click="$notifications.close"`，两者都带 `data-livecell-params='[{"id":"..."}]'`，不用 Alpine 表达式），`LivecellFanout::notify` 返回写入的 `NotificationRecord`；SDUI 的 `Notification` 是另一个类型，是构造富通知的 builder，再把 markup 和动态 assets 作为一次 `morph` delivery 投递；renderer 只在该 session 自己的通知锁内运行，同一 session 的通知按提交顺序投递，慢 renderer 不阻塞其他 session 的 connect、通知与推送；
+- notification：先以 `kxed_livecell::NotificationRecord`（`kxed_plugin_livecell` 与 `kxed::plugins::livecell` 再导出同一类型）写入 session mailbox，由可替换的 Rust `NotificationRenderer` 以 `&[NotificationRecord]` 生成 `Html`（`NotificationRenderer::new_localized` 的回调另外收到目标 page 的 `Language`，带着 mount 时协商出的 locale 与应用目录，`NotificationRenderer::new` 的回调不关心语言；默认 renderer 的条目根元素写 `data-livecell-click="$notifications.read"`，关闭键写 `data-livecell-click="$notifications.close"`，两者都带 `data-livecell-params='[{"id":"..."}]'`，不用 Alpine 表达式），`LivecellFanout::notify` 返回写入的 `NotificationRecord`；SDUI 的 `Notification` 是另一个类型，是构造富通知的 builder，再把 markup 和动态 assets 作为一次 `morph` delivery 投递；renderer 只在该 session 自己的通知锁内运行，同一 session 的通知按提交顺序投递，慢 renderer 不阻塞其他 session 的 connect、通知与推送；
 - `event`：向 Alpine/browser 派发受限 client event。
 
 `LivecellRuntime::publish(topic, name, payload)` 发的是消息而不是渲染好的 HTML：每个订阅该 topic 的 page 在自己的页锁内、以 mount 时的 viewer 执行 `LiveComponent::info(&TopicMessage, &mut EventCtx)`，再按 `EventCtx` 的结论整页渲染（默认）、`patch` 局部更新或 `skip_render`，结果只经该 page 的 WebSocket 送达。`TopicMessage` 带 `topic`、`name` 与 JSON `payload`，`is(name)` 判断消息名，`decode::<T>()` 取回发布方的类型。

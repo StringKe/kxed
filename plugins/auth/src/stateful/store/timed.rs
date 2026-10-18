@@ -67,7 +67,7 @@ impl TimedAuthStore {
                     &self.timeouts.request
                 };
                 counter.fetch_add(1, Ordering::Relaxed);
-                AuthError::unavailable_by(
+                AuthError::unavailable_detailed(
                     UnavailableCause::StoreTimeout,
                     format_args!("{:?}", self.timeout),
                 )

@@ -1,5 +1,5 @@
 //! `FlyAccountPlugin::seaorm` 与 `database` 在同一个 plugin 里接好 Session 与 Auth：认证记录与 session 存进 `SeaOrmPlugin` 的库，
-//! start 时建表，各 hook 按 Session、Auth、Fly 账户、`panels` 回调的顺序转发，停机与回滚反序。
+//! start 时建表，各 hook 按 Session、Auth、Fly 账户、`with_panels` 回调的顺序转发，停机与回滚反序。
 
 use super::seaorm::{self, FlyPanels, Panels};
 use super::{FlyAccountConfig, FlyAccountPlugin, FlyAccounts};
@@ -43,7 +43,7 @@ impl FlyDatabaseAccountPlugin {
 
     /// 账户就绪后注册 Panel 与业务 Resource：回调在服务进程与启动档命令的 start 里执行一次，
     /// 拿到账户句柄与 `SeaOrmPlugin` 的连接；返回错误时启动失败并回滚。
-    pub fn panels(
+    pub fn with_panels(
         mut self,
         register: impl FnOnce(FlyPanels) -> Result<(), Box<dyn std::error::Error + Send + Sync>>
             + Send

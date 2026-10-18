@@ -71,4 +71,6 @@ pub(super) const RENAMES: &[(&str, &str, &str)] = &[
     ("AuthPlugin::redirect_guests_to", "AuthPlugin::with_login_page", "login-page-intended"),
     ("AuthGuard::redirect_guests_to", "AuthGuard::with_login_page", "login-page-intended"),
     (".redirect_guests_to(", ".with_login_page(", "login-page-intended"),
+    ("AuthError::unavailable_by", "AuthError::unavailable_detailed", "builder-and-error-names"),
+    ("unavailable_by(", "unavailable_detailed(", "builder-and-error-names"),
 ];

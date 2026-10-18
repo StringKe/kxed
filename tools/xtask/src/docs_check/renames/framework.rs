@@ -85,4 +85,5 @@ pub(super) const RENAMES: &[(&str, &str, &str)] = &[
     ("resident_hosting()", "is_resident_hosting()", "bool-method-names"),
     ("FabricHandle::in_cluster", "FabricHandle::is_in_cluster", "bool-method-names"),
     ("AppCtxFanout", "AppCtxEventFanout", "event-fanout-trait"),
+    ("is_within_node_limit", "FabricHandle::is_under_node_limit", "builder-and-error-names"),
 ];

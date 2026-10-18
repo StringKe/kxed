@@ -44,7 +44,7 @@ fn identity_paths_resolve_at_apply_time_and_components_see_positions() {
     );
 
     let mut typed = update("field:items.@7.note", json!("typed"));
-    let applied = apply_field_operation_within(&mut store, &mut used, 1 << 20, &mut typed, &base);
+    let applied = apply_field_operation_capped(&mut store, &mut used, 1 << 20, &mut typed, &base);
     assert_eq!(applied, Ok(FieldApply::Written));
     assert_eq!(typed.target, "field:items.0.note");
     let merged = merge_schema(load(), &store);
@@ -52,7 +52,7 @@ fn identity_paths_resolve_at_apply_time_and_components_see_positions() {
 
     let before = store.clone();
     let mut gone = update("field:items.@a.note", json!("lost"));
-    let applied = apply_field_operation_within(&mut store, &mut used, 1 << 20, &mut gone, &base);
+    let applied = apply_field_operation_capped(&mut store, &mut used, 1 << 20, &mut gone, &base);
     assert_eq!(applied, Ok(FieldApply::Dropped));
     assert_eq!(store, before);
 }

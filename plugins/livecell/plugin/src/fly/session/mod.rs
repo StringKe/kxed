@@ -208,7 +208,7 @@ impl AuthSessionValidator for FlyAccounts {
         };
         let viewer = crate::assembly::viewer(Some(&session.identity()?));
         let unavailable = |error: AccountError| {
-            AuthError::unavailable_by(UnavailableCause::ValidatorFailed, error)
+            AuthError::unavailable_detailed(UnavailableCause::ValidatorFailed, error)
         };
         self.service()
             .map_err(unavailable)?

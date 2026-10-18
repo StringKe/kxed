@@ -205,7 +205,7 @@ impl FabricHandle {
         candidates: usize,
         agreement: PlacementAgreement,
     ) -> Option<DegradedReason> {
-        if !self.is_within_node_limit() {
+        if !self.is_under_node_limit() {
             Some(DegradedReason::OverLimit)
         } else if self.quorum_undersized_beyond_grace() {
             Some(DegradedReason::QuorumUndersized)

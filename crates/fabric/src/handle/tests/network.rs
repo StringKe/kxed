@@ -289,7 +289,7 @@ async fn over_capacity_degrades_placement_without_closing_admission() {
     update_test_members(&handle, at_limit);
     assert_eq!(handle.chitchat_live(), MAX_NODES as u64);
     assert!(
-        handle.is_within_node_limit(),
+        handle.is_under_node_limit(),
         "恰好 MAX_NODES 个成员仍在上限内"
     );
     assert_eq!(handle.metrics().over_capacity.load(Ordering::Relaxed), 0);
@@ -301,7 +301,7 @@ async fn over_capacity_degrades_placement_without_closing_admission() {
     update_test_members(&handle, &peers);
     assert_eq!(handle.chitchat_live(), (MAX_NODES + 1) as u64);
     assert_eq!(handle.live_nodes().len(), MAX_NODES);
-    assert!(!handle.is_within_node_limit());
+    assert!(!handle.is_under_node_limit());
     assert_eq!(
         handle.metrics().over_capacity.load(Ordering::Relaxed),
         1,
@@ -316,7 +316,7 @@ async fn over_capacity_degrades_placement_without_closing_admission() {
     );
 
     update_test_members(&handle, at_limit);
-    assert!(handle.is_within_node_limit());
+    assert!(handle.is_under_node_limit());
     assert_eq!(handle.metrics().over_capacity.load(Ordering::Relaxed), 0);
     assert_ne!(
         handle.resident_hosts().degraded_reason(),

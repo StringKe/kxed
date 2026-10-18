@@ -243,7 +243,7 @@ impl AuthSessions {
     async fn is_owned_and_valid(&self, record: &StoredAuthSession) -> Result<bool, AuthError> {
         // 两个 guard 误用同一存储 namespace 时，拒绝把另一套用户体系的记录当成本 guard 的身份。
         if record.info.guard != self.guard {
-            return Err(AuthError::unavailable_by(
+            return Err(AuthError::unavailable_detailed(
                 UnavailableCause::ForeignGuard,
                 &self.guard,
             ));
@@ -265,7 +265,7 @@ impl AuthSessions {
         tokio::time::timeout(self.config.operation_timeout, check)
             .await
             .map_err(|_| {
-                AuthError::unavailable_by(UnavailableCause::ValidatorTimeout, &self.guard)
+                AuthError::unavailable_detailed(UnavailableCause::ValidatorTimeout, &self.guard)
             })?
     }
 

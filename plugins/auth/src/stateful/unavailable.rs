@@ -95,7 +95,7 @@ impl AuthError {
     }
 
     /// `detail` 进入日志，调用方只传错误文本或 guard 名，不传记录内容与凭据。
-    pub fn unavailable_by(cause: UnavailableCause, detail: impl fmt::Display) -> Self {
+    pub fn unavailable_detailed(cause: UnavailableCause, detail: impl fmt::Display) -> Self {
         report(cause, Some(&detail));
         Self::Unavailable
     }

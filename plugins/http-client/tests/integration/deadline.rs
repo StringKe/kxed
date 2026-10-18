@@ -22,7 +22,7 @@ async fn running() -> RunningPluginHarness {
         .unwrap()
 }
 
-fn within(running: &RunningPluginHarness, deadline: Instant) -> AppCtx {
+fn ctx_by(running: &RunningPluginHarness, deadline: Instant) -> AppCtx {
     AppCtx::with_request(RequestContext::with_deadline(
         "req-deadline",
         running.app_state(),
@@ -34,7 +34,7 @@ fn within(running: &RunningPluginHarness, deadline: Instant) -> AppCtx {
 async fn a_spent_deadline_sends_nothing_and_maps_to_503() {
     let mut running = running().await;
     let upstream = Upstream::answering(StatusCode::OK, "{}").await;
-    let ctx = within(&running, Instant::now());
+    let ctx = ctx_by(&running, Instant::now());
     let error = ctx
         .http()
         .unwrap()
@@ -64,7 +64,7 @@ async fn the_remaining_time_bounds_an_attempt_below_the_configured_timeout() {
         "never"
     }))
     .await;
-    let ctx = within(&running, Instant::now() + REMAINING);
+    let ctx = ctx_by(&running, Instant::now() + REMAINING);
     let call = ctx.http().unwrap().get(&format!("{silent}/rate")).send();
     let error = tokio::time::timeout(EVENT_LIMIT, call)
         .await
@@ -78,7 +78,7 @@ async fn the_remaining_time_bounds_an_attempt_below_the_configured_timeout() {
 async fn a_backoff_longer_than_the_remaining_time_stops_the_retries() {
     let mut running = running().await;
     let upstream = Upstream::answering(StatusCode::SERVICE_UNAVAILABLE, "").await;
-    let ctx = within(&running, Instant::now() + REMAINING);
+    let ctx = ctx_by(&running, Instant::now() + REMAINING);
     let response = ctx
         .http()
         .unwrap()
@@ -96,7 +96,7 @@ async fn a_backoff_longer_than_the_remaining_time_stops_the_retries() {
 async fn retries_continue_while_the_request_has_time_left() {
     let mut running = running().await;
     let upstream = Upstream::answering(StatusCode::SERVICE_UNAVAILABLE, "").await;
-    let ctx = within(&running, Instant::now() + EVENT_LIMIT);
+    let ctx = ctx_by(&running, Instant::now() + EVENT_LIMIT);
     let response = ctx
         .http()
         .unwrap()

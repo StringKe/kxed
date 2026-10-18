@@ -122,7 +122,7 @@ impl LivecellRuntime {
         let page_state = match &page {
             Some(page) => {
                 page.authorize(&message.connection, &message.csrf, viewer)?;
-                let state = self.lock_within_deadline(page, &message.page).await?;
+                let state = self.lock_bounded(page, &message.page).await?;
                 Some(state).filter(|state| !state.retired)
             }
             None => None,

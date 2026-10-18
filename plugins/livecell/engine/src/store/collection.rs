@@ -6,7 +6,7 @@ use super::identity;
 use super::merge::{base_at, indices_exist, merged_array, CollectionBase};
 use super::reference::detach;
 use super::{
-    get_path, get_path_mut, path_within_limits, write_path, FieldApply, FIELD_ADD, FIELD_APPEND,
+    get_path, get_path_mut, path_fits_limits, write_path, FieldApply, FIELD_ADD, FIELD_APPEND,
     FIELD_DATE, FIELD_DUPLICATE, FIELD_REMOVE, FIELD_REORDER, FIELD_TOGGLE,
 };
 use crate::MAX_FIELD_INDEX;
@@ -47,7 +47,7 @@ pub(super) fn apply_collection(
     meter: &mut Meter<'_>,
 ) -> Result<FieldApply, FieldLimit> {
     let segments: Vec<&str> = name.split('.').collect();
-    if segments.len() > 1 && !path_within_limits(&segments) {
+    if segments.len() > 1 && !path_fits_limits(&segments) {
         return Err(FieldLimit::Path);
     }
     let expect = match target {
@@ -122,7 +122,7 @@ pub(super) fn toggle(
     meter: &mut Meter<'_>,
 ) -> Result<FieldApply, FieldLimit> {
     let segments: Vec<&str> = name.split('.').collect();
-    if segments.len() > 1 && !path_within_limits(&segments) {
+    if segments.len() > 1 && !path_fits_limits(&segments) {
         return Err(FieldLimit::Path);
     }
     let Some(value) = params.get(1) else {

@@ -74,8 +74,9 @@ impl TwoFactorAccounts for FlyTwoFactor {
         let Some(enrolled) = self.0.enrolled_totp(subject).await.map_err(store_error)? else {
             return Ok(None);
         };
-        let secret = TotpSecret::from_bytes(&enrolled.secret)
-            .map_err(|error| AuthError::unavailable_by(UnavailableCause::StoreCorrupt, error))?;
+        let secret = TotpSecret::from_bytes(&enrolled.secret).map_err(|error| {
+            AuthError::unavailable_detailed(UnavailableCause::StoreCorrupt, error)
+        })?;
         Ok(Some(StoredTotp {
             secret,
             last_step: Some(enrolled.last_step),
@@ -99,5 +100,5 @@ impl TwoFactorAccounts for FlyTwoFactor {
 
 /// 这几个读写只会因库故障或 TOTP 密钥解不开失败，两者都按存储不可用 503。
 fn store_error(error: AccountError) -> AuthError {
-    AuthError::unavailable_by(UnavailableCause::StoreQuery, error)
+    AuthError::unavailable_detailed(UnavailableCause::StoreQuery, error)
 }

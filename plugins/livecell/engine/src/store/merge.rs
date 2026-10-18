@@ -7,7 +7,7 @@ use super::reference::{self, ITEM_REF};
 use super::rendered::{
     shape, RenderedCollection, RenderedCollections, COPIES_SUFFIX, OPTIONS_SUFFIX,
 };
-use super::{get_path, get_path_mut, path_within_limits, write_path};
+use super::{get_path, get_path_mut, path_fits_limits, write_path};
 use serde_json::{Map, Value};
 use std::cell::OnceCell;
 
@@ -266,7 +266,7 @@ pub(super) fn materialize(
     meter: &mut Meter<'_>,
 ) -> Result<bool, FieldLimit> {
     let segments: Vec<&str> = path.split('.').collect();
-    if !path_within_limits(&segments) {
+    if !path_fits_limits(&segments) {
         return Ok(true);
     }
     for end in 1..=segments.len() {

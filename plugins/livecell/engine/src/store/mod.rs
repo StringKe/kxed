@@ -27,7 +27,7 @@ pub use identity::{item_identities, item_keys, ITEM_SEGMENT};
 pub use merge::merge_schema;
 pub(crate) use merge::CollectionBase;
 pub use path::get_path;
-use path::{get_path_mut, path_within_limits, write_path};
+use path::{get_path_mut, path_fits_limits, write_path};
 pub(crate) use reference::snapshot;
 use serde_json::{json, Value};
 use std::borrow::Cow;
@@ -76,7 +76,7 @@ pub(crate) fn apply_field_operation_with(
 /// page store 的计账写入：`used` 是当前 store 的账面长度（`budget::charged_len`），写入后仍不超过 `limit`
 /// 才落地；数组元素数另受 `MAX_FIELD_INDEX` 约束。操作被拒时只保留已物化的数组，它不改变渲染视图。
 /// 名字里的身份段在这里换成应用时的位置，`event` 随之改写，交给组件的是按位置的名字。
-pub(crate) fn apply_field_operation_within(
+pub(crate) fn apply_field_operation_capped(
     store: &mut Value,
     used: &mut usize,
     limit: usize,
@@ -149,7 +149,7 @@ fn apply(
     }
     if write == Write::Scoped {
         let segments: Vec<&str> = path.split('.').collect();
-        if segments.len() > 1 && !path_within_limits(&segments) {
+        if segments.len() > 1 && !path_fits_limits(&segments) {
             return Err(FieldLimit::Path);
         }
         if !merge::indices_exist(store, &segments) {

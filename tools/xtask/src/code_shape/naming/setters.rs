@@ -1,27 +1,37 @@
-//! 同一个配置项只有一种 setter 写法：同一个 impl 里不能既有返回 `Self` 的公开 `x(self, ..)` 又有 `with_x(self, ..)`。
+//! 同一个配置项只有一种 setter 写法：同一个 impl 里不能既有返回 `Self` 的公开 `x(self, ..)` 又有 `with_x(self, ..)`；
+//! `*Plugin` 与 `*Options` 的 inherent impl 里消耗 `self` 的配置项只写 `with_x`，登记业务组件的动词见例外。
 //! 裸名与 `with_` 各自的适用范围见 `docs/NAMING.md` 第 3 节；同名 getter 不返回 `Self`，不算第二种写法。
 
+use super::exceptions::PLUGIN_REGISTRATIONS;
 use super::identifier;
 use super::types::production;
 use std::collections::BTreeMap;
 
 const PUBLIC: &[&str] = &["pub fn ", "pub const fn "];
 const PREFIX: &str = "with_";
+const NEGATED: &str = "without_";
+/// 这些后缀的类型是 plugin 与按次传入的选项包。
+const WITH_ONLY: &[&str] = &["Plugin", "Options"];
 /// 签名跨行时最多看这么多行找 `-> Self`。
 const SIGNATURE_LINES: usize = 6;
 
 pub(super) fn failures(name: &str, lines: &[&str]) -> Vec<String> {
     let mut failures = Vec::new();
     let mut setters: BTreeMap<&str, usize> = BTreeMap::new();
+    let mut owner: Option<&str> = None;
     for (index, line) in production(lines) {
         let trimmed = line.trim_start();
         if trimmed.starts_with("impl") && trimmed.trim_end().ends_with('{') {
             setters.clear();
+            owner = impl_owner(trimmed);
             continue;
         }
         let Some(setter) = setter(lines, index, trimmed) else {
             continue;
         };
+        if let Some(owner) = owner.filter(|owner| is_with_only(owner, setter)) {
+            failures.push(format!("{name}:{}: `{owner}::{setter}` configures a plugin or options value; name it `with_{setter}`, or register a component-declaring verb in exceptions::PLUGIN_REGISTRATIONS", index + 1));
+        }
         let other = match setter.strip_prefix(PREFIX) {
             Some(bare) => bare.to_owned(),
             None => format!("{PREFIX}{setter}"),
@@ -32,6 +42,45 @@ pub(super) fn failures(name: &str, lines: &[&str]) -> Vec<String> {
         setters.insert(setter, index + 1);
     }
     failures
+}
+
+fn is_with_only(owner: &str, setter: &str) -> bool {
+    WITH_ONLY.iter().any(|suffix| owner.ends_with(suffix))
+        && !setter.starts_with(PREFIX)
+        && !setter.starts_with(NEGATED)
+        && !PLUGIN_REGISTRATIONS.contains(&setter)
+}
+
+/// inherent impl 的类型名；`impl Trait for Type` 返回 None。
+fn impl_owner(header: &str) -> Option<&str> {
+    let rest = header.strip_prefix("impl")?;
+    let rest = match rest.strip_prefix('<') {
+        Some(generics) => after_generics(generics)?,
+        None => rest,
+    };
+    if rest.contains(" for ") {
+        return None;
+    }
+    let owner = identifier(rest.trim_start());
+    (!owner.is_empty()).then_some(owner)
+}
+
+/// `rest` 从 `impl<` 之后开始，返回配对的 `>` 之后的部分。
+fn after_generics(rest: &str) -> Option<&str> {
+    let mut depth = 1_usize;
+    for (index, character) in rest.char_indices() {
+        match character {
+            '<' => depth += 1,
+            '>' => {
+                depth -= 1;
+                if depth == 0 {
+                    return rest.get(index + 1..);
+                }
+            }
+            _ => {}
+        }
+    }
+    None
 }
 
 /// 公开的、以 `self` 或 `mut self` 为 receiver 并返回 `Self` 的方法名。

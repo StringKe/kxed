@@ -1,6 +1,6 @@
 use super::bounds;
-use super::wire::post_json_within;
-use crate::protocol::http::{request_within, Response};
+use super::wire::post_json_for;
+use crate::protocol::http::{request_for, Response};
 use crate::rooms_cluster::client::series;
 use crate::support::rate_limit::retry_rate_limited;
 use anyhow::{bail, ensure, Context, Result};
@@ -82,10 +82,8 @@ impl Client {
         let response = retry_rate_limited(|| {
             started = Instant::now();
             match body {
-                Some(body) => {
-                    post_json_within(port, path, &headers, body, bounds::client_timeout())
-                }
-                None => request_within(port, method, path, &headers, bounds::client_timeout()),
+                Some(body) => post_json_for(port, path, &headers, body, bounds::client_timeout()),
+                None => request_for(port, method, path, &headers, bounds::client_timeout()),
             }
         });
         (response, started.elapsed())

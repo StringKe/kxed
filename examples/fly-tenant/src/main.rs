@@ -21,7 +21,7 @@ async fn main() -> kxed::Result<()> {
     let runtime = livecell.runtime();
     // 账户与订单都要连上库才能构造，回调在 start 时拿到账户句柄与 `SeaOrmPlugin` 的连接。
     let accounts =
-        FlyAccountPlugin::seaorm("/account", "/t/{tenant}/orders")?.panels(move |ready| {
+        FlyAccountPlugin::seaorm("/account", "/t/{tenant}/orders")?.with_panels(move |ready| {
             let orders = orders::Orders::new(ready.connection(), ready.accounts())?;
             // 顶栏的用户菜单与租户切换器由 Panel 按 `FlyAccounts` 的账户路由缺省渲染。
             Panel::new("admin", "/t/{tenant}", ready.accounts())

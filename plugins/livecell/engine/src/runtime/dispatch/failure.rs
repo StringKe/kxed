@@ -88,7 +88,7 @@ impl LivecellRuntime {
 
     /// 命令、connect 与上传凭据校验等页锁都以 `command_timeout` 为界。期限内没有拿到时持锁的命令仍在跑，
     /// 由它自己的期限收尾，这里只拒绝等锁者，page 不摘除。
-    pub(in crate::runtime) async fn lock_within_deadline<'a>(
+    pub(in crate::runtime) async fn lock_bounded<'a>(
         &self,
         cell: &'a PageCell,
         page: &str,

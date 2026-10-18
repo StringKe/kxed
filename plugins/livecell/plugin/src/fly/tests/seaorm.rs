@@ -1,5 +1,5 @@
 //! `FlyAccountPlugin::seaorm` 的一站式合同：缺 `SeaOrmPlugin` 或 `fly.accounts.totp_key` 时预检与启动给出同一结论；
-//! start 用 `SeaOrmPlugin` 的连接自建账户 service 再交给 `panels`，回调失败时启动回滚；成员角色缺省就是账户 guard 的 `Grants`。
+//! start 用 `SeaOrmPlugin` 的连接自建账户 service 再交给 `with_panels`，回调失败时启动回滚；成员角色缺省就是账户 guard 的 `Grants`。
 
 use super::support::Browser;
 use crate::{AppCtxLivecell, FlyAccountPlugin, FlyAccounts, FlyDatabaseAccountPlugin};
@@ -97,12 +97,12 @@ async fn a_missing_seaorm_plugin_or_totp_key_fails_the_check_and_start_alike() {
     assert!(preflight(&orphan, seaorm()).is_err());
 }
 
-/// `panels` 拿到的账户句柄已经接上自建的 service：开户、加成员与按租户读角色都可用，Auth 的授权来源判的就是成员角色。
+/// `with_panels` 拿到的账户句柄已经接上自建的 service：开户、加成员与按租户读角色都可用，Auth 的授权来源判的就是成员角色。
 #[tokio::test]
 async fn start_builds_the_service_and_member_roles_become_grants() {
     let handed: Arc<Mutex<Option<Arc<FlyAccounts>>>> = Arc::default();
     let slot = handed.clone();
-    let plugin = plugin().panels(move |ready| {
+    let plugin = plugin().with_panels(move |ready| {
         *slot.lock().unwrap() = Some(ready.accounts());
         let _ = ready.connection();
         Ok(())
@@ -153,7 +153,7 @@ async fn start_builds_the_service_and_member_roles_become_grants() {
 async fn json_login_runs_from_the_password_step_through_both_branches() {
     let handed: Arc<Mutex<Option<Arc<FlyAccounts>>>> = Arc::default();
     let slot = handed.clone();
-    let plugin = plugin().panels(move |ready| {
+    let plugin = plugin().with_panels(move |ready| {
         *slot.lock().unwrap() = Some(ready.accounts());
         Ok(())
     });
@@ -313,7 +313,7 @@ async fn a_disabled_or_deleted_account_ends_the_sign_in_on_the_next_form() {
 async fn a_failing_panels_callback_fails_start_and_rolls_the_accounts_back() {
     let handed: Arc<Mutex<Option<Arc<FlyAccounts>>>> = Arc::default();
     let slot = handed.clone();
-    let plugin = plugin().panels(move |ready| {
+    let plugin = plugin().with_panels(move |ready| {
         *slot.lock().unwrap() = Some(ready.accounts());
         Err("the order store could not be built".into())
     });

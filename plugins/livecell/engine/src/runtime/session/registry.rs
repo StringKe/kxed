@@ -133,7 +133,7 @@ impl LivecellRuntime {
             .get(page)
             .cloned()
             .ok_or(RuntimeError::PageNotFound)?;
-        let state = self.lock_within_deadline(&state, page).await?;
+        let state = self.lock_bounded(&state, page).await?;
         state.ensure_live()?;
         if &state.viewer != viewer {
             return Err(RuntimeError::Unauthorized);

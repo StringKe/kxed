@@ -24,6 +24,8 @@
 
 Livecell 的 `livecell.i18n.supported` 缺省是 `["en"]` 而不是空：Livecell 的目录由代码交入（`LivecellPlugin::with_messages` 或 `with_catalog`，开了 `sdui` 时缺省是组件库内置文案），没有可列举的目录，所以要点名一种语言；这里的目录必须从 `i18n.dir` 读到，空表示「目录里有什么就协商什么」。
 
+`RequestLocale` 只按本 plugin 的 `i18n.supported` 与 `i18n.dir` 协商和取文案。Livecell 应用的 API handler 要与页面同一种语言、同一份应用目录时用 Livecell 的 handler 参数 `RequestLanguage`，它按 `livecell.i18n.supported` 协商，见 [Livecell 页面之外的界面语言](../../docs/LIVECELL.md#页面之外的界面语言)；两个提取器在同一个应用里并用时，两份 `supported` 写同一组语言，同一请求才会选出同一种语言。
+
 ## 写法
 
 ```rust

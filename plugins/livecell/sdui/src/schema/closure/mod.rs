@@ -153,7 +153,7 @@ impl<'a> ClosureCtx<'a> {
     }
 
     /// 带上 render 的语言与目录：本上下文求值的文案按该 page 的 locale 解析。
-    pub fn localized(self, ctx: RenderCtx<'a>) -> Self {
+    pub fn with_page_language(self, ctx: RenderCtx<'a>) -> Self {
         self.with_language(ctx.locale(), ctx.catalog())
     }
 

@@ -26,7 +26,7 @@ fn text_messages_resolve_in_the_render_locale() {
     assert_eq!(bare.locale().as_str(), "en");
     assert_eq!(Text::msg("greeting").resolve(&bare), "greeting");
     assert_eq!(
-        Text::msg("greeting").resolve(&Language::new(zh.clone(), None)),
+        Text::msg("greeting").resolve(&Language::from(zh.clone())),
         "greeting"
     );
 }
@@ -48,7 +48,7 @@ fn builtin_text_reads_the_application_entry_of_the_page_locale_first() {
         .unwrap()
         .build();
     let (en, zh, ja, fr) = (Locale::en(), locale("zh-CN"), locale("ja"), locale("fr"));
-    let bare = |locale: &Locale| Language::new(locale.clone(), None);
+    let bare = |locale: &Locale| Language::from(locale.clone());
     assert_eq!(builtin_text(&bare(&zh), &builtin, "save", &[]), "保存");
     assert_eq!(builtin_text(&bare(&en), &builtin, "save", &[]), "Save");
     for (tag, expected) in [
@@ -100,7 +100,7 @@ fn the_installed_catalog_falls_back_to_the_default_locale_and_installs_once() {
     assert_eq!(runtime.negotiate_locale(LocaleInputs::default()), zh);
 }
 
-/// 页面之外从 runtime 取的 `Language` 带着装入的应用目录，取文案与页面同一结果；装目录之前没有应用目录。
+/// 页面之外从 runtime 取的 `Language` 带着装入的应用目录，取文案与页面同一结果，集合外的语言与 mount 一样回到默认值；装目录之前没有应用目录。
 #[test]
 fn the_runtime_language_carries_the_installed_catalog() {
     let runtime = LivecellRuntime::default();
@@ -111,6 +111,7 @@ fn the_runtime_language_carries_the_installed_catalog() {
         .unwrap();
     let language = runtime.language(zh.clone());
     assert_eq!(language.locale(), &zh);
+    assert_eq!(runtime.language(locale("fr")).locale(), &Locale::en());
     assert_eq!(app_text(&language, "greeting", &[]), "你好");
     assert_eq!(Text::msg("greeting").resolve(&language), "你好");
     let page = crate::RenderCtx::new("p", 0).with_locale(&zh, runtime.catalog());

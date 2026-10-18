@@ -479,11 +479,12 @@ Back to Articles
 | 资源名钩子 `localized_label(page)`、`localized_plural_label(page)` 与 `record_label(record, page)` | `MESSAGES.text(page, key)` |
 | 自己写的组件在 render 里直接要字符串 | `MESSAGES.text(&ctx, key)`，`ctx` 是 `RenderCtx` |
 | mount、事件与只读 query 里直接要字符串 | `MESSAGES.text(&*ctx, key)`，`ctx` 是 `&mut MountCtx`、`&mut EventCtx` 或 `&mut QueryCtx` |
-| API handler、命令这类页面之外的入口 | `MESSAGES.text(&runtime.language(locale), key)`，`runtime` 是 `LivecellRuntime` |
+| API handler | handler 参数写 `language: RequestLanguage`，取文案写 `MESSAGES.text(&language, key)`，它与页面同样按 `kxed_locale` cookie 与 `Accept-Language` 在 `livecell.i18n.supported` 里协商 |
+| Task、命令这类没有请求的入口 | `MESSAGES.text(&ctx.livecell()?.language(locale), key)`，`locale` 是提交时记下的语言标签解析出的 `Locale` |
 
-自己写 `LiveComponent::render` 时，`ctx.t(key)` 取到的也是这同一份文案。
+自己写 `LiveComponent::render` 时，`ctx.t(key)` 取到的也是这同一份文案。页面之外的两种写法与协商规则见 [Livecell 页面之外的界面语言](LIVECELL.md#页面之外的界面语言)。
 
-同一个应用还有普通 JSON handler 时，`I18nPlugin` 读 `i18n.dir` 下的 `<locale>/*.ftl`。把 `EN_FTL`、`ZH_CN_FTL` 的 `include_str!` 指向这个目录里的文件，两边就共用同一组 FTL。两份语言清单各管一边：`i18n.supported` 管 handler，`livecell.i18n.supported` 管页面与账户页，两者缺省不同（`[]` 与 `["en"]`），要同一组语言时两处写同一个列表。完整接线见 [fly-tenant](../examples/fly-tenant/README.md) 与 [Fly 合同](FLY.md#界面语言)。
+同一个应用还有不经 `MESSAGES`、用 `I18nPlugin` 的 `RequestLocale` 取文案的普通 JSON handler 时，`I18nPlugin` 读 `i18n.dir` 下的 `<locale>/*.ftl`。把 `EN_FTL`、`ZH_CN_FTL` 的 `include_str!` 指向这个目录里的文件，两边就共用同一组 FTL。两份语言清单各管一边：`i18n.supported` 管 `RequestLocale`，`livecell.i18n.supported` 管页面、账户页与 `RequestLanguage`，两者缺省不同（`[]` 与 `["en"]`），要同一组语言时两处写同一个列表。完整接线见 [fly-tenant](../examples/fly-tenant/README.md) 与 [Fly 合同](FLY.md#界面语言)。
 
 ## 5. 四个页面各自要什么
 
@@ -545,10 +546,10 @@ Back to Articles
 ResourceError::validate(&Validator::from_schema(Self::form()), data, viewer)?;
 ```
 
-`ResourceError::validate` 收 service 拿到的同一个 `viewer`，按 viewer 显隐的字段与表单得出同一结论，把全部不合格字段一次退回，表单里每个字段下方各显示自己的文案；文案是 `Validator` 的内置英文，表单入口在调用 service 之前已经按页面语言校验过同一组规则，这一步只拦表单以外的入口。[fly-tenant](../examples/fly-tenant/README.md) 的 `orders::form::draft` 按上面的写法调用 `ResourceError::validate`。已知请求语言的入口（API handler、导入任务）改用 `ResourceError::validate_localized` 多传一个 `&runtime.language(locale)`，规则文案与字段名按这种语言和应用目录取，与页面上一致：
+`ResourceError::validate` 收 service 拿到的同一个 `viewer`，按 viewer 显隐的字段与表单得出同一结论，把全部不合格字段一次退回，表单里每个字段下方各显示自己的文案；文案是 `Validator` 的内置英文，表单入口在调用 service 之前已经按页面语言校验过同一组规则，这一步只拦表单以外的入口。[fly-tenant](../examples/fly-tenant/README.md) 的 `orders::form::draft` 按上面的写法调用 `ResourceError::validate`。已知请求语言的入口（API handler、导入任务）改用 `ResourceError::validate_localized` 多传一个界面语言：API handler 传参数 `language: RequestLanguage` 的 `&language`，导入任务传 `&ctx.livecell()?.language(locale)`，规则文案与字段名按这种语言和应用目录取，与页面上一致：
 
 ```rust
-ResourceError::validate_localized(&Validator::from_schema(Self::form()), data, viewer, &runtime.language(locale))?;
+ResourceError::validate_localized(&Validator::from_schema(Self::form()), data, viewer, &language)?;
 ```
 
 ## 6. 生命周期与部署
@@ -883,7 +884,7 @@ impl Store {
 
 `Panel` 用 `FlyAccounts` 代替 `PublicDemoAccess`，挂到 `/t/{tenant}` 下。`FlyAccountPlugin::seaorm(base, home)` 一个入口接好账户：`base` 是账户路由前缀，`home` 是选好租户后进入的页面。它把认证记录与 session 存进账户表所在的库，多个进程打开同一个库就共享登录态。多进程部署时限流等进程内数据怎么共用，见 [扩容指南的扩容前后对照](SCALING.md#扩容前后对照)。
 
-账户 service 与文章的 `Store` 要连上库才能构造。`SeaOrmPlugin::new()` 在 start 时按 `database` 段建池并发布连接，账户入口在它之后启动，用这个连接和从 `app.key` 派生的 TOTP 加密密钥构造账户 service，再调 `panels` 的回调：回调拿到账户句柄与连接池，构造 `Store` 与 `Panel`，用 `livecell.runtime()` 取得的 `LivecellRuntime` 注册页面，这个句柄与已注册的 plugin 共用同一张页面表。
+账户 service 与文章的 `Store` 要连上库才能构造。`SeaOrmPlugin::new()` 在 start 时按 `database` 段建池并发布连接，账户入口在它之后启动，用这个连接和从 `app.key` 派生的 TOTP 加密密钥构造账户 service，再调 `with_panels` 的回调：回调拿到账户句柄与连接池，构造 `Store` 与 `Panel`，用 `livecell.runtime()` 取得的 `LivecellRuntime` 注册页面，这个句柄与已注册的 plugin 共用同一张页面表。
 
 `src/main.rs` 的完整内容是：
 
@@ -904,7 +905,7 @@ use kxed::prelude::*;
 async fn main() -> kxed::Result<()> {
     let livecell = LivecellPlugin::new().with_layout(Layout::new().with_styles([style!(file: "assets/app.css")]));
     let pages = livecell.runtime();
-    let accounts = FlyAccountPlugin::seaorm("/account", "/t/{tenant}/articles")?.panels(move |ready| {
+    let accounts = FlyAccountPlugin::seaorm("/account", "/t/{tenant}/articles")?.with_panels(move |ready| {
         let store = store::Store::new(ready.connection(), ready.accounts());
         let articles = articles::Articles::new(store);
         Panel::new("newsroom", "/t/{tenant}", ready.accounts())
@@ -931,7 +932,7 @@ async fn main() -> kxed::Result<()> {
 
 `main` 只有一条路径，全部 plugin 直接用 `plugin` 注册。`FlyAccountPlugin::seaorm` 一个 plugin 同时承担 Session 与 Auth：排在 `SeaOrmPlugin` 之后启动，在它的库上建 `kxed_auth_subjects`、`kxed_auth_records` 与 `kxed_session_records` 三张表，审计 id 列的类型取 `audit.actor_id_type`，与 Task 等内部表一致，所以应用不再单独注册 `SessionPlugin` 或 `AuthPlugin`。它自带数据库 session store，`session.backend` 不写或写 `database`，写 `memory` 或 `redis` 时预检与启动都报错。`SeaOrmPlugin` 在 shutdown 阶段关池，那时全部 plugin 的 drain 已经结束，在途请求与后台任务都已收尾。
 
-`panels` 的回调在服务进程与每条启动档命令（`./app fly ..`、`migrate ..`、`task ..` 与应用自己的命令）的 start 里执行一次，离线命令（`config check`、`config show`、`routes`、`about` 等）不执行 start，也就不执行回调。回调里只构造与注册，不写数据：演示数据写成 `Seeder`、由 `db seed` 写入，所有环境都要有的初始行写进迁移，见[表与迁移](#表与迁移)。回调返回错误时启动失败，已启动的部分按回滚收尾。`./app routes` 列出 `/account/*` 这九条账户路由，不列出回调里注册的 Panel 页面。
+`with_panels` 的回调在服务进程与每条启动档命令（`./app fly ..`、`migrate ..`、`task ..` 与应用自己的命令）的 start 里执行一次，离线命令（`config check`、`config show`、`routes`、`about` 等）不执行 start，也就不执行回调。回调里只构造与注册，不写数据：演示数据写成 `Seeder`、由 `db seed` 写入，所有环境都要有的初始行写进迁移，见[表与迁移](#表与迁移)。回调返回错误时启动失败，已启动的部分按回滚收尾。`./app routes` 列出 `/account/*` 这九条账户路由，不列出回调里注册的 Panel 页面。
 
 后台用户的角色就是当前租户的成员角色：入口缺省把成员角色接成账户 guard 的授权来源，handler 里写 `ctx.require_role("admin").await?` 判的是当前租户里的角色，每次检查都重读成员表；`Store` 里的 `FlyAccounts::member_role(&viewer)` 读的是同一份数据。要换成自己的角色与权限来源时写 `.with_access(roles)`（`roles` 实现 `GuardAccess`，写法见 [认证教程的角色与权限](guide/13-auth.md#角色与权限)）。
 

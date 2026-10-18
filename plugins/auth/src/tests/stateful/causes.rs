@@ -127,7 +127,7 @@ fn repeated_unavailable_errors_are_counted_but_logged_once_per_cause() {
     let before = UnavailableCause::Entropy.count();
     for _ in 0..100 {
         assert_eq!(
-            AuthError::unavailable_by(UnavailableCause::Entropy, "getrandom"),
+            AuthError::unavailable_detailed(UnavailableCause::Entropy, "getrandom"),
             AuthError::Unavailable
         );
     }

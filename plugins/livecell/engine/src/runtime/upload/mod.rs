@@ -34,8 +34,7 @@ impl LivecellRuntime {
             .get(&credentials.page)
             .cloned()
             .ok_or(RuntimeError::PageNotFound)?;
-        self.verify_within_deadline(&page, &credentials, viewer)
-            .await?;
+        self.verify_bounded(&page, &credentials, viewer).await?;
         let uploaded = self.run_handler(&credentials, bytes, viewer).await?;
         if let Err(error) = self.recheck(&page, &credentials, viewer).await {
             let _ = self.upload_discard(uploaded, viewer).await;
@@ -150,7 +149,7 @@ impl LivecellRuntime {
 
     /// handler 之前的凭据与页面路径授权校验：不符的不排进慢 page 的锁队列，等页锁超过
     /// `command_timeout` 回 Busy，宿主据此回带 `Retry-After` 的 503。不占每 page 的命令排队名额。
-    async fn verify_within_deadline(
+    async fn verify_bounded(
         &self,
         page: &PageCell,
         credentials: &UploadCredentials,
@@ -158,7 +157,7 @@ impl LivecellRuntime {
     ) -> Result<(), RuntimeError> {
         page.authorize(&credentials.connection, &credentials.csrf, viewer)?;
         self.authorize_page(page, viewer).await?;
-        let state = self.lock_within_deadline(page, &credentials.page).await?;
+        let state = self.lock_bounded(page, &credentials.page).await?;
         verify(&state, credentials, viewer)?;
         self.inner.touch_page(&state.session, &credentials.page)
     }
@@ -258,8 +257,7 @@ impl LivecellRuntime {
             .get(&credentials.page)
             .cloned()
             .ok_or(RuntimeError::PageNotFound)?;
-        self.verify_within_deadline(&page, credentials, viewer)
-            .await?;
+        self.verify_bounded(&page, credentials, viewer).await?;
         self.inner
             .pending_uploads
             .lock()

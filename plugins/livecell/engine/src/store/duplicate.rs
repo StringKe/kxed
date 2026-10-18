@@ -5,7 +5,7 @@
 use super::budget::{self, FieldLimit, Meter};
 use super::collection::{array_at, by_id, identify, index_param, locate, next_item_key};
 use super::merge::{merged_array, CollectionBase};
-use super::{get_path, item_keys, path_within_limits, FieldApply};
+use super::{get_path, item_keys, path_fits_limits, FieldApply};
 use crate::MAX_FIELD_INDEX;
 use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
@@ -18,7 +18,7 @@ pub(super) fn apply(
     meter: &mut Meter<'_>,
 ) -> Result<FieldApply, FieldLimit> {
     let segments: Vec<&str> = name.split('.').collect();
-    if segments.len() > 1 && !path_within_limits(&segments) {
+    if segments.len() > 1 && !path_fits_limits(&segments) {
         return Err(FieldLimit::Path);
     }
     if params.get(2).is_some_and(by_id) {

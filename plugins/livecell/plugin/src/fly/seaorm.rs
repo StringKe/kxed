@@ -1,5 +1,5 @@
 //! `FlyAccountPlugin::seaorm` 一个入口接好 Fly 账户：start 时用 `SeaOrmPlugin` 已发布的连接与 TOTP 加密密钥
-//! （`fly.accounts.totp_key`，缺省从 `app.key` 派生）构造 `SeaOrmAccountService`，再交给 `panels` 回调注册 Panel 与业务 Resource。
+//! （`fly.accounts.totp_key`，缺省从 `app.key` 派生）构造 `SeaOrmAccountService`，再交给 `with_panels` 回调注册 Panel 与业务 Resource。
 
 use super::config::TOTP_KEY_RULE;
 use super::{
@@ -17,7 +17,7 @@ use std::sync::Arc;
 type BoxError = Box<dyn std::error::Error + Send + Sync>;
 pub(super) type Panels = Box<dyn FnOnce(FlyPanels) -> Result<(), BoxError> + Send>;
 
-/// `panels` 回调拿到的已就绪依赖：账户句柄交给 `Panel::new` 的 access 参数，连接交给业务 Resource 的 store。
+/// `with_panels` 回调拿到的已就绪依赖：账户句柄交给 `Panel::new` 的 access 参数，连接交给业务 Resource 的 store。
 pub struct FlyPanels {
     accounts: Arc<FlyAccounts>,
     connection: DatabaseConnection,

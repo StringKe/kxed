@@ -4,7 +4,7 @@ use kxed_livecell_sdui::{Catalog, Language, Locale, RenderCtx};
 
 /// 不带应用目录的页面语言：只取内置目录。
 fn bare(tag: &str) -> Language {
-    Language::new(Locale::parse(tag).unwrap(), None)
+    Language::parse(tag).unwrap()
 }
 
 /// 只装一种语言的目录：查不到的 key 没有英文可回退，必然计入 `missing_total`。
@@ -149,7 +149,7 @@ fn application_errors_with_a_catalog_message_resolve_per_locale() {
     let back = ResourceError::from(record);
     assert_eq!(back.localized_message(&zh), "订单不存在");
     let page = kxed_livecell_sdui::ClosureCtx::empty()
-        .localized(RenderCtx::new("p", 0).with_locale(zh.locale(), None));
+        .with_page_language(RenderCtx::new("p", 0).with_locale(zh.locale(), None));
     assert_eq!(back.localized_message(&page), "订单不存在");
 }
 

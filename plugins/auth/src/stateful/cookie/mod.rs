@@ -73,9 +73,9 @@ impl AuthSessions {
     }
 
     fn binding(&self) -> Result<&CookieBinding, AuthError> {
-        self.cookie
-            .as_ref()
-            .ok_or_else(|| AuthError::unavailable_by(UnavailableCause::CookieUnbound, &self.guard))
+        self.cookie.as_ref().ok_or_else(|| {
+            AuthError::unavailable_detailed(UnavailableCause::CookieUnbound, &self.guard)
+        })
     }
 
     pub async fn login(
@@ -279,7 +279,7 @@ impl AuthSessions {
             .as_deref()
             .and_then(|cookie| cookie.parse::<SessionKey>().ok())
         else {
-            return Err(AuthError::unavailable_by(
+            return Err(AuthError::unavailable_detailed(
                 UnavailableCause::StoreCorrupt,
                 "session record has no valid cookie key",
             ));
@@ -301,5 +301,5 @@ fn cookie_store_failed<E>(_error: E) -> AuthError {
 }
 
 fn cookie_store_broken(reason: &'static str) -> AuthError {
-    AuthError::unavailable_by(UnavailableCause::CookieStore, reason)
+    AuthError::unavailable_detailed(UnavailableCause::CookieStore, reason)
 }

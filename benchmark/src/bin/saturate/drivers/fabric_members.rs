@@ -86,7 +86,7 @@ async fn shutdown_all(nodes: &[FabricHandle]) {
 async fn converge(observer: &FabricHandle, kept: &[FabricHandle]) -> Result<NodeId, String> {
     let deadline = Instant::now() + CONVERGE;
     while Instant::now() < deadline {
-        if observer.chitchat_live() == CLUSTER as u64 && !observer.is_within_node_limit() {
+        if observer.chitchat_live() == CLUSTER as u64 && !observer.is_under_node_limit() {
             for target in kept.iter().map(FabricHandle::local_id) {
                 let reply = observer
                     .ask(
@@ -162,7 +162,7 @@ pub(super) async fn members(window: Duration) -> Result<Report, String> {
         let (observer, extras) = (observer.clone(), extras.to_vec());
         async move {
             shutdown_all(&extras).await;
-            while !observer.is_within_node_limit()
+            while !observer.is_under_node_limit()
                 || observer.resident_hosts().degraded_reason() == Some(DegradedReason::OverLimit)
             {
                 tokio::time::sleep(Duration::from_millis(20)).await;

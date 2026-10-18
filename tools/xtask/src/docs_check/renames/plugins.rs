@@ -71,4 +71,5 @@ pub(super) const RENAMES: &[(&str, &str, &str)] = &[
     ("caps()", "Engine::capabilities()", "search-engine-names"),
     ("SecurityPlugin::rate_limit_key", "SecurityPlugin::with_rate_limit_key", "plugin-setter-names"),
     (".rate_limit_key(", ".with_rate_limit_key(", "plugin-setter-names"),
+    ("MigrationLock::wait", "MigrationLock::with_wait", "builder-and-error-names"),
 ];

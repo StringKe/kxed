@@ -48,10 +48,10 @@ pub(super) struct Stored {
 }
 
 async fn request(addr: SocketAddr, method: &str, path: &str) -> Result<(u16, String), Failure> {
-    request_within(addr, method, path, READ_TIMEOUT).await
+    request_for(addr, method, path, READ_TIMEOUT).await
 }
 
-async fn request_within(
+async fn request_for(
     addr: SocketAddr,
     method: &str,
     path: &str,
@@ -101,7 +101,7 @@ pub(super) async fn account(addr: SocketAddr, id: &str) -> Outcome {
 /// 慢调用：读超时必须留在 `millis` 之外，否则 orchestrator 自己先放弃，
 /// 看不到 handler 迟到完成时的应答。
 pub(super) async fn block(addr: SocketAddr, id: &str, millis: u64, read: Duration) -> Outcome {
-    outcome(request_within(addr, "POST", &format!("/block/{id}?millis={millis}"), read).await)
+    outcome(request_for(addr, "POST", &format!("/block/{id}?millis={millis}"), read).await)
 }
 
 pub(super) async fn release(addr: SocketAddr, id: &str) -> bool {

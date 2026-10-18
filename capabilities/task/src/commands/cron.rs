@@ -51,7 +51,7 @@ impl Command for CronList {
                 page => page.map_err(AppErr::from),
             }
         };
-        let page = within_deadline(&service, read).await?;
+        let page = read_bounded(&service, read).await?;
         Ok(listed(page, self.after.is_some()).into())
     }
 }
@@ -114,7 +114,7 @@ impl Command for CronRun {
             Ok(id) => id,
             Err(_) => {
                 let owner = scope(&self.name, &registry());
-                let found = within_deadline(&service, named(&service, owner, &self.name)).await?;
+                let found = read_bounded(&service, named(&service, owner, &self.name)).await?;
                 pick(&found, &self.name)?
             }
         };
@@ -148,7 +148,7 @@ fn owner_of(name: &str, registry: &[&'static TaskRegistration]) -> Option<&'stat
 
 /// 跨声明读取的整体期限，与 `stat` 的 Cron 一段相同（`tasks.storage.startup_timeout`）：
 /// 单页各有自己的期限，翻全部计划的页数没有上界。
-async fn within_deadline<T>(
+async fn read_bounded<T>(
     service: &TaskService,
     read: impl Future<Output = Result<T, AppErr>>,
 ) -> Result<T, AppErr> {

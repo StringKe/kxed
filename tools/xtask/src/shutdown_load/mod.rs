@@ -120,10 +120,10 @@ fn wait_status(client: &Client, port: u16, id: &str, expected: &str) -> Result<(
 
 /// 读到终态才返回；503 与连接失败是接手进程还没就绪或还在恢复，重试到窗口结束。
 fn expect_result(client: &Client, port: u16, id: &str, value: u64) -> Result<()> {
-    expect_result_within(client, port, id, value, RESULT_WINDOW)
+    expect_result_for(client, port, id, value, RESULT_WINDOW)
 }
 
-pub(crate) fn expect_result_within(
+pub(crate) fn expect_result_for(
     client: &Client,
     port: u16,
     id: &str,

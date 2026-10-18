@@ -48,6 +48,8 @@ fn in_functions_that_take_the_callers_transaction_first_fail() {
         "    ) -> Result<TaskId, TaskStoreError> {",
         "    async fn cancel_in(&self, open: SqlTransaction, id: TaskId) {",
         "pub fn save_in(txn: &DatabaseTransaction) {}",
+        "pub async fn store_in<C: ConnectionTrait>(db: &C, model: A) {}",
+        "fn delete_in(conn: &DatabaseConnection) {}",
     ];
     assert_eq!(
         check(&source),
@@ -55,6 +57,8 @@ fn in_functions_that_take_the_callers_transaction_first_fail() {
             "plugins/x/src/lib.rs:1: `admit_in` takes the caller's connection or transaction `connection` first; running inside the caller's transaction is `<verb>_within(&txn, ..)`",
             "plugins/x/src/lib.rs:5: `cancel_in` takes the caller's connection or transaction `open` first; running inside the caller's transaction is `<verb>_within(&txn, ..)`",
             "plugins/x/src/lib.rs:6: `save_in` takes the caller's connection or transaction `txn` first; running inside the caller's transaction is `<verb>_within(&txn, ..)`",
+            "plugins/x/src/lib.rs:7: `store_in` takes the caller's connection or transaction `db` first; running inside the caller's transaction is `<verb>_within(&txn, ..)`",
+            "plugins/x/src/lib.rs:8: `delete_in` takes the caller's connection or transaction `conn` first; running inside the caller's transaction is `<verb>_within(&txn, ..)`",
         ]
     );
 }

@@ -24,7 +24,7 @@ function itemById(items: unknown[], id: string): unknown {
   return found.length === 1 ? found[0] : undefined
 }
 
-// 与 store/mod.rs 的 path_within_limits 同一判定：超限或含 `$ref` 段的路径整条丢弃且不改写 store，
+// 与 store/path.rs 的 path_fits_limits 同一判定：超限或含 `$ref` 段的路径整条丢弃且不改写 store，
 // 否则浏览器会持续重放一条服务端必然拒绝的更新。判定必须在任何扩容之前完成。
 export function fieldPathWithinLimits(segments: string[]): boolean {
   if (segments.length > MAX_FIELD_PATH_SEGMENTS || segments.includes(ITEM_REF)) return false

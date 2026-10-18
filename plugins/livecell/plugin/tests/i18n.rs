@@ -3,13 +3,14 @@
 
 use axum::body::{to_bytes, Body};
 use axum::http::{header, Request, StatusCode};
+use axum::routing::get;
 use axum::Router;
 use kxed_core::plugin::{Plugin, ProcessLocalProbe};
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use kxed_core::ConfigLoader;
 use kxed_plugin_livecell::{
     Catalog, ComponentEvent, EventCtx, Html, LiveComponent, LiveResult, LivecellConfig,
-    LivecellPlugin, Locale, RenderCtx,
+    LivecellPlugin, Locale, RenderCtx, RequestLanguage, Text,
 };
 use serde_json::{json, Value};
 use tower::ServiceExt;
@@ -220,6 +221,47 @@ async fn an_application_catalog_supplies_runtime_notice_copy_for_a_third_languag
         html.contains("data-livecell-leave-stay=\"Stay on page\""),
         "{html}"
     );
+    running.shutdown().await.unwrap();
+}
+
+/// handler 的 `RequestLanguage` 与首屏同一协商：cookie 优先于请求头，目录里有、`livecell.i18n.supported` 没列的语言回到默认值。
+#[tokio::test]
+async fn a_handler_request_language_negotiates_like_the_first_screen() {
+    async fn greeting(language: RequestLanguage) -> String {
+        let text = Text::msg("greeting");
+        format!("{} {}", language.locale(), text.resolve(&language))
+    }
+    let mut running = PluginHarness::new()
+        .config_override("livecell.forward.enabled", json!("false"))
+        .config_override("livecell.i18n.supported", json!(["en", "zh-CN"]))
+        .plugin(plugin())
+        .boot_http(Router::new().route("/api/greeting", get(greeting)), None)
+        .await
+        .unwrap();
+    let router = running.http().unwrap();
+    let cases: [(&[(header::HeaderName, &str)], &str); 3] = [
+        (&[(header::ACCEPT_LANGUAGE, "zh-CN")], "zh-CN 你好"),
+        (&[(header::ACCEPT_LANGUAGE, "ja")], "en Hello"),
+        (
+            &[
+                (header::ACCEPT_LANGUAGE, "zh-CN"),
+                (header::COOKIE, "kxed_locale=en"),
+            ],
+            "en Hello",
+        ),
+    ];
+    for (headers, expected) in cases {
+        let mut request = Request::get("/api/greeting");
+        for (name, value) in headers {
+            request = request.header(name, *value);
+        }
+        let (status, _, body) = send(&router, request.body(Body::empty()).unwrap()).await;
+        assert_eq!(
+            (status, body.as_str()),
+            (StatusCode::OK, expected),
+            "{headers:?}"
+        );
+    }
     running.shutdown().await.unwrap();
 }
 

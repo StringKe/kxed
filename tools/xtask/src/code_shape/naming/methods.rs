@@ -1,5 +1,5 @@
 //! `_of` 只表示「参数的 X」，第一个参数是记录 id 的 `_of` 函数是在按 id 操作记录，那种操作写 `<动词>_<对象>(id)` 或 `find_by_id`；
-//! `_in` 收已有的上下文、租户或范围，第一个参数是调用方连接或事务的写 `_within`。理由与正反例见 `docs/NAMING.md` 第 3 节。
+//! `_in` 的参数里给出已有的上下文、租户或范围，第一个参数是调用方连接或事务的写 `_within`。理由与正反例见 `docs/NAMING.md` 第 3 节。
 
 use super::identifier;
 use super::types::production;
@@ -7,7 +7,7 @@ use super::types::production;
 const FUNCTION: &str = "fn ";
 const RECEIVERS: &[&str] = &["self", "&self", "&mut self", "mut self"];
 const ID_TYPES: &[&str] = &["i64", "u64"];
-const TRANSACTION_NAMES: &[&str] = &["connection", "transaction", "txn"];
+const TRANSACTION_NAMES: &[&str] = &["connection", "conn", "db", "transaction", "txn"];
 /// 签名跨行时参数表最多看这么多行。
 const SIGNATURE_LINES: usize = 6;
 

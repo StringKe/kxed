@@ -247,7 +247,7 @@ fn the_bounded_store_account_tracks_the_exact_serialized_length() {
     let mut store = json!({});
     let mut used = EMPTY_STORE_BYTES;
     for mut step in bounded_steps() {
-        apply_field_operation_within(
+        apply_field_operation_capped(
             &mut store,
             &mut used,
             usize::MAX,
@@ -270,7 +270,7 @@ fn a_write_over_the_budget_leaves_the_store_and_account_untouched() {
     let mut used = serde_json::to_vec(&store).unwrap().len();
     let limit = used + 8;
     assert_eq!(
-        apply_field_operation_within(
+        apply_field_operation_capped(
             &mut store,
             &mut used,
             limit,
@@ -286,7 +286,7 @@ fn a_write_over_the_budget_leaves_the_store_and_account_untouched() {
         call(FIELD_ADD, vec![json!("rows")]),
     ] {
         assert_eq!(
-            apply_field_operation_within(
+            apply_field_operation_capped(
                 &mut store,
                 &mut used,
                 limit,

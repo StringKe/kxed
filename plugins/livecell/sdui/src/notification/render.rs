@@ -4,8 +4,8 @@
 use super::payload::{decode, NotificationPayload};
 use super::style::NOTIFICATION_STYLE;
 use crate::schema::ElementKind;
-use crate::{Html, HtmlButton, HtmlDiv, HtmlP, HtmlSection, HtmlSpan, RenderCtx, ToHtml};
-use kxed_livecell::{NotificationRecord, NotificationRenderer};
+use crate::{Html, HtmlButton, HtmlDiv, HtmlP, HtmlSection, HtmlSpan, ToHtml};
+use kxed_livecell::{Language, NotificationRecord, NotificationRenderer, PageLanguage};
 use serde_json::json;
 
 /// `kxedNotification` 到点后点击带这个标记的关闭键，自动关闭与手动关闭发出的报文完全一致。
@@ -44,17 +44,21 @@ impl NotificationTheme {
         self
     }
 
-    /// 脱离 runtime 按英文渲染，等同 `render_in(notifications, &RenderCtx::new("", 0))`。
+    /// 脱离 runtime 按英文渲染，等同 `render_localized(notifications, &Language::default())`。
     pub fn render(&self, notifications: &[NotificationRecord]) -> Html {
-        self.render_in(notifications, &RenderCtx::new("", 0))
+        self.render_localized(notifications, &Language::default())
     }
 
     /// 两个 live region 始终渲染，哪怕当前没有通知：读屏只播报已存在区域内部的变化，
     /// 区域跟内容一起插入等于不播报。空区域没有子元素，因此也不占高度。
-    pub fn render_in(&self, notifications: &[NotificationRecord], ctx: &RenderCtx<'_>) -> Html {
+    pub fn render_localized(
+        &self,
+        notifications: &[NotificationRecord],
+        page: &impl PageLanguage,
+    ) -> Html {
         let close_label = match &self.close_label {
             Some(label) => label.clone(),
-            None => crate::i18n::builtin().text(ctx, CLOSE_KEY),
+            None => crate::i18n::builtin().text(page, CLOSE_KEY),
         };
         let mut alert = region("alert", "assertive");
         let mut status = region("status", "polite");
@@ -78,8 +82,8 @@ impl NotificationTheme {
 
     /// 关闭键文案按通知所在 page 的 locale 与应用目录取。
     pub fn renderer(self) -> NotificationRenderer {
-        NotificationRenderer::localized(move |notifications, ctx| {
-            self.render_in(notifications, ctx)
+        NotificationRenderer::new_localized(move |notifications, language| {
+            self.render_localized(notifications, language)
         })
     }
 }

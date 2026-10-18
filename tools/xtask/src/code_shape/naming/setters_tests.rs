@@ -32,7 +32,7 @@ fn one_setter_per_option_and_same_named_getters_pass() {
 #[test]
 fn a_bare_and_a_with_setter_for_the_same_option_fail() {
     let source = [
-        "impl ElasticsearchOptions {",
+        "impl RetryPolicy {",
         "    pub fn prefix(mut self, prefix: impl Into<String>) -> Self {",
         "    pub fn with_prefix(",
         "        mut self,",
@@ -43,5 +43,47 @@ fn a_bare_and_a_with_setter_for_the_same_option_fail() {
     assert_eq!(
         check(&source),
         ["plugins/x/src/lib.rs:3: `with_prefix` and `prefix` (line 2) set the same option; keep one setter, bare in fluent DSL and components, `with_` in plugins, services, options and query values"]
+    );
+}
+
+#[test]
+fn plugin_and_options_setters_use_with_and_registration_verbs_stay_bare() {
+    let source = [
+        "impl FlyDatabaseAccountPlugin {",
+        "    pub fn with_panels(",
+        "        mut self,",
+        "    ) -> Self {",
+        "    pub fn guard(mut self, guard: AuthGuard) -> Self {",
+        "    pub fn without_account_menu(mut self) -> Self {",
+        "    pub fn page<C, F>(self, path: &str, factory: F) -> Result<Self, MountError>",
+        "}",
+        "impl<S: Send> SeaOrmPlugin<S> {",
+        "    pub fn seed<S: Seeder>(mut self) -> Self {",
+        "}",
+        "impl Default for SearchOptions {",
+        "    pub fn index(self) -> Self {",
+        "}",
+    ];
+    assert_eq!(check(&source), Vec::<String>::new());
+}
+
+#[test]
+fn bare_setters_on_plugins_and_options_fail() {
+    let source = [
+        "impl FlyDatabaseAccountPlugin {",
+        "    pub fn panels(",
+        "        mut self,",
+        "    ) -> Self {",
+        "}",
+        "impl<T> ElasticsearchOptions<T> {",
+        "    pub fn prefix(mut self, prefix: impl Into<String>) -> Self {",
+        "}",
+    ];
+    assert_eq!(
+        check(&source),
+        [
+            "plugins/x/src/lib.rs:2: `FlyDatabaseAccountPlugin::panels` configures a plugin or options value; name it `with_panels`, or register a component-declaring verb in exceptions::PLUGIN_REGISTRATIONS",
+            "plugins/x/src/lib.rs:7: `ElasticsearchOptions::prefix` configures a plugin or options value; name it `with_prefix`, or register a component-declaring verb in exceptions::PLUGIN_REGISTRATIONS",
+        ]
     );
 }

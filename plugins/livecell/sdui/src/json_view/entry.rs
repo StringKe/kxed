@@ -35,13 +35,13 @@ impl InfolistEntry for JsonEntry {
             return prepared.placeholder();
         };
         match &self.view {
-            Some(view) => render_json(&value, &view.localized(prepared.ctx())),
+            Some(view) => render_json(&value, &view.with_resolved_labels(prepared.ctx())),
             // 缺省时树与 `<dt>` 同名，读屏软件听到的名字与看到的 label 一致。
             None => render_json(
                 &value,
                 &JsonView::make()
                     .label(self.entry.label_text(prepared.ctx()))
-                    .localized(prepared.ctx()),
+                    .with_resolved_labels(prepared.ctx()),
             ),
         }
     }

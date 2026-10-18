@@ -18,7 +18,7 @@ impl SchemaRender for RenderCtx<'_> {
             ),
             _ => ClosureCtx::with_validation("", None, self.validation_errors()),
         }
-        .localized(*self);
+        .with_page_language(*self);
         component.render_schema(&ctx)
     }
 }

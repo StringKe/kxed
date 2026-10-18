@@ -47,7 +47,7 @@ kxed 还没有发布到 crates.io，依赖写成 git 依赖，写法见[仓库 R
 
 ## Fly 账户接线
 
-注册 `FlyAccountPlugin::seaorm(base, home)`（`fly-seaorm` feature）：它返回组合 plugin `FlyDatabaseAccountPlugin`，同时承担 `SessionPlugin` 与带 session 的 `AuthPlugin`，start 时用 `SeaOrmPlugin` 的连接与 `fly.accounts.totp_key` 构造 `SeaOrmAccountService`，认证记录与 session 存进同一个库并建表，再把账户句柄与连接交给 `panels(..)` 回调注册 Panel。`base` 是账户路由前缀，`home` 是登录后的站内地址，可包含一个 `{tenant}` 路径参数。`FlyAccounts` 同时实现 `PanelAccess` 与 `GuardAccess`：可以直接传给 Fly `Panel`，账户 guard 的角色缺省就是当前租户的成员角色，`with_access` 与 `guard` 两个 builder 只在 `FlyDatabaseAccountPlugin` 上。
+注册 `FlyAccountPlugin::seaorm(base, home)`（`fly-seaorm` feature）：它返回组合 plugin `FlyDatabaseAccountPlugin`，同时承担 `SessionPlugin` 与带 session 的 `AuthPlugin`，start 时用 `SeaOrmPlugin` 的连接与 `fly.accounts.totp_key` 构造 `SeaOrmAccountService`，认证记录与 session 存进同一个库并建表，再把账户句柄与连接交给 `with_panels(..)` 回调注册 Panel。`base` 是账户路由前缀，`home` 是登录后的站内地址，可包含一个 `{tenant}` 路径参数。`FlyAccounts` 同时实现 `PanelAccess` 与 `GuardAccess`：可以直接传给 Fly `Panel`，账户 guard 的角色缺省就是当前租户的成员角色，`with_access` 与 `guard` 两个 builder 只在 `FlyDatabaseAccountPlugin` 上。
 
 自己实现 `kxed_livecell_fly::account::AccountService` 时以 `FlyAccounts::new(base, home, service)` 构造账户句柄，改注册 `FlyAccountPlugin::database(accounts.clone())`。`AccountService::login` 会收到请求来源 `Option<IpAddr>`，用于按来源限流；它与 handler 的 `ClientIp` 是同一个地址，代理配置只写 `security.trusted_proxy`，见 [SECURITY.md](../../../SECURITY.md)。
 

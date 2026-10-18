@@ -53,7 +53,7 @@ fn builtin_messages_follow_the_page_locale_and_fall_back_to_english() {
     let fr = Locale::parse("fr").unwrap();
     let page = RenderCtx::new("p", 0).with_locale(&zh, None);
     assert_eq!(builtin().text(&page, "sdui-loading"), "加载中");
-    let bare = Language::new(zh.clone(), None);
+    let bare = Language::from(zh.clone());
     assert_eq!(builtin().text(&bare, "sdui-loading"), "加载中");
     let direct = RenderCtx::new("p", 0);
     assert_eq!(builtin().text(&direct, "sdui-loading"), "Loading");
@@ -114,7 +114,7 @@ fn an_application_entry_overrides_the_built_in_text_in_its_own_locale() {
         read: false,
     };
     let notification = crate::NotificationTheme::new()
-        .render_in(std::slice::from_ref(&record), &english)
+        .render_localized(std::slice::from_ref(&record), &english)
         .into_string();
     assert!(
         notification.contains("aria-label=\"Dismiss\""),
@@ -129,10 +129,11 @@ fn record_errors_with_a_builtin_message_render_in_the_page_locale() {
     let zh = Locale::parse("zh-CN").unwrap();
     let error = RecordError::forbidden("Loading")
         .with_builtin_message(BuiltinMessage::new(builtin(), "sdui-loading"));
-    let page = crate::ClosureCtx::empty().localized(RenderCtx::new("p", 0).with_locale(&zh, None));
+    let page = crate::ClosureCtx::empty()
+        .with_page_language(RenderCtx::new("p", 0).with_locale(&zh, None));
     assert_eq!(error.localized_message(&page), "加载中");
     assert_eq!(
-        error.localized_message(&Language::new(zh.clone(), None)),
+        error.localized_message(&Language::from(zh.clone())),
         "加载中"
     );
     assert_eq!(error.message(), "Loading");
@@ -156,7 +157,7 @@ fn one_application_catalog_serves_render_closures_and_text_outside_render() {
     static MESSAGES: std::sync::LazyLock<Builtin> =
         std::sync::LazyLock::new(|| Builtin::new(APP).unwrap());
     let zh = Locale::parse("zh-CN").unwrap();
-    let bare = Language::new(zh.clone(), None);
+    let bare = Language::from(zh.clone());
     assert_eq!(MESSAGES.text(&bare, "order-missing"), "订单不存在");
     assert_eq!(
         MESSAGES.message("order-missing").text(&Language::default()),
@@ -165,7 +166,7 @@ fn one_application_catalog_serves_render_closures_and_text_outside_render() {
     let runtime = catalog_builder().unwrap().add_sources(APP).unwrap().build();
     let page = RenderCtx::new("p", 0).with_locale(&zh, Some(&runtime));
     assert_eq!(page.t("order-missing"), "订单不存在");
-    let ctx = crate::ClosureCtx::empty().localized(page);
+    let ctx = crate::ClosureCtx::empty().with_page_language(page);
     assert_eq!(MESSAGES.label("order-missing").get(&ctx), "订单不存在");
     assert_eq!(ctx.t("sdui-search"), "搜索");
 }

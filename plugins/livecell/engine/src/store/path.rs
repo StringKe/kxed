@@ -52,7 +52,7 @@ pub(super) fn write_path(
         return Ok(());
     }
     let segments: Vec<&str> = path.split('.').collect();
-    if !path_within_limits(&segments) {
+    if !path_fits_limits(&segments) {
         return Err(FieldLimit::Path);
     }
     meter.charge(|| budget::set_path_delta(store, &segments, &value))?;
@@ -82,7 +82,7 @@ pub(super) fn write_path(
 /// 判定只看路径本身，一次分配都不做：段数、单个下标与全路径可新建元素总数同时成立才放行。
 /// 元素总数按下标上界估算而不查现有长度，宁可多拒也不在遍历途中半路失败留下改了一半的 store。
 /// `$ref` 段会改写引用标记与它的计账长度，只有服务端能写。
-pub(super) fn path_within_limits(segments: &[&str]) -> bool {
+pub(super) fn path_fits_limits(segments: &[&str]) -> bool {
     if segments.len() > MAX_FIELD_PATH_SEGMENTS || segments.contains(&ITEM_REF) {
         return false;
     }

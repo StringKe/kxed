@@ -7,7 +7,7 @@ mod watch;
 
 use crate::rooms_cluster::client::Client;
 use crate::shutdown_load::load::Load;
-use crate::shutdown_load::{expect_result_within, submit_sleep};
+use crate::shutdown_load::{expect_result_for, submit_sleep};
 use crate::support::{self, ports::Ports};
 use anyhow::{ensure, Result};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -107,7 +107,7 @@ fn rollout(host_port: u16) -> Result<()> {
     let pre_stop_window = Duration::from_secs(pre_stop.unsigned_abs());
     let tasks = verdict::submissions(&submitted, restart).and_then(|ids| {
         for id in &ids {
-            expect_result_within(&client, host_port, id, TASK_MS, RESULT_WINDOW)?;
+            expect_result_for(&client, host_port, id, TASK_MS, RESULT_WINDOW)?;
         }
         println!(
             "k8s-rolling: {} persistent Tasks submitted during the rollout all succeeded",

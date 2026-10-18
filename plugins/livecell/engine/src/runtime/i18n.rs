@@ -3,7 +3,7 @@
 use super::mount::MountTurn;
 use super::{LivecellRuntime, MountError, MountReason, MountedPage, RuntimeError, RuntimeInner};
 use crate::i18n::{I18nError, I18nSetup};
-use crate::{Catalog, ClientMessage, Language, Locale, LocaleInputs, NoticeCopy, Viewer};
+use crate::{Catalog, ClientMessage, Language, Locale, LocaleInputs, Viewer};
 
 impl RuntimeInner {
     pub(super) fn language(&self, locale: Locale) -> Language {
@@ -57,17 +57,13 @@ impl LivecellRuntime {
         self.inner.i18n.get().map(I18nSetup::catalog)
     }
 
-    /// `locale` 加上应用装进 runtime 的目录，与 page 内取文案同一份：API handler、命令与宿主页面已知请求语言时
-    /// 把它交给 `Builtin::text`、`Validator::run_localized` 这类方法。
+    /// `locale` 按可协商集合收窄（与 mount 同一规则）后加上应用装进 runtime 的目录，与 page 内取文案同一份；
+    /// Task、命令与宿主页面已知语言时把它交给 `Builtin::text`、`Validator::run_localized` 这类方法。
     pub fn language(&self, locale: Locale) -> Language {
-        self.inner.language(locale)
+        self.inner.language(self.inner.admit_locale(locale))
     }
 
-    /// runtime 自建提示在 `locale` 下的文案，查找顺序见 `NoticeCopy::resolve`；首屏与切换语言的响应都取这一份。
-    pub fn notice_copy(&self, locale: &Locale) -> NoticeCopy {
-        NoticeCopy::resolve(&self.language(locale.clone()))
-    }
-
+    /// 与 page 同一规则协商请求语言：`kxed_locale` cookie、账户偏好、`Accept-Language`，限定在可协商集合里，都不成立时取默认值。
     pub fn negotiate_locale(&self, inputs: LocaleInputs<'_>) -> Locale {
         crate::i18n::negotiate(inputs, &self.supported_locales(), &self.default_locale())
     }

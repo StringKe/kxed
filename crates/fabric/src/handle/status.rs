@@ -160,7 +160,7 @@ impl FabricHandle {
         self.inner.inbound.wait_mailbox_idle().await;
     }
 
-    pub fn is_within_node_limit(&self) -> bool {
+    pub fn is_under_node_limit(&self) -> bool {
         !self.inner.over_capacity.load(Ordering::Acquire)
     }
 

@@ -15,7 +15,7 @@ use serde_json::Value;
 /// 渲染一棵只读 JSON 树。它不依赖求值上下文，infolist entry、表格列与自定义组件都直接调用它；
 /// 未设置的文案按英文补齐。
 pub fn render_json(value: &Value, view: &JsonView) -> Html {
-    let view = &view.localized(&crate::ClosureCtx::empty());
+    let view = &view.with_resolved_labels(&crate::ClosureCtx::empty());
     let mut walker = Walker {
         view,
         nodes: 0,

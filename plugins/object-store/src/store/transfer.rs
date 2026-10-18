@@ -71,7 +71,7 @@ impl ObjectReader {
     }
 
     /// 只读 `range` 这一段，供 `download` 与 `inline` 应答 `Range` 请求。
-    pub(super) fn within(mut self, range: std::ops::Range<u64>) -> Self {
+    pub(super) fn with_range(mut self, range: std::ops::Range<u64>) -> Self {
         self.offset = range.start;
         self.end = range.end.min(self.meta.size);
         self
