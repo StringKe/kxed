@@ -1,6 +1,6 @@
 //! 大对象的分段读写。S3 客户端的 `timeout` 覆盖一次请求从连接到读完 body，整对象读写的大小因此受它限制；
 //! 拆成多次请求后每段单独计时，对象大小不再受单次请求上限约束。读至多 2 段在内存（当前段与预取段），约 16 MiB，
-//! 两段都占句柄的读缓冲额度，额度不够时不预取；写至多 4 片在途加 1 片缓冲，约 40 MiB，在途与缓冲的字节占句柄的写缓冲额度。
+//! 两段都占句柄的读缓冲额度，额度不够时不预取；写至多 4 片在途加 1 片缓冲，约 40 MiB，第一次写入时按这个峰值占句柄的写缓冲额度。
 
 use super::{ObjectStoreClient, ObjectStoreError};
 use bytes::Bytes;
@@ -168,12 +168,14 @@ fn abandoned(error: tokio::task::JoinError) -> ObjectStoreError {
     })
 }
 
+/// 一个分片上传的内存峰值：`PARTS_IN_FLIGHT` 片在途加 1 片缓冲。
+const WRITE_PEAK: u64 = ((PARTS_IN_FLIGHT + 1) * PART_SIZE) as u64;
+
 #[derive(Debug)]
 pub struct ObjectWriter {
     stores: ObjectStoreClient,
     upload: WriteMultipart,
-    written: u64,
-    /// 还在缓冲或可能在途的分片占的写缓冲额度，`finish`、`abort` 或丢弃时归还。
+    /// 第一次 `write` 一次取足的写缓冲额度，`finish`、`abort` 或丢弃时归还。
     held: Option<OwnedSemaphorePermit>,
 }
 
@@ -182,27 +184,25 @@ impl ObjectWriter {
         Self {
             stores,
             upload: WriteMultipart::new_with_chunk_size(upload, PART_SIZE),
-            written: 0,
             held: None,
         }
     }
 
-    /// 已有 4 片在上传时先等其中一片完成；随后这次的字节与仍可能在途的分片一起占写缓冲额度，两种等待都受 `timeout` 约束，
-    /// 等不到额度返回 `Busy`。某片失败或额度等不到时返回错误，调用方随后 [`Self::abort`]。
-    pub async fn write(&mut self, bytes: Bytes) -> Result<(), ObjectStoreError> {
-        self.stores
-            .bounded(self.upload.wait_for_capacity(PARTS_IN_FLIGHT))
-            .await?;
-        // 分片满 PART_SIZE 才发出，发出后只知道在途片数小于 PARTS_IN_FLIGHT，按这个上界计。
-        let part = PART_SIZE as u64;
-        let in_flight = (self.written / part).min(PARTS_IN_FLIGHT as u64 - 1);
-        let target = in_flight * part + self.written % part + bytes.len() as u64;
-        let budget = &self.stores.write_budget;
-        budget
-            .hold(&mut self.held, target, self.stores.timeout)
-            .await?;
-        self.written += bytes.len() as u64;
-        self.upload.put(bytes);
+    /// 第一次调用按峰值 40 MiB（超过整个额度时按整个额度）一次取足额度，之后不再追加，并发上传不会各占一部分互相等；
+    /// 额度与在途分片的等待都受 `timeout` 约束，等不到额度返回 `Busy`。某片失败或额度等不到时调用方随后 [`Self::abort`]。
+    pub async fn write(&mut self, mut bytes: Bytes) -> Result<(), ObjectStoreError> {
+        if self.held.is_none() {
+            let budget = &self.stores.write_budget;
+            self.held = Some(budget.reserve(WRITE_PEAK, self.stores.timeout).await?);
+        }
+        // 每次至多放入一片，在途片数与缓冲因此不超过峰值，与调用方一次交来多少字节无关。
+        while !bytes.is_empty() {
+            self.stores
+                .bounded(self.upload.wait_for_capacity(PARTS_IN_FLIGHT))
+                .await?;
+            let part = bytes.split_to(bytes.len().min(PART_SIZE));
+            self.upload.put(part);
+        }
         Ok(())
     }
 

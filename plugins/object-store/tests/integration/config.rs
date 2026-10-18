@@ -120,16 +120,18 @@ fn the_parent_section_never_echoes_the_s3_credentials() {
         .unwrap();
     let debug = format!("{settings:?}");
     assert!(!debug.contains(SECRET), "{debug}");
-    let error = loader()
-        .and_then(|loader| loader.with_override("object_store.read_buffer_bytes", 0))
-        .and_then(|loader| loader.load())
-        .and_then(|repository| repository.config::<ObjectStoreConfig>())
-        .unwrap_err()
-        .to_string();
-    assert!(
-        error.contains("read_buffer_bytes must be between") && !error.contains(SECRET),
-        "{error}"
-    );
+    for key in ["read_buffer_bytes", "write_buffer_bytes"] {
+        let error = loader()
+            .and_then(|loader| loader.with_override(&format!("object_store.{key}"), 0))
+            .and_then(|loader| loader.load())
+            .and_then(|repository| repository.config::<ObjectStoreConfig>())
+            .unwrap_err()
+            .to_string();
+        assert!(
+            error.contains(&format!("{key} must be between")) && !error.contains(SECRET),
+            "{error}"
+        );
+    }
 }
 
 #[test]

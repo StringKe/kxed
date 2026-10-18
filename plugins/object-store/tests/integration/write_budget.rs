@@ -1,4 +1,4 @@
-//! 句柄的写缓冲额度：分片上传缓冲与在途的字节占额度，另一个上传在 `timeout` 内等不到额度时得到 `Busy`，转成 503；
+//! 句柄的写缓冲额度：分片上传第一次写入时按峰值 40 MiB 一次取足，另一个上传在 `timeout` 内等不到额度时得到 `Busy`，转成 503；
 //! 单独一个上传按整个额度封顶，不会等自己占着的额度。
 
 use axum::http::StatusCode;
@@ -7,11 +7,13 @@ use kxed_core::testing::PluginHarness;
 use kxed_core::{AppErr, CallFailure, ConfigLoader};
 use kxed_plugin_object_store::object_store::path::Path;
 use kxed_plugin_object_store::{
-    ObjectStoreClient, ObjectStoreConfig, ObjectStoreError, ObjectStorePlugin,
+    ObjectStoreClient, ObjectStoreConfig, ObjectStoreError, ObjectStorePlugin, S3Config,
 };
 use std::time::Duration;
 
 const MIB: usize = 1024 * 1024;
+/// 单个分片上传的峰值：4 片在途加 1 片缓冲，各 8 MiB。
+const PEAK: usize = 40 * MIB;
 
 fn content(len: usize) -> Vec<u8> {
     (0..len).map(|index| (index % 251) as u8).collect()
@@ -46,7 +48,47 @@ async fn a_second_upload_without_write_budget_is_refused_until_the_first_finishe
     running.shutdown().await.unwrap();
 }
 
-/// 额度只有 1 MiB 时，一个 20 MiB 的上传仍逐片写完：它占的额度按整个额度封顶，内容与写入的一致。
+/// 额度是峰值的 2.5 倍、三个上传同时进行：前两个第一次写入时各取足一个峰值，第三个在 `timeout` 内等不到得到 `Busy`；
+/// 前两个随后交替写满 40 MiB 都照常完成，不会各占一部分额度再互相等到超时。
+#[tokio::test]
+async fn uploads_beyond_budget_over_peak_are_refused_while_the_admitted_ones_complete() {
+    let client = ObjectStoreClient::memory().with_timeout(Duration::from_millis(200));
+    let plugin =
+        ObjectStorePlugin::with_stores(client).with_write_buffer_bytes((PEAK * 5 / 2) as u64);
+    let mut running = PluginHarness::new().plugin(plugin).boot().await.unwrap();
+    let stores = running.state::<ObjectStoreClient>().unwrap();
+    let paths = ["uploads/a.bin", "uploads/b.bin", "uploads/c.bin"].map(Path::from);
+    let body = content(PEAK);
+    let (head, rest) = body.split_at(MIB);
+    let mut admitted = Vec::new();
+    for path in &paths[..2] {
+        let mut writer = stores.writer(path).await.unwrap();
+        writer.write(head.to_vec().into()).await.unwrap();
+        admitted.push(writer);
+    }
+    let mut refused = stores.writer(&paths[2]).await.unwrap();
+    let error = refused
+        .write(head.to_vec().into())
+        .await
+        .expect_err("two admitted uploads leave half a peak");
+    assert!(matches!(error, ObjectStoreError::Busy), "{error:?}");
+    assert_eq!(CallFailure::code(&error), "object_store_busy");
+    refused.abort().await.unwrap();
+    for chunk in rest.chunks(MIB) {
+        for writer in &mut admitted {
+            writer.write(chunk.to_vec().into()).await.unwrap();
+        }
+    }
+    for (writer, path) in admitted.into_iter().zip(&paths) {
+        writer.finish().await.unwrap();
+        let stored = stores.get(path).await.unwrap();
+        assert!(stored.as_ref() == body.as_slice(), "{path} differs");
+    }
+    assert!(!stores.exists(&paths[2]).await.unwrap());
+    running.shutdown().await.unwrap();
+}
+
+/// 额度只有 1 MiB 时，一个 20 MiB 的上传仍逐片写完：它占的额度按整个额度封顶，一次交来超过一片的字节也照常拆片，内容与写入的一致。
 #[tokio::test]
 async fn a_single_upload_larger_than_the_budget_still_completes() {
     let plugin = ObjectStorePlugin::memory().with_write_buffer_bytes(MIB as u64);
@@ -55,7 +97,7 @@ async fn a_single_upload_larger_than_the_budget_still_completes() {
     let path = Path::from("uploads/large.bin");
     let body = content(20 * MIB);
     let mut writer = stores.writer(&path).await.unwrap();
-    for chunk in body.chunks(3 * MIB) {
+    for chunk in body.chunks(12 * MIB) {
         writer.write(chunk.to_vec().into()).await.unwrap();
     }
     writer.finish().await.unwrap();
@@ -112,4 +154,76 @@ async fn the_write_buffer_key_and_builder_share_one_range() {
         .err()
         .expect("the start rejects the builder");
     assert!(error.to_string().contains(expected), "{error}");
+}
+
+/// `.env` 的 `KXED__OBJECT_STORE__WRITE_BUFFER_BYTES` 覆盖 `config/object_store.toml`，同一文件里的 `[s3]` 照常归 `S3Config`。
+#[test]
+fn the_environment_overrides_the_write_buffer_key_in_the_file() {
+    let root = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(root.path().join("config")).unwrap();
+    std::fs::write(
+        root.path().join("config/object_store.toml"),
+        "write_buffer_bytes = 2097152\n\n[s3]\nbucket = \"media\"\n",
+    )
+    .unwrap();
+    std::fs::write(
+        root.path().join(".env"),
+        "KXED__OBJECT_STORE__WRITE_BUFFER_BYTES=4194304\n",
+    )
+    .unwrap();
+    let loader = || ConfigLoader::testing().root(root.path()).read_files(true);
+    let file = loader().load().unwrap();
+    let settings = file.config::<ObjectStoreConfig>().unwrap();
+    assert_eq!(settings.write_buffer_bytes, 2 * MIB as u64);
+    assert_eq!(file.config::<S3Config>().unwrap().bucket, "media");
+    let env = loader().read_dotenv(true).load().unwrap();
+    let settings = env.config::<ObjectStoreConfig>().unwrap();
+    assert_eq!(settings.write_buffer_bytes, 4 * MIB as u64);
+}
+
+/// 配置键为 `write_buffer` 字节时，第一个上传已经写入后，第二个上传的第一次写入是否在 `timeout` 内等不到额度。
+async fn second_upload_is_busy(builder: Option<usize>, write_buffer: usize) -> bool {
+    let client = ObjectStoreClient::memory().with_timeout(Duration::from_millis(200));
+    let plugin = ObjectStorePlugin::with_stores(client);
+    let plugin = match builder {
+        Some(bytes) => plugin.with_write_buffer_bytes(bytes as u64),
+        None => plugin,
+    };
+    let mut running = PluginHarness::new()
+        .config_override("object_store.write_buffer_bytes", write_buffer as u64)
+        .plugin(plugin)
+        .boot()
+        .await
+        .unwrap();
+    let stores = running.state::<ObjectStoreClient>().unwrap();
+    let mut first = stores.writer(&Path::from("uploads/a.bin")).await.unwrap();
+    first.write("a".into()).await.unwrap();
+    let mut second = stores.writer(&Path::from("uploads/b.bin")).await.unwrap();
+    let busy = matches!(second.write("b".into()).await, Err(ObjectStoreError::Busy));
+    second.abort().await.unwrap();
+    first.abort().await.unwrap();
+    running.shutdown().await.unwrap();
+    busy
+}
+
+/// 额度缺省取配置键，代码里的 `with_write_buffer_bytes(..)` 覆盖配置键：调小时第二个上传被拒，调大时照常准入。
+#[tokio::test]
+async fn the_write_buffer_key_is_the_default_and_the_builder_overrides_it() {
+    let roomy = 3 * PEAK;
+    assert!(
+        second_upload_is_busy(None, MIB).await,
+        "the key narrows the default"
+    );
+    assert!(
+        !second_upload_is_busy(None, roomy).await,
+        "the key widens the default"
+    );
+    assert!(
+        second_upload_is_busy(Some(MIB), roomy).await,
+        "the builder narrows the key"
+    );
+    assert!(
+        !second_upload_is_busy(Some(roomy), MIB).await,
+        "the builder widens the key"
+    );
 }

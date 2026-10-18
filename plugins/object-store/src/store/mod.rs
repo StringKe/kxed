@@ -300,7 +300,7 @@ impl ObjectStoreClient {
         Ok(ObjectReader::new(self.clone(), meta))
     }
 
-    /// 分片上传：内容按段并发上传，[`ObjectWriter::finish`] 之后对象才可见；缓冲与在途的分片占本句柄的写缓冲额度（`object_store.write_buffer_bytes` 或 [`ObjectStorePlugin::with_write_buffer_bytes`](crate::ObjectStorePlugin::with_write_buffer_bytes)）。
+    /// 分片上传：内容按段并发上传，[`ObjectWriter::finish`] 之后对象才可见；第一次 `write` 按单个上传的峰值一次取足本句柄的写缓冲额度（`object_store.write_buffer_bytes` 或 [`ObjectStorePlugin::with_write_buffer_bytes`](crate::ObjectStorePlugin::with_write_buffer_bytes)）。
     pub async fn writer(&self, path: &Path) -> Result<ObjectWriter, ObjectStoreError> {
         let upload = self.bounded(self.store.put_multipart(path)).await?;
         Ok(ObjectWriter::new(self.clone(), upload))

@@ -1,4 +1,4 @@
-//! 读写缓冲字节预算：读进内存、尚未被调用方取走的段，以及写入后还在缓冲或在途的分片，各占一份额度。额度属于一个
+//! 读写缓冲字节预算：读进内存、尚未被调用方取走的段，以及一个分片上传按峰值一次取足的份额，各占一份额度。额度属于一个
 //! `ObjectStoreClient` 句柄及其克隆，只在 plugin 发布句柄之前设定；与 HttpClient 的回包字节预算同一写法。
 
 use super::ObjectStoreError;
@@ -43,36 +43,13 @@ impl BufferBudget {
         permit.split(self.cost(len) as usize).unwrap_or(permit)
     }
 
-    /// 响应头已发出后的段等额度，`timeout` 内等不到返回 `Busy`。
+    /// 响应头已发出后的段与分片上传的一次性准入等额度，`timeout` 内等不到返回 `Busy`。
     pub(super) async fn reserve(
         &self,
         len: u64,
         timeout: Duration,
     ) -> Result<OwnedSemaphorePermit, ObjectStoreError> {
         self.acquire(self.cost(len), timeout).await
-    }
-
-    /// 把 `held` 调到 `target` 字节：多出的归还，不够的在 `timeout` 内补齐，等不到返回 `Busy`。`target` 按整个预算封顶，
-    /// 单独一个持有者因此不会等自己占着的额度。
-    pub(super) async fn hold(
-        &self,
-        held: &mut Option<OwnedSemaphorePermit>,
-        target: u64,
-        timeout: Duration,
-    ) -> Result<(), ObjectStoreError> {
-        let target = self.cost(target) as usize;
-        let current = held.as_ref().map_or(0, OwnedSemaphorePermit::num_permits);
-        if let Some(permit) = held.as_mut().filter(|_| target <= current) {
-            drop(permit.split(current - target));
-            return Ok(());
-        }
-        let more = u32::try_from(target - current).unwrap_or(u32::MAX);
-        let mut more = self.acquire(more, timeout).await?;
-        if let Some(permit) = held.take() {
-            more.merge(permit);
-        }
-        *held = Some(more);
-        Ok(())
     }
 
     async fn acquire(

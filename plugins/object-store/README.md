@@ -114,7 +114,7 @@ async fn export_link(ctx: AppCtx) -> Result<String, AppErr> {
 
 `writer(path)` 开始一次分片上传，`write` 按 8 MiB 一片上传，最多 4 片同时在途，`finish` 合并后对象才可见。中途出错时调用 `abort` 清理已上传的分片。
 
-同一个句柄上全部分片上传的缓冲与在途字节合计不超过写缓冲额度：配置键 `object_store.write_buffer_bytes`，缺省 256 MiB，范围、覆盖方式（`.with_write_buffer_bytes(bytes)`）与校验同读缓冲额度。`write` 先按上传自己的已写字节与可能在途的分片补足额度，`timeout` 内等不到时返回 `ObjectStoreError::Busy`，调用方随后 `abort`；`finish`、`abort` 或丢弃 writer 时归还。一个上传占的额度以整个额度为上限，所以独自上传的大文件不会因额度停住，额度只限制同时进行的上传。`finish` 超时或进程退出会在存储里留下未完成的分片，bucket 应配置 `AbortIncompleteMultipartUpload` 生命周期规则回收。
+同一个句柄上全部分片上传的缓冲与在途字节合计不超过写缓冲额度：配置键 `object_store.write_buffer_bytes`，缺省 256 MiB，范围、覆盖方式（`.with_write_buffer_bytes(bytes)`）与校验同读缓冲额度。一个上传的内存峰值是 4 片在途加 1 片缓冲，共 40 MiB；第一次 `write` 按这个峰值一次取足额度（整个额度小于 40 MiB 时取整个额度），之后不再追加，`finish`、`abort` 或丢弃 writer 时归还。因此同时进行的上传数是额度 ÷ 40 MiB（缺省 256 MiB 时 6 个），多出的上传在第一次 `write` 时等额度，`timeout` 内等不到返回 `ObjectStoreError::Busy`，调用方随后 `abort`；已准入的上传不会再等额度。独自上传的大文件不会因额度停住，额度只限制同时进行的上传。一次 `write` 交来超过 8 MiB 的字节时按片依次放入，内存峰值不变。`finish` 超时或进程退出会在存储里留下未完成的分片，bucket 应配置 `AbortIncompleteMultipartUpload` 生命周期规则回收。
 
 ```rust
 use kxed_plugin_object_store::{ObjectPath, ObjectStoreError, ObjectStoreClient};
@@ -215,7 +215,7 @@ root = "storage/app"
 | `object_store.s3.timeout` | `10s` | `1s..=300s`；单次存储请求上限，含客户端重试与读完 body；`get`、`put` 的整个对象与分段读写的每一段都要在这个上限内传完 |
 | `object_store.local.root` | 空 | 写了这一段就改用本机目录、不读 `object_store.s3`；写了但为空时预检与 build 报 `root is required`；与 `object_store.s3` 同时配置时预检与 build 都失败；本机目录请求的上限固定 10s |
 | `object_store.read_buffer_bytes` | `268435456` | 256 MiB，范围 `1048576`（1 MiB）..=`4294967296`（4 GiB），越界时预检与 start 都报 `read_buffer_bytes must be between`；plugin 发布的句柄上读进内存、还没被取走的段合计上限，`new()`、`with_stores(..)` 与 `memory()` 都用它，代码里的 `.with_read_buffer_bytes(bytes)` 覆盖它，见[分段读写](#分段读写) |
-| `object_store.write_buffer_bytes` | `268435456` | 256 MiB，范围同上，越界时预检与 start 都报 `write_buffer_bytes must be between`；plugin 发布的句柄上分片上传缓冲与在途的字节合计上限，三个构造器都用它，代码里的 `.with_write_buffer_bytes(bytes)` 覆盖它，见[分段读写](#分段读写) |
+| `object_store.write_buffer_bytes` | `268435456` | 256 MiB，范围同上，越界时预检与 start 都报 `write_buffer_bytes must be between`；plugin 发布的句柄上分片上传缓冲与在途的字节合计上限，每个上传第一次写入时按峰值 40 MiB 准入，同时进行的上传数为它 ÷ 40 MiB，三个构造器都用它，代码里的 `.with_write_buffer_bytes(bytes)` 覆盖它，见[分段读写](#分段读写) |
 
 环境变量按 `KXED__OBJECT_STORE__S3__BUCKET` 这样的双下划线分层。
 
