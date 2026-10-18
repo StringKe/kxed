@@ -69,7 +69,7 @@ async fn ctx_takes_the_sessions_of_a_named_guard() {
         .unwrap();
     assert!(!issued.token.expose_secret().is_empty());
     let default = ctx.auth_sessions().unwrap();
-    let named = ctx.auth_sessions_of(default.guard().as_str()).unwrap();
+    let named = ctx.auth_sessions_of(default.guard()).unwrap();
     assert!(std::sync::Arc::ptr_eq(&default, &named));
     for guard in ["partner", "missing"] {
         let error = ctx.auth_sessions_of(guard).map(drop).unwrap_err();

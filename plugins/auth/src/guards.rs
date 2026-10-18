@@ -273,8 +273,10 @@ impl AuthGuards {
 
     /// `guard` 登记的登录页（应用的 `with_login_page` 或 plugin 发布的 `LoginPageRegistration`）；没有时这个 guard 的页面导航回 401，
     /// 结果页也不给登录出口。地址与原页拼接用 [`login_url`](crate::login_url)。
-    pub fn login_page(&self, guard: &GuardName) -> Option<&str> {
-        self.login_pages.get(guard).map(|page| page.login.as_str())
+    pub fn login_page(&self, guard: impl AsRef<str>) -> Option<&str> {
+        self.login_pages
+            .get(guard.as_ref())
+            .map(|page| page.login.as_str())
     }
 
     /// 登录页恰好是 `path`（已 canonical）的 guard；每个 guard 至多一个登录页。
@@ -312,16 +314,16 @@ impl AuthGuards {
     }
 
     /// 包括没有认证记录、只接受 JWT 的 guard。
-    pub fn is_declared(&self, guard: &str) -> bool {
-        self.declared.contains(guard)
+    pub fn is_declared(&self, guard: impl AsRef<str>) -> bool {
+        self.declared.contains(guard.as_ref())
     }
 
     pub fn declared(&self) -> impl Iterator<Item = &GuardName> {
         self.declared.iter()
     }
 
-    pub fn get(&self, guard: &str) -> Option<&Arc<AuthSessions>> {
-        self.guards.get(guard)
+    pub fn get(&self, guard: impl AsRef<str>) -> Option<&Arc<AuthSessions>> {
+        self.guards.get(guard.as_ref())
     }
 
     pub fn iter(&self) -> impl Iterator<Item = &Arc<AuthSessions>> {

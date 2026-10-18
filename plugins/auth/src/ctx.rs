@@ -19,9 +19,9 @@ pub trait AppCtxAuth {
     /// 缺省 guard 的登录、签发与撤销。
     fn auth_sessions(&self) -> Result<Arc<AuthSessions>, AppErr>;
 
-    /// 名为 `guard` 的 guard 的登录、签发与撤销，非缺省 guard 的登录 POST 从这里取；guard 未声明或没有认证记录存储时
-    /// 500 `auth_store_not_registered`。
-    fn auth_sessions_of(&self, guard: &str) -> Result<Arc<AuthSessions>, AppErr>;
+    /// 名为 `guard` 的 guard 的登录、签发与撤销，非缺省 guard 的登录 POST 从这里取；`guard` 可传 `&str` 或 `&GuardName`。
+    /// guard 未声明或没有认证记录存储时 500 `auth_store_not_registered`。
+    fn auth_sessions_of(&self, guard: impl AsRef<str>) -> Result<Arc<AuthSessions>, AppErr>;
 
     /// 按 `auth.password.*` 参数生成与校验密码哈希。
     fn password_verifier(&self) -> Result<Arc<PasswordVerifier>, AppErr>;
@@ -32,7 +32,7 @@ pub trait AppCtxAuth {
 
     /// 名为 `guard` 的 guard 的两步登录，challenge 用途与失败计数都按这个 guard 区分；其余同 `two_factor_login`，
     /// guard 未声明或没有认证记录存储时与 `auth_sessions_of` 同一个 500 `auth_store_not_registered`。
-    fn two_factor_login_of(&self, guard: &str) -> Result<TwoFactorLogin, AppErr>;
+    fn two_factor_login_of(&self, guard: impl AsRef<str>) -> Result<TwoFactorLogin, AppErr>;
 
     /// 应用自己的账户表上缺省 guard 的 TOTP 启用、确认、停用与恢复码重新生成；setup token 与失败计数同 `two_factor_login`。
     /// `with_accounts()` 的账户表不必另传，用 `ctx.accounts()?.totp_setup()`。
@@ -41,7 +41,7 @@ pub trait AppCtxAuth {
     /// 名为 `guard` 的 guard 上的 TOTP 管理，只认这个 guard 的身份；错误同 `two_factor_login_of`。
     fn totp_setup_of<A: TotpAccounts>(
         &self,
-        guard: &str,
+        guard: impl AsRef<str>,
         accounts: A,
     ) -> Result<TotpSetup<A>, AppErr>;
 
@@ -68,7 +68,8 @@ impl<C: AsRef<AppCtx> + ?Sized> AppCtxAuth for C {
     }
 
     #[track_caller]
-    fn auth_sessions_of(&self, guard: &str) -> Result<Arc<AuthSessions>, AppErr> {
+    fn auth_sessions_of(&self, guard: impl AsRef<str>) -> Result<Arc<AuthSessions>, AppErr> {
+        let guard = guard.as_ref();
         let guards = self.as_ref().require_state::<AuthGuards>()?;
         if let Some(sessions) = guards.get(guard) {
             return Ok(sessions.clone());
@@ -95,7 +96,7 @@ impl<C: AsRef<AppCtx> + ?Sized> AppCtxAuth for C {
     }
 
     #[track_caller]
-    fn two_factor_login_of(&self, guard: &str) -> Result<TwoFactorLogin, AppErr> {
+    fn two_factor_login_of(&self, guard: impl AsRef<str>) -> Result<TwoFactorLogin, AppErr> {
         two_factor_login_on(self.as_ref(), &*self.auth_sessions_of(guard)?)
     }
 
@@ -107,7 +108,7 @@ impl<C: AsRef<AppCtx> + ?Sized> AppCtxAuth for C {
     #[track_caller]
     fn totp_setup_of<A: TotpAccounts>(
         &self,
-        guard: &str,
+        guard: impl AsRef<str>,
         accounts: A,
     ) -> Result<TotpSetup<A>, AppErr> {
         totp_setup_on(self.as_ref(), &*self.auth_sessions_of(guard)?, accounts)

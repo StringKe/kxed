@@ -13,7 +13,7 @@ pub trait AppCtxLivecell {
     #[cfg_attr(docsrs, doc(cfg(feature = "fly")))]
     fn fly_accounts(&self) -> Result<Arc<crate::FlyAccounts>, AppErr>;
 
-    /// `FlyAccountPlugin::seaorm` 发布的 Fly 账户表两步登录存取，交给 `ctx.two_factor_login()?` 的 `verify`。
+    /// `FlyAccountPlugin::seaorm` 发布的 Fly 账户表两步登录存取，交给它自己按账户所属 guard 取的 `two_factor_login(ctx)?` 的 `verify`。
     #[cfg(feature = "fly-seaorm")]
     #[cfg_attr(docsrs, doc(cfg(feature = "fly-seaorm")))]
     fn fly_two_factor(&self) -> Result<Arc<crate::FlyTwoFactor>, AppErr>;

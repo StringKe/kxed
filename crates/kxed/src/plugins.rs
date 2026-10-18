@@ -126,8 +126,8 @@ pub mod livecell {
     #[cfg(feature = "livecell-fly")]
     #[cfg_attr(docsrs, doc(cfg(feature = "livecell-fly")))]
     pub use kxed_plugin_livecell::{
-        resource_error_of, FlyAccountConfig, FlyAccountPlugin, FlyAccounts, FlyAdmin,
-        FlyRecordAudit, USERNAME_TAKEN_CODE,
+        login_error_of, resource_error_of, FlyAccountConfig, FlyAccountPlugin, FlyAccounts,
+        FlyAdmin, FlyRecordAudit, USERNAME_TAKEN_CODE,
     };
     #[cfg(feature = "livecell-fly-seaorm")]
     #[cfg_attr(docsrs, doc(cfg(feature = "livecell-fly-seaorm")))]

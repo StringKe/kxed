@@ -184,8 +184,12 @@ async fn json_login_runs_from_the_password_step_through_both_branches() {
     let factors = running.app().fly_two_factor().unwrap();
     let guard = factors.guard().as_str();
     assert_eq!(guard, running.app().default_guard().unwrap().as_str());
-    let sessions = running.app().auth_sessions_of(guard).unwrap();
-    let login = running.app().two_factor_login_of(guard).unwrap();
+    let sessions = factors.auth_sessions(running.app()).unwrap();
+    assert!(Arc::ptr_eq(
+        &sessions,
+        &running.app().auth_sessions_of(guard).unwrap()
+    ));
+    let login = factors.two_factor_login(running.app()).unwrap();
     let service = factors.service();
     let signed = |account: AccountPrincipal, tenant: &str| {
         AuthPrincipal::new(account.subject)
@@ -215,6 +219,8 @@ async fn json_login_runs_from_the_password_step_through_both_branches() {
         panic!("an account with TOTP gets a challenge");
     };
     let challenge = login.challenge(&signed(pending, "acme")).unwrap();
+    let named = running.app().two_factor_login_of(guard).unwrap();
+    assert!(named.open(&challenge).is_ok(), "signed under the guard");
     let now = kxed_core::clock::now().duration_since(UNIX_EPOCH).unwrap();
     let code = secret.code(now.as_secs() as i64 / TOTP_STEP_SECONDS);
     let verified = login

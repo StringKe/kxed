@@ -149,7 +149,7 @@ challenge 带上 `principal` 签发时的安全戳。`verify` 先用 `security_s
 
 计数用 `SecurityPlugin` 发布的 `RateLimiter`，与 HTTP 限流同一后端；没注册 `SecurityPlugin` 时用 `AuthPlugin` 在 start 发布到本 App 的进程内计数。这时缺省 guard 有认证存储的 `AuthPlugin` 报出进程内数据面 `rate_limit`：启动时已在集群里（配置了 `fabric.seeds`）而 `fabric.allow_process_local` 没有列出 `rate_limit` 时，`config check` 与 start 都失败，运行期才被加入集群只写 warn。多进程部署注册 `SecurityPlugin` 并设 `security.rate_limit.backend = "redis"`；只有不用账户表登录（`ctx.accounts()`）、两步登录、TOTP 启用（`TotpSetup`）与确认密码（`ctx.recent_auth()`）的应用才可以只列出 `rate_limit` 承认，否则 `SOURCE_QUOTA`、`LOGIN_QUOTA`、`ACCOUNT_LOGIN_QUOTA`、`TWO_FACTOR_QUOTA` 与 `PASSWORD_CONFIRMATION_QUOTA` 在 N 个进程上各算各的，同一来源与同一用户名每个窗口能猜 N 倍次数。
 
-两个入口都放在 `/login` 前缀下，另按来源的 `security.rate_limit.routes` 一并限速，口径见 [AUTH.md](../../docs/AUTH.md#应用责任)。账户在 Fly 的 `SeaOrmAccountService` 里时不必自己实现 `TwoFactorAccounts`：`FlyAccountPlugin::seaorm` 发布 `FlyTwoFactor`，第二步写 `pending.verify(&ctx.fly_two_factor()?, code)`，两步登录与签发按它的 `guard()` 取，密码一步与租户的取法见 [Fly 的账户与会话](../../docs/FLY.md#账户与会话)。
+两个入口都放在 `/login` 前缀下，另按来源的 `security.rate_limit.routes` 一并限速，口径见 [AUTH.md](../../docs/AUTH.md#应用责任)。账户在 Fly 的 `SeaOrmAccountService` 里时不必自己实现 `TwoFactorAccounts`：`FlyAccountPlugin::seaorm` 发布 `FlyTwoFactor`，两步登录与签发用它的 `two_factor_login(ctx)?` 与 `auth_sessions(ctx)?`，按账户所属 guard 取，不另传 guard；第二步写 `accounts.two_factor_login(ctx)?.open(challenge)?.verify(&accounts, code)`，密码一步与租户的取法见 [Fly 的账户与会话](../../docs/FLY.md#账户与会话)。
 
 账户属于非缺省 guard 时用同名的 `_of` 入口：`ctx.two_factor_login_of("admin")?` 的 challenge 用途与失败计数都按 `admin` 区分，缺省 guard 的 `ctx.two_factor_login()?` 打不开它签出的 challenge；第二步验过后用 `ctx.auth_sessions_of("admin")?` 签发。guard 未声明或没有认证记录存储时与 `auth_sessions_of` 同一个 500 `auth_store_not_registered`。
 
