@@ -173,7 +173,11 @@ pub const RULES: &[Rule] = &[
     },
     Rule {
         modules: &["verification_index.rs"],
-        text: "every record under docs/verification is linked from docs/verification/README.md, and every docs/FAULT-MATRIX.md link into docs/verification names a record that exists; in tables whose last column is 证据, no newer record passes a step named in the row's first column",
+        text: "every record under docs/verification is linked from docs/verification/README.md, and every docs/FAULT-MATRIX.md link into docs/verification names a record that exists; no newer record passes a step named in the row's first column, unless a per-backend cell writes the linked run's revision and links a docs/KNOWN-ISSUES.md row",
+    },
+    Rule {
+        modules: &["verification_claims.rs"],
+        text: "the code identity of every verification record and index row (收口身份 first, then 代码身份, else the first commit hash) is in HEAD's history, and in records dated 2026-10-13 or later no cell starting with PASS names a FAIL without -> PASS",
     },
     Rule {
         modules: &["table_columns.rs"],

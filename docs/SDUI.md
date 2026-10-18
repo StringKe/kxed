@@ -929,7 +929,7 @@ TOTP 分三个表单。
 
 `Alert` 是不打断操作、不自动消失的就地提示，优先放在所属区块顶部。它取 `Success`、`Info`、`Warning` 与 `Error` 四种类型，外观是 Mantine light variant：语义色浅底、标题与图标取语义色、正文保持正文色。警告与错误带 `role="alert"`，其余带 `role="status"`。`description`、`actions`、`banner` 与 `without_icon` 调整内容与形态。`closable` 的关闭是纯值的 Alpine 局部状态 `{shown:true}`，Alpine morph 保留作用域状态，关掉的提示不会被下一次服务端渲染重新弹出。需要服务端记住关闭时用 `close_action(name)`，关闭按钮同时发出这个动作。
 
-`OfflineNotice` 是断线提示条：外层带 `data-livecell-offline`（`OFFLINE_ATTRIBUTE`）、`hidden` 与 `aria-hidden="true"`，runtime 在已建立的连接断开超过 1 s 后显示它、重连握手完成后收起，显隐规则见 [LIVECELL 第 7 节](LIVECELL.md#7-页面和状态生命周期)；内容是一条通栏 warning `Alert`，出现时打断播报。缺省文案是 `sdui-offline` 与 `sdui-offline-detail`，按 page locale 解析，`title` 与 `description` 可以替换。它固定在视口底部居中，不占文档流、不挡顶栏，显隐时淡入淡出；40rem 以下与通知栈一样距底边和左右各留 `--kxed-space-3`，显示期间通知栈经 CSS anchor 定位停在它上方、间隔 `--kxed-space-3`，两者上下排开，失败通知不会跳到顶部盖住顶栏；不支持 anchor 定位的浏览器里通知栈改到顶部。样式在 `plugins/livecell/sdui/assets/offline-notice.css`，随 `Html` 上浮。不用 Fly 的 SDUI 页面在页面骨架里放一个即可接入，Fly 的 Panel 骨架已经放了：
+`OfflineNotice` 是断线提示条：外层带 `data-livecell-offline`（`OFFLINE_ATTRIBUTE`）、`hidden` 与 `aria-hidden="true"`，runtime 在已建立的连接断开超过 1 s 后显示它、重连握手完成后收起，显隐规则见 [LIVECELL 第 7 节](LIVECELL.md#7-页面和状态生命周期)；内容是一条通栏 warning `Alert`，出现时打断播报。缺省文案是 `sdui-offline` 与 `sdui-offline-detail`，按 page locale 解析，`title` 与 `description` 可以替换。它固定在视口底部居中，不占文档流、不挡顶栏，显隐时淡入淡出；40rem 以下与通知栈一样距底边和左右各留 `--kxed-space-3`，标题与说明各占一行、超出省略，高度 `--kxed-offline-notice-block-size` 只由 token 算出；显示期间通知栈的底边让出这个高度再加 `--kxed-space-3`，两者上下排开，失败通知不会跳到顶部盖住顶栏，不依赖 CSS anchor 定位，各浏览器排法相同。样式在 `plugins/livecell/sdui/assets/offline-notice.css`，随 `Html` 上浮。不用 Fly 的 SDUI 页面在页面骨架里放一个即可接入，Fly 的 Panel 骨架已经放了：
 
 <!-- 不编译：写在 `render` 方法体里，引用所在组件的 `layout` -->
 ```rust,ignore

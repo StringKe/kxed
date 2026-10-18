@@ -154,7 +154,7 @@ fn verdict(
 }
 
 /// 单元格散文里的 `FAIL` 词元：紧跟 `-> PASS` 的算已修复，其余算未修复；行内代码是引文，`FAIL 0` 是计数，都不算。
-fn fail_tokens(cell: &Cell) -> (bool, bool) {
+pub fn fail_tokens(cell: &Cell) -> (bool, bool) {
     let prose = prose(cell);
     let (mut fixed, mut unfixed) = (false, false);
     for (at, _) in prose.match_indices(FAIL) {

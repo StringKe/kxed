@@ -9961,10 +9961,11 @@ rg -n '\b(instances_limit|quorum_agreeing|quorum_required|conn_open)\b|resident\
 | 新增 `MountCtx::catalog()`（应用目录的共享句柄，来自新增的 `I18n::shared_catalog`）、`Builtin::text_in(catalog, locale, key, args)` 与 `BuiltinMessage::text_in(catalog, locale)`；Fly 的 Panel 与 Resource 页面在 mount 时记下目录，事件里的通知、mount 期页头与错误也先查应用目录；`Panel::build_catalog` 里应用条目替换同名内置条目，应用追加的 FTL 之间重复定义仍报 `I18nError::Duplicate` | 不需要改；自写组件在事件里取内置文案时同样在 mount 时记下目录 |
 | `ResourceError::localized_message` 与 `RecordError::localized_message` 的参数由 `&Locale` 改为 `(Option<&Catalog>, &Locale)` | 调用处传 mount 时记下的 `MountCtx::catalog()`，没有目录时传 `None` |
 | `MountedPage::notices` 只在 `MountReason::Initial` 解析，站内导航与重挂为 `NoticeCopy::default()` | 读导航或重挂结果里 `notices` 的代码改按 `LivecellRuntime::notice_copy(&locale)` 取 |
-| 40rem 以下 `OfflineNotice` 显示时 `.kxed-notifications` 经 anchor 定位停在断线条上方（不支持 anchor 定位的浏览器仍回到顶部），`bottom` 带 `--kxed-duration-mid` 过渡；窄屏通知自下而上进入；语义色条宽由 4px 改为 `--kxed-notification-bar-width`（6px） | 依赖断线时通知栈贴顶或色条 4px 的自定义样式按新值调整 |
+| 40rem 以下 `OfflineNotice` 的标题与说明各占一行、超出省略，高度为 `--kxed-offline-notice-block-size`；它显示时 `.kxed-notifications` 的 `bottom` 让出这个高度停在断线条上方，各浏览器相同，`bottom` 带 `--kxed-duration-mid` 过渡；窄屏通知自下而上进入；语义色条宽由 4px 改为 `--kxed-notification-bar-width`（6px） | 依赖断线时通知栈贴顶、窄屏断线条多行显示或色条 4px 的自定义样式按新值调整 |
 
 ```bash
-rg -n 'sdui-close-notification|NotificationRenderer::localized|render_in\(|\.notices|localized_message\(' -g '*.rs' -g '*.ftl'
+rg -n 'sdui-close-notification|NotificationRenderer|NotificationTheme|render_in\(|\.notices|localized_message\(' -g '*.rs' -g '*.ftl'
+rg -n 'kxed-notification|kxed-offline-notice|kxed-alert' -g '*.css'
 ```
 
 改前：
@@ -10055,6 +10056,7 @@ Fly 登录（含两步验证）完成后原来总是去 `home(None)`：home 含 
 
 ```bash
 rg -n '/account/profile|account/tenant|livecell-failure-' -g '*.rs' -g '*.sh' -g '*.mjs'
+rg -n 'StatusCode::UNAUTHORIZED|\b401\b' -g '**/tests/**' -g '*tests.rs' -g '*.sh' -g '*.mjs'
 ```
 
 改前：

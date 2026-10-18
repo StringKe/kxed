@@ -122,6 +122,9 @@ mod upgrading;
 mod upgrading_links;
 #[cfg(test)]
 mod upgrading_links_tests;
+mod verification_claims;
+#[cfg(test)]
+mod verification_claims_tests;
 mod verification_index;
 #[cfg(test)]
 mod verification_index_tests;

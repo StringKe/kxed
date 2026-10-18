@@ -51,7 +51,7 @@ fn index() -> String {
 
 #[test]
 fn evidence_cells_that_link_the_newest_passing_record_pass() {
-    let matrix = format!("| 能力 | Redis |\n| --- | --- |\n| Task（`task-kv`） | [PASS](verification/{FIRST}) |\n\n| 能力 | 放置 | 证据 |\n| --- | --- | --- |\n| Fly 集群（`cargo xtask fly-cluster host`） | docker | [PASS](verification/{THIRD}#结果) |\n| 浏览器（`browser-regression` 的 `a save answered with 503`） | Chrome | [PASS](verification/{SECOND}) |\n");
+    let matrix = format!("| 能力 | Redis | Valkey |\n| --- | --- | --- |\n| Task（`task-kv`） | [PASS](verification/{FIRST})（`aaaa1111`，之后见 [first-backend-rounds](KNOWN-ISSUES.md#first-backend-rounds)） | [PASS](verification/{SECOND}#结果) |\n\n| 能力 | 放置 | 证据 |\n| --- | --- | --- |\n| Fly 集群（`cargo xtask fly-cluster host`） | docker | [PASS](verification/{THIRD}#结果) |\n| 浏览器（`browser-regression` 的 `a save answered with 503`） | Chrome | [PASS](verification/{SECOND}) |\n");
     assert_eq!(stale(&matrix, &index(), &texts()), Vec::<String>::new());
 }
 
@@ -65,4 +65,28 @@ fn an_evidence_cell_behind_a_newer_passing_record_fails() {
             format!("docs/FAULT-MATRIX.md:4: links `verification/{FIRST}` for `fly-cluster`, but docs/verification/{THIRD} is newer and passes `fly-cluster`; link the newest record"),
         ]
     );
+}
+
+/// 按后端分列的格子留在旧记录时，同一格要写出那次的 revision 并链到说明没重跑的已知问题行。
+#[test]
+fn a_per_backend_cell_behind_a_newer_run_links_it_or_states_its_revision() {
+    let matrix = format!("| 能力 | 故障 | PostgreSQL | MySQL |\n| --- | --- | --- | --- |\n| Task（`task-kv`） | 冻结 | [PASS](verification/{SECOND}) | [PASS](verification/{FIRST}) |\n| Task（`task-kv`） | 黑洞 | 不适用 | [PASS](verification/{FIRST})（`aaaa1111`） |\n");
+    let failure = |line: usize| {
+        format!("docs/FAULT-MATRIX.md:{line}: the MySQL cell links `verification/{FIRST}` for `task-kv`, but docs/verification/{SECOND} is newer and passes `task-kv`; link it if it ran on MySQL, otherwise write the linked run's revision in backticks and link the docs/KNOWN-ISSUES.md row that says why MySQL was not rerun")
+    };
+    assert_eq!(stale(&matrix, &index(), &texts()), [failure(3), failure(4)]);
+}
+
+/// 首列写 LEAK 的复跑只重跑个别用例，不算更新的一次步骤运行。
+#[test]
+fn a_leak_rerun_of_single_cases_is_not_a_newer_run_of_the_step() {
+    let mut records = texts();
+    records.insert(
+        THIRD.to_owned(),
+        "| 步骤 | 结论 |\n| --- | --- |\n| 待复跑 LEAK：`task-kv` 的两条 | PASS |\n".to_owned(),
+    );
+    let matrix = format!(
+        "| 能力 | Redis |\n| --- | --- |\n| Task（`task-kv`） | [PASS](verification/{SECOND}) |\n"
+    );
+    assert_eq!(stale(&matrix, &index(), &records), Vec::<String>::new());
 }

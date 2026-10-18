@@ -12,7 +12,7 @@ pub const MATRIX: &str = "docs/FAULT-MATRIX.md";
 pub const KNOWN_ISSUES: &str = "docs/KNOWN-ISSUES.md";
 const NOT_APPLICABLE: &str = "不适用";
 /// 表头以这些词开头的列描述场景，其余列是证据格。
-const LABELS: &[&str] = &["能力", "故障", "放置"];
+pub const LABELS: &[&str] = &["能力", "故障", "放置"];
 /// 表头含这一列的表说明故障怎么做，不是证据表。
 const METHOD: &str = "做法";
 
