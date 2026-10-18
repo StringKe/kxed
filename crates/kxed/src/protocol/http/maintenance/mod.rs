@@ -2,6 +2,7 @@
 //! 状态来自 `TaskService::maintenance_updates`：队列控制的刷新循环读控制行时一并发布，这里只订阅，不再单独轮询；运维端点不经过这里。
 
 mod bypass;
+mod source;
 #[cfg(test)]
 mod tests;
 
@@ -21,6 +22,7 @@ use bypass::{Bypass, Open};
 use kxed_core::crypto::AppConfig;
 use kxed_core::ConfigRepository;
 use kxed_task::{Maintenance, MaintenanceSnapshot, TaskService};
+use source::Sources;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::watch;
@@ -98,6 +100,7 @@ impl Snapshot {
 struct MaintenanceGate {
     state: watch::Receiver<Snapshot>,
     page: Option<Arc<MaintenancePage>>,
+    sources: Sources,
 }
 
 impl MaintenanceGate {
@@ -106,11 +109,16 @@ impl MaintenanceGate {
         service: Option<Arc<TaskService>>,
         page: Option<Arc<MaintenancePage>>,
         secure: bool,
+        sources: Sources,
     ) -> Option<Self> {
         let updates = service?.maintenance_updates();
         let (sender, state) = watch::channel(Snapshot::Unloaded);
         tokio::spawn(follow(updates, sender, secure));
-        Some(Self { state, page })
+        Some(Self {
+            state,
+            page,
+            sources,
+        })
     }
 
     async fn current(&self) -> Option<Arc<Active>> {
@@ -149,7 +157,9 @@ pub(crate) fn guard(
         .get::<ConfigRepository>()
         .and_then(|repository| repository.config::<AppConfig>().ok())
         .is_some_and(|app| app.url().is_some_and(|url| url.starts_with("http://")));
-    let Some(gate) = MaintenanceGate::spawn(state.get::<TaskService>(), page, !plain_http) else {
+    let sources = Sources::new(state);
+    let service = state.get::<TaskService>();
+    let Some(gate) = MaintenanceGate::spawn(service, page, !plain_http, sources) else {
         return (router, separate);
     };
     let separate = separate.map(|separate| layer(separate, gate.clone()));
@@ -167,7 +177,7 @@ async fn admit(State(gate): State<MaintenanceGate>, request: Request, next: Next
         return next.run(request).await;
     };
     if let Some(bypass) = &active.bypass {
-        match bypass.opens(request.uri().path()) {
+        match bypass.opens(request.uri().path(), gate.sources.of(&request)) {
             Open::Granted(token) => return bypass.grant(token),
             Open::Throttled(wait) => return throttled(wait),
             Open::NotEntry | Open::Refused => {}

@@ -96,6 +96,7 @@ namespace 缺省取类型名去掉 `Config` 后缀的 snake_case（上例是 `ch
 - 端口被本机其他进程占用，或 `0.0.0.0` 与具体 IP 的同端口能否共存（随平台与 socket 选项而定），要真正绑定才知道，由 `start` 判定。
 - 只按类型声明（`App::plugins_with` 的闭包构造或 `App::declare_plugin` 声明）、没有实例的 plugin 的 `Plugin::check_config` 与进程内实现面，见 [要连库才能构造的 plugin](#要连库才能构造的-plugin)。不连外部服务的 plugin（如 `LivecellPlugin`、`SecurityPlugin`）直接用 `App::plugin` 注册，它们的实例级判定就留在预检里。
 - 在 `App::plugins_with` 闭包里构造的 `FlyAccountPlugin` 或 `FlyAccountPlugin::database` 返回的 `FlyDatabaseAccountPlugin`：账户路由与 `auth.required_paths` 同名、注册了 `AuthorizationPlugin` 时账户路由没写进 `authorization.public_paths`，这两项要用 `FlyAccounts` 实例的账户前缀判定，预检不执行闭包，所以由 start 判定，报错列出冲突或缺的路径。直接注册的 `FlyAccountPlugin::seaorm` 有实例，预检同样判定。
+- 在 `App::plugins_with` 闭包里构造、在 `declare` 里发布 `LoginPageRegistration` 的 plugin（含上一条的 `FlyAccountPlugin` 与它的 `{base}/login`）：预检没有实例，读不到它发布的登记，它的登录页判定（见下文 `AuthPlugin` 的实例级判定）留到 start，以配置错误失败、进程以 78 退出。
 - `App::declare_plugin::<P>()` 声明了却没有 `App::plugin` 或 `App::plugins_with` 给出实例：预检分支可能有意不构造实例，预检不报；`start` 在启动任何 plugin 之前失败（`App::declare_plugin declared ... but the App does not register it`）。
 - 存在只按类型声明的 plugin 时，依赖图里的缺依赖与缺 capability：没有实例就拿不到它的 `declare`，看不到它提供的 capability 与依赖，预检不据此下结论，只报重复注册、重复 capability 与环，其余由 start 判定。
 - 没有任何取值的 plugin section 框架不校验，由读取它的 plugin 判定；应用自己的 section 不在此列，总是校验。官方 plugin 的必填 section 在 `check_config` 或 `check_type_config` 里读取：`database`（`SeaOrmPlugin`，按类型声明也判定）与 `object_store.s3`（`ObjectStorePlugin::new()` 实例）整段漏配时预检与启动同样失败；开了 `with_object_store_uploads()` 的 `LivecellPlugin` 实例同样读取 `livecell.uploads` 与 `app`，`app.key` 与 `token_key` 都没配时预检与启动同样失败；只按类型声明的 `ObjectStorePlugin` 与 `LivecellPlugin` 由启动判定。
@@ -132,6 +133,7 @@ plugin 配置错误按能否脱离实例判定分三处：
 
 - `SessionPlugin::new()` 选中 memory store 时 `(session.memory.max_entries + session.memory.max_anonymous_entries) × session.max_record_bytes` 不超过 256 MiB。默认 `(12288 + 4096) × 16384` 恰好用满，调大一项要同时调小另一项。`session.backend` 与构造器的组合规则见 [Session 配置](../plugins/session/README.md#config)。
 - `AuthPlugin::with_sessions` 要求 session cookie 为 HTTP-only 且 `path=/`，并要求开 session 的 guard 有 `AuthStore`。
+- `AuthPlugin` 核对应用（`with_login_page`）与 plugin 在 `declare` 里发布的 `LoginPageRegistration` 给出的全部登录页：登录页与 `with_account_routes` 登记的账户路由不是路径规则、登录页被 `auth.required_paths` 收紧、登记给未声明的 guard、同一 guard 两个不同的登录页时报错，与启动封存共用同一个判定。
 - `CachePlugin` 选中 Redis 时要求设 `cache.time_to_live` 或 `cache.time_to_idle`。
 - `search.sync.enabled = true` 要求 `SearchPlugin::with_sync`。
 - `ObjectStorePlugin::new()` 写了 `object_store.local` 时读取它，`root` 为空或与 `object_store.s3` 同时配置时失败；否则读取 `object_store.s3`，`bucket` 整段没配也失败；`with_stores` 与 `memory` 不读 `object_store.s3` 与 `object_store.local`；三个构造器都读取 `object_store`，`read_buffer_bytes` 越界或这一层有拼错的键时失败，代码里的 `.with_read_buffer_bytes(bytes)` 覆盖它，越界时同样失败。

@@ -34,7 +34,7 @@ pub fn login_url(login: &str, target: &str) -> String {
 }
 
 /// 回跳地址先经 [`kxed_core::local_return_path`] 校验，再排除 `account_routes` 本身与段边界下的子路径，不合格时为 `None`。
-/// 登录页与退出这类账户路由不能作回跳目标；`AuthSessions::remember_intended` 与 Fly 的账户页都用这一个判定。
+/// 登录页与退出这类账户路由不能作回跳目标；认证层存原地址、`AuthSessions::take_intended` 与 Fly 的账户页都用这一个判定。
 pub fn return_path<'a>(raw: &'a str, account_routes: &[&str]) -> Option<&'a str> {
     let path = kxed_core::local_return_path(raw)?;
     let route = path.split('?').next().unwrap_or(path);

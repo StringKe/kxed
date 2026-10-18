@@ -1,11 +1,15 @@
-use super::bypass::{Bypass, BYPASS_COOKIE, FAILED_OPEN_WINDOW, MAX_FAILED_OPENS};
+use super::bypass::{
+    Bypass, BYPASS_COOKIE, FAILED_OPEN_WINDOW, MAX_FAILED_OPENS, MAX_FAILED_OPENS_TOTAL,
+};
 use super::*;
 use axum::body::Body;
+use axum::extract::ConnectInfo;
 use axum::http::header::{CONTENT_TYPE, COOKIE, LOCATION, SET_COOKIE};
 use axum::http::HeaderMap;
 use axum::routing::get;
 use kxed_core::testing::EVENT_LIMIT;
 use kxed_task::TaskSettings;
+use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use tower_service::Service as _;
 
 const SECRET: &str = "open-sesame-0123456789-0123456789";
@@ -41,7 +45,8 @@ async fn until_status(router: &mut AxumRouter, path: &str, expected: StatusCode)
 /// gate 只持有 service 的弱引用，与 Transport 读 App state 时一样，由调用方保持 service 存活。
 fn guarded(service: &Arc<TaskService>, page: Option<MaintenancePage>) -> AxumRouter {
     let router = AxumRouter::new().route("/hello", get(|| async { "hello" }));
-    let gate = MaintenanceGate::spawn(Some(service.clone()), page.map(Arc::new), true);
+    let page = page.map(Arc::new);
+    let gate = MaintenanceGate::spawn(Some(service.clone()), page, true, Sources::default());
     layer(router, gate.expect("a TaskService gives a gate"))
 }
 
@@ -65,10 +70,14 @@ fn bypass(secret: &str, secure: bool) -> Bypass {
     Bypass::new(digest, secure)
 }
 
+fn ip(value: &str) -> Option<IpAddr> {
+    Some(value.parse().unwrap())
+}
+
 #[test]
 fn only_the_secret_path_opens_and_only_its_cookie_admits() {
     let bypass = bypass(SECRET, true);
-    let Open::Granted(token) = bypass.opens(&format!("{BYPASS_PREFIX}{SECRET}")) else {
+    let Open::Granted(token) = bypass.opens(&format!("{BYPASS_PREFIX}{SECRET}"), None) else {
         panic!("the secret path opens");
     };
     for path in [
@@ -76,9 +85,9 @@ fn only_the_secret_path_opens_and_only_its_cookie_admits() {
         format!("{BYPASS_PREFIX}{SECRET}x"),
         format!("{BYPASS_PREFIX}{SECRET}/"),
     ] {
-        assert_eq!(bypass.opens(&path), Open::Refused, "{path}");
+        assert_eq!(bypass.opens(&path, None), Open::Refused, "{path}");
     }
-    assert_eq!(bypass.opens(&format!("/{SECRET}")), Open::NotEntry);
+    assert_eq!(bypass.opens(&format!("/{SECRET}"), None), Open::NotEntry);
     let granted = bypass.grant(token);
     assert_eq!(granted.status(), StatusCode::FOUND);
     assert_eq!(granted.headers()[LOCATION], "/");
@@ -120,7 +129,7 @@ fn bypass_for_other_secret() -> Bypass {
 #[test]
 fn the_cookie_drops_secure_only_for_a_plain_http_app_url() {
     let plain = bypass(SECRET, false);
-    let Open::Granted(token) = plain.opens(&format!("{BYPASS_PREFIX}{SECRET}")) else {
+    let Open::Granted(token) = plain.opens(&format!("{BYPASS_PREFIX}{SECRET}"), None) else {
         panic!("the secret path opens");
     };
     let granted = plain.grant(token);
@@ -128,25 +137,83 @@ fn the_cookie_drops_secure_only_for_a_plain_http_app_url() {
     assert!(!set_cookie.contains("Secure"), "{set_cookie}");
 }
 
-/// 窗口内错误口令满额后入口一律 429，正确口令也不例外，`Retry-After` 不超过窗口；入口之外的请求不受影响。
+/// 一个来源的错误口令满额后只有这个来源（IPv6 按 /64）的入口回 429，正确口令也不例外，`Retry-After` 不超过窗口；
+/// 别的来源的正确口令照常放行，入口之外的请求不受影响。
 #[test]
-fn wrong_secrets_throttle_the_bypass_entry_for_the_window() {
+fn wrong_secrets_throttle_only_their_own_source_for_the_window() {
     let bypass = bypass(SECRET, true);
     let wrong = format!("{BYPASS_PREFIX}not-the-secret");
-    for _ in 0..MAX_FAILED_OPENS {
-        assert_eq!(bypass.opens(&wrong), Open::Refused);
-    }
     let right = format!("{BYPASS_PREFIX}{SECRET}");
-    for path in [&wrong, &right] {
-        let Open::Throttled(wait) = bypass.opens(path) else {
-            panic!("{path} is throttled");
+    let scanner = ip("2001:db8:1:2::7");
+    for _ in 0..MAX_FAILED_OPENS {
+        assert_eq!(bypass.opens(&wrong, scanner), Open::Refused);
+    }
+    for (path, source) in [(&wrong, scanner), (&right, ip("2001:db8:1:2::9"))] {
+        let Open::Throttled(wait) = bypass.opens(path, source) else {
+            panic!("{path} from {source:?} is throttled");
         };
         assert!(wait <= FAILED_OPEN_WINDOW, "{wait:?}");
     }
-    assert_eq!(bypass.opens("/hello"), Open::NotEntry);
+    assert!(matches!(
+        bypass.opens(&right, ip("192.0.2.1")),
+        Open::Granted(_)
+    ));
+    assert!(matches!(bypass.opens(&right, None), Open::Granted(_)));
+    assert_eq!(bypass.opens("/hello", scanner), Open::NotEntry);
     let response = throttled(Duration::from_millis(1500));
     assert_eq!(response.status(), StatusCode::TOO_MANY_REQUESTS);
     assert_eq!(response.headers()[RETRY_AFTER], "2");
+}
+
+/// 分散来源合计达到进程上限后全部来源到窗口结束回 429，计数表因此不会无界增长。
+#[test]
+fn the_process_total_caps_wrong_secrets_from_many_sources() {
+    let bypass = bypass(SECRET, true);
+    let wrong = format!("{BYPASS_PREFIX}not-the-secret");
+    for index in 0..MAX_FAILED_OPENS_TOTAL {
+        let source = Some(IpAddr::V4(Ipv4Addr::from(0x0a00_0000 + index)));
+        assert_eq!(bypass.opens(&wrong, source), Open::Refused);
+    }
+    let right = format!("{BYPASS_PREFIX}{SECRET}");
+    assert!(matches!(
+        bypass.opens(&right, ip("192.0.2.1")),
+        Open::Throttled(_)
+    ));
+}
+
+fn request(peer: &str, forwarded_for: Option<&str>) -> Request {
+    let mut request = Request::builder().uri(BYPASS_PREFIX);
+    if let Some(chain) = forwarded_for {
+        request = request.header("x-forwarded-for", chain);
+    }
+    let mut request = request.body(Body::empty()).unwrap();
+    let peer: SocketAddr = peer.parse().unwrap();
+    request.extensions_mut().insert(ConnectInfo(peer));
+    request
+}
+
+/// 来源与 SecurityPlugin 写进请求的 `ClientIp` 同一结论：没有 `forwarded_headers` 时是连接对端，
+/// 有时只采信可信代理写的转发头，对端不在可信网段时忽略转发头。
+#[test]
+fn the_source_follows_the_trusted_proxy_rules() {
+    let peer = Sources::default();
+    assert_eq!(
+        peer.of(&request("10.0.0.5:80", Some("203.0.113.7"))),
+        ip("10.0.0.5")
+    );
+    let proxied = Sources::forwarded_through(vec!["10.0.0.0/8".parse().unwrap()]);
+    let chain = Some("6.6.6.6, 203.0.113.7, 10.0.0.9");
+    assert_eq!(
+        proxied.of(&request("10.0.0.5:80", chain)),
+        ip("203.0.113.7")
+    );
+    assert_eq!(
+        proxied.of(&request("198.51.100.4:80", chain)),
+        ip("198.51.100.4")
+    );
+    assert_eq!(proxied.of(&request("10.0.0.5:80", None)), ip("10.0.0.5"));
+    let single = Sources::forwarded_through(Vec::new());
+    assert_eq!(single.of(&request("10.0.0.5:80", chain)), ip("10.0.0.9"));
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

@@ -1,6 +1,7 @@
 mod builder;
 mod login_pages;
 
+pub(crate) use login_pages::LoginPage;
 pub use login_pages::LoginPageRegistration;
 
 use crate::cleanup::Janitor;
@@ -122,6 +123,7 @@ impl Plugin for AuthPlugin {
             .iter()
             .filter_map(|(name, guard)| Some((name.clone(), guard.access.clone()?)))
             .collect();
+        let login_pages = self.resolve_login_pages(&config, &names, &probe)?;
         let mut built = BTreeMap::new();
         for (name, guard) in declared {
             let Some((store, validator)) = &guard.store else {
@@ -140,6 +142,10 @@ impl Plugin for AuthPlugin {
             )
             .map_err(|error| error.to_string())?;
             sessions = sessions.with_connections(ctx.app_state());
+            #[cfg(feature = "session")]
+            if let Some(page) = login_pages.get(&name) {
+                sessions = sessions.with_account_routes(page.excluded());
+            }
             #[cfg(feature = "session")]
             if guard.sessions {
                 sessions = sessions.with_cookie_store(
@@ -169,7 +175,6 @@ impl Plugin for AuthPlugin {
                 .map(|(name, sessions)| (name, Arc::new(sessions))),
         );
         ctx.provide(crate::scope::access_registry(sources, &guards, &config))?;
-        let login_pages = self.resolve_login_pages(&config, &names, &probe)?;
         let registered = ctx
             .require_state::<AnonymousPaths>()?
             .seal(&config, login_pages)?;

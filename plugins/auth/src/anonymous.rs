@@ -1,4 +1,5 @@
 use crate::config::MAX_PATH_RULES;
+use crate::plugin::LoginPage;
 use crate::AuthConfig;
 use kxed_core::plugin::{PluginError, PluginResult};
 use kxed_core::{is_path_rule, GuardName};
@@ -31,7 +32,7 @@ pub enum AnonymousRule<'a> {
 pub(crate) struct Registered {
     prefixes: Vec<String>,
     exact: Vec<String>,
-    pub(crate) login_pages: BTreeMap<GuardName, String>,
+    pub(crate) login_pages: BTreeMap<GuardName, LoginPage>,
 }
 
 impl Registered {
@@ -83,12 +84,12 @@ impl AnonymousPaths {
     pub(crate) fn seal(
         &self,
         config: &AuthConfig,
-        login_pages: BTreeMap<GuardName, String>,
+        login_pages: BTreeMap<GuardName, LoginPage>,
     ) -> PluginResult<Registered> {
         let mut registry = self.state.lock().map_err(|_| UNAVAILABLE)?;
         registry.sealed = true;
         let mut exact = registry.exact.clone();
-        exact.extend(login_pages.values().cloned());
+        exact.extend(login_pages.values().map(|page| page.login.clone()));
         let conflict = registry
             .prefixes
             .iter()

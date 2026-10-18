@@ -78,6 +78,12 @@ async fn a_published_login_page_that_is_not_a_path_rule_fails_the_check_and_the_
 }
 
 #[tokio::test]
+async fn an_account_route_that_is_not_a_path_rule_fails_the_check_and_the_boot_alike() {
+    let auth = || plugin().with_account_routes(["sign-out"]);
+    rejected_alike(&[], "account route \"sign-out\"", auth, None).await;
+}
+
+#[tokio::test]
 async fn a_login_page_for_an_undeclared_guard_fails_the_check_and_the_boot_alike() {
     let ops = || PluginLogin {
         guard: Some("ops"),

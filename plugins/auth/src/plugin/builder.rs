@@ -1,4 +1,4 @@
-use super::login_pages::{self, LoginPageRegistration};
+use super::login_pages::{self, LoginPage, LoginPageRegistration};
 use super::AuthPlugin;
 use crate::{AuthConfig, AuthGuard, AuthSessionValidator, AuthStore};
 use kxed_core::access::GuardAccess;
@@ -48,6 +48,16 @@ impl AuthPlugin {
         self
     }
 
+    /// 见 [`AuthGuard::with_account_routes`]：`auth.default_guard` 登录后不能回到的账户路由。
+    pub fn with_account_routes<I, S>(mut self, routes: I) -> Self
+    where
+        I: IntoIterator<Item = S>,
+        S: Into<String>,
+    {
+        self.default = std::mem::take(&mut self.default).with_account_routes(routes);
+        self
+    }
+
     pub fn guard(mut self, guard: AuthGuard) -> Self {
         self.guards.push(guard);
         self
@@ -75,10 +85,13 @@ impl AuthPlugin {
         config: &AuthConfig,
         declared: &BTreeSet<GuardName>,
         probe: &ProcessLocalProbe,
-    ) -> PluginResult<BTreeMap<GuardName, String>> {
+    ) -> PluginResult<BTreeMap<GuardName, LoginPage>> {
         let application = std::iter::once(&self.default)
             .chain(&self.guards)
-            .filter_map(|guard| Some((guard.name.as_ref(), guard.login_page.as_deref()?)));
+            .filter_map(|guard| {
+                let login = guard.login_page.as_deref()?;
+                Some((guard.name.as_ref(), login, guard.account_routes.as_slice()))
+            });
         let plugins = probe
             .published::<LoginPageRegistration>()
             .map(LoginPageRegistration::parts);

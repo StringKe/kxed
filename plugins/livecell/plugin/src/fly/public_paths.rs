@@ -2,9 +2,11 @@ use super::FlyAccounts;
 use kxed_core::plugin::{PluginResult, ProcessLocalProbe};
 use kxed_plugin_auth::{AuthConfig, LoginPageRegistration};
 
-/// 账户所属 guard 的登录页 `{base}/login`，在 `declare` 里发布给 AuthPlugin，由它在预检与启动里用同一个判定核对并登记。
+/// 账户所属 guard 的登录页 `{base}/login`，在 `declare` 里发布给 AuthPlugin，由它在预检与启动里用同一个判定核对并登记；
+/// `{base}` 下全部账户路由随之登记为不能回到的地址，认证层存原地址与 `take_intended` 都按它排除。
 pub(super) fn login_page(accounts: &FlyAccounts) -> LoginPageRegistration {
     LoginPageRegistration::new(accounts.guard().cloned(), accounts.path("login"))
+        .with_account_routes(accounts.account_routes())
 }
 
 /// 账户路由由 `build` 按精确路径登记进 `AnonymousPaths`，精确路径先于任何前缀生效，只有同名的 `auth.required_paths`

@@ -56,7 +56,7 @@ impl FlyAccounts {
         [self.base.as_ref()]
     }
 
-    /// 查询参数 `return_to` 的取值，与 `remember_intended` 同一判定 [`kxed_plugin_auth::return_path`]，不合格时为 `None`，调用方回落到 home。
+    /// 查询参数 `return_to` 的取值，与认证层存原地址同一判定 [`kxed_plugin_auth::return_path`]，不合格时为 `None`，调用方回落到 home。
     pub(crate) fn return_path(&self, raw: &str) -> Option<String> {
         kxed_plugin_auth::return_path(raw, &self.account_routes()).map(str::to_owned)
     }

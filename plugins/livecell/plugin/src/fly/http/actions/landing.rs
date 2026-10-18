@@ -6,7 +6,7 @@ use kxed_livecell::Viewer;
 use kxed_livecell_fly::account::AccountError;
 use kxed_plugin_session::Session;
 
-/// `intended` 是登录页经 `remember_intended` 存下、登录后由 `take_intended` 取出的原地址，已从 session 删除，只用这一次。
+/// `intended` 是认证层在登录页 GET 上存下、登录后由 `take_intended` 取出的原地址，已从 session 删除，只用这一次。
 pub(super) async fn landing(
     accounts: &FlyAccounts,
     session: &Session,
@@ -46,9 +46,7 @@ pub(super) async fn take_intended(
     session: &Session,
 ) -> Result<Option<String>, Failure> {
     let auth = &accounts.installed()?.auth;
-    Ok(auth
-        .take_intended(session, &accounts.account_routes())
-        .await?)
+    Ok(auth.take_intended(session).await?)
 }
 
 /// 只取两个就能判定是否唯一，成员租户再多也不全量读取。

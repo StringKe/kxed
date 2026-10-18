@@ -5,14 +5,19 @@ use axum::http::header::{COOKIE, LOCATION, SET_COOKIE};
 use axum::http::{HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use kxed_task::Maintenance;
+use std::collections::HashMap;
+use std::net::IpAddr;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 /// 放行路径的固定前缀，后接 `./app down` 输出或读入的口令。
 pub(crate) const BYPASS_PREFIX: &str = "/_kxed/maintenance/";
 pub(crate) const BYPASS_COOKIE: &str = "kxed_maintenance";
-/// 每个进程在一个窗口内允许的错误口令次数；放行入口在 Security 限流之外，超过后窗口内的入口请求一律 429，正确口令也要等窗口结束。
+/// 一个来源（IPv4 地址或 IPv6 /64）在一个窗口内允许的错误口令次数，超过后这个来源的入口请求到窗口结束回 429；
+/// 只锁出错的来源，别处的正确口令照常放行。
 pub(crate) const MAX_FAILED_OPENS: u32 = 10;
+/// 一个进程在一个窗口内全部来源合计的错误次数上限，也是计数表的条目上限；满额后全部来源到窗口结束回 429。
+pub(crate) const MAX_FAILED_OPENS_TOTAL: u32 = 1_000;
 pub(crate) const FAILED_OPEN_WINDOW: Duration = Duration::from_secs(60);
 
 /// 放行入口的一次请求结果。
@@ -24,8 +29,34 @@ pub(crate) enum Open {
     Granted([u8; 32]),
     /// 口令错误，按普通维护请求回 503。
     Refused,
-    /// 窗口内错误次数已满，值是到窗口结束的时长。
+    /// 这个来源或全部来源合计在窗口内的错误次数已满，值是到窗口结束的时长。
     Throttled(Duration),
+}
+
+/// 一个窗口内的错误口令计数；没有连接信息的请求（`None`）共用一个来源。
+#[derive(Debug)]
+struct Failures {
+    started: Instant,
+    total: u32,
+    by_source: HashMap<Option<IpAddr>, u32>,
+}
+
+impl Failures {
+    fn new(started: Instant) -> Self {
+        Self {
+            started,
+            total: 0,
+            by_source: HashMap::new(),
+        }
+    }
+
+    fn exhausted(&self, source: &Option<IpAddr>) -> bool {
+        self.total >= MAX_FAILED_OPENS_TOTAL
+            || self
+                .by_source
+                .get(source)
+                .is_some_and(|count| *count >= MAX_FAILED_OPENS)
+    }
 }
 
 /// 一次维护的放行凭据，请求路径只做 hash 比较；`blake3::Hash` 的比较是常量时间。
@@ -33,7 +64,7 @@ pub(crate) enum Open {
 pub(crate) struct Bypass {
     digest: blake3::Hash,
     secure: bool,
-    failures: Mutex<(Instant, u32)>,
+    failures: Mutex<Failures>,
 }
 
 impl Bypass {
@@ -42,7 +73,7 @@ impl Bypass {
         Self {
             digest: blake3::Hash::from_bytes(digest),
             secure,
-            failures: Mutex::new((Instant::now(), 0)),
+            failures: Mutex::new(Failures::new(Instant::now())),
         }
     }
 
@@ -50,27 +81,30 @@ impl Bypass {
         blake3::hash(token) == self.digest
     }
 
-    /// 放行入口先查窗口内的错误次数，再比对口令；错误口令计入窗口。
-    pub(crate) fn opens(&self, path: &str) -> Open {
+    /// 放行入口先查窗口内这个来源与全部来源合计的错误次数，再比对口令；错误口令计入窗口。
+    /// `source` 是请求的客户端地址，按 [`kxed_core::source_prefix`] 归并后计数。
+    pub(crate) fn opens(&self, path: &str, source: Option<IpAddr>) -> Open {
         let Some(secret) = path.strip_prefix(BYPASS_PREFIX) else {
             return Open::NotEntry;
         };
+        let source = source.map(kxed_core::source_prefix);
         let now = Instant::now();
         let mut failures = self
             .failures
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let elapsed = now.saturating_duration_since(failures.0);
+        let elapsed = now.saturating_duration_since(failures.started);
         if elapsed >= FAILED_OPEN_WINDOW {
-            *failures = (now, 0);
-        } else if failures.1 >= MAX_FAILED_OPENS {
+            *failures = Failures::new(now);
+        } else if failures.exhausted(&source) {
             return Open::Throttled(FAILED_OPEN_WINDOW - elapsed);
         }
         let token = Maintenance::bypass_token(secret);
         if self.admits_token(&token) {
             return Open::Granted(token);
         }
-        failures.1 += 1;
+        failures.total += 1;
+        *failures.by_source.entry(source).or_default() += 1;
         Open::Refused
     }
 
@@ -113,5 +147,5 @@ pub(crate) fn fuzz_bypass(data: &[u8]) -> bool {
         headers.insert(COOKIE, value);
     }
     let path = String::from_utf8_lossy(data);
-    bypass.admits(&headers) || matches!(bypass.opens(&path), Open::Granted(_))
+    bypass.admits(&headers) || matches!(bypass.opens(&path, None), Open::Granted(_))
 }

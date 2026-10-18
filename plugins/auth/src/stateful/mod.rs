@@ -37,6 +37,9 @@ pub struct AuthSessions {
     connections: revoke_hook::RevokeHook,
     #[cfg(feature = "session")]
     cookie: Option<cookie::CookieBinding>,
+    /// 回原页排除的账户路由，含本 guard 的登录页；AuthPlugin 启动时按登记的登录页填入。
+    #[cfg(feature = "session")]
+    pub(crate) account_routes: Arc<[String]>,
 }
 
 impl AuthSessions {
@@ -76,6 +79,8 @@ impl AuthSessions {
             connections: revoke_hook::RevokeHook::default(),
             #[cfg(feature = "session")]
             cookie: None,
+            #[cfg(feature = "session")]
+            account_routes: Arc::from(Vec::new()),
         })
     }
 

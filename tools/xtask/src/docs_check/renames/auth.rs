@@ -77,4 +77,6 @@ pub(super) const RENAMES: &[(&str, &str, &str)] = &[
     ("check_login_page", "LoginPageRegistration::new(guard, login)", "login-page-registration"),
     ("DeclaredGuards", "LoginPageRegistration::new(guard, login)", "login-page-registration"),
     ("INTENDED_SESSION_KEY", "AuthSessions::take_intended", "login-page-registration"),
+    ("remember_intended", "AuthGuard::with_account_routes", "login-page-auto-intended"),
+    ("take_intended(&session, ", "take_intended(&session)", "login-page-auto-intended"),
 ];

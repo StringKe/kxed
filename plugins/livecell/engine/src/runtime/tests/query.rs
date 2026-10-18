@@ -16,7 +16,7 @@ impl LiveComponent for Greeting {
     }
 
     async fn query(&self, _event: ComponentEvent, ctx: &mut QueryCtx<'_>) -> crate::LiveResult {
-        let text = crate::i18n::app_text(&*ctx, "greeting", &[]);
+        let text = crate::i18n::app_text(&ctx, "greeting", &[]);
         ctx.return_value(json!([ctx.locale().to_string(), text]));
         Ok(())
     }

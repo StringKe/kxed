@@ -19,6 +19,10 @@ pub trait AppCtxAuth {
     /// 缺省 guard 的登录、签发与撤销。
     fn auth_sessions(&self) -> Result<Arc<AuthSessions>, AppErr>;
 
+    /// 名为 `guard` 的 guard 的登录、签发与撤销，非缺省 guard 的登录 POST 从这里取；guard 未声明或没有认证记录存储时
+    /// 500 `auth_store_not_registered`。
+    fn auth_sessions_of(&self, guard: &str) -> Result<Arc<AuthSessions>, AppErr>;
+
     /// 按 `auth.password.*` 参数生成与校验密码哈希。
     fn password_verifier(&self) -> Result<Arc<PasswordVerifier>, AppErr>;
 
@@ -50,6 +54,23 @@ impl<C: AsRef<AppCtx> + ?Sized> AppCtxAuth for C {
     #[track_caller]
     fn auth_sessions(&self) -> Result<Arc<AuthSessions>, AppErr> {
         self.as_ref().require_state::<AuthSessions>()
+    }
+
+    #[track_caller]
+    fn auth_sessions_of(&self, guard: &str) -> Result<Arc<AuthSessions>, AppErr> {
+        let guards = self.as_ref().require_state::<AuthGuards>()?;
+        if let Some(sessions) = guards.get(guard) {
+            return Ok(sessions.clone());
+        }
+        let reason = if guards.is_declared(guard) {
+            "has no AuthStore"
+        } else {
+            "is not declared"
+        };
+        Err(AppErr::internal(format!(
+            "authentication guard {guard} {reason}; declare it with AuthGuard::with_store or AuthGuard::with_database"
+        ))
+        .with_code("auth_store_not_registered"))
     }
 
     #[track_caller]

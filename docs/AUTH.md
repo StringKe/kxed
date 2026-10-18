@@ -52,7 +52,7 @@ let plugin = AuthPlugin::new()
 
 默认 guard 由 `auth.default_guard` 命名，默认 `user`。每个 guard 有自己的 AuthStore、validator 与认证配置。`auth.guards.<guard>.stateful` 整体覆盖 `auth.stateful`，未写的 guard 沿用 `auth.stateful`。多个 guard 共用一个 SQL 数据库时各用不同 namespace；一个 guard 读到另一个 guard 签发的记录时返回 `Unavailable`。
 
-`AuthGuards` 发布到 `AppState`，`get(guard)` 返回该 guard 的 `AuthSessions`。`auth.guards`、`auth.guard_paths`、`auth.jwt.guard` 或 `auth.jwt.keys[].guard` 引用了代码中没有声明的 guard 时启动失败。
+`AuthGuards` 发布到 `AppState`，`get(guard)` 返回该 guard 的 `AuthSessions`；handler 写 `ctx.auth_sessions_of(guard)?`，guard 未声明或没有认证记录存储时 500 `auth_store_not_registered`，`ctx.auth_sessions()?` 是缺省 guard 的同一句柄。`auth.guards`、`auth.guard_paths`、`auth.jwt.guard` 或 `auth.jwt.keys[].guard` 引用了代码中没有声明的 guard 时启动失败。
 
 一个请求可以同时携带多个 guard 的身份：
 
@@ -235,7 +235,9 @@ App::new()
 
 登录页自动按精确路径登记为匿名。AuthPlugin 在 `check_config` 里经 `ProcessLocalProbe::published` 读出 plugin 发布的登记，与应用登记的登录页一起按 guard 解析，启动封存用同一个判定，下面四种情况在 `config check` 与启动报同一个配置错误：登录页不是路径规则；与 `auth.required_paths` 的某一条同名；登记给未声明的 guard；同一 guard 有两个不同的登录页（含经 `None` 与显式名各登记一页）。plugin 不必为登录页写自己的预检。`FlyAccountPlugin` 发布账户所属 guard 的 `{base}/login`；`FlyAccountPlugin::database` 自己声明账户 guard，不会落到未声明的那一条。
 
-登录后回原页对应 Laravel 的 `redirect()->intended()`：登录页 GET 用 `AuthSessions::remember_intended(&session, return_to, account_routes)` 把校验过的地址按 guard 写进 session，`return_to` 为 `None` 或不合格时删掉这个 guard 上一次留下的值；登录 POST 在 `login` 之后用同一个 guard 的 `take_intended(&session, account_routes)` 取出并删除，取出时按同一规则再校验一次。校验是 `return_path(raw, account_routes)`：先过 `local_return_path`，再排除 `account_routes` 列出的登录页、退出等账户路由本身与段边界下的子路径。原地址按 guard 存，另一个 guard 的登录取不到也删不掉它；`login` 清空 session 里的匿名数据，本 guard 的原地址是唯一随登录保留的一项，退出清空 session 时它随之删除。Fly 登录页用同一对方法，`account_routes` 是 `{base}`，挑战前的退出会清空 session，它在退出前取出并随待完成挑战保存。Livecell 首屏结果页在未登录访客被拒时按本页 primary guard 的登录页给出「Sign in to continue」，地址由 `login_url(login, target)` 拼出，与认证层的 302 同一形状；这个 guard 没有登录页时不给登录出口。
+登录后回原页对应 Laravel 的 `redirect()->intended()`，由认证层记录：请求路径恰好是某个 guard 的登录页、方法是 GET、不带 bearer token、这个 guard 尚未登录且请求带 session 时，认证层把查询参数 `return_to` 校验后按 guard 写进 session，不带或不合格时删掉这个 guard 上一次留下的值，写 session 失败时回 503 `authentication_unavailable`；登录 POST 在 `login` 之后用同一个 guard 的 `take_intended(&session)` 取出并删除，取出时按同一规则再校验一次。校验是 `return_path(raw, account_routes)`：先过 `local_return_path`，再排除登录页本身与 `with_account_routes` 登记的账户路由和段边界下的子路径。原地址按 guard 存，另一个 guard 的登录取不到也删不掉它；`login` 清空 session 里的匿名数据，本 guard 的原地址是唯一随登录保留的一项，退出清空 session 时它随之删除。Fly 登录页走同一条路，账户路由是 `{base}`，挑战前的退出会清空 session，它在退出前取出并随待完成挑战保存。
+
+Livecell 首屏结果页在未登录访客被拒时按本页 primary guard 的登录页给出「Sign in to continue」，地址由 `login_url(login, target)` 拼出，与认证层的 302 同一形状；这个 guard 没有登录页时不给登录出口。
 
 登录 handler 跳回 `return_to` 之前用 `kxed_core::local_return_path`（facade `kxed::http::local_return_path`）校验：只接受以单个 `/` 开头、不含 `\`、`#`、空格与 ASCII 控制字符、不超过 `MAX_RETURN_PATH_BYTES`（2048）字节的本站路径，可带查询串，其余返回 `None`，调用方回落到缺省页。浏览器解析 `Location` 时先删掉 TAB、LF、CR 并把 `\` 当作 `/`，`/%09/evil.example` 与 `/%5Cevil.example` 解码后都会变成站外的 `//evil.example`，只拦 `//` 前缀的写法挡不住。Fly 登录页与确认页的 `return_to` 经 `return_path` 在这之上再排除账户路由本身。
 

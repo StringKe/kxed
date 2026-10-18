@@ -15,8 +15,8 @@ use kxed_plugin_session::Session;
 use serde::Deserialize;
 use std::sync::Arc;
 
-/// `?return_to=` 是被拒页面带来的原地址，校验后经 `remember_intended` 存进 session，登录完成时回到那里；已登录时直接去。
-/// 不带或带不合格的 `return_to` 时删掉上一次留下的原地址。凭据变更后的提示经 session 带到这里显示一次。
+/// `?return_to=` 是被拒页面带来的原地址：未登录时认证层已把它存成账户所属 guard 的原地址，登录完成时回到那里；已登录时直接去。
+/// 凭据变更后的提示经 session 带到这里显示一次。
 pub(super) async fn login(
     State(accounts): State<Arc<FlyAccounts>>,
     words: Words,
@@ -30,9 +30,6 @@ pub(super) async fn login(
             .unwrap_or_else(|| accounts.home(viewer.tenant()));
         return Ok(protected(Redirect::to(&target).into_response()));
     }
-    let auth = &accounts.installed()?.auth;
-    auth.remember_intended(&session, return_to, &accounts.account_routes())
-        .await?;
     let notice = session.remove::<String>(super::session::NOTICE_KEY).await?;
     let page = match &notice {
         Some(notice) => status::notice_page(&words, "fly-account-sign-in", notice),

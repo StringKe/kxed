@@ -183,7 +183,7 @@ impl TrustedProxyConfig {
     }
 
     /// 错误只给出下标，不回显配置值。
-    pub(crate) fn networks(&self) -> Result<Vec<IpNet>, ConfigError> {
+    pub fn networks(&self) -> Result<Vec<IpNet>, ConfigError> {
         let network = |(index, value): (usize, &String)| {
             let value = value.trim();
             value

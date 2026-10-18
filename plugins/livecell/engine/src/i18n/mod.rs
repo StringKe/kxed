@@ -36,11 +36,32 @@ pub(crate) fn builtin() -> &'static Catalog {
 }
 
 /// 取界面文案的唯一参数：page 协商出的 locale 与应用装进 runtime 的目录。`RenderCtx`、`MountCtx`、
-/// `EventCtx`、`QueryCtx` 与 SDUI 的 `ClosureCtx` 都实现它，ctx 之外的值只有 `Language`。
+/// `EventCtx`、`QueryCtx` 与 SDUI 的 `ClosureCtx` 都实现它，ctx 之外的值只有 `Language`；
+/// 引用也实现它，ctx 无论是值、`&` 还是 `&mut`，取文案都写 `MESSAGES.text(&ctx, key)`。
 pub trait PageLanguage {
     fn locale(&self) -> &Locale;
 
     fn catalog(&self) -> Option<&Catalog>;
+}
+
+impl<T: PageLanguage + ?Sized> PageLanguage for &T {
+    fn locale(&self) -> &Locale {
+        (**self).locale()
+    }
+
+    fn catalog(&self) -> Option<&Catalog> {
+        (**self).catalog()
+    }
+}
+
+impl<T: PageLanguage + ?Sized> PageLanguage for &mut T {
+    fn locale(&self) -> &Locale {
+        (**self).locale()
+    }
+
+    fn catalog(&self) -> Option<&Catalog> {
+        (**self).catalog()
+    }
 }
 
 /// ctx 之外唯一的 `PageLanguage` 值：组件在 mount 里存 `MountCtx::language()`，Task 与命令取

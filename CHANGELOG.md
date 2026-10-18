@@ -6,6 +6,7 @@
 
 ### 破坏性变化
 
+- 登录后回原页由认证层自动记录：本 guard 未登录的浏览器 GET 登录页时存下 `return_to`，`AuthSessions::remember_intended` 删除；账户路由用新增的 `with_account_routes` 与登录页一起登记一次，`take_intended(&session, account_routes)` 改为 `take_intended(&session)`；Fly 登录页不再自己记原地址。见 [login-page-auto-intended](docs/UPGRADING.md#login-page-auto-intended)。
 - Livecell runtime 自建的提示文案收成一种写法：`Layout::document` 按 page locale 从 engine 内置目录（en 与 zh-CN）把 page 失效、离开守卫、提交超限、命令失败与仍在等待五组文案写到 page root，属性 `data-livecell-<组>-<项>` 与 FTL key `livecell-<组>-<项>` 同名，runtime 缺省改为英文；`Layout::expired_notice` 删除，`data-livecell-failed-*` 改为 `data-livecell-command-failed-*`，通知 id 改为 `lc-livecell-command-failed`，离开守卫的说明改写 `data-livecell-guard-message`、对话框 id 改为 `lc-livecell-guard`，Fly 删掉随之重复的目录 key。见 [livecell-runtime-notice-copy](docs/UPGRADING.md#livecell-runtime-notice-copy)。
 - Livecell 离开未保存表单的确认不再借用 `guard` 一词，`guard` 只指认证 guard：文案组 `guard` 改名 `leave`（`data-livecell-leave-*`、FTL key `livecell-leave-*`），表单开关 `data-livecell-guard-leave` 改为 `data-livecell-confirm-leave`，未保存状态 `data-livecell-guard-active` 改为 `data-kxed-unsaved`，对话框 id `lc-livecell-guard` 改为 `lc-livecell-leave`。见 [livecell-leave-names](docs/UPGRADING.md#livecell-leave-names)。
 - Livecell runtime 自建提示的文案先查应用目录里 page locale 这一种语言的 `livecell-<组>-<项>`，再取 engine 内置目录，应用由此补齐第三种语言；`MountedPage` 新增字段 `notices`（`NoticeCopy`），`POST {endpoint}/locale` 的响应带回新语言的文案，原地重挂切换语言后 page root 上的提示随之更新；engine 默认通知渲染器的关闭键按 page locale 显示。见 [livecell-notice-catalog](docs/UPGRADING.md#livecell-notice-catalog)。
@@ -430,6 +431,8 @@
 
 - auth 的 `AppCtxAuth` 新增 `ctx.default_guard()`，返回 `auth.default_guard`：Task、Cron、durable 订阅与命令里只有账户 id 时用它拼 `Uid::of` 或 `Recipient::user_of`，不写死 guard 名。通知教程改用它，并补了 `TestApp` 自动化测试与邮件通道的指向。见 [通知教程](docs/guide/17-notifications.md)。
 - notify 新增命令 `notify recipient update --guard <name>` 与 `NotifyStore::update_legacy_recipients(&guard, max_rows)`（结果 `RecipientUpdate`）：把站内信、outbox 与死信里连接 uid 带 guard 之前写下的用户行改写成 `<guard>:<subject>`，改写过的行不再匹配，可在滚动发布后重跑；还没改写的旧 outbox 行照旧按裸 subject 推送。见 [Notify README 的命令](plugins/notify/README.md#命令)。
+- Livecell 新增 handler 参数 `RequestViewer`（`kxed::plugins::livecell::RequestViewer`），按首屏同一规则从请求身份给出可信 `Viewer`（guard、subject、租户与认证记录），JSON handler 调 Resource service 或 `ResourceError::validate_localized` 时直接传 `&viewer`，不再逐项拼字段；认证存储不可用时 503。见 [Livecell 页面之外的界面语言](docs/LIVECELL.md#页面之外的界面语言)。
+- `AppCtxAuth::auth_sessions_of(guard)` 按名取一个 guard 的 `AuthSessions`，非缺省 guard 的登录与回原页不必再经 `require_state::<AuthGuards>()`；guard 未声明或没有认证记录存储时 500 `auth_store_not_registered`。见 [auth README 的未登录跳转](plugins/auth/README.md#服务端渲染页面的未登录跳转)。
 - SDUI widget 的外壳新增 `state(ViewState)`、`updated_at(time)` 与 `stale(bool)`：单块卡片能表达加载中、暂无数据、读取失败、无权与不存在，其余卡片照常显示读数，页脚写更新时间与过期标记；Table 新增 `forbidden_actions(..)`，无权行带出路，Fly 列表在这里给「Up one level」。见 [SDUI 只读详情与仪表盘](docs/SDUI.md#只读详情与仪表盘)。
 - kxed-core 新增站内回跳地址校验 `local_return_path`（facade `kxed::http::local_return_path`）：只接受以单个 `/` 开头、不含 `\`、`#`、空格与 ASCII 控制字符、不超过 `MAX_RETURN_PATH_BYTES` 的本站路径，`/%09/evil.example` 这类被浏览器删掉 TAB 后变成 `//evil.example` 的地址一并拒绝；浏览器导航判定 `accepts_html` 由认证层与 Livecell 首屏结果页共用。测试常量 `kxed_core::testing::HOSTILE_RETURN_PATHS` 列出恶意回跳地址。见 [AUTH 的签发与使用](docs/AUTH.md#签发与使用)。
 - Fly `ResourceError::validate(&validator, data, viewer)` 把写入前的服务端二次校验写成一次调用，不合格时返回带全部字段错误的 `Invalid`，可以直接 `?`；已知请求语言时 `validate_localized(.., &locale)` 按该语言取规则文案与字段名。`fly-tenant` 的订单表单改用它。见 [FLY 的 Resource 与页面](docs/FLY.md#resource-与页面)。
@@ -745,6 +748,8 @@
 
 - 跨进程远端父 span 的 tracing 名由占位的 `kxed.remote` 改为 `event.handle`、`resident.handle` 与 `task.run`，与导出的 OTel 名相同，按 tracing 名过滤日志时能直接选中；`code-shape` 的 span 名检查扩到 `kxed_core::trace::instrument` 的名字实参。见 [NAMING 第 7 节](docs/NAMING.md#7-指标告警日志与-span)。
 - Task 运维命令的位置参数占位名改写实体名：`task queue pause/resume/update` 显示 `<QUEUE>`，`cron run` 显示 `<SCHEDULE>`，`task show` 与 `task cancel` 显示 `<TASK>`，参数取值与输出不变。见 [运维命令](docs/guide/09-commands.md)。
+- `PageLanguage` 对 `&T` 与 `&mut T` 同样成立：render、mount、事件、query 与 schema 闭包里取文案都写 `MESSAGES.text(&ctx, key)`，原来的 `&*ctx` 与 `ctx` 写法照样能编译。见 [SDUI 界面语言](docs/SDUI.md#界面语言)。
+- 维护放行入口 `/_kxed/maintenance/<secret>` 的错误口令按来源计数（与 `ClientIp` 同一结论，IPv4 地址或 IPv6 /64）：一个来源一分钟内在一个进程上错 10 次只锁这个来源，别处的正确口令照常放行；全部来源合计 1000 次是进程总上限，满额后全部来源到这一分钟结束回 429。见 [维护模式](crates/kxed/src/protocol/http/maintenance/README.md)。
 - Livecell 的 `[data-livecell-offline]` 只在已建立的 WebSocket 断开之后、重连握手完成之前显示，首屏握手之前不再显示。动作批次的上限改在首屏取 capability，首个批次等它的结论，应用调低的 `limits.operations` 与 `request_bytes` 从第一个批次起生效。见 [LIVECELL 页面和状态生命周期](docs/LIVECELL.md#7-页面和状态生命周期)。
 - Fly 列表终局失败时结果页给 `Up one level`，指向列表地址的上一级（Panel 下是面板首页，关联列表是父记录详情页）；详情与编辑页出错时页头保留资源上下文，状态标题只出现在结果页里；Stat 指标卡去掉阴影。见 [Resource 与页面](docs/FLY.md#resource-与页面)。
 - Fly 与 SDUI 的内置失败文案改成业务说法并写明下一步，中英文同步：权限拒绝分别说明是功能还是记录，翻页、关联、记录链接与文件上传的失败不再出现游标、外键、主键、中间记录、id 与文件引用这类词，密码被拒写出至少 12 个字符；`AccountError::WrongDatabase` 在登录页与 `Display` 只显示联系管理员，运维命令与 HTTP 映射仍写出事务所在库的原因。`ResourceError::message()` 与 `AccountError` 的 `Display` 随英文目录变化，按原文匹配的代码改按 `ResourceError::builtin_message()`、`AccountError::message_key()` 或 variant 判断。见 [Fly 界面语言](docs/FLY.md#界面语言) 与 [sdui-fly-messages-inputs](docs/UPGRADING.md#sdui-fly-messages-inputs)。

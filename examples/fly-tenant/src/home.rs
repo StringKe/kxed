@@ -11,7 +11,7 @@ pub struct Home {
 
 impl LiveComponent for Home {
     async fn mount(&mut self, ctx: &mut MountCtx<'_>) -> LiveResult {
-        self.title = MESSAGES.text(&*ctx, "order-brand");
+        self.title = MESSAGES.text(&ctx, "order-brand");
         Ok(())
     }
 

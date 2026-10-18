@@ -31,6 +31,20 @@ fn text_messages_resolve_in_the_render_locale() {
     );
 }
 
+/// ctx 是值、`&` 或 `&mut` 时取文案都写 `&ctx`，三种引用给出同一个 locale 与目录。
+#[test]
+fn a_reference_to_a_page_language_reads_the_same_page() {
+    let catalog = catalog();
+    let zh = locale("zh-CN");
+    let mut value = crate::RenderCtx::new("p", 0).with_locale(&zh, Some(&catalog));
+    assert_eq!(app_text(&value, "greeting", &[]), "你好");
+    let shared = &value;
+    assert_eq!(app_text(&shared, "greeting", &[]), "你好");
+    let exclusive = &mut value;
+    assert_eq!(app_text(&exclusive, "greeting", &[]), "你好");
+    assert_eq!(PageLanguage::locale(&exclusive), &zh);
+}
+
 /// 内置文案的查找顺序对每种 `PageLanguage` 相同：没有应用目录时取内置目录；
 /// 带目录时这种语言的应用条目优先，没写的语言仍取内置文案，内置也没有的语言回到英文。
 #[test]

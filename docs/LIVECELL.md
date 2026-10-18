@@ -204,17 +204,18 @@ render 用 `RenderCtx::t(key)` 与 `t_with(key, args)` 同步取文案。page �
 
 ### 页面之外的界面语言
 
-API handler、宿主自己的 HTTP 页面、Task 与运维命令不经过 mount，取与页面同一种语言的写法只有下面两种，都带着与 page 相同的应用目录：
+API handler、宿主自己的 HTTP 页面、Task 与运维命令不经过 mount，取与页面同一种语言的写法只有下面两种，都带着与 page 相同的应用目录；handler 要与页面同一个可信 viewer 时另有参数 `RequestViewer`：
 
 | 入口 | 写法 |
 |---|---|
 | HTTP handler | handler 参数 `RequestLanguage`（`kxed::plugins::livecell::RequestLanguage`）：按上表的 cookie 与 `Accept-Language` 在 `livecell.i18n.supported` 里协商，它实现 `PageLanguage`，取文案时直接传 `&language`；没有安装 `LivecellPlugin` 时 500、code `state_not_registered` |
 | Task、命令与已知语言标签的入口 | `ctx.livecell()?.language(locale)`：`locale` 是提交时记下的标签解析出的 `Locale`，不在可协商集合里时与 mount 一样回到默认语言 |
+| HTTP handler 要可信 viewer | handler 参数 `RequestViewer`（`kxed::plugins::livecell::RequestViewer`）：与首屏同一规则，按 `auth.guard_paths` 取路径所属 guard 的身份，带 guard、subject、租户与认证记录，没有身份时是带 guard 的匿名 viewer；`&viewer` 直接传给要 `&Viewer` 的 service；认证存储不可用时 503 `authentication_unavailable` |
 
-<!-- 不编译：handler 片段，MESSAGES 是应用的 Builtin，validator 与 viewer 来自应用 -->
+<!-- 不编译：handler 片段，MESSAGES 是应用的 Builtin，validator 来自应用 -->
 ```rust,ignore
-async fn import(language: RequestLanguage, Json(data): Json<Value>) -> Result<Json<Value>, AppErr> {
-    let errors = ResourceError::validate_localized(&validator, &data, &viewer, &language);
+async fn import(viewer: RequestViewer, language: RequestLanguage, Json(data): Json<Value>) -> Result<Json<Value>, AppErr> {
+    let checked: Result<(), ResourceError> = ResourceError::validate_localized(&validator, &data, &viewer, &language);
     let title = MESSAGES.text(&language, "import-title");
     // ..
 }

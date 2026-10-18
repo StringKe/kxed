@@ -113,14 +113,14 @@ pub mod livecell {
         LivecellPlugin, LivecellRuntime, LocalAddressing, Locale, LocaleInputs, MessageArg,
         MountCtx, MountError, MountReason, MountedPage, NoticeCopy, NotificationRecord,
         NotificationRenderer, PageAddressing, PageCallError, PageChrome, PageLanguage, QueryCtx,
-        RecoveryConfig, RenderCtx, RenderOperation, RequestLanguage, RuntimeError, Script,
-        ScriptOrder, ServerMessage, Slot, Style, SwitchMode, Text, TopicAuthorizer, TopicMessage,
-        UploadCredentials, UploadHandler, UploadLocality, UploadRequest, UploadTokenKey,
-        UploadedFile, Viewer, ViewerProfile, ViewerTenant, ALPINE_VERSION, ASSET_VERSION,
-        FIELD_ADD, FIELD_APPEND, FIELD_DATE, FIELD_DUPLICATE, FIELD_LOAD_MORE, FIELD_NEXT,
-        FIELD_PREV, FIELD_REMOVE, FIELD_REORDER, FIELD_SELECT, FIELD_TOGGLE, LOCALE_COOKIE,
-        MAX_TOPIC_MESSAGE_BYTES, PROTOCOL_VERSION, REQUIRED_CSP, STYLE_CSS, THEME_ATTRIBUTE,
-        THEME_STORAGE_KEY,
+        RecoveryConfig, RenderCtx, RenderOperation, RequestLanguage, RequestViewer, RuntimeError,
+        Script, ScriptOrder, ServerMessage, Slot, Style, SwitchMode, Text, TopicAuthorizer,
+        TopicMessage, UploadCredentials, UploadHandler, UploadLocality, UploadRequest,
+        UploadTokenKey, UploadedFile, Viewer, ViewerProfile, ViewerTenant, ALPINE_VERSION,
+        ASSET_VERSION, FIELD_ADD, FIELD_APPEND, FIELD_DATE, FIELD_DUPLICATE, FIELD_LOAD_MORE,
+        FIELD_NEXT, FIELD_PREV, FIELD_REMOVE, FIELD_REORDER, FIELD_SELECT, FIELD_TOGGLE,
+        LOCALE_COOKIE, MAX_TOPIC_MESSAGE_BYTES, PROTOCOL_VERSION, REQUIRED_CSP, STYLE_CSS,
+        THEME_ATTRIBUTE, THEME_STORAGE_KEY,
     };
     #[cfg(feature = "livecell-fly")]
     #[cfg_attr(docsrs, doc(cfg(feature = "livecell-fly")))]

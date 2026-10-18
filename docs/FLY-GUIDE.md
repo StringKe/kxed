@@ -477,8 +477,7 @@ Back to Articles
 | 列名、字段名、输入说明、品牌名这类组件属性 | `MESSAGES.label(key)`，render 时按页面语言解析 |
 | service 退回的失败 | `ResourceError::translated(kind, MESSAGES.message(key))`，带着目录条目到页面再解析 |
 | 资源名钩子 `localized_label(page)`、`localized_plural_label(page)` 与 `record_label(record, page)` | `MESSAGES.text(page, key)` |
-| 自己写的组件在 render 里直接要字符串 | `MESSAGES.text(&ctx, key)`，`ctx` 是 `RenderCtx` |
-| mount、事件与只读 query 里直接要字符串 | `MESSAGES.text(&*ctx, key)`，`ctx` 是 `&mut MountCtx`、`&mut EventCtx` 或 `&mut QueryCtx` |
+| 自己写的组件在 render、mount、事件、只读 query 与 schema 闭包里直接要字符串 | `MESSAGES.text(&ctx, key)`，`ctx` 是 `RenderCtx`、`&mut MountCtx`、`&mut EventCtx`、`&mut QueryCtx` 或 `&ClosureCtx` 都同一写法 |
 | API handler | handler 参数写 `language: RequestLanguage`，取文案写 `MESSAGES.text(&language, key)`，它与页面同样按 `kxed_locale` cookie 与 `Accept-Language` 在 `livecell.i18n.supported` 里协商 |
 | Task、命令这类没有请求的入口 | `MESSAGES.text(&ctx.livecell()?.language(locale), key)`，`locale` 是提交时记下的语言标签解析出的 `Locale` |
 
@@ -546,7 +545,9 @@ Back to Articles
 ResourceError::validate(&Validator::from_schema(Self::form()), data, viewer)?;
 ```
 
-`ResourceError::validate` 收 service 拿到的同一个 `viewer`，按 viewer 显隐的字段与表单得出同一结论，把全部不合格字段一次退回，表单里每个字段下方各显示自己的文案；文案是 `Validator` 的内置英文，表单入口在调用 service 之前已经按页面语言校验过同一组规则，这一步只拦表单以外的入口。[fly-tenant](../examples/fly-tenant/README.md) 的 `orders::form::draft` 按上面的写法调用 `ResourceError::validate`。已知请求语言的入口（API handler、导入任务）改用 `ResourceError::validate_localized` 多传一个界面语言：API handler 传参数 `language: RequestLanguage` 的 `&language`，导入任务传 `&ctx.livecell()?.language(locale)`，规则文案与字段名按这种语言和应用目录取，与页面上一致：
+`ResourceError::validate` 收 service 拿到的同一个 `viewer`，按 viewer 显隐的字段与表单得出同一结论，把全部不合格字段一次退回，表单里每个字段下方各显示自己的文案；文案是 `Validator` 的内置英文，表单入口在调用 service 之前已经按页面语言校验过同一组规则，这一步只拦表单以外的入口。[fly-tenant](../examples/fly-tenant/README.md) 的 `orders::form::draft` 按上面的写法调用 `ResourceError::validate`。
+
+已知请求语言的入口（API handler、导入任务）改用 `ResourceError::validate_localized` 多传一个界面语言：API handler 传参数 `language: RequestLanguage` 的 `&language`，`viewer` 取参数 `viewer: RequestViewer` 的 `&viewer`，与页面同一个可信 viewer，不从 `Identity` 逐项拼 guard 与租户；导入任务传 `&ctx.livecell()?.language(locale)`，规则文案与字段名按这种语言和应用目录取，与页面上一致：
 
 ```rust
 ResourceError::validate_localized(&Validator::from_schema(Self::form()), data, viewer, &language)?;

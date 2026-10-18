@@ -131,8 +131,24 @@ where
     };
     let required = runtime.guards.requires_identity_canonical(path);
     let bearer = credentials.token.is_some();
+    #[cfg(feature = "session")]
+    let session = credentials.session.clone();
     if let Err(rejection) = resolve(runtime, credentials, context, path, required).await {
         return rejection.record(metrics, guard);
+    }
+    #[cfg(feature = "session")]
+    {
+        let guards = &runtime.guards;
+        let remembered = crate::intended::remember_on_login_page(
+            guards,
+            &request,
+            path,
+            bearer,
+            session.as_ref(),
+        );
+        if remembered.await.is_err() {
+            return Rejection::Unavailable.record(metrics, guard);
+        }
     }
     let authenticated = context.identity().is_some();
     if required && !authenticated {

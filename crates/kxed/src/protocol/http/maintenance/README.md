@@ -23,7 +23,7 @@
 
 浏览器打开 `/_kxed/maintenance/<SECRET>` 后得到 302 跳回 `/`，同时写入 `kxed_maintenance` cookie（`HttpOnly`、`SameSite=Lax`、`Secure`，不设过期），之后这个浏览器的请求照常进入应用。`app.url` 写明 `http://` 时 cookie 不带 `Secure`，本地 http 开发的浏览器才收得下。cookie 值由 secret 派生，不含 secret 本身；换一个 secret 再 `down`，旧 cookie 失效。口令错误时按普通维护请求回 503。
 
-放行入口自带限流：每个进程一分钟内收到 10 次错误口令后，这一分钟里的放行入口请求一律回 429 `rate_limited`（带 `Retry-After`），正确口令也要等到这一分钟结束。
+放行入口自带限流，按来源计：一个来源（IPv4 地址或 IPv6 /64）一分钟内在一个进程上错 10 次后，这个来源这一分钟里的放行入口请求回 429 `rate_limited`（带 `Retry-After`），正确口令也要等到这一分钟结束；别的来源不受影响，扫描器锁不住运维。来源与 handler 读到的 `ClientIp` 同一结论：注册 `SecurityPlugin` 且 `security.trusted_proxy.policy = "forwarded_headers"` 时按可信代理写的转发头还原，其余情况是连接对端。一个进程一分钟内全部来源合计错 1000 次后，全部来源到这一分钟结束都回 429，计数表因此有界；要在这时进站，等 `Retry-After` 后重试，或换一个 `down --secret` 生成的口令并在入口代理上拦掉扫描来源。
 
 共享控制行只存 cookie 值的 blake3 hash，不存 secret：能读 Task 存储的人既得不到放行路径，也算不出 cookie。放行路径只在执行 `down` 的终端输出一次，要再次分发时重新执行 `down --secret`。
 
@@ -57,7 +57,7 @@ App::new().maintenance_page(|message: Option<&str>| {
 | `/healthz`、`/readyz`、`/metrics`、management 端口 | 照常应答，`/readyz` 保持 200 |
 | Task、Cron、业务 TCP、业务 UDP | 照常运行 |
 
-这一层套在 Security、Session、Authentication、Authorization 与 ApplicationHooks 这些固定 pipeline stage 的外侧，所以维护响应不经过认证，放行入口也不受 Security 限流约束，只有上面这道按进程计的入口限流。secret 因此要求至少 32 个字符，N 个进程合计每分钟至多 10×N 次猜测。
+这一层套在 Security、Session、Authentication、Authorization 与 ApplicationHooks 这些固定 pipeline stage 的外侧，所以维护响应不经过认证，放行入口也不受 Security 限流约束，只有上面这道按来源计、带进程总上限的入口限流。secret 因此要求至少 32 个字符，N 个进程合计每分钟至多 1000×N 次猜测，一个来源至多 10×N 次。
 
 ## 状态来源与多进程
 

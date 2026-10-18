@@ -1,4 +1,5 @@
 use crate::anonymous::Registered;
+use crate::plugin::LoginPage;
 use crate::stateful::SharedValidator;
 use crate::{
     AnonymousRule, AuthConfig, AuthPolicy, AuthSessionValidator, AuthSessions, AuthStore,
@@ -79,6 +80,7 @@ pub struct AuthGuard {
     pub(crate) store: Option<(GuardStore, SharedValidator)>,
     pub(crate) access: Option<SharedGuardAccess>,
     pub(crate) login_page: Option<String>,
+    pub(crate) account_routes: Vec<String>,
     #[cfg(feature = "session")]
     pub(crate) sessions: bool,
 }
@@ -158,9 +160,19 @@ impl AuthGuard {
 
     /// 这个 guard 的 `required` 路径收到未登录的 GET 或 HEAD 页面导航（`Accept` 含 `text/html`、不带 bearer token）时，
     /// 认证层 302 到 `login?return_to=<原路径与查询串>`，其余请求仍是 401；`login` 自动按精确路径匿名，其他 guard 的路径不受影响。
-    /// 登录页用 `AuthSessions::remember_intended` 存下 `return_to`，登录后用 `take_intended` 取回（`session` feature）。
+    /// 未登录的浏览器 GET 登录页时认证层把 `return_to` 存为本 guard 的原地址，登录后用 `take_intended` 取回（`session` feature）。
     pub fn with_login_page(mut self, login: impl Into<String>) -> Self {
         self.login_page = Some(login.into());
+        self
+    }
+
+    /// 登录后不能回到的账户路由（退出、注册等）与段边界下的子路径，登录页本身不必写；存入与 `take_intended` 都按它排除。
+    pub fn with_account_routes<I: IntoIterator<Item = S>, S: Into<String>>(
+        mut self,
+        routes: I,
+    ) -> Self {
+        self.account_routes
+            .extend(routes.into_iter().map(Into::into));
         self
     }
 
@@ -180,7 +192,7 @@ pub struct AuthGuards {
     guards: BTreeMap<GuardName, Arc<AuthSessions>>,
     paths: PathPrefixTable<GuardName>,
     policy: PathPolicy,
-    login_pages: BTreeMap<GuardName, String>,
+    login_pages: BTreeMap<GuardName, LoginPage>,
 }
 
 struct PathPolicy {
@@ -262,7 +274,15 @@ impl AuthGuards {
     /// `guard` 登记的登录页（应用的 `with_login_page` 或 plugin 发布的 `LoginPageRegistration`）；没有时这个 guard 的页面导航回 401，
     /// 结果页也不给登录出口。地址与原页拼接用 [`login_url`](crate::login_url)。
     pub fn login_page(&self, guard: &GuardName) -> Option<&str> {
-        self.login_pages.get(guard).map(String::as_str)
+        self.login_pages.get(guard).map(|page| page.login.as_str())
+    }
+
+    /// 登录页恰好是 `path`（已 canonical）的 guard；每个 guard 至多一个登录页。
+    #[cfg(feature = "session")]
+    pub(crate) fn login_page_guard(&self, path: &str) -> Option<&GuardName> {
+        self.login_pages
+            .iter()
+            .find_map(|(guard, page)| (page.login == path).then_some(guard))
     }
 
     pub fn default_guard(&self) -> &GuardName {

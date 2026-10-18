@@ -90,6 +90,7 @@ mod placement;
 mod policy;
 #[cfg(test)]
 mod policy_tests;
+mod request_viewer;
 mod route_authz;
 mod session_cookie;
 mod shutdown;
@@ -112,6 +113,7 @@ pub use forward::{InboxFuture, LivecellForward, LivecellInbound};
 pub use live_error::live_error_of;
 pub use locale::RequestLanguage;
 pub use metrics::{idle_metrics, runtime_metrics};
+pub use request_viewer::RequestViewer;
 
 pub(crate) use assembly::{as_viewer, guard_viewer, identity_unavailable, page_guard};
 use assembly::{guard_mesh_topology, installed_mesh, validate_cross_limits, validate_endpoint};
