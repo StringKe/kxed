@@ -21,7 +21,8 @@ use kxed::plugins::livecell::sdui::{
 use kxed::plugins::livecell::FlyAccounts;
 use kxed::serde_json::{json, Value};
 use std::sync::Arc;
-use store::{Scope, Store, Summary};
+pub use store::Summary;
+use store::{Scope, Store};
 
 /// 金额按整元存储；列表的 `NumberColumn`、详情的 `NumberEntry` 与首页的 `Stat` 用同一个 `currency`：货币前缀、千分位与两位小数。
 pub const CURRENCY: &str = "¥";

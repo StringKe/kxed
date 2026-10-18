@@ -35,7 +35,8 @@ impl Panel {
                 }
             })
         });
-        let label: super::Label = Arc::new(|ctx: &MountCtx<'_>| R::localized_plural_label(ctx));
+        let label = super::Label::localized(|ctx: &MountCtx<'_>| R::localized_plural_label(ctx))
+            .with_icon(R::navigation_icon());
         let account = self
             .shared
             .account_links
@@ -54,9 +55,6 @@ impl Panel {
             self.shared.entries.push(Entry {
                 path,
                 label: matches!(kind, PageKind::List).then(|| label.clone()),
-                icon: matches!(kind, PageKind::List)
-                    .then(R::navigation_icon)
-                    .flatten(),
                 visible: matches!(kind, PageKind::List).then(|| visibility.clone()),
                 crumb,
                 factory: Arc::new(move |context| {

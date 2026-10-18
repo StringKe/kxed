@@ -8,6 +8,8 @@ Fly 是基于 `kxed-livecell-sdui` 的独立应用层 crate，提供 Panel、Res
 
 `Panel::new(id, base, access)` 接收稳定的 Panel ID、路由前缀和显式的 `Arc<impl PanelAccess>`；`PanelAccess` 的 `allows` 与 `allows_paths` 直接写成 `async fn`。`page(path, label, factory)` 注册有导航入口的页面，`hidden_page(path, factory)` 注册不出现在导航中的页面，`resource(factory)` 按 Resource 契约注册列表、新建、详情和编辑页。`register(&runtime)` 完成注册；失败必须中止应用启动。`dashboard(path, factory)` 注册有导航入口的仪表盘页，见[仪表盘](#仪表盘)。
 
+三个有导航入口的注册方式用同一种条目模型 `Label`：名字在每次 mount 时按 page 语言求值，图标可选。`page` 的 `label` 收 `impl IntoLabel`：固定文案 `&str` 或 `String`；按 page 语言取文案的闭包 `|ctx: &MountCtx| MESSAGES.text(ctx, "nav-reports")`；或者带图标的 `Label::new(..).navigation_icon(icon)`。`dashboard` 的条目取 `DashboardContract::label(page)` 与 `DashboardContract::navigation_icon()`，`resource` 的条目取 `ResourceContract::localized_plural_label(page)` 与 `ResourceContract::navigation_icon()`，两个 `navigation_icon` 的缺省都是没有图标。
+
 Panel 在挂载、事件和只读查询前重新授权。挂载与事件调用一次 `PanelAccess::allows_paths`，第一条路径是当前页，其余是导航条目，结果按路径顺序返回；只读查询调用 `allows`。
 
 `allows_paths` 的默认实现经 `authorize_bounded` 调用各路径的 `allows`，同时在途最多 `AUTHORIZE_CONCURRENCY`（8）个。实现可覆盖它，只校验一次会话再用同一个 helper 逐路径裁决，`FlyAccounts` 就这样避免每个导航条目重复读取同一会话记录。
@@ -45,7 +47,7 @@ Livecell 页面拿不到账户表单的 session CSRF 令牌，所以退出与切
 
 顶栏末端只有一种写法：`topbar_item(|ctx, topbar| ..)` 追加一项，排在缺省账户菜单之前，可以调用多次；闭包的 `TopbarCtx` 给出 `viewer()`、`profile()` 与本页地址 `return_to()`（带查询串）。`without_account_menu()` 关掉缺省菜单；要换掉它时关掉后在 `topbar_item` 里用 `topbar.account_menu(ctx)` 取缺省菜单的槽位，与自己的条目组合，链接同样带回本页。闭包在 render 期间调用，只组合已经取得的信息，不查询 service。`PanelAccess::profile` 是 Panel 内 `ViewerProfile` 的唯一来源（缺省实现为空资料）：Panel 在每次 mount 授权通过后取一次，缺省菜单、`TopbarCtx::profile()` 与内层页面、Resource 组件的 `ctx.viewer_profile()`（mount 与 render 都能读）是同一份。`FlyAccounts` 填入显示名（没填时用用户名）、当前租户里的成员角色与顶栏要列的成员租户：放进 `ViewerProfile::menu_tenants`，经 `AccountService::tenants_capped` 只取 `MENU_TENANT_LIMIT + 1` 个，当前租户不在其中时单独核对补上，每次 mount 的查询量不随成员租户数增长，`current_tenant()` 是当前租户。资料只用于显示，不参与授权，取失败时 Panel 写一条 warn 日志并按空资料出页，不回 503。
 
-组件用 `ctx.render(..)` 渲染，文案按 page locale 解析。账户页是普通 HTTP 页面，指向它的 `Link` 要 `external()`。Panel 使用 SDUI 的 `PanelLayout`、导航、面包屑与移动侧栏，内容区取 `ContentWidth::Wide`，工作区随窗口伸缩。面包屑取导航的激活分支；当前页不是导航条目本身时（Resource 的详情、编辑与新建页，或挂在某个条目路径下的隐藏页），末尾补上当前页标题，所属列表那一段因此是可点的返回路径；本页地址带着指向这个列表的 `return_to` 时，这一段链到 `return_to` 记着的列表地址，筛选、排序与分页随之带回；从详情进入的编辑页在列表段之后多一段详情。侧栏条目的图标取 `ResourceContract::navigation_icon`，桌面折叠后没有图标的条目显示首字，悬停与聚焦时由 SDUI Tooltip 给出名称，规则见 [SDUI 的布局与导航](SDUI.md#布局与导航)。只有一段时不显示面包屑。
+组件用 `ctx.render(..)` 渲染，文案按 page locale 解析。账户页是普通 HTTP 页面，指向它的 `Link` 要 `external()`。Panel 使用 SDUI 的 `PanelLayout`、导航、面包屑与移动侧栏，内容区取 `ContentWidth::Wide`，工作区随窗口伸缩。面包屑取导航的激活分支；当前页不是导航条目本身时（Resource 的详情、编辑与新建页，或挂在某个条目路径下的隐藏页），末尾补上当前页标题，所属列表那一段因此是可点的返回路径；本页地址带着指向这个列表的 `return_to` 时，这一段链到 `return_to` 记着的列表地址，筛选、排序与分页随之带回；从详情进入的编辑页在列表段之后多一段详情。侧栏条目的图标取条目 `Label` 的 `navigation_icon`（见上文三种注册方式），桌面折叠后没有图标的条目显示首字，悬停与聚焦时由 SDUI Tooltip 给出名称，规则见 [SDUI 的布局与导航](SDUI.md#布局与导航)。只有一段时不显示面包屑。
 
 Fly 的 `ADMIN_STYLE` 只作用于 `.kxed-fly` 范围，遵守 [Fly 设计规范](FLY-DESIGN.md)。它不定义任何颜色、阴影或圆角取值，这些全部继承 `tokens.css` 中基于 Mantine 色阶、按对比度取档的 token；它只规定后台结构：工作区用 `--kxed-body` 底色，页面标题 20px、区块标题 16px、正文 14px 的字阶，section 与 fieldset 的 24px 内边距，表单页限宽 `--kxed-fly-form-width`（45rem），详情页顶层 `Infolist` 放进带边框的纸面，登录与两步验证这类单表单账户页去掉标题下的分隔线并让提交按钮占满宽度。页头的新建与编辑入口、表单的取消、结果页的重试与返回、空态的新建与清除筛选都是 `Link::button()`，与同区的 `Button` 共用几何与状态；应用自己放进这些操作区的 `Link` 同样调用 `.button()`。它还给 SDUI 的度量组件设主题变量：`GaugeChart` 与 `SemiCircleProgress` 的底轨取 Mantine Progress 的轨道色（light 方案 gray-2，dark 方案 dark-4），弧线端点为 `round`，数值与刻度沿用正文色与次要文字色。直接使用 SDUI 不加载这个主题，也不采用 Fly 的应用流程。
 
@@ -69,20 +71,42 @@ Fly 自己产生的 `ResourceError`（`ResourceAccess::require` 的权限拒绝�
 
 ## 仪表盘
 
-`Panel::dashboard(path, factory)` 注册有导航入口的仪表盘页，入口与 `page` 一样经 `PanelAccess` 裁决。注册在 Panel 首页（`dashboard("/", ..)`）这类位于别的导航条目上一级的页面，导航条目只在自己的地址上激活，打开订单列表时不会同时点亮首页。factory 每次进入页面构造一份 `DashboardContract`：`label(page)` 是导航条目、页头与 `<title>` 的名字，`description(page)` 是页头说明，写统计口径与时间范围；`refresh_label(page)` 返回 `Some` 时页头放一个发出 `ACTION_REFRESH`（`$dashboard.refresh`）的按钮，缺省不放，读数只在进入页面时取；`widgets()` 返回 `DashboardWidgets`，卡片按加入顺序排进栅格。
+`Panel::dashboard(path, factory)` 注册有导航入口的仪表盘页，入口与 `page` 一样经 `PanelAccess` 裁决。注册在 Panel 首页（`dashboard("/", ..)`）这类位于别的导航条目上一级的页面，导航条目只在自己的地址上激活，打开订单列表时不会同时点亮首页。factory 每次进入页面构造一份 `DashboardContract`：`label(page)` 是导航条目、页头与 `<title>` 的名字，`navigation_icon()` 是侧栏条目的图标（缺省没有），`description(page)` 是页头说明，写统计口径与时间范围；`refresh_label(page)` 返回 `Some` 时页头放一个发出 `ACTION_REFRESH`（`$dashboard.refresh`）的按钮，缺省不放，读数只在进入页面与卡片重试时取；`widgets()` 返回 `DashboardWidgets`，卡片按 `widget(..)` 的加入顺序排进栅格。
 
-每块卡片实现 `DashboardWidget`：`load(&self, viewer)` 写成 `async fn`，按可信 viewer 取数，租户与行级条件在这里表达；`widget(&self, data)` 用取到的数据同步组装一个 SDUI widget（关联类型 `Widget`，例如 `StatWidget` 或 `ChartWidget`）。`DashboardPage` 在 mount 与刷新时让全部卡片并发取数，每块卡片各自落下结论，一块失败时其余卡片照常显示读数；render 只读已经取好的数据。
+每块卡片实现 `DashboardWidget`，读数是关联类型 `Data`，页面按卡片存下它，不经 JSON 中转：`load(&self, viewer)` 写成 `async fn`，按可信 viewer 取出 `WidgetData<Self::Data>`，租户与行级条件在这里表达；`build(&self, data)` 收 `Option<&Self::Data>`，用它同步组装一个 SDUI widget（关联类型 `Widget`，例如 `StatWidget` 或 `ChartWidget`）。`data` 只在就绪时是 `Some`，其余状态只渲染标题、说明、跨度与页脚，读数不会因为取不到而画成 0。
+
+<!-- 不编译：Orders 与 Summary 是 fly-tenant 的订单 service，完整文件是 examples/fly-tenant/src/home.rs -->
+```rust,ignore
+struct TenantOrders(Orders);
+
+impl DashboardWidget for TenantOrders {
+    type Data = Summary;
+    type Widget = StatWidget;
+
+    async fn load(&self, viewer: &Viewer) -> Result<WidgetData<Summary>, ResourceError> {
+        Ok(WidgetData::new(self.0.summary(viewer).await?))
+    }
+
+    fn build(&self, summary: Option<&Summary>) -> StatWidget {
+        let card = StatWidget::make().heading("Orders in this tenant");
+        let Some(summary) = summary else { return card };
+        card.stat(Stat::number("Orders", summary.orders as f64))
+    }
+}
+```
 
 | `load` 的结果 | 卡片 |
 | --- | --- |
-| `Ok(WidgetData::new(value))` | 就绪，`with_updated_at(time)` 的时间写进页脚「更新于 …」，`with_stale(true)` 表示数据源交回的是上一次的结果，页脚改说数据可能已过期 |
+| `Ok(WidgetData::new(data))` | 就绪，`with_updated_at(time)` 的时间写进页脚「更新于 …」，`with_stale(true)` 表示数据源交回的是上一次的结果，页脚改说数据可能已过期 |
 | `Ok(WidgetData::empty())` | 「暂无数据」，与真实的 0 区分；查询得到的 0 用 `WidgetData::new` 照常显示 |
 | `Err`，kind 为 `Denied` | 无权，读数不渲染，只有这一块卡片受影响 |
 | `Err`，kind 为 `NotFound` | 不存在 |
-| `Err`，kind 为 `Failed` 或 `Unconfirmed` | 读取失败的通用文案，原文只进日志并按时间窗口合并；刷新时这块卡片已有读数则保留读数并标过期。取数只读，`Unconfirmed` 的「写入可能已生效」不成立，SeaORM 查询经 `From<DbErr>` 落到它时同样按读取失败处理 |
-| `Err`，其余 kind | 读取失败，显示 `localized_message` |
+| `Err`，kind 为 `Failed` 或 `Unconfirmed`，或取数超时 | 读取失败的通用文案加一个重试按钮，原文只进日志并按时间窗口合并；刷新时这块卡片已有读数则保留读数并标过期。取数只读，`Unconfirmed` 的「写入可能已生效」不成立，SeaORM 查询经 `From<DbErr>` 落到它时同样按读取失败处理 |
+| `Err`，其余 kind | 读取失败，显示 `localized_message`，带重试按钮 |
 
-卡片的标题、说明、跨度与页脚在任何状态下都显示，读数只在就绪时渲染，非就绪时 `widget` 收到的 `data` 是 `Value::Null`。页面把结论作为 `WidgetStatus` 经 `Widget::status` 交给 SDUI 外壳（见 [SDUI 只读详情与仪表盘](SDUI.md#只读详情与仪表盘)），应用的 widget 不写 `state`、`updated_at` 与 `stale`。mount 等全部卡片取完才出页，没有「加载中」的中间渲染；刷新往返期间由 runtime 给按钮写忙态。`MountReason::Navigate` 与 `Remount` 照常重新取数，读数不是一次性副作用。可运行示例是 [fly-tenant](../examples/fly-tenant/README.md) 的首页 `examples/fly-tenant/src/home.rs`：本租户订单数、金额合计与本人创建的订单数都来自带租户条件的查询，金额与列表、详情同为 `currency("¥")`。
+重试按钮发出 `ACTION_RETRY`（`$dashboard.retry`），实参是卡片在清单里的序号，页面只重取这一块，其余卡片的读数与取数次数不变；序号越界时事件以 `Invalid` 结束。页面在 mount、刷新与重试时取数：同时在途的卡片最多 `WIDGET_LOAD_CONCURRENCY`（4）个，卡片再多也不会一次占满连接池；一轮取数共用一个 `WIDGET_LOAD_TIMEOUT`（5 秒）期限，到期还没返回的卡片按读取失败显示并带重试，页面照常出页，慢卡片最多把整页拖到这个期限。
+
+页面把结论作为 `WidgetStatus` 经 `Widget::status` 交给 SDUI 外壳（见 [SDUI 只读详情与仪表盘](SDUI.md#只读详情与仪表盘)），应用的 widget 不写 `state`、`updated_at` 与 `stale`。mount 在本轮取数结束后才出页，没有先出骨架再逐卡补齐的中间渲染：`DashboardPage` 拿不到 runtime 的发布句柄，首屏 HTML 在 mount 返回时就已定下，逐卡补齐要 runtime 提供 assign 级的异步加载，[SPEC](SPEC.md) 把它列为不做；刷新与重试往返期间由 runtime 给按钮写忙态。`MountReason::Navigate` 与 `Remount` 照常重新取数，读数不是一次性副作用。可运行示例是 [fly-tenant](../examples/fly-tenant/README.md) 的首页 `examples/fly-tenant/src/home.rs`：本租户订单数、金额合计与本人创建的订单数来自一条带租户条件的 `COUNT` 与 `SUM` 聚合查询，金额与列表、详情同为 `currency("¥")`；从零写一个仪表盘首页的步骤见 [Fly 教程的文章、首页与入口](FLY-GUIDE.md#3-文章首页与入口)。
 
 ## 账户与会话
 

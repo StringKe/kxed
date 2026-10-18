@@ -114,7 +114,7 @@ target/debug/kxed-example-fly-tenant fly user disable bob
 
 顶栏右侧的账户菜单是 Panel 的缺省菜单，示例不写 `Panel::topbar_item`：用户菜单的按钮显示用户的显示名，菜单头写成员角色，「账户」打开账户页（改资料、改密与两步验证），「退出登录」打开退出确认页；账户属于多个租户时左边另有租户切换器，按钮是当前租户的名称，选另一个租户打开切换确认页，页面写出当前租户，确认后进入该租户的 `/t/<tenant>/orders`，「返回后台」回到打开切换器时的那一页；退出确认页与账户页的「返回后台」同样回到原页，会话已过期时三者都先送去登录页，登录后回到原页。只属于一个租户时没有切换器，租户名写在菜单头。菜单在 render 期间不查库，显示名、角色与租户名称是 Panel 在 mount 时经 `FlyAccounts` 取得的 `ViewerProfile`，其中租户只取顶栏要列的几个。
 
-`/t/<tenant>` 是用 `Panel::dashboard` 注册的首页「概览」（`src/home.rs`），侧栏排在「订单」之前，订单列表结果页的「返回上一级」也落在这里。卡片「本租户订单」写本租户的订单数、金额合计与本人创建的订单数，三个数都来自订单表带租户条件的查询（`Orders::summary`），金额与列表、详情同一个 `¥1,234.00` 写法，订单数链到订单列表；页脚写取数时间（UTC），页头「刷新」重新读取。读取失败时这块卡片说明读取失败，读数不会显示成 0；订单数为 0 是真实读数，照常显示 0。
+`/t/<tenant>` 是用 `Panel::dashboard` 注册的首页「概览」（`src/home.rs`），侧栏排在「订单」之前，订单列表结果页的「返回上一级」也落在这里。卡片「本租户订单」写本租户的订单数、金额合计与本人创建的订单数，三个数来自订单表上带租户条件的一条 `COUNT` 与 `SUM` 聚合查询（`Orders::summary`），订单行不读进进程，PostgreSQL、MySQL 与 SQLite 都按整数解码；金额与列表、详情同一个 `¥1,234.00` 写法，订单数链到订单列表；页脚写取数时间（UTC），页头「刷新」重新读取。读取失败或超时时这块卡片说明读取失败并给出「重试」，读数不会显示成 0；订单数为 0 是真实读数，照常显示 0。
 
 浏览器打开 `http://127.0.0.1:8080/account/login` 登录，示例账户都只属于一个租户，登录完成直接进入 `/t/<tenant>/orders`；未登录时浏览器打开某个后台地址会先转到登录页，登录后回到那个地址。
 
@@ -129,7 +129,7 @@ SQLite 只适合同一台机器上的多个进程。跨机器部署时把 `seaor
 ## 关键代码
 
 - `src/main.rs`：Panel 文案目录、插件组装与 Panel 注册。全部 plugin 直接注册，`config check` 预检判定它们的实例级配置（上传上限、语言清单、CSP、TOTP 加密密钥）。`FlyAccountPlugin::seaorm` 同时承担 Session、Auth 与成员角色授权，审计 id 类型取 `audit.actor_id_type`；订单 Resource 要连上库才能构造，所以写在它的 `with_panels` 回调里，回调在 start 时拿到账户句柄与连接池，经 `LivecellRuntime` 句柄注册 Panel。`routes` 这类离线命令不执行 start，所以列出 `/account/*` 账户路由而不列出 Panel 页面。`auth.default_policy` 保持默认的要求登录，`/account` 下的账户路由由 `FlyAccountPlugin` 逐条登记为匿名路径，Panel 与新增路由（包括挂在 `/account` 下的）都要求登录。应用新增的 handler 里写 `ctx.require_role("admin").await?`，判的就是当前租户的成员角色。
-- `src/home.rs`：首页的 `DashboardContract` 与一块 `DashboardWidget`，`load` 经 `Orders::summary` 按可信 viewer 取数，`widget` 用取到的数字同步组装 `StatWidget`。
+- `src/home.rs`：首页的 `DashboardContract` 与一块 `DashboardWidget`，`load` 经 `Orders::summary` 按可信 viewer 取出类型化的读数（`Data` 是 `Summary` 加列表地址），`build` 用它同步组装 `StatWidget`。
 - `src/db/`：`Migrator` 与迁移锁，账户表在订单表之前。
 - `src/seed.rs`：`DemoSeeder`，写入种子租户、账户与成员关系；`ctx.fly_accounts()?.admin()?` 取得 `FlyAdmin`，它的方法直接返回带状态码的 `AppErr`，应用自己的账户命令照这个写法逐步 `?`。
 - `tests/commands/`：`migrate`（含 `migrate down`）、`db seed` 与 `fly` 命令的进程级用例，包括内存库上的拒绝、没有种子密码与没带 `--force` 时的 `db seed`。

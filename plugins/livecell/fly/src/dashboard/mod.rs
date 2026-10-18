@@ -1,28 +1,35 @@
-//! Panel 仪表盘页：每块卡片在进入页面与刷新时各自取数，结果按卡片落成就绪、无数据、读取失败、无权、
-//! 不存在或过期，一块卡片失败时其余卡片照常显示读数；render 只用取好的数据同步组装 SDUI widget。
+//! Panel 仪表盘页：每块卡片在进入页面、刷新与重试时各自取数，结果按卡片落成就绪、无数据、读取失败、无权、
+//! 不存在或过期，一块卡片失败或超时时其余卡片照常显示读数；render 只用取好的数据同步组装 SDUI widget。
 
 mod page;
 #[cfg(test)]
 mod tests;
 
-pub use page::{DashboardPage, ACTION_REFRESH};
+pub use page::{
+    DashboardPage, ACTION_REFRESH, ACTION_RETRY, WIDGET_LOAD_CONCURRENCY, WIDGET_LOAD_TIMEOUT,
+};
 
 use crate::ResourceError;
-use kxed_livecell_sdui::{ComponentFuture, PageLanguage, Viewer, Widget};
-use serde_json::Value;
+use kxed_livecell_sdui::{ComponentFuture, Html, PageLanguage, Viewer, Widget};
+use std::any::Any;
 use std::future::Future;
 
-/// 仪表盘页的契约：页面名字与卡片清单。与 `ResourceContract` 一样由 Panel 的工厂在每次进入页面时构造一份。
+/// 仪表盘页的契约：页面名字、导航图标与卡片清单。与 `ResourceContract` 一样由 Panel 的工厂在每次进入页面时构造一份。
 pub trait DashboardContract: Send + Sync + 'static {
     /// 导航条目、页头与 `<title>` 的名字，按 page 语言取。
     fn label(page: &impl PageLanguage) -> String;
+
+    /// Panel 侧栏条目的图标，与 `ResourceContract::navigation_icon` 同义；缺省没有，桌面折叠后显示名字首字。
+    fn navigation_icon() -> Option<Html> {
+        None
+    }
 
     /// 页头下方的说明，例如统计口径与时间范围；缺省没有。
     fn description(_page: &impl PageLanguage) -> Option<String> {
         None
     }
 
-    /// 页头刷新按钮的文案。缺省 `None` 不放按钮，读数只在进入页面时取。
+    /// 页头刷新按钮的文案。缺省 `None` 不放按钮，读数只在进入页面与卡片重试时取。
     fn refresh_label(_page: &impl PageLanguage) -> Option<String> {
         None
     }
@@ -30,31 +37,32 @@ pub trait DashboardContract: Send + Sync + 'static {
     fn widgets(&self) -> DashboardWidgets;
 }
 
-/// 一块卡片：`load` 按可信 viewer 取数，`widget` 用取到的数据同步组装 SDUI widget。实现方把 `load` 写成 `async fn`。
+/// 一块卡片：`load` 按可信 viewer 取出类型化的 `Data`，`build` 用它同步组装 SDUI widget。实现方把 `load` 写成 `async fn`。
 pub trait DashboardWidget: Send + Sync + 'static {
+    type Data: Send + Sync + 'static;
     type Widget: Widget;
 
-    /// 进入页面与每次刷新都会调用，租户与行级条件在这里表达。`Denied` 让这块卡片显示无权，
-    /// `NotFound` 显示不存在，其余失败显示读取失败；`Failed` 的原文只进日志。
+    /// 进入页面、刷新与重试都会调用，租户与行级条件在这里表达。`Denied` 让这块卡片显示无权，
+    /// `NotFound` 显示不存在，其余失败与超时显示读取失败并带重试按钮；`Failed` 的原文只进日志。
     fn load(
         &self,
         viewer: &Viewer,
-    ) -> impl Future<Output = Result<WidgetData, ResourceError>> + Send;
+    ) -> impl Future<Output = Result<WidgetData<Self::Data>, ResourceError>> + Send;
 
-    /// 标题、说明与跨度在任何状态下都显示，读数只在就绪时渲染；非就绪时 `data` 是 `Value::Null`。
-    fn widget(&self, data: &Value) -> Self::Widget;
+    /// 标题、说明与跨度在任何状态下都显示；`data` 只在就绪时是 `Some`，读数只在这时组装。
+    fn build(&self, data: Option<&Self::Data>) -> Self::Widget;
 }
 
 /// 一次取数的结果。`empty()` 让卡片显示「暂无数据」，与真实的 0 区分。
 #[derive(Clone, Debug, PartialEq)]
-pub struct WidgetData {
-    value: Option<Value>,
+pub struct WidgetData<T> {
+    value: Option<T>,
     updated_at: Option<String>,
     stale: bool,
 }
 
-impl WidgetData {
-    pub fn new(value: Value) -> Self {
+impl<T> WidgetData<T> {
+    pub fn new(value: T) -> Self {
         Self {
             value: Some(value),
             updated_at: None,
@@ -81,6 +89,17 @@ impl WidgetData {
         self.stale = stale;
         self
     }
+
+    fn erase(self) -> WidgetData<Reading>
+    where
+        T: Send + Sync + 'static,
+    {
+        WidgetData {
+            value: self.value.map(|value| Box::new(value) as Reading),
+            updated_at: self.updated_at,
+            stale: self.stale,
+        }
+    }
 }
 
 /// 卡片清单，按加入顺序排进栅格。
@@ -98,25 +117,33 @@ impl DashboardWidgets {
     }
 }
 
+/// 页面按卡片存下的读数；各卡片的 `Data` 类型不同，只有产出它的那块卡片会取回。
+type Reading = Box<dyn Any + Send + Sync>;
+
 /// 页面以 `Box<dyn>` 持有卡片，而返回 `impl Future` 的 trait 不能做成 trait object，经这一层装箱。
 trait ErasedWidget: Send + Sync + 'static {
     fn load<'a>(
         &'a self,
         viewer: &'a Viewer,
-    ) -> ComponentFuture<'a, Result<WidgetData, ResourceError>>;
+    ) -> ComponentFuture<'a, Result<WidgetData<Reading>, ResourceError>>;
 
-    fn widget(&self, data: &Value) -> Box<dyn Widget>;
+    fn build(&self, data: Option<&(dyn Any + Send + Sync)>) -> Box<dyn Widget>;
 }
 
 impl<W: DashboardWidget> ErasedWidget for W {
     fn load<'a>(
         &'a self,
         viewer: &'a Viewer,
-    ) -> ComponentFuture<'a, Result<WidgetData, ResourceError>> {
-        Box::pin(DashboardWidget::load(self, viewer))
+    ) -> ComponentFuture<'a, Result<WidgetData<Reading>, ResourceError>> {
+        Box::pin(async move {
+            DashboardWidget::load(self, viewer)
+                .await
+                .map(WidgetData::erase)
+        })
     }
 
-    fn widget(&self, data: &Value) -> Box<dyn Widget> {
-        Box::new(DashboardWidget::widget(self, data))
+    fn build(&self, data: Option<&(dyn Any + Send + Sync)>) -> Box<dyn Widget> {
+        let data = data.and_then(|reading| reading.downcast_ref::<W::Data>());
+        Box::new(DashboardWidget::build(self, data))
     }
 }

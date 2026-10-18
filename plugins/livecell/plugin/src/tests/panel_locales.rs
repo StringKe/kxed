@@ -79,6 +79,75 @@ async fn the_application_messages_reach_the_runtime_through_one_call() {
     running.shutdown().await.unwrap();
 }
 
+/// Panel 的自定义页与 Resource、仪表盘同一种导航条目：名字按首屏协商出的语言取，图标照常画出。
+#[cfg(feature = "fly")]
+mod panel_page_labels {
+    use super::{json, Builtin, LazyLock, LivecellPlugin, PluginHarness, Router};
+    use axum::body::Body;
+    use axum::http::{header, Request};
+    use kxed_livecell::{Html, LiveComponent, MountCtx, RenderCtx, Viewer};
+    use kxed_livecell_fly::{Label, Panel, PanelAccess};
+    use std::sync::Arc;
+    use tower::ServiceExt;
+
+    static MESSAGES: LazyLock<Builtin> = LazyLock::new(|| {
+        Builtin::new(&[
+            ("en", "app-reports = Reports"),
+            ("zh-CN", "app-reports = 报表"),
+        ])
+        .unwrap()
+    });
+
+    struct Open;
+
+    impl PanelAccess for Open {
+        async fn allows(&self, _: &str, _: &Viewer, _: &str) -> Result<bool, String> {
+            Ok(true)
+        }
+    }
+
+    struct Report;
+
+    impl LiveComponent for Report {
+        fn render(&self, _ctx: RenderCtx<'_>) -> Html {
+            Html::text("report body")
+        }
+    }
+
+    #[tokio::test]
+    async fn a_panel_page_label_follows_the_accept_language_of_the_first_screen() {
+        let livecell = LivecellPlugin::new().with_messages(&MESSAGES).unwrap();
+        let reports = Label::new(|ctx: &MountCtx| MESSAGES.text(ctx, "app-reports"))
+            .navigation_icon(Html::text("reports-icon"));
+        Panel::new("admin", "/admin", Arc::new(Open))
+            .page("reports", reports, || Report)
+            .page("plain", "Plain", || Report)
+            .register(&livecell.runtime())
+            .unwrap();
+        let mut running = PluginHarness::new()
+            .config_override("livecell.forward.enabled", json!("false"))
+            .config_override("i18n.supported", json!(["en", "zh-CN"]))
+            .plugin(livecell)
+            .boot_http(Router::new(), None)
+            .await
+            .unwrap();
+        for (language, label) in [("zh-CN", ">报表<"), ("en", ">Reports<")] {
+            let request = Request::get("/admin/plain")
+                .header(header::ACCEPT_LANGUAGE, language)
+                .body(Body::empty())
+                .unwrap();
+            let response = running.http().unwrap().oneshot(request).await.unwrap();
+            let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+                .await
+                .unwrap();
+            let body = String::from_utf8(body.to_vec()).unwrap();
+            assert!(body.contains(label), "{language}: {body}");
+            assert!(body.contains(">reports-icon<"), "{language}: {body}");
+        }
+        running.shutdown().await.unwrap();
+    }
+}
+
 #[tokio::test]
 async fn a_configured_locale_without_panel_texts_fails_the_boot() {
     let error = boot("en", &["en", "fr"])

@@ -3,7 +3,8 @@
 
 use crate::i18n::MessageArg;
 use crate::schema::ClosureCtx;
-use crate::{Html, HtmlP, HtmlSpan, ToHtml, ViewState};
+use crate::{Button, Html, HtmlP, HtmlSpan, ToHtml, ViewState};
+use serde_json::Value;
 
 /// 一块卡片此刻的数据状态、取数时间与过期标记。外壳的 `state`、`updated_at` 与 `stale` 求值后就是它；
 /// 由宿主页面裁决状态时（Fly 仪表盘页按取数结果）经 [`super::Widget::status`] 整份交出。
@@ -12,6 +13,7 @@ pub struct WidgetStatus {
     pub state: ViewState,
     pub updated_at: Option<String>,
     pub stale: bool,
+    pub(super) retry: Option<(String, Vec<Value>)>,
 }
 
 impl WidgetStatus {
@@ -20,7 +22,14 @@ impl WidgetStatus {
             state,
             updated_at: None,
             stale: false,
+            retry: None,
         }
+    }
+
+    /// 读取失败时在状态说明下放一个重试按钮，发出 `action` 与 `arguments`，只重取这一块卡片。
+    pub fn with_retry(mut self, action: impl Into<String>, arguments: Vec<Value>) -> Self {
+        self.retry = Some((action.into(), arguments));
+        self
     }
 
     pub fn with_updated_at(mut self, time: impl Into<String>) -> Self {
@@ -46,8 +55,22 @@ pub(super) fn state_name(state: &ViewState) -> Option<&'static str> {
     }
 }
 
-/// 非就绪时替代 widget body 的一句话。读取失败用 `role="alert"`，加载中用 `role="status"`。
-pub(super) fn body(state: &ViewState, ctx: &ClosureCtx<'_>) -> Html {
+/// 非就绪时替代 widget body 的一句话。读取失败用 `role="alert"`，加载中用 `role="status"`；
+/// 读取失败且带重试动作时，句子后面跟一个重试按钮。
+pub(super) fn body(status: &WidgetStatus, ctx: &ClosureCtx<'_>) -> Html {
+    let line = line(&status.state, ctx);
+    match (&status.state, &status.retry) {
+        (ViewState::Error(_), Some((action, arguments))) => {
+            let retry = Button::make(ctx.sdui("sdui-retry"))
+                .action(action.clone())
+                .arguments(arguments.clone());
+            Html::fragment([line, retry.render_with_context(ctx)])
+        }
+        _ => line,
+    }
+}
+
+fn line(state: &ViewState, ctx: &ClosureCtx<'_>) -> Html {
     let (text, role) = match state {
         ViewState::Ready => return Html::default(),
         ViewState::Loading => (ctx.sdui("sdui-loading"), Some("status")),

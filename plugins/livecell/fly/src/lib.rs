@@ -19,11 +19,12 @@ pub mod seaorm;
 
 pub use audit::{AuditActorId, AuditStamp, RecordAudit};
 pub use dashboard::{
-    DashboardContract, DashboardPage, DashboardWidget, DashboardWidgets, WidgetData, ACTION_REFRESH,
+    DashboardContract, DashboardPage, DashboardWidget, DashboardWidgets, WidgetData,
+    ACTION_REFRESH, ACTION_RETRY, WIDGET_LOAD_CONCURRENCY, WIDGET_LOAD_TIMEOUT,
 };
 pub use kxed_livecell_sdui as sdui;
 pub const ADMIN_STYLE: sdui::Style = sdui::style!(file: "assets/admin.css");
-pub use panel::{AccountLinks, Panel, PanelAccess, TopbarCtx};
+pub use panel::{AccountLinks, IntoLabel, Label, Panel, PanelAccess, TopbarCtx};
 pub use relation::RelationPages;
 pub use resource::{
     authorize_bounded, ActionScope, ActionTarget, AfterCreate, CreatePage, EditPage, ListPage,

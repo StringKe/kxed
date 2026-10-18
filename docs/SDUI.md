@@ -422,7 +422,7 @@ Widgets::make()
 # }
 ```
 
-每块卡片各自交代数据状态，一块取数失败时其余卡片照常显示读数：`state(ViewState)` 缺省 `Ready`，其余状态保留标题与页脚，body 换成一句说明并在卡片上写 `data-state`，`Loading` 是带 `aria-busy` 与 `role="status"` 的「加载中」，`Empty` 是「暂无数据」（与真实的 0 区分），`Error(message)` 是 `role="alert"` 的失败说明（`message` 为空时取通用文案），`Forbidden` 与 `NotFound` 各一句。`updated_at(time)` 在页脚写「更新于 …」，时间文本由调用方按产品的时区与格式写好；`stale(true)` 表示显示的是上一次的读数（数据源超时、缓存过期），卡片带 `data-kxed-stale`，页脚改为警告色的「数据可能已过期」。三者求值后是一份 `WidgetStatus`（`WidgetChrome::status`）；由宿主页面裁决状态时，包装 widget 的 `Widget::status` 返回 `Some(WidgetStatus)`，`render_widget` 用它取代外壳的声明，被包装的 widget 不必知道状态从哪来，Fly 的 [仪表盘页](FLY.md#仪表盘) 就是这样把每块卡片的取数结果写进外壳。
+每块卡片各自交代数据状态，一块取数失败时其余卡片照常显示读数：`state(ViewState)` 缺省 `Ready`，其余状态保留标题与页脚，body 换成一句说明并在卡片上写 `data-state`，`Loading` 是带 `aria-busy` 与 `role="status"` 的「加载中」，`Empty` 是「暂无数据」（与真实的 0 区分），`Error(message)` 是 `role="alert"` 的失败说明（`message` 为空时取通用文案），`Forbidden` 与 `NotFound` 各一句。`updated_at(time)` 在页脚写「更新于 …」，时间文本由调用方按产品的时区与格式写好；`stale(true)` 表示显示的是上一次的读数（数据源超时、缓存过期），卡片带 `data-kxed-stale`，页脚改为警告色的「数据可能已过期」。三者求值后是一份 `WidgetStatus`（`WidgetChrome::status`）；由宿主页面裁决状态时，包装 widget 的 `Widget::status` 返回 `Some(WidgetStatus)`，`render_widget` 用它取代外壳的声明，被包装的 widget 不必知道状态从哪来，Fly 的 [仪表盘页](FLY.md#仪表盘) 就是这样把每块卡片的取数结果写进外壳。宿主给的 `WidgetStatus::with_retry(action, arguments)` 在 `Error` 状态的说明后放一个 `sdui-retry`「重试」按钮，发出这个动作与实参；其余状态不放。
 
 自定义 widget 持有一个 `WidgetChrome` 并实现 `Widget` 的 `chrome()` 与 `body()`，`widget_chrome_builders!` 生成与内置 widget 一致的外壳 builder。序列颜色缺省按序号循环取 12 个 Mantine 命名色：blue、cyan、teal、green、lime、yellow、orange、red、pink、grape、violet、indigo，light 方案取 6 级，dark 方案取 8 级。显式颜色只接受 `Color` 语义色或过 `css_color` 白名单的字符串，被拒时退回按序号取色，记录内容不会写进 inline style。
 

@@ -8,10 +8,10 @@ use kxed::plugins::livecell::fly::seaorm::account::tables::{membership, user};
 use kxed::plugins::livecell::fly::seaorm::{ColumnRule, DataScope, SeaOrmStore, StoreError};
 use kxed::plugins::livecell::fly::{ResourceError, ResourceErrorKind};
 use kxed::plugins::livecell::{FlyAccounts, Viewer};
-use kxed::plugins::seaorm::sea_orm::sea_query::{Expr, Query};
+use kxed::plugins::seaorm::sea_orm::sea_query::{Expr, Func, Query};
 use kxed::plugins::seaorm::sea_orm::{
-    ColumnTrait, Condition, DbErr, EntityTrait, ExprTrait, PaginatorTrait, QueryFilter, QueryOrder,
-    QuerySelect, SqlErr,
+    ColumnTrait, Condition, DbBackend, DbErr, EntityTrait, ExprTrait, PaginatorTrait, QueryFilter,
+    QueryOrder, QuerySelect, SqlErr,
 };
 use kxed::plugins::seaorm::ErrorCause;
 use kxed::serde_json::{json, Value};
@@ -169,23 +169,29 @@ impl Store {
         ))
     }
 
-    /// 金额在 Rust 里求和：PostgreSQL 与 MySQL 的 `SUM(bigint)` 分别返回 numeric 与 DECIMAL，不能按 i64 解码。
+    /// 一条聚合查询算出三个读数，不把订单行取进进程。PostgreSQL 与 MySQL 的 `SUM(bigint)` 分别返回 numeric 与 DECIMAL，
+    /// 转回整数类型（MySQL 写 `SIGNED`）才能按 i64 解码；没有订单时 `SUM` 是 NULL，按 0 计。
     pub async fn summary(&self, scope: &Scope) -> Result<Summary, DbErr> {
-        let rows = order::Entity::find()
+        let integer = match self.db.get_database_backend() {
+            DbBackend::MySql => "SIGNED",
+            _ => "BIGINT",
+        };
+        let mine = Expr::case(Column::CreatedBy.eq(scope.user), Expr::val(1));
+        let (orders, amount, mine) = order::Entity::find()
             .filter(Column::TenantId.eq(scope.tenant.as_str()))
             .select_only()
-            .column(Column::Amount)
-            .column(Column::CreatedBy)
-            .into_tuple::<(i64, i64)>()
-            .all(&self.db)
-            .await?;
+            .expr(Func::count(Expr::col(Column::Id)))
+            .expr(Func::cast_as(Func::sum(Expr::col(Column::Amount)), integer))
+            .expr(Func::count(mine))
+            .into_tuple::<(i64, Option<i64>, i64)>()
+            .one(&self.db)
+            .await?
+            .unwrap_or_default();
+        let count = |value: i64| u64::try_from(value).unwrap_or_default();
         Ok(Summary {
-            orders: rows.len() as u64,
-            amount: rows.iter().map(|(amount, _)| amount).sum(),
-            mine: rows
-                .iter()
-                .filter(|(_, creator)| *creator == scope.user)
-                .count() as u64,
+            orders: count(orders),
+            amount: amount.unwrap_or_default(),
+            mine: count(mine),
         })
     }
 

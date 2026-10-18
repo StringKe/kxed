@@ -1,5 +1,6 @@
 mod access;
 mod dashboard;
+mod label;
 mod navigation;
 mod page;
 mod resource;
@@ -9,6 +10,7 @@ mod tests;
 mod topbar;
 
 pub use access::{AccountLinks, PanelAccess};
+pub use label::{IntoLabel, Label};
 pub use topbar::{TopbarCtx, MENU_TENANT_LIMIT};
 
 use access::ErasedPanelAccess;
@@ -26,7 +28,6 @@ type Visibility = Arc<
         + Sync,
 >;
 type TopbarItem = Arc<dyn Fn(&RenderCtx<'_>, &TopbarCtx<'_>) -> Html + Send + Sync>;
-type Label = Arc<dyn Fn(&MountCtx<'_>) -> String + Send + Sync>;
 /// 面包屑里列表与当前页之间的一段：标题与地址，例如从详情进入的编辑页插入详情。
 type Crumb = Arc<dyn Fn(&MountCtx<'_>) -> Option<(String, String)> + Send + Sync>;
 
@@ -34,7 +35,6 @@ type Crumb = Arc<dyn Fn(&MountCtx<'_>) -> Option<(String, String)> + Send + Sync
 struct Entry {
     path: String,
     label: Option<Label>,
-    icon: Option<Html>,
     factory: Factory,
     visible: Option<Visibility>,
     crumb: Option<Crumb>,
@@ -115,16 +115,16 @@ impl Panel {
         self
     }
 
-    pub fn page<C, F>(mut self, path: impl AsRef<str>, label: impl Into<String>, factory: F) -> Self
+    /// 注册有导航入口的页面。`label` 收固定文案、按 page 语言取文案的闭包 `|ctx: &MountCtx| ..`，
+    /// 要图标时传 `Label::new(..).navigation_icon(icon)`，与 dashboard、resource 的条目同一种模型。
+    pub fn page<C, F>(mut self, path: impl AsRef<str>, label: impl IntoLabel, factory: F) -> Self
     where
         C: LiveComponent,
         F: Fn() -> C + Send + Sync + 'static,
     {
-        let label: String = label.into();
         self.shared.entries.push(Entry {
             path: routes::join(&self.base, path.as_ref()),
-            label: Some(Arc::new(move |_: &MountCtx<'_>| label.clone())),
-            icon: None,
+            label: Some(label.into_label()),
             factory: Arc::new(move |_| Ok(ComponentBox::new(factory()))),
             visible: None,
             crumb: None,
@@ -141,7 +141,6 @@ impl Panel {
         self.shared.entries.push(Entry {
             path: routes::join(&self.base, path.as_ref()),
             label: None,
-            icon: None,
             factory: Arc::new(move |_| Ok(ComponentBox::new(factory()))),
             visible: None,
             crumb: None,

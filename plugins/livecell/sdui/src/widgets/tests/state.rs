@@ -128,3 +128,27 @@ fn a_hosting_page_overrides_the_declared_state_of_the_wrapped_widget() {
         "{stale}"
     );
 }
+
+#[test]
+fn a_failed_card_with_a_retry_action_offers_a_button_that_reloads_only_itself() {
+    let render = |status| render_widget(&Hosted(revenue(), status), &ClosureCtx::empty());
+    let failed = render(
+        WidgetStatus::new(ViewState::Error(String::new()))
+            .with_retry("reloadCard", vec![serde_json::json!(2)]),
+    )
+    .into_string();
+    assert!(failed.contains("role=\"alert\""), "{failed}");
+    assert!(
+        failed.contains("data-livecell-click=\"reloadCard\""),
+        "{failed}"
+    );
+    assert!(failed.contains("data-livecell-params=\"[2]\""), "{failed}");
+    assert!(failed.contains(">Retry<"), "{failed}");
+
+    let denied = render(
+        WidgetStatus::new(ViewState::Forbidden)
+            .with_retry("reloadCard", vec![serde_json::json!(2)]),
+    )
+    .into_string();
+    assert!(!denied.contains("reloadCard"), "{denied}");
+}

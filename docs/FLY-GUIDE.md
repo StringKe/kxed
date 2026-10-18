@@ -67,13 +67,6 @@ kxed = { git = "https://github.com/StringKe/kxed.git", features = ["livecell-fly
   --kxed-ring: var(--kxed-primary);
   --kxed-focus-outline: 2px solid var(--kxed-ring);
 }
-
-/* 应用自有的语义 class，只在本工程的页面里使用。 */
-.newsroom-hint {
-  margin: 0;
-  color: var(--kxed-muted);
-  font-size: 0.875rem;
-}
 ```
 
 `tokens.css` 在 `:root` 由基础色派生出语义色。自定义属性里的 `var()` 在声明它的元素上求值后再继承，`--kxed-ring` 与 `--kxed-focus-outline` 在 `:root` 已经算成蓝色，只改 `--kxed-primary` 时 hover、light 底与焦点环仍是原来的蓝色，因此换主色要在同一作用域把上面这组变量连同焦点环一起重新声明。按钮的 `--kxed-role-*` 声明在 `.kxed-color-primary` 元素上，会读到这里的新值。色阶、阴影与圆角的取值见 [Livecell 主题 token](LIVECELL.md#主题-token)。
@@ -82,7 +75,7 @@ kxed = { git = "https://github.com/StringKe/kxed.git", features = ["livecell-fly
 
 ## 3. 文章、首页与入口
 
-代码分成四个文件：`store.rs` 存取文章，`articles.rs` 把文章声明成 Fly Resource，`home.rs` 是首页，`main.rs` 组装 Panel 与 App。第 7 节换存储时只重写 `store.rs` 与 `main.rs`，Resource 不变。
+代码分成四个文件：`store.rs` 存取文章，`articles.rs` 把文章声明成 Fly Resource，`home.rs` 是首页仪表盘，`main.rs` 组装 Panel 与 App。第 7 节换存储时只重写 `store.rs` 与 `main.rs`，Resource 不变。
 
 `store.rs` 的每个方法都带租户参数。本节只有一个公开租户 `public`，第 7 节按登录用户的成员资格给出租户，每条查询与写入都按它过滤。
 
@@ -155,6 +148,17 @@ impl Store {
     pub(crate) async fn list(&self, tenant: &str) -> Result<Vec<Value>, ResourceError> {
         let data = self.data();
         Ok(data.rows.iter().filter(|row| row["tenant"] == tenant).cloned().collect())
+    }
+
+    /// 首页读数用的计数，`status` 为 `None` 时数全部文章。
+    pub(crate) async fn count(&self, tenant: &str, status: Option<&str>) -> Result<u64, ResourceError> {
+        let data = self.data();
+        let matching = data
+            .rows
+            .iter()
+            .filter(|row| row["tenant"] == tenant && status.is_none_or(|status| row["status"] == status))
+            .count();
+        Ok(matching as u64)
     }
 
     pub(crate) async fn find(&self, tenant: &str, id: i64) -> Result<Option<Value>, ResourceError> {
@@ -361,33 +365,86 @@ async fn access(&self, viewer: &Viewer, id: Option<&i64>) -> Result<ResourceAcce
 }
 ```
 
+首页是仪表盘：`DashboardContract` 给页面名字、说明、刷新按钮与卡片清单，每块卡片实现 `DashboardWidget`。卡片在 `load` 里按可信 viewer 取出自己的读数类型 `Data`，`build` 收到 `Option<&Data>`，只在取数成功时是 `Some`，所以读取失败不会画成一排 0。
+
 新建 `src/home.rs`：
 
 ```rust
-use kxed::plugins::livecell::elements::{HtmlH1, HtmlP, HtmlSection, ToHtml};
-use kxed::plugins::livecell::sdui::{Html, LiveComponent, RenderCtx};
+use crate::store::Store;
+use kxed::plugins::livecell::fly::{
+    DashboardContract, DashboardWidget, DashboardWidgets, ResourceError, WidgetData,
+};
+use kxed::plugins::livecell::sdui::{PageLanguage, Stat, StatWidget, Viewer};
 
-pub(crate) struct Home;
+pub(crate) struct Home {
+    store: Store,
+}
 
-impl LiveComponent for Home {
-    fn title(&self) -> Option<String> {
-        Some("Newsroom".to_string())
+impl Home {
+    pub(crate) fn new(store: Store) -> Self {
+        Self { store }
+    }
+}
+
+impl DashboardContract for Home {
+    fn label(_page: &impl PageLanguage) -> String {
+        "Dashboard".to_string()
     }
 
-    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
-        HtmlSection::new()
-            .child(HtmlH1::new().child(Html::text("Newsroom")))
-            .child(
-                HtmlP::new()
-                    .class("newsroom-hint")
-                    .child(Html::text("Pick Articles in the sidebar.")),
-            )
-            .to_html()
+    fn description(_page: &impl PageLanguage) -> Option<String> {
+        Some("Articles in this newsroom.".to_string())
+    }
+
+    fn refresh_label(_page: &impl PageLanguage) -> Option<String> {
+        Some("Refresh".to_string())
+    }
+
+    fn widgets(&self) -> DashboardWidgets {
+        DashboardWidgets::new().widget(ArticleCounts(self.store.clone()))
+    }
+}
+
+struct ArticleCounts(Store);
+
+struct Counts {
+    total: u64,
+    published: u64,
+}
+
+impl DashboardWidget for ArticleCounts {
+    type Data = Counts;
+    type Widget = StatWidget;
+
+    async fn load(&self, viewer: &Viewer) -> Result<WidgetData<Counts>, ResourceError> {
+        let Some(tenant) = self.0.tenant(viewer).await? else {
+            return Err(ResourceError::denied("This account has no newsroom"));
+        };
+        let total = self.0.count(&tenant, None).await?;
+        let published = self.0.count(&tenant, Some("published")).await?;
+        Ok(WidgetData::new(Counts { total, published }))
+    }
+
+    fn build(&self, counts: Option<&Counts>) -> StatWidget {
+        let card = StatWidget::make().heading("Articles");
+        let Some(counts) = counts else {
+            return card;
+        };
+        card.stat(Stat::number("All articles", counts.total as f64))
+            .stat(Stat::number("Published", counts.published as f64))
     }
 }
 ```
 
-这个首页只放一句引导。要在首页显示读数（文章数、待审稿件数这类指标），把 `.page("/", "Dashboard", || home::Home)` 换成 `.dashboard("/", factory)`，factory 返回实现 `DashboardContract` 的值：每块卡片在 `DashboardWidget::load` 里按可信 viewer 取数，用取到的数据同步组装 `StatWidget`，读取失败、无权与过期读数按卡片显示，不会画成 0。合同见 [Fly 的仪表盘](FLY.md#仪表盘)，可运行的订单概览见 [fly-tenant 示例](../examples/fly-tenant/README.md)。
+`load` 的结果按卡片落成四种状态，一块卡片出错时其余卡片照常显示：
+
+| `load` 返回 | 卡片 |
+| --- | --- |
+| `Ok(WidgetData::new(data))` | 就绪，`build` 收到 `Some(&data)`；查询得到的 0 照常显示 0 |
+| `Ok(WidgetData::empty())` | 「暂无数据」，`build` 收到 `None`，用于数据源还没有这项统计的情况 |
+| `Err`，kind 为 `Denied` | 无权，读数不渲染 |
+| 其余 `Err`，或超过 `WIDGET_LOAD_TIMEOUT`（5 秒）还没返回 | 读取失败，卡片里有「Retry」按钮，只重取这一块；刷新时已有读数的卡片保留读数并标过期 |
+
+页面在 mount 与刷新时取数，同时在途的卡片最多 `WIDGET_LOAD_CONCURRENCY`（4）个，render 只读取好的数据。计数交给 `Store::count`，第 7 节换成 SQL 版本后它是一条 `COUNT` 查询，不把文章行读进进程。合同见 [Fly 的仪表盘](FLY.md#仪表盘)，带租户条件与金额汇总的可运行版本见 [fly-tenant 示例](../examples/fly-tenant/README.md)。
 
 `src/main.rs` 的完整内容是：
 
@@ -413,11 +470,12 @@ impl PanelAccess for PublicDemoAccess {
 
 #[kxed::main]
 async fn main() -> kxed::Result<()> {
-    let articles = articles::Articles::new(store::Store::seed());
+    let store = store::Store::seed();
+    let articles = articles::Articles::new(store.clone());
     let plugin = LivecellPlugin::new().with_layout(Layout::new().with_styles([style!(file: "assets/app.css")]));
     Panel::new("newsroom", "/", Arc::new(PublicDemoAccess))
         .brand(Brand::make("Newsroom").url("/"))
-        .page("/", "Dashboard", || home::Home)
+        .dashboard("/", move || home::Home::new(store.clone()))
         .resource(move || articles.clone())
         .register(&plugin.runtime())?;
     App::new().plugin(plugin).run().await
@@ -456,7 +514,7 @@ Back to Articles
 
 - 左侧固定侧栏：品牌名 `Newsroom`，`Dashboard` 与 `Articles` 两个入口，当前页处于激活态；
 - 顶栏：侧栏折叠按钮和主题开关。存在多层导航，或进入详情、编辑与新建页时显示面包屑，桌面折叠偏好与主题选择保存在浏览器 localStorage；
-- 内容区：`Newsroom` 标题与一行说明。
+- 内容区：页头 `Dashboard`、说明 `Articles in this newsroom.` 与右侧的 `Refresh` 按钮，下面一块 `Articles` 卡片写 `All articles` 3 与 `Published` 1；点 `Refresh` 重新取数，新建或删除文章后数字随之变化。
 
 点侧栏的 `Articles`：地址变成 `/articles`，页面不整页刷新，只有内容区被 morph 成文章列表。列表里有 `Title`、`Status`、`Body` 三列，`Title` 与 `Status` 表头可排序，工具条上有搜索框，每行末尾一个删除按钮，页头右侧是 `New Article` 主按钮。
 
@@ -535,7 +593,7 @@ Back to Articles
 - `list` 与 `records` 不是由页面直接调用，而是经 `ListPage` 内部的数据源包装，每次都先按当前 viewer 重新检查列表权限：取一页调 `list`（默认转给 `records` 数据源的 `load`），树形子行与展开行的 `detail` 每次用当前 viewer 重新取一次 `records` 数据源。
 - `record_id` 在四个页面骨架里都不被读取，创建后的跳转直接用 `create` 返回的 `Id`。
 
-`Panel::resource` 注册全部四页。需要自定义页面组合时可以使用 `Panel::page` 与 `Panel::hidden_page` 分别注册导航入口和隐藏页面。独立使用 `ListPage` 时，`record_target` 控制整行链接：`RecordTarget::View` 去详情页，`RecordTarget::Edit`（默认值）去编辑页，`RecordTarget::None` 不添加链接。链接所指向的页面必须同时注册。
+`Panel::resource` 注册全部四页。需要自定义页面组合时可以使用 `Panel::page` 与 `Panel::hidden_page` 分别注册导航入口和隐藏页面。`page` 的名字可以是固定文案，也可以是按页面语言取文案的闭包，要侧栏图标时包一层 `Label`，与 Resource 的 `navigation_icon` 同一种写法：`.page("reports", Label::new(|ctx: &MountCtx| MESSAGES.text(ctx, "nav-reports")).navigation_icon(icon), || Reports)`。独立使用 `ListPage` 时，`record_target` 控制整行链接：`RecordTarget::View` 去详情页，`RecordTarget::Edit`（默认值）去编辑页，`RecordTarget::None` 不添加链接。链接所指向的页面必须同时注册。
 
 页头上的动作同样可以摘掉：`ListPage::without_row_delete()` 去掉行内删除，`ViewPage::without_edit()` 去掉详情页的编辑入口，`EditPage::without_delete()` 去掉编辑页的删除动作。`ViewPage` 默认只读，要在详情页删除得显式调用 `ViewPage::deletable()`。
 
@@ -773,8 +831,8 @@ use kxed::plugins::livecell::fly::ResourceError;
 use kxed::plugins::livecell::sdui::Viewer;
 use kxed::plugins::livecell::FlyAccounts;
 use kxed::plugins::seaorm::sea_orm::{
-    ActiveModelTrait, ActiveValue::Set, ColumnTrait, DatabaseConnection, EntityTrait, QueryFilter,
-    QueryOrder,
+    ActiveModelTrait, ActiveValue::Set, ColumnTrait, DatabaseConnection, EntityTrait, PaginatorTrait,
+    QueryFilter, QueryOrder,
 };
 use kxed::serde_json::{json, Value};
 use std::sync::Arc;
@@ -834,6 +892,14 @@ impl Store {
             .all(&self.db)
             .await?;
         Ok(models.into_iter().map(row).collect())
+    }
+
+    pub(crate) async fn count(&self, tenant: &str, status: Option<&str>) -> Result<u64, ResourceError> {
+        let mut query = Entity::find().filter(Column::TenantId.eq(tenant));
+        if let Some(status) = status {
+            query = query.filter(Column::Status.eq(status));
+        }
+        Ok(query.count(&self.db).await?)
     }
 
     pub(crate) async fn find(&self, tenant: &str, id: i64) -> Result<Option<Value>, ResourceError> {
@@ -910,11 +976,11 @@ async fn main() -> kxed::Result<()> {
     let pages = livecell.runtime();
     let accounts = FlyAccountPlugin::seaorm("/account", "/t/{tenant}/articles")?.with_panels(move |ready| {
         let store = store::Store::new(ready.connection(), ready.accounts());
-        let articles = articles::Articles::new(store);
+        let articles = articles::Articles::new(store.clone());
         Panel::new("newsroom", "/t/{tenant}", ready.accounts())
             .tenant_parameter("tenant")
             .brand(Brand::make("Newsroom"))
-            .page("/", "Dashboard", || home::Home)
+            .dashboard("/", move || home::Home::new(store.clone()))
             .resource(move || articles.clone())
             .register(&pages)?;
         Ok(())

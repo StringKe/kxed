@@ -65,6 +65,7 @@ impl WidgetChrome {
             state: self.state.get(ctx),
             updated_at: self.updated_at.as_ref().map(|time| time.get(ctx)),
             stale: self.stale.get(ctx),
+            retry: None,
         }
     }
 
@@ -114,10 +115,15 @@ impl WidgetChrome {
     /// 同 `card`，状态取传入的 `status`，不读外壳自己声明的 `state`、`updated_at` 与 `stale`。
     pub fn card_with(&self, ctx: &ClosureCtx<'_>, body: Html, shown: WidgetStatus) -> Html {
         let span = self.column_span.get(ctx).clamp(1, MAX_COLUMN_SPAN);
+        let body = match shown.state {
+            ViewState::Ready => body,
+            _ => status::body(&shown, ctx),
+        };
         let WidgetStatus {
             state,
             updated_at: updated,
             stale,
+            ..
         } = shown;
         let mut card = HtmlSection::new().class(ElementKind::WIDGET.default_classes());
         if span > 1 {
@@ -138,10 +144,6 @@ impl WidgetChrome {
         if let Some(header) = self.header(ctx) {
             card = card.child(header);
         }
-        let body = match state {
-            ViewState::Ready => body,
-            _ => status::body(&state, ctx),
-        };
         card = card.child(
             HtmlDiv::new()
                 .class(ElementKind::WIDGET_BODY.default_classes())
