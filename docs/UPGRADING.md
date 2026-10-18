@@ -11186,7 +11186,7 @@ rg -n 'li > \.kxed-nav-item|kxed-nav-group.*open|\[title=' -g '*.css' -g '*.mjs'
 
 ## select-by-name-of
 
-引入提交：Unreleased
+引入提交：`0e2cb22a`（2026-10-19）
 
 按名字选实例的方法原来有两种后缀：seaorm 与 auth 的 `ctx.db_of(name)`、`ctx.auth_sessions_of(guard)` 写 `_of`，`kxed-core` 的身份与权限方法写 `_for`，同一类入口要分别记。现在统一为 `_of`：`x_of(name)` 是缺省实例 `x()` 的具名版本，行为与参数不变；`code-shape` 拦住有 receiver、第一个参数叫 `guard` 或 `name`、不另收 `Duration` 的 `_for` 方法。规则见 [NAMING 第 3 节](NAMING.md#3-方法与函数)。
 
@@ -11217,7 +11217,7 @@ let grants = ctx.grants_of("admin").await?;
 
 ## seaorm-as-connection
 
-引入提交：Unreleased
+引入提交：`0e2cb22a`（2026-10-19）
 
 `AsConnection` 原来只用在 `audit::soft_delete`、`restore` 与 `force_delete` 上，分页、租户写入、乐观锁与 `dialect` 仍收泛型 `C: ConnectionTrait`，传 `ctx.db()?` 返回的 `Arc` 时要写 `&*db`。现在 `kxed-plugin-seaorm` 收连接的公开入口都收 `&impl AsConnection`，`Arc`、事务与迁移里的 `manager.get_connection()` 直接传引用；`AsConnection` 要求 `Sync`，并新增迁移连接 `DatabaseExecutor` 的实现。入口清单见 [SeaORM plugin 的连接句柄](../plugins/seaorm/README.md#连接句柄)。
 
@@ -11250,7 +11250,7 @@ change.update_checked(&ctx, &db).await?;
 
 ## livecell-handle-addressing
 
-引入提交：Unreleased
+引入提交：`1daa273d`（2026-10-19）
 
 `ctx.livecell()?` 的句柄 `Livecell` 原来解引用到 `LivecellRuntime`：同一个值上 `notify` 返回 `AppErr`，经解引用调到的 `push`、`broadcast`、`publish` 与 `notify_viewer` 返回 `RuntimeError`，要另写 `.map_err(runtime_error_of)?`；runtime 的 `push` 按 topic、`broadcast` 不带目标，与按 uid 的 `ctx.push`、按 topic 的 `ctx.broadcast` 同名而寻址错开，把 uid 当 topic 传给 `push` 时投给 0 个页面、不报错。站内信的 `ctx.notify` 只收 `&Recipient`，同一个登录用户要为站内信与会话通知各拼一次收件人；会话通知收到裸 uid 时每次调用都写一条 warn。现在句柄不再解引用，只有 `notify`、`broadcast(topic, effect)`、`broadcast_all(effect)`、`publish` 与 `language`，错误都已是 `AppErr`，寻址与 `ctx.push`、`ctx.broadcast` 一致；`ctx.notify` 与 `ctx.notifications` 收 `impl Into<Recipient>`，登录用户的 `Uid` 直接传入；裸 uid 的 warn 按进程级窗口合并。规则见 [LIVECELL 的在 handler 与 Task 里投递](LIVECELL.md#在-handler-与-task-里投递)。
 
@@ -11288,7 +11288,7 @@ ctx.livecell()?.notify(&to, ("success", "Paid")).await?;
 
 ## fly-dashboard-widget-data
 
-引入提交：Unreleased
+引入提交：`5a833cdf`（2026-10-19）
 
 Fly 仪表盘卡片原来经 `serde_json::Value` 在 `load` 与组装之间传读数：`load` 返回 `WidgetData::new(json!({..}))`，组装方法收 `&Value`，非就绪时是 `Value::Null`，键名拼错时卡片静默显示 0；同一个模块里 `widget` 既是加卡片也是组装卡片。现在读数是卡片的关联类型 `Data`，组装方法改名 `build`，只在就绪时收到 `Some(&data)`。Panel 的 `page` 与 `dashboard` 的导航条目与 Resource 用同一种标签与图标模型。合同见 [Fly 的仪表盘](FLY.md#仪表盘) 与 [Fly 的 Panel](FLY.md#panel)。
 
@@ -11343,7 +11343,7 @@ impl DashboardWidget for TenantOrders {
 
 ## sdui-date-column-datetime
 
-引入提交：Unreleased
+引入提交：`22cdba39`（2026-10-19）
 
 `DateColumn` 写 `<time datetime>` 机器读值的方法叫 `datetime_using`，`TimelineItem` 上同一含义、同一参数类型（`impl IntoClosure<String>`）的方法叫 `datetime`，在时间线上写过 `.datetime(..)` 的人换到日期列照写编译不过；参数本来就收静态值，`_using` 的「整个值由闭包算出」也不贴切。现在改名 `DateColumn::datetime`，参数与行为不变。规则见 [NAMING 第 3 节](NAMING.md#3-方法与函数)。
 
@@ -11369,7 +11369,7 @@ let created = DateColumn::make("created_at").datetime(|ctx: &ClosureCtx| cell_te
 
 ## sdui-tooltip-only
 
-引入提交：Unreleased
+引入提交：`22cdba39`（2026-10-19）
 
 [sdui-hover-tooltips](#sdui-hover-tooltips) 之后，组件库仍有一半悬停说明写原生 `title`：action 家族的 `tooltip`、字段的 `tooltip`、`ToggleButtons::tooltips`、表格列的 `tooltip` 与截断原文、表头整页选择框、`AvatarGroup` 折叠徽标与日历标题按钮；Infolist entry 的 `tooltip` 是第三种只靠 CSS 悬停的面板。两套外观与延时不一致，键盘与触屏用户看不到原生 `title`。现在这些说明都是 SDUI `Tooltip`，原生 `title` 只留在 `<option>` 与 SVG `<title>`。规则见 [SDUI 的反馈](SDUI.md#反馈)。
 
