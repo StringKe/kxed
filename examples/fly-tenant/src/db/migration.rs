@@ -1,7 +1,7 @@
 use crate::orders::entity as order;
 use kxed::plugins::livecell::fly::seaorm::SeaOrmAccountService;
 use kxed::plugins::seaorm::async_trait;
-use kxed::plugins::seaorm::sea_orm::Schema;
+use kxed::plugins::seaorm::sea_orm::{DbBackend, Schema};
 use kxed::plugins::seaorm::sea_orm_migration::prelude::*;
 use kxed::plugins::seaorm::MigrationLock;
 
@@ -29,13 +29,19 @@ impl MigrationName for Orders {
 }
 
 /// 表结构取自实体定义，外键来自实体的 `belongs_to`；实体不表达的复合唯一键另建。
+/// MySQL 上外键两侧的排序规则必须一致，账户表建成 `utf8mb4_bin`，订单表随之。
 #[async_trait]
 impl MigrationTrait for Orders {
     async fn up(&self, manager: &SchemaManager) -> Result<(), DbErr> {
-        let schema = Schema::new(manager.get_database_backend());
-        manager
-            .create_table(schema.create_table_from_entity(order::Entity))
-            .await?;
+        let backend = manager.get_database_backend();
+        let mut table = Schema::new(backend).create_table_from_entity(order::Entity);
+        if backend == DbBackend::MySql {
+            table
+                .engine("InnoDB")
+                .character_set("utf8mb4")
+                .collate("utf8mb4_bin");
+        }
+        manager.create_table(table).await?;
         manager
             .create_index(
                 Index::create()

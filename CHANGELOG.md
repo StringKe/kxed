@@ -937,6 +937,7 @@
 
 ### 修复
 
+- `examples/fly-tenant` 的订单表在 MySQL 与 TiDB 上建成 `utf8mb4_bin`，与 Fly 账户表一致；原来外键两侧排序规则不同，换成 MySQL 后 `migrate up` 在订单表迁移上以 HY000 失败。
 - Livecell 的菜单、Drawer、弹出层与窄屏侧栏打开时，等进场动效让面板可见后再移入焦点；原来在 `$nextTick` 里聚焦，页面刚加载就用键盘打开时面板还是 `display: none`，焦点留在触发按钮上，方向键不进菜单。
 - SDUI `Rating` 放在字段里不再被推到行尾，星形与清零字形不再进入可访问名，读屏读出的是「3 / 5」而不是「★ 3 / 5」；`Chip` 选中时的对勾同样不读出。widget 加载中的状态文字不再做透明度呼吸，呼吸低谷时辅助文字的对比度低于 4.5:1。
 - auth 认证层在登录页 GET 上记原地址时只在存下的值要变时写 session：没有 cookie 又没有 `return_to` 的访客不再每次新建一条拿不到 cookie 的 session 记录，同一个地址再打开不重写，没有要删的旧值时也不写；写入失败回 503 `authentication_unavailable` 的分支补了用例。见 [AUTH 的签发与使用](docs/AUTH.md#签发与使用)。
