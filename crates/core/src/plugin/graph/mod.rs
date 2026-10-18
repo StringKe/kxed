@@ -1,13 +1,16 @@
 mod erased;
 mod preflight;
+pub(crate) use preflight::published_of;
 
 use super::trace::catch_sync;
 use super::{
     Plugin, PluginCapabilityId, PluginDeclaration, PluginError, PluginId, PluginPhase, PluginResult,
 };
 use erased::ErasedPlugin;
+use std::any::Any;
 use std::borrow::Borrow;
 use std::collections::{BTreeSet, HashMap};
+use std::sync::Arc;
 
 pub(crate) struct RegisteredPlugin {
     pub(crate) id: PluginId,
@@ -17,6 +20,7 @@ pub(crate) struct RegisteredPlugin {
     pub(crate) provided_capabilities: Vec<PluginCapabilityId>,
     pub(crate) cleanup: CleanupBarrier,
     pub(crate) embedded: Vec<PluginId>,
+    pub(crate) published: Vec<Arc<dyn Any + Send + Sync>>,
     pub(crate) plugin: Box<dyn ErasedPlugin>,
 }
 
@@ -38,6 +42,7 @@ impl RegisteredPlugin {
             provided_capabilities: parts.provided_capabilities,
             cleanup: cleanup.unwrap_or(parts.cleanup),
             embedded: P::embedded_plugins(),
+            published: parts.published,
             plugin: Box::new(plugin),
         })
     }

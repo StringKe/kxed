@@ -1,6 +1,10 @@
 //! 登记了登录页的 guard 把 `required` 路径上未登录的页面导航 302 到自己的登录页并带回原地址；接口请求、表单提交、带 bearer 的请求
 //! 与没有登录页的 guard 仍是 401。登录页本身匿名可达，被 `auth.required_paths` 收紧时预检与启动给出同一个配置错误。
 
+#[cfg(feature = "session")]
+mod intended;
+mod preflight;
+
 use super::stateful::accepting;
 use crate::{
     AnonymousPaths, AuthCapability, AuthGuard, AuthGuards, AuthPlugin, AuthPrincipal, LoginOptions,
@@ -13,37 +17,54 @@ use axum::routing::get;
 use axum::Router;
 use kxed_core::plugin::{Plugin, PluginBuild, PluginDeclaration, PluginResult, ProcessLocalProbe};
 use kxed_core::testing::PluginHarness;
-use kxed_core::{ConfigLoader, ExposeSecret, GuardName};
+use kxed_core::{ExposeSecret, GuardName};
 use serde_json::{json, Value};
 use tower::ServiceExt;
 
 const BROWSER: &str = "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8";
-const REACHABLE: &str = "must stay reachable without signing in";
 
-/// 在 build 里为 `admin` guard 登记登录页，代表 Fly 这类自己挂载登录页的 plugin。
-struct AdminLogin;
+/// 在 build 里为 `guard` 登记登录页，代表 Fly 这类自己挂载登录页的 plugin；预检照 `check_login_page` 的合同核对同一地址。
+struct PluginLogin {
+    guard: Option<&'static str>,
+    login: &'static str,
+}
 
-impl Plugin for AdminLogin {
+/// `admin` guard 的 `/admin/sign-in`。
+const ADMIN_LOGIN: PluginLogin = PluginLogin {
+    guard: Some("admin"),
+    login: "/admin/sign-in",
+};
+
+impl Plugin for PluginLogin {
     fn declare(&self, dependencies: &mut PluginDeclaration) {
         dependencies.require_capability::<AuthCapability>();
     }
 
     fn build(&mut self, ctx: &mut PluginBuild) -> PluginResult {
-        let admin = GuardName::new("admin").unwrap();
+        let guard = self.guard.map(|guard| GuardName::new(guard).unwrap());
         ctx.require_state::<AnonymousPaths>()?
-            .register_login_page(Some(&admin), "/admin/sign-in")
+            .register_login_page(guard.as_ref(), self.login)
     }
+
+    fn check_config(&self, probe: &ProcessLocalProbe) -> PluginResult {
+        probe
+            .config::<crate::AuthConfig>()?
+            .check_login_page(self.login)
+    }
+}
+
+fn store() -> MemoryAuthStore {
+    MemoryAuthStore::new(16).unwrap()
 }
 
 /// 缺省 guard `user` 由应用一行登记 `/sign-in`；`admin` 管 `/admin` 下的路径，自己不带登录页。
 fn plugin() -> AuthPlugin {
-    let store = || MemoryAuthStore::new(16).unwrap();
     let admin = AuthGuard::new("admin")
         .unwrap()
         .with_store(store(), accepting());
     AuthPlugin::new()
         .with_store(store(), accepting())
-        .redirect_guests_to("/sign-in")
+        .with_login_page("/sign-in")
         .guard(admin)
 }
 
@@ -102,7 +123,7 @@ async fn call(
 async fn each_guard_sends_its_guests_to_its_own_login_page_and_other_requests_stay_401() {
     let mut running = harness(&[])
         .plugin(plugin())
-        .plugin(AdminLogin)
+        .plugin(ADMIN_LOGIN)
         .boot_http(routes(), None)
         .await
         .unwrap();
@@ -220,25 +241,44 @@ async fn a_second_login_page_for_one_guard_and_a_registration_after_build_are_re
     running.shutdown().await.unwrap();
 }
 
+/// 应用直接在非缺省 guard 上写 `AuthGuard::with_login_page`，与 plugin 登记同一结果：本 guard 的页面导航 302 到它，登录页匿名可达。
+fn admin_with_login_page() -> AuthPlugin {
+    let admin = AuthGuard::new("admin")
+        .unwrap()
+        .with_store(store(), accepting())
+        .with_login_page("/admin/sign-in");
+    AuthPlugin::new()
+        .with_store(store(), accepting())
+        .guard(admin)
+}
+
 #[tokio::test]
-async fn a_login_page_listed_in_required_paths_fails_the_config_check_and_the_boot_alike() {
-    let required = ["/sign-in"];
-    let loader = overrides(&required)
-        .into_iter()
-        .fold(ConfigLoader::testing(), |loader, (key, value)| {
-            loader.with_override(key, value).unwrap()
-        });
-    let probe = ProcessLocalProbe::new(loader.load().unwrap(), Vec::new());
-    let checked = plugin()
-        .check_config(&probe)
-        .expect_err("the config check rejects it");
-    assert!(checked.to_string().contains(REACHABLE), "{checked}");
-    let booted = harness(&required)
-        .plugin(plugin())
-        .boot()
+async fn a_login_page_declared_on_a_named_auth_guard_receives_that_guards_guests() {
+    let mut running = harness(&[])
+        .plugin(admin_with_login_page())
+        .boot_http(routes(), None)
         .await
-        .err()
-        .expect("the boot rejects it");
-    assert!(booted.is_configuration(), "{booted}");
-    assert!(booted.to_string().contains(REACHABLE), "{booted}");
+        .unwrap();
+    let router = running.http().unwrap();
+    assert_eq!(
+        call(&router, Method::GET, "/admin/orders", Some(BROWSER), None).await,
+        (
+            StatusCode::FOUND,
+            Some("/admin/sign-in?return_to=%2Fadmin%2Forders".to_owned())
+        )
+    );
+    assert_eq!(
+        call(&router, Method::GET, "/admin/sign-in", Some(BROWSER), None).await,
+        (StatusCode::OK, None)
+    );
+    assert_eq!(
+        call(&router, Method::GET, "/orders", Some(BROWSER), None).await,
+        (StatusCode::UNAUTHORIZED, None),
+        "the default guard has no login page of its own"
+    );
+    let guards = running.require_state::<AuthGuards>().unwrap();
+    let admin = GuardName::new("admin").unwrap();
+    assert_eq!(guards.login_page(&admin), Some("/admin/sign-in"));
+    assert_eq!(guards.login_page(guards.default_guard()), None);
+    running.shutdown().await.unwrap();
 }

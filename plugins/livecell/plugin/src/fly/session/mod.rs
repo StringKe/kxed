@@ -19,8 +19,6 @@ use paths::safe_path;
 
 pub(super) const PENDING_KEY: &str = "fly.challenge";
 pub(super) const NOTICE_KEY: &str = "fly.notice";
-/// 登录页收到的 `return_to`，校验过的站内地址；登录完成后取出并删除。
-pub(super) const INTENDED_KEY: &str = "fly.intended";
 
 pub(super) struct Installed {
     pub auth: Arc<AuthSessions>,
@@ -299,7 +297,7 @@ impl PanelAccess for FlyAccounts {
             display_name: Some(name),
             avatar_url: None,
             roles: role.into_iter().collect(),
-            tenants,
+            menu_tenants: tenants,
         })
     }
 

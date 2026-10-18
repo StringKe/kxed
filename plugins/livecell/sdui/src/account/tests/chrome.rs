@@ -199,7 +199,7 @@ fn viewer_profile_feeds_the_account_chrome() {
         display_name: Some("Ada Lovelace".to_string()),
         avatar_url: Some("https://cdn.example/ada.png".to_string()),
         roles: vec!["Admin".to_string()],
-        tenants: vec![
+        menu_tenants: vec![
             ViewerTenant::new("acme", "Acme").current(true),
             ViewerTenant::new("globex", "Globex"),
         ],

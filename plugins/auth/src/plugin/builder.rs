@@ -41,9 +41,9 @@ impl AuthPlugin {
         self
     }
 
-    /// 见 [`AuthGuard::redirect_guests_to`]：`auth.default_guard` 的登录页。
-    pub fn redirect_guests_to(mut self, login: impl Into<String>) -> Self {
-        self.default = std::mem::take(&mut self.default).redirect_guests_to(login);
+    /// 见 [`AuthGuard::with_login_page`]：`auth.default_guard` 的登录页。
+    pub fn with_login_page(mut self, login: impl Into<String>) -> Self {
+        self.default = std::mem::take(&mut self.default).with_login_page(login);
         self
     }
 

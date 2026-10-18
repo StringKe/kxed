@@ -15,7 +15,8 @@ use kxed_plugin_session::Session;
 use serde::Deserialize;
 use std::sync::Arc;
 
-/// `?return_to=` 是被拒页面带来的原地址，校验后存进 session，登录完成时回到那里；已登录时直接去。
+/// `?return_to=` 是被拒页面带来的原地址，校验后经 `remember_intended` 存进 session，登录完成时回到那里；已登录时直接去。
+/// 改密后的提示经 session 带到这里显示一次。
 pub(super) async fn login(
     State(accounts): State<Arc<FlyAccounts>>,
     words: Words,
@@ -28,10 +29,14 @@ pub(super) async fn login(
         return Ok(protected(Redirect::to(&target).into_response()));
     }
     if let Some(path) = intended {
-        session.insert(super::session::INTENDED_KEY, path).await?;
-        session.save().await?;
+        kxed_plugin_auth::remember_intended(&session, &path).await?;
     }
-    login_response(&accounts, &words, &session, "", false, None).await
+    let notice = session.remove::<String>(super::session::NOTICE_KEY).await?;
+    let page = match &notice {
+        Some(notice) => status::notice_page(&words, "fly-account-sign-in", notice),
+        None => status::page(&words, "fly-account-sign-in", None),
+    };
+    render(login_form(page, &accounts, &words, "", false), &session).await
 }
 
 pub(super) async fn login_response(
@@ -42,8 +47,20 @@ pub(super) async fn login_response(
     remember: bool,
     error: Option<AccountError>,
 ) -> Result<Response, Failure> {
+    let page = status::page(words, "fly-account-sign-in", error);
+    let page = login_form(page, accounts, words, username, remember);
+    response(page, session, error).await
+}
+
+fn login_form(
+    page: AccountPage,
+    accounts: &FlyAccounts,
+    words: &Words,
+    username: &str,
+    remember: bool,
+) -> AccountPage {
     let t = |key: &str| words.t(key);
-    let page = status::page(words, "fly-account-sign-in", error).form(
+    page.form(
         AccountForm::new(accounts.path("login"), t("fly-account-sign-in"))
             .primary()
             .input(
@@ -57,8 +74,7 @@ pub(super) async fn login_response(
                 t("fly-account-remember"),
                 remember,
             )),
-    );
-    response(page, session, error).await
+    )
 }
 
 pub(super) async fn challenge(
@@ -135,7 +151,7 @@ pub(super) async fn logout(
 /// 会话已不成立时转到登录页；确认页与账户页带来的原页地址通过校验时一并带上，登录后回到那一页。
 pub(super) fn sign_in_again(accounts: &FlyAccounts, return_to: Option<&str>) -> Response {
     let target = match return_to.and_then(|path| accounts.return_path(path)) {
-        Some(path) => accounts.sign_in_url(&path, None),
+        Some(path) => accounts.sign_in_url(&path),
         None => accounts.path("login"),
     };
     protected(Redirect::to(&target).into_response())
@@ -152,6 +168,7 @@ pub(super) fn back_link(
         .and_then(|path| accounts.return_path(path))
         .unwrap_or_else(|| accounts.home(viewer.tenant()));
     HtmlA::new()
+        .class("kxed-link")
         .href(href)
         .child(Content::text(&words.t("fly-account-back-to-panel")))
         .to_html()

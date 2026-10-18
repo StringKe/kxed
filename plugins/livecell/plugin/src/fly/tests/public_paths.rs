@@ -125,10 +125,14 @@ async fn account_routes_are_anonymous_and_application_routes_under_the_base_are_
 
 #[tokio::test]
 async fn a_required_rule_over_an_account_entry_fails_the_config_check_and_the_boot() {
-    for required in [json!(["/account/login"]), json!(["/account/profile"])] {
+    let login = "login page /account/login must stay reachable without signing in";
+    for (required, message) in [
+        (json!(["/account/login"]), login),
+        (json!(["/account/profile"]), "auth.required_paths"),
+    ] {
         let overrides = [("auth.required_paths", required.clone())];
         let checked = preflight(&overrides, Vec::new()).expect_err("the config check rejects it");
-        assert!(checked.contains("auth.required_paths"), "{checked}");
+        assert!(checked.contains(message), "{checked}");
         let booted = harness(accounts(), &overrides)
             .boot()
             .await
@@ -136,10 +140,7 @@ async fn a_required_rule_over_an_account_entry_fails_the_config_check_and_the_bo
             .expect("the boot rejects it");
         assert!(booted.is_configuration(), "{required}: {booted}");
         let booted = booted.to_string();
-        assert!(
-            booted.contains("auth.required_paths"),
-            "{required}: {booted}"
-        );
+        assert!(booted.contains(message), "{required}: {booted}");
     }
 }
 

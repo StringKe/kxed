@@ -401,7 +401,9 @@ server response 必须包含 `version/page/revision/assets/effects`；`connectio
 | `Unavailable` | `component_unavailable` | `livecell page dependency unavailable` | 503，带 `Retry-After` | 按进程窗口合并的 warn |
 | `Internal` | `component_internal` | `livecell component failed` | 500 | 按进程窗口合并的 error |
 
-mount、query、`authorize_query`、导航与上传 handler 共用这张表。runtime 请求（POST 与 WebSocket）的 HTTP 错误体在组件错误时是 `{error, code, field?}`。首屏 GET 失败时按 `Accept` 区分：含 `text/html`（浏览器整页打开）得到结果页，给状态标题、组件错误的公开文案（其他失败给固定说明）与画成按钮的出口；标题、固定说明与出口的文案是 `livecell-failure-*`，按[内置提示的文案](#内置提示的文案)的同一顺序取，应用在自己的 FTL 里写同名 key 即可替换或补齐第三种语言；装了 Fly 账户路由时首页指向 Panel 落点；只有 403 的路径在账户 home 的 `{tenant}` 段上写的是别的租户时，才另给账户页出口用于切换租户，同租户内的权限不足只给返回首页；未登录的访客在 401 与 403 上另得到带本页地址的登录出口（`{base}/login?return_to=..`），登录后回到这一页，见 [FLY 的账户与会话](FLY.md#账户与会话)。开了 `livecell-sdui` 时结果页与 Fly 账户结论页同一外观：`AccountPage` 壳里放 `ResultView`，内联 `tokens.css`、按钮与反馈样式，有 Fly 时再加 `ADMIN_STYLE`；只用 runtime 层时内联同一份 token、按钮与配色样式。页面不加载脚本，配色跟随操作系统；不含 `text/html` 的脚本与探针仍得到上面的 JSON。两种响应的状态码与 `Retry-After` 相同，N>1 下接入节点按同一规则把 owner 的 JSON 错误体换成结果页。
+mount、query、`authorize_query`、导航与上传 handler 共用这张表。runtime 请求（POST 与 WebSocket）的 HTTP 错误体在组件错误时是 `{error, code, field?}`。首屏 GET 失败时按 `Accept` 区分：含 `text/html`（浏览器整页打开）得到结果页，给状态标题、组件错误的公开文案（其他失败给固定说明）与画成按钮的出口；标题、固定说明与出口的文案是 `livecell-failure-*`，按[内置提示的文案](#内置提示的文案)的同一顺序取，应用在自己的 FTL 里写同名 key 即可替换或补齐第三种语言；装了 Fly 账户路由时首页指向 Panel 落点；只有 403 的路径在账户 home 的 `{tenant}` 段上写的是别的租户时，才另给账户页出口用于切换租户，同租户内的权限不足只给返回首页；未登录的访客在 401 与 403 上另得到本页 primary guard 登记的登录页（`login?return_to=..`，Fly 账户 guard 是 `{base}/login`，应用经 `with_login_page` 登记的也算），登录后回到这一页，这个 guard 没有登录页时不给登录出口，见 [AUTH 的签发与使用](AUTH.md#签发与使用) 与 [FLY 的账户与会话](FLY.md#账户与会话)。
+
+开了 `livecell-sdui` 时结果页与 Fly 账户结论页同一外观：`AccountPage` 壳里放 `ResultView`，内联 `tokens.css`、按钮与反馈样式，有 Fly 时再加 `ADMIN_STYLE`；只用 runtime 层时内联同一份 token、按钮与配色样式。页面不加载脚本，配色跟随操作系统；不含 `text/html` 的脚本与探针仍得到上面的 JSON。两种响应的状态码与 `Retry-After` 相同，N>1 下接入节点按同一规则把 owner 的 JSON 错误体换成结果页。
 
 带 `field` 的 `Invalid` 让 runtime 同时写入该字段的校验信息（`Effect::Validation`），组件不必再调用 `add_error`；已写入 store 的字段更新同样如此。只有带原因的命令错误（`Unavailable`、`Internal`、上传与序列化失败）写 warn，原因保存在 `CommandError::detail`，不上 wire。
 

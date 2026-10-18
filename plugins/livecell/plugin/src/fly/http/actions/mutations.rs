@@ -75,6 +75,11 @@ pub(in crate::fly::http) async fn account_action(
     }
     if action == "password" {
         super::totp::revoke(&accounts, &session, &viewer).await?;
+        // 退出可能已清空 session，提示写进退出后的 session，登录页读出后删除。
+        session
+            .insert(session::NOTICE_KEY, "fly-account-password-changed")
+            .await?;
+        session.save().await?;
         return Ok(redirect(&accounts.path("login")));
     }
     // 存文案 key：下一次打开账户页时才按那次请求的语言解析。

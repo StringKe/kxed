@@ -2,7 +2,9 @@ use super::service::Directory;
 use super::support::Browser;
 use crate::{FlyAccountPlugin, FlyAccounts};
 use axum::{extract::Extension, http::StatusCode, routing::get, Json, Router};
+use kxed_core::plugin::{Plugin, PluginRegistry, ProcessLocalProbe};
 use kxed_core::testing::{PluginHarness, PluginHarnessError, RunningPluginHarness};
+use kxed_core::ConfigLoader;
 use kxed_core::RequestContext;
 use kxed_livecell::Viewer;
 use kxed_plugin_auth::{
@@ -287,4 +289,39 @@ async fn accounts_fail_to_start_when_their_guard_has_no_cookie_login() {
         Err(error) => error.to_string(),
     };
     assert!(error.contains("guard `admin`"), "{error}");
+}
+
+/// `FlyAccounts::with_guard` 写了 AuthPlugin 没有声明的 guard：AuthPlugin 在 `declare` 里发布 `DeclaredGuards`，
+/// `config check` 的预检与启动报同一条配置错误。
+#[tokio::test]
+async fn accounts_on_an_undeclared_guard_fail_the_config_check_and_the_boot() {
+    let accounts = admin_accounts(Arc::new(Directory::default()));
+    let mut registry = PluginRegistry::new();
+    registry
+        .register(user_guard())
+        .register(FlyAccountPlugin::new(accounts.clone()));
+    let config = ConfigLoader::testing()
+        .with_override("audit.actor_id_type", "varchar")
+        .unwrap();
+    let probe = ProcessLocalProbe::new(config.load().unwrap(), Vec::new())
+        .with_published(registry.published());
+    let checked = FlyAccountPlugin::new(accounts.clone())
+        .check_config(&probe)
+        .expect_err("the config check sees the undeclared guard")
+        .to_string();
+    assert!(
+        checked.contains("authentication guard admin, which is not declared"),
+        "{checked}"
+    );
+    let error = PluginHarness::new()
+        .config_override("audit.actor_id_type", "varchar")
+        .plugin(SessionPlugin::new())
+        .plugin(user_guard())
+        .plugin(FlyAccountPlugin::new(accounts))
+        .boot()
+        .await
+        .err()
+        .expect("an undeclared account guard must fail");
+    assert!(error.is_configuration(), "{error}");
+    assert!(error.to_string().contains(&checked), "{error}");
 }

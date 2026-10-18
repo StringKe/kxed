@@ -104,7 +104,9 @@ pub struct ViewerProfile {
     pub display_name: Option<String>,
     pub avatar_url: Option<String>,
     pub roles: Vec<String>,
-    pub tenants: Vec<ViewerTenant>,
+    /// 顶栏切换器要列的成员租户，宿主可以只给出一部分（Fly 给当前租户与另外至多 `MENU_TENANT_LIMIT + 1` 个）；
+    /// 全部成员租户由账户 service 给出，不从这里读。
+    pub menu_tenants: Vec<ViewerTenant>,
 }
 
 impl ViewerProfile {
@@ -112,7 +114,7 @@ impl ViewerProfile {
         self.display_name.is_none()
             && self.avatar_url.is_none()
             && self.roles.is_empty()
-            && self.tenants.is_empty()
+            && self.menu_tenants.is_empty()
     }
 
     pub fn has_role(&self, role: &str) -> bool {
@@ -120,7 +122,7 @@ impl ViewerProfile {
     }
 
     pub fn current_tenant(&self) -> Option<&ViewerTenant> {
-        self.tenants.iter().find(|tenant| tenant.current)
+        self.menu_tenants.iter().find(|tenant| tenant.current)
     }
 }
 
@@ -184,7 +186,7 @@ mod tests {
             display_name: Some("Ada".to_string()),
             avatar_url: None,
             roles: vec!["admin".to_string()],
-            tenants: vec![
+            menu_tenants: vec![
                 ViewerTenant::new("acme", "Acme").current(true),
                 ViewerTenant::new("globex", "Globex"),
             ],

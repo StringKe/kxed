@@ -1,6 +1,8 @@
 mod builder;
+mod declared;
 
-use crate::anonymous::{check_login_path, check_login_policy};
+pub use declared::DeclaredGuards;
+
 use crate::cleanup::Janitor;
 use crate::layer::{transform, AuthRuntime};
 use crate::{
@@ -31,6 +33,13 @@ pub struct AuthPlugin {
 impl Plugin for AuthPlugin {
     fn declare(&self, dependencies: &mut PluginDeclaration) {
         dependencies.provide_capability::<AuthCapability>();
+        dependencies.publish(DeclaredGuards {
+            named: self
+                .guards
+                .iter()
+                .filter_map(|guard| guard.name.clone())
+                .collect(),
+        });
         #[cfg(feature = "session")]
         if self.uses_sessions() {
             dependencies.require_capability::<kxed_plugin_session::SessionCapability>();
@@ -68,8 +77,7 @@ impl Plugin for AuthPlugin {
         let config = probe.config::<AuthConfig>()?;
         let declared = self.declared(&config)?;
         for (_, login) in self.login_pages() {
-            check_login_path(login)?;
-            check_login_policy(login, &config)?;
+            config.check_login_page(login)?;
         }
         if !self.uses_sessions() {
             return Ok(());
@@ -178,9 +186,7 @@ impl Plugin for AuthPlugin {
             .iter()
             .find(|(guard, _)| !names.contains(*guard));
         if let Some((guard, login)) = undeclared {
-            return Err(PluginError::config(format!(
-                "login page {login} is registered for authentication guard {guard}, which is not declared"
-            )));
+            return Err(declared::undeclared_login_page(guard, login));
         }
         let default = config.default_guard.clone();
         let guards = ctx.provide(AuthGuards::new(

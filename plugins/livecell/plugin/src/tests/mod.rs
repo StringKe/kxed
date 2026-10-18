@@ -8,5 +8,7 @@ mod first_screen;
 mod guards;
 mod panel_locales;
 mod query;
+#[cfg(feature = "auth")]
+mod sign_in_exit;
 mod support;
 mod uploads;

@@ -16,6 +16,8 @@ mod ctx;
 #[doc(hidden)]
 pub mod fuzz_entry;
 mod guards;
+#[cfg(feature = "session")]
+mod intended;
 mod jwt;
 mod layer;
 mod login_page;
@@ -42,12 +44,16 @@ pub use anonymous::{AnonymousPaths, AnonymousRule};
 pub use config::{AuthConfig, AuthGuardConfig, AuthPolicy, GuardPathConfig, PasswordConfig};
 pub use ctx::AppCtxAuth;
 pub use guards::{AuthGuard, AuthGuards};
+#[cfg(feature = "session")]
+#[cfg_attr(docsrs, doc(cfg(feature = "session")))]
+pub use intended::{remember_intended, take_intended, INTENDED_SESSION_KEY};
 pub use jwt::crypto::{install_crypto_provider, jsonwebtoken, RING_PROVIDER};
 pub use jwt::{IdentityClaimConfig, JwtAlgorithm, JwtConfig, JwtKeyConfig, JwtKeyMaterial};
+pub use login_page::login_url;
 pub use metrics::{AuthMetrics, AuthOutcome};
 pub use password::{PasswordVerifier, PasswordVerifyError};
 pub use password_upgrade::PasswordCheck;
-pub use plugin::{AuthCapability, AuthPlugin};
+pub use plugin::{AuthCapability, AuthPlugin, DeclaredGuards};
 pub use recent_auth::{
     require_recent_auth, RecentAuth, RequireRecentAuth, RequireRecentAuthService,
     PASSWORD_CONFIRMATION_QUOTA, RECENT_AUTH_HEADER, RECENT_AUTH_LIFETIME, RECENT_AUTH_SESSION_KEY,

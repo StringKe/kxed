@@ -152,4 +152,6 @@ pub(super) const RENAMES: &[(&str, &str, &str)] = &[
     ("CodeEditor::language", "CodeEditor::syntax", "livecell-language-carrier"),
     ("CodeEntry::language", "CodeEntry::syntax", "livecell-language-carrier"),
     ("Code::language", "Code::syntax", "livecell-language-carrier"),
+    ("ViewerProfile::tenants", "ViewerProfile::menu_tenants", "login-page-intended"),
+    ("fly-account-tenant-search", "fly-account-tenant-name-or-id", "login-page-intended"),
 ];

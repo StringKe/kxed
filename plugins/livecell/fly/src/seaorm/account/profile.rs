@@ -1,12 +1,13 @@
 use super::tables::{membership, tenant, user};
 use super::{new_stamp, unavailable, user_id, SeaOrmAccountService};
-use crate::account::{
-    cap_tenants, is_valid_account_name, AccountError, AccountProfile, AccountTenant,
-};
+use crate::account::{is_valid_account_name, AccountError, AccountProfile, AccountTenant};
 use kxed_livecell_sdui::Viewer;
-use sea_orm::sea_query::Expr;
-use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QueryOrder, QuerySelect};
+use sea_orm::sea_query::{Expr, ExprTrait, Func, LikeExpr, Query};
+use sea_orm::{ColumnTrait, Condition, EntityTrait, QueryFilter, QueryOrder, QuerySelect};
 use subtle::ConstantTimeEq;
+
+/// `!` 不是 SQL 字符串的转义字符，三种库上作 LIKE 转义都不受 `NO_BACKSLASH_ESCAPES` 之类设置影响。
+const LIKE_ESCAPE: char = '!';
 
 impl SeaOrmAccountService {
     /// 每个请求与 WebSocket 帧都会走到这里：安全戳变了或成员关系被撤销，旧 session 立即失效。
@@ -110,44 +111,48 @@ impl SeaOrmAccountService {
         &self,
         viewer: &Viewer,
     ) -> Result<Vec<AccountTenant>, AccountError> {
-        self.membership_rows(viewer, None).await
+        self.membership_rows(viewer, None, None).await
     }
 
-    /// 不带搜索时成员行按租户 id 排序后在库里截取，查询行数随上限而不是成员数增长；按名称搜索要读全部成员租户再筛。
+    /// 搜索词与上限都在库里执行，一条查询的行数随上限而不是成员租户数增长。
     pub(super) async fn memberships_capped(
         &self,
         viewer: &Viewer,
         search: Option<&str>,
         limit: usize,
     ) -> Result<Vec<AccountTenant>, AccountError> {
-        match search {
-            Some(_) => Ok(cap_tenants(self.memberships(viewer).await?, search, limit)),
-            None => self.membership_rows(viewer, Some(limit)).await,
-        }
+        self.membership_rows(viewer, search, Some(limit)).await
     }
 
+    /// 成员租户按 id 排序，与 `cap_tenants` 同一规则：id 或名称含搜索词，两侧都转小写比较。
+    /// SQLite 的 `LOWER` 只转 ASCII 字母，非 ASCII 名称在 SQLite 上按原样比较。
     async fn membership_rows(
         &self,
         viewer: &Viewer,
+        search: Option<&str>,
         limit: Option<usize>,
     ) -> Result<Vec<AccountTenant>, AccountError> {
         let id = user_id(viewer)?;
-        let tenants: Vec<String> = membership::Entity::find()
-            .filter(membership::Column::UserId.eq(id))
-            .order_by_asc(membership::Column::TenantId)
-            .limit(limit.map(|limit| limit as u64))
-            .all(&self.db)
-            .await
-            .map_err(unavailable)?
-            .into_iter()
-            .map(|row| row.tenant_id)
-            .collect();
-        if tenants.is_empty() {
-            return Ok(Vec::new());
+        let members = Query::select()
+            .column(membership::Column::TenantId)
+            .from(membership::Entity)
+            .and_where(membership::Column::UserId.eq(id))
+            .to_owned();
+        let mut query = tenant::Entity::find().filter(tenant::Column::Id.in_subquery(members));
+        if let Some(search) = search {
+            let pattern = format!("%{}%", escape_like(&search.to_lowercase()));
+            let contains = |column: tenant::Column| {
+                let lowered = Expr::from(Func::lower(Expr::col(column.as_column_ref())));
+                lowered.like(LikeExpr::new(pattern.clone()).escape(LIKE_ESCAPE))
+            };
+            let matched = Condition::any()
+                .add(contains(tenant::Column::Id))
+                .add(contains(tenant::Column::Name));
+            query = query.filter(matched);
         }
-        let rows = tenant::Entity::find()
-            .filter(tenant::Column::Id.is_in(tenants))
+        let rows = query
             .order_by_asc(tenant::Column::Id)
+            .limit(limit.map(|limit| limit as u64))
             .all(&self.db)
             .await
             .map_err(unavailable)?;
@@ -189,4 +194,16 @@ impl SeaOrmAccountService {
             None => Err(AccountError::NotMember),
         }
     }
+}
+
+/// 搜索词里的 `%`、`_` 与转义字符本身按字面匹配。
+fn escape_like(term: &str) -> String {
+    let mut escaped = String::with_capacity(term.len());
+    for character in term.chars() {
+        if matches!(character, '%' | '_' | LIKE_ESCAPE) {
+            escaped.push(LIKE_ESCAPE);
+        }
+        escaped.push(character);
+    }
+    escaped
 }

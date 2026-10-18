@@ -8,7 +8,7 @@ static EMPTY_PROFILE: ViewerProfile = ViewerProfile {
     display_name: None,
     avatar_url: None,
     roles: Vec::new(),
-    tenants: Vec::new(),
+    menu_tenants: Vec::new(),
 };
 
 /// 本次 render 的来源。schema 层的闭包据此区分 runtime 驱动的渲染与脱离 runtime 的直接渲染。

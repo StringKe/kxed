@@ -3,10 +3,11 @@ use super::error::PluginError;
 use super::{CleanupBarrier, PluginCapability, PluginCapabilityId, ProcessLocalProbe};
 use crate::command::RouteInfo;
 use crate::{ConfigRepository, ProcessLocalUse};
-use std::any::{type_name, TypeId};
+use std::any::{type_name, Any, TypeId};
 use std::fmt::{Debug, Formatter};
 use std::future::Future;
 use std::pin::Pin;
+use std::sync::Arc;
 
 pub type PluginResult<T = ()> = std::result::Result<T, PluginError>;
 /// 类型擦除后的 hook future，plugin 图按 `Box<dyn ErasedPlugin>` 存放各 plugin。
@@ -45,6 +46,7 @@ pub struct PluginDeclaration {
     required_capabilities: Vec<PluginCapabilityId>,
     provided_capabilities: Vec<PluginCapabilityId>,
     cleanup: CleanupBarrier,
+    published: Vec<Arc<dyn Any + Send + Sync>>,
 }
 
 pub(crate) struct DeclarationParts {
@@ -53,6 +55,7 @@ pub(crate) struct DeclarationParts {
     pub(crate) required_capabilities: Vec<PluginCapabilityId>,
     pub(crate) provided_capabilities: Vec<PluginCapabilityId>,
     pub(crate) cleanup: CleanupBarrier,
+    pub(crate) published: Vec<Arc<dyn Any + Send + Sync>>,
 }
 
 impl PluginDeclaration {
@@ -91,6 +94,13 @@ impl PluginDeclaration {
         self
     }
 
+    /// 发布一个只凭构造参数就确定的值，其他 plugin 的 `check_config` 经 [`ProcessLocalProbe::published`] 读到；
+    /// 预检没有 `build`，要在预检里核对另一个 plugin 的 builder 声明（例如 AuthPlugin 声明的 guard）只能走这里。
+    pub fn publish<T: Any + Send + Sync>(&mut self, value: T) -> &mut Self {
+        self.published.push(Arc::new(value));
+        self
+    }
+
     #[doc(hidden)]
     pub fn after_id(&mut self, dependency: PluginId) -> &mut Self {
         if !self.ordered_after.contains(&dependency) {
@@ -106,6 +116,7 @@ impl PluginDeclaration {
             required_capabilities: self.required_capabilities,
             provided_capabilities: self.provided_capabilities,
             cleanup: self.cleanup,
+            published: self.published,
         }
     }
 }

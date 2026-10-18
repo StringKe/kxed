@@ -112,6 +112,34 @@ async fn a_committed_password_change_survives_a_failed_session_revocation() {
     fixture.running.shutdown().await.unwrap();
 }
 
+/// 改密后被退出的登录页说明一次为什么要重新登录，之后不再显示。
+#[tokio::test]
+async fn the_login_page_after_a_password_change_says_so_once() {
+    let mut fixture = Fixture::boot().await;
+    fixture.browser.login().await;
+    let profile = fixture.browser.get("/account/profile").await;
+    let changed = fixture
+        .browser
+        .post(
+            "/account/password",
+            &profile.csrf(),
+            &[
+                ("current_password", "correct-password"),
+                ("password", "new-password"),
+                ("password_confirmation", "new-password"),
+            ],
+        )
+        .await;
+    assert_eq!(changed.location.as_deref(), Some("/account/login"));
+    let notice = "Password changed. Sign in with your new password.";
+    let login = fixture.browser.get("/account/login").await;
+    assert_eq!(login.status, StatusCode::OK, "{}", login.html);
+    assert!(login.html.contains(notice), "{}", login.html);
+    let again = fixture.browser.get("/account/login").await;
+    assert!(!again.html.contains(notice), "{}", again.html);
+    fixture.running.shutdown().await.unwrap();
+}
+
 #[tokio::test]
 async fn a_committed_totp_change_survives_a_failed_session_revocation() {
     let (mut fixture, store, mut other) = boot().await;

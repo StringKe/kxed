@@ -32,6 +32,13 @@ pub(super) async fn capped_memberships(db: &DatabaseConnection) {
     assert_eq!(ids(found.await.unwrap()), ["t1", "t3"]);
     let found = accounts.tenants_capped(&carol, Some("north"), 1);
     assert_eq!(ids(found.await.unwrap()), ["t1"]);
+    // 搜索先于上限执行：命中的是按 id 排在上限之外的租户，也只回上限个。
+    let found = accounts.tenants_capped(&carol, Some("LABS"), 1);
+    assert_eq!(ids(found.await.unwrap()), ["t3"]);
+    for literal in ["%", "_", "!"] {
+        let found = accounts.tenants_capped(&carol, Some(literal), 10);
+        assert!(found.await.unwrap().is_empty(), "{literal}");
+    }
 
     let member = accounts.find_member_tenant(&carol, "t2").await.unwrap();
     assert_eq!(member.map(|tenant| tenant.name).as_deref(), Some("Contoso"));

@@ -24,15 +24,21 @@ pub(crate) fn is_navigation(request: &Request) -> bool {
         && kxed_core::accepts_html(request.headers())
 }
 
+/// 登录页地址加上回原地址参数：`target` 是原路径与查询串，整段编码进 `return_to`。认证层的 302 与 Livecell 结果页的登录出口
+/// 都用它，登录页读到的参数因此只有这一种形状。
+pub fn login_url(login: &str, target: &str) -> String {
+    format!(
+        "{login}?{RETURN_TO}={}",
+        utf8_percent_encode(target, RETURN_TO_VALUE)
+    )
+}
+
 pub(crate) fn login_redirect(login: &str, request: &Request) -> Response {
     let target = request
         .uri()
         .path_and_query()
         .map_or("/", |target| target.as_str());
-    let location = format!(
-        "{login}?{RETURN_TO}={}",
-        utf8_percent_encode(target, RETURN_TO_VALUE)
-    );
+    let location = login_url(login, target);
     match HeaderValue::from_str(&location) {
         Ok(value) => (StatusCode::FOUND, [(LOCATION, value)]).into_response(),
         Err(_) => AppErr::internal(format!(

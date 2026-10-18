@@ -25,7 +25,7 @@ impl UserMenu {
 impl TenantSwitcher {
     /// 按 viewer 资料建租户切换器，条目去向与数据隔离的说明见 [`TenantSwitcher`]。
     pub fn from_profile(profile: &ViewerProfile) -> Self {
-        Self::make(profile.tenants.iter().map(tenant_choice))
+        Self::make(profile.menu_tenants.iter().map(tenant_choice))
     }
 }
 

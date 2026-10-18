@@ -46,14 +46,9 @@ impl FlyAccounts {
             .is_some_and(|named| viewer.tenant() != Some(named.as_str()))
     }
 
-    /// 登录页地址，带上登录后要回到的本页地址。
-    pub(crate) fn sign_in_url(&self, path: &str, query: Option<&str>) -> String {
-        let target = match query {
-            Some(query) if !query.is_empty() => format!("{path}?{query}"),
-            _ => path.to_string(),
-        };
-        let target = utf8_percent_encode(&target, NON_ALPHANUMERIC);
-        format!("{}?return_to={target}", self.path("login"))
+    /// 登录页地址，带上登录后要回到的站内地址；与认证层的 302 同一个形状。
+    pub(crate) fn sign_in_url(&self, target: &str) -> String {
+        kxed_plugin_auth::login_url(&self.path("login"), target)
     }
 
     /// 查询参数 `return_to` 的取值：先过 [`kxed_core::local_return_path`]，再排除账户路由本身，不合格时为 `None`，调用方回落到 home。

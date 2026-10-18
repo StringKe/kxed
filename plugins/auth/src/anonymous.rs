@@ -57,8 +57,8 @@ impl AnonymousPaths {
         self.insert(path, |registry| &mut registry.exact)
     }
 
-    /// 登记 `guard`（`None` 为 `auth.default_guard`）的登录页并把它精确登记为匿名，规则见 [`AuthGuard::redirect_guests_to`](crate::AuthGuard::redirect_guests_to)；
-    /// 供在 `Plugin::build` 里挂载登录页的 plugin 使用，应用直接用 `AuthPlugin` 或 `AuthGuard` 上的同一入口。每个 guard 至多一个登录页。
+    /// 登记 `guard`（`None` 为 `auth.default_guard`）的登录页并把它精确登记为匿名，规则见 [`AuthGuard::with_login_page`](crate::AuthGuard::with_login_page)；
+    /// 供在 `Plugin::build` 里挂载登录页的 plugin 使用，预检用 [`AuthConfig::check_login_page`]。每个 guard 至多一个登录页。
     pub fn register_login_page(&self, guard: Option<&GuardName>, login: &str) -> PluginResult {
         check_login_path(login)?;
         let mut registry = self.state.lock().map_err(|_| UNAVAILABLE)?;
@@ -107,7 +107,7 @@ impl AnonymousPaths {
         registry.sealed = true;
         let mut login_pages = BTreeMap::new();
         for (guard, login) in &registry.login_pages {
-            check_login_policy(login, config)?;
+            config.check_login_page(login)?;
             let guard = guard
                 .clone()
                 .unwrap_or_else(|| config.default_guard.clone());
@@ -156,7 +156,7 @@ impl AnonymousPaths {
     }
 }
 
-pub(crate) fn check_login_path(login: &str) -> PluginResult {
+fn check_login_path(login: &str) -> PluginResult {
     if is_path_rule(login) {
         return Ok(());
     }
@@ -166,13 +166,17 @@ pub(crate) fn check_login_path(login: &str) -> PluginResult {
     )
 }
 
-/// 登录页本身要求身份时每次打开都 302 回自己；登录页按精确路径匿名，只有同名的 `auth.required_paths` 能收紧它。
-/// `config check` 预检与启动封存用这同一个判定。
-pub(crate) fn check_login_policy(login: &str, config: &AuthConfig) -> PluginResult {
-    if !config.required_paths.iter().any(|path| path == login) {
-        return Ok(());
+impl AuthConfig {
+    /// 登录页本身要求身份时每次打开都 302 回自己；登录页按精确路径匿名，只有同名的 `auth.required_paths` 能收紧它。
+    /// AuthPlugin 的预检与启动封存用这同一个判定；在 `build` 里经 [`AnonymousPaths::register_login_page`] 登记登录页的 plugin
+    /// 在自己的 `check_config` 里对同一地址调用它，`config check` 才能给出与启动相同的结论。
+    pub fn check_login_page(&self, login: &str) -> PluginResult {
+        check_login_path(login)?;
+        if !self.required_paths.iter().any(|path| path == login) {
+            return Ok(());
+        }
+        Err(PluginError::config(format!(
+            "login page {login} must stay reachable without signing in: remove it from auth.required_paths"
+        )))
     }
-    Err(PluginError::config(format!(
-        "login page {login} must stay reachable without signing in: remove it from auth.required_paths"
-    )))
 }

@@ -22,8 +22,8 @@ pub use health::{
     HealthGate, HealthVerdict, PluginActivation, PluginHealth, PluginReadiness, PluginStatus,
 };
 pub use lifecycle::{PluginManager, PLUGIN_SHUTDOWN_DEADLINE};
-pub use probe::ProcessLocalProbe;
 pub(crate) use probe::RegisteredPlugins;
+pub use probe::{ProcessLocalProbe, Published};
 pub use state::AppState;
 pub use status::{LifecyclePhase, PluginLifecycle};
 pub use task_group::{PluginBlockingTask, PluginDetachable, PluginTaskAborted, PluginTasks};

@@ -4,17 +4,21 @@
 #[cfg_attr(docsrs, doc(cfg(feature = "auth")))]
 pub mod auth {
     pub use kxed_plugin_auth::{
-        argon2, hash_recovery_code, install_crypto_provider, jsonwebtoken, recovery_codes,
-        verify_recovery_code, AnonymousPaths, AnonymousRule, AppCtxAuth, AuthAudit, AuthCapability,
-        AuthConfig, AuthError, AuthGuard, AuthGuardConfig, AuthGuards, AuthKind, AuthMetrics,
-        AuthOutcome, AuthPlugin, AuthPolicy, AuthPrincipal, AuthSessionInfo, AuthSessionValidator,
-        AuthSessions, AuthStore, GuardPathConfig, IdentityClaimConfig, IssuedToken, JwtAlgorithm,
-        JwtConfig, JwtKeyConfig, JwtKeyMaterial, LoginOptions, LoginPolicy, MemoryAuthStore,
-        PasswordConfig, PasswordVerifier, PasswordVerifyError, PendingLogin, RevokeScope,
-        SharedAuthStore, StatefulAuthConfig, StoredAuthSession, StoredTotp, TokenScope, TotpError,
-        TotpSecret, TwoFactorAccounts, TwoFactorLogin, UnavailableCause, LOGIN_CHALLENGE_LIFETIME,
-        TOTP_STEP_SECONDS, TWO_FACTOR_QUOTA,
+        argon2, hash_recovery_code, install_crypto_provider, jsonwebtoken, login_url,
+        recovery_codes, verify_recovery_code, AnonymousPaths, AnonymousRule, AppCtxAuth, AuthAudit,
+        AuthCapability, AuthConfig, AuthError, AuthGuard, AuthGuardConfig, AuthGuards, AuthKind,
+        AuthMetrics, AuthOutcome, AuthPlugin, AuthPolicy, AuthPrincipal, AuthSessionInfo,
+        AuthSessionValidator, AuthSessions, AuthStore, DeclaredGuards, GuardPathConfig,
+        IdentityClaimConfig, IssuedToken, JwtAlgorithm, JwtConfig, JwtKeyConfig, JwtKeyMaterial,
+        LoginOptions, LoginPolicy, MemoryAuthStore, PasswordConfig, PasswordVerifier,
+        PasswordVerifyError, PendingLogin, RevokeScope, SharedAuthStore, StatefulAuthConfig,
+        StoredAuthSession, StoredTotp, TokenScope, TotpError, TotpSecret, TwoFactorAccounts,
+        TwoFactorLogin, UnavailableCause, LOGIN_CHALLENGE_LIFETIME, TOTP_STEP_SECONDS,
+        TWO_FACTOR_QUOTA,
     };
+    #[cfg(feature = "auth-session")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "auth-session")))]
+    pub use kxed_plugin_auth::{remember_intended, take_intended, INTENDED_SESSION_KEY};
     pub use kxed_plugin_auth::{
         require_recent_auth, PasswordCheck, RecentAuth, RequireRecentAuth,
         RequireRecentAuthService, TotpAccounts, TotpEnrollment, TotpSetup,

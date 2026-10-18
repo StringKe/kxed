@@ -20,7 +20,7 @@ kxed 还没有发布到 crates.io，依赖写成 git 依赖，写法见[仓库 R
 | 密码 | `PasswordVerifier`、`PasswordCheck`、`PasswordVerifyError` |
 | 账户校验与存储 | `AuthSessionValidator`、`StoredAuthSession`、`AuthSessionInfo`、`TokenScope`、`AuthStore`、`SharedAuthStore`、`MemoryAuthStore`，SQL feature 下的 `SqlAuthStore` |
 | 账户表（SQL feature） | `SeaOrmAccounts`、`AccountLogin`、`TotpRekey`、`users`、`user_recovery_codes`、`MIN_PASSWORD_CHARS`、`LOGIN_QUOTA`、`ACCOUNT_LOGIN_QUOTA`、`SOURCE_QUOTA` |
-| 未登录跳转 | `AuthPlugin::redirect_guests_to`、`AuthGuard::redirect_guests_to`、plugin 用的 `AnonymousPaths::register_login_page`，回跳地址校验 `kxed_core::local_return_path` |
+| 未登录跳转 | `AuthPlugin::with_login_page`、`AuthGuard::with_login_page`、plugin 用的 `AnonymousPaths::register_login_page` 与预检 `AuthConfig::check_login_page`，登录后回原页 `remember_intended`、`take_intended`（`session` feature），地址拼接 `login_url` |
 | 确认密码 | `RecentAuth`、`require_recent_auth`、`RequireRecentAuth`、`RequireRecentAuthService`、`RECENT_AUTH_HEADER`、`RECENT_AUTH_SESSION_KEY`、`RECENT_AUTH_LIFETIME`、`PASSWORD_CONFIRMATION_QUOTA` |
 | TOTP 管理 | `TotpSetup`、`TotpAccounts`、`TotpEnrollment`、`TOTP_SETUP_LIFETIME`、`RECOVERY_CODE_COUNT` |
 | 两步登录 | `TwoFactorLogin`、`PendingLogin`、`TwoFactorAccounts`、`StoredTotp`、`TotpSecret`、`TotpError`、`recovery_codes`、`hash_recovery_code`、`verify_recovery_code`、`LOGIN_CHALLENGE_LIFETIME`、`TWO_FACTOR_QUOTA`、`TOTP_STEP_SECONDS` |
@@ -254,27 +254,63 @@ session 里的 token 同样按这次登录校验：同一浏览器换账户或�
 
 不用 Fly 的 cookie session 站点在 `AuthPlugin` 上登记登录页，对应 Laravel `auth` 中间件的 `redirectTo`：`auth.default_guard` 的 `required` 路径收到未登录的页面导航（`Accept` 含 `text/html` 的 GET 或 HEAD，不带 bearer token）时，认证层 302 到 `/login?return_to=<原路径与查询串>`；其余请求（`fetch`、curl、API 客户端与表单提交）仍是 401 `unauthorized`，认证存储不可用时是 503 `authentication_unavailable`，都不跳转。
 
+登录后回到原页对应 Laravel 的 `redirect()->intended()`：GET 登录页用 `remember_intended` 把 `return_to` 存进 session，登录 POST 在 `AuthSessions::login` 成功之后用 `take_intended` 取出并删除，表单不必回传它。`remember_intended` 先经 `kxed_core::local_return_path` 校验，站外、协议相对、反斜杠与带 TAB 或换行的地址都不存，同时删掉上一次留下的值。`AuthSessions::login` 会清空 session 里的匿名数据（CSRF token、购物车草稿等），`INTENDED_SESSION_KEY` 是唯一随登录保留的一项，所以 `take_intended` 写在 `login` 之后。完整往返（未登录 GET 被 302 到 `/login?return_to=..`，登录后 303 回原页）：
+
 ```rust
-use axum::response::Redirect;
-use kxed_core::local_return_path;
-use kxed_plugin_auth::{AuthPlugin, AuthSessionValidator};
+use axum::extract::Query;
+use axum::response::{Html, Redirect};
+use axum::Form;
+use kxed_core::{AppCtx, AppErr, SecretString};
+use kxed_plugin_auth::{
+    remember_intended, take_intended, AppCtxAuth, AuthPlugin, AuthPrincipal, AuthSessionValidator,
+    LoginOptions,
+};
+use kxed_plugin_session::Session;
+use serde::Deserialize;
 
 fn authentication(accounts: impl AuthSessionValidator) -> AuthPlugin {
     AuthPlugin::new()
         .with_database(accounts)
         .with_sessions()
-        .redirect_guests_to("/login")
+        .with_login_page("/login")
 }
 
-/// 登录成功后跳回 `return_to`：站外、协议相对、反斜杠与带 TAB 或换行的地址都落回缺省页，防开放跳转。
-fn after_login(return_to: Option<&str>) -> Redirect {
-    Redirect::to(return_to.and_then(local_return_path).unwrap_or("/dashboard"))
+#[derive(Deserialize)]
+struct Back {
+    return_to: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct Credentials {
+    username: String,
+    password: SecretString,
+}
+
+/// `GET /login`：认证层带来的 `return_to` 校验后存进 session。
+async fn login_page(session: Session, Query(back): Query<Back>) -> Result<Html<&'static str>, AppErr> {
+    if let Some(return_to) = back.return_to.as_deref() {
+        remember_intended(&session, return_to).await?;
+    }
+    Ok(Html("<form method=\"post\" action=\"/login\">..</form>"))
+}
+
+/// 校验用户名与密码，查询从略。
+async fn verify(_ctx: &AppCtx, _form: &Credentials) -> Result<AuthPrincipal, AppErr> {
+    Err(AppErr::unauthorized())
+}
+
+/// `POST /login`：登录之后取出原地址，没有时回到缺省页。
+async fn login(ctx: AppCtx, session: Session, Form(form): Form<Credentials>) -> Result<Redirect, AppErr> {
+    let principal = verify(&ctx, &form).await?;
+    ctx.auth_sessions()?.login(&session, principal, LoginOptions::default()).await?;
+    let target = take_intended(&session).await?;
+    Ok(Redirect::to(target.as_deref().unwrap_or("/dashboard")))
 }
 ```
 
-登录页自动按精确路径匿名，不用写进 `auth.anonymous_paths`；它被 `auth.required_paths` 收紧时 `config check` 与启动报同一个配置错误。登录 handler 在 `AuthSessions::login` 之后调用 `after_login(return_to)`，`local_return_path` 的规则见 [AUTH 的签发与使用](../../docs/AUTH.md#签发与使用)。测试自己的登录 handler 时用 `testing` feature 的 `kxed::testing::HOSTILE_RETURN_PATHS` 逐条作 `return_to`，断言跳回缺省页，见 [SPEC 的官方插件和请求 pipeline](../../docs/SPEC.md#32-官方插件和请求-pipeline)。
+示例省略了表单的 CSRF 校验，做法见 [Session README 的 CSRF token](../session/README.md#csrf-token)。登录页自动按精确路径匿名，不用写进 `auth.anonymous_paths`；它被 `auth.required_paths` 收紧时 `config check` 与启动报同一个配置错误。`local_return_path` 的规则见 [AUTH 的签发与使用](../../docs/AUTH.md#签发与使用)。测试自己的登录页时用 `testing` feature 的 `kxed::testing::HOSTILE_RETURN_PATHS` 逐条作 `return_to`，断言 `take_intended` 取不到它、登录后跳回缺省页，见 [SPEC 的官方插件和请求 pipeline](../../docs/SPEC.md#32-官方插件和请求-pipeline)。
 
-登录页按 guard 登记：其他 guard 的登录页写 `AuthGuard::redirect_guests_to`，没有登录页的 guard 的页面仍回 401，不会被送到别的 guard 的登录页。在 `Plugin::build` 里自己挂载登录页的 plugin 调用 `AnonymousPaths::register_login_page(guard, login)` 登记同一种登录页，`FlyAccountPlugin` 这样登记账户所属 guard 的 `{base}/login`。
+登录页按 guard 登记：其他 guard 的登录页写 `AuthGuard::with_login_page`，没有登录页的 guard 的页面仍回 401，不会被送到别的 guard 的登录页。在 `Plugin::build` 里自己挂载登录页的 plugin 调用 `AnonymousPaths::register_login_page(guard, login)` 登记同一种登录页，并在自己的 `check_config` 里对同一地址调用 `AuthConfig::check_login_page(login)`：AuthPlugin 的预检看不到 build 期的登记，这一步让 `config check` 给出与启动相同的结论。`FlyAccountPlugin` 这样登记账户所属 guard 的 `{base}/login`，登录页同样经 `remember_intended` 与 `take_intended` 回到原页。`AuthGuards::login_page(guard)` 读出某个 guard 的登录页，`login_url(login, target)` 拼出与认证层 302 相同形状的地址，Livecell 首屏结果页的登录出口用这两者。
 
 ### JSON 应用的 TOTP 管理
 

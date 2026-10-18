@@ -14,7 +14,7 @@ use kxed_livecell::{Catalog, DocumentError, LivecellRuntime, MountError, Runtime
 use std::sync::LazyLock;
 
 /// 结果页的出口：`home` 是站点或 Panel 首页；`account` 只在注册了 Fly 账户路由、且路径写的是别的租户时给出，用于换租户；
-/// `sign_in` 是未登录访客被拒时的登录页地址，带着本页地址，登录后回到这里。
+/// `sign_in` 是未登录访客被拒时本页所属 guard 的登录页地址，带着本页地址，登录后回到这里；那个 guard 没有登录页时为 `None`。
 #[derive(Default)]
 pub(crate) struct Exits {
     pub home: Option<String>,

@@ -1,25 +1,17 @@
 //! 登录完成后的落点：先回到登录前要打开的站内地址，地址的租户段不是会话租户时先经账户 service 进入那个租户；
 //! 没有原地址、账户只属于一个租户时直接进入它；其余回到 home。
 
-use super::{session, Failure, FlyAccounts};
+use super::{Failure, FlyAccounts};
 use kxed_livecell::Viewer;
 use kxed_livecell_fly::account::AccountError;
 use kxed_plugin_session::Session;
 
-/// 登录页存下的原地址。签发认证记录之前读取：签发与挑战前的退出都可能清空 session，登录没成时它仍留在 session 里。
-pub(super) async fn intended(session: &Session) -> Result<Option<String>, Failure> {
-    Ok(session.get::<String>(session::INTENDED_KEY).await?)
-}
-
-/// 原地址只用一次，算落点之前先从 session 删除，下一次登录不再跳到这里。
+/// `intended` 是登录页经 `remember_intended` 存下、登录后由 `take_intended` 取出的原地址，已从 session 删除，只用这一次。
 pub(super) async fn landing(
     accounts: &FlyAccounts,
     session: &Session,
     intended: Option<String>,
 ) -> Result<String, Failure> {
-    if session.remove_value(session::INTENDED_KEY).await?.is_some() {
-        session.save().await?;
-    }
     let Some(viewer) = accounts.current(session).await? else {
         return Ok(accounts.home(None));
     };

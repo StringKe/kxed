@@ -37,7 +37,7 @@ impl PanelAccess for Accounts {
         Ok(ViewerProfile {
             display_name: Some("Ada Lovelace".to_string()),
             roles: vec!["admin".to_string()],
-            tenants,
+            menu_tenants: tenants,
             ..ViewerProfile::default()
         })
     }

@@ -52,7 +52,7 @@ async fn the_switch_page_confirms_and_its_form_enters_the_tenant() {
 fn back_href(reply: &Reply) -> &str {
     reply
         .html
-        .rsplit_once("<a href=\"")
+        .rsplit_once("<a class=\"kxed-link\" href=\"")
         .and_then(|(_, rest)| rest.split_once('"'))
         .map(|(href, _)| href)
         .unwrap_or_else(|| panic!("back link: {}", reply.html))
@@ -101,9 +101,11 @@ async fn confirmation_pages_name_the_current_tenant_and_return_to_the_page() {
         .iter()
         .chain(&account)
     {
-        let path = format!("/account/tenant?tenant=gamma&return_to={hostile}");
-        let confirm = fixture.browser.get(&path).await;
-        assert_eq!(back_href(&confirm), "/t/alpha/work", "{hostile}");
+        for page in ["tenant?tenant=gamma&", "logout?", "profile?"] {
+            let path = format!("/account/{page}return_to={hostile}");
+            let confirm = fixture.browser.get(&path).await;
+            assert_eq!(back_href(&confirm), "/t/alpha/work", "{page}{hostile}");
+        }
     }
     assert_eq!(fixture.viewer().await.tenant(), Some("alpha"));
     fixture.running.shutdown().await.unwrap();
@@ -123,13 +125,19 @@ async fn the_switch_page_refuses_tenants_without_membership_and_anonymous_visito
             Some("/account/login?return_to=%2Ft%2Falpha%2Fwork%3Fpage%3D2"),
             "{page}"
         );
-        let path = format!("/account/{page}return_to=%2F%09%2Fevil.example");
-        let hostile = fixture.browser.get(&path).await;
-        assert_eq!(
-            hostile.location.as_deref(),
-            Some("/account/login"),
-            "{page}"
-        );
+        let account = ["%2Faccount%2Flogout"];
+        for hostile in kxed_core::testing::HOSTILE_RETURN_PATHS
+            .iter()
+            .chain(&account)
+        {
+            let path = format!("/account/{page}return_to={hostile}");
+            let refused = fixture.browser.get(&path).await;
+            assert_eq!(
+                refused.location.as_deref(),
+                Some("/account/login"),
+                "{page}{hostile}"
+            );
+        }
     }
 
     fixture.browser.login().await;
@@ -172,17 +180,33 @@ async fn the_account_page_searches_the_tenant_group() {
         "{}",
         found.html
     );
-    assert!(found.html.contains("role=\"search\""), "{}", found.html);
+    let search = found.html.find("role=\"search\"").expect("search form");
+    let gamma = found.html.find("Switch to Gamma team").unwrap();
+    assert!(search < gamma, "the search box heads the tenant group");
     assert!(
         found.html.contains("value=\"/t/alpha/work\""),
         "{}",
         found.html
     );
-    let none = fixture.browser.get("/account/profile?search=zzz").await;
     assert!(
-        none.html.contains("No tenant matches this search."),
-        "{}",
-        none.html
+        found
+            .html
+            .contains("href=\"/account/profile?return_to=%2Ft%2Falpha%2Fwork\""),
+        "clear search keeps the return address: {}",
+        found.html
     );
+    // 没有匹配时组标题、搜索框、空态说明与「清除搜索」仍在，不落进会话组。
+    let none = fixture.browser.get("/account/profile?search=zzz").await;
+    for expected in [
+        "<h2 id=\"kxed-account-tenants-heading\">Tenants</h2>",
+        "No tenant matches this search.",
+        "href=\"/account/profile\"",
+        "Clear search",
+    ] {
+        assert!(none.html.contains(expected), "{expected}: {}", none.html);
+    }
+    let heading = none.html.find("kxed-account-tenants-heading").unwrap();
+    let session = none.html.find(">Session</h2>").unwrap();
+    assert!(heading < session, "{}", none.html);
     fixture.running.shutdown().await.unwrap();
 }

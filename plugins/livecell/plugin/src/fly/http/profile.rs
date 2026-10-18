@@ -9,13 +9,14 @@ use crate::fly::FlyAccounts;
 use axum::extract::{Query, State};
 use axum::response::Response;
 use kxed_livecell::elements::{
-    HtmlA, HtmlButton, HtmlDiv, HtmlForm, HtmlInput, HtmlLabel, HtmlP, ToHtml,
+    HtmlA, HtmlButton, HtmlDiv, HtmlForm, HtmlH2, HtmlInput, HtmlLabel, HtmlP, ToHtml,
 };
 use kxed_livecell::{Html as Content, MessageArg};
 use kxed_livecell_fly::account::{
     AccountError, AccountForm, AccountInput, AccountPage, AccountTenant,
 };
 use kxed_plugin_session::Session;
+use percent_encoding::{utf8_percent_encode, NON_ALPHANUMERIC};
 use serde::Deserialize;
 use std::sync::Arc;
 
@@ -166,6 +167,7 @@ async fn profile_page(
     if back.is_some() || viewer.tenant().is_some() || !accounts.home(None).ends_with("/profile") {
         page = page.child(
             HtmlA::new()
+                .class("kxed-link")
                 .href(back.unwrap_or_else(|| accounts.home(viewer.tenant())))
                 .child(Content::text(&t("fly-account-back-to-panel")))
                 .to_html(),
@@ -181,7 +183,8 @@ async fn profile_page(
     Ok(reply)
 }
 
-/// 租户组只放可切换的租户，标题与当前租户写在组内第一张表单上；没有别的租户时当前租户写进会话组。
+/// 租户组只放可切换的租户。有搜索框时组首是搜索表单，标题、当前租户与搜索结论写在它上面，切换表单列在其下，没有匹配时组首照样显示；
+/// 否则标题与当前租户写在第一张切换表单上；没有别的租户时当前租户写进会话组。
 async fn tenant_group(
     accounts: &FlyAccounts,
     words: &Words,
@@ -216,25 +219,30 @@ async fn tenant_group(
         .into_iter()
         .filter(|tenant| viewer.tenant() != Some(tenant.id.as_str()))
         .collect();
-    let empty = others.is_empty();
+    let searchable = capped || search.is_some();
+    if searchable {
+        let limit = [("count", MessageArg::from(ACCOUNT_TENANT_LIMIT as i64))];
+        let outcome = match (search, others.is_empty()) {
+            (Some(_), true) => Some(t("fly-account-no-tenant-match")),
+            _ if capped => Some(words.t_with("fly-account-tenants-capped", &limit)),
+            _ => None,
+        };
+        let head = SearchHead {
+            search,
+            current: current.take(),
+            outcome,
+        };
+        page = page.child(search_form(accounts, words, query, head));
+    }
     for (index, tenant) in others.into_iter().enumerate() {
         let name = [("tenant", MessageArg::from(tenant.name.clone()))];
         let switch = words.t_with("fly-account-switch-tenant", &name);
         let form = AccountForm::new(accounts.path("tenant"), switch).hidden("tenant", tenant.id);
-        page = page.form(match (index, current.take()) {
-            (0, Some(line)) => form.heading(t("fly-account-tenants")).note(line),
-            (0, None) => form.heading(t("fly-account-tenants")),
+        page = page.form(match (searchable, index, current.take()) {
+            (false, 0, Some(line)) => form.heading(t("fly-account-tenants")).note(line),
+            (false, 0, None) => form.heading(t("fly-account-tenants")),
             _ => form.continues(),
         });
-    }
-    if capped || search.is_some() {
-        let limit = [("count", MessageArg::from(ACCOUNT_TENANT_LIMIT as i64))];
-        let note = match (search, empty) {
-            (Some(_), true) => t("fly-account-no-tenant-match"),
-            _ if capped => words.t_with("fly-account-tenants-capped", &limit),
-            _ => String::new(),
-        };
-        page = page.child(search_form(accounts, words, search, query, &note));
     }
     let logout = AccountForm::new(accounts.path("logout"), t("fly-account-sign-out"))
         .heading(t("fly-account-session"));
@@ -244,33 +252,46 @@ async fn tenant_group(
     }))
 }
 
-/// 普通 GET 表单：搜索不改动账户状态，不需要 CSRF 令牌；原页地址随表单带上，「返回后台」不因搜索丢失。
+/// 租户组的组首：搜索词、当前租户一行与搜索结论（没有匹配或只列出前若干个）。
+struct SearchHead<'a> {
+    search: Option<&'a str>,
+    current: Option<String>,
+    outcome: Option<String>,
+}
+
+/// 普通 GET 表单：搜索不改动账户状态，不需要 CSRF 令牌；原页地址随表单与「清除搜索」带上，「返回后台」不因搜索丢失。
 fn search_form(
     accounts: &FlyAccounts,
     words: &Words,
-    search: Option<&str>,
     query: &ProfileQuery,
-    note: &str,
+    head: SearchHead<'_>,
 ) -> Content {
     let id = "kxed-account-tenant-search";
-    let label = words.t("fly-account-search-tenants");
+    let heading = "kxed-account-tenants-heading";
+    let note = |text: &str| {
+        HtmlP::new()
+            .class("kxed-account-note")
+            .child(Content::text(text))
+    };
     let mut form = HtmlForm::new()
         .attr("method", "get")
         .attr("action", accounts.path("profile"))
         .class("kxed-account-form")
         .attr("role", "search")
-        .attr("aria-label", &label);
-    if !note.is_empty() {
-        let line = HtmlP::new()
-            .class("kxed-account-note")
-            .child(Content::text(note));
-        form = form.child(line);
+        .attr("aria-labelledby", heading)
+        .child(
+            HtmlH2::new()
+                .attr("id", heading)
+                .child(Content::text(&words.t("fly-account-tenants"))),
+        );
+    if let Some(current) = &head.current {
+        form = form.child(note(current.as_str()));
     }
-    if let Some(path) = query
+    let back = query
         .return_to
         .as_deref()
-        .and_then(|path| accounts.return_path(path))
-    {
+        .and_then(|path| accounts.return_path(path));
+    if let Some(path) = &back {
         let hidden = HtmlInput::new()
             .attr("type", "hidden")
             .attr("name", "return_to");
@@ -282,19 +303,38 @@ fn search_form(
         .attr("name", "search")
         .attr("id", id)
         .attr("maxlength", "256")
-        .attr("value", search.unwrap_or_default());
+        .attr("value", head.search.unwrap_or_default());
     let field = HtmlDiv::new()
         .class("kxed-field")
         .child(
             HtmlLabel::new()
                 .attr("for", id)
                 .class("kxed-label")
-                .child(Content::text(&words.t("fly-account-tenant-search"))),
+                .child(Content::text(&words.t("fly-account-tenant-name-or-id"))),
         )
         .child(HtmlDiv::new().class("kxed-input-wrap").child(input));
     let button = HtmlButton::new()
         .attr("type", "submit")
         .class("kxed-button kxed-color-default")
-        .child(Content::text(&label));
-    form.child(field).child(button).to_html()
+        .child(Content::text(&words.t("fly-account-search-tenants")));
+    form = form.child(field).child(button);
+    if let Some(outcome) = &head.outcome {
+        form = form.child(note(outcome.as_str()));
+    }
+    if head.search.is_some() {
+        let clear = match &back {
+            Some(path) => format!(
+                "{}?return_to={}",
+                accounts.path("profile"),
+                utf8_percent_encode(path, NON_ALPHANUMERIC)
+            ),
+            None => accounts.path("profile"),
+        };
+        let link = HtmlA::new()
+            .class("kxed-link")
+            .href(clear)
+            .child(Content::text(&words.t("fly-account-clear-search")));
+        form = form.child(link);
+    }
+    form.to_html()
 }

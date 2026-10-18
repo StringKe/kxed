@@ -60,7 +60,7 @@ impl AccountLinks {
         let mut menu = UserMenu::from_profile(profile)
             .key("fly-account")
             .align_end();
-        if profile.tenants.len() > 1 {
+        if profile.menu_tenants.len() > 1 {
             slots.push(ctx.render(self.tenant_switcher(profile, &back)));
         } else if let Some(tenant) = profile.current_tenant() {
             menu = menu.subtitle(tenant.name.clone());
@@ -80,8 +80,8 @@ impl AccountLinks {
 
     /// 当前租户排在最前，其余按资料里的顺序取到上限为止；超出上限时末项链到账户页的完整租户列表。
     fn tenant_switcher(&self, profile: &ViewerProfile, back: &str) -> TenantSwitcher {
-        let current = profile.tenants.iter().filter(|tenant| tenant.current);
-        let others = profile.tenants.iter().filter(|tenant| !tenant.current);
+        let current = profile.menu_tenants.iter().filter(|tenant| tenant.current);
+        let others = profile.menu_tenants.iter().filter(|tenant| !tenant.current);
         let shown = current
             .take(1)
             .chain(others)
@@ -99,7 +99,7 @@ impl AccountLinks {
                 let tenant = utf8_percent_encode(tenant.id(), NON_ALPHANUMERIC);
                 format!("{confirm}?tenant={tenant}&{back}")
             });
-        if profile.tenants.len() > MENU_TENANT_LIMIT {
+        if profile.menu_tenants.len() > MENU_TENANT_LIMIT {
             switcher = switcher.more(link("fly-account-all-tenants", all));
         }
         switcher

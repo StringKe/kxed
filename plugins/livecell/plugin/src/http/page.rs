@@ -81,25 +81,44 @@ pub(super) fn page_route(
     )
 }
 
-/// 结果页的出口：装了 Fly 账户路由时首页是 Panel 落点，路径写的是别的租户时另给账户页用于换租户，
-/// 未登录的访客改给带本页地址的登录页；否则回站点根。指向本页的首页链接不给。
+/// 结果页的出口：装了 Fly 账户路由时首页是 Panel 落点，路径写的是别的租户时另给账户页用于换租户；否则回站点根。
+/// 指向本页的首页链接不给。未登录的访客另得到本页所属 guard 的登录页（带本页地址），这个 guard 没有登录页时不给。
 fn exits(ctx: &AppCtx, viewer: &Viewer, path: &str, query: Option<&str>) -> Exits {
+    let sign_in = (!viewer.is_authenticated())
+        .then(|| sign_in_url(ctx, path, query))
+        .flatten();
     #[cfg(feature = "fly")]
     if let Some(accounts) = ctx.app_state().get::<crate::FlyAccounts>() {
         let home = accounts.home(viewer.tenant());
-        let signed_in = viewer.is_authenticated();
         return Exits {
             home: (home != path).then_some(home),
-            account: (signed_in && accounts.is_other_tenant_path(path, viewer))
+            account: (viewer.is_authenticated() && accounts.is_other_tenant_path(path, viewer))
                 .then(|| accounts.path("profile")),
-            sign_in: (!signed_in).then(|| accounts.sign_in_url(path, query)),
+            sign_in,
         };
     }
-    let _ = (ctx, viewer, query);
     Exits {
         home: (path != "/").then(|| "/".to_string()),
-        ..Exits::default()
+        account: None,
+        sign_in,
     }
+}
+
+/// 与认证层的 302 同一个落点：本页的 primary guard 登记的登录页，Fly 登记的是账户所属 guard 的 `{base}/login`。
+#[cfg(feature = "auth")]
+fn sign_in_url(ctx: &AppCtx, path: &str, query: Option<&str>) -> Option<String> {
+    let guards = ctx.app_state().get::<kxed_plugin_auth::AuthGuards>()?;
+    let login = guards.login_page(guards.guard_for_path(path)?)?;
+    let target = match query {
+        Some(query) if !query.is_empty() => format!("{path}?{query}"),
+        _ => path.to_string(),
+    };
+    Some(kxed_plugin_auth::login_url(login, &target))
+}
+
+#[cfg(not(feature = "auth"))]
+fn sign_in_url(_ctx: &AppCtx, _path: &str, _query: Option<&str>) -> Option<String> {
+    None
 }
 
 async fn render_page(

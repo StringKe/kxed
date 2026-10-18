@@ -1,5 +1,6 @@
 use super::{resolve_graph, resolve_partial_graph, PluginRegistry, RegisteredPlugin};
 use crate::command::RouteInfo;
+use crate::plugin::probe::Published;
 use crate::plugin::{PluginError, PluginId, PluginResult, ProcessLocalProbe};
 use crate::{ConfigRepository, ProcessLocalUse, ProcessTopology};
 
@@ -17,7 +18,23 @@ impl RegisteredPlugin {
     }
 }
 
+/// 注册顺序上各条目在 `declare` 里发布的值，预检与 start 的 probe 共用这一份。
+pub(crate) fn published_of(entries: &[RegisteredPlugin]) -> Published {
+    Published(
+        entries
+            .iter()
+            .flat_map(|entry| entry.published.iter().cloned())
+            .collect(),
+    )
+}
+
 impl PluginRegistry {
+    /// 预检的 probe 经 [`ProcessLocalProbe::with_published`] 装入它。
+    #[doc(hidden)]
+    pub fn published(&self) -> Published {
+        published_of(&self.entries)
+    }
+
     /// 已注册的 plugin 加上它们的 [`Plugin::embedded_plugins`](crate::plugin::Plugin::embedded_plugins)，用于判定配置 section 有没有读者。
     #[doc(hidden)]
     pub fn config_reader_ids(&self) -> Vec<PluginId> {
