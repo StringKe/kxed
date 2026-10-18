@@ -466,7 +466,7 @@ Back to Articles
 
 还没有文章时，列表位置显示 `No Articles yet` 空态和 `New Article` 入口；搜索没有结果时表格保留，空行提示 `No matching Articles` 并给出 `Clear filters`。打开不存在的 `/articles/999` 得到 404 结果页和 `Back to Articles`，无权访问得到 403 结果页，service 读取失败得到带 `Try again` 的错误结果页。
 
-按钮、页头、通知与校验文案由 Fly 与 SDUI 的内置目录给出，有 `en` 与 `zh-CN` 两种语言。默认只协商 `en`；要按浏览器语言显示中文时，只在 `config/livecell.toml` 的 `[i18n]` 写 `supported = ["en", "zh-CN"]`（要让中文作默认时再写 `default_locale = "zh-CN"`）：`LivecellPlugin::new()` 缺省装好 SDUI 与 Fly 的内置文案，缺省的 SDUI 通知渲染器按 page 语言显示关闭键，不需要接线，也不需要 Panel 实例。语言清单只写在配置里，`supported` 里有内置目录与应用文案都没有的语言时启动失败，报错写明用 `with_messages` 补这种语言的 FTL。登录、两步验证与账户页随同一份配置协商，文案同样来自 Fly 内置目录。
+按钮、页头、通知与校验文案由 Fly 与 SDUI 的内置目录给出，有 `en` 与 `zh-CN` 两种语言。默认只协商 `en`；要按浏览器语言显示中文时，只在 `config/i18n.toml` 写 `supported = ["en", "zh-CN"]`（要让中文作默认时再写 `default_locale = "zh-CN"`）：`LivecellPlugin::new()` 缺省装好 SDUI 与 Fly 的内置文案，缺省的 SDUI 通知渲染器按 page 语言显示关闭键，不需要接线，也不需要 Panel 实例。语言清单只写在配置里，`supported` 里有内置目录与应用文案都没有的语言时启动失败，报错写明用 `with_messages` 补这种语言的 FTL。登录、两步验证与账户页随同一份配置协商，文案同样来自 Fly 内置目录。
 
 上面这些只覆盖框架自带的文案，资源名、列名、字段名、输入说明与 service 退回的失败文案是应用自己写的，要中文界面时同样翻译：资源名实现 `localized_label(page)` 与 `localized_plural_label(page)`（`label()` 仍决定路由 `/articles`），列名、字段名与 service 失败的写法见下面的表。
 
@@ -478,12 +478,12 @@ Back to Articles
 | service 退回的失败 | `ResourceError::translated(kind, MESSAGES.message(key))`，带着目录条目到页面再解析 |
 | 资源名钩子 `localized_label(page)`、`localized_plural_label(page)` 与 `record_label(record, page)` | `MESSAGES.text(page, key)` |
 | 自己写的组件在 render、mount、事件、只读 query 与 schema 闭包里直接要字符串 | `MESSAGES.text(&ctx, key)`，`ctx` 是 `RenderCtx`、`&mut MountCtx`、`&mut EventCtx`、`&mut QueryCtx` 或 `&ClosureCtx` 都同一写法 |
-| API handler | handler 参数写 `language: RequestLanguage`，取文案写 `MESSAGES.text(&language, key)`，它与页面同样按 `kxed_locale` cookie 与 `Accept-Language` 在 `livecell.i18n.supported` 里协商 |
+| API handler | handler 参数写 `language: RequestLanguage`，取文案写 `MESSAGES.text(&language, key)`，它与页面同样按 `kxed_locale` cookie 与 `Accept-Language` 在 `i18n.supported` 里协商 |
 | Task、命令这类没有请求的入口 | `MESSAGES.text(&ctx.livecell()?.language(locale), key)`，`locale` 是提交时记下的语言标签解析出的 `Locale` |
 
 自己写 `LiveComponent::render` 时，`ctx.t(key)` 取到的也是这同一份文案。页面之外的两种写法与协商规则见 [Livecell 页面之外的界面语言](LIVECELL.md#页面之外的界面语言)。
 
-同一个应用还有不经 `MESSAGES`、用 `I18nPlugin` 的 `RequestLocale` 取文案的普通 JSON handler 时，`I18nPlugin` 读 `i18n.dir` 下的 `<locale>/*.ftl`。把 `EN_FTL`、`ZH_CN_FTL` 的 `include_str!` 指向这个目录里的文件，两边就共用同一组 FTL。两份语言清单各管一边：`i18n.supported` 管 `RequestLocale`，`livecell.i18n.supported` 管页面、账户页与 `RequestLanguage`，两者缺省不同（`[]` 与 `["en"]`），要同一组语言时两处写同一个列表。完整接线见 [fly-tenant](../examples/fly-tenant/README.md) 与 [Fly 合同](FLY.md#界面语言)。
+同一个应用还要用 `language.t(key)` 从 FTL 目录取普通 JSON 接口的文案时，另注册 `I18nPlugin`，它读 `i18n.dir` 下的 `<locale>/*.ftl`，`RequestLanguage` 随之取这个目录。把 `EN_FTL`、`ZH_CN_FTL` 的 `include_str!` 指向这个目录里的文件，两边就共用同一组 FTL。语言清单只有 `i18n.supported` 与 `i18n.default_locale` 一份，页面、账户页与 `RequestLanguage` 都按它协商。完整接线见 [fly-tenant](../examples/fly-tenant/README.md) 与 [Fly 合同](FLY.md#界面语言)。
 
 ## 5. 四个页面各自要什么
 
@@ -939,7 +939,7 @@ async fn main() -> kxed::Result<()> {
 
 另有面向 API 的 JWT guard 时再加 `.guard(AuthGuard::new("api")?)` 并设 `auth.jwt.guard = "api"`，两个 builder 与 `AuthPlugin` 的同名方法一致，只在 `seaorm` 返回的类型上存在。要自己构造账户 service，或自己选认证存储与 session 后端时，见 [Fly 合同的账户与会话](FLY.md#账户与会话)。
 
-`config check` 预检不连库也不迁移，全部 plugin 都有实例，实例级判定都在预检里：`server.http.max_body_bytes` 与 `security.max_body_bytes` 不小于上传上限，`livecell.i18n.supported` 的每种语言都在目录里，CSP 与转发限额合法，`SeaOrmPlugin` 读取校验 `database` 与审计实体（缺 `database.url` 时报错），账户入口要求 `app.key` 或显式的 `fly.accounts.totp_key` 至少配了一项且格式合法、session cookie 是 HTTP-only 且 `path=/`。
+`config check` 预检不连库也不迁移，全部 plugin 都有实例，实例级判定都在预检里：`server.http.max_body_bytes` 与 `security.max_body_bytes` 不小于上传上限，`i18n.supported` 的每种语言都在目录里，CSP 与转发限额合法，`SeaOrmPlugin` 读取校验 `database` 与审计实体（缺 `database.url` 时报错），账户入口要求 `app.key` 或显式的 `fly.accounts.totp_key` 至少配了一项且格式合法、session cookie 是 HTTP-only 且 `path=/`。
 
 `Articles` 与 `Panel` 在回调里构造，那时还没有 `AppCtx`。页面动作要提交 Task、发布 Event 或调用 Resident 时，在 `main` 里与 `runtime()` 一起取 `livecell.app_ctx()` 交给回调，再把这个 `LivecellAppCtx` 交给 service，`run_action` 里写 `self.app.call(|app| async move { app.submit(task).await }).await?`：闭包里调用 `submit`、`emit`，失败按 kxed 的失败分类转成 `ResourceError`，日志只记错误码与失败分类，库错误原文里的连接串与 SQL 不进日志。账户 service 的 `AccountError` 同样能用 `?` 转成 `ResourceError`。写法与失败分类见 [Livecell 页面动作调用 kxed 能力](LIVECELL.md#页面动作调用-kxed-能力)。
 

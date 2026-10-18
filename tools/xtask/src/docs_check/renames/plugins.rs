@@ -80,4 +80,10 @@ pub(super) const RENAMES: &[(&str, &str, &str)] = &[
     ("ManyToMany::pivot_field", "ManyToMany::with_pivot_field", "service-store-setters"),
     ("ManyToMany::audited", "ManyToMany::with_audit", "service-store-setters"),
     ("SeaOrmAccountService::password_params", "SeaOrmAccountService::with_password_params", "service-store-setters"),
+    ("RequestLocale", "RequestLanguage", "request-language"),
+    ("LivecellI18nConfig", "I18nConfig", "request-language"),
+    ("LivecellConfig::i18n", "I18nConfig::locales", "request-language"),
+    ("livecell.i18n", "i18n.default_locale and i18n.supported", "request-language"),
+    ("KXED__LIVECELL__I18N__SUPPORTED", "KXED__I18N__SUPPORTED", "request-language"),
+    ("KXED__LIVECELL__I18N__DEFAULT_LOCALE", "KXED__I18N__DEFAULT_LOCALE", "request-language"),
 ];

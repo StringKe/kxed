@@ -12,7 +12,7 @@ HTTP 层的八项可选能力放在一个应用里：Server-Sent Events 推送�
 | `static-files` | `static_files.mounts[]` 配置挂载 |
 | `tls` | `server.tls.*` 进程内 TLS，加密实现是 aws-lc-rs；要用 ring 时换成 `tls-ring` |
 | `http2` | `server.http.h2.*` |
-| `i18n` | `I18nPlugin` 与 handler 参数 `RequestLocale`（`kxed::plugins::i18n`），不需要 Livecell，见 [plugins/i18n](../../plugins/i18n/README.md) |
+| `i18n` | `I18nPlugin` 与 handler 参数 `RequestLanguage`（`kxed::plugins::i18n`），不需要 Livecell，见 [plugins/i18n](../../plugins/i18n/README.md) |
 | `validate` | handler 参数 `kxed::http::extract::Valid<Json<T>>`；装了 `I18nPlugin` 时字段错误按 `validation-<rule>` 查目录（下划线换成连字符，例如 `validation-length-min`）；`field-<field>` 是字段显示名，`validation-<rule>--<field>` 只改一个字段的文案，见 [校验文案](../../plugins/i18n/README.md#校验文案) |
 | `templates` | `TemplatesPlugin` 与 `AppCtxTemplates::render_template`（`kxed::plugins::templates`），见 [plugins/templates](../../plugins/templates/README.md) |
 

@@ -20,6 +20,7 @@
 mod catalog;
 mod cookie;
 mod dir;
+mod language;
 mod locale;
 mod negotiate;
 #[cfg(test)]
@@ -28,6 +29,7 @@ mod tests;
 pub use catalog::{Catalog, CatalogBuilder, MessageArg};
 pub use cookie::{cookie_locale, locale_set_cookie, LOCALE_COOKIE, LOCALE_COOKIE_MAX_AGE};
 pub use dir::load_dir;
+pub use language::{Language, PageLanguage};
 pub use locale::{Locale, MAX_LOCALE_BYTES};
 pub use negotiate::{negotiate, LocaleInputs, MAX_ACCEPT_LANGUAGE_BYTES};
 

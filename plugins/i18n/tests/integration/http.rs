@@ -10,16 +10,16 @@ use axum::Router;
 use http_body_util::BodyExt;
 use kxed_core::AppErr;
 use kxed_plugin_i18n::{
-    render_metrics, I18n, I18nPlugin, Locale, LocaleCookie, MessageArg, RequestLocale,
+    render_metrics, I18n, I18nPlugin, Locale, LocaleCookie, MessageArg, RequestLanguage,
     MAX_ACCEPT_LANGUAGE_BYTES,
 };
 use tower::ServiceExt;
 
-async fn greeting(locale: RequestLocale) -> String {
+async fn greeting(locale: RequestLanguage) -> String {
     format!("{} {}", locale.locale(), locale.t("greeting"))
 }
 
-async fn room(locale: RequestLocale, Path(room): Path<String>) -> Result<String, AppErr> {
+async fn room(locale: RequestLanguage, Path(room): Path<String>) -> Result<String, AppErr> {
     let room = MessageArg::from(room);
     Err(AppErr::new(
         StatusCode::NOT_FOUND,
@@ -28,12 +28,12 @@ async fn room(locale: RequestLocale, Path(room): Path<String>) -> Result<String,
     .with_code("room_not_found"))
 }
 
-async fn preferred(locale: RequestLocale) -> String {
+async fn preferred(locale: RequestLanguage) -> String {
     locale.prefer(Some("zh-CN")).t("greeting")
 }
 
 async fn switch(
-    locale: RequestLocale,
+    locale: RequestLanguage,
     Path(tag): Path<String>,
 ) -> Result<(LocaleCookie, String), StatusCode> {
     let cookie = locale
@@ -44,7 +44,7 @@ async fn switch(
 }
 
 async fn switch_plain(
-    locale: RequestLocale,
+    locale: RequestLanguage,
     Path(tag): Path<String>,
 ) -> Result<(LocaleCookie, StatusCode), StatusCode> {
     let cookie = locale

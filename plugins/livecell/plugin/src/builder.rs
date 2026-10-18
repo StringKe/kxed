@@ -35,7 +35,7 @@ impl LivecellPlugin {
     }
 
     /// 整份换掉 runtime 目录，组件库内置文案不再预装：不开 `sdui` 的应用交自己的目录，或要自己组装目录时用它。
-    /// build 期与 `livecell.i18n.*` 一起装入 runtime，`supported` 的每一项都要在目录里。
+    /// build 期与 `i18n.default_locale`、`i18n.supported` 一起装入 runtime，`supported` 的每一项都要在目录里。
     pub fn with_catalog(mut self, catalog: Catalog) -> Self {
         self.catalog = Some(catalog);
         self
@@ -157,9 +157,9 @@ pub(crate) fn default_catalog() -> Result<Catalog, I18nError> {
 /// 预检与 build 共用同一份报错，缺目录时写出补齐的接线。
 pub(crate) fn i18n_setup_error(error: I18nError) -> String {
     if matches!(error, I18nError::MissingCatalog(_)) {
-        return format!("livecell.i18n: {error}; add its FTL with LivecellPlugin::with_messages, or put it in the catalog given to with_catalog");
+        return format!("livecell: i18n.supported: {error}; add its FTL with LivecellPlugin::with_messages, or put it in the catalog given to with_catalog");
     }
-    format!("livecell.i18n: {error}")
+    format!("livecell: i18n: {error}")
 }
 
 impl Default for LivecellPlugin {

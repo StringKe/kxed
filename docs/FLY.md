@@ -51,9 +51,9 @@ Fly 的 `ADMIN_STYLE` 只作用于 `.kxed-fly` 范围，遵守 [Fly 设计规范
 
 ### 界面语言
 
-Fly 自带 `en` 与 `zh-CN` 目录，key 以 `fly-` 开头，与 `sdui-*`、`livecell-*` 走同一种查找顺序：先查应用目录里 page locale 这一种语言的同名 key，再查内置目录，最后回到英文，规则见 [Livecell 内置提示的文案](LIVECELL.md#内置提示的文案)。可协商的语言与默认语言只在 `livecell.i18n.supported` 与 `livecell.i18n.default_locale` 声明（见 [Livecell 界面语言](LIVECELL.md#界面语言)），Panel 不另列一份。内置目录不覆盖的语言要在应用 FTL 里补齐全部 `sdui-*`、`fly-*` 与 `livecell-*` 文案，没写的项回到英文；应用 FTL 也可以为 en 与 zh-CN 写同名 key 替换内置文案。
+Fly 自带 `en` 与 `zh-CN` 目录，key 以 `fly-` 开头，与 `sdui-*`、`livecell-*` 走同一种查找顺序：先查应用目录里 page locale 这一种语言的同名 key，再查内置目录，最后回到英文，规则见 [Livecell 内置提示的文案](LIVECELL.md#内置提示的文案)。可协商的语言与默认语言只在 `i18n.supported` 与 `i18n.default_locale` 声明（见 [Livecell 界面语言](LIVECELL.md#界面语言)），Panel 不另列一份。内置目录不覆盖的语言要在应用 FTL 里补齐全部 `sdui-*`、`fly-*` 与 `livecell-*` 文案，没写的项回到英文；应用 FTL 也可以为 en 与 zh-CN 写同名 key 替换内置文案。
 
-应用文案只有一种接线：FTL 编进一份 `static MESSAGES: LazyLock<Builtin>`（`Builtin::new(&[(locale, FTL), ..])`，源表之间重复定义同一个 key 时返回 `I18nError::Duplicate`），在 `main` 里交给 `LivecellPlugin::new().with_messages(&MESSAGES)?`。它在预装 SDUI 与 Fly 内置 `en`、`zh-CN` 文案的目录（`kxed_livecell_fly::i18n::catalog_builder()`）上加入应用的源表，应用条目替换同一语言里同名的内置条目；不需要 Panel 实例，Panel 要连库才能构造、在 `FlyAccountPlugin::seaorm(..).with_panels(..)` 的回调里注册时，`LivecellPlugin` 照样在 `main` 里直接注册，预检才能判定语言清单。`livecell.i18n.supported` 里任一语言不在目录里时启动失败，注册了 `LivecellPlugin` 实例时预检同样失败，目录里有而配置没列的语言不参与协商。
+应用文案只有一种接线：FTL 编进一份 `static MESSAGES: LazyLock<Builtin>`（`Builtin::new(&[(locale, FTL), ..])`，源表之间重复定义同一个 key 时返回 `I18nError::Duplicate`），在 `main` 里交给 `LivecellPlugin::new().with_messages(&MESSAGES)?`。它在预装 SDUI 与 Fly 内置 `en`、`zh-CN` 文案的目录（`kxed_livecell_fly::i18n::catalog_builder()`）上加入应用的源表，应用条目替换同一语言里同名的内置条目；不需要 Panel 实例，Panel 要连库才能构造、在 `FlyAccountPlugin::seaorm(..).with_panels(..)` 的回调里注册时，`LivecellPlugin` 照样在 `main` 里直接注册，预检才能判定语言清单。`i18n.supported` 里任一语言不在目录里时启动失败，注册了 `LivecellPlugin` 实例时预检同样失败，目录里有而配置没列的语言不参与协商。
 
 Fly 页面在 render、mount 与事件里取文案都直接传所在的 ctx（`PageLanguage`），新建、编辑与动作表单提交后的字段错误也按页面语言与应用目录取，应用改写的 `sdui-rule-*` 在这里生效；`title`、`heading` 要用的文案在 mount 里按 `MountCtx::language()` 存下，规则见 [SDUI 界面语言](SDUI.md#界面语言)。
 
@@ -65,7 +65,7 @@ Fly 自己产生的 `ResourceError`（`ResourceAccess::require` 的权限拒绝�
 
 资源名按 page locale 显示：`ResourceContract::localized_label(page)` 与 `localized_plural_label(page)` 用于导航、页头、文档标题、新建按钮、返回链接、删除确认与通知，默认取 `label()` 与 `plural_label()`。`label()` 与 `plural_label()` 仍是默认路由与日志用的稳定名字，界面翻译只改这一对方法。列名、字段名与说明文字收 `IntoClosure<String>`，写成在 render 时按 locale 取文案的闭包。三个资源名钩子收的 `page` 与其他取文案入口同为 `&impl PageLanguage`，在其中按 `MESSAGES.text(page, key)` 取应用自己的文案；应用把 FTL 源表编译进一份 `static MESSAGES: LazyLock<kxed_livecell_sdui::i18n::Builtin>`，再经 `LivecellPlugin::with_messages(&MESSAGES)` 交给 runtime 目录，render 内外与 `ctx.t` 取到同一份文案，写法见 [SDUI 界面语言](SDUI.md#界面语言)与 [fly-tenant 的 `i18n` 模块](../examples/fly-tenant/src/i18n/mod.rs)。
 
-账户页（登录、两步验证、账户资料、租户切换与失败结论页）是普通 HTTP 页面，同样只在 `livecell.i18n.supported` 里协商：依次看 `kxed_locale` cookie 与 `Accept-Language`，协商不到时用 `livecell.i18n.default_locale`，`<html lang>` 随之写入。文案是 `fly-account-*`，与页面同一种查找顺序：应用经 `with_messages` 交入的目录里这种语言的同名 key 优先，再取 Fly 内置目录，都没有时回到英文；没有注册 `LivecellPlugin` 时账户页是英文。
+账户页（登录、两步验证、账户资料、租户切换与失败结论页）是普通 HTTP 页面，同样只在 `i18n.supported` 里协商：依次看 `kxed_locale` cookie 与 `Accept-Language`，协商不到时用 `i18n.default_locale`，`<html lang>` 随之写入。文案是 `fly-account-*`，与页面同一种查找顺序：应用经 `with_messages` 交入的目录里这种语言的同名 key 优先，再取 Fly 内置目录，都没有时回到英文；没有注册 `LivecellPlugin` 时账户页是英文。
 
 ## 账户与会话
 
@@ -102,7 +102,7 @@ start 时在 `SeaOrmPlugin` 的库上建认证记录（`kxed_auth_subjects`、`k
 - 密码一步调 `ctx.fly_two_factor()?.service().login(username, password, ctx.client_ip())`（`AccountService::login`，与网页登录共用库内限流），返回 `AccountLogin`：`Authenticated(account)` 是没启用 TOTP 的账户，直接签发；`Challenge(account)` 是启用了 TOTP 的账户，把它交给 `ctx.two_factor_login()?.challenge(..)`，返回 challenge 而不签发。
 - 两支都把 `AccountPrincipal` 转成 `AuthPrincipal::new(subject).with_security_stamp(security_stamp)`，带上安全戳，改密码、停用都会撤销签出的 token。
 - 角色按当前租户判定，JSON 客户端在登录请求里带上要进入的租户，用 `with_tenant(tenant)` 写进 principal：challenge 签名时带着它，第二步验过后原样带回。签发时账户 validator 核对成员资格，不是该租户成员时 `issue_token` 返回 401；不带租户签出的 token 没有角色，`require_role` 返回 403。
-- 第二步 `open(challenge)?.verify(&*ctx.fly_two_factor()?, code)` 读写网页登录用的安全戳、TOTP 密钥、step 与恢复码，验过才交出要签发的 principal，停用账户的 challenge 随之作废。
+- 第二步 `open(challenge)?.verify(&ctx.fly_two_factor()?, code)` 读写网页登录用的安全戳、TOTP 密钥、step 与恢复码，验过才交出要签发的 principal，停用账户的 challenge 随之作废。
 
 JSON 入口的失败按 `TWO_FACTOR_QUOTA` 计数，与网页挑战码的库内计数分开，同一账户两个入口都开放时每个窗口合计最多 10 次。自己构造 service 的应用用 `FlyTwoFactor::new(service)` 包一份同库的 `SeaOrmAccountService` 再发布。
 
@@ -250,7 +250,7 @@ service 必须承担以下持久化与并发合同：
 
 | 机制 | 规则 |
 | --- | --- |
-| 密码 | argon2id，默认 `PasswordParams::default()`，`with_password_params` 可替换；换参数后旧哈希先按自身记录的参数校验，登录成功时以旧哈希为条件写回新参数的哈希（不换安全戳）；最多 4 个哈希并发，在阻塞线程执行，名额满时登录、改密与开户直接返回 `AccountError::Unavailable`，不排队；用户名不存在时校验占位哈希 |
+| 密码 | argon2id，默认 `PasswordParams::default()`，`with_password_params` 可替换；换参数后旧哈希先按自身记录的参数校验，登录成功时以旧哈希为条件写回新参数的哈希（不换安全戳）；哈希与校验的并发缺省取可用核数（至少 1、至多 8），`with_password_concurrency` 可改，在阻塞线程执行，名额满时登录、改密与开户直接返回 `AccountError::Unavailable`，不排队；构造与换参数都不做 argon2 运算；用户名不存在时按当前参数把输入哈希一次，与校验同成本 |
 | 登录限流 | 窗口 300 s；同一来源对同一用户名 5 次，同一来源对全部账户 20 次，全部来源对同一账户 50 次；账户满额后只放行窗口内第一次尝试这个账户的来源，并写 `account-wide login failures reached the limit` warn（每进程每 60 秒至多一条，其余计入下一条的 `suppressed`），每次满额计入 `kxed_fly_login_limit_saturation_total{limit="account"}`；成功登录清掉账户计数，来源计数只退回这一次；来源按 IPv4 地址或 IPv6 /64 计。剩余风险：控制 K 个来源的攻击者每个窗口能对一个账户猜约 50 + K 次，入口按 IPv4 地址段与 IPv6 /48 限流可以压低 K；满额期间真实用户从同一来源输错一次后要等窗口过去 |
 | 两步验证 | 挑战码、TOTP 确认码与停用 TOTP 的验证码共用每账户计数，窗口 300 s 内最多失败 5 次，成功校验后清零，重新用密码登录不清零；满额时写 `two-factor failures reached the limit` warn（每进程每 60 秒至多一条，其余计入下一条的 `suppressed`），每次满额计入 `kxed_fly_login_limit_saturation_total{limit="two_factor"}`。剩余风险：已知密码的攻击者每个窗口能猜 5 次，30 天累计命中约 12%，见 [SECURITY.md](../SECURITY.md)；改密码与启停 TOTP 的密码复核另有一个 5 次的桶，不计入账户总数，分散来源撞满账户额度时已登录会话照常复核 |
 | TOTP | RFC 6238，HMAC-SHA1、30 s、6 位，前后容忍一步；码按 step 单调消费，同一个码只能用一次 |

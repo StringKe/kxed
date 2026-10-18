@@ -1,30 +1,41 @@
-use super::random_bytes;
 use crate::account::AccountError;
 use argon2::{Argon2, Params, PasswordHash, PasswordHasher as _, PasswordVerifier as _};
 use std::sync::Arc;
 use tokio::sync::Semaphore;
 
-/// argon2 每次占几十 MiB 内存与一个阻塞线程，并发上限防止登录洪峰拖垮进程。
-const MAX_CONCURRENT_HASHES: usize = 4;
 pub const MIN_PASSWORD_CHARS: usize = 12;
 const MAX_PASSWORD_BYTES: usize = 256;
+/// 缺省并发的上限：argon2 每次占 `m_cost`（缺省 19 MiB）内存与一个阻塞线程，核数再多也不放开到这之上。
+const MAX_DEFAULT_CONCURRENCY: usize = 8;
+
+/// 缺省的密码运算并发：可用核数，至少 1、至多 8。
+pub(super) fn default_concurrency() -> usize {
+    std::thread::available_parallelism()
+        .map_or(1, std::num::NonZeroUsize::get)
+        .clamp(1, MAX_DEFAULT_CONCURRENCY)
+}
 
 pub(super) struct Passwords {
     params: Params,
+    /// argon2 每次占几十 MiB 内存与一个阻塞线程，并发上限防止登录洪峰拖垮进程。
     permits: Arc<Semaphore>,
-    /// 用户名不存在时也做一次同成本校验，响应时间不泄露账户是否存在。
-    dummy: String,
 }
 
 impl Passwords {
-    pub(super) fn new(params: Params) -> Result<Self, AccountError> {
-        let filler = random_bytes::<16>().ok_or(AccountError::Unavailable)?;
-        let dummy = hash_blocking(&params, &const_hex::encode(filler))?;
-        Ok(Self {
+    /// 只记参数与名额，不做任何 argon2 运算，可以在 async 上下文里调用。
+    pub(super) fn new(params: Params, concurrency: usize) -> Self {
+        Self {
             params,
-            permits: Arc::new(Semaphore::new(MAX_CONCURRENT_HASHES)),
-            dummy,
-        })
+            permits: Arc::new(Semaphore::new(concurrency.max(1))),
+        }
+    }
+
+    pub(super) fn with_params(self, params: Params) -> Self {
+        Self { params, ..self }
+    }
+
+    pub(super) fn with_concurrency(self, concurrency: usize) -> Self {
+        Self::new(self.params, concurrency)
     }
 
     /// 长度不合要求的新密码按 `PasswordRejected` 拒绝，页面提示重新输入。
@@ -37,7 +48,8 @@ impl Passwords {
             .await?
     }
 
-    /// `hash` 为 `None` 时校验占位哈希并恒返回 false。
+    /// `hash` 为 `None` 时按当前参数把输入哈希一次并恒返回 false：与校验一个当前参数的哈希同成本，
+    /// 响应时间不泄露账户是否存在，也不必预先算占位哈希。
     pub(super) async fn verify(
         &self,
         password: &str,
@@ -46,13 +58,15 @@ impl Passwords {
         if password.len() > MAX_PASSWORD_BYTES {
             return Ok(false);
         }
-        let known = hash.is_some();
-        let hash = hash.unwrap_or_else(|| self.dummy.clone());
         let password = password.to_owned();
-        let matched = self
-            .blocking(move || verify_blocking(&password, &hash))
-            .await??;
-        Ok(known && matched)
+        let Some(hash) = hash else {
+            let params = self.params.clone();
+            self.blocking(move || hash_blocking(&params, &password))
+                .await??;
+            return Ok(false);
+        };
+        self.blocking(move || verify_blocking(&password, &hash))
+            .await?
     }
 
     /// 已验过的密码在存储哈希的 m、t、p 与当前参数不同时按当前参数重新生成，对应 Laravel 的 rehash_on_login；
@@ -122,20 +136,16 @@ fn verify_blocking(password: &str, hash: &str) -> Result<bool, AccountError> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Passwords, MAX_CONCURRENT_HASHES};
+    use super::{default_concurrency, Passwords, MAX_DEFAULT_CONCURRENCY};
     use crate::account::AccountError;
     use argon2::Params;
 
-    /// 名额占满时哈希与校验立即返回 `Unavailable`，名额归还后照常运算。
+    /// 名额占满时哈希与校验立即返回 `Unavailable`，名额归还后照常运算；不存在的账户恒为 false。
     #[tokio::test]
     async fn a_full_hashing_quota_is_refused_at_once_and_recovers() {
         let params = Params::new(8, 1, 1, None).unwrap();
-        let passwords = Passwords::new(params).unwrap();
-        let held = passwords
-            .permits
-            .clone()
-            .try_acquire_many_owned(MAX_CONCURRENT_HASHES as u32)
-            .unwrap();
+        let passwords = Passwords::new(params, 2);
+        let held = passwords.permits.clone().try_acquire_many_owned(2).unwrap();
         let refused = passwords.hash("correct horse battery").await;
         assert!(
             matches!(refused, Err(AccountError::Unavailable)),
@@ -150,5 +160,19 @@ mod tests {
         let hash = passwords.hash("correct horse battery").await.unwrap();
         let verified = passwords.verify("correct horse battery", Some(hash)).await;
         assert!(matches!(verified, Ok(true)), "{verified:?}");
+        let unknown = passwords.verify("correct horse battery", None).await;
+        assert!(matches!(unknown, Ok(false)), "{unknown:?}");
+    }
+
+    /// 缺省并发随可用核数，落在 1 到 8 之间；构造器给 0 时按 1 个名额。
+    #[test]
+    fn the_default_concurrency_follows_the_cores_within_bounds() {
+        let concurrency = default_concurrency();
+        assert!(
+            (1..=MAX_DEFAULT_CONCURRENCY).contains(&concurrency),
+            "{concurrency}"
+        );
+        let passwords = Passwords::new(Params::default(), 0);
+        assert_eq!(passwords.permits.available_permits(), 1);
     }
 }

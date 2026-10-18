@@ -1,50 +1,48 @@
 # kxed-plugin-i18n
 
-`kxed-plugin-i18n` 给普通 HTTP/JSON handler 提供多语言文案，不需要 Livecell。应用经 facade feature `i18n` 使用，名字在 `kxed::plugins::i18n` 下。
+`kxed-plugin-i18n` 给 HTTP/JSON handler 提供多语言文案与请求语言协商。应用经 facade feature `i18n` 使用（`livecell` 隐含它），名字在 `kxed::plugins::i18n` 下。
 
-- `I18nPlugin` 在启动时读取 `i18n.dir` 下的 `<locale>/*.ftl`（[Fluent](https://projectfluent.org/) 语法），提供 `I18n`。
-- handler 参数 `RequestLocale` 按 `kxed_locale` cookie、`Accept-Language` 的顺序协商语言，`t` 与 `t_with` 取文案。
-- 账户里存了语言偏好时，`RequestLocale::prefer(Some(tag))` 重新协商，偏好排在 cookie 之后、请求头之前。提取器本身不读账户偏好。
-- 用户在界面上切换语言时，`RequestLocale::switch_cookie(tag, secure)` 对可协商集合里的语言返回 `LocaleCookie`，放进响应元组即写入 `kxed_locale` cookie；集合外的语言返回 `None`，由应用回 422 或忽略。
+- `I18nPlugin` 在启动时读取 `i18n.dir` 下的 `<locale>/*.ftl`（[Fluent](https://projectfluent.org/) 语法），提供 `I18n` 与 `LanguageSetup`。
+- handler 参数 `RequestLanguage` 按 `kxed_locale` cookie、`Accept-Language` 的顺序在 `i18n.supported` 里协商语言，`t` 与 `t_with` 取文案；它实现 `PageLanguage`，交给 Livecell、SDUI 与 Fly 收 `&impl PageLanguage` 的方法时传 `&language`。
+- 账户里存了语言偏好时，`RequestLanguage::prefer(Some(tag))` 重新协商，偏好排在 cookie 之后、请求头之前。提取器本身不读账户偏好。
+- 用户在界面上切换语言时，`RequestLanguage::switch_cookie(tag, secure)` 对可协商集合里的语言返回 `LocaleCookie`，放进响应元组即写入 `kxed_locale` cookie；集合外的语言返回 `None`，由应用回 422 或忽略。
 - 后台任务没有请求，用 `AppCtxI18n::i18n()` 取 `I18n`，按默认语言或自己给的 `LocaleInputs` 取文案。
 
-`Locale`、目录、协商与回退规则由 [`kxed-i18n`](catalog/README.md) 实现，Livecell 用的是同一个 crate，`kxed_locale` cookie 也同名，同一浏览器的语言选择与回退结果在两边一致。
+`Locale`、目录、协商与回退规则由 [`kxed-i18n`](catalog/README.md) 实现，Livecell 用的是同一个 crate，`kxed_locale` cookie 也同名。
 
 ## 配置
 
 | 键 | 默认 | 含义 |
 | --- | --- | --- |
-| `i18n.dir` | `locales` | 目录树根，相对路径按进程工作目录解析 |
+| `i18n.dir` | `locales` | 目录树根，相对路径按进程工作目录解析；只有 `I18nPlugin` 读它 |
 | `i18n.default_locale` | `en` | 协商失败时的语言，也是缺 key 时的第一个回退语言 |
-| `i18n.supported` | `[]` | 可协商的语言；为空时取 `dir` 下全部子目录，`default_locale` 的目录必须在其中；非空时必须包含默认语言，其中每种语言都要有目录 |
+| `i18n.supported` | `["en"]` | 可协商的语言，列表或环境变量里的逗号分隔文本（`KXED__I18N__SUPPORTED=en,zh-CN`）；必须包含默认语言，其中每种语言都要有目录 |
 
-三个键都要在集群内一致。下列情况启动失败，`config check` 预检给出同一条错误：目录不存在或下面没有任何 `<locale>/*.ftl`，子目录名不是 BCP 47 标签，FTL 有语法错误或重复定义，`supported` 里的语言没有目录，默认语言不在集合里。
+`i18n.default_locale` 与 `i18n.supported` 是应用里唯一的一份语言清单：`I18nPlugin` 与 `LivecellPlugin` 都读它们，handler 参数 `RequestLanguage`、Livecell 页面与 Fly 账户页对同一个请求选出同一种语言。三个键都要在集群内一致。下列情况启动失败，`config check` 预检给出同一条错误：目录不存在或下面没有任何 `<locale>/*.ftl`，子目录名不是 BCP 47 标签，FTL 有语法错误或重复定义，`supported` 里的语言没有目录，默认语言不在集合里。Livecell 另按自己的目录（`LivecellPlugin::with_messages` 或 `with_catalog`）核对同一份清单。
 
-`supported` 留空时只建 `locales/zh-CN/` 而不建 `locales/en/` 会启动失败，因为默认语言 `en` 没有目录。只做中文时把 `i18n.default_locale` 改成 `zh-CN`；同时提供英文时两个目录都建。
+只做中文时写 `default_locale = "zh-CN"` 与 `supported = ["zh-CN"]`，只建 `locales/zh-CN/`；同时提供英文时两个目录都建，`supported` 写两种语言。
 
-Livecell 的 `livecell.i18n.supported` 缺省是 `["en"]` 而不是空：Livecell 的目录由代码交入（`LivecellPlugin::with_messages` 或 `with_catalog`，开了 `sdui` 时缺省是组件库内置文案），没有可列举的目录，所以要点名一种语言；这里的目录必须从 `i18n.dir` 读到，空表示「目录里有什么就协商什么」。
-
-`RequestLocale` 只按本 plugin 的 `i18n.supported` 与 `i18n.dir` 协商和取文案。Livecell 应用的 API handler 要与页面同一种语言、同一份应用目录时用 Livecell 的 handler 参数 `RequestLanguage`，它按 `livecell.i18n.supported` 协商，见 [Livecell 页面之外的界面语言](../../docs/LIVECELL.md#页面之外的界面语言)；两个提取器在同一个应用里并用时，两份 `supported` 写同一组语言，同一请求才会选出同一种语言。
+`RequestLanguage` 的目录取自 `LanguageSetup`：注册了 `I18nPlugin` 时是 `i18n.dir` 的目录；只注册 `LivecellPlugin` 时由它提供页面的应用目录，见 [Livecell 页面之外的界面语言](../../docs/LIVECELL.md#页面之外的界面语言)。两者都注册时 handler 用 `i18n.dir` 的目录，页面用 Livecell 的目录，两边协商出的语言相同；要同一份文案时把两处的 FTL 指向同一组文件。
 
 ## 写法
 
 ```rust
 use axum::http::StatusCode;
 use kxed_core::AppErr;
-use kxed_plugin_i18n::{LocaleCookie, MessageArg, RequestLocale};
+use kxed_plugin_i18n::{LocaleCookie, MessageArg, RequestLanguage};
 
-async fn greeting(locale: RequestLocale) -> String {
-    locale.t("greeting")
+async fn greeting(language: RequestLanguage) -> String {
+    language.t("greeting")
 }
 
-async fn room(locale: RequestLocale) -> Result<String, AppErr> {
+async fn room(language: RequestLanguage) -> Result<String, AppErr> {
     let room = MessageArg::from("lobby");
-    Err(AppErr::new(StatusCode::NOT_FOUND, locale.t_with("room-not-found", &[("room", room)]))
+    Err(AppErr::new(StatusCode::NOT_FOUND, language.t_with("room-not-found", &[("room", room)]))
         .with_code("room_not_found"))
 }
 
-async fn switch(locale: RequestLocale, tag: String) -> Result<(LocaleCookie, StatusCode), StatusCode> {
-    let cookie = locale.switch_cookie(tag.trim(), true).ok_or(StatusCode::UNPROCESSABLE_ENTITY)?;
+async fn switch(language: RequestLanguage, tag: String) -> Result<(LocaleCookie, StatusCode), StatusCode> {
+    let cookie = language.switch_cookie(tag.trim(), true).ok_or(StatusCode::UNPROCESSABLE_ENTITY)?;
     Ok((cookie, StatusCode::NO_CONTENT))
 }
 ```
@@ -67,11 +65,11 @@ room-not-found = 房间 { $room } 不存在
 
 响应内容随 `Accept-Language` 与 cookie 变化，经过共享缓存时由应用在响应上加 `Vary: Accept-Language, Cookie`。
 
-没有注册 `I18nPlugin` 时，`RequestLocale` 返回 500，code 是 `state_not_registered`。
+`I18nPlugin` 与 `LivecellPlugin` 都没有注册时，`RequestLanguage` 返回 500，code 是 `state_not_registered`。
 
 ## 校验文案
 
-`I18nPlugin` 在 start 时还提供 `kxed_core::ValidationMessages`：`Valid<Json<T>>`、`Valid<Form<T>>`、`Valid<Query<T>>`（facade feature `validate`）与 `Multipart::next_part` 的文件类型拒绝（feature `multipart`）返回 422 前按本次请求协商出的语言改写每条字段错误的文案，协商规则与 `RequestLocale` 相同。响应体的 `error`、`violations[].rule` 与 `violations[].params` 不随语言变化，客户端按它们判断；`fields` 与 `violations[].message` 是本地化文案。
+`I18nPlugin` 在 start 时还提供 `kxed_core::ValidationMessages`：`Valid<Json<T>>`、`Valid<Form<T>>`、`Valid<Query<T>>`（facade feature `validate`）与 `Multipart::next_part` 的文件类型拒绝（feature `multipart`）返回 422 前按本次请求协商出的语言改写每条字段错误的文案，协商规则与 `RequestLanguage` 相同。响应体的 `error`、`violations[].rule` 与 `violations[].params` 不随语言变化，客户端按它们判断；`fields` 与 `violations[].message` 是本地化文案。
 
 Fluent key 是 `validation-` 加规则 code，下划线换成连字符；规则参数按同名 Fluent 参数传入，纯数字参数按数字传入，可以参与复数选择；另有 `$field` 是字段显示名，见下文「字段显示名与字段级文案」。
 

@@ -1,6 +1,6 @@
 use crate::{DatabaseCapability, NamedConnections, SqlDialect};
 use kxed_core::{AppCtx, AppErr};
-use sea_orm::{DatabaseConnection, DatabaseTransaction};
+use sea_orm::{ConnectionTrait, DatabaseConnection, DatabaseTransaction};
 use std::future::Future;
 use std::sync::Arc;
 
@@ -20,6 +20,18 @@ pub trait AppCtxDatabase {
     /// 在 `ctx.db()` 上执行 [`crate::transaction`]：冲突时整段重放，最多 `attempts` 次；退避会越过 `ctx.deadline()` 时不再重放。
     fn transaction<T, F, Fut>(
         &self,
+        attempts: u32,
+        work: F,
+    ) -> impl Future<Output = Result<T, AppErr>> + Send
+    where
+        T: Send,
+        F: FnMut(Arc<DatabaseTransaction>) -> Fut + Send,
+        Fut: Future<Output = Result<T, AppErr>> + Send;
+
+    /// 与 [`Self::transaction`] 相同，事务开在具名连接 `ctx.db_of(name)` 上；名字没有配置时 500 `database_connection_missing`。
+    fn transaction_of<T, F, Fut>(
+        &self,
+        name: &str,
         attempts: u32,
         work: F,
     ) -> impl Future<Output = Result<T, AppErr>> + Send
@@ -66,5 +78,53 @@ impl<C: AsRef<AppCtx> + ?Sized> AppCtxDatabase for C {
         let db = self.db();
         let deadline = self.as_ref().deadline();
         async move { crate::transaction::replay(&*db?, attempts, deadline, work).await }
+    }
+
+    fn transaction_of<T, F, Fut>(
+        &self,
+        name: &str,
+        attempts: u32,
+        work: F,
+    ) -> impl Future<Output = Result<T, AppErr>> + Send
+    where
+        T: Send,
+        F: FnMut(Arc<DatabaseTransaction>) -> Fut + Send,
+        Fut: Future<Output = Result<T, AppErr>> + Send,
+    {
+        let db = self.db_of(name);
+        let deadline = self.as_ref().deadline();
+        async move { crate::transaction::replay(&*db?, attempts, deadline, work).await }
+    }
+}
+
+/// 收连接的入口（如 [`crate::audit::soft_delete`]）接受的句柄：连接池、事务以及它们的 `Arc`，
+/// `ctx.db()?`、`ctx.db_of(name)?` 与事务闭包里的 `txn` 都能直接传引用，不必写 `&*`。
+pub trait AsConnection {
+    type Connection: ConnectionTrait;
+
+    fn as_connection(&self) -> &Self::Connection;
+}
+
+impl AsConnection for DatabaseConnection {
+    type Connection = Self;
+
+    fn as_connection(&self) -> &Self {
+        self
+    }
+}
+
+impl AsConnection for DatabaseTransaction {
+    type Connection = Self;
+
+    fn as_connection(&self) -> &Self {
+        self
+    }
+}
+
+impl<T: AsConnection + ?Sized> AsConnection for Arc<T> {
+    type Connection = T::Connection;
+
+    fn as_connection(&self) -> &T::Connection {
+        (**self).as_connection()
     }
 }

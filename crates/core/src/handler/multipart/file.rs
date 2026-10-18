@@ -36,12 +36,12 @@ impl<'a> FormPart<'a> {
     ) -> Result<Self, AppErr> {
         let label = field.name().unwrap_or_default().to_owned();
         if field.file_name().is_none() {
-            let mut value = BytesMut::new();
+            let mut value = Vec::new();
             while let Some(chunk) = field.chunk().await? {
                 value.extend_from_slice(&chunk);
                 FileRule::check_size(rule.limit(), &label, value.len() as u64)?;
             }
-            let value = String::from_utf8(value.to_vec()).map_err(|_| {
+            let value = String::from_utf8(value).map_err(|_| {
                 AppErr::new(
                     StatusCode::BAD_REQUEST,
                     format!("field {label} is not valid UTF-8"),

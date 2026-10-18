@@ -162,7 +162,7 @@ async fn refresh_report(ctx: AppCtx) -> Result<&'static str, AppErr> {
 
 ## 事务与冲突重试
 
-`ctx.transaction(attempts, work)` 在 `ctx.db()` 上开一个事务执行 `work` 并提交。`work` 或提交得到 503 `database_busy` 时回滚并整段重放，最多执行 `attempts` 次，用尽时返回最后一次的错误；其余错误回滚后原样返回，不重放。具名连接用同一个函数 `kxed_plugin_seaorm::transaction(&*ctx.db_of("analytics")?, attempts, work)`。
+`ctx.transaction(attempts, work)` 在 `ctx.db()` 上开一个事务执行 `work` 并提交。`work` 或提交得到 503 `database_busy` 时回滚并整段重放，最多执行 `attempts` 次，用尽时返回最后一次的错误；其余错误回滚后原样返回，不重放。具名连接写 `ctx.transaction_of("analytics", attempts, work)`，规则相同，名字没有配置时是 500 `database_connection_missing`；手里只有连接池时用自由函数 `kxed_plugin_seaorm::transaction(&db, attempts, work)`。
 
 ```rust
 use kxed_core::{AppCtx, AppErr};
@@ -595,7 +595,7 @@ pub enum Relation {}
 | `audit::find_visible::<E>()` | 附加 `deleted_at IS NULL` 的 `Select<E>` |
 | `audit::find_deleted::<E>()` | 附加 `deleted_at IS NOT NULL` 的 `Select<E>` |
 
-`E::find()` 不过滤已删除的行，读取未删除数据使用 `find_visible`。
+`E::find()` 不过滤已删除的行，读取未删除数据使用 `find_visible`。前三个函数的 `db` 收实现 `AsConnection` 的句柄：`DatabaseConnection`、`DatabaseTransaction` 与它们的 `Arc`，所以 `&ctx.db()?`、`&ctx.db_of(name)?` 与事务闭包里的 `&txn` 都直接传入。
 
 ### 建表与启动检查
 

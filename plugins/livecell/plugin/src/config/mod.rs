@@ -4,11 +4,9 @@ use kxed_core::{ConfigError, ConfigSection};
 use std::time::Duration;
 
 mod assets;
-mod i18n;
 mod recovery;
 
 pub use assets::AssetConfig;
-pub use i18n::LivecellI18nConfig;
 pub use recovery::{RecoveryConfig, SwitchMode};
 
 const LIVECELL_SECTION_NAMESPACE: &str = "livecell";
@@ -106,8 +104,6 @@ pub struct LivecellConfig {
     assets: AssetConfig,
     #[serde(default)]
     session_cookie: LivecellCookieConfig,
-    #[serde(default)]
-    i18n: LivecellI18nConfig,
     /// Livecell 路由（页面、端点与 Fly 账户页）自带的 CSP；全站 CSP 不覆盖它。
     #[serde(default = "required_csp")]
     content_security_policy: String,
@@ -129,7 +125,6 @@ impl Default for LivecellConfig {
             forward: ForwardConfig::default(),
             assets: AssetConfig::default(),
             session_cookie: LivecellCookieConfig::default(),
-            i18n: LivecellI18nConfig::default(),
             content_security_policy: required_csp(),
             #[cfg(feature = "object-store")]
             _uploads: serde_json::Value::Null,
@@ -138,10 +133,6 @@ impl Default for LivecellConfig {
 }
 
 impl LivecellConfig {
-    pub fn i18n(&self) -> &LivecellI18nConfig {
-        &self.i18n
-    }
-
     pub fn content_security_policy(&self) -> &str {
         &self.content_security_policy
     }
@@ -238,7 +229,6 @@ impl ConfigSection for LivecellConfig {
             "session_cookie": {
                 "secure": true
             },
-            "i18n": LivecellI18nConfig::defaults(),
             "content_security_policy": kxed_livecell::REQUIRED_CSP
         })
     }
@@ -322,7 +312,6 @@ impl ConfigSection for LivecellConfig {
                 "content_security_policy must be a non-empty header value",
             ));
         }
-        self.i18n.validate()?;
         self.assets.validate()
     }
 }

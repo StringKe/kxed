@@ -120,7 +120,7 @@ pub(crate) async fn receive(mut form: Multipart) -> Result<Json<Received>, AppEr
 Create `src/greeting.rs`:
 
 ```rust
-use kxed::plugins::i18n::{MessageArg, RequestLocale};
+use kxed::plugins::i18n::{MessageArg, RequestLanguage};
 use kxed::prelude::*;
 
 #[derive(Serialize)]
@@ -130,10 +130,10 @@ pub(crate) struct Greeting {
 }
 
 /// The message comes from the language negotiated for the request, and `name` is interpolated by Fluent.
-pub(crate) async fn greet(locale: RequestLocale, Path(name): Path<String>) -> Json<Greeting> {
-    let text = locale.t_with("greeting", &[("name", MessageArg::from(name))]);
+pub(crate) async fn greet(language: RequestLanguage, Path(name): Path<String>) -> Json<Greeting> {
+    let text = language.t_with("greeting", &[("name", MessageArg::from(name))]);
     Json(Greeting {
-        locale: locale.locale().to_string(),
+        locale: language.locale().to_string(),
         text,
     })
 }
@@ -147,6 +147,12 @@ Create `config/static_files.toml`:
 [[mounts]]
 route = "/assets"
 dir = "public"
+```
+
+The negotiable languages go in `i18n.supported`, which Livecell pages read as well. Create `config/i18n.toml`:
+
+```toml
+supported = ["en", "zh-CN"]
 ```
 
 Create `public/app.css`:
@@ -272,11 +278,11 @@ Files are read on the Tokio blocking thread pool. After shutdown `#[kxed::main]`
 
 Localized messages for plain HTTP and JSON handlers use the facade feature `i18n` and need no Livecell. At startup `I18nPlugin` reads the Fluent directories `<language>/*.ftl` under `i18n.dir` (default `locales`), and a missing directory, an FTL error or a negotiable language without a directory fails startup.
 
-The handler parameter `RequestLocale` negotiates the language from the `kxed_locale` cookie and then `Accept-Language`, trying `Accept-Language` from the highest q value down and falling back to `i18n.default_locale` (default `en`) when none is negotiable; when an account stores a language preference, `prefer(Some(tag))` renegotiates, with the preference after the cookie and before the header. With `i18n.supported` empty, every subdirectory of `locales/` is a negotiable language, and the default language `en` must have a directory too.
+The handler parameter `RequestLanguage` negotiates the language within `i18n.supported` (default `["en"]`) from the `kxed_locale` cookie and then `Accept-Language`, trying `Accept-Language` from the highest q value down and falling back to `i18n.default_locale` (default `en`) when none is negotiable; when an account stores a language preference, `prefer(Some(tag))` renegotiates, with the preference after the cookie and before the header. `i18n.supported` must include the default language and every language in it needs a directory; Livecell pages read the same list, so one request gets the same language on pages and in the API.
 
 A missing key falls back to the default language and then to `en`; when none has it the key itself is returned and counted in `kxed_i18n_missing_total` on `/metrics`. The top-level `error` code of error responses does not change with the language and clients branch on it; only `message` is localized, see the i18n row of [SPEC section 1.1](../../SPEC.md#11-能力边界).
 
-When the user switches languages in the interface, write the `kxed_locale` cookie with `RequestLocale::switch_cookie`; the complete example is `POST /locale` in [examples/http-features](../../../examples/http-features/README.md), and the configuration keys are in [`plugins/i18n/README.md`](../../../plugins/i18n/README.md).
+When the user switches languages in the interface, write the `kxed_locale` cookie with `RequestLanguage::switch_cookie`; the complete example is `POST /locale` in [examples/http-features](../../../examples/http-features/README.md), and the configuration keys are in [`plugins/i18n/README.md`](../../../plugins/i18n/README.md).
 
 With `validate` also enabled, the field errors of `Valid<..>` are rendered in the negotiated language: the field-specific `validation-<rule>--<field>` is tried first, then `validation-<rule>` (the underscores of the rule code become hyphens, for example `validation-length-min`); `$field` first looks up the display name `field-<field>`, for example `field-email = Email`. See [HTTP routes](02-http.md#routes-and-errors) and [validation messages](../../../plugins/i18n/README.md#校验文案). Livecell pages use the same negotiation and fallback rules, see [`LIVECELL.md`](../../LIVECELL.md#界面语言).
 

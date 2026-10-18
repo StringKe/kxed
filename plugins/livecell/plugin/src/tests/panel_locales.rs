@@ -1,4 +1,4 @@
-//! Fly 界面语言只由 `livecell.i18n.*` 声明：`with_messages` 交入的目录提供文案，默认语言与可协商集合取自配置。
+//! Fly 界面语言只由 `i18n.default_locale` 与 `i18n.supported` 声明：`with_messages` 交入的目录提供文案，默认语言与可协商集合取自配置。
 
 use crate::{LivecellPlugin, LivecellRuntime};
 use axum::Router;
@@ -22,8 +22,8 @@ async fn boot(
     let runtime = livecell.runtime();
     let running = PluginHarness::new()
         .config_override("livecell.forward.enabled", json!("false"))
-        .config_override("livecell.i18n.default_locale", json!(default_locale))
-        .config_override("livecell.i18n.supported", json!(supported))
+        .config_override("i18n.default_locale", json!(default_locale))
+        .config_override("i18n.supported", json!(supported))
         .plugin(livecell)
         .boot_http(Router::new(), None)
         .await
@@ -63,7 +63,7 @@ async fn the_application_messages_reach_the_runtime_through_one_call() {
     let runtime = livecell.runtime();
     let mut running = PluginHarness::new()
         .config_override("livecell.forward.enabled", json!("false"))
-        .config_override("livecell.i18n.supported", json!(["en", "zh-CN"]))
+        .config_override("i18n.supported", json!(["en", "zh-CN"]))
         .plugin(livecell)
         .boot_http(Router::new(), None)
         .await

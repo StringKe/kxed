@@ -101,7 +101,7 @@ struct PruneNotes;
 impl NormalTask for PruneNotes {
     async fn run(self, ctx: &TaskCtx) -> Result<(), AppErr> {
         let cutoff = audit::now() - chrono::Duration::days(30);
-        audit::force_delete::<note::Entity>(&*ctx.db()?, note::Column::DeletedAt.lt(cutoff)).await?;
+        audit::force_delete::<note::Entity>(&ctx.db()?, note::Column::DeletedAt.lt(cutoff)).await?;
         Ok(())
     }
 }

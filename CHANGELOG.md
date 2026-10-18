@@ -8,6 +8,8 @@
 
 - SDUI 表格列的汇总闭包变体 `summarize_using(text)` 改名 `summarize_with(text)`，与 `options_with` 同一后缀；`_using` 只留给没有同名裸操作的闭包声明，`code-shape` 拦住同一个 impl 里并存的 `x` 与 `x_using`。见 [sdui-summarize-with](docs/UPGRADING.md#sdui-summarize-with)。
 - `ResidentMetricsSnapshot::deactivate_panic` 改名 `deactivate_panic_total`，与它读的计数器 `kxed_resident_deactivate_panic_total` 同名，取值不变。见 [resident-deactivate-panic-total](docs/UPGRADING.md#resident-deactivate-panic-total)。
+- 请求语言只有一个 handler 参数与一份语言清单：I18nPlugin 的 `RequestLocale` 改名 `RequestLanguage`，Livecell 的同名参数改为再导出它，同一个类型带 `t`、`t_with`、`prefer`、`switch_cookie` 并实现 `PageLanguage`；`livecell.i18n.*` 与 `LivecellI18nConfig` 删除，`I18nPlugin` 与 `LivecellPlugin` 都读 `i18n.default_locale` 与 `i18n.supported`；`i18n.supported` 缺省改为 `["en"]`，不再用空列表表示目录里的全部语言；facade feature `livecell` 隐含 `i18n`。见 [request-language](docs/UPGRADING.md#request-language)。
+- Fly 参考账户 service 的密码运算并发缺省改为可用核数（1 到 8），新增 `SeaOrmAccountService::with_password_concurrency`；构造与 `with_password_params` 不再在 async 线程里同步算占位哈希，`with_password_params` 改为返回 `Self`。见 [fly-password-concurrency](docs/UPGRADING.md#fly-password-concurrency)。
 - 登录后回原页由认证层自动记录：本 guard 未登录的浏览器 GET 登录页时存下 `return_to`，`AuthSessions::remember_intended` 删除；账户路由用新增的 `with_account_routes` 与登录页一起登记一次，`take_intended(&session, account_routes)` 改为 `take_intended(&session)`；Fly 登录页不再自己记原地址。见 [login-page-auto-intended](docs/UPGRADING.md#login-page-auto-intended)。
 - Livecell runtime 自建的提示文案收成一种写法：`Layout::document` 按 page locale 从 engine 内置目录（en 与 zh-CN）把 page 失效、离开守卫、提交超限、命令失败与仍在等待五组文案写到 page root，属性 `data-livecell-<组>-<项>` 与 FTL key `livecell-<组>-<项>` 同名，runtime 缺省改为英文；`Layout::expired_notice` 删除，`data-livecell-failed-*` 改为 `data-livecell-command-failed-*`，通知 id 改为 `lc-livecell-command-failed`，离开守卫的说明改写 `data-livecell-guard-message`、对话框 id 改为 `lc-livecell-guard`，Fly 删掉随之重复的目录 key。见 [livecell-runtime-notice-copy](docs/UPGRADING.md#livecell-runtime-notice-copy)。
 - Livecell 离开未保存表单的确认不再借用 `guard` 一词，`guard` 只指认证 guard：文案组 `guard` 改名 `leave`（`data-livecell-leave-*`、FTL key `livecell-leave-*`），表单开关 `data-livecell-guard-leave` 改为 `data-livecell-confirm-leave`，未保存状态 `data-livecell-guard-active` 改为 `data-kxed-unsaved`，对话框 id `lc-livecell-guard` 改为 `lc-livecell-leave`。见 [livecell-leave-names](docs/UPGRADING.md#livecell-leave-names)。
@@ -431,6 +433,10 @@
 - SDUI `PinInput` 每格的读屏文案改为带 `$index` 与 `$length` 参数的目录条目 `sdui-pin-cell`，`cell_label` 改为接收 `Fn(usize, usize) -> String`；SDUI 目录里 `sdui-notification-close`、`sdui-list-forbidden`、`sdui-table-forbidden` 三条的 `=` 后补上空格。见 [sdui-pin-cell-label](docs/UPGRADING.md#sdui-pin-cell-label)。
 
 ### 新增
+
+- 具名连接的重放事务与缺省连接同形：新增 `ctx.transaction_of(name, attempts, work)`，不再写 `kxed_plugin_seaorm::transaction(&*ctx.db_of(name)?, ..)`；新增 trait `AsConnection`（`DatabaseConnection`、`DatabaseTransaction` 与它们的 `Arc`），`audit::soft_delete`、`restore`、`force_delete` 改收 `&impl AsConnection`，`&ctx.db()?` 直接传入；auth 的 `TwoFactorAccounts` 对 `Arc<T>` 也成立，`pending.verify(&ctx.fly_two_factor()?, code)` 不必写 `&*`。见 [事务与冲突重试](plugins/seaorm/README.md#事务与冲突重试)。
+
+- 对象存储分片上传有了与读侧对称的写缓冲额度：新配置键 `object_store.write_buffer_bytes`（缺省 256 MiB，范围 1 MiB 到 4 GiB，越界时预检与启动同样失败）与 `ObjectStorePlugin::with_write_buffer_bytes`，plugin 发布的句柄上全部 `ObjectWriter` 与 `FilePart::store` 的缓冲与在途字节合计不超过它；`write` 在 `timeout` 内等不到额度时返回 `ObjectStoreError::Busy`（503 `object_store_busy`），单个上传占的额度以整个额度为上限。见 [分段读写](plugins/object-store/README.md#分段读写)。
 
 - auth 的 `AppCtxAuth` 新增 `ctx.default_guard()`，返回 `auth.default_guard`：Task、Cron、durable 订阅与命令里只有账户 id 时用它拼 `Uid::of` 或 `Recipient::user_of`，不写死 guard 名。通知教程改用它，并补了 `TestApp` 自动化测试与邮件通道的指向。见 [通知教程](docs/guide/17-notifications.md)。
 - notify 新增命令 `notify recipient update --guard <name>` 与 `NotifyStore::update_legacy_recipients(&guard, max_rows)`（结果 `RecipientUpdate`）：把站内信、outbox 与死信里连接 uid 带 guard 之前写下的用户行改写成 `<guard>:<subject>`，改写过的行不再匹配，可在滚动发布后重跑；还没改写的旧 outbox 行照旧按裸 subject 推送。见 [Notify README 的命令](plugins/notify/README.md#命令)。

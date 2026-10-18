@@ -9,12 +9,17 @@ use tempfile::TempDir;
 /// `<root>/locales/<locale>/main.ftl`，根目录本身放目录树之外的文件。
 pub struct Fixture {
     pub root: TempDir,
+    locales: Vec<String>,
 }
 
 impl Fixture {
     pub fn new(catalogs: &[(&str, &str)]) -> Self {
         let root = tempfile::tempdir().unwrap();
-        let fixture = Self { root };
+        let locales = catalogs
+            .iter()
+            .map(|(locale, _)| locale.to_string())
+            .collect();
+        let fixture = Self { root, locales };
         for (locale, source) in catalogs {
             let dir = fixture.dir().join(locale);
             std::fs::create_dir_all(&dir).unwrap();
@@ -41,8 +46,9 @@ impl Fixture {
         self.root.path().join("locales")
     }
 
+    /// `i18n.supported` 列出建了目录的全部语言。
     pub fn harness(&self) -> PluginHarness {
-        harness_for(&self.dir())
+        harness_for(&self.dir()).config_override("i18n.supported", self.locales.clone())
     }
 }
 

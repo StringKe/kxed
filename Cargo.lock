@@ -3313,6 +3313,7 @@ dependencies = [
  "kxed-livecell-sdui",
  "kxed-plugin-auth",
  "kxed-plugin-authz",
+ "kxed-plugin-i18n",
  "kxed-plugin-object-store",
  "kxed-plugin-seaorm",
  "kxed-plugin-security",

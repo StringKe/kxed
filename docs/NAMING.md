@@ -71,7 +71,7 @@
 | 层 | 名字 | 查哪里 |
 | --- | --- | --- |
 | 目录 | `kxed-i18n` 的 `I18n::t`、`Catalog::message` | 按给定的 `Locale` 查一份目录，不属于页面语言 |
-| 应用文案 | Livecell 的 `ctx.t`、`ClosureCtx::t`、`Text::resolve(page)` 与底层的自由函数 `app_text`；I18nPlugin 的 `RequestLocale::t` | 只查应用目录，沿目录的回退链，查不到时是 key |
+| 应用文案 | Livecell 的 `ctx.t`、`ClosureCtx::t`、`Text::resolve(page)` 与底层的自由函数 `app_text`；handler 参数的 `RequestLanguage::t` | 只查应用目录，沿目录的回退链，查不到时是 key |
 | 组件库内置文案 | `Builtin::text(page, key)`、`BuiltinMessage::text(page)`、按 page 延迟解析的 `Builtin::label(key)` 与底层的自由函数 `builtin_text` | 先查应用目录里 page locale 这一种语言的同名 key，再查内置目录 |
 
 `t` 与 `text` 是取一条文案的动词，`resolve` 只用于把已经声明好的文案值（`Text`、`NoticeCopy`）落到一种语言，`label` 只用于组件标签这种 render 时才解析的 `Closure<String>`；带插值参数的同名变体写 `<动词>_with`，见下一条。

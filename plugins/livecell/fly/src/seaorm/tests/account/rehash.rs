@@ -20,8 +20,7 @@ pub(super) async fn a_login_upgrades_a_hash_with_old_parameters(db: &DatabaseCon
     )
     .await
     .unwrap()
-    .with_password_params(PasswordParams::new(16, 1, 1, None).unwrap())
-    .unwrap();
+    .with_password_params(PasswordParams::new(16, 1, 1, None).unwrap());
     let before = stored_hash(db, fixture.alice).await;
     assert!(
         before.starts_with("$argon2id$v=19$m=8,t=1,p=1$"),

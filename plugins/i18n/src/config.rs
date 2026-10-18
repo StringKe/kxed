@@ -4,19 +4,20 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use std::path::PathBuf;
 
+/// `i18n.*`：请求语言的唯一一份协商设置，`I18nPlugin` 与 `LivecellPlugin` 都读它，`dir` 只归 `I18nPlugin`。
+/// 不登记 owner：只注册 `LivecellPlugin` 的应用也读这一段，不能按缺了 `I18nPlugin` 拒绝启动。
 #[derive(Clone, Debug, Deserialize)]
 pub struct I18nConfig {
     /// `<dir>/<locale>/*.ftl`；相对路径按进程工作目录解析。
     pub dir: PathBuf,
     pub default_locale: String,
-    /// 可协商的语言，列表或环境变量里的逗号分隔文本（`en,zh-CN`）；为空时取 `dir` 下的全部语言。
+    /// 可协商的语言，列表或环境变量里的逗号分隔文本（`en,zh-CN`），必须非空并包含默认语言。
     #[serde(deserialize_with = "list_or_text")]
     pub supported: Vec<String>,
 }
 
 kxed_core::config_section!(
     I18nConfig,
-    plugins = [crate::I18nPlugin],
     cluster_consistent = ["dir", "default_locale", "supported"]
 );
 
@@ -24,7 +25,7 @@ impl ConfigSection for I18nConfig {
     const NAMESPACE: &'static str = "i18n";
 
     fn defaults() -> Value {
-        json!({ "dir": "locales", "default_locale": "en", "supported": [] })
+        json!({ "dir": "locales", "default_locale": "en", "supported": ["en"] })
     }
 
     fn validate(&self) -> Result<(), ConfigError> {
@@ -36,7 +37,7 @@ impl ConfigSection for I18nConfig {
 }
 
 impl I18nConfig {
-    /// 解析后的默认语言与显式集合，按规范写法去重；集合为空表示取目录里的全部语言。
+    /// 解析后的默认语言与可协商集合，按规范写法去重；集合必须包含默认语言。
     pub fn locales(&self) -> Result<(Locale, Vec<Locale>), ConfigError> {
         let parse = |field: &str, tag: &str| {
             Locale::parse(tag).map_err(|_| {
@@ -51,7 +52,7 @@ impl I18nConfig {
                 supported.push(locale);
             }
         }
-        if !supported.is_empty() && !supported.contains(&default) {
+        if !supported.contains(&default) {
             return Err(section_error(format!(
                 "default_locale {default} must be listed in supported"
             )));

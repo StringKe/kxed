@@ -60,8 +60,7 @@ impl Fixture {
     /// 应用文案经 `with_messages` 交入，`supported` 是可协商的语言。
     pub async fn localized_with(messages: &Builtin, supported: &[&str]) -> Self {
         let livecell = LivecellPlugin::new().with_messages(messages).unwrap();
-        let harness =
-            PluginHarness::new().config_override("livecell.i18n.supported", json!(supported));
+        let harness = PluginHarness::new().config_override("i18n.supported", json!(supported));
         let store = Arc::new(MemoryAuthStore::new(256).unwrap());
         Self::assemble(store, livecell, harness).await
     }

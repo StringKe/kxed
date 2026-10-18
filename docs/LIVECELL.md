@@ -184,7 +184,9 @@ Modal、Drawer 与通知要同时动遮罩和面板，或要按书写方向换�
 
 ### 界面语言
 
-界面文案用 Fluent（FTL）目录书写。`Locale`、`Catalog`、协商与回退由 [`kxed-i18n`](../plugins/i18n/catalog/README.md) 实现，`kxed_livecell::i18n` 再导出同一批类型，普通 HTTP 的 i18n plugin 用的也是它。`Catalog::builder().add_ftl(locale, source)` 逐份加入（`add_sources(&[(locale, source)])` 一次加入一张源表），语法错误或重复定义让构建失败，不带残缺目录启动；只有 `override_sources(&[(locale, source)])` 让后加入的条目替换同一语言里已有的同名 key。不开 `sdui` 的应用经 `LivecellPlugin::with_catalog(catalog)` 把目录交给 runtime；开了 `sdui` 的 plugin 不接线也装组件库内置的 `en` 与 `zh-CN`，有应用文案时写 `with_messages(&MESSAGES)`，同一份应用 `Builtin` 连同组件库内置文案一次装入，应用条目替换同名内置条目，写法见 [SDUI 界面语言](SDUI.md#界面语言)。`livecell.i18n.default_locale`（默认 `en`）与 `livecell.i18n.supported`（默认 `["en"]`，环境变量可写逗号分隔文本）给出默认语言与可协商集合。集合必须包含默认语言，集合里每种语言都必须在目录里，否则 build 失败，报错写明补齐的接线；`LivecellPlugin::check_config` 用同一个 `kxed_livecell::i18n::check_setup` 判定，注册了实例时 `config check` 预检同样失败。
+界面文案用 Fluent（FTL）目录书写。`Locale`、`Catalog`、协商与回退由 [`kxed-i18n`](../plugins/i18n/catalog/README.md) 实现，`kxed_livecell::i18n` 再导出同一批类型，普通 HTTP 的 i18n plugin 用的也是它。`Catalog::builder().add_ftl(locale, source)` 逐份加入（`add_sources(&[(locale, source)])` 一次加入一张源表），语法错误或重复定义让构建失败，不带残缺目录启动；只有 `override_sources(&[(locale, source)])` 让后加入的条目替换同一语言里已有的同名 key。不开 `sdui` 的应用经 `LivecellPlugin::with_catalog(catalog)` 把目录交给 runtime；开了 `sdui` 的 plugin 不接线也装组件库内置的 `en` 与 `zh-CN`，有应用文案时写 `with_messages(&MESSAGES)`，同一份应用 `Builtin` 连同组件库内置文案一次装入，应用条目替换同名内置条目，写法见 [SDUI 界面语言](SDUI.md#界面语言)。
+
+`i18n.default_locale`（默认 `en`）与 `i18n.supported`（默认 `["en"]`，环境变量可写逗号分隔文本）给出默认语言与可协商集合，这是应用里唯一的一份语言清单，`I18nPlugin` 读的也是它（`I18nConfig`，见 [kxed-plugin-i18n](../plugins/i18n/README.md#配置)）。集合必须包含默认语言，集合里每种语言都必须在目录里，否则 build 失败，报错写明补齐的接线；`LivecellPlugin::check_config` 用同一个 `kxed_livecell::i18n::check_setup` 判定，注册了实例时 `config check` 预检同样失败。
 
 首屏与重挂各自按请求协商一次 locale，结果随 page 保存。协商顺序：
 
@@ -198,7 +200,7 @@ Modal、Drawer 与通知要同时动遮罩和面板，或要按书写方向换�
 
 render 用 `RenderCtx::t(key)` 与 `t_with(key, args)` 同步取文案。page 的语言与应用目录由 trait `kxed_livecell::PageLanguage` 给出：`RenderCtx`、`MountCtx`、`EventCtx` 与 `QueryCtx` 都实现它（`locale()` 与 `catalog()`，`catalog()` 都返回 `Option<&Catalog>`），取文案的方法都只收 `&impl PageLanguage`，直接把 ctx 传进去。ctx 之外只有一种值 `Language`：`title`、`heading` 这类没有 ctx 的同步方法要取文案时，组件在 mount 里存一份 `MountCtx::language()`；页面之外的入口见下文[页面之外的界面语言](#页面之外的界面语言)。测试与不需要应用目录的地方写 `Language::from(locale)` 或 `Language::parse(tag)?`，`Language::default()` 是不带应用目录的英文。组件声明期就要给出的文案写 `Text::msg(key)`，render 时按 page 的 locale 解析；普通字符串原样输出。
 
-`ctx.t`、`Text::resolve` 与 `kxed_livecell::i18n::app_text` 只查应用目录，组件库内置 key 按下文[内置提示的文案](#内置提示的文案)的顺序取。查不到的 key 依次查 `livecell.i18n.default_locale` 与 `en` 的目录，都没有时原样返回 key，同时计入 `kxed_livecell_i18n_missing_total{locale}`，每种语言第一次缺 key 时写一条 target 为 `kxed::i18n` 的 warn；规则与普通 HTTP 相同，见 [kxed-i18n 的回退规则](../plugins/i18n/catalog/README.md#回退规则)。
+`ctx.t`、`Text::resolve` 与 `kxed_livecell::i18n::app_text` 只查应用目录，组件库内置 key 按下文[内置提示的文案](#内置提示的文案)的顺序取。查不到的 key 依次查 `i18n.default_locale` 与 `en` 的目录，都没有时原样返回 key，同时计入 `kxed_livecell_i18n_missing_total{locale}`，每种语言第一次缺 key 时写一条 target 为 `kxed::i18n` 的 warn；规则与普通 HTTP 相同，见 [kxed-i18n 的回退规则](../plugins/i18n/catalog/README.md#回退规则)。
 
 `POST {endpoint}/locale` 接收 `{"locale": "zh-CN"}`，只接受集合里的语言，否则回 422；请求体不是合法 JSON 时回 400 `invalid_json`，与 kxed 其他 `Json` 提取器同一形状；成功时写 `kxed_locale` cookie（`HttpOnly`、`SameSite=Lax`、一年有效，与 `kxed_livecell::i18n::locale_set_cookie` 同一写法），响应体的 `remount` 告诉浏览器原地重挂（recovery 开启）还是整页重新加载，`notices` 是新语言下[内置提示的文案](#内置提示的文案)（键为 `<组>-<项>`），原地重挂成功后浏览器把它写回 page root，与 `<html lang>` 一起换成新语言。浏览器侧入口是 `$kxed.setLocale(tag)`。SDUI 与 Fly 的内置文案与切换控件见 [SDUI 界面语言](SDUI.md#界面语言)。
 
@@ -208,7 +210,7 @@ API handler、宿主自己的 HTTP 页面、Task 与运维命令不经过 mount�
 
 | 入口 | 写法 |
 |---|---|
-| HTTP handler | handler 参数 `RequestLanguage`（`kxed::plugins::livecell::RequestLanguage`）：按上表的 cookie 与 `Accept-Language` 在 `livecell.i18n.supported` 里协商，它实现 `PageLanguage`，取文案时直接传 `&language`；没有安装 `LivecellPlugin` 时 500、code `state_not_registered` |
+| HTTP handler | handler 参数 `RequestLanguage`（`kxed::plugins::livecell::RequestLanguage`，与 `kxed::plugins::i18n::RequestLanguage` 是同一个类型）：按上表的 cookie 与 `Accept-Language` 在 `i18n.supported` 里协商，它实现 `PageLanguage`，取文案时直接传 `&language`；没有注册 `I18nPlugin` 时带页面的应用目录；`LivecellPlugin` 与 `I18nPlugin` 都没有注册时 500、code `state_not_registered` |
 | Task、命令与已知语言标签的入口 | `ctx.livecell()?.language(locale)`：`locale` 是提交时记下的标签解析出的 `Locale`，不在可协商集合里时与 mount 一样回到默认语言 |
 | HTTP handler 要可信 viewer | handler 参数 `RequestViewer`（`kxed::plugins::livecell::RequestViewer`）：与首屏同一规则，按 `auth.guard_paths` 取路径所属 guard 的身份，带 guard、subject、租户与认证记录，没有身份时是带 guard 的匿名 viewer；`&viewer` 直接传给要 `&Viewer` 的 service；认证存储不可用时 503 `authentication_unavailable` |
 
@@ -221,7 +223,7 @@ async fn import(viewer: RequestViewer, language: RequestLanguage, Json(data): Js
 }
 ```
 
-协商规则由 `LivecellRuntime::negotiate_locale(LocaleInputs { cookie, viewer, accept_language })` 给出，`RequestLanguage` 与首屏都调用它；应用自己保存了账户语言时，把它作为 `viewer` 传入再交给 `runtime.language(..)`，顺序是 cookie、账户语言、`Accept-Language`。I18nPlugin 的 `RequestLocale` 按另一份清单 `i18n.supported` 与 `i18n.dir` 下的目录协商，管普通 JSON handler 的文案；同一个应用两者都用时把两份清单写成同一组语言，两边对同一个请求才会选出同一种语言，见 [kxed-plugin-i18n](../plugins/i18n/README.md)。
+首屏按 `LivecellRuntime::negotiate_locale(LocaleInputs { cookie, viewer, accept_language })` 协商，`RequestLanguage` 在同一份 `i18n.default_locale` 与 `i18n.supported` 上用同一个协商函数，两者对同一个请求得到同一种语言；应用自己保存了账户语言时，handler 写 `language.prefer(Some(tag))`，Task 把它作为 `viewer` 传入再交给 `runtime.language(..)`，顺序是 cookie、账户语言、`Accept-Language`。同时注册 `I18nPlugin` 时 `RequestLanguage` 取 `i18n.dir` 的目录，`MESSAGES.text(&language, key)` 这类先查应用目录、再查 `Builtin` 的写法仍取到页面文案，见 [kxed-plugin-i18n](../plugins/i18n/README.md#配置)。
 
 ### 内置提示的文案
 

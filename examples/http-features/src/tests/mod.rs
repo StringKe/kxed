@@ -12,6 +12,7 @@ async fn start(overrides: &[(&str, Value)]) -> Running {
     let templates = concat!(env!("CARGO_MANIFEST_DIR"), "/templates");
     for (path, value) in [
         ("i18n.dir", json!(locales)),
+        ("i18n.supported", json!(["en", "zh-CN"])),
         ("templates.dir", json!(templates)),
         ("server.http.h2.enabled", json!(true)),
         ("server.http.h2.h2c", json!(true)),

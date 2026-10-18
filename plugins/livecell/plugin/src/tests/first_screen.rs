@@ -95,7 +95,7 @@ async fn open_denied_with(
     livecell.runtime().page("/denied", || Denied).unwrap();
     let mut running = PluginHarness::new()
         .config_override("livecell.forward.enabled", json!("false"))
-        .config_override("livecell.i18n.supported", json!(supported))
+        .config_override("i18n.supported", json!(supported))
         .plugin(livecell)
         .boot_http(Router::new(), None)
         .await

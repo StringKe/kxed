@@ -1,9 +1,10 @@
 use super::stamp::Stamped;
 use super::Audited;
+use crate::AsConnection;
 use sea_orm::sea_query::{Expr, IntoCondition};
 use sea_orm::{
-    ActiveModelTrait, ColumnTrait, ConnectionTrait, DbErr, DeleteResult, EntityTrait, IdenStatic,
-    InsertMany, QueryFilter, QueryTrait, Select, UpdateMany, UpdateResult, Value,
+    ActiveModelTrait, ColumnTrait, DbErr, DeleteResult, EntityTrait, IdenStatic, InsertMany,
+    QueryFilter, QueryTrait, Select, UpdateMany, UpdateResult, Value,
 };
 
 /// `insert_many` 不经过 `ActiveModelBehavior`，逐个按 insert 规则盖章后再交给 SeaORM。
@@ -49,8 +50,9 @@ pub fn update_many_stamped<E: Audited>(update: UpdateMany<E>) -> Result<UpdateMa
 }
 
 /// 只命中未删除的行，同一语句写 updated_* 与 deleted_*，重复删除不改写第一次的删除者。
+/// `db` 收连接池、事务或它们的 `Arc`（`&ctx.db()?`、事务闭包里的 `&txn`），见 [`AsConnection`]。
 pub async fn soft_delete<E: Audited>(
-    db: &impl ConnectionTrait,
+    db: &impl AsConnection,
     condition: impl IntoCondition,
 ) -> Result<UpdateResult, DbErr> {
     let stamp = Stamped::current::<E>()?;
@@ -59,13 +61,13 @@ pub async fn soft_delete<E: Audited>(
     assign(update, columns.deleted(), stamp.values())
         .filter(condition)
         .filter(columns.deleted_at.is_null())
-        .exec(db)
+        .exec(db.as_connection())
         .await
 }
 
 /// 只命中已软删除的行，清空 deleted_* 并写 updated_*。
 pub async fn restore<E: Audited>(
-    db: &impl ConnectionTrait,
+    db: &impl AsConnection,
     condition: impl IntoCondition,
 ) -> Result<UpdateResult, DbErr> {
     let stamp = Stamped::current::<E>()?;
@@ -74,16 +76,19 @@ pub async fn restore<E: Audited>(
     assign(update, columns.deleted(), stamp.nulls())
         .filter(condition)
         .filter(columns.deleted_at.is_not_null())
-        .exec(db)
+        .exec(db.as_connection())
         .await
 }
 
 /// 物理删除，不区分行是否已软删除。
 pub async fn force_delete<E: Audited>(
-    db: &impl ConnectionTrait,
+    db: &impl AsConnection,
     condition: impl IntoCondition,
 ) -> Result<DeleteResult, DbErr> {
-    E::delete_many().filter(condition).exec(db).await
+    E::delete_many()
+        .filter(condition)
+        .exec(db.as_connection())
+        .await
 }
 
 pub fn find_visible<E: Audited>() -> Select<E> {

@@ -8,19 +8,19 @@ use axum::http::Request;
 use axum::routing::get;
 use axum::Router;
 use http_body_util::BodyExt;
-use kxed_plugin_i18n::{I18nPlugin, MessageArg, RequestLocale};
+use kxed_plugin_i18n::{I18nPlugin, MessageArg, RequestLanguage};
 use tower::ServiceExt;
 
-async fn current(locale: RequestLocale) -> String {
+async fn current(locale: RequestLanguage) -> String {
     format!("{} {}", locale.locale(), locale.t("greeting"))
 }
 
-async fn preferred(locale: RequestLocale, Path(tag): Path<String>) -> String {
+async fn preferred(locale: RequestLanguage, Path(tag): Path<String>) -> String {
     let locale = locale.prefer(Some(tag.as_str()));
     format!("{} {}", locale.locale(), locale.t("greeting"))
 }
 
-async fn items(locale: RequestLocale, Path(count): Path<i64>) -> String {
+async fn items(locale: RequestLanguage, Path(count): Path<i64>) -> String {
     locale.t_with("items", &[("count", MessageArg::from(count))])
 }
 

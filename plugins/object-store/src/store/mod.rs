@@ -13,11 +13,11 @@ pub use error::ObjectStoreError;
 pub use range::fuzz_entry;
 pub use transfer::{ObjectReader, ObjectWriter};
 
-use crate::settings::DEFAULT_READ_BUFFER_BYTES;
+use crate::settings::DEFAULT_BUFFER_BYTES;
 use crate::LocalStoreConfig;
 #[cfg(feature = "s3")]
 use crate::S3Config;
-use budget::ReadBudget;
+use budget::BufferBudget;
 use bytes::Bytes;
 use futures_util::TryStreamExt;
 #[cfg(feature = "s3")]
@@ -49,7 +49,8 @@ pub struct ObjectStoreClient {
     sorted_listing: bool,
     /// 本机目录的绝对根目录：`list` 自己按 key 字典序遍历它，`LocalFileSystem` 的列举无序。
     local_root: Option<PathBuf>,
-    read_budget: ReadBudget,
+    read_budget: BufferBudget,
+    write_budget: BufferBudget,
 }
 
 /// [`ObjectStoreClient::list`] 的一页，与 Task 死信分页同形：`objects` 按 key 字典序，
@@ -81,7 +82,8 @@ impl ObjectStoreClient {
             process_local: false,
             sorted_listing: false,
             local_root: None,
-            read_budget: ReadBudget::new(DEFAULT_READ_BUFFER_BYTES),
+            read_budget: BufferBudget::new(DEFAULT_BUFFER_BYTES),
+            write_budget: BufferBudget::new(DEFAULT_BUFFER_BYTES),
         }
     }
 
@@ -157,7 +159,8 @@ impl ObjectStoreClient {
             process_local: false,
             sorted_listing: true,
             local_root: None,
-            read_budget: ReadBudget::new(DEFAULT_READ_BUFFER_BYTES),
+            read_budget: BufferBudget::new(DEFAULT_BUFFER_BYTES),
+            write_budget: BufferBudget::new(DEFAULT_BUFFER_BYTES),
         })
     }
 
@@ -175,8 +178,9 @@ impl ObjectStoreClient {
 
     /// 只在 plugin 发布句柄之前调用：换额度会让此后的克隆与已有克隆各占一份。
     #[must_use]
-    pub(crate) fn with_read_buffer_bytes(mut self, bytes: u64) -> Self {
-        self.read_budget = ReadBudget::new(bytes);
+    pub(crate) fn with_buffer_bytes(mut self, read: u64, write: u64) -> Self {
+        self.read_budget = BufferBudget::new(read);
+        self.write_budget = BufferBudget::new(write);
         self
     }
 
@@ -296,7 +300,7 @@ impl ObjectStoreClient {
         Ok(ObjectReader::new(self.clone(), meta))
     }
 
-    /// 分片上传：内容按段并发上传，[`ObjectWriter::finish`] 之后对象才可见。
+    /// 分片上传：内容按段并发上传，[`ObjectWriter::finish`] 之后对象才可见；缓冲与在途的分片占本句柄的写缓冲额度（`object_store.write_buffer_bytes` 或 [`ObjectStorePlugin::with_write_buffer_bytes`](crate::ObjectStorePlugin::with_write_buffer_bytes)）。
     pub async fn writer(&self, path: &Path) -> Result<ObjectWriter, ObjectStoreError> {
         let upload = self.bounded(self.store.put_multipart(path)).await?;
         Ok(ObjectWriter::new(self.clone(), upload))

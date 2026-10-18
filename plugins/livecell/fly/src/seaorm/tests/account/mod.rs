@@ -108,8 +108,7 @@ async fn fixture(db: &DatabaseConnection) -> Fixture {
     let accounts = SeaOrmAccountService::new(db.clone(), key, "kxed-fly-test")
         .await
         .unwrap()
-        .with_password_params(params)
-        .unwrap();
+        .with_password_params(params);
     for (id, name) in [("acme", "Acme Corp"), ("globex", "Globex Inc")] {
         accounts.create_tenant(id, name).await.unwrap();
     }

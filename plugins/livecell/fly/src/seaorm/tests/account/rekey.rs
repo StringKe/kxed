@@ -20,7 +20,6 @@ async fn service(db: &DatabaseConnection, key: TotpKey) -> SeaOrmAccountService 
         .await
         .unwrap()
         .with_password_params(params)
-        .unwrap()
 }
 
 async fn stored_secret(db: &DatabaseConnection, id: i64) -> Option<String> {

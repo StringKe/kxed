@@ -33,6 +33,7 @@ kxed-livecell-fly = { workspace = true, optional = true }
 kxed-plugin-session = { workspace = true, optional = true }
 kxed-plugin-auth = { workspace = true, optional = true }
 kxed-plugin-authz = { workspace = true, optional = true }
+kxed-plugin-i18n.workspace = true
 kxed-plugin-object-store = { workspace = true, optional = true }
 kxed-plugin-seaorm = { workspace = true, optional = true }
 kxed-plugin-security = { workspace = true, optional = true }

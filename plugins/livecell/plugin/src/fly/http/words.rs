@@ -1,5 +1,5 @@
 //! 账户页的文案。账户页是普通 HTTP 页面，登录前没有 Viewer：语言按 `kxed_locale` cookie 与 `Accept-Language`
-//! 在 `livecell.i18n.*` 的集合里协商；文案按 `builtin_text` 的顺序取：应用目录里这种语言的同名 key 优先，再取 Fly 内置目录。
+//! 在 `i18n.supported` 的集合里协商；文案按 `builtin_text` 的顺序取：应用目录里这种语言的同名 key 优先，再取 Fly 内置目录。
 
 use crate::fly::FlyAccounts;
 use axum::extract::FromRequestParts;

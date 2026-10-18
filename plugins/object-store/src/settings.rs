@@ -2,29 +2,31 @@ use kxed_core::{ConfigError, ConfigSection};
 use serde::Deserialize;
 use serde_json::{json, Value};
 
-/// 与 HttpClient 的 `max_in_flight_response_bytes` 缺省相同。
-pub(crate) const DEFAULT_READ_BUFFER_BYTES: u64 = 256 * 1024 * 1024;
-const MIN_READ_BUFFER_BYTES: u64 = 1024 * 1024;
-const MAX_READ_BUFFER_BYTES: u64 = 4 * 1024 * 1024 * 1024;
+/// 读写两份缓冲额度的缺省，与 HttpClient 的 `max_in_flight_response_bytes` 缺省相同。
+pub(crate) const DEFAULT_BUFFER_BYTES: u64 = 256 * 1024 * 1024;
+const MIN_BUFFER_BYTES: u64 = 1024 * 1024;
+const MAX_BUFFER_BYTES: u64 = 4 * 1024 * 1024 * 1024;
 
-/// 配置键与 [`ObjectStorePlugin::with_read_buffer_bytes`](crate::ObjectStorePlugin::with_read_buffer_bytes) 共用的范围。
-pub(crate) fn check_read_buffer_bytes(bytes: u64) -> Result<(), ConfigError> {
+/// `read_buffer_bytes` 与 `write_buffer_bytes` 的配置键与 `ObjectStorePlugin::with_*_buffer_bytes` 共用的范围。
+pub(crate) fn check_buffer_bytes(key: &'static str, bytes: u64) -> Result<(), ConfigError> {
     ConfigError::ensure_range(
         ObjectStoreConfig::NAMESPACE,
-        "read_buffer_bytes",
+        key,
         bytes,
-        MIN_READ_BUFFER_BYTES,
-        MAX_READ_BUFFER_BYTES,
+        MIN_BUFFER_BYTES,
+        MAX_BUFFER_BYTES,
     )
 }
 
 /// `object_store.*`：各后端共用的调优键。`ObjectStorePlugin` 的三个构造器都在 start 时把它应用到发布的句柄上，
-/// 代码里的 [`ObjectStorePlugin::with_read_buffer_bytes`](crate::ObjectStorePlugin::with_read_buffer_bytes) 覆盖它。
+/// 代码里的 [`ObjectStorePlugin::with_read_buffer_bytes`](crate::ObjectStorePlugin::with_read_buffer_bytes) 与 `with_write_buffer_bytes` 覆盖它。
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ObjectStoreConfig {
     /// 读进内存、尚未被调用方取走的段合计上限，属于 plugin 发布的那一个 `ObjectStoreClient` 句柄。
     pub read_buffer_bytes: u64,
+    /// 分片上传缓冲与在途的分片合计上限，同样属于发布的句柄。
+    pub write_buffer_bytes: u64,
     /// `object_store.s3` 与 `object_store.local` 各归自己的 section 校验，这里只接住整棵子树。
     #[serde(default, rename = "s3")]
     _s3: Value,
@@ -38,6 +40,7 @@ impl std::fmt::Debug for ObjectStoreConfig {
         formatter
             .debug_struct("ObjectStoreConfig")
             .field("read_buffer_bytes", &self.read_buffer_bytes)
+            .field("write_buffer_bytes", &self.write_buffer_bytes)
             .finish_non_exhaustive()
     }
 }
@@ -48,10 +51,14 @@ impl ConfigSection for ObjectStoreConfig {
     const NAMESPACE: &'static str = "object_store";
 
     fn defaults() -> Value {
-        json!({ "read_buffer_bytes": DEFAULT_READ_BUFFER_BYTES })
+        json!({
+            "read_buffer_bytes": DEFAULT_BUFFER_BYTES,
+            "write_buffer_bytes": DEFAULT_BUFFER_BYTES
+        })
     }
 
     fn validate(&self) -> Result<(), ConfigError> {
-        check_read_buffer_bytes(self.read_buffer_bytes)
+        check_buffer_bytes("read_buffer_bytes", self.read_buffer_bytes)?;
+        check_buffer_bytes("write_buffer_bytes", self.write_buffer_bytes)
     }
 }

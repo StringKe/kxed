@@ -7,7 +7,7 @@ use std::sync::LazyLock;
 pub const EN_FTL: &str = include_str!("en.ftl");
 pub const ZH_CN_FTL: &str = include_str!("zh-CN.ftl");
 
-/// 目录覆盖的语言要与 `config/livecell.toml` 的 `supported` 一致。
+/// 目录覆盖的语言要与 `config/i18n.toml` 的 `supported` 一致。
 pub static MESSAGES: LazyLock<Builtin> = LazyLock::new(|| {
     Builtin::new(&[("en", EN_FTL), ("zh-CN", ZH_CN_FTL)]).expect("fly-tenant catalogs parse")
 });

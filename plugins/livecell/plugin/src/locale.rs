@@ -1,58 +1,32 @@
 //! 请求侧的 locale 协商与切换 action。接入节点按 `kxed_locale` cookie 与 `Accept-Language`
 //! 协商，转发时把结果交给 owner，owner 只按本机可协商集合复核。
 
-use axum::extract::{FromRequestParts, State};
+use axum::extract::State;
 use axum::http::header::{ACCEPT_LANGUAGE, COOKIE, SET_COOKIE};
-use axum::http::request::Parts;
 use axum::http::{HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::post;
 use axum::Router;
-use kxed_core::{AppCtx, AppErr, Json};
+use kxed_core::plugin::{PluginResult, PluginRun};
+use kxed_core::Json;
 use kxed_livecell::i18n::{cookie_locale, locale_set_cookie};
-use kxed_livecell::{
-    Catalog, Language, LivecellRuntime, Locale, LocaleInputs, NoticeCopy, PageLanguage,
-};
+use kxed_livecell::{LivecellRuntime, Locale, LocaleInputs, NoticeCopy};
+use kxed_plugin_i18n::LanguageSetup;
 use std::sync::Arc;
 
-/// handler 参数：与 Livecell 页面同一协商出的界面语言，带应用目录，取文案时直接传 `&language`。
-/// 协商按 `kxed_locale` cookie 与 `Accept-Language` 在 `livecell.i18n.supported` 里进行；没有安装 `LivecellPlugin` 时 500、code `state_not_registered`。
-#[derive(Clone, Debug)]
-pub struct RequestLanguage(Language);
-
-impl RequestLanguage {
-    pub fn locale(&self) -> &Locale {
-        self.0.locale()
+/// 没有注册 `I18nPlugin` 时由页面目录补一份 `LanguageSetup`，handler 参数 `RequestLanguage` 因此与页面同一协商、同一目录；
+/// 注册了时沿用它的那一份，两边读的是同一组 `i18n.*`。
+pub(crate) fn provide_language_setup(ctx: &PluginRun, runtime: &LivecellRuntime) -> PluginResult {
+    if ctx.app_state().get::<LanguageSetup>().is_some() {
+        return Ok(());
     }
-
-    pub fn language(&self) -> &Language {
-        &self.0
-    }
-
-    pub fn into_language(self) -> Language {
-        self.0
-    }
-}
-
-impl PageLanguage for RequestLanguage {
-    fn locale(&self) -> &Locale {
-        self.0.locale()
-    }
-
-    fn catalog(&self) -> Option<&Catalog> {
-        self.0.catalog()
-    }
-}
-
-impl<S: Send + Sync> FromRequestParts<S> for RequestLanguage {
-    type Rejection = AppErr;
-
-    async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, Self::Rejection> {
-        let runtime = AppCtx::from_request_parts(parts, state)
-            .await?
-            .require_state::<LivecellRuntime>()?;
-        Ok(Self(runtime.language(negotiate(&runtime, &parts.headers))))
-    }
+    let catalog = runtime.language(runtime.default_locale()).shared_catalog();
+    let setup = LanguageSetup::new(
+        runtime.default_locale(),
+        runtime.supported_locales(),
+        catalog,
+    );
+    ctx.provide(setup).map(drop)
 }
 
 pub(crate) fn negotiate(runtime: &LivecellRuntime, headers: &HeaderMap) -> Locale {

@@ -120,7 +120,7 @@ pub(crate) async fn receive(mut form: Multipart) -> Result<Json<Received>, AppEr
 新建 `src/greeting.rs`：
 
 ```rust
-use kxed::plugins::i18n::{MessageArg, RequestLocale};
+use kxed::plugins::i18n::{MessageArg, RequestLanguage};
 use kxed::prelude::*;
 
 #[derive(Serialize)]
@@ -130,10 +130,10 @@ pub(crate) struct Greeting {
 }
 
 /// 文案按请求协商出的语言取，`name` 经 Fluent 插值。
-pub(crate) async fn greet(locale: RequestLocale, Path(name): Path<String>) -> Json<Greeting> {
-    let text = locale.t_with("greeting", &[("name", MessageArg::from(name))]);
+pub(crate) async fn greet(language: RequestLanguage, Path(name): Path<String>) -> Json<Greeting> {
+    let text = language.t_with("greeting", &[("name", MessageArg::from(name))]);
     Json(Greeting {
-        locale: locale.locale().to_string(),
+        locale: language.locale().to_string(),
         text,
     })
 }
@@ -147,6 +147,12 @@ pub(crate) async fn greet(locale: RequestLocale, Path(name): Path<String>) -> Js
 [[mounts]]
 route = "/assets"
 dir = "public"
+```
+
+可协商的语言写在 `i18n.supported`，Livecell 页面也读这一份。新建 `config/i18n.toml`：
+
+```toml
+supported = ["en", "zh-CN"]
 ```
 
 新建 `public/app.css`：
@@ -272,11 +278,11 @@ part 头带 `filename` 的是 `FormPart::File`，其余是 `FormPart::Text { nam
 
 普通 HTTP 与 JSON handler 的多语言文案用 facade feature `i18n`，不需要 Livecell。`I18nPlugin` 在启动时读取 `i18n.dir`（默认 `locales`）下的 `<语言>/*.ftl` Fluent 目录，目录不存在、FTL 有错或可协商的语言缺目录时启动失败。
 
-handler 参数 `RequestLocale` 按 `kxed_locale` cookie、`Accept-Language` 的顺序协商语言，`Accept-Language` 按 q 值从高到低尝试，都不在可协商集合里时回到 `i18n.default_locale`（默认 `en`）；账户里存了语言偏好时用 `prefer(Some(tag))` 重新协商，偏好排在 cookie 之后、请求头之前。`i18n.supported` 留空时，`locales/` 下的每个子目录都是可协商的语言，默认语言 `en` 也必须有目录。
+handler 参数 `RequestLanguage` 按 `kxed_locale` cookie、`Accept-Language` 的顺序在 `i18n.supported`（默认 `["en"]`）里协商语言，`Accept-Language` 按 q 值从高到低尝试，都不在可协商集合里时回到 `i18n.default_locale`（默认 `en`）；账户里存了语言偏好时用 `prefer(Some(tag))` 重新协商，偏好排在 cookie 之后、请求头之前。`i18n.supported` 必须包含默认语言，其中每种语言都要有目录；Livecell 页面读同一份清单，同一个请求在页面与 API 上得到同一种语言。
 
 查不到的 key 依次查默认语言与 `en` 的目录，都没有时原样返回 key，并计入 `/metrics` 的 `kxed_i18n_missing_total`。错误响应的顶层 `error` code 不随语言变化，客户端按它判断，只有 `message` 换成本地化文案，规则见 [SPEC 第 1.1 节](../SPEC.md#11-能力边界) 的 i18n 一行。
 
-用户在界面上切换语言时用 `RequestLocale::switch_cookie` 写 `kxed_locale` cookie，完整示例见 [examples/http-features](../../examples/http-features/README.md) 的 `POST /locale`，配置键见 [`plugins/i18n/README.md`](../../plugins/i18n/README.md)。
+用户在界面上切换语言时用 `RequestLanguage::switch_cookie` 写 `kxed_locale` cookie，完整示例见 [examples/http-features](../../examples/http-features/README.md) 的 `POST /locale`，配置键见 [`plugins/i18n/README.md`](../../plugins/i18n/README.md)。
 
 同时打开 `validate` 时，`Valid<..>` 的字段错误也按协商出的语言渲染：先查字段级 `validation-<rule>--<field>`，再查 `validation-<rule>`（规则 code 的下划线换成连字符，例如 `validation-length-min`）；`$field` 先查 `field-<field>` 显示名，例如 `field-email = 邮箱`。见 [HTTP 路由](02-http.md#路由与错误写法)与 [校验文案](../../plugins/i18n/README.md#校验文案)。Livecell 页面用同一套协商与回退规则，见 [`LIVECELL.md`](../LIVECELL.md#界面语言)。
 

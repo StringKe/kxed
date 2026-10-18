@@ -33,8 +33,7 @@ pub(super) async fn an_older_users_table_gains_the_disabled_column(db: &Database
     let accounts = SeaOrmAccountService::new(db.clone(), key, "kxed-fly-test")
         .await
         .unwrap()
-        .with_password_params(PasswordParams::new(8, 1, 1, None).unwrap())
-        .unwrap();
+        .with_password_params(PasswordParams::new(8, 1, 1, None).unwrap());
     let account = NewAccount {
         username: "erin",
         display_name: "Erin",

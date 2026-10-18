@@ -2,7 +2,7 @@
 
 kxed 文档里反复出现的术语在这里各给一句定义和主文档位置。定义只说明是什么，行为细节以主文档为准。
 
-`command`、`Denied` 与 `Forbidden`、`generation`、`kind`、`key`、`notify`、`Notification`、`policy`、`publish`、`routes`、`scheme`、`Table` 与 `Record`、`tenant`、`webhook` 与「删除账户」各有几个含义或几种叫法，文末的[多义词](#多义词)逐条分开；`AccountLogin` 与 `TotpRekey` 在 auth 与 Fly 各有一份同形的类型，`DeadLetter`、`DeadLetterReplay` 与 `RelayReport` 在 Task、notify、search 之间共有字段同名，`AccountProfile` 与 `ViewerProfile` 都描述 Fly 的当前账户（前者是账户页可编辑的记录，后者是只读的展示资料），`RequestLocale` 与 `RequestLanguage` 都是协商请求语言的 handler 参数，`Identity` 与 `RequestViewer` 都是 handler 里的请求身份，`AppCtxLivecell` 与 `LivecellAppCtx` 名字只差语序，见[平行类型](#平行类型)；多义词一节另说明 `push`、`broadcast` 与 `notify` 怎么选，含 Livecell runtime 同名而寻址不同的 `push` 与 `broadcast`。
+`command`、`Denied` 与 `Forbidden`、`generation`、`kind`、`key`、`notify`、`Notification`、`policy`、`publish`、`routes`、`scheme`、`Table` 与 `Record`、`tenant`、`webhook` 与「删除账户」各有几个含义或几种叫法，文末的[多义词](#多义词)逐条分开；`AccountLogin` 与 `TotpRekey` 在 auth 与 Fly 各有一份同形的类型，`DeadLetter`、`DeadLetterReplay` 与 `RelayReport` 在 Task、notify、search 之间共有字段同名，`AccountProfile` 与 `ViewerProfile` 都描述 Fly 的当前账户（前者是账户页可编辑的记录，后者是只读的展示资料），`Identity` 与 `RequestViewer` 都是 handler 里的请求身份，`AppCtxLivecell` 与 `LivecellAppCtx` 名字只差语序，见[平行类型](#平行类型)；多义词一节另说明 `push`、`broadcast` 与 `notify` 怎么选，含 Livecell runtime 同名而寻址不同的 `push` 与 `broadcast`。
 
 术语按读者分三节：写业务代码的人读第一节；部署和值班的人再读第二节；第三节是框架内部机制，排查 Fabric 与放置问题或改框架时才需要。第一节又分两部分：只写 HTTP、WebSocket、Task、Event 与 Resident 的后端读「后端能力」，用 Livecell、SDUI 或 Fly 写页面时再读「Livecell、SDUI 与 Fly」。每张表里英文术语按字母序在前，中文术语按拼音序在后。
 
@@ -49,7 +49,7 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 | guard | 一套独立的用户体系，例如前台 `user` 与后台 `admin`，对应 Laravel 的 guard：各有自己的 AuthStore、validator、认证配置与角色来源，`Identity` 的唯一性由 `(guard, subject)` 决定；`AuthGuard::new(name)` 声明，名字的类型是 `GuardName`（`kxed::identity::GuardName`），`auth.default_guard` 命名默认 guard，没有身份的代码用 `ctx.default_guard()?` 取它，`auth.guard_paths` 按路径选 primary guard | [AUTH 多用户体系](AUTH.md#多用户体系) |
 | GuardAccess | 应用为 guard 实现的角色与权限来源 trait，按身份返回 `Grants`，对应 sa-token 的 `StpInterface`；`AuthPlugin::with_access` 与 `AuthGuard::with_access` 注册，没有注册来源的 guard 没有任何角色与权限 | [AUTH 角色与权限](AUTH.md#角色与权限) |
 | HttpClient、HttpFake | `http-client` feature 的出站 HTTP，在 handler、Task 与 durable 订阅里用 `ctx.http()?` 取 `HttpClient`；`HttpFake` 是测试替身，按方法与 URL 回固定回包。SSRF 防护见 [重定向与 SSRF](../plugins/http-client/README.md#重定向与-ssrf) | [JSON API 教程的调用第三方 HTTP API](guide/19-api.md#调用第三方-http-api)，分类表见 [http-client README](../plugins/http-client/README.md#失败分类与状态码) |
-| I18nPlugin、RequestLocale、AppCtxI18n | `i18n` feature 的普通 HTTP 多语言文案，对应 Laravel 的 `lang/` 与 `__()`：`I18nPlugin` 启动时读 `i18n.dir` 下的 `<locale>/*.ftl`，handler 参数 `RequestLocale` 按 cookie 与 `Accept-Language` 协商语言后取文案，没有请求的上下文用 `ctx.i18n()?`（`AppCtxI18n`）按默认语言取。Livecell 页面另有自己的目录与 `livecell.i18n.supported`，两边可共用同一组 FTL，见「Livecell、SDUI 与 Fly」的「界面语言」 | [HTTP 扩展的多语言文案](guide/14-http-extras.md#多语言文案)，配置见 [i18n README](../plugins/i18n/README.md#配置) |
+| I18nPlugin、RequestLanguage、AppCtxI18n | `i18n` feature 的 HTTP 多语言文案，对应 Laravel 的 `lang/` 与 `__()`：`I18nPlugin` 启动时读 `i18n.dir` 下的 `<locale>/*.ftl`，handler 参数 `RequestLanguage` 按 cookie 与 `Accept-Language` 在 `i18n.supported` 里协商语言后取文案，没有请求的上下文用 `ctx.i18n()?`（`AppCtxI18n`）按默认语言取。`i18n.default_locale` 与 `i18n.supported` 是应用唯一的语言清单，Livecell 页面读同一份，见「Livecell、SDUI 与 Fly」的「界面语言」 | [HTTP 扩展的多语言文案](guide/14-http-extras.md#多语言文案)，配置见 [i18n README](../plugins/i18n/README.md#配置) |
 | idempotency key | Task 提交时的幂等键。同一声明、同一 key、同一内容在保留期内复用已有 Task，内容不同返回 `IdempotencyConflict` | [SPEC 第 7.4 节](SPEC.md#74-deadlineretry-和幂等) |
 | Identity（认证身份） | `kxed::identity::Identity`：认证 plugin 在一次请求或 WebSocket upgrade 上认证出的身份，含 guard、subject、可选 tenant 与 metadata。必须登录时用 `ctx.require_identity().await?`：没有身份返回 401，WebSocket 连接上的身份与权限方法会复查认证记录（见 [AUTH 撤销与活动](AUTH.md#撤销与活动)）；`ctx.identity()` 只读准入或升级时的快照，连接上不复查，没有认证 plugin 时为 `None`。它不能反序列化，交给 Task 时转成 [`TaskIdentity`](#后端能力)。与声明的跨进程名字 `name` 无关 | [上手教程的上下文的方法](guide/02-http.md#上下文的方法)，认证见 [AUTH](AUTH.md) |
 | Indeterminate | 结果未知：请求已交出，对端可能已经执行，例如 `task_commit_unknown`、`*_timeout`、`*_interrupted`、`push_unconfirmed`、没有记录分类的 500。只在调用幂等时重发 | [失败分类](#失败分类) |
@@ -154,7 +154,7 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 | Viewer、RequestViewer | `Viewer` 是 Livecell 运行时交给组件与 service 的可信访问者身份，不能由表单或事件里的字段构造。页面之外的 JSON handler 写参数 `RequestViewer`：与首屏同一规则，按 `auth.guard_paths` 取路径所属 guard 的身份，带 guard、subject、租户与认证记录，没有身份时是带 guard 的匿名 viewer，`&viewer` 直接传给要 `&Viewer` 的 service；不要从 `Identity` 逐项拼。两者与 `Identity` 的分工见[平行类型](#平行类型) | [FLY](FLY.md#resource-与页面)、[LIVECELL 的页面之外的界面语言](LIVECELL.md#页面之外的界面语言) |
 | ViewerProfile | 顶栏与账户组件显示的访问者资料：显示名、头像、角色与租户列表，只用于显示，不参与授权。外层宿主组件在 mount 里取一次，组件读 `ctx.viewer_profile()`；Fly 下唯一来源是 `PanelAccess::profile`，取失败时为空资料。与 Fly 账户的 `AccountProfile` 不是同一个类型，见[平行类型](#平行类型) | [SDUI](SDUI.md#页面文案与-document)、[FLY 的 Panel](FLY.md#panel) |
 | ViewState、StatusView、ResultView | 一块内容区的结论与呈现：组件在 `mount` 或 event 里得出 `ViewState`（`Ready`、`Loading`、`Empty`、`Error`、`Forbidden`、`NotFound`），`StatusView` 按它分别渲染内容、加载、空态或结果页，`ResultView` 是带状态、标题与出路的结果页。空态与读取失败、权限拒绝互不冒充 | [SDUI 的反馈](SDUI.md#反馈) |
-| 界面语言（page locale） | 页面 mount 时在 `livecell.i18n.supported` 里协商一次、随 page 保存的语言，页面上的全部文案都按它取；协商顺序以主文档为准 | [LIVECELL 的界面语言](LIVECELL.md#界面语言)、[LIVECELL 的内置提示的文案](LIVECELL.md#内置提示的文案)、[FLY 的界面语言](FLY.md#界面语言) |
+| 界面语言（page locale） | 页面 mount 时在 `i18n.supported` 里协商一次、随 page 保存的语言，页面上的全部文案都按它取；协商顺序以主文档为准 | [LIVECELL 的界面语言](LIVECELL.md#界面语言)、[LIVECELL 的内置提示的文案](LIVECELL.md#内置提示的文案)、[FLY 的界面语言](FLY.md#界面语言) |
 | 内置提示文案 | browser runtime 自己弹出的提示（page 失效、离开未保存表单、动作批次超限、命令失败与仍在等待等）用的文案。`Layout::document` 按界面语言把每组的每一项写成 page root 上的 `data-livecell-<组>-<项>` 属性，FTL key 是 `livecell-<组>-<项>`；runtime 从提示的起点元素向上找最近写了该属性的祖先，找不到用 page root 的值，`expired` 只看 page root。改全站文案在应用目录里为对应语言写同名 `livecell-<组>-<项>` key（应用目录优先于 engine 内置目录，与 `sdui-*`、`fly-*` 同一查找顺序），改某一处在更近的祖先上写同名属性 | [LIVECELL 的内置提示的文案](LIVECELL.md#内置提示的文案) |
 | 派生校验 | `Validator::from_schema`：按 schema 收集渲染一遍，取回实际渲染的字段集合作为服务端校验范围 | [SDUI](SDUI.md#校验与提交面) |
 | 输入非法 | Fly 的 `ResourceErrorKind::Invalid`：改了输入才会成功，不可重试，与冲突和存储故障分开；service 的写法 `ResourceError::validate` 以主文档为准 | [FLY](FLY.md#resource-与页面) |
@@ -252,13 +252,6 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 | --- | --- | --- |
 | `AccountProfile` | `kxed::plugins::livecell::fly::account`，`AccountService::profile` 返回 | 账户页的记录：用户名、显示名与是否启用 TOTP，经账户 service 读写 |
 | `ViewerProfile` | `kxed::plugins::livecell`，`PanelAccess::profile` 返回 | 只读的展示资料：显示名、头像、当前租户里的角色与顶栏要列的成员租户 `menu_tenants`（当前租户与另外至多 `MENU_TENANT_LIMIT` 个，多一个时切换器给出「查看全部」，不是全部成员租户），Panel 在 mount 时取一次交给顶栏条目、缺省账户菜单与 `ctx.viewer_profile()`；`FlyAccounts` 从 `AccountProfile` 与 `tenants_capped` 拼出它 |
-
-下面两个 handler 参数都按 `kxed_locale` cookie 与 `Accept-Language` 协商请求语言，各自读一份可协商集合。同一个应用两者都用时，`i18n.supported` 与 `livecell.i18n.supported` 写成同一组，否则同一个请求会得到两种语言而不报错。
-
-| 名字 | 所在 | 协商集合 | 取文案 |
-| --- | --- | --- | --- |
-| `RequestLocale` | `kxed::plugins::i18n`，`I18nPlugin` 提供 | `i18n.supported` | 自带 `t` 与 `t_with`，查 `i18n.dir` 的目录；不实现 `PageLanguage`，用于普通 JSON 接口的文案 |
-| `RequestLanguage` | `kxed::plugins::livecell`，`LivecellPlugin` 提供 | `livecell.i18n.supported` | 实现 `PageLanguage`，与 Livecell 页面同一份应用目录，传给收 `&impl PageLanguage` 的取文案方法；`into_language()` 取出 `Language` |
 
 下面两个名字都是 handler 里这次请求的身份，交给不同的接收方。
 

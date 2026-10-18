@@ -8,7 +8,7 @@ use kxed_plugin_notify::{
     AppCtxNotify, NotifyRelay, NotifyStore, RecipientUpdate, DEAD_LETTER_TABLE,
     NOTIFICATIONS_TABLE, OUTBOX_TABLE,
 };
-use kxed_plugin_seaorm::sea_orm::{ConnectionTrait, DatabaseConnection};
+use kxed_plugin_seaorm::sea_orm::{ConnectionTrait, DatabaseConnection, Statement};
 use serde_json::json;
 
 /// 旧版本写下的一行：种类 `user`，id 是裸 subject。
@@ -87,4 +87,79 @@ async fn legacy_user_rows_are_rewritten_once_and_a_rerun_picks_up_late_ones() {
         .await
         .is_err());
     running.shutdown().await.unwrap();
+}
+
+/// 一批改写中途被存储错误打断：此前提交的批次计入 `updated`，命令先输出条数再按错误退出，出错的那一批整批回滚；
+/// 故障排除后重跑把剩下的旧行改完，再跑没有剩余。故障由只拒绝一行改写的 SQLite trigger 注入。
+#[tokio::test]
+async fn an_update_interrupted_by_the_store_reports_its_progress_and_a_rerun_converges() {
+    let db = sqlite();
+    let push = FakePush::new();
+    let mut running = manual(&db.url, &push).await;
+    let ctx = running.app().clone();
+    let store = running.require_state::<NotifyStore>().unwrap();
+    let connection = running.require_state::<DatabaseConnection>().unwrap();
+    let guard = GuardName::new("user").unwrap();
+    legacy(&connection, NOTIFICATIONS_TABLE, 1).await;
+    legacy(&connection, NOTIFICATIONS_TABLE, 2).await;
+    legacy(&connection, OUTBOX_TABLE, 3).await;
+    connection
+        .execute_unprepared(&format!(
+            "INSERT INTO {OUTBOX_TABLE} (notification_id, channel, recipient_kind, recipient_id, name, body, created_at) \
+             VALUES ('legacy4', 'push', 'user', 'refused', 'invoice_paid', '{{}}', 4)"
+        ))
+        .await
+        .unwrap();
+    connection
+        .execute_unprepared(&format!(
+            "CREATE TRIGGER refuse_rewrite BEFORE UPDATE ON {OUTBOX_TABLE} \
+             WHEN OLD.recipient_id = 'refused' BEGIN SELECT RAISE(ABORT, 'injected failure'); END"
+        ))
+        .await
+        .unwrap();
+
+    let update = ["notify", "recipient", "update"];
+    let interrupted = run(&ctx, &update, &args(&[("guard", "user")]))
+        .await
+        .unwrap();
+    assert!(interrupted.is_failed());
+    assert!(interrupted.error().is_some(), "{interrupted:?}");
+    assert_eq!(
+        interrupted.to_json(),
+        json!({ "updated": 2, "more": false })
+    );
+    assert_eq!(legacy_left(&connection, OUTBOX_TABLE).await, 2);
+    let inbox = ctx.notifications(&user("42"));
+    assert_eq!(inbox.unread_count().await.unwrap(), 2);
+
+    let stuck = store.update_legacy_recipients(&guard, 10).await;
+    assert_eq!((stuck.updated, stuck.more), (0, false));
+    assert!(stuck.interrupted.is_some(), "{stuck:?}");
+    connection
+        .execute_unprepared("DROP TRIGGER refuse_rewrite")
+        .await
+        .unwrap();
+    let rest = store.update_legacy_recipients(&guard, 10).await;
+    assert_eq!(
+        rest,
+        RecipientUpdate {
+            updated: 2,
+            ..RecipientUpdate::default()
+        }
+    );
+    assert_eq!(legacy_left(&connection, OUTBOX_TABLE).await, 0);
+    let again = store.update_legacy_recipients(&guard, 10).await;
+    assert_eq!(again, RecipientUpdate::default());
+    drop((store, connection));
+    running.shutdown().await.unwrap();
+}
+
+async fn legacy_left(db: &DatabaseConnection, table: &str) -> i64 {
+    let sql = format!("SELECT COUNT(*) FROM {table} WHERE recipient_kind = 'user'");
+    let row = db
+        .query_one_raw(Statement::from_string(db.get_database_backend(), sql))
+        .await
+        .unwrap()
+        .unwrap();
+    row.try_get_by_index::<i64>(0).unwrap()
 }

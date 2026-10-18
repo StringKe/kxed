@@ -1,4 +1,4 @@
-//! 账户页按请求语言渲染：`Accept-Language` 在 `livecell.i18n.supported` 里协商，协商不到时用默认语言。
+//! 账户页按请求语言渲染：`Accept-Language` 在 `i18n.supported` 里协商，协商不到时用默认语言。
 
 use super::support::Fixture;
 use axum::http::StatusCode;

@@ -2469,6 +2469,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "kxed-plugin-i18n"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "kxed-core",
+ "kxed-i18n",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "kxed-plugin-livecell"
 version = "0.1.0"
 dependencies = [
@@ -2483,6 +2494,7 @@ dependencies = [
  "kxed-livecell-fly",
  "kxed-livecell-sdui",
  "kxed-plugin-auth",
+ "kxed-plugin-i18n",
  "kxed-plugin-session",
  "percent-encoding",
  "serde",

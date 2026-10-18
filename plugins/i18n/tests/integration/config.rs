@@ -16,7 +16,7 @@ fn section_error(path: &str, value: impl serde::Serialize) -> String {
 }
 
 #[test]
-fn defaults_read_every_locale_under_locales_with_english_as_default() {
+fn defaults_negotiate_only_english_from_the_locales_directory() {
     let config = ConfigLoader::testing()
         .load()
         .unwrap()
@@ -24,7 +24,7 @@ fn defaults_read_every_locale_under_locales_with_english_as_default() {
         .unwrap();
     assert_eq!(config.dir, Path::new("locales"));
     assert_eq!(config.default_locale, "en");
-    assert!(config.supported.is_empty());
+    assert_eq!(config.supported, ["en"]);
 }
 
 /// `.env` 的 `KXED__I18N__SUPPORTED` 用逗号分隔文本覆盖 `config/i18n.toml` 的列表，其他键保留。
@@ -64,6 +64,8 @@ fn invalid_values_and_misspelled_keys_are_rejected() {
     assert!(section_error("i18n.supported", ["en", "??"]).contains("supported"));
     let message = section_error("i18n.supported", ["zh-CN"]);
     assert!(message.contains("must be listed in supported"), "{message}");
+    let empty = section_error("i18n.supported", Vec::<String>::new());
+    assert!(empty.contains("must be listed in supported"), "{empty}");
 }
 
 #[test]
@@ -89,8 +91,8 @@ async fn the_config_check_and_start_reject_a_broken_catalog_with_the_same_reason
     let (syntax_dir, english_dir) = (syntax.dir(), english.dir());
     let (empty_dir, chinese_dir) = (empty.dir(), chinese_only.dir());
     let cases: [(&Path, &[&str], &str); 5] = [
-        (absent.as_path(), &[], "cannot read"),
-        (syntax_dir.as_path(), &[], "syntax errors"),
+        (absent.as_path(), &["en"], "cannot read"),
+        (syntax_dir.as_path(), &["en"], "syntax errors"),
         (
             english_dir.as_path(),
             &["en", "fr"],
@@ -103,8 +105,8 @@ async fn the_config_check_and_start_reject_a_broken_catalog_with_the_same_reason
         ),
         (
             chinese_dir.as_path(),
-            &[],
-            "default_locale en must be one of them",
+            &["en"],
+            "supported locale en has no catalog",
         ),
     ];
     for (dir, supported, reason) in cases {
@@ -117,12 +119,12 @@ async fn the_config_check_and_start_reject_a_broken_catalog_with_the_same_reason
             "{dir:?}\ncheck: {checked}\nboot: {booted}"
         );
     }
-    preflight(&english_dir, &[]).expect("a valid catalog passes the config check");
+    preflight(&english_dir, &["en"]).expect("a valid catalog passes the config check");
 }
 
-/// `supported` 为空时取目录下全部语言；只建非默认语言的目录时，把默认语言改成它即可启动。
+/// 只建非默认语言的目录时，把默认语言与 `supported` 都改成它即可启动。
 #[tokio::test]
-async fn an_empty_supported_list_needs_a_directory_for_the_default_locale() {
+async fn a_catalog_without_english_starts_once_the_default_locale_is_listed() {
     let chinese_only = Fixture::new(&[("zh-CN", "greeting = 你好")]);
     let mut running = chinese_only
         .harness()
@@ -139,19 +141,25 @@ async fn an_empty_supported_list_needs_a_directory_for_the_default_locale() {
     running.shutdown().await.unwrap();
 }
 
+/// `supported` 列出的语言就是可协商集合，目录里多出的语言不参与协商。
 #[tokio::test]
-async fn an_empty_supported_list_takes_every_locale_directory() {
+async fn the_supported_list_is_the_negotiable_set() {
     let fixture = Fixture::standard();
     let mut running = fixture
         .harness()
+        .config_override("i18n.supported", ["en"])
         .plugin(I18nPlugin::new())
         .boot()
         .await
         .unwrap();
     let i18n = running.require_state::<I18n>().unwrap();
+    assert_eq!(i18n.supported(), [Locale::en()]);
     assert_eq!(
-        i18n.supported(),
-        [Locale::en(), Locale::parse("zh-CN").unwrap()]
+        i18n.negotiate(kxed_plugin_i18n::LocaleInputs {
+            accept_language: Some("zh-CN"),
+            ..Default::default()
+        }),
+        Locale::en()
     );
     running.shutdown().await.unwrap();
 }

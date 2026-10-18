@@ -1,4 +1,4 @@
-use crate::settings::check_read_buffer_bytes;
+use crate::settings::check_buffer_bytes;
 use crate::{LocalStoreConfig, ObjectStoreClient, ObjectStoreConfig, S3Config};
 use kxed_core::plugin::{
     Plugin, PluginBuild, PluginCapability, PluginDeclaration, PluginError, PluginResult, PluginRun,
@@ -16,6 +16,7 @@ impl PluginCapability for ObjectStoreCapability {}
 pub struct ObjectStorePlugin {
     stores: Option<ObjectStoreClient>,
     read_buffer_bytes: Option<u64>,
+    write_buffer_bytes: Option<u64>,
 }
 
 /// 本 plugin 实际选用的后端；预检、build、进程内数据面判定与 start 都经 [`ObjectStorePlugin::backend`] 得出同一个结论。
@@ -38,7 +39,7 @@ impl ObjectStorePlugin {
     pub fn with_stores(stores: ObjectStoreClient) -> Self {
         Self {
             stores: Some(stores),
-            read_buffer_bytes: None,
+            ..Self::default()
         }
     }
 
@@ -55,14 +56,31 @@ impl ObjectStorePlugin {
         self
     }
 
-    fn read_buffer(&self, configured: &ObjectStoreConfig) -> PluginResult<u64> {
-        match self.read_buffer_bytes {
-            Some(bytes) => {
-                check_read_buffer_bytes(bytes)?;
-                Ok(bytes)
-            }
-            None => Ok(configured.read_buffer_bytes),
-        }
+    /// 发布的句柄上分片上传缓冲与在途的分片合计上限，覆盖 `object_store.write_buffer_bytes`，三个构造器同一含义；
+    /// 范围与配置键相同（1 MiB 到 4 GiB），越界时预检与 start 报同一条配置错误。
+    #[must_use]
+    pub fn with_write_buffer_bytes(mut self, bytes: u64) -> Self {
+        self.write_buffer_bytes = Some(bytes);
+        self
+    }
+
+    /// 读与写两份缓冲额度：代码里设的值按配置键的范围校验后覆盖配置。
+    fn buffers(&self, configured: &ObjectStoreConfig) -> PluginResult<(u64, u64)> {
+        let pick = |key: &'static str, set: Option<u64>, configured: u64| match set {
+            Some(bytes) => check_buffer_bytes(key, bytes).map(|()| bytes),
+            None => Ok(configured),
+        };
+        let read = pick(
+            "read_buffer_bytes",
+            self.read_buffer_bytes,
+            configured.read_buffer_bytes,
+        )?;
+        let write = pick(
+            "write_buffer_bytes",
+            self.write_buffer_bytes,
+            configured.write_buffer_bytes,
+        )?;
+        Ok((read, write))
     }
 
     fn backend(&self, probe: &ProcessLocalProbe) -> PluginResult<Backend> {
@@ -117,7 +135,7 @@ impl Plugin for ObjectStorePlugin {
     /// 预检对没有任何取值的 section 不做校验，整段漏配 `object_store.s3` 要在这里读一次才与 build 同结论。
     fn check_config(&self, probe: &ProcessLocalProbe) -> PluginResult {
         Self::check_type_config(probe)?;
-        self.read_buffer(&*probe.config::<ObjectStoreConfig>()?)?;
+        self.buffers(&*probe.config::<ObjectStoreConfig>()?)?;
         match self.backend(probe)? {
             Backend::Supplied { .. } => Ok(()),
             Backend::Local => probe.config::<LocalStoreConfig>().map(drop),
@@ -137,7 +155,7 @@ impl Plugin for ObjectStorePlugin {
     }
 
     async fn start(&mut self, ctx: PluginRun) -> PluginResult {
-        let read_buffer = self.read_buffer(&*ctx.config::<ObjectStoreConfig>()?)?;
+        let (read_buffer, write_buffer) = self.buffers(&*ctx.config::<ObjectStoreConfig>()?)?;
         let stores = match (&self.stores, self.backend(&ctx.process_local_probe()?)?) {
             (Some(stores), _) => stores.clone(),
             (None, Backend::Local) => {
@@ -145,7 +163,7 @@ impl Plugin for ObjectStorePlugin {
             }
             (None, _) => connect_s3(&ctx)?,
         };
-        ctx.provide(stores.with_read_buffer_bytes(read_buffer))?;
+        ctx.provide(stores.with_buffer_bytes(read_buffer, write_buffer))?;
         Ok(())
     }
 

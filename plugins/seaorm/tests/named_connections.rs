@@ -68,6 +68,44 @@ async fn named_connections_are_separate_databases() {
     manager.shutdown().await.unwrap();
 }
 
+/// `ctx.transaction_of(name, ..)` 与 `ctx.transaction(..)` 同形：提交落在具名库，出错时整段回滚，名字没配置时 500 `database_connection_missing`。
+#[tokio::test]
+async fn a_named_transaction_commits_on_that_database_and_rolls_back_on_error() {
+    let mut manager = boot(repository("sqlite::memory:")).await.unwrap();
+    let ctx = AppCtx::new(manager.app_state());
+    let analytics = ctx.db_of("analytics").unwrap();
+    analytics
+        .execute_unprepared("CREATE TABLE visits (path TEXT NOT NULL)")
+        .await
+        .unwrap();
+    ctx.transaction_of("analytics", 3, |txn| async move {
+        txn.execute_unprepared("INSERT INTO visits (path) VALUES ('/')")
+            .await?;
+        Ok(())
+    })
+    .await
+    .unwrap();
+    let refused: Result<(), kxed_core::AppErr> = ctx
+        .transaction_of("analytics", 3, |txn| async move {
+            txn.execute_unprepared("INSERT INTO visits (path) VALUES ('/later')")
+                .await?;
+            Err(kxed_core::AppErr::bad_request("rejected"))
+        })
+        .await;
+    assert_eq!(refused.unwrap_err().status(), StatusCode::BAD_REQUEST);
+    let count = Statement::from_string(DbBackend::Sqlite, "SELECT COUNT(*) AS n FROM visits");
+    let row = analytics.query_one_raw(count).await.unwrap().unwrap();
+    assert_eq!(row.try_get::<i64>("", "n").unwrap(), 1);
+    let missing: Result<(), kxed_core::AppErr> = ctx
+        .transaction_of("reports", 3, |_txn| async move { Ok(()) })
+        .await;
+    assert_eq!(
+        missing.unwrap_err().code(),
+        Some(DATABASE_CONNECTION_MISSING)
+    );
+    manager.shutdown().await.unwrap();
+}
+
 #[tokio::test]
 async fn a_misconfigured_named_connection_fails_the_check_and_start_alike() {
     let repository = repository("oracle://scott:hunter2@db.internal/app");

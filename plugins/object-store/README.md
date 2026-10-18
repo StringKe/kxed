@@ -112,7 +112,9 @@ async fn export_link(ctx: AppCtx) -> Result<String, AppErr> {
 
 同一个 `ObjectStoreClient`（及其克隆）读进内存、还没被调用方取走的段合计不超过读缓冲额度。额度取配置键 `object_store.read_buffer_bytes`，缺省 256 MiB，范围 1 MiB 到 4 GiB，越界时 `config check` 预检与启动报同一条配置错误。`ObjectStorePlugin::new()`、`with_stores(stores)` 与 `memory()` 都读这个键；代码里写 `.with_read_buffer_bytes(bytes)` 时覆盖它，范围与校验同配置键。额度只在 plugin 发布句柄之前设定，`ctx.object_store()` 拿到的句柄没有改额度的方法。额度不够时不预取，下一段等到前一段归还额度再读，`timeout` 内等不到返回 `ObjectStoreError::Busy`；单段超过整个额度时按整个额度计。`download` 与 `inline` 准入时按一个完整段取额度，首段读完后只留首段实际长度，差额归还；这只在准入时检查，之后的段仍可能在 `timeout` 内等额度。
 
-`writer(path)` 开始一次分片上传，`write` 按 8 MiB 一片上传，最多 4 片同时在途，`finish` 合并后对象才可见。中途出错时调用 `abort` 清理已上传的分片。`finish` 超时或进程退出会在存储里留下未完成的分片，bucket 应配置 `AbortIncompleteMultipartUpload` 生命周期规则回收。
+`writer(path)` 开始一次分片上传，`write` 按 8 MiB 一片上传，最多 4 片同时在途，`finish` 合并后对象才可见。中途出错时调用 `abort` 清理已上传的分片。
+
+同一个句柄上全部分片上传的缓冲与在途字节合计不超过写缓冲额度：配置键 `object_store.write_buffer_bytes`，缺省 256 MiB，范围、覆盖方式（`.with_write_buffer_bytes(bytes)`）与校验同读缓冲额度。`write` 先按上传自己的已写字节与可能在途的分片补足额度，`timeout` 内等不到时返回 `ObjectStoreError::Busy`，调用方随后 `abort`；`finish`、`abort` 或丢弃 writer 时归还。一个上传占的额度以整个额度为上限，所以独自上传的大文件不会因额度停住，额度只限制同时进行的上传。`finish` 超时或进程退出会在存储里留下未完成的分片，bucket 应配置 `AbortIncompleteMultipartUpload` 生命周期规则回收。
 
 ```rust
 use kxed_plugin_object_store::{ObjectPath, ObjectStoreError, ObjectStoreClient};
@@ -138,7 +140,7 @@ async fn archive(stores: &ObjectStoreClient, from: &ObjectPath, to: &ObjectPath)
 
 其他操作（条件写、按目录一层列举）经 `store()` 取底层 `ObjectStore`，并用 `bounded` 套上同一个超时。
 
-依赖对象存储的 plugin 用 `require_capability::<ObjectStoreCapability>()` 排在本 plugin 之后。`ObjectStorePlugin::with_stores(stores)` 使用调用方构造的存储，不读 `object_store.s3` 与 `object_store.local`，读缓冲额度照样取 `object_store.read_buffer_bytes`。
+依赖对象存储的 plugin 用 `require_capability::<ObjectStoreCapability>()` 排在本 plugin 之后。`ObjectStorePlugin::with_stores(stores)` 使用调用方构造的存储，不读 `object_store.s3` 与 `object_store.local`，读写缓冲额度照样取 `object_store.read_buffer_bytes` 与 `object_store.write_buffer_bytes`。
 
 ### 保存上传的文件
 
@@ -169,7 +171,7 @@ async fn avatar(ctx: AppCtx, mut form: Multipart) -> Result<String, AppErr> {
 | 不足 8 MiB | 读完后一次 PUT，对象原子出现 | 什么都没有 |
 | 8 MiB 及以上 | 分片上传，8 MiB 一片，最多 4 片在途，读完后合并 | 已上传的分片被 abort，对象不出现 |
 
-内存占用以 5 个分片（40 MiB）为上限，与文件大小无关。文件大小由 `FileRule::max_bytes` 与请求体总量 `server.http.max_body_bytes` 限制，对象存储这一侧不再设上限；`max_body_bytes` 默认 2 MiB，接收更大的文件要先调大它。
+单次上传的内存占用以 5 个分片（40 MiB）为上限，与文件大小无关；同时进行的上传合计受写缓冲额度约束，见[分段读写](#分段读写)。文件大小由 `FileRule::max_bytes` 与请求体总量 `server.http.max_body_bytes` 限制，对象存储这一侧不再设上限；`max_body_bytes` 默认 2 MiB，接收更大的文件要先调大它。
 
 | 情况 | 结果 |
 | --- | --- |
@@ -177,6 +179,7 @@ async fn avatar(ctx: AppCtx, mut form: Multipart) -> Result<String, AppErr> {
 | 请求体读到一半出错 | 400 `invalid_body`，返回前 abort |
 | 客户端断开，handler 被取消 | 没有响应；分片上传由后台任务 abort |
 | 存储超时或 5xx | 503 `object_store_unavailable`，返回前 abort |
+| 写缓冲额度在 `timeout` 内等不到 | 503 `object_store_busy`，返回前 abort |
 | 合并（`finish`）超时，或进程在上传途中退出 | 分片留在存储里，等 bucket 的 `AbortIncompleteMultipartUpload` 生命周期规则回收 |
 
 abort 自身失败只写一条 warn，不改变返回给客户端的错误。一个请求带多个文件时逐个 `store`，前面已写好的对象不会因后面的文件失败而撤销，需要整体成败的业务自己删除已写的 key。
@@ -197,7 +200,7 @@ root = "storage/app"
 
 本机目录与内存存储都是进程内数据面 `object_store`：别的进程读不到本进程写的对象。带 `fabric.seeds` 启动的进程里 build 与 `config check` 预检都失败，除非 `fabric.allow_process_local` 列出 `object_store`（例如 `root` 是全部进程挂载的同一个共享目录）；运行期才加入集群时写一次 warn。其他后端（GCS、Azure、自建存储）构造 `Arc<dyn ObjectStore>` 后经 `ObjectStoreClient::new` 交给 `ObjectStorePlugin::with_stores`。
 
-存储超时返回 `ObjectStoreError::TimedOut`，读缓冲额度占满返回 `ObjectStoreError::Busy`，`is_unavailable()` 把超时、额度占满与存储 5xx 归为暂不可用，`is_not_found()` 判定对象不存在。`ObjectStoreError` 实现 `CallFailure` 与到 `AppErr` 的转换：额度占满 503 `object_store_busy`，其余暂不可用 503 `object_store_unavailable`（两者 `NotExecuted`），对象不存在 404 `object_store_not_found`，其余 500 `object_store_failed`，响应文本固定，存储原文只进日志。ready 时 plugin 对存储做一次有界的根目录列举，失败则启动回滚。
+存储超时返回 `ObjectStoreError::TimedOut`，读缓冲额度占满或写缓冲额度等不到返回 `ObjectStoreError::Busy`，`is_unavailable()` 把超时、额度占满与存储 5xx 归为暂不可用，`is_not_found()` 判定对象不存在。`ObjectStoreError` 实现 `CallFailure` 与到 `AppErr` 的转换：额度占满 503 `object_store_busy`，其余暂不可用 503 `object_store_unavailable`（两者 `NotExecuted`），对象不存在 404 `object_store_not_found`，其余 500 `object_store_failed`，响应文本固定，存储原文只进日志。ready 时 plugin 对存储做一次有界的根目录列举，失败则启动回滚。
 
 ## Config
 
@@ -212,6 +215,7 @@ root = "storage/app"
 | `object_store.s3.timeout` | `10s` | `1s..=300s`；单次存储请求上限，含客户端重试与读完 body；`get`、`put` 的整个对象与分段读写的每一段都要在这个上限内传完 |
 | `object_store.local.root` | 空 | 写了这一段就改用本机目录、不读 `object_store.s3`；写了但为空时预检与 build 报 `root is required`；与 `object_store.s3` 同时配置时预检与 build 都失败；本机目录请求的上限固定 10s |
 | `object_store.read_buffer_bytes` | `268435456` | 256 MiB，范围 `1048576`（1 MiB）..=`4294967296`（4 GiB），越界时预检与 start 都报 `read_buffer_bytes must be between`；plugin 发布的句柄上读进内存、还没被取走的段合计上限，`new()`、`with_stores(..)` 与 `memory()` 都用它，代码里的 `.with_read_buffer_bytes(bytes)` 覆盖它，见[分段读写](#分段读写) |
+| `object_store.write_buffer_bytes` | `268435456` | 256 MiB，范围同上，越界时预检与 start 都报 `write_buffer_bytes must be between`；plugin 发布的句柄上分片上传缓冲与在途的字节合计上限，三个构造器都用它，代码里的 `.with_write_buffer_bytes(bytes)` 覆盖它，见[分段读写](#分段读写) |
 
 环境变量按 `KXED__OBJECT_STORE__S3__BUCKET` 这样的双下划线分层。
 

@@ -6,6 +6,7 @@
 - `load_dir` 读取 `<dir>/<locale>/*.ftl` 目录树，子目录名是 BCP 47 语言标签。
 - `negotiate` 按显式 cookie、账户偏好、`Accept-Language` 的顺序协商，每个来源不在可协商集合里就落到下一个，最后是默认语言。`Accept-Language` 按 q 值从高到低尝试，同权重保持请求头里的顺序，`q=0` 的范围不用，超过 `MAX_ACCEPT_LANGUAGE_BYTES`（1024 字节）的请求头整条不用。
 - `I18n` 组合目录、默认语言与可协商集合，构造时用 `check_setup` 校验：默认语言必须在集合里，目录非空时集合里每种语言都要有目录，目录为空时集合只能有一种语言。`admit` 把集合外的语言换成默认语言。
+- `PageLanguage` 是取界面文案的参数 trait（协商出的 `Locale` 加可选的应用目录），`Language` 是它在 ctx 之外的值类型；Livecell 的各种 ctx 与 `kxed-plugin-i18n` 的 handler 参数 `RequestLanguage` 都实现它，所以同一个取文案方法在页面与 API handler 里通用。
 - `LOCALE_COOKIE`（`kxed_locale`）是用户显式选择语言的 cookie，`cookie_locale` 从 `Cookie` 请求头取值，`locale_set_cookie` 生成 `Set-Cookie` 值（`Path=/`、一年有效、`HttpOnly`、`SameSite=Lax`，HTTPS 下加 `Secure`）。
 
 ## 回退规则

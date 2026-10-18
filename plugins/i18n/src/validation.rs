@@ -1,6 +1,6 @@
-use crate::RequestLocale;
+use crate::request::negotiation_inputs;
 use kxed_core::{validation_message_key, FieldViolation, ValidationMessages, CUSTOM_RULE};
-use kxed_i18n::{Catalog, I18n, Locale, MessageArg};
+use kxed_i18n::{Catalog, I18n, Locale, LocaleInputs, MessageArg};
 use std::sync::{Arc, OnceLock};
 
 const BUILTIN: &[(&str, &str)] = &[
@@ -26,16 +26,31 @@ fn builtin() -> &'static Catalog {
 pub(crate) fn validation_messages(i18n: Arc<I18n>) -> ValidationMessages {
     builtin();
     ValidationMessages::new(move |headers, violations| {
-        let locale = RequestLocale::negotiate(i18n.clone(), headers);
+        let (cookie, accept_language) = negotiation_inputs(headers);
+        let locale = i18n.negotiate(LocaleInputs {
+            cookie: cookie.as_deref(),
+            viewer: None,
+            accept_language: accept_language.as_deref(),
+        });
+        let requested = Requested {
+            i18n: &i18n,
+            locale: &locale,
+        };
         for violation in violations.iter_mut() {
-            if let Some(text) = localized(&locale, violation) {
+            if let Some(text) = localized(&requested, violation) {
                 violation.set_message(text);
             }
         }
     })
 }
 
-fn localized(locale: &RequestLocale, violation: &FieldViolation) -> Option<String> {
+/// 本次请求协商出的语言与 `I18nPlugin` 的目录。
+struct Requested<'a> {
+    i18n: &'a I18n,
+    locale: &'a Locale,
+}
+
+fn localized(locale: &Requested<'_>, violation: &FieldViolation) -> Option<String> {
     let key = if violation.rule() == CUSTOM_RULE {
         let id = violation.message();
         if !is_message_id(id) {
@@ -55,11 +70,11 @@ fn localized(locale: &RequestLocale, violation: &FieldViolation) -> Option<Strin
         })
         .collect();
     args.push(("field", display_name(locale, violation.field())));
-    let i18n = locale.i18n();
+    let i18n = locale.i18n;
     let english = Locale::en();
     let mut tried: Vec<&Locale> = Vec::with_capacity(3);
     // 逐语言依次查应用的字段级、应用的规则级、内置的规则级：应用只覆盖了英文时，中文请求仍得到内置中文。
-    for candidate in [locale.locale(), i18n.default_locale(), &english] {
+    for candidate in [locale.locale, i18n.default_locale(), &english] {
         if tried.contains(&candidate) {
             continue;
         }
@@ -78,14 +93,14 @@ fn localized(locale: &RequestLocale, violation: &FieldViolation) -> Option<Strin
 }
 
 /// 应用目录的 `field-<field>` 是字段显示名，没有时用原始字段路径。
-fn display_name(locale: &RequestLocale, field: &str) -> MessageArg {
+fn display_name(locale: &Requested<'_>, field: &str) -> MessageArg {
     let name = field_key(field);
     if name.is_empty() {
         return MessageArg::from(field);
     }
     let label = locale
-        .i18n()
-        .get(locale.locale(), &format!("field-{name}"), &[]);
+        .i18n
+        .get(locale.locale, &format!("field-{name}"), &[]);
     MessageArg::from(label.unwrap_or_else(|| field.to_owned()))
 }
 

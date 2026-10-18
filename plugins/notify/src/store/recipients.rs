@@ -68,9 +68,7 @@ async fn legacy_rows<C: ConnectionTrait>(
     text_id: bool,
     limit: u64,
 ) -> Result<Vec<(Value, String)>, NotifyError> {
-    let sql = format!(
-        "SELECT id, recipient_id FROM {table} WHERE recipient_kind = ? ORDER BY id LIMIT ?"
-    );
+    let sql = legacy_select(table, text_id);
     let values = vec![
         Value::from(LEGACY_USER),
         Value::from(i64::try_from(limit).unwrap_or(i64::MAX)),
@@ -80,6 +78,19 @@ async fn legacy_rows<C: ConnectionTrait>(
         .await
         .map_err(failed("notify recipient read"))?;
     rows.iter().map(|row| decode(row, text_id)).collect()
+}
+
+/// 站内信按 inbox 索引 (recipient_kind, recipient_id, id) 的顺序取，在 LIMIT 处停下，不必每批对剩余旧行排序；
+/// outbox 与死信没有以种类开头的索引，按主键顺序扫描。
+fn legacy_select(table: &str, text_id: bool) -> String {
+    let order = if text_id {
+        "recipient_kind, recipient_id, id"
+    } else {
+        "id"
+    };
+    format!(
+        "SELECT id, recipient_id FROM {table} WHERE recipient_kind = ? ORDER BY {order} LIMIT ?"
+    )
 }
 
 fn decode(row: &QueryResult, text_id: bool) -> Result<(Value, String), NotifyError> {
@@ -125,4 +136,55 @@ async fn rewrite(
         .await
         .map_err(failed("notify recipient update"))?;
     Ok(updated)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::legacy_select;
+    use crate::store::schema::create_statements;
+    use crate::store::{DEAD_LETTER_TABLE, NOTIFICATIONS_TABLE, OUTBOX_TABLE};
+    use kxed_plugin_seaorm::sea_orm::{ConnectOptions, ConnectionTrait, Database};
+    use kxed_plugin_seaorm::SqlDialect;
+
+    /// 每批取旧行时沿索引顺序在 LIMIT 处停下：查询计划里没有为 ORDER BY 建的临时 B 树，站内信走 inbox 索引。
+    #[tokio::test]
+    async fn legacy_batches_follow_an_index_instead_of_sorting_the_remaining_rows() {
+        let mut options = ConnectOptions::new("sqlite::memory:");
+        options.max_connections(1).min_connections(1);
+        let db = Database::connect(options).await.unwrap();
+        for statement in create_statements(SqlDialect::Sqlite) {
+            db.execute_unprepared(&statement).await.unwrap();
+        }
+        for (table, text_id) in [
+            (NOTIFICATIONS_TABLE, true),
+            (OUTBOX_TABLE, false),
+            (DEAD_LETTER_TABLE, false),
+        ] {
+            let sql = legacy_select(table, text_id)
+                .replacen('?', "'user'", 1)
+                .replacen('?', "500", 1);
+            let rows = db
+                .query_all_raw(kxed_plugin_seaorm::sea_orm::Statement::from_string(
+                    db.get_database_backend(),
+                    format!("EXPLAIN QUERY PLAN {sql}"),
+                ))
+                .await
+                .unwrap();
+            let plan: Vec<String> = rows
+                .iter()
+                .map(|row| row.try_get_by_index::<String>(3).unwrap())
+                .collect();
+            assert!(
+                plan.iter().all(|step| !step.contains("TEMP B-TREE")),
+                "{table}: {plan:?}"
+            );
+            if text_id {
+                assert!(
+                    plan.iter()
+                        .any(|step| step.contains("kxed_notifications_inbox")),
+                    "{plan:?}"
+                );
+            }
+        }
+    }
 }

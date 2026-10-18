@@ -40,7 +40,7 @@ mod transaction;
 pub use capability::DatabaseCapability;
 pub use cause::ErrorCause;
 pub use config::{DatabaseConfig, NamedConnection, SlowStatementLevel, SqliteJournalMode};
-pub use ctx::AppCtxDatabase;
+pub use ctx::{AppCtxDatabase, AsConnection};
 pub use dialect::dialect;
 pub use found::{Found, FoundWithTrashed, RouteBinding};
 pub use kxed_core::audit::SqlDialect;

@@ -43,7 +43,7 @@ kxed-core + kxed-i18n <- kxed-plugin-i18n
 kxed-i18n <- kxed-livecell
 kxed-livecell <- kxed-livecell-sdui
 kxed-livecell-sdui <- kxed-livecell-fly
-kxed-core + kxed-livecell <- kxed-plugin-livecell
+kxed-core + kxed-livecell + kxed-plugin-i18n <- kxed-plugin-livecell
 official plugins <- optional kxed facade features
 ```
 
@@ -57,7 +57,7 @@ official plugins <- optional kxed facade features
 - `kxed-resident` 是 Resident 放置、租约与接管门控的唯一 owner，只消费 Fabric 的 membership 投影、`resident_hosting` 与 `ask`/`tell_acked`，不依赖 facade；
 - official plugin 依赖 `kxed-core` 和对应成熟生态库，不反向依赖 `kxed`；plugin 自带的 proc-macro crate（如 `kxed-plugin-seaorm-macros`）只被该 plugin 依赖，展开路径指向该 plugin 或 facade 的 re-export；
 - `kxed-livecell` 是组件 runtime，`kxed-livecell-sdui` 在其上提供类似 Flux UI 的通用组件，`kxed-livecell-fly` 再组合成管理应用；runtime 不认识字段或布局类型，三者都不依赖 `kxed-core`、host adapter、facade 或 Fabric；`kxed-livecell` 的 Fluent 目录与语言协商来自同样不依赖 `kxed-core` 的 `kxed-i18n`，与普通 HTTP 的 `kxed-plugin-i18n` 共用；
-- `kxed-plugin-livecell` 把这些独立层接进 kxed lifecycle，依赖 `kxed-core` 与 `kxed-livecell`，可选依赖 SDUI、Fly、Auth、Session、SeaORM、Authz 与 Security；跨进程投递经它自己的 `mesh` SPI 由 host 反向注入，不依赖 facade 或 Fabric；
+- `kxed-plugin-livecell` 把这些独立层接进 kxed lifecycle，依赖 `kxed-core`、`kxed-livecell` 与 `kxed-plugin-i18n`（读唯一一份 `i18n.*` 语言清单，复用 handler 参数 `RequestLanguage`），可选依赖 SDUI、Fly、Auth、Session、SeaORM、Authz 与 Security；跨进程投递经它自己的 `mesh` SPI 由 host 反向注入，不依赖 facade 或 Fabric；
 - `kxed` 负责默认 assembly 和便利 re-export，不复制能力 crate 的实现；
 - 第三方 package 不需要把 `kxed` 加入依赖图，也不需要使用 facade feature；
 - direct assembly 与 facade 使用同一 Plugin、Task、Config 和 request pipeline contract。
@@ -95,7 +95,7 @@ plugins/                   optional facade feature 选入的官方 integration p
   i18n/                    普通 HTTP handler 的多语言文案（kxed-plugin-i18n）
     catalog/               不依赖 kxed-core 的 Fluent 目录、语言协商与按目录加载（kxed-i18n）
     locales/               内置的 en 与 zh-CN 校验文案，应用目录同名 key 覆盖
-    src/                   I18nPlugin、i18n 配置段与 handler 参数 RequestLocale
+    src/                   I18nPlugin、i18n 配置段与 handler 参数 RequestLanguage
     tests/                 配置、HTTP 协商与 lifecycle 的集成测试
   notify/                  站内信、在线推送的 outbox relay、死信与运维命令
   object-store/            S3 兼容对象存储连接、typed config 与 lifecycle
@@ -404,9 +404,9 @@ HTTP、WebSocket、TCP 和 UDP 不各自成为独立 package。`protocol/http/`�
 | `plugins/authz` | `authz` | `kxed::plugins::authz` | 自带按 guard 的 principal 与 object 索引 |
 | `plugins/cache` | `cache`、`cache-redis` | `kxed::plugins::cache` | Moka；可选 `kxed-plugin-redis` |
 | `plugins/http-client` | `http-client` | `kxed::plugins::http_client` | `kxed-plugin-http-client`：`HttpClientPlugin` 共享连接池、`AppCtxHttp`、`HttpClientError` 失败分类与幂等重试；`testing` feature 提供 `HttpFake` |
-| `plugins/i18n` | `i18n` | `kxed::plugins::i18n` | `kxed-plugin-i18n`：`I18nPlugin`、`i18n` typed config、handler 参数 `RequestLocale`；依赖 `kxed-i18n`（`plugins/i18n/catalog`，Fluent 目录与语言协商，不依赖 `kxed-core`） |
+| `plugins/i18n` | `i18n` | `kxed::plugins::i18n` | `kxed-plugin-i18n`：`I18nPlugin`、应用唯一一份语言清单的 `i18n` typed config、handler 参数 `RequestLanguage` 与它读的 `LanguageSetup`；依赖 `kxed-i18n`（`plugins/i18n/catalog`，Fluent 目录与语言协商，不依赖 `kxed-core`） |
 | `plugins/notify` | `notify`，驱动由 `seaorm-*` 选择 | `kxed::plugins::notify` | `kxed-plugin-notify`：`Notification`、`Channels`、`Recipient`，站内信表、outbox relay 与死信，`AppCtxNotify`；在线推送经 kxed-core `push_spi`，由 facade `assembly/notify_push/` 注入 |
-| `plugins/object-store` | `object-store` | `kxed::plugins::object_store` | `kxed-plugin-object-store`：S3 兼容对象存储连接与本机目录后端、`AppCtxObjectStore`、签名 URL、分段读写与句柄的读缓冲额度（`object_store.read_buffer_bytes`）、分页列举、带单段 `Range` 的附件下载与内联显示、上传文件写入（`FilePartStore`，feature `multipart`）；`src/store/range.rs` 的 `fuzz_entry` 只在 `fuzz` feature 下编译，供 target `object_range_header` 使用 |
+| `plugins/object-store` | `object-store` | `kxed::plugins::object_store` | `kxed-plugin-object-store`：S3 兼容对象存储连接与本机目录后端、`AppCtxObjectStore`、签名 URL、分段读写与句柄的读写缓冲额度（`object_store.read_buffer_bytes`、`object_store.write_buffer_bytes`）、分页列举、带单段 `Range` 的附件下载与内联显示、上传文件写入（`FilePartStore`，feature `multipart`）；`src/store/range.rs` 的 `fuzz_entry` 只在 `fuzz` feature 下编译，供 target `object_range_header` 使用 |
 | `plugins/openapi` | `openapi` | `kxed::plugins::openapi` | `kxed-plugin-openapi`：utoipa 6 与 utoipa-axum，`OpenApiPlugin`、`routes!`，以及只在 crate 路径导出、facade 不再导出的 `RouteDocs`；facade `Router::api` 用它把登记的路由文档交给 plugin，`kxed-core` 的 `openapi` feature 给分页类型与 `AppErr` 提供 schema |
 | `plugins/redis` | `redis` 及 transport feature | `kxed::plugins::redis` | Fred；`AppCtxRedis` |
 | `plugins/seaorm` | `seaorm-postgres`、`seaorm-mysql`、`seaorm-sqlite`，类型 feature `seaorm-decimal`、`seaorm-time`、`seaorm-migration`，`testing`（随 facade 的 `testing`） | `kxed::plugins::seaorm`、`kxed::audit`、`kxed::tenant`、`kxed::lock_version` | SeaORM，可选 sea-orm-migration；`kxed-plugin-seaorm-macros` 提供 `#[audit]`、`#[tenant]` 与 `#[lock_version]`；路由模型绑定 `Found<E>` 实现 axum 的 `FromRequestParts` |
@@ -417,11 +417,11 @@ HTTP、WebSocket、TCP 和 UDP 不各自成为独立 package。`protocol/http/`�
 | `plugins/livecell/sdui` | `livecell-sdui` | `kxed::plugins::livecell::sdui` | 基础组件：字段、编辑器、校验与提交面、布局、动作、表格、详情、仪表盘、通知、面板、导航、账户表单与主题 |
 | `plugins/livecell/fly` | `livecell-fly`、`livecell-fly-seaorm` | `kxed::plugins::livecell::fly` | 独立应用层 `kxed-livecell-fly`：Panel、Resource、CRUD、账户契约、后台主题与可选 SeaORM 数据服务 |
 
-`plugins/livecell` 下有四个可独立依赖的 package。`kxed-livecell`、`kxed-livecell-sdui`、`kxed-livecell-fly` 分别拥有组件 runtime、基础组件和应用逻辑，这三层都不依赖 `kxed-core`，runtime 只依赖 `kxed-i18n`；`kxed-plugin-livecell` 是 host adapter，依赖 `kxed-core` 与 runtime，`sdui` 与 `fly` feature 分别可选依赖 SDUI 与 Fly，`fly` 提供 `FlyAccountPlugin`，`fly-seaorm` 再打开 Auth 与 Session 的 SQL 存储、依赖 `kxed-plugin-seaorm` 以在预检中认出 `SeaOrmPlugin`，同时打开 `kxed-livecell-fly` 的 `seaorm`，并提供 `FlyAccountPlugin::seaorm` 与 `FlyAccountPlugin::database`（都返回组合 plugin `FlyDatabaseAccountPlugin`）；一站式入口在 `plugins/livecell/plugin/src/fly/seaorm.rs`，成员角色到 `GuardAccess` 的桥在 `plugins/livecell/plugin/src/fly/grants.rs`。
+`plugins/livecell` 下有四个可独立依赖的 package。`kxed-livecell`、`kxed-livecell-sdui`、`kxed-livecell-fly` 分别拥有组件 runtime、基础组件和应用逻辑，这三层都不依赖 `kxed-core`，runtime 只依赖 `kxed-i18n`；`kxed-plugin-livecell` 是 host adapter，依赖 `kxed-core`、runtime 与 `kxed-plugin-i18n`，`sdui` 与 `fly` feature 分别可选依赖 SDUI 与 Fly，`fly` 提供 `FlyAccountPlugin`，`fly-seaorm` 再打开 Auth 与 Session 的 SQL 存储、依赖 `kxed-plugin-seaorm` 以在预检中认出 `SeaOrmPlugin`，同时打开 `kxed-livecell-fly` 的 `seaorm`，并提供 `FlyAccountPlugin::seaorm` 与 `FlyAccountPlugin::database`（都返回组合 plugin `FlyDatabaseAccountPlugin`）；一站式入口在 `plugins/livecell/plugin/src/fly/seaorm.rs`，成员角色到 `GuardAccess` 的桥在 `plugins/livecell/plugin/src/fly/grants.rs`。
 
 页面与 Fly 复用 kxed Policy 的桥在 `plugins/livecell/plugin/src/policy.rs` 与 `plugins/livecell/plugin/src/fly/record_access.rs`。四者都不依赖 facade 或 Fabric。SDUI 不依赖 Fly，Fly 不依赖 host adapter。
 
-facade feature `livecell` 选择 host adapter 与 runtime，`livecell-sdui` 隐含 `livecell` 并追加基础组件，`livecell-fly` 隐含 `livecell-sdui` 并选入应用层。`livecell-fly-seaorm` 增加数据服务，驱动由已有 `seaorm-*` feature 选择，连接由调用方提供。`kxed::plugins::livecell` re-export adapter，`kxed::plugins::livecell::fly` re-export Fly；跨进程投递由 facade 私有 assembly 在 `crates/kxed/src/assembly/livecell_mesh/mod.rs` 实现 plugin 的 `mesh` SPI 后注入。设计合同见 [`LIVECELL.md`](LIVECELL.md)。
+facade feature `livecell` 选择 host adapter 与 runtime，并隐含 `i18n`（host adapter 读 `kxed-plugin-i18n` 的 `i18n.*` 语言清单并复用它的 `RequestLanguage`），`livecell-sdui` 隐含 `livecell` 并追加基础组件，`livecell-fly` 隐含 `livecell-sdui` 并选入应用层。`livecell-fly-seaorm` 增加数据服务，驱动由已有 `seaorm-*` feature 选择，连接由调用方提供。`kxed::plugins::livecell` re-export adapter，`kxed::plugins::livecell::fly` re-export Fly；跨进程投递由 facade 私有 assembly 在 `crates/kxed/src/assembly/livecell_mesh/mod.rs` 实现 plugin 的 `mesh` SPI 后注入。设计合同见 [`LIVECELL.md`](LIVECELL.md)。
 
 `engine/src/runtime/` 按 mount、dispatch、session 和输出渲染组织组件生命周期，`publish/` 拥有服务端消息到订阅页 `info` 的排队与渲染，`plugins/livecell/engine/src/testing.rs` 的 `LiveTest` 不经浏览器按 wire 路径驱动页面并断言 HTML、Effect 与派发。`plugin/src/forward/` 中 `wire/` 拥有转发编码，`stream/` 拥有流式响应，`socket/` 拥有 WebSocket 转发与消息序列；`plugin/src/fly/` 拥有账户 HTTP、session 与身份接线。SDUI 的 `schema/theme/fields/` 和 `schema/theme/table/` 分别归集字段与表格主题，`account/` 只包含呈现组件。Fly 的 `panel/` 负责应用注册与入口权限，`account/` 定义 service 契约，`assets/` 拥有后台主题；`resource/pages/` 拥有 CRUD 页面，`plugins/livecell/fly/src/resource/contract.rs` 拥有 Resource 与 service 合同，`seaorm/` 提供可选数据服务适配，`seaorm/account/` 是 `AccountService` 的参考实现。
 
@@ -451,7 +451,7 @@ Fly 账户命令在 `plugins/livecell/plugin/src/fly/commands/`（`mod.rs` 放�
 
 RFC 6238 有两份实现：`plugins/auth/src/totp.rs`（ring）与 `plugins/livecell/fly/src/seaorm/account/codes.rs`（hmac 与 sha1）。Fly 不依赖 `kxed-core` 与 auth plugin，合并只能新建一个两边都依赖的 leaf crate（同 `kxed-i18n` 的做法）；两份实现各约 40 行，新增 crate 要动 workspace 与两份 lock，所以按下面的同步规则并存。同步规则：两边的步长 30 秒、6 位、前后各容忍一步、只接受晚于上次成功 step 的码与恢复码规整（去掉 `-` 与空白、转小写、20 个十六进制字符）保持一致，各自保留 RFC 6238 的 SHA1 测试向量，改一边时同一提交改另一边。恢复码摘要的存储格式不同（auth 是 `hex(salt):hex(mac)` 一列，Fly 的盐与摘要分两列），两边各自校验自己的格式；Fly 账户接 JSON 两步登录时由 `plugins/livecell/plugin/src/fly/two_factor.rs` 的 `FlyTwoFactor` 调 Fly 自己的恢复码校验，TOTP 校验走 auth 一侧，Fly 只提供 `plugins/livecell/fly/src/seaorm/account/two_factor.rs` 的账户存取。
 
-Argon2id 密码哈希同样有两份：`plugins/auth/src/password.rs` 与 `password_upgrade.rs`，以及 `plugins/livecell/fly/src/seaorm/account/password.rs`，并存理由同上。auth 一侧的参数与并发名额来自 `auth.password.*`，Fly 一侧来自 `SeaOrmAccountService::with_password_params` 与固定的 4 个并发。同步规则：登录成功时存储哈希的 m、t、p 任一与当前参数不同（调低也算）就按当前参数重新生成，并以旧哈希为条件写回；改一边的判定时同一提交改另一边。
+Argon2id 密码哈希同样有两份：`plugins/auth/src/password.rs` 与 `password_upgrade.rs`，以及 `plugins/livecell/fly/src/seaorm/account/password.rs`，并存理由同上。auth 一侧的参数与并发名额来自 `auth.password.*`，Fly 一侧来自 `SeaOrmAccountService::with_password_params` 与 `with_password_concurrency`（缺省取可用核数，1 到 8）。同步规则：登录成功时存储哈希的 m、t、p 任一与当前参数不同（调低也算）就按当前参数重新生成，并以旧哈希为条件写回；改一边的判定时同一提交改另一边。
 
 用户名规整也有两份：`plugins/auth/src/accounts/login.rs` 的 `normalized` 与 `plugins/livecell/fly/src/seaorm/account/username.rs`，并存理由同上。同步规则：两边都是 NFKC、转小写、去首尾空白，写入、查找与（用户名, 来源）限流键都只用规整后的值，MySQL 与 TiDB 上账户表都建成 `utf8mb4_bin`；改一边的规则时同一提交改另一边。
 

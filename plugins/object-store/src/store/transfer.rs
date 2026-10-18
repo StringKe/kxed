@@ -1,6 +1,6 @@
 //! 大对象的分段读写。S3 客户端的 `timeout` 覆盖一次请求从连接到读完 body，整对象读写的大小因此受它限制；
 //! 拆成多次请求后每段单独计时，对象大小不再受单次请求上限约束。读至多 2 段在内存（当前段与预取段），约 16 MiB，
-//! 两段都占句柄的读缓冲额度，额度不够时不预取；写至多 4 片在途加 1 片缓冲，约 40 MiB。取舍见 plugins/object-store/README.md 的分段读写一节。
+//! 两段都占句柄的读缓冲额度，额度不够时不预取；写至多 4 片在途加 1 片缓冲，约 40 MiB，在途与缓冲的字节占句柄的写缓冲额度。
 
 use super::{ObjectStoreClient, ObjectStoreError};
 use bytes::Bytes;
@@ -172,6 +172,9 @@ fn abandoned(error: tokio::task::JoinError) -> ObjectStoreError {
 pub struct ObjectWriter {
     stores: ObjectStoreClient,
     upload: WriteMultipart,
+    written: u64,
+    /// 还在缓冲或可能在途的分片占的写缓冲额度，`finish`、`abort` 或丢弃时归还。
+    held: Option<OwnedSemaphorePermit>,
 }
 
 impl ObjectWriter {
@@ -179,14 +182,26 @@ impl ObjectWriter {
         Self {
             stores,
             upload: WriteMultipart::new_with_chunk_size(upload, PART_SIZE),
+            written: 0,
+            held: None,
         }
     }
 
-    /// 已有 4 片在上传时先等其中一片完成，等待受 `timeout` 约束；某片失败时返回错误，调用方随后 [`Self::abort`]。
+    /// 已有 4 片在上传时先等其中一片完成；随后这次的字节与仍可能在途的分片一起占写缓冲额度，两种等待都受 `timeout` 约束，
+    /// 等不到额度返回 `Busy`。某片失败或额度等不到时返回错误，调用方随后 [`Self::abort`]。
     pub async fn write(&mut self, bytes: Bytes) -> Result<(), ObjectStoreError> {
         self.stores
             .bounded(self.upload.wait_for_capacity(PARTS_IN_FLIGHT))
             .await?;
+        // 分片满 PART_SIZE 才发出，发出后只知道在途片数小于 PARTS_IN_FLIGHT，按这个上界计。
+        let part = PART_SIZE as u64;
+        let in_flight = (self.written / part).min(PARTS_IN_FLIGHT as u64 - 1);
+        let target = in_flight * part + self.written % part + bytes.len() as u64;
+        let budget = &self.stores.write_budget;
+        budget
+            .hold(&mut self.held, target, self.stores.timeout)
+            .await?;
+        self.written += bytes.len() as u64;
         self.upload.put(bytes);
         Ok(())
     }

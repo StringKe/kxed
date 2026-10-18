@@ -1,5 +1,5 @@
-//! `livecell.i18n.*` 的配置合同与请求侧行为：来源优先级、非法 locale 让启动失败、
-//! 首屏 `<html lang>`、切换 action 写 cookie 与重挂后沿用新语言。
+//! Livecell 读的 `i18n.*` 配置合同与请求侧行为：来源优先级、非法 locale 让启动失败、首屏 `<html lang>`、
+//! handler 参数 `RequestLanguage` 与页面同一协商、切换 action 写 cookie 与重挂后沿用新语言。
 
 use axum::body::{to_bytes, Body};
 use axum::http::{header, Request, StatusCode};
@@ -8,9 +8,10 @@ use axum::Router;
 use kxed_core::plugin::{Plugin, ProcessLocalProbe};
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use kxed_core::ConfigLoader;
+use kxed_plugin_i18n::I18nPlugin;
 use kxed_plugin_livecell::{
-    Catalog, ComponentEvent, EventCtx, Html, LiveComponent, LiveResult, LivecellConfig,
-    LivecellPlugin, Locale, RenderCtx, RequestLanguage, Text,
+    Catalog, ComponentEvent, EventCtx, Html, LiveComponent, LiveResult, LivecellPlugin, RenderCtx,
+    RequestLanguage, Text,
 };
 use serde_json::{json, Value};
 use tower::ServiceExt;
@@ -51,7 +52,7 @@ fn plugin() -> LivecellPlugin {
 async fn boot(overrides: &[(&str, Value)]) -> Result<RunningPluginHarness, String> {
     let mut harness = PluginHarness::new()
         .config_override("livecell.forward.enabled", json!("false"))
-        .config_override("livecell.i18n.supported", json!(["en", "zh-CN"]));
+        .config_override("i18n.supported", json!(["en", "zh-CN"]));
     for (path, value) in overrides {
         harness = harness.config_override(path, value.clone());
     }
@@ -83,44 +84,12 @@ fn first_screen(headers: &[(header::HeaderName, &str)]) -> Request<Body> {
     request.body(Body::empty()).unwrap()
 }
 
-#[test]
-fn configured_locales_follow_source_precedence_and_environment_text() {
-    let load = |defaults: &[(&str, Value)], overrides: &[(&str, Value)]| {
-        let mut loader = ConfigLoader::testing();
-        for (path, value) in defaults {
-            loader = loader.with_default(path, value.clone()).unwrap();
-        }
-        for (path, value) in overrides {
-            loader = loader.with_override(path, value.clone()).unwrap();
-        }
-        let section = loader.load().unwrap().config::<LivecellConfig>().unwrap();
-        section.i18n().locales().unwrap()
-    };
-    let (default, supported) = load(&[], &[]);
-    assert_eq!((default.as_str(), supported.len()), ("en", 1));
-    let (default, supported) = load(
-        &[
-            ("livecell.i18n.default_locale", json!("en")),
-            ("livecell.i18n.supported", json!(["en", "fr"])),
-        ],
-        &[
-            ("livecell.i18n.default_locale", json!("zh-CN")),
-            ("livecell.i18n.supported", json!("en, zh-CN")),
-        ],
-    );
-    assert_eq!(default, Locale::parse("zh-CN").unwrap());
-    assert_eq!(
-        supported,
-        vec![Locale::en(), Locale::parse("zh-CN").unwrap()]
-    );
-}
-
 #[tokio::test]
 async fn an_invalid_or_uncatalogued_locale_fails_the_boot() {
     for overrides in [
-        vec![("livecell.i18n.default_locale", json!("not a tag!"))],
-        vec![("livecell.i18n.supported", json!(["en", "zh-CN", "fr"]))],
-        vec![("livecell.i18n.default_locale", json!("fr"))],
+        vec![("i18n.default_locale", json!("not a tag!"))],
+        vec![("i18n.supported", json!(["en", "zh-CN", "fr"]))],
+        vec![("i18n.default_locale", json!("fr"))],
     ] {
         let booted = boot(&overrides).await;
         assert!(booted.is_err(), "{overrides:?}");
@@ -134,7 +103,7 @@ fn the_config_check_rejects_a_locale_without_a_catalog() {
         let repository = ConfigLoader::testing()
             .with_override("livecell.forward.enabled", json!("false"))
             .unwrap()
-            .with_override("livecell.i18n.supported", supported)
+            .with_override("i18n.supported", supported)
             .unwrap()
             .load()
             .unwrap();
@@ -148,7 +117,7 @@ fn the_config_check_rejects_a_locale_without_a_catalog() {
         .expect_err("fr has no catalog")
         .to_string();
     assert!(
-        error.contains("livecell.i18n") && error.contains("fr"),
+        error.contains("i18n.supported") && error.contains("fr"),
         "{error}"
     );
     let bare = LivecellPlugin::new().page("/hello", || Greeting).unwrap();
@@ -171,14 +140,14 @@ fn the_config_check_rejects_a_locale_without_a_catalog() {
 async fn a_locale_without_a_catalog_fails_startup_as_a_configuration_error() {
     let error = PluginHarness::new()
         .config_override("livecell.forward.enabled", json!("false"))
-        .config_override("livecell.i18n.supported", json!(["en", "zh-CN", "fr"]))
+        .config_override("i18n.supported", json!(["en", "zh-CN", "fr"]))
         .plugin(plugin())
         .boot()
         .await
         .err()
         .expect("startup fails closed");
     assert!(error.is_configuration(), "{error}");
-    assert!(error.to_string().contains("livecell.i18n"), "{error}");
+    assert!(error.to_string().contains("i18n.supported"), "{error}");
 }
 
 #[tokio::test]
@@ -207,7 +176,7 @@ async fn the_first_screen_writes_the_negotiated_lang() {
 /// 应用目录里第三种语言的 `livecell-*` 条目进入首屏 page root，没写的项回到内置英文。
 #[tokio::test]
 async fn an_application_catalog_supplies_runtime_notice_copy_for_a_third_language() {
-    let supported = ("livecell.i18n.supported", json!(["en", "zh-CN", "ja"]));
+    let supported = ("i18n.supported", json!(["en", "zh-CN", "ja"]));
     let mut running = boot(&[supported]).await.unwrap();
     let router = running.http().unwrap();
     let japanese = [(header::ACCEPT_LANGUAGE, "ja")];
@@ -224,7 +193,7 @@ async fn an_application_catalog_supplies_runtime_notice_copy_for_a_third_languag
     running.shutdown().await.unwrap();
 }
 
-/// handler 的 `RequestLanguage` 与首屏同一协商：cookie 优先于请求头，目录里有、`livecell.i18n.supported` 没列的语言回到默认值。
+/// 没有注册 `I18nPlugin` 时，handler 的 `RequestLanguage` 与首屏同一协商、同一目录：cookie 优先于请求头，目录里有、`i18n.supported` 没列的语言回到默认值。
 #[tokio::test]
 async fn a_handler_request_language_negotiates_like_the_first_screen() {
     async fn greeting(language: RequestLanguage) -> String {
@@ -233,7 +202,7 @@ async fn a_handler_request_language_negotiates_like_the_first_screen() {
     }
     let mut running = PluginHarness::new()
         .config_override("livecell.forward.enabled", json!("false"))
-        .config_override("livecell.i18n.supported", json!(["en", "zh-CN"]))
+        .config_override("i18n.supported", json!(["en", "zh-CN"]))
         .plugin(plugin())
         .boot_http(Router::new().route("/api/greeting", get(greeting)), None)
         .await
@@ -263,6 +232,38 @@ async fn a_handler_request_language_negotiates_like_the_first_screen() {
         );
     }
     running.shutdown().await.unwrap();
+}
+
+/// 同时注册 `I18nPlugin` 时只有一份 `i18n.*`：handler 的 `RequestLanguage` 取 `i18n.dir` 的目录，协商结果与首屏一致。
+#[tokio::test]
+async fn with_the_i18n_plugin_one_language_setting_serves_pages_and_handlers() {
+    async fn greeting(language: RequestLanguage) -> String {
+        format!("{} {}", language.locale(), language.t("api-greeting"))
+    }
+    let dir = std::env::temp_dir().join(format!("kxed-livecell-i18n-{}", std::process::id()));
+    for (locale, source) in [("en", "api-greeting = Hi"), ("zh-CN", "api-greeting = 嗨")] {
+        std::fs::create_dir_all(dir.join(locale)).unwrap();
+        std::fs::write(dir.join(locale).join("api.ftl"), source).unwrap();
+    }
+    let mut running = PluginHarness::new()
+        .config_override("livecell.forward.enabled", json!("false"))
+        .config_override("i18n.dir", dir.display().to_string())
+        .config_override("i18n.supported", json!(["en", "zh-CN"]))
+        .plugin(I18nPlugin::new())
+        .plugin(plugin())
+        .boot_http(Router::new().route("/api/greeting", get(greeting)), None)
+        .await
+        .unwrap();
+    let router = running.http().unwrap();
+    let chinese = [(header::ACCEPT_LANGUAGE, "zh-CN")];
+    let (_, _, html) = send(&router, first_screen(&chinese)).await;
+    assert!(html.contains("<html lang=\"zh-CN\">"), "{html}");
+    let mut request = Request::get("/api/greeting");
+    request = request.header(header::ACCEPT_LANGUAGE, "zh-CN");
+    let (status, _, body) = send(&router, request.body(Body::empty()).unwrap()).await;
+    assert_eq!((status, body.as_str()), (StatusCode::OK, "zh-CN 嗨"));
+    running.shutdown().await.unwrap();
+    std::fs::remove_dir_all(&dir).unwrap();
 }
 
 #[tokio::test]

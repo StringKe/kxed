@@ -54,6 +54,39 @@ pub trait TwoFactorAccounts: Send + Sync {
     ) -> impl Future<Output = Result<bool, AuthError>> + Send;
 }
 
+/// `ctx.fly_two_factor()?` 这类取自 state 的 `Arc` 句柄直接传给 [`PendingLogin::verify`]，不必写 `&*`。
+impl<T: TwoFactorAccounts> TwoFactorAccounts for std::sync::Arc<T> {
+    fn security_stamp(
+        &self,
+        subject: &str,
+    ) -> impl Future<Output = Result<Option<String>, AuthError>> + Send {
+        (**self).security_stamp(subject)
+    }
+
+    fn totp(
+        &self,
+        subject: &str,
+    ) -> impl Future<Output = Result<Option<StoredTotp>, AuthError>> + Send {
+        (**self).totp(subject)
+    }
+
+    fn advance_totp(
+        &self,
+        subject: &str,
+        step: i64,
+    ) -> impl Future<Output = Result<bool, AuthError>> + Send {
+        (**self).advance_totp(subject, step)
+    }
+
+    fn consume_recovery_code(
+        &self,
+        subject: &str,
+        code: &str,
+    ) -> impl Future<Output = Result<bool, AuthError>> + Send {
+        (**self).consume_recovery_code(subject, code)
+    }
+}
+
 #[derive(Serialize, Deserialize)]
 struct Challenge {
     subject: String,

@@ -85,8 +85,9 @@ pub mod i18n {
     pub use kxed_plugin_i18n::{
         check_setup, cookie_locale, load_dir, locale_set_cookie, negotiate, render_metrics,
         AppCtxI18n, Catalog, CatalogBuilder, I18n, I18nCapability, I18nConfig, I18nError,
-        I18nPlugin, Locale, LocaleCookie, LocaleInputs, MessageArg, RequestLocale, LOCALE_COOKIE,
-        LOCALE_COOKIE_MAX_AGE, MAX_ACCEPT_LANGUAGE_BYTES, MAX_LOCALE_BYTES,
+        I18nPlugin, Language, LanguageSetup, Locale, LocaleCookie, LocaleInputs, MessageArg,
+        PageLanguage, RequestLanguage, LOCALE_COOKIE, LOCALE_COOKIE_MAX_AGE,
+        MAX_ACCEPT_LANGUAGE_BYTES, MAX_LOCALE_BYTES,
     };
 }
 
@@ -109,18 +110,18 @@ pub mod livecell {
         DocumentError, Effect, EventCtx, ForwardConfig, HeadTag, Html, I18nError, InboxFuture,
         Language, Layout, LiveComponent, LiveError, LiveErrorKind, LiveResult, LiveResultExt,
         LiveTest, Livecell, LivecellAppCtx, LivecellConfig, LivecellCookieConfig, LivecellForward,
-        LivecellI18nConfig, LivecellInbound, LivecellLimits, LivecellMetricsSnapshot,
-        LivecellPlugin, LivecellRuntime, LocalAddressing, Locale, LocaleInputs, MessageArg,
-        MountCtx, MountError, MountReason, MountedPage, NoticeCopy, NotificationRecord,
-        NotificationRenderer, PageAddressing, PageCallError, PageChrome, PageLanguage, QueryCtx,
-        RecoveryConfig, RenderCtx, RenderOperation, RequestLanguage, RequestViewer, RuntimeError,
-        Script, ScriptOrder, ServerMessage, Slot, Style, SwitchMode, Text, TopicAuthorizer,
-        TopicMessage, UploadCredentials, UploadHandler, UploadLocality, UploadRequest,
-        UploadTokenKey, UploadedFile, Viewer, ViewerProfile, ViewerTenant, ALPINE_VERSION,
-        ASSET_VERSION, FIELD_ADD, FIELD_APPEND, FIELD_DATE, FIELD_DUPLICATE, FIELD_LOAD_MORE,
-        FIELD_NEXT, FIELD_PREV, FIELD_REMOVE, FIELD_REORDER, FIELD_SELECT, FIELD_TOGGLE,
-        LOCALE_COOKIE, MAX_TOPIC_MESSAGE_BYTES, PROTOCOL_VERSION, REQUIRED_CSP, STYLE_CSS,
-        THEME_ATTRIBUTE, THEME_STORAGE_KEY,
+        LivecellInbound, LivecellLimits, LivecellMetricsSnapshot, LivecellPlugin, LivecellRuntime,
+        LocalAddressing, Locale, LocaleInputs, MessageArg, MountCtx, MountError, MountReason,
+        MountedPage, NoticeCopy, NotificationRecord, NotificationRenderer, PageAddressing,
+        PageCallError, PageChrome, PageLanguage, QueryCtx, RecoveryConfig, RenderCtx,
+        RenderOperation, RequestLanguage, RequestViewer, RuntimeError, Script, ScriptOrder,
+        ServerMessage, Slot, Style, SwitchMode, Text, TopicAuthorizer, TopicMessage,
+        UploadCredentials, UploadHandler, UploadLocality, UploadRequest, UploadTokenKey,
+        UploadedFile, Viewer, ViewerProfile, ViewerTenant, ALPINE_VERSION, ASSET_VERSION,
+        FIELD_ADD, FIELD_APPEND, FIELD_DATE, FIELD_DUPLICATE, FIELD_LOAD_MORE, FIELD_NEXT,
+        FIELD_PREV, FIELD_REMOVE, FIELD_REORDER, FIELD_SELECT, FIELD_TOGGLE, LOCALE_COOKIE,
+        MAX_TOPIC_MESSAGE_BYTES, PROTOCOL_VERSION, REQUIRED_CSP, STYLE_CSS, THEME_ATTRIBUTE,
+        THEME_STORAGE_KEY,
     };
     #[cfg(feature = "livecell-fly")]
     #[cfg_attr(docsrs, doc(cfg(feature = "livecell-fly")))]
@@ -306,7 +307,7 @@ pub mod seaorm {
     pub use kxed_plugin_seaorm::testing;
     pub use kxed_plugin_seaorm::{
         audit, bound_release, close_budget, dialect, fence, sea_orm, tenant, AppCtxDatabase,
-        DatabaseCapability, DatabaseConfig, DatabaseConnection, ErrorCause, Found,
+        AsConnection, DatabaseCapability, DatabaseConfig, DatabaseConnection, ErrorCause, Found,
         FoundWithTrashed, PaginateJson, RouteBinding, SeaOrmPlugin, Seed, Seeder, Seeders,
         SlowStatementLevel, SqlDialect, SqliteJournalMode,
     };

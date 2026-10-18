@@ -84,6 +84,7 @@ fn misspelled_keys_are_rejected() {
         ("livecell.assets.base_uri", json!("/static")),
         ("livecell.recovery.max_store_byte", json!(4096)),
         ("livecell.session_cookie.secured", json!(false)),
+        ("livecell.i18n.supported", json!(["en"])),
     ] {
         let error = section(&[], &[(path, value)]).expect_err("unknown field must fail closed");
         assert!(

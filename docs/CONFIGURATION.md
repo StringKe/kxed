@@ -136,10 +136,10 @@ plugin 配置错误按能否脱离实例判定分三处：
 - `AuthPlugin` 核对应用（`with_login_page`）与 plugin 在 `declare` 里发布的 `LoginPageRegistration` 给出的全部登录页：登录页与 `with_account_routes` 登记的账户路由不是路径规则、登录页被 `auth.required_paths` 收紧、登记给未声明的 guard、同一 guard 两个不同的登录页时报错，与启动封存共用同一个判定。
 - `CachePlugin` 选中 Redis 时要求设 `cache.time_to_live` 或 `cache.time_to_idle`。
 - `search.sync.enabled = true` 要求 `SearchPlugin::with_sync`。
-- `ObjectStorePlugin::new()` 写了 `object_store.local` 时读取它，`root` 为空或与 `object_store.s3` 同时配置时失败；否则读取 `object_store.s3`，`bucket` 整段没配也失败；`with_stores` 与 `memory` 不读 `object_store.s3` 与 `object_store.local`；三个构造器都读取 `object_store`，`read_buffer_bytes` 越界或这一层有拼错的键时失败，代码里的 `.with_read_buffer_bytes(bytes)` 覆盖它，越界时同样失败。
+- `ObjectStorePlugin::new()` 写了 `object_store.local` 时读取它，`root` 为空或与 `object_store.s3` 同时配置时失败；否则读取 `object_store.s3`，`bucket` 整段没配也失败；`with_stores` 与 `memory` 不读 `object_store.s3` 与 `object_store.local`；三个构造器都读取 `object_store`，`read_buffer_bytes`、`write_buffer_bytes` 越界或这一层有拼错的键时失败，代码里的 `.with_read_buffer_bytes(bytes)` 与 `.with_write_buffer_bytes(bytes)` 覆盖它们，越界时同样失败。
 - `LivecellPlugin::with_object_store_uploads()` 读取 `livecell.uploads` 与 `app`：`token_key` 与 `app.key` 都没配，或显式密钥不合格时失败。
 - `FlyAccountPlugin` 挂载的账户路由由它在 build 期按精确路径逐条登记为匿名路径（前缀下与账户路由之下应用自己的路由不在其中）；`auth.required_paths` 含某个账户路由，或注册了 `AuthorizationPlugin` 却没把全部账户路由写进 `authorization.public_paths` 时报错，报错列出缺的路径。
-- `LivecellPlugin` 先执行上面的类型级判定，再校验 endpoint、CSP、i18n 标签写法与 `default_locale` 归属、`livecell.i18n.supported` 的每种语言都在 runtime 目录里（`with_messages` 或 `with_catalog` 交入，都没写且开了 `sdui` 时是组件库内置目录；与 build 装目录共用 `kxed_livecell::i18n::check_setup`）、转发限额，并要求 `server.http.max_body_bytes` 与已注册 SecurityPlugin 的 `security.max_body_bytes` 不小于实例的 `max_upload_bytes`。核心上限由 host 经 `ProcessLocalProbe::http_body_limit` 交给 plugin，预检与 build 读到同一个值。
+- `LivecellPlugin` 先执行上面的类型级判定，再校验 endpoint、CSP、`i18n` section 的标签写法与 `default_locale` 归属、`i18n.supported` 的每种语言都在 runtime 目录里（`with_messages` 或 `with_catalog` 交入，都没写且开了 `sdui` 时是组件库内置目录；与 build 装目录共用 `kxed_livecell::i18n::check_setup`）、转发限额，并要求 `server.http.max_body_bytes` 与已注册 SecurityPlugin 的 `security.max_body_bytes` 不小于实例的 `max_upload_bytes`。核心上限由 host 经 `ProcessLocalProbe::http_body_limit` 交给 plugin，预检与 build 读到同一个值。
 - Task 校验设置与声明。
 
 ### 进程内数据面的集群判定
@@ -462,8 +462,6 @@ ConfigLoader::with_default
 | `fly.accounts.max_form_bytes` | `KXED__FLY__ACCOUNTS__MAX_FORM_BYTES` | `16384`；原生账户 POST body 上限，范围 1024..=65536 bytes |
 | `fly.accounts.max_credential_bytes` | `KXED__FLY__ACCOUNTS__MAX_CREDENTIAL_BYTES` | `1024`；单项凭据上限，范围 64..=4096 bytes，且不得超过 `max_form_bytes / 10` |
 | `livecell.content_security_policy` | `KXED__LIVECELL__CONTENT_SECURITY_POLICY` | `REQUIRED_CSP`（`default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'`）；Livecell 与 Fly 账户路由的响应在没有 CSP 时带上它，`security.headers.content_security_policy` 不覆盖它。必须是非空合法 header 值；封死 Livecell runtime 时启动失败；过宽时启动失败：script 的生效值（`script-src-elem` 或 `script-src-attr`，回落 `script-src`，再回落 `default-src`）含 `'unsafe-eval'`、`'unsafe-inline'`、`*`、`data:`、`blob:`、`http:`、`https:` 或 host 为 `*` 的来源（如 `https://*`、`*:443`），或缺 `base-uri`、`frame-ancestors`；`img-src` 的 `data:` 不算过宽；`https://*.example.com` 这类子域通配不算过宽；自定义策略缺 `form-action` 不判过宽 |
-| `livecell.i18n.default_locale` | `KXED__LIVECELL__I18N__DEFAULT_LOCALE` | `en`；必须列在 `supported` 里；也是应用目录缺 key 时的第一个回退语言，之后查 `en`，与 `i18n.default_locale` 同一规则 |
-| `livecell.i18n.supported` | `KXED__LIVECELL__I18N__SUPPORTED` | `["en"]`，列表或逗号文本；每项是规范写法稳定的合法 BCP 47 标签，装了非空目录时每项都要有目录，否则启动失败（`I18nError::MissingCatalog`），注册了 `LivecellPlugin` 实例时预检同样以 78 退出。缺省点名 `en` 而不是像 `i18n.supported` 那样留空：目录由代码交入（`with_messages` 或 `with_catalog`，开了 `sdui` 而都没写时是组件库内置的 `en` 与 `zh-CN`），没有目录可列举时要点名一种语言 |
 | `livecell.assets.local_dir` | `KXED__LIVECELL__ASSETS__LOCAL_DIR` | 空串表示不覆盖；目录必须存在、可读且内容为 UTF-8，且全集群一致。目录不存在或不是目录时预检以 78 退出 |
 | `livecell.assets.publish_dir` | `KXED__LIVECELL__ASSETS__PUBLISH_DIR` | 空串表示不导出；启动时把当前生效资产写成 `<hash>/<public path>`。目录不存在或不是目录时预检以 78 退出 |
 | `livecell.assets.base_url` | `KXED__LIVECELL__ASSETS__BASE_URL` | 空串表示用内置 `/_livecell/assets/`；只接受站内绝对路径或 http/https 绝对 URL |
@@ -493,6 +491,7 @@ ConfigLoader::with_default
 | `object_store.s3.timeout` | `KXED__OBJECT_STORE__S3__TIMEOUT` | `10s`，范围 `1s`..=`300s`；单次存储请求上限，含客户端重试 |
 | `object_store.local.root` | `KXED__OBJECT_STORE__LOCAL__ROOT` | 空；写了这一段，`ObjectStorePlugin::new()` 改用这个本机目录、不读 `object_store.s3`，目录不存在时 start 创建；为空或与 `object_store.s3` 同时配置时预检与启动都失败；进程内数据面 `object_store`，集群里要列进 `fabric.allow_process_local` |
 | `object_store.read_buffer_bytes` | `KXED__OBJECT_STORE__READ_BUFFER_BYTES` | `268435456`（256MiB），范围 `1048576`（1MiB）..=`4294967296`（4GiB），越界时预检与启动都失败；`ObjectStorePlugin` 发布的句柄上读进内存、还没被取走的段合计上限，`new()`、`with_stores(..)` 与 `memory()` 都用它，代码里同一范围的 `ObjectStorePlugin::with_read_buffer_bytes` 覆盖它；额度不够一个完整段时 `download` 与 `inline` 在发响应头之前返回 503 `object_store_busy`；N>1 时按进程计 |
+| `object_store.write_buffer_bytes` | `KXED__OBJECT_STORE__WRITE_BUFFER_BYTES` | `268435456`（256MiB），范围与越界规则同 `read_buffer_bytes`；发布的句柄上分片上传缓冲与在途的字节合计上限，三个构造器都用它，代码里的 `ObjectStorePlugin::with_write_buffer_bytes` 覆盖它；`ObjectWriter::write` 在 `timeout` 内等不到额度时返回 503 `object_store_busy`；N>1 时按进程计 |
 | `http_client.timeout` | `KXED__HTTP_CLIENT__TIMEOUT` | `10s`，范围 `10ms`..=`300s`；一次尝试从建连到读完回包的上限，`.timeout(..)` 按调用覆盖；再与 `AppCtx::deadline()`（HTTP 请求的 `server.http.handler_timeout`、Task 的期限）的剩余时间取较短者；需要 facade feature `http-client` |
 | `http_client.connect_timeout` | `KXED__HTTP_CLIENT__CONNECT_TIMEOUT` | `3s`，范围 `10ms` 到 `timeout`；建连（含 DNS 与 TLS 握手）的上限 |
 | `http_client.user_agent` | `KXED__HTTP_CLIENT__USER_AGENT` | 缺省为 `kxed/` 后接 crate 版本；必须是非空的合法 header 文本，否则预检与启动都失败 |
@@ -601,7 +600,7 @@ OpenAPI 文档（facade feature `openapi`），namespace `openapi`，由 `OpenAp
 |---|---|
 | `i18n.dir` | `locales`；目录树根，下面是 `<locale>/*.ftl`，相对路径按进程工作目录解析；目录不存在、下面没有任何 `<locale>/*.ftl`、子目录名不是 BCP 47 标签或 FTL 有语法错误、重复定义时预检与 start 都失败 |
 | `i18n.default_locale` | `en`；协商失败时的语言，也是缺 key 时的第一个回退语言（之后查 `en`，最后原样返回 key） |
-| `i18n.supported` | `[]`，可写列表或逗号分隔文本；为空时取 `dir` 下全部子目录，`default_locale` 的目录必须在其中，只建 `zh-CN` 目录而默认语言仍是 `en` 时预检与 start 都失败；非空时必须包含 `default_locale`，其中的语言缺目录时预检与 start 都失败。缺省是空而不是 `livecell.i18n.supported` 的 `["en"]`：这里的目录必须从 `dir` 读到，空表示目录里有什么就协商什么 |
+| `i18n.supported` | `["en"]`，可写列表或逗号分隔文本；必须包含 `default_locale`，为空或不含默认语言时 section 校验失败；注册了 `I18nPlugin` 时其中的语言缺 `dir` 下的目录、注册了 `LivecellPlugin` 时缺 runtime 目录，预检与 start 都失败。`i18n.default_locale` 与它是应用里唯一的一份语言清单，`I18nPlugin`、`LivecellPlugin` 与 handler 参数 `RequestLanguage` 都按它协商 |
 
 ## 资产与代理
 

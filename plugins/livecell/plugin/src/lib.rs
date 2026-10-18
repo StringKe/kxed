@@ -46,6 +46,7 @@ use kxed_core::plugin::{
     ProcessLocalProbe,
 };
 use kxed_core::WsRoutes;
+use kxed_plugin_i18n::I18nConfig;
 use std::sync::Arc;
 
 mod app_ctx;
@@ -104,14 +105,13 @@ mod warn_count;
 
 pub use app_ctx::{LivecellAppCtx, PageCallError};
 pub use config::{
-    AssetConfig, ForwardConfig, LivecellConfig, LivecellCookieConfig, LivecellI18nConfig,
-    RecoveryConfig, SwitchMode,
+    AssetConfig, ForwardConfig, LivecellConfig, LivecellCookieConfig, RecoveryConfig, SwitchMode,
 };
 pub use ctx::{AppCtxLivecell, Livecell};
 pub use error_response::runtime_error_of;
 pub use forward::{InboxFuture, LivecellForward, LivecellInbound};
+pub use kxed_plugin_i18n::RequestLanguage;
 pub use live_error::live_error_of;
-pub use locale::RequestLanguage;
 pub use metrics::{idle_metrics, runtime_metrics};
 pub use request_viewer::RequestViewer;
 
@@ -151,7 +151,8 @@ impl Plugin for LivecellPlugin {
         if self.object_store_uploads {
             dependencies.require_capability::<kxed_plugin_object_store::ObjectStoreCapability>();
         }
-        let _ = dependencies;
+        // 注册了 I18nPlugin 时 handler 参数 RequestLanguage 用它的目录，Livecell 在它之后才判断要不要补一份。
+        dependencies.after::<kxed_plugin_i18n::I18nPlugin>();
     }
 
     fn check_type_config(probe: &ProcessLocalProbe) -> PluginResult {
@@ -180,8 +181,8 @@ impl Plugin for LivecellPlugin {
         let section = probe.config::<LivecellConfig>()?;
         hardening::validate_policy(&self.endpoint, section.content_security_policy())?;
         hardening::validate_body_limits(probe, &self.runtime.config())?;
-        let (default_locale, supported) = section
-            .i18n()
+        let (default_locale, supported) = probe
+            .config::<I18nConfig>()?
             .locales()
             .map_err(|error| error.to_string())?;
         let fallback;
@@ -204,8 +205,8 @@ impl Plugin for LivecellPlugin {
 
     fn build(&mut self, ctx: &mut PluginBuild) -> PluginResult {
         let section = ctx.config::<LivecellConfig>()?;
-        let (default_locale, supported) = section
-            .i18n()
+        let (default_locale, supported) = ctx
+            .config::<I18nConfig>()?
             .locales()
             .map_err(|error| error.to_string())?;
         let catalog = match self.catalog.take() {
@@ -250,6 +251,7 @@ impl Plugin for LivecellPlugin {
     async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         self.app.install(kxed_core::AppCtx::new(ctx.app_state()));
         let runtime = ctx.require_state::<LivecellRuntime>()?;
+        locale::provide_language_setup(&ctx, &runtime)?;
         let stats = runtime.clone();
         ctx.require_state::<StatSections>()?
             .register("livecell", move || stat_section(&stats.metrics_snapshot()))?;

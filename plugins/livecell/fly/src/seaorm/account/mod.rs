@@ -64,7 +64,7 @@ impl SeaOrmAccountService {
     ) -> Result<Self, AccountError> {
         let service = Self {
             db,
-            passwords: Passwords::new(PasswordParams::default())?,
+            passwords: Passwords::new(PasswordParams::default(), password::default_concurrency()),
             totp_key,
             issuer: issuer.into(),
             account_saturated_warnings: WarnWindow::default(),
@@ -76,9 +76,17 @@ impl SeaOrmAccountService {
     }
 
     /// 新哈希使用的 argon2 参数，默认 `Params::default()`。已有哈希按各自记录的参数校验，登录成功时升级到这组参数。
-    pub fn with_password_params(mut self, params: PasswordParams) -> Result<Self, AccountError> {
-        self.passwords = Passwords::new(params)?;
-        Ok(self)
+    /// 只记下参数，不做 argon2 运算。
+    pub fn with_password_params(mut self, params: PasswordParams) -> Self {
+        self.passwords = self.passwords.with_params(params);
+        self
+    }
+
+    /// 同时进行的密码哈希与校验个数，缺省取可用核数（至少 1、至多 8），0 按 1 计。每个运算在阻塞线程上占 `m_cost` 的内存；
+    /// 名额满时登录、改密与开户直接返回 `AccountError::Unavailable`，不排队。
+    pub fn with_password_concurrency(mut self, concurrency: usize) -> Self {
+        self.passwords = self.passwords.with_concurrency(concurrency);
+        self
     }
 
     async fn user(&self, id: i64) -> Result<tables::user::Model, AccountError> {

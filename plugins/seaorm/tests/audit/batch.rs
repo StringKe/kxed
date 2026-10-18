@@ -83,7 +83,9 @@ pub async fn queries_split_visible_and_deleted_rows(db: &DatabaseConnection) {
     assert_eq!(ids(db, audit::find_visible::<post::Entity>()).await, [1, 3]);
     assert_eq!(ids(db, audit::find_deleted::<post::Entity>()).await, [2]);
 
-    let removed = audit::force_delete::<post::Entity>(db, post::Column::Id.is_in([2_i64, 3]))
+    // `ctx.db()?` 给出的是 `Arc<DatabaseConnection>`，审计批量函数直接收它的引用。
+    let shared = std::sync::Arc::new(db.clone());
+    let removed = audit::force_delete::<post::Entity>(&shared, post::Column::Id.is_in([2_i64, 3]))
         .await
         .unwrap();
     assert_eq!(removed.rows_affected, 2);
