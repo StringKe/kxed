@@ -150,7 +150,7 @@ plugin 配置错误按能否脱离实例判定分三处：
 
 认领只有一条规则：编入 binary 的 `#[derive(ConfigSection)]` 都认领自己的 namespace，与是否注册读取它的 plugin、是否在运行时读过无关；`ConfigRepository::get::<T>(path)` 读过的路径同样算认领。剩下的未认领 namespace 只能是拼错的键或没有声明 schema 的配置，预检与 start 用同一判定，start 的这一步在任何 plugin 启动之前。
 
-认领与校验分开判定。`owner` 为空的 section（框架与应用自己的 section）在预检与 start 里总是读取校验，必填项缺失在启动前失败。写了 `#[config(owner = P)]` 的 section 只在 `P` 已注册或按类型声明、且配置里有取值时由框架校验；没注册 `P` 时这段配置被认领但框架不读取；配置里有它的取值、应用也没用 `App::uses_config` 声明、没在 `App::config_rule` 或 `App::provide_with` 的闭包里读过它时，多半是漏写了注册，`App::plugin`、`App::plugins_with` 的类型与 `App::declare_plugin` 都算注册；`config.strict` 下预检与 start 都以 `ConfigError::UnregisteredOwners` 失败，报错列出 namespace 与应注册的 plugin，`config.strict = false` 时只写 warn。
+认领与校验分开判定。`owner` 为空的 section（框架与应用自己的 section）在预检与 start 里总是读取校验，必填项缺失在启动前失败。写了 `#[config(owner = P)]` 的 section 只在 `P` 已注册或按类型声明、且配置里有取值时由框架校验；没注册 `P` 时这段配置被认领但框架不读取；配置里有它的取值、应用也没用 `App::uses_config` 声明、没在 `App::config_rule` 或 `App::provide_with` 的闭包里读过它时，多半是漏写了注册，`App::plugin`、`App::plugins_with` 的类型与 `App::declare_plugin` 都算注册；`config.strict` 下预检与 start 都以 `ConfigError::UnregisteredOwners` 失败，报错列出 namespace 与应注册的 owner plugin，`config.strict = false` 时只写 warn。另一个 crate 的 plugin 也读同一个 section 类型时，在它自己的 crate 里写 `kxed_core::config_section!(T, owners = [P])` 再登记一次（这是 derive 之外唯一直接调用这个隐藏宏的场合），同一类型的多次登记合并 owner，任一 owner 注册即算有读者，都没注册时报错用 ` or ` 列出全部 owner。
 
 ### 要连库才能构造的 plugin
 
@@ -594,11 +594,11 @@ OpenAPI 文档（facade feature `openapi`），namespace `openapi`，由 `OpenAp
 | `openapi.title` | `API`；文档 `info.title`，不能为空 |
 | `openapi.version` | `1.0.0`；文档 `info.version`，是接口版本，不能为空 |
 
-请求语言的协商设置（facade feature `i18n`，`livecell` 隐含它），namespace `i18n`，`I18nPlugin` 与 `LivecellPlugin` 都读，`dir` 只归 `I18nPlugin`。这一段只在编入 `i18n` 时登记，三个键都是集群一致键；它不登记 owner plugin，两个 plugin 都没注册时写了这一段也不会以「section 无读者」拒绝启动。写法见 [`plugins/i18n/README.md`](../plugins/i18n/README.md)：
+请求语言的协商设置（facade feature `i18n`，`livecell` 隐含它），namespace `i18n`，owner 是 `I18nPlugin` 与 `LivecellPlugin`，`dir` 只归 `I18nPlugin`。这一段只在编入 `i18n` 时登记，三个键都是集群一致键；只注册其中一个 plugin 即算有读者，两个都没注册时写了这一段，`config.strict` 下预检与 start 都以 `ConfigError::UnregisteredOwners` 失败（`i18n (I18nPlugin or LivecellPlugin)`）。只注册 `LivecellPlugin` 时写了 `i18n.dir`，这个键没有读者，预检与 start 都以配置错误失败，与 `config.strict` 无关：注册 `I18nPlugin`，或删掉 `i18n.dir`、页面文案经 `LivecellPlugin::with_messages` 交入。写法见 [`plugins/i18n/README.md`](../plugins/i18n/README.md)：
 
 | Config key | 默认值或合同 |
 |---|---|
-| `i18n.dir` | `locales`；目录树根，下面是 `<locale>/*.ftl`，相对路径按进程工作目录解析；目录不存在、下面没有任何 `<locale>/*.ftl`、子目录名不是 BCP 47 标签或 FTL 有语法错误、重复定义时预检与 start 都失败 |
+| `i18n.dir` | `locales`；目录树根，下面是 `<locale>/*.ftl`，相对路径按进程工作目录解析；只在注册了 `I18nPlugin` 时生效，它注册时目录不存在、下面没有任何 `<locale>/*.ftl`、子目录名不是 BCP 47 标签或 FTL 有语法错误、重复定义时预检与 start 都失败 |
 | `i18n.default_locale` | `en`；协商失败时的语言，也是缺 key 时的第一个回退语言（之后查 `en`，最后原样返回 key） |
 | `i18n.supported` | `["en"]`，可写列表或逗号分隔文本；必须包含 `default_locale`，为空或不含默认语言时 section 校验失败；注册了 `I18nPlugin` 时其中的语言缺 `dir` 下的目录、注册了 `LivecellPlugin` 时缺 runtime 目录，预检与 start 都失败。`i18n.default_locale` 与它是应用里唯一的一份语言清单，`I18nPlugin`、`LivecellPlugin` 与 handler 参数 `RequestLanguage` 都按它协商 |
 

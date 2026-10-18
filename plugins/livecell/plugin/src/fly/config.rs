@@ -24,13 +24,13 @@ pub struct FlyAccountConfig {
 #[cfg(not(feature = "fly-seaorm"))]
 kxed_core::config_section!(
     FlyAccountConfig,
-    plugins = [crate::FlyAccountPlugin],
+    owners = [crate::FlyAccountPlugin],
     secret_keys = ["totp_key", "previous_totp_keys"]
 );
 #[cfg(feature = "fly-seaorm")]
 kxed_core::config_section!(
     FlyAccountConfig,
-    plugins = [crate::FlyAccountPlugin, crate::FlyDatabaseAccountPlugin],
+    owners = [crate::FlyAccountPlugin, crate::FlyDatabaseAccountPlugin],
     secret_keys = ["totp_key", "previous_totp_keys"]
 );
 

@@ -158,7 +158,7 @@ impl Plugin for LivecellPlugin {
     fn check_type_config(probe: &ProcessLocalProbe) -> PluginResult {
         let section = probe.config::<LivecellConfig>()?;
         assets::check(section.assets())?;
-        Ok(())
+        locale::check_unread_dir(probe)
     }
 
     fn routes(

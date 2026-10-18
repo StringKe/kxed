@@ -7,12 +7,23 @@ use axum::http::{HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::post;
 use axum::Router;
-use kxed_core::plugin::{PluginResult, PluginRun};
+use kxed_core::plugin::{PluginResult, PluginRun, ProcessLocalProbe};
 use kxed_core::Json;
 use kxed_livecell::i18n::{cookie_locale, locale_set_cookie};
 use kxed_livecell::{LivecellRuntime, Locale, LocaleInputs, NoticeCopy};
-use kxed_plugin_i18n::LanguageSetup;
+use kxed_plugin_i18n::{I18nConfig, I18nPlugin, LanguageSetup};
 use std::sync::Arc;
+
+// `LivecellPlugin` 也读 `i18n.*`：只注册它的应用不算漏注册，两个 owner 都没注册时按配了没人读拒绝。
+kxed_core::config_section!(I18nConfig, owners = [crate::LivecellPlugin]);
+
+/// `i18n.dir` 只有 `I18nPlugin` 读：没注册它时写了这个键，handler 文案会落到页面目录里查不到，按配置错误拒绝。
+pub(crate) fn check_unread_dir(probe: &ProcessLocalProbe) -> PluginResult {
+    if probe.is_registered::<I18nPlugin>() || !probe.configured("i18n.dir")? {
+        return Ok(());
+    }
+    Err("livecell: i18n.dir is read only by I18nPlugin, which this App does not register; register I18nPlugin to load handler messages from that directory, or remove i18n.dir and give page messages with LivecellPlugin::with_messages".into())
+}
 
 /// 没有注册 `I18nPlugin` 时由页面目录补一份 `LanguageSetup`，handler 参数 `RequestLanguage` 因此与页面同一协商、同一目录；
 /// 注册了时沿用它的那一份，两边读的是同一组 `i18n.*`。

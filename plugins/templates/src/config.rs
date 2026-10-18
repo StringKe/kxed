@@ -13,7 +13,7 @@ pub struct TemplatesConfig {
 
 kxed_core::config_section!(
     TemplatesConfig,
-    plugins = [crate::TemplatesPlugin],
+    owners = [crate::TemplatesPlugin],
     cluster_consistent = ["dir"]
 );
 

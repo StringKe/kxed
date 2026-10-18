@@ -10,7 +10,7 @@ pub struct SectionCheck {
     pub type_id: fn() -> std::any::TypeId,
     /// 集群内所有进程必须取相同值的键（相对 namespace 的路径）。
     pub cluster_consistent: &'static [&'static str],
-    /// 读取这个 section 的 plugin；为空表示框架或应用自己读取，与注册了哪些 plugin 无关。
+    /// 读取这个 section 的 owner plugin；为空表示框架或应用自己读取，与注册了哪些 plugin 无关。
     pub owners: &'static [fn() -> PluginId],
     /// 不能显示原值的键（相对 namespace 的路径），该键与它下面的全部子键都按 secret 处理。
     pub secret_keys: &'static [&'static str],
@@ -44,11 +44,60 @@ fn sorted_checks() -> Vec<&'static SectionCheck> {
     checks
 }
 
-/// 全部登记的 section，按 namespace 排序，同一 namespace 只保留首个登记；不同类型的冲突由 `check_sections` 与 `check_registered_sections` 报出。
+/// 全部登记的 section，按 namespace 排序，每个 namespace 一项；同一类型的多次登记合并 owner、集群一致键与 secret 键，
+/// 另一个 crate 的 plugin 因此能为同一 section 追加 owner。不同类型的冲突由 `check_sections` 与 `check_registered_sections` 报出。
 pub fn section_checks() -> Vec<&'static SectionCheck> {
-    let mut checks = sorted_checks();
-    checks.dedup_by_key(|check| check.namespace);
-    checks
+    static MERGED: std::sync::OnceLock<Vec<SectionCheck>> = std::sync::OnceLock::new();
+    MERGED
+        .get_or_init(|| merged(&sorted_checks()))
+        .iter()
+        .collect()
+}
+
+/// 任一次登记没有 owner 时整段算应用自读，与单次登记的口径一致。
+pub(super) fn merged(sorted: &[&'static SectionCheck]) -> Vec<SectionCheck> {
+    sorted
+        .chunk_by(|left, right| left.namespace == right.namespace)
+        .map(|group| {
+            let first = group[0];
+            let same: Vec<_> = group
+                .iter()
+                .filter(|check| (check.type_id)() == (first.type_id)())
+                .collect();
+            let mut owners: Vec<fn() -> PluginId> = Vec::new();
+            if same.iter().all(|check| !check.owners.is_empty()) {
+                for owner in same.iter().flat_map(|check| check.owners) {
+                    if !owners.iter().any(|known| known() == owner()) {
+                        owners.push(*owner);
+                    }
+                }
+            }
+            // 多处登记的提交顺序由链接决定，按名字排序让报错里的 owner 顺序固定。
+            if same.len() > 1 {
+                owners.sort_by_key(|owner| short_type_name(owner().name()));
+            }
+            SectionCheck {
+                namespace: first.namespace,
+                type_name: first.type_name,
+                type_id: first.type_id,
+                cluster_consistent: union(same.iter().map(|check| check.cluster_consistent)),
+                owners: Box::leak(owners.into_boxed_slice()),
+                secret_keys: union(same.iter().map(|check| check.secret_keys)),
+                defaults: first.defaults,
+                check: first.check,
+            }
+        })
+        .collect()
+}
+
+fn union(lists: impl Iterator<Item = &'static [&'static str]>) -> &'static [&'static str] {
+    let mut keys: Vec<&'static str> = Vec::new();
+    for key in lists.flatten() {
+        if !keys.contains(key) {
+            keys.push(*key);
+        }
+    }
+    Box::leak(keys.into_boxed_slice())
 }
 
 /// 两个类型认领同一个 namespace 时每对报一条：谁先读到就占住 namespace，另一方运行时才失败，所以在启动前判定。
@@ -141,8 +190,8 @@ impl<E: std::fmt::Display> ConfigCheckOutcome for Result<(), E> {
     }
 }
 
-/// `#[derive(ConfigSection)]` 展开时的登记入口，应用与 plugin 不直接调用；`plugins = [..]` 列出读取它的 plugin，
-/// 这些 plugin 都没注册时预检不读它；`secret_keys = [..]` 列出 `config show` 要隐藏原值的键。
+/// `#[derive(ConfigSection)]` 展开时的登记入口；`owners = [..]` 列出读取它的 owner plugin，都没注册时预检不读它，
+/// 另一个 crate 为同一类型再登记一次即追加 owner；`secret_keys = [..]` 列出 `config show` 要隐藏原值的键。
 /// ```
 /// use kxed_core::{config_section, ConfigSection};
 /// use serde::Deserialize;
@@ -164,21 +213,21 @@ impl<E: std::fmt::Display> ConfigCheckOutcome for Result<(), E> {
 /// struct BillingPlugin;
 /// impl kxed_core::plugin::Plugin for BillingPlugin {}
 ///
-/// config_section!(Billing, plugins = [BillingPlugin], cluster_consistent = ["currency"], secret_keys = ["api_key"]);
+/// config_section!(Billing, owners = [BillingPlugin], cluster_consistent = ["currency"], secret_keys = ["api_key"]);
 /// let check = kxed_core::section_checks().into_iter().find(|check| check.namespace == "billing").unwrap();
 /// assert_eq!(check.secret_keys, ["api_key"]);
 /// ```
 #[doc(hidden)]
 #[macro_export]
 macro_rules! config_section {
-    ($section:ty $(, plugins = [$($plugin:ty),+ $(,)?])? $(, cluster_consistent = [$($key:literal),* $(,)?])? $(, secret_keys = [$($secret:literal),* $(,)?])? $(,)?) => {
+    ($section:ty $(, owners = [$($owner:ty),+ $(,)?])? $(, cluster_consistent = [$($key:literal),* $(,)?])? $(, secret_keys = [$($secret:literal),* $(,)?])? $(,)?) => {
         $crate::__inventory::submit! {
             $crate::SectionCheck {
                 namespace: <$section as $crate::ConfigSection>::NAMESPACE,
                 type_name: ::core::any::type_name::<$section>,
                 type_id: ::core::any::TypeId::of::<$section>,
                 cluster_consistent: &[$($($key),*)?],
-                owners: &[$($($crate::plugin::PluginId::of::<$plugin>),+)?],
+                owners: &[$($($crate::plugin::PluginId::of::<$owner>),+)?],
                 secret_keys: &[$($($secret),*)?],
                 defaults: <$section as $crate::ConfigSection>::defaults,
                 check: |repository| repository.config::<$section>().map(|_| ()),

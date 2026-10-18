@@ -24,7 +24,29 @@ impl Plugin for OwnerPlugin {}
 struct OtherOwner;
 impl Plugin for OtherOwner {}
 
-crate::config_section!(Owned, plugins = [OwnerPlugin, OtherOwner]);
+crate::config_section!(Owned, owners = [OwnerPlugin, OtherOwner]);
+
+#[derive(serde::Deserialize)]
+struct Shared {
+    limit: u32,
+}
+
+impl ConfigSection for Shared {
+    const NAMESPACE: &'static str = "check_tests_shared";
+}
+
+struct FirstReader;
+impl Plugin for FirstReader {}
+
+struct SecondReader;
+impl Plugin for SecondReader {}
+
+crate::config_section!(
+    Shared,
+    owners = [SecondReader],
+    cluster_consistent = ["limit"]
+);
+crate::config_section!(Shared, owners = [FirstReader]);
 
 #[derive(serde::Deserialize)]
 struct Required {
@@ -96,6 +118,54 @@ fn a_configured_section_without_a_registered_owner_is_listed_until_read() {
     assert!(listed(&raw, &[]).is_empty());
     let empty = ConfigLoader::testing().load().unwrap();
     assert!(listed(&empty, &[]).is_empty());
+}
+
+/// 同一类型在两个地方登记时 owner 取并集：任一 owner 注册即算有读者，都没注册时列出全部 owner。
+#[test]
+fn owners_registered_in_two_places_are_merged() {
+    let config = ConfigLoader::testing()
+        .with_override("check_tests_shared.limit", 1)
+        .unwrap()
+        .load()
+        .unwrap();
+    let listed = |registered: &[PluginId]| {
+        unregistered_owner_sections(&config, registered)
+            .unwrap()
+            .into_iter()
+            .filter(|section| section.starts_with("check_tests_shared"))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        listed(&[]),
+        ["check_tests_shared (FirstReader or SecondReader)"]
+    );
+    assert!(listed(&[PluginId::of::<FirstReader>()]).is_empty());
+    assert!(listed(&[PluginId::of::<SecondReader>()]).is_empty());
+
+    let merged = crate::section_checks()
+        .into_iter()
+        .filter(|check| check.namespace == "check_tests_shared")
+        .collect::<Vec<_>>();
+    assert_eq!(merged.len(), 1);
+    assert_eq!(merged[0].cluster_consistent, ["limit"]);
+    assert_eq!(config.config::<Shared>().unwrap().limit, 1);
+}
+
+/// 任一次登记没写 owner 时合并结果也没有 owner，应用自己读的 section 不会因别处追加 owner 而被跳过；别的类型不参与合并。
+#[test]
+fn an_ownerless_registration_keeps_the_section_the_apps_own() {
+    let ownerless = registration::<Owned>("merged");
+    let owned: &'static crate::SectionCheck = Box::leak(Box::new(crate::SectionCheck {
+        owners: &[PluginId::of::<OwnerPlugin>],
+        ..*registration::<Owned>("merged")
+    }));
+    let merged = super::check::merged(&[ownerless, owned]);
+    assert_eq!(merged.len(), 1);
+    assert!(merged[0].owners.is_empty());
+
+    let merged = super::check::merged(&[owned, registration::<Required>("merged")]);
+    assert_eq!(merged.len(), 1);
+    assert_eq!(merged[0].owners.len(), 1);
 }
 
 /// 应用自己的 section 没有配置值也要检查，缺必填项时报错直接给出配置文件与环境变量两种写法。

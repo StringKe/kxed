@@ -278,7 +278,7 @@ part 头带 `filename` 的是 `FormPart::File`，其余是 `FormPart::Text { nam
 
 ## 多语言文案
 
-普通 HTTP 与 JSON handler 的多语言文案用 facade feature `i18n`，不需要 Livecell。`I18nPlugin` 在启动时读取 `i18n.dir`（默认 `locales`）下的 `<语言>/*.ftl` Fluent 目录，目录不存在、FTL 有错或可协商的语言缺目录时启动失败。
+普通 HTTP 与 JSON handler 的多语言文案用 facade feature `i18n`，不需要 Livecell。`I18nPlugin` 在启动时读取 `i18n.dir`（默认 `locales`）下的 `<语言>/*.ftl` Fluent 目录，目录不存在、FTL 有错或可协商的语言缺目录时启动失败。写了 `config/i18n.toml` 却没注册 `I18nPlugin`（也没用 Livecell）时，预检与启动都失败，报错列出 `i18n (I18nPlugin or LivecellPlugin)`；`i18n.dir` 只有 `I18nPlugin` 读，只注册 `LivecellPlugin` 时写了它同样启动失败。
 
 handler 参数 `RequestLanguage` 按 `kxed_locale` cookie、`Accept-Language` 的顺序在 `i18n.supported`（默认 `["en"]`）里协商语言，`Accept-Language` 按 q 值从高到低尝试，都不在可协商集合里时回到 `i18n.default_locale`（默认 `en`）；账户里存了语言偏好时用 `prefer(Some(tag))` 重新协商，偏好排在 cookie 之后、请求头之前。`i18n.supported` 必须包含默认语言，其中每种语言都要有目录；Livecell 页面读同一份清单，同一个请求在页面与 API 上得到同一种语言。
 

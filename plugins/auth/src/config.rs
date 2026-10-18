@@ -119,7 +119,7 @@ pub struct PasswordConfig {
 
 kxed_core::config_section!(
     AuthConfig,
-    plugins = [crate::AuthPlugin],
+    owners = [crate::AuthPlugin],
     secret_keys = ["jwt.secret", "jwt.keys"]
 );
 

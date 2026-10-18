@@ -14,11 +14,16 @@
 
 | 键 | 默认 | 含义 |
 | --- | --- | --- |
-| `i18n.dir` | `locales` | 目录树根，相对路径按进程工作目录解析；只有 `I18nPlugin` 读它 |
+| `i18n.dir` | `locales` | 目录树根，相对路径按进程工作目录解析；只有 `I18nPlugin` 读它，只注册 `LivecellPlugin` 时写了它启动失败 |
 | `i18n.default_locale` | `en` | 协商失败时的语言，也是缺 key 时的第一个回退语言 |
 | `i18n.supported` | `["en"]` | 可协商的语言，列表或环境变量里的逗号分隔文本（`KXED__I18N__SUPPORTED=en,zh-CN`）；必须包含默认语言，其中每种语言都要有目录 |
 
-`i18n.default_locale` 与 `i18n.supported` 是应用里唯一的一份语言清单：`I18nPlugin` 与 `LivecellPlugin` 都读它们，handler 参数 `RequestLanguage`、Livecell 页面与 Fly 账户页对同一个请求选出同一种语言。三个键都要在集群内一致。下列情况启动失败，`config check` 预检给出同一条错误：目录不存在或下面没有任何 `<locale>/*.ftl`，子目录名不是 BCP 47 标签，FTL 有语法错误或重复定义，`supported` 里的语言没有目录，默认语言不在集合里。Livecell 另按自己的目录（`LivecellPlugin::with_messages` 或 `with_catalog`）核对同一份清单。
+`i18n.default_locale` 与 `i18n.supported` 是应用里唯一的一份语言清单：`I18nPlugin` 与 `LivecellPlugin` 都读它们，handler 参数 `RequestLanguage`、Livecell 页面与 Fly 账户页对同一个请求选出同一种语言。三个键都要在集群内一致。下列情况启动失败，`config check` 预检给出同一条错误：
+
+- 注册了任一 plugin：`supported` 为空，或默认语言不在集合里。
+- 注册了 `I18nPlugin`：`i18n.dir` 不存在或下面没有任何 `<locale>/*.ftl`，子目录名不是 BCP 47 标签，FTL 有语法错误或重复定义，`supported` 里的语言在 `i18n.dir` 下没有目录。
+- 注册了 `LivecellPlugin`：`supported` 里的语言不在 Livecell 自己的目录（`LivecellPlugin::with_messages` 或 `with_catalog`）里；没注册 `I18nPlugin` 却写了 `i18n.dir`，这个键没有读者。
+- 两个都没注册却写了 `i18n.*`：`config.strict` 下以 `ConfigError::UnregisteredOwners` 失败，报错是 `i18n (I18nPlugin or LivecellPlugin)`，`config.strict = false` 时只写 warn。
 
 只做中文时写 `default_locale = "zh-CN"` 与 `supported = ["zh-CN"]`，只建 `locales/zh-CN/`；同时提供英文时两个目录都建，`supported` 写两种语言。
 

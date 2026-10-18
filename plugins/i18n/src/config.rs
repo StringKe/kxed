@@ -4,8 +4,8 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use std::path::PathBuf;
 
-/// `i18n.*`：请求语言的唯一一份协商设置，`I18nPlugin` 与 `LivecellPlugin` 都读它，`dir` 只归 `I18nPlugin`。
-/// 不登记 owner：只注册 `LivecellPlugin` 的应用也读这一段，不能按缺了 `I18nPlugin` 拒绝启动。
+/// `i18n.*`：请求语言的唯一一份协商设置，owner 是 `I18nPlugin` 与 `LivecellPlugin`，`dir` 只归 `I18nPlugin`。
+/// 本 crate 不能引用 `LivecellPlugin`，它那一份 owner 由 `kxed-plugin-livecell` 为同一类型再登记一次。
 #[derive(Clone, Debug, Deserialize)]
 pub struct I18nConfig {
     /// `<dir>/<locale>/*.ftl`；相对路径按进程工作目录解析。
@@ -18,6 +18,7 @@ pub struct I18nConfig {
 
 kxed_core::config_section!(
     I18nConfig,
+    owners = [crate::I18nPlugin],
     cluster_consistent = ["dir", "default_locale", "supported"]
 );
 

@@ -73,7 +73,7 @@ fn generate(input: &DeriveInput, core: &CratePath) -> syn::Result<TokenStream2> 
         }
     });
     let owners = &settings.owners;
-    let plugins = (!owners.is_empty()).then(|| quote!(, plugins = [#(#owners),*]));
+    let owners = (!owners.is_empty()).then(|| quote!(, owners = [#(#owners),*]));
     let keys = &settings.cluster_consistent;
     let deserializable = deserializable(ident, private);
     Ok(quote! {
@@ -91,7 +91,7 @@ fn generate(input: &DeriveInput, core: &CratePath) -> syn::Result<TokenStream2> 
             #validate
         }
 
-        #private::config_section!(#ident #plugins, cluster_consistent = [#(#keys),*], secret_keys = [#(#secrets),*]);
+        #private::config_section!(#ident #owners, cluster_consistent = [#(#keys),*], secret_keys = [#(#secrets),*]);
     })
 }
 

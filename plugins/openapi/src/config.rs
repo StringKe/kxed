@@ -14,7 +14,7 @@ pub struct OpenApiConfig {
     pub version: String,
 }
 
-kxed_core::config_section!(OpenApiConfig, plugins = [crate::OpenApiPlugin]);
+kxed_core::config_section!(OpenApiConfig, owners = [crate::OpenApiPlugin]);
 
 impl ConfigSection for OpenApiConfig {
     const NAMESPACE: &'static str = "openapi";

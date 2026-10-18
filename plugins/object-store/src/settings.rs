@@ -45,7 +45,7 @@ impl std::fmt::Debug for ObjectStoreConfig {
     }
 }
 
-kxed_core::config_section!(ObjectStoreConfig, plugins = [crate::ObjectStorePlugin]);
+kxed_core::config_section!(ObjectStoreConfig, owners = [crate::ObjectStorePlugin]);
 
 impl ConfigSection for ObjectStoreConfig {
     const NAMESPACE: &'static str = "object_store";

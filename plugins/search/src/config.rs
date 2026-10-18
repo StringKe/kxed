@@ -74,7 +74,7 @@ pub struct AnalyticsConfig {
 
 kxed_core::config_section!(
     SearchConfig,
-    plugins = [crate::SearchPlugin],
+    owners = [crate::SearchPlugin],
     secret_keys = [
         "analytics.url",
         "elasticsearch.url",

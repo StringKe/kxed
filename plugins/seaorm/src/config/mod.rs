@@ -110,7 +110,7 @@ pub enum SqliteJournalMode {
 
 kxed_core::config_section!(
     DatabaseConfig,
-    plugins = [crate::SeaOrmPlugin],
+    owners = [crate::SeaOrmPlugin],
     secret_keys = ["url", "connections"]
 );
 

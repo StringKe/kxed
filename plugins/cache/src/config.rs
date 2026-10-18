@@ -46,7 +46,7 @@ pub struct CacheRedisConfig {
 
 kxed_core::config_section!(
     CacheConfig,
-    plugins = [crate::CachePlugin],
+    owners = [crate::CachePlugin],
     cluster_consistent = ["redis.prefix"]
 );
 

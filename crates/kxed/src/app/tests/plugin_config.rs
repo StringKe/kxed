@@ -27,7 +27,7 @@ impl Plugin for TypeCheckedPlugin {
     }
 }
 
-kxed_core::config_section!(TypeChecked, plugins = [TypeCheckedPlugin]);
+kxed_core::config_section!(TypeChecked, owners = [TypeCheckedPlugin]);
 
 /// 类型级判定在只声明、只注册和两者都有时都由预检执行一次，与注册实例的 start 报同一条。
 #[tokio::test]

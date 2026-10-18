@@ -59,7 +59,7 @@ pub struct RedisReplicaConfig {
 
 kxed_core::config_section!(
     RedisConfig,
-    plugins = [crate::RedisPlugin],
+    owners = [crate::RedisPlugin],
     secret_keys = ["url"]
 );
 

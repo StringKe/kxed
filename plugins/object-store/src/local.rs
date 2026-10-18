@@ -11,7 +11,7 @@ pub struct LocalStoreConfig {
     pub root: String,
 }
 
-kxed_core::config_section!(LocalStoreConfig, plugins = [crate::ObjectStorePlugin]);
+kxed_core::config_section!(LocalStoreConfig, owners = [crate::ObjectStorePlugin]);
 
 impl ConfigSection for LocalStoreConfig {
     const NAMESPACE: &'static str = "object_store.local";

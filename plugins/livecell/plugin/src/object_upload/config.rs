@@ -31,7 +31,7 @@ pub struct ObjectStoreUploadConfig {
 
 kxed_core::config_section!(
     ObjectStoreUploadConfig,
-    plugins = [crate::LivecellPlugin],
+    owners = [crate::LivecellPlugin],
     cluster_consistent = ["prefix", "token_key", "previous_token_keys"],
     secret_keys = ["token_key", "previous_token_keys"]
 );

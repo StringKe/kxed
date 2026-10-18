@@ -62,7 +62,7 @@ pub struct SessionAnonymousConfig {
 
 kxed_core::config_section!(
     SessionConfig,
-    plugins = [crate::SessionPlugin],
+    owners = [crate::SessionPlugin],
     cluster_consistent = [
         "cookie.name",
         "cookie.protection.mode",

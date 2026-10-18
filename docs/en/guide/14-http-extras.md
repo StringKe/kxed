@@ -278,7 +278,7 @@ Files are read on the Tokio blocking thread pool. After shutdown `#[kxed::main]`
 
 ## Localized messages
 
-Localized messages for plain HTTP and JSON handlers use the facade feature `i18n` and need no Livecell. At startup `I18nPlugin` reads the Fluent directories `<language>/*.ftl` under `i18n.dir` (default `locales`), and a missing directory, an FTL error or a negotiable language without a directory fails startup.
+Localized messages for plain HTTP and JSON handlers use the facade feature `i18n` and need no Livecell. At startup `I18nPlugin` reads the Fluent directories `<language>/*.ftl` under `i18n.dir` (default `locales`), and a missing directory, an FTL error or a negotiable language without a directory fails startup. When `config/i18n.toml` is written but `I18nPlugin` is not registered (and Livecell is not used either), the check and startup both fail and the error lists `i18n (I18nPlugin or LivecellPlugin)`; only `I18nPlugin` reads `i18n.dir`, so writing it while registering only `LivecellPlugin` fails startup as well.
 
 The handler parameter `RequestLanguage` negotiates the language within `i18n.supported` (default `["en"]`) from the `kxed_locale` cookie and then `Accept-Language`, trying `Accept-Language` from the highest q value down and falling back to `i18n.default_locale` (default `en`) when none is negotiable; when an account stores a language preference, `prefer(Some(tag))` renegotiates, with the preference after the cookie and before the header. `i18n.supported` must include the default language and every language in it needs a directory; Livecell pages read the same list, so one request gets the same language on pages and in the API.
 

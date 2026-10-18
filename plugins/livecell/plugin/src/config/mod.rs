@@ -185,19 +185,19 @@ impl LivecellConfig {
 #[cfg(all(feature = "fly", not(feature = "fly-seaorm")))]
 kxed_core::config_section!(
     LivecellConfig,
-    plugins = [crate::LivecellPlugin, crate::FlyAccountPlugin]
+    owners = [crate::LivecellPlugin, crate::FlyAccountPlugin]
 );
 #[cfg(feature = "fly-seaorm")]
 kxed_core::config_section!(
     LivecellConfig,
-    plugins = [
+    owners = [
         crate::LivecellPlugin,
         crate::FlyAccountPlugin,
         crate::FlyDatabaseAccountPlugin
     ]
 );
 #[cfg(not(feature = "fly"))]
-kxed_core::config_section!(LivecellConfig, plugins = [crate::LivecellPlugin]);
+kxed_core::config_section!(LivecellConfig, owners = [crate::LivecellPlugin]);
 
 impl ConfigSection for LivecellConfig {
     const NAMESPACE: &'static str = LIVECELL_SECTION_NAMESPACE;

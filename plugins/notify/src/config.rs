@@ -29,7 +29,7 @@ pub struct NotifyConfig {
     pub dead_letter_retention: Duration,
 }
 
-kxed_core::config_section!(NotifyConfig, plugins = [crate::NotifyPlugin]);
+kxed_core::config_section!(NotifyConfig, owners = [crate::NotifyPlugin]);
 
 impl ConfigSection for NotifyConfig {
     const NAMESPACE: &'static str = "notify";

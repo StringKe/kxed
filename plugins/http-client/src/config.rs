@@ -31,7 +31,7 @@ const MAX_IN_FLIGHT_LIMIT: u64 = 65_536;
 const DEFAULT_MAX_IN_FLIGHT_RESPONSE_BYTES: usize = 256 * 1024 * 1024;
 const MAX_IN_FLIGHT_RESPONSE_BYTES_LIMIT: u64 = 64 * 1024 * 1024 * 1024;
 
-kxed_core::config_section!(HttpClientConfig, plugins = [crate::HttpClientPlugin]);
+kxed_core::config_section!(HttpClientConfig, owners = [crate::HttpClientPlugin]);
 
 impl ConfigSection for HttpClientConfig {
     const NAMESPACE: &'static str = "http_client";
