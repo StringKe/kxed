@@ -4,9 +4,9 @@
 use super::chrome::Column;
 use super::prepared::PreparedColumn;
 use crate::infolist::text_size_style;
-use crate::schema::{ClosureCtx, ElementKind, IconPosition};
+use crate::schema::{ClosureCtx, ElementKind, IconPosition, SchemaComponent};
 use crate::value::{cell_text, truncate};
-use crate::{Html, HtmlButton, HtmlSpan, Style, ToHtml};
+use crate::{Html, HtmlButton, HtmlSpan, Style, ToHtml, Tooltip};
 
 /// 列装饰与展示型列的样式。第三方 crate 展开 `column_builders!` 时也要拿到这份 CSS，
 /// 因此它是函数而不是宏：`style!` 的 include 基准是调用宏的 crate，宏展开在别处会找不到文件。
@@ -43,7 +43,7 @@ impl Column {
         }
     }
 
-    /// `<td>` 的 title：显式 tooltip 优先，其次是被截断列的记录原文，
+    /// 单元格的悬停说明：显式 tooltip 优先，其次是被截断列的记录原文，
     /// 因此鼠标悬停仍能读到完整取值。原文不含前后缀，它们是展示装饰而不是数据。
     pub(crate) fn cell_title(&self, ctx: &ClosureCtx<'_>) -> Option<String> {
         if let Some(tooltip) = &self.tooltip {
@@ -54,6 +54,17 @@ impl Column {
         }
         let full = cell_text(ctx.get(&self.name));
         (self.truncate_text(&full) != full).then_some(full)
+    }
+
+    /// 把 `cell_title` 写成包在单元格内容外的 SDUI Tooltip。内容先包一层 span，
+    /// 说明因此关联到整段内容而不是开头的装饰图标。
+    pub fn with_cell_tooltip(&self, ctx: &ClosureCtx<'_>, body: Html) -> Html {
+        match self.cell_title(ctx).filter(|text| !text.is_empty()) {
+            Some(text) => {
+                Tooltip::html(text, HtmlSpan::new().child(body).to_html()).render_schema(ctx)
+            }
+            None => body,
+        }
     }
 
     /// 字号、字重与语义色的 inline 声明。取值来自 `Color` 常量，不经用户输入，

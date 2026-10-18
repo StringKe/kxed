@@ -172,13 +172,17 @@ impl SchemaComponent for Popconfirm {
         let token = state_key(&key, "popconfirm");
         let action_json = serde_json::to_string(&action).expect("action name serializes");
         // 打开时把焦点放在取消上：确认是破坏性动作，回车不能直接执行它。
-        let trigger = Button::from_chrome(self.chrome.clone())
+        let tooltip_key = format!("kxed-popconfirm-{token}-tooltip");
+        let mut trigger = Button::from_chrome(self.chrome.clone())
             .alpine("x-ref", TRIGGER_REF)
             .alpine("x-on:click", format!("toggle('{CANCEL_REF}')"))
             .alpine("x-bind:aria-expanded", "open ? 'true' : 'false'")
             .extra_attribute("aria-haspopup", "dialog")
             .extra_attribute("aria-controls", format!("kxed-popconfirm-{token}"));
-        HtmlDiv::new()
+        if let Some(id) = self.chrome.dropdown_tooltip_id(context, &tooltip_key) {
+            trigger = trigger.extra_attribute("aria-describedby", id);
+        }
+        let popconfirm = HtmlDiv::new()
             .class("kxed-overlay-anchor kxed-popconfirm")
             .data("livecell-key", format!("popconfirm:{token}"))
             .attr("x-data", STATE)
@@ -189,11 +193,13 @@ impl SchemaComponent for Popconfirm {
                 "x-on:kxed:message-completed.dot.window",
                 format!("completed($event, {action_json})"),
             )
-            .child(trigger.render_with_context(context))
+            .child(trigger.render_control(context))
             .child(self.panel(context, &token, &action))
             .to_html()
             .style(overlay_style())
-            .with_assets(&self.chrome.assets)
+            .with_assets(&self.chrome.assets);
+        self.chrome
+            .with_dropdown_tooltip(context, &tooltip_key, popconfirm)
     }
 }
 

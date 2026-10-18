@@ -174,4 +174,5 @@ pub(super) const RENAMES: &[(&str, &str, &str)] = &[
     ("Textarea::disable_grammarly", "Textarea::without_grammarly", "sdui-disabled-wording"),
     ("summarize_using", "summarize_with", "sdui-summarize-with"),
     ("DashboardWidget::widget", "DashboardWidget::build", "fly-dashboard-widget-data"),
+    ("datetime_using", "DateColumn::datetime", "sdui-date-column-datetime"),
 ];

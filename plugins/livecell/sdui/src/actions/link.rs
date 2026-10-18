@@ -125,7 +125,8 @@ impl Link {
         if safe && !self.external.get(ctx) {
             link = link.data("livecell-navigate", "");
         }
-        link.to_html().with_assets(&self.chrome.assets)
+        self.chrome
+            .with_tooltip(ctx, link.to_html().with_assets(&self.chrome.assets))
     }
 }
 

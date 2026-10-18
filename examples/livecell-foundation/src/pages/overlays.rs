@@ -1,19 +1,23 @@
-//! 容器里的浮层：卡片底部的动作菜单、带边框 Infolist 首行的 Tooltip、区域滚动表格的行内菜单
-//! 与 Drawer 底部的建议浮层。浏览器回归逐个展开，核对浮层伸出所在容器后四角仍是浮层本身。
+//! 容器里的浮层：卡片底部的动作菜单、带边框 Infolist 首行的 Tooltip、区域滚动表格的行内菜单、
+//! Drawer 里带搜索与筛选的表格工具条与 Drawer 底部的建议浮层。浏览器回归逐个展开，核对浮层伸出
+//! 所在容器后四角仍是浮层本身，lg Drawer 里的工具条控件与页面上的同高。
 
 use kxed::plugins::livecell::elements::{HtmlH1, HtmlSection, ToHtml};
 use kxed::plugins::livecell::sdui::{
     record_loader, Action, ActionGroup, Autocomplete, AutocompleteOption, Button, Card, Closure,
-    ComponentEvent, Drawer, EventCtx, Html, Infolist, LiveComponent, LiveError, LiveResult,
-    MemoryRecords, MountCtx, OverlaySize, RecordSource, Records, RenderCtx, Schema, SchemaRender,
-    Table, TableEvent, TableQuery, TableState, TextColumn, TextEntry, TextInput,
+    ComponentEvent, Drawer, EventCtx, FilterOption, Html, Infolist, LiveComponent, LiveError,
+    LiveResult, MemoryRecords, MountCtx, OverlaySize, RecordSource, Records, RenderCtx, Schema,
+    SchemaRender, SelectFilter, Table, TableEvent, TableQuery, TableState, TextColumn, TextEntry,
+    TextInput,
 };
 use kxed::serde_json::{json, Value};
 
 const CARRIERS: &[&str] = &["DHL", "FedEx", "UPS", "Royal Mail", "SF Express", "Aramex"];
+const SERVICES: &[(&str, &str)] = &[("express", "Express"), ("economy", "Economy")];
 
 pub struct OverlaysPage {
     table: TableState,
+    rates: TableState,
 }
 
 impl Default for OverlaysPage {
@@ -21,10 +25,50 @@ impl Default for OverlaysPage {
         let table = TableState::new("shipments", shipments())
             .with_defaults(TableQuery::new().with_per_page(10));
         let capabilities = shipments_table(&table).capabilities();
+        let rates =
+            TableState::new("rates", rates()).with_defaults(TableQuery::new().with_per_page(5));
+        let rate_capabilities = rates_table(&rates).capabilities();
         Self {
             table: table.declare(capabilities),
+            rates: rates.declare(rate_capabilities),
         }
     }
+}
+
+fn rates() -> Records {
+    record_loader(|query: TableQuery| async move {
+        let rows = CARRIERS
+            .iter()
+            .enumerate()
+            .flat_map(|(index, carrier)| {
+                SERVICES.iter().map(move |(service, _)| {
+                    json!({"id": format!("{index}-{service}"), "carrier": carrier, "service": service})
+                })
+            })
+            .collect::<Vec<Value>>();
+        MemoryRecords::new(rows).load(&query).await
+    })
+}
+
+/// lg Drawer 里的表格工具条：搜索框、筛选面板与列设置要和页面上的工具条同高，不随 Drawer 的宽度档位变。
+fn rates_table(state: &TableState) -> Table {
+    Table::make(state)
+        .caption("Carrier rates")
+        .column(TextColumn::make("carrier").searchable())
+        .column(TextColumn::make("service").toggleable())
+        .searchable()
+        .search_placeholder("Search carrier")
+        .filter(
+            SelectFilter::make("service")
+                .label("Service")
+                .options(
+                    SERVICES
+                        .iter()
+                        .map(|(value, label)| FilterOption::new(*value, *label)),
+                )
+                .placeholder("Any service"),
+        )
+        .columns_label("Visible columns")
 }
 
 fn shipments() -> Records {
@@ -80,9 +124,11 @@ fn summary_card() -> Card {
         )
 }
 
+/// 横排时值与标签同在首行，值上的 Tooltip 才会伸出外框上沿，回归据此核对外框不裁切。
 fn shipment_facts() -> Infolist {
     Infolist::make(json!({"reference": "SHP-2041", "carrier": "DHL", "weight": "4.2 kg"}))
         .bordered()
+        .horizontal()
         .entry(
             TextEntry::make("reference")
                 .label("Reference")
@@ -93,7 +139,7 @@ fn shipment_facts() -> Infolist {
 }
 
 /// 字段总高超过 800px 视口里的面板，面板出现滚动；建议字段排在正文末尾，浮层只能伸出正文区。
-fn shipment_drawer() -> Drawer {
+fn shipment_drawer(rates: &TableState) -> Drawer {
     let mut schema = Schema::new();
     for (name, label) in [
         ("recipient", "Recipient"),
@@ -114,7 +160,7 @@ fn shipment_drawer() -> Drawer {
         .heading("Edit shipment")
         .trigger("Edit shipment")
         .schema(
-            schema.component(
+            schema.component(rates_table(rates)).component(
                 Autocomplete::make("drawer_carrier")
                     .label("Carrier")
                     .min_chars(0)
@@ -129,6 +175,7 @@ impl LiveComponent for OverlaysPage {
     async fn mount(&mut self, ctx: &mut MountCtx<'_>) -> LiveResult {
         self.table.read_location(ctx.path(), ctx.query());
         self.table.load().await;
+        self.rates.load().await;
         Ok(())
     }
 
@@ -136,9 +183,14 @@ impl LiveComponent for OverlaysPage {
         match self.table.handle(&event, ctx).await {
             TableEvent::Reload => {
                 self.table.sync_url(ctx);
-                Ok(())
+                return Ok(());
             }
-            TableEvent::Unchanged => Ok(()),
+            TableEvent::Unchanged => return Ok(()),
+            TableEvent::Ignored => {}
+        }
+        // Drawer 里的表格只在面板内筛选，查询不写回地址。
+        match self.rates.handle(&event, ctx).await {
+            TableEvent::Reload | TableEvent::Unchanged => Ok(()),
             TableEvent::Ignored => Err(LiveError::not_found(format!(
                 "unknown event {}",
                 event.target
@@ -152,7 +204,7 @@ impl LiveComponent for OverlaysPage {
             .child(ctx.render(summary_card()))
             .child(ctx.render(shipment_facts()))
             .child(ctx.render(shipments_table(&self.table)))
-            .child(ctx.render(shipment_drawer()))
+            .child(ctx.render(shipment_drawer(&self.rates)))
             .to_html()
     }
 }

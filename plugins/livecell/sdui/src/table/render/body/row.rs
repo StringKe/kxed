@@ -103,7 +103,7 @@ fn cell(
     if let Some(text) = &chrome.description_above {
         cell = with_description(cell, &text.get(ctx));
     }
-    cell = cell.child(column.cell(&prepared));
+    cell = cell.child(chrome.with_cell_tooltip(ctx, column.cell(&prepared)));
     if let Some(text) = &chrome.description_below {
         cell = with_description(cell, &text.get(ctx));
     }

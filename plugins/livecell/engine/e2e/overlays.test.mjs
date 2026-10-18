@@ -150,7 +150,12 @@ function wholeOutside(locator, container, edge) {
         [box.left + 2, box.bottom - 2],
         [box.right - 2, box.bottom - 2],
       ]
-      return { overflows: side === 'top' ? box.top < outer.top : box.bottom > outer.bottom, inside: corners.every(([x, y]) => element.contains(document.elementFromPoint(x, y))) }
+      // Tooltip 面板是 pointer-events: none，命中测试会穿过它；取点时临时放开，判的仍是绘制层叠。
+      const pointerEvents = element.style.pointerEvents
+      element.style.pointerEvents = 'auto'
+      const inside = corners.every(([x, y]) => element.contains(document.elementFromPoint(x, y)))
+      element.style.pointerEvents = pointerEvents
+      return { overflows: side === 'top' ? box.top < outer.top : box.bottom > outer.bottom, inside }
     },
     [container, edge],
   )
@@ -169,9 +174,9 @@ test('a card footer menu reaches past the card and shows whole', async () => {
 
 test('a tooltip on the first row of a bordered infolist shows whole above the frame', async () => {
   await within(await open(browser, '/overlays', LIGHT), async (page) => {
-    const entry = page.locator('.kxed-infolist-bordered .kxed-infolist-entry').first()
-    await entry.hover()
-    const tooltip = entry.locator('.kxed-infolist-entry-tooltip')
+    const anchor = page.locator('.kxed-infolist-bordered .kxed-infolist-entry-tooltip').first()
+    await anchor.hover()
+    const tooltip = anchor.locator(':scope > [role="tooltip"]')
     await tooltip.waitFor()
     assert.deepEqual(await wholeOutside(tooltip, '.kxed-infolist-bordered', 'top'), WHOLE)
   })

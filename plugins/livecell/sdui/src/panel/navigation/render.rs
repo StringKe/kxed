@@ -1,7 +1,9 @@
 //! 侧栏导航的渲染。这里只读已解析的树：授权在 `Navigation::resolve` 里做完了，
 //! 渲染路径上不再有任何裁决，也不再有 await。
 
+use super::initials::Initials;
 use super::resolved::{ResolvedGroup, ResolvedItem, ResolvedNavigation};
+use crate::i18n::MessageArg;
 use crate::overlay::DROPDOWN_TRANSITION;
 use crate::schema::{ClosureCtx, ElementKind, SchemaComponent};
 use crate::{Html, HtmlA, HtmlButton, HtmlDiv, HtmlLi, HtmlNav, HtmlSpan, HtmlUl, ToHtml};
@@ -21,12 +23,13 @@ pub(crate) fn render_navigation(
     ctx: &ClosureCtx<'_>,
     label: &str,
 ) -> Html {
+    let initials = Initials::collect(navigation, ctx);
     let groups = Html::fragment(
         navigation
             .groups()
             .iter()
             .filter(|group| group.visible.get(ctx))
-            .map(|group| render_group(group, ctx)),
+            .map(|group| render_group(group, ctx, &initials)),
     );
     HtmlNav::new()
         .class(ElementKind::NAVIGATION.default_classes())
@@ -37,30 +40,41 @@ pub(crate) fn render_navigation(
         .style(crate::style!(file: "assets/panel-navigation.css"))
 }
 
-fn render_group(group: &ResolvedGroup, ctx: &ClosureCtx<'_>) -> Html {
+fn render_group(group: &ResolvedGroup, ctx: &ClosureCtx<'_>, initials: &Initials) -> Html {
     let expanded = group.is_expanded();
     // 状态名不叫 open：分组头外层的 Tooltip 自带 open，同名会让点击切换说明而不是分组。
     let show = group.is_collapsible().then_some("expanded");
-    let items = render_items(&group.items, ctx, ElementKind::NAV_GROUP_ITEMS, show);
+    let items = render_items(
+        &group.items,
+        ctx,
+        initials,
+        ElementKind::NAV_GROUP_ITEMS,
+        show,
+    );
     let mut block = HtmlDiv::new()
         .class(ElementKind::NAV_GROUP.default_classes())
         .data("kxed-group", group.group_key());
     if group.is_collapsible() {
         block = block.attr("x-data", format!("{{expanded:{expanded}}}"));
     }
-    if let Some(header) = group_header(group, ctx, expanded) {
+    if let Some(header) = group_header(group, ctx, initials, expanded) {
         block = block.child(header);
     }
     block.child(items).to_html()
 }
 
 /// 无标题分组不出分组头，条目直接平铺。
-fn group_header(group: &ResolvedGroup, ctx: &ClosureCtx<'_>, expanded: bool) -> Option<Html> {
+fn group_header(
+    group: &ResolvedGroup,
+    ctx: &ClosureCtx<'_>,
+    initials: &Initials,
+    expanded: bool,
+) -> Option<Html> {
     let label = group.label_text(ctx)?;
     let mark = leading_mark(
         group.icon.as_ref().map(|icon| icon.get(ctx)),
         ElementKind::NAV_GROUP_ICON,
-        &label,
+        initials.of(&label),
     );
     let text = HtmlSpan::new()
         .class(ElementKind::NAV_GROUP_LABEL.default_classes())
@@ -105,8 +119,8 @@ fn collapsed_tooltip(
     tooltip.render_schema(ctx)
 }
 
-/// 图标优先；没有图标时给标签首字，折叠后每一项仍看得出是哪一项。首字只在折叠态显示，读屏读的是标签。
-fn leading_mark(icon: Option<Html>, kind: ElementKind, label: &str) -> Option<Html> {
+/// 图标优先；没有图标时给 `Initials` 算出的首字徽记，折叠后每一项仍看得出是哪一项。徽记只在折叠态显示，读屏读的是标签。
+fn leading_mark(icon: Option<Html>, kind: ElementKind, initial: Option<String>) -> Option<Html> {
     match icon {
         Some(icon) => Some(
             HtmlSpan::new()
@@ -115,11 +129,11 @@ fn leading_mark(icon: Option<Html>, kind: ElementKind, label: &str) -> Option<Ht
                 .child(icon)
                 .to_html(),
         ),
-        None => label.trim().chars().next().map(|first| {
+        None => initial.map(|initial| {
             HtmlSpan::new()
                 .class(ElementKind::NAV_INITIAL.default_classes())
                 .aria("hidden", "true")
-                .child(Html::text(&first.to_uppercase().collect::<String>()))
+                .child(Html::text(&initial))
                 .to_html()
         }),
     }
@@ -128,6 +142,7 @@ fn leading_mark(icon: Option<Html>, kind: ElementKind, label: &str) -> Option<Ht
 fn render_items(
     items: &[ResolvedItem],
     ctx: &ClosureCtx<'_>,
+    initials: &Initials,
     kind: ElementKind,
     show: Option<&str>,
 ) -> Html {
@@ -142,16 +157,16 @@ fn render_items(
         items
             .iter()
             .filter(|item| item.is_visible(ctx))
-            .map(|item| render_item(item, ctx)),
+            .map(|item| render_item(item, ctx, initials)),
     )
     .to_html()
 }
 
-fn render_item(item: &ResolvedItem, ctx: &ClosureCtx<'_>) -> Html {
+fn render_item(item: &ResolvedItem, ctx: &ClosureCtx<'_>, initials: &Initials) -> Html {
     let control = collapsed_tooltip(
-        item.label_text(ctx),
+        collapsed_name(item, ctx),
         Some(format!("nav-{}", item.item_key())),
-        item_control(item, ctx),
+        item_control(item, ctx, initials),
         ctx,
     );
     let mut entry = HtmlLi::new().child(control);
@@ -159,11 +174,27 @@ fn render_item(item: &ResolvedItem, ctx: &ClosureCtx<'_>) -> Html {
         entry = entry.child(render_items(
             item.children(),
             ctx,
+            initials,
             ElementKind::NAV_CHILDREN,
             None,
         ));
     }
     entry.to_html()
+}
+
+/// 折叠后徽章只剩角标圆点，计数写进名称说明；延迟徽章渲染时还没有数字，说明只有名称。
+fn collapsed_name(item: &ResolvedItem, ctx: &ClosureCtx<'_>) -> String {
+    let label = item.label_text(ctx);
+    match item.badge.as_ref().and_then(|badge| badge.text(ctx)) {
+        Some(count) => ctx.sdui_with(
+            "sdui-navigation-badge",
+            &[
+                ("label", MessageArg::Text(label)),
+                ("count", MessageArg::Text(count)),
+            ],
+        ),
+        None => label,
+    }
 }
 
 /// 自己或某个可见后代处于激活态。被 `visible` 藏起来的后代不算，否则父条目会把当前页标记让给一个看不见的子项。
@@ -192,8 +223,8 @@ enum Marking {
 
 /// 有目标的条目是链接，纯容器条目退回文本块：一个指向 `#` 的假链接会进 tab 序，
 /// 按回车却什么都不发生。
-fn item_control(item: &ResolvedItem, ctx: &ClosureCtx<'_>) -> Html {
-    let content = item_content(item, ctx);
+fn item_control(item: &ResolvedItem, ctx: &ClosureCtx<'_>, initials: &Initials) -> Html {
+    let content = item_content(item, ctx, initials);
     let mark = marking(item, ctx);
     if item.url_path().is_empty() || !crate::url::is_safe_href(item.url_path()) {
         let mut text = HtmlSpan::new().class(ElementKind::NAV_ITEM.default_classes());
@@ -220,12 +251,12 @@ fn item_control(item: &ResolvedItem, ctx: &ClosureCtx<'_>) -> Html {
     link.to_html()
 }
 
-fn item_content(item: &ResolvedItem, ctx: &ClosureCtx<'_>) -> Html {
+fn item_content(item: &ResolvedItem, ctx: &ClosureCtx<'_>, initials: &Initials) -> Html {
     let text = item.label_text(ctx);
     let mark = leading_mark(
         item.icon.as_ref().map(|icon| icon.get(ctx)),
         ElementKind::NAV_ITEM_ICON,
-        &text,
+        initials.of(&text),
     );
     let label = HtmlSpan::new()
         .class(ElementKind::NAV_ITEM_LABEL.default_classes())

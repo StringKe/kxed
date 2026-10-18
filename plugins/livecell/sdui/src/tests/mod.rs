@@ -1,4 +1,5 @@
 mod i18n;
+mod tooltips;
 
 use crate::*;
 use std::collections::BTreeMap;

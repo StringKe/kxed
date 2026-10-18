@@ -2,10 +2,12 @@
 //! 共用的展示、授权与快捷键状态，自己不产出任何元素，由持有它的类型决定挂到哪个标签上。
 
 use super::keybinding::shortcut_bindings;
+use crate::overlay::tooltip_id;
 use crate::schema::{
-    Closure, ClosureCtx, Color, ElementKind, IconPosition, IntoClosure, Size, Variant,
+    Closure, ClosureCtx, Color, ElementKind, IconPosition, IntoClosure, SchemaComponent, Size,
+    Variant,
 };
-use crate::{Assets, Html, HtmlAttributes, HtmlSpan, ToHtml, Viewer};
+use crate::{Assets, Html, HtmlAttributes, HtmlSpan, ToHtml, Tooltip, Viewer};
 
 /// action 的通用 chrome 载体，本身不是 action。自定义 action 把它作为名为 `chrome` 的成员，
 /// 再用 `action_chrome_builders!` 或 `action_builders!` 生成链式 builder。
@@ -89,17 +91,14 @@ impl ActionChrome {
         Html::fragment(parts)
     }
 
-    /// 通用属性：槽位 class、额外 class、颜色、tooltip、可访问名、额外属性与 Alpine 指令。
-    /// 不含尺寸与 variant，链接叠上按钮的内边距与字号会整体改变正文排版。
+    /// 通用属性：槽位 class、额外 class、颜色、可访问名、额外属性与 Alpine 指令。tooltip 不是属性，
+    /// 由 `with_tooltip` 包在渲染好的控件外。不含尺寸与 variant，链接叠上按钮的内边距与字号会整体改变正文排版。
     pub fn attributes(&self, ctx: &ClosureCtx<'_>, kind: ElementKind) -> HtmlAttributes {
         let mut attributes = HtmlAttributes::new().class(kind.default_classes());
         for class in &self.extra_classes {
             attributes = attributes.class(class.get(ctx));
         }
         attributes = attributes.class(self.color.get(ctx).class());
-        if let Some(tooltip) = &self.tooltip {
-            attributes = attributes.title(tooltip.get(ctx));
-        }
         if self.hidden_label.get(ctx) {
             attributes = attributes.aria("label", self.label.get(ctx));
         }
@@ -119,6 +118,44 @@ impl ActionChrome {
             attributes = attributes.class(variant);
         }
         attributes.boolean("disabled", self.disabled.get(ctx))
+    }
+
+    /// 把 `tooltip` 写成包在控件外的 SDUI `Tooltip`，说明关联到控件根元素；没有说明时原样返回。
+    /// 自定义 action 渲染完自己的按钮或链接后调用它，悬停说明因此与内置 action 是同一种。
+    pub fn with_tooltip(&self, ctx: &ClosureCtx<'_>, control: Html) -> Html {
+        match self.tooltip_text(ctx) {
+            Some(text) => Tooltip::html(text, control)
+                .class(ElementKind::ACTION_TOOLTIP.default_classes())
+                .render_schema(ctx),
+            None => control,
+        }
+    }
+
+    /// 下拉组件的根是带菜单状态的容器，触发按钮不能单独包进 Tooltip（说明的 `open` 会遮住菜单的 `open`）：
+    /// 说明包住整个下拉，`aria-describedby` 由调用方按 `dropdown_tooltip_id` 写到触发按钮上。
+    pub(crate) fn with_dropdown_tooltip(
+        &self,
+        ctx: &ClosureCtx<'_>,
+        key: &str,
+        dropdown: Html,
+    ) -> Html {
+        match self.tooltip_text(ctx) {
+            Some(text) => Tooltip::html(text, dropdown)
+                .key(key.to_string())
+                .described_inside()
+                .class(ElementKind::ACTION_TOOLTIP.default_classes())
+                .render_schema(ctx),
+            None => dropdown,
+        }
+    }
+
+    pub(crate) fn dropdown_tooltip_id(&self, ctx: &ClosureCtx<'_>, key: &str) -> Option<String> {
+        self.tooltip_text(ctx).map(|_| tooltip_id(key))
+    }
+
+    fn tooltip_text(&self, ctx: &ClosureCtx<'_>) -> Option<String> {
+        let text = self.tooltip.as_ref()?.get(ctx);
+        (!text.is_empty()).then_some(text)
     }
 
     /// 写进触发按钮 `data-livecell-shortcut` 的绑定 JSON 数组；没有可用绑定时为 `None`。

@@ -33,3 +33,25 @@ fn component_applies_prefix_suffix_and_escapes_them() {
         "<span class=\"kxed-number\">&lt;b&gt;$&lt;/b&gt;-1,234.50 USD</span>"
     );
 }
+
+/// 与 zh-CN、en-US 的 `Intl.NumberFormat` 货币格式相同：负号在符号前，符号是代码时同样如此。
+#[test]
+fn currency_puts_the_minus_sign_before_the_symbol() {
+    for (value, symbol, expected) in [
+        (-345.0, "¥", "-¥345.00"),
+        (-1234.5, "$", "-$1,234.50"),
+        (-12.5, "USD ", "-USD 12.50"),
+        (345.0, "¥", "¥345.00"),
+        (-0.001, "¥", "¥0.00"),
+        (f64::NAN, "¥", "-"),
+    ] {
+        let html = NumberFormatter::make(value)
+            .currency(symbol)
+            .render()
+            .into_string();
+        assert_eq!(
+            html,
+            format!("<span class=\"kxed-number\">{expected}</span>")
+        );
+    }
+}

@@ -162,7 +162,8 @@ impl Menu {
             panel = panel.attr(name, value);
         }
         let panel = panel.children(rows);
-        HtmlDiv::new()
+        let tooltip_key = format!("{panel_id}-tooltip");
+        let menu = HtmlDiv::new()
             .class("kxed-menu")
             .data("livecell-menu", "")
             .data("livecell-key", format!("menu:{token}"))
@@ -171,14 +172,21 @@ impl Menu {
             .attr("x-on:click", "select($event)")
             .attr("x-on:keydown.escape", "escape($event)")
             .attr("x-on:keydown.tab", "tab($event)")
-            .child(self.trigger_html(ctx, &trigger_id, &panel_id))
+            .child(self.trigger_html(ctx, &trigger_id, &panel_id, &tooltip_key))
             .child(panel)
             .to_html()
             .style(menu_style())
-            .with_assets(&self.chrome.assets)
+            .with_assets(&self.chrome.assets);
+        self.chrome.with_dropdown_tooltip(ctx, &tooltip_key, menu)
     }
 
-    fn trigger_html(&self, ctx: &ClosureCtx<'_>, trigger_id: &str, panel_id: &str) -> Html {
+    fn trigger_html(
+        &self,
+        ctx: &ClosureCtx<'_>,
+        trigger_id: &str,
+        panel_id: &str,
+        tooltip_key: &str,
+    ) -> Html {
         let (attributes, content) = match &self.trigger {
             Some(content) => (
                 self.chrome
@@ -192,6 +200,10 @@ impl Menu {
                     .class(TRIGGER.default_classes()),
                 self.chrome.content(ctx),
             ),
+        };
+        let attributes = match self.chrome.dropdown_tooltip_id(ctx, tooltip_key) {
+            Some(id) => attributes.aria("describedby", id),
+            None => attributes,
         };
         HtmlButton::new()
             .with_attributes(attributes)

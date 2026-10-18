@@ -281,7 +281,13 @@ fn toggle_buttons_take_color_icon_and_tooltip_per_option_value() {
 
     assert!(html.contains("kxed-color-success"), "{html}");
     assert!(html.contains("kxed-toggle-button-icon"), "{html}");
-    assert!(html.contains("title=\"Currently open\""), "{html}");
+    assert!(!html.contains(" title="), "{html}");
+    assert!(html.contains(">Currently open</span>"), "{html}");
+    assert!(
+        html.contains("aria-describedby=\"kxed-tooltip-state-0-tooltip\""),
+        "{html}"
+    );
+    assert_eq!(html.matches("role=\"tooltip\"").count(), 1, "{html}");
     assert!(html.contains("kxed-sr-only"), "{html}");
     assert!(html.contains("kxed-toggle-buttons-grouped"), "{html}");
     assert!(html.contains("--kxed-cols:2"), "{html}");

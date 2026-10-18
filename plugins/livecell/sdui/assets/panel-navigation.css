@@ -241,7 +241,7 @@ a.kxed-nav-item:hover {
 /* 桌面折叠只留图标列。文字改成仅读屏可见，链接的可访问名因此不随折叠丢失。
    窄屏侧栏是覆盖层，折叠时整块移出视口，标签不必让位。 */
 @media (width > 48rem) {
-  .kxed-panel[data-kxed-sidebar='collapsed'] :is(.kxed-nav-item-label, .kxed-nav-group-label, .kxed-nav-badge, .kxed-brand-name) {
+  .kxed-panel[data-kxed-sidebar='collapsed'] :is(.kxed-nav-item-label, .kxed-nav-group-label, .kxed-brand-name) {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -255,6 +255,29 @@ a.kxed-nav-item:hover {
     padding-inline: 0;
   }
 
+  .kxed-panel[data-kxed-sidebar='collapsed'] .kxed-nav-item {
+    position: relative;
+  }
+
+  /* 折叠后徽章收成条目右上角的圆点（同 Ant Menu 折叠时的 Badge dot），文字仍可读屏，计数写进条目的名称说明。
+     带说明的徽章外层锚点不再做定位上下文，圆点因此对齐条目而不是锚点。 */
+  .kxed-panel[data-kxed-sidebar='collapsed'] .kxed-nav-item > .kxed-tooltip {
+    position: static;
+  }
+
+  .kxed-panel[data-kxed-sidebar='collapsed'] .kxed-nav-badge {
+    position: absolute;
+    top: var(--kxed-space-1);
+    inset-inline-end: var(--kxed-space-2);
+    width: var(--kxed-dot-size-sm);
+    min-width: 0;
+    height: var(--kxed-dot-size-sm);
+    padding: 0;
+    overflow: hidden;
+    border-radius: var(--kxed-radius-pill);
+    color: transparent;
+  }
+
   .kxed-panel[data-kxed-sidebar='collapsed'] button.kxed-nav-group-header::after {
     display: none;
   }
@@ -263,11 +286,14 @@ a.kxed-nav-item:hover {
     padding-inline-start: 0;
   }
 
+  /* 首字重复时徽记是两个字，宽度随字数放开，高度仍与图标同档。 */
   .kxed-panel[data-kxed-sidebar='collapsed'] .kxed-nav-initial {
     display: inline-flex;
     flex: 0 0 auto;
-    width: var(--kxed-icon-size-md);
+    box-sizing: border-box;
+    min-width: var(--kxed-icon-size-md);
     height: var(--kxed-icon-size-md);
+    padding-inline: var(--kxed-space-1);
     align-items: center;
     justify-content: center;
     border-radius: var(--kxed-radius);
@@ -281,7 +307,7 @@ a.kxed-nav-item:hover {
     display: block;
   }
 
-  /* 折叠后徽章只剩读屏文字，它自己的说明不再出现，条目的名称说明代替它。 */
+  /* 折叠后徽章只剩圆点，它自己的说明不再出现，带计数的条目名称说明代替它。 */
   .kxed-panel[data-kxed-sidebar='collapsed'] .kxed-nav-item .kxed-tooltip-panel {
     display: none;
   }

@@ -1,10 +1,10 @@
 //! 数值 entry：详情里的数量与金额。与 `NumberColumn` 同一套格式化，千分位与小数位由 `format_number`
-//! 在服务端写成文本，货币符号或代码作为前缀、负号在前缀之后，列表与详情因此显示同一个字符串。
+//! 在服务端写成文本，货币符号或代码写在数字前、负号在符号前，列表与详情因此显示同一个字符串。
 
 use super::builders::entry_builders;
 use super::chrome::{Entry, PreparedEntry};
 use super::InfolistEntry;
-use crate::display::{format_number, CURRENCY_PRECISION};
+use crate::display::{currency_text, format_number, CURRENCY_PRECISION};
 use crate::schema::{Closure, ElementKind, IntoClosure};
 use crate::Html;
 use serde_json::Value;
@@ -17,6 +17,7 @@ pub struct NumberEntry {
     decimal_separator: String,
     prefix: Option<Closure<String>>,
     suffix: Option<Closure<String>>,
+    currency: Option<Closure<String>>,
 }
 
 impl NumberEntry {
@@ -28,6 +29,7 @@ impl NumberEntry {
             decimal_separator: ".".to_string(),
             prefix: None,
             suffix: None,
+            currency: None,
         }
     }
 
@@ -58,10 +60,10 @@ impl NumberEntry {
         self
     }
 
-    /// 金额：与 `NumberColumn::currency` 相同，两位小数加货币前缀，例如 `¥` 或 `CNY`。
+    /// 金额：与 `NumberColumn::currency` 相同，两位小数加货币符号，例如 `¥` 或 `CNY `，负号在符号前。
     pub fn currency(mut self, symbol: impl IntoClosure<String>) -> Self {
         self.precision = Some(CURRENCY_PRECISION);
-        self.prefix = Some(symbol.into_closure());
+        self.currency = Some(symbol.into_closure());
         self
     }
 }
@@ -90,6 +92,9 @@ impl InfolistEntry for NumberEntry {
             &self.group_separator,
             &self.decimal_separator,
         );
+        if let Some(symbol) = &self.currency {
+            text = currency_text(&text, &symbol.get(prepared.ctx()));
+        }
         if let Some(prefix) = &self.prefix {
             text.insert_str(0, &prefix.get(prepared.ctx()));
         }

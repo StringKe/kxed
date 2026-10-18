@@ -1,4 +1,4 @@
-/* Drawer：overlay 遮罩加 shadow-xl 面板，宽度阶梯 --kxed-overlay-size 由 engine 的 actions.css 按 data-kxed-size 给出。 */
+/* Drawer：overlay 遮罩加 shadow-xl 面板，宽度阶梯 --kxed-overlay-size 由 engine 的 actions.css 按 data-kxed-overlay-size 给出。 */
 
 .kxed-drawer-scope {
   display: contents;

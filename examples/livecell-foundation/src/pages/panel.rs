@@ -24,16 +24,19 @@ const TENANTS: [(&str, &str); 3] = [
     ("initech", "Initech"),
 ];
 
+/// 「Order detail」与「Overlays」同首字，折叠侧栏的徽记写成 `Or` 与 `Ov`；Notes 带同步计数，
+/// 折叠后收成角标圆点，计数进名称说明。
 fn navigation() -> Navigation {
     Navigation::new()
         .group(NavigationGroup::make("Content").items([
             NavigationItem::make("Editors", "/editors"),
-            NavigationItem::make("Notes", "/notes"),
+            NavigationItem::make("Notes", "/notes").badge_text("3"),
         ]))
         .group(NavigationGroup::make("Workspace").items([
             NavigationItem::make("Panel", "/panel"),
             NavigationItem::make("Users", "/users"),
             NavigationItem::make("Order detail", "/detail"),
+            NavigationItem::make("Overlays", "/overlays"),
             NavigationItem::make("Private", "/private"),
         ]))
 }

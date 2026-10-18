@@ -192,19 +192,21 @@ impl TenantSwitcher {
         if let Some(key) = key {
             wrapper = wrapper.data("livecell-key", format!("tenant-switcher:{key}"));
         }
-        wrapper.to_html().with_assets(&self.chrome.assets)
+        let html = wrapper.to_html().with_assets(&self.chrome.assets);
+        self.chrome
+            .with_dropdown_tooltip(ctx, &ids.tooltip_key(), html)
     }
 
     fn trigger(&self, ctx: &ClosureCtx<'_>, ids: &DropdownIds) -> Html {
-        dropdown::trigger(
-            HtmlButton::new().with_attributes(
-                self.chrome
-                    .attributes(ctx, ElementKind::TENANT_SWITCHER_TRIGGER),
-            ),
-            ids,
-        )
-        .child(self.chrome.content(ctx))
-        .to_html()
+        let mut attributes = self
+            .chrome
+            .attributes(ctx, ElementKind::TENANT_SWITCHER_TRIGGER);
+        if let Some(id) = self.chrome.dropdown_tooltip_id(ctx, &ids.tooltip_key()) {
+            attributes = attributes.aria("describedby", id);
+        }
+        dropdown::trigger(HtmlButton::new().with_attributes(attributes), ids)
+            .child(self.chrome.content(ctx))
+            .to_html()
     }
 
     /// `role="menu"` 的子树只放 menuitem 与分组：标题按 SDUI Menu 的分组写法成为 `role="group"` 的名字，空态是 `role="none"`。

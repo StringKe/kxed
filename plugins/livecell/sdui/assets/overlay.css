@@ -17,6 +17,11 @@
   z-index: var(--kxed-z-tooltip);
 }
 
+/* 说明包住整个下拉菜单或带对话框的 action：菜单或对话框打开后说明收起，不压在菜单与遮罩上。 */
+.kxed-action-tooltip:has([aria-expanded='true']) > .kxed-tooltip-panel {
+  display: none;
+}
+
 /* 上下方向按物理 left 居中，与书写方向无关；左右方向用逻辑属性跟随书写方向。缩放原点指向触发器。 */
 .kxed-overlay-panel[data-placement="bottom"],
 .kxed-tooltip-panel[data-placement="bottom"] {

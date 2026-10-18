@@ -8,7 +8,7 @@ use super::TableColumn;
 use crate::schema::{Closure, ElementKind, IntoClosure};
 use crate::{Html, HtmlTime, ToHtml};
 
-/// 日期列。`format_state_using` 给人读文本，`datetime_using` 给机器读值；
+/// 日期列。`format_state_using` 给人读文本，`datetime` 给机器读值；
 /// 两者都不设置时取值原样进 `datetime`，ISO 8601 取值的展示文本改写成 `YYYY-MM-DD HH:mm:ss`。
 pub struct DateColumn {
     column: Column,
@@ -33,8 +33,8 @@ impl DateColumn {
         self
     }
 
-    /// `datetime` 属性的机器读值，默认是记录原文。
-    pub fn datetime_using(mut self, datetime: impl IntoClosure<String>) -> Self {
+    /// `datetime` 属性的机器读值，默认是记录原文；与 `TimelineItem::datetime` 同签名。
+    pub fn datetime(mut self, datetime: impl IntoClosure<String>) -> Self {
         self.datetime = Some(datetime.into_closure());
         self
     }

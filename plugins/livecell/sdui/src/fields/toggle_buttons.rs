@@ -1,12 +1,13 @@
 use super::choice::{
     apply_grid, boolean_value, choice_style, GridDirection, OptionGrid, FALSE_VALUE, TRUE_VALUE,
 };
+use crate::overlay::tooltip_id;
 use crate::schema::{
     field::{Field, FieldChrome},
     field_api::field_builders,
-    Closure, ClosureCtx, Color, ElementKind, IntoClosure,
+    Closure, ClosureCtx, Color, ElementKind, IntoClosure, SchemaComponent,
 };
-use crate::{Html, HtmlDiv, HtmlInput, HtmlLabel, HtmlSpan, ToHtml};
+use crate::{Html, HtmlDiv, HtmlInput, HtmlLabel, HtmlSpan, ToHtml, Tooltip};
 use std::collections::BTreeMap;
 
 pub struct ToggleButtonOption {
@@ -220,19 +221,35 @@ impl ToggleButtons {
             if option.disabled.get(&ctx) {
                 input = input.disabled();
             }
+            let tooltip_key = format!("{id}-tooltip");
+            let tooltip = self
+                .tooltips
+                .get(&value)
+                .map(|tooltip| tooltip.get(&ctx))
+                .filter(|tooltip| !tooltip.is_empty());
+            if tooltip.is_some() {
+                let mut described = prepared.described_by(&ctx);
+                described.push(tooltip_id(&tooltip_key));
+                input = input.aria("describedby", described.join(" "));
+            }
             let mut item = HtmlLabel::new()
                 .class(ElementKind::TOGGLE_BUTTON.default_classes())
-                .r#for(id)
+                .r#for(&id)
                 .data("livecell-key", format!("option:{}:{value}", prepared.name));
             if let Some(color) = self.colors.get(&value) {
                 item = item.class(color.class());
             }
-            if let Some(tooltip) = self.tooltips.get(&value) {
-                item = item.title(tooltip.get(&ctx));
-            }
             let label = option.label.get(&ctx);
             let content = self.content(&value, &label, hidden_labels, &ctx);
-            options.push(item.child(input).child(content).to_html());
+            let item = item.child(input).child(content).to_html();
+            // 说明包在 label 外：面板若进了 label，按钮样式的 span 选择器会把它画成按钮。
+            options.push(match tooltip {
+                Some(tooltip) => Tooltip::html(tooltip, item)
+                    .key(tooltip_key)
+                    .described_inside()
+                    .render_schema(&ctx),
+                None => item,
+            });
         }
         if multiple {
             prepared.register_options(self.options.iter().map(|option| option.value.get(&ctx)));

@@ -70,18 +70,23 @@ test('every checkbox, radio, header select-all and tree checkbox is as wide as i
   assert.ok(checked > 0, 'the foundation pages render at least one check box')
 })
 
+// 工具条这一行上的控件；收起的筛选与列设置面板里的控件不在这一行上。
+const toolbarControls = (page, scope) =>
+  page.evaluate(
+    (scope) =>
+      [...document.querySelectorAll(`${scope} .kxed-table-toolbar`)].map((toolbar) =>
+        [...toolbar.querySelectorAll('.kxed-table-search, details.kxed-table-column-toggle, details.kxed-table-filter-panel, .kxed-light-filter-trigger, select.kxed-input, .kxed-button:not([data-kxed-size])')]
+          .filter((element) => element.getClientRects().length > 0 && !element.parentElement.closest('details:not([open])'))
+          .map((element) => ({ name: element.className, height: Math.round(element.getBoundingClientRect().height), size: element.closest('[data-kxed-size]')?.getAttribute('data-kxed-size') ?? null })),
+      ),
+    scope,
+  )
+
 test('search, filter and settings entries and buttons in one table toolbar are equally tall', async () => {
   let checked = 0
   for (const path of ['/users', '/overlays', '/notes']) {
     await within(await open(browser, path, LIGHT), async (page) => {
-      const toolbars = await page.evaluate(() =>
-        [...document.querySelectorAll('.kxed-table-toolbar')].map((toolbar) =>
-          [...toolbar.querySelectorAll('.kxed-table-search, details.kxed-table-column-toggle, details.kxed-table-filter-panel, .kxed-light-filter-trigger, select.kxed-input, .kxed-button:not([data-kxed-size])')]
-            // 收起的筛选与列设置面板里的控件不在工具条这一行上。
-            .filter((element) => element.getClientRects().length > 0 && !element.parentElement.closest('details:not([open])'))
-            .map((element) => ({ name: element.className, height: Math.round(element.getBoundingClientRect().height) })),
-        ),
-      )
+      const toolbars = await toolbarControls(page, 'body')
       for (const controls of toolbars.filter((controls) => controls.length > 1)) {
         checked += 1
         assert.deepEqual(
@@ -106,6 +111,31 @@ test('a large drawer does not pass its width size to the controls inside it', as
       return { overlay: drawer.getAttribute('data-kxed-overlay-size'), size: drawer.getAttribute('data-kxed-size'), body: read(drawer.querySelector('.kxed-drawer-body')), page: read(document.body) }
     })
     assert.deepEqual(seen, { overlay: 'lg', size: null, body: seen.page, page: seen.page })
+  })
+})
+
+// 第二道防线在像素上：lg Drawer 里表格工具条的搜索、筛选、列设置与按钮都是页面的控件高度，没有一个读到档位。
+test('a table toolbar inside a large drawer keeps the page control height', async () => {
+  await within(await open(browser, '/overlays', LIGHT), async (page) => {
+    await page.getByRole('button', { name: 'Edit shipment' }).click()
+    await page.getByRole('dialog', { name: 'Edit shipment' }).waitFor()
+    await page.waitForFunction(() => !document.querySelector('.kxed-drawer.kxed-drawer-enter'))
+    const expected = await page.evaluate(() => {
+      const probe = document.body.appendChild(document.createElement('div'))
+      probe.style.height = 'var(--kxed-input-height)'
+      const height = Math.round(probe.getBoundingClientRect().height)
+      probe.remove()
+      return height
+    })
+    const toolbars = (await toolbarControls(page, '.kxed-drawer')).filter((controls) => controls.length > 1)
+    assert.ok(toolbars.length > 0, 'the shipment drawer renders a table toolbar with two controls')
+    for (const controls of toolbars) {
+      assert.deepEqual(
+        controls.filter(({ height, size }) => height !== expected || size !== null),
+        [],
+        `drawer toolbar controls off the ${expected}px page control height or under a data-kxed-size`,
+      )
+    }
   })
 })
 

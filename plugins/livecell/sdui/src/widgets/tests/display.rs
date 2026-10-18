@@ -40,7 +40,7 @@ fn numbers_use_precision_grouping_and_custom_separators() {
     assert!(!broken.contains("NaN"));
 }
 
-/// 金额与 `NumberColumn::currency`、`NumberEntry::currency` 同一个字符串：符号进数值文本，负号在符号之后。
+/// 金额与 `NumberColumn::currency`、`NumberEntry::currency` 同一个字符串：符号进数值文本，负号在符号前。
 #[test]
 fn currency_stats_print_the_same_text_as_currency_columns_and_entries() {
     let revenue = markup(Stat::number("Revenue", 1_234_567.0).currency("¥"));
@@ -48,13 +48,20 @@ fn currency_stats_print_the_same_text_as_currency_columns_and_entries() {
     assert!(!revenue.contains("kxed-stat-prefix"));
 
     let refund = markup(Stat::number("Refund", -12.5).currency("USD "));
-    assert!(refund.contains(">USD -12.50</span>"));
+    assert!(refund.contains(">-USD 12.50</span>"), "{refund}");
+    let yuan = markup(Stat::number("Refund", -345.0).currency("¥"));
+    assert!(yuan.contains(">-¥345.00</span>"), "{yuan}");
 
     let entry = crate::Infolist::make(serde_json::json!({"amount": -12.5}))
         .entry(crate::NumberEntry::make("amount").currency("USD "))
         .render()
         .into_string();
-    assert!(entry.contains(">USD -12.50<"), "{entry}");
+    assert!(entry.contains(">-USD 12.50<"), "{entry}");
+    let formatter = crate::NumberFormatter::make(-12.5)
+        .currency("USD ")
+        .render()
+        .into_string();
+    assert!(formatter.contains(">-USD 12.50<"), "{formatter}");
 }
 
 #[test]

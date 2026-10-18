@@ -45,9 +45,14 @@ fn tooltips_ride_with_the_value_and_urls_pass_the_scheme_allowlist() {
     });
 
     let tooltip = ElementKind::INFOLIST_ENTRY_TOOLTIP.default_classes();
-    assert!(html.contains(&format!(
-        "<dd class=\"kxed-infolist-entry-value\">a@b.c</dd><span class=\"{tooltip}\" role=\"tooltip\">Primary address</span>"
-    )));
+    let value = html
+        .split("<dd ")
+        .find(|dd| dd.contains("a@b.c"))
+        .expect("email value");
+    assert!(value.contains(tooltip), "{value}");
+    assert!(value.contains("tabindex=\"0\">a@b.c</span>"), "{value}");
+    assert!(value.contains(">Primary address</span>"), "{value}");
+    assert!(value.contains("role=\"tooltip\""), "{value}");
     assert!(
         html.contains("<a class=\"kxed-link\" data-livecell-navigate=\"\" href=\"/docs\">x</a>")
     );

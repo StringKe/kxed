@@ -17,8 +17,10 @@ fn avatar_group_folds_overflow_into_a_badge_with_tooltip() {
     assert_eq!(html.matches("kxed-avatar-fallback").count(), 2, "{html}");
     assert!(html.contains("kxed-avatar-more"), "{html}");
     assert!(html.contains(">+1</span>"), "{html}");
-    assert!(html.contains("title=\"+1 more: Carol\""), "{html}");
-    assert!(html.contains("aria-label=\"+1 more: Carol\""), "{html}");
+    assert!(!html.contains(" title="), "{html}");
+    assert!(html.contains("role=\"tooltip\""), "{html}");
+    assert!(html.contains(">+1 more: Carol</span>"), "{html}");
+    assert!(html.contains("tabindex=\"0\""), "{html}");
 }
 
 #[test]

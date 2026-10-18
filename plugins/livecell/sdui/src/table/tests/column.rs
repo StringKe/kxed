@@ -58,7 +58,7 @@ async fn numbers_dates_and_empty_values_follow_the_data_format_rules() {
 
     let number = "class=\"kxed-table-cell kxed-table-number\" style=\"text-align:end\">";
     assert!(html.contains(&format!("{number}¥1,234.50</td>")), "{html}");
-    assert!(html.contains(&format!("{number}¥-3.00</td>")), "{html}");
+    assert!(html.contains(&format!("{number}-¥3.00</td>")), "{html}");
     assert!(html.contains(&format!("{number}12,000</td>")), "{html}");
     assert!(html.contains(&format!("{number}n/a</td>")), "{html}");
     let header = html

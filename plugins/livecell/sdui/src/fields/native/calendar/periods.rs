@@ -2,7 +2,9 @@
 //! 年面板按 Ant Design 的十年页排出 12 格，首尾两格属于相邻十年，带 `data-kxed-outside` 标记。
 
 use super::days::blank;
-use super::{header, static_title, Calendar, CalendarLevel, CalendarOptions, CivilMonth};
+use super::{
+    header, static_title, switch_title, Calendar, CalendarLevel, CalendarOptions, CivilMonth,
+};
 use crate::fields::native::level::{decade_start, PanelView};
 use crate::schema::{ClosureCtx, ElementKind};
 use crate::{Html, HtmlButton, HtmlDiv, HtmlTable, HtmlTbody, HtmlTd, HtmlTr, ToHtml};
@@ -35,11 +37,10 @@ impl Calendar {
                 Value::from(PanelView::years_value(year)),
                 &format!("{year:04}"),
             )
-            .title(options.year_view_label.get(ctx))
             .aria("live", "polite");
         header(
             step(-1, &options.previous_year_label.get(ctx)),
-            title.to_html(),
+            switch_title(ctx, options.year_view_label.get(ctx), title),
             step(1, &options.next_year_label.get(ctx)),
         )
     }

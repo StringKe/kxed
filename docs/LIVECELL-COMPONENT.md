@@ -227,8 +227,8 @@ cargo run
 
 - 槽位默认 class 与 `.class()` 追加的 class；
 - 规则映射出的 HTML 约束（`minlength`、`max`、`pattern`、`inputmode` 等）；
-- `required` 与 `aria-required`、`disabled`、`readonly`、`autofocus`、`placeholder`、`title`；
-- `aria-invalid` 与指向 error、helper、tooltip 的 `aria-describedby`；
+- `required` 与 `aria-required`、`disabled`、`readonly`、`autofocus`、`placeholder`；
+- `aria-invalid` 与指向 error、helper 与 tooltip 说明面板的 `aria-describedby`（字段 tooltip 不写 `title`，由 label 后的问号标记外的 SDUI `Tooltip` 显示）；
 - `.live()` 声明的 `data-livecell-model`、`data-livecell-events`、`data-livecell-debounce`；
 - 没有 `.live()` 且未 disabled 时的 `data-livecell-bind`，浏览器据此把控件当前值放进下一次动作批次，与恢复开关无关；
 - 恢复开关打开且字段未 disabled 时的 `data-livecell-restore`；

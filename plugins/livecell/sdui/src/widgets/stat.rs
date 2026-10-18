@@ -120,7 +120,7 @@ impl Stat {
         self
     }
 
-    /// 金额：与 `NumberColumn::currency`、`NumberEntry::currency` 相同，两位小数，符号写在数值文本前，
+    /// 金额：与 `NumberColumn::currency`、`NumberEntry::currency` 相同，两位小数，符号写进数值文本、负号在符号前，
     /// 例如 `Stat::number("Revenue", total).currency("¥")`。只作用于 `Stat::number`。
     pub fn currency(mut self, symbol: impl IntoClosure<String>) -> Self {
         self.format.precision = Some(CURRENCY_PRECISION);

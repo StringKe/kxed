@@ -65,6 +65,15 @@ impl Button {
     }
 
     pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
+        let button = self.render_control(ctx);
+        if button.__rendered().is_empty() {
+            return button;
+        }
+        self.chrome.with_tooltip(ctx, button)
+    }
+
+    /// 不带悬停说明的按钮。带 modal 的 Action 把说明包在整个 action 外壳上，触发按钮的 `x-ref` 才留在外壳的作用域里。
+    pub(crate) fn render_control(&self, ctx: &ClosureCtx<'_>) -> Html {
         if !self.chrome.is_rendered(ctx) {
             return Html::default();
         }

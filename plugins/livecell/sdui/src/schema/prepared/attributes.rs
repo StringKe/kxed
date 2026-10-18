@@ -47,9 +47,6 @@ impl PreparedField<'_> {
         if let Some(placeholder) = resolved(&self.field.placeholder, &ctx) {
             attributes = attributes.attr("placeholder", placeholder);
         }
-        if let Some(tooltip) = resolved(&self.field.tooltip, &ctx) {
-            attributes = attributes.title(tooltip);
-        }
         attributes = self.accessibility(attributes, &ctx);
         attributes = self.wire(attributes, &ctx, disabled, target);
         for (directive, expression) in &self.field.alpine {
@@ -76,21 +73,29 @@ impl PreparedField<'_> {
         mut attributes: HtmlAttributes,
         ctx: &ClosureCtx<'_>,
     ) -> HtmlAttributes {
-        let mut described = Vec::new();
         if resolved(&self.field.error, ctx).is_some() {
             attributes = attributes.aria("invalid", "true");
-            described.push(format!("{}-error", self.name));
-        } else if resolved(&self.field.helper_text, ctx).is_some() {
-            described.push(format!("{}-helper", self.name));
         }
-        // tooltip 与 error/helper 共用 aria-describedby，直接覆写会把已有关联挤掉。
-        if resolved(&self.field.tooltip, ctx).is_some() {
-            described.push(format!("{}-tooltip", self.name));
-        }
+        let described = self.described_by(ctx);
         if described.is_empty() {
             return attributes;
         }
         attributes.aria("describedby", described.join(" "))
+    }
+
+    /// 控件 `aria-describedby` 的 id 列表：error 或 helper，再加字段说明。tooltip 与它们共用这一个属性，
+    /// 选项自己另有说明的字段（ToggleButtons）在这份列表后追加，直接覆写会把已有关联挤掉。
+    pub(crate) fn described_by(&self, ctx: &ClosureCtx<'_>) -> Vec<String> {
+        let mut described = Vec::new();
+        if resolved(&self.field.error, ctx).is_some() {
+            described.push(format!("{}-error", self.name));
+        } else if resolved(&self.field.helper_text, ctx).is_some() {
+            described.push(format!("{}-helper", self.name));
+        }
+        if resolved(&self.field.tooltip, ctx).is_some() {
+            described.push(self.tooltip_panel_id());
+        }
+        described
     }
 
     fn wire(

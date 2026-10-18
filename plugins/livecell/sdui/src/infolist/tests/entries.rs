@@ -130,7 +130,7 @@ fn code_entries_keep_whitespace_and_still_escape_the_record() {
     assert!(html.contains("<span class=\"kxed-infolist-placeholder\">--</span>"));
 }
 
-/// 与 `NumberColumn::currency` 同一个字符串：前缀、千分位、两位小数，负号在前缀之后。
+/// 与 `NumberColumn::currency` 同一个字符串：符号、千分位、两位小数，负号在符号前。
 #[test]
 fn number_entries_format_amounts_like_the_number_column() {
     let html = render(
@@ -152,7 +152,7 @@ fn number_entries_format_amounts_like_the_number_column() {
     );
 
     assert!(html.contains(">¥1,234,567.00<"), "{html}");
-    assert!(html.contains(">USD -12.50<"), "{html}");
+    assert!(html.contains(">-USD 12.50<"), "{html}");
     assert!(html.contains(">4.3 kg<"), "{html}");
     assert!(html.contains("&lt;n/a&gt;"), "{html}");
     assert!(

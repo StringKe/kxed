@@ -92,6 +92,31 @@ body {
   font-weight: var(--kxed-font-weight-semibold);
 }
 
+/* 字段说明是 label 后的问号圆圈（对照 Ant Form 的 tooltip 图标），说明文字由外层 SDUI Tooltip 在悬停或聚焦时给出。 */
+.kxed-field-title {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--kxed-space-1);
+}
+
+.kxed-field-tooltip {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--kxed-icon-size-sm);
+  height: var(--kxed-icon-size-sm);
+  padding: 0;
+  border: 1px solid currentColor;
+  border-radius: var(--kxed-radius-pill);
+  background: none;
+  color: var(--kxed-muted);
+  font: inherit;
+  font-size: var(--kxed-font-size-xs);
+  line-height: 1;
+  cursor: help;
+}
+
 .kxed-hint,
 .kxed-helper,
 .kxed-error {

@@ -16,9 +16,15 @@ pub struct Tooltip {
     key: Option<Closure<String>>,
     placement: OverlayPlacement,
     focusable: bool,
+    describes_root: bool,
     open_delay: Option<Duration>,
     close_delay: Option<Duration>,
     class: Option<&'static str>,
+}
+
+/// 显式 `key` 导出的说明 id。根元素不是被说明的控件时（下拉菜单的根是容器），调用方把它写到真正的控件上。
+pub(crate) fn tooltip_id(key: &str) -> String {
+    format!("kxed-tooltip-{}", state_key(key, "tooltip"))
 }
 
 impl Tooltip {
@@ -39,6 +45,7 @@ impl Tooltip {
             key: None,
             placement: OverlayPlacement::Top,
             focusable: false,
+            describes_root: true,
             open_delay: None,
             close_delay: None,
             class: None,
@@ -48,6 +55,12 @@ impl Tooltip {
     /// 组件库内部给外层锚点加一个 class，例如侧栏导航按折叠态决定是否显示说明。
     pub(crate) fn class(mut self, class: &'static str) -> Self {
         self.class = Some(class);
+        self
+    }
+
+    /// 不往目标根元素里写 `aria-describedby`，由调用方按 `tooltip_id(key)` 写到根元素里面的控件上。
+    pub(crate) fn described_inside(mut self) -> Self {
+        self.describes_root = false;
         self
     }
 
@@ -96,7 +109,7 @@ impl SchemaComponent for Tooltip {
             .key
             .as_ref()
             .map_or_else(|| text_key(&text), |key| key.get(context));
-        let id = format!("kxed-tooltip-{}", state_key(&key, "tooltip"));
+        let id = tooltip_id(&key);
         let mut panel = HtmlSpan::new()
             .id(&id)
             .class("kxed-tooltip-panel")
@@ -111,6 +124,11 @@ impl SchemaComponent for Tooltip {
         if let Some(class) = self.class {
             anchor = anchor.class(class);
         }
+        let target = if self.describes_root {
+            describe(target, &id, self.focusable)
+        } else {
+            target
+        };
         anchor
             .attr("x-data", hover_data(self.open_delay, self.close_delay))
             .attr("x-on:mouseenter", "enter()")
@@ -118,7 +136,7 @@ impl SchemaComponent for Tooltip {
             .attr("x-on:focusin", "focusIn()")
             .attr("x-on:focusout", "focusOut($event)")
             .attr("x-on:keydown.escape", "escape($event)")
-            .child(describe(target, &id, self.focusable))
+            .child(target)
             .child(panel.child(Html::text(&text)))
             .to_html()
             .style(overlay_style())

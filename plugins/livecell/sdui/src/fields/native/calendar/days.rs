@@ -1,6 +1,6 @@
 //! 日面板：按周排版的一个月。日期字段选日是 `$field.select`，日期时间字段是只换日期的 `$field.date`。
 
-use super::{header, CalendarOptions};
+use super::{header, switch_title, CalendarOptions};
 use super::{Calendar, CivilDate, CivilMonth, PanelView};
 use crate::schema::{ClosureCtx, ElementKind};
 use crate::{
@@ -13,7 +13,7 @@ impl Calendar {
         format!("{} {}", self.months[(month.month - 1) as usize], month.year)
     }
 
-    /// 标题是切到月面板的按钮，可见文字仍是当前月份，切换用途放在 title 提示里。
+    /// 标题是切到月面板的按钮，可见文字仍是当前月份，切换用途放在悬停说明里。
     pub(super) fn days_header(
         &self,
         ctx: &ClosureCtx<'_>,
@@ -26,11 +26,10 @@ impl Calendar {
                 Value::from(PanelView::months_value(month.year)),
                 &self.title(month),
             )
-            .title(options.month_view_label.get(ctx))
             .aria("live", "polite");
         header(
             self.nav(month, -1, &options.previous_label.get(ctx)),
-            title.to_html(),
+            switch_title(ctx, options.month_view_label.get(ctx), title),
             self.nav(month, 1, &options.next_label.get(ctx)),
         )
     }

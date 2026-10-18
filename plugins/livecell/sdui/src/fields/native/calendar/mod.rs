@@ -9,10 +9,14 @@ use super::civil::{self, CivilDate, CivilMonth};
 use super::level::{parse_bound, CalendarLevel, PanelView};
 use super::temporal::{Temporal, TemporalKind};
 use crate::fields::autocomplete::listbox::slide_motion;
+use crate::schema::SchemaComponent;
 use crate::schema::{nested::register_rendered, Closure, ClosureCtx, ElementKind, PreparedField};
 use crate::store::rendered::RenderedCollection;
-use crate::{Html, HtmlButton, HtmlDiv, HtmlSpan, ToHtml};
+use crate::{Html, HtmlButton, HtmlDiv, HtmlSpan, ToHtml, Tooltip};
 use serde_json::{json, Value};
+
+/// 标题按钮外的 Tooltip 锚点，datetime.css 让它占住标题原来的弹性宽度。
+const CALENDAR_TITLE_TOOLTIP: ElementKind = ElementKind::new("kxed-calendar-title-tooltip");
 
 const WEEKDAYS: [&str; 7] = [
     "sdui-weekday-sun",
@@ -268,6 +272,13 @@ fn header(previous: HtmlButton, title: Html, next: HtmlButton) -> HtmlDiv {
         .child(previous)
         .child(title)
         .child(next)
+}
+
+/// 可点的面板标题：可见文字是当前月份或年份，切换用途由 SDUI Tooltip 在悬停与聚焦时给出。
+fn switch_title(ctx: &ClosureCtx<'_>, purpose: String, title: HtmlButton) -> Html {
+    Tooltip::html(purpose, title.to_html())
+        .class(CALENDAR_TITLE_TOOLTIP.default_classes())
+        .render_schema(ctx)
 }
 
 /// 不可点的面板标题，年面板的十年区间用它。

@@ -13,6 +13,10 @@ impl ElementKind {
     pub const FIELD: Self = Self::new("kxed-field");
     pub const FIELD_HEADER: Self = Self::new("kxed-field-header");
     pub const LABEL: Self = Self::new("kxed-label");
+    /// label 与字段说明标记并排的一组；只在字段声明了 `tooltip` 时出现。
+    pub const FIELD_TITLE: Self = Self::new("kxed-field-title");
+    /// 字段说明的问号标记，悬停或聚焦时由外层 SDUI Tooltip 给出说明。
+    pub const FIELD_TOOLTIP: Self = Self::new("kxed-field-tooltip");
     pub const HINT: Self = Self::new("kxed-hint");
     pub const HELPER: Self = Self::new("kxed-helper");
     pub const ERROR: Self = Self::new("kxed-error");

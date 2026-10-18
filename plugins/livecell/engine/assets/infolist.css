@@ -182,25 +182,7 @@
   overflow-wrap: anywhere;
 }
 
-/* tooltip 悬停才出现，因此 entry 必须是它的定位上下文。外观取 Mantine Tooltip。 */
+/* entry 的 tooltip 是包在值外的 SDUI Tooltip，外观与开合由 overlay.css 给出；这里只让锚点不改变值的排版。 */
 .kxed-infolist-entry-tooltip {
-  position: absolute;
-  bottom: calc(100% + var(--kxed-space-1));
-  left: 0;
-  z-index: var(--kxed-z-tooltip);
-  display: none;
-  max-width: 20rem;
-  border-radius: var(--kxed-radius);
-  padding: var(--kxed-space-1) var(--kxed-space-2);
-  background: var(--kxed-gray-9);
-  background: light-dark(var(--kxed-gray-9), var(--kxed-gray-2));
-  color: var(--kxed-white);
-  color: light-dark(var(--kxed-white), var(--kxed-black));
-  font-size: var(--kxed-font-size-xs);
-  line-height: var(--kxed-line-height-xs);
-}
-
-.kxed-infolist-entry:hover .kxed-infolist-entry-tooltip,
-.kxed-infolist-entry:focus-within .kxed-infolist-entry-tooltip {
-  display: block;
+  max-width: 100%;
 }

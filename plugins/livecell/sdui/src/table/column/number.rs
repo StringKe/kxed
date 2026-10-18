@@ -6,7 +6,7 @@ use super::chrome::{Column, ColumnAlign};
 use super::decorate::column_style;
 use super::prepared::PreparedColumn;
 use super::TableColumn;
-use crate::display::{format_number, CURRENCY_PRECISION};
+use crate::display::{currency_text, format_number, CURRENCY_PRECISION};
 use crate::schema::{Closure, ElementKind, IntoClosure};
 use crate::{Assets, Html};
 
@@ -16,6 +16,7 @@ pub struct NumberColumn {
     precision: Option<u8>,
     group_separator: String,
     decimal_separator: String,
+    currency: Option<Closure<String>>,
 }
 
 impl NumberColumn {
@@ -31,6 +32,7 @@ impl NumberColumn {
             precision: None,
             group_separator: ",".to_string(),
             decimal_separator: ".".to_string(),
+            currency: None,
         }
     }
 
@@ -50,10 +52,10 @@ impl NumberColumn {
         self
     }
 
-    /// 金额：两位小数加货币前缀，例如 `¥`、`CNY` 或按行取币种的闭包，负号在前缀之后；与 `NumberEntry::currency` 同签名。
+    /// 金额：两位小数加货币符号，例如 `¥`、`CNY ` 或按行取币种的闭包，负号在符号前（`-¥3.00`）；与 `NumberEntry::currency` 同签名。
     pub fn currency(mut self, symbol: impl IntoClosure<String>) -> Self {
         self.precision = Some(CURRENCY_PRECISION);
-        self.column.prefix = Some(symbol.into_closure());
+        self.currency = Some(symbol.into_closure());
         self
     }
 }
@@ -67,12 +69,15 @@ impl TableColumn for NumberColumn {
         let Some(value) = cell.number() else {
             return cell.decorated(Html::text(&cell.display_text()));
         };
-        let text = format_number(
+        let mut text = format_number(
             value,
             self.precision,
             &self.group_separator,
             &self.decimal_separator,
         );
+        if let Some(symbol) = &self.currency {
+            text = currency_text(&text, &symbol.get(cell.ctx()));
+        }
         cell.decorated(Html::text(&cell.decorated_text(&text)))
     }
 }

@@ -118,20 +118,19 @@ fn tooltip_joins_the_describedby_list_instead_of_replacing_it() {
             .helper_text("Keep it short")
             .tooltip("Shown on the profile card")
     });
+    assert!(!html.contains(" title="), "{html}");
     assert!(
-        html.contains("title=\"Shown on the profile card\""),
+        html.contains("aria-describedby=\"motto-helper kxed-tooltip-field-motto\""),
         "{html}"
     );
+    assert!(html.contains("id=\"kxed-tooltip-field-motto\""), "{html}");
     assert!(
-        html.contains("aria-describedby=\"motto-helper motto-tooltip\""),
+        html.contains("role=\"tooltip\" data-placement=\"end\""),
         "{html}"
     );
-    assert!(
-        html.contains(
-            "<span id=\"motto-tooltip\" class=\"kxed-sr-only\">Shown on the profile card</span>"
-        ),
-        "{html}"
-    );
+    assert!(html.contains(">Shown on the profile card</span>"), "{html}");
+    assert!(html.contains("class=\"kxed-field-tooltip\""), "{html}");
+    assert!(html.contains("aria-label=\"More information\""), "{html}");
 
     let with_error = render(|field| {
         field
@@ -140,7 +139,7 @@ fn tooltip_joins_the_describedby_list_instead_of_replacing_it() {
             .error("Too long")
     });
     assert!(
-        with_error.contains("aria-describedby=\"motto-error motto-tooltip\""),
+        with_error.contains("aria-describedby=\"motto-error kxed-tooltip-field-motto\""),
         "{with_error}"
     );
 }

@@ -6,6 +6,7 @@ mod access;
 mod active;
 mod badge;
 mod group;
+mod initials;
 mod item;
 mod render;
 mod resolved;

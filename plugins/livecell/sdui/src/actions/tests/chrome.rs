@@ -53,7 +53,10 @@ fn chrome_decorations_reach_button_and_link_alike() {
         .extra_attribute("data-analytics", "delete")
         .render()
         .into_string();
-    assert!(button.contains("title=\"Remove the record\""));
+    assert!(!button.contains(" title="), "{button}");
+    assert!(button.contains("role=\"tooltip\""), "{button}");
+    assert!(button.contains(">Remove the record</span>"), "{button}");
+    assert!(button.contains("kxed-action-tooltip"), "{button}");
     assert!(
         button.contains("<span class=\"kxed-action-icon\" aria-hidden=\"true\"><svg></svg></span>")
     );

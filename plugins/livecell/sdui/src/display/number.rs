@@ -5,7 +5,7 @@ use super::display_style;
 use crate::schema::{Closure, ClosureCtx, IntoClosure, SchemaComponent};
 use crate::{Html, HtmlSpan, ToHtml};
 
-/// 金额的小数位，`NumberColumn::currency` 与 `NumberEntry::currency` 共用。
+/// 金额的小数位，各组件的 `currency` 共用。
 pub(crate) const CURRENCY_PRECISION: u8 = 2;
 
 pub struct NumberFormatter {
@@ -15,6 +15,7 @@ pub struct NumberFormatter {
     decimal_separator: String,
     prefix: Option<Closure<String>>,
     suffix: Option<Closure<String>>,
+    currency: Option<Closure<String>>,
 }
 
 impl NumberFormatter {
@@ -26,6 +27,7 @@ impl NumberFormatter {
             decimal_separator: ".".to_string(),
             prefix: None,
             suffix: None,
+            currency: None,
         }
     }
 
@@ -54,6 +56,14 @@ impl NumberFormatter {
         self
     }
 
+    /// 金额：与 `NumberColumn::currency`、`NumberEntry::currency`、`Stat::currency` 同签名同输出，
+    /// 两位小数，负号在符号前，例如 `-¥345.00`。
+    pub fn currency(mut self, symbol: impl IntoClosure<String>) -> Self {
+        self.precision = Some(CURRENCY_PRECISION);
+        self.currency = Some(symbol.into_closure());
+        self
+    }
+
     pub fn render(&self) -> Html {
         self.render_schema(&ClosureCtx::empty())
     }
@@ -65,12 +75,16 @@ impl SchemaComponent for NumberFormatter {
         if let Some(prefix) = &self.prefix {
             text.push_str(&prefix.get(context));
         }
-        text.push_str(&format_number(
+        let number = format_number(
             self.value.get(context),
             self.precision,
             &self.group_separator,
             &self.decimal_separator,
-        ));
+        );
+        match &self.currency {
+            Some(symbol) => text.push_str(&currency_text(&number, &symbol.get(context))),
+            None => text.push_str(&number),
+        }
         if let Some(suffix) = &self.suffix {
             text.push_str(&suffix.get(context));
         }
@@ -111,6 +125,21 @@ pub fn format_number(
         text.push_str(fraction);
     }
     text
+}
+
+/// 给 `format_number` 的结果加货币符号：负号在符号前（`-¥345.00`、`-USD 12.50`），与 zh-CN、en-US 的
+/// `Intl.NumberFormat` 和财务报表一致；舍入成零的负数不带负号，非有限数的占位横线原样返回。
+pub(crate) fn currency_text(number: &str, symbol: &str) -> String {
+    if number == "-" {
+        return number.to_string();
+    }
+    match number.strip_prefix('-') {
+        Some(digits) if digits.bytes().any(|byte| (b'1'..=b'9').contains(&byte)) => {
+            format!("-{symbol}{digits}")
+        }
+        Some(digits) => format!("{symbol}{digits}"),
+        None => format!("{symbol}{number}"),
+    }
 }
 
 fn group(integer: &str, separator: &str) -> String {

@@ -128,16 +128,18 @@ impl UserMenu {
         if let Some(key) = key {
             wrapper = wrapper.data("livecell-key", format!("user-menu:{key}"));
         }
-        wrapper.to_html().with_assets(&self.chrome.assets)
+        let html = wrapper.to_html().with_assets(&self.chrome.assets);
+        self.chrome
+            .with_dropdown_tooltip(ctx, &ids.tooltip_key(), html)
     }
 
     fn trigger(&self, ctx: &ClosureCtx<'_>, ids: &DropdownIds) -> Html {
-        let mut trigger = dropdown::trigger(
-            HtmlButton::new()
-                .with_attributes(self.chrome.attributes(ctx, ElementKind::USER_MENU_TRIGGER)),
-            ids,
-        )
-        .child(self.avatar_html(ctx));
+        let mut attributes = self.chrome.attributes(ctx, ElementKind::USER_MENU_TRIGGER);
+        if let Some(id) = self.chrome.dropdown_tooltip_id(ctx, &ids.tooltip_key()) {
+            attributes = attributes.aria("describedby", id);
+        }
+        let mut trigger = dropdown::trigger(HtmlButton::new().with_attributes(attributes), ids)
+            .child(self.avatar_html(ctx));
         if !self.chrome.hidden_label.get(ctx) {
             trigger = trigger.child(self.name_html(ctx));
         }

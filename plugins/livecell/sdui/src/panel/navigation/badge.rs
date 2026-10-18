@@ -49,6 +49,12 @@ impl NavigationBadge {
         self.value.is_none()
     }
 
+    /// 同步徽章此刻的文字，写进折叠侧栏的名称说明；延迟徽章的数字由 morph 补上，说明里不带。
+    pub(crate) fn text(&self, ctx: &ClosureCtx<'_>) -> Option<String> {
+        let text = self.value.as_ref()?.get(ctx);
+        (!text.is_empty()).then_some(text)
+    }
+
     /// 渲染成挂在条目上的元素。同步 badge 求值为空串时不产出节点，
     /// 延迟 badge 无论如何都要留下空壳，否则推送端找不到 morph 目标。
     /// 说明与其他纯图标控件一样走 SDUI Tooltip；morph 只替换带 id 的徽章本身，外层说明保留。

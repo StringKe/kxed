@@ -1,12 +1,13 @@
 //! 把一个 entry 渲染成 `<dl>` 里的一组：wrapper 承载 chrome 与排版，`<dt>` 是 label 与它的
-//! 四个槽，`<dd>` 是值、装饰、四个内容槽、复制按钮与 helper，tooltip 是 wrapper 的浮层子节点。
+//! 四个槽，`<dd>` 是值、装饰、四个内容槽、复制按钮与 helper，tooltip 是包在值外的 SDUI Tooltip。
 
 use super::chrome::{Entry, PreparedEntry};
 use super::InfolistEntry;
 use crate::schema::IconPosition;
-use crate::schema::{Closure, ClosureCtx, ElementKind};
+use crate::schema::{Closure, ClosureCtx, ElementKind, SchemaComponent};
 use crate::{
     Html, HtmlA, HtmlAttributes, HtmlButton, HtmlDd, HtmlDiv, HtmlDt, HtmlP, HtmlSpan, ToHtml,
+    Tooltip,
 };
 
 /// inline 是每个 entry 一个布尔开关，与 `EntryAlign` 同理写成 inline style，
@@ -21,14 +22,12 @@ pub(super) fn render_entry(entry: &dyn InfolistEntry, context: &ClosureCtx<'_>) 
         return Html::default();
     }
     let span = chrome.column_span.style(ctx);
-    let mut wrapper = HtmlDiv::new()
+    HtmlDiv::new()
         .with_attributes(wrapper_attributes(chrome, ctx, span.as_deref()))
         .child(label_html(chrome, ctx))
-        .child(value_html(entry, &prepared));
-    if let Some(tooltip) = tooltip_html(chrome, ctx) {
-        wrapper = wrapper.child(tooltip);
-    }
-    wrapper.to_html().with_assets(&chrome.assets)
+        .child(value_html(entry, &prepared))
+        .to_html()
+        .with_assets(&chrome.assets)
 }
 
 fn value_html(entry: &dyn InfolistEntry, prepared: &PreparedEntry<'_>) -> Html {
@@ -48,7 +47,11 @@ fn value_html(entry: &dyn InfolistEntry, prepared: &PreparedEntry<'_>) -> Html {
         &slots.before_content,
         ctx,
     );
-    children.push(decorated(chrome, ctx, entry.value(prepared)));
+    children.push(with_tooltip(
+        chrome,
+        ctx,
+        decorated(chrome, ctx, entry.value(prepared)),
+    ));
     push_slot(
         &mut children,
         ElementKind::SLOT_AFTER_CONTENT,
@@ -202,17 +205,23 @@ fn label_html(entry: &Entry, ctx: &ClosureCtx<'_>) -> Html {
     label.children(children).to_html()
 }
 
-/// tooltip 是 wrapper 的浮层子节点：主题按 `.kxed-infolist-entry:hover > .kxed-infolist-entry-tooltip`
-/// 显示它，挂进 `<dd>` 就再也不会被那条选择器命中。
-fn tooltip_html(entry: &Entry, ctx: &ClosureCtx<'_>) -> Option<Html> {
-    let tooltip = entry.tooltip.as_ref()?.get(ctx);
-    (!tooltip.is_empty()).then(|| {
-        HtmlSpan::new()
-            .class(ElementKind::INFOLIST_ENTRY_TOOLTIP.default_classes())
-            .role("tooltip")
-            .child(Html::text(&tooltip))
-            .to_html()
-    })
+/// tooltip 包在 `<dd>` 里的值外：`<dl>` 的分组 div 只能放 dt 与 dd，说明面板不能挂在 wrapper 上。
+/// 值是链接时说明关联到链接；否则包一层补了 `tabindex` 的 span，键盘用户也能触发说明。
+fn with_tooltip(entry: &Entry, ctx: &ClosureCtx<'_>, value: Html) -> Html {
+    let Some(tooltip) = entry.tooltip.as_ref().map(|tooltip| tooltip.get(ctx)) else {
+        return value;
+    };
+    if tooltip.is_empty() {
+        return value;
+    }
+    let tooltip = if value.__rendered().starts_with("<a ") {
+        Tooltip::html(tooltip, value)
+    } else {
+        Tooltip::html(tooltip, HtmlSpan::new().child(value).to_html()).focusable()
+    };
+    tooltip
+        .class(ElementKind::INFOLIST_ENTRY_TOOLTIP.default_classes())
+        .render_schema(ctx)
 }
 
 /// helper 是值的说明而不是 entry 的独立内容，因此跟着值留在 `<dd>` 里，

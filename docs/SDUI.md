@@ -335,8 +335,8 @@ QueryFilter::make(&filters).filter(status_filter()).visible(2);
 列的展示按 Ant 数据格式规范：
 
 - 空值（缺失、`null`、空串）显示列的 `placeholder`，缺省是 `-`；要留空时写 `placeholder("")`。
-- `NumberColumn` 默认右对齐（表头同侧）、等宽数字、整格不折行，服务端用 `format_number` 写千分位，`precision`、`group_separator`、`decimal_separator` 可调；`currency("¥")` 或 `currency("CNY")` 固定两位小数并把货币符号作前缀，负号在前缀之后；`currency`、`prefix` 与 `suffix` 收 `impl IntoClosure<String>`，与 `NumberEntry` 同签名，多币种时按行取币种。计量单位写进列标题。取值不是有限数时原样显示。
-- `DateColumn` 不设 `format_state_using` 时把 ISO 8601 日期时间写成 `YYYY-MM-DD HH:mm:ss`：`T` 换成空格、去掉小数秒，不换算时区，时区标记跟在后面（`Z` 写成 `UTC`）；`datetime` 属性保留原文。相对时间与本地时区由产品在 `format_state_using` 里给出。
+- `NumberColumn` 默认右对齐（表头同侧）、等宽数字、整格不折行，服务端用 `format_number` 写千分位，`precision`、`group_separator`、`decimal_separator` 可调；`currency("¥")` 或 `currency("CNY ")` 固定两位小数并把货币符号写在数字前，负号在符号前（`-¥345.00`、`-CNY 345.00`），与 zh-CN、en-US 的 `Intl.NumberFormat` 货币格式一致，舍入成零的负数不带负号；`currency`、`prefix` 与 `suffix` 收 `impl IntoClosure<String>`，与 `NumberEntry` 同签名，多币种时按行取币种。计量单位写进列标题。取值不是有限数时原样显示。
+- `DateColumn` 不设 `format_state_using` 时把 ISO 8601 日期时间写成 `YYYY-MM-DD HH:mm:ss`：`T` 换成空格、去掉小数秒，不换算时区，时区标记跟在后面（`Z` 写成 `UTC`）；`datetime` 属性保留原文，`datetime(..)` 与 `TimelineItem::datetime` 同签名，改写这个机器读值。相对时间与本地时区由产品在 `format_state_using` 里给出。
 - 时间、状态药丸与行操作不折行。行内操作超过 3 个时，用 `ActionGroup::overflow(2)` 露出两个，其余收进「更多」菜单。
 
 `examples/livecell-foundation` 的 `/users` 是可运行证据：内存数据源、从 query 恢复的查询、事件应用后导航，以及排序、分页、筛选面板、列显隐、分组、汇总行、行选择、批量归档与行动作。
@@ -398,7 +398,7 @@ Infolist 同时承担 Descriptions 的排版：`bordered()` 把每个条目画�
 
 `StatWidget` 铺一组 `Stat` 指标卡，每张指标卡自己就是一张带边框、无阴影的贴地卡片，外壳只保留标题与页脚，不再套一层卡片边框。指标卡自上而下是标签、主数值、sparkline 与描述：主数值取 `--kxed-font-size-h2` 与等宽数字，标签与描述是 muted 辅助文字，图标贴右上角。`url` 把标签包成站内导航链接，点击区铺满整张卡片，地址过 `is_safe_href` 白名单，被拒时卡片不可点。
 
-`Stat::number(label, value)` 在服务端按 `precision`、`group_separator` 与 `decimal_separator` 写成文本，不依赖浏览器 locale，与 `NumberColumn`、`NumberEntry` 共用 `format_number`；`currency("¥")` 与 `NumberColumn::currency`、`NumberEntry::currency` 同义，固定两位小数并把符号写进数值文本，列表、详情与统计卡因此显示同一个 `¥1,234.00`，负号在符号之后；`prefix` 与 `suffix` 贴在数值两侧，`trend(StatTrend::Up | Down | Flat)` 给出趋势色与读屏文字（上升取 `Success`、下降取 `Danger`、持平取中性的 `Color::Default`），`trend_inverse` 用于成本这类越低越好的指标；`loading(true)` 渲染带 `aria-busy` 的骨架；`Stat::countdown(label, deadline_ms)` 只交截止时刻（Unix 毫秒），渲染成带 `datetime` 与 `role="timer"` 的 `<time>`，并写 `x-data="kxedCountdown()"` 与 `data-kxed-deadline`、`data-kxed-format`、`data-kxed-finish`；runtime 按 `countdown_format`（`D`、`HH`、`mm`、`ss`）逐秒显示剩余时间，`countdown_finish(action)` 到点时发一次 action。sdui 不再自带计时脚本。
+`Stat::number(label, value)` 在服务端按 `precision`、`group_separator` 与 `decimal_separator` 写成文本，不依赖浏览器 locale，与 `NumberColumn`、`NumberEntry` 共用 `format_number`；`currency("¥")` 与 `NumberColumn::currency`、`NumberEntry::currency` 同义，固定两位小数并把符号写进数值文本，列表、详情、统计卡与 `NumberFormatter` 因此显示同一个 `¥1,234.00`，负数写成 `-¥1,234.00`；`prefix` 与 `suffix` 贴在数值两侧，`trend(StatTrend::Up | Down | Flat)` 给出趋势色与读屏文字（上升取 `Success`、下降取 `Danger`、持平取中性的 `Color::Default`），`trend_inverse` 用于成本这类越低越好的指标；`loading(true)` 渲染带 `aria-busy` 的骨架；`Stat::countdown(label, deadline_ms)` 只交截止时刻（Unix 毫秒），渲染成带 `datetime` 与 `role="timer"` 的 `<time>`，并写 `x-data="kxedCountdown()"` 与 `data-kxed-deadline`、`data-kxed-format`、`data-kxed-finish`；runtime 按 `countdown_format`（`D`、`HH`、`mm`、`ss`）逐秒显示剩余时间，`countdown_finish(action)` 到点时发一次 action。sdui 不再自带计时脚本。
 
 `ChartWidget` 支持 `Bar`、`Line`、`Area`、`Doughnut` 四种图形，`labels` 给 x 轴刻度（超过 8 个按等距抽稀），y 轴写最小与最大刻度，最大刻度带一条虚线网格；图例在图形下方居中，色块取序列色、文字保持 muted，`legend(false)` 关掉图例。没有任何有限取值时渲染 `.kxed-chart-empty` 说明（`empty_message`）而不是一张空 SVG，说明占住图形的高度，数据到达后卡片不跳动。非有限与超量级取值不参与定界，写进属性的坐标一律经 `svg_number` 夹成有限小数，`NaN` 与 `Infinity` 不会进入 `viewBox`、`points` 或 `d`。
 
@@ -466,7 +466,7 @@ Widgets::make()
 
 `Code::inline(text)` 渲染 `<code>`，`Code::block(text)` 渲染 `<pre><code>`，都不做语法高亮，`syntax(name)` 只把代码语法名写进块形态的 `data-language`。块形态的 `copyable()` 加复制按钮，复用 `ElementKind::COPY_BUTTON`，按钮带 `data-livecell-copy="<文本>"`，由 runtime 写入剪贴板，与 `CodeEntry` 相同。
 
-`NumberFormatter::make(value)` 对标 Mantine NumberFormatter，纯服务端格式化，不依赖浏览器 locale。`precision(n)` 固定小数位并四舍五入，`group_separator`、`decimal_separator` 覆盖千分位与小数点（默认 `,` 与 `.`），`prefix`、`suffix` 附加前后缀，负号在前缀之后、数字之前。非有限数显示 `-`。`format_number(value, precision, group_separator, decimal_separator)` 是同一份逻辑，供表格列与 Infolist entry 直接调用。
+`NumberFormatter::make(value)` 对标 Mantine NumberFormatter，纯服务端格式化，不依赖浏览器 locale。`precision(n)` 固定小数位并四舍五入，`group_separator`、`decimal_separator` 覆盖千分位与小数点（默认 `,` 与 `.`），`prefix`、`suffix` 附加前后缀，负号在前缀之后、数字之前；`currency(symbol)` 与 `NumberColumn::currency` 同签名同输出，负号在货币符号前。非有限数显示 `-`。`format_number(value, precision, group_separator, decimal_separator)` 是同一份逻辑，供表格列与 Infolist entry 直接调用。
 
 ### Card
 
@@ -861,7 +861,7 @@ sidebar 折叠态写在 `data-kxed-sidebar` 上。服务端先写默认值，run
 
 可折叠侧栏在窄屏默认关闭。打开时提供遮罩、关闭按钮、Escape 与 Tab 焦点约束，内容区暂时 inert；关闭后焦点返回触发按钮。桌面折叠偏好独立保留，浏览器存储不可用时仍能操作。`fixed_sidebar` 和 `without_sidebar` 不启用这套折叠交互。
 
-桌面折叠后，没有图标的条目与分组头显示标签首字（`kxed-nav-initial`，只在折叠态出现）。每个条目与分组头外层是 placement 为 end 的 SDUI `Tooltip`，悬停或键盘聚焦时给出名称，展开态与窄屏不显示这层说明，被藏起的说明也不拦 Escape。侧栏自身滚动，栏内说明在支持 anchor positioning 的浏览器里锚定触发器 fixed 定位，越过侧栏右缘完整显示；不支持时留在侧栏内可能被裁切，名称仍可由读屏读出。
+桌面折叠后，没有图标的条目与分组头显示首字徽记（`kxed-nav-initial`，只在折叠态出现）。徽记在整棵可见树里比较没有图标的标签：首字不与别的标签重复时取首字（拉丁字母大写），重复时补一个字，取与同首字标签的最长公共前缀之后的第一个非空白字，标签本身是别人的前缀时取它的第二个字，例如「订单」与「订单统计」写成「订单」与「订统」，「Orders」与「Overview」写成「Or」与「Ov」；同名标签共用一个徽记。条目多、首字容易重复的后台给每个条目配图标。每个条目与分组头外层是 placement 为 end 的 SDUI `Tooltip`，悬停或键盘聚焦时给出名称，条目带同步徽章时名称后附计数（`sdui-navigation-badge`，en 是「Orders (12)」、zh-CN 是「订单（12）」），展开态与窄屏不显示这层说明，被藏起的说明也不拦 Escape。侧栏自身滚动，栏内说明在支持 anchor positioning 的浏览器里锚定触发器 fixed 定位，越过侧栏右缘完整显示；不支持时留在侧栏内可能被裁切，名称仍可由读屏读出。
 
 导航必须在 mount 里预先算好可见树。授权裁决是异步的，`render` 是同步的，两者不能在同一个调用里完成：
 
@@ -881,7 +881,7 @@ async fn mount(&mut self, ctx: &mut MountCtx<'_>) -> LiveResult {
 
 `NavigationBadge::deferred()` 让首屏只渲染一个空壳，推送端用 `navigation_badge_target(key)` 定位、`navigation_badge_html(key, text, color)` 生成内容，经 `EventCtx::morph` 送达。侧栏里父子条目可能同时按前缀激活，渲染时只有最深的可见激活条目带 `aria-current="page"` 与 `data-kxed-active`，它的祖先改带 `data-kxed-trail`：当前页是 primary light 底，所在分支只换文字色，每深一层缩进 24px。没有可用地址的条目渲染成文本块：带子项时是次要文字，没有子项时按禁用态显示 `--kxed-disabled-color` 与 `cursor: not-allowed`，`SubNavigation` 里没有地址的条目同样按禁用态显示。`Breadcrumb::from_navigation` 按激活分支生成层级，`link_at(index, url)` 换掉其中一段的目标（例如所属列表带回原查询），最后一段强制渲染成带 `aria-current="page"` 的纯文本而不是链接。面包屑超过五段时只留首段与末尾三段，中间折成省略号，被折叠的层级名写进读屏文字，悬停时由向下展开的 SDUI `Tooltip` 显示。`SubNavigation` 复用同一套激活判定，渲染在内容区顶部，外观与默认 `Tabs` 相同。
 
-`NavigationBadge::tooltip(text)` 的说明是包在徽章外的 SDUI `Tooltip`，morph 只替换带 id 的徽章本身，说明保留；桌面折叠后徽章只剩读屏文字，它的说明随之不显示，由条目的名称说明代替。
+`NavigationBadge::tooltip(text)` 的说明是包在徽章外的 SDUI `Tooltip`，morph 只替换带 id 的徽章本身，说明保留。桌面折叠后徽章收成条目右上角的圆点（对照 Ant Menu 折叠时的 Badge dot），文字留给读屏，徽章自己的说明不显示，由带计数的条目名称说明代替；延迟徽章的数字在渲染之后才由 morph 补上，名称说明里没有它，只有圆点在数字到达后出现。
 
 
 `GlobalSearch` 的搜索词由 `GlobalSearchState` 保存。事件值是字符串时原样收下，`null` 记为空串，其他类型按 JSON 文本收下；收下时与 `Table` 一样截到 `MAX_SEARCH_CHARS`（256 个字符），`set_term` 回填的词同样截断，截断后与当前词相同的输入不再取数。搜索词去掉首尾空白后的字符数达到最小长度（`min_length`，默认 `DEFAULT_MIN_LENGTH` 为 2）才会取数，不够长时清空结果、回到初始态，也不调用数据源。取数时把去掉首尾空白后的词放进 `SearchQuery`，连同 `limit` 与 viewer 一起交给 `GlobalSearchSource::search`（自己实现时写 `async fn search`，已有异步函数时用 `search_loader(闭包)`），数据源自行决定如何匹配；返回的结果超过 `limit`（默认 `DEFAULT_SEARCH_LIMIT`）时按顺序截到 `limit` 条。`limit` 只限制结果条数。数据源失败时返回 `GlobalSearchError`，面板保留上一批结果并显示错误文案。键盘行为由 runtime 的 `kxedSearch` 完成：上下键在面板里的结果之间移动高亮，回车点击高亮的结果链接；面板开着时 Escape 只收起面板，不触发 `type="search"` 清空输入的默认行为，面板已收起时 Escape 交给浏览器。
@@ -924,7 +924,10 @@ TOTP 分三个表单。
 
 按操作阶段选组件：
 
-- 操作前：`Tooltip` 只解释图标、图形或链接，不放操作；需要链接或按钮的说明用 `Popover`。组件库自己的悬停说明也走 `Tooltip`：侧栏折叠后的导航名称、导航徽章说明、富文本与 Markdown 工具栏按钮的全名、面包屑省略号里的层级名，都不写原生 `title`。`Popconfirm` 只用于删除、撤销发布这类不可逆操作，可撤回的操作直接执行，再在成功通知里给出撤销动作。
+- 操作前：`Tooltip` 只解释图标、图形或链接，不放操作；需要链接或按钮的说明用 `Popover`。组件库给用户看的悬停说明只有 `Tooltip` 一种：`Button`、`Link`、`Action`、`ActionGroup`、`Menu`、`Popover`、`Popconfirm`、`Drawer` 触发器、`UserMenu` 与 `TenantSwitcher` 的 `tooltip`，字段的 `tooltip`（label 后的问号标记，说明出在问号的行尾一侧，贴着页面起始边的字段也不被视口裁切；控件的 `aria-describedby` 指向说明面板），`ToggleButtons::tooltips`，表格列的 `tooltip` 与被 `limit`、`words` 截断单元格的完整原文，Infolist entry 的 `tooltip`，`AvatarGroup` 折叠徽标列出的名字，表头整页选择框、日历标题按钮的切换用途，侧栏折叠后的导航名称、导航徽章说明、富文本与 Markdown 工具栏按钮的全名、面包屑省略号里的层级名，都不写原生 `title`。
+  - 带菜单或对话框状态的组件（下拉、Popover、Popconfirm、带 modal 的 Action、Drawer）把说明包在整个组件外，`aria-describedby` 写在触发按钮上，菜单或对话框打开时说明收起。
+  - 原生 `title` 只留在两处无障碍必需、又挂不上 Tooltip 的地方：原生 `<select>` 的 `<option>`（选项说明，`<option>` 里不能放元素）与图表 SVG 的 `<title>` 子元素（图形的可访问名）。自定义 action 渲染完控件后调用 `ActionChrome::with_tooltip`，`plugins/livecell/sdui/src/tests/tooltips.rs` 逐个组件断言没有原生 `title`，新组件加说明 builder 时在那里登记。
+  - `Popconfirm` 只用于删除、撤销发布这类不可逆操作，可撤回的操作直接执行，再在成功通知里给出撤销动作。
 - 操作中：命令在途用 `Spin` 或 `LoadingOverlay` 的 `while_loading`，首屏或整块内容未到用 `Skeleton`；预计超过 2 秒的操作用 `Progress` 告知进度，长时间操作同时提供取消。
 - 操作后：成功用 `Notification::success` 轻提示并自动消失；失败就地说明，字段错误走校验信息，整块失败用 `Alert`，后台任务失败用常驻的 `Notification::danger`。`ResultView` 只用于长流程最后一步或需要展示大量结论信息的场景，轻量反馈不跳结果页。
 
@@ -978,7 +981,7 @@ Drawer 的开合是服务端状态，写在 field store 的 `$drawer.<key>` 下�
 
 `Popconfirm::make(action)` 是贴着触发按钮弹出的轻量确认，对标 Ant Popconfirm，只用于不可逆操作。标题用问句写清对象与后果，取消按钮是中性的 `Color::Default` 描边按钮，确认按钮默认 `Color::Danger`。触发按钮不带任何 wire 属性，结构化 call（`arguments`、`arguments_with`、`metadata`）只挂在面板里的确认按钮上，因此点开浮层不会执行动作。面板是带 `aria-labelledby` 与可选 `aria-describedby` 的 `alertdialog`，打开时焦点落在取消按钮上，回车不会直接执行破坏性动作；Escape 与取消收起并把焦点还给触发按钮；点击外部同样收起，焦点落在 body 或已收起的面板里时还给触发按钮，点到其他可聚焦控件时焦点留在该控件上。面板只在匹配动作的校验通过的 `message.completed` 上收起，与 Modal 一致。默认 key 是动作名，同一动作在一页出现多次时用 `key` 区分。
 
-`Popover` 点击触发按钮后展开非模态 `role="dialog"` 面板，`heading` 同时是面板的可访问名，缺省时以触发按钮文字命名。打开时焦点移到面板内第一个可聚焦元素，焦点离开锚点、点击外部或 Escape 都会收起。`HoverCard::make(key, target)` 在指针停留或键盘聚焦时展开预览卡片，悬停延迟缺省由 runtime 读 `--kxed-delay-hover-open` 与 `--kxed-delay-hover-close`（都是 0.1s），`open_delay` 与 `close_delay` 以 `Duration` 覆盖单个组件，Tooltip 同样；聚焦立即展开。`Tooltip::make(text, component)` 与 `Tooltip::html(text, html)` 在悬停或聚焦时显示 `role="tooltip"` 的说明，`aria-describedby` 在服务端写进目标的根元素，morph 不会冲掉它；目标根元素不是原生可聚焦元素时用 `focusable()` 补 `tabindex="0"`。默认 id 由说明文字导出，同一文字的多个 tooltip 共用同一份说明。`ActionChrome::tooltip` 仍输出原生 `title`。
+`Popover` 点击触发按钮后展开非模态 `role="dialog"` 面板，`heading` 同时是面板的可访问名，缺省时以触发按钮文字命名。打开时焦点移到面板内第一个可聚焦元素，焦点离开锚点、点击外部或 Escape 都会收起。`HoverCard::make(key, target)` 在指针停留或键盘聚焦时展开预览卡片，悬停延迟缺省由 runtime 读 `--kxed-delay-hover-open` 与 `--kxed-delay-hover-close`（都是 0.1s），`open_delay` 与 `close_delay` 以 `Duration` 覆盖单个组件，Tooltip 同样；聚焦立即展开。`Tooltip::make(text, component)` 与 `Tooltip::html(text, html)` 在悬停或聚焦时显示 `role="tooltip"` 的说明，`aria-describedby` 在服务端写进目标的根元素，morph 不会冲掉它；目标根元素不是原生可聚焦元素时用 `focusable()` 补 `tabindex="0"`。默认 id 由说明文字导出，同一文字的多个 tooltip 共用同一份说明。`ActionChrome::tooltip` 也渲染成这个组件，规则见[反馈](#反馈)。
 
 `OverlayPlacement` 取 `Bottom`、`Top`、`Start`、`End`，写进 `data-placement`，定位全部由 CSS 完成，不做视口碰撞检测。视口不超过 40rem 时 Popover、Popconfirm 与 HoverCard 的面板不再贴锚点，改为贴视口底部、左右各留 `--kxed-space-4` 展开，任何位置的触发按钮都不会让面板越出视口；Tooltip 不受影响。`Affix` 把内容钉在视口里：`StickyTop` 与 `StickyBottom` 是粘性吸附，`FixedEnd` 与 `FixedStart` 固定在视口下角，偏移量是写进 `--kxed-affix-offset` 的像素数，不监听滚动事件，容器 class 是 `kxed-affix-container`。Tooltip 与 HoverCard 默认开、关延时都是 100ms，用 `open_delay`、`close_delay` 覆盖。
 

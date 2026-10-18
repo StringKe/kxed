@@ -10,15 +10,15 @@ use crate::{ClosureCtx, Color, Html, HtmlTd, HtmlTh, SchemaComponent, ToHtml};
 use serde_json::{json, Value};
 use std::sync::Arc;
 
-/// 与 `table::render` 里的单元格组装同形：`<td>` 属性来自 chrome，内容来自列自己。
-/// 装饰同时落在两处，只看内容会漏掉 title 与语义色。
+/// 与 `table::render` 里的单元格组装同形：`<td>` 属性来自 chrome，内容来自列自己，悬停说明包在内容外。
+/// 装饰同时落在几处，只看内容会漏掉说明与语义色。
 fn render(column: &dyn TableColumn, value: Value) -> Html {
     let record = Record::new("1", value);
     let base = ClosureCtx::empty();
     let ctx = base.for_record(record.value());
     let chrome = column.column();
     let prepared = PreparedColumn::new(chrome, ctx, &record, "$table.demo");
-    let body = column.cell(&prepared);
+    let body = chrome.with_cell_tooltip(&ctx, column.cell(&prepared));
     HtmlTd::new()
         .with_attributes(chrome.cell_attributes(&ctx))
         .child(body)
@@ -39,8 +39,10 @@ fn character_truncation_keeps_code_points_whole_and_publishes_the_full_text() {
         json!({"note": "中文字符串测试"}),
     );
 
-    assert!(html.contains(">中文字符...</td>"), "{html}");
-    assert!(html.contains("title=\"中文字符串测试\""), "{html}");
+    assert!(html.contains(">中文字符...</span>"), "{html}");
+    assert!(html.contains("role=\"tooltip\""), "{html}");
+    assert!(html.contains(">中文字符串测试</span>"), "{html}");
+    assert!(!html.contains(" title="), "{html}");
 }
 
 #[test]
@@ -50,20 +52,23 @@ fn word_truncation_runs_before_the_affixes_so_they_are_never_cut() {
         json!({"bio": "alpha beta gamma delta"}),
     );
 
-    assert!(html.contains(">[alpha beta...]</td>"), "{html}");
-    assert!(html.contains("title=\"alpha beta gamma delta\""), "{html}");
+    assert!(html.contains(">[alpha beta...]</span>"), "{html}");
+    assert!(html.contains(">alpha beta gamma delta</span>"), "{html}");
 }
 
 #[test]
-fn an_untruncated_value_gets_no_title_and_an_explicit_tooltip_wins() {
+fn an_untruncated_value_gets_no_tooltip_and_an_explicit_tooltip_wins() {
     let short = cell(&TextColumn::make("note").limit(40), json!({"note": "ok"}));
-    assert!(!short.contains("title="), "{short}");
+    assert!(!short.contains("role=\"tooltip\""), "{short}");
+    assert!(short.contains(">ok</td>"), "{short}");
 
     let tooltip = cell(
         &TextColumn::make("note").limit(2).tooltip("说明"),
         json!({"note": "overflowing"}),
     );
-    assert!(tooltip.contains("title=\"说明\""), "{tooltip}");
+    assert!(tooltip.contains(">说明</span>"), "{tooltip}");
+    assert!(!tooltip.contains(">overflowing</span>"), "{tooltip}");
+    assert!(!tooltip.contains(" title="), "{tooltip}");
 }
 
 #[test]

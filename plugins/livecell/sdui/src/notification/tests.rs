@@ -311,7 +311,9 @@ fn an_action_keeps_its_chrome_inside_the_notification() {
 
     assert!(html.contains("data-livecell-click=\"undo\""), "{html}");
     assert!(html.contains("kxed-color-danger"), "{html}");
-    assert!(html.contains("title=\"撤销归档\""), "{html}");
+    assert!(!html.contains(" title="), "{html}");
+    assert!(html.contains("role=\"tooltip\""), "{html}");
+    assert!(html.contains(">撤销归档</span>"), "{html}");
     assert!(
         html.contains("<span class=\"kxed-action-icon\" aria-hidden=\"true\"><svg></svg></span>"),
         "{html}"

@@ -19,6 +19,11 @@ impl DropdownIds {
             panel,
         }
     }
+
+    /// 悬停说明的 key，说明 id 由它导出，触发按钮的 `aria-describedby` 指向同一个 id。
+    pub fn tooltip_key(&self) -> String {
+        format!("{}-tooltip", self.panel)
+    }
 }
 
 pub(crate) fn root(wrapper: HtmlDiv) -> HtmlDiv {

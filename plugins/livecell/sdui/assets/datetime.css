@@ -59,6 +59,12 @@
   text-align: center;
 }
 
+/* 可点标题外包着 Tooltip 锚点，锚点代替标题占住中间的弹性宽度。 */
+.kxed-overlay-anchor.kxed-calendar-title-tooltip {
+  display: flex;
+  flex: 1;
+}
+
 button.kxed-calendar-title,
 .kxed-calendar-nav {
   min-height: var(--kxed-control-height-md);

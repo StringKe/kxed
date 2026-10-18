@@ -1,9 +1,11 @@
 //! 字段外壳的排版：内容槽位、label、hint、helper、error 与复制按钮。
 
 use super::{resolved, PreparedField};
+use crate::overlay::tooltip_id;
 use crate::schema::field::{humanize, FieldChrome};
-use crate::schema::{Closure, ClosureCtx, ElementKind};
+use crate::schema::{Closure, ClosureCtx, ElementKind, SchemaComponent};
 use crate::{Html, HtmlAttributes, HtmlButton, HtmlDiv, HtmlLabel, HtmlP, HtmlSpan, ToHtml};
+use crate::{OverlayPlacement, Tooltip};
 
 const FIELD_COPY: ElementKind = ElementKind::new("kxed-field-copy");
 
@@ -41,7 +43,6 @@ impl PreparedField<'_> {
         } else {
             [label, content].concat()
         };
-        children.extend(self.tooltip_html(ctx));
         children.extend(self.helper_html(ctx));
         children.extend(self.error_html(ctx));
         children
@@ -63,7 +64,7 @@ impl PreparedField<'_> {
             ctx,
         );
         let label = match chrome {
-            FieldChrome::Boolean => self.label_html(ctx),
+            FieldChrome::Boolean => self.titled_label(ctx),
             _ => self.header(ctx),
         };
         children.extend(label);
@@ -115,7 +116,7 @@ impl PreparedField<'_> {
     }
 
     fn header(&self, ctx: &ClosureCtx<'_>) -> Option<Html> {
-        let label = self.label_html(ctx);
+        let label = self.titled_label(ctx);
         let hint = resolved(&self.field.hint, ctx).map(|hint| {
             HtmlSpan::new()
                 .class(ElementKind::HINT.default_classes())
@@ -204,15 +205,42 @@ impl PreparedField<'_> {
         })
     }
 
-    /// tooltip 同时是 title 属性与一段屏幕阅读器可见文本，因此不需要 JS 也能被读出来。
-    fn tooltip_html(&self, ctx: &ClosureCtx<'_>) -> Option<Html> {
-        resolved(&self.field.tooltip, ctx).map(|tooltip| {
+    /// 声明了 `tooltip` 时 label 后面跟一个问号标记，说明由包住它的 SDUI Tooltip 在悬停或聚焦时给出。
+    /// 说明出在问号的行尾一侧：Tooltip 不做视口碰撞检测，居中在上方时贴着容器起始边的字段会被视口裁掉一截。
+    fn titled_label(&self, ctx: &ClosureCtx<'_>) -> Option<Html> {
+        let label = self.label_html(ctx);
+        let Some(tooltip) = resolved(&self.field.tooltip, ctx) else {
+            return label;
+        };
+        let mark = HtmlButton::new()
+            .r#type("button")
+            .class(ElementKind::FIELD_TOOLTIP.default_classes())
+            .aria("label", ctx.sdui("sdui-field-tooltip"))
+            .child(
+                HtmlSpan::new()
+                    .aria("hidden", "true")
+                    .child(Html::text("?")),
+            )
+            .to_html();
+        let mark = Tooltip::html(tooltip, mark)
+            .key(self.tooltip_key())
+            .placement(OverlayPlacement::End)
+            .render_schema(ctx);
+        Some(
             HtmlSpan::new()
-                .id(format!("{}-tooltip", self.name))
-                .class("kxed-sr-only")
-                .child(Html::text(&tooltip))
-                .to_html()
-        })
+                .class(ElementKind::FIELD_TITLE.default_classes())
+                .children(label.into_iter().chain(std::iter::once(mark)))
+                .to_html(),
+        )
+    }
+
+    fn tooltip_key(&self) -> String {
+        format!("field-{}", self.name)
+    }
+
+    /// 控件的 `aria-describedby` 指向说明面板：面板被 `x-show` 藏起时读屏仍按引用读出说明。
+    pub(super) fn tooltip_panel_id(&self) -> String {
+        tooltip_id(&self.tooltip_key())
     }
 
     fn copy_button(&self, ctx: &ClosureCtx<'_>) -> Option<Html> {

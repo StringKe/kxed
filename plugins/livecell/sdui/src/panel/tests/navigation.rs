@@ -110,6 +110,25 @@ fn collapsed_entries_keep_an_icon_or_initial_and_a_tooltip_named_after_the_label
     crate::csp_subset::assert_csp_subset(&html);
 }
 
+#[test]
+fn same_initial_entries_get_distinct_marks_and_badge_counts_join_the_collapsed_name() {
+    let tree = Navigation::new()
+        .items([
+            NavigationItem::make("订单", "/orders").badge_text("12"),
+            NavigationItem::make("订单统计", "/orders/stats"),
+        ])
+        .resolve_public("/");
+    let html = crate::panel::navigation::render_navigation(&tree, &ClosureCtx::empty(), "Main")
+        .into_string();
+    for mark in ["订单", "订统"] {
+        let expected =
+            format!("<span class=\"kxed-nav-initial\" aria-hidden=\"true\">{mark}</span>");
+        assert!(html.contains(&expected), "{html}");
+    }
+    assert!(html.contains(">订单 (12)</span>"), "{html}");
+    assert!(html.contains(">订单统计</span>"), "{html}");
+}
+
 #[tokio::test]
 async fn a_denied_parent_takes_descendants_declared_before_it_along() {
     let tree = out_of_order()

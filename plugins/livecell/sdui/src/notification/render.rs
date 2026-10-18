@@ -78,6 +78,8 @@ impl NotificationTheme {
             .child(status.to_html())
             .to_html()
             .style(NOTIFICATION_STYLE)
+            // 动作按钮以封存的 HTML 字符串进载荷，带不上自己的资产；它们的 Tooltip 样式由通知列表带上。
+            .style(crate::overlay::overlay_style())
     }
 
     /// 关闭键文案按通知所在 page 的 locale 与应用目录取。

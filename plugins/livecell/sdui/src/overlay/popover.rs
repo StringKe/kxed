@@ -69,12 +69,16 @@ impl SchemaComponent for Popover {
             .map_or_else(|| label.clone(), |key| key.get(context));
         let token = state_key(&key, "popover");
         let panel_id = format!("kxed-popover-{token}");
-        let trigger = Button::from_chrome(self.chrome.clone())
+        let tooltip_key = format!("{panel_id}-tooltip");
+        let mut trigger = Button::from_chrome(self.chrome.clone())
             .alpine("x-ref", TRIGGER_REF)
             .alpine("x-on:click", "toggle('first')")
             .alpine("x-bind:aria-expanded", "open ? 'true' : 'false'")
             .extra_attribute("aria-haspopup", "dialog")
             .extra_attribute("aria-controls", panel_id.clone());
+        if let Some(id) = self.chrome.dropdown_tooltip_id(context, &tooltip_key) {
+            trigger = trigger.extra_attribute("aria-describedby", id);
+        }
         let mut panel = HtmlDiv::new()
             .id(&panel_id)
             .class("kxed-overlay-panel kxed-popover-panel")
@@ -104,7 +108,7 @@ impl SchemaComponent for Popover {
                 .class("kxed-popover-body")
                 .child(self.schema.get(context).render(context)),
         );
-        HtmlDiv::new()
+        let popover = HtmlDiv::new()
             .class("kxed-overlay-anchor kxed-popover")
             .data("livecell-key", format!("popover:{token}"))
             .attr(
@@ -114,11 +118,13 @@ impl SchemaComponent for Popover {
             .attr("x-on:click.outside", "close()")
             .attr("x-on:focusout", "focusOut($event)")
             .attr("x-on:keydown.escape", "escape($event)")
-            .child(trigger.render_with_context(context))
+            .child(trigger.render_control(context))
             .child(panel)
             .to_html()
             .style(overlay_style())
-            .with_assets(&self.chrome.assets)
+            .with_assets(&self.chrome.assets);
+        self.chrome
+            .with_dropdown_tooltip(context, &tooltip_key, popover)
     }
 }
 

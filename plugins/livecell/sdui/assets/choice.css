@@ -130,7 +130,7 @@ label.kxed-toggle-button input:disabled + span {
   cursor: not-allowed;
 }
 
-/* 紧凑连排：按钮之间不留缝，只有两端保留圆角。 */
+/* 紧凑连排：按钮之间不留缝，只有两端保留圆角。带说明的选项外面多一层 Tooltip 锚点，相邻与首末按组的直接子项判断。 */
 .kxed-toggle-buttons.kxed-toggle-buttons-grouped {
   gap: 0;
 }
@@ -139,16 +139,19 @@ label.kxed-toggle-button input:disabled + span {
   border-radius: 0;
 }
 
-.kxed-toggle-buttons-grouped .kxed-toggle-button + .kxed-toggle-button span {
+.kxed-toggle-buttons-grouped > * + .kxed-toggle-button span,
+.kxed-toggle-buttons-grouped > * + .kxed-tooltip > .kxed-toggle-button span {
   margin-inline-start: -1px;
 }
 
-.kxed-toggle-buttons-grouped .kxed-toggle-button:first-child span {
+.kxed-toggle-buttons-grouped > .kxed-toggle-button:first-child span,
+.kxed-toggle-buttons-grouped > .kxed-tooltip:first-child > .kxed-toggle-button span {
   border-start-start-radius: var(--kxed-radius);
   border-end-start-radius: var(--kxed-radius);
 }
 
-.kxed-toggle-buttons-grouped .kxed-toggle-button:last-child span {
+.kxed-toggle-buttons-grouped > .kxed-toggle-button:last-child span,
+.kxed-toggle-buttons-grouped > .kxed-tooltip:last-child > .kxed-toggle-button span {
   border-start-end-radius: var(--kxed-radius);
   border-end-end-radius: var(--kxed-radius);
 }

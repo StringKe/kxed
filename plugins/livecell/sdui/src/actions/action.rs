@@ -104,17 +104,25 @@ impl Action {
             return Scope::new(None).keyboard(hint).wrap(button);
         };
         let key = self.resolved_key(ctx);
+        let tooltip_key = format!("action-{key}");
+        let mut trigger = trigger
+            .alpine("x-ref", TRIGGER_REF)
+            .alpine("x-on:click", OPEN_EXPRESSION);
+        // 对话框开着时说明由 overlay.css 按 aria-expanded 藏起，不压在遮罩上。
+        if let Some(id) = self.chrome.dropdown_tooltip_id(ctx, &tooltip_key) {
+            trigger = trigger
+                .extra_attribute("aria-describedby", id)
+                .alpine("x-bind:aria-expanded", "open ? 'true' : 'false'");
+        }
         let body = Html::fragment([
-            trigger
-                .alpine("x-ref", TRIGGER_REF)
-                .alpine("x-on:click", OPEN_EXPRESSION)
-                .render_with_context(ctx),
+            trigger.render_control(ctx),
             modal.render_with_context(ctx, &key, &name, arguments, metadata),
         ]);
-        Scope::new(Some(SCOPE_STATE.to_string()))
+        let scope = Scope::new(Some(SCOPE_STATE.to_string()))
             .key(&key)
             .keyboard(hint)
-            .wrap(body)
+            .wrap(body);
+        self.chrome.with_dropdown_tooltip(ctx, &tooltip_key, scope)
     }
 }
 

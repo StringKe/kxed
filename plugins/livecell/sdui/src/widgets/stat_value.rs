@@ -49,7 +49,7 @@ where
 }
 
 /// 数字格式：小数位数、千分位分隔符与金额符号。金额符号写进数值文本本身，
-/// 与 `NumberColumn::currency`、`NumberEntry::currency` 产出同一个字符串，负号在符号之后。
+/// 与 `NumberColumn::currency`、`NumberEntry::currency` 产出同一个字符串，负号在符号前。
 #[derive(Clone)]
 pub(super) struct NumberFormat {
     pub precision: Option<u8>,
@@ -78,7 +78,7 @@ impl NumberFormat {
             &self.decimal_separator,
         );
         if let Some(symbol) = &self.currency {
-            text.insert_str(0, &symbol.get(ctx));
+            text = crate::display::currency_text(&text, &symbol.get(ctx));
         }
         text
     }

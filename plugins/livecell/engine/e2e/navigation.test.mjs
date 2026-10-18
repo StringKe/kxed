@@ -54,6 +54,29 @@ test('a collapsed desktop sidebar keeps every entry visible, named and explained
   })
 })
 
+// /panel 的「Order detail」与「Overlays」同首字：折叠后徽记互不相同；Notes 的计数收成条目右上角的圆点，名称说明带计数。
+test('a collapsed sidebar tells same-initial entries apart and keeps badges as a corner dot', async () => {
+  await within(await open(browser, '/panel', LIGHT), async (page) => {
+    await page.locator('.kxed-panel-toggle').click()
+    await page.waitForFunction(() => document.querySelector('.kxed-panel')?.getAttribute('data-kxed-sidebar') === 'collapsed')
+    const marks = await page.evaluate(() => [...document.querySelectorAll('.kxed-panel-sidebar .kxed-nav-item .kxed-nav-initial')].map((mark) => mark.textContent))
+    assert.ok(marks.includes('Or') && marks.includes('Ov'), JSON.stringify(marks))
+    assert.equal(new Set(marks).size, marks.length, `duplicate collapsed marks ${JSON.stringify(marks)}`)
+    const dot = await page.evaluate(() => {
+      const badge = document.querySelector('.kxed-panel-sidebar .kxed-nav-badge')
+      const item = badge.closest('.kxed-nav-item').getBoundingClientRect()
+      const box = badge.getBoundingClientRect()
+      return { visible: box.width > 0 && box.height > 0, inside: box.left >= item.left && box.right <= item.right && box.top >= item.top && box.bottom <= item.bottom, endHalf: box.left > (item.left + item.right) / 2, topHalf: box.bottom < (item.top + item.bottom) / 2 + box.height, text: badge.textContent }
+    })
+    assert.deepEqual(dot, { visible: true, inside: true, endHalf: true, topHalf: true, text: '3' })
+    const notes = page.locator('.kxed-panel-sidebar .kxed-nav-tooltip').filter({ has: page.locator('.kxed-nav-badge') })
+    await notes.locator('.kxed-nav-item').hover()
+    const tip = notes.locator(':scope > [role="tooltip"]')
+    await tip.waitFor()
+    assert.equal((await tip.textContent()).trim(), 'Notes (3)')
+  })
+})
+
 // 从列表进入子页再经面包屑回到列表，页面回到离开时的滚动位置，不停在页顶。
 test('returning to a list through the breadcrumb restores its scroll position', async () => {
   await within(await open(browser, '/notes', SHORT), async (page) => {

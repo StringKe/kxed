@@ -42,14 +42,18 @@ pub(super) fn render(drawer: &Drawer, context: &ClosureCtx<'_>) -> Html {
             format!("kxedCompleted($event, {action})"),
         );
     }
+    let tooltip_key = format!("{}-tooltip", ids.panel);
     if let Some(chrome) = &drawer.trigger {
-        let trigger = Button::from_chrome(chrome.clone())
+        let mut trigger = Button::from_chrome(chrome.clone())
             .alpine("x-ref", TRIGGER_REF)
             .alpine("x-on:click", "kxedSet(true)")
             .alpine("x-bind:aria-expanded", "kxedOpen() ? 'true' : 'false'")
             .extra_attribute("aria-haspopup", "dialog")
             .extra_attribute("aria-controls", ids.panel.clone());
-        scope = scope.child(trigger.render_with_context(context));
+        if let Some(id) = chrome.dropdown_tooltip_id(context, &tooltip_key) {
+            trigger = trigger.extra_attribute("aria-describedby", id);
+        }
+        scope = scope.child(trigger.render_control(context));
     }
     let mut root = HtmlDiv::new()
         .class("kxed-drawer")
@@ -73,11 +77,15 @@ pub(super) fn render(drawer: &Drawer, context: &ClosureCtx<'_>) -> Html {
         });
     }
     root = root.child(panel(drawer, context, &ids));
-    scope
+    let html = scope
         .child(root)
         .to_html()
         .style(drawer_style())
-        .with_assets(&drawer.assets)
+        .with_assets(&drawer.assets);
+    match &drawer.trigger {
+        Some(chrome) => chrome.with_dropdown_tooltip(context, &tooltip_key, html),
+        None => html,
+    }
 }
 
 struct Ids {

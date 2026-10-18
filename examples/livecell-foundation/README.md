@@ -49,7 +49,7 @@ data-livecell-page="<32 个十六进制字符>"
 | `/panel` | `panel::PanelPage` | 独立 SDUI `PanelLayout`、导航树与面包屑，顶栏用户菜单与导航式租户切换器（选中整页打开 `/panel?tenant=<id>`，示例没有身份体系，租户只写在查询串里） |
 | `/widgets` | `widgets::WidgetsPage` | 自动消失的通知、快捷键、可关闭页签、Spoiler、倒计时、全局搜索、live 折叠面板、复制按钮、图片与头像失败占位 |
 | `/components` | `components::ComponentsPage` | Rating 的整星、半星、清零与只读展示，PinInput 的逐格读屏名称，widget 卡片的加载中、暂无数据、读取失败、无权、不存在与过期读数 |
-| `/overlays` | `overlays::OverlaysPage` | Card 底部的动作菜单、带边框 Infolist 首行的 Tooltip、区域滚动表格的行内菜单与 Drawer 底部的建议浮层都伸出所在容器完整显示 |
+| `/overlays` | `overlays::OverlaysPage` | Card 底部的动作菜单、带边框横排 Infolist 首行值上的 Tooltip、区域滚动表格的行内菜单与 Drawer 底部的建议浮层都伸出所在容器完整显示；lg Drawer 里带搜索与筛选的表格工具条与页面控件同高 |
 | `/plan` | `plan::PlanPage` | 树形表格的展开与父子联动勾选、行拖拽重排 |
 | `/notes`、`/notes/create`、`/notes/{id}`、`/notes/{id}/edit` | Fly `Panel` 与四种 CRUD 页面 | 管理应用主题、页面注册、导航和 Resource 四页契约 |
 
@@ -98,7 +98,7 @@ Trix 富文本、Prism 代码编辑器与服务端 Markdown 各一个，三份 v
 
 ### `/panel` 面板骨架
 
-`PanelPage::mount` 里 `await` 一次导航裁剪，把结果存进组件，`render` 只读那份快照。示例的裁剪器 `PublicOnly` 对匿名访客拒绝 `/private`，因此 Workspace 分组里看不到 Private 这一条。这是 `render` 必须同步这条边界的直接体现：可见性判定是异步的，只能发生在 `mount`。
+`PanelPage::mount` 里 `await` 一次导航裁剪，把结果存进组件，`render` 只读那份快照。示例的裁剪器 `PublicOnly` 对匿名访客拒绝 `/private`，因此 Workspace 分组里看不到 Private 这一条。这是 `render` 必须同步这条边界的直接体现：可见性判定是异步的，只能发生在 `mount`。折叠侧栏后，同首字的 Order detail 与 Overlays 显示 `Or` 与 `Ov`，Notes 的同步计数收成右上角圆点，悬停说明是「Notes (3)」。
 
 ### `/widgets` 交互组件
 

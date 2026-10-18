@@ -3,13 +3,14 @@
 
 use super::fixed::Sticky;
 use super::Frame;
-use crate::schema::ElementKind;
+use crate::schema::{ElementKind, SchemaComponent};
 use crate::table::column::Column;
 use crate::table::inline::inline_button;
 use crate::table::query::SortDirection;
 use crate::table::state::{SELECT_PAGE, SET_ALL};
 use crate::{
-    Html, HtmlA, HtmlAttributes, HtmlButton, HtmlInput, HtmlSpan, HtmlTh, HtmlThead, HtmlTr, ToHtml,
+    Html, HtmlA, HtmlAttributes, HtmlButton, HtmlInput, HtmlSpan, HtmlTh, HtmlThead, HtmlTr,
+    ToHtml, Tooltip,
 };
 use serde_json::json;
 
@@ -213,7 +214,6 @@ fn select_all(frame: &Frame<'_>, lead: u32) -> Html {
         .attr("role", "checkbox")
         .aria("checked", state)
         .aria("label", label.as_str())
-        .attr("title", label.as_str())
         .data("livecell-update", frame.state.selected_target())
         .data("livecell-update-value", next.to_string())
         .child(
@@ -224,7 +224,7 @@ fn select_all(frame: &Frame<'_>, lead: u32) -> Html {
     HtmlTh::new()
         .with_attributes(frame.lead(lead, ElementKind::TABLE_HEADER_CELL))
         .scope("col")
-        .child(control)
+        .child(Tooltip::html(label, control.to_html()).render_schema(&frame.ctx))
         .to_html()
 }
 
