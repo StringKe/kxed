@@ -50,7 +50,7 @@ async fn legacy_user_rows_are_rewritten_once_and_a_rerun_picks_up_late_ones() {
     for table in [NOTIFICATIONS_TABLE, OUTBOX_TABLE, DEAD_LETTER_TABLE] {
         legacy(&connection, table, 2).await;
     }
-    let inbox = ctx.notifications(&user("42"));
+    let inbox = ctx.notifications(user("42"));
     assert_eq!(inbox.unread_count().await.unwrap(), 0);
     let first = store.update_legacy_recipients(&guard, 2).await;
     assert_eq!(
@@ -129,7 +129,7 @@ async fn an_update_interrupted_by_the_store_reports_its_progress_and_a_rerun_con
         json!({ "updated": 2, "more": false })
     );
     assert_eq!(legacy_left(&connection, OUTBOX_TABLE).await, 2);
-    let inbox = ctx.notifications(&user("42"));
+    let inbox = ctx.notifications(user("42"));
     assert_eq!(inbox.unread_count().await.unwrap(), 2);
 
     let stuck = store.update_legacy_recipients(&guard, 10).await;

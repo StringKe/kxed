@@ -31,41 +31,42 @@ pub trait Notification: Send + Sync {
     }
 }
 
-/// 通知的收件人：一种实体加它的 id。站内信的读取、计数与已读都以它为条件。
-/// 登录用户只能经 [`Recipient::user`] 或 [`Recipient::user_of`] 构造，`of` 收到用户种类时在使用处返回 `InvalidRequest`。
+/// 通知的收件人：一种实体加它的 id。站内信的读取、计数与已读都以它为条件。登录用户由它的 `Uid` 转来
+/// （`identity.uid()` 或 `Uid::of(&guard, subject)`），与 Livecell 会话通知收同一个值；`of` 收到用户种类、
+/// 或转来的是裸连接 uid 时，在使用处返回 `InvalidRequest`。
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Recipient {
     kind: String,
     id: String,
-    reserved_kind: bool,
+    defect: Option<Defect>,
+}
+
+/// 构造时就能判定、但要到发送或读站内信时才报错的写法，`From` 与 `of` 因此不必返回 `Result`。
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+enum Defect {
+    ReservedKind,
+    BareUid,
 }
 
 impl Recipient {
-    /// 登录用户。`id` 是 `Identity::uid()` 的文本 `<guard>:<subject>`，与框架给它的连接登记的 uid 相同，
-    /// 不同 guard 的同名 subject 因此各有各的站内信与在线推送；收 `&ctx.require_identity().await?` 的 `Arc`。
+    /// 登录用户，等于 `Recipient::from(identity.uid())`；收 `&ctx.require_identity().await?` 的 `Arc`。
     pub fn user(identity: impl AsRef<Identity>) -> Self {
-        let identity = identity.as_ref();
-        Self::user_of(identity.guard(), identity.subject())
+        Self::from(identity.as_ref().uid())
     }
 
-    /// 按 guard 与 subject 指定登录用户，用于手里只有账户 id 的发送方，例如给订单的买家发通知；
-    /// 不在请求里的代码用 `ctx.default_guard()?`（auth 的 `AppCtxAuth`）取缺省 guard。
+    /// 按 guard 与 subject 指定登录用户，等于 `Recipient::from(Uid::of(guard, subject))`，参数顺序与 `Uid::of` 相同。
     pub fn user_of(guard: &GuardName, subject: &str) -> Self {
-        let uid = Uid::of(guard, subject);
-        Self::stored(
-            IDENTITY.to_owned(),
-            String::from_utf8_lossy(&uid.0).into_owned(),
-        )
+        Self::from(Uid::of(guard, subject))
     }
 
     /// 用户之外的实体（团队、门店）。它们没有在线连接，只能收站内信；种类不能是用户的 `identity` 或 `user`。
     pub fn of(kind: impl Into<String>, id: impl Into<String>) -> Self {
         let kind = kind.into();
-        let reserved_kind = kind == IDENTITY || kind == LEGACY_USER;
+        let reserved = kind == IDENTITY || kind == LEGACY_USER;
         Self {
             kind,
             id: id.into(),
-            reserved_kind,
+            defect: reserved.then_some(Defect::ReservedKind),
         }
     }
 
@@ -74,7 +75,7 @@ impl Recipient {
         Self {
             kind,
             id,
-            reserved_kind: false,
+            defect: None,
         }
     }
 
@@ -87,20 +88,28 @@ impl Recipient {
     }
 
     pub fn is_user(&self) -> bool {
-        self.kind == IDENTITY && !self.reserved_kind
+        self.kind == IDENTITY && self.defect.is_none()
     }
 
     /// 升级前写下、还没改写的用户行：推送仍按裸 subject 投递，与旧进程登记的连接一致。
     pub(crate) fn is_legacy_user(&self) -> bool {
-        self.kind == LEGACY_USER && !self.reserved_kind
+        self.kind == LEGACY_USER && self.defect.is_none()
     }
 
     pub(crate) fn validate(&self) -> Result<(), NotifyError> {
-        if self.reserved_kind {
-            return Err(NotifyError::invalid(format!(
-                "recipient kind {:?} is reserved for users; use Recipient::user or Recipient::user_of",
-                self.kind
-            )));
+        match self.defect {
+            Some(Defect::ReservedKind) => {
+                return Err(NotifyError::invalid(format!(
+                    "recipient kind {:?} is reserved for users; pass identity.uid() or Uid::of(&guard, subject)",
+                    self.kind
+                )));
+            }
+            Some(Defect::BareUid) => {
+                return Err(NotifyError::invalid(
+                    "recipient uid has no guard; pass identity.uid() or Uid::of(&guard, subject)",
+                ));
+            }
+            None => {}
         }
         let kind_ok = !self.kind.is_empty()
             && self.kind.len() <= MAX_RECIPIENT_KIND_BYTES
@@ -118,6 +127,36 @@ impl Recipient {
             )));
         }
         Ok(())
+    }
+}
+
+/// 登录用户的收件人，id 是 uid 的文本 `<guard>:<subject>`，与框架给它的连接登记的 uid 相同，
+/// 不同 guard 的同名 subject 因此各有各的站内信与在线推送。
+impl From<&Uid> for Recipient {
+    fn from(uid: &Uid) -> Self {
+        Self {
+            kind: IDENTITY.to_owned(),
+            id: String::from_utf8_lossy(&uid.0).into_owned(),
+            defect: uid.guard_and_subject().is_none().then_some(Defect::BareUid),
+        }
+    }
+}
+
+impl From<Uid> for Recipient {
+    fn from(uid: Uid) -> Self {
+        Self::from(&uid)
+    }
+}
+
+impl From<&Identity> for Recipient {
+    fn from(identity: &Identity) -> Self {
+        Self::from(identity.uid())
+    }
+}
+
+impl From<&Recipient> for Recipient {
+    fn from(recipient: &Recipient) -> Self {
+        recipient.clone()
     }
 }
 
@@ -193,7 +232,7 @@ mod tests {
     use super::{
         encode_body, validate_name, Channels, Recipient, MAX_BODY_BYTES, MAX_RECIPIENT_ID_BYTES,
     };
-    use kxed_core::{GuardName, Identity, MAX_GUARD_NAME_BYTES};
+    use kxed_core::{GuardName, Identity, Uid, MAX_GUARD_NAME_BYTES};
     use serde_json::json;
 
     #[test]
@@ -229,14 +268,30 @@ mod tests {
         assert!(validate_name(&"n".repeat(129)).is_err());
     }
 
-    /// 用户种类只能经 `user` 与 `user_of` 得到：`of` 手写 `user` 或 `identity` 会绕过 guard，使用处拒绝。
+    /// 用户种类只能由带 guard 的 uid 转来：`of` 手写 `user` 或 `identity` 会绕过 guard，使用处拒绝。
     #[test]
     fn of_cannot_build_a_user_recipient() {
         for kind in ["user", "identity"] {
             let forged = Recipient::of(kind, "user:42");
             assert!(!forged.is_user(), "{kind}");
             let error = forged.validate().unwrap_err().to_string();
-            assert!(error.contains("Recipient::user"), "{error}");
+            assert!(error.contains("Uid::of(&guard, subject)"), "{error}");
+        }
+    }
+
+    /// 同一个 uid 值直接交给站内信：带 guard 的与 `user_of` 是同一个收件人，裸连接 uid 在使用处拒绝。
+    #[test]
+    fn a_uid_converts_into_the_same_user_recipient() {
+        let guard = GuardName::new("user").unwrap();
+        let uid = Uid::of(&guard, "42");
+        assert_eq!(Recipient::from(&uid), Recipient::user_of(&guard, "42"));
+        let identity = Identity::new(guard.clone(), "42", "bearer").unwrap();
+        assert_eq!(Recipient::from(&identity), Recipient::from(uid));
+        for bare in ["42", "user:", "User:42"] {
+            let recipient = Recipient::from(Uid::from(bare));
+            assert!(!recipient.is_user(), "{bare}");
+            let error = recipient.validate().unwrap_err().to_string();
+            assert!(error.contains("has no guard"), "{error}");
         }
     }
 

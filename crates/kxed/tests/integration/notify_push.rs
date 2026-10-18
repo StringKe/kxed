@@ -103,7 +103,8 @@ async fn a_sent_notification_lands_in_the_inbox_and_reaches_only_that_guards_soc
     let mut user = bound(&running, "/user").await;
     let mut staff = bound(&running, "/staff").await;
 
-    let to = Recipient::user_of(&guard("user"), SUBJECT);
+    // 连接绑定的 uid 原样当作收件人；`Recipient::user_of` 与 `Uid::of` 同序，得到同一个收件人。
+    let to = Uid::of(&guard("user"), SUBJECT);
     let sent = running
         .notify(&to, InvoicePaid { invoice: 7 })
         .await

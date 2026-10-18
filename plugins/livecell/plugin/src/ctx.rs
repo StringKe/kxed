@@ -1,7 +1,7 @@
 use crate::{runtime_error_of, LivecellRuntime};
 use kxed_core::{AppCtx, AppErr, Uid};
-use kxed_livecell::{LiveNotice, Viewer};
-use std::ops::Deref;
+use kxed_livecell::{Effect, Language, LiveNotice, Locale, Viewer, WarnWindow};
+use serde::Serialize;
 use std::sync::Arc;
 
 /// 从任何带 `AppCtx` 的上下文取 [`Livecell`]：`#[on]` 订阅里 `publish` 刷新页面，handler、Task 与命令里 `notify` 给用户弹通知；没有安装 `LivecellPlugin` 时返回 500、code `state_not_registered`。
@@ -24,21 +24,23 @@ pub trait AppCtxLivecell {
     fn livecell_uploads(&self) -> Result<Arc<crate::ObjectStoreUploads>, AppErr>;
 }
 
-/// `ctx.livecell()?` 的值：解引用到本进程的 [`LivecellRuntime`]，另把会话通知收成返回 `AppErr` 的 [`Livecell::notify`]。
+/// `ctx.livecell()?` 的值：handler、Task、订阅与命令用到的 Livecell 投递，错误都已是 `AppErr`，寻址与 `ctx.push`、`ctx.broadcast` 一致。
+/// 返回值都只数本进程，N>1 时其余进程各自投递、不计入。组件与 plugin 要返回 `RuntimeError` 的完整面时取 `LivecellRuntime`。
 #[derive(Clone)]
 pub struct Livecell(Arc<LivecellRuntime>);
 
 impl Livecell {
     /// 给一个登录用户的全部 Livecell 会话弹一条不落库的即时通知：`notify(identity.uid(), ("success", "Export ready"))`，富通知传 SDUI 的 `&Notification`。
-    /// 返回本进程写入的会话数，N>1 时其余进程各自写入、不计入。`to` 是裸连接 uid 时与 `push` 一样按无人在线返回 0，
-    /// 并写一条 warn；错误按 [`runtime_error_of`] 映射。
+    /// 返回本进程写入的会话数。`to` 是裸连接 uid 时与 `ctx.push` 一样按无人在线返回 0，并写一条限频的 warn。
     pub async fn notify(
         &self,
         to: impl Into<Uid>,
         notice: impl Into<LiveNotice>,
     ) -> Result<usize, AppErr> {
         let Some(to) = recipient(&to.into()) else {
-            tracing::warn!(target: "kxed::livecell", "livecell notify was given a uid without a guard; build it with Identity::uid() or Uid::of(&guard, subject)");
+            if let Some(suppressed) = bare_uid_warnings().admit() {
+                tracing::warn!(target: "kxed::livecell", suppressed, "livecell notify was given a uid without a guard; build it with Identity::uid() or Uid::of(&guard, subject)");
+            }
             return Ok(0);
         };
         self.0
@@ -46,14 +48,40 @@ impl Livecell {
             .await
             .map_err(runtime_error_of)
     }
+
+    /// 把一个 effect 推给订阅 `topic` 的全部 page，返回本进程投递到的 page 数；与 `ctx.broadcast(topic, event)` 同样按 topic 寻址。
+    pub async fn broadcast(&self, topic: &str, effect: Effect) -> Result<usize, AppErr> {
+        self.0.push(topic, effect).await.map_err(runtime_error_of)
+    }
+
+    /// 把一个 effect 推给本集群此刻打开的全部 page，不按 topic 也不按用户筛选，例如全站公告。
+    pub fn broadcast_all(&self, effect: Effect) -> Result<usize, AppErr> {
+        self.0.broadcast(effect).map_err(runtime_error_of)
+    }
+
+    /// 给订阅 `topic` 的每个 page 发一条消息，page 在自己的页锁内执行 `LiveComponent::info` 再重渲染；返回本进程排队的 page 数。
+    pub async fn publish(
+        &self,
+        topic: &str,
+        name: impl Into<String>,
+        payload: impl Serialize,
+    ) -> Result<usize, AppErr> {
+        self.0
+            .publish(topic, name, payload)
+            .await
+            .map_err(runtime_error_of)
+    }
+
+    /// 页面之外的界面语言：`locale` 按可协商集合收窄后带上应用目录，与页面内取文案同一份。
+    pub fn language(&self, locale: Locale) -> Language {
+        self.0.language(locale)
+    }
 }
 
-impl Deref for Livecell {
-    type Target = LivecellRuntime;
-
-    fn deref(&self) -> &LivecellRuntime {
-        &self.0
-    }
+/// 句柄每次 `ctx.livecell()` 新建，窗口必须是进程级的才能合并批量任务里重复的误用。
+fn bare_uid_warnings() -> &'static WarnWindow {
+    static WARNINGS: std::sync::LazyLock<WarnWindow> = std::sync::LazyLock::new(Default::default);
+    &WARNINGS
 }
 
 fn recipient(uid: &Uid) -> Option<Viewer> {

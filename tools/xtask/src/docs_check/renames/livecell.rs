@@ -168,6 +168,7 @@ pub(super) const RENAMES: &[(&str, &str, &str)] = &[
     ("notify_local", "ctx.livecell()?.notify(uid, (level, message))", "livecell-recipient-notify"),
     ("Notification::push", "ctx.livecell()?.notify(uid, &notification)", "livecell-recipient-notify"),
     ("LivecellRuntime::notify", "LivecellRuntime::notify_viewer(&viewer, notice)", "livecell-recipient-notify"),
+    ("livecell()?.push(", "ctx.livecell()?.broadcast(topic, effect)", "livecell-handle-addressing"),
     ("RangePicker::disable_start_if", "RangePicker::disabled_start_if", "sdui-disabled-wording"),
     ("RangePicker::disable_end_if", "RangePicker::disabled_end_if", "sdui-disabled-wording"),
     ("Textarea::disable_grammarly", "Textarea::without_grammarly", "sdui-disabled-wording"),

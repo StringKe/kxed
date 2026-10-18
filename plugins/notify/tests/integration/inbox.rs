@@ -136,7 +136,7 @@ async fn a_cursor_from_another_list_is_a_bad_request() {
     let foreign = kxed_core::Cursor::new(vec![json!(17), json!("2026-01-01")]);
     let uri = format!("/inbox?after={}", foreign.token());
     let error = ctx
-        .notifications(&crate::support::user("alice"))
+        .notifications(crate::support::user("alice"))
         .page(&query(&uri))
         .await
         .unwrap_err();

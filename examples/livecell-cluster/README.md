@@ -5,7 +5,7 @@
 ## 演示的能力
 
 - Pinned 归址转发：非 owner 节点把事件经 Fabric 交给 owner 执行，见 [Livecell 的状态位置与 Pinned 归址](../../docs/LIVECELL.md#81-状态位置与-pinned-归址)
-- 跨进程扇出：`runtime.push` 与 `runtime.publish` 送到别的进程上订阅了 topic 的 page，见 [跨节点透明代理与集群扇出](../../docs/LIVECELL.md#82-跨节点透明代理与集群扇出)
+- 跨进程扇出：`ctx.livecell()?.broadcast(topic, effect)` 与 `ctx.livecell()?.publish(..)` 送到别的进程上订阅了 topic 的 page，见 [跨节点透明代理与集群扇出](../../docs/LIVECELL.md#82-跨节点透明代理与集群扇出)
 - 按收件人发会话通知：`ctx.livecell()?.notify(Uid::of(&guard, &user), ("info", ..))` 写进该用户在各进程上的会话，见 [事件之外通知用户](../../docs/LIVECELL.md#事件之外通知用户)；本示例不接认证，页面是匿名的，这条路由返回 0，接了认证的应用里登录用户的页面才收得到
 - 三段式上传写全集群可读的共享目录或 S3 兼容对象存储，字节不过 mesh
 - owner 被 SIGKILL 后用 store 快照重挂，见 [状态恢复](../../docs/LIVECELL.md#83-状态恢复)
@@ -24,7 +24,7 @@
 
 `shared_dir` 为空或 `upload_token_secret` 不足 32 字节时，`config check` 预检与启动报同一条错误，报错不含密钥内容。不给默认值的原因：相对路径会让每个进程各写自己的工作目录，上传返回成功而另一个进程读不到；各进程密钥不同时，一个进程签发的 token 在另一个进程验不过。
 
-设了 `broadcast_token` 时三条路由只接受 `Authorization: Bearer <token>`，其他 POST 返回 `401`，GET 返回 `405`；push、publish 与 notify 失败时经 `runtime_error_of` 给出与浏览器拿到的 Livecell 响应同一状态码（满载与归址不可用是带 `Retry-After` 的 503），响应体是脱敏后的固定文案。每次调用都触发全集群 relay 扇出，所以默认关闭。
+设了 `broadcast_token` 时三条路由只接受 `Authorization: Bearer <token>`，其他 POST 返回 `401`，GET 返回 `405`；broadcast、publish 与 notify 失败时由 `ctx.livecell()?` 句柄按 `runtime_error_of` 给出与浏览器拿到的 Livecell 响应同一状态码（满载与归址不可用是带 `Retry-After` 的 503），响应体是脱敏后的固定文案。每次调用都触发全集群 relay 扇出，所以默认关闭。
 
 ## 手动运行两个进程
 
@@ -179,7 +179,7 @@ curl --fail --silent -X POST http://127.0.0.1:18182/_livecell \
 - [src/main.rs](src/main.rs)：进程入口与 `LivecellPlugin` 的构造；上传处理器与 token 密钥取自配置，所以经 `App::plugins_with` 在 start 读完配置后构造。
 - [src/config.rs](src/config.rs)：`livecell_cluster` 段与 `#[config(check = check_cluster)]` 判定，预检与 start 报同一条错误。
 - [src/upload/mod.rs](src/upload/mod.rs)：共享目录的 `UploadHandler` 与目录预算。
-- [src/broadcast.rs](src/broadcast.rs)：三条门禁路由的 token 判定、`push`、`publish` 与按收件人的 `notify`，失败一律 `.map_err(runtime_error_of)?` 或直接 `?`。
+- [src/broadcast.rs](src/broadcast.rs)：三条门禁路由的 token 判定、按 topic 的 `broadcast`、`publish` 与按收件人的 `notify`，句柄的错误已是 `AppErr`，失败一律直接 `?`。
 - [src/page.rs](src/page.rs)：`ClusterPage` 的 `mount` 订阅、`noop` 与 `field:note` 事件、`info` 处理公告，以及表单里挂 `verify_token` 的 `avatar` 字段。
 
 ## 测试

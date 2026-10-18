@@ -37,9 +37,9 @@ pub(crate) fn guard() -> GuardName {
     GuardName::new("user").expect("user is a valid guard name")
 }
 
-/// 演示把用户 id 写在路径里，按 `guard()` 的账户处理。
-fn account(user: &str) -> Recipient {
-    Recipient::user_of(&guard(), user)
+/// 演示把用户 id 写在路径里，按 `guard()` 的账户处理；同一个 uid 既是站内信的收件人，也是连接绑定的 uid。
+fn account(user: &str) -> Uid {
+    Uid::of(&guard(), user)
 }
 
 pub(crate) struct InvoicePaid {
@@ -61,7 +61,7 @@ impl Notification for InvoicePaid {
 pub(crate) async fn pay(ctx: AppCtx, Path((user, invoice)): Path<(String, u64)>) -> Result<StatusCode, AppErr> {
     let transaction = ctx.db()?.begin_write().await?;
     // 把发票标成已付的业务写入用同一个 transaction。
-    ctx.notify(&account(&user), InvoicePaid { invoice }).within(&transaction).await?;
+    ctx.notify(account(&user), InvoicePaid { invoice }).within(&transaction).await?;
     transaction.commit().await?;
     Ok(StatusCode::CREATED)
 }
@@ -80,17 +80,17 @@ impl From<DatabaseNotification> for NotificationView {
 }
 
 pub(crate) async fn index(ctx: AppCtx, Path(user): Path<String>, query: CursorQuery) -> Result<Collection<NotificationView>, AppErr> {
-    let page = ctx.notifications(&account(&user)).page(&query).await?;
+    let page = ctx.notifications(account(&user)).page(&query).await?;
     Ok(page.map(NotificationView::from))
 }
 
 pub(crate) async fn unread(ctx: AppCtx, Path(user): Path<String>) -> Result<Json<Value>, AppErr> {
-    let unread = ctx.notifications(&account(&user)).unread_count().await?;
+    let unread = ctx.notifications(account(&user)).unread_count().await?;
     Ok(Json(json!({ "unread": unread })))
 }
 
 pub(crate) async fn read_all(ctx: AppCtx, Path(user): Path<String>) -> Result<Json<Value>, AppErr> {
-    let marked = ctx.notifications(&account(&user)).mark_all_read().await?;
+    let marked = ctx.notifications(account(&user)).mark_all_read().await?;
     Ok(Json(json!({ "marked": marked })))
 }
 
@@ -105,7 +105,7 @@ pub(crate) async fn socket(mut socket: Ws) -> Result<(), AppErr> {
         return Ok(());
     };
     let join: Join = first.json()?;
-    socket.bind(Uid::of(&guard(), &join.user))?;
+    socket.bind(account(&join.user))?;
     while socket.recv().await?.is_some() {}
     Ok(())
 }
@@ -152,7 +152,9 @@ async fn main() -> kxed::Result<()> {
 
 `NotifyStore::migrations()` 排在 `Migrator` 最前面，业务表的迁移接在它后面。工作目录里的 `billing.sqlite` 及其 `-wal`、`-shm` 文件加进 `.gitignore`。
 
-本篇不接认证，所以收件人与连接的 guard 是应用自己起的名字 `user`，由 `guard()` 一处给出。接入[认证](13-auth.md)的应用不写这个函数：handler 里收件人取自登录身份（`Recipient::user(&identity)`），Task、Cron 与命令里只有账户 id 时写 `Recipient::user_of(&ctx.default_guard()?, id)`，它读 `auth.default_guard`（缺省 `user`），应用改了缺省 guard 时站内信与连接的 uid 一起跟着变。用户之外的收件人（团队、门店）不需要 guard，写 `Recipient::of(kind, id)`，见下文的[通道与事务](#通道与事务)。
+本篇不接认证，所以收件人与连接的 guard 是应用自己起的名字 `user`，由 `guard()` 一处给出。接入[认证](13-auth.md)的应用不写这个函数：handler 里收件人是登录身份的 uid（`identity.uid()`），Task、Cron 与命令里只有账户 id 时写 `Uid::of(&ctx.default_guard()?, id)`，它读 `auth.default_guard`（缺省 `user`），应用改了缺省 guard 时站内信与连接的 uid 一起跟着变。
+
+同一个 uid 值直接交给 `ctx.notify`、`ctx.push` 与 Livecell 页面的 `ctx.livecell()?.notify`；`Recipient::user_of(&guard, id)` 与 `Uid::of` 参数顺序相同，得到同一个收件人。用户之外的收件人（团队、门店）不需要 guard，写 `Recipient::of(kind, id)`，见下文的[通道与事务](#通道与事务)。
 
 ## 验证
 
@@ -196,7 +198,7 @@ kxed = { git = "https://github.com/StringKe/kxed.git", features = ["testing"] }
 新建 `src/tests.rs`：
 
 ```rust
-use kxed::plugins::notify::Recipient;
+use kxed::net::Uid;
 use kxed::prelude::*;
 use kxed::testing::TestApp;
 
@@ -207,7 +209,7 @@ async fn paying_an_invoice_leaves_one_unread_notification() {
     let app = TestApp::start(crate::app().config(config)).await.unwrap();
     app.post("/users/carol/invoices/7/pay").await.assert_status(201);
     app.get("/users/carol/notifications/unread").await.assert_status(200).assert_json_path("/unread", 1);
-    let carol = Recipient::user_of(&crate::inbox::guard(), "carol");
+    let carol = Uid::of(&crate::inbox::guard(), "carol");
     assert_eq!(app.notifications(&carol).unread_count().await.unwrap(), 1);
     app.shutdown().await.unwrap();
 }
@@ -264,7 +266,7 @@ async fn main() -> kxed::Result<()> {
 | `via()` 返回 `['database', 'broadcast']` | `via` 返回 `Channels::new().database().push()` |
 | `toArray()`、`toBroadcast()` | `to_database`，在线推送正文不同时覆写 `to_push` |
 | `toMail()` | 本 plugin 没有邮件通道：应用写 `#[on(E, durable)]` 订阅者或 Task 发邮件，见 [SPEC 能力边界的事务邮件一行](../SPEC.md#11-能力边界)与 [Task 的发送事务邮件](04-tasks.md#发送事务邮件) |
-| `$user->notify(new InvoicePaid($invoice))` | `ctx.notify(&Recipient::user(&identity), InvoicePaid { .. }).await?`，只有账户 id 时用 `Recipient::user_of(&ctx.default_guard()?, id)` |
+| `$user->notify(new InvoicePaid($invoice))` | `ctx.notify(identity.uid(), InvoicePaid { .. }).await?`，只有账户 id 时用 `Uid::of(&ctx.default_guard()?, id)` |
 | `Notification::fake()`、`assertSentTo` | `TestApp` 里照常发送，再用 `app.notifications(&to)` 读站内信断言，见上面的[自动化测试](#自动化测试) |
 | `afterCommit()` | `.within(&transaction)`：随业务事务提交或回滚 |
 | `$user->unreadNotifications`、`markAsRead()` | `ctx.notifications(&to).unread().page(&query)`、`mark_read(id)`、`mark_all_read()` |
@@ -275,13 +277,13 @@ async fn main() -> kxed::Result<()> {
 
 `via` 决定一条通知走哪些通道。`database()` 是站内信：它与 `pay` 里的业务写入在同一个事务里落库，事务回滚时既没有站内信也不会推送。`push()` 是在线推送：通知先写进 outbox，提交后由后台 relay 推给收件人此刻在线的全部连接，离线不补发。需要用户一定看到的通知两个通道都选。
 
-不带 `.within` 时 `ctx.notify(..).await?` 自己开事务并提交。`Recipient::of("team", id)` 表示用户之外的收件人，它只能收站内信，选 `push` 时返回 400。用户收件人只能经 `Recipient::user` 或 `user_of` 构造，`Recipient::of("user", id)` 这种手写用户种类的写法返回 400。
+不带 `.within` 时 `ctx.notify(..).await?` 自己开事务并提交。`Recipient::of("team", id)` 表示用户之外的收件人，它只能收站内信，选 `push` 时返回 400。用户收件人只能由带 guard 的 uid 得到（直接传 `Uid`，或 `Recipient::user`、`user_of`），`Recipient::of("user", id)` 这种手写用户种类的写法与不带 guard 的裸 uid 都返回 400。
 
 ## 读站内信
 
 `ctx.notifications(&to)` 的每个操作都带收件人条件，alice 的句柄读不到、也改不了 bob 的通知。`page` 按新的在前分页，参数是 `CursorQuery`（`?after=<游标>&limit=20`），返回 `{data, meta, links}`；`mark_read(id)` 与 `delete(id)` 对不属于这个收件人的 id 返回 `false`。
 
-本篇为了演示把用户写在路径里，任何人都能读别人的站内信。真实应用只从认证身份取收件人：`Recipient::user(&ctx.require_identity().await?)`，WebSocket 写 `socket.bind(socket.require_identity().await?.uid())?`，写法见 [认证](13-auth.md)。收件人与连接都按 `<guard>:<subject>` 区分，两个 guard 的同名 subject 互相收不到。
+本篇为了演示把用户写在路径里，任何人都能读别人的站内信。真实应用只从认证身份取收件人：`ctx.require_identity().await?.uid()`，WebSocket 写 `socket.bind(socket.require_identity().await?.uid())?`，写法见 [认证](13-auth.md)。收件人与连接都按 `<guard>:<subject>` 区分，两个 guard 的同名 subject 互相收不到。
 
 ## 客户端
 

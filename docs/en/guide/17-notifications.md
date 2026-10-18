@@ -37,9 +37,9 @@ pub(crate) fn guard() -> GuardName {
     GuardName::new("user").expect("user is a valid guard name")
 }
 
-/// 演示把用户 id 写在路径里，按 `guard()` 的账户处理。
-fn account(user: &str) -> Recipient {
-    Recipient::user_of(&guard(), user)
+/// 演示把用户 id 写在路径里，按 `guard()` 的账户处理；同一个 uid 既是站内信的收件人，也是连接绑定的 uid。
+fn account(user: &str) -> Uid {
+    Uid::of(&guard(), user)
 }
 
 pub(crate) struct InvoicePaid {
@@ -61,7 +61,7 @@ impl Notification for InvoicePaid {
 pub(crate) async fn pay(ctx: AppCtx, Path((user, invoice)): Path<(String, u64)>) -> Result<StatusCode, AppErr> {
     let transaction = ctx.db()?.begin_write().await?;
     // 把发票标成已付的业务写入用同一个 transaction。
-    ctx.notify(&account(&user), InvoicePaid { invoice }).within(&transaction).await?;
+    ctx.notify(account(&user), InvoicePaid { invoice }).within(&transaction).await?;
     transaction.commit().await?;
     Ok(StatusCode::CREATED)
 }
@@ -80,17 +80,17 @@ impl From<DatabaseNotification> for NotificationView {
 }
 
 pub(crate) async fn index(ctx: AppCtx, Path(user): Path<String>, query: CursorQuery) -> Result<Collection<NotificationView>, AppErr> {
-    let page = ctx.notifications(&account(&user)).page(&query).await?;
+    let page = ctx.notifications(account(&user)).page(&query).await?;
     Ok(page.map(NotificationView::from))
 }
 
 pub(crate) async fn unread(ctx: AppCtx, Path(user): Path<String>) -> Result<Json<Value>, AppErr> {
-    let unread = ctx.notifications(&account(&user)).unread_count().await?;
+    let unread = ctx.notifications(account(&user)).unread_count().await?;
     Ok(Json(json!({ "unread": unread })))
 }
 
 pub(crate) async fn read_all(ctx: AppCtx, Path(user): Path<String>) -> Result<Json<Value>, AppErr> {
-    let marked = ctx.notifications(&account(&user)).mark_all_read().await?;
+    let marked = ctx.notifications(account(&user)).mark_all_read().await?;
     Ok(Json(json!({ "marked": marked })))
 }
 
@@ -105,7 +105,7 @@ pub(crate) async fn socket(mut socket: Ws) -> Result<(), AppErr> {
         return Ok(());
     };
     let join: Join = first.json()?;
-    socket.bind(Uid::of(&guard(), &join.user))?;
+    socket.bind(account(&join.user))?;
     while socket.recv().await?.is_some() {}
     Ok(())
 }
@@ -152,7 +152,9 @@ async fn main() -> kxed::Result<()> {
 
 `NotifyStore::migrations()` comes first in `Migrator`, and the business table migrations follow it. Add `billing.sqlite` in the working directory and its `-wal` and `-shm` files to `.gitignore`.
 
-This page has no authentication, so the guard of recipients and connections is a name the application picks itself, `user`, given in one place by `guard()`. An application with [authentication](13-auth.md) does not write this function: a handler takes the recipient from the signed-in identity (`Recipient::user(&identity)`), and a Task, Cron or command that only has an account id writes `Recipient::user_of(&ctx.default_guard()?, id)`, which reads `auth.default_guard` (`user` by default); when the application changes its default guard, inbox entries and connection uids follow together. Recipients other than users (teams, stores) need no guard; write `Recipient::of(kind, id)`, see [channels and transactions](#channels-and-transactions) below.
+This page has no authentication, so the guard of recipients and connections is a name the application picks itself, `user`, given in one place by `guard()`. An application with [authentication](13-auth.md) does not write this function: a handler takes the recipient as the signed-in identity's uid (`identity.uid()`), and a Task, Cron or command that only has an account id writes `Uid::of(&ctx.default_guard()?, id)`, which reads `auth.default_guard` (`user` by default); when the application changes its default guard, inbox entries and connection uids follow together.
+
+The same uid value goes directly to `ctx.notify`, `ctx.push` and, for Livecell pages, `ctx.livecell()?.notify`; `Recipient::user_of(&guard, id)` takes its arguments in the same order as `Uid::of` and gives the same recipient. Recipients other than users (teams, stores) need no guard; write `Recipient::of(kind, id)`, see [channels and transactions](#channels-and-transactions) below.
 
 ## Verification
 
@@ -196,7 +198,7 @@ kxed = { git = "https://github.com/StringKe/kxed.git", features = ["testing"] }
 Create `src/tests.rs`:
 
 ```rust
-use kxed::plugins::notify::Recipient;
+use kxed::net::Uid;
 use kxed::prelude::*;
 use kxed::testing::TestApp;
 
@@ -207,7 +209,7 @@ async fn paying_an_invoice_leaves_one_unread_notification() {
     let app = TestApp::start(crate::app().config(config)).await.unwrap();
     app.post("/users/carol/invoices/7/pay").await.assert_status(201);
     app.get("/users/carol/notifications/unread").await.assert_status(200).assert_json_path("/unread", 1);
-    let carol = Recipient::user_of(&crate::inbox::guard(), "carol");
+    let carol = Uid::of(&crate::inbox::guard(), "carol");
     assert_eq!(app.notifications(&carol).unread_count().await.unwrap(), 1);
     app.shutdown().await.unwrap();
 }
@@ -264,7 +266,7 @@ Then run `cargo test`. Online push goes through the relay, and with no connectio
 | `via()` returning `['database', 'broadcast']` | `via` returning `Channels::new().database().push()` |
 | `toArray()`, `toBroadcast()` | `to_database`; override `to_push` when the online push body differs |
 | `toMail()` | This plugin has no mail channel: the application sends mail from a `#[on(E, durable)]` subscriber or a Task; see the transactional mail row in [SPEC capability boundaries](../../SPEC.md#11-能力边界) and [sending transactional mail in Tasks](04-tasks.md#sending-transactional-mail) |
-| `$user->notify(new InvoicePaid($invoice))` | `ctx.notify(&Recipient::user(&identity), InvoicePaid { .. }).await?`; with only an account id, `Recipient::user_of(&ctx.default_guard()?, id)` |
+| `$user->notify(new InvoicePaid($invoice))` | `ctx.notify(identity.uid(), InvoicePaid { .. }).await?`; with only an account id, `Uid::of(&ctx.default_guard()?, id)` |
 | `Notification::fake()`, `assertSentTo` | Send as usual inside `TestApp`, then assert on the inbox with `app.notifications(&to)`; see [automated tests](#automated-tests) above |
 | `afterCommit()` | `.within(&transaction)`: commits or rolls back with the business transaction |
 | `$user->unreadNotifications`, `markAsRead()` | `ctx.notifications(&to).unread().page(&query)`, `mark_read(id)`, `mark_all_read()` |
@@ -275,13 +277,13 @@ Then run `cargo test`. Online push goes through the relay, and with no connectio
 
 `via` decides which channels a notification takes. `database()` is the inbox: it is written in the same transaction as the business write in `pay`, so a rollback leaves neither an inbox entry nor a push. `push()` is online push: the notification goes into an outbox first, and after commit a background relay pushes it to every connection the recipient has at that moment; offline recipients get no replay. Pick both channels for notifications the user must see.
 
-Without `.within`, `ctx.notify(..).await?` opens and commits its own transaction. `Recipient::of("team", id)` names a recipient other than a user; it can only receive inbox entries, and choosing `push` returns 400. User recipients are built only with `Recipient::user` or `user_of`; hand-writing the user kind as in `Recipient::of("user", id)` returns 400.
+Without `.within`, `ctx.notify(..).await?` opens and commits its own transaction. `Recipient::of("team", id)` names a recipient other than a user; it can only receive inbox entries, and choosing `push` returns 400. User recipients come only from a uid that carries a guard (pass the `Uid` directly, or use `Recipient::user` or `user_of`); hand-writing the user kind as in `Recipient::of("user", id)` and a bare uid without a guard both return 400.
 
 ## Read the inbox
 
 Every operation on `ctx.notifications(&to)` carries the recipient condition, so alice's handle can neither read nor change bob's notifications. `page` pages newest first; its argument is `CursorQuery` (`?after=<cursor>&limit=20`) and it returns `{data, meta, links}`. `mark_read(id)` and `delete(id)` return `false` for ids that do not belong to the recipient.
 
-For the demo this page puts the user in the path, so anyone can read anyone's inbox. A real application takes the recipient only from the authenticated identity: `Recipient::user(&ctx.require_identity().await?)`, and the WebSocket writes `socket.bind(socket.require_identity().await?.uid())?`; see [authentication](13-auth.md). Recipients and connections are both keyed by `<guard>:<subject>`, so the same subject under two guards never receives the other's notifications.
+For the demo this page puts the user in the path, so anyone can read anyone's inbox. A real application takes the recipient only from the authenticated identity: `ctx.require_identity().await?.uid()`, and the WebSocket writes `socket.bind(socket.require_identity().await?.uid())?`; see [authentication](13-auth.md). Recipients and connections are both keyed by `<guard>:<subject>`, so the same subject under two guards never receives the other's notifications.
 
 ## The client
 

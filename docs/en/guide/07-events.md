@@ -192,7 +192,7 @@ All three send an `#[event]` type and are written the same way, `.await?`, deliv
 | `ctx.push(uid, event)` | every WebSocket connection bound to the uid | `Result<bool, PushError>`; `Ok(false)` means the user is offline right now |
 | `ctx.broadcast(topic, event)` | every WebSocket connection that joined the topic, without waiting for acknowledgement | `Result<(), BroadcastError>` |
 
-All three errors become `AppErr` through `?`. A Livecell page's `runtime.push(topic, effect)` delivers to pages by topic, which matches `broadcast` here, not the per-uid `push`. The outcomes of push and broadcast are in [WebSocket](03-websocket.md).
+All three errors become `AppErr` through `?`. To deliver to Livecell pages, write `ctx.livecell()?.broadcast(topic, effect)`, which addresses by topic like `broadcast` here; delivering to a signed-in user's pages is `ctx.livecell()?.notify(uid, notice)`. The outcomes of push and broadcast are in [WebSocket](03-websocket.md).
 
 ## Durable subscriptions
 

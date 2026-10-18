@@ -24,8 +24,7 @@
 //!
 //! async fn paid(ctx: AppCtx) -> Result<(), AppErr> {
 //!     let me = ctx.require_identity().await?;
-//!     ctx.notify(&Recipient::user(&me), InvoicePaid { invoice: 7 })
-//!         .await?;
+//!     ctx.notify(me.uid(), InvoicePaid { invoice: 7 }).await?;
 //!     Ok(())
 //! }
 //! ```

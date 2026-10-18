@@ -135,7 +135,7 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 | Panel::dashboard、DashboardContract、DashboardWidget | Fly 仪表盘页的契约：`DashboardContract` 给页面名字与卡片清单，经 `Panel::dashboard` 注册成 Panel 导航里的一页，卡片的数据类型、取数结论与刷新动作这些配套类型的清单在 FLY 的仪表盘一节；每块卡片实现 `DashboardWidget`，`load` 按可信 viewer 取数，`widget` 用取到的数据同步组装 SDUI widget，取数结论按卡片显示为就绪、暂无数据、读取失败、无权、不存在或过期。SDUI 的 `Dashboard` 是不取数的页面骨架，两者不是同一个类型 | [FLY 的仪表盘](FLY.md#仪表盘) |
 | DataScope | Fly SeaORM 数据服务的租户与归属条件：`scope_resolver(Viewer)` 每次操作返回一份，`DataScope::tenant(column, value)` 把条件加进查询、总数、更新与删除并固定新建记录的归属值，共享数据显式写 `DataScope::global()`。与 kxed 后端的 `#[tenant]` 是两套写法，见[多义词](#tenant) | [FLY 的可选 SeaORM 数据服务](FLY.md#可选-seaorm-数据服务) |
 | find_member_tenant、find_tenant（成员租户与租户） | 两个名字两种安全语义：`AccountService::find_member_tenant(viewer, tenant)` 核对成员资格，viewer 不是成员时为 `None`，切换确认页、账户页与顶栏资料据此只读一两个租户；`AccountAdmin::find_tenant(id)`、`FlyAdmin::find_tenant(id)` 与 `SeaOrmAccountService::find_tenant(id)` 是管理面的按 id 读取，只看租户是否存在，不能代替成员核对。带 viewer 的方法核对成员资格，管理面方法只按 id 读 | [FLY 的账户与会话](FLY.md#账户与会话) |
-| Livecell、runtime_error_of | `ctx.livecell()?` 返回的句柄 `Livecell`，解引用到本进程的 `LivecellRuntime`；它的 `notify(uid, notice)` 是 kxed 应用在事件之外给登录用户弹即时通知的写法，`notice` 是 `(level, message)` 或 SDUI 的 `&Notification`，写进该用户的全部会话、不落库，错误已是 `AppErr`；不经 kxed 宿主时用 engine 的 `LivecellRuntime::notify_viewer(&viewer, notice)`。其余 runtime 方法返回 `RuntimeError`，`runtime_error_of` 按 Livecell 响应的状态码与失败分类转成 `AppErr` | [LIVECELL 的事件之外通知用户](LIVECELL.md#事件之外通知用户) |
+| Livecell、runtime_error_of | `ctx.livecell()?` 返回的句柄 `Livecell`，只有 `notify(uid, notice)`、`broadcast(topic, effect)`、`broadcast_all(effect)`、`publish(topic, name, payload)` 与 `language(locale)`，错误已是 `AppErr`，寻址与 `ctx.push`、`ctx.broadcast` 一致，不解引用到 `LivecellRuntime`。`notify` 是 kxed 应用在事件之外给登录用户弹即时通知的写法，`notice` 是 `(level, message)` 或 SDUI 的 `&Notification`，写进该用户的全部会话、不落库；不经 kxed 宿主时用 engine 的 `LivecellRuntime::notify_viewer(&viewer, notice)`。组件与 plugin 直接调的 runtime 方法返回 `RuntimeError`，`runtime_error_of` 按 Livecell 响应的状态码与失败分类转成 `AppErr` | [LIVECELL 的事件之外通知用户](LIVECELL.md#事件之外通知用户) |
 | LivecellAppCtx、AppCtxLivecell | 方向相反、名字只差语序的两个类型。`AppCtxLivecell` 是 ctx 扩展 trait，任何带 `AppCtx` 的上下文写 `ctx.livecell()?` 取上一条的 `Livecell` 句柄；`LivecellAppCtx` 是页面一侧取 `AppCtx` 的槽位：页面组件与 Resource service 在 `App::run` 之前构造、还拿不到 `AppCtx`，构造时持有 `LivecellPlugin::app_ctx()` 发放的这个句柄，start 之后经 `call(\|app\| ..)` 调用 Task、Event 与 Resident，失败在 `event` 里 `?` 成 `LiveError`，在 Resource service 里 `?` 成 `ResourceError`；它还提供 Livecell 页面的对象级授权 `authorize(viewer, ..)`、`can` 与 `record_access` | [LIVECELL 的页面动作调用 kxed 能力](LIVECELL.md#页面动作调用-kxed-能力)、[事件之外通知用户](LIVECELL.md#事件之外通知用户) |
 | LiveError | Livecell 组件错误类型，kind 为 `Invalid`、`Forbidden`、`NotFound`、`Conflict`、`Unconfirmed`、`Unavailable`、`Internal`，决定 wire code、HTTP 状态码与日志级别 | [LIVECELL 第 5 节](LIVECELL.md#组件错误) |
 | LiveTest | Livecell 的组件测试驱动：`runtime.test(path, viewer).await` mount 一张页面，经浏览器同一条 `$batch` 命令路径 `set` 字段、`call` 动作，再用 `assert_see`、`assert_redirect`、`assert_has_errors`、`assert_dispatched` 断言，对应 Livewire 的 `Livewire::test(..)`；只比较文本与 Effect，不做 DOM 选择器 | [LIVECELL 的组件测试驱动](LIVECELL.md#组件测试驱动) |
@@ -389,7 +389,7 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 
 ### push、broadcast 与 notify
 
-这六种写法都能把消息送到用户的连接上，按「送给谁」与「离线时要不要保留」选；前四种面向 WebSocket 连接与通知，后两种是 Livecell runtime 面向页面的同名方法。
+这六种写法都能把消息送到用户的连接上，按「送给谁」与「离线时要不要保留」选；前三种面向 WebSocket 连接与站内信，后三种是 `ctx.livecell()?` 句柄面向 Livecell 页面的方法。
 
 | 写法 | 送给谁 | 离线时 | 用于 |
 | --- | --- | --- | --- |
@@ -397,9 +397,9 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 | `ctx.broadcast(topic, event)` | 加入这个 topic 的全部连接，尽力投递、不保证顺序 | 不保留 | 房间、看板这类群发 |
 | `ctx.notify(&to, notification)` | 一个收件人，按 `Notification::via` 走站内信、在线推送或两者 | 站内信落库保留，在线推送经 outbox 重试 | 用户回来后还要能看到的通知，例如订单状态变化 |
 | `ctx.livecell()?.notify(uid, (level, message))` | 这个登录用户此刻打开的全部 Livecell 页面 | 不保留 | Livecell 或 Fly 页面上的即时提示，例如后台导出完成 |
-| `ctx.livecell()?.push(topic, effect)` | 订阅这个 topic 的全部 Livecell 页面；第一个参数是 topic，不是 uid | 不保留 | 页面上的群发更新，对应上面的 `ctx.broadcast` |
-| `ctx.livecell()?.broadcast(effect)` | 本集群此刻打开的全部 Livecell 页面，不按 topic 也不按用户筛选 | 不保留 | 全站公告这类面向所有页面的提示 |
+| `ctx.livecell()?.broadcast(topic, effect)` | 订阅这个 topic 的全部 Livecell 页面 | 不保留 | 页面上的群发更新，与上面的 `ctx.broadcast` 同样按 topic 寻址 |
+| `ctx.livecell()?.broadcast_all(effect)` | 本集群此刻打开的全部 Livecell 页面，不按 topic 也不按用户筛选 | 不保留 | 全站公告这类面向所有页面的提示 |
 
-Livecell runtime 的 `push` 与 `broadcast` 和上面的同名 ctx 方法寻址方式错开：`ctx.push` 按 uid，`runtime.push` 按 topic；`ctx.broadcast` 按 topic，`runtime.broadcast` 不带目标。把 uid 当作 topic 传给 `runtime.push` 时消息投给 0 个页面，不报错。
+按用户寻址的写法都收登录用户的 `Uid`（`identity.uid()` 或 `Uid::of(&guard, subject)`），同一个值直接交给 `ctx.push`、`ctx.notify` 与 `ctx.livecell()?.notify`；`Recipient::user_of(&guard, subject)` 与 `Uid::of` 参数顺序相同，得到同一个收件人。句柄不解引用到 `LivecellRuntime`，runtime 自己的 `push(topic, effect)` 与 `broadcast(effect)` 只给组件与 plugin 用。
 
-push 与 broadcast 的合同见 [SPEC 第 8 节](SPEC.md#8-presencepush-和-broadcast)，notify 见 [通知教程](guide/17-notifications.md)，Livecell 会话通知与 runtime 的 `push`、`broadcast` 见 [LIVECELL 第 10 节](LIVECELL.md#10-通知和-realtime)。
+push 与 broadcast 的合同见 [SPEC 第 8 节](SPEC.md#8-presencepush-和-broadcast)，notify 见 [通知教程](guide/17-notifications.md)，Livecell 句柄的投递见 [LIVECELL 的在 handler 与 Task 里投递](LIVECELL.md#在-handler-与-task-里投递)。

@@ -195,7 +195,7 @@ async fn invalid_notifications_are_rejected_before_anything_is_stored() {
     let unnamed = ctx.notify(&to, Unnamed).await.unwrap_err();
     assert!(unnamed.to_string().contains("name"), "{unnamed}");
     let nobody = ctx
-        .notify(&Recipient::of("team", ""), Paid::database(1))
+        .notify(Recipient::of("team", ""), Paid::database(1))
         .await;
     assert!(matches!(nobody, Err(NotifyError::InvalidRequest(_))));
     assert!(bodies(&ctx, &to).await.is_empty());

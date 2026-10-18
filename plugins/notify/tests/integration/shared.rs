@@ -150,7 +150,7 @@ async fn shared_database_contract() {
     );
     let again = store.update_legacy_recipients(&guard, 10).await;
     assert_eq!(again, RecipientUpdate::default());
-    let inbox = running.app().notifications(&user("42"));
+    let inbox = running.app().notifications(user("42"));
     assert_eq!(inbox.unread_count().await.unwrap(), 1);
     drop((store, connection));
     running.shutdown().await.unwrap();

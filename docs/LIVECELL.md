@@ -1007,13 +1007,27 @@ topic 消息转换为核心可消费的结果：
 
 N>1 时 `publish` 在本机分发之后，经 relay tell 把消息本身发给其余存活节点，接收节点调 `LivecellRuntime::publish_relayed` 只在本机分发、不再扇出，渲染始终发生在持有 page 的节点上，同一份按某个 viewer 渲染的 HTML 不会离开本机。发送与投递计入 `kxed_livecell_relay_total{target="topic"}`；tell 尽力而为，丢失的消息不补发；新旧节点混跑时旧节点按畸形帧丢弃这类 relay。
 
-`#[on]` 订阅把业务 Event 变成页面刷新时，经 `ctx.livecell()?` 取 runtime 再 `publish`：默认订阅只在一个进程执行，集群扇出把消息带到其余节点。
+`#[on]` 订阅把业务 Event 变成页面刷新时写 `ctx.livecell()?.publish(topic, name, payload).await?`：默认订阅只在一个进程执行，集群扇出把消息带到其余节点。
 
 在 N>1 集群下，`push`、`broadcast` 与 `notify` 经 Fabric relay tell 扇出到全部存活节点并在各节点本地内存遍历投递；`notification_action` 按 session token 的 pinned tag 单跳 `ask` 归属节点，不广播，session 判 Gone/Unsettled 时直接返回 `SessionNotFound`。
 
+### 在 handler 与 Task 里投递
+
+handler、Task、`#[on]` 订阅与命令里的 `ctx.livecell()?` 返回句柄 `Livecell`，只有下表的方法，错误都已是 `AppErr`，直接 `?`。按用户投递收 `Uid`、按 topic 投递收 topic，与 `ctx.push(uid, event)`、`ctx.broadcast(topic, event)` 的寻址一致，把 uid 当 topic 传错时编译不过，不会投给 0 个页面。句柄不解引用到 `LivecellRuntime`；组件与 plugin 要用返回 `RuntimeError` 的完整面（`realtime`、`notification_action`、`notify_viewer`）时取 `ctx.require_state::<LivecellRuntime>()?`，错误写 `.map_err(runtime_error_of)?`。
+
+| 句柄方法 | 投给 | 对应的 runtime 方法 |
+| --- | --- | --- |
+| `notify(uid, notice)` | 这个登录用户的全部会话，见[事件之外通知用户](#事件之外通知用户) | `notify_viewer(&viewer, notice)` |
+| `broadcast(topic, effect)` | 订阅这个 topic 的全部 page | `push(topic, effect)` |
+| `broadcast_all(effect)` | 本集群此刻打开的全部 page，不按 topic 也不按用户筛选 | `broadcast(effect)` |
+| `publish(topic, name, payload)` | 订阅这个 topic 的每个 page 执行 `info` 后重渲染 | `publish(topic, name, payload)` |
+| `language(locale)` | 不投递，返回页面之外的界面语言，见[页面之外的界面语言](#页面之外的界面语言) | `language(locale)` |
+
+返回值都只数本进程，N>1 时其余节点各自投递、不计入。按用户投递 effect 的 `push` 不在句柄上：engine 只按 topic 或全部 page 扇出 effect，给一个用户的页面推更新时让页面订阅该用户的 topic 再 `broadcast`。
+
 ### 事件之外通知用户
 
-事件里写 `ctx.notify(level, message)`，SDUI 富通知写 `notification.send(ctx)`，通知随本次响应投递到当前会话。事件之外给用户弹通知只有一种写法：handler、Task、`#[on]` 订阅与命令里写 `ctx.livecell()?.notify(to, notice).await?`，`to` 是收件人的 `Uid`，`notice` 是 `(level, message)` 或 SDUI 的 `&Notification`（两者都转成 `LiveNotice`）。`ctx.livecell()?` 返回 `Livecell`，它解引用到 `LivecellRuntime`，`notify` 的错误已经是 `AppErr`，直接 `?`。同名的 `ctx.notify(..)` 在组件事件里是这里的会话通知，在 handler 里是 notify plugin 的站内信，几个 `notify` 的区别见 [GLOSSARY 的 notify 多义词](GLOSSARY.md#notify)。
+事件里写 `ctx.notify(level, message)`，SDUI 富通知写 `notification.send(ctx)`，通知随本次响应投递到当前会话。事件之外给用户弹通知只有一种写法：handler、Task、`#[on]` 订阅与命令里写 `ctx.livecell()?.notify(to, notice).await?`，`to` 是收件人的 `Uid`，`notice` 是 `(level, message)` 或 SDUI 的 `&Notification`（两者都转成 `LiveNotice`）。`notify` 的错误已经是 `AppErr`，直接 `?`。同一个 `Uid` 值也直接交给 notify plugin 的站内信 `ctx.notify(&to, n)`，两处不必各拼一个收件人。同名的 `ctx.notify(..)` 在组件事件里是这里的会话通知，在 handler 里是 notify plugin 的站内信，几个 `notify` 的区别见 [GLOSSARY 的 notify 多义词](GLOSSARY.md#notify)。
 
 <!-- 不编译：三行取自 handler 与 Task 的方法体，完整可运行的写法在 crates/kxed/tests/integration/livecell_notify.rs 与 examples/livecell-cluster -->
 ```rust,ignore
@@ -1027,7 +1041,7 @@ ctx.livecell()?.notify(identity.uid(), &Notification::success("Export ready").bo
 
 | 规则 | 行为 |
 | --- | --- |
-| 收件人 | 与 `to` 同一 guard、同一 subject 的每个会话，tenant 与认证会话不参与匹配；会话表按 guard 与 subject 建索引，只取该用户的会话。`to` 是不带 guard 的裸连接 uid 时与 `push` 一样按无人在线返回 0，并写一条 warn |
+| 收件人 | 与 `to` 同一 guard、同一 subject 的每个会话，tenant 与认证会话不参与匹配；会话表按 guard 与 subject 建索引，只取该用户的会话。`to` 是不带 guard 的裸连接 uid 时与 `ctx.push` 一样按无人在线返回 0，并写 warn；warn 按进程级窗口合并，批量任务里重复的误用不会逐条写日志 |
 | 返回值 | 本进程写入的会话数；N>1 时其余节点各自写入，不计入 |
 | 渲染 | 每个会话的在线 page 各按自己的语言渲染，写法同事件里的 `notify` |
 | 持久化 | 不落库，会话不在线时收不到；用户回来还要看到的通知用 notify plugin 的站内信 |
@@ -1041,7 +1055,9 @@ N>1 时 `notify` 先写本机持有的会话，再经 relay tell 把收件人与
 
 ### 运行期错误转成 AppErr 与 LiveError
 
-`runtime_error_of`（facade 路径 `kxed::plugins::livecell::runtime_error_of`）把 `RuntimeError` 映射成 `AppErr`，状态码与浏览器拿到的 Livecell 响应相同，文案按同一规则脱敏。`OutcomeUnknown`、`Interrupted`、`UploadRaced` 与组件的 `Unconfirmed` 是 409、分类 `Indeterminate`；`Busy`、`Addressing` 这类暂时状态是 503、分类 `NotExecuted`，并带 `Retry-After`；`PageNotFound`、`SessionNotFound` 与 `NotificationNotFound` 是 404、分类 `Settled`，确知没有执行；没装上传 handler 的 `UploadUnavailable` 是部署缺陷，500、分类 `Settled`，不带 `Retry-After`；组件错误带它的 `component_*` code。`Livecell::notify` 已经用它，`publish`、`push` 与 `notification_action` 返回 `RuntimeError`，在返回 `AppErr` 的上下文里写 `.map_err(runtime_error_of)?`。`RuntimeError` 是 `#[non_exhaustive]`，按变体 `match` 时要带通配臂。组件里 `RuntimeError` 直接 `?` 成 `LiveError`：组件错误原样返回，结局未知是 `Unconfirmed`，暂时状态是 `Unavailable`，其余是内部错误。
+`runtime_error_of`（facade 路径 `kxed::plugins::livecell::runtime_error_of`）把 `RuntimeError` 映射成 `AppErr`，状态码与浏览器拿到的 Livecell 响应相同，文案按同一规则脱敏。`OutcomeUnknown`、`Interrupted`、`UploadRaced` 与组件的 `Unconfirmed` 是 409、分类 `Indeterminate`；`Busy`、`Addressing` 这类暂时状态是 503、分类 `NotExecuted`，并带 `Retry-After`；`PageNotFound`、`SessionNotFound` 与 `NotificationNotFound` 是 404、分类 `Settled`，确知没有执行；没装上传 handler 的 `UploadUnavailable` 是部署缺陷，500、分类 `Settled`，不带 `Retry-After`；组件错误带它的 `component_*` code。
+
+`ctx.livecell()?` 句柄的方法已经用它；直接调 `LivecellRuntime` 的 `publish`、`push`、`realtime` 与 `notification_action` 返回 `RuntimeError`，在返回 `AppErr` 的上下文里写 `.map_err(runtime_error_of)?`。`RuntimeError` 是 `#[non_exhaustive]`，按变体 `match` 时要带通配臂。组件里 `RuntimeError` 直接 `?` 成 `LiveError`：组件错误原样返回，结局未知是 `Unconfirmed`，暂时状态是 `Unavailable`，其余是内部错误。
 
 ### 通知动作的转交
 
@@ -1072,7 +1088,7 @@ Livecell 只在取 `AppCtx` 这一步与其他上下文不同，取到之后能�
 
 闭包拿到的 `AppCtx` 与后台任务用的一样：没有 request scope，`identity()` 为 `None`，当前用户以 `EventCtx::viewer()` 为准，需要时写进 Task 输入或 Event 字段。引入 `kxed::prelude::*` 后，页面动作可以 `submit` Task、`emit` Event、取 `ResidentRef` 调用 Resident、按 `Uid` push，也可以用 `state::<T>()`、`require_state::<T>()` 读 `App::provide` 与 `App::provide_with` 放入的业务 state，用 `config::<T>()` 读配置 section。
 
-耗时工作提交成 Task 后立即返回，不要在 `event` 里等 `TaskHandle::output`；完成后的回推用 `LivecellRuntime::realtime`，或在 Task 里写 `ctx.livecell()?.notify(Uid::of(&ctx.default_guard()?, &self.user), (level, message)).await?`，写法见[事件之外通知用户](#事件之外通知用户)。N>1 时 Task 可能在任一进程执行，handler 读写的数据必须在共享存储里，`App::provide` 的进程内 state 只对本进程可见。
+耗时工作提交成 Task 后立即返回，不要在 `event` 里等 `TaskHandle::output`；完成后的回推在 Task 里写 `ctx.livecell()?.publish(topic, name, payload).await?` 让订阅页按自己的状态重渲染，或写 `ctx.livecell()?.notify(Uid::of(&ctx.default_guard()?, &self.user), (level, message)).await?`，写法见[事件之外通知用户](#事件之外通知用户)。N>1 时 Task 可能在任一进程执行，handler 读写的数据必须在共享存储里，`App::provide` 的进程内 state 只对本进程可见。
 
 可运行的写法在 `examples/livecell-foundation`：自有组件 `PageB`（`src/pages/mod.rs`）的 `export` 事件写 `self.app.call(|app| async move { app.submit(ExportNotes).await }).await?`，失败经 `?` 转成 `LiveError`；Resource service 方法 `Notes::export`（`src/notes/export.rs`）返回 `Result<_, ResourceError>`，写 `Ok(self.app.call(..).await?)`。两处提交同一个 `ExportNotes` Task，Task 写回一条导出便签。
 

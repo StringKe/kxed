@@ -192,7 +192,7 @@ Event 的名字同时是跨进程身份和 WebSocket 信封里的 `kind`，本�
 | `ctx.push(uid, event)` | 这个 uid 绑定的全部 WebSocket 连接 | `Result<bool, PushError>`，`Ok(false)` 是对方此刻离线 |
 | `ctx.broadcast(topic, event)` | 加入这个 topic 的全部 WebSocket 连接，不等确认 | `Result<(), BroadcastError>` |
 
-三者的错误经 `?` 都转成 `AppErr`。Livecell 页面的 `runtime.push(topic, effect)` 按 topic 投给页面，对应这里的 `broadcast`，不是按 uid 的 `push`。push 与 broadcast 的结局见 [WebSocket](03-websocket.md)。
+三者的错误经 `?` 都转成 `AppErr`。投给 Livecell 页面写 `ctx.livecell()?.broadcast(topic, effect)`，与这里的 `broadcast` 同样按 topic 寻址；按登录用户投给页面的是 `ctx.livecell()?.notify(uid, notice)`。push 与 broadcast 的结局见 [WebSocket](03-websocket.md)。
 
 ## durable 订阅
 

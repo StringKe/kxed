@@ -4,14 +4,14 @@ use kxed::axum::http::{header::AUTHORIZATION, HeaderMap};
 use kxed::http::Router;
 use kxed::identity::GuardName;
 use kxed::net::Uid;
-use kxed::plugins::livecell::{runtime_error_of, Effect};
+use kxed::plugins::livecell::Effect;
 use kxed::prelude::*;
 use kxed::serde_json;
 use subtle::ConstantTimeEq;
 
 type Triggered = Result<(StatusCode, String), AppErr>;
 
-/// 只供 cluster smoke 证明 push、publish 与会话通知从非 owner 进程到达另一进程的页面；每次调用都触发全集群 relay，
+/// 只供 cluster smoke 证明 broadcast、publish 与会话通知从非 owner 进程到达另一进程的页面；每次调用都触发全集群 relay，
 /// 所以没有设置 token 时回 404，且只接受带 Bearer token 的 POST，跨站 GET 无法触发。
 pub fn install(router: &mut Router) {
     router
@@ -33,7 +33,7 @@ fn refuse(ctx: &AppCtx, headers: &HeaderMap) -> Result<Option<(StatusCode, Strin
     Ok((!authorized).then(|| (StatusCode::UNAUTHORIZED, "unauthorized\n".to_string())))
 }
 
-/// 失败按 `runtime_error_of` 给出与浏览器同一状态码：满载与归址不可用是带 `Retry-After` 的 503，smoke 照样判非 200。
+/// 句柄的失败与浏览器同一状态码：满载与归址不可用是带 `Retry-After` 的 503，smoke 照样判非 200。
 async fn broadcast(ctx: AppCtx, headers: HeaderMap) -> Triggered {
     if let Some(refused) = refuse(&ctx, &headers)? {
         return Ok(refused);
@@ -44,13 +44,12 @@ async fn broadcast(ctx: AppCtx, headers: HeaderMap) -> Triggered {
     };
     let local = ctx
         .livecell()?
-        .push("cluster:broadcast", effect)
-        .await
-        .map_err(runtime_error_of)?;
+        .broadcast("cluster:broadcast", effect)
+        .await?;
     Ok((StatusCode::OK, format!("pushed to {local} local pages\n")))
 }
 
-/// 与 push 不同，publish 不带渲染结果：订阅页在各自的进程上执行 `info` 后按自己的状态重渲染。
+/// 与 broadcast 不同，publish 不带渲染结果：订阅页在各自的进程上执行 `info` 后按自己的状态重渲染。
 async fn publish(ctx: AppCtx, headers: HeaderMap) -> Triggered {
     if let Some(refused) = refuse(&ctx, &headers)? {
         return Ok(refused);
@@ -58,8 +57,7 @@ async fn publish(ctx: AppCtx, headers: HeaderMap) -> Triggered {
     let local = ctx
         .livecell()?
         .publish(ANNOUNCEMENTS, "announce", "cluster-publish-smoke")
-        .await
-        .map_err(runtime_error_of)?;
+        .await?;
     Ok((
         StatusCode::OK,
         format!("published to {local} local pages\n"),

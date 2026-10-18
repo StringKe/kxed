@@ -1,5 +1,5 @@
 //! `RuntimeError` 到 `AppErr` 的公开映射。两个类型分属 engine 与 kxed-core，孤儿规则不允许写成 `From`，
-//! handler、Task 与命令经 `ctx.livecell()?.notify(..)` 直接拿到 `AppErr`，其余调用写 `.map_err(runtime_error_of)?`。
+//! handler、Task 与命令经 `ctx.livecell()?` 句柄直接拿到 `AppErr`，直接调 `LivecellRuntime` 时写 `.map_err(runtime_error_of)?`。
 
 use super::{runtime_app_error, runtime_live_error, runtime_retryable};
 use kxed_core::{AppErr, CallFailure, FailureClass};
