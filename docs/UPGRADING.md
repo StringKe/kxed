@@ -10840,7 +10840,7 @@ rg -n 'kxed_notify_outbox_pending_rows' -g '*.yaml' -g '*.yml' -g '*.json' -g '*
 
 ## livecell-recipient-notify
 
-引入提交：`75c05849`（2026-10-18）、`f06215dc`（2026-10-18）、Unreleased
+引入提交：`75c05849`（2026-10-18）、`f06215dc`（2026-10-18）、`ccacaaa5`（2026-10-18）
 
 事件之外的会话通知原来按浏览器的 session token 寻址：handler、Task 与订阅都拿不到 token，N>1 下会话在别的进程时要从 state 里取 `LivecellFanout` 转交，`RuntimeError` 也不能在返回 `AppErr` 的上下文里 `?`。现在只有一种写法：`ctx.livecell()?.notify(uid, notice).await?`，收件人是登录用户的 `Uid`，通知写进该用户在全集群的全部会话，`notice` 是 `(level, message)` 或 SDUI 的 `&Notification`，错误已是 `AppErr`。
 
@@ -10877,7 +10877,7 @@ ctx.livecell()?.notify(Uid::of(&ctx.default_guard()?, &user), &Notification::suc
 
 ## livecell-runtime-error-class
 
-引入提交：Unreleased
+引入提交：`ccacaaa5`（2026-10-18）
 
 `runtime_error_of` 原来把会话不存在的 `SessionNotFound` 映射为 500、分类 `Indeterminate`，调用方会去核对一件确知没有发生的事；没装上传 handler 的 `UploadUnavailable` 是 503，调用方按暂时状态退避重试，它却永远不会好转。`RuntimeError` 也没有 `#[non_exhaustive]`，engine 新增变体会让下游的穷尽 `match` 编译失败。分类规则见 [LIVECELL 的运行期错误](LIVECELL.md#运行期错误转成-apperr-与-liveerror)。
 
@@ -10971,7 +10971,7 @@ let pin = PinInput::make("code").cell_label(|index, length| format!("Digit {inde
 
 ## resident-deactivate-panic-total
 
-引入提交：Unreleased
+引入提交：`c50a6eb3`（2026-10-18）
 
 `ResidentMetricsSnapshot::deactivate_panic` 读的是不带标签的计数器 `kxed_resident_deactivate_panic_total`，同一快照里的 `deactivate_force_total` 与 `tick_error_total` 都保留了 `_total`，只有这个字段漏掉，按字段名到 Prometheus 里找不到同名指标。现在字段改名 `deactivate_panic_total`，取值不变。规则见 [NAMING 第 7 节](NAMING.md#7-指标告警日志与-span)。
 
@@ -10997,7 +10997,7 @@ let panicked = residents.metrics_snapshot().deactivate_panic_total;
 
 ## sdui-summarize-with
 
-引入提交：Unreleased
+引入提交：`c50a6eb3`（2026-10-18）
 
 NAMING 第 3 节规定同名操作收闭包的变体写后缀 `_with`（`Select::options` 与 `options_with`），表格列的汇总却是 `summarize()` 加 `summarize_using(..)`，读者按 `_with` 推出的写法编译不过。现在闭包变体改名 `summarize_with`，参数与行为不变。`_using` 只留给没有同名裸操作、整个值由闭包算出的声明（`format_state_using`、`dehydrate_state_using`、`DateColumn::datetime_using`、`TenantSwitcher::url_using`），`code-shape` 拦住同一个 impl 里并存的 `x` 与 `x_using`。规则见 [NAMING 第 3 节](NAMING.md#3-方法与函数)。
 
@@ -11023,7 +11023,7 @@ let total = TextColumn::make("amount").summarize_with(|ctx: &ClosureCtx| format!
 
 ## fly-password-concurrency
 
-引入提交：Unreleased
+引入提交：`025912c5`（2026-10-18）
 
 Fly 参考账户 service 的密码运算并发原来固定为 4，构造与 `with_password_params` 各在 async 线程里同步算一次占位哈希，`with_password_params` 因此返回 `Result`。现在并发缺省取可用核数（至少 1、至多 8），由新增的 `SeaOrmAccountService::with_password_concurrency(n)` 改写；构造与换参数都不做 argon2 运算，用户名不存在时按当前参数把输入哈希一次，与校验一个当前参数的哈希同成本，规则见 [Fly 的账户与会话](FLY.md#账户与会话)。
 
@@ -11050,7 +11050,7 @@ let accounts = SeaOrmAccountService::new(db, key, "acme").await?.with_password_p
 
 ## request-language
 
-引入提交：Unreleased
+引入提交：`025912c5`（2026-10-18）
 
 请求语言原来有两个 handler 参数与两份语言清单：I18nPlugin 的 `RequestLocale` 读 `i18n.supported`（缺省 `[]`，表示 `i18n.dir` 下的全部语言），Livecell 的 `RequestLanguage` 读 `livecell.i18n.supported`（缺省 `["en"]`）；两份配得不一致时，同一个请求在 API 与页面上得到不同语言而不报错。现在只剩一个 handler 参数 `RequestLanguage`（定义在 `kxed-plugin-i18n`，`kxed::plugins::livecell::RequestLanguage` 是同一个类型）与一份清单 `i18n.default_locale`、`i18n.supported`，`I18nPlugin` 与 `LivecellPlugin` 都读它。`RequestLanguage` 带 `t`、`t_with`、`prefer`、`switch_cookie`，并实现 `PageLanguage`；它的目录来自 `LanguageSetup`：注册了 `I18nPlugin` 时是 `i18n.dir` 的目录，只注册 `LivecellPlugin` 时是页面的应用目录。`PageLanguage` 与 `Language` 移到 `kxed-i18n`，原路径照常再导出。规则见 [kxed-plugin-i18n 的配置](../plugins/i18n/README.md#配置)与 [Livecell 页面之外的界面语言](LIVECELL.md#页面之外的界面语言)。
 
@@ -11097,7 +11097,7 @@ supported = ["en", "zh-CN"]
 
 ## fly-two-factor-guard
 
-引入提交：Unreleased
+引入提交：`92993516`（2026-10-18）
 
 Fly 账户的 JSON 两步登录原来只能写 `ctx.two_factor_login()?` 与 `ctx.auth_sessions()?`，两者固定是缺省 guard：账户挂在非缺省 guard 上时，challenge 签在缺省 guard 的用途下，失败计数记在缺省 guard 名下，签出的 token 也属于缺省 guard。现在 auth 的 `AppCtxAuth` 新增 `ctx.two_factor_login_of(guard)` 与 `ctx.totp_setup_of(guard, accounts)`，与 `auth_sessions_of` 成对；`FlyTwoFactor` 记着账户所属的 guard，经 `guard()` 读出。写法见 [Fly 的账户与会话](FLY.md#账户与会话)。
 
@@ -11129,7 +11129,7 @@ let issued = ctx.auth_sessions_of(guard)?.issue_token(principal, LoginOptions::d
 
 ## sdui-overlay-size-attribute
 
-引入提交：Unreleased
+引入提交：`e4f38c28`（2026-10-18）
 
 Modal、Drawer 与 Wizard 原来把档位写在根上的 `data-kxed-size`，它同时是控件档位：sm 或 lg 的 Drawer 里，表格搜索框、筛选与列设置 summary、LightFilter 触发器跟着变高变矮，同一工具条的按钮不变，一行高度不齐。现在容器的档位不传给其中的控件，工具条里的按钮随工具条取档。规则见 [SDUI 的尺寸体系](SDUI.md#尺寸体系)。
 
@@ -11157,7 +11157,7 @@ rg -n 'kxed-(modal|drawer|wizard)\[data-kxed-size' -g '*.css'
 
 ## sdui-hover-tooltips
 
-引入提交：Unreleased
+引入提交：`e4f38c28`（2026-10-18）
 
 组件库的悬停说明原来有两种写法：导航徽章、富文本与 Markdown 工具栏按钮、面包屑省略号写原生 `title`，其他纯图标控件用 SDUI `Tooltip`，外观与延时都不一致；桌面折叠侧栏后条目只剩一列空白。现在这些说明都走 `Tooltip`，折叠侧栏的条目显示图标或标签首字并带名称说明。规则见 [SDUI 的布局与导航](SDUI.md#布局与导航)。
 
