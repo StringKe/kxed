@@ -230,7 +230,9 @@ App::new()
 
 `AnonymousPaths` 是 `AuthPlugin` 在 build 期放进 `AppState` 的登记表：依赖 `AuthCapability` 的 plugin 在自己的 `Plugin::build` 里登记，路径要符合路径规则写法。`register(prefix)` 登记前缀，覆盖自身与段边界下的子路径，与 `auth.anonymous_paths` 同权，只用于整棵子树都公开的挂载点；`register_exact(path)` 只覆盖这一个路径，不含子路径与尾斜杠形式，挂在它之下的应用路由仍按路径规则与 `auth.default_policy` 判定。精确路径是它能有的最长命中，先于全部前缀规则生效。`AuthPlugin::start` 把登记的规则与 `auth.anonymous_paths` 合并后封存，之后再登记返回错误；登记的前缀或精确路径与 `auth.required_paths` 的某一条同名时启动失败，合计仍受 64 条上限约束。`FlyAccountPlugin` 用 `register_exact` 登记它的九个账户路由。
 
-`AnonymousPaths::redirect_guests_to(login, parameter)` 登记登录页，同样只在 `Plugin::build` 里调用：要求身份的路径收到未登录的页面导航（`Accept` 含 `text/html` 的 GET 或 HEAD，不带 bearer token）时，认证层 302 到 `login?<parameter>=<原路径与查询串>`；接口请求、其他方法与带 bearer 的请求仍是 401 `unauthorized`，认证存储不可用仍是 503。一个应用只有一个登录页，第二次登记不同的地址返回错误；登录页本身另用 `register_exact` 登记为匿名。`FlyAccountPlugin` 登记 `{base}/login` 与参数 `return_to`。没有登记时行为不变，不用 Fly 的站点在 anonymous 路径下改挂路由 layer `redirect_guests_to`。
+未登录跳转按 guard 登记登录页，应用写 `AuthPlugin::redirect_guests_to(login)`（`auth.default_guard`）或 `AuthGuard::redirect_guests_to(login)`，在 `Plugin::build` 里挂载登录页的 plugin 写 `AnonymousPaths::register_login_page(guard, login)`（`guard` 为 `None` 时是 `auth.default_guard`），三者同一语义：某个路径的 primary guard 登记了登录页、路径要求身份、请求是未登录的页面导航（`Accept` 含 `text/html` 的 GET 或 HEAD，不带 bearer token）时，认证层 302 到 `login?return_to=<原路径与查询串>`；接口请求、表单提交与带 bearer 的请求（含另一个 guard 的有效 token）仍是 401 `unauthorized`，认证存储不可用仍是 503，primary guard 没有登录页的路径也是 401，不会被送到别的 guard 的登录页。每个 guard 至多一个登录页，第二次登记不同的地址返回错误，`AuthPlugin::start` 之后的登记同样返回错误。登录页自动按精确路径登记为匿名；它与 `auth.required_paths` 的某一条同名时 `config check` 与启动报同一个配置错误，登记给未声明的 guard 时启动失败。`FlyAccountPlugin` 登记账户所属 guard 的 `{base}/login`。
+
+登录 handler 跳回 `return_to` 之前用 `kxed_core::local_return_path`（facade `kxed::http::local_return_path`）校验：只接受以单个 `/` 开头、不含 `\`、`#`、空格与 ASCII 控制字符、不超过 `MAX_RETURN_PATH_BYTES`（2048）字节的本站路径，可带查询串，其余返回 `None`，调用方回落到缺省页。浏览器解析 `Location` 时先删掉 TAB、LF、CR 并把 `\` 当作 `/`，`/%09/evil.example` 与 `/%5Cevil.example` 解码后都会变成站外的 `//evil.example`，只拦 `//` 前缀的写法挡不住。Fly 登录页与确认页的 `return_to` 在这之上再排除账户路由本身。
 
 | 登录策略 | 同一 subject 下的行为 |
 | --- | --- |

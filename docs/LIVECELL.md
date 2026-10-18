@@ -286,7 +286,7 @@ hash 按实际生效的内容算。覆盖生效后 `content_hash` 用磁盘那�
 
 | 入口 | `reason` | 裁决内容 | 拒绝时 |
 |---|---|---|---|
-| 站内 navigate | `Navigate` | 目标路径按 `auth.guard_paths` 选 guard，按 `auth.required_paths`、`auth.anonymous_paths` 与 `auth.default_policy` 判定是否要求登录，再按 `AuthorizationPlugin` 策略裁决 | 匿名 viewer 进入要求登录的路径或跨 guard 时改为整页加载（首屏按目标路径重新认证，未登录得到 HTTP 401）；策略拒绝为 403 |
+| 站内 navigate | `Navigate` | 目标路径按 `auth.guard_paths` 选 guard，按 `auth.required_paths`、`auth.anonymous_paths` 与 `auth.default_policy` 判定是否要求登录，再按 `AuthorizationPlugin` 策略裁决 | 匿名 viewer 进入要求登录的路径或跨 guard 时改为整页加载（首屏按目标路径重新认证；未登录时目标路径的 primary guard 登记了登录页就 302 到 `login?return_to=..`，没有登记得到 HTTP 401，见 [AUTH](AUTH.md)）；策略拒绝为 403 |
 | remount | `Remount` | 同上 | 没有整页加载的出口，回 forbidden |
 | 已打开页面上的 event、query 与上传 | `Command` | 按页面当前路径复查，authz 的 action 一律按 GET，表示 viewer 仍可查看该页；撤销的权限因此在下一条命令就生效，不等页面关闭 | 回 forbidden；WebSocket 上 Event 与 Query 的 Forbidden 按既有合同关闭连接 |
 | drop | 不复查 | 释放页面资源不需要授权 | 无 |

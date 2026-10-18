@@ -20,7 +20,7 @@ kxed 还没有发布到 crates.io，依赖写成 git 依赖，写法见[仓库 R
 | 密码 | `PasswordVerifier`、`PasswordCheck`、`PasswordVerifyError` |
 | 账户校验与存储 | `AuthSessionValidator`、`StoredAuthSession`、`AuthSessionInfo`、`TokenScope`、`AuthStore`、`SharedAuthStore`、`MemoryAuthStore`，SQL feature 下的 `SqlAuthStore` |
 | 账户表（SQL feature） | `SeaOrmAccounts`、`AccountLogin`、`TotpRekey`、`users`、`user_recovery_codes`、`MIN_PASSWORD_CHARS`、`LOGIN_QUOTA`、`ACCOUNT_LOGIN_QUOTA`、`SOURCE_QUOTA` |
-| 未登录跳转 | `redirect_guests_to`、`RedirectGuests`、`RedirectGuestsService` |
+| 未登录跳转 | `AuthPlugin::redirect_guests_to`、`AuthGuard::redirect_guests_to`、plugin 用的 `AnonymousPaths::register_login_page`，回跳地址校验 `kxed_core::local_return_path` |
 | 确认密码 | `RecentAuth`、`require_recent_auth`、`RequireRecentAuth`、`RequireRecentAuthService`、`RECENT_AUTH_HEADER`、`RECENT_AUTH_SESSION_KEY`、`RECENT_AUTH_LIFETIME`、`PASSWORD_CONFIRMATION_QUOTA` |
 | TOTP 管理 | `TotpSetup`、`TotpAccounts`、`TotpEnrollment`、`TOTP_SETUP_LIFETIME`、`RECOVERY_CODE_COUNT` |
 | 两步登录 | `TwoFactorLogin`、`PendingLogin`、`TwoFactorAccounts`、`StoredTotp`、`TotpSecret`、`TotpError`、`recovery_codes`、`hash_recovery_code`、`verify_recovery_code`、`LOGIN_CHALLENGE_LIFETIME`、`TWO_FACTOR_QUOTA`、`TOTP_STEP_SECONDS` |
@@ -252,31 +252,29 @@ session 里的 token 同样按这次登录校验：同一浏览器换账户或�
 
 ### 服务端渲染页面的未登录跳转
 
-不用 Fly 的 cookie session 站点，页面路由组挂 `redirect_guests_to("/login")`，对应 Laravel `auth` 中间件的 `redirectTo`：primary guard 没有身份时，`Accept` 含 `text/html` 的请求（浏览器的页面导航与表单提交）302 到登录页，GET 与 HEAD 带上 `next=<原路径与查询串>`；其余请求（`fetch`、curl、API 客户端）仍是 401 `unauthorized`，认证存储不可用时是 503 `authentication_unavailable`，都不跳转。
+不用 Fly 的 cookie session 站点在 `AuthPlugin` 上登记登录页，对应 Laravel `auth` 中间件的 `redirectTo`：`auth.default_guard` 的 `required` 路径收到未登录的页面导航（`Accept` 含 `text/html` 的 GET 或 HEAD，不带 bearer token）时，认证层 302 到 `/login?return_to=<原路径与查询串>`；其余请求（`fetch`、curl、API 客户端与表单提交）仍是 401 `unauthorized`，认证存储不可用时是 503 `authentication_unavailable`，都不跳转。
 
 ```rust
-use axum::response::{Html, Redirect};
-use axum::routing::get;
-use axum::Router;
-use kxed_plugin_auth::redirect_guests_to;
+use axum::response::Redirect;
+use kxed_core::local_return_path;
+use kxed_plugin_auth::{AuthPlugin, AuthSessionValidator};
 
-/// 登录成功后跳回 `next`：只接受站内路径，`//host`、`/\host` 与带 scheme 的地址落回缺省页，防开放跳转。
-fn after_login(next: Option<&str>) -> Redirect {
-    let internal = |path: &&str| path.starts_with('/') && !path.starts_with("//") && !path.starts_with("/\\");
-    Redirect::to(next.filter(internal).unwrap_or("/dashboard"))
+fn authentication(accounts: impl AuthSessionValidator) -> AuthPlugin {
+    AuthPlugin::new()
+        .with_database(accounts)
+        .with_sessions()
+        .redirect_guests_to("/login")
 }
 
-fn page_routes() -> Router {
-    Router::new()
-        .route("/dashboard", get(|| async { Html("<h1>Dashboard</h1>") }))
-        .route("/orders", get(|| async { Html("<h1>Orders</h1>") }))
-        .layer(redirect_guests_to("/login"))
+/// 登录成功后跳回 `return_to`：站外、协议相对、反斜杠与带 TAB 或换行的地址都落回缺省页，防开放跳转。
+fn after_login(return_to: Option<&str>) -> Redirect {
+    Redirect::to(return_to.and_then(local_return_path).unwrap_or("/dashboard"))
 }
 ```
 
-layer 自己判定身份，这些页面路径要放进 `auth.anonymous_paths`，或整站写 `default_policy = "anonymous"`：`required` 路径在进入路由之前就由认证层回 401，layer 看不到这个请求。登录页本身不挂这个 layer，登录 handler 在 `AuthSessions::login` 之后调用 `after_login(next)`。
+登录页自动按精确路径匿名，不用写进 `auth.anonymous_paths`；它被 `auth.required_paths` 收紧时 `config check` 与启动报同一个配置错误。登录 handler 在 `AuthSessions::login` 之后调用 `after_login(return_to)`，`local_return_path` 的规则见 [AUTH 的签发与使用](../../docs/AUTH.md#签发与使用)。
 
-页面路径要保持 `required` 时，plugin 在 `Plugin::build` 里调用 `AnonymousPaths::redirect_guests_to(login, parameter)` 登记登录页，认证层自己把未登录的 GET、HEAD 页面导航 302 到 `login?<parameter>=<原路径与查询串>`，其余请求仍是 401；`FlyAccountPlugin` 这样登记 `{base}/login` 与 `return_to`。规则见 [AUTH 的签发与使用](../../docs/AUTH.md#签发与使用)。
+登录页按 guard 登记：其他 guard 的登录页写 `AuthGuard::redirect_guests_to`，没有登录页的 guard 的页面仍回 401，不会被送到别的 guard 的登录页。在 `Plugin::build` 里自己挂载登录页的 plugin 调用 `AnonymousPaths::register_login_page(guard, login)` 登记同一种登录页，`FlyAccountPlugin` 这样登记账户所属 guard 的 `{base}/login`。
 
 ### JSON 应用的 TOTP 管理
 

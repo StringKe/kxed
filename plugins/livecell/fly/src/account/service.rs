@@ -63,9 +63,20 @@ pub trait AccountService: Send + Sync + 'static {
         viewer: &Viewer,
     ) -> impl Future<Output = Result<Vec<AccountTenant>, AccountError>> + Send;
 
-    /// viewer 是成员时返回这个租户，不是成员时为 `None`；宿主的切换确认页只核对所选与当前两个租户时用它。
+    /// `tenants` 的同一顺序里至多取 `limit` 个，`search` 给出时只取 id 或名称含它（不区分大小写）的；顶栏、登录落点与账户页只要一部分时用它。
+    /// 缺省取 `tenants` 再截取，成员很多的 service 应当覆写成带上限的查询。
+    fn tenants_capped(
+        &self,
+        viewer: &Viewer,
+        search: Option<&str>,
+        limit: usize,
+    ) -> impl Future<Output = Result<Vec<AccountTenant>, AccountError>> + Send {
+        async move { Ok(cap_tenants(self.tenants(viewer).await?, search, limit)) }
+    }
+
+    /// 核对成员资格：viewer 是这个租户的成员时返回它，不是成员时为 `None`；管理面的 `AccountAdmin::find_tenant(id)` 只看租户是否存在。
     /// 缺省取 `tenants` 再查找，成员很多的 service 应当覆写成按租户的单条查询。
-    fn find_tenant(
+    fn find_member_tenant(
         &self,
         viewer: &Viewer,
         tenant: &str,
@@ -109,6 +120,22 @@ pub trait AccountService: Send + Sync + 'static {
     fn admin_ref(&self) -> Option<AccountAdminRef<'_>> {
         None
     }
+}
+
+/// [`AccountService::tenants_capped`] 的缺省语义，自己覆写的 service 对已取到的成员租户套用同一规则。
+pub fn cap_tenants(
+    mut tenants: Vec<AccountTenant>,
+    search: Option<&str>,
+    limit: usize,
+) -> Vec<AccountTenant> {
+    if let Some(search) = search.map(str::to_lowercase) {
+        tenants.retain(|tenant| {
+            tenant.id.to_lowercase().contains(&search)
+                || tenant.name.to_lowercase().contains(&search)
+        });
+    }
+    tenants.truncate(limit);
+    tenants
 }
 
 /// 账户 service 同时交给 `FlyAccounts` 与应用自己的 handler 时传它的 `Arc`。
@@ -178,12 +205,21 @@ impl<S: AccountService> AccountService for Arc<S> {
         S::tenants(self, viewer)
     }
 
-    fn find_tenant(
+    fn tenants_capped(
+        &self,
+        viewer: &Viewer,
+        search: Option<&str>,
+        limit: usize,
+    ) -> impl Future<Output = Result<Vec<AccountTenant>, AccountError>> + Send {
+        S::tenants_capped(self, viewer, search, limit)
+    }
+
+    fn find_member_tenant(
         &self,
         viewer: &Viewer,
         tenant: &str,
     ) -> impl Future<Output = Result<Option<AccountTenant>, AccountError>> + Send {
-        S::find_tenant(self, viewer, tenant)
+        S::find_member_tenant(self, viewer, tenant)
     }
 
     fn select_tenant(

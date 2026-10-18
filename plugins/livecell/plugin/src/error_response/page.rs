@@ -7,7 +7,6 @@ use super::{
     public_document_message, public_mount_message, public_runtime_message, retry_after_header,
     runtime_error_response, runtime_live_error, runtime_retryable, runtime_status,
 };
-use axum::http::header::ACCEPT;
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::Response;
 use kxed_livecell::{Catalog, DocumentError, LivecellRuntime, MountError, RuntimeError, Viewer};
@@ -93,13 +92,7 @@ impl FirstScreen<'_> {
     }
 
     fn wants_html(&self) -> bool {
-        self.headers
-            .get_all(ACCEPT)
-            .iter()
-            .filter_map(|value| value.to_str().ok())
-            .flat_map(|value| value.split(','))
-            .filter_map(|item| item.split(';').next())
-            .any(|media| media.trim().eq_ignore_ascii_case("text/html"))
+        kxed_core::accepts_html(self.headers)
     }
 
     fn page(&self, status: StatusCode, message: Option<&str>) -> Response {

@@ -88,15 +88,15 @@ async fn a_sole_tenant_is_entered_and_several_stay_on_the_account_page() {
     fixture.running.shutdown().await.unwrap();
 }
 
-/// 站外、协议相对与账户路由本身的地址不接受；写着非成员租户的站内地址照原样打开，由 Panel 给出 403。
+/// 站外、协议相对、反斜杠、带 TAB 或换行与账户路由本身的地址不接受；写着非成员租户的站内地址照原样打开，由 Panel 给出 403。
 #[tokio::test]
 async fn foreign_or_account_addresses_are_ignored_and_other_tenants_are_not_entered() {
     let mut fixture = Fixture::boot().await;
-    for hostile in [
-        "https%3A%2F%2Fevil.example%2F",
-        "%2F%2Fevil.example%2Fwork",
-        "%2Faccount%2Flogout",
-    ] {
+    let account = ["%2Faccount%2Flogout"];
+    for hostile in kxed_core::testing::HOSTILE_RETURN_PATHS
+        .iter()
+        .chain(&account)
+    {
         let path = format!("/account/login?return_to={hostile}");
         let signed_in = login_from(&mut fixture, &path).await;
         assert_eq!(

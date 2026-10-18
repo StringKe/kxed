@@ -852,7 +852,7 @@ SDUI 提供面板的三段式布局、导航树与仪表盘组件，Fly 在其�
 
 `PanelLayout` 渲染 sidebar、topbar 与 content 三段。内容最大宽度是 `ContentWidth` newtype，内置 `Narrow`、`Normal`、`Wide`、`Full` 四档，`custom(name, max)` 可以再加。它输出一个 `--kxed-content-max` 变量加一个 `data-kxed-content` 档位属性，不引入 utility 刻度。
 
-sidebar 折叠态写在 `data-kxed-sidebar` 上。服务端先写默认值，runtime 的 `kxedSidebar` 组件接管后改同一个属性并写 `data-kxed-sidebar-ready`，首帧因此不闪；sdui 不再自带面板状态脚本。折叠偏好存 localStorage，键是 `PanelLayout::SIDEBAR_STORAGE_KEY`，不回传服务端。尺寸落在 8px 网格上：侧栏展开 256px、折叠 64px，顶栏 56px，内容边距与区块间距 24px（窄屏 16px）。桌面折叠只留图标列，条目文字改为仅读屏可见，链接的可访问名不丢；宽度切换与窄屏侧栏滑入都使用 `--kxed-duration-mid` 过渡，减少动效偏好下为零。`topbar_start`、`topbar_end`、`sidebar_header`、`sidebar_footer` 与 `header_action` 五个插槽收 `Closure<Html>`；顶栏右侧不收缩；48rem 以下顶栏换行，右侧控件放不进同一行时换到下一行靠右，面包屑不与它们重叠。
+sidebar 折叠态写在 `data-kxed-sidebar` 上。服务端先写默认值，runtime 的 `kxedSidebar` 组件接管后改同一个属性并写 `data-kxed-sidebar-ready`，首帧因此不闪；sdui 不再自带面板状态脚本。折叠偏好存 localStorage，键是 `PanelLayout::SIDEBAR_STORAGE_KEY`，不回传服务端。尺寸落在 8px 网格上：侧栏展开 256px、折叠 64px，顶栏 56px，内容边距与区块间距 24px（窄屏 16px）。桌面折叠只留图标列，条目文字改为仅读屏可见，链接的可访问名不丢；宽度切换与窄屏侧栏滑入都使用 `--kxed-duration-mid` 过渡，减少动效偏好下为零。`topbar_start`、`topbar_end`、`sidebar_header`、`sidebar_footer` 与 `header_action` 五个插槽收 `Closure<Html>`；顶栏右侧不收缩；48rem 以下顶栏换行，右侧控件放不进同一行时换到下一行靠右，面包屑不与它们重叠；右侧控件一行也放不下时在组内折行靠右，页面不出现横向滚动。
 
 可折叠侧栏在窄屏默认关闭。打开时提供遮罩、关闭按钮、Escape 与 Tab 焦点约束，内容区暂时 inert；关闭后焦点返回触发按钮。桌面折叠偏好独立保留，浏览器存储不可用时仍能操作。`fixed_sidebar` 和 `without_sidebar` 不启用这套折叠交互。
 

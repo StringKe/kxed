@@ -218,6 +218,57 @@ async fn a_stale_challenge_is_dropped_without_signing_out_other_guards() {
     running.shutdown().await.unwrap();
 }
 
+/// 登录页只属于账户所在的 `admin` guard：`user` guard 的页面导航仍是 401，已登录后台的管理员打开它时
+/// 不会被送到 Fly 登录页、再被登录页按已登录送回原地址，形成重定向循环。
+#[tokio::test]
+async fn the_login_page_belongs_to_the_account_guard_and_other_guard_pages_never_loop() {
+    let accounts = admin_accounts(Arc::new(Directory::default()));
+    let admin = AuthGuard::new("admin")
+        .unwrap()
+        .with_store(store(), accounts.clone())
+        .with_sessions();
+    let routes = Router::new()
+        .route("/shop/orders", get(|| async { "shop" }))
+        .route("/t/acme/work", get(|| async { "work" }));
+    let mut running = PluginHarness::new()
+        .config_override("audit.actor_id_type", "varchar")
+        .config_override("auth.default_policy", "required")
+        .config_override(
+            "auth.guard_paths",
+            json!([{"prefix": "/t", "guard": "admin"}]),
+        )
+        .plugin(SessionPlugin::new())
+        .plugin(user_guard().guard(admin))
+        .plugin(FlyAccountPlugin::new(accounts))
+        .boot_http(routes, None)
+        .await
+        .unwrap();
+    let mut browser = Browser {
+        router: running.http().unwrap(),
+        cookie: None,
+    };
+    let panel = browser.open("/t/acme/work").await;
+    assert_eq!(panel.status, StatusCode::FOUND);
+    assert_eq!(
+        panel.location.as_deref(),
+        Some("/account/login?return_to=%2Ft%2Facme%2Fwork")
+    );
+    let shop = browser.open("/shop/orders").await;
+    assert_eq!(
+        (shop.status, shop.location),
+        (StatusCode::UNAUTHORIZED, None)
+    );
+    browser.login().await;
+    let shop = browser.open("/shop/orders").await;
+    assert_eq!(
+        (shop.status, shop.location),
+        (StatusCode::UNAUTHORIZED, None),
+        "a signed-in admin is not sent to the Fly login page"
+    );
+    assert_eq!(browser.open("/t/acme/work").await.status, StatusCode::OK);
+    running.shutdown().await.unwrap();
+}
+
 #[tokio::test]
 async fn accounts_fail_to_start_when_their_guard_has_no_cookie_login() {
     let directory = Arc::new(Directory::default());

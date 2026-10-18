@@ -227,14 +227,18 @@
     --kxed-panel-gap: var(--kxed-space-4);
   }
 
-  /* 面包屑与右侧控件放不进一行时右侧控件换到下一行靠右，面包屑不被压到零宽而与它们重叠。 */
+  /* 面包屑与右侧控件放不进一行时右侧控件换到下一行靠右，面包屑不被压到零宽而与它们重叠；
+     右侧控件自身也放不下时在组内折行，不撑出横向滚动。 */
   .kxed-panel-topbar {
     flex-wrap: wrap;
   }
 
   .kxed-panel-topbar-end {
+    flex: 0 1 auto;
+    max-width: 100%;
     margin-inline-start: auto;
     flex-wrap: wrap;
+    justify-content: flex-end;
   }
 
   .kxed-panel-sidebar {

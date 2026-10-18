@@ -4,9 +4,6 @@ use super::FlyAccounts;
 use kxed_livecell::Viewer;
 use percent_encoding::{percent_decode_str, utf8_percent_encode, NON_ALPHANUMERIC};
 
-/// 返回地址的长度上限，与浏览器和代理普遍接受的请求行长度同一量级。
-const MAX_RETURN_PATH: usize = 2048;
-
 impl FlyAccounts {
     pub fn path(&self, action: &str) -> String {
         format!("{}/{action}", self.base)
@@ -59,22 +56,15 @@ impl FlyAccounts {
         format!("{}?return_to={target}", self.path("login"))
     }
 
-    /// 查询参数 `return_to` 的取值：只接受本站的绝对路径（可带查询串），协议相对地址、反斜杠、控制字符与账户路由本身
-    /// 都不接受，不合格时为 `None`，调用方回落到 home。
+    /// 查询参数 `return_to` 的取值：先过 [`kxed_core::local_return_path`]，再排除账户路由本身，不合格时为 `None`，调用方回落到 home。
     pub(crate) fn return_path(&self, raw: &str) -> Option<String> {
-        let accepted = raw.len() <= MAX_RETURN_PATH
-            && raw.starts_with('/')
-            && !raw.starts_with("//")
-            && !raw.contains(['\\', '#'])
-            && !raw
-                .bytes()
-                .any(|byte| byte.is_ascii_control() || byte == b' ');
+        let raw = kxed_core::local_return_path(raw)?;
         let route = raw.split('?').next().unwrap_or(raw);
         let account_route = route == self.base.as_ref()
             || route
                 .strip_prefix(self.base.as_ref())
                 .is_some_and(|rest| rest.starts_with('/'));
-        (accepted && !account_route).then(|| raw.to_string())
+        (!account_route).then(|| raw.to_string())
     }
 }
 

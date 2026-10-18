@@ -5,6 +5,7 @@ use std::future::Future;
 /// 顶栏缺省账户菜单指向的账户页地址，都是整页跳转的普通 HTTP 页面；字段名与 `FlyAccounts` 的路由段同名。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AccountLinks {
+    /// 账户页，菜单同样带 `?return_to=<当前页>`，会话失效转登录页时据此回到原页。
     pub profile: String,
     /// GET 是退出确认页，确认表单 POST 才退出。菜单带 `?return_to=<当前页>`，确认页的「返回」回到那里。
     pub logout: String,
@@ -32,8 +33,8 @@ pub trait PanelAccess: Send + Sync + 'static {
         authorize_bounded(paths.iter().map(|path| self.allows(panel, viewer, path)))
     }
 
-    /// 显示名、角色与租户名，是 Panel 内 `ViewerProfile` 的唯一来源。Panel 在 mount 授权通过后取一次，交给 `tools`
-    /// 与内层组件的 `ctx.viewer_profile()`；取失败时降级为空资料。缺省为空资料。
+    /// 显示名、角色与租户名，是 Panel 内 `ViewerProfile` 的唯一来源。Panel 在 mount 授权通过后取一次，交给顶栏条目
+    /// 与内层组件的 `ctx.viewer_profile()`；取失败时降级为空资料。租户只需当前租户与另外至多 `MENU_TENANT_LIMIT` 个。缺省为空资料。
     fn profile(
         &self,
         _viewer: &Viewer,
@@ -41,7 +42,7 @@ pub trait PanelAccess: Send + Sync + 'static {
         std::future::ready(Ok(ViewerProfile::default()))
     }
 
-    /// 有地址时 Panel 不设 `tools` 也在顶栏渲染缺省账户菜单。缺省为 `None`，`FlyAccounts` 给出自己的账户路由。
+    /// 有地址时 Panel 在顶栏渲染缺省账户菜单。缺省为 `None`，`FlyAccounts` 给出自己的账户路由。
     fn account_links(&self) -> Option<AccountLinks> {
         None
     }

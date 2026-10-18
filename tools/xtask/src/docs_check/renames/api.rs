@@ -331,4 +331,9 @@ pub(super) const RENAMES: &[(&str, &str, &str)] = &[
     ("DEFAULT_MILLISECONDS", "NotificationDuration::DEFAULT", "sdui-size-vocabulary"),
     ("_density=default", "_density=large", "sdui-size-vocabulary"),
     ("AppCtxFanout", "AppCtxEventFanout", "event-fanout-trait"),
+    ("RedirectGuests", "AuthPlugin::redirect_guests_to", "auth-login-page"),
+    ("RedirectGuestsService", "AuthPlugin::redirect_guests_to", "auth-login-page"),
+    ("kxed_plugin_auth::redirect_guests_to", "AuthPlugin::redirect_guests_to", "auth-login-page"),
+    ("kxed::plugins::auth::redirect_guests_to", "AuthPlugin::redirect_guests_to", "auth-login-page"),
+    ("AnonymousPaths::redirect_guests_to", "AnonymousPaths::register_login_page", "auth-login-page"),
 ];

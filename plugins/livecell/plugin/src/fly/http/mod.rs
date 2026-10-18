@@ -1,6 +1,7 @@
 mod actions;
 pub(crate) mod forms;
 mod pages;
+mod profile;
 mod source;
 mod status;
 mod switch;

@@ -1,4 +1,4 @@
-use super::{navigation, Factory, Shared};
+use super::{navigation, Factory, Shared, TopbarCtx};
 use kxed_livecell_sdui::elements::{HtmlDiv, ToHtml};
 use kxed_livecell_sdui::{
     Breadcrumb, Catalog, ComponentBox, ComponentEvent, ComponentFuture, EventCtx, Html,
@@ -248,17 +248,19 @@ impl LiveComponent for PanelPage {
             layout = layout.breadcrumb(breadcrumb);
         }
         if let Some(viewer) = ctx.viewer() {
+            let topbar = TopbarCtx {
+                viewer,
+                profile: &self.profile,
+                return_to: &self.return_to,
+                links: self.shared.account_links.as_ref(),
+            };
             for item in &self.shared.topbar_items {
-                layout = layout.topbar_end(item(&ctx, viewer, &self.profile));
+                layout = layout.topbar_end(item(&ctx, &topbar));
             }
-            match (&self.shared.tools, &self.shared.account_links) {
-                (Some(tools), _) => layout = layout.topbar_end(tools(&ctx, viewer, &self.profile)),
-                (None, Some(links)) if viewer.is_authenticated() => {
-                    for slot in links.menu(&ctx, &self.profile, Some(self.return_to.as_str())) {
-                        layout = layout.topbar_end(slot);
-                    }
+            if self.shared.account_menu {
+                for slot in topbar.account_menu(&ctx) {
+                    layout = layout.topbar_end(slot);
                 }
-                _ => {}
             }
         }
         HtmlDiv::new()

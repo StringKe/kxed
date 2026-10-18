@@ -1,9 +1,11 @@
 use super::tables::{membership, tenant, user};
 use super::{new_stamp, unavailable, user_id, SeaOrmAccountService};
-use crate::account::{is_valid_account_name, AccountError, AccountProfile, AccountTenant};
+use crate::account::{
+    cap_tenants, is_valid_account_name, AccountError, AccountProfile, AccountTenant,
+};
 use kxed_livecell_sdui::Viewer;
 use sea_orm::sea_query::Expr;
-use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QueryOrder};
+use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QueryOrder, QuerySelect};
 use subtle::ConstantTimeEq;
 
 impl SeaOrmAccountService {
@@ -108,9 +110,32 @@ impl SeaOrmAccountService {
         &self,
         viewer: &Viewer,
     ) -> Result<Vec<AccountTenant>, AccountError> {
+        self.membership_rows(viewer, None).await
+    }
+
+    /// 不带搜索时成员行按租户 id 排序后在库里截取，查询行数随上限而不是成员数增长；按名称搜索要读全部成员租户再筛。
+    pub(super) async fn memberships_capped(
+        &self,
+        viewer: &Viewer,
+        search: Option<&str>,
+        limit: usize,
+    ) -> Result<Vec<AccountTenant>, AccountError> {
+        match search {
+            Some(_) => Ok(cap_tenants(self.memberships(viewer).await?, search, limit)),
+            None => self.membership_rows(viewer, Some(limit)).await,
+        }
+    }
+
+    async fn membership_rows(
+        &self,
+        viewer: &Viewer,
+        limit: Option<usize>,
+    ) -> Result<Vec<AccountTenant>, AccountError> {
         let id = user_id(viewer)?;
         let tenants: Vec<String> = membership::Entity::find()
             .filter(membership::Column::UserId.eq(id))
+            .order_by_asc(membership::Column::TenantId)
+            .limit(limit.map(|limit| limit as u64))
             .all(&self.db)
             .await
             .map_err(unavailable)?

@@ -1,17 +1,19 @@
+mod builder;
+
+use crate::anonymous::{check_login_path, check_login_policy};
 use crate::cleanup::Janitor;
 use crate::layer::{transform, AuthRuntime};
 use crate::{
-    AnonymousPaths, AuthConfig, AuthGuard, AuthGuards, AuthMetrics, AuthSessionValidator,
-    AuthSessions, AuthStore, PasswordVerifier,
+    AnonymousPaths, AuthConfig, AuthGuard, AuthGuards, AuthMetrics, AuthSessions, AuthStore,
+    PasswordVerifier,
 };
-use kxed_core::access::GuardAccess;
 use kxed_core::audit::{within_actor, Actor, AuditConfig};
 use kxed_core::plugin::{
     HttpStage, Plugin, PluginBuild, PluginCapability, PluginDeclaration, PluginError, PluginResult,
     PluginRun, PluginStop, ProcessLocalProbe,
 };
 use kxed_core::{GuardName, ProcessLocalUse, ProcessTopology};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 pub struct AuthCapability;
@@ -24,108 +26,6 @@ pub struct AuthPlugin {
     password: Option<Arc<PasswordVerifier>>,
     pub(crate) default: AuthGuard,
     guards: Vec<AuthGuard>,
-}
-
-impl AuthPlugin {
-    pub fn new() -> Self {
-        Self::default()
-    }
-
-    /// 见 [`AuthGuard::with_store`]：存储与账户 validator 一起声明。
-    pub fn with_store(
-        mut self,
-        store: impl AuthStore,
-        validator: impl AuthSessionValidator,
-    ) -> Self {
-        self.default = std::mem::take(&mut self.default).with_store(store, validator);
-        self
-    }
-
-    /// 见 [`AuthGuard::with_database`]：认证记录存进 `SeaOrmPlugin` 连接的库，start 时建表。
-    #[cfg(feature = "storage-sql")]
-    #[cfg_attr(docsrs, doc(cfg(feature = "storage-sql")))]
-    pub fn with_database(mut self, validator: impl AuthSessionValidator) -> Self {
-        self.default = std::mem::take(&mut self.default).with_database(validator);
-        self
-    }
-
-    /// 见 [`AuthGuard::with_access`]。
-    pub fn with_access(mut self, access: impl GuardAccess) -> Self {
-        self.default = std::mem::take(&mut self.default).with_access(access);
-        self
-    }
-
-    #[cfg(feature = "session")]
-    #[cfg_attr(docsrs, doc(cfg(feature = "session")))]
-    pub fn with_sessions(mut self) -> Self {
-        self.default.sessions = true;
-        self
-    }
-
-    pub fn guard(mut self, guard: AuthGuard) -> Self {
-        self.guards.push(guard);
-        self
-    }
-
-    fn uses_sessions(&self) -> bool {
-        #[cfg(feature = "session")]
-        return std::iter::once(&self.default)
-            .chain(&self.guards)
-            .any(|guard| guard.sessions);
-        #[cfg(not(feature = "session"))]
-        false
-    }
-
-    #[cfg(feature = "storage-sql")]
-    fn uses_database(&self) -> bool {
-        std::iter::once(&self.default)
-            .chain(&self.guards)
-            .any(AuthGuard::uses_database)
-    }
-
-    /// 按配置补全默认 guard 的名字，并拒绝重复或配置里引用了却没有声明的 guard。
-    fn declared(&self, config: &AuthConfig) -> PluginResult<BTreeMap<GuardName, &AuthGuard>> {
-        let mut declared = BTreeMap::new();
-        if !self.default.is_empty()
-            || !self
-                .guards
-                .iter()
-                .any(|guard| guard.name.as_ref() == Some(&config.default_guard))
-        {
-            declared.insert(config.default_guard.clone(), &self.default);
-        }
-        for guard in &self.guards {
-            let name = guard
-                .name
-                .clone()
-                .ok_or("an additional guard requires a name")?;
-            if declared.insert(name.clone(), guard).is_some() {
-                return Err(format!("authentication guard {name} is declared twice").into());
-            }
-        }
-        let referenced = config
-            .guards
-            .keys()
-            .chain(config.guard_paths.iter().map(|rule| &rule.guard))
-            .chain(config.jwt_guards());
-        for name in referenced {
-            if !declared.contains_key(name) {
-                return Err(
-                    format!("authentication guard {name} is configured but not declared").into(),
-                );
-            }
-        }
-        // 外部 issuer 的 sub 与本地认证记录的 subject 同名即同一身份，只有显式写出 guard 才算有意共用。
-        if let Some(name) = config.implicit_jwt_guard() {
-            if declared
-                .get(name)
-                .is_some_and(|guard| guard.store.is_some())
-            {
-                return Err(format!("JWT identities default to guard {name}, which also owns an AuthStore; set auth.jwt.guard or auth.jwt.keys[].guard explicitly").into());
-            }
-        }
-        Ok(declared)
-    }
 }
 
 impl Plugin for AuthPlugin {
@@ -143,7 +43,9 @@ impl Plugin for AuthPlugin {
     }
 
     fn build(&mut self, ctx: &mut PluginBuild) -> PluginResult {
-        ctx.provide(AnonymousPaths::default()).map(drop)
+        let paths = ctx.provide(AnonymousPaths::default())?;
+        self.login_pages()
+            .try_for_each(|(guard, login)| paths.register_login_page(guard, login))
     }
 
     fn process_local_surfaces(
@@ -165,6 +67,10 @@ impl Plugin for AuthPlugin {
         crate::accounts::require_app_key(&self.default, probe)?;
         let config = probe.config::<AuthConfig>()?;
         let declared = self.declared(&config)?;
+        for (_, login) in self.login_pages() {
+            check_login_path(login)?;
+            check_login_policy(login, &config)?;
+        }
         if !self.uses_sessions() {
             return Ok(());
         }
@@ -212,7 +118,7 @@ impl Plugin for AuthPlugin {
         let peers = crate::stateful::CookiePeers::default();
         #[cfg(feature = "session")]
         let retries = crate::stateful::RetrySlots::default();
-        let names = declared.keys().cloned().collect();
+        let names: BTreeSet<GuardName> = declared.keys().cloned().collect();
         let sources: Vec<_> = declared
             .iter()
             .filter_map(|(name, guard)| Some((name.clone(), guard.access.clone()?)))
@@ -267,6 +173,15 @@ impl Plugin for AuthPlugin {
         );
         ctx.provide(crate::scope::access_registry(sources, &guards, &config))?;
         let registered = ctx.require_state::<AnonymousPaths>()?.seal(&config)?;
+        let undeclared = registered
+            .login_pages
+            .iter()
+            .find(|(guard, _)| !names.contains(*guard));
+        if let Some((guard, login)) = undeclared {
+            return Err(PluginError::config(format!(
+                "login page {login} is registered for authentication guard {guard}, which is not declared"
+            )));
+        }
         let default = config.default_guard.clone();
         let guards = ctx.provide(AuthGuards::new(
             default,

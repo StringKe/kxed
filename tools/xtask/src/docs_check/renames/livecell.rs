@@ -58,4 +58,8 @@ pub(super) const RENAMES: &[(&str, &str, &str)] = &[
     ("fly-account-challenge-expired", "fly-account-challenge-invalid", "fly-account-challenge-invalid"),
     ("AccountLinks::sign_out", "AccountLinks::logout", "fly-panel-account-links"),
     ("AccountLinks::switch_tenant", "AccountLinks::tenant", "fly-panel-account-links"),
+    ("Panel::tools", "Panel::topbar_item", "fly-topbar-ctx"),
+    ("AccountLinks::menu", "TopbarCtx::account_menu", "fly-topbar-ctx"),
+    ("AccountService::find_tenant", "AccountService::find_member_tenant", "fly-topbar-ctx"),
+    ("SharedAccountService::find_tenant", "SharedAccountService::find_member_tenant", "fly-topbar-ctx"),
 ];

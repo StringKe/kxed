@@ -9,12 +9,13 @@ mod tests;
 mod topbar;
 
 pub use access::{AccountLinks, PanelAccess};
+pub use topbar::{TopbarCtx, MENU_TENANT_LIMIT};
 
 use access::ErasedPanelAccess;
 
 use kxed_livecell_sdui::{
     Brand, ComponentBox, Html, LiveComponent, LiveResult, LivecellRuntime, Locale, MountCtx,
-    MountError, RenderCtx, Viewer, ViewerProfile,
+    MountError, RenderCtx, Viewer,
 };
 use std::sync::Arc;
 
@@ -24,7 +25,7 @@ type Visibility = Arc<
         + Send
         + Sync,
 >;
-type Tools = Arc<dyn Fn(&RenderCtx<'_>, &Viewer, &ViewerProfile) -> Html + Send + Sync>;
+type TopbarItem = Arc<dyn Fn(&RenderCtx<'_>, &TopbarCtx<'_>) -> Html + Send + Sync>;
 type Label = Arc<dyn Fn(&Locale) -> String + Send + Sync>;
 
 #[derive(Clone)]
@@ -40,8 +41,8 @@ struct Shared {
     brand: Brand,
     access: Arc<dyn ErasedPanelAccess>,
     tenant_parameter: Option<String>,
-    tools: Option<Tools>,
-    topbar_items: Vec<Tools>,
+    topbar_items: Vec<TopbarItem>,
+    account_menu: bool,
     account_links: Option<AccountLinks>,
     entries: Vec<Entry>,
 }
@@ -68,8 +69,8 @@ impl Panel {
                 account_links: access.account_links(),
                 access,
                 tenant_parameter: None,
-                tools: None,
                 topbar_items: Vec::new(),
+                account_menu: true,
                 entries: Vec::new(),
             },
             messages: Vec::new(),
@@ -89,28 +90,20 @@ impl Panel {
         self
     }
 
-    /// 替换顶栏末端的缺省账户菜单。render 期间调用，只组合 mount 时由 [`PanelAccess::profile`] 取得的资料（与 `ctx.viewer_profile()` 同一份），
-    /// 不查询 service；文案经 `ctx` 按 page locale 解析，组件用 `ctx.render(..)` 渲染，缺省菜单的槽位由 [`AccountLinks::menu`] 给出。
-    pub fn tools(
-        mut self,
-        render: impl Fn(&RenderCtx<'_>, &Viewer, &ViewerProfile) -> Html + Send + Sync + 'static,
-    ) -> Self {
-        self.shared.tools = Some(Arc::new(render));
-        self
-    }
-
-    /// 在顶栏末端追加一项，排在账户菜单（或 `tools`）之前，可多次调用；与 `tools` 同样只在 render 期间组合已取得的资料。
+    /// 在顶栏末端追加一项，排在缺省账户菜单之前，可多次调用。render 期间调用，只组合 mount 时由 [`PanelAccess::profile`] 取得的资料，
+    /// 不查询 service；文案经 `ctx` 按 page locale 解析，组件用 `ctx.render(..)` 渲染。要换掉缺省菜单时先 `without_account_menu()`，
+    /// 再在这里用 [`TopbarCtx::account_menu`] 取它的槽位与自己的条目组合，链接同样带回本页地址。
     pub fn topbar_item(
         mut self,
-        render: impl Fn(&RenderCtx<'_>, &Viewer, &ViewerProfile) -> Html + Send + Sync + 'static,
+        render: impl Fn(&RenderCtx<'_>, &TopbarCtx<'_>) -> Html + Send + Sync + 'static,
     ) -> Self {
         self.shared.topbar_items.push(Arc::new(render));
         self
     }
 
-    /// 不渲染缺省账户菜单；设了 `tools` 时仍渲染 `tools`。
+    /// 不渲染缺省账户菜单；`topbar_item` 照常渲染，仍能经 [`TopbarCtx::account_menu`] 取得它的槽位。
     pub fn without_account_menu(mut self) -> Self {
-        self.shared.account_links = None;
+        self.shared.account_menu = false;
         self
     }
 

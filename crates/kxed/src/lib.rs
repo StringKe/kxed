@@ -131,6 +131,7 @@ pub mod http {
     pub use crate::protocol::{Grouped, TopLevel};
     pub use axum::http::StatusCode;
     pub use axum::routing::MethodFilter;
+    pub use kxed_core::{accepts_html, local_return_path, MAX_RETURN_PATH_BYTES};
     pub use kxed_core::{source_prefix, HttpDrainSignal, RequestContext};
     pub use kxed_core::{Collection, Cursor, PageLinks, PageMeta};
 

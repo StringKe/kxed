@@ -47,6 +47,7 @@ pub(super) async fn run(db: &DatabaseConnection) {
     limits::unknown_username_is_indistinguishable(db).await;
     limits::username_variants_share_one_quota(db).await;
     members::memberships(db).await;
+    members::capped_memberships(db).await;
     administration::administration(db).await;
     admin::through_the_shared_service(db).await;
     roster::accounts_are_shown_and_listed_in_pages(db).await;

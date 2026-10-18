@@ -1,8 +1,8 @@
 use crate::config::MAX_PATH_RULES;
 use crate::AuthConfig;
-use kxed_core::is_path_rule;
 use kxed_core::plugin::{PluginError, PluginResult};
-use std::collections::BTreeSet;
+use kxed_core::{is_path_rule, GuardName};
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Mutex;
 
 /// 其他 plugin 自己挂载、必须匿名可达的路径，与 `auth.anonymous_paths` 合并成同一张路径策略表。
@@ -17,15 +17,9 @@ pub struct AnonymousPaths {
 struct Registry {
     prefixes: BTreeSet<String>,
     exact: BTreeSet<String>,
-    guest_login: Option<GuestLogin>,
+    /// 键 `None` 是 `auth.default_guard`，build 期还读不到配置，封存时才解析成 guard 名。
+    login_pages: BTreeMap<Option<GuardName>, String>,
     sealed: bool,
-}
-
-/// 要求身份的路径拒绝未登录的浏览器页面导航时去的登录页，`parameter` 是带回原地址的查询参数名。
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct GuestLogin {
-    pub(crate) path: String,
-    pub(crate) parameter: String,
 }
 
 /// 一条匿名规则：`Prefix` 覆盖自身与段边界下的子路径，`Exact` 只覆盖这一个路径，不含子路径与尾斜杠形式。
@@ -39,7 +33,7 @@ pub enum AnonymousRule<'a> {
 pub(crate) struct Registered {
     prefixes: Vec<String>,
     exact: Vec<String>,
-    pub(crate) guest_login: Option<GuestLogin>,
+    pub(crate) login_pages: BTreeMap<GuardName, String>,
 }
 
 impl Registered {
@@ -63,39 +57,26 @@ impl AnonymousPaths {
         self.insert(path, |registry| &mut registry.exact)
     }
 
-    /// 登记登录页：未登录的 GET 或 HEAD 页面导航（`Accept` 含 `text/html`、不带 bearer token）落在要求身份的路径上时，
-    /// 认证层 302 到 `login?<parameter>=<原路径与查询串>`，其余请求仍是 401。只能有一个登录页，登录页本身另经 `register_exact` 匿名。
-    pub fn redirect_guests_to(&self, login: &str, parameter: &str) -> PluginResult {
-        if !is_path_rule(login)
-            || parameter.is_empty()
-            || !parameter
-                .bytes()
-                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
-        {
-            return Err(format!("guest login {login:?} with parameter {parameter:?} must be a path rule and an ASCII parameter name").into());
-        }
+    /// 登记 `guard`（`None` 为 `auth.default_guard`）的登录页并把它精确登记为匿名，规则见 [`AuthGuard::redirect_guests_to`](crate::AuthGuard::redirect_guests_to)；
+    /// 供在 `Plugin::build` 里挂载登录页的 plugin 使用，应用直接用 `AuthPlugin` 或 `AuthGuard` 上的同一入口。每个 guard 至多一个登录页。
+    pub fn register_login_page(&self, guard: Option<&GuardName>, login: &str) -> PluginResult {
+        check_login_path(login)?;
         let mut registry = self.state.lock().map_err(|_| UNAVAILABLE)?;
         if registry.sealed {
             return Err(format!(
-                "guest login {login} must be registered in Plugin::build, before AuthPlugin starts"
+                "login page {login} must be registered in Plugin::build, before AuthPlugin starts"
             )
             .into());
         }
-        let target = GuestLogin {
-            path: login.to_owned(),
-            parameter: parameter.to_owned(),
-        };
-        match &registry.guest_login {
-            Some(existing) if *existing != target => Err(format!(
-                "guest login {login} conflicts with the registered {}",
-                existing.path
-            )
-            .into()),
-            _ => {
-                registry.guest_login = Some(target);
-                Ok(())
-            }
+        let key = guard.cloned();
+        if let Some(existing) = registry.login_pages.get(&key).filter(|path| *path != login) {
+            return Err(
+                format!("login page {login} conflicts with the registered {existing}").into(),
+            );
         }
+        registry.exact.insert(login.to_owned());
+        registry.login_pages.insert(key, login.to_owned());
+        Ok(())
     }
 
     fn insert(
@@ -124,6 +105,21 @@ impl AnonymousPaths {
     pub(crate) fn seal(&self, config: &AuthConfig) -> PluginResult<Registered> {
         let mut registry = self.state.lock().map_err(|_| UNAVAILABLE)?;
         registry.sealed = true;
+        let mut login_pages = BTreeMap::new();
+        for (guard, login) in &registry.login_pages {
+            check_login_policy(login, config)?;
+            let guard = guard
+                .clone()
+                .unwrap_or_else(|| config.default_guard.clone());
+            if let Some(existing) = login_pages.insert(guard.clone(), login.clone()) {
+                if existing != *login {
+                    return Err(format!(
+                        "guard {guard} has two login pages: {existing} and {login}"
+                    )
+                    .into());
+                }
+            }
+        }
         let conflict = registry
             .prefixes
             .iter()
@@ -144,7 +140,7 @@ impl AnonymousPaths {
         let registered = Registered {
             prefixes: added(&registry.prefixes),
             exact: added(&registry.exact),
-            guest_login: registry.guest_login.clone(),
+            login_pages,
         };
         let total = config.anonymous_paths.len()
             + config.required_paths.len()
@@ -158,4 +154,25 @@ impl AnonymousPaths {
         }
         Ok(registered)
     }
+}
+
+pub(crate) fn check_login_path(login: &str) -> PluginResult {
+    if is_path_rule(login) {
+        return Ok(());
+    }
+    Err(
+        format!("login page {login:?} is not a path rule accepted by kxed_core::is_path_rule")
+            .into(),
+    )
+}
+
+/// 登录页本身要求身份时每次打开都 302 回自己；登录页按精确路径匿名，只有同名的 `auth.required_paths` 能收紧它。
+/// `config check` 预检与启动封存用这同一个判定。
+pub(crate) fn check_login_policy(login: &str, config: &AuthConfig) -> PluginResult {
+    if !config.required_paths.iter().any(|path| path == login) {
+        return Ok(());
+    }
+    Err(PluginError::config(format!(
+        "login page {login} must stay reachable without signing in: remove it from auth.required_paths"
+    )))
 }

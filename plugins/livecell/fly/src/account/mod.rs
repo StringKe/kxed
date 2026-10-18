@@ -13,5 +13,5 @@ pub use kxed_livecell_sdui::{AccountForm, AccountInput, AccountPage};
 pub use model::{
     AccountError, AccountLogin, AccountPrincipal, AccountProfile, AccountTenant, PendingTotp,
 };
-pub use service::AccountService;
+pub use service::{cap_tenants, AccountService};
 pub use shared::SharedAccountService;

@@ -1,8 +1,47 @@
 //! 租户切换、成员资格判定与移出成员后的会话失效。
 
 use super::{fixture, source, Fixture, PASSWORD};
-use crate::account::{AccountError, AccountLogin, AccountService};
+use crate::account::{AccountAdmin, AccountError, AccountLogin, AccountService, AccountTenant};
 use sea_orm::DatabaseConnection;
+
+/// 带上限的成员租户按 id 顺序截取，搜索按 id 或名称不区分大小写筛选；`find_member_tenant` 核对成员资格，
+/// 管理面同名的 `find_tenant(id)` 只看租户是否存在。
+pub(super) async fn capped_memberships(db: &DatabaseConnection) {
+    let fixture = fixture(db).await;
+    let accounts = &fixture.accounts;
+    for (id, name) in [
+        ("t1", "Northwind"),
+        ("t2", "Contoso"),
+        ("t3", "Northwind Labs"),
+    ] {
+        accounts.create_tenant(id, name).await.unwrap();
+        accounts
+            .add_member(fixture.carol, id, "member")
+            .await
+            .unwrap();
+    }
+    let carol = Fixture::viewer(fixture.carol);
+    let ids = |tenants: Vec<AccountTenant>| -> Vec<String> {
+        tenants.into_iter().map(|tenant| tenant.id).collect()
+    };
+    let all = ids(accounts.tenants(&carol).await.unwrap());
+    assert_eq!(all, ["globex", "t1", "t2", "t3"]);
+    let first = ids(accounts.tenants_capped(&carol, None, 2).await.unwrap());
+    assert_eq!(first, all[..2]);
+    let found = accounts.tenants_capped(&carol, Some("NORTHWIND"), 10);
+    assert_eq!(ids(found.await.unwrap()), ["t1", "t3"]);
+    let found = accounts.tenants_capped(&carol, Some("north"), 1);
+    assert_eq!(ids(found.await.unwrap()), ["t1"]);
+
+    let member = accounts.find_member_tenant(&carol, "t2").await.unwrap();
+    assert_eq!(member.map(|tenant| tenant.name).as_deref(), Some("Contoso"));
+    assert_eq!(
+        accounts.find_member_tenant(&carol, "acme").await.unwrap(),
+        None
+    );
+    let exists = AccountAdmin::find_tenant(accounts, "acme").await.unwrap();
+    assert_eq!(exists.map(|tenant| tenant.id).as_deref(), Some("acme"));
+}
 
 pub(super) async fn memberships(db: &DatabaseConnection) {
     let fixture = fixture(db).await;

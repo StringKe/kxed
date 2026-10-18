@@ -42,7 +42,13 @@ trait ErasedAccountService: Send + Sync + 'static {
         password: &'a str,
     ) -> AccountFuture<'a, ()>;
     fn tenants<'a>(&'a self, viewer: &'a Viewer) -> AccountFuture<'a, Vec<AccountTenant>>;
-    fn find_tenant<'a>(
+    fn tenants_capped<'a>(
+        &'a self,
+        viewer: &'a Viewer,
+        search: Option<&'a str>,
+        limit: usize,
+    ) -> AccountFuture<'a, Vec<AccountTenant>>;
+    fn find_member_tenant<'a>(
         &'a self,
         viewer: &'a Viewer,
         tenant: &'a str,
@@ -121,12 +127,21 @@ impl<S: AccountService> ErasedAccountService for S {
         Box::pin(AccountService::tenants(self, viewer))
     }
 
-    fn find_tenant<'a>(
+    fn tenants_capped<'a>(
+        &'a self,
+        viewer: &'a Viewer,
+        search: Option<&'a str>,
+        limit: usize,
+    ) -> AccountFuture<'a, Vec<AccountTenant>> {
+        Box::pin(AccountService::tenants_capped(self, viewer, search, limit))
+    }
+
+    fn find_member_tenant<'a>(
         &'a self,
         viewer: &'a Viewer,
         tenant: &'a str,
     ) -> AccountFuture<'a, Option<AccountTenant>> {
-        Box::pin(AccountService::find_tenant(self, viewer, tenant))
+        Box::pin(AccountService::find_member_tenant(self, viewer, tenant))
     }
 
     fn select_tenant<'a>(&'a self, viewer: &'a Viewer, tenant: &'a str) -> AccountFuture<'a, ()> {
@@ -223,12 +238,21 @@ impl SharedAccountService {
         ErasedAccountService::tenants(&*self.0, viewer).await
     }
 
-    pub async fn find_tenant(
+    pub async fn tenants_capped(
+        &self,
+        viewer: &Viewer,
+        search: Option<&str>,
+        limit: usize,
+    ) -> Result<Vec<AccountTenant>, AccountError> {
+        ErasedAccountService::tenants_capped(&*self.0, viewer, search, limit).await
+    }
+
+    pub async fn find_member_tenant(
         &self,
         viewer: &Viewer,
         tenant: &str,
     ) -> Result<Option<AccountTenant>, AccountError> {
-        ErasedAccountService::find_tenant(&*self.0, viewer, tenant).await
+        ErasedAccountService::find_member_tenant(&*self.0, viewer, tenant).await
     }
 
     pub async fn select_tenant(&self, viewer: &Viewer, tenant: &str) -> Result<(), AccountError> {

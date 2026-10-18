@@ -1,49 +1,85 @@
-//! 顶栏的缺省账户菜单：用户菜单链到账户页与退出确认页，成员租户多于一个时另挂租户切换器。
+//! 顶栏末端：`Panel::topbar_item` 追加的条目与缺省账户菜单。用户菜单链到账户页与退出确认页，成员租户多于一个时另挂租户切换器。
 //! Livecell 页面拿不到账户表单的 session CSRF 令牌，切换与退出都落到账户页的确认表单上，由那里的 POST 完成。
 
 use super::AccountLinks;
 use kxed_livecell_sdui::{
-    Html, Link, RenderCtx, SchemaRender, TenantChoice, TenantSwitcher, UserMenu, ViewerProfile,
-    ViewerTenant,
+    Html, Link, RenderCtx, SchemaRender, TenantChoice, TenantSwitcher, UserMenu, Viewer,
+    ViewerProfile, ViewerTenant,
 };
 use percent_encoding::{utf8_percent_encode, NON_ALPHANUMERIC};
 
 /// 顶栏切换器最多列出的租户数，含当前租户；更多的租户经「查看全部」到账户页选择。
-const MENU_TENANT_LIMIT: usize = 5;
+/// `PanelAccess::profile` 只需给出当前租户与另外至多这么多个，多出的一个说明还有更多。
+pub const MENU_TENANT_LIMIT: usize = 5;
+
+/// `Panel::topbar_item` 闭包的上下文：页面 viewer、mount 时取到的展示资料（与 `ctx.viewer_profile()` 同一份）与带查询串的本页地址。
+pub struct TopbarCtx<'a> {
+    pub(super) viewer: &'a Viewer,
+    pub(super) profile: &'a ViewerProfile,
+    pub(super) return_to: &'a str,
+    pub(super) links: Option<&'a AccountLinks>,
+}
+
+impl<'a> TopbarCtx<'a> {
+    pub fn viewer(&self) -> &'a Viewer {
+        self.viewer
+    }
+
+    pub fn profile(&self) -> &'a ViewerProfile {
+        self.profile
+    }
+
+    /// 本页地址，确认页的「返回」据此回到原页；自己的链接要带回原页时用它。
+    pub fn return_to(&self) -> &'a str {
+        self.return_to
+    }
+
+    pub fn account_links(&self) -> Option<&'a AccountLinks> {
+        self.links
+    }
+
+    /// 缺省账户菜单的各个顶栏槽位：租户切换器（成员租户多于一个时）与用户菜单，链接都带回本页地址。
+    /// `without_account_menu()` 之后自己在 `topbar_item` 里组合菜单时用它；没有账户地址或 viewer 未登录时为空。
+    pub fn account_menu(&self, ctx: &RenderCtx<'_>) -> Vec<Html> {
+        match self.links {
+            Some(links) if self.viewer.is_authenticated() => {
+                links.menu(ctx, self.profile, self.return_to)
+            }
+            _ => Vec::new(),
+        }
+    }
+}
 
 impl AccountLinks {
-    /// 缺省账户菜单的各个顶栏槽位：租户切换器（成员租户多于一个时）与用户菜单。`return_to` 是当前页的站内地址，
-    /// 确认页的「返回」回到那里；`Panel::tools` 自己组合顶栏时也用它，传 `None` 时返回租户首页。
-    pub fn menu(
-        &self,
-        ctx: &RenderCtx<'_>,
-        profile: &ViewerProfile,
-        return_to: Option<&str>,
-    ) -> Vec<Html> {
-        let back = return_to
-            .map(|path| format!("return_to={}", utf8_percent_encode(path, NON_ALPHANUMERIC)));
+    fn menu(&self, ctx: &RenderCtx<'_>, profile: &ViewerProfile, return_to: &str) -> Vec<Html> {
+        let back = format!(
+            "return_to={}",
+            utf8_percent_encode(return_to, NON_ALPHANUMERIC)
+        );
         let mut slots = Vec::new();
         let mut menu = UserMenu::from_profile(profile)
             .key("fly-account")
             .align_end();
         if profile.tenants.len() > 1 {
-            slots.push(ctx.render(self.tenant_switcher(profile, back.clone())));
+            slots.push(ctx.render(self.tenant_switcher(profile, &back)));
         } else if let Some(tenant) = profile.current_tenant() {
             menu = menu.subtitle(tenant.name.clone());
         }
-        let logout = match &back {
-            Some(back) => format!("{}?{back}", self.logout),
-            None => self.logout.clone(),
-        };
         let menu = menu
-            .link(link("fly-account-title", self.profile.clone()))
-            .link(link("fly-account-sign-out", logout));
+            .link(link(
+                "fly-account-title",
+                format!("{}?{back}", self.profile),
+            ))
+            .link(link(
+                "fly-account-sign-out",
+                format!("{}?{back}", self.logout),
+            ));
         slots.push(ctx.render(menu));
         slots
     }
 
     /// 当前租户排在最前，其余按资料里的顺序取到上限为止；超出上限时末项链到账户页的完整租户列表。
-    fn tenant_switcher(&self, profile: &ViewerProfile, back: Option<String>) -> TenantSwitcher {
+    fn tenant_switcher(&self, profile: &ViewerProfile, back: &str) -> TenantSwitcher {
         let current = profile.tenants.iter().filter(|tenant| tenant.current);
         let others = profile.tenants.iter().filter(|tenant| !tenant.current);
         let shown = current
@@ -52,6 +88,8 @@ impl AccountLinks {
             .take(MENU_TENANT_LIMIT)
             .map(choice);
         let confirm = self.tenant.clone();
+        let back = back.to_string();
+        let all = format!("{}?{back}", self.profile);
         let mut switcher = TenantSwitcher::make(shown)
             .key("fly-tenant")
             .heading(crate::i18n::msg("fly-account-tenants"))
@@ -59,13 +97,10 @@ impl AccountLinks {
             .external()
             .url_using(move |tenant| {
                 let tenant = utf8_percent_encode(tenant.id(), NON_ALPHANUMERIC);
-                match &back {
-                    Some(back) => format!("{confirm}?tenant={tenant}&{back}"),
-                    None => format!("{confirm}?tenant={tenant}"),
-                }
+                format!("{confirm}?tenant={tenant}&{back}")
             });
         if profile.tenants.len() > MENU_TENANT_LIMIT {
-            switcher = switcher.more(link("fly-account-all-tenants", self.profile.clone()));
+            switcher = switcher.more(link("fly-account-all-tenants", all));
         }
         switcher
     }

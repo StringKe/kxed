@@ -1,14 +1,14 @@
-use super::forms::FieldIssue;
+pub(super) use super::profile::{profile, profile_response, Feedback};
 use super::words::Words;
-use super::{authenticated, forms, protected, status, Failure};
+use super::{forms, protected, status, Failure};
 use crate::fly::FlyAccounts;
 use axum::{
     extract::{Query, State},
     response::{Html, IntoResponse, Redirect, Response},
 };
 use kxed_livecell::{
-    elements::{HtmlA, HtmlP, ToHtml},
-    Html as Content, MessageArg,
+    elements::{HtmlA, ToHtml},
+    Html as Content,
 };
 use kxed_livecell_fly::account::{AccountError, AccountForm, AccountInput, AccountPage};
 use kxed_plugin_session::Session;
@@ -123,15 +123,22 @@ pub(super) async fn logout(
     Query(back): Query<Back>,
 ) -> Result<Response, Failure> {
     let Some(viewer) = accounts.current(&session).await? else {
-        return Ok(protected(
-            Redirect::to(&accounts.path("login")).into_response(),
-        ));
+        return Ok(sign_in_again(&accounts, back.return_to.as_deref()));
     };
     let back = back_link(&accounts, &words, &viewer, back.return_to.as_deref());
     let page = status::page(&words, "fly-account-sign-out", None)
         .form(AccountForm::new(accounts.path("logout"), words.t("fly-account-sign-out")).primary())
         .child(back);
     render(page, &session).await
+}
+
+/// 会话已不成立时转到登录页；确认页与账户页带来的原页地址通过校验时一并带上，登录后回到那一页。
+pub(super) fn sign_in_again(accounts: &FlyAccounts, return_to: Option<&str>) -> Response {
+    let target = match return_to.and_then(|path| accounts.return_path(path)) {
+        Some(path) => accounts.sign_in_url(&path, None),
+        None => accounts.path("login"),
+    };
+    protected(Redirect::to(&target).into_response())
 }
 
 /// 确认页的「返回」：顶栏菜单带来的站内地址通过校验时回到那一页，否则回到当前租户的后台首页。
@@ -148,163 +155,6 @@ pub(super) fn back_link(
         .href(href)
         .child(Content::text(&words.t("fly-account-back-to-panel")))
         .to_html()
-}
-
-pub(super) async fn profile(
-    State(accounts): State<Arc<FlyAccounts>>,
-    words: Words,
-    session: Session,
-) -> Result<Response, Failure> {
-    profile_response(&accounts, &words, &session, None, None).await
-}
-
-/// 账户页的失败反馈：服务端结论显示在页首，输入问题显示在对应字段旁。
-pub(super) enum Feedback {
-    Account(AccountError),
-    Field(FieldIssue),
-}
-
-impl From<AccountError> for Feedback {
-    fn from(error: AccountError) -> Self {
-        Self::Account(error)
-    }
-}
-
-pub(super) async fn profile_response(
-    accounts: &FlyAccounts,
-    words: &Words,
-    session: &Session,
-    feedback: Option<Feedback>,
-    display_name: Option<&str>,
-) -> Result<Response, Failure> {
-    let (error, issue) = match feedback {
-        Some(Feedback::Account(error)) => (Some(error), None),
-        Some(Feedback::Field(issue)) => (None, Some(issue)),
-        None => (None, None),
-    };
-    let t = |key: &str| words.t(key);
-    let mark = |input: AccountInput, form: &str, name: &str| match issue {
-        Some(issue) if issue.form == form && issue.field == name => input.error(t(issue.message)),
-        _ => input,
-    };
-    let password = |name: &'static str, key: &str, form: &str, new: bool| {
-        let input = if new {
-            AccountInput::new_password(name, t(key))
-        } else {
-            AccountInput::current_password(name, t(key))
-        };
-        mark(input.required(), form, name)
-    };
-    let viewer = match authenticated(accounts, session).await {
-        Ok(viewer) => viewer,
-        Err(Failure(kxed_livecell_fly::account::AccountError::SignedOut)) => {
-            return Ok(protected(
-                Redirect::to(&accounts.path("login")).into_response(),
-            ));
-        }
-        Err(error) => return Err(error),
-    };
-    let profile = accounts.service()?.profile(&viewer).await?;
-    let tenants = accounts.service()?.tenants(&viewer).await?;
-    let notice = session.remove::<String>(super::session::NOTICE_KEY).await?;
-    let page = match (error, notice) {
-        (None, Some(notice)) => status::notice_page(words, "fly-account-title", &notice),
-        _ => status::page(words, "fly-account-title", error),
-    };
-    let display_name = display_name.unwrap_or(&profile.display_name);
-    let mut page = page
-        .child(
-            HtmlP::new()
-                .child(Content::text(&profile.username))
-                .to_html(),
-        )
-        .form(
-            AccountForm::new(accounts.path("profile"), t("fly-account-save-profile"))
-                .heading(t("fly-account-profile"))
-                .primary()
-                .input(mark(
-                    AccountInput::text("display_name", t("fly-account-display-name"), display_name)
-                        .required(),
-                    "profile",
-                    "display_name",
-                )),
-        )
-        .form(
-            AccountForm::new(accounts.path("password"), t("fly-account-change-password"))
-                .heading(t("fly-account-password"))
-                .input(password(
-                    "current_password",
-                    "fly-account-current-password",
-                    "password",
-                    false,
-                ))
-                .input(password(
-                    "password",
-                    "fly-account-new-password",
-                    "password",
-                    true,
-                ))
-                .input(password(
-                    "password_confirmation",
-                    "fly-account-confirm-password",
-                    "password",
-                    true,
-                )),
-        );
-    let current = "fly-account-current-password";
-    page = page.form(if profile.totp_enabled {
-        AccountForm::new(accounts.path("totp-disable"), t("fly-account-totp-disable"))
-            .heading(t("fly-account-two-factor"))
-            .input(password("current_password", current, "totp-disable", false))
-            .input(mark(
-                AccountInput::text("code", t("fly-account-code"), "")
-                    .autocomplete("one-time-code")
-                    .required(),
-                "totp-disable",
-                "code",
-            ))
-    } else {
-        AccountForm::new(accounts.path("totp-start"), t("fly-account-totp-start"))
-            .heading(t("fly-account-two-factor"))
-            .input(password("current_password", current, "totp-start", false))
-    });
-    // 租户组只放可切换的租户，标题与当前租户写在组内第一张表单上；没有别的租户时当前租户写进会话组。
-    let (current, others): (Vec<_>, Vec<_>) = tenants
-        .into_iter()
-        .partition(|tenant| viewer.tenant() == Some(tenant.id.as_str()));
-    let mut current = current.into_iter().next().map(|tenant| {
-        let name = [("tenant", MessageArg::from(tenant.name))];
-        words.t_with("fly-account-current-tenant", &name)
-    });
-    for (index, tenant) in others.into_iter().enumerate() {
-        let name = [("tenant", MessageArg::from(tenant.name.clone()))];
-        let switch = words.t_with("fly-account-switch-tenant", &name);
-        let form = AccountForm::new(accounts.path("tenant"), switch).hidden("tenant", tenant.id);
-        page = page.form(match (index, current.take()) {
-            (0, Some(line)) => form.heading(t("fly-account-tenants")).note(line),
-            (0, None) => form.heading(t("fly-account-tenants")),
-            _ => form.continues(),
-        });
-    }
-    let logout = AccountForm::new(accounts.path("logout"), t("fly-account-sign-out"))
-        .heading(t("fly-account-session"));
-    page = page.form(match current {
-        Some(line) => logout.note(line),
-        None => logout,
-    });
-    if viewer.tenant().is_some() || !accounts.home(None).ends_with("/profile") {
-        page = page.child(
-            HtmlA::new()
-                .href(accounts.home(viewer.tenant()))
-                .child(Content::text(&t("fly-account-back-to-panel")))
-                .to_html(),
-        );
-    }
-    let mut reply = response(page, session, error).await?;
-    if issue.is_some() {
-        *reply.status_mut() = axum::http::StatusCode::UNPROCESSABLE_ENTITY;
-    }
-    Ok(reply)
 }
 
 pub(super) async fn render(page: AccountPage, session: &Session) -> Result<Response, Failure> {

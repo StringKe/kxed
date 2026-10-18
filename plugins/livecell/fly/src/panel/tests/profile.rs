@@ -1,4 +1,4 @@
-//! `PanelAccess::profile` 是 Panel 内展示资料的唯一来源：tools 与内层组件读同一份，取失败时降级为空资料。
+//! `PanelAccess::profile` 是 Panel 内展示资料的唯一来源：顶栏条目与内层组件读同一份，取失败时降级为空资料。
 
 use crate::panel::{Panel, PanelAccess};
 use kxed_livecell_sdui::{
@@ -50,7 +50,10 @@ async fn open(available: bool) -> (String, Option<String>) {
     let runtime = LivecellRuntime::default();
     let seen = mounted.clone();
     Panel::new("admin", "/admin", Arc::new(Profiles { available }))
-        .tools(|_, _, profile| Html::text(&format!("tools:{}", shown(profile))))
+        .topbar_item(|_, topbar| {
+            let profile = topbar.profile();
+            Html::text(&format!("topbar:{}", shown(profile)))
+        })
         .page("work", "Workbench", move || Greeter {
             mounted: seen.clone(),
         })
@@ -66,9 +69,9 @@ async fn open(available: bool) -> (String, Option<String>) {
 }
 
 #[tokio::test]
-async fn tools_and_inner_components_read_the_same_panel_profile() {
+async fn topbar_items_and_inner_components_read_the_same_panel_profile() {
     let (html, mounted) = open(true).await;
-    assert!(html.contains("tools:Ada"), "{html}");
+    assert!(html.contains("topbar:Ada"), "{html}");
     assert!(html.contains("page:Ada"), "{html}");
     assert_eq!(mounted.as_deref(), Some("Ada"));
 }
@@ -76,7 +79,7 @@ async fn tools_and_inner_components_read_the_same_panel_profile() {
 #[tokio::test]
 async fn a_failed_profile_lookup_renders_the_page_with_an_empty_profile() {
     let (html, mounted) = open(false).await;
-    assert!(html.contains("tools:-"), "{html}");
+    assert!(html.contains("topbar:-"), "{html}");
     assert!(html.contains("page:-"), "{html}");
     assert_eq!(mounted.as_deref(), Some("-"));
 }

@@ -39,11 +39,11 @@ Resource 的记录级与动作级权限仍由其 `access` 和 `authorize_action`
 
 `tenant_parameter("tenant")` 要求每条页面路径都包含该参数，并在挂载与操作时将其与可信 `Viewer::tenant()` 比较。Resource 路由自动保留 Panel 前缀及绑定参数。切换租户必须先通过账户 service 变更可信身份，不能只改地址。service 的 SQL 和写入条件仍须约束数据归属。
 
-`brand` 配置品牌。顶栏末端缺省是账户菜单：`PanelAccess::account_links` 给出 `AccountLinks`（账户页、退出确认页与租户切换确认页的地址，缺省实现为 `None`）且页面 viewer 已登录时，Panel 不设 `tools` 也渲染 `UserMenu::from_profile`，菜单头是成员角色，条目是「Account」与「Sign out」；成员租户多于一个时左边另挂租户切换器，触发器是当前租户名，条目整页打开 `AccountLinks::tenant` 的地址加 `?tenant=<id>&return_to=<当前页>`，最多列 5 个租户（当前租户排最前），更多时末项「View all tenants」链到账户页；只有一个租户时租户名写在菜单头。「Sign out」打开 `AccountLinks::logout` 的地址加 `?return_to=<当前页>`。`AccountLinks` 的字段与 `FlyAccounts` 的路由段同名：`profile`、`logout` 与 `tenant`，即 `{base}/profile`、`{base}/logout` 与 `{base}/tenant`。
+`brand` 配置品牌。顶栏末端缺省是账户菜单：`PanelAccess::account_links` 给出 `AccountLinks`（账户页、退出确认页与租户切换确认页的地址，缺省实现为 `None`）且页面 viewer 已登录时，Panel 渲染 `UserMenu::from_profile`，菜单头是成员角色，条目是「Account」与「Sign out」；成员租户多于一个时左边另挂租户切换器，触发器是当前租户名，条目整页打开 `AccountLinks::tenant` 的地址加 `?tenant=<id>&return_to=<当前页>`，最多列 `MENU_TENANT_LIMIT`（5）个租户（当前租户排最前），更多时末项「View all tenants」链到账户页；只有一个租户时租户名写在菜单头。「Account」与「Sign out」打开 `AccountLinks::profile` 与 `AccountLinks::logout` 的地址加 `?return_to=<当前页>`。`AccountLinks` 的字段与 `FlyAccounts` 的路由段同名：`profile`、`logout` 与 `tenant`，即 `{base}/profile`、`{base}/logout` 与 `{base}/tenant`。
 
-Livecell 页面拿不到账户表单的 session CSRF 令牌，所以退出与切换租户都先到账户页的确认表单，由那里的 POST 完成。确认页的「Back to panel」回到 `return_to` 给出的页面，它只接受本站绝对路径（可带查询串），协议相对地址、反斜杠、控制字符与账户路由本身都回落到当前租户的首页；切换确认页写出当前租户与目标租户，只经 `AccountService::find_tenant` 核对这两个租户的成员资格，不取全部成员租户。
+Livecell 页面拿不到账户表单的 session CSRF 令牌，所以退出与切换租户都先到账户页的确认表单，由那里的 POST 完成。确认页与账户页的「Back to panel」回到 `return_to` 给出的页面，它先经 `kxed_core::local_return_path` 校验，再排除账户路由本身，不合格时回落到当前租户的首页；会话已失效时这三个页面转到登录页，校验通过的 `return_to` 一并交给登录页，登录后回到原页。切换确认页写出当前租户与目标租户，只经 `AccountService::find_member_tenant` 核对这两个租户的成员资格，不取全部成员租户；管理面的 `find_tenant(id)` 只看租户是否存在，不核对成员资格。
 
-`topbar_item(|ctx, viewer, profile| ..)` 在顶栏末端追加一项，排在账户菜单之前，可以调用多次；`tools(|ctx, viewer, profile| ..)` 替换缺省菜单，`without_account_menu()` 关掉它。`tools` 里要保留缺省菜单时组合 `links.menu(ctx, profile, return_to)` 给出的槽位，`links` 是 `PanelAccess::account_links()` 的值，`return_to` 传 `None` 时确认页返回租户首页。`topbar_item` 与 `tools` 都在 render 期间调用，只组合已经取得的信息，不查询 service。`PanelAccess::profile` 是 Panel 内 `ViewerProfile` 的唯一来源（缺省实现为空资料）：Panel 在每次 mount 授权通过后取一次（不设 `tools` 也取），缺省菜单、`tools` 的 `profile` 参数与内层页面、Resource 组件的 `ctx.viewer_profile()`（mount 与 render 都能读）是同一份。`FlyAccounts` 填入显示名（没填时用用户名）、当前租户里的成员角色与成员租户的显示名称，`current_tenant()` 是当前租户。资料只用于显示，不参与授权，取失败时 Panel 写一条 warn 日志并按空资料出页，不回 503。
+顶栏末端只有一种写法：`topbar_item(|ctx, topbar| ..)` 追加一项，排在缺省账户菜单之前，可以调用多次；闭包的 `TopbarCtx` 给出 `viewer()`、`profile()` 与本页地址 `return_to()`（带查询串）。`without_account_menu()` 关掉缺省菜单；要换掉它时关掉后在 `topbar_item` 里用 `topbar.account_menu(ctx)` 取缺省菜单的槽位，与自己的条目组合，链接同样带回本页。闭包在 render 期间调用，只组合已经取得的信息，不查询 service。`PanelAccess::profile` 是 Panel 内 `ViewerProfile` 的唯一来源（缺省实现为空资料）：Panel 在每次 mount 授权通过后取一次，缺省菜单、`TopbarCtx::profile()` 与内层页面、Resource 组件的 `ctx.viewer_profile()`（mount 与 render 都能读）是同一份。`FlyAccounts` 填入显示名（没填时用用户名）、当前租户里的成员角色与顶栏要列的成员租户：经 `AccountService::tenants_capped` 只取 `MENU_TENANT_LIMIT + 1` 个，当前租户不在其中时单独核对补上，每次 mount 的查询量不随成员租户数增长，`current_tenant()` 是当前租户。资料只用于显示，不参与授权，取失败时 Panel 写一条 warn 日志并按空资料出页，不回 503。
 
 组件用 `ctx.render(..)` 渲染，文案按 page locale 解析。账户页是普通 HTTP 页面，指向它的 `Link` 要 `external()`。Panel 使用 SDUI 的 `PanelLayout`、导航、面包屑与移动侧栏，内容区取 `ContentWidth::Wide`，工作区随窗口伸缩。面包屑取导航的激活分支；当前页不是导航条目本身时（Resource 的详情、编辑与新建页，或挂在某个条目路径下的隐藏页），末尾补上当前页标题，所属列表那一段因此是可点的返回路径。只有一段时不显示面包屑。
 
@@ -120,7 +120,7 @@ JSON 入口的失败按 `TWO_FACTOR_QUOTA` 计数，与网页挑战码的库内�
 
 `FlyAccounts` 同时实现 `AuthSessionValidator`、`PanelAccess` 与 `GuardAccess`。
 
-`auth.default_policy` 默认 `required`，账户路由自己校验会话，登录与两步验证要匿名可达：`FlyAccountPlugin` 在 build 期经 `kxed_plugin_auth::AnonymousPaths` 把它自己挂载的九个账户路由（`{base}/login`、`challenge`、`profile`、`logout`、`password`、`tenant`、`totp-start`、`totp-confirm`、`totp-disable`）用 `register_exact` 逐条登记为精确匿名路径，应用不在 `auth.anonymous_paths` 里重复写它们；同时用 `redirect_guests_to("{base}/login", "return_to")` 把登录页登记为未登录页面导航的去处，落点规则见下文。登记的只是这九个路径本身，不是前缀，也不含它们的子路径：应用挂在 `{base}` 之下的其他路由（例如 `/account/export`）和挂在账户路由之下的路由（例如 `/account/profile/export`、`/account/tenant/members`）都仍按 `auth.default_policy` 要求登录。
+`auth.default_policy` 默认 `required`，账户路由自己校验会话，登录与两步验证要匿名可达：`FlyAccountPlugin` 在 build 期经 `kxed_plugin_auth::AnonymousPaths` 把它自己挂载的九个账户路由（`{base}/login`、`challenge`、`profile`、`logout`、`password`、`tenant`、`totp-start`、`totp-confirm`、`totp-disable`）用 `register_exact` 逐条登记为精确匿名路径，应用不在 `auth.anonymous_paths` 里重复写它们；同时用 `AnonymousPaths::register_login_page(guard, "{base}/login")` 把登录页登记为账户所属 guard（`FlyAccounts::with_guard`，省略时为 `auth.default_guard`）的未登录页面导航去处，其他 guard 的路径不会被送到这里，落点规则见下文。登记的只是这九个路径本身，不是前缀，也不含它们的子路径：应用挂在 `{base}` 之下的其他路由（例如 `/account/export`）和挂在账户路由之下的路由（例如 `/account/profile/export`、`/account/tenant/members`）都仍按 `auth.default_policy` 要求登录。
 
 精确路径先于任何前缀规则生效，`auth.required_paths` 写 `{base}` 或其他更短的前缀只作用于应用路由，账户路由照常匿名可达；只有与某个账户路由同名的 `auth.required_paths` 条目能收紧它，这种配置启动失败。`FlyAccounts::new` 拒绝 `home` 等于 `base` 或落在 `base` 之下，`base` 留给账户路由。
 
@@ -142,19 +142,19 @@ cookie 必须为 `HttpOnly` 且 path 为 `/`；Secure、SameSite 与 expiry 使�
 |---|---|---|
 | `/login` | GET、POST | 用户名与密码登录；需要两步验证时进入挑战页。勾选「Remember me」时提交 `remember=1`，认证记录期限取 `auth.stateful.remember_lifetime`，TOTP 挑战通过后沿用；GET `?return_to=<站内地址>` 指定登录完成后回到的页面，落点规则见下文 |
 | `/challenge` | GET、POST | 验证 TOTP 或一次性恢复码；待完成挑战没有登录身份 |
-| `/profile` | GET、POST | 显示账户设置、修改显示名称 |
+| `/profile` | GET、POST | 显示账户设置、修改显示名称。GET `?return_to=<站内地址>` 让「Back to panel」回到原页，会话失效时把它交给登录页；租户组至多列 20 个可切换的租户，更多时给出搜索框，GET `?search=<文字>` 只列 id 或名称含它（不区分大小写）的租户 |
 | `/password` | POST | 验证当前密码，修改密码并撤销账户全部 token 与 session |
-| `/tenant` | GET、POST | GET `?tenant=<id>&return_to=<站内地址>` 是切换确认页（未登录时转到登录页，不是成员或没给租户是 404 `NotMember`，已是当前租户时回到该租户的后台），写出当前租户，「Back to panel」回到 `return_to`，供后台顶栏的租户切换器链接；POST 重新验证成员关系，轮换 session 并进入所选租户 |
+| `/tenant` | GET、POST | GET `?tenant=<id>&return_to=<站内地址>` 是切换确认页（未登录时转到带 `return_to` 的登录页，不是成员或没给租户是 404 `NotMember`，已是当前租户时回到该租户的后台），写出当前租户，「Back to panel」回到 `return_to`，供后台顶栏的租户切换器链接；POST 重新验证成员关系，轮换 session 并进入所选租户 |
 | `/totp-start` | POST | 验证密码，生成尚未启用的 TOTP 设置与恢复码 |
 | `/totp-confirm` | POST | 验证代码后启用 TOTP，撤销全部 token 与 session |
 | `/totp-disable` | POST | 验证密码和代码后关闭 TOTP，撤销全部 token 与 session |
-| `/logout` | GET、POST | GET `?return_to=<站内地址>` 是退出确认页（未登录时转到登录页），「Back to panel」回到 `return_to`，供后台顶栏菜单链接；POST 先撤销当前认证记录，再删除 cookie session，返回登录页 |
+| `/logout` | GET、POST | GET `?return_to=<站内地址>` 是退出确认页（未登录时转到带 `return_to` 的登录页），「Back to panel」回到 `return_to`，供后台顶栏菜单链接；POST 先撤销当前认证记录，再删除 cookie session，返回登录页 |
 
 改密与启停 TOTP 由 service 提交并原子更新安全戳，旧 session 从这一刻起验证失败（见 [Auth](AUTH.md) 的撤销合同）；之后的撤销与登出只是清理，认证存储失败时记 warn，页面仍按成功转到登录页。
 
 登录、完成两步验证与租户切换都会轮换 session ID，并在存储确认写入后开放身份。两步验证码已被 service 接受、认证记录却没写成（账户会话数或存储容量已满、存储不可用）时，host 在新 session 中保留这次已通过的挑战，到期前重新提交挑战页只重试写入认证记录，不再调用 `challenge`，也不再消耗 TOTP 时间步或恢复码；这次失败页的恢复入口指向挑战页，挑战页此时不再要求输入代码。认证记录写成与 `/logout` 都会删除 session 中的待完成挑战，同一浏览器其他 guard 仍登录、cookie session 被保留时也不例外；挑战过期或安全戳失效时 host 只删除待完成挑战，不清空 cookie session，其他 guard 的登录保持不变。
 
-登录（含两步验证）完成后的落点按这个顺序决定：未登录的浏览器整页打开要求身份的地址时（`Accept` 含 `text/html` 的 GET 或 HEAD，不带 bearer token），认证层 302 到 `{base}/login?return_to=<本页地址>`，接口请求与表单提交仍是 401；路径策略放行而 Panel 授权拒绝时，结果页的「Sign in to continue」链到同一个地址；登录页只接受本站绝对路径（可带查询串），协议相对地址、反斜杠、控制字符与账户路由本身都不接受，接受的地址存进 session，登录完成时取出并删除，挑战前的退出清空 session 时它随待完成挑战保存。原地址在 home 的 `{tenant}` 段上写的租户不是会话租户时，host 先经 `select_tenant` 核对成员关系、变更会话租户，再跳回原地址；不是成员时照原地址打开，Panel 的结果页给出去账户页换租户的出口。没有原地址时，账户只属于一个租户就直接进入那个租户的 home，属于多个或没有租户时回到 home（含 `{tenant}` 时是账户页，在那里选租户）。已登录时打开带 `return_to` 的登录页直接跳到那里。
+登录（含两步验证）完成后的落点按这个顺序决定：未登录的浏览器整页打开账户所属 guard 下要求身份的地址时（`Accept` 含 `text/html` 的 GET 或 HEAD，不带 bearer token），认证层 302 到 `{base}/login?return_to=<本页地址>`，接口请求与表单提交仍是 401；路径策略放行而 Panel 授权拒绝时，结果页的「Sign in to continue」链到同一个地址；登录页先经 `kxed_core::local_return_path` 校验（只接受本站绝对路径，可带查询串，协议相对地址、反斜杠、`#`、空格与 TAB、换行等控制字符都不接受），再排除账户路由本身，接受的地址存进 session，登录完成时取出并删除，挑战前的退出清空 session 时它随待完成挑战保存。原地址在 home 的 `{tenant}` 段上写的租户不是会话租户时，host 先经 `select_tenant` 核对成员关系、变更会话租户，再跳回原地址；不是成员时照原地址打开，Panel 的结果页给出去账户页换租户的出口。没有原地址时，账户只属于一个租户就直接进入那个租户的 home，属于多个或没有租户时回到 home（含 `{tenant}` 时是账户页，在那里选租户）。已登录时打开带 `return_to` 的登录页直接跳到那里。
 
 两步验证挑战不再成立时，打开或提交挑战页都是 401 `ChallengeInvalid`，结论页说明验证已过期或账户状态已变化、链接到登录页重新输入密码：session 里没有待完成挑战、挑战超过 `fly.accounts.challenge_lifetime`、签发后账户被删除、停用或换了安全戳（host 打开挑战时先经 `is_session_valid` 核对，service 的 `challenge` 在核对之后才发现安全戳已换而返回 `Denied` 时同样如此），以及代码通过后签发认证记录时 auth 的 validator 已不再接受这个 principal。这几种情形都不报 `Invalid credentials`，与 auth JSON 两步登录的 401 `invalid_login_challenge` 是同一结论。登录页上 service 已接受密码、签发认证记录时 validator 却不再接受（账户在这之间被停用、删除或换了安全戳）是 401 `InvalidCredentials`，登录表单保留，与停用账户登录同一结论。`Viewer::auth_session()` 将页面身份绑定到这次登录；旧 cookie 和旧页面不能继承新身份。
 
@@ -181,6 +181,7 @@ service 必须承担以下持久化与并发合同：
 - `challenge` 收 `AccountLogin::Challenge` 给出的 `AccountPrincipal`，验证它的安全戳，并在共享存储中原子消费 TOTP 时间步或恢复码。并发请求不得重复使用同一代码；挑战默认 300 秒到期。验证失败按账户在共享存储中原子计数，超过上限返回 `AccountError::RateLimited`（HTTP 429）。计数不能只记在单个挑战或 session 上：已知密码的一方每次重新登录都得到新挑战，同一挑战的并发请求在 session 写回前也会各自通过读取。
 - `begin_totp` 验证当前密码，保存有期限的待启用密钥与恢复码；过期后 `confirm_totp` 拒绝启用并清掉待启用状态。`confirm_totp` 校验成功之前不能启用。凡是校验 TOTP 码或恢复码的入口（`challenge`、`confirm_totp`、`disable_totp`）都计入同一份每账户失败计数，超过上限返回 `RateLimited`；`disable_totp` 的密码复核成功不能清零这份计数，否则已知密码的一方每次带上正确密码就能无限次猜 6 位码。TOTP 密钥加密后落库，数据库泄露时 TOTP 密钥不随之泄露。恢复码要有足够的熵（参考实现 80 bit），只保存逐条加盐的摘要，并且逐个只能使用一次。
 - 每次资料、密码、TOTP 与租户写入都验证可信 Viewer 和当前权限。`tenants` 的展示结果不替代 `select_tenant` 的授权。
+- `tenants_capped(viewer, search, limit)` 按 `tenants` 的顺序至多取 `limit` 个，`search` 给出时只取 id 或名称含它（不区分大小写）的；`find_member_tenant(viewer, tenant)` 在 viewer 是成员时返回这个租户。两者都有取 `tenants` 再筛的缺省实现，成员租户多的 service 覆写成带上限与按主键的查询，SeaORM 参考实现不带搜索时在库里截取；`cap_tenants` 是缺省实现用的同一条筛选规则。
 
 ### AccountError 的出口
 

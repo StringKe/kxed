@@ -24,8 +24,8 @@
 | Presence | [topic-members-busy](#topic-members-busy)、[channel-rules](#channel-rules)、[presence-tracking](#presence-tracking)、[presence-diff](#presence-diff)、[presence-resync](#presence-resync) |
 | i18n | [i18n-shared-catalog](#i18n-shared-catalog) |
 | Fabric | [fabric-wire](#fabric-wire)、[fabric-cluster-bind](#fabric-cluster-bind)、[fabric-standalone-key](#fabric-standalone-key)、[node-stat-kind](#node-stat-kind)、[fabric-config-names](#fabric-config-names) |
-| Security、认证与对象存储 | [security-auth](#security-auth)、[security-plugin](#security-plugin)、[auth-json-rejections](#auth-json-rejections)、[object-store-errors](#object-store-errors)、[cache-indeterminate-writes](#cache-indeterminate-writes)、[rate-quota-period](#rate-quota-period)、[session-backend-constructor](#session-backend-constructor)、[auth-builder-impl-trait](#auth-builder-impl-trait)、[authz-authorize-result](#authz-authorize-result)、[guard-access-async](#guard-access-async)、[require-identity-async](#require-identity-async)、[auth-store-async](#auth-store-async)、[session-backend-async](#session-backend-async)、[backend-explicit](#backend-explicit)、[session-database-one-way](#session-database-one-way)、[session-key-digest](#session-key-digest)、[auth-token-default-abilities](#auth-token-default-abilities)、[authz-path-methods](#authz-path-methods)、[session-cookie-app-key](#session-cookie-app-key)、[auth-remember-hash](#auth-remember-hash)、[webhook-schemes](#webhook-schemes)、[task-identity](#task-identity)、[totp-verify-last-step](#totp-verify-last-step)、[webhook-once](#webhook-once)、[webhook-scheme-registration](#webhook-scheme-registration)、[task-identity-payload-only](#task-identity-payload-only)、[second-factor-security-stamp](#second-factor-security-stamp)、[pending-login-verify](#pending-login-verify)、[object-store-list-download](#object-store-list-download)、[login-verify-and-upgrade](#login-verify-and-upgrade)、[recent-auth-confirm-password](#recent-auth-confirm-password)、[auth-accounts-handle](#auth-accounts-handle)、[auth-accounts-login-source](#auth-accounts-login-source)、[auth-accounts-app-err](#auth-accounts-app-err)、[object-store-read-buffer-builder](#object-store-read-buffer-builder)、[auth-accounts-identity](#auth-accounts-identity)、[account-by-id](#account-by-id)、[account-method-names](#account-method-names)、[account-error-codes](#account-error-codes)；已并入 require-identity-async 的 [ws-identity-revalidation](#ws-identity-revalidation)、[identity-revalidation-initiator](#identity-revalidation-initiator)；已并入 session-database-one-way 的 [session-backend-database](#session-backend-database) |
-| Livecell、SDUI 与 Fly | [fly-resource-async](#fly-resource-async)、[livecell](#livecell)、[sdui-fly](#sdui-fly)、[fly-i18n-config](#fly-i18n-config)、[fly-account-public-paths](#fly-account-public-paths)、[livecell-upload-token](#livecell-upload-token)、[livecell-upload-detected-type](#livecell-upload-detected-type)、[livecell-command-deadline](#livecell-command-deadline)、[fly-livecell-wiring](#fly-livecell-wiring)、[mount-error-non-exhaustive](#mount-error-non-exhaustive)、[notification-renderer-locale](#notification-renderer-locale)、[markdown-footnote-ids](#markdown-footnote-ids)、[panel-access-async](#panel-access-async)、[livecell-page-call](#livecell-page-call)、[fly-account-database](#fly-account-database)、[fly-database-plugin-type](#fly-database-plugin-type)、[async-app-traits](#async-app-traits)、[livecell-navigation-async](#livecell-navigation-async)、[fly-new-account-path](#fly-new-account-path)、[fly-terminal-prompt](#fly-terminal-prompt)、[livecell-forward-command-process](#livecell-forward-command-process)、[account-admin-async](#account-admin-async)、[fly-admin](#fly-admin)、[account-error-variants](#account-error-variants)、[fly-seaorm-entry](#fly-seaorm-entry)、[livecell-one-way](#livecell-one-way)、[fly-totp-app-key](#fly-totp-app-key)、[livecell-upload-token-app-key](#livecell-upload-token-app-key)、[account-admin-rekey-totp](#account-admin-rekey-totp)、[fly-account-usernames](#fly-account-usernames)、[fly-account-transaction-database](#fly-account-transaction-database)、[fly-admin-delete-within](#fly-admin-delete-within)、[sdui-module-names](#sdui-module-names)、[livecell-ctx-names](#livecell-ctx-names)、[livecell-config-names](#livecell-config-names)、[fly-admin-ref](#fly-admin-ref)、[sdui-size-and-default-color](#sdui-size-and-default-color)、[sdui-component-markup](#sdui-component-markup)、[fly-panel-tools-render-ctx](#fly-panel-tools-render-ctx)、[fly-admin-unsupported](#fly-admin-unsupported)、[sdui-active-attribute](#sdui-active-attribute)、[sdui-size-vocabulary](#sdui-size-vocabulary)、[sdui-fly-messages-inputs](#sdui-fly-messages-inputs)、[fly-panel-tools-profile](#fly-panel-tools-profile)、[fly-record-label-locale](#fly-record-label-locale)、[sdui-link-button](#sdui-link-button)、[fly-store-find-option](#fly-store-find-option)、[account-error-not-found](#account-error-not-found)、[fly-page-make](#fly-page-make)、[sdui-forbidden-names](#sdui-forbidden-names)、[livecell-log-target](#livecell-log-target)、[livecell-plugin-setters](#livecell-plugin-setters)、[viewer-profile-single-source](#viewer-profile-single-source)、[livecell-plugin-with-limits](#livecell-plugin-with-limits)、[table-filters-expanded](#table-filters-expanded)、[notification-level-danger](#notification-level-danger)、[sdui-size-closures](#sdui-size-closures)、[fly-account-signed-out](#fly-account-signed-out)、[livecell-runtime-notice-copy](#livecell-runtime-notice-copy)、[table-filters-open](#table-filters-open)、[livecell-runtime-installers](#livecell-runtime-installers)、[livecell-leave-names](#livecell-leave-names)、[livecell-notice-catalog](#livecell-notice-catalog)、[sdui-offline-notice](#sdui-offline-notice)、[fly-panel-account-menu](#fly-panel-account-menu)、[fly-account-challenge-expired](#fly-account-challenge-expired)、[livecell-builtin-copy-lookup](#livecell-builtin-copy-lookup)、[fly-account-challenge-invalid](#fly-account-challenge-invalid)、[fly-panel-account-links](#fly-panel-account-links)、[fly-account-landing](#fly-account-landing)；已并入 account-admin-async 的 [account-admin-set-password](#account-admin-set-password)、[account-admin-roster](#account-admin-roster)；已并入 fly-admin 的 [fly-member-role](#fly-member-role)、[fly-admin-outcomes](#fly-admin-outcomes)、[fly-admin-name-rules](#fly-admin-name-rules)、[fly-require-admin](#fly-require-admin) |
+| Security、认证与对象存储 | [security-auth](#security-auth)、[security-plugin](#security-plugin)、[auth-json-rejections](#auth-json-rejections)、[object-store-errors](#object-store-errors)、[cache-indeterminate-writes](#cache-indeterminate-writes)、[rate-quota-period](#rate-quota-period)、[session-backend-constructor](#session-backend-constructor)、[auth-builder-impl-trait](#auth-builder-impl-trait)、[authz-authorize-result](#authz-authorize-result)、[guard-access-async](#guard-access-async)、[require-identity-async](#require-identity-async)、[auth-store-async](#auth-store-async)、[session-backend-async](#session-backend-async)、[backend-explicit](#backend-explicit)、[session-database-one-way](#session-database-one-way)、[session-key-digest](#session-key-digest)、[auth-token-default-abilities](#auth-token-default-abilities)、[authz-path-methods](#authz-path-methods)、[session-cookie-app-key](#session-cookie-app-key)、[auth-remember-hash](#auth-remember-hash)、[webhook-schemes](#webhook-schemes)、[task-identity](#task-identity)、[totp-verify-last-step](#totp-verify-last-step)、[webhook-once](#webhook-once)、[webhook-scheme-registration](#webhook-scheme-registration)、[task-identity-payload-only](#task-identity-payload-only)、[second-factor-security-stamp](#second-factor-security-stamp)、[pending-login-verify](#pending-login-verify)、[object-store-list-download](#object-store-list-download)、[login-verify-and-upgrade](#login-verify-and-upgrade)、[recent-auth-confirm-password](#recent-auth-confirm-password)、[auth-accounts-handle](#auth-accounts-handle)、[auth-accounts-login-source](#auth-accounts-login-source)、[auth-accounts-app-err](#auth-accounts-app-err)、[object-store-read-buffer-builder](#object-store-read-buffer-builder)、[auth-accounts-identity](#auth-accounts-identity)、[account-by-id](#account-by-id)、[account-method-names](#account-method-names)、[account-error-codes](#account-error-codes)、[auth-login-page](#auth-login-page)；已并入 require-identity-async 的 [ws-identity-revalidation](#ws-identity-revalidation)、[identity-revalidation-initiator](#identity-revalidation-initiator)；已并入 session-database-one-way 的 [session-backend-database](#session-backend-database) |
+| Livecell、SDUI 与 Fly | [fly-resource-async](#fly-resource-async)、[livecell](#livecell)、[sdui-fly](#sdui-fly)、[fly-i18n-config](#fly-i18n-config)、[fly-account-public-paths](#fly-account-public-paths)、[livecell-upload-token](#livecell-upload-token)、[livecell-upload-detected-type](#livecell-upload-detected-type)、[livecell-command-deadline](#livecell-command-deadline)、[fly-livecell-wiring](#fly-livecell-wiring)、[mount-error-non-exhaustive](#mount-error-non-exhaustive)、[notification-renderer-locale](#notification-renderer-locale)、[markdown-footnote-ids](#markdown-footnote-ids)、[panel-access-async](#panel-access-async)、[livecell-page-call](#livecell-page-call)、[fly-account-database](#fly-account-database)、[fly-database-plugin-type](#fly-database-plugin-type)、[async-app-traits](#async-app-traits)、[livecell-navigation-async](#livecell-navigation-async)、[fly-new-account-path](#fly-new-account-path)、[fly-terminal-prompt](#fly-terminal-prompt)、[livecell-forward-command-process](#livecell-forward-command-process)、[account-admin-async](#account-admin-async)、[fly-admin](#fly-admin)、[account-error-variants](#account-error-variants)、[fly-seaorm-entry](#fly-seaorm-entry)、[livecell-one-way](#livecell-one-way)、[fly-totp-app-key](#fly-totp-app-key)、[livecell-upload-token-app-key](#livecell-upload-token-app-key)、[account-admin-rekey-totp](#account-admin-rekey-totp)、[fly-account-usernames](#fly-account-usernames)、[fly-account-transaction-database](#fly-account-transaction-database)、[fly-admin-delete-within](#fly-admin-delete-within)、[sdui-module-names](#sdui-module-names)、[livecell-ctx-names](#livecell-ctx-names)、[livecell-config-names](#livecell-config-names)、[fly-admin-ref](#fly-admin-ref)、[sdui-size-and-default-color](#sdui-size-and-default-color)、[sdui-component-markup](#sdui-component-markup)、[fly-panel-tools-render-ctx](#fly-panel-tools-render-ctx)、[fly-admin-unsupported](#fly-admin-unsupported)、[sdui-active-attribute](#sdui-active-attribute)、[sdui-size-vocabulary](#sdui-size-vocabulary)、[sdui-fly-messages-inputs](#sdui-fly-messages-inputs)、[fly-panel-tools-profile](#fly-panel-tools-profile)、[fly-record-label-locale](#fly-record-label-locale)、[sdui-link-button](#sdui-link-button)、[fly-store-find-option](#fly-store-find-option)、[account-error-not-found](#account-error-not-found)、[fly-page-make](#fly-page-make)、[sdui-forbidden-names](#sdui-forbidden-names)、[livecell-log-target](#livecell-log-target)、[livecell-plugin-setters](#livecell-plugin-setters)、[viewer-profile-single-source](#viewer-profile-single-source)、[livecell-plugin-with-limits](#livecell-plugin-with-limits)、[table-filters-expanded](#table-filters-expanded)、[notification-level-danger](#notification-level-danger)、[sdui-size-closures](#sdui-size-closures)、[fly-account-signed-out](#fly-account-signed-out)、[livecell-runtime-notice-copy](#livecell-runtime-notice-copy)、[table-filters-open](#table-filters-open)、[livecell-runtime-installers](#livecell-runtime-installers)、[livecell-leave-names](#livecell-leave-names)、[livecell-notice-catalog](#livecell-notice-catalog)、[sdui-offline-notice](#sdui-offline-notice)、[fly-panel-account-menu](#fly-panel-account-menu)、[fly-account-challenge-expired](#fly-account-challenge-expired)、[livecell-builtin-copy-lookup](#livecell-builtin-copy-lookup)、[fly-account-challenge-invalid](#fly-account-challenge-invalid)、[fly-panel-account-links](#fly-panel-account-links)、[fly-account-landing](#fly-account-landing)、[fly-topbar-ctx](#fly-topbar-ctx)；已并入 account-admin-async 的 [account-admin-set-password](#account-admin-set-password)、[account-admin-roster](#account-admin-roster)；已并入 fly-admin 的 [fly-member-role](#fly-member-role)、[fly-admin-outcomes](#fly-admin-outcomes)、[fly-admin-name-rules](#fly-admin-name-rules)、[fly-require-admin](#fly-require-admin) |
 
 ## dependency-patches
 
@@ -8546,7 +8546,7 @@ let pages = Pagination::make(&self.pager).size(Size::Sm);
 
 引入提交：`a0082c6e`（2026-10-16）
 
-`Panel::tools` 的闭包原来只收 `&Viewer`，在 render 里调用却拿不到页面语言，顶栏菜单只能写死一种语言的文案；现在收 `(&RenderCtx, &Viewer)`，用 `ctx.render(..)` 渲染 `UserMenu` 这类组件，标签闭包按 page locale 解析。`ResourceError::message_key` 不再是 `const fn`，带目录文案的失败可以来自应用自己的 `Builtin` 目录（`ResourceError::translated`）。资源名翻译经新增的 `ResourceContract::localized_label` 与 `localized_plural_label`，不实现时行为不变。
+`Panel::tools` 的闭包原来只收 `&Viewer`，在 render 里调用却拿不到页面语言，顶栏菜单只能写死一种语言的文案；现在收 `(&RenderCtx, &Viewer)`，用 `ctx.render(..)` 渲染 `UserMenu` 这类组件，标签闭包按 page locale 解析。`ResourceError::message_key` 不再是 `const fn`，带目录文案的失败可以来自应用自己的 `Builtin` 目录（`ResourceError::translated`）。资源名翻译经新增的 `ResourceContract::localized_label` 与 `localized_plural_label`，不实现时行为不变。顶栏的现行写法见 [fly-topbar-ctx](#fly-topbar-ctx)。
 
 | 改动 | 迁移 |
 |---|---|
@@ -8926,7 +8926,7 @@ let password = AccountInput::current_password("password", "Password").required()
 
 引入提交：`6d28f9c8`（2026-10-17）
 
-顶栏账户菜单要显示用户名与租户名称，而 `Panel::tools` 在 render 里不能查询 service。`PanelAccess` 增加带缺省实现的 `profile(viewer)`，Panel 在 mount 授权通过后取一次 `ViewerProfile` 交给 `tools`；`FlyAccounts` 填入显示名、当前租户里的成员角色与成员租户的显示名称，自定义 `PanelAccess` 不实现时得到空资料。
+顶栏账户菜单要显示用户名与租户名称，而 `Panel::tools` 在 render 里不能查询 service。`PanelAccess` 增加带缺省实现的 `profile(viewer)`，Panel 在 mount 授权通过后取一次 `ViewerProfile` 交给 `tools`；`FlyAccounts` 填入显示名、当前租户里的成员角色与成员租户的显示名称，自定义 `PanelAccess` 不实现时得到空资料。顶栏的现行写法见 [fly-topbar-ctx](#fly-topbar-ctx)。
 
 | 改动 | 迁移 |
 |---|---|
@@ -10011,12 +10011,12 @@ let invalid = matches!(error, AccountError::ChallengeInvalid);
 
 引入提交：`7ec720c0`（2026-10-18）
 
-`AccountLinks` 的字段原来叫 `sign_out` 与 `switch_tenant`，与 `FlyAccounts` 的路由段 `logout`、`tenant` 不同名；只想在顶栏多放一个入口时，`tools` 要连缺省菜单一起重写；退出与切换确认页的「Back to panel」只回到租户首页，切换确认页也不写当前租户；缺省菜单把全部成员租户放进每次 render，切换确认页为核对一个租户拉取全部成员资格。现在字段与路由段同名，`topbar_item` 追加条目，确认页回到打开菜单时的页面并写出当前租户，顶栏只列一部分租户，确认页按租户单条核对。Fly Panel 里切换租户统一走确认页，`TenantSwitcher::submit_to` 只用于宿主自己渲染的普通 HTTP 页面。规则见 [FLY 的 Panel](FLY.md#panel) 与 [FLY-DESIGN 的账户、租户与管理设置](FLY-DESIGN.md#账户租户与管理设置)。
+`AccountLinks` 的字段原来叫 `sign_out` 与 `switch_tenant`，与 `FlyAccounts` 的路由段 `logout`、`tenant` 不同名；只想在顶栏多放一个入口时，`tools` 要连缺省菜单一起重写；退出与切换确认页的「Back to panel」只回到租户首页，切换确认页也不写当前租户；缺省菜单把全部成员租户放进每次 render，切换确认页为核对一个租户拉取全部成员资格。现在字段与路由段同名，`topbar_item` 追加条目，确认页回到打开菜单时的页面并写出当前租户，顶栏只列一部分租户，确认页按租户单条核对。Fly Panel 里切换租户统一走确认页，`TenantSwitcher::submit_to` 只用于宿主自己渲染的普通 HTTP 页面。规则见 [FLY 的 Panel](FLY.md#panel) 与 [FLY-DESIGN 的账户、租户与管理设置](FLY-DESIGN.md#账户租户与管理设置)；顶栏条目、成员租户核对与账户页租户组的现行写法见 [fly-topbar-ctx](#fly-topbar-ctx)。
 
 | 改动 | 迁移 |
 |---|---|
 | `AccountLinks` 的字段 `sign_out`、`switch_tenant` 改名 `logout`、`tenant` | 自写 `PanelAccess::account_links` 的构造处与读这两个字段的代码改字段名 |
-| 新增 `Panel::topbar_item(..)`，在缺省账户菜单（或 `tools`）之前追加顶栏条目；新增 `AccountLinks::menu(ctx, profile, return_to)`，给出缺省菜单的顶栏槽位 | 只为多放一个入口而用 `tools` 重写整个菜单的应用改用 `topbar_item`；仍用 `tools` 时可以组合 `AccountLinks::menu` |
+| 新增 `Panel::topbar_item(..)`，在缺省账户菜单（或 `tools`）之前追加顶栏条目；新增 `AccountLinks::menu(ctx, profile, return_to)`，给出缺省菜单的顶栏槽位 | 只为多放一个入口而用 `tools` 重写整个菜单的应用改用 `topbar_item`；仍用 `tools` 时可以组合缺省菜单的槽位 |
 | 缺省菜单的退出与切换链接带 `return_to=<当前页>`；`{base}/logout` 与 `{base}/tenant` 的 GET 确认页「Back to panel」回到它，只接受本站绝对路径，其余回落到租户首页；切换确认页写出当前租户 | 不需要改 |
 | 顶栏切换器最多列 5 个租户，当前租户排最前，更多时末项「View all tenants」链到账户页；SDUI `TenantSwitcher` 新增 `more(Link)` | 不需要改 |
 | `AccountService` 新增有缺省实现的 `find_tenant(viewer, tenant)`，切换确认页只经它核对所选与当前租户；`SeaOrmAccountService` 按主键单条查询 | 自写 service 不需要改；成员租户很多时覆写成单条查询 |
@@ -10045,7 +10045,7 @@ let panel = Panel::new("admin", "/t/{tenant}", accounts.clone()).topbar_item(|ct
 
 引入提交：`7ec720c0`（2026-10-18）
 
-Fly 登录（含两步验证）完成后原来总是去 `home(None)`：home 含 `{tenant}` 时落在账户页，用户要先手动选租户，未登录时打开的页面也找不回来。现在未登录的浏览器打开要求身份的地址时被送到带 `return_to` 的登录页，登录完成回到原地址，地址写的租户经账户 service 进入；没有原地址且账户只属于一个租户时直接进入它。规则见 [FLY 的账户与会话](FLY.md#账户与会话)。
+Fly 登录（含两步验证）完成后原来总是去 `home(None)`：home 含 `{tenant}` 时落在账户页，用户要先手动选租户，未登录时打开的页面也找不回来。现在未登录的浏览器打开要求身份的地址时被送到带 `return_to` 的登录页，登录完成回到原地址，地址写的租户经账户 service 进入；没有原地址且账户只属于一个租户时直接进入它。规则见 [FLY 的账户与会话](FLY.md#账户与会话)；登录页的登记入口与 guard 范围的现行写法见 [auth-login-page](#auth-login-page)。
 
 | 改动 | 迁移 |
 |---|---|
@@ -10069,4 +10069,70 @@ assert_eq!(signed_in.location.as_deref(), Some("/account/profile"));
 
 ```rust
 assert_eq!(signed_in.location.as_deref(), Some("/t/acme/orders"));
+```
+
+## auth-login-page
+
+引入提交：Unreleased
+
+未登录跳转原来有两个同名入口：路由 layer `redirect_guests_to(login)` 只用在 anonymous 路径上、对任何方法的 HTML 请求 302 并带 `next`；`AnonymousPaths::redirect_guests_to(login, parameter)` 只能在 plugin 的 `build` 里调用，全应用只有一个登录页，不区分 guard，登录页漏登记匿名时每次打开都 302 回自己。auth README 的登录后跳回示例也放过 `/%09/evil.example` 这类被浏览器删掉 TAB 后变成 `//evil.example` 的地址。现在只有一种语义：登录页按 guard 登记，应用一行 `AuthPlugin::redirect_guests_to(login)`，plugin 用 `AnonymousPaths::register_login_page(guard, login)`，回原地址的参数统一为 `return_to`，回跳地址用 `kxed_core::local_return_path` 校验。规则见 [AUTH 的签发与使用](AUTH.md#签发与使用) 与 [auth README 的未登录跳转](../plugins/auth/README.md#服务端渲染页面的未登录跳转)。
+
+| 改动 | 迁移 |
+|---|---|
+| 路由 layer `kxed_plugin_auth::redirect_guests_to(login)` 与 `RedirectGuests`、`RedirectGuestsService` 删除；`AuthPlugin::redirect_guests_to(login)`（`auth.default_guard`）与 `AuthGuard::redirect_guests_to(login)` 登记 guard 的登录页，这个 guard 的 `required` 路径上未登录的 GET、HEAD 页面导航由认证层 302 | 删掉页面路由组上的 layer，在 `AuthPlugin` 或对应的 `AuthGuard` 上登记登录页；为挂 layer 放进 `auth.anonymous_paths` 的页面路径移出，保持 `required` |
+| 回原地址的查询参数由 `next` 改为 `return_to`；浏览器表单提交（POST）不再 302 到不带原地址的登录页，而是 401 | 登录 handler 改读 `return_to`，跳回前用 `local_return_path` 校验，不合格时回落到缺省页 |
+| `AnonymousPaths::redirect_guests_to(login, parameter)` 改名 `AnonymousPaths::register_login_page(guard, login)`，`guard` 为 `None` 时是 `auth.default_guard`，参数名固定为 `return_to`，每个 guard 至多一个登录页，登录页自动按精确路径匿名 | 自写 plugin 改调新名字并传入登录页所属 guard，删掉只为登录页写的 `register_exact` |
+| 登录页与 `auth.required_paths` 的某一条同名时 `config check` 与启动报同一个配置错误；登录页登记给未声明的 guard 时启动失败 | 从 `auth.required_paths` 删掉登录页 |
+| 某个路径的 primary guard 没有登录页时，未登录的页面导航由 302 改回 401：Fly 登录页只接住账户所属 guard 的路径，已登录 Fly 的管理员打开另一个 guard 的页面不再 302 到 Fly 登录页再被送回、形成重定向循环 | 另一个 guard 也要跳转时为它登记自己的登录页 |
+
+```bash
+rg -n 'redirect_guests_to|RedirectGuests|next=' -g '*.rs'
+```
+
+改前：
+
+```rust
+let pages = Router::new().route("/orders", get(orders)).layer(redirect_guests_to("/login"));
+fn after_login(next: Option<&str>) -> Redirect { Redirect::to(next.filter(|path| path.starts_with('/') && !path.starts_with("//")).unwrap_or("/dashboard")) }
+```
+
+改后：
+
+```rust
+let auth = AuthPlugin::new().with_database(accounts).with_sessions().redirect_guests_to("/login");
+fn after_login(return_to: Option<&str>) -> Redirect { Redirect::to(return_to.and_then(local_return_path).unwrap_or("/dashboard")) }
+```
+
+## fly-topbar-ctx
+
+引入提交：Unreleased
+
+顶栏末端原来有 `tools`（替换缺省菜单）与 `topbar_item`（追加）两个名词，闭包都拿不到当前页地址，自己组合 `AccountLinks::menu` 时只能传 `None`，确认页的「返回」退回租户首页；会话过期后打开确认页或账户页转到不带原页地址的登录页；`AccountService::find_tenant(viewer, tenant)` 核对成员资格，管理面同名的 `find_tenant(id)` 却只看租户是否存在；Panel 每次 mount 与登录落点都全量读取成员租户，账户页为每个租户各渲染一张切换表单。现在顶栏只有 `topbar_item` 一种写法，闭包收 `TopbarCtx`；成员核对改名 `find_member_tenant`；成员租户按上限读取，账户页的租户组有上限与搜索。规则见 [FLY 的 Panel](FLY.md#panel) 与 [FLY 的账户与会话](FLY.md#账户与会话)。
+
+| 改动 | 迁移 |
+|---|---|
+| `Panel::tools` 删除；`Panel::topbar_item` 的闭包由 `(&RenderCtx, &Viewer, &ViewerProfile)` 改为 `(&RenderCtx, &TopbarCtx)`，`TopbarCtx` 给出 `viewer()`、`profile()`、本页地址 `return_to()` 与 `account_menu(ctx)` | 追加条目的闭包改收 `topbar`，从它取 viewer 与资料；原来用 `tools` 替换菜单的写 `.without_account_menu().topbar_item(..)` |
+| `AccountLinks::menu(ctx, profile, return_to)` 不再公开，改用 `TopbarCtx::account_menu(ctx)`，槽位里的链接总是带回本页地址；`without_account_menu()` 之后仍能取到 | 自己组合缺省菜单的顶栏改调 `topbar.account_menu(ctx)` |
+| 缺省菜单的「Account」链接带 `?return_to=<当前页>`；`{base}/profile` 接受 `return_to`，「Back to panel」回到它 | 按 `href="/account/profile"` 断言顶栏的用例改按带 `return_to` 的地址断言 |
+| 会话已失效时 `{base}/tenant`、`{base}/logout` 与 `{base}/profile` 的 GET 转到 `{base}/login?return_to=<原页>`（原页地址通过校验时），不再是不带参数的登录页 | 按 `Location: /account/login` 断言这三个页面的用例在请求带 `return_to` 时改按新地址断言 |
+| `AccountService::find_tenant(viewer, tenant)` 改名 `AccountService::find_member_tenant(viewer, tenant)`，`SharedAccountService` 同步；管理面的 `find_tenant(id)` 不变 | 自写 service 覆写的方法与调用处改名 |
+| `AccountService` 新增有缺省实现的 `tenants_capped(viewer, search, limit)` 与筛选函数 `cap_tenants`；`FlyAccounts` 的 `ViewerProfile` 只带当前租户与另外至多 `MENU_TENANT_LIMIT + 1` 个成员租户，登录落点判定单一租户只取两个 | 自写 service 不需要改；成员租户多时覆写成带上限的查询；读 `ViewerProfile::tenants` 当作全部成员租户的代码改调 `tenants` |
+| 账户页的租户组至多列 20 个可切换的租户，更多或带 `?search=` 时给出搜索框；Fly 目录新增 `fly-account-search-tenants`、`fly-account-tenant-search`、`fly-account-tenants-capped` 与 `fly-account-no-tenant-match` | 应用目录里为第三种语言补这四条 key |
+
+```bash
+rg -n '\.tools\(|topbar_item\(|links\.menu\(|find_tenant\(' -g '*.rs'
+```
+
+改前：
+
+```rust
+let panel = Panel::new("admin", "/t/{tenant}", accounts).tools(move |ctx, _viewer, profile| Html::fragment(links.menu(ctx, profile, None)));
+let chosen = accounts.find_tenant(&viewer, "acme").await?;
+```
+
+改后：
+
+```rust
+let panel = Panel::new("admin", "/t/{tenant}", accounts).without_account_menu().topbar_item(|ctx, topbar| Html::fragment(topbar.account_menu(ctx)));
+let chosen = accounts.find_member_tenant(&viewer, "acme").await?;
 ```

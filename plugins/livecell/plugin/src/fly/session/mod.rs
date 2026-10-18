@@ -3,7 +3,9 @@ use kxed_core::GuardName;
 use kxed_livecell::{Viewer, ViewerProfile, ViewerTenant};
 use kxed_livecell_fly::{
     account::{AccountError, AccountService, SharedAccountService},
-    authorize_bounded, AccountLinks, PanelAccess,
+    authorize_bounded,
+    panel::MENU_TENANT_LIMIT,
+    AccountLinks, PanelAccess,
 };
 use kxed_plugin_auth::{
     AuthError, AuthKind, AuthSessionValidator, AuthSessions, StoredAuthSession, UnavailableCause,
@@ -264,15 +266,23 @@ impl PanelAccess for FlyAccounts {
             .map_err(|error| error.to_string())
     }
 
-    /// 显示名（没填时用用户名）与租户名取自账户 service，角色是当前租户里的成员角色。
+    /// 显示名（没填时用用户名）与租户名取自账户 service，角色是当前租户里的成员角色。租户只取顶栏要列的数量再多一个，
+    /// 多出的一个让切换器给出「查看全部」；当前租户不在其中时单独核对补上，每次 mount 的查询量不随成员租户数增长。
     async fn profile(&self, viewer: &Viewer) -> Result<ViewerProfile, String> {
         let service = self.service().map_err(|error| error.to_string())?;
-        let (profile, tenants, role) = futures_util::try_join!(
+        let (profile, mut tenants, role) = futures_util::try_join!(
             service.profile(viewer),
-            service.tenants(viewer),
+            service.tenants_capped(viewer, None, MENU_TENANT_LIMIT + 1),
             self.member_role(viewer),
         )
         .map_err(|error| error.to_string())?;
+        if let Some(current) = viewer.tenant() {
+            if !tenants.iter().any(|tenant| tenant.id == current) {
+                let found = service.find_member_tenant(viewer, current).await;
+                let found = found.map_err(|error| error.to_string())?;
+                tenants.extend(found);
+            }
+        }
         let tenants = tenants
             .into_iter()
             .map(|tenant| {

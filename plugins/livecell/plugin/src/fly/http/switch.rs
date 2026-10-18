@@ -28,11 +28,11 @@ pub(super) async fn confirm(
     Query(choice): Query<Choice>,
 ) -> Result<Response, Failure> {
     let Some(viewer) = accounts.current(&session).await? else {
-        return Ok(redirect(&accounts.path("login")));
+        return Ok(pages::sign_in_again(&accounts, choice.return_to.as_deref()));
     };
     let service = accounts.service()?;
     let chosen = match choice.tenant.as_deref() {
-        Some(id) => service.find_tenant(&viewer, id).await?,
+        Some(id) => service.find_member_tenant(&viewer, id).await?,
         None => None,
     };
     let Some(tenant) = chosen else {
@@ -42,7 +42,7 @@ pub(super) async fn confirm(
         return Ok(redirect(&accounts.home(Some(&tenant.id))));
     }
     let current = match viewer.tenant() {
-        Some(id) => service.find_tenant(&viewer, id).await?,
+        Some(id) => service.find_member_tenant(&viewer, id).await?,
         None => None,
     };
     let name = [("tenant", MessageArg::from(tenant.name.clone()))];

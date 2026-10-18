@@ -1,4 +1,4 @@
-use crate::anonymous::{GuestLogin, Registered};
+use crate::anonymous::Registered;
 use crate::stateful::SharedValidator;
 use crate::{
     AnonymousRule, AuthConfig, AuthPolicy, AuthSessionValidator, AuthSessions, AuthStore,
@@ -78,6 +78,7 @@ pub struct AuthGuard {
     pub(crate) name: Option<GuardName>,
     pub(crate) store: Option<(GuardStore, SharedValidator)>,
     pub(crate) access: Option<SharedGuardAccess>,
+    pub(crate) login_page: Option<String>,
     #[cfg(feature = "session")]
     pub(crate) sessions: bool,
 }
@@ -155,12 +156,20 @@ impl AuthGuard {
         self
     }
 
+    /// 这个 guard 的 `required` 路径收到未登录的 GET 或 HEAD 页面导航（`Accept` 含 `text/html`、不带 bearer token）时，
+    /// 认证层 302 到 `login?return_to=<原路径与查询串>`，其余请求仍是 401；`login` 自动按精确路径匿名，其他 guard 的路径不受影响。
+    /// 登录 handler 用 [`kxed_core::local_return_path`] 校验 `return_to` 再跳回。
+    pub fn redirect_guests_to(mut self, login: impl Into<String>) -> Self {
+        self.login_page = Some(login.into());
+        self
+    }
+
     pub(crate) fn is_empty(&self) -> bool {
         #[cfg(feature = "session")]
         if self.sessions {
             return false;
         }
-        self.store.is_none() && self.access.is_none()
+        self.store.is_none() && self.access.is_none() && self.login_page.is_none()
     }
 }
 
@@ -171,7 +180,7 @@ pub struct AuthGuards {
     guards: BTreeMap<GuardName, Arc<AuthSessions>>,
     paths: PathPrefixTable<GuardName>,
     policy: PathPolicy,
-    guest_login: Option<GuestLogin>,
+    login_pages: BTreeMap<GuardName, String>,
 }
 
 struct PathPolicy {
@@ -246,12 +255,12 @@ impl AuthGuards {
                     .map(|rule| (rule.prefix.as_str(), rule.guard.clone())),
             ),
             policy: PathPolicy::compile(config, &registered.rules()),
-            guest_login: registered.guest_login.clone(),
+            login_pages: registered.login_pages.clone(),
         }
     }
 
-    pub(crate) fn guest_login(&self) -> Option<&GuestLogin> {
-        self.guest_login.as_ref()
+    pub(crate) fn login_page(&self, guard: &GuardName) -> Option<&str> {
+        self.login_pages.get(guard).map(String::as_str)
     }
 
     pub fn default_guard(&self) -> &GuardName {

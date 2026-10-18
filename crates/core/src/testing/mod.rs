@@ -5,6 +5,7 @@ mod error;
 mod limits;
 mod log_capture;
 mod request_scope;
+mod return_paths;
 mod running;
 mod ws_mount;
 
@@ -14,6 +15,7 @@ pub use limits::{
     geometric_midpoint, EVENT_LIMIT, STORAGE_SETTLE, UNTESTED_DEADLINE, UNTESTED_LEASE,
 };
 pub use log_capture::pin_callsite_interest;
+pub use return_paths::HOSTILE_RETURN_PATHS;
 pub use running::RunningPluginHarness;
 
 use crate::plugin::{Plugin, PluginManager, PluginRegistry, PluginResult};

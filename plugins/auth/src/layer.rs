@@ -1,10 +1,10 @@
-use crate::guest_redirect::{found, login_location, wants_html};
 use crate::jwt::JwtVerifier;
+use crate::login_page::{is_navigation, login_redirect};
 use crate::stateful::token_guard;
 use crate::{AuthConfig, AuthError, AuthGuards, AuthMetrics, AuthOutcome, UnavailableCause};
 use axum::extract::Request;
 use axum::http::header::AUTHORIZATION;
-use axum::http::{Method, StatusCode};
+use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use kxed_core::audit::ActorIdKind;
 use kxed_core::plugin::{PluginResult, PublicHttpGraphs};
@@ -115,7 +115,8 @@ where
         return Rejection::BadRequest.record(metrics, None);
     };
     let path = path.as_ref();
-    let guard = Some(runtime.guards.guard_for_canonical(path));
+    let primary = runtime.guards.guard_for_canonical(path);
+    let guard = Some(primary);
     let credentials = match bearer_token(&request, runtime.max_bearer_bytes) {
         Ok(token) => Credentials {
             token,
@@ -135,13 +136,14 @@ where
     }
     let authenticated = context.identity().is_some();
     if required && !authenticated {
+        // 带 bearer 的请求是 API 客户端，即使 token 属于另一个 guard 也不送去登录页。
         let login = runtime
             .guards
-            .guest_login()
+            .login_page(primary)
             .filter(|_| !bearer && is_navigation(&request));
         if let Some(login) = login {
             metrics.record(guard, AuthOutcome::Unauthorized);
-            return found(&login_location(&login.path, &login.parameter, &request));
+            return login_redirect(login, &request);
         }
         return Rejection::Unauthorized.record(metrics, guard);
     }
@@ -153,10 +155,6 @@ where
     metrics.record(guard, outcome);
     let Ok(response) = next.call(request).await;
     response
-}
-
-fn is_navigation(request: &Request) -> bool {
-    matches!(*request.method(), Method::GET | Method::HEAD) && wants_html(request)
 }
 
 struct Credentials<'a> {

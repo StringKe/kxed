@@ -90,13 +90,17 @@ async fn confirmation_pages_name_the_current_tenant_and_return_to_the_page() {
         .get(&format!("/account/logout?return_to={back}"))
         .await;
     assert_eq!(back_href(&logout), "/t/alpha/work?page=2");
+    let profile = fixture
+        .browser
+        .get(&format!("/account/profile?return_to={back}"))
+        .await;
+    assert_eq!(back_href(&profile), "/t/alpha/work?page=2");
 
-    for hostile in [
-        "%2F%2Fevil.example%2Fwork",
-        "https%3A%2F%2Fevil.example%2F",
-        "%2F%5Cevil.example",
-        "%2Faccount%2Flogout",
-    ] {
+    let account = ["%2Faccount%2Flogout"];
+    for hostile in kxed_core::testing::HOSTILE_RETURN_PATHS
+        .iter()
+        .chain(&account)
+    {
         let path = format!("/account/tenant?tenant=gamma&return_to={hostile}");
         let confirm = fixture.browser.get(&path).await;
         assert_eq!(back_href(&confirm), "/t/alpha/work", "{hostile}");
@@ -110,6 +114,23 @@ async fn the_switch_page_refuses_tenants_without_membership_and_anonymous_visito
     let mut fixture = Fixture::boot().await;
     let anonymous = fixture.browser.get("/account/tenant?tenant=alpha").await;
     assert_eq!(anonymous.location.as_deref(), Some("/account/login"));
+    // 会话过期后从顶栏打开的确认页与账户页把原页地址交给登录页，登录后回到那里；站外地址不转交。
+    for page in ["tenant?tenant=alpha&", "logout?", "profile?"] {
+        let path = format!("/account/{page}return_to=%2Ft%2Falpha%2Fwork%3Fpage%3D2");
+        let expired = fixture.browser.get(&path).await;
+        assert_eq!(
+            expired.location.as_deref(),
+            Some("/account/login?return_to=%2Ft%2Falpha%2Fwork%3Fpage%3D2"),
+            "{page}"
+        );
+        let path = format!("/account/{page}return_to=%2F%09%2Fevil.example");
+        let hostile = fixture.browser.get(&path).await;
+        assert_eq!(
+            hostile.location.as_deref(),
+            Some("/account/login"),
+            "{page}"
+        );
+    }
 
     fixture.browser.login().await;
     for path in ["/account/tenant?tenant=beta", "/account/tenant"] {
@@ -126,5 +147,42 @@ async fn the_switch_page_refuses_tenants_without_membership_and_anonymous_visito
     }
     let viewer: Viewer = fixture.viewer().await;
     assert_eq!(viewer.tenant(), None);
+    fixture.running.shutdown().await.unwrap();
+}
+
+/// 租户不多时账户页不给搜索框；带 `search` 时只列名称或 id 匹配的租户，没有匹配时说明原因，搜索表单保留原页地址。
+#[tokio::test]
+async fn the_account_page_searches_the_tenant_group() {
+    let mut fixture = Fixture::boot().await;
+    fixture.browser.login().await;
+    let plain = fixture.browser.get("/account/profile").await;
+    assert!(!plain.html.contains("role=\"search\""), "{}", plain.html);
+    let back = "return_to=%2Ft%2Falpha%2Fwork";
+    let found = fixture
+        .browser
+        .get(&format!("/account/profile?search=GAM&{back}"))
+        .await;
+    assert!(
+        found.html.contains("Switch to Gamma team"),
+        "{}",
+        found.html
+    );
+    assert!(
+        !found.html.contains("Switch to Alpha team"),
+        "{}",
+        found.html
+    );
+    assert!(found.html.contains("role=\"search\""), "{}", found.html);
+    assert!(
+        found.html.contains("value=\"/t/alpha/work\""),
+        "{}",
+        found.html
+    );
+    let none = fixture.browser.get("/account/profile?search=zzz").await;
+    assert!(
+        none.html.contains("No tenant matches this search."),
+        "{}",
+        none.html
+    );
     fixture.running.shutdown().await.unwrap();
 }

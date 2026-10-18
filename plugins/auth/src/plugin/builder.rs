@@ -1,0 +1,124 @@
+use super::AuthPlugin;
+use crate::{AuthConfig, AuthGuard, AuthSessionValidator, AuthStore};
+use kxed_core::access::GuardAccess;
+use kxed_core::plugin::PluginResult;
+use kxed_core::GuardName;
+use std::collections::BTreeMap;
+
+impl AuthPlugin {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// 见 [`AuthGuard::with_store`]：存储与账户 validator 一起声明。
+    pub fn with_store(
+        mut self,
+        store: impl AuthStore,
+        validator: impl AuthSessionValidator,
+    ) -> Self {
+        self.default = std::mem::take(&mut self.default).with_store(store, validator);
+        self
+    }
+
+    /// 见 [`AuthGuard::with_database`]：认证记录存进 `SeaOrmPlugin` 连接的库，start 时建表。
+    #[cfg(feature = "storage-sql")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "storage-sql")))]
+    pub fn with_database(mut self, validator: impl AuthSessionValidator) -> Self {
+        self.default = std::mem::take(&mut self.default).with_database(validator);
+        self
+    }
+
+    /// 见 [`AuthGuard::with_access`]。
+    pub fn with_access(mut self, access: impl GuardAccess) -> Self {
+        self.default = std::mem::take(&mut self.default).with_access(access);
+        self
+    }
+
+    #[cfg(feature = "session")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "session")))]
+    pub fn with_sessions(mut self) -> Self {
+        self.default.sessions = true;
+        self
+    }
+
+    /// 见 [`AuthGuard::redirect_guests_to`]：`auth.default_guard` 的登录页。
+    pub fn redirect_guests_to(mut self, login: impl Into<String>) -> Self {
+        self.default = std::mem::take(&mut self.default).redirect_guests_to(login);
+        self
+    }
+
+    pub fn guard(mut self, guard: AuthGuard) -> Self {
+        self.guards.push(guard);
+        self
+    }
+
+    pub(super) fn uses_sessions(&self) -> bool {
+        #[cfg(feature = "session")]
+        return std::iter::once(&self.default)
+            .chain(&self.guards)
+            .any(|guard| guard.sessions);
+        #[cfg(not(feature = "session"))]
+        false
+    }
+
+    #[cfg(feature = "storage-sql")]
+    pub(super) fn uses_database(&self) -> bool {
+        std::iter::once(&self.default)
+            .chain(&self.guards)
+            .any(AuthGuard::uses_database)
+    }
+
+    /// 应用经 builder 声明的登录页，`None` 是缺省 guard；build 期登记进 `AnonymousPaths`，预检按同一组判定。
+    pub(super) fn login_pages(&self) -> impl Iterator<Item = (Option<&GuardName>, &str)> {
+        std::iter::once(&self.default)
+            .chain(&self.guards)
+            .filter_map(|guard| Some((guard.name.as_ref(), guard.login_page.as_deref()?)))
+    }
+
+    /// 按配置补全默认 guard 的名字，并拒绝重复或配置里引用了却没有声明的 guard。
+    pub(super) fn declared(
+        &self,
+        config: &AuthConfig,
+    ) -> PluginResult<BTreeMap<GuardName, &AuthGuard>> {
+        let mut declared = BTreeMap::new();
+        if !self.default.is_empty()
+            || !self
+                .guards
+                .iter()
+                .any(|guard| guard.name.as_ref() == Some(&config.default_guard))
+        {
+            declared.insert(config.default_guard.clone(), &self.default);
+        }
+        for guard in &self.guards {
+            let name = guard
+                .name
+                .clone()
+                .ok_or("an additional guard requires a name")?;
+            if declared.insert(name.clone(), guard).is_some() {
+                return Err(format!("authentication guard {name} is declared twice").into());
+            }
+        }
+        let referenced = config
+            .guards
+            .keys()
+            .chain(config.guard_paths.iter().map(|rule| &rule.guard))
+            .chain(config.jwt_guards());
+        for name in referenced {
+            if !declared.contains_key(name) {
+                return Err(
+                    format!("authentication guard {name} is configured but not declared").into(),
+                );
+            }
+        }
+        // 外部 issuer 的 sub 与本地认证记录的 subject 同名即同一身份，只有显式写出 guard 才算有意共用。
+        if let Some(name) = config.implicit_jwt_guard() {
+            if declared
+                .get(name)
+                .is_some_and(|guard| guard.store.is_some())
+            {
+                return Err(format!("JWT identities default to guard {name}, which also owns an AuthStore; set auth.jwt.guard or auth.jwt.keys[].guard explicitly").into());
+            }
+        }
+        Ok(declared)
+    }
+}

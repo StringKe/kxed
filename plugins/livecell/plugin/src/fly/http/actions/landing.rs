@@ -48,8 +48,9 @@ pub(super) async fn landing(
     Ok(intended.unwrap_or_else(|| accounts.home(entered.as_deref())))
 }
 
+/// 只取两个就能判定是否唯一，成员租户再多也不全量读取。
 async fn sole_tenant(accounts: &FlyAccounts, viewer: &Viewer) -> Result<Option<String>, Failure> {
-    let mut tenants = accounts.service()?.tenants(viewer).await?;
+    let mut tenants = accounts.service()?.tenants_capped(viewer, None, 2).await?;
     Ok(match (tenants.pop(), tenants.is_empty()) {
         (Some(only), true) => Some(only.id),
         _ => None,

@@ -221,7 +221,16 @@ impl AccountService for SeaOrmAccountService {
         self.memberships(viewer).await
     }
 
-    async fn find_tenant(
+    async fn tenants_capped(
+        &self,
+        viewer: &Viewer,
+        search: Option<&str>,
+        limit: usize,
+    ) -> Result<Vec<AccountTenant>, AccountError> {
+        self.memberships_capped(viewer, search, limit).await
+    }
+
+    async fn find_member_tenant(
         &self,
         viewer: &Viewer,
         tenant: &str,

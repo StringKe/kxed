@@ -1,5 +1,5 @@
-//! `PanelAccess::account_links` 给出地址时，Panel 不设 `tools` 也在顶栏渲染账户菜单；`tools` 替换它，`without_account_menu` 关掉它，
-//! `topbar_item` 追加在它之前。确认页链接带回本页地址，租户超过上限时切换器只列一部分并链到账户页。
+//! `PanelAccess::account_links` 给出地址时，Panel 在顶栏渲染账户菜单，`topbar_item` 追加在它之前，`without_account_menu` 关掉它，
+//! 关掉后 `TopbarCtx::account_menu` 仍能组合出同一份菜单。菜单链接带回本页地址，租户超过上限时切换器只列一部分并链到账户页。
 
 use crate::panel::{AccountLinks, Panel, PanelAccess};
 use kxed_livecell_sdui::{
@@ -95,7 +95,7 @@ async fn a_panel_with_account_links_renders_the_account_menu_and_tenant_switcher
     assert!(html.contains("kxed-tenant-switcher-trigger"), "{html}");
     // 账户页、退出确认页与切换确认页是普通 HTTP 页面，链接整页跳转；确认页带回本页地址。
     for href in [
-        "/account/profile".to_string(),
+        format!("/account/profile?{BACK}"),
         format!("/account/logout?{BACK}"),
         format!("/account/tenant?tenant=acme&{BACK}"),
     ] {
@@ -126,41 +126,31 @@ async fn many_tenants_list_the_current_one_and_link_to_the_account_page() {
 }
 
 #[tokio::test]
-async fn tools_replace_the_account_menu_and_it_can_be_turned_off() {
-    let replaced = open(
-        2,
-        |panel| panel.tools(|_, _, _| Html::text("custom tools")),
-        Viewer::authenticated("ada"),
-    )
-    .await;
-    assert!(replaced.contains("custom tools"), "{replaced}");
-    assert!(!replaced.contains("kxed-user-menu"), "{replaced}");
-
+async fn the_account_menu_can_be_turned_off() {
     let off = open(2, Panel::without_account_menu, Viewer::authenticated("ada")).await;
     assert!(!off.contains("kxed-user-menu"), "{off}");
     assert!(!off.contains("kxed-tenant-switcher"), "{off}");
 }
 
-/// 追加的条目与缺省菜单同在，排在它之前；`tools` 里组合缺省菜单用 `AccountLinks::menu`。
+/// 追加的条目排在缺省菜单之前，读得到本页地址；关掉缺省菜单后自己组合它，链接仍带回本页。
 #[tokio::test]
-async fn topbar_items_sit_before_the_account_menu_and_tools_can_reuse_it() {
+async fn topbar_items_sit_before_the_account_menu_and_can_rebuild_it_with_the_return_address() {
     let added = open(
         2,
-        |panel| panel.topbar_item(|_, _, _| Html::text("Help center")),
+        |panel| panel.topbar_item(|_, topbar| Html::text(&format!("Help {}", topbar.return_to()))),
         Viewer::authenticated("ada"),
     )
     .await;
-    let item = added.find("Help center").expect("topbar item");
+    let item = added.find("Help /admin/work?page=2").expect("topbar item");
     let menu = added.find("user-menu:fly-account").expect("account menu");
     assert!(item < menu, "{added}");
 
-    let links = Accounts { tenants: 2 }.account_links().unwrap();
     let composed = open(
         2,
-        move |panel| {
-            panel.tools(move |ctx, _, profile| {
+        |panel| {
+            panel.without_account_menu().topbar_item(|ctx, topbar| {
                 let mut slots = vec![Html::text("Inbox")];
-                slots.extend(links.menu(ctx, profile, None));
+                slots.extend(topbar.account_menu(ctx));
                 Html::fragment(slots)
             })
         },
@@ -168,8 +158,8 @@ async fn topbar_items_sit_before_the_account_menu_and_tools_can_reuse_it() {
     )
     .await;
     assert!(composed.contains("Inbox"), "{composed}");
-    link_tag(&composed, "/account/logout");
-    link_tag(&composed, "/account/tenant?tenant=acme");
+    link_tag(&composed, &format!("/account/logout?{BACK}"));
+    link_tag(&composed, &format!("/account/tenant?tenant=acme&{BACK}"));
 }
 
 #[tokio::test]
