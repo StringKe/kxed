@@ -149,7 +149,9 @@ route = "/assets"
 dir = "public"
 ```
 
-The negotiable languages go in `i18n.supported`, which Livecell pages read as well. Create `config/i18n.toml`:
+The negotiable languages go in `i18n.supported`, which Livecell pages read as well.
+
+Create `config/i18n.toml`:
 
 ```toml
 supported = ["en", "zh-CN"]

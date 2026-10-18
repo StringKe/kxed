@@ -149,7 +149,9 @@ route = "/assets"
 dir = "public"
 ```
 
-可协商的语言写在 `i18n.supported`，Livecell 页面也读这一份。新建 `config/i18n.toml`：
+可协商的语言写在 `i18n.supported`，Livecell 页面也读这一份。
+
+新建 `config/i18n.toml`：
 
 ```toml
 supported = ["en", "zh-CN"]
