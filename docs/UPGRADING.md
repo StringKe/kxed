@@ -10701,7 +10701,7 @@ let symbol: Option<&str> = RichTextTool::Indent.symbol_key();
 
 ## resident-snapshot-counter-fields
 
-引入提交：Unreleased
+引入提交：`b7c2d313`（2026-10-18）
 
 [snapshot-counter-fields](#snapshot-counter-fields) 让 Event、Placement 与 Livecell 快照里读计数器的字段跟随指标名，`ResidentMetricsSnapshot` 的同类字段仍是指标改名前的过去分词：`call_retried_total` 读的是 `kxed_resident_call_retry_total`。现在这些字段按 NAMING 第 7 节改为指标名去掉 `kxed_resident_` 前缀后的词，保留 `_total`；按 `reason` 拆分的通知丢弃计数写 `notify_drop_<reason>`。取值不变。
 
@@ -10731,7 +10731,7 @@ let dropped = residents.metrics_snapshot().notify_drop_capacity;
 
 ## time-limited-variants
 
-引入提交：Unreleased
+引入提交：`b7c2d313`（2026-10-18）
 
 NAMING 第 3 节规定限时变体写 `x_for(Duration)`、截止时刻写 `x_by(Instant)`，`TaskService::drain_for` 与 `FabricHandle::shutdown_by` 照此命名，Presence 与 search 的同类方法却写成 `drain_with_timeout`，或用裸名 `drain` 收 `Duration`，读者不能从名字判断参数是时长还是截止时刻。现在这些方法统一为 `_for`，行为与参数不变；`code-shape` 拦住新声明的 `_with_timeout` 函数与第一个参数是 `Instant` 的 `_for` 函数。规则见 [NAMING 第 3 节](NAMING.md#3-方法与函数)。
 
@@ -10760,7 +10760,7 @@ relay.drain_for(Duration::from_secs(10)).await?;
 
 ## task-storage-name-column
 
-引入提交：Unreleased
+引入提交：`b7c2d313`（2026-10-18）
 
 [task-declared-name-fields](#task-declared-name-fields) 把 Task 声明名在 Rust 字段、SPI 与日志里统一叫 `name`，存储里的同一个值仍叫 `identity`：SQL 列 `identity`，Redis/Valkey 记录字段 `identity`，读表或写运维 SQL 的人要知道它存的是声明名。现在存储格式也叫 `name`，子 Task 的声明名列叫 `child_name`，取值不变。启动迁移只补后加的列与索引，不改已有列名，已有的表要先手工改名。
 
@@ -10791,7 +10791,7 @@ SELECT name, COUNT(*) FROM kxed_task_records WHERE state = 11 GROUP BY name;
 
 ## service-store-setters
 
-引入提交：Unreleased
+引入提交：`b7c2d313`（2026-10-18）
 
 NAMING 第 3 节规定 plugin、service、options 与值类型消耗 `self` 的配置项写 `with_x`，业务 TCP、UDP 监听声明与 Fly 的 SeaORM 数据服务却写裸名：`TcpService::bind(addr)` 设监听地址，同在 `kxed::net` 下的 `Tcp::bind(uid)` 把连接绑定到用户，一个名字两种含义；`SeaOrmStore::audited(a)?` 这类返回 `Result<Self, _>` 的失败 setter 也不经机械检查。现在这些 setter 改为 `with_x`，行为不变；`code-shape` 对 `*Service` 与 `*Store` 也按 `with_x` 检查，返回 `Result<Self, _>` 的方法同样算 setter。`ConfigLoader` 与 `App` 同属 fluent DSL，保持裸名。规则见 [NAMING 第 3 节](NAMING.md#3-方法与函数)。
 
@@ -10822,7 +10822,7 @@ let store = SeaOrmStore::new(db, columns, scope, project)?.with_audit(audit)?;
 
 ## sdui-disabled-wording
 
-引入提交：Unreleased
+引入提交：`b7c2d313`（2026-10-18）
 
 SDUI 的禁用开关多数写形容词 `disabled()` 加 `disabled_if(..)`，`RangePicker` 的单端禁用与 `Textarea` 关掉 Grammarly 的开关却写动词 `disable_*`，读者要记两种词形。现在单端禁用写 `disabled_<部分>_if`，关掉一项默认行为的开关写 `without_x()` 与 `without_x_if(..)`，与 `Pagination::without_controls` 一致；参数与行为不变。规则见 [NAMING 第 3 节](NAMING.md#3-方法与函数)。
 
@@ -10851,7 +10851,7 @@ let notes = Textarea::make("notes").without_grammarly();
 
 ## notify-pending-gauge-cap
 
-引入提交：Unreleased
+引入提交：`b1d88d00`（2026-10-18）
 
 relay 每 5 秒刷新的 `kxed_notify_outbox_pending_rows{channel}` 原来对整张 outbox 做 `COUNT(*) GROUP BY channel`，积压越多每次扫得越多，数据库故障恢复时 N 个进程一起放大压力。现在每个通道至多数到 `MAX_COUNTED_PENDING_ROWS`（100000）行，最早一条按 `(channel, created_at)` 索引取首行，单次刷新的成本有上界。
 
@@ -10866,7 +10866,7 @@ rg -n 'kxed_notify_outbox_pending_rows' -g '*.yaml' -g '*.yml' -g '*.json' -g '*
 
 ## livecell-recipient-notify
 
-引入提交：Unreleased
+引入提交：`f06215dc`（2026-10-18）
 
 事件之外的会话通知原来要传浏览器的 session token，handler、Task 与订阅都拿不到它，`RuntimeError` 也不能在返回 `AppErr` 的上下文里 `?`。现在按收件人寻址：收件人是登录用户的 `Uid`，通知写进该用户的全部会话，`ctx.livecell()?.notify(..)` 的错误已是 `AppErr`。
 
@@ -10900,7 +10900,7 @@ ctx.livecell()?.notify(Uid::of(&guard, &user), saved.level_name(), saved.message
 
 ## login-page-auto-intended
 
-引入提交：Unreleased
+引入提交：`3929411c`（2026-10-18）
 
 回原页原来要在登录页 GET 里手调 `AuthSessions::remember_intended(&session, return_to, account_routes)`，登录 POST 再传一次同一份账户路由给 `take_intended`：漏写 GET 里那一行、或两处传了不同的清单时，登录后总回缺省页，没有报错。现在认证层在本 guard 未登录的浏览器 GET 登录页时自动存下 `return_to`（不带或不合格时删掉上一次的值），账户路由与登录页一起用 `with_account_routes` 登记一次，登录页本身总被排除。规则见 [AUTH 的签发与使用](AUTH.md#签发与使用) 与 [auth README 的未登录跳转](../plugins/auth/README.md#服务端渲染页面的未登录跳转)。
 
@@ -10932,7 +10932,7 @@ let target = ctx.auth_sessions()?.take_intended(&session).await?;
 
 ## sdui-pin-cell-label
 
-引入提交：Unreleased
+引入提交：`e0544ac7`（2026-10-18）
 
 PinInput 每格的读屏文案原来是一段带 `{index}`、`{length}` 占位的字符串，目录里要用 `{"{"}index{"}"}` 转义出花括号；照 Fluent 习惯写成 `{ $index }` 的译文读出来是缺参数的占位。现在 `sdui-pin-cell` 是带 `$index` 与 `$length` 参数的目录条目，渲染时按格传参；自定义文案改用闭包。规则见 [SDUI 的 PinInput](SDUI.md#pininput-与-maskinput)。
 
