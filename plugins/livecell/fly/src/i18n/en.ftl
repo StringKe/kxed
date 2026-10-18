@@ -9,6 +9,7 @@ fly-more = More
 fly-try-again = Try again
 fly-back-to = Back to { $resource }
 fly-back-up = Up one level
+fly-back-account = Go to your account
 fly-clear-filters = Clear filters
 fly-create-heading = New { $resource }
 fly-edit-title = Edit { $resource }

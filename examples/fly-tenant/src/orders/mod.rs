@@ -14,25 +14,17 @@ use kxed::plugins::livecell::fly::{
     ResourceAccess, ResourceContract, ResourceError, ResourceErrorKind, ResourceOperation,
 };
 use kxed::plugins::livecell::sdui::{
-    cell_text, format_number, record_loader, ClosureCtx, Infolist, NumberColumn, PageLanguage,
-    Record, RecordError, RecordPage, Records, Schema, Table, TableQuery, TableState, TextColumn,
-    TextEntry, Viewer,
+    cell_text, record_loader, Infolist, NumberColumn, NumberEntry, PageLanguage, Record,
+    RecordError, RecordPage, Records, Schema, Table, TableQuery, TableState, TextColumn, TextEntry,
+    Viewer,
 };
 use kxed::plugins::livecell::FlyAccounts;
 use kxed::serde_json::{json, Value};
 use std::sync::Arc;
 use store::{Scope, Store};
 
-/// 金额按整元存储；列表与详情同一种写法：货币前缀、千分位与两位小数。
+/// 金额按整元存储；列表的 `NumberColumn` 与详情的 `NumberEntry` 用同一个 `currency`：货币前缀、千分位与两位小数。
 const CURRENCY: &str = "¥";
-
-fn money(amount: Option<&Value>) -> String {
-    amount
-        .and_then(Value::as_f64)
-        .map_or_else(String::new, |amount| {
-            format!("{CURRENCY}{}", format_number(amount, Some(2), ",", "."))
-        })
-}
 
 fn failure(kind: ResourceErrorKind, key: &'static str) -> ResourceError {
     ResourceError::translated(kind, MESSAGES.message(key))
@@ -144,9 +136,9 @@ impl ResourceContract for Orders {
             .entry(TextEntry::make("reference").label(MESSAGES.label("order-reference")))
             .entry(TextEntry::make("title").label(MESSAGES.label("order-title")))
             .entry(
-                TextEntry::make("amount")
+                NumberEntry::make("amount")
                     .label(MESSAGES.label("order-amount"))
-                    .format_state_using(|ctx: &ClosureCtx<'_>| money(ctx.get("amount"))),
+                    .currency(CURRENCY),
             )
             .entry(TextEntry::make("owner").label(MESSAGES.label("order-created-by")))
     }

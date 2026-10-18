@@ -2,10 +2,10 @@
    与 <trix-editor class="kxed-input kxed-rich-text">。仓库不 vendor trix.css，Trix 的编辑能力不依赖它，
    因此工具栏、编辑区与正文排版全部在这里用 --kxed-* 变量重写，与其余字段视觉一致。 */
 
+/* 不用 overflow: hidden 裁圆角：工具栏的链接对话框会被一起裁掉；工具栏与编辑区都和外框同底色，直角不露出来。 */
 .kxed-rich-text-editor {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
-  overflow: hidden;
   border: 1px solid var(--kxed-border);
   border-radius: var(--kxed-radius);
   background: var(--kxed-surface);

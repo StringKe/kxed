@@ -1,7 +1,7 @@
-//! 键值对、布尔、地址与代码 entry：形状不符时退回占位，记录内容一律转义。
+//! 键值对、布尔、地址、代码与数值 entry：形状不符时退回占位或原文，记录内容一律转义。
 
 use super::render;
-use crate::infolist::{BooleanEntry, CodeEntry, KeyValuesEntry, UrlEntry};
+use crate::infolist::{BooleanEntry, CodeEntry, KeyValuesEntry, NumberEntry, UrlEntry};
 use crate::{Color, Html};
 use serde_json::json;
 
@@ -128,4 +128,35 @@ fn code_entries_keep_whitespace_and_still_escape_the_record() {
     )));
     assert!(!html.contains("<script>"));
     assert!(html.contains("<span class=\"kxed-infolist-placeholder\">--</span>"));
+}
+
+/// 与 `NumberColumn::currency` 同一个字符串：前缀、千分位、两位小数，负号在前缀之后。
+#[test]
+fn number_entries_format_amounts_like_the_number_column() {
+    let html = render(
+        json!({
+            "amount": 1234567,
+            "refund": "-12.5",
+            "weight": 4.26,
+            "note": "<n/a>",
+            "missing": null
+        }),
+        |infolist| {
+            infolist
+                .entry(NumberEntry::make("amount").currency("¥"))
+                .entry(NumberEntry::make("refund").currency("USD "))
+                .entry(NumberEntry::make("weight").precision(1).suffix(" kg"))
+                .entry(NumberEntry::make("note"))
+                .entry(NumberEntry::make("missing"))
+        },
+    );
+
+    assert!(html.contains(">¥1,234,567.00<"), "{html}");
+    assert!(html.contains(">USD -12.50<"), "{html}");
+    assert!(html.contains(">4.3 kg<"), "{html}");
+    assert!(html.contains("&lt;n/a&gt;"), "{html}");
+    assert!(
+        html.contains("<span class=\"kxed-infolist-placeholder\">-</span>"),
+        "{html}"
+    );
 }

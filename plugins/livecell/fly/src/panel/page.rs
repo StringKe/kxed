@@ -86,6 +86,14 @@ impl PanelPage {
         self.inner.as_ref().and_then(|inner| inner.heading())
     }
 
+    /// 本页 `return_to` 记着的所属列表地址，面包屑的列表段据此带回列表原来的筛选、排序与分页。
+    fn list_return(&self) -> Option<String> {
+        let trail = self.navigation.active_trail();
+        let owner = trail.last()?.url_path();
+        let (_, query) = self.return_to.split_once('?')?;
+        crate::resource::return_to_list(query, owner)
+    }
+
     async fn clear(&mut self) -> LiveResult {
         self.navigation = ResolvedNavigation::default();
         let Some(inner) = &mut self.inner else {
@@ -234,6 +242,10 @@ impl LiveComponent for PanelPage {
         );
         let mut breadcrumb = Breadcrumb::from_navigation(&self.navigation);
         if let Some(current) = self.nested_heading() {
+            if let (Some(list), Some(owner)) = (self.list_return(), breadcrumb.len().checked_sub(1))
+            {
+                breadcrumb = breadcrumb.link_at(owner, list);
+            }
             breadcrumb = breadcrumb.text(current);
         }
         let mut layout = PanelLayout::make()

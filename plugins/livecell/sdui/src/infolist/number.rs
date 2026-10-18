@@ -1,0 +1,103 @@
+//! 数值 entry：详情里的数量与金额。与 `NumberColumn` 同一套格式化，千分位与小数位由 `format_number`
+//! 在服务端写成文本，货币符号或代码作为前缀、负号在前缀之后，列表与详情因此显示同一个字符串。
+
+use super::builders::entry_builders;
+use super::chrome::{Entry, PreparedEntry};
+use super::InfolistEntry;
+use crate::display::{format_number, CURRENCY_PRECISION};
+use crate::schema::{Closure, ElementKind, IntoClosure};
+use crate::Html;
+use serde_json::Value;
+
+/// 数值条目。取值是数字或数字字符串时格式化，其余取值退回原文，空值走 placeholder。
+pub struct NumberEntry {
+    entry: Entry,
+    precision: Option<u8>,
+    group_separator: String,
+    decimal_separator: String,
+    prefix: Option<Closure<String>>,
+    suffix: Option<Closure<String>>,
+}
+
+impl NumberEntry {
+    pub fn make(name: impl Into<String>) -> Self {
+        Self {
+            entry: Entry::new(name, ElementKind::INFOLIST_ENTRY_VALUE),
+            precision: None,
+            group_separator: ",".to_string(),
+            decimal_separator: ".".to_string(),
+            prefix: None,
+            suffix: None,
+        }
+    }
+
+    /// 固定小数位并四舍五入。
+    pub fn precision(mut self, precision: u8) -> Self {
+        self.precision = Some(precision);
+        self
+    }
+
+    pub fn group_separator(mut self, separator: impl Into<String>) -> Self {
+        self.group_separator = separator.into();
+        self
+    }
+
+    pub fn decimal_separator(mut self, separator: impl Into<String>) -> Self {
+        self.decimal_separator = separator.into();
+        self
+    }
+
+    pub fn prefix(mut self, prefix: impl IntoClosure<String>) -> Self {
+        self.prefix = Some(prefix.into_closure());
+        self
+    }
+
+    /// 计量单位等后缀，例如 ` kg`。
+    pub fn suffix(mut self, suffix: impl IntoClosure<String>) -> Self {
+        self.suffix = Some(suffix.into_closure());
+        self
+    }
+
+    /// 金额：与 `NumberColumn::currency` 相同，两位小数加货币前缀，例如 `¥` 或 `CNY`。
+    pub fn currency(mut self, symbol: impl IntoClosure<String>) -> Self {
+        self.precision = Some(CURRENCY_PRECISION);
+        self.prefix = Some(symbol.into_closure());
+        self
+    }
+}
+
+fn number(value: &Value) -> Option<f64> {
+    match value {
+        Value::Number(number) => number.as_f64(),
+        Value::String(text) => text.trim().parse::<f64>().ok(),
+        _ => None,
+    }
+    .filter(|number| number.is_finite())
+}
+
+impl InfolistEntry for NumberEntry {
+    fn entry(&self) -> &Entry {
+        &self.entry
+    }
+
+    fn value(&self, prepared: &PreparedEntry<'_>) -> Html {
+        let Some(value) = prepared.resolved().as_deref().and_then(number) else {
+            return prepared.text_or_placeholder(&prepared.state());
+        };
+        let mut text = format_number(
+            value,
+            self.precision,
+            &self.group_separator,
+            &self.decimal_separator,
+        );
+        if let Some(prefix) = &self.prefix {
+            text.insert_str(0, &prefix.get(prepared.ctx()));
+        }
+        if let Some(suffix) = &self.suffix {
+            text.push_str(&suffix.get(prepared.ctx()));
+        }
+        Html::text(&text)
+    }
+}
+
+entry_builders!(NumberEntry);

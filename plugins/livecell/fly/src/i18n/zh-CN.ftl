@@ -9,6 +9,7 @@ fly-more = 更多
 fly-try-again = 重试
 fly-back-to = 返回{ $resource }
 fly-back-up = 返回上一级
+fly-back-account = 前往账户页
 fly-clear-filters = 清除筛选
 fly-create-heading = 新建{ $resource }
 fly-edit-title = 编辑{ $resource }

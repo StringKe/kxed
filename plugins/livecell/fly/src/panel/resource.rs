@@ -36,6 +36,11 @@ impl Panel {
             })
         });
         let label: super::Label = Arc::new(|ctx: &MountCtx<'_>| R::localized_plural_label(ctx));
+        let account = self
+            .shared
+            .account_links
+            .as_ref()
+            .map(|links| links.profile.clone());
         for (kind, path) in [
             (PageKind::List, routes.index_pattern()),
             (PageKind::Create, routes.create_pattern()),
@@ -44,6 +49,7 @@ impl Panel {
         ] {
             let routes = routes.clone();
             let factory = factory.clone();
+            let account = account.clone();
             self.shared.entries.push(Entry {
                 path,
                 label: matches!(kind, PageKind::List).then(|| label.clone()),
@@ -54,7 +60,13 @@ impl Panel {
                     })?;
                     let resource = factory();
                     Ok(match kind {
-                        PageKind::List => ComponentBox::new(ListPage::with_routes(resource, bound)),
+                        PageKind::List => {
+                            let list = ListPage::with_routes(resource, bound);
+                            ComponentBox::new(match &account {
+                                Some(account) => list.account_url(account.clone()),
+                                None => list,
+                            })
+                        }
                         PageKind::Create => {
                             ComponentBox::new(CreatePage::with_routes(resource, bound))
                         }

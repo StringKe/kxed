@@ -6,7 +6,7 @@ use super::chrome::{Column, ColumnAlign};
 use super::decorate::column_style;
 use super::prepared::PreparedColumn;
 use super::TableColumn;
-use crate::display::format_number;
+use crate::display::{format_number, CURRENCY_PRECISION};
 use crate::schema::{Closure, ElementKind};
 use crate::{Assets, Html};
 
@@ -52,7 +52,7 @@ impl NumberColumn {
 
     /// 金额：两位小数加货币前缀，例如 `¥` 或 `CNY`，负号在前缀之后。
     pub fn currency(mut self, symbol: impl Into<String>) -> Self {
-        self.precision = Some(2);
+        self.precision = Some(CURRENCY_PRECISION);
         self.column.prefix = Some(Closure::value(symbol.into()));
         self
     }

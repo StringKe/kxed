@@ -83,7 +83,7 @@ fn alphanumeric_masked_cells_drop_one_time_code_on_request() {
         .alphanumeric()
         .mask()
         .one_time_code(false)
-        .cell_label("第 {index} 位，共 {length} 位");
+        .cell_label(|index, length| format!("第 {index} 位，共 {length} 位"));
     let html = render_with(&field, json!({"code": "a1"}), true);
     assert!(
         html.contains("data-livecell-pin=\"alphanumeric\""),

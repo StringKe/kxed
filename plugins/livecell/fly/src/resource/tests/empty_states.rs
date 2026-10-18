@@ -1,9 +1,10 @@
 //! 列表的两种空：首次使用给新建入口，筛选为空保留表格并给清除筛选；
-//! 没有新建权限时首次使用的说明不提新增。
+//! 没有新建权限时首次使用的说明不提新增。无权行带回上一级，列表在根路径时去账户页。
 
 use super::states::mount;
 use super::support::Notes;
-use crate::{ResourceAccess, ResourceOperation};
+use crate::{ListPage, ResourceAccess, ResourceOperation, ResourceRoutes};
+use kxed_livecell_sdui::{LivecellRuntime, Viewer};
 
 #[tokio::test]
 async fn an_empty_list_without_filters_renders_the_first_use_empty_state() {
@@ -51,4 +52,66 @@ async fn a_filtered_empty_list_keeps_the_table_and_offers_clearing_filters() {
     assert!(html.contains("Clear filters"), "{html}");
     assert!(!html.contains("class=\"kxed-empty\""), "{html}");
     assert!(!html.contains("No Notes yet"), "{html}");
+}
+
+async fn mount_root(notes: &Notes, account: Option<&str>) -> String {
+    let runtime = LivecellRuntime::default();
+    let list = notes.clone();
+    let account = account.map(str::to_string);
+    runtime
+        .page("/", move || {
+            let page = ListPage::with_routes(list.clone(), ResourceRoutes::new("/"));
+            match &account {
+                Some(account) => page.account_url(account.clone()),
+                None => page,
+            }
+        })
+        .expect("root list route");
+    runtime
+        .mount("/", None, Viewer::anonymous())
+        .await
+        .expect("mount root list")
+        .html
+        .__rendered()
+        .to_string()
+}
+
+fn from_marker<'a>(html: &'a str, marker: &str) -> &'a str {
+    &html[html.find(marker).expect(marker)..]
+}
+
+#[tokio::test]
+async fn a_withheld_list_offers_the_way_up_one_level() {
+    let notes = Notes::seed();
+    notes.deny_loads();
+    let html = mount(&notes, "/notes", None).await;
+    let row = from_marker(&html, "data-state=\"forbidden\"");
+    assert!(
+        row.contains("href=\"/\"") && row.contains("Up one level"),
+        "{html}"
+    );
+}
+
+#[tokio::test]
+async fn a_list_at_the_root_sends_a_denied_viewer_to_the_account_page() {
+    let notes = Notes::seed();
+    notes.deny_loads();
+    let html = mount_root(&notes, Some("/account/profile")).await;
+    let row = from_marker(&html, "data-state=\"forbidden\"");
+    assert!(
+        row.contains("href=\"/account/profile\"") && row.contains("Go to your account"),
+        "{html}"
+    );
+    assert!(!html.contains("Up one level"), "{html}");
+
+    notes.set_access(ResourceAccess::none());
+    let html = mount_root(&notes, Some("/account/profile")).await;
+    assert!(html.contains("data-status=\"403\""), "{html}");
+    let extra = from_marker(&html, "kxed-result-extra");
+    assert!(extra.contains("href=\"/account/profile\""), "{html}");
+
+    let html = mount_root(&notes, None).await;
+    let extra = from_marker(&html, "kxed-result-extra");
+    assert!(!extra.contains("Up one level"), "{html}");
+    assert!(!extra.contains("Go to your account"), "{html}");
 }

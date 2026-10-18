@@ -14,6 +14,7 @@ pub use actions::{ActionScope, ActionTarget, ResourceAction};
 pub use contract::ResourceContract;
 pub use error::{ResourceError, ResourceErrorKind};
 pub use pages::{AfterCreate, CreatePage, EditPage, ListPage, RecordTarget, ViewPage};
+pub(crate) use routes::return_to_list;
 pub use routes::ResourceRoutes;
 
 use kxed_livecell_sdui::ResourcePage;

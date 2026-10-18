@@ -47,7 +47,7 @@ impl<R: ResourceContract> EditPage<R> {
                 let resource = R::localized_label(&*ctx).into();
                 let deleted = i18n::text(&*ctx, "fly-deleted", &[("resource", resource)]);
                 ctx.notify("success", deleted);
-                ctx.navigate(self.routes.index());
+                ctx.navigate(self.list.clone());
             }
             Err(error) => self.form_error = Some(error.localized_message(&*ctx)),
         }

@@ -20,6 +20,8 @@ pub struct ViewPage<R: ResourceContract> {
     resource: R,
     routes: ResourceRoutes,
     location: String,
+    /// 回列表的地址，带着进入本页前列表的筛选、排序与分页。
+    list: String,
     id: Option<R::Id>,
     record: Value,
     page: ResourcePage,
@@ -45,6 +47,7 @@ impl<R: ResourceContract> ViewPage<R> {
         let heading = R::label();
         Self {
             location: routes.index(),
+            list: routes.index(),
             resource,
             routes,
             id: None,
@@ -145,7 +148,7 @@ impl<R: ResourceContract> ViewPage<R> {
                 let resource = R::localized_label(&*ctx).into();
                 let deleted = i18n::text(&*ctx, "fly-deleted", &[("resource", resource)]);
                 ctx.notify("success", deleted);
-                ctx.navigate(self.routes.index());
+                ctx.navigate(self.list.clone());
             }
             Err(error) => notify_error(ctx, &error),
         }
@@ -179,7 +182,8 @@ impl<R: ResourceContract> ViewPage<R> {
             header.primary = Some(
                 Link::make(
                     i18n::label_closure(&self.edit_label),
-                    self.routes.edit(&id.to_string()),
+                    self.routes
+                        .with_return_to(self.routes.edit(&id.to_string()), &self.list),
                 )
                 .color(Color::Primary),
             );
@@ -208,6 +212,7 @@ impl<R: ResourceContract> LiveComponent for ViewPage<R> {
     async fn mount(&mut self, ctx: &mut MountCtx<'_>) -> LiveResult {
         let raw = self.routes.id_of(ctx).map(str::to_string);
         self.location = super::location(ctx);
+        self.list = self.routes.return_to(ctx.query());
         self.language = ctx.language();
         if self.default_title {
             let label = R::localized_label(&*ctx);
@@ -297,7 +302,7 @@ impl<R: ResourceContract> LiveComponent for ViewPage<R> {
     fn render(&self, ctx: RenderCtx<'_>) -> Html {
         let body = match &self.error {
             Some(error) => {
-                let back = back_link(R::localized_plural_label(&ctx), self.routes.index());
+                let back = back_link(R::localized_plural_label(&ctx), self.list.clone());
                 ctx.render(failure_view(error, Some(back), self.location.clone()))
             }
             None => ctx.render(R::infolist(&self.record)),

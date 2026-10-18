@@ -81,6 +81,14 @@ impl Breadcrumb {
         breadcrumb
     }
 
+    /// 把第 `index` 段的目标换成 `url`，例如所属列表那一段带回列表原来的查询串；越界时不变。
+    pub fn link_at(mut self, index: usize, url: impl Into<String>) -> Self {
+        if let Some(item) = self.items.get_mut(index) {
+            item.url = Some(url.into());
+        }
+        self
+    }
+
     pub fn is_empty(&self) -> bool {
         self.items.is_empty()
     }

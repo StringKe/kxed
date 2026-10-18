@@ -3,7 +3,7 @@
 sdui-loading = Loading
 sdui-search = Search
 sdui-close = Close
-sdui-notification-close =Close notification
+sdui-notification-close = Close notification
 sdui-copy = Copy
 sdui-cancel = Cancel
 sdui-confirm = Confirm
@@ -63,7 +63,7 @@ sdui-popconfirm-title = Are you sure?
 ## List and pagination
 
 sdui-list-error = The list could not be loaded
-sdui-list-forbidden =You do not have permission to view this list
+sdui-list-forbidden = You do not have permission to view this list
 sdui-pagination-first = First page
 sdui-pagination-previous = Previous page
 sdui-pagination-next = Next page
@@ -88,7 +88,7 @@ sdui-table-density-middle = Middle
 sdui-table-density-small = Small
 sdui-table-move-left = Move left
 sdui-table-move-right = Move right
-sdui-table-forbidden =No permission
+sdui-table-forbidden = No permission
 sdui-table-select-row = Select row
 sdui-table-reorder-row = Reorder row
 sdui-filters = Filters
@@ -202,7 +202,7 @@ sdui-transfer-target = Target
 sdui-transfer-select-all = Select all { $title }
 sdui-transfer-search = Search { $title }
 sdui-transfer-move-to = Move to { $title }
-sdui-pin-cell = Character {"{"}index{"}"} of {"{"}length{"}"}
+sdui-pin-cell = Character { $index } of { $length }
 sdui-range-start = Start date
 sdui-range-end = End date
 sdui-range-to = to

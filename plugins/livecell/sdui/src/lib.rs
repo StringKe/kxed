@@ -84,8 +84,8 @@ pub use fields::{Chip, ChipGroup, ChipOption, Rating, SegmentedControl, Segmente
 pub use infolist::DescriptionsLayout;
 pub use infolist::{
     BooleanEntry, CodeEntry, ColorEntry, Entry, EntryAlign, EntryDefault, EntryWeight, IconEntry,
-    ImageEntry, Infolist, InfolistEntry, KeyValuesEntry, ListEntry, PreparedEntry, RepeatableEntry,
-    Split, TextEntry, UrlEntry,
+    ImageEntry, Infolist, InfolistEntry, KeyValuesEntry, ListEntry, NumberEntry, PreparedEntry,
+    RepeatableEntry, Split, TextEntry, UrlEntry,
 };
 pub use json_view::{render_json, JsonColumn, JsonEntry, JsonView};
 pub use layouts::{

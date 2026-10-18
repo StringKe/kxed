@@ -4,7 +4,6 @@
 .kxed-card {
   --kxed-card-pad: var(--kxed-space-4);
   display: grid;
-  overflow: hidden;
   border: 1px solid var(--kxed-divider);
   border-radius: var(--kxed-radius-md);
   background: var(--kxed-surface);
@@ -28,9 +27,12 @@
   display: block;
 }
 
+/* 不用 overflow: hidden 裁圆角：正文与底部里的下拉、菜单与确认弹窗会被一起裁掉，改由封面自己带上方圆角。 */
 .kxed-card-cover img {
   display: block;
   width: 100%;
+  border-start-start-radius: var(--kxed-radius-md);
+  border-start-end-radius: var(--kxed-radius-md);
 }
 
 .kxed-card-header {

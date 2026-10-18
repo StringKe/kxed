@@ -3,6 +3,7 @@ pub(super) mod detail;
 pub(super) mod editors;
 pub(super) mod events;
 mod form;
+pub(super) mod overlays;
 pub(super) mod panel;
 pub(super) mod plan;
 pub(super) mod users;

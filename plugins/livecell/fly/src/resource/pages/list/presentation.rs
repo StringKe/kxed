@@ -34,16 +34,25 @@ impl<R: ResourceContract> ListPage<R> {
     /// 筛选后为空、读取失败与服务拒绝留在表格里，工具条和筛选仍可操作。
     pub(super) fn body(&self) -> StatusView {
         if let Some(error) = &self.error {
-            let back = self
-                .routes
-                .parent()
-                .map(|url| Link::make(msg("fly-back-up"), url));
-            return failure_view(error, back, self.table.url_for(self.table.query()));
+            return failure_view(
+                error,
+                self.back_link(),
+                self.table.url_for(self.table.query()),
+            );
         }
         if self.first_use() {
             return StatusView::make(ViewState::Empty).empty(self.empty_state());
         }
         StatusView::make(ViewState::Ready).content(Schema::new().component(self.table()))
+    }
+
+    /// 无权与终局失败的出口：上一级；列表就在根路径时去账户页。
+    fn back_link(&self) -> Option<Link> {
+        match (self.routes.parent(), &self.account_url) {
+            (Some(parent), _) => Some(Link::make(msg("fly-back-up"), parent)),
+            (None, Some(url)) => Some(Link::make(msg("fly-back-account"), url.clone())),
+            (None, None) => None,
+        }
     }
 
     fn first_use(&self) -> bool {
@@ -70,7 +79,7 @@ impl<R: ResourceContract> ListPage<R> {
             .title(msg_with("fly-list-empty-title", plural()))
             .description(msg_with(description, plural()));
         if self.create_link && can_create {
-            return empty.actions([Link::make(self.create_label(), self.routes.create())
+            return empty.actions([Link::make(self.create_label(), self.create_url())
                 .color(Color::Primary)
                 .button()]);
         }
@@ -81,6 +90,7 @@ impl<R: ResourceContract> ListPage<R> {
         let mut table = R::table(&self.table);
         if !matches!(self.record_target, RecordTarget::None) {
             let routes = self.routes.clone();
+            let list = self.list_url();
             let field = R::key_field();
             let target = self.record_target;
             let access = self.row_access.clone();
@@ -99,8 +109,8 @@ impl<R: ResourceContract> ListPage<R> {
                 }
                 match (key.is_empty(), target) {
                     (true, _) => String::new(),
-                    (false, RecordTarget::View) => routes.view(&key),
-                    (false, _) => routes.edit(&key),
+                    (false, RecordTarget::View) => routes.with_return_to(routes.view(&key), &list),
+                    (false, _) => routes.with_return_to(routes.edit(&key), &list),
                 }
             });
         }
@@ -118,8 +128,8 @@ impl<R: ResourceContract> ListPage<R> {
                 )
                 .button()]);
         }
-        if let Some(parent) = self.routes.parent() {
-            table = table.forbidden_actions([Link::make(msg("fly-back-up"), parent).button()]);
+        if let Some(back) = self.back_link() {
+            table = table.forbidden_actions([back.button()]);
         }
         let delete = self.row_delete.then(|| {
             let access = self.row_access.clone();
@@ -140,9 +150,19 @@ impl<R: ResourceContract> ListPage<R> {
         let mut header = PageHeader::default();
         if self.create_link && self.access.allows(ResourceOperation::Create) {
             header.primary =
-                Some(Link::make(self.create_label(), self.routes.create()).color(Color::Primary));
+                Some(Link::make(self.create_label(), self.create_url()).color(Color::Primary));
         }
         self.actions.page(page, None, header)
+    }
+
+    /// 列表此刻的地址，带着筛选、排序与分页，进入子页时记作 `return_to`。
+    fn list_url(&self) -> String {
+        self.table.url_for(self.table.query())
+    }
+
+    fn create_url(&self) -> String {
+        self.routes
+            .with_return_to(self.routes.create(), &self.list_url())
     }
 
     fn create_label(&self) -> Closure<String> {

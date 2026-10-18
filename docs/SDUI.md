@@ -366,10 +366,12 @@ Table 与 List 内部用它渲染批量操作，公开 API 不变。Table 在 `s
 2. 不轮询。刷新走既有的用户动作或 realtime 推送，组件不向服务端轮询，也不产生自己的事件。唯一的浏览器定时器是 `Stat::countdown`：服务端只交截止时刻，runtime 的 `kxedCountdown` 组件每秒改写显示文字，到点时才可选地发一次声明过的 action。
 3. 图表在服务端渲染成 inline SVG。坐标全部由 `Bounds` 与 `Plot` 算好写进属性，浏览器不参与绘制，页面因此不需要第二套 JS bundle，morph 能直接替换整段 SVG。
 
-`Infolist::make` 收一条 `Value` 或一个算出记录的闭包，渲染时求值根换成这条记录，entry 的取值路径因此相对记录本身：`customer.team.name` 一路下钻，缺失路径与 JSON `null` 都落到 entry 自己的 placeholder，`false` 与 `0` 仍然显示。内置 entry 覆盖文本、图标、图片、颜色、布尔、地址、代码、键值对、数组与对象数组：`ListEntry` 把数组展开成一串 badge 并按 `limit` 折成 `+N`，`RepeatableEntry` 给对象数组的每一项嵌套一个子 `<dl>`，子 entry 以该项为求值根，`KeyValuesEntry` 把对象写成键值表，`BooleanEntry` 按真假换图标、颜色与文字，`UrlEntry` 渲染成链接，`CodeEntry` 渲染成 `<pre><code>`，`JsonEntry` 把对象或数组渲染成只读 JSON 树。`Split` 把 entry 与任意 `SchemaComponent` 按权重排成一行。`TextEntry::limit` 按 char 计数截断，多字节字符不会被切成半个码位。取值一律经 `Html::text` 转义，颜色走 `css_color` 白名单，图片地址走 `is_safe_href` 白名单，被拒的取值退回纯文本或占位。
+`Infolist::make` 收一条 `Value` 或一个算出记录的闭包，渲染时求值根换成这条记录，entry 的取值路径因此相对记录本身：`customer.team.name` 一路下钻，缺失路径与 JSON `null` 都落到 entry 自己的 placeholder，`false` 与 `0` 仍然显示。内置 entry 覆盖文本、数值、图标、图片、颜色、布尔、地址、代码、键值对、数组与对象数组：`NumberEntry` 与 `NumberColumn` 同一套格式化，`precision`、`group_separator`、`decimal_separator`、`prefix` 与 `suffix` 可调，`currency("¥")` 固定两位小数并把货币符号作前缀，列表与详情因此显示同一个字符串，取值不是数字时原样显示；`ListEntry` 把数组展开成一串 badge 并按 `limit` 折成 `+N`，`RepeatableEntry` 给对象数组的每一项嵌套一个子 `<dl>`，子 entry 以该项为求值根，`KeyValuesEntry` 把对象写成键值表，`BooleanEntry` 按真假换图标、颜色与文字，`UrlEntry` 渲染成链接，`CodeEntry` 渲染成 `<pre><code>`，`JsonEntry` 把对象或数组渲染成只读 JSON 树。
+
+`Split` 把 entry 与任意 `SchemaComponent` 按权重排成一行。`TextEntry::limit` 按 char 计数截断，多字节字符不会被切成半个码位。取值一律经 `Html::text` 转义，颜色走 `css_color` 白名单，图片地址走 `is_safe_href` 白名单，被拒的取值退回纯文本或占位。
 
 ```rust
-use kxed_livecell_sdui::{Infolist, ListEntry, RepeatableEntry, TextEntry};
+use kxed_livecell_sdui::{Infolist, ListEntry, NumberEntry, RepeatableEntry, TextEntry};
 
 # fn order(record: &serde_json::Value) -> Infolist {
 Infolist::make(record.clone())
@@ -380,7 +382,8 @@ Infolist::make(record.clone())
     .entry(
         RepeatableEntry::make("lines")
             .entry(TextEntry::make("sku").inline())
-            .entry(TextEntry::make("qty").label("Quantity").inline()),
+            .entry(TextEntry::make("qty").label("Quantity").inline())
+            .entry(NumberEntry::make("amount").currency("$").inline()),
     )
 # }
 ```
@@ -408,7 +411,7 @@ Widgets::make()
         StatWidget::make()
             .heading("Order summary")
             .column_span(2u8)
-            .stat(Stat::make("Revenue", "$ 1380.00").color(Color::Success).chart(trend.to_vec())),
+            .stat(Stat::make("Revenue", "$1,380.00").color(Color::Success).chart(trend.to_vec())),
     )
     .widget(
         ChartWidget::make(ChartKind::Line)
@@ -760,7 +763,7 @@ Autocomplete::make("city").options_with(|ctx| suggest_cities(ctx)).min_chars(2us
 
 两者都由可见输入框加一个隐藏的值载体组成。可见输入框只负责编辑，不带 `name` 与 wire 属性；字段的 `name`、`data-livecell-model`、`data-livecell-bind` 与 `data-livecell-restore` 挂在载体上，载体是带 `hidden` 与 `data-kxed-carrier` 的 text input。browser runtime 的 `pinMaskPlugin` 改写载体后派发 `input`，值填满时再派发 `change`，字段更新与表单提交都从载体读值。载体不用 `type="hidden"`：表单态恢复按 `value` 与 `defaultValue` 判脏，`type="hidden"` 判不出用户改动。`.on(...)` 绑定的动作留在可见输入框上；live 绑定只在 input 与 change 上生效。`$set(name, value)` 只写载体，可见格在下一次服务端渲染时更新。
 
-`PinInput::make(name)` 渲染 `length(n)` 个单字符格，默认 4 格，放在 `role="group"` 容器里。label 的 `for` 指向首格，每格的 `aria-label` 由 `cell_label` 模板生成，`{index}` 与 `{length}` 替换为格序号与格数。`numeric()`（默认）与 `alphanumeric()` 决定每格的 `inputmode`、`pattern` 和服务端字符集。`mask()` 把每格渲染成 password 并按敏感字段处理。`one_time_code(bool)` 控制首格是否带 `autocomplete="one-time-code"`，默认开启。插件负责键入后跳格、空格退格回到前一格、粘贴过滤后分发，以及自动填充整码的分发。服务端注册 `pin_length` 与 `pin_charset` 两条规则：值必须是字符串或数字，字符数等于 `length`，每个字符属于所选字符集；缺席、Null 与空串交给 `required`，纯空白、数组与对象判为不合法。
+`PinInput::make(name)` 渲染 `length(n)` 个单字符格，默认 4 格，放在 `role="group"` 容器里。label 的 `for` 指向首格，每格的 `aria-label` 缺省取目录里的 `sdui-pin-cell`，渲染时按格传入 Fluent 参数 `$index`（从 1 起的格序号）与 `$length`（格数），应用目录覆盖这一条即可换成别的语言或措辞；`cell_label(|index, length| ..)` 用闭包按同样两个参数逐格生成。`numeric()`（默认）与 `alphanumeric()` 决定每格的 `inputmode`、`pattern` 和服务端字符集。`mask()` 把每格渲染成 password 并按敏感字段处理。`one_time_code(bool)` 控制首格是否带 `autocomplete="one-time-code"`，默认开启。插件负责键入后跳格、空格退格回到前一格、粘贴过滤后分发，以及自动填充整码的分发。服务端注册 `pin_length` 与 `pin_charset` 两条规则：值必须是字符串或数字，字符数等于 `length`，每个字符属于所选字符集；缺席、Null 与空串交给 `required`，纯空白、数组与对象判为不合法。
 
 `MaskInput::make(name, mask)` 的 `mask` 语法：`9` 是数字，`a` 是 ASCII 字母，`*` 是任意非控制字符，`\` 让下一个字符成为字面量，其余字符原样作为字面量。插件在输入时按 mask 实时格式化并保持光标位置；字面量只在其后有槽位被填时显示。placeholder 默认是把槽位写成 `_` 的 mask，`maxlength` 等于完整格式的长度，全数字槽位时加 `inputmode="numeric"`。服务端注册 `mask` 规则：值必须完整匹配格式化形态，或恰好是填满全部槽位的原值。提交面按 mask 规范化：默认提交格式化值，`unmasked()` 时只提交槽位字符，例如 `(555) 123-4567` 提交为 `5551234567`。规范化占用 `dehydrate_state_using`，两者不能同时声明。
 
@@ -874,7 +877,7 @@ async fn mount(&mut self, ctx: &mut MountCtx<'_>) -> LiveResult {
 
 裁决入口是 `NavigationAccess`，实现方把 `allows` 写成 `async fn`，要批量裁决时再写 `async fn allows_all`；`resolve` 收任何实现了它的值的引用。`navigation_access(|url, viewer| async move { .. })` 是适配器，闭包收路径与 viewer 的副本，返回产出 `Result<bool, String>` 的 future，`AllowAllNavigation` 全放行。它与 engine 侧宿主注入的 `NavigationAuthorizer` 是两个接口：后者裁决 navigate 与 remount 的目标路径，前者裁决导航里显示哪些条目。宿主应当把两者接到同一个 authz 服务上，否则会出现「看得见但点不开」或者相反的情况。
 
-`NavigationBadge::deferred()` 让首屏只渲染一个空壳，推送端用 `navigation_badge_target(key)` 定位、`navigation_badge_html(key, text, color)` 生成内容，经 `EventCtx::morph` 送达。侧栏里父子条目可能同时按前缀激活，渲染时只有最深的可见激活条目带 `aria-current="page"` 与 `data-kxed-active`，它的祖先改带 `data-kxed-trail`：当前页是 primary light 底，所在分支只换文字色，每深一层缩进 24px。没有可用地址的条目渲染成文本块：带子项时是次要文字，没有子项时按禁用态显示 `--kxed-disabled-color` 与 `cursor: not-allowed`，`SubNavigation` 里没有地址的条目同样按禁用态显示。`Breadcrumb::from_navigation` 按激活分支生成层级，最后一段强制渲染成带 `aria-current="page"` 的纯文本而不是链接。面包屑超过五段时只留首段与末尾三段，中间折成省略号，被折叠的层级名写进 `title` 与读屏文字。`SubNavigation` 复用同一套激活判定，渲染在内容区顶部，外观与默认 `Tabs` 相同。
+`NavigationBadge::deferred()` 让首屏只渲染一个空壳，推送端用 `navigation_badge_target(key)` 定位、`navigation_badge_html(key, text, color)` 生成内容，经 `EventCtx::morph` 送达。侧栏里父子条目可能同时按前缀激活，渲染时只有最深的可见激活条目带 `aria-current="page"` 与 `data-kxed-active`，它的祖先改带 `data-kxed-trail`：当前页是 primary light 底，所在分支只换文字色，每深一层缩进 24px。没有可用地址的条目渲染成文本块：带子项时是次要文字，没有子项时按禁用态显示 `--kxed-disabled-color` 与 `cursor: not-allowed`，`SubNavigation` 里没有地址的条目同样按禁用态显示。`Breadcrumb::from_navigation` 按激活分支生成层级，`link_at(index, url)` 换掉其中一段的目标（例如所属列表带回原查询），最后一段强制渲染成带 `aria-current="page"` 的纯文本而不是链接。面包屑超过五段时只留首段与末尾三段，中间折成省略号，被折叠的层级名写进 `title` 与读屏文字。`SubNavigation` 复用同一套激活判定，渲染在内容区顶部，外观与默认 `Tabs` 相同。
 
 
 `GlobalSearch` 的搜索词由 `GlobalSearchState` 保存。事件值是字符串时原样收下，`null` 记为空串，其他类型按 JSON 文本收下；收下时与 `Table` 一样截到 `MAX_SEARCH_CHARS`（256 个字符），`set_term` 回填的词同样截断，截断后与当前词相同的输入不再取数。搜索词去掉首尾空白后的字符数达到最小长度（`min_length`，默认 `DEFAULT_MIN_LENGTH` 为 2）才会取数，不够长时清空结果、回到初始态，也不调用数据源。取数时把去掉首尾空白后的词放进 `SearchQuery`，连同 `limit` 与 viewer 一起交给 `GlobalSearchSource::search`（自己实现时写 `async fn search`，已有异步函数时用 `search_loader(闭包)`），数据源自行决定如何匹配；返回的结果超过 `limit`（默认 `DEFAULT_SEARCH_LIMIT`）时按顺序截到 `limit` 条。`limit` 只限制结果条数。数据源失败时返回 `GlobalSearchError`，面板保留上一批结果并显示错误文案。键盘行为由 runtime 的 `kxedSearch` 完成：上下键在面板里的结果之间移动高亮，回车点击高亮的结果链接；面板开着时 Escape 只收起面板，不触发 `type="search"` 清空输入的默认行为，面板已收起时 Escape 交给浏览器。
@@ -1155,7 +1158,9 @@ URL 的 `<表>_density` 与密度下拉只认这三个取值。Table、List 与�
 
 ### 层级
 
-层级只用 `--kxed-z-*`：吸顶 `sticky`、侧栏 `sidebar`、Modal 与 Drawer `overlay`、全部锚点浮层 `dropdown`（含 Modal 与 Drawer 里的下拉）、通知 `notification`、Tooltip `tooltip`、会话过期提示 `expired`。层级只决定谁压住谁，越不过祖先的 overflow 裁切，所以 Modal 的滚动在视口大小的根上、面板不裁切，里面的下拉与锚点浮层能伸出面板完整显示；Drawer 整块面板滚动、标题栏与操作区吸在两端，下拉能伸出正文区，随面板滚动可达。一个组件内部在同一叠放上下文里排先后（例如表格的固定列、表头与遮罩）时可以写 0 到 9 的数字，需要时在容器上加 `isolation: isolate` 隔开；任何要压住别的组件的层都取 token。
+层级只用 `--kxed-z-*`：吸顶 `sticky`、侧栏 `sidebar`、Modal 与 Drawer `overlay`、全部锚点浮层 `dropdown`（含 Modal 与 Drawer 里的下拉）、通知 `notification`、Tooltip `tooltip`、会话过期提示 `expired`。层级只决定谁压住谁，越不过祖先的 overflow 裁切，所以能放子 schema 的容器都不裁切内容：Modal 的滚动在视口大小的根上、面板不裁切，里面的下拉与锚点浮层能伸出面板完整显示；Drawer 整块面板滚动、标题栏与操作区吸在两端，下拉能伸出正文区，随面板滚动可达；Card、Collapse 与 RichText 的圆角由首尾分区自己画，不靠 `overflow: hidden`；带边框的 Infolist 外框是直角，首行条目的 Tooltip 伸出上边框。
+
+必须滚动的区域是声明了 `max_height`、`scroll_x` 或固定列的表格，以及 48rem 以下横向滚动的全部表格：格子里的菜单、确认弹窗、Popover 与 Tooltip 在支持 CSS anchor positioning 的浏览器里改为锚定触发器的 `position: fixed`，越过滚动区完整显示，触发器滚出可视区时一起隐藏；不支持的浏览器保留绝对定位，浮层在滚动区内滚动可达；40rem 以下仍按锚点浮层的窄屏规则贴视口底部展开。一个组件内部在同一叠放上下文里排先后（例如表格的固定列、表头与遮罩）时可以写 0 到 9 的数字，需要时在容器上加 `isolation: isolate` 隔开；任何要压住别的组件的层都取 token。
 
 ### 动效
 

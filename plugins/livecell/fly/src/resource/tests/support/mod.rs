@@ -33,6 +33,7 @@ pub struct NotesData {
     pub action_failure: bool,
     pub action_authorization_failure: bool,
     pub load_failures: u32,
+    pub load_denied: bool,
     pub create_failure: Option<ResourceError>,
     pub access_failures: u32,
     pub access_failures_after_action: u32,
@@ -96,6 +97,11 @@ impl Notes {
     /// 接下来的 `count` 次列表取数以可重试错误失败，模拟连接池短暂超时。
     pub fn fail_loads(&self, count: u32) {
         self.data().load_failures = count;
+    }
+
+    /// 列表入口放行、取数被 service 拒绝，表格因此停在无权行。
+    pub fn deny_loads(&self) {
+        self.data().load_denied = true;
     }
 
     /// 接下来的 `count` 次 `access` 以可重试错误失败，模拟权限表短暂不可达。
@@ -220,6 +226,9 @@ impl ResourceContract for Notes {
             let viewer = viewer.clone();
             async move {
                 notes.check_viewer(&viewer)?;
+                if notes.data().load_denied {
+                    return Err(ResourceError::denied("Rows withheld").into());
+                }
                 let snapshot = {
                     let mut data = notes.data();
                     if data.load_failures > 0 {

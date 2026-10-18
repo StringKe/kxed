@@ -23,6 +23,8 @@ pub struct EditPage<R: ResourceContract> {
     resource: R,
     routes: ResourceRoutes,
     location: String,
+    /// 回列表的地址，带着进入本页前列表的筛选、排序与分页。
+    list: String,
     id: Option<R::Id>,
     record: Value,
     form: FormState,
@@ -49,6 +51,7 @@ impl<R: ResourceContract> EditPage<R> {
         let heading = Self::default_heading(&Language::default());
         Self {
             location: routes.index(),
+            list: routes.index(),
             resource,
             routes,
             id: None,
@@ -219,6 +222,7 @@ impl<R: ResourceContract> LiveComponent for EditPage<R> {
         let reason = ctx.reason();
         let raw = self.routes.id_of(ctx).map(str::to_string);
         self.location = super::location(ctx);
+        self.list = self.routes.return_to(ctx.query());
         self.language = ctx.language();
         if self.auto_heading {
             let heading = Self::default_heading(&*ctx);
@@ -287,7 +291,10 @@ impl<R: ResourceContract> LiveComponent for EditPage<R> {
         {
             if success {
                 if let Some(id) = &self.id {
-                    ctx.navigate(self.routes.edit(&id.to_string()));
+                    ctx.navigate(
+                        self.routes
+                            .with_return_to(self.routes.edit(&id.to_string()), &self.list),
+                    );
                 }
             }
             return Ok(());
@@ -303,7 +310,7 @@ impl<R: ResourceContract> LiveComponent for EditPage<R> {
     fn render(&self, ctx: RenderCtx<'_>) -> Html {
         let body = match &self.error {
             Some(error) => {
-                let back = back_link(R::localized_plural_label(&ctx), self.routes.index());
+                let back = back_link(R::localized_plural_label(&ctx), self.list.clone());
                 ctx.render(failure_view(error, Some(back), self.location.clone()))
             }
             None => form::render(
@@ -313,7 +320,7 @@ impl<R: ResourceContract> LiveComponent for EditPage<R> {
                     submit: Button::make(i18n::label(&ctx, &self.submit_label))
                         .action(ACTION_SAVE)
                         .color(Color::Primary),
-                    cancel: Link::make(i18n::label(&ctx, &self.cancel_label), self.routes.index()),
+                    cancel: Link::make(i18n::label(&ctx, &self.cancel_label), self.list.clone()),
                     error: self.form_error.as_deref(),
                     unsaved: self.form.is_dirty(),
                 },

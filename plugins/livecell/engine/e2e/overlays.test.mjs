@@ -136,6 +136,75 @@ test('a suggestion popup at the bottom of a modal shows whole', async () => {
   })
 })
 
+// /overlays 页：浮层伸出所在容器的哪条边由 edge 指定，四角离边 2px 取点，命中的必须是浮层自己。
+function wholeOutside(locator, container, edge) {
+  return locator.evaluate(
+    async (element, [selector, side]) => {
+      await Promise.all(element.getAnimations().map((animation) => animation.finished))
+      await new Promise((resolve) => requestAnimationFrame(resolve))
+      const box = element.getBoundingClientRect()
+      const outer = element.closest(selector).getBoundingClientRect()
+      const corners = [
+        [box.left + 2, box.top + 2],
+        [box.right - 2, box.top + 2],
+        [box.left + 2, box.bottom - 2],
+        [box.right - 2, box.bottom - 2],
+      ]
+      return { overflows: side === 'top' ? box.top < outer.top : box.bottom > outer.bottom, inside: corners.every(([x, y]) => element.contains(document.elementFromPoint(x, y))) }
+    },
+    [container, edge],
+  )
+}
+
+const WHOLE = { overflows: true, inside: true }
+
+test('a card footer menu reaches past the card and shows whole', async () => {
+  await within(await open(browser, '/overlays', LIGHT), async (page) => {
+    await page.getByRole('button', { name: 'Pickup actions' }).click()
+    const menu = page.locator('.kxed-card .kxed-menu-panel[role=menu]')
+    await menu.waitFor()
+    assert.deepEqual(await wholeOutside(menu, '.kxed-card', 'bottom'), WHOLE)
+  })
+})
+
+test('a tooltip on the first row of a bordered infolist shows whole above the frame', async () => {
+  await within(await open(browser, '/overlays', LIGHT), async (page) => {
+    const entry = page.locator('.kxed-infolist-bordered .kxed-infolist-entry').first()
+    await entry.hover()
+    const tooltip = entry.locator('.kxed-infolist-entry-tooltip')
+    await tooltip.waitFor()
+    assert.deepEqual(await wholeOutside(tooltip, '.kxed-infolist-bordered', 'top'), WHOLE)
+  })
+})
+
+test('a row menu in a scrolling table reaches past the scroll area and shows whole', async () => {
+  await within(await open(browser, '/overlays', LIGHT), async (page) => {
+    await page.getByRole('button', { name: 'Shipment actions' }).nth(2).click()
+    const menu = page.locator('.kxed-table-scroll .kxed-menu-panel[role=menu]').filter({ visible: true })
+    await menu.waitFor()
+    assert.deepEqual(await wholeOutside(menu, '.kxed-table-scroll', 'bottom'), WHOLE)
+  })
+})
+
+// 浮层压在吸底操作区上方：面板滚到底之后，浮层的下沿两角仍是浮层，不是 Save shipment 所在的操作区。
+test('a suggestion popup at the bottom of a drawer is reachable by scrolling and not covered by the footer', async () => {
+  await within(await open(browser, '/overlays', LIGHT), async (page) => {
+    await page.getByRole('button', { name: 'Edit shipment' }).click()
+    const dialog = page.getByRole('dialog', { name: 'Edit shipment' })
+    await dialog.waitFor()
+    await page.waitForFunction(() => !document.querySelector('.kxed-drawer.kxed-drawer-enter'))
+    const input = dialog.getByRole('combobox', { name: 'Carrier' })
+    await input.focus()
+    await input.press('ArrowDown')
+    const popup = dialog.locator('.kxed-picker-popup')
+    await popup.getByRole('option', { name: 'FedEx' }).waitFor()
+    await popup.evaluate((element) => Promise.all(element.getAnimations().map((animation) => animation.finished)))
+    await dialog.evaluate((panel) => panel.scrollTo({ top: panel.scrollHeight }))
+    const seen = await wholeOutside(popup, '.kxed-drawer-body', 'bottom')
+    assert.deepEqual(seen, WHOLE, 'the popup reaches past the drawer body and every corner is the popup itself')
+  })
+})
+
 test('with reduced motion the modal closes without a leave stage', async () => {
   const opened = await open(browser, '/', LIGHT)
   await within(opened, async (page) => {

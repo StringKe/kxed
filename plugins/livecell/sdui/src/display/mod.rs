@@ -14,6 +14,7 @@ pub use badge::{Badge, BadgeVariant};
 pub use code::Code;
 pub use divider::{Divider, DividerLabelPosition, DividerOrientation};
 pub use indicator::{Indicator, IndicatorPosition};
+pub(crate) use number::CURRENCY_PRECISION;
 pub use number::{format_number, NumberFormatter};
 pub use tag::Tag;
 

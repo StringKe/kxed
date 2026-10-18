@@ -11,13 +11,16 @@ use crate::schema::{
     validation::Rule,
     Closure, ClosureCtx, ElementKind, IntoClosure,
 };
-use crate::{Html, HtmlDiv, HtmlInput, ToHtml};
+use crate::{Html, HtmlDiv, HtmlInput, MessageArg, ToHtml};
 use serde_json::Value;
+use std::sync::Arc;
 
 const CELL: ElementKind = ElementKind::input_control("kxed-pin-cell");
 const GROUP: ElementKind = ElementKind::new("kxed-pin-input");
 const LENGTH_RULE: &str = "pin_length";
 const CHARSET_RULE: &str = "pin_charset";
+
+type CellLabel = Arc<dyn Fn(usize, usize) -> String + Send + Sync>;
 
 /// 每一格接受的字符集，对齐 Mantine PinInput 的 `type`。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -70,7 +73,7 @@ pub struct PinInput {
     input_type: PinInputType,
     masked: bool,
     one_time_code: Closure<bool>,
-    cell_label: Closure<String>,
+    cell_label: Option<CellLabel>,
 }
 
 impl PinInput {
@@ -84,7 +87,7 @@ impl PinInput {
             input_type: PinInputType::Number,
             masked: false,
             one_time_code: Closure::value(true),
-            cell_label: crate::i18n::msg("sdui-pin-cell"),
+            cell_label: None,
         };
         pin.sync_rules();
         pin
@@ -129,9 +132,12 @@ impl PinInput {
         self
     }
 
-    /// 每格的 aria-label 模板，`{index}` 与 `{length}` 替换成从 1 起的格序号与格数。
-    pub fn cell_label(mut self, template: impl IntoClosure<String>) -> Self {
-        self.cell_label = template.into_closure();
+    /// 每格的 aria-label，参数是从 1 起的格序号与格数；不设时取目录里带 `$index` 与 `$length` 的 `sdui-pin-cell`。
+    pub fn cell_label(
+        mut self,
+        label: impl Fn(usize, usize) -> String + Send + Sync + 'static,
+    ) -> Self {
+        self.cell_label = Some(Arc::new(label));
         self
     }
 
@@ -145,7 +151,6 @@ impl PinInput {
         let characters: Vec<char> = value.chars().collect();
         let visible = carrier::visible_attributes(&prepared);
         let one_time_code = self.one_time_code.get(&ctx);
-        let template = self.cell_label.get(&ctx);
         let cells = (0..self.length).map(|index| {
             let (id, autocomplete, attributes) = if index == 0 {
                 let autocomplete = if one_time_code {
@@ -158,9 +163,16 @@ impl PinInput {
                 let id = format!("{}-{index}", prepared.name);
                 (id, "off", visible.clone().without("autofocus"))
             };
-            let label = template
-                .replace("{index}", &(index + 1).to_string())
-                .replace("{length}", &self.length.to_string());
+            let label = match &self.cell_label {
+                Some(label) => label(index + 1, self.length),
+                None => ctx.sdui_with(
+                    "sdui-pin-cell",
+                    &[
+                        ("index", MessageArg::Number((index + 1) as f64)),
+                        ("length", MessageArg::Number(self.length as f64)),
+                    ],
+                ),
+            };
             HtmlInput::new()
                 .with_attributes(attributes)
                 .id(id)

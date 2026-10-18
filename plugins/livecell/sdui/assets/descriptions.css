@@ -29,15 +29,13 @@
   column-gap: var(--kxed-space-3);
 }
 
-/* 边框：外框画上、左两边，每个格子画右、下两边，相邻格子之间因此只有一条线。
-   格子内边距是表格密度变量，data-density 在 table-view.css 里切换三档。 */
+/* 边框：外框画上、左两边，每个格子画右、下两边，相邻格子之间因此只有一条线。外框是直角且不裁切，
+   首行条目的 Tooltip 与值里的浮层能伸出外框。格子内边距是表格密度变量，data-density 在 table-view.css 里切换三档。 */
 .kxed-infolist-bordered {
   --kxed-infolist-pad: var(--kxed-table-cell-y) var(--kxed-table-cell-x);
   gap: 0;
   border-block-start: 1px solid var(--kxed-divider);
   border-inline-start: 1px solid var(--kxed-divider);
-  border-radius: var(--kxed-radius);
-  overflow: hidden;
 }
 
 .kxed-infolist-bordered > .kxed-infolist-entry {

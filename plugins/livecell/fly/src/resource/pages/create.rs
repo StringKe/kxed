@@ -28,6 +28,8 @@ pub enum AfterCreate {
 pub struct CreatePage<R: ResourceContract> {
     resource: R,
     routes: ResourceRoutes,
+    /// 回列表的地址，带着进入本页前列表的筛选、排序与分页。
+    list: String,
     form: FormState,
     page: ResourcePage,
     auto_heading: bool,
@@ -48,6 +50,7 @@ impl<R: ResourceContract> CreatePage<R> {
     pub fn with_routes(resource: R, routes: ResourceRoutes) -> Self {
         let heading = Self::default_heading(&Language::default());
         Self {
+            list: routes.index(),
             resource,
             routes,
             form: FormState::new(),
@@ -116,6 +119,11 @@ impl<R: ResourceContract> CreatePage<R> {
         self.page.document_title()
     }
 
+    /// 本页地址：重试与动作成功后重新进入新建页时仍记着列表地址。
+    fn location(&self) -> String {
+        self.routes.with_return_to(self.routes.create(), &self.list)
+    }
+
     async fn save(&mut self, ctx: &mut EventCtx<'_>) {
         self.form_error = None;
         let validator = R::validator();
@@ -130,15 +138,17 @@ impl<R: ResourceContract> CreatePage<R> {
                 let created = i18n::text(&*ctx, "fly-created", &[("resource", resource)]);
                 ctx.notify("success", created);
                 let url = match self.after_create {
-                    AfterCreate::Index => self.routes.index(),
-                    AfterCreate::Edit => self.routes.edit(&id.to_string()),
+                    AfterCreate::Index => self.list.clone(),
+                    AfterCreate::Edit => self
+                        .routes
+                        .with_return_to(self.routes.edit(&id.to_string()), &self.list),
                 };
                 ctx.navigate(url);
             }
             // 记录可能已经落库，留在表单上再点保存会多建一条。
             Err(error) if error.is_unconfirmed() => {
                 notify_error(ctx, &error);
-                ctx.navigate(self.routes.index());
+                ctx.navigate(self.list.clone());
             }
             Err(error) => self.form_error = form_write_error(ctx, &error),
         }
@@ -162,6 +172,7 @@ impl<R: ResourceContract> LiveComponent for CreatePage<R> {
     /// 初始值经 `mount_form` 过一手，一次性副作用由实现方按 `MountReason` 自行抑制。
     async fn mount(&mut self, ctx: &mut MountCtx<'_>) -> LiveResult {
         let reason = ctx.reason();
+        self.list = self.routes.return_to(ctx.query());
         if self.auto_heading {
             let heading = Self::default_heading(&*ctx);
             self.page = self.page.clone().heading(heading.clone()).title(heading);
@@ -245,7 +256,7 @@ impl<R: ResourceContract> LiveComponent for CreatePage<R> {
             .await
         {
             if success {
-                ctx.navigate(self.routes.create());
+                ctx.navigate(self.location());
             }
             return Ok(());
         }
@@ -262,8 +273,8 @@ impl<R: ResourceContract> LiveComponent for CreatePage<R> {
     fn render(&self, ctx: RenderCtx<'_>) -> Html {
         let body = match &self.error {
             Some(error) => {
-                let back = back_link(R::localized_plural_label(&ctx), self.routes.index());
-                ctx.render(failure_view(error, Some(back), self.routes.create()))
+                let back = back_link(R::localized_plural_label(&ctx), self.list.clone());
+                ctx.render(failure_view(error, Some(back), self.location()))
             }
             None => form::render(
                 &ctx,
@@ -272,7 +283,7 @@ impl<R: ResourceContract> LiveComponent for CreatePage<R> {
                     submit: Button::make(i18n::label(&ctx, &self.submit_label))
                         .action(ACTION_SAVE)
                         .color(Color::Primary),
-                    cancel: Link::make(i18n::label(&ctx, &self.cancel_label), self.routes.index()),
+                    cancel: Link::make(i18n::label(&ctx, &self.cancel_label), self.list.clone()),
                     error: self.form_error.as_deref(),
                     unsaved: self.form.is_dirty(),
                 },

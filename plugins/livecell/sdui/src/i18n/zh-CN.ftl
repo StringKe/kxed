@@ -3,7 +3,7 @@
 sdui-loading = 加载中
 sdui-search = 搜索
 sdui-close = 关闭
-sdui-notification-close =关闭通知
+sdui-notification-close = 关闭通知
 sdui-copy = 复制
 sdui-cancel = 取消
 sdui-confirm = 确定
@@ -63,7 +63,7 @@ sdui-popconfirm-title = 确定要执行吗？
 ## 列表与分页
 
 sdui-list-error = 列表加载失败
-sdui-list-forbidden =你没有查看此列表的权限
+sdui-list-forbidden = 你没有查看此列表的权限
 sdui-pagination-first = 第一页
 sdui-pagination-previous = 上一页
 sdui-pagination-next = 下一页
@@ -88,7 +88,7 @@ sdui-table-density-middle = 中等
 sdui-table-density-small = 紧凑
 sdui-table-move-left = 左移
 sdui-table-move-right = 右移
-sdui-table-forbidden =无权限
+sdui-table-forbidden = 无权限
 sdui-table-select-row = 选择行
 sdui-table-reorder-row = 调整行顺序
 sdui-filters = 筛选
@@ -202,7 +202,7 @@ sdui-transfer-target = 目标列表
 sdui-transfer-select-all = 全选{ $title }
 sdui-transfer-search = 搜索{ $title }
 sdui-transfer-move-to = 移到{ $title }
-sdui-pin-cell = 第 {"{"}index{"}"} 位，共 {"{"}length{"}"} 位
+sdui-pin-cell = 第 { $index } 位，共 { $length } 位
 sdui-range-start = 开始日期
 sdui-range-end = 结束日期
 sdui-range-to = 至

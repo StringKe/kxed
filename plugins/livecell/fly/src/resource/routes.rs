@@ -2,7 +2,7 @@
 //! 因此浏览器回退、粘贴链接与换进程重挂都能重建同一页。
 
 use kxed_livecell_sdui::MountCtx;
-use percent_encoding::{utf8_percent_encode, AsciiSet, NON_ALPHANUMERIC};
+use percent_encoding::{percent_decode_str, utf8_percent_encode, AsciiSet, NON_ALPHANUMERIC};
 
 /// 路径分量里只保留 URL 无需转义的四个符号。`/` 与 `%` 因此不会把一个 id 拆成两段，
 /// runtime 的路由匹配按 percent 解码取回原值。
@@ -14,6 +14,11 @@ const PATH_ESCAPE: &AsciiSet = &NON_ALPHANUMERIC
 
 const CREATE_SEGMENT: &str = "create";
 const EDIT_SEGMENT: &str = "edit";
+
+/// 详情、编辑与新建页地址上记着的列表地址，与登录、账户页回原页同一个参数名。
+const RETURN_TO: &str = "return_to";
+/// 与 `kxed_core::MAX_RETURN_PATH_BYTES` 同一上限，更长的地址不当作回列表的目标。
+const MAX_RETURN_BYTES: usize = 2048;
 
 /// 一个 Resource 的地址表。`base` 是列表页路径，其余三条由它派生。
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -99,6 +104,24 @@ impl ResourceRoutes {
         format!("{}/{}/{EDIT_SEGMENT}", self.base, encode(id))
     }
 
+    /// 给子页地址记上列表此刻的地址：筛选、排序与分页因此能在保存、删除、取消与出错后带回列表。
+    /// `list` 就是 `index()` 或不是本列表的地址时 `url` 原样返回。
+    pub fn with_return_to(&self, url: String, list: &str) -> String {
+        if list == self.index() || returned_list(list, &self.index()).is_none() {
+            return url;
+        }
+        let separator = if url.contains('?') { '&' } else { '?' };
+        format!("{url}{separator}{RETURN_TO}={}", encode(list))
+    }
+
+    /// 本页 `return_to` 记着的列表地址；缺席或不是本 Resource 的列表时回到 `index()`。
+    pub fn return_to(&self, query: Option<&str>) -> String {
+        let index = self.index();
+        query
+            .and_then(|query| return_to_list(query, &index))
+            .unwrap_or(index)
+    }
+
     pub fn index_pattern(&self) -> String {
         self.index()
     }
@@ -175,6 +198,30 @@ fn normalize(base: &str) -> String {
     } else {
         format!("/{trimmed}")
     }
+}
+
+/// 查询串里的 `return_to` 是 `list` 本身或它加查询串时取回这个地址，其余一律不认，回跳因此到不了别的页面。
+pub(crate) fn return_to_list(query: &str, list: &str) -> Option<String> {
+    let raw = query
+        .trim_start_matches('?')
+        .split('&')
+        .filter_map(|pair| pair.split_once('='))
+        .filter(|(key, _)| *key == RETURN_TO)
+        .map(|(_, value)| value)
+        .next_back()?;
+    let decoded = percent_decode_str(raw).decode_utf8().ok()?;
+    returned_list(&decoded, list).map(str::to_string)
+}
+
+fn returned_list<'a>(candidate: &'a str, list: &str) -> Option<&'a str> {
+    let rest = candidate.strip_prefix(list)?;
+    let accepted = candidate.len() <= MAX_RETURN_BYTES
+        && (rest.is_empty() || rest.starts_with('?'))
+        && !candidate.contains('#')
+        && !candidate
+            .bytes()
+            .any(|byte| byte.is_ascii_control() || byte == b' ');
+    accepted.then_some(candidate)
 }
 
 fn encode(id: &str) -> String {

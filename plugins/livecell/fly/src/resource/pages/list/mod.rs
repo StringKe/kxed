@@ -44,6 +44,7 @@ pub struct ListPage<R: ResourceContract> {
     row_access: BTreeMap<String, ResourceAccess>,
     actions: ActionState,
     error: Option<ResourceError>,
+    account_url: Option<String>,
     /// 表格与页头在没有 ctx 的同步方法里按资源名的语言构造。
     language: Language,
 }
@@ -76,6 +77,7 @@ impl<R: ResourceContract> ListPage<R> {
             row_access: BTreeMap::new(),
             actions: ActionState::new(R::actions()),
             error: None,
+            account_url: None,
             language: Language::default(),
         }
     }
@@ -113,6 +115,12 @@ impl<R: ResourceContract> ListPage<R> {
 
     pub fn record_target(mut self, target: RecordTarget) -> Self {
         self.record_target = target;
+        self
+    }
+
+    /// 账户页地址。列表挂在根路径、没有上一级时，无权行与终局失败结果页的出口去这里；Panel 用 `AccountLinks::profile` 填它。
+    pub fn account_url(mut self, url: impl Into<String>) -> Self {
+        self.account_url = Some(url.into());
         self
     }
 

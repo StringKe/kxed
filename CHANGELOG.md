@@ -426,6 +426,7 @@
 - SDUI 带数量的内置文案改为 `$count` 参数：List 的 `ListTexts::selected_count` 改为整句、缺省与 Table 操作条同为「已选 { $count } 项」，目录 key `sdui-list-selected` 删除；`JsonView` 的 `more_label`、`chars_label` 删除，`sdui-json-more` 与 `sdui-json-chars` 改为带数量的整句。见 [sdui-count-messages](docs/UPGRADING.md#sdui-count-messages)。
 - 富文本工具栏的缩进按钮改画内联 SVG，`RichTextTool::symbol_key` 改为返回 `Option`（两个缩进按钮为 `None`），目录 key `sdui-richtext-outdent-symbol`、`sdui-richtext-indent-symbol` 删除。见 [sdui-richtext-indent-icons](docs/UPGRADING.md#sdui-richtext-indent-icons)。
 - Livecell 会话通知改为按收件人寻址：`ctx.livecell()?` 返回句柄 `Livecell`（解引用到 `LivecellRuntime`），`notify(uid, level, message)` 写进该登录用户的全部会话、错误已是 `AppErr`，返回本进程写入的会话数；engine 的 `LivecellRuntime::notify` 改收 `&Viewer`，N>1 经 relay tell 扇出，不再按 session token 转交。新增 `runtime_error_of`，`RuntimeError` 在组件里直接 `?` 成 `LiveError`；`notify_local` 不再公开，SDUI `Notification::push` 删除。见 [livecell-recipient-notify](docs/UPGRADING.md#livecell-recipient-notify)。
+- SDUI `PinInput` 每格的读屏文案改为带 `$index` 与 `$length` 参数的目录条目 `sdui-pin-cell`，`cell_label` 改为接收 `Fn(usize, usize) -> String`；SDUI 目录里 `sdui-notification-close`、`sdui-list-forbidden`、`sdui-table-forbidden` 三条的 `=` 后补上空格。见 [sdui-pin-cell-label](docs/UPGRADING.md#sdui-pin-cell-label)。
 
 ### 新增
 
@@ -1006,6 +1007,10 @@
 - Livecell 离开守卫：命令超时、断线或 fatal 失败不再清掉未保存标记，服务端没收到的改动离开时照样弹确认，直到同一路径的后续批次收到回执。动作批次超过 capability 的 `limits.operations` 或 `limits.request_bytes` 时在浏览器里整批拒绝并弹出提示，这类批次不再到达服务端、断开 WebSocket，输入留在页面上（首个批次之前按 128 条与 48 KiB 判断，`$kxed.send` 与 `request.call` 的载荷不在此列）；文案是 `data-livecell-limit-*` 一组，page root 按页面语言带上，触发元素的祖先可逐项覆盖，Fly 新建与编辑页只覆盖说明。成功回执后已送达的非 live 字段不再随同页每个动作重发。Tabs 的 ink 只在 morph 涉及的页签列表上重算，全程共用一个 ResizeObserver。见 [非 live 字段随表单提交](docs/LIVECELL.md#6-render-和-morph)。
 - SDUI 菜单项与菜单分组标题的内边距、带关闭键的 Alert 的高度与 Alert 图标的对齐原来在 `calc` 里用无单位的 `--kxed-line-height-sm` 与长度相减，整条声明在浏览器里失效：菜单项文字贴着 hover 底色左边缘，带关闭键的 Alert 比不带的高约 6px。现在改读新增的长度 token `--kxed-line-box-xs` 与 `--kxed-line-box-sm`，菜单分组标题按自己的 xs 字号取值；code-shape 拒绝在 `calc` 里把无单位 token 与长度相加减，见 [SDUI 的 CSS token 检查](docs/SDUI.md#css-token-检查)。
 - SDUI Modal 与 Drawer 里的下拉、建议列表、日期面板与锚点浮层原来会被面板的 `overflow: auto` 截断，只能在面板内滚动才看得全。现在 Modal 的滚动在视口大小的根上、面板不裁切，浮层能伸出面板完整显示；Drawer 整块面板滚动、标题栏与操作区吸在两端，下拉不再被正文区单独截断，随面板滚动可达，见 [SDUI 的层级](docs/SDUI.md#层级)。
+- SDUI Card、带边框的 Infolist 与 RichText 原来用 `overflow: hidden` 裁圆角，卡片底部的动作菜单、正文里的下拉、Infolist 首行的 Tooltip 与富文本的链接对话框跟着被截掉；现在三者不裁切，圆角由封面或首尾分区自己画，带边框的 Infolist 外框改为直角。区域滚动的表格（`max_height`、`scroll_x`、固定列与 48rem 以下的横向滚动）里的菜单、确认弹窗、Popover 与 Tooltip 在支持 CSS anchor positioning 的浏览器里锚定触发器 fixed 定位，越过滚动区完整显示。livecell-foundation 新增 `/overlays` 页，浏览器回归核对这四种容器与 Drawer 里的浮层四角可见，见 [SDUI 的层级](docs/SDUI.md#层级)。
+- SDUI 详情原来没有数值或金额条目，列表用 `NumberColumn::currency` 一行写完的金额在详情里要手写格式化。现在新增 `NumberEntry`，`currency`、`precision`、千分位与小数点和 `NumberColumn` 同一套格式化；fly-tenant 订单详情与 livecell-foundation 订单详情改用它，foundation 的金额改按美元存储，统计卡与详情都带千分位。见 [SDUI 只读详情与仪表盘](docs/SDUI.md#只读详情与仪表盘)。
+- Fly 新建、编辑与详情页的删除、取消、结果页返回、新建后回列表与面包屑的列表段原来都去不带查询的列表地址，筛选、排序与分页只能靠浏览器后退找回。现在列表把此刻的地址记成子页的 `return_to`，这些出口都回到带原查询的列表；`ResourceRoutes` 新增 `with_return_to` 与 `return_to`，`return_to` 只认本 Resource 的列表路径，SDUI `Breadcrumb` 新增 `link_at`。见 [FLY 的 Resource 与页面](docs/FLY.md#resource-与页面)。
+- Fly 列表挂在根路径时没有上一级，service 拒绝取数的无权行与列表 403 结果页原来没有任何出口；现在新增 `ListPage::account_url`，没有上一级时给出 `Go to your account`，`Panel::resource` 按 `AccountLinks::profile` 自动填上，目录新增 `fly-back-account`。见 [FLY 的 Resource 与页面](docs/FLY.md#resource-与页面)。
 
 ### 仓库
 

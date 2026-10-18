@@ -5,6 +5,9 @@ use super::display_style;
 use crate::schema::{Closure, ClosureCtx, IntoClosure, SchemaComponent};
 use crate::{Html, HtmlSpan, ToHtml};
 
+/// 金额的小数位，`NumberColumn::currency` 与 `NumberEntry::currency` 共用。
+pub(crate) const CURRENCY_PRECISION: u8 = 2;
+
 pub struct NumberFormatter {
     value: Closure<f64>,
     precision: Option<u8>,

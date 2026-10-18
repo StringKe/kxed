@@ -4,8 +4,8 @@
 mod dashboard;
 use kxed::plugins::livecell::elements::{HtmlA, HtmlButton, HtmlH1, HtmlSection, ToHtml};
 use kxed::plugins::livecell::sdui::{
-    ClosureCtx, ColorEntry, ComponentEvent, EventCtx, Html, IconEntry, Infolist, ListEntry,
-    LiveComponent, LiveError, LiveResult, RenderCtx, RepeatableEntry, SchemaRender, TextEntry,
+    ColorEntry, ComponentEvent, EventCtx, Html, IconEntry, Infolist, ListEntry, LiveComponent,
+    LiveError, LiveResult, NumberEntry, RenderCtx, RepeatableEntry, SchemaRender, TextEntry,
 };
 use kxed::serde_json::{json, Value};
 use std::sync::Arc;
@@ -16,6 +16,9 @@ const SHIPPED_ICON: &str = concat!(
     "<path d=\"M3 8.5l3 3 7-7\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"/></svg>",
     "<span class=\"kxed-sr-only\">shipped</span>"
 );
+
+/// 订单金额按美元存储，详情条目与仪表盘统计卡都写成带千分位与两位小数的 `$1,200.00`。
+const CURRENCY: &str = "$";
 
 /// 进程内共享的订单快照。页面工厂是同步的，只克隆这个句柄，取数留给 mount。
 #[derive(Clone)]
@@ -36,20 +39,20 @@ impl Orders {
             },
             "tags": ["priority", "reorder", "gift", "fragile"],
             "lines": [
-                {"sku": "KX-1", "title": "Framework licence", "qty": 2, "amount": 24000},
-                {"sku": "KX-2", "title": "Support hours", "qty": 8, "amount": 96000},
-                {"sku": "KX-3", "title": "Onboarding", "qty": 1, "amount": 18000}
+                {"sku": "KX-1", "title": "Framework licence", "qty": 2, "amount": 240},
+                {"sku": "KX-2", "title": "Support hours", "qty": 8, "amount": 960},
+                {"sku": "KX-3", "title": "Onboarding", "qty": 1, "amount": 180}
             ],
             "daily_revenue": [
-                {"day": "Aug 25", "amount": 82000},
-                {"day": "Aug 26", "amount": 94000},
-                {"day": "Aug 27", "amount": 61000},
-                {"day": "Aug 28", "amount": 118000},
-                {"day": "Aug 29", "amount": 133000},
-                {"day": "Aug 30", "amount": 101000},
-                {"day": "Aug 31", "amount": 138000}
+                {"day": "Aug 25", "amount": 820},
+                {"day": "Aug 26", "amount": 940},
+                {"day": "Aug 27", "amount": 610},
+                {"day": "Aug 28", "amount": 1180},
+                {"day": "Aug 29", "amount": 1330},
+                {"day": "Aug 30", "amount": 1010},
+                {"day": "Aug 31", "amount": 1380}
             ],
-            "daily_target": 100000
+            "daily_target": 1000
         })))
     }
 
@@ -111,10 +114,10 @@ impl DetailPage {
                     .entry(TextEntry::make("title").label("Item"))
                     .entry(TextEntry::make("qty").label("Quantity").inline())
                     .entry(
-                        TextEntry::make("amount")
+                        NumberEntry::make("amount")
                             .label("Amount")
                             .inline()
-                            .format_state_using(money),
+                            .currency(CURRENCY),
                     ),
             )
     }
@@ -155,10 +158,4 @@ impl LiveComponent for DetailPage {
             )
             .to_html()
     }
-}
-
-/// 金额以最小货币单位存储，本地化格式化属于产品决定，schema 层不带区域设置。
-fn money(ctx: &ClosureCtx) -> String {
-    let cents = ctx.get("amount").and_then(Value::as_i64).unwrap_or(0);
-    format!("$ {}.{:02}", cents / 100, cents % 100)
 }

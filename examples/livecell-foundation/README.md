@@ -1,6 +1,6 @@
 # Livecell foundation
 
-给要用 Livecell、SDUI 与 Fly 写页面的开发者：一个单进程 binary 注册 15 条页面路由，覆盖字段与声明式校验、原生事件动作、表格、树形与可重排表格、只读详情、仪表盘、三个编辑器、交互组件、面板骨架与 Resource 四页，以及 morph、navigate、notify、upload 与 topic push。
+给要用 Livecell、SDUI 与 Fly 写页面的开发者：一个单进程 binary 注册 16 条页面路由，覆盖字段与声明式校验、原生事件动作、表格、树形与可重排表格、只读详情、仪表盘、三个编辑器、交互组件、容器里的浮层、面板骨架与 Resource 四页，以及 morph、navigate、notify、upload 与 topic push。
 
 ## 演示的能力
 
@@ -48,6 +48,7 @@ data-livecell-page="<32 个十六进制字符>"
 | `/events` | `events::EventsPage` | input/change/focus/blur/Enter、debounce、throttle、原生动作与参数 |
 | `/panel` | `panel::PanelPage` | 独立 SDUI `PanelLayout`、导航树与面包屑，顶栏用户菜单与导航式租户切换器（选中整页打开 `/panel?tenant=<id>`，示例没有身份体系，租户只写在查询串里） |
 | `/widgets` | `widgets::WidgetsPage` | 自动消失的通知、快捷键、可关闭页签、Spoiler、倒计时、全局搜索、live 折叠面板、复制按钮、图片与头像失败占位 |
+| `/overlays` | `overlays::OverlaysPage` | Card 底部的动作菜单、带边框 Infolist 首行的 Tooltip、区域滚动表格的行内菜单与 Drawer 底部的建议浮层都伸出所在容器完整显示 |
 | `/plan` | `plan::PlanPage` | 树形表格的展开与父子联动勾选、行拖拽重排 |
 | `/notes`、`/notes/create`、`/notes/{id}`、`/notes/{id}/edit` | Fly `Panel` 与四种 CRUD 页面 | 管理应用主题、页面注册、导航和 Resource 四页契约 |
 
@@ -128,6 +129,7 @@ Release plan 由 `table::tree_records` 把平铺任务按 `parent` 嵌成树：�
 - [src/pages/editors.rs](src/pages/editors.rs)：三个编辑器字段，包含 RichText 不配 `.live()` 的使用约束。
 - [src/pages/panel.rs](src/pages/panel.rs)：使用 SDUI 组合页面外壳，异步裁剪导航后交给同步 render。
 - [src/pages/widgets/mod.rs](src/pages/widgets/mod.rs) 与 [parts.rs](src/pages/widgets/parts.rs)：交互组件的声明与事件处理，render 与 event 读同一份声明。
+- [src/pages/overlays.rs](src/pages/overlays.rs)：放在 Card、带边框 Infolist、区域滚动表格与 Drawer 里的浮层，浏览器回归核对它们不被容器裁切。
 - [src/pages/plan.rs](src/pages/plan.rs)：一次取回的树形数据源与按 key 顺序持久化的重排。
 - [src/notes/mod.rs](src/notes/mod.rs)：显式的 Resource 页面定义、权限和数据操作，不从模型元数据推断。
 - [src/notes/export.rs](src/notes/export.rs)：页面动作经 `LivecellAppCtx` 提交持久 Task，合同见 [LIVECELL.md](../../docs/LIVECELL.md) 的「页面动作调用 kxed 能力」。

@@ -45,7 +45,7 @@ Livecell 页面拿不到账户表单的 session CSRF 令牌，所以退出与切
 
 顶栏末端只有一种写法：`topbar_item(|ctx, topbar| ..)` 追加一项，排在缺省账户菜单之前，可以调用多次；闭包的 `TopbarCtx` 给出 `viewer()`、`profile()` 与本页地址 `return_to()`（带查询串）。`without_account_menu()` 关掉缺省菜单；要换掉它时关掉后在 `topbar_item` 里用 `topbar.account_menu(ctx)` 取缺省菜单的槽位，与自己的条目组合，链接同样带回本页。闭包在 render 期间调用，只组合已经取得的信息，不查询 service。`PanelAccess::profile` 是 Panel 内 `ViewerProfile` 的唯一来源（缺省实现为空资料）：Panel 在每次 mount 授权通过后取一次，缺省菜单、`TopbarCtx::profile()` 与内层页面、Resource 组件的 `ctx.viewer_profile()`（mount 与 render 都能读）是同一份。`FlyAccounts` 填入显示名（没填时用用户名）、当前租户里的成员角色与顶栏要列的成员租户：放进 `ViewerProfile::menu_tenants`，经 `AccountService::tenants_capped` 只取 `MENU_TENANT_LIMIT + 1` 个，当前租户不在其中时单独核对补上，每次 mount 的查询量不随成员租户数增长，`current_tenant()` 是当前租户。资料只用于显示，不参与授权，取失败时 Panel 写一条 warn 日志并按空资料出页，不回 503。
 
-组件用 `ctx.render(..)` 渲染，文案按 page locale 解析。账户页是普通 HTTP 页面，指向它的 `Link` 要 `external()`。Panel 使用 SDUI 的 `PanelLayout`、导航、面包屑与移动侧栏，内容区取 `ContentWidth::Wide`，工作区随窗口伸缩。面包屑取导航的激活分支；当前页不是导航条目本身时（Resource 的详情、编辑与新建页，或挂在某个条目路径下的隐藏页），末尾补上当前页标题，所属列表那一段因此是可点的返回路径。只有一段时不显示面包屑。
+组件用 `ctx.render(..)` 渲染，文案按 page locale 解析。账户页是普通 HTTP 页面，指向它的 `Link` 要 `external()`。Panel 使用 SDUI 的 `PanelLayout`、导航、面包屑与移动侧栏，内容区取 `ContentWidth::Wide`，工作区随窗口伸缩。面包屑取导航的激活分支；当前页不是导航条目本身时（Resource 的详情、编辑与新建页，或挂在某个条目路径下的隐藏页），末尾补上当前页标题，所属列表那一段因此是可点的返回路径；本页地址带着指向这个列表的 `return_to` 时，这一段链到 `return_to` 记着的列表地址，筛选、排序与分页随之带回。只有一段时不显示面包屑。
 
 Fly 的 `ADMIN_STYLE` 只作用于 `.kxed-fly` 范围，遵守 [Fly 设计规范](FLY-DESIGN.md)。它不定义任何颜色、阴影或圆角取值，这些全部继承 `tokens.css` 中基于 Mantine 色阶、按对比度取档的 token；它只规定后台结构：工作区用 `--kxed-body` 底色，页面标题 20px、区块标题 16px、正文 14px 的字阶，section 与 fieldset 的 24px 内边距，表单页限宽 `--kxed-fly-form-width`（45rem），详情页顶层 `Infolist` 放进带边框的纸面，登录与两步验证这类单表单账户页去掉标题下的分隔线并让提交按钮占满宽度。页头的新建与编辑入口、表单的取消、结果页的重试与返回、空态的新建与清除筛选都是 `Link::button()`，与同区的 `Button` 共用几何与状态；应用自己放进这些操作区的 `Link` 同样调用 `.button()`。它还给 SDUI 的度量组件设主题变量：`GaugeChart` 与 `SemiCircleProgress` 的底轨取 Mantine Progress 的轨道色（light 方案 gray-2，dark 方案 dark-4），弧线端点为 `round`，数值与刻度沿用正文色与次要文字色。直接使用 SDUI 不加载这个主题，也不采用 Fly 的应用流程。
 
@@ -366,6 +366,8 @@ service 的二次校验失败返回 `ResourceError::invalid(message)`，用 `on_
 
 `ListPage`、`CreatePage`、`EditPage`、`ViewPage` 通过 `ResourceRoutes` 交换 URL 和记录 ID。记录 ID 按单个路径段转义；ID 恰为 `create` 时，`view` 把首字母写成 `%63`，详情地址因此只匹配 `{id}` 而不落到新建页，但按解码路径裁决的 `AuthPlugin` 与 `AuthorizationPlugin` 规则看到的仍是 `/base/create`。ID 不能是 `.` 或 `..`：WHATWG URL 解析把这两个段及其 `%2E` 转义形式都当作点段折叠，服务端 `canonical_path` 对点段返回 400，因此这类记录没有可用的详情与编辑地址，业务 ID 需避开这两个值。编辑与详情每次 mount 重新取数；`mount_form` 的一次性副作用只在 `MountReason::Initial` 下执行。重挂会恢复表单输入并重新取得记录。
 
+列表带着查询时，整行链接与新建入口把列表此刻的地址记成子页的 `return_to`（`ResourceRoutes::with_return_to`），例如 `/notes/1/edit?return_to=%2Fnotes%3Fnotes_page%3D3`；列表没有查询串时子页地址不带它。详情、编辑与新建页在每次 mount 用 `ResourceRoutes::return_to(query)` 取回列表地址：删除成功、取消、结果页的 `Back to <localized_plural_label>`、新建后 `AfterCreate::Index` 与结果未确认的回跳都去这个地址，详情到编辑、新建后进编辑页与动作后重进本页时继续带着它。`return_to` 只接受本 Resource 的列表路径本身或它加查询串，不超过 2048 字节，不含 `#`、空格与控制字符，其余取值回到不带查询的列表地址，回跳因此到不了别的页面。
+
 `ListPage` 构造时用 `ResourceContract::table` 的 `Table::capabilities()` 调用 `TableState::declare`。URL 与 wire 只能按 `sortable` 列排序、按 `searchable` 列单列搜索、按已登记 `TableFilter` 的键筛选、按 `group` 下拉的列分组；表格打开搜索框时才接受全局搜索。其他键被丢弃，不报错，也不写回地址，未展示的字段因此不能用于筛选、搜索或排序。工具条里不经 `TableFilter` 注册的自定义控件不会进入声明，需要可筛选时改用 `CustomFilter`。`table_defaults()` 中的服务端维度仍然生效。`SeaOrmStore` 的 `ColumnRule` 在数据服务一侧再检查一次。列显隐、列顺序与密度事件返回 `Unchanged` 时，`ListPage` 在地址与查询不一致时调用 `sync_url`，这些视图偏好因此同样进入 URL。
 
 每次排序、翻页、筛选、搜索或分组改变查询，`ListPage` 都把查询写回 URL，runtime 导航到新地址并重新 mount 整个页面：重新检查权限、重新取数、整页渲染，回执是整页 HTML，不是只 morph 表格区域。参考规模（进程内 600 行、5 列、每页 25 行）下每次事件的回执约 70.7 KB，服务端耗时上限见 [BENCH 第 3.9 节](BENCH.md#39-性能面) 的 S24。列多、行多或布局重的页面按这一量级估算每次表格交互的传输量。
@@ -395,7 +397,7 @@ service 的二次校验失败返回 `ResourceError::invalid(message)`，用 `on_
 - `NotFound`（详情或编辑页的记录不存在）是 `ViewState::NotFound` 的 404 `ResultView`，只给回到列表的出路、不给重试。
 - `Invalid` 是标题为 `This link or submission cannot be processed; go back and try again` 的错误 `ResultView`，同样只给回到列表的出路。
 - `Conflict` 与首次进入时的 `Failed` 是带 `Try again` 的错误 `ResultView`，重试链接重新进入当前地址。
-- 详情、新建与编辑页另给出回到列表的 `Back to <localized_plural_label>`；列表页给出 `Up one level`，指向列表地址的上一级：Panel 下是面板首页，关联列表是父记录详情页，Panel 前缀没有注册页面时这条链接落到 404。
+- 详情、新建与编辑页另给出回到列表的 `Back to <localized_plural_label>`；列表页给出 `Up one level`，指向列表地址的上一级：Panel 下是面板首页，关联列表是父记录详情页，Panel 前缀没有注册页面时这条链接落到 404。列表挂在根路径时没有上一级，改给 `Go to your account`，指向 `ListPage::account_url` 设的账户页；Panel 注册的 Resource 由 `AccountLinks::profile` 填它，没有账户地址时结果页与无权行不给出口，Panel 导航仍在。表格的无权限行用同一条出口。
 
 状态标题只出现在结果页里，页头保留资源上下文：列表是 `localized_plural_label`，新建是 `New <localized_label>`，编辑是 `Edit <localized_label>`，详情是 `<localized_label> details`，面包屑末段与它相同，不会和列表段或结果页标题重复。副标题取自 `ResourceError::localized_message(ctx)`（Fly 内置失败按 page locale 解析，应用文案原样显示，见上文「界面语言」），不能带 SQL 或内部细节。列表首次使用时（取数成功、没有记录、没有搜索与用户筛选、位于第一页）渲染 `EmptyState`，有新建权限时带新建入口。搜索或筛选后为空、取数失败与 service 拒绝仍在表格内呈现，工具条与筛选保持可用，筛选为空时空行给出 `Clear filters`。Panel 在事件中失去权限后，内容区换成 403 `ResultView`。
 

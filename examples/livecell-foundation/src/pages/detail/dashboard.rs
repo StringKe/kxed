@@ -2,7 +2,7 @@
 //! 浏览器不参与绘制，也没有轮询定时器。
 
 use kxed::plugins::livecell::sdui::{
-    ChartKind, ChartSeries, ChartWidget, Color, Html, Stat, StatWidget, Widgets,
+    format_number, ChartKind, ChartSeries, ChartWidget, Color, Html, Stat, StatWidget, Widgets,
 };
 use kxed::serde_json::Value;
 
@@ -16,7 +16,7 @@ pub fn widgets(record: &Value) -> Widgets {
         .sum();
     let (days, trend) = daily_revenue(record);
     let points = trend.len();
-    let target = record["daily_target"].as_f64().unwrap_or(0.0) / 100.0;
+    let target = record["daily_target"].as_f64().unwrap_or(0.0);
     Widgets::make()
         .widget(
             StatWidget::make()
@@ -24,16 +24,13 @@ pub fn widgets(record: &Value) -> Widgets {
                 .description(format!("Totals of {} order lines", amounts.len()))
                 .column_span(2u8)
                 .stat(
-                    Stat::make("Revenue", format!("$ {revenue:.2}"))
+                    Stat::make("Revenue", usd(revenue))
                         .description(format!("{} lines", amounts.len()))
                         .color(Color::Success)
                         .chart(trend.clone()),
                 )
                 .stat(Stat::make("Items", items.to_string()).color(Color::Primary))
-                .stat(Stat::make(
-                    "Average line",
-                    format!("$ {:.2}", revenue / count),
-                ))
+                .stat(Stat::make("Average line", usd(revenue / count)))
                 .footer(Html::text("Amounts in USD")),
         )
         .widget(
@@ -53,6 +50,15 @@ pub fn widgets(record: &Value) -> Widgets {
         )
 }
 
+/// 统计卡的金额与详情的 `NumberEntry::currency` 同一个写法：货币前缀、千分位与两位小数。
+fn usd(amount: f64) -> String {
+    format!(
+        "{}{}",
+        super::CURRENCY,
+        format_number(amount, Some(2), ",", ".")
+    )
+}
+
 fn lines(record: &Value) -> &[Value] {
     record["lines"].as_array().map_or(&[], Vec::as_slice)
 }
@@ -60,22 +66,17 @@ fn lines(record: &Value) -> &[Value] {
 fn amounts(record: &Value) -> Vec<f64> {
     lines(record)
         .iter()
-        .filter_map(|line| line["amount"].as_f64().map(|amount| amount / 100.0))
+        .filter_map(|line| line["amount"].as_f64())
         .collect()
 }
 
-/// 记录里按天存的营收（最小货币单位），拆成横轴标签与以元为单位的取值。
+/// 记录里按天存的美元营收，拆成横轴标签与取值。
 fn daily_revenue(record: &Value) -> (Vec<String>, Vec<f64>) {
     record["daily_revenue"]
         .as_array()
         .map_or(&[][..], Vec::as_slice)
         .iter()
-        .filter_map(|day| {
-            Some((
-                day["day"].as_str()?.to_string(),
-                day["amount"].as_f64()? / 100.0,
-            ))
-        })
+        .filter_map(|day| Some((day["day"].as_str()?.to_string(), day["amount"].as_f64()?)))
         .unzip()
 }
 
