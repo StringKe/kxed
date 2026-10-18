@@ -1,5 +1,14 @@
 use kxed::config::ConfigLoader;
 
+/// 子进程节点从这个变量继承父进程的集群名。
+pub(crate) const CLUSTER_ENV: &str = "KXED_TEST_FABRIC_CHILD_CLUSTER_ID";
+
+/// 同机并发的测试进程都在 127.0.0.1 的临时端口上组网，共用缺省集群名时会经复用的端口互相入网。
+/// nextest 每个用例一个进程，集群名带进程号即每个用例一个集群；App、对端与子进程节点都读这里。
+pub(crate) fn cluster_id() -> String {
+    std::env::var(CLUSTER_ENV).unwrap_or_else(|_| format!("kxed-test-{}", std::process::id()))
+}
+
 /// 回环临时端口与内存 SQLite Task 存储，不读工作目录的配置文件与进程环境变量。
 pub(crate) fn ephemeral() -> ConfigLoader {
     let mut loader = ConfigLoader::testing();
@@ -14,6 +23,8 @@ pub(crate) fn ephemeral() -> ConfigLoader {
     }
     loader
         .with_override("tasks.storage.url", "sqlite::memory:")
+        .unwrap()
+        .with_override("fabric.cluster.id", cluster_id())
         .unwrap()
 }
 

@@ -165,7 +165,7 @@ pub(crate) async fn ws_peer_fabric(node: u128, owner: Arc<WsOwner>) -> FabricHan
     let config = FabricSettings {
         node_id: NodeId(node),
         generation: 1,
-        cluster_id: "kxed".to_string(),
+        cluster_id: crate::support::cluster_id(),
         capabilities: NodeCapabilities::PUBLIC_CONNECTIONS,
         cluster_bind: cluster_addr,
         gossip_bind: gossip_addr,

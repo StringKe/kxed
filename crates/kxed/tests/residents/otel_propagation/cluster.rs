@@ -44,6 +44,7 @@ async fn spawn(directory: &Path, name: &str, otlp: &str, seed: Option<String>) -
         .env(NAME_ENV, name)
         .env(DB_ENV, directory.join("tasks.sqlite"))
         .env(ADDR_ENV, &addr_file)
+        .env(crate::support::CLUSTER_ENV, crate::support::cluster_id())
         .stdin(Stdio::null())
         .stdout(output.try_clone().expect("output"))
         .stderr(output);

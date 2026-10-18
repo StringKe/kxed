@@ -64,6 +64,7 @@ fn node_config(storage: String, addr_file: &Path, seed: Option<String>) -> Confi
         ("tasks.storage.url", storage),
         ("server.addr_file", addr_file.display().to_string()),
         ("fabric.detector.gossip_interval", "100ms".to_owned()),
+        ("fabric.cluster.id", crate::support::cluster_id()),
     ] {
         loader = loader.with_override(key, value).expect("override");
     }
@@ -133,6 +134,7 @@ async fn spawn(directory: &Path, name: &str, seed: Option<SocketAddr>) -> Node {
         .env(STORAGE_ENV, storage)
         .env(ADDR_ENV, &addr_file)
         .env(NAME_ENV, name)
+        .env(crate::support::CLUSTER_ENV, crate::support::cluster_id())
         .stdin(Stdio::null())
         .stdout(output.try_clone().expect("node output"))
         .stderr(output);

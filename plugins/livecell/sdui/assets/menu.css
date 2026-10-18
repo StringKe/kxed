@@ -108,7 +108,7 @@
   min-height: var(--kxed-row-height-dense);
   border: 0;
   border-radius: var(--kxed-radius);
-  padding: calc((var(--kxed-row-height-dense) - var(--kxed-line-height-sm)) / 2) var(--kxed-space-3);
+  padding: calc((var(--kxed-row-height-dense) - var(--kxed-line-box-sm)) / 2) var(--kxed-space-3);
   background: transparent;
   color: var(--kxed-text);
   font: inherit;
@@ -170,7 +170,7 @@
 }
 
 .kxed-menu-heading {
-  padding: calc((var(--kxed-row-height-dense) - var(--kxed-line-height-sm)) / 2) var(--kxed-space-3);
+  padding: calc((var(--kxed-row-height-dense) - var(--kxed-line-box-xs)) / 2) var(--kxed-space-3);
   color: var(--kxed-muted);
   font-size: var(--kxed-font-size-xs);
   line-height: var(--kxed-line-height-xs);

@@ -43,7 +43,7 @@ async fn boot_peer() -> FabricHandle {
     let config = FabricSettings {
         node_id: NodeId(0x70C1),
         generation: 1,
-        cluster_id: "kxed".to_string(),
+        cluster_id: crate::support::cluster_id(),
         capabilities: NodeCapabilities::PUBLIC_CONNECTIONS,
         cluster_bind: addr,
         gossip_bind: addr,
@@ -76,7 +76,8 @@ async fn member(mut socket: Tcp) -> Result<(), AppErr> {
 
 fn app_config(seed: String) -> ConfigLoader {
     ConfigLoader::testing()
-        .with_override("fabric.cluster.bind", "127.0.0.1:0")
+        .with_override("fabric.cluster.id", crate::support::cluster_id())
+        .and_then(|loader| loader.with_override("fabric.cluster.bind", "127.0.0.1:0"))
         .and_then(|loader| loader.with_override("fabric.gossip.bind", "127.0.0.1:0"))
         .and_then(|loader| loader.with_override("fabric.seeds", [seed]))
         .and_then(|loader| loader.with_override("fabric.placement.quorum", 2))

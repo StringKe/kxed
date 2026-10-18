@@ -32,6 +32,8 @@ impl MailboxHandler for Silent {
 
 fn seedless_config() -> ConfigLoader {
     ConfigLoader::testing()
+        .with_override("fabric.cluster.id", crate::support::cluster_id())
+        .unwrap()
         .with_override("tasks.storage.url", "sqlite::memory:")
         .unwrap()
         .with_override("fabric.cluster.bind", "127.0.0.1:0")
@@ -49,7 +51,7 @@ async fn join_as_peer(seed: String) -> FabricHandle {
     let config = FabricSettings {
         node_id: NodeId(0x70B0),
         generation: 1,
-        cluster_id: "kxed".to_string(),
+        cluster_id: crate::support::cluster_id(),
         capabilities: Default::default(),
         cluster_bind: ephemeral,
         gossip_bind: ephemeral,

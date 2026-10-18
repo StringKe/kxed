@@ -1,3 +1,4 @@
+use super::css_calc;
 use std::path::Path;
 
 /// Livecell、SDUI 与 Fly 的组件 CSS 只读设计 token，字面量会让同一行控件高度错位、动效时长各自漂移（docs/SDUI.md#设计系统）。
@@ -85,6 +86,9 @@ fn declaration_problems(property: &str, value: &str) -> Vec<String> {
         problems.push(format!(
             "`{property}` uses a hex color; use a semantic --kxed-* color token"
         ));
+    }
+    if let Some(token) = css_calc::mixed_unitless(value) {
+        problems.push(format!("`{property}` adds or subtracts unitless {token} and a length inside calc, which drops the whole declaration; use --kxed-line-box-* or multiply by a font size first"));
     }
     if property.starts_with("--") {
         return problems;

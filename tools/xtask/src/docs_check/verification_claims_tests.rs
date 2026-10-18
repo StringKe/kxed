@@ -1,5 +1,7 @@
 use super::commits::Reach;
-use super::verification_claims::{check, identities, pass_with_fail};
+use super::verification_claims::{
+    check, check_subjects, identities, pass_with_fail, subject_hashes,
+};
 use std::collections::BTreeMap;
 
 const DOCUMENT: &str = "docs/verification/2026-10-18-aaaa1111-naming-k.md";
@@ -48,6 +50,43 @@ fn only_the_code_row_of_a_record_and_the_code_identity_column_of_the_index_count
     assert_eq!(
         identities(index, true),
         [(9, "c98c664f".to_owned()), (10, "7ec720c0".to_owned())]
+    );
+}
+
+#[test]
+fn the_code_identity_row_written_by_verify_all_counts_with_its_full_hash() {
+    let full = "dc37e698437cb1bc414acb59d8b25c0815ed11e5";
+    let generated = format!("# verify-all\n\n| 项 | 值 |\n| --- | --- |\n| 代码身份 | `{full}` |\n| 主机 | macOS 27.0 |\n");
+    assert_eq!(identities(&generated, false), [(5, full.to_owned())]);
+    let both = format!(
+        "{}| 代码身份 | `7ec720c0` |\n",
+        record("在 `60f3df12` 上运行")
+    );
+    assert_eq!(
+        identities(&both, false),
+        [(8, "60f3df12".to_owned()), (9, "7ec720c0".to_owned())]
+    );
+}
+
+#[test]
+fn hashes_in_commit_subjects_are_checked_except_the_pushed_exceptions() {
+    let log = "1111111111111111111111111111111111111111 docs(verification): 推送后 readme-consumer 在 dc37e698 上 PASS\n\
+        2222222222222222222222222222222222222222 fix(sdui): 改读 line-box token，e2e 与 sha256 不是哈希\n\
+        a38356bb9dae4464015b7fea6e220b245bd30261 docs(evidence): d841b260 记录索引\n\
+        3333333333333333333333333333333333333333 docs(verification): 记录 deadbeef1、c98c664f 上的轮次\n";
+    let found = subject_hashes(log);
+    let hashes: Vec<_> = found.iter().map(|(_, hash)| hash.as_str()).collect();
+    assert_eq!(hashes, ["dc37e698", "deadbeef1", "c98c664f"]);
+    let reach = BTreeMap::from([
+        ("dc37e698".to_owned(), Reach::Ancestor),
+        ("deadbeef1".to_owned(), Reach::NotCommit),
+        ("c98c664f".to_owned(), Reach::Unreachable),
+    ]);
+    let failures = check_subjects(&found, &reach);
+    assert_eq!(failures.len(), 2, "{failures:?}");
+    assert!(
+        failures[0].starts_with("commit 333333333: the subject names `deadbeef1`"),
+        "{failures:?}"
     );
 }
 

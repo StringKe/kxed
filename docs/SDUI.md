@@ -1211,7 +1211,7 @@ URL 的 `<表>_density` 与密度下拉只认这三个取值。Table、List 与�
 
 ### CSS token 检查
 
-`cargo xtask code-shape` 逐行扫描 `plugins/livecell/` 下 engine、sdui、fly 三处 `assets/` 的 CSS，`tokens.css`、`motion.css` 与 `assets/vendor/` 除外，先去掉注释，再按声明判定：任何声明的值里出现十六进制颜色；`height`、`min-height`、`max-height` 与对应的 `block-size` 写 rem 字面量；margin、padding、gap、inset 与四个方位偏移写不在 `--kxed-space-*` 阶梯上的 rem；`transition`、`animation` 及其 duration、delay 写非零的 s 或 ms；`z-index` 写大于 9 或小于 0 的数字；出现 `@keyframes`。命中即失败并写出文件与行号。规则在 `tools/xtask/src/code_shape/css_tokens.rs`，正反用例在同目录的 `css_tokens_tests.rs`。
+`cargo xtask code-shape` 逐行扫描 `plugins/livecell/` 下 engine、sdui、fly 三处 `assets/` 的 CSS，`tokens.css`、`motion.css` 与 `assets/vendor/` 除外，先去掉注释，再按声明判定：任何声明的值里出现十六进制颜色；`height`、`min-height`、`max-height` 与对应的 `block-size` 写 rem 字面量；margin、padding、gap、inset 与四个方位偏移写不在 `--kxed-space-*` 阶梯上的 rem；`transition`、`animation` 及其 duration、delay 写非零的 s 或 ms；`z-index` 写大于 9 或小于 0 的数字；出现 `@keyframes`；`calc`、`min`、`max` 或 `clamp` 里把无单位 token（`--kxed-line-height-*`、`--kxed-font-weight-*`、`--kxed-z-*`、`--kxed-motion-scale-*`）构成的项与长度或未知类型的项相加减。最后一条拦的是浏览器不报错的失效：number 与 length 相加减时整条声明在计算值阶段按 `unset` 处理，padding 与 margin 归零；与长度运算要读 `--kxed-line-box-*`，或先乘字号。命中即失败并写出文件与行号。规则在 `tools/xtask/src/code_shape/css_tokens.rs` 与 `css_calc.rs`，正反用例在同目录的 `css_tokens_tests.rs` 与 `css_calc_tests.rs`。
 
 ## 样式与资产
 

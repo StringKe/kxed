@@ -104,7 +104,7 @@ async fn start_caller() -> (FabricHandle, String) {
     let config = FabricSettings {
         node_id: NodeId(0xD17),
         generation: 1,
-        cluster_id: "kxed".to_string(),
+        cluster_id: crate::support::cluster_id(),
         capabilities: Default::default(),
         cluster_bind: ephemeral,
         gossip_bind: ephemeral,

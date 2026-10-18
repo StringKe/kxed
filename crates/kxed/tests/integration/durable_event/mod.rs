@@ -131,7 +131,9 @@ pub(super) fn config(db: &FsPath, addr_file: Option<&FsPath>) -> ConfigLoader {
 pub(super) fn config_at(storage: &Storage, addr_file: Option<&FsPath>) -> ConfigLoader {
     let mut loader = ConfigLoader::testing();
     let url = storage.url.as_str();
+    let cluster = crate::support::cluster_id();
     for (path, value) in [
+        ("fabric.cluster.id", cluster.as_str()),
         ("server.http.bind", "127.0.0.1:0"),
         ("server.tcp.bind", "127.0.0.1:0"),
         ("server.udp.bind", "127.0.0.1:0"),

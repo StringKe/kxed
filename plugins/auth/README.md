@@ -272,7 +272,7 @@ fn after_login(return_to: Option<&str>) -> Redirect {
 }
 ```
 
-登录页自动按精确路径匿名，不用写进 `auth.anonymous_paths`；它被 `auth.required_paths` 收紧时 `config check` 与启动报同一个配置错误。登录 handler 在 `AuthSessions::login` 之后调用 `after_login(return_to)`，`local_return_path` 的规则见 [AUTH 的签发与使用](../../docs/AUTH.md#签发与使用)。
+登录页自动按精确路径匿名，不用写进 `auth.anonymous_paths`；它被 `auth.required_paths` 收紧时 `config check` 与启动报同一个配置错误。登录 handler 在 `AuthSessions::login` 之后调用 `after_login(return_to)`，`local_return_path` 的规则见 [AUTH 的签发与使用](../../docs/AUTH.md#签发与使用)。测试自己的登录 handler 时用 `testing` feature 的 `kxed::testing::HOSTILE_RETURN_PATHS` 逐条作 `return_to`，断言跳回缺省页，见 [SPEC 的官方插件和请求 pipeline](../../docs/SPEC.md#32-官方插件和请求-pipeline)。
 
 登录页按 guard 登记：其他 guard 的登录页写 `AuthGuard::redirect_guests_to`，没有登录页的 guard 的页面仍回 401，不会被送到别的 guard 的登录页。在 `Plugin::build` 里自己挂载登录页的 plugin 调用 `AnonymousPaths::register_login_page(guard, login)` 登记同一种登录页，`FlyAccountPlugin` 这样登记账户所属 guard 的 `{base}/login`。
 

@@ -59,6 +59,8 @@ impl Mounted {
 
 pub(crate) fn config_with(overrides: &[(&str, Value)]) -> ConfigLoader {
     let mut loader = ConfigLoader::testing()
+        .with_override("fabric.cluster.id", crate::support::cluster_id())
+        .unwrap()
         .with_override("tasks.storage.url", "sqlite::memory:")
         .unwrap()
         .with_override("fabric.allow_process_local", ["task_storage"])
@@ -100,7 +102,7 @@ pub(crate) async fn boot_peer(node: u128, handler: Arc<ScriptedPeer>) -> kxed_fa
         kxed_fabric::FabricSettings {
             node_id: kxed_fabric::NodeId(node),
             generation: 1,
-            cluster_id: "kxed".to_string(),
+            cluster_id: crate::support::cluster_id(),
             capabilities: kxed_fabric::NodeCapabilities::PUBLIC_CONNECTIONS,
             cluster_bind: addr,
             gossip_bind: addr,

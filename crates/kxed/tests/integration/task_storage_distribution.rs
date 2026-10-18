@@ -61,7 +61,7 @@ fn executor_fabric_config(seeds: Vec<String>) -> FabricSettings {
     FabricSettings {
         node_id: unique_node_id(),
         generation: 1,
-        cluster_id: "kxed".to_string(),
+        cluster_id: crate::support::cluster_id(),
         capabilities: NodeCapabilities::TASK_EXECUTION,
         cluster_bind: cluster_addr,
         gossip_bind: gossip_addr,
@@ -112,6 +112,8 @@ async fn task_store() -> Arc<SqlTaskStore> {
 
 fn scheduler_config(seeds: &[String]) -> ConfigLoader {
     let mut loader = ConfigLoader::testing()
+        .with_override("fabric.cluster.id", crate::support::cluster_id())
+        .unwrap()
         .with_override("fabric.cluster.bind", "127.0.0.1:0")
         .unwrap()
         .with_override("fabric.gossip.bind", "127.0.0.1:0")

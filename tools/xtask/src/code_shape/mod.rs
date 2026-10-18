@@ -1,5 +1,6 @@
 mod comments;
 mod copies;
+mod css_calc;
 mod css_tokens;
 mod layout;
 mod limits;
@@ -152,6 +153,8 @@ fn audit_path(path: &Path) -> Result<Vec<String>> {
 
 #[cfg(test)]
 mod copies_tests;
+#[cfg(test)]
+mod css_calc_tests;
 #[cfg(test)]
 mod css_tokens_tests;
 #[cfg(test)]

@@ -94,6 +94,7 @@ fn node_config() -> ConfigLoader {
         ("server.udp.bind", "127.0.0.1:0".to_owned()),
         ("fabric.cluster.bind", "127.0.0.1:0".to_owned()),
         ("fabric.gossip.bind", "127.0.0.1:0".to_owned()),
+        ("fabric.cluster.id", crate::support::cluster_id()),
         (
             "tasks.storage.url",
             format!("sqlite://{}?mode=rwc", db.display()),

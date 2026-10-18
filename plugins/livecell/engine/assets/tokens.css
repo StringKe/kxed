@@ -161,6 +161,9 @@
   --kxed-line-height-xl: calc(32 / 24);
   --kxed-line-height-h2: calc(38 / 30);
   --kxed-line-height-h1: calc(46 / 38);
+  /* 行高是无单位数，calc 里与长度相加减会让整条声明失效；要与长度运算时读行盒高度。 */
+  --kxed-line-box-xs: calc(var(--kxed-font-size-xs) * var(--kxed-line-height-xs));
+  --kxed-line-box-sm: calc(var(--kxed-font-size-sm) * var(--kxed-line-height-sm));
   --kxed-font-weight-regular: 400;
   --kxed-font-weight-medium: 500;
   --kxed-font-weight-semibold: 600;

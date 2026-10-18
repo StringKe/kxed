@@ -177,7 +177,7 @@ pub const RULES: &[Rule] = &[
     },
     Rule {
         modules: &["verification_claims.rs"],
-        text: "the code identity of every verification record and index row (收口身份 first, then 代码身份, else the first commit hash) is in HEAD's history, and in records dated 2026-10-13 or later no cell starting with PASS names a FAIL without -> PASS",
+        text: "the code identity in a verification record's 收口身份 row (without one, its 代码身份 and 代码 rows) and in the index's 代码身份 column (收口身份 first, then 代码身份, else the first commit hash, short or full), and every commit hash in a HEAD commit subject, is in HEAD's history; in records dated 2026-10-13 or later no cell starting with PASS names a FAIL without -> PASS",
     },
     Rule {
         modules: &["table_columns.rs"],

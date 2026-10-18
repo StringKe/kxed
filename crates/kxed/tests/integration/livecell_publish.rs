@@ -236,7 +236,7 @@ async fn clustered(
         kxed_fabric::FabricSettings {
             node_id: kxed_fabric::NodeId(node),
             generation: 1,
-            cluster_id: "kxed".to_string(),
+            cluster_id: crate::support::cluster_id(),
             capabilities: kxed_fabric::NodeCapabilities::PUBLIC_CONNECTIONS,
             cluster_bind: addr,
             gossip_bind: addr,
@@ -255,6 +255,7 @@ async fn clustered(
     .expect("peer boot");
     let seed = peer_fabric.gossip_advertise().unwrap().to_string();
     let overrides = [
+        ("fabric.cluster.id", json!(crate::support::cluster_id())),
         ("fabric.seeds", json!([seed])),
         ("fabric.placement.quorum", json!(2)),
     ];

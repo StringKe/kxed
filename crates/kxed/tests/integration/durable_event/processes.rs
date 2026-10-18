@@ -113,6 +113,7 @@ impl Shared {
             .env(LOG_ENV, &self.log)
             .env(ADDR_ENV, &addr_file)
             .env(PARK_ENV, if park { "1" } else { "0" })
+            .env(crate::support::CLUSTER_ENV, crate::support::cluster_id())
             .stdin(Stdio::null())
             .stdout(output.try_clone().expect("node output"))
             .stderr(output);

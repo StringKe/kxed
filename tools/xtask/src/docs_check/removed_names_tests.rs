@@ -203,7 +203,7 @@ fn scripts_dashboards_and_configs_are_scanned_but_history_and_generated_files_ar
         "plugins/livecell/engine/assets/vendor/alpine.json",
         "plugins/livecell/engine/pnpm-lock.yaml",
         "third_party/fred/Cargo.toml",
-        "tools/xtask/src/docs_check/renames/api.rs",
+        "tools/xtask/src/docs_check/renames/framework.rs",
         ".claude/rules/code-shape.md",
     ] {
         assert!(!is_scanned(path), "{path}");

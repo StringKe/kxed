@@ -114,7 +114,7 @@ async fn start_peer(store: Arc<kxed::task::storage::SqlTaskStore>) -> Peer {
     let config = FabricSettings {
         node_id: NodeId(0xC1),
         generation: 1,
-        cluster_id: "kxed".to_string(),
+        cluster_id: crate::support::cluster_id(),
         capabilities: NodeCapabilities::TASK_EXECUTION,
         cluster_bind: ephemeral,
         gossip_bind: ephemeral,

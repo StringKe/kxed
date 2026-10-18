@@ -100,6 +100,8 @@ pub(crate) async fn post_message(addr: SocketAddr, body: &str) -> Response {
 
 pub(crate) fn config_with(overrides: &[(&str, serde_json::Value)]) -> ConfigLoader {
     let mut loader = ConfigLoader::testing()
+        .with_override("fabric.cluster.id", crate::support::cluster_id())
+        .unwrap()
         .with_override("tasks.storage.url", "sqlite::memory:")
         .unwrap()
         .with_override("fabric.allow_process_local", ["task_storage"])
@@ -120,8 +122,7 @@ pub(crate) fn config_with(overrides: &[(&str, serde_json::Value)]) -> ConfigLoad
     loader
 }
 
-/// 脚本化 owner：按 op 记录收到的请求并返回罐头 LcReply。`script` 允许用例
-/// 覆盖单个 op 的回复元数据与 body，用来断言接入节点对 owner 结论的处置。
+/// 脚本化 owner：按 op 记录收到的请求并返回罐头 LcReply。`script` 允许用例覆盖单个 op 的回复元数据与 body，用来断言接入节点对 owner 结论的处置。
 pub(crate) struct ScriptedOwner {
     pub(crate) seen: Mutex<Vec<&'static str>>,
     pub(crate) script: Mutex<Vec<(&'static str, String, String)>>,
@@ -262,7 +263,7 @@ pub(crate) async fn peer_fabric_with(node: u128, handler: Arc<dyn MailboxHandler
     let config = FabricSettings {
         node_id: NodeId(node),
         generation: 1,
-        cluster_id: "kxed".to_string(),
+        cluster_id: crate::support::cluster_id(),
         capabilities: NodeCapabilities::PUBLIC_CONNECTIONS,
         cluster_bind: cluster_addr,
         gossip_bind: gossip_addr,

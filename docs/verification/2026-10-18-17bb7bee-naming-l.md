@@ -2,7 +2,7 @@
 
 | 项 | 结论 |
 | --- | --- |
-| gate 全部步骤 | PASS：在并入走查修复之前的本地提交上逐步一次通过，修复并入后在 `17bb7bee` 上重跑 code-shape、docs-check、browser-regression 与 sdui、fly、plugin-livecell 的 nextest 也 PASS；test 步报 1 个 LEAK，单独复跑 10 次为 0，见 [KNOWN-ISSUES](../KNOWN-ISSUES.md#nextest-leak) |
+| gate 全部步骤 | PASS：在并入走查修复之前、没有推送的本地提交上逐步一次通过（与 `17bb7bee` 只差三个非 Rust 文件，见「代码与环境」），修复并入后在 `17bb7bee` 上重跑 code-shape、docs-check、browser-regression 与 sdui、fly、plugin-livecell 的 nextest 也 PASS；test 步报 1 个 LEAK，单独复跑 10 次为 0，见 [KNOWN-ISSUES](../KNOWN-ISSUES.md#nextest-leak) |
 | release `deploy-static`、`license`、`package`、`rustdoc` | PASS |
 | 三个组提交单独检出的 docs-check 与改动包的 clippy | PASS |
 | `--affected fa00727f5` 选出的 25 个轮次（各用第一个后端），mysql 与 tidb 上的 fly 与 auth | PASS：task-sql 报 1 个 LEAK，单独复跑 10 次为 0，见 [KNOWN-ISSUES](../KNOWN-ISSUES.md#nextest-leak) |
@@ -31,7 +31,7 @@
 
 | 项 | 值 |
 | --- | --- |
-| 代码 | 代码身份 `17bb7bee`；工作区干净。gate、release、轮次与 fly-cluster 在并入「走查修复」之前的本地提交上运行（没有推送，树等于 `17bb7bee` 少 `panel.css`、`SDUI.md`、`LIVECELL.md` 三处改动）；修复并入后在 `17bb7bee` 上重跑 code-shape、docs-check、browser-regression 与 `kxed-livecell-sdui`、`kxed-livecell-fly`、`kxed-plugin-livecell` 的 nextest，tidb 上的 fly 与 auth 在只多 `docs/` 的 `60f6529c` 上运行；之后的提交只改 `docs/` |
+| 代码 | 代码身份 `17bb7bee`；工作区干净。gate、release、轮次与 fly-cluster 实际运行在并入「走查修复」之前的本地提交上，它没有推送，不在 main 上，记录里不写它的哈希；main 上没有与它同树的提交，可达的对应提交是 `17bb7bee`，两者只差 `plugins/livecell/sdui/assets/panel.css`、`docs/SDUI.md`、`docs/LIVECELL.md` 三个文件，Rust 代码与 `Cargo.lock` 相同；修复并入后在 `17bb7bee` 上重跑 code-shape、docs-check、browser-regression 与 `kxed-livecell-sdui`、`kxed-livecell-fly`、`kxed-plugin-livecell` 的 nextest，tidb 上的 fly 与 auth 在只多 `docs/` 的 `60f6529c` 上运行；之后的提交只改 `docs/` |
 | 主机 | macOS 27.0，arm64，OrbStack docker；browser-regression 重跑结束时 load average 14.38 9.34 8.11 |
 | 工具链 | rustc 1.98.1，cargo-nextest 0.9.143；fuzz-check 用 `nightly-2026-10-01` |
 | 服务 | 仓库根 `compose.yaml` 的 `pg`、`mysql`、`redis`、`tidb`、search profile、`task-redis`、`task-valkey`、`rustfs`，redis-cluster 与 redis-sentinel 由轮次自己起停；用完按服务名 `docker compose stop`，`gw-*` 容器未动 |

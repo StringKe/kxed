@@ -104,7 +104,7 @@ kxed 由单人维护。接手维护或做较大改动前，按下表取得上下
 | `non_exhaustive` 清单 | `non_exhaustive.rs` |
 | SPEC 错误类型表与 DESIGN session 后端取值对照枚举、SPEC 的 prelude 表、SPEC 的根路径表与模块表、CHANGELOG 新增名字的出处 | `enum_tables.rs`、`prelude.rs`、`spec_modules.rs`、`changelog_names.rs` |
 | 段落重复、细节归属、段落上限、教程页结构 | `repetition.rs`、`ownership.rs`、`paragraph_length.rs`、`guide_pages.rs` |
-| 故障矩阵的证据格、验收记录里没有结论的行到已知问题的链接、验收记录索引与矩阵链到的记录、记录的代码身份可达与首跑失败的写法、已知问题的行锚点 | `fault_matrix.rs`、`verification_unknowns.rs`、`verification_index.rs`、`verification_claims.rs`、`known_issues.rs` |
+| 故障矩阵的证据格、验收记录里没有结论的行到已知问题的链接、验收记录索引与矩阵链到的记录、记录的代码身份与提交标题里的哈希可达、首跑失败的写法、已知问题的行锚点 | `fault_matrix.rs`、`verification_unknowns.rs`、`verification_index.rs`、`verification_claims.rs`、`known_issues.rs` |
 | 命名规范：例外表、文档与脚本文件名、环境变量、配置键、错误码、指标名、命令末段动词 | `naming_exceptions.rs`、`doc_names.rs`、`env_names.rs`、`config_names.rs`、`code_names.rs`、`metric_names.rs`、`command_verbs.rs` |
 | 表格每行的单元格数等于表头列数、`docs/` 下每篇文档都在本索引登记 | `table_columns.rs`、`doc_index.rs` |
 | 本表、贡献指南的规则模块表、打印的规则清单与规则模块一一对应 | `rule_tables.rs` |

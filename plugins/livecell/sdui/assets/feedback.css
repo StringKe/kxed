@@ -231,7 +231,7 @@
   flex: none;
   width: var(--kxed-icon-size-lg);
   height: var(--kxed-icon-size-lg);
-  margin-top: calc((var(--kxed-line-height-sm) - var(--kxed-icon-size-lg)) / 2);
+  margin-top: calc((var(--kxed-line-box-sm) - var(--kxed-icon-size-lg)) / 2);
 }
 
 .kxed-alert-icon > svg {
@@ -285,7 +285,7 @@
   place-items: center;
   width: var(--kxed-icon-button-md);
   height: var(--kxed-icon-button-md);
-  margin-block: calc((var(--kxed-line-height-sm) - var(--kxed-icon-button-md)) / 2);
+  margin-block: calc((var(--kxed-line-box-sm) - var(--kxed-icon-button-md)) / 2);
   border: 0;
   border-radius: var(--kxed-radius);
   padding: 0;

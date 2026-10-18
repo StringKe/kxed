@@ -61,7 +61,7 @@ async fn boot(seed: SocketAddr) -> FabricHandle {
     let config = FabricSettings {
         node_id: NodeId(0xD16),
         generation: 1,
-        cluster_id: "kxed".to_string(),
+        cluster_id: crate::support::cluster_id(),
         capabilities: Default::default(),
         cluster_bind: ephemeral,
         gossip_bind: ephemeral,

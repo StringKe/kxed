@@ -966,9 +966,11 @@
 - `Cache::once`：撤销处理中标记与清掉过期残留原来先读再删，两步之间键若换成另一个进程刚写的标记，会被一并删掉，同一份投递可能处理两次。现在两处都按读到的值比较后删除，Redis 后端用一个 Lua 脚本完成，进程内后端用 Moka 的按 key 计算。
 - SDUI 表面与设计系统对齐：表格选中行显示 `--kxed-primary-light-color` 文字，悬停或键盘焦点在行内时仍保留选中色，未选中行在键盘焦点落在行内控件时取 hover 底色；侧栏与二级导航里没有地址的叶子条目按禁用态显示；Collapse 改为 md 圆角与 32px 标题行；Card、Widget、查询区、表单分组、折叠面板与 Fly 详情纸面的外框，以及页头、表单动作条、账户页的分隔线与 Tabs 底线改用 `--kxed-divider`；查询区去掉阴影。见 [SDUI 设计系统](docs/SDUI.md#颜色圆角阴影与焦点)。
 - Livecell 离开守卫：命令超时、断线或 fatal 失败不再清掉未保存标记，服务端没收到的改动离开时照样弹确认，直到同一路径的后续批次收到回执。动作批次超过 capability 的 `limits.operations` 或 `limits.request_bytes` 时在浏览器里整批拒绝并弹出提示，这类批次不再到达服务端、断开 WebSocket，输入留在页面上（首个批次之前按 128 条与 48 KiB 判断，`$kxed.send` 与 `request.call` 的载荷不在此列）；文案是 `data-livecell-limit-*` 一组，page root 按页面语言带上，触发元素的祖先可逐项覆盖，Fly 新建与编辑页只覆盖说明。成功回执后已送达的非 live 字段不再随同页每个动作重发。Tabs 的 ink 只在 morph 涉及的页签列表上重算，全程共用一个 ResizeObserver。见 [非 live 字段随表单提交](docs/LIVECELL.md#6-render-和-morph)。
+- SDUI 菜单项与菜单分组标题的内边距、带关闭键的 Alert 的高度与 Alert 图标的对齐原来在 `calc` 里用无单位的 `--kxed-line-height-sm` 与长度相减，整条声明在浏览器里失效：菜单项文字贴着 hover 底色左边缘，带关闭键的 Alert 比不带的高约 6px。现在改读新增的长度 token `--kxed-line-box-xs` 与 `--kxed-line-box-sm`，菜单分组标题按自己的 xs 字号取值；code-shape 拒绝在 `calc` 里把无单位 token 与长度相加减，见 [SDUI 的 CSS token 检查](docs/SDUI.md#css-token-检查)。
 
 ### 仓库
 
+- docs-check 的 `verification_claims` 补齐覆盖面：verify-all 生成的记录里首格为「代码身份」的行、40 位全长哈希与 HEAD 历史里提交标题写的提交哈希同样要在 HEAD 历史里，已推送的两个旧提交标题登记为例外。见 [CONTRIBUTING 的文档维护](CONTRIBUTING.md#文档维护)。
 - `browser-regression` 的空 morph 基线每个样本连续 morph 20 次取均值，避开页面上 `performance.now` 的计时粒度；用例通过时也打印一行 `MORPH_RATIO <比值> limit 8 p99 <毫秒>`。新增服务端冻结用例：POST 挂起不应答、WebSocket 连不上，断言先出现「仍在等待」、再出现失败通知、恢复后重试只保存一次；原 503 用例改名。见 [BENCH](docs/BENCH.md)。
 - `browser-regression` 的 morph 判据改为同页空 morph 基线的截尾均值比值（不超过 8 倍），不再按绝对 p99 判定；docs-check 的 `verification_unknowns` 要求 PASS 行里写间歇超出预算的措辞也链到 KNOWN-ISSUES 行锚点。见 [BENCH](docs/BENCH.md)。
 - code-shape 的命名检查补全：实现或 derive `Error` 的公开类型以 `Error` 结尾，`*Source` 同时检查 struct，tracing 字段不叫 `detail`、`err`、`op` 且时长不用 Debug 打印，`shared_` 开头的用例后面必须是 `database_` 或 `redis_`，测试代码读写的单下划线变量以 `KXED_TEST_` 开头（子进程交接变量统一为 `KXED_TEST_<域>_CHILD_*`），Livecell 的 `active`、`busy`、`size`、`theme` 只写 `data-kxed-*`。[命名规范](docs/NAMING.md) 新增「浏览器侧名字」一节，日志 target 按 crate 模块路径描述并列出显式 target，情形词表补 `_unavailable`，例外表登记 `Reject`、`TaskFailure`、`SideEffectFailure`、`ValidationRejection`、`Exit`、`SchemaSource`、`Seed`、运维命令首段 `cron`、`migrate`、`db` 与三个 benchmark 二进制。

@@ -61,7 +61,7 @@ async fn executor(
     let config = FabricSettings {
         node_id: NodeId(node),
         generation: 1,
-        cluster_id: "kxed".to_string(),
+        cluster_id: crate::support::cluster_id(),
         capabilities: NodeCapabilities::TASK_EXECUTION,
         cluster_bind: ephemeral,
         gossip_bind: ephemeral,
@@ -84,6 +84,8 @@ async fn executor(
 
 fn caller_config(seed: String) -> ConfigLoader {
     ConfigLoader::testing()
+        .with_override("fabric.cluster.id", crate::support::cluster_id())
+        .unwrap()
         .with_override("tasks.storage.url", "sqlite::memory:")
         .unwrap()
         .with_override("fabric.allow_process_local", ["task_storage"])

@@ -129,7 +129,7 @@ async fn start_executor(
     let config = FabricSettings {
         node_id: NodeId(node),
         generation: 1,
-        cluster_id: "kxed".to_string(),
+        cluster_id: crate::support::cluster_id(),
         capabilities: NodeCapabilities::TASK_EXECUTION,
         cluster_bind: ephemeral,
         gossip_bind: ephemeral,
