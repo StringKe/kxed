@@ -237,6 +237,11 @@ async fn main() -> kxed::Result<()> {
 
 `App` registers two Plugins in order. `SeaOrmPlugin::migrate` runs `Migrator` before publishing the connection, and a failed migration fails startup. `SearchPlugin` builds the engine from `search.engine` and publishes the `Search` state, and `with_sync` tells the relay which entity the index name `messages` belongs to; `SearchPlugin` also creates the indexes of the entities registered there at startup. Add `chat.sqlite` in the working directory and its `-wal` and `-shm` files to `.gitignore`.
 
+For tenant data, the value given to `Scope::tenant` comes only from the trusted identity, never from the path, the query string or the request body; the principle is in [SECURITY.md](../../../SECURITY.md#对象级授权与租户作用域):
+
+- Correct: take `tenant: CurrentTenant` as a handler parameter and pass `Scope::tenant("tenant_id", tenant.as_str())`.
+- Wrong: pass `Scope::tenant("tenant_id", query.tenant)`. Any signed-in user can search another tenant's documents by changing the query parameter, and the framework reports no error.
+
 ## Verification
 
 Starting from a fresh `chat.sqlite`, write three messages:

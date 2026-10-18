@@ -10530,7 +10530,7 @@ rg -n 'down .*--secret |with_bypass_secret' -g '*.rs' -g '*.sh' -g '*.yaml' -g '
 | 改动 | 迁移 |
 |---|---|
 | `encrypt(plaintext)`、`encrypt_string(text)`、`encrypt_json(value)` 与 `decrypt(token)`、`decrypt_string(token)`、`decrypt_json(token)` 都改为第一个参数收 `purpose: &str` | 每个加密字段或场景取一个固定的用途串（如 `"users.phone"`、`"invite"`），加密与解密写同一个 |
-| 旧版本以空上下文写下的密文在新版本上返回 `CryptoError::Invalid`（400 `decrypt_failed`） | 存库的密文用旧版本解开后按新写法重新加密；`AuthPlugin::with_accounts()` 账户表里已绑定的 TOTP 密钥同样解不开，这些账户用 `auth totp reset` 清除两步验证后重新绑定 |
+| 旧版本以空上下文写下的密文在新版本上返回 `CryptoError::Invalid`（400 `decrypt_failed`） | 存库的密文按下面的步骤用旧 revision 导出、新 revision 带 `purpose` 写回；`AuthPlugin::with_accounts()` 账户表里已绑定的 TOTP 密钥同样解不开，这些账户用 `auth totp reset` 清除两步验证后重新绑定 |
 | fuzz target `app_signed_token` 的密文输入改为 `purpose`、`0` 字节与密文 | 不需要改 |
 
 ```bash
@@ -10550,6 +10550,21 @@ let invite: Invite = ctx.crypto()?.decrypt_json(&sealed)?;
 let sealed = ctx.crypto()?.encrypt_json("invite", &invite)?;
 let invite: Invite = ctx.crypto()?.decrypt_json("invite", &sealed)?;
 ```
+
+没有发布过、库里没有存过 `encrypt*` 密文的应用不受影响，只需要改调用。已上线、库里有旧密文的应用，新旧 revision 的 `Crypto` 不能在同一个 binary 里同时存在，存量密文按下面的步骤分两次部署迁移，`app.key` 全程不变：
+
+1. 在旧 revision 上加一条一次性应用命令（`#[derive(Command)]`，写法见 [运维命令](guide/09-commands.md)），逐行读出旧密文，用 `ctx.crypto()?.decrypt_string(&sealed)?`（JSON 用 `decrypt_json`）解开，按行 id 与明文写到标准输出的 JSON Lines。用 `umask 077` 重定向到只有自己可读的文件，不放进共享目录，不写进日志。
+2. 部署新 revision，同时把调用处改成带 `purpose` 的写法。加一条一次性命令读这个文件，对每行用 `ctx.crypto()?.encrypt_string("users.phone", &plain)?` 写回原列，`purpose` 与业务代码解密时的串逐字相同。命令按行 id 覆盖，失败后可整体重跑。
+3. 抽查几行：新代码读出的值与迁移前一致；再用 `rg` 确认没有遗留的不带 `purpose` 的调用。确认后安全删除明文文件，两条一次性命令一并删掉。
+4. 新 revision 开始服务到迁移命令跑完之间，读这些列的请求会返回 400 `decrypt_failed`。第 1 步导出后用 `./app down` 进入维护模式，第 2 步跑完再 `./app up`。
+
+`AuthPlugin::with_accounts()` 账户表里已绑定的 TOTP 密钥在内部用途 `auth totp secret` 下加密，旧密文解不开，`auth totp rekey` 也救不回来，这些账户要清除两步验证后重新绑定。账户多时在新 revision 上批量执行 `auth totp reset`，它只清 TOTP 密钥与恢复码，账户随后只凭密码登录，通知用户尽快重新绑定：
+
+```bash
+./app auth user list --json --limit 256 | jq -r '.items[] | select(.totp) | .user' | while read -r id; do ./app auth totp reset --id "$id" --force; done
+```
+
+账户超过一页时，用输出里的 `next` 作为 `--after` 继续读下一页，直到没有 `next`。Fly 账户（`FlyAccountPlugin`）的 TOTP 密钥不经 `Crypto` 加密，不受这一节影响。
 
 ## livecell-session-notify
 

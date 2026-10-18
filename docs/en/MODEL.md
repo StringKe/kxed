@@ -72,7 +72,11 @@ All configuration goes into one typed `ConfigRepository`. Configuration decides 
 
 `app`, `public` and `background` are deployment presets that select different runtime capabilities of the same binary; they are not three applications or public node types. Deployment steps are in the [deployment guide](../../deploy/README.md).
 
-Started with a subcommand, the same binary does not serve; it runs one operations command and exits, for example to list dead letters or apply migrations. This command process reads the same configuration as the server, but it does not pick up Tasks, schedule Cron, host Residents or accept public connections, and it does not join the cluster. Writes to shared storage take effect as usual and the serving processes carry them on; calls that depend on online connections or the cluster view see only the command process itself, so inside a command an online query comes back empty, and `push`, `broadcast`, Resident calls and `#[dispatch]` are refused. What each call does is listed in the [operations commands guide](guide/09-commands.md#what-each-capability-does-in-the-command-process), and the dispatch rule and the two command tiers are in [SPEC section 2](../SPEC.md#2-应用依赖和入口).
+Started with a subcommand, the same binary does not serve; it runs one operations command and exits, for example to list dead letters or apply migrations. This command process reads the same configuration as the server, but it does not pick up Tasks, schedule Cron, host Residents or accept public connections, and it does not join the cluster.
+
+Writes to shared storage take effect as usual and the serving processes carry them on. Calls that depend on online connections or the cluster view see only the command process itself, so inside a command an online query comes back empty, and `push`, `broadcast`, Resident calls and `#[dispatch]` are refused.
+
+What each call does is listed in the [operations commands guide](guide/09-commands.md#what-each-capability-does-in-the-command-process), and the dispatch rule and the two command tiers are in [SPEC section 2](../SPEC.md#2-应用依赖和入口).
 
 ## Livecell, SDUI and Fly
 

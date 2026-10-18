@@ -237,6 +237,11 @@ async fn main() -> kxed::Result<()> {
 
 `App` 依次注册两个 Plugin。`SeaOrmPlugin::migrate` 在发布连接之前执行 `Migrator`，迁移失败即启动失败。`SearchPlugin` 按 `search.engine` 建引擎并发布 `Search` state，`with_sync` 告诉 relay 索引名 `messages` 对应哪个实体，`SearchPlugin` 启动时也按它登记的实体建好索引。工作目录里的 `chat.sqlite` 及其 `-wal`、`-shm` 文件加进 `.gitignore`。
 
+分租户的数据，`Scope::tenant` 的租户值只取自可信身份，不取路径、查询串或请求体，原则见 [SECURITY.md](../../SECURITY.md#对象级授权与租户作用域)：
+
+- 正确：handler 参数写 `tenant: CurrentTenant`，传 `Scope::tenant("tenant_id", tenant.as_str())`。
+- 错误：传 `Scope::tenant("tenant_id", query.tenant)`。任何登录用户改查询参数就能检索其他租户的文档，框架不会报错。
+
 ## 验证
 
 从一个新的 `chat.sqlite` 开始，写入三条消息：

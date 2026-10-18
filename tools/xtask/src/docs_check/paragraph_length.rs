@@ -13,8 +13,14 @@ pub(super) const LIMIT: usize = 600;
 /// 单元只能写成一行，装得下一条规则的条件与结论即可，更长的说明移到表后。
 pub(super) const CELL_LIMIT: usize = 350;
 const DOCS: &str = "docs/";
-/// 不在 `docs/` 下、同样承载合同的根文档。
-const ROOT_CONTRACTS: &[&str] = &["SECURITY.md", "CONTRIBUTING.md"];
+/// 不在 `docs/` 直接子级、同样承载合同或入口的文档：根文档与英文版入口；英文教程分篇走 guide_pages 的上限。
+const ROOT_CONTRACTS: &[&str] = &[
+    "SECURITY.md",
+    "CONTRIBUTING.md",
+    "README.md",
+    "docs/en/README.md",
+    "docs/en/MODEL.md",
+];
 const README: &str = "README.md";
 /// 这些目录下每一层的 README 都在使用者的走读路径上。
 const README_ROOTS: &[&str] = &["deploy/", "examples/", "crates/", "fuzz/"];

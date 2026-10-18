@@ -154,7 +154,7 @@ router.route("/unsubscribe", get(|| async { "unsubscribed" }).layer(require_sign
 
 An invalid, altered or expired signature returns 403 `signature_invalid`; `require_signature()` sits on the route, so the handler only sees signed requests. `sign_token` signs without encrypting and the holder can read the payload; content that must stay secret goes through `encrypt_json`. `sign_url` returns a site-relative address by default and an absolute one once `app.url` is set. To rotate, write the new key into `app.key` and move the old one into `app.previous_keys`; what the old key signed still verifies during the transition. The format and rotation steps are in the [crypto README](../../../crates/core/src/crypto/README.md).
 
-Like `sign_token`, `encrypt_json` takes a purpose as its first argument, and decrypting names the same purpose; the ciphertext of one field does not open under another purpose.
+Like `sign_token`, `encrypt_json` takes a purpose as its first argument, and decrypting names the same purpose; the ciphertext of one field does not open under another purpose. Changing a purpose string changes how the ciphertext is read, so stored ciphertext must be exported as plaintext and written back under the new purpose; the steps are in the [upgrading guide](../../UPGRADING.md#crypto-purpose).
 
 The `Cookies::add` family sets `Secure` by default and omits it when `app.url` is an `http://` address; `add_signed` and `add_private` put the `Max-Age` or `Expires` expiry into the value, and `get_signed` and `get_private` return `None` once it has passed.
 

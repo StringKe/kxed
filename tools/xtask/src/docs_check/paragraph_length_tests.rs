@@ -96,16 +96,19 @@ fn contract_documents_and_directory_readmes_are_checked() {
         "plugins/search/SYNC.md",
         "third_party/README.md",
         "fuzz/README.md",
+        "README.md",
+        "docs/en/README.md",
+        "docs/en/MODEL.md",
     ] {
         assert!(applies(document), "{document}");
     }
     for document in [
         "docs/UPGRADING.md",
         "docs/guide/04-tasks.md",
-        "docs/en/MODEL.md",
+        "docs/en/guide/04-tasks.md",
+        "docs/en/guide/README.md",
         "docs/verification/2026.md",
         "CHANGELOG.md",
-        "README.md",
         "examples/search/NOTES.md",
         "crates/kxed/DESIGN.md",
         "third_party/fred/CHANGELOG.md",
@@ -121,7 +124,10 @@ fn the_rule_reads_tracked_documents_in_scope_and_the_patch_readme() {
     let directory = tempfile::tempdir().unwrap();
     let long = format!("{}\n", prose(LIMIT + 1));
     let files = [
+        "README.md",
         "docs/SPEC.md",
+        "docs/en/MODEL.md",
+        "docs/en/guide/01-start.md",
         "docs/guide/01-start.md",
         "CHANGELOG.md",
         "examples/hello/README.md",
@@ -138,7 +144,9 @@ fn the_rule_reads_tracked_documents_in_scope_and_the_patch_readme() {
     assert_eq!(
         run(directory.path(), &tracked).unwrap(),
         [
+            failure("README.md", 1, LIMIT + 1),
             failure("docs/SPEC.md", 1, LIMIT + 1),
+            failure("docs/en/MODEL.md", 1, LIMIT + 1),
             failure("examples/hello/README.md", 1, LIMIT + 1),
             failure("plugins/search/SYNC.md", 1, LIMIT + 1),
             failure("third_party/README.md", 1, LIMIT + 1),

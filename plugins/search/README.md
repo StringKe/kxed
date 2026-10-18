@@ -83,7 +83,11 @@ Typesense 的 `auto` 字段不能排序，排序与聚合字段必须用 `IndexS
 
 实体实现 `Searchable`：`schema()` 声明可搜索、可过滤、可排序与可聚合字段，字段名同时是文档 JSON 的键与业务表列名；审计实体用 `IndexSchema::audited` 并让 `visible()` 返回 `audit::find_visible::<Self>()`，软删除行不会回表。`document()` 返回 `None` 时 `sync` 执行删除。
 
-每个请求都要给出 `Scope`：`Scope::tenant(field, value)` 或 `Scope::filters(...)` 表达租户与可见性边界，只有本身不分租户的数据源才使用 `Scope::global()`。空 scope、未声明的字段、`limit` 超过 `search.max_limit`、`offset + limit` 超过 `MAX_WINDOW` 都返回 `SearchError::InvalidRequest`。
+每个请求都要给出 `Scope`：`Scope::tenant(field, value)` 或 `Scope::filters(...)` 表达租户与可见性边界，只有本身不分租户的数据源才使用 `Scope::global()`。
+
+`Scope::tenant` 收任意值，框架不核对来源：租户值必须取自可信身份，例如 handler 参数 `CurrentTenant` 的 `as_str()`，不取路径、查询串或请求体。`Scope::tenant("tenant_id", tenant.as_str())` 是正确写法；`Scope::tenant("tenant_id", query.tenant)` 让任何登录用户改查询参数就能检索其他租户的文档。原则见 [SECURITY.md](../../SECURITY.md#对象级授权与租户作用域)。
+
+空 scope、未声明的字段、`limit` 超过 `search.max_limit`、`offset + limit` 超过 `MAX_WINDOW` 都返回 `SearchError::InvalidRequest`。
 
 回表按引擎给出的 key 顺序重排。引擎返回、但业务表里已不存在、不可见或不在 scope 内的 key 计入 `SearchPage::stale`，同时累加到 `kxed_search_stale_keys_total{index}`；持续增长说明同步落后或丢失删除。
 
