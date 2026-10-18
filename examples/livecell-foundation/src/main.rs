@@ -8,7 +8,8 @@ use kxed::plugins::livecell::LivecellPlugin;
 use kxed::plugins::security::SecurityPlugin;
 use kxed::prelude::*;
 use pages::{
-    detail, editors, events, overlays, panel, plan, users, widgets, PageA, PageB, PagePrivate,
+    components, detail, editors, events, overlays, panel, plan, users, widgets, PageA, PageB,
+    PagePrivate,
 };
 
 #[kxed::main]
@@ -31,6 +32,7 @@ async fn main() -> kxed::Result<()> {
         .page("/events", events::EventsPage::default)?
         .page("/panel", panel::PanelPage::default)?
         .page("/widgets", widgets::WidgetsPage::default)?
+        .page("/components", components::ComponentsPage::default)?
         .page("/overlays", overlays::OverlaysPage::default)?
         .page("/plan", move || checklist.page())?;
     let notes = notes::Notes::seed().with_app(plugin.app_ctx());

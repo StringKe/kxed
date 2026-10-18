@@ -8,6 +8,7 @@ const _: () = sqlx_core::REQUIRES_KXED_PATCH_CRATES_IO_IN_ROOT_CARGO_TOML; // ä¸
 
 pub mod account;
 mod audit;
+pub mod dashboard;
 pub mod i18n;
 pub mod panel;
 pub mod relation;
@@ -17,6 +18,9 @@ pub mod resource;
 pub mod seaorm;
 
 pub use audit::{AuditActorId, AuditStamp, RecordAudit};
+pub use dashboard::{
+    DashboardContract, DashboardPage, DashboardWidget, DashboardWidgets, WidgetData, ACTION_REFRESH,
+};
 pub use kxed_livecell_sdui as sdui;
 pub const ADMIN_STYLE: sdui::Style = sdui::style!(file: "assets/admin.css");
 pub use panel::{AccountLinks, Panel, PanelAccess, TopbarCtx};

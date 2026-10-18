@@ -5,6 +5,35 @@ use crate::i18n::MessageArg;
 use crate::schema::ClosureCtx;
 use crate::{Html, HtmlP, HtmlSpan, ToHtml, ViewState};
 
+/// 一块卡片此刻的数据状态、取数时间与过期标记。外壳的 `state`、`updated_at` 与 `stale` 求值后就是它；
+/// 由宿主页面裁决状态时（Fly 仪表盘页按取数结果）经 [`super::Widget::status`] 整份交出。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct WidgetStatus {
+    pub state: ViewState,
+    pub updated_at: Option<String>,
+    pub stale: bool,
+}
+
+impl WidgetStatus {
+    pub fn new(state: ViewState) -> Self {
+        Self {
+            state,
+            updated_at: None,
+            stale: false,
+        }
+    }
+
+    pub fn with_updated_at(mut self, time: impl Into<String>) -> Self {
+        self.updated_at = Some(time.into());
+        self
+    }
+
+    pub fn with_stale(mut self, stale: bool) -> Self {
+        self.stale = stale;
+        self
+    }
+}
+
 /// 卡片上 `data-state` 的取值；就绪时不写。
 pub(super) fn state_name(state: &ViewState) -> Option<&'static str> {
     match state {

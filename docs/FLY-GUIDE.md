@@ -387,6 +387,8 @@ impl LiveComponent for Home {
 }
 ```
 
+这个首页只放一句引导。要在首页显示读数（文章数、待审稿件数这类指标），把 `.page("/", "Dashboard", || home::Home)` 换成 `.dashboard("/", factory)`，factory 返回实现 `DashboardContract` 的值：每块卡片在 `DashboardWidget::load` 里按可信 viewer 取数，用取到的数据同步组装 `StatWidget`，读取失败、无权与过期读数按卡片显示，不会画成 0。合同见 [Fly 的仪表盘](FLY.md#仪表盘)，可运行的订单概览见 [fly-tenant 示例](../examples/fly-tenant/README.md)。
+
 `src/main.rs` 的完整内容是：
 
 ```rust
@@ -1068,6 +1070,7 @@ policy = "forwarded_headers"
 |---|---|
 | 登录态、可撤销 token、session 与 JWT 的边界，撤销合同 | [`AUTH.md`](AUTH.md) |
 | Resource、Panel、账户 service 的完整合同 | [`FLY.md`](FLY.md) |
+| 首页仪表盘：每块卡片各自取数，读取失败、无权与过期按卡片显示 | [`FLY.md` 的仪表盘](FLY.md#仪表盘) |
 | N>1 时页面归址、转发与重挂 | [`LIVECELL.md` 第 8.2 节](LIVECELL.md#82-跨节点透明代理与集群扇出) |
 | 字段、表格、动作与面板组件 | [`SDUI.md`](SDUI.md) |
 | 不开浏览器给页面写测试：挂载组件、触发事件、断言渲染与跳转 | [`LIVECELL.md` 的组件测试驱动](LIVECELL.md#组件测试驱动)（`LiveTest`） |

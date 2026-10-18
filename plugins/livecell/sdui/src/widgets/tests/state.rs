@@ -1,7 +1,10 @@
 //! 单块卡片的状态：加载、无数据、读取失败与过期各自可辨，同一组里其他卡片照常显示读数。
 
-use crate::widgets::{ChartKind, ChartSeries, ChartWidget, Stat, StatWidget, Widgets};
-use crate::ViewState;
+use crate::widgets::{
+    render_widget, ChartKind, ChartSeries, ChartWidget, Stat, StatWidget, Widget, WidgetChrome,
+    WidgetStatus, Widgets,
+};
+use crate::{ClosureCtx, Html, ViewState};
 
 fn revenue() -> StatWidget {
     StatWidget::make()
@@ -85,4 +88,43 @@ fn the_footer_tells_when_the_reading_was_taken_and_whether_it_is_stale() {
 
     let plain = revenue().render().into_string();
     assert!(!plain.contains("kxed-widget-footer"), "{plain}");
+}
+
+/// 宿主页面给出的状态取代外壳的声明，被包装 widget 的标题与读数照旧。
+struct Hosted(StatWidget, WidgetStatus);
+
+impl Widget for Hosted {
+    fn chrome(&self) -> &WidgetChrome {
+        self.0.chrome()
+    }
+
+    fn body(&self, ctx: &ClosureCtx<'_>) -> Html {
+        self.0.body(ctx)
+    }
+
+    fn status(&self, _ctx: &ClosureCtx<'_>) -> Option<WidgetStatus> {
+        Some(self.1.clone())
+    }
+}
+
+#[test]
+fn a_hosting_page_overrides_the_declared_state_of_the_wrapped_widget() {
+    let render = |status| render_widget(&Hosted(revenue(), status), &ClosureCtx::empty());
+    let denied = render(WidgetStatus::new(ViewState::Forbidden)).into_string();
+    assert!(denied.contains("data-state=\"forbidden\""), "{denied}");
+    assert!(denied.contains(">Revenue</h3>"), "{denied}");
+    assert!(!denied.contains("$ 0.00"), "{denied}");
+
+    let stale = render(
+        WidgetStatus::new(ViewState::Ready)
+            .with_updated_at("10:42")
+            .with_stale(true),
+    )
+    .into_string();
+    assert!(stale.contains("$ 0.00"), "{stale}");
+    assert!(stale.contains("data-kxed-stale=\"true\""), "{stale}");
+    assert!(
+        stale.contains("May be out of date; updated 10:42"),
+        "{stale}"
+    );
 }

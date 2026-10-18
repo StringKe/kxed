@@ -24,7 +24,7 @@ kxed 还没有发布到 crates.io，依赖写成 git 依赖，见[仓库 README 
 ## 文档与示例
 
 - [Fly 教程](../../../docs/FLY-GUIDE.md)：完整 CRUD 应用。
-- [Fly 合同](../../../docs/FLY.md)：Panel、账户与会话、Resource、权限、动作、关联与 SeaORM。
+- [Fly 合同](../../../docs/FLY.md)：Panel、仪表盘、账户与会话、Resource、权限、动作、关联与 SeaORM。
 - [Fly 设计规范](../../../docs/FLY-DESIGN.md)：基于 Ant Design 的后台布局、页面模式、交互、视觉和状态要求。
 - [SDUI](../sdui/README.md)：表单、标准与游标分页、布局和主题。
 - [livecell-foundation](../../../examples/livecell-foundation/README.md)：可运行的自定义 service。

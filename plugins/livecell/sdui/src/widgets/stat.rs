@@ -1,10 +1,11 @@
-//! 指标卡：label/value 数字块，可选前后缀、精度、趋势、描述、图标、语义色、
+//! 指标卡：label/value 数字块，可选前后缀、精度、金额、趋势、描述、图标、语义色、
 //! sparkline、下钻地址、加载态与倒计时。数值由调用方算好后传进来，卡片自己不取数、不轮询。
 
 use super::countdown::Countdown;
 use super::display_style;
 use super::sparkline::sparkline;
 use super::stat_value::{NumberFormat, StatTrend, StatValue};
+use crate::display::CURRENCY_PRECISION;
 use crate::schema::{Closure, ClosureCtx, Color, ElementKind, IntoClosure};
 use crate::{Html, HtmlA, HtmlDiv, HtmlSpan, ToHtml};
 
@@ -116,6 +117,14 @@ impl Stat {
 
     pub fn decimal_separator(mut self, separator: impl Into<String>) -> Self {
         self.format.decimal_separator = separator.into();
+        self
+    }
+
+    /// 金额：与 `NumberColumn::currency`、`NumberEntry::currency` 相同，两位小数，符号写在数值文本前，
+    /// 例如 `Stat::number("Revenue", total).currency("¥")`。只作用于 `Stat::number`。
+    pub fn currency(mut self, symbol: impl IntoClosure<String>) -> Self {
+        self.format.precision = Some(CURRENCY_PRECISION);
+        self.format.currency = Some(symbol.into_closure());
         self
     }
 
@@ -241,7 +250,7 @@ impl Stat {
                 .to_html(),
             StatValue::Number(number) => HtmlSpan::new()
                 .class(class)
-                .child(Html::text(&self.format.format(*number)))
+                .child(Html::text(&self.format.format(*number, ctx)))
                 .to_html(),
             StatValue::Countdown(countdown) => countdown.render(class).style(display_style()),
         };

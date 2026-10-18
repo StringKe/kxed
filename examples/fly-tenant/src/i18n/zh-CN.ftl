@@ -29,4 +29,10 @@ order-brand = 订单后台
 
 ## 后台首页
 
-order-home-hint = 在左侧导航打开订单列表，查看和新建本租户的订单。
+order-home = 概览
+order-home-description = 本租户的全部订单，打开或刷新页面时读取
+order-home-refresh = 刷新
+order-summary = 本租户订单
+order-count = 订单数
+order-amount-total = 金额合计
+order-mine = 我创建的

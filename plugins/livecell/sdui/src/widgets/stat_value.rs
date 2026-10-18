@@ -1,6 +1,7 @@
 //! 统计数字的取值与格式化：文本、带精度与千分位的数字，以及趋势方向。
 //! 数字在服务端按固定规则写成文本，不依赖浏览器的 locale，同一取值在各处显示一致。
 
+use crate::display::format_number;
 use crate::schema::{Closure, ClosureCtx, Color, IntoClosure};
 
 /// 趋势方向。颜色默认按「上升是好事」映射，`Stat::trend_inverse` 用于成本、延迟这类反向指标。
@@ -47,12 +48,14 @@ where
     }
 }
 
-/// 数字格式：小数位数与千分位分隔符。
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// 数字格式：小数位数、千分位分隔符与金额符号。金额符号写进数值文本本身，
+/// 与 `NumberColumn::currency`、`NumberEntry::currency` 产出同一个字符串，负号在符号之后。
+#[derive(Clone)]
 pub(super) struct NumberFormat {
     pub precision: Option<u8>,
     pub group_separator: String,
     pub decimal_separator: String,
+    pub currency: Option<Closure<String>>,
 }
 
 impl Default for NumberFormat {
@@ -61,49 +64,23 @@ impl Default for NumberFormat {
             precision: None,
             group_separator: ",".to_string(),
             decimal_separator: ".".to_string(),
+            currency: None,
         }
     }
 }
 
 impl NumberFormat {
-    /// 非有限数没有可信的展示形态，写成占位横线，不把 `NaN` 与 `inf` 交给用户。
-    pub fn format(&self, value: f64) -> String {
-        if !value.is_finite() {
-            return "-".to_string();
-        }
-        let raw = match self.precision {
-            Some(precision) => format!("{:.*}", usize::from(precision), value),
-            None => value.to_string(),
-        };
-        let (sign, digits) = match raw.strip_prefix('-') {
-            Some(rest) => ("-", rest),
-            None => ("", raw.as_str()),
-        };
-        let (integer, fraction) = match digits.split_once('.') {
-            Some((integer, fraction)) => (integer, Some(fraction)),
-            None => (digits, None),
-        };
-        let mut text = format!("{sign}{}", self.group(integer));
-        if let Some(fraction) = fraction {
-            text.push_str(&self.decimal_separator);
-            text.push_str(fraction);
+    pub fn format(&self, value: f64, ctx: &ClosureCtx<'_>) -> String {
+        let mut text = format_number(
+            value,
+            self.precision,
+            &self.group_separator,
+            &self.decimal_separator,
+        );
+        if let Some(symbol) = &self.currency {
+            text.insert_str(0, &symbol.get(ctx));
         }
         text
-    }
-
-    fn group(&self, integer: &str) -> String {
-        if self.group_separator.is_empty() {
-            return integer.to_string();
-        }
-        let digits: Vec<char> = integer.chars().collect();
-        let mut grouped = String::with_capacity(integer.len() + integer.len() / 3);
-        for (index, digit) in digits.iter().enumerate() {
-            if index > 0 && (digits.len() - index).is_multiple_of(3) {
-                grouped.push_str(&self.group_separator);
-            }
-            grouped.push(*digit);
-        }
-        grouped
     }
 }
 

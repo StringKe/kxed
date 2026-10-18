@@ -110,11 +110,11 @@ target/debug/kxed-example-fly-tenant fly user disable bob
 
 后台界面有 `en` 与 `zh-CN` 两种语言。`src/main.rs` 用 `LivecellPlugin::with_messages(&i18n::MESSAGES)` 把 SDUI 与 Fly 内置目录连同订单文案一次交给 runtime；开了 `sdui` 的 `LivecellPlugin` 缺省装 SDUI 的通知渲染器，通知关闭键按 page 语言显示；`config/i18n.toml` 是唯一的语言清单：`supported = ["en", "zh-CN"]`、`default_locale = "en"`。后台页面、登录、账户页与 API handler 的参数 `RequestLanguage` 都按 `kxed_locale` cookie、`Accept-Language` 的顺序在同一份清单里协商；要让中文作默认，设 `KXED__I18N__DEFAULT_LOCALE=zh-CN`。清单里写了目录没有的语言时启动失败。
 
-订单自己的文案在 `src/i18n/en.ftl` 与 `src/i18n/zh-CN.ftl`，两份的 key 一一对应，由 `src/locales.rs` 的用例核对：侧栏品牌名（`Panel::brand`）、资源名（`Orders::localized_label` 与 `localized_plural_label`）、列名、字段名、输入框下的限制说明、列表汇总标签和 service 退回的失败文案（`ResourceError::translated`）；字段规则的失败文案来自 SDUI 内置目录。`src/i18n/mod.rs` 把两份 FTL 编译进唯一的 `static MESSAGES: LazyLock<Builtin>`，render 内外都从它取文案，`main` 只接这一处，组件里的 `ctx.t` 也取得到这些 key。协商出中文时整个后台都是中文：导航与页头是「订单」，新建页是「新建订单」，字段说明写明「必填，最多 40 个字符，只能用字母、数字、短横线（-）和下划线（_）」这类与校验规则一致的上限。
+订单自己的文案在 `src/i18n/en.ftl` 与 `src/i18n/zh-CN.ftl`，两份的 key 一一对应，由 `src/locales.rs` 的用例核对：侧栏品牌名（`Panel::brand`）、首页概览的标题、说明、刷新按钮与指标名（`Home` 的 `DashboardContract`）、资源名（`Orders::localized_label` 与 `localized_plural_label`）、列名、字段名、输入框下的限制说明、列表汇总标签和 service 退回的失败文案（`ResourceError::translated`）；字段规则的失败文案来自 SDUI 内置目录。`src/i18n/mod.rs` 把两份 FTL 编译进唯一的 `static MESSAGES: LazyLock<Builtin>`，render 内外都从它取文案，`main` 只接这一处，组件里的 `ctx.t` 也取得到这些 key。协商出中文时整个后台都是中文：导航与页头是「订单」，新建页是「新建订单」，字段说明写明「必填，最多 40 个字符，只能用字母、数字、短横线（-）和下划线（_）」这类与校验规则一致的上限。
 
 顶栏右侧的账户菜单是 Panel 的缺省菜单，示例不写 `Panel::topbar_item`：用户菜单的按钮显示用户的显示名，菜单头写成员角色，「账户」打开账户页（改资料、改密与两步验证），「退出登录」打开退出确认页；账户属于多个租户时左边另有租户切换器，按钮是当前租户的名称，选另一个租户打开切换确认页，页面写出当前租户，确认后进入该租户的 `/t/<tenant>/orders`，「返回后台」回到打开切换器时的那一页；退出确认页与账户页的「返回后台」同样回到原页，会话已过期时三者都先送去登录页，登录后回到原页。只属于一个租户时没有切换器，租户名写在菜单头。菜单在 render 期间不查库，显示名、角色与租户名称是 Panel 在 mount 时经 `FlyAccounts` 取得的 `ViewerProfile`，其中租户只取顶栏要列的几个。
 
-`/t/<tenant>` 注册了一个不进侧栏的首页（`src/home.rs`），订单列表结果页的「返回上一级」落在这里，而不是 404。
+`/t/<tenant>` 是用 `Panel::dashboard` 注册的首页「概览」（`src/home.rs`），侧栏排在「订单」之前，订单列表结果页的「返回上一级」也落在这里。卡片「本租户订单」写本租户的订单数、金额合计与本人创建的订单数，三个数都来自订单表带租户条件的查询（`Orders::summary`），金额与列表、详情同一个 `¥1,234.00` 写法，订单数链到订单列表；页脚写取数时间（UTC），页头「刷新」重新读取。读取失败时这块卡片说明读取失败，读数不会显示成 0；订单数为 0 是真实读数，照常显示 0。
 
 浏览器打开 `http://127.0.0.1:8080/account/login` 登录，示例账户都只属于一个租户，登录完成直接进入 `/t/<tenant>/orders`；未登录时浏览器打开某个后台地址会先转到登录页，登录后回到那个地址。
 
@@ -129,6 +129,7 @@ SQLite 只适合同一台机器上的多个进程。跨机器部署时把 `seaor
 ## 关键代码
 
 - `src/main.rs`：Panel 文案目录、插件组装与 Panel 注册。全部 plugin 直接注册，`config check` 预检判定它们的实例级配置（上传上限、语言清单、CSP、TOTP 加密密钥）。`FlyAccountPlugin::seaorm` 同时承担 Session、Auth 与成员角色授权，审计 id 类型取 `audit.actor_id_type`；订单 Resource 要连上库才能构造，所以写在它的 `with_panels` 回调里，回调在 start 时拿到账户句柄与连接池，经 `LivecellRuntime` 句柄注册 Panel。`routes` 这类离线命令不执行 start，所以列出 `/account/*` 账户路由而不列出 Panel 页面。`auth.default_policy` 保持默认的要求登录，`/account` 下的账户路由由 `FlyAccountPlugin` 逐条登记为匿名路径，Panel 与新增路由（包括挂在 `/account` 下的）都要求登录。应用新增的 handler 里写 `ctx.require_role("admin").await?`，判的就是当前租户的成员角色。
+- `src/home.rs`：首页的 `DashboardContract` 与一块 `DashboardWidget`，`load` 经 `Orders::summary` 按可信 viewer 取数，`widget` 用取到的数字同步组装 `StatWidget`。
 - `src/db/`：`Migrator` 与迁移锁，账户表在订单表之前。
 - `src/seed.rs`：`DemoSeeder`，写入种子租户、账户与成员关系；`ctx.fly_accounts()?.admin()?` 取得 `FlyAdmin`，它的方法直接返回带状态码的 `AppErr`，应用自己的账户命令照这个写法逐步 `?`。
 - `tests/commands/`：`migrate`（含 `migrate down`）、`db seed` 与 `fly` 命令的进程级用例，包括内存库上的拒绝、没有种子密码与没带 `--force` 时的 `db seed`。

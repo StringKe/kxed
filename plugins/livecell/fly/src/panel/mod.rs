@@ -1,4 +1,5 @@
 mod access;
+mod dashboard;
 mod navigation;
 mod page;
 mod resource;

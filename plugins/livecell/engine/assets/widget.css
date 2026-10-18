@@ -85,7 +85,8 @@
   line-height: var(--kxed-line-height-sm);
 }
 
-/* 单块卡片的状态说明与更新时间：辅助文字，读取失败取危险色，过期取警告色，与真实读数区分。 */
+/* 单块卡片的状态说明与更新时间：辅助文字，读取失败取危险色，过期取警告色，与真实读数区分。
+   加载中的说明不做透明度呼吸：kxed-pulse 的低谷让辅助文字对比度低于 4.5:1。 */
 .kxed-widget-status {
   margin: 0;
   color: var(--kxed-muted);
@@ -95,10 +96,6 @@
 
 .kxed-widget-status[role="alert"] {
   color: var(--kxed-danger-text);
-}
-
-.kxed-widget[aria-busy="true"] .kxed-widget-status {
-  animation: kxed-pulse var(--kxed-loop-pulse) var(--kxed-ease-in-out) infinite;
 }
 
 .kxed-widget-updated {

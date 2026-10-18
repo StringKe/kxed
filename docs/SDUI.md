@@ -398,7 +398,7 @@ Infolist 同时承担 Descriptions 的排版：`bordered()` 把每个条目画�
 
 `StatWidget` 铺一组 `Stat` 指标卡，每张指标卡自己就是一张带边框、无阴影的贴地卡片，外壳只保留标题与页脚，不再套一层卡片边框。指标卡自上而下是标签、主数值、sparkline 与描述：主数值取 `--kxed-font-size-h2` 与等宽数字，标签与描述是 muted 辅助文字，图标贴右上角。`url` 把标签包成站内导航链接，点击区铺满整张卡片，地址过 `is_safe_href` 白名单，被拒时卡片不可点。
 
-`Stat::number(label, value)` 在服务端按 `precision`、`group_separator` 与 `decimal_separator` 写成文本，不依赖浏览器 locale；`prefix` 与 `suffix` 贴在数值两侧，`trend(StatTrend::Up | Down | Flat)` 给出趋势色与读屏文字（上升取 `Success`、下降取 `Danger`、持平取中性的 `Color::Default`），`trend_inverse` 用于成本这类越低越好的指标；`loading(true)` 渲染带 `aria-busy` 的骨架；`Stat::countdown(label, deadline_ms)` 只交截止时刻（Unix 毫秒），渲染成带 `datetime` 与 `role="timer"` 的 `<time>`，并写 `x-data="kxedCountdown()"` 与 `data-kxed-deadline`、`data-kxed-format`、`data-kxed-finish`；runtime 按 `countdown_format`（`D`、`HH`、`mm`、`ss`）逐秒显示剩余时间，`countdown_finish(action)` 到点时发一次 action。sdui 不再自带计时脚本。
+`Stat::number(label, value)` 在服务端按 `precision`、`group_separator` 与 `decimal_separator` 写成文本，不依赖浏览器 locale，与 `NumberColumn`、`NumberEntry` 共用 `format_number`；`currency("¥")` 与 `NumberColumn::currency`、`NumberEntry::currency` 同义，固定两位小数并把符号写进数值文本，列表、详情与统计卡因此显示同一个 `¥1,234.00`，负号在符号之后；`prefix` 与 `suffix` 贴在数值两侧，`trend(StatTrend::Up | Down | Flat)` 给出趋势色与读屏文字（上升取 `Success`、下降取 `Danger`、持平取中性的 `Color::Default`），`trend_inverse` 用于成本这类越低越好的指标；`loading(true)` 渲染带 `aria-busy` 的骨架；`Stat::countdown(label, deadline_ms)` 只交截止时刻（Unix 毫秒），渲染成带 `datetime` 与 `role="timer"` 的 `<time>`，并写 `x-data="kxedCountdown()"` 与 `data-kxed-deadline`、`data-kxed-format`、`data-kxed-finish`；runtime 按 `countdown_format`（`D`、`HH`、`mm`、`ss`）逐秒显示剩余时间，`countdown_finish(action)` 到点时发一次 action。sdui 不再自带计时脚本。
 
 `ChartWidget` 支持 `Bar`、`Line`、`Area`、`Doughnut` 四种图形，`labels` 给 x 轴刻度（超过 8 个按等距抽稀），y 轴写最小与最大刻度，最大刻度带一条虚线网格；图例在图形下方居中，色块取序列色、文字保持 muted，`legend(false)` 关掉图例。没有任何有限取值时渲染 `.kxed-chart-empty` 说明（`empty_message`）而不是一张空 SVG，说明占住图形的高度，数据到达后卡片不跳动。非有限与超量级取值不参与定界，写进属性的坐标一律经 `svg_number` 夹成有限小数，`NaN` 与 `Infinity` 不会进入 `viewBox`、`points` 或 `d`。
 
@@ -411,7 +411,7 @@ Widgets::make()
         StatWidget::make()
             .heading("Order summary")
             .column_span(2u8)
-            .stat(Stat::make("Revenue", "$1,380.00").color(Color::Success).chart(trend.to_vec())),
+            .stat(Stat::number("Revenue", 1380.0).currency("$").color(Color::Success).chart(trend.to_vec())),
     )
     .widget(
         ChartWidget::make(ChartKind::Line)
@@ -422,11 +422,11 @@ Widgets::make()
 # }
 ```
 
-每块卡片各自交代数据状态，一块取数失败时其余卡片照常显示读数：`state(ViewState)` 缺省 `Ready`，其余状态保留标题与页脚，body 换成一句说明并在卡片上写 `data-state`，`Loading` 是带 `aria-busy` 与 `role="status"` 的「加载中」，`Empty` 是「暂无数据」（与真实的 0 区分），`Error(message)` 是 `role="alert"` 的失败说明（`message` 为空时取通用文案），`Forbidden` 与 `NotFound` 各一句。`updated_at(time)` 在页脚写「更新于 …」，时间文本由调用方按产品的时区与格式写好；`stale(true)` 表示显示的是上一次的读数（数据源超时、缓存过期），卡片带 `data-kxed-stale`，页脚改为警告色的「数据可能已过期」。
+每块卡片各自交代数据状态，一块取数失败时其余卡片照常显示读数：`state(ViewState)` 缺省 `Ready`，其余状态保留标题与页脚，body 换成一句说明并在卡片上写 `data-state`，`Loading` 是带 `aria-busy` 与 `role="status"` 的「加载中」，`Empty` 是「暂无数据」（与真实的 0 区分），`Error(message)` 是 `role="alert"` 的失败说明（`message` 为空时取通用文案），`Forbidden` 与 `NotFound` 各一句。`updated_at(time)` 在页脚写「更新于 …」，时间文本由调用方按产品的时区与格式写好；`stale(true)` 表示显示的是上一次的读数（数据源超时、缓存过期），卡片带 `data-kxed-stale`，页脚改为警告色的「数据可能已过期」。三者求值后是一份 `WidgetStatus`（`WidgetChrome::status`）；由宿主页面裁决状态时，包装 widget 的 `Widget::status` 返回 `Some(WidgetStatus)`，`render_widget` 用它取代外壳的声明，被包装的 widget 不必知道状态从哪来，Fly 的 [仪表盘页](FLY.md#仪表盘) 就是这样把每块卡片的取数结果写进外壳。
 
 自定义 widget 持有一个 `WidgetChrome` 并实现 `Widget` 的 `chrome()` 与 `body()`，`widget_chrome_builders!` 生成与内置 widget 一致的外壳 builder。序列颜色缺省按序号循环取 12 个 Mantine 命名色：blue、cyan、teal、green、lime、yellow、orange、red、pink、grape、violet、indigo，light 方案取 6 级，dark 方案取 8 级。显式颜色只接受 `Color` 语义色或过 `css_color` 白名单的字符串，被拒时退回按序号取色，记录内容不会写进 inline style。
 
-`examples/livecell-foundation` 的 `/detail` 是可运行证据：一个 Infolist 渲染嵌套路径、数组与对象数组，一组 Widget 含统计卡加 `Bar` 与 `Line` 两种图表，营收走势取自记录里按天存的数据，刷新按钮重新读取订单快照后由 morph 替换有变化的部分。tooltip、`column_span` 与 `default` 也在这一页上。
+`examples/livecell-foundation` 的 `/detail` 是可运行证据：一个 Infolist 渲染嵌套路径、数组与对象数组，一组 Widget 含统计卡加 `Bar` 与 `Line` 两种图表，营收走势取自记录里按天存的数据，刷新按钮重新读取订单快照后由 morph 替换有变化的部分。tooltip、`column_span` 与 `default` 也在这一页上。同一示例的 `/components` 一块卡片一种状态，渲染加载中、暂无数据、读取失败、无权、不存在与过期读数，浏览器回归逐块核对。
 
 ### 饼图、仪表盘与半圆进度
 

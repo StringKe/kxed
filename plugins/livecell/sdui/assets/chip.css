@@ -51,7 +51,7 @@
 /* 对勾字形只在选中态出现，紧跟在原生控件之后的文案元素前插入。 */
 .kxed-chip-field input:checked + .kxed-label::before,
 .kxed-chip-field input:checked + .kxed-chip-text::before {
-  content: "\2713 ";
+  content: "\2713 " / "";
 }
 
 .kxed-chip-group {

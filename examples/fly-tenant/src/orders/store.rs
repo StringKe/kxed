@@ -25,6 +25,14 @@ pub struct Scope {
     pub admin: bool,
 }
 
+/// 本租户订单的汇总读数：订单数、金额合计（整元）与本人创建的订单数。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Summary {
+    pub orders: u64,
+    pub amount: i64,
+    pub mine: u64,
+}
+
 #[derive(Debug)]
 pub struct Draft {
     pub reference: String,
@@ -159,6 +167,26 @@ impl Store {
                 .collect(),
             total,
         ))
+    }
+
+    /// 金额在 Rust 里求和：PostgreSQL 与 MySQL 的 `SUM(bigint)` 分别返回 numeric 与 DECIMAL，不能按 i64 解码。
+    pub async fn summary(&self, scope: &Scope) -> Result<Summary, DbErr> {
+        let rows = order::Entity::find()
+            .filter(Column::TenantId.eq(scope.tenant.as_str()))
+            .select_only()
+            .column(Column::Amount)
+            .column(Column::CreatedBy)
+            .into_tuple::<(i64, i64)>()
+            .all(&self.db)
+            .await?;
+        Ok(Summary {
+            orders: rows.len() as u64,
+            amount: rows.iter().map(|(amount, _)| amount).sum(),
+            mine: rows
+                .iter()
+                .filter(|(_, creator)| *creator == scope.user)
+                .count() as u64,
+        })
     }
 
     pub async fn find(&self, scope: &Scope, id: i64) -> Result<Option<Value>, DbErr> {

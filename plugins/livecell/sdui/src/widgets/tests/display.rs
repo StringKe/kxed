@@ -40,6 +40,23 @@ fn numbers_use_precision_grouping_and_custom_separators() {
     assert!(!broken.contains("NaN"));
 }
 
+/// 金额与 `NumberColumn::currency`、`NumberEntry::currency` 同一个字符串：符号进数值文本，负号在符号之后。
+#[test]
+fn currency_stats_print_the_same_text_as_currency_columns_and_entries() {
+    let revenue = markup(Stat::number("Revenue", 1_234_567.0).currency("¥"));
+    assert!(revenue.contains("<span class=\"kxed-stat-value\">¥1,234,567.00</span>"));
+    assert!(!revenue.contains("kxed-stat-prefix"));
+
+    let refund = markup(Stat::number("Refund", -12.5).currency("USD "));
+    assert!(refund.contains(">USD -12.50</span>"));
+
+    let entry = crate::Infolist::make(serde_json::json!({"amount": -12.5}))
+        .entry(crate::NumberEntry::make("amount").currency("USD "))
+        .render()
+        .into_string();
+    assert!(entry.contains(">USD -12.50<"), "{entry}");
+}
+
 #[test]
 fn trends_pick_semantic_colors_unless_the_stat_has_its_own() {
     let up = markup(Stat::make("Signups", "12").trend(StatTrend::Up));

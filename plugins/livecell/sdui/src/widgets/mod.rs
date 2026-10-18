@@ -33,6 +33,7 @@ pub use spoiler::Spoiler;
 pub use stat::Stat;
 pub use stat_value::StatTrend;
 pub use stat_widget::StatWidget;
+pub use status::WidgetStatus;
 pub use svg::{svg_number, tick_label};
 
 /// 统计块扩展形态与行内小组件的样式表。只有用到这些形态时才随 `Html` 上浮，
@@ -50,6 +51,12 @@ pub trait Widget: Send + Sync + 'static {
     fn chrome(&self) -> &WidgetChrome;
 
     fn body(&self, ctx: &ClosureCtx<'_>) -> Html;
+
+    /// 外壳之外裁决的数据状态。缺省 `None` 读外壳自己的声明；包装 widget 的宿主页面
+    /// 按自己取数的结果返回 `Some`，被包装的 widget 不必知道状态从哪来。
+    fn status(&self, _ctx: &ClosureCtx<'_>) -> Option<WidgetStatus> {
+        None
+    }
 }
 
 /// 按外壳渲染一块卡片。不可见时不产出任何节点，morph 因此直接把卡片从栅格里摘掉。
@@ -58,12 +65,13 @@ pub fn render_widget(widget: &dyn Widget, ctx: &ClosureCtx<'_>) -> Html {
     if !chrome.is_visible(ctx) {
         return Html::default();
     }
-    let body = if chrome.is_ready(ctx) {
+    let status = widget.status(ctx).unwrap_or_else(|| chrome.status(ctx));
+    let body = if status.state == crate::ViewState::Ready {
         widget.body(ctx)
     } else {
         Html::default()
     };
-    chrome.card(ctx, body)
+    chrome.card_with(ctx, body, status)
 }
 
 macro_rules! schema_widget {

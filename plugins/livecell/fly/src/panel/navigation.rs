@@ -13,7 +13,11 @@ pub(super) fn bind(shared: &Shared, ctx: &MountCtx<'_>) -> Navigation {
             let label = entry.label.as_ref()?;
             let label = label(ctx);
             let path = ResourceRoutes::new(&entry.path).bind(ctx)?.index();
-            let item = NavigationItem::make(label, path);
+            let mut item = NavigationItem::make(label, path);
+            // Panel 首页这类挂在别的导航条目上一级的页面只在自己的地址上激活，否则子页面会同时点亮两条菜单。
+            if parents_another(shared, &entry.path) {
+                item = item.active_exact();
+            }
             Some(match &entry.visible {
                 Some(visible) => {
                     let visible = visible.clone();
@@ -23,6 +27,17 @@ pub(super) fn bind(shared: &Shared, ctx: &MountCtx<'_>) -> Navigation {
             })
         })
         .fold(Navigation::new(), Navigation::item)
+}
+
+fn parents_another(shared: &Shared, path: &str) -> bool {
+    let prefix = path.trim_end_matches('/');
+    shared.entries.iter().any(|other| {
+        other.label.is_some()
+            && other
+                .path
+                .strip_prefix(prefix)
+                .is_some_and(|rest| rest.len() > 1 && rest.starts_with('/'))
+    })
 }
 
 /// 当前页与各导航条目在一次 `allows_paths` 中裁决，会话只校验一次；当前页被拒时返回 `None`。

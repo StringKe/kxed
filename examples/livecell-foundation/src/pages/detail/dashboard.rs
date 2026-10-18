@@ -2,7 +2,7 @@
 //! 浏览器不参与绘制，也没有轮询定时器。
 
 use kxed::plugins::livecell::sdui::{
-    format_number, ChartKind, ChartSeries, ChartWidget, Color, Html, Stat, StatWidget, Widgets,
+    ChartKind, ChartSeries, ChartWidget, Color, Html, Stat, StatWidget, Widgets,
 };
 use kxed::serde_json::Value;
 
@@ -24,13 +24,14 @@ pub fn widgets(record: &Value) -> Widgets {
                 .description(format!("Totals of {} order lines", amounts.len()))
                 .column_span(2u8)
                 .stat(
-                    Stat::make("Revenue", usd(revenue))
+                    Stat::number("Revenue", revenue)
+                        .currency(super::CURRENCY)
                         .description(format!("{} lines", amounts.len()))
                         .color(Color::Success)
                         .chart(trend.clone()),
                 )
-                .stat(Stat::make("Items", items.to_string()).color(Color::Primary))
-                .stat(Stat::make("Average line", usd(revenue / count)))
+                .stat(Stat::number("Items", items as f64).color(Color::Primary))
+                .stat(Stat::number("Average line", revenue / count).currency(super::CURRENCY))
                 .footer(Html::text("Amounts in USD")),
         )
         .widget(
@@ -48,15 +49,6 @@ pub fn widgets(record: &Value) -> Widgets {
                 .series(ChartSeries::new("Revenue", trend).color(Color::Primary))
                 .series(ChartSeries::new("Target", vec![target; points]).color(Color::Warning)),
         )
-}
-
-/// 统计卡的金额与详情的 `NumberEntry::currency` 同一个写法：货币前缀、千分位与两位小数。
-fn usd(amount: f64) -> String {
-    format!(
-        "{}{}",
-        super::CURRENCY,
-        format_number(amount, Some(2), ",", ".")
-    )
 }
 
 fn lines(record: &Value) -> &[Value] {

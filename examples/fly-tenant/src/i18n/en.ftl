@@ -29,4 +29,10 @@ order-brand = Order admin
 
 ## Admin home
 
-order-home-hint = Open Orders in the sidebar to view and create the orders of this tenant.
+order-home = Overview
+order-home-description = All orders in this tenant, read when the page opens or refreshes
+order-home-refresh = Refresh
+order-summary = Orders in this tenant
+order-count = Orders
+order-amount-total = Total amount
+order-mine = Created by me

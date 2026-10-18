@@ -21,10 +21,10 @@ use kxed::plugins::livecell::sdui::{
 use kxed::plugins::livecell::FlyAccounts;
 use kxed::serde_json::{json, Value};
 use std::sync::Arc;
-use store::{Scope, Store};
+use store::{Scope, Store, Summary};
 
-/// 金额按整元存储；列表的 `NumberColumn` 与详情的 `NumberEntry` 用同一个 `currency`：货币前缀、千分位与两位小数。
-const CURRENCY: &str = "¥";
+/// 金额按整元存储；列表的 `NumberColumn`、详情的 `NumberEntry` 与首页的 `Stat` 用同一个 `currency`：货币前缀、千分位与两位小数。
+pub const CURRENCY: &str = "¥";
 
 fn failure(kind: ResourceErrorKind, key: &'static str) -> ResourceError {
     ResourceError::translated(kind, MESSAGES.message(key))
@@ -50,6 +50,12 @@ impl Orders {
             store: Store::new(db, accounts.clone())?,
             accounts,
         })
+    }
+
+    /// 首页仪表盘的读数，与列表同一个租户条件；不属于当前租户的 viewer 得到 `Denied`。
+    pub async fn summary(&self, viewer: &Viewer) -> Result<Summary, ResourceError> {
+        let scope = self.scope(viewer).await?;
+        Ok(self.store.summary(&scope).await?)
     }
 
     async fn scope(&self, viewer: &Viewer) -> Result<Scope, ResourceError> {

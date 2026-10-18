@@ -25,6 +25,8 @@
   display: inline-flex;
   flex-direction: row-reverse;
   align-items: center;
+  /* 字段外壳是 grid，不收窄时倒序 flex 会把星星推到行尾。 */
+  justify-self: start;
   gap: var(--kxed-space-half);
 }
 
@@ -46,7 +48,7 @@
 }
 
 .kxed-rating-star::before {
-  content: "\2605";
+  content: "\2605" / "";
 }
 
 /* 半星取小号字形，与整星拼在一起读出「N 又半颗」的层级，不拆分单个字形。 */
@@ -55,7 +57,7 @@
 }
 
 .kxed-rating-clear::before {
-  content: "\2715";
+  content: "\2715" / "";
   color: var(--kxed-muted);
   font-size: var(--kxed-font-size-xs);
 }
@@ -101,7 +103,7 @@
 }
 
 .kxed-rating-display-star::before {
-  content: "\2605";
+  content: "\2605" / "";
 }
 
 .kxed-rating-display-star[data-filled] {

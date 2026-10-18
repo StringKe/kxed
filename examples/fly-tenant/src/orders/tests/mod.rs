@@ -10,6 +10,8 @@ use kxed::serde_json::{json, Value};
 use std::future::Future;
 use std::sync::Arc;
 
+mod summary;
+
 fn block_on<F: Future>(future: F) -> F::Output {
     kxed::tokio::runtime::Builder::new_current_thread()
         .enable_all()

@@ -1,7 +1,7 @@
 //! 卡片外壳：标题、描述、页脚、列跨度与可见性。widget 自身只产出 body，
 //! 外壳统一在这里组装，卡片之间因此不会各写一套 DOM。
 
-use super::status;
+use super::status::{self, WidgetStatus};
 use crate::schema::{Closure, ClosureCtx, ElementKind, IntoClosure};
 use crate::{Html, HtmlDiv, HtmlH3, HtmlP, HtmlSection, ToHtml, ViewState};
 
@@ -59,6 +59,15 @@ impl WidgetChrome {
         self.state.get(ctx) == ViewState::Ready
     }
 
+    /// 外壳自己声明的 `state`、`updated_at` 与 `stale` 的求值结果。
+    pub fn status(&self, ctx: &ClosureCtx<'_>) -> WidgetStatus {
+        WidgetStatus {
+            state: self.state.get(ctx),
+            updated_at: self.updated_at.as_ref().map(|time| time.get(ctx)),
+            stale: self.stale.get(ctx),
+        }
+    }
+
     pub fn heading(mut self, heading: impl IntoClosure<String>) -> Self {
         self.heading = Some(heading.into_closure());
         self
@@ -99,9 +108,17 @@ impl WidgetChrome {
     /// 后者让默认栅格不需要主题也能跨列，两者都不写断点，列数仍由容器宽度决定。
     /// 非 `Ready` 时忽略传入的 body，改写状态说明。
     pub fn card(&self, ctx: &ClosureCtx<'_>, body: Html) -> Html {
+        self.card_with(ctx, body, self.status(ctx))
+    }
+
+    /// 同 `card`，状态取传入的 `status`，不读外壳自己声明的 `state`、`updated_at` 与 `stale`。
+    pub fn card_with(&self, ctx: &ClosureCtx<'_>, body: Html, shown: WidgetStatus) -> Html {
         let span = self.column_span.get(ctx).clamp(1, MAX_COLUMN_SPAN);
-        let state = self.state.get(ctx);
-        let stale = self.stale.get(ctx);
+        let WidgetStatus {
+            state,
+            updated_at: updated,
+            stale,
+        } = shown;
         let mut card = HtmlSection::new().class(ElementKind::WIDGET.default_classes());
         if span > 1 {
             card = card.attr(
@@ -130,7 +147,6 @@ impl WidgetChrome {
                 .class(ElementKind::WIDGET_BODY.default_classes())
                 .child(body),
         );
-        let updated = self.updated_at.as_ref().map(|time| time.get(ctx));
         let note = status::freshness(ctx, updated, stale);
         if self.footer.is_some() || note.is_some() {
             let mut footer = HtmlDiv::new().class(ElementKind::WIDGET_FOOTER.default_classes());

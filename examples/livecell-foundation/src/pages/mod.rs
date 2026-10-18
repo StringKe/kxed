@@ -1,3 +1,4 @@
+pub(super) mod components;
 mod contact;
 pub(super) mod detail;
 pub(super) mod editors;

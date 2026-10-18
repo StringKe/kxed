@@ -23,11 +23,12 @@ async fn main() -> kxed::Result<()> {
     let accounts =
         FlyAccountPlugin::seaorm("/account", "/t/{tenant}/orders")?.with_panels(move |ready| {
             let orders = orders::Orders::new(ready.connection(), ready.accounts())?;
+            let overview = orders.clone();
             // 顶栏的用户菜单与租户切换器由 Panel 按 `FlyAccounts` 的账户路由缺省渲染。
             Panel::new("admin", "/t/{tenant}", ready.accounts())
                 .brand(Brand::make(i18n::MESSAGES.label("order-brand")))
                 .tenant_parameter("tenant")
-                .hidden_page("/", home::Home::default)
+                .dashboard("/", move || home::Home::new(overview.clone()))
                 .resource(move || orders.clone())
                 .register(&runtime)?;
             Ok(())
