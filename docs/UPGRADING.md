@@ -10073,7 +10073,7 @@ assert_eq!(signed_in.location.as_deref(), Some("/t/acme/orders"));
 
 ## auth-login-page
 
-引入提交：Unreleased
+引入提交：`b1ba3aad`（2026-10-18）
 
 未登录跳转原来有两个同名入口：路由 layer `redirect_guests_to(login)` 只用在 anonymous 路径上、对任何方法的 HTML 请求 302 并带 `next`；`AnonymousPaths::redirect_guests_to(login, parameter)` 只能在 plugin 的 `build` 里调用，全应用只有一个登录页，不区分 guard，登录页漏登记匿名时每次打开都 302 回自己。auth README 的登录后跳回示例也放过 `/%09/evil.example` 这类被浏览器删掉 TAB 后变成 `//evil.example` 的地址。现在只有一种语义：登录页按 guard 登记，应用一行 `AuthPlugin::redirect_guests_to(login)`，plugin 用 `AnonymousPaths::register_login_page(guard, login)`，回原地址的参数统一为 `return_to`，回跳地址用 `kxed_core::local_return_path` 校验。规则见 [AUTH 的签发与使用](AUTH.md#签发与使用) 与 [auth README 的未登录跳转](../plugins/auth/README.md#服务端渲染页面的未登录跳转)。
 
@@ -10105,7 +10105,7 @@ fn after_login(return_to: Option<&str>) -> Redirect { Redirect::to(return_to.and
 
 ## fly-topbar-ctx
 
-引入提交：Unreleased
+引入提交：`b1ba3aad`（2026-10-18）
 
 顶栏末端原来有 `tools`（替换缺省菜单）与 `topbar_item`（追加）两个名词，闭包都拿不到当前页地址，自己组合 `AccountLinks::menu` 时只能传 `None`，确认页的「返回」退回租户首页；会话过期后打开确认页或账户页转到不带原页地址的登录页；`AccountService::find_tenant(viewer, tenant)` 核对成员资格，管理面同名的 `find_tenant(id)` 却只看租户是否存在；Panel 每次 mount 与登录落点都全量读取成员租户，账户页为每个租户各渲染一张切换表单。现在顶栏只有 `topbar_item` 一种写法，闭包收 `TopbarCtx`；成员核对改名 `find_member_tenant`；成员租户按上限读取，账户页的租户组有上限与搜索。规则见 [FLY 的 Panel](FLY.md#panel) 与 [FLY 的账户与会话](FLY.md#账户与会话)。
 
@@ -10139,7 +10139,7 @@ let chosen = accounts.find_member_tenant(&viewer, "acme").await?;
 
 ## livecell-page-language
 
-引入提交：Unreleased
+引入提交：`17bb7bee`（2026-10-18）
 
 render 之外取文案原来有三种参数形状：`Builtin::text_in(catalog, locale, ..)` 与 `ResourceError::localized_message(catalog, locale)` 收目录加 locale，`Validator::run_localized` 与 `FormState::submit_localized` 只收 locale，render 里另有 `Builtin::resolve(ctx, ..)` 与 `localized_message_in(ctx)`。组件因此要把 `MountCtx::catalog()` 与 locale 分存两个字段逐处传，事件期校验固定不带应用目录，应用改写的 `sdui-rule-*` 在表单提交时不生效。Fly 应用文案另有 `Panel::catalog` 加 `build_catalog`、`kxed_livecell_fly::i18n::catalog()` 加 `with_catalog`、`with_messages` 三种接线。现在取文案只收一种参数 `&impl PageLanguage`：`RenderCtx`、`ClosureCtx`、`MountCtx`、`EventCtx` 与 `Locale` 都实现它，`EventCtx` 带着 page 的 locale 与应用目录；要在 `title`、`heading` 这类没有 ctx 的方法里取文案的组件存一份 `MountCtx::language()` 给出的 `Language`。Fly 应用文案只经 `LivecellPlugin::with_messages` 接入。规则见 [LIVECELL 内置提示的文案](LIVECELL.md#内置提示的文案)与 [SDUI 界面语言](SDUI.md#界面语言)。
 
