@@ -594,7 +594,7 @@ OpenAPI 文档（facade feature `openapi`），namespace `openapi`，由 `OpenAp
 | `openapi.title` | `API`；文档 `info.title`，不能为空 |
 | `openapi.version` | `1.0.0`；文档 `info.version`，是接口版本，不能为空 |
 
-普通 HTTP 接口的多语言文案（facade feature `i18n`），namespace `i18n`，由 `I18nPlugin` 读取。这一段只在编入 `i18n` 时登记，三个键都是集群一致键。写法见 [`plugins/i18n/README.md`](../plugins/i18n/README.md)：
+请求语言的协商设置（facade feature `i18n`，`livecell` 隐含它），namespace `i18n`，`I18nPlugin` 与 `LivecellPlugin` 都读，`dir` 只归 `I18nPlugin`。这一段只在编入 `i18n` 时登记，三个键都是集群一致键；它不登记 owner plugin，两个 plugin 都没注册时写了这一段也不会以「section 无读者」拒绝启动。写法见 [`plugins/i18n/README.md`](../plugins/i18n/README.md)：
 
 | Config key | 默认值或合同 |
 |---|---|

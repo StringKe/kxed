@@ -761,6 +761,7 @@
 
 ### 变更
 
+- `i18n` 配置段不再只登记给 `I18nPlugin`：只注册 `LivecellPlugin` 的应用也读它，原来会以「section 无读者」拒绝启动；代价是两个 plugin 都没注册时写了这一段也照常启动、不报错。见 [CONFIGURATION 的可选 feature 配置](docs/CONFIGURATION.md#可选-feature-的配置)。
 - 跨进程远端父 span 的 tracing 名由占位的 `kxed.remote` 改为 `event.handle`、`resident.handle` 与 `task.run`，与导出的 OTel 名相同，按 tracing 名过滤日志时能直接选中；`code-shape` 的 span 名检查扩到 `kxed_core::trace::instrument` 的名字实参。见 [NAMING 第 7 节](docs/NAMING.md#7-指标告警日志与-span)。
 - Task 运维命令的位置参数占位名改写实体名：`task queue pause/resume/update` 显示 `<QUEUE>`，`cron run` 显示 `<SCHEDULE>`，`task show` 与 `task cancel` 显示 `<TASK>`，参数取值与输出不变。见 [运维命令](docs/guide/09-commands.md)。
 - `PageLanguage` 对 `&T` 与 `&mut T` 同样成立：render、mount、事件、query 与 schema 闭包里取文案都写 `MESSAGES.text(&ctx, key)`，原来的 `&*ctx` 与 `ctx` 写法照样能编译。见 [SDUI 界面语言](docs/SDUI.md#界面语言)。
