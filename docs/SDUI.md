@@ -952,7 +952,7 @@ use kxed_livecell_sdui::{Schema, StatusView, ViewState};
 StatusView::make(self.state.clone()).content(Schema::new().component(orders_table(&self.table))).retry("reloadOrders")
 ```
 
-`Notification` 在 event 里用 `send(ctx)` 投递一条富通知；在事件之外按收件人投递，把 `level_name()` 与 `message()` 交给会话通知，kxed 应用写 `ctx.livecell()?.notify(uid, notification.level_name(), notification.message()).await?`，规则见 [LIVECELL 的事件之外通知用户](LIVECELL.md#事件之外通知用户)。`notification_renderer()` 是它的渲染器：开了 `sdui` 的 `LivecellPlugin` 构造时缺省装上，只用 runtime 时经 `LivecellRuntime::set_notification_renderer` 注册。它是 SDUI 的 builder，与 engine 存进 session mailbox 的记录类型 `kxed_livecell::NotificationRecord` 是两个类型、名字不同，glob 导入两个 crate 时不会互相遮蔽；渲染器回调收到的是 `&[NotificationRecord]`。
+`Notification` 在 event 里用 `send(ctx)` 投递一条富通知；在事件之外按收件人投递时把它整个交给会话通知，kxed 应用写 `ctx.livecell()?.notify(uid, &notification).await?`（`&Notification` 转成 `LiveNotice`），规则见 [LIVECELL 的事件之外通知用户](LIVECELL.md#事件之外通知用户)。`notification_renderer()` 是它的渲染器：开了 `sdui` 的 `LivecellPlugin` 构造时缺省装上，只用 runtime 时经 `LivecellRuntime::set_notification_renderer` 注册。它是 SDUI 的 builder，与 engine 存进 session mailbox 的记录类型 `kxed_livecell::NotificationRecord` 是两个类型、名字不同，glob 导入两个 crate 时不会互相遮蔽；渲染器回调收到的是 `&[NotificationRecord]`。
 
 通知出现在视口右上角；40rem 以下顶栏占满整行，常驻的失败通知会盖住用户菜单，通知栈因此改到视口底部、左右各留 `--kxed-space-3`，`OfflineNotice` 显示期间移到断线条上方，位置变化以 `--kxed-duration-mid` 过渡（减少动态效果时为零）。外观是 Mantine Notification：白底、shadow-lg、左侧 6px（`--kxed-notification-bar-width`）语义色条，带图标时色条收起、图标放进语义色实心圆；标题 14px 中等字重，有标题时正文取弱化色。关闭键写 `data-livecell-click="$notifications.close"` 加 `data-livecell-params='[{"id":"..."}]'`，自动消失由 `x-data="kxedNotification({ms: N})"` 计时。
 

@@ -10,7 +10,7 @@ mod markup;
 #[cfg(test)]
 mod markup_tests;
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 pub(crate) use guard::spawn_cluster_guard;
 pub(crate) use ingress::spawn_relay_ingress;

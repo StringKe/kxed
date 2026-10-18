@@ -46,7 +46,7 @@ pub mod __private {
     pub use crate::asset::{CompiledAsset, CompiledRemote};
     pub use inventory;
 }
-pub use notification::{NotificationRecord, NotificationRenderer};
+pub use notification::{LiveNotice, NotificationRecord, NotificationRenderer};
 pub use page::{
     Layout, NoticeCopy, ALPINE_VERSION, ASSET_VERSION, REQUIRED_CSP, RUNTIME_JS, STYLE_CSS,
 };

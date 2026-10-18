@@ -51,3 +51,33 @@ pub(super) fn assert_cluster_publish(socket: &mut WsClient) -> Result<()> {
     );
     Ok(())
 }
+
+/// 示例不接认证、页面都是匿名的，按收件人的会话通知在 N>1 下照常扇出并返回本进程写入数 0；不合法的 guard 名经 `?` 成 400。
+pub(super) fn assert_cluster_notify_route() -> Result<()> {
+    let authorization = format!("Bearer {BROADCAST_TOKEN}");
+    let notify = |path: &str| {
+        http::request_with_headers_to(
+            "127.0.0.1",
+            http_a(),
+            "127.0.0.1",
+            "POST",
+            path,
+            &[("authorization", authorization.as_str())],
+            None,
+        )
+    };
+    let notified = notify("/cluster-notify/user/alice")?;
+    let body = String::from_utf8_lossy(&notified.body);
+    ensure!(
+        notified.status == 200 && body.contains("notified 0 local sessions"),
+        "cluster-notify on node A returned {}: {body}",
+        notified.status
+    );
+    let invalid = notify("/cluster-notify/User/alice")?;
+    ensure!(
+        invalid.status == 400,
+        "cluster-notify with an invalid guard returned {}",
+        invalid.status
+    );
+    Ok(())
+}

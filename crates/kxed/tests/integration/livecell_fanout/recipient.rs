@@ -102,7 +102,7 @@ async fn n1_notify_writes_local_sessions_without_relay() {
 
     assert_eq!(
         runtime
-            .notify(&alice(), "success", "local hello")
+            .notify_viewer(&alice(), ("success", "local hello"))
             .await
             .unwrap(),
         1
@@ -127,7 +127,8 @@ async fn cluster_notify_tells_the_recipient_to_live_peers() {
     let runtime = plugin.runtime();
     let (handler, peer, running) = cluster(0xBEEF + 2, plugin).await;
 
-    assert_eq!(runtime.notify(&alice(), "success", "any").await.unwrap(), 0);
+    let written = runtime.notify_viewer(&alice(), ("success", "any")).await;
+    assert_eq!(written.unwrap(), 0);
 
     let deadline = tokio::time::Instant::now() + kxed_core::testing::EVENT_LIMIT;
     loop {
@@ -156,6 +157,52 @@ async fn cluster_notify_tells_the_recipient_to_live_peers() {
     assert!(
         handler.asks.lock().unwrap().is_empty(),
         "notify never asks an owner"
+    );
+    running.shutdown().await.unwrap();
+    drop(peer);
+}
+
+/// 控制字符经 JSON 转义成 6 字节：原文在 engine 的 32 KiB 以内，编码后超过 relay 单帧上限 60 KiB。
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_notification_too_large_for_one_relay_frame_stays_local_and_counts_rejected() {
+    let plugin = plugin();
+    let runtime = plugin.runtime();
+    let (handler, peer, running) = cluster(0xBEEF + 12, plugin).await;
+    let mut page = signed_in_page(&runtime).await;
+
+    let oversized = "\u{1}".repeat(60 * 1024 / 6 + 1);
+    let written = runtime.notify_viewer(&alice(), ("info", oversized)).await;
+    assert_eq!(written.unwrap(), 1, "the local session is still written");
+    notification_html(&mut page).await;
+    let metrics = http(running.http, "GET", "/metrics", None).await.body;
+    assert!(
+        metric_value(
+            &metrics,
+            "kxed_livecell_relay_total{target=\"notify\",outcome=\"rejected\"}"
+        ) >= Some(1)
+    );
+
+    // 之后的小通知送到 peer 时，前一条若被发出也已先到；peer 只记载荷前 80 个字符，标记要短。
+    let written = runtime.notify_viewer(&alice(), ("info", "small-ok")).await;
+    assert_eq!(written.unwrap(), 1);
+    let deadline = tokio::time::Instant::now() + kxed_core::testing::EVENT_LIMIT;
+    while !handler
+        .tells
+        .lock()
+        .unwrap()
+        .iter()
+        .any(|entry| entry.contains("small-ok"))
+    {
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "the small notification never reached the peer"
+        );
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    let tells = handler.tells.lock().unwrap().clone();
+    assert!(
+        !tells.iter().any(|entry| entry.contains("\\u0001")),
+        "the oversized notification was told to the peer: {tells:?}"
     );
     running.shutdown().await.unwrap();
     drop(peer);

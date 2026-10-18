@@ -56,7 +56,7 @@ impl ClusterRelay {
         self
     }
 
-    /// `notify` 的扇出：回调收到收件人、level 与 message，接收节点调 `notify_relayed` 写自己持有的会话。
+    /// `notify_viewer` 的扇出：回调收到收件人、level 与 message，接收节点调 `notify_relayed` 写自己持有的会话。
     pub fn with_notify(
         mut self,
         relay: impl Fn(&Viewer, &str, &str) + Send + Sync + 'static,

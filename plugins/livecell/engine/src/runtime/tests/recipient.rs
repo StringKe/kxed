@@ -47,7 +47,7 @@ async fn notify_reaches_every_session_of_the_recipient_and_no_one_else() {
     let mut staff = connected(&runtime, &admin, "connect-staff").await;
 
     let written = runtime
-        .notify(&user("alice"), "success", "Export ready")
+        .notify_viewer(&user("alice"), ("success", "Export ready"))
         .await
         .unwrap();
 
@@ -63,19 +63,47 @@ async fn notify_reaches_every_session_of_the_recipient_and_no_one_else() {
             Err(TryRecvError::Empty)
         ));
     }
-    let nobody = runtime.notify(&user("carol"), "info", "hi").await.unwrap();
+    let nobody = runtime
+        .notify_viewer(&user("carol"), ("info", "hi"))
+        .await
+        .unwrap();
     assert_eq!(nobody, 0);
+}
+
+#[tokio::test]
+async fn the_recipient_index_follows_sessions_as_they_come_and_go() {
+    let runtime = LivecellRuntime::default();
+    runtime.page("/notifications", || Subscribed).unwrap();
+    let mount = |viewer: Viewer| runtime.mount("/notifications", None, viewer);
+    let laptop = mount(user("alice")).await.unwrap();
+    let phone = mount(user("alice")).await.unwrap();
+    let bob = mount(user("bob")).await.unwrap();
+    let indexed = || runtime.inner.sessions.lock().unwrap().indexed_sessions();
+    assert_eq!(indexed(), 3);
+
+    runtime.inner.remove_page(&laptop.session, &laptop.page);
+    assert_eq!(indexed(), 2);
+    assert_eq!(
+        runtime.inner.sessions_of(&user("alice")),
+        vec![phone.session.clone()]
+    );
+    runtime.inner.remove_page(&phone.session, &phone.page);
+    let alice = user("alice");
+    let gone = runtime.notify_viewer(&alice, ("info", "gone"));
+    assert_eq!(gone.await.unwrap(), 0);
+    assert_eq!(runtime.inner.sessions_of(&user("bob")), vec![bob.session]);
+    assert_eq!(indexed(), 1);
 }
 
 #[tokio::test]
 async fn notify_rejects_anonymous_recipients_and_oversized_notifications() {
     let runtime = LivecellRuntime::default();
     let anonymous = runtime
-        .notify(&Viewer::anonymous().with_guard("user"), "info", "hi")
+        .notify_viewer(&Viewer::anonymous().with_guard("user"), ("info", "hi"))
         .await;
     assert_eq!(anonymous, Err(RuntimeError::InvalidNotification));
     let oversized = runtime
-        .notify(&user("alice"), "info", "x".repeat(32 * 1024))
+        .notify_viewer(&user("alice"), ("info", "x".repeat(32 * 1024)))
         .await;
     assert!(
         matches!(
@@ -110,7 +138,7 @@ async fn notify_hands_the_recipient_to_the_cluster_relay_and_relayed_notificatio
 
     assert_eq!(
         runtime
-            .notify(&user("alice"), "info", "sent")
+            .notify_viewer(&user("alice"), ("info", "sent"))
             .await
             .unwrap(),
         1

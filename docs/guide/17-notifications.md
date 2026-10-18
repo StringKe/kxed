@@ -4,7 +4,7 @@
 
 ## 写代码
 
-新建 `Cargo.toml`，打开 SQLite 驱动、迁移框架、认证与通知四个 feature：
+新建 `Cargo.toml`，打开 SQLite 驱动、迁移框架与通知三个 feature：
 
 ```toml
 [package]
@@ -14,7 +14,7 @@ edition = "2024"
 rust-version = "1.98.1"
 
 [dependencies]
-kxed = { git = "https://github.com/StringKe/kxed.git", features = ["seaorm-sqlite", "seaorm-migration", "auth", "notify"] }
+kxed = { git = "https://github.com/StringKe/kxed.git", features = ["seaorm-sqlite", "seaorm-migration", "notify"] }
 ```
 
 新建 `config/database.toml`，`SeaOrmPlugin` 按其中的 `url` 连接业务数据库，通知的三张表也建在这个库里：
@@ -23,23 +23,23 @@ kxed = { git = "https://github.com/StringKe/kxed.git", features = ["seaorm-sqlit
 url = "sqlite://billing.sqlite?mode=rwc"
 ```
 
-新建 `config/auth.toml`。本篇不做登录，只用认证给出的缺省 guard 拼收件人，所以缺省策略改成匿名：
-
-```toml
-default_policy = "anonymous"
-```
-
 新建 `src/inbox.rs`，写通知类型、付款、站内信与 WebSocket 四部分：
 
 ```rust
+use kxed::identity::GuardName;
 use kxed::net::Uid;
 use kxed::plugins::notify::{Channels, DatabaseNotification, Notification, Recipient};
 use kxed::prelude::*;
 use kxed::serde_json::{json, Value};
 
-/// 演示把用户 id 写在路径里，按 `auth.default_guard` 的账户处理；Task、Cron 与命令里同样这样取 guard。
-fn account(ctx: &AppCtx, user: &str) -> Result<Recipient, AppErr> {
-    Ok(Recipient::user_of(&ctx.default_guard()?, user))
+/// 本篇不接认证，账户都归在应用自己起名的 guard `user` 下；接入认证后改用 `ctx.default_guard()?`，见下文。
+pub(crate) fn guard() -> GuardName {
+    GuardName::new("user").expect("user is a valid guard name")
+}
+
+/// 演示把用户 id 写在路径里，按 `guard()` 的账户处理。
+fn account(user: &str) -> Recipient {
+    Recipient::user_of(&guard(), user)
 }
 
 pub(crate) struct InvoicePaid {
@@ -61,7 +61,7 @@ impl Notification for InvoicePaid {
 pub(crate) async fn pay(ctx: AppCtx, Path((user, invoice)): Path<(String, u64)>) -> Result<StatusCode, AppErr> {
     let transaction = ctx.db()?.begin_write().await?;
     // 把发票标成已付的业务写入用同一个 transaction。
-    ctx.notify(&account(&ctx, &user)?, InvoicePaid { invoice }).within(&transaction).await?;
+    ctx.notify(&account(&user), InvoicePaid { invoice }).within(&transaction).await?;
     transaction.commit().await?;
     Ok(StatusCode::CREATED)
 }
@@ -80,17 +80,17 @@ impl From<DatabaseNotification> for NotificationView {
 }
 
 pub(crate) async fn index(ctx: AppCtx, Path(user): Path<String>, query: CursorQuery) -> Result<Collection<NotificationView>, AppErr> {
-    let page = ctx.notifications(&account(&ctx, &user)?).page(&query).await?;
+    let page = ctx.notifications(&account(&user)).page(&query).await?;
     Ok(page.map(NotificationView::from))
 }
 
 pub(crate) async fn unread(ctx: AppCtx, Path(user): Path<String>) -> Result<Json<Value>, AppErr> {
-    let unread = ctx.notifications(&account(&ctx, &user)?).unread_count().await?;
+    let unread = ctx.notifications(&account(&user)).unread_count().await?;
     Ok(Json(json!({ "unread": unread })))
 }
 
 pub(crate) async fn read_all(ctx: AppCtx, Path(user): Path<String>) -> Result<Json<Value>, AppErr> {
-    let marked = ctx.notifications(&account(&ctx, &user)?).mark_all_read().await?;
+    let marked = ctx.notifications(&account(&user)).mark_all_read().await?;
     Ok(Json(json!({ "marked": marked })))
 }
 
@@ -105,8 +105,7 @@ pub(crate) async fn socket(mut socket: Ws) -> Result<(), AppErr> {
         return Ok(());
     };
     let join: Join = first.json()?;
-    let guard = socket.default_guard()?;
-    socket.bind(Uid::of(&guard, &join.user))?;
+    socket.bind(Uid::of(&guard(), &join.user))?;
     while socket.recv().await?.is_some() {}
     Ok(())
 }
@@ -117,7 +116,6 @@ pub(crate) async fn socket(mut socket: Ws) -> Result<(), AppErr> {
 ```rust
 mod inbox;
 
-use kxed::plugins::auth::AuthPlugin;
 use kxed::plugins::notify::{NotifyPlugin, NotifyStore};
 use kxed::plugins::seaorm::sea_orm_migration::{MigrationTrait, MigratorTrait};
 use kxed::plugins::seaorm::{async_trait, MigrationLock, SeaOrmPlugin};
@@ -135,7 +133,6 @@ impl MigratorTrait for Migrator {
 pub(crate) fn app() -> App {
     App::new()
         .plugin(SeaOrmPlugin::new().migrate::<Migrator>(MigrationLock::new("billing.migrations")))
-        .plugin(AuthPlugin::new())
         .plugin(NotifyPlugin::new())
         .routes(|router| {
             router
@@ -153,7 +150,9 @@ async fn main() -> kxed::Result<()> {
 }
 ```
 
-`NotifyStore::migrations()` 排在 `Migrator` 最前面，业务表的迁移接在它后面。工作目录里的 `billing.sqlite` 及其 `-wal`、`-shm` 文件加进 `.gitignore`。收件人的 guard 取自 `ctx.default_guard()?`，它读 `auth.default_guard`（缺省 `user`），应用改了缺省 guard 时站内信与连接的 uid 一起跟着变，代码里不写死 guard 名。
+`NotifyStore::migrations()` 排在 `Migrator` 最前面，业务表的迁移接在它后面。工作目录里的 `billing.sqlite` 及其 `-wal`、`-shm` 文件加进 `.gitignore`。
+
+本篇不接认证，所以收件人与连接的 guard 是应用自己起的名字 `user`，由 `guard()` 一处给出。接入[认证](13-auth.md)的应用不写这个函数：handler 里收件人取自登录身份（`Recipient::user(&identity)`），Task、Cron 与命令里只有账户 id 时写 `Recipient::user_of(&ctx.default_guard()?, id)`，它读 `auth.default_guard`（缺省 `user`），应用改了缺省 guard 时站内信与连接的 uid 一起跟着变。用户之外的收件人（团队、门店）不需要 guard，写 `Recipient::of(kind, id)`，见下文的[通道与事务](#通道与事务)。
 
 ## 验证
 
@@ -203,12 +202,12 @@ use kxed::testing::TestApp;
 
 #[kxed::tokio::test(flavor = "multi_thread")]
 async fn paying_an_invoice_leaves_one_unread_notification() {
-    // 读 config/ 目录里的认证策略，业务库换成测试独享的内存库。
+    // 业务库换成测试独享的内存库。
     let config = kxed::testing::ephemeral(ConfigLoader::new()).with_override("database.url", "sqlite::memory:").unwrap();
     let app = TestApp::start(crate::app().config(config)).await.unwrap();
     app.post("/users/carol/invoices/7/pay").await.assert_status(201);
     app.get("/users/carol/notifications/unread").await.assert_status(200).assert_json_path("/unread", 1);
-    let carol = Recipient::user_of(&app.default_guard().unwrap(), "carol");
+    let carol = Recipient::user_of(&crate::inbox::guard(), "carol");
     assert_eq!(app.notifications(&carol).unread_count().await.unwrap(), 1);
     app.shutdown().await.unwrap();
 }
@@ -221,7 +220,6 @@ mod inbox;
 #[cfg(test)]
 mod tests;
 
-use kxed::plugins::auth::AuthPlugin;
 use kxed::plugins::notify::{NotifyPlugin, NotifyStore};
 use kxed::plugins::seaorm::sea_orm_migration::{MigrationTrait, MigratorTrait};
 use kxed::plugins::seaorm::{async_trait, MigrationLock, SeaOrmPlugin};
@@ -239,7 +237,6 @@ impl MigratorTrait for Migrator {
 pub(crate) fn app() -> App {
     App::new()
         .plugin(SeaOrmPlugin::new().migrate::<Migrator>(MigrationLock::new("billing.migrations")))
-        .plugin(AuthPlugin::new())
         .plugin(NotifyPlugin::new())
         .routes(|router| {
             router

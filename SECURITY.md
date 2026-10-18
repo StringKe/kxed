@@ -187,7 +187,7 @@ morph HTML 再过一遍结构检查：出现 `script`、`base`、`meta`、`link`
 
 组 PSK 没有单节点身份，接收方无法确认帧由哪个成员渲染：结构检查之外的惰性 HTML，包括 Alpine 指令（`x-data`、`x-on:*`、`@*` 与其余 `:*` 绑定）与 `data-livecell-*` 动作属性，仍按原样投递，失陷的成员能改写集群内任意页面的内容与动作目标，但不能借 relay 注入可执行脚本；这与持 PSK 的成员能伪造其他 Fabric 帧是同一类风险。Relay 的 page 作废帧（Retire）只在本机 page 登记于帧里的 session 时生效，伪造者必须同时持有该 session cookie。
 
-跨节点富通知（会话在别的进程时的 `LivecellRuntime::notify`）的图标与动作是原样 HTML：发送节点剥掉本进程封印验不过的片段，owner 对其余片段做同一结构检查后用本进程封印重新封装，没通过的片段丢弃并告警；plugin 未开 `sdui` feature 时不做这一步，富通知到 owner 只剩标题与正文。owner 对转发来的已认证 viewer 重新按本机认证配置复核，规则见 [Livecell 安全合同](docs/LIVECELL.md#9-安全合同)。Livecell 的 connection token 与 csrf token、Fly 账户表单的 csrf token 都用 `subtle` 做常量时间比较。
+跨节点富通知（会话在别的进程时的 `ctx.livecell()?.notify(..)`）的图标与动作是原样 HTML：发送节点剥掉本进程封印验不过的片段，owner 对其余片段做同一结构检查后用本进程封印重新封装，没通过的片段丢弃并告警；plugin 未开 `sdui` feature 时不做这一步，富通知到 owner 只剩标题与正文。owner 对转发来的已认证 viewer 重新按本机认证配置复核，规则见 [Livecell 安全合同](docs/LIVECELL.md#9-安全合同)。Livecell 的 connection token 与 csrf token、Fly 账户表单的 csrf token 都用 `subtle` 做常量时间比较。
 
 navigate、remount、已打开页面上的 event、query 与上传都按页面路径重新裁决 `auth.guard_paths`、`auth.required_paths` 与 AuthorizationPlugin 策略；只装 AuthPlugin 时匿名 viewer 也进不了 required 路径。规则见 [Livecell 合同](docs/LIVECELL.md#9-安全合同)。
 

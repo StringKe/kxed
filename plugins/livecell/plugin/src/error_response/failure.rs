@@ -8,7 +8,7 @@ use std::time::Duration;
 
 /// 状态码与浏览器拿到的 Livecell 响应相同，组件错误带它的 `component_*` code，文案同样脱敏。
 /// 分类：`OutcomeUnknown`、`Interrupted`、`UploadRaced` 与组件的 `Unconfirmed` 是 `Indeterminate`（409），
-/// 503 是 `NotExecuted` 并带 `Retry-After`，其余按状态码推出。
+/// 503 是 `NotExecuted` 并带 `Retry-After`，`SessionNotFound`（404）与 `UploadUnavailable`（500）是 `Settled`，其余按状态码推出。
 pub fn runtime_error_of(error: RuntimeError) -> AppErr {
     let class = runtime_class(&error);
     let retry = runtime_retryable(&error);
@@ -31,6 +31,8 @@ fn runtime_class(error: &RuntimeError) -> FailureClass {
             FailureClass::Indeterminate
         }
         _ if unconfirmed => FailureClass::Indeterminate,
+        // 没装上传 handler 时请求在 handler 之前就被拒，500 按状态码会推成可能已执行。
+        RuntimeError::UploadUnavailable => FailureClass::Settled,
         other => FailureClass::of_status(super::runtime_status(other)),
     }
 }
@@ -106,6 +108,18 @@ mod tests {
             ),
             (
                 RuntimeError::SessionNotFound,
+                StatusCode::NOT_FOUND,
+                FailureClass::Settled,
+                false,
+            ),
+            (
+                RuntimeError::UploadUnavailable,
+                StatusCode::INTERNAL_SERVER_ERROR,
+                FailureClass::Settled,
+                false,
+            ),
+            (
+                RuntimeError::Serialization("encoder".into()),
                 StatusCode::INTERNAL_SERVER_ERROR,
                 FailureClass::Indeterminate,
                 false,

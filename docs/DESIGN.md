@@ -54,14 +54,14 @@ facade 是便利面。根路径只放 `App`、`AppCtx`、`AppErr`、`Result`、`
 - Fabric 交给 Presence 适配：`UserPushError`
 - Security：`SecurityRejectReason`、`RateLimitError`、`RateQuotaError`
 - plugin：`ObjectStoreError`、`AuthError`、`PasswordVerifyError`、`TotpError`、`AuthorizationError`、`CsrfError`、`CacheError`、`RedisError`、`SearchError`、`NotifyError`、`RollbackError`、`HttpClientError`、`SessionError`、`ParseSessionKeyError`
-- Livecell：`DocumentError`、`I18nError`（`kxed-livecell`）、`AssetDirError`、`AddressError`、`MountError`（应用的页面注册与 Fly 路由表返回它）、`LiveError`、`CommandError`、`AttributeNameError`，host adapter 的 `PageCallError`
+- Livecell：`DocumentError`、`I18nError`（`kxed-livecell`）、`AssetDirError`、`AddressError`、`MountError`（应用的页面注册与 Fly 路由表返回它）、`LiveError`、`CommandError`、`AttributeNameError`、`RuntimeError`（应用只按 `LIVECELL.md` 列出的变体判断），host adapter 的 `PageCallError`
 - SDUI：`RecordError`、`TreeError`、`GlobalSearchError`
 - i18n：`I18nError`（`kxed-i18n`）
 - Fly：`AccountError`、`StoreError`、`ResourceError`、`TotpKeyError`
 
 `TaskOutcome` 的五个终态、Task 取消的结局 `CancelOutcome` 与 `CronCancelOutcome`、Fabric SPI 的 wire 枚举，以及框架内部合同的错误不加属性：前两类是封闭的业务结局，wire 枚举由 wire golden 锁定。内部合同的错误包括：
 
-- livecell runtime 与 host adapter 之间的 `RuntimeError`、`ProtocolError`（应用只按 `LIVECELL.md` 列出的变体判断，host adapter 穷尽匹配以免漏映射状态码）
+- livecell runtime 与 host adapter 之间的 `ProtocolError`（host adapter 穷尽匹配以免漏映射状态码）
 - Presence 的 `FrameJsonError`、`FrameDeliveryError` 与 `FrameSink` 的 `FrameSendError`
 - `#[doc(hidden)]` 的 `EventWireError`、`HandleFailure`、`DispatchRemoteError`
 - Task 与 Mesh 的 SPI 错误 `RemoteExecuteError`、`CronHandoffError`、`MeshHandlerError`、`MeshAskError`

@@ -1,10 +1,11 @@
-//! 照 LIVECELL 第 10 节的写法：handler 与 Task 里写 `ctx.livecell()?.notify(uid, ..).await?`，
-//! 登录用户的页面收到通知；寻址错误经 `?` 成为 `AppErr`，与浏览器拿到的 Livecell 响应同一状态码。
+//! 照 LIVECELL 第 10 节的写法：handler 与 Task 里写 `ctx.livecell()?.notify(uid, notice).await?`，guard 取 `ctx.default_guard()?`，
+//! 登录用户的页面收到纯文案与 SDUI 富通知；裸连接 uid 与 `push` 一样按无人在线返回 0。
 
 use crate::livecell_fanout::recipient::{notification_html, signed_in_at};
 use crate::support::http;
-use kxed::identity::GuardName;
 use kxed::net::Uid;
+use kxed::plugins::auth::AuthPlugin;
+use kxed::plugins::livecell::sdui::Notification;
 use kxed::plugins::livecell::{Html, LiveComponent, LivecellPlugin, RenderCtx};
 use kxed::prelude::*;
 
@@ -16,11 +17,6 @@ impl LiveComponent for Inbox {
     }
 }
 
-/// 应用声明 guard 时用的同一个名字；Task 里没有请求身份，按它和账户 id 拼出收件人。
-fn guard() -> GuardName {
-    GuardName::new("user").expect("a valid guard name")
-}
-
 #[derive(Serialize, Deserialize)]
 struct ExportFinished {
     user: String,
@@ -29,33 +25,34 @@ struct ExportFinished {
 #[task]
 impl NormalTask for ExportFinished {
     async fn run(self, ctx: &TaskCtx) -> Result<usize, AppErr> {
-        let written = ctx
-            .livecell()?
-            .notify(Uid::of(&guard(), &self.user), "success", "Export ready")
-            .await?;
+        let to = Uid::of(&ctx.default_guard()?, &self.user);
+        let finished = Notification::success("Export ready").body("3 files");
+        let written = ctx.livecell()?.notify(to, &finished).await?;
         Ok(written)
     }
 }
 
 async fn saved(ctx: AppCtx, Path(user): Path<String>) -> Result<String, AppErr> {
-    let written = ctx
-        .livecell()?
-        .notify(Uid::of(&guard(), &user), "info", "Saved")
-        .await?;
+    let to = Uid::of(&ctx.default_guard()?, &user);
+    let written = ctx.livecell()?.notify(to, ("info", "Saved")).await?;
     Ok(written.to_string())
 }
 
 async fn unaddressed(ctx: AppCtx) -> Result<String, AppErr> {
-    ctx.livecell()?.notify("alice", "info", "Saved").await?;
-    Ok("unreachable".to_string())
+    let written = ctx.livecell()?.notify("alice", ("info", "Saved")).await?;
+    Ok(written.to_string())
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn handlers_and_tasks_notify_a_signed_in_user_with_question_mark() {
     let plugin = LivecellPlugin::new().page("/inbox", || Inbox).unwrap();
     let runtime = plugin.runtime();
+    let config = crate::ephemeral::config()
+        .with_override("auth.default_policy", kxed::serde_json::json!("anonymous"))
+        .expect("anonymous routes");
     let running = App::new()
-        .config(crate::ephemeral::config())
+        .config(config)
+        .plugin(AuthPlugin::new())
         .plugin(plugin)
         .routes(|router| {
             router.post("/saved/{user}", saved);
@@ -77,11 +74,20 @@ async fn handlers_and_tasks_notify_a_signed_in_user_with_question_mark() {
         .await
         .expect("submit");
     assert_eq!(task.output().await.expect("Task output"), 1);
-    assert!(notification_html(&mut page).await.contains("Export ready"));
+    let rich = notification_html(&mut page).await;
+    assert!(
+        rich.contains("Export ready") && rich.contains("3 files"),
+        "{rich}"
+    );
 
     let nobody = http(running.http, "POST", "/saved/bob", None).await;
     assert_eq!((nobody.status, nobody.body.as_str()), (200, "0"));
-    let rejected = http(running.http, "POST", "/unaddressed", None).await;
-    assert_eq!(rejected.status, 400, "{}", rejected.body);
+    let bare = http(running.http, "POST", "/unaddressed", None).await;
+    assert_eq!(
+        (bare.status, bare.body.as_str()),
+        (200, "0"),
+        "{}",
+        bare.body
+    );
     running.shutdown().await.expect("shutdown");
 }

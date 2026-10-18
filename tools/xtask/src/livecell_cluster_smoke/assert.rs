@@ -24,6 +24,7 @@ pub fn run_assertions(nodes: &mut ClusterNodes, shared_dir: &Path) -> Result<()>
     assert_forward_metrics(http_b())?;
     let mut socket_b = assert_cluster_push_fanout(&page_b)?;
     super::publish::assert_cluster_publish(&mut socket_b)?;
+    super::publish::assert_cluster_notify_route()?;
     drop(socket_b);
 
     process::send_sigkill(&nodes.process_a)?;

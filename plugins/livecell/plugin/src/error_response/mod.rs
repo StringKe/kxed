@@ -240,7 +240,8 @@ pub(super) fn runtime_app_error(error: RuntimeError) -> AppErr {
 
 pub(super) fn runtime_status(error: &RuntimeError) -> StatusCode {
     match error {
-        RuntimeError::PageNotFound => StatusCode::NOT_FOUND,
+        // 会话判为不存在或已过期时确知没有执行，与 page、通知不存在同为 404。
+        RuntimeError::PageNotFound | RuntimeError::SessionNotFound => StatusCode::NOT_FOUND,
         // navigate/remount 的目标路径被宿主授权层拒绝：与 HTTP router 上被拒的
         // 同一条路径给出同一个状态码。
         RuntimeError::Unauthorized | RuntimeError::Forbidden => StatusCode::FORBIDDEN,
@@ -269,15 +270,15 @@ pub(super) fn runtime_status(error: &RuntimeError) -> StatusCode {
         RuntimeError::Navigation(_) => StatusCode::UNPROCESSABLE_ENTITY,
         RuntimeError::ResourceLimit { .. } => StatusCode::PAYLOAD_TOO_LARGE,
         RuntimeError::ConnectRequired => StatusCode::BAD_REQUEST,
-        RuntimeError::Entropy | RuntimeError::SessionNotFound | RuntimeError::TokenCollision => {
-            StatusCode::INTERNAL_SERVER_ERROR
-        }
         RuntimeError::UnsupportedKind => StatusCode::UNPROCESSABLE_ENTITY,
-        RuntimeError::UploadUnavailable => StatusCode::SERVICE_UNAVAILABLE,
-        RuntimeError::InvalidResponse(_) | RuntimeError::Serialization(_) => {
-            StatusCode::INTERNAL_SERVER_ERROR
-        }
         RuntimeError::Addressing | RuntimeError::Busy { .. } => StatusCode::SERVICE_UNAVAILABLE,
+        // `UploadUnavailable` 是部署缺 handler，重试不会好转，不给 503；engine 新增的变体先按内部错误。
+        RuntimeError::Entropy
+        | RuntimeError::TokenCollision
+        | RuntimeError::UploadUnavailable
+        | RuntimeError::InvalidResponse(_)
+        | RuntimeError::Serialization(_) => StatusCode::INTERNAL_SERVER_ERROR,
+        _ => StatusCode::INTERNAL_SERVER_ERROR,
     }
 }
 

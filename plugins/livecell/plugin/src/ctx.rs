@@ -1,6 +1,6 @@
 use crate::{runtime_error_of, LivecellRuntime};
 use kxed_core::{AppCtx, AppErr, Uid};
-use kxed_livecell::{RuntimeError, Viewer};
+use kxed_livecell::{LiveNotice, Viewer};
 use std::ops::Deref;
 use std::sync::Arc;
 
@@ -29,19 +29,20 @@ pub trait AppCtxLivecell {
 pub struct Livecell(Arc<LivecellRuntime>);
 
 impl Livecell {
-    /// 给一个登录用户的全部 Livecell 会话弹一条不落库的即时通知，`to` 是 `Identity::uid()` 或 `Uid::of(&guard, subject)`：
-    /// `ctx.livecell()?.notify(identity.uid(), "success", "Export ready").await?`。返回本进程写入的会话数，N>1 时其余进程各自写入、不计入。
-    /// `to` 不是 `<guard>:<subject>` 时返回 400，其余错误按 [`runtime_error_of`] 映射。
+    /// 给一个登录用户的全部 Livecell 会话弹一条不落库的即时通知：`notify(identity.uid(), ("success", "Export ready"))`，富通知传 SDUI 的 `&Notification`。
+    /// 返回本进程写入的会话数，N>1 时其余进程各自写入、不计入。`to` 是裸连接 uid 时与 `push` 一样按无人在线返回 0，
+    /// 并写一条 warn；错误按 [`runtime_error_of`] 映射。
     pub async fn notify(
         &self,
         to: impl Into<Uid>,
-        level: impl Into<String>,
-        message: impl Into<String>,
+        notice: impl Into<LiveNotice>,
     ) -> Result<usize, AppErr> {
-        let to = recipient(&to.into()).ok_or(RuntimeError::InvalidNotification);
-        let to = to.map_err(runtime_error_of)?;
+        let Some(to) = recipient(&to.into()) else {
+            tracing::warn!(target: "kxed::livecell", "livecell notify was given a uid without a guard; build it with Identity::uid() or Uid::of(&guard, subject)");
+            return Ok(0);
+        };
         self.0
-            .notify(&to, level, message)
+            .notify_viewer(&to, notice)
             .await
             .map_err(runtime_error_of)
     }
@@ -55,12 +56,8 @@ impl Deref for Livecell {
     }
 }
 
-/// `Uid::of` 写出的 `<guard>:<subject>`；guard 名不含 `:`，按第一个 `:` 拆分没有歧义。
 fn recipient(uid: &Uid) -> Option<Viewer> {
-    let (guard, subject) = std::str::from_utf8(&uid.0).ok()?.split_once(':')?;
-    if guard.is_empty() || subject.is_empty() {
-        return None;
-    }
+    let (guard, subject) = uid.guard_and_subject()?;
     Some(Viewer::authenticated(subject.to_string()).with_guard(guard.to_string()))
 }
 
@@ -104,7 +101,7 @@ mod tests {
         );
         let with_colon = recipient(&Uid::from("user:a:b")).expect("subject keeps its colon");
         assert_eq!(with_colon.subject(), Some("a:b"));
-        for bare in ["7", ":7", "user:"] {
+        for bare in ["7", ":7", "user:", "User:7"] {
             assert!(recipient(&Uid::from(bare)).is_none(), "{bare}");
         }
     }

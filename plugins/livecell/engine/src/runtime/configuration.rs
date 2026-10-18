@@ -58,7 +58,7 @@ impl LivecellRuntime {
                 deferred_retirements: Mutex::new(tokio::task::JoinSet::new()),
                 counters: Default::default(),
                 topics: Mutex::new(Default::default()),
-                sessions: Mutex::new(HashMap::new()),
+                sessions: Mutex::new(Default::default()),
                 pending_uploads: Mutex::new(upload::PendingUploads::default()),
                 notification_renderer: Mutex::new(NotificationRenderer::default()),
                 topic_authorizer: Mutex::new(TopicAuthorizer::default()),

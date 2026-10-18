@@ -12,6 +12,20 @@ impl Uid {
     pub fn of(guard: &crate::GuardName, subject: &str) -> Self {
         Self::from(format!("{}:{subject}", guard.as_str()))
     }
+
+    /// [`Uid::of`] 写出的 guard 与 subject；裸连接 uid（没有 `:`、guard 不是合法 guard 名或 subject 为空）返回 `None`。
+    /// 只按登录身份寻址的投递（如 Livecell 会话通知）据此判断 uid 能否对应一个人。
+    pub fn guard_and_subject(&self) -> Option<(&str, &str)> {
+        let (guard, subject) = std::str::from_utf8(&self.0).ok()?.split_once(':')?;
+        let valid = crate::request::validate_guard_name(guard).is_ok() && !subject.is_empty();
+        valid.then_some((guard, subject))
+    }
+}
+
+impl From<&crate::Identity> for Uid {
+    fn from(identity: &crate::Identity) -> Self {
+        identity.uid()
+    }
 }
 
 impl From<&str> for Uid {
@@ -87,5 +101,25 @@ impl crate::CallFailure for Reject {
 
     fn class(&self) -> crate::FailureClass {
         self.failure_class()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Uid;
+    use crate::{GuardName, Identity};
+
+    #[test]
+    fn only_guarded_uids_name_a_guard_and_subject() {
+        let guard = GuardName::new("user").unwrap();
+        assert_eq!(
+            Uid::of(&guard, "a:b").guard_and_subject(),
+            Some(("user", "a:b"))
+        );
+        let identity = Identity::new(guard.clone(), "7", "test").unwrap();
+        assert_eq!(Uid::from(&identity), Uid::of(&guard, "7"));
+        for bare in ["7", ":7", "user:", "User:7", "user"] {
+            assert_eq!(Uid::from(bare).guard_and_subject(), None, "{bare}");
+        }
     }
 }

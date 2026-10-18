@@ -3,6 +3,8 @@ use super::relay::effect_from_reply;
 use super::relay::outbound_message;
 use super::remote::failure_from_reply;
 use super::*;
+use crate::fanout::tests::Recorder;
+use crate::mesh::OwnerId;
 #[cfg(feature = "sdui")]
 use kxed_livecell::NotificationRecord;
 use kxed_livecell::{LiveError, LiveErrorKind};
@@ -116,7 +118,10 @@ async fn rendered_notification(plugin: crate::LivecellPlugin) -> String {
     let viewer = Viewer::authenticated("alice").with_guard("user");
     let mounted = runtime.mount("/blank", None, viewer.clone()).await.unwrap();
     assert_eq!(
-        runtime.notify(&viewer, "success", "Saved").await.unwrap(),
+        runtime
+            .notify_viewer(&viewer, ("success", "Saved"))
+            .await
+            .unwrap(),
         1
     );
     let connect = ClientMessage {
@@ -202,4 +207,52 @@ fn a_reply_within_one_frame_still_carries_the_effect() {
         "{reply:?}"
     );
     assert!(effect_from_reply(&body).is_ok());
+}
+
+fn relay_total(metrics: &LivecellMetrics, outcome: &str) -> usize {
+    let prefix = format!("kxed_livecell_relay_total{{target=\"notify\",outcome=\"{outcome}\"}} ");
+    metrics
+        .render()
+        .lines()
+        .find_map(|line| line.strip_prefix(prefix.as_str()))
+        .and_then(|value| value.parse().ok())
+        .unwrap_or(0)
+}
+
+fn relayed(refuse: Option<OwnerId>, message: &str) -> (Arc<Recorder>, Arc<LivecellMetrics>) {
+    let mesh = Arc::new(Recorder::new(refuse));
+    let metrics = Arc::new(LivecellMetrics::new());
+    let relay = notify_relay(mesh.clone(), metrics.clone(), [0; 8]);
+    relay(
+        &Viewer::authenticated("alice").with_guard("user"),
+        "info",
+        message,
+    );
+    (mesh, metrics)
+}
+
+#[test]
+fn a_peer_that_refuses_the_notify_tell_is_counted_rejected_and_the_others_still_get_it() {
+    let (mesh, metrics) = relayed(Some(OwnerId::new(3)), "Export ready");
+    let peers = mesh.live_owners().len() - 1;
+    assert_eq!(relay_total(&metrics, "rejected"), 1);
+    assert_eq!(relay_total(&metrics, "sent"), peers - 1);
+    let bodies = mesh.bodies();
+    assert_eq!(bodies.len(), peers - 1);
+    assert!(bodies.iter().all(|body| matches!(
+        body,
+        LcRelayBody::Notify(notify) if notify.subject == "alice" && notify.message == "Export ready"
+    )));
+}
+
+/// engine 按编码前的字节数校验 32 KiB；控制字符经 JSON 转义成 6 字节，原文没超限也可能放不进一帧。
+#[test]
+fn a_notification_that_outgrows_one_frame_once_escaped_is_rejected_for_every_peer() {
+    let message = "\u{1}".repeat(LC_INLINE_BYTES / 6 + 1);
+    assert!(message.len() < 32 * 1024);
+    let (mesh, metrics) = relayed(None, &message);
+    let peers = mesh.live_owners().len() - 1;
+    assert_eq!(relay_total(&metrics, "rejected"), peers);
+    assert_eq!(relay_total(&metrics, "sent"), 0);
+    assert!(mesh.bodies().is_empty());
 }

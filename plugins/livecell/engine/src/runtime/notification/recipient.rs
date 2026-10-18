@@ -3,25 +3,25 @@
 
 use super::super::session::SessionNotification;
 use super::super::{opaque_token, LivecellRuntime, RuntimeError, RuntimeInner};
-use crate::{NotificationRecord, Viewer};
+use crate::{LiveNotice, NotificationRecord, Viewer};
 
 /// level 与 message 的合计上限：N>1 时整条通知内联进一帧 relay tell。
 const MAX_NOTIFICATION_BYTES: usize = 32 * 1024;
 
 impl LivecellRuntime {
-    /// 推给与 `to` 同一 guard、同一 subject 的全部会话，tenant 与认证会话不参与匹配；每个会话的在线 page 各按自己的语言渲染。
-    /// 返回本进程写入的会话数。N>1 时通知经集群扇出到其余节点各自写入，计数不含它们，丢失不补发。
+    /// 推给与 `to` 同一 guard、同一 subject 的全部会话，tenant 与认证会话不参与匹配，返回本进程写入的会话数；N>1 时经集群扇出到其余节点各自写入，不计入、丢失不补发。
+    /// kxed 应用写 `ctx.livecell()?.notify(uid, notice)`，这里是不经 kxed 宿主时的入口。
     /// `to` 未登录时返回 `InvalidNotification`，level 与 message 合计超过 32 KiB 时返回 `ResourceLimit`。
-    pub async fn notify(
+    pub async fn notify_viewer(
         &self,
         to: &Viewer,
-        level: impl Into<String>,
-        message: impl Into<String>,
+        notice: impl Into<LiveNotice>,
     ) -> Result<usize, RuntimeError> {
-        let (level, message) = (level.into(), message.into());
-        check_notification(to, &level, &message)?;
-        let written = self.notify_held(to, &level, &message)?;
-        self.inner.relay_notify(to, &level, &message);
+        let notice = notice.into();
+        let (level, message) = (notice.level(), notice.message());
+        check_notification(to, level, message)?;
+        let written = self.notify_held(to, level, message)?;
+        self.inner.relay_notify(to, level, message);
         Ok(written)
     }
 
@@ -95,16 +95,8 @@ impl LivecellRuntime {
 }
 
 impl RuntimeInner {
-    fn sessions_of(&self, to: &Viewer) -> Vec<String> {
-        self.sessions
-            .lock()
-            .expect("Livecell sessions")
-            .iter()
-            .filter(|(_, state)| {
-                state.viewer.guard() == to.guard() && state.viewer.subject() == to.subject()
-            })
-            .map(|(session, _)| session.clone())
-            .collect()
+    pub(in crate::runtime) fn sessions_of(&self, to: &Viewer) -> Vec<String> {
+        self.sessions.lock().expect("Livecell sessions").of(to)
     }
 }
 

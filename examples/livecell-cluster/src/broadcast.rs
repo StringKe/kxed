@@ -2,19 +2,22 @@ use crate::config::LivecellClusterConfig;
 use crate::page::ANNOUNCEMENTS;
 use kxed::axum::http::{header::AUTHORIZATION, HeaderMap};
 use kxed::http::Router;
-use kxed::plugins::livecell::Effect;
+use kxed::identity::GuardName;
+use kxed::net::Uid;
+use kxed::plugins::livecell::{runtime_error_of, Effect};
 use kxed::prelude::*;
-use kxed::{serde_json, tracing};
+use kxed::serde_json;
 use subtle::ConstantTimeEq;
 
 type Triggered = Result<(StatusCode, String), AppErr>;
 
-/// 只供 cluster smoke 证明 push 与 publish 从非 owner 进程到达另一进程的订阅页；每次调用都触发全集群 relay，
+/// 只供 cluster smoke 证明 push、publish 与会话通知从非 owner 进程到达另一进程的页面；每次调用都触发全集群 relay，
 /// 所以没有设置 token 时回 404，且只接受带 Bearer token 的 POST，跨站 GET 无法触发。
 pub fn install(router: &mut Router) {
     router
         .route("/cluster-broadcast", post(broadcast))
-        .route("/cluster-publish", post(publish));
+        .route("/cluster-publish", post(publish))
+        .route("/cluster-notify/{guard}/{user}", post(notify));
 }
 
 /// 放行时返回 `None`；未设置 token 是 404，token 不对是 401。
@@ -30,26 +33,21 @@ fn refuse(ctx: &AppCtx, headers: &HeaderMap) -> Result<Option<(StatusCode, Strin
     Ok((!authorized).then(|| (StatusCode::UNAUTHORIZED, "unauthorized\n".to_string())))
 }
 
+/// 失败按 `runtime_error_of` 给出与浏览器同一状态码：满载与归址不可用是带 `Retry-After` 的 503，smoke 照样判非 200。
 async fn broadcast(ctx: AppCtx, headers: HeaderMap) -> Triggered {
     if let Some(refused) = refuse(&ctx, &headers)? {
         return Ok(refused);
     }
-    let realtime = ctx.livecell()?;
     let effect = Effect::Event {
         name: "cluster:broadcast".to_string(),
         payload: serde_json::json!({"marker": "cluster-fanout-smoke"}),
     };
-    // push 失败必须变成非 200，否则门禁只会在对端 socket 上读超时；内部错误原文只进日志。
-    match realtime.push("cluster:broadcast", effect).await {
-        Ok(local) => Ok((StatusCode::OK, format!("pushed to {local} local pages\n"))),
-        Err(error) => {
-            tracing::error!(%error, "cluster broadcast push failed");
-            Ok((
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "push failed\n".to_string(),
-            ))
-        }
-    }
+    let local = ctx
+        .livecell()?
+        .push("cluster:broadcast", effect)
+        .await
+        .map_err(runtime_error_of)?;
+    Ok((StatusCode::OK, format!("pushed to {local} local pages\n")))
 }
 
 /// 与 push 不同，publish 不带渲染结果：订阅页在各自的进程上执行 `info` 后按自己的状态重渲染。
@@ -57,21 +55,31 @@ async fn publish(ctx: AppCtx, headers: HeaderMap) -> Triggered {
     if let Some(refused) = refuse(&ctx, &headers)? {
         return Ok(refused);
     }
-    let realtime = ctx.livecell()?;
-    match realtime
+    let local = ctx
+        .livecell()?
         .publish(ANNOUNCEMENTS, "announce", "cluster-publish-smoke")
         .await
-    {
-        Ok(local) => Ok((
-            StatusCode::OK,
-            format!("published to {local} local pages\n"),
-        )),
-        Err(error) => {
-            tracing::error!(%error, "cluster publish failed");
-            Ok((
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "publish failed\n".to_string(),
-            ))
-        }
+        .map_err(runtime_error_of)?;
+    Ok((
+        StatusCode::OK,
+        format!("published to {local} local pages\n"),
+    ))
+}
+
+/// 后台任务完成后给用户弹提示的写法：收件人是登录用户的 uid，写进他在全集群打开的每个页面。
+/// 接了认证的应用在 Task 里写 `Uid::of(&ctx.default_guard()?, &user)`；本示例不接认证，guard 由调用方在路径里给出。
+async fn notify(
+    ctx: AppCtx,
+    headers: HeaderMap,
+    Path((guard, user)): Path<(String, String)>,
+) -> Triggered {
+    if let Some(refused) = refuse(&ctx, &headers)? {
+        return Ok(refused);
     }
+    let guard = GuardName::new(guard).map_err(|_| AppErr::bad_request("invalid guard name"))?;
+    let local = ctx
+        .livecell()?
+        .notify(Uid::of(&guard, &user), ("info", "cluster-notify-smoke"))
+        .await?;
+    Ok((StatusCode::OK, format!("notified {local} local sessions\n")))
 }

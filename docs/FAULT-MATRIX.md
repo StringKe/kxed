@@ -80,6 +80,8 @@ SQLite 是本机文件，没有连接可停、可冻结或可断，停机、冻�
 | 游戏房间（`cargo xtask rooms-cluster`，判据见 [RELIABILITY 的 C2](RELIABILITY.md#c2-游戏房间)） | N=1 冻结与 SIGKILL 后重启，N=3 SIGSTOP 与 SIGKILL | 本机真实进程 | [PASS](verification/2026-10-14-d74d980b-r49-wave-r.md#复跑结果)（`c5e36da2`，之后见 [release-and-verify-all](KNOWN-ISSUES.md#release-and-verify-all)） |
 | Fly 集群（`cargo xtask fly-cluster host` 与 `partition`，判据见 [RELIABILITY 的 C3](RELIABILITY.md#c3-fly-多租户后台)） | owner SIGKILL、SIGSTOP、SIGTERM drain 与 Fabric 分区；租户隔离断言非成员切换租户返回 404 `NotMember` | 单机 docker | [PASS](verification/2026-10-18-e0544ac7-naming-p.md#结果)（`e0544ac7`） |
 | Livecell 浏览器命令无结论（`browser-regression` 的 `a save answered with 503 shows the offline banner and a retryable failure notice` 与 `a save the server never answers shows a waiting status, then a failure notice whose retry saves once`，判据见 [LIVECELL 第 7 节](LIVECELL.md#7-页面和状态生命周期)） | 服务端冻结（POST 不应答、WebSocket 连不上）、断线与 503：先出断线条与「仍在等待」，期限用尽后换成带重试的失败通知，恢复后重试只保存一次 | 本机 Chrome 加 `examples/livecell-foundation` 进程，Playwright 扣住请求与 WebSocket；`examples/fly-tenant` 另以 SIGSTOP 冻结走查 | [PASS](verification/2026-10-18-e0544ac7-naming-p.md#结果)（`e0544ac7`），走查 [PASS](verification/2026-10-18-431b021c-naming-no.md#界面走查) |
+| Livecell 按收件人会话通知的 relay（`plugins/livecell/plugin/src/notify/tests.rs` 的 tell 被拒与转义后超帧用例） | 对端拒收 tell、编码后超过单帧上限：按对端计 `rejected`，本机会话照常写入，调用不阻塞 | 进程内脚本化 mesh（gate 的 test 步） | [UNKNOWN](KNOWN-ISSUES.md#livecell-notify-relay-faults) |
+| Livecell 按收件人会话通知的 relay | 对端 SIGKILL、SIGSTOP 与分区；滚动混跑时旧节点按畸形帧丢弃 | 本机真实进程 | [UNKNOWN](KNOWN-ISSUES.md#livecell-notify-relay-faults) |
 | 新旧版本混跑（`cargo xtask upgrade-mix`，含 cookie 登录、`LC_VERSION` 与 durable 投递） | 逐台替换与整批替换（`HELLO_VERSION` 或 `ENVELOPE_FORMAT` 不同） | 本机真实进程 | [UNKNOWN](KNOWN-ISSUES.md#upgrade-mix-envelope-format) |
 
 ## 网络分区

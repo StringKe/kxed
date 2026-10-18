@@ -318,7 +318,7 @@ pub(crate) enum LcRelayBody {
     /// `LivecellRuntime::publish` 的扇出：只带消息，接收节点按各自 page 的 viewer 执行 `info` 并渲染。
     /// 旧节点不认识这个变体，按畸形帧丢弃，混跑期间对端页面收不到这条消息。
     Publish(kxed_livecell::TopicMessage),
-    /// `LivecellRuntime::notify` 的扇出：收件人只带 guard 与 subject，接收节点按这两项写自己持有的会话；旧节点同样按畸形帧丢弃。
+    /// `LivecellRuntime::notify_viewer` 的扇出：收件人只带 guard 与 subject，接收节点按这两项写自己持有的会话；旧节点同样按畸形帧丢弃。
     Notify(LcNotify),
 }
 

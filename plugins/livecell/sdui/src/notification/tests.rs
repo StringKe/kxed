@@ -333,3 +333,11 @@ fn a_class_that_is_not_a_single_token_never_reaches_the_notification() {
     assert!(!html.contains("onclick"), "{html}");
     assert!(!html.contains("with space"), "{html}");
 }
+
+#[test]
+fn a_notification_outside_events_carries_the_same_level_and_payload() {
+    let notification = Notification::warning("Export failed").body("Retry later");
+    let notice = kxed_livecell::LiveNotice::from(&notification);
+    assert_eq!(notice.level(), notification.level_name());
+    assert_eq!(notice.message(), notification.message());
+}

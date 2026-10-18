@@ -2,6 +2,7 @@ mod expiry;
 mod lease;
 mod push;
 mod registry;
+mod table;
 
 use super::remount::connect_remount_signal;
 use super::{LivecellRuntime, RuntimeError};
@@ -15,6 +16,7 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::atomic::AtomicUsize;
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
+pub(super) use table::SessionTable;
 use tokio::sync::broadcast;
 
 pub(super) struct SessionState {

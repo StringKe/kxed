@@ -10,6 +10,36 @@ pub struct NotificationRecord {
     pub read: bool,
 }
 
+/// 事件之外按收件人投递的一条通知：`("success", "Saved")` 是纯文案，SDUI 的 `&Notification` 是富通知。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LiveNotice {
+    level: String,
+    message: String,
+}
+
+impl LiveNotice {
+    pub fn new(level: impl Into<String>, message: impl Into<String>) -> Self {
+        Self {
+            level: level.into(),
+            message: message.into(),
+        }
+    }
+
+    pub fn level(&self) -> &str {
+        &self.level
+    }
+
+    pub fn message(&self) -> &str {
+        &self.message
+    }
+}
+
+impl<L: Into<String>, M: Into<String>> From<(L, M)> for LiveNotice {
+    fn from((level, message): (L, M)) -> Self {
+        Self::new(level, message)
+    }
+}
+
 /// 通知列表的自定义渲染回调，产出替换默认样式的 `Html`；第二个参数是通知所在 page 的 `Language`。
 type NotificationRenderFn = Arc<dyn Fn(&[NotificationRecord], &Language) -> Html + Send + Sync>;
 

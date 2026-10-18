@@ -89,7 +89,7 @@ mod livecell_forward_ws;
 mod livecell_guards;
 #[cfg(feature = "livecell")]
 mod livecell_large_response;
-#[cfg(feature = "livecell")]
+#[cfg(all(feature = "livecell-sdui", feature = "auth"))]
 mod livecell_notify;
 #[cfg(feature = "livecell")]
 mod livecell_publish;

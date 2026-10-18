@@ -56,7 +56,7 @@ pub use publish::{TopicMessage, MAX_TOPIC_MESSAGE_BYTES};
 pub use relay::{ClusterRelay, RelayFrame, RelayTarget, SessionFuture, SessionRelay};
 pub use remount::Remounted;
 use routes::RouteRegistry;
-use session::SessionState;
+use session::SessionTable;
 pub use session::{ConnectOutcome, ConnectedPage, SessionPush};
 pub use upload::{UploadCredentials, UploadReservation, UploadTokenKey};
 
@@ -93,7 +93,7 @@ struct RuntimeInner {
     counters: counters::RuntimeCounters,
     /// 与 pages 同步增删；加锁顺序固定为 pages -> topics。
     topics: Mutex<topics::TopicIndex>,
-    sessions: Mutex<HashMap<String, SessionState>>,
+    sessions: Mutex<SessionTable>,
     pending_uploads: Mutex<upload::PendingUploads>,
     notification_renderer: Mutex<NotificationRenderer>,
     topic_authorizer: Mutex<crate::TopicAuthorizer>,

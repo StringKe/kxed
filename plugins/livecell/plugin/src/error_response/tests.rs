@@ -155,6 +155,7 @@ fn every_transient_unavailable_carries_retry_after() {
         assert!(response.headers().contains_key(RETRY_AFTER), "{label}");
     }
     let missing_handler = runtime_error_response(RuntimeError::UploadUnavailable);
+    assert_eq!(missing_handler.status(), StatusCode::INTERNAL_SERVER_ERROR);
     assert!(!missing_handler.headers().contains_key(RETRY_AFTER));
 }
 

@@ -11,15 +11,15 @@ use tokio::sync::watch;
 
 const PEERS: u128 = 9;
 
-/// 本机是 0 号，1..=9 号是 peer；`refuse` 号 peer 的 tell 被拒。
-pub(super) struct Recorder {
+/// 本机是 0 号，1..=9 号是 peer；`refuse` 号 peer 的 tell 被拒。notify 的 relay 用例同样用它。
+pub(crate) struct Recorder {
     refuse: Option<OwnerId>,
     told: Mutex<Vec<(OwnerId, Bytes)>>,
     membership: watch::Sender<u64>,
 }
 
 impl Recorder {
-    pub(super) fn new(refuse: Option<OwnerId>) -> Self {
+    pub(crate) fn new(refuse: Option<OwnerId>) -> Self {
         Self {
             refuse,
             told: Mutex::new(Vec::new()),
@@ -27,7 +27,7 @@ impl Recorder {
         }
     }
 
-    fn bodies(&self) -> Vec<LcRelayBody> {
+    pub(crate) fn bodies(&self) -> Vec<LcRelayBody> {
         let told = self.told.lock().unwrap();
         told.iter()
             .map(|(_, body)| serde_json::from_slice(body).expect("relay body"))
