@@ -120,7 +120,7 @@ pub(crate) struct NoteInput {
 pub(crate) async fn index(ctx: AppCtx, page: PageQuery) -> Result<Collection<NoteView>, AppErr> {
     let db = ctx.db()?;
     let notes = note::Entity::find().order_by_asc(note::Column::Id);
-    Ok(notes.paginate_json(&*db, &page).await?.map(NoteView::from))
+    Ok(notes.paginate_json(&db, &page).await?.map(NoteView::from))
 }
 
 pub(crate) async fn show(Found(current): Found<note::Entity>) -> Json<NoteView> {
@@ -156,6 +156,8 @@ pub(crate) async fn destroy(ctx: AppCtx, Path(id): Path<i64>) -> Result<StatusCo
     Ok(StatusCode::NO_CONTENT)
 }
 ```
+
+kxed's own entries that take a connection (`paginate_json`, `cursor_json`, the methods generated for tenant entities and `#[kxed::lock_version]`, `audit::soft_delete` and so on) take `&impl AsConnection`, so the `Arc` returned by `ctx.db()?` is passed as `&db`; SeaORM's own `.insert`, `.update`, `.all` and `.exec` are generic over `ConnectionTrait` and need `&*db` to reach the connection.
 
 Create `src/auth.rs` with the login and the role source:
 
@@ -322,16 +324,16 @@ Expected output:
 | Laravel | kxed |
 |---|---|
 | Eloquent model | a `DeriveEntityModel` entity, written through `ActiveModel` |
-| `Note::paginate(10)`, `cursorPaginate(10)` | take a `PageQuery` or `CursorQuery` parameter and end the `find()` chain with `.paginate_json(&*db, &page)` or `.cursor_json(&*db, &query, [..])` to get a `Collection` |
+| `Note::paginate(10)`, `cursorPaginate(10)` | take a `PageQuery` or `CursorQuery` parameter and end the `find()` chain with `.paginate_json(&db, &page)` or `.cursor_json(&db, &query, [..])` to get a `Collection` |
 | Route model binding `fn show(Note $note)` | write the handler parameter `Found(note): Found<note::Entity>` and `impl RouteBinding for Entity {}` on the entity; `withTrashed()` is `FoundWithTrashed<E>`, and nested routes do not constrain the parent the way `scopeBindings()` does, so check it in the handler |
 | `Note::findOrFail($id)` | `find_by_id(id).one(..)` gives an `Option`; return `AppErr::not_found()` on `None` (404 `not_found`, the same response as an object a Policy hides) |
 | `$request->validate([...])` | `#[garde(..)]` rules on the request body type, with the parameter written as `Valid<Json<T>>` |
 | API Resource | a `#[derive(Serialize)]` struct such as `NoteView` that outputs only the fields meant to be public |
 | `Route::prefix('admin')->middleware(..)->group(..)` | `group("/admin", \|admin\| { admin.layer(require_role("editor")) .. })` |
-| A global scope on `tenant_id` (such as a `BelongsToTenant` trait) | `#[kxed::tenant]` on the entity (the tenant column defaults to `tenant_id`); read with `Entity::find(&ctx)?`, write with `model.insert(&ctx, &*db)`, `update`, `delete`; leaving out the tenant does not compile |
+| A global scope on `tenant_id` (such as a `BelongsToTenant` trait) | `#[kxed::tenant]` on the entity (the tenant column defaults to `tenant_id`); read with `Entity::find(&ctx)?`, write with `model.insert(&ctx, &db)`, `update`, `delete`; leaving out the tenant does not compile |
 | `DB::transaction(fn, 3)` | `ctx.transaction(3, \|txn\| async move { .. })`, replayed as a whole on conflict |
 | `DB::connection('analytics')` | `ctx.db_of("analytics")?` |
-| Optimistic locking (a version column, so concurrent edits do not overwrite each other) | `#[kxed::lock_version]` on the entity and `model.update_checked(&*db)` for the update, `model.update_checked(&ctx, &*db)` on a tenant entity; a stale version returns 409 `database_version_conflict`; these three rows are in [Transactions, a second database and optimistic locking](#transactions-a-second-database-and-optimistic-locking) |
+| Optimistic locking (a version column, so concurrent edits do not overwrite each other) | `#[kxed::lock_version]` on the entity and `model.update_checked(&db)` for the update, `model.update_checked(&ctx, &db)` on a tenant entity; a stale version returns 409 `database_version_conflict`; these three rows are in [Transactions, a second database and optimistic locking](#transactions-a-second-database-and-optimistic-locking) |
 
 ## Entity and migration
 
@@ -349,7 +351,7 @@ A handler takes the connection with `ctx.db()?`, and SeaORM's `DbErr` converts t
 - `destroy` uses the affected row count to tell whether the row existed, so a second delete gets 404.
 - The `PageQuery` parameter of `index` reads `?page=&per_page=`; `per_page` defaults to 15 with a ceiling of 100, and out-of-range values are 400 `invalid_page`. `paginate_json` counts the rows under the same conditions, fetches the page and returns a `Collection` of `{data, meta, links}`, and `map` turns entities into `NoteView`. The query must carry its own `order_by`.
 
-Responses use `NoteView` instead of serializing the entity, so an internal column added to the table does not leak into the API. Deep pages on a large table make `OFFSET` slow; change the parameter to `CursorQuery` and end the chain with `.cursor_json_desc(&*db, &query, [note::Column::Id])`. It paginates by keyset on the given columns, whose combination must be unique, usually the sort column plus the primary key; see [pagination in the SeaORM plugin](../../../plugins/seaorm/README.md#分页).
+Responses use `NoteView` instead of serializing the entity, so an internal column added to the table does not leak into the API. Deep pages on a large table make `OFFSET` slow; change the parameter to `CursorQuery` and end the chain with `.cursor_json_desc(&db, &query, [note::Column::Id])`. It paginates by keyset on the given columns, whose combination must be unique, usually the sort column plus the primary key; see [pagination in the SeaORM plugin](../../../plugins/seaorm/README.md#分页).
 
 ## Request body validation
 
@@ -365,7 +367,7 @@ The roles come from `Roles` in `src/auth.rs`: it implements `GuardAccess`, retur
 
 ## Isolating data by tenant
 
-When several tenants share the `notes` table, put `#[kxed::tenant]` on the entity (it takes the `tenant_id` column). From then on every query and write on it takes the tenant first: `note::Entity::find(&ctx)?`, `note::Entity::find_by_id(&ctx, id)?`, `model.insert(&ctx, &*db)`, `model.update(&ctx, &*db)`, `model.delete(&ctx, &*db)`; forgetting it does not compile. The tenant comes from `Identity::tenant()` of the signed-in identity, so a `tenant_id` in the request body is overwritten; rows of another tenant are not found, and updating or deleting them is 404.
+When several tenants share the `notes` table, put `#[kxed::tenant]` on the entity (it takes the `tenant_id` column). From then on every query and write on it takes the tenant first: `note::Entity::find(&ctx)?`, `note::Entity::find_by_id(&ctx, id)?`, `model.insert(&ctx, &db)`, `model.update(&ctx, &db)`, `model.delete(&ctx, &db)`; forgetting it does not compile. The tenant comes from `Identity::tenant()` of the signed-in identity, so a `tenant_id` in the request body is overwritten; rows of another tenant are not found, and updating or deleting them is 404.
 
 A route group shaped like `/tenants/{tenant}/notes` also takes `tenant_route("tenant")`: a tenant in the path that differs from the identity is 403 `tenant_mismatch`. The list of calls that carry no tenant condition, and the usage inside a Task, are in the [SeaORM plugin](../../../plugins/seaorm/README.md#多租户作用域).
 
@@ -375,7 +377,7 @@ A route group shaped like `/tenants/{tenant}/notes` also takes `tenant_route("te
 
 A second database, such as a reporting database, goes under `database.connections.<name>`; a handler takes its pool with `ctx.db_of("analytics")?`, and a name that is not configured is 500 `database_connection_missing`. A replayed transaction on it is `ctx.transaction_of("analytics", 3, work)`, the same shape as `ctx.transaction(3, work)` on the default connection; see [具名连接](../../../plugins/seaorm/README.md#具名连接).
 
-For concurrent edits of one record, add `#[kxed::lock_version]` and a `lock_version: i64` column to the entity, send the read version along with the form, and update with the generated `model.update_checked(&*db)` on submit: a stale version returns 409 `database_version_conflict` and writes nothing, and the client reads the record again and resubmits. When the entity also has `#[kxed::tenant]`, the method is `model.update_checked(&ctx, &*db)`; like `insert` and `update`, leaving out the tenant does not compile, and a row of another tenant gets 409 as well. The rules are in [乐观锁](../../../plugins/seaorm/README.md#乐观锁), and the three calls of this section run with tests in the [plugin-stack example](../../../examples/plugin-stack/README.md#审计业务表).
+For concurrent edits of one record, add `#[kxed::lock_version]` and a `lock_version: i64` column to the entity, send the read version along with the form, and update with the generated `model.update_checked(&db)` on submit: a stale version returns 409 `database_version_conflict` and writes nothing, and the client reads the record again and resubmits. When the entity also has `#[kxed::tenant]`, the method is `model.update_checked(&ctx, &db)`; like `insert` and `update`, leaving out the tenant does not compile, and a row of another tenant gets 409 as well. The rules are in [乐观锁](../../../plugins/seaorm/README.md#乐观锁), and the three calls of this section run with tests in the [plugin-stack example](../../../examples/plugin-stack/README.md#审计业务表).
 
 The plugin-stack example depends on each plugin crate directly, so it writes `#[kxed_plugin_seaorm::lock_version]` and `kxed_plugin_seaorm::AppCtxDatabase`; an application that depends only on the facade writes `#[kxed::lock_version]` and `kxed::plugins::seaorm::AppCtxDatabase`, the same implementation.
 

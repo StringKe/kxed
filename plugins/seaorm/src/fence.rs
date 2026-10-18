@@ -1,6 +1,7 @@
 //! fence 条件写：N>1 下同一 Resident 可能短暂出现新旧两个 owner，业务行靠单调递增的 fence 只接受当前 owner 的写入。
 //! 语句全部由 `sea_query` 构造，SQLite、PostgreSQL 与 MySQL 共用；fence 列是 BIGINT，id 列是主键。
 
+use crate::AsConnection;
 use sea_orm::sea_query::{Asterisk, Expr, ExprTrait, OnConflict, Query};
 use sea_orm::{ConnectionTrait, DbErr, QueryResult, TransactionSession, TransactionTrait};
 
@@ -24,7 +25,7 @@ impl FencedTable {
     /// ```
     pub async fn claim(
         &self,
-        db: &impl TransactionTrait,
+        db: &impl AsConnection<Connection: TransactionTrait>,
         id: &str,
         fence: u64,
         defaults: impl IntoIterator<Item = (&'static str, Expr)>,
@@ -52,7 +53,7 @@ impl FencedTable {
             .from(self.table)
             .and_where(Expr::col(self.id).eq(id))
             .to_owned();
-        let txn = db.begin().await?;
+        let txn = db.as_connection().begin().await?;
         txn.execute(&insert).await?;
         txn.execute(&raise).await?;
         let row = txn
@@ -74,7 +75,7 @@ impl FencedTable {
     /// ```
     pub async fn commit(
         &self,
-        db: &impl ConnectionTrait,
+        db: &impl AsConnection,
         id: &str,
         fence: u64,
         values: impl IntoIterator<Item = (&'static str, Expr)>,
@@ -85,7 +86,8 @@ impl FencedTable {
             .and_where(Expr::col(self.id).eq(id))
             .and_where(Expr::col(self.fence).eq(column(fence)?))
             .to_owned();
-        Ok(db.execute(&update).await?.rows_affected() == 1)
+        let updated = db.as_connection().execute(&update).await?;
+        Ok(updated.rows_affected() == 1)
     }
 }
 

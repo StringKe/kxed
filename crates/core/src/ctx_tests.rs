@@ -88,11 +88,11 @@ fn send<T: Send>(value: T) -> T {
 async fn any_context_checks_roles_and_permissions_like_its_app_context() {
     let ctx = signed_in();
     assert_eq!(send(ctx.require_identity()).await.unwrap().subject(), "7");
-    assert!(ctx.require_identity_for("api").await.is_err());
+    assert!(ctx.require_identity_of("api").await.is_err());
     send(ctx.require_role("admin")).await.unwrap();
     ctx.require_permission("notes.create").await.unwrap();
     assert!(ctx.grants().await.unwrap().has_role("admin"));
-    assert!(ctx.grants_for("user").await.unwrap().has_role("admin"));
+    assert!(ctx.grants_of("user").await.unwrap().has_role("admin"));
     let denied = ctx.require_role("owner").await.unwrap_err();
     assert_eq!(denied, AppErr::forbidden());
     let denied = ctx.require_permission("billing.read").await.unwrap_err();

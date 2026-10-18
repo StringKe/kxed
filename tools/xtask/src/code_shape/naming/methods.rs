@@ -1,6 +1,6 @@
 //! `_of` 只表示「参数的 X」，第一个参数是记录 id 的 `_of` 函数是在按 id 操作记录，那种操作写 `<动词>_<对象>(id)` 或 `find_by_id`；
 //! `_in` 的参数里给出已有的上下文、租户或范围，第一个参数是调用方连接或事务的写 `_within`。理由与正反例见 `docs/NAMING.md` 第 3 节。
-//! 限时变体只有 `x_for(Duration)` 与 `x_by(Instant)` 两种写法：不声明 `_with_timeout` 函数，`_for` 函数的第一个参数不是 `Instant`。
+//! 限时变体只有 `x_for(Duration)` 与 `x_by(Instant)` 两种写法，`_for` 函数的第一个参数不是 `Instant`；按名字选实例的方法写 `x_of(name)`。
 
 use super::identifier;
 use super::types::production;
@@ -9,6 +9,8 @@ const FUNCTION: &str = "fn ";
 const RECEIVERS: &[&str] = &["self", "&self", "&mut self", "mut self"];
 const ID_TYPES: &[&str] = &["i64", "u64"];
 const TRANSACTION_NAMES: &[&str] = &["connection", "conn", "db", "transaction", "txn"];
+/// 方法收这些参数名时是在按名字选 guard、具名连接这类实例。
+const INSTANCE_NAMES: &[&str] = &["guard", "name"];
 /// 签名跨行时参数表最多看这么多行。
 const SIGNATURE_LINES: usize = 6;
 
@@ -44,6 +46,13 @@ pub(super) fn failures(name: &str, lines: &[&str]) -> Vec<String> {
             if suffix == "_for" && takes_instant(parameter_type) {
                 failures.push(format!("{name}:{line_number}: `{function}` takes the deadline `{parameter_name}` first; `_for` takes a `Duration`, a deadline is `<verb>_by(deadline)`"));
             }
+            if suffix == "_for"
+                && INSTANCE_NAMES.contains(&parameter_name)
+                && is_selector(&signature, function)
+            {
+                let bare = function.strip_suffix(suffix).unwrap_or(function);
+                failures.push(format!("{name}:{line_number}: `{function}` selects an instance by its `{parameter_name}`; a method that selects by name is `{bare}_of({parameter_name})`"));
+            }
         }
     }
     failures
@@ -78,12 +87,32 @@ fn suffixed_function<'a>(line: &'a str, suffix: &str) -> Option<&'a str> {
 
 /// 第一个非 receiver 参数的原文；没有参数时返回 None。
 fn first_parameter<'a>(signature: &'a str, function: &str) -> Option<&'a str> {
+    parameters(signature, function)?.find(|parameter| !RECEIVERS.contains(parameter))
+}
+
+/// 有 receiver 的方法；另收 `Duration` 的是限时变体（`pause_queue_for(name, duration)`），不是选实例。
+fn is_selector(signature: &str, function: &str) -> bool {
+    let Some(all) = parameters(signature, function) else {
+        return false;
+    };
+    let all: Vec<&str> = all.collect();
+    let receiver = all.iter().any(|parameter| RECEIVERS.contains(parameter));
+    let timed = all
+        .iter()
+        .any(|parameter| parameter.trim_end().ends_with("Duration"));
+    receiver && !timed
+}
+
+/// 参数表按逗号切开的各项，去掉空项。
+fn parameters<'a>(signature: &'a str, function: &str) -> Option<impl Iterator<Item = &'a str>> {
     let after = signature.split_once(&format!("{FUNCTION}{function}"))?.1;
     let open = after.find('(')?;
     let close = after.find(')')?;
     let parameters = after.get(open + 1..close)?;
-    parameters
-        .split(',')
-        .map(str::trim)
-        .find(|parameter| !parameter.is_empty() && !RECEIVERS.contains(parameter))
+    Some(
+        parameters
+            .split(',')
+            .map(str::trim)
+            .filter(|parameter| !parameter.is_empty()),
+    )
 }

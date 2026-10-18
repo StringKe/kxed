@@ -96,7 +96,7 @@ impl TaskGroup {
         F: FnOnce() -> T + Send + 'static,
         T: Send + 'static,
     {
-        self.runtime_for(&name)?;
+        self.checked_runtime(&name)?;
         // closed 检查与 submit 必须在同一把锁内，但线程池首次创建会 spawn 至多 32 个 OS 线程，
         // 放进临界区会让同一 plugin 的其他 spawn 与 job 回调的 finish_task 一起阻塞在 tokio worker 上。
         let pool = blocking_pool()?;

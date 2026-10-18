@@ -52,7 +52,7 @@ fn intended_target<'a>(
     let signed_in = request
         .extensions()
         .get::<RequestContext>()
-        .is_some_and(|context| context.identity_for(guard.as_str()).is_some());
+        .is_some_and(|context| context.identity_of(guard.as_str()).is_some());
     if signed_in {
         return None;
     }

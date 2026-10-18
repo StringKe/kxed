@@ -117,7 +117,7 @@ pub(crate) fn guard_viewer(
     guard: Option<&str>,
 ) -> Result<Viewer, AppErr> {
     let unavailable = request.is_some_and(|request| match guard {
-        Some(guard) => request.is_identity_unavailable_for(guard),
+        Some(guard) => request.is_identity_unavailable_of(guard),
         None => request.is_identity_unavailable(),
     });
     if unavailable {
@@ -125,7 +125,7 @@ pub(crate) fn guard_viewer(
     }
     Ok(match guard {
         Some(guard) => {
-            let identity = request.and_then(|request| request.identity_for(guard));
+            let identity = request.and_then(|request| request.identity_of(guard));
             match identity {
                 Some(identity) => viewer(Some(&identity)),
                 None => Viewer::anonymous().with_guard(guard),

@@ -29,7 +29,7 @@ impl Plugin for TestAuthentication {
     async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         let limit = ctx
             .config::<AuthConfig>()?
-            .stateful_for("admin")
+            .stateful_of("admin")
             .operation_timeout;
         let mut access = GuardAccessRegistry::new();
         access.register(

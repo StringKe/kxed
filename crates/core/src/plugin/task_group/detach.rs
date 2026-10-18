@@ -201,7 +201,7 @@ impl TaskGroup {
         F: Future + Send + 'static,
         F::Output: Send + 'static,
     {
-        let handle = self.runtime_for(&name)?;
+        let handle = self.checked_runtime(&name)?;
         let shared = Arc::new(Shared::default());
         let mut state = self.state.lock();
         self.admit(&state, TaskKind::Work)?;

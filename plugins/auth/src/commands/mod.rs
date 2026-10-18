@@ -125,7 +125,7 @@ impl Command for SessionPrune {
         let sessions = guard_sessions(ctx, self.guard.as_deref())?;
         let config = ctx.config::<AuthConfig>()?;
         let batch = config
-            .stateful_for(sessions.guard().as_str())
+            .stateful_of(sessions.guard().as_str())
             .cleanup_batch_size;
         Ok(pruned_outcome(prune_in_batches(&sessions, batch).await?).into())
     }

@@ -27,7 +27,7 @@ pub(crate) async fn update_note(
     let mut change = draft(input.title)?;
     change.id = Set(id);
     change.lock_version = Set(input.lock_version);
-    Ok(Json(change.update_checked(&*db).await?.into()))
+    Ok(Json(change.update_checked(&db).await?.into()))
 }
 
 /// 整批在一个事务里写入，任一条标题不合格时已写入的行一起回滚。

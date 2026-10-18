@@ -1,6 +1,6 @@
 use crate::{DatabaseCapability, NamedConnections, SqlDialect};
 use kxed_core::{AppCtx, AppErr};
-use sea_orm::{ConnectionTrait, DatabaseConnection, DatabaseTransaction};
+use sea_orm::{DatabaseConnection, DatabaseTransaction};
 use std::future::Future;
 use std::sync::Arc;
 
@@ -94,37 +94,5 @@ impl<C: AsRef<AppCtx> + ?Sized> AppCtxDatabase for C {
         let db = self.db_of(name);
         let deadline = self.as_ref().deadline();
         async move { crate::transaction::replay(&*db?, attempts, deadline, work).await }
-    }
-}
-
-/// 收连接的入口（如 [`crate::audit::soft_delete`]）接受的句柄：连接池、事务以及它们的 `Arc`，
-/// `ctx.db()?`、`ctx.db_of(name)?` 与事务闭包里的 `txn` 都能直接传引用，不必写 `&*`。
-pub trait AsConnection {
-    type Connection: ConnectionTrait;
-
-    fn as_connection(&self) -> &Self::Connection;
-}
-
-impl AsConnection for DatabaseConnection {
-    type Connection = Self;
-
-    fn as_connection(&self) -> &Self {
-        self
-    }
-}
-
-impl AsConnection for DatabaseTransaction {
-    type Connection = Self;
-
-    fn as_connection(&self) -> &Self {
-        self
-    }
-}
-
-impl<T: AsConnection + ?Sized> AsConnection for Arc<T> {
-    type Connection = T::Connection;
-
-    fn as_connection(&self) -> &T::Connection {
-        (**self).as_connection()
     }
 }

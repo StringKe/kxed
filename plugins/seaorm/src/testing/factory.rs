@@ -1,6 +1,5 @@
-use sea_orm::{
-    ActiveModelBehavior, ActiveModelTrait, ConnectionTrait, DbErr, EntityTrait, IntoActiveModel,
-};
+use crate::AsConnection;
+use sea_orm::{ActiveModelBehavior, ActiveModelTrait, DbErr, EntityTrait, IntoActiveModel};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 type Active<F> = <<F as Factory>::Entity as EntityTrait>::ActiveModel;
@@ -97,12 +96,12 @@ impl<F: Factory> FactoryBuilder<F> {
     /// 逐条 `ActiveModel::insert`：经过 `ActiveModelBehavior`，审计实体照常盖章。`db` 可以是连接或事务。
     /// # Errors
     /// 任一条写入失败时返回错误，此前写入的行留在库里（在事务里调用时随事务处理）。
-    pub async fn create<C>(&self, db: &C) -> Result<Vec<Stored<F>>, DbErr>
+    pub async fn create(&self, db: &impl AsConnection) -> Result<Vec<Stored<F>>, DbErr>
     where
-        C: ConnectionTrait,
         Stored<F>: IntoActiveModel<Active<F>>,
         Active<F>: ActiveModelBehavior + Send,
     {
+        let db = db.as_connection();
         let mut stored = Vec::with_capacity(self.count);
         for _ in 0..self.count {
             stored.push(self.make_one().insert(db).await?);
@@ -113,12 +112,11 @@ impl<F: Factory> FactoryBuilder<F> {
     /// 写入一条并返回它，不看 [`Self::count`]。
     /// # Errors
     /// 写入失败时返回错误。
-    pub async fn create_one<C>(&self, db: &C) -> Result<Stored<F>, DbErr>
+    pub async fn create_one(&self, db: &impl AsConnection) -> Result<Stored<F>, DbErr>
     where
-        C: ConnectionTrait,
         Stored<F>: IntoActiveModel<Active<F>>,
         Active<F>: ActiveModelBehavior + Send,
     {
-        self.make_one().insert(db).await
+        self.make_one().insert(db.as_connection()).await
     }
 }

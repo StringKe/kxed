@@ -184,7 +184,7 @@ impl TaskGroup {
     }
 
     /// spawn 与 spawn_blocking 在取锁前共用的检查。
-    fn runtime_for(&self, name: &str) -> PluginResult<tokio::runtime::Handle> {
+    fn checked_runtime(&self, name: &str) -> PluginResult<tokio::runtime::Handle> {
         let handle = tokio::runtime::Handle::try_current().map_err(|error| {
             PluginError::message(format!("managed task requires a Tokio runtime: {error}"))
         })?;
@@ -228,7 +228,7 @@ impl TaskGroup {
         F: Future<Output = PluginResult> + Send + 'static,
     {
         let name = name.into();
-        let handle = self.runtime_for(&name)?;
+        let handle = self.checked_runtime(&name)?;
         let id = self.next_id.fetch_add(1, Ordering::Relaxed);
         let activation = self.activation.clone();
         let stop = self.token();

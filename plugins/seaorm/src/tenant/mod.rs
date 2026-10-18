@@ -13,6 +13,7 @@ pub use write::{delete_in, insert_in, save_in, update_checked_in, update_in, upd
 pub mod __private {
     pub use super::builders::*;
     pub use crate::found::{without_trashed, RouteBinding};
+    pub use crate::AsConnection;
     pub use kxed_core::{AppCtx, AppErr};
     pub use sea_orm;
 }

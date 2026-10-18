@@ -85,7 +85,7 @@ async fn refuse(
 /// 复查页面所属 guard 的身份，而不是升级请求的 primary 身份。
 fn identity(socket: &Ws, viewer: &Viewer) -> Option<Arc<Identity>> {
     match viewer.guard() {
-        Some(guard) => socket.identity_for(guard),
+        Some(guard) => socket.identity_of(guard),
         None => socket.identity(),
     }
 }

@@ -140,7 +140,7 @@ impl RequestContext {
         self.identities()?.primary().cloned()
     }
 
-    pub fn identity_for(&self, guard: &str) -> Option<Arc<Identity>> {
+    pub fn identity_of(&self, guard: &str) -> Option<Arc<Identity>> {
         self.identities()?.get(guard).cloned()
     }
 
@@ -158,7 +158,7 @@ impl RequestContext {
             .is_some_and(IdentitySet::is_primary_unavailable)
     }
 
-    pub fn is_identity_unavailable_for(&self, guard: &str) -> bool {
+    pub fn is_identity_unavailable_of(&self, guard: &str) -> bool {
         self.identities()
             .is_some_and(|set| set.is_unavailable(guard))
     }
@@ -232,8 +232,8 @@ mod tests {
         context.set_identity(identity.clone()).unwrap();
         assert!(clone.has_identity());
         assert!(Arc::ptr_eq(&clone.identity().unwrap(), &identity));
-        assert!(Arc::ptr_eq(&clone.identity_for("user").unwrap(), &identity));
-        assert!(clone.identity_for("admin").is_none());
+        assert!(Arc::ptr_eq(&clone.identity_of("user").unwrap(), &identity));
+        assert!(clone.identity_of("admin").is_none());
         assert_eq!(
             clone.set_identity(identity),
             Err(IdentitySetError::AlreadySet)
@@ -278,7 +278,7 @@ mod tests {
         assert!(!context.has_identity());
         assert!(context.identity().is_none());
         assert!(context.is_identity_unavailable());
-        assert!(context.is_identity_unavailable_for("admin"));
-        assert!(!context.is_identity_unavailable_for("user"));
+        assert!(context.is_identity_unavailable_of("admin"));
+        assert!(!context.is_identity_unavailable_of("user"));
     }
 }

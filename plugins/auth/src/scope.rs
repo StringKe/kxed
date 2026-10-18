@@ -111,7 +111,7 @@ pub(crate) fn access_registry(
 ) -> GuardAccessRegistry {
     let mut access = GuardAccessRegistry::new();
     for (name, inner) in sources {
-        let timeout = config.stateful_for(name.as_str()).operation_timeout;
+        let timeout = config.stateful_of(name.as_str()).operation_timeout;
         let source = match guards.get(&name) {
             Some(sessions) => SharedGuardAccess::new(ScopedAccess::new(inner, sessions.clone())),
             None => inner,

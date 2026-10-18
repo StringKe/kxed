@@ -76,7 +76,7 @@ pub(in crate::docs_check) const REMOVED: &[(&str, &str)] = &[
     ("kxed_plugin_session::async_trait", "async fn in SessionBackend"),
     ("kxed::plugins::session::async_trait", "async fn in SessionBackend"),
     ("require_identity()?", "require_identity().await?"),
-    ("require_identity_for(guard)?", "require_identity_for(guard).await?"),
+    ("require_identity_for(guard)?", "require_identity_of(guard).await?"),
     ("TaskSpec::IDENTITY", "TaskSpec::NAME"),
     ("App::check", "App::config_rule or App::uses_config"),
     ("`check(\\|config", "`config_rule(\\|config\\| ..)`"),

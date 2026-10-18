@@ -1,5 +1,6 @@
 use super::stamp::now;
 use super::DateTimeUtc;
+use crate::AsConnection;
 use kxed_core::audit::{
     actor_id_type, actor_id_zero, now_expr, timestamp_type, ActorIdKind, SqlDialect, AUDIT_COLUMNS,
     MAX_ACTOR_TYPE_BYTES,
@@ -34,11 +35,11 @@ pub fn columns(dialect: SqlDialect, kind: ActorIdKind) -> [ColumnDef; 9] {
 /// 给已有业务表补九个审计列，整体生效或整体失败。SQLite、MySQL 与 TiDB 的 ADD COLUMN 只接受常量默认值，
 /// 时刻列的默认值因此固定为迁移时刻；PostgreSQL 沿用 `columns` 的定义。
 pub async fn add_columns(
-    db: &(impl ConnectionTrait + TransactionTrait),
+    db: &impl AsConnection<Connection: TransactionTrait>,
     table: &str,
     kind: ActorIdKind,
 ) -> Result<(), DbErr> {
-    backfill(db, table, kind, now()).await
+    backfill(db.as_connection(), table, kind, now()).await
 }
 
 async fn backfill(
@@ -47,7 +48,7 @@ async fn backfill(
     kind: ActorIdKind,
     at: DateTimeUtc,
 ) -> Result<(), DbErr> {
-    let dialect = crate::dialect(db).await?;
+    let dialect = crate::dialect::detect(db).await?;
     let columns = match dialect {
         SqlDialect::Postgres => columns(dialect, kind),
         SqlDialect::MySql | SqlDialect::TiDb | SqlDialect::Sqlite => {

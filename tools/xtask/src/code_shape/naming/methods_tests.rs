@@ -68,7 +68,7 @@ fn time_limited_variants_take_a_duration_with_for_and_an_instant_with_by() {
     let source = [
         "    pub async fn drain_for(&self, timeout: Duration) -> Result<(), Error> {",
         "    pub async fn shutdown_by(&self, deadline: Instant) -> bool {",
-        "    pub fn identity_for(&self, role: &str) -> Identity {",
+        "    pub fn redirect_for(&self, role: &str) -> Uri {",
         "    pub async fn drain_with_timeout(&self, timeout: Duration) -> Result<(), Error> {",
         "    pub(crate) async fn stop_for(&self, deadline: std::time::Instant) {",
         "fn close_for(deadline: &Instant) {}",
@@ -79,6 +79,31 @@ fn time_limited_variants_take_a_duration_with_for_and_an_instant_with_by() {
             "plugins/x/src/lib.rs:4: `drain_with_timeout` is a time-limited variant; take a `Duration` as `<verb>_for(timeout)` or an `Instant` as `<verb>_by(deadline)`",
             "plugins/x/src/lib.rs:5: `stop_for` takes the deadline `deadline` first; `_for` takes a `Duration`, a deadline is `<verb>_by(deadline)`",
             "plugins/x/src/lib.rs:6: `close_for` takes the deadline `deadline` first; `_for` takes a `Duration`, a deadline is `<verb>_by(deadline)`",
+        ]
+    );
+}
+
+#[test]
+fn methods_that_select_an_instance_by_name_end_with_of() {
+    let source = [
+        "    pub fn identity_of(&self, guard: &str) -> Option<Arc<Identity>> {",
+        "    fn db_of(&self, name: &str) -> Result<Arc<DatabaseConnection>, AppErr>;",
+        "pub(crate) fn identity_for(guard: GuardName, subject: &str) -> Identity {",
+        "    pub fn limits_for(&self, field: &str) -> &FieldLimits {",
+        "    pub async fn pause_queue_for(&self, name: &str, duration: Duration) {",
+        "    pub fn identity_for(&self, guard: &str) -> Option<Arc<Identity>> {",
+        "    pub async fn grants_for(",
+        "        &self,",
+        "        guard: &str,",
+        "    ) -> Result<Grants, AppErr> {",
+        "    fn connection_for(&mut self, name: &str) -> Connection {",
+    ];
+    assert_eq!(
+        check(&source),
+        [
+            "plugins/x/src/lib.rs:6: `identity_for` selects an instance by its `guard`; a method that selects by name is `identity_of(guard)`",
+            "plugins/x/src/lib.rs:7: `grants_for` selects an instance by its `guard`; a method that selects by name is `grants_of(guard)`",
+            "plugins/x/src/lib.rs:11: `connection_for` selects an instance by its `name`; a method that selects by name is `connection_of(name)`",
         ]
     );
 }

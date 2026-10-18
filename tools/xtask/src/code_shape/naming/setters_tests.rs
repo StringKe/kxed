@@ -138,3 +138,41 @@ fn service_and_store_setters_use_with_including_fallible_ones() {
         ]
     );
 }
+
+#[test]
+fn an_impl_header_with_a_where_clause_across_lines_starts_a_new_owner() {
+    let source = [
+        "impl Select {",
+        "    pub fn with_label(mut self, label: String) -> Self {",
+        "}",
+        "impl<E: EntityTrait> SeaOrmStore<E>",
+        "where",
+        "    E::Model: Sync,",
+        "{",
+        "    pub fn label(mut self, label: String) -> Self {",
+        "}",
+        "impl<T> Searchable",
+        "    for Record<T>",
+        "where",
+        "    T: Send,",
+        "{",
+        "    pub fn label(mut self, label: String) -> Self {",
+        "    pub fn with_label(mut self, label: String) -> Self {",
+        "}",
+        "impl Tag {",
+        "    pub fn on(",
+        "        self,",
+        "        impl Fn(&ClosureCtx) -> String + Send,",
+        "    ) -> Self {",
+        "    pub fn with_on(mut self) -> Self {",
+        "}",
+    ];
+    assert_eq!(
+        check(&source),
+        [
+            "plugins/x/src/lib.rs:8: `SeaOrmStore::label` configures a plugin, service, store or options value; name it `with_label`, or register a component-declaring verb in exceptions::PLUGIN_REGISTRATIONS",
+            "plugins/x/src/lib.rs:16: `with_label` and `label` (line 15) set the same option; keep one setter, bare in fluent DSL and components, `with_` in plugins, services, options and query values",
+            "plugins/x/src/lib.rs:23: `with_on` and `on` (line 19) set the same option; keep one setter, bare in fluent DSL and components, `with_` in plugins, services, options and query values",
+        ]
+    );
+}

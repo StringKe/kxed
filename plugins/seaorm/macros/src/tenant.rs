@@ -61,8 +61,7 @@ fn shadows(tenant: &TokenStream) -> TokenStream {
     let model = result(quote!(Model));
     let active = result(quote!(ActiveModel));
     let unit = result(quote!(()));
-    let db = quote!(&C);
-    let conn = quote!(C: #p::sea_orm::ConnectionTrait);
+    let db = quote!(&impl #p::AsConnection);
     quote! {
         impl Entity {
             pub fn find(tenant: #source) -> #select {
@@ -95,22 +94,22 @@ fn shadows(tenant: &TokenStream) -> TokenStream {
         }
 
         impl ActiveModel {
-            pub async fn insert<C>(self, tenant: #source, db: #db) -> #model where #conn {
+            pub async fn insert(self, tenant: #source, db: #db) -> #model {
                 #tenant::insert_in(tenant, db, self).await
             }
-            pub async fn update<C>(self, tenant: #source, db: #db) -> #model where #conn {
+            pub async fn update(self, tenant: #source, db: #db) -> #model {
                 #tenant::update_in(tenant, db, self).await
             }
-            pub async fn save<C>(self, tenant: #source, db: #db) -> #active where #conn {
+            pub async fn save(self, tenant: #source, db: #db) -> #active {
                 #tenant::save_in(tenant, db, self).await
             }
-            pub async fn delete<C>(self, tenant: #source, db: #db) -> #unit where #conn {
+            pub async fn delete(self, tenant: #source, db: #db) -> #unit {
                 #tenant::delete_in(tenant, db, self).await
             }
         }
 
         impl Model {
-            pub async fn delete<C>(self, tenant: #source, db: #db) -> #unit where #conn {
+            pub async fn delete(self, tenant: #source, db: #db) -> #unit {
                 let model = <Model as #p::sea_orm::IntoActiveModel<ActiveModel>>::into_active_model(self);
                 #tenant::delete_in(tenant, db, model).await
             }

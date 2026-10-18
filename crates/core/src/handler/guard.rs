@@ -71,12 +71,12 @@ impl<G: Guard, S: Send + Sync> FromRequestParts<S> for Authenticated<G> {
             .with_code("invalid_guard_declaration")
             .into_response());
         }
-        match context.identity_for(G::NAME) {
+        match context.identity_of(G::NAME) {
             Some(identity) => Ok(Self {
                 identity,
                 guard: PhantomData,
             }),
-            None if context.is_identity_unavailable_for(G::NAME) => {
+            None if context.is_identity_unavailable_of(G::NAME) => {
                 Err(AppErr::authentication_unavailable().into_response())
             }
             None => Err(AppErr::unauthorized().into_response()),

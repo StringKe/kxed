@@ -1,3 +1,4 @@
+use crate::AsConnection;
 use sea_orm::{ConnectionTrait, DbBackend, DbErr, Statement};
 
 /// PostgreSQL 的 DDL 等锁上限：业务事务持有表锁时启动在这之后失败并 fail-closed，
@@ -8,10 +9,11 @@ const DDL_LOCK_TIMEOUT: &str = "5s";
 /// 返回 `true` 时结构完整，调用方跳过 DDL：PostgreSQL 的 `CREATE INDEX IF NOT EXISTS` 无事可做也先拿表锁，
 /// MySQL 的 `CREATE TABLE IF NOT EXISTS` 要等写事务的 metadata lock，都会与业务写入排队。
 pub async fn schema_current(
-    db: &impl ConnectionTrait,
+    db: &impl AsConnection,
     probes: &[impl AsRef<str>],
     indexes: &[impl AsRef<str>],
 ) -> Result<bool, DbErr> {
+    let db = db.as_connection();
     for probe in probes {
         if db.execute_unprepared(probe.as_ref()).await.is_err() {
             return Ok(false);
@@ -49,10 +51,8 @@ pub async fn schema_current(
 }
 
 /// PostgreSQL 上执行 DDL 前在同一事务里调用：先设 `lock_timeout`，再取事务级 advisory lock 串行化同时启动的进程。
-pub async fn lock_for_ddl(
-    transaction: &impl ConnectionTrait,
-    key: (i32, i32),
-) -> Result<(), DbErr> {
+pub async fn lock_for_ddl(transaction: &impl AsConnection, key: (i32, i32)) -> Result<(), DbErr> {
+    let transaction = transaction.as_connection();
     transaction
         .execute_unprepared(&format!("SET LOCAL lock_timeout = '{DDL_LOCK_TIMEOUT}'"))
         .await?;

@@ -5,6 +5,7 @@
 pub mod fuzz_entry;
 mod keyset;
 
+use crate::AsConnection;
 use kxed_core::{AppErr, Collection, CursorQuery, PageQuery};
 use sea_orm::sea_query::SeaRc;
 use sea_orm::{
@@ -39,25 +40,25 @@ use std::future::Future;
 pub trait PaginateJson<E: EntityTrait>: Sized {
     /// 页码分页：先数总数，再取 `page.offset()` 起的 `page.per_page()` 条。查询要自带 `order_by`，否则页间顺序不稳定。
     /// 超过最后一页时不查数据，`data` 为空。
-    fn paginate_json<C: ConnectionTrait>(
+    fn paginate_json(
         self,
-        db: &C,
+        db: &impl AsConnection,
         page: &PageQuery,
     ) -> impl Future<Output = Result<Collection<E::Model>, AppErr>> + Send;
 
     /// 游标分页，按 `by` 升序。`by` 是 1 到 8 列的数组，组合必须唯一且各列非空，通常是排序列加主键；查询自带的 `order_by` 被它替换。
     /// `after` 的列数或列值与 `by` 的字段类型不符时是 400 `invalid_page`。
-    fn cursor_json<C: ConnectionTrait>(
+    fn cursor_json(
         self,
-        db: &C,
+        db: &impl AsConnection,
         query: &CursorQuery,
         by: impl SortColumns<E::Column>,
     ) -> impl Future<Output = Result<Collection<E::Model>, AppErr>> + Send;
 
     /// 与 [`Self::cursor_json`] 相同，按 `by` 降序，例如最新的在前。
-    fn cursor_json_desc<C: ConnectionTrait>(
+    fn cursor_json_desc(
         self,
-        db: &C,
+        db: &impl AsConnection,
         query: &CursorQuery,
         by: impl SortColumns<E::Column>,
     ) -> impl Future<Output = Result<Collection<E::Model>, AppErr>> + Send;
@@ -89,11 +90,12 @@ where
     E: EntityTrait,
     E::Model: Sync + 'static,
 {
-    async fn paginate_json<C: ConnectionTrait>(
+    async fn paginate_json(
         self,
-        db: &C,
+        db: &impl AsConnection,
         page: &PageQuery,
     ) -> Result<Collection<E::Model>, AppErr> {
+        let db = db.as_connection();
         let total = self.clone().count(db).await?;
         let rows = if page.offset() < total {
             self.offset(page.offset())
@@ -106,22 +108,24 @@ where
         Ok(Collection::paged(rows, total, page))
     }
 
-    async fn cursor_json<C: ConnectionTrait>(
+    async fn cursor_json(
         self,
-        db: &C,
+        db: &impl AsConnection,
         query: &CursorQuery,
         by: impl SortColumns<E::Column>,
     ) -> Result<Collection<E::Model>, AppErr> {
-        keyset_page(self, db, query, by.into_columns(), false).await
+        let columns = by.into_columns();
+        keyset_page(self, db.as_connection(), query, columns, false).await
     }
 
-    async fn cursor_json_desc<C: ConnectionTrait>(
+    async fn cursor_json_desc(
         self,
-        db: &C,
+        db: &impl AsConnection,
         query: &CursorQuery,
         by: impl SortColumns<E::Column>,
     ) -> Result<Collection<E::Model>, AppErr> {
-        keyset_page(self, db, query, by.into_columns(), true).await
+        let columns = by.into_columns();
+        keyset_page(self, db.as_connection(), query, columns, true).await
     }
 }
 

@@ -137,8 +137,8 @@ impl Ws {
         self.sink.identity()
     }
 
-    pub fn identity_for(&self, guard: &str) -> Option<Arc<Identity>> {
-        self.sink.identity_for(guard)
+    pub fn identity_of(&self, guard: &str) -> Option<Arc<Identity>> {
+        self.sink.identity_of(guard)
     }
 
     /// 升级请求时 primary guard 的认证存储不可用，身份缺席不代表未登录。
@@ -147,9 +147,9 @@ impl Ws {
     }
 
     /// 升级请求时该 guard 的认证存储不可用，身份缺席不代表未登录。
-    pub fn is_identity_unavailable_for(&self, guard: &str) -> bool {
+    pub fn is_identity_unavailable_of(&self, guard: &str) -> bool {
         self.request_context()
-            .is_some_and(|context| context.is_identity_unavailable_for(guard))
+            .is_some_and(|context| context.is_identity_unavailable_of(guard))
     }
 
     /// 消息很密的连接给身份复查定一个间隔，例如 `socket.revalidate_every(Duration::from_secs(1))`：间隔内的

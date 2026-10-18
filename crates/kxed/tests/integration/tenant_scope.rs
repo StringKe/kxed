@@ -64,7 +64,7 @@ async fn store(ctx: AppCtx, Json(input): Json<NoteInput>) -> Result<String, AppE
         title: Set(input.title),
         tenant_id: Set(input.tenant_id),
     };
-    Ok(model.insert(&ctx, &*db).await?.tenant_id)
+    Ok(model.insert(&ctx, &db).await?.tenant_id)
 }
 
 async fn destroy(ctx: AppCtx, Path((_, id)): Path<(String, i64)>) -> Result<StatusCode, AppErr> {
@@ -73,7 +73,7 @@ async fn destroy(ctx: AppCtx, Path((_, id)): Path<(String, i64)>) -> Result<Stat
         id: Set(id),
         ..Default::default()
     };
-    model.delete(&ctx, &*db).await?;
+    model.delete(&ctx, &db).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

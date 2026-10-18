@@ -45,7 +45,7 @@ pub struct AuthGuardConfig {
 }
 
 impl AuthConfig {
-    pub fn stateful_for(&self, guard: &str) -> StatefulAuthConfig {
+    pub fn stateful_of(&self, guard: &str) -> StatefulAuthConfig {
         self.guards
             .get(guard)
             .and_then(|config| config.stateful)

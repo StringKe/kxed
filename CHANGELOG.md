@@ -6,6 +6,8 @@
 
 ### 破坏性变化
 
+- `kxed-plugin-seaorm` 收连接的公开入口都收 `&impl AsConnection`：分页、`#[tenant]` 与 `#[lock_version]` 生成的方法、`tenant::*_in`、`lock_version::update_checked`、`dialect`、`schema_current`、`lock_for_ddl`、`fence` 与 `testing` 的 `FactoryBuilder::create`，`ctx.db()?` 的 `Arc` 直接写 `&db`；`AsConnection` 要求 `Sync`，迁移里的 `manager.get_connection()` 也实现它，原来收 `C: ConnectionTrait` 再转给这些入口的泛型代码要改收 `&impl AsConnection`。见 [seaorm-as-connection](docs/UPGRADING.md#seaorm-as-connection)。
+- 按名字选实例的方法只用后缀 `_of`：`identity_for`、`require_identity_for`、`grants_for`、`is_identity_unavailable_for` 改名 `identity_of`、`require_identity_of`、`grants_of`、`is_identity_unavailable_of`，`AuthConfig::stateful_for` 改名 `stateful_of`，与 `db_of`、`auth_sessions_of` 同一后缀；`code-shape` 拦住按 `guard` 或 `name` 选实例的 `_for` 方法。见 [select-by-name-of](docs/UPGRADING.md#select-by-name-of)。
 - SDUI 表格列的汇总闭包变体 `summarize_using(text)` 改名 `summarize_with(text)`，与 `options_with` 同一后缀；`_using` 只留给没有同名裸操作的闭包声明，`code-shape` 拦住同一个 impl 里并存的 `x` 与 `x_using`。见 [sdui-summarize-with](docs/UPGRADING.md#sdui-summarize-with)。
 - `ResidentMetricsSnapshot::deactivate_panic` 改名 `deactivate_panic_total`，与它读的计数器 `kxed_resident_deactivate_panic_total` 同名，取值不变。见 [resident-deactivate-panic-total](docs/UPGRADING.md#resident-deactivate-panic-total)。
 - 请求语言只有一个 handler 参数与一份语言清单：I18nPlugin 的 `RequestLocale` 改名 `RequestLanguage`，Livecell 的同名参数改为再导出它，同一个类型带 `t`、`t_with`、`prefer`、`switch_cookie` 并实现 `PageLanguage`；`livecell.i18n.*` 与 `LivecellI18nConfig` 删除，`I18nPlugin` 与 `LivecellPlugin` 都读 `i18n.default_locale` 与 `i18n.supported`；`i18n.supported` 缺省改为 `["en"]`，不再用空列表表示目录里的全部语言；facade feature `livecell` 隐含 `i18n`。见 [request-language](docs/UPGRADING.md#request-language)。

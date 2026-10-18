@@ -160,6 +160,12 @@ async fn refresh_report(ctx: AppCtx) -> Result<&'static str, AppErr> {
 
 具名连接与主连接一样没有进程内状态，N 个进程各自建池，连接数按进程数相乘。
 
+## 连接句柄
+
+本 crate 收连接的公开入口都收 `&impl AsConnection`：`PaginateJson` 的三个方法、`#[tenant]` 与 `#[lock_version]` 生成的方法、`tenant::*_in`、`lock_version::update_checked`、`audit::soft_delete` 等三个批量函数与 `audit::add_columns`、`dialect`、`schema_current`、`lock_for_ddl`、`fence::FencedTable` 的 `claim` 与 `commit`，以及 `testing` 的 `FactoryBuilder::create` 与 `create_one`。`AsConnection` 由 `DatabaseConnection`、`DatabaseTransaction`、迁移里 `manager.get_connection()` 给出的连接与它们的 `Arc` 实现，`ctx.db()?`、`ctx.db_of(name)?` 返回的 `Arc` 与事务闭包里的 `txn` 直接写 `&db`、`&txn`。
+
+SeaORM 自己的 `.all`、`.one`、`.exec` 与 `ActiveModelTrait::insert` 对 `ConnectionTrait` 泛型，传 `Arc` 时写 `&*db` 取出连接。`transaction(&db, ..)`、`migrate_serialized(&db, ..)` 这类收 `&DatabaseConnection` 的函数靠自动解引用，同样写 `&db`。
+
 ## 事务与冲突重试
 
 `ctx.transaction(attempts, work)` 在 `ctx.db()` 上开一个事务执行 `work` 并提交。`work` 或提交得到 503 `database_busy` 时回滚并整段重放，最多执行 `attempts` 次，用尽时返回最后一次的错误；其余错误回滚后原样返回，不重放。具名连接写 `ctx.transaction_of("analytics", attempts, work)`，规则相同，名字没有配置时是 500 `database_connection_missing`；手里只有连接池时用自由函数 `kxed_plugin_seaorm::transaction(&db, attempts, work)`。
@@ -217,7 +223,7 @@ async fn rename(ctx: AppCtx, id: i64, version: i64, title: String) -> Result<Mod
         title: Set(title),
         lock_version: Set(version),
     };
-    change.update_checked(&*db).await
+    change.update_checked(&db).await
 }
 # fn main() {}
 ```
@@ -426,12 +432,12 @@ impl ActiveModelBehavior for ActiveModel {}
 async fn index(page: PageQuery, ctx: AppCtx) -> Result<Collection<Model>, AppErr> {
     let db = ctx.db()?;
     let notes = Entity::find().order_by_asc(Column::Id);
-    notes.paginate_json(&*db, &page).await
+    notes.paginate_json(&db, &page).await
 }
 
 async fn feed(query: CursorQuery, ctx: AppCtx) -> Result<Collection<Model>, AppErr> {
     let db = ctx.db()?;
-    Entity::find().cursor_json_desc(&*db, &query, [Column::Id]).await
+    Entity::find().cursor_json_desc(&db, &query, [Column::Id]).await
 }
 # fn main() {}
 ```
@@ -595,13 +601,13 @@ pub enum Relation {}
 | `audit::find_visible::<E>()` | 附加 `deleted_at IS NULL` 的 `Select<E>` |
 | `audit::find_deleted::<E>()` | 附加 `deleted_at IS NOT NULL` 的 `Select<E>` |
 
-`E::find()` 不过滤已删除的行，读取未删除数据使用 `find_visible`。前三个函数的 `db` 收实现 `AsConnection` 的句柄：`DatabaseConnection`、`DatabaseTransaction` 与它们的 `Arc`，所以 `&ctx.db()?`、`&ctx.db_of(name)?` 与事务闭包里的 `&txn` 都直接传入。
+`E::find()` 不过滤已删除的行，读取未删除数据使用 `find_visible`。前三个函数的 `db` 收 [`AsConnection`](#连接句柄)，`&ctx.db()?` 与事务闭包里的 `&txn` 直接传入。
 
 ### 建表与启动检查
 
 `audit::columns(dialect, kind)` 返回九列 `sea_query::ColumnDef`，`dialect` 取自 `kxed_plugin_seaorm::dialect(db).await?` 或 `ctx.db_dialect()?`：时刻列默认数据库当前 UTC 时间，id 列默认零值，类型列默认空串，deleted_* 可空。`kind` 取 `<E as Audited>::ID.actor_id_kind()`，与写入时的转换一致。bigint 与 uuid 的类型和默认值与框架内部表相同；字符串 id 在业务表固定为 `VARCHAR(255)`，与框架内部表的 `audit.actor_id_length`（默认 64）无关，两者列宽可以不同：超过 `audit.actor_id_length` 字节的 subject 能写入业务表，但写入框架内部表会被 `ActorIdMismatch` 拒绝。`Schema::create_table_from_entity` 推断的时刻与 uuid 列类型不同，审计实体建表使用 `audit::columns`。
 
-已有业务表接入审计时在 migration 里调用 `audit::add_columns(db, table, kind).await?`，`db` 是连接或事务（需实现 `TransactionTrait`）。九列在每种 backend 上都整体生效或整体失败：PostgreSQL、MySQL 与 TiDB 用一条 `ALTER TABLE`，SQLite 逐列 `ADD COLUMN` 并包在事务里（已在事务中则用 savepoint），中途冲突时表保持原样。SQLite、MySQL 与 TiDB 的 `ADD COLUMN` 只接受常量默认值，`add_columns` 在这些 backend 上把时刻列默认值写成迁移时刻（应用时钟）的字面量，存量行的 created_* 与 updated_* 因此是同一个迁移时刻、零值 id 与空串，之后绕开盖章的原始 insert 也取这个时刻。字面量与 SQLx 绑定 `DateTimeUtc` 的编码逐字一致，SQLite 上读回的值可以直接作为等值或 keyset 条件的参数。PostgreSQL 沿用 `audit::columns` 的定义。`dialect` 与 `add_columns` 在 SeaORM 的其他 backend 上返回 `DbErr::BackendNotSupported`。
+已有业务表接入审计时在 migration 里调用 `audit::add_columns(db, table, kind).await?`，`db` 收 [`AsConnection`](#连接句柄)，常用的是 `manager.get_connection()`。九列在每种 backend 上都整体生效或整体失败：PostgreSQL、MySQL 与 TiDB 用一条 `ALTER TABLE`，SQLite 逐列 `ADD COLUMN` 并包在事务里（已在事务中则用 savepoint），中途冲突时表保持原样。SQLite、MySQL 与 TiDB 的 `ADD COLUMN` 只接受常量默认值，`add_columns` 在这些 backend 上把时刻列默认值写成迁移时刻（应用时钟）的字面量，存量行的 created_* 与 updated_* 因此是同一个迁移时刻、零值 id 与空串，之后绕开盖章的原始 insert 也取这个时刻。字面量与 SQLx 绑定 `DateTimeUtc` 的编码逐字一致，SQLite 上读回的值可以直接作为等值或 keyset 条件的参数。PostgreSQL 沿用 `audit::columns` 的定义。`dialect` 与 `add_columns` 在 SeaORM 的其他 backend 上返回 `DbErr::BackendNotSupported`。
 
 `SeaOrmPlugin::start` 在连接数据库之前检查链接进二进制的全部审计实体。任一实体的 `id` 与 `audit.actor_id_type` 不同族时启动失败，错误列出表名与声明的 id 类型。
 
@@ -654,7 +660,7 @@ async fn create(ctx: AppCtx) -> Result<String, AppErr> {
         title: Set("first".to_owned()),
         ..Default::default()
     };
-    let order = draft.insert(&ctx, &*db).await?;
+    let order = draft.insert(&ctx, &db).await?;
     Ok(order.id.to_string())
 }
 
@@ -665,8 +671,8 @@ async fn rename(ctx: AppCtx, id: i64) -> Result<(), AppErr> {
         title: Set("renamed".to_owned()),
         ..Default::default()
     };
-    let order = change.update(&ctx, &*db).await?;
-    order.delete(&ctx, &*db).await
+    let order = change.update(&ctx, &db).await?;
+    order.delete(&ctx, &db).await
 }
 # fn main() {}
 ```

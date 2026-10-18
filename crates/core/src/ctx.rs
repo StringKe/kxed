@@ -52,11 +52,11 @@ pub trait AppCtxAccess {
         self.app().require_identity()
     }
 
-    fn require_identity_for(
+    fn require_identity_of(
         &self,
         guard: &str,
     ) -> impl Future<Output = Result<Arc<Identity>, AppErr>> + Send {
-        self.app().require_identity_for(guard)
+        self.app().require_identity_of(guard)
     }
 
     /// primary guard 身份的角色与权限，来源是 `AuthPlugin::with_access` 注册的 `GuardAccess`。
@@ -64,8 +64,8 @@ pub trait AppCtxAccess {
         self.app().grants()
     }
 
-    fn grants_for(&self, guard: &str) -> impl Future<Output = Result<Grants, AppErr>> + Send {
-        self.app().grants_for(guard)
+    fn grants_of(&self, guard: &str) -> impl Future<Output = Result<Grants, AppErr>> + Send {
+        self.app().grants_of(guard)
     }
 
     /// 缺少角色 403；没有身份 401。

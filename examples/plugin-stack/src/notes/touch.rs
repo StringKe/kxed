@@ -16,7 +16,7 @@ impl NormalTask for TouchNote {
     async fn run(self, ctx: &TaskCtx) -> Result<(), AppErr> {
         let db = ctx.db()?;
         let note: entity::Model = super::visible(&db, self.id).await?;
-        note.into_active_model().update_checked(&*db).await?;
+        note.into_active_model().update_checked(&db).await?;
         Ok(())
     }
 }

@@ -31,10 +31,7 @@ fn request_scoped_and_detached_contexts_share_one_app_state() {
     let scoped = AppCtx::with_request(request);
     assert!(scoped.request_context().is_some());
     assert!(Arc::ptr_eq(&scoped.identity().unwrap(), &identity));
-    assert!(Arc::ptr_eq(
-        &scoped.identity_for("user").unwrap(),
-        &identity
-    ));
+    assert!(Arc::ptr_eq(&scoped.identity_of("user").unwrap(), &identity));
     assert_eq!(scoped.identities().unwrap().len(), 1);
     assert_eq!(scoped.config::<ProbeConfig>().unwrap().limit, 7);
 
@@ -100,9 +97,9 @@ async fn require_identity_answers_the_same_rejections_as_grants() {
     assert_eq!(error, AppErr::authentication_unavailable());
     assert_eq!(error.status(), StatusCode::SERVICE_UNAVAILABLE);
     assert_eq!(error, unavailable.grants().await.unwrap_err());
-    let error = unavailable.require_identity_for("user").await.unwrap_err();
+    let error = unavailable.require_identity_of("user").await.unwrap_err();
     assert_eq!(error, AppErr::authentication_unavailable());
-    let error = unavailable.require_identity_for("admin").await.unwrap_err();
+    let error = unavailable.require_identity_of("admin").await.unwrap_err();
     assert_eq!(error, AppErr::unauthorized());
 
     let request = RequestContext::new("request", AppState::default());
@@ -112,9 +109,9 @@ async fn require_identity_answers_the_same_rejections_as_grants() {
     let signed_in = AppCtx::with_request(request);
     let required = signed_in.require_identity().await.unwrap();
     assert!(Arc::ptr_eq(&required, &identity));
-    let required = signed_in.require_identity_for("user").await.unwrap();
+    let required = signed_in.require_identity_of("user").await.unwrap();
     assert!(Arc::ptr_eq(&required, &identity));
-    let error = signed_in.require_identity_for("admin").await.unwrap_err();
+    let error = signed_in.require_identity_of("admin").await.unwrap_err();
     assert_eq!(error, AppErr::unauthorized());
 }
 

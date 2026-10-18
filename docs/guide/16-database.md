@@ -120,7 +120,7 @@ pub(crate) struct NoteInput {
 pub(crate) async fn index(ctx: AppCtx, page: PageQuery) -> Result<Collection<NoteView>, AppErr> {
     let db = ctx.db()?;
     let notes = note::Entity::find().order_by_asc(note::Column::Id);
-    Ok(notes.paginate_json(&*db, &page).await?.map(NoteView::from))
+    Ok(notes.paginate_json(&db, &page).await?.map(NoteView::from))
 }
 
 pub(crate) async fn show(Found(current): Found<note::Entity>) -> Json<NoteView> {
@@ -156,6 +156,8 @@ pub(crate) async fn destroy(ctx: AppCtx, Path(id): Path<i64>) -> Result<StatusCo
     Ok(StatusCode::NO_CONTENT)
 }
 ```
+
+kxed 自己收连接的入口（`paginate_json`、`cursor_json`、租户实体与 `#[kxed::lock_version]` 生成的方法、`audit::soft_delete` 等）收 `&impl AsConnection`，`ctx.db()?` 返回的 `Arc` 直接写 `&db`；SeaORM 自己的 `.insert`、`.update`、`.all`、`.exec` 对 `ConnectionTrait` 泛型，要写 `&*db` 取出连接。
 
 新建 `src/auth.rs`，写登录与角色来源：
 
@@ -322,16 +324,16 @@ curl --silent --output /dev/null --write-out '%{http_code}\n' -X DELETE -H "auth
 | Laravel | kxed |
 |---|---|
 | Eloquent model | `DeriveEntityModel` 实体，读写经 `ActiveModel` |
-| `Note::paginate(10)`、`cursorPaginate(10)` | 参数写 `PageQuery` 或 `CursorQuery`，`find()` 链以 `.paginate_json(&*db, &page)` 或 `.cursor_json(&*db, &query, [..])` 收尾，得到 `Collection` |
+| `Note::paginate(10)`、`cursorPaginate(10)` | 参数写 `PageQuery` 或 `CursorQuery`，`find()` 链以 `.paginate_json(&db, &page)` 或 `.cursor_json(&db, &query, [..])` 收尾，得到 `Collection` |
 | 路由模型绑定 `fn show(Note $note)` | handler 参数写 `Found(note): Found<note::Entity>`，实体上写 `impl RouteBinding for Entity {}`；`withTrashed()` 对应 `FoundWithTrashed<E>`，嵌套路由不像 `scopeBindings()` 约束父资源，要在 handler 里核对 |
 | `Note::findOrFail($id)` | `find_by_id(id).one(..)` 得到 `Option`，`None` 时返回 `AppErr::not_found()`（404 `not_found`，与 Policy 隐藏对象的响应相同） |
 | `$request->validate([...])` | 请求体类型上写 `#[garde(..)]` 规则，参数写 `Valid<Json<T>>` |
 | API Resource | `NoteView` 这类 `#[derive(Serialize)]` struct，只输出想公开的字段 |
 | `Route::prefix('admin')->middleware(..)->group(..)` | `group("/admin", \|admin\| { admin.layer(require_role("editor")) .. })` |
-| 全局 scope 加 `tenant_id`（如 `BelongsToTenant` trait） | 实体写 `#[kxed::tenant]`（租户列缺省 `tenant_id`），读 `Entity::find(&ctx)?`，写 `model.insert(&ctx, &*db)`、`update`、`delete`；漏写租户编译不过 |
+| 全局 scope 加 `tenant_id`（如 `BelongsToTenant` trait） | 实体写 `#[kxed::tenant]`（租户列缺省 `tenant_id`），读 `Entity::find(&ctx)?`，写 `model.insert(&ctx, &db)`、`update`、`delete`；漏写租户编译不过 |
 | `DB::transaction(fn, 3)` | `ctx.transaction(3, \|txn\| async move { .. })`，冲突时整段重放 |
 | `DB::connection('analytics')` | `ctx.db_of("analytics")?` |
-| 乐观锁（版本列，并发编辑不互相覆盖） | 实体写 `#[kxed::lock_version]`，更新用 `model.update_checked(&*db)`，租户实体是 `model.update_checked(&ctx, &*db)`，版本不符返回 409 `database_version_conflict`；这三行见 [事务、第二个数据库与乐观锁](#事务第二个数据库与乐观锁) |
+| 乐观锁（版本列，并发编辑不互相覆盖） | 实体写 `#[kxed::lock_version]`，更新用 `model.update_checked(&db)`，租户实体是 `model.update_checked(&ctx, &db)`，版本不符返回 409 `database_version_conflict`；这三行见 [事务、第二个数据库与乐观锁](#事务第二个数据库与乐观锁) |
 
 ## 实体与迁移
 
@@ -349,7 +351,7 @@ handler 用 `ctx.db()?` 取连接，SeaORM 返回的 `DbErr` 直接用 `?` 转�
 - `destroy` 按受影响的行数判断这一行是否存在，删第二次得到 404。
 - `index` 的参数 `PageQuery` 读 `?page=&per_page=`，`per_page` 缺省 15、上限 100，越界是 400 `invalid_page`；`paginate_json` 先数同一条件下的总数，再取本页，返回 `{data, meta, links}` 的 `Collection`，`map` 把实体转成 `NoteView`。查询要自带 `order_by`。
 
-响应体用 `NoteView`，不直接序列化实体：表里加了内部字段时，接口不会跟着多输出一列。大表翻到很深的页时 `OFFSET` 变慢，把参数换成 `CursorQuery`，收尾换成 `.cursor_json_desc(&*db, &query, [note::Column::Id])`：它按给出的列做 keyset 分页，列的组合要唯一，通常是排序列加主键，见 [SeaORM plugin 的分页](../../plugins/seaorm/README.md#分页)。
+响应体用 `NoteView`，不直接序列化实体：表里加了内部字段时，接口不会跟着多输出一列。大表翻到很深的页时 `OFFSET` 变慢，把参数换成 `CursorQuery`，收尾换成 `.cursor_json_desc(&db, &query, [note::Column::Id])`：它按给出的列做 keyset 分页，列的组合要唯一，通常是排序列加主键，见 [SeaORM plugin 的分页](../../plugins/seaorm/README.md#分页)。
 
 ## 请求体校验
 
@@ -365,7 +367,7 @@ handler 用 `ctx.db()?` 取连接，SeaORM 返回的 `DbErr` 直接用 `?` 转�
 
 ## 按租户隔离数据
 
-多个租户共用 `notes` 表时，在实体上写 `#[kxed::tenant]`（取 `tenant_id` 列）。这个实体的查询和写入从此都先传租户：`note::Entity::find(&ctx)?`、`note::Entity::find_by_id(&ctx, id)?`、`model.insert(&ctx, &*db)`、`model.update(&ctx, &*db)`、`model.delete(&ctx, &*db)`，忘了传就编译不过。租户取登录身份的 `Identity::tenant()`，请求体里的 `tenant_id` 会被覆盖；别的租户的行查不到，改和删都是 404。
+多个租户共用 `notes` 表时，在实体上写 `#[kxed::tenant]`（取 `tenant_id` 列）。这个实体的查询和写入从此都先传租户：`note::Entity::find(&ctx)?`、`note::Entity::find_by_id(&ctx, id)?`、`model.insert(&ctx, &db)`、`model.update(&ctx, &db)`、`model.delete(&ctx, &db)`，忘了传就编译不过。租户取登录身份的 `Identity::tenant()`，请求体里的 `tenant_id` 会被覆盖；别的租户的行查不到，改和删都是 404。
 
 路径形如 `/tenants/{tenant}/notes` 的路由组再加 `tenant_route("tenant")`，路径里的租户与身份不符时 403 `tenant_mismatch`。不带租户条件的写法清单与 Task 里的用法见 [SeaORM plugin](../../plugins/seaorm/README.md#多租户作用域)。
 
@@ -375,7 +377,7 @@ handler 用 `ctx.db()?` 取连接，SeaORM 返回的 `DbErr` 直接用 `?` 转�
 
 报表库这类第二个数据库写在 `database.connections.<name>` 下，handler 用 `ctx.db_of("analytics")?` 取连接池，名字没配置时是 500 `database_connection_missing`。在它上面开重放事务写 `ctx.transaction_of("analytics", 3, work)`，与缺省连接的 `ctx.transaction(3, work)` 同形，见 [具名连接](../../plugins/seaorm/README.md#具名连接)。
 
-并发编辑同一条记录时，实体加 `#[kxed::lock_version]` 与 `lock_version: i64` 列，表单带上读出的版本，提交时用宏生成的 `model.update_checked(&*db)`：版本不符返回 409 `database_version_conflict`，不写入，客户端重新读取后再提交。实体同时写了 `#[kxed::tenant]` 时这个方法是 `model.update_checked(&ctx, &*db)`，与 `insert`、`update` 一样漏传租户编译不过，别的租户的行同样得到 409。规则见 [乐观锁](../../plugins/seaorm/README.md#乐观锁)，这一节的三种写法连同测试在 [plugin-stack 示例](../../examples/plugin-stack/README.md#审计业务表) 里可以直接运行。
+并发编辑同一条记录时，实体加 `#[kxed::lock_version]` 与 `lock_version: i64` 列，表单带上读出的版本，提交时用宏生成的 `model.update_checked(&db)`：版本不符返回 409 `database_version_conflict`，不写入，客户端重新读取后再提交。实体同时写了 `#[kxed::tenant]` 时这个方法是 `model.update_checked(&ctx, &db)`，与 `insert`、`update` 一样漏传租户编译不过，别的租户的行同样得到 409。规则见 [乐观锁](../../plugins/seaorm/README.md#乐观锁)，这一节的三种写法连同测试在 [plugin-stack 示例](../../examples/plugin-stack/README.md#审计业务表) 里可以直接运行。
 
 plugin-stack 示例直接依赖各个 plugin crate，写的是 `#[kxed_plugin_seaorm::lock_version]` 与 `kxed_plugin_seaorm::AppCtxDatabase`；只依赖 facade 的应用对应写 `#[kxed::lock_version]` 与 `kxed::plugins::seaorm::AppCtxDatabase`，两者是同一个实现。
 

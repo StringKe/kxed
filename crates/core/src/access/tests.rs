@@ -89,7 +89,7 @@ async fn request_checks_use_the_source_of_the_identity_guard() {
     assert_eq!(status(ctx.require_permission("user.delete").await), None);
     let forbidden = ctx.require_permission("billing.view").await;
     assert_eq!(status(forbidden), Some(StatusCode::FORBIDDEN));
-    let missing = ctx.grants_for("user").await.err().unwrap();
+    let missing = ctx.grants_of("user").await.err().unwrap();
     assert_eq!(missing.status(), StatusCode::UNAUTHORIZED);
 
     let context = RequestContext::new("request", state.clone());
@@ -121,9 +121,9 @@ async fn unavailable_identity_answers_503_instead_of_unauthorized() {
     assert_eq!(role.status(), StatusCode::SERVICE_UNAVAILABLE);
     let permission = ctx.require_permission("user.add").await.unwrap_err();
     assert_eq!(permission.status(), StatusCode::SERVICE_UNAVAILABLE);
-    let admin = ctx.grants_for("admin").await.unwrap_err();
+    let admin = ctx.grants_of("admin").await.unwrap_err();
     assert_eq!(admin.status(), StatusCode::SERVICE_UNAVAILABLE);
-    let user = ctx.grants_for("user").await.unwrap_err();
+    let user = ctx.grants_of("user").await.unwrap_err();
     assert_eq!(user.status(), StatusCode::UNAUTHORIZED);
 }
 

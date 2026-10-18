@@ -17,22 +17,24 @@ const WITH_ONLY: &[&str] = &["Plugin", "Options", "Service", "Store"];
 const RETURNS: &[&str] = &["-> Self", "Result<Self"];
 /// 签名跨行时最多看这么多行找返回类型。
 const SIGNATURE_LINES: usize = 6;
+/// 带 `where` 的 impl 头跨行时最多看这么多行找 `{`。
+const IMPL_LINES: usize = 12;
 
 pub(super) fn failures(name: &str, lines: &[&str]) -> Vec<String> {
     let mut failures = Vec::new();
     let mut setters: BTreeMap<&str, usize> = BTreeMap::new();
-    let mut owner: Option<&str> = None;
+    let mut owner: Option<String> = None;
     for (index, line) in production(lines) {
         let trimmed = line.trim_start();
-        if trimmed.starts_with("impl") && trimmed.trim_end().ends_with('{') {
+        if let Some(header) = impl_header(&lines[index..], trimmed) {
             setters.clear();
-            owner = impl_owner(trimmed);
+            owner = impl_owner(&header).map(str::to_owned);
             continue;
         }
         let Some(setter) = setter(lines, index, trimmed) else {
             continue;
         };
-        if let Some(owner) = owner.filter(|owner| is_with_only(owner, setter)) {
+        if let Some(owner) = owner.as_deref().filter(|owner| is_with_only(owner, setter)) {
             failures.push(format!("{name}:{}: `{owner}::{setter}` configures a plugin, service, store or options value; name it `with_{setter}`, or register a component-declaring verb in exceptions::PLUGIN_REGISTRATIONS", index + 1));
         }
         let other = match setter.strip_prefix(PREFIX) {
@@ -58,6 +60,26 @@ fn is_with_only(owner: &str, setter: &str) -> bool {
         && !setter.starts_with(PREFIX)
         && !setter.starts_with(NEGATED)
         && !PLUGIN_REGISTRATIONS.contains(&setter)
+}
+
+/// 从 `impl` 行到 `{` 之前的 impl 头，`where` 子句可以跨行；以 `,` 结尾的 `impl Fn(..)` 是参数，不是 impl 头。
+fn impl_header(following: &[&str], trimmed: &str) -> Option<String> {
+    let opens = trimmed.starts_with("impl<") || trimmed.starts_with("impl ");
+    let line_end = trimmed.trim_end();
+    if !opens || line_end.ends_with(',') || line_end.ends_with(';') {
+        return None;
+    }
+    let mut header = String::new();
+    for line in following.iter().take(IMPL_LINES) {
+        let line = line.trim();
+        if let Some((before, _)) = line.split_once('{') {
+            header.push_str(before);
+            return Some(header);
+        }
+        header.push_str(line);
+        header.push(' ');
+    }
+    None
 }
 
 /// inherent impl 的类型名；`impl Trait for Type` 返回 None。

@@ -168,8 +168,8 @@ impl AppCtx {
         self.request.as_ref()?.identity()
     }
 
-    pub fn identity_for(&self, guard: &str) -> Option<Arc<Identity>> {
-        self.request.as_ref()?.identity_for(guard)
+    pub fn identity_of(&self, guard: &str) -> Option<Arc<Identity>> {
+        self.request.as_ref()?.identity_of(guard)
     }
 
     pub fn identities(&self) -> Option<&IdentitySet> {
@@ -183,10 +183,10 @@ impl AppCtx {
         self.current(self.unexpired(identity)?).await
     }
 
-    pub async fn require_identity_for(&self, guard: &str) -> Result<Arc<Identity>, AppErr> {
+    pub async fn require_identity_of(&self, guard: &str) -> Result<Arc<Identity>, AppErr> {
         let identity = required(
-            self.identity_for(guard),
-            self.is_identity_unavailable_for(guard),
+            self.identity_of(guard),
+            self.is_identity_unavailable_of(guard),
         )?;
         self.current(self.unexpired(identity)?).await
     }
@@ -206,19 +206,19 @@ impl AppCtx {
             .is_some_and(RequestContext::is_identity_unavailable)
     }
 
-    pub fn is_identity_unavailable_for(&self, guard: &str) -> bool {
+    pub fn is_identity_unavailable_of(&self, guard: &str) -> bool {
         self.request
             .as_ref()
-            .is_some_and(|request| request.is_identity_unavailable_for(guard))
+            .is_some_and(|request| request.is_identity_unavailable_of(guard))
     }
 
     /// primary guard 身份的角色与权限；没有身份时返回 401，认证存储不可用导致身份缺席时返回 503。
     pub async fn grants(&self) -> Result<Grants, AppErr> {
-        self.grants_of(self.require_identity().await?).await
+        self.identity_grants(self.require_identity().await?).await
     }
 
-    pub async fn grants_for(&self, guard: &str) -> Result<Grants, AppErr> {
-        self.grants_of(self.require_identity_for(guard).await?)
+    pub async fn grants_of(&self, guard: &str) -> Result<Grants, AppErr> {
+        self.identity_grants(self.require_identity_of(guard).await?)
             .await
     }
 
@@ -261,7 +261,7 @@ impl AppCtx {
     }
 
     /// 定了复查间隔的连接在间隔内复用上次读到的结果，不再调用来源。
-    async fn grants_of(&self, identity: Arc<Identity>) -> Result<Grants, AppErr> {
+    async fn identity_grants(&self, identity: Arc<Identity>) -> Result<Grants, AppErr> {
         let checks = self.connection.as_deref();
         let guard = identity.guard().as_str();
         if let Some(known) = checks.and_then(|checks| checks.grants(guard, Instant::now())) {

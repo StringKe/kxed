@@ -43,8 +43,8 @@ pub trait ConnectionSink: Send + Sync + 'static {
         self.request_context()?.identity()
     }
 
-    fn identity_for(&self, guard: &str) -> Option<Arc<Identity>> {
-        self.request_context()?.identity_for(guard)
+    fn identity_of(&self, guard: &str) -> Option<Arc<Identity>> {
+        self.request_context()?.identity_of(guard)
     }
 }
 

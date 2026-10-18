@@ -1,27 +1,28 @@
 use super::{tenant_value, TenantScoped};
 use crate::lock_version::LockVersion;
+use crate::AsConnection;
 use kxed_core::{AppErr, TenantSource};
 use sea_orm::{
-    ActiveModelBehavior, ActiveModelTrait, ColumnTrait, ConnectionTrait, DbErr, EntityName,
-    EntityTrait, IdenStatic, IntoActiveModel, Iterable, ModelTrait, PrimaryKeyToColumn,
-    QueryFilter, QueryTrait, UpdateMany, Value,
+    ActiveModelBehavior, ActiveModelTrait, ColumnTrait, DbErr, EntityName, EntityTrait, IdenStatic,
+    IntoActiveModel, Iterable, ModelTrait, PrimaryKeyToColumn, QueryFilter, QueryTrait, UpdateMany,
+    Value,
 };
 
 type ModelOf<A> = <<A as ActiveModelTrait>::Entity as EntityTrait>::Model;
 
 /// 新建一行并把租户列写成当前租户，调用方给租户列的赋值被覆盖。
 /// 租户在 `before_save` 之后盖章，应用自己的 hook 改不了它；`ActiveModelBehavior` 的其余行为与 `ActiveModel::insert` 相同。
-pub async fn insert_in<A, C>(
+pub async fn insert_in<A>(
     tenant: &impl TenantSource,
-    db: &C,
+    db: &impl AsConnection,
     model: A,
 ) -> Result<ModelOf<A>, AppErr>
 where
     A: ActiveModelTrait + ActiveModelBehavior + Send,
     A::Entity: TenantScoped,
     ModelOf<A>: IntoActiveModel<A>,
-    C: ConnectionTrait,
 {
+    let db = db.as_connection();
     let value = tenant_value::<A::Entity>(tenant)?;
     let mut model = ActiveModelBehavior::before_save(model, db, true).await?;
     model.try_set(<A::Entity as TenantScoped>::TENANT, value.clone())?;
@@ -34,17 +35,17 @@ where
 
 /// 按主键更新当前租户的一行：语句的 WHERE 带租户条件，SET 把租户列写回当前租户，所以行不会被移到别的租户。
 /// 主键不在当前租户内与主键不存在是同一个结果：404 `not_found`。
-pub async fn update_in<A, C>(
+pub async fn update_in<A>(
     tenant: &impl TenantSource,
-    db: &C,
+    db: &impl AsConnection,
     model: A,
 ) -> Result<ModelOf<A>, AppErr>
 where
     A: ActiveModelTrait + ActiveModelBehavior + Send,
     A::Entity: TenantScoped,
     ModelOf<A>: IntoActiveModel<A>,
-    C: ConnectionTrait,
 {
+    let db = db.as_connection();
     let column = <A::Entity as TenantScoped>::TENANT;
     let value = tenant_value::<A::Entity>(tenant)?;
     let mut model = ActiveModelBehavior::before_save(model, db, false).await?;
@@ -59,12 +60,15 @@ where
 }
 
 /// 主键有未赋值的列时按 [`insert_in`] 新建，否则按 [`update_in`] 更新，返回写入后的 `ActiveModel`，与 `ActiveModel::save` 的判定相同。
-pub async fn save_in<A, C>(tenant: &impl TenantSource, db: &C, model: A) -> Result<A, AppErr>
+pub async fn save_in<A>(
+    tenant: &impl TenantSource,
+    db: &impl AsConnection,
+    model: A,
+) -> Result<A, AppErr>
 where
     A: ActiveModelTrait + ActiveModelBehavior + Send,
     A::Entity: TenantScoped,
     ModelOf<A>: IntoActiveModel<A>,
-    C: ConnectionTrait,
 {
     let mut keys = <<A::Entity as EntityTrait>::PrimaryKey as Iterable>::iter();
     let saved = if keys.any(|key| model.is_not_set(key.into_column())) {
@@ -77,31 +81,35 @@ where
 
 /// [`crate::lock_version::update_checked`] 的租户版本：WHERE 同时带租户与版本条件，SET 把租户列写回当前租户。
 /// 行不在当前租户内与版本冲突是同一个结果：409 `database_version_conflict`。`#[tenant]` 加 `#[lock_version]` 实体的 `model.update_checked(&ctx, db)` 就是它。
-pub async fn update_checked_in<A, C>(
+pub async fn update_checked_in<A>(
     tenant: &impl TenantSource,
-    db: &C,
+    db: &impl AsConnection,
     model: A,
 ) -> Result<ModelOf<A>, AppErr>
 where
     A: ActiveModelTrait + ActiveModelBehavior + Send,
     A::Entity: TenantScoped + LockVersion,
     ModelOf<A>: IntoActiveModel<A>,
-    C: ConnectionTrait,
 {
     let column = <A::Entity as TenantScoped>::TENANT;
     let value = tenant_value::<A::Entity>(tenant)?;
-    let updated = crate::lock_version::checked(db, model, Some((column, value.clone()))).await?;
+    let pinned = Some((column, value.clone()));
+    let updated = crate::lock_version::checked(db.as_connection(), model, pinned).await?;
     verified::<A::Entity>(updated, &value)
 }
 
 /// 按主键物理删除当前租户的一行，不在当前租户内时 404 `not_found`。
 /// `#[audit]` 实体的 `before_delete` 拒绝物理删除，软删除写 `audit::soft_delete(db, Entity::tenant_condition(&ctx)?.add(..))`。
-pub async fn delete_in<A, C>(tenant: &impl TenantSource, db: &C, model: A) -> Result<(), AppErr>
+pub async fn delete_in<A>(
+    tenant: &impl TenantSource,
+    db: &impl AsConnection,
+    model: A,
+) -> Result<(), AppErr>
 where
     A: ActiveModelTrait + ActiveModelBehavior + Send,
     A::Entity: TenantScoped,
-    C: ConnectionTrait,
 {
+    let db = db.as_connection();
     let column = <A::Entity as TenantScoped>::TENANT;
     let value = tenant_value::<A::Entity>(tenant)?;
     let model = ActiveModelBehavior::before_delete(model, db).await?;

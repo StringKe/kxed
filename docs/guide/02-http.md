@@ -262,15 +262,15 @@ App::new().routes(|router| {
 | `app()` | `&AppCtx` | 业务辅助函数统一收 `&AppCtx`，调用处写 `ctx.app()` |
 | `http_drain_signal()` | `Result<Arc<HttpDrainSignal>, AppErr>` | HTTP 进入 drain 的信号：SSE、long-poll 这类自定义长响应 select `draining()` 后主动结束，见 [SPEC 的 Server-Sent Events](../SPEC.md#server-sent-events-与长响应) |
 | `client_ip()` | `Option<IpAddr>` | 发起请求的客户端地址，部署在反向代理之后时按 `security.trusted_proxy.*` 还原；HTTP handler 与 WebSocket 连接的 `AppCtx` 上有值（WebSocket 取握手请求的地址），业务 TCP 与 UDP、Task、Resident 的上下文里是 `None`；handler 参数写 `ClientIp`（prelude 已引入）直接得到地址，不要自己读 `X-Forwarded-For`，见 [TLS 与 gRPC 的客户端 IP](15-tls-grpc.md#客户端-ip) |
-| `require_identity().await` / `require_identity_for(guard).await` | `Result<Arc<Identity>, AppErr>` | 必须已登录：没有身份 401，认证存储暂时不可用 503 |
-| `grants().await` / `grants_for(guard).await` | `Result<Grants, AppErr>` | 当前身份的角色与权限，失败时与 `require_identity` 同一判定 |
+| `require_identity().await` / `require_identity_of(guard).await` | `Result<Arc<Identity>, AppErr>` | 必须已登录：没有身份 401，认证存储暂时不可用 503 |
+| `grants().await` / `grants_of(guard).await` | `Result<Grants, AppErr>` | 当前身份的角色与权限，失败时与 `require_identity` 同一判定 |
 | `require_role(role).await` / `require_permission(permission).await` | `Result<(), AppErr>` | 缺少角色或权限 403 `forbidden`，没有身份 401 |
 | `authorize(action, &resource).await` / `can(action, &resource).await` | `Result<(), AppErr>` / `Result<bool, AppErr>` | 按 `App::policy` 登记的 Policy 判定这个对象，见 [对象级授权](13-auth.md#对象级授权) |
 | `crypto()` / `signer()` | `Result<Crypto, AppErr>` / `Result<Signer, AppErr>` | 用 `app.key` 加解密、签发签名 URL 与 token，见 [加密与签名](18-signing-webhooks.md#加密与签名) |
 | `push(uid, event).await` / `broadcast(topic, event).await` / `disconnect_user(uid, reason)` | 见 [WebSocket](03-websocket.md#推送与广播) | 推送给用户、广播给 topic、关闭用户在全集群的连接；`submit`、`emit`、`resident` 见第 4、6、7 篇 |
 | plugin 提供的方法 | 各 plugin 的句柄 | 开对应 feature 并注册 plugin 后可用，没注册时 500 `state_not_registered`：`db()`、`db_of(name)`、`db_dialect()`、`db_connections()`、`transaction(attempts, work)` 与 `transaction_of(name, attempts, work)`（[关系数据库](16-database.md)）、`cache()` 与 `cache_scope()`、`object_store()`、`rate_limiter()`、`render_template(..)`、`i18n()`（见 [HTTP 扩展](14-http-extras.md) 各节）、`session_scope()` 与 `session_reader()`（[Session README](../../plugins/session/README.md)）、`redis()`（[Redis README](../../plugins/redis/README.md)）、`http()`（[JSON API](19-api.md)）、`search()`（[Search](12-search.md)）、`notify(&to, n)` 与 `notifications(&to)`（[通知](17-notifications.md)）、`auth_sessions()`、`auth_sessions_of(guard)`、`default_guard()`（读 `auth.default_guard`，Task 与订阅这类没有请求身份的代码按账户 id 拼收件人时用，见 [通知](17-notifications.md#写代码)）、`password_verifier()`、`two_factor_login()`、`two_factor_login_of(guard)`、`totp_setup(accounts)`、`totp_setup_of(guard, accounts)`、`recent_auth()`、`accounts()` 与 `authorization()`（[认证](13-auth.md)、[JSON API 的用户账户](19-api.md#用户账户与登录)）、`livecell()`、`fly_accounts()`、`fly_two_factor()` 与 `livecell_uploads()`（[Livecell](../LIVECELL.md)、[Fly](../FLY.md)）、`residents()`（[Resident](06-residents.md)，放置观察见 [RESIDENT](../RESIDENT.md)） |
 
-`identity()`、`identity_for(guard)` 与 `request_context()` 只在带请求的上下文上有意义，即 `AppCtx` 与 `Ws`。Task 与 Resident 不继承 HTTP 身份，上面的身份与权限方法在这些上下文上返回 401，全部上下文的对照见 [SPEC 第 5.1 节](../SPEC.md#51-http)。
+`identity()`、`identity_of(guard)` 与 `request_context()` 只在带请求的上下文上有意义，即 `AppCtx` 与 `Ws`。Task 与 Resident 不继承 HTTP 身份，上面的身份与权限方法在这些上下文上返回 401，全部上下文的对照见 [SPEC 第 5.1 节](../SPEC.md#51-http)。
 
 身份与权限方法在任何上下文都是 async，写 `.await?`。HTTP 请求上 `require_identity` 直接返回准入时认证的身份，不访问认证存储，`grants` 与 `require_*` 对 token 身份每次读一次认证记录以取作用域，不再调用账户 validator；WebSocket 连接上的身份与权限方法会复查认证记录，登出或撤销后返回 401，见 [认证合同的撤销与活动](../AUTH.md#撤销与活动)。收 `&AppCtx` 的业务辅助函数在两种上下文里得到同样的判定：
 

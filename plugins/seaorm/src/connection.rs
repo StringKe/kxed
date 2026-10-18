@@ -1,0 +1,42 @@
+use sea_orm::{ConnectionTrait, DatabaseConnection, DatabaseExecutor, DatabaseTransaction};
+use std::sync::Arc;
+
+/// 本 crate 收连接的入口接受的句柄：连接池、事务、迁移里 `manager.get_connection()` 给出的连接，以及它们的 `Arc`；
+/// `ctx.db()?`、`ctx.db_of(name)?` 与事务闭包里的 `txn` 直接传引用，不必写 `&*`。孤儿规则不允许对全部 `ConnectionTrait` 实现。
+pub trait AsConnection: Sync {
+    type Connection: ConnectionTrait;
+
+    fn as_connection(&self) -> &Self::Connection;
+}
+
+impl AsConnection for DatabaseConnection {
+    type Connection = Self;
+
+    fn as_connection(&self) -> &Self {
+        self
+    }
+}
+
+impl AsConnection for DatabaseTransaction {
+    type Connection = Self;
+
+    fn as_connection(&self) -> &Self {
+        self
+    }
+}
+
+impl AsConnection for DatabaseExecutor<'_> {
+    type Connection = Self;
+
+    fn as_connection(&self) -> &Self {
+        self
+    }
+}
+
+impl<T: AsConnection + Send + ?Sized> AsConnection for Arc<T> {
+    type Connection = T::Connection;
+
+    fn as_connection(&self) -> &T::Connection {
+        (**self).as_connection()
+    }
+}

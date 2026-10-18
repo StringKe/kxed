@@ -66,7 +66,7 @@ let plugin = AuthPlugin::new()
 
 认证层并发认证 cookie session 上登录的每个 guard，耗时取最慢的一个而不随 guard 数累加。某个 guard 的存储或 validator 返回 `Unavailable` 或 `Capacity` 时：请求路径要求身份（`auth.required_paths` 或 `default_policy = "required"`）则整条请求返回 503，因为 handler 会看到全部 guard 的身份，缺一个就不能按完整身份裁决；匿名路径不依赖 cookie 身份，该 guard 的身份缺席，其余 guard 照常认证，请求继续执行。
 
-缺席的 guard 记入 `IdentitySet` 的不可用标记（`RequestContext::is_identity_unavailable_for(guard)`，升级后的 WebSocket 连接沿用同一份标记），公开路径与不读身份的 handler 不受影响；读身份的一方把「身份缺席且被标记」当作暂时故障而不是未登录：authz 的非 public 路径、`Authenticated<G>`、`AppCtx` 的 `require_identity`、`require_identity_for`、`grants`、`grants_for` 与 `require_*` 返回带 `Retry-After: 1` 的 503，Livecell 的命令、首屏与上传同样回 503，WebSocket 首帧按断线处理，浏览器退避重试，不会把已登录用户当成匿名整页重载。显式携带的 bearer 凭据认证失败时仍返回 503。故障 guard 的 `store_timeout` 仍计入它自己的 `kxed_auth_store_timeout_total{guard,source="request"}`。
+缺席的 guard 记入 `IdentitySet` 的不可用标记（`RequestContext::is_identity_unavailable_of(guard)`，升级后的 WebSocket 连接沿用同一份标记），公开路径与不读身份的 handler 不受影响；读身份的一方把「身份缺席且被标记」当作暂时故障而不是未登录：authz 的非 public 路径、`Authenticated<G>`、`AppCtx` 的 `require_identity`、`require_identity_of`、`grants`、`grants_of` 与 `require_*` 返回带 `Retry-After: 1` 的 503，Livecell 的命令、首屏与上传同样回 503，WebSocket 首帧按断线处理，浏览器退避重试，不会把已登录用户当成匿名整页重载。显式携带的 bearer 凭据认证失败时仍返回 503。故障 guard 的 `store_timeout` 仍计入它自己的 `kxed_auth_store_timeout_total{guard,source="request"}`。
 
 ### 身份合同
 
@@ -90,7 +90,7 @@ let plugin = AuthPlugin::new()
 
 `RequestContext::identity()` 与 `AppCtx::identity()` 返回 primary guard 的身份。`auth.guard_paths` 按最长路径前缀选择 primary guard，前缀只在路径段边界匹配，未匹配时使用 `auth.default_guard`。`AuthGuards::guard_for_path(path)` 接收原始请求路径，先做同样的 `canonical_path` 解码再给出同一结果，无法唯一解码时返回 `None`，供不经过 HTTP router 的路径（如 Livecell 站内导航，此时拒绝导航）使用。
 
-`identity_for(guard)` 读取指定 guard 的身份，`identities()` 返回全部身份。必须已登录的 handler 用 `ctx.require_identity().await?` 取 primary guard 的身份，`require_identity_for(guard).await?` 取指定 guard 的身份，判定与下面的提取器相同；WebSocket 连接上同一方法每次调用按认证记录复查升级请求的身份，见下文角色与权限一节。handler 用 `Authenticated<G>` 提取器要求 guard `G::NAME` 已登录，缺少时返回 401 `unauthorized`（带 `WWW-Authenticate: Bearer realm="kxed"`），该 guard 被标为认证存储不可用时返回带 `Retry-After: 1` 的 503 `authentication_unavailable`；响应与 `AppCtx` 的检查是同一个 `AppErr`，code 表见 [SPEC 第 5 节](SPEC.md#51-http)。`auth.required_paths` 与 `default_policy = "required"` 检查 primary guard 的身份。
+`identity_of(guard)` 读取指定 guard 的身份，`identities()` 返回全部身份。必须已登录的 handler 用 `ctx.require_identity().await?` 取 primary guard 的身份，`require_identity_of(guard).await?` 取指定 guard 的身份，判定与下面的提取器相同；WebSocket 连接上同一方法每次调用按认证记录复查升级请求的身份，见下文角色与权限一节。handler 用 `Authenticated<G>` 提取器要求 guard `G::NAME` 已登录，缺少时返回 401 `unauthorized`（带 `WWW-Authenticate: Bearer realm="kxed"`），该 guard 被标为认证存储不可用时返回带 `Retry-After: 1` 的 503 `authentication_unavailable`；响应与 `AppCtx` 的检查是同一个 `AppErr`，code 表见 [SPEC 第 5 节](SPEC.md#51-http)。`auth.required_paths` 与 `default_policy = "required"` 检查 primary guard 的身份。
 
 三类路径规则都按 `kxed_core::canonical_path` percent-decode 后的路径匹配，与 axum 路由参数看到的值一致，因此配置写解码后的形式。auth 与 authz 的全部路径规则（`auth.anonymous_paths`、`auth.required_paths`、`auth.guard_paths`、`authorization.public_paths`、`authorization.protected_paths` 与 policy `object`）都由 `kxed_core::is_path_rule` 校验，不成立时启动失败：以 `/` 开头，除 `/` 本身外不以 `/` 结尾，最多 `kxed_core::MAX_PATH_RULE_BYTES`（512）bytes，不含 `?`、`#`、控制字符与 `%XX` 转义，没有空段、`.` 或 `..` 段。
 
@@ -122,7 +122,7 @@ impl GuardAccess for AdminAccess {
 
 只有角色或只有权限时写 `Grants::roles_only(roles)` 或 `Grants::permissions_only(permissions)`，校验与 `Grants::new` 相同。
 
-handler 在任何上下文上检查 primary guard 的身份：`AppCtx`、WebSocket 的 `Ws`、`TaskCtx` 与 `ResidentCtx` 都经 prelude 引入的 `AppCtxAccess` 提供同一组 async 方法 `require_identity`、`require_identity_for`、`grants`、`grants_for`、`require_role` 与 `require_permission`，没有请求的上下文按没有身份处理。HTTP 请求上它们直接用准入时认证的身份。
+handler 在任何上下文上检查 primary guard 的身份：`AppCtx`、WebSocket 的 `Ws`、`TaskCtx` 与 `ResidentCtx` 都经 prelude 引入的 `AppCtxAccess` 提供同一组 async 方法 `require_identity`、`require_identity_of`、`grants`、`grants_of`、`require_role` 与 `require_permission`，没有请求的上下文按没有身份处理。HTTP 请求上它们直接用准入时认证的身份。
 
 `Ws` 的上下文由 host 以 `AppCtx::on_connection` 构造，缺省每次检查先复查升级请求的身份，`Ws::revalidate_every` 设了间隔后间隔内不复查：本地到期时刻已过返回 401，带认证记录的身份经 `AuthPlugin` 发布的 `IdentityRevalidation` 以 `Initiator::Client` 调用 `record_activity`，记录已撤销、已登出或与身份不符返回 401，认证存储不可用返回 503 `authentication_unavailable`；经 `ws.app()` 交给辅助函数的 `&AppCtx` 是同一个连接上下文，判定相同。
 
@@ -136,7 +136,7 @@ handler 在任何上下文上检查 primary guard 的身份：`AppCtx`、WebSock
 
 来源的这两种失败都按 guard 每 10 秒至多写一条 `authorization unavailable` 的 warn，字段为 `guard`、`error`、`timed_out`（超过登记期限为 true，来源自己返回错误为 false）、本次调用耗时 `elapsed_ms`（整数毫秒）与窗口内省略的次数 `suppressed`，不带身份原值。
 
-`grants_for(guard)` 取指定 guard 的 `Grants`，再调用它的 `require_role`、`require_permission`、`has_role`、`has_permission`。
+`grants_of(guard)` 取指定 guard 的 `Grants`，再调用它的 `require_role`、`require_permission`、`has_role`、`has_permission`。
 
 角色精确匹配。权限 `*` 覆盖全部权限；以 `.*` 结尾的权限覆盖该前缀下的所有权限，`report.*` 覆盖 `report.view` 与 `report.view.all`，不覆盖 `report`。其他位置不能写 `*`。每个名字 1..=128 bytes，不含空白与控制字符，角色与权限各最多 1024 个。
 
@@ -178,9 +178,9 @@ App::new()
 
 | 入口 | 判定对象 | 何时用 | 由谁提供 |
 |---|---|---|---|
-| `ctx.require_identity().await`、`require_identity_for(guard).await` | 是否已登录 | handler 只要求登录 | 认证 plugin 写入的身份 |
+| `ctx.require_identity().await`、`require_identity_of(guard).await` | 是否已登录 | handler 只要求登录 | 认证 plugin 写入的身份 |
 | `ctx.require_role(role)`、`ctx.require_permission(permission)` | primary guard 身份的角色或权限 | handler 只判一项，缺少时 403 | guard 注册的 `GuardAccess` |
-| `ctx.grants()`、`ctx.grants_for(guard)` | 同上，一次取回 `Grants` | 同一请求判多项或按结果分支 | 同上 |
+| `ctx.grants()`、`ctx.grants_of(guard)` | 同上，一次取回 `Grants` | 同一请求判多项或按结果分支 | 同上 |
 | `ctx.authorize(action, &resource)` | 当前身份能否对这个对象做这个动作 | 行级与对象级授权，Deny 403、NotFound 404 | `App::policy` 登记的 `Policy` 与 `App::gate_before` |
 | `ctx.can(action, &resource)`、`ctx.inspect(action, &resource)` | 同上 | 按结果分支或决定是否显示操作，拒绝为 `Ok(false)` 或返回 `Decision` | 同上 |
 | `ctx.authorize_as(&identity, action, &resource)`、`can_as`、`inspect_as` | 指定身份能否对这个对象做这个动作 | Task、Resident 代发起方判定 | 同上 |

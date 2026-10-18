@@ -167,7 +167,7 @@ fn health_check_failure_threshold_is_typed_and_bounded() {
     assert_eq!(
         load(7)
             .unwrap()
-            .stateful_for("admin")
+            .stateful_of("admin")
             .health_check_failure_threshold,
         7
     );

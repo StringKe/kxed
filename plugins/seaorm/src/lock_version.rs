@@ -1,5 +1,6 @@
 //! 乐观锁：`#[lock_version]` 声明版本列并生成 `model.update_checked(db)`，只在版本仍是读到的那个值时写入并把版本加一。
 
+use crate::AsConnection;
 use kxed_core::{AppErr, StatusCode};
 use sea_orm::{
     ActiveModelBehavior, ActiveModelTrait, ColumnTrait, Condition, ConnectionTrait, DbErr,
@@ -20,14 +21,13 @@ pub trait LockVersion: EntityTrait {
 /// `model.update_checked(db)` 的泛型版本：WHERE 带「版本等于 `model` 里的版本」与主键，SET 把版本加一，版本不符或行已删除时 409 `database_version_conflict`。
 /// 版本列要带读到的值，没有时 500。不带租户条件：`#[tenant]` 实体用 `model.update_checked(&ctx, db)`，
 /// 泛型代码用 [`crate::tenant::update_checked_in`]。
-pub async fn update_checked<A, C>(db: &C, model: A) -> Result<ModelOf<A>, AppErr>
+pub async fn update_checked<A>(db: &impl AsConnection, model: A) -> Result<ModelOf<A>, AppErr>
 where
     A: ActiveModelTrait + ActiveModelBehavior + Send,
     A::Entity: LockVersion,
     ModelOf<A>: IntoActiveModel<A>,
-    C: ConnectionTrait,
 {
-    checked(db, model, None).await
+    checked(db.as_connection(), model, None).await
 }
 
 /// `pinned` 是同时进 WHERE 与 SET 的一列，租户版本用它把行限定并留在当前租户。

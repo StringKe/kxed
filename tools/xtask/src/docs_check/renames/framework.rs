@@ -5,7 +5,7 @@ pub(super) const RENAMES: &[(&str, &str, &str)] = &[
     ("as_actor", "within_actor", "core-method-names"),
     ("with_current_actor", "within_current_actor", "core-method-names"),
     ("identity_unavailable", "is_identity_unavailable", "core-method-names"),
-    ("identity_unavailable_for", "is_identity_unavailable_for", "core-method-names"),
+    ("identity_unavailable_for", "is_identity_unavailable_of", "core-method-names"),
     ("primary_unavailable", "is_primary_unavailable", "core-method-names"),
     ("HealthGate::degraded", "HealthGate::is_degraded", "core-method-names"),
     ("conn_id", "Ws::connection_id", "core-method-names"),
@@ -93,4 +93,9 @@ pub(super) const RENAMES: &[(&str, &str, &str)] = &[
     ("TcpService::max_frame_len", "TcpService::with_max_frame_len", "service-store-setters"),
     ("TcpService::bind", "TcpService::with_bind_addr", "service-store-setters"),
     ("UdpService::bind", "UdpService::with_bind_addr", "service-store-setters"),
+    ("identity_for", "identity_of", "select-by-name-of"),
+    ("require_identity_for", "require_identity_of", "select-by-name-of"),
+    ("is_identity_unavailable_for", "is_identity_unavailable_of", "select-by-name-of"),
+    ("grants_for", "grants_of", "select-by-name-of"),
+    ("stateful_for", "AuthConfig::stateful_of", "select-by-name-of"),
 ];

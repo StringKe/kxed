@@ -22,16 +22,16 @@ pub(crate) fn impls(
     let variant = column::variant(&column);
     let p = quote!(#root::tenant::__private);
     let output = quote!(::core::result::Result<Model, #p::AppErr>);
-    let conn = quote!(C: #p::sea_orm::ConnectionTrait);
+    let db = quote!(&impl #p::AsConnection);
     let update = if tenant {
         quote! {
-            pub async fn update_checked<C>(self, tenant: &impl #root::tenant::TenantSource, db: &C) -> #output where #conn {
+            pub async fn update_checked(self, tenant: &impl #root::tenant::TenantSource, db: #db) -> #output {
                 #root::tenant::update_checked_in(tenant, db, self).await
             }
         }
     } else {
         quote! {
-            pub async fn update_checked<C>(self, db: &C) -> #output where #conn {
+            pub async fn update_checked(self, db: #db) -> #output {
                 #root::lock_version::update_checked(db, self).await
             }
         }
