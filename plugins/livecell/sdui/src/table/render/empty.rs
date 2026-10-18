@@ -23,7 +23,7 @@ pub(super) fn error(frame: &Frame<'_>, message: &str, retryable: bool) -> Html {
     line(cell, "error")
 }
 
-/// 无权限与空态分开渲染：用户看到的是「无权查看」而不是「没有记录」，也不出现空态动作。
+/// 无权限与空态分开渲染：用户看到的是「无权查看」而不是「没有记录」，不出现空态动作，只有 `forbidden_actions` 给的出路。
 pub(super) fn forbidden(frame: &Frame<'_>, message: &str) -> Html {
     let mut cell = HtmlTd::new()
         .class(ElementKind::TABLE_FORBIDDEN.default_classes())
@@ -40,6 +40,13 @@ pub(super) fn forbidden(frame: &Frame<'_>, message: &str) -> Html {
             HtmlP::new()
                 .class(ElementKind::TABLE_DESCRIPTION.default_classes())
                 .child(Html::text(message)),
+        );
+    }
+    if let Some(actions) = &frame.table.empty.forbidden_actions {
+        cell = cell.child(
+            HtmlDiv::new()
+                .class(ElementKind::TABLE_STATE_ACTIONS.default_classes())
+                .child(actions.get(&frame.ctx).render(&frame.ctx)),
         );
     }
     line(cell, "forbidden")

@@ -66,7 +66,7 @@
 
 .kxed-progress-info {
   flex: none;
-  min-width: 2.75rem;
+  min-width: var(--kxed-space-7);
   font-size: var(--kxed-font-size-sm);
   line-height: var(--kxed-line-height-sm);
   font-variant-numeric: tabular-nums;
@@ -146,7 +146,7 @@
 }
 
 .kxed-spin {
-  --kxed-spin-size: 2.25rem;
+  --kxed-spin-size: var(--kxed-spin-size-md);
   display: inline-grid;
   justify-items: center;
   gap: var(--kxed-space-2);
@@ -154,11 +154,11 @@
 }
 
 .kxed-spin[data-kxed-size="sm"] {
-  --kxed-spin-size: 1.375rem;
+  --kxed-spin-size: var(--kxed-spin-size-sm);
 }
 
 .kxed-spin[data-kxed-size="lg"] {
-  --kxed-spin-size: 2.75rem;
+  --kxed-spin-size: var(--kxed-spin-size-lg);
 }
 
 /* Mantine oval loader：环宽取尺寸的 1/8，缺口是透明的一段边。减少动态效果时 --kxed-loop-spin 放慢而不停，

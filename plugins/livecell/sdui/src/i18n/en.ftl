@@ -64,7 +64,6 @@ sdui-popconfirm-title = Are you sure?
 
 sdui-list-error = The list could not be loaded
 sdui-list-forbidden =You do not have permission to view this list
-sdui-list-selected = selected
 sdui-pagination-first = First page
 sdui-pagination-previous = Previous page
 sdui-pagination-next = Next page
@@ -124,13 +123,17 @@ sdui-chart-area = Area chart
 sdui-chart-doughnut = Doughnut chart
 sdui-chart-pie = Pie chart
 sdui-gauge = Gauge
+sdui-widget-empty = No data
+sdui-widget-updated = Updated { $time }
+sdui-widget-stale = May be out of date
+sdui-widget-stale-since = May be out of date; updated { $time }
 sdui-spoiler-show = Show more
 sdui-spoiler-hide = Show less
 sdui-json-label = JSON
 sdui-json-copy-path = Copy path
-sdui-json-more = more
+sdui-json-more = +{ $count } more
 sdui-json-truncated = Output truncated
-sdui-json-chars = chars
+sdui-json-chars = ({ $count } chars)
 
 ## Layouts and panel
 
@@ -221,9 +224,7 @@ sdui-richtext-bullet-symbol = Bullets
 sdui-richtext-number = Numbered list
 sdui-richtext-number-symbol = Numbers
 sdui-richtext-outdent = Decrease indent
-sdui-richtext-outdent-symbol = <-
 sdui-richtext-indent = Increase indent
-sdui-richtext-indent-symbol = ->
 sdui-richtext-undo = Undo
 sdui-richtext-redo = Redo
 sdui-markdown-bold = Bold

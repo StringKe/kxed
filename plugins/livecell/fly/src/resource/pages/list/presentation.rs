@@ -60,10 +60,16 @@ impl<R: ResourceContract> ListPage<R> {
                 MessageArg::from(R::localized_plural_label(&self.language)),
             )]
         };
+        let can_create = self.access.allows(ResourceOperation::Create);
+        let description = if can_create {
+            "fly-list-empty-description"
+        } else {
+            "fly-list-empty-readonly-description"
+        };
         let empty = EmptyState::make()
             .title(msg_with("fly-list-empty-title", plural()))
-            .description(msg_with("fly-list-empty-description", plural()));
-        if self.create_link && self.access.allows(ResourceOperation::Create) {
+            .description(msg_with(description, plural()));
+        if self.create_link && can_create {
             return empty.actions([Link::make(self.create_label(), self.routes.create())
                 .color(Color::Primary)
                 .button()]);
@@ -111,6 +117,9 @@ impl<R: ResourceContract> ListPage<R> {
                     self.table.clear_all_filters_url(),
                 )
                 .button()]);
+        }
+        if let Some(parent) = self.routes.parent() {
+            table = table.forbidden_actions([Link::make(msg("fly-back-up"), parent).button()]);
         }
         let delete = self.row_delete.then(|| {
             let access = self.row_access.clone();

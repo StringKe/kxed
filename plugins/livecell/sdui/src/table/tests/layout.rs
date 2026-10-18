@@ -3,7 +3,7 @@ use crate::table::query::{TableDensity, TableQuery};
 use crate::table::records::{record_loader, MemoryRecords, RecordError, RecordPage, RecordSource};
 use crate::table::state::{TableEvent, TableState};
 use crate::table::{Table, TextColumn};
-use crate::{Html, SchemaComponent, Size};
+use crate::{Html, Link, SchemaComponent, Size};
 use serde_json::{json, Value};
 use std::sync::Arc;
 
@@ -172,11 +172,18 @@ async fn a_forbidden_load_renders_its_own_state_instead_of_the_empty_state() {
         Table::make(&state)
             .column(TextColumn::make("name"))
             .empty_message("No users yet")
-            .forbidden_heading("Restricted"),
+            .empty_actions([Link::make("New user", "/users/create")])
+            .forbidden_heading("Restricted")
+            .forbidden_actions([Link::make("Back to teams", "/teams").button()]),
     );
     assert!(page.contains("data-state=\"forbidden\""));
     assert!(page.contains(">Restricted</p>"));
     assert!(page.contains("Ask an owner for access"));
+    let actions = &page[page
+        .find("kxed-table-state-actions")
+        .expect("forbidden actions")..];
+    assert!(actions.contains("href=\"/teams\""), "{page}");
+    assert!(!page.contains("/users/create"), "{page}");
     assert!(!page.contains("No users yet"));
     assert!(!page.contains("data-state=\"empty\""));
     assert!(!page.contains("data-state=\"error\""));

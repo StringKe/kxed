@@ -33,9 +33,20 @@ const SPACING: &[&str] = &[
     "bottom",
     "left",
 ];
+const WIDTHS: &[&str] = &[
+    "width",
+    "min-width",
+    "max-width",
+    "inline-size",
+    "min-inline-size",
+    "max-inline-size",
+];
 const TIMING: &[&str] = &["transition", "animation"];
 /// `--kxed-space-half` 到 `--kxed-space-8` 的取值，单位 rem。
 const SPACE_LADDER: &[f64] = &[0.125, 0.25, 0.5, 0.75, 1.0, 1.5, 2.0, 3.0, 4.0];
+/// 宽度与自定义属性里小于阶梯顶端（4rem）的 rem 是勾、轨道、图标这类控件几何，要读 tokens.css；
+/// 达到它的是面板、浮层与列的容器宽度，按版式直接写。
+const GEOMETRY_CEILING: f64 = 4.0;
 /// 组件内同一叠放上下文里的局部次序可以写 0 到 9；跨组件的层级只用 `--kxed-z-*`。
 const LOCAL_LAYERS: std::ops::RangeInclusive<i64> = 0..=9;
 
@@ -90,19 +101,20 @@ fn declaration_problems(property: &str, value: &str) -> Vec<String> {
     if let Some(token) = css_calc::mixed_unitless(value) {
         problems.push(format!("`{property}` adds or subtracts unitless {token} and a length inside calc, which drops the whole declaration; use --kxed-line-box-* or multiply by a font size first"));
     }
+    if (property.starts_with("--") || WIDTHS.contains(&property))
+        && rem_literals(value)
+            .iter()
+            .any(|amount| *amount != 0.0 && amount.abs() < GEOMETRY_CEILING && !on_ladder(*amount))
+    {
+        problems.push(format!("`{property}` uses a rem size below 4rem outside the --kxed-space-* ladder; add a component token to tokens.css"));
+    }
     if property.starts_with("--") {
         return problems;
     }
     if HEIGHTS.contains(&property) && !rem_literals(value).is_empty() {
         problems.push(format!("`{property}` uses a literal rem height; use --kxed-control-height-*, --kxed-row-height-* or another size token"));
     }
-    if is_spacing(property)
-        && rem_literals(value).iter().any(|amount| {
-            !SPACE_LADDER
-                .iter()
-                .any(|step| (step - amount.abs()).abs() < 1e-9)
-        })
-    {
+    if is_spacing(property) && rem_literals(value).iter().any(|amount| !on_ladder(*amount)) {
         problems.push(format!(
             "`{property}` uses a rem spacing outside the --kxed-space-* ladder"
         ));
@@ -154,6 +166,12 @@ fn is_property(property: &str) -> bool {
             character.is_ascii_lowercase() || character.is_ascii_digit() || character == '-'
         })
         && !property.ends_with('-')
+}
+
+fn on_ladder(amount: f64) -> bool {
+    SPACE_LADDER
+        .iter()
+        .any(|step| (step - amount.abs()).abs() < 1e-9)
 }
 
 fn is_spacing(property: &str) -> bool {

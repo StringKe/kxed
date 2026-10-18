@@ -62,10 +62,29 @@ fn comments_selectors_and_custom_property_names_are_not_declarations() {
         "/* 折角转动时长与 Mantine Accordion 的 200ms 一致，",
         "   骨架 1.5s 呼吸，height: 3rem 只是说明。 */",
         ".kxed-a:hover > .kxed-b { gap: var(--kxed-space-2); } /* z-index: 900 */",
-        "  --kxed-switch-width: 2.375rem;",
+        "  --kxed-sidebar-width: 16rem;",
         "  --kxed-tone: #fff;",
     ];
     assert_eq!(flagged(COMPONENT, &lines), ["5"]);
+}
+
+#[test]
+fn small_widths_and_custom_property_sizes_off_the_ladder_are_rejected() {
+    let lines = [
+        ".kxed-check::before {",
+        "  width: 0.3125rem;",
+        "  --kxed-slider-track-height: 0.375rem;",
+        "  max-inline-size: min(22rem, calc(100vw - 1.25rem));",
+        "  width: 0.75rem;",
+        "  min-width: 2rem;",
+        "  --kxed-overlay-size: 27.5rem;",
+        "  max-width: 0rem;",
+        "  --kxed-thumb: calc(var(--kxed-check-size) * 0.3);",
+        "  border-width: 0.0625rem;",
+        "}",
+    ];
+    assert_eq!(flagged(COMPONENT, &lines), ["2", "3", "4"]);
+    assert!(flagged("plugins/livecell/engine/assets/tokens.css", &lines).is_empty());
 }
 
 #[test]

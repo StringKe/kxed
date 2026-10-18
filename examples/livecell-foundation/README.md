@@ -88,7 +88,7 @@ curl --fail --silent 'http://127.0.0.1:18082/users?users_sort=name&users_dir=des
 
 ### `/detail` 只读详情与仪表盘
 
-一条订单记录交给 `Infolist` 渲染成 `<dl>`：`customer.team.name` 一路下钻，`lines` 这类对象数组由 `RepeatableEntry` 展开成嵌套 `<dl>`，`note` 为 `null` 时落到 default 值。同一条记录的汇总由 `dashboard::widgets` 在服务端算成统计卡与两张 inline SVG 图表，浏览器不参与绘制，也没有轮询定时器。点 Refresh dashboard 把趋势窗口左移一位，morph 只替换图表那段 SVG。
+一条订单记录交给 `Infolist` 渲染成 `<dl>`：`customer.team.name` 一路下钻，`lines` 这类对象数组由 `RepeatableEntry` 展开成嵌套 `<dl>`，`note` 为 `null` 时落到 default 值。同一条记录的汇总由 `dashboard::widgets` 在服务端算成统计卡与两张 inline SVG 图表，营收走势读记录里按天存的 `daily_revenue`，浏览器不参与绘制，也没有轮询定时器。点 Refresh dashboard 重新读取订单快照并发出一条通知，morph 只替换有变化的部分。
 
 ### `/editors` 编辑器字段
 

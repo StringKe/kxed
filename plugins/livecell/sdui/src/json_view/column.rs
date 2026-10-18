@@ -1,7 +1,8 @@
 //! JSON 表格列：单元格里放一棵默认收起的只读树。它是普通 `TableColumn` 实现，
 //! 与内置列混排，取值与转义规则和 `render_json` 完全相同。
 
-use super::{render_json, JsonView};
+use super::render::render_json_in;
+use super::JsonView;
 use crate::schema::ElementKind;
 use crate::table::column::{Column, PreparedColumn, TableColumn};
 use crate::Html;
@@ -39,7 +40,7 @@ impl TableColumn for JsonColumn {
     fn cell(&self, cell: &PreparedColumn<'_>) -> Html {
         match cell.value() {
             None | Some(serde_json::Value::Null) => Html::text(&cell.text()),
-            Some(value) => render_json(value, &self.view.with_resolved_labels(cell.ctx())),
+            Some(value) => render_json_in(value, &self.view, cell.ctx()),
         }
     }
 }

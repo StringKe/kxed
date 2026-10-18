@@ -235,7 +235,7 @@ impl RecordSource for Users {
 
 `RecordError` 的文案原样显示给最终用户，表格不记录日志。组件库或应用的错误可以用 `with_builtin_message(builtin.message(key))` 带上一份 `Builtin` 目录的条目（`RecordError::translated(builtin.message(key))` 是可重试错误的简写，`message()` 取条目的英文），表格在 render 时按 page locale 显示 `localized_message(ctx)`，`message()` 仍是给日志用的原文；mount 与事件里同样传所在的 ctx，参数规则见[界面语言](#界面语言)。Fly 的 `ResourceError` 有同名同义的一组方法，两者互相转换时带着目录条目。数据源自己记录内部错误，再返回不含 SQL、连接串或堆栈的固定文案。`load` 遇到可重试错误时保留上一页记录并额外渲染一行 `role="alert"` 的错误。`RecordError::permanent` 包含权限拒绝，表格会清空记录、总数、分组、展开行数据和选中集合，即使启用了 `keep_selection_on_reload`。后续成功加载可以恢复记录，但只有新的选择事件才能恢复选中集合。`RecordError::forbidden` 是永久错误的一种，表格只渲染 `data-state="forbidden"` 的无权限行（`forbidden_heading` 加错误文案），不再显示空态或错误行。
 
-表体按状态区分四种行，都带 `data-state`：尚未取回任何一页时渲染 `skeleton_rows` 行骨架（`loading`，第一行带 `loading_label` 读屏提示），取数成功但没有记录时渲染空态（`empty`），读取失败渲染错误行（`error`），无权限渲染 `forbidden`。可重试错误的错误行带一个重试按钮，点击发出 `TableState::reload_action()`（`$table.<表>.$reload`），`apply_event` 见到它按原查询返回 `Reload`，按钮在往返期间由 runtime 写 `aria-busy`；永久错误重试只会得到同样结果，错误行只有文案。已有数据时重新取数不清空表体，只在滚动区上叠一层半透明遮罩，旧数据保持可读：浏览器在请求往返期间给触发控件（翻页、排序、导航时是页面根）写 `data-kxed-busy="true"`，服务端在 `Loading` 状态下带着上一页渲染时给外层写 `aria-busy="true"`，两者都触发遮罩，遮罩在 `--kxed-delay-busy` 之后才淡入，短往返看不到闪烁。
+表体按状态区分四种行，都带 `data-state`：尚未取回任何一页时渲染 `skeleton_rows` 行骨架（`loading`，第一行带 `loading_label` 读屏提示），取数成功但没有记录时渲染空态（`empty`），读取失败渲染错误行（`error`），无权限渲染 `forbidden`，标题取 `forbidden_heading`，`forbidden_actions(..)` 放回到允许访问的上一级这类出路，空态动作不出现在无权行里。可重试错误的错误行带一个重试按钮，点击发出 `TableState::reload_action()`（`$table.<表>.$reload`），`apply_event` 见到它按原查询返回 `Reload`，按钮在往返期间由 runtime 写 `aria-busy`；永久错误重试只会得到同样结果，错误行只有文案。已有数据时重新取数不清空表体，只在滚动区上叠一层半透明遮罩，旧数据保持可读：浏览器在请求往返期间给触发控件（翻页、排序、导航时是页面根）写 `data-kxed-busy="true"`，服务端在 `Loading` 状态下带着上一页渲染时给外层写 `aria-busy="true"`，两者都触发遮罩，遮罩在 `--kxed-delay-busy` 之后才淡入，短往返看不到闪烁。
 
 每张表以表名为前缀独占一组 URL 键：
 
@@ -352,7 +352,7 @@ QueryFilter::make(&filters).filter(status_filter()).visible(2);
 - 全部文案经 `ActionBarTexts`（`label`、`selected`、`clear`、`select_all`）替换，求值根与动作相同：`{"selected": [...], "count": n, "available": m}`，产品据此写出自己语言的复数形式。
 - `position(ActionBarPosition::Top)` 内联在数据区上方，是缺省值；`ActionBarPosition::Bottom` 或 `sticky()` 用 `position: sticky` 贴在视口底边浮动，数据区整体滚出视口时随之离开。样式在 `plugins/livecell/sdui/assets/action-bar.css`，槽位是 `kxed-action-bar`、`kxed-action-bar-count`、`kxed-action-bar-actions`，位置 class 是 `kxed-action-bar-top` 与 `kxed-action-bar-bottom`。「全选」与「清除选择」是小号 `Color::Default` subtle 按钮，主次留给批量动作。
 
-Table 与 List 内部用它渲染批量操作，公开 API 不变。Table 在 `selectable()` 或 `bulk_actions` 存在且选中非空时渲染，全选写意图 `{"$page": true}`，可选总数是当前页已取回的行数（树形表格含已取回的子行），与选中集合同样封顶在每页上限 100：树形表格已取回的行超过 100 时，全选按取回顺序选中前 100 个，已选数达到 100 后全选按钮隐藏；清除选择经 `TableState::handle` 应用后集合为空。`Table::selected_count_label`、`action_bar_label` 与 `action_bar_position` 配置数量文案、可访问名称与位置，全选与清除沿用 `select_all_label` 与 `clear_selection_label`。Table 的缺省位置是 `Bottom`，操作条排在数据区之后，勾选时上方的行不移动；显式选 `Top` 时整张表会下移一条的高度。List 选中为空时只显示一个写入当前页全部 key 的「全选」按钮，工具条与 `ActionBar` 同高；位置为 `Top`（List 缺省）时选中非空后整条原位换成 `ActionBar`，为 `Bottom` 时顶部工具条保留、`ActionBar` 在列表项之后浮动。数量文案是 `ListTexts::selected_count` 前缀数量，位置与名称用 `List::action_bar_position` 与 `action_bar_label`。
+Table 与 List 内部用它渲染批量操作，公开 API 不变。Table 在 `selectable()` 或 `bulk_actions` 存在且选中非空时渲染，全选写意图 `{"$page": true}`，可选总数是当前页已取回的行数（树形表格含已取回的子行），与选中集合同样封顶在每页上限 100：树形表格已取回的行超过 100 时，全选按取回顺序选中前 100 个，已选数达到 100 后全选按钮隐藏；清除选择经 `TableState::handle` 应用后集合为空。`Table::selected_count_label`、`action_bar_label` 与 `action_bar_position` 配置数量文案、可访问名称与位置，全选与清除沿用 `select_all_label` 与 `clear_selection_label`。Table 的缺省位置是 `Bottom`，操作条排在数据区之后，勾选时上方的行不移动；显式选 `Top` 时整张表会下移一条的高度。List 选中为空时只显示一个写入当前页全部 key 的「全选」按钮，工具条与 `ActionBar` 同高；位置为 `Top`（List 缺省）时选中非空后整条原位换成 `ActionBar`，为 `Bottom` 时顶部工具条保留、`ActionBar` 在列表项之后浮动。数量文案是 `ListTexts::selected_count`，与 Table 的 `selected_count_label` 同一求值根，缺省同为 `sdui-action-bar-selected`（「已选 { $count } 项」）；位置与名称用 `List::action_bar_position` 与 `action_bar_label`。
 
 ## 只读详情与仪表盘
 
@@ -419,9 +419,11 @@ Widgets::make()
 # }
 ```
 
+每块卡片各自交代数据状态，一块取数失败时其余卡片照常显示读数：`state(ViewState)` 缺省 `Ready`，其余状态保留标题与页脚，body 换成一句说明并在卡片上写 `data-state`，`Loading` 是带 `aria-busy` 与 `role="status"` 的「加载中」，`Empty` 是「暂无数据」（与真实的 0 区分），`Error(message)` 是 `role="alert"` 的失败说明（`message` 为空时取通用文案），`Forbidden` 与 `NotFound` 各一句。`updated_at(time)` 在页脚写「更新于 …」，时间文本由调用方按产品的时区与格式写好；`stale(true)` 表示显示的是上一次的读数（数据源超时、缓存过期），卡片带 `data-kxed-stale`，页脚改为警告色的「数据可能已过期」。
+
 自定义 widget 持有一个 `WidgetChrome` 并实现 `Widget` 的 `chrome()` 与 `body()`，`widget_chrome_builders!` 生成与内置 widget 一致的外壳 builder。序列颜色缺省按序号循环取 12 个 Mantine 命名色：blue、cyan、teal、green、lime、yellow、orange、red、pink、grape、violet、indigo，light 方案取 6 级，dark 方案取 8 级。显式颜色只接受 `Color` 语义色或过 `css_color` 白名单的字符串，被拒时退回按序号取色，记录内容不会写进 inline style。
 
-`examples/livecell-foundation` 的 `/detail` 是可运行证据：一个 Infolist 渲染嵌套路径、数组与对象数组，一组 Widget 含统计卡加 `Bar` 与 `Line` 两种图表，刷新按钮换一段取值后由 morph 替换 SVG。tooltip、`column_span` 与 `default` 也在这一页上。
+`examples/livecell-foundation` 的 `/detail` 是可运行证据：一个 Infolist 渲染嵌套路径、数组与对象数组，一组 Widget 含统计卡加 `Bar` 与 `Line` 两种图表，营收走势取自记录里按天存的数据，刷新按钮重新读取订单快照后由 morph 替换有变化的部分。tooltip、`column_span` 与 `default` 也在这一页上。
 
 ### 饼图、仪表盘与半圆进度
 
@@ -879,7 +881,7 @@ async fn mount(&mut self, ctx: &mut MountCtx<'_>) -> LiveResult {
 
 `FusedGroup::make()` 把若干字段熔接成一个视觉整体：内侧圆角去掉，只保留整组外缘的圆角，聚焦的控件抬到同级之上让焦点环可见。子项经 `schema(..)` 或 `child(..)` 给出，效果全部由 CSS 完成，服务端只给外壳一个 class；`label(..)` 写成整组的 `aria-label`，让屏幕阅读器知道它们是一组，没有 label 时不写空属性。列跨度与可见性 builder 与其他布局组件相同。
 
-`Dashboard` 是 header、body、footer 三段 widget 栅格，可配基础与三档断点的列数以及 widget 排序，复用 本文的 widget 与响应式栅格，不新造断点体系。widget 闭包的求值根用 `data(Value)` 或在 mount 与 event 里 `set_data` 给出；取数的结论是 `ViewState`，与 `StatusView` 同一个词，用 `state(ViewState)` 或 `set_state` 交代，`view_state()` 读回，缺省 `Ready`。其余状态按 `StatusView` 的呈现换掉三段栅格、保留页头：`Loading` 是活动骨架，`Empty` 是空态（缺省 `EmptyState`），`Error(message)` 是错误结果页，`Forbidden` 与 `NotFound` 是 403 与 404 结果页。`status_view(|view| ..)` 收到这个 `StatusView`，用它自己的 `empty`、`retry(action)`、`retry_label`、`loading`、`error`、`forbidden` 与 `not_found` 定制呈现，例如工作台空态介绍用途并给出开始工作的入口、读取失败放重试按钮、403 换成带申请权限入口的页面。指标因此不会在没取到数据时显示成一排 0。
+`Dashboard` 是 header、body、footer 三段 widget 栅格，可配基础与三档断点的列数以及 widget 排序，复用 本文的 widget 与响应式栅格，不新造断点体系。widget 闭包的求值根用 `data(Value)` 或在 mount 与 event 里 `set_data` 给出；取数的结论是 `ViewState`，与 `StatusView` 同一个词，用 `state(ViewState)` 或 `set_state` 交代，`view_state()` 读回，缺省 `Ready`。其余状态按 `StatusView` 的呈现换掉三段栅格、保留页头：`Loading` 是活动骨架，`Empty` 是空态（缺省 `EmptyState`），`Error(message)` 是错误结果页，`Forbidden` 与 `NotFound` 是 403 与 404 结果页。`status_view(|view| ..)` 收到这个 `StatusView`，用它自己的 `empty`、`retry(action)`、`retry_label`、`loading`、`error`、`forbidden` 与 `not_found` 定制呈现，例如工作台空态介绍用途并给出开始工作的入口、读取失败放重试按钮、403 换成带申请权限入口的页面。指标因此不会在没取到数据时显示成一排 0。整页的 `ViewState` 管整块仪表盘，单块卡片的数据另用 widget 的 `state(ViewState)` 交代，规则见[只读详情与仪表盘](#只读详情与仪表盘)。
 
 `ResourcePage` 提供标题和页头动作，`FormState` 管理表单回填与恢复，`render_form` 接收应用提供的提交按钮和取消链接。它们不调用业务 service。Resource、CRUD、关联及租户数据约束由 [Fly](FLY.md) 定义。
 
@@ -1081,7 +1083,7 @@ SDUI、Fly 与第三方组件共用一套设计系统：颜色、阴影、圆角
 | 语义 | `--kxed-primary`、`-danger`、`-success`、`-warning`、`-info` 及其 `-hover`、`-light`、`-light-color`、`-text`、`-fg`；`--kxed-body`、`-surface`、`-subtle`、`-border`、`-divider`、`-muted`、`-disabled*`；`--kxed-control-*`、`--kxed-z-*`、`--kxed-motion-*` | 组件只引用这一层 |
 | 组件 | `--kxed-button-height`、`--kxed-button-px`、`--kxed-check-size`、`--kxed-switch-width`、`--kxed-pill-height`、`--kxed-input-height`、`--kxed-table-cell-y/x` 等 | 只由 `data-kxed-size` 或 `data-density` 赋值 |
 
-组件 CSS 不写十六进制颜色、rem 高度、阶梯外的 rem 间距、ms 或 s 时长、跨组件的 z-index 数字，也不自建 `@keyframes`，由 [CSS token 检查](#css-token-检查) 逐行核对。
+组件 CSS 不写十六进制颜色、rem 高度、阶梯外的 rem 间距、写在宽度或自定义属性里的 4rem 以下阶梯外尺寸、ms 或 s 时长、跨组件的 z-index 数字，也不自建 `@keyframes`，由 [CSS token 检查](#css-token-检查) 逐行核对。
 
 ### 尺寸体系
 
@@ -1092,7 +1094,7 @@ SDUI、Fly 与第三方组件共用一套设计系统：颜色、阴影、圆角
 | Button、ActionGroup 触发器、工具条按钮、筛选 summary、LightFilter 触发器 | 30 | 36 | 42 | `--kxed-radius` 4 | sm 12、md 14、lg 16，行高 1，字重 600 | 高度读 `--kxed-control-height-*`，左右内边距读 `--kxed-button-px-*`；xs 是 24。筛选 summary 与 LightFilter 触发器读所在工具条的 `--kxed-input-height` 与 `--kxed-button-px` |
 | TextInput、Select、Textarea 最小高、DatePicker、NumberInput、TagsInput 外壳、TreeSelect、Autocomplete、Cascader、ColorInput、PinInput 方格、表格搜索、OptionsSearch、账户表单输入 | 30 | 36 | 42 | 4 | sm 12/20、md 14/22、lg 16/24 | `box-sizing: border-box`，高度读 `--kxed-input-height`（字段外壳或工具条的 `data-kxed-size` 给出），不靠 padding 凑，左右内边距读 `--kxed-input-px` |
 | SegmentedControl（含主题切换） | 30 | 36 | 42 | 外壳与指示块 4 | 同输入 | 外壳内边距 4，选项高等于 control-height 减 8 |
-| Checkbox、Radio、表头全选、Cascader 勾选 | 16 | 20 | 24 | 4 / 50% | - | `--kxed-check-size-*`；菜单内的紧凑场景显式取 sm |
+| Checkbox、Radio、表头全选、Cascader 与 Tree 勾选 | 16 | 20 | 24 | 4 / 50% | - | 边长读 `--kxed-check-size`，随所在字段的 `data-kxed-size`，不在字段里时取 md；勾宽是边长的 1/4、勾高与半选横线是 1/2，几何以 `input.kxed-checkbox` 为准；菜单内的紧凑场景显式取 sm |
 | Switch 轨道 | 32×16 | 38×20 | 46×24 | pill | - | 宽读 `--kxed-switch-width-*`，高读 `--kxed-check-size-*`，拇指等于轨道高减 `--kxed-space-1`；与 Checkbox 的档位只在 `plugins/livecell/engine/assets/components.css` 定义 |
 | Badge、Tag、Pill、计数徽章、TagsInput pill | 18 | 22 | 26 | `--kxed-radius-pill` | 12（lg 14），字重 600 | 左右内边距 6 / 8 / 12，几何只有 `.kxed-tag` 一份 |
 | Chip | 26 | 32 | 38 | pill | 同输入 | 对标 Mantine Chip |
@@ -1161,22 +1163,23 @@ URL 的 `<表>_density` 与密度下拉只认这三个取值。Table、List 与�
 
 | 交互 | 进入 | 离开 | 写法 |
 |---|---|---|---|
-| Modal | 面板与遮罩 slow ease-out-circ 淡入，面板从 0.96 放大 | mid ease-in-back 反向 | `kxed-modal-enter`、`kxed-modal-leave` 与 `kxed-modal-hidden` |
+| Modal | 面板与遮罩 slow ease-out-circ 淡入，面板从 0.96 放大 | mid ease-in-back 反向 | `kxed-modal-enter`、`kxed-modal-leave` 与 `kxed-modal-hidden`；runtime 自建的离开确认与提交超限对话框挂同一组 class，`transitionend` 后移除，时长为 0 时直接移除 |
+| 会话过期提示 | 与 Modal 同档淡入，面板从 0.96 放大 | 不离开，出口是重新加载 | `@starting-style` |
 | Drawer | slow ease-out 从所在边滑入，遮罩淡入 | slow ease-in 向同侧滑出 | `kxed-drawer-enter`、`kxed-drawer-leave` 与 `kxed-drawer-hidden` |
 | Popover、Popconfirm、HoverCard | mid 淡入加缩放，原点指向触发器 | fast | `kxed-motion-zoom-*` |
-| 下拉、菜单与选择器面板 | mid 从触发边展开 | fast 收回 | 面板由 `hidden` 改为 `x-show` 加 `kxed-motion-slide-*` |
+| 下拉、菜单与选择器面板 | mid 从触发边展开 | fast 收回 | 面板由 `hidden` 改为 `x-show` 加 `kxed-motion-slide-*`；Mentions 的显隐只由服务端的 `hidden` 决定，用同档的 opacity 与 scaleY 过渡、`@starting-style` 与 `display` 的 `allow-discrete` |
 | 侧栏可折叠导航分组 | mid 从分组头向下展开 | fast 收回 | 条目列表 `x-show` 加 `kxed-motion-slide-*`，与下拉同一对 |
 | 窄屏侧栏 | 侧栏 mid 从所在边滑入，遮罩 mid 淡入 | 侧栏同档滑出，遮罩 mid 淡出 | 侧栏是 panel.css 的 `transform` 过渡；遮罩 `x-show` 加 `kxed-motion-fade-enter` 与 `kxed-motion-fade-leave` |
 | Tooltip | fast 淡入加缩放，开与关各延时 `--kxed-delay-hover-open/close` | fast 淡出 | `kxed-motion-zoom-enter` 与 `kxed-motion-fade-leave` |
 | 通知 | mid ease-out 从右侧滑入，40rem 以下自下而上 | 反向播放 `kxed-fade` 淡出（mid，屏幕上是 in 曲线），mid ease-in 收拢高度 | 进入用 `@starting-style`；morph 删除带 key 的通知前先写 `data-state="leaving"`，`animationend` 后再移除，时长为 0 时由 morph 直接移除 |
 | Alert 关闭 | - | mid 淡出并收拢高度 | `x-transition` 的 leave |
 | Spoiler 展开与收起 | mid 从折叠高度展开到内容高度 | 同档收回折叠高度 | `max-height` 在 `--kxed-spoiler-max` 与 `max-content` 之间过渡，`interpolate-size: allow-keywords` 渐进增强 |
-| Collapse、Accordion、Section、JsonView、Tree 展开 | mid 高度从 0 到 auto，箭头同步旋转 | 同档反向 | `::details-content` 加 `interpolate-size: allow-keywords` 渐进增强；Tree 的子层用 `kxed-slide` 从 `--kxed-motion-scale-y-from` 纵向展开，mid ease-out-quint |
+| Collapse、Accordion、Section、JsonView、Tree 展开，表格工具条的列设置与筛选面板 | mid 高度从 0 到 auto，箭头同步旋转 | 同档反向 | `::details-content` 加 `interpolate-size: allow-keywords` 渐进增强；Tree 的子层用 `kxed-slide` 从 `--kxed-motion-scale-y-from` 纵向展开，mid ease-out-quint |
 | Tabs | 指示条 slow 滑到新页签，面板 fast 淡入 | 旧面板直接隐藏 | 单独的指示条元素读 `--kxed-ink-left` 与 `--kxed-ink-width` |
 | 按钮 hover 与按下 | fast，ease-out | - | `transition` 含 background-color、border-color、color 与 transform |
 | 按钮忙碌 | 往返超过 `--kxed-delay-busy` 才显示旋转指示 | 结束立即恢复 | runtime 写 `aria-busy`，见 [LIVECELL 委托属性](LIVECELL.md#alpine-csp-子集) |
 | 表格刷新与页面导航 | 超过 `--kxed-delay-busy` 后遮罩 mid 淡入；导航只显示顶端进度条 | 立即消失 | `data-kxed-busy` 加 `transition-delay: var(--kxed-delay-busy)` |
-| 新增与删除记录 | 新行 primary-light 底色在 slow 内淡回透明一次 | 删除行 mid 淡出 | 新行带 `data-livecell-added`，删除走 leaving 状态 |
+| 新增与删除记录 | 新行 primary-light 底色在 slow 内淡回透明一次 | 删除的行直接移除 | 新行带 `data-livecell-added`；删除的行不在服务端新渲染的 HTML 里，浏览器分不清删除与换页、筛选，因此不做离场，删除结果由通知交代 |
 | 拖拽排序 | 被拖行透明度 0.5，落点画 2px 主色线 | drop 后立即消失 | `data-kxed-dragging` 与 `data-kxed-drop-position`，表格与树共用 |
 | 页面导航转场 | 不做 | - | Ant「高效」原则 |
 
@@ -1192,7 +1195,7 @@ URL 的 `<表>_density` 与密度下拉只认这三个取值。Table、List 与�
 | active | 按钮下移 1px，底色深一级 |
 | focus-visible | 见上文焦点规则 |
 | disabled | 只用 `--kxed-disabled`、`--kxed-disabled-color`、`--kxed-disabled-border` 与 `cursor: not-allowed`，不降透明度；颜色变体、选中与 hover 规则都不盖过禁用态，按钮的每种 variant 与颜色（含 `Color::Default`）禁用时都是 disabled 底、disabled 边框与 disabled 文字 |
-| busy | `aria-busy` 加 `aria-disabled`，不设原生 `disabled`，往返超过 `--kxed-delay-busy` 才有视觉变化 |
+| busy | `aria-busy` 加 `aria-disabled`，不设原生 `disabled`，往返超过 `--kxed-delay-busy` 才有视觉变化；hover 与按下都不换底色 |
 | selected | primary-light 底加 light-color 文字；页签 2px 主色底线、字重 500；分页当前页是主色 filled |
 | invalid | 外框 `--kxed-danger`，输入文字与占位符保持原色；Checkbox、Radio 与 Switch 在未勾选时换边框，Switch 即轨道边框；字段下方 12px `--kxed-danger-text`，控件带 `aria-invalid` 与指向错误的 `aria-describedby` |
 | loading | 首屏用 Skeleton，占位尺寸等于真实内容；已有数据时局部遮罩加 `aria-busy`，不清空旧数据，布局不跳动 |
@@ -1215,7 +1218,16 @@ URL 的 `<表>_density` 与密度下拉只认这三个取值。Table、List 与�
 
 ### CSS token 检查
 
-`cargo xtask code-shape` 逐行扫描 `plugins/livecell/` 下 engine、sdui、fly 三处 `assets/` 的 CSS，`tokens.css`、`motion.css` 与 `assets/vendor/` 除外，先去掉注释，再按声明判定：任何声明的值里出现十六进制颜色；`height`、`min-height`、`max-height` 与对应的 `block-size` 写 rem 字面量；margin、padding、gap、inset 与四个方位偏移写不在 `--kxed-space-*` 阶梯上的 rem；`transition`、`animation` 及其 duration、delay 写非零的 s 或 ms；`z-index` 写大于 9 或小于 0 的数字；出现 `@keyframes`；`calc`、`min`、`max` 或 `clamp` 里把无单位 token（`--kxed-line-height-*`、`--kxed-font-weight-*`、`--kxed-z-*`、`--kxed-motion-scale-*`）构成的项与长度或未知类型的项相加减。最后一条拦的是浏览器不报错的失效：number 与 length 相加减时整条声明在计算值阶段按 `unset` 处理，padding 与 margin 归零；与长度运算要读 `--kxed-line-box-*`，或先乘字号。命中即失败并写出文件与行号。规则在 `tools/xtask/src/code_shape/css_tokens.rs` 与 `css_calc.rs`，正反用例在同目录的 `css_tokens_tests.rs` 与 `css_calc_tests.rs`。
+`cargo xtask code-shape` 逐行扫描 `plugins/livecell/` 下 engine、sdui、fly 三处 `assets/` 的 CSS，`tokens.css`、`motion.css` 与 `assets/vendor/` 除外，先去掉注释，再按声明判定，下列任一项命中即失败：
+
+- 任何声明的值里出现十六进制颜色。
+- `height`、`min-height`、`max-height` 与对应的 `block-size` 写 rem 字面量。
+- margin、padding、gap、inset 与四个方位偏移写不在 `--kxed-space-*` 阶梯上的 rem。
+- `width`、`inline-size` 及其 min 与 max，以及任何自定义属性，写小于 4rem（阶梯顶端）又不在阶梯上的 rem。这一档是勾、轨道、图标与圆点这类控件几何，要加成 `tokens.css` 的组件 token；4rem 及以上是面板、浮层与列的容器宽度。
+- `transition`、`animation` 及其 duration、delay 写非零的 s 或 ms；`z-index` 写大于 9 或小于 0 的数字；出现 `@keyframes`。
+- `calc`、`min`、`max` 或 `clamp` 里把无单位 token（`--kxed-line-height-*`、`--kxed-font-weight-*`、`--kxed-z-*`、`--kxed-motion-scale-*`）构成的项与长度或未知类型的项相加减。
+
+最后一条拦的是浏览器不报错的失效：number 与 length 相加减时整条声明在计算值阶段按 `unset` 处理，padding 与 margin 归零；与长度运算要读 `--kxed-line-box-*`，或先乘字号。命中即失败并写出文件与行号。规则在 `tools/xtask/src/code_shape/css_tokens.rs` 与 `css_calc.rs`，正反用例在同目录的 `css_tokens_tests.rs` 与 `css_calc_tests.rs`。
 
 ## 样式与资产
 

@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import { afterAll, beforeAll, test } from 'vite-plus/test'
 import { cssMilliseconds } from '../components/timers.ts'
 import { launchBrowser, openPage, reaches } from './support/real-browser.mjs'
@@ -186,9 +188,10 @@ test('kxedDrawer reads and writes open through the field store and moves focus o
   })
 })
 
-// 阶段 class 的外观由 motion.css 与组件样式提供，这里只给离开阶段一段足够长的过渡，读数落在过渡中间。
-const MOTION = '<style>.kxed-motion-zoom-leave,.kxed-motion-slide-leave,.kxed-drawer-leave{transition:opacity 1s linear}.kxed-motion-zoom-leave-end,.kxed-motion-slide-leave-end,.kxed-drawer-hidden{opacity:0}</style>'
-const leaving = (name) => `x-transition:leave="kxed-motion-${name}-leave" x-transition:leave-end="kxed-motion-${name}-leave-end"`
+// 阶段 class 用生产的 motion.css 与 drawer.css，只把时长 token 拉到 1s，读数落在离开动效中间。
+const asset = (path) => readFileSync(fileURLToPath(new URL(path, import.meta.url)), 'utf8')
+const MOTION = `<style>:root{--kxed-duration-fast:1s;--kxed-duration-mid:1s;--kxed-duration-slow:1s;--kxed-ease-out:linear;--kxed-ease-in:linear;--kxed-ease-out-circ:linear;--kxed-ease-out-back:linear;--kxed-ease-out-quint:linear;--kxed-motion-scale-from:0.96;--kxed-motion-scale-y-from:0.8}${asset('../../assets/motion.css')}${asset('../../../sdui/assets/drawer.css')}</style>`
+const leaving = (name) => `x-transition:leave="kxed-motion-${name}-leave"`
 
 // 关闭与读数放在同一个 evaluate 里：x-show 在关闭后的 microtask 里挂上离开 class，一个 task 之后过渡远未结束。
 // 关闭方式按名字选：页面 CSP 不允许在页面里求值传进来的代码字符串。

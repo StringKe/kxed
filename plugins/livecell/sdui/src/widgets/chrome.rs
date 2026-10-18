@@ -1,8 +1,9 @@
 //! 卡片外壳：标题、描述、页脚、列跨度与可见性。widget 自身只产出 body，
 //! 外壳统一在这里组装，卡片之间因此不会各写一套 DOM。
 
+use super::status;
 use crate::schema::{Closure, ClosureCtx, ElementKind, IntoClosure};
-use crate::{Html, HtmlDiv, HtmlH3, HtmlP, HtmlSection, ToHtml};
+use crate::{Html, HtmlDiv, HtmlH3, HtmlP, HtmlSection, ToHtml, ViewState};
 
 /// 卡片能跨的最大列数。栅格按可用宽度自适应，跨度只是上限提示，
 /// 再大的数只会在窄屏上挤出隐式列。
@@ -15,6 +16,9 @@ pub struct WidgetChrome {
     footer: Option<Closure<Html>>,
     column_span: Closure<u8>,
     visible: Closure<bool>,
+    state: Closure<ViewState>,
+    updated_at: Option<Closure<String>>,
+    stale: Closure<bool>,
 }
 
 impl WidgetChrome {
@@ -26,7 +30,33 @@ impl WidgetChrome {
             footer: None,
             column_span: Closure::value(1),
             visible: Closure::value(true),
+            state: Closure::value(ViewState::Ready),
+            updated_at: None,
+            stale: Closure::value(false),
         }
+    }
+
+    /// 这一块卡片的数据状态。非 `Ready` 时标题与页脚照常显示，body 换成一句状态说明，
+    /// 卡片带 `data-state`，加载中另带 `aria-busy`；同一仪表盘里其他卡片不受影响。
+    pub fn state(mut self, state: impl IntoClosure<ViewState>) -> Self {
+        self.state = state.into_closure();
+        self
+    }
+
+    /// 读数的取数时间，由调用方按产品的时区与格式写好，页脚显示「更新于 …」。
+    pub fn updated_at(mut self, time: impl IntoClosure<String>) -> Self {
+        self.updated_at = Some(time.into_closure());
+        self
+    }
+
+    /// 标记读数已过期（例如数据源超时、显示的是上一次的结果）：卡片带 `data-kxed-stale`，页脚改说数据可能已过期。
+    pub fn stale(mut self, stale: impl IntoClosure<bool>) -> Self {
+        self.stale = stale.into_closure();
+        self
+    }
+
+    pub fn is_ready(&self, context: &ClosureCtx<'_>) -> bool {
+        self.state.get(context) == ViewState::Ready
     }
 
     pub fn heading(mut self, heading: impl IntoClosure<String>) -> Self {
@@ -67,8 +97,11 @@ impl WidgetChrome {
 
     /// 把 body 装进卡片。跨度写成自定义属性加 `grid-column`：前者是主题改写跨度的钩子，
     /// 后者让默认栅格不需要主题也能跨列，两者都不写断点，列数仍由容器宽度决定。
+    /// 非 `Ready` 时忽略传入的 body，改写状态说明。
     pub fn card(&self, context: &ClosureCtx<'_>, body: Html) -> Html {
         let span = self.column_span.get(context).clamp(1, MAX_COLUMN_SPAN);
+        let state = self.state.get(context);
+        let stale = self.stale.get(context);
         let mut card = HtmlSection::new().class(ElementKind::WIDGET.default_classes());
         if span > 1 {
             card = card.attr(
@@ -76,20 +109,38 @@ impl WidgetChrome {
                 format!("--kxed-widget-span:{span};grid-column:span {span}"),
             );
         }
+        if let Some(name) = status::state_name(&state) {
+            card = card.data("state", name);
+        }
+        if state == ViewState::Loading {
+            card = card.aria("busy", "true");
+        }
+        if stale {
+            card = card.data("kxed-stale", "true");
+        }
         if let Some(header) = self.header(context) {
             card = card.child(header);
         }
+        let body = match state {
+            ViewState::Ready => body,
+            _ => status::body(&state, context),
+        };
         card = card.child(
             HtmlDiv::new()
                 .class(ElementKind::WIDGET_BODY.default_classes())
                 .child(body),
         );
-        if let Some(footer) = &self.footer {
-            card = card.child(
-                HtmlDiv::new()
-                    .class(ElementKind::WIDGET_FOOTER.default_classes())
-                    .child(footer.get(context)),
-            );
+        let updated = self.updated_at.as_ref().map(|time| time.get(context));
+        let note = status::freshness(context, updated, stale);
+        if self.footer.is_some() || note.is_some() {
+            let mut footer = HtmlDiv::new().class(ElementKind::WIDGET_FOOTER.default_classes());
+            if let Some(content) = &self.footer {
+                footer = footer.child(content.get(context));
+            }
+            if let Some(note) = note {
+                footer = footer.child(note);
+            }
+            card = card.child(footer);
         }
         card.to_html()
     }
@@ -160,6 +211,18 @@ macro_rules! widget_chrome_builders {
             }
             pub fn visible(mut self, visible: impl $crate::IntoClosure<bool>) -> Self {
                 self.chrome = std::mem::take(&mut self.chrome).visible(visible);
+                self
+            }
+            pub fn state(mut self, state: impl $crate::IntoClosure<$crate::ViewState>) -> Self {
+                self.chrome = std::mem::take(&mut self.chrome).state(state);
+                self
+            }
+            pub fn updated_at(mut self, time: impl $crate::IntoClosure<String>) -> Self {
+                self.chrome = std::mem::take(&mut self.chrome).updated_at(time);
+                self
+            }
+            pub fn stale(mut self, stale: impl $crate::IntoClosure<bool>) -> Self {
+                self.chrome = std::mem::take(&mut self.chrome).stale(stale);
                 self
             }
         }

@@ -77,7 +77,7 @@
 }
 
 .kxed-empty-icon {
-  width: 4rem;
+  width: var(--kxed-empty-icon-md);
   margin-bottom: var(--kxed-space-2);
   color: var(--kxed-placeholder);
 }
@@ -117,7 +117,7 @@
 }
 
 .kxed-empty-simple .kxed-empty-icon {
-  width: 2.5rem;
+  width: var(--kxed-empty-icon-sm);
   margin-bottom: var(--kxed-space-1);
 }
 

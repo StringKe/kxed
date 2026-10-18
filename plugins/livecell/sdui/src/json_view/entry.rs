@@ -1,6 +1,7 @@
 //! JSON 详情 entry：把记录里的一个对象或数组渲染成只读树，与其他 entry 共用 `<dl>` 外壳。
 
-use super::{render_json, JsonView};
+use super::render::render_json_in;
+use super::JsonView;
 use crate::infolist::{entry_builders, Entry, InfolistEntry, PreparedEntry};
 use crate::schema::ElementKind;
 use crate::Html;
@@ -35,13 +36,12 @@ impl InfolistEntry for JsonEntry {
             return prepared.placeholder();
         };
         match &self.view {
-            Some(view) => render_json(&value, &view.with_resolved_labels(prepared.ctx())),
+            Some(view) => render_json_in(&value, view, prepared.ctx()),
             // 缺省时树与 `<dt>` 同名，读屏软件听到的名字与看到的 label 一致。
-            None => render_json(
+            None => render_json_in(
                 &value,
-                &JsonView::make()
-                    .label(self.entry.label_text(prepared.ctx()))
-                    .with_resolved_labels(prepared.ctx()),
+                &JsonView::make().label(self.entry.label_text(prepared.ctx())),
+                prepared.ctx(),
             ),
         }
     }

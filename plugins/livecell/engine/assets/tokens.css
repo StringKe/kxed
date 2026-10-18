@@ -215,7 +215,6 @@
   --kxed-dot-size-sm: 0.375rem;
   --kxed-dot-size-md: 0.625rem;
   --kxed-dot-size-lg: 0.75rem;
-  --kxed-checkmark-height: 0.625rem;
   --kxed-notification-bar-width: 0.375rem;
   --kxed-avatar-size-sm: 1.625rem;
   --kxed-avatar-size-md: 2.375rem;
@@ -224,6 +223,17 @@
   --kxed-thumb-size-md: 4.5rem;
   --kxed-thumb-size-lg: 6rem;
   --kxed-qr-size: 11rem;
+  /* 组件的固定几何：面板顶栏、加载环、步骤序号、时间线圆点与空态插图，按档位取值的由组件按 data-kxed-size 选档。 */
+  --kxed-topbar-height: 3.5rem;
+  --kxed-spin-size-sm: 1.375rem;
+  --kxed-spin-size-md: 2.25rem;
+  --kxed-spin-size-lg: 2.75rem;
+  --kxed-step-icon-sm: 1.5rem;
+  --kxed-step-icon-md: 2rem;
+  --kxed-step-icon-lg: 2.5rem;
+  --kxed-timeline-bullet-size: 1.25rem;
+  --kxed-empty-icon-sm: 2.5rem;
+  --kxed-empty-icon-md: 4rem;
   /* 可滚动区域的高度上限：下拉列表、浮层面板与多行编辑器。 */
   --kxed-dropdown-max-height: 16rem;
   --kxed-panel-max-height: 24rem;

@@ -35,14 +35,33 @@
   outline-offset: var(--kxed-focus-offset);
 }
 
-.kxed-table-column-toggle[open] > div,
-.kxed-table-filter-panel[open] > div {
+/* 展开与收起是与 Collapse 同一种高度过渡（mid），::details-content 加 interpolate-size 是渐进增强，不支持的浏览器直接开合；
+   只在收起时裁切，展开后面板里的下拉不被裁掉；减少动态效果时时长 token 归零。 */
+:is(details.kxed-table-column-toggle, details.kxed-table-filter-panel) {
+  interpolate-size: allow-keywords;
+}
+
+:is(details.kxed-table-column-toggle, details.kxed-table-filter-panel)::details-content {
+  height: 0;
+  overflow: clip;
+  opacity: 0;
+  transition: height var(--kxed-duration-mid) var(--kxed-ease-in-out), opacity var(--kxed-duration-mid) var(--kxed-ease-in-out), content-visibility var(--kxed-duration-mid) allow-discrete, overflow var(--kxed-duration-mid) allow-discrete;
+}
+
+:is(details.kxed-table-column-toggle, details.kxed-table-filter-panel)[open]::details-content {
+  height: auto;
+  overflow: visible;
+  opacity: 1;
+}
+
+.kxed-table-column-toggle > div,
+.kxed-table-filter-panel > div {
   display: grid;
   gap: var(--kxed-space-2);
   padding: var(--kxed-space-2) var(--kxed-space-3) var(--kxed-space-3);
 }
 
-.kxed-table-filter-panel[open] > div {
+.kxed-table-filter-panel > div {
   grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
   gap: var(--kxed-space-3) var(--kxed-space-4);
 }

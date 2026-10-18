@@ -6,18 +6,26 @@ use super::{
     json_style, JsonView, JSON_COPY, JSON_KEY, JSON_META, JSON_NODE, JSON_NOTE, JSON_TREE,
     JSON_VIEW,
 };
+use crate::i18n::count;
 use crate::value::truncate;
 use crate::{
-    Html, HtmlButton, HtmlDetails, HtmlDiv, HtmlLi, HtmlP, HtmlSpan, HtmlSummary, HtmlUl, ToHtml,
+    ClosureCtx, Html, HtmlButton, HtmlDetails, HtmlDiv, HtmlLi, HtmlP, HtmlSpan, HtmlSummary,
+    HtmlUl, ToHtml,
 };
 use serde_json::Value;
 
-/// 渲染一棵只读 JSON 树。它不依赖求值上下文，infolist entry、表格列与自定义组件都直接调用它；
-/// 未设置的文案按英文补齐。
+/// 渲染一棵只读 JSON 树。它不依赖求值上下文，自定义组件直接调用它；
+/// 未设置的文案与截断说明按英文补齐。
 pub fn render_json(value: &Value, view: &JsonView) -> Html {
-    let view = &view.with_resolved_labels(&crate::ClosureCtx::empty());
+    render_json_in(value, view, &ClosureCtx::empty())
+}
+
+/// infolist entry 与表格列的入口：文案与截断说明按 `ctx` 的 page 语言取。
+pub(crate) fn render_json_in(value: &Value, view: &JsonView, ctx: &ClosureCtx<'_>) -> Html {
+    let view = &view.with_resolved_labels(ctx);
     let mut walker = Walker {
         view,
+        ctx,
         nodes: 0,
         truncated: false,
     };
@@ -38,13 +46,14 @@ pub fn render_json(value: &Value, view: &JsonView) -> Html {
     container.to_html().style(json_style())
 }
 
-struct Walker<'a> {
+struct Walker<'a, 'c> {
     view: &'a JsonView,
+    ctx: &'a ClosureCtx<'c>,
     nodes: usize,
     truncated: bool,
 }
 
-impl Walker<'_> {
+impl Walker<'_, '_> {
     fn node(&mut self, key: Html, path: &str, value: &Value, depth: usize) -> Html {
         self.nodes += 1;
         let key = HtmlSpan::new()
@@ -113,7 +122,7 @@ impl Walker<'_> {
             return Html::fragment([
                 key,
                 meta,
-                self.note(&format!("+{len} {}", shown(&self.view.more_label))),
+                self.note(&count(self.ctx, "sdui-json-more", len)),
             ]);
         }
         let mut list = HtmlUl::new().class(JSON_TREE.default_classes());
@@ -134,11 +143,7 @@ impl Walker<'_> {
             list = list.child(
                 HtmlLi::new()
                     .class(JSON_NODE.default_classes())
-                    .child(self.note(&format!(
-                        "+{} {}",
-                        len - written,
-                        shown(&self.view.more_label)
-                    ))),
+                    .child(self.note(&count(self.ctx, "sdui-json-more", len - written))),
             );
         }
         let mut details = HtmlDetails::new();
@@ -154,11 +159,11 @@ impl Walker<'_> {
     fn leaf(&self, value: &Value) -> Html {
         let (kind, text, note) = match value {
             Value::String(text) => {
-                let count = text.chars().count();
+                let chars = text.chars().count();
                 let shown = serde_json::to_string(&truncate(text, self.view.max_string))
                     .expect("string serializes");
-                let note = (count > self.view.max_string)
-                    .then(|| format!("({count} {})", self::shown(&self.view.chars_label)));
+                let note = (chars > self.view.max_string)
+                    .then(|| count(self.ctx, "sdui-json-chars", chars));
                 ("string", shown, note)
             }
             Value::Number(number) => ("number", number.to_string(), None),

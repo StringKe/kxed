@@ -7,7 +7,6 @@
 .kxed-panel {
   --kxed-sidebar-width: 16rem;
   --kxed-sidebar-collapsed: 4rem;
-  --kxed-topbar-height: 3.5rem;
   --kxed-panel-gap: var(--kxed-space-5);
   display: grid;
   grid-template-columns: var(--kxed-sidebar-width) minmax(0, 1fr);
@@ -128,7 +127,7 @@
 
 /* 汉堡图标用 currentcolor 的三条边画，不引图标字体也不塞 inline SVG。 */
 .kxed-panel-toggle-icon {
-  width: 1.125rem;
+  width: var(--kxed-icon-size-md);
   height: var(--kxed-icon-size-sm);
   border-top: 2px solid currentcolor;
   border-bottom: 2px solid currentcolor;

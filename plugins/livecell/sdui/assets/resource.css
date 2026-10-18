@@ -62,10 +62,15 @@
   text-align: center;
 }
 
+/* 直接放在表单里的字段与分节内的字段同为 16；相邻两个分节是区块，补到 24。 */
 .kxed-resource-form {
   display: grid;
-  gap: var(--kxed-space-5);
+  gap: var(--kxed-space-4);
   min-width: 0;
+}
+
+.kxed-resource-form > :is(.kxed-section, .kxed-fieldset) + :is(.kxed-section, .kxed-fieldset) {
+  margin-block-start: var(--kxed-space-2);
 }
 
 /* 主按钮在前、取消在后，从左起排，与字段左缘对齐，阅读路径的终点就是提交。 */

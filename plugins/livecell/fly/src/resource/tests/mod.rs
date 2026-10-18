@@ -3,6 +3,7 @@ mod actions;
 mod authorization;
 mod bulk;
 mod derived;
+mod empty_states;
 mod errors;
 mod failure_pages;
 mod feedback;

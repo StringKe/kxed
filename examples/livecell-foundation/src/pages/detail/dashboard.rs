@@ -6,10 +6,7 @@ use kxed::plugins::livecell::sdui::{
 };
 use kxed::serde_json::Value;
 
-/// 近七天的营收走势，单位是元。刷新动作把它左移一位，图表因此换一段真实取值。
-pub const TREND: [f64; 7] = [820.0, 940.0, 610.0, 1180.0, 1330.0, 1010.0, 1380.0];
-
-pub fn widgets(record: &Value, trend: &[f64]) -> Widgets {
+pub fn widgets(record: &Value) -> Widgets {
     let amounts = amounts(record);
     let revenue: f64 = amounts.iter().sum();
     let count = amounts.len().max(1) as f64;
@@ -17,24 +14,27 @@ pub fn widgets(record: &Value, trend: &[f64]) -> Widgets {
         .iter()
         .filter_map(|line| line["qty"].as_i64())
         .sum();
+    let (days, trend) = daily_revenue(record);
+    let points = trend.len();
+    let target = record["daily_target"].as_f64().unwrap_or(0.0) / 100.0;
     Widgets::make()
         .widget(
             StatWidget::make()
                 .heading("Order summary")
-                .description("Computed from the record on the server")
+                .description(format!("Totals of {} order lines", amounts.len()))
                 .column_span(2u8)
                 .stat(
                     Stat::make("Revenue", format!("$ {revenue:.2}"))
                         .description(format!("{} lines", amounts.len()))
                         .color(Color::Success)
-                        .chart(trend.to_vec()),
+                        .chart(trend.clone()),
                 )
                 .stat(Stat::make("Items", items.to_string()).color(Color::Primary))
                 .stat(Stat::make(
                     "Average line",
                     format!("$ {:.2}", revenue / count),
                 ))
-                .footer(Html::text("Refresh moves the trend window")),
+                .footer(Html::text("Amounts in USD")),
         )
         .widget(
             ChartWidget::make(ChartKind::Bar)
@@ -45,13 +45,11 @@ pub fn widgets(record: &Value, trend: &[f64]) -> Widgets {
         .widget(
             ChartWidget::make(ChartKind::Line)
                 .heading("Revenue trend")
-                .description("Last seven days")
+                .description(format!("Daily revenue, last {points} days"))
                 .column_span(2u8)
-                .labels(["D1", "D2", "D3", "D4", "D5", "D6", "D7"])
-                .series(ChartSeries::new("Revenue", trend.to_vec()).color(Color::Primary))
-                .series(
-                    ChartSeries::new("Target", vec![1000.0; trend.len()]).color(Color::Warning),
-                ),
+                .labels(days)
+                .series(ChartSeries::new("Revenue", trend).color(Color::Primary))
+                .series(ChartSeries::new("Target", vec![target; points]).color(Color::Warning)),
         )
 }
 
@@ -64,6 +62,21 @@ fn amounts(record: &Value) -> Vec<f64> {
         .iter()
         .filter_map(|line| line["amount"].as_f64().map(|amount| amount / 100.0))
         .collect()
+}
+
+/// 记录里按天存的营收（最小货币单位），拆成横轴标签与以元为单位的取值。
+fn daily_revenue(record: &Value) -> (Vec<String>, Vec<f64>) {
+    record["daily_revenue"]
+        .as_array()
+        .map_or(&[][..], Vec::as_slice)
+        .iter()
+        .filter_map(|day| {
+            Some((
+                day["day"].as_str()?.to_string(),
+                day["amount"].as_f64()? / 100.0,
+            ))
+        })
+        .unzip()
 }
 
 fn skus(record: &Value) -> Vec<String> {

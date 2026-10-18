@@ -33,7 +33,7 @@
 }
 
 .kxed-stat-trend-flat {
-  width: 0.6rem;
+  width: var(--kxed-dot-size-md);
   height: 2px;
   border: 0;
   background: currentcolor;

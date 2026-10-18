@@ -288,3 +288,31 @@ test('choosing leave replays the link without the guard and drops beforeunload',
   detached.dialog().find('kxed-button-outlined').listeners.get('click')()
   assert.deepEqual(detached.page.assigned, ['http://localhost/notes'])
 })
+
+test('the leave modal enters and leaves through the Modal stage classes and is removed when the fade ends', async () => {
+  const { page, click, link, dialog } = unsavedForm()
+  let fade
+  let cancel
+  const finished = new Promise((resolve) => (fade = resolve))
+  const cancelled = new Promise((_, reject) => (cancel = reject))
+  page.animations = [{ finished }, { finished: cancelled }]
+  click(link)
+  const root = dialog()
+  assert.equal(root.className, 'kxed-modal kxed-modal-enter')
+  root.find('kxed-color-primary').listeners.get('click')()
+  assert.equal(root.className, 'kxed-modal kxed-modal-leave kxed-modal-hidden')
+  assert.equal(root.inert, true)
+  assert.equal(page.root.attributes.has('inert'), false)
+  assert.equal(globalThis.document.activeElement, link)
+  cancel(new Error('cancelled'))
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  assert.equal(dialog(), root, 'a cancelled transition alone does not end the fade')
+  fade()
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  assert.equal(dialog(), null)
+
+  click(link)
+  dialog().find('kxed-color-primary').listeners.get('click')()
+  click(link)
+  assert.equal(page.body.children.length, 1, 'reopening drops the copy that is still fading out')
+})

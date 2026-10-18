@@ -45,13 +45,11 @@ pub struct JsonView {
     pub expand_depth: usize,
     /// 是否给每个节点渲染复制路径按钮。
     pub copy_paths: bool,
-    /// 以下文案为 `None` 时按 page 的语言取内置文案。
+    /// 以下文案为 `None` 时按 page 的语言取内置文案。带数量的截断说明只取目录里的
+    /// `sdui-json-more` 与 `sdui-json-chars`，数量是 `$count` 参数，语序由各语言的条目决定。
     pub label: Option<String>,
     pub copy_label: Option<String>,
-    pub more_label: Option<String>,
     pub truncated_label: Option<String>,
-    /// 长字符串截断说明里的单位，写成「(240 chars)」。
-    pub chars_label: Option<String>,
 }
 
 impl JsonView {
@@ -65,9 +63,7 @@ impl JsonView {
             copy_paths: true,
             label: None,
             copy_label: None,
-            more_label: None,
             truncated_label: None,
-            chars_label: None,
         }
     }
 
@@ -78,9 +74,7 @@ impl JsonView {
         Self {
             label: pick(&self.label, "sdui-json-label"),
             copy_label: pick(&self.copy_label, "sdui-json-copy-path"),
-            more_label: pick(&self.more_label, "sdui-json-more"),
             truncated_label: pick(&self.truncated_label, "sdui-json-truncated"),
-            chars_label: pick(&self.chars_label, "sdui-json-chars"),
             ..self.clone()
         }
     }
@@ -123,11 +117,6 @@ impl JsonView {
 
     pub fn copy_label(mut self, label: impl Into<String>) -> Self {
         self.copy_label = Some(label.into());
-        self
-    }
-
-    pub fn more_label(mut self, label: impl Into<String>) -> Self {
-        self.more_label = Some(label.into());
         self
     }
 

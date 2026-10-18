@@ -215,8 +215,8 @@ button.kxed-table-tree-toggle:hover {
   display: inline-grid;
   place-content: center;
   vertical-align: middle;
-  width: var(--kxed-check-size-md);
-  height: var(--kxed-check-size-md);
+  width: var(--kxed-check-size);
+  height: var(--kxed-check-size);
   padding: 0;
   border: 1px solid var(--kxed-border);
   border-radius: var(--kxed-radius);
@@ -227,9 +227,9 @@ button.kxed-table-tree-toggle:hover {
 
 .kxed-table-select-all::before {
   content: "";
-  width: 0.3125rem;
-  height: var(--kxed-checkmark-height);
-  margin-top: -0.125rem;
+  width: calc(var(--kxed-check-size) / 4);
+  height: calc(var(--kxed-check-size) / 2);
+  margin-top: calc(var(--kxed-space-half) * -1);
   border: solid var(--kxed-primary-fg);
   border-width: 0 2px 2px 0;
   transform: rotate(45deg) scale(0);
@@ -245,7 +245,7 @@ button.kxed-table-tree-toggle:hover {
 }
 
 .kxed-table-select-all[aria-checked="mixed"]::before {
-  width: 0.625rem;
+  width: calc(var(--kxed-check-size) / 2);
   height: 0;
   margin-top: 0;
   border-width: 0 0 2px;

@@ -31,6 +31,7 @@ fly-operation-denied = You do not have permission to view or change these record
 
 fly-list-empty-title = No { $resource } yet
 fly-list-empty-description = { $resource } appear here once they are added.
+fly-list-empty-readonly-description = { $resource } appear here when there are any.
 fly-list-no-match = No matching { $resource }
 fly-list-no-match-description = Change or clear the filters to see more results.
 fly-record-not-found = Record not found

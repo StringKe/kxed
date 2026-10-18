@@ -15,6 +15,7 @@ mod spoiler;
 mod stat;
 mod stat_value;
 mod stat_widget;
+mod status;
 mod svg;
 #[cfg(test)]
 mod tests;
@@ -57,7 +58,12 @@ pub fn render_widget(widget: &dyn Widget, context: &ClosureCtx<'_>) -> Html {
     if !chrome.is_visible(context) {
         return Html::default();
     }
-    chrome.card(context, widget.body(context))
+    let body = if chrome.is_ready(context) {
+        widget.body(context)
+    } else {
+        Html::default()
+    };
+    chrome.card(context, body)
 }
 
 macro_rules! schema_widget {

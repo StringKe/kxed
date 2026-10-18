@@ -47,11 +47,12 @@
   margin-inline-end: var(--kxed-space-3);
   border: 1px solid var(--kxed-border);
   border-radius: var(--kxed-radius);
-  padding: 0 var(--kxed-button-px-sm);
-  min-height: var(--kxed-control-height-sm);
+  padding: 0 var(--kxed-button-px);
+  min-height: var(--kxed-input-height);
   background: var(--kxed-surface);
   color: var(--kxed-text);
   font: inherit;
+  font-size: var(--kxed-input-font-size);
   font-weight: var(--kxed-font-weight-semibold);
   cursor: inherit;
 }

@@ -254,6 +254,7 @@ body {
   place-items: center;
   padding: var(--kxed-space-4);
   background: var(--kxed-overlay);
+  transition: opacity var(--kxed-duration-slow) var(--kxed-ease-out-circ);
 }
 
 .kxed-expired-panel {
@@ -268,6 +269,18 @@ body {
   background: var(--kxed-surface);
   color: var(--kxed-text);
   box-shadow: var(--kxed-shadow-xl);
+  transition: scale var(--kxed-duration-slow) var(--kxed-ease-out-circ);
+}
+
+/* 过期提示只进不出（出口是重新加载）：进场与 Modal 同档，遮罩淡入、面板从 0.96 放大。 */
+@starting-style {
+  .kxed-expired {
+    opacity: 0;
+  }
+
+  .kxed-expired-panel {
+    scale: var(--kxed-motion-scale-from);
+  }
 }
 
 .kxed-expired-title {

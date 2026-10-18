@@ -416,9 +416,12 @@
 - 登录后回原页按 guard 存取：`remember_intended` 与 `take_intended` 改为 `AuthSessions` 的方法并收 `account_routes`，`INTENDED_SESSION_KEY` 删除；写入与取出都经新增的 `return_path(raw, account_routes)`，登录页、退出等账户路由不再作回跳目标，`return_to` 为 `None` 时删掉上一次留下的值，一个 guard 存下的原地址不会被另一个 guard 的登录取走；Fly 的 `return_to` 校验改用同一个函数。见 [login-page-registration](docs/UPGRADING.md#login-page-registration)。
 - Livecell 会话通知只剩一个入口：`LivecellRuntime::notify` 与 `notification_action` 改为 `async`，N>1 下会话在别的进程时自己单跳转交给持有进程，`LivecellFanout` 删除，原同步的本进程版本改名 `notify_local` 与 `notification_action_local`；SDUI `Notification::push` 改为 `async`。见 [livecell-session-notify](docs/UPGRADING.md#livecell-session-notify)。
 - 登录用户的连接 uid 带 guard：新增 `Identity::uid()` 与 `Uid::of(guard, subject)`（文本 `<guard>:<subject>`），`kxed::net::channels()`、`Sse::from_topic` 与 presence 成员按它登记，`revoke(subject, RevokeScope::All)` 在每个 guard 上按它断开连接；notify 的 `Recipient::user` 改收 `impl AsRef<Identity>`（`&identity` 或 `&ctx.require_identity().await?`），新增 `Recipient::user_of(&guard, subject)`，收件人 id 改存 `<guard>:<subject>`。两个 guard 的同名 subject 不再收到对方的推送，也不会被对方的撤销断开；`App::channel` 的规则示例同时比较 guard。见 [connection-uid-guard](docs/UPGRADING.md#connection-uid-guard)。
+- SDUI 带数量的内置文案改为 `$count` 参数：List 的 `ListTexts::selected_count` 改为整句、缺省与 Table 操作条同为「已选 { $count } 项」，目录 key `sdui-list-selected` 删除；`JsonView` 的 `more_label`、`chars_label` 删除，`sdui-json-more` 与 `sdui-json-chars` 改为带数量的整句。见 [sdui-count-messages](docs/UPGRADING.md#sdui-count-messages)。
+- 富文本工具栏的缩进按钮改画内联 SVG，`RichTextTool::symbol_key` 改为返回 `Option`（两个缩进按钮为 `None`），目录 key `sdui-richtext-outdent-symbol`、`sdui-richtext-indent-symbol` 删除。见 [sdui-richtext-indent-icons](docs/UPGRADING.md#sdui-richtext-indent-icons)。
 
 ### 新增
 
+- SDUI widget 的外壳新增 `state(ViewState)`、`updated_at(time)` 与 `stale(bool)`：单块卡片能表达加载中、暂无数据、读取失败、无权与不存在，其余卡片照常显示读数，页脚写更新时间与过期标记；Table 新增 `forbidden_actions(..)`，无权行带出路，Fly 列表在这里给「Up one level」。见 [SDUI 只读详情与仪表盘](docs/SDUI.md#只读详情与仪表盘)。
 - kxed-core 新增站内回跳地址校验 `local_return_path`（facade `kxed::http::local_return_path`）：只接受以单个 `/` 开头、不含 `\`、`#`、空格与 ASCII 控制字符、不超过 `MAX_RETURN_PATH_BYTES` 的本站路径，`/%09/evil.example` 这类被浏览器删掉 TAB 后变成 `//evil.example` 的地址一并拒绝；浏览器导航判定 `accepts_html` 由认证层与 Livecell 首屏结果页共用。测试常量 `kxed_core::testing::HOSTILE_RETURN_PATHS` 列出恶意回跳地址。见 [AUTH 的签发与使用](docs/AUTH.md#签发与使用)。
 - Fly `ResourceError::validate(&validator, data, viewer)` 把写入前的服务端二次校验写成一次调用，不合格时返回带全部字段错误的 `Invalid`，可以直接 `?`；已知请求语言时 `validate_localized(.., &locale)` 按该语言取规则文案与字段名。`fly-tenant` 的订单表单改用它。见 [FLY 的 Resource 与页面](docs/FLY.md#resource-与页面)。
 
@@ -900,6 +903,8 @@
 
 ### 修复
 
+- Livecell 与 SDUI 的开合动效补齐 SDUI.md 动效表：runtime 自建的离开确认与提交超限对话框原来瞬间出现与消失，现在挂 Modal 的 `kxed-modal-enter`、`kxed-modal-leave` 与 `kxed-modal-hidden`，淡出结束后才移除；会话过期提示与 Modal 同档淡入；表格工具条的列设置与筛选面板与 Collapse 同一种高度过渡；Mentions 浮层跟随服务端的 `hidden` 展开与收回。删除的表格行保持直接移除，动效表随之改写。减少动态效果时都立即完成。见 [SDUI 动效](docs/SDUI.md#动效)。
+- SDUI 勾选框原来有四套几何：表头全选与 Cascader 固定 20px、Tree 固定 16px，勾的宽度与半选横线写死成 rem，`Size::Sm` 字段里的 Cascader 候选项仍是 20px；现在表头全选、Cascader 与 Tree 的勾选框都读 `--kxed-check-size`，随所在字段档位取 16/20/24，勾与半选横线按边长等比推出，token `--kxed-checkmark-height` 删除。忙碌（`aria-busy` 加 `aria-disabled`）的按钮原来随 hover 换底色，现在底色与文字不变。纵向相邻的字段原来在 Section、Fieldset、Grid 与 Resource 表单里隔 24px、在可折叠 Section 与 Tabs 里隔 16px，现在统一为 16px，表单里相邻的两个分节仍隔 24px。见 [SDUI 尺寸体系](docs/SDUI.md#尺寸体系) 与 [间距与字阶](docs/SDUI.md#间距与字阶)。
 - Livecell 重挂抓取表单态时原来在 page root（`<main>`）本身上找 `data-livecell-store-truncated`，服务端把它写在里面的 page region（`lc-{page}`）上，store 快照超出 `livecell.recovery.max_store_bytes` 时浏览器因此不派发 `livecell:restore-truncated`；现在在 page root 之内查找。
 - SDUI `PanelLayout` 顶栏原来左右两端按比例一起收缩，375px 宽时右侧的 `UserMenu` 与主题切换器被挤出视口、页面横向滚动；现在右侧不收缩，由左侧面包屑换行或截断让出宽度，`UserMenu` 触发器在 40rem 以下只显示头像，名字只对读屏可见。
 - SDUI `Rating` 的星号档位原来按祖先选择器取值，lg 容器里 `Size::Sm` 档的 Rating 字段仍按 lg 显示星号，与同一字段的输入框大小不一致；现在 `--kxed-rating-size` 与控件档位一样写在带 `data-kxed-size` 的元素自身，最近的一层生效。
@@ -989,6 +994,7 @@
 ### 仓库
 
 - code-shape 的命名检查加两条：`*Plugin` 与 `*Options` 的 inherent impl 里返回 `Self` 的公开 `x(self, ..)` 要写 `with_` 或 `without_`，登记业务组件的 `guard`、`migrate`、`seed` 登记在例外表；`_in` 函数的第一个参数也不能叫 `db` 或 `conn`。私有的 `within_deadline`、`apply_field_operation_within`、`path_within_limits` 这类表示期限或上限的名字改为 `_bounded`、`_capped`、`_fits_`。见 [NAMING 第 3 节](docs/NAMING.md#3-方法与函数)。
+- code-shape 的 CSS token 检查覆盖宽度与自定义属性：`width`、`inline-size` 及其 min 与 max、任何 `--*` 写小于 4rem 又不在 `--kxed-space-*` 阶梯上的 rem 时失败，顶栏高、加载环、步骤序号、时间线圆点与空态插图的尺寸收进 `tokens.css` 的组件 token；Slider 轨道改为拇指边长的 3/10、FileUpload 的选择文件按钮改读字段档位，两者随 `data-kxed-size` 变化。见 [SDUI 的 CSS token 检查](docs/SDUI.md#css-token-检查)。
 - docs-check 的 `verification_claims` 补齐覆盖面：verify-all 生成的记录里首格为「代码身份」的行、40 位全长哈希与 HEAD 历史里提交标题写的提交哈希同样要在 HEAD 历史里，已推送的两个旧提交标题登记为例外。见 [CONTRIBUTING 的文档维护](CONTRIBUTING.md#文档维护)。
 - `browser-regression` 的空 morph 基线每个样本连续 morph 20 次取均值，避开页面上 `performance.now` 的计时粒度；用例通过时也打印一行 `MORPH_RATIO <比值> limit 8 p99 <毫秒>`。新增服务端冻结用例：POST 挂起不应答、WebSocket 连不上，断言先出现「仍在等待」、再出现失败通知、恢复后重试只保存一次；原 503 用例改名。见 [BENCH](docs/BENCH.md)。
 - `browser-regression` 的 morph 判据改为同页空 morph 基线的截尾均值比值（不超过 8 倍），不再按绝对 p99 判定；docs-check 的 `verification_unknowns` 要求 PASS 行里写间歇超出预算的措辞也链到 KNOWN-ISSUES 行锚点。见 [BENCH](docs/BENCH.md)。

@@ -39,21 +39,31 @@ impl Orders {
                 {"sku": "KX-1", "title": "Framework licence", "qty": 2, "amount": 24000},
                 {"sku": "KX-2", "title": "Support hours", "qty": 8, "amount": 96000},
                 {"sku": "KX-3", "title": "Onboarding", "qty": 1, "amount": 18000}
-            ]
+            ],
+            "daily_revenue": [
+                {"day": "Aug 25", "amount": 82000},
+                {"day": "Aug 26", "amount": 94000},
+                {"day": "Aug 27", "amount": 61000},
+                {"day": "Aug 28", "amount": 118000},
+                {"day": "Aug 29", "amount": 133000},
+                {"day": "Aug 30", "amount": 101000},
+                {"day": "Aug 31", "amount": 138000}
+            ],
+            "daily_target": 100000
         })))
     }
 
     pub fn page(&self) -> DetailPage {
         DetailPage {
+            orders: self.clone(),
             record: self.0.clone(),
-            trend: dashboard::TREND.to_vec(),
         }
     }
 }
 
 pub struct DetailPage {
+    orders: Orders,
     record: Arc<Value>,
-    trend: Vec<f64>,
 }
 
 impl DetailPage {
@@ -118,8 +128,8 @@ impl LiveComponent for DetailPage {
                 event.target
             )));
         }
-        // widget 不轮询：新的取值由这次用户动作带进来，morph 只替换图表那段 SVG。
-        self.trend.rotate_left(1);
+        // widget 不轮询：重新读取订单快照由这次用户动作触发，morph 只替换有变化的部分。
+        self.record = self.orders.0.clone();
         ctx.notify("success", "Dashboard refreshed");
         Ok(())
     }
@@ -128,7 +138,7 @@ impl LiveComponent for DetailPage {
         HtmlSection::new()
             .child(HtmlH1::new().child(Html::text("Order detail")))
             .child(ctx.render(self.infolist()))
-            .child(ctx.render(dashboard::widgets(&self.record, &self.trend)))
+            .child(ctx.render(dashboard::widgets(&self.record)))
             .child(
                 HtmlButton::new()
                     .class("kxed-button kxed-color-default")

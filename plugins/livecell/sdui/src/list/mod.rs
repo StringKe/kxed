@@ -56,6 +56,7 @@ pub struct ListTexts {
     pub select_item: Closure<String>,
     pub select_all: Closure<String>,
     pub clear_selection: Closure<String>,
+    /// 求值根与批量动作相同，数量从 `count` 读；缺省与 Table 的操作条同一条文案。
     pub selected_count: Closure<String>,
     pub pagination: Closure<String>,
     pub previous: Closure<String>,
@@ -75,7 +76,7 @@ impl Default for ListTexts {
             select_item: msg("sdui-select"),
             select_all: msg("sdui-select-all"),
             clear_selection: msg("sdui-clear-selection"),
-            selected_count: msg("sdui-list-selected"),
+            selected_count: ActionBarTexts::default().selected,
             pagination: msg("sdui-pagination"),
             previous: msg("sdui-previous"),
             next: msg("sdui-next"),

@@ -31,6 +31,7 @@ fly-operation-denied = 你没有查看或修改这类记录的权限，如需访
 
 fly-list-empty-title = 还没有{ $resource }
 fly-list-empty-description = 新增{ $resource }后会显示在这里。
+fly-list-empty-readonly-description = 有{ $resource }时会显示在这里。
 fly-list-no-match = 没有匹配的{ $resource }
 fly-list-no-match-description = 修改或清除筛选条件以查看更多结果。
 fly-record-not-found = 记录不存在

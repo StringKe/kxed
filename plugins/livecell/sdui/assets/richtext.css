@@ -74,6 +74,11 @@
   transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out);
 }
 
+.kxed-rich-text-button > svg {
+  width: var(--kxed-icon-size-md);
+  height: var(--kxed-icon-size-md);
+}
+
 .kxed-rich-text-button:hover:not([disabled]) {
   background: var(--kxed-default-hover);
 }

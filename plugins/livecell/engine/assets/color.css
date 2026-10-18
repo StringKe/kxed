@@ -167,7 +167,7 @@
   transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out), border-color var(--kxed-duration-fast) var(--kxed-ease-out), color var(--kxed-duration-fast) var(--kxed-ease-out), transform var(--kxed-duration-fast) var(--kxed-ease-out);
 }
 
-.kxed-button:hover:not(:disabled) {
+.kxed-button:hover:not(:disabled):not([aria-disabled="true"]) {
   background: var(--kxed-role-hover, var(--kxed-subtle));
 }
 
@@ -187,11 +187,11 @@
   color: var(--kxed-role-light-color, var(--kxed-text));
 }
 
-.kxed-button-outlined:hover:not(:disabled) {
+.kxed-button-outlined:hover:not(:disabled):not([aria-disabled="true"]) {
   background: var(--kxed-role-outline-hover, var(--kxed-default-hover));
 }
 
-.kxed-button-ghost:hover:not(:disabled) {
+.kxed-button-ghost:hover:not(:disabled):not([aria-disabled="true"]) {
   background: var(--kxed-role-light-hover, var(--kxed-default-hover));
 }
 

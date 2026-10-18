@@ -1,9 +1,10 @@
-/* Slider：6px 轨道、白底主色描边拇指，拇指与同档勾选框等大；填充轨道按服务端写入的百分比画出已选段。 */
+/* Slider：白底主色描边拇指，拇指与同档勾选框等大，轨道高是拇指的 3/10（md 6px），随字段档位一起变化；
+   填充轨道按服务端写入的百分比画出已选段。 */
 input.kxed-slider {
   --kxed-slider-rail: var(--kxed-gray-2);
   --kxed-slider-rail: light-dark(var(--kxed-gray-2), var(--kxed-dark-4));
   --kxed-slider-track: var(--kxed-slider-rail);
-  --kxed-slider-track-height: 0.375rem;
+  --kxed-slider-track-height: calc(var(--kxed-check-size) * 0.3);
   appearance: none;
   width: 100%;
   height: var(--kxed-check-size);

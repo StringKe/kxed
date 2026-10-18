@@ -277,15 +277,16 @@ input.kxed-toggle:disabled::after {
   line-height: var(--kxed-line-height-sm);
 }
 
+/* 纵向相邻的字段在分节、分组、栅格、Tabs 与表单里都隔 --kxed-space-4，同一张表单不出现两种疏密。 */
 .kxed-section-body,
 .kxed-fieldset-body {
   display: grid;
-  gap: var(--kxed-space-5);
+  gap: var(--kxed-space-4);
 }
 
 .kxed-grid {
   display: grid;
-  gap: var(--kxed-space-5) var(--kxed-space-4);
+  gap: var(--kxed-space-4);
   grid-template-columns: repeat(var(--kxed-cols, 1), minmax(0, 1fr));
 }
 

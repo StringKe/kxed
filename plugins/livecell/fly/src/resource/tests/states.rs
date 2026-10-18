@@ -1,4 +1,4 @@
-//! 页面状态与操作呈现：空态、筛选为空、读取失败、无权与不存在各自渲染成可区分的结构，
+//! 页面状态与操作呈现：读取失败、无权与不存在各自渲染成可区分的结构（两种空态在 `empty_states`），
 //! 删除用 Popconfirm，行操作超过上限时收进菜单。断言全部落在真实 mount 出的 HTML 上。
 
 use super::pages::runtime_for;
@@ -9,7 +9,7 @@ use crate::{ResourceAccess, ResourceError};
 use kxed_livecell_sdui::{Effect, Viewer};
 use serde_json::json;
 
-async fn mount(notes: &Notes, path: &str, query: Option<&str>) -> String {
+pub(super) async fn mount(notes: &Notes, path: &str, query: Option<&str>) -> String {
     runtime_for(notes)
         .mount(path, query, Viewer::anonymous())
         .await
@@ -17,32 +17,6 @@ async fn mount(notes: &Notes, path: &str, query: Option<&str>) -> String {
         .html
         .__rendered()
         .to_string()
-}
-
-#[tokio::test]
-async fn an_empty_list_without_filters_renders_the_first_use_empty_state() {
-    let html = mount(&Notes::with_rows(0), "/notes", None).await;
-    assert!(html.contains("class=\"kxed-empty\""), "{html}");
-    assert!(html.contains("No Notes yet"), "{html}");
-    let actions = &html[html.find("kxed-empty-actions").expect("empty actions")..];
-    assert!(actions.contains("href=\"/notes/create\""), "{html}");
-    assert!(
-        actions.contains("<a class=\"kxed-button kxed-color-primary\""),
-        "{html}"
-    );
-    assert!(!html.contains("<table"), "{html}");
-    assert!(!html.contains("data-status="), "{html}");
-}
-
-#[tokio::test]
-async fn a_filtered_empty_list_keeps_the_table_and_offers_clearing_filters() {
-    let html = mount(&Notes::seed(), "/notes", Some("notes_s_title=zzz")).await;
-    assert!(html.contains("<table"), "{html}");
-    assert!(html.contains("data-state=\"empty\""), "{html}");
-    assert!(html.contains("No matching Notes"), "{html}");
-    assert!(html.contains("Clear filters"), "{html}");
-    assert!(!html.contains("class=\"kxed-empty\""), "{html}");
-    assert!(!html.contains("No Notes yet"), "{html}");
 }
 
 #[tokio::test]

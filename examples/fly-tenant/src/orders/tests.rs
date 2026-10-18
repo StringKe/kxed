@@ -298,3 +298,21 @@ fn form_hints_state_the_enforced_limits_and_the_service_returns_every_failing_fi
     assert_eq!(accepted.amount, 7);
     assert_eq!(Orders::localized_plural_label(&zh), "订单");
 }
+
+/// 金额带货币前缀、千分位与两位小数；列表里的金额列右对齐，运营上下核对时能按位比较。
+/// 详情是两列的条目栅格，右对齐会把条目推到格子另一侧，所以与其他条目同样左对齐。
+#[test]
+fn amounts_render_with_currency_and_two_decimals_and_the_column_aligns_right() {
+    use kxed::plugins::livecell::sdui::{MemoryRecords, TableState};
+    let record =
+        json!({"id": 1, "reference": "A-1", "title": "t", "amount": 1234567, "owner": "ada"});
+    let mut state = TableState::new("orders", Arc::new(MemoryRecords::new(vec![record.clone()])));
+    block_on(state.load());
+    let table = Orders::table(&state).render().into_string();
+    let cell = "class=\"kxed-table-cell kxed-table-number\" style=\"text-align:end\">";
+    assert!(table.contains(cell), "{table}");
+    assert!(table.contains("¥1,234,567.00"), "{table}");
+    let detail = Orders::infolist(&record).render().into_string();
+    assert!(!detail.contains("text-align:end"), "{detail}");
+    assert!(detail.contains("¥1,234,567.00"), "{detail}");
+}

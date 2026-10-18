@@ -101,6 +101,32 @@ fn buttons_carry_the_trix_attribute_action_and_key_contract() {
 }
 
 #[test]
+fn indent_buttons_draw_an_icon_and_keep_the_accessible_name() {
+    let html = RichText::make("body").render().into_string();
+    for (label, action) in [
+        ("Decrease indent", "decreaseNestingLevel"),
+        ("Increase indent", "increaseNestingLevel"),
+    ] {
+        let start = html
+            .find(&format!("aria-label=\"{label}\""))
+            .expect("indent button");
+        let button = &html[start..start + html[start..].find("</button>").expect("closed")];
+        assert!(button.contains(&format!("data-trix-action=\"{action}\"")));
+        assert!(button.contains("<svg"), "{button}");
+        assert!(button.contains("aria-hidden=\"true\""), "{button}");
+        assert!(
+            !button.contains("-&gt;") && !button.contains("&lt;-"),
+            "{button}"
+        );
+    }
+    assert_eq!(RichTextTool::Indent.symbol_key(), None);
+    assert_eq!(
+        RichTextTool::Bold.symbol_key(),
+        Some("sdui-richtext-bold-symbol")
+    );
+}
+
+#[test]
 fn link_dialog_appears_only_with_the_link_tool_and_never_blocks_form_submit() {
     let with_link = RichText::make("body").render().into_string();
     assert!(with_link.contains(

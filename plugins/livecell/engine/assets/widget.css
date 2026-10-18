@@ -85,6 +85,32 @@
   line-height: var(--kxed-line-height-sm);
 }
 
+/* 单块卡片的状态说明与更新时间：辅助文字，读取失败取危险色，过期取警告色，与真实读数区分。 */
+.kxed-widget-status {
+  margin: 0;
+  color: var(--kxed-muted);
+  font-size: var(--kxed-font-size-sm);
+  line-height: var(--kxed-line-height-sm);
+}
+
+.kxed-widget-status[role="alert"] {
+  color: var(--kxed-danger-text);
+}
+
+.kxed-widget[aria-busy="true"] .kxed-widget-status {
+  animation: kxed-pulse var(--kxed-loop-pulse) var(--kxed-ease-in-out) infinite;
+}
+
+.kxed-widget-updated {
+  margin-inline-start: auto;
+  font-size: var(--kxed-font-size-xs);
+  line-height: var(--kxed-line-height-xs);
+}
+
+.kxed-widget[data-kxed-stale] .kxed-widget-updated {
+  color: var(--kxed-warning-text);
+}
+
 .kxed-widget:has(> .kxed-widget-body > .kxed-stat-grid) > .kxed-widget-footer {
   margin-inline: 0;
   border-top: 0;

@@ -1,0 +1,57 @@
+//! 单块卡片的数据状态：加载、无数据、读取失败、无权与不存在各自一句话，与真实的 0 分开；
+//! 更新时间与过期标记写进页脚，读数的新旧一眼可见。
+
+use crate::i18n::MessageArg;
+use crate::schema::ClosureCtx;
+use crate::{Html, HtmlP, HtmlSpan, ToHtml, ViewState};
+
+/// 卡片上 `data-state` 的取值；就绪时不写。
+pub(super) fn state_name(state: &ViewState) -> Option<&'static str> {
+    match state {
+        ViewState::Ready => None,
+        ViewState::Loading => Some("loading"),
+        ViewState::Empty => Some("empty"),
+        ViewState::Error(_) => Some("error"),
+        ViewState::Forbidden => Some("forbidden"),
+        ViewState::NotFound => Some("not-found"),
+    }
+}
+
+/// 非就绪时替代 widget body 的一句话。读取失败用 `role="alert"`，加载中用 `role="status"`。
+pub(super) fn body(state: &ViewState, ctx: &ClosureCtx<'_>) -> Html {
+    let (text, role) = match state {
+        ViewState::Ready => return Html::default(),
+        ViewState::Loading => (ctx.sdui("sdui-loading"), Some("status")),
+        ViewState::Empty => (ctx.sdui("sdui-widget-empty"), None),
+        ViewState::Error(message) if !message.is_empty() => (message.clone(), Some("alert")),
+        ViewState::Error(_) => (ctx.sdui("sdui-status-error"), Some("alert")),
+        ViewState::Forbidden => (ctx.sdui("sdui-status-forbidden"), None),
+        ViewState::NotFound => (ctx.sdui("sdui-status-not-found"), None),
+    };
+    let mut line = HtmlP::new().class("kxed-widget-status");
+    if let Some(role) = role {
+        line = line.role(role);
+    }
+    line.child(Html::text(&text)).to_html()
+}
+
+/// 页脚里的更新时间；`stale` 为真时改说数据可能已过期。两者都没有时不渲染。
+pub(super) fn freshness(
+    ctx: &ClosureCtx<'_>,
+    updated: Option<String>,
+    stale: bool,
+) -> Option<Html> {
+    let at = |key: &str, time: String| ctx.sdui_with(key, &[("time", MessageArg::Text(time))]);
+    let text = match (stale, updated) {
+        (false, None) => return None,
+        (false, Some(time)) => at("sdui-widget-updated", time),
+        (true, Some(time)) => at("sdui-widget-stale-since", time),
+        (true, None) => ctx.sdui("sdui-widget-stale"),
+    };
+    Some(
+        HtmlSpan::new()
+            .class("kxed-widget-updated")
+            .child(Html::text(&text))
+            .to_html(),
+    )
+}

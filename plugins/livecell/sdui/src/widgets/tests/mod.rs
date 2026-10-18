@@ -4,6 +4,7 @@ mod chart;
 mod display;
 mod geometry;
 mod stat;
+mod state;
 
 use crate::widgets::{ChartKind, ChartWidget, Stat, StatWidget, Widget, Widgets};
 use crate::{ClosureCtx, SchemaComponent};

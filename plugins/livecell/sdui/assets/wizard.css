@@ -2,21 +2,21 @@
    状态写在 kxed-wizard-step-<status> 上：finish 实心主色，process 主色描边，error 实心危险色，wait 灰底。 */
 
 .kxed-wizard {
-  --kxed-step-icon: 2rem;
+  --kxed-step-icon: var(--kxed-step-icon-md);
   gap: var(--kxed-space-5);
 }
 
 .kxed-wizard[data-kxed-size="xs"],
 .kxed-wizard[data-kxed-size="sm"] {
-  --kxed-step-icon: 1.5rem;
+  --kxed-step-icon: var(--kxed-step-icon-sm);
 }
 
 .kxed-wizard[data-kxed-size="lg"] {
-  --kxed-step-icon: 2.5rem;
+  --kxed-step-icon: var(--kxed-step-icon-lg);
 }
 
 .kxed-wizard-dot {
-  --kxed-step-icon: 0.5rem;
+  --kxed-step-icon: var(--kxed-space-2);
 }
 
 .kxed-wizard-list {

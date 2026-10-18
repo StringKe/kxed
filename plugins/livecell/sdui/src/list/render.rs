@@ -186,10 +186,9 @@ fn select_box(list: &List, ctx: &ClosureCtx<'_>, key: &str, title: &str, checked
 fn toolbar(list: &List, ctx: &ClosureCtx<'_>, selected: &[String]) -> Html {
     let keys: Vec<&str> = list.state.records().iter().map(Record::key).collect();
     if !selected.is_empty() {
-        let count = format!("{} {}", selected.len(), list.texts.selected_count.get(ctx));
         let texts = ActionBarTexts {
             label: Closure::value(list.action_bar_label.get(ctx)),
-            selected: Closure::value(count),
+            selected: list.texts.selected_count.clone(),
             clear: Closure::value(list.texts.clear_selection.get(ctx)),
             select_all: Closure::value(list.texts.select_all.get(ctx)),
         };

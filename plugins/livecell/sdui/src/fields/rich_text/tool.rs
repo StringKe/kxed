@@ -29,18 +29,33 @@ pub(super) struct ToolSpec {
     pub action: Option<&'static str>,
     pub key: Option<&'static str>,
     pub label: &'static str,
-    pub symbol: &'static str,
+    pub face: ToolFace,
     pub group: RichTextToolGroup,
+}
+
+/// 按钮上可见的内容：目录里的短文本，或 16×16 viewBox 内的一条描边路径。
+#[derive(Clone, Copy)]
+pub(super) enum ToolFace {
+    Symbol(&'static str),
+    Icon(&'static str),
 }
 
 impl ToolSpec {
     const fn new(label: &'static str, symbol: &'static str, group: RichTextToolGroup) -> Self {
+        Self::with_face(label, ToolFace::Symbol(symbol), group)
+    }
+
+    const fn icon(label: &'static str, path: &'static str, group: RichTextToolGroup) -> Self {
+        Self::with_face(label, ToolFace::Icon(path), group)
+    }
+
+    const fn with_face(label: &'static str, face: ToolFace, group: RichTextToolGroup) -> Self {
         Self {
             attribute: None,
             action: None,
             key: None,
             label,
-            symbol,
+            face,
             group,
         }
     }
@@ -60,6 +75,10 @@ impl ToolSpec {
         self
     }
 }
+
+/// 右侧三行文字，左侧箭头指向行首或行尾。
+const OUTDENT_ICON: &str = "M7 4h7M7 8h7M7 12h7M5 5.5 2.5 8 5 10.5";
+const INDENT_ICON: &str = "M7 4h7M7 8h7M7 12h7M2.5 5.5 5 8 2.5 10.5";
 
 /// 一个工具栏按钮。附件按钮不在其中：Trix 的 attachment 上传通道本 crate 没有接。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -103,9 +122,13 @@ impl RichTextTool {
         self.spec().label
     }
 
-    /// 按钮上可见短文本的目录 key。工具栏不用图标字体，含义由 label 承担。
-    pub const fn symbol_key(self) -> &'static str {
-        self.spec().symbol
+    /// 按钮上可见短文本的目录 key。缩进这类方向按钮画内联 SVG，没有短文本，返回 `None`；
+    /// 工具栏不用图标字体，含义由 label 承担。
+    pub const fn symbol_key(self) -> Option<&'static str> {
+        match self.spec().face {
+            ToolFace::Symbol(key) => Some(key),
+            ToolFace::Icon(_) => None,
+        }
     }
 
     pub const fn group(self) -> RichTextToolGroup {
@@ -151,16 +174,10 @@ impl RichTextTool {
                 ToolSpec::new("sdui-richtext-number", "sdui-richtext-number-symbol", Block)
                     .attribute("number")
             }
-            Self::Outdent => ToolSpec::new(
-                "sdui-richtext-outdent",
-                "sdui-richtext-outdent-symbol",
-                Block,
-            )
-            .action("decreaseNestingLevel"),
-            Self::Indent => {
-                ToolSpec::new("sdui-richtext-indent", "sdui-richtext-indent-symbol", Block)
-                    .action("increaseNestingLevel")
-            }
+            Self::Outdent => ToolSpec::icon("sdui-richtext-outdent", OUTDENT_ICON, Block)
+                .action("decreaseNestingLevel"),
+            Self::Indent => ToolSpec::icon("sdui-richtext-indent", INDENT_ICON, Block)
+                .action("increaseNestingLevel"),
             Self::Undo => ToolSpec::new("sdui-richtext-undo", "sdui-richtext-undo", History)
                 .action("undo")
                 .key("z"),

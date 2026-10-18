@@ -10,6 +10,7 @@ pub(crate) struct TableEmpty {
     pub description: Option<Closure<String>>,
     pub icon: Option<Closure<Html>>,
     pub actions: Option<SchemaSource>,
+    pub forbidden_actions: Option<SchemaSource>,
 }
 
 impl TableEmpty {
@@ -20,6 +21,7 @@ impl TableEmpty {
             description: None,
             icon: None,
             actions: None,
+            forbidden_actions: None,
         }
     }
 
@@ -74,6 +76,12 @@ impl Table {
     /// 空态里的动作按钮，直接复用 `Action` 与 `Button`。
     pub fn empty_actions(mut self, schema: impl IntoSchema) -> Self {
         self.empty.actions = Some(schema.into_schema());
+        self
+    }
+
+    /// 无权限状态里的出路，通常是回到允许访问的上一级；与空态动作分开，无权时不出现新建入口。
+    pub fn forbidden_actions(mut self, schema: impl IntoSchema) -> Self {
+        self.empty.forbidden_actions = Some(schema.into_schema());
         self
     }
 

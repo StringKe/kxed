@@ -58,6 +58,25 @@
   display: none;
 }
 
+/* Mentions 的显隐只由服务端的 hidden 决定，不经 x-show：与下拉面板同一种 slide，展开 mid、收回 fast，
+   收回期间靠 display 的 allow-discrete 过渡留在屏上；减少动态效果时时长 token 归零。 */
+[data-livecell-mentions] > .kxed-picker-popup {
+  transition: opacity var(--kxed-duration-mid) var(--kxed-ease-out-quint), transform var(--kxed-duration-mid) var(--kxed-ease-out-quint), display var(--kxed-duration-mid) allow-discrete;
+}
+
+[data-livecell-mentions] > .kxed-picker-popup[hidden] {
+  opacity: 0;
+  transform: scaleY(var(--kxed-motion-scale-y-from));
+  transition: opacity var(--kxed-duration-fast) var(--kxed-ease-out-quint), transform var(--kxed-duration-fast) var(--kxed-ease-out-quint), display var(--kxed-duration-fast) allow-discrete;
+}
+
+@starting-style {
+  [data-livecell-mentions] > .kxed-picker-popup:not([hidden]) {
+    opacity: 0;
+    transform: scaleY(var(--kxed-motion-scale-y-from));
+  }
+}
+
 .kxed-picker-list,
 .kxed-transfer-list {
   margin: 0;
@@ -144,16 +163,18 @@
   color: var(--kxed-muted);
 }
 
+/* 与 input.kxed-checkbox 同一份几何：边长随所在字段的 --kxed-check-size，勾与半选横线按边长等比推出。 */
 .kxed-cascader-check {
   flex: none;
   box-sizing: border-box;
   display: inline-grid;
   place-content: center;
-  width: var(--kxed-check-size-md);
-  height: var(--kxed-check-size-md);
+  width: var(--kxed-check-size);
+  height: var(--kxed-check-size);
   border: 1px solid var(--kxed-border);
   border-radius: var(--kxed-radius);
   background: var(--kxed-surface);
+  transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out), border-color var(--kxed-duration-fast) var(--kxed-ease-out);
 }
 
 .kxed-cascader-check[data-kxed-mark="true"],
@@ -164,9 +185,9 @@
 
 .kxed-cascader-check[data-kxed-mark="true"]::before {
   content: "";
-  width: 0.3125rem;
-  height: var(--kxed-checkmark-height);
-  margin-top: -0.125rem;
+  width: calc(var(--kxed-check-size) / 4);
+  height: calc(var(--kxed-check-size) / 2);
+  margin-top: calc(var(--kxed-space-half) * -1);
   border: solid var(--kxed-primary-fg);
   border-width: 0 2px 2px 0;
   transform: rotate(45deg);
@@ -174,7 +195,7 @@
 
 .kxed-cascader-check[data-kxed-mark="mixed"]::before {
   content: "";
-  width: 0.5rem;
+  width: calc(var(--kxed-check-size) / 2);
   border-top: 2px solid var(--kxed-primary-fg);
 }
 

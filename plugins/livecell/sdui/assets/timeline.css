@@ -3,7 +3,7 @@
 
 /* 圆点与轴线取 Mantine Timeline：20px 圆点、4px 描边，轴线读 --kxed-divider。 */
 .kxed-timeline {
-  --kxed-timeline-bullet: 1.25rem;
+  --kxed-timeline-bullet: var(--kxed-timeline-bullet-size);
   --kxed-timeline-line: var(--kxed-space-1);
   display: grid;
   margin: 0;

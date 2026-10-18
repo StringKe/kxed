@@ -100,12 +100,14 @@
   animation: kxed-spin var(--kxed-loop-spin) linear infinite;
 }
 
-/* 勾选框取 Mantine Checkbox sm：32px 行内的紧凑场景用 16px、sm 圆角，选中与半选都是主色 filled。 */
+/* 与 input.kxed-checkbox 同一份几何：边长随所在字段的 --kxed-check-size（独立的树取 md），选中与半选都是主色 filled。 */
 .kxed-tree-checkbox {
-  position: relative;
+  box-sizing: border-box;
+  display: inline-grid;
+  place-content: center;
   flex: none;
-  width: var(--kxed-check-size-sm);
-  height: var(--kxed-check-size-sm);
+  width: var(--kxed-check-size);
+  height: var(--kxed-check-size);
   border: 1px solid var(--kxed-border);
   border-radius: var(--kxed-radius);
   background: var(--kxed-surface);
@@ -124,22 +126,18 @@
 
 .kxed-tree-checkbox[data-state="true"]::after {
   content: "";
-  position: absolute;
-  inset-block-start: calc(var(--kxed-space-half) * 0.8);
-  inset-inline-start: calc(var(--kxed-space-1) * 1.2);
-  width: 0.25rem;
-  height: calc(var(--kxed-checkmark-height) * 0.8);
-  border-block-end: 2px solid var(--kxed-primary-fg);
-  border-inline-end: 2px solid var(--kxed-primary-fg);
+  width: calc(var(--kxed-check-size) / 4);
+  height: calc(var(--kxed-check-size) / 2);
+  margin-top: calc(var(--kxed-space-half) * -1);
+  border: solid var(--kxed-primary-fg);
+  border-width: 0 2px 2px 0;
   transform: rotate(45deg);
 }
 
 .kxed-tree-checkbox[data-state="mixed"]::after {
   content: "";
-  position: absolute;
-  inset: calc(50% - 1px) calc(var(--kxed-space-half) * 1.6) auto;
-  height: 2px;
-  background: var(--kxed-primary-fg);
+  width: calc(var(--kxed-check-size) / 2);
+  border-top: 2px solid var(--kxed-primary-fg);
 }
 
 .kxed-tree-item[aria-disabled="true"] .kxed-tree-checkbox {

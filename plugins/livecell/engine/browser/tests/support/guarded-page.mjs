@@ -9,7 +9,7 @@ export function guardedPage() {
   const documentListeners = new Map()
   const windowListeners = new Map()
   const frames = []
-  const page = { guard: null, root: null, body: null, followed: [], assigned: [] }
+  const page = { guard: null, root: null, body: null, followed: [], assigned: [], animations: [] }
 
   class FakeElement {
     constructor(dataset = {}, attributes = {}) {
@@ -39,6 +39,11 @@ export function guardedPage() {
 
     removeAttribute(name) {
       this.attributes.delete(name)
+    }
+
+    // 替身页面缺省没有在跑的过渡：对话框关闭时与减少动态效果下一样立即移除。
+    getAnimations() {
+      return page.animations
     }
 
     focus() {

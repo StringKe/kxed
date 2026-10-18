@@ -64,7 +64,6 @@ sdui-popconfirm-title = 确定要执行吗？
 
 sdui-list-error = 列表加载失败
 sdui-list-forbidden =你没有查看此列表的权限
-sdui-list-selected = 项已选
 sdui-pagination-first = 第一页
 sdui-pagination-previous = 上一页
 sdui-pagination-next = 下一页
@@ -124,13 +123,17 @@ sdui-chart-area = 面积图
 sdui-chart-doughnut = 环形图
 sdui-chart-pie = 饼图
 sdui-gauge = 仪表盘
+sdui-widget-empty = 暂无数据
+sdui-widget-updated = 更新于 { $time }
+sdui-widget-stale = 数据可能已过期
+sdui-widget-stale-since = 数据可能已过期，更新于 { $time }
 sdui-spoiler-show = 展开更多
 sdui-spoiler-hide = 收起
 sdui-json-label = JSON
 sdui-json-copy-path = 复制路径
-sdui-json-more = 项未显示
+sdui-json-more = 还有 { $count } 项未显示
 sdui-json-truncated = 输出已截断
-sdui-json-chars = 个字符
+sdui-json-chars = （共 { $count } 个字符）
 
 ## 布局与面板
 
@@ -221,9 +224,7 @@ sdui-richtext-bullet-symbol = 列表
 sdui-richtext-number = 有序列表
 sdui-richtext-number-symbol = 编号
 sdui-richtext-outdent = 减少缩进
-sdui-richtext-outdent-symbol = <-
 sdui-richtext-indent = 增加缩进
-sdui-richtext-indent-symbol = ->
 sdui-richtext-undo = 撤销
 sdui-richtext-redo = 重做
 sdui-markdown-bold = 加粗
