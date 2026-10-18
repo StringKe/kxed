@@ -10178,7 +10178,7 @@ let livecell = LivecellPlugin::new().with_messages(&MESSAGES)?;
 
 ## livecell-language-carrier
 
-引入提交：Unreleased
+引入提交：`6598f6f6`（2026-10-18）
 
 page 语言原来有几种载体：`Locale` 实现 `PageLanguage` 但不带应用目录，API handler 照文档传 `&locale` 时应用改写的 `sdui-rule-*` 与 `sdui-*` 文案静默不生效；框架内部与文档用 `RenderCtx::new("", 0).with_locale(..)` 临时造一个渲染上下文充当语言；Fly 的资源名钩子只收 `&Locale`，`QueryCtx` 不带语言。只用组件库内置中文时，文档给出造空 `Builtin` 与 `with_catalog` 两种互相矛盾的写法。SDUI 的代码块与代码编辑器又把编程语言也叫 `language`。现在 ctx 之外只有 `Language` 一种值，`LivecellRuntime::language(locale)` 给出带应用目录的那份；资源名钩子与 `QueryCtx` 同收 `PageLanguage`；开了 `sdui` 的 `LivecellPlugin` 缺省装内置文案；代码语法改叫 `syntax`。规则见 [LIVECELL 的界面语言](LIVECELL.md#界面语言)与 [SDUI 界面语言](SDUI.md#界面语言)。
 
@@ -10213,7 +10213,7 @@ CodeEditor::make("config").syntax(CodeSyntax::Toml);
 
 ## task-admit-within
 
-引入提交：Unreleased
+引入提交：`6598f6f6`（2026-10-18）
 
 `SqlTaskStore::admit_in` 在调用方的连接或事务里接纳，含义与 `.within(&txn)`、`delete_user_within` 相同，后缀却是 `_in`；`_in` 在别处表示「在给定的上下文、租户或范围里求值」。现在调用方事务里执行的方法统一写 `_within`，规则见 [NAMING 第 3 节](NAMING.md#3-方法与函数)。原来带截止时刻的 `TaskStore::admit_within(task, deadline)` 与 `cancel_within(.., deadline)` 按同一节「截止时刻写 `x_by(Instant)`」改名 `admit_by` 与 `cancel_by`，`within` 不再表示期限。
 
@@ -10241,7 +10241,7 @@ let id = store.admit_within(&txn, admission).await?;
 
 ## login-page-intended
 
-引入提交：Unreleased
+引入提交：`f9848c3a`（2026-10-18）
 
 登录页原来有两个名字：应用写 `AuthPlugin::redirect_guests_to(login)` 或 `AuthGuard::redirect_guests_to(login)`，plugin 写 `AnonymousPaths::register_login_page`；plugin 登记的登录页被 `auth.required_paths` 收紧时 `config check` 查不出来，只在启动时报错。不用 Fly 的 session 站点没有把 `return_to` 从 GET 登录页带到登录 POST 的写法，`AuthSessions::login` 又会清空 session，登录前存进去的原地址登录后读不到。首屏结果页的「Sign in to continue」不分 guard，装了 Fly 时一律链到 Fly 登录页，没装 Fly 时没有登录出口。Fly 账户页带搜索词时读全部成员租户再在内存里过滤，`ViewerProfile::tenants` 与 `AccountService::tenants` 同名却只带顶栏要列的几个。现在应用侧写 `with_login_page`，plugin 登记后在 `check_config` 里调 `AuthConfig::check_login_page`；`remember_intended` 与 `take_intended` 对应 Laravel 的 `redirect()->intended()`，登录保留这一个 key；结果页的登录出口按本页 guard 的登录页给出。规则见 [AUTH 的签发与使用](AUTH.md#签发与使用)、[auth README 的未登录跳转](../plugins/auth/README.md#服务端渲染页面的未登录跳转) 与 [FLY 的账户与会话](FLY.md#账户与会话)。
 
