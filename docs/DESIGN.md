@@ -1203,7 +1203,7 @@ Livecell 一行只在启用 `livecell` feature 时出现，其余 family 在所�
 
 `kxed_livecell_forward_total` 与 `kxed_livecell_forward_seconds_total` 只记接入节点视角，每次转发恰好一次，大响应的每个分块另记 `operation="fetch"`；owner 处理同一次转发记进 `kxed_livecell_forward_owner_*`，两侧不相加。outcome 按 owner 实际回的信号归类：owner 给出的 4xx/5xx 是业务结论，记 `ok`；`missing`、`draining`、`busy` 与传输失败才是转发失败。
 
-`kxed_livecell_relay_total` 的 `target="retire"` 是重挂后的 page 作废广播，非持有节点未命中记 `skipped`；topic 与 all 上的 `skipped` 是晚于新帧完成、被放弃的旧帧。`kxed_livecell_push_drop_total{reason}` 计整条丢弃的推送：`budget`、`encode`、`tell` 由 owner 推送泵记，`channel` 由接入节点回推通道在排队满、超出字节上限或分块组装冲突时记。
+`kxed_livecell_relay_total` 的 `target="retire"` 是重挂后的 page 作废广播，非持有节点未命中记 `skipped`；`target="notify"` 是按收件人的会话通知扇出，接收节点没有该收件人的会话时同样记 `skipped`；topic 与 all 上的 `skipped` 是晚于新帧完成、被放弃的旧帧。`kxed_livecell_push_drop_total{reason}` 计整条丢弃的推送：`budget`、`encode`、`tell` 由 owner 推送泵记，`channel` 由接入节点回推通道在排队满、超出字节上限或分块组装冲突时记。
 
 Security、Session、Cache、Auth 与 Authz 五行分别在启用 facade `security`、任一 session feature（`session`、`session-redis`、`auth-session`）、`cache`、`auth` 与 `authz` feature 时出现；TLS 一行只在编入 `tls` 或 `tls-ring` 时出现。三个分裂 gauge 只取 0 或 1，plugin 未注册时为 0。
 

@@ -145,6 +145,11 @@ impl Activation {
                 forwarder.metrics(),
                 forwarder.epoch(),
             ))
+            .with_notify(notify::notify_relay(
+                self.mesh.clone(),
+                forwarder.metrics(),
+                forwarder.epoch(),
+            ))
             .with_sessions(notify::ForwardedSessions::new(forwarder.clone()));
         self.runtime.set_cluster_relay(relay);
         if self.recovery {

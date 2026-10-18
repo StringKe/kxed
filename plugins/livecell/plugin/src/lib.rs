@@ -106,7 +106,8 @@ pub use config::{
     AssetConfig, ForwardConfig, LivecellConfig, LivecellCookieConfig, LivecellI18nConfig,
     RecoveryConfig, SwitchMode,
 };
-pub use ctx::AppCtxLivecell;
+pub use ctx::{AppCtxLivecell, Livecell};
+pub use error_response::runtime_error_of;
 pub use forward::{InboxFuture, LivecellForward, LivecellInbound};
 pub use live_error::live_error_of;
 pub use locale::RequestLanguage;

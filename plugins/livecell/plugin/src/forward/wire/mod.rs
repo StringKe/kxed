@@ -39,9 +39,7 @@ pub(crate) enum LcOp {
     UploadCommit,
     /// 接入节点在 commit 之前放弃上传：owner 立即归还票据名额，不等 TTL。
     UploadRelease,
-    /// session 扇出：owner 侧执行 engine notify 并回传生成的 NotificationRecord。
-    Notify,
-    /// session 扇出：owner 侧执行 engine notification_action 并回传产生的 Effect。
+    /// session 转交：owner 侧执行 engine notification_action 并回传产生的 Effect。
     NotificationAction,
     /// 服务端主动路径的集群扇出：payload 是 LcRelay，接收侧调本地投递，一跳封顶。
     Relay,
@@ -320,11 +318,14 @@ pub(crate) enum LcRelayBody {
     /// `LivecellRuntime::publish` 的扇出：只带消息，接收节点按各自 page 的 viewer 执行 `info` 并渲染。
     /// 旧节点不认识这个变体，按畸形帧丢弃，混跑期间对端页面收不到这条消息。
     Publish(kxed_livecell::TopicMessage),
+    /// `LivecellRuntime::notify` 的扇出：收件人只带 guard 与 subject，接收节点按这两项写自己持有的会话；旧节点同样按畸形帧丢弃。
+    Notify(LcNotify),
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub(crate) struct LcNotify {
-    pub session: String,
+    pub guard: Option<String>,
+    pub subject: String,
     pub level: String,
     pub message: String,
 }

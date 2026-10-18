@@ -10,6 +10,8 @@ use std::collections::{HashSet, VecDeque};
 use std::sync::Arc;
 use std::time::Instant;
 
+mod recipient;
+
 type PagePush = (String, Arc<EffectDelivery>, usize);
 
 impl RuntimeInner {
@@ -206,26 +208,8 @@ impl RuntimeInner {
 }
 
 impl LivecellRuntime {
-    /// 在事件之外给一个会话发通知，推给该会话全部在线 page。N>1 下会话在别的进程时由宿主单跳转交，
-    /// 结局见 LIVECELL 第 10 节：`OutcomeUnknown` 表示持有进程可能已经写入，重发会多出一条。
-    pub async fn notify(
-        &self,
-        session: &str,
-        level: impl Into<String>,
-        message: impl Into<String>,
-    ) -> Result<NotificationRecord, RuntimeError> {
-        let (level, message) = (level.into(), message.into());
-        let relayed = self
-            .inner
-            .session_relay()
-            .and_then(|relay| relay.notify(session, &level, &message));
-        match relayed {
-            Some(relayed) => relayed.await,
-            None => self.notify_local(session, level, message),
-        }
-    }
-
-    /// 把一条会话通知标为已读或关闭，路由同 [`LivecellRuntime::notify`]。
+    /// 把一条会话通知标为已读或关闭。N>1 下会话在别的进程时由宿主按 session token 单跳转交，
+    /// 结局见 LIVECELL 第 10 节：`OutcomeUnknown` 表示持有进程可能已经改动，不能当作没有执行。
     pub async fn notification_action(
         &self,
         session: &str,
@@ -243,40 +227,8 @@ impl LivecellRuntime {
         }
     }
 
-    /// 只到本进程持有的会话，不经宿主转交。持有进程执行转交来的操作时用它，应用写 [`LivecellRuntime::notify`]。
-    pub fn notify_local(
-        &self,
-        session: &str,
-        level: impl Into<String>,
-        message: impl Into<String>,
-    ) -> Result<NotificationRecord, RuntimeError> {
-        let (lane, channel) = self.inner.session_lane(session)?;
-        let notification = NotificationRecord {
-            id: opaque_token().map_err(|_| RuntimeError::Entropy)?,
-            level: level.into(),
-            message: message.into(),
-            read: false,
-        };
-        let mut committed = lane.lock().expect("Livecell session notifications");
-        let visible_pages = self.inner.visible_pages(session)?;
-        let mut next = committed.clone();
-        next.push_back(SessionNotification {
-            notification: notification.clone(),
-            visible_pages: visible_pages.clone(),
-        });
-        while next.len() > self.inner.config.max_notifications_per_session {
-            next.pop_front();
-        }
-        let pushes = visible_pages
-            .iter()
-            .map(|page| self.inner.page_push(session, &next, page))
-            .collect::<Result<Vec<_>, RuntimeError>>()?;
-        *committed = next;
-        self.inner.send_page_pushes(&channel, pushes);
-        Ok(notification)
-    }
-
-    /// [`LivecellRuntime::notification_action`] 的本进程版本，用途同 [`LivecellRuntime::notify_local`]。
+    /// 持有进程执行宿主转交来的动作，不再转交；应用写 [`LivecellRuntime::notification_action`]。
+    #[doc(hidden)]
     pub fn notification_action_local(
         &self,
         session: &str,

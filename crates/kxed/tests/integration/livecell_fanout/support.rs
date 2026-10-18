@@ -222,7 +222,7 @@ pub(crate) async fn next_push(socket: &mut Ws) -> Value {
     }
 }
 
-/// 脚本化 peer：记录收到的 tell op 与载荷片段，Notify/Action ask 回罐头 NotificationRecord，
+/// 脚本化 peer：记录收到的 tell op 与载荷片段，NotificationAction ask 回罐头 morph effect，
 /// 载荷含 `overflow` 时回 owner 侧 ResourceLimit 的失败回复。
 pub(crate) struct ScriptedPeer {
     pub(crate) tells: Mutex<Vec<String>>,
@@ -275,8 +275,6 @@ impl kxed_fabric::MailboxHandler for ScriptedPeer {
         let header = String::from_utf8_lossy(parts.metadata()).into_owned();
         let op = if header.contains("\"NotificationAction\"") {
             "NotificationAction"
-        } else if header.contains("\"Notify\"") {
-            "Notify"
         } else if header.contains("\"Relay\"") {
             "Relay"
         } else {
@@ -310,13 +308,9 @@ impl kxed_fabric::MailboxHandler for ScriptedPeer {
         >,
     > {
         let header = String::from_utf8_lossy(parts.metadata()).into_owned();
-        let known = if header.contains("\"NotificationAction\"") {
-            Some("notification_action")
-        } else if header.contains("\"Notify\"") {
-            Some("notify")
-        } else {
-            None
-        };
+        let known = header
+            .contains("\"NotificationAction\"")
+            .then_some("notification_action");
         if let Some(op) = known {
             self.asks.lock().unwrap().push(op.to_string());
         }
@@ -329,7 +323,7 @@ impl kxed_fabric::MailboxHandler for ScriptedPeer {
             ),
             Some(_) => (
                 br#"{"Inline":{"http_status":200,"session":null}}"#,
-                br#"{"id":"canned-notification","level":"success","message":"from-owner","read":false}"#,
+                br#"{"kind":"morph","target":"livecell-notifications","html":"<div>from-owner</div>"}"#,
             ),
             None => (br#"{"Inline":{"http_status":200,"session":null}}"#, b"{}"),
         };

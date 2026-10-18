@@ -949,13 +949,13 @@ use kxed_livecell_sdui::{Schema, StatusView, ViewState};
 StatusView::make(self.state.clone()).content(Schema::new().component(orders_table(&self.table))).retry("reloadOrders")
 ```
 
-`Notification` 在 event 里用 `send(ctx)` 或在事件之外用 `push(runtime, session).await` 投递一条富通知，`notification_renderer()` 是它的渲染器：开了 `sdui` 的 `LivecellPlugin` 构造时缺省装上，只用 runtime 时经 `LivecellRuntime::set_notification_renderer` 注册。它是 SDUI 的 builder，与 engine 存进 session mailbox 的记录类型 `kxed_livecell::NotificationRecord` 是两个类型、名字不同，glob 导入两个 crate 时不会互相遮蔽；渲染器回调收到的是 `&[NotificationRecord]`。
+`Notification` 在 event 里用 `send(ctx)` 投递一条富通知；在事件之外按收件人投递，把 `level_name()` 与 `message()` 交给会话通知，kxed 应用写 `ctx.livecell()?.notify(uid, notification.level_name(), notification.message()).await?`，规则见 [LIVECELL 的事件之外通知用户](LIVECELL.md#事件之外通知用户)。`notification_renderer()` 是它的渲染器：开了 `sdui` 的 `LivecellPlugin` 构造时缺省装上，只用 runtime 时经 `LivecellRuntime::set_notification_renderer` 注册。它是 SDUI 的 builder，与 engine 存进 session mailbox 的记录类型 `kxed_livecell::NotificationRecord` 是两个类型、名字不同，glob 导入两个 crate 时不会互相遮蔽；渲染器回调收到的是 `&[NotificationRecord]`。
 
 通知出现在视口右上角；40rem 以下顶栏占满整行，常驻的失败通知会盖住用户菜单，通知栈因此改到视口底部、左右各留 `--kxed-space-3`，`OfflineNotice` 显示期间移到断线条上方，位置变化以 `--kxed-duration-mid` 过渡（减少动态效果时为零）。外观是 Mantine Notification：白底、shadow-lg、左侧 6px（`--kxed-notification-bar-width`）语义色条，带图标时色条收起、图标放进语义色实心圆；标题 14px 中等字重，有标题时正文取弱化色。关闭键写 `data-livecell-click="$notifications.close"` 加 `data-livecell-params='[{"id":"..."}]'`，自动消失由 `x-data="kxedNotification({ms: N})"` 计时。
 
 level 只有 `info`、`success`、`warning`、`danger` 四个取值（`LEVEL_INFO` 等常量），`level(..)` 写其他字符串时没有对应的颜色，也不打断读屏。`success`、`info`、`warning` 默认 5 秒后自动消失，悬停或聚焦时暂停计时；`danger` 默认常驻，只能由用户关闭，失败提示不会在用户看到之前消失，需要自动消失时再调 `duration(Duration::from_secs(8))`，`Duration::ZERO` 与 `persistent()` 都是常驻。通知从右侧滑入，40rem 以下通知栈在底部时自下而上进入，时长取 `--kxed-duration-mid`。同时最多显示 `DEFAULT_NOTIFICATION_LIMIT`（5）条，`NotificationTheme::limit(n)` 调整；超出的通知按投递顺序排队，前面的关闭或到点消失后依次显示，自动消失的计时从显示时开始。关闭键的可访问名默认按通知所在 page 的 locale 取 `sdui-notification-close`，应用目录可替换，`NotificationTheme::close_label` 设定后所有 locale 都用它，见 [界面语言](#界面语言)。
 
-`Notification::push(runtime, session).await` 走 `LivecellRuntime::notify`，N>1 下会话在其他进程时由 plugin 单跳转交给持有进程，写法与 N=1 相同：图标与动作随 `message()` 一起转发，发送节点先剥掉本进程封印验不过的片段，owner 对剩下的片段做结构检查（规则同 [LIVECELL 第 8.2 节](LIVECELL.md#82-跨节点透明代理与集群扇出)的 relay morph 检查）后重新封印，未通过的片段丢弃并写一条 warn。plugin 没有启用 `sdui` feature 时不做封印处理，只有标题与正文到达 owner。
+N>1 下会话通知经 relay 扇出到其余节点，写法与 N=1 相同：图标与动作随 `message()` 一起转发，发送节点先剥掉本进程封印验不过的片段，接收节点对剩下的片段做结构检查（规则同 [LIVECELL 第 8.2 节](LIVECELL.md#82-跨节点透明代理与集群扇出)的 relay morph 检查）后重新封印，未通过的片段丢弃并写一条 warn。plugin 没有启用 `sdui` feature 时不做封印处理，只有标题与正文到达其余节点。
 
 ## 浮层
 

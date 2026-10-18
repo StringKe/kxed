@@ -91,3 +91,39 @@ fn result_extension_classifies_foreign_errors() {
     assert_eq!(error.kind(), LiveErrorKind::Internal);
     assert!(!error.message().contains("hunter2"));
 }
+
+fn component_call(error: crate::RuntimeError) -> LiveResult {
+    Err::<(), _>(error)?;
+    Ok(())
+}
+
+#[test]
+fn runtime_errors_turn_into_live_errors_with_question_mark() {
+    use crate::{MountError, RuntimeError};
+    let cases = [
+        (RuntimeError::OutcomeUnknown, LiveErrorKind::Unconfirmed),
+        (RuntimeError::Interrupted, LiveErrorKind::Unconfirmed),
+        (RuntimeError::Addressing, LiveErrorKind::Unavailable),
+        (
+            RuntimeError::Busy { resource: "queue" },
+            LiveErrorKind::Unavailable,
+        ),
+        (
+            RuntimeError::Navigation(MountError::Draining),
+            LiveErrorKind::Unavailable,
+        ),
+        (RuntimeError::SessionNotFound, LiveErrorKind::Internal),
+        (
+            RuntimeError::Serialization(SECRET.to_string()),
+            LiveErrorKind::Internal,
+        ),
+    ];
+    for (runtime, kind) in cases {
+        let error = component_call(runtime).unwrap_err();
+        assert_eq!(error.kind(), kind, "{error}");
+        assert!(!error.message().contains("hunter2"), "{}", error.message());
+    }
+    let error =
+        component_call(RuntimeError::Component(LiveError::forbidden("无权查看"))).unwrap_err();
+    assert_eq!(error, LiveError::forbidden("无权查看"));
+}

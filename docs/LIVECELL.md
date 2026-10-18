@@ -814,7 +814,7 @@ pinned tag 是固定 context 的 blake3 派生值，不具有完整性认证。�
    | 接入节点收到重挂的 Busy 或 Draining，或重挂转发确知未送达 | 接入节点在本机重挂 | `outcome="session_forked"` |
    | 重挂转发超时或中断（结果不明） | 接入节点不在本机重挂，回带 `Retry-After` 的 503；浏览器以同一 `event_id` 重发，由 owner 按重挂回放给出同一结果 | 不计 `session_forked` |
 
-   `notify` 与 `notification_action` 不广播：按 session token 的 pinned tag 单跳 `ask` 归属节点，session 判 Gone/Unsettled 时直接返回 `SessionNotFound`、不重试、不广播。
+   `notification_action` 不广播：按 session token 的 pinned tag 单跳 `ask` 归属节点，session 判 Gone/Unsettled 时直接返回 `SessionNotFound`、不重试、不广播。按收件人寻址的 `notify` 不经 session token，走 relay 扇出，见[第 10 节](#10-通知和-realtime)。
 
 Pinned 放置按精确 `(NodeId, generation)` 查找，不受 `fabric.placement.quorum` 约束（见 [`RESIDENT.md` 第 5 节](RESIDENT.md#5-放置)）。因此放置面 degraded 期间 page 继续可用，而同一页面内发起的 Resident 调用返回 `Unavailable`。
 
@@ -983,7 +983,7 @@ session push channel 的容量是 `notification_channel_capacity` 条且 `max_se
 topic 消息转换为核心可消费的结果：
 
 - `morph`：`LivecellRuntime::realtime` 接收 `Html` 并更新指定 realtime region，同时交付该 HTML 登记的动态 assets；
-- notification：先以 `kxed_livecell::NotificationRecord`（`kxed_plugin_livecell` 与 `kxed::plugins::livecell` 再导出同一类型）写入 session mailbox，由可替换的 Rust `NotificationRenderer` 以 `&[NotificationRecord]` 生成 `Html`（`NotificationRenderer::new_localized` 的回调另外收到目标 page 的 `Language`，带着 mount 时协商出的 locale 与应用目录，`NotificationRenderer::new` 的回调不关心语言；默认 renderer 的条目根元素写 `data-livecell-click="$notifications.read"`，关闭键写 `data-livecell-click="$notifications.close"`，两者都带 `data-livecell-params='[{"id":"..."}]'`，不用 Alpine 表达式），`LivecellRuntime::notify` 返回写入的 `NotificationRecord`；SDUI 的 `Notification` 是另一个类型，是构造富通知的 builder，再把 markup 和动态 assets 作为一次 `morph` delivery 投递；renderer 只在该 session 自己的通知锁内运行，同一 session 的通知按提交顺序投递，慢 renderer 不阻塞其他 session 的 connect、通知与推送；
+- notification：先以 `kxed_livecell::NotificationRecord`（`kxed_plugin_livecell` 与 `kxed::plugins::livecell` 再导出同一类型）写入 session mailbox，由可替换的 Rust `NotificationRenderer` 以 `&[NotificationRecord]` 生成 `Html`（`NotificationRenderer::new_localized` 的回调另外收到目标 page 的 `Language`，带着 mount 时协商出的 locale 与应用目录，`NotificationRenderer::new` 的回调不关心语言；默认 renderer 的条目根元素写 `data-livecell-click="$notifications.read"`，关闭键写 `data-livecell-click="$notifications.close"`，两者都带 `data-livecell-params='[{"id":"..."}]'`，不用 Alpine 表达式），`LivecellRuntime::notify` 返回本进程写入的会话数；SDUI 的 `Notification` 是另一个类型，是构造富通知的 builder，再把 markup 和动态 assets 作为一次 `morph` delivery 投递；renderer 只在该 session 自己的通知锁内运行，同一 session 的通知按提交顺序投递，慢 renderer 不阻塞其他 session 的 connect、通知与推送；
 - `event`：向 Alpine/browser 派发受限 client event。
 
 `LivecellRuntime::publish(topic, name, payload)` 发的是消息而不是渲染好的 HTML：每个订阅该 topic 的 page 在自己的页锁内、以 mount 时的 viewer 执行 `LiveComponent::info(&TopicMessage, &mut EventCtx)`，再按 `EventCtx` 的结论整页渲染（默认）、`patch` 局部更新或 `skip_render`，结果只经该 page 的 WebSocket 送达。`TopicMessage` 带 `topic`、`name` 与 JSON `payload`，`is(name)` 判断消息名，`decode::<T>()` 取回发布方的类型。
@@ -1006,11 +1006,43 @@ N>1 时 `publish` 在本机分发之后，经 relay tell 把消息本身发给�
 
 `#[on]` 订阅把业务 Event 变成页面刷新时，经 `ctx.livecell()?` 取 runtime 再 `publish`：默认订阅只在一个进程执行，集群扇出把消息带到其余节点。
 
-在 N>1 集群下，`push` 与 `broadcast` 经 Fabric relay tell 扇出到全部存活节点并在各节点本地内存遍历投递；`notify` 与 `notification_action` 按 session token 的 pinned tag 单跳 `ask` 归属节点，不广播，session 判 Gone/Unsettled 时直接返回 `SessionNotFound`。
+在 N>1 集群下，`push`、`broadcast` 与 `notify` 经 Fabric relay tell 扇出到全部存活节点并在各节点本地内存遍历投递；`notification_action` 按 session token 的 pinned tag 单跳 `ask` 归属节点，不广播，session 判 Gone/Unsettled 时直接返回 `SessionNotFound`。
 
-会话通知只有一个入口 `ctx.livecell()?.notify(session, level, message).await`（SDUI 的 `Notification::push` 同样走它）：runtime 先问 plugin 在 forward 建好后经 `ClusterRelay::with_sessions` 注入的 `SessionRelay`，会话由本进程持有或 N=1 时就地写入，否则转交，handler 写法不随进程数变化；owner 执行转交来的操作用 `notify_local` 与 `notification_action_local`，不再转交。
+### 事件之外通知用户
 
-owner 上的失败随回复带回错误种类，调用方得到与本地调用相同的 `RuntimeError` 变体（如 `ResourceLimit` 及其上限）；原始错误串只在 owner 侧日志中：跨节点的 `RemoteFailure::Component` 携带 kind、公开 message 与 field，`Internal` 与 `Unavailable` 不携带原文，`Serialization` 同样不携带原文。ask 超时或被中止时 owner 可能已经执行，调用方得到 `RuntimeError::OutcomeUnknown`（HTTP 409，不带 `Retry-After`），重发会产生重复通知；`notification_action` 已在 owner 提交而回复超过内联上限 `LC_INLINE_BYTES`（60 KiB）时，owner 不暂存，同样回 `OutcomeUnknown`；只有确知没有执行的失败（无路由、对端失联、繁忙、owner 已停止收发，以及 owner 回 Busy 或 Draining）返回可重试的 `Addressing`。
+事件里写 `ctx.notify(level, message)`，通知随本次响应投递到当前会话。事件之外给用户弹通知只有一种写法：handler、Task、`#[on]` 订阅与命令里写 `ctx.livecell()?.notify(to, level, message).await?`，`to` 是收件人的 `Uid`。`ctx.livecell()?` 返回 `Livecell`，它解引用到 `LivecellRuntime`，`notify` 的错误已经是 `AppErr`，直接 `?`。
+
+<!-- 不编译：两行分别取自 handler 与 Task 的方法体，完整可运行的写法在 crates/kxed/tests/integration/livecell_notify.rs -->
+```rust,ignore
+// handler：登录身份就是收件人。
+ctx.livecell()?.notify(identity.uid(), "success", "Saved").await?;
+// Task 与订阅里没有请求身份：按账户 id 与应用声明 guard 时用的同一个名字拼出收件人。
+ctx.livecell()?.notify(Uid::of(&guard, &self.user), "success", "Export ready").await?;
+```
+
+| 规则 | 行为 |
+| --- | --- |
+| 收件人 | 与 `to` 同一 guard、同一 subject 的每个会话，tenant 与认证会话不参与匹配；`to` 不是 `<guard>:<subject>` 时返回 400 |
+| 返回值 | 本进程写入的会话数；N>1 时其余节点各自写入，不计入 |
+| 渲染 | 每个会话的在线 page 各按自己的语言渲染，写法同事件里的 `notify` |
+| 持久化 | 不落库，会话不在线时收不到；用户回来还要看到的通知用 notify plugin 的站内信 |
+| 大小 | level 与 message 合计不超过 32 KiB，超出时返回 `ResourceLimit`（`notification bytes`），本机与集群都不投递 |
+| 部分失败 | 某个会话写不进时其余照常写入并返回成功的会话数，全部失败才返回错误，重发不会让已写入的会话多出一条 |
+| 命令进程 | 不持有会话也不接入集群，返回 0 |
+
+N>1 时 `notify` 先写本机持有的会话，再经 relay tell 把收件人与通知发给其余存活节点，接收节点调 `notify_relayed` 只写本机会话、不再扇出。tell 尽力而为、不 ack、不重传，所以没有结果未知的情形，代价是分区或接收队列满时那些节点上的会话收不到。发送与投递计入 `kxed_livecell_relay_total{target}` 的 `notify`，接收节点没有该收件人的会话时记 `skipped`，写不进时记 `rejected`；富通知片段的转发规则见 [SDUI 的反馈](SDUI.md#反馈)。
+
+不经 kxed 宿主时直接调 engine 的 `LivecellRuntime::notify(&viewer, level, message)`，错误是 `RuntimeError`；SDUI 的富通知把 `Notification::level_name()` 与 `message()` 交给 `notify`。
+
+### 运行期错误转成 AppErr 与 LiveError
+
+`runtime_error_of`（facade 路径 `kxed::plugins::livecell::runtime_error_of`）把 `RuntimeError` 映射成 `AppErr`，状态码与浏览器拿到的 Livecell 响应相同，文案按同一规则脱敏。`OutcomeUnknown`、`Interrupted`、`UploadRaced` 与组件的 `Unconfirmed` 是 409、分类 `Indeterminate`；`Busy`、`Addressing` 这类暂时状态是 503、分类 `NotExecuted`，并带 `Retry-After`；组件错误带它的 `component_*` code。`Livecell::notify` 已经用它，`publish`、`push` 与 `notification_action` 返回 `RuntimeError`，在返回 `AppErr` 的上下文里写 `.map_err(runtime_error_of)?`。组件里 `RuntimeError` 直接 `?` 成 `LiveError`：组件错误原样返回，结局未知是 `Unconfirmed`，暂时状态是 `Unavailable`，其余是内部错误。
+
+### 通知动作的转交
+
+`notification_action` 把一条通知标为已读或关闭，按 session token 转交给持有进程，owner 在本进程执行、不再转交。owner 上的失败随回复带回错误种类，调用方得到与本地调用相同的 `RuntimeError` 变体（如 `ResourceLimit` 及其上限）；原始错误串只在 owner 侧日志中：跨节点的 `RemoteFailure::Component` 携带 kind、公开 message 与 field，`Internal`、`Unavailable` 与 `Serialization` 不携带原文。
+
+ask 超时或被中止时 owner 可能已经改动，调用方得到 `RuntimeError::OutcomeUnknown`（HTTP 409，不带 `Retry-After`）；动作已在 owner 提交而回复编码失败或超过内联上限 `LC_INLINE_BYTES`（60 KiB）时，owner 不暂存，同样回 `OutcomeUnknown`。只有确知没有执行的失败（无路由、对端失联、繁忙、owner 已停止收发，以及 owner 回 Busy 或 Draining）返回可重试的 `Addressing`。
 
 ## 11. kxed 通用接缝
 
@@ -1035,7 +1067,7 @@ Livecell 只在取 `AppCtx` 这一步与其他上下文不同，取到之后能�
 
 闭包拿到的 `AppCtx` 与后台任务用的一样：没有 request scope，`identity()` 为 `None`，当前用户以 `EventCtx::viewer()` 为准，需要时写进 Task 输入或 Event 字段。引入 `kxed::prelude::*` 后，页面动作可以 `submit` Task、`emit` Event、取 `ResidentRef` 调用 Resident、按 `Uid` push，也可以用 `state::<T>()`、`require_state::<T>()` 读 `App::provide` 与 `App::provide_with` 放入的业务 state，用 `config::<T>()` 读配置 section。
 
-耗时工作提交成 Task 后立即返回，不要在 `event` 里等 `TaskHandle::output`；完成后的回推用 `LivecellRuntime::realtime` 或 `LivecellRuntime::notify`。N>1 时 Task 可能在任一进程执行，handler 读写的数据必须在共享存储里，`App::provide` 的进程内 state 只对本进程可见。
+耗时工作提交成 Task 后立即返回，不要在 `event` 里等 `TaskHandle::output`；完成后的回推用 `LivecellRuntime::realtime`，或在 Task 里写 `ctx.livecell()?.notify(Uid::of(&guard, &self.user), level, message).await?`，写法见[事件之外通知用户](#事件之外通知用户)。N>1 时 Task 可能在任一进程执行，handler 读写的数据必须在共享存储里，`App::provide` 的进程内 state 只对本进程可见。
 
 可运行的写法在 `examples/livecell-foundation`：自有组件 `PageB`（`src/pages/mod.rs`）的 `export` 事件写 `self.app.call(|app| async move { app.submit(ExportNotes).await }).await?`，失败经 `?` 转成 `LiveError`；Resource service 方法 `Notes::export`（`src/notes/export.rs`）返回 `Result<_, ResourceError>`，写 `Ok(self.app.call(..).await?)`。两处提交同一个 `ExportNotes` Task，Task 写回一条导出便签。
 

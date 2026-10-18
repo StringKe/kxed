@@ -2,7 +2,7 @@
 
 kxed 文档里反复出现的术语在这里各给一句定义和主文档位置。定义只说明是什么，行为细节以主文档为准。
 
-`command`、`Denied` 与 `Forbidden`、`generation`、`kind`、`key`、`notify`、`Notification`、`policy`、`routes`、`scheme`、`Table` 与 `Record`、`tenant`、`webhook` 与「删除账户」各有几个含义或几种叫法，文末的[多义词](#多义词)逐条分开；`AccountLogin` 与 `TotpRekey` 在 auth 与 Fly 各有一份同形的类型，`DeadLetter`、`DeadLetterReplay` 与 `RelayReport` 在 Task、notify、search 之间共有字段同名，`AccountProfile` 与 `ViewerProfile` 都描述 Fly 的当前账户（前者是账户页可编辑的记录，后者是只读的展示资料），见[平行类型](#平行类型)；多义词一节另说明 `push`、`broadcast` 与 `notify` 怎么选。术语按读者分三节：写业务代码的人读第一节；部署和值班的人再读第二节；第三节是框架内部机制，排查 Fabric 与放置问题或改框架时才需要。第一节又分两部分：只写 HTTP、WebSocket、Task、Event 与 Resident 的后端读「后端能力」，用 Livecell、SDUI 或 Fly 写页面时再读「Livecell、SDUI 与 Fly」。每张表里英文术语按字母序在前，中文术语按拼音序在后。
+`command`、`Denied` 与 `Forbidden`、`generation`、`kind`、`key`、`notify`、`Notification`、`policy`、`routes`、`scheme`、`Table` 与 `Record`、`tenant`、`webhook` 与「删除账户」各有几个含义或几种叫法，文末的[多义词](#多义词)逐条分开；`AccountLogin` 与 `TotpRekey` 在 auth 与 Fly 各有一份同形的类型，`DeadLetter`、`DeadLetterReplay` 与 `RelayReport` 在 Task、notify、search 之间共有字段同名，`AccountProfile` 与 `ViewerProfile` 都描述 Fly 的当前账户（前者是账户页可编辑的记录，后者是只读的展示资料），`RequestLocale` 与 `RequestLanguage` 都是协商请求语言的 handler 参数，见[平行类型](#平行类型)；多义词一节另说明 `push`、`broadcast` 与 `notify` 怎么选。术语按读者分三节：写业务代码的人读第一节；部署和值班的人再读第二节；第三节是框架内部机制，排查 Fabric 与放置问题或改框架时才需要。第一节又分两部分：只写 HTTP、WebSocket、Task、Event 与 Resident 的后端读「后端能力」，用 Livecell、SDUI 或 Fly 写页面时再读「Livecell、SDUI 与 Fly」。每张表里英文术语按字母序在前，中文术语按拼音序在后。
 
 第一次用 kxed、跟着 [上手教程](guide/README.md) 写单进程应用时，先读这 9 条就够：facade、Reject、CallFailure、[失败分类](#失败分类)（NotExecuted、Indeterminate、Settled）、Resident、topic、Uid、name（跨进程名字）、持久模式。其余条目在用到对应能力或排查时再查；跑多进程前再读第二节的 seeds、expected_nodes、quorum、degraded、readiness、takeover settled 与进程内承认。
 
@@ -61,7 +61,7 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 | name（跨进程名字） | `#[task]`、`#[event]`、`#[dispatch]`、`#[resident]`、`#[handles]` 与 `#[on(E, durable)]` 共用的参数，进程之间与存储里按它认出声明；缺省值、重名与改名规则只在主文档维护 | [SPEC 第 7.12 节](SPEC.md#712-跨进程名字与改名) |
 | NormalTask | 一条普通后台任务，对应 Laravel 的 Job：输入结构体写 `#[task]` 标在 `impl NormalTask for T` 上，`async fn run(self, ctx: &TaskCtx)` 的返回类型决定 Task 的输出与错误类型，可选 `failed` 钩子；拆子任务的 Task 改写 `MapTask` 或 `MapReduceTask` | [后台任务教程](guide/04-tasks.md#写代码)，合同见 [SPEC 第 7.3 节](SPEC.md#73-normalmap-和-mapreduce) |
 | NotExecuted | 确定没有执行：目标拒绝、容量满、停机或未送达，HTTP 一律 503，可以退避重发 | [失败分类](#失败分类) |
-| notify（通知 plugin） | `notify` feature 的通知：实现 `Notification` trait 的类型声明自己走站内信、在线推送或两者，`ctx.notify(&Recipient, n)` 发送，带 `.within(&txn)` 时随业务事务提交或回滚；站内信用 `ctx.notifications(&to)` 分页读、标已读。在线推送先进 outbox，由后台 relay 按租约投递，失败进死信。与 Resident 的 `notify` 同名不同义，见[多义词](#notify) | [通知教程](guide/17-notifications.md)，合同见 [notify README](../plugins/notify/README.md) |
+| notify（通知 plugin） | `notify` feature 的通知：实现 `Notification` trait 的类型声明自己走站内信、在线推送或两者，`ctx.notify(&Recipient, n)` 发送，带 `.within(&txn)` 时随业务事务提交或回滚；站内信用 `ctx.notifications(&to)` 分页读、标已读。在线推送先进 outbox，由后台 relay 按租约投递，失败进死信。与 Resident 的 `notify` 和 Livecell 的两种 `notify` 同名不同义，见[多义词](#notify) | [通知教程](guide/17-notifications.md)，合同见 [notify README](../plugins/notify/README.md) |
 | OpenApiPlugin、Router::api | `openapi` feature 的接口文档：handler 上写 `#[utoipa::path]` 声明方法、路径与响应，路由表写 `router.api(routes!(handler))`，一次登记同时挂路由、进 OpenAPI 3.1 文档；注册 `OpenApiPlugin::new()` 后文档在 `openapi.path`（缺省 `/openapi.json`）。一次 `routes!` 只放同一路径上的 handler。对应 Laravel 的 Scramble 或 L5-Swagger | [JSON API 教程的 OpenAPI 文档](guide/19-api.md#openapi-文档)，合同见 [openapi README](../plugins/openapi/README.md) |
 | Plugin | 实现 `kxed_core::plugin::Plugin` 的组件：注册期 `declare`，再经 `build`、`start`、`ready`、`begin_drain`、`drain`、`shutdown` 进入统一生命周期，共用三种上下文 `PluginBuild`、`PluginRun`、`PluginStop` | [PLUGIN 第 3 节](PLUGIN.md#3-plugin-trait-的完整表面) |
 | Policy（对象级授权） | `kxed::access::Policy<R>`：一种资源类型的授权规则，对应 Laravel 的 Policy，`check(who, grants, action, resource)` 返回 `Decision`，在 `App::policy::<R>(policy)` 登记；handler 先取出对象再 `ctx.authorize(action, &resource).await?`，只问能不能时用 `ctx.can`，Task 与 Resident 代发起方写 `ctx.authorize_as(&self.who, ..)`（`who` 是 payload 里的 `TaskIdentity`），Livecell 页面写 `app.authorize(viewer, ..)`。没有登记的类型 500 `policy_not_registered`。与 authz 按路径配置的 policy 同名不同义，见[多义词](#policy) | [认证的对象级授权](guide/13-auth.md#对象级授权)，合同见 [AUTH](AUTH.md#对象级授权) |
@@ -89,7 +89,7 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 | topic | `Ws::join(topic)` 加入的命名连接组，成员只登记在连接所在进程；`broadcast(topic, event)` 投递到全部进程上加入了该 topic 的连接，尽力投递、不保证顺序 | [SPEC 第 8 节](SPEC.md#8-presencepush-和-broadcast) |
 | totp_setup、TotpAccounts（TOTP 管理） | `auth` feature 里用户自己管理 TOTP，对应 Laravel Fortify 的两步验证启用、停用与恢复码端点：`TotpSetup` 在取得时绑定账户表，`with_accounts()` 的账户表用 `ctx.accounts()?.totp_setup()`，自己的账户表实现 `TotpAccounts` 后用 `ctx.totp_setup(accounts)?`；`begin` 给出密钥与二维码内容，`confirm` 用第一个码确认后写入并返回恢复码，`disable` 停用，`regenerate_recovery_codes` 换一组恢复码。四个路由挂在 `require_recent_auth` 之后，登录时的第二步见 two_factor_login 条目 | [auth README 的 JSON 应用的 TOTP 管理](../plugins/auth/README.md#json-应用的-totp-管理) |
 | two_factor_login、TwoFactorLogin、TotpSecret | `auth` feature 的 JSON 两步登录：密码验过、账户启用了 TOTP 时，`ctx.two_factor_login()?` 返回的 `TwoFactorLogin` 用 `challenge(&principal)` 签出 challenge，不签发 token；第二步 `open(challenge)` 得到 `PendingLogin`，`verify(&accounts, code)` 校验 6 位 TOTP 码或恢复码，验过才交出要签发的 principal。`TotpSecret` 是应用经 `TwoFactorAccounts::totp` 交回的密钥。对应 Laravel Fortify 的 two-factor challenge；Fly 后台的账户页自带同一流程。用户自己启用与停用 TOTP 见 totp_setup 条目 | [auth README 的 JSON 两步登录](../plugins/auth/README.md#json-两步登录) |
-| Uid | `kxed::net::Uid(Bytes)`：业务自定的用户标识，`Ws::bind` 绑定、`push` 寻址，`&str` 与 `String` 可直接传入；同一 uid 可以同时绑定多条连接。登录用户的 uid 是 `Identity::uid()`，即 `Uid::of(guard, subject)` 的 `<guard>:<subject>`，框架自动登记、撤销断连与 notify 推送都用它 | [SPEC 第 8 节](SPEC.md#8-presencepush-和-broadcast) |
+| Uid | `kxed::net::Uid(Bytes)`：业务自定的用户标识，`Ws::bind` 绑定、`push` 寻址，`&str` 与 `String` 可直接传入；同一 uid 可以同时绑定多条连接。登录用户的 uid 是 `Identity::uid()`，即 `Uid::of(guard, subject)` 的 `<guard>:<subject>`，框架自动登记、撤销断连、通知 plugin 的在线推送与 Livecell 会话通知都用它 | [SPEC 第 8 节](SPEC.md#8-presencepush-和-broadcast) |
 | Unconfirmed（push） | `push` 的结局之一：推送已交出但没有拿到投递确认，可能已送达也可能没有，错误码 `push_unconfirmed`，HTTP 504 | [SPEC 第 8 节](SPEC.md#8-presencepush-和-broadcast) |
 | unique（唯一键）、UniquePolicy、Unique | `#[task(unique = "order:{order_id}")]` 或提交处 `.unique(key)`：同一个 Task 同键的那一条结束前再提交拿回它、不重复入队，对应 Laravel 的 `ShouldBeUnique`。声明加 `unique_until = "started"` 或提交处写 `.unique_until_started(key)` 时只挡到它开始执行，对应 `ShouldBeUniqueUntilProcessing`；两档即 `UniquePolicy::UntilFinished` 与 `UntilStarted`，提交处 `.unique(key)` 只换键、阶段沿用声明，`.unique_until_finished(key)` 不看声明固定挡到结束。测试记录里的键与阶段是 `Unique`，与互斥键的 `Exclusive` 同形。与只认客户端重发的幂等键 `.key` 不同，需要持久 Task 存储 | [后台任务的去重与并发限制](guide/04-tasks.md#去重与并发限制)，合同见 [SPEC 第 7.11 节](SPEC.md#711-死信优先级与队列分组) |
 | VerifiedWebhook、WebhookSource、WebhookScheme | 入站 webhook 验签：为每个来源写一个实现 `WebhookSource` 的类型，`NAME` 选配置 `webhooks.<name>`，handler 参数写 `VerifiedWebhook<来源>`，按原始 body 校验 HMAC-SHA256 签名与时间戳，失败 403 `signature_invalid`。`WebhookSource::SCHEME` 取 `WebhookScheme`：`Stripe`、`Github`、`StandardWebhooks` 或缺省 `Kxed`。与 Identity 的 scheme 同词不同义，见[多义词](#scheme) | [签名与 webhook 教程的接收 webhook](guide/18-signing-webhooks.md#接收-webhook)，格式见 [SPEC 的加密与签名](SPEC.md#加密与签名) |
@@ -130,6 +130,7 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 | Builtin、BuiltinMessage | 编译进代码的一份 FTL 目录与指向其中一条文案的引用：SDUI 与 Fly 各带一份内置目录，应用把自己的文案编译进 `static MESSAGES: LazyLock<Builtin>` 并经 `LivecellPlugin::with_messages` 交给 runtime；取法与查找顺序以主文档为准 | [SDUI 界面语言](SDUI.md#界面语言)、[LIVECELL 的内置提示的文案](LIVECELL.md#内置提示的文案) |
 | DataScope | Fly SeaORM 数据服务的租户与归属条件：`scope_resolver(Viewer)` 每次操作返回一份，`DataScope::tenant(column, value)` 把条件加进查询、总数、更新与删除并固定新建记录的归属值，共享数据显式写 `DataScope::global()`。与 kxed 后端的 `#[tenant]` 是两套写法，见[多义词](#tenant) | [FLY 的可选 SeaORM 数据服务](FLY.md#可选-seaorm-数据服务) |
 | find_member_tenant、find_tenant（成员租户与租户） | 两个名字两种安全语义：`AccountService::find_member_tenant(viewer, tenant)` 核对成员资格，viewer 不是成员时为 `None`，切换确认页、账户页与顶栏资料据此只读一两个租户；`AccountAdmin::find_tenant(id)`、`FlyAdmin::find_tenant(id)` 与 `SeaOrmAccountService::find_tenant(id)` 是管理面的按 id 读取，只看租户是否存在，不能代替成员核对。带 viewer 的方法核对成员资格，管理面方法只按 id 读 | [FLY 的账户与会话](FLY.md#账户与会话) |
+| Livecell、runtime_error_of | `ctx.livecell()?` 返回的句柄 `Livecell`，解引用到本进程的 `LivecellRuntime`；它的 `notify(uid, level, message)` 是事件之外给登录用户弹即时通知的唯一写法，写进该用户的全部会话、不落库，错误已是 `AppErr`。其余 runtime 方法返回 `RuntimeError`，`runtime_error_of` 按 Livecell 响应的状态码与失败分类转成 `AppErr` | [LIVECELL 的事件之外通知用户](LIVECELL.md#事件之外通知用户) |
 | LiveError | Livecell 组件错误类型，kind 为 `Invalid`、`Forbidden`、`NotFound`、`Conflict`、`Unconfirmed`、`Unavailable`、`Internal`，决定 wire code、HTTP 状态码与日志级别 | [LIVECELL 第 5 节](LIVECELL.md#组件错误) |
 | LiveTest | Livecell 的组件测试驱动：`runtime.test(path, viewer).await` mount 一张页面，经浏览器同一条 `$batch` 命令路径 `set` 字段、`call` 动作，再用 `assert_see`、`assert_redirect`、`assert_has_errors`、`assert_dispatched` 断言，对应 Livewire 的 `Livewire::test(..)`；只比较文本与 Effect，不做 DOM 选择器 | [LIVECELL 的组件测试驱动](LIVECELL.md#组件测试驱动) |
 | morph | Livecell 浏览器端按服务端返回的 HTML 就地更新 DOM 的方式 | [LIVECELL](LIVECELL.md) |
@@ -137,7 +138,7 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 | NoticeCopy | browser runtime 自建提示（page 失效、离开确认、提交超限、命令失败与仍在等待）在一种语言下的全部文案，键是 `<组>-<项>`。首次 mount 按 `NoticeCopy::resolve(page)` 解析一份写到 page root，切换语言的响应按新语言的 `Language` 再解析一份；每项按内置文案的同一顺序取 `livecell-<组>-<项>` | [LIVECELL 的内置提示的文案](LIVECELL.md#内置提示的文案) |
 | OfflineNotice | SDUI 的断线提示条（class `kxed-offline-notice`，外层带 `data-livecell-offline`），已建立的连接断开超过 1 s 后由 runtime 显示、重连后收起；文案是 `sdui-offline` 与 `sdui-offline-detail`，按 page locale 解析。Fly 的 Panel 骨架已经放了一条 | [SDUI 的反馈](SDUI.md#反馈) |
 | page root、page region | page root 是带 `data-livecell-page` 的 `<main>`，整个页面会话里不换，写着连接凭据、认证 guard（`data-livecell-guard`）与 runtime 内置提示文案；page region 是其中 `id="lc-{page}"` 的组件渲染区域，事件后的默认 morph 与站内导航替换的都是它 | [LIVECELL 第 6 节](LIVECELL.md#6-render-和-morph) |
-| PageLanguage、Language | 取界面文案的唯一参数：page 协商出的 locale 加上应用装进 runtime 的目录。各种 ctx 实现 trait `PageLanguage`，ctx 之外唯一的值类型是 `Language`：`MountCtx::language()`、handler 参数 `RequestLanguage` 与 `LivecellRuntime::language(locale)` 给出带应用目录的一份，`Language::from(locale)` 与 `Language::parse(tag)` 不带目录，宿主与测试用 `Language::new(locale, catalog)` 直接构造，来源与取文案的三层以 [NAMING 第 3 节](NAMING.md#3-方法与函数) 为准；`builtin_text` 先查内置 key、`app_text` 只查应用目录，两者的顺序以主文档为准 | [LIVECELL 的界面语言](LIVECELL.md#界面语言)、[SDUI 界面语言](SDUI.md#界面语言) |
+| PageLanguage、Language | 取界面文案的唯一参数：page 协商出的 locale 加上应用装进 runtime 的目录。各种 ctx 实现 trait `PageLanguage`，ctx 之外唯一的值类型是 `Language`：`MountCtx::language()` 与 `LivecellRuntime::language(locale)` 给出带应用目录的一份，handler 参数 `RequestLanguage` 是包着这样一份 `Language` 的另一个类型，自己也实现 `PageLanguage`，要存一份时调 `into_language()`，`Language::from(locale)` 与 `Language::parse(tag)` 不带目录，宿主与测试用 `Language::new(locale, catalog)` 直接构造，来源与取文案的三层以 [NAMING 第 3 节](NAMING.md#3-方法与函数) 为准；`builtin_text` 先查内置 key、`app_text` 只查应用目录，两者的顺序以主文档为准 | [LIVECELL 的界面语言](LIVECELL.md#界面语言)、[SDUI 界面语言](SDUI.md#界面语言) |
 | Panel | Fly 的后台单元：一个路径前缀下注册页面与 Resource，生成侧栏导航与面包屑，在挂载、事件与只读查询前经 `PanelAccess` 重新授权，并带后台主题；文案目录经 `LivecellPlugin::with_messages` 接入，不属于 Panel | [FLY 的 Panel](FLY.md#panel) |
 | Remount | Livecell owner 丢失 page 后，浏览器带 store 快照与表单脏值在新进程重新挂载页面 | [LIVECELL 第 8.3 节](LIVECELL.md#83-状态恢复) |
 | Resource、ResourceContract | Fly 里一种业务记录的 CRUD 契约：应用实现 `ResourceContract`，显式给出列表、表单、详情、权限与 service 调用，Panel 据此生成列表、新建、详情与编辑四个页面。表单与表格不从模型元数据推断 | [FLY 的 Resource 与页面](FLY.md#resource-与页面) |
@@ -247,6 +248,13 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 | `AccountProfile` | `kxed::plugins::livecell::fly::account`，`AccountService::profile` 返回 | 账户页的记录：用户名、显示名与是否启用 TOTP，经账户 service 读写 |
 | `ViewerProfile` | `kxed::plugins::livecell`，`PanelAccess::profile` 返回 | 只读的展示资料：显示名、头像、当前租户里的角色与顶栏要列的成员租户 `menu_tenants`（当前租户与另外至多 `MENU_TENANT_LIMIT` 个，多一个时切换器给出「查看全部」，不是全部成员租户），Panel 在 mount 时取一次交给顶栏条目、缺省账户菜单与 `ctx.viewer_profile()`；`FlyAccounts` 从 `AccountProfile` 与 `tenants_capped` 拼出它 |
 
+下面两个 handler 参数都按 `kxed_locale` cookie 与 `Accept-Language` 协商请求语言，各自读一份可协商集合。同一个应用两者都用时，`i18n.supported` 与 `livecell.i18n.supported` 写成同一组，否则同一个请求会得到两种语言而不报错。
+
+| 名字 | 所在 | 协商集合 | 取文案 |
+| --- | --- | --- | --- |
+| `RequestLocale` | `kxed::plugins::i18n`，`I18nPlugin` 提供 | `i18n.supported` | 自带 `t` 与 `t_with`，查 `i18n.dir` 的目录；不实现 `PageLanguage`，用于普通 JSON 接口的文案 |
+| `RequestLanguage` | `kxed::plugins::livecell`，`LivecellPlugin` 提供 | `livecell.i18n.supported` | 实现 `PageLanguage`，与 Livecell 页面同一份应用目录，传给收 `&impl PageLanguage` 的取文案方法；`into_language()` 取出 `Language` |
+
 ## 多义词
 
 `command`、`Denied` 与 `Forbidden`、`generation`、`kind`、`key`、`notify`、`Notification`、`policy`、`routes`、`scheme`、`Table` 与 `Record`、`tenant`、`webhook` 与「删除账户」各有几个互不相关的含义，或同一含义在不同层有两种叫法。下面每个词一小节，每个含义一条，写明它出现在哪里；遇到时先按出处认出是哪一个，再查上面表里的对应条目。
@@ -297,10 +305,12 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 
 ### notify
 
-两者都在 `ctx` 上，按调用的对象区分：前者在 Resident 句柄上，后者直接在上下文上。
+四个含义按调用的对象区分：Resident 句柄、上下文本身、`ctx.livecell()?` 的句柄与 Livecell 组件事件的 `EventCtx`。
 
 - Resident 的 `notify`：`ctx.resident::<R>(id).notify(message)`，给一个 Resident 单向投递消息、不等 reply，至多一次，`Ok` 只表示已交给 owner，handler 是否执行成功调用方不知道。见 [Resident 教程](guide/06-residents.md)。
 - 通知 plugin 的 `notify`：`ctx.notify(&to, notification)`，给一个收件人发一条持久通知，落库后经站内信或在线推送送达。条目是「notify（通知 plugin）」。
+- Livecell 的会话通知：`ctx.livecell()?.notify(uid, level, message)`，在事件之外给一个登录用户的全部 Livecell 会话弹一条页面右上角的即时提示，不落库，不在线时收不到。条目是「Livecell、runtime_error_of」。
+- Livecell 事件里的 `notify`：组件 `event` 里的 `ctx.notify(level, message)`，随本次响应把提示投到当前会话的在线 page；SDUI 的 `Notification::send(ctx)` 走它。见 [LIVECELL 第 10 节](LIVECELL.md#10-通知和-realtime)。
 
 ### Notification
 
@@ -364,12 +374,13 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 
 ### push、broadcast 与 notify
 
-三者都能把消息送到用户的连接上，按「送给谁」与「离线时要不要保留」选。
+这四种写法都能把消息送到用户的连接上，按「送给谁」与「离线时要不要保留」选。
 
 | 写法 | 送给谁 | 离线时 | 用于 |
 | --- | --- | --- | --- |
 | `ctx.push(uid, event)` | 绑定到这个 uid 的全部连接 | 返回 `Ok(false)`，消息不保留 | 即时的定向提示，例如「你的导出好了」 |
 | `ctx.broadcast(topic, event)` | 加入这个 topic 的全部连接，尽力投递、不保证顺序 | 不保留 | 房间、看板这类群发 |
 | `ctx.notify(&to, notification)` | 一个收件人，按 `Notification::via` 走站内信、在线推送或两者 | 站内信落库保留，在线推送经 outbox 重试 | 用户回来后还要能看到的通知，例如订单状态变化 |
+| `ctx.livecell()?.notify(uid, level, message)` | 这个登录用户此刻打开的全部 Livecell 页面 | 不保留 | Livecell 或 Fly 页面上的即时提示，例如后台导出完成 |
 
-push 与 broadcast 的合同见 [SPEC 第 8 节](SPEC.md#8-presencepush-和-broadcast)，notify 见 [通知教程](guide/17-notifications.md)。
+push 与 broadcast 的合同见 [SPEC 第 8 节](SPEC.md#8-presencepush-和-broadcast)，notify 见 [通知教程](guide/17-notifications.md)，Livecell 会话通知见 [LIVECELL 的事件之外通知用户](LIVECELL.md#事件之外通知用户)。

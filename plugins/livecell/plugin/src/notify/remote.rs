@@ -1,4 +1,4 @@
-//! owner 侧 session 扇出失败的跨节点回执：失败种类随回复回到接入节点，还原成同一个 RuntimeError。
+//! owner 侧通知动作失败的跨节点回执：失败种类随回复回到接入节点，还原成同一个 RuntimeError。
 
 use crate::forward::{InboundFailure, LcReply};
 use bytes::Bytes;
@@ -29,7 +29,7 @@ pub(super) fn owner_failure(error: RuntimeError) -> Result<(LcReply, Bytes), Inb
     ))
 }
 
-/// owner 侧 notify 失败的种类：调用方据此还原与本地调用同一个 RuntimeError 变体。
+/// owner 侧通知动作失败的种类：调用方据此还原与本地调用同一个 RuntimeError 变体。
 /// 原始错误串已在 owner 侧脱敏写日志，不随回复跨节点；组件错误只在公开类别下携带 message。
 #[derive(Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]

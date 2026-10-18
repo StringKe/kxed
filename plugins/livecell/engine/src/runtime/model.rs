@@ -87,7 +87,8 @@ pub enum RuntimeError {
     SessionNotFound,
     #[error("a freshly minted livecell token collided with a live one")]
     TokenCollision,
-    /// 宿主归址不可用：无法铸造可路由 session token 时阻止 session 创建。
+    /// 宿主归址不可用或转交确知没有执行：无法铸造可路由 session token 时阻止 session 创建，
+    /// 跨节点的通知动作没有路由、对端失联、繁忙或 owner 回 Busy、Draining 时同样如此，重发是安全的。
     #[error("livecell session addressing is unavailable")]
     Addressing,
     #[error("the livecell notification is unknown or has already been consumed")]
@@ -130,6 +131,35 @@ pub enum RuntimeError {
     /// 跨节点调用已发出但等不到 owner 回执：owner 可能已执行，重发会重复副作用。
     #[error("the livecell owner did not confirm the call in time and its outcome is unknown")]
     OutcomeUnknown,
+}
+
+const UNCONFIRMED_MESSAGE: &str =
+    "The operation may have taken effect. Check the result before retrying.";
+
+/// 组件里调用 runtime 时 `?` 用它：组件错误原样返回，结局未知的是 `Unconfirmed`，暂时状态是可重试的 `Unavailable`，
+/// 其余按内部错误；原文只进 source，不上 wire。
+impl From<RuntimeError> for LiveError {
+    fn from(error: RuntimeError) -> Self {
+        match error {
+            RuntimeError::Component(live)
+            | RuntimeError::Upload(live)
+            | RuntimeError::Navigation(MountError::Component(live)) => live,
+            unknown @ (RuntimeError::OutcomeUnknown
+            | RuntimeError::Interrupted
+            | RuntimeError::UploadRaced) => {
+                LiveError::unconfirmed(UNCONFIRMED_MESSAGE).with_source(unknown)
+            }
+            transient @ (RuntimeError::Addressing
+            | RuntimeError::Busy { .. }
+            | RuntimeError::Navigation(
+                MountError::Capacity
+                | MountError::Draining
+                | MountError::Addressing
+                | MountError::Timeout,
+            )) => LiveError::unavailable(transient),
+            other => LiveError::internal(other),
+        }
+    }
 }
 
 pub(crate) fn opaque_token() -> Result<String, getrandom::Error> {

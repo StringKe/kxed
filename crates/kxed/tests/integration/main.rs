@@ -90,6 +90,8 @@ mod livecell_guards;
 #[cfg(feature = "livecell")]
 mod livecell_large_response;
 #[cfg(feature = "livecell")]
+mod livecell_notify;
+#[cfg(feature = "livecell")]
 mod livecell_publish;
 #[cfg(feature = "livecell")]
 mod livecell_routes;

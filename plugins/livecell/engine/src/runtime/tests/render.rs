@@ -103,7 +103,7 @@ async fn notification_and_realtime_html_deliver_their_assets() {
     .await;
 
     runtime
-        .notify_local(&mounted.session, "info", "saved")
+        .notify_session(&mounted.session, "info", "saved")
         .unwrap();
     let notification = connected.receiver.recv().await.unwrap();
     let response = runtime

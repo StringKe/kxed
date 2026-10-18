@@ -424,6 +424,7 @@
 - notify 积压 gauge `kxed_notify_outbox_pending_rows` 每个通道至多数到 `MAX_COUNTED_PENDING_ROWS`（100000）行，积压更多时报这个值，精确数看 `notify status`。见 [notify-pending-gauge-cap](docs/UPGRADING.md#notify-pending-gauge-cap)。
 - SDUI 带数量的内置文案改为 `$count` 参数：List 的 `ListTexts::selected_count` 改为整句、缺省与 Table 操作条同为「已选 { $count } 项」，目录 key `sdui-list-selected` 删除；`JsonView` 的 `more_label`、`chars_label` 删除，`sdui-json-more` 与 `sdui-json-chars` 改为带数量的整句。见 [sdui-count-messages](docs/UPGRADING.md#sdui-count-messages)。
 - 富文本工具栏的缩进按钮改画内联 SVG，`RichTextTool::symbol_key` 改为返回 `Option`（两个缩进按钮为 `None`），目录 key `sdui-richtext-outdent-symbol`、`sdui-richtext-indent-symbol` 删除。见 [sdui-richtext-indent-icons](docs/UPGRADING.md#sdui-richtext-indent-icons)。
+- Livecell 会话通知改为按收件人寻址：`ctx.livecell()?` 返回句柄 `Livecell`（解引用到 `LivecellRuntime`），`notify(uid, level, message)` 写进该登录用户的全部会话、错误已是 `AppErr`，返回本进程写入的会话数；engine 的 `LivecellRuntime::notify` 改收 `&Viewer`，N>1 经 relay tell 扇出，不再按 session token 转交。新增 `runtime_error_of`，`RuntimeError` 在组件里直接 `?` 成 `LiveError`；`notify_local` 不再公开，SDUI `Notification::push` 删除。见 [livecell-recipient-notify](docs/UPGRADING.md#livecell-recipient-notify)。
 
 ### 新增
 

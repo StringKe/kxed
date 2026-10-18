@@ -84,8 +84,8 @@ impl LivecellInbound {
                 LcOp::UploadAuth => self.upload_auth(&header, &payload).await,
                 LcOp::UploadCommit => self.upload_commit(&header, &payload).await,
                 LcOp::UploadRelease => self.upload_release(&payload),
-                LcOp::Notify | LcOp::NotificationAction => {
-                    crate::notify::session_reply(&self.runtime, op, &payload).await
+                LcOp::NotificationAction => {
+                    crate::notify::notification_action_reply(&self.runtime, &payload).await
                 }
                 LcOp::Relay => Err(InboundFailure::Wire),
                 LcOp::Fetch { stream, index } => self.fetch(stream, index).await,
@@ -279,7 +279,6 @@ fn owner_op(op: LcOp) -> ForwardOp {
         LcOp::UploadAuth => ForwardOp::UploadAuth,
         LcOp::UploadCommit => ForwardOp::UploadCommit,
         LcOp::UploadRelease => ForwardOp::UploadRelease,
-        LcOp::Notify => ForwardOp::Notify,
         LcOp::NotificationAction => ForwardOp::NotificationAction,
         LcOp::Relay => ForwardOp::Relay,
         LcOp::Fetch { .. } => ForwardOp::Fetch,

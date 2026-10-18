@@ -108,24 +108,37 @@ impl kxed_livecell::LiveComponent for Blank {
     }
 }
 
+/// 页面连上时，已写入会话的通知随握手回执按安装的 renderer 渲染。
 #[cfg(feature = "sdui")]
 async fn rendered_notification(plugin: crate::LivecellPlugin) -> String {
+    use kxed_livecell::{ClientKind, ClientMessage, ConnectOutcome, Viewer, PROTOCOL_VERSION};
     let runtime = plugin.page("/blank", || Blank).unwrap().runtime();
-    let mounted = runtime
-        .mount("/blank", None, kxed_livecell::Viewer::anonymous())
-        .await
-        .unwrap();
-    let record = runtime
-        .notify(&mounted.session, "success", "Saved")
-        .await
-        .unwrap();
-    match runtime
-        .notification_action(&mounted.session, &mounted.page, &record.id, false)
-        .await
-        .unwrap()
-    {
-        Effect::Morph { html, .. } => html,
-        other => panic!("a notification action morphs the region: {other:?}"),
+    let viewer = Viewer::authenticated("alice").with_guard("user");
+    let mounted = runtime.mount("/blank", None, viewer.clone()).await.unwrap();
+    assert_eq!(
+        runtime.notify(&viewer, "success", "Saved").await.unwrap(),
+        1
+    );
+    let connect = ClientMessage {
+        version: PROTOCOL_VERSION,
+        connection: mounted.connection.clone(),
+        page: mounted.page.clone(),
+        guard: mounted.guard.clone(),
+        csrf: mounted.csrf.clone(),
+        revision: mounted.revision,
+        event_id: "connect-1".to_string(),
+        kind: ClientKind::Connect,
+        target: "connect".to_string(),
+        payload: serde_json::json!({}),
+        updates: Vec::new(),
+        calls: Vec::new(),
+    };
+    let Ok(ConnectOutcome::Attached(connected)) = runtime.connect(connect, &viewer).await else {
+        panic!("the page attaches");
+    };
+    match connected.response.effects.first() {
+        Some(Effect::Morph { html, .. }) => html.clone(),
+        other => panic!("the connect ack morphs the notification region: {other:?}"),
     }
 }
 

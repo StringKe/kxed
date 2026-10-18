@@ -6,9 +6,11 @@ use axum::response::IntoResponse;
 use kxed_core::{AppErr, Reject};
 use kxed_livecell::{DocumentError, LiveError, LiveErrorKind, MountError, RuntimeError};
 
+mod failure;
 mod page;
 mod result;
 
+pub use failure::runtime_error_of;
 pub(crate) use page::{Exits, FirstScreen};
 
 pub(super) fn runtime_error_response(error: RuntimeError) -> axum::response::Response {

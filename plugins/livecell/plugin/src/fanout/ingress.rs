@@ -49,6 +49,7 @@ pub(super) async fn deliver_relayed(
     if admit_source(forward.mesh(), source).is_err() {
         let label = match &body {
             LcRelayBody::Retire { .. } => "retire",
+            LcRelayBody::Notify(_) => "notify",
             _ => "topic",
         };
         return refuse(
@@ -74,6 +75,10 @@ pub(super) async fn deliver_relayed(
     if let LcRelayBody::Publish(message) = body {
         let _ordered = order.lock().await;
         return crate::forward::deliver_publish(&forward, message);
+    }
+    if let LcRelayBody::Notify(notify) = body {
+        let _ordered = order.lock().await;
+        return crate::notify::deliver_notify(&forward, notify);
     }
     let mut relay = match reassemble_relay(&forward, source, body).await {
         Ok(relay) => relay,
@@ -166,8 +171,8 @@ async fn reassemble_relay(
 ) -> Result<LcRelay, ()> {
     match body {
         LcRelayBody::Inline(relay) => Ok(relay),
-        // 调用方已在前面截走 Retire 与 Publish，它们不是 effect 扇出载荷。
-        LcRelayBody::Retire { .. } | LcRelayBody::Publish(_) => Err(()),
+        // 调用方已在前面截走 Retire、Publish 与 Notify，它们不是 effect 扇出载荷。
+        LcRelayBody::Retire { .. } | LcRelayBody::Publish(_) | LcRelayBody::Notify(_) => Err(()),
         LcRelayBody::Stream { stream, chunks } => {
             let reply = LcReply::Stream {
                 http_status: 200,

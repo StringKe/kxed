@@ -1,5 +1,5 @@
 //! 服务端主动路径的 Relay 扇出：ClusterRelay 出站 tell、入站受管泵与
-//! 本地投递的一跳封顶都在这里；session 扇出见 notify.rs。
+//! 本地投递的一跳封顶都在这里；会话通知的扇出与通知动作转交见 `notify` 模块。
 
 mod admit;
 #[cfg(test)]

@@ -5,7 +5,7 @@ use super::duration::NotificationDuration;
 use super::payload::{encode, NotificationPayload};
 use crate::actions::Action;
 use crate::schema::Color;
-use kxed_livecell::{EventCtx, Html, LivecellRuntime, NotificationRecord, RuntimeError};
+use kxed_livecell::{EventCtx, Html};
 
 /// 内置 level。level 原样写进 `data-level`，主题据它取边色，产品也可以用 `level` 声明自己的取值。
 pub const LEVEL_INFO: &str = "info";
@@ -137,7 +137,8 @@ impl Notification {
         &self.level
     }
 
-    /// 编码后的载荷，任何接受字符串 message 的通知通道都能携带它。
+    /// 编码后的载荷，任何接受字符串 message 的通知通道都能携带它；在事件之外按收件人投递时
+    /// 与 [`Notification::level_name`] 一起交给 `LivecellRuntime::notify`。
     pub fn message(&self) -> String {
         encode(&self.resolved())
     }
@@ -145,18 +146,6 @@ impl Notification {
     /// 在事件处理里投递。runtime 随本次响应把通知推给会话下全部在线页面。
     pub fn send(&self, ctx: &mut EventCtx<'_>) {
         ctx.notify(self.level.clone(), self.message());
-    }
-
-    /// 在事件之外投递到一个会话，例如 Task 完成后推给它；走 [`LivecellRuntime::notify`]，
-    /// N>1 下会话在别的进程时同样送达。
-    pub async fn push(
-        &self,
-        runtime: &LivecellRuntime,
-        session: &str,
-    ) -> Result<NotificationRecord, RuntimeError> {
-        runtime
-            .notify(session, self.level.clone(), self.message())
-            .await
     }
 
     fn push_html(&mut self, html: Html) {

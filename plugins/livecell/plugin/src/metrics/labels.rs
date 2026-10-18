@@ -11,14 +11,13 @@ pub(crate) enum ForwardOp {
     UploadAuth,
     UploadCommit,
     UploadRelease,
-    Notify,
     NotificationAction,
     Relay,
     Fetch,
 }
 
 impl ForwardOp {
-    pub(crate) const ALL: [ForwardOp; 11] = [
+    pub(crate) const ALL: [ForwardOp; 10] = [
         ForwardOp::Render,
         ForwardOp::Message,
         ForwardOp::Connect,
@@ -26,7 +25,6 @@ impl ForwardOp {
         ForwardOp::UploadAuth,
         ForwardOp::UploadCommit,
         ForwardOp::UploadRelease,
-        ForwardOp::Notify,
         ForwardOp::NotificationAction,
         ForwardOp::Relay,
         ForwardOp::Fetch,
@@ -41,7 +39,6 @@ impl ForwardOp {
             ForwardOp::UploadAuth => "upload_auth",
             ForwardOp::UploadCommit => "upload_commit",
             ForwardOp::UploadRelease => "upload_release",
-            ForwardOp::Notify => "notify",
             ForwardOp::NotificationAction => "notification_action",
             ForwardOp::Relay => "relay",
             ForwardOp::Fetch => "fetch",
@@ -196,6 +193,6 @@ impl PushDrop {
 pub(super) const LOCATE_RESULTS: [&str; 4] = ["local", "foreign", "gone", "unsettled"];
 
 /// retire 是重挂后的 page 作废广播，与 broadcast 的 all 分开计数：它在非持有
-/// 节点上的未命中是常态，记为 skipped 而不是 rejected。
-pub(super) const RELAY_TARGETS: [&str; 3] = ["topic", "all", "retire"];
+/// 节点上的未命中是常态，记为 skipped 而不是 rejected。notify 是按收件人的会话通知扇出。
+pub(super) const RELAY_TARGETS: [&str; 4] = ["topic", "all", "retire", "notify"];
 pub(super) const RELAY_OUTCOMES: [&str; 4] = ["sent", "rejected", "delivered", "skipped"];

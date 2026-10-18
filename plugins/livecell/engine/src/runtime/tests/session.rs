@@ -141,7 +141,7 @@ async fn navigation_drops_old_toasts_but_new_page_keeps_receiving_notifications(
     assert!(connected.response.effects.is_empty());
 
     let notification = runtime
-        .notify_local(&first.session, "success", "after navigation")
+        .notify_session(&first.session, "success", "after navigation")
         .unwrap();
     let mut receiver = connected.receiver;
     loop {

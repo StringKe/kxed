@@ -75,7 +75,7 @@ async fn server_notify_realtime_and_broadcast_reach_all_matching_pages() {
     .await;
 
     let notification = runtime
-        .notify_local(&first.session, "success", "saved")
+        .notify_session(&first.session, "success", "saved")
         .unwrap();
     for connection in [&mut first_connection, &mut second_connection] {
         assert!(

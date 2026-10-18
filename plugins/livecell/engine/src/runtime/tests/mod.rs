@@ -27,6 +27,7 @@ mod panic_boundary;
 mod push_budget;
 mod query;
 mod realtime;
+mod recipient;
 mod redirect;
 mod relayed;
 mod remount;
