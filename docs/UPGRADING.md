@@ -10379,7 +10379,7 @@ let target = ctx.auth_sessions()?.take_intended(&session, &["/login", "/logout"]
 
 ## snapshot-counter-fields
 
-引入提交：Unreleased
+引入提交：`c0719a42`（2026-10-18）
 
 [stat-count-fields](#stat-count-fields) 让快照里与 gauge 读同一个值的字段跟随 gauge 名，与计数器读同一个值的字段仍是改名前的指标名或过去分词：`EventMetricsSnapshot::durable_skipped_total` 对应的指标已是 `kxed_event_durable_skip_total`，`LivecellMetricsSnapshot` 里 `_reject_total` 与 `_rejected` 两种写法并存。现在 NAMING 第 7 节把这条规则扩到计数器：字段用指标名去掉 `kxed_<域>_` 前缀后的词，保留 `_total`。下列字段改名，取值不变。
 
@@ -10410,7 +10410,7 @@ let busy = runtime.metrics_snapshot().command_busy_reject_total;
 
 ## fly-command-result-fields
 
-引入提交：Unreleased
+引入提交：`c0719a42`（2026-10-18）
 
 `fly tenant create`、`fly member add` 与 `fly member update` 的结果字段都叫 `changed`，NAMING 第 8 节规定动作结果字段用本动作动词的过去分词，同仓的 `retried`、`purged`、`rekeyed` 都是这样写的。三条命令的结果字段改为各自的过去分词，取值不变：这次写入了为 true，目标已是请求的状态为 false。规则见 [NAMING 第 8 节](NAMING.md#8-运维命令与参数)，命令表见 [FLY 的账户运维命令](FLY.md#账户运维命令)。
 
@@ -10438,7 +10438,7 @@ rg -n 'fly (tenant create|member add|member update)' -g '*.sh' -g '*.rs' -g '*.y
 
 ## fly-storage-features
 
-引入提交：Unreleased
+引入提交：`c0719a42`（2026-10-18）
 
 `kxed-livecell-fly` 选 SQL 驱动的 feature 叫 `seaorm-postgres`、`seaorm-mysql`、`seaorm-sqlite`，同类的 `kxed-plugin-auth`、`kxed-plugin-session` 与 `kxed-task` 叫 `storage-<db>`。facade 的 `seaorm-<db>` 也没有转发它们，经 facade 构建的 Fly SeaORM 数据服务读不到驱动错误：数据库明确回滚的事务与连接池拒绝都按「可能已生效」提示。现在三个 feature 改为 `storage-postgres`、`storage-mysql`、`storage-sqlite`，facade 的 `seaorm-<db>` 同时打开 `kxed-livecell-fly?/storage-<db>`，`manifest-check` 拦住 crate 内以后端名结尾却不写 `storage-` 的 feature。规则见 [NAMING 第 1 节](NAMING.md#1-cratepackage二进制与目录)。
 
@@ -10465,7 +10465,7 @@ kxed-livecell-fly = { git = "https://github.com/StringKe/kxed.git", features = [
 
 ## task-declared-name-fields
 
-引入提交：Unreleased
+引入提交：`c0719a42`（2026-10-18）
 
 [declared-names-report](#declared-names-report) 把跨进程声明名的用户面统一叫 `name`，`kxed-task` 内部、宏生成的登记项与 `TaskRouteAdapter` SPI 仍叫 `identity`，与认证身份 `kxed::identity::Identity` 撞词：实现 SPI 的 host 作者会把 `RemoteExecuteRequest::identity` 读成认证身份。现在这些 Rust 字段与 Task 日志字段统一叫 `name`；Cron 的内部结构里任务名叫 `task`，与公开的 `CronScheduleRow::task` 一致，`name` 留给计划名。远端执行帧与控制帧按字段顺序用 postcard 编码，字段改名不改变 wire 字节，新旧版本照常混跑；SQL 表的 `identity` 列与 Redis 记录里的 `identity` 字段是存储格式，不改。
 
@@ -10494,7 +10494,7 @@ let request = RemoteExecuteRequest { kind: Report::KEY, name: Report::NAME.to_ow
 
 ## maintenance-bypass-secret
 
-引入提交：Unreleased
+引入提交：`4c04a53d`（2026-10-18）
 
 维护放行口令原来由运维自选、写在 `down --secret <SECRET>` 的 argv 里，最短 16 个字符，放行入口不限流：`maintenance-2026` 这类好猜的口令能被反复试，argv 还会留在 `ps`、shell history 与 `kubectl exec` 的审计日志里。现在口令不经 argv，最短 32 个字符，放行入口按进程限流。规则见 [维护模式](../crates/kxed/src/protocol/http/maintenance/README.md)。
 
@@ -10523,7 +10523,7 @@ rg -n 'down .*--secret |with_bypass_secret' -g '*.rs' -g '*.sh' -g '*.yaml' -g '
 
 ## crypto-purpose
 
-引入提交：Unreleased
+引入提交：`4c04a53d`（2026-10-18）
 
 `Crypto` 的 `encrypt`、`encrypt_string`、`encrypt_json` 原来以空上下文加密：同一把 `app.key` 下，应用加密的「邀请」载荷可以贴到「重置密码」处，两列敏感字段的密文可以互换，载荷形状兼容时会被当作合法值使用。现在加解密都带用途，用途写进 AES-GCM 的认证数据，与 `Signer::sign_token` 的 `purpose` 同一写法。规则见 [crypto README 的格式](../crates/core/src/crypto/README.md#格式)。
 
@@ -10553,7 +10553,7 @@ let invite: Invite = ctx.crypto()?.decrypt_json("invite", &sealed)?;
 
 ## livecell-session-notify
 
-引入提交：Unreleased
+引入提交：`75c05849`（2026-10-18）
 
 服务端会话通知原来有两个入口：`ctx.livecell()?.notify(..)` 只到本进程持有的会话，N>1 下会话在别的进程时回 `SessionNotFound`，跨进程要从 state 里取 `LivecellFanout`。现在只剩 `LivecellRuntime::notify`，N>1 下它自己把操作转交给持有会话的进程。
 
@@ -10586,7 +10586,7 @@ Notification::success("Saved").push(&runtime, &session).await?;
 
 ## connection-uid-guard
 
-引入提交：Unreleased
+引入提交：`75c05849`（2026-10-18）
 
 框架给登录用户的连接登记的 uid 原来只取 subject：多个 guard 的账户表 id 重叠时，推送、频道订阅、presence 成员与撤销断连会落到另一个 guard 的同名用户上。现在登录用户的 uid 带 guard，`Identity::uid()` 与 `Uid::of(guard, subject)` 给出同一个 `<guard>:<subject>`，两个 guard 的同名 subject 是两个 uid。
 
@@ -10628,7 +10628,7 @@ ctx.disconnect_user(identity.uid(), CloseReason::Unauthorized)?;
 
 ## sdui-count-messages
 
-引入提交：Unreleased
+引入提交：`431b021c`（2026-10-18）
 
 SDUI 带数量的内置文案原来把数字与目录里的单位拼在一起：List 的选中计数读成「3 项已选」，与 Table 操作条的「已选 3 项」语序不同；JsonView 的截断说明是「+25 项未显示」「(240 个字符)」，语序只能是数字在前。现在这几条都是带 `$count` 参数的目录条目，语序由各语言的条目决定。规则见 [SDUI 批量操作条](SDUI.md#批量操作条)。
 
@@ -10655,7 +10655,7 @@ sdui-json-more = +{ $count } more rows
 
 ## sdui-richtext-indent-icons
 
-引入提交：Unreleased
+引入提交：`431b021c`（2026-10-18）
 
 富文本工具栏的减少与增加缩进按钮原来显示目录里的「<-」「->」，读起来像代码而不是工具栏图标。现在这两个按钮画内联 SVG，可访问名称仍是 `aria-label` 与 `title` 上的「减少缩进」「增加缩进」。
 
