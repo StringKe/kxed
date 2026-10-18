@@ -28,7 +28,7 @@ outbox 只记录 key，不记录内容与操作类型。relay 处理时回读当
 
 ## relay
 
-`SyncRelay::new(search, registry)` 创建 relay，`SyncRegistry::new().register::<M>()` 把索引名映射到实体。`search.sync.enabled = true` 时 `SearchPlugin` 在 start 中创建 relay、发布为 `SyncRelay` state，并以托管 service task 运行 `SyncRelay::run`，drain 时按「停止」收尾。`run_once` 与 `drain` 供测试和运维手动推进。
+`SyncRelay::new(search, registry)` 创建 relay，`SyncRegistry::new().register::<M>()` 把索引名映射到实体。`search.sync.enabled = true` 时 `SearchPlugin` 在 start 中创建 relay、发布为 `SyncRelay` state，并以托管 service task 运行 `SyncRelay::run`，drain 时按「停止」收尾。`run_once` 与 `drain_for(timeout)` 供测试和运维手动推进。
 
 每一轮：
 

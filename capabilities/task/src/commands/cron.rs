@@ -103,19 +103,19 @@ pub(super) fn listed(page: CronSchedulePage, continued: bool) -> Table {
 )]
 struct CronRun {
     #[arg(help = "Schedule id, <task>/<name> or schedule name")]
-    name: String,
+    schedule: String,
 }
 
 impl Command for CronRun {
     async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
         let service = service(ctx)?;
         // 计划 id 直接按 id 读一条记录；只有名字才需要翻计划表。
-        let id = match self.name.parse::<CronScheduleId>() {
+        let id = match self.schedule.parse::<CronScheduleId>() {
             Ok(id) => id,
             Err(_) => {
-                let owner = scope(&self.name, &registry());
-                let found = read_bounded(&service, named(&service, owner, &self.name)).await?;
-                pick(&found, &self.name)?
+                let owner = scope(&self.schedule, &registry());
+                let found = read_bounded(&service, named(&service, owner, &self.schedule)).await?;
+                pick(&found, &self.schedule)?
             }
         };
         let task = service.trigger_cron(id).await?;

@@ -141,7 +141,7 @@ async fn custom_tcp_codec_handles_streaming_errors_and_shutdown() {
         .http_bind("127.0.0.1:0".parse().unwrap())
         .tcp(
             "main",
-            TcpService::new(custom_framed_tcp).codec(|| BigEndianCodec),
+            TcpService::new(custom_framed_tcp).with_codec(|| BigEndianCodec),
         )
         .start()
         .await

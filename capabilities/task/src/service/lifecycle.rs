@@ -148,7 +148,7 @@ impl TaskService {
         self.inner.runtime.remote_tasks.abort_and_close();
         self.inner.runtime.notify.notify_one();
         let storage = match self.inner.durable.get() {
-            Some(durable) => durable.shutdown(deadline).await,
+            Some(durable) => durable.shutdown_by(deadline).await,
             None => Ok(()),
         };
         let result = self.wait_scheduler(deadline).await;

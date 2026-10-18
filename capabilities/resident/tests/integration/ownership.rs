@@ -179,6 +179,6 @@ async fn a_panicking_deactivate_is_counted_separately_from_a_clean_stop() {
     wait_until(|| service.active() == 0, "deactivation").await;
     let snapshot = service.metrics_snapshot();
     assert_eq!(snapshot.deactivate_panic, 1);
-    assert_eq!(snapshot.deactivate_forced, 0);
+    assert_eq!(snapshot.deactivate_force_total, 0);
     assert_eq!(snapshot.deactivate_shutdown, 1);
 }

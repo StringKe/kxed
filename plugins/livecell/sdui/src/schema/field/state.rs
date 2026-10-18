@@ -11,8 +11,8 @@ use serde_json::Value;
 impl Field {
     /// 解析出本次渲染用的 `PreparedField`：限定字段名并补上 context 里的校验错误。
     /// 不读取字段值的组件用它，读值的组件用 `bind` 或 `bind_bool`。
-    pub fn prepare<'a>(&self, context: &ClosureCtx<'a>) -> PreparedField<'a> {
-        PreparedField::new(self.clone(), context)
+    pub fn prepare<'a>(&self, ctx: &ClosureCtx<'a>) -> PreparedField<'a> {
+        PreparedField::new(self.clone(), ctx)
     }
 
     /// 解析并取文本值：FieldStore 里已有的值优先，没有才用 `value` 声明的 default。
@@ -21,9 +21,9 @@ impl Field {
     pub fn bind<'a>(
         &self,
         value: &crate::schema::Closure<String>,
-        context: &ClosureCtx<'a>,
+        ctx: &ClosureCtx<'a>,
     ) -> (PreparedField<'a>, String) {
-        let prepared = self.prepare(context);
+        let prepared = self.prepare(ctx);
         let authored = value.get(&prepared.ctx());
         // FieldStore 是 morph 后的真源；authored 只在 store 没有该字段时作为 default。
         let raw = bind_text(&prepared, authored);
@@ -45,9 +45,9 @@ impl Field {
     pub fn bind_bool<'a>(
         &self,
         value: &crate::schema::Closure<bool>,
-        context: &ClosureCtx<'a>,
+        ctx: &ClosureCtx<'a>,
     ) -> (PreparedField<'a>, bool) {
-        let prepared = self.prepare(context);
+        let prepared = self.prepare(ctx);
         let authored = value.get(&prepared.ctx());
         let raw = if bind_flag(&prepared, authored) {
             "true"
@@ -67,10 +67,10 @@ impl Field {
     /// 时以它为准，没有取值才求 `declared` 作 default。选项类字段都经这里取已选值，state 以逗号拼接。
     pub fn bind_values<'a>(
         &self,
-        context: &ClosureCtx<'a>,
+        ctx: &ClosureCtx<'a>,
         declared: impl FnOnce(&ClosureCtx<'_>) -> Vec<String>,
     ) -> (PreparedField<'a>, Vec<String>) {
-        let prepared = self.prepare(context);
+        let prepared = self.prepare(ctx);
         let values = match stored_values(&prepared) {
             Some(values) => values,
             None => declared(&prepared.ctx()),
@@ -81,8 +81,8 @@ impl Field {
     /// 跑完本字段的全部规则，返回按声明顺序排列且已去重的错误文案。
     /// `required` 属性本身就是一条隐含规则，无需再显式声明 `Rule::required()`。
     /// 不可见的字段不渲染，错误无处显示，因此不参与校验。
-    pub fn validate(&self, context: &ClosureCtx<'_>) -> Vec<String> {
-        let prepared = self.prepare(context);
+    pub fn validate(&self, ctx: &ClosureCtx<'_>) -> Vec<String> {
+        let prepared = self.prepare(ctx);
         let value = prepared.ctx().get(&prepared.name).cloned();
         let prepared = prepared.with_state(cell_text(value.as_ref()));
         let ctx = prepared.ctx();
@@ -119,8 +119,8 @@ impl Field {
     /// 字段在提交面上的最终取值。`None` 表示该字段整条路径都不该进提交面：disabled 与 readonly
     /// 只是浏览器属性，攻击者去掉属性改值就能写进 store，因此默认排除；不可见字段的值是切换条件
     /// 之前留下的，同样默认排除。显式 `saved` 覆盖这三条。
-    pub fn dehydrated(&self, value: Option<&Value>, context: &ClosureCtx<'_>) -> Option<Value> {
-        let prepared = self.prepare(context);
+    pub fn dehydrated(&self, value: Option<&Value>, ctx: &ClosureCtx<'_>) -> Option<Value> {
+        let prepared = self.prepare(ctx);
         let prepared = prepared.with_state(cell_text(value));
         let ctx = prepared.ctx();
         let saved = match &self.dehydrate.saved {

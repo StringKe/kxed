@@ -28,7 +28,7 @@ async fn fixture() -> (Orders, People) {
     let accounts = SeaOrmAccountService::new(db.clone(), key, "kxed-fly-tenant")
         .await
         .unwrap()
-        .password_params(params)
+        .with_password_params(params)
         .unwrap();
     for (id, name) in crate::seed::TENANTS {
         accounts.create_tenant(id, name).await.unwrap();

@@ -52,8 +52,8 @@ pub(crate) const ERROR_CODES: &[&str] = &["app_error"];
 /// 照抄上游缓存库术语的配置键（moka 的 time_to_live 与 time_to_idle 成对）。
 pub(crate) const CONFIG_KEYS: &[&str] = &["cache.time_to_idle"];
 
-/// plugin 上登记业务组件的动词：每次调用登记一个 guard、迁移器或 seeder，与 `App::plugin` 同属装配 DSL，不是配置项。
-pub(crate) const PLUGIN_REGISTRATIONS: &[&str] = &["guard", "migrate", "seed"];
+/// plugin 上登记业务组件的动词：每次调用登记一个 guard、迁移器、seeder 或页面，与 `App::plugin` 同属装配 DSL，不是配置项。
+pub(crate) const PLUGIN_REGISTRATIONS: &[&str] = &["guard", "migrate", "page", "seed"];
 
 /// NAMING.md 例外表必须写到的全部名字。
 pub(crate) fn names() -> Vec<&'static str> {

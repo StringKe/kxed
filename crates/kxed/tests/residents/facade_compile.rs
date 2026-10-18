@@ -151,7 +151,7 @@ fn design_facade_is_constructible() {
         .routes(routes)
         .tcp(
             "lines",
-            TcpService::new(tcp).codec(kxed::net::codec::BytesCodec::new),
+            TcpService::new(tcp).with_codec(kxed::net::codec::BytesCodec::new),
         )
         .udp("main", UdpService::new(udp));
 

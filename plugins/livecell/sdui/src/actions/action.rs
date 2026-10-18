@@ -61,10 +61,10 @@ impl Action {
     }
 
     /// 本 action 的 key。handler 用它配合 `modal_field` 拼出 modal 表单的 field path。
-    pub fn resolved_key(&self, context: &ClosureCtx<'_>) -> String {
+    pub fn resolved_key(&self, ctx: &ClosureCtx<'_>) -> String {
         match &self.key {
-            Some(key) => key.get(context),
-            None => self.name.get(context),
+            Some(key) => key.get(ctx),
+            None => self.name.get(ctx),
         }
     }
 
@@ -79,13 +79,13 @@ impl Action {
         self.render_with_context(&ClosureCtx::empty())
     }
 
-    pub(crate) fn render_with_context(&self, context: &ClosureCtx<'_>) -> Html {
-        if !self.chrome.is_rendered(context) {
+    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
+        if !self.chrome.is_rendered(ctx) {
             return Html::default();
         }
-        let name = self.name.get(context);
-        let arguments = self.arguments.get(context);
-        let metadata = self.metadata.get(context);
+        let name = self.name.get(ctx);
+        let arguments = self.arguments.get(ctx);
+        let metadata = self.metadata.get(ctx);
         let shortcut = self.chrome.shortcut_bindings();
         let hint = shortcut.as_ref().and(self.chrome.keybinding_hint());
         let mut trigger = Button::from_chrome(self.chrome.clone());
@@ -97,19 +97,19 @@ impl Action {
                 .action(name)
                 .arguments(arguments)
                 .metadata(metadata)
-                .render_with_context(context);
+                .render_with_context(ctx);
             if hint.is_none() {
                 return button;
             }
             return Scope::new(None).keyboard(hint).wrap(button);
         };
-        let key = self.resolved_key(context);
+        let key = self.resolved_key(ctx);
         let body = Html::fragment([
             trigger
                 .alpine("x-ref", TRIGGER_REF)
                 .alpine("x-on:click", OPEN_EXPRESSION)
-                .render_with_context(context),
-            modal.render_with_context(context, &key, &name, arguments, metadata),
+                .render_with_context(ctx),
+            modal.render_with_context(ctx, &key, &name, arguments, metadata),
         ]);
         Scope::new(Some(SCOPE_STATE.to_string()))
             .key(&key)

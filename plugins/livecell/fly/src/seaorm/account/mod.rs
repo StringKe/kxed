@@ -76,7 +76,7 @@ impl SeaOrmAccountService {
     }
 
     /// 新哈希使用的 argon2 参数，默认 `Params::default()`。已有哈希按各自记录的参数校验，登录成功时升级到这组参数。
-    pub fn password_params(mut self, params: PasswordParams) -> Result<Self, AccountError> {
+    pub fn with_password_params(mut self, params: PasswordParams) -> Result<Self, AccountError> {
         self.passwords = Passwords::new(params)?;
         Ok(self)
     }

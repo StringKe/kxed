@@ -103,7 +103,7 @@ mod tests {
                 let accounts = SeaOrmAccountService::new(db, key, "kxed-fly-tenant")
                     .await
                     .unwrap()
-                    .password_params(params)
+                    .with_password_params(params)
                     .unwrap();
                 let admin = FlyAdmin::from(AccountAdminRef::new(&accounts));
                 demo_accounts(admin, PASSWORD).await.unwrap();

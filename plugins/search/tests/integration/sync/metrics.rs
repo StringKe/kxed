@@ -261,7 +261,7 @@ async fn an_unreachable_engine_slows_the_managed_loop() {
 
     fixture.engine.clear_batch_faults();
     tokio::time::sleep(Duration::from_millis(1_100)).await;
-    relay.drain(Duration::from_secs(30)).await.unwrap();
+    relay.drain_for(Duration::from_secs(30)).await.unwrap();
     let status = fixture.search.sync_status(Item::INDEX).await.unwrap();
     assert_eq!((status.pending, status.dead_letters), (0, 0));
     assert_eq!(fixture.keys().await.len(), 200);

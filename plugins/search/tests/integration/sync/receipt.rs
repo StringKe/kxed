@@ -26,7 +26,7 @@ async fn a_lost_done_receipt_still_finishes_the_switch() {
         fixture.insert(id, "original").await;
     }
     let relay = fixture.relay();
-    relay.drain(Duration::from_secs(10)).await.unwrap();
+    relay.drain_for(Duration::from_secs(10)).await.unwrap();
     let first = relay
         .reindex::<Item>(ReindexOptions::default())
         .await

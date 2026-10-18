@@ -3,7 +3,7 @@ local function dead(record)
 end
 
 if op == 'list' then
-    local key = base .. ':dead' .. (request.identity and (':' .. request.identity) or '')
+    local key = base .. ':dead' .. (request.name and (':' .. request.name) or '')
     local after = request.after
     local min = after and tostring(after.score) or '-inf'
     local found, offset = {}, 0
@@ -15,7 +15,7 @@ if op == 'list' then
             if not after or score > after.score or id > after.id then
                 local record = load(task_key(id))
                 if dead(record) then
-                    table.insert(found, {id, record.kind, record.identity, record.version, score})
+                    table.insert(found, {id, record.kind, record.name, record.version, score})
                     if #found >= request.limit then break end
                 end
             end
@@ -32,10 +32,10 @@ if op == 'census' then
     for _, id in ipairs(ids) do
         local record = load(task_key(id))
         if dead(record) then
-            local group = tostring(record.kind) .. ' ' .. record.identity .. ' ' .. tostring(record.version)
+            local group = tostring(record.kind) .. ' ' .. record.name .. ' ' .. tostring(record.version)
             local row = groups[group]
             if not row then
-                row = {tostring(record.kind), record.identity, record.version, 0}
+                row = {tostring(record.kind), record.name, record.version, 0}
                 groups[group] = row
                 table.insert(rows, row)
             end

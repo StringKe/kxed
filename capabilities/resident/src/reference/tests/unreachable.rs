@@ -30,7 +30,7 @@ async fn an_unreachable_owner_backs_off_without_redirecting_while_the_view_is_un
     assert!(started.elapsed() >= backoff, "{:?}", started.elapsed());
     let snapshot = service.metrics_snapshot();
     assert_eq!(snapshot.redirect_total, 0);
-    assert_eq!(snapshot.call_retried_total, 2);
+    assert_eq!(snapshot.call_retry_total, 2);
     assert_eq!(snapshot.call_unavailable, 1);
     fabric.shutdown().await;
 }

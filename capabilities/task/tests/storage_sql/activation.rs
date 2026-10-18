@@ -233,7 +233,7 @@ async fn plugin_owned_sql_connections_close_on_shutdown_and_readiness_rollback()
     }
 }
 
-const BULK_COLUMNS: &str = "namespace, id, incarnation, format_version, kind, identity, version, input, fingerprint, first_due, next_due, state, expires";
+const BULK_COLUMNS: &str = "namespace, id, incarnation, format_version, kind, name, version, input, fingerprint, first_due, next_due, state, expires";
 
 /// Task 表的格式扫描只读旧格式行；Cron 计划的健康条件是几项 OR，没有索引能跳过有效行，
 /// 扫描读完本 namespace 的全部计划。批量行是保留期内的已取消计划，不会被领取或回收。

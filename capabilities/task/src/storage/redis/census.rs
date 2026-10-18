@@ -25,7 +25,7 @@ const UNFINISHED: [TaskStatus; 6] = [
 struct Declared {
     #[serde(with = "key_text")]
     kind: u64,
-    identity: String,
+    name: String,
     version: u32,
 }
 
@@ -38,7 +38,7 @@ impl RedisTaskStore {
             .into_iter()
             .map(|(declared, pending, _)| NameCount {
                 key: declared.kind,
-                name: declared.identity,
+                name: declared.name,
                 version: declared.version,
                 pending,
             })
@@ -58,7 +58,7 @@ impl RedisTaskStore {
                 if records > 0 {
                     counts.push(StatusCount {
                         key: declared.kind,
-                        name: declared.identity.clone(),
+                        name: declared.name.clone(),
                         version: declared.version,
                         status,
                         records,
@@ -107,9 +107,9 @@ impl RedisTaskStore {
                 .await?
                 .convert()
                 .map_err(corrupt)?;
-            for (kind, identity, version, dead) in rows {
+            for (kind, name, version, dead) in rows {
                 let kind = kind.parse().map_err(corrupt)?;
-                *counts.entry((kind, identity, version)).or_default() += dead;
+                *counts.entry((kind, name, version)).or_default() += dead;
             }
             if read < DEAD_PAGE {
                 break;
@@ -149,7 +149,7 @@ impl RedisTaskStore {
                             id: id.parse().map_err(corrupt)?,
                             task_type: StoredTaskType {
                                 kind: declared.kind,
-                                name: declared.identity.clone(),
+                                name: declared.name.clone(),
                                 version: declared.version,
                             },
                             status: *usize::try_from(state)

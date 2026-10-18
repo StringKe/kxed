@@ -77,7 +77,7 @@ kxed 的业务表与框架内部表使用同一组审计列，记录每行由谁
 | 表 | 写入方 | 规则 |
 | --- | --- | --- |
 | 业务表 | SeaORM 实体上的 `#[audit]` | 宏注入 9 个字段；`ActiveModel` 的 insert、update 由 hook 按当前操作者写入，删除只经 `soft_delete` 或显式的 `force_delete`；批量写入用 `insert_many_stamped`、`update_many_stamped`。见 [SeaORM 插件](../plugins/seaorm/README.md#审计实体) |
-| Fly 资源 | `SeaOrmStore::audited` | 创建、修改、删除按页面 viewer 写入，删除改为软删除，读取只返回未删除的行。见 [Fly](FLY.md#审计与软删除) |
+| Fly 资源 | `SeaOrmStore::with_audit` | 创建、修改、删除按页面 viewer 写入，删除改为软删除，读取只返回未删除的行。见 [Fly](FLY.md#审计与软删除) |
 | Task 与 Cron（SQL） | 存储层 | 提交写创建者，调度写 `scheduler`，结算复制创建者，取消写调用者；Cron 取消是软删除；启动时给缺列的旧表补列。见 [SQL 存储](../capabilities/task/STORAGE.md#审计列) |
 | Task 与 Cron（Redis、Valkey） | 存储层 | 同一组规则写入记录的 `cb` 与 `a` 字段。见 [Redis 存储](../capabilities/task/REDIS.md#审计字段) |
 | 认证记录 | `SqlAuthStore` | 撤销是软删除。见 [认证合同](AUTH.md#存储与生命周期) |

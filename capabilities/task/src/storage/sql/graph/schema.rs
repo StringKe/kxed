@@ -22,7 +22,7 @@ pub(in crate::storage::sql) async fn migrate(
             format_version BIGINT NOT NULL,
             mode BIGINT NOT NULL,
             child_kind BIGINT NOT NULL,
-            child_identity VARCHAR(512) NOT NULL,
+            child_name VARCHAR(512) NOT NULL,
             child_version BIGINT NOT NULL,
             child_result_bytes BIGINT NOT NULL,
             max_children BIGINT NOT NULL,

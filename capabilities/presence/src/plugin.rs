@@ -106,7 +106,7 @@ impl Plugin for PresencePlugin {
         if let Some(service) = &self.service {
             service
                 .runtime
-                .drain_with_timeout(presence_budget(ctx.remaining()))
+                .drain_for(presence_budget(ctx.remaining()))
                 .await
                 .map_err(|error| error.to_string())?;
         }
@@ -119,7 +119,7 @@ impl Plugin for PresencePlugin {
         };
         let result = service
             .runtime
-            .shutdown_with_timeout(presence_budget(ctx.remaining()))
+            .shutdown_for(presence_budget(ctx.remaining()))
             .await
             .map_err(|error| error.to_string().into());
         self.service.take();

@@ -178,8 +178,8 @@ async fn protocol_logs_redact_application_errors_and_panics() {
                     }
                 }
             })
-            .codec(|| SentinelCodec)
-            .max_frame_len(64),
+            .with_codec(|| SentinelCodec)
+            .with_max_frame_len(64),
         )
         .udp(
             "main",

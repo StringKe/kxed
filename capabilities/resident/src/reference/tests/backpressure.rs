@@ -102,7 +102,7 @@ async fn a_busy_owner_is_retried_after_backoff_without_a_redirect_loop() {
     assert_eq!(pair.admitted.load(Ordering::Relaxed), 3);
     let snapshot = pair.service.metrics_snapshot();
     assert_eq!(snapshot.redirect_total, 0);
-    assert_eq!(snapshot.call_retried_total, 2);
+    assert_eq!(snapshot.call_retry_total, 2);
     assert_eq!(snapshot.call_ok, 1);
 }
 
@@ -124,6 +124,6 @@ async fn a_persistently_busy_owner_reports_busy_once_the_retry_budget_runs_out()
     );
     let snapshot = pair.service.metrics_snapshot();
     assert_eq!(snapshot.redirect_total, 0);
-    assert_eq!(snapshot.call_retried_total, 2);
+    assert_eq!(snapshot.call_retry_total, 2);
     assert_eq!(snapshot.call_busy, 1);
 }

@@ -20,7 +20,7 @@ pub(super) struct CronRecord {
     id: String,
     #[serde(with = "super::record::key_text")]
     kind: u64,
-    identity: String,
+    name: String,
     version: u32,
     type_hash: String,
     fingerprint: String,
@@ -37,7 +37,7 @@ impl CronRecord {
             format: 1,
             id: schedule.id.to_string(),
             kind: schedule.task_type.kind,
-            identity: schedule.task_type.name.clone(),
+            name: schedule.task_type.name.clone(),
             version: schedule.task_type.version,
             type_hash: declaration(&schedule.task_type),
             fingerprint: const_hex::encode(schedule.fingerprint),
@@ -84,7 +84,7 @@ pub(super) fn decode(value: Value) -> Result<StoredCronSchedule, TaskStoreError>
     };
     let task_type = StoredTaskType {
         kind: record.kind,
-        name: record.identity,
+        name: record.name,
         version: record.version,
     };
     let admission = CronAdmission {

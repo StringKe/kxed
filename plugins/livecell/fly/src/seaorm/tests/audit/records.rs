@@ -11,7 +11,7 @@ async fn stored(db: &DatabaseConnection, id: i64) -> ledger::Model {
 
 pub(in super::super) async fn stamps_and_soft_delete(db: &DatabaseConnection) {
     let tenant = "audit-stamps";
-    let store = ledgers(db).audited(recorder()).unwrap();
+    let store = ledgers(db).with_audit(recorder()).unwrap();
     let id = store
         .create(
             &actor("7", tenant),
@@ -85,7 +85,7 @@ pub(in super::super) async fn stamps_and_soft_delete(db: &DatabaseConnection) {
 pub(in super::super) async fn visibility_and_scope(db: &DatabaseConnection) {
     let tenant = "audit-visible";
     let member = actor("7", tenant);
-    let store = ledgers(db).audited(recorder()).unwrap();
+    let store = ledgers(db).with_audit(recorder()).unwrap();
     let mut ids = Vec::new();
     for title in ["Kept", "Second", "Removed"] {
         ids.push(
@@ -185,7 +185,7 @@ pub(in super::super) async fn fail_closed(db: &DatabaseConnection) {
         .await
         .is_err());
 
-    let audited = ledgers(db).audited(recorder()).unwrap();
+    let audited = ledgers(db).with_audit(recorder()).unwrap();
     let unaudited_lines = lines(&audited, false);
     assert_eq!(
         kind(
@@ -263,7 +263,7 @@ pub(in super::super) async fn fail_closed(db: &DatabaseConnection) {
         .unwrap()
         .is_none());
 
-    let foreign = notes(db.clone(), Arc::new(AtomicBool::new(true))).audited(recorder());
+    let foreign = notes(db.clone(), Arc::new(AtomicBool::new(true))).with_audit(recorder());
     assert_eq!(
         foreign.err().map(|error| error.kind()),
         Some(ResourceErrorKind::Failed)
@@ -280,5 +280,5 @@ pub(in super::super) async fn fail_closed(db: &DatabaseConnection) {
         |record: &ledger::Model| json!({"title":record.title}),
     )
     .unwrap();
-    assert!(writable.audited(recorder()).is_err());
+    assert!(writable.with_audit(recorder()).is_err());
 }

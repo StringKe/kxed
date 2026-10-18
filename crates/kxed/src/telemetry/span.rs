@@ -48,9 +48,15 @@ fn current() -> Option<TraceContext> {
     })
 }
 
-/// span 名在 tracing 里必须是编译期常量，导出名经 `otel.name` 换成调用方给的名字。
+/// span 名在 tracing 里必须是编译期常量：capability 经 SPI 传入的名字各写一个字面量，日志与导出用同一个名字；
+/// 其他名字落到 `trace.remote`，导出名经 `otel.name` 换成调用方给的名字。
 fn instrument(parent: &TraceContext, name: &'static str) -> tracing::Span {
-    let span = tracing::info_span!("kxed.remote", otel.name = name);
+    let span = match name {
+        "event.handle" => tracing::info_span!("event.handle"),
+        "resident.handle" => tracing::info_span!("resident.handle"),
+        "task.run" => tracing::info_span!("task.run"),
+        _ => tracing::info_span!("trace.remote", otel.name = name),
+    };
     let remote = SpanContext::new(
         TraceId::from_bytes(parent.trace_id),
         SpanId::from_bytes(parent.span_id),

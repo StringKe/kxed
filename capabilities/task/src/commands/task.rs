@@ -130,7 +130,7 @@ const fn mode(mode: TaskMode) -> &'static str {
     about = "Show the declaration and status of one Task; a failed Task also shows its failure code and message"
 )]
 struct TaskShow {
-    #[arg(help = "Task id")]
+    #[arg(value_name = "TASK", help = "Task id")]
     id: TaskId,
 }
 
@@ -177,7 +177,11 @@ pub(super) async fn foreign_table(service: &TaskService) -> Result<Table, TaskCo
     long_about = "Records in a foreign envelope format were written by another version of the binary. Cancel them only after every process that reads that format is gone; while such a process still runs, it would have executed them."
 )]
 struct TaskCancel {
-    #[arg(required_unless = "foreign_format", help = "Task id")]
+    #[arg(
+        value_name = "TASK",
+        required_unless = "foreign_format",
+        help = "Task id"
+    )]
     id: Option<TaskId>,
     #[arg(
         conflicts_with = "id",

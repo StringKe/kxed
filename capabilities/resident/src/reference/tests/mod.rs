@@ -125,7 +125,7 @@ async fn call_timeout_is_terminal_and_never_triggers_a_redirect() {
     // 恰好一次：Timeout 不证明 owner 没有执行，框架不会替业务重试。
     assert_eq!(calls.load(Ordering::Relaxed), 1);
     assert_eq!(service.metrics_snapshot().redirect_total, 0);
-    assert_eq!(service.metrics_snapshot().call_retried_total, 0);
+    assert_eq!(service.metrics_snapshot().call_retry_total, 0);
 }
 
 fn no_retry() -> ResidentCallRetry {
@@ -192,7 +192,7 @@ async fn unavailable_is_retried_by_the_framework_and_then_succeeds() {
     assert_eq!(counter.call(Call::Increment).await, Ok(Reply::Count(7)));
     assert_eq!(calls.load(Ordering::Relaxed), 2);
     let snapshot = service.metrics_snapshot();
-    assert_eq!(snapshot.call_retried_total, 1);
+    assert_eq!(snapshot.call_retry_total, 1);
     assert_eq!(snapshot.call_ok, 1);
     assert_eq!(snapshot.call_unavailable, 0);
 }
@@ -224,7 +224,7 @@ async fn a_retry_budget_that_runs_out_still_reports_unavailable() {
         3,
         "attempts=3 就是三次真实 ask"
     );
-    assert_eq!(service.metrics_snapshot().call_retried_total, 2);
+    assert_eq!(service.metrics_snapshot().call_retry_total, 2);
     assert_eq!(service.metrics_snapshot().call_unavailable, 1);
 }
 
@@ -259,7 +259,7 @@ async fn the_call_deadline_wins_over_the_remaining_retry_budget() {
         "退避越过 deadline 时必须立刻返回"
     );
     assert_eq!(calls.load(Ordering::Relaxed), 1);
-    assert_eq!(service.metrics_snapshot().call_retried_total, 0);
+    assert_eq!(service.metrics_snapshot().call_retry_total, 0);
 }
 
 /// 「还没算过第一次」不等于「判定为不可用」：`call` 必须在自己的 deadline

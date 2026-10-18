@@ -75,7 +75,7 @@ pub async fn verify(db: &DatabaseConnection) {
         .create(&editor, &json!({"title":"Unaudited"}))
         .await
         .is_err());
-    let store = store.audited(Arc::new(FixtureAudit)).unwrap();
+    let store = store.with_audit(Arc::new(FixtureAudit)).unwrap();
     let id = store
         .create(
             &editor,

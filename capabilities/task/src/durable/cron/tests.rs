@@ -1,5 +1,5 @@
 use super::template::Template;
-use crate::cron::identity::{derive_named_schedule_id, derive_schedule_id_parts};
+use crate::cron::schedule_id::{derive_named_schedule_id, derive_schedule_id_parts};
 use crate::{CronSchedule, TaskMode, TaskOptions};
 use bytes::Bytes;
 

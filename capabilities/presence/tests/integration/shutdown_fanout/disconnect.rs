@@ -82,7 +82,7 @@ async fn disconnected_shutdown(in_flight: bool, recover_within_window: bool) {
         Duration::from_millis(200)
     };
     let started = Instant::now();
-    let mut shutdown = Box::pin(source.presence.shutdown_with_timeout(window));
+    let mut shutdown = Box::pin(source.presence.shutdown_for(window));
     if in_flight {
         assert!(
             tokio::time::timeout(Duration::from_millis(100), &mut shutdown)
@@ -106,10 +106,7 @@ async fn disconnected_shutdown(in_flight: bool, recover_within_window: bool) {
         result.is_ok()
     } else {
         proxy.set(Mode::Pass).await;
-        let retry = source
-            .presence
-            .shutdown_with_timeout(Duration::from_secs(3))
-            .await;
+        let retry = source.presence.shutdown_for(Duration::from_secs(3)).await;
         // 慢侧是不守窗口、一直挂到对端恢复，由 EVENT_LIMIT 兜底。
         let honored = elapsed < geometric_midpoint(window, kxed_core::testing::EVENT_LIMIT);
         result.is_err() && elapsed >= window && honored && retry.is_ok()

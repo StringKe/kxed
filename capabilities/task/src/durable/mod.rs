@@ -153,7 +153,7 @@ impl DurableRuntime {
         }
     }
 
-    pub async fn shutdown(&self, deadline: Instant) -> Result<(), crate::TaskControlError> {
+    pub async fn shutdown_by(&self, deadline: Instant) -> Result<(), crate::TaskControlError> {
         self.stop.cancel();
         let handle = self
             .handle

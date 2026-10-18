@@ -61,8 +61,8 @@ async fn main() -> kxed::Result<()> {
         .tcp(
             "lines",
             TcpService::new(echo)
-                .codec(NewlineCodec::default)
-                .max_frame_len(MAX_TCP_PAYLOAD + 1),
+                .with_codec(NewlineCodec::default)
+                .with_max_frame_len(MAX_TCP_PAYLOAD + 1),
         )
         .run()
         .await

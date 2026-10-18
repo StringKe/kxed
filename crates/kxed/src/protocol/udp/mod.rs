@@ -31,7 +31,7 @@ impl UdpService {
 
     /// 显式监听地址，优先于 `server.udp.listeners.<name>.bind` 与 `server.udp.bind`。
     #[must_use]
-    pub fn bind(mut self, addr: SocketAddr) -> Self {
+    pub fn with_bind_addr(mut self, addr: SocketAddr) -> Self {
         self.bind = Some(addr);
         self
     }

@@ -191,7 +191,7 @@ async fn foreign_notify_is_forwarded_exactly_one_hop_and_every_drop_is_counted()
     assert_eq!(forwarded.hops, 1);
     assert_eq!(forwarded.id, foreign_id);
     wait_until(
-        || service.metrics_snapshot().notify_forwarded == 1,
+        || service.metrics_snapshot().notify_forward_total == 1,
         "forward being counted",
     )
     .await;
@@ -200,15 +200,15 @@ async fn foreign_notify_is_forwarded_exactly_one_hop_and_every_drop_is_counted()
     let relocated = dispatch_notify(service.clone(), frame(&foreign_id, Room::KEY, 1));
     assert!(relocated.is_err());
     let snapshot = service.metrics_snapshot();
-    assert_eq!(snapshot.notify_dropped_relocated, 1);
+    assert_eq!(snapshot.notify_drop_relocated, 1);
     assert!(recorder.frames.lock().unwrap().is_empty());
 
     let unregistered = dispatch_notify(service.clone(), frame(&foreign_id, 41_199, 0));
     assert!(unregistered.is_err());
     let garbage = dispatch_notify(service.clone(), Bytes::from_static(b"\xff\xff not a frame"));
     assert!(garbage.is_err());
-    assert_eq!(service.metrics_snapshot().notify_dropped_total, 3);
-    assert_eq!(service.metrics_snapshot().notify_forwarded, 1);
+    assert_eq!(service.metrics_snapshot().notify_drop_total, 3);
+    assert_eq!(service.metrics_snapshot().notify_forward_total, 1);
 
     manager.begin_shutdown();
     manager.shutdown().await.unwrap();

@@ -82,8 +82,32 @@ fn bare_setters_on_plugins_and_options_fail() {
     assert_eq!(
         check(&source),
         [
-            "plugins/x/src/lib.rs:2: `FlyDatabaseAccountPlugin::panels` configures a plugin or options value; name it `with_panels`, or register a component-declaring verb in exceptions::PLUGIN_REGISTRATIONS",
-            "plugins/x/src/lib.rs:7: `ElasticsearchOptions::prefix` configures a plugin or options value; name it `with_prefix`, or register a component-declaring verb in exceptions::PLUGIN_REGISTRATIONS",
+            "plugins/x/src/lib.rs:2: `FlyDatabaseAccountPlugin::panels` configures a plugin, service, store or options value; name it `with_panels`, or register a component-declaring verb in exceptions::PLUGIN_REGISTRATIONS",
+            "plugins/x/src/lib.rs:7: `ElasticsearchOptions::prefix` configures a plugin, service, store or options value; name it `with_prefix`, or register a component-declaring verb in exceptions::PLUGIN_REGISTRATIONS",
+        ]
+    );
+}
+
+#[test]
+fn service_and_store_setters_use_with_including_fallible_ones() {
+    let source = [
+        "impl TcpService {",
+        "    pub fn with_codec<C, F>(mut self, factory: F) -> Self",
+        "    pub fn bind(mut self, addr: SocketAddr) -> Self {",
+        "}",
+        "impl<E: EntityTrait> SeaOrmStore<E> {",
+        "    pub fn with_audit(mut self, audit: Arc<dyn RecordAudit>) -> Result<Self, ResourceError> {",
+        "    pub fn audited(mut self, audit: Arc<dyn RecordAudit>) -> Result<Self, ResourceError> {",
+        "}",
+        "impl ConfigLoader {",
+        "    pub fn environment(mut self, name: impl Into<String>) -> Result<Self, ConfigError> {",
+        "}",
+    ];
+    assert_eq!(
+        check(&source),
+        [
+            "plugins/x/src/lib.rs:3: `TcpService::bind` configures a plugin, service, store or options value; name it `with_bind`, or register a component-declaring verb in exceptions::PLUGIN_REGISTRATIONS",
+            "plugins/x/src/lib.rs:7: `SeaOrmStore::audited` configures a plugin, service, store or options value; name it `with_audited`, or register a component-declaring verb in exceptions::PLUGIN_REGISTRATIONS",
         ]
     );
 }

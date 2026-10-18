@@ -76,7 +76,7 @@ fn plain_labels(
             |record| json!({"rank":record.rank}),
         )
         .unwrap()
-        .audited(recorder())
+        .with_audit(recorder())
         .unwrap()
         .many_to_many::<plain_label::Entity, _, _, _>(
             [(plain_label::Column::Id, ledger_plain_label::Column::LabelId)],
@@ -95,7 +95,7 @@ fn plain_labels(
 pub(in super::super) async fn unaudited_target_delete(db: &DatabaseConnection) {
     let viewer = actor("7", "purge");
     let owner = seed_ledger(db, "purge", "Owner").await;
-    let relation = plain_labels(&ledgers(db).audited(recorder()).unwrap());
+    let relation = plain_labels(&ledgers(db).with_audit(recorder()).unwrap());
     let target = relation
         .create(&viewer, owner, &json!({"name":"Plain"}), &json!({"rank":1}))
         .await

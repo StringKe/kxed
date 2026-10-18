@@ -18,7 +18,7 @@ fn autosize_is_a_class_hook_rather_than_a_measuring_script() {
 #[test]
 fn grammarly_opt_out_writes_all_three_markers_the_extension_reads() {
     let html = Textarea::make("bio")
-        .disable_grammarly()
+        .without_grammarly()
         .render()
         .into_string();
     assert!(html.contains("data-gramm=\"false\""), "{html}");

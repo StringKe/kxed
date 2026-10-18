@@ -161,7 +161,7 @@ fn lines(
         )
         .unwrap();
     if audited {
-        relation.audited(recorder()).unwrap()
+        relation.with_audit(recorder()).unwrap()
     } else {
         relation
     }
@@ -186,7 +186,7 @@ fn labels(
             |record| json!({"rank":record.rank}),
         )
         .unwrap()
-        .audited(recorder())
+        .with_audit(recorder())
         .unwrap()
         .many_to_many::<label::Entity, _, _, _>(
             [(label::Column::Id, ledger_label::Column::LabelId)],
@@ -203,7 +203,7 @@ fn labels(
             |record| json!({"name":record.name}),
         )
         .unwrap()
-        .audited(recorder())
+        .with_audit(recorder())
         .unwrap()
 }
 

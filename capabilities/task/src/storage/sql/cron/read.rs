@@ -106,7 +106,7 @@ impl SqlTaskStore {
             .order_by("id", Order::Asc)
             .to_owned();
         if let Some(tasks) = request.tasks {
-            query.and_where(Expr::col("identity").is_in(tasks));
+            query.and_where(Expr::col("name").is_in(tasks));
         }
         if let Some(after) = request.after {
             query.and_where(Expr::col("id").gt(after.to_string()));

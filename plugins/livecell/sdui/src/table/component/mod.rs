@@ -107,16 +107,16 @@ impl Table {
 
     /// 解出并复核一次行内编辑：列须是本表声明、`visible` 按表级上下文为真且接受该值的可编辑列，
     /// 行须在当前页且 `disabled` 对该行求值为假，否则返回 None。浏览器的显隐与选项只是展示，不构成授权。
-    pub fn edit(&self, context: &ClosureCtx<'_>, event: &ComponentEvent) -> Option<TableEdit> {
+    pub fn edit(&self, ctx: &ClosureCtx<'_>, event: &ComponentEvent) -> Option<TableEdit> {
         let edit = self.state.parse_edit(event)?;
         let record = self.state.find_record(&edit.key)?;
-        let row = context.for_record(record.value());
+        let row = ctx.for_record(record.value());
         let field_root = self.state.field_root();
         let accepted = self
             .columns
             .iter()
             .filter(|column| {
-                column.column().name == edit.column && column.column().visible.get(context)
+                column.column().name == edit.column && column.column().visible.get(ctx)
             })
             .any(|column| {
                 let cell = PreparedColumn::new(column.column(), row, record, &field_root);
@@ -129,13 +129,13 @@ impl Table {
         self.render_with_context(&ClosureCtx::empty())
     }
 
-    pub(crate) fn render_with_context(&self, context: &ClosureCtx<'_>) -> Html {
-        super::render::render(self, context)
+    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
+        super::render::render(self, ctx)
     }
 }
 
 impl SchemaComponent for Table {
-    fn render_schema(&self, context: &ClosureCtx<'_>) -> Html {
-        self.render_with_context(context)
+    fn render_schema(&self, ctx: &ClosureCtx<'_>) -> Html {
+        self.render_with_context(ctx)
     }
 }

@@ -118,14 +118,14 @@ async fn start(phases: &[Phase]) -> Running {
             enter(Phase::Udp);
             std::future::pending::<Result<(), AppErr>>().await
         });
-        app = app.udp("main", service.bind(any));
+        app = app.udp("main", service.with_bind_addr(any));
     }
     if phases.contains(&Phase::Tcp) {
         let service = TcpService::new(|_socket: Tcp| async move {
             enter(Phase::Tcp);
             std::future::pending::<Result<(), AppErr>>().await
         });
-        app = app.tcp("main", service.bind(any));
+        app = app.tcp("main", service.with_bind_addr(any));
     }
     app.start().await.expect("start")
 }

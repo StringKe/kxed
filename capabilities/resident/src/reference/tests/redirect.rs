@@ -86,7 +86,7 @@ async fn a_not_owner_reply_backs_off_without_redirecting_while_the_view_is_uncha
     assert_eq!(calls.load(Ordering::Relaxed), 3, "每次尝试恰好一次 ask");
     let snapshot = service.metrics_snapshot();
     assert_eq!(snapshot.redirect_total, 0);
-    assert_eq!(snapshot.call_retried_total, 2);
+    assert_eq!(snapshot.call_retry_total, 2);
     assert_eq!(snapshot.call_unavailable, 1);
 }
 
@@ -103,7 +103,7 @@ async fn a_not_owner_reply_after_a_view_change_redirects_immediately() {
     assert_eq!(calls.load(Ordering::Relaxed), 2);
     let snapshot = service.metrics_snapshot();
     assert_eq!(snapshot.redirect_total, 1);
-    assert_eq!(snapshot.call_retried_total, 0);
+    assert_eq!(snapshot.call_retry_total, 0);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

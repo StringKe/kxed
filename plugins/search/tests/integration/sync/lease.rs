@@ -98,7 +98,7 @@ pub async fn a_blocked_claim_is_bounded_by_the_lease(fixture: &Fixture) {
     blocker.rollback().await.unwrap();
 
     tokio::time::sleep(Duration::from_millis(1_100)).await;
-    let taken = relay.drain(Duration::from_secs(5)).await.unwrap();
+    let taken = relay.drain_for(Duration::from_secs(5)).await.unwrap();
     assert_eq!(taken.applied, 1);
     assert_eq!(fixture.keys().await, ["1"]);
 }
@@ -142,7 +142,7 @@ async fn a_busy_hydrate_does_not_consume_attempts() {
     assert_eq!(attempts, [0]);
 
     tokio::time::sleep(Duration::from_millis(100)).await;
-    let taken = relay.drain(Duration::from_secs(5)).await.unwrap();
+    let taken = relay.drain_for(Duration::from_secs(5)).await.unwrap();
     assert_eq!(taken.applied, 1);
     assert_eq!(fixture.keys().await, ["1"]);
 }

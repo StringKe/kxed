@@ -17,7 +17,7 @@ pub async fn start_rebuild(fixture: &Fixture) {
     }
     fixture
         .relay()
-        .drain(Duration::from_secs(10))
+        .drain_for(Duration::from_secs(10))
         .await
         .unwrap();
     let options = ImportOptions {
@@ -74,7 +74,7 @@ async fn an_unavailable_catch_up_round_backs_off_and_still_switches() {
     );
     fixture.insert(1, "original").await;
     fixture.insert(2, "original").await;
-    relay.drain(Duration::from_secs(10)).await.unwrap();
+    relay.drain_for(Duration::from_secs(10)).await.unwrap();
     let options = ImportOptions {
         target: Some(TARGET.to_owned()),
         max_pages: Some(1),
@@ -107,7 +107,7 @@ async fn an_unavailable_catch_up_round_backs_off_and_still_switches() {
     );
 
     tokio::time::sleep(Duration::from_secs(2)).await;
-    relay.drain(Duration::from_secs(10)).await.unwrap();
+    relay.drain_for(Duration::from_secs(10)).await.unwrap();
     let status = fixture.search.sync_status(Item::INDEX).await.unwrap();
     assert_eq!((status.pending, status.dead_letters), (0, 0));
     let changed = SearchRequest::new(Scope::global()).text("changed");
@@ -127,7 +127,7 @@ async fn an_unsupported_swap_keeps_its_error_when_marking_failed_fails() {
         fixture.registry.clone(),
     );
     fixture.insert(1, "original").await;
-    relay.drain(Duration::from_secs(10)).await.unwrap();
+    relay.drain_for(Duration::from_secs(10)).await.unwrap();
     fixture.engine.unsupported_swap();
     fixture.engine.pause_next_swap();
 
@@ -183,7 +183,7 @@ pub async fn an_abandoned_preparing_target_is_dropped_after_the_caller_leaves(fi
     }
     fixture
         .relay()
-        .drain(Duration::from_secs(10))
+        .drain_for(Duration::from_secs(10))
         .await
         .unwrap();
     fixture.engine.pause_next_ensure();

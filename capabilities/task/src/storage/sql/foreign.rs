@@ -13,7 +13,7 @@ impl SqlTaskStore {
         limit: usize,
     ) -> Result<Vec<ForeignFormatRecord>, TaskStoreError> {
         let mut query: SelectStatement = Query::select()
-            .columns(["id", "kind", "identity", "version", "state"])
+            .columns(["id", "kind", "name", "version", "state"])
             .expr_as(Expr::cust(FIRST_BYTE), "format")
             .from(TABLE)
             .cond_where(self.scope())
@@ -47,7 +47,7 @@ fn foreign(row: &QueryResult) -> Result<ForeignFormatRecord, TaskStoreError> {
         id: record::task_id(row)?,
         task_type: StoredTaskType {
             kind: super::condition::key_from_column(kind),
-            name: row.try_get("", "identity").map_err(corrupt)?,
+            name: row.try_get("", "name").map_err(corrupt)?,
             version: u32::try_from(version).map_err(corrupt)?,
         },
         status: record::status(row.try_get::<i64>("", "state").map_err(corrupt)?)?,

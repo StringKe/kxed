@@ -87,7 +87,7 @@ async fn a_remote_call_whose_caller_budget_ran_out_in_the_queue_never_runs() {
         ResidentCallReply::Ok(_)
     ));
     assert_eq!(probe.handled.load(SeqCst), 2, "已放弃的调用被执行了");
-    assert_eq!(service.metrics_snapshot().call_abandoned_total, 1);
+    assert_eq!(service.metrics_snapshot().call_abandon_total, 1);
 }
 
 /// 发送时预算已耗尽（`budget_ms` 截断成 0）的帧在选路前回 `Timeout`，不冷激活一个没人等应答的实例。
@@ -132,6 +132,6 @@ async fn a_local_call_that_timed_out_in_the_queue_never_runs() {
     assert_eq!(service.of::<FirstBlocks>(room()).call(Unit).await, Ok(Unit));
     assert_eq!(probe.handled.load(SeqCst), 2, "已放弃的调用被执行了");
     let snapshot = service.metrics_snapshot();
-    assert_eq!(snapshot.call_abandoned_total, 1);
+    assert_eq!(snapshot.call_abandon_total, 1);
     assert_eq!(snapshot.handle_call_ok, 2);
 }

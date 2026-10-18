@@ -55,8 +55,8 @@ impl WidgetChrome {
         self
     }
 
-    pub fn is_ready(&self, context: &ClosureCtx<'_>) -> bool {
-        self.state.get(context) == ViewState::Ready
+    pub fn is_ready(&self, ctx: &ClosureCtx<'_>) -> bool {
+        self.state.get(ctx) == ViewState::Ready
     }
 
     pub fn heading(mut self, heading: impl IntoClosure<String>) -> Self {
@@ -91,17 +91,17 @@ impl WidgetChrome {
         self
     }
 
-    pub fn is_visible(&self, context: &ClosureCtx<'_>) -> bool {
-        self.visible.get(context)
+    pub fn is_visible(&self, ctx: &ClosureCtx<'_>) -> bool {
+        self.visible.get(ctx)
     }
 
     /// 把 body 装进卡片。跨度写成自定义属性加 `grid-column`：前者是主题改写跨度的钩子，
     /// 后者让默认栅格不需要主题也能跨列，两者都不写断点，列数仍由容器宽度决定。
     /// 非 `Ready` 时忽略传入的 body，改写状态说明。
-    pub fn card(&self, context: &ClosureCtx<'_>, body: Html) -> Html {
-        let span = self.column_span.get(context).clamp(1, MAX_COLUMN_SPAN);
-        let state = self.state.get(context);
-        let stale = self.stale.get(context);
+    pub fn card(&self, ctx: &ClosureCtx<'_>, body: Html) -> Html {
+        let span = self.column_span.get(ctx).clamp(1, MAX_COLUMN_SPAN);
+        let state = self.state.get(ctx);
+        let stale = self.stale.get(ctx);
         let mut card = HtmlSection::new().class(ElementKind::WIDGET.default_classes());
         if span > 1 {
             card = card.attr(
@@ -118,24 +118,24 @@ impl WidgetChrome {
         if stale {
             card = card.data("kxed-stale", "true");
         }
-        if let Some(header) = self.header(context) {
+        if let Some(header) = self.header(ctx) {
             card = card.child(header);
         }
         let body = match state {
             ViewState::Ready => body,
-            _ => status::body(&state, context),
+            _ => status::body(&state, ctx),
         };
         card = card.child(
             HtmlDiv::new()
                 .class(ElementKind::WIDGET_BODY.default_classes())
                 .child(body),
         );
-        let updated = self.updated_at.as_ref().map(|time| time.get(context));
-        let note = status::freshness(context, updated, stale);
+        let updated = self.updated_at.as_ref().map(|time| time.get(ctx));
+        let note = status::freshness(ctx, updated, stale);
         if self.footer.is_some() || note.is_some() {
             let mut footer = HtmlDiv::new().class(ElementKind::WIDGET_FOOTER.default_classes());
             if let Some(content) = &self.footer {
-                footer = footer.child(content.get(context));
+                footer = footer.child(content.get(ctx));
             }
             if let Some(note) = note {
                 footer = footer.child(note);
@@ -145,13 +145,13 @@ impl WidgetChrome {
         card.to_html()
     }
 
-    fn header(&self, context: &ClosureCtx<'_>) -> Option<Html> {
-        let heading = self.heading.as_ref().map(|heading| heading.get(context));
+    fn header(&self, ctx: &ClosureCtx<'_>) -> Option<Html> {
+        let heading = self.heading.as_ref().map(|heading| heading.get(ctx));
         let description = self
             .description
             .as_ref()
-            .map(|description| description.get(context));
-        let extra = self.extra.as_ref().map(|extra| extra.get(context));
+            .map(|description| description.get(ctx));
+        let extra = self.extra.as_ref().map(|extra| extra.get(ctx));
         if heading.is_none() && description.is_none() && extra.is_none() {
             return None;
         }

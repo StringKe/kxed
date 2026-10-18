@@ -294,13 +294,13 @@ mod tests {
         assert!(active.is_stopping());
         active.exit_requested().notified().await;
         assert!(!active.superseded());
-        assert_eq!(metrics.snapshot(0, 0, 0, 0).superseded_total, 0);
+        assert_eq!(metrics.snapshot(0, 0, 0, 0).supersede_total, 0);
         detached.supersede();
         assert!(active.superseded());
         active.exit_requested().notified().await;
-        assert_eq!(metrics.snapshot(0, 0, 0, 0).superseded_total, 1);
+        assert_eq!(metrics.snapshot(0, 0, 0, 0).supersede_total, 1);
         detached.supersede();
-        assert_eq!(metrics.snapshot(0, 0, 0, 0).superseded_total, 1);
+        assert_eq!(metrics.snapshot(0, 0, 0, 0).supersede_total, 1);
     }
 
     #[derive(serde::Deserialize)]

@@ -112,7 +112,7 @@ fn clearing_needs_a_value_and_an_editable_field() {
 #[test]
 fn one_end_can_be_disabled_on_its_own() {
     let html = render_with(
-        &RangePicker::make("stay").disable_start_if(true),
+        &RangePicker::make("stay").disabled_start_if(true),
         json!({"stay": "2026-01-05/2026-01-10"}),
         false,
     );

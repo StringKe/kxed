@@ -72,4 +72,12 @@ pub(super) const RENAMES: &[(&str, &str, &str)] = &[
     ("SecurityPlugin::rate_limit_key", "SecurityPlugin::with_rate_limit_key", "plugin-setter-names"),
     (".rate_limit_key(", ".with_rate_limit_key(", "plugin-setter-names"),
     ("MigrationLock::wait", "MigrationLock::with_wait", "builder-and-error-names"),
+    ("SeaOrmStore::key_field", "SeaOrmStore::with_key_field", "service-store-setters"),
+    ("SeaOrmStore::audited", "SeaOrmStore::with_audit", "service-store-setters"),
+    ("HasMany::key_field", "HasMany::with_key_field", "service-store-setters"),
+    ("HasMany::audited", "HasMany::with_audit", "service-store-setters"),
+    ("ManyToMany::key_field", "ManyToMany::with_key_field", "service-store-setters"),
+    ("ManyToMany::pivot_field", "ManyToMany::with_pivot_field", "service-store-setters"),
+    ("ManyToMany::audited", "ManyToMany::with_audit", "service-store-setters"),
+    ("SeaOrmAccountService::password_params", "SeaOrmAccountService::with_password_params", "service-store-setters"),
 ];

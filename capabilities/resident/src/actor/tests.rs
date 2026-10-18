@@ -106,7 +106,7 @@ async fn a_relocate_signal_wins_over_a_mailbox_that_still_has_queued_work() {
     let snapshot = service.metrics_snapshot();
     assert_eq!(snapshot.deactivate_relocated, 1);
     assert_eq!(snapshot.call_ok, 1, "让出之后不应再消费排队的调用");
-    assert_eq!(snapshot.mailbox_dropped, QUEUED);
+    assert_eq!(snapshot.mailbox_drop_total, QUEUED);
 }
 
 static BUSY_ENTERED: Notify = Notify::const_new();

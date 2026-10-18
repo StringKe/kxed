@@ -103,7 +103,7 @@ async fn a_cold_key_is_not_activated_while_the_mailbox_byte_budget_is_exhausted(
     assert_eq!(service.active(), 1);
     let snapshot = service.metrics_snapshot();
     assert_eq!(snapshot.activate_reject_capacity, 0);
-    assert_eq!(snapshot.notify_dropped_capacity, 0);
+    assert_eq!(snapshot.notify_drop_capacity, 0);
     assert!(snapshot.mailbox_reject_bytes >= 3);
 
     probe.gate.notify_one();

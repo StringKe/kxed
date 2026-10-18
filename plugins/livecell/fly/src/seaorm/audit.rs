@@ -158,7 +158,7 @@ impl<E: EntityTrait> StoreAudit<E> {
 
 impl<E: EntityTrait> SeaOrmStore<E> {
     /// 启用审计后新建与修改记录操作者，删除改为软删除，读取只返回未删除的行。
-    pub fn audited(mut self, audit: Arc<dyn RecordAudit>) -> Result<Self, ResourceError> {
+    pub fn with_audit(mut self, audit: Arc<dyn RecordAudit>) -> Result<Self, ResourceError> {
         let audit = StoreAudit::new(audit)?;
         if self.columns.values().any(|rule| {
             (rule.create || rule.update) && AUDIT_COLUMNS.contains(&rule.column.as_str())
@@ -175,7 +175,7 @@ impl<E: EntityTrait> SeaOrmStore<E> {
         match &self.audit {
             Audit::Absent => Ok(None),
             Audit::Unconfigured => Err(ResourceError::failed(
-                "Audited entity requires SeaOrmStore::audited",
+                "Audited entity requires SeaOrmStore::with_audit",
             )),
             Audit::Active(audit) => Ok(Some(audit)),
         }

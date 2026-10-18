@@ -46,7 +46,8 @@ const TEST_ROOTS: &[&str] = &[
     "examples/",
     "tests/",
 ];
-const SPAN_MACRO: &str = "span!(";
+/// span 宏与经 `kxed_core::trace::instrument(parent, name)` 交给 facade 的远端父 span。
+const SPAN_CALLS: &[&str] = &["span!(", "trace::instrument("];
 /// 名字前面的 `parent:`、`Level::INFO,` 最多占这么多行。
 const SPAN_LINES: usize = 3;
 
@@ -123,14 +124,17 @@ fn variables(line: &str) -> Vec<&str> {
     found
 }
 
-/// `info_span!("task.run")`、`span!(Level::INFO, "http.request")` 的名字；`target:` 后的字面量不是名字。
+/// `info_span!("task.run")`、`span!(Level::INFO, "http.request")` 与 `trace::instrument(parent, "event.handle")` 的名字；`target:` 后的字面量不是名字。
 pub(super) fn span_failures(name: &str, lines: &[&str]) -> Vec<String> {
     let mut failures = Vec::new();
     for (index, line) in lines.iter().enumerate() {
         if super::is_comment(line) {
             continue;
         }
-        let Some((_, rest)) = line.split_once(SPAN_MACRO) else {
+        let Some(rest) = SPAN_CALLS
+            .iter()
+            .find_map(|call| line.split_once(call).map(|(_, rest)| rest))
+        else {
             continue;
         };
         let following = lines.iter().skip(index + 1).take(SPAN_LINES).copied();

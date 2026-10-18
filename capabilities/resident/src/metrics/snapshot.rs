@@ -70,7 +70,7 @@ impl ResidentMetrics {
             deactivate_interrupted: self.deactivate
                 [render::deactivate_index(DeactivateReason::Interrupted)]
             .load(Ordering::Relaxed),
-            deactivate_forced: self.deactivate_forced.load(Ordering::Relaxed),
+            deactivate_force_total: self.deactivate_forced.load(Ordering::Relaxed),
             deactivate_panic: self.deactivate_panic.load(Ordering::Relaxed),
             call_ok: self.call[render::call_index(CallOutcome::Ok)].load(Ordering::Relaxed),
             call_unavailable: self.call[render::call_index(CallOutcome::Unavailable)]
@@ -106,26 +106,26 @@ impl ResidentMetrics {
             mailbox_reject_remote_calls: self.mailbox_reject
                 [render::mailbox_reject_index(MailboxRejectReason::RemoteCalls)]
             .load(Ordering::Relaxed),
-            mailbox_dropped: self.mailbox_dropped.load(Ordering::Relaxed),
-            notify_forwarded: self.notify_forwarded.load(Ordering::Relaxed),
-            notify_dropped_relocated: self.notify_dropped
+            mailbox_drop_total: self.mailbox_dropped.load(Ordering::Relaxed),
+            notify_forward_total: self.notify_forwarded.load(Ordering::Relaxed),
+            notify_drop_relocated: self.notify_dropped
                 [render::notify_drop_index(NotifyDropReason::Relocated)]
             .load(Ordering::Relaxed),
-            notify_dropped_forward_failed: self.notify_dropped
+            notify_drop_forward_failed: self.notify_dropped
                 [render::notify_drop_index(NotifyDropReason::ForwardFailed)]
             .load(Ordering::Relaxed),
-            notify_dropped_capacity: self.notify_dropped
+            notify_drop_capacity: self.notify_dropped
                 [render::notify_drop_index(NotifyDropReason::Capacity)]
             .load(Ordering::Relaxed),
-            notify_dropped_bootstrapping: self.notify_dropped
+            notify_drop_bootstrapping: self.notify_dropped
                 [render::notify_drop_index(NotifyDropReason::Bootstrapping)]
             .load(Ordering::Relaxed),
-            notify_dropped_total: self
+            notify_drop_total: self
                 .notify_dropped
                 .iter()
                 .map(|slot| slot.load(Ordering::Relaxed))
                 .sum(),
-            superseded_total: self.superseded.load(Ordering::Relaxed),
+            supersede_total: self.superseded.load(Ordering::Relaxed),
             redirect_total: self.redirect.load(Ordering::Relaxed),
             release_released: self.release[render::release_index(ReleaseOutcome::Released)]
                 .load(Ordering::Relaxed),
@@ -136,8 +136,8 @@ impl ResidentMetrics {
             release_busy: self.release[render::release_index(ReleaseOutcome::Busy)]
                 .load(Ordering::Relaxed),
             call_from_event_total: self.call_from_event.load(Ordering::Relaxed),
-            call_retried_total: self.call_retried.load(Ordering::Relaxed),
-            call_abandoned_total: self.call_abandoned.load(Ordering::Relaxed),
+            call_retry_total: self.call_retried.load(Ordering::Relaxed),
+            call_abandon_total: self.call_abandoned.load(Ordering::Relaxed),
             tick_total: self.tick.load(Ordering::Relaxed),
             tick_error_total: self.tick_error.load(Ordering::Relaxed),
             tick_in_flight: self.tick_clock.inflight(),
@@ -178,7 +178,7 @@ pub struct ResidentMetricsSnapshot {
     pub deactivate_shutdown: u64,
     pub deactivate_superseded: u64,
     pub deactivate_interrupted: u64,
-    pub deactivate_forced: u64,
+    pub deactivate_force_total: u64,
     pub deactivate_panic: u64,
     pub call_ok: u64,
     pub call_unavailable: u64,
@@ -201,22 +201,22 @@ pub struct ResidentMetricsSnapshot {
     pub mailbox_reject_full: u64,
     pub mailbox_reject_bytes: u64,
     pub mailbox_reject_remote_calls: u64,
-    pub mailbox_dropped: u64,
-    pub notify_forwarded: u64,
-    pub notify_dropped_relocated: u64,
-    pub notify_dropped_forward_failed: u64,
-    pub notify_dropped_capacity: u64,
-    pub notify_dropped_bootstrapping: u64,
-    pub notify_dropped_total: u64,
-    pub superseded_total: u64,
+    pub mailbox_drop_total: u64,
+    pub notify_forward_total: u64,
+    pub notify_drop_relocated: u64,
+    pub notify_drop_forward_failed: u64,
+    pub notify_drop_capacity: u64,
+    pub notify_drop_bootstrapping: u64,
+    pub notify_drop_total: u64,
+    pub supersede_total: u64,
     pub redirect_total: u64,
     pub release_released: u64,
     pub release_retained: u64,
     pub release_absent: u64,
     pub release_busy: u64,
     pub call_from_event_total: u64,
-    pub call_retried_total: u64,
-    pub call_abandoned_total: u64,
+    pub call_retry_total: u64,
+    pub call_abandon_total: u64,
     pub tick_total: u64,
     pub tick_error_total: u64,
     pub tick_in_flight: u64,

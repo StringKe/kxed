@@ -128,7 +128,7 @@ async fn inbound_notify_drops_declared_overflow_before_activation_and_accepts_th
 
     let rejected = dispatch_notify(service.clone(), frame(&id, vec![0; 64]));
     let active_after_rejection = service.active();
-    let drops_after_rejection = service.metrics_snapshot().notify_dropped_total;
+    let drops_after_rejection = service.metrics_snapshot().notify_drop_total;
     dispatch_notify(service.clone(), frame(&id, vec![0; 63])).unwrap();
     // 同一邮箱的 call 排在 notify 之后，观察计数时已完成前面的业务调用。
     reference.call(Vec::new()).await.unwrap();

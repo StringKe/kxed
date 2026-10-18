@@ -51,7 +51,7 @@ impl CronRound {
     }
 }
 
-/// cron 归属判定的 SPI。`schedule` 是内容派生的 16 字节 schedule identity，
+/// cron 归属判定的 SPI。`schedule` 是内容派生的 16 字节计划 id，
 /// 对实现者不透明，只是一个可以喂给 rendezvous hashing 之类算法的稳定 key。
 /// 实现者必须无阻塞、无恐慌：`take_due_owned` 在调度器主循环里同步调用它。
 pub trait CronPlacement: Send + Sync + 'static {

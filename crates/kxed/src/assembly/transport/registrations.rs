@@ -37,7 +37,7 @@ pub(super) fn check_routes_and_listeners(
         let max_frame_len = listener.service.max_frame_len;
         if public_enabled && !(1..=MAX_TCP_FRAME_LEN).contains(&max_frame_len) {
             return Err(format!(
-                "TcpService::max_frame_len of App::tcp(\"{}\") must be within 1..={MAX_TCP_FRAME_LEN}",
+                "TcpService::with_max_frame_len of App::tcp(\"{}\") must be within 1..={MAX_TCP_FRAME_LEN}",
                 listener.name
             )
             .into());

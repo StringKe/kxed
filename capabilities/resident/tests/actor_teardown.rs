@@ -231,7 +231,7 @@ async fn abort_answers_the_running_call_interrupted_and_retries_the_queued_one()
     assert_eq!(queued.await.unwrap(), Ok(Unit));
     let snapshot = service.metrics_snapshot();
     assert_eq!(snapshot.call_panic, 0);
-    assert!(snapshot.call_retried_total >= 1);
+    assert!(snapshot.call_retry_total >= 1);
 }
 
 static WEDGED_DROPPED: AtomicUsize = AtomicUsize::new(0);

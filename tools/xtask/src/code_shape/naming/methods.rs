@@ -1,5 +1,6 @@
 //! `_of` 只表示「参数的 X」，第一个参数是记录 id 的 `_of` 函数是在按 id 操作记录，那种操作写 `<动词>_<对象>(id)` 或 `find_by_id`；
 //! `_in` 的参数里给出已有的上下文、租户或范围，第一个参数是调用方连接或事务的写 `_within`。理由与正反例见 `docs/NAMING.md` 第 3 节。
+//! 限时变体只有 `x_for(Duration)` 与 `x_by(Instant)` 两种写法：不声明 `_with_timeout` 函数，`_for` 函数的第一个参数不是 `Instant`。
 
 use super::identifier;
 use super::types::production;
@@ -14,7 +15,10 @@ const SIGNATURE_LINES: usize = 6;
 pub(super) fn failures(name: &str, lines: &[&str]) -> Vec<String> {
     let mut failures = Vec::new();
     for (index, line) in production(lines) {
-        for suffix in ["_of", "_in"] {
+        if let Some(function) = suffixed_function(line, "_with_timeout") {
+            failures.push(format!("{name}:{}: `{function}` is a time-limited variant; take a `Duration` as `<verb>_for(timeout)` or an `Instant` as `<verb>_by(deadline)`", index + 1));
+        }
+        for suffix in ["_of", "_in", "_for"] {
             let Some(function) = suffixed_function(line, suffix) else {
                 continue;
             };
@@ -37,6 +41,9 @@ pub(super) fn failures(name: &str, lines: &[&str]) -> Vec<String> {
             if suffix == "_in" && takes_transaction(parameter_name, parameter_type) {
                 failures.push(format!("{name}:{line_number}: `{function}` takes the caller's connection or transaction `{parameter_name}` first; running inside the caller's transaction is `<verb>_within(&txn, ..)`"));
             }
+            if suffix == "_for" && takes_instant(parameter_type) {
+                failures.push(format!("{name}:{line_number}: `{function}` takes the deadline `{parameter_name}` first; `_for` takes a `Duration`, a deadline is `<verb>_by(deadline)`"));
+            }
         }
     }
     failures
@@ -48,6 +55,10 @@ fn takes_record_id(name: &str, kind: &str) -> bool {
 
 fn takes_transaction(name: &str, kind: &str) -> bool {
     TRANSACTION_NAMES.contains(&name) || kind.contains("Transaction")
+}
+
+fn takes_instant(kind: &str) -> bool {
+    kind.trim_start_matches('&').rsplit("::").next() == Some("Instant")
 }
 
 /// 这一行声明的函数名以 `suffix` 结尾时返回函数名；`fn` 前可以有 `pub`、`async`、`const` 等修饰。

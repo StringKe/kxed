@@ -185,7 +185,7 @@ async fn migrate(
             incarnation VARCHAR(32) NOT NULL,
             format_version BIGINT NOT NULL,
             kind BIGINT NOT NULL,
-            identity VARCHAR(512) NOT NULL,
+            name VARCHAR(512) NOT NULL,
             version BIGINT NOT NULL,
             input {binary} NOT NULL,
             due_unix_millis BIGINT NOT NULL,

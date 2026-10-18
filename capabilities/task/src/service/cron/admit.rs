@@ -1,5 +1,5 @@
-use crate::cron::identity::{derive_labelled_schedule_id, derive_schedule_id_parts};
 use crate::cron::protocol::CronInsert;
+use crate::cron::schedule_id::{derive_labelled_schedule_id, derive_schedule_id_parts};
 use crate::cron::CronScheduleId;
 use crate::registry::ErasedRunner;
 use crate::runtime::{

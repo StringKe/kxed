@@ -1196,7 +1196,7 @@ topic 广播没有回放缓冲，`resumed` 的 `lagged` 恒为 `true`。应答�
 
 ### 6.1 业务 TCP
 
-业务 TCP 与内部 Fabric TCP 是两套独立协议和端口。一个进程可以有多个业务 TCP 监听，每个用 `App::tcp(name, TcpService::new(handler))` 注册，handler 签名是 `async fn(Tcp) -> Result<(), AppErr>`，每条连接使用独立 handler task 和 outbound queue。监听地址按以下顺序取第一个给出的值：`TcpService::bind(addr)`、`server.tcp.listeners.<name>.bind`、`server.tcp.bind`（默认 `127.0.0.1:9443`）。名字只能用 `[a-z0-9_]`，长度 1..=64；配置了 `server.tcp.listeners.<name>` 却没有同名注册时启动失败，同名注册两次在绑定之前失败。
+业务 TCP 与内部 Fabric TCP 是两套独立协议和端口。一个进程可以有多个业务 TCP 监听，每个用 `App::tcp(name, TcpService::new(handler))` 注册，handler 签名是 `async fn(Tcp) -> Result<(), AppErr>`，每条连接使用独立 handler task 和 outbound queue。监听地址按以下顺序取第一个给出的值：`TcpService::with_bind_addr(addr)`、`server.tcp.listeners.<name>.bind`、`server.tcp.bind`（默认 `127.0.0.1:9443`）。名字只能用 `[a-z0-9_]`，长度 1..=64；配置了 `server.tcp.listeners.<name>` 却没有同名注册时启动失败，同名注册两次在绑定之前失败。
 
 连接的 `Tcp` 带一个 `RequestContext`，request id 与 HTTP 同格式（`<node8>-<gen8>-<seq016x>`），连接任务运行在带 `protocol`、`request_id` 与 `handler`（取值 `codec`）字段的 `connection.serve` span 内；`Tcp` 实现 `AsRef<AppCtx>`，上下文方法与出站调用同第 5.1 节；`sink()` 是可跨 task 持有的写入面；业务 TCP 没有认证层，身份由业务协议自己建立。
 
@@ -1225,15 +1225,15 @@ payload 上限为 65536 bytes，空 frame 有效。超长入站 frame 关闭该�
 
 `send(event)` 发送 CBOR 编码的 Event payload；`send_bytes` 原样成帧。默认 writer 以 4-byte header 加原始 `Bytes` 分段发送，不复制 payload；最多 32 帧组成一次固定大小 vectored-write batch，并正确延续跨 header、payload 和 frame 的 partial write。
 
-应用可用 `TcpService::codec(factory)` 换成 tokio-util 编解码器，名字从 `kxed::net::codec` 引入（`LengthDelimitedCodec`、`LinesCodec`、`AnyDelimiterCodec`、`BytesCodec`，以及 `Decoder`、`Encoder` trait）。`factory` 在每条连接通过 connection admission 之后调用两次，读写各持一个实例（被准入拒绝的连接不执行它）；factory panic 时只关闭这条连接并计入 `kxed_handler_panic_total`，accept 循环继续接纳新连接。
+应用可用 `TcpService::with_codec(factory)` 换成 tokio-util 编解码器，名字从 `kxed::net::codec` 引入（`LengthDelimitedCodec`、`LinesCodec`、`AnyDelimiterCodec`、`BytesCodec`，以及 `Decoder`、`Encoder` trait）。`factory` 在每条连接通过 connection admission 之后调用两次，读写各持一个实例（被准入拒绝的连接不执行它）；factory panic 时只关闭这条连接并计入 `kxed_handler_panic_total`，accept 循环继续接纳新连接。
 
-codec 的 `decode` 返回 `Ok(None)` 之后缓冲区只在尾部追加，解码器可以保存扫描进度而不必从头重扫；`encode` 追加一个完整 wire frame。`TcpService::max_frame_len(len)` 限制单帧 wire 长度（含分帧开销，缺省 `MAX_TCP_PAYLOAD + 4`），读缓冲与编码输出都受它约束。
+codec 的 `decode` 返回 `Ok(None)` 之后缓冲区只在尾部追加，解码器可以保存扫描进度而不必从头重扫；`encode` 追加一个完整 wire frame。`TcpService::with_max_frame_len(len)` 限制单帧 wire 长度（含分帧开销，缺省 `MAX_TCP_PAYLOAD + 4`），读缓冲与编码输出都受它约束。
 
-partial read、一次 read 中的多个 frame、codec error、超长 payload、wire buffer 到达上限、socket read error、EOF 半帧和 shutdown 都由运行时统一处理；fatal receive result 在返回 `Err` 前先触发连接 termination，因此业务即使捕获错误也不能继续持有活动连接。无论 wire codec 如何，解码后的 payload 仍不得超过 65536 bytes（`kxed::limits::MAX_TCP_PAYLOAD`）。不调用 `codec` 时使用默认分帧并走批量写路径。
+partial read、一次 read 中的多个 frame、codec error、超长 payload、wire buffer 到达上限、socket read error、EOF 半帧和 shutdown 都由运行时统一处理；fatal receive result 在返回 `Err` 前先触发连接 termination，因此业务即使捕获错误也不能继续持有活动连接。无论 wire codec 如何，解码后的 payload 仍不得超过 65536 bytes（`kxed::limits::MAX_TCP_PAYLOAD`）。不调用 `with_codec` 时使用默认分帧并走批量写路径。
 
 ### 6.2 业务 UDP
 
-业务 UDP 与成员 gossip UDP 是两套独立协议和端口。一个进程可以有多个业务 UDP 监听，每个用 `App::udp(name, UdpService::new(handler))` 注册，handler 签名是 `async fn(Udp) -> Result<(), AppErr>`。地址顺序与名字规则同业务 TCP：`UdpService::bind(addr)`、`server.udp.listeners.<name>.bind`、`server.udp.bind`（默认 `127.0.0.1:9444`）。一个数据报触发一次 handler，同时在途超过 256 个时新数据报被丢弃并计入 `kxed_udp_drop_total{reason="handler_capacity"}`，入站不跨进程转发。
+业务 UDP 与成员 gossip UDP 是两套独立协议和端口。一个进程可以有多个业务 UDP 监听，每个用 `App::udp(name, UdpService::new(handler))` 注册，handler 签名是 `async fn(Udp) -> Result<(), AppErr>`。地址顺序与名字规则同业务 TCP：`UdpService::with_bind_addr(addr)`、`server.udp.listeners.<name>.bind`、`server.udp.bind`（默认 `127.0.0.1:9444`）。一个数据报触发一次 handler，同时在途超过 256 个时新数据报被丢弃并计入 `kxed_udp_drop_total{reason="handler_capacity"}`，入站不跨进程转发。
 
 `Udp` 是一个入站数据报与它的回复面：
 
@@ -2100,7 +2100,7 @@ dispatch 参数与 Resident 消息解不开是例外：handler 没有运行，�
 
 队列分组由 `#[task(queue = "name")]` 声明，声明过的队列自动存在，不需要配置；最多 16 个队列（`MAX_TASK_QUEUES`），声明缺省落在 `default`（`DEFAULT_TASK_QUEUE`）。未单独配置的队列并发取 `tasks.queues.default_concurrency`，`default` 队列未配置时只受 `tasks.concurrency` 约束；`tasks.queues.<name>.{concurrency, consume}` 单独调整某个队列，配置了却没有任何声明的队列名启动失败，用来拦拼写错误，键与缺省值见 [配置参考](CONFIGURATION.md)。同队列的 Normal Task 在本进程（含入站远端执行）同时执行不超过 `concurrency` 个，名额用尽时其他队列照常执行。持久模式下每个消费的队列一条领取 lane；`consume = false` 的进程不从存储领取该队列，本机提交与入站远端执行仍受该队列的并发约束；亲和入站执行在队列名额满时按 `Busy` 拒绝。
 
-运行期队列控制：`ctx.tasks()?` 返回的 `TaskService::pause_queue(name)`、`pause_queue_for(name, duration)`、`resume_queue(name)` 与 `set_queue_concurrency(name, Some(n) | None)` 写共享控制行，共用 Task 存储的每个进程按 `tasks.storage.poll_interval` 读回并应用，写入方立即生效。暂停的队列不再领取、不再开始执行，在执行的照常完成；带期限的暂停按存储时钟到期；并发覆盖是每个进程各自的上限，范围 1..=`tasks.concurrency`，运维命令 `task queue update <name> --concurrency <n>` 与 `--reset-concurrency` 分别对应 `Some(n)` 与 `None`。`queue_states()` 返回每个队列的 `QueueState`。名字不属于任何声明或配置的队列时返回 `QueueControlError::UnknownQueue`，取值越界时返回 `InvalidConcurrency` 或 `InvalidDuration`，HTTP 均为 400 `task_invalid_queue_control`。显式内存模式的控制只在本进程生效。
+运行期队列控制：`ctx.tasks()?` 返回的 `TaskService::pause_queue(name)`、`pause_queue_for(name, duration)`、`resume_queue(name)` 与 `set_queue_concurrency(name, Some(n) | None)` 写共享控制行，共用 Task 存储的每个进程按 `tasks.storage.poll_interval` 读回并应用，写入方立即生效。暂停的队列不再领取、不再开始执行，在执行的照常完成；带期限的暂停按存储时钟到期；并发覆盖是每个进程各自的上限，范围 1..=`tasks.concurrency`，运维命令 `task queue update <queue> --concurrency <n>` 与 `--reset-concurrency` 分别对应 `Some(n)` 与 `None`。`queue_states()` 返回每个队列的 `QueueState`。名字不属于任何声明或配置的队列时返回 `QueueControlError::UnknownQueue`，取值越界时返回 `InvalidConcurrency` 或 `InvalidDuration`，HTTP 均为 400 `task_invalid_queue_control`。显式内存模式的控制只在本进程生效。
 
 按键互斥：`ctx.submit(t).exclusive(key)`、`.exclusive_or_skip(key)` 或 `.exclusive_or_queue(key)`，或在声明处写 `#[task(exclusive = "account:{account_id}")]` 生成 `TaskSpec::exclusive_key`（模板只引用 Task 自己的字段，`{{`、`}}` 是字面括号），再写 `exclusive_policy = "skip"` 设置 `TaskSpec::EXCLUSIVE_POLICY`；提交处 `.exclusive(key)` 只换键、处置沿用声明，`.exclusive_or_skip(key)` 换键并改为 `Skip`，`.exclusive_or_queue(key)` 换键并改为 `Queue`。同一 namespace 内同键的 Task 同一时刻至多一条持有租约在执行；处置为 `ExclusivePolicy::Queue` 的后来者等前一条结束，处置为 `Skip` 的后来者在轮到执行时以 `TaskStatus::Cancelled` 结束，handler 不运行。持有者崩溃后占用随租约到期让出。
 

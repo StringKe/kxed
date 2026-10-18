@@ -815,7 +815,7 @@ let stay = DateRange::parse(&value).filter(DateRange::is_complete);
 
 渲染结构与 `PinInput` 相同：两个 `type="date"` 控件只是编辑面，`name`、live 绑定与 restore 标记挂在 `data-kxed-carrier` 载体上。外层 label 指向开始控件，两端的可访问名来自 `start_label` 与 `end_label`。browser runtime 的 `dateRangePlugin`（`plugins/livecell/engine/browser/extensions/date-range.ts`）在任一端 input 或 change 时把两端拼成整值写进载体并派发同名事件，同时把结束控件的 `min` 收紧到开始日期、开始控件的 `max` 收紧到结束日期。服务端渲染时做同样的收紧。
 
-服务端规则共三条：`date_range` 判定形状合法、两端同时填写且开始不晚于结束；声明 `min` 与 `max` 时另有 `date_range_min` 与 `date_range_max`。空值只交给 `required`。`disabled()` 禁用整个字段，`disable_start_if` 与 `disable_end_if` 只禁用一端。`clearable()` 在有值且可编辑时渲染清空按钮，点击以 `$field.select` 把字段写成空串。
+服务端规则共三条：`date_range` 判定形状合法、两端同时填写且开始不晚于结束；声明 `min` 与 `max` 时另有 `date_range_min` 与 `date_range_max`。空值只交给 `required`。`disabled()` 禁用整个字段，`disabled_start_if` 与 `disabled_end_if` 只禁用一端。`clearable()` 在有值且可编辑时渲染清空按钮，点击以 `$field.select` 把字段写成空串。
 
 ### TagsInput 与 PillsInput
 

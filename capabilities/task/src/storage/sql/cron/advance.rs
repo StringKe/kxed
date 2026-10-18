@@ -84,7 +84,7 @@ impl SqlTaskStore {
                     advance.task.task_type.kind,
                 )),
             )
-            .and_where(Expr::col("identity").eq(advance.task.task_type.name.clone()))
+            .and_where(Expr::col("name").eq(advance.task.task_type.name.clone()))
             .and_where(Expr::col("version").eq(i64::from(advance.task.task_type.version)))
             .and_where(Expr::col("next_due").eq(advance.scheduled_unix_millis))
             .and_where(Expr::col("next_due").lte(self.now()))

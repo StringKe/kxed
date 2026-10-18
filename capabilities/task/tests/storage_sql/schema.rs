@@ -6,7 +6,7 @@ use std::time::Duration;
 
 const WIDE_TASK_TABLE: [&str; 5] = [
     "DROP TABLE kxed_task_records",
-    "CREATE TABLE kxed_task_records (namespace VARCHAR(128) NOT NULL, id VARCHAR(32) NOT NULL, incarnation VARCHAR(32) NOT NULL, format_version BIGINT NOT NULL, kind BIGINT NOT NULL, identity VARCHAR(512) NOT NULL, version BIGINT NOT NULL, input BLOB NOT NULL, due_unix_millis BIGINT NOT NULL, scheduled BIGINT NOT NULL, state BIGINT NOT NULL, idempotency VARCHAR(64), fingerprint VARCHAR(64) NOT NULL, generation BIGINT NOT NULL, owner VARCHAR(32), lease_until BIGINT NOT NULL, result BLOB, expires BIGINT NOT NULL, PRIMARY KEY (namespace, id), UNIQUE (namespace, idempotency))",
+    "CREATE TABLE kxed_task_records (namespace VARCHAR(128) NOT NULL, id VARCHAR(32) NOT NULL, incarnation VARCHAR(32) NOT NULL, format_version BIGINT NOT NULL, kind BIGINT NOT NULL, name VARCHAR(512) NOT NULL, version BIGINT NOT NULL, input BLOB NOT NULL, due_unix_millis BIGINT NOT NULL, scheduled BIGINT NOT NULL, state BIGINT NOT NULL, idempotency VARCHAR(64), fingerprint VARCHAR(64) NOT NULL, generation BIGINT NOT NULL, owner VARCHAR(32), lease_until BIGINT NOT NULL, result BLOB, expires BIGINT NOT NULL, PRIMARY KEY (namespace, id), UNIQUE (namespace, idempotency))",
     "CREATE INDEX kxed_task_due ON kxed_task_records (namespace, state, due_unix_millis, id)",
     "CREATE INDEX kxed_task_lease ON kxed_task_records (namespace, state, lease_until, id)",
     "CREATE INDEX kxed_task_expiry ON kxed_task_records (namespace, state, expires, id)",

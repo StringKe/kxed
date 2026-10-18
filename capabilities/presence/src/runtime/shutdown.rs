@@ -11,10 +11,10 @@ use tokio::time::Instant as TokioInstant;
 
 impl PresenceRuntime {
     pub async fn drain(&self) -> Result<(), PresenceShutdownError> {
-        self.drain_with_timeout(SHUTDOWN_LIMIT).await
+        self.drain_for(SHUTDOWN_LIMIT).await
     }
 
-    pub async fn drain_with_timeout(&self, timeout: Duration) -> Result<(), PresenceShutdownError> {
+    pub async fn drain_for(&self, timeout: Duration) -> Result<(), PresenceShutdownError> {
         self.drain_until(cleanup_deadline(timeout)).await
     }
 
@@ -202,13 +202,10 @@ impl PresenceRuntime {
     }
 
     pub async fn shutdown(&self) -> Result<(), PresenceShutdownError> {
-        self.shutdown_with_timeout(SHUTDOWN_LIMIT).await
+        self.shutdown_for(SHUTDOWN_LIMIT).await
     }
 
-    pub async fn shutdown_with_timeout(
-        &self,
-        timeout: Duration,
-    ) -> Result<(), PresenceShutdownError> {
+    pub async fn shutdown_for(&self, timeout: Duration) -> Result<(), PresenceShutdownError> {
         let deadline = cleanup_deadline(timeout);
         // 取走 handle 的调用方完成或归还它之前，后继 shutdown 不能把空槽当成已经退出。
         let _owner = tokio::time::timeout_at(deadline, self.shutdown_owner.lock())

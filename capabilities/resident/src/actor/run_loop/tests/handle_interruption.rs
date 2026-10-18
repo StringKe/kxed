@@ -93,5 +93,5 @@ async fn an_interrupted_handler_ends_the_activation_and_the_next_call_gets_a_lar
     );
     let snapshot = service.metrics_snapshot();
     assert_eq!(snapshot.deactivate_interrupted, 2);
-    assert_eq!(snapshot.mailbox_dropped, 0);
+    assert_eq!(snapshot.mailbox_drop_total, 0);
 }

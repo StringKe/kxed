@@ -65,7 +65,7 @@ async fn a_blocking_tick_is_reported_in_flight_and_its_duration_accumulates() {
 
     probe.release.notify_one();
     wait_until(
-        || service.metrics_snapshot().call_abandoned_total == 1,
+        || service.metrics_snapshot().call_abandon_total == 1,
         "tick 结束后出队的已放弃调用没有被跳过",
     )
     .await;

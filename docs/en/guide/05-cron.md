@@ -152,7 +152,7 @@ async fn cancel_stale_heartbeats(ctx: AppCtx) -> Result<(), AppErr> {
 }
 ```
 
-Schedules can also be inspected and triggered without code: `./app cron list` lists the schedules in the shared storage with their next due time, marks schedules left by a removed declaration `undeclared`, and `--task <name>` narrows it to one Task, given its declaration name, an alias or the stored name of a removed declaration; `./app cron run <name>` submits one Task with the same input right away for the service processes to run, without moving the cursor, without counting as an occurrence and without applying the overlap policy. When schedules under different Tasks share a name, write `<task>/<name>`, or pass the schedule id. Both are [operations commands](09-commands.md) built into the binary.
+Schedules can also be inspected and triggered without code: `./app cron list` lists the schedules in the shared storage with their next due time, marks schedules left by a removed declaration `undeclared`, and `--task <name>` narrows it to one Task, given its declaration name, an alias or the stored name of a removed declaration; `./app cron run <schedule>` submits one Task with the same input right away for the service processes to run, without moving the cursor, without counting as an occurrence and without applying the overlap policy. When schedules under different Tasks share a name, write `<task>/<name>`, or pass the schedule id. Both are [operations commands](09-commands.md) built into the binary.
 
 ## Reference
 

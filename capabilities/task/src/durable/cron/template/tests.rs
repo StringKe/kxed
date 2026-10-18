@@ -53,14 +53,14 @@ fn zone_changes_the_persisted_plan() {
     assert!(!zoned.is_same_plan(&plain));
     let options = plain.options().unwrap();
     assert_ne!(
-        crate::cron::identity::derive_schedule_id_parts(
+        crate::cron::schedule_id::derive_schedule_id_parts(
             "t",
             1,
             &plain.schedule.persisted_identity(),
             &plain.payload,
             &options
         ),
-        crate::cron::identity::derive_schedule_id_parts(
+        crate::cron::schedule_id::derive_schedule_id_parts(
             "t",
             1,
             &zoned.schedule.persisted_identity(),

@@ -60,7 +60,7 @@ pub async fn an_unversioned_import_requeues_rows_changed_during_its_write(fixtur
 
     fixture
         .relay()
-        .drain(Duration::from_secs(10))
+        .drain_for(Duration::from_secs(10))
         .await
         .unwrap();
     assert_eq!(titled(fixture, "renamed").await, ["1"]);
@@ -97,7 +97,7 @@ async fn a_late_unversioned_page_requeues_without_writing_dead_letters() {
 
     fixture
         .relay()
-        .drain(Duration::from_secs(10))
+        .drain_for(Duration::from_secs(10))
         .await
         .unwrap();
     assert_eq!(titled(&fixture, "renamed").await, ["2"]);
@@ -152,7 +152,7 @@ pub async fn a_dropped_unversioned_import_still_requeues_overwritten_rows(fixtur
     }
     fixture
         .relay()
-        .drain(Duration::from_secs(10))
+        .drain_for(Duration::from_secs(10))
         .await
         .unwrap();
     assert_eq!(titled(fixture, "renamed").await, ["1"]);
@@ -174,7 +174,7 @@ pub async fn a_failed_unversioned_import_page_requeues_its_written_chunks(fixtur
 
     fixture
         .relay()
-        .drain(Duration::from_secs(10))
+        .drain_for(Duration::from_secs(10))
         .await
         .unwrap();
     assert_eq!(titled(fixture, "renamed").await, ["1"]);

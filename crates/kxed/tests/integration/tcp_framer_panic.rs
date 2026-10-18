@@ -52,7 +52,7 @@ async fn a_panicking_codec_factory_closes_only_its_connection() {
                 while socket.recv().await?.is_some() {}
                 Ok(())
             })
-            .codec(factory),
+            .with_codec(factory),
         )
         .start()
         .await

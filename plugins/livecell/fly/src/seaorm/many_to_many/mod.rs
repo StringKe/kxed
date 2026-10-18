@@ -59,18 +59,18 @@ impl<O: EntityTrait, R: EntityTrait, J: EntityTrait> ManyToMany<O, R, J> {
         field.strip_prefix(&self.pivot_field)?.strip_prefix('.')
     }
 
-    pub fn key_field(mut self, field: impl Into<String>) -> Self {
-        self.related = self.related.key_field(field);
+    pub fn with_key_field(mut self, field: impl Into<String>) -> Self {
+        self.related = self.related.with_key_field(field);
         self
     }
 
-    pub fn pivot_field(mut self, field: impl Into<String>) -> Self {
+    pub fn with_pivot_field(mut self, field: impl Into<String>) -> Self {
         self.pivot_field = field.into();
         self
     }
 
-    pub fn audited(mut self, audit: Arc<dyn RecordAudit>) -> Result<Self, ResourceError> {
-        self.related = self.related.audited(audit)?;
+    pub fn with_audit(mut self, audit: Arc<dyn RecordAudit>) -> Result<Self, ResourceError> {
+        self.related = self.related.with_audit(audit)?;
         Ok(self)
     }
 

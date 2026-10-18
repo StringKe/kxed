@@ -1,5 +1,5 @@
-//! 同一个配置项只有一种 setter 写法：同一个 impl 里不能既有返回 `Self` 的公开 `x(self, ..)` 又有 `with_x(self, ..)`；
-//! `*Plugin` 与 `*Options` 的 inherent impl 里消耗 `self` 的配置项只写 `with_x`，登记业务组件的动词见例外。
+//! 同一个配置项只有一种 setter 写法：同一个 impl 里不能既有返回 `Self` 或 `Result<Self, _>` 的公开 `x(self, ..)` 又有 `with_x(self, ..)`；
+//! `*Plugin`、`*Options`、`*Service` 与 `*Store` 的 inherent impl 里消耗 `self` 的配置项只写 `with_x`，登记业务组件的动词见例外。
 //! 裸名与 `with_` 各自的适用范围见 `docs/NAMING.md` 第 3 节；同名 getter 不返回 `Self`，不算第二种写法。
 
 use super::exceptions::PLUGIN_REGISTRATIONS;
@@ -10,9 +10,11 @@ use std::collections::BTreeMap;
 const PUBLIC: &[&str] = &["pub fn ", "pub const fn "];
 const PREFIX: &str = "with_";
 const NEGATED: &str = "without_";
-/// 这些后缀的类型是 plugin 与按次传入的选项包。
-const WITH_ONLY: &[&str] = &["Plugin", "Options"];
-/// 签名跨行时最多看这么多行找 `-> Self`。
+/// 这些后缀的类型是 plugin、service、存储与按次传入的选项包。
+const WITH_ONLY: &[&str] = &["Plugin", "Options", "Service", "Store"];
+/// 失败构造器 `with_x(l)?` 也是 setter，返回 `Result<Self, _>`。
+const RETURNS: &[&str] = &["-> Self", "Result<Self"];
+/// 签名跨行时最多看这么多行找返回类型。
 const SIGNATURE_LINES: usize = 6;
 
 pub(super) fn failures(name: &str, lines: &[&str]) -> Vec<String> {
@@ -30,7 +32,7 @@ pub(super) fn failures(name: &str, lines: &[&str]) -> Vec<String> {
             continue;
         };
         if let Some(owner) = owner.filter(|owner| is_with_only(owner, setter)) {
-            failures.push(format!("{name}:{}: `{owner}::{setter}` configures a plugin or options value; name it `with_{setter}`, or register a component-declaring verb in exceptions::PLUGIN_REGISTRATIONS", index + 1));
+            failures.push(format!("{name}:{}: `{owner}::{setter}` configures a plugin, service, store or options value; name it `with_{setter}`, or register a component-declaring verb in exceptions::PLUGIN_REGISTRATIONS", index + 1));
         }
         let other = match setter.strip_prefix(PREFIX) {
             Some(bare) => bare.to_owned(),
@@ -83,7 +85,7 @@ fn after_generics(rest: &str) -> Option<&str> {
     None
 }
 
-/// 公开的、以 `self` 或 `mut self` 为 receiver 并返回 `Self` 的方法名。
+/// 公开的、以 `self` 或 `mut self` 为 receiver 并返回 `Self` 或 `Result<Self, _>` 的方法名。
 fn setter<'a>(lines: &[&str], index: usize, trimmed: &'a str) -> Option<&'a str> {
     let rest = PUBLIC
         .iter()
@@ -98,5 +100,6 @@ fn setter<'a>(lines: &[&str], index: usize, trimmed: &'a str) -> Option<&'a str>
     let parameters = signature.split_once('(')?.1.trim_start();
     let consumes = parameters.starts_with("self") || parameters.starts_with("mut self");
     let header = signature.split('{').next().unwrap_or_default();
-    (!function.is_empty() && consumes && header.contains("-> Self")).then_some(function)
+    let returns_self = RETURNS.iter().any(|shape| header.contains(shape));
+    (!function.is_empty() && consumes && returns_self).then_some(function)
 }

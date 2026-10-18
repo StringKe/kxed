@@ -16,7 +16,7 @@ pub(super) struct GraphRecord {
     mode: u8,
     #[serde(with = "super::record::key_text")]
     child_kind: u64,
-    child_identity: String,
+    child_name: String,
     child_version: u32,
     child_type_hash: String,
     child_result_bytes: usize,
@@ -45,7 +45,7 @@ impl GraphRecord {
                 TaskMode::Normal => return Err(TaskStoreError::InvalidRecord),
             },
             child_kind: definition.child_type.kind,
-            child_identity: definition.child_type.name.clone(),
+            child_name: definition.child_type.name.clone(),
             child_version: definition.child_type.version,
             child_type_hash: declaration(&definition.child_type),
             child_result_bytes: definition.child_result_bytes,
@@ -80,7 +80,7 @@ pub(super) fn decode(root: TaskLease, value: Value) -> Result<StoredGraph, TaskS
         },
         child_type: StoredTaskType {
             kind: record.child_kind,
-            name: record.child_identity.clone(),
+            name: record.child_name.clone(),
             version: record.child_version,
         },
         child_result_bytes: record.child_result_bytes,

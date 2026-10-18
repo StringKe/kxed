@@ -454,7 +454,7 @@ payload_length bytes
 
 read buffer 可以跨多次 socket read 拼 frame，也可以保留一次 read 中的剩余 frame。长度大于 65536 返回 InvalidData；EOF 结束连接。默认 writer 把 4-byte header 和原始 `Bytes` 保持为两个 segment，不复制 payload；一个固定 batch 最多 32 帧和 64 个栈上 `IoSlice`，write zero 终止连接，partial write 按跨 header、payload 和 frame 的 offset 精确推进。空 payload 仍发送完整 4-byte header。
 
-`TcpService::codec(factory)` 接受任意 tokio-util `Decoder + Encoder<Bytes>`，自己定义 framer trait 只会让应用重写生态里已有的 `LengthDelimitedCodec`、`LinesCodec`。`TcpService::max_frame_len` 限制不完整 wire buffer 与编码输出。工厂由全部连接共享，编解码状态属于连接：accept 后先过 connection admission，再调用工厂两次（过载被拒的连接不执行用户代码），读写各持一个实例，读侧实例由这条连接的 `Tcp` 独占，因此 newline 这类定界协议能记住已扫描前缀，partial read 不会让每次 decode 从缓冲区开头重扫。
+`TcpService::with_codec(factory)` 接受任意 tokio-util `Decoder + Encoder<Bytes>`，自己定义 framer trait 只会让应用重写生态里已有的 `LengthDelimitedCodec`、`LinesCodec`。`TcpService::with_max_frame_len` 限制不完整 wire buffer 与编码输出。工厂由全部连接共享，编解码状态属于连接：accept 后先过 connection admission，再调用工厂两次（过载被拒的连接不执行用户代码），读写各持一个实例，读侧实例由这条连接的 `Tcp` 独占，因此 newline 这类定界协议能记住已扫描前缀，partial read 不会让每次 decode 从缓冲区开头重扫。
 
 每轮先调用 `decode`，`Ok(None)` 才继续读取，`Ok(Some)` 返回一帧。codec error、decoded payload 超限、wire buffer 达到上限、socket read error 或 EOF 半帧先请求 termination，再向 handler 返回错误；owner select 随即 drop handler，业务不能捕获错误后继续使用该连接。
 

@@ -305,12 +305,12 @@ async fn accept_notify_reports_bootstrapping_instead_of_a_terminal_drop() {
         accept_notify::<Fast>(&service, id.clone(), call_bytes.clone()),
         NotifyOutcome::Bootstrapping
     ));
-    assert_eq!(service.metrics_snapshot().notify_dropped_total, 0);
+    assert_eq!(service.metrics_snapshot().notify_drop_total, 0);
 
     placement.publish_single(local, local);
     assert!(matches!(
         accept_notify::<Fast>(&service, id, call_bytes),
         NotifyOutcome::Queued
     ));
-    assert_eq!(service.metrics_snapshot().notify_dropped_total, 0);
+    assert_eq!(service.metrics_snapshot().notify_drop_total, 0);
 }

@@ -169,11 +169,11 @@ impl Stat {
         self
     }
 
-    pub fn render(&self, context: &ClosureCtx<'_>) -> Html {
-        let loading = self.loading.get(context);
-        let trend = self.trend.as_ref().map(|trend| trend.get(context));
+    pub fn render(&self, ctx: &ClosureCtx<'_>) -> Html {
+        let loading = self.loading.get(ctx);
+        let trend = self.trend.as_ref().map(|trend| trend.get(ctx));
         let color = match (&self.color, trend) {
-            (Some(color), _) => Some(color.get(context)),
+            (Some(color), _) => Some(color.get(ctx)),
             (None, Some(trend)) => Some(trend.color(self.trend_inverse)),
             (None, None) => None,
         };
@@ -188,12 +188,12 @@ impl Stat {
         stat = stat.child(
             HtmlSpan::new()
                 .class(ElementKind::STAT_LABEL.default_classes())
-                .child(self.label(context)),
+                .child(self.label(ctx)),
         );
         stat = stat.child(if loading {
-            self.skeleton(context)
+            self.skeleton(ctx)
         } else {
-            self.value_row(context, trend)
+            self.value_row(ctx, trend)
         });
         if let Some(chart) = sparkline(&self.chart).filter(|_| !loading) {
             stat = stat.child(chart);
@@ -202,7 +202,7 @@ impl Stat {
             stat = stat.child(
                 HtmlSpan::new()
                     .class(ElementKind::STAT_DESCRIPTION.default_classes())
-                    .child(Html::text(&description.get(context))),
+                    .child(Html::text(&description.get(ctx))),
             );
         }
         if let Some(icon) = &self.icon {
@@ -210,16 +210,16 @@ impl Stat {
                 HtmlSpan::new()
                     .class(ElementKind::STAT_ICON.default_classes())
                     .aria("hidden", "true")
-                    .child(icon.get(context)),
+                    .child(icon.get(ctx)),
             );
         }
         stat.to_html()
     }
 
     /// 标签文字是下钻链接的可访问名，CSS 再把链接的点击区铺满卡片。
-    fn label(&self, context: &ClosureCtx<'_>) -> Html {
-        let label = Html::text(&self.label.get(context));
-        let url = self.url.as_ref().map(|url| url.get(context));
+    fn label(&self, ctx: &ClosureCtx<'_>) -> Html {
+        let label = Html::text(&self.label.get(ctx));
+        let url = self.url.as_ref().map(|url| url.get(ctx));
         let Some(url) = url.filter(|url| !url.is_empty() && crate::url::is_safe_href(url)) else {
             return label;
         };
@@ -232,12 +232,12 @@ impl Stat {
     }
 
     /// 只有数值本身时保持单个 `.kxed-stat-value`，前后缀与趋势出现时才包一层横排容器。
-    fn value_row(&self, context: &ClosureCtx<'_>, trend: Option<StatTrend>) -> Html {
+    fn value_row(&self, ctx: &ClosureCtx<'_>, trend: Option<StatTrend>) -> Html {
         let class = ElementKind::STAT_VALUE.default_classes();
         let value = match &self.value {
             StatValue::Text(text) => HtmlSpan::new()
                 .class(class)
-                .child(Html::text(&text.get(context)))
+                .child(Html::text(&text.get(ctx)))
                 .to_html(),
             StatValue::Number(number) => HtmlSpan::new()
                 .class(class)
@@ -251,8 +251,8 @@ impl Stat {
         let mut row = HtmlDiv::new().class("kxed-stat-value-row");
         if let Some(trend) = trend {
             let label = match &self.trend_label {
-                Some(label) => label.get(context),
-                None => trend.default_label(context),
+                Some(label) => label.get(ctx),
+                None => trend.default_label(ctx),
             };
             row = row.child(
                 HtmlSpan::new()
@@ -269,7 +269,7 @@ impl Stat {
             row = row.child(
                 HtmlSpan::new()
                     .class("kxed-stat-prefix")
-                    .child(Html::text(&prefix.get(context))),
+                    .child(Html::text(&prefix.get(ctx))),
             );
         }
         row = row.child(value);
@@ -277,20 +277,20 @@ impl Stat {
             row = row.child(
                 HtmlSpan::new()
                     .class("kxed-stat-suffix")
-                    .child(Html::text(&suffix.get(context))),
+                    .child(Html::text(&suffix.get(ctx))),
             );
         }
         row.to_html().style(display_style())
     }
 
-    fn skeleton(&self, context: &ClosureCtx<'_>) -> Html {
+    fn skeleton(&self, ctx: &ClosureCtx<'_>) -> Html {
         HtmlSpan::new()
             .class(ElementKind::STAT_VALUE.default_classes())
             .class("kxed-stat-skeleton")
             .child(
                 HtmlSpan::new()
                     .class("kxed-sr-only")
-                    .child(Html::text(&self.loading_label.get(context))),
+                    .child(Html::text(&self.loading_label.get(ctx))),
             )
             .to_html()
             .style(display_style())

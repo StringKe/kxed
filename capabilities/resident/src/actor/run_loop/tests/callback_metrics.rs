@@ -110,7 +110,7 @@ async fn slow_callbacks_are_reported_in_flight_and_their_durations_accumulate() 
         at_least(snapshot.deactivate_nanos_total, 200),
         "{snapshot:?}"
     );
-    assert_eq!(snapshot.deactivate_forced, 0, "{snapshot:?}");
+    assert_eq!(snapshot.deactivate_force_total, 0, "{snapshot:?}");
     assert!(service
         .render_metrics()
         .contains("# TYPE kxed_resident_deactivate_seconds_total counter\n"));

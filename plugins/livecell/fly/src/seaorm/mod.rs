@@ -109,7 +109,7 @@ impl<E: EntityTrait> SeaOrmStore<E> {
         Ok(related)
     }
 
-    pub fn key_field(mut self, field: impl Into<String>) -> Self {
+    pub fn with_key_field(mut self, field: impl Into<String>) -> Self {
         self.key_field = field.into();
         self
     }

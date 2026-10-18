@@ -154,7 +154,7 @@ pub(crate) async fn outbox_batches(window: Duration) -> Result<Report, String> {
         let mix = mix.clone();
         async move {
             mix.relay
-                .drain(DRAIN_LIMIT)
+                .drain_for(DRAIN_LIMIT)
                 .await
                 .map_err(|error| format!("recovery drain: {error}"))?;
             let status = mix

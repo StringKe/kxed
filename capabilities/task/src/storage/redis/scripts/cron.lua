@@ -169,7 +169,7 @@ if op == 'catalog' then
         for _, id in ipairs(ids) do
             local record = load(cron_key(id))
             if record and record.state == 0 then
-                if not request.tasks or wanted[record.identity] then table.insert(records, cron_reply(record)) end
+                if not request.tasks or wanted[record.name] then table.insert(records, cron_reply(record)) end
             else
                 redis.call('ZREM', index, id)
             end

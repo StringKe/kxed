@@ -111,7 +111,7 @@ JSON 入口的失败按 `TWO_FACTOR_QUOTA` 计数，与网页挑战码的库内�
 - `with_access(source)` 用自己的角色与权限来源（实现 `GuardAccess` 的值）替换成员角色，`require_role`、`require_permission` 与 `AuthorizationPlugin` 从这里取授权，不另注册 `AuthPlugin`。
 - `guard(AuthGuard)` 追加其他用户体系，例如 `auth.jwt.guard` 指向的 API guard。
 
-接既有账户系统、要换 argon2 参数（`SeaOrmAccountService::password_params`）或账户要放进具名 guard 时，应用自己构造 service：`FlyAccounts::new(base, home, service)` 返回账户句柄，放进 `Arc` 同时交给 `FlyAccountPlugin::database(accounts.clone())` 与 `Panel::new` 的 access 参数。`database` 返回同一个 `FlyDatabaseAccountPlugin`，Session、Auth、成员角色与两个 builder 都与 `seaorm` 相同，只是不读 `fly.accounts.totp_key`。service 要连库才能构造时，连库、构造与注册 Panel 写在 `App::plugins_with` 的闭包里，闭包返回 `SeaOrmPlugin::from_connection(db).migrate::<Migrator>(lock)` 与这个 plugin，闭包的执行时机见 [运维命令教程](guide/09-commands.md#命令进程里各能力的结局)：服务进程与每条启动档命令都执行它，离线命令不执行，所以闭包里只连库与构造，不迁移、不写数据。独立使用 Fly 的 host 可以自行实现相同契约。
+接既有账户系统、要换 argon2 参数（`SeaOrmAccountService::with_password_params`）或账户要放进具名 guard 时，应用自己构造 service：`FlyAccounts::new(base, home, service)` 返回账户句柄，放进 `Arc` 同时交给 `FlyAccountPlugin::database(accounts.clone())` 与 `Panel::new` 的 access 参数。`database` 返回同一个 `FlyDatabaseAccountPlugin`，Session、Auth、成员角色与两个 builder 都与 `seaorm` 相同，只是不读 `fly.accounts.totp_key`。service 要连库才能构造时，连库、构造与注册 Panel 写在 `App::plugins_with` 的闭包里，闭包返回 `SeaOrmPlugin::from_connection(db).migrate::<Migrator>(lock)` 与这个 plugin，闭包的执行时机见 [运维命令教程](guide/09-commands.md#命令进程里各能力的结局)：服务进程与每条启动档命令都执行它，离线命令不执行，所以闭包里只连库与构造，不迁移、不写数据。独立使用 Fly 的 host 可以自行实现相同契约。
 
 认证存储或 session 后端也要另选时注册 `FlyAccountPlugin::new(accounts.clone())`，再自行注册 `SessionPlugin` 与 `AuthPlugin::new().with_store(store, accounts.clone()).with_sessions().with_access(accounts.clone())`，最后一项把成员角色接成授权来源。
 
@@ -250,7 +250,7 @@ service 必须承担以下持久化与并发合同：
 
 | 机制 | 规则 |
 | --- | --- |
-| 密码 | argon2id，默认 `PasswordParams::default()`，`password_params` 可替换；换参数后旧哈希先按自身记录的参数校验，登录成功时以旧哈希为条件写回新参数的哈希（不换安全戳）；最多 4 个哈希并发，在阻塞线程执行，名额满时登录、改密与开户直接返回 `AccountError::Unavailable`，不排队；用户名不存在时校验占位哈希 |
+| 密码 | argon2id，默认 `PasswordParams::default()`，`with_password_params` 可替换；换参数后旧哈希先按自身记录的参数校验，登录成功时以旧哈希为条件写回新参数的哈希（不换安全戳）；最多 4 个哈希并发，在阻塞线程执行，名额满时登录、改密与开户直接返回 `AccountError::Unavailable`，不排队；用户名不存在时校验占位哈希 |
 | 登录限流 | 窗口 300 s；同一来源对同一用户名 5 次，同一来源对全部账户 20 次，全部来源对同一账户 50 次；账户满额后只放行窗口内第一次尝试这个账户的来源，并写 `account-wide login failures reached the limit` warn（每进程每 60 秒至多一条，其余计入下一条的 `suppressed`），每次满额计入 `kxed_fly_login_limit_saturation_total{limit="account"}`；成功登录清掉账户计数，来源计数只退回这一次；来源按 IPv4 地址或 IPv6 /64 计。剩余风险：控制 K 个来源的攻击者每个窗口能对一个账户猜约 50 + K 次，入口按 IPv4 地址段与 IPv6 /48 限流可以压低 K；满额期间真实用户从同一来源输错一次后要等窗口过去 |
 | 两步验证 | 挑战码、TOTP 确认码与停用 TOTP 的验证码共用每账户计数，窗口 300 s 内最多失败 5 次，成功校验后清零，重新用密码登录不清零；满额时写 `two-factor failures reached the limit` warn（每进程每 60 秒至多一条，其余计入下一条的 `suppressed`），每次满额计入 `kxed_fly_login_limit_saturation_total{limit="two_factor"}`。剩余风险：已知密码的攻击者每个窗口能猜 5 次，30 天累计命中约 12%，见 [SECURITY.md](../SECURITY.md)；改密码与启停 TOTP 的密码复核另有一个 5 次的桶，不计入账户总数，分散来源撞满账户额度时已登录会话照常复核 |
 | TOTP | RFC 6238，HMAC-SHA1、30 s、6 位，前后容忍一步；码按 step 单调消费，同一个码只能用一次 |
@@ -452,13 +452,13 @@ service 仍须显式接受字段，在写入时检查租户、归属和业务条
 
 两套写法并存是设计决定：Fly 是不依赖 `kxed-core` 的独立 SDUI framework，`#[tenant]` 的租户来源 `TenantSource` 与 `TenantId` 属于 `kxed-core`，Fly 若调用它就要反向依赖 `kxed-core` 与 `kxed-plugin-seaorm`，违反 livecell 的依赖边界。所以 Panel Resource 的隔离由 `DataScope` 实现，租户值来自 scope resolver 里经过成员关系验证的 `Viewer::tenant()`；handler 与 Task 的隔离由 `#[tenant]` 实现，租户值来自可信身份。两者对同一张表、同一个租户给出同一批行，`crates/kxed/tests/integration/tenant_scope_fly.rs` 用同一份数据对照两边的读取结论。整数或 UUID 租户列上，`#[tenant]` 只接受规范写法（`7` 而不是 `007`），scope resolver 传给 `DataScope::tenant` 的值要按同一规则解析。
 
-`list` 和 `records` 提供 `TableQuery` 的分页、全局及单列字面搜索、等值及多选筛选、排序与分组。结果追加完整主键排序以稳定分页，每页最多取 `TableQuery` 的 100 条上限。页码模式先取总数，页码越过总数时不执行取行查询、直接返回空页，URL 里任意大的页码因此不会变成数据库的大 OFFSET 扫描。`projection` 只返回允许进入页面的字段，不自动序列化完整模型。记录键默认写入投影的 `id`，可用 `key_field` 配置。`RecordKey<T>` 支持数值、字符串与 tuple 复合主键，`record_key::<Entity>(&model)` 从模型取得同一类型的键。
+`list` 和 `records` 提供 `TableQuery` 的分页、全局及单列字面搜索、等值及多选筛选、排序与分组。结果追加完整主键排序以稳定分页，每页最多取 `TableQuery` 的 100 条上限。页码模式先取总数，页码越过总数时不执行取行查询、直接返回空页，URL 里任意大的页码因此不会变成数据库的大 OFFSET 扫描。`projection` 只返回允许进入页面的字段，不自动序列化完整模型。记录键默认写入投影的 `id`，可用 `with_key_field` 配置。`RecordKey<T>` 支持数值、字符串与 tuple 复合主键，`record_key::<Entity>(&model)` 从模型取得同一类型的键。
 
 默认使用页码与总数。`TableQuery::new().cursor_pagination()` 改用双向游标，单表、HasMany 和 ManyToMany 使用同一 API。Resource 可通过 `table_defaults()` 声明初始查询，普通列表与 `RelationPages` 都会采用它。查询只取 `per_page + 1` 行，不执行 COUNT 或 OFFSET。排序追加完整主键，支持混合方向与空值，升序空值在前、降序空值在后。`RecordPage::cursors()` 给出前后边界，`total()` 为 `None`。
 
 游标是未经加密的查询边界，包含排序值和查询条件，不是权限凭证。服务每次重新应用 scope，拒绝无效或超过 16 KiB 的 token。搜索、筛选和排序变化后必须从第一页开始。删除边界记录仍可继续；并发修改排序值不提供跨页快照保证。
 
-Resource 的 `records`、`find`、`create`、`update`、`delete` 可以调用这个服务，也可以继续使用自定义 service。`SeaOrmStore::find` 与 `HasMany::find` 按 NAMING 的 `find_*` 约定返回 `Option`，记录不存在或在 scope 之外时是 `None`，Resource 的 `find` 用 `.ok_or_else(|| ResourceError::operation(ResourceErrorKind::NotFound))` 转成 404 页；`update`、`delete` 与关联写入找不到记录时仍返回 `NotFound`。此适配使用 SeaORM 的 Entity 查询 API，不调用 `ActiveModelBehavior` 的 save/delete hook；审计列由 `audited` 显式写入，其他业务校验和副作用由 Resource 的 service 方法负责。`StoreError` 保留数据库错误来源，显示文案不包含 SQL。自定义 service 直接调用 SeaORM 时，`seaorm` feature 提供 `From<DbErr> for ResourceError`，Resource 方法里对 `DbErr` 直接写 `?`。`StoreError` 与 `DbErr` 转换为 `ResourceError` 时按下表映射：
+Resource 的 `records`、`find`、`create`、`update`、`delete` 可以调用这个服务，也可以继续使用自定义 service。`SeaOrmStore::find` 与 `HasMany::find` 按 NAMING 的 `find_*` 约定返回 `Option`，记录不存在或在 scope 之外时是 `None`，Resource 的 `find` 用 `.ok_or_else(|| ResourceError::operation(ResourceErrorKind::NotFound))` 转成 404 页；`update`、`delete` 与关联写入找不到记录时仍返回 `NotFound`。此适配使用 SeaORM 的 Entity 查询 API，不调用 `ActiveModelBehavior` 的 save/delete hook；审计列由 `with_audit` 显式写入，其他业务校验和副作用由 Resource 的 service 方法负责。`StoreError` 保留数据库错误来源，显示文案不包含 SQL。自定义 service 直接调用 SeaORM 时，`seaorm` feature 提供 `From<DbErr> for ResourceError`，Resource 方法里对 `DbErr` 直接写 `?`。`StoreError` 与 `DbErr` 转换为 `ResourceError` 时按下表映射：
 
 | 条件 | `ResourceError` | 日志 |
 | --- | --- | --- |
@@ -477,9 +477,9 @@ Fly 拿不到所在 Livecell 命令的剩余期限，5 s 是短于默认 `comman
 
 审计实体声明 9 个固定列名：`created_at`、`created_by_id`、`created_by_type`、`updated_at`、`updated_by_id`、`updated_by_type`、`deleted_at`、`deleted_by_id`、`deleted_by_type`，按 `Column` 的 SQL 名匹配。时间列使用 `DateTimeUtc`，`*_by_type` 使用 `String`，三个 `*_by_id` 使用同一种类型：`i64`、`Uuid` 或 `String`，与应用的 `audit.actor_id_type` 一致。`deleted_*` 三列必须可空。
 
-`SeaOrmStore::audited(Arc<dyn RecordAudit>)` 启用审计。缺列、列类型不符合上述要求，或审计列出现在可写 `ColumnRule` 中时返回错误。实体声明了 `deleted_at` 却没有调用 `audited` 时，读取与写入全部返回 `Failed`：服务不会把软删除行当作可见数据，也不会写出缺少操作者的记录。
+`SeaOrmStore::with_audit(Arc<dyn RecordAudit>)` 启用审计。缺列、列类型不符合上述要求，或审计列出现在可写 `ColumnRule` 中时返回错误。实体声明了 `deleted_at` 却没有调用 `with_audit` 时，读取与写入全部返回 `Failed`：服务不会把软删除行当作可见数据，也不会写出缺少操作者的记录。
 
-`RecordAudit::stamp(viewer)` 把可信 viewer 换算为 `AuditStamp`，即操作者类型和按 actor id 类型转换后的 id。Fly 不认识认证实现，由宿主提供实现。kxed 宿主 `kxed-plugin-livecell` 在 `fly` feature 下由 `LivecellPlugin::start` 把 `FlyRecordAudit` 放入 AppState，应用在 `LivecellPlugin` 之后启动的 plugin 中取出 `Arc<FlyRecordAudit>` 传给 `audited`。`FlyRecordAudit` 的规则如下：
+`RecordAudit::stamp(viewer)` 把可信 viewer 换算为 `AuditStamp`，即操作者类型和按 actor id 类型转换后的 id。Fly 不认识认证实现，由宿主提供实现。kxed 宿主 `kxed-plugin-livecell` 在 `fly` feature 下由 `LivecellPlugin::start` 把 `FlyRecordAudit` 放入 AppState，应用在 `LivecellPlugin` 之后启动的 plugin 中取出 `Arc<FlyRecordAudit>` 传给 `with_audit`。`FlyRecordAudit` 的规则如下：
 
 - viewer 同时带 guard 与 subject 时，操作者是 `Actor::new(guard, subject)`。
 - 匿名 viewer 使用当前调用链的 `current_actor()`：HTTP 与 WebSocket 入口内是入口建立的操作者，作用域外是 `system`。
@@ -489,7 +489,7 @@ Fly 拿不到所在 Livecell 命令的剩余期限，5 s 是短于默认 `comman
 
 读取统一经过同一个 scope 入口：`list`、`records`、`find`、总数、游标分页，以及关联操作对父记录、子记录、目标记录和中间表的查询，都在 `DataScope` 上追加带表名的 `deleted_at IS NULL`。它与归属条件和 `restrict` 条件同时生效，join 查询不产生列名歧义。
 
-关联的审计分别启用。`HasMany::audited` 审计子实体，`ManyToMany::audited` 审计目标实体；中间表在调用 `many_to_many` 之前用 `HasMany::audited` 启用；父实体是否审计由构造关联的 `SeaOrmStore` 决定。父记录软删除后，它的关联操作返回 `NotFound`，子记录和外键保持原值。中间表行软删除后重新 `attach` 同一对记录时，在同一事务中恢复原行：保留 `created_*`，写 `updated_*`，清空 `deleted_*`，提交的可写 pivot 字段按新值写入，返回原记录键。恢复后的行不符合当前 scope 时整个事务回滚。恢复复用原行，因此两组外键上的唯一约束不会被软删除行阻塞。
+关联的审计分别启用。`HasMany::with_audit` 审计子实体，`ManyToMany::with_audit` 审计目标实体；中间表在调用 `many_to_many` 之前用 `HasMany::with_audit` 启用；父实体是否审计由构造关联的 `SeaOrmStore` 决定。父记录软删除后，它的关联操作返回 `NotFound`，子记录和外键保持原值。中间表行软删除后重新 `attach` 同一对记录时，在同一事务中恢复原行：保留 `created_*`，写 `updated_*`，清空 `deleted_*`，提交的可写 pivot 字段按新值写入，返回原记录键。恢复后的行不符合当前 scope 时整个事务回滚。恢复复用原行，因此两组外键上的唯一约束不会被软删除行阻塞。
 
 Fly 不提供回收站，也不提供恢复或物理清理接口。需要这类操作时，由应用 service 直接访问数据库。
 
@@ -511,7 +511,7 @@ Fly 不提供回收站，也不提供恢复或物理清理接口。需要这类�
 
 `detach` 只删除关联，保留目标记录。`delete` 删除当前关联和目标记录。未审计的实体物理删除；目标未启用审计时，当前中间表行随目标一起物理删除，即使中间表启用了审计，否则这行自己的外键会挡住目标删除。其他关联的影响由数据库外键规则决定，存在限制删除的外键时整体回滚；审计实体软删除，不触发外键动作，引用它的其他关联行保持原值。service 必须分别授权父记录、目标记录与关联动作，删除共享目标时还须检查全局删除权限，不能把当前父记录的编辑权限当作目标的删除权限。
 
-`list` 与 `records` 使用 SQL join，将中间表投影放进结果的 `pivot` 对象，并保留两端数据服务各自的记录键。`pivot_field` 可以更换此字段及查询前缀，不能与目标记录键字段同名。`TableQuery` 的全局搜索覆盖两组允许搜索的列；单列搜索、筛选、排序和分组用 `pivot.rank` 这样的前缀选择中间表列，其他名称选择目标列。所有列仍受各自 `ColumnRule` 限制。分页和总数使用父归属、中间表 scope 与目标 scope 的同一组 SQL 条件。
+`list` 与 `records` 使用 SQL join，将中间表投影放进结果的 `pivot` 对象，并保留两端数据服务各自的记录键。`with_pivot_field` 可以更换此字段及查询前缀，不能与目标记录键字段同名。`TableQuery` 的全局搜索覆盖两组允许搜索的列；单列搜索、筛选、排序和分组用 `pivot.rank` 这样的前缀选择中间表列，其他名称选择目标列。所有列仍受各自 `ColumnRule` 限制。分页和总数使用父归属、中间表 scope 与目标 scope 的同一组 SQL 条件。
 
 PostgreSQL、MySQL 与 TiDB 的 `attach` 和 `create` 对父记录使用写锁，使同一父记录的关联接纳串行。其他操作对父记录使用共享锁；读取单条关联及修改既有关联时也锁住目标记录与中间表行，防止检查后转移归属。读取用共享锁；随后要写的行直接取排他锁（`update` 与 `delete` 的目标记录，`update`、`update_pivot`、`detach` 与 `delete` 的中间表行），并发写者因此排队，而不是在锁升级时被数据库判为死锁。TiDB 上这些共享锁同样是排他锁。SQLite 使用事务隔离，数据库竞争错误由调用方处理。每次操作和 source 加载都重新解析三方 scope；隐藏的既有关联不能通过再次 attach 覆盖或复制。
 

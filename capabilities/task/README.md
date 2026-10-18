@@ -245,7 +245,7 @@ async fn replay_dead(
 
 ## 运行期队列控制与互斥键
 
-`TaskService::pause_queue(name)`、`pause_queue_for(name, duration)`、`resume_queue(name)` 与 `set_queue_concurrency(name, Some(n) | None)` 在运行中暂停、恢复队列或覆盖它的并发，`queue_states()` 列出每个队列的状态；运维命令是 `task queue pause <name> [--for 10m]`、`task queue resume <name>`、`task queue update <name> --concurrency <n>`（`--reset-concurrency` 撤销覆盖）与 `task queue list`。暂停的队列不再领取、不再开始执行，在执行的照常完成。`maintenance()` 与 `set_maintenance(..)` 读写应用的维护状态，供 HTTP 维护 stage 使用，不影响 Task 与 Cron。
+`TaskService::pause_queue(name)`、`pause_queue_for(name, duration)`、`resume_queue(name)` 与 `set_queue_concurrency(name, Some(n) | None)` 在运行中暂停、恢复队列或覆盖它的并发，`queue_states()` 列出每个队列的状态；运维命令是 `task queue pause <queue> [--for 10m]`、`task queue resume <queue>`、`task queue update <queue> --concurrency <n>`（`--reset-concurrency` 撤销覆盖）与 `task queue list`。暂停的队列不再领取、不再开始执行，在执行的照常完成。`maintenance()` 与 `set_maintenance(..)` 读写应用的维护状态，供 HTTP 维护 stage 使用，不影响 Task 与 Cron。
 
 `ctx.submit(task).exclusive("account:42")` 让同键的 Task 同一时刻至多执行一条，后到的等前一条结束；`.exclusive_or_skip("account:42")` 让后到的那一条在轮到执行时直接以 `Cancelled` 结束，handler 不运行。声明处 `#[task(exclusive = "account:{account_id}")]` 用 Task 自己的字段拼出键，加 `exclusive_policy = "skip"` 改为后一种处置；提交处 `.exclusive(key)` 只换键、处置沿用声明，`.exclusive_or_skip(key)` 换键并改为 `Skip`，`.exclusive_or_queue(key)` 换键并改为排队，唯一键的 `.unique(key)`、`.unique_until_started(key)` 与 `.unique_until_finished(key)` 同理；Cron occurrence 不带互斥键。互斥要靠持久存储看到其他进程在执行什么：显式内存模式注册声明了 `exclusive` 的 Task 时返回 `TaskRegisterError::ExclusiveRequiresDurable`（`config check` 预检同一结论），提交处带互斥键时返回 `TaskOptionsError::ExclusiveNeedsStorage`；声明的 `unique` 同理返回 `UniqueRequiresDurable`。
 
@@ -300,7 +300,7 @@ cursor 落后不止一个 instant 时按缺省的 `CronMisfire::Latest` 合并�
 | `lifecycle.rs` | drain、shutdown 与 supervisor |
 | `remote.rs` | 远端执行入口 `accept_remote_execution` |
 
-`task list/show/cancel`、`task dead list/retry/purge`、`task queue pause/resume/list` 与 `cron list/run` 运维命令在 `src/commands/`，用 `#[derive(Command)]` 声明、owner 是 `TaskPlugin`。死信命令的 `--all` 逐页处理，一次运行至多 10000 条：`list` 与 `retry` 没处理完时结果带 `next`，用 `--all --after <next>` 接着跑；`purge` 没清完时结果的 `more` 为 true，重跑同一条命令接着清。`retry` 与 `purge` 被存储错误打断时先输出已处理的部分，再按那个错误退出。
+`task list/show/cancel`、`task dead list/retry/purge`、`task queue pause/resume/update/list` 与 `cron list/run` 运维命令在 `src/commands/`，用 `#[derive(Command)]` 声明、owner 是 `TaskPlugin`。死信命令的 `--all` 逐页处理，一次运行至多 10000 条：`list` 与 `retry` 没处理完时结果带 `next`，用 `--all --after <next>` 接着跑；`purge` 没清完时结果的 `more` 为 true，重跑同一条命令接着清。`retry` 与 `purge` 被存储错误打断时先输出已处理的部分，再按那个错误退出。
 
 `cron list` 按计划 id 分页（`--limit` 缺省 64、最大 256），全部声明的计划合在一页里，后面确有计划时结果才带 `next`，用 `--after <next>` 接着读。存储里有、本 binary 已经没有声明的计划（声明被删除或改了版本）同表列出，`status` 列是 `undeclared`，其余是 `declared`；它们在这里不会触发，`cron run` 对它们报 `SchemaMismatch`。SQL 后端一条查询取全局前 `limit` 条，Redis/Valkey 读跨声明的 id 索引，两者都列遗留计划；Redis/Valkey 上早于这个索引写入、声明已删除的计划不在索引里，列不出来，见 [REDIS.md](REDIS.md)。`--task` 收声明名、别名或遗留计划存下的名字：声明名与别名列这个声明在主名与各别名下存下的计划，task 列写主名；遗留名列存储里这个名字的计划。代码里同一页由 `TaskService::cron_schedule_page(task, after, limit)` 返回。`cron run` 的实参是计划 id 时只读那一条计划；写 `<task>/<name>` 时只翻该 Task 的计划，`<task>` 也可以是遗留名；裸名字翻全部计划，只认有声明的那些。跨声明的读取受 `tasks.storage.startup_timeout` 约束，与 `stat` 的 Cron 一段相同。
 

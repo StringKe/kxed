@@ -30,7 +30,7 @@ pub(super) struct Record {
     pub id: String,
     #[serde(with = "key_text")]
     pub kind: u64,
-    pub identity: String,
+    pub name: String,
     pub version: u32,
     pub type_hash: String,
     pub fingerprint: String,
@@ -88,7 +88,7 @@ impl Record {
             format: 1,
             id: admission.id.to_string(),
             kind: admission.task_type.kind,
-            identity: admission.task_type.name.clone(),
+            name: admission.task_type.name.clone(),
             version: admission.task_type.version,
             type_hash: declaration(&admission.task_type),
             fingerprint: const_hex::encode(admission.fingerprint),
@@ -134,7 +134,7 @@ impl Record {
     pub fn task_type(&self) -> Result<StoredTaskType, TaskStoreError> {
         let task_type = StoredTaskType {
             kind: self.kind,
-            name: self.identity.clone(),
+            name: self.name.clone(),
             version: self.version,
         };
         if self.format != 1 || !task_type.is_valid() || self.type_hash != declaration(&task_type) {

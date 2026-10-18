@@ -115,7 +115,7 @@ async fn the_maximum_retry_budget_makes_exactly_that_many_attempts() {
     );
     let snapshot = service.metrics_snapshot();
     assert_eq!(
-        snapshot.call_retried_total,
+        snapshot.call_retry_total,
         u64::from(MAX_RESIDENT_CALL_ATTEMPTS - 1)
     );
     assert_eq!(snapshot.call_unavailable, 1);

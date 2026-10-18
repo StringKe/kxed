@@ -49,14 +49,14 @@ impl SqlTaskStore {
     ) -> Result<Vec<StoredDeadLetter>, TaskStoreError> {
         scan.validate()?;
         let mut query = Query::select()
-            .columns(["id", "kind", "identity", "version", "dead_unix_millis"])
+            .columns(["id", "kind", "name", "version", "dead_unix_millis"])
             .from(TABLE)
             .cond_where(self.dead())
             .order_by("dead_unix_millis", Order::Asc)
             .order_by("id", Order::Asc)
             .to_owned();
         if let Some(name) = scan.name {
-            query.and_where(Expr::col("identity").eq(name));
+            query.and_where(Expr::col("name").eq(name));
         }
         if let Some(after) = scan.after {
             query
@@ -82,11 +82,11 @@ impl SqlTaskStore {
         &self,
     ) -> Result<Vec<DeadCount>, TaskStoreError> {
         let query = Query::select()
-            .columns(["kind", "identity", "version"])
+            .columns(["kind", "name", "version"])
             .expr_as(Expr::cust("COUNT(*)"), "records")
             .from(TABLE)
             .cond_where(self.dead())
-            .group_by_columns(["kind", "identity", "version"])
+            .group_by_columns(["kind", "name", "version"])
             .to_owned();
         self.database
             .query_all(&query)
@@ -116,7 +116,7 @@ fn task_type(row: &QueryResult) -> Result<StoredTaskType, TaskStoreError> {
         kind: crate::storage::sql::condition::key_from_column(
             row.try_get::<i64>("", "kind").map_err(corrupt)?,
         ),
-        name: row.try_get("", "identity").map_err(corrupt)?,
+        name: row.try_get("", "name").map_err(corrupt)?,
         version: u32::try_from(row.try_get::<i64>("", "version").map_err(corrupt)?)
             .map_err(corrupt)?,
     })

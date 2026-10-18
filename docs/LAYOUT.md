@@ -449,7 +449,7 @@ Fly 账户命令在 `plugins/livecell/plugin/src/fly/commands/`（`mod.rs` 放�
 
 RFC 6238 有两份实现：`plugins/auth/src/totp.rs`（ring）与 `plugins/livecell/fly/src/seaorm/account/codes.rs`（hmac 与 sha1）。Fly 不依赖 `kxed-core` 与 auth plugin，合并只能新建一个两边都依赖的 leaf crate（同 `kxed-i18n` 的做法）；两份实现各约 40 行，新增 crate 要动 workspace 与两份 lock，所以按下面的同步规则并存。同步规则：两边的步长 30 秒、6 位、前后各容忍一步、只接受晚于上次成功 step 的码与恢复码规整（去掉 `-` 与空白、转小写、20 个十六进制字符）保持一致，各自保留 RFC 6238 的 SHA1 测试向量，改一边时同一提交改另一边。恢复码摘要的存储格式不同（auth 是 `hex(salt):hex(mac)` 一列，Fly 的盐与摘要分两列），两边各自校验自己的格式；Fly 账户接 JSON 两步登录时由 `plugins/livecell/plugin/src/fly/two_factor.rs` 的 `FlyTwoFactor` 调 Fly 自己的恢复码校验，TOTP 校验走 auth 一侧，Fly 只提供 `plugins/livecell/fly/src/seaorm/account/two_factor.rs` 的账户存取。
 
-Argon2id 密码哈希同样有两份：`plugins/auth/src/password.rs` 与 `password_upgrade.rs`，以及 `plugins/livecell/fly/src/seaorm/account/password.rs`，并存理由同上。auth 一侧的参数与并发名额来自 `auth.password.*`，Fly 一侧来自 `SeaOrmAccountService::password_params` 与固定的 4 个并发。同步规则：登录成功时存储哈希的 m、t、p 任一与当前参数不同（调低也算）就按当前参数重新生成，并以旧哈希为条件写回；改一边的判定时同一提交改另一边。
+Argon2id 密码哈希同样有两份：`plugins/auth/src/password.rs` 与 `password_upgrade.rs`，以及 `plugins/livecell/fly/src/seaorm/account/password.rs`，并存理由同上。auth 一侧的参数与并发名额来自 `auth.password.*`，Fly 一侧来自 `SeaOrmAccountService::with_password_params` 与固定的 4 个并发。同步规则：登录成功时存储哈希的 m、t、p 任一与当前参数不同（调低也算）就按当前参数重新生成，并以旧哈希为条件写回；改一边的判定时同一提交改另一边。
 
 用户名规整也有两份：`plugins/auth/src/accounts/login.rs` 的 `normalized` 与 `plugins/livecell/fly/src/seaorm/account/username.rs`，并存理由同上。同步规则：两边都是 NFKC、转小写、去首尾空白，写入、查找与（用户名, 来源）限流键都只用规整后的值，MySQL 与 TiDB 上账户表都建成 `utf8mb4_bin`；改一边的规则时同一提交改另一边。
 

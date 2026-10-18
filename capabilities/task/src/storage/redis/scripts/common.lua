@@ -248,14 +248,14 @@ local function delete_task(record)
     redis.call('ZREM', base .. ':expires', 'task:' .. record.id)
     if record.state == 11 then
         redis.call('ZREM', base .. ':dead', record.id)
-        redis.call('ZREM', base .. ':dead:' .. record.identity, record.id)
+        redis.call('ZREM', base .. ':dead:' .. record.name, record.id)
     end
 end
 
--- 记录过的声明，identity 普查据此找到每个 ready 集合；所有 Task 记录都经 insert_task 写入。
+-- 记录过的声明，声明普查据此找到每个 ready 集合；所有 Task 记录都经 insert_task 写入。
 local function insert_task(record, input)
     redis.call('HSETNX', base .. ':types', record.type_hash,
-        cjson.encode({kind = record.kind, identity = record.identity, version = record.version}))
+        cjson.encode({kind = record.kind, name = record.name, version = record.version}))
     record.input_format = string.byte(input, 1)
     redis.call('HSET', task_key(record.id), 'm', cjson.encode(record), 'i', input, 'a', created(record.cb))
     if record.idempotency ~= '' then
@@ -271,10 +271,10 @@ local function settle(record, status, result, expires, audit)
     redis.call('HSET', task_key(record.id), 'm', cjson.encode(record), 'r', result, 'a', audit)
     queued(record)
     redis.call('ZADD', base .. ':expires', tonumber(expires), 'task:' .. record.id)
-    -- 死信按进入时刻排序：全部死信一个集合，按声明 identity 再分一个集合供过滤翻页。
+    -- 死信按进入时刻排序：全部死信一个集合，按声明名再分一个集合供过滤翻页。
     if status == 11 then
         redis.call('ZADD', base .. ':dead', now, record.id)
-        redis.call('ZADD', base .. ':dead:' .. record.identity, now, record.id)
+        redis.call('ZADD', base .. ':dead:' .. record.name, now, record.id)
     end
     if record.parent then
         local key = graph_key(record.parent)

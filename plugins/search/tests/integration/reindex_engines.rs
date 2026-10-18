@@ -172,7 +172,11 @@ async fn reindex_scenario(backend: ConfiguredSearchEngine) {
     for id in 1..=6 {
         fixture.write(id, "original", false, true).await;
     }
-    fixture.relay.drain(Duration::from_secs(20)).await.unwrap();
+    fixture
+        .relay
+        .drain_for(Duration::from_secs(20))
+        .await
+        .unwrap();
     assert_eq!(fixture.search_keys("").await, fixture.db_keys().await);
     fixture.write(2, "renamed", false, false).await;
 
@@ -190,14 +194,22 @@ async fn reindex_scenario(backend: ConfiguredSearchEngine) {
     let (first, ()) = tokio::join!(fixture.relay.reindex::<Item>(options.clone()), writer);
     let first = first.unwrap();
     assert!(first.caught_up, "{first:?}");
-    fixture.relay.drain(Duration::from_secs(20)).await.unwrap();
+    fixture
+        .relay
+        .drain_for(Duration::from_secs(20))
+        .await
+        .unwrap();
     assert_eq!(fixture.search_keys("").await, fixture.db_keys().await);
     assert_eq!(fixture.search_keys("renamed").await, ["2"]);
 
     fixture.write(4, "after first", false, false).await;
     let second = fixture.relay.reindex::<Item>(options).await.unwrap();
     assert_ne!(second.physical, first.physical);
-    fixture.relay.drain(Duration::from_secs(20)).await.unwrap();
+    fixture
+        .relay
+        .drain_for(Duration::from_secs(20))
+        .await
+        .unwrap();
     assert_eq!(fixture.search_keys("").await, fixture.db_keys().await);
     assert_eq!(fixture.search_keys("after").await, ["4"]);
     let status = fixture.search.sync_status(Item::INDEX).await.unwrap();

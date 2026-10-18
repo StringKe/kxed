@@ -49,28 +49,28 @@ use crate::Html;
 pub trait Widget: Send + Sync + 'static {
     fn chrome(&self) -> &WidgetChrome;
 
-    fn body(&self, context: &ClosureCtx<'_>) -> Html;
+    fn body(&self, ctx: &ClosureCtx<'_>) -> Html;
 }
 
 /// 按外壳渲染一块卡片。不可见时不产出任何节点，morph 因此直接把卡片从栅格里摘掉。
-pub fn render_widget(widget: &dyn Widget, context: &ClosureCtx<'_>) -> Html {
+pub fn render_widget(widget: &dyn Widget, ctx: &ClosureCtx<'_>) -> Html {
     let chrome = widget.chrome();
-    if !chrome.is_visible(context) {
+    if !chrome.is_visible(ctx) {
         return Html::default();
     }
-    let body = if chrome.is_ready(context) {
-        widget.body(context)
+    let body = if chrome.is_ready(ctx) {
+        widget.body(ctx)
     } else {
         Html::default()
     };
-    chrome.card(context, body)
+    chrome.card(ctx, body)
 }
 
 macro_rules! schema_widget {
     ($($widget:ty),+ $(,)?) => {$(
         impl SchemaComponent for $widget {
-            fn render_schema(&self, context: &ClosureCtx<'_>) -> Html {
-                render_widget(self, context)
+            fn render_schema(&self, ctx: &ClosureCtx<'_>) -> Html {
+                render_widget(self, ctx)
             }
         }
     )+};

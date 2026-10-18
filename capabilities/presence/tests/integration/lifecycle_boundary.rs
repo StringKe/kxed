@@ -18,9 +18,9 @@ async fn oversized_window(shutdown: bool) {
 
     let outcome = AssertUnwindSafe(async {
         if shutdown {
-            presence.shutdown_with_timeout(Duration::MAX).await
+            presence.shutdown_for(Duration::MAX).await
         } else {
-            presence.drain_with_timeout(Duration::MAX).await
+            presence.drain_for(Duration::MAX).await
         }
     })
     .catch_unwind()
@@ -175,19 +175,17 @@ async fn concurrent_window(shutdown: bool) {
         .unwrap();
     let mut first = Box::pin(async {
         if shutdown {
-            presence.shutdown_with_timeout(Duration::from_secs(5)).await
+            presence.shutdown_for(Duration::from_secs(5)).await
         } else {
-            presence.drain_with_timeout(Duration::from_secs(5)).await
+            presence.drain_for(Duration::from_secs(5)).await
         }
     });
     assert!(poll!(&mut first).is_pending());
     let outcome = tokio::time::timeout(Duration::from_millis(25), async {
         if shutdown {
-            presence
-                .shutdown_with_timeout(Duration::from_millis(1))
-                .await
+            presence.shutdown_for(Duration::from_millis(1)).await
         } else {
-            presence.drain_with_timeout(Duration::from_millis(1)).await
+            presence.drain_for(Duration::from_millis(1)).await
         }
     })
     .await;

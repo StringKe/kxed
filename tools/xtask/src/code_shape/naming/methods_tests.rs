@@ -64,6 +64,26 @@ fn in_functions_that_take_the_callers_transaction_first_fail() {
 }
 
 #[test]
+fn time_limited_variants_take_a_duration_with_for_and_an_instant_with_by() {
+    let source = [
+        "    pub async fn drain_for(&self, timeout: Duration) -> Result<(), Error> {",
+        "    pub async fn shutdown_by(&self, deadline: Instant) -> bool {",
+        "    pub fn identity_for(&self, role: &str) -> Identity {",
+        "    pub async fn drain_with_timeout(&self, timeout: Duration) -> Result<(), Error> {",
+        "    pub(crate) async fn stop_for(&self, deadline: std::time::Instant) {",
+        "fn close_for(deadline: &Instant) {}",
+    ];
+    assert_eq!(
+        check(&source),
+        [
+            "plugins/x/src/lib.rs:4: `drain_with_timeout` is a time-limited variant; take a `Duration` as `<verb>_for(timeout)` or an `Instant` as `<verb>_by(deadline)`",
+            "plugins/x/src/lib.rs:5: `stop_for` takes the deadline `deadline` first; `_for` takes a `Duration`, a deadline is `<verb>_by(deadline)`",
+            "plugins/x/src/lib.rs:6: `close_for` takes the deadline `deadline` first; `_for` takes a `Duration`, a deadline is `<verb>_by(deadline)`",
+        ]
+    );
+}
+
+#[test]
 fn of_functions_that_take_a_record_id_first_fail() {
     let source = [
         "    pub fn cancel_of(&self, id: i64) -> Result<(), AppErr> {",

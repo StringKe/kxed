@@ -4,7 +4,7 @@ use kxed_livecell_sdui::{TableGroup, TableQuery, TableSort};
 
 pub(in super::super) async fn time_cursor(db: &DatabaseConnection) {
     let member = actor("7", "audit-time");
-    let store = ledgers(db).audited(recorder()).unwrap();
+    let store = ledgers(db).with_audit(recorder()).unwrap();
     let mut ids = Vec::new();
     let mut times = Vec::new();
     for (title, stamp) in SEEDS {
@@ -55,7 +55,7 @@ pub(in super::super) async fn time_cursor(db: &DatabaseConnection) {
 pub(in super::super) async fn pivot_time_cursor(db: &DatabaseConnection) {
     let tenant = "audit-time-labels";
     let member = actor("3", tenant);
-    let owners = ledgers(db).audited(recorder()).unwrap();
+    let owners = ledgers(db).with_audit(recorder()).unwrap();
     let owner = owners
         .create(&member, &json!({"title":"Timeline"}))
         .await

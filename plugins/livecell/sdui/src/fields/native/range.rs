@@ -131,12 +131,12 @@ impl RangePicker {
     }
 
     /// 只禁用一端，对应 Ant Design `disabled={[true, false]}`；整字段禁用用 `disabled`。
-    pub fn disable_start_if(mut self, disabled: impl IntoClosure<bool>) -> Self {
+    pub fn disabled_start_if(mut self, disabled: impl IntoClosure<bool>) -> Self {
         self.disable_start = disabled.into_closure();
         self
     }
 
-    pub fn disable_end_if(mut self, disabled: impl IntoClosure<bool>) -> Self {
+    pub fn disabled_end_if(mut self, disabled: impl IntoClosure<bool>) -> Self {
         self.disable_end = disabled.into_closure();
         self
     }

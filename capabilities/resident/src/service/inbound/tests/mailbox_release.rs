@@ -93,7 +93,7 @@ async fn an_abandoned_call_returns_its_bytes_when_the_actor_skips_it() {
     assert!(matches!(first.await.unwrap(), ResidentCallReply::Ok(_)));
     settle(&service, 0).await;
     let snapshot = service.metrics_snapshot();
-    assert_eq!(snapshot.call_abandoned_total, 1);
+    assert_eq!(snapshot.call_abandon_total, 1);
     assert_eq!(snapshot.handle_call_ok, 1);
 }
 
@@ -159,6 +159,6 @@ async fn messages_cleared_after_deactivation_return_their_bytes() {
     assert_eq!(stop.await, Ok(true));
     settle(&service, 0).await;
     let snapshot = service.metrics_snapshot();
-    assert_eq!(snapshot.mailbox_dropped, 1);
+    assert_eq!(snapshot.mailbox_drop_total, 1);
     assert_eq!(snapshot.handle_notify_ok, 0);
 }

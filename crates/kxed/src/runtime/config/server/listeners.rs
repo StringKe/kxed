@@ -33,7 +33,7 @@ impl ListenerBinds {
         Ok(Self { default, named })
     }
 
-    /// `explicit` 来自 `TcpService::bind` / `UdpService::bind`，优先于配置。
+    /// `explicit` 来自 `TcpService::with_bind_addr` / `UdpService::with_bind_addr`，优先于配置。
     pub(crate) fn resolve(&self, name: &str, explicit: Option<SocketAddr>) -> SocketAddr {
         explicit
             .or_else(|| self.named.get(name).copied())

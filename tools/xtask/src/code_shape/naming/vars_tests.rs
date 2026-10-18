@@ -77,17 +77,20 @@ fn span_names_are_dotted_domain_actions() {
         "    \"task.attempt\",",
         "let s = tracing::span!(target: \"kxed::task\", Level::INFO, \"task.run\");",
         "// info_span!(\"legacy\")",
+        ".and_then(|parent| kxed_core::trace::instrument(parent, \"event.handle\"))",
     ];
     assert!(span_failures("capabilities/x/src/trace.rs", &good).is_empty());
     let bad = [
         "let span = info_span!(\"http_request\");",
         "let span = debug_span!(\"connection\");",
+        ".and_then(|parent| kxed_core::trace::instrument(&parent, \"remote\"))",
     ];
     assert_eq!(
         span_failures("crates/x/src/trace.rs", &bad),
         [
             "crates/x/src/trace.rs:1: span `http_request` is not a dotted lowercase `<domain>.<action>` name",
             "crates/x/src/trace.rs:2: span `connection` is not a dotted lowercase `<domain>.<action>` name",
+            "crates/x/src/trace.rs:3: span `remote` is not a dotted lowercase `<domain>.<action>` name",
         ]
     );
 }

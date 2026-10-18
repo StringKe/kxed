@@ -37,7 +37,7 @@ pub async fn a_rebuild_gap_keeps_double_writing(fixture: &Fixture) {
     }
     fixture
         .relay()
-        .drain(Duration::from_secs(10))
+        .drain_for(Duration::from_secs(10))
         .await
         .unwrap();
     let options = ImportOptions {
@@ -73,7 +73,7 @@ pub async fn a_rebuild_gap_keeps_double_writing(fixture: &Fixture) {
         ["1"]
     );
     tokio::time::sleep(Duration::from_millis(60)).await;
-    relay.drain(Duration::from_secs(5)).await.unwrap();
+    relay.drain_for(Duration::from_secs(5)).await.unwrap();
     let status = fixture.search.sync_status(Item::INDEX).await.unwrap();
     assert_eq!((status.pending, status.dead_letters), (0, 0));
 }

@@ -41,7 +41,7 @@ pub(in crate::storage::sql) fn declared(declarations: Vec<StoredTaskType>) -> Co
         .map(|declaration| {
             Cond::all()
                 .add(Expr::col("kind").eq(key_column(declaration.kind)))
-                .add(Expr::col("identity").eq(declaration.name))
+                .add(Expr::col("name").eq(declaration.name))
                 .add(Expr::col("version").eq(i64::from(declaration.version)))
         })
         .collect();

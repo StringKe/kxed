@@ -149,7 +149,7 @@ impl SqlTaskStore {
                     schedule.task_type.kind,
                 )),
             )
-            .and_where(Expr::col("identity").eq(schedule.task_type.name.clone()))
+            .and_where(Expr::col("name").eq(schedule.task_type.name.clone()))
             .and_where(Expr::col("version").eq(i64::from(schedule.task_type.version)))
             .and_where(Expr::col("state").is_in([0_i64, 2_i64]))
             .and_where(match cursor {

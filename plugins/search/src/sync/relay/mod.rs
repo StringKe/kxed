@@ -188,7 +188,7 @@ impl<E: IndexWriter> SyncRelay<E> {
     }
 
     /// 反复 `run_once` 直到一轮领取为空或超时；用于测试、重建追平与运维排空。
-    pub async fn drain(&self, timeout: Duration) -> Result<RelayReport, SearchError> {
+    pub async fn drain_for(&self, timeout: Duration) -> Result<RelayReport, SearchError> {
         let started = Instant::now();
         let mut total = RelayReport::default();
         loop {

@@ -8,7 +8,7 @@ pub(in crate::storage::sql) const TABLE: &str = "kxed_cron_schedules";
 /// 覆盖 `list_cron` 的谓词与 `ORDER BY id`：按声明翻页时每页只读本声明的 Active 行。
 pub(in crate::storage::sql) const DECLARED_INDEX: Index = Index::new(
     "kxed_cron_declared",
-    "namespace, kind, identity, version, state, id",
+    "namespace, kind, name, version, state, id",
 );
 
 pub(in crate::storage::sql) async fn migrate(
@@ -36,7 +36,7 @@ pub(in crate::storage::sql) async fn migrate(
             incarnation VARCHAR(32) NOT NULL,
             format_version BIGINT NOT NULL,
             kind BIGINT NOT NULL,
-            identity VARCHAR(512) NOT NULL,
+            name VARCHAR(512) NOT NULL,
             version BIGINT NOT NULL,
             input {binary} NOT NULL,
             fingerprint VARCHAR(64) NOT NULL,

@@ -20,7 +20,7 @@ impl DeadLetterStore for RedisTaskStore {
             // cjson 把 null 解成真值 `cjson.null`，可选字段没有值时不写进请求。
             let mut request = json!({"limit": scan.limit});
             if let Some(name) = scan.name {
-                request["identity"] = name.into();
+                request["name"] = name.into();
             }
             if let Some(after) = after {
                 request["after"] = after;

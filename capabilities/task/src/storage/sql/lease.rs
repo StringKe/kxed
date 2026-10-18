@@ -17,7 +17,7 @@ impl SqlTaskStore {
                 "due_unix_millis",
                 "state",
                 "kind",
-                "identity",
+                "name",
                 "version",
             ])
             .expr_as(Expr::col("lease_until").sub(self.now()), "remaining")
@@ -47,7 +47,7 @@ impl SqlTaskStore {
                 kind: super::condition::key_from_column(
                     row.try_get::<i64>("", "kind").map_err(corrupt)?,
                 ),
-                name: row.try_get("", "identity").map_err(corrupt)?,
+                name: row.try_get("", "name").map_err(corrupt)?,
                 version: u32::try_from(row.try_get::<i64>("", "version").map_err(corrupt)?)
                     .map_err(|_| TaskStoreError::CorruptRecord)?,
             },

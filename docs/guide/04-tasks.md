@@ -248,7 +248,7 @@ ctx.submit(ImportOrders { batch })
 | 同键不并发执行，后到的排队 | 声明 `#[task(exclusive = "account:{account_id}")]`，或提交处 `.exclusive(k)` | `WithoutOverlapping` |
 | 同键不并发执行，后到的直接丢掉 | 声明再加 `exclusive_policy = "skip"`，或提交处 `.exclusive_or_skip(k)` | `WithoutOverlapping` 加 `dontRelease()` |
 | 全部进程合计限速、限同时执行数 | 声明 `rate = "60/1m"`、`global_concurrency = 2` | `RateLimited`、`Redis::funnel` |
-| 本进程一类 Task 的并发 | `#[task(queue = "reports")]` 加 `tasks.queues.<name>.concurrency`，运行中用 `./app task queue update <name> --concurrency <n>` 或 `set_queue_concurrency` 改 | 队列 worker 数 |
+| 本进程一类 Task 的并发 | `#[task(queue = "reports")]` 加 `tasks.queues.<name>.concurrency`，运行中用 `./app task queue update <queue> --concurrency <n>` 或 `set_queue_concurrency` 改 | 队列 worker 数 |
 | 本进程全部 Task 的并发 | `tasks.concurrency` | worker 进程数 |
 
 同一个账户的扣款不能并行时，给 Task 声明互斥键，模板里的 `{account_id}` 取 Task 自己的字段：

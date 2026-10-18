@@ -218,7 +218,7 @@ async fn owner_counts_and_logs_every_handler_outcome() {
     ];
     assert_eq!(observed, [1; 8]);
     assert_eq!(snapshot.activate_ok, 4, "每次中断后的下一次调用都重新激活");
-    assert_eq!(snapshot.mailbox_dropped, 0);
+    assert_eq!(snapshot.mailbox_drop_total, 0);
     let rendered = service.render_metrics();
     assert!(rendered.contains("kxed_resident_deactivate_total{reason=\"interrupted\"} 4"));
     assert!(
@@ -260,7 +260,7 @@ async fn owner_logs_failed_activation_and_forced_deactivation() {
     assert_eq!(wedged.call(Step::Succeed).await, Ok(Unit));
     assert_eq!(wedged.stop().await, Ok(true));
     wait_until(
-        || service.metrics_snapshot().deactivate_forced == 1,
+        || service.metrics_snapshot().deactivate_force_total == 1,
         "deactivate 没有被 deactivate_timeout 取消",
     )
     .await;

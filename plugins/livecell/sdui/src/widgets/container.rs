@@ -57,13 +57,13 @@ impl Widgets {
         self.render_with_context(&ClosureCtx::empty())
     }
 
-    pub fn render_with_context(&self, context: &ClosureCtx<'_>) -> Html {
+    pub fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
         HtmlDiv::new()
             .class(ElementKind::WIDGETS.default_classes())
             .children(
                 self.widgets
                     .iter()
-                    .map(|widget| render_widget(&**widget, context)),
+                    .map(|widget| render_widget(&**widget, ctx)),
             )
             .to_html()
             .with_assets(&self.assets)
@@ -77,7 +77,7 @@ impl Default for Widgets {
 }
 
 impl SchemaComponent for Widgets {
-    fn render_schema(&self, context: &ClosureCtx<'_>) -> Html {
-        self.render_with_context(context)
+    fn render_schema(&self, ctx: &ClosureCtx<'_>) -> Html {
+        self.render_with_context(ctx)
     }
 }

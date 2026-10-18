@@ -55,12 +55,12 @@ impl Textarea {
     }
 
     /// 关掉 Grammarly 注入。它会往控件里插节点，morph 每次 patch 都要重新对齐这些外来节点。
-    pub fn disable_grammarly(self) -> Self {
-        self.disable_grammarly_if(true)
+    pub fn without_grammarly(self) -> Self {
+        self.without_grammarly_if(true)
     }
 
-    pub fn disable_grammarly_if(mut self, disable: impl IntoClosure<bool>) -> Self {
-        self.disable_grammarly = disable.into_closure();
+    pub fn without_grammarly_if(mut self, off: impl IntoClosure<bool>) -> Self {
+        self.disable_grammarly = off.into_closure();
         self
     }
 

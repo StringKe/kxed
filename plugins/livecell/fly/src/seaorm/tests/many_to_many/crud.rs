@@ -196,7 +196,7 @@ pub(in super::super) async fn crud_and_pivot(db: &DatabaseConnection) {
     assert_eq!(pivot_groups.groups().len(), 2);
     let renamed = relation
         .clone()
-        .pivot_field("membership")
+        .with_pivot_field("membership")
         .list(
             &alpha,
             first,

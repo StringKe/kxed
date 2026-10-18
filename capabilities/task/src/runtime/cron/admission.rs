@@ -1,5 +1,5 @@
 use super::{CronAdmissionDone, CronPending};
-use crate::cron::identity::{occurrence_key, occurrence_task_id};
+use crate::cron::schedule_id::{occurrence_key, occurrence_task_id};
 use crate::metrics::CronOccurrenceOutcome;
 use crate::runtime::{admit_encoded_root, EncodedRoot, RuntimeShared};
 use crate::{TaskOrigin, TaskSubmitError};

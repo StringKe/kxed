@@ -3,7 +3,7 @@ use crate::{elements::ToHtml, Html};
 use std::sync::Arc;
 
 pub trait SchemaComponent: Send + Sync + 'static {
-    fn render_schema(&self, context: &ClosureCtx<'_>) -> Html;
+    fn render_schema(&self, ctx: &ClosureCtx<'_>) -> Html;
 }
 
 #[derive(Clone)]
@@ -14,7 +14,7 @@ pub struct SchemaNode {
 impl SchemaNode {
     pub fn component(component: impl SchemaComponent) -> Self {
         Self {
-            render: Arc::new(move |context| component.render_schema(context)),
+            render: Arc::new(move |ctx| component.render_schema(ctx)),
         }
     }
 
@@ -25,14 +25,14 @@ impl SchemaNode {
         }
     }
 
-    pub(crate) fn render(&self, context: &ClosureCtx<'_>) -> Html {
-        (self.render)(context)
+    pub(crate) fn render(&self, ctx: &ClosureCtx<'_>) -> Html {
+        (self.render)(ctx)
     }
 }
 
 impl SchemaComponent for SchemaNode {
-    fn render_schema(&self, context: &ClosureCtx<'_>) -> Html {
-        self.render(context)
+    fn render_schema(&self, ctx: &ClosureCtx<'_>) -> Html {
+        self.render(ctx)
     }
 }
 
@@ -75,14 +75,14 @@ impl Schema {
         self
     }
 
-    pub fn render(&self, context: &ClosureCtx<'_>) -> Html {
-        Html::fragment(self.nodes.iter().map(|node| node.render(context)))
+    pub fn render(&self, ctx: &ClosureCtx<'_>) -> Html {
+        Html::fragment(self.nodes.iter().map(|node| node.render(ctx)))
     }
 }
 
 impl SchemaComponent for Schema {
-    fn render_schema(&self, context: &ClosureCtx<'_>) -> Html {
-        self.render(context)
+    fn render_schema(&self, ctx: &ClosureCtx<'_>) -> Html {
+        self.render(ctx)
     }
 }
 
@@ -98,8 +98,8 @@ pub struct SchemaSource {
 }
 
 impl SchemaSource {
-    pub fn get(&self, context: &ClosureCtx<'_>) -> Schema {
-        (self.resolve)(context)
+    pub fn get(&self, ctx: &ClosureCtx<'_>) -> Schema {
+        (self.resolve)(ctx)
     }
 }
 
@@ -239,8 +239,8 @@ mod tests {
     struct Label(&'static str);
 
     impl SchemaComponent for Label {
-        fn render_schema(&self, context: &ClosureCtx<'_>) -> Html {
-            Html::text(&format!("{}:{}", context.name(), self.0))
+        fn render_schema(&self, ctx: &ClosureCtx<'_>) -> Html {
+            Html::text(&format!("{}:{}", ctx.name(), self.0))
         }
     }
 

@@ -48,7 +48,7 @@ async fn a_peer_refusing_with_closed_inbound_completes_the_final_snapshot() {
     });
 
     let started = Instant::now();
-    let result = source.presence.drain_with_timeout(UNTESTED_DEADLINE).await;
+    let result = source.presence.drain_for(UNTESTED_DEADLINE).await;
     let elapsed = started.elapsed();
     let refused = leaving.mailbox.refused.load(Ordering::Relaxed);
 
@@ -70,10 +70,7 @@ async fn a_locally_closed_fabric_still_fails_the_final_snapshot() {
     let (source, leaving) = connected_pair().await;
     source.fabric.begin_shutdown();
 
-    let result = source
-        .presence
-        .drain_with_timeout(Duration::from_secs(1))
-        .await;
+    let result = source.presence.drain_for(Duration::from_secs(1)).await;
 
     let leaving_drain = leaving.presence.shutdown().await;
     source.fabric.shutdown().await;
@@ -112,10 +109,7 @@ async fn a_departed_peer_does_not_consume_the_final_snapshot_budget() {
     let membership_alive = source.fabric.live_nodes().len() == 2;
 
     let started = Instant::now();
-    let result = source
-        .presence
-        .shutdown_with_timeout(UNTESTED_DEADLINE)
-        .await;
+    let result = source.presence.shutdown_for(UNTESTED_DEADLINE).await;
     let elapsed = started.elapsed();
     source.fabric.shutdown().await;
     assert!(
@@ -160,10 +154,7 @@ async fn a_peer_that_delivered_its_final_snapshot_needs_no_reply_after_its_sessi
     let membership_alive = source.fabric.live_nodes().len() == 2;
 
     let started = Instant::now();
-    let result = source
-        .presence
-        .shutdown_with_timeout(UNTESTED_DEADLINE)
-        .await;
+    let result = source.presence.shutdown_for(UNTESTED_DEADLINE).await;
     let elapsed = started.elapsed();
     source.fabric.shutdown().await;
     assert!(
@@ -210,7 +201,7 @@ async fn a_crashed_peer_removed_from_membership_ends_the_final_snapshot_retry() 
 
     let window = Duration::from_secs(30);
     let started = Instant::now();
-    let result = source.presence.shutdown_with_timeout(window).await;
+    let result = source.presence.shutdown_for(window).await;
     let elapsed = started.elapsed();
     let membership_removed = source.fabric.live_nodes().len() == 1;
     source.fabric.shutdown().await;

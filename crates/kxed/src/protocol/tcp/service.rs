@@ -13,7 +13,7 @@ use tokio_util::codec::{Decoder, Encoder};
 pub(crate) const DEFAULT_MAX_FRAME_LEN: usize = MAX_TCP_PAYLOAD + 4;
 
 /// 一个具名业务 TCP 监听：handler 每条连接调用一次，交给 `App::tcp(name, service)`。
-/// 不调用 [`TcpService::codec`] 时按 `u32le payload_length | payload` 分帧，
+/// 不调用 [`TcpService::with_codec`] 时按 `u32le payload_length | payload` 分帧，
 /// 与 `LengthDelimitedCodec::builder().little_endian().length_field_type::<u32>()` 的 wire 相同。
 /// ```no_run
 /// use kxed::net::codec::LengthDelimitedCodec;
@@ -28,7 +28,7 @@ pub(crate) const DEFAULT_MAX_FRAME_LEN: usize = MAX_TCP_PAYLOAD + 4;
 /// }
 ///
 /// let short_prefix = || LengthDelimitedCodec::builder().length_field_length(2).new_codec();
-/// let _app = App::new().tcp("echo", TcpService::new(echo).codec(short_prefix));
+/// let _app = App::new().tcp("echo", TcpService::new(echo).with_codec(short_prefix));
 /// ```
 pub struct TcpService {
     pub(crate) handler: TcpFn,
@@ -53,9 +53,9 @@ impl TcpService {
     }
 
     /// 换用 tokio-util codec。`factory` 每条连接调用两次，读写各持一个实例；
-    /// 解码出的单帧 payload 仍不超过 `MAX_TCP_PAYLOAD`，读缓冲按 [`TcpService::max_frame_len`] 截断。
+    /// 解码出的单帧 payload 仍不超过 `MAX_TCP_PAYLOAD`，读缓冲按 [`TcpService::with_max_frame_len`] 截断。
     #[must_use]
-    pub fn codec<C, F>(mut self, factory: F) -> Self
+    pub fn with_codec<C, F>(mut self, factory: F) -> Self
     where
         F: Fn() -> C + Send + Sync + 'static,
         C: Decoder + Encoder<Bytes> + Send + 'static,
@@ -68,14 +68,14 @@ impl TcpService {
 
     /// 单帧 wire 长度上限（含分帧开销），读缓冲与编码输出都受它约束；缺省 `MAX_TCP_PAYLOAD + 4`。
     #[must_use]
-    pub fn max_frame_len(mut self, len: usize) -> Self {
+    pub fn with_max_frame_len(mut self, len: usize) -> Self {
         self.max_frame_len = len;
         self
     }
 
     /// 显式监听地址，优先于 `server.tcp.listeners.<name>.bind` 与 `server.tcp.bind`。
     #[must_use]
-    pub fn bind(mut self, addr: SocketAddr) -> Self {
+    pub fn with_bind_addr(mut self, addr: SocketAddr) -> Self {
         self.bind = Some(addr);
         self
     }

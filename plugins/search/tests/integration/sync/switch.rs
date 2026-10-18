@@ -14,7 +14,7 @@ async fn seeded(fixture: &Fixture) {
     }
     fixture
         .relay()
-        .drain(Duration::from_secs(10))
+        .drain_for(Duration::from_secs(10))
         .await
         .unwrap();
 }
@@ -63,7 +63,7 @@ pub async fn a_switching_rebuild_is_neither_abandoned_nor_missed(fixture: &Fixtu
     assert!(fixture.engine.drops().is_empty());
 
     tokio::time::sleep(Duration::from_millis(60)).await;
-    other.drain(Duration::from_secs(10)).await.unwrap();
+    other.drain_for(Duration::from_secs(10)).await.unwrap();
     let status = fixture.search.sync_status(Item::INDEX).await.unwrap();
     assert_eq!((status.pending, status.dead_letters), (0, 0));
     assert_eq!(status.import.unwrap().state, ImportState::Done);

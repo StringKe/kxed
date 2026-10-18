@@ -60,10 +60,10 @@ async fn notify_forwarding_tasks_are_bounded() {
     .await;
     let snapshot = service.metrics_snapshot();
     assert_eq!(
-        snapshot.notify_forwarded + snapshot.notify_dropped_forward_failed,
+        snapshot.notify_forward_total + snapshot.notify_drop_forward_failed,
         1
     );
-    assert_eq!(snapshot.notify_dropped_capacity, 0);
+    assert_eq!(snapshot.notify_drop_capacity, 0);
 
     // 预算打满：不排队等许可，那会把 at-most-once 投递变成一个无界隐性队列。
     let held = service
@@ -73,12 +73,12 @@ async fn notify_forwarding_tasks_are_bounded() {
         .expect("上一条任务已经归还许可");
     let rejected = settle(&service, NotifyOutcome::Forward(owner), 0, frame("room-2"));
     assert_eq!(rejected, Err(Reject::Busy));
-    assert_eq!(service.metrics_snapshot().notify_dropped_capacity, 1);
+    assert_eq!(service.metrics_snapshot().notify_drop_capacity, 1);
 
     // 许可归还后同一条路径重新放行：拒绝来自预算而不是别的终局判定。
     std::mem::drop(held);
     assert!(settle(&service, NotifyOutcome::Forward(owner), 0, frame("room-3")).is_ok());
-    assert_eq!(service.metrics_snapshot().notify_dropped_capacity, 1);
+    assert_eq!(service.metrics_snapshot().notify_drop_capacity, 1);
 
     service.drain();
     assert!(service.join_actors(Duration::from_secs(5)).await);

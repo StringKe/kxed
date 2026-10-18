@@ -161,7 +161,7 @@ pub mod net {
     pub use kxed_core::{ConnectionSink, WsRoutes};
     pub use kxed_fabric::Uid;
 
-    /// `TcpService::codec` 接受的 tokio-util 编解码器；默认分帧等价于 little-endian、4 字节长度的 `LengthDelimitedCodec`。
+    /// `TcpService::with_codec` 接受的 tokio-util 编解码器；默认分帧等价于 little-endian、4 字节长度的 `LengthDelimitedCodec`。
     pub mod codec {
         pub use tokio_util::codec::{
             AnyDelimiterCodec, BytesCodec, Decoder, Encoder, LengthDelimitedCodec, LinesCodec,

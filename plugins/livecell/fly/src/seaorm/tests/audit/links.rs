@@ -20,7 +20,7 @@ async fn pivots(db: &DatabaseConnection, owner: i64, target: i64) -> Vec<ledger_
 
 pub(in super::super) async fn has_many_association(db: &DatabaseConnection) {
     let tenant = "audit-lines";
-    let owners = ledgers(db).audited(recorder()).unwrap();
+    let owners = ledgers(db).with_audit(recorder()).unwrap();
     let owner = owners
         .create(&actor("1", tenant), &json!({"title":"Owner"}))
         .await
@@ -102,7 +102,7 @@ pub(in super::super) async fn has_many_association(db: &DatabaseConnection) {
 
 pub(in super::super) async fn many_to_many_restore(db: &DatabaseConnection) {
     let tenant = "audit-labels";
-    let owners = ledgers(db).audited(recorder()).unwrap();
+    let owners = ledgers(db).with_audit(recorder()).unwrap();
     let owner = owners
         .create(&actor("1", tenant), &json!({"title":"Tagged"}))
         .await

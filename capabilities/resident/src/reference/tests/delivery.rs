@@ -60,7 +60,7 @@ async fn an_executed_call_with_an_oversized_reply_is_never_retried() {
     assert_eq!(calls.load(Ordering::SeqCst), 1);
     let metrics = service.metrics_snapshot();
     assert_eq!(metrics.redirect_total, 0);
-    assert_eq!(metrics.call_retried_total, 0);
+    assert_eq!(metrics.call_retry_total, 0);
     assert_eq!(metrics.call_too_large, 0);
     sender.shutdown().await;
     receiver.shutdown().await;
@@ -103,7 +103,7 @@ async fn an_executed_call_whose_reply_cannot_be_decoded_is_undeliverable_not_cod
     );
     assert_eq!(calls.load(Ordering::SeqCst), 1);
     let metrics = service.metrics_snapshot();
-    assert_eq!(metrics.call_retried_total, 0);
+    assert_eq!(metrics.call_retry_total, 0);
     assert_eq!(metrics.call_reply_undeliverable, 1);
     sender.shutdown().await;
     receiver.shutdown().await;

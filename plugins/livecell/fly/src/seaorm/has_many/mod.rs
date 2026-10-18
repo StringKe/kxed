@@ -41,13 +41,13 @@ impl<O: EntityTrait> SeaOrmStore<O> {
 }
 
 impl<O: EntityTrait, R: EntityTrait> HasMany<O, R> {
-    pub fn key_field(mut self, field: impl Into<String>) -> Self {
-        self.related = self.related.key_field(field);
+    pub fn with_key_field(mut self, field: impl Into<String>) -> Self {
+        self.related = self.related.with_key_field(field);
         self
     }
 
-    pub fn audited(mut self, audit: Arc<dyn RecordAudit>) -> Result<Self, ResourceError> {
-        self.related = self.related.audited(audit)?;
+    pub fn with_audit(mut self, audit: Arc<dyn RecordAudit>) -> Result<Self, ResourceError> {
+        self.related = self.related.with_audit(audit)?;
         Ok(self)
     }
 

@@ -165,7 +165,7 @@ pub async fn reindex_switches_the_alias_without_losing_writes(fixture: &Fixture)
     }
     fixture
         .relay()
-        .drain(Duration::from_secs(10))
+        .drain_for(Duration::from_secs(10))
         .await
         .unwrap();
     fixture.update(2, "renamed", false).await;
@@ -188,7 +188,7 @@ pub async fn reindex_switches_the_alias_without_losing_writes(fixture: &Fixture)
     assert_eq!(report.previous.as_deref(), Some(Item::INDEX));
     assert!(report.caught_up);
 
-    relay.drain(Duration::from_secs(10)).await.unwrap();
+    relay.drain_for(Duration::from_secs(10)).await.unwrap();
     assert_eq!(fixture.keys().await, db_keys(fixture).await);
     let renamed = SearchRequest::new(Scope::global()).text("renamed");
     assert_eq!(
@@ -216,7 +216,7 @@ pub async fn an_unreachable_rebuild_import_does_not_switch(fixture: &Fixture) {
         fixture.insert(id, "original").await;
     }
     let relay = fixture.relay();
-    relay.drain(Duration::from_secs(10)).await.unwrap();
+    relay.drain_for(Duration::from_secs(10)).await.unwrap();
     let attempts = fixture.search.sync_settings().max_attempts as usize;
     fixture
         .engine
@@ -266,7 +266,7 @@ async fn lost_swap_reply(fixture: &Fixture, echo: bool) {
         fixture.insert(id, "original").await;
     }
     let relay = fixture.relay();
-    relay.drain(Duration::from_secs(10)).await.unwrap();
+    relay.drain_for(Duration::from_secs(10)).await.unwrap();
     let first = relay
         .reindex::<Item>(ReindexOptions::default())
         .await
@@ -290,7 +290,7 @@ async fn lost_swap_reply(fixture: &Fixture, echo: bool) {
         std::slice::from_ref(&first.physical)
     );
     fixture.insert(4, "after retry").await;
-    relay.drain(Duration::from_secs(10)).await.unwrap();
+    relay.drain_for(Duration::from_secs(10)).await.unwrap();
     assert_eq!(fixture.keys().await, db_keys(fixture).await);
     let live = Item::schema().with_index(retry.physical.clone());
     assert_eq!(fixture.engine.keys(&live).await, db_keys(fixture).await);

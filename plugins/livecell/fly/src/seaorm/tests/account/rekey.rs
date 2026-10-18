@@ -19,7 +19,7 @@ async fn service(db: &DatabaseConnection, key: TotpKey) -> SeaOrmAccountService 
     SeaOrmAccountService::new(db.clone(), key, "kxed-fly-test")
         .await
         .unwrap()
-        .password_params(params)
+        .with_password_params(params)
         .unwrap()
 }
 

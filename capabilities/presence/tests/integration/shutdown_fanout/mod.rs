@@ -75,11 +75,7 @@ async fn a_rejecting_peer_cannot_cancel_cleanup_on_a_recovering_peer() {
 
     broken.mailbox.fault(owner, Fault::Reject);
     healthy.mailbox.fault(owner, Fault::Busy);
-    let mut shutdown = Box::pin(
-        source
-            .presence
-            .shutdown_with_timeout(Duration::from_secs(2)),
-    );
+    let mut shutdown = Box::pin(source.presence.shutdown_for(Duration::from_secs(2)));
     let early = tokio::time::timeout(Duration::from_millis(100), &mut shutdown).await;
     let waited_for_healthy = early.is_err();
     healthy.mailbox.fault(owner, Fault::Open);

@@ -150,7 +150,7 @@ fn a_commit_after_a_maximal_handoff_revision_saturates() {
     };
     record.state.lock().unwrap().admitting = true;
 
-    let task_id = crate::cron::identity::occurrence_task_id(occurrence_id);
+    let task_id = crate::cron::schedule_id::occurrence_task_id(occurrence_id);
     assert!(record.commit(&pending, task_id));
     assert_eq!(record.handoff_snapshot().unwrap().revision, u64::MAX);
 }

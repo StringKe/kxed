@@ -61,9 +61,10 @@ async fn the_config_check_rejects_the_registration_errors_start_rejects() {
         ("App::tcp(\"game\") is registered twice", || {
             App::new().tcp("game", tcp()).tcp("game", tcp())
         }),
-        ("TcpService::max_frame_len of App::tcp(\"game\")", || {
-            App::new().tcp("game", tcp().max_frame_len(0))
-        }),
+        (
+            "TcpService::with_max_frame_len of App::tcp(\"game\")",
+            || App::new().tcp("game", tcp().with_max_frame_len(0)),
+        ),
     ];
     for (expected, app) in cases {
         let report = app().config(runtime_with(&[])).check_config();

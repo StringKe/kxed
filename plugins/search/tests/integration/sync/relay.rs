@@ -48,7 +48,7 @@ pub async fn concurrent_relays_process_each_row_once(fixture: &Fixture) {
     let second = SyncRelay::new(fixture.handle(small), fixture.registry.clone());
     assert_ne!(first.owner(), second.owner());
     let timeout = Duration::from_secs(30);
-    let (left, right) = tokio::join!(first.drain(timeout), second.drain(timeout));
+    let (left, right) = tokio::join!(first.drain_for(timeout), second.drain_for(timeout));
     let (left, right) = (left.unwrap(), right.unwrap());
     assert_eq!(left.claimed + right.claimed, ROWS as u64);
     assert_eq!(left.applied + right.applied, ROWS as u64);
@@ -286,7 +286,7 @@ pub async fn a_stopping_relay_refuses_manual_rounds(fixture: &Fixture) {
     relay.stop_by(now, now);
     assert_eq!(relay.run_once().await, Err(SearchError::Unavailable));
     assert_eq!(
-        relay.drain(Duration::from_secs(1)).await,
+        relay.drain_for(Duration::from_secs(1)).await,
         Err(SearchError::Unavailable)
     );
     assert_eq!(fixture.attempts().await, [0]);

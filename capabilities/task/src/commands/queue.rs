@@ -33,7 +33,7 @@ impl FromStr for PauseFor {
 )]
 struct QueuePause {
     #[arg(help = "Queue name")]
-    name: String,
+    queue: String,
     #[arg(
         long = "for",
         value_name = "DURATION",
@@ -46,11 +46,11 @@ impl Command for QueuePause {
     async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
         let service = service(ctx)?;
         let paused = match self.duration {
-            Some(PauseFor(duration)) => service.pause_queue_for(&self.name, duration).await,
-            None => service.pause_queue(&self.name).await,
+            Some(PauseFor(duration)) => service.pause_queue_for(&self.queue, duration).await,
+            None => service.pause_queue(&self.queue).await,
         };
         paused.map_err(refused)?;
-        shown(&service, &self.name).await
+        shown(&service, &self.queue).await
     }
 }
 
@@ -62,14 +62,14 @@ impl Command for QueuePause {
 )]
 struct QueueResume {
     #[arg(help = "Queue name")]
-    name: String,
+    queue: String,
 }
 
 impl Command for QueueResume {
     async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
         let service = service(ctx)?;
-        service.resume_queue(&self.name).await.map_err(refused)?;
-        shown(&service, &self.name).await
+        service.resume_queue(&self.queue).await.map_err(refused)?;
+        shown(&service, &self.queue).await
     }
 }
 
@@ -82,7 +82,7 @@ impl Command for QueueResume {
 )]
 struct QueueUpdate {
     #[arg(help = "Queue name")]
-    name: String,
+    queue: String,
     #[arg(
         long,
         value_name = "N",
@@ -105,7 +105,7 @@ impl Command for QueueUpdate {
         } else {
             self.concurrency
         };
-        adjusted(&service, &self.name, concurrency).await
+        adjusted(&service, &self.queue, concurrency).await
     }
 }
 

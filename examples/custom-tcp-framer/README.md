@@ -4,9 +4,9 @@
 
 ## 演示的能力
 
-- `App::tcp("lines", TcpService::new(echo).codec(..))` 注册具名业务 TCP 监听
+- `App::tcp("lines", TcpService::new(echo).with_codec(..))` 注册具名业务 TCP 监听
 - 每条连接一个实现 `kxed::net::codec::Decoder` 与 `Encoder<Bytes>` 的 codec（tokio-util codec 的再导出）
-- `max_frame_len` 限制不完整 wire frame 占用的内存，解码后的 payload 上限仍是 `kxed::limits::MAX_TCP_PAYLOAD`
+- `with_max_frame_len` 限制不完整 wire frame 占用的内存，解码后的 payload 上限仍是 `kxed::limits::MAX_TCP_PAYLOAD`
 
 ## 怎么跑
 

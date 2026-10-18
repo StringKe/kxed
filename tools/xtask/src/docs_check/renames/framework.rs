@@ -86,4 +86,11 @@ pub(super) const RENAMES: &[(&str, &str, &str)] = &[
     ("FabricHandle::in_cluster", "FabricHandle::is_in_cluster", "bool-method-names"),
     ("AppCtxFanout", "AppCtxEventFanout", "event-fanout-trait"),
     ("is_within_node_limit", "FabricHandle::is_under_node_limit", "builder-and-error-names"),
+    ("PresenceRuntime::drain_with_timeout", "PresenceRuntime::drain_for", "time-limited-variants"),
+    ("PresenceRuntime::shutdown_with_timeout", "PresenceRuntime::shutdown_for", "time-limited-variants"),
+    ("SyncRelay::drain", "SyncRelay::drain_for", "time-limited-variants"),
+    ("TcpService::codec", "TcpService::with_codec", "service-store-setters"),
+    ("TcpService::max_frame_len", "TcpService::with_max_frame_len", "service-store-setters"),
+    ("TcpService::bind", "TcpService::with_bind_addr", "service-store-setters"),
+    ("UdpService::bind", "UdpService::with_bind_addr", "service-store-setters"),
 ];

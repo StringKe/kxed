@@ -248,7 +248,7 @@ There are three ways to deduplicate, and the concurrency limits range from one p
 | Tasks with the same key never run at once; later ones wait | Declare `#[task(exclusive = "account:{account_id}")]`, or submit with `.exclusive(k)` | `WithoutOverlapping` |
 | Tasks with the same key never run at once; later ones are dropped | Add `exclusive_policy = "skip"` to the declaration, or submit with `.exclusive_or_skip(k)` | `WithoutOverlapping` with `dontRelease()` |
 | A rate and a running limit summed over all processes | Declare `rate = "60/1m"`, `global_concurrency = 2` | `RateLimited`, `Redis::funnel` |
-| Concurrency of one kind of Task in this process | `#[task(queue = "reports")]` plus `tasks.queues.<name>.concurrency`; change it at run time with `./app task queue update <name> --concurrency <n>` or `set_queue_concurrency` | Worker count of the queue |
+| Concurrency of one kind of Task in this process | `#[task(queue = "reports")]` plus `tasks.queues.<name>.concurrency`; change it at run time with `./app task queue update <queue> --concurrency <n>` or `set_queue_concurrency` | Worker count of the queue |
 | Concurrency of every Task in this process | `tasks.concurrency` | Number of worker processes |
 
 When charges for the same account must not run in parallel, declare an exclusive key on the Task; `{account_id}` in the template takes the Task's own field:
