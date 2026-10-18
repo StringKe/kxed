@@ -1,5 +1,4 @@
 mod access;
-mod i18n;
 mod navigation;
 mod page;
 mod resource;
@@ -51,7 +50,6 @@ struct Shared {
 pub struct Panel {
     base: String,
     shared: Shared,
-    messages: Vec<(String, String)>,
 }
 
 impl Panel {
@@ -73,7 +71,6 @@ impl Panel {
                 account_menu: true,
                 entries: Vec::new(),
             },
-            messages: Vec::new(),
         }
     }
 

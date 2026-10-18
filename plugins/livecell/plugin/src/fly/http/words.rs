@@ -1,5 +1,5 @@
 //! 账户页的文案。账户页是普通 HTTP 页面，登录前没有 Viewer：语言按 `kxed_locale` cookie 与 `Accept-Language`
-//! 在 `livecell.i18n.*` 的集合里协商；文案取 Fly 内置目录，内置不覆盖的语言查应用交给 runtime 的目录。
+//! 在 `livecell.i18n.*` 的集合里协商；文案按 `builtin_text` 的顺序取：应用目录里这种语言的同名 key 优先，再取 Fly 内置目录。
 
 use crate::fly::FlyAccounts;
 use axum::extract::FromRequestParts;
@@ -48,7 +48,7 @@ impl Words {
     pub fn t_with(&self, key: &str, args: &[(&str, MessageArg)]) -> String {
         let catalog = self.runtime.as_deref().and_then(LivecellRuntime::catalog);
         let page = RenderCtx::new("", 0).with_locale(&self.locale, catalog);
-        kxed_livecell_fly::i18n::builtin().resolve(&page, key, args)
+        kxed_livecell_fly::i18n::builtin().text_with(&page, key, args)
     }
 
     pub fn error(&self, error: AccountError) -> String {

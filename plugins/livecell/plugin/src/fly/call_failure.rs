@@ -95,8 +95,8 @@ mod tests {
         let failed = run_action(&handle, Reject::Busy).await.unwrap_err();
         assert_eq!(failed.kind(), ResourceErrorKind::Failed);
         assert_eq!(
-            failed.localized_message(None, &zh),
-            resource_error_of(Reject::Busy).localized_message(None, &zh)
+            failed.localized_message(&zh),
+            resource_error_of(Reject::Busy).localized_message(&zh)
         );
         running.shutdown().await.unwrap();
     }
@@ -112,7 +112,7 @@ mod tests {
         assert!(!unknown.message().contains("10.0.0.7"), "{unknown}");
         let zh = Locale::parse("zh-CN").unwrap();
         assert_eq!(
-            unknown.localized_message(None, &zh),
+            unknown.localized_message(&zh),
             "操作可能已经生效，请先核对结果再决定是否重试"
         );
 

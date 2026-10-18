@@ -13,6 +13,7 @@ use kxed_core::{
 };
 use kxed_livecell::{ComponentEvent, EventCtx, Html, LiveComponent, LiveResult, RenderCtx, Viewer};
 use kxed_livecell_fly::Panel;
+use kxed_livecell_sdui::i18n::Builtin;
 use kxed_plugin_auth::{AuthPlugin, AuthStore, MemoryAuthStore};
 use kxed_plugin_session::{Session, SessionPlugin};
 use serde_json::json;
@@ -51,13 +52,18 @@ impl Fixture {
         Self::assemble(store, LivecellPlugin::new(), PluginHarness::new()).await
     }
 
-    /// 后台在 en 与 zh-CN 之间协商，目录装 SDUI 与 Fly 的内置文案。
+    /// 后台在 en 与 zh-CN 之间协商，目录只有 SDUI 与 Fly 的内置文案。
     pub async fn localized() -> Self {
-        let catalog = kxed_livecell_fly::i18n::catalog().unwrap().build();
+        Self::localized_with(&Builtin::new(&[]).unwrap(), &["en", "zh-CN"]).await
+    }
+
+    /// 应用文案经 `with_messages` 交入，`supported` 是可协商的语言。
+    pub async fn localized_with(messages: &Builtin, supported: &[&str]) -> Self {
+        let livecell = LivecellPlugin::new().with_messages(messages).unwrap();
         let harness =
-            PluginHarness::new().config_override("livecell.i18n.supported", json!(["en", "zh-CN"]));
+            PluginHarness::new().config_override("livecell.i18n.supported", json!(supported));
         let store = Arc::new(MemoryAuthStore::new(256).unwrap());
-        Self::assemble(store, LivecellPlugin::new().with_catalog(catalog), harness).await
+        Self::assemble(store, livecell, harness).await
     }
 
     async fn assemble(

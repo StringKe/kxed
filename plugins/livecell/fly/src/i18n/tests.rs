@@ -1,6 +1,6 @@
 use super::*;
 use kxed_livecell_sdui::i18n::{message_keys, Builtin};
-use kxed_livecell_sdui::Catalog;
+use kxed_livecell_sdui::{Catalog, Locale, RenderCtx};
 
 /// 只装一种语言的目录：查不到的 key 没有英文可回退，必然计入 `missing_total`。
 fn assert_covers(locale: &str, source: &str, keys: &[String]) {
@@ -26,25 +26,21 @@ fn every_english_message_has_a_simplified_chinese_translation() {
 fn notifications_follow_the_mounted_locale() {
     let zh = Locale::parse("zh-CN").unwrap();
     let args = [("resource", MessageArg::from("订单"))];
-    assert_eq!(text(None, &zh, "fly-deleted", &args), "已删除订单");
+    assert_eq!(text(&zh, "fly-deleted", &args), "已删除订单");
     let args = [("resource", MessageArg::from("Order"))];
-    assert_eq!(
-        text(None, &Locale::en(), "fly-deleted", &args),
-        "Order deleted"
-    );
+    assert_eq!(text(&Locale::en(), "fly-deleted", &args), "Order deleted");
     let fr = Locale::parse("fr").unwrap();
-    assert_eq!(text(None, &fr, "fly-deleted", &args), "Order deleted");
+    assert_eq!(text(&fr, "fly-deleted", &args), "Order deleted");
 
-    let app = catalog()
+    let app = catalog_builder()
         .unwrap()
         .override_sources(&[("fr", "fly-deleted = { $resource } supprimé")])
         .unwrap()
         .build();
-    assert_eq!(
-        text(Some(&app), &fr, "fly-deleted", &args),
-        "Order supprimé"
-    );
-    assert_eq!(text(Some(&app), &zh, "fly-saved", &args), "已保存Order");
+    let french = RenderCtx::new("p", 0).with_locale(&fr, Some(&app));
+    assert_eq!(text(&french, "fly-deleted", &args), "Order supprimé");
+    let chinese = RenderCtx::new("p", 0).with_locale(&zh, Some(&app));
+    assert_eq!(text(&chinese, "fly-saved", &args), "已保存Order");
 }
 
 #[test]
@@ -69,17 +65,17 @@ fn account_errors_have_a_translated_message_matching_their_english_display() {
         AccountError::WrongDatabase,
     ] {
         assert_eq!(
-            text(None, &Locale::en(), error.message_key(), &[]),
+            text(&Locale::en(), error.message_key(), &[]),
             error.to_string()
         );
-        let translated = text(None, &zh, error.message_key(), &[]);
+        let translated = text(&zh, error.message_key(), &[]);
         assert_ne!(translated, error.to_string());
         assert_ne!(translated, error.message_key());
     }
     let limit = crate::account::MAX_ACCOUNT_NAME_CHARS.to_string();
     let invalid_name = AccountError::InvalidName;
     assert!(invalid_name.to_string().contains(&limit));
-    assert!(text(None, &zh, invalid_name.message_key(), &[]).contains(&limit));
+    assert!(text(&zh, invalid_name.message_key(), &[]).contains(&limit));
 }
 
 #[test]
@@ -100,13 +96,10 @@ fn built_in_resource_errors_keep_english_text_and_resolve_per_locale() {
         Some("fly-operation-denied")
     );
     assert_eq!(
-        denied.localized_message(None, &zh),
+        denied.localized_message(&zh),
         "你没有查看或修改这类记录的权限，如需访问请联系管理员"
     );
-    assert_eq!(
-        denied.localized_message(None, &Locale::en()),
-        denied.message()
-    );
+    assert_eq!(denied.localized_message(&Locale::en()), denied.message());
 
     let record = RecordError::from(denied.clone());
     assert!(record.is_forbidden());
@@ -119,7 +112,7 @@ fn built_in_resource_errors_keep_english_text_and_resolve_per_locale() {
 
     let custom = ResourceError::denied("Only owners may edit");
     assert_eq!(custom.builtin_message().map(|message| message.key()), None);
-    assert_eq!(custom.localized_message(None, &zh), "Only owners may edit");
+    assert_eq!(custom.localized_message(&zh), "Only owners may edit");
     assert_eq!(RecordError::from(custom).builtin_message(), None);
 }
 
@@ -145,18 +138,18 @@ fn application_errors_with_a_catalog_message_resolve_per_locale() {
         error.builtin_message().map(|message| message.key()),
         Some("order-missing")
     );
-    assert_eq!(error.localized_message(None, &zh), "订单不存在");
+    assert_eq!(error.localized_message(&zh), "订单不存在");
     let fr = Locale::parse("fr").unwrap();
-    assert_eq!(error.localized_message(None, &fr), "Order not found");
+    assert_eq!(error.localized_message(&fr), "Order not found");
     let built = ResourceError::not_found("Order not found").with_builtin_message(missing);
     assert_eq!(built, error);
     let record = RecordError::from(error);
-    assert_eq!(record.localized_message(None, &zh), "订单不存在");
+    assert_eq!(record.localized_message(&zh), "订单不存在");
     let back = ResourceError::from(record);
-    assert_eq!(back.localized_message(None, &zh), "订单不存在");
+    assert_eq!(back.localized_message(&zh), "订单不存在");
     let page = kxed_livecell_sdui::ClosureCtx::empty()
         .localized(RenderCtx::new("p", 0).with_locale(&zh, None));
-    assert_eq!(back.localized_message_in(&page), "订单不存在");
+    assert_eq!(back.localized_message(&page), "订单不存在");
 }
 
 #[test]
@@ -177,21 +170,21 @@ fn generic_operation_errors_keep_their_kind_and_translate() {
             .map(|message| message.key())
             .unwrap();
         assert_eq!(error.kind(), kind);
-        assert_eq!(error.message(), text(None, &Locale::en(), key, &[]));
-        let translated = error.localized_message(None, &zh);
+        assert_eq!(error.message(), text(&Locale::en(), key, &[]));
+        let translated = error.localized_message(&zh);
         assert_ne!(translated, key, "{kind:?}");
         assert_ne!(translated, error.message(), "{kind:?}");
     }
     let unconfirmed = ResourceError::operation(ResourceErrorKind::Unconfirmed);
     assert_eq!(
-        unconfirmed.localized_message(None, &zh),
+        unconfirmed.localized_message(&zh),
         "操作可能已经生效，请先核对结果再决定是否重试"
     );
 }
 
 #[test]
 fn the_seeded_builder_carries_sdui_and_fly_messages() {
-    let catalog = catalog().unwrap().build();
+    let catalog = catalog_builder().unwrap().build();
     let zh = Locale::parse("zh-CN").unwrap();
     assert_eq!(catalog.message(&zh, "fly-save"), "保存");
     assert_eq!(catalog.message(&zh, "sdui-search"), "搜索");
@@ -200,16 +193,16 @@ fn the_seeded_builder_carries_sdui_and_fly_messages() {
 /// 应用为 zh-CN 写的 `fly-*` 条目替换内置中文，英文页面与没写的项仍取内置文案。
 #[test]
 fn an_application_entry_overrides_a_built_in_fly_message() {
-    let app = catalog()
+    let app = catalog_builder()
         .unwrap()
         .override_sources(&[("zh-CN", "fly-save = 提交")])
         .unwrap()
         .build();
     let zh = Locale::parse("zh-CN").unwrap();
     let page = RenderCtx::new("p", 0).with_locale(&zh, Some(&app));
-    assert_eq!(render_text(&page, "fly-save", &[]), "提交");
-    assert_eq!(render_text(&page, "fly-cancel", &[]), "取消");
+    assert_eq!(text(&page, "fly-save", &[]), "提交");
+    assert_eq!(text(&page, "fly-cancel", &[]), "取消");
     let en = Locale::en();
     let english = RenderCtx::new("p", 0).with_locale(&en, Some(&app));
-    assert_eq!(render_text(&english, "fly-save", &[]), "Save");
+    assert_eq!(text(&english, "fly-save", &[]), "Save");
 }

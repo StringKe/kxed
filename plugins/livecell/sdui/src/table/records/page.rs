@@ -4,7 +4,7 @@
 use super::group::{summaries_value, RecordGroup};
 use super::PageCursors;
 use crate::i18n::BuiltinMessage;
-use crate::{Catalog, ClosureCtx, Locale};
+use crate::{Locale, PageLanguage};
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::fmt;
@@ -278,18 +278,10 @@ impl RecordError {
         self.builtin
     }
 
-    /// render 之外按 mount 记下的应用目录与 `locale` 取显示文案，与 `ResourceError::localized_message` 同义。
-    pub fn localized_message(&self, catalog: Option<&Catalog>, locale: &Locale) -> String {
+    /// 显示文案：目录文案按 `Builtin::text` 的顺序取，纯文本原样返回 `message`，与 `ResourceError::localized_message` 同义。
+    pub fn localized_message(&self, page: &impl PageLanguage) -> String {
         match &self.builtin {
-            Some(message) => message.text_in(catalog, locale),
-            None => self.message.clone(),
-        }
-    }
-
-    /// 表格 render 时实际显示的文案：按 page locale 解析，目录不覆盖的语言还会查 runtime 目录。
-    pub fn localized_message_in(&self, ctx: &ClosureCtx<'_>) -> String {
-        match &self.builtin {
-            Some(message) => message.resolve(ctx),
+            Some(message) => message.text(page),
             None => self.message.clone(),
         }
     }

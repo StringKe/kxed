@@ -28,20 +28,13 @@ impl ActionState {
         let result = self.execute(resource, action, params, ctx, selection).await;
         match result {
             Ok(true) => {
-                ctx.notify(
-                    "success",
-                    i18n::text(
-                        self.catalog.as_deref(),
-                        &self.locale,
-                        "fly-action-completed",
-                        &[],
-                    ),
-                );
+                let completed = i18n::text(&*ctx, "fly-action-completed", &[]);
+                ctx.notify("success", completed);
                 Some(true)
             }
             Ok(false) => Some(false),
             Err(error) => {
-                notify_error(ctx, self.catalog.as_deref(), &self.locale, &error);
+                notify_error(ctx, &error);
                 Some(false)
             }
         }
@@ -68,21 +61,21 @@ impl ActionState {
         )
         .await?;
         if granted.contains(&false) {
-            return Err(self.denied());
+            return Err(Self::denied());
         }
         let Some(form) = self.forms.get(&key) else {
-            return Err(self.denied());
+            return Err(Self::denied());
         };
         let validator = action.submit_validator();
         let dehydrator = action.submit_dehydrator();
-        let Some(data) = form.submit_localized(&validator, &dehydrator, ctx, &self.locale) else {
+        let Some(data) = form.submit(&validator, &dehydrator, ctx) else {
             return Ok(false);
         };
         if let Err(error) = resource
             .run_action(ctx.viewer(), &action.name, &target, &data)
             .await
         {
-            let message = error.localized_message(self.catalog.as_deref(), &self.locale);
+            let message = error.localized_message(&*ctx);
             match (error.kind(), error.field()) {
                 (ResourceErrorKind::Invalid, Some(field)) => {
                     let path = |name: &str| modal_field(&key, name);
@@ -110,35 +103,35 @@ impl ActionState {
             // 批量按钮只表达对当前选中执行，不带 key：渲染时的选中集合可能已被同一次渲染上的勾选改过。
             (ActionScope::Bulk, [], Some(selection)) if self.bulk => {
                 if selection.is_empty() || selection.len() > MAX_PER_PAGE as usize {
-                    return Err(self.denied());
+                    return Err(Self::denied());
                 }
                 let mut seen = BTreeSet::new();
                 let mut ids = Vec::with_capacity(selection.len());
                 for raw in selection {
                     if !seen.insert(raw) {
-                        return Err(self.denied());
+                        return Err(Self::denied());
                     }
                     ids.push(self.record_id::<R>(raw)?);
                 }
                 Ok((ActionTarget::Bulk(ids), action.key(None)))
             }
-            _ => Err(self.denied()),
+            _ => Err(Self::denied()),
         }
     }
 
     fn record_id<R: ResourceContract>(&self, raw: &str) -> Result<R::Id, ResourceError> {
         if !self.records.contains(raw) {
-            return Err(self.denied());
+            return Err(Self::denied());
         }
-        let id = raw.parse::<R::Id>().map_err(|_| self.denied())?;
+        let id = raw.parse::<R::Id>().map_err(|_| Self::denied())?;
         if id.to_string() != raw {
-            return Err(self.denied());
+            return Err(Self::denied());
         }
         Ok(id)
     }
 
-    fn denied(&self) -> ResourceError {
-        let catalog = self.catalog.as_deref();
-        ResourceError::denied(i18n::text(catalog, &self.locale, "fly-action-denied", &[]))
+    /// 带 Fly 目录条目，通知时按事件的 page locale 显示。
+    fn denied() -> ResourceError {
+        ResourceError::builtin(ResourceErrorKind::Denied, "fly-action-denied")
     }
 }

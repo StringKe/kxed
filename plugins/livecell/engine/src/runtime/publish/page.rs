@@ -51,7 +51,8 @@ impl LivecellRuntime {
             Err(RuntimeError::Forbidden) => return self.retire_after_info(&page, &mut state).await,
             Err(_) => return,
         }
-        let mut ctx = EventCtx::new(&viewer);
+        let mut ctx =
+            EventCtx::new(&viewer).with_locale(state.locale.clone(), self.inner.shared_catalog());
         ctx.set_fields(Some((state.field_store.clone(), state.collections.clone())));
         let outcome = tokio::time::timeout_at(
             deadline,

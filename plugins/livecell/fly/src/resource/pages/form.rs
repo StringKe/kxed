@@ -24,7 +24,7 @@ pub(super) fn render(ctx: &RenderCtx<'_>, view: FormView<'_>) -> Html {
         .data("livecell-confirm-leave", "")
         .data(
             "livecell-limit-message",
-            i18n::render_text(ctx, "fly-form-limit", &[]),
+            i18n::text(ctx, "fly-form-limit", &[]),
         )
         .child(ctx.render(view.schema));
     if view.unsaved {

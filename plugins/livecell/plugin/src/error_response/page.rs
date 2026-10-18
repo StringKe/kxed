@@ -1,5 +1,6 @@
 //! 首屏 GET 失败时给浏览器整页打开的结果页。runtime 的 POST 与 WebSocket 不经过首屏路由，
 //! 不带 `Accept: text/html` 的脚本与探针仍得到 JSON 合同，两者的状态码与 Retry-After 相同。
+//! `livecell-failure-*` 按 `builtin_text` 的顺序取：应用目录里这种语言的条目优先，再取本模块的内置目录。
 
 use super::result::Exit;
 use super::{
@@ -9,7 +10,9 @@ use super::{
 };
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::Response;
-use kxed_livecell::{Catalog, DocumentError, LivecellRuntime, MountError, RuntimeError, Viewer};
+use kxed_livecell::{
+    Catalog, DocumentError, LivecellRuntime, MountError, RenderCtx, RuntimeError, Viewer,
+};
 use std::sync::LazyLock;
 
 /// 结果页的出口：`home` 是站点或 Panel 首页；`account` 只在注册了 Fly 账户路由、且路径写的是别的租户时给出，用于换租户；
@@ -97,7 +100,8 @@ impl FirstScreen<'_> {
 
     fn page(&self, status: StatusCode, message: Option<&str>) -> Response {
         let locale = crate::locale::negotiate(self.runtime, self.headers);
-        let t = |key: &str| words().message(&locale, key);
+        let language = RenderCtx::new("", 0).with_locale(&locale, self.runtime.catalog());
+        let t = |key: &str| kxed_livecell::i18n::builtin_text(&language, words(), key, &[]);
         let (title, detail) = match status {
             StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN => (
                 "livecell-failure-forbidden",

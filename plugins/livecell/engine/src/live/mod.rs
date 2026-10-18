@@ -11,6 +11,7 @@ use std::sync::Arc;
 mod boxed;
 mod chrome;
 mod error;
+mod language;
 mod mount;
 mod viewer;
 pub use boxed::ComponentBox;
@@ -46,6 +47,8 @@ pub struct EventCtx<'a> {
     render_page: bool,
     fields: Option<(Arc<Value>, Arc<RenderedCollections>)>,
     field_writes: Vec<(String, Value)>,
+    locale: crate::Locale,
+    catalog: Option<Arc<crate::Catalog>>,
 }
 
 static NO_FIELD_STORE: Value = Value::Null;
@@ -110,6 +113,8 @@ impl<'a> EventCtx<'a> {
             render_page: true,
             fields: None,
             field_writes: Vec::new(),
+            locale: crate::Locale::en(),
+            catalog: None,
         }
     }
 

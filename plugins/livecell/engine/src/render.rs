@@ -1,4 +1,4 @@
-use crate::i18n::{Catalog, Locale, MessageArg};
+use crate::i18n::{Catalog, Locale, MessageArg, PageLanguage};
 use crate::{Viewer, ViewerProfile};
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -144,10 +144,7 @@ impl<'a> RenderCtx<'a> {
     }
 
     pub fn t_with(&self, key: &str, args: &[(&str, MessageArg)]) -> String {
-        match self.catalog {
-            Some(catalog) => catalog.message_with(self.locale(), key, args),
-            None => key.to_string(),
-        }
+        crate::i18n::app_text(self, key, args)
     }
 
     pub const fn component_id(&self) -> &'a str {
@@ -185,5 +182,15 @@ impl<'a> RenderCtx<'a> {
             .get(field)?
             .first()
             .map(String::as_str)
+    }
+}
+
+impl PageLanguage for RenderCtx<'_> {
+    fn locale(&self) -> &Locale {
+        RenderCtx::locale(self)
+    }
+
+    fn catalog(&self) -> Option<&Catalog> {
+        self.catalog
     }
 }

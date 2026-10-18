@@ -1,5 +1,6 @@
 use super::*;
 use crate::i18n::BUILTIN_SOURCES;
+use crate::{Catalog, Locale, RenderCtx};
 use std::collections::BTreeSet;
 
 fn locale(tag: &str) -> Locale {
@@ -34,7 +35,7 @@ fn the_builtin_copy_follows_the_page_locale() {
         ),
         ("zh-CN", "页面已失效", "操作没有完成", "留在此页"),
     ] {
-        let copy = NoticeCopy::resolve(None, &locale(tag));
+        let copy = NoticeCopy::resolve(&locale(tag));
         assert_eq!(copy.get("expired-title"), Some(title), "{tag}");
         assert_eq!(copy.get("command-failed-title"), Some(failed), "{tag}");
         assert_eq!(copy.get("leave-stay"), Some(stay), "{tag}");
@@ -59,7 +60,8 @@ fn an_application_catalog_supplies_a_third_language() {
         )
         .unwrap()
         .build();
-    let copy = NoticeCopy::resolve(Some(&catalog), &locale("ja"));
+    let ja = locale("ja");
+    let copy = NoticeCopy::resolve(&RenderCtx::new("", 0).with_locale(&ja, Some(&catalog)));
     assert_eq!(
         copy.get("expired-title"),
         Some("ページの有効期限が切れました")
@@ -76,9 +78,10 @@ fn an_application_entry_in_one_language_does_not_shadow_another() {
         .add_ftl("zh-CN", "greeting = 你好")
         .unwrap()
         .build();
-    let chinese = NoticeCopy::resolve(Some(&catalog), &locale("zh-CN"));
+    let (zh, en) = (locale("zh-CN"), locale("en"));
+    let chinese = NoticeCopy::resolve(&RenderCtx::new("", 0).with_locale(&zh, Some(&catalog)));
     assert_eq!(chinese.get("limit-title"), Some("提交内容过多"));
-    let english = NoticeCopy::resolve(Some(&catalog), &locale("en"));
+    let english = NoticeCopy::resolve(&RenderCtx::new("", 0).with_locale(&en, Some(&catalog)));
     assert_eq!(english.get("limit-title"), Some("Too many changes"));
 }
 
@@ -99,9 +102,7 @@ fn every_notice_item_has_a_builtin_entry_in_each_language() {
         assert_eq!(defined, names, "{tag}");
     }
     assert_eq!(
-        NoticeCopy::resolve(None, &Locale::en())
-            .attributes()
-            .count(),
+        NoticeCopy::resolve(&Locale::en()).attributes().count(),
         names.len()
     );
 }

@@ -11,7 +11,7 @@ pub struct Home {
 
 impl LiveComponent for Home {
     async fn mount(&mut self, ctx: &mut MountCtx<'_>) -> LiveResult {
-        self.title = MESSAGES.text(ctx.locale(), "order-brand");
+        self.title = MESSAGES.text(&*ctx, "order-brand");
         Ok(())
     }
 
@@ -25,7 +25,7 @@ impl LiveComponent for Home {
 
     fn render(&self, ctx: RenderCtx<'_>) -> Html {
         HtmlSection::new()
-            .child(HtmlP::new().child(Html::text(&MESSAGES.text(ctx.locale(), "order-home-hint"))))
+            .child(HtmlP::new().child(Html::text(&MESSAGES.text(&ctx, "order-home-hint"))))
             .to_html()
     }
 }

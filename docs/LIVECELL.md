@@ -196,7 +196,7 @@ Modal、Drawer 与通知要同时动遮罩和面板，或要按书写方向换�
 
 每个来源独立判定，解析失败或不在集合里就落到下一个来源。协商发生在 mount 之前，`ViewerProfile` 这时还没取到，所以账户里保存的语言不参与协商，语言跟着浏览器上的 `kxed_locale` cookie 走。用户在界面上切换语言时，`$kxed.setLocale(tag)` 经 `POST {endpoint}/locale` 写这个 cookie。Fly 的内置登录不保存、也不下发账户语言，换一台设备登录时按 `Accept-Language` 协商。应用自己保存账户语言、要它跨设备生效时，在自建登录路由的成功响应里多加一个 `Set-Cookie` 头，值是 `locale_set_cookie(&locale, secure)` 的返回值；facade 里这个函数在 `kxed::plugins::i18n::locale_set_cookie`（要开 `i18n` feature），只开 `livecell` 时直接依赖 `kxed-livecell`，路径是 `kxed_livecell::i18n::locale_set_cookie`。首屏 `<html lang>` 写协商结果。N>1 时由接入进程协商、随转发帧带给 owner，owner 只按本机集合复核，不在集合里时回到默认语言。
 
-render 用 `RenderCtx::t(key)` 与 `t_with(key, args)` 同步取文案，`mount` 里用 `MountCtx::locale()` 读当前语言，`MountCtx::catalog()` 取应用目录的共享句柄，事件里生成文案的组件把两者一起记下。组件声明期就要给出的文案写 `Text::msg(key)`，render 时按 page 的 locale 解析；普通字符串原样输出。查不到的 key 依次查 `livecell.i18n.default_locale` 与 `en` 的目录，都没有时原样返回 key，同时计入 `kxed_livecell_i18n_missing_total{locale}`，每种语言第一次缺 key 时写一条 target 为 `kxed::i18n` 的 warn；规则与普通 HTTP 相同，见 [kxed-i18n 的回退规则](../plugins/i18n/catalog/README.md#回退规则)。
+render 用 `RenderCtx::t(key)` 与 `t_with(key, args)` 同步取文案。page 的语言与应用目录由 trait `kxed_livecell::PageLanguage` 给出：`RenderCtx`、`MountCtx` 与 `EventCtx` 都实现它（`locale()` 与 `catalog()`，三者的 `catalog()` 都返回 `Option<&Catalog>`），`Locale` 也实现它但没有应用目录，render、mount 与事件里的取文案方法都只收 `&impl PageLanguage`，直接把 ctx 传进去；`title`、`heading` 这类没有 ctx 的同步方法要取文案时，组件在 mount 里存一份 `MountCtx::language()` 给出的 `Language`。组件声明期就要给出的文案写 `Text::msg(key)`，render 时按 page 的 locale 解析；普通字符串原样输出。查不到的 key 依次查 `livecell.i18n.default_locale` 与 `en` 的目录，都没有时原样返回 key，同时计入 `kxed_livecell_i18n_missing_total{locale}`，每种语言第一次缺 key 时写一条 target 为 `kxed::i18n` 的 warn；规则与普通 HTTP 相同，见 [kxed-i18n 的回退规则](../plugins/i18n/catalog/README.md#回退规则)。
 
 `POST {endpoint}/locale` 接收 `{"locale": "zh-CN"}`，只接受集合里的语言，否则回 422；请求体不是合法 JSON 时回 400 `invalid_json`，与 kxed 其他 `Json` 提取器同一形状；成功时写 `kxed_locale` cookie（`HttpOnly`、`SameSite=Lax`、一年有效，与 `kxed_livecell::i18n::locale_set_cookie` 同一写法），响应体的 `remount` 告诉浏览器原地重挂（recovery 开启）还是整页重新加载，`notices` 是新语言下[内置提示的文案](#内置提示的文案)（键为 `<组>-<项>`），原地重挂成功后浏览器把它写回 page root，与 `<html lang>` 一起换成新语言。浏览器侧入口是 `$kxed.setLocale(tag)`。SDUI 与 Fly 的内置文案与切换控件见 [SDUI 界面语言](SDUI.md#界面语言)。
 
@@ -214,12 +214,12 @@ runtime 自建的提示共五组，离开守卫见 [Alpine CSP 子集](#alpine-c
 
 首次 mount（`MountReason::Initial`）按 page 协商出的 locale 逐项取这五组文案（`MountedPage::notices`，类型 `NoticeCopy`），`Layout::document` 把它们全部写到 page root 上；站内导航与重挂不换 page root，不解析这份文案。
 
-组件库的内置文案只有一种查找顺序，`livecell-*`、`sdui-*` 与 `fly-*` 相同，实现是 `kxed_livecell::i18n::builtin_text`：
+组件库的内置文案只有一种查找顺序，`livecell-*`、`sdui-*` 与 `fly-*` 相同，render、mount、事件、首屏结果页与 Fly 账户页都按它取，实现是 `kxed_livecell::i18n::builtin_text(page, builtin, key, args)`：
 
 | 顺序 | 目录 |
 |---|---|
 | 1 | 应用装进 runtime 的目录（`with_messages` 或 `with_catalog`）里 page locale 这一种语言的同名 key，不沿应用目录的回退链 |
-| 2 | 这个 key 所属的内置目录（engine、SDUI 或 Fly，都是 en 与 zh-CN） |
+| 2 | 这个 key 所属的内置目录（engine、SDUI、Fly 或 host 的首屏结果页目录，都是 en 与 zh-CN） |
 | 3 | 内置英文，page locale 不在内置目录里时取它 |
 
 应用目录只查 page locale 本身，应用为 en 写的条目因此不会遮住内置的中文。支持第三种语言的应用在这种语言的 FTL 里写 `livecell-<组>-<项>` 就补齐了它，只写需要的几项，其余回到英文；替换 en 与 zh-CN 的内置文案也是在应用 FTL 的这种语言里写同名 key，`with_messages` 装入时应用条目替换预装的同名内置条目。不用 Fly、只用 runtime 或 SDUI 的页面不需要接线，同样随页面语言；runtime 自带的英文缺省、engine 的两份内置目录与 `NoticeCopy` 的文案项逐项相同，内置目录另外只多下文的通知关闭键一条。
@@ -399,7 +399,7 @@ server response 必须包含 `version/page/revision/assets/effects`；`connectio
 | `Unavailable` | `component_unavailable` | `livecell page dependency unavailable` | 503，带 `Retry-After` | 按进程窗口合并的 warn |
 | `Internal` | `component_internal` | `livecell component failed` | 500 | 按进程窗口合并的 error |
 
-mount、query、`authorize_query`、导航与上传 handler 共用这张表。runtime 请求（POST 与 WebSocket）的 HTTP 错误体在组件错误时是 `{error, code, field?}`。首屏 GET 失败时按 `Accept` 区分：含 `text/html`（浏览器整页打开）得到结果页，给状态标题、组件错误的公开文案（其他失败给固定说明）与画成按钮的出口，装了 Fly 账户路由时首页指向 Panel 落点；只有 403 的路径在账户 home 的 `{tenant}` 段上写的是别的租户时，才另给账户页出口用于切换租户，同租户内的权限不足只给返回首页；未登录的访客在 401 与 403 上另得到带本页地址的登录出口（`{base}/login?return_to=..`），登录后回到这一页，见 [FLY 的账户与会话](FLY.md#账户与会话)。开了 `livecell-sdui` 时结果页与 Fly 账户结论页同一外观：`AccountPage` 壳里放 `ResultView`，内联 `tokens.css`、按钮与反馈样式，有 Fly 时再加 `ADMIN_STYLE`；只用 runtime 层时内联同一份 token、按钮与配色样式。页面不加载脚本，配色跟随操作系统；不含 `text/html` 的脚本与探针仍得到上面的 JSON。两种响应的状态码与 `Retry-After` 相同，N>1 下接入节点按同一规则把 owner 的 JSON 错误体换成结果页。
+mount、query、`authorize_query`、导航与上传 handler 共用这张表。runtime 请求（POST 与 WebSocket）的 HTTP 错误体在组件错误时是 `{error, code, field?}`。首屏 GET 失败时按 `Accept` 区分：含 `text/html`（浏览器整页打开）得到结果页，给状态标题、组件错误的公开文案（其他失败给固定说明）与画成按钮的出口；标题、固定说明与出口的文案是 `livecell-failure-*`，按[内置提示的文案](#内置提示的文案)的同一顺序取，应用在自己的 FTL 里写同名 key 即可替换或补齐第三种语言；装了 Fly 账户路由时首页指向 Panel 落点；只有 403 的路径在账户 home 的 `{tenant}` 段上写的是别的租户时，才另给账户页出口用于切换租户，同租户内的权限不足只给返回首页；未登录的访客在 401 与 403 上另得到带本页地址的登录出口（`{base}/login?return_to=..`），登录后回到这一页，见 [FLY 的账户与会话](FLY.md#账户与会话)。开了 `livecell-sdui` 时结果页与 Fly 账户结论页同一外观：`AccountPage` 壳里放 `ResultView`，内联 `tokens.css`、按钮与反馈样式，有 Fly 时再加 `ADMIN_STYLE`；只用 runtime 层时内联同一份 token、按钮与配色样式。页面不加载脚本，配色跟随操作系统；不含 `text/html` 的脚本与探针仍得到上面的 JSON。两种响应的状态码与 `Retry-After` 相同，N>1 下接入节点按同一规则把 owner 的 JSON 错误体换成结果页。
 
 带 `field` 的 `Invalid` 让 runtime 同时写入该字段的校验信息（`Effect::Validation`），组件不必再调用 `add_error`；已写入 store 的字段更新同样如此。只有带原因的命令错误（`Unavailable`、`Internal`、上传与序列化失败）写 warn，原因保存在 `CommandError::detail`，不上 wire。
 

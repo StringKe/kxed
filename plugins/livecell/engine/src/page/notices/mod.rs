@@ -4,7 +4,7 @@
 #[cfg(test)]
 mod tests;
 
-use crate::{Catalog, Locale};
+use crate::i18n::PageLanguage;
 use std::collections::BTreeMap;
 
 /// 提示与各自的文案项。属性 `data-livecell-<提示>-<项>`、FTL key `livecell-<提示>-<项>`
@@ -24,14 +24,14 @@ pub struct NoticeCopy(BTreeMap<String, String>);
 
 impl NoticeCopy {
     /// 每一项按 `i18n::builtin_text` 的顺序取：应用目录里这种语言的条目，再取 engine 内置目录。
-    pub fn resolve(catalog: Option<&Catalog>, locale: &Locale) -> Self {
+    pub fn resolve(page: &impl PageLanguage) -> Self {
         let builtin = crate::i18n::builtin();
         let mut copy = BTreeMap::new();
         for (notice, items) in NOTICES {
             for item in *items {
                 let name = format!("{notice}-{item}");
                 let key = format!("livecell-{name}");
-                let text = crate::i18n::builtin_text(catalog, builtin, locale, &key, &[]);
+                let text = crate::i18n::builtin_text(page, builtin, &key, &[]);
                 copy.insert(name, text);
             }
         }

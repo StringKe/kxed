@@ -9,7 +9,7 @@ pub use edit::EditPage;
 pub use list::{ListPage, RecordTarget};
 pub use view::ViewPage;
 
-use crate::resource::ResourceError;
+use crate::resource::{ResourceError, ResourceErrorKind};
 use kxed_livecell_sdui::{LiveError, LiveResult, MountCtx, MountReason};
 
 /// 重挂与站内导航遇暂时故障时让 mount 失败：host 回可重试的 503，浏览器保留原页与未保存输入再试。
@@ -22,12 +22,9 @@ fn mount_outcome(ctx: &mut MountCtx<'_>, error: Option<&ResourceError>) -> LiveR
     }
 }
 
-fn missing_id(
-    catalog: Option<&kxed_livecell_sdui::Catalog>,
-    locale: &kxed_livecell_sdui::Locale,
-) -> ResourceError {
-    let message = crate::i18n::text(catalog, locale, "fly-record-id-missing", &[]);
-    ResourceError::not_found(message)
+/// 带 Fly 目录条目，结果页按 page locale 显示。
+fn missing_id() -> ResourceError {
+    ResourceError::builtin(ResourceErrorKind::NotFound, "fly-record-id-missing")
 }
 
 /// 失败页的重试入口重新进入同一地址，关联页面的父记录路径因此不会丢。

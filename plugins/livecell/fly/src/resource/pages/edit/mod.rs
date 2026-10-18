@@ -14,11 +14,11 @@ use crate::resource::{
 };
 use kxed_livecell_sdui::{Button, Color, FormState, Link, SchemaRender};
 use kxed_livecell_sdui::{
-    Catalog, ComponentEvent, ComponentOperation, EventCtx, Html, LiveComponent, LiveError,
-    LiveResult, Locale, MessageArg, MountCtx, MountReason, RenderCtx, Style, Text, Viewer,
+    ComponentEvent, ComponentOperation, EventCtx, Html, Language, LiveComponent, LiveError,
+    LiveResult, Locale, MessageArg, MountCtx, MountReason, PageLanguage, RenderCtx, Style, Text,
+    Viewer,
 };
 use serde_json::Value;
-use std::sync::Arc;
 
 pub struct EditPage<R: ResourceContract> {
     resource: R,
@@ -36,8 +36,8 @@ pub struct EditPage<R: ResourceContract> {
     actions: ActionState,
     error: Option<ResourceError>,
     form_error: Option<String>,
-    locale: Locale,
-    catalog: Option<Arc<Catalog>>,
+    /// `heading` 没有 ctx，页头按 mount 存下的语言取文案。
+    language: Language,
 }
 
 impl<R: ResourceContract> EditPage<R> {
@@ -47,8 +47,7 @@ impl<R: ResourceContract> EditPage<R> {
 
     /// 关联页面的记录参数与返回地址取自绑定后的路由。
     pub fn with_routes(resource: R, routes: ResourceRoutes) -> Self {
-        let locale = Locale::en();
-        let heading = Self::default_heading(None, &locale);
+        let heading = Self::default_heading(&Locale::en());
         Self {
             location: routes.index(),
             resource,
@@ -65,25 +64,19 @@ impl<R: ResourceContract> EditPage<R> {
             actions: ActionState::new(R::actions()),
             error: None,
             form_error: None,
-            locale,
-            catalog: None,
+            language: Language::default(),
         }
     }
 
     fn edit_heading(&self, record: impl Into<MessageArg>) -> String {
         let args = [("record", record.into())];
-        i18n::text(
-            self.catalog.as_deref(),
-            &self.locale,
-            "fly-edit-heading",
-            &args,
-        )
+        i18n::text(&self.language, "fly-edit-heading", &args)
     }
 
     /// 记录取回前的标题拼资源名，取回后拼记录名：两者在中文里的空格规则不同，各用一条文案。
-    fn default_heading(catalog: Option<&Catalog>, locale: &Locale) -> String {
-        let resource = R::localized_label(locale).into();
-        i18n::text(catalog, locale, "fly-edit-title", &[("resource", resource)])
+    fn default_heading(page: &impl PageLanguage) -> String {
+        let resource = R::localized_label(page.locale()).into();
+        i18n::text(page, "fly-edit-title", &[("resource", resource)])
     }
 
     pub fn page(mut self, page: ResourcePage) -> Self {
@@ -189,15 +182,16 @@ impl<R: ResourceContract> EditPage<R> {
     fn chrome(&self) -> ResourcePage {
         let mut page = self.page.clone();
         // 没有记录时页头保留 mount 设好的「编辑 + 资源名」，状态标题只出现在结果页。
+        let locale = self.language.locale();
         if self.auto_heading && !self.record.is_null() {
-            page = page.heading(self.edit_heading(R::record_label(&self.record, &self.locale)));
+            page = page.heading(self.edit_heading(R::record_label(&self.record, locale)));
         }
         if self.error.is_some() {
             return page;
         }
         let mut header = PageHeader::default();
         if self.deletable && self.id.is_some() && self.access.allows(ResourceOperation::Delete) {
-            header.delete = Some(header_delete(R::localized_label(&self.locale)));
+            header.delete = Some(header_delete(R::localized_label(locale)));
         }
         self.actions.page(
             page,
@@ -226,17 +220,14 @@ impl<R: ResourceContract> LiveComponent for EditPage<R> {
         let reason = ctx.reason();
         let raw = self.routes.id_of(ctx).map(str::to_string);
         self.location = super::location(ctx);
-        self.locale = ctx.locale().clone();
-        self.catalog = ctx.catalog().cloned();
-        self.actions.localize(ctx);
-        let catalog = self.catalog.as_deref();
+        self.language = ctx.language();
         if self.auto_heading {
-            let heading = Self::default_heading(catalog, &self.locale);
+            let heading = Self::default_heading(&*ctx);
             self.page = self.page.clone().heading(heading.clone()).title(heading);
         }
         match raw.and_then(|raw| raw.parse::<R::Id>().ok()) {
             Some(id) => self.load(ctx.viewer(), id, reason).await,
-            None => self.error = Some(super::missing_id(catalog, &self.locale)),
+            None => self.error = Some(super::missing_id()),
         }
         super::mount_outcome(ctx, self.error.as_ref())
     }
@@ -269,8 +260,7 @@ impl<R: ResourceContract> LiveComponent for EditPage<R> {
             Ok(access) => self.access = access,
             // 权限查询暂时失败只拒绝本次事件，表单保留，下一个事件重新授权。
             Err(error) if error.is_retryable() => {
-                let message = error.localized_message(self.catalog.as_deref(), &self.locale);
-                self.form_error = Some(message);
+                self.form_error = Some(error.localized_message(&*ctx));
                 return Ok(());
             }
             Err(error) => {
@@ -314,7 +304,7 @@ impl<R: ResourceContract> LiveComponent for EditPage<R> {
     fn render(&self, ctx: RenderCtx<'_>) -> Html {
         let body = match &self.error {
             Some(error) => {
-                let back = back_link(R::localized_plural_label(&self.locale), self.routes.index());
+                let back = back_link(R::localized_plural_label(ctx.locale()), self.routes.index());
                 ctx.render(failure_view(error, Some(back), self.location.clone()))
             }
             None => form::render(

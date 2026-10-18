@@ -30,7 +30,8 @@ pub use document::{Document, DocumentError, HeadTag, Slot, THEME_ATTRIBUTE, THEM
 pub use elements::{DomEvent, EventAction};
 pub use html::{escape_attribute, escape_text, Html};
 pub use i18n::{
-    Catalog, CatalogBuilder, I18nError, Locale, LocaleInputs, MessageArg, Text, LOCALE_COOKIE,
+    Catalog, CatalogBuilder, I18nError, Language, Locale, LocaleInputs, MessageArg, PageLanguage,
+    Text, LOCALE_COOKIE,
 };
 pub use live::{
     ComponentBox, ComponentEvent, ComponentFuture, ComponentOperation, EventCtx, LiveComponent,

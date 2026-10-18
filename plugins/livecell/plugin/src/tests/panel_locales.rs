@@ -1,21 +1,12 @@
-//! Fly 界面语言只由 `livecell.i18n.*` 声明：Panel 目录提供文案，默认语言与可协商集合取自配置。
+//! Fly 界面语言只由 `livecell.i18n.*` 声明：`with_messages` 交入的目录提供文案，默认语言与可协商集合取自配置。
 
 use crate::{LivecellPlugin, LivecellRuntime};
 use axum::Router;
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
-use kxed_livecell::{Locale, Viewer};
-use kxed_livecell_fly::{Panel, PanelAccess};
+use kxed_livecell::Locale;
 use kxed_livecell_sdui::i18n::Builtin;
 use serde_json::json;
-use std::sync::Arc;
-
-struct Everyone;
-
-impl PanelAccess for Everyone {
-    async fn allows(&self, _: &str, _: &Viewer, _: &str) -> Result<bool, String> {
-        Ok(true)
-    }
-}
+use std::sync::LazyLock;
 
 fn zh() -> Locale {
     Locale::parse("zh-CN").unwrap()
@@ -25,11 +16,9 @@ async fn boot(
     default_locale: &str,
     supported: &[&str],
 ) -> Result<(RunningPluginHarness, LivecellRuntime), String> {
-    let catalog = Panel::new("admin", "/admin", Arc::new(Everyone))
-        .catalog("zh-CN", "app-title = 订单")
-        .build_catalog()
-        .unwrap();
-    let livecell = LivecellPlugin::new().with_catalog(catalog);
+    static MESSAGES: LazyLock<Builtin> =
+        LazyLock::new(|| Builtin::new(&[("zh-CN", "app-title = 订单")]).unwrap());
+    let livecell = LivecellPlugin::new().with_messages(&MESSAGES).unwrap();
     let runtime = livecell.runtime();
     let running = PluginHarness::new()
         .config_override("livecell.forward.enabled", json!("false"))

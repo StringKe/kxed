@@ -26,7 +26,8 @@ pub use kxed_livecell::{
     THEME_STORAGE_KEY,
 };
 pub use kxed_livecell::{
-    Catalog, I18nError, Locale, LocaleInputs, MessageArg, Text, LOCALE_COOKIE,
+    Catalog, I18nError, Language, Locale, LocaleInputs, MessageArg, PageLanguage, Text,
+    LOCALE_COOKIE,
 };
 
 /// schema 层：`sdui` feature 打开后可用。它整体 re-export runtime 层，

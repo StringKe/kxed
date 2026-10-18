@@ -13,7 +13,7 @@ pub use kxed_i18n::{
 pub(crate) use kxed_i18n::I18n as I18nSetup;
 
 use std::borrow::Cow;
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 
 /// browser runtime 自建提示与默认通知渲染器关闭键的内置文案。
 pub(crate) const BUILTIN_SOURCES: &[(&str, &str)] = &[
@@ -35,17 +35,68 @@ pub(crate) fn builtin() -> &'static Catalog {
     })
 }
 
+/// 取界面文案的唯一参数：page 协商出的 locale 与应用装进 runtime 的目录。`RenderCtx`、`MountCtx`、
+/// `EventCtx` 与 SDUI 的 `ClosureCtx` 都实现它，组件不必另存一份语言；只有 `Locale` 时没有应用目录。
+pub trait PageLanguage {
+    fn locale(&self) -> &Locale;
+
+    fn catalog(&self) -> Option<&Catalog>;
+}
+
+impl PageLanguage for Locale {
+    fn locale(&self) -> &Locale {
+        self
+    }
+
+    fn catalog(&self) -> Option<&Catalog> {
+        None
+    }
+}
+
+/// 可以存进组件状态的 `PageLanguage`，由 `MountCtx::language` 给出：`title`、`heading` 这类同步方法没有 ctx，
+/// 要在其中取文案的组件在 mount 时存一份。
+#[derive(Clone, Debug, Default)]
+pub struct Language {
+    locale: Locale,
+    catalog: Option<Arc<Catalog>>,
+}
+
+impl Language {
+    pub fn new(locale: Locale, catalog: Option<Arc<Catalog>>) -> Self {
+        Self { locale, catalog }
+    }
+}
+
+impl PageLanguage for Language {
+    fn locale(&self) -> &Locale {
+        &self.locale
+    }
+
+    fn catalog(&self) -> Option<&Catalog> {
+        self.catalog.as_deref()
+    }
+}
+
 /// 组件库内置文案的唯一查找顺序：应用目录里 page locale 这一种语言的同名 key，再取内置目录
 /// （page locale 不在其中时回到英文）。应用目录不沿回退链走，否则应用的英文条目会遮住内置的中文。
 pub fn builtin_text(
-    app: Option<&Catalog>,
+    page: &impl PageLanguage,
     builtin: &Catalog,
-    locale: &Locale,
     key: &str,
     args: &[(&str, MessageArg)],
 ) -> String {
-    app.and_then(|catalog| catalog.get_exact(locale, key, args))
+    let locale = page.locale();
+    page.catalog()
+        .and_then(|catalog| catalog.get_exact(locale, key, args))
         .unwrap_or_else(|| builtin.message_with(locale, key, args))
+}
+
+/// 应用目录里的文案，查找与回退规则见 `Catalog::message_with`；没有目录时原样返回 key。
+pub fn app_text(page: &impl PageLanguage, key: &str, args: &[(&str, MessageArg)]) -> String {
+    match page.catalog() {
+        Some(catalog) => catalog.message_with(page.locale(), key, args),
+        None => key.to_string(),
+    }
 }
 
 /// 没有装语言设置的 page 使用的 locale。
@@ -71,18 +122,11 @@ impl Text {
         Self::Message(key.into())
     }
 
-    pub fn resolve(&self, ctx: &crate::RenderCtx<'_>) -> Cow<'_, str> {
+    /// `Text::msg` 按 `app_text` 取应用目录，没有目录时是 key 本身。
+    pub fn resolve(&self, page: &impl PageLanguage) -> Cow<'_, str> {
         match self {
             Self::Plain(text) => Cow::Borrowed(text),
-            Self::Message(key) => Cow::Owned(ctx.t(key)),
-        }
-    }
-
-    pub fn resolve_in(&self, catalog: Option<&Catalog>, locale: &Locale) -> Cow<'_, str> {
-        match (self, catalog) {
-            (Self::Plain(text), _) => Cow::Borrowed(text),
-            (Self::Message(key), Some(catalog)) => Cow::Owned(catalog.message(locale, key)),
-            (Self::Message(key), None) => Cow::Borrowed(key),
+            Self::Message(key) => Cow::Owned(app_text(page, key, &[])),
         }
     }
 }

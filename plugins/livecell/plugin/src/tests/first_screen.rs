@@ -6,7 +6,8 @@ use axum::http::{header, Request, StatusCode};
 use axum::Router;
 use kxed_core::testing::PluginHarness;
 use kxed_livecell::{
-    ComponentEvent, EventCtx, Html, LiveComponent, LiveError, LiveResult, MountCtx, RenderCtx,
+    Catalog, ComponentEvent, EventCtx, Html, LiveComponent, LiveError, LiveResult, MountCtx,
+    RenderCtx,
 };
 use serde_json::json;
 use tower::ServiceExt;
@@ -79,17 +80,29 @@ impl LiveComponent for Denied {
 }
 
 async fn open_denied(accept: Option<&str>) -> (StatusCode, String, String) {
-    let livecell = LivecellPlugin::new();
+    let headers: Vec<_> = accept
+        .map(|accept| (header::ACCEPT, accept))
+        .into_iter()
+        .collect();
+    open_denied_with(LivecellPlugin::new(), &["en"], &headers).await
+}
+
+async fn open_denied_with(
+    livecell: LivecellPlugin,
+    supported: &[&str],
+    headers: &[(header::HeaderName, &str)],
+) -> (StatusCode, String, String) {
     livecell.runtime().page("/denied", || Denied).unwrap();
     let mut running = PluginHarness::new()
         .config_override("livecell.forward.enabled", json!("false"))
+        .config_override("livecell.i18n.supported", json!(supported))
         .plugin(livecell)
         .boot_http(Router::new(), None)
         .await
         .unwrap();
     let mut request = Request::get("/denied");
-    if let Some(accept) = accept {
-        request = request.header(header::ACCEPT, accept);
+    for (name, value) in headers {
+        request = request.header(name, *value);
     }
     let response = running
         .http()
@@ -126,6 +139,44 @@ async fn a_browser_opening_a_denied_page_gets_a_result_page_with_the_same_status
     assert!(body.contains("--kxed-"), "{body}");
     assert!(body.contains("kxed-button"), "{body}");
     assert!(!body.contains(r#"href="/account"#), "{body}");
+}
+
+/// 结果页的 `livecell-failure-*` 与其他内置文案同一种查找顺序：应用目录里这种语言的条目优先，
+/// 第三种语言只由应用目录提供，应用没写的 zh-CN 仍取内置中文。
+#[tokio::test]
+async fn the_result_page_reads_the_application_catalog_first() {
+    let catalog = || {
+        Catalog::builder()
+            .add_ftl("en", "livecell-failure-forbidden = No entry")
+            .unwrap()
+            .add_ftl("zh-CN", "app-title = 订单")
+            .unwrap()
+            .add_ftl(
+                "ja",
+                "livecell-failure-forbidden = アクセスできません\nlivecell-failure-home = ホームへ戻る",
+            )
+            .unwrap()
+            .build()
+    };
+    for (language, title, home) in [
+        ("en", ">No entry</h1>", "Back to home"),
+        ("ja", ">アクセスできません</h1>", "ホームへ戻る"),
+        ("zh-CN", ">无权访问</h1>", "返回首页"),
+    ] {
+        let livecell = LivecellPlugin::new().with_catalog(catalog());
+        let headers = [
+            (header::ACCEPT, "text/html"),
+            (header::ACCEPT_LANGUAGE, language),
+        ];
+        let (status, _, body) = open_denied_with(livecell, &["en", "zh-CN", "ja"], &headers).await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+        assert!(body.contains(title), "{language}: {body}");
+        assert!(body.contains(home), "{language}: {body}");
+        assert!(
+            body.contains(&format!("lang=\"{language}\"")),
+            "{language}: {body}"
+        );
+    }
 }
 
 #[tokio::test]

@@ -15,10 +15,7 @@ impl<R: ResourceContract> EditPage<R> {
         };
         let validator = R::validator();
         let dehydrator = R::dehydrator();
-        let submitted = self
-            .form
-            .submit_localized(&validator, &dehydrator, ctx, &self.locale);
-        let Some(data) = submitted else {
+        let Some(data) = self.form.submit(&validator, &dehydrator, ctx) else {
             return;
         };
         let outcome = self.resource.update(ctx.viewer(), &id, &data).await;
@@ -27,27 +24,18 @@ impl<R: ResourceContract> EditPage<R> {
                 merge_saved(&mut self.record, data);
                 // 保存后的记录就是新的基准，离开守卫随之解除。
                 self.form.fill(self.record.clone());
-                let saved = i18n::text(
-                    self.catalog.as_deref(),
-                    &self.locale,
-                    "fly-saved",
-                    &[("resource", R::localized_label(&self.locale).into())],
-                );
+                let resource = R::localized_label(ctx.locale()).into();
+                let saved = i18n::text(&*ctx, "fly-saved", &[("resource", resource)]);
                 ctx.notify("success", saved);
             }
-            Err(error) => {
-                let catalog = self.catalog.as_deref();
-                self.form_error = form_write_error(ctx, catalog, &self.locale, &error);
-            }
+            Err(error) => self.form_error = form_write_error(ctx, &error),
         }
     }
 
     pub(super) async fn delete(&mut self, ctx: &mut EventCtx<'_>) {
         self.form_error = None;
-        let catalog = self.catalog.as_deref();
         if !self.deletable || !self.access.allows(ResourceOperation::Delete) {
-            let denied = i18n::text(catalog, &self.locale, "fly-operation-denied", &[]);
-            self.form_error = Some(denied);
+            self.form_error = Some(i18n::text(&*ctx, "fly-operation-denied", &[]));
             return;
         }
         let Some(id) = self.id.clone() else {
@@ -56,19 +44,12 @@ impl<R: ResourceContract> EditPage<R> {
         let outcome = self.resource.delete(ctx.viewer(), &id).await;
         match outcome {
             Ok(()) => {
-                let deleted = i18n::text(
-                    self.catalog.as_deref(),
-                    &self.locale,
-                    "fly-deleted",
-                    &[("resource", R::localized_label(&self.locale).into())],
-                );
+                let resource = R::localized_label(ctx.locale()).into();
+                let deleted = i18n::text(&*ctx, "fly-deleted", &[("resource", resource)]);
                 ctx.notify("success", deleted);
                 ctx.navigate(self.routes.index());
             }
-            Err(error) => {
-                let message = error.localized_message(self.catalog.as_deref(), &self.locale);
-                self.form_error = Some(message);
-            }
+            Err(error) => self.form_error = Some(error.localized_message(&*ctx)),
         }
     }
 }

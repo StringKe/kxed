@@ -4,7 +4,7 @@
 use crate::schema::derived::{covers, FieldSet};
 use crate::schema::field::AsField;
 use crate::schema::{ClosureCtx, Field, IntoSchema};
-use crate::{EventCtx, Locale, RenderCtx, RenderOperation, Viewer};
+use crate::{EventCtx, Locale, PageLanguage, RenderCtx, RenderOperation, Viewer};
 use serde_json::Value;
 use std::collections::BTreeMap;
 
@@ -68,17 +68,18 @@ impl Validator {
         self.run_localized(state, viewer, operation, &Locale::en())
     }
 
-    /// 失败文案按 `locale` 取内置文案。事件上下文不带语言，组件在 mount 时记下 locale 再传进来。
+    /// 失败文案按 `page` 的 locale 与应用目录取，与 render 同一查找顺序。事件里传 `EventCtx`，
+    /// API handler 只知道请求语言时传 `Locale`，这时没有应用目录。
     pub fn run_localized(
         &self,
         state: &Value,
         viewer: &Viewer,
         operation: RenderOperation,
-        locale: &Locale,
+        page: &impl PageLanguage,
     ) -> BTreeMap<String, Vec<String>> {
         let empty = BTreeMap::new();
-        let ctx = ClosureCtx::for_render(&empty, state, viewer, operation, false)
-            .localized(RenderCtx::new("", 0).with_locale(locale, None));
+        let text = RenderCtx::new("", 0).with_locale(page.locale(), page.catalog());
+        let ctx = ClosureCtx::for_render(&empty, state, viewer, operation, false).localized(text);
         self.collect(&ctx)
     }
 
@@ -91,9 +92,9 @@ impl Validator {
         self.run(state).is_empty()
     }
 
-    /// 把错误写进事件上下文并返回是否通过。文案与逐条 `add_error` 走同一条回传通道。
+    /// 把错误写进事件上下文并返回是否通过。文案按事件的 page locale 取，与逐条 `add_error` 走同一条回传通道。
     pub fn report(&self, state: &Value, event: &mut EventCtx<'_>) -> bool {
-        let errors = self.run_as(state, event.viewer(), RenderOperation::Event);
+        let errors = self.run_localized(state, event.viewer(), RenderOperation::Event, &*event);
         let valid = errors.is_empty();
         for (field, messages) in errors {
             for message in messages {

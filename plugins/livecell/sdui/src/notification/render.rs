@@ -15,7 +15,7 @@ const CLOSE_KEY: &str = "sdui-notification-close";
 /// 同时显示的通知条数，与 Mantine Notifications 的 `limit` 默认值一致。
 pub const DEFAULT_NOTIFICATION_LIMIT: usize = 5;
 
-/// 通知列表的渲染配置。关闭键的可访问名默认按 `Builtin::resolve` 的顺序取；
+/// 通知列表的渲染配置。关闭键的可访问名默认按 `Builtin::text` 的顺序取；
 /// 同时显示的条数可调，其余外观全部由 `ElementKind` 槽位与样式表决定。
 #[derive(Clone, Debug)]
 pub struct NotificationTheme {
@@ -54,7 +54,7 @@ impl NotificationTheme {
     pub fn render_in(&self, notifications: &[NotificationRecord], ctx: &RenderCtx<'_>) -> Html {
         let close_label = match &self.close_label {
             Some(label) => label.clone(),
-            None => crate::i18n::builtin().resolve(ctx, CLOSE_KEY, &[]),
+            None => crate::i18n::builtin().text(ctx, CLOSE_KEY),
         };
         let mut alert = region("alert", "assertive");
         let mut status = region("status", "polite");

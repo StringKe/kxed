@@ -2,6 +2,7 @@
 
 use super::support::Fixture;
 use axum::http::StatusCode;
+use kxed_livecell_sdui::i18n::Builtin;
 
 #[tokio::test]
 async fn account_pages_render_in_the_negotiated_language() {
@@ -36,5 +37,31 @@ async fn account_pages_render_in_the_negotiated_language() {
     assert!(!profile.html.contains("Save profile"), "{}", profile.html);
     let french = fixture.browser.get_in("/account/profile", "fr").await;
     assert!(french.html.contains("Save profile"), "{}", french.html);
+    fixture.running.shutdown().await.unwrap();
+}
+
+/// 账户页与组件库同一种查找顺序：应用为 en 改写的 `fly-account-*` 替换内置英文，ja 只由应用目录提供，
+/// 应用没写的项回到英文，没写的 zh-CN 仍取内置中文。
+#[tokio::test]
+async fn account_pages_read_the_application_catalog_first() {
+    let messages = Builtin::new(&[
+        ("en", "fly-account-remember = Keep me signed in"),
+        ("ja", "fly-account-remember = ログイン状態を保持する"),
+    ])
+    .unwrap();
+    let mut fixture = Fixture::localized_with(&messages, &["en", "zh-CN", "ja"]).await;
+    let english = fixture.browser.get_in("/account/login", "en").await;
+    assert!(
+        english.html.contains("Keep me signed in"),
+        "{}",
+        english.html
+    );
+    assert!(!english.html.contains("Remember me"), "{}", english.html);
+    let japanese = fixture.browser.get_in("/account/login", "ja").await;
+    for text in ["ログイン状態を保持する", "Password", "lang=\"ja\""] {
+        assert!(japanese.html.contains(text), "{text}: {}", japanese.html);
+    }
+    let chinese = fixture.browser.get_in("/account/login", "zh-CN").await;
+    assert!(chinese.html.contains("记住我"), "{}", chinese.html);
     fixture.running.shutdown().await.unwrap();
 }

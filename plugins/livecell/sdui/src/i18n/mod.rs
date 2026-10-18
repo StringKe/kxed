@@ -6,7 +6,6 @@ mod tests;
 
 pub use kxed_livecell::i18n::*;
 
-use crate::RenderCtx;
 use std::collections::HashSet;
 use std::sync::OnceLock;
 
@@ -58,37 +57,23 @@ impl Builtin {
         self.keys.contains(key)
     }
 
-    /// 本目录的 key 按 `builtin_text` 的顺序取：页面目录里 page locale 这一种语言的条目，
-    /// 再取本目录（不覆盖这种语言时回到英文）。其他 key 交给页面目录。
-    pub fn resolve(&self, page: &RenderCtx<'_>, key: &str, args: &[(&str, MessageArg)]) -> String {
-        if !self.defines(key) {
-            return page.t_with(key, args);
-        }
-        builtin_text(page.catalog(), &self.catalog, page.locale(), key, args)
+    /// 本目录的 key 按 `builtin_text` 的顺序取：应用目录里 page locale 这一种语言的条目，
+    /// 再取本目录（不覆盖这种语言时回到英文）；其他 key 交给应用目录。`page` 在 render 里是 ctx，
+    /// mount 与事件里是 `MountCtx` 或 `EventCtx`，只有 `Locale` 时没有应用目录。
+    pub fn text(&self, page: &impl PageLanguage, key: &str) -> String {
+        self.text_with(page, key, &[])
     }
 
-    /// render 之外按已知 locale 取文案：没有页面目录，只取本目录，不覆盖这种语言时回到英文。
-    pub fn text(&self, locale: &Locale, key: &str) -> String {
-        self.text_with(locale, key, &[])
-    }
-
-    pub fn text_with(&self, locale: &Locale, key: &str, args: &[(&str, MessageArg)]) -> String {
-        self.text_in(None, locale, key, args)
-    }
-
-    /// render 之外按 mount 时记下的应用目录（`MountCtx::catalog`）与 locale 取文案，顺序与 [`Self::resolve`] 相同。
-    pub fn text_in(
+    pub fn text_with(
         &self,
-        catalog: Option<&Catalog>,
-        locale: &Locale,
+        page: &impl PageLanguage,
         key: &str,
         args: &[(&str, MessageArg)],
     ) -> String {
-        self.resolve(
-            &RenderCtx::new("", 0).with_locale(locale, catalog),
-            key,
-            args,
-        )
+        match self.defines(key) {
+            true => builtin_text(page, &self.catalog, key, args),
+            false => app_text(page, key, args),
+        }
     }
 
     /// 带到 render 再按 page locale 解析的一条文案，用于 `ResourceError` 与 `RecordError`。
@@ -106,7 +91,7 @@ impl Builtin {
         key: &'static str,
         args: Vec<(&'static str, MessageArg)>,
     ) -> crate::Closure<String> {
-        crate::Closure::new(move |ctx| ctx.builtin(self, key, &args))
+        crate::Closure::new(move |ctx| self.text_with(ctx, key, &args))
     }
 }
 
@@ -130,18 +115,9 @@ impl BuiltinMessage {
         std::ptr::eq(self.builtin, builtin)
     }
 
-    pub fn resolve(&self, ctx: &crate::ClosureCtx<'_>) -> String {
-        ctx.builtin(self.builtin, self.key, &[])
-    }
-
-    /// render 之外按已知 locale 取文案：目录不覆盖这种语言时回到英文。
-    pub fn text(&self, locale: &Locale) -> String {
-        self.builtin.text(locale, self.key)
-    }
-
-    /// 与 [`Builtin::text_in`] 相同，应用目录里的同名条目优先。
-    pub fn text_in(&self, catalog: Option<&Catalog>, locale: &Locale) -> String {
-        self.builtin.text_in(catalog, locale, self.key, &[])
+    /// 与 [`Builtin::text`] 相同的查找顺序。
+    pub fn text(&self, page: &impl PageLanguage) -> String {
+        self.builtin.text(page, self.key)
     }
 }
 
@@ -201,8 +177,8 @@ pub(crate) fn count(ctx: &crate::ClosureCtx<'_>, key: &str, count: usize) -> Str
     ctx.sdui_with(key, &[("count", MessageArg::Number(count as f64))])
 }
 
-/// 预装 SDUI 文案的目录构建器：应用再用 `override_sources` 加上自己的 FTL 后交给 runtime，
-/// 同名 key 由应用条目替换。
-pub fn catalog() -> Result<CatalogBuilder, I18nError> {
+/// 预装 SDUI 文案的目录构建器，`LivecellPlugin::with_messages` 用它装入应用文案；
+/// 脱离 plugin 直接装 runtime 时再用 `override_sources` 加上应用的 FTL，同名 key 由应用条目替换。
+pub fn catalog_builder() -> Result<CatalogBuilder, I18nError> {
     Catalog::builder().add_sources(SOURCES)
 }

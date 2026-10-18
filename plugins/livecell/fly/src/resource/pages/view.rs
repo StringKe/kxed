@@ -11,11 +11,10 @@ use crate::resource::{
 };
 use kxed_livecell_sdui::actions::Link;
 use kxed_livecell_sdui::{
-    Catalog, Color, ComponentEvent, ComponentOperation, EventCtx, Html, LiveComponent, LiveError,
-    LiveResult, Locale, MountCtx, RenderCtx, SchemaRender, Style, Text, Viewer,
+    Color, ComponentEvent, ComponentOperation, EventCtx, Html, Language, LiveComponent, LiveError,
+    LiveResult, MountCtx, PageLanguage, RenderCtx, SchemaRender, Style, Text, Viewer,
 };
 use serde_json::Value;
-use std::sync::Arc;
 
 pub struct ViewPage<R: ResourceContract> {
     resource: R,
@@ -32,8 +31,8 @@ pub struct ViewPage<R: ResourceContract> {
     access: ResourceAccess,
     actions: ActionState,
     error: Option<ResourceError>,
-    locale: Locale,
-    catalog: Option<Arc<Catalog>>,
+    /// `heading` 没有 ctx，页头按 mount 存下的语言取文案。
+    language: Language,
 }
 
 impl<R: ResourceContract> ViewPage<R> {
@@ -59,8 +58,7 @@ impl<R: ResourceContract> ViewPage<R> {
             access: ResourceAccess::none(),
             actions: ActionState::new(R::actions()),
             error: None,
-            locale: Locale::en(),
-            catalog: None,
+            language: Language::default(),
         }
     }
 
@@ -134,12 +132,7 @@ impl<R: ResourceContract> ViewPage<R> {
 
     async fn delete(&mut self, ctx: &mut EventCtx<'_>) {
         if !self.deletable || !self.access.allows(ResourceOperation::Delete) {
-            let denied = i18n::text(
-                self.catalog.as_deref(),
-                &self.locale,
-                "fly-operation-denied",
-                &[],
-            );
+            let denied = i18n::text(&*ctx, "fly-operation-denied", &[]);
             ctx.notify("warning", denied);
             return;
         }
@@ -149,31 +142,28 @@ impl<R: ResourceContract> ViewPage<R> {
         let outcome = self.resource.delete(ctx.viewer(), &id).await;
         match outcome {
             Ok(()) => {
-                let deleted = i18n::text(
-                    self.catalog.as_deref(),
-                    &self.locale,
-                    "fly-deleted",
-                    &[("resource", R::localized_label(&self.locale).into())],
-                );
+                let resource = R::localized_label(ctx.locale()).into();
+                let deleted = i18n::text(&*ctx, "fly-deleted", &[("resource", resource)]);
                 ctx.notify("success", deleted);
                 ctx.navigate(self.routes.index());
             }
-            Err(error) => notify_error(ctx, self.catalog.as_deref(), &self.locale, &error),
+            Err(error) => notify_error(ctx, &error),
         }
     }
 
     fn chrome(&self) -> ResourcePage {
         let mut page = self.page.clone();
+        let locale = self.language.locale();
         if self.auto_heading {
             if !self.record.is_null() {
-                page = page.heading(R::record_label(&self.record, &self.locale));
+                page = page.heading(R::record_label(&self.record, locale));
             } else if self.error.is_some() {
                 // 状态标题归结果页；页头保留资源上下文，但不用裸资源名，那是列表面包屑段的文案。
+                let resource = R::localized_label(locale).into();
                 let heading = i18n::text(
-                    self.catalog.as_deref(),
-                    &self.locale,
+                    &self.language,
                     "fly-view-heading",
-                    &[("resource", R::localized_label(&self.locale).into())],
+                    &[("resource", resource)],
                 );
                 page = page.heading(heading);
             }
@@ -195,7 +185,7 @@ impl<R: ResourceContract> ViewPage<R> {
             );
         }
         if self.deletable && self.access.allows(ResourceOperation::Delete) {
-            header.delete = Some(header_delete(R::localized_label(&self.locale)));
+            header.delete = Some(header_delete(R::localized_label(locale)));
         }
         self.actions.page(page, Some(&id.to_string()), header)
     }
@@ -218,11 +208,9 @@ impl<R: ResourceContract> LiveComponent for ViewPage<R> {
     async fn mount(&mut self, ctx: &mut MountCtx<'_>) -> LiveResult {
         let raw = self.routes.id_of(ctx).map(str::to_string);
         self.location = super::location(ctx);
-        self.locale = ctx.locale().clone();
-        self.catalog = ctx.catalog().cloned();
-        self.actions.localize(ctx);
+        self.language = ctx.language();
         if self.default_title {
-            let label = R::localized_label(&self.locale);
+            let label = R::localized_label(ctx.locale());
             self.page = self.page.clone().title(label.clone());
             if self.auto_heading {
                 self.page = self.page.clone().heading(label);
@@ -230,7 +218,7 @@ impl<R: ResourceContract> LiveComponent for ViewPage<R> {
         }
         let loaded = match raw.and_then(|raw| raw.parse::<R::Id>().ok()) {
             Some(id) => self.load(ctx.viewer(), id).await,
-            None => Err(super::missing_id(self.catalog.as_deref(), &self.locale)),
+            None => Err(super::missing_id()),
         };
         if let Err(error) = loaded {
             self.fail(error);
@@ -266,7 +254,7 @@ impl<R: ResourceContract> LiveComponent for ViewPage<R> {
             Ok(access) => self.access = access,
             // 权限查询暂时失败只拒绝本次事件，下一个事件重新授权。
             Err(error) if error.is_retryable() => {
-                notify_error(ctx, self.catalog.as_deref(), &self.locale, &error);
+                notify_error(ctx, &error);
                 return Ok(());
             }
             Err(error) => {
@@ -291,9 +279,7 @@ impl<R: ResourceContract> LiveComponent for ViewPage<R> {
             };
             match reload {
                 Ok(()) => {}
-                Err(error) if error.is_retryable() => {
-                    notify_error(ctx, self.catalog.as_deref(), &self.locale, &error)
-                }
+                Err(error) if error.is_retryable() => notify_error(ctx, &error),
                 Err(error) => self.fail(error),
             }
             return Ok(());
@@ -311,7 +297,7 @@ impl<R: ResourceContract> LiveComponent for ViewPage<R> {
     fn render(&self, ctx: RenderCtx<'_>) -> Html {
         let body = match &self.error {
             Some(error) => {
-                let back = back_link(R::localized_plural_label(&self.locale), self.routes.index());
+                let back = back_link(R::localized_plural_label(ctx.locale()), self.routes.index());
                 ctx.render(failure_view(error, Some(back), self.location.clone()))
             }
             None => ctx.render(R::infolist(&self.record)),

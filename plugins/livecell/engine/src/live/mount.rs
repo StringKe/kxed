@@ -67,9 +67,14 @@ impl<'a> MountCtx<'a> {
         &self.locale
     }
 
-    /// 应用装进 runtime 的目录。组件与 locale 一起记下，事件里生成的通知与页头才能按应用目录取文案。
-    pub fn catalog(&self) -> Option<&Arc<crate::Catalog>> {
-        self.catalog.as_ref()
+    /// 应用装进 runtime 的目录。mount 期取文案直接把 `ctx` 当作 `PageLanguage` 传。
+    pub fn catalog(&self) -> Option<&crate::Catalog> {
+        self.catalog.as_deref()
+    }
+
+    /// 本 page 的 locale 与应用目录，供要在 `title`、`heading` 这类同步方法里取文案的组件存下。
+    pub fn language(&self) -> crate::Language {
+        crate::Language::new(self.locale.clone(), self.catalog.clone())
     }
 
     pub fn path(&self) -> &str {
@@ -115,5 +120,15 @@ impl<'a> MountCtx<'a> {
 
     pub(crate) fn into_topics(self) -> Vec<String> {
         self.topics
+    }
+}
+
+impl crate::i18n::PageLanguage for MountCtx<'_> {
+    fn locale(&self) -> &crate::Locale {
+        MountCtx::locale(self)
+    }
+
+    fn catalog(&self) -> Option<&crate::Catalog> {
+        MountCtx::catalog(self)
     }
 }

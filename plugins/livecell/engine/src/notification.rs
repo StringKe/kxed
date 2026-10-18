@@ -43,9 +43,8 @@ impl Default for NotificationRenderer {
     fn default() -> Self {
         Self::localized(|notifications, ctx| {
             let close = crate::i18n::builtin_text(
-                ctx.catalog(),
+                ctx,
                 crate::i18n::builtin(),
-                ctx.locale(),
                 crate::i18n::NOTIFICATION_CLOSE_KEY,
                 &[],
             );

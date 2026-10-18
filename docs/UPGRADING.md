@@ -25,7 +25,7 @@
 | i18n | [i18n-shared-catalog](#i18n-shared-catalog) |
 | Fabric | [fabric-wire](#fabric-wire)、[fabric-cluster-bind](#fabric-cluster-bind)、[fabric-standalone-key](#fabric-standalone-key)、[node-stat-kind](#node-stat-kind)、[fabric-config-names](#fabric-config-names) |
 | Security、认证与对象存储 | [security-auth](#security-auth)、[security-plugin](#security-plugin)、[auth-json-rejections](#auth-json-rejections)、[object-store-errors](#object-store-errors)、[cache-indeterminate-writes](#cache-indeterminate-writes)、[rate-quota-period](#rate-quota-period)、[session-backend-constructor](#session-backend-constructor)、[auth-builder-impl-trait](#auth-builder-impl-trait)、[authz-authorize-result](#authz-authorize-result)、[guard-access-async](#guard-access-async)、[require-identity-async](#require-identity-async)、[auth-store-async](#auth-store-async)、[session-backend-async](#session-backend-async)、[backend-explicit](#backend-explicit)、[session-database-one-way](#session-database-one-way)、[session-key-digest](#session-key-digest)、[auth-token-default-abilities](#auth-token-default-abilities)、[authz-path-methods](#authz-path-methods)、[session-cookie-app-key](#session-cookie-app-key)、[auth-remember-hash](#auth-remember-hash)、[webhook-schemes](#webhook-schemes)、[task-identity](#task-identity)、[totp-verify-last-step](#totp-verify-last-step)、[webhook-once](#webhook-once)、[webhook-scheme-registration](#webhook-scheme-registration)、[task-identity-payload-only](#task-identity-payload-only)、[second-factor-security-stamp](#second-factor-security-stamp)、[pending-login-verify](#pending-login-verify)、[object-store-list-download](#object-store-list-download)、[login-verify-and-upgrade](#login-verify-and-upgrade)、[recent-auth-confirm-password](#recent-auth-confirm-password)、[auth-accounts-handle](#auth-accounts-handle)、[auth-accounts-login-source](#auth-accounts-login-source)、[auth-accounts-app-err](#auth-accounts-app-err)、[object-store-read-buffer-builder](#object-store-read-buffer-builder)、[auth-accounts-identity](#auth-accounts-identity)、[account-by-id](#account-by-id)、[account-method-names](#account-method-names)、[account-error-codes](#account-error-codes)、[auth-login-page](#auth-login-page)；已并入 require-identity-async 的 [ws-identity-revalidation](#ws-identity-revalidation)、[identity-revalidation-initiator](#identity-revalidation-initiator)；已并入 session-database-one-way 的 [session-backend-database](#session-backend-database) |
-| Livecell、SDUI 与 Fly | [fly-resource-async](#fly-resource-async)、[livecell](#livecell)、[sdui-fly](#sdui-fly)、[fly-i18n-config](#fly-i18n-config)、[fly-account-public-paths](#fly-account-public-paths)、[livecell-upload-token](#livecell-upload-token)、[livecell-upload-detected-type](#livecell-upload-detected-type)、[livecell-command-deadline](#livecell-command-deadline)、[fly-livecell-wiring](#fly-livecell-wiring)、[mount-error-non-exhaustive](#mount-error-non-exhaustive)、[notification-renderer-locale](#notification-renderer-locale)、[markdown-footnote-ids](#markdown-footnote-ids)、[panel-access-async](#panel-access-async)、[livecell-page-call](#livecell-page-call)、[fly-account-database](#fly-account-database)、[fly-database-plugin-type](#fly-database-plugin-type)、[async-app-traits](#async-app-traits)、[livecell-navigation-async](#livecell-navigation-async)、[fly-new-account-path](#fly-new-account-path)、[fly-terminal-prompt](#fly-terminal-prompt)、[livecell-forward-command-process](#livecell-forward-command-process)、[account-admin-async](#account-admin-async)、[fly-admin](#fly-admin)、[account-error-variants](#account-error-variants)、[fly-seaorm-entry](#fly-seaorm-entry)、[livecell-one-way](#livecell-one-way)、[fly-totp-app-key](#fly-totp-app-key)、[livecell-upload-token-app-key](#livecell-upload-token-app-key)、[account-admin-rekey-totp](#account-admin-rekey-totp)、[fly-account-usernames](#fly-account-usernames)、[fly-account-transaction-database](#fly-account-transaction-database)、[fly-admin-delete-within](#fly-admin-delete-within)、[sdui-module-names](#sdui-module-names)、[livecell-ctx-names](#livecell-ctx-names)、[livecell-config-names](#livecell-config-names)、[fly-admin-ref](#fly-admin-ref)、[sdui-size-and-default-color](#sdui-size-and-default-color)、[sdui-component-markup](#sdui-component-markup)、[fly-panel-tools-render-ctx](#fly-panel-tools-render-ctx)、[fly-admin-unsupported](#fly-admin-unsupported)、[sdui-active-attribute](#sdui-active-attribute)、[sdui-size-vocabulary](#sdui-size-vocabulary)、[sdui-fly-messages-inputs](#sdui-fly-messages-inputs)、[fly-panel-tools-profile](#fly-panel-tools-profile)、[fly-record-label-locale](#fly-record-label-locale)、[sdui-link-button](#sdui-link-button)、[fly-store-find-option](#fly-store-find-option)、[account-error-not-found](#account-error-not-found)、[fly-page-make](#fly-page-make)、[sdui-forbidden-names](#sdui-forbidden-names)、[livecell-log-target](#livecell-log-target)、[livecell-plugin-setters](#livecell-plugin-setters)、[viewer-profile-single-source](#viewer-profile-single-source)、[livecell-plugin-with-limits](#livecell-plugin-with-limits)、[table-filters-expanded](#table-filters-expanded)、[notification-level-danger](#notification-level-danger)、[sdui-size-closures](#sdui-size-closures)、[fly-account-signed-out](#fly-account-signed-out)、[livecell-runtime-notice-copy](#livecell-runtime-notice-copy)、[table-filters-open](#table-filters-open)、[livecell-runtime-installers](#livecell-runtime-installers)、[livecell-leave-names](#livecell-leave-names)、[livecell-notice-catalog](#livecell-notice-catalog)、[sdui-offline-notice](#sdui-offline-notice)、[fly-panel-account-menu](#fly-panel-account-menu)、[fly-account-challenge-expired](#fly-account-challenge-expired)、[livecell-builtin-copy-lookup](#livecell-builtin-copy-lookup)、[fly-account-challenge-invalid](#fly-account-challenge-invalid)、[fly-panel-account-links](#fly-panel-account-links)、[fly-account-landing](#fly-account-landing)、[fly-topbar-ctx](#fly-topbar-ctx)；已并入 account-admin-async 的 [account-admin-set-password](#account-admin-set-password)、[account-admin-roster](#account-admin-roster)；已并入 fly-admin 的 [fly-member-role](#fly-member-role)、[fly-admin-outcomes](#fly-admin-outcomes)、[fly-admin-name-rules](#fly-admin-name-rules)、[fly-require-admin](#fly-require-admin) |
+| Livecell、SDUI 与 Fly | [fly-resource-async](#fly-resource-async)、[livecell](#livecell)、[sdui-fly](#sdui-fly)、[fly-i18n-config](#fly-i18n-config)、[fly-account-public-paths](#fly-account-public-paths)、[livecell-upload-token](#livecell-upload-token)、[livecell-upload-detected-type](#livecell-upload-detected-type)、[livecell-command-deadline](#livecell-command-deadline)、[fly-livecell-wiring](#fly-livecell-wiring)、[mount-error-non-exhaustive](#mount-error-non-exhaustive)、[notification-renderer-locale](#notification-renderer-locale)、[markdown-footnote-ids](#markdown-footnote-ids)、[panel-access-async](#panel-access-async)、[livecell-page-call](#livecell-page-call)、[fly-account-database](#fly-account-database)、[fly-database-plugin-type](#fly-database-plugin-type)、[async-app-traits](#async-app-traits)、[livecell-navigation-async](#livecell-navigation-async)、[fly-new-account-path](#fly-new-account-path)、[fly-terminal-prompt](#fly-terminal-prompt)、[livecell-forward-command-process](#livecell-forward-command-process)、[account-admin-async](#account-admin-async)、[fly-admin](#fly-admin)、[account-error-variants](#account-error-variants)、[fly-seaorm-entry](#fly-seaorm-entry)、[livecell-one-way](#livecell-one-way)、[fly-totp-app-key](#fly-totp-app-key)、[livecell-upload-token-app-key](#livecell-upload-token-app-key)、[account-admin-rekey-totp](#account-admin-rekey-totp)、[fly-account-usernames](#fly-account-usernames)、[fly-account-transaction-database](#fly-account-transaction-database)、[fly-admin-delete-within](#fly-admin-delete-within)、[sdui-module-names](#sdui-module-names)、[livecell-ctx-names](#livecell-ctx-names)、[livecell-config-names](#livecell-config-names)、[fly-admin-ref](#fly-admin-ref)、[sdui-size-and-default-color](#sdui-size-and-default-color)、[sdui-component-markup](#sdui-component-markup)、[fly-panel-tools-render-ctx](#fly-panel-tools-render-ctx)、[fly-admin-unsupported](#fly-admin-unsupported)、[sdui-active-attribute](#sdui-active-attribute)、[sdui-size-vocabulary](#sdui-size-vocabulary)、[sdui-fly-messages-inputs](#sdui-fly-messages-inputs)、[fly-panel-tools-profile](#fly-panel-tools-profile)、[fly-record-label-locale](#fly-record-label-locale)、[sdui-link-button](#sdui-link-button)、[fly-store-find-option](#fly-store-find-option)、[account-error-not-found](#account-error-not-found)、[fly-page-make](#fly-page-make)、[sdui-forbidden-names](#sdui-forbidden-names)、[livecell-log-target](#livecell-log-target)、[livecell-plugin-setters](#livecell-plugin-setters)、[viewer-profile-single-source](#viewer-profile-single-source)、[livecell-plugin-with-limits](#livecell-plugin-with-limits)、[table-filters-expanded](#table-filters-expanded)、[notification-level-danger](#notification-level-danger)、[sdui-size-closures](#sdui-size-closures)、[fly-account-signed-out](#fly-account-signed-out)、[livecell-runtime-notice-copy](#livecell-runtime-notice-copy)、[table-filters-open](#table-filters-open)、[livecell-runtime-installers](#livecell-runtime-installers)、[livecell-leave-names](#livecell-leave-names)、[livecell-notice-catalog](#livecell-notice-catalog)、[sdui-offline-notice](#sdui-offline-notice)、[fly-panel-account-menu](#fly-panel-account-menu)、[fly-account-challenge-expired](#fly-account-challenge-expired)、[livecell-builtin-copy-lookup](#livecell-builtin-copy-lookup)、[fly-account-challenge-invalid](#fly-account-challenge-invalid)、[fly-panel-account-links](#fly-panel-account-links)、[fly-account-landing](#fly-account-landing)、[fly-topbar-ctx](#fly-topbar-ctx)、[livecell-page-language](#livecell-page-language)；已并入 account-admin-async 的 [account-admin-set-password](#account-admin-set-password)、[account-admin-roster](#account-admin-roster)；已并入 fly-admin 的 [fly-member-role](#fly-member-role)、[fly-admin-outcomes](#fly-admin-outcomes)、[fly-admin-name-rules](#fly-admin-name-rules)、[fly-require-admin](#fly-require-admin) |
 
 ## dependency-patches
 
@@ -1627,12 +1627,12 @@ kubectl apply -k deploy/k8s/ingress/app
 
 引入提交：`3e9d54df`（2026-10-08）
 
-Fly 删除 `Panel::locales` 与 `Panel::supported_locales`。可协商的语言与默认语言只由 `livecell.i18n.supported` 与 `livecell.i18n.default_locale` 声明；`Panel::build_catalog()` 装入 SDUI、Fly 内置的 `en`、`zh-CN` 与 `Panel::catalog` 追加的全部语言。原来 `locales` 的第一项从未决定默认语言，默认语言一直取配置。
+Fly 删除 `Panel::locales` 与 `Panel::supported_locales`。可协商的语言与默认语言只由 `livecell.i18n.supported` 与 `livecell.i18n.default_locale` 声明；`Panel::build_catalog()` 装入 SDUI、Fly 内置的 `en`、`zh-CN` 与 `Panel::catalog` 追加的全部语言。原来 `locales` 的第一项从未决定默认语言，默认语言一直取配置。Panel 目录的两个方法后来删除，应用文案改由 `with_messages` 接入，见 [livecell-page-language](#livecell-page-language)。
 
 | 改动 | 迁移 |
 |---|---|
 | `.locales([..])` 编译失败 | 删掉调用，把这些语言写进 `livecell.i18n.supported`，`livecell.i18n.default_locale` 保持现有值，行为不变；原本就想让第一项成为默认语言时再改 `default_locale` |
-| `supported` 里有目录缺的语言时启动失败 | 为该语言调用 `Panel::catalog(locale, ftl)`，或从 `supported` 删掉 |
+| `supported` 里有目录缺的语言时启动失败 | 在交给 `LivecellPlugin::with_messages` 的应用 FTL 里补上该语言，或从 `supported` 删掉 |
 | 目录里有而 `supported` 没列的语言不参与协商 | 需要提供的语言写进 `supported` |
 
 ```bash
@@ -1650,7 +1650,7 @@ LivecellPlugin::new().catalog(panel.build_catalog()?)
 
 ```rust
 let panel = Panel::new("admin", "/admin", access);
-LivecellPlugin::new().with_catalog(panel.build_catalog()?)
+LivecellPlugin::new().with_messages(&MESSAGES)?
 ```
 
 ```toml
@@ -1956,7 +1956,7 @@ rg -n 'impl CronStore for|\.cron\(|declare_cron|MAX_CRON_NAME_BYTES' -g '*.rs'
 
 本节提到的预检现在是 `./app config check`，见 [commands](#commands)。
 
-Fly 推荐接线把不连库的 `LivecellPlugin` 移出 `App::plugins_with` 的闭包，用 `App::plugin` 直接注册；Panel 在闭包里经 `LivecellPlugin::runtime()` 取得的 `LivecellRuntime` 注册，它与已注册的 plugin 共用同一张页面表。这样上传上限与 body 上限、`livecell.i18n.supported` 的语言目录、CSP 的判定都在 `KXED_CONFIG_CHECK` 预检里执行。照旧在闭包里构造 `LivecellPlugin` 的应用仍能启动，只是这几项错误要到正式启动才报出。目录用 `kxed_livecell_fly::i18n::catalog()` 构造，不需要 Panel 实例。`SqlAuthStore::migrate` 的审计 id 类型改为从闭包收到的配置读 `AuditConfig::actor_id_kind()`（`audit.actor_id_type`），不再写死 `ActorIdKind::BigInt`。
+Fly 推荐接线把不连库的 `LivecellPlugin` 移出 `App::plugins_with` 的闭包，用 `App::plugin` 直接注册；Panel 在闭包里经 `LivecellPlugin::runtime()` 取得的 `LivecellRuntime` 注册，它与已注册的 plugin 共用同一张页面表。这样上传上限与 body 上限、`livecell.i18n.supported` 的语言目录、CSP 的判定都在 `KXED_CONFIG_CHECK` 预检里执行。照旧在闭包里构造 `LivecellPlugin` 的应用仍能启动，只是这几项错误要到正式启动才报出。目录用 `kxed_livecell_fly::i18n::catalog()` 构造，不需要 Panel 实例；现行写法是 `with_messages`，见 [livecell-page-language](#livecell-page-language)。`SqlAuthStore::migrate` 的审计 id 类型改为从闭包收到的配置读 `AuditConfig::actor_id_kind()`（`audit.actor_id_type`），不再写死 `ActorIdKind::BigInt`。
 
 ```bash
 rg -n 'plugins_with|LivecellPlugin::new|ActorIdKind::BigInt' -g '*.rs'
@@ -1977,7 +1977,7 @@ App::new()
 改后：
 
 ```rust
-let livecell = LivecellPlugin::new().with_catalog(fly::i18n::catalog()?.build());
+let livecell = LivecellPlugin::new().with_messages(&MESSAGES)?;
 let runtime = livecell.runtime();
 App::new()
     .plugin(livecell)
@@ -8888,7 +8888,7 @@ let dashboard = Dashboard::make("Overview").data(totals).state(ViewState::Loadin
 
 引入提交：`e4a34bb0`（2026-10-17）、`211273ad`（2026-10-17）
 
-Fly 的 `ResourceError` 与 SDUI 的 `RecordError` 都是「带目录条目的错误文案」，原来一边读 `message_key()`、一边读 `builtin_message()`，同名的 `localized_message` 一个收 `&Locale`、一个收 `&ClosureCtx`。现在两者用同一组方法：`with_builtin_message(message)` 带上条目，`builtin_message()` 读回，`localized_message(&Locale)` 在 render 之外取文案，`localized_message_in(&ClosureCtx)` 在 render 里取。
+Fly 的 `ResourceError` 与 SDUI 的 `RecordError` 都是「带目录条目的错误文案」，原来一边读 `message_key()`、一边读 `builtin_message()`，同名的 `localized_message` 一个收 `&Locale`、一个收 `&ClosureCtx`。现在两者用同一组方法：`with_builtin_message(message)` 带上条目，`builtin_message()` 读回，`localized_message(&Locale)` 在 render 之外取文案，`localized_message_in(&ClosureCtx)` 在 render 里取。两者后来收成一个 `localized_message`，见 [livecell-page-language](#livecell-page-language)。
 
 原生账户表单原来与 schema 字段方向相反：`AccountInput` 缺省必填，靠 `optional()` 放松，`password` 的第三个参数是看不出含义的 `bool`。现在缺省可选，`.required()` 收紧，两种密码输入各有构造器。只读字段原来照常提交，浏览器去掉 `readonly` 属性改的值会写进 `create` 与 `update`；现在与 disabled 一样缺省排除。
 
@@ -8918,7 +8918,7 @@ let password = AccountInput::password("password", "Password", false);
 
 ```rust
 let key = error.builtin_message().map(|message| message.key());
-let text = record_error.localized_message_in(ctx);
+let text = record_error.localized_message(ctx);
 let password = AccountInput::current_password("password", "Password").required();
 ```
 
@@ -9950,7 +9950,7 @@ rg -n '\b(instances_limit|quorum_agreeing|quorum_required|conn_open)\b|resident\
 
 引入提交：`6cecc2fb`（2026-10-18）
 
-内置文案原来有两种查找顺序：`livecell-*` 先查应用目录，`sdui-*` 与 `fly-*` 先查内置目录，应用为 en 或 zh-CN 写的同名 key 在 `with_messages` 里报 `I18nError::Duplicate`；两个通知渲染器的关闭键只读内置目录，词序也不一致。现在三类 key 走同一种顺序：应用目录里 page locale 这一种语言的同名 key，再查内置目录，最后回到英文，实现是 `kxed_livecell::i18n::builtin_text`。窄屏断线时通知栈停在断线条上方，不再跳回顶部盖住顶栏。规则见 [LIVECELL 内置提示的文案](LIVECELL.md#内置提示的文案)与 [SDUI 界面语言](SDUI.md#界面语言)。
+内置文案原来有两种查找顺序：`livecell-*` 先查应用目录，`sdui-*` 与 `fly-*` 先查内置目录，应用为 en 或 zh-CN 写的同名 key 在 `with_messages` 里报 `I18nError::Duplicate`；两个通知渲染器的关闭键只读内置目录，词序也不一致。现在三类 key 走同一种顺序：应用目录里 page locale 这一种语言的同名 key，再查内置目录，最后回到英文，实现是 `kxed_livecell::i18n::builtin_text`。窄屏断线时通知栈停在断线条上方，不再跳回顶部盖住顶栏。规则见 [LIVECELL 内置提示的文案](LIVECELL.md#内置提示的文案)与 [SDUI 界面语言](SDUI.md#界面语言)。下表 render 之外的取值方法后来收成一种参数，见 [livecell-page-language](#livecell-page-language)。
 
 | 改动 | 迁移 |
 |---|---|
@@ -10135,4 +10135,43 @@ let chosen = accounts.find_tenant(&viewer, "acme").await?;
 ```rust
 let panel = Panel::new("admin", "/t/{tenant}", accounts).without_account_menu().topbar_item(|ctx, topbar| Html::fragment(topbar.account_menu(ctx)));
 let chosen = accounts.find_member_tenant(&viewer, "acme").await?;
+```
+
+## livecell-page-language
+
+引入提交：Unreleased
+
+render 之外取文案原来有三种参数形状：`Builtin::text_in(catalog, locale, ..)` 与 `ResourceError::localized_message(catalog, locale)` 收目录加 locale，`Validator::run_localized` 与 `FormState::submit_localized` 只收 locale，render 里另有 `Builtin::resolve(ctx, ..)` 与 `localized_message_in(ctx)`。组件因此要把 `MountCtx::catalog()` 与 locale 分存两个字段逐处传，事件期校验固定不带应用目录，应用改写的 `sdui-rule-*` 在表单提交时不生效。Fly 应用文案另有 `Panel::catalog` 加 `build_catalog`、`kxed_livecell_fly::i18n::catalog()` 加 `with_catalog`、`with_messages` 三种接线。现在取文案只收一种参数 `&impl PageLanguage`：`RenderCtx`、`ClosureCtx`、`MountCtx`、`EventCtx` 与 `Locale` 都实现它，`EventCtx` 带着 page 的 locale 与应用目录；要在 `title`、`heading` 这类没有 ctx 的方法里取文案的组件存一份 `MountCtx::language()` 给出的 `Language`。Fly 应用文案只经 `LivecellPlugin::with_messages` 接入。规则见 [LIVECELL 内置提示的文案](LIVECELL.md#内置提示的文案)与 [SDUI 界面语言](SDUI.md#界面语言)。
+
+| 改动 | 迁移 |
+|---|---|
+| `Builtin::text(locale, key)`、`text_with(locale, key, args)` 与 `text_in(catalog, locale, key, args)` 收成 `text(page, key)` 与 `text_with(page, key, args)`；`Builtin::resolve(ctx, key, args)` 与 `ClosureCtx::builtin(builtin, key, args)` 删除 | `text_in(catalog, locale, ..)`、`resolve(ctx, ..)` 与 `ctx.builtin(builtin, ..)` 改写 `builtin.text_with(ctx, ..)`，`ctx` 是所在的 `RenderCtx`、`ClosureCtx`、`MountCtx` 或 `EventCtx`；只有 `Locale` 的地方照旧传 `&locale`，这时没有应用目录 |
+| `BuiltinMessage::text(locale)`、`text_in(catalog, locale)` 与 `resolve(ctx)` 收成 `text(page)` | 同上 |
+| `ResourceError::localized_message(catalog, locale)` 与 `localized_message_in(ctx)`，以及 `RecordError` 的同名两个方法，收成 `localized_message(page)` | render 与闭包里传 `ctx`，事件里传 `&*ctx`，只有 locale 时传 `&locale` |
+| `Text::resolve_in(catalog, locale)` 删除，`Text::resolve` 改收 `&impl PageLanguage` | 改写 `resolve(ctx)` |
+| `kxed_livecell::i18n::builtin_text(app, builtin, locale, key, args)` 改为 `builtin_text(page, builtin, key, args)`，新增 `app_text(page, key, args)`；`NoticeCopy::resolve(catalog, locale)` 改为 `NoticeCopy::resolve(page)` | 调用处传 ctx；手里只有目录与 locale 时传 `RenderCtx::new("", 0).with_locale(&locale, catalog)`，测试里写 `NoticeCopy::resolve(&locale)` |
+| `MountCtx::catalog()` 返回 `Option<&Catalog>`，与 `RenderCtx::catalog()`、`EventCtx::catalog()` 同型；新增 `MountCtx::language()`、`EventCtx::locale()` 与 `EventCtx::catalog()` | 存 `ctx.catalog().cloned()` 与 locale 两个字段的组件删掉它们，mount 与事件里直接传 `ctx`；要在同步方法里取文案的组件改存一个 `Language` |
+| `FormState::submit_localized` 删除，`FormState::submit` 与 `Validator::report` 的失败文案按 `EventCtx` 的 page locale 与应用目录取；`Validator::run_localized` 与 `ResourceError::validate_localized` 的最后一个参数由 `&Locale` 改为 `&impl PageLanguage` | `submit_localized(validator, dehydrator, ctx, &locale)` 改写 `submit(validator, dehydrator, ctx)`；传 `&locale` 的 `run_localized` 照旧编译，事件里改传 `&*ctx` 带上应用目录；依赖 `submit` 与 `report` 固定英文的断言按页面语言调整 |
+| 首屏结果页的 `livecell-failure-*` 改按同一顺序取：应用目录里这种语言的同名 key 优先，再取结果页内置目录，第三种语言可由应用 FTL 补齐 | 不需要改；按结果页英文文案写的断言在应用改写这些 key 后按应用文案调整 |
+| Fly `Panel::catalog(locale, ftl)` 与 `Panel::build_catalog()` 删除；`kxed_livecell_sdui::i18n::catalog()` 与 `kxed_livecell_fly::i18n::catalog()` 改名 `catalog_builder()` | 应用 FTL 编进 `static MESSAGES: LazyLock<Builtin>` 交给 `LivecellPlugin::with_messages(&MESSAGES)`，同名 key 替换内置条目、源表之间的重复定义由 `Builtin::new` 报 `I18nError::Duplicate`；不经 plugin 直接装 runtime 的测试写 `catalog_builder()?.override_sources(&MESSAGES.sources())?.build()` |
+
+```bash
+rg -n 'text_in\(|resolve_in\(|localized_message|submit_localized|run_localized|validate_localized|builtin_text\(|NoticeCopy::resolve|\.builtin\(|build_catalog|\.catalog\(|i18n::catalog\(\)' -g '*.rs'
+```
+
+改前：
+
+```rust
+self.catalog = ctx.catalog().cloned();
+let saved = MESSAGES.text_in(self.catalog.as_deref(), &self.locale, "order-saved", &[]);
+let data = form.submit_localized(&validator, &dehydrator, ctx, &self.locale);
+let livecell = LivecellPlugin::new().with_catalog(panel.catalog("ja", JA_FTL).build_catalog()?);
+```
+
+改后：
+
+```rust
+let saved = MESSAGES.text(&*ctx, "order-saved");
+let data = form.submit(&validator, &dehydrator, ctx);
+let livecell = LivecellPlugin::new().with_messages(&MESSAGES)?;
 ```

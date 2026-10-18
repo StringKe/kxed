@@ -466,17 +466,18 @@ Back to Articles
 
 还没有文章时，列表位置显示 `No Articles yet` 空态和 `New Article` 入口；搜索没有结果时表格保留，空行提示 `No matching Articles` 并给出 `Clear filters`。打开不存在的 `/articles/999` 得到 404 结果页和 `Back to Articles`，无权访问得到 403 结果页，service 读取失败得到带 `Try again` 的错误结果页。
 
-按钮、页头、通知与校验文案由 Fly 与 SDUI 的内置目录给出，有 `en` 与 `zh-CN` 两种语言。默认只协商 `en`；要按浏览器语言显示中文时做三步：把 `fly::i18n::catalog()?.build()`（`kxed::plugins::livecell::fly`，预装 SDUI 与 Fly 内置文案，不需要 Panel 实例）交给 `LivecellPlugin::new().with_catalog(..)`；`LivecellPlugin` 缺省装的 SDUI 通知渲染器按 page 语言显示关闭键；再在 `config/livecell.toml` 的 `[i18n]` 写 `supported = ["en", "zh-CN"]`（要让中文作默认时再写 `default_locale = "zh-CN"`）。语言清单只写在配置里，`supported` 里有目录缺的语言时启动失败。登录、两步验证与账户页随同一份配置协商，文案同样来自 Fly 内置目录。
+按钮、页头、通知与校验文案由 Fly 与 SDUI 的内置目录给出，有 `en` 与 `zh-CN` 两种语言。默认只协商 `en`；要按浏览器语言显示中文时做三步：在 `main` 里写 `LivecellPlugin::new().with_messages(&MESSAGES)?`，它装好 SDUI 与 Fly 的内置文案，不需要 Panel 实例（`MESSAGES` 是下文的应用文案，还没有自己的文案时是 `Builtin::new(&[])`）；`LivecellPlugin` 缺省装的 SDUI 通知渲染器按 page 语言显示关闭键；再在 `config/livecell.toml` 的 `[i18n]` 写 `supported = ["en", "zh-CN"]`（要让中文作默认时再写 `default_locale = "zh-CN"`）。语言清单只写在配置里，`supported` 里有目录缺的语言时启动失败。登录、两步验证与账户页随同一份配置协商，文案同样来自 Fly 内置目录。
 
 上面这些只覆盖框架自带的文案，资源名、列名、字段名、输入说明与 service 退回的失败文案是应用自己写的，要中文界面时同样翻译：资源名实现 `localized_label(locale)` 与 `localized_plural_label(locale)`（`label()` 仍决定路由 `/articles`），列名、字段名与 service 失败的写法见下面的表。
 
-应用的 FTL 只写一份，用 `include_str!` 编译进一份 `static MESSAGES: LazyLock<Builtin> = LazyLock::new(|| Builtin::new(&[("en", EN_FTL), ("zh-CN", ZH_CN_FTL)]).expect(..))`，再在 `main` 里接一处：`LivecellPlugin::new().with_messages(&MESSAGES)?`。它装好 SDUI 与 Fly 的内置文案和这份应用文案，代替上一段的 `with_catalog(fly::i18n::catalog()?.build())`。之后应用文案都从 `MESSAGES` 取，按文案在哪里变成字符串选方法：
+应用的 FTL 只写一份，用 `include_str!` 编译进一份 `static MESSAGES: LazyLock<Builtin> = LazyLock::new(|| Builtin::new(&[("en", EN_FTL), ("zh-CN", ZH_CN_FTL)]).expect(..))`，交给上一段的 `with_messages(&MESSAGES)?`，同一处接线装好 SDUI 与 Fly 的内置文案和这份应用文案。之后应用文案都从 `MESSAGES` 取，按文案在哪里变成字符串选方法：
 
 | 用在哪里 | 写法 |
 | --- | --- |
 | 列名、字段名、输入说明、品牌名这类组件属性 | `MESSAGES.label(key)`，render 时按页面语言解析 |
 | service 退回的失败 | `ResourceError::translated(kind, MESSAGES.message(key))`，带着目录条目到页面再解析 |
-| 已经拿到 locale 的地方，如 `localized_label(locale)` 与 `record_label(record, locale)` | `MESSAGES.text(locale, key)` |
+| 自己写的组件在 render、mount 与事件里直接要字符串 | `MESSAGES.text(ctx, key)`，`ctx` 是所在的 `RenderCtx`、`MountCtx` 或 `EventCtx` |
+| 只拿到 locale 的地方，如 `localized_label(locale)` 与 `record_label(record, locale)` | `MESSAGES.text(locale, key)` |
 
 自己写 `LiveComponent::render` 时，`ctx.t(key)` 取到的也是这同一份文案。
 

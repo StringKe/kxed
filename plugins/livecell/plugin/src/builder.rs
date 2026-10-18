@@ -36,7 +36,8 @@ impl LivecellPlugin {
         }
     }
 
-    /// 文案目录。build 期与 `livecell.i18n.*` 一起装入 runtime，`supported` 的每一项都要在目录里。
+    /// 不开 `sdui` 时的文案目录。build 期与 `livecell.i18n.*` 一起装入 runtime，`supported` 的每一项都要在目录里；
+    /// 开了 `sdui` 的应用用 `with_messages`，组件库内置文案才在目录里。
     pub fn with_catalog(mut self, catalog: Catalog) -> Self {
         self.catalog = Some(catalog);
         self
@@ -51,9 +52,9 @@ impl LivecellPlugin {
         messages: &kxed_livecell_sdui::i18n::Builtin,
     ) -> Result<Self, I18nError> {
         #[cfg(feature = "fly")]
-        let builtin = kxed_livecell_fly::i18n::catalog()?;
+        let builtin = kxed_livecell_fly::i18n::catalog_builder()?;
         #[cfg(not(feature = "fly"))]
-        let builtin = kxed_livecell_sdui::i18n::catalog()?;
+        let builtin = kxed_livecell_sdui::i18n::catalog_builder()?;
         let catalog = builtin.override_sources(&messages.sources())?.build();
         Ok(self.with_catalog(catalog))
     }

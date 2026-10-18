@@ -5,7 +5,7 @@
 use kxed_livecell_sdui::i18n::BuiltinMessage;
 use kxed_livecell_sdui::table::RecordError;
 use kxed_livecell_sdui::{
-    Catalog, ClosureCtx, LiveError, LiveErrorKind, Locale, RenderOperation, Validator, Viewer,
+    LiveError, LiveErrorKind, Locale, PageLanguage, RenderOperation, Validator, Viewer,
 };
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -67,14 +67,15 @@ impl ResourceError {
         Self::validate_localized(validator, data, viewer, &Locale::en())
     }
 
-    /// 已知请求语言时用它，例如 API handler 或导入任务：规则文案与字段名按 `locale` 从 SDUI 与应用的 `Builtin` 目录取。
+    /// 已知语言时用它：页面事件里传 `EventCtx`，API handler 或导入任务只知道请求语言时传 `Locale`；
+    /// 规则文案与字段名按 `Validator::run_localized` 的顺序取。
     pub fn validate_localized(
         validator: &Validator,
         data: &Value,
         viewer: &Viewer,
-        locale: &Locale,
+        page: &impl PageLanguage,
     ) -> Result<(), Self> {
-        let errors = validator.run_localized(data, viewer, RenderOperation::Event, locale);
+        let errors = validator.run_localized(data, viewer, RenderOperation::Event, page);
         Self::from_validation(errors).map_or(Ok(()), Err)
     }
 
@@ -152,18 +153,11 @@ impl ResourceError {
         self.key
     }
 
-    /// render 之外按 mount 记下的应用目录与 `locale` 取显示文案：目录文案应用条目优先，纯文本原样返回 `message`。
-    pub fn localized_message(&self, catalog: Option<&Catalog>, locale: &Locale) -> String {
+    /// 显示文案：目录文案按 `Builtin::text` 的顺序取，应用条目优先；纯文本原样返回 `message`。
+    /// `page` 在 render 里是 ctx，在 mount 与事件里是 `MountCtx` 或 `EventCtx`。
+    pub fn localized_message(&self, page: &impl PageLanguage) -> String {
         match self.key {
-            Some(message) => message.text_in(catalog, locale),
-            None => self.message.clone(),
-        }
-    }
-
-    /// render 里按 page locale 取显示文案，目录不覆盖的语言还会查 runtime 目录。
-    pub fn localized_message_in(&self, ctx: &ClosureCtx<'_>) -> String {
-        match self.key {
-            Some(message) => message.resolve(ctx),
+            Some(message) => message.text(page),
             None => self.message.clone(),
         }
     }

@@ -73,7 +73,7 @@ impl LivecellRuntime {
 
     /// runtime 自建提示在 `locale` 下的文案，查找顺序见 `NoticeCopy::resolve`；首屏与切换语言的响应都取这一份。
     pub fn notice_copy(&self, locale: &Locale) -> NoticeCopy {
-        NoticeCopy::resolve(self.catalog(), locale)
+        NoticeCopy::resolve(&crate::RenderCtx::new("", 0).with_locale(locale, self.catalog()))
     }
 
     pub fn negotiate_locale(&self, inputs: LocaleInputs<'_>) -> Locale {

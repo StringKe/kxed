@@ -1,10 +1,10 @@
 use super::{navigation, Factory, Shared, TopbarCtx};
 use kxed_livecell_sdui::elements::{HtmlDiv, ToHtml};
 use kxed_livecell_sdui::{
-    Breadcrumb, Catalog, ComponentBox, ComponentEvent, ComponentFuture, EventCtx, Html,
-    LiveComponent, LiveError, LiveResult, LiveResultExt, Locale, MountCtx, Navigation,
-    OfflineNotice, PanelLayout, QueryCtx, RenderCtx, ResolvedNavigation, ResultView, SchemaRender,
-    Script, Style, TopicMessage, Viewer, ViewerProfile, WarnWindow,
+    Breadcrumb, ComponentBox, ComponentEvent, ComponentFuture, EventCtx, Html, Language,
+    LiveComponent, LiveError, LiveResult, LiveResultExt, MountCtx, Navigation, OfflineNotice,
+    PanelLayout, QueryCtx, RenderCtx, ResolvedNavigation, ResultView, SchemaRender, Script, Style,
+    TopicMessage, Viewer, ViewerProfile, WarnWindow,
 };
 use serde_json::Value;
 use std::future::Future;
@@ -25,8 +25,8 @@ pub(super) struct PanelPage {
     tenant: Option<String>,
     entries: Navigation,
     navigation: ResolvedNavigation,
-    locale: Locale,
-    catalog: Option<Arc<Catalog>>,
+    /// 授权与查询入口没有 ctx，拒绝文案按 mount 存下的语言取。
+    language: Language,
     profile: ViewerProfile,
 }
 
@@ -41,15 +41,13 @@ impl PanelPage {
             tenant: None,
             entries: Navigation::new(),
             navigation: ResolvedNavigation::default(),
-            locale: Locale::en(),
-            catalog: None,
+            language: Language::default(),
             profile: ViewerProfile::default(),
         }
     }
 
     fn denied(&self) -> LiveError {
-        let catalog = self.catalog.as_deref();
-        LiveError::forbidden(crate::i18n::text(catalog, &self.locale, ACCESS_DENIED, &[]))
+        LiveError::forbidden(crate::i18n::text(&self.language, ACCESS_DENIED, &[]))
     }
 
     /// 只借字段：内层 `ComponentBox` 不是 `Sync`，借整个页面的 future 不能跨线程。
@@ -107,8 +105,7 @@ impl LiveComponent for PanelPage {
             Some(query) if !query.is_empty() => format!("{}?{query}", self.path),
             _ => self.path.clone(),
         };
-        self.locale = ctx.locale().clone();
-        self.catalog = ctx.catalog().cloned();
+        self.language = ctx.language();
         self.tenant = self
             .shared
             .tenant_parameter

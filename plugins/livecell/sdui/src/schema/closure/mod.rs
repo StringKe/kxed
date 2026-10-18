@@ -4,7 +4,7 @@ mod value;
 pub use value::{Closure, IntoClosure};
 
 use super::nested::{Collector, PathSink};
-use crate::{Locale, MessageArg, RenderCtx, RenderOperation, Text, Viewer};
+use crate::{Catalog, Locale, MessageArg, PageLanguage, RenderCtx, RenderOperation, Text, Viewer};
 use serde_json::Value;
 use std::collections::BTreeMap;
 
@@ -164,16 +164,6 @@ impl<'a> ClosureCtx<'a> {
         self.text.t_with(key, args)
     }
 
-    /// 某个组件库内置目录里的文案，查找顺序见 `Builtin::resolve`。
-    pub fn builtin(
-        &self,
-        builtin: &crate::i18n::Builtin,
-        key: &str,
-        args: &[(&str, MessageArg)],
-    ) -> String {
-        builtin.resolve(&self.text, key, args)
-    }
-
     /// `Text::msg` 先认 SDUI 内置 key，其余交给应用目录。
     pub fn text(&self, text: &Text) -> String {
         match text {
@@ -187,7 +177,7 @@ impl<'a> ClosureCtx<'a> {
     }
 
     pub(crate) fn sdui_with(&self, key: &str, args: &[(&str, MessageArg)]) -> String {
-        crate::i18n::builtin().resolve(&self.text, key, args)
+        crate::i18n::builtin().text_with(&self.text, key, args)
     }
 
     pub const fn name(&self) -> &'a str {
@@ -301,6 +291,16 @@ impl<'a> ClosureCtx<'a> {
             .get(field)?
             .first()
             .map(String::as_str)
+    }
+}
+
+impl PageLanguage for ClosureCtx<'_> {
+    fn locale(&self) -> &Locale {
+        self.text.locale()
+    }
+
+    fn catalog(&self) -> Option<&Catalog> {
+        self.text.catalog()
     }
 }
 

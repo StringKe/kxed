@@ -20,7 +20,8 @@ impl LivecellRuntime {
         if super::notification::is_notification_command(&message) {
             return self.handle_notification(message, state).await;
         }
-        let mut ctx = EventCtx::new(viewer);
+        let mut ctx =
+            EventCtx::new(viewer).with_locale(state.locale.clone(), self.inner.shared_catalog());
         let mut operations = Vec::with_capacity(message.updates.len() + message.calls.len());
         for update in &message.updates {
             operations.push(ComponentEvent {

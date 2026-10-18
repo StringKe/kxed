@@ -5,8 +5,8 @@
 use crate::actions::{Button, Link};
 use crate::schema::{Dehydrator, ElementKind, Schema, Validator};
 use crate::{
-    ComponentEvent, ComponentOperation, EventCtx, Html, HtmlDiv, Locale, RenderCtx,
-    RenderOperation, SchemaRender, ToHtml,
+    ComponentEvent, ComponentOperation, EventCtx, Html, HtmlDiv, RenderCtx, RenderOperation,
+    SchemaRender, ToHtml,
 };
 use kxed_livecell::store::FieldView;
 use serde_json::{Map, Value};
@@ -85,26 +85,16 @@ impl FormState {
         self.dirty
     }
 
-    /// 校验并产出提交面。校验失败时错误已经写进事件上下文，返回 `None`。
+    /// 校验并产出提交面。校验失败时错误已经写进事件上下文，返回 `None`；
+    /// 失败文案按事件上下文的 page locale 与应用目录取，与 render 同一查找顺序。
     pub fn submit(
         &self,
         validator: &Validator,
         dehydrator: &Dehydrator,
         ctx: &mut EventCtx<'_>,
     ) -> Option<Value> {
-        self.submit_localized(validator, dehydrator, ctx, &Locale::en())
-    }
-
-    /// 同 `submit`，校验失败文案按 mount 时协商出的 `locale` 取内置文案。
-    pub fn submit_localized(
-        &self,
-        validator: &Validator,
-        dehydrator: &Dehydrator,
-        ctx: &mut EventCtx<'_>,
-        locale: &Locale,
-    ) -> Option<Value> {
         let state = self.current(ctx.fields());
-        let errors = validator.run_localized(&state, ctx.viewer(), RenderOperation::Event, locale);
+        let errors = validator.run_localized(&state, ctx.viewer(), RenderOperation::Event, &*ctx);
         let valid = errors.is_empty();
         for (field, messages) in errors {
             let path = self

@@ -1,4 +1,5 @@
 use super::*;
+use crate::RenderCtx;
 
 /// 只装一种语言的目录：查不到的 key 没有英文可回退，必然计入 `missing_total`。
 fn assert_covers(locale: &str, source: &str, keys: &[String]) {
@@ -51,17 +52,18 @@ fn builtin_messages_follow_the_page_locale_and_fall_back_to_english() {
     let zh = Locale::parse("zh-CN").unwrap();
     let fr = Locale::parse("fr").unwrap();
     let page = RenderCtx::new("p", 0).with_locale(&zh, None);
-    assert_eq!(builtin().resolve(&page, "sdui-loading", &[]), "加载中");
+    assert_eq!(builtin().text(&page, "sdui-loading"), "加载中");
+    assert_eq!(builtin().text(&zh, "sdui-loading"), "加载中");
     let direct = RenderCtx::new("p", 0);
-    assert_eq!(builtin().resolve(&direct, "sdui-loading", &[]), "Loading");
+    assert_eq!(builtin().text(&direct, "sdui-loading"), "Loading");
     let french = Catalog::builder()
         .add_ftl("fr", "sdui-loading = Chargement")
         .unwrap()
         .build();
     let page = RenderCtx::new("p", 0).with_locale(&fr, Some(&french));
-    assert_eq!(builtin().resolve(&page, "sdui-loading", &[]), "Chargement");
-    assert_eq!(builtin().resolve(&page, "sdui-search", &[]), "Search");
-    let total = builtin().resolve(
+    assert_eq!(builtin().text(&page, "sdui-loading"), "Chargement");
+    assert_eq!(builtin().text(&page, "sdui-search"), "Search");
+    let total = builtin().text_with(
         &direct,
         "sdui-pagination-total",
         &[
@@ -81,15 +83,15 @@ fn application_keys_resolve_against_the_page_catalog_only() {
         .unwrap()
         .build();
     let page = RenderCtx::new("p", 0).with_locale(&en, Some(&app));
-    assert_eq!(builtin().resolve(&page, "greeting", &[]), "Hello");
-    assert_eq!(builtin().resolve(&page, "sdui-loading", &[]), "Loading");
+    assert_eq!(builtin().text(&page, "greeting"), "Hello");
+    assert_eq!(builtin().text(&page, "sdui-loading"), "Loading");
     assert!(app.missing_total().is_empty());
 }
 
 /// 与 `livecell-*` 同一查找顺序：应用为 en 写的 `sdui-*` 条目替换内置英文，中文页面与没写的项仍取内置文案。
 #[test]
 fn an_application_entry_overrides_the_built_in_text_in_its_own_locale() {
-    let app = catalog()
+    let app = catalog_builder()
         .unwrap()
         .override_sources(&[(
             "en",
@@ -100,10 +102,10 @@ fn an_application_entry_overrides_the_built_in_text_in_its_own_locale() {
     let en = Locale::en();
     let zh = Locale::parse("zh-CN").unwrap();
     let english = RenderCtx::new("p", 0).with_locale(&en, Some(&app));
-    assert_eq!(builtin().resolve(&english, "sdui-loading", &[]), "Fetching");
-    assert_eq!(builtin().resolve(&english, "sdui-search", &[]), "Search");
+    assert_eq!(builtin().text(&english, "sdui-loading"), "Fetching");
+    assert_eq!(builtin().text(&english, "sdui-search"), "Search");
     let chinese = RenderCtx::new("p", 0).with_locale(&zh, Some(&app));
-    assert_eq!(builtin().resolve(&chinese, "sdui-loading", &[]), "加载中");
+    assert_eq!(builtin().text(&chinese, "sdui-loading"), "加载中");
     let record = kxed_livecell::NotificationRecord {
         id: "n1".to_string(),
         level: "info".to_string(),
@@ -127,16 +129,17 @@ fn record_errors_with_a_builtin_message_render_in_the_page_locale() {
     let error = RecordError::forbidden("Loading")
         .with_builtin_message(BuiltinMessage::new(builtin(), "sdui-loading"));
     let page = crate::ClosureCtx::empty().localized(RenderCtx::new("p", 0).with_locale(&zh, None));
-    assert_eq!(error.localized_message_in(&page), "加载中");
+    assert_eq!(error.localized_message(&page), "加载中");
+    assert_eq!(error.localized_message(&zh), "加载中");
     assert_eq!(error.message(), "Loading");
     assert!(error.builtin_message().unwrap().is_defined_by(builtin()));
     let plain = RecordError::forbidden("No access to orders");
-    assert_eq!(plain.localized_message_in(&page), "No access to orders");
+    assert_eq!(plain.localized_message(&page), "No access to orders");
     assert_ne!(plain, error);
     let translated = RecordError::translated(BuiltinMessage::new(builtin(), "sdui-loading"));
     assert_eq!(translated.message(), "Loading");
     assert!(translated.is_retryable());
-    assert_eq!(translated.localized_message_in(&page), "加载中");
+    assert_eq!(translated.localized_message(&page), "加载中");
 }
 
 /// 应用的一份 FTL 同时编译进 `Builtin` 与 runtime 目录：render 之外、闭包标签与 `ctx.t` 取到同一条文案。
@@ -154,7 +157,7 @@ fn one_application_catalog_serves_render_closures_and_text_outside_render() {
         MESSAGES.message("order-missing").text(&Locale::en()),
         "Order not found"
     );
-    let runtime = catalog().unwrap().add_sources(APP).unwrap().build();
+    let runtime = catalog_builder().unwrap().add_sources(APP).unwrap().build();
     let page = RenderCtx::new("p", 0).with_locale(&zh, Some(&runtime));
     assert_eq!(page.t("order-missing"), "订单不存在");
     let ctx = crate::ClosureCtx::empty().localized(page);
@@ -164,7 +167,7 @@ fn one_application_catalog_serves_render_closures_and_text_outside_render() {
 
 #[test]
 fn the_seeded_builder_accepts_application_messages() {
-    let catalog = catalog()
+    let catalog = catalog_builder()
         .unwrap()
         .add_ftl("zh-CN", "app-title = 订单")
         .unwrap()
