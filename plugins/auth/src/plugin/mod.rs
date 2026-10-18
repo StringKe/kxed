@@ -139,9 +139,7 @@ impl Plugin for AuthPlugin {
                 actor_id,
             )
             .map_err(|error| error.to_string())?;
-            if name == config.default_guard {
-                sessions = sessions.with_connections(ctx.app_state());
-            }
+            sessions = sessions.with_connections(ctx.app_state());
             #[cfg(feature = "session")]
             if guard.sessions {
                 sessions = sessions.with_cookie_store(

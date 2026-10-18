@@ -120,7 +120,7 @@
   --kxed-focus-offset: 2px;
   --kxed-focus-offset-inset: -2px;
 
-  /* 层级：锚点浮层高于 Modal，Modal 里的下拉因此可见；会话过期提示压住一切。 */
+  /* 层级：锚点浮层高于 Modal 与 Drawer；Modal 面板不裁切，Drawer 整块面板滚动，里面的下拉不被正文区截断。会话过期提示压住一切。 */
   --kxed-z-sticky: 10;
   --kxed-z-sidebar: 100;
   --kxed-z-overlay: 1000;

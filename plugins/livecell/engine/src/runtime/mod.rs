@@ -53,7 +53,7 @@ pub use model::{MountError, MountedPage, RuntimeError};
 use page_cell::PageCell;
 use page_render::{render_page, HostLimits, Snapshot};
 pub use publish::{TopicMessage, MAX_TOPIC_MESSAGE_BYTES};
-pub use relay::{ClusterRelay, RelayFrame, RelayTarget};
+pub use relay::{ClusterRelay, RelayFrame, RelayTarget, SessionFuture, SessionRelay};
 pub use remount::Remounted;
 use routes::RouteRegistry;
 use session::SessionState;

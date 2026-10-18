@@ -83,6 +83,7 @@ let plugin = AuthPlugin::new()
 | 认证记录存储 | 每个 guard 各自的 AuthStore，SQL 下各用不同 namespace |
 | cookie session 绑定 | `kxed.auth.<guard>` |
 | Livecell 转发准入令牌桶 | `identity:<guard>:<subject>`，见 [LIVECELL.md](LIVECELL.md#82-跨节点透明代理与集群扇出) |
+| 连接 uid（`push`、`disconnect_user`、频道与 presence 成员、notify 的 `Recipient::user`） | `Identity::uid()` 即 `Uid::of(guard, subject)`，文本 `<guard>:<subject>`；框架自动登记的 channels 与 `Sse::from_topic` 连接、撤销断连和 notify 推送都用它 |
 | 应用自建的限流、配额、缓存与审计关联 | 至少 `(guard, subject)`，有租户时再加 tenant |
 
 只按 subject 分桶时，一个 guard 的用户可以耗尽另一个 guard 同名用户的配额，或读到对方的缓存结果。
@@ -274,7 +275,7 @@ HTTP 每次认证刷新活动时间；活动时间精确到秒，同一秒内的
 
 普通 WebSocket 上的 async `require_identity`、`grants` 与 `require_*` 每次调用都经 `record_activity` 复查并记录活动，只用 WebSocket 的客户端因此不会被闲置期限登出；服务端主动发起的检查同样延长闲置期限，不想延长时直接调用 `is_identity_valid`；只靠 `recv` 收发、不做这些检查的连接与业务协议在操作前自己调用 `is_identity_valid` 或 `record_activity`。这两个方法对带认证记录的身份复查记录，对没有认证记录的身份只在带到期时间且尚未到期时返回 `true`；Livecell 同样在每次复查时拒绝已到期的 JWT 身份；复查失败时先写一条 `unauthorized` 回执再关闭连接，浏览器据此走 `livecell:unauthorized` 而不是断线重连（见 [Livecell](LIVECELL.md)）。
 
-primary guard 上 `revoke(subject, RevokeScope::All)` 成功后，经 `ConnectionControlHandle` 断开全集群 uid 等于该 subject 的连接，close code 4001，只靠 `recv` 收发、不做检查的连接因此也随之关闭；应用 `bind` 的 uid 要取该 guard 的 subject。断开失败只写 warn，不回滚撤销。按会话、设备或 `Except` 撤销分不出是哪条连接，仍靠上述复查生效：`kxed::net::channels()` 的连接由框架每秒以 `Initiator::Server` 调用一次 `is_identity_valid`，失效时先退出全部 topic，再发 `{"type":"unauthorized"}` 后关闭，认证存储连续 3 次复查不可用才关闭且不发这一帧；运维命令进程里的 `revoke` 只撤销记录，不断开连接。
+任一 guard 上 `revoke(subject, RevokeScope::All)` 成功后，经 `ConnectionControlHandle` 断开全集群 uid 等于 `Uid::of(该 guard, subject)` 的连接，close code 4001，只靠 `recv` 收发、不做检查的连接因此也随之关闭，另一个 guard 的同名 subject 不受影响；应用自己 `bind` 的连接要写 `bind(identity.uid())`，撤销才找得到它。断开失败只写 warn，不回滚撤销。按会话、设备或 `Except` 撤销分不出是哪条连接，仍靠上述复查生效：`kxed::net::channels()` 的连接由框架每秒以 `Initiator::Server` 调用一次 `is_identity_valid`，失效时先退出全部 topic，再发 `{"type":"unauthorized"}` 后关闭，认证存储连续 3 次复查不可用才关闭且不发这一帧；运维命令进程里的 `revoke` 只撤销记录，不断开连接。
 
 cookie 本身的 SessionStore expiry 仍是独立上限。HTTP cookie 认证用本请求已加载的 cookie session 与认证记录的 cookie ID 核对绑定，不额外回读 SessionStore；`is_identity_valid` 与 `record_activity` 没有请求中的 cookie session，对 cookie 登录的身份回读 SessionStore，确认该 cookie 仍绑定这条认证记录。认证记录的 cookie ID 字段（`cookie_id`）存的是 session id 的 SHA-256 摘要 `SessionKey`，与 SessionStore 的存储键相同：HTTP 认证把请求 cookie 的 id 算成摘要后比较，长连接复查按摘要回读，读到认证存储也拼不出可用的 cookie。
 

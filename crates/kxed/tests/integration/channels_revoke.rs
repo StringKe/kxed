@@ -1,4 +1,4 @@
-//! 带身份的 channels 连接与 `Sse::from_topic` 流按 subject 登记：撤销全部凭据后不等任何检查就被关闭，
+//! 带身份的 channels 连接与 `Sse::from_topic` 流按 `Identity::uid` 登记：撤销全部凭据后不等任何检查就被关闭，
 //! 其他用户的连接不受影响；订阅多个频道的连接从信封的 `topic` 分辨 Event 来自哪一个。
 
 use futures_util::{SinkExt, StreamExt};
@@ -142,7 +142,7 @@ async fn revoking_every_credential_closes_the_channels_connection_with_4001() {
     running.shutdown().await.expect("shutdown");
 }
 
-/// 单登录下 channels 连接也按 subject 绑定：同一用户的新连接顶掉旧连接，旧连接收到 1008，遵守 close code 的客户端不会重连回来再顶掉新连接。
+/// 单登录下 channels 连接也按 uid 绑定：同一用户的新连接顶掉旧连接，旧连接收到 1008，遵守 close code 的客户端不会重连回来再顶掉新连接。
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn single_connection_closes_the_superseded_channels_connection_with_1008() {
     let config = crate::ephemeral::config()

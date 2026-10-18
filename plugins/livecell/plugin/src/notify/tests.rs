@@ -1,4 +1,10 @@
+use super::relay::effect_from_reply;
+#[cfg(feature = "sdui")]
+use super::relay::outbound_message;
+use super::remote::failure_from_reply;
 use super::*;
+#[cfg(feature = "sdui")]
+use kxed_livecell::NotificationRecord;
 use kxed_livecell::{LiveError, LiveErrorKind};
 
 const SECRET: &str = "postgres://user:hunter2@db.internal:5432";
@@ -111,9 +117,11 @@ async fn rendered_notification(plugin: crate::LivecellPlugin) -> String {
         .unwrap();
     let record = runtime
         .notify(&mounted.session, "success", "Saved")
+        .await
         .unwrap();
     match runtime
         .notification_action(&mounted.session, &mounted.page, &record.id, false)
+        .await
         .unwrap()
     {
         Effect::Morph { html, .. } => html,

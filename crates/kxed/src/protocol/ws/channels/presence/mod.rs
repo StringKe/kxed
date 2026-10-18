@@ -14,7 +14,7 @@ use crate::{App, AppCtx, AppErr};
 use bytes::Bytes;
 use futures_util::future::BoxFuture;
 use kxed_core::{ChannelCtx, Ws};
-use kxed_fabric::{ConnId, Uid};
+use kxed_fabric::ConnId;
 use kxed_presence::{PresenceDiff, PresenceRuntime, TopicPresenceListener, MAX_TOPIC_MEMBERS};
 use resync::{Resync, States};
 use std::future::Future;
@@ -68,7 +68,7 @@ pub(super) async fn subscribe(ws: &Ws, topic: &str) -> Result<(), AppErr> {
     joined
 }
 
-/// 带身份的连接按 subject 登记为成员，再把当前全量发给这条连接；匿名连接只旁观，不登记。
+/// 带身份的连接按 `Identity::uid` 登记为成员，再把当前全量发给这条连接；匿名连接只旁观，不登记。
 async fn subscribed(ws: &Ws, topic: &str) -> Result<(), AppErr> {
     let ctx: &AppCtx = ws.as_ref();
     let runtime = crate::context::operational_runtime(ctx)?;
@@ -79,10 +79,9 @@ async fn subscribed(ws: &Ws, topic: &str) -> Result<(), AppErr> {
         };
         let meta =
             serde_json::to_vec(&info).map_err(|_| AppErr::from(kxed_fabric::Reject::Encode))?;
-        let uid = Uid::from(identity.subject());
         runtime
             .presence
-            .track(topic, ConnId(conn.get()), uid, Bytes::from(meta))?;
+            .track(topic, ConnId(conn.get()), identity.uid(), Bytes::from(meta))?;
     }
     let state = runtime.presence.topic_presence(topic, MAX_TOPIC_MEMBERS)?;
     ws.send_text_wait(state_text(topic, &state)).await?;

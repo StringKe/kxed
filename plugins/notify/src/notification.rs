@@ -1,4 +1,5 @@
 use crate::NotifyError;
+use kxed_core::{GuardName, Identity, Uid};
 use serde_json::Value;
 
 /// 通知名的字节上限，同时是存储列宽。
@@ -34,9 +35,17 @@ pub struct Recipient {
 }
 
 impl Recipient {
-    /// 登录用户，`id` 与连接绑定的 uid、`Identity` 的 subject 是同一个字符串。
-    pub fn user(id: impl Into<String>) -> Self {
-        Self::of(USER, id)
+    /// 登录用户。`id` 是 `Identity::uid()` 的文本 `<guard>:<subject>`，与框架给它的连接登记的 uid 相同，
+    /// 不同 guard 的同名 subject 因此各有各的站内信与在线推送；收 `&ctx.require_identity().await?` 的 `Arc`。
+    pub fn user(identity: impl AsRef<Identity>) -> Self {
+        let identity = identity.as_ref();
+        Self::user_of(identity.guard(), identity.subject())
+    }
+
+    /// 按 guard 与 subject 指定登录用户，用于手里只有账户 id 的发送方，例如给订单的买家发通知。
+    pub fn user_of(guard: &GuardName, subject: &str) -> Self {
+        let uid = Uid::of(guard, subject);
+        Self::of(USER, String::from_utf8_lossy(&uid.0))
     }
 
     /// 用户之外的实体（团队、门店）。它们没有在线连接，只能收站内信。
@@ -149,6 +158,7 @@ pub(crate) fn encode_body(channel: &str, body: &Value) -> Result<String, NotifyE
 #[cfg(test)]
 mod tests {
     use super::{encode_body, validate_name, Channels, Recipient, MAX_BODY_BYTES};
+    use kxed_core::{GuardName, Identity};
     use serde_json::json;
 
     #[test]
@@ -161,8 +171,14 @@ mod tests {
 
     #[test]
     fn recipients_and_names_are_bounded() {
-        assert!(Recipient::user("42").is_user());
-        assert!(Recipient::user("42").validate().is_ok());
+        let guard = |name: &str| GuardName::new(name).unwrap();
+        let user = Recipient::user_of(&guard("user"), "42");
+        assert!(user.is_user());
+        assert!(user.validate().is_ok());
+        assert_eq!(user.id(), "user:42");
+        let identity = Identity::new(guard("staff"), "42", "bearer").unwrap();
+        assert_eq!(Recipient::user(&identity).id(), "staff:42");
+        assert_ne!(Recipient::user(&identity), user);
         let team = Recipient::of("team", "7");
         assert_eq!(
             (team.kind(), team.id(), team.is_user()),
@@ -170,8 +186,10 @@ mod tests {
         );
         assert!(Recipient::of("Team", "7").validate().is_err());
         assert!(Recipient::of("", "7").validate().is_err());
-        assert!(Recipient::user("").validate().is_err());
-        assert!(Recipient::user("x".repeat(256)).validate().is_err());
+        assert!(Recipient::of("user", "").validate().is_err());
+        assert!(Recipient::user_of(&guard("user"), &"x".repeat(251))
+            .validate()
+            .is_err());
 
         assert!(validate_name("invoice_paid").is_ok());
         assert!(validate_name("").is_err());

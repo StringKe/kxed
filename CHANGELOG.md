@@ -414,6 +414,8 @@
 - 消耗 `self` 的配置项统一写 `with_x`：`FlyDatabaseAccountPlugin::panels` 改名 `with_panels`，`MigrationLock::wait` 改名 `with_wait`；`AuthError::unavailable_by` 改名 `unavailable_detailed`，kxed-fabric 的 `is_within_node_limit` 改名 `is_under_node_limit`。见 [builder-and-error-names](docs/UPGRADING.md#builder-and-error-names)。
 - plugin 登记登录页只剩一种写法：在 `declare` 里发布 `LoginPageRegistration::new(guard, login)`，`AnonymousPaths::register_login_page`、`AuthConfig::check_login_page` 与 `DeclaredGuards` 删除；AuthPlugin 的 `check_config` 与启动封存用同一个判定核对应用与 plugin 的全部登录页，同一 guard 两个登录页与不是路径规则的登录页也在 `config check` 里报出；`Published`、`ProcessLocalProbe::with_published` 与 `PluginRegistry::published` 不再从 rustdoc 隐藏。见 [login-page-registration](docs/UPGRADING.md#login-page-registration)。
 - 登录后回原页按 guard 存取：`remember_intended` 与 `take_intended` 改为 `AuthSessions` 的方法并收 `account_routes`，`INTENDED_SESSION_KEY` 删除；写入与取出都经新增的 `return_path(raw, account_routes)`，登录页、退出等账户路由不再作回跳目标，`return_to` 为 `None` 时删掉上一次留下的值，一个 guard 存下的原地址不会被另一个 guard 的登录取走；Fly 的 `return_to` 校验改用同一个函数。见 [login-page-registration](docs/UPGRADING.md#login-page-registration)。
+- Livecell 会话通知只剩一个入口：`LivecellRuntime::notify` 与 `notification_action` 改为 `async`，N>1 下会话在别的进程时自己单跳转交给持有进程，`LivecellFanout` 删除，原同步的本进程版本改名 `notify_local` 与 `notification_action_local`；SDUI `Notification::push` 改为 `async`。见 [livecell-session-notify](docs/UPGRADING.md#livecell-session-notify)。
+- 登录用户的连接 uid 带 guard：新增 `Identity::uid()` 与 `Uid::of(guard, subject)`（文本 `<guard>:<subject>`），`kxed::net::channels()`、`Sse::from_topic` 与 presence 成员按它登记，`revoke(subject, RevokeScope::All)` 在每个 guard 上按它断开连接；notify 的 `Recipient::user` 改收 `impl AsRef<Identity>`（`&identity` 或 `&ctx.require_identity().await?`），新增 `Recipient::user_of(&guard, subject)`，收件人 id 改存 `<guard>:<subject>`。两个 guard 的同名 subject 不再收到对方的推送，也不会被对方的撤销断开；`App::channel` 的规则示例同时比较 guard。见 [connection-uid-guard](docs/UPGRADING.md#connection-uid-guard)。
 
 ### 新增
 
@@ -982,6 +984,7 @@
 - SDUI 表面与设计系统对齐：表格选中行显示 `--kxed-primary-light-color` 文字，悬停或键盘焦点在行内时仍保留选中色，未选中行在键盘焦点落在行内控件时取 hover 底色；侧栏与二级导航里没有地址的叶子条目按禁用态显示；Collapse 改为 md 圆角与 32px 标题行；Card、Widget、查询区、表单分组、折叠面板与 Fly 详情纸面的外框，以及页头、表单动作条、账户页的分隔线与 Tabs 底线改用 `--kxed-divider`；查询区去掉阴影。见 [SDUI 设计系统](docs/SDUI.md#颜色圆角阴影与焦点)。
 - Livecell 离开守卫：命令超时、断线或 fatal 失败不再清掉未保存标记，服务端没收到的改动离开时照样弹确认，直到同一路径的后续批次收到回执。动作批次超过 capability 的 `limits.operations` 或 `limits.request_bytes` 时在浏览器里整批拒绝并弹出提示，这类批次不再到达服务端、断开 WebSocket，输入留在页面上（首个批次之前按 128 条与 48 KiB 判断，`$kxed.send` 与 `request.call` 的载荷不在此列）；文案是 `data-livecell-limit-*` 一组，page root 按页面语言带上，触发元素的祖先可逐项覆盖，Fly 新建与编辑页只覆盖说明。成功回执后已送达的非 live 字段不再随同页每个动作重发。Tabs 的 ink 只在 morph 涉及的页签列表上重算，全程共用一个 ResizeObserver。见 [非 live 字段随表单提交](docs/LIVECELL.md#6-render-和-morph)。
 - SDUI 菜单项与菜单分组标题的内边距、带关闭键的 Alert 的高度与 Alert 图标的对齐原来在 `calc` 里用无单位的 `--kxed-line-height-sm` 与长度相减，整条声明在浏览器里失效：菜单项文字贴着 hover 底色左边缘，带关闭键的 Alert 比不带的高约 6px。现在改读新增的长度 token `--kxed-line-box-xs` 与 `--kxed-line-box-sm`，菜单分组标题按自己的 xs 字号取值；code-shape 拒绝在 `calc` 里把无单位 token 与长度相加减，见 [SDUI 的 CSS token 检查](docs/SDUI.md#css-token-检查)。
+- SDUI Modal 与 Drawer 里的下拉、建议列表、日期面板与锚点浮层原来会被面板的 `overflow: auto` 截断，只能在面板内滚动才看得全。现在 Modal 的滚动在视口大小的根上、面板不裁切，浮层能伸出面板完整显示；Drawer 整块面板滚动、标题栏与操作区吸在两端，下拉不再被正文区单独截断，随面板滚动可达，见 [SDUI 的层级](docs/SDUI.md#层级)。
 
 ### 仓库
 

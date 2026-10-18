@@ -16,7 +16,8 @@ impl App {
     ///     .channel("news", |_, _| async { Ok(true) })
     ///     .channel("orders.{id}", |ctx: ChannelCtx, params: ChannelParams| async move {
     ///         let id: i64 = params.get("id")?;
-    ///         Ok(ctx.require_identity().await?.subject() == id.to_string())
+    ///         let identity = ctx.require_identity().await?;
+    ///         Ok(identity.guard() == "user" && identity.subject() == id.to_string())
     ///     })
     ///     .ws("/ws", kxed::net::channels())
     /// # }

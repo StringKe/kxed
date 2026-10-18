@@ -168,7 +168,7 @@ fn operator_routes() -> Vec<(Method, String)> {
         (Method::POST, "/audit".to_owned()),
         (Method::GET, "/audit/probe".to_owned()),
         (Method::POST, "/compute".to_owned()),
-        (Method::POST, "/jobs/1001".to_owned()),
+        (Method::POST, "/jobs/user%3A1001".to_owned()),
         (Method::POST, "/tasks/sleep?ms=0".to_owned()),
         (Method::GET, format!("/tasks/{ID}")),
         (Method::DELETE, format!("/tasks/{ID}")),
@@ -178,7 +178,7 @@ fn operator_routes() -> Vec<(Method, String)> {
         (Method::GET, format!("/cron/{ID}/runs")),
         (Method::GET, "/rooms/alpha".to_owned()),
         (Method::POST, "/rooms/alpha/score".to_owned()),
-        (Method::POST, "/push/1001".to_owned()),
+        (Method::POST, "/push/user%3A1001".to_owned()),
         (Method::POST, "/broadcast/lobby".to_owned()),
     ]
 }
@@ -215,7 +215,9 @@ fn user_tokens_bind_only_their_subject_and_cannot_operate() {
         let operator = running.with_token(token::operator());
         let deadline = Instant::now() + EVENT_LIMIT;
         loop {
-            let pushed = operator.post_json("/push/1001", &message("hello")).await;
+            let pushed = operator
+                .post_json("/push/user%3A1001", &message("hello"))
+                .await;
             if pushed.status() == 200 {
                 break;
             }
@@ -227,10 +229,12 @@ fn user_tokens_bind_only_their_subject_and_cannot_operate() {
             );
             sleep(Duration::from_millis(50)).await;
         }
-        operator
-            .post_json("/push/1002", &message("hello"))
-            .await
-            .assert_status(404);
+        for other in ["/push/user%3A1002", "/push/1001"] {
+            operator
+                .post_json(other, &message("hello"))
+                .await
+                .assert_status(404);
+        }
         running.shutdown().await.unwrap();
     });
 }

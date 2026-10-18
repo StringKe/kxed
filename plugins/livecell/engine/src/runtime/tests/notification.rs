@@ -1,6 +1,7 @@
 use super::connection::connect_attached;
 use super::session::{message, Subscribed};
 use super::*;
+use crate::NotificationRecord;
 use serde_json::json;
 use std::time::{Duration, Instant};
 
@@ -14,13 +15,15 @@ async fn notification_actions_render_each_target_page_visibility() {
         .await
         .unwrap();
     let first_only = runtime
-        .notify(&first.session, "info", "first only")
+        .notify_local(&first.session, "info", "first only")
         .unwrap();
     let second = runtime
         .mount_in_session("/notifications", None, viewer.clone(), Some(&first.session))
         .await
         .unwrap();
-    let shared = runtime.notify(&first.session, "success", "shared").unwrap();
+    let shared = runtime
+        .notify_local(&first.session, "success", "shared")
+        .unwrap();
     let mut first_connection = connect_attached(
         &runtime,
         message(&first, ClientKind::Connect, "connect-first"),
@@ -89,7 +92,9 @@ async fn each_page_renders_notifications_in_its_own_locale() {
             &viewer,
         )
         .await;
-        runtime.notify(&mounted.session, "info", "saved").unwrap();
+        runtime
+            .notify_local(&mounted.session, "info", "saved")
+            .unwrap();
         let rendered = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
             loop {
                 let push = connection.receiver.recv().await.unwrap();
@@ -122,7 +127,7 @@ async fn a_panicking_notification_renderer_fails_one_call_without_poisoning_the_
         .unwrap();
 
     let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        runtime.notify(&mounted.session, "info", "boom")
+        runtime.notify_local(&mounted.session, "info", "boom")
     }));
     assert!(
         matches!(outcome, Ok(Err(RuntimeError::Component(_)))),
@@ -134,7 +139,7 @@ async fn a_panicking_notification_renderer_fails_one_call_without_poisoning_the_
         .await
         .expect("the runtime keeps mounting after a renderer panic");
     runtime
-        .notify(&mounted.session, "info", "fine")
+        .notify_local(&mounted.session, "info", "fine")
         .expect("the session keeps accepting notifications");
 }
 
@@ -170,7 +175,7 @@ async fn a_slow_notification_renderer_does_not_block_other_sessions() {
     .await;
     let notifying = {
         let (runtime, session) = (runtime.clone(), slow.session.clone());
-        tokio::task::spawn_blocking(move || runtime.notify(&session, "info", "slow"))
+        tokio::task::spawn_blocking(move || runtime.notify_local(&session, "info", "slow"))
     };
     tokio::task::spawn_blocking(move || entered_rx.recv().unwrap())
         .await
@@ -178,7 +183,7 @@ async fn a_slow_notification_renderer_does_not_block_other_sessions() {
 
     let other_notify = {
         let (runtime, session) = (runtime.clone(), other.session.clone());
-        tokio::task::spawn_blocking(move || runtime.notify(&session, "info", "fast"))
+        tokio::task::spawn_blocking(move || runtime.notify_local(&session, "info", "fast"))
     };
     let other_connect = {
         let (runtime, connect) = (
@@ -243,9 +248,89 @@ async fn synchronous_notify_and_broadcast_skip_an_expired_page() {
             .unwrap(),
         0
     );
-    runtime.notify(&mounted.session, "info", "expired").unwrap();
+    runtime
+        .notify_local(&mounted.session, "info", "expired")
+        .unwrap();
     assert!(matches!(
         connected.receiver.try_recv(),
         Err(tokio::sync::broadcast::error::TryRecvError::Empty)
     ));
+}
+
+/// 宿主的会话转交只认它不持有的 token：本进程的会话照常写进本地通知槽，其余交给转交结果。
+struct ForeignSessions {
+    local: String,
+}
+
+impl crate::SessionRelay for ForeignSessions {
+    fn notify(
+        &self,
+        session: &str,
+        _level: &str,
+        message: &str,
+    ) -> Option<crate::SessionFuture<NotificationRecord>> {
+        if session == self.local {
+            return None;
+        }
+        let record = NotificationRecord {
+            id: "relayed".to_string(),
+            level: "info".to_string(),
+            message: message.to_string(),
+            read: false,
+        };
+        Some(Box::pin(async move { Ok(record) }))
+    }
+
+    fn notification_action(
+        &self,
+        session: &str,
+        _page: &str,
+        _id: &str,
+        _close: bool,
+    ) -> Option<crate::SessionFuture<Effect>> {
+        (session != self.local).then(|| {
+            Box::pin(async { Err(RuntimeError::SessionNotFound) }) as crate::SessionFuture<Effect>
+        })
+    }
+}
+
+#[tokio::test]
+async fn notify_goes_through_the_installed_session_relay_only_for_sessions_held_elsewhere() {
+    let runtime = LivecellRuntime::default();
+    runtime.page("/notifications", || Subscribed).unwrap();
+    let viewer = Viewer::authenticated("alice");
+    let mounted = runtime
+        .mount("/notifications", None, viewer.clone())
+        .await
+        .unwrap();
+    runtime.set_cluster_relay(
+        crate::ClusterRelay::new(|_| {}).with_sessions(ForeignSessions {
+            local: mounted.session.clone(),
+        }),
+    );
+
+    let local = runtime
+        .notify(&mounted.session, "info", "here")
+        .await
+        .unwrap();
+    assert_ne!(local.id, "relayed");
+    let effect = runtime
+        .notification_action(&mounted.session, &mounted.page, &local.id, false)
+        .await
+        .unwrap();
+    assert!(matches!(effect, Effect::Morph { .. }), "{effect:?}");
+
+    let foreign = "f".repeat(32);
+    let relayed = runtime.notify(&foreign, "info", "there").await.unwrap();
+    assert_eq!(
+        (relayed.id.as_str(), relayed.message.as_str()),
+        ("relayed", "there")
+    );
+    let missing = runtime
+        .notification_action(&foreign, &mounted.page, "relayed", true)
+        .await;
+    assert!(
+        matches!(missing, Err(RuntimeError::SessionNotFound)),
+        "{missing:?}"
+    );
 }

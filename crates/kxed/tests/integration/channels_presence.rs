@@ -29,13 +29,9 @@ impl AuthSessionValidator for Active {
 }
 
 async fn track(mut socket: Ws) -> Result<(), AppErr> {
-    let subject = socket
-        .identity()
-        .expect("bearer identity")
-        .subject()
-        .to_owned();
-    socket.bind(subject.as_str())?;
-    socket.join_with(ROOM, &json!({ "name": subject }))?;
+    let identity = socket.identity().expect("bearer identity");
+    socket.bind(identity.uid())?;
+    socket.join_with(ROOM, &json!({ "name": identity.subject() }))?;
     socket.send_text("tracked")?;
     while socket.recv().await?.is_some() {}
     Ok(())
@@ -168,8 +164,9 @@ async fn next_json_except(socket: &mut Socket, own: &Value) -> Value {
     }
 }
 
-fn change(kind: &str, id: &str) -> Value {
-    let member = json!([{"id": id, "info": {"name": id}}]);
+/// 成员 id 是 `Identity::uid`，即默认 guard `user` 加 subject；元数据里的 name 是 subject。
+fn change(kind: &str, subject: &str) -> Value {
+    let member = json!([{"id": format!("user:{subject}"), "info": {"name": subject}}]);
     let (joins, leaves) = match kind {
         "joined" => (member, json!([])),
         _ => (json!([]), member),
@@ -214,15 +211,15 @@ async fn one_uid_on_two_connections_joins_once_and_leaves_once() {
     );
 
     let mut first = connect(&running, "/ws", Some("11")).await;
-    assert_eq!(join(&mut first).await, ["11"]);
+    assert_eq!(join(&mut first).await, ["user:11"]);
     assert_eq!(next_json(&mut observer).await, change("joined", "11"));
     let mut second = connect(&running, "/ws", Some("11")).await;
-    assert_eq!(join(&mut second).await, ["11"]);
+    assert_eq!(join(&mut second).await, ["user:11"]);
 
     first.close(None).await.expect("close");
     settle(&running, 2).await;
     let mut bob = connect(&running, "/ws", Some("12")).await;
-    assert_eq!(join(&mut bob).await, ["11", "12"]);
+    assert_eq!(join(&mut bob).await, ["user:11", "user:12"]);
     assert_eq!(
         next_json(&mut observer).await,
         change("joined", "12"),
@@ -258,7 +255,10 @@ async fn join_with_tracks_a_member_that_topic_presence_reads_back() {
         "a connection that joined the topic receives its own join"
     );
     assert_eq!(next_json(&mut observer).await, change("joined", "13"));
-    assert_eq!(get_text(&running, "/members").await, r#"13={"name":"13"}"#);
+    assert_eq!(
+        get_text(&running, "/members").await,
+        r#"user:13={"name":"13"}"#
+    );
 
     tracker.close(None).await.expect("close");
     assert_eq!(next_json(&mut observer).await, change("left", "13"));

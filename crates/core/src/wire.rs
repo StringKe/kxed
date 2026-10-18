@@ -6,6 +6,14 @@ use bytes::Bytes;
 #[derive(Clone, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub struct Uid(pub Bytes);
 
+impl Uid {
+    /// 认证用户的 uid `<guard>:<subject>`：框架自动登记、撤销断连与 notify 推送都用它，
+    /// 不同 guard 的同名 subject 因此是两个 uid。guard 名不含 `:`，拆分没有歧义。
+    pub fn of(guard: &crate::GuardName, subject: &str) -> Self {
+        Self::from(format!("{}:{subject}", guard.as_str()))
+    }
+}
+
 impl From<&str> for Uid {
     fn from(value: &str) -> Self {
         Self(Bytes::copy_from_slice(value.as_bytes()))

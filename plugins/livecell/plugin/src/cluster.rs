@@ -50,7 +50,6 @@ pub(crate) fn assemble(ctx: &PluginRun, inputs: ClusterInputs<'_>) -> PluginResu
         .forward_builds(mesh.accepts_public_connections())
         .map_err(|error| error.to_string())?;
     if !builds {
-        ctx.provide(notify::LivecellFanout::new(runtime.clone(), None))?;
         // 不接公开连接的进程不铸造 token，不建转发器是正确配置，不报这条错误。
         if mesh.accepts_public_connections() {
             fanout::spawn_cluster_guard(ctx, mesh.clone())?;
@@ -85,10 +84,6 @@ pub(crate) fn assemble(ctx: &PluginRun, inputs: ClusterInputs<'_>) -> PluginResu
     let forwarder: Arc<LivecellForward> = ctx.provide(forwarder)?;
     fanout::spawn_relay_ingress(ctx, forwarder.clone())?;
     ctx.provide(inbound)?;
-    ctx.provide(notify::LivecellFanout::new(
-        runtime.clone(),
-        Some(forwarder.clone()),
-    ))?;
     spawn_attach_reaper(
         ctx,
         forwarder.attachments(),
@@ -144,12 +139,14 @@ impl Activation {
             forwarder.epoch(),
             forwarder.sequencer(),
         );
-        self.runtime
-            .set_cluster_relay(relay.with_publish(crate::forward::publish_relay(
+        let relay = relay
+            .with_publish(crate::forward::publish_relay(
                 self.mesh.clone(),
                 forwarder.metrics(),
                 forwarder.epoch(),
-            )));
+            ))
+            .with_sessions(notify::ForwardedSessions::new(forwarder.clone()));
+        self.runtime.set_cluster_relay(relay);
         if self.recovery {
             self.runtime.set_recovery_enabled(true);
         }

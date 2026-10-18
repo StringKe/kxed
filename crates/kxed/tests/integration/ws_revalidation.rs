@@ -219,14 +219,10 @@ async fn a_paced_socket_skips_the_auth_store_until_its_interval_ends() {
     running.shutdown().await.expect("shutdown");
 }
 
-/// 按认证 subject 绑定 uid 后只回显、从不复查身份：撤销之后只有强制断开能关掉它。
+/// 按认证身份绑定 uid 后只回显、从不复查身份：撤销之后只有强制断开能关掉它。
 async fn unchecked(mut socket: Ws) -> Result<(), AppErr> {
-    let subject = socket
-        .identity()
-        .ok_or_else(AppErr::unauthorized)?
-        .subject()
-        .to_owned();
-    socket.bind(subject)?;
+    let uid = socket.identity().ok_or_else(AppErr::unauthorized)?.uid();
+    socket.bind(uid)?;
     while let Some(WsFrame::Text(text)) = socket.recv().await? {
         socket.send_text_wait(text).await?;
     }

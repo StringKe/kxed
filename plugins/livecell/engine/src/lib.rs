@@ -68,8 +68,8 @@ pub use runtime::{
     AuthorizeReason, ClusterRelay, ConnectOutcome, ConnectedPage, EffectDelivery, EncodedResponse,
     LivecellLimits, LivecellMetricsSnapshot, LivecellRuntime, MountError, MountedPage,
     NavigationAuthorizeRequest, NavigationAuthorizer, NavigationDecision, RelayFrame, RelayTarget,
-    Remounted, RuntimeError, SessionPush, TopicMessage, UploadCredentials, UploadReservation,
-    UploadTokenKey, MAX_TOPIC_MESSAGE_BYTES,
+    Remounted, RuntimeError, SessionFuture, SessionPush, SessionRelay, TopicMessage,
+    UploadCredentials, UploadReservation, UploadTokenKey, MAX_TOPIC_MESSAGE_BYTES,
 };
 pub use store::{
     FIELD_ADD, FIELD_APPEND, FIELD_DATE, FIELD_DUPLICATE, FIELD_LOAD_MORE, FIELD_NEXT, FIELD_PREV,

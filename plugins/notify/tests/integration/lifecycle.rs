@@ -10,7 +10,7 @@ use kxed_core::plugin::{
 };
 use kxed_core::testing::PluginHarness;
 use kxed_core::{ConfigLoader, ProcessTopology};
-use kxed_plugin_notify::{NotifyCapability, NotifyPlugin, NotifyRelay, NotifyStore, Recipient};
+use kxed_plugin_notify::{NotifyCapability, NotifyPlugin, NotifyRelay, NotifyStore};
 use kxed_plugin_seaorm::SeaOrmPlugin;
 use std::sync::{Arc, Mutex};
 use tokio::sync::Notify;
@@ -41,7 +41,7 @@ impl Dependent {
 
     async fn send(&self, store: &Arc<NotifyStore>, round: &str) -> PluginResult {
         store
-            .notify(&Recipient::user("dependent"), Paid::database(1))
+            .notify(&crate::support::user("dependent"), Paid::database(1))
             .await
             .map_err(|error| error.to_string())?;
         self.seen.lock().unwrap().push(round.to_owned());
@@ -86,7 +86,7 @@ fn seen() -> Seen {
 async fn stored(db: &TestDb) -> u64 {
     let mut running = serving(&db.url, &FakePush::new()).boot().await.unwrap();
     let store = running.require_state::<NotifyStore>().unwrap();
-    let inbox = store.notifications(&Recipient::user("dependent"));
+    let inbox = store.notifications(&crate::support::user("dependent"));
     let unread = inbox.unread_count().await.unwrap();
     running.shutdown().await.unwrap();
     unread
@@ -219,7 +219,7 @@ async fn drain_surrenders_the_round_in_flight_and_the_next_process_delivers_it()
     let mut running = serving(&db.url, &stuck).boot().await.unwrap();
     let store = running.require_state::<NotifyStore>().unwrap();
     let sent = store
-        .notify(&Recipient::user("7"), Paid::push(1))
+        .notify(&crate::support::user("7"), Paid::push(1))
         .await
         .unwrap();
     until_async("the relay to start delivering", async || {

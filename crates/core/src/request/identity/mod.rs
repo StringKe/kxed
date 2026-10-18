@@ -93,6 +93,11 @@ impl Identity {
         &self.subject
     }
 
+    /// 这个身份的连接 uid，见 [`crate::Uid::of`]：`bind`、`push` 与 `disconnect_user` 按它定位同一个人。
+    pub fn uid(&self) -> crate::Uid {
+        crate::Uid::of(&self.guard, &self.subject)
+    }
+
     pub(crate) fn subject_arc(&self) -> &Arc<str> {
         &self.subject
     }
@@ -280,5 +285,14 @@ mod tests {
                 ..
             })
         ));
+    }
+
+    #[test]
+    fn the_same_subject_under_two_guards_is_two_uids() {
+        let user = Identity::new(user(), "42", "bearer").unwrap();
+        let staff = Identity::new(GuardName::new("staff").unwrap(), "42", "bearer").unwrap();
+        assert_eq!(user.uid(), crate::Uid::from("user:42"));
+        assert_ne!(user.uid(), staff.uid());
+        assert_eq!(staff.uid(), crate::Uid::of(staff.guard(), "42"));
     }
 }

@@ -1,8 +1,9 @@
 use super::contact;
 use kxed::plugins::livecell::sdui::{
-    Action, ActionGroup, Builder, BuilderType, Checkbox, ClosureCtx, DeleteAction, EditAction,
-    FileUpload, Html, KeyValue, Link, Menu, MenuItem, Modal, RenderCtx, Repeater, Schema,
-    SchemaRender, Select, SelectOption, Slider, Step, TagsInput, TextInput, ViewAction, Wizard,
+    Action, ActionGroup, Autocomplete, AutocompleteOption, Builder, BuilderType, Checkbox,
+    ClosureCtx, DeleteAction, EditAction, FileUpload, Html, KeyValue, Link, Menu, MenuItem, Modal,
+    RenderCtx, Repeater, Schema, SchemaRender, Select, SelectOption, Slider, Step, TagsInput,
+    TextInput, ViewAction, Wizard,
 };
 use kxed::serde_json;
 
@@ -86,8 +87,11 @@ fn record_actions() -> ActionGroup {
     ActionGroup::make([
         ViewAction::make(),
         EditAction::make().modal(
-            Modal::make("Edit profile")
-                .schema(Schema::new().component(TextInput::make("reason").label("Reason").live())),
+            Modal::make("Edit profile").schema(
+                Schema::new()
+                    .component(TextInput::make("reason").label("Reason").live())
+                    .component(country_field()),
+            ),
         ),
         DeleteAction::make().modal(
             Modal::make("Delete profile")
@@ -96,6 +100,19 @@ fn record_actions() -> ActionGroup {
         ),
     ])
     .label("Record actions")
+}
+
+/// 放在 Modal 底部的建议浮层：四项比面板剩余高度长，又留在 800px 高的视口内。
+fn country_field() -> Autocomplete {
+    Autocomplete::make("country")
+        .label("Country")
+        .min_chars(0)
+        .limit(4)
+        .suggestions(
+            COUNTRIES
+                .iter()
+                .map(|(code, label)| AutocompleteOption::new(*code).label(*label)),
+        )
 }
 
 fn country_query(ctx: &ClosureCtx<'_>) -> String {

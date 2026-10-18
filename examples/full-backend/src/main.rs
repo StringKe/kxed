@@ -122,7 +122,7 @@ async fn emit_audit(
 
 #[utoipa::path(
     post, path = "/push/{uid}", tag = "events", request_body = ClientMessage,
-    params(("uid" = String, Path, description = "WebSocket uid bound from a JWT subject")),
+    params(("uid" = String, Path, description = "WebSocket uid `<guard>:<subject>` bound from a verified JWT")),
     responses(
         (status = 200, description = "Delivered to the uid's connection", body = String),
         (status = 404, description = "No connection is bound to the uid"),
@@ -166,10 +166,10 @@ async fn broadcast_to_topic(
     Ok("accepted\n")
 }
 
-/// uid 只取已验证 JWT 的 subject，客户端无法在帧里声称别人的 uid。
+/// uid 只取已验证 JWT 的 guard 与 subject，客户端无法在帧里声称别人的 uid。
 async fn websocket(mut socket: Ws) -> Result<(), AppErr> {
     let identity = socket.require_identity().await?;
-    socket.bind(identity.subject())?;
+    socket.bind(identity.uid())?;
     socket.join("lobby")?;
     socket.send_bytes(Bytes::from_static(b"bound to uid and joined lobby"))?;
 

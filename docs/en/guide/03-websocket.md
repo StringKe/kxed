@@ -83,7 +83,7 @@ async fn main() -> kxed::Result<()> {
 
 `#[event]` adds the serde derives itself, and `ChatPosted` needs no registration on `App`: declarations are recorded through inventory and validated together at startup, and two Events with the same name make startup fail. `bind` accepts `&str`, `String` or `kxed::net::Uid`.
 
-For the demo this page lets the client report its own `user` in the first frame, so any client can claim someone else's uid and receive the `push` meant for them. A real application takes the uid only from the authenticated identity: `socket.bind(socket.require_identity().await?.subject())?`; see the [authentication guide](13-auth.md) for signing in and the [security boundary of the full-backend example](../../../examples/full-backend/README.md#安全边界) for the complete approach.
+For the demo this page lets the client report its own `user` in the first frame, so any client can claim someone else's uid and receive the `push` meant for them. A real application takes the uid only from the authenticated identity: `socket.bind(socket.require_identity().await?.uid())?`, a uid that carries the guard so revoking the credentials can close the connection; see the [authentication guide](13-auth.md) for signing in and the [security boundary of the full-backend example](../../../examples/full-backend/README.md#安全边界) for the complete approach.
 
 ## Verification
 
@@ -130,7 +130,7 @@ Without `server.websocket.bind`, WebSocket upgrades on the HTTP port; once it is
 | `send_text(impl Into<Utf8Bytes>) -> Result<(), Reject>` | Non-blocking attempt; a full queue returns `Reject::Busy`; `String`, `&str` and Axum's `Utf8Bytes` can be passed directly without another UTF-8 check |
 | `send_bytes(Bytes) -> Result<(), Reject>` | Same as above for binary frames |
 | `send_text_wait(..).await -> Result<(), Reject>` | The only waiting send; waits up to 1 second and is cut short when the connection ends |
-| `bind(uid)` / `unbind()` | Registers the connection in Presence so that `push(uid, event)` can find it; `uid` can be `&str`, `String` or `Uid` |
+| `bind(uid)` / `unbind()` | Registers the connection in Presence so that `push(uid, event)` can find it; `uid` can be `&str`, `String` or `Uid`; for a signed-in user write `identity.uid()` |
 | `join(&str)` / `leave(&str)` | In-process topic membership, the delivery surface of `broadcast(topic, event)`; `join` adds the connection directly on the server side without checking channel rules |
 | `join_with(&str, &meta)` | Joins a topic and tracks the connection as a member under its bound uid with JSON metadata; presence subscribers of the topic receive joins and leaves, see [presence channel](#presence-channel) below |
 | `subscribe(&str).await?` | Joins the topic after checking the `App::channel` rules, see [Channels and the browser client](#channels-and-the-browser-client) below |
@@ -273,13 +273,15 @@ Topic broadcasts have no replay buffer and events sent while the client was disc
 - Close codes 4001 (credential no longer valid) and 1008 (policy disconnect) do not reconnect and go to `onClosed`.
 - A subscription that gets 503 is retried with the same backoff, counted per topic and reset once the subscription succeeds; other denials go to `onDenied`.
 
-A channels connection that carries a login identity is registered by the framework under the primary guard's subject as its uid, so you do not `bind` it yourself: `ctx.push(uid, ..)` reaches it, and revoking all of that user's credentials or calling `disconnect_user` closes it at once, with `onClosed` receiving 4001. A stream from `Sse::from_topic` is registered the same way and ends with a `kxed.unauthorized` frame when revoked.
+A channels connection that carries a login identity is registered by the framework under `identity.uid()` of its primary guard identity, so you do not `bind` it yourself. The uid reads `<guard>:<subject>`, so the same subject under two guards is two people: `ctx.push(identity.uid(), ..)` or `ctx.push(Uid::of(&guard, id), ..)` reaches it, and revoking all of that user's credentials on this guard or calling `disconnect_user` closes it at once, with `onClosed` receiving 4001.
+
+A stream from `Sse::from_topic` is registered the same way and ends with a `kxed.unauthorized` frame when revoked. When several guards serve channels, a channel rule compares `identity.guard()` as well as the subject, otherwise a user with the same subject under another guard can subscribe too.
 
 Browsers attach cookies to a WebSocket handshake automatically, so channels authenticated by cookie need protection against cross-site connections: register `SecurityPlugin` and keep the default of `security.cors.enforce_websocket_origin`, which rejects upgrade requests started by a cross-site page. Without `SecurityPlugin`, check `Origin` yourself in addition to the channel rules, or authenticate with the `Authorization` header.
 
 ## presence channel
 
-A topic whose first segment is `presence` is a presence channel, the counterpart of a Laravel presence channel: once a connection with a login identity subscribes, it is tracked as a member under its subject, subscribers get the list of online members, and they are notified when members join and leave. `App::presence_info` provides each member's `info`; without it `info` is `null`:
+A topic whose first segment is `presence` is a presence channel, the counterpart of a Laravel presence channel: once a connection with a login identity subscribes, it is tracked as a member under `identity.uid()`, subscribers get the list of online members, and they are notified when members join and leave. `App::presence_info` provides each member's `info`; without it `info` is `null`:
 
 <!-- not compiled: shows the wiring only; User and db are defined by the application -->
 ```rust,ignore
@@ -306,8 +308,8 @@ App::new()
 
 | Frame | When |
 | --- | --- |
-| `{"type":"presence_state","topic":"presence.room.42","members":[{"id":"alice","info":{"name":"Alice"}}],"truncated":false}` | Sent to this connection after every successful subscription; `here` receives `members` |
-| `{"type":"presence_diff","topic":"presence.room.42","joins":[{"id":"bob","info":{"name":"Bob"}}],"leaves":[]}` | A uid enters `joins` when its first connection anywhere in the cluster joins, and `leaves` when its last connection leaves or its process crashed and was removed from the cluster; the client applies `leaves` before `joins` and calls `leaving` or `joining` once per member |
+| `{"type":"presence_state","topic":"presence.room.42","members":[{"id":"user:alice","info":{"name":"Alice"}}],"truncated":false}` | Sent to this connection after every successful subscription; `here` receives `members` |
+| `{"type":"presence_diff","topic":"presence.room.42","joins":[{"id":"user:bob","info":{"name":"Bob"}}],"leaves":[]}` | `id` is the member's uid; a uid enters `joins` when its first connection anywhere in the cluster joins, and `leaves` when its last connection leaves or its process crashed and was removed from the cluster; the client applies `leaves` before `joins` and calls `leaving` or `joining` once per member |
 
 - All changes from one process departure, connection close or peer sync are merged into one `presence_diff` frame per topic, so a crashed process in a large room does not send thousands of frames to every subscriber.
 - A connection whose send queue is full and cannot take a diff, and any diff larger than 256KiB, gets one `presence_state` frame instead; the connection stays open, `here` receives the full list again, and no departed member is left behind. Your own `Ws` handler that joins a topic starting with `presence.` through `join` or `join_with` can also receive `presence_state` while subscribed, and should replace the whole member list when it does.
@@ -331,7 +333,7 @@ With several processes, member changes are usually visible within milliseconds; 
 
 `ctx.disconnect_user(uid, CloseReason::Unauthorized)?` closes every connection bound to `uid` across the cluster, and the client receives close code 4001; for bans and kicks write `CloseReason::PolicyViolation`, close code 1008. It returns the number of connections closed on this process. When some live process did not receive the notice it returns `Busy`; the connections on this process are already closed and retrying is idempotent. In an operations command process it returns `Closed`.
 
-After the auth plugin runs `revoke(subject, RevokeScope::All)` on the primary guard, it disconnects the connections whose uid equals that subject (close code 4001), so the uid a connection `bind`s should be that guard's subject. Revoking by session, by device or "all but the current one" cannot tell which connection is affected and takes effect through identity revalidation: a `channels()` connection revalidates once per second and, when the identity is no longer valid, leaves every topic, sends an `unauthorized` frame and closes, see [the auth contract](../../AUTH.md#撤销与活动).
+After the auth plugin runs `revoke(subject, RevokeScope::All)` on any guard, it disconnects the connections whose uid equals `Uid::of(that guard, subject)` (close code 4001) and leaves the same subject under another guard alone, so a connection you `bind` yourself uses `bind(identity.uid())`. Revoking by session, by device or "all but the current one" cannot tell which connection is affected and takes effect through identity revalidation: a `channels()` connection revalidates once per second and, when the identity is no longer valid, leaves every topic, sends an `unauthorized` frame and closes, see [the auth contract](../../AUTH.md#撤销与活动).
 
 ## Business TCP and UDP
 

@@ -24,6 +24,8 @@
   flex-direction: column;
   max-width: 100%;
   max-height: 100%;
+  overflow: auto;
+  overscroll-behavior: contain;
   background: var(--kxed-body);
   color: var(--kxed-text);
   box-shadow: var(--kxed-shadow-xl);
@@ -95,7 +97,12 @@
   translate: 0 100%;
 }
 
+/* 滚动在整块面板上，正文区不裁切里面的下拉；标题栏与操作区吸在面板两端。 */
 .kxed-drawer-header {
+  position: sticky;
+  top: 0;
+  z-index: var(--kxed-z-sticky);
+  background: var(--kxed-body);
   display: flex;
   align-items: center;
   gap: var(--kxed-space-2);
@@ -121,13 +128,16 @@
 }
 
 .kxed-drawer-body {
-  flex: 1;
-  overflow: auto;
+  flex: 1 0 auto;
   padding: var(--kxed-space-4) var(--kxed-space-5) var(--kxed-space-5);
 }
 
 /* 操作区与内容分隔，内容滚动时按钮始终在视口内。 */
 .kxed-drawer-footer {
+  position: sticky;
+  bottom: 0;
+  z-index: var(--kxed-z-sticky);
+  background: var(--kxed-body);
   display: flex;
   justify-content: flex-end;
   gap: var(--kxed-space-2);

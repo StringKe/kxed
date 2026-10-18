@@ -17,6 +17,11 @@ use std::time::Duration;
 use tempfile::TempDir;
 use tokio::sync::Semaphore;
 
+/// 默认 guard `user` 下的登录用户。
+pub fn user(subject: &str) -> Recipient {
+    Recipient::user_of(&kxed_core::GuardName::new("user").unwrap(), subject)
+}
+
 pub async fn until_async(what: &str, mut ready: impl AsyncFnMut() -> bool) {
     tokio::time::timeout(EVENT_LIMIT, async {
         while !ready().await {

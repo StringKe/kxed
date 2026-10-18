@@ -162,7 +162,7 @@ Alpine CSP 构建不求值字符串，只解析一个表达式子集。服务端
 | 控件尺寸 | `--kxed-control-height-compact/xs/sm/md/lg` 为 22/24/30/36/42px，`--kxed-button-px-*`、`--kxed-input-px-*`、`--kxed-icon-button-xs/sm/md`（18/22/28px）、`--kxed-pill-height-*`、`--kxed-check-size-*`、`--kxed-switch-width-sm/md/lg`（32/38/46px）、`--kxed-icon-size-*`、`--kxed-row-height-dense/default/comfortable`（32/40/48px） | 组件按 `data-kxed-size` 取档，对照表见 [SDUI 尺寸体系](SDUI.md#尺寸体系) |
 | 图形与媒体尺寸 | `--kxed-chevron-size` 7px，`--kxed-dot-size-sm/md/lg` 为 6/10/12px，`--kxed-checkmark-height` 10px，通知语义色条宽 `--kxed-notification-bar-width` 6px（Mantine Notification 同值），`--kxed-avatar-size-sm/md/lg` 为 26/38/56px，`--kxed-thumb-size-sm/md/lg` 为 44/72/96px，`--kxed-qr-size` 176px | CSS 画的折角、圆点与勾同一种图形全仓一个边长；头像按 `data-kxed-size` 取档，缩略图、结果图标与骨架图块取 thumb 三档 |
 | 滚动区域上限 | `--kxed-dropdown-max-height` 16rem，`--kxed-panel-max-height` 24rem，`--kxed-editor-min-height/max-height` 为 10rem/32rem | 下拉列表、Transfer 与 TreeSelect 面板取 dropdown；全局搜索、用户菜单与租户切换面板取 panel；代码、Markdown 与富文本编辑器共用 editor 两项 |
-| 层级 | `--kxed-z-sticky/sidebar/overlay/dropdown/notification/tooltip/expired` 为 10/100/1000/1100/1200/1300/2147483000 | 锚点浮层高于 Modal，Modal 里的下拉可见 |
+| 层级 | `--kxed-z-sticky/sidebar/overlay/dropdown/notification/tooltip/expired` 为 10/100/1000/1100/1200/1300/2147483000 | 锚点浮层高于 Modal 与 Drawer；Modal 面板不裁切，里面的下拉完整可见；Drawer 整块面板滚动，下拉不被正文区单独截断 |
 | 动效 | `--kxed-duration-fast/mid/slow` 为 0.1/0.2/0.3s，`--kxed-delay-busy` 0.3s，`--kxed-delay-hover-open/close` 0.1s；`--kxed-ease-out`、`-in`、`-in-out`、`-out-circ`、`-in-back`、`-out-quint`、`-out-back`；`--kxed-motion-scale-from` 0.96、`-scale-y-from` 0.8、`-shift` 0.5rem；`--kxed-loop-spin/pulse/stripes` 为 0.8/1.5/1s | Ant motion token；`prefers-reduced-motion: reduce` 下时长、缩放与位移归零，`loop-pulse` 与 `loop-stripes` 为 0，`loop-spin` 放慢到 1.6s，`delay-busy` 不变 |
 
 `motion.css` 紧跟 `tokens.css` 加载，持有全仓仅有的六个 `@keyframes`：`kxed-fade`、`kxed-zoom`、`kxed-slide`、`kxed-pulse`（0% 与 100% 不透明，50% 为 0.4）、`kxed-spin` 与 `kxed-stripes`（进度条斜纹平移，时长读 `--kxed-loop-stripes`）。循环指示直接写 `animation: kxed-spin var(--kxed-loop-spin) linear infinite`。有开合的元素用 `x-show` 加 Alpine 的 class 写法 `x-transition:enter="kxed-motion-zoom-enter"` 与 `x-transition:leave="kxed-motion-zoom-leave"`，CSP 构建支持这种写法。class 对如下：
@@ -983,7 +983,7 @@ session push channel 的容量是 `notification_channel_capacity` 条且 `max_se
 topic 消息转换为核心可消费的结果：
 
 - `morph`：`LivecellRuntime::realtime` 接收 `Html` 并更新指定 realtime region，同时交付该 HTML 登记的动态 assets；
-- notification：先以 `kxed_livecell::NotificationRecord`（`kxed_plugin_livecell` 与 `kxed::plugins::livecell` 再导出同一类型）写入 session mailbox，由可替换的 Rust `NotificationRenderer` 以 `&[NotificationRecord]` 生成 `Html`（`NotificationRenderer::new_localized` 的回调另外收到目标 page 的 `Language`，带着 mount 时协商出的 locale 与应用目录，`NotificationRenderer::new` 的回调不关心语言；默认 renderer 的条目根元素写 `data-livecell-click="$notifications.read"`，关闭键写 `data-livecell-click="$notifications.close"`，两者都带 `data-livecell-params='[{"id":"..."}]'`，不用 Alpine 表达式），`LivecellFanout::notify` 返回写入的 `NotificationRecord`；SDUI 的 `Notification` 是另一个类型，是构造富通知的 builder，再把 markup 和动态 assets 作为一次 `morph` delivery 投递；renderer 只在该 session 自己的通知锁内运行，同一 session 的通知按提交顺序投递，慢 renderer 不阻塞其他 session 的 connect、通知与推送；
+- notification：先以 `kxed_livecell::NotificationRecord`（`kxed_plugin_livecell` 与 `kxed::plugins::livecell` 再导出同一类型）写入 session mailbox，由可替换的 Rust `NotificationRenderer` 以 `&[NotificationRecord]` 生成 `Html`（`NotificationRenderer::new_localized` 的回调另外收到目标 page 的 `Language`，带着 mount 时协商出的 locale 与应用目录，`NotificationRenderer::new` 的回调不关心语言；默认 renderer 的条目根元素写 `data-livecell-click="$notifications.read"`，关闭键写 `data-livecell-click="$notifications.close"`，两者都带 `data-livecell-params='[{"id":"..."}]'`，不用 Alpine 表达式），`LivecellRuntime::notify` 返回写入的 `NotificationRecord`；SDUI 的 `Notification` 是另一个类型，是构造富通知的 builder，再把 markup 和动态 assets 作为一次 `morph` delivery 投递；renderer 只在该 session 自己的通知锁内运行，同一 session 的通知按提交顺序投递，慢 renderer 不阻塞其他 session 的 connect、通知与推送；
 - `event`：向 Alpine/browser 派发受限 client event。
 
 `LivecellRuntime::publish(topic, name, payload)` 发的是消息而不是渲染好的 HTML：每个订阅该 topic 的 page 在自己的页锁内、以 mount 时的 viewer 执行 `LiveComponent::info(&TopicMessage, &mut EventCtx)`，再按 `EventCtx` 的结论整页渲染（默认）、`patch` 局部更新或 `skip_render`，结果只经该 page 的 WebSocket 送达。`TopicMessage` 带 `topic`、`name` 与 JSON `payload`，`is(name)` 判断消息名，`decode::<T>()` 取回发布方的类型。
@@ -1006,7 +1006,11 @@ N>1 时 `publish` 在本机分发之后，经 relay tell 把消息本身发给�
 
 `#[on]` 订阅把业务 Event 变成页面刷新时，经 `ctx.livecell()?` 取 runtime 再 `publish`：默认订阅只在一个进程执行，集群扇出把消息带到其余节点。
 
-在 N>1 集群下，`push` 与 `broadcast` 经 Fabric relay tell 扇出到全部存活节点并在各节点本地内存遍历投递；`notify` 按 session token 的 pinned tag 单跳 `ask` 归属节点，不广播，session 判 Gone/Unsettled 时直接返回 `SessionNotFound`。owner 上的失败随回复带回错误种类，调用方得到与本地调用相同的 `RuntimeError` 变体（如 `ResourceLimit` 及其上限）；原始错误串只在 owner 侧日志中：跨节点的 `RemoteFailure::Component` 携带 kind、公开 message 与 field，`Internal` 与 `Unavailable` 不携带原文，`Serialization` 同样不携带原文。ask 超时或被中止时 owner 可能已经执行，调用方得到 `RuntimeError::OutcomeUnknown`（HTTP 409，不带 `Retry-After`），重发会产生重复通知；`notification_action` 已在 owner 提交而回复超过内联上限 `LC_INLINE_BYTES`（60 KiB）时，owner 不暂存，同样回 `OutcomeUnknown`；只有确知没有执行的失败（无路由、对端失联、繁忙、owner 已停止收发，以及 owner 回 Busy 或 Draining）返回可重试的 `Addressing`。
+在 N>1 集群下，`push` 与 `broadcast` 经 Fabric relay tell 扇出到全部存活节点并在各节点本地内存遍历投递；`notify` 与 `notification_action` 按 session token 的 pinned tag 单跳 `ask` 归属节点，不广播，session 判 Gone/Unsettled 时直接返回 `SessionNotFound`。
+
+会话通知只有一个入口 `ctx.livecell()?.notify(session, level, message).await`（SDUI 的 `Notification::push` 同样走它）：runtime 先问 plugin 在 forward 建好后经 `ClusterRelay::with_sessions` 注入的 `SessionRelay`，会话由本进程持有或 N=1 时就地写入，否则转交，handler 写法不随进程数变化；owner 执行转交来的操作用 `notify_local` 与 `notification_action_local`，不再转交。
+
+owner 上的失败随回复带回错误种类，调用方得到与本地调用相同的 `RuntimeError` 变体（如 `ResourceLimit` 及其上限）；原始错误串只在 owner 侧日志中：跨节点的 `RemoteFailure::Component` 携带 kind、公开 message 与 field，`Internal` 与 `Unavailable` 不携带原文，`Serialization` 同样不携带原文。ask 超时或被中止时 owner 可能已经执行，调用方得到 `RuntimeError::OutcomeUnknown`（HTTP 409，不带 `Retry-After`），重发会产生重复通知；`notification_action` 已在 owner 提交而回复超过内联上限 `LC_INLINE_BYTES`（60 KiB）时，owner 不暂存，同样回 `OutcomeUnknown`；只有确知没有执行的失败（无路由、对端失联、繁忙、owner 已停止收发，以及 owner 回 Busy 或 Draining）返回可重试的 `Addressing`。
 
 ## 11. kxed 通用接缝
 
@@ -1031,7 +1035,7 @@ Livecell 只在取 `AppCtx` 这一步与其他上下文不同，取到之后能�
 
 闭包拿到的 `AppCtx` 与后台任务用的一样：没有 request scope，`identity()` 为 `None`，当前用户以 `EventCtx::viewer()` 为准，需要时写进 Task 输入或 Event 字段。引入 `kxed::prelude::*` 后，页面动作可以 `submit` Task、`emit` Event、取 `ResidentRef` 调用 Resident、按 `Uid` push，也可以用 `state::<T>()`、`require_state::<T>()` 读 `App::provide` 与 `App::provide_with` 放入的业务 state，用 `config::<T>()` 读配置 section。
 
-耗时工作提交成 Task 后立即返回，不要在 `event` 里等 `TaskHandle::output`；完成后的回推用 `LivecellRuntime::realtime` 或 `LivecellFanout::notify`。N>1 时 Task 可能在任一进程执行，handler 读写的数据必须在共享存储里，`App::provide` 的进程内 state 只对本进程可见。
+耗时工作提交成 Task 后立即返回，不要在 `event` 里等 `TaskHandle::output`；完成后的回推用 `LivecellRuntime::realtime` 或 `LivecellRuntime::notify`。N>1 时 Task 可能在任一进程执行，handler 读写的数据必须在共享存储里，`App::provide` 的进程内 state 只对本进程可见。
 
 可运行的写法在 `examples/livecell-foundation`：自有组件 `PageB`（`src/pages/mod.rs`）的 `export` 事件写 `self.app.call(|app| async move { app.submit(ExportNotes).await }).await?`，失败经 `?` 转成 `LiveError`；Resource service 方法 `Notes::export`（`src/notes/export.rs`）返回 `Result<_, ResourceError>`，写 `Ok(self.app.call(..).await?)`。两处提交同一个 `ExportNotes` Task，Task 写回一条导出便签。
 

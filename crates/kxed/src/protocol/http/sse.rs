@@ -103,9 +103,9 @@ impl Sse<TopicStream> {
         let runtime = operational_runtime(ctx)?;
         let request = ctx.request_context().cloned();
         let (connection, frames) = create_connection(&runtime, ConnectionWire::WebSocket, request);
-        // 按 subject 登记后，`disconnect_user` 与撤销全部凭据能立刻结束这条流，不必等下一次事件的身份复查。
+        // 按 `Identity::uid` 登记后，`disconnect_user` 与撤销全部凭据能立刻结束这条流，不必等下一次事件的身份复查。
         if let Some(identity) = ctx.identity() {
-            connection.bind(identity.subject().into())?;
+            connection.bind(identity.uid())?;
         }
         connection.join(topic).map_err(|reject| match reject {
             Reject::Busy => AppErr::new(

@@ -83,7 +83,7 @@ async fn main() -> kxed::Result<()> {
 
 `#[event]` 自动补 serde derive，`ChatPosted` 不需要在 `App` 上注册：声明经 inventory 登记，启动时统一校验，两个 Event 重名会让启动失败。`bind` 接受 `&str`、`String` 或 `kxed::net::Uid`。
 
-本篇为了演示让客户端在第一帧自报 `user`，任何客户端都能借此冒领别人的 uid、收到发给他的 `push`。真实应用只从认证身份取 uid：`socket.bind(socket.require_identity().await?.subject())?`，认证写法见 [认证教程](13-auth.md)，完整做法见 [full-backend 示例的安全边界](../../examples/full-backend/README.md#安全边界)。
+本篇为了演示让客户端在第一帧自报 `user`，任何客户端都能借此冒领别人的 uid、收到发给他的 `push`。真实应用只从认证身份取 uid：`socket.bind(socket.require_identity().await?.uid())?`，uid 带 guard，撤销凭据时框架能按它断开连接，认证写法见 [认证教程](13-auth.md)，完整做法见 [full-backend 示例的安全边界](../../examples/full-backend/README.md#安全边界)。
 
 ## 验证
 
@@ -130,7 +130,7 @@ joined lobby
 | `send_text(impl Into<Utf8Bytes>) -> Result<(), Reject>` | 非阻塞试探，队列满返回 `Reject::Busy`；`String`、`&str` 与 Axum 的 `Utf8Bytes` 都可直接传入，不再重复 UTF-8 校验 |
 | `send_bytes(Bytes) -> Result<(), Reject>` | 同上，二进制帧 |
 | `send_text_wait(..).await -> Result<(), Reject>` | 唯一的等待型发送，等待窗口 1 秒并受连接终止收口 |
-| `bind(uid)` / `unbind()` | 把连接登记进 Presence，`push(uid, event)` 才找得到它；`uid` 可以是 `&str`、`String` 或 `Uid` |
+| `bind(uid)` / `unbind()` | 把连接登记进 Presence，`push(uid, event)` 才找得到它；`uid` 可以是 `&str`、`String` 或 `Uid`，登录用户写 `identity.uid()` |
 | `join(&str)` / `leave(&str)` | 进程内 topic 成员，`broadcast(topic, event)` 的投递面；`join` 是服务端直接加入，不经频道规则 |
 | `join_with(&str, &meta)` | 加入 topic 并以已绑定的 uid 和 JSON 元数据登记为成员，同 topic 的 presence 订阅者收到加入与离开，见下文 [presence channel](#presence-channel) |
 | `subscribe(&str).await?` | 按 `App::channel` 的规则判定后加入 topic，见下文 [频道与浏览器客户端](#频道与浏览器客户端) |
@@ -273,13 +273,15 @@ topic 广播没有回放缓冲，断线期间的事件已经丢失，所以 `res
 - close code 4001（凭据失效）与 1008（策略断开）不重连，交给 `onClosed`。
 - 订阅返回 503 时按同一退避重试这个订阅，每个 topic 各自计次，订阅成功后归零；其余拒绝交给 `onDenied`。
 
-带登录身份的 channels 连接由框架按 primary guard 的 subject 登记为 uid，不用自己 `bind`：`ctx.push(uid, ..)` 能送达它，撤销该用户的全部凭据或 `disconnect_user` 会立即关闭它，`onClosed` 收到 4001。`Sse::from_topic` 的流同样登记，被撤销时最后一帧是 `kxed.unauthorized`。
+带登录身份的 channels 连接由框架按 primary guard 身份的 `identity.uid()` 登记，不用自己 `bind`。uid 的文本是 `<guard>:<subject>`，两个 guard 的同名 subject 是两个人：`ctx.push(identity.uid(), ..)` 或 `ctx.push(Uid::of(&guard, id), ..)` 能送达它，撤销该用户在这个 guard 上的全部凭据或 `disconnect_user` 会立即关闭它，`onClosed` 收到 4001。
+
+`Sse::from_topic` 的流同样登记，被撤销时最后一帧是 `kxed.unauthorized`。多个 guard 都开了频道时，频道规则除了 subject 还要比较 `identity.guard()`，否则另一个 guard 的同名用户也能订阅。
 
 浏览器建立 WebSocket 时会自动带上 cookie，按 cookie 认证的频道要防跨站连接：注册 `SecurityPlugin` 并保持 `security.cors.enforce_websocket_origin` 的缺省值，跨站页面发起的升级请求会被拒绝。不注册 `SecurityPlugin` 时，在频道规则之外自己检查 `Origin`，或改用 `Authorization` 头认证。
 
 ## presence channel
 
-第一段是 `presence` 的 topic 是 presence channel，对应 Laravel 的 presence channel：带登录身份的连接订阅成功后按 subject 登记为成员，订阅者能拿到在线成员表，并在成员加入与离开时收到通知。成员的 `info` 由 `App::presence_info` 给出，没有登记时是 `null`：
+第一段是 `presence` 的 topic 是 presence channel，对应 Laravel 的 presence channel：带登录身份的连接订阅成功后按 `identity.uid()` 登记为成员，订阅者能拿到在线成员表，并在成员加入与离开时收到通知。成员的 `info` 由 `App::presence_info` 给出，没有登记时是 `null`：
 
 <!-- 不编译：只示意装配，User 与 db 由应用定义 -->
 ```rust,ignore
@@ -306,8 +308,8 @@ App::new()
 
 | 帧 | 时机 |
 | --- | --- |
-| `{"type":"presence_state","topic":"presence.room.42","members":[{"id":"alice","info":{"name":"Alice"}}],"truncated":false}` | 每次订阅成功后发给这条连接，`here` 收到 `members` |
-| `{"type":"presence_diff","topic":"presence.room.42","joins":[{"id":"bob","info":{"name":"Bob"}}],"leaves":[]}` | uid 在全集群的第一条连接加入时进 `joins`，最后一条连接离开、或它所在的进程崩溃后被移出集群时进 `leaves`；客户端先处理 `leaves` 再处理 `joins`，每个成员各调用一次 `leaving` 或 `joining` |
+| `{"type":"presence_state","topic":"presence.room.42","members":[{"id":"user:alice","info":{"name":"Alice"}}],"truncated":false}` | 每次订阅成功后发给这条连接，`here` 收到 `members` |
+| `{"type":"presence_diff","topic":"presence.room.42","joins":[{"id":"user:bob","info":{"name":"Bob"}}],"leaves":[]}` | `id` 是成员的 uid；uid 在全集群的第一条连接加入时进 `joins`，最后一条连接离开、或它所在的进程崩溃后被移出集群时进 `leaves`；客户端先处理 `leaves` 再处理 `joins`，每个成员各调用一次 `leaving` 或 `joining` |
 
 - 一次进程离开、连接关闭或对端同步的全部变化，在每个 topic 合成一帧 `presence_diff`，大房间里一个进程崩溃不会给每个订阅者发几千帧。
 - 发送队列满、收不下 diff 的连接，以及超过 256KiB 的大 diff，改发一帧 `presence_state` 纠正成员表，连接不断开，`here` 会再收到一次全量，不会留下已离开的成员。自己写的 `Ws` handler 用 `join` 或 `join_with` 加入 `presence.` 开头的 topic 时，订阅期间同样可能收到 `presence_state`，收到时整体替换成员表。
@@ -331,7 +333,7 @@ handler 里有两种读成员的写法：
 
 `ctx.disconnect_user(uid, CloseReason::Unauthorized)?` 关闭全集群绑定到 `uid` 的连接，客户端收到 close code 4001；封禁、踢下线写 `CloseReason::PolicyViolation`，close code 为 1008。返回值是本进程关闭的条数。有存活进程没收到通知时返回 `Busy`，本进程的连接已经关闭，重试是幂等的。运维命令进程里返回 `Closed`。
 
-认证 plugin 在 primary guard 上执行 `revoke(subject, RevokeScope::All)` 后，自动断开 uid 等于该 subject 的连接（close code 4001），所以连接 `bind` 的 uid 要取该 guard 的 subject。按会话、设备或「除当前外」撤销分不出是哪条连接，由身份复查生效：`channels()` 连接每秒复查一次，失效时退出全部 topic 并发 `unauthorized` 帧后关闭，见 [认证合同](../AUTH.md#撤销与活动)。
+认证 plugin 在任一 guard 上执行 `revoke(subject, RevokeScope::All)` 后，自动断开 uid 等于 `Uid::of(该 guard, subject)` 的连接（close code 4001），另一个 guard 的同名 subject 不受影响，所以自己 `bind` 的连接写 `bind(identity.uid())`。按会话、设备或「除当前外」撤销分不出是哪条连接，由身份复查生效：`channels()` 连接每秒复查一次，失效时退出全部 topic 并发 `unauthorized` 帧后关闭，见 [认证合同](../AUTH.md#撤销与活动)。
 
 ## 业务 TCP 与 UDP
 

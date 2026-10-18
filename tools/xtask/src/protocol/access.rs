@@ -8,7 +8,12 @@ use std::time::Duration;
 
 const REPORT: &[u8] = br#"{"text":"protocol-smoke-denied"}"#;
 
-const PROTECTED: [&str; 4] = ["/push/1001", "/broadcast/lobby", "/compute", "/jobs/1001"];
+const PROTECTED: [&str; 4] = [
+    "/push/user%3A1001",
+    "/broadcast/lobby",
+    "/compute",
+    "/jobs/user%3A1001",
+];
 
 pub fn check(options: &Options) -> Result<()> {
     for path in PROTECTED {

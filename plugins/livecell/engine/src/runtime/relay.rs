@@ -1,8 +1,33 @@
 use super::delivery::EffectDelivery;
-use super::{RuntimeInner, TopicMessage};
+use super::{RuntimeError, RuntimeInner, TopicMessage};
+use crate::{Effect, NotificationRecord};
+use std::future::Future;
+use std::pin::Pin;
 use std::sync::Arc;
 
 type PublishRelay = Arc<dyn Fn(&TopicMessage) + Send + Sync>;
+
+/// 宿主转交到持有进程的一次会话操作。
+pub type SessionFuture<T> = Pin<Box<dyn Future<Output = Result<T, RuntimeError>> + Send>>;
+
+/// 会话操作的跨进程转交：`notify` 与 `notification_action` 先问它，会话由本进程持有时它返回 `None`，
+/// runtime 就地执行；否则由宿主按 session token 单跳交给持有进程，或直接给出 `SessionNotFound`。
+pub trait SessionRelay: Send + Sync + 'static {
+    fn notify(
+        &self,
+        session: &str,
+        level: &str,
+        message: &str,
+    ) -> Option<SessionFuture<NotificationRecord>>;
+
+    fn notification_action(
+        &self,
+        session: &str,
+        page: &str,
+        id: &str,
+        close: bool,
+    ) -> Option<SessionFuture<Effect>>;
+}
 
 /// 服务端主动路径的集群扇出回调。engine 本地投递完成后把载荷交给宿主，
 /// 由宿主经 fabric 向其余 live 节点转发、接收侧再调本地投递；engine 不认识
@@ -11,6 +36,7 @@ type PublishRelay = Arc<dyn Fn(&TopicMessage) + Send + Sync>;
 pub struct ClusterRelay {
     deliveries: Arc<dyn Fn(RelayFrame) + Send + Sync>,
     publish: Option<PublishRelay>,
+    sessions: Option<Arc<dyn SessionRelay>>,
 }
 
 impl ClusterRelay {
@@ -18,7 +44,14 @@ impl ClusterRelay {
         Self {
             deliveries: Arc::new(relay),
             publish: None,
+            sessions: None,
         }
+    }
+
+    /// 会话通知的转交，见 [`SessionRelay`]。
+    pub fn with_sessions(mut self, relay: impl SessionRelay) -> Self {
+        self.sessions = Some(Arc::new(relay));
+        self
     }
 
     /// `publish` 的扇出：转发的是消息本身，接收节点按各自 page 的 viewer 调 `info` 再渲染。
@@ -69,6 +102,10 @@ impl RuntimeInner {
         if let Some(relay) = self.installed_relay() {
             relay.relay_publish(message);
         }
+    }
+
+    pub(super) fn session_relay(&self) -> Option<Arc<dyn SessionRelay>> {
+        self.installed_relay()?.sessions
     }
 
     fn installed_relay(&self) -> Option<ClusterRelay> {

@@ -20,7 +20,7 @@ kxed 还没有发布到 crates.io，依赖写成 git 依赖，写法见[仓库 R
 通知是一个实现 `Notification` 的类型：`NAME` 是落库与下发给客户端的稳定名字，`via` 返回这条通知发给某个收件人时走的通道，`to_database` 返回站内信正文。在线推送的正文缺省与站内信相同，要不同时覆写 `to_push`。
 
 ```rust
-use kxed_core::{AppCtx, AppErr};
+use kxed_core::{AppCtx, AppErr, GuardName};
 use kxed_plugin_notify::{AppCtxNotify, Channels, Notification, Recipient};
 use kxed_plugin_seaorm::sea_orm::{SqliteTransactionMode, TransactionOptions, TransactionTrait};
 use kxed_plugin_seaorm::AppCtxDatabase;
@@ -42,8 +42,8 @@ impl Notification for InvoicePaid {
     }
 }
 
-async fn pay(ctx: AppCtx, user_id: &str, invoice: u64) -> Result<(), AppErr> {
-    let to = Recipient::user(user_id);
+async fn pay(ctx: AppCtx, guard: &GuardName, user_id: &str, invoice: u64) -> Result<(), AppErr> {
+    let to = Recipient::user_of(guard, user_id);
     let immediate = TransactionOptions {
         sqlite_transaction_mode: Some(SqliteTransactionMode::Immediate),
         ..TransactionOptions::default()
@@ -62,12 +62,12 @@ async fn pay(ctx: AppCtx, user_id: &str, invoice: u64) -> Result<(), AppErr> {
 
 返回值 `Sent` 带通知 id（32 位十六进制的 UUIDv7）与这次实际走的通道。`via` 返回 `Channels::new()` 时不写任何东西，适合「收件人关闭了这类通知」的场景。
 
-`Recipient::user(id)` 是登录用户，`id` 与连接绑定的 uid、`Identity::subject()` 是同一个字符串。`Recipient::of("team", id)` 表示用户之外的实体，它们没有在线连接，只能收站内信：对它选 `push` 通道时 `notify` 返回 `InvalidRequest`。
+登录用户写 `Recipient::user(&identity)`，手里只有账户 id 时写 `Recipient::user_of(&guard, id)`。收件人的 id 是 `Uid::of(guard, subject)` 的文本 `<guard>:<subject>`，与框架给 channels 和 `Sse::from_topic` 连接登记的 uid、`Identity::uid()` 相同，所以两个 guard 的同名 subject 各有各的站内信，在线推送也只到所属 guard 的连接；自己 `bind` 的连接写 `bind(identity.uid())` 才收得到推送。guard 名与 `:` 占去 id 上限 `MAX_RECIPIENT_ID_BYTES`（255）的一部分，subject 再长就返回 `InvalidRequest`。`Recipient::of("team", id)` 表示用户之外的实体，它们没有在线连接，只能收站内信：对它选 `push` 通道时 `notify` 返回 `InvalidRequest`。
 
 `Recipient` 没有租户维度，收件人只由 kind 与 id 决定，同一个用户 id 在所有租户下是同一个收件人。多租户应用按下面两种情况处理：
 
-- 用户 id 不是全局唯一（不同租户里可能有同一个 id）时，`Identity::subject()` 本身要带上租户，例如 `acme:42`，`Recipient::user` 与在线连接的 uid 才不会跨租户。
-- 同一个用户属于多个租户、站内信要按租户分开时，站内信用带租户的收件人发送与读取，例如 `Recipient::of("member", format!("{tenant}:{user}"))`；在线推送另用 `Recipient::user(user)` 只选 `push` 通道发一次。
+- 用户 id 在同一个 guard 内也不是全局唯一（不同租户里可能有同一个 id）时，`Identity::subject()` 本身要带上租户，例如 `acme:42`，`Recipient::user` 与在线连接的 uid 才不会跨租户。
+- 同一个用户属于多个租户、站内信要按租户分开时，站内信用带租户的收件人发送与读取，例如 `Recipient::of("member", format!("{tenant}:{user}"))`；在线推送另用 `Recipient::user(&identity)` 只选 `push` 通道发一次。
 
 | 通道 | 写法 | 何时可见 | 保证 |
 | --- | --- | --- | --- |
@@ -88,12 +88,12 @@ async fn inbox(
     ctx: AppCtx,
     query: CursorQuery,
 ) -> Result<Collection<DatabaseNotification>, AppErr> {
-    let me = Recipient::user(ctx.require_identity().await?.subject());
+    let me = Recipient::user(&ctx.require_identity().await?);
     Ok(ctx.notifications(&me).unread().page(&query).await?)
 }
 
 async fn mark_read(ctx: AppCtx, id: String) -> Result<(), AppErr> {
-    let me = Recipient::user(ctx.require_identity().await?.subject());
+    let me = Recipient::user(&ctx.require_identity().await?);
     ctx.notifications(&me).mark_read(&id).await?;
     Ok(())
 }

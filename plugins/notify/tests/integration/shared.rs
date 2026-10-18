@@ -1,9 +1,9 @@
 //! 同一条主线在真实的 PostgreSQL、MySQL 或 TiDB 上：迁移往返、发送与分页、死信的重放与删除、两个 relay 分工。
 //! `KXED_TEST_NOTIFY_DATABASE_URL` 指向可丢弃的测试库，开头会回滚并重建通知的三张表。
 
-use crate::support::{manual, outbox_rows, serving, until_async, FakePush, Paid, Reply};
+use crate::support::{manual, outbox_rows, serving, until_async, user, FakePush, Paid, Reply};
 use kxed_core::{CursorQuery, Reject};
-use kxed_plugin_notify::{AppCtxNotify, NotifyRelay, NotifyStore, Recipient, MAX_REPLAY_ROWS};
+use kxed_plugin_notify::{AppCtxNotify, NotifyRelay, NotifyStore, MAX_REPLAY_ROWS};
 use kxed_plugin_seaorm::SeaOrmMigrations;
 use std::collections::HashSet;
 use std::time::{Duration, SystemTime};
@@ -28,7 +28,7 @@ async fn reset(url: &str) {
 async fn shared_database_contract() {
     let url = url();
     reset(&url).await;
-    let (alice, bob) = (Recipient::user("alice"), Recipient::user("bob"));
+    let (alice, bob) = (user("alice"), user("bob"));
 
     // 手动推进：站内信立即可读，推送的拒绝进死信，重放后送达。
     let push = FakePush::new();

@@ -111,7 +111,6 @@ pub use forward::{InboxFuture, LivecellForward, LivecellInbound};
 pub use live_error::live_error_of;
 pub use locale::RequestLanguage;
 pub use metrics::{idle_metrics, runtime_metrics};
-pub use notify::LivecellFanout;
 
 pub(crate) use assembly::{as_viewer, guard_viewer, identity_unavailable, page_guard};
 use assembly::{guard_mesh_topology, installed_mesh, validate_cross_limits, validate_endpoint};

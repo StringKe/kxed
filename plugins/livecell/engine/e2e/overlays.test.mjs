@@ -89,10 +89,13 @@ test('menu items and group headings keep the padding derived from their tokens',
     await panel.waitFor()
     const [space, dense, boxSm, boxXs] = await tokenLengths(page, ['--kxed-space-3', '--kxed-row-height-dense', '--kxed-line-box-sm', '--kxed-line-box-xs'])
     const paddings = (selector) =>
-      panel.locator(selector).first().evaluate((element) => {
-        const style = getComputedStyle(element)
-        return [style.paddingInlineStart, style.paddingBlockStart, style.paddingBlockEnd].map(parseFloat)
-      })
+      panel
+        .locator(selector)
+        .first()
+        .evaluate((element) => {
+          const style = getComputedStyle(element)
+          return [style.paddingInlineStart, style.paddingBlockStart, style.paddingBlockEnd].map(parseFloat)
+        })
     const near = (actual, expected, label) => assert.ok(Math.abs(actual - expected) < 0.5, `${label}: ${actual} vs ${expected}`)
     const [itemStart, itemTop, itemBottom] = await paddings('.kxed-menu-item')
     near(itemStart, space, 'menu item padding-inline-start')
@@ -102,6 +105,34 @@ test('menu items and group headings keep the padding derived from their tokens',
     near(headingStart, space, 'menu heading padding-inline-start')
     near(headingTop, (dense - boxXs) / 2, 'menu heading padding-block-start')
     near(headingBottom, (dense - boxXs) / 2, 'menu heading padding-block-end')
+  })
+})
+
+// 建议浮层比 Modal 面板的剩余高度长：面板裁切时下沿两角落在遮罩上，而不是浮层里。
+test('a suggestion popup at the bottom of a modal shows whole', async () => {
+  await within(await open(browser, '/', LIGHT), async (page) => {
+    await page.getByRole('button', { name: 'Record actions' }).click()
+    await page.getByRole('menuitem', { name: 'Edit' }).click()
+    const dialog = page.getByRole('dialog', { name: 'Edit profile' })
+    await dialog.waitFor()
+    const input = dialog.getByRole('combobox', { name: 'Country' })
+    await input.focus()
+    await input.press('ArrowDown')
+    const popup = dialog.locator('.kxed-picker-popup')
+    await popup.getByRole('option', { name: 'Germany' }).waitFor()
+    const seen = await popup.evaluate(async (element) => {
+      await Promise.all(element.getAnimations().map((animation) => animation.finished))
+      const box = element.getBoundingClientRect()
+      const panel = element.closest('.kxed-modal-panel').getBoundingClientRect()
+      const corners = [
+        [box.left + 2, box.top + 2],
+        [box.right - 2, box.top + 2],
+        [box.left + 2, box.bottom - 2],
+        [box.right - 2, box.bottom - 2],
+      ]
+      return { overflows: box.bottom > panel.bottom, inside: corners.every(([x, y]) => element.contains(document.elementFromPoint(x, y))) }
+    })
+    assert.deepEqual(seen, { overflows: true, inside: true }, 'the popup reaches past the panel edge and every corner is the popup itself')
   })
 })
 

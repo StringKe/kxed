@@ -2,7 +2,7 @@
 //! 在线推送经 outbox 由后台 relay 按租约投递，失败有退避、死信与运维命令。合同见 README。
 //!
 //! ```
-//! use kxed_core::{AppCtx, AppErr};
+//! use kxed_core::{AppCtx, AppCtxAccess, AppErr};
 //! use kxed_plugin_notify::{AppCtxNotify, Channels, Notification, Recipient};
 //! use serde_json::{json, Value};
 //!
@@ -23,7 +23,8 @@
 //! }
 //!
 //! async fn paid(ctx: AppCtx) -> Result<(), AppErr> {
-//!     ctx.notify(&Recipient::user("42"), InvoicePaid { invoice: 7 })
+//!     let me = ctx.require_identity().await?;
+//!     ctx.notify(&Recipient::user(&me), InvoicePaid { invoice: 7 })
 //!         .await?;
 //!     Ok(())
 //! }

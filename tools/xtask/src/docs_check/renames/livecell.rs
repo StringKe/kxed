@@ -164,4 +164,5 @@ pub(super) const RENAMES: &[(&str, &str, &str)] = &[
     ("kxed-livecell-fly/seaorm-postgres", "kxed-livecell-fly/storage-postgres", "fly-storage-features"),
     ("kxed-livecell-fly/seaorm-mysql", "kxed-livecell-fly/storage-mysql", "fly-storage-features"),
     ("kxed-livecell-fly/seaorm-sqlite", "kxed-livecell-fly/storage-sqlite", "fly-storage-features"),
+    ("LivecellFanout", "LivecellRuntime::notify", "livecell-session-notify"),
 ];

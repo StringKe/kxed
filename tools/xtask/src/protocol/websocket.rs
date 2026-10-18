@@ -5,8 +5,10 @@ use anyhow::{ensure, Context, Result};
 use serde_json::{json, Value};
 use std::time::Duration;
 
-/// 连接的 uid 就是 JWT subject；full-backend 用 bigint actor id，因此取十进制数字。
+/// full-backend 用 bigint actor id，因此 JWT subject 取十进制数字。
 pub const USER_SUBJECT: &str = "1001";
+/// 连接 uid 是 `<guard>:<subject>`，用户 JWT 落在缺省 guard `user`；这里是 URL 路径段写法。
+const USER_UID_SEGMENT: &str = "user%3A1001";
 
 pub fn check(options: &Options) -> Result<()> {
     let token = options.signer.user(USER_SUBJECT)?;
@@ -56,7 +58,7 @@ fn dispatch_task(options: &Options) -> Result<()> {
         let response = http::ok(
             options,
             "POST",
-            &format!("/jobs/{USER_SUBJECT}"),
+            &format!("/jobs/{USER_UID_SEGMENT}"),
             Some(br#"{"text":"protocol-smoke-report"}"#),
         )?;
         ensure!(response == b"queued\n", "unexpected Task response");
@@ -69,7 +71,7 @@ fn dispatch_delayed_job(options: &Options) -> Result<()> {
         let response = http::ok(
             options,
             "POST",
-            &format!("/jobs/{USER_SUBJECT}?delay_ms=50"),
+            &format!("/jobs/{USER_UID_SEGMENT}?delay_ms=50"),
             Some(br#"{"text":"protocol-smoke-delayed-report"}"#),
         )?;
         ensure!(response == b"queued\n", "unexpected delayed Task response");

@@ -26,9 +26,16 @@ url = "sqlite://billing.sqlite?mode=rwc"
 Create `src/inbox.rs` with four parts: the notification type, payment, the inbox and the WebSocket:
 
 ```rust
+use kxed::identity::GuardName;
+use kxed::net::Uid;
 use kxed::plugins::notify::{Channels, DatabaseNotification, Notification, Recipient};
 use kxed::prelude::*;
 use kxed::serde_json::{json, Value};
+
+/// 演示把用户 id 写在路径里，都按默认 guard `user` 的账户处理。
+fn guard() -> GuardName {
+    GuardName::new("user").expect("a valid guard name")
+}
 
 pub(crate) struct InvoicePaid {
     invoice: u64,
@@ -49,7 +56,7 @@ impl Notification for InvoicePaid {
 pub(crate) async fn pay(ctx: AppCtx, Path((user, invoice)): Path<(String, u64)>) -> Result<StatusCode, AppErr> {
     let transaction = ctx.db()?.begin_write().await?;
     // 把发票标成已付的业务写入用同一个 transaction。
-    ctx.notify(&Recipient::user(user), InvoicePaid { invoice }).within(&transaction).await?;
+    ctx.notify(&Recipient::user_of(&guard(), &user), InvoicePaid { invoice }).within(&transaction).await?;
     transaction.commit().await?;
     Ok(StatusCode::CREATED)
 }
@@ -68,17 +75,17 @@ impl From<DatabaseNotification> for NotificationView {
 }
 
 pub(crate) async fn index(ctx: AppCtx, Path(user): Path<String>, query: CursorQuery) -> Result<Collection<NotificationView>, AppErr> {
-    let page = ctx.notifications(&Recipient::user(user)).page(&query).await?;
+    let page = ctx.notifications(&Recipient::user_of(&guard(), &user)).page(&query).await?;
     Ok(page.map(NotificationView::from))
 }
 
 pub(crate) async fn unread(ctx: AppCtx, Path(user): Path<String>) -> Result<Json<Value>, AppErr> {
-    let unread = ctx.notifications(&Recipient::user(user)).unread_count().await?;
+    let unread = ctx.notifications(&Recipient::user_of(&guard(), &user)).unread_count().await?;
     Ok(Json(json!({ "unread": unread })))
 }
 
 pub(crate) async fn read_all(ctx: AppCtx, Path(user): Path<String>) -> Result<Json<Value>, AppErr> {
-    let marked = ctx.notifications(&Recipient::user(user)).mark_all_read().await?;
+    let marked = ctx.notifications(&Recipient::user_of(&guard(), &user)).mark_all_read().await?;
     Ok(Json(json!({ "marked": marked })))
 }
 
@@ -93,7 +100,7 @@ pub(crate) async fn socket(mut socket: Ws) -> Result<(), AppErr> {
         return Ok(());
     };
     let join: Join = first.json()?;
-    socket.bind(join.user.as_str())?;
+    socket.bind(Uid::of(&guard(), &join.user))?;
     while socket.recv().await?.is_some() {}
     Ok(())
 }
@@ -171,7 +178,7 @@ Expected output, newest notification first; bob does not see alice's notificatio
 | `php artisan make:notification InvoicePaid` | A type implementing `Notification`; `NAME` is the stable name |
 | `via()` returning `['database', 'broadcast']` | `via` returning `Channels::new().database().push()` |
 | `toArray()`, `toBroadcast()` | `to_database`; override `to_push` when the online push body differs |
-| `$user->notify(new InvoicePaid($invoice))` | `ctx.notify(&Recipient::user(id), InvoicePaid { .. }).await?` |
+| `$user->notify(new InvoicePaid($invoice))` | `ctx.notify(&Recipient::user(&identity), InvoicePaid { .. }).await?`; with only an account id, `Recipient::user_of(&guard, id)` |
 | `afterCommit()` | `.within(&transaction)`: commits or rolls back with the business transaction |
 | `$user->unreadNotifications`, `markAsRead()` | `ctx.notifications(&to).unread().page(&query)`, `mark_read(id)`, `mark_all_read()` |
 | `php artisan notifications:table` | `NotifyStore::migrations()` joined into the application `Migrator` |
@@ -187,7 +194,7 @@ Without `.within`, `ctx.notify(..).await?` opens and commits its own transaction
 
 Every operation on `ctx.notifications(&to)` carries the recipient condition, so alice's handle can neither read nor change bob's notifications. `page` pages newest first; its argument is `CursorQuery` (`?after=<cursor>&limit=20`) and it returns `{data, meta, links}`. `mark_read(id)` and `delete(id)` return `false` for ids that do not belong to the recipient.
 
-For the demo this page puts the user in the path, so anyone can read anyone's inbox. A real application takes the recipient only from the authenticated identity: `Recipient::user(ctx.require_identity().await?.subject())`; see [authentication](13-auth.md).
+For the demo this page puts the user in the path, so anyone can read anyone's inbox. A real application takes the recipient only from the authenticated identity: `Recipient::user(&ctx.require_identity().await?)`, and the WebSocket writes `socket.bind(socket.require_identity().await?.uid())?`; see [authentication](13-auth.md). Recipients and connections are both keyed by `<guard>:<subject>`, so the same subject under two guards never receives the other's notifications.
 
 ## The client
 

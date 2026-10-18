@@ -40,10 +40,10 @@ pub async fn channels_script() -> impl IntoResponse {
 }
 
 async fn serve(mut ws: Ws) -> Result<(), AppErr> {
-    // 按 subject 登记让撤销全部凭据与 `disconnect_user` 立即关掉连接；登记不上就不提供服务。
+    // 按 `Identity::uid` 登记让撤销全部凭据与 `disconnect_user` 立即关掉连接；登记不上就不提供服务。
     // 登出、按会话撤销与闲置到期分不出是哪条连接，靠下面每个间隔一次的复查发现。
     if let Some(identity) = ws.identity() {
-        ws.bind(identity.subject())?;
+        ws.bind(identity.uid())?;
     }
     let mut credential = Credential::of(AsRef::<AppCtx>::as_ref(&ws));
     let mut idle = idle_ticks();

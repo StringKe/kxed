@@ -24,18 +24,20 @@
   --kxed-overlay-size: 100%;
 }
 
-/* 对话框：按钮区靠右，主按钮在最右。 */
+/* 对话框：按钮区靠右，主按钮在最右。滚动在视口大小的根上，面板不裁切，里面的下拉与锚点浮层可以伸出面板。 */
 .kxed-modal {
   position: fixed;
   inset: 0;
   z-index: var(--kxed-z-overlay);
   display: grid;
-  place-items: center;
+  place-items: safe center;
+  overflow: auto;
+  overscroll-behavior: contain;
   padding: var(--kxed-space-4);
 }
 
 .kxed-modal-backdrop {
-  position: absolute;
+  position: fixed;
   inset: 0;
   background: var(--kxed-overlay);
 }
@@ -44,8 +46,7 @@
   position: relative;
   box-sizing: border-box;
   width: min(var(--kxed-overlay-size), 100%);
-  max-height: calc(100vh - 2 * var(--kxed-space-4));
-  overflow: auto;
+  overflow: visible;
   border-radius: var(--kxed-radius-md);
   padding: var(--kxed-space-5);
   background: var(--kxed-surface);

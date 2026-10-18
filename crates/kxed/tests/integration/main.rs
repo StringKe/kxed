@@ -12,6 +12,8 @@ mod app_slot;
 mod auth_outage;
 mod channels;
 #[cfg(feature = "auth")]
+mod channels_guards;
+#[cfg(feature = "auth")]
 mod channels_presence;
 #[cfg(feature = "auth")]
 mod channels_revalidate;

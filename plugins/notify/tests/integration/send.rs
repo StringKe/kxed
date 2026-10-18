@@ -1,6 +1,6 @@
 //! 发送：站内信与调用方的写入同一事务，在线推送在提交后由 relay 投递，一个通道失败不影响另一个。
 
-use crate::support::{outbox_rows, serving, sqlite, until_async, FakePush, Paid, Reply};
+use crate::support::{outbox_rows, serving, sqlite, until_async, user, FakePush, Paid, Reply};
 use kxed_core::plugin::AppState;
 use kxed_core::{AppCtx, AppErr, Reject};
 use kxed_plugin_notify::{
@@ -21,7 +21,7 @@ async fn a_notification_lands_in_the_inbox_and_reaches_the_online_user() {
     let push = FakePush::new();
     let mut running = serving(&db.url, &push).boot().await.unwrap();
     let ctx = running.app().clone();
-    let to = Recipient::user("42");
+    let to = user("42");
 
     let sent = ctx.notify(&to, Paid::both(7)).await.unwrap();
     assert_eq!(sent.id.len(), 32, "{}", sent.id);
@@ -34,7 +34,10 @@ async fn a_notification_lands_in_the_inbox_and_reaches_the_online_user() {
     })
     .await;
     let (uid, notice) = push.seen().remove(0);
-    assert_eq!(uid, "42");
+    assert_eq!(
+        uid, "user:42",
+        "the push goes to the uid the framework binds for user:42"
+    );
     assert_eq!(
         (notice.id, notice.name.as_str()),
         (sent.id, "invoice_paid"),
@@ -56,7 +59,7 @@ async fn a_rolled_back_transaction_sends_nothing_and_a_committed_one_delivers() 
     let mut running = serving(&db.url, &push).boot().await.unwrap();
     let ctx = running.app().clone();
     let connection = running.require_state::<DatabaseConnection>().unwrap();
-    let to = Recipient::user("42");
+    let to = user("42");
 
     let transaction = connection.begin().await.unwrap();
     ctx.notify(&to, Paid::both(1))
@@ -94,7 +97,7 @@ async fn a_failing_push_channel_leaves_the_inbox_intact() {
     let mut running = serving(&db.url, &push).boot().await.unwrap();
     let ctx = running.app().clone();
     let store = running.require_state::<NotifyStore>().unwrap();
-    let to = Recipient::user("42");
+    let to = user("42");
 
     let sent = ctx.notify(&to, Paid::both(9)).await.unwrap();
     until_async("the push to be dead-lettered", async || {
@@ -121,7 +124,7 @@ async fn the_channels_returned_by_via_decide_what_is_written() {
     push.always(Reply::Offline);
     let mut running = serving(&db.url, &push).boot().await.unwrap();
     let ctx = running.app().clone();
-    let to = Recipient::user("42");
+    let to = user("42");
 
     let muted = Paid {
         invoice: 1,
@@ -185,13 +188,15 @@ async fn invalid_notifications_are_rejected_before_anything_is_stored() {
     let db = sqlite();
     let mut running = serving(&db.url, &FakePush::new()).boot().await.unwrap();
     let ctx = running.app().clone();
-    let to = Recipient::user("42");
+    let to = user("42");
 
     let oversized = ctx.notify(&to, Huge).await.unwrap_err();
     assert!(oversized.to_string().contains("exceeds"), "{oversized}");
     let unnamed = ctx.notify(&to, Unnamed).await.unwrap_err();
     assert!(unnamed.to_string().contains("name"), "{unnamed}");
-    let nobody = ctx.notify(&Recipient::user(""), Paid::database(1)).await;
+    let nobody = ctx
+        .notify(&Recipient::of("user", ""), Paid::database(1))
+        .await;
     assert!(matches!(nobody, Err(NotifyError::InvalidRequest(_))));
     assert!(bodies(&ctx, &to).await.is_empty());
 
@@ -206,7 +211,7 @@ async fn invalid_notifications_are_rejected_before_anything_is_stored() {
 #[tokio::test]
 async fn a_context_without_the_plugin_reports_the_missing_state() {
     let ctx = AppCtx::new(AppState::default());
-    let to = Recipient::user("42");
+    let to = user("42");
     let sent = ctx.notify(&to, Paid::database(1)).await;
     assert_eq!(sent, Err(NotifyError::NotRegistered));
     let unread = ctx.notifications(&to).unread_count().await;

@@ -87,7 +87,7 @@ curl --fail \
   -H "authorization: Bearer $operator" \
   -H 'content-type: application/json' \
   -d '{"text":"monthly report"}' \
-  'http://127.0.0.1:8080/jobs/1001?delay_ms=500'
+  'http://127.0.0.1:8080/jobs/user%3A1001?delay_ms=500'
 curl --fail \
   -H "authorization: Bearer $operator" \
   -H 'content-type: application/json' \
@@ -106,10 +106,10 @@ accepted
 
 - `POST /audit` 发布 `AuditEvent`：本地订阅者把 `full_backend_audit_events_total` 加一，`ledger` 与 `archive` 两个 durable 订阅者按投递键各写一行 `full_backend_audit_deliveries`，`GET /audit/login` 返回两者的行数。它接受 `Idempotency-Key`，503 或 504 之后按原 key 重发不会重复投递。
 - `POST /compute` 去掉首尾空白后接受最多 1024 个 Unicode character，每个字符一个 Normal child，先完成一次 Map，再完成一次 MapReduce，按输入顺序拼回大写文本；响应头 `x-kxed-mapper-pids` 是实际参与执行的 OS PID 数。超过 1024 个字符在提交前返回 413，`tasks.map.per_root_in_flight = 32` 限制每张图同时运行的子任务。
-- `POST /jobs/{uid}` 不带 `delay_ms` 时立即提交（Now），带 `delay_ms`（1..=60000）时按相对时长提交（After），再加 `at=true` 时换算成绝对时刻提交（At）；`delay_ms` 越界返回 400，report 编码后超过 4096 字节返回 413。到点后 Task 把报表推给 uid `1001` 的 WebSocket 连接。
-- `POST /push/{uid}` 向一个 uid 推送，这个 uid 没有绑定 WebSocket 连接时返回 404；`POST /broadcast/{topic}` 向 topic 广播。
+- `POST /jobs/{uid}` 不带 `delay_ms` 时立即提交（Now），带 `delay_ms`（1..=60000）时按相对时长提交（After），再加 `at=true` 时换算成绝对时刻提交（At）；`delay_ms` 越界返回 400，report 编码后超过 4096 字节返回 413。到点后 Task 把报表推给 uid `user:1001` 的 WebSocket 连接。
+- `POST /push/{uid}` 向一个 uid 推送，路径里的 `:` 写成 `%3A`（`/push/user%3A1001`），这个 uid 没有绑定 WebSocket 连接时返回 404；`POST /broadcast/{topic}` 向 topic 广播。
 
-WebSocket endpoint 是 `ws://127.0.0.1:8080/ws`，握手必须带 `Authorization: Bearer <JWT>`。连接建立后 handler 把 JWT 的 `sub` bind 为 uid、加入 `lobby` 并回一帧 `bound to uid and joined lobby`；之后每一帧 `{"text":"..."}` broadcast 到所有已加入的连接。
+WebSocket endpoint 是 `ws://127.0.0.1:8080/ws`，握手必须带 `Authorization: Bearer <JWT>`。连接建立后 handler 把 `identity.uid()` bind 为 uid（`<guard>:<sub>`，用户 JWT 落在缺省 guard `user`，`sub = 1001` 时是 `user:1001`）、加入 `lobby` 并回一帧 `bound to uid and joined lobby`；之后每一帧 `{"text":"..."}` broadcast 到所有已加入的连接。
 
 Task 与 Cron 提交错误的状态码与重发规则见 [后台任务教程的提交与读取结果的错误](../../docs/guide/04-tasks.md#提交与读取结果的错误)：带 `Idempotency-Key` 的提交在 504 之后用原键重提，不带键的只能查询。`/tasks/sleep`、`/jobs/{uid}` 与 `/compute` 都接受这个请求头，格式见 [教程的幂等键请求头](../../docs/guide/02-http.md#幂等键请求头)。
 
@@ -138,7 +138,7 @@ HTTP handler 把 `Reject` 转成 `AppErr`，过载、关闭、无路由和 paylo
 | `/ws` | 握手 401 | bind 到自己的 `sub` | bind 到自己的 `sub` |
 | `/push/*`、`/broadcast/*`、`/jobs/*`、`/compute`、`/audit`、`/audit/*`、`/tasks/*`、`/cron/*`、`/rooms/*` | 401 | 403 | 允许 |
 
-WebSocket 的 uid 只来自 JWT subject，客户端无法在帧里声称别人的 uid。推送、广播和重型 Task 入口只接受 operator token，普通用户拿到自己的 token 也不能向其他 uid 推送或提交 Task 图。业务 TCP、UDP 没有 HTTP 认证层，`access::verified_subject` 用同一把部署密钥校验第一帧或数据报里的 JWT，验过才 `bind`。UDP 上的 JWT 只证明发包人持有 token，不证明来源地址归属，示例没有做 [`SECURITY.md`](../../SECURITY.md#连接与-udp) 所说的 nonce 质询应答，公网部署要先补上；它们的 uid 落在 `tcp:`、`udp:` 前缀下，与 WebSocket 的数字 uid 分开。TCP 连接不加入 `lobby`，收不到只面向 WebSocket 用户的 topic 广播。签名密钥是对称密钥，持有者能签发任意身份，只能由签发 token 的服务与本应用持有。示例不做按身份限流，公网部署仍需在入口或业务层限制 operator 调用频率。
+WebSocket 的 uid 只来自已验证 JWT 的 guard 与 subject，客户端无法在帧里声称别人的 uid。推送、广播和重型 Task 入口只接受 operator token，普通用户拿到自己的 token 也不能向其他 uid 推送或提交 Task 图。业务 TCP、UDP 没有 HTTP 认证层，`access::verified_subject` 用同一把部署密钥校验第一帧或数据报里的 JWT，验过才 `bind`。UDP 上的 JWT 只证明发包人持有 token，不证明来源地址归属，示例没有做 [`SECURITY.md`](../../SECURITY.md#连接与-udp) 所说的 nonce 质询应答，公网部署要先补上；它们的 uid 落在 `tcp:`、`udp:` 前缀下，与 WebSocket 的 `user:<sub>` uid 分开。TCP 连接不加入 `lobby`，收不到只面向 WebSocket 用户的 topic 广播。签名密钥是对称密钥，持有者能签发任意身份，只能由签发 token 的服务与本应用持有。示例不做按身份限流，公网部署仍需在入口或业务层限制 operator 调用频率。
 
 ## 分页列表、对象级授权与出站 HTTP
 

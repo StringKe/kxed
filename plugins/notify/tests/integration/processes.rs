@@ -6,7 +6,7 @@ use kxed_core::plugin::AppState;
 use kxed_core::push_spi::{InstalledUserPush, UserNotice, UserPush, UserPushFuture};
 use kxed_core::testing::PluginHarness;
 use kxed_core::Uid;
-use kxed_plugin_notify::{NotifyPlugin, NotifyStore, Recipient};
+use kxed_plugin_notify::{NotifyPlugin, NotifyStore};
 use std::collections::HashSet;
 use std::io::Write;
 use std::path::PathBuf;
@@ -100,7 +100,7 @@ async fn relays_survive_kill_and_stop() {
     let mut running = manual(&db.url, &FakePush::new()).await;
     let store = running.require_state::<NotifyStore>().unwrap();
     let mut children: Vec<Child> = (0..3).map(|_| spawn(&db.url, &log)).collect();
-    let to = Recipient::user("42");
+    let to = crate::support::user("42");
     let mut sent = HashSet::new();
     let started = Instant::now();
     let (mut killed, mut stopped, mut resumed) = (false, false, false);

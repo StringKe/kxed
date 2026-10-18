@@ -147,14 +147,16 @@ impl Notification {
         ctx.notify(self.level.clone(), self.message());
     }
 
-    /// 在事件之外投递到本进程持有的会话，例如 Task 完成后推给某个会话；会话不在本进程时回
-    /// `SessionNotFound`。跨进程投递把 `level_name()` 与 `message()` 交给 plugin 的 `LivecellFanout::notify`。
-    pub fn push(
+    /// 在事件之外投递到一个会话，例如 Task 完成后推给它；走 [`LivecellRuntime::notify`]，
+    /// N>1 下会话在别的进程时同样送达。
+    pub async fn push(
         &self,
         runtime: &LivecellRuntime,
         session: &str,
     ) -> Result<NotificationRecord, RuntimeError> {
-        runtime.notify(session, self.level.clone(), self.message())
+        runtime
+            .notify(session, self.level.clone(), self.message())
+            .await
     }
 
     fn push_html(&mut self, html: Html) {

@@ -4,7 +4,7 @@
 use crate::support::{manual, manual_with, serving, FakePush, Paid, Reply};
 use kxed_core::command::{command_registrations, Output, ParsedArgs};
 use kxed_core::{AppCtx, AppErr, Reject, StatusCode};
-use kxed_plugin_notify::{NotifyRelay, NotifyStore, Recipient};
+use kxed_plugin_notify::{NotifyRelay, NotifyStore};
 use serde_json::{json, Value};
 use std::time::{Duration, SystemTime};
 
@@ -39,7 +39,7 @@ async fn status_lists_dead_letters_in_pages_and_retry_requeues_them() {
     let ctx = running.app().clone();
     let store = running.require_state::<NotifyStore>().unwrap();
     let relay = running.require_state::<NotifyRelay>().unwrap();
-    let to = Recipient::user("42");
+    let to = crate::support::user("42");
 
     assert_eq!(
         status(&ctx).await,
@@ -66,7 +66,7 @@ async fn status_lists_dead_letters_in_pages_and_retry_requeues_them() {
     assert_eq!(rows[0]["notification"], json!(sent[0]));
     assert_eq!(
         (&rows[0]["channel"], &rows[0]["recipient"], &rows[0]["name"]),
-        (&json!("push"), &json!("user:42"), &json!("invoice_paid"))
+        (&json!("push"), &json!("user:user:42"), &json!("invoice_paid"))
     );
     assert_eq!(rows[0]["attempts"], json!(1));
     let next = first["next"].as_str().expect("a following page").to_owned();
@@ -114,7 +114,7 @@ async fn purge_deletes_dead_letters_by_id_or_all_and_expired_ones_are_pruned() {
     let ctx = running.app().clone();
     let store = running.require_state::<NotifyStore>().unwrap();
     let relay = running.require_state::<NotifyRelay>().unwrap();
-    let to = Recipient::user("42");
+    let to = crate::support::user("42");
     for invoice in 1..=4 {
         store.notify(&to, Paid::push(invoice)).await.unwrap();
     }

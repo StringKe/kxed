@@ -8,8 +8,13 @@ use std::io::{Read, Write};
 use std::net::{TcpStream, UdpSocket};
 use std::time::{Duration, Instant};
 
-pub fn push_uid(index: usize) -> String {
+fn push_subject(index: usize) -> String {
     (2001 + index).to_string()
+}
+
+/// full-backend 把 WebSocket 绑到 `<guard>:<subject>`，用户 JWT 落在缺省 guard `user`；返回的是 URL 路径段写法。
+pub fn push_uid(index: usize) -> String {
+    format!("user%3A{}", push_subject(index))
 }
 
 /// 每个存活进程上建一条 WebSocket，经另一个进程 push 到它的 uid：验证成员变化后 presence 路由重新可达。
@@ -32,7 +37,7 @@ pub fn websocket_push(
             *port,
             "127.0.0.1",
             "/ws",
-            Some(&signer.user(&uid)?),
+            Some(&signer.user(&push_subject(*index))?),
             Duration::from_secs(3),
         )
         .with_context(|| format!("node {index} WebSocket"))?;

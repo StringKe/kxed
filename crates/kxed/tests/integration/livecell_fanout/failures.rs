@@ -6,7 +6,7 @@ use super::support::{
 };
 use super::FanoutPage;
 use kxed::app::AppCtxAccess as _;
-use kxed::plugins::livecell::{LivecellFanout, LivecellLimits, LivecellPlugin, RuntimeError};
+use kxed::plugins::livecell::{LivecellLimits, LivecellPlugin, LivecellRuntime, RuntimeError};
 use serde_json::{json, Value};
 use std::time::Duration;
 
@@ -36,10 +36,12 @@ async fn foreign_notify_keeps_the_owner_error_kind() {
         .as_ref()
         .clone();
     wait_convergence(&peer, &app_fabric).await;
-    let fanout = running.state::<LivecellFanout>().expect("fanout handle");
+    let livecell = running
+        .state::<LivecellRuntime>()
+        .expect("livecell runtime");
 
     let foreign_session = format!("{}0123456789abcdef0123456789abcdef", peer_tag(&peer));
-    let error = fanout
+    let error = livecell
         .notify(&foreign_session, "success", "overflow")
         .await
         .expect_err("owner rejects the oversized notification");

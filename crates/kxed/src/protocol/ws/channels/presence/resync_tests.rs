@@ -3,6 +3,7 @@ use super::*;
 use crate::connection::{ConnectionTermination, ConnectionWire, TopicSink};
 use crate::outbound::{ClientFrameReceiver, ClientFrameSender};
 use axum::extract::ws::Utf8Bytes;
+use kxed_fabric::Uid;
 use kxed_presence::{PresenceMember, TopicPresence};
 
 const ROOM: &str = "presence.room";

@@ -26,9 +26,16 @@ url = "sqlite://billing.sqlite?mode=rwc"
 新建 `src/inbox.rs`，写通知类型、付款、站内信与 WebSocket 四部分：
 
 ```rust
+use kxed::identity::GuardName;
+use kxed::net::Uid;
 use kxed::plugins::notify::{Channels, DatabaseNotification, Notification, Recipient};
 use kxed::prelude::*;
 use kxed::serde_json::{json, Value};
+
+/// 演示把用户 id 写在路径里，都按默认 guard `user` 的账户处理。
+fn guard() -> GuardName {
+    GuardName::new("user").expect("a valid guard name")
+}
 
 pub(crate) struct InvoicePaid {
     invoice: u64,
@@ -49,7 +56,7 @@ impl Notification for InvoicePaid {
 pub(crate) async fn pay(ctx: AppCtx, Path((user, invoice)): Path<(String, u64)>) -> Result<StatusCode, AppErr> {
     let transaction = ctx.db()?.begin_write().await?;
     // 把发票标成已付的业务写入用同一个 transaction。
-    ctx.notify(&Recipient::user(user), InvoicePaid { invoice }).within(&transaction).await?;
+    ctx.notify(&Recipient::user_of(&guard(), &user), InvoicePaid { invoice }).within(&transaction).await?;
     transaction.commit().await?;
     Ok(StatusCode::CREATED)
 }
@@ -68,17 +75,17 @@ impl From<DatabaseNotification> for NotificationView {
 }
 
 pub(crate) async fn index(ctx: AppCtx, Path(user): Path<String>, query: CursorQuery) -> Result<Collection<NotificationView>, AppErr> {
-    let page = ctx.notifications(&Recipient::user(user)).page(&query).await?;
+    let page = ctx.notifications(&Recipient::user_of(&guard(), &user)).page(&query).await?;
     Ok(page.map(NotificationView::from))
 }
 
 pub(crate) async fn unread(ctx: AppCtx, Path(user): Path<String>) -> Result<Json<Value>, AppErr> {
-    let unread = ctx.notifications(&Recipient::user(user)).unread_count().await?;
+    let unread = ctx.notifications(&Recipient::user_of(&guard(), &user)).unread_count().await?;
     Ok(Json(json!({ "unread": unread })))
 }
 
 pub(crate) async fn read_all(ctx: AppCtx, Path(user): Path<String>) -> Result<Json<Value>, AppErr> {
-    let marked = ctx.notifications(&Recipient::user(user)).mark_all_read().await?;
+    let marked = ctx.notifications(&Recipient::user_of(&guard(), &user)).mark_all_read().await?;
     Ok(Json(json!({ "marked": marked })))
 }
 
@@ -93,7 +100,7 @@ pub(crate) async fn socket(mut socket: Ws) -> Result<(), AppErr> {
         return Ok(());
     };
     let join: Join = first.json()?;
-    socket.bind(join.user.as_str())?;
+    socket.bind(Uid::of(&guard(), &join.user))?;
     while socket.recv().await?.is_some() {}
     Ok(())
 }
@@ -171,7 +178,7 @@ curl --fail --silent http://127.0.0.1:8080/users/bob/notifications/unread; echo
 | `php artisan make:notification InvoicePaid` | 实现 `Notification` 的类型，`NAME` 是稳定名字 |
 | `via()` 返回 `['database', 'broadcast']` | `via` 返回 `Channels::new().database().push()` |
 | `toArray()`、`toBroadcast()` | `to_database`，在线推送正文不同时覆写 `to_push` |
-| `$user->notify(new InvoicePaid($invoice))` | `ctx.notify(&Recipient::user(id), InvoicePaid { .. }).await?` |
+| `$user->notify(new InvoicePaid($invoice))` | `ctx.notify(&Recipient::user(&identity), InvoicePaid { .. }).await?`，只有账户 id 时用 `Recipient::user_of(&guard, id)` |
 | `afterCommit()` | `.within(&transaction)`：随业务事务提交或回滚 |
 | `$user->unreadNotifications`、`markAsRead()` | `ctx.notifications(&to).unread().page(&query)`、`mark_read(id)`、`mark_all_read()` |
 | `php artisan notifications:table` | `NotifyStore::migrations()` 并进应用的 `Migrator` |
@@ -187,7 +194,7 @@ curl --fail --silent http://127.0.0.1:8080/users/bob/notifications/unread; echo
 
 `ctx.notifications(&to)` 的每个操作都带收件人条件，alice 的句柄读不到、也改不了 bob 的通知。`page` 按新的在前分页，参数是 `CursorQuery`（`?after=<游标>&limit=20`），返回 `{data, meta, links}`；`mark_read(id)` 与 `delete(id)` 对不属于这个收件人的 id 返回 `false`。
 
-本篇为了演示把用户写在路径里，任何人都能读别人的站内信。真实应用只从认证身份取收件人：`Recipient::user(ctx.require_identity().await?.subject())`，写法见 [认证](13-auth.md)。
+本篇为了演示把用户写在路径里，任何人都能读别人的站内信。真实应用只从认证身份取收件人：`Recipient::user(&ctx.require_identity().await?)`，WebSocket 写 `socket.bind(socket.require_identity().await?.uid())?`，写法见 [认证](13-auth.md)。收件人与连接都按 `<guard>:<subject>` 区分，两个 guard 的同名 subject 互相收不到。
 
 ## 客户端
 

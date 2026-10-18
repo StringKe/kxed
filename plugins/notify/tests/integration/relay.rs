@@ -12,7 +12,7 @@ use kxed_plugin_seaorm::sea_orm::{ConnectionTrait, DatabaseConnection};
 use std::collections::HashSet;
 
 fn user() -> Recipient {
-    Recipient::user("42")
+    crate::support::user("42")
 }
 
 #[tokio::test]

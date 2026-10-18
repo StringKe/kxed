@@ -8,7 +8,7 @@ mod support;
 
 use kxed::app::AppCtxAccess as _;
 use kxed::plugins::livecell::{
-    ComponentEvent, EventCtx, Html, LiveComponent, LiveResult, LivecellFanout, LivecellPlugin,
+    ComponentEvent, EventCtx, Html, LiveComponent, LiveResult, LivecellPlugin, LivecellRuntime,
     MountCtx, RenderCtx, RuntimeError,
 };
 use serde_json::{json, Value};
@@ -48,8 +48,10 @@ async fn n1_push_and_notify_stay_local_without_relay() {
     let (_, session) = mount_page(running.http).await;
     assert_eq!(session.len(), 32, "N=1 session token stays 32 hex");
 
-    let fanout = running.state::<LivecellFanout>().expect("fanout handle");
-    let notification = fanout
+    let livecell = running
+        .state::<LivecellRuntime>()
+        .expect("livecell runtime");
+    let notification = livecell
         .notify(&session, "success", "local hello")
         .await
         .expect("local notify");
@@ -217,10 +219,12 @@ async fn foreign_notify_served_by_owner_and_missing_sessions_stay_not_found() {
         .as_ref()
         .clone();
     wait_convergence(&peer, &app_fabric).await;
-    let fanout = running.state::<LivecellFanout>().expect("fanout handle");
+    let livecell = running
+        .state::<LivecellRuntime>()
+        .expect("livecell runtime");
 
     let foreign_session = format!("{}0123456789abcdef0123456789abcdef", peer_tag(&peer));
-    let notification = fanout
+    let notification = livecell
         .notify(&foreign_session, "success", "any")
         .await
         .expect("owner serves the foreign notify");
@@ -238,7 +242,7 @@ async fn foreign_notify_served_by_owner_and_missing_sessions_stay_not_found() {
 
     // 未知 tag（Unsettled 或 Gone）不产生 ask，直接保持既有 SessionNotFound。
     let ghost = format!("{}0123456789abcdef0123456789abcdef", "a1a2a3a4a5a6a7a8");
-    let error = fanout
+    let error = livecell
         .notify(&ghost, "success", "any")
         .await
         .expect_err("ghost session is not found");

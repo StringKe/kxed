@@ -33,9 +33,9 @@ async fn pages_run_newest_first_and_follow_the_next_link_to_the_end() {
     let db = sqlite();
     let mut running = serving(&db.url, &FakePush::new()).boot().await.unwrap();
     let ctx = running.app().clone();
-    let alice = Recipient::user("alice");
+    let alice = crate::support::user("alice");
     let ids = send(&ctx, &alice, 1..=5).await;
-    send(&ctx, &Recipient::user("bob"), 100..=101).await;
+    send(&ctx, &crate::support::user("bob"), 100..=101).await;
     let mut sorted = ids.clone();
     sorted.sort();
     assert_eq!(sorted, ids, "ids order by send time");
@@ -86,7 +86,7 @@ async fn reading_and_deleting_only_touch_the_recipients_own_notifications() {
     let db = sqlite();
     let mut running = serving(&db.url, &FakePush::new()).boot().await.unwrap();
     let ctx = running.app().clone();
-    let (alice, bob) = (Recipient::user("alice"), Recipient::user("bob"));
+    let (alice, bob) = (crate::support::user("alice"), crate::support::user("bob"));
     let hers = send(&ctx, &alice, 1..=3).await;
     let his = send(&ctx, &bob, 10..=11).await;
     let (hers_inbox, his_inbox) = (ctx.notifications(&alice), ctx.notifications(&bob));
@@ -136,7 +136,7 @@ async fn a_cursor_from_another_list_is_a_bad_request() {
     let foreign = kxed_core::Cursor::new(vec![json!(17), json!("2026-01-01")]);
     let uri = format!("/inbox?after={}", foreign.token());
     let error = ctx
-        .notifications(&Recipient::user("alice"))
+        .notifications(&crate::support::user("alice"))
         .page(&query(&uri))
         .await
         .unwrap_err();

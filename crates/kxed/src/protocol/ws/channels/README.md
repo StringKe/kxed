@@ -5,12 +5,12 @@
 - `mod.rs`：`kxed::net::channels()` handler 与 `channels_script`。
 - `frames.rs`：控制帧的解析与编码，fuzz target `channel_request` 经它进入。
 - `app.rs`：`App::channel` 登记规则，规则表在 `crates/kxed/src/topic/channels.rs`。
-- `presence/`：presence channel。第一段是 `presence` 的 topic 订阅成功后，带身份的连接按 subject 登记为成员（`App::presence_info` 给出成员 `info`），`PresenceFrames` 把 Presence 的成员变化投给本机订阅者；`text.rs` 生成帧文本，`resync.rs` 给收不下 diff 的连接改发全量。
+- `presence/`：presence channel。第一段是 `presence` 的 topic 订阅成功后，带身份的连接按 `Identity::uid()` 登记为成员（`App::presence_info` 给出成员 `info`），`PresenceFrames` 把 Presence 的成员变化投给本机订阅者；`text.rs` 生成帧文本，`resync.rs` 给收不下 diff 的连接改发全量。
 - `client.js`：浏览器客户端 `KxedChannels`，由 `channels_script` 原样提供；`join(topic)` 返回带 `here`、`joining`、`leaving` 的成员表。
 
 ## 身份复查
 
-带身份的连接按 subject 登记，`revoke(subject, RevokeScope::All)` 与 `disconnect_user` 立即以 close code 4001 关闭它。登出、按会话、设备或 `Except` 撤销与闲置到期分不出是哪条连接，由 handler 每秒复查一次发现：经 `IdentityRevalidation` 以 `Initiator::Server` 调用 `is_identity_valid`，不延长闲置期限。身份失效时先退出全部 topic（presence 成员随之离开）、解除登记，再发 `{"type":"unauthorized"}` 并关闭连接，`KxedChannels` 收到后不重连，按 `onClosed(4001, "unauthorized")` 交给应用。匿名连接不复查。
+带身份的连接按 `Identity::uid()`（`<guard>:<subject>`）登记，所属 guard 上的 `revoke(subject, RevokeScope::All)` 与 `disconnect_user` 立即以 close code 4001 关闭它，另一个 guard 的同名 subject 不受影响。登出、按会话、设备或 `Except` 撤销与闲置到期分不出是哪条连接，由 handler 每秒复查一次发现：经 `IdentityRevalidation` 以 `Initiator::Server` 调用 `is_identity_valid`，不延长闲置期限。身份失效时先退出全部 topic（presence 成员随之离开）、解除登记，再发 `{"type":"unauthorized"}` 并关闭连接，`KxedChannels` 收到后不重连，按 `onClosed(4001, "unauthorized")` 交给应用。匿名连接不复查。
 
 认证存储不可用（复查超时或报错）与身份失效分开处理：
 
@@ -30,8 +30,8 @@ presence channel 的服务端帧：
 
 | 帧 | 时机 |
 |---|---|
-| `{"type":"presence_state","topic":"presence.room.1","members":[{"id":"alice","info":{..}}],"truncated":false}` | 每次订阅成功后发给这条连接；订阅期间这条连接收不下 diff 时也会再收到一帧（见下文）。`members` 每个 uid 一项、按 uid 字节序，装不进一帧或超过 1024 个时 `truncated` 为 `true` |
-| `{"type":"presence_diff","topic":"presence.room.1","joins":[{"id":"bob","info":null}],"leaves":[]}` | uid 在这个 topic 的第一条连接登记（不论在哪个进程）时进 `joins`，最后一条连接撤销或它所在的进程离开 membership 时进 `leaves` |
+| `{"type":"presence_state","topic":"presence.room.1","members":[{"id":"user:alice","info":{..}}],"truncated":false}` | 每次订阅成功后发给这条连接；订阅期间这条连接收不下 diff 时也会再收到一帧（见下文）。`members` 每个 uid 一项、按 uid 字节序，装不进一帧或超过 1024 个时 `truncated` 为 `true` |
+| `{"type":"presence_diff","topic":"presence.room.1","joins":[{"id":"user:bob","info":null}],"leaves":[]}` | uid 在这个 topic 的第一条连接登记（不论在哪个进程）时进 `joins`，最后一条连接撤销或它所在的进程离开 membership 时进 `leaves` |
 
 `id` 是成员的 subject，`info` 是 `App::presence_info` 的返回值，没有登记时为 `null`。Presence 把一次操作（进程离开、对端快照、连接关闭）的变化在每个 topic 合成一个 diff，同一 uid 先离开后加入时两边各有一项，客户端先应用 `leaves` 再应用 `joins`；超过一帧（64KiB）时切成多帧，`leaves` 全部在 `joins` 之前。diff 可能早于全量帧到达，客户端先缓存，收到全量后按序重放。
 
