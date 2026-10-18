@@ -155,8 +155,8 @@ async fn sync_entry_from_a_departed_owner_never_restores_its_route() {
 async fn a_long_snapshot_round_does_not_hold_back_the_stale_route_sweep() {
     const OWNED: usize = 4096;
     let (a_fabric, a_presence, _) =
-        boot_network_presence(FabricSettings::with_ephemeral_ports().unwrap()).await;
-    let mut c_config = FabricSettings::with_ephemeral_ports().unwrap();
+        boot_network_presence(FabricSettings::with_isolated_ephemeral_ports().unwrap()).await;
+    let mut c_config = FabricSettings::with_isolated_ephemeral_ports().unwrap();
     c_config.seeds = vec![a_fabric.gossip_advertise().unwrap().to_string()];
     c_config.placement_quorum = 2;
     let (c_fabric, c_presence, c_mailbox) = boot_network_presence(c_config).await;
@@ -238,10 +238,11 @@ async fn a_long_snapshot_round_does_not_hold_back_the_stale_route_sweep() {
 /// owner 持续 bind/unbind 时，快照 revision 之后的增量 Put/Evict 不得作废本轮快照。
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn mutations_newer_than_a_snapshot_do_not_void_it() {
-    let (a_fabric, a_presence, _) =
-        boot_network_presence_without_reconcile(FabricSettings::with_ephemeral_ports().unwrap())
-            .await;
-    let mut c_config = FabricSettings::with_ephemeral_ports().unwrap();
+    let (a_fabric, a_presence, _) = boot_network_presence_without_reconcile(
+        FabricSettings::with_isolated_ephemeral_ports().unwrap(),
+    )
+    .await;
+    let mut c_config = FabricSettings::with_isolated_ephemeral_ports().unwrap();
     c_config.seeds = vec![a_fabric.gossip_advertise().unwrap().to_string()];
     c_config.placement_quorum = 2;
     let (c_fabric, c_presence, _) = boot_network_presence_without_reconcile(c_config).await;

@@ -34,8 +34,8 @@ async fn process(config: FabricSettings) -> Process {
 }
 
 async fn pair() -> (Process, Process) {
-    let a = process(FabricSettings::with_ephemeral_ports().unwrap()).await;
-    let mut b_config = FabricSettings::with_ephemeral_ports().unwrap();
+    let a = process(FabricSettings::with_isolated_ephemeral_ports().unwrap()).await;
+    let mut b_config = FabricSettings::with_isolated_ephemeral_ports().unwrap();
     b_config.seeds = vec![a.fabric.gossip_advertise().unwrap().to_string()];
     b_config.placement_quorum = 2;
     let b = process(b_config).await;

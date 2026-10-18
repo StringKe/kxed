@@ -1,8 +1,8 @@
 use super::contact;
 use kxed::plugins::livecell::sdui::{
     Action, ActionGroup, Builder, BuilderType, Checkbox, ClosureCtx, DeleteAction, EditAction,
-    FileUpload, Html, KeyValue, Modal, RenderCtx, Repeater, Schema, SchemaRender, Select,
-    SelectOption, Slider, Step, TagsInput, TextInput, ViewAction, Wizard,
+    FileUpload, Html, KeyValue, Link, Menu, MenuItem, Modal, RenderCtx, Repeater, Schema,
+    SchemaRender, Select, SelectOption, Slider, Step, TagsInput, TextInput, ViewAction, Wizard,
 };
 use kxed::serde_json;
 
@@ -71,7 +71,13 @@ pub fn page_a(ctx: RenderCtx<'_>, name: &str) -> Html {
                 .modal(Modal::make("Save profile").description("Persist the current server state")),
         ),
         ctx.render(record_actions()),
+        page_links().render(),
     ])
+}
+
+/// 带分组标题的菜单，浏览器回归据此核对菜单项与分组标题的内边距。
+fn page_links() -> Menu {
+    Menu::make("Page links").group("Browse", [MenuItem::link(Link::make("Users", "/users"))])
 }
 
 /// 一组行级动作收进一个下拉分组。两个 modal 用同名 `reason` 字段，

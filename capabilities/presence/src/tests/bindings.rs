@@ -210,10 +210,11 @@ async fn concurrent_binds_on_one_node_all_reach_the_peer_without_a_snapshot() {
     const THREADS: usize = 4;
     const PER_THREAD: usize = 16;
     const ROUNDS: usize = 64;
-    let (a_fabric, a_presence, _) =
-        boot_network_presence_without_reconcile(FabricSettings::with_ephemeral_ports().unwrap())
-            .await;
-    let mut b_config = FabricSettings::with_ephemeral_ports().unwrap();
+    let (a_fabric, a_presence, _) = boot_network_presence_without_reconcile(
+        FabricSettings::with_isolated_ephemeral_ports().unwrap(),
+    )
+    .await;
+    let mut b_config = FabricSettings::with_isolated_ephemeral_ports().unwrap();
     b_config.seeds = vec![a_fabric.gossip_advertise().unwrap().to_string()];
     b_config.placement_quorum = 2;
     let (b_fabric, b_presence, _) = boot_network_presence_without_reconcile(b_config).await;

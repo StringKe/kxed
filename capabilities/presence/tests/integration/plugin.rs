@@ -86,12 +86,12 @@ impl MailboxHandler for BusyPresenceMailbox {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_busy_peer_cannot_stretch_presence_drain_past_its_own_limit() {
     let peer = FabricHandle::boot(
-        FabricSettings::with_ephemeral_ports().unwrap(),
+        FabricSettings::with_isolated_ephemeral_ports().unwrap(),
         Arc::new(BusyPresenceMailbox),
     )
     .await
     .unwrap();
-    let mut config = FabricSettings::with_ephemeral_ports().unwrap();
+    let mut config = FabricSettings::with_isolated_ephemeral_ports().unwrap();
     config.seeds = vec![peer.gossip_advertise().unwrap().to_string()];
     config.placement_quorum = 2;
     let fabric = FabricHandle::boot(config, CountingHandler::new())

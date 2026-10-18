@@ -12,10 +12,11 @@ struct RaceOutcome {
 /// 在本机 bind 已登记连接、尚未写入本机 route 的窗口里接纳远端同 uid 的 Put，
 /// 远端 Put 的 sequence 由 `remote_wins` 决定落在本机 bind 之前还是之后。
 async fn race_remote_put_into_local_bind(remote_wins: bool) -> RaceOutcome {
-    let (a_fabric, a_presence, _) =
-        boot_network_presence_without_reconcile(FabricSettings::with_ephemeral_ports().unwrap())
-            .await;
-    let mut b_config = FabricSettings::with_ephemeral_ports().unwrap();
+    let (a_fabric, a_presence, _) = boot_network_presence_without_reconcile(
+        FabricSettings::with_isolated_ephemeral_ports().unwrap(),
+    )
+    .await;
+    let mut b_config = FabricSettings::with_isolated_ephemeral_ports().unwrap();
     b_config.seeds = vec![a_fabric.gossip_advertise().unwrap().to_string()];
     b_config.placement_quorum = 2;
     let (b_fabric, b_presence, _) = boot_network_presence_without_reconcile(b_config).await;

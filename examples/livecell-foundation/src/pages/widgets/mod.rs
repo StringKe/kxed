@@ -6,7 +6,7 @@ mod parts;
 
 use kxed::plugins::livecell::elements::{HtmlH1, HtmlH2, HtmlSection, ToHtml};
 use kxed::plugins::livecell::sdui::{
-    Action, Avatar, Code, ComponentEvent, ComponentOperation, EventCtx, GlobalSearch,
+    Action, Alert, Avatar, Code, ComponentEvent, ComponentOperation, EventCtx, GlobalSearch,
     GlobalSearchState, Html, Image, LiveComponent, LiveError, LiveResult, MountCtx, MountReason,
     Notification, RenderCtx, SchemaRender, Stat, StatWidget,
 };
@@ -154,6 +154,9 @@ impl LiveComponent for WidgetsPage {
             .child(heading("Media"))
             .child(ctx.render(Image::make(BROKEN_IMAGE, "Product photo").dimensions(96, 96)))
             .child(ctx.render(Avatar::make("Ada Lovelace").src(BROKEN_IMAGE)))
+            .child(heading("Alerts"))
+            .child(ctx.render(Alert::info("Plain alert")))
+            .child(ctx.render(Alert::info("Closable alert").closable()))
             .child(super::state_dump("widget-state", &self.log))
             .to_html()
     }

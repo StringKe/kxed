@@ -12,10 +12,11 @@ async fn wait_owner(fabric: &FabricHandle, uid: &Uid, owner: Option<NodeId>, con
 /// 否则任何 N>1 集群都会每个 tick 全量扫描本机连接。
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn orphan_reclaim_only_rechecks_uids_displaced_from_a_live_local_connection() {
-    let (a_fabric, a_presence, _) =
-        boot_network_presence_without_reconcile(FabricSettings::with_ephemeral_ports().unwrap())
-            .await;
-    let mut b_config = FabricSettings::with_ephemeral_ports().unwrap();
+    let (a_fabric, a_presence, _) = boot_network_presence_without_reconcile(
+        FabricSettings::with_isolated_ephemeral_ports().unwrap(),
+    )
+    .await;
+    let mut b_config = FabricSettings::with_isolated_ephemeral_ports().unwrap();
     b_config.seeds = vec![a_fabric.gossip_advertise().unwrap().to_string()];
     b_config.placement_quorum = 2;
     let (b_fabric, b_presence, _) = boot_network_presence_without_reconcile(b_config).await;

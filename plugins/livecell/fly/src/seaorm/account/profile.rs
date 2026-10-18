@@ -125,7 +125,7 @@ impl SeaOrmAccountService {
     }
 
     /// 成员租户按 id 排序，与 `cap_tenants` 同一规则：id 或名称含搜索词，两侧都转小写比较。
-    /// SQLite 的 `LOWER` 只转 ASCII 字母，非 ASCII 名称在 SQLite 上按原样比较。
+    /// SQLite 的 `LOWER` 只转 ASCII 字母，所以再加一路按原样输入匹配，照名称原样输入的非 ASCII 名称在 SQLite 上也能搜到。
     async fn membership_rows(
         &self,
         viewer: &Viewer,
@@ -140,10 +140,15 @@ impl SeaOrmAccountService {
             .to_owned();
         let mut query = tenant::Entity::find().filter(tenant::Column::Id.in_subquery(members));
         if let Some(search) = search {
-            let pattern = format!("%{}%", escape_like(&search.to_lowercase()));
+            let lowered_pattern = format!("%{}%", escape_like(&search.to_lowercase()));
+            let exact_pattern = format!("%{}%", escape_like(search));
             let contains = |column: tenant::Column| {
                 let lowered = Expr::from(Func::lower(Expr::col(column.as_column_ref())));
-                lowered.like(LikeExpr::new(pattern.clone()).escape(LIKE_ESCAPE))
+                let by_lowered =
+                    lowered.like(LikeExpr::new(lowered_pattern.clone()).escape(LIKE_ESCAPE));
+                let by_exact = Expr::col(column.as_column_ref())
+                    .like(LikeExpr::new(exact_pattern.clone()).escape(LIKE_ESCAPE));
+                Condition::any().add(by_lowered).add(by_exact)
             };
             let matched = Condition::any()
                 .add(contains(tenant::Column::Id))

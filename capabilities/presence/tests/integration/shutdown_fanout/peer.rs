@@ -93,7 +93,7 @@ pub struct Peer {
 
 impl Peer {
     pub async fn boot(seed: Option<String>) -> Self {
-        let mut config = FabricSettings::with_ephemeral_ports().unwrap();
+        let mut config = FabricSettings::with_isolated_ephemeral_ports().unwrap();
         config.placement_quorum = 3;
         config.seeds = seed.into_iter().collect();
         Self::with_config(config).await

@@ -3,8 +3,8 @@
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_peer_cannot_push_the_presence_clock_beyond_the_admitted_lead() {
     let (a_fabric, a_presence, _) =
-        boot_network_presence(FabricSettings::with_ephemeral_ports().unwrap()).await;
-    let mut b_config = FabricSettings::with_ephemeral_ports().unwrap();
+        boot_network_presence(FabricSettings::with_isolated_ephemeral_ports().unwrap()).await;
+    let mut b_config = FabricSettings::with_isolated_ephemeral_ports().unwrap();
     b_config.seeds = vec![a_fabric.gossip_advertise().unwrap().to_string()];
     b_config.placement_quorum = 2;
     let (b_fabric, b_presence, _) = boot_network_presence(b_config).await;
@@ -118,11 +118,11 @@ async fn pair(
     Arc<PresenceRuntime>,
 ) {
     let (a_fabric, a_presence, _) =
-        boot_network_presence(FabricSettings::with_ephemeral_ports().unwrap()).await;
+        boot_network_presence(FabricSettings::with_isolated_ephemeral_ports().unwrap()).await;
     a_presence
         .wall_offset_millis
         .store(a_wall_offset_millis, Ordering::Release);
-    let mut config = FabricSettings::with_ephemeral_ports().unwrap();
+    let mut config = FabricSettings::with_isolated_ephemeral_ports().unwrap();
     config.seeds = vec![a_fabric.gossip_advertise().unwrap().to_string()];
     config.placement_quorum = 2;
     let (b_fabric, b_presence, _) = boot_network_presence(config).await;

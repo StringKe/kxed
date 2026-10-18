@@ -185,7 +185,7 @@ service 必须承担以下持久化与并发合同：
 - `challenge` 收 `AccountLogin::Challenge` 给出的 `AccountPrincipal`，验证它的安全戳，并在共享存储中原子消费 TOTP 时间步或恢复码。并发请求不得重复使用同一代码；挑战默认 300 秒到期。验证失败按账户在共享存储中原子计数，超过上限返回 `AccountError::RateLimited`（HTTP 429）。计数不能只记在单个挑战或 session 上：已知密码的一方每次重新登录都得到新挑战，同一挑战的并发请求在 session 写回前也会各自通过读取。
 - `begin_totp` 验证当前密码，保存有期限的待启用密钥与恢复码；过期后 `confirm_totp` 拒绝启用并清掉待启用状态。`confirm_totp` 校验成功之前不能启用。凡是校验 TOTP 码或恢复码的入口（`challenge`、`confirm_totp`、`disable_totp`）都计入同一份每账户失败计数，超过上限返回 `RateLimited`；`disable_totp` 的密码复核成功不能清零这份计数，否则已知密码的一方每次带上正确密码就能无限次猜 6 位码。TOTP 密钥加密后落库，数据库泄露时 TOTP 密钥不随之泄露。恢复码要有足够的熵（参考实现 80 bit），只保存逐条加盐的摘要，并且逐个只能使用一次。
 - 每次资料、密码、TOTP 与租户写入都验证可信 Viewer 和当前权限。`tenants` 的展示结果不替代 `select_tenant` 的授权。
-- `tenants_capped(viewer, search, limit)` 按 `tenants` 的顺序至多取 `limit` 个，`search` 给出时只取 id 或名称含它（不区分大小写）的；`find_member_tenant(viewer, tenant)` 在 viewer 是成员时返回这个租户。两者都有取 `tenants` 再筛的缺省实现，成员租户多的 service 覆写成带上限与按主键的查询，SeaORM 参考实现把搜索词与上限都放进一条查询（id 或名称转小写后 `LIKE`，`%`、`_` 按字面匹配；SQLite 的 `LOWER` 只转 ASCII 字母）；`cap_tenants` 是缺省实现用的同一条筛选规则。
+- `tenants_capped(viewer, search, limit)` 按 `tenants` 的顺序至多取 `limit` 个，`search` 给出时只取 id 或名称含它（不区分大小写）的；`find_member_tenant(viewer, tenant)` 在 viewer 是成员时返回这个租户。两者都有取 `tenants` 再筛的缺省实现，成员租户多的 service 覆写成带上限与按主键的查询，SeaORM 参考实现把搜索词与上限都放进一条查询（id 或名称转小写后 `LIKE`，`%`、`_` 按字面匹配；SQLite 的 `LOWER` 只转 ASCII 字母，所以另有一路按原样输入匹配，照名称原样输入的非 ASCII 名称在 SQLite 上也搜得到，只改了非 ASCII 字母大小写的输入在 SQLite 上搜不到）；`cap_tenants` 是缺省实现用的同一条筛选规则。
 
 ### AccountError 的出口
 

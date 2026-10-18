@@ -1,7 +1,7 @@
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn late_join_and_missed_evict_converge_from_authoritative_snapshots() {
     let (a_fabric, a_presence, _) =
-        boot_network_presence(FabricSettings::with_ephemeral_ports().unwrap()).await;
+        boot_network_presence(FabricSettings::with_isolated_ephemeral_ports().unwrap()).await;
     let uid = Uid(Bytes::from_static(b"late-join"));
     let connection = a_presence.conns.alloc();
     let (sender, mut receiver) = mpsc::channel(4);
@@ -9,7 +9,7 @@ async fn late_join_and_missed_evict_converge_from_authoritative_snapshots() {
         .bind_user(uid.clone(), connection, sender)
         .expect("bind before peer joins");
 
-    let mut c_config = FabricSettings::with_ephemeral_ports().unwrap();
+    let mut c_config = FabricSettings::with_isolated_ephemeral_ports().unwrap();
     c_config.seeds = vec![a_fabric.gossip_advertise().unwrap().to_string()];
     c_config.placement_quorum = 2;
     let (c_fabric, c_presence, c_mailbox) = boot_network_presence(c_config).await;
@@ -108,8 +108,8 @@ async fn late_join_and_missed_evict_converge_from_authoritative_snapshots() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn acked_user_delivery_reports_exact_route_while_plain_tell_keeps_fallback() {
     let (a_fabric, a_presence, _) =
-        boot_network_presence(FabricSettings::with_ephemeral_ports().unwrap()).await;
-    let mut b_config = FabricSettings::with_ephemeral_ports().unwrap();
+        boot_network_presence(FabricSettings::with_isolated_ephemeral_ports().unwrap()).await;
+    let mut b_config = FabricSettings::with_isolated_ephemeral_ports().unwrap();
     b_config.seeds = vec![a_fabric.gossip_advertise().unwrap().to_string()];
     b_config.placement_quorum = 2;
     let (b_fabric, b_presence, _) = boot_network_presence(b_config).await;
@@ -175,9 +175,9 @@ async fn acked_user_delivery_reports_exact_route_while_plain_tell_keeps_fallback
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_put_missed_by_one_of_two_peers_is_repaired_only_for_that_peer() {
     let (a_fabric, a_presence, _) =
-        boot_network_presence(FabricSettings::with_ephemeral_ports().unwrap()).await;
+        boot_network_presence(FabricSettings::with_isolated_ephemeral_ports().unwrap()).await;
     let seeded = || {
-        let mut config = FabricSettings::with_ephemeral_ports().unwrap();
+        let mut config = FabricSettings::with_isolated_ephemeral_ports().unwrap();
         config.seeds = vec![a_fabric.gossip_advertise().unwrap().to_string()];
         config.placement_quorum = 2;
         config
@@ -260,8 +260,8 @@ async fn a_put_missed_by_one_of_two_peers_is_repaired_only_for_that_peer() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn an_end_rejected_as_incomplete_is_resent_before_the_periodic_sync() {
     let (a_fabric, a_presence, _) =
-        boot_network_presence(FabricSettings::with_ephemeral_ports().unwrap()).await;
-    let mut c_config = FabricSettings::with_ephemeral_ports().unwrap();
+        boot_network_presence(FabricSettings::with_isolated_ephemeral_ports().unwrap()).await;
+    let mut c_config = FabricSettings::with_isolated_ephemeral_ports().unwrap();
     c_config.seeds = vec![a_fabric.gossip_advertise().unwrap().to_string()];
     c_config.placement_quorum = 2;
     let (c_fabric, c_presence, c_mailbox) = boot_network_presence(c_config).await;

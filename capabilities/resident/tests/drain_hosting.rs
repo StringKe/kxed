@@ -79,7 +79,7 @@ impl Plugin for DrainCaller {
 #[tokio::test]
 async fn active_entities_keep_serving_until_the_resident_drain_begins() {
     let fabric = FabricHandle::boot(
-        FabricSettings::with_ephemeral_ports().unwrap(),
+        FabricSettings::with_isolated_ephemeral_ports().unwrap(),
         CountingHandler::new(),
     )
     .await

@@ -60,7 +60,7 @@ fn fast_placement_settings() -> ResidentSettings {
 }
 
 async fn public_only_fabric() -> FabricHandle {
-    let mut config = FabricSettings::with_ephemeral_ports().expect("ephemeral config");
+    let mut config = FabricSettings::with_isolated_ephemeral_ports().expect("ephemeral config");
     config.capabilities = NodeCapabilities::PUBLIC_CONNECTIONS;
     FabricHandle::boot(config, CountingHandler::new())
         .await

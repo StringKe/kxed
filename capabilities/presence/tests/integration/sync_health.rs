@@ -56,12 +56,12 @@ async fn a_peer_rejecting_snapshot_sync_is_counted_by_reason_until_it_recovers()
     let gate = Arc::new(SyncGate::default());
     gate.busy.store(true, Ordering::Release);
     let peer = FabricHandle::boot(
-        FabricSettings::with_ephemeral_ports().unwrap(),
+        FabricSettings::with_isolated_ephemeral_ports().unwrap(),
         gate.clone(),
     )
     .await
     .unwrap();
-    let mut config = FabricSettings::with_ephemeral_ports().unwrap();
+    let mut config = FabricSettings::with_isolated_ephemeral_ports().unwrap();
     config.seeds = vec![peer.gossip_advertise().unwrap().to_string()];
     config.placement_quorum = 2;
     let fabric = FabricHandle::boot(config, CountingHandler::new())

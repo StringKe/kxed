@@ -10,7 +10,7 @@ fn fast_detector(mut config: FabricSettings) -> FabricSettings {
 }
 
 fn peer_config(a_fabric: &FabricHandle, node: NodeId, generation: u64) -> FabricSettings {
-    let mut config = fast_detector(FabricSettings::with_ephemeral_ports().unwrap());
+    let mut config = fast_detector(FabricSettings::with_isolated_ephemeral_ports().unwrap());
     config.node_id = node;
     config.generation = generation;
     config.seeds = vec![a_fabric.gossip_advertise().unwrap().to_string()];
@@ -96,10 +96,10 @@ async fn assert_reclaimed(
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_preempted_connection_is_reachable_again_after_the_preemptor_crashes() {
     let (a_fabric, a_presence, _) = boot_network_presence(fast_detector(
-        FabricSettings::with_ephemeral_ports().unwrap(),
+        FabricSettings::with_isolated_ephemeral_ports().unwrap(),
     ))
     .await;
-    let fresh = FabricSettings::with_ephemeral_ports().unwrap();
+    let fresh = FabricSettings::with_isolated_ephemeral_ports().unwrap();
     let (b_node, b_generation) = (fresh.node_id, fresh.generation);
     let (b_fabric, b_presence, _) =
         boot_network_presence(peer_config(&a_fabric, b_node, b_generation)).await;
@@ -126,10 +126,10 @@ async fn a_preempted_connection_is_reachable_again_after_the_preemptor_crashes()
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_preempted_connection_is_reachable_again_after_the_preemptor_restarts() {
     let (a_fabric, a_presence, _) = boot_network_presence(fast_detector(
-        FabricSettings::with_ephemeral_ports().unwrap(),
+        FabricSettings::with_isolated_ephemeral_ports().unwrap(),
     ))
     .await;
-    let fresh = FabricSettings::with_ephemeral_ports().unwrap();
+    let fresh = FabricSettings::with_isolated_ephemeral_ports().unwrap();
     let (b_node, old_generation) = (fresh.node_id, fresh.generation);
     let (old_fabric, old_presence, _) =
         boot_network_presence(peer_config(&a_fabric, b_node, old_generation)).await;

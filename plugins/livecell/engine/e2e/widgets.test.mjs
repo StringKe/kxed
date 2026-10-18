@@ -217,3 +217,22 @@ test('dragging a checklist row reorders it on the server', async () => {
     await sentMessage(opened, (message) => message.includes('$table.checklist.$reorder') && message.includes(`[0,2,"${first}"]`))
   })
 })
+
+test('single-line alerts keep one height with or without a close button and center the icon on the title', async () => {
+  await within(await open(browser, '/widgets', LIGHT), async (page) => {
+    const alert = (title) => page.locator('.kxed-alert', { hasText: title })
+    const geometry = (title) =>
+      alert(title).evaluate((root) => {
+        const center = (element) => {
+          const box = element.getBoundingClientRect()
+          return box.top + box.height / 2
+        }
+        return { height: root.getBoundingClientRect().height, offset: Math.abs(center(root.querySelector('.kxed-alert-icon')) - center(root.querySelector('.kxed-alert-title'))) }
+      })
+    await alert('Closable alert').locator('.kxed-alert-close').waitFor()
+    const plain = await geometry('Plain alert')
+    const closable = await geometry('Closable alert')
+    assert.ok(Math.abs(plain.height - closable.height) < 0.5, `alert heights differ: ${plain.height} vs ${closable.height}`)
+    assert.ok(plain.offset <= 1 && closable.offset <= 1, `icon is off the title center: ${plain.offset}, ${closable.offset}`)
+  })
+})

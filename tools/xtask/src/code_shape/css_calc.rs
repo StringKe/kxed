@@ -1,12 +1,10 @@
 //! 数学函数里 number 与 length 相加减时，浏览器不报错，整条声明在计算值阶段按 `unset` 处理（CSS Values 4）。
 
-/// `tokens.css` 里取值为无单位数的 token 前缀。
-const UNITLESS: &[&str] = &[
-    "--kxed-line-height-",
-    "--kxed-font-weight-",
-    "--kxed-z-",
-    "--kxed-motion-scale-",
-];
+use std::collections::BTreeSet;
+use std::sync::OnceLock;
+
+const TOKENS: &str = include_str!("../../../../plugins/livecell/engine/assets/tokens.css");
+const MOTION: &str = include_str!("../../../../plugins/livecell/engine/assets/motion.css");
 const MATH: &[&str] = &["calc", "min", "max", "clamp"];
 
 #[derive(Clone, Debug, PartialEq)]
@@ -30,18 +28,67 @@ struct Typed {
     unitless: Option<String>,
 }
 
-struct Parser {
+struct Parser<'a> {
     tokens: Vec<Token>,
     at: usize,
     mixed: Option<String>,
+    unitless: &'a BTreeSet<String>,
+}
+
+/// 从 token 源文件读出每个声明都是无单位数（`400`、`0.96`、`calc(20 / 12)`）的自定义属性名；
+/// 任一声明带单位的名字（如 `--kxed-motion-shift` 在减少动效时写成 `0`）按长度处理。
+pub(super) fn unitless_tokens(source: &str) -> BTreeSet<String> {
+    let mut unitless = BTreeSet::new();
+    let mut dimensioned = BTreeSet::new();
+    for line in source.lines() {
+        let Some((name, value)) = line
+            .trim()
+            .strip_suffix(';')
+            .and_then(|line| line.split_once(':'))
+        else {
+            continue;
+        };
+        let name = name.trim();
+        if !name.starts_with("--") {
+            continue;
+        }
+        if is_plain_number(value.trim()) {
+            unitless.insert(name.to_owned());
+        } else {
+            dimensioned.insert(name.to_owned());
+        }
+    }
+    unitless.retain(|name| !dimensioned.contains(name));
+    unitless
+}
+
+fn is_plain_number(value: &str) -> bool {
+    let inner = value
+        .strip_prefix("calc(")
+        .and_then(|rest| rest.strip_suffix(')'))
+        .unwrap_or(value);
+    inner.chars().any(|character| character.is_ascii_digit())
+        && inner
+            .chars()
+            .all(|character| character.is_ascii_digit() || " ./+-".contains(character))
+}
+
+fn design_unitless() -> &'static BTreeSet<String> {
+    static TOKEN_NAMES: OnceLock<BTreeSet<String>> = OnceLock::new();
+    TOKEN_NAMES.get_or_init(|| unitless_tokens(&format!("{TOKENS}\n{MOTION}")))
 }
 
 /// 无单位 token 构成的项与长度或未知类型的项在数学函数里相加减时，返回那个 token 名。
 pub(super) fn mixed_unitless(value: &str) -> Option<String> {
+    mixed_unitless_in(value, design_unitless())
+}
+
+pub(super) fn mixed_unitless_in(value: &str, unitless: &BTreeSet<String>) -> Option<String> {
     let mut parser = Parser {
         tokens: tokenize(value),
         at: 0,
         mixed: None,
+        unitless,
     };
     while parser.at < parser.tokens.len() {
         let before = parser.at;
@@ -89,7 +136,7 @@ fn tokenize(value: &str) -> Vec<Token> {
     tokens
 }
 
-impl Parser {
+impl Parser<'_> {
     fn peek(&self) -> Option<&Token> {
         self.tokens.get(self.at)
     }
@@ -157,7 +204,7 @@ impl Parser {
             _ => String::new(),
         };
         self.skip_to_close();
-        if UNITLESS.iter().any(|prefix| name.starts_with(prefix)) {
+        if self.unitless.contains(&name) {
             Typed {
                 kind: Kind::Number,
                 unitless: Some(name),

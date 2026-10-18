@@ -16,7 +16,7 @@ fn released_before_the_budget(elapsed: Duration) -> bool {
 }
 
 fn paired_config(node: u128) -> FabricSettings {
-    let mut config = FabricSettings::with_ephemeral_ports().unwrap();
+    let mut config = FabricSettings::with_isolated_ephemeral_ports().unwrap();
     config.node_id = NodeId(node);
     config.placement_quorum = 2;
     config

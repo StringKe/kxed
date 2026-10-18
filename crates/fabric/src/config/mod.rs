@@ -242,6 +242,13 @@ impl FabricSettings {
             matches!(key, "CLUSTER_BIND" | "GOSSIP_BIND").then(|| "127.0.0.1:0".to_owned())
         })
     }
+
+    /// 同机并发的测试进程共用缺省集群名时会经复用的临时端口互相入网；集群名带进程号，每个 nextest 用例进程一个集群。
+    pub fn with_isolated_ephemeral_ports() -> Result<Self, FabricConfigError> {
+        let mut settings = Self::with_ephemeral_ports()?;
+        settings.cluster_id = format!("kxed-test-{}", std::process::id());
+        Ok(settings)
+    }
 }
 
 fn identity(

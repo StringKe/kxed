@@ -50,3 +50,37 @@ fn component_css_reports_the_line_and_custom_properties_are_checked() {
         "{failures:?}"
     );
 }
+
+#[test]
+fn unitless_tokens_are_derived_from_token_values() {
+    let source = ":root {\n  --kxed-opacity-disabled: 0.4;\n  --kxed-ratio-wide: calc(16 / 9);\n  --kxed-space-3: 0.75rem;\n  --kxed-duration-fast: 0s;\n  --kxed-motion-shift: 0.5rem;\n}\n@media (prefers-reduced-motion: reduce) {\n  :root {\n    --kxed-motion-shift: 0;\n  }\n}\n";
+    let names: Vec<_> = css_calc::unitless_tokens(source).into_iter().collect();
+    assert_eq!(names, ["--kxed-opacity-disabled", "--kxed-ratio-wide"]);
+}
+
+#[test]
+fn a_new_unitless_token_is_checked_without_editing_the_rules() {
+    let unitless = css_calc::unitless_tokens("--kxed-opacity-disabled: 0.4;\n");
+    let mixed = css_calc::mixed_unitless_in("calc(var(--kxed-opacity-disabled) - 1px)", &unitless);
+    assert_eq!(mixed.as_deref(), Some("--kxed-opacity-disabled"));
+}
+
+#[test]
+fn design_tokens_cover_the_unitless_families_and_exclude_lengths() {
+    for value in [
+        "calc(1rem + var(--kxed-line-height-sm))",
+        "calc(1rem + var(--kxed-font-weight-medium))",
+        "calc(1rem + var(--kxed-z-dropdown))",
+        "calc(1rem + var(--kxed-motion-scale-from))",
+        "calc(1rem + var(--kxed-motion-scale-y-from))",
+    ] {
+        assert!(css_calc::mixed_unitless(value).is_some(), "{value}");
+    }
+    for value in [
+        "calc(1rem + var(--kxed-line-box-sm))",
+        "calc(1rem + var(--kxed-motion-shift))",
+        "calc(1rem + var(--kxed-space-3))",
+    ] {
+        assert_eq!(css_calc::mixed_unitless(value), None, "{value}");
+    }
+}

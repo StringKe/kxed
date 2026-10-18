@@ -17,8 +17,8 @@ fn resync_requests(presence: &PresenceRuntime) -> u64 {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn an_incomplete_snapshot_does_not_trigger_a_reverse_snapshot() {
     let (a_fabric, a_presence, a_mailbox) =
-        boot_network_presence(FabricSettings::with_ephemeral_ports().unwrap()).await;
-    let mut config = FabricSettings::with_ephemeral_ports().unwrap();
+        boot_network_presence(FabricSettings::with_isolated_ephemeral_ports().unwrap()).await;
+    let mut config = FabricSettings::with_isolated_ephemeral_ports().unwrap();
     config.seeds = vec![a_fabric.gossip_advertise().unwrap().to_string()];
     config.placement_quorum = 2;
     let (b_fabric, b_presence, _) = boot_network_presence(config).await;
@@ -57,8 +57,8 @@ async fn an_incomplete_snapshot_does_not_trigger_a_reverse_snapshot() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn an_incomplete_snapshot_is_reported_once_and_not_retried_as_busy() {
     let (a_fabric, a_presence, _) =
-        boot_network_presence(FabricSettings::with_ephemeral_ports().unwrap()).await;
-    let mut config = FabricSettings::with_ephemeral_ports().unwrap();
+        boot_network_presence(FabricSettings::with_isolated_ephemeral_ports().unwrap()).await;
+    let mut config = FabricSettings::with_isolated_ephemeral_ports().unwrap();
     config.seeds = vec![a_fabric.gossip_advertise().unwrap().to_string()];
     config.placement_quorum = 2;
     let (c_fabric, c_presence, c_mailbox) = boot_network_presence(config).await;
@@ -129,11 +129,11 @@ async fn an_incomplete_snapshot_is_reported_once_and_not_retried_as_busy() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_snapshot_refused_for_clock_lead_is_not_reported_as_incomplete() {
     let (a_fabric, a_presence, _) =
-        boot_network_presence(FabricSettings::with_ephemeral_ports().unwrap()).await;
+        boot_network_presence(FabricSettings::with_isolated_ephemeral_ports().unwrap()).await;
     a_presence
         .wall_offset_millis
         .store(48 * 60 * 60 * 1_000, Ordering::Release);
-    let mut config = FabricSettings::with_ephemeral_ports().unwrap();
+    let mut config = FabricSettings::with_isolated_ephemeral_ports().unwrap();
     config.seeds = vec![a_fabric.gossip_advertise().unwrap().to_string()];
     config.placement_quorum = 2;
     let (c_fabric, c_presence, _) = boot_network_presence(config).await;

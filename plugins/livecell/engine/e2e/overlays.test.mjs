@@ -67,6 +67,44 @@ test('action group menu opens above the page, keeps a confirming modal on top an
   })
 })
 
+// calc 里类型不合的声明会在计算值阶段整条失效，内边距退回 0；这里用 token 解析出的像素值核对实际几何。
+const tokenLengths = (page, names) =>
+  page.evaluate(
+    (tokens) =>
+      tokens.map((name) => {
+        const probe = document.createElement('div')
+        probe.style.cssText = `position:absolute;visibility:hidden;width:var(${name})`
+        document.body.append(probe)
+        const width = probe.getBoundingClientRect().width
+        probe.remove()
+        return width
+      }),
+    names,
+  )
+
+test('menu items and group headings keep the padding derived from their tokens', async () => {
+  await within(await open(browser, '/', LIGHT), async (page) => {
+    await page.getByRole('button', { name: 'Page links' }).click()
+    const panel = page.locator('.kxed-menu-panel', { has: page.locator('.kxed-menu-heading') })
+    await panel.waitFor()
+    const [space, dense, boxSm, boxXs] = await tokenLengths(page, ['--kxed-space-3', '--kxed-row-height-dense', '--kxed-line-box-sm', '--kxed-line-box-xs'])
+    const paddings = (selector) =>
+      panel.locator(selector).first().evaluate((element) => {
+        const style = getComputedStyle(element)
+        return [style.paddingInlineStart, style.paddingBlockStart, style.paddingBlockEnd].map(parseFloat)
+      })
+    const near = (actual, expected, label) => assert.ok(Math.abs(actual - expected) < 0.5, `${label}: ${actual} vs ${expected}`)
+    const [itemStart, itemTop, itemBottom] = await paddings('.kxed-menu-item')
+    near(itemStart, space, 'menu item padding-inline-start')
+    near(itemTop, (dense - boxSm) / 2, 'menu item padding-block-start')
+    near(itemBottom, (dense - boxSm) / 2, 'menu item padding-block-end')
+    const [headingStart, headingTop, headingBottom] = await paddings('.kxed-menu-heading')
+    near(headingStart, space, 'menu heading padding-inline-start')
+    near(headingTop, (dense - boxXs) / 2, 'menu heading padding-block-start')
+    near(headingBottom, (dense - boxXs) / 2, 'menu heading padding-block-end')
+  })
+})
+
 test('with reduced motion the modal closes without a leave stage', async () => {
   const opened = await open(browser, '/', LIGHT)
   await within(opened, async (page) => {

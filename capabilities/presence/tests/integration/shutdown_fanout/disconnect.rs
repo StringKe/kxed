@@ -12,14 +12,14 @@ async fn disconnected_shutdown(in_flight: bool, recover_within_window: bool) {
     let reserved = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let target = reserved.local_addr().unwrap();
     let mut proxy = Proxy::start(target).await;
-    let mut config = FabricSettings::with_ephemeral_ports().unwrap();
+    let mut config = FabricSettings::with_isolated_ephemeral_ports().unwrap();
     config.node_id = NodeId(2);
     config.cluster_bind = target;
     config.cluster_advertise = proxy.address;
     config.placement_quorum = 2;
     drop(reserved);
     let healthy = Peer::with_config(config).await;
-    let mut config = FabricSettings::with_ephemeral_ports().unwrap();
+    let mut config = FabricSettings::with_isolated_ephemeral_ports().unwrap();
     config.node_id = NodeId(1);
     config.placement_quorum = 2;
     config.seeds = vec![healthy.fabric.gossip_advertise().unwrap().to_string()];

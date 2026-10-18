@@ -39,6 +39,18 @@ pub(super) async fn capped_memberships(db: &DatabaseConnection) {
         let found = accounts.tenants_capped(&carol, Some(literal), 10);
         assert!(found.await.unwrap().is_empty(), "{literal}");
     }
+    // SQLite 的 LOWER 只转 ASCII：照名称原样输入的非 ASCII 大写名称，所有后端都搜得到。
+    for (id, name) in [("t4", "Ärzte"), ("t5", "Москва")] {
+        accounts.create_tenant(id, name).await.unwrap();
+        accounts
+            .add_member(fixture.carol, id, "member")
+            .await
+            .unwrap();
+    }
+    for (term, expected) in [("Ärzte", "t4"), ("Москва", "t5")] {
+        let found = accounts.tenants_capped(&carol, Some(term), 10);
+        assert_eq!(ids(found.await.unwrap()), [expected], "{term}");
+    }
 
     let member = accounts.find_member_tenant(&carol, "t2").await.unwrap();
     assert_eq!(member.map(|tenant| tenant.name).as_deref(), Some("Contoso"));
