@@ -160,6 +160,7 @@ order  7
 | `search relay run` | `SearchPlugin` | 领取并处理一批 outbox 变更 |
 | `notify status` | `NotifyPlugin` | 各通道的待推送行数、最早一条的等待秒数与死信数 |
 | `notify dead list`、`notify dead retry`、`notify dead purge` | `NotifyPlugin` | 按 id 分页列出放弃自动重试的推送（`--channel`、`--limit`、`--after`）；`notify dead retry <id>...` 或 `--all [--channel <name>] [--after <id>]` 把它们放回 outbox 重新投递，通知 id 不变，输出 `{retried, next}`；`--all` 一次至多 10000 条，结果带 `next` 时用 `--all --after <next>` 续接；`notify dead purge <id>...` 或 `--all [--channel <name>]` 删除死信（破坏性），输出 `{purged, more}`，`more` 为 true 时重跑同一条命令；到期死信由 relay 按 `notify.dead_letter_retention` 自动删除 |
+| `notify recipient update` | `NotifyPlugin` | `--guard <name>` 把站内信、outbox 与死信里连接 uid 带 guard 之前写下的用户行改写成 `<guard>:<subject>`，输出 `{updated, more}`；一次至多 10000 行，`more` 为 true 时重跑同一条命令，改写过的行不再匹配，滚动发布后再跑一次即可，时机见 [UPGRADING 的 connection-uid-guard](../UPGRADING.md#connection-uid-guard) |
 | `auth session list`、`auth session revoke`、`auth session prune` | `AuthPlugin` | 列出一个主体仍有效的 token 与 session，撤销它们，删除过期记录；`auth session revoke` 是破坏性命令；`auth session prune` 一次至多清 10000 条，输出 `pruned` 与 `more`，`more` 为 `true` 表示停在上界、可能还有，重跑同一条命令接着清 |
 | `auth user show`、`auth user list` | `AuthPlugin::with_accounts()` | 按规整后的用户名（NFKC、大小写与首尾空白不影响）或 `--id <ID>` 查看 `kxed_users` 账户，按 id 分页列出账户；输出的 `user` 是 `auth session list`、`auth session revoke` 的 subject，也是其余 `auth user`、`auth totp reset` 命令 `--id` 的值，按用户名查不到的旧行用它定位 |
 | `auth user create` | `AuthPlugin::with_accounts()` | 建账户，关了注册入口的应用用它建第一个账户；用户名被占用时在提示密码之前以 409 拒绝，密码在终端上不回显地输入两次，没有终端时取 stdin 的第一行 |

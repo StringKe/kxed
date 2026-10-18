@@ -37,6 +37,13 @@ impl Notifications {
         }
     }
 
+    /// 收件人与发送时同样校验：`Recipient::of` 手写的用户种类读不到任何人的站内信。
+    fn store(&self) -> Result<&Arc<NotifyStore>, NotifyError> {
+        let store = self.store.as_ref().map_err(Clone::clone)?;
+        self.of.validate()?;
+        Ok(store)
+    }
+
     /// 只看未读，作用于 [`Self::page`]。
     pub fn unread(mut self) -> Self {
         self.unread_only = true;
@@ -49,7 +56,7 @@ impl Notifications {
         &self,
         query: &CursorQuery,
     ) -> Result<Collection<DatabaseNotification>, NotifyError> {
-        let store = self.store.as_ref().map_err(Clone::clone)?;
+        let store = self.store()?;
         let before = query
             .after()
             .map(|cursor| cursor.decode::<(String,)>())
@@ -77,26 +84,26 @@ impl Notifications {
     }
 
     pub async fn unread_count(&self) -> Result<u64, NotifyError> {
-        let store = self.store.as_ref().map_err(Clone::clone)?;
+        let store = self.store()?;
         notifications::unread_count(&**store.database(), &self.of).await
     }
 
     /// 把一条通知标为已读。`Ok(false)` 表示它不属于这个收件人、不存在或已经读过。
     pub async fn mark_read(&self, id: &str) -> Result<bool, NotifyError> {
-        let store = self.store.as_ref().map_err(Clone::clone)?;
+        let store = self.store()?;
         let db = &**store.database();
         Ok(notifications::mark_read(db, &self.of, Some(id), now_ms()).await? > 0)
     }
 
     /// 把这个收件人的全部未读标为已读，返回标记的条数。
     pub async fn mark_all_read(&self) -> Result<u64, NotifyError> {
-        let store = self.store.as_ref().map_err(Clone::clone)?;
+        let store = self.store()?;
         notifications::mark_read(&**store.database(), &self.of, None, now_ms()).await
     }
 
     /// 删除一条通知。`Ok(false)` 表示它不属于这个收件人或不存在。
     pub async fn delete(&self, id: &str) -> Result<bool, NotifyError> {
-        let store = self.store.as_ref().map_err(Clone::clone)?;
+        let store = self.store()?;
         Ok(notifications::delete(&**store.database(), &self.of, id).await? > 0)
     }
 }

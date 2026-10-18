@@ -7,7 +7,7 @@ use kxed_core::{PushError, Reject, Uid};
 /// 在线推送是尽力而为的提示，站内信才是事实来源：离线不补发；`Unconfirmed` 的帧可能已经到达，
 /// 重发会让用户看到两条提示，所以同样按已处理结算。
 pub(super) async fn deliver(push: &InstalledUserPush, state: &AppState, row: &Delivery) -> Outcome {
-    if !row.recipient.is_user() {
+    if !row.recipient.is_user() && !row.recipient.is_legacy_user() {
         return Outcome::Dead("the push channel only reaches user recipients".to_owned());
     }
     let Ok(body) = serde_json::from_str::<serde_json::Value>(&row.body) else {

@@ -57,7 +57,7 @@ pub(crate) fn read_row(
         id,
         notification_id: text(row, offset)?,
         channel: text(row, offset + 1)?,
-        recipient: Recipient::of(text(row, offset + 2)?, text(row, offset + 3)?),
+        recipient: Recipient::stored(text(row, offset + 2)?, text(row, offset + 3)?),
         name: text(row, offset + 4)?,
         body: text(row, offset + 5)?,
         attempts,

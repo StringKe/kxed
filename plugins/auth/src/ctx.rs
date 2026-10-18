@@ -2,14 +2,20 @@
 use crate::accounts::AccountTable;
 #[cfg(feature = "storage-sql")]
 use crate::SeaOrmAccounts;
-use crate::{AuthSessions, PasswordVerifier, RecentAuth, TotpAccounts, TotpSetup, TwoFactorLogin};
+use crate::{
+    AuthGuards, AuthSessions, PasswordVerifier, RecentAuth, TotpAccounts, TotpSetup, TwoFactorLogin,
+};
 use kxed_core::crypto::AppCtxCrypto;
-use kxed_core::{AppCtx, AppErr};
+use kxed_core::{AppCtx, AppErr, GuardName};
 use kxed_plugin_security::RateLimiter;
 use std::sync::Arc;
 
 /// 从任何带 `AppCtx` 的上下文取认证服务；没有安装 `AuthPlugin` 时返回 500、code `state_not_registered`。
 pub trait AppCtxAuth {
+    /// `auth.default_guard`。Task、Cron 与命令里只有账户 id 时用它拼 uid 或收件人，
+    /// 例如 `Uid::of(&ctx.default_guard()?, id)`，不在代码里写死 guard 名。
+    fn default_guard(&self) -> Result<GuardName, AppErr>;
+
     /// 缺省 guard 的登录、签发与撤销。
     fn auth_sessions(&self) -> Result<Arc<AuthSessions>, AppErr>;
 
@@ -35,6 +41,12 @@ pub trait AppCtxAuth {
 }
 
 impl<C: AsRef<AppCtx> + ?Sized> AppCtxAuth for C {
+    #[track_caller]
+    fn default_guard(&self) -> Result<GuardName, AppErr> {
+        let guards = self.as_ref().require_state::<AuthGuards>()?;
+        Ok(guards.default_guard().clone())
+    }
+
     #[track_caller]
     fn auth_sessions(&self) -> Result<Arc<AuthSessions>, AppErr> {
         self.as_ref().require_state::<AuthSessions>()

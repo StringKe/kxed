@@ -10,7 +10,7 @@ kxed-plugin-auth = { git = "https://github.com/StringKe/kxed.git", features = ["
 
 kxed 还没有发布到 crates.io，依赖写成 git 依赖，写法见[仓库 README 快速开始](../../README.md#快速开始)。`storage-sqlite`、`storage-postgres` 与 `storage-mysql` 打开 `kxed-plugin-seaorm` 的同名 driver feature；`storage-postgres` 与 `storage-mysql` 在编译期引用 `sqlx-core` 补丁副本的标记，开它们时要照抄[依赖补丁](../../README.md#依赖补丁)的 `[patch.crates-io]`，漏掉时编译失败。
 
-`AuthPlugin` 在 `HttpStage::Authentication` 安装 middleware，在 `AppState` 发布 `PasswordVerifier`，配置 store 时同时发布 `AuthSessions`。handler、Task 与命令里用 `AppCtxAuth`（经 `kxed::prelude` 匿名引入）取它们：`ctx.password_verifier()?` 与 `ctx.auth_sessions()?`，没有注册 `AuthPlugin` 时返回 500 `state_not_registered`。`kxed::plugins::auth` 是同一 package 的 re-export。
+`AuthPlugin` 在 `HttpStage::Authentication` 安装 middleware，在 `AppState` 发布 `PasswordVerifier`，配置 store 时同时发布 `AuthSessions`。handler、Task 与命令里用 `AppCtxAuth`（经 `kxed::prelude` 匿名引入）取它们：`ctx.password_verifier()?` 与 `ctx.auth_sessions()?`，没有注册 `AuthPlugin` 时返回 500 `state_not_registered`。不在请求里的代码（Task、Cron、durable 订阅、命令）只有账户 id 时，用 `ctx.default_guard()?` 取 `auth.default_guard`，再拼 `Uid::of(&guard, id)` 或 notify 的 `Recipient::user_of(&guard, id)`，不写死 guard 名。`kxed::plugins::auth` 是同一 package 的 re-export。
 
 全部名字平铺在 crate 根，`use` 只有一条路径。按用途分组如下：接入登录用前两行，账户表、确认密码与 TOTP 管理在 handler 用到时引入，账户校验与存储只在自实现存储时用：
 

@@ -62,7 +62,11 @@ async fn pay(ctx: AppCtx, guard: &GuardName, user_id: &str, invoice: u64) -> Res
 
 返回值 `Sent` 带通知 id（32 位十六进制的 UUIDv7）与这次实际走的通道。`via` 返回 `Channels::new()` 时不写任何东西，适合「收件人关闭了这类通知」的场景。
 
-登录用户写 `Recipient::user(&identity)`，手里只有账户 id 时写 `Recipient::user_of(&guard, id)`。收件人的 id 是 `Uid::of(guard, subject)` 的文本 `<guard>:<subject>`，与框架给 channels 和 `Sse::from_topic` 连接登记的 uid、`Identity::uid()` 相同，所以两个 guard 的同名 subject 各有各的站内信，在线推送也只到所属 guard 的连接；自己 `bind` 的连接写 `bind(identity.uid())` 才收得到推送。guard 名与 `:` 占去 id 上限 `MAX_RECIPIENT_ID_BYTES`（255）的一部分，subject 再长就返回 `InvalidRequest`。`Recipient::of("team", id)` 表示用户之外的实体，它们没有在线连接，只能收站内信：对它选 `push` 通道时 `notify` 返回 `InvalidRequest`。
+登录用户写 `Recipient::user(&identity)`，手里只有账户 id 时写 `Recipient::user_of(&guard, id)`。不在请求里的代码（Task、Cron、durable 订阅、命令）没有身份，guard 用 auth 的 `ctx.default_guard()?`（`AppCtxAuth`，即 `auth.default_guard`）取，不在代码里写死 guard 名。收件人的种类是 `identity`，id 是 `Uid::of(guard, subject)` 的文本 `<guard>:<subject>`，与框架给 channels 和 `Sse::from_topic` 连接登记的 uid、`Identity::uid()` 相同，所以两个 guard 的同名 subject 各有各的站内信，在线推送也只到所属 guard 的连接；自己 `bind` 的连接写 `bind(identity.uid())` 才收得到推送。id 上限 `MAX_RECIPIENT_ID_BYTES` 是 289 字节，容纳最长 32 字节的 guard 名、`:` 与 `Identity` 允许的 256 字节 subject。
+
+`Recipient::of("team", id)` 表示用户之外的实体，它们没有在线连接，只能收站内信：对它选 `push` 通道时 `notify` 返回 `InvalidRequest`。用户种类 `identity` 与升级前的 `user` 只能经 `Recipient::user` 与 `user_of` 得到，`Recipient::of("user", id)` 这类手写种类的收件人在发送和读站内信时都返回 `InvalidRequest`，不会绕过 guard。
+
+邮件、短信这类通道不在本 plugin 里：应用写 `#[on(E, durable)]` 订阅者或 Task 投递，写法见 [SPEC 能力边界的事务邮件一行](../../docs/SPEC.md#11-能力边界)与 [Task 教程的发送事务邮件](../../docs/guide/04-tasks.md#发送事务邮件)。
 
 `Recipient` 没有租户维度，收件人只由 kind 与 id 决定，同一个用户 id 在所有租户下是同一个收件人。多租户应用按下面两种情况处理：
 
@@ -157,6 +161,8 @@ fn database() -> SeaOrmPlugin {
 | `kxed_notify_outbox` | 待投递的行，一条通知在一个需要投递的通道上一行，带租约列，按领取顺序与通道建索引 |
 | `kxed_notify_dead_letter` | 放弃自动重试的投递，按通道与移入时刻建索引 |
 
+三张表都有 `recipient_kind` 与 `recipient_id` 两列，登录用户的行是 `identity` 与 `<guard>:<subject>`。`NotifyStore::migrations()` 含两条迁移：第一条建表，第二条把按旧宽度 `VARCHAR(255)` 建出的 `recipient_id` 加宽到 `MAX_RECIPIENT_ID_BYTES`。连接 uid 带 guard 之前写下的用户行种类是 `user`、id 是裸 subject，新版本读不到，用 `notify recipient update --guard <name>` 改写，执行时机见 [UPGRADING 的 connection-uid-guard](../../docs/UPGRADING.md#connection-uid-guard)。
+
 服务进程启动时探测三张表，缺表或缺列则启动失败并指出要并入的迁移。命令进程不探测，`migrate up` 因此可以在空库上运行。迁移实现了 `down`：回滚会删除三张表连同其中的通知。三张表以 `kxed_` 开头，`migrate fresh` 不删它们，重跑迁移时 `CREATE TABLE IF NOT EXISTS` 跳过已有的表，所以 `fresh` 之后站内信、待投递与死信数据都还在；开发库要连通知一起清空时用 `migrate reset` 或 `migrate refresh`。
 
 ## 投递
@@ -204,7 +210,7 @@ fn database() -> SeaOrmPlugin {
 | `notify.max_attempts` | `10` | `1..=1000`，超过后进死信 |
 | `notify.dead_letter_retention` | `7d` | `1m`..=`365d`，死信从移入时刻起保留的时长，到期后由 relay 删除 |
 
-时长取 humantime 文本。未知键、整数时长与越界取值在启动前报错，`config check` 预检与启动给出同一结论。通知名至多 128 字节的可见 ASCII，一条通道正文序列化后至多 16384 字节，收件人种类至多 64 字节的 `[a-z0-9_.-]`，收件人 id 至多 255 字节；超限在 `notify` 时返回 `InvalidRequest`。
+时长取 humantime 文本。未知键、整数时长与越界取值在启动前报错，`config check` 预检与启动给出同一结论。通知名至多 128 字节的可见 ASCII，一条通道正文序列化后至多 16384 字节，收件人种类至多 64 字节的 `[a-z0-9_.-]`，收件人 id 至多 289 字节；超限在 `notify` 与读站内信时返回 `InvalidRequest`。
 
 ## 命令
 
@@ -214,8 +220,11 @@ fn database() -> SeaOrmPlugin {
 | `notify dead list [--channel <name>] [--limit <n>] [--after <id>]` | 按 id 分页列出死信，`--limit` 缺省 64、最大 256；还有下一页时结果带 `next` |
 | `notify dead retry <id>...` 或 `notify dead retry --all [--channel <name>] [--after <id>]` | 按 id 或全部把死信放回 outbox，尝试次数从零开始，结果是 `{retried, next}`，不存在的 id 跳过；`--all` 一次至多 10000 条，还有剩余时结果带 `next`，用 `--all --after <next>` 续接 |
 | `notify dead purge <id>...` 或 `notify dead purge --all [--channel <name>]` | 删除死信，结果是 `{purged, more}`；`--all` 一次至多 10000 条，`more` 为 true 时重跑同一条命令删除其余的 |
+| `notify recipient update --guard <name>` | 把站内信、outbox 与死信里升级前的用户行（种类 `user`、裸 subject）改写成 `Recipient::user_of(<name>, subject)`，结果是 `{updated, more}`；一次至多 10000 行，`more` 为 true 时重跑同一条命令；改写过的行不再匹配，重跑只处理剩下的旧行 |
 
-重放的死信按新的 outbox 行重新投递，通知 id 不变。`notify dead retry` 与 `notify dead purge` 被存储错误打断时先输出已处理的条数，再按那个错误退出。`notify dead purge` 是破坏性命令，在终端上确认一次，非终端要带 `--force`。代码里同样的操作是 `NotifyStore::replay_dead_letters_by_id(&ids)`、`NotifyStore::replay_dead_letters(channel, after, max_rows)`、`NotifyStore::purge_dead_letters(&ids)` 与 `NotifyStore::prune_dead_letters(before, limit)`。
+重放的死信按新的 outbox 行重新投递，通知 id 不变。`notify dead retry`、`notify dead purge` 与 `notify recipient update` 被存储错误打断时先输出已处理的条数，再按那个错误退出。`notify dead purge` 是破坏性命令，在终端上确认一次，非终端要带 `--force`。代码里同样的操作是 `NotifyStore::replay_dead_letters_by_id(&ids)`、`NotifyStore::replay_dead_letters(channel, after, max_rows)`、`NotifyStore::purge_dead_letters(&ids)`、`NotifyStore::prune_dead_letters(before, limit)` 与 `NotifyStore::update_legacy_recipients(&guard, max_rows)`。
+
+还没改写的旧 outbox 行照旧按裸 subject 推送，送到旧版本进程按裸 subject 登记的连接。
 
 ## 指标
 
@@ -223,12 +232,12 @@ fn database() -> SeaOrmPlugin {
 | --- | --- |
 | `kxed_notify_deliveries_total{channel,outcome}` | 通道投递结局：`delivered`、`offline`、`unconfirmed`、`retried`、`unavailable`、`failed` |
 | `kxed_notify_dead_letters_total{channel}` | 写入死信的条数 |
-| `kxed_notify_outbox_pending_rows{channel}` | 待投递行数，relay 每 5 秒至多刷新一次 |
+| `kxed_notify_outbox_pending_rows{channel}` | 待投递行数，relay 每 5 秒至多刷新一次；每次至多数到 `MAX_COUNTED_PENDING_ROWS`（100000）行，积压更多时报这个值，`notify status` 给出精确数 |
 | `kxed_notify_outbox_oldest_age_seconds{channel}` | 最早一条待投递行的等待秒数 |
 | `kxed_notify_relay_round_failure_total` | 因数据库错误或超过租约而失败的轮数 |
 | `kxed_notify_relay_last_success_timestamp_seconds` | 最近一轮成功的 Unix 时间 |
 
-数据库故障期间积压 gauge 停在旧值，停滞由轮次失败计数与最近成功时间发现。
+数据库故障期间积压 gauge 停在旧值，停滞由轮次失败计数与最近成功时间发现。刷新时每个通道一条带上限的计数与一条按 `(channel, created_at)` 索引取首行的查询，积压再多每次也至多扫上限行；N 个进程各自刷新。
 
 ## 错误
 

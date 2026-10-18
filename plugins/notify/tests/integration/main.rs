@@ -6,6 +6,7 @@ mod config;
 mod inbox;
 mod lifecycle;
 mod processes;
+mod recipients;
 mod relay;
 mod send;
 mod shared;

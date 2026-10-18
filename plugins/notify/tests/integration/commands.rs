@@ -1,5 +1,5 @@
-//! 四条运维命令：`notify status` 看积压与死信，`notify dead list` 按 id 分页，`notify dead retry` 按 id 或 `--all` 放回 outbox，
-//! `notify dead purge` 删除死信。
+//! 运维命令：`notify status` 看积压与死信，`notify dead list` 按 id 分页，`notify dead retry` 按 id 或 `--all` 放回 outbox，
+//! `notify dead purge` 删除死信；`notify recipient update` 见 `recipients` 模块。
 
 use crate::support::{manual, manual_with, serving, FakePush, Paid, Reply};
 use kxed_core::command::{command_registrations, Output, ParsedArgs};
@@ -8,7 +8,7 @@ use kxed_plugin_notify::{NotifyRelay, NotifyStore};
 use serde_json::{json, Value};
 use std::time::{Duration, SystemTime};
 
-async fn run(ctx: &AppCtx, path: &[&str], args: &ParsedArgs) -> Result<Output, AppErr> {
+pub async fn run(ctx: &AppCtx, path: &[&str], args: &ParsedArgs) -> Result<Output, AppErr> {
     let decl = command_registrations()
         .into_iter()
         .find(|decl| decl.path == path)
@@ -17,7 +17,7 @@ async fn run(ctx: &AppCtx, path: &[&str], args: &ParsedArgs) -> Result<Output, A
     (decl.run)(parsed, ctx.clone()).await
 }
 
-fn args(pairs: &[(&'static str, &str)]) -> ParsedArgs {
+pub fn args(pairs: &[(&'static str, &str)]) -> ParsedArgs {
     let mut args = ParsedArgs::new();
     for &(name, value) in pairs {
         args.push(name, value);
@@ -66,7 +66,11 @@ async fn status_lists_dead_letters_in_pages_and_retry_requeues_them() {
     assert_eq!(rows[0]["notification"], json!(sent[0]));
     assert_eq!(
         (&rows[0]["channel"], &rows[0]["recipient"], &rows[0]["name"]),
-        (&json!("push"), &json!("user:user:42"), &json!("invoice_paid"))
+        (
+            &json!("push"),
+            &json!("identity:user:42"),
+            &json!("invoice_paid")
+        )
     );
     assert_eq!(rows[0]["attempts"], json!(1));
     let next = first["next"].as_str().expect("a following page").to_owned();
@@ -154,11 +158,15 @@ async fn purge_deletes_dead_letters_by_id_or_all_and_expired_ones_are_pruned() {
 async fn an_in_memory_database_refuses_the_notify_commands() {
     let harness = serving("sqlite::memory:", &FakePush::new());
     let mut running = manual_with(harness).await;
-    let paths: [(&[&str], ParsedArgs); 4] = [
+    let paths: [(&[&str], ParsedArgs); 5] = [
         (&["notify", "status"], ParsedArgs::new()),
         (&["notify", "dead", "list"], args(&[("limit", "2")])),
         (&["notify", "dead", "retry"], args(&[("ids", "1")])),
         (&["notify", "dead", "purge"], args(&[("ids", "1")])),
+        (
+            &["notify", "recipient", "update"],
+            args(&[("guard", "user")]),
+        ),
     ];
     for (path, parsed) in paths {
         let error = run(running.app(), path, &parsed)

@@ -1,9 +1,14 @@
-//! 同一条主线在真实的 PostgreSQL、MySQL 或 TiDB 上：迁移往返、发送与分页、死信的重放与删除、两个 relay 分工。
+//! 同一条主线在真实的 PostgreSQL、MySQL 或 TiDB 上：迁移往返、发送与分页、死信的重放与删除、两个 relay 分工、旧收件人改写。
 //! `KXED_TEST_NOTIFY_DATABASE_URL` 指向可丢弃的测试库，开头会回滚并重建通知的三张表。
 
+use crate::recipients::legacy;
 use crate::support::{manual, outbox_rows, serving, until_async, user, FakePush, Paid, Reply};
-use kxed_core::{CursorQuery, Reject};
-use kxed_plugin_notify::{AppCtxNotify, NotifyRelay, NotifyStore, MAX_REPLAY_ROWS};
+use kxed_core::{CursorQuery, GuardName, Reject};
+use kxed_plugin_notify::{
+    AppCtxNotify, NotifyRelay, NotifyStore, RecipientUpdate, DEAD_LETTER_TABLE, MAX_REPLAY_ROWS,
+    NOTIFICATIONS_TABLE, OUTBOX_TABLE,
+};
+use kxed_plugin_seaorm::sea_orm::DatabaseConnection;
 use kxed_plugin_seaorm::SeaOrmMigrations;
 use std::collections::HashSet;
 use std::time::{Duration, SystemTime};
@@ -14,12 +19,13 @@ fn url() -> String {
     )
 }
 
-/// 回滚再执行一次迁移：证明 `down` 可用，并让每次运行从空表开始。
+/// 回滚全部迁移再执行一次：证明每个 `down` 可用，并让每次运行从空表开始。
 async fn reset(url: &str) {
     let mut running = manual(url, &FakePush::new()).await;
     let migrations = running.require_state::<SeaOrmMigrations>().unwrap();
-    assert_eq!(migrations.down(1).await.unwrap().len(), 1);
-    assert_eq!(migrations.up(None).await.unwrap().len(), 1);
+    let all = migrations.status().await.unwrap().len();
+    assert_eq!(migrations.reset().await.unwrap().len(), all);
+    assert_eq!(migrations.up(None).await.unwrap().len(), all);
     running.shutdown().await.unwrap();
 }
 
@@ -128,4 +134,24 @@ async fn shared_database_contract() {
     drop(store);
     one.shutdown().await.unwrap();
     two.shutdown().await.unwrap();
+
+    // 连接 uid 带 guard 之前写下的旧行：三张表各一行，在本方言上改写一次，重跑没有剩余。
+    let mut running = manual(&url, &FakePush::new()).await;
+    let store = running.require_state::<NotifyStore>().unwrap();
+    let connection = running.require_state::<DatabaseConnection>().unwrap();
+    for table in [NOTIFICATIONS_TABLE, OUTBOX_TABLE, DEAD_LETTER_TABLE] {
+        legacy(&connection, table, 7).await;
+    }
+    let guard = GuardName::new("user").unwrap();
+    let first = store.update_legacy_recipients(&guard, 10).await;
+    assert_eq!(
+        (first.updated, first.more, first.interrupted),
+        (3, false, None)
+    );
+    let again = store.update_legacy_recipients(&guard, 10).await;
+    assert_eq!(again, RecipientUpdate::default());
+    let inbox = running.app().notifications(&user("42"));
+    assert_eq!(inbox.unread_count().await.unwrap(), 1);
+    drop((store, connection));
+    running.shutdown().await.unwrap();
 }

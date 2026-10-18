@@ -1,21 +1,25 @@
 //! 通知的三张表：站内信、待投递的 outbox 与死信。全部在 `SeaOrmPlugin` 的库里，多进程共享。
 
+mod backlog;
 pub(crate) mod dead_letter;
 mod dead_prune;
 pub(crate) mod notifications;
 pub(crate) mod outbox;
+mod recipients;
 mod schema;
 pub(crate) mod sql;
 
+pub use backlog::MAX_COUNTED_PENDING_ROWS;
 pub use dead_letter::{DeadLetter, DeadLetterReplay, MAX_REPLAY_ROWS};
 pub use dead_prune::MAX_PURGE_IDS;
+pub use recipients::RecipientUpdate;
 
 use crate::inbox::Notifications;
 use crate::send::Notify;
 use crate::{Notification, NotifyError, Recipient};
+use kxed_core::GuardName;
 use kxed_plugin_seaorm::sea_orm::{ConnectionTrait, DatabaseConnection};
-use sql::{failed, int, now_ms, statement, text};
-use std::collections::BTreeMap;
+use sql::{failed, int, statement, text};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 use tokio::sync::Notify as Wake;
@@ -68,7 +72,7 @@ impl NotifyStore {
 
     /// 各通道的积压与死信数，按通道名排序；没有积压的 `push` 通道也列出。
     pub async fn status(&self) -> Result<Vec<ChannelStatus>, NotifyError> {
-        let mut channels = self.backlog().await?;
+        let mut channels = backlog::exact(&*self.db).await?;
         let dead = format!("SELECT channel, COUNT(*) FROM {DEAD_LETTER_TABLE} GROUP BY channel");
         let backend = self.db.get_database_backend();
         let rows = self.db.query_all_raw(statement(backend, &dead, Vec::new()));
@@ -89,32 +93,19 @@ impl NotifyStore {
         Ok(channels)
     }
 
-    /// 只统计 outbox 的积压，`dead_letters` 为 0；relay 刷新积压 gauge 用它，聚合走 `(channel, created_at)` 索引。
+    /// relay 刷新积压 gauge 用它：`dead_letters` 为 0，每个通道至多数到 [`MAX_COUNTED_PENDING_ROWS`] 行。
     pub(crate) async fn backlog(&self) -> Result<Vec<ChannelStatus>, NotifyError> {
-        let backend = self.db.get_database_backend();
-        let now = now_ms();
-        let mut channels: BTreeMap<String, (u64, Option<Duration>)> = BTreeMap::new();
-        channels.insert(crate::channel::PUSH.to_owned(), (0, None));
-        let pending = format!(
-            "SELECT channel, COUNT(*), MIN(created_at) FROM {OUTBOX_TABLE} GROUP BY channel"
-        );
-        let rows = self
-            .db
-            .query_all_raw(statement(backend, &pending, Vec::new()));
-        for row in rows.await.map_err(failed("notify status"))? {
-            let waited = u64::try_from(now.saturating_sub(int(&row, 2)?)).unwrap_or_default();
-            let count = u64::try_from(int(&row, 1)?).unwrap_or_default();
-            channels.insert(text(&row, 0)?, (count, Some(Duration::from_millis(waited))));
-        }
-        Ok(channels
-            .into_iter()
-            .map(|(channel, (pending, oldest_pending))| ChannelStatus {
-                channel,
-                pending,
-                oldest_pending,
-                dead_letters: 0,
-            })
-            .collect())
+        backlog::bounded(&*self.db, MAX_COUNTED_PENDING_ROWS).await
+    }
+
+    /// 把连接 uid 带 guard 之前写下的用户收件人改写成 `Recipient::user_of(guard, subject)`，覆盖站内信、outbox 与死信，
+    /// 一次至多 `max_rows` 行，结果见 [`RecipientUpdate`]。改写过的行不再匹配，重跑只处理剩下的旧行。
+    pub async fn update_legacy_recipients(
+        &self,
+        guard: &GuardName,
+        max_rows: u64,
+    ) -> RecipientUpdate {
+        recipients::update(&self.db, guard, max_rows).await
     }
 
     /// 按 id 删除死信，不存在的 id 不报错，返回删除的条数；一次至多 [`MAX_PURGE_IDS`] 个，多出的不处理。

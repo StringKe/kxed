@@ -83,7 +83,7 @@ let plugin = AuthPlugin::new()
 | 认证记录存储 | 每个 guard 各自的 AuthStore，SQL 下各用不同 namespace |
 | cookie session 绑定 | `kxed.auth.<guard>` |
 | Livecell 转发准入令牌桶 | `identity:<guard>:<subject>`，见 [LIVECELL.md](LIVECELL.md#82-跨节点透明代理与集群扇出) |
-| 连接 uid（`push`、`disconnect_user`、频道与 presence 成员、notify 的 `Recipient::user`） | `Identity::uid()` 即 `Uid::of(guard, subject)`，文本 `<guard>:<subject>`；框架自动登记的 channels 与 `Sse::from_topic` 连接、撤销断连和 notify 推送都用它 |
+| 连接 uid（`push`、`disconnect_user`、频道与 presence 成员、notify 的 `Recipient::user`） | `Identity::uid()` 即 `Uid::of(guard, subject)`，文本 `<guard>:<subject>`；框架自动登记的 channels 与 `Sse::from_topic` 连接、撤销断连和 notify 推送都用它；没有身份的代码只有账户 id 时写 `Uid::of(&ctx.default_guard()?, id)` |
 | 应用自建的限流、配额、缓存与审计关联 | 至少 `(guard, subject)`，有租户时再加 tenant |
 
 只按 subject 分桶时，一个 guard 的用户可以耗尽另一个 guard 同名用户的配额，或读到对方的缓存结果。

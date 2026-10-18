@@ -4,7 +4,7 @@ This page adds a notification to invoice payment: the payee gets an inbox entry 
 
 ## Write the code
 
-Create `Cargo.toml` with the SQLite driver, the migration framework and the notify features:
+Create `Cargo.toml` with the SQLite driver, the migration framework, authentication and the notify features:
 
 ```toml
 [package]
@@ -14,7 +14,7 @@ edition = "2024"
 rust-version = "1.98.1"
 
 [dependencies]
-kxed = { git = "https://github.com/StringKe/kxed.git", features = ["seaorm-sqlite", "seaorm-migration", "notify"] }
+kxed = { git = "https://github.com/StringKe/kxed.git", features = ["seaorm-sqlite", "seaorm-migration", "auth", "notify"] }
 ```
 
 Create `config/database.toml`; `SeaOrmPlugin` connects to the business database at its `url`, and the three notification tables live in the same database:
@@ -23,18 +23,23 @@ Create `config/database.toml`; `SeaOrmPlugin` connects to the business database 
 url = "sqlite://billing.sqlite?mode=rwc"
 ```
 
+Create `config/auth.toml`. This page has no login and only uses the default guard that authentication provides to build recipients, so the default policy becomes anonymous:
+
+```toml
+default_policy = "anonymous"
+```
+
 Create `src/inbox.rs` with four parts: the notification type, payment, the inbox and the WebSocket:
 
 ```rust
-use kxed::identity::GuardName;
 use kxed::net::Uid;
 use kxed::plugins::notify::{Channels, DatabaseNotification, Notification, Recipient};
 use kxed::prelude::*;
 use kxed::serde_json::{json, Value};
 
-/// 演示把用户 id 写在路径里，都按默认 guard `user` 的账户处理。
-fn guard() -> GuardName {
-    GuardName::new("user").expect("a valid guard name")
+/// 演示把用户 id 写在路径里，按 `auth.default_guard` 的账户处理；Task、Cron 与命令里同样这样取 guard。
+fn account(ctx: &AppCtx, user: &str) -> Result<Recipient, AppErr> {
+    Ok(Recipient::user_of(&ctx.default_guard()?, user))
 }
 
 pub(crate) struct InvoicePaid {
@@ -56,7 +61,7 @@ impl Notification for InvoicePaid {
 pub(crate) async fn pay(ctx: AppCtx, Path((user, invoice)): Path<(String, u64)>) -> Result<StatusCode, AppErr> {
     let transaction = ctx.db()?.begin_write().await?;
     // 把发票标成已付的业务写入用同一个 transaction。
-    ctx.notify(&Recipient::user_of(&guard(), &user), InvoicePaid { invoice }).within(&transaction).await?;
+    ctx.notify(&account(&ctx, &user)?, InvoicePaid { invoice }).within(&transaction).await?;
     transaction.commit().await?;
     Ok(StatusCode::CREATED)
 }
@@ -75,17 +80,17 @@ impl From<DatabaseNotification> for NotificationView {
 }
 
 pub(crate) async fn index(ctx: AppCtx, Path(user): Path<String>, query: CursorQuery) -> Result<Collection<NotificationView>, AppErr> {
-    let page = ctx.notifications(&Recipient::user_of(&guard(), &user)).page(&query).await?;
+    let page = ctx.notifications(&account(&ctx, &user)?).page(&query).await?;
     Ok(page.map(NotificationView::from))
 }
 
 pub(crate) async fn unread(ctx: AppCtx, Path(user): Path<String>) -> Result<Json<Value>, AppErr> {
-    let unread = ctx.notifications(&Recipient::user_of(&guard(), &user)).unread_count().await?;
+    let unread = ctx.notifications(&account(&ctx, &user)?).unread_count().await?;
     Ok(Json(json!({ "unread": unread })))
 }
 
 pub(crate) async fn read_all(ctx: AppCtx, Path(user): Path<String>) -> Result<Json<Value>, AppErr> {
-    let marked = ctx.notifications(&Recipient::user_of(&guard(), &user)).mark_all_read().await?;
+    let marked = ctx.notifications(&account(&ctx, &user)?).mark_all_read().await?;
     Ok(Json(json!({ "marked": marked })))
 }
 
@@ -100,7 +105,8 @@ pub(crate) async fn socket(mut socket: Ws) -> Result<(), AppErr> {
         return Ok(());
     };
     let join: Join = first.json()?;
-    socket.bind(Uid::of(&guard(), &join.user))?;
+    let guard = socket.default_guard()?;
+    socket.bind(Uid::of(&guard, &join.user))?;
     while socket.recv().await?.is_some() {}
     Ok(())
 }
@@ -111,6 +117,7 @@ pub(crate) async fn socket(mut socket: Ws) -> Result<(), AppErr> {
 ```rust
 mod inbox;
 
+use kxed::plugins::auth::AuthPlugin;
 use kxed::plugins::notify::{NotifyPlugin, NotifyStore};
 use kxed::plugins::seaorm::sea_orm_migration::{MigrationTrait, MigratorTrait};
 use kxed::plugins::seaorm::{async_trait, MigrationLock, SeaOrmPlugin};
@@ -125,10 +132,10 @@ impl MigratorTrait for Migrator {
     }
 }
 
-#[kxed::main]
-async fn main() -> kxed::Result<()> {
+pub(crate) fn app() -> App {
     App::new()
         .plugin(SeaOrmPlugin::new().migrate::<Migrator>(MigrationLock::new("billing.migrations")))
+        .plugin(AuthPlugin::new())
         .plugin(NotifyPlugin::new())
         .routes(|router| {
             router
@@ -138,12 +145,15 @@ async fn main() -> kxed::Result<()> {
                 .route("/users/{user}/notifications/read", post(inbox::read_all));
         })
         .ws("/ws", inbox::socket)
-        .run()
-        .await
+}
+
+#[kxed::main]
+async fn main() -> kxed::Result<()> {
+    app().run().await
 }
 ```
 
-`NotifyStore::migrations()` comes first in `Migrator`, and the business table migrations follow it. Add `billing.sqlite` in the working directory and its `-wal` and `-shm` files to `.gitignore`.
+`NotifyStore::migrations()` comes first in `Migrator`, and the business table migrations follow it. Add `billing.sqlite` in the working directory and its `-wal` and `-shm` files to `.gitignore`. The recipient guard comes from `ctx.default_guard()?`, which reads `auth.default_guard` (`user` by default); when the application changes its default guard, inbox entries and connection uids follow together, and no guard name is hard-coded.
 
 ## Verification
 
@@ -171,6 +181,84 @@ Expected output, newest notification first; bob does not see alice's notificatio
 {"unread":0}
 ```
 
+The curl calls above are a manual check; the next section automates it.
+
+## Automated tests
+
+`kxed::testing::TestApp` starts the whole `App` on a loopback ephemeral port; the test pays over HTTP, then reads the inbox both over HTTP and with `ctx.notifications(..)`. It lives in kxed's `testing` feature, enabled only for tests.
+
+Append to the end of `Cargo.toml`:
+
+```toml
+[dev-dependencies]
+kxed = { git = "https://github.com/StringKe/kxed.git", features = ["testing"] }
+```
+
+Create `src/tests.rs`:
+
+```rust
+use kxed::plugins::notify::Recipient;
+use kxed::prelude::*;
+use kxed::testing::TestApp;
+
+#[kxed::tokio::test(flavor = "multi_thread")]
+async fn paying_an_invoice_leaves_one_unread_notification() {
+    // 读 config/ 目录里的认证策略，业务库换成测试独享的内存库。
+    let config = kxed::testing::ephemeral(ConfigLoader::new()).with_override("database.url", "sqlite::memory:").unwrap();
+    let app = TestApp::start(crate::app().config(config)).await.unwrap();
+    app.post("/users/carol/invoices/7/pay").await.assert_status(201);
+    app.get("/users/carol/notifications/unread").await.assert_status(200).assert_json_path("/unread", 1);
+    let carol = Recipient::user_of(&app.default_guard().unwrap(), "carol");
+    assert_eq!(app.notifications(&carol).unread_count().await.unwrap(), 1);
+    app.shutdown().await.unwrap();
+}
+```
+
+Mount the test module in `src/main.rs`; its full content at this point is:
+
+```rust
+mod inbox;
+#[cfg(test)]
+mod tests;
+
+use kxed::plugins::auth::AuthPlugin;
+use kxed::plugins::notify::{NotifyPlugin, NotifyStore};
+use kxed::plugins::seaorm::sea_orm_migration::{MigrationTrait, MigratorTrait};
+use kxed::plugins::seaorm::{async_trait, MigrationLock, SeaOrmPlugin};
+use kxed::prelude::*;
+
+struct Migrator;
+
+#[async_trait]
+impl MigratorTrait for Migrator {
+    fn migrations() -> Vec<Box<dyn MigrationTrait>> {
+        NotifyStore::migrations()
+    }
+}
+
+pub(crate) fn app() -> App {
+    App::new()
+        .plugin(SeaOrmPlugin::new().migrate::<Migrator>(MigrationLock::new("billing.migrations")))
+        .plugin(AuthPlugin::new())
+        .plugin(NotifyPlugin::new())
+        .routes(|router| {
+            router
+                .route("/users/{user}/invoices/{invoice}/pay", post(inbox::pay))
+                .route("/users/{user}/notifications", get(inbox::index))
+                .route("/users/{user}/notifications/unread", get(inbox::unread))
+                .route("/users/{user}/notifications/read", post(inbox::read_all));
+        })
+        .ws("/ws", inbox::socket)
+}
+
+#[kxed::main]
+async fn main() -> kxed::Result<()> {
+    app().run().await
+}
+```
+
+Then run `cargo test`. Online push goes through the relay, and with no connection in the test it settles as offline; to assert the frame a client receives, connect with `app.ws(path)` and receive, as shown in the [testing README](../../../crates/kxed/src/testing/README.md).
+
 ## Coming from Laravel
 
 | Laravel | kxed |
@@ -178,7 +266,9 @@ Expected output, newest notification first; bob does not see alice's notificatio
 | `php artisan make:notification InvoicePaid` | A type implementing `Notification`; `NAME` is the stable name |
 | `via()` returning `['database', 'broadcast']` | `via` returning `Channels::new().database().push()` |
 | `toArray()`, `toBroadcast()` | `to_database`; override `to_push` when the online push body differs |
-| `$user->notify(new InvoicePaid($invoice))` | `ctx.notify(&Recipient::user(&identity), InvoicePaid { .. }).await?`; with only an account id, `Recipient::user_of(&guard, id)` |
+| `toMail()` | This plugin has no mail channel: the application sends mail from a `#[on(E, durable)]` subscriber or a Task; see the transactional mail row in [SPEC capability boundaries](../../SPEC.md#11-能力边界) and [sending transactional mail in Tasks](04-tasks.md#sending-transactional-mail) |
+| `$user->notify(new InvoicePaid($invoice))` | `ctx.notify(&Recipient::user(&identity), InvoicePaid { .. }).await?`; with only an account id, `Recipient::user_of(&ctx.default_guard()?, id)` |
+| `Notification::fake()`, `assertSentTo` | Send as usual inside `TestApp`, then assert on the inbox with `app.notifications(&to)`; see [automated tests](#automated-tests) above |
 | `afterCommit()` | `.within(&transaction)`: commits or rolls back with the business transaction |
 | `$user->unreadNotifications`, `markAsRead()` | `ctx.notifications(&to).unread().page(&query)`, `mark_read(id)`, `mark_all_read()` |
 | `php artisan notifications:table` | `NotifyStore::migrations()` joined into the application `Migrator` |
@@ -188,7 +278,7 @@ Expected output, newest notification first; bob does not see alice's notificatio
 
 `via` decides which channels a notification takes. `database()` is the inbox: it is written in the same transaction as the business write in `pay`, so a rollback leaves neither an inbox entry nor a push. `push()` is online push: the notification goes into an outbox first, and after commit a background relay pushes it to every connection the recipient has at that moment; offline recipients get no replay. Pick both channels for notifications the user must see.
 
-Without `.within`, `ctx.notify(..).await?` opens and commits its own transaction. `Recipient::of("team", id)` names a recipient other than a user; it can only receive inbox entries, and choosing `push` returns 400.
+Without `.within`, `ctx.notify(..).await?` opens and commits its own transaction. `Recipient::of("team", id)` names a recipient other than a user; it can only receive inbox entries, and choosing `push` returns 400. User recipients are built only with `Recipient::user` or `user_of`; hand-writing the user kind as in `Recipient::of("user", id)` returns 400.
 
 ## Read the inbox
 
@@ -208,7 +298,7 @@ Connect with `websocat ws://127.0.0.1:8080/ws`, send the first frame `{"user":"a
 
 ## Operations and multiple processes
 
-`cargo run -- notify status` lists the backlog and dead letters per channel. When a push is known not to have arrived (the connection send queue is full or the target process is unavailable) it retries with backoff and moves to the dead letters after `notify.max_attempts`; `notify dead list` lists them and `notify dead retry` puts them back for delivery, `notify dead purge` deletes them, and dead letters are kept for 7 days by default before the relay deletes them. Configuration keys are in the [Notify README](../../../plugins/notify/README.md#配置).
+`cargo run -- notify status` lists the backlog and dead letters per channel. When a push is known not to have arrived (the connection send queue is full or the target process is unavailable) it retries with backoff and moves to the dead letters after `notify.max_attempts`; `notify dead list` lists them and `notify dead retry` puts them back for delivery, `notify dead purge` deletes them, and dead letters are kept for 7 days by default before the relay deletes them. Configuration keys are in the [Notify README](../../../plugins/notify/README.md#配置). When upgrading from a version whose connection uids did not carry a guard, `notify recipient update --guard <name>` rewrites the old user rows into `<guard>:<subject>`; see [connection-uid-guard in UPGRADING](../../UPGRADING.md#connection-uid-guard) for when to run it.
 
 In a multi-process deployment the three tables live in the shared database and every serving process runs one relay; they split the work by outbox leases, and when a process crashes or freezes longer than `notify.lease_duration`, the rows it claimed are taken over by another process. Pushes are routed by uid to the process holding the connection; see [N>1 in the Notify README](../../../plugins/notify/README.md#n1).
 

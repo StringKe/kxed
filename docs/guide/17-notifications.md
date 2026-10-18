@@ -4,7 +4,7 @@
 
 ## 写代码
 
-新建 `Cargo.toml`，打开 SQLite 驱动、迁移框架与通知三个 feature：
+新建 `Cargo.toml`，打开 SQLite 驱动、迁移框架、认证与通知四个 feature：
 
 ```toml
 [package]
@@ -14,7 +14,7 @@ edition = "2024"
 rust-version = "1.98.1"
 
 [dependencies]
-kxed = { git = "https://github.com/StringKe/kxed.git", features = ["seaorm-sqlite", "seaorm-migration", "notify"] }
+kxed = { git = "https://github.com/StringKe/kxed.git", features = ["seaorm-sqlite", "seaorm-migration", "auth", "notify"] }
 ```
 
 新建 `config/database.toml`，`SeaOrmPlugin` 按其中的 `url` 连接业务数据库，通知的三张表也建在这个库里：
@@ -23,18 +23,23 @@ kxed = { git = "https://github.com/StringKe/kxed.git", features = ["seaorm-sqlit
 url = "sqlite://billing.sqlite?mode=rwc"
 ```
 
+新建 `config/auth.toml`。本篇不做登录，只用认证给出的缺省 guard 拼收件人，所以缺省策略改成匿名：
+
+```toml
+default_policy = "anonymous"
+```
+
 新建 `src/inbox.rs`，写通知类型、付款、站内信与 WebSocket 四部分：
 
 ```rust
-use kxed::identity::GuardName;
 use kxed::net::Uid;
 use kxed::plugins::notify::{Channels, DatabaseNotification, Notification, Recipient};
 use kxed::prelude::*;
 use kxed::serde_json::{json, Value};
 
-/// 演示把用户 id 写在路径里，都按默认 guard `user` 的账户处理。
-fn guard() -> GuardName {
-    GuardName::new("user").expect("a valid guard name")
+/// 演示把用户 id 写在路径里，按 `auth.default_guard` 的账户处理；Task、Cron 与命令里同样这样取 guard。
+fn account(ctx: &AppCtx, user: &str) -> Result<Recipient, AppErr> {
+    Ok(Recipient::user_of(&ctx.default_guard()?, user))
 }
 
 pub(crate) struct InvoicePaid {
@@ -56,7 +61,7 @@ impl Notification for InvoicePaid {
 pub(crate) async fn pay(ctx: AppCtx, Path((user, invoice)): Path<(String, u64)>) -> Result<StatusCode, AppErr> {
     let transaction = ctx.db()?.begin_write().await?;
     // 把发票标成已付的业务写入用同一个 transaction。
-    ctx.notify(&Recipient::user_of(&guard(), &user), InvoicePaid { invoice }).within(&transaction).await?;
+    ctx.notify(&account(&ctx, &user)?, InvoicePaid { invoice }).within(&transaction).await?;
     transaction.commit().await?;
     Ok(StatusCode::CREATED)
 }
@@ -75,17 +80,17 @@ impl From<DatabaseNotification> for NotificationView {
 }
 
 pub(crate) async fn index(ctx: AppCtx, Path(user): Path<String>, query: CursorQuery) -> Result<Collection<NotificationView>, AppErr> {
-    let page = ctx.notifications(&Recipient::user_of(&guard(), &user)).page(&query).await?;
+    let page = ctx.notifications(&account(&ctx, &user)?).page(&query).await?;
     Ok(page.map(NotificationView::from))
 }
 
 pub(crate) async fn unread(ctx: AppCtx, Path(user): Path<String>) -> Result<Json<Value>, AppErr> {
-    let unread = ctx.notifications(&Recipient::user_of(&guard(), &user)).unread_count().await?;
+    let unread = ctx.notifications(&account(&ctx, &user)?).unread_count().await?;
     Ok(Json(json!({ "unread": unread })))
 }
 
 pub(crate) async fn read_all(ctx: AppCtx, Path(user): Path<String>) -> Result<Json<Value>, AppErr> {
-    let marked = ctx.notifications(&Recipient::user_of(&guard(), &user)).mark_all_read().await?;
+    let marked = ctx.notifications(&account(&ctx, &user)?).mark_all_read().await?;
     Ok(Json(json!({ "marked": marked })))
 }
 
@@ -100,7 +105,8 @@ pub(crate) async fn socket(mut socket: Ws) -> Result<(), AppErr> {
         return Ok(());
     };
     let join: Join = first.json()?;
-    socket.bind(Uid::of(&guard(), &join.user))?;
+    let guard = socket.default_guard()?;
+    socket.bind(Uid::of(&guard, &join.user))?;
     while socket.recv().await?.is_some() {}
     Ok(())
 }
@@ -111,6 +117,7 @@ pub(crate) async fn socket(mut socket: Ws) -> Result<(), AppErr> {
 ```rust
 mod inbox;
 
+use kxed::plugins::auth::AuthPlugin;
 use kxed::plugins::notify::{NotifyPlugin, NotifyStore};
 use kxed::plugins::seaorm::sea_orm_migration::{MigrationTrait, MigratorTrait};
 use kxed::plugins::seaorm::{async_trait, MigrationLock, SeaOrmPlugin};
@@ -125,10 +132,10 @@ impl MigratorTrait for Migrator {
     }
 }
 
-#[kxed::main]
-async fn main() -> kxed::Result<()> {
+pub(crate) fn app() -> App {
     App::new()
         .plugin(SeaOrmPlugin::new().migrate::<Migrator>(MigrationLock::new("billing.migrations")))
+        .plugin(AuthPlugin::new())
         .plugin(NotifyPlugin::new())
         .routes(|router| {
             router
@@ -138,12 +145,15 @@ async fn main() -> kxed::Result<()> {
                 .route("/users/{user}/notifications/read", post(inbox::read_all));
         })
         .ws("/ws", inbox::socket)
-        .run()
-        .await
+}
+
+#[kxed::main]
+async fn main() -> kxed::Result<()> {
+    app().run().await
 }
 ```
 
-`NotifyStore::migrations()` 排在 `Migrator` 最前面，业务表的迁移接在它后面。工作目录里的 `billing.sqlite` 及其 `-wal`、`-shm` 文件加进 `.gitignore`。
+`NotifyStore::migrations()` 排在 `Migrator` 最前面，业务表的迁移接在它后面。工作目录里的 `billing.sqlite` 及其 `-wal`、`-shm` 文件加进 `.gitignore`。收件人的 guard 取自 `ctx.default_guard()?`，它读 `auth.default_guard`（缺省 `user`），应用改了缺省 guard 时站内信与连接的 uid 一起跟着变，代码里不写死 guard 名。
 
 ## 验证
 
@@ -171,6 +181,84 @@ curl --fail --silent http://127.0.0.1:8080/users/bob/notifications/unread; echo
 {"unread":0}
 ```
 
+上面的 curl 是手工验证，自动化测试见下一节。
+
+## 自动化测试
+
+`kxed::testing::TestApp` 在回环临时端口上启动整个 `App`，测试经 HTTP 付款，再经 HTTP 与 `ctx.notifications(..)` 两条路径读站内信。它在 kxed 的 `testing` feature 里，只给测试打开。
+
+在 `Cargo.toml` 末尾追加：
+
+```toml
+[dev-dependencies]
+kxed = { git = "https://github.com/StringKe/kxed.git", features = ["testing"] }
+```
+
+新建 `src/tests.rs`：
+
+```rust
+use kxed::plugins::notify::Recipient;
+use kxed::prelude::*;
+use kxed::testing::TestApp;
+
+#[kxed::tokio::test(flavor = "multi_thread")]
+async fn paying_an_invoice_leaves_one_unread_notification() {
+    // 读 config/ 目录里的认证策略，业务库换成测试独享的内存库。
+    let config = kxed::testing::ephemeral(ConfigLoader::new()).with_override("database.url", "sqlite::memory:").unwrap();
+    let app = TestApp::start(crate::app().config(config)).await.unwrap();
+    app.post("/users/carol/invoices/7/pay").await.assert_status(201);
+    app.get("/users/carol/notifications/unread").await.assert_status(200).assert_json_path("/unread", 1);
+    let carol = Recipient::user_of(&app.default_guard().unwrap(), "carol");
+    assert_eq!(app.notifications(&carol).unread_count().await.unwrap(), 1);
+    app.shutdown().await.unwrap();
+}
+```
+
+`src/main.rs` 挂上测试模块，到这一步 `src/main.rs` 的完整内容是：
+
+```rust
+mod inbox;
+#[cfg(test)]
+mod tests;
+
+use kxed::plugins::auth::AuthPlugin;
+use kxed::plugins::notify::{NotifyPlugin, NotifyStore};
+use kxed::plugins::seaorm::sea_orm_migration::{MigrationTrait, MigratorTrait};
+use kxed::plugins::seaorm::{async_trait, MigrationLock, SeaOrmPlugin};
+use kxed::prelude::*;
+
+struct Migrator;
+
+#[async_trait]
+impl MigratorTrait for Migrator {
+    fn migrations() -> Vec<Box<dyn MigrationTrait>> {
+        NotifyStore::migrations()
+    }
+}
+
+pub(crate) fn app() -> App {
+    App::new()
+        .plugin(SeaOrmPlugin::new().migrate::<Migrator>(MigrationLock::new("billing.migrations")))
+        .plugin(AuthPlugin::new())
+        .plugin(NotifyPlugin::new())
+        .routes(|router| {
+            router
+                .route("/users/{user}/invoices/{invoice}/pay", post(inbox::pay))
+                .route("/users/{user}/notifications", get(inbox::index))
+                .route("/users/{user}/notifications/unread", get(inbox::unread))
+                .route("/users/{user}/notifications/read", post(inbox::read_all));
+        })
+        .ws("/ws", inbox::socket)
+}
+
+#[kxed::main]
+async fn main() -> kxed::Result<()> {
+    app().run().await
+}
+```
+
+然后运行 `cargo test`。在线推送经 relay 投递，测试里没有连接时按离线结算；要断言客户端收到的帧时用 `app.ws(path)` 连上再收，写法见 [testing README](../../crates/kxed/src/testing/README.md)。
+
 ## 对照 Laravel
 
 | Laravel | kxed |
@@ -178,7 +266,9 @@ curl --fail --silent http://127.0.0.1:8080/users/bob/notifications/unread; echo
 | `php artisan make:notification InvoicePaid` | 实现 `Notification` 的类型，`NAME` 是稳定名字 |
 | `via()` 返回 `['database', 'broadcast']` | `via` 返回 `Channels::new().database().push()` |
 | `toArray()`、`toBroadcast()` | `to_database`，在线推送正文不同时覆写 `to_push` |
-| `$user->notify(new InvoicePaid($invoice))` | `ctx.notify(&Recipient::user(&identity), InvoicePaid { .. }).await?`，只有账户 id 时用 `Recipient::user_of(&guard, id)` |
+| `toMail()` | 本 plugin 没有邮件通道：应用写 `#[on(E, durable)]` 订阅者或 Task 发邮件，见 [SPEC 能力边界的事务邮件一行](../SPEC.md#11-能力边界)与 [Task 的发送事务邮件](04-tasks.md#发送事务邮件) |
+| `$user->notify(new InvoicePaid($invoice))` | `ctx.notify(&Recipient::user(&identity), InvoicePaid { .. }).await?`，只有账户 id 时用 `Recipient::user_of(&ctx.default_guard()?, id)` |
+| `Notification::fake()`、`assertSentTo` | `TestApp` 里照常发送，再用 `app.notifications(&to)` 读站内信断言，见上面的[自动化测试](#自动化测试) |
 | `afterCommit()` | `.within(&transaction)`：随业务事务提交或回滚 |
 | `$user->unreadNotifications`、`markAsRead()` | `ctx.notifications(&to).unread().page(&query)`、`mark_read(id)`、`mark_all_read()` |
 | `php artisan notifications:table` | `NotifyStore::migrations()` 并进应用的 `Migrator` |
@@ -188,7 +278,7 @@ curl --fail --silent http://127.0.0.1:8080/users/bob/notifications/unread; echo
 
 `via` 决定一条通知走哪些通道。`database()` 是站内信：它与 `pay` 里的业务写入在同一个事务里落库，事务回滚时既没有站内信也不会推送。`push()` 是在线推送：通知先写进 outbox，提交后由后台 relay 推给收件人此刻在线的全部连接，离线不补发。需要用户一定看到的通知两个通道都选。
 
-不带 `.within` 时 `ctx.notify(..).await?` 自己开事务并提交。`Recipient::of("team", id)` 表示用户之外的收件人，它只能收站内信，选 `push` 时返回 400。
+不带 `.within` 时 `ctx.notify(..).await?` 自己开事务并提交。`Recipient::of("team", id)` 表示用户之外的收件人，它只能收站内信，选 `push` 时返回 400。用户收件人只能经 `Recipient::user` 或 `user_of` 构造，`Recipient::of("user", id)` 这种手写用户种类的写法返回 400。
 
 ## 读站内信
 
@@ -208,7 +298,7 @@ curl --fail --silent http://127.0.0.1:8080/users/bob/notifications/unread; echo
 
 ## 运维与多进程
 
-`cargo run -- notify status` 列出各通道的积压与死信数。推送确定没送达（连接发送队列满、目标进程不可用）时退避重试，超过 `notify.max_attempts` 进死信；`notify dead list` 列出死信，`notify dead retry` 放回重投，`notify dead purge` 删除，死信缺省保留 7 天后由 relay 删除，配置键见 [Notify README](../../plugins/notify/README.md#配置)。
+`cargo run -- notify status` 列出各通道的积压与死信数。推送确定没送达（连接发送队列满、目标进程不可用）时退避重试，超过 `notify.max_attempts` 进死信；`notify dead list` 列出死信，`notify dead retry` 放回重投，`notify dead purge` 删除，死信缺省保留 7 天后由 relay 删除，配置键见 [Notify README](../../plugins/notify/README.md#配置)。从连接 uid 不带 guard 的版本升级时，`notify recipient update --guard <name>` 把旧的用户行改写成 `<guard>:<subject>`，执行时机见 [UPGRADING 的 connection-uid-guard](../UPGRADING.md#connection-uid-guard)。
 
 多进程部署时三张表在共享库里，每个服务进程各跑一个 relay，靠 outbox 的租约分工：进程崩溃或冻结超过 `notify.lease_duration` 后，它领走的行由其他进程接手。推送按 uid 经框架路由到持有连接的进程，见 [Notify README 的 N>1](../../plugins/notify/README.md#n1)。
 
