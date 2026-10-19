@@ -143,7 +143,7 @@ impl Tabs {
                     .child(
                         HtmlSpan::new()
                             .aria("hidden", "true")
-                            .child(Html::text("\u{00d7}")),
+                            .child(crate::close_icon()),
                     ),
             )
             .to_html()

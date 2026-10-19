@@ -1,4 +1,4 @@
-use crate::{Html, HtmlButton, HtmlSection, HtmlSpan, Language, ToHtml};
+use crate::{close_icon, Html, HtmlButton, HtmlSection, HtmlSpan, Language, ToHtml};
 use std::sync::Arc;
 
 /// 已投递到 session 的一条通知；sdui 的 `Notification` 是构造它的 builder。
@@ -98,7 +98,7 @@ impl Default for NotificationRenderer {
                             .data("livecell-click", "$notifications.close")
                             .data("livecell-params", &params)
                             .aria("label", &close)
-                            .child(Html::text("×")),
+                            .child(close_icon()),
                     );
                 body = body.child(item);
             }
@@ -141,6 +141,10 @@ mod tests {
         assert!(html.contains("data-livecell-click=\"$notifications.read\""));
         assert!(html.contains("data-livecell-click=\"$notifications.close\""));
         assert!(html.contains("class=\"kxed-close-button\""), "{html}");
+        assert!(
+            html.contains("<span class=\"kxed-close-icon\" aria-hidden=\"true\"></span></button>"),
+            "{html}"
+        );
         let params = "data-livecell-params=\"[{&quot;id&quot;:&quot;a&#39;1\\&quot;&quot;}]\"";
         assert_eq!(html.matches(params).count(), 2, "{html}");
     }

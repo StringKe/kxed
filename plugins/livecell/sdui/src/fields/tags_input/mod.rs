@@ -1,6 +1,7 @@
 //! TagsInput 字段：一个文本框加一排 chip。store 里是字符串数组，
 //! 浏览器按 `data-livecell-separator` 切分输入框文本，因此服务端只认数组。
 
+use crate::fields::autocomplete::listbox::remove_key;
 use crate::schema::{
     field::{Field, FieldChrome},
     field_api::field_builders,
@@ -242,7 +243,7 @@ fn clear_button(target: &str, label: &str) -> Html {
         .aria("label", label)
         .data("livecell-click", crate::FIELD_SELECT)
         .data("livecell-params", params.to_string())
-        .child(Html::text("×"))
+        .child(crate::close_icon())
         .to_html()
 }
 
@@ -257,12 +258,9 @@ fn chip(name: &str, target: &str, index: usize, value: &str, remove_label: &str)
         .data("livecell-key", format!("tag:{name}:{index}"))
         .child(Html::text(value))
         .child(
-            HtmlButton::new()
-                .r#type("button")
-                .aria("label", remove_label)
+            remove_key(remove_label)
                 .data("livecell-click", crate::FIELD_REMOVE)
-                .data("livecell-params", params)
-                .child(Html::text("×")),
+                .data("livecell-params", params),
         )
         .to_html()
 }

@@ -314,7 +314,7 @@ QueryFilter::make(&filters).filter(status_filter()).visible_filter_count(2);
 
 汇总与分组由数据源提供，渲染层只负责插行：`RecordPage::with_summaries` 给整表汇总，`RecordGroup` 给一段连续行的组头与组汇总。列用 `summarize()`、`summarize_with(...)` 与 `summary_label(...)` 声明怎么渲染这个值，翻页因此不改变汇总。列显隐用 `toggleable()` 与 `toggleable_hidden()`，可见列写进 `<表>_cols`；按表级条件去掉一列写 `visible(..)` 或 `hidden_if(..)`，导航项、布局容器、时间线条目、仪表盘部件与 `LoadingOverlay` 同样成对提供这两个 setter。`width` 与 `align` 各写一条声明，同时设置时两条都在 `style` 里。
 
-列设置与视图偏好都是 URL 状态，分享链接、浏览器回退与换进程重挂后按同一套设置渲染。`reorderable_columns()` 在列设置面板里给每列加上移、下移按钮，按钮发意图 `{"$move": "<列名>", "by": -1 或 1}`，`handle` 在应用时相对当前顺序挪一格，把完整顺序写回 `$table.<表>.order` 并进入 `<表>_order`；顺序只接受 `Table::capabilities()` 收集的列名。表格缺省 middle 密度（行高 47），内容稀疏的独立表用 `density(TableDensity::Large)` 放宽，`density_select()` 在工具条放密度下拉，用户选择写进 `<表>_density`，表格元素的 `data-density` 随之改变，各档取值见 [尺寸体系](#尺寸体系)。列显隐、列顺序与密度都返回 `Unchanged`，页面在 `!TableState::matches_location()` 时调用 `sync_url` 把它们写回地址。
+列设置与视图偏好都是 URL 状态，分享链接、浏览器回退与换进程重挂后按同一套设置渲染。`reorderable_columns()` 在列设置面板里给每列加上移、下移按钮，按钮发意图 `{"$move": "<列名>", "by": -1 或 1}`，`handle` 在应用时相对当前顺序挪一格，把完整顺序写回 `$table.<表>.order` 并进入 `<表>_order`；顺序只接受 `Table::capabilities()` 收集的列名。表格缺省 middle 密度（行高 47），内容稀疏的独立表用 `density(TableDensity::Large)` 放宽，`with_density_select()` 在工具条放密度下拉，用户选择写进 `<表>_density`，表格元素的 `data-density` 随之改变，各档取值见 [尺寸体系](#尺寸体系)。列显隐、列顺序与密度都返回 `Unchanged`，页面在 `!TableState::matches_location()` 时调用 `sync_url` 把它们写回地址。
 
 `fixed_start()` 与 `fixed_end()` 把列贴在滚动区起止两侧，渲染时固定列分别移到最前与最后，偏移由服务端按前面固定列声明的 `width` 累加成 `calc()`，所以固定列应声明宽度；有起始侧固定列时选择、展开与拖拽这些前导列一起贴边。`fixed_actions(width)` 让行动作列贴在末尾。`scroll_x(min_width)` 给表格最小宽度，`max_height(height)` 让滚动区纵向滚动并固定表头；横向滚动离开两端时，最内侧的固定列显示阴影。RTL 下起止两侧随书写方向翻转。
 
@@ -466,7 +466,7 @@ Widgets::make()
 
 `Badge::make(text)` 对标 Mantine Badge，`color(Color)` 取语义色，`variant(BadgeVariant::Filled | Light | Outline | Dot)` 写进 `data-variant`，`size(Size)` 写进 `data-kxed-size`，高度是尺寸表里的 18、22、26px。`dot()` 是 `variant(BadgeVariant::Dot)` 的简写，对标 Ant `Badge status`：显示语义色圆点加文字。
 
-`Tag::make(text)` 对标 Ant Tag，`color(Color)` 取语义色，`size(Size)` 写进 `data-kxed-size`，高度与 Badge 同为尺寸表里的 18、22、26px，外观复用 `kxed-tag` 药丸（与 `TagsInput`、表格筛选、Cascader 的 chip 同一套样式）。不调用 `close_action` 时是纯展示；`close_action(action)` 加关闭按钮（与 `Alert::close_action` 同名），点击时以 `data-livecell-click` 回传该动作，`close_arguments(values)` 附带参数，wire 约定与 `Action`、`Button` 相同。`close_label` 覆盖关闭按钮的可访问名，默认 `Remove tag`。
+`Tag::make(text)` 对标 Ant Tag，`color(Color)` 取语义色，`size(Size)` 写进 `data-kxed-size`，高度与 Badge 同为尺寸表里的 18、22、26px，外观复用 `kxed-tag` 药丸（与 `TagsInput`、表格筛选、Cascader、TreeSelect 的已选项同一套样式）。不调用 `close_action` 时是纯展示；`close_action(action)` 加关闭按钮（与 `Alert::close_action` 同名），点击时以 `data-livecell-click` 回传该动作，`close_arguments(values)` 附带参数，wire 约定与 `Action`、`Button` 相同。`close_label` 覆盖关闭按钮的可访问名，默认 `Remove tag`。
 
 `Indicator::make(content)` 对标 Mantine Indicator，在 `content` 角落叠一个语义色圆点或数字。`value(n)` 切到数字形态，超过 `max`（默认 99）显示 `<max>+`；取值为 0 时默认隐藏，`with_zero()` 强制显示。`position(IndicatorPosition::TopEnd | TopStart | BottomEnd | BottomStart)` 写进 `data-placement`。指示器本身 `aria-hidden`，`label(text)` 附加一段只供读屏的说明。
 
@@ -535,7 +535,7 @@ if self.pager.handle(&event, ctx).is_changed() && !self.pager.uses_url() {
 }
 
 // render 里：
-ctx.render(Pagination::make(&self.pager).with_edges().with_total())
+ctx.render(Pagination::make(&self.pager).with_edges().with_total_count())
 ```
 
 页码按钮是结构化调用 `$pagination.<name>.$page`，参数是 `[页码]`；条数下拉写 `field:$pagination.<name>.per_page`，直接写 `field:$pagination.<name>.page` 同样被接受。`PaginationState::apply` 按应用时的总页数钳制页码，返回 `PaginationEvent::Ignored`、`Unchanged` 或 `Changed`。不在 `per_page_options` 里的条数被拒绝；没有声明可选项时接受 `1..=MAX_PER_PAGE`。切换条数时保留当前页，超出新的总页数时退到最后一页，与 Ant Design 一致。`handle` 在 `apply` 之后把规范后的页码与条数写回 `$pagination.<name>.page|per_page`。`disable()` 与 `set_disabled` 同时关闭渲染出的动作和服务端的事件应用，禁用期间事件一律返回 `Unchanged`。
@@ -549,7 +549,7 @@ ctx.render(Pagination::make(&self.pager).with_edges().with_total())
 - `with_edges()`：增加首页与末页按钮。
 - `without_controls()`：去掉上一页与下一页按钮。
 - `simple()`：只显示上一页、「当前页 / 总页数」与下一页。
-- `with_total()` 或 `total_text(closure)`：显示总数文案。闭包的求值根是 `{"total", "start", "end", "page", "pages"}`。
+- `with_total_count()` 或 `total_text(closure)`：显示总数文案。组件上的开关不与 `PaginationState::with_total(n)` 同名，后者写入总条数。闭包的求值根是 `{"total", "start", "end", "page", "pages"}`。
 - `without_size_changer()`：去掉条数下拉。
 - `hidden_on_single_page()`：只有一页时不渲染。
 - `size(Size)`：写 `data-kxed-size`，`Md` 不写；表格与列表的分页条固定取 `Sm`。
@@ -614,7 +614,7 @@ fn render(&self, ctx: RenderCtx<'_>) -> Html {
 
 展开钮、勾选框与文案是不可聚焦的 span，点击走 livecell call。browser runtime 的 `kxed:tree` 扩展处理键盘：上下键、Home 与 End 在可见节点之间移动焦点，右键展开或进入第一个子节点，左键折叠或回到父节点，Enter 选择，Space 勾选。拖拽时它按行高上下四分之一判定 `before` 与 `after`，中间一半判定 `inside`。`with_lines()` 画连接线，`without_icon()` 隐藏图标，没有节点或搜索无命中时渲染 `role="status"` 提示，文案用 `empty_message` 与 `no_match_message` 设置。
 
-`TreeSelect::make(name, &state)` 是字段，走 `Field` 的值存储、校验、disabled、readonly 与错误外壳。`TreeState` 的 `multiple` 与 `checkable` 决定单选、多选或勾选多选。单选的值是字符串，清空时是 `null`；多选与勾选是数组。字段值是唯一真源，树的选择与勾选每次从字段值读回，字段值缺席时取 `TreeState` 的默认选择。勾选多选的 `show_checked_strategy(ShowChecked)` 决定值里放哪些节点，缺省 `All`：`All` 放全部勾选节点，`Parent` 在父节点全选时只放父节点，`Child` 只放没有可用子节点的节点。禁用节点不参与联动，已勾选的禁用节点和禁用父节点下的勾选节点在三档下都保留，折叠后的值经联动总能还原成同一组勾选。`ShowChecked` 与多选 `Cascader` 共用同一套算法，对应 Ant Design 的 `SHOW_ALL`、`SHOW_PARENT`、`SHOW_CHILD`。
+`TreeSelect::make(name, &state)` 是字段，走 `Field` 的值存储、校验、disabled、readonly 与错误外壳。`TreeState` 的 `multiple` 与 `checkable` 决定单选、多选或勾选多选。单选的值是字符串，清空时是 `null`；多选与勾选是数组。字段值是唯一真源，树的选择与勾选每次从字段值读回，字段值缺席时取 `TreeState` 的默认选择。勾选多选的 `show_checked_strategy(ShowChecked)` 决定值里放哪些节点，缺省 `All`：`All` 放全部勾选节点，`Parent` 在父节点全选时只放父节点，`Child` 只放没有可用子节点的节点。禁用节点不参与联动，已勾选的禁用节点和禁用父节点下的勾选节点在三档下都保留，折叠后的值经联动总能还原成同一组勾选。`ShowChecked` 与多选 `Cascader` 共用同一套算法，对应 Ant Design 的 `SHOW_ALL`、`SHOW_PARENT`、`SHOW_CHILD`。多选与勾选多选的已选项和 Cascader 一样排在触发器之外，是 `kxed-tag` 药丸加可 Tab 聚焦的移除键（`kxed-tag-close`），药丸随字段档位；用移除键移除后焦点回到触发器，聚焦触发器按 Backspace 移除最后一个可移除的已选项。
 
 <!-- 不编译：最后一行写在 `event` 方法体里，引用所在组件的 `self.tree`、`event` 与 `ctx` -->
 ```rust,ignore
@@ -709,7 +709,7 @@ use kxed_livecell_sdui::{CodeEditor, CodeSyntax, MarkdownEditor, RichText, RichT
 
 # fn editors() {
 RichText::make("body").label("Body").toolbar(&[RichTextTool::Bold, RichTextTool::Italic, RichTextTool::Link]);
-CodeEditor::make("config").syntax(CodeSyntax::Toml).line_numbers().rows(20u16);
+CodeEditor::make("config").syntax(CodeSyntax::Toml).with_line_numbers().rows(20u16);
 MarkdownEditor::make("readme").label("Readme").rows(16u16);
 # }
 ```
@@ -759,7 +759,7 @@ Autocomplete::make("city").options_with(|ctx| suggest_cities(ctx)).min_chars(2us
 
 `Transfer` 两侧是带原生 checkbox 的列表，表头的全选框在部分选中时显示 indeterminate。静态 `items` 在服务端按 `{name}:search` 过滤、按 `page_size` 与 `{name}:page` 分页；大数据源用 `items_with` 自己按这两个键取一页，`has_more` 决定是否渲染“加载更多”。移动按钮经 `$field.select` 写回整个目标数组。`one_way` 下目标侧没有勾选框，每行只有移除按钮。禁用条目不能被勾选或移动。
 
-`Cascader` 的展开写 `{name}:active`，这是普通 `field:` 更新，会到达组件 `event`，应用在那里取回下一级，`options_with` 在下一次渲染交回。`CascaderOption::lazy()` 标记尚未加载子级的节点，展开时显示加载状态。单选默认只有末级可选，`change_on_select` 允许选中任意一级。多选时用 `show_checked_strategy(ShowChecked)` 决定值里放哪些路径，缺省 `Parent`，勾选联动与折叠规则和 `TreeSelect` 相同：同一棵树、同一组勾选，两个组件给出同样的展示值与提交值。禁用节点不参与联动，父节点全选只看可用子节点。触发器上的 chip 显示折叠后的路径；树里找不到的路径（懒加载尚未取回的层级）原样保留在值的末尾。搜索按完整路径标签匹配，`display_last_level` 让触发器只显示末级标签。
+`Cascader` 的展开写 `{name}:active`，这是普通 `field:` 更新，会到达组件 `event`，应用在那里取回下一级，`options_with` 在下一次渲染交回。`CascaderOption::lazy()` 标记尚未加载子级的节点，展开时显示加载状态。单选默认只有末级可选，`change_on_select` 允许选中任意一级。多选时用 `show_checked_strategy(ShowChecked)` 决定值里放哪些路径，缺省 `Parent`，勾选联动与折叠规则和 `TreeSelect` 相同：同一棵树、同一组勾选，两个组件给出同样的展示值与提交值。禁用节点不参与联动，父节点全选只看可用子节点。多选的已选项排在触发器之外，显示折叠后的路径，移除键与聚焦触发器按 Backspace 的行为和 TreeSelect 相同；树里找不到的路径（懒加载尚未取回的层级）原样保留在值的末尾。搜索按完整路径标签匹配，`display_last_level` 让触发器只显示末级标签。
 
 `Mentions` 在输入前缀字符（默认 `@`）后把前缀和查询词写入 `{name}:mention`，服务端据此求值候选；选中后浏览器在光标处替换查询词并清空查询。`MentionQuery::read` 供 `options_with` 解析当前前缀与查询词。
 
@@ -832,7 +832,7 @@ let stay = DateRange::parse(&value).filter(DateRange::is_complete);
 
 ### TagsInput 与 PillsInput
 
-Mantine 的 PillsInput 与 TagsInput 在 SDUI 里都由 `TagsInput` 承担，不另设组件。字段值是字符串数组，输入框文本按 `separator` 切分，每个 tag 渲染成带删除按钮的 `kxed-tag` 胶囊。
+Mantine 的 PillsInput 与 TagsInput 在 SDUI 里都由 `TagsInput` 承担，不另设组件。字段值是字符串数组，输入框文本按 `separator` 切分，每个 tag 渲染成带删除按钮的 `kxed-tag` 胶囊，删除按钮与 Cascader、TreeSelect 的移除键同为 `kxed-tag-close`；输入框里退格删掉末尾的文字即删掉末项。
 
 | 能力 | 声明 |
 | --- | --- |
@@ -945,7 +945,7 @@ TOTP 分三个表单。
 
 `ResultView` 对标 Ant Result，`ResultStatus` 取 `Success`、`Error`、`Info`、`Warning`、`Forbidden`（403）、`NotFound`（404）与 `ServerError`（500）。状态写进 `data-status`，颜色取对应语义色，404 取中性的 `Color::Default`。403、404、500 以状态码本身作图形，不画装饰插图。`Error` 与 `ServerError` 带 `role="alert"`，其余带 `role="status"`。版式自上而下是 72px 图形、24px 标题、14px 弱化说明、操作区与补充内容，补充内容放在浅底块里。标题缺省取 `ResultStatus::default_title`，自定义标题按「对象 + 动作 + 结果」组织，失败类写「无法完成」而不是笼统的失败；`extra` 放操作，按 Ant 建议不超过 2 个且主操作在前，`content` 放补充内容，例如失败明细。结果页插入时淡入，时长取 `--kxed-duration-slow`。
 
-`EmptyState` 对标 Ant Empty 与 Mantine EmptyState，给出图形、标题、说明与动作，`simple()` 是用于狭小位置的紧凑形态。说明要写清为什么为空，无数据与首次使用的空态在 `actions` 里给出下一步，例如新建第一条记录或清除筛选；用户清空后的完成态只给说明。`Skeleton` 按最终版式占位：默认是标题加三行段落，`avatar`、`rows`（上限 12）、`round` 与 `active` 调整形态，`Skeleton::blocks` 组合头像、按钮、输入框与图片占位块。按钮与输入框占位的高度等于同档控件，跟随所在字段或工具条的 `data-kxed-size`，`size(Size)` 显式指定档位。占位块取 Mantine 的 gray-3（深色 dark-4）。骨架外层带 `role="status"`、`aria-busy="true"` 与读屏文案，占位块整体 `aria-hidden`。`active` 的透明度呼吸动画在系统开启减少动态效果时关闭。`loading(false)` 时直接渲染 `content`。
+`EmptyState` 对标 Ant Empty 与 Mantine EmptyState，给出图形、标题、说明与动作，`simple()` 是用于狭小位置的紧凑形态。说明要写清为什么为空，无数据与首次使用的空态在 `actions` 里给出下一步，例如新建第一条记录或清除筛选；用户清空后的完成态只给说明。`Skeleton` 按最终版式占位：默认是标题加三行段落，`with_avatar`、`rows`（上限 12）、`round` 与 `active` 调整形态，`Skeleton::blocks` 组合头像、按钮、输入框与图片占位块。按钮与输入框占位的高度等于同档控件，跟随所在字段或工具条的 `data-kxed-size`，`size(Size)` 显式指定档位。占位块取 Mantine 的 gray-3（深色 dark-4）。骨架外层带 `role="status"`、`aria-busy="true"` 与读屏文案，占位块整体 `aria-hidden`。`active` 的透明度呼吸动画在系统开启减少动态效果时关闭。`loading(false)` 时直接渲染 `content`。
 
 `Progress` 覆盖线形、环形（`Progress::circle`）与仪表盘（`Progress::dashboard`）。百分比先夹进 `0..=100`，非有限值按 0 处理，然后才写进 `--kxed-progress`、SVG 属性与 `aria-valuenow`，越界输入不会画出溢出的条。根元素是带 `aria-label`、`aria-valuemin`、`aria-valuemax`、`aria-valuenow` 与 `aria-valuetext` 的 `progressbar`。状态缺省时满 100 视为 `Success`，`status` 与 `color` 可以覆盖。`steps(n)` 把线形条分成 n 格（上限 50），`section(value, color, label)` 组成多段条，累计超过 100 的部分被截掉。线形条取 Mantine Progress 的取值：高度 5/8/12px、sm 圆角、gray-2（深色 dark-4）底轨、实色填充，进行中状态画流动斜纹。`RingProgress` 对标 Mantine RingProgress：多段环加环心内容，整张图以 `role="img"` 加「名称: 段名 百分比」的汇总文字暴露给读屏。
 
@@ -1126,7 +1126,7 @@ SDUI、Fly 与第三方组件共用一套设计系统：颜色、阴影、圆角
 | 字段标题 label | - | - | - | - | 14/22，字重 500，三档不变 | 与 Ant Form 一致，字段档位只改控件本身；hint、说明与错误固定 12/20 |
 | Checkbox、Radio、表头全选、Cascader 与 Tree 勾选 | 16 | 20 | 24 | 4 / 50% | 选项文字与 Checkbox、Toggle 旁的 label 同输入 | 边长读 `--kxed-check-size`，随所在字段的 `data-kxed-size`，不在字段里时取 md；勾宽是边长的 1/4、勾高与半选横线是 1/2，几何以 `input.kxed-checkbox` 为准；菜单内的紧凑场景显式取 sm |
 | Switch 轨道 | 32×16 | 38×20 | 46×24 | pill | - | 宽读 `--kxed-switch-width-*`，高读 `--kxed-check-size-*`，拇指等于轨道高减 `--kxed-space-1`；与 Checkbox 的档位只在 `plugins/livecell/engine/assets/components.css` 定义 |
-| Badge、Tag、Pill、计数徽章、TagsInput pill | 18 | 22 | 26 | `--kxed-radius-pill` | 12（lg 14），字重 600 | 左右内边距 6 / 8 / 12，几何只有 `.kxed-tag` 一份 |
+| Badge、Tag、Pill、计数徽章、TagsInput、Cascader 与 TreeSelect 的已选项 | 18 | 22 | 26 | `--kxed-radius-pill` | 12（lg 14），字重 600 | 左右内边距 6 / 8 / 12，几何只有 `.kxed-tag` 一份；字段里的已选项不写 `data-kxed-size`，随字段外壳的档位 |
 | Chip | 26 | 32 | 38 | pill | 同输入 | 对标 Mantine Chip；单个 Chip 的药丸是字段 label，与 ChipGroup 的每一项同档同字号，说明与错误在药丸外另起一行，校验失败时未选中的药丸换危险色边框 |
 | Rating 星号 | 16 | 20 | 24 | - | 字号即星号边长 | `--kxed-rating-size` 取 `--kxed-font-size-md/lg/xl`，xs 与 sm 同档；与控件档位一样写在带 `data-kxed-size` 的元素自身，最近的一层生效 |
 | Skeleton 按钮与输入占位 | 30 | 36 | 42 | 4 | - | 读 `--kxed-input-height`，与替代的控件同高；xs 是 24 |

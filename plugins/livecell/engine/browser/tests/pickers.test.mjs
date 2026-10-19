@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test, vi } from 'vite-plus/test'
 import { cascaderPlugin, cascaderRequest } from '../extensions/cascader.ts'
+import { chipsPlugin, lastRemovable } from '../extensions/chips.ts'
 import { comboboxPlugin, stepIndex } from '../extensions/combobox.ts'
 import { insertMention, mentionToken } from '../extensions/mentions.ts'
 import { transferNext } from '../extensions/transfer.ts'
@@ -142,5 +143,29 @@ test('combobox Enter picks only while x-show keeps the popup displayed', () => {
   assert.equal(press('Enter'), true)
   assert.deepEqual(clicks, ['city-listbox-0'])
   dispose()
+  vi.unstubAllGlobals()
+})
+
+test('Backspace on a picker trigger clicks the last enabled chip remove key and nothing else', () => {
+  const clicks = []
+  const key = (name, disabled = false) => ({ hasAttribute: (attribute) => attribute === 'disabled' && disabled, click: () => clicks.push(name) })
+  const chips = { querySelectorAll: (selector) => (selector === '.kxed-tag-close' ? [key('asia'), key('europe'), key('locked', true)] : []) }
+  vi.stubGlobal('document', { getElementById: (id) => (id === 'region-chips' ? chips : null), addEventListener: () => {}, removeEventListener: () => {} })
+  const trigger = { id: 'region' }
+  let keydown
+  chipsPlugin.setup({ directive: (_name, _events, callback) => ((keydown = callback), () => {}), hook: () => () => {} })
+  const press = (event) => {
+    let prevented = false
+    keydown(trigger, { key: 'Backspace', target: trigger, defaultPrevented: false, preventDefault: () => (prevented = true), ...event }, 'region-chips')
+    return prevented
+  }
+
+  assert.equal(press({}), true)
+  assert.deepEqual(clicks, ['europe'], '禁用的已选项跳过，删掉最后一个可移除的')
+  assert.equal(press({ target: { id: 'region-search' } }), false, '树面板里的搜索框退格不删已选项')
+  assert.equal(press({ key: 'Delete' }), false)
+  assert.equal(press({ metaKey: true }), false)
+  assert.deepEqual(clicks, ['europe'])
+  assert.equal(lastRemovable(null), null)
   vi.unstubAllGlobals()
 })

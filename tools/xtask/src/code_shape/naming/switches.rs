@@ -1,14 +1,22 @@
-//! SDUI 与 Fly 组件的开关只有 `x()` 加 `x_if(..)` 与 `without_x()` 加 `without_x_if(..)` 两种形状：开关不收裸 `bool`，
-//! 无参开关不以 `show_`、`hide_` 开头，有收闭包的 `visible` 的 impl 同时有 `hidden_if`。规则见 `docs/NAMING.md` 第 3 节。
+//! SDUI、Fly 与 engine 的开关只有 `x()` 加 `x_if(..)` 与 `without_x()` 加 `without_x_if(..)` 两种形状：开关不收裸 `bool`，
+//! 无参开关不以 `show_`、`hide_` 开头，`-able` 能力词不加 `with_`，有收闭包的 `visible` 的 impl 同时有 `hidden_if`。规则见 `docs/NAMING.md` 第 3 节。
 
 use super::exceptions::BOOL_CONDITIONS;
 use super::setters::{first_argument, takes_condition};
 
-const COMPONENT_ROOTS: &[&str] = &["plugins/livecell/sdui/", "plugins/livecell/fly/"];
+const COMPONENT_ROOTS: &[&str] = &[
+    "plugins/livecell/sdui/",
+    "plugins/livecell/fly/",
+    "plugins/livecell/engine/",
+];
+/// 类型化 HTML builder 照抄 HTML 布尔属性名（`hidden(bool)`、`autofocus(bool)`），不是组件开关。
+const HTML_BUILDERS: &str = "plugins/livecell/engine/src/elements/";
 /// 值类型替换一个数据字段的 setter 照收 `bool`，例如 `RecordPage::with_more(bool)`。
 const VALUE_PREFIX: &str = "with_";
 /// 显示一个默认隐藏的部件写 `with_x()`，关掉一项默认行为写 `without_x()`。
 const DISPLAY_PREFIXES: &[&str] = &["show_", "hide_"];
+/// 照抄 Filament 的能力形容词保留裸名（`copyable()`），只有名词部件写 `with_x()`。
+const CAPABILITY_SUFFIX: &str = "able";
 const VISIBLE: &str = "visible";
 const HIDDEN_IF: &str = "hidden_if";
 
@@ -25,7 +33,8 @@ impl<'a> Switches<'a> {
     pub(super) fn new(name: &'a str) -> Self {
         Self {
             name,
-            enabled: COMPONENT_ROOTS.iter().any(|root| name.starts_with(root)),
+            enabled: COMPONENT_ROOTS.iter().any(|root| name.starts_with(root))
+                && !name.starts_with(HTML_BUILDERS),
             visible: None,
             hidden: false,
             failures: Vec::new(),
@@ -65,6 +74,13 @@ impl<'a> Switches<'a> {
                 .any(|prefix| setter.starts_with(prefix))
         {
             self.failures.push(format!("{name}:{line}: `{path}` is a switch without arguments; write `with_x()` to show a part hidden by default and `without_x()` to turn off a default, not `show_` or `hide_`"));
+        }
+        if argument.is_none()
+            && setter
+                .strip_prefix(VALUE_PREFIX)
+                .is_some_and(|rest| rest.ends_with(CAPABILITY_SUFFIX))
+        {
+            self.failures.push(format!("{name}:{line}: `{path}` turns on a capability; keep the Filament adjective bare (`copyable()`, `clearable()`), `with_x()` is only for a noun part such as `with_edges()`"));
         }
         if setter == VISIBLE && takes_condition(signature) {
             self.visible = Some((line, path));

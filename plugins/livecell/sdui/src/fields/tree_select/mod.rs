@@ -5,7 +5,7 @@
 mod tests;
 mod value;
 
-use crate::fields::autocomplete::listbox::{picker_style, slide_motion, ROOT};
+use crate::fields::autocomplete::listbox::{picker_style, remove_key, slide_motion, CHIPS, ROOT};
 use crate::schema::{
     field::{Field, FieldChrome},
     field_api::field_builders,
@@ -120,6 +120,14 @@ impl TreeSelect {
         if binding.mode != ValueMode::Single {
             hidden = hidden.data("livecell-value", "array");
         }
+        let shown = Shown {
+            name: &prepared.name,
+            panel_id: &panel_id,
+            index: &index,
+            values: &values,
+            mode: binding.mode,
+            editable,
+        };
         let mut root = HtmlDiv::new()
             .class(ROOT.default_classes())
             .class(ElementKind::TREE_SELECT.default_classes())
@@ -132,18 +140,11 @@ impl TreeSelect {
                     .r#type("hidden")
                     .name(&prepared.name)
                     .value(values.join(",")),
-            )
-            .child(self.trigger(
-                &Shown {
-                    name: &prepared.name,
-                    panel_id: &panel_id,
-                    index: &index,
-                    values: &values,
-                    mode: binding.mode,
-                    editable,
-                },
-                &ctx,
-            ));
+            );
+        if binding.mode != ValueMode::Single {
+            root = root.child(self.chips(&shown, &ctx));
+        }
+        root = root.child(self.trigger(&shown, &ctx));
         if editable {
             root = root.child(self.panel(&panel_id, view, binding.mode, &ctx));
         }
@@ -181,65 +182,66 @@ impl TreeSelect {
             trigger = trigger
                 .tabindex(0)
                 .attr("x-bind:aria-expanded", "open")
-                .attr(
-                    "x-on:click",
-                    "open = $event.target.closest('[data-livecell-click]') ? open : !open",
-                )
+                .attr("x-on:click", "open = !open")
                 .attr("x-on:keydown.enter.prevent", "open = !open")
                 .attr("x-on:keydown.space.prevent", "open = !open")
                 .attr("x-on:keydown.arrow-down.prevent", "open = true");
         }
-        if values.is_empty() {
-            let placeholder = self
-                .field
-                .placeholder
-                .as_ref()
-                .map_or_else(|| ctx.sdui("sdui-select"), |text| text.get(ctx));
+        if mode != ValueMode::Single && editable {
+            trigger = trigger.data("livecell-chip-remove", chips_id(name));
+        }
+        if let Some(value) = values.first().filter(|_| mode == ValueMode::Single) {
             return trigger
-                .child(
-                    HtmlSpan::new()
-                        .class(ElementKind::TREE_SELECT_PLACEHOLDER.default_classes())
-                        .child(Html::text(&placeholder)),
-                )
+                .child(Html::text(index.label(value).unwrap_or(value)))
                 .to_html();
         }
-        if mode == ValueMode::Single {
-            return trigger
-                .child(Html::text(index.label(&values[0]).unwrap_or(&values[0])))
-                .to_html();
-        }
-        let operation = if matches!(mode, ValueMode::Checked(_)) {
-            "check"
-        } else {
-            "select"
+        let placeholder = self
+            .field
+            .placeholder
+            .as_ref()
+            .map_or_else(|| ctx.sdui("sdui-select"), |text| text.get(ctx));
+        trigger
+            .child(
+                HtmlSpan::new()
+                    .class(ElementKind::TREE_SELECT_PLACEHOLDER.default_classes())
+                    .child(Html::text(&placeholder)),
+            )
+            .to_html()
+    }
+
+    /// 多选的已选项与 Cascader、TagsInput 同取 `.kxed-tag` 药丸和可聚焦的移除键，排在触发器之外。
+    fn chips(&self, shown: &Shown<'_>, ctx: &ClosureCtx<'_>) -> Html {
+        let operation = match shown.mode {
+            ValueMode::Checked(_) => "check",
+            _ => "select",
         };
-        for value in values {
-            let label = index.label(value).unwrap_or(value);
-            let mut tag = HtmlSpan::new()
-                .class(ElementKind::TREE_SELECT_TAG.default_classes())
+        let items = shown.values.iter().map(|value| {
+            let label = shown.index.label(value).unwrap_or(value);
+            let mut chip = HtmlSpan::new()
+                .class(ElementKind::TAG.default_classes())
+                .data(
+                    "livecell-key",
+                    format!("tree-select-chip:{}:{value}", shown.name),
+                )
                 .child(Html::text(label));
-            if editable && index.contains(value) && !index.is_disabled(value) {
+            if shown.editable && shown.index.contains(value) && !shown.index.is_disabled(value) {
                 let params =
                     serde_json::to_string(&[value.as_str()]).expect("tree select value serializes");
-                tag = tag.child(
-                    HtmlSpan::new()
-                        .class(ElementKind::TREE_SELECT_REMOVE.default_classes())
-                        .role("button")
-                        .aria(
-                            "label",
-                            ctx.sdui_with(
-                                "sdui-remove-item",
-                                &[("item", label.to_string().into())],
-                            ),
-                        )
-                        .data("livecell-click", self.state.action(operation))
-                        .data("livecell-params", params)
-                        .child(Html::text("×")),
+                chip = chip.child(
+                    remove_key(
+                        ctx.sdui_with("sdui-remove-item", &[("item", label.to_string().into())]),
+                    )
+                    .data("livecell-click", self.state.action(operation))
+                    .data("livecell-params", params),
                 );
             }
-            trigger = trigger.child(tag);
-        }
-        trigger.to_html()
+            chip.to_html()
+        });
+        HtmlDiv::new()
+            .id(chips_id(shown.name))
+            .class(CHIPS.default_classes())
+            .children(items)
+            .to_html()
     }
 
     fn panel(&self, panel_id: &str, view: TreeView, mode: ValueMode, ctx: &ClosureCtx<'_>) -> Html {
@@ -273,6 +275,10 @@ impl TreeSelect {
             .child(tree.child(render_tree(&markup)))
             .to_html()
     }
+}
+
+fn chips_id(name: &str) -> String {
+    format!("{name}-chips")
 }
 
 /// 触发器一次渲染需要的已求值状态。

@@ -111,12 +111,12 @@ impl AssetDescriptor {
 }
 
 impl Script {
-    pub fn defer(mut self, defer: bool) -> Self {
+    pub fn with_defer(mut self, defer: bool) -> Self {
         self.defer = defer;
         self
     }
 
-    pub fn module(mut self, module: bool) -> Self {
+    pub fn with_module(mut self, module: bool) -> Self {
         self.module = module;
         self
     }
@@ -163,7 +163,7 @@ impl Assets {
             scripts: vec![
                 crate::script!(file: "assets/theme.js")
                     .before_alpine()
-                    .defer(false),
+                    .with_defer(false),
                 crate::script!(file: "assets/vendor/alpine-morph.min.js").before_alpine(),
                 crate::script!(file: "assets/runtime.js").before_alpine(),
                 crate::script!(file: "assets/vendor/alpine-csp.min.js").alpine_core(),

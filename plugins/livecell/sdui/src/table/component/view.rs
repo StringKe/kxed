@@ -116,7 +116,7 @@ impl Table {
     }
 
     /// 在工具条里放一个密度下拉：large、middle、small 三档。
-    pub fn density_select(mut self) -> Self {
+    pub fn with_density_select(mut self) -> Self {
         self.view.density_select = true;
         self
     }

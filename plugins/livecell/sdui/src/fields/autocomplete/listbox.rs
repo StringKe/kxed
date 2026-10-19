@@ -2,7 +2,7 @@
 //! 选项经 aria-activedescendant 指向，方向键与 Enter 由 browser runtime 的 combobox 插件处理。
 
 use crate::schema::{ClosureCtx, ElementKind};
-use crate::{Html, HtmlAttributes, HtmlDiv, HtmlLi, HtmlP, HtmlUl, Style, ToHtml};
+use crate::{Html, HtmlAttributes, HtmlButton, HtmlDiv, HtmlLi, HtmlP, HtmlUl, Style, ToHtml};
 
 /// 控件与浮层的共同容器，边框画在这里：`FieldChrome::Input` 的 overflow 会裁掉浮层。
 pub(in crate::fields) const ROOT: ElementKind = ElementKind::new("kxed-picker-root");
@@ -10,6 +10,9 @@ pub(in crate::fields) const POPUP: ElementKind = ElementKind::new("kxed-picker-p
 pub(in crate::fields) const LIST: ElementKind = ElementKind::new("kxed-picker-list");
 pub(in crate::fields) const OPTION: ElementKind = ElementKind::new("kxed-picker-option");
 pub(in crate::fields) const STATUS: ElementKind = ElementKind::new("kxed-picker-status");
+/// Cascader 与 TreeSelect 多选的已选项排在触发器之外：按钮嵌进 `role="combobox"` 会成为嵌套的可交互元素。
+/// 触发器的 `data-livecell-chip-remove` 写这个容器的 id，聚焦触发器按 Backspace 移除最后一项。
+pub(in crate::fields) const CHIPS: ElementKind = ElementKind::new("kxed-picker-chips");
 
 /// 弹层开合是 Alpine 局部状态，morph 保留组件 state，服务端重渲染选项时浮层不会被收起。
 pub(in crate::fields) const OPEN_SCOPE: &str = "{open:false}";
@@ -17,6 +20,15 @@ pub(in crate::fields) const OPEN_SCOPE: &str = "{open:false}";
 /// 只有标了 `data-kxed-close` 的选项在点击后收起浮层，Cascader 展开下一级时浮层保持打开。
 pub(in crate::fields) const CLOSE_ON_PICK: &str =
     "open = $event.target.closest('[data-kxed-close]') ? false : open";
+
+/// 已选项药丸里的移除键，TagsInput、Cascader 与 TreeSelect 同一结构：可 Tab 聚焦的 button 加叉号图标，动作由调用方补上。
+pub(in crate::fields) fn remove_key(label: impl Into<String>) -> HtmlButton {
+    HtmlButton::new()
+        .r#type("button")
+        .class(ElementKind::TAG_CLOSE.default_classes())
+        .aria("label", label)
+        .child(crate::close_icon())
+}
 
 pub(in crate::fields) fn picker_style() -> Style {
     crate::style!(file: "assets/pickers.css")

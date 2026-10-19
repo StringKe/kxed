@@ -69,8 +69,8 @@ details.kxed-collapse-panel {
   width: var(--kxed-chevron-size);
   height: var(--kxed-chevron-size);
   margin-inline: var(--kxed-space-half);
-  border-right: 1.5px solid currentcolor;
-  border-bottom: 1.5px solid currentcolor;
+  border-right: var(--kxed-icon-stroke) solid currentcolor;
+  border-bottom: var(--kxed-icon-stroke) solid currentcolor;
   color: var(--kxed-muted);
   rotate: -45deg;
   transition: rotate var(--kxed-duration-mid) var(--kxed-ease-in-out);

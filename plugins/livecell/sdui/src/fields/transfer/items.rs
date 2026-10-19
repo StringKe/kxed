@@ -4,7 +4,7 @@ use super::render::Side;
 use super::source::Resolved;
 use crate::fields::choice::OptionText;
 use crate::schema::ElementKind;
-use crate::{Html, HtmlButton, HtmlInput, HtmlLabel, HtmlLi, HtmlSpan, HtmlUl, ToHtml};
+use crate::{HtmlButton, HtmlInput, HtmlLabel, HtmlLi, HtmlSpan, HtmlUl, ToHtml};
 
 const LIST: ElementKind = ElementKind::new("kxed-transfer-list");
 const REMOVE: ElementKind = ElementKind::new("kxed-transfer-remove");
@@ -49,7 +49,7 @@ pub(super) fn list(
                     .aria("label", remove_label(&item.label))
                     .data("livecell-click", crate::FIELD_SELECT)
                     .data("livecell-params", params)
-                    .child(Html::text("×")),
+                    .child(crate::close_icon()),
             );
         }
         row.to_html()

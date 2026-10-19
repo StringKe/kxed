@@ -65,11 +65,11 @@ impl CodeEditor {
         self
     }
 
-    pub fn line_numbers(self) -> Self {
-        self.line_numbers_if(true)
+    pub fn with_line_numbers(self) -> Self {
+        self.with_line_numbers_if(true)
     }
 
-    pub fn line_numbers_if(mut self, line_numbers: impl IntoClosure<bool>) -> Self {
+    pub fn with_line_numbers_if(mut self, line_numbers: impl IntoClosure<bool>) -> Self {
         self.line_numbers = line_numbers.into_closure();
         self
     }

@@ -63,7 +63,7 @@ fn user_menu_is_gated_by_authorization() {
 #[test]
 fn tenant_switcher_marks_the_current_tenant_and_builds_path_urls() {
     let html = TenantSwitcher::make([
-        TenantChoice::new("acme", "Acme").current(),
+        TenantChoice::new("acme", "Acme").with_current(true),
         TenantChoice::new("globex", "Globex"),
     ])
     .path_template("/t/{tenant}/orders")
@@ -99,7 +99,7 @@ fn account_dropdowns_open_and_close_with_the_menu_slide() {
 #[test]
 fn account_dropdowns_share_the_menu_keyboard_wiring() {
     let switcher = TenantSwitcher::make([
-        TenantChoice::new("acme", "Acme").current(),
+        TenantChoice::new("acme", "Acme").with_current(true),
         TenantChoice::new("globex", "Globex"),
     ])
     .key("workspaces")
@@ -200,7 +200,7 @@ fn viewer_profile_feeds_the_account_chrome() {
         avatar_url: Some("https://cdn.example/ada.png".to_string()),
         roles: vec!["Admin".to_string()],
         menu_tenants: vec![
-            ViewerTenant::new("acme", "Acme").current(true),
+            ViewerTenant::new("acme", "Acme").with_current(true),
             ViewerTenant::new("globex", "Globex"),
         ],
     };
@@ -222,7 +222,7 @@ fn viewer_profile_feeds_the_account_chrome() {
 #[test]
 fn switching_tenants_navigates_by_url_instead_of_mutating_server_state() {
     let html = TenantSwitcher::make([
-        TenantChoice::new("acme", "Acme").current(),
+        TenantChoice::new("acme", "Acme").with_current(true),
         TenantChoice::new("globex", "Globex"),
     ])
     .path_template("/t/{tenant}/orders")

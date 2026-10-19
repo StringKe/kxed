@@ -143,7 +143,7 @@ impl ViewerTenant {
         }
     }
 
-    pub fn current(mut self, current: bool) -> Self {
+    pub fn with_current(mut self, current: bool) -> Self {
         self.current = current;
         self
     }
@@ -188,7 +188,7 @@ mod tests {
             avatar_url: None,
             roles: vec!["admin".to_string()],
             menu_tenants: vec![
-                ViewerTenant::new("acme", "Acme").current(true),
+                ViewerTenant::new("acme", "Acme").with_current(true),
                 ViewerTenant::new("globex", "Globex"),
             ],
         };

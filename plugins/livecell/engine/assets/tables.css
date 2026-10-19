@@ -141,9 +141,9 @@
   content: "";
   width: 0;
   height: 0;
-  border-right: 0.25rem solid transparent;
-  border-bottom: 0.3rem solid currentcolor;
-  border-left: 0.25rem solid transparent;
+  border-right: var(--kxed-caret-half) solid transparent;
+  border-bottom: var(--kxed-caret-height) solid currentcolor;
+  border-left: var(--kxed-caret-half) solid transparent;
   color: var(--kxed-placeholder);
   transition: transform var(--kxed-duration-mid) var(--kxed-ease-in-out);
 }

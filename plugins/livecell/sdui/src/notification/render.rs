@@ -124,7 +124,7 @@ fn close_button(id: &str, label: &str) -> Html {
         .child(
             HtmlSpan::new()
                 .aria("hidden", "true")
-                .child(Html::text("×"))
+                .child(crate::close_icon())
                 .to_html(),
         )
         .to_html()

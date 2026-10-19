@@ -21,15 +21,15 @@
   align-self: center;
   width: 0;
   height: 0;
-  border-inline: 0.35rem solid transparent;
+  border-inline: var(--kxed-trend-arrow-half) solid transparent;
 }
 
 .kxed-stat-trend-up {
-  border-block-end: 0.5rem solid currentcolor;
+  border-block-end: var(--kxed-trend-arrow-height) solid currentcolor;
 }
 
 .kxed-stat-trend-down {
-  border-block-start: 0.5rem solid currentcolor;
+  border-block-start: var(--kxed-trend-arrow-height) solid currentcolor;
 }
 
 .kxed-stat-trend-flat {

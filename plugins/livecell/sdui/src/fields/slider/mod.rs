@@ -88,7 +88,7 @@ impl Slider {
     }
 
     /// 按 step 均分的刻度。原生 datalist 让浏览器自己画刻度线，下面另出一行可读标签。
-    pub fn pips(mut self) -> Self {
+    pub fn with_pips(mut self) -> Self {
         self.pips = Pips::Auto;
         self
     }

@@ -66,7 +66,7 @@ fn tenant_switcher(current: &str) -> Html {
     TenantSwitcher::make(
         TENANTS
             .into_iter()
-            .map(|(id, name)| TenantChoice::new(id, name).current_if(id == current)),
+            .map(|(id, name)| TenantChoice::new(id, name).with_current(id == current)),
     )
     .heading("Tenants")
     .path_template("/panel?tenant={tenant}")

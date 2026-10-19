@@ -81,8 +81,8 @@
   content: "";
   width: var(--kxed-chevron-size);
   height: var(--kxed-chevron-size);
-  border-block-end: 1.5px solid currentColor;
-  border-inline-end: 1.5px solid currentColor;
+  border-block-end: var(--kxed-icon-stroke) solid currentColor;
+  border-inline-end: var(--kxed-icon-stroke) solid currentColor;
   transform: rotate(-45deg);
   transition: transform var(--kxed-duration-mid) var(--kxed-ease-in-out);
 }
@@ -94,7 +94,7 @@
 .kxed-tree-toggle[data-kxed-busy="true"]::before {
   width: var(--kxed-dot-size-md);
   height: var(--kxed-dot-size-md);
-  border: 1.5px solid var(--kxed-tree-line);
+  border: var(--kxed-icon-stroke) solid var(--kxed-tree-line);
   border-block-start-color: var(--kxed-primary);
   border-radius: 50%;
   animation: kxed-spin var(--kxed-loop-spin) linear infinite;
@@ -243,29 +243,6 @@
 /* 占位是普通文字节点，不像 ::placeholder 那样免于 4.5:1 对比度要求，取 muted。 */
 .kxed-tree-select-placeholder {
   color: var(--kxed-muted);
-}
-
-/* 已选项取 Mantine Pill：gray-1 / dark-7 底、pill 圆角，高度随字段档位。 */
-.kxed-tree-select-tag {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--kxed-space-1);
-  height: var(--kxed-pill-height);
-  padding: 0 var(--kxed-space-2);
-  border-radius: var(--kxed-radius-pill);
-  background: var(--kxed-gray-1);
-  background: light-dark(var(--kxed-gray-1), var(--kxed-dark-7));
-  color: var(--kxed-text);
-  font-size: var(--kxed-font-size-xs);
-}
-
-.kxed-tree-select-remove {
-  color: var(--kxed-muted);
-  cursor: pointer;
-}
-
-.kxed-tree-select-remove:hover {
-  color: var(--kxed-text);
 }
 
 .kxed-tree-select-panel {

@@ -145,7 +145,7 @@ impl Alert {
             .class("kxed-alert-close")
             .aria("label", self.close_label.get(ctx))
             .attr("x-on:click", "shown=false")
-            .child(Html::text("\u{d7}"));
+            .child(crate::close_icon());
         if let Some(action) = &self.close_action {
             button = button.data("livecell-click", action.get(ctx));
         }

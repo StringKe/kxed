@@ -6,7 +6,7 @@ use super::checked::Checked;
 use super::listing::{columns, search_results};
 use super::tree::{self, Node, Path};
 use super::Cascader;
-use crate::fields::autocomplete::listbox::{self, CLOSE_ON_PICK, POPUP, ROOT};
+use crate::fields::autocomplete::listbox::{self, CHIPS, CLOSE_ON_PICK, POPUP, ROOT};
 use crate::schema::{Closure, ClosureCtx, ElementKind};
 use crate::{Html, HtmlButton, HtmlDiv, HtmlInput, HtmlSpan, PreparedField, ToHtml};
 
@@ -64,13 +64,15 @@ pub(super) fn render(
         checked,
         popup_id: format!("{name}-popup"),
     };
+    let chips_id = multiple.then(|| format!("{name}-chips"));
     let mut root = HtmlDiv::new()
         .class(ROOT.default_classes())
         .class("kxed-cascader-root");
-    if multiple {
-        root = root.child(chips(&view, &target, interactive));
+    if let Some(chips_id) = &chips_id {
+        root = root.child(chips(&view, chips_id, &target, interactive));
     }
-    root = root.child(trigger(&view, prepared, interactive));
+    let removable = chips_id.as_deref().filter(|_| interactive);
+    root = root.child(trigger(&view, prepared, removable, interactive));
     if interactive {
         root = root
             .data("livecell-cascader", &target)
@@ -87,17 +89,26 @@ fn display(view: &View<'_>, path: &Path) -> String {
     labels.join(&view.cascader.separator.get(&view.ctx))
 }
 
-fn trigger(view: &View<'_>, prepared: &PreparedField<'_>, interactive: bool) -> Html {
+fn trigger(
+    view: &View<'_>,
+    prepared: &PreparedField<'_>,
+    chips_id: Option<&str>,
+    interactive: bool,
+) -> Html {
     let mut attributes = prepared
         .control_attributes()
         .without("placeholder")
         .without("required")
         .without("readonly");
     attributes = if interactive {
-        listbox::combobox(attributes, &view.popup_id)
+        let attributes = listbox::combobox(attributes, &view.popup_id)
             .attr("x-on:click", "open = !open")
             .attr("x-on:keydown.down.prevent", "open = true")
-            .attr("x-on:keydown.escape", "open = false")
+            .attr("x-on:keydown.escape", "open = false");
+        match chips_id {
+            Some(chips_id) => attributes.data("livecell-chip-remove", chips_id),
+            None => attributes,
+        }
     } else {
         let readonly = view.cascader.field.readonly.get(&view.ctx);
         attributes
@@ -129,7 +140,7 @@ fn trigger(view: &View<'_>, prepared: &PreparedField<'_>, interactive: bool) -> 
 }
 
 /// 多选的已选路径渲染成 chip，移除按钮带的是去掉这一条之后的完整数组。
-fn chips(view: &View<'_>, target: &str, interactive: bool) -> Html {
+fn chips(view: &View<'_>, id: &str, target: &str, interactive: bool) -> Html {
     let items = view.paths.iter().map(|path| {
         let label = display(view, path);
         let mut chip = HtmlSpan::new()
@@ -142,26 +153,22 @@ fn chips(view: &View<'_>, target: &str, interactive: bool) -> Html {
         if interactive {
             let rest: Vec<&Path> = view.paths.iter().filter(|other| *other != path).collect();
             chip = chip.child(
-                HtmlButton::new()
-                    .r#type("button")
-                    .aria(
-                        "label",
-                        view.ctx
-                            .sdui_with("sdui-remove-item", &[("item", label.clone().into())]),
-                    )
-                    .data("livecell-click", crate::FIELD_SELECT)
-                    .data(
-                        "livecell-params",
-                        serde_json::to_string(&(target, rest))
-                            .expect("cascader chip params serialize"),
-                    )
-                    .child(Html::text("×")),
+                listbox::remove_key(
+                    view.ctx
+                        .sdui_with("sdui-remove-item", &[("item", label.clone().into())]),
+                )
+                .data("livecell-click", crate::FIELD_SELECT)
+                .data(
+                    "livecell-params",
+                    serde_json::to_string(&(target, rest)).expect("cascader chip params serialize"),
+                ),
             );
         }
         chip.to_html()
     });
     HtmlDiv::new()
-        .class("kxed-cascader-chips")
+        .id(id)
+        .class(CHIPS.default_classes())
         .children(items)
         .to_html()
 }

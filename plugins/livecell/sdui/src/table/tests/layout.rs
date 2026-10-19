@@ -13,7 +13,7 @@ fn columns(state: &TableState) -> Table {
         .column(TextColumn::make("name").toggleable())
         .column(TextColumn::make("status"))
         .reorderable_columns()
-        .density_select()
+        .with_density_select()
 }
 
 async fn located(query: Option<&str>) -> TableState {

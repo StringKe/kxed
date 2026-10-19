@@ -228,8 +228,8 @@
   flex: none;
   width: calc(var(--kxed-icon-size-sm) / 2);
   height: calc(var(--kxed-icon-size-sm) / 2);
-  border-top: 1.5px solid currentColor;
-  border-right: 1.5px solid currentColor;
+  border-top: var(--kxed-icon-stroke) solid currentColor;
+  border-right: var(--kxed-icon-stroke) solid currentColor;
   rotate: 45deg;
 }
 

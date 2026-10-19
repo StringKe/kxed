@@ -50,12 +50,10 @@ impl ElementKind {
     pub const TREE_SHOW_LINE: Self = Self::new("kxed-tree-show-line");
 }
 
-/// TreeSelect 的槽位：触发器、已选标签与下拉面板。
+/// TreeSelect 的槽位：触发器、占位与下拉面板；多选的已选项取 `TAG` 与 `TAG_CLOSE`。
 impl ElementKind {
     pub const TREE_SELECT: Self = Self::new("kxed-tree-select");
     pub const TREE_SELECT_TRIGGER: Self = Self::new("kxed-tree-select-trigger");
-    pub const TREE_SELECT_TAG: Self = Self::new("kxed-tree-select-tag");
-    pub const TREE_SELECT_REMOVE: Self = Self::new("kxed-tree-select-remove");
     pub const TREE_SELECT_PLACEHOLDER: Self = Self::new("kxed-tree-select-placeholder");
     pub const TREE_SELECT_PANEL: Self = Self::new("kxed-tree-select-panel");
 }

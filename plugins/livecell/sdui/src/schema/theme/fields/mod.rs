@@ -46,6 +46,7 @@ impl ElementKind {
     pub const SLIDER: Self = Self::new("kxed-slider");
     pub const TAGS_INPUT: Self = Self::new("kxed-tags-input");
     pub const TAG: Self = Self::new("kxed-tag");
+    pub const TAG_CLOSE: Self = Self::new("kxed-tag-close");
     pub const KEY_VALUE: Self = Self::new("kxed-key-value");
     pub const KEY_VALUE_ROW: Self = Self::new("kxed-key-value-row");
     pub const KEY_VALUE_ADD: Self = Self::new("kxed-key-value-add");

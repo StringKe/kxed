@@ -32,7 +32,7 @@ impl PanelAccess for Accounts {
         let tenants = TENANTS
             .into_iter()
             .take(self.tenants)
-            .map(|(id, name)| ViewerTenant::new(id, name).current(Some(id) == current))
+            .map(|(id, name)| ViewerTenant::new(id, name).with_current(Some(id) == current))
             .collect();
         Ok(ViewerProfile {
             display_name: Some("Ada Lovelace".to_string()),

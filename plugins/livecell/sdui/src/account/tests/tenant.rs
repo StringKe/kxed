@@ -31,7 +31,7 @@ fn hidden_inputs(html: &str, name: &str, value: &str) -> usize {
 
 fn switcher() -> TenantSwitcher {
     TenantSwitcher::make([
-        TenantChoice::new("acme", "Acme").current(),
+        TenantChoice::new("acme", "Acme").with_current(true),
         TenantChoice::new("globex", "Globex"),
     ])
 }
@@ -108,7 +108,7 @@ fn submitted_tenant_items_take_custom_field_names_and_refuse_unsafe_actions() {
 #[test]
 fn the_tenant_menu_holds_only_menu_items_inside_a_named_group() {
     let html = TenantSwitcher::make([
-        TenantChoice::new("acme", "Acme").current(),
+        TenantChoice::new("acme", "Acme").with_current(true),
         TenantChoice::new("../admin", "Escape"),
     ])
     .key("workspaces")

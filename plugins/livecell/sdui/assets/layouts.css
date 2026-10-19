@@ -81,8 +81,8 @@ details.kxed-section-collapsible {
   inset-inline-end: var(--kxed-space-half);
   width: var(--kxed-chevron-size);
   height: var(--kxed-chevron-size);
-  border-right: 1.5px solid currentcolor;
-  border-bottom: 1.5px solid currentcolor;
+  border-right: var(--kxed-icon-stroke) solid currentcolor;
+  border-bottom: var(--kxed-icon-stroke) solid currentcolor;
   color: var(--kxed-muted);
   rotate: 45deg;
   transition: rotate var(--kxed-duration-mid) var(--kxed-ease-in-out);

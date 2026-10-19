@@ -14,7 +14,7 @@ use serde::Deserialize;
 
 async fn switcher(CsrfToken(token): CsrfToken) -> Page<String> {
     let html = TenantSwitcher::make([
-        TenantChoice::new("acme", "Acme").current(),
+        TenantChoice::new("acme", "Acme").with_current(true),
         TenantChoice::new("globex", "Globex"),
     ])
     .submit_to(TenantSubmit::new("/switch", token))

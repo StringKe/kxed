@@ -135,13 +135,13 @@
   color: var(--kxed-muted);
 }
 
-.kxed-cascader-chips {
+.kxed-picker-chips {
   display: flex;
   flex-wrap: wrap;
   gap: var(--kxed-space-1);
 }
 
-.kxed-cascader-chips:empty {
+.kxed-picker-chips:empty {
   display: none;
 }
 

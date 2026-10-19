@@ -285,7 +285,7 @@ impl PanelAccess for FlyAccounts {
             .into_iter()
             .map(|tenant| {
                 let current = viewer.tenant() == Some(tenant.id.as_str());
-                ViewerTenant::new(tenant.id, tenant.name).current(current)
+                ViewerTenant::new(tenant.id, tenant.name).with_current(current)
             })
             .collect();
         let name = if profile.display_name.trim().is_empty() {

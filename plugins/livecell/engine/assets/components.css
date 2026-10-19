@@ -222,30 +222,31 @@ input.kxed-toggle:disabled::after {
   cursor: pointer;
 }
 
-/* Tag 是药丸的基础几何，Badge、计数徽章与 TagsInput pill 同取 18/22/26 三档高度。 */
+/* Tag 是药丸的基础几何，Badge、计数徽章与 TagsInput、Cascader、TreeSelect 的已选项同取 18/22/26 三档高度。
+   档位变量在 livecell.css：写了 data-kxed-size 的 Tag 取自己的档，没写的回到 md；字段里的已选项不写档位，继承字段外壳。 */
 .kxed-tag {
-  --kxed-pill-height: var(--kxed-pill-height-md);
   display: inline-flex;
   align-items: center;
   box-sizing: border-box;
   min-height: var(--kxed-pill-height);
   border-radius: var(--kxed-radius-pill);
-  padding: 0 var(--kxed-space-2);
+  padding: 0 var(--kxed-pill-px);
   background: var(--kxed-subtle);
-  font-size: var(--kxed-font-size-xs);
+  font-size: var(--kxed-pill-font-size);
   font-weight: var(--kxed-font-weight-semibold);
   line-height: 1;
 }
 
-.kxed-tag:is([data-kxed-size="xs"], [data-kxed-size="sm"]) {
-  --kxed-pill-height: var(--kxed-pill-height-sm);
-  padding: 0 calc(var(--kxed-space-1) + var(--kxed-space-half));
+.kxed-tag:not([data-kxed-size]) {
+  --kxed-pill-height: var(--kxed-pill-height-md);
+  --kxed-pill-px: var(--kxed-space-2);
+  --kxed-pill-font-size: var(--kxed-font-size-xs);
 }
 
-.kxed-tag[data-kxed-size="lg"] {
-  --kxed-pill-height: var(--kxed-pill-height-lg);
-  padding: 0 var(--kxed-space-3);
-  font-size: var(--kxed-font-size-sm);
+.kxed-field .kxed-tag:not([data-kxed-size]) {
+  --kxed-pill-height: inherit;
+  --kxed-pill-px: inherit;
+  --kxed-pill-font-size: inherit;
 }
 
 /* 表单分组：区域内分组与卡片分组都是带标题的边框容器，分隔线色描边、md 圆角、不带阴影，与 Mantine Fieldset 一致。 */

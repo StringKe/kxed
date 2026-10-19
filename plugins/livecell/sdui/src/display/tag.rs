@@ -60,7 +60,7 @@ impl Tag {
     fn close_button(&self, action: &str, ctx: &ClosureCtx<'_>) -> Html {
         let mut button = HtmlButton::new()
             .r#type("button")
-            .class("kxed-tag-close")
+            .class(ElementKind::TAG_CLOSE.default_classes())
             .aria("label", self.close_label.get(ctx))
             .data("livecell-click", action);
         let arguments = self.close_arguments.get(ctx);
@@ -70,7 +70,7 @@ impl Tag {
                 serde_json::to_string(&arguments).expect("tag close arguments serialize"),
             );
         }
-        button.child(Html::text("\u{d7}")).to_html()
+        button.child(crate::close_icon()).to_html()
     }
 }
 

@@ -54,8 +54,8 @@ span.kxed-table-tree-toggle {
 /* 展开方向用 CSS 三角表示：收起指向行尾，展开指向下方。 */
 button.kxed-table-tree-toggle::before {
   content: "";
-  border-block: 0.28rem solid transparent;
-  border-inline-start: 0.36rem solid currentcolor;
+  border-block: var(--kxed-caret-half) solid transparent;
+  border-inline-start: var(--kxed-caret-height) solid currentcolor;
   transition: transform var(--kxed-duration-mid) var(--kxed-ease-in-out);
 }
 

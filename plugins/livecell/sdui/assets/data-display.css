@@ -68,33 +68,6 @@
   color: var(--kxed-role-light-color, var(--kxed-text));
 }
 
-.kxed-tag-close {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  width: var(--kxed-icon-button-xs);
-  height: var(--kxed-icon-button-xs);
-  border: 0;
-  border-radius: 50%;
-  padding: 0;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  line-height: 1;
-  cursor: pointer;
-  transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out);
-}
-
-.kxed-tag-close:hover {
-  background: color-mix(in srgb, currentcolor 18%, transparent);
-}
-
-.kxed-tag-close:focus-visible {
-  outline: var(--kxed-focus-outline);
-  outline-offset: var(--kxed-focus-offset);
-}
-
 .kxed-indicator {
   position: relative;
   display: inline-flex;

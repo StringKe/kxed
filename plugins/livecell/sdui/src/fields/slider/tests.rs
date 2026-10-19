@@ -45,7 +45,7 @@ fn automatic_pips_stay_capped_and_drive_the_native_datalist() {
     let html = Slider::make("volume")
         .range("0", "100")
         .step("1")
-        .pips()
+        .with_pips()
         .render()
         .into_string();
     assert!(html.contains("list=\"volume-pips\""), "{html}");

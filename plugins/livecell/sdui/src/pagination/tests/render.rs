@@ -81,7 +81,7 @@ fn simple_mode_and_total_text_describe_the_position_in_words() {
     let state = orders().with_page(2);
     let html = Pagination::make(&state)
         .simple()
-        .with_total()
+        .with_total_count()
         .render()
         .into_string();
     assert!(html.contains("class=\"kxed-pagination kxed-pagination-simple\""));

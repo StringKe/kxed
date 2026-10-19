@@ -149,7 +149,7 @@ async fn the_toolbar_puts_search_first_and_settings_last() {
     let html = render(|table| {
         table
             .searchable()
-            .density_select()
+            .with_density_select()
             .column(TextColumn::make("name").toggleable())
     })
     .await;

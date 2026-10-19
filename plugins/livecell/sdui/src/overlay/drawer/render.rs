@@ -182,7 +182,7 @@ fn header(drawer: &Drawer, ctx: &ClosureCtx<'_>, ids: &Ids) -> Html {
                 .class(Color::Default.class())
                 .aria("label", drawer.close_label.get(ctx))
                 .attr("x-on:click", "kxedSet(false)")
-                .child(Html::text("\u{d7}")),
+                .child(crate::close_icon()),
         );
     }
     header.to_html()

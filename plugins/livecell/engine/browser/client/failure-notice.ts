@@ -50,7 +50,7 @@ export class FailureNotice {
       this.close()
       this.retry(resend(command))
     })
-    const dismiss = node('button', { type: 'button', className: 'kxed-close-button' }, { 'aria-label': text.dismiss }, node('span', { textContent: '×' }, { 'aria-hidden': 'true' }))
+    const dismiss = node('button', { type: 'button', className: 'kxed-close-button' }, { 'aria-label': text.dismiss }, node('span', { className: 'kxed-close-icon' }, { 'aria-hidden': 'true' }))
     dismiss.addEventListener('click', () => this.close())
     this.mount(command, node('div', { id: FAILED_ID, className: 'kxed-notification kxed-command-failed' }, { 'data-level': 'danger', 'data-livecell-runtime': '', role: 'alert' }, content(text, node('div', { className: 'kxed-command-notice-actions' }, {}, retry)), dismiss))
   }

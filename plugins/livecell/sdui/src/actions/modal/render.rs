@@ -88,7 +88,7 @@ fn header(modal: &Modal, ctx: &ClosureCtx<'_>, heading_id: &str) -> HtmlDiv {
                 .class(ElementKind::MODAL_CLOSE.default_classes())
                 .aria("label", modal.close_label.get(ctx))
                 .attr("x-on:click", CLOSE_EXPRESSION)
-                .child(Html::text("\u{d7}")),
+                .child(crate::close_icon()),
         );
     }
     header

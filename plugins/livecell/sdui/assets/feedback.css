@@ -292,8 +292,6 @@
   background: transparent;
   color: inherit;
   font: inherit;
-  font-size: var(--kxed-font-size-md);
-  line-height: 1;
   cursor: pointer;
   transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out);
 }

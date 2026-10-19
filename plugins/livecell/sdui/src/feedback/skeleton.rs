@@ -114,12 +114,12 @@ impl Skeleton {
     }
 
     /// 段落左侧加圆形头像。
-    pub fn avatar(mut self) -> Self {
+    pub fn with_avatar(mut self) -> Self {
         self.avatar = Some(true);
         self
     }
 
-    pub fn square_avatar(mut self) -> Self {
+    pub fn with_square_avatar(mut self) -> Self {
         self.avatar = Some(false);
         self
     }

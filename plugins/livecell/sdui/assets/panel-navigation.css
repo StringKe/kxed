@@ -87,8 +87,8 @@ button.kxed-nav-group-header::after {
   width: var(--kxed-chevron-size);
   height: var(--kxed-chevron-size);
   margin-inline-start: auto;
-  border-right: 1.5px solid currentcolor;
-  border-bottom: 1.5px solid currentcolor;
+  border-right: var(--kxed-icon-stroke) solid currentcolor;
+  border-bottom: var(--kxed-icon-stroke) solid currentcolor;
   rotate: 45deg;
   transition: rotate var(--kxed-duration-mid) var(--kxed-ease-in-out);
 }

@@ -30,5 +30,5 @@ impl TenantSwitcher {
 }
 
 fn tenant_choice(tenant: &ViewerTenant) -> TenantChoice {
-    TenantChoice::new(tenant.id.clone(), tenant.name.clone()).current_if(tenant.current)
+    TenantChoice::new(tenant.id.clone(), tenant.name.clone()).with_current(tenant.current)
 }

@@ -86,7 +86,7 @@ fn item(area: &FilterArea<'_>, index: usize, filter: &dyn TableFilter) -> (Html,
                 .href(applied.clear_url())
                 .data("livecell-navigate", "")
                 .aria("label", format!("{clear} {label}"))
-                .child(Html::text("×")),
+                .child(crate::close_icon()),
         );
     }
     let drafted = area.prepared(filter).drafting();

@@ -55,8 +55,8 @@ pub(crate) const CONFIG_KEYS: &[&str] = &["cache.time_to_idle"];
 /// plugin 上登记业务组件的动词：每次调用登记一个 guard、迁移器、seeder 或页面，与 `App::plugin` 同属装配 DSL，不是配置项。
 pub(crate) const PLUGIN_REGISTRATIONS: &[&str] = &["guard", "migrate", "page", "seed"];
 
-/// SDUI 里收 `bool` 的 `_if`：节点是不带渲染 ctx 的纯数据，取值在事件或宿主转换里按值算出。
-pub(crate) const BOOL_CONDITIONS: &[&str] = &["TreeNode::disabled_if", "TenantChoice::current_if"];
+/// SDUI 里收 `bool` 的 `_if`：节点是不带渲染 ctx 的纯数据，取值在事件里按值算出。
+pub(crate) const BOOL_CONDITIONS: &[&str] = &["TreeNode::disabled_if"];
 
 /// NAMING.md 例外表必须写到的全部名字。
 pub(crate) fn names() -> Vec<&'static str> {

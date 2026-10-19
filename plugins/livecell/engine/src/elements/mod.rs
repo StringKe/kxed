@@ -7,6 +7,7 @@ mod events;
 mod forms;
 mod grouping;
 mod heading;
+mod icons;
 mod interactive;
 mod list;
 mod names;
@@ -35,6 +36,7 @@ pub use forms::{
 };
 pub use grouping::{HtmlBlockquote, HtmlDiv, HtmlFigcaption, HtmlFigure, HtmlHr, HtmlP, HtmlPre};
 pub use heading::{HtmlH1, HtmlH2, HtmlH3, HtmlH4, HtmlH5, HtmlH6};
+pub use icons::close_icon;
 pub use interactive::{HtmlA, HtmlDetails, HtmlDialog, HtmlSummary};
 pub use list::{HtmlDd, HtmlDl, HtmlDt, HtmlLi, HtmlMenu, HtmlOl, HtmlUl};
 pub(crate) use names::validate_name;

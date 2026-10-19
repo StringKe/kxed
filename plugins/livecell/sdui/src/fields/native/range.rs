@@ -214,7 +214,7 @@ impl RangePicker {
                     .aria("label", self.clear_label.get(&ctx))
                     .data("livecell-click", crate::FIELD_SELECT)
                     .data("livecell-params", params.to_string())
-                    .child(Html::text("×")),
+                    .child(crate::close_icon()),
             );
         }
         let control = control

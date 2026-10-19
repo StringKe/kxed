@@ -194,8 +194,8 @@
   min-width: 0;
   height: var(--kxed-space-2);
   margin-inline-start: auto;
-  border-top: 1.5px solid var(--kxed-muted);
-  border-right: 1.5px solid var(--kxed-muted);
+  border-top: var(--kxed-icon-stroke) solid var(--kxed-muted);
+  border-right: var(--kxed-icon-stroke) solid var(--kxed-muted);
   background: none;
   rotate: 45deg;
 }

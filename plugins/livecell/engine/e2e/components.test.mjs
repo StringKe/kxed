@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { afterAll, beforeAll, test } from 'vite-plus/test'
 import { MODES, axe, horizontalOverflow, launch, open, within } from './support.mjs'
 
-// /components 上的 Rating、PinInput、TreeSelect、Chip、Repeater 与非就绪 widget：三种模式下无失败信号、无横向溢出、无 axe 违规，
+// /components 上的 Rating、PinInput、TreeSelect（含多选已选项）、Chip、Repeater 与非就绪 widget：三种模式下无失败信号、无横向溢出、无 axe 违规，
 // 再按可访问名、计算样式与过渡核对每个控件与每块卡片。
 const [LIGHT] = MODES
 const PATH = '/components'
@@ -123,6 +123,34 @@ test('a tree select expands a node on the server and shows the chosen leaf in it
     await china.waitFor({ state: 'visible' })
     await china.click()
     await page.waitForFunction(() => document.getElementById('region_md').textContent.includes('China'))
+  })
+})
+
+test('multiple tree select chips share the tag pill: tier height and font, a focusable remove key and Backspace on the trigger', async () => {
+  const opened = await open(browser, PATH, LIGHT)
+  await within(opened, async (page) => {
+    for (const [name, height, size] of [
+      ['picked_sm', 18, '12px'],
+      ['picked_md', 22, '12px'],
+      ['picked_lg', 26, '14px'],
+    ]) {
+      const chip = page.locator(`#${name}-chips > .kxed-tag`).first()
+      assert.equal(await chip.evaluate((element) => element.getBoundingClientRect().height), height, `${name} chip height`)
+      assert.equal(await computed(chip, 'font-size'), size, `${name} chip font size`)
+      assert.equal(await computed(chip, 'font-weight'), '600')
+    }
+    const chips = page.locator('#picked_md-chips > .kxed-tag')
+    const remove = page.locator('#picked_md-chips').getByRole('button', { name: 'Remove China', exact: true })
+    await remove.focus()
+    assert.equal(await remove.evaluate((element) => element === document.activeElement && element.tabIndex === 0), true, 'the remove key takes keyboard focus')
+    await page.keyboard.press('Enter')
+    await chips.filter({ hasText: 'China' }).waitFor({ state: 'detached' })
+    assert.equal(await chips.count(), 1)
+    await page.waitForFunction(() => document.activeElement?.id === 'picked_md')
+    await page.locator('#picked_md').focus()
+    await page.keyboard.press('Backspace')
+    await chips.filter({ hasText: 'Germany' }).waitFor({ state: 'detached' })
+    assert.equal(await chips.count(), 0)
   })
 })
 

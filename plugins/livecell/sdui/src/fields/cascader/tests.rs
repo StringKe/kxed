@@ -231,6 +231,15 @@ fn chips_show_the_value_folded_by_the_strategy() {
     let parent = render_with(&region().multiple(), stored.clone());
     assert!(parent.contains("cascader-chip:region:zj\""), "{parent}");
     assert!(!parent.contains("cascader-chip:region:zj/hz"), "{parent}");
+    for part in [
+        "id=\"region-chips\"",
+        "class=\"kxed-picker-chips\"",
+        "class=\"kxed-tag-close\"",
+        "class=\"kxed-close-icon\"",
+        "data-livecell-chip-remove=\"region-chips\"",
+    ] {
+        assert!(parent.contains(part), "{part} in {parent}");
+    }
     let all = render_with(
         &region().multiple().show_checked_strategy(ShowChecked::All),
         stored,

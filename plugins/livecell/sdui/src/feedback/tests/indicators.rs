@@ -7,7 +7,7 @@ use crate::{Button, Schema, Size, TextInput};
 #[test]
 fn skeleton_announces_loading_and_hides_its_placeholder_blocks() {
     let html = Skeleton::make()
-        .avatar()
+        .with_avatar()
         .rows(20)
         .active()
         .round()

@@ -133,6 +133,55 @@ fn checked_values_fold_by_strategy_and_render_removable_tags() {
 }
 
 #[test]
+fn multiple_values_render_shared_tag_chips_outside_the_combobox() {
+    let html = render(
+        json!({"region": ["cn", "fr"]}),
+        BTreeMap::new(),
+        TreeSelect::make("region", &state().multiple().default_selected(["cn", "fr"])),
+    );
+    let chips = html.find("id=\"region-chips\"").expect("chips container");
+    let trigger = html.find("role=\"combobox\"").expect("trigger");
+    assert!(
+        chips < trigger,
+        "已选项排在触发器之前，不嵌进 combobox：{html}"
+    );
+    assert!(html.contains("class=\"kxed-picker-chips\""), "{html}");
+    let china = &html[html.find("tree-select-chip:region:cn").expect("china chip")..];
+    let china = &china[..china.find("</button>").expect("china remove key")];
+    for part in [
+        ">China<button",
+        "type=\"button\"",
+        "class=\"kxed-tag-close\"",
+        "aria-label=\"Remove China\"",
+        "data-livecell-click=\"$tree.regions.$select\"",
+        "class=\"kxed-close-icon\"",
+    ] {
+        assert!(china.contains(part), "{part} in {china}");
+    }
+    assert!(
+        html.contains("tree-select-chip:region:fr\">France</span>"),
+        "禁用节点的已选项没有移除键：{html}"
+    );
+    assert!(
+        html.contains("data-livecell-chip-remove=\"region-chips\""),
+        "{html}"
+    );
+    assert!(!html.contains("kxed-tree-select-tag"), "{html}");
+
+    let readonly = render(
+        json!({"region": ["cn"]}),
+        BTreeMap::new(),
+        TreeSelect::make("region", &state().multiple()).readonly(),
+    );
+    assert!(readonly.contains(">China</span>"), "{readonly}");
+    assert!(!readonly.contains("kxed-tag-close"), "{readonly}");
+    assert!(
+        !readonly.contains("data-livecell-chip-remove"),
+        "{readonly}"
+    );
+}
+
+#[test]
 fn disabled_and_readonly_fields_render_no_actions_and_no_panel() {
     for select in [
         TreeSelect::make("region", &state()).disabled(),

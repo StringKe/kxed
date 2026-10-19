@@ -32,7 +32,7 @@ fn snippet() -> CodeEditor {
     CodeEditor::make("snippet")
         .label("Snippet")
         .syntax(CodeSyntax::Rust)
-        .line_numbers()
+        .with_line_numbers()
         .rows(6u16)
         .value("fn main() {\n    println!(\"kxed\");\n}")
 }

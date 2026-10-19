@@ -210,8 +210,14 @@
   --kxed-row-height-dense: 2rem;
   --kxed-row-height-default: 2.5rem;
   --kxed-row-height-comfortable: 3rem;
-  /* 折角、圆点与勾这类 CSS 画的小图形；同一种图形全仓一个边长。 */
+  /* 折角、圆点、勾与叉号这类 CSS 画的小图形；同一种图形全仓一个边长，线条图形同一个粗细。 */
   --kxed-chevron-size: 0.4375rem;
+  --kxed-icon-stroke: 1.5px;
+  /* 边框画的实心三角：表头排序与树形表格展开取 caret，统计趋势取更大的 trend-arrow；half 是底边的一半。 */
+  --kxed-caret-half: 0.25rem;
+  --kxed-caret-height: 0.3rem;
+  --kxed-trend-arrow-half: 0.35rem;
+  --kxed-trend-arrow-height: 0.5rem;
   --kxed-dot-size-sm: 0.375rem;
   --kxed-dot-size-md: 0.625rem;
   --kxed-dot-size-lg: 0.75rem;

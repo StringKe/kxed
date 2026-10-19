@@ -32,11 +32,7 @@ impl TenantChoice {
         }
     }
 
-    pub fn current(self) -> Self {
-        self.current_if(true)
-    }
-
-    pub fn current_if(mut self, current: bool) -> Self {
+    pub fn with_current(mut self, current: bool) -> Self {
         self.current = current;
         self
     }

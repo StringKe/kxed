@@ -9,7 +9,7 @@ fn code_editor_stacks_the_highlight_layer_under_the_textarea() {
     let html = CodeEditor::make("snippet")
         .syntax(CodeSyntax::Rust)
         .value("fn main() {}")
-        .line_numbers()
+        .with_line_numbers()
         .render();
     let assets = descriptors(&html);
     let markup = html.into_string();
@@ -73,7 +73,7 @@ fn only_the_selected_language_component_is_loaded() {
 fn gutter_line_numbers_match_the_value_line_count() {
     let markup = CodeEditor::make("snippet")
         .value("a\nb\nc")
-        .line_numbers()
+        .with_line_numbers()
         .render()
         .into_string();
     assert!(markup.contains(">1\n2\n3</div>"));

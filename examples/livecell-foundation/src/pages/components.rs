@@ -1,4 +1,4 @@
-//! 组件页：Rating、PinInput、DatePicker 月历与 TreeSelect 的三个档位与失败态，Chip、ChipGroup 与 CheckboxList 的档位字号，
+//! 组件页：Rating、PinInput、DatePicker 月历与 TreeSelect 的三个档位、失败态与多选已选项，Chip、ChipGroup 与 CheckboxList 的档位字号，
 //! 可折叠 Repeater 与 Builder，以及一组非就绪的 widget 卡片（加载中、暂无数据、读取失败、无权、不存在与过期读数），浏览器回归据此核对外观与状态。
 
 use kxed::plugins::livecell::elements::{HtmlH1, HtmlH2, HtmlSection, ToHtml};
@@ -24,18 +24,31 @@ const REGIONS: [(&str, &str, Size, Option<&str>); 4] = [
     ),
 ];
 
+/// 三个多选 TreeSelect：已选项与 Cascader、TagsInput 同取 `.kxed-tag` 药丸，随字段档位取高度与字号。
+const PICKED: [(&str, &str, Size); 3] = [
+    ("picked_sm", "Visited (small)", Size::Sm),
+    ("picked_md", "Visited (medium)", Size::Md),
+    ("picked_lg", "Visited (large)", Size::Lg),
+];
+
 /// 字段的服务端镜像，写进 `#component-state` 供浏览器回归核对回传的取值；树的展开与选择由各自的 `TreeState` 持有。
 pub struct ComponentsPage {
     form: Value,
     regions: Vec<TreeState>,
+    picked: Vec<TreeState>,
 }
 
 impl Default for ComponentsPage {
     fn default() -> Self {
-        let regions = REGIONS.iter().map(|(name, ..)| regions(name)).collect();
+        let region_trees = REGIONS.iter().map(|(name, ..)| regions(name)).collect();
+        let picked = PICKED
+            .iter()
+            .map(|(name, ..)| regions(name).multiple().default_selected(["cn", "de"]))
+            .collect();
         Self {
             form: json!({}),
-            regions,
+            regions: region_trees,
+            picked,
         }
     }
 }
@@ -48,6 +61,12 @@ impl LiveComponent for ComponentsPage {
     async fn event(&mut self, event: ComponentEvent, ctx: &mut EventCtx<'_>) -> LiveResult {
         for (index, state) in self.regions.iter_mut().enumerate() {
             let select = region(index, state);
+            if select.handle(state, &event, ctx).await.is_applied() {
+                return Ok(());
+            }
+        }
+        for (index, state) in self.picked.iter_mut().enumerate() {
+            let select = picked(index, state);
             if select.handle(state, &event, ctx).await.is_applied() {
                 return Ok(());
             }
@@ -99,6 +118,12 @@ impl LiveComponent for ComponentsPage {
                     .enumerate()
                     .map(|(index, state)| ctx.render(region(index, state))),
             )
+            .children(
+                self.picked
+                    .iter()
+                    .enumerate()
+                    .map(|(index, state)| ctx.render(picked(index, state))),
+            )
             .child(ctx.render(TextInput::make("city").label("City").error("Enter a city")))
             .child(heading("Choice sizes"))
             .child(ctx.render(choices()))
@@ -144,6 +169,11 @@ fn region(index: usize, state: &TreeState) -> TreeSelect {
         Some(error) => select.error(error),
         None => select,
     }
+}
+
+fn picked(index: usize, state: &TreeState) -> TreeSelect {
+    let (name, label, size) = PICKED[index];
+    TreeSelect::make(name, state).label(label).size(size)
 }
 
 /// sm 档的单个 Chip 与 ChipGroup 取同一字号，lg 档的选项文字随档位放大。

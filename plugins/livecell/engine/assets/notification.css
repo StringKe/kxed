@@ -87,7 +87,7 @@
 }
 
 .kxed-notification > .kxed-close-button {
-  font-size: var(--kxed-font-size-md);
+  --kxed-close-icon-size: var(--kxed-icon-size-sm);
 }
 
 .kxed-notification > .kxed-close-button:focus-visible {

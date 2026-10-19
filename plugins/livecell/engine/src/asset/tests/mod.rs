@@ -149,8 +149,8 @@ fn descriptors_keep_source_kind_hash_and_script_contract() {
             crate::style!(remote: "https://example.test/theme.css"),
         ])
         .scripts([crate::script!(remote: "https://example.test/plugin.js")
-            .defer(false)
-            .module(true)]);
+            .with_defer(false)
+            .with_module(true)]);
     let descriptors = serde_json::to_value(assets.descriptors()).unwrap();
     let file_hash = format!(
         "{:016x}",
