@@ -11743,7 +11743,7 @@ panel.page("reports", reports, || Reports)
 
 ## command-owners
 
-引入提交：Unreleased
+引入提交：`ea7597ee`（2026-10-19）
 
 「只在某个 plugin 注册时生效」原来在两个宏上拼法不同：`#[derive(Command)]` 写可重复的 `plugin = P`，`#[derive(ConfigSection)]` 写 `owners = [P]`。现在命令也写 `owners = [..]`，多个 owner 写在同一个列表里，任一 owner 已注册、按类型声明或被内嵌时命令出现，过滤规则不变。旧写法编译失败，报错给出改写方式。规则见 [运维命令教程的写一条命令](guide/09-commands.md#写一条命令)。
 
@@ -11773,7 +11773,7 @@ pub struct MailPending;
 
 ## pure-predicate-names
 
-引入提交：Unreleased
+引入提交：`ea7597ee`（2026-10-19）
 
 动作动词只给会改状态的方法，`verify`、`authorize` 不再算返回 `bool` 时可用的动作首词。三个只做判定、没有副作用的公开函数按谓词改名，参数与返回值不变；code-shape 拦住新写的 `verify_*() -> bool` 与 `authorize*() -> bool`。命名规则见 [NAMING 第 3 节](NAMING.md#3-方法与函数)。
 
@@ -11807,7 +11807,7 @@ if !uploads.accepts(&file.token, &viewer) {
 
 ## crypto-ciphertext-limit
 
-引入提交：Unreleased
+引入提交：`ea7597ee`（2026-10-19）
 
 `Signer::verify_token` 与签名 URL 原来就有 16KiB 上限，`Crypto::decrypt*` 却先整串 base64 解码再判长度，接近请求体上限的密文每次都多分配一份缓冲并做一次 AES-GCM。现在密文整串至多 65536 字符：`decrypt`、`decrypt_string`、`decrypt_json` 在解码之前拒绝更长的输入，返回 `CryptoError::Malformed`（400 `decrypt_failed`）；`encrypt`、`encrypt_string`、`encrypt_json` 遇到会产出超长密文的明文（超过 49119 字节）返回 `CryptoError::Encode`（500 `encrypt_failed`），加密成功的密文总能解开。private cookie 用同一格式，受浏览器 4KiB 限制，不受影响。格式见 [crypto README 的格式](../crates/core/src/crypto/README.md#格式)。
 
@@ -11822,7 +11822,7 @@ rg -n '\.(encrypt|encrypt_string|encrypt_json|decrypt|decrypt_string|decrypt_jso
 
 ## object-store-csp-sandbox
 
-引入提交：Unreleased
+引入提交：`ea7597ee`（2026-10-19）
 
 `ObjectStoreClient::inline` 内联下发的 PDF 原来不带 CSP，没注册 SecurityPlugin 时浏览器按应用的源打开它，带脚本或表单动作的 PDF 拿到的能力比沙箱里多。现在 `download` 与 `inline` 的响应都带 `Content-Security-Policy: sandbox`，SecurityPlugin 保留这条响应自带的 CSP。图片、`<video>` 与 `<audio>` 照常显示；Chrome 155 实测带 `sandbox` 的 PDF 在顶层、`<iframe>` 与 `<embed>` 里都照常渲染，PDF 里的脚本与表单动作不再运行。规则见 [object-store README 的下载与内联显示](../plugins/object-store/README.md#下载与内联显示)。
 
@@ -11833,7 +11833,7 @@ rg -n '\.(encrypt|encrypt_string|encrypt_json|decrypt|decrypt_string|decrypt_jso
 
 ## shell-variable-names
 
-引入提交：Unreleased
+引入提交：`ea7597ee`（2026-10-19）
 
 单下划线的 `KXED_*` 变量只留给测试（`KXED_TEST_*`）与仓库工具，配置项一律写 `KXED__<段>__<键>`。部署文档与示例里原来有几个单下划线变量，读起来像框架读取的配置；测试脚本与浏览器用例的变量也不带 `KXED_TEST_`。规则见 [NAMING 第 5 节](NAMING.md#5-配置键环境变量与-feature)。
 
@@ -11851,7 +11851,7 @@ rg -n 'KXED_(REDIS_URL|TASK_URL_FILE|RESOURCE_CONFIG_DIR|EXAMPLE_UPLOAD_KEY|RUNT
 
 ## guard-name-constructors
 
-引入提交：Unreleased
+引入提交：`0b61f150`（2026-10-19）
 
 收 guard 名的入口原来有两种参数类型、两种校验结论：`auth_sessions_of` 这类入口收 `impl AsRef<str>`，`Uid::of` 与 `Recipient::user_of` 只收 `&GuardName`，同一个 Task 里前一行写 `"admin"`、下一行要写 `&GuardName::new("admin")?`；auth 的 `TwoFactorLogin::new` 与 `TotpSetup::new` 不校验名字、直接返回 `Self`，拼错的 guard 名让 challenge 签在不存在的 guard 用途下，Fly 的 `FlyAccounts::with_guard` 却校验并返回 `Result<Self, String>`。现在寻址值的构造器也收 `impl AsRef<str>`；构造绑定 guard 对象的入口都按 `GuardName` 规则校验，返回 `Result<_, GuardNameError>`，与 `AuthGuard::new` 一致；`GuardNameError` 实现了到 `PluginError`（配置错误）与 `AppErr`（500）的 `From`。规则见 [AUTH 的 guard](AUTH.md)。
 
@@ -11881,7 +11881,7 @@ let to = Uid::of("admin", &id);
 
 ## json-login-step
 
-引入提交：Unreleased
+引入提交：`0b61f150`（2026-10-19）
 
 两套账户表的 JSON 两步登录原来写法不同：auth `with_accounts()` 的 `ctx.accounts()?.login` 返回 `AccountLogin::Challenge(principal)`，应用还要自己经 `ctx.two_factor_login()?` 签 challenge，第二步写 `ctx.two_factor_login()?.open(challenge)?.verify(&ctx.accounts()?, code)`；Fly 的 `FlyTwoFactor` 两步就够，但每个方法另收 `ctx`，密码收 `&str`，结论叫 `FlyLoginStep`。自己构造 service 走 `FlyAccountPlugin::database` 的应用还要手工构造并发布 `FlyTwoFactor`，guard 写两次，框架不核对两处一致。现在两边同名同形：`login` 收 `SecretString` 密码、返回 auth 的 `LoginStep`（`Authenticated(AuthPrincipal)` 或 `Challenge(String)`），`verify(challenge, code)` 做第二步，`auth_sessions()` 签发；`ctx.fly_two_factor()?` 每次从 `FlyAccounts` 取那一份 service 与 guard，`seaorm` 与 `database` 两种接线都不必另外构造或发布。写法见 [auth README 的 SeaORM 账户表](../plugins/auth/README.md#seaorm-账户表) 与 [Fly 的账户与会话](FLY.md#账户与会话)。
 
@@ -11920,7 +11920,7 @@ let principal = accounts.verify(challenge, code).await?;
 
 ## into-error-mappings
 
-引入提交：Unreleased
+引入提交：`0b61f150`（2026-10-19）
 
 同一个 crate 里 `live_error_of` 把 `AppErr` 转成 `LiveError`，`runtime_error_of` 却把 `RuntimeError` 转成 `AppErr`，两个名字形状相同、方向相反，读 `.map_err(f)` 要查签名才知道是转进还是转出。现在名字读得出方向：进 `AppErr` 的仍写 `<来源>_error_of(err)`（`runtime_error_of`、`redis_error_of`、`call_failure_error_of` 不变），出 `AppErr` 的自由函数写 `into_<目标>_error(err)`，参数、返回值与归类不变；`code-shape` 拒绝不返回 `AppErr` 的 `x_error_of` 与不收 `AppErr` 或返回 `AppErr` 的 `into_x_error`。规则见 [NAMING 第 3 节](NAMING.md#3-方法与函数)。
 
@@ -11949,7 +11949,7 @@ app.submit(task).await.map_err(into_live_error)?;
 
 ## notify-legacy-push
 
-引入提交：Unreleased
+引入提交：`0b61f150`（2026-10-19）
 
 连接 uid 带 guard 之前写下的 outbox 行（种类 `user`、id 是裸 subject）原来照旧按裸 subject 推送。多 guard 应用里同一个 subject 在别的 guard 下也可能有在线连接，这条提示会推给那个人。现在 relay 不推这类行，把它原样记成死信，原因写明先跑 `notify recipient update --guard <name>`；改写同时覆盖这些死信，之后 `notify dead retry` 按 `<guard>:<subject>` 重新投递。站内信不受影响，仍按收件人隔离。命令见 [Notify README](../plugins/notify/README.md)。
 
@@ -11976,7 +11976,7 @@ notify dead retry
 
 ## sdui-widget-time
 
-引入提交：Unreleased
+引入提交：`a5da528d`（2026-10-19）
 
 同一块卡片里原来有三种时刻类型：SDUI 外壳的更新时间收应用写好的文本，`Stat::countdown` 收 Unix 毫秒，Fly 的 `WidgetData::with_updated_at` 收 `SystemTime`；页脚固定按 UTC 显示，查看者要自己换算。现在卡片里的时刻都收 `SystemTime`，页脚的更新时间写成带 `data-livecell-local-time="datetime"` 的 `<time>`：服务端文本是到分钟的 UTC，browser runtime 按查看者的时区改写，与 `DateColumn::viewer_time_zone` 同一机制，脚本未执行时保留 UTC。合同见 [SDUI 只读详情与仪表盘](SDUI.md#只读详情与仪表盘) 与 [Fly 的仪表盘](FLY.md#仪表盘)。
 
@@ -12013,7 +12013,7 @@ StatWidget::make()
 
 ## fly-contract-names
 
-引入提交：Unreleased
+引入提交：`a5da528d`（2026-10-19）
 
 同一个概念在相邻的两个契约上原来有两种名字：`ResourceContract::label()` 是默认路由与日志用的稳定名字，按语言显示的是 `localized_label(page)`，`DashboardContract::label(page)` 却是按语言显示的名字；侧栏图标在契约上叫 `navigation_icon()`，在 `Label` 与 SDUI `NavigationItem` 上叫 `icon`。现在按语言显示的名字都叫 `localized_label`，侧栏图标都叫 `icon`。合同见 [Fly 的 Panel](FLY.md#panel) 与 [Fly 的仪表盘](FLY.md#仪表盘)。
 
@@ -12058,7 +12058,7 @@ impl DashboardContract for Home {
 
 ## sdui-condition-setters
 
-引入提交：Unreleased
+引入提交：`086c7b44`（2026-10-19）
 
 SDUI 的同一个开关原来在不同组件上有两三种签名：字段与 Infolist 写 `hidden()` 加 `hidden_if(c)`，Action 却是收闭包的 `hidden(c)`；FileUpload 与 KeyValue 写 `reorderable()` 加 `reorderable_if(c)`，Repeater 收 `reorderable(c)`；Modal 的 `close_on_escape` 收闭包，Drawer 的只收 `bool`；默认已开的 `Select::wrap_option_labels()` 无参调用不起作用。现在收 `IntoClosure<bool>` 的开关只有两种形状：打开一项行为写 `x()` 加 `x_if(c)`，关掉一项默认行为写 `without_x()` 加 `without_x_if(c)`；由闭包算出的状态值（`visible`、`authorize`、`checked`、`loading`、`has_more`、`stale`、`expanded`、`open`、`spinning`、`saved`）照旧直接收闭包。消耗 `self` 的 setter 也不再用 `&self` 包装方法的前缀 `wrap_`、`append_`。`code-shape` 拒绝第一个参数收 `IntoClosure<bool>` 又不以 `_if` 结尾的公开 setter（状态词除外）与 `wrap_`、`append_` 开头的 setter。规则见 [NAMING 第 3 节](NAMING.md#3-方法与函数)。
 
