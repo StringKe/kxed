@@ -306,7 +306,7 @@ placement 是跨 Fabric 与 Resident 的独立域：Resident 侧指标前缀 `kx
 | `insert`、`remove`、`flush`、`invalidate`、`put`、`head` | 删除与读取动词按语义选 | 包装 tower-sessions、moka、object_store 的 handle 沿用上游动词 |
 | `guard`、`migrate`、`page`、`seed` | plugin 消耗 `self` 的配置项写 `with_x` | `AuthPlugin::guard` 与 `FlyDatabaseAccountPlugin::guard` 每次追加一个 guard，`SeaOrmPlugin::migrate::<M>(lock)` 与 `seed::<S>()` 按类型参数登记迁移器与 seeder，`LivecellPlugin::page(path, factory)?` 每次登记一个页面，与 `App::plugin` 同属装配 DSL，读作动作而不是设置一个值 |
 | `TreeNode::disabled_if` | SDUI 与 Fly 的开关不收裸 `bool` | 不带渲染 ctx 的纯数据节点：`TreeNode` 的勾选联动在事件里按值判定，没有可求值的闭包上下文 |
-| `LivecellAppCtx` | 上下文以 `Ctx` 结尾 | 它不是传给 handler 或 hook 的执行上下文，是页面组件与 Resource service 在 `App::run` 之前持有、start 后才填入 `AppCtx` 的槽位，名字读作「Livecell 一侧的 `AppCtx`」；与 ctx 扩展 trait `AppCtxLivecell` 的区别登记在 [GLOSSARY 的平行类型](GLOSSARY.md#平行类型) |
+| `LivecellAppCtx` | `Ctx` 后缀只给 framework 传给 handler 或 hook 的执行上下文 | 它不是传给 handler 或 hook 的执行上下文，是页面组件与 Resource service 在 `App::run` 之前持有、start 后才填入 `AppCtx` 的槽位，名字读作「Livecell 一侧的 `AppCtx`」；与 ctx 扩展 trait `AppCtxLivecell` 的区别登记在 [GLOSSARY 的平行类型](GLOSSARY.md#平行类型) |
 | `Rule::not_in` | `_in` 只表示在参数给出的上下文里求值 | 照抄 Laravel 校验规则名 `not_in`；肯定式 `in` 是 Rust 关键字，写 `in_values` |
 | `cron`、`migrate`、`db` | 运维命令首段用 crate 的域名词 | 沿用 Laravel `schedule:list`、`migrate`、`db:seed` 的读法：Cron 计划与 Task 队列是两类对象，`cron list` 与 `task queue list` 分开列出；`migrate up` 与 `db seed` 是运维人员熟悉的写法 |
 | `kxed-gates`、`kxed-saturate`、`kxed-surfaces` | 多个二进制叫 `kxed-<领域>-<角色>` | 跨 Task、Event、Fabric、HTTP 与 plugin 的门禁、饱和与性能面工具，没有单一领域；名字已写进 verify-all、perf-smoke、AWS 脚本与按 revision 保存的验收记录 |

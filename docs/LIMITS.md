@@ -78,7 +78,7 @@
 
 这些预算必须在 admission 前检查，并通过 permit 或等价 ownership 覆盖 queue 中与正在写出的 retained bytes。容量不足返回 bounded error，不能用无界 channel、静默丢弃错误或无界 task spawn 绕过预算。
 
-上表各行的性能面与缺少的运行证据：HTTP 在途请求体预算的满额拒绝与归还由 `crates/kxed/tests/integration/http_body_budget.rs` 在真实进程上证明，带请求体的吞吐由 [BENCH 第 3.9 节](BENCH.md#39-性能面) 的 S25 覆盖；满额时的进程内存、持久终态记录宽限期下的存储与 Redis 内存峰值，以及没有性能面的 Task 存储沿用 SQLite 业务库、durable Event 发布、普通 WebSocket 逐条消息检查身份与 SQL Task 限额读取，都登记在 [已知问题](KNOWN-ISSUES.md#缺少验证证据)。
+上表各行的性能面与缺少的运行证据：HTTP 在途请求体预算的满额拒绝与归还由 `crates/kxed/tests/integration/http_body_budget.rs` 在真实进程上证明，带请求体的吞吐由 [BENCH 第 3.9 节](BENCH.md#39-性能面) 的 S25 覆盖；满额时的进程内存登记在 [http-body-budget-memory](KNOWN-ISSUES.md#http-body-budget-memory)，持久终态记录宽限期下的存储与 Redis 内存峰值登记在 [terminal-grace-storage-peak](KNOWN-ISSUES.md#terminal-grace-storage-peak)；没有性能面的各项分别登记在 [sqlite-shared-task-storage](KNOWN-ISSUES.md#sqlite-shared-task-storage)（Task 存储沿用 SQLite 业务库）、[durable-emit-latency](KNOWN-ISSUES.md#durable-emit-latency)（durable Event 发布）、[ws-revalidation-throughput](KNOWN-ISSUES.md#ws-revalidation-throughput)（普通 WebSocket 逐条消息检查身份）与 [task-limits-multiprocess](KNOWN-ISSUES.md#task-limits-multiprocess)（SQL Task 限额读取）。
 
 本表只列固定预算与它们的实现来源。表中出现的 `tasks.*` 默认值与 `capabilities/task/src/settings/mod.rs` 的 `TaskSettings::default` 一致。
 

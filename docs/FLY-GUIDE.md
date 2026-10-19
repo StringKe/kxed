@@ -1102,7 +1102,7 @@ cargo run -- fly member add acme alice --role admin
 
 改角色对已是成员的账户执行，例如 `./newsroom fly user create bob < password.txt`、`./newsroom fly member add acme bob --role member` 之后 `./newsroom fly member update acme bob --role admin --manager-role admin`（`--manager-role` 写管成员的角色，登记了 `with_roles` 时可以不写；改动会让租户里不再有管理员时什么都不改、以 1 退出，所以对 acme 唯一的 admin alice 降级会被拒，有意清空时改写 `--allow-no-manager`），`./newsroom fly user list` 列出账户，`./newsroom fly member list acme` 列出租户成员与角色。
 
-轮换 `app.key` 后、从 `app.previous_keys` 删掉旧 key 之前运行一次 `./newsroom fly totp rekey`，它输出 `unreadable 0` 后再删。密码提示读 stdin、写 stderr，不依赖控制终端；经 EC2 的 `kxed-command.sh` 执行时的表现没有在 systemd 主机上实测，见 [已知问题](KNOWN-ISSUES.md#部署拓扑的运行缺口)。全部命令、脚本里的写法与报错见 [Fly 合同的账户运维命令](FLY.md#账户运维命令)。
+轮换 `app.key` 后、从 `app.previous_keys` 删掉旧 key 之前运行一次 `./newsroom fly totp rekey`，它输出 `unreadable 0` 后再删。密码提示读 stdin、写 stderr，不依赖控制终端；经 EC2 的 `kxed-command.sh` 执行时的表现没有在 systemd 主机上实测，见 [已知问题](KNOWN-ISSUES.md#deploy-runtime)。全部命令、脚本里的写法与报错见 [Fly 合同的账户运维命令](FLY.md#账户运维命令)。
 
 文章迁移的 `down` 也在这里跑一遍：回滚最近执行的一条，看状态，再执行回去，最后用 `db seed` 写入演示文章。`migrate down` 与 `db seed` 都是破坏性命令，终端里运行时确认一次，脚本里带 `--force`：
 

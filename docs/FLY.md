@@ -595,7 +595,7 @@ service 仍须显式接受字段，在写入时检查租户、归属和业务条
 
 ## 可选 SeaORM 数据服务
 
-独立使用时选择 `storage-postgres`、`storage-mysql` 或 `storage-sqlite`，与其他 crate 的存储后端 feature 同名。`seaorm` 只提供适配，不选驱动，驱动错误的分类（回滚、连接池拒绝与数据库错误码）只在打开某个 `storage-<db>` 时编入。前两者要求应用根 `Cargo.toml` 照抄[依赖补丁](../README.md#依赖补丁)的 `[patch.crates-io]`，漏抄时编译失败。facade 使用 `livecell-fly-seaorm` 加已有的 `seaorm-postgres`、`seaorm-mysql` 或 `seaorm-sqlite` feature，驱动 feature 同时打开本 crate 的同名 `storage-<db>`。`SeaOrmStore` 接收调用方已建立的 `DatabaseConnection`，不隐式创建连接，也不根据进程数选择数据库。支持的数据库是 PostgreSQL、MySQL、TiDB（走 `storage-mysql`，facade 是 `seaorm-mysql`；自建已验证，TiDB Cloud 已实现，真实环境验证 UNKNOWN，见 [已知问题](KNOWN-ISSUES.md#缺少验证证据)）与 SQLite；TiDB 连接串要求见 `plugins/seaorm/README.md`。
+独立使用时选择 `storage-postgres`、`storage-mysql` 或 `storage-sqlite`，与其他 crate 的存储后端 feature 同名。`seaorm` 只提供适配，不选驱动，驱动错误的分类（回滚、连接池拒绝与数据库错误码）只在打开某个 `storage-<db>` 时编入。前两者要求应用根 `Cargo.toml` 照抄[依赖补丁](../README.md#依赖补丁)的 `[patch.crates-io]`，漏抄时编译失败。facade 使用 `livecell-fly-seaorm` 加已有的 `seaorm-postgres`、`seaorm-mysql` 或 `seaorm-sqlite` feature，驱动 feature 同时打开本 crate 的同名 `storage-<db>`。`SeaOrmStore` 接收调用方已建立的 `DatabaseConnection`，不隐式创建连接，也不根据进程数选择数据库。支持的数据库是 PostgreSQL、MySQL、TiDB（走 `storage-mysql`，facade 是 `seaorm-mysql`；自建已验证，TiDB Cloud 已实现，真实环境验证 UNKNOWN，见 [已知问题](KNOWN-ISSUES.md#tidb-cloud)）与 SQLite；TiDB 连接串要求见 `plugins/seaorm/README.md`。
 
 `SeaOrmStore<Entity>::new(connection, columns, scope_resolver, projection)` 返回数据服务。`ColumnRule` 显式选择可新建、修改、搜索、筛选、排序与分组的列。`writable` 允许新建和修改，`create_only` 与 `update_only` 只允许对应操作；主键禁止修改。未允许的写入字段会被丢弃，非法查询列会被拒绝。键名遵循 SeaORM 的 `Column::json_key()`，支持模型的 serde 重命名。表单、校验与显示列仍由 Resource 显式声明。
 

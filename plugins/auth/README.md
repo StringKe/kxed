@@ -28,7 +28,7 @@ kxed 还没有发布到 crates.io，依赖写成 git 依赖，写法见[仓库 R
 
 ## 接入业务认证
 
-框架不根据进程数量切换存储，各实例连同一个共享数据库就共享登录态。SQL 存储支持 PostgreSQL、MySQL、TiDB（自建；TiDB Cloud 已实现，真实环境验证 UNKNOWN，见 [已知问题](../../docs/KNOWN-ISSUES.md#缺少验证证据)）与 SQLite；SQLite 开启 `storage-sqlite`，MySQL 与 TiDB 都开启 `storage-mysql`。TiDB Cloud 连接串需带 `ssl-mode=VERIFY_IDENTITY`。
+框架不根据进程数量切换存储，各实例连同一个共享数据库就共享登录态。SQL 存储支持 PostgreSQL、MySQL、TiDB（自建；TiDB Cloud 已实现，真实环境验证 UNKNOWN，见 [已知问题](../../docs/KNOWN-ISSUES.md#tidb-cloud)）与 SQLite；SQLite 开启 `storage-sqlite`，MySQL 与 TiDB 都开启 `storage-mysql`。TiDB Cloud 连接串需带 `ssl-mode=VERIFY_IDENTITY`。
 
 日常写法是同时注册 `SeaOrmPlugin`，认证记录存进它连接的库：
 

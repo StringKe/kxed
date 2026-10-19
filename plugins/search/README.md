@@ -73,7 +73,7 @@ Typesense 的 `auto` 字段不能排序，排序与聚合字段必须用 `IndexS
 
 ### TiDB Cloud Lake
 
-已实现，真实服务验证 UNKNOWN：本地只在 stub 上测过协议与解码，见 [已知问题](../../docs/KNOWN-ISSUES.md#缺少验证证据)。
+已实现，真实服务验证 UNKNOWN：本地只在 stub 上测过协议与解码，见 [已知问题](../../docs/KNOWN-ISSUES.md#search-lake)。
 
 业务数据留在 TiDB，由用户自己的管道导入 Lake。`search.lake.url` 非空时 plugin 在主引擎之外另发布只读的 `Search<LakeEngine>`，它没有写入 API。连接串是控制台复制的 `lake://user:password@host:443/database?warehouse=name`，另支持 `role`、`tenant`、`access_token`（Bearer）与 `sslmode=disable`。`query_timeout` 覆盖提交与全部翻页的总时长，同时作为服务端执行上限。`inverted_index` 要求可搜索列建有倒排索引（`CREATE INVERTED INDEX`）。
 
@@ -171,7 +171,7 @@ Elasticsearch 与 OpenSearch 的 cursor 翻页每页 `min(1000, limit + 1)` 行�
 
 ## 版本
 
-下限由代码依赖的服务端能力决定；仓库测试轮次只覆盖「测试版本」一列，下限与测试版本之间的版本状态为 UNKNOWN，登记与解除条件见 [已知问题](../../docs/KNOWN-ISSUES.md#缺少验证证据)。
+下限由代码依赖的服务端能力决定；仓库测试轮次只覆盖「测试版本」一列，下限与测试版本之间的版本状态为 UNKNOWN，登记与解除条件见 [已知问题](../../docs/KNOWN-ISSUES.md#backend-version-floor)。
 
 | 后端 | 下限 | 依据 | 测试版本 |
 |---|---|---|---|

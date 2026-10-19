@@ -193,6 +193,6 @@ pub const RULES: &[Rule] = &[
     },
     Rule {
         modules: &["known_issues.rs"],
-        text: "every docs/KNOWN-ISSUES.md table row carries a unique <a id> row anchor that no heading anchor shares",
+        text: "every docs/KNOWN-ISSUES.md table row carries a unique <a id> row anchor that no heading anchor shares, and a paragraph, list item or table cell naming UNKNOWN outside the verification records and CHANGELOG links docs/KNOWN-ISSUES.md only through row anchors",
     },
 ];

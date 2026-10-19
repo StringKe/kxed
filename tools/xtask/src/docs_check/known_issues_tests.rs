@@ -1,4 +1,31 @@
-use super::known_issues::check;
+use super::known_issues::{check, unknown_links};
+use std::collections::BTreeSet;
+
+fn unknown(source: &str) -> Vec<String> {
+    let rows = BTreeSet::from(["vm-suspend".to_owned()]);
+    unknown_links("docs/X.md", source, &rows)
+}
+
+#[test]
+fn an_unknown_sentence_linking_a_row_anchor_is_accepted() {
+    let linked = "验证状态为 `UNKNOWN`，见 [已知问题](KNOWN-ISSUES.md#vm-suspend)。\n";
+    assert_eq!(unknown(linked), Vec::<String>::new());
+    let elsewhere = "UNKNOWN，见 [说明](OTHER.md#节标题)。\n\n没有结论的句子链到 [节](KNOWN-ISSUES.md#缺少验证证据)。\n";
+    assert_eq!(unknown(elsewhere), Vec::<String>::new());
+}
+
+#[test]
+fn an_unknown_sentence_linking_a_section_is_reported() {
+    for source in [
+        "验证状态为 UNKNOWN，见 [已知问题](../docs/KNOWN-ISSUES.md#缺少验证证据)。\n",
+        "- 状态 `UNKNOWN`，见 [已知问题](KNOWN-ISSUES.md#%E7%BC%BA%E5%B0%91)\n",
+        "| 项 | 状态 |\n| --- | --- |\n| 甲 | UNKNOWN，见 [登记](KNOWN-ISSUES.md#节) |\n",
+    ] {
+        let failures = unknown(source);
+        assert_eq!(failures.len(), 1, "{source}: {failures:?}");
+        assert!(failures[0].starts_with("docs/X.md:"), "{failures:?}");
+    }
+}
 
 const HEAD: &str = "## 缺少验证证据\n\n| 项目 | 状态 |\n|---|---|\n";
 

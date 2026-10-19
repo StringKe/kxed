@@ -99,7 +99,7 @@
 | 运维命令名 | `command_names.rs` | 命令清单从代码静态提取，不运行应用 binary：`crates/`（`crates/smoke` 除外）、`capabilities/`、`plugins/` 生产代码里 `#[command(name = "..")]` 的路径与 `destructive` 标记，`crates/kxed/src/app/cli/` 里内建命令的 `path: &[..]`，以及常量 `RESERVED_ROOTS`（`serve`、`help`）与 `CONFIG_CHECK`。`CHANGELOG.md`、`docs/UPGRADING.md` 与 `docs/verification/` 以外的 Markdown 里，行内代码与 `bash`、`sh`、`console` 代码块中 `./app ` 或 `cargo run -- ` 之后连续的小写 kebab-case 词必须以一条命令开头（其后的词是位置参数），或整体是某条命令的前缀（命令组）；`examples/` 声明的命令与文档自己 `rust` 代码块里声明的命令也算存在，后面直接是选项或 `<占位符>` 的调用不检查。`docs/guide/09-commands.md` 与英文版里表头首格是「命令」或 `Command` 的表，第一列的行内代码合起来与编进 binary 的命令逐条相同，多写、漏写、写错都失败。`docs/SPEC.md`「破坏性命令（..）」括号里的行内代码与带 `destructive` 标记的命令逐条相同 |
 | 故障矩阵 | `fault_matrix.rs` | `docs/FAULT-MATRIX.md` 每张证据表里，表头不以「能力」「故障」「放置」开头的列是证据格（表头含「做法」的表不算证据表）。证据格只能是三种写法：以 PASS 为链接文字、链到 `docs/verification/` 下一份存在的记录，并在同一格用行内短哈希写出实际运行的 revision；以 UNKNOWN 为链接文字、链到 `docs/KNOWN-ISSUES.md` 的行锚点；或「不适用」。行锚点是 KNOWN-ISSUES 表格单元开头的 `<a id="..."></a>`，节标题锚点不算 |
 | 验收记录的 UNKNOWN 登记 | `verification_unknowns.rs` | `docs/verification/` 下日期不早于 2026-10-13 的记录（更早的豁免），节名含「未运行」的表格要有「状态」列。任何表格里，有单元以 `UNKNOWN` 开头、含 `LEAK` 或「来源未定」的行要链到 `docs/KNOWN-ISSUES.md` 的行锚点；有单元以 `PASS` 开头、没有 `FAIL -> PASS`，而某一句散文（以句号或分号断句，「」里的引文不算）写了未被否定的「超出」「超限」「只差」「超过」「高于」或「大于」，并带「预算」或「上限」与数字的行同样要链到行锚点；表格外写了 `PASS` 的段落与列表项同样判定，在同段链到行锚点。单元散文里任意位置的 `FAIL` 词元（行内代码与 `FAIL 0` 计数除外）：后面不是 `-> PASS` 的，所在行链到行锚点或修好它的后续记录；是 `FAIL -> PASS` 的，同一单元在反引号里写出修复提交的短哈希，或链到后续记录、行锚点，状态列以 `FAIL` 开头时这些证据可写在同一行的其他单元，只写归因的不放行。之后补跑通过的项写成 `UNKNOWN -> PASS`，并链到补跑的那份记录；作为证据链到的其他记录，文件名里的日期不能早于本记录；补跑写在同一记录后文时链到标题含「复跑」或「补跑」的节，链到其他节时 `UNKNOWN -> PASS` 那一格要在反引号里写出补跑的提交 |
-| 已知问题行锚点 | `known_issues.rs` | `docs/KNOWN-ISSUES.md` 的每个表格行都要有 `<a id="..."></a>` 行锚点，同一个 id 不能出现在两行，也不能与标题锚点重名；故障矩阵与验收记录只认行锚点 |
+| 已知问题行锚点 | `known_issues.rs` | `docs/KNOWN-ISSUES.md` 的每个表格行都要有 `<a id="..."></a>` 行锚点，同一个 id 不能出现在两行，也不能与标题锚点重名；故障矩阵与验收记录只认行锚点。验收记录与 CHANGELOG 之外的 Markdown 里，写了 `UNKNOWN` 的段落、列表项或表格格链到 `docs/KNOWN-ISSUES.md` 时也只能链行锚点 |
 | 表格列数 | `table_columns.rs` | 全部 Markdown 表格（代码块里的除外）每一行的单元格数等于表头列数，行内代码与 `\|` 里的竖线不算分隔；GFM 渲染时丢掉多出的单元格，两行粘成一行时后一行整行消失 |
 | 文档索引 | `doc_index.rs` | `docs/` 下每个直接子 Markdown（`README.md` 本身除外）都被 `docs/README.md` 以同目录相对链接引用至少一次 |
 | 验收记录索引 | `verification_index.rs` | `docs/verification/` 下每份记录（`README.md` 本身除外）都被 `docs/verification/README.md` 以同目录相对链接引用至少一次；`docs/FAULT-MATRIX.md` 里任何链到 `verification/` 的链接，指向的记录都存在；格子链到的记录之后，没有更新的记录给出首列行内代码点名的步骤（带连字符的小写词，如 `fly-cluster`）的 PASS（首列含该步骤、不含 `LEAK`、第二列以 PASS 开头的表格行），新旧按文件名日期，同一天按索引里的先后（各节新的在上）。末列表头是「证据」的表改链最新记录；按后端分列的格子也可以在同一格用反引号写出所链运行的 revision，并链到 `docs/KNOWN-ISSUES.md` 里说明这个后端为何没有重跑的一行 |
@@ -285,23 +285,23 @@ example check、`guide-check`、`smoke-build` 与三个 smoke 都用 default fea
 
 门禁里最贵的是 `--all-features` 的 clippy、test-build 与 test，以及 default features 的 example check 与 `guide-check`。同一轮工作里它们只跑一次：接线阶段只跑 `cargo check`，完整门禁放在最后一次性执行，中间不要提前跑一遍再被后续改动作废。失败后用 `cargo xtask gate --from <step>` 续跑，不要重新执行整条。
 
-下表是各步的典型耗时，都是 Apple M5 Max（18 核）上的增量构建：`target/` 里已有上一轮的产物，只重编改动过的 crate。新克隆或依赖升级后的首次构建要慢得多，不适用这张表。标「第 54 轮」的取自 [第 54 轮记录](docs/verification/2026-10-15-be9c220c-r54.md#结果)（`608d507a` 与 `be9c220c` 上的运行，同一步两次计时时取较长的一次），`examples` 取自 [2026-10-09 `2e23ac7e` 的 gate](docs/verification/2026-10-09-2e23ac7e-refactor-gate-rounds.md#门禁)，其余取自 2026-10-03 三次 gate 的 `--- gate summary ---` 行。`manifest-check` 只读一次 `cargo metadata`，没有单独计时。
+下表是各步的典型耗时，都是 Apple M5 Max（18 核）上的增量构建：`target/` 里已有上一轮的产物，只重编改动过的 crate。新克隆或依赖升级后的首次构建要慢得多，不适用这张表。标「第 w 批」的取自 [命名第 w 批记录](docs/verification/2026-10-20-c257bae2-naming-w.md#结果)（`c257bae2` 上的运行，其中 `browser-test` 取自修复并入前的树），未标的 `msrv`、`fmt`、`xtask-test`、`code-shape`、`browser-check`、`browser-bundle`、`browser-assets-clean` 取自 2026-10-03 三次 gate 的 `--- gate summary ---` 行。`manifest-check` 只读一次 `cargo metadata`，没有单独计时。
 
 | 步骤 | 耗时 | 步骤 | 耗时 |
 |---|---:|---|---:|
-| `msrv` | 1s 以内 | `doctest` | 48s（第 54 轮） |
-| `fmt` | 2s | `examples-and-guides` | 251s（`examples` 28s，`guide-check` 251s，第 54 轮） |
+| `msrv` | 1s 以内 | `doctest` | 39s（第 w 批） |
+| `fmt` | 2s | `examples-and-guides` | 200s（`examples` 12s，`guide-check` 200s，第 w 批） |
 | `xtask-test` | 6s | `browser-check` | 1s |
-| `code-shape` | 1s 以内 | `browser-test` | 1s |
+| `code-shape` | 1s 以内 | `browser-test` | 12s（第 w 批） |
 | `manifest-check` | 1s 以内 | `browser-bundle` | 1s 以内 |
-| `docs-check` | 50s（第 54 轮） | `browser-assets-clean` | 1s 以内 |
-| `advisory` | 9s（第 54 轮） | `smoke-build` | 100s（第 54 轮） |
-| `fuzz-check` | 15s（第 54 轮） | `cluster-smokes` | 26s（`task-cluster-smoke` 最长，第 54 轮） |
-| `clippy` | 20s | `browser-regression` | 26s（第 54 轮） |
-| `clippy-default` | 21s（第 54 轮） | 合计 | 约 14 分钟 |
-| `clippy-backends` | 增量耗时未测（第 63 轮的 135s 含首次编译各组合，之后又加了 Fly 与 facade `task-*` 组合） | | |
-| `test-build` | 44s | | |
-| `test` | 93s（第 54 轮） | | |
+| `docs-check` | 90s（第 w 批） | `browser-assets-clean` | 1s 以内 |
+| `advisory` | 9s（第 w 批） | `smoke-build` | 61s（第 w 批） |
+| `fuzz-check` | 10s（第 w 批） | `cluster-smokes` | 26s（`task-cluster-smoke` 最长，第 w 批） |
+| `clippy` | 27s（第 w 批） | `browser-regression` | 139s（第 w 批） |
+| `clippy-default` | 17s（第 w 批） | 合计 | 约 14 分钟 |
+| `clippy-backends` | 50s（第 w 批） | | |
+| `test-build` | 50s（第 w 批） | | |
+| `test` | 94s（第 w 批） | | |
 
 `target/` 是可重建缓存。仓库只用一个 `target/`，另有 `target/guide-check/cargo-target`、`target/package-consumers/target` 两个独立 workspace 的构建目录与 nightly 的 `fuzz/target`；guide-check、package-consumers 与 `readme-consumer` 以 `CARGO_INCREMENTAL=0` 构建，不积累 incremental 缓存。cargo 不回收旧产物，升级 `rust-toolchain.toml` 后或占用过大时直接 `cargo clean`（或只删 `target/debug/incremental`），接受一次全量重编。临时实验与 worktree 不新建 `CARGO_TARGET_DIR`：每个 worktree 用自己的默认 `target/`，删除 worktree 时一并删除。
 

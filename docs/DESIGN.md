@@ -925,7 +925,7 @@ Resident 与显式内存 Cron 的单 owner 放置由三层组成：chitchat goss
 
 - 分区时多数派之外的进程不可用：少数派上的 Resident 与显式内存 Cron 在分区期间拒绝调用，没有降级为读旧值或本地继续执行的路径。静默排除让多数派在少数派 gossip 仍可达时也能接管，但被隔离进程名下的 key 在排除与离开保持期结束之前返回 `Unavailable` 或 `Timeout`。
 - 一致性是有界时间内的，不是线性化：同一份候选集的一致性受 3 秒探针 TTL 与网络延迟约束（12.1 节）。
-- 单 owner 依赖时钟：fence 的跨节点单调在跳过 release 握手的路径上要求集群时钟偏斜小于一个 takeover window（默认 4 秒，下限 1 秒），需要 NTP 或等价同步；虚拟机整体暂停场景的验证状态为 `UNKNOWN`（RESIDENT.md 第 3.3 节，登记见 [已知问题](KNOWN-ISSUES.md#缺少验证证据)）。
+- 单 owner 依赖时钟：fence 的跨节点单调在跳过 release 握手的路径上要求集群时钟偏斜小于一个 takeover window（默认 4 秒，下限 1 秒），需要 NTP 或等价同步；虚拟机整体暂停场景的验证状态为 `UNKNOWN`（RESIDENT.md 第 3.3 节，登记见 [已知问题](KNOWN-ISSUES.md#vm-suspend-resident-lease)）。
 - 持久事实在外部存储：框架不搬运内存状态，新 owner 一律经 `Resident::activate` 从业务存储重建；防止旧 owner 晚到写入的 CAS 由业务存储与业务代码提供，框架只发放 fence（RESIDENT.md 开头与第 3.2 节）。持久 Cron 同样由共享存储协调（12.1 节）。
 - 规模上限：活节点超过 32 时放置面 fail-closed（`OverLimit`），HTTP、WebSocket 与本机 Task 不受影响（14.2 节）。
 - 重启后同一秒内再次激活：进程内 fence 高水位不从存储预读，单进程同一墙钟秒内崩溃重启可能被 CAS 拒绝，至多一秒的写入受影响（12.3.1 节）。

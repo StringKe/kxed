@@ -55,7 +55,7 @@ kxed 还没有发布到 crates.io，依赖写成 git 依赖，写法见[仓库 R
 
 注册了 `FlyAccountPlugin` 的应用 binary 带 `fly tenant create`、`fly user create/show/list/password/disable/enable/delete`、`fly member add/update/remove/show` 与 `fly totp import/reset/rekey` 十五条运维命令，写入经 `FlyAccounts::admin()`；密码与 TOTP 密钥在终端上不回显地提示输入，提示之前已到达的输入被丢弃，stdin 不是终端时从它读第一行。`fly user password`、`fly user disable`、`fly user delete`、`fly member remove`、`fly totp import` 与 `fly totp reset` 是破坏性命令，没有终端时要带 `--force`。
 
-`fly user`、`fly member` 与 `fly totp` 指定账户时可以用用户名，也可以用 `fly user list` 给出的 `--id <ID>`；用户名规整迁移报两行冲突时，先 `fly user list` 找到两行的 id，再用 `fly user delete --id <ID>` 删掉要舍弃的一行，要保留 id 时改用 `UPDATE fly_users SET username = '<新名字>' WHERE id = <ID>`，见 [Fly 参考实现](../../../docs/FLY.md#参考实现-seaormaccountservice)。提示读 stdin、写 stderr，不要求进程有控制终端；经 `systemd-run` 这类包装执行时的表现没有在 systemd 主机上实测，登记在 [已知问题](../../../docs/KNOWN-ISSUES.md#部署拓扑的运行缺口)。应用自己的账户命令用 `ctx.fly_accounts()?.admin()?` 取得 `FlyAdmin`，它的方法直接返回带状态码的 `AppErr`，命令体里用 `?` 就得到同样的状态码与退出码。参数、输入约定与报错见 [账户运维命令](../../../docs/FLY.md#账户运维命令)。
+`fly user`、`fly member` 与 `fly totp` 指定账户时可以用用户名，也可以用 `fly user list` 给出的 `--id <ID>`；用户名规整迁移报两行冲突时，先 `fly user list` 找到两行的 id，再用 `fly user delete --id <ID>` 删掉要舍弃的一行，要保留 id 时改用 `UPDATE fly_users SET username = '<新名字>' WHERE id = <ID>`，见 [Fly 参考实现](../../../docs/FLY.md#参考实现-seaormaccountservice)。提示读 stdin、写 stderr，不要求进程有控制终端；经 `systemd-run` 这类包装执行时的表现没有在 systemd 主机上实测，登记在 [已知问题](../../../docs/KNOWN-ISSUES.md#deploy-runtime)。应用自己的账户命令用 `ctx.fly_accounts()?.admin()?` 取得 `FlyAdmin`，它的方法直接返回带状态码的 `AppErr`，命令体里用 `?` 就得到同样的状态码与退出码。参数、输入约定与报错见 [账户运维命令](../../../docs/FLY.md#账户运维命令)。
 
 账户 HTTP 路由、session 轮换与撤销、TOTP 责任和配置见 [Fly 账户合同](../../../docs/FLY.md#账户与会话)。SDUI 的账户组件只负责呈现，不建立身份或执行认证。
 

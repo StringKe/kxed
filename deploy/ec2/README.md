@@ -248,7 +248,7 @@ journalctl -u kxed -n 50          # 读 config check: FAIL 报告
 sudo systemctl start kxed
 ```
 
-其他非零退出码（崩溃、OOM、配置以外的启动失败）仍按 `Restart=on-failure` 在 2 秒后重启。78 不重启这一条的依据是 systemd 源码与手册，没有在 systemd 主机上运行过，见 [已知问题](../../docs/KNOWN-ISSUES.md#部署拓扑的运行缺口)。
+其他非零退出码（崩溃、OOM、配置以外的启动失败）仍按 `Restart=on-failure` 在 2 秒后重启。78 不重启这一条的依据是 systemd 源码与手册，没有在 systemd 主机上运行过，见 [已知问题](../../docs/KNOWN-ISSUES.md#deploy-runtime)。
 
 `Restart=on-failure` 只处理进程退出。进程卡死但不退出时，systemd 看不到异常，N=1 也没有其他节点接管。应用不实现 sd_notify，`WatchdogSec` 无从收到心跳，设置后 systemd 会在超时后杀掉健康的进程，所以 `kxed.service` 不设它。存活探测改由独立的 `kxed-liveness.timer` 与 `kxed-liveness.service` 承担：
 
@@ -289,7 +289,7 @@ sudo /opt/kxed/bin/kxed-command.sh stat --remote
 
 `about` 显示命令进程读到的环境名与 Task 存储后端，先用它确认读的是 production。命令进程不领取 Task、不加入集群，服务运行期间可以执行；它与服务各有一份进程，占用的内存不计入 unit 的 `MemoryMax`。终端里执行破坏性命令会确认一次，脚本与 cron 里带 `--force`。
 
-脚本同时带 `systemd-run` 的 `--pty` 与 `--pipe`：stdin、stdout、stderr 全是终端时命令在伪终端上运行，`fly user create`、`fly user password` 的密码提示与 `fly totp import` 的密钥提示在这个伪终端上关回显，这时 stdout 与 stderr 都写到这个终端；提示读 stdin、写 stderr，不另外打开控制终端；有任何一个被重定向或接了管道时三者原样继承，`--json | jq` 与 `< password.txt` 照常工作，密码从 stdin 的第一行读。这一行为取自 `systemd-run` 手册，在 systemd 主机上的实测登记在 [已知问题](../../docs/KNOWN-ISSUES.md#部署拓扑的运行缺口)；终端上的提示打不开时改用 stdin 重定向加 `--force`。命令清单见 [运维命令](../../docs/guide/09-commands.md#内建命令)。
+脚本同时带 `systemd-run` 的 `--pty` 与 `--pipe`：stdin、stdout、stderr 全是终端时命令在伪终端上运行，`fly user create`、`fly user password` 的密码提示与 `fly totp import` 的密钥提示在这个伪终端上关回显，这时 stdout 与 stderr 都写到这个终端；提示读 stdin、写 stderr，不另外打开控制终端；有任何一个被重定向或接了管道时三者原样继承，`--json | jq` 与 `< password.txt` 照常工作，密码从 stdin 的第一行读。这一行为取自 `systemd-run` 手册，在 systemd 主机上的实测登记在 [已知问题](../../docs/KNOWN-ISSUES.md#deploy-runtime)；终端上的提示打不开时改用 stdin 重定向加 `--force`。命令清单见 [运维命令](../../docs/guide/09-commands.md#内建命令)。
 
 ## 发布和退出
 

@@ -1,6 +1,6 @@
 # Task 存储协议
 
-`kxed_task::storage::TaskStore` 拥有持久任务记录的接纳、幂等、租约、终态和回收协议，并继承 `CronStore` 的计划协议与 `GraphStore` 的 Map/MapReduce 图协议。三者使用同一个原子存储。`SqlTaskStore` 使用 SeaORM，支持 SQLite、PostgreSQL、MySQL 和 TiDB（自建；TiDB Cloud 已实现，真实环境验证 UNKNOWN，见 [已知问题](../../docs/KNOWN-ISSUES.md#缺少验证证据)）；`RedisTaskStore` 使用 Fred，支持 Redis 和 Valkey。数据源选择与进程数量无关；共享工作的进程连接同一个数据库并使用同一个 namespace。
+`kxed_task::storage::TaskStore` 拥有持久任务记录的接纳、幂等、租约、终态和回收协议，并继承 `CronStore` 的计划协议与 `GraphStore` 的 Map/MapReduce 图协议。三者使用同一个原子存储。`SqlTaskStore` 使用 SeaORM，支持 SQLite、PostgreSQL、MySQL 和 TiDB（自建；TiDB Cloud 已实现，真实环境验证 UNKNOWN，见 [已知问题](../../docs/KNOWN-ISSUES.md#tidb-cloud)）；`RedisTaskStore` 使用 Fred，支持 Redis 和 Valkey。数据源选择与进程数量无关；共享工作的进程连接同一个数据库并使用同一个 namespace。
 
 自定义实现使用与内置后端相同的公开构件：`CronScheduleId::from_bytes` 与 `CronOccurrenceId::new` 还原存储的 id，请求类型的 `validate` 校验输入，`storage::lease_millis`（`claim`、`renew`，1ms..=24h）与 `storage::retention_millis`（`finish`、`cancel`、Cron 保留期，至少 1ms）换算时长，越界返回 `InvalidRecord`。框架不对外发布一致性测试套件；SQLite、PostgreSQL、MySQL 与 Redis 后端共用 `tests/storage_contract/` 中由 `contract_cases!` 列出的接纳、检查点、无法解释计数、保留期、结算时接纳后继、Cron 与 Graph 合同用例，它们是自定义实现的行为参照。自定义实现还要提供 `hold_unexplained`（在有效租约下递增并返回计数，租约失效返回 `None`）、`clock`（存储时钟，unix 毫秒）与 `DeadLetterStore`（见[死信](#死信)），并按[优先级与队列](#优先级与队列)的顺序返回领取结果；死信与优先级的合同用例同样在这张清单里，死信按页重放的一轮边界（满页、坏记录、存储时钟落后应用主机）在 `tests/storage_contract/dead_letter_round/` 中，SQL 与 Redis 后端共用；`tests/storage_contract/` 收两个后端共用的全部场景，`storage_sql` 与 `storage_redis` 两个 target 各用一行 `#[path]` 引入它。
 
@@ -677,7 +677,7 @@ MySQL 调用方事务默认 REPEATABLE READ，按不存在的键清理会取间�
 | Redis | 8.10.1（根 `compose.yaml`） | 依赖 Lua `cjson` 与 `TIME`、`INFO` 的 `redis_mode` 字段；7.x 及更早未实测，UNKNOWN |
 | Valkey | 9.0.4（根 `compose.yaml`）；db-outage 记录另测 8.1.10 | 同 Redis；8.0 及更早未实测，UNKNOWN |
 
-表中未实测的版本区间登记在 [已知问题](../../docs/KNOWN-ISSUES.md#缺少验证证据)。
+表中未实测的版本区间登记在 [已知问题](../../docs/KNOWN-ISSUES.md#backend-version-floor)。
 
 ## 启动格式扫描耗时
 
@@ -719,7 +719,7 @@ MySQL 调用方事务默认 REPEATABLE READ，按不存在的键清理会取间�
 
 `cargo test --locked -p kxed-task --all-features --test storage_sql` 默认对临时 SQLite 文件执行相同的公开协议测试。测试覆盖独立连接竞争、重连读取、幂等冲突、过期接管、旧租约拒绝、取消与完成竞争、保留回收、声明过滤、namespace 隔离和错误脱敏。
 
-设置 `KXED_TEST_TASK_DATABASE_URL` 后，同一组测试连接指定的专用 PostgreSQL 或 MySQL 测试库；本机测试库由仓库根 `compose.yaml` 提供，变量由 `cargo xtask services env --sql <pg|mysql>` 生成，见 [贡献指南](../../CONTRIBUTING.md#本地测试服务)。每个测试使用独立 namespace。TaskService 测试覆盖重试进度、启动屏障、跨实例取消、结果提交确认和 drain；Unix 下启动独立测试进程，验证 SIGKILL 接管、SIGSTOP 恢复时的旧租约保护，以及多个进程自动领取同一数据库中的任务。Fabric 网络分区由 `cargo xtask reliability` 的 `task-partition` 步验证：三个进程共享一个数据源，切断进程 2 与其余进程之间的 Fabric 后提交 Normal 与 MapReduce，docker 放置下各 512 个 Task 全部完成、结果校验一致、恢复后 Fabric 重新汇合，见 [2026-10-04 Linux 记录](../../docs/verification/2026-10-04-65070a3a-linux.md)。同一步还运行数据源分区（T-DS，判据见 [RELIABILITY](../../docs/RELIABILITY.md#t-ds-task-数据源分区)）：只切断一个进程与数据源之间的 TCP，验证接管前旧 handler 已撤销、每个 TaskId 只有一次已提交的外部副作用，以及恢复后终态不变。两种分区在 PostgreSQL、MySQL、TiDB、Redis 与 Valkey 上都 PASS，见 [f81f68ee 记录](../../docs/verification/2026-10-13-f81f68ee-r49-r2.md)。多机 ssh 放置下的分区没有运行记录，为 UNKNOWN，登记与解除条件见 [已知问题](../../docs/KNOWN-ISSUES.md#缺少验证证据)。
+设置 `KXED_TEST_TASK_DATABASE_URL` 后，同一组测试连接指定的专用 PostgreSQL 或 MySQL 测试库；本机测试库由仓库根 `compose.yaml` 提供，变量由 `cargo xtask services env --sql <pg|mysql>` 生成，见 [贡献指南](../../CONTRIBUTING.md#本地测试服务)。每个测试使用独立 namespace。TaskService 测试覆盖重试进度、启动屏障、跨实例取消、结果提交确认和 drain；Unix 下启动独立测试进程，验证 SIGKILL 接管、SIGSTOP 恢复时的旧租约保护，以及多个进程自动领取同一数据库中的任务。Fabric 网络分区由 `cargo xtask reliability` 的 `task-partition` 步验证：三个进程共享一个数据源，切断进程 2 与其余进程之间的 Fabric 后提交 Normal 与 MapReduce，docker 放置下各 512 个 Task 全部完成、结果校验一致、恢复后 Fabric 重新汇合，见 [2026-10-04 Linux 记录](../../docs/verification/2026-10-04-65070a3a-linux.md)。同一步还运行数据源分区（T-DS，判据见 [RELIABILITY](../../docs/RELIABILITY.md#t-ds-task-数据源分区)）：只切断一个进程与数据源之间的 TCP，验证接管前旧 handler 已撤销、每个 TaskId 只有一次已提交的外部副作用，以及恢复后终态不变。两种分区在 PostgreSQL、MySQL、TiDB、Redis 与 Valkey 上都 PASS，见 [f81f68ee 记录](../../docs/verification/2026-10-13-f81f68ee-r49-r2.md)。多机 ssh 放置下的分区没有运行记录，为 UNKNOWN，登记与解除条件见 [已知问题](../../docs/KNOWN-ISSUES.md#task-partition-ssh)。
 
 Redis/Valkey 独立后端测试使用 `cargo test --locked -p kxed-task --features storage-redis --test storage_redis -- --include-ignored --test-threads=1 --skip process::worker_entry`，设置专用 `KXED_TEST_TASK_REDIS_URL` 和可重启的 `KXED_TEST_TASK_REDIS_CONTAINER`；本机由根 `compose.yaml` 的 `task` profile 提供 `kxed-task-test-redis` 与 `kxed-task-test-valkey`，每轮重建，变量由 `cargo xtask services env --kv <redis|valkey>` 生成。测试包含 Task/Cron/Graph 协议、SIGKILL/SIGSTOP 接管和 AOF 重启；详细运行要求见 [Redis/Valkey Task 存储](REDIS.md)。
 
