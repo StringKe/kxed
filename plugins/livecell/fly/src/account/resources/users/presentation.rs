@@ -1,4 +1,4 @@
-//! 用户管理页的表格、表单、详情与动作声明；这里只决定呈现，能不能用由 `AccountsResource` 按调用者重新判定。
+//! 用户管理页的表格、表单、详情与动作声明；这里只决定呈现，能不能用由 `UsersResource` 按调用者重新判定。
 
 use super::super::{
     current_password_field, status_column, status_entry, username_column, username_entry,
@@ -36,8 +36,8 @@ pub(super) fn value(account: &AccountRecord, caller: i64) -> Value {
 
 fn two_factor_text(ctx: &ClosureCtx<'_>) -> String {
     let key = match ctx.get("totp_enabled") {
-        Some(Value::Bool(true)) => "fly-accounts-two-factor-on",
-        _ => "fly-accounts-two-factor-off",
+        Some(Value::Bool(true)) => "fly-users-two-factor-on",
+        _ => "fly-users-two-factor-off",
     };
     builtin().text(ctx, key)
 }
@@ -45,7 +45,7 @@ fn two_factor_text(ctx: &ClosureCtx<'_>) -> String {
 fn password_field(label: &'static str) -> TextInput {
     TextInput::make("password")
         .label(msg(label))
-        .helper_text(msg("fly-accounts-password-hint"))
+        .helper_text(msg("fly-users-password-hint"))
         .password()
         .revealable()
         .autocomplete("new-password")
@@ -64,42 +64,42 @@ fn name_field(name: &'static str, label: &'static str, hint: &'static str) -> Te
 
 pub(super) fn table(state: &TableState) -> Table {
     let two_factor = BadgeColumn::make("totp_enabled")
-        .label(msg("fly-accounts-two-factor"))
+        .label(msg("fly-users-two-factor"))
         .format_state_using(two_factor_text)
         .color_for("true", Color::Success);
     Table::make(state)
         .column(username_column())
-        .column(TextColumn::make("display_name").label(msg("fly-accounts-display-name")))
+        .column(TextColumn::make("display_name").label(msg("fly-users-display-name")))
         .column(status_column())
         .column(two_factor)
         .searchable()
-        .search_placeholder(msg("fly-accounts-search"))
+        .search_placeholder(msg("fly-users-search"))
 }
 
 pub(super) fn form() -> Schema {
     let display_name = TextInput::make("display_name")
-        .label(msg("fly-accounts-display-name"))
-        .helper_text(msg("fly-accounts-display-name-hint"))
+        .label(msg("fly-users-display-name"))
+        .helper_text(msg("fly-users-display-name-hint"))
         .rule(Rule::max_length(MAX_ACCOUNT_NAME_CHARS))
         .trim();
     Schema::new()
         .component(name_field(
             "username",
-            "fly-accounts-username",
-            "fly-accounts-username-hint",
+            "fly-users-username",
+            "fly-users-username-hint",
         ))
         .component(display_name)
-        .component(password_field("fly-accounts-password"))
+        .component(password_field("fly-users-password"))
 }
 
 pub(super) fn infolist(record: &Value) -> Infolist {
     Infolist::make(record.clone())
         .entry(username_entry())
-        .entry(TextEntry::make("display_name").label(msg("fly-accounts-display-name")))
+        .entry(TextEntry::make("display_name").label(msg("fly-users-display-name")))
         .entry(status_entry())
         .entry(
             TextEntry::make("totp_enabled")
-                .label(msg("fly-accounts-two-factor"))
+                .label(msg("fly-users-two-factor"))
                 .format_state_using(two_factor_text)
                 .badge(),
         )
@@ -119,87 +119,87 @@ fn modal(heading: &'static str, description: &'static str, submit: &'static str)
 
 pub(super) fn actions() -> Vec<ResourceAction> {
     let disable = modal(
-        "fly-accounts-disable-heading",
-        "fly-accounts-disable-description",
-        "fly-accounts-disable",
+        "fly-users-disable-heading",
+        "fly-users-disable-description",
+        "fly-users-disable",
     )
     .color(Color::Danger)
     .schema([current_password_field()]);
     let reset = modal(
-        "fly-accounts-reset-password-heading",
-        "fly-accounts-reset-password-description",
-        "fly-accounts-reset-password",
+        "fly-users-reset-password-heading",
+        "fly-users-reset-password-description",
+        "fly-users-reset-password",
     )
     .schema((
-        password_field("fly-accounts-new-password"),
+        password_field("fly-users-new-password"),
         current_password_field(),
     ));
     let two_factor = modal(
-        "fly-accounts-reset-two-factor-heading",
-        "fly-accounts-reset-two-factor-description",
-        "fly-accounts-reset-two-factor",
+        "fly-users-reset-two-factor-heading",
+        "fly-users-reset-two-factor-description",
+        "fly-users-reset-two-factor",
     )
     .color(Color::Danger)
     .schema([current_password_field()]);
     let delete = modal(
-        "fly-accounts-delete-heading",
-        "fly-accounts-delete-description",
-        "fly-accounts-delete",
+        "fly-users-delete-heading",
+        "fly-users-delete-description",
+        "fly-users-delete",
     )
     .color(Color::Danger)
     .schema([current_password_field()]);
     let enable = ResourceAction::new(ENABLE, ActionScope::Record).configure(|action| {
         action
-            .label(msg("fly-accounts-enable"))
+            .label(msg("fly-users-enable"))
             .requires_confirmation()
-            .modal_heading(msg("fly-accounts-enable-heading"))
-            .modal_description(msg("fly-accounts-enable-description"))
-            .modal_submit_label(msg("fly-accounts-enable"))
+            .modal_heading(msg("fly-users-enable-heading"))
+            .modal_description(msg("fly-users-enable-description"))
+            .modal_submit_label(msg("fly-users-enable"))
     });
     vec![
         provision(),
-        record_action(DISABLE, "fly-accounts-disable", Color::Danger, disable),
+        record_action(DISABLE, "fly-users-disable", Color::Danger, disable),
         enable,
         record_action(
             RESET_PASSWORD,
-            "fly-accounts-reset-password",
+            "fly-users-reset-password",
             Color::Default,
             reset,
         ),
         record_action(
             RESET_TWO_FACTOR,
-            "fly-accounts-reset-two-factor",
+            "fly-users-reset-two-factor",
             Color::Danger,
             two_factor,
         ),
-        record_action(DELETE, "fly-accounts-delete", Color::Danger, delete),
+        record_action(DELETE, "fly-users-delete", Color::Danger, delete),
     ]
 }
 
 /// 开通新租户：建租户并把一个已有账户设为它的第一个管理者，之后由那个人在成员页加人。
 fn provision() -> ResourceAction {
     let form = modal(
-        "fly-accounts-provision-heading",
-        "fly-accounts-provision-description",
-        "fly-accounts-provision",
+        "fly-users-provision-heading",
+        "fly-users-provision-description",
+        "fly-users-provision",
     )
     .schema((
         name_field(
             "tenant_id",
-            "fly-accounts-tenant-id",
-            "fly-accounts-tenant-id-hint",
+            "fly-users-tenant-id",
+            "fly-users-tenant-id-hint",
         ),
         name_field(
             "tenant_name",
-            "fly-accounts-tenant-name",
-            "fly-accounts-tenant-name-hint",
+            "fly-users-tenant-name",
+            "fly-users-tenant-name-hint",
         ),
         name_field(
             "username",
-            "fly-accounts-first-manager",
-            "fly-accounts-first-manager-hint",
+            "fly-users-first-manager",
+            "fly-users-first-manager-hint",
         ),
     ));
     ResourceAction::new(PROVISION, ActionScope::Page)
-        .configure(|action| action.label(msg("fly-accounts-provision")).modal(form))
+        .configure(|action| action.label(msg("fly-users-provision")).modal(form))
 }

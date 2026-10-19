@@ -1,7 +1,8 @@
 use super::{account_command, account_target, accounts, require_user};
 use crate::fly::{account_error_of, FlyAccountPlugin};
 use kxed_core::command::{
-    assert_page_limits, empty_page, page_of, prompt_password, Command, Output, Record, Table,
+    assert_page_limits, empty_page, page_of, prompt_password, usage_error, Command, Output, Record,
+    Table,
 };
 use kxed_core::{AppCtx, AppErr, ExposeSecret};
 use kxed_livecell_fly::account::{is_valid_account_name, AccountError, AccountRecord, NewAccount};
@@ -108,21 +109,21 @@ impl Command for UserShow {
 #[command(
     name = "fly user list",
     owners = [FlyAccountPlugin],
-    about = "List accounts by id; when the result ends with `next`, pass it as --after to read the following page"
+    about = "List accounts by id, or by username with --prefix; when the result ends with `next`, pass it as --after to read the following page"
 )]
 struct UserList {
     #[arg(
         long,
         value_name = "TEXT",
-        help = "Only list accounts whose username starts with this text, compared after the same NFKC, lowercasing and trimming"
+        help = "Only list accounts whose username starts with this text, compared after the same NFKC, lowercasing and trimming, in username order"
     )]
     prefix: Option<String>,
     #[arg(
         long,
-        value_name = "ID",
-        help = "Only list accounts whose id is greater than this one"
+        value_name = "CURSOR",
+        help = "Continue after the `next` of the previous page: an account id, or a username with --prefix"
     )]
-    after: Option<i64>,
+    after: Option<String>,
     #[arg(long, default = 64, range = 1..=256, help = "Rows per page")]
     limit: usize,
 }
@@ -135,16 +136,25 @@ impl Command for UserList {
         let admin = accounts.admin()?;
         // 多取一个只为判断后面还有没有：有才给出 `next`，脚本读到 `null` 就停。
         let limit = self.limit as u64 + 1;
+        let after = self.after.as_deref();
         let read = match self.prefix.as_deref() {
-            Some(prefix) => {
-                admin
-                    .list_users_by_prefix(prefix, self.after, limit)
-                    .await?
+            Some(prefix) => admin.list_users_by_prefix(prefix, after, limit).await?,
+            None => {
+                let after = after
+                    .map(|id| {
+                        id.parse::<i64>().map_err(|_| {
+                            usage_error("--after takes an account id without --prefix")
+                        })
+                    })
+                    .transpose()?;
+                admin.list_users(after, limit).await?
             }
-            None => admin.list_users(self.after, limit).await?,
         };
         let (page, more) = page_of(read, self.limit);
-        let next = page.last().filter(|_| more).map(|last| last.id.to_string());
+        let next = page.last().filter(|_| more).map(|last| match self.prefix {
+            Some(_) => last.username.clone(),
+            None => last.id.to_string(),
+        });
         let mut table = Table::new(["user", "username", "display_name", "disabled", "totp"])
             .empty(empty_page("accounts", self.after.is_some()))
             .paged(next);

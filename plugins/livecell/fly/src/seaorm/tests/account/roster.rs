@@ -66,7 +66,7 @@ pub(super) async fn accounts_are_shown_and_listed_in_pages(db: &DatabaseConnecti
         .is_empty());
 }
 
-/// 用户名前缀与存下的用户名同样规整：大小写、全角与首尾空白不影响结果，`%` 与 `_` 按字面匹配，翻页时前缀照常生效。
+/// 用户名前缀与存下的用户名同样规整：大小写、全角与首尾空白不影响结果，`%` 与 `_` 按字面匹配，按用户名翻页时前缀照常生效。
 pub(super) async fn accounts_are_searched_by_username_prefix(db: &DatabaseConnection) {
     let fixture = fixture(db).await;
     let accounts = &fixture.accounts;
@@ -85,7 +85,7 @@ pub(super) async fn accounts_are_searched_by_username_prefix(db: &DatabaseConnec
         let found = accounts.list_users_by_prefix(prefix, None, 10).await;
         assert_eq!(
             names(found.unwrap()),
-            ["alice", "alfred", "al_x"],
+            ["al_x", "alfred", "alice"],
             "{prefix:?}"
         );
     }
@@ -104,10 +104,13 @@ pub(super) async fn accounts_are_searched_by_username_prefix(db: &DatabaseConnec
     accounts.create_user(account).await.unwrap();
     let found = accounts.list_users_by_prefix("alice", None, 10).await;
     assert_eq!(names(found.unwrap()), ["alice"]);
+    // 按用户名的字节序翻页，下一页从上一页最后一个用户名之后开始。
     let first = accounts.list_users_by_prefix("al", None, 1).await.unwrap();
-    assert_eq!(ids(&first), [fixture.alice]);
-    let next = accounts.list_users_by_prefix("al", Some(fixture.alice), 1);
-    assert_eq!(names(next.await.unwrap()), ["alfred"]);
+    assert_eq!(names(first), ["al_x"]);
+    let next = accounts.list_users_by_prefix("al", Some("al_x"), 2);
+    assert_eq!(names(next.await.unwrap()), ["alfred", "alice"]);
+    let last = accounts.list_users_by_prefix("al", Some("alice"), 2);
+    assert_eq!(names(last.await.unwrap()), ["alicf"]);
 }
 
 /// 停用后正确的密码也登录不了，结论与错误密码相同，不确认密码；停用前的 session 失效；启用恢复登录，旧 session 不复活。

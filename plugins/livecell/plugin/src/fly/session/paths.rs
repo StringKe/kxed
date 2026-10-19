@@ -2,7 +2,13 @@
 
 use super::FlyAccounts;
 use kxed_livecell::Viewer;
-use percent_encoding::{percent_decode_str, utf8_percent_encode, NON_ALPHANUMERIC};
+use percent_encoding::{percent_decode_str, utf8_percent_encode, AsciiSet, NON_ALPHANUMERIC};
+
+const PATH_SEGMENT: &AsciiSet = &NON_ALPHANUMERIC
+    .remove(b'-')
+    .remove(b'.')
+    .remove(b'_')
+    .remove(b'~');
 
 impl FlyAccounts {
     pub fn path(&self, action: &str) -> String {
@@ -16,7 +22,7 @@ impl FlyAccounts {
     pub(crate) fn home(&self, tenant: Option<&str>) -> String {
         match tenant {
             Some(tenant) => {
-                let encoded = utf8_percent_encode(tenant, NON_ALPHANUMERIC);
+                let encoded = utf8_percent_encode(tenant, PATH_SEGMENT);
                 self.home.replace("{tenant}", &encoded.to_string())
             }
             None if self.home.contains("{tenant}") => self.path("profile"),

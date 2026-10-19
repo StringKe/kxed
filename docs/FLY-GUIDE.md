@@ -527,7 +527,7 @@ Back to Articles
 
 点 `New Article` 进 `/articles/create`，填标题后 `Create` 落到 `create()`，通知 `Article created`，随后跳回列表页。行末的删除按钮先在旁边弹出 `Delete this Article?` 确认，焦点落在 `Cancel` 上，点 `Delete` 才落到 `delete()`。
 
-还没有文章时，列表位置显示 `No Articles yet` 空态和 `New Article` 入口；搜索没有结果时表格保留，空行提示 `No matching Articles` 并给出 `Clear filters`。打开不存在的 `/articles/999` 得到 404 结果页和 `Back to Articles`，无权访问得到 403 结果页，service 读取失败得到带 `Try again` 的错误结果页。
+还没有文章时，列表位置显示 `Nothing here yet` 空态和 `New Article` 入口；搜索没有结果时表格保留，空行提示 `No matching records` 并给出 `Clear filters`。空态句子不代入资源名，页头已经写明是哪一页。打开不存在的 `/articles/999` 得到 404 结果页和 `Back to Articles`，无权访问得到 403 结果页，service 读取失败得到带 `Try again` 的错误结果页。
 
 按钮、页头、通知与校验文案由 Fly 与 SDUI 的内置目录给出，有 `en` 与 `zh-CN` 两种语言。默认只协商 `en`；要按浏览器语言显示中文时，只在 `config/i18n.toml` 写 `supported = ["en", "zh-CN"]`（要让中文作默认时再写 `default_locale = "zh-CN"`）：`LivecellPlugin::new()` 缺省装好 SDUI 与 Fly 的内置文案，缺省的 SDUI 通知渲染器按 page 语言显示关闭键，不需要接线，也不需要 Panel 实例。语言清单只写在配置里，`supported` 里有内置目录与应用文案都没有的语言时启动失败，报错写明用 `with_messages` 补这种语言的 FTL。登录、两步验证与账户页随同一份配置协商，文案同样来自 Fly 内置目录。
 
@@ -1013,7 +1013,22 @@ async fn main() -> kxed::Result<()> {
 
 后台用户的角色就是当前租户的成员角色：入口缺省把成员角色接成账户 guard 的授权来源，handler 里写 `ctx.require_role("admin").await?` 判的是当前租户里的角色，每次检查都重读成员表；`Store` 里的 `FlyAccounts::member_role(&viewer)` 读的是同一份数据。要换成自己的角色与权限来源时写 `.with_access(roles)`（`roles` 实现 `GuardAccess`，写法见 [认证教程的角色与权限](guide/13-auth.md#角色与权限)）。
 
-要让租户 admin 在后台管成员，先把应用的租户角色按权限从高到低写成一个类型：`struct Roles;` 实现 `TenantRoles`，`const ROLES: &'static [TenantRole] = &[TenantRole::manager("admin"), TenantRole::new("member")];`。再在回调里加 `let members = ready.accounts().members_resource::<Roles>()?;` 再 `.resource(members)`：侧栏多出「成员」，列表、加入已有账户、改角色与移出都按调用者在当前租户的角色判定，角色从这份清单里选，管理员授予不了高于自己的角色。全站开户、开通租户、停用与重置密码的「用户管理」页是 `accounts_resource::<Roles>(Operators { tenant: "ops", roles: &["operator"] })?`，只给运维租户里的运维角色；运维租户与运维角色单独开设，不要复用业务租户和它的 `admin`。两页的规则见 [Fly 合同的内置账户页与成员页](FLY.md#内置账户页与成员页)，接线示例是 [`examples/fly-tenant/src/main.rs`](../examples/fly-tenant/src/main.rs)。
+要让租户 admin 在后台管成员，先把应用的租户角色按权限从高到低写成一个类型：`struct Roles;` 实现 `TenantRoles`，`const ROLES: &'static [TenantRole] = &[TenantRole::manager("admin"), TenantRole::new("member")];`。再在回调里加 `let members = ready.accounts().members_resource::<Roles>()?;` 再 `.resource(members)`：侧栏多出「成员」，列表、加入已有账户、改角色与移出都按调用者在当前租户的角色判定，角色从这份清单里选，管理员授予不了高于自己的角色。全站开户、开通租户、停用与重置密码的「用户管理」页是 `users_resource::<Roles>(Operators { tenant: "ops", roles: &["operator"] })?`，只给运维租户里的运维角色；运维租户与运维角色单独开设，不复用业务租户和它的 `admin`，运维角色与 `Roles` 里的角色同名时启动失败。这几个类型都从 `kxed::plugins::livecell::fly::account` 引入：
+
+<!-- 不编译：只有引入路径，类型的写法见上文与 examples/fly-tenant -->
+```rust,ignore
+use kxed::plugins::livecell::fly::account::{Operators, TenantRole, TenantRoles};
+```
+
+部署后用命令开设运维租户与运维账户，这个人登录后打开 `/t/ops/users`：
+
+```bash
+./newsroom fly tenant create ops Operations
+./newsroom fly user create olivia
+./newsroom fly member add ops olivia --role operator
+```
+
+两页的规则见 [Fly 合同的内置成员页与用户管理页](FLY.md#内置成员页与用户管理页)，接线示例是 [`examples/fly-tenant/src/main.rs`](../examples/fly-tenant/src/main.rs)。
 
 另有面向 API 的 JWT guard 时再加 `.guard(AuthGuard::new("api")?)` 并设 `auth.jwt.guard = "api"`，两个 builder 与 `AuthPlugin` 的同名方法一致，只在 `seaorm` 返回的类型上存在。要自己构造账户 service，或自己选认证存储与 session 后端时，见 [Fly 合同的账户与会话](FLY.md#账户与会话)。
 
@@ -1051,7 +1066,7 @@ cargo run -- fly user create alice --display-name Alice < password.txt
 cargo run -- fly member add acme alice --role admin
 ```
 
-开完户删掉 `password.txt`。三条命令在部署后照样运行（`./newsroom fly ..`），新库上先运行 `./newsroom migrate up` 或先启动一次服务，命令进程不自动迁移。用户忘记密码时在终端里运行 `./newsroom fly user password alice`，确认后输入新密码，她原有的会话随之失效；丢了验证器用 `./newsroom fly totp reset alice`，停用账户用 `./newsroom fly user disable alice`，改角色用 `./newsroom fly member update acme alice --role member`，`./newsroom fly user list` 列出账户，`./newsroom fly member list acme` 列出租户成员与角色；轮换 `app.key` 后、从 `app.previous_keys` 删掉旧 key 之前运行一次 `./newsroom fly totp rekey`，它输出 `unreadable 0` 后再删。密码提示读 stdin、写 stderr，不依赖控制终端；经 EC2 的 `kxed-command.sh` 执行时的表现没有在 systemd 主机上实测，见 [已知问题](KNOWN-ISSUES.md#部署拓扑的运行缺口)。全部命令、脚本里的写法与报错见 [Fly 合同的账户运维命令](FLY.md#账户运维命令)。
+开完户删掉 `password.txt`。三条命令在部署后照样运行（`./newsroom fly ..`），新库上先运行 `./newsroom migrate up` 或先启动一次服务，命令进程不自动迁移。用户忘记密码时在终端里运行 `./newsroom fly user password alice`，确认后输入新密码，她原有的会话随之失效；丢了验证器用 `./newsroom fly totp reset alice`，停用账户用 `./newsroom fly user disable alice`，改角色用 `./newsroom fly member update acme alice --role member --manager-role admin`（`--manager-role` 写管成员的角色，改动会让租户里不再有管理员时什么都不改；有意清空时改写 `--allow-no-manager`），`./newsroom fly user list` 列出账户，`./newsroom fly member list acme` 列出租户成员与角色；轮换 `app.key` 后、从 `app.previous_keys` 删掉旧 key 之前运行一次 `./newsroom fly totp rekey`，它输出 `unreadable 0` 后再删。密码提示读 stdin、写 stderr，不依赖控制终端；经 EC2 的 `kxed-command.sh` 执行时的表现没有在 systemd 主机上实测，见 [已知问题](KNOWN-ISSUES.md#部署拓扑的运行缺口)。全部命令、脚本里的写法与报错见 [Fly 合同的账户运维命令](FLY.md#账户运维命令)。
 
 文章迁移的 `down` 也在这里跑一遍：回滚最近执行的一条，看状态，再执行回去，最后用 `db seed` 写入演示文章。`migrate down` 与 `db seed` 都是破坏性命令，终端里运行时确认一次，脚本里带 `--force`：
 
@@ -1070,7 +1085,7 @@ m20261006_000001_create_articles
 cargo run -- migrate status
 ```
 
-预期输出，账户的四条仍是 `applied`：
+预期输出，账户的五条仍是 `applied`：
 
 ```text output
 MIGRATION                             STATUS
@@ -1078,6 +1093,7 @@ m20261011_000001_fly_account_tables   applied
 m20261012_000001_fly_users_disabled   applied
 m20261015_000001_fly_usernames        applied
 m20261019_000001_fly_account_indexes  applied
+m20261019_000002_fly_lookup_indexes   applied
 m20261006_000001_create_articles      pending
 ```
 

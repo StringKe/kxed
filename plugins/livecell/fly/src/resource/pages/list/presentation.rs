@@ -62,13 +62,8 @@ impl<R: ResourceContract> ListPage<R> {
             && !filtered(&self.table)
     }
 
+    /// 空态与无匹配的句子不代入资源名：复数标签是导航与标题用的名字（如「用户管理」），放进句子读不通；页头已经写明是哪一页。
     fn empty_state(&self) -> EmptyState {
-        let plural = || {
-            vec![(
-                "resource",
-                MessageArg::from(R::localized_plural_label(&self.language)),
-            )]
-        };
         let can_create = self.access.allows(ResourceOperation::Create);
         let description = if can_create {
             "fly-list-empty-description"
@@ -76,8 +71,8 @@ impl<R: ResourceContract> ListPage<R> {
             "fly-list-empty-readonly-description"
         };
         let empty = EmptyState::make()
-            .title(msg_with("fly-list-empty-title", plural()))
-            .description(msg_with(description, plural()));
+            .title(msg("fly-list-empty-title"))
+            .description(msg(description));
         if self.create_link && can_create {
             return empty.actions([Link::make(self.create_label(), self.create_url())
                 .color(Color::Primary)
@@ -112,12 +107,8 @@ impl<R: ResourceContract> ListPage<R> {
             });
         }
         if filtered(&self.table) {
-            let plural = vec![(
-                "resource",
-                MessageArg::from(R::localized_plural_label(&self.language)),
-            )];
             table = table
-                .empty_heading(msg_with("fly-list-no-match", plural))
+                .empty_heading(msg("fly-list-no-match"))
                 .empty_description(msg("fly-list-no-match-description"))
                 .empty_actions([Link::make(
                     msg("fly-clear-filters"),

@@ -6,7 +6,13 @@ use kxed_livecell_sdui::{
     Html, Link, RenderCtx, SchemaRender, TenantChoice, TenantSwitcher, UserMenu, Viewer,
     ViewerProfile, ViewerTenant,
 };
-use percent_encoding::{utf8_percent_encode, NON_ALPHANUMERIC};
+use percent_encoding::{utf8_percent_encode, AsciiSet, NON_ALPHANUMERIC};
+
+const QUERY_VALUE: &AsciiSet = &NON_ALPHANUMERIC
+    .remove(b'-')
+    .remove(b'.')
+    .remove(b'_')
+    .remove(b'~');
 
 /// 顶栏切换器最多列出的租户数，含当前租户；更多的租户经「查看全部」到账户页选择。
 /// `PanelAccess::profile` 只需给出当前租户与另外至多这么多个，多出的一个说明还有更多。
@@ -52,10 +58,7 @@ impl<'a> TopbarCtx<'a> {
 
 impl AccountLinks {
     fn menu(&self, ctx: &RenderCtx<'_>, profile: &ViewerProfile, return_to: &str) -> Vec<Html> {
-        let back = format!(
-            "return_to={}",
-            utf8_percent_encode(return_to, NON_ALPHANUMERIC)
-        );
+        let back = format!("return_to={}", utf8_percent_encode(return_to, QUERY_VALUE));
         let mut slots = Vec::new();
         let mut menu = UserMenu::from_profile(profile)
             .key("fly-account")
@@ -96,7 +99,7 @@ impl AccountLinks {
             .align_end()
             .external()
             .url_using(move |tenant| {
-                let tenant = utf8_percent_encode(tenant.id(), NON_ALPHANUMERIC);
+                let tenant = utf8_percent_encode(tenant.id(), QUERY_VALUE);
                 format!("{confirm}?tenant={tenant}&{back}")
             });
         if profile.menu_tenants.len() > MENU_TENANT_LIMIT {

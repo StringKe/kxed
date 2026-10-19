@@ -138,6 +138,16 @@ impl AccountAdmin for SeaOrmAccountService {
         Self::create_tenant(self, id, name).await
     }
 
+    async fn create_tenant_with_member(
+        &self,
+        id: &str,
+        name: &str,
+        user: i64,
+        role: &str,
+    ) -> Result<bool, AccountError> {
+        Self::create_tenant_with_member(self, id, name, user, role).await
+    }
+
     async fn find_tenant(&self, id: &str) -> Result<Option<AccountTenant>, AccountError> {
         Self::find_tenant(self, id).await
     }
@@ -176,7 +186,7 @@ impl AccountAdmin for SeaOrmAccountService {
     async fn list_users_by_prefix(
         &self,
         prefix: &str,
-        after: Option<i64>,
+        after: Option<&str>,
         limit: u64,
     ) -> Result<Vec<AccountRecord>, AccountError> {
         Self::list_users_by_prefix(self, prefix, after, limit).await
@@ -215,14 +225,6 @@ impl AccountAdmin for SeaOrmAccountService {
         managers: &[&str],
     ) -> Result<bool, AccountError> {
         Self::change_member(self, user, tenant, change, managers).await
-    }
-
-    async fn set_role(&self, user: i64, tenant: &str, role: &str) -> Result<(), AccountError> {
-        Self::set_role(self, user, tenant, role).await
-    }
-
-    async fn remove_member(&self, user: i64, tenant: &str) -> Result<bool, AccountError> {
-        Self::remove_member(self, user, tenant).await
     }
 
     async fn role(&self, user: i64, tenant: &str) -> Result<Option<String>, AccountError> {

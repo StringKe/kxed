@@ -164,13 +164,14 @@ pub trait ResourceContract: Send + Sync + 'static {
         id: &Self::Id,
     ) -> impl Future<Output = Result<Self::Record, ResourceError>> + Send;
 
-    /// 三个写操作默认返回 `Denied`：只读 Resource 的 `access` 不放行写入，因此不用实现它们。
+    /// 只读 Resource 的 `access` 不放行写入，因此不用实现三个写操作。`access` 放行了却没实现时，页面显示「这项操作还没有开放」，
+    /// 不说成无权，日志记一条 warn 指出是哪个 Resource 的哪个操作。
     fn create(
         &self,
         _viewer: &Viewer,
         _data: &Value,
     ) -> impl Future<Output = Result<Self::Id, ResourceError>> + Send {
-        async { Err(ResourceError::operation(ResourceErrorKind::Denied)) }
+        async { Err(not_implemented(&Self::label(), "create")) }
     }
 
     /// 写入本身必须包含租户与行级条件，先查权限不能替代写入时的条件。
@@ -180,7 +181,7 @@ pub trait ResourceContract: Send + Sync + 'static {
         _id: &Self::Id,
         _data: &Value,
     ) -> impl Future<Output = Result<(), ResourceError>> + Send {
-        async { Err(ResourceError::operation(ResourceErrorKind::Denied)) }
+        async { Err(not_implemented(&Self::label(), "update")) }
     }
 
     fn delete(
@@ -188,7 +189,7 @@ pub trait ResourceContract: Send + Sync + 'static {
         _viewer: &Viewer,
         _id: &Self::Id,
     ) -> impl Future<Output = Result<(), ResourceError>> + Send {
-        async { Err(ResourceError::operation(ResourceErrorKind::Denied)) }
+        async { Err(not_implemented(&Self::label(), "delete")) }
     }
 
     fn actions() -> Vec<ResourceAction> {
@@ -232,6 +233,11 @@ pub trait ResourceContract: Send + Sync + 'static {
     ) -> impl Future<Output = Result<Value, ResourceError>> + Send {
         async move { Ok(form) }
     }
+}
+
+fn not_implemented(resource: &str, operation: &'static str) -> ResourceError {
+    tracing::warn!(target: "kxed::livecell", resource, operation, "the Resource access allows this write but the Resource does not implement it");
+    ResourceError::builtin(ResourceErrorKind::Failed, "fly-operation-not-implemented")
 }
 
 struct Unimplemented(String);

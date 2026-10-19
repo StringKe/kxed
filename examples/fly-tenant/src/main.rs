@@ -33,7 +33,7 @@ async fn main() -> kxed::Result<()> {
                 tenant: seed::OPERATIONS,
                 roles: &[roles::OPERATOR],
             };
-            let directory = accounts.accounts_resource::<roles::Roles>(operators)?;
+            let users = accounts.users_resource::<roles::Roles>(operators)?;
             // 顶栏的用户菜单与租户切换器由 Panel 按 `FlyAccounts` 的账户路由缺省渲染。
             Panel::new("admin", "/t/{tenant}", accounts)
                 .brand(Brand::make(i18n::MESSAGES.label("order-brand")))
@@ -41,7 +41,7 @@ async fn main() -> kxed::Result<()> {
                 .dashboard("/", move || home::Home::new(overview.clone()))
                 .resource(orders)
                 .resource(members)
-                .resource(directory)
+                .resource(users)
                 .register(&runtime)?;
             Ok(())
         });

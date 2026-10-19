@@ -1,4 +1,4 @@
-use super::indexes::AccountIndexes;
+use super::indexes::{AccountIndexes, AccountLookupIndexes};
 use super::tables::user;
 use super::username::normalized;
 use super::SeaOrmAccountService;
@@ -13,7 +13,7 @@ use std::collections::HashMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
 
 impl SeaOrmAccountService {
-    /// 参考实现五张表的迁移，后加的列、用户名规整与成员和用户名的索引各占一条：已有的库执行 `migrate up` 或服务启动的自动迁移就能跟上。
+    /// 参考实现五张表的迁移，后加的列、用户名规整与成员和用户名的两批索引各占一条：已有的库执行 `migrate up` 或服务启动的自动迁移就能跟上。
     /// 应用把它们并进自己的 `Migrator::migrations()`，与业务表在同一把迁移锁下执行，例如 `SeaOrmPlugin::new().migrate::<Migrator>(lock)`。
     /// `migrate down` 先删索引，再跳过用户名规整（改写不可逆），然后删 `disabled` 列，最后删五张表连同其中的账户数据。
     pub fn migrations() -> Vec<Box<dyn MigrationTrait>> {
@@ -22,6 +22,7 @@ impl SeaOrmAccountService {
             Box::new(UserDisabledColumn),
             Box::new(NormalizedUsernames),
             Box::new(AccountIndexes),
+            Box::new(AccountLookupIndexes),
         ]
     }
 }

@@ -52,31 +52,31 @@ const TABLES: [&str; 5] = [
     "fly_recovery_codes",
 ];
 
-/// 迁移按逆序回滚：先删成员索引，用户名规整不可逆、回滚不改动，再删 `disabled` 列，最后删五张表；重跑删索引与删表不报错，再 `up` 之后都回来。
+/// 迁移按逆序回滚：先删两批索引，用户名规整不可逆、回滚不改动，再删 `disabled` 列，最后删五张表；重跑删索引与删表不报错，再 `up` 之后都回来。
 pub(super) async fn migrations_roll_back_in_reverse_and_apply_again(db: &DatabaseConnection) {
     drop_tables(db).await;
     let manager = SchemaManager::new(db);
     let migrations = SeaOrmAccountService::migrations();
-    let [tables, disabled, normalized, indexes] = migrations.as_slice() else {
-        panic!("the account service ships four migrations");
+    let [tables, disabled, normalized, indexes, lookups] = migrations.as_slice() else {
+        panic!("the account service ships five migrations");
     };
     tables.up(&manager).await.unwrap();
     disabled.up(&manager).await.unwrap();
     normalized.up(&manager).await.unwrap();
     for _ in 0..2 {
         indexes.up(&manager).await.unwrap();
-        assert!(manager
-            .has_index("fly_memberships", MEMBERS_INDEX)
-            .await
-            .unwrap());
+        lookups.up(&manager).await.unwrap();
+        for index in [MEMBERS_INDEX, ROLES_INDEX] {
+            assert!(manager.has_index("fly_memberships", index).await.unwrap());
+        }
     }
 
     for _ in 0..2 {
+        lookups.down(&manager).await.unwrap();
         indexes.down(&manager).await.unwrap();
-        assert!(!manager
-            .has_index("fly_memberships", MEMBERS_INDEX)
-            .await
-            .unwrap());
+        for index in [MEMBERS_INDEX, ROLES_INDEX] {
+            assert!(!manager.has_index("fly_memberships", index).await.unwrap());
+        }
     }
     normalized.down(&manager).await.unwrap();
     assert!(manager.has_column("fly_users", "disabled").await.unwrap());
@@ -94,17 +94,18 @@ pub(super) async fn migrations_roll_back_in_reverse_and_apply_again(db: &Databas
     disabled.up(&manager).await.unwrap();
     normalized.up(&manager).await.unwrap();
     indexes.up(&manager).await.unwrap();
+    lookups.up(&manager).await.unwrap();
     for table in TABLES {
         assert!(manager.has_table(table).await.unwrap(), "{table}");
     }
     assert!(manager.has_column("fly_users", "disabled").await.unwrap());
-    assert!(manager
-        .has_index("fly_memberships", MEMBERS_INDEX)
-        .await
-        .unwrap());
+    for index in [MEMBERS_INDEX, ROLES_INDEX] {
+        assert!(manager.has_index("fly_memberships", index).await.unwrap());
+    }
 }
 
 const MEMBERS_INDEX: &str = "idx_fly_memberships_tenant_user";
+const ROLES_INDEX: &str = "idx_fly_memberships_tenant_role";
 
 /// 不经 service、直接写入规整之前的用户名，模拟旧版本存下的行。
 async fn older_row(db: &DatabaseConnection, username: &str) -> i64 {

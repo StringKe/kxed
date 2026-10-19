@@ -58,6 +58,16 @@ pub trait AccountAdmin: Send + Sync + 'static {
         name: &str,
     ) -> impl Future<Output = Result<(), AccountError>> + Send;
 
+    /// 开通租户：建租户并把 `user` 设为角色是 `role` 的第一个成员，两步在一个事务里提交，返回是否建成。租户已存在时什么都不改，
+    /// 返回 `Ok(false)`；第二步失败时租户一并回滚，重试不会被没有管理者的空租户挡住。名字的校验同 `create_tenant` 与 `add_member`。
+    fn create_tenant_with_member(
+        &self,
+        id: &str,
+        name: &str,
+        user: i64,
+        role: &str,
+    ) -> impl Future<Output = Result<bool, AccountError>> + Send;
+
     fn find_tenant(
         &self,
         id: &str,
@@ -97,11 +107,12 @@ pub trait AccountAdmin: Send + Sync + 'static {
         limit: u64,
     ) -> impl Future<Output = Result<Vec<AccountRecord>, AccountError>> + Send;
 
-    /// 与 [`AccountAdmin::list_users`] 同一顺序与分页，只列规整后的用户名以 `prefix`（同样规整）开头的账户，`%` 与 `_` 按字面匹配。
+    /// 只列规整后的用户名以 `prefix`（同样规整）开头的账户，`%` 与 `_` 按字面匹配；按用户名的字节序升序列出用户名大于 `after` 的至多 `limit` 个，
+    /// 下一页把上一页最后一个用户名传回 `after`。用户名唯一，顺序与区间都由用户名索引给出，宽前缀每页的成本也只是一页。
     fn list_users_by_prefix(
         &self,
         prefix: &str,
-        after: Option<i64>,
+        after: Option<&str>,
         limit: u64,
     ) -> impl Future<Output = Result<Vec<AccountRecord>, AccountError>> + Send;
 
@@ -142,30 +153,15 @@ pub trait AccountAdmin: Send + Sync + 'static {
         role: &str,
     ) -> impl Future<Output = Result<bool, AccountError>> + Send;
 
-    /// 后台改角色与移出走它：在一个事务里锁住这个租户里角色属于 `managers` 的成员行与目标行，改动会让租户里不再有这种角色的成员时
-    /// 什么都不改，返回 `Ok(false)`；两个管理员同时互相降级或移出时只有一次生效。不是成员返回 `NotMember`，新角色不合 [`is_valid_account_name`] 返回 `InvalidName`。
+    /// 改角色与移出的唯一写法：在一个事务里锁住目标行与这个租户里角色属于 `managers` 的成员行，改动会让租户里不再有这种角色的成员时
+    /// 什么都不改，返回 `Ok(false)`；两个管理员同时互相降级或移出时只有一次生效。`managers` 为空时不做这条判定，租户可以被清空管理员。
+    /// 新角色在该账户的下一次校验时生效，移出后它在这个租户下的 session 同样在下一次校验时失效。不是成员返回 `NotMember`，新角色不合 [`is_valid_account_name`] 返回 `InvalidName`。
     fn change_member(
         &self,
         user: i64,
         tenant: &str,
         change: MemberChange<'_>,
         managers: &[&str],
-    ) -> impl Future<Output = Result<bool, AccountError>> + Send;
-
-    /// 改已有成员的角色，新角色在该账户的下一次校验时生效；不是成员返回 `NotMember`，角色不合 [`is_valid_account_name`] 返回 `InvalidName`。
-    fn set_role(
-        &self,
-        user: i64,
-        tenant: &str,
-        role: &str,
-    ) -> impl Future<Output = Result<(), AccountError>> + Send;
-
-    /// 返回是否删掉了成员关系：账户本来不是这个租户的成员（含写错的租户 id）时返回 `Ok(false)`，什么都不改。
-    /// 撤销后该账户在这个租户下的 session 在下一次校验时失效。
-    fn remove_member(
-        &self,
-        user: i64,
-        tenant: &str,
     ) -> impl Future<Output = Result<bool, AccountError>> + Send;
 
     fn role(

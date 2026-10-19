@@ -5,8 +5,8 @@ mod presentation;
 mod provision;
 
 use super::recent::Recent;
-use super::roles::{OperatorScope, Operators, TenantRoles};
-use super::{after, denied, input_failure, page, write_failure, Accounts, Read};
+use super::roles::{OperatorScope, Operators, OperatorsError, TenantRoles};
+use super::{after, denied, id_cursor, input_failure, page, write_failure, Accounts, Cursor, Read};
 use crate::account::{AccountError, AccountRecord, NewAccount, SharedAccountService};
 use crate::i18n::text;
 use crate::{
@@ -25,17 +25,22 @@ use std::sync::Arc;
 
 type Revoker = Arc<dyn Fn(i64) -> ComponentFuture<'static, ()> + Send + Sync>;
 
+/// 搜索时按用户名翻页，游标是这一页最后一个用户名。
+fn username_cursor(_: i64, row: &Value) -> String {
+    cell_text(row.get("username"))
+}
+
 /// `R` 是应用的租户角色：「开通租户」把指定账户设为新租户里 `R` 的第一个管理者角色。
-/// service 与 guard 用 `FlyAccounts::accounts_resource` 给出的那一份。
-pub struct AccountsResource<R> {
+/// service、guard 与撤销用 `FlyAccounts::users_resource` 给出的那一份。
+pub struct UsersResource<R> {
     accounts: Accounts,
     operators: Arc<OperatorScope>,
     rows: Recent<i64, Option<AccountRecord>>,
-    revoke: Option<Revoker>,
+    revoke: Revoker,
     roles: PhantomData<fn() -> R>,
 }
 
-impl<R> Clone for AccountsResource<R> {
+impl<R> Clone for UsersResource<R> {
     fn clone(&self) -> Self {
         Self {
             accounts: self.accounts.clone(),
@@ -47,34 +52,28 @@ impl<R> Clone for AccountsResource<R> {
     }
 }
 
-impl<R: TenantRoles> AccountsResource<R> {
+impl<R: TenantRoles> UsersResource<R> {
     /// 调用者当前所在的租户是 `operators.tenant`、且在其中的角色属于 `operators.roles` 时才能打开这一页，其他人在导航里看不到它。
-    pub fn new(
+    /// 删除提交之后调用 `revoke_sessions(user)` 立即撤销这个账户的全部认证记录，与 `fly user delete` 相同；撤销是必传参数，
+    /// 两条构造路径删除后的结局一样。`operators` 不能用时返回 [`OperatorsError`]，页面不会建成一个对谁都隐藏或可被租户管理员授予的样子。
+    pub fn new<F>(
         service: SharedAccountService,
         guard: impl AsRef<str>,
         operators: Operators<'_>,
-    ) -> Self {
-        Self {
-            accounts: Accounts::new(service, guard.as_ref()),
-            operators: OperatorScope::shared(operators),
-            rows: Recent::default(),
-            revoke: None,
-            roles: PhantomData,
-        }
-    }
-
-    /// 删除提交之后调用 `revoke(user)` 立即撤销这个账户的全部认证记录，与 `fly user delete` 相同；`FlyAccounts::accounts_resource` 已接好。
-    pub fn with_session_revoker<F>(
-        mut self,
-        revoke: impl Fn(i64) -> F + Send + Sync + 'static,
-    ) -> Self
+        revoke_sessions: impl Fn(i64) -> F + Send + Sync + 'static,
+    ) -> Result<Self, OperatorsError>
     where
         F: Future<Output = ()> + Send + 'static,
     {
-        self.revoke = Some(Arc::new(move |user| -> ComponentFuture<'static, ()> {
-            Box::pin(revoke(user))
-        }));
-        self
+        Ok(Self {
+            accounts: Accounts::new(service, guard.as_ref()),
+            operators: OperatorScope::shared::<R>(operators)?,
+            rows: Recent::default(),
+            revoke: Arc::new(move |user| -> ComponentFuture<'static, ()> {
+                Box::pin(revoke_sessions(user))
+            }),
+            roles: PhantomData,
+        })
     }
 
     /// 返回调用者的账户 id；角色被撤销后，最迟在近期读数过期后页面不再显示，写入则立即被拒。
@@ -109,7 +108,7 @@ impl<R: TenantRoles> AccountsResource<R> {
         found.ok_or_else(|| AccountError::NotFound.into())
     }
 
-    /// 停用只给启用中的账户，启用只给停用的账户，清除两步验证只给启用了它的账户；调用者自己的账户在账户页改，这里不给任何动作。
+    /// 停用只给启用中的账户，启用只给停用的账户，清除两步验证只给启用了它的账户；调用者自己的账户在个人账户页改，这里不给任何动作。
     async fn allows(
         &self,
         operator: i64,
@@ -141,9 +140,7 @@ impl<R: TenantRoles> AccountsResource<R> {
             RESET_TWO_FACTOR => Ok(admin.reset_totp(id).await?),
             DELETE => {
                 admin.delete_user(id).await.map_err(write_failure)?;
-                if let Some(revoke) = &self.revoke {
-                    revoke(id).await;
-                }
+                (self.revoke)(id).await;
                 Ok(())
             }
             _ => Ok(admin.set_disabled(id, action == DISABLE).await?),
@@ -151,24 +148,24 @@ impl<R: TenantRoles> AccountsResource<R> {
     }
 }
 
-impl<R: TenantRoles> ResourceContract for AccountsResource<R> {
+impl<R: TenantRoles> ResourceContract for UsersResource<R> {
     type Record = Value;
     type Id = i64;
 
     fn label() -> String {
-        "Account".to_owned()
+        "User".to_owned()
     }
 
     fn plural_label() -> String {
-        "Accounts".to_owned()
+        "Users".to_owned()
     }
 
     fn localized_label(page: &impl PageLanguage) -> String {
-        text(page, "fly-accounts-label", &[])
+        text(page, "fly-users-label", &[])
     }
 
     fn localized_plural_label(page: &impl PageLanguage) -> String {
-        text(page, "fly-accounts-plural-label", &[])
+        text(page, "fly-users-plural-label", &[])
     }
 
     fn record_label(record: &Value, _page: &impl PageLanguage) -> String {
@@ -213,18 +210,21 @@ impl<R: TenantRoles> ResourceContract for AccountsResource<R> {
         Ok(ResourceAccess::none().allow(ResourceOperation::View))
     }
 
-    /// 搜索框里的文字按用户名前缀筛选，与 `fly user list --prefix` 同一规则；列出的行记进近期读数。
+    /// 搜索框里的文字按用户名前缀筛选，与 `fly user list --prefix` 同一规则，按用户名翻页，游标是上一页最后一个用户名；
+    /// 不搜索时按 id 翻页。列出的行记进近期读数。
     async fn list(&self, viewer: &Viewer, query: &TableQuery) -> Result<RecordPage, ResourceError> {
         let operator = self.require_operator(viewer, Read::Recent).await?;
         let limit = u64::from(query.per_page()) + 1;
         let admin = self.accounts.admin()?;
         let prefix = query.search().trim();
-        let rows = match prefix.is_empty() {
-            true => admin.list_users(after(query)?, limit).await?,
+        let (rows, cursor) = match prefix.is_empty() {
+            true => (
+                admin.list_users(after(query)?, limit).await?,
+                id_cursor as Cursor,
+            ),
             false => {
-                admin
-                    .list_users_by_prefix(prefix, after(query)?, limit)
-                    .await?
+                let rows = admin.list_users_by_prefix(prefix, query.cursor(), limit);
+                (rows.await?, username_cursor as Cursor)
             }
         };
         let rows = rows
@@ -235,7 +235,7 @@ impl<R: TenantRoles> ResourceContract for AccountsResource<R> {
                 row
             })
             .collect();
-        Ok(page(rows, query.per_page()))
+        Ok(page(rows, query.per_page(), cursor))
     }
 
     async fn find(&self, viewer: &Viewer, id: &i64) -> Result<Value, ResourceError> {

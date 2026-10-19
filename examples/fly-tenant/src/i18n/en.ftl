@@ -18,7 +18,7 @@ order-amount-hint = Required; a whole number from 0 to 1000000
 
 order-amount-invalid = Enter a whole amount from 0 to 1000000
 order-not-found = Order not found; it may have been deleted, so go back to the list
-order-tenant-required = Choose a tenant you belong to on the account page
+order-tenant-required = Orders are open to members of business tenants; switch to a business tenant you belong to on the account page
 order-creator-only = Only the creator or a tenant admin can change this order
 order-reference-taken = This reference is already used; enter a different reference
 order-reference-changed = The reference changed at the same time; reload and save again

@@ -39,7 +39,7 @@
 | 一个类型只有一个公开名字，`pub type A = B` 只用于 rustdoc 写明用途的作用域别名 | `RouteGroup = Router<Grouped>` | `OrderPool = DatabaseConnection` | 一个概念只有一种写法 |
 | workspace 内不出现两个同名的公开类型或 trait；同一业务概念的平行实现登记在 [GLOSSARY 的平行类型](GLOSSARY.md#平行类型)，共有的字段与变体同名同义，各自独有的字段写进登记，同名不同义的改名 | `TotpRekey` 在 auth 与 Fly 两份，字段一一对应；`DeadLetter` 在 task、notify、search 三份，共有 `id` 与 `failed_at` | 两个签名不同的 `AppCtxOrders` | 按名字搜索得出的结论不应取决于导入了哪个 crate |
 | SDUI 的表单组件以 `Form` 结尾 | `LoginForm`、`TotpSetupForm` | 表单组件叫 `ProfileEdit` | 与 auth 的同名服务区分开 |
-| 应用的 Resource 用业务对象的复数名词；Fly 内置的 Resource 以 `Resource` 结尾 | 应用的 `Articles`、`Orders`；内置的 `MembersResource`、`AccountsResource` | 应用把订单 Resource 叫 `OrdersResource`；内置成员页叫 `Members` | 应用的类型名就是导航里的业务名；内置类型带后缀，不与应用自己的 `Members` 或 `FlyAccounts` 这类句柄撞名 |
+| 应用的 Resource 用业务对象的复数名词；Fly 内置的 Resource 以 `Resource` 结尾 | 应用的 `Articles`、`Orders`；内置的 `MembersResource`、`UsersResource` | 应用把订单 Resource 叫 `OrdersResource`；内置成员页叫 `Members` | 应用的类型名就是导航里的业务名；内置类型带后缀，不与应用自己的 `Members` 或 `FlyAccounts` 这类句柄撞名 |
 
 两步验证的用户面用词是 `two_factor`，与 Laravel Fortify 一致：`TwoFactorLogin`、`ctx.two_factor_login()`、`TwoFactorAccounts`、`FlyTwoFactor`、`ctx.fly_two_factor()`、错误码 `invalid_two_factor`。专指 TOTP 时用 `totp`：`TotpSetupForm`、`totp_invalid_code`。中文的界面文案、文档与注释统一写「两步验证」，与 Fly 界面的 `fly-account-two-factor` 一致，不写「第二因素」「二次验证」；专指 TOTP 本身时写 TOTP 或「验证器」（「丢失验证器」「验证器密钥」）。
 

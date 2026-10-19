@@ -77,7 +77,7 @@ pub(super) async fn booted(directory: &Path) -> RunningPluginHarness {
 }
 
 /// 开户、加入租户并签出一个 token，返回账户 id（也是 token 的 subject）。
-async fn signed_in(ctx: &AppCtx, accounts: &FlyAccounts, username: &str) -> String {
+pub(super) async fn signed_in(ctx: &AppCtx, accounts: &FlyAccounts, username: &str) -> String {
     let admin = accounts.admin().unwrap();
     let account = NewAccount {
         username,

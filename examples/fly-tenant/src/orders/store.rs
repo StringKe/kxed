@@ -4,6 +4,8 @@
 
 use super::entity::{self as order, Column};
 use crate::db::Db;
+use crate::roles::Roles;
+use kxed::plugins::livecell::fly::account::TenantRoles;
 use kxed::plugins::livecell::fly::seaorm::account::tables::{membership, user};
 use kxed::plugins::livecell::fly::seaorm::{ColumnRule, DataScope, SeaOrmStore, StoreError};
 use kxed::plugins::livecell::fly::{ResourceError, ResourceErrorKind};
@@ -52,8 +54,14 @@ pub async fn scope(
     ) else {
         return Ok(None);
     };
+    // 只有业务租户的角色能碰订单：运维租户的 `operator` 不在 `Roles` 里，运维租户因此不承载业务数据。
     let role = accounts.member_role(viewer).await?;
-    Ok(role.map(|role| Scope {
+    let business = role.filter(|role| {
+        Roles::ROLES
+            .iter()
+            .any(|known| known.name() == role.as_str())
+    });
+    Ok(business.map(|role| Scope {
         user,
         tenant: tenant.to_owned(),
         admin: role == "admin",

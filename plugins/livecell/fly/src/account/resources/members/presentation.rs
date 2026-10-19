@@ -42,7 +42,7 @@ pub(super) fn role_field<R: TenantRoles>() -> Select {
 pub(super) fn table(state: &TableState) -> Table {
     Table::make(state)
         .column(username_column())
-        .column(TextColumn::make("display_name").label(msg("fly-accounts-display-name")))
+        .column(TextColumn::make("display_name").label(msg("fly-users-display-name")))
         .column(BadgeColumn::make("role").label(msg("fly-members-role")))
         .column(status_column())
 }
@@ -50,7 +50,7 @@ pub(super) fn table(state: &TableState) -> Table {
 /// 新建就是把已有账户加进本租户，这里只认用户名；开户由运维完成。
 pub(super) fn form<R: TenantRoles>() -> Schema {
     let username = TextInput::make("username")
-        .label(msg("fly-accounts-username"))
+        .label(msg("fly-users-username"))
         .helper_text(msg("fly-members-username-hint"))
         .rule(Rule::required())
         .rule(Rule::max_length(MAX_ACCOUNT_NAME_CHARS))
@@ -63,7 +63,7 @@ pub(super) fn form<R: TenantRoles>() -> Schema {
 pub(super) fn infolist(record: &Value) -> Infolist {
     Infolist::make(record.clone())
         .entry(username_entry())
-        .entry(TextEntry::make("display_name").label(msg("fly-accounts-display-name")))
+        .entry(TextEntry::make("display_name").label(msg("fly-users-display-name")))
         .entry(
             TextEntry::make("role")
                 .label(msg("fly-members-role"))

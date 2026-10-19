@@ -7,9 +7,12 @@ use super::{new_stamp, unavailable, SeaOrmAccountService};
 use crate::account::{AccountError, AccountRecord};
 use sea_orm::sea_query::{Expr, ExprTrait, LikeExpr};
 use sea_orm::{
-    ColumnTrait, ConnectionTrait, DatabaseTransaction, DbBackend, DbErr, EntityTrait, QueryFilter,
-    QueryOrder, QuerySelect, Select, SqlErr, Statement, TransactionTrait, Value,
+    ColumnTrait, ConnectionTrait, DatabaseTransaction, DbBackend, DbErr, EntityTrait, Order,
+    QueryFilter, QueryOrder, QuerySelect, Select, SqlErr, Statement, TransactionTrait, Value,
 };
+
+/// PostgreSQL 上按字节比较与排序的用户名，与迁移里 `idx_fly_users_username_bytes` 的索引表达式一致，查询才用得上它。
+const BYTEWISE_USERNAME: &str = r#""fly_users"."username" COLLATE "C""#;
 
 /// 以 `prefix` 开头的字符串都小于它的后继：末字符换成下一个码位，末字符已是最大码位时去掉再进位。UTF-8 的字节序就是码位序。
 fn successor(prefix: &str) -> Option<String> {
@@ -70,25 +73,37 @@ impl SeaOrmAccountService {
     }
 
     /// `prefix` 与存下的用户名同样规整后按前缀匹配，两侧都已转小写，SQLite 的 LIKE 不分 ASCII 大小写、其余后端区分，结论相同。
-    /// 用户名列在 SQLite、MySQL 与 TiDB 上按字节比较，另加的区间条件让唯一索引可用；PostgreSQL 走迁移建的 `varchar_pattern_ops` 索引。
+    /// 区间 `[prefix, 后继)` 与排序都按字节序，索引的区间扫描直接给出顺序并在 LIMIT 处停下。用户名列在 SQLite、MySQL 与 TiDB 上按字节比较，
+    /// 用唯一索引；PostgreSQL 的缺省排序规则不是字节序，比较与排序写成 `COLLATE "C"`，走迁移建的同一表达式索引。
     pub async fn list_users_by_prefix(
         &self,
         prefix: &str,
-        after: Option<i64>,
+        after: Option<&str>,
         limit: u64,
     ) -> Result<Vec<AccountRecord>, AccountError> {
         let prefix = normalized(prefix);
         let pattern = format!("{}%", escape_like(&prefix));
         let username = Expr::col(user::Column::Username.as_column_ref());
-        let mut query =
-            user::Entity::find().filter(username.like(LikeExpr::new(pattern).escape(LIKE_ESCAPE)));
-        if self.db.get_database_backend() != DbBackend::Postgres {
-            query = query.filter(user::Column::Username.gte(prefix.as_str()));
-            if let Some(end) = successor(&prefix) {
-                query = query.filter(user::Column::Username.lt(end));
-            }
+        let bytes = match self.db.get_database_backend() {
+            DbBackend::Postgres => Expr::cust(BYTEWISE_USERNAME),
+            _ => username.clone(),
+        };
+        let mut query = user::Entity::find()
+            .filter(username.like(LikeExpr::new(pattern).escape(LIKE_ESCAPE)))
+            .filter(bytes.clone().gte(prefix.as_str()));
+        if let Some(end) = successor(&prefix) {
+            query = query.filter(bytes.clone().lt(end));
         }
-        self.page_of_users(query, after, limit).await
+        if let Some(after) = after {
+            query = query.filter(bytes.clone().gt(after));
+        }
+        let rows = query
+            .order_by(bytes, Order::Asc)
+            .limit(limit)
+            .all(&self.db)
+            .await
+            .map_err(unavailable)?;
+        Ok(rows.into_iter().map(record).collect())
     }
 
     async fn page_of_users(

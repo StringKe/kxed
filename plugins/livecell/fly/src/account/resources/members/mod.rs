@@ -5,7 +5,7 @@ mod presentation;
 
 use super::recent::Recent;
 use super::roles::{self, TenantRoles};
-use super::{after, denied, input_failure, page, Accounts, Read};
+use super::{after, denied, id_cursor, input_failure, page, Accounts, Read};
 use crate::account::{AccountError, MemberChange, MemberRecord, SharedAccountService};
 use crate::i18n::text;
 use crate::{
@@ -230,7 +230,7 @@ impl<R: TenantRoles> ResourceContract for MembersResource<R> {
                 row
             })
             .collect();
-        Ok(page(rows, query.per_page()))
+        Ok(page(rows, query.per_page(), id_cursor))
     }
 
     async fn find(&self, viewer: &Viewer, id: &i64) -> Result<Value, ResourceError> {

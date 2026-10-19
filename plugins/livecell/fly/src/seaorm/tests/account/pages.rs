@@ -1,18 +1,21 @@
-//! 内置成员页与用户管理页经公开的 `ResourceContract` 方法驱动：成员页只看见 viewer 所在租户的成员，没有管理角色的成员与别的租户的管理员什么都拿不到，
-//! 列表按账户 id 用游标翻页；用户管理页只对运维租户里的运维角色开放，调用者不能对自己停用、重置或删除。
+//! 内置成员页经公开的 `ResourceContract` 方法驱动：只看见 viewer 所在租户的成员，没有管理角色的成员与别的租户的管理员什么都拿不到，
+//! 列表按账户 id 用游标翻页；两页用例共用的角色、viewer 与页面构造也在这里。
 
-use super::{fixture, source, Fixture, PASSWORD};
+use super::{fixture, Fixture, PASSWORD};
 use crate::account::{
-    AccountLogin, AccountsResource, MembersResource, Operators, SharedAccountService, TenantRole,
-    TenantRoles,
+    MemberChange, MembersResource, Operators, SharedAccountService, TenantRole, TenantRoles,
+    UsersResource,
 };
+use crate::seaorm::account::SeaOrmAccountService;
 use crate::{ActionTarget, ResourceContract, ResourceError, ResourceErrorKind, ResourceOperation};
 use kxed_livecell_sdui::{cell_text, RecordPage, TableQuery, Viewer};
 use sea_orm::DatabaseConnection;
 use serde_json::{json, Value};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 pub(super) const GUARD: &str = "web";
+const OPERATIONS: &str = "ops";
+const OPERATOR: &str = "operator";
 
 /// 从高到低：`owner` 与 `admin` 管成员，`editor` 与 `member` 不管。
 pub(super) struct Roles;
@@ -34,12 +37,37 @@ pub(super) fn members_page(shared: &SharedAccountService) -> MembersResource<Rol
     MembersResource::new(shared.clone(), GUARD)
 }
 
-pub(super) fn accounts_page(shared: &SharedAccountService) -> AccountsResource<Roles> {
+/// 用户管理页对运维租户 `ops` 里的 `operator` 开放；删除后撤销的账户 id 记进 `revoked`。
+pub(super) fn users_page_recording(
+    shared: &SharedAccountService,
+    revoked: Arc<Mutex<Vec<i64>>>,
+) -> UsersResource<Roles> {
     let operators = Operators {
-        tenant: "acme",
-        roles: &["admin"],
+        tenant: OPERATIONS,
+        roles: &[OPERATOR],
     };
-    AccountsResource::new(shared.clone(), GUARD, operators)
+    let revoke = move |user| {
+        revoked.lock().unwrap().push(user);
+        std::future::ready(())
+    };
+    UsersResource::new(shared.clone(), GUARD, operators, revoke).unwrap()
+}
+
+pub(super) fn users_page(shared: &SharedAccountService) -> UsersResource<Roles> {
+    users_page_recording(shared, Arc::default())
+}
+
+/// 用例布置角色：不经页面、不保留管理者。
+pub(super) async fn set_role(accounts: &SeaOrmAccountService, user: i64, tenant: &str, role: &str) {
+    let change = MemberChange::Role(role);
+    let changed = accounts.change_member(user, tenant, change, &[]).await;
+    assert_eq!(changed, Ok(true));
+}
+
+/// 把账户加进运维租户当运维，返回它在运维租户里的 viewer。
+pub(super) async fn operator(accounts: &SeaOrmAccountService, id: i64) -> Viewer {
+    accounts.add_member(id, OPERATIONS, OPERATOR).await.unwrap();
+    member_of(id, OPERATIONS)
 }
 
 pub(super) fn usernames(page: &RecordPage) -> Vec<String> {
@@ -196,116 +224,5 @@ pub(super) async fn members_page_is_scoped_to_the_viewer_tenant(db: &DatabaseCon
     assert_eq!(
         failure(unknown),
         on(ResourceErrorKind::NotFound, "username")
-    );
-}
-
-pub(super) async fn accounts_page_is_for_operators_only(db: &DatabaseConnection) {
-    let Fixture {
-        accounts,
-        alice,
-        bob,
-        carol,
-        ..
-    } = fixture(db).await;
-    let shared = SharedAccountService::new(Arc::new(accounts));
-    let pages = accounts_page(&shared);
-    let operator = member_of(alice, "acme");
-    let (list, create, delete) = (
-        ResourceOperation::List,
-        ResourceOperation::Create,
-        ResourceOperation::Delete,
-    );
-
-    let access = pages.access(&operator, None).await.unwrap();
-    assert!(access.allows(list) && access.allows(create));
-    let others = [
-        member_of(bob, "acme"),
-        member_of(carol, "globex"),
-        member_of(alice, "globex"),
-    ];
-    for viewer in &others {
-        assert!(!pages.access(viewer, None).await.unwrap().allows(list));
-        let listed = pages.list(viewer, &first_page(10)).await;
-        assert_eq!(failure(listed).0, ResourceErrorKind::Denied);
-    }
-
-    let all = pages.list(&operator, &first_page(10)).await.unwrap();
-    assert_eq!(usernames(&all), ["alice", "bob", "carol", "dave"]);
-    let first = pages.list(&operator, &first_page(3)).await.unwrap();
-    let rest = pages.list(&operator, &after(&first, 3)).await.unwrap();
-    assert_eq!(usernames(&rest), ["dave"]);
-    let searched = first_page(10).with_search(" DA");
-    let searched = pages.list(&operator, &searched).await.unwrap();
-    assert_eq!(usernames(&searched), ["dave"]);
-
-    let own = pages.access(&operator, Some(&alice)).await.unwrap();
-    assert!(own.allows(ResourceOperation::View) && !own.allows(delete));
-    for action in ["disable", "reset_password", "delete"] {
-        assert!(!pages
-            .authorize_action(&operator, action, Some(&alice))
-            .await
-            .unwrap());
-    }
-    assert!(pages
-        .authorize_action(&operator, "disable", Some(&bob))
-        .await
-        .unwrap());
-    assert!(!pages
-        .authorize_action(&operator, "enable", Some(&bob))
-        .await
-        .unwrap());
-    let bob_row = ActionTarget::Record(bob);
-    pages
-        .run_action(&operator, "disable", &bob_row, &confirmed(json!({})))
-        .await
-        .unwrap();
-    assert_eq!(pages.find(&operator, &bob).await.unwrap()["disabled"], true);
-    assert!(pages
-        .authorize_action(&operator, "enable", Some(&bob))
-        .await
-        .unwrap());
-    pages
-        .run_action(&operator, "enable", &bob_row, &Value::Null)
-        .await
-        .unwrap();
-    let short = confirmed(json!({"password": "short"}));
-    let short = pages
-        .run_action(&operator, "reset_password", &bob_row, &short)
-        .await;
-    assert_eq!(failure(short), on(ResourceErrorKind::Invalid, "password"));
-    let reset = confirmed(json!({"password": "a brand new password"}));
-    pages
-        .run_action(&operator, "reset_password", &bob_row, &reset)
-        .await
-        .unwrap();
-    let login = shared.login("bob", "a brand new password", source(9)).await;
-    assert!(matches!(login, Ok(AccountLogin::Authenticated(_))));
-
-    let erin = json!({"username": "Erin", "display_name": "", "password": PASSWORD});
-    let erin = pages.create(&operator, &erin).await.unwrap();
-    let found = pages.find(&operator, &erin).await.unwrap();
-    assert_eq!(found["username"], "erin");
-    assert_eq!(found["display_name"], "Erin");
-    let taken = json!({"username": "erin", "password": PASSWORD});
-    let taken = pages.create(&operator, &taken).await;
-    assert_eq!(failure(taken), on(ResourceErrorKind::Conflict, "username"));
-
-    let own = pages
-        .run_action(
-            &operator,
-            "delete",
-            &ActionTarget::Record(alice),
-            &confirmed(json!({})),
-        )
-        .await;
-    assert_eq!(failure(own).0, ResourceErrorKind::Denied);
-    let carol_row = ActionTarget::Record(carol);
-    pages
-        .run_action(&operator, "delete", &carol_row, &confirmed(json!({})))
-        .await
-        .unwrap();
-    assert_eq!(
-        failure(pages.find(&operator, &carol).await).0,
-        ResourceErrorKind::NotFound
     );
 }

@@ -1,6 +1,6 @@
 use super::{fixture, Fixture, PASSWORD};
 use crate::account::{
-    decode_totp_secret, AccountError, AccountLogin, NewAccount, SharedAccountService,
+    decode_totp_secret, AccountError, AccountLogin, MemberChange, NewAccount, SharedAccountService,
 };
 use sea_orm::DatabaseConnection;
 
@@ -30,21 +30,38 @@ pub(super) async fn through_the_shared_service(db: &DatabaseConnection) {
         admin.role(erin, "initech").await.unwrap().as_deref(),
         Some("admin")
     );
-    // 再加一次不改角色并返回 false，改角色只走 set_role；改成原角色也算成功。
+    // 再加一次不改角色并返回 false，改角色只走 change_member：最后一个管理者不被降级，管理者清单为空时有意放行；改成原角色也算成功。
     assert_eq!(admin.add_member(erin, "initech", "member").await, Ok(false));
     assert_eq!(
         admin.role(erin, "initech").await.unwrap().as_deref(),
         Some("admin")
     );
+    let demote = MemberChange::Role("member");
+    assert_eq!(
+        admin
+            .change_member(erin, "initech", demote, &["admin"])
+            .await,
+        Ok(false)
+    );
+    assert_eq!(
+        admin.role(erin, "initech").await.unwrap().as_deref(),
+        Some("admin")
+    );
     for role in ["member", "member"] {
-        admin.set_role(erin, "initech", role).await.unwrap();
+        let change = MemberChange::Role(role);
+        assert_eq!(
+            admin.change_member(erin, "initech", change, &[]).await,
+            Ok(true)
+        );
         assert_eq!(
             admin.role(erin, "initech").await.unwrap().as_deref(),
             Some(role)
         );
     }
     assert_eq!(
-        admin.set_role(erin, "globex", "admin").await,
+        admin
+            .change_member(erin, "globex", MemberChange::Role("admin"), &[])
+            .await,
         Err(AccountError::NotMember)
     );
     assert_eq!(admin.role(erin, "globex").await.unwrap(), None);
@@ -58,10 +75,18 @@ pub(super) async fn through_the_shared_service(db: &DatabaseConnection) {
                 "{id:?} {name:?}"
             );
         }
+        let role = MemberChange::Role(rejected);
         for changed in [
             admin.add_member(erin, "initech", rejected).await.map(drop),
             admin.add_member(erin, rejected, "member").await.map(drop),
-            admin.set_role(erin, "initech", rejected).await,
+            admin
+                .change_member(erin, "initech", role, &[])
+                .await
+                .map(drop),
+            admin
+                .create_tenant_with_member("umbrella", "Umbrella", erin, rejected)
+                .await
+                .map(drop),
         ] {
             assert_eq!(changed, Err(AccountError::InvalidName), "{rejected:?}");
         }
@@ -85,11 +110,26 @@ pub(super) async fn through_the_shared_service(db: &DatabaseConnection) {
         admin.role(erin, "initech").await.unwrap().as_deref(),
         Some("member")
     );
-    // 写错的租户与已经移出的成员都如实报告没有删掉任何行。
-    assert_eq!(admin.remove_member(erin, "initehc").await, Ok(false));
-    assert_eq!(admin.remove_member(erin, "initech").await, Ok(true));
+    // 写错的租户与已经移出的成员都是不是成员，没有删掉任何行。
+    let remove = |tenant| admin.change_member(erin, tenant, MemberChange::Remove, &[]);
+    assert_eq!(remove("initehc").await, Err(AccountError::NotMember));
+    assert_eq!(remove("initech").await, Ok(true));
     assert_eq!(admin.role(erin, "initech").await.unwrap(), None);
-    assert_eq!(admin.remove_member(erin, "initech").await, Ok(false));
+    assert_eq!(remove("initech").await, Err(AccountError::NotMember));
+    // 开通租户：租户与第一个成员一起建成；租户已存在时什么都不改。
+    let opened = admin.create_tenant_with_member("umbrella", "Umbrella", erin, "admin");
+    assert_eq!(opened.await, Ok(true));
+    assert_eq!(
+        admin.role(erin, "umbrella").await.unwrap().as_deref(),
+        Some("admin")
+    );
+    let again = admin.create_tenant_with_member("umbrella", "Renamed", fixture.alice, "admin");
+    assert_eq!(again.await, Ok(false));
+    assert_eq!(
+        admin.find_tenant("umbrella").await.unwrap().unwrap().name,
+        "Umbrella"
+    );
+    assert_eq!(admin.role(fixture.alice, "umbrella").await.unwrap(), None);
     let secret = decode_totp_secret("mzxw 6ytb oi======").expect("RFC 4648 base32");
     assert_eq!(secret, b"foobar");
     assert_eq!(decode_totp_secret("not base32!"), None);

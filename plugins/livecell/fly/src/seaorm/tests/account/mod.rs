@@ -3,6 +3,7 @@
 
 mod admin;
 mod administration;
+mod indexes;
 mod limits;
 mod members;
 mod page_load;
@@ -14,6 +15,7 @@ mod roster;
 mod totp;
 mod two_factor;
 mod upgrade;
+mod users_page;
 #[cfg(feature = "storage-sqlite")]
 mod within;
 
@@ -53,10 +55,12 @@ pub(super) async fn run(db: &DatabaseConnection) {
     members::capped_memberships(db).await;
     members::members_are_listed_per_tenant(db).await;
     pages::members_page_is_scoped_to_the_viewer_tenant(db).await;
-    pages::accounts_page_is_for_operators_only(db).await;
+    users_page::users_page_is_for_operators_only(db).await;
+    indexes::the_prefix_search_reads_the_username_index(db).await;
     page_rules::roles_come_from_the_declared_list_and_stop_at_the_callers_own(db).await;
     page_rules::a_demoted_or_foreign_caller_is_refused(db).await;
     page_rules::sensitive_actions_confirm_the_callers_password(db).await;
+    page_rules::wrong_confirmations_share_the_password_quota(db).await;
     page_rules::operators_provision_a_tenant_with_its_first_manager(db).await;
     page_rules::members_without_an_account_row_do_not_hide_later_pages(db).await;
     page_load::a_page_mount_reads_the_caller_once(db).await;

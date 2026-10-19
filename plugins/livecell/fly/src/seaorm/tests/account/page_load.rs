@@ -1,6 +1,6 @@
 //! 列表页一次 mount 的查询次数不随行数增长，同时提交的成员改动不会让租户失去最后一个管理者，同一个人同时被加入两次只成功一次。
 
-use super::pages::{accounts_page, first_page, member_of, members_page};
+use super::pages::{first_page, member_of, members_page, operator, set_role, users_page};
 use super::{fixture, Fixture, PASSWORD, TOTP_KEY};
 use crate::account::{MemberChange, NewAccount, SharedAccountService};
 use crate::seaorm::account::{PasswordParams, SeaOrmAccountService, TotpKey};
@@ -24,6 +24,7 @@ pub(super) async fn a_page_mount_reads_the_caller_once(db: &DatabaseConnection) 
         let id = accounts.create_user(account).await.unwrap();
         accounts.add_member(id, "acme", "member").await.unwrap();
     }
+    let ops = operator(&accounts, alice).await;
     let statements = Arc::new(AtomicUsize::new(0));
     let counted = statements.clone();
     let mut measured = db.clone();
@@ -59,11 +60,11 @@ pub(super) async fn a_page_mount_reads_the_caller_once(db: &DatabaseConnection) 
     );
 
     statements.store(0, Ordering::SeqCst);
-    let directory = accounts_page(&shared);
-    let page = directory.list(&admin, &first_page(25)).await.unwrap();
+    let directory = users_page(&shared);
+    let page = directory.list(&ops, &first_page(25)).await.unwrap();
     for row in page.records() {
         let id: i64 = row.key().to_string().parse().unwrap();
-        directory.access(&admin, Some(&id)).await.unwrap();
+        directory.access(&ops, Some(&id)).await.unwrap();
         for action in [
             "disable",
             "enable",
@@ -72,7 +73,7 @@ pub(super) async fn a_page_mount_reads_the_caller_once(db: &DatabaseConnection) 
             "delete",
         ] {
             directory
-                .authorize_action(&admin, action, Some(&id))
+                .authorize_action(&ops, action, Some(&id))
                 .await
                 .unwrap();
         }
@@ -93,7 +94,7 @@ pub(super) async fn concurrent_changes_keep_a_manager(db: &DatabaseConnection) {
         carol,
         ..
     } = fixture(db).await;
-    accounts.set_role(bob, "acme", "admin").await.unwrap();
+    set_role(&accounts, bob, "acme", "admin").await;
     let managers = ["owner", "admin"];
     let (demoted, removed) = tokio::join!(
         accounts.change_member(alice, "acme", MemberChange::Role("member"), &managers),

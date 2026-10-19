@@ -11,6 +11,13 @@ type AdminFuture<'a, T> = ComponentFuture<'a, Result<T, AccountError>>;
 trait ErasedAccountAdmin: Send + Sync {
     fn as_any(&self) -> &dyn Any;
     fn create_tenant<'a>(&'a self, id: &'a str, name: &'a str) -> AdminFuture<'a, ()>;
+    fn create_tenant_with_member<'a>(
+        &'a self,
+        id: &'a str,
+        name: &'a str,
+        user: i64,
+        role: &'a str,
+    ) -> AdminFuture<'a, bool>;
     fn find_tenant<'a>(&'a self, id: &'a str) -> AdminFuture<'a, Option<AccountTenant>>;
     fn min_password_chars(&self) -> usize;
     fn create_user<'a>(&'a self, account: NewAccount<'a>) -> AdminFuture<'a, i64>;
@@ -21,7 +28,7 @@ trait ErasedAccountAdmin: Send + Sync {
     fn list_users_by_prefix<'a>(
         &'a self,
         prefix: &'a str,
-        after: Option<i64>,
+        after: Option<&'a str>,
         limit: u64,
     ) -> AdminFuture<'a, Vec<AccountRecord>>;
     fn list_members<'a>(
@@ -42,8 +49,6 @@ trait ErasedAccountAdmin: Send + Sync {
         change: MemberChange<'a>,
         managers: &'a [&'a str],
     ) -> AdminFuture<'a, bool>;
-    fn set_role<'a>(&'a self, user: i64, tenant: &'a str, role: &'a str) -> AdminFuture<'a, ()>;
-    fn remove_member<'a>(&'a self, user: i64, tenant: &'a str) -> AdminFuture<'a, bool>;
     fn role<'a>(&'a self, user: i64, tenant: &'a str) -> AdminFuture<'a, Option<String>>;
     fn import_totp<'a>(&'a self, user: i64, secret: &'a [u8]) -> AdminFuture<'a, ()>;
     fn reset_totp(&self, user: i64) -> AdminFuture<'_, ()>;
@@ -57,6 +62,18 @@ impl<A: AccountAdmin> ErasedAccountAdmin for A {
 
     fn create_tenant<'a>(&'a self, id: &'a str, name: &'a str) -> AdminFuture<'a, ()> {
         Box::pin(AccountAdmin::create_tenant(self, id, name))
+    }
+
+    fn create_tenant_with_member<'a>(
+        &'a self,
+        id: &'a str,
+        name: &'a str,
+        user: i64,
+        role: &'a str,
+    ) -> AdminFuture<'a, bool> {
+        Box::pin(AccountAdmin::create_tenant_with_member(
+            self, id, name, user, role,
+        ))
     }
 
     fn find_tenant<'a>(&'a self, id: &'a str) -> AdminFuture<'a, Option<AccountTenant>> {
@@ -90,7 +107,7 @@ impl<A: AccountAdmin> ErasedAccountAdmin for A {
     fn list_users_by_prefix<'a>(
         &'a self,
         prefix: &'a str,
-        after: Option<i64>,
+        after: Option<&'a str>,
         limit: u64,
     ) -> AdminFuture<'a, Vec<AccountRecord>> {
         Box::pin(AccountAdmin::list_users_by_prefix(
@@ -140,14 +157,6 @@ impl<A: AccountAdmin> ErasedAccountAdmin for A {
         ))
     }
 
-    fn set_role<'a>(&'a self, user: i64, tenant: &'a str, role: &'a str) -> AdminFuture<'a, ()> {
-        Box::pin(AccountAdmin::set_role(self, user, tenant, role))
-    }
-
-    fn remove_member<'a>(&'a self, user: i64, tenant: &'a str) -> AdminFuture<'a, bool> {
-        Box::pin(AccountAdmin::remove_member(self, user, tenant))
-    }
-
     fn role<'a>(&'a self, user: i64, tenant: &'a str) -> AdminFuture<'a, Option<String>> {
         Box::pin(AccountAdmin::role(self, user, tenant))
     }
@@ -182,6 +191,17 @@ impl<'a> AccountAdminRef<'a> {
 
     pub async fn create_tenant(&self, id: &str, name: &str) -> Result<(), AccountError> {
         self.0.create_tenant(id, name).await
+    }
+
+    /// 返回是否建成，租户已存在时为 `false`，见 [`AccountAdmin::create_tenant_with_member`]。
+    pub async fn create_tenant_with_member(
+        &self,
+        id: &str,
+        name: &str,
+        user: i64,
+        role: &str,
+    ) -> Result<bool, AccountError> {
+        self.0.create_tenant_with_member(id, name, user, role).await
     }
 
     pub async fn find_tenant(&self, id: &str) -> Result<Option<AccountTenant>, AccountError> {
@@ -222,7 +242,7 @@ impl<'a> AccountAdminRef<'a> {
     pub async fn list_users_by_prefix(
         &self,
         prefix: &str,
-        after: Option<i64>,
+        after: Option<&str>,
         limit: u64,
     ) -> Result<Vec<AccountRecord>, AccountError> {
         self.0.list_users_by_prefix(prefix, after, limit).await
@@ -268,15 +288,6 @@ impl<'a> AccountAdminRef<'a> {
         managers: &[&str],
     ) -> Result<bool, AccountError> {
         self.0.change_member(user, tenant, change, managers).await
-    }
-
-    pub async fn set_role(&self, user: i64, tenant: &str, role: &str) -> Result<(), AccountError> {
-        self.0.set_role(user, tenant, role).await
-    }
-
-    /// 返回是否删掉了成员关系；本来不是成员时为 `false`。
-    pub async fn remove_member(&self, user: i64, tenant: &str) -> Result<bool, AccountError> {
-        self.0.remove_member(user, tenant).await
     }
 
     pub async fn role(&self, user: i64, tenant: &str) -> Result<Option<String>, AccountError> {

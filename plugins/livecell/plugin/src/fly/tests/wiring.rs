@@ -86,6 +86,15 @@ mod elsewhere {
         async fn create_tenant(&self, _: &str, _: &str) -> Result<(), AccountError> {
             Err(UNUSED)
         }
+        async fn create_tenant_with_member(
+            &self,
+            _: &str,
+            _: &str,
+            _: i64,
+            _: &str,
+        ) -> Result<bool, AccountError> {
+            Err(UNUSED)
+        }
         async fn find_tenant(&self, _: &str) -> Result<Option<AccountTenant>, AccountError> {
             Err(UNUSED)
         }
@@ -114,7 +123,7 @@ mod elsewhere {
         async fn list_users_by_prefix(
             &self,
             _: &str,
-            _: Option<i64>,
+            _: Option<&str>,
             _: u64,
         ) -> Result<Vec<AccountRecord>, AccountError> {
             Err(UNUSED)
@@ -146,12 +155,6 @@ mod elsewhere {
             _: MemberChange<'_>,
             _: &[&str],
         ) -> Result<bool, AccountError> {
-            Err(UNUSED)
-        }
-        async fn set_role(&self, _: i64, _: &str, _: &str) -> Result<(), AccountError> {
-            Err(UNUSED)
-        }
-        async fn remove_member(&self, _: i64, _: &str) -> Result<bool, AccountError> {
             Err(UNUSED)
         }
         async fn role(&self, _: i64, _: &str) -> Result<Option<String>, AccountError> {

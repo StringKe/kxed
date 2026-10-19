@@ -1,5 +1,6 @@
 //! `fly member remove` 的 `target` 把解析到的账户 id 写回 `--id`：确认提示停留期间同名账户被删掉重建，命令体仍按提示里的 id 执行，
 //! 不碰新账户的成员关系；`--id` 直接选中按用户名查不到的那一行，`add`、`update` 与 `show` 同样收它。
+//! `update` 与 `remove` 不让租户失去最后一个 `--manager-role` 角色的成员，`--allow-no-manager` 才放行。
 
 use super::commands::{booted, decl, run, scratch, PASSWORD};
 use crate::FlyAccounts;
@@ -30,7 +31,10 @@ async fn removing_a_member_acts_on_the_account_shown_in_the_prompt() {
     let path = ["fly", "member", "remove"];
     let decl = decl(&path);
     let mut by_name = ParsedArgs::new();
-    by_name.push("tenant", "acme").push("username", "alice");
+    by_name
+        .push("tenant", "acme")
+        .push("username", "alice")
+        .push("manager_roles", "owner");
     let mut parsed = (decl.parse)(&by_name).unwrap();
     (decl.check)(&*parsed, &ctx).await.unwrap();
     let shown = (decl.target)(&mut *parsed, &ctx).await.unwrap();
@@ -47,7 +51,10 @@ async fn removing_a_member_acts_on_the_account_shown_in_the_prompt() {
     assert_eq!(kept.as_deref(), Some("member"));
 
     let mut by_id = ParsedArgs::new();
-    by_id.push("tenant", "acme").push("id", second.to_string());
+    by_id
+        .push("tenant", "acme")
+        .push("id", second.to_string())
+        .push("manager_roles", "owner");
     let removed = run(&ctx, &path, &by_id).await.unwrap();
     assert_eq!(removed.to_json()["user"], second);
     assert_eq!(admin.role(second, "acme").await.unwrap(), None);
@@ -71,9 +78,17 @@ async fn removing_a_member_acts_on_the_account_shown_in_the_prompt() {
     let differs = run(&ctx, &["fly", "member", "add"], &member).await;
     let differs = differs.unwrap_err();
     assert_eq!(differs.code(), Some("fly_role_mismatch"));
-    let fix = format!("fly member update acme --id {second} --role member");
+    let fix = format!("fly member update acme --id {second} --role member --manager-role");
     assert!(differs.to_string().contains(&fix), "{differs}");
-    let updated = run(&ctx, &["fly", "member", "update"], &member).await;
+    let mut guarded = member.clone();
+    guarded.push("manager_roles", "owner");
+    let last = run(&ctx, &["fly", "member", "update"], &guarded).await;
+    assert_eq!(last.unwrap_err().code(), Some("fly_last_manager_conflict"));
+    let shown = run(&ctx, &["fly", "member", "show"], &by_id).await.unwrap();
+    assert_eq!(shown.to_json()["role"], "owner");
+    let mut forced = member.clone();
+    forced.set_flag("allow_no_manager");
+    let updated = run(&ctx, &["fly", "member", "update"], &forced).await;
     assert_eq!(updated.unwrap().to_json()["updated"], true);
     let shown = run(&ctx, &["fly", "member", "show"], &by_id).await.unwrap();
     assert_eq!(shown.to_json()["role"], "member");
@@ -146,7 +161,44 @@ fn the_member_role_is_a_named_option() {
         let mut without_role = ParsedArgs::new();
         without_role
             .push("tenant", "acme")
-            .push("username", "alice");
+            .push("username", "alice")
+            .set_flag("allow_no_manager");
         assert!((decl.parse)(&without_role).is_err(), "fly member {verb}");
+    }
+}
+
+/// 改角色与移出要写明管理者角色或有意放开：两者都不写时在解析时拒绝，两者不能同时写。
+#[test]
+fn member_changes_name_the_manager_roles_or_opt_out() {
+    for verb in ["update", "remove"] {
+        let decl = decl(&["fly", "member", verb]);
+        let roles = decl.args.iter().find(|arg| arg.name == "manager_roles");
+        assert_eq!(
+            roles.unwrap().long,
+            Some("manager-role"),
+            "fly member {verb}"
+        );
+        let opt_out = decl.args.iter().find(|arg| arg.name == "allow_no_manager");
+        assert_eq!(opt_out.unwrap().conflicts_with, ["manager_roles"]);
+        let args = |given: Option<&str>| {
+            let mut args = ParsedArgs::new();
+            args.push("tenant", "acme").push("username", "alice");
+            if verb == "update" {
+                args.push("role", "member");
+            }
+            match given {
+                Some("allow_no_manager") => args.set_flag("allow_no_manager"),
+                Some(_) => args.push("manager_roles", "admin"),
+                None => &mut args,
+            };
+            args
+        };
+        assert!((decl.parse)(&args(None)).is_err(), "fly member {verb}");
+        for one in ["manager_roles", "allow_no_manager"] {
+            assert!(
+                (decl.parse)(&args(Some(one))).is_ok(),
+                "fly member {verb} {one}"
+            );
+        }
     }
 }

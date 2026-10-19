@@ -2,11 +2,13 @@
 //! 错误落在对应的字段上，敏感动作要调用者自己的密码，别的 guard 的同号 viewer 什么都拿不到。
 
 use super::pages::{
-    accounts_page, confirmed, failure, first_page, member_of, members_page, next, on, usernames,
+    confirmed, failure, first_page, member_of, members_page, next, on, operator, set_role,
+    usernames, users_page,
 };
-use super::{fixture, Fixture, REFERENCES_TABLE};
-use crate::account::{MemberChange, SharedAccountService};
+use super::{fixture, Fixture, PASSWORD, REFERENCES_TABLE};
+use crate::account::{AccountError, AccountService, MemberChange, SharedAccountService};
 use crate::seaorm::account::tables::user;
+use crate::seaorm::account::MAX_CHALLENGE_FAILURES;
 use crate::{ActionTarget, ResourceContract, ResourceErrorKind};
 use sea_orm::{ConnectionTrait, DatabaseConnection, EntityTrait};
 use serde_json::json;
@@ -53,7 +55,7 @@ pub(super) async fn roles_come_from_the_declared_list_and_stop_at_the_callers_ow
         .unwrap();
     let bob_admin = member_of(bob, "acme");
     let alice_row = ActionTarget::Record(alice);
-    accounts.set_role(alice, "acme", "owner").await.unwrap();
+    set_role(&accounts, alice, "acme", "owner").await;
     assert!(!members
         .authorize_action(&bob_admin, "remove", Some(&alice))
         .await
@@ -62,7 +64,7 @@ pub(super) async fn roles_come_from_the_declared_list_and_stop_at_the_callers_ow
         .run_action(&bob_admin, "remove", &alice_row, &json!({}))
         .await;
     assert_eq!(failure(refused).0, ResourceErrorKind::Denied);
-    accounts.set_role(alice, "acme", "admin").await.unwrap();
+    set_role(&accounts, alice, "acme", "admin").await;
     members
         .run_action(
             &bob_admin,
@@ -76,7 +78,7 @@ pub(super) async fn roles_come_from_the_declared_list_and_stop_at_the_callers_ow
         .run_action(&admin, "remove", &bob_row, &json!({}))
         .await;
     assert_eq!(failure(last).0, ResourceErrorKind::Denied);
-    accounts.set_role(dave, "acme", "admin").await.unwrap();
+    set_role(&accounts, dave, "acme", "admin").await;
     let dave_admin = member_of(dave, "acme");
     let managers = ["owner", "admin"];
     let changed = accounts
@@ -116,19 +118,19 @@ pub(super) async fn a_demoted_or_foreign_caller_is_refused(db: &DatabaseConnecti
         .await
         .unwrap()
         .allows(crate::ResourceOperation::List));
-    accounts.set_role(alice, "acme", "member").await.unwrap();
+    set_role(&accounts, alice, "acme", "member").await;
     let refused = members
         .run_action(&admin, "change_role", &bob_row, &json!({"role": "editor"}))
         .await;
     assert_eq!(failure(refused).0, ResourceErrorKind::Denied);
-    accounts.set_role(alice, "acme", "admin").await.unwrap();
+    set_role(&accounts, alice, "acme", "admin").await;
 
     let foreign = Fixture::viewer(alice)
         .with_guard("admin")
         .with_tenant("acme");
     for page_access in [
         members.access(&foreign, None).await.unwrap(),
-        accounts_page(&shared).access(&foreign, None).await.unwrap(),
+        users_page(&shared).access(&foreign, None).await.unwrap(),
     ] {
         assert!(!page_access.allows(crate::ResourceOperation::List));
     }
@@ -145,9 +147,9 @@ pub(super) async fn sensitive_actions_confirm_the_callers_password(db: &Database
         dave,
         ..
     } = fixture(db).await;
+    let operator = operator(&accounts, alice).await;
     let accounts = Arc::new(accounts);
-    let pages = accounts_page(&SharedAccountService::new(accounts.clone()));
-    let operator = member_of(alice, "acme");
+    let pages = users_page(&SharedAccountService::new(accounts.clone()));
     let (bob_row, dave_row) = (ActionTarget::Record(bob), ActionTarget::Record(dave));
 
     for data in [json!({}), json!({"current_password": "not my password"})] {
@@ -202,6 +204,41 @@ pub(super) async fn sensitive_actions_confirm_the_callers_password(db: &Database
         .unwrap();
 }
 
+/// 弹窗里的密码确认与改密共用失败计数：连错到上限之后页面给出限流，不落在密码字段上，这时改密同样被拒，正确的密码也不放行。
+pub(super) async fn wrong_confirmations_share_the_password_quota(db: &DatabaseConnection) {
+    let Fixture {
+        accounts,
+        alice,
+        bob,
+        ..
+    } = fixture(db).await;
+    let operator = operator(&accounts, alice).await;
+    let accounts = Arc::new(accounts);
+    let pages = users_page(&SharedAccountService::new(accounts.clone()));
+    let bob_row = ActionTarget::Record(bob);
+    let wrong = json!({"current_password": "not my password"});
+    for _ in 0..MAX_CHALLENGE_FAILURES {
+        let refused = pages
+            .run_action(&operator, "disable", &bob_row, &wrong)
+            .await;
+        assert_eq!(
+            failure(refused),
+            on(ResourceErrorKind::Invalid, "current_password")
+        );
+    }
+    for data in [wrong, confirmed(json!({}))] {
+        let limited = pages
+            .run_action(&operator, "disable", &bob_row, &data)
+            .await;
+        assert_eq!(failure(limited), (ResourceErrorKind::Failed, None));
+    }
+    let changed = accounts
+        .change_password(&operator, PASSWORD, "another long password")
+        .await;
+    assert_eq!(changed, Err(AccountError::RateLimited));
+    assert!(!accounts.find_by_id(bob).await.unwrap().unwrap().disabled);
+}
+
 /// 开通租户建出新租户并把已有账户设为第一个管理者；租户已存在与用户名不存在时错误落在对应字段上。
 pub(super) async fn operators_provision_a_tenant_with_its_first_manager(db: &DatabaseConnection) {
     let Fixture {
@@ -210,9 +247,9 @@ pub(super) async fn operators_provision_a_tenant_with_its_first_manager(db: &Dat
         bob,
         ..
     } = fixture(db).await;
+    let operator = operator(&accounts, alice).await;
     let accounts = Arc::new(accounts);
-    let pages = accounts_page(&SharedAccountService::new(accounts.clone()));
-    let operator = member_of(alice, "acme");
+    let pages = users_page(&SharedAccountService::new(accounts.clone()));
     assert!(pages
         .authorize_action(&operator, "provision_tenant", None)
         .await

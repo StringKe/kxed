@@ -7,7 +7,7 @@
 - `FlyAccountPlugin::seaorm` 一个入口接好账户、cookie session 与认证记录，见 [Fly 合同的账户与会话](../../docs/FLY.md#账户与会话)
 - 租户只取自认证 session，每条查询、计数与写入带租户与行级条件，见 [租户权限与数据条件](../../docs/FLY.md#租户权限与数据条件)
 - `DemoSeeder` 经 `db seed` 写演示账户，`fly` 命令做日常账户运维
-- 内置成员页（租户 admin 管本租户成员）与用户管理页（只给单独的运维租户 ops 里的 operator），见 [Fly 合同的内置账户页与成员页](../../docs/FLY.md#内置账户页与成员页)
+- 内置成员页（租户 admin 管本租户成员）与用户管理页（只给单独的运维租户 ops 里的 operator），见 [Fly 合同的内置成员页与用户管理页](../../docs/FLY.md#内置成员页与用户管理页)
 - `en` 与 `zh-CN` 两种界面语言，资源名、列名、字段说明与失败文案都随页面语言切换，见 [Fly 合同的界面语言](../../docs/FLY.md#界面语言)
 - 同一份代码跑多个进程，登录态与数据经共享库在进程之间共享
 
@@ -69,14 +69,14 @@ target/debug/kxed-example-fly-tenant
 target/debug/kxed-example-fly-tenant fly tenant create initech "Initech"
 target/debug/kxed-example-fly-tenant fly user create erin
 target/debug/kxed-example-fly-tenant fly member add initech erin --role admin
-target/debug/kxed-example-fly-tenant fly member update initech erin --role member
+target/debug/kxed-example-fly-tenant fly member update initech erin --role member --allow-no-manager
 target/debug/kxed-example-fly-tenant fly user list
 target/debug/kxed-example-fly-tenant fly user password erin
 target/debug/kxed-example-fly-tenant fly totp reset dave
 target/debug/kxed-example-fly-tenant fly user disable bob
 ```
 
-密码与 TOTP 密钥在终端上不回显地提示输入；脚本里从 stdin 传入（`fly user create erin < password.txt`），破坏性命令另带 `--force`。`fly user list` 的结果带 `next` 时把它传给 `--after` 取下一页。全部命令、输入约定与报错见 [Fly 合同的账户运维命令](../../docs/FLY.md#账户运维命令)。`migrate status`、`migrate up` 与 `migrate down` 管迁移，命令进程不自动迁移，规则见 [SeaORM plugin 的业务表迁移](../../plugins/seaorm/README.md#业务表迁移)。这些命令与服务进程读同一组 `KXED__` 变量。`tests/commands/` 用真实进程覆盖它们。
+`fly member update` 与 `fly member remove` 平时写 `--manager-role admin`，改动会让租户里不再有 admin 时什么都不改；上面 erin 是 initech 唯一的 admin，降成 member 是有意为之，所以写 `--allow-no-manager`。密码与 TOTP 密钥在终端上不回显地提示输入；脚本里从 stdin 传入（`fly user create erin < password.txt`），破坏性命令另带 `--force`。`fly user list` 的结果带 `next` 时把它传给 `--after` 取下一页。全部命令、输入约定与报错见 [Fly 合同的账户运维命令](../../docs/FLY.md#账户运维命令)。`migrate status`、`migrate up` 与 `migrate down` 管迁移，命令进程不自动迁移，规则见 [SeaORM plugin 的业务表迁移](../../plugins/seaorm/README.md#业务表迁移)。这些命令与服务进程读同一组 `KXED__` 变量。`tests/commands/` 用真实进程覆盖它们。
 
 ## 规则
 
@@ -86,7 +86,7 @@ target/debug/kxed-example-fly-tenant fly user disable bob
 - admin 可以改删本租户的全部订单。
 - 任何人都看不到别的租户的行。按 id 访问别的租户的订单时返回 `Record not found`，与订单不存在的结果相同。
 
-侧栏另有「成员」与「用户管理」两项。业务租户的角色写在 `src/roles.rs`：`admin` 管成员，`member` 不管。alice 与 carol 是各自租户的 admin，在「成员」里列出本租户成员、按用户名加入已有账户、从这两个角色里选角色、改角色与移出，租户里最后一个 admin 不会被降级或移出；bob 与 dave 是 member，导航里看不到这一项，直接打开 `/t/acme/members` 得到无权页。「用户管理」只给运维租户 ops 的 operator，也就是 olivia（她只属于 ops，登录后直接进入这个租户）：开户、开通租户并指定它的第一个 admin、按用户名开头搜索、停用与启用、重置密码、重置两步验证与删除，这些操作对账户的全部租户生效，所以 acme 与 globex 的 admin 都看不到它；停用、重置与删除要在弹窗里输入 olivia 自己的密码。`operator` 不在 `src/roles.rs` 的角色里，业务租户的 admin 在成员页授予不了它。谁都不能在这两页停用、重置、移出或降级自己。
+侧栏另有「成员」与「用户管理」两项。业务租户的角色写在 `src/roles.rs`：`admin` 管成员，`member` 不管。alice 与 carol 是各自租户的 admin，在「成员」里列出本租户成员、按用户名加入已有账户、从这两个角色里选角色、改角色与移出，租户里最后一个 admin 不会被降级或移出；bob 与 dave 是 member，导航里看不到这一项，直接打开 `/t/acme/members` 得到无权页。「用户管理」（`/t/ops/users`）只给运维租户 ops 的 operator，也就是 olivia（她只属于 ops，登录后直接进入这个租户）：开户、开通租户并指定它的第一个 admin、按用户名开头搜索、停用与启用、重置密码、重置两步验证与删除，这些操作对账户的全部租户生效，所以 acme 与 globex 的 admin 都看不到它；停用、重置与删除要在弹窗里输入 olivia 自己的密码。`operator` 不在 `src/roles.rs` 的角色里，业务租户的 admin 在成员页授予不了它；写进去或同名时启动失败。运维租户不承载业务数据：订单只对 `src/roles.rs` 里的 `admin` 与 `member` 开放，olivia 登录后落在 `/t/ops/orders` 得到无权页，从侧栏进「用户管理」。谁都不能在这两页停用、重置、移出或降级自己。
 
 订单是 SeaORM 实体 `fly_orders`（`src/orders/entity.rs`）。新建、修改与删除走 `SeaOrmStore`：新建的 `DataScope` 固定租户与创建者，改删的 `DataScope` 在租户条件上再 `restrict`「创建者本人或本租户 admin」，admin 判定是写语句里的 `EXISTS` 子查询。先查权限再写的中间窗口里即使成员关系被撤销，写入也不会越权落地。列表与详情用同一实体按租户过滤，并经 `find_also_related` 带出创建者的显示名。
 

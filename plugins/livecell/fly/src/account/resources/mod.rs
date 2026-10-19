@@ -1,14 +1,14 @@
-//! 内置的成员页与账户页，数据经 `AccountAdmin` 读写，判定按可信 `Viewer` 做。显示什么可以复用 `recent::REUSE` 内的读数，
+//! 内置的成员页与用户管理页，数据经 `AccountAdmin` 读写，判定按可信 `Viewer` 做。显示什么可以复用 `recent::REUSE` 内的读数，
 //! 写入前重读调用者的角色与目标行；调用者不能对自己降级、移出、停用或删除，租户里最后一个管理者由 `change_member` 在事务里保住。
 
-mod accounts;
 mod members;
 mod recent;
 mod roles;
+mod users;
 
-pub use accounts::AccountsResource;
 pub use members::MembersResource;
-pub use roles::{Operators, TenantRole, TenantRoles};
+pub use roles::{Operators, OperatorsError, TenantRole, TenantRoles};
+pub use users::UsersResource;
 
 use super::{AccountAdminRef, AccountError, SharedAccountService};
 use crate::i18n::{builtin, msg};
@@ -87,7 +87,7 @@ impl Accounts {
         confirmed.map_err(|error| match error {
             AccountError::InvalidCredentials => ResourceError::builtin(
                 ResourceErrorKind::Invalid,
-                "fly-accounts-current-password-wrong",
+                "fly-users-current-password-wrong",
             )
             .on_field(CURRENT_PASSWORD),
             AccountError::RateLimited => {
@@ -98,7 +98,7 @@ impl Accounts {
     }
 }
 
-/// 游标是上一页最后一个账户 id 的十进制文本。管理面只能按 id 向后翻，所以没有上一页游标。
+/// 按 id 翻页时游标是上一页最后一个账户 id 的十进制文本。管理面只能向后翻，所以没有上一页游标。
 fn after(query: &TableQuery) -> Result<Option<i64>, ResourceError> {
     query
         .cursor()
@@ -110,12 +110,22 @@ fn after(query: &TableQuery) -> Result<Option<i64>, ResourceError> {
         .transpose()
 }
 
+/// 从一页最后一行（账户 id 与记录投影）取下一页的游标。
+type Cursor = fn(i64, &Value) -> String;
+
+fn id_cursor(id: i64, _: &Value) -> String {
+    id.to_string()
+}
+
 /// 多取的那一行只用来判断后面还有没有，不进这一页。
-fn page(mut rows: Vec<(i64, Value)>, per_page: u32) -> RecordPage {
+fn page(mut rows: Vec<(i64, Value)>, per_page: u32, cursor: Cursor) -> RecordPage {
     let limit = per_page as usize;
     let more = rows.len() > limit;
     rows.truncate(limit);
-    let next = rows.last().filter(|_| more).map(|(id, _)| id.to_string());
+    let next = rows
+        .last()
+        .filter(|_| more)
+        .map(|(id, value)| cursor(*id, value));
     let records = rows
         .into_iter()
         .map(|(id, value)| Record::new(id.to_string(), value));
@@ -151,8 +161,8 @@ fn denied() -> ResourceError {
 
 fn current_password_field() -> TextInput {
     TextInput::make(CURRENT_PASSWORD)
-        .label(msg("fly-accounts-current-password"))
-        .helper_text(msg("fly-accounts-current-password-hint"))
+        .label(msg("fly-users-current-password"))
+        .helper_text(msg("fly-users-current-password-hint"))
         .password()
         .autocomplete("current-password")
         .rule(Rule::required())
@@ -163,7 +173,7 @@ fn username_text(ctx: &ClosureCtx<'_>) -> String {
     let name = cell_text(ctx.get("username"));
     match ctx.get("you") {
         Some(Value::Bool(true)) => {
-            builtin().text_with(ctx, "fly-accounts-you", &[("name", name.into())])
+            builtin().text_with(ctx, "fly-users-you", &[("name", name.into())])
         }
         _ => name,
     }
@@ -171,20 +181,20 @@ fn username_text(ctx: &ClosureCtx<'_>) -> String {
 
 fn username_column() -> TextColumn {
     TextColumn::make("username")
-        .label(msg("fly-accounts-username"))
+        .label(msg("fly-users-username"))
         .format_state_using(username_text)
 }
 
 fn username_entry() -> TextEntry {
     TextEntry::make("username")
-        .label(msg("fly-accounts-username"))
+        .label(msg("fly-users-username"))
         .format_state_using(username_text)
 }
 
 /// 列表与详情共用的状态列：停用的账户标红，取值是记录里的 `disabled`。
 fn status_column() -> BadgeColumn {
     BadgeColumn::make("disabled")
-        .label(msg("fly-accounts-status"))
+        .label(msg("fly-users-status"))
         .format_state_using(status_text)
         .color_for("true", Color::Danger)
         .color_for("false", Color::Success)
@@ -192,15 +202,15 @@ fn status_column() -> BadgeColumn {
 
 fn status_entry() -> TextEntry {
     TextEntry::make("disabled")
-        .label(msg("fly-accounts-status"))
+        .label(msg("fly-users-status"))
         .format_state_using(status_text)
         .badge()
 }
 
 fn status_text(ctx: &ClosureCtx<'_>) -> String {
     let key = match ctx.get("disabled") {
-        Some(Value::Bool(true)) => "fly-accounts-disabled",
-        _ => "fly-accounts-active",
+        Some(Value::Bool(true)) => "fly-users-disabled",
+        _ => "fly-users-active",
     };
     builtin().text(ctx, key)
 }

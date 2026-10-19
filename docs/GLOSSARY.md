@@ -138,7 +138,6 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 
 | 术语 | 定义 | 主文档 |
 | --- | --- | --- |
-| AccountsResource、MembersResource | Fly 内置的全站「用户管理」页与本租户成员页，对应 Filament 的用户 Resource：`FlyAccounts::accounts_resource::<Roles>(Operators { tenant, roles })?` 与 `members_resource::<Roles>()?` 取得后交给 `Panel::resource`，`Roles` 实现 `TenantRoles`。成员页按 `Viewer::tenant()` 限定租户、只给管理角色，角色从 `Roles` 里选且不高于调用者；用户管理页只给运维租户里的运维角色；两页写入前都重读调用者的角色，调用者不能对自己停用、重置或移出，租户里最后一个管理员不会被降级或移出 | [FLY 的内置账户页与成员页](FLY.md#内置账户页与成员页) |
 | Alpine CSP 子集 | Alpine CSP 构建能解析的表达式范围：单个表达式、字面量、成员访问、调用、运算与赋值，不含多语句、箭头函数、模板字符串与全局对象。服务端模板与 `.alpine()` builder 只能写这个子集 | [LIVECELL](LIVECELL.md#alpine-csp-子集) |
 | Builtin、BuiltinMessage | 编译进代码的一份 FTL 目录与指向其中一条文案的引用：SDUI 与 Fly 各带一份内置目录，应用把自己的文案编译进 `static MESSAGES: LazyLock<Builtin>` 并经 `LivecellPlugin::with_messages` 交给 runtime；取法与查找顺序以主文档为准 | [SDUI 界面语言](SDUI.md#界面语言)、[LIVECELL 的内置提示的文案](LIVECELL.md#内置提示的文案) |
 | Closure、IntoClosure、ClosureCtx | SDUI 组件取值方法的参数：`Closure<T>` 包着一个 `Fn(&ClosureCtx<'_>) -> T`，静态量也包成同一种值，render 时才求值；方法收 `impl IntoClosure<T>`，`T` 本身、`&str`（取 `String` 时）与闭包都能直接传。`ClosureCtx` 是求值时的上下文，带当前字段名、schema state、校验错误、viewer、render 阶段与 page 语言。与 Fly 导航条目的 `Label` 的名字不同：`Label::new` 的闭包收 `&Language`、在每次 mount 时求值一次，`IntoClosure` 的闭包收 `&ClosureCtx`、在每次 render 时求值；`Label::icon` 收的就是 `IntoClosure<Html>`，与其他 SDUI 取值同在 render 时求值 | [SDUI 的 Schema 与求值](SDUI.md#schema-与求值) |
@@ -151,6 +150,7 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 | LivecellAppCtx、AppCtxLivecell | 方向相反、名字只差语序的两个类型。`AppCtxLivecell` 是 ctx 扩展 trait，任何带 `AppCtx` 的上下文写 `ctx.livecell()?` 取上一条的 `Livecell` 句柄；`LivecellAppCtx` 是页面一侧取 `AppCtx` 的槽位：页面组件与 Resource service 在 `App::run` 之前构造、还拿不到 `AppCtx`，构造时持有 `LivecellPlugin::app_ctx()` 发放的这个句柄，start 之后经 `call(\|app\| ..)` 调用 Task、Event 与 Resident，失败在 `event` 里 `?` 成 `LiveError`，在 Resource service 里 `?` 成 `ResourceError`；它还提供 Livecell 页面的对象级授权 `authorize(viewer, ..)`、`can` 与 `record_access` | [LIVECELL 的页面动作调用 kxed 能力](LIVECELL.md#页面动作调用-kxed-能力)、[事件之外通知用户](LIVECELL.md#事件之外通知用户) |
 | LiveError | Livecell 组件错误类型，kind 为 `Invalid`、`Forbidden`、`NotFound`、`Conflict`、`Unconfirmed`、`Unavailable`、`Internal`，决定 wire code、HTTP 状态码与日志级别 | [LIVECELL 第 5 节](LIVECELL.md#组件错误) |
 | LiveTest | Livecell 的组件测试驱动：`runtime.test(path, viewer).await` mount 一张页面，经浏览器同一条 `$batch` 命令路径 `set` 字段、`call` 动作，再用 `assert_see`、`assert_redirect`、`assert_has_errors`、`assert_dispatched` 断言，对应 Livewire 的 `Livewire::test(..)`；只比较文本与 Effect，不做 DOM 选择器 | [LIVECELL 的组件测试驱动](LIVECELL.md#组件测试驱动) |
+| MembersResource、UsersResource | Fly 内置的本租户成员页与全站「用户管理」页（地址 `{panel}/members` 与 `{panel}/users`），对应 Filament 的用户 Resource：`FlyAccounts::members_resource::<Roles>()?` 与 `users_resource::<Roles>(Operators { tenant, roles })?` 取得后交给 `Panel::resource`，`Roles` 实现 `TenantRoles`。成员页按 `Viewer::tenant()` 限定租户、只给管理角色，角色从 `Roles` 里选且不高于调用者；用户管理页只给运维租户里的运维角色，`Operators` 的角色为空或与 `Roles` 同名时构造返回 `OperatorsError`（经 `users_resource` 是 `UsersResourceError::Operators`），启动失败；两页写入前都重读调用者的角色，调用者不能对自己停用、重置或移出，租户里最后一个管理员不会被降级或移出；用户管理页删除后立即撤销被删账户的认证记录 | [FLY 的内置成员页与用户管理页](FLY.md#内置成员页与用户管理页) |
 | morph | Livecell 浏览器端按服务端返回的 HTML 就地更新 DOM 的方式 | [LIVECELL](LIVECELL.md) |
 | MountReason | `mount` 的进入原因：`Initial` 是业务首次进入，只在这里做一次性副作用；`Navigate` 是站内导航到本页；`Remount` 是换进程后按 store 快照重挂。后两种不重做一次性副作用 | [LIVECELL 第 7 节](LIVECELL.md#7-页面和状态生命周期) |
 | NoticeCopy | browser runtime 自建提示（page 失效、离开确认、提交超限、命令失败与仍在等待）在一种语言下的全部文案，键是 `<组>-<项>`。首次 mount 按 `NoticeCopy::resolve(page)` 解析一份写到 page root，切换语言的响应按新语言的 `Language` 再解析一份；每项按内置文案的同一顺序取 `livecell-<组>-<项>` | [LIVECELL 的内置提示的文案](LIVECELL.md#内置提示的文案) |
@@ -172,6 +172,7 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 | 派生校验 | `Validator::from_schema`：按 schema 收集渲染一遍，取回实际渲染的字段集合作为服务端校验范围 | [SDUI](SDUI.md#校验与提交面) |
 | 输入非法 | Fly 的 `ResourceErrorKind::Invalid`：改了输入才会成功，不可重试，与冲突和存储故障分开；service 的写法 `ResourceError::validate` 以主文档为准 | [FLY](FLY.md#resource-与页面) |
 | 提交面 | `Dehydrator` 产出、交给 Resource `create` 与 `update` 的数据。默认从表单派生，只含白名单字段 | [SDUI](SDUI.md#校验与提交面) |
+| 用户管理页、账户页 | 用户管理页是运维用的全站 `UsersResource`，代码、类型、文案 key（`fly-users-*`）与地址都用 user；账户页只指登录者自己的 `/account` 页面（改资料、改密与两步验证），不指用户管理页 | [FLY 的内置成员页与用户管理页](FLY.md#内置成员页与用户管理页)，账户页见 [FLY 的账户与会话](FLY.md#账户与会话) |
 | 账户菜单（UserMenu、AccountLinks） | `UserMenu` 是 SDUI 的用户菜单下拉；Fly Panel 的缺省账户菜单由它与本表的 TenantSwitcher 组成，链接来自 `PanelAccess::account_links` 给出的 `AccountLinks`。顶栏条目写 `Panel::topbar_item(\|ctx, topbar\| ..)`，缺省菜单的开关与组合以主文档为准 | [FLY 的 Panel](FLY.md#panel) |
 
 ## 部署与运维

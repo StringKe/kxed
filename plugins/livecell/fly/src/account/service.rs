@@ -116,7 +116,7 @@ pub trait AccountService: Send + Sync + 'static {
     ) -> impl Future<Output = Result<(), AccountError>> + Send;
 
     /// 后台对别人做停用、重置密码、清除两步验证或删除之前核对调用者自己的密码，失败计数与改密共用；密码不符返回 `InvalidCredentials`。
-    /// 缺省返回 `Denied`：没有覆写的 service 上，内置账户页的这几个操作一律被拒。
+    /// 缺省返回 `Denied`：没有覆写的 service 上，用户管理页的这几个操作一律被拒。
     fn confirm_password(
         &self,
         _viewer: &Viewer,

@@ -187,6 +187,23 @@ fn accounts_are_shown_and_listed() {
     let last = json(&run(&["fly", "user", "list", "--after", &next, "--json"]));
     assert_eq!(names(&last), ["dave", "olivia"]);
     assert!(last["next"].is_null(), "{last}");
+
+    // 带 --prefix 时按用户名翻页，`next` 是这一页最后一个用户名。
+    let prefixed = [
+        "fly", "user", "list", "--prefix", "", "--limit", "2", "--json",
+    ];
+    let page = json(&run(&prefixed));
+    assert_eq!(names(&page), ["alice", "bob"]);
+    assert_eq!(page["next"], "bob", "{page}");
+    let rest = json(&run(&[
+        "fly", "user", "list", "--prefix", "", "--after", "bob", "--json",
+    ]));
+    assert_eq!(names(&rest), ["carol", "dave", "olivia"]);
+    refused(
+        &run(&["fly", "user", "list", "--after", "bob"]),
+        64,
+        "--after",
+    );
 }
 
 /// 停用是破坏性命令，启用不是；两者都只改登录资格，成员关系保留。

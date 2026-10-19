@@ -16,7 +16,8 @@ fn field(data: &Value, name: &str) -> String {
     cell_text(data.get(name)).trim().to_owned()
 }
 
-/// 租户已存在时什么都不改，错误落在租户 id 上：已有租户的成员由它自己的管理者在成员页管。
+/// 租户已存在时什么都不改，错误落在租户 id 上：已有租户的成员由它自己的管理者在成员页管。建租户与加第一个管理者在一个事务里，
+/// 第二步失败时租户一并回滚，再点一次能重新开通，不会被一个没有管理者的空租户挡住。
 pub(super) async fn run<R: TenantRoles>(
     accounts: &Accounts,
     data: &Value,
@@ -30,20 +31,17 @@ pub(super) async fn run<R: TenantRoles>(
         return Err(input_failure(AccountError::InvalidName, "tenant_name"));
     }
     let admin = accounts.admin()?;
-    if admin.find_tenant(&id).await?.is_some() {
-        let taken =
-            ResourceError::builtin(ResourceErrorKind::Conflict, "fly-accounts-tenant-exists");
-        return Err(taken.on_field("tenant_id"));
-    }
     let Some(user) = admin.user_id(&field(data, "username")).await? else {
         let unknown =
             ResourceError::builtin(ResourceErrorKind::NotFound, "fly-members-unknown-user");
         return Err(unknown.on_field("username"));
     };
-    admin
-        .create_tenant(&id, &name)
-        .await
-        .map_err(|error| input_failure(error, "tenant_id"))?;
-    admin.add_member(user, &id, role).await?;
-    Ok(())
+    let created = admin
+        .create_tenant_with_member(&id, &name, user, role)
+        .await;
+    if created.map_err(|error| input_failure(error, "tenant_id"))? {
+        return Ok(());
+    }
+    let taken = ResourceError::builtin(ResourceErrorKind::Conflict, "fly-users-tenant-exists");
+    Err(taken.on_field("tenant_id"))
 }

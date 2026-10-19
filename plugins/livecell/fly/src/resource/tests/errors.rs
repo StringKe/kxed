@@ -1,6 +1,48 @@
 use crate::account::AccountError;
-use crate::{ResourceError, ResourceErrorKind};
-use kxed_livecell_sdui::LiveError;
+use crate::{ResourceAccess, ResourceContract, ResourceError, ResourceErrorKind};
+use kxed_livecell_sdui::{LiveError, Schema, Viewer};
+use serde_json::{json, Value};
+
+/// 放行了全部操作却只实现读取的 Resource。
+struct ReadOnly;
+
+impl ResourceContract for ReadOnly {
+    type Record = Value;
+    type Id = i64;
+
+    fn label() -> String {
+        "Note".to_owned()
+    }
+
+    fn form() -> Schema {
+        Schema::new()
+    }
+
+    async fn access(&self, _: &Viewer, _: Option<&i64>) -> Result<ResourceAccess, ResourceError> {
+        Ok(ResourceAccess::all())
+    }
+
+    async fn find(&self, _: &Viewer, id: &i64) -> Result<Value, ResourceError> {
+        Ok(json!({ "id": id }))
+    }
+}
+
+/// 没实现的写操作是「还没有开放」的失败，不显示成无权：开发者不会去查 `access` 与 Policy。
+#[tokio::test]
+async fn unimplemented_writes_are_not_reported_as_denied() {
+    let viewer = Viewer::authenticated("1");
+    let outcomes = [
+        ReadOnly.create(&viewer, &json!({})).await.map(drop),
+        ReadOnly.update(&viewer, &1, &json!({})).await,
+        ReadOnly.delete(&viewer, &1).await,
+    ];
+    for outcome in outcomes {
+        let error = outcome.unwrap_err();
+        assert_eq!(error.kind(), ResourceErrorKind::Failed);
+        let key = error.builtin_message().map(|message| message.key());
+        assert_eq!(key, Some("fly-operation-not-implemented"));
+    }
+}
 
 /// 账户操作的失败按页面反应归类，文案取 Fly 内置目录，不把服务内部原因带进通知。
 #[test]

@@ -5,7 +5,7 @@ use super::account_error::{account_error_of, PASSWORD_TOO_SHORT_CODE, TENANT_NOT
 use kxed_core::{AppErr, ExposeSecret, SecretString, StatusCode};
 use kxed_livecell_fly::account::{
     is_valid_account_name, is_valid_tenant_id, AccountAdminRef, AccountError, AccountRecord,
-    AccountTenant, MemberRecord, NewAccount, TotpRekey,
+    AccountTenant, MemberChange, MemberRecord, NewAccount, TotpRekey,
 };
 
 #[cfg(feature = "fly-seaorm")]
@@ -100,11 +100,11 @@ impl FlyAdmin<'_> {
         listed.map_err(|error| self.failure(error))
     }
 
-    /// 同 [`Self::list_users`]，只留规整后的用户名以 `prefix` 开头的账户。
+    /// 只列规整后的用户名以 `prefix` 开头的账户，按用户名升序，下一页把上一页最后一个用户名传回 `after`。
     pub async fn list_users_by_prefix(
         &self,
         prefix: &str,
-        after: Option<i64>,
+        after: Option<&str>,
         limit: u64,
     ) -> Result<Vec<AccountRecord>, AppErr> {
         let listed = self.0.list_users_by_prefix(prefix, after, limit).await;
@@ -159,21 +159,35 @@ impl FlyAdmin<'_> {
         deleted.map_err(|error| self.failure(error))
     }
 
-    /// 返回是否新加了成员关系：已存在时保留原角色并返回 `false`；用 [`Self::role`] 回读生效的角色，改角色用 [`Self::set_role`]。
+    /// 返回是否新加了成员关系：已存在时保留原角色并返回 `false`；用 [`Self::role`] 回读生效的角色，改角色用 [`Self::change_member`]。
     pub async fn add_member(&self, user: i64, tenant: &str, role: &str) -> Result<bool, AppErr> {
         let added = self.0.add_member(user, tenant, role).await;
         added.map_err(|error| self.failure(error))
     }
 
-    pub async fn set_role(&self, user: i64, tenant: &str, role: &str) -> Result<(), AppErr> {
-        let updated = self.0.set_role(user, tenant, role).await;
-        updated.map_err(|error| self.failure(error))
+    /// 改角色与移出，见 `AccountAdmin::change_member`：返回 `false` 时改动会让租户里不再有 `managers` 角色的成员，什么都没改；
+    /// `managers` 传应用 `TenantRoles` 里的管理者角色，传空切片表示有意允许清空管理员。不是成员是带 code `fly_member_not_found` 的 404。
+    pub async fn change_member(
+        &self,
+        user: i64,
+        tenant: &str,
+        change: MemberChange<'_>,
+        managers: &[&str],
+    ) -> Result<bool, AppErr> {
+        let changed = self.0.change_member(user, tenant, change, managers).await;
+        changed.map_err(|error| self.failure(error))
     }
 
-    /// 返回是否删掉了成员关系：本来不是成员（含写错的租户 id）时为 `false`，什么都不改。
-    pub async fn remove_member(&self, user: i64, tenant: &str) -> Result<bool, AppErr> {
-        let removed = self.0.remove_member(user, tenant).await;
-        removed.map_err(|error| self.failure(error))
+    /// 建租户与它的第一个成员在一个事务里提交，返回是否建成；租户已存在时为 `false`，什么都不改。
+    pub async fn create_tenant_with_member(
+        &self,
+        id: &str,
+        name: &str,
+        user: i64,
+        role: &str,
+    ) -> Result<bool, AppErr> {
+        let created = self.0.create_tenant_with_member(id, name, user, role).await;
+        created.map_err(|error| self.failure(error))
     }
 
     pub async fn role(&self, user: i64, tenant: &str) -> Result<Option<String>, AppErr> {

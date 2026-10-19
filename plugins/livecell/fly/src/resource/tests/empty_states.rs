@@ -1,5 +1,5 @@
 //! 列表的两种空：首次使用给新建入口，筛选为空保留表格并给清除筛选；
-//! 没有新建权限时首次使用的说明不提新增。无权行带回上一级，列表在根路径时去账户页。
+//! 没有新建权限时首次使用的说明不提新增；句子不代入导航用的复数标签。无权行带回上一级，列表在根路径时去账户页。
 
 use super::states::mount;
 use super::support::Notes;
@@ -10,9 +10,9 @@ use kxed_livecell_sdui::{LivecellRuntime, Viewer};
 async fn an_empty_list_without_filters_renders_the_first_use_empty_state() {
     let html = mount(&Notes::with_rows(0), "/notes", None).await;
     assert!(html.contains("class=\"kxed-empty\""), "{html}");
-    assert!(html.contains("No Notes yet"), "{html}");
+    assert!(html.contains("Nothing here yet"), "{html}");
     assert!(
-        html.contains("Notes appear here once they are added."),
+        html.contains("New records appear here once they are added."),
         "{html}"
     );
     let actions = &html[html.find("kxed-empty-actions").expect("empty actions")..];
@@ -34,9 +34,9 @@ async fn without_create_access_the_empty_state_does_not_promise_adding() {
             .allow(ResourceOperation::View),
     );
     let html = mount(&notes, "/notes", None).await;
-    assert!(html.contains("No Notes yet"), "{html}");
+    assert!(html.contains("Nothing here yet"), "{html}");
     assert!(
-        html.contains("Notes appear here when there are any."),
+        html.contains("Records appear here when there are any."),
         "{html}"
     );
     assert!(!html.contains("once they are added"), "{html}");
@@ -48,10 +48,10 @@ async fn a_filtered_empty_list_keeps_the_table_and_offers_clearing_filters() {
     let html = mount(&Notes::seed(), "/notes", Some("notes_s_title=zzz")).await;
     assert!(html.contains("<table"), "{html}");
     assert!(html.contains("data-state=\"empty\""), "{html}");
-    assert!(html.contains("No matching Notes"), "{html}");
+    assert!(html.contains("No matching records"), "{html}");
     assert!(html.contains("Clear filters"), "{html}");
     assert!(!html.contains("class=\"kxed-empty\""), "{html}");
-    assert!(!html.contains("No Notes yet"), "{html}");
+    assert!(!html.contains("Nothing here yet"), "{html}");
 }
 
 async fn mount_root(notes: &Notes, account: Option<&str>) -> String {

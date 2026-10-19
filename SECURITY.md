@@ -215,6 +215,7 @@ navigate、remount、已打开页面上的 event、query 与上传都按页面�
 | 待启用的 TOTP | 有期限，过期后确认被拒，待启用状态与对应恢复码一并清除；确认码、停用 TOTP 时复核的验证码与两步验证共用每账户失败计数 | 600 s |
 | TOTP 密钥落库 | 加密保存，数据库泄露时 TOTP 密钥不随之泄露 | AES-256-GCM，AAD 绑定用户 id；32 字节密钥由应用经 `TotpKey` 传入，全部进程用同一把；`FlyAccountPlugin::seaorm` 取自 `fly.accounts.totp_key`（环境变量 `KXED__FLY__ACCOUNTS__TOTP_KEY`），未写时从 `app.key` 按用途 `fly totp` 派生 |
 | 恢复码 | 足够的熵，只存逐条加盐摘要，每条只能用一次 | 80 bit，格式 `xxxxx-xxxxx-xxxxx-xxxxx`，每条用独立 16 字节盐做 HMAC-SHA256 |
+| 用户名枚举（成员页与开通租户） | 内置成员页按用户名把已有账户加进本租户，用户管理页的开通租户按用户名指定第一个管理员，账户不存在时都落在用户名字段上：租户管理员能据此确认一个用户名在全站是否存在，被加入的账户不需要同意，加入后它的显示名与停用状态出现在成员列表里。用户名不当作秘密。多租户 SaaS 里客户方的租户管理员不在运维信任范围内时，照内置成员页的写法自己实现 `ResourceContract` 代替它：加入改成带邀请与接受步骤，或在 `create` 里按调用者计数限流，账户不存在与不能加入合并成同一条提示 | 加入动作不计入登录与复核的失败额度 |
 
 参考实现是 `kxed-livecell-fly` 的 `seaorm::SeaOrmAccountService`（facade feature `livecell-fly-seaorm`），接线见 [Fly 合同](docs/FLY.md#参考实现-seaormaccountservice)。
 
