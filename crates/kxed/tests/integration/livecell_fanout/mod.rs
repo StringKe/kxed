@@ -64,7 +64,7 @@ async fn cluster_push_relays_to_live_peers() {
     wait_convergence(&peer, &app_fabric).await;
 
     let pushed = runtime
-        .push(
+        .broadcast(
             "public:fanout",
             kxed::plugins::livecell::Effect::Event {
                 name: "fanout:hello".to_string(),

@@ -1,5 +1,5 @@
 //! 照 LIVECELL 第 10 节的写法：handler 与 Task 里写 `ctx.livecell()?.notify(uid, notice).await?`，guard 取 `ctx.default_guard()?`，
-//! 登录用户的页面收到纯文案与 SDUI 富通知；裸连接 uid 与 `push` 一样按无人在线返回 0。
+//! 登录用户的页面收到纯文案与 SDUI 富通知；裸连接 uid 与站内信 `ctx.notify` 一样返回 400 `notify_invalid_request`。
 
 use crate::livecell_fanout::recipient::{notification_html, signed_in_at};
 use crate::support::http;
@@ -83,11 +83,15 @@ async fn handlers_and_tasks_notify_a_signed_in_user_with_question_mark() {
     let nobody = http(running.http, "POST", "/saved/bob", None).await;
     assert_eq!((nobody.status, nobody.body.as_str()), (200, "0"));
     let bare = http(running.http, "POST", "/unaddressed", None).await;
-    assert_eq!(
-        (bare.status, bare.body.as_str()),
-        (200, "0"),
-        "{}",
-        bare.body
+    assert_eq!(bare.status, 400, "{}", bare.body);
+    let rejected: kxed::serde_json::Value =
+        kxed::serde_json::from_str(&bare.body).expect("a coded error body");
+    assert_eq!(rejected["error"], "notify_invalid_request", "{rejected}");
+    assert!(
+        rejected["message"]
+            .as_str()
+            .is_some_and(|message| message.contains("has no guard")),
+        "{rejected}"
     );
     running.shutdown().await.expect("shutdown");
 }

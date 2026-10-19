@@ -58,7 +58,10 @@ async fn a_drop_with_a_stale_revision_still_retires_the_page() {
         name: "counter:pushed".to_string(),
         payload: serde_json::json!({}),
     };
-    assert_eq!(runtime.push("public:counters", effect).await.unwrap(), 0);
+    assert_eq!(
+        runtime.broadcast("public:counters", effect).await.unwrap(),
+        0
+    );
 }
 
 #[tokio::test]
@@ -91,7 +94,7 @@ async fn failed_drop_hook_still_removes_page_membership() {
         .is_none_or(|session| !session.pages.contains_key(&mounted.page)));
     assert_eq!(
         runtime
-            .push(
+            .broadcast(
                 "public:drop",
                 Effect::Event {
                     name: "late".to_string(),

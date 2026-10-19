@@ -526,7 +526,7 @@ HTML text、attribute、URL 和 JSON script context 分别 escape，不能共用
 
 底座不扫描字段依赖，也不猜测 event target 对应哪个 DOM region。没有显式 render control 时，event 产生完整 page region morph；选择 `patch` 时，region HTML 必须由 handler 明确提供。command handler 返回 error、`add_error(...)` 产生 validation error，或 handler 显式登记 `Effect::Validation` 时，server 无条件 render 当前真实 page state 和 validation state，即使此前调用过 `patch` 或 `skip_render`。该权威响应移除同一 command 中非 notification 的显式 region morph，以 page region 为准，避免部分成功状态或过期局部 HTML 覆盖错误页面。
 
-`Html` 同时携带 markup 和去重后的 `Assets`。完整 component render、`EventCtx::morph/patch`、`NotificationRenderer` 返回值和 `LivecellRuntime::realtime(topic, target, html)` 都把动态 Style/Script descriptor 放入同一响应或 push，server 先校验并登记资产，browser 再在 morph 前安装。validation 或 command error 丢弃被撤销的 partial morph 及其专属 assets，改用权威 page render 的 assets。直接构造 `Effect::Morph`、`push(topic, effect)` 或 `broadcast(effect)` 不携带 `Html` 的 asset metadata；需要动态 HTML 资产时必须使用接收 `Html` 的 API。
+`Html` 同时携带 markup 和去重后的 `Assets`。完整 component render、`EventCtx::morph/patch`、`NotificationRenderer` 返回值和 `LivecellRuntime::realtime(topic, target, html)` 都把动态 Style/Script descriptor 放入同一响应或 push，server 先校验并登记资产，browser 再在 morph 前安装。validation 或 command error 丢弃被撤销的 partial morph 及其专属 assets，改用权威 page render 的 assets。直接构造 `Effect::Morph`、`broadcast(topic, effect)` 或 `broadcast_all(effect)` 不携带 `Html` 的 asset metadata；需要动态 HTML 资产时必须使用接收 `Html` 的 API。
 
 Alpine 未 ready 时 morph effect 排队。目标缺失或普通 command morph 失败时，runtime reject command、派发 `livecell:error` 并 fail closed，不自动 `reload` 或 `assign` 当前页面；navigation response 应用失败时，只有存在经过同源和无 hash 校验的 `navigate` effect 才执行 navigation-specific 整页恢复。morph 完成后 runtime 重新取得当前 page root，再向它派发 `dispatch_self` 事件，避免把事件交给已被替换的旧 DOM。
 
@@ -631,9 +631,9 @@ WebSocket 断线重连采用 full jitter：第 n 次的等待在 0 到 min(30 s,
 | `sweep_interval` | 30 s |
 | WS 回推通道字节（接入节点常量，不是 `LivecellLimits` 字段） | 32 MiB |
 
-`notification_channel_capacity` 按条数、`max_session_push_bytes` 按字节限制每个 session 的推送通道。一次 `push`、`realtime`、`broadcast` 只构造一份载荷，发给多个 session 时共享同一份；每条推送按校验时算出的序列化字节计入目标 session 的预算，直到全部 receiver 读走并处理完或槽位被覆盖才归还。通道里已有未归还的字节、再加这一条会越过 `max_session_push_bytes` 时，这条推送不进入通道，改投一个落后标记，adapter 按通道 lagging 处理，向适用的连接投递 `livecell:realtime-lagged`，次数计入 `kxed_livecell_session_push_lag_total`；空通道总接纳一条，单条最大的推送不会被永远拒绝，被改投的 session 不计入 `push` 等方法返回的投递数。
+`notification_channel_capacity` 按条数、`max_session_push_bytes` 按字节限制每个 session 的推送通道。一次 `broadcast`、`realtime`、`broadcast_all` 只构造一份载荷，发给多个 session 时共享同一份；每条推送按校验时算出的序列化字节计入目标 session 的预算，直到全部 receiver 读走并处理完或槽位被覆盖才归还。通道里已有未归还的字节、再加这一条会越过 `max_session_push_bytes` 时，这条推送不进入通道，改投一个落后标记，adapter 按通道 lagging 处理，向适用的连接投递 `livecell:realtime-lagged`，次数计入 `kxed_livecell_session_push_lag_total`；空通道总接纳一条，单条最大的推送不会被永远拒绝，被改投的 session 不计入 `broadcast` 等方法返回的投递数。
 
-`connection_idle_timeout` 是活跃连接被视为存活的窗口：有连接且 `connection_seen` 在窗口内的 page 不按 `resume_idle_timeout` 过期，`push`、`realtime`、`broadcast` 与 `notify` 也只把这样的 page 与 `resume_idle_timeout` 内有活动的 page 当作投递目标。本地 WebSocket 每 `connection_idle_timeout / 3` 刷新一次；跨节点代理的连接只靠接入节点的 keepalive 刷新，其周期是 `livecell.forward.connection_idle_timeout / 3`，必须短于 owner 的 `connection_idle_timeout`。
+`connection_idle_timeout` 是活跃连接被视为存活的窗口：有连接且 `connection_seen` 在窗口内的 page 不按 `resume_idle_timeout` 过期，`broadcast`、`realtime`、`broadcast_all` 与 `notify` 也只把这样的 page 与 `resume_idle_timeout` 内有活动的 page 当作投递目标。本地 WebSocket 每 `connection_idle_timeout / 3` 刷新一次；跨节点代理的连接只靠接入节点的 keepalive 刷新，其周期是 `livecell.forward.connection_idle_timeout / 3`，必须短于 owner 的 `connection_idle_timeout`。
 
 接入节点的 WebSocket 回推通道不在 `LivecellLimits` 里，每通道排队 32 条完整消息、组装中至多 4 条，排队中与组装中消息的帧字节合计不超过 32 MiB（2 × 浏览器 response 硬上限 16 MiB）；空通道总接纳一条消息，超出时与排队满一样整条丢弃并在下一次写出前补一条 `livecell:realtime-lagged`。
 
@@ -782,7 +782,7 @@ pinned tag 是固定 context 的 blake3 派生值，不具有完整性认证。�
 
    浏览器重连握手后按第 10 节派发 `livecell:realtime-lagged`，page 已失效时拿到重挂信号或 `page_gone`。
 3. **上传三段式**：外来节点收到 `POST /_livecell/upload` 时，首先向 owner 节点申请票据（`UploadAuth` 校验 page/CSRF/revision 凭据）；凭据合法后在本机调用 `UploadHandler` 将文件字节写入全集群共享存储；最后向 owner 发起 `UploadCommit` 挂载已上传文件。原始文件字节永不过 mesh，mesh 只传输凭据、票据和摘要。`UploadAuth` 带接入节点生成的 128 位随机 nonce，owner 以它登记票据；票据申请失败或超时（owner 可能已签票而回复未到）、读 body 失败、handler 失败或请求被取消时，接入节点按 nonce 向 owner 发 `UploadRelease` 立即归还票据，owner 回 page 不存在或 4xx 拒绝申请时不发。票据没有到期时刻：慢速 body 与慢 handler 之后的 commit 照常成立；只有 `max_pending_uploads` 或单 page 的 `max_pending_uploads_per_page` 满载时，签发超过 60 s 或所属 page 已回收的票据才被淘汰。淘汰后仍满载是暂时状态，以 Busy 拒绝（HTTP 为带 `Retry-After` 的 503），一个 page 占不满全进程的票据表。
-4. **集群扇出**：`push` 与 `broadcast` 经 Fabric relay tell 扇出到全部存活节点，各节点在本地内存遍历匹配的 page/session 完成渲染投递；`publish` 只扇出消息，由持有 page 的节点执行 `info` 并渲染（见第 10 节）。跨节点 relay 是尽力而为的 tell，不 ack、不重传。
+4. **集群扇出**：`broadcast` 与 `broadcast_all` 经 Fabric relay tell 扇出到全部存活节点，各节点在本地内存遍历匹配的 page/session 完成渲染投递；`publish` 只扇出消息，由持有 page 的节点执行 `info` 并渲染（见第 10 节）。跨节点 relay 是尽力而为的 tell，不 ack、不重传。
 
    `LcRelay` 携带按 `(NodeId, Topic)` 递增的 `seq`，接收侧按 relay header 的发送进程 epoch 与 `seq` 记录每个来源。丢帧与乱序的处理：
 
@@ -981,7 +981,7 @@ session push channel 的容量是 `notification_channel_capacity` 条且 `max_se
 
 页面一直可见且没有 `online` 时，空闲连接在网络黑洞下半开，要等下一条命令 8 s 未收到确认才回落 POST 并重连。推送不推进 page revision，其 revision 只是投递时的戳：跨节点代理可能把推送排在更新 revision 的命令回程之后写出，浏览器照常应用这类推送而不回退 revision。
 
-`push`、`realtime`、`broadcast`、`publish` 与 `notify` 按 mount 时建立的 topic 索引定位目标，不等待任何 page 锁，component handler 可以直接调用，包括向自己订阅的 topic 推送；`handle`、`handle_encoded`、`handle_decoded`、`drop_page` 与 `shutdown` 会等待 page 锁，不能在 handler 里对自身 page 调用。
+`broadcast`、`realtime`、`broadcast_all`、`publish` 与 `notify` 按 mount 时建立的 topic 索引定位目标，不等待任何 page 锁，component handler 可以直接调用，包括向自己订阅的 topic 推送；`handle`、`handle_encoded`、`handle_decoded`、`drop_page` 与 `shutdown` 会等待 page 锁，不能在 handler 里对自身 page 调用。
 
 topic 消息转换为核心可消费的结果：
 
@@ -1009,21 +1009,21 @@ N>1 时 `publish` 在本机分发之后，经 relay tell 把消息本身发给�
 
 `#[on]` 订阅把业务 Event 变成页面刷新时写 `ctx.livecell()?.publish(topic, name, payload).await?`：默认订阅只在一个进程执行，集群扇出把消息带到其余节点。
 
-在 N>1 集群下，`push`、`broadcast` 与 `notify` 经 Fabric relay tell 扇出到全部存活节点并在各节点本地内存遍历投递；`notification_action` 按 session token 的 pinned tag 单跳 `ask` 归属节点，不广播，session 判 Gone/Unsettled 时直接返回 `SessionNotFound`。
+在 N>1 集群下，`broadcast`、`broadcast_all` 与 `notify` 经 Fabric relay tell 扇出到全部存活节点并在各节点本地内存遍历投递；`notification_action` 按 session token 的 pinned tag 单跳 `ask` 归属节点，不广播，session 判 Gone/Unsettled 时直接返回 `SessionNotFound`。
 
 ### 在 handler 与 Task 里投递
 
-handler、Task、`#[on]` 订阅与命令里的 `ctx.livecell()?` 返回句柄 `Livecell`，只有下表的方法，错误都已是 `AppErr`，直接 `?`。按用户投递收 `Uid`、按 topic 投递收 topic，与 `ctx.push(uid, event)`、`ctx.broadcast(topic, event)` 的寻址一致，把 uid 当 topic 传错时编译不过，不会投给 0 个页面。句柄不解引用到 `LivecellRuntime`；组件与 plugin 要用返回 `RuntimeError` 的完整面（`realtime`、`notification_action`、`notify_viewer`）时取 `ctx.require_state::<LivecellRuntime>()?`，错误写 `.map_err(runtime_error_of)?`。
+handler、Task、`#[on]` 订阅与命令里的 `ctx.livecell()?` 返回句柄 `Livecell`，只有下表的方法，错误都已是 `AppErr`，直接 `?`。按用户投递收 `Uid`、按 topic 投递收 topic，与 `ctx.push(uid, event)`、`ctx.broadcast(topic, event)` 的寻址一致，把 uid 当 topic 传错时编译不过，不会投给 0 个页面。句柄不解引用到 `LivecellRuntime`；组件与 plugin 要用返回 `RuntimeError` 的完整面（`realtime`、`notification_action`、`notify_viewer`）时取 `ctx.require_state::<LivecellRuntime>()?`，错误写 `.map_err(runtime_error_of)?`。`LivecellRuntime` 上同名的 `broadcast`、`broadcast_all`、`publish` 与 `language` 寻址、参数和同步异步都与句柄相同，错误是 `RuntimeError` 而不是 `AppErr`；runtime 上按 viewer 投通知的方法叫 `notify_viewer(&viewer, notice)`，收 `Viewer` 而不是 `Uid`。
 
-| 句柄方法 | 投给 | 对应的 runtime 方法 |
+| 句柄方法 | 投给 | 形状 |
 | --- | --- | --- |
-| `notify(uid, notice)` | 这个登录用户的全部会话，见[事件之外通知用户](#事件之外通知用户) | `notify_viewer(&viewer, notice)` |
-| `broadcast(topic, effect)` | 订阅这个 topic 的全部 page | `push(topic, effect)` |
-| `broadcast_all(effect)` | 本集群此刻打开的全部 page，不按 topic 也不按用户筛选 | `broadcast(effect)` |
-| `publish(topic, name, payload)` | 订阅这个 topic 的每个 page 执行 `info` 后重渲染 | `publish(topic, name, payload)` |
-| `language(locale)` | 不投递，返回页面之外的界面语言，见[页面之外的界面语言](#页面之外的界面语言) | `language(locale)` |
+| `notify(uid, notice)` | 这个登录用户的全部会话，见[事件之外通知用户](#事件之外通知用户) | `async`，`.await?` |
+| `broadcast(topic, effect)` | 订阅这个 topic 的全部 page | `async`，`.await?` |
+| `broadcast_all(effect)` | 本集群此刻打开的全部 page，不按 topic 也不按用户筛选 | 同步，直接 `?` |
+| `publish(topic, name, payload)` | 订阅这个 topic 的每个 page 执行 `info` 后重渲染 | `async`，`.await?` |
+| `language(locale)` | 不投递，返回页面之外的界面语言，见[页面之外的界面语言](#页面之外的界面语言) | 同步，不返回错误 |
 
-返回值都只数本进程，N>1 时其余节点各自投递、不计入。按用户投递 effect 的 `push` 不在句柄上：engine 只按 topic 或全部 page 扇出 effect，给一个用户的页面推更新时让页面订阅该用户的 topic 再 `broadcast`。
+返回值都只数本进程，N>1 时其余节点各自投递、不计入。句柄与 runtime 上都没有按用户投递 effect 的 `push`：engine 只按 topic 或全部 page 扇出 effect，给一个用户的页面推更新时让页面订阅该用户的 topic 再 `broadcast`；`push` 这个名字只属于 core 的 `ctx.push(uid, event)`。
 
 ### 事件之外通知用户
 
@@ -1041,7 +1041,7 @@ ctx.livecell()?.notify(identity.uid(), &Notification::success("Export ready").bo
 
 | 规则 | 行为 |
 | --- | --- |
-| 收件人 | 与 `to` 同一 guard、同一 subject 的每个会话，tenant 与认证会话不参与匹配；会话表按 guard 与 subject 建索引，只取该用户的会话。`to` 是不带 guard 的裸连接 uid 时与 `ctx.push` 一样按无人在线返回 0，并写 warn；warn 按进程级窗口合并，批量任务里重复的误用不会逐条写日志 |
+| 收件人 | 与 `to` 同一 guard、同一 subject 的每个会话，tenant 与认证会话不参与匹配；会话表按 guard 与 subject 建索引，只取该用户的会话。登录用户的 uid 一定带 guard，`to` 是不带 guard 的裸连接 uid 时是调用错误，与 notify plugin 的站内信 `ctx.notify` 同一个结局：400、code `notify_invalid_request`，本机与集群都不投递 |
 | 返回值 | 本进程写入的会话数；N>1 时其余节点各自写入，不计入 |
 | 渲染 | 每个会话的在线 page 各按自己的语言渲染，写法同事件里的 `notify` |
 | 持久化 | 不落库，会话不在线时收不到；用户回来还要看到的通知用 notify plugin 的站内信 |
@@ -1057,7 +1057,7 @@ N>1 时 `notify` 先写本机持有的会话，再经 relay tell 把收件人与
 
 `runtime_error_of`（facade 路径 `kxed::plugins::livecell::runtime_error_of`）把 `RuntimeError` 映射成 `AppErr`，状态码与浏览器拿到的 Livecell 响应相同，文案按同一规则脱敏。`OutcomeUnknown`、`Interrupted`、`UploadRaced` 与组件的 `Unconfirmed` 是 409、分类 `Indeterminate`；`Busy`、`Addressing` 这类暂时状态是 503、分类 `NotExecuted`，并带 `Retry-After`；`PageNotFound`、`SessionNotFound` 与 `NotificationNotFound` 是 404、分类 `Settled`，确知没有执行；没装上传 handler 的 `UploadUnavailable` 是部署缺陷，500、分类 `Settled`，不带 `Retry-After`；组件错误带它的 `component_*` code。
 
-`ctx.livecell()?` 句柄的方法已经用它；直接调 `LivecellRuntime` 的 `publish`、`push`、`realtime` 与 `notification_action` 返回 `RuntimeError`，在返回 `AppErr` 的上下文里写 `.map_err(runtime_error_of)?`。`RuntimeError` 是 `#[non_exhaustive]`，按变体 `match` 时要带通配臂。组件里 `RuntimeError` 直接 `?` 成 `LiveError`：组件错误原样返回，结局未知是 `Unconfirmed`，暂时状态是 `Unavailable`，其余是内部错误。
+`ctx.livecell()?` 句柄的方法已经用它；直接调 `LivecellRuntime` 的 `publish`、`broadcast`、`broadcast_all`、`realtime` 与 `notification_action` 返回 `RuntimeError`，在返回 `AppErr` 的上下文里写 `.map_err(runtime_error_of)?`。`RuntimeError` 是 `#[non_exhaustive]`，按变体 `match` 时要带通配臂。组件里 `RuntimeError` 直接 `?` 成 `LiveError`：组件错误原样返回，结局未知是 `Unconfirmed`，暂时状态是 `Unavailable`，其余是内部错误。
 
 ### 通知动作的转交
 

@@ -6,15 +6,15 @@ use std::sync::Arc;
 use std::time::Instant;
 
 impl LivecellRuntime {
-    /// 返回值是本进程内匹配 topic 并投递成功的 page 数。N>1 时跨节点扇出是
-    /// fire-and-forget，其它节点的投递数不计入，因此不能用它判断房间是否为空；
-    /// 存活的权威判据是 Resident。
-    pub async fn push(&self, topic: &str, effect: Effect) -> Result<usize, RuntimeError> {
+    /// 与 `ctx.livecell()?.broadcast(topic, effect)` 同名同址。返回本进程内投递成功的 page 数；
+    /// N>1 时跨节点扇出是 fire-and-forget，其它节点不计入，不能用它判断房间是否为空，存活的权威判据是 Resident。
+    pub async fn broadcast(&self, topic: &str, effect: Effect) -> Result<usize, RuntimeError> {
         reject_remount(&effect)?;
-        self.push_delivery(topic, EffectDelivery::new(effect)).await
+        self.deliver_to_topic(topic, EffectDelivery::new(effect))
+            .await
     }
 
-    async fn push_delivery(
+    async fn deliver_to_topic(
         &self,
         topic: &str,
         delivery: EffectDelivery,
@@ -58,20 +58,20 @@ impl LivecellRuntime {
             .relay_delivery(RelayTarget::Topic(topic.to_string()), &delivery);
         Ok(delivered)
     }
-    /// 返回值语义同 push：只统计本进程投递到的 page 数，不含其它节点。
+    /// 返回值语义同 `broadcast`：只统计本进程投递到的 page 数，不含其它节点。
     pub async fn realtime(
         &self,
         topic: &str,
         target: impl Into<String>,
         html: Html,
     ) -> Result<usize, RuntimeError> {
-        self.push_delivery(topic, EffectDelivery::morph(target, html))
+        self.deliver_to_topic(topic, EffectDelivery::morph(target, html))
             .await
     }
 
-    /// 返回值是本进程内收到该 effect 的 page 数；N>1 时其它节点各自本地投递，
-    /// 计数不回填，禁止用它推断全集群在线页面数。
-    pub fn broadcast(&self, effect: Effect) -> Result<usize, RuntimeError> {
+    /// 与 `ctx.livecell()?.broadcast_all(effect)` 同名同址：不按 topic 也不按用户筛选。
+    /// 返回本进程内收到该 effect 的 page 数；N>1 时其它节点各自本地投递、计数不回填，不能用它推断全集群在线页面数。
+    pub fn broadcast_all(&self, effect: Effect) -> Result<usize, RuntimeError> {
         reject_remount(&effect)?;
         let delivery = Arc::new(EffectDelivery::new(effect));
         let bytes = self.inner.delivery_bytes(&delivery)?;

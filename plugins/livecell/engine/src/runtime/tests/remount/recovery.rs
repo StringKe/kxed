@@ -138,7 +138,7 @@ async fn forged_remount_effects_never_reach_the_browser() {
     let runtime = form_runtime(Arc::new(Mutex::new(Vec::new())));
     assert_eq!(
         runtime
-            .push(
+            .broadcast(
                 "public:x",
                 Effect::Remount {
                     reason: RemountReason::Gone
@@ -148,7 +148,7 @@ async fn forged_remount_effects_never_reach_the_browser() {
         Err(RuntimeError::InvalidResponse("remount effect"))
     );
     assert_eq!(
-        runtime.broadcast(Effect::Remount {
+        runtime.broadcast_all(Effect::Remount {
             reason: RemountReason::Unavailable
         }),
         Err(RuntimeError::InvalidResponse("remount effect"))

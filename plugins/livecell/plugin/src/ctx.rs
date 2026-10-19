@@ -1,6 +1,6 @@
 use crate::{runtime_error_of, LivecellRuntime};
 use kxed_core::{AppCtx, AppErr, Uid};
-use kxed_livecell::{Effect, Language, LiveNotice, Locale, Viewer, WarnWindow};
+use kxed_livecell::{Effect, Language, LiveNotice, Locale, Viewer};
 use serde::Serialize;
 use std::sync::Arc;
 
@@ -31,17 +31,14 @@ pub struct Livecell(Arc<LivecellRuntime>);
 
 impl Livecell {
     /// 给一个登录用户的全部 Livecell 会话弹一条不落库的即时通知：`notify(identity.uid(), ("success", "Export ready"))`，富通知传 SDUI 的 `&Notification`。
-    /// 返回本进程写入的会话数。`to` 是裸连接 uid 时与 `ctx.push` 一样按无人在线返回 0，并写一条限频的 warn。
+    /// 返回本进程写入的会话数。登录用户的 uid 一定带 guard，`to` 是裸连接 uid 时是调用错误：与站内信 `ctx.notify` 同样返回 400 `notify_invalid_request`。
     pub async fn notify(
         &self,
         to: impl Into<Uid>,
         notice: impl Into<LiveNotice>,
     ) -> Result<usize, AppErr> {
         let Some(to) = recipient(&to.into()) else {
-            if let Some(suppressed) = bare_uid_warnings().admit() {
-                tracing::warn!(target: "kxed::livecell", suppressed, "livecell notify was given a uid without a guard; build it with Identity::uid() or Uid::of(&guard, subject)");
-            }
-            return Ok(0);
+            return Err(AppErr::bad_request(BARE_UID).with_code("notify_invalid_request"));
         };
         self.0
             .notify_viewer(&to, notice)
@@ -51,12 +48,15 @@ impl Livecell {
 
     /// 把一个 effect 推给订阅 `topic` 的全部 page，返回本进程投递到的 page 数；与 `ctx.broadcast(topic, event)` 同样按 topic 寻址。
     pub async fn broadcast(&self, topic: &str, effect: Effect) -> Result<usize, AppErr> {
-        self.0.push(topic, effect).await.map_err(runtime_error_of)
+        self.0
+            .broadcast(topic, effect)
+            .await
+            .map_err(runtime_error_of)
     }
 
     /// 把一个 effect 推给本集群此刻打开的全部 page，不按 topic 也不按用户筛选，例如全站公告。
     pub fn broadcast_all(&self, effect: Effect) -> Result<usize, AppErr> {
-        self.0.broadcast(effect).map_err(runtime_error_of)
+        self.0.broadcast_all(effect).map_err(runtime_error_of)
     }
 
     /// 给订阅 `topic` 的每个 page 发一条消息，page 在自己的页锁内执行 `LiveComponent::info` 再重渲染；返回本进程排队的 page 数。
@@ -78,11 +78,9 @@ impl Livecell {
     }
 }
 
-/// 句柄每次 `ctx.livecell()` 新建，窗口必须是进程级的才能合并批量任务里重复的误用。
-fn bare_uid_warnings() -> &'static WarnWindow {
-    static WARNINGS: std::sync::LazyLock<WarnWindow> = std::sync::LazyLock::new(Default::default);
-    &WARNINGS
-}
+/// 与 notify plugin 拒绝裸 uid 的文案逐字相同，两个 `notify` 对同一个错误输入给出同一个响应。
+const BARE_UID: &str =
+    "recipient uid has no guard; pass identity.uid() or Uid::of(&guard, subject)";
 
 fn recipient(uid: &Uid) -> Option<Viewer> {
     let (guard, subject) = uid.guard_and_subject()?;

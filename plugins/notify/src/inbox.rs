@@ -37,7 +37,7 @@ impl Notifications {
         }
     }
 
-    /// 收件人与发送时同样校验：`Recipient::of` 手写的用户种类读不到任何人的站内信。
+    /// 收件人与发送时同样校验：`Recipient::entity` 手写的用户种类读不到任何人的站内信。
     fn store(&self) -> Result<&Arc<NotifyStore>, NotifyError> {
         let store = self.store.as_ref().map_err(Clone::clone)?;
         self.of.validate()?;

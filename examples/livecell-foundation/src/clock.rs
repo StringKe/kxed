@@ -37,7 +37,7 @@ impl Plugin for ClockPlugin {
                     _ = interval.tick() => {}
                 }
                 tick += 1;
-                if let Err(error) = runtime.push("public:clock", clock(tick)).await {
+                if let Err(error) = runtime.broadcast("public:clock", clock(tick)).await {
                     tracing::warn!(%error, "livecell clock push failed");
                 }
             }

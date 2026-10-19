@@ -205,7 +205,7 @@ async fn pushed_effect_uses_the_current_page_revision() {
 
     assert_eq!(
         runtime
-            .broadcast(Effect::Event {
+            .broadcast_all(Effect::Event {
                 name: "server:push".to_string(),
                 payload: json!({}),
             })
@@ -258,7 +258,7 @@ async fn one_connected_page_does_not_keep_a_disconnected_sibling_alive() {
 
     assert_eq!(
         runtime
-            .push(
+            .broadcast(
                 "public:lease",
                 Effect::Event {
                     name: "lease:test".to_string(),

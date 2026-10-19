@@ -175,4 +175,5 @@ pub(super) const RENAMES: &[(&str, &str, &str)] = &[
     ("summarize_using", "summarize_with", "sdui-summarize-with"),
     ("DashboardWidget::widget", "DashboardWidget::build", "fly-dashboard-widget-data"),
     ("datetime_using", "DateColumn::datetime", "sdui-date-column-datetime"),
+    ("LivecellRuntime::push", "LivecellRuntime::broadcast(topic, effect)", "livecell-runtime-addressing"),
 ];

@@ -271,7 +271,7 @@ async fn explicit_drop_unsubscribes_while_disconnect_can_resume_until_ttl() {
     );
     assert_eq!(
         runtime
-            .push(
+            .broadcast(
                 "public:counters",
                 Effect::Event {
                     name: "counter:pushed".to_string(),

@@ -154,7 +154,7 @@ async fn main() -> kxed::Result<()> {
 
 This page has no authentication, so the guard of recipients and connections is a name the application picks itself, `user`, given in one place by `guard()`. An application with [authentication](13-auth.md) does not write this function: a handler takes the recipient as the signed-in identity's uid (`identity.uid()`), and a Task, Cron or command that only has an account id writes `Uid::of(&ctx.default_guard()?, id)`, which reads `auth.default_guard` (`user` by default); when the application changes its default guard, inbox entries and connection uids follow together.
 
-The same uid value goes directly to `ctx.notify`, `ctx.push` and, for Livecell pages, `ctx.livecell()?.notify`; `Recipient::user_of(&guard, id)` takes its arguments in the same order as `Uid::of` and gives the same recipient. Recipients other than users (teams, stores) need no guard; write `Recipient::of(kind, id)`, see [channels and transactions](#channels-and-transactions) below.
+The same uid value goes directly to `ctx.notify`, `ctx.push` and, for Livecell pages, `ctx.livecell()?.notify`; `Recipient::user_of(&guard, id)` takes its arguments in the same order as `Uid::of` and gives the same recipient. Recipients other than users (teams, stores) need no guard; write `Recipient::entity(kind, id)`, see [channels and transactions](#channels-and-transactions) below.
 
 ## Verification
 
@@ -277,7 +277,7 @@ Then run `cargo test`. Online push goes through the relay, and with no connectio
 
 `via` decides which channels a notification takes. `database()` is the inbox: it is written in the same transaction as the business write in `pay`, so a rollback leaves neither an inbox entry nor a push. `push()` is online push: the notification goes into an outbox first, and after commit a background relay pushes it to every connection the recipient has at that moment; offline recipients get no replay. Pick both channels for notifications the user must see.
 
-Without `.within`, `ctx.notify(..).await?` opens and commits its own transaction. `Recipient::of("team", id)` names a recipient other than a user; it can only receive inbox entries, and choosing `push` returns 400. User recipients come only from a uid that carries a guard (pass the `Uid` directly, or use `Recipient::user` or `user_of`); hand-writing the user kind as in `Recipient::of("user", id)` and a bare uid without a guard both return 400.
+Without `.within`, `ctx.notify(..).await?` opens and commits its own transaction. `Recipient::entity("team", id)` names a recipient other than a user; it can only receive inbox entries, and choosing `push` returns 400. User recipients come only from a uid that carries a guard (pass the `Uid` directly, or use `Recipient::user` or `user_of`); hand-writing the user kind as in `Recipient::entity("user", id)` and a bare uid without a guard both return 400 with code `notify_invalid_request`; the same bare uid passed to `ctx.livecell()?.notify` for Livecell pages ends the same way.
 
 ## Read the inbox
 

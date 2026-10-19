@@ -2,7 +2,7 @@
 
 use crate::support::{outbox_rows, serving, sqlite, until_async, user, FakePush, Paid, Reply};
 use kxed_core::plugin::AppState;
-use kxed_core::{AppCtx, AppErr, Reject};
+use kxed_core::{AppCtx, AppErr, Reject, Uid};
 use kxed_plugin_notify::{
     AppCtxNotify, Channels, Notification, NotifyError, NotifyStore, Recipient, MAX_BODY_BYTES,
 };
@@ -146,7 +146,7 @@ async fn the_channels_returned_by_via_decide_what_is_written() {
     assert_eq!(bodies(&ctx, &to).await, [json!({ "invoice": 2 })]);
 
     // 团队没有连接：站内信可以，推送在发送时就被拒绝。
-    let team = Recipient::of("team", "9");
+    let team = Recipient::entity("team", "9");
     ctx.notify(&team, Paid::database(4)).await.unwrap();
     assert_eq!(bodies(&ctx, &team).await, [json!({ "invoice": 4 })]);
     let error = ctx.notify(&team, Paid::both(5)).await.unwrap_err();
@@ -195,7 +195,7 @@ async fn invalid_notifications_are_rejected_before_anything_is_stored() {
     let unnamed = ctx.notify(&to, Unnamed).await.unwrap_err();
     assert!(unnamed.to_string().contains("name"), "{unnamed}");
     let nobody = ctx
-        .notify(Recipient::of("team", ""), Paid::database(1))
+        .notify(Recipient::entity("team", ""), Paid::database(1))
         .await;
     assert!(matches!(nobody, Err(NotifyError::InvalidRequest(_))));
     assert!(bodies(&ctx, &to).await.is_empty());
@@ -205,6 +205,32 @@ async fn invalid_notifications_are_rejected_before_anything_is_stored() {
         (response.status().as_u16(), response.code()),
         (400, Some("notify_invalid_request"))
     );
+    running.shutdown().await.unwrap();
+}
+
+/// 与 `ctx.livecell()?.notify` 收到同一个裸 uid 时的响应相同：400、同一个 code、同一句文案，两个 `notify` 都不静默丢弃。
+#[tokio::test]
+async fn a_bare_uid_is_rejected_like_the_livecell_notify() {
+    let db = sqlite();
+    let push = FakePush::new();
+    let mut running = serving(&db.url, &push).boot().await.unwrap();
+    let ctx = running.app().clone();
+
+    let error = ctx
+        .notify(Uid::from("42"), Paid::both(1))
+        .await
+        .unwrap_err();
+    assert!(matches!(error, NotifyError::InvalidRequest(_)), "{error}");
+    let response = AppErr::from(error);
+    assert_eq!(
+        (response.status().as_u16(), response.code()),
+        (400, Some("notify_invalid_request"))
+    );
+    assert_eq!(
+        response.to_string(),
+        "recipient uid has no guard; pass identity.uid() or Uid::of(&guard, subject)"
+    );
+    assert!(push.seen().is_empty());
     running.shutdown().await.unwrap();
 }
 

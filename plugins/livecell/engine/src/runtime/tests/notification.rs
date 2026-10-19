@@ -240,7 +240,7 @@ async fn synchronous_notify_and_broadcast_skip_an_expired_page() {
 
     assert_eq!(
         runtime
-            .broadcast(Effect::Event {
+            .broadcast_all(Effect::Event {
                 name: "expired:broadcast".to_string(),
                 payload: json!({}),
             })

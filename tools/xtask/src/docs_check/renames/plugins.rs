@@ -86,4 +86,5 @@ pub(super) const RENAMES: &[(&str, &str, &str)] = &[
     ("livecell.i18n", "i18n.default_locale and i18n.supported", "request-language"),
     ("KXED__LIVECELL__I18N__SUPPORTED", "KXED__I18N__SUPPORTED", "request-language"),
     ("KXED__LIVECELL__I18N__DEFAULT_LOCALE", "KXED__I18N__DEFAULT_LOCALE", "request-language"),
+    ("Recipient::of", "Recipient::entity(kind, id)", "notify-recipient-entity"),
 ];

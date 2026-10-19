@@ -155,7 +155,7 @@ async fn logout_and_credential_revocation_stop_websocket_handlers_and_pushes() {
         .unwrap();
     closed_as_unauthorized(&mut command_socket).await;
     runtime
-        .push(
+        .broadcast(
             "public:account-test",
             Effect::Morph {
                 target: "private".into(),

@@ -286,7 +286,13 @@ async fn get_query_post_and_websocket_share_the_livecell_runtime() {
     assert_eq!(reconnected["revision"], 3);
 
     let extension = Effect::custom("plugin:counter", json!({"value": 9})).unwrap();
-    assert_eq!(livecell.push("public:counter", extension).await.unwrap(), 1);
+    assert_eq!(
+        livecell
+            .broadcast("public:counter", extension)
+            .await
+            .unwrap(),
+        1
+    );
     let pushed = resumed.next().await.unwrap().unwrap();
     let pushed: Value = serde_json::from_str(pushed.to_text().unwrap()).unwrap();
     assert_eq!(pushed["event_id"], Value::Null);
@@ -301,7 +307,7 @@ async fn get_query_post_and_websocket_share_the_livecell_runtime() {
     assert_eq!(dropped["event_id"], "drop-1");
     assert_eq!(
         livecell
-            .push(
+            .broadcast(
                 "public:counter",
                 Effect::Event {
                     name: "counter:late".to_string(),

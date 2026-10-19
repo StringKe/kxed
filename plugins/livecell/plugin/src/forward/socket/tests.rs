@@ -167,7 +167,7 @@ async fn a_push_the_mesh_rejects_is_counted_as_dropped() {
         name: "ping".to_string(),
         payload: serde_json::json!({}),
     };
-    runtime.push("room", effect).await.unwrap();
+    runtime.broadcast("room", effect).await.unwrap();
     let series = "kxed_livecell_push_drop_total{reason=\"tell\"}";
     let deadline = tokio::time::Instant::now() + kxed_core::testing::EVENT_LIMIT;
     while sample(&metrics.render(), series) != Some(1) {

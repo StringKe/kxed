@@ -33,7 +33,7 @@ async fn topic_push_targets_open_subscribers_and_drop_unsubscribes() {
     };
     assert_eq!(
         runtime
-            .push("public:counters", pushed.clone())
+            .broadcast("public:counters", pushed.clone())
             .await
             .unwrap(),
         1
@@ -45,7 +45,10 @@ async fn topic_push_targets_open_subscribers_and_drop_unsubscribes() {
         .unwrap()
         .applies_to(&mounted.page));
     runtime.drop_page(&mounted.page).await.unwrap();
-    assert_eq!(runtime.push("public:counters", pushed).await.unwrap(), 0);
+    assert_eq!(
+        runtime.broadcast("public:counters", pushed).await.unwrap(),
+        0
+    );
 }
 
 #[tokio::test]
@@ -100,7 +103,7 @@ async fn server_notify_realtime_and_broadcast_reach_all_matching_pages() {
     }
     assert_eq!(
         runtime
-            .broadcast(Effect::Event {
+            .broadcast_all(Effect::Event {
                 name: "system:refresh".to_string(),
                 payload: json!({})
             })
@@ -114,7 +117,7 @@ async fn server_notify_realtime_and_broadcast_reach_all_matching_pages() {
     }
 }
 
-/// 在自身 event handler 里向自己订阅的 topic 广播：push 不能等待 handler 正持有的页锁。
+/// 在自身 event handler 里向自己订阅的 topic 广播：`broadcast` 不能等待 handler 正持有的页锁。
 struct Broadcaster(Arc<std::sync::OnceLock<LivecellRuntime>>);
 
 impl LiveComponent for Broadcaster {
@@ -130,7 +133,7 @@ impl LiveComponent for Broadcaster {
             payload: json!({}),
         };
         let delivered = runtime
-            .push("public:room", effect)
+            .broadcast("public:room", effect)
             .await
             .map_err(crate::LiveError::internal)?;
         ctx.return_value(delivered);
@@ -185,7 +188,7 @@ async fn topic_push_reaches_a_busy_page_without_waiting_for_its_lock() {
         .clone();
     let _busy = page.lock().await;
     let delivered = runtime
-        .push(
+        .broadcast(
             "public:counters",
             Effect::Event {
                 name: "counter:pushed".to_string(),

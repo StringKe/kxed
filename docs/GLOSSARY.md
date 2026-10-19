@@ -400,6 +400,6 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 | `ctx.livecell()?.broadcast(topic, effect)` | 订阅这个 topic 的全部 Livecell 页面 | 不保留 | 页面上的群发更新，与上面的 `ctx.broadcast` 同样按 topic 寻址 |
 | `ctx.livecell()?.broadcast_all(effect)` | 本集群此刻打开的全部 Livecell 页面，不按 topic 也不按用户筛选 | 不保留 | 全站公告这类面向所有页面的提示 |
 
-按用户寻址的写法都收登录用户的 `Uid`（`identity.uid()` 或 `Uid::of(&guard, subject)`），同一个值直接交给 `ctx.push`、`ctx.notify` 与 `ctx.livecell()?.notify`；`Recipient::user_of(&guard, subject)` 与 `Uid::of` 参数顺序相同，得到同一个收件人。句柄不解引用到 `LivecellRuntime`，runtime 自己的 `push(topic, effect)` 与 `broadcast(effect)` 只给组件与 plugin 用。
+按用户寻址的写法都收登录用户的 `Uid`（`identity.uid()` 或 `Uid::of(&guard, subject)`），同一个值直接交给 `ctx.push`、`ctx.notify` 与 `ctx.livecell()?.notify`；`Recipient::user_of(&guard, subject)` 与 `Uid::of` 参数顺序相同，得到同一个收件人。组件与 plugin 直接取 `LivecellRuntime` 时，同名的 `broadcast` 与 `broadcast_all` 寻址与句柄相同，错误是 `RuntimeError`。
 
 push 与 broadcast 的合同见 [SPEC 第 8 节](SPEC.md#8-presencepush-和-broadcast)，notify 见 [通知教程](guide/17-notifications.md)，Livecell 句柄的投递见 [LIVECELL 的在 handler 与 Task 里投递](LIVECELL.md#在-handler-与-task-里投递)。

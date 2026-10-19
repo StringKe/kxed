@@ -32,7 +32,7 @@ pub trait Notification: Send + Sync {
 }
 
 /// 通知的收件人：一种实体加它的 id。站内信的读取、计数与已读都以它为条件。登录用户由它的 `Uid` 转来
-/// （`identity.uid()` 或 `Uid::of(&guard, subject)`），与 Livecell 会话通知收同一个值；`of` 收到用户种类、
+/// （`identity.uid()` 或 `Uid::of(&guard, subject)`），与 Livecell 会话通知收同一个值；`entity` 收到用户种类、
 /// 或转来的是裸连接 uid 时，在使用处返回 `InvalidRequest`。
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Recipient {
@@ -41,7 +41,7 @@ pub struct Recipient {
     defect: Option<Defect>,
 }
 
-/// 构造时就能判定、但要到发送或读站内信时才报错的写法，`From` 与 `of` 因此不必返回 `Result`。
+/// 构造时就能判定、但要到发送或读站内信时才报错的写法，`From` 与 `entity` 因此不必返回 `Result`。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 enum Defect {
     ReservedKind,
@@ -60,7 +60,8 @@ impl Recipient {
     }
 
     /// 用户之外的实体（团队、门店）。它们没有在线连接，只能收站内信；种类不能是用户的 `identity` 或 `user`。
-    pub fn of(kind: impl Into<String>, id: impl Into<String>) -> Self {
+    /// 不叫 `of`：`Uid::of(guard, subject)` 指登录用户，同形的名字会让人以为这里也能指定用户。
+    pub fn entity(kind: impl Into<String>, id: impl Into<String>) -> Self {
         let kind = kind.into();
         let reserved = kind == IDENTITY || kind == LEGACY_USER;
         Self {
@@ -253,14 +254,14 @@ mod tests {
         let identity = Identity::new(guard("staff"), "42", "bearer").unwrap();
         assert_eq!(Recipient::user(&identity).id(), "staff:42");
         assert_ne!(Recipient::user(&identity), user);
-        let team = Recipient::of("team", "7");
+        let team = Recipient::entity("team", "7");
         assert_eq!(
             (team.kind(), team.id(), team.is_user()),
             ("team", "7", false)
         );
-        assert!(Recipient::of("Team", "7").validate().is_err());
-        assert!(Recipient::of("", "7").validate().is_err());
-        assert!(Recipient::of("team", "").validate().is_err());
+        assert!(Recipient::entity("Team", "7").validate().is_err());
+        assert!(Recipient::entity("", "7").validate().is_err());
+        assert!(Recipient::entity("team", "").validate().is_err());
 
         assert!(validate_name("invoice_paid").is_ok());
         assert!(validate_name("").is_err());
@@ -268,11 +269,11 @@ mod tests {
         assert!(validate_name(&"n".repeat(129)).is_err());
     }
 
-    /// 用户种类只能由带 guard 的 uid 转来：`of` 手写 `user` 或 `identity` 会绕过 guard，使用处拒绝。
+    /// 用户种类只能由带 guard 的 uid 转来：`entity` 手写 `user` 或 `identity` 会绕过 guard，使用处拒绝。
     #[test]
-    fn of_cannot_build_a_user_recipient() {
+    fn an_entity_cannot_be_a_user_recipient() {
         for kind in ["user", "identity"] {
-            let forged = Recipient::of(kind, "user:42");
+            let forged = Recipient::entity(kind, "user:42");
             assert!(!forged.is_user(), "{kind}");
             let error = forged.validate().unwrap_err().to_string();
             assert!(error.contains("Uid::of(&guard, subject)"), "{error}");

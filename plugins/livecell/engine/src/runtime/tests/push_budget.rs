@@ -133,7 +133,10 @@ async fn one_push_shares_a_single_delivery_across_sessions() {
         name: "counter:pushed".to_string(),
         payload: json!({}),
     };
-    assert_eq!(runtime.push("public:counters", pushed).await.unwrap(), 2);
+    assert_eq!(
+        runtime.broadcast("public:counters", pushed).await.unwrap(),
+        2
+    );
     let first = connections[0].receiver.recv().await.unwrap();
     let second = connections[1].receiver.recv().await.unwrap();
     assert!(Arc::ptr_eq(

@@ -291,11 +291,11 @@ async fn realtime_paths_and_mount_assets_fail_closed() {
         payload: json!({}),
     };
     assert!(matches!(
-        runtime.broadcast(invalid.clone()),
+        runtime.broadcast_all(invalid.clone()),
         Err(RuntimeError::InvalidResponse(_))
     ));
     assert!(matches!(
-        runtime.push("public:test", invalid).await,
+        runtime.broadcast("public:test", invalid).await,
         Err(RuntimeError::InvalidResponse(_))
     ));
     runtime.page("/unsafe", || UnsafeAsset).unwrap();

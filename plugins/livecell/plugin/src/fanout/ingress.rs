@@ -130,9 +130,9 @@ pub(super) async fn deliver_relayed(
                     let html = Html::dangerously_from_raw(html).with_assets(&assets);
                     runtime.realtime(&topic, selector, html).await
                 }
-                effect => runtime.push(&topic, effect).await,
+                effect => runtime.broadcast(&topic, effect).await,
             },
-            LcRelayTarget::All => runtime.broadcast(effect),
+            LcRelayTarget::All => runtime.broadcast_all(effect),
         }
     });
     match delivery.await {
@@ -155,8 +155,8 @@ async fn notify_lagged(runtime: &kxed_livecell::LivecellRuntime, target: &LcRela
     };
     let delivered = RELAY_INGRESS.scope((), async move {
         match target {
-            LcRelayTarget::Topic(topic) => runtime.push(topic, effect).await.map(|_| ()),
-            LcRelayTarget::All => runtime.broadcast(effect).map(|_| ()),
+            LcRelayTarget::Topic(topic) => runtime.broadcast(topic, effect).await.map(|_| ()),
+            LcRelayTarget::All => runtime.broadcast_all(effect).map(|_| ()),
         }
     });
     let _ = delivered.await;

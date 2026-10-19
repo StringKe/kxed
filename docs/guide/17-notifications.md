@@ -154,7 +154,7 @@ async fn main() -> kxed::Result<()> {
 
 本篇不接认证，所以收件人与连接的 guard 是应用自己起的名字 `user`，由 `guard()` 一处给出。接入[认证](13-auth.md)的应用不写这个函数：handler 里收件人是登录身份的 uid（`identity.uid()`），Task、Cron 与命令里只有账户 id 时写 `Uid::of(&ctx.default_guard()?, id)`，它读 `auth.default_guard`（缺省 `user`），应用改了缺省 guard 时站内信与连接的 uid 一起跟着变。
 
-同一个 uid 值直接交给 `ctx.notify`、`ctx.push` 与 Livecell 页面的 `ctx.livecell()?.notify`；`Recipient::user_of(&guard, id)` 与 `Uid::of` 参数顺序相同，得到同一个收件人。用户之外的收件人（团队、门店）不需要 guard，写 `Recipient::of(kind, id)`，见下文的[通道与事务](#通道与事务)。
+同一个 uid 值直接交给 `ctx.notify`、`ctx.push` 与 Livecell 页面的 `ctx.livecell()?.notify`；`Recipient::user_of(&guard, id)` 与 `Uid::of` 参数顺序相同，得到同一个收件人。用户之外的收件人（团队、门店）不需要 guard，写 `Recipient::entity(kind, id)`，见下文的[通道与事务](#通道与事务)。
 
 ## 验证
 
@@ -277,7 +277,7 @@ async fn main() -> kxed::Result<()> {
 
 `via` 决定一条通知走哪些通道。`database()` 是站内信：它与 `pay` 里的业务写入在同一个事务里落库，事务回滚时既没有站内信也不会推送。`push()` 是在线推送：通知先写进 outbox，提交后由后台 relay 推给收件人此刻在线的全部连接，离线不补发。需要用户一定看到的通知两个通道都选。
 
-不带 `.within` 时 `ctx.notify(..).await?` 自己开事务并提交。`Recipient::of("team", id)` 表示用户之外的收件人，它只能收站内信，选 `push` 时返回 400。用户收件人只能由带 guard 的 uid 得到（直接传 `Uid`，或 `Recipient::user`、`user_of`），`Recipient::of("user", id)` 这种手写用户种类的写法与不带 guard 的裸 uid 都返回 400。
+不带 `.within` 时 `ctx.notify(..).await?` 自己开事务并提交。`Recipient::entity("team", id)` 表示用户之外的收件人，它只能收站内信，选 `push` 时返回 400。用户收件人只能由带 guard 的 uid 得到（直接传 `Uid`，或 `Recipient::user`、`user_of`），`Recipient::entity("user", id)` 这种手写用户种类的写法与不带 guard 的裸 uid 都返回 400、code `notify_invalid_request`；同一个裸 uid 交给 Livecell 页面的 `ctx.livecell()?.notify` 也是这个结局。
 
 ## 读站内信
 
