@@ -33,6 +33,7 @@
 
 | 日期 | 代码身份 | 覆盖范围 |
 | --- | --- | --- |
+| [2026-10-20 本机 28584338 verify-all](2026-10-20-28584338-verify-all-readme-consumer.md) | `28584338` | verify-all 局部运行（只含 readme-consumer，其余阶段 SKIP，不是完整 verify-all）：PASS 1，FAIL 0，UNKNOWN 0，SKIP 8 |
 | [2026-10-19 本机 753c6cb9 verify-all](2026-10-19-753c6cb9-verify-all-readme-consumer.md) | `753c6cb9` | verify-all 局部运行（只含 readme-consumer，其余阶段 SKIP，不是完整 verify-all）：PASS 1，FAIL 0，UNKNOWN 0，SKIP 8 |
 | [2026-10-19 本机 ae88f4a2 verify-all](2026-10-19-ae88f4a2-verify-all-readme-consumer.md) | `ae88f4a2` | verify-all 局部运行（只含 readme-consumer，其余阶段 SKIP，不是完整 verify-all）：PASS 1，FAIL 0，UNKNOWN 0，SKIP 8 |
 | [2026-10-19 本机 42657a83 verify-all](2026-10-19-42657a83-verify-all-readme-consumer.md) | `42657a83` | verify-all 局部运行（只含 readme-consumer，其余阶段 SKIP，不是完整 verify-all）：PASS 1，FAIL 0，UNKNOWN 0，SKIP 8 |
@@ -79,7 +80,7 @@
 
 | 日期 | 代码身份 | 覆盖范围 |
 | --- | --- | --- |
-| [2026-10-20 本机命名统一第 w 批 c257bae2 合入后完整 gate、release 定向步骤、真实库轮次与界面走查](2026-10-20-c257bae2-naming-w.md) | 代码身份 `c257bae2`，工作区干净；含 W4、W1、W3、W2 四组 | gate 全部步骤、release 四步、`--affected` 选出的 7 个真实库轮次与 mysql、tidb 的 fly、valkey 的 cache、集群场景、fuzz 与 ego lite 走查 PASS（含首跑 FAIL -> PASS 的 browser-regression 与走查修复）；readme-consumer 推送后补跑，db-outage、其余后端轮次、release 其余步骤、verify-all、reliability UNKNOWN |
+| [2026-10-20 本机命名统一第 w 批 c257bae2 合入后完整 gate、release 定向步骤、真实库轮次与界面走查](2026-10-20-c257bae2-naming-w.md) | 代码身份 `c257bae2`，工作区干净；含 W4、W1、W3、W2 四组 | gate 全部步骤、release 四步、`--affected` 选出的 7 个真实库轮次与 mysql、tidb 的 fly、valkey 的 cache、集群场景、fuzz 与 ego lite 走查 PASS（含首跑 FAIL -> PASS 的 browser-regression 与走查修复）；readme-consumer 推送后在 `28584338` 上 PASS；db-outage、其余后端轮次、release 其余步骤、verify-all、reliability UNKNOWN |
 | [2026-10-19 本机命名统一第 v 批 074f8a4e 合入后完整 gate、release 定向步骤、真实库轮次与界面走查](2026-10-19-074f8a4e-naming-v.md) | 代码身份 `074f8a4e`，工作区干净；含 V4、V3、V2、V1 四组与一个用例修复提交 | gate 全部步骤、release 四步、25 个真实库轮次、集群场景、fuzz 与 ego lite 走查 PASS（含首跑 FAIL -> PASS 的 browser-regression 与走查修复）；readme-consumer 推送后 PASS；db-outage、其余后端轮次、release 其余步骤、verify-all、reliability UNKNOWN |
 | [2026-10-19 本机命名统一第 u 批 49a56476 合入后完整 gate、release 定向步骤、真实库轮次与界面走查](2026-10-19-49a56476-naming-u.md) | 代码身份 `49a56476`，工作区干净；含 U4、U5、U1、U2、U3 五组 | gate 全部步骤、release 四步、25 个真实库轮次、集群场景、fuzz 与 ego lite 走查 PASS（含首跑 FAIL -> PASS 的 test、browser-check 与 browser-regression）；readme-consumer 推送后 PASS；db-outage、其余后端轮次、release 其余步骤、verify-all、reliability UNKNOWN |
 | [2026-10-19 本机命名统一第 t 批 086c7b44 合入后完整 gate、release 定向步骤、真实库轮次与界面走查](2026-10-19-086c7b44-naming-t.md) | 代码身份 `086c7b44`，工作区干净；含 T1、T5、T4、T3、T2 五组 | gate 全部步骤、release 五步、25 个真实库轮次、集群场景、fuzz 与 ego lite 走查 PASS（含首跑 FAIL -> PASS 的 browser-regression）；readme-consumer 推送后 PASS；db-outage、kind 冒烟、其余后端轮次、release 其余步骤、verify-all、reliability UNKNOWN |
