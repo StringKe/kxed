@@ -59,7 +59,7 @@ impl From<TotpError> for kxed_core::AppErr {
                 .with_code(error.code())
                 .with_failure(&error),
             TotpError::Unavailable => {
-                kxed_core::app_err_of(&error, kxed_core::StatusCode::SERVICE_UNAVAILABLE)
+                kxed_core::call_failure_error_of(&error, kxed_core::StatusCode::SERVICE_UNAVAILABLE)
             }
         }
     }

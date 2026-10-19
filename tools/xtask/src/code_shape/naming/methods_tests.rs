@@ -129,3 +129,34 @@ fn of_functions_that_take_a_record_id_first_fail() {
         ]
     );
 }
+
+#[test]
+fn error_mappings_named_by_the_side_other_than_app_err_pass() {
+    let source = [
+        "pub fn redis_error_of(error: Error) -> AppErr {",
+        "pub fn call_failure_error_of(failure: &dyn CallFailure, otherwise: StatusCode) -> AppErr {",
+        "pub fn live_error_of(error: impl Into<AppErr>) -> LiveError {",
+        "pub(crate) fn account_error_of(",
+        "    error: AccountError,",
+        ") -> AppErr {",
+    ];
+    assert_eq!(check(&source), Vec::<String>::new());
+}
+
+#[test]
+fn error_mappings_with_from_or_without_app_err_fail() {
+    let source = [
+        "pub fn live_error_from(error: impl Into<AppErr>) -> LiveError {",
+        "pub fn app_err_of(failure: &dyn CallFailure, otherwise: StatusCode) -> AppErr {",
+        "pub fn login_error_of(error: AccountError) -> LoginError {",
+    ];
+    let mapping = "is an error mapping whose `x` is not the side other than `AppErr`; name the source error when mapping into `AppErr` and the target error when mapping out of it";
+    assert_eq!(
+        check(&source),
+        [
+            "plugins/x/src/lib.rs:1: `live_error_from` maps an error with `_from`; an error mapping is `x_error_of(err)` with `x` naming the side that is not `AppErr`".to_owned(),
+            format!("plugins/x/src/lib.rs:2: `app_err_of` {mapping}"),
+            format!("plugins/x/src/lib.rs:3: `login_error_of` {mapping}"),
+        ]
+    );
+}

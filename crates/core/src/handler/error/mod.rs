@@ -323,6 +323,6 @@ impl From<Reject> for AppErr {
                 StatusCode::INTERNAL_SERVER_ERROR
             }
         };
-        super::app_err_of(&value, permanent)
+        super::call_failure_error_of(&value, permanent)
     }
 }

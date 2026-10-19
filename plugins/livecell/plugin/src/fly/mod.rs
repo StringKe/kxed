@@ -7,7 +7,6 @@ mod config;
 mod database;
 mod grants;
 pub(crate) mod http;
-mod login_error;
 mod proxy_notice;
 mod public_paths;
 mod record_access;
@@ -26,12 +25,11 @@ pub use call_failure::resource_error_of;
 pub use config::FlyAccountConfig;
 #[cfg(feature = "fly-seaorm")]
 pub use database::FlyDatabaseAccountPlugin;
-pub use login_error::login_error_of;
 #[cfg(feature = "fly-seaorm")]
 pub use seaorm::FlyPanels;
 pub use session::FlyAccounts;
 #[cfg(feature = "fly-seaorm")]
-pub use two_factor::FlyTwoFactor;
+pub use two_factor::{FlyLoginStep, FlyTwoFactor};
 
 use kxed_core::command::RouteInfo;
 use kxed_core::plugin::{

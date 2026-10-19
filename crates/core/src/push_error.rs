@@ -38,7 +38,9 @@ impl From<PushError> for AppErr {
     fn from(value: PushError) -> Self {
         match value {
             PushError::Rejected(reject) => AppErr::from(reject),
-            PushError::Unconfirmed => crate::app_err_of(&value, StatusCode::GATEWAY_TIMEOUT),
+            PushError::Unconfirmed => {
+                crate::call_failure_error_of(&value, StatusCode::GATEWAY_TIMEOUT)
+            }
         }
     }
 }

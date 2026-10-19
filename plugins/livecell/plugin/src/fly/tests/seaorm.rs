@@ -2,18 +2,19 @@
 //! start 用 `SeaOrmPlugin` 的连接自建账户 service 再交给 `with_panels`，回调失败时启动回滚；成员角色缺省就是账户 guard 的 `Grants`。
 
 use super::support::Browser;
-use crate::{AppCtxLivecell, FlyAccountPlugin, FlyAccounts, FlyDatabaseAccountPlugin};
+use crate::{
+    AppCtxLivecell, FlyAccountPlugin, FlyAccounts, FlyDatabaseAccountPlugin, FlyLoginStep,
+};
 use axum::http::StatusCode;
 use kxed_core::access::{GuardAccess, GuardAccessRegistry};
 use kxed_core::plugin::{Plugin, PluginId, ProcessLocalProbe};
 use kxed_core::testing::PluginHarness;
 use kxed_core::{ConfigLoader, ExposeSecret, GuardName, Identity};
 use kxed_livecell::Viewer;
-use kxed_livecell_fly::account::{AccountLogin, AccountPrincipal, AccountService, NewAccount};
+use kxed_livecell_fly::account::NewAccount;
 use kxed_livecell_fly::seaorm::SeaOrmAccountService;
 use kxed_plugin_auth::{
-    AppCtxAuth, AuthError, AuthPrincipal, LoginOptions, TotpSecret, TwoFactorAccounts,
-    TOTP_STEP_SECONDS,
+    AppCtxAuth, AuthError, LoginOptions, TotpSecret, TwoFactorAccounts, TOTP_STEP_SECONDS,
 };
 use kxed_plugin_seaorm::sea_orm_migration::{MigrationTrait, MigratorTrait};
 use kxed_plugin_seaorm::{MigrationLock, SeaOrmPlugin};
@@ -147,8 +148,8 @@ async fn start_builds_the_service_and_member_roles_become_grants() {
     running.shutdown().await.unwrap();
 }
 
-/// JSON 登录从 `service().login` 起：没启用 TOTP 的账户直接签发，启用了的经 challenge 与 `FlyTwoFactor` 验码；
-/// 租户经 `with_tenant` 进 token，签发时按成员资格核对，角色随之可用；账户停用后签过的 challenge 作废。
+/// JSON 登录经 `FlyTwoFactor::login`：没启用 TOTP 的账户直接签发，启用了的拿到 challenge、经 `verify` 验码；
+/// 租户随 principal 进 token，签发时按成员资格核对，角色随之可用；账户停用后签过的 challenge 作废。
 #[tokio::test]
 async fn json_login_runs_from_the_password_step_through_both_branches() {
     let handed: Arc<Mutex<Option<Arc<FlyAccounts>>>> = Arc::default();
@@ -181,28 +182,30 @@ async fn json_login_runs_from_the_password_step_through_both_branches() {
     let secret = TotpSecret::from_bytes(b"kxed-fly-json-second").unwrap();
     admin.import_totp(ids[1], secret.as_bytes()).await.unwrap();
 
-    let factors = running.app().fly_two_factor().unwrap();
+    let app = running.app();
+    let factors = app.fly_two_factor().unwrap();
     let guard = factors.guard().as_str();
-    assert_eq!(guard, running.app().default_guard().unwrap().as_str());
-    let sessions = factors.auth_sessions(running.app()).unwrap();
+    assert_eq!(guard, app.default_guard().unwrap().as_str());
+    let sessions = factors.auth_sessions(app).unwrap();
     assert!(Arc::ptr_eq(
         &sessions,
-        &running.app().auth_sessions_of(guard).unwrap()
+        &app.auth_sessions_of(guard).unwrap()
     ));
-    let login = factors.two_factor_login(running.app()).unwrap();
-    let service = factors.service();
-    let signed = |account: AccountPrincipal, tenant: &str| {
-        AuthPrincipal::new(account.subject)
-            .with_security_stamp(account.security_stamp)
-            .with_tenant(tenant)
-    };
 
-    let AccountLogin::Authenticated(erin) = service.login("erin", PASSWORD, None).await.unwrap()
-    else {
+    let refused = factors
+        .login(app, "erin", "not-the-password", Some("acme"))
+        .await
+        .expect_err("a wrong password is refused");
+    assert_eq!(refused.status(), StatusCode::UNAUTHORIZED);
+    assert_eq!(refused.code(), Some("invalid_credentials"));
+
+    let step = factors.login(app, "erin", PASSWORD, Some("acme")).await;
+    let Ok(FlyLoginStep::Authenticated(erin)) = step else {
         panic!("an account without TOTP signs in at the password step");
     };
+    assert_eq!(erin.tenant.as_deref(), Some("acme"));
     let outsider = sessions
-        .issue_token(signed(erin.clone(), "globex"), LoginOptions::default())
+        .issue_token(erin.clone().with_tenant("globex"), LoginOptions::default())
         .await
         .err();
     assert!(
@@ -210,25 +213,19 @@ async fn json_login_runs_from_the_password_step_through_both_branches() {
         "{outsider:?}"
     );
     sessions
-        .issue_token(signed(erin, "acme"), LoginOptions::default())
+        .issue_token(erin, LoginOptions::default())
         .await
         .unwrap();
 
-    let AccountLogin::Challenge(pending) = service.login("dave", PASSWORD, None).await.unwrap()
-    else {
+    let step = factors.login(app, "dave", PASSWORD, Some("acme")).await;
+    let Ok(FlyLoginStep::Challenge(challenge)) = step else {
         panic!("an account with TOTP gets a challenge");
     };
-    let challenge = login.challenge(&signed(pending, "acme")).unwrap();
-    let named = running.app().two_factor_login_of(guard).unwrap();
+    let named = app.two_factor_login_of(guard).unwrap();
     assert!(named.open(&challenge).is_ok(), "signed under the guard");
     let now = kxed_core::clock::now().duration_since(UNIX_EPOCH).unwrap();
     let code = secret.code(now.as_secs() as i64 / TOTP_STEP_SECONDS);
-    let verified = login
-        .open(&challenge)
-        .unwrap()
-        .verify(&*factors, &code)
-        .await
-        .unwrap();
+    let verified = factors.verify(app, &challenge, &code).await.unwrap();
     assert_eq!(
         factors.security_stamp(&verified.subject).await.unwrap(),
         verified.security_stamp
@@ -244,21 +241,11 @@ async fn json_login_runs_from_the_password_step_through_both_branches() {
     assert_eq!(identity.tenant(), Some("acme"));
     let registry = running.require_state::<GuardAccessRegistry>().unwrap();
     assert!(registry.grants(&identity).await.unwrap().has_role("admin"));
-    let replay = login
-        .open(&challenge)
-        .unwrap()
-        .verify(&*factors, &code)
-        .await
-        .unwrap_err();
+    let replay = factors.verify(app, &challenge, &code).await.unwrap_err();
     assert_eq!(replay.code(), Some("invalid_two_factor"));
 
     admin.set_disabled(ids[1], true).await.unwrap();
-    let voided = login
-        .open(&challenge)
-        .unwrap()
-        .verify(&*factors, "000000")
-        .await
-        .unwrap_err();
+    let voided = factors.verify(app, &challenge, "000000").await.unwrap_err();
     assert_eq!(voided.code(), Some("invalid_login_challenge"));
     running.shutdown().await.unwrap();
 }

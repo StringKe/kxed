@@ -83,9 +83,9 @@ impl AuthMetrics {
     }
 
     /// `path` 即指标的 `source` 标签，为 `request`（请求与管理 API）或 `background`（后台清理、存储健康探测与旧 cookie ID 重试）。
-    pub fn store_timeouts(&self, guard: &str, path: &str) -> u64 {
+    pub fn store_timeouts(&self, guard: impl AsRef<str>, path: &str) -> u64 {
         self.timeouts
-            .get(guard)
+            .get(guard.as_ref())
             .map_or(0, |timeouts| timeouts.count(path))
     }
 
@@ -98,8 +98,8 @@ impl AuthMetrics {
         }
     }
 
-    pub fn count(&self, guard: &str, outcome: AuthOutcome) -> u64 {
-        self.guards.get(guard).map_or(0, |counters| {
+    pub fn count(&self, guard: impl AsRef<str>, outcome: AuthOutcome) -> u64 {
+        self.guards.get(guard.as_ref()).map_or(0, |counters| {
             counters[outcome.index()].load(Ordering::Relaxed)
         })
     }

@@ -168,7 +168,7 @@ impl AppCtx {
         self.request.as_ref()?.identity()
     }
 
-    pub fn identity_of(&self, guard: &str) -> Option<Arc<Identity>> {
+    pub fn identity_of(&self, guard: impl AsRef<str>) -> Option<Arc<Identity>> {
         self.request.as_ref()?.identity_of(guard)
     }
 
@@ -183,7 +183,11 @@ impl AppCtx {
         self.current(self.unexpired(identity)?).await
     }
 
-    pub async fn require_identity_of(&self, guard: &str) -> Result<Arc<Identity>, AppErr> {
+    pub async fn require_identity_of(
+        &self,
+        guard: impl AsRef<str>,
+    ) -> Result<Arc<Identity>, AppErr> {
+        let guard = guard.as_ref();
         let identity = required(
             self.identity_of(guard),
             self.is_identity_unavailable_of(guard),
@@ -206,7 +210,7 @@ impl AppCtx {
             .is_some_and(RequestContext::is_identity_unavailable)
     }
 
-    pub fn is_identity_unavailable_of(&self, guard: &str) -> bool {
+    pub fn is_identity_unavailable_of(&self, guard: impl AsRef<str>) -> bool {
         self.request
             .as_ref()
             .is_some_and(|request| request.is_identity_unavailable_of(guard))
@@ -217,7 +221,7 @@ impl AppCtx {
         self.identity_grants(self.require_identity().await?).await
     }
 
-    pub async fn grants_of(&self, guard: &str) -> Result<Grants, AppErr> {
+    pub async fn grants_of(&self, guard: impl AsRef<str>) -> Result<Grants, AppErr> {
         self.identity_grants(self.require_identity_of(guard).await?)
             .await
     }

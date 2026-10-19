@@ -95,9 +95,9 @@ impl From<GuardName> for AuthGuard {
 }
 
 impl AuthGuard {
-    pub fn new(name: &str) -> Result<Self, GuardNameError> {
+    pub fn new(name: impl AsRef<str>) -> Result<Self, GuardNameError> {
         Ok(Self {
-            name: Some(GuardName::new(name)?),
+            name: Some(GuardName::new(name.as_ref())?),
             ..Self::default()
         })
     }

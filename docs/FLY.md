@@ -138,14 +138,14 @@ start 时在 `SeaOrmPlugin` 的库上建认证记录（`kxed_auth_subjects`、`k
 
 账户 guard 的角色就是当前租户的成员角色：`FlyAccounts` 实现 `GuardAccess`，入口缺省把它挂到账户 guard 上，`ctx.require_role("admin").await?` 判的是当前租户里的角色。没选租户或不是成员时没有角色，每次检查都重读成员表，移出租户或改角色在下一次检查时生效。业务 service 要按角色判定行级权限时调 `FlyAccounts::member_role(&viewer)`，返回 `Option<String>`。
 
-同一批账户也给 SPA 或移动端开 JSON 登录时，用 start 时发布、经 `ctx.fly_two_factor()?` 取得的 `FlyTwoFactor`：它的 `auth_sessions(ctx)?` 与 `two_factor_login(ctx)?` 按账户所属的 guard（`FlyTwoFactor::guard()`）取 auth 的 `ctx.auth_sessions_of(guard)?` 与 `ctx.two_factor_login_of(guard)?`，应用不另传 guard。由 doctest 编译的完整写法在 `FlyTwoFactor` 的 rustdoc（`plugins/livecell/plugin/src/fly/two_factor.rs`），步骤如下：
+同一批账户也给 SPA 或移动端开 JSON 登录时，用 start 时发布、经 `ctx.fly_two_factor()?` 取得的 `FlyTwoFactor`。它与 `FlyAccounts` 共用同一份 `SeaOrmAccountService`，challenge、失败计数与签发都按账户所属的 guard（`FlyTwoFactor::guard()`）取，应用不另传 guard。由 doctest 编译的完整写法在 `FlyTwoFactor` 的 rustdoc（`plugins/livecell/plugin/src/fly/two_factor.rs`），步骤如下：
 
-- 密码一步取 `let accounts = ctx.fly_two_factor()?;`，调 `accounts.service().login(username, password, ctx.client_ip())`（`AccountService::login`，与网页登录共用库内限流），失败写 `.map_err(login_error_of)?`（状态码见 [AccountError 的出口](#accounterror-的出口)），返回 `AccountLogin`：`Authenticated(account)` 是没启用 TOTP 的账户，用 `accounts.auth_sessions(ctx)?` 直接签发；`Challenge(account)` 是启用了 TOTP 的账户，把它交给 `accounts.two_factor_login(ctx)?.challenge(..)`，返回 challenge 而不签发。
-- 两支都把 `AccountPrincipal` 转成 `AuthPrincipal::new(subject).with_security_stamp(security_stamp)`，带上安全戳，改密码、停用都会撤销签出的 token。
-- 角色按当前租户判定，JSON 客户端在登录请求里带上要进入的租户，用 `with_tenant(tenant)` 写进 principal：challenge 签名时带着它，第二步验过后原样带回。签发时账户 validator 核对成员资格，不是该租户成员时 `issue_token` 返回 401；不带租户签出的 token 没有角色，`require_role` 返回 403。
-- 第二步 `accounts.two_factor_login(ctx)?.open(challenge)?.verify(&accounts, code)` 读写网页登录用的安全戳、TOTP 密钥、step 与恢复码，验过才交出要签发的 principal，停用账户的 challenge 随之作废。
+- 密码一步写 `accounts.login(ctx, username, password, Some(tenant)).await?`：来源取 `ctx.client_ip()`，与网页登录共用库内限流，失败已是 `AppErr`（状态码见 [AccountError 的出口](#accounterror-的出口)）。返回 `FlyLoginStep`：`Authenticated(principal)` 是没启用 TOTP 的账户，用 `accounts.auth_sessions(ctx)?.issue_token(principal, options)` 签发；`Challenge(challenge)` 是启用了 TOTP 的账户，把 challenge 交给客户端，不签发。
+- 两支的 principal 都带账户当前的安全戳，改密码、停用都会撤销签出的 token。
+- 角色按当前租户判定，JSON 客户端在登录请求里带上要进入的租户，`login` 把它写进 principal：challenge 签名时带着它，第二步验过后原样带回。签发时账户 validator 核对成员资格，不是该租户成员时 `issue_token` 返回 401；传 `None` 签出的 token 没有角色，`require_role` 返回 403。
+- 第二步写 `accounts.verify(ctx, challenge, code).await?`，读写网页登录用的安全戳、TOTP 密钥、step 与恢复码，验过才交出要签发的 principal，停用账户的 challenge 随之作废。
 
-JSON 入口的失败按 `TWO_FACTOR_QUOTA` 计数，与网页挑战码的库内计数分开，同一账户两个入口都开放时每个窗口合计最多 10 次。自己构造 service 的应用用 `FlyTwoFactor::new(service, guard)` 包一份同库的 `SeaOrmAccountService` 再发布，`guard` 与 `FlyAccounts::with_guard` 写的一致。
+JSON 入口的失败按 `TWO_FACTOR_QUOTA` 计数，与网页挑战码的库内计数分开，同一账户两个入口都开放时每个窗口合计最多 10 次。自己构造 service 的应用把同一个 `Arc<SeaOrmAccountService>` 交给 `FlyAccounts::new` 与 `FlyTwoFactor::new(service, guard)?` 再发布，两个入口共用一个密码运算名额池；`guard` 与 `FlyAccounts::with_guard` 写的一致。
 
 `FlyDatabaseAccountPlugin` 另有两个 builder，对应 `AuthPlugin` 的同名 builder；`FlyAccountPlugin::new` 返回的类型没有它们，写在它上面编译失败：
 
@@ -232,7 +232,7 @@ service 必须承担以下持久化与并发合同：
 
 ### AccountError 的出口
 
-同一个 `AccountError` 经四个出口呈现：宿主账户页按下表的状态码出结论页或表单提示；`FlyAdmin` 与 `fly` 命令转成 `AppErr`，命令的退出码由状态码决定（503 退出 69，其余退出 1），需要区分原因时读 `--json` 的 code；Resource service 里 `?` 账户调用时经 `From<AccountError> for ResourceError` 转成表中的种类，`NotFound` 与 `NotMember` 带账户自己的文案，其余取 Fly 内置的通用文案；应用自己开的 JSON 登录接口写 `.map_err(login_error_of)?`，`InvalidCredentials` 是 401 code `invalid_credentials`（与 auth `with_accounts()` 的登录同一个 code），`RateLimited` 是 429 code `rate_limited` 带 `Retry-After: 30`，`Unavailable` 是 503 带 `Retry-After: 1`，其余变体与 `FlyAdmin` 一列相同。`SignedOut`、`ChallengeInvalid` 与 `CsrfRejected` 只由宿主账户页产生，service 实现不返回它们，其他出口的值只为表完整。
+同一个 `AccountError` 经四个出口呈现：宿主账户页按下表的状态码出结论页或表单提示；`FlyAdmin` 与 `fly` 命令转成 `AppErr`，命令的退出码由状态码决定（503 退出 69，其余退出 1），需要区分原因时读 `--json` 的 code；Resource service 里 `?` 账户调用时经 `From<AccountError> for ResourceError` 转成表中的种类，`NotFound` 与 `NotMember` 带账户自己的文案，其余取 Fly 内置的通用文案；`FlyTwoFactor::login` 给 JSON 登录接口的映射里，`InvalidCredentials` 是 401 code `invalid_credentials`（与 auth `with_accounts()` 的登录同一个 code），`RateLimited` 是 429 code `rate_limited` 带 `Retry-After: 30`，`Unavailable` 是 503 带 `Retry-After: 1`，其余变体与 `FlyAdmin` 一列相同。`SignedOut`、`ChallengeInvalid` 与 `CsrfRejected` 只由宿主账户页产生，service 实现不返回它们，其他出口的值只为表完整。
 
 | 变体 | 账户页 | `FlyAdmin` 与 `fly` 命令 | Resource 页 |
 | --- | --- | --- | --- |

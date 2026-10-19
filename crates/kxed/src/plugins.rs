@@ -126,12 +126,14 @@ pub mod livecell {
     #[cfg(feature = "livecell-fly")]
     #[cfg_attr(docsrs, doc(cfg(feature = "livecell-fly")))]
     pub use kxed_plugin_livecell::{
-        login_error_of, resource_error_of, FlyAccountConfig, FlyAccountPlugin, FlyAccounts,
-        FlyAdmin, FlyRecordAudit, USERNAME_TAKEN_CODE,
+        resource_error_of, FlyAccountConfig, FlyAccountPlugin, FlyAccounts, FlyAdmin,
+        FlyRecordAudit, USERNAME_TAKEN_CODE,
     };
     #[cfg(feature = "livecell-fly-seaorm")]
     #[cfg_attr(docsrs, doc(cfg(feature = "livecell-fly-seaorm")))]
-    pub use kxed_plugin_livecell::{FlyDatabaseAccountPlugin, FlyPanels, FlyTwoFactor};
+    pub use kxed_plugin_livecell::{
+        FlyDatabaseAccountPlugin, FlyLoginStep, FlyPanels, FlyTwoFactor,
+    };
     #[cfg(feature = "livecell-object-store")]
     #[cfg_attr(docsrs, doc(cfg(feature = "livecell-object-store")))]
     pub use kxed_plugin_livecell::{ObjectStoreUploadConfig, ObjectStoreUploads};

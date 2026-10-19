@@ -1,7 +1,7 @@
 use super::dispatch_wire::{DISPATCH_TIMEOUT_PAYLOAD, SCHEMA_MISMATCH_PAYLOAD};
 use crate::{AppErr, CallFailure};
 use axum::http::StatusCode;
-use kxed_core::{app_err_of, FailureClass};
+use kxed_core::{call_failure_error_of, FailureClass};
 use kxed_fabric::{AskError, AskHandlerError, Reject};
 use serde::{Deserialize, Serialize};
 
@@ -111,7 +111,7 @@ impl CallFailure for DispatchError {
 
 impl From<DispatchError> for AppErr {
     fn from(error: DispatchError) -> Self {
-        app_err_of(&error, error.status())
+        call_failure_error_of(&error, error.status())
     }
 }
 

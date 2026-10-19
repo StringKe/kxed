@@ -137,7 +137,7 @@ impl Plugin for AuthPlugin {
                 name.clone(),
                 store.clone(),
                 validator.clone(),
-                config.stateful_of(name.as_str()),
+                config.stateful_of(&name),
                 actor_id,
             )
             .map_err(|error| error.to_string())?;

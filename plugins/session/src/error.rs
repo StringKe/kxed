@@ -1,4 +1,4 @@
-use kxed_core::{app_err_of, AppErr, CallFailure, FailureClass, StatusCode};
+use kxed_core::{call_failure_error_of, AppErr, CallFailure, FailureClass, StatusCode};
 use std::fmt;
 use tower_sessions::session::Error;
 use tower_sessions::session_store::Error as StoreError;
@@ -79,7 +79,7 @@ impl From<SessionError> for AppErr {
     #[track_caller]
     fn from(error: SessionError) -> Self {
         if error.unavailable() {
-            return app_err_of(&error, StatusCode::SERVICE_UNAVAILABLE);
+            return call_failure_error_of(&error, StatusCode::SERVICE_UNAVAILABLE);
         }
         let detail = format!("session data is invalid kind={}", error.kind());
         AppErr::internal(detail)

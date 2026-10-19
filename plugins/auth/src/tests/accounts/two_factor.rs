@@ -66,7 +66,7 @@ pub(super) async fn contract(
 
     let login = TwoFactorLogin::new(
         Signer::new(AppKey::from_bytes(&[KEY; MIN_APP_KEY_BYTES]).unwrap()),
-        &GuardName::new("user").unwrap(),
+        GuardName::new("user").unwrap(),
         RateLimiter::process_local(),
     );
     let challenge = login.challenge(&pending).unwrap();

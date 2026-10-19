@@ -4,7 +4,7 @@
 use crate::totp::{is_totp_code, TotpSecret};
 use crate::{AuthError, AuthPrincipal, UnavailableCause};
 use kxed_core::crypto::Signer;
-use kxed_core::{AppErr, GuardName, StatusCode};
+use kxed_core::{AppErr, StatusCode};
 use kxed_plugin_security::{RateLimitError, RateLimiter, RateQuota};
 use serde::{Deserialize, Serialize};
 use std::future::Future;
@@ -54,7 +54,7 @@ pub trait TwoFactorAccounts: Send + Sync {
     ) -> impl Future<Output = Result<bool, AuthError>> + Send;
 }
 
-/// `ctx.fly_two_factor()?` 这类取自 state 的 `Arc` 句柄直接传给 [`PendingLogin::verify`]，不必写 `&*`。
+/// `ctx.require_state::<T>()?` 取出的 `Arc` 句柄直接传给 [`PendingLogin::verify`]，不必写 `&*`。
 impl<T: TwoFactorAccounts> TwoFactorAccounts for std::sync::Arc<T> {
     fn security_stamp(
         &self,
@@ -105,11 +105,12 @@ pub struct TwoFactorLogin {
 
 impl TwoFactorLogin {
     /// `limiter` 记第二步的失败次数；`ctx.two_factor_login()` 与 `two_factor_login_of` 取 `SecurityPlugin` 发布的那个，没装时用 `AuthPlugin` 发布的本 App 进程内计数。
-    pub fn new(signer: Signer, guard: &GuardName, limiter: RateLimiter) -> Self {
+    pub fn new(signer: Signer, guard: impl AsRef<str>, limiter: RateLimiter) -> Self {
+        let guard = guard.as_ref();
         Self {
             signer,
-            guard: guard.as_str().to_owned(),
-            purpose: format!("auth two-factor {}", guard.as_str()),
+            guard: guard.to_owned(),
+            purpose: format!("auth two-factor {guard}"),
             limiter,
         }
     }

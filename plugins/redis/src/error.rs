@@ -1,7 +1,7 @@
 //! Fred 的命令错误与 `AppErr` 都是外部类型，孤儿规则下应用写不出两者之间的 `From`；这里按 Fred 的 error kind 分类后转换。
 
 use fred::error::{Error, ErrorKind};
-use kxed_core::{app_err_of, AppErr, CallFailure, FailureClass, StatusCode};
+use kxed_core::{call_failure_error_of, AppErr, CallFailure, FailureClass, StatusCode};
 use std::fmt;
 
 /// 一次 Redis 命令失败对重发的含义。Display 不带 Fred 原文：原文可能含节点地址，要原文时在转换前自行记录。
@@ -77,7 +77,7 @@ impl From<RedisError> for AppErr {
             RedisError::Rejected => StatusCode::INTERNAL_SERVER_ERROR,
             RedisError::NotFound => StatusCode::NOT_FOUND,
         };
-        app_err_of(&error, status)
+        call_failure_error_of(&error, status)
     }
 }
 

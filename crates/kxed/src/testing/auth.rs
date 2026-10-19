@@ -13,7 +13,12 @@ impl TestApp {
     }
 
     /// 同 [`TestApp::acting_as`]，签发在 `guard` 上；请求路径由 `auth.guard_paths` 归到这个 guard 时才认这个 token。
-    pub async fn acting_as_on(&self, guard: &str, principal: AuthPrincipal) -> TestClient {
+    pub async fn acting_as_on(
+        &self,
+        guard: impl AsRef<str>,
+        principal: AuthPrincipal,
+    ) -> TestClient {
+        let guard = guard.as_ref();
         let guards = self.guards();
         let sessions = guards.get(guard).unwrap_or_else(|| {
             panic!("guard {guard} has no auth record store; give it with_store or with_database")

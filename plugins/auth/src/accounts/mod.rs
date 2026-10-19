@@ -250,7 +250,7 @@ impl AccountSlot {
         let (crypto, current) = crypto_of(&*ctx.config::<AppConfig>()?)?;
         let timeout = ctx
             .config::<AuthConfig>()?
-            .stateful_of(guard.as_str())
+            .stateful_of(guard)
             .operation_timeout;
         SeaOrmAccounts::migrate(&database)
             .await

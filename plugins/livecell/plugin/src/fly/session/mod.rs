@@ -93,8 +93,8 @@ impl FlyAccounts {
     }
 
     /// 账户属于哪套用户体系；省略时为 `auth.default_guard`。
-    pub fn with_guard(mut self, guard: &str) -> Result<Self, String> {
-        self.guard = Some(GuardName::new(guard).map_err(|error| error.to_string())?);
+    pub fn with_guard(mut self, guard: impl AsRef<str>) -> Result<Self, String> {
+        self.guard = Some(GuardName::new(guard.as_ref()).map_err(|error| error.to_string())?);
         Ok(self)
     }
 

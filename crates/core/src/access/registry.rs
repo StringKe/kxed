@@ -123,8 +123,8 @@ impl GuardAccessRegistry {
         }
     }
 
-    pub fn contains(&self, guard: &str) -> bool {
-        self.sources.contains_key(guard)
+    pub fn contains(&self, guard: impl AsRef<str>) -> bool {
+        self.sources.contains_key(guard.as_ref())
     }
 
     /// 身份所属 guard 没有注册来源时没有任何角色与权限。

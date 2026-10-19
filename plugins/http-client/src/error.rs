@@ -82,7 +82,7 @@ impl HttpClientError {
         }
     }
 
-    /// 转成 `AppErr` 时的状态码：`NotExecuted` 由 `app_err_of` 固定为 503，这里给出其余结局的状态。
+    /// 转成 `AppErr` 时的状态码：`NotExecuted` 由 `call_failure_error_of` 固定为 503，这里给出其余结局的状态。
     /// 上游的 4xx 是本服务调用失败，不是调用方的请求有错，统一 502，原状态码转出会被前端当成自己未登录或资源不存在。
     /// 显式 `only_public_targets()` 拒绝的是调用方提交的 URL，422；只由全局开关拒绝的多半是配置的上游，按部署问题 500。
     fn http_status(&self) -> StatusCode {

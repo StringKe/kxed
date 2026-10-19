@@ -169,7 +169,7 @@ impl std::error::Error for SendError {}
 #[test]
 fn wrapped_app_errors_keep_their_class() {
     use kxed::__private::EventOnOutcome;
-    use kxed::error::app_err_of;
+    use kxed::error::call_failure_error_of;
     use kxed::http::StatusCode;
     let cases: [(fn() -> AppErr, FailureClass); 4] = [
         (
@@ -195,7 +195,7 @@ fn wrapped_app_errors_keep_their_class() {
         assert_eq!(wrapped.class(), class);
         assert_eq!(AppErr::from(SendError::from(make())).class(), class);
         assert_eq!(
-            app_err_of(&make(), StatusCode::INTERNAL_SERVER_ERROR).class(),
+            call_failure_error_of(&make(), StatusCode::INTERNAL_SERVER_ERROR).class(),
             class
         );
         assert_eq!(class_of::<DefaultError>(&make()), Some(class));

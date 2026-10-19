@@ -1,5 +1,5 @@
 use super::key::{AppKey, Keyring, KEY_ID_BYTES};
-use crate::{app_err_of, AppErr, CallFailure, FailureClass, StatusCode};
+use crate::{call_failure_error_of, AppErr, CallFailure, FailureClass, StatusCode};
 use aes_gcm::aead::{Aead, Payload};
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
@@ -79,7 +79,7 @@ impl From<CryptoError> for AppErr {
                     .with_code(error.code())
                     .with_failure(&error)
             }
-            CryptoError::Random => app_err_of(&error, StatusCode::SERVICE_UNAVAILABLE),
+            CryptoError::Random => call_failure_error_of(&error, StatusCode::SERVICE_UNAVAILABLE),
             CryptoError::Encode(_) => AppErr::internal(&error)
                 .with_code(error.code())
                 .with_failure(&error),

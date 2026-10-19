@@ -14,7 +14,7 @@ pub use status::RateStatus;
 use crate::layer::RateStage;
 use crate::SecurityConfig;
 use kxed_core::plugin::{PluginResult, PluginRun};
-use kxed_core::{app_err_of, AppErr, CallFailure, FailureClass, StatusCode};
+use kxed_core::{call_failure_error_of, AppErr, CallFailure, FailureClass, StatusCode};
 use std::borrow::Cow;
 use std::fmt;
 use std::sync::Arc;
@@ -182,10 +182,13 @@ impl From<RateLimitError> for AppErr {
     fn from(value: RateLimitError) -> Self {
         match value {
             RateLimitError::Limited { retry_after } => {
-                app_err_of(&value, StatusCode::TOO_MANY_REQUESTS).with_retry_after(retry_after)
+                call_failure_error_of(&value, StatusCode::TOO_MANY_REQUESTS)
+                    .with_retry_after(retry_after)
             }
-            RateLimitError::Unavailable => app_err_of(&value, StatusCode::SERVICE_UNAVAILABLE)
-                .with_retry_after(UNAVAILABLE_RETRY),
+            RateLimitError::Unavailable => {
+                call_failure_error_of(&value, StatusCode::SERVICE_UNAVAILABLE)
+                    .with_retry_after(UNAVAILABLE_RETRY)
+            }
         }
     }
 }

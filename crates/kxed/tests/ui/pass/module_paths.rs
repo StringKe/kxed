@@ -40,7 +40,7 @@ mod paths {
 
     mod error {
         use kxed::dispatch::DispatchError;
-        use kxed::error::{app_err_of, CallRetry, FailureClass, Reject, Retried};
+        use kxed::error::{call_failure_error_of, CallRetry, FailureClass, Reject, Retried};
     }
 
     mod presence {

@@ -54,7 +54,7 @@ impl From<AuthError> for kxed_core::AppErr {
             AuthError::Capacity => StatusCode::TOO_MANY_REQUESTS,
             AuthError::Unavailable => StatusCode::SERVICE_UNAVAILABLE,
         };
-        kxed_core::app_err_of(&error, status)
+        kxed_core::call_failure_error_of(&error, status)
     }
 }
 

@@ -108,16 +108,16 @@ impl From<EmitError> for crate::AppErr {
     fn from(error: EmitError) -> Self {
         match error {
             EmitError::Submit(TaskSubmitError::ForbiddenOrigin) => {
-                kxed_core::app_err_of(&error, StatusCode::INTERNAL_SERVER_ERROR)
+                kxed_core::call_failure_error_of(&error, StatusCode::INTERNAL_SERVER_ERROR)
             }
             EmitError::Submit(error) => error.into(),
             EmitError::Encode(reject) | EmitError::Emit(reject) => reject.into(),
             EmitError::PartiallyAdmitted { ref admitted, .. } => {
                 let admitted = admitted.join(",");
-                kxed_core::app_err_of(&error, StatusCode::GATEWAY_TIMEOUT)
+                kxed_core::call_failure_error_of(&error, StatusCode::GATEWAY_TIMEOUT)
                     .with_detail("admitted", admitted)
             }
-            error => kxed_core::app_err_of(&error, StatusCode::INTERNAL_SERVER_ERROR),
+            error => kxed_core::call_failure_error_of(&error, StatusCode::INTERNAL_SERVER_ERROR),
         }
     }
 }

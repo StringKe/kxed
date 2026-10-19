@@ -140,7 +140,7 @@ impl RequestContext {
         self.identities()?.primary().cloned()
     }
 
-    pub fn identity_of(&self, guard: &str) -> Option<Arc<Identity>> {
+    pub fn identity_of(&self, guard: impl AsRef<str>) -> Option<Arc<Identity>> {
         self.identities()?.get(guard).cloned()
     }
 
@@ -158,7 +158,7 @@ impl RequestContext {
             .is_some_and(IdentitySet::is_primary_unavailable)
     }
 
-    pub fn is_identity_unavailable_of(&self, guard: &str) -> bool {
+    pub fn is_identity_unavailable_of(&self, guard: impl AsRef<str>) -> bool {
         self.identities()
             .is_some_and(|set| set.is_unavailable(guard))
     }

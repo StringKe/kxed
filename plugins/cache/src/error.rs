@@ -1,4 +1,4 @@
-use kxed_core::{app_err_of, AppErr, CallFailure, FailureClass, StatusCode};
+use kxed_core::{call_failure_error_of, AppErr, CallFailure, FailureClass, StatusCode};
 use std::fmt;
 
 /// Display 不回显 key 与值：key 常带用户或租户标识，错误会进日志与 HTTP 错误体。
@@ -62,7 +62,7 @@ impl From<CacheError> for AppErr {
             CacheError::Unavailable => StatusCode::SERVICE_UNAVAILABLE,
             CacheError::Indeterminate => StatusCode::GATEWAY_TIMEOUT,
         };
-        app_err_of(&error, status)
+        call_failure_error_of(&error, status)
     }
 }
 

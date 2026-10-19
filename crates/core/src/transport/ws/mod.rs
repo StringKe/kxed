@@ -137,8 +137,8 @@ impl Ws {
         self.sink.identity()
     }
 
-    pub fn identity_of(&self, guard: &str) -> Option<Arc<Identity>> {
-        self.sink.identity_of(guard)
+    pub fn identity_of(&self, guard: impl AsRef<str>) -> Option<Arc<Identity>> {
+        self.sink.identity_of(guard.as_ref())
     }
 
     /// 升级请求时 primary guard 的认证存储不可用，身份缺席不代表未登录。
@@ -147,7 +147,7 @@ impl Ws {
     }
 
     /// 升级请求时该 guard 的认证存储不可用，身份缺席不代表未登录。
-    pub fn is_identity_unavailable_of(&self, guard: &str) -> bool {
+    pub fn is_identity_unavailable_of(&self, guard: impl AsRef<str>) -> bool {
         self.request_context()
             .is_some_and(|context| context.is_identity_unavailable_of(guard))
     }

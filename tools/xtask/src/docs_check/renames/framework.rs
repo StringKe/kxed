@@ -98,4 +98,5 @@ pub(super) const RENAMES: &[(&str, &str, &str)] = &[
     ("is_identity_unavailable_for", "is_identity_unavailable_of", "select-by-name-of"),
     ("grants_for", "grants_of", "select-by-name-of"),
     ("stateful_for", "AuthConfig::stateful_of", "select-by-name-of"),
+    ("app_err_of", "call_failure_error_of", "error-mapping-direction"),
 ];

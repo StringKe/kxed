@@ -41,7 +41,7 @@ fn kind_of(error: &AppErr) -> ResourceErrorKind {
 mod tests {
     use super::*;
     use crate::LivecellAppCtx;
-    use kxed_core::{app_err_of, Reject};
+    use kxed_core::{call_failure_error_of, Reject};
     use kxed_livecell::Language;
 
     #[derive(Debug)]
@@ -103,7 +103,7 @@ mod tests {
 
     #[test]
     fn the_failure_class_decides_between_retry_and_check_first() {
-        let commit_unknown = app_err_of(
+        let commit_unknown = call_failure_error_of(
             &Outcome(FailureClass::Indeterminate, true),
             StatusCode::INTERNAL_SERVER_ERROR,
         );
@@ -133,14 +133,14 @@ mod tests {
             ),
         ];
         for (outcome, kind) in cases {
-            let error = app_err_of(&outcome, StatusCode::INTERNAL_SERVER_ERROR);
+            let error = call_failure_error_of(&outcome, StatusCode::INTERNAL_SERVER_ERROR);
             assert_eq!(resource_error_of(error).kind(), kind, "{outcome:?}");
         }
         assert_eq!(
             resource_error_of(AppErr::internal("connection reset")).kind(),
             ResourceErrorKind::Unconfirmed
         );
-        let rewrapped = app_err_of(
+        let rewrapped = call_failure_error_of(
             &AppErr::internal("connection reset"),
             StatusCode::INTERNAL_SERVER_ERROR,
         );
@@ -161,7 +161,7 @@ mod tests {
             (StatusCode::PAYLOAD_TOO_LARGE, ResourceErrorKind::Invalid),
         ];
         for (status, kind) in cases {
-            let error = app_err_of(&Outcome(FailureClass::Settled, false), status);
+            let error = call_failure_error_of(&Outcome(FailureClass::Settled, false), status);
             assert_eq!(resource_error_of(error).kind(), kind, "{status}");
         }
         assert_eq!(

@@ -124,9 +124,7 @@ impl Command for SessionPrune {
     async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
         let sessions = guard_sessions(ctx, self.guard.as_deref())?;
         let config = ctx.config::<AuthConfig>()?;
-        let batch = config
-            .stateful_of(sessions.guard().as_str())
-            .cleanup_batch_size;
+        let batch = config.stateful_of(sessions.guard()).cleanup_batch_size;
         Ok(pruned_outcome(prune_in_batches(&sessions, batch).await?).into())
     }
 }

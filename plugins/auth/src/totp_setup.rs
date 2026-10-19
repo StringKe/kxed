@@ -5,7 +5,7 @@ use crate::totp::{hash_recovery_code, recovery_codes, TotpSecret};
 use crate::two_factor::admit_two_factor;
 use crate::{AuthError, TwoFactorAccounts, UnavailableCause, TWO_FACTOR_QUOTA};
 use kxed_core::crypto::Signer;
-use kxed_core::{AppErr, GuardName, Identity, StatusCode};
+use kxed_core::{AppErr, Identity, StatusCode};
 use kxed_plugin_security::RateLimiter;
 use serde::{Deserialize, Serialize};
 use std::future::Future;
@@ -66,11 +66,12 @@ pub struct TotpSetup<A> {
 }
 
 impl<A: TotpAccounts> TotpSetup<A> {
-    pub fn new(signer: Signer, guard: &GuardName, limiter: RateLimiter, accounts: A) -> Self {
+    pub fn new(signer: Signer, guard: impl AsRef<str>, limiter: RateLimiter, accounts: A) -> Self {
+        let guard = guard.as_ref();
         Self {
             signer,
-            guard: guard.as_str().to_owned(),
-            purpose: format!("auth totp setup {}", guard.as_str()),
+            guard: guard.to_owned(),
+            purpose: format!("auth totp setup {guard}"),
             limiter,
             accounts,
         }

@@ -285,9 +285,9 @@ impl From<PasswordVerifyError> for kxed_core::AppErr {
                 .with_code(error.code())
                 .with_failure(&error),
             PasswordVerifyError::InputTooLong => {
-                kxed_core::app_err_of(&error, StatusCode::BAD_REQUEST)
+                kxed_core::call_failure_error_of(&error, StatusCode::BAD_REQUEST)
             }
-            _ => kxed_core::app_err_of(&error, StatusCode::SERVICE_UNAVAILABLE),
+            _ => kxed_core::call_failure_error_of(&error, StatusCode::SERVICE_UNAVAILABLE),
         }
     }
 }

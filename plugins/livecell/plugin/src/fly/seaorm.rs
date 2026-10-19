@@ -77,26 +77,25 @@ pub(super) fn totp_key(config: &FlyAccountConfig, app: &AppConfig) -> PluginResu
     Ok(key)
 }
 
-/// 连接只在 `SeaOrmPlugin` start 之后存在，所以 service 在这里才构造并填进账户句柄；
-/// 同库的另一份 service 作为 `FlyTwoFactor` 发布，供 JSON 两步登录使用。
+/// 连接只在 `SeaOrmPlugin` start 之后存在，所以 service 在这里才构造；账户句柄与 JSON 两步登录的 `FlyTwoFactor`
+/// 共用这一份，argon2 的并发名额（缺省至多 8）对两个入口合计。
 pub(super) async fn install_service(accounts: &FlyAccounts, context: &PluginRun) -> PluginResult {
     let config = context.config::<FlyAccountConfig>()?;
     let key = totp_key(&config, &*context.config::<AppConfig>()?)?;
     let connection = context.require_state::<DatabaseConnection>()?;
-    let build = |key| async {
-        SeaOrmAccountService::new((*connection).clone(), key, config.totp_issuer.clone())
-            .await
-            .map_err(|error| match error {
-                AccountError::Unavailable => PluginError::message("Fly account service: the account table database could not be read; the warn log names the cause"),
-                error => PluginError::config(format!("Fly account service: {error}")),
-            })
-    };
-    let service = build(key.clone()).await?;
+    let service = SeaOrmAccountService::new((*connection).clone(), key, config.totp_issuer.clone())
+        .await
+        .map_err(|error| match error {
+            AccountError::Unavailable => PluginError::message("Fly account service: the account table database could not be read; the warn log names the cause"),
+            error => PluginError::config(format!("Fly account service: {error}")),
+        })?;
+    let service = Arc::new(service);
     let guard = match accounts.guard() {
         Some(guard) => guard.clone(),
         None => context.config::<AuthConfig>()?.default_guard.clone(),
     };
-    context.provide(FlyTwoFactor::new(build(key).await?, guard))?;
+    let two_factor = FlyTwoFactor::new(service.clone(), guard).map_err(PluginError::config)?;
+    context.provide(two_factor)?;
     accounts
         .provide_service(service)
         .map_err(PluginError::config)

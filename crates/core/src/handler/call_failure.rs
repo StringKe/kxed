@@ -78,7 +78,7 @@ pub fn call_failure_status(failure: &dyn CallFailure, otherwise: StatusCode) -> 
 
 /// `From<..> for AppErr` 的共用推导：状态按 [`call_failure_status`]，code 取 [`CallFailure::code`]，message 取 `Display`，
 /// 分类与 `may_have_executed` 经 [`AppErr::with_failure`] 保留。
-pub fn app_err_of(failure: &dyn CallFailure, otherwise: StatusCode) -> AppErr {
+pub fn call_failure_error_of(failure: &dyn CallFailure, otherwise: StatusCode) -> AppErr {
     AppErr::new(call_failure_status(failure, otherwise), failure.to_string())
         .with_code(failure.code())
         .with_failure(failure)
@@ -90,7 +90,7 @@ impl AppErr {
     #[doc(hidden)]
     pub fn __from_derived_failure(failure: &dyn CallFailure, status: u16) -> Self {
         let status = StatusCode::from_u16(status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
-        app_err_of(failure, status)
+        call_failure_error_of(failure, status)
     }
 }
 
@@ -185,7 +185,7 @@ mod tests {
         let internal = AppErr::internal("reset");
         assert_eq!(CallFailure::class(&internal), FailureClass::Indeterminate);
         assert!(internal.may_have_executed());
-        let converted = app_err_of(&internal, StatusCode::INTERNAL_SERVER_ERROR);
+        let converted = call_failure_error_of(&internal, StatusCode::INTERNAL_SERVER_ERROR);
         assert_eq!(CallFailure::class(&converted), FailureClass::Indeterminate);
         let settled = Business(FailureClass::Settled, false);
         let declared = AppErr::internal("reset").with_failure(&settled);

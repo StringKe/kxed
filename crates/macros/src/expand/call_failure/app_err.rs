@@ -4,7 +4,7 @@ use quote::quote;
 use syn::DeriveInput;
 
 /// 任一变体写了 `status` 才生成 `From<E> for AppErr`，没写的枚举可以继续手写转换而不冲突。
-/// 声明变体经 `app_err_of` 保留分类与 `may_have_executed`；`transparent` 变体用字段自己的转换。
+/// 声明变体经 `call_failure_error_of` 保留分类与 `may_have_executed`；`transparent` 变体用字段自己的转换。
 pub(super) fn generate(
     input: &DeriveInput,
     outcomes: &Outcomes<'_>,

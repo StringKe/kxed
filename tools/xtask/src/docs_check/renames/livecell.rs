@@ -160,6 +160,7 @@ pub(super) const RENAMES: &[(&str, &str, &str)] = &[
     ("LivecellRuntime::notice_copy", "NoticeCopy::resolve(&runtime.language(locale))", "livecell-request-language"),
     (".notice_copy(", "NoticeCopy::resolve(&runtime.language(locale))", "livecell-request-language"),
     ("FlyDatabaseAccountPlugin::panels", "FlyDatabaseAccountPlugin::with_panels", "builder-and-error-names"),
+    ("login_error_of", "FlyTwoFactor::login", "fly-json-login-entry"),
     ("`changed`", "`created`, `added` or `updated`", "fly-command-result-fields"),
     ("kxed-livecell-fly/seaorm-postgres", "kxed-livecell-fly/storage-postgres", "fly-storage-features"),
     ("kxed-livecell-fly/seaorm-mysql", "kxed-livecell-fly/storage-mysql", "fly-storage-features"),

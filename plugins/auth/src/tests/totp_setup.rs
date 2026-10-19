@@ -100,7 +100,7 @@ fn signer() -> Signer {
 fn setup(accounts: &Account) -> TotpSetup<Account> {
     TotpSetup::new(
         signer(),
-        &GuardName::new("user").unwrap(),
+        GuardName::new("user").unwrap(),
         RateLimiter::process_local(),
         accounts.clone(),
     )
@@ -163,7 +163,7 @@ async fn enabling_takes_effect_only_after_the_first_code_and_burns_its_step() {
 
     let login = TwoFactorLogin::new(
         signer(),
-        &GuardName::new("user").unwrap(),
+        GuardName::new("user").unwrap(),
         RateLimiter::process_local(),
     );
     let challenge = login.challenge(&AuthPrincipal::new("7")).unwrap();

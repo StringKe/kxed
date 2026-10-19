@@ -1,5 +1,5 @@
 use crate::log_gate::LogGate;
-use kxed_core::{app_err_of, AppErr, CallFailure, FailureClass, StatusCode};
+use kxed_core::{call_failure_error_of, AppErr, CallFailure, FailureClass, StatusCode};
 use kxed_plugin_seaorm::sea_orm::DbErr;
 use kxed_plugin_seaorm::ErrorCause;
 use std::fmt;
@@ -94,8 +94,12 @@ impl From<SearchError> for AppErr {
             SearchError::Engine(_) => AppErr::internal(&error)
                 .with_code(error.code())
                 .with_failure(&error),
-            SearchError::Unsupported(_) => app_err_of(&error, StatusCode::NOT_IMPLEMENTED),
-            SearchError::Unavailable => app_err_of(&error, StatusCode::SERVICE_UNAVAILABLE),
+            SearchError::Unsupported(_) => {
+                call_failure_error_of(&error, StatusCode::NOT_IMPLEMENTED)
+            }
+            SearchError::Unavailable => {
+                call_failure_error_of(&error, StatusCode::SERVICE_UNAVAILABLE)
+            }
         }
     }
 }

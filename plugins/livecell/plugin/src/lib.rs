@@ -64,12 +64,12 @@ mod fly;
 #[cfg(feature = "fly")]
 #[cfg_attr(docsrs, doc(cfg(feature = "fly")))]
 pub use fly::{
-    login_error_of, resource_error_of, FlyAccountConfig, FlyAccountPlugin, FlyAccounts, FlyAdmin,
-    FlyRecordAudit, USERNAME_TAKEN_CODE,
+    resource_error_of, FlyAccountConfig, FlyAccountPlugin, FlyAccounts, FlyAdmin, FlyRecordAudit,
+    USERNAME_TAKEN_CODE,
 };
 #[cfg(feature = "fly-seaorm")]
 #[cfg_attr(docsrs, doc(cfg(feature = "fly-seaorm")))]
-pub use fly::{FlyDatabaseAccountPlugin, FlyPanels, FlyTwoFactor};
+pub use fly::{FlyDatabaseAccountPlugin, FlyLoginStep, FlyPanels, FlyTwoFactor};
 pub(crate) mod fanout;
 mod forward;
 #[cfg(feature = "fuzz")]

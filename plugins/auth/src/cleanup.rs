@@ -30,7 +30,7 @@ impl Janitor {
         let guards: Vec<_> = guards
             .iter()
             .map(|sessions| {
-                let stateful = config.stateful_of(sessions.guard().as_str());
+                let stateful = config.stateful_of(sessions.guard());
                 let interval = stateful.cleanup_interval;
                 Scheduled {
                     sessions: sessions.clone(),

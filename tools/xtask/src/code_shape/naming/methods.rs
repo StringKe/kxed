@@ -20,6 +20,7 @@ pub(super) fn failures(name: &str, lines: &[&str]) -> Vec<String> {
         if let Some(function) = suffixed_function(line, "_with_timeout") {
             failures.push(format!("{name}:{}: `{function}` is a time-limited variant; take a `Duration` as `<verb>_for(timeout)` or an `Instant` as `<verb>_by(deadline)`", index + 1));
         }
+        failures.extend(error_mapping_failure(name, lines, index, line));
         for suffix in ["_of", "_in", "_for"] {
             let Some(function) = suffixed_function(line, suffix) else {
                 continue;
@@ -56,6 +57,30 @@ pub(super) fn failures(name: &str, lines: &[&str]) -> Vec<String> {
         }
     }
     failures
+}
+
+/// 错误映射只写 `x_error_of(err)`，`x` 是 `AppErr` 之外的一侧，所以签名里必须有 `AppErr`，`x` 也不能是 `app` 或 `app_err`。
+fn error_mapping_failure(name: &str, lines: &[&str], index: usize, line: &str) -> Option<String> {
+    let line_number = index + 1;
+    if let Some(function) = suffixed_function(line, "_error_from") {
+        return Some(format!("{name}:{line_number}: `{function}` maps an error with `_from`; an error mapping is `x_error_of(err)` with `x` naming the side that is not `AppErr`"));
+    }
+    let function =
+        suffixed_function(line, "_err_of").or_else(|| suffixed_function(line, "_error_of"))?;
+    let side = function
+        .trim_end_matches("_of")
+        .trim_end_matches("_error")
+        .trim_end_matches("_err");
+    let header: String = lines[index..]
+        .iter()
+        .take(SIGNATURE_LINES)
+        .copied()
+        .collect();
+    let header = header.split('{').next().unwrap_or_default();
+    if matches!(side, "app" | "app_err") || !header.contains("AppErr") {
+        return Some(format!("{name}:{line_number}: `{function}` is an error mapping whose `x` is not the side other than `AppErr`; name the source error when mapping into `AppErr` and the target error when mapping out of it"));
+    }
+    None
 }
 
 fn takes_record_id(name: &str, kind: &str) -> bool {

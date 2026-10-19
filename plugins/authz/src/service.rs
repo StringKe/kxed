@@ -212,7 +212,7 @@ impl From<AuthorizationError> for kxed_core::AppErr {
             AuthorizationError::GrantsUnavailable => kxed_core::StatusCode::SERVICE_UNAVAILABLE,
             AuthorizationError::GrantsInvalid => kxed_core::StatusCode::INTERNAL_SERVER_ERROR,
         };
-        kxed_core::app_err_of(&error, status)
+        kxed_core::call_failure_error_of(&error, status)
     }
 }
 

@@ -15,7 +15,7 @@ mod retry;
 mod validate;
 mod violation;
 
-pub use call_failure::{app_err_of, call_failure_status, CallFailure, FailureClass};
+pub use call_failure::{call_failure_error_of, call_failure_status, CallFailure, FailureClass};
 pub use context::{AppCtx, AppCtxAccess};
 #[cfg(feature = "sea-orm")]
 pub use error::database;

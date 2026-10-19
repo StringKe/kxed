@@ -52,7 +52,7 @@ fn login(key: u8, guard: &str) -> TwoFactorLogin {
     let key = AppKey::from_bytes(&[key; MIN_APP_KEY_BYTES]).unwrap();
     TwoFactorLogin::new(
         Signer::new(key),
-        &GuardName::new(guard).unwrap(),
+        GuardName::new(guard).unwrap(),
         RateLimiter::process_local(),
     )
 }

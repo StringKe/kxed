@@ -2,13 +2,13 @@
 //! 删除提交后立即撤销这个 subject 的认证记录；业务表经外键引用账户时 409 `account_referenced`，账户与认证记录都不动。
 //! handler 经 `FlyAdmin::delete_user_within` 在自己的事务里删账户，错误与命令同一组状态码与 code。
 
-use crate::{AppCtxLivecell, FlyAccountPlugin, FlyAccounts};
+use crate::{AppCtxLivecell, FlyAccountPlugin, FlyAccounts, FlyLoginStep};
 use kxed_core::command::{command_registrations, CommandRegistration, Output, ParsedArgs};
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use kxed_core::{AppCtx, AppErr, StatusCode};
-use kxed_livecell_fly::account::{AccountLogin, AccountService, NewAccount};
+use kxed_livecell_fly::account::NewAccount;
 use kxed_livecell_fly::seaorm::SeaOrmAccountService;
-use kxed_plugin_auth::{AppCtxAuth, AuthPrincipal, LoginOptions};
+use kxed_plugin_auth::{AppCtxAuth, LoginOptions};
 use kxed_plugin_seaorm::sea_orm::{ConnectionTrait, TransactionTrait};
 use kxed_plugin_seaorm::sea_orm_migration::{MigrationTrait, MigratorTrait};
 use kxed_plugin_seaorm::{AppCtxDatabase, MigrationLock, SeaOrmPlugin};
@@ -87,16 +87,15 @@ async fn signed_in(ctx: &AppCtx, accounts: &FlyAccounts, username: &str) -> Stri
     let id = admin.create_user(account).await.unwrap();
     admin.add_member(id, "acme", "member").await.unwrap();
     let two_factor = ctx.fly_two_factor().unwrap();
-    let login = two_factor.service().login(username, PASSWORD, None).await;
-    let Ok(AccountLogin::Authenticated(principal)) = login else {
+    let login = two_factor
+        .login(ctx, username, PASSWORD, Some("acme"))
+        .await;
+    let Ok(FlyLoginStep::Authenticated(principal)) = login else {
         panic!("{username} signs in with the password alone");
     };
-    let signed = AuthPrincipal::new(principal.subject.clone())
-        .with_security_stamp(principal.security_stamp)
-        .with_tenant("acme");
     let sessions = ctx.auth_sessions().unwrap();
     sessions
-        .issue_token(signed, LoginOptions::default())
+        .issue_token(principal.clone(), LoginOptions::default())
         .await
         .unwrap();
     assert_eq!(

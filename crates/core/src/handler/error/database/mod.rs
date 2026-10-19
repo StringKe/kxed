@@ -11,7 +11,7 @@ pub use cause::{
 };
 pub use identity::{database_identity, same_table, server_identity, table_identity};
 
-use crate::{app_err_of, AppErr, CallFailure, FailureClass, StatusCode};
+use crate::{call_failure_error_of, AppErr, CallFailure, FailureClass, StatusCode};
 use sea_orm::sqlx::error::{DatabaseError, ErrorKind};
 use sea_orm::{DbErr, RuntimeErr, SqlxError};
 use std::fmt;
@@ -131,7 +131,7 @@ impl From<DbErr> for AppErr {
             ))
             .with_code(kind.code());
         }
-        app_err_of(&kind, kind.status())
+        call_failure_error_of(&kind, kind.status())
     }
 }
 

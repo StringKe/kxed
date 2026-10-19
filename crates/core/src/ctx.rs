@@ -54,7 +54,7 @@ pub trait AppCtxAccess {
 
     fn require_identity_of(
         &self,
-        guard: &str,
+        guard: impl AsRef<str> + Send,
     ) -> impl Future<Output = Result<Arc<Identity>, AppErr>> + Send {
         self.app().require_identity_of(guard)
     }
@@ -64,7 +64,10 @@ pub trait AppCtxAccess {
         self.app().grants()
     }
 
-    fn grants_of(&self, guard: &str) -> impl Future<Output = Result<Grants, AppErr>> + Send {
+    fn grants_of(
+        &self,
+        guard: impl AsRef<str> + Send,
+    ) -> impl Future<Output = Result<Grants, AppErr>> + Send {
         self.app().grants_of(guard)
     }
 

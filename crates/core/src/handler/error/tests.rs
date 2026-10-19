@@ -137,7 +137,7 @@ impl crate::CallFailure for Outcome {
 
 #[test]
 fn converted_failures_keep_their_class_and_execution_on_a_500() {
-    use crate::{app_err_of, CallFailure, FailureClass};
+    use crate::{call_failure_error_of, CallFailure, FailureClass};
     let cases = [
         (
             Outcome(FailureClass::Indeterminate, true),
@@ -157,7 +157,7 @@ fn converted_failures_keep_their_class_and_execution_on_a_500() {
         ),
     ];
     for (failure, otherwise) in cases {
-        let error = app_err_of(&failure, otherwise);
+        let error = call_failure_error_of(&failure, otherwise);
         assert_eq!(error.class(), failure.0, "{failure:?}");
         assert_eq!(error.may_have_executed(), failure.1, "{failure:?}");
         let encoded = serde_json::to_vec(&error).unwrap();
@@ -191,7 +191,7 @@ fn a_failure_that_contradicts_the_status_is_rejected_on_decode() {
 
 #[tokio::test(start_paused = true)]
 async fn an_indeterminate_500_is_resent_only_when_the_call_is_idempotent() {
-    use crate::{app_err_of, CallRetry, FailureClass};
+    use crate::{call_failure_error_of, CallRetry, FailureClass};
     use std::cell::Cell;
     let run = |idempotent: bool| async move {
         let calls = Cell::new(0);
@@ -206,7 +206,7 @@ async fn an_indeterminate_500_is_resent_only_when_the_call_is_idempotent() {
                 calls.set(calls.get() + 1);
                 let first = calls.get() == 1;
                 let panicked = Outcome(FailureClass::Indeterminate, true);
-                let error = app_err_of(&panicked, StatusCode::INTERNAL_SERVER_ERROR);
+                let error = call_failure_error_of(&panicked, StatusCode::INTERNAL_SERVER_ERROR);
                 std::future::ready(if first { Err(error) } else { Ok(()) })
             })
             .await;

@@ -1,5 +1,5 @@
 use crate::log_gate::LogGate;
-use kxed_core::{app_err_of, AppErr, CallFailure, FailureClass, StatusCode};
+use kxed_core::{call_failure_error_of, AppErr, CallFailure, FailureClass, StatusCode};
 use kxed_plugin_seaorm::sea_orm::DbErr;
 use kxed_plugin_seaorm::ErrorCause;
 use std::fmt;
@@ -92,7 +92,9 @@ impl From<NotifyError> for AppErr {
             NotifyError::NotRegistered | NotifyError::Storage(_) => AppErr::internal(&error)
                 .with_code(error.code())
                 .with_failure(&error),
-            NotifyError::Unavailable => app_err_of(&error, StatusCode::SERVICE_UNAVAILABLE),
+            NotifyError::Unavailable => {
+                call_failure_error_of(&error, StatusCode::SERVICE_UNAVAILABLE)
+            }
         }
     }
 }

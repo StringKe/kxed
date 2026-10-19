@@ -39,7 +39,8 @@ impl IdentitySet {
     }
 
     /// 该 guard 没有身份且被标为不可用；之后经其他凭据取得身份的 guard 不再算不可用。
-    pub fn is_unavailable(&self, guard: &str) -> bool {
+    pub fn is_unavailable(&self, guard: impl AsRef<str>) -> bool {
+        let guard = guard.as_ref();
         self.get(guard).is_none() && self.unavailable.iter().any(|name| name == guard)
     }
 
@@ -73,7 +74,8 @@ impl IdentitySet {
         self.get(self.primary.as_ref()?.as_str())
     }
 
-    pub fn get(&self, guard: &str) -> Option<&Arc<Identity>> {
+    pub fn get(&self, guard: impl AsRef<str>) -> Option<&Arc<Identity>> {
+        let guard = guard.as_ref();
         self.entries
             .iter()
             .find(|identity| identity.guard() == guard)
@@ -185,7 +187,7 @@ mod tests {
         for index in 0..MAX_REQUEST_GUARDS + 4 {
             set.mark_unavailable(GuardName::new(format!("g{index}")).unwrap());
         }
-        assert!(set.is_unavailable(&format!("g{}", MAX_REQUEST_GUARDS - 1)));
-        assert!(!set.is_unavailable(&format!("g{MAX_REQUEST_GUARDS}")));
+        assert!(set.is_unavailable(format!("g{}", MAX_REQUEST_GUARDS - 1)));
+        assert!(!set.is_unavailable(format!("g{MAX_REQUEST_GUARDS}")));
     }
 }

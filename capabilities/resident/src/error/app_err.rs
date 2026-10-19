@@ -1,6 +1,6 @@
 use super::{ResidentCallError, ResidentError};
 use crate::ResidentIdError;
-use kxed_core::{app_err_of, AppErr, CallFailure, FailureClass, StatusCode};
+use kxed_core::{call_failure_error_of, AppErr, CallFailure, FailureClass, StatusCode};
 
 /// 能否重发只有业务知道：`Business` 与 `Activate` 的分类取业务错误自己的 `CallFailure`，
 /// 与经 `?` 透传成 `AppErr` 的状态码同一结论（业务 503 即 `NotExecuted`，`CallRetry` 会重发）。
@@ -88,7 +88,7 @@ impl<E: Into<AppErr>> From<ResidentCallError<E>> for AppErr {
             ResidentCallError::InvalidId(_) => StatusCode::BAD_REQUEST,
             _ => StatusCode::INTERNAL_SERVER_ERROR,
         };
-        app_err_of(&fault, permanent)
+        call_failure_error_of(&fault, permanent)
     }
 }
 
@@ -119,7 +119,7 @@ impl From<ResidentError> for AppErr {
             ResidentError::InvalidId(_) => StatusCode::BAD_REQUEST,
             _ => StatusCode::INTERNAL_SERVER_ERROR,
         };
-        app_err_of(&error, permanent)
+        call_failure_error_of(&error, permanent)
     }
 }
 
@@ -138,7 +138,7 @@ impl CallFailure for ResidentIdError {
 
 impl From<ResidentIdError> for AppErr {
     fn from(error: ResidentIdError) -> Self {
-        app_err_of(&error, StatusCode::BAD_REQUEST)
+        call_failure_error_of(&error, StatusCode::BAD_REQUEST)
     }
 }
 

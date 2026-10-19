@@ -2,7 +2,7 @@
 //! 一次本机成员再合并。语义与上限见 README「topic 成员查询」。
 
 use bytes::Bytes;
-use kxed_core::{app_err_of, AppErr, CallFailure, FailureClass, StatusCode};
+use kxed_core::{call_failure_error_of, AppErr, CallFailure, FailureClass, StatusCode};
 use kxed_fabric::{Uid, KIND_PRESENCE_SYNC, MAX_PAYLOAD};
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
@@ -91,7 +91,7 @@ impl From<TopicMembersError> for AppErr {
             }
             TopicMembersError::Busy => StatusCode::SERVICE_UNAVAILABLE,
         };
-        app_err_of(&error, status)
+        call_failure_error_of(&error, status)
     }
 }
 
