@@ -57,7 +57,7 @@ data-livecell-page="<32 个十六进制字符>"
 
 ### `/` 首屏、live 字段与提交面
 
-`name` 输入框带 `.live()`：输入停止 150 ms 后发送，留空时服务端回一条 `Name is required` 并只 morph 该字段的错误区。联系人字段组用 `Rule::required()`、`Rule::email()`、`Rule::url()`、`Rule::min_length(3)`、`Rule::alpha_dash()`、`Rule::between(1.0, 50.0)`、`Rule::required_if("plan", "enterprise")` 与 `Rule::accepted()` 声明规则，同一份声明既写出浏览器约束属性，又在保存时由 `Validator` 判定，两侧不会漂移。
+`name` 输入框带 `.live()`：输入停止 150 ms 后发送，留空时服务端回一条 `Name is required` 并只 morph 该字段的错误区。联系人字段组用 `Rule::required()`、`Rule::email()`、`Rule::url()`、`Rule::min_length(3)`、`Rule::alpha_dash()`、`Rule::between(1.0, 50.0)`、`Rule::required_if_equals("plan", "enterprise")` 与 `Rule::accepted()` 声明规则，同一份声明既写出浏览器约束属性，又在保存时由 `Validator` 判定，两侧不会漂移。
 
 点 Save：校验不通过只回错误、不推进；通过则由 `Dehydrator` 产出提交面，`internal_note` 是 `.disabled()` 字段，整条路径从提交面里消失，随后 `redirect` 到 `/b`。`/b` 上的 `data-save-count` 是服务端保存次数，能确认这次保存真的落到了服务端而不是前端跳转。
 

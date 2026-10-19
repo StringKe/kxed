@@ -173,7 +173,7 @@ fn the_legend_lists_named_series_and_can_be_switched_off() {
     let without = render(
         ChartWidget::make(ChartKind::Bar)
             .series(ChartSeries::new("Paid", [1.0]))
-            .legend(false),
+            .without_legend(),
     );
     let unnamed = render(ChartWidget::make(ChartKind::Bar).series(ChartSeries::new("", [1.0])));
 

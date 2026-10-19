@@ -76,7 +76,9 @@ fn cross_field_rules_read_the_whole_state() {
     let ctx = render_ctx(&errors, &state, &viewer);
 
     let mut province = text_field("province");
-    province.rules.push(Rule::required_if("country", "CN"));
+    province
+        .rules
+        .push(Rule::required_if_equals("country", "CN"));
     assert_eq!(
         province.validate(&ctx),
         vec!["The province field is required when country is CN"]

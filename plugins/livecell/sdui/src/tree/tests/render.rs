@@ -140,7 +140,7 @@ fn search_keeps_matches_and_ancestors_and_highlights_the_hit() {
     let state = TreeState::new("files", nodes());
     let html = render_with(
         json!({"$tree": {"files": {"search": "CLI"}}}),
-        Tree::make(&state).searchable().show_line(),
+        Tree::make(&state).searchable().with_lines(),
     );
     assert!(html.contains("kxed-tree-show-line"), "{html}");
     assert!(

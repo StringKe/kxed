@@ -65,7 +65,7 @@ pub const RULES: &[Rule] = &[
     },
     Rule {
         modules: &["naming_exceptions.rs"],
-        text: "every exception the naming rules read from tools/xtask/src/code_shape/naming/exceptions.rs has a row in the docs/NAMING.md exception table",
+        text: "every exception the naming rules read from tools/xtask/src/code_shape/naming/exceptions.rs has a row in the docs/NAMING.md exception table, and the switch state words NAMING lists match setters::STATES",
     },
     Rule {
         modules: &["doc_names.rs"],

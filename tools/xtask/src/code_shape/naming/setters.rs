@@ -1,9 +1,10 @@
 //! 同一个配置项只有一种 setter 写法：同一个 impl 里不能既有返回 `Self` 或 `Result<Self, _>` 的公开 `x(self, ..)` 又有 `with_x(self, ..)`，
 //! 有裸名 `x` 时收闭包的变体写 `x_with` 不写 `x_using`；`*Plugin`、`*Options`、`*Service` 与 `*Store` 的 inherent impl 里消耗 `self`
-//! 的配置项只写 `with_x`，登记业务组件的动词见例外；收 `&self` 又不返回 `Self` 的 `with_x` 是包装或转换，不是 setter，要写动词，消耗 `self` 的 setter 不用 `wrap_`、`append_` 前缀；收 `IntoClosure<bool>` 的开关以 `_if` 结尾，由闭包算出的状态词除外。适用范围见 `docs/NAMING.md` 第 3 节；同名 getter 不返回 `Self`，不算第二种写法。
+//! 的配置项只写 `with_x`，登记业务组件的动词见例外；收 `&self` 又不返回 `Self` 的 `with_x` 是包装或转换，不是 setter，要写动词，消耗 `self` 的 setter 不用 `wrap_`、`append_` 前缀；收 `IntoClosure<bool>` 的开关以 `_if` 结尾，由闭包算出的状态词除外；SDUI 与 Fly 组件的开关不收裸 `bool`、无参开关不以 `show_`、`hide_` 开头，有 `visible` 的 impl 同时有 `hidden_if`。适用范围见 `docs/NAMING.md` 第 3 节；同名 getter 不返回 `Self`，不算第二种写法。
 
 use super::exceptions::PLUGIN_REGISTRATIONS;
 use super::identifier;
+use super::switches::Switches;
 use super::types::production;
 use std::collections::BTreeMap;
 
@@ -24,7 +25,7 @@ const IMPL_LINES: usize = 12;
 const CONDITION: &str = "IntoClosure<bool>";
 const CONDITIONAL: &str = "_if";
 /// 由闭包算出的状态值，不是打开或关掉一项行为的开关，同 Filament 的 `visible(Closure)`。
-const STATES: &[&str] = &[
+pub(crate) const STATES: &[&str] = &[
     "visible",
     "authorize",
     "checked",
@@ -43,9 +44,11 @@ pub(super) fn failures(name: &str, lines: &[&str]) -> Vec<String> {
     let mut failures = Vec::new();
     let mut setters: BTreeMap<&str, usize> = BTreeMap::new();
     let mut owner: Option<String> = None;
+    let mut switches = Switches::new(name);
     for (index, line) in production(lines) {
         let trimmed = line.trim_start();
         if let Some(header) = impl_header(&lines[index..], trimmed) {
+            switches.begin_impl();
             setters.clear();
             owner = impl_owner(&header).map(str::to_owned);
             continue;
@@ -60,7 +63,9 @@ pub(super) fn failures(name: &str, lines: &[&str]) -> Vec<String> {
         let Some(setter) = setter(lines, index, trimmed) else {
             continue;
         };
-        if takes_condition(&signature(lines, index))
+        let signature = signature(lines, index);
+        switches.setter(index + 1, owner.as_deref(), setter, &signature);
+        if takes_condition(&signature)
             && !setter.ends_with(CONDITIONAL)
             && !STATES.contains(&setter)
         {
@@ -87,6 +92,7 @@ pub(super) fn failures(name: &str, lines: &[&str]) -> Vec<String> {
         }
         setters.insert(setter, index + 1);
     }
+    failures.extend(switches.finish());
     failures
 }
 
@@ -192,13 +198,17 @@ fn borrowing_with<'a>(
 }
 
 /// 紧跟 receiver 的第一个参数收 `IntoClosure<bool>`，`impl` 前可以带 `$crate::` 这类路径。
-fn takes_condition(signature: &str) -> bool {
+pub(super) fn takes_condition(signature: &str) -> bool {
+    first_argument(signature).is_some_and(|argument| argument.contains(CONDITION))
+}
+
+/// 紧跟 receiver 的第一个参数；只有 receiver 时是 None。
+pub(super) fn first_argument(signature: &str) -> Option<&str> {
     let header = signature.split('{').next().unwrap_or_default();
-    header
-        .split_once('(')
-        .and_then(|(_, parameters)| parameters.split_once(','))
-        .and_then(|(_, rest)| rest.split([',', ')']).next())
-        .is_some_and(|argument| argument.contains(CONDITION))
+    let (_, parameters) = header.split_once('(')?;
+    let (_, rest) = parameters.split_once(',')?;
+    let argument = rest.split([',', ')']).next()?.trim();
+    (!argument.is_empty()).then_some(argument)
 }
 
 fn signature(lines: &[&str], index: usize) -> String {

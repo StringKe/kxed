@@ -75,8 +75,8 @@ impl TreeState {
     }
 
     /// 关掉选择后点击文案不产生任何状态变化，勾选仍可用。
-    pub fn selectable(mut self, selectable: bool) -> Self {
-        self.selectable = selectable;
+    pub fn without_selection(mut self) -> Self {
+        self.selectable = false;
         self
     }
 

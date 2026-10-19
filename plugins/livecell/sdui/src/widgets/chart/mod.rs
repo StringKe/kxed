@@ -163,8 +163,8 @@ impl ChartWidget {
         self
     }
 
-    pub fn legend(mut self, legend: bool) -> Self {
-        self.legend = legend;
+    pub fn without_legend(mut self) -> Self {
+        self.legend = false;
         self
     }
 

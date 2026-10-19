@@ -124,8 +124,8 @@ impl Skeleton {
         self
     }
 
-    pub fn title(mut self, title: bool) -> Self {
-        self.title = title;
+    pub fn without_title(mut self) -> Self {
+        self.title = false;
         self
     }
 

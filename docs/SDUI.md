@@ -292,7 +292,7 @@ SDUI 自己产生的取数错误都带 `sdui-record-error-` 开头的条目：`M
 
 `Query` 与 `Light` 的控件绑到草稿 `$table.<表>.draft_<键>`（`PreparedFilter::drafting`），草稿事件返回 `Unchanged`，只收已声明的筛选键，不进 URL；重挂时 store 回放把草稿送回 `apply_event`。「查询」「应用」与「重置」是动作 `$table.<表>.$filters`，参数 `["submit"]` 或 `["reset"]`，不经 field store，重挂回放不会再执行一次。提交把全部草稿按默认值形状并进查询；重置丢弃草稿，把筛选恢复成 `with_defaults` 的值，搜索词与排序不变。两者都清掉 store 里的草稿并返回 `Reload`，页面照常调用 `sync_url`。`CustomFilter::make` 收一份固定 Schema，字段名由产品用 `TableState::filter_path` 取，任何排布下改动都即生效。`CustomFilter::bound(label, keys, build)` 在每次渲染时用当前排布的 `PreparedFilter` 构造 Schema，字段名取 `PreparedFilter::field_name(key)`：`Panel` 里是 `$table.<表>.f_<键>`，`Query` 与 `Light` 里是草稿 `$table.<表>.draft_<键>`，与内置筛选器一样等提交才进入查询，重置时一并清掉；要让草稿控件显示已生效的值，用 `PreparedFilter::value` 或 `text` 给字段设初值。
 
-查询表单按列宽自动铺开，操作区贴在最后一行末尾。`filters_visible(n)` 设折叠时显示的筛选项数（缺省 `DEFAULT_VISIBLE_FILTERS` = 3），其余项带 `hidden` 留在 DOM 里；筛选项多于 n 时出现展开按钮，按钮带 `aria-expanded` 与 `aria-controls`，写绝对布尔值到 `$table.<表>.filters_open`，事件返回 `Unchanged`，展开状态不进 URL。浮层筛选的触发按钮带 `aria-haspopup="dialog"`、`aria-controls` 与随开合变化的 `aria-expanded`，浮层开合与焦点由 runtime 的 `kxedDisclosure` 组件管理，规则同 `Popover`；单项清除（读屏名「清除文字 + 字段名」）与全部清除都是导航链接。摘要取 `TableFilter::summary`，缺省从 `indicator` 去掉 `<标题>: ` 前缀。文案用 `filter_texts(FilterTexts)` 整组替换，样式由 `plugins/livecell/sdui/assets/filter-layout.css` 随 `Html` 上浮。
+查询表单按列宽自动铺开，操作区贴在最后一行末尾。`visible_filter_count(n)` 设折叠时显示的筛选项数（缺省 `DEFAULT_VISIBLE_FILTERS` = 3），其余项带 `hidden` 留在 DOM 里；筛选项多于 n 时出现展开按钮，按钮带 `aria-expanded` 与 `aria-controls`，写绝对布尔值到 `$table.<表>.filters_open`，事件返回 `Unchanged`，展开状态不进 URL。浮层筛选的触发按钮带 `aria-haspopup="dialog"`、`aria-controls` 与随开合变化的 `aria-expanded`，浮层开合与焦点由 runtime 的 `kxedDisclosure` 组件管理，规则同 `Popover`；单项清除（读屏名「清除文字 + 字段名」）与全部清除都是导航链接。摘要取 `TableFilter::summary`，缺省从 `indicator` 去掉 `<标题>: ` 前缀。文案用 `filter_texts(FilterTexts)` 整组替换，样式由 `plugins/livecell/sdui/assets/filter-layout.css` 随 `Html` 上浮。
 
 脱离表格时用 `FilterState` 加 `QueryFilter` 或 `LightFilter`。`FilterState` 没有数据源，只持有筛选、草稿与展开状态，事件规则与表格相同；它与被筛选的 `List` 同名时共用同一组 URL 键，`handle` 返回 `Reload` 后 `sync_url` 导航，`ListState::read_location` 从新地址解出同一组筛选：
 
@@ -307,12 +307,12 @@ let filters = filters.declare(capabilities.clone());
 let list = ListState::new("feed", source).declare(capabilities);
 
 // render 里，`filters` 是组件持有的同一份 FilterState：
-QueryFilter::make(&filters).filter(status_filter()).filters_visible(2);
+QueryFilter::make(&filters).filter(status_filter()).visible_filter_count(2);
 # let _ = list;
 # }
 ```
 
-汇总与分组由数据源提供，渲染层只负责插行：`RecordPage::with_summaries` 给整表汇总，`RecordGroup` 给一段连续行的组头与组汇总。列用 `summarize()`、`summarize_with(...)` 与 `summary_label(...)` 声明怎么渲染这个值，翻页因此不改变汇总。列显隐用 `toggleable()` 与 `toggleable_hidden()`，可见列写进 `<表>_cols`。`width` 与 `align` 各写一条声明，同时设置时两条都在 `style` 里。
+汇总与分组由数据源提供，渲染层只负责插行：`RecordPage::with_summaries` 给整表汇总，`RecordGroup` 给一段连续行的组头与组汇总。列用 `summarize()`、`summarize_with(...)` 与 `summary_label(...)` 声明怎么渲染这个值，翻页因此不改变汇总。列显隐用 `toggleable()` 与 `toggleable_hidden()`，可见列写进 `<表>_cols`；按表级条件去掉一列写 `visible(..)` 或 `hidden_if(..)`，导航项、布局容器、时间线条目、仪表盘部件与 `LoadingOverlay` 同样成对提供这两个 setter。`width` 与 `align` 各写一条声明，同时设置时两条都在 `style` 里。
 
 列设置与视图偏好都是 URL 状态，分享链接、浏览器回退与换进程重挂后按同一套设置渲染。`reorderable_columns()` 在列设置面板里给每列加上移、下移按钮，按钮发意图 `{"$move": "<列名>", "by": -1 或 1}`，`handle` 在应用时相对当前顺序挪一格，把完整顺序写回 `$table.<表>.order` 并进入 `<表>_order`；顺序只接受 `Table::capabilities()` 收集的列名。表格缺省 middle 密度（行高 47），内容稀疏的独立表用 `density(TableDensity::Large)` 放宽，`density_select()` 在工具条放密度下拉，用户选择写进 `<表>_density`，表格元素的 `data-density` 随之改变，各档取值见 [尺寸体系](#尺寸体系)。列显隐、列顺序与密度都返回 `Unchanged`，页面在 `!TableState::matches_location()` 时调用 `sync_url` 把它们写回地址。
 
@@ -404,7 +404,7 @@ Infolist 同时承担 Descriptions 的排版：`bordered()` 把每个条目画�
 
 `Stat::number` 在服务端按 `precision`、`group_separator` 与 `decimal_separator` 写成文本，不依赖浏览器 locale，与 `NumberColumn`、`NumberEntry` 共用 `format_number`；`currency("¥")` 与 `NumberColumn::currency`、`NumberEntry::currency` 同义，固定两位小数并把符号写进数值文本，列表、详情、统计卡与 `NumberFormatter` 因此显示同一个 `¥1,234.00`，负数写成 `-¥1,234.00`；`prefix` 与 `suffix` 贴在数值两侧，`trend(StatTrend::Up | Down | Flat)` 给出趋势色与读屏文字（上升取 `Success`、下降取 `Danger`、持平取中性的 `Color::Default`），`trend_inverse` 用于成本这类越低越好的指标；`loading(true)` 渲染带 `aria-busy` 的骨架；`Stat::countdown(label, deadline)` 只交截止时刻，与 `updated_at` 同为 `SystemTime`，渲染成带 `datetime` 与 `role="timer"` 的 `<time>`，并写 `x-data="kxedCountdown()"` 与 `data-kxed-deadline`、`data-kxed-format`、`data-kxed-finish`；runtime 按 `countdown_format`（`D`、`HH`、`mm`、`ss`）逐秒显示剩余时间，`countdown_finish(action)` 到点时发一次 action。sdui 不再自带计时脚本。
 
-`ChartWidget` 支持 `Bar`、`Line`、`Area`、`Doughnut` 四种图形，`labels` 给 x 轴刻度（超过 8 个按等距抽稀），y 轴写最小与最大刻度，最大刻度带一条虚线网格；图例在图形下方居中，色块取序列色、文字保持 muted，`legend(false)` 关掉图例。没有任何有限取值时渲染 `.kxed-chart-empty` 说明（`empty_message`）而不是一张空 SVG，说明占住图形的高度，数据到达后卡片不跳动。非有限与超量级取值不参与定界，写进属性的坐标一律经 `svg_number` 夹成有限小数，`NaN` 与 `Infinity` 不会进入 `viewBox`、`points` 或 `d`。
+`ChartWidget` 支持 `Bar`、`Line`、`Area`、`Doughnut` 四种图形，`labels` 给 x 轴刻度（超过 8 个按等距抽稀），y 轴写最小与最大刻度，最大刻度带一条虚线网格；图例在图形下方居中，色块取序列色、文字保持 muted，`without_legend()` 关掉图例。没有任何有限取值时渲染 `.kxed-chart-empty` 说明（`empty_message`）而不是一张空 SVG，说明占住图形的高度，数据到达后卡片不跳动。非有限与超量级取值不参与定界，写进属性的坐标一律经 `svg_number` 夹成有限小数，`NaN` 与 `Infinity` 不会进入 `viewBox`、`points` 或 `d`。
 
 ```rust
 use kxed_livecell_sdui::{ChartKind, ChartSeries, ChartWidget, Color, Stat, StatWidget, Widgets};
@@ -456,7 +456,7 @@ Widgets::make()
 
 `Timeline` 渲染成带 `aria-label` 的 `<ol>`。`TimelineItem` 有标题、正文、`time` 与机器可读的 `datetime`、语义色与自定义圆点，`side` 在交替布局里固定某一项的一侧；`mode(TimelineMode::Left | Right | Alternate)` 决定布局，`reverse` 倒序，`pending(text)` 在末尾加一条 `aria-busy` 的进行中条目。
 
-`JsonView` 把任意 `Value` 渲染成只读树：对象与数组是嵌套的 `<details>`，`expand_depth` 以内默认展开；每个节点带 `data-json-path`（`$.user.tags[3]`、`$["a b"]` 形式），`copy_paths` 打开时旁边有复制路径按钮。截断在服务端完成，`max_depth`、`max_items`、`max_string` 与总节点预算 `max_nodes` 任一触发都会写出说明，浏览器不会收到整个大对象。`render_json` 是底层函数，`JsonEntry` 把它用作 Infolist entry，`JsonColumn` 用作表格列，表格列默认只展开根节点并使用更小的预算。
+`JsonView` 把任意 `Value` 渲染成只读树：对象与数组是嵌套的 `<details>`，`expand_depth` 以内默认展开；每个节点带 `data-json-path`（`$.user.tags[3]`、`$["a b"]` 形式），旁边默认有复制路径按钮，`without_copy_paths()` 关掉。截断在服务端完成，`max_depth`、`max_items`、`max_string` 与总节点预算 `max_nodes` 任一触发都会写出说明，浏览器不会收到整个大对象。`render_json` 是底层函数，`JsonEntry` 把它用作 Infolist entry，`JsonColumn` 用作表格列，表格列默认只展开根节点并使用更小的预算。
 
 `Kbd::make("K")` 与 `Kbd::keys(["Ctrl", "K"])` 渲染键位，组合键是嵌套 `<kbd>`。`Highlight::make(text).terms(...)` 与 `highlight(text, terms)` 按不区分大小写的匹配把命中片段包进 `<mark>`，匹配在转义之前按字符完成，不会切开实体。`Spoiler::make(key)` 把超过 `max_height` 的内容折起，只有内容真的溢出时才显示展开按钮，按钮带 `aria-expanded` 与 `aria-controls`。
 
@@ -468,7 +468,7 @@ Widgets::make()
 
 `Tag::make(text)` 对标 Ant Tag，`color(Color)` 取语义色，`size(Size)` 写进 `data-kxed-size`，高度与 Badge 同为尺寸表里的 18、22、26px，外观复用 `kxed-tag` 药丸（与 `TagsInput`、表格筛选、Cascader 的 chip 同一套样式）。不调用 `close_action` 时是纯展示；`close_action(action)` 加关闭按钮（与 `Alert::close_action` 同名），点击时以 `data-livecell-click` 回传该动作，`close_arguments(values)` 附带参数，wire 约定与 `Action`、`Button` 相同。`close_label` 覆盖关闭按钮的可访问名，默认 `Remove tag`。
 
-`Indicator::make(content)` 对标 Mantine Indicator，在 `content` 角落叠一个语义色圆点或数字。`value(n)` 切到数字形态，超过 `max`（默认 99）显示 `<max>+`；取值为 0 时默认隐藏，`show_zero()` 强制显示。`position(IndicatorPosition::TopEnd | TopStart | BottomEnd | BottomStart)` 写进 `data-placement`。指示器本身 `aria-hidden`，`label(text)` 附加一段只供读屏的说明。
+`Indicator::make(content)` 对标 Mantine Indicator，在 `content` 角落叠一个语义色圆点或数字。`value(n)` 切到数字形态，超过 `max`（默认 99）显示 `<max>+`；取值为 0 时默认隐藏，`with_zero()` 强制显示。`position(IndicatorPosition::TopEnd | TopStart | BottomEnd | BottomStart)` 写进 `data-placement`。指示器本身 `aria-hidden`，`label(text)` 附加一段只供读屏的说明。
 
 `Divider::make()` 是水平分隔线，`Divider::vertical()` 是垂直分隔线。水平分隔线可选 `label(text)` 与 `label_position(DividerLabelPosition::Left | Center | Right)`；垂直分隔线不渲染标签，与 Ant Design 一致，并带 `role="separator"` 与 `aria-orientation="vertical"`。
 
@@ -535,7 +535,7 @@ if self.pager.handle(&event, ctx).is_changed() && !self.pager.uses_url() {
 }
 
 // render 里：
-ctx.render(Pagination::make(&self.pager).with_edges().show_total())
+ctx.render(Pagination::make(&self.pager).with_edges().with_total())
 ```
 
 页码按钮是结构化调用 `$pagination.<name>.$page`，参数是 `[页码]`；条数下拉写 `field:$pagination.<name>.per_page`，直接写 `field:$pagination.<name>.page` 同样被接受。`PaginationState::apply` 按应用时的总页数钳制页码，返回 `PaginationEvent::Ignored`、`Unchanged` 或 `Changed`。不在 `per_page_options` 里的条数被拒绝；没有声明可选项时接受 `1..=MAX_PER_PAGE`。切换条数时保留当前页，超出新的总页数时退到最后一页，与 Ant Design 一致。`handle` 在 `apply` 之后把规范后的页码与条数写回 `$pagination.<name>.page|per_page`。`disable()` 与 `set_disabled` 同时关闭渲染出的动作和服务端的事件应用，禁用期间事件一律返回 `Unchanged`。
@@ -549,9 +549,9 @@ ctx.render(Pagination::make(&self.pager).with_edges().show_total())
 - `with_edges()`：增加首页与末页按钮。
 - `without_controls()`：去掉上一页与下一页按钮。
 - `simple()`：只显示上一页、「当前页 / 总页数」与下一页。
-- `show_total()` 或 `total_text(closure)`：显示总数文案。闭包的求值根是 `{"total", "start", "end", "page", "pages"}`。
+- `with_total()` 或 `total_text(closure)`：显示总数文案。闭包的求值根是 `{"total", "start", "end", "page", "pages"}`。
 - `without_size_changer()`：去掉条数下拉。
-- `hide_on_single_page()`：只有一页时不渲染。
+- `hidden_on_single_page()`：只有一页时不渲染。
 - `size(Size)`：写 `data-kxed-size`，`Md` 不写；表格与列表的分页条固定取 `Sm`。
 
 无障碍结构：外层是带 `aria-label` 的 `<nav>`，文案由 `label` 设置。页码按钮的可访问名称是 `PaginationTexts::page` 前缀加页码，当前页带 `aria-current="page"` 且不带动作。在边界上无处可去的首页、上一页、下一页与末页渲染成 disabled 按钮。省略号带 `aria-hidden`。全部文案经 `PaginationTexts` 替换，样式在 `plugins/livecell/sdui/assets/pagination.css`，主题槽位是 `PAGINATION` 与 `PAGINATION_ITEM`。
@@ -588,7 +588,7 @@ async fn event(&mut self, event: ComponentEvent, ctx: &mut EventCtx<'_>) -> Live
 }
 
 fn render(&self, ctx: RenderCtx<'_>) -> Html {
-    ctx.render(Tree::make(&self.files).label("Files").searchable().show_line())
+    ctx.render(Tree::make(&self.files).label("Files").searchable().with_lines())
 }
 ```
 
@@ -596,7 +596,7 @@ fn render(&self, ctx: RenderCtx<'_>) -> Html {
 
 展开状态由服务端持有。`default_expand_all` 展开已取回的全部父节点，`default_expanded` 指定展开项。展开一个 `lazy()` 节点时，`handle` 在 event 里等待 `TreeLoader::load(parent, viewer)`（自己实现时写 `async fn load`，`TreeState::loader` 收任何实现），render 只读已取回的节点，仍是同步的。`viewer` 是本次事件的可信身份，loader 据此表达租户与行级条件。取数失败时 `TreeError` 的文案显示在该节点下方的 `role="alert"` 里，节点保持折叠，再次展开即重试。已取回的子节点不重复取数。
 
-选择默认单选，`multiple()` 改为多选切换，`selectable(false)` 关闭选择。单选的树再点一次已选节点会取消选择。`checkable()` 打开勾选，父子联动与半选的算法与 Ant Design `conductCheck` 同义：先把勾选传到全部可用后代，再自底向上汇总。禁用节点既不被传到，也不参与汇总。`check_strictly()` 让父子互不影响，也没有半选。`conduct(nodes, ids)` 是同一算法的公开入口，返回 `TreeCheckState { checked, half }`。
+选择默认单选，`multiple()` 改为多选切换，`TreeState::without_selection()` 关闭选择。单选的树再点一次已选节点会取消选择。`checkable()` 打开勾选，父子联动与半选的算法与 Ant Design `conductCheck` 同义：先把勾选传到全部可用后代，再自底向上汇总。禁用节点既不被传到，也不参与汇总。`check_strictly()` 让父子互不影响，也没有半选。`conduct(nodes, ids)` 是同一算法的公开入口，返回 `TreeCheckState { checked, half }`。
 
 搜索框写 `field:$tree.<名>.search`，过滤在服务端按已取回的节点做，大小写不敏感。命中节点与它的祖先保留，祖先在渲染时自动展开，不改动用户的展开集合。命中节点之下的子树按用户的展开状态显示，命中片段包进 `<mark class="kxed-tree-mark">`。搜索词上限 256 个字符。
 
@@ -612,7 +612,7 @@ fn render(&self, ctx: RenderCtx<'_>) -> Html {
 - 子节点在 `role="group"` 里。
 - 只有一个 treeitem 的 `tabindex` 是 0：最近操作的节点，其次第一个已选或已勾选且在页面上的节点，否则第一个根节点。
 
-展开钮、勾选框与文案是不可聚焦的 span，点击走 livecell call。browser runtime 的 `kxed:tree` 扩展处理键盘：上下键、Home 与 End 在可见节点之间移动焦点，右键展开或进入第一个子节点，左键折叠或回到父节点，Enter 选择，Space 勾选。拖拽时它按行高上下四分之一判定 `before` 与 `after`，中间一半判定 `inside`。`show_line()` 画连接线，`without_icon()` 隐藏图标，没有节点或搜索无命中时渲染 `role="status"` 提示，文案用 `empty_message` 与 `no_match_message` 设置。
+展开钮、勾选框与文案是不可聚焦的 span，点击走 livecell call。browser runtime 的 `kxed:tree` 扩展处理键盘：上下键、Home 与 End 在可见节点之间移动焦点，右键展开或进入第一个子节点，左键折叠或回到父节点，Enter 选择，Space 勾选。拖拽时它按行高上下四分之一判定 `before` 与 `after`，中间一半判定 `inside`。`with_lines()` 画连接线，`without_icon()` 隐藏图标，没有节点或搜索无命中时渲染 `role="status"` 提示，文案用 `empty_message` 与 `no_match_message` 设置。
 
 `TreeSelect::make(name, &state)` 是字段，走 `Field` 的值存储、校验、disabled、readonly 与错误外壳。`TreeState` 的 `multiple` 与 `checkable` 决定单选、多选或勾选多选。单选的值是字符串，清空时是 `null`；多选与勾选是数组。字段值是唯一真源，树的选择与勾选每次从字段值读回，字段值缺席时取 `TreeState` 的默认选择。勾选多选的 `show_checked_strategy(ShowChecked)` 决定值里放哪些节点，缺省 `All`：`All` 放全部勾选节点，`Parent` 在父节点全选时只放父节点，`Child` 只放没有可用子节点的节点。禁用节点不参与联动，已勾选的禁用节点和禁用父节点下的勾选节点在三档下都保留，折叠后的值经联动总能还原成同一组勾选。`ShowChecked` 与多选 `Cascader` 共用同一套算法，对应 Ant Design 的 `SHOW_ALL`、`SHOW_PARENT`、`SHOW_CHILD`。
 
@@ -647,9 +647,9 @@ TextInput::make("email")
 # }
 ```
 
-内置规则共 28 条：`required`、`required_if`、`required_unless`、`min_length`、`max_length`、`size`、`min_value`、`max_value`、`between`、`multiple_of`、`email`、`url`、`regex`、`alpha`、`alpha_num`、`alpha_dash`、`numeric`、`integer`、`starts_with`、`ends_with`、`in_values`、`not_in`、`confirmed`、`same`、`different`、`accepted`、`declined`，以及 `custom` 与 `custom_with_key`。
+内置规则共 28 条：`required`、`required_if_equals`、`required_unless_equals`、`min_length`、`max_length`、`size`、`min_value`、`max_value`、`between`、`multiple_of`、`email`、`url`、`regex`、`alpha`、`alpha_num`、`alpha_dash`、`numeric`、`integer`、`starts_with`、`ends_with`、`in_values`、`not_in`、`confirmed`、`same`、`different`、`accepted`、`declined`，以及 `custom` 与 `custom_with_key`。
 
-映射到控件的属性只有 `minlength`、`maxlength`、`min`、`max`、`pattern`、`step` 与 `inputmode`。`required` 与 `aria-required` 由 `requires_value(ctx)` 单独判定，因此 `required_if` 这类条件规则也能在 render 时点亮必填。`type` 不由规则写入：同一条规则可能挂在 textarea 或 select 上，改 `type` 会毁掉控件。组件自己声明的同名属性只在规则没有声明时才写默认值，`NumberInput` 因此不会用 `step="any"` 盖掉 `Rule::integer()` 的 `step="1"`。
+映射到控件的属性只有 `minlength`、`maxlength`、`min`、`max`、`pattern`、`step` 与 `inputmode`。`required` 与 `aria-required` 由 `requires_value(ctx)` 单独判定，因此 `required_if_equals` 这类条件规则也能在 render 时点亮必填。`type` 不由规则写入：同一条规则可能挂在 textarea 或 select 上，改 `type` 会毁掉控件。组件自己声明的同名属性只在规则没有声明时才写默认值，`NumberInput` 因此不会用 `step="any"` 盖掉 `Rule::integer()` 的 `step="1"`。
 
 空值只触发 `required` 家族、`accepted`、`declined` 与 `custom`；其余规则对空值放行，可选字段留空不会误报格式错误。空值判定是缺席、`null`、只含空白的字符串、空数组与空对象，`false` 与 `0` 不算空。
 
@@ -687,7 +687,7 @@ if !contact::validator().report(&self.form, ctx) {
 服务端边界必须记住：
 
 - disabled 字段不带 `data-livecell-restore` 与 `data-livecell-bind`，并且 `Field::dehydrated` 默认返回 `None`。浏览器只按 `value != defaultValue` 判脏，devtools 去掉 `disabled` 属性再改值就能写进 field store，因此服务端一侧必须自己排除。需要保留提交时显式写 `.saved(true)`。
-- readonly 与 `readonly_if` 求值为真的字段同样默认不进提交面：控件仍带 `data-livecell-bind`，浏览器去掉 `readonly` 属性或直接发 `field:` 写入就能改值。显式 `.saved(true)` 后值照常提交，service 要按记录原值复核。`KeyValue::without_key_editing()` 与 `FileUpload::deletable_if(false)` 只影响渲染，键与描述符照常提交，提交面里没有可信原值，不允许改动的键或附件由 service 按记录原值复核。
+- readonly 与 `readonly_if` 求值为真的字段同样默认不进提交面：控件仍带 `data-livecell-bind`，浏览器去掉 `readonly` 属性或直接发 `field:` 写入就能改值。显式 `.saved(true)` 后值照常提交，service 要按记录原值复核。`KeyValue::without_key_editing()` 与 `FileUpload::without_delete_button()` 只影响渲染，键与描述符照常提交，提交面里没有可信原值，不允许改动的键或附件由 service 按记录原值复核。
 - `visible` 求值为假的字段不参与 `Validator` 判定，`Field::dehydrated` 也默认返回 `None`：错误无处显示，切换条件之前留下的旧值不进提交面。`.saved(true)` 同样可以保留它。
 - `Repeater` 与 `Builder` 交给 `Validator` 或 `Dehydrator` 时，服务端按 store 里的条目做一次收集渲染，把子字段展开成 `lines.0.qty` 这类限定名，逐条执行 required、规则、disabled 与 visible。`block_previews` 下同样按表单展开，因为预览只改变展示。被排除的容器连同全部子字段一起离开提交面。
 - 表格的选中集合只取当前页记录里存在的 key，去重后最多 `MAX_PER_PAGE` 个；浏览器写进 `$table.<表>.selected` 的其他 key 被丢弃。

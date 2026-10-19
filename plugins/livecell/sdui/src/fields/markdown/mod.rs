@@ -74,13 +74,14 @@ impl MarkdownEditor {
         self
     }
 
-    pub fn preview_if(mut self, preview: impl IntoClosure<bool>) -> Self {
-        self.preview = preview.into_closure();
-        self
+    pub fn without_preview(self) -> Self {
+        self.without_preview_if(true)
     }
 
-    pub fn without_preview(self) -> Self {
-        self.preview_if(false)
+    pub fn without_preview_if(mut self, off: impl IntoClosure<bool>) -> Self {
+        let off = off.into_closure();
+        self.preview = Closure::new(move |ctx| !off.get(ctx));
+        self
     }
 
     pub fn render(&self) -> Html {

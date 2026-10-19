@@ -108,7 +108,13 @@ impl NavigationItem {
     }
 
     pub fn hidden(self) -> Self {
-        self.visible(false)
+        self.hidden_if(true)
+    }
+
+    pub fn hidden_if(mut self, hidden: impl IntoClosure<bool>) -> Self {
+        let hidden = hidden.into_closure();
+        self.visible = Closure::new(move |ctx| !hidden.get(ctx));
+        self
     }
 
     /// 异步可见性，例如 Resource 的列表权限：只在 `Navigation::resolve` 里、目标已被放行之后求值；

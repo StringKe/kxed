@@ -1,5 +1,5 @@
 //! Indicator：在子元素角落显示圆点或数字，对标 Mantine Indicator。数字超过 `max` 显示
-//! `<max>+`，取值为 0 时默认隐藏，`show_zero` 可以强制显示；纯展示，不取数、不轮询。
+//! `<max>+`，取值为 0 时默认隐藏，`with_zero` 可以强制显示；纯展示，不取数、不轮询。
 
 use super::display_style;
 use crate::schema::{Closure, ClosureCtx, Color, IntoClosure, SchemaComponent};
@@ -71,7 +71,7 @@ impl Indicator {
     }
 
     /// 取值为 0 时仍然显示，默认隐藏。
-    pub fn show_zero(mut self) -> Self {
+    pub fn with_zero(mut self) -> Self {
         self.show_zero = true;
         self
     }

@@ -8,8 +8,9 @@ mod fields;
 mod methods;
 mod modules;
 mod predicates;
-mod setters;
+pub(crate) mod setters;
 mod spans;
+mod switches;
 mod types;
 mod vars;
 
@@ -100,6 +101,8 @@ mod predicates_tests;
 mod setters_tests;
 #[cfg(test)]
 mod spans_tests;
+#[cfg(test)]
+mod switches_tests;
 #[cfg(test)]
 mod types_tests;
 #[cfg(test)]

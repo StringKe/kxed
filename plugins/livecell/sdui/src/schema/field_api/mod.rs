@@ -69,6 +69,7 @@ macro_rules! field_builders {
                 self.field.required = $crate::Closure::value(true);
                 self
             }
+            /// 按另一字段的取值判定必填时写 `.rule(Rule::required_if_equals(other, value))`。
             pub fn required_if(mut self, required: impl $crate::IntoClosure<bool>) -> Self {
                 self.field.required = required.into_closure();
                 self

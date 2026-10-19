@@ -225,7 +225,7 @@ impl ColorColumn {
     }
 
     /// 在色块里同时显示颜色文本。
-    pub fn show_value(mut self) -> Self {
+    pub fn with_value(mut self) -> Self {
         self.show_value = true;
         self
     }

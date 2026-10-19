@@ -97,6 +97,24 @@ fn bool_functions_without_a_predicate_or_action_verb_fail() {
 }
 
 #[test]
+fn registered_third_person_verbs_pass_and_plural_nouns_fail() {
+    let source = [
+        "    pub fn allows_anonymous(&self) -> bool {",
+        "    pub fn contains(&self, key: &str) -> bool {",
+        "    pub fn exists(&self) -> bool {",
+        "    pub fn options(&self) -> bool {",
+        "    pub fn fields_ready(&self) -> bool {",
+        "    pub fn status(&self) -> bool {",
+    ];
+    let found = check("plugins/x/src/lib.rs", &source);
+    let functions: Vec<&str> = found
+        .iter()
+        .map(|failure| failure.split('`').nth(1).unwrap_or_default())
+        .collect();
+    assert_eq!(functions, ["options", "fields_ready", "status"]);
+}
+
+#[test]
 fn fuzz_entry_files_are_not_checked() {
     let source = ["pub fn payload(wire: &[u8]) -> bool {"];
     assert!(check("capabilities/task/src/fuzz_entry/mod.rs", &source).is_empty());

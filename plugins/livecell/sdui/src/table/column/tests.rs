@@ -147,7 +147,7 @@ fn an_empty_badge_value_falls_back_to_the_placeholder_without_a_pill() {
 
 #[test]
 fn progress_cells_clamp_the_ratio_and_publish_aria_values() {
-    let column = ProgressColumn::make("done").maximum(50.0).show_value();
+    let column = ProgressColumn::make("done").maximum(50.0).with_value();
     let html = cell(&column, json!({"done": 75}));
 
     assert!(html.contains("role=\"progressbar\""), "{html}");

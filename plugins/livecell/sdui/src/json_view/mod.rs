@@ -104,8 +104,8 @@ impl JsonView {
         self
     }
 
-    pub fn copy_paths(mut self, copy: bool) -> Self {
-        self.copy_paths = copy;
+    pub fn without_copy_paths(mut self) -> Self {
+        self.copy_paths = false;
         self
     }
 

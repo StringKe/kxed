@@ -23,7 +23,7 @@ fn feed(query: Option<&str>) -> (FilterState, QueryFilter) {
     state.read_location("/feed", query);
     let form = QueryFilter::make(&state)
         .filter(status())
-        .filters_visible(1);
+        .visible_filter_count(1);
     (state, form)
 }
 

@@ -29,7 +29,7 @@ fn pagination() -> Pagination {
         .with_per_page(10)
         .per_page_options([10, 20])
         .with_total(95);
-    Pagination::make(&state).show_total()
+    Pagination::make(&state).with_total()
 }
 
 fn render_in(tag: &str, component: impl crate::SchemaComponent) -> String {

@@ -125,7 +125,7 @@ impl Table {
     }
 
     /// 查询表单折叠时显示前几个筛选项，其余收进「展开」。只对 `FiltersLayout::Query` 生效。
-    pub fn filters_visible(mut self, count: usize) -> Self {
+    pub fn visible_filter_count(mut self, count: usize) -> Self {
         self.toolbar.filters_visible = count;
         self
     }

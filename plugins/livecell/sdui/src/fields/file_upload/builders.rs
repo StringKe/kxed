@@ -2,7 +2,7 @@
 //! 渲染路径只读解析后的结果。
 
 use super::{FilePanelLayout, FileUpload};
-use crate::schema::IntoClosure;
+use crate::schema::{Closure, IntoClosure};
 use crate::Viewer;
 use std::sync::Arc;
 
@@ -98,16 +98,26 @@ impl FileUpload {
         self
     }
 
-    /// 图片条目是否渲染缩略图，默认开启。
-    pub fn previewable_if(mut self, previewable: impl IntoClosure<bool>) -> Self {
-        self.view.previewable = previewable.into_closure();
+    /// 图片条目不渲染缩略图，默认渲染。
+    pub fn without_preview(self) -> Self {
+        self.without_preview_if(true)
+    }
+
+    pub fn without_preview_if(mut self, off: impl IntoClosure<bool>) -> Self {
+        let off = off.into_closure();
+        self.view.previewable = Closure::new(move |ctx| !off.get(ctx));
         self
     }
 
-    /// 条目是否带删除按钮，默认开启。它只决定渲染：浏览器移除的描述符照样不在提交面里，
+    /// 条目不带删除按钮，默认带。它只决定渲染：浏览器移除的描述符照样不在提交面里，
     /// 附件不允许删除时要在 service 里按记录原值复核。
-    pub fn deletable_if(mut self, deletable: impl IntoClosure<bool>) -> Self {
-        self.view.deletable = deletable.into_closure();
+    pub fn without_delete_button(self) -> Self {
+        self.without_delete_button_if(true)
+    }
+
+    pub fn without_delete_button_if(mut self, off: impl IntoClosure<bool>) -> Self {
+        let off = off.into_closure();
+        self.view.deletable = Closure::new(move |ctx| !off.get(ctx));
         self
     }
 

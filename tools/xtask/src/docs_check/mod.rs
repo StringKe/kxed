@@ -57,6 +57,8 @@ mod metrics;
 #[cfg(test)]
 mod metrics_tests;
 mod naming_exceptions;
+#[cfg(test)]
+mod naming_exceptions_tests;
 mod non_exhaustive;
 #[cfg(test)]
 mod non_exhaustive_tests;

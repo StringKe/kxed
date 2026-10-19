@@ -1,6 +1,6 @@
 //! 排版与内容槽位 builder：尺寸、焦点、提示、栅格跨列、复制按钮与 label/控件周围的八个槽。
 
-/// 生成 `size`、`autofocus`、`hidden`、`tooltip`、`column_span` 与 `copyable` builder。
+/// 生成 `size`、`autofocus`、`tooltip`、`column_span` 与 `copyable` builder。
 #[macro_export]
 macro_rules! field_layout_builders {
     () => {
@@ -14,15 +14,6 @@ macro_rules! field_layout_builders {
         }
         pub fn autofocus_if(mut self, autofocus: impl $crate::IntoClosure<bool>) -> Self {
             self.field.autofocus = autofocus.into_closure();
-            self
-        }
-        /// `visible` 的反向糖，条件成立时字段整体不渲染。
-        pub fn hidden(self) -> Self {
-            self.hidden_if(true)
-        }
-        pub fn hidden_if(mut self, hidden: impl $crate::IntoClosure<bool>) -> Self {
-            let hidden = hidden.into_closure();
-            self.field.visible = $crate::Closure::new(move |ctx| !hidden.get(ctx));
             self
         }
         /// 写成 title 属性加一段屏幕阅读器可见文本，不引入 JS。

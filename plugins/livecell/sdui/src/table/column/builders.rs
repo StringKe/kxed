@@ -71,6 +71,14 @@ macro_rules! column_common_builders {
                 self.column.visible = visible.into_closure();
                 self
             }
+            pub fn hidden(self) -> Self {
+                self.hidden_if(true)
+            }
+            pub fn hidden_if(mut self, hidden: impl $crate::IntoClosure<bool>) -> Self {
+                let hidden = hidden.into_closure();
+                self.column.visible = $crate::Closure::new(move |ctx| !hidden.get(ctx));
+                self
+            }
             /// 允许用户自行切换本列显示与否，勾选状态进 URL 的 `<表>_cols`。
             pub fn toggleable(mut self) -> Self {
                 self.column.toggleable = true;

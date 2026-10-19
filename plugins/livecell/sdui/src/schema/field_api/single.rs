@@ -57,12 +57,21 @@ macro_rules! field_live_builders {
     };
 }
 
-/// 生成 `visible` builder，让字段按运行期条件整体隐藏。
+/// 生成 `visible`、`hidden` 与 `hidden_if` builder，让字段按运行期条件整体隐藏。
 #[macro_export]
 macro_rules! field_visibility_builders {
     () => {
         pub fn visible(mut self, visible: impl $crate::IntoClosure<bool>) -> Self {
             self.field.visible = visible.into_closure();
+            self
+        }
+        /// `visible` 的反向糖，条件成立时字段整体不渲染。
+        pub fn hidden(self) -> Self {
+            self.hidden_if(true)
+        }
+        pub fn hidden_if(mut self, hidden: impl $crate::IntoClosure<bool>) -> Self {
+            let hidden = hidden.into_closure();
+            self.field.visible = $crate::Closure::new(move |ctx| !hidden.get(ctx));
             self
         }
     };

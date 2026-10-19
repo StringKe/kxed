@@ -34,23 +34,23 @@ fn the_required_family_decides_emptiness_against_its_companion_field() {
     assert!(rejects(
         "province",
         cn.clone(),
-        Rule::required_if("country", "CN")
+        Rule::required_if_equals("country", "CN")
     ));
     assert!(accepts(
         "province",
         us.clone(),
-        Rule::required_if("country", "CN")
+        Rule::required_if_equals("country", "CN")
     ));
 
     assert!(rejects(
         "province",
         us,
-        Rule::required_unless("country", "CN")
+        Rule::required_unless_equals("country", "CN")
     ));
     assert!(accepts(
         "province",
         cn,
-        Rule::required_unless("country", "CN")
+        Rule::required_unless_equals("country", "CN")
     ));
 }
 

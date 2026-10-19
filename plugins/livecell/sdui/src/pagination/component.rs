@@ -123,7 +123,7 @@ impl Pagination {
     }
 
     /// 显示总数文案，缺省形如「11-20 of 95」，经 `PaginationTexts::total` 替换。
-    pub fn show_total(mut self) -> Self {
+    pub fn with_total(mut self) -> Self {
         self.show_total = true;
         self
     }
@@ -135,7 +135,7 @@ impl Pagination {
     }
 
     /// 只有一页时整个组件不渲染。
-    pub fn hide_on_single_page(mut self) -> Self {
+    pub fn hidden_on_single_page(mut self) -> Self {
         self.hide_on_single_page = true;
         self
     }

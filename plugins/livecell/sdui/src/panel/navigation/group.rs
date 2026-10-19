@@ -80,6 +80,16 @@ impl NavigationGroup {
         self
     }
 
+    pub fn hidden(self) -> Self {
+        self.hidden_if(true)
+    }
+
+    pub fn hidden_if(mut self, hidden: impl IntoClosure<bool>) -> Self {
+        let hidden = hidden.into_closure();
+        self.visible = Closure::new(move |ctx| !hidden.get(ctx));
+        self
+    }
+
     pub fn item(mut self, item: NavigationItem) -> Self {
         self.items.push(item);
         self

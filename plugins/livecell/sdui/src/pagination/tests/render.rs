@@ -81,7 +81,7 @@ fn simple_mode_and_total_text_describe_the_position_in_words() {
     let state = orders().with_page(2);
     let html = Pagination::make(&state)
         .simple()
-        .show_total()
+        .with_total()
         .render()
         .into_string();
     assert!(html.contains("class=\"kxed-pagination kxed-pagination-simple\""));
@@ -130,7 +130,7 @@ fn url_mode_renders_navigation_links_that_keep_other_keys() {
 fn single_pages_can_be_hidden_and_texts_are_replaceable() {
     let single = orders().with_total(4);
     assert!(Pagination::make(&single)
-        .hide_on_single_page()
+        .hidden_on_single_page()
         .render()
         .into_string()
         .is_empty());

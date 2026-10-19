@@ -116,7 +116,7 @@ fn keys_and_strings_are_escaped_as_text() {
 
 #[test]
 fn copy_buttons_can_be_turned_off() {
-    let html = markup(&json!({"a": 1}), &JsonView::make().copy_paths(false));
+    let html = markup(&json!({"a": 1}), &JsonView::make().without_copy_paths());
     assert!(!html.contains("kxed-json-copy"));
 }
 

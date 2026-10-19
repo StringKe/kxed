@@ -193,6 +193,16 @@ impl LoadingOverlay {
         self
     }
 
+    pub fn hidden(self) -> Self {
+        self.hidden_if(true)
+    }
+
+    pub fn hidden_if(mut self, hidden: impl IntoClosure<bool>) -> Self {
+        let hidden = hidden.into_closure();
+        self.visibility = Visibility::Server(Closure::new(move |ctx| !hidden.get(ctx)));
+        self
+    }
+
     pub fn while_loading(mut self, targets: impl IntoIterator<Item = impl Into<String>>) -> Self {
         self.visibility = Visibility::in_flight(targets);
         self

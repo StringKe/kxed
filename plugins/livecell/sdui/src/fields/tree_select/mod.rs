@@ -67,11 +67,11 @@ impl TreeSelect {
         self
     }
 
-    pub fn show_line(self) -> Self {
-        self.show_line_if(true)
+    pub fn with_lines(self) -> Self {
+        self.with_lines_if(true)
     }
 
-    pub fn show_line_if(mut self, show: impl IntoClosure<bool>) -> Self {
+    pub fn with_lines_if(mut self, show: impl IntoClosure<bool>) -> Self {
         self.show_line = show.into_closure();
         self
     }

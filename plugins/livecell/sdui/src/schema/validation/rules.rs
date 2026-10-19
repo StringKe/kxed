@@ -10,15 +10,16 @@ impl Rule {
         Self::of(RuleKind::Required)
     }
 
-    /// 另一字段等于给定值时本字段必填。取值比较是宽松的：store 里的 `"1"` 与 JSON `1` 相等。
-    pub fn required_if(other: impl Into<String>, value: impl Into<Value>) -> Self {
+    /// 另一字段等于给定值时本字段必填，即 Laravel 的 `required_if:other,value`。字段上收闭包的
+    /// `.required_if(c)` 是 `required()` 的条件形状，名字因此带 `_equals`。取值比较是宽松的：store 里的 `"1"` 与 JSON `1` 相等。
+    pub fn required_if_equals(other: impl Into<String>, value: impl Into<Value>) -> Self {
         Self::of(RuleKind::RequiredIf {
             other: other.into(),
             value: value.into(),
         })
     }
 
-    pub fn required_unless(other: impl Into<String>, value: impl Into<Value>) -> Self {
+    pub fn required_unless_equals(other: impl Into<String>, value: impl Into<Value>) -> Self {
         Self::of(RuleKind::RequiredUnless {
             other: other.into(),
             value: value.into(),

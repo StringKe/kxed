@@ -33,7 +33,7 @@ fn table(state: &TableState, layout: FiltersLayout) -> Table {
         )
         .filter(DateRangeFilter::make("joined").label("Joined"))
         .filters_layout(layout)
-        .filters_visible(2)
+        .visible_filter_count(2)
 }
 
 async fn users(layout: FiltersLayout, defaults: TableQuery, query: Option<&str>) -> TableState {

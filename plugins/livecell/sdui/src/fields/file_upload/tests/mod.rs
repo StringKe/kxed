@@ -239,7 +239,7 @@ fn append_mode_hands_the_merge_to_the_server_instead_of_reading_get() {
 fn list_actions_can_be_turned_off() {
     let html = render(
         json!({"docs": [file("t/a.png", "a.png", "image/png", 1024)]}),
-        linked("docs").deletable_if(false).previewable_if(false),
+        linked("docs").without_delete_button().without_preview(),
     );
     assert!(!html.contains("kxed-file-action"));
     assert!(!html.contains("kxed-file-preview"));

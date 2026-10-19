@@ -23,7 +23,7 @@ impl DatePicker {
     }
 
     /// 取值粒度：`Month` 取 `YYYY-MM`、`Year` 取 `YYYY`，即 MonthPicker 与 YearPicker。
-    /// 非日粒度总是渲染服务端面板，`native_if` 对它不起作用。
+    /// 非日粒度总是渲染服务端面板，`calendar_if` 对它不起作用。
     pub fn level(mut self, level: CalendarLevel) -> Self {
         self.temporal.level = level;
         self

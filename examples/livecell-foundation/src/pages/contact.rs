@@ -74,7 +74,7 @@ fn plan() -> Select {
 fn department() -> TextInput {
     TextInput::make("department")
         .label("Department")
-        .rule(Rule::required_if("plan", "enterprise"))
+        .rule(Rule::required_if_equals("plan", "enterprise"))
         .live()
 }
 

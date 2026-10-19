@@ -35,7 +35,7 @@ fn numeric_indicator_caps_at_max_and_hides_on_zero_unless_shown() {
 
     let zero_shown = Indicator::make(Html::text("Bell"))
         .value(0u64)
-        .show_zero()
+        .with_zero()
         .render()
         .into_string();
     assert!(zero_shown.contains(">0</span>"));

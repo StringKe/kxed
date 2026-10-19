@@ -71,6 +71,16 @@ impl CollapsePanel {
         self
     }
 
+    pub fn hidden(self) -> Self {
+        self.hidden_if(true)
+    }
+
+    pub fn hidden_if(mut self, hidden: impl IntoClosure<bool>) -> Self {
+        let hidden = hidden.into_closure();
+        self.visible = Closure::new(move |ctx| !hidden.get(ctx));
+        self
+    }
+
     pub fn key(&self) -> &str {
         &self.key
     }

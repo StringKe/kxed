@@ -49,7 +49,7 @@ impl ProgressColumn {
     }
 
     /// 在进度条旁边显示读数文字。
-    pub fn show_value(mut self) -> Self {
+    pub fn with_value(mut self) -> Self {
         self.show_value = true;
         self
     }

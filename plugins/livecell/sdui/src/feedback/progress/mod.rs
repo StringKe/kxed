@@ -132,7 +132,7 @@ impl Progress {
     }
 
     /// 不显示读数文字；`aria-valuetext` 仍然输出。
-    pub fn hide_info(mut self) -> Self {
+    pub fn without_info(mut self) -> Self {
         self.show_info = false;
         self
     }

@@ -10,6 +10,11 @@ const PREDICATES: &[&str] = &["is", "has", "can", "should", "may"];
 const ACTIONS: &[&str] = &[
     "adopt", "apply", "begin", "cancel", "evict", "expire", "finish", "hand", "insert", "install", "join", "mark", "put", "queue", "register", "report", "resolve", "set", "shrink", "shutdown", "sweep", "wait",
 ];
+/// 读作判定的第三人称动词首词。按词登记而不按 `s` 结尾放行，`options`、`fields_ready` 这类复数名词首词才会被拦住。
+#[rustfmt::skip]
+const THIRD_PERSON: &[&str] = &[
+    "accepts", "acknowledges", "allows", "applies", "awaits", "blocks", "claims", "contains", "covers", "defines", "exists", "fires", "holds", "matches", "needs", "opens", "reads", "requires", "shows", "skips", "starts", "supports", "uses",
+];
 /// fuzz 入口返回「这份输入是否解码成功」，不是谓词；内联的 `mod fuzz_entry` 之后同样不看。
 const FUZZ: &str = "fuzz";
 /// 签名跨行时最多看这么多行。
@@ -30,7 +35,7 @@ pub(super) fn failures(name: &str, lines: &[&str]) -> Vec<String> {
         if function.starts_with(FUZZ) || !returns_bool(&lines[index..]) || is_named(function) {
             continue;
         }
-        failures.push(format!("{name}:{}: `{function}` returns bool; name a predicate `is_*`, `has_*`, `can_*`, `should_*`, `may_*` or start it with a third-person verb (`accepts`, `matches`), and an action that reports whether it took effect with its verb (`set_*`, `begin_*`)", index + 1));
+        failures.push(format!("{name}:{}: `{function}` returns bool; name a predicate `is_*`, `has_*`, `can_*`, `should_*`, `may_*` or start it with a third-person verb (`accepts`, `matches`) registered in predicates::THIRD_PERSON, and an action that reports whether it took effect with its verb (`set_*`, `begin_*`)", index + 1));
     }
     failures
 }
@@ -61,7 +66,5 @@ fn returns_bool(lines: &[&str]) -> bool {
 
 fn is_named(function: &str) -> bool {
     let first = function.split('_').next().unwrap_or(function);
-    PREDICATES.contains(&first)
-        || ACTIONS.contains(&first)
-        || (first.len() > 2 && first.ends_with('s') && !first.ends_with("ss"))
+    PREDICATES.contains(&first) || ACTIONS.contains(&first) || THIRD_PERSON.contains(&first)
 }

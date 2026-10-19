@@ -432,7 +432,7 @@ Panel::new("admin", "/t/{tenant}", accounts)
 `validator` 与 `dehydrator` 默认从 `form()` 派生。保存时服务端按当前取值把表单收集渲染一遍，非当前页签、向导非当前步、折叠面板与 Repeater 条目里的字段都在内。
 
 - 字段规则在服务端执行，不可见容器下的字段不校验。
-- 提交面从空对象开始，只写入留在提交面上的字段。disabled 字段、readonly 字段、不可见字段与表单外的键（包括浏览器写入的任意 `field:` 路径）不进 `create` 与 `update`。`KeyValue::without_key_editing()` 与 `FileUpload::deletable_if(false)` 只影响渲染，键与附件描述符照常提交，不允许改动的部分由 service 按记录原值复核。
+- 提交面从空对象开始，只写入留在提交面上的字段。disabled 字段、readonly 字段、不可见字段与表单外的键（包括浏览器写入的任意 `field:` 路径）不进 `create` 与 `update`。`KeyValue::without_key_editing()` 与 `FileUpload::without_delete_button()` 只影响渲染，键与附件描述符照常提交，不允许改动的部分由 service 按记录原值复核。
 - 容器字段按自身取值写入，再逐条应用子字段声明。
 - 手写时用 `Validator::from_schema(Self::form()).field(&extra).without("name")` 增减字段。
 

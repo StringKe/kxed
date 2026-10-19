@@ -33,15 +33,15 @@ macro_rules! temporal_builders {
                 self
             }
 
-            /// 是否使用浏览器原生控件。为假时改用服务端月历。
-            pub fn native_if(mut self, native: impl $crate::IntoClosure<bool>) -> Self {
-                self.temporal.native = native.into_closure();
-                self
+            /// 切到服务端月历模式：input 退回 type=text，翻月与选日走 wire 往返；默认用浏览器原生控件。
+            pub fn calendar(self) -> Self {
+                self.calendar_if(true)
             }
 
-            /// 切到服务端月历模式：input 退回 type=text，翻月与选日走 wire 往返。
-            pub fn calendar(self) -> Self {
-                self.native_if(false)
+            pub fn calendar_if(mut self, calendar: impl $crate::IntoClosure<bool>) -> Self {
+                let calendar = calendar.into_closure();
+                self.temporal.native = $crate::Closure::new(move |ctx| !calendar.get(ctx));
+                self
             }
 
             /// 每周第一列是星期几，1 是周一、7 是周日，越界值会被夹到这个区间。

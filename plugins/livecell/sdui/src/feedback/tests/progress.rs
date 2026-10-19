@@ -66,7 +66,7 @@ fn explicit_status_and_color_override_the_automatic_success_state() {
     assert!(tinted.contains("kxed-color-warning"));
     let custom = Progress::make(30.0)
         .format("3 of 10 files")
-        .hide_info()
+        .without_info()
         .render()
         .into_string();
     assert_eq!(attribute(&custom, "aria-valuetext"), Some("3 of 10 files"));

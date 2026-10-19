@@ -103,6 +103,16 @@ impl WidgetChrome {
         self
     }
 
+    pub fn hidden(self) -> Self {
+        self.hidden_if(true)
+    }
+
+    pub fn hidden_if(mut self, hidden: impl IntoClosure<bool>) -> Self {
+        let hidden = hidden.into_closure();
+        self.visible = Closure::new(move |ctx| !hidden.get(ctx));
+        self
+    }
+
     pub fn is_visible(&self, ctx: &ClosureCtx<'_>) -> bool {
         self.visible.get(ctx)
     }
@@ -231,6 +241,13 @@ macro_rules! widget_chrome_builders {
             }
             pub fn visible(mut self, visible: impl $crate::IntoClosure<bool>) -> Self {
                 self.chrome = std::mem::take(&mut self.chrome).visible(visible);
+                self
+            }
+            pub fn hidden(self) -> Self {
+                self.hidden_if(true)
+            }
+            pub fn hidden_if(mut self, hidden: impl $crate::IntoClosure<bool>) -> Self {
+                self.chrome = std::mem::take(&mut self.chrome).hidden_if(hidden);
                 self
             }
             pub fn state(mut self, state: impl $crate::IntoClosure<$crate::ViewState>) -> Self {
