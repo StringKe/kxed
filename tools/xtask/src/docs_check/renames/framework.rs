@@ -110,4 +110,6 @@ pub(super) const RENAMES: &[(&str, &str, &str)] = &[
     ("`acting_as_on(guard, principal).await`, `with_token(token)`", "client().with_token(token)", "borrowing-with-names"),
     ("- `with_token(token)`：", "client().with_token(token)", "borrowing-with-names"),
     ("`acting_as`、`with_token`", "client().with_token(token)", "borrowing-with-names"),
+    ("ValidationRejection::localized", "ValidationRejection::new_localized", "validation-rejection-new-localized"),
+    ("ResidentService::of", "ResidentService::resident", "resident-service-resident"),
 ];

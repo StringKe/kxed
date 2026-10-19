@@ -213,7 +213,7 @@ mod tests {
             owner.local_id(),
         ));
         (
-            service.of::<Room>(ResidentId::new("typed-1").unwrap()),
+            service.resident::<Room>(ResidentId::new("typed-1").unwrap()),
             owner,
         )
     }

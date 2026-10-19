@@ -65,12 +65,12 @@ async fn a_queued_call_is_answered_before_shutdown_deactivate_finishes() {
     let service = Arc::new(ResidentService::new(settings(), AppState::default()).unwrap());
     let id = ResidentId::new("room-drained").unwrap();
     let running = tokio::spawn({
-        let resident = service.of::<Drained>(id.clone());
+        let resident = service.resident::<Drained>(id.clone());
         async move { resident.call(Unit).await }
     });
     DRAINED_ENTERED.notified().await;
     let queued = tokio::spawn({
-        let resident = service.of::<Drained>(id);
+        let resident = service.resident::<Drained>(id);
         async move { resident.call(Unit).await }
     });
     wait_until(
@@ -138,12 +138,12 @@ async fn a_queued_call_is_handed_back_before_a_stopped_deactivate_finishes() {
     let service = Arc::new(ResidentService::new(settings(), AppState::default()).unwrap());
     let id = ResidentId::new("room-stopped").unwrap();
     let running = tokio::spawn({
-        let resident = service.of::<Stopped>(id.clone());
+        let resident = service.resident::<Stopped>(id.clone());
         async move { resident.call(Unit).await }
     });
     STOPPED_ENTERED.notified().await;
     let queued = tokio::spawn({
-        let resident = service.of::<Stopped>(id);
+        let resident = service.resident::<Stopped>(id);
         async move { resident.call(Unit).await }
     });
     wait_until(

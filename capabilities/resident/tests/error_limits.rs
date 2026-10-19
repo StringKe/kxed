@@ -81,7 +81,7 @@ async fn remote_call(
 async fn oversized_business_errors_are_undeliverable_for_local_and_remote_callers() {
     let service = service();
     let id = ResidentId::new("handler-errors").unwrap();
-    let reference = service.of::<Verbose>(id.clone());
+    let reference = service.resident::<Verbose>(id.clone());
 
     assert_eq!(
         reference.call(8).await,
@@ -120,7 +120,7 @@ async fn oversized_activate_errors_are_too_large_for_local_and_remote_callers() 
     let id = ResidentId::new(OVERSIZED_ACTIVATE).unwrap();
 
     assert_eq!(
-        service.of::<Verbose>(id.clone()).call(0).await,
+        service.resident::<Verbose>(id.clone()).call(0).await,
         Err(ResidentCallError::TooLarge)
     );
     assert_eq!(

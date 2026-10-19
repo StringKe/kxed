@@ -87,7 +87,7 @@ trivial_resident!(
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_zero_tick_interval_never_calls_tick() {
     let service = service();
-    let room = service.of::<Untimed>(ResidentId::new("room-1").unwrap());
+    let room = service.resident::<Untimed>(ResidentId::new("room-1").unwrap());
     assert_eq!(room.call(Unit).await, Ok(Unit));
     tokio::time::sleep(Duration::from_millis(120)).await;
     assert_eq!(service.metrics_snapshot().tick_total, 0);
@@ -113,7 +113,7 @@ trivial_resident!(
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn unrepresentable_idle_and_tick_intervals_mean_never() {
     let service = service();
-    let room = service.of::<Unbounded>(ResidentId::new("room-1").unwrap());
+    let room = service.resident::<Unbounded>(ResidentId::new("room-1").unwrap());
     assert_eq!(room.call(Unit).await, Ok(Unit));
     assert_eq!(room.call(Unit).await, Ok(Unit));
     tokio::time::sleep(Duration::from_millis(50)).await;
@@ -141,7 +141,7 @@ trivial_resident!(
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn tick_fires_repeatedly_while_the_entity_stays_active() {
     let service = service();
-    let room = service.of::<Ticking>(ResidentId::new("room-1").unwrap());
+    let room = service.resident::<Ticking>(ResidentId::new("room-1").unwrap());
     assert_eq!(room.call(Unit).await, Ok(Unit));
     wait_until(
         || service.metrics_snapshot().tick_total >= 3,
@@ -178,7 +178,7 @@ trivial_resident!(
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn tick_and_handle_never_run_concurrently() {
     let service = service();
-    let room = service.of::<Serial>(ResidentId::new("room-1").unwrap());
+    let room = service.resident::<Serial>(ResidentId::new("room-1").unwrap());
     assert_eq!(room.call(Unit).await, Ok(Unit));
     for _ in 0..12 {
         tokio::time::sleep(Duration::from_millis(15)).await;
@@ -221,7 +221,7 @@ trivial_resident!(
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_failing_tick_only_counts_and_never_deactivates_the_entity() {
     let service = service();
-    let room = service.of::<Failing>(ResidentId::new("room-1").unwrap());
+    let room = service.resident::<Failing>(ResidentId::new("room-1").unwrap());
     assert_eq!(room.call(Unit).await, Ok(Unit));
     wait_until(
         || service.metrics_snapshot().tick_error_total >= 3,
@@ -257,7 +257,7 @@ trivial_resident!(
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_ticking_entity_is_still_reclaimed_when_it_goes_idle() {
     let service = service();
-    let room = service.of::<Reclaimed>(ResidentId::new("room-1").unwrap());
+    let room = service.resident::<Reclaimed>(ResidentId::new("room-1").unwrap());
     assert_eq!(room.call(Unit).await, Ok(Unit));
     wait_until(|| service.active() == 0, "带 tick 的实体没有被空闲回收").await;
     let snapshot = service.metrics_snapshot();
@@ -288,7 +288,10 @@ async fn no_tick_runs_after_the_relocate_signal() {
     let service = Arc::new(service);
     placement.publish_single(local, local);
     let id = ResidentId::new("room-1").unwrap();
-    assert_eq!(service.of::<Yielded>(id.clone()).call(Unit).await, Ok(Unit));
+    assert_eq!(
+        service.resident::<Yielded>(id.clone()).call(Unit).await,
+        Ok(Unit)
+    );
     wait_until(
         || service.metrics_snapshot().tick_total >= 2,
         "tick 没有开始触发",

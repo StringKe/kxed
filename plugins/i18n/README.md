@@ -74,7 +74,7 @@ room-not-found = 房间 { $room } 不存在
 
 ## 校验文案
 
-`I18nPlugin` 在 start 时还提供 `kxed_core::ValidationMessages`：`Valid<Json<T>>`、`Valid<Form<T>>`、`Valid<Query<T>>`（facade feature `validate`）与 `Multipart::next_part` 的文件类型拒绝（feature `multipart`）返回 422 前按本次请求协商出的语言改写每条字段错误的文案，协商规则与 `RequestLanguage` 相同。handler 自己判定的字段错误（邮箱已被占用）写 `ValidationRejection::localized(&ctx, &headers, violations)`，经同一个改写入口，见 [HTTP 教程的返回错误](../../docs/guide/02-http.md#返回错误)；`AppErr::with_field_error` 不经过改写。响应体的 `error`、`violations[].rule` 与 `violations[].params` 不随语言变化，客户端按它们判断；`fields` 与 `violations[].message` 是本地化文案。
+`I18nPlugin` 在 start 时还提供 `kxed_core::ValidationMessages`：`Valid<Json<T>>`、`Valid<Form<T>>`、`Valid<Query<T>>`（facade feature `validate`）与 `Multipart::next_part` 的文件类型拒绝（feature `multipart`）返回 422 前按本次请求协商出的语言改写每条字段错误的文案，协商规则与 `RequestLanguage` 相同。handler 自己判定的字段错误（邮箱已被占用）写 `ValidationRejection::new_localized(&ctx, &headers, [violation])`，经同一个改写入口，见 [HTTP 教程的返回错误](../../docs/guide/02-http.md#返回错误)；`AppErr::with_field_error` 不经过改写。响应体的 `error`、`violations[].rule` 与 `violations[].params` 不随语言变化，客户端按它们判断；`fields` 与 `violations[].message` 是本地化文案。
 
 <!-- 不编译：只示意写法，Signup、UserId 与 users::email_taken 由应用自己定义 -->
 ```rust,ignore
@@ -83,8 +83,8 @@ use kxed::http::extract::{FieldViolation, Valid, ValidationRejection};
 
 async fn register(ctx: AppCtx, headers: HeaderMap, Valid(Json(form)): Valid<Json<Signup>>) -> Result<Json<UserId>, AppErr> {
     if users::email_taken(&ctx, &form.email).await? {
-        let taken = FieldViolation::new("email", "unique", Vec::new(), "email is already taken");
-        return Err(ValidationRejection::localized(&ctx, &headers, vec![taken]).into());
+        let taken = FieldViolation::new("email", "unique", "email is already taken");
+        return Err(ValidationRejection::new_localized(&ctx, &headers, [taken]).into());
     }
     Ok(Json(users::insert(&ctx, &form).await?))
 }
@@ -92,7 +92,7 @@ async fn register(ctx: AppCtx, headers: HeaderMap, Valid(Json(form)): Valid<Json
 
 `locales/zh-CN/main.ftl` 里写 `validation-unique = { $field } 已被占用`；没装 i18n plugin 或缺这个 key 时保留传入的英文文案。
 
-Fluent key 是 `validation-` 加规则 code，下划线换成连字符；规则参数按同名 Fluent 参数传入，纯数字参数按数字传入，可以参与复数选择；另有 `$field` 是字段显示名，见下文「字段显示名与字段级文案」。
+Fluent key 是 `validation-` 加规则 code，下划线换成连字符；规则参数按同名 Fluent 参数传入（手写的 `FieldViolation` 用 `.with_param("min", "3")` 逐个加），纯数字参数按数字传入，可以参与复数选择；另有 `$field` 是字段显示名，见下文「字段显示名与字段级文案」。
 
 | 规则 | 规则 code | Fluent key | 参数 |
 | --- | --- | --- | --- |

@@ -26,7 +26,7 @@ const DRAIN_POLL: Duration = Duration::from_millis(5);
 pub(crate) use route::{RouteError, RouteTarget};
 
 /// 本机 Resident 运行期；应用经 `AppState` 取得，测试可以直接持有 `Arc<ResidentService>`
-/// 并用 [`ResidentService::of`] 构造 [`ResidentRef`]。
+/// 并用 [`ResidentService::resident`] 构造 [`ResidentRef`]。
 pub struct ResidentService {
     settings: ResidentSettings,
     table: Arc<ResidentTable>,
@@ -111,8 +111,9 @@ impl ResidentService {
         self.command_process
     }
 
-    /// 从这个具体 service 实例构造一个 [`ResidentRef`]；不检查 drain，应用代码经 `AppCtxResidents::resident` 取得。
-    pub fn of<R: Resident>(self: &Arc<Self>, id: ResidentId) -> ResidentRef<R> {
+    /// 从这个具体 service 实例构造一个 [`ResidentRef`]，与 `AppCtxResidents::resident` 同名；收已校验的 [`ResidentId`]，
+    /// 不检查 drain，也不按命令进程交出空句柄，供直接持有 service 的 Plugin 与测试使用。
+    pub fn resident<R: Resident>(self: &Arc<Self>, id: ResidentId) -> ResidentRef<R> {
         ResidentRef::new(Some(Arc::clone(self)), Ok(id))
     }
 

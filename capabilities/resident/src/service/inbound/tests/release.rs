@@ -19,7 +19,11 @@ async fn a_release_from_a_node_other_than_the_taker_keeps_the_entity_active() {
     let service = Arc::new(service);
     placement.publish_single(local, local);
     let id = ResidentId::new("room-1").unwrap();
-    service.of::<Fast>(id.clone()).call(Unit).await.unwrap();
+    service
+        .resident::<Fast>(id.clone())
+        .call(Unit)
+        .await
+        .unwrap();
     placement.publish_single(local, NodeId(2));
 
     for forged in [Some(NodeId(3)), Some(local), None] {
@@ -60,7 +64,11 @@ async fn accept_release_retains_when_the_local_view_still_says_owner() {
     let service = Arc::new(service);
     placement.publish_single(local, local);
     let id = ResidentId::new("room-1").unwrap();
-    service.of::<Fast>(id.clone()).call(Unit).await.unwrap();
+    service
+        .resident::<Fast>(id.clone())
+        .call(Unit)
+        .await
+        .unwrap();
 
     assert_eq!(
         accept_release::<Fast>(&service, id, TAKER).await.outcome,
@@ -80,7 +88,11 @@ async fn accept_release_reports_released_once_deactivation_completes_in_time() {
     let service = Arc::new(service);
     placement.publish_single(local, local);
     let id = ResidentId::new("room-1").unwrap();
-    service.of::<Fast>(id.clone()).call(Unit).await.unwrap();
+    service
+        .resident::<Fast>(id.clone())
+        .call(Unit)
+        .await
+        .unwrap();
 
     // 视图切换：本机不再是 owner。
     placement.publish_single(local, other);
@@ -103,7 +115,7 @@ async fn accept_release_reports_busy_when_deactivation_does_not_finish_in_time()
     placement.publish_single(local, local);
     let id = ResidentId::new("room-1").unwrap();
     service
-        .of::<SlowDeactivate>(id.clone())
+        .resident::<SlowDeactivate>(id.clone())
         .call(Unit)
         .await
         .unwrap();
@@ -128,7 +140,11 @@ async fn release_replies_carry_the_local_fence_high_water() {
     let service = Arc::new(service);
     placement.publish_single(local, local);
     let id = ResidentId::new("room-1").unwrap();
-    service.of::<Fast>(id.clone()).call(Unit).await.unwrap();
+    service
+        .resident::<Fast>(id.clone())
+        .call(Unit)
+        .await
+        .unwrap();
     let issued = service.fence().high_water();
     assert!(issued > 0);
 
@@ -177,7 +193,7 @@ async fn accept_release_never_reports_absent_while_a_slot_activated_under_an_old
     service.table().on_next_miss(move || {
         tokio::task::block_in_place(|| {
             tokio::runtime::Handle::current()
-                .block_on(racer.of::<Fast>(racing_id).call(Unit))
+                .block_on(racer.resident::<Fast>(racing_id).call(Unit))
                 .unwrap();
         });
         placement.publish_single(local, NodeId(2));
@@ -208,7 +224,7 @@ async fn an_undecodable_release_request_is_not_reported_as_cleared() {
     let service = Arc::new(service);
     placement.publish_single(local, local);
     service
-        .of::<Fast>(ResidentId::new("room-held").unwrap())
+        .resident::<Fast>(ResidentId::new("room-held").unwrap())
         .call(Unit)
         .await
         .unwrap();
@@ -271,7 +287,11 @@ async fn an_owner_between_begin_drain_and_drain_still_retains_an_active_slot() {
     let service = Arc::new(service);
     placement.publish_single(local, local);
     let id = ResidentId::new("room-1").unwrap();
-    service.of::<Fast>(id.clone()).call(Unit).await.unwrap();
+    service
+        .resident::<Fast>(id.clone())
+        .call(Unit)
+        .await
+        .unwrap();
     service.begin_drain();
 
     let reply = accept_release::<Fast>(&service, id, TAKER).await;
@@ -292,7 +312,11 @@ async fn a_closed_owner_releases_its_slot_despite_a_frozen_view() {
     let service = Arc::new(service);
     placement.publish_single(local, local);
     let id = ResidentId::new("room-1").unwrap();
-    service.of::<Fast>(id.clone()).call(Unit).await.unwrap();
+    service
+        .resident::<Fast>(id.clone())
+        .call(Unit)
+        .await
+        .unwrap();
     let issued = service.fence().high_water();
     service.drain();
 

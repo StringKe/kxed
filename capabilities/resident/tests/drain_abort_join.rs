@@ -70,7 +70,7 @@ async fn an_actor_blocking_its_thread_is_left_to_shutdown_after_the_reserved_joi
     manager.boot().await.unwrap();
     let service = manager.app_state().require::<ResidentService>().unwrap();
     let id = ResidentId::new("room-blocking").unwrap();
-    service.of::<Blocking>(id).call(Unit).await.unwrap();
+    service.resident::<Blocking>(id).call(Unit).await.unwrap();
 
     manager.begin_shutdown();
     let error = manager

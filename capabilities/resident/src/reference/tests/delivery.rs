@@ -21,7 +21,7 @@ impl MailboxHandler for OversizedReply {
 async fn call_until_accepts_an_unbounded_deadline() {
     let service =
         Arc::new(ResidentService::new(ResidentSettings::default(), AppState::default()).unwrap());
-    let counter = service.of::<Counter>(ResidentId::new("room-unbounded").unwrap());
+    let counter = service.resident::<Counter>(ResidentId::new("room-unbounded").unwrap());
     assert_eq!(
         counter.call_until(Call::Increment, Duration::MAX).await,
         Ok(Reply::Count(1))
@@ -51,7 +51,7 @@ async fn an_executed_call_with_an_oversized_reply_is_never_retried() {
         sender.clone(),
         receiver.local_id(),
     ));
-    let counter = service.of::<Counter>(ResidentId::new("room-1").unwrap());
+    let counter = service.resident::<Counter>(ResidentId::new("room-1").unwrap());
 
     assert_eq!(
         counter.call(Call::Increment).await,
@@ -95,7 +95,7 @@ async fn an_executed_call_whose_reply_cannot_be_decoded_is_undeliverable_not_cod
         sender.clone(),
         receiver.local_id(),
     ));
-    let counter = service.of::<Counter>(ResidentId::new("room-1").unwrap());
+    let counter = service.resident::<Counter>(ResidentId::new("room-1").unwrap());
 
     assert_eq!(
         counter.call(Call::Increment).await,

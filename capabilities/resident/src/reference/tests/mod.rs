@@ -118,7 +118,7 @@ async fn call_timeout_is_terminal_and_never_triggers_a_redirect() {
         fabric_a.clone(),
         owner,
     ));
-    let counter = service.of::<Counter>(ResidentId::new("room-1").unwrap());
+    let counter = service.resident::<Counter>(ResidentId::new("room-1").unwrap());
 
     let result = counter.call(Call::Increment).await;
     assert_eq!(result, Err(ResidentCallError::Timeout));
@@ -187,7 +187,7 @@ async fn unavailable_is_retried_by_the_framework_and_then_succeeds() {
         fabric_a.clone(),
         owner,
     ));
-    let counter = service.of::<Counter>(ResidentId::new("room-1").unwrap());
+    let counter = service.resident::<Counter>(ResidentId::new("room-1").unwrap());
 
     assert_eq!(counter.call(Call::Increment).await, Ok(Reply::Count(7)));
     assert_eq!(calls.load(Ordering::Relaxed), 2);
@@ -213,7 +213,7 @@ async fn a_retry_budget_that_runs_out_still_reports_unavailable() {
         fabric_a.clone(),
         owner,
     ));
-    let counter = service.of::<Counter>(ResidentId::new("room-1").unwrap());
+    let counter = service.resident::<Counter>(ResidentId::new("room-1").unwrap());
 
     assert_eq!(
         counter.call(Call::Increment).await,
@@ -247,7 +247,7 @@ async fn the_call_deadline_wins_over_the_remaining_retry_budget() {
         fabric_a.clone(),
         owner,
     ));
-    let counter = service.of::<Counter>(ResidentId::new("room-1").unwrap());
+    let counter = service.resident::<Counter>(ResidentId::new("room-1").unwrap());
 
     let started = tokio::time::Instant::now();
     assert_eq!(
@@ -274,7 +274,7 @@ async fn call_waits_for_primed_before_resolving() {
     let (service, placement) =
         ResidentService::for_clustered_test(settings, AppState::default(), local);
     let service = Arc::new(service);
-    let counter = service.of::<Counter>(ResidentId::new("room-1").unwrap());
+    let counter = service.resident::<Counter>(ResidentId::new("room-1").unwrap());
 
     let call_future = counter.call(Call::Increment);
     let mut call_future = std::pin::pin!(call_future);
@@ -296,7 +296,7 @@ async fn call_returns_unavailable_once_deadline_expires_without_priming() {
     let (service, _placement) =
         ResidentService::for_clustered_test(settings, AppState::default(), local);
     let service = Arc::new(service);
-    let counter = service.of::<Counter>(ResidentId::new("room-1").unwrap());
+    let counter = service.resident::<Counter>(ResidentId::new("room-1").unwrap());
 
     let call_future = counter.call(Call::Increment);
     let mut call_future = std::pin::pin!(call_future);

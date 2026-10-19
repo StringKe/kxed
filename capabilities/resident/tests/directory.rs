@@ -81,7 +81,7 @@ async fn a_placement_change_wakes_the_subscriber_and_ownership_queries_never_act
     )
     .await;
 
-    let account = service.of::<Account>(ResidentId::new("account-1").unwrap());
+    let account = service.resident::<Account>(ResidentId::new("account-1").unwrap());
     assert_eq!(account.is_owned_locally(), Ok(true));
     assert_eq!(service.active(), 0, "归属查询不得触发冷激活");
     assert_eq!(service.metrics_snapshot().activate_ok, 0);

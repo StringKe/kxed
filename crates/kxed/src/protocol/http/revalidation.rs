@@ -107,7 +107,7 @@ fn next_phase(session: Option<&str>) -> tokio::time::Instant {
 
 #[cfg(test)]
 mod tests {
-    use super::{next_phase, REVALIDATE_INTERVAL};
+    use super::{idle_ticks, next_phase, REVALIDATE_INTERVAL};
 
     #[tokio::test(start_paused = true)]
     async fn one_session_shares_a_phase_and_sessions_spread_within_an_interval() {
@@ -121,5 +121,22 @@ mod tests {
             .map(|index| next_phase(Some(&format!("session-{index}"))))
             .collect();
         assert!(phases.len() > 8);
+    }
+
+    /// 连接忙过几个间隔后，积压期间到点的复查合成一次、在回到循环时立即执行，之后的复查仍落在原相位。
+    #[tokio::test(start_paused = true)]
+    async fn a_backlog_runs_one_check_at_once_and_keeps_the_phase() {
+        let mut ticks = idle_ticks(None);
+        let first = ticks.tick().await;
+        tokio::time::advance(REVALIDATE_INTERVAL * 5 / 2).await;
+        let polled = tokio::time::Instant::now();
+        let late = ticks.tick().await;
+        assert_eq!(
+            tokio::time::Instant::now(),
+            polled,
+            "the missed check runs without waiting"
+        );
+        assert_eq!(late, first + REVALIDATE_INTERVAL);
+        assert_eq!(ticks.tick().await, first + REVALIDATE_INTERVAL * 3);
     }
 }

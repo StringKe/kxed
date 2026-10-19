@@ -207,7 +207,7 @@ async fn claim_gate_hands_off_from_an_absent_predecessor_over_a_real_wire_path()
         .predecessor
         .script(&absent_id, vec![ResidentReleaseOutcome::Absent]);
     assert!(owner
-        .of::<Room>(absent_id.clone())
+        .resident::<Room>(absent_id.clone())
         .call(Unit)
         .await
         .is_err());
@@ -259,7 +259,7 @@ async fn claim_gate_skips_the_handshake_once_the_view_is_stable_over_a_real_wire
     let owner = cluster.owner.clone();
     tokio::time::sleep(claim_span(&cluster.settings)).await;
     let stable_id = cluster.id_favoring_owner(20_000);
-    owner.of::<Room>(stable_id).call(Unit).await.unwrap();
+    owner.resident::<Room>(stable_id).call(Unit).await.unwrap();
     assert!(owner.placement_metrics_snapshot().claim_skipped >= 1);
     assert_eq!(owner.active(), 1);
     cluster.shutdown().await;
@@ -270,7 +270,7 @@ async fn claim_gate_skips_the_handshake_once_the_view_is_stable_over_a_real_wire
 async fn activate_with_retries(owner: &Arc<ResidentService>, id: ResidentId, gate: Duration) {
     let deadline = tokio::time::Instant::now() + gate + Duration::from_secs(5);
     loop {
-        if owner.of::<Room>(id.clone()).call(Unit).await.is_ok() {
+        if owner.resident::<Room>(id.clone()).call(Unit).await.is_ok() {
             return;
         }
         if tokio::time::Instant::now() >= deadline {

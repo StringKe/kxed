@@ -99,6 +99,28 @@ impl Cache {
         }
     }
 
+    /// 以 `owner` 占住 key 至多 `ttl`，`owner` 取本次运行独有的值（如 UUID 文本）。写入没成功或结局是 `Indeterminate` 时读回：
+    /// 值等于 `owner` 按占到返回 `true`，否则 `false`；读回也失败时返回读回的错误。命令单实例互斥与防重复提交直接用它。
+    pub async fn acquire(
+        &self,
+        key: impl Into<CacheKey>,
+        owner: &str,
+        ttl: Duration,
+    ) -> Result<bool, CacheError> {
+        let key = key.into();
+        match self
+            .insert_if_absent(key.clone(), owner.as_bytes(), ttl)
+            .await
+        {
+            Ok(true) => Ok(true),
+            Ok(false) | Err(CacheError::Indeterminate) => {
+                let held = self.get(&key).await?;
+                Ok(held.is_some_and(|value| &*value == owner.as_bytes()))
+            }
+            Err(error) => Err(error),
+        }
+    }
+
     /// 原子加 `delta` 并返回新值；key 不存在时从 0 开始按 `ttl` 设期限，之后的累加不续期。计数不是缓存值，
     /// `get` 对它返回 `None`，key 上是普通值时返回 `NotACounter`；发出后超时返回 `Indeterminate`，不能原样重发。
     ///

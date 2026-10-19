@@ -76,7 +76,7 @@ async fn lease_lapse_tears_down_every_active_entity_before_the_process_serves_ag
         .unwrap();
     manager.boot().await.unwrap();
     let service = manager.app_state().require::<ResidentService>().unwrap();
-    let counter = service.of::<Counter>(ResidentId::new("room-1").unwrap());
+    let counter = service.resident::<Counter>(ResidentId::new("room-1").unwrap());
     assert_eq!(counter.call(Call::Increment).await, Ok(Reply::Count(1)));
 
     // degraded 期间租约失效：接管窗口已经对别的进程打开，本机不能继续持有实例。

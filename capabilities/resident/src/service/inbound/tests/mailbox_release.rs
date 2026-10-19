@@ -144,7 +144,7 @@ async fn messages_cleared_after_deactivation_return_their_bytes() {
     let first = tokio::spawn(remote::<Stepped>(&service, &Step::Wait, PATIENT));
     probe.entered.notified().await;
 
-    let stopper = service.of::<Stepped>(room());
+    let stopper = service.resident::<Stepped>(room());
     let mut stop = std::pin::pin!(stopper.stop());
     assert!(futures_util::poll!(stop.as_mut()).is_pending());
     let late = crate::wire::encode_bounded(&Step::Wait, Stepped::MAX_ENCODED_CALL_BYTES).unwrap();

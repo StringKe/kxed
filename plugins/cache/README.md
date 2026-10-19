@@ -31,6 +31,7 @@ Plugin start 发布 `Cache`，handler 用 `AppCtxCache` 的 `ctx.cache()?` 取�
 | `insert(key, value)` | key 接受 `&str`、`String`、`Arc<str>`，value 接受 `&[u8]`、`Vec<u8>`、`Arc<[u8]>`；绝对期限取 `cache.time_to_live` |
 | `insert_with_ttl(key, value, ttl)` | 本条的绝对期限改为 `ttl`，替代 `cache.time_to_live`（可以比它长）；`time_to_idle` 照常生效 |
 | `insert_if_absent(key, value, ttl)` | key 不存在或已过期时写入并返回 `true`，否则不改动并返回 `false`；Redis 后端是 `SET NX PX` |
+| `acquire(key, owner, ttl)` | 以 `owner` 占住 key 的租约：没写成或结局是 `Indeterminate` 时读回，值等于 `owner` 返回 `true`，否则 `false`，读回失败时返回读回的错误；`owner` 取本次运行独有的值 |
 | `once(&hook, future)` | 入站 webhook 只处理一次：按 `VerifiedWebhook::replay_key()` 用 `insert_if_absent` 写 `WEBHOOK_PROCESSING_TTL`（60 秒）的处理中标记，第一次见到时运行 `future`，成功返回 `Some` 并把键改为保留 `replay_window()`；重放与处理中到达的同一份投递返回 `None`。`future` 返回 `Err`、panic 或被取消时撤销标记（只删仍是自己写的那个标记，Redis 后端用一个 `EVAL` 脚本比较后删除，账号要有执行脚本的权限），对方原样重投会再处理；进程在处理途中崩溃时标记最长保留 `WEBHOOK_PROCESSING_TTL`，之后的重投再处理；处理超过 `WEBHOOK_PROCESSING_TTL` 时之后到达的重投会再处理一次，业务仍按事件 id 幂等；键的算法见 [crypto README](../../crates/core/src/crypto/README.md#webhook) |
 | `increment(key, delta, ttl)` | 原子加 `delta` 并返回新值（`i64`）；key 不存在时从 0 开始并按 `ttl` 设期限，之后的累加不续期 |
 | `get_or_compute(key, ttl, compute)` | 命中直接返回；未命中时调用 `compute`，经 `insert_if_absent` 写入并返回先写入者的值；`compute` 的错误类型要实现 `From<CacheError>`，`AppErr` 已实现 |
@@ -56,7 +57,7 @@ Redis 失败的原因按进程每 10 秒至多写一条 `warn`，错误文本不
 - 计数与普通值共用 key 空间：`get` 对计数 key 返回 `None`，`insert` 会覆盖计数，`invalidate` 与 `invalidate_all` 同样清掉计数。读当前计数用 `increment(key, 0, ttl)`。计数不参与 `time_to_idle` 续期。Redis 后端在一个 `MULTI` 里执行 `SET key 0 NX PX` 与 `INCRBY`，期限只在创建时设一次，不会留下没有期限的计数。
 - `get_or_compute` 不做跨调用方的单飞：同一时刻未命中的调用方（同进程或不同进程）各自执行一次 `compute`，条件写落败的调用方读回并返回先写入的值；先写入的值在读回前已过期或被失效时，落败者返回自己算出的值，所以并发调用方不保证拿到同一个值。`compute` 出错时不写入，下次调用重新计算。计算昂贵且必须只算一次时，先用 `insert_if_absent` 取一个短租约，取到的调用方计算并写入，其余调用方退避后重读。
 - `get_or_compute` 不让缓存故障变成读路径故障：读、条件写或读回返回 `Unavailable` 或 `Indeterminate` 时，照常调用 `compute` 并返回算出的值，原因已由后端写进限频 `warn`。`KeyTooLarge` 与 `ValueTooLarge` 是确定结论，照常返回错误。`get_or_compute_json` 读到解不开的值（类型结构改过）时按未命中计算并用 `insert_with_ttl` 覆盖；值无法编码成 JSON 时返回它但不写入。
-- 跨进程互斥：`insert_if_absent(key, owner, ttl)` 可以作带期限的租约，适合防重复提交这类偶发重复可以接受的场合。租约只靠期限结束；`invalidate` 不核对持有者，租约过期后已被别人取得时会删掉别人的租约；Redis 主节点故障切换可能丢失租约（见「Redis 后端」）。正确性依赖互斥的场合（扣库存、单 owner 状态）用 Resident 单 owner 串行，或数据库的唯一约束与行锁。
+- 跨进程互斥：`acquire(key, owner, ttl)` 可以作带期限的租约，适合防重复提交这类偶发重复可以接受的场合。租约只靠期限结束；`invalidate` 不核对持有者，租约过期后已被别人取得时会删掉别人的租约；Redis 主节点故障切换可能丢失租约（见「Redis 后端」）。正确性依赖互斥的场合（扣库存、单 owner 状态）用 Resident 单 owner 串行，或数据库的唯一约束与行锁。
 - 没有按标签批量失效（对应 Laravel 的 `Cache::tags(..)->flush()`），一组 key 要一起失效时把组的代次写进 key 前缀：读写前用 `increment("gen:account:7", 0, ttl)` 读出代次 `n`，组内 key 写成 `account:7:v{n}:plan`；整组失效时 `increment("gen:account:7", 1, ttl)`，旧代的 key 不再被读到，按各自的期限过期。代次计数的 `ttl` 不短于组内 key 的 `ttl`，否则计数过期后回到 0，旧代的值重新可见。清空整个 cache 用 `invalidate_all`。
 
 `CacheKey` 是 `Arc<str>`，`CacheValue` 是 `Arc<[u8]>`；进程内后端读取只增加引用计数，不复制 payload。

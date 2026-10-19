@@ -203,7 +203,7 @@ async fn shutdown_with(case: &str, phases: &[Phase]) -> (Duration, String) {
         .state::<ResidentService>()
         .expect("resident service");
     service
-        .of::<Ledger>(ResidentId::new(case).unwrap())
+        .resident::<Ledger>(ResidentId::new(case).unwrap())
         .call(Unit)
         .await
         .expect("activate the resident");

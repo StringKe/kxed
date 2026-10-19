@@ -69,14 +69,14 @@ async fn a_relocate_signal_wins_over_a_mailbox_that_still_has_queued_work() {
     let gated = tokio::spawn({
         let service = service.clone();
         let id = id.clone();
-        async move { service.of::<Gated>(id).call(Unit).await }
+        async move { service.resident::<Gated>(id).call(Unit).await }
     });
     while ENTERED.load(Ordering::SeqCst) == 0 {
         tokio::task::yield_now().await;
     }
     for _ in 0..QUEUED {
         service
-            .of::<Gated>(id.clone())
+            .resident::<Gated>(id.clone())
             .notify(Unit)
             .await
             .expect("mailbox accepts the notify");
@@ -147,7 +147,7 @@ async fn a_busy_actor_deactivates_with_shutdown_when_the_service_drains() {
     let busy = tokio::spawn({
         let service = service.clone();
         let id = ResidentId::new("room-busy").unwrap();
-        async move { service.of::<Busy>(id).call(Unit).await }
+        async move { service.resident::<Busy>(id).call(Unit).await }
     });
     BUSY_ENTERED.notified().await;
 
@@ -201,7 +201,10 @@ async fn queued_call_after_lease_lapse_is_rejected_not_executed() {
     let service = Arc::new(service);
     placement.publish_single(local, local);
     let id = ResidentId::new("room-lapse").unwrap();
-    assert_eq!(service.of::<Plain>(id.clone()).call(Unit).await, Ok(Unit));
+    assert_eq!(
+        service.resident::<Plain>(id.clone()).call(Unit).await,
+        Ok(Unit)
+    );
     assert_eq!(PLAIN_HANDLED.load(Ordering::SeqCst), 1);
 
     let Ok(RouteTarget::Local(handle, _budget)) = service.route::<Plain>(&id, 0) else {
@@ -272,7 +275,7 @@ async fn a_call_queued_behind_a_stop_is_retried_on_a_fresh_activation() {
         ResidentService::for_clustered_test(settings(), AppState::default(), local);
     let service = Arc::new(service);
     placement.publish_single(local, local);
-    let resident = service.of::<Retried>(ResidentId::new("room-retried").unwrap());
+    let resident = service.resident::<Retried>(ResidentId::new("room-retried").unwrap());
     assert_eq!(resident.call(Unit).await, Ok(Unit));
 
     // current_thread 运行时里 actor 要等本 task 让出才运行，Stop 与随后的 Call 因此按序排进同一个邮箱。

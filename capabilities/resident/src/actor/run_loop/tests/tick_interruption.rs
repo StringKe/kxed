@@ -57,7 +57,7 @@ async fn shutdown_cancels_a_pending_tick_before_deactivation() {
     let state = AppState::with_framework_state(TickState::default()).unwrap();
     let observed = state.get::<TickState>().unwrap();
     let service = Arc::new(ResidentService::new(settings(), state).unwrap());
-    let resident = service.of::<WaitingTick>(ResidentId::new("waiting").unwrap());
+    let resident = service.resident::<WaitingTick>(ResidentId::new("waiting").unwrap());
     assert_eq!(resident.call(Unit).await, Ok(Unit));
     tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, observed.started.notified())
         .await
@@ -79,7 +79,7 @@ async fn relocation_cancels_a_pending_tick_before_deactivation() {
     placement.publish_single(local, local);
     let id = ResidentId::new("waiting").unwrap();
     assert_eq!(
-        service.of::<WaitingTick>(id.clone()).call(Unit).await,
+        service.resident::<WaitingTick>(id.clone()).call(Unit).await,
         Ok(Unit)
     );
     tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, observed.started.notified())
@@ -107,7 +107,10 @@ async fn lease_expiry_by_clock_cancels_a_pending_tick_before_deactivation() {
     placement.publish_single(local, local);
     placement.refresh_lease(tokio::time::Instant::now(), Duration::from_secs(1));
     let id = ResidentId::new("waiting").unwrap();
-    assert_eq!(service.of::<WaitingTick>(id).call(Unit).await, Ok(Unit));
+    assert_eq!(
+        service.resident::<WaitingTick>(id).call(Unit).await,
+        Ok(Unit)
+    );
     tokio::time::timeout(Duration::from_millis(500), observed.started.notified())
         .await
         .unwrap();

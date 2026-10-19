@@ -56,12 +56,12 @@ fn settings() -> ResidentSettings {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn begin_drain_stops_cold_activation_while_active_entities_keep_serving() {
     let service = Arc::new(ResidentService::new(settings(), AppState::default()).unwrap());
-    let warm = service.of::<Counter>(ResidentId::new("room-warm").unwrap());
+    let warm = service.resident::<Counter>(ResidentId::new("room-warm").unwrap());
     assert_eq!(warm.call(Increment).await, Ok(Count(1)));
 
     service.begin_drain();
 
-    let cold = service.of::<Counter>(ResidentId::new("room-cold").unwrap());
+    let cold = service.resident::<Counter>(ResidentId::new("room-cold").unwrap());
     assert_eq!(
         cold.call(Increment).await,
         Err(ResidentCallError::Unavailable),

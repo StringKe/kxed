@@ -101,7 +101,7 @@ fn service() -> (Arc<ResidentService>, Arc<Observed>) {
 #[tokio::test]
 async fn activation_construction_panic_releases_the_slot_and_ownership() {
     let (service, observed) = service();
-    let resident = service.of::<Hooks<0>>(ResidentId::new("entity").unwrap());
+    let resident = service.resident::<Hooks<0>>(ResidentId::new("entity").unwrap());
     assert_eq!(resident.call(Unit).await, Err(ResidentCallError::Panic));
     assert!(service.wait_drained(kxed_core::testing::EVENT_LIMIT).await);
     assert!(observed.tokens.lock().unwrap()[0].is_lost());
@@ -116,7 +116,7 @@ async fn activation_construction_panic_releases_the_slot_and_ownership() {
 #[tokio::test]
 async fn handler_construction_panic_does_not_leave_an_unreachable_actor() {
     let (service, _) = service();
-    let resident = service.of::<Hooks<1>>(ResidentId::new("entity").unwrap());
+    let resident = service.resident::<Hooks<1>>(ResidentId::new("entity").unwrap());
     assert_eq!(resident.call(Unit).await, Err(ResidentCallError::Panic));
     assert_eq!(service.metrics_snapshot().call_panic, 1);
     assert_eq!(resident.call(Unit).await, Ok(Unit));
@@ -127,7 +127,7 @@ async fn handler_construction_panic_does_not_leave_an_unreachable_actor() {
 #[tokio::test]
 async fn tick_construction_panic_is_observed_and_later_calls_still_work() {
     let (service, _) = service();
-    let resident = service.of::<Hooks<2>>(ResidentId::new("entity").unwrap());
+    let resident = service.resident::<Hooks<2>>(ResidentId::new("entity").unwrap());
     assert_eq!(resident.call(Unit).await, Ok(Unit));
     wait_until(
         || service.metrics_snapshot().tick_error_total == 1,
@@ -142,7 +142,7 @@ async fn tick_construction_panic_is_observed_and_later_calls_still_work() {
 #[tokio::test]
 async fn deactivation_construction_panic_is_observed_and_allows_reactivation() {
     let (service, observed) = service();
-    let resident = service.of::<Hooks<3>>(ResidentId::new("entity").unwrap());
+    let resident = service.resident::<Hooks<3>>(ResidentId::new("entity").unwrap());
     assert_eq!(resident.call(Unit).await, Ok(Unit));
     assert_eq!(resident.stop().await, Ok(true));
     assert!(service.wait_drained(kxed_core::testing::EVENT_LIMIT).await);

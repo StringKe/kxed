@@ -36,7 +36,7 @@ fn settings() -> ResidentSettings {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn an_expired_call_deadline_never_cold_activates() {
     let service = Arc::new(ResidentService::new(settings(), AppState::default()).unwrap());
-    let counter = service.of::<Counter>(ResidentId::new("room-expired").unwrap());
+    let counter = service.resident::<Counter>(ResidentId::new("room-expired").unwrap());
     assert_eq!(
         counter.call_until(Call::Increment, Duration::ZERO).await,
         Err(ResidentCallError::Timeout)
@@ -65,7 +65,7 @@ async fn a_sub_millisecond_remote_budget_is_never_sent() {
         fabric_a.clone(),
         fabric_b.local_id(),
     ));
-    let counter = service.of::<Counter>(ResidentId::new("room-sub-ms").unwrap());
+    let counter = service.resident::<Counter>(ResidentId::new("room-sub-ms").unwrap());
 
     assert_eq!(
         counter
@@ -103,7 +103,7 @@ async fn the_maximum_retry_budget_makes_exactly_that_many_attempts() {
         fabric_a.clone(),
         fabric_b.local_id(),
     ));
-    let counter = service.of::<Counter>(ResidentId::new("room-max-retry").unwrap());
+    let counter = service.resident::<Counter>(ResidentId::new("room-max-retry").unwrap());
 
     assert_eq!(
         counter.call(Call::Increment).await,
@@ -125,7 +125,7 @@ async fn the_maximum_retry_budget_makes_exactly_that_many_attempts() {
 #[tokio::test(start_paused = true)]
 async fn stop_behind_a_backlog_times_out_and_still_takes_effect() {
     let service = Arc::new(ResidentService::new(settings(), AppState::default()).unwrap());
-    let sleeper = service.of::<Sleeper>(ResidentId::new("room-backlog").unwrap());
+    let sleeper = service.resident::<Sleeper>(ResidentId::new("room-backlog").unwrap());
     for _ in 0..3 {
         sleeper.notify(Call::Increment).await.unwrap();
     }

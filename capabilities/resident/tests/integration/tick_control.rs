@@ -47,7 +47,7 @@ async fn activate<const MODE: u8>() -> Arc<ResidentService> {
         Arc::new(ResidentService::new(ResidentSettings::default(), AppState::default()).unwrap());
     assert_eq!(
         service
-            .of::<ControlledTick<MODE>>(ResidentId::new("entity").unwrap())
+            .resident::<ControlledTick<MODE>>(ResidentId::new("entity").unwrap())
             .call(Unit)
             .await,
         Ok(Unit)

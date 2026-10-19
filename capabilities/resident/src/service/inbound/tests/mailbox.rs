@@ -55,7 +55,7 @@ async fn a_remote_call_into_a_full_mailbox_is_busy_and_counted() {
     let running = tokio::spawn(remote_call(&service));
     ENTERED.notified().await;
     service
-        .of::<Gated>(ResidentId::new("room-gated").unwrap())
+        .resident::<Gated>(ResidentId::new("room-gated").unwrap())
         .notify(Unit)
         .await
         .expect("the single mailbox slot takes the notify");

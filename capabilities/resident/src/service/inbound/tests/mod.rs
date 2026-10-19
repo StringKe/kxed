@@ -116,7 +116,7 @@ async fn accept_call_reports_busy_when_the_instance_budget_is_exhausted() {
     let service = Arc::new(service);
     placement.publish_single(local, local);
     service
-        .of::<Fast>(ResidentId::new("room-holding-the-budget").unwrap())
+        .resident::<Fast>(ResidentId::new("room-holding-the-budget").unwrap())
         .call(Unit)
         .await
         .unwrap();
@@ -147,7 +147,7 @@ async fn accept_notify_counts_a_full_instance_budget_as_capacity() {
     let service = Arc::new(service);
     placement.publish_single(local, local);
     service
-        .of::<Fast>(ResidentId::new("room-holding-the-budget").unwrap())
+        .resident::<Fast>(ResidentId::new("room-holding-the-budget").unwrap())
         .call(Unit)
         .await
         .unwrap();
@@ -191,7 +191,11 @@ async fn routing_a_stale_local_slot_to_a_foreign_owner_relocates_it() {
     let service = Arc::new(service);
     placement.publish_single(local, local);
     let id = ResidentId::new("room-1").unwrap();
-    service.of::<Fast>(id.clone()).call(Unit).await.unwrap();
+    service
+        .resident::<Fast>(id.clone())
+        .call(Unit)
+        .await
+        .unwrap();
     assert_eq!(service.active(), 1);
 
     // 视图切换后本机还留着一个不归自己的 slot；有界差分 sweep 未必轮得到它，

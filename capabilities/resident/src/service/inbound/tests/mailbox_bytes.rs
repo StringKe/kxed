@@ -95,7 +95,7 @@ async fn a_cold_key_is_not_activated_while_the_mailbox_byte_budget_is_exhausted(
         accept_notify::<Counted>(&service, cold.clone(), call),
         NotifyOutcome::Dropped(NotifyDropReason::Mailbox)
     ));
-    let local = service.of::<Counted>(cold);
+    let local = service.resident::<Counted>(cold);
     let local = local.call_until(blob, Duration::from_millis(200)).await;
     assert_eq!(local, Err(ResidentCallError::Busy));
 

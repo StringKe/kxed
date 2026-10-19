@@ -49,7 +49,7 @@ async fn a_blocking_tick_is_reported_in_flight_and_its_duration_accumulates() {
     let state = AppState::with_framework_state(TickProbe::default()).unwrap();
     let probe = state.get::<TickProbe>().unwrap();
     let service = Arc::new(ResidentService::new(settings(), state).unwrap());
-    let room = service.of::<SlowTick>(ResidentId::new("room-1").unwrap());
+    let room = service.resident::<SlowTick>(ResidentId::new("room-1").unwrap());
     assert_eq!(room.call(Unit).await, Ok(Unit));
     probe.started.notified().await;
 

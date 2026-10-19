@@ -66,7 +66,7 @@ impl Resident for Socket {
 #[tokio::test]
 async fn losing_ownership_wakes_the_self_driven_loop_before_deactivate_runs() {
     let service = fresh_service();
-    let socket = service.of::<Socket>(ResidentId::new("account-1").unwrap());
+    let socket = service.resident::<Socket>(ResidentId::new("account-1").unwrap());
     socket.call(Unit).await.expect("cold activation succeeds");
     assert_eq!(service.active(), 1);
     assert!(
@@ -120,7 +120,7 @@ impl Resident for Slow {
 #[tokio::test]
 async fn the_drain_barrier_reports_whether_every_entity_finished_deactivating() {
     let service = fresh_service();
-    let slow = service.of::<Slow>(ResidentId::new("account-2").unwrap());
+    let slow = service.resident::<Slow>(ResidentId::new("account-2").unwrap());
     slow.call(Unit).await.expect("cold activation succeeds");
     assert_eq!(service.active(), 1);
 
@@ -169,7 +169,7 @@ impl Resident for Exploding {
 #[tokio::test]
 async fn a_panicking_deactivate_is_counted_separately_from_a_clean_stop() {
     let service = fresh_service();
-    let exploding = service.of::<Exploding>(ResidentId::new("account-3").unwrap());
+    let exploding = service.resident::<Exploding>(ResidentId::new("account-3").unwrap());
     exploding
         .call(Unit)
         .await

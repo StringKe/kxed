@@ -35,7 +35,9 @@ pub(super) async fn contract(running: &RunningPluginHarness) {
         .unwrap();
     recent.check(&identity, Some(&token), MAX_AGE).unwrap();
     let plain: &Identity = &identity;
-    assert!(accounts.confirm_password(plain, password()).await.is_ok());
+    if let Err(error) = accounts.confirm_password(plain, password()).await {
+        panic!("the correct password confirms: {error:?}");
+    }
 
     for _ in 0..PASSWORD_CONFIRMATION_QUOTA.burst() {
         let wrong = SecretString::from("wrong horse battery");
@@ -96,5 +98,7 @@ async fn foreign_guard(running: &RunningPluginHarness) {
         own.subject(),
         "the account is untouched"
     );
-    assert!(accounts.confirm_password(&own, password()).await.is_ok());
+    if let Err(error) = accounts.confirm_password(&own, password()).await {
+        panic!("the own account confirms: {error:?}");
+    }
 }

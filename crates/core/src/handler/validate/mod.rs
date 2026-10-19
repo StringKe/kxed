@@ -49,20 +49,21 @@ pub struct ValidationRejection {
 }
 
 impl ValidationRejection {
-    /// 应用自己校验得到的字段错误也用它返回，响应形状与 `Valid` 相同。
-    pub fn new(violations: Vec<FieldViolation>) -> Self {
+    /// 应用自己校验得到的字段错误也用它返回，响应形状与 `Valid` 相同，文案原样发出。
+    pub fn new(violations: impl IntoIterator<Item = FieldViolation>) -> Self {
         Self {
-            error: Box::new(validation_failed(violations)),
+            error: Box::new(validation_failed(violations.into_iter().collect())),
         }
     }
 
     /// handler 自己判定的字段错误（如邮箱已被占用）按本次请求的语言改写文案，Fluent key 与 `Valid` 相同（`validation-<rule>`）；
-    /// 没装 `I18nPlugin` 时保留传入的文案。
-    pub fn localized(
+    /// 没装 `I18nPlugin` 时保留传入的文案。收请求头而不是 `RequestLanguage`：kxed-core 不依赖 i18n plugin。
+    pub fn new_localized(
         ctx: &AppCtx,
         headers: &HeaderMap,
-        mut violations: Vec<FieldViolation>,
+        violations: impl IntoIterator<Item = FieldViolation>,
     ) -> Self {
+        let mut violations: Vec<FieldViolation> = violations.into_iter().collect();
         if let Some(messages) = ctx.state::<ValidationMessages>() {
             Localizer::new(messages, headers).rewrite(&mut violations);
         }

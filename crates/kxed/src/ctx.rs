@@ -6,9 +6,10 @@ use crate::events::push_with_runtime;
 use crate::AppCtx;
 use kxed_core::{CloseReason, PushError};
 use kxed_event::Event;
-use kxed_fabric::{Reject, Uid};
+use kxed_fabric::Uid;
 use kxed_presence::{TopicMembers, TopicMembersError, TopicPresence};
 use std::future::Future;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 /// 面向 uid 与 topic 的类型化投递。
 pub trait AppCtxPush {
@@ -50,7 +51,7 @@ impl<C: AsRef<AppCtx> + ?Sized> AppCtxPush for C {
 }
 
 /// 在线查询读本进程的 Presence 表副本；集群视图最终一致，语义见 capabilities/presence/README.md「在线查询」。
-/// runtime 不在运行状态时一律按无人在线返回。
+/// runtime 不在运行状态时一律按无人在线返回；uid 的 guard 段不合规则（[`Uid::has_invalid_guard`]）时同样返回 false，并写一条 warn。
 pub trait AppCtxPresence {
     fn is_online(&self, uid: impl Into<Uid>) -> bool;
     fn is_online_local(&self, uid: impl Into<Uid>) -> bool;
@@ -71,18 +72,22 @@ pub trait AppCtxPresence {
 
     /// 关闭全集群绑定到 `uid` 的连接，客户端收到 `reason` 的 close code（4001 或 1008）后不再重连；返回本进程关闭的条数。
     /// # Errors
-    /// 投递面已停止 `Closed`（运维命令进程同样如此）；有存活进程没收到通知 `Busy`，本进程的连接已关闭，重试是幂等的。
-    fn disconnect_user(&self, uid: impl Into<Uid>, reason: CloseReason) -> Result<usize, Reject>;
+    /// 投递面已停止 `Rejected(Closed)`（运维命令进程同样如此）；有存活进程没收到通知 `Rejected(Busy)`，本进程的连接已关闭，重试是幂等的；guard 段不合规则是 `InvalidGuard`，没有关闭任何连接。
+    fn disconnect_user(&self, uid: impl Into<Uid>, reason: CloseReason)
+        -> Result<usize, PushError>;
 }
 
 impl<C: AsRef<AppCtx> + ?Sized> AppCtxPresence for C {
     fn is_online(&self, uid: impl Into<Uid>) -> bool {
-        presence_runtime(self.as_ref()).is_ok_and(|runtime| runtime.presence.is_online(&uid.into()))
+        let uid = guarded(uid.into());
+        presence_runtime(self.as_ref())
+            .is_ok_and(|runtime| uid.is_some_and(|uid| runtime.presence.is_online(&uid)))
     }
 
     fn is_online_local(&self, uid: impl Into<Uid>) -> bool {
+        let uid = guarded(uid.into());
         presence_runtime(self.as_ref())
-            .is_ok_and(|runtime| runtime.presence.is_online_local(&uid.into()))
+            .is_ok_and(|runtime| uid.is_some_and(|uid| runtime.presence.is_online_local(&uid)))
     }
 
     fn online_count(&self) -> usize {
@@ -123,11 +128,31 @@ impl<C: AsRef<AppCtx> + ?Sized> AppCtxPresence for C {
         })
     }
 
-    fn disconnect_user(&self, uid: impl Into<Uid>, reason: CloseReason) -> Result<usize, Reject> {
-        delivering_runtime(self.as_ref())?
+    fn disconnect_user(
+        &self,
+        uid: impl Into<Uid>,
+        reason: CloseReason,
+    ) -> Result<usize, PushError> {
+        let uid = uid.into();
+        if uid.has_invalid_guard() {
+            return Err(PushError::InvalidGuard);
+        }
+        Ok(delivering_runtime(self.as_ref())?
             .presence
-            .disconnect_user(&uid.into(), reason)
+            .disconnect_user(&uid, reason)?)
     }
+}
+
+/// 在线查询返回 bool，写错 guard 名没有错误可带，只能按离线返回；每个进程写一条 warn，免得它看起来只是用户不在线。
+fn guarded(uid: Uid) -> Option<Uid> {
+    static WARNED: AtomicBool = AtomicBool::new(false);
+    if !uid.has_invalid_guard() {
+        return Some(uid);
+    }
+    if !WARNED.swap(true, Ordering::Relaxed) {
+        tracing::warn!("is_online received a uid whose guard name is invalid, so it reports offline; check the guard passed to Uid::of");
+    }
+    None
 }
 
 /// 一次发布投递全部订阅者，发布写法与订阅者的种类无关：每个 `#[on(E, durable)]` 订阅者各接纳一条持久 Task，

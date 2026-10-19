@@ -90,12 +90,9 @@ fn every_field_survives_a_wire_round_trip() {
         .with_code("stale_version")
         .with_retry_after(Duration::from_secs(5))
         .with_detail("expected", "7")
-        .with_violation(FieldViolation::new(
-            "title",
-            "length_max",
-            vec![("max", "200".to_owned())],
-            "too long",
-        ));
+        .with_violation(
+            FieldViolation::new("title", "length_max", "too long").with_param("max", "200"),
+        );
     let encoded = serde_json::to_vec(&error).unwrap();
     let decoded: AppErr = serde_json::from_slice(&encoded).unwrap();
     assert_eq!(decoded.status(), StatusCode::CONFLICT);
@@ -114,12 +111,9 @@ async fn violations_are_written_beside_fields() {
         "request validation failed",
     )
     .with_code("validation_failed")
-    .with_violation(FieldViolation::new(
-        "title",
-        "length_max",
-        vec![("max", "200".to_owned())],
-        "too long",
-    ));
+    .with_violation(
+        FieldViolation::new("title", "length_max", "too long").with_param("max", "200"),
+    );
     let body: serde_json::Value =
         serde_json::from_slice(&body(error.into_response()).await).unwrap();
     assert_eq!(body["fields"]["title"][0], "too long");

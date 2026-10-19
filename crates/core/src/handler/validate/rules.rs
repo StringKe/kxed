@@ -44,8 +44,11 @@ pub(super) fn violations<T: garde::Validate>(
 
 pub(super) fn decode(field: String, message: &str) -> FieldViolation {
     match parse(message) {
-        Some((rule, params, english)) => FieldViolation::new(field, rule, params, english),
-        None => FieldViolation::new(field, CUSTOM_RULE, Vec::new(), message),
+        Some((rule, params, english)) => params.into_iter().fold(
+            FieldViolation::new(field, rule, english),
+            |violation, (key, value)| violation.with_param(key, value),
+        ),
+        None => FieldViolation::new(field, CUSTOM_RULE, message),
     }
 }
 

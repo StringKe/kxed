@@ -24,21 +24,21 @@ pub struct FieldViolation {
 }
 
 impl FieldViolation {
-    pub fn new(
-        field: impl Into<String>,
-        rule: &'static str,
-        params: Vec<(&'static str, String)>,
-        message: impl Into<String>,
-    ) -> Self {
+    /// `FieldViolation::new("email", "unique", "email is already taken")`；规则参数用 [`FieldViolation::with_param`] 逐个加。
+    pub fn new(field: impl Into<String>, rule: &'static str, message: impl Into<String>) -> Self {
         Self {
             field: field.into(),
             rule: Cow::Borrowed(rule),
-            params: params
-                .into_iter()
-                .map(|(key, value)| (Cow::Borrowed(key), value))
-                .collect(),
+            params: Vec::new(),
             message: message.into(),
         }
+    }
+
+    /// 追加一个规则参数，本地化文案里按同名 Fluent 参数取用（`length_min` 的 `min`）。
+    #[must_use]
+    pub fn with_param(mut self, name: &'static str, value: impl Into<String>) -> Self {
+        self.params.push((Cow::Borrowed(name), value.into()));
+        self
     }
 
     /// 从 wire 解码，规则 code 与参数名不再是 `'static`。

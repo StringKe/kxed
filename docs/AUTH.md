@@ -54,9 +54,13 @@ let plugin = AuthPlugin::new()
 
 `AuthGuards` 发布到 `AppState`，`get(guard)` 返回该 guard 的 `AuthSessions`；handler 写 `ctx.auth_sessions_of(guard)?`，guard 未声明或没有认证记录存储时 500 `auth_store_not_registered`，`ctx.auth_sessions()?` 是缺省 guard 的同一句柄。两步登录与 TOTP 管理同样成对：`ctx.two_factor_login_of(guard)?` 与 `ctx.totp_setup_of(guard, accounts)?` 按这个 guard 区分 challenge、setup token 用途与失败计数，错误与 `auth_sessions_of` 相同；`with_accounts()` 的账户表只挂在缺省 guard 上。
 
-收 guard 名的公开入口都收 `impl AsRef<str>`，`"admin"`、`&GuardName`（如 `&ctx.default_guard()?`、`identity.guard()`）与 `String` 都直接传：这几个 `_of` 入口，`AuthGuards` 的 `get`、`is_declared`、`login_page`，`AuthGuard::new`、`AuthConfig::stateful_of`、`AuthMetrics` 的 `count` 与 `store_timeouts`，`TwoFactorLogin::new`、`TotpSetup::new`，`kxed-core` 的 `identity_of`、`require_identity_of`、`is_identity_unavailable_of`、`grants_of`，Fly 的 `FlyAccounts::with_guard`，以及构造寻址值的 `Uid::of(guard, id)` 与 `Recipient::user_of(guard, id)`。`Uid::of` 收到不合 guard 规则的名字（如 `"Admin"`）时 `ctx.push` 返回 500 `push_invalid_guard`，notify 与 Livecell 会话通知返回 400，不会按离线静默返回。
+收 guard 名的公开入口都收 `impl AsRef<str>`，`"admin"`、`&GuardName`（如 `&ctx.default_guard()?`、`identity.guard()`）与 `String` 都直接传：这几个 `_of` 入口，`AuthGuards` 的 `get`、`is_declared`、`login_page`，`AuthGuard::new`、`AuthConfig::stateful_of`、`AuthMetrics` 的 `count` 与 `store_timeouts`，`TwoFactorLogin::new`、`TotpSetup::new`，`kxed-core` 的 `identity_of`、`require_identity_of`、`is_identity_unavailable_of`、`grants_of`，Fly 的 `FlyAccounts::with_guard`，以及构造寻址值的 `Uid::of(guard, id)` 与 `Recipient::user_of(guard, id)`。
 
-三类入口对不合规则的名字给出同一种结论。构造绑定 guard 的对象（`AuthGuard::new`、`TwoFactorLogin::new`、`TotpSetup::new`、`FlyAccounts::with_guard`）按 `GuardName` 规则校验，返回 `Result<_, GuardNameError>`，`?` 直接转成 `PluginError`（配置错误）或 `AppErr`（500）。按名字查找的 `_of` 入口对没有声明的 guard 返回 500 `auth_store_not_registered`。`Uid::of` 与 `Recipient::user_of` 不返回 `Result`：名字不合规则时得到裸 uid，notify 与 Livecell 会话通知在使用处返回 400 `notify_invalid_request`，`ctx.push` 找不到框架登记的连接。
+三类入口对不合规则的名字各自报错，都不会按离线或不存在静默返回：
+
+- 构造绑定 guard 的对象（`AuthGuard::new`、`TwoFactorLogin::new`、`TotpSetup::new`、`FlyAccounts::with_guard`）按 `GuardName` 规则校验，返回 `Result<_, GuardNameError>`，`?` 直接转成 `PluginError`（配置错误）或 `AppErr`（500）。
+- 按名字查找的 `_of` 入口对没有声明的 guard 返回 500 `auth_store_not_registered`。
+- `Uid::of` 与 `Recipient::user_of` 不返回 `Result`，在使用处报错：`ctx.push` 与 `ctx.disconnect_user` 返回 `PushError::InvalidGuard`（500 `push_invalid_guard`），不发帧也不关闭连接；`is_online` 与 `is_online_local` 返回 `false` 并写一条 warn；notify 与 Livecell 会话通知返回 400 `notify_invalid_request`。
 
 `GuardName` 只作返回值与内部存储；object-safe trait 的方法（`ConnectionSink::identity_of`）不能带泛型参数，收 `&str`。`auth.guards`、`auth.guard_paths`、`auth.jwt.guard` 或 `auth.jwt.keys[].guard` 引用了代码中没有声明的 guard 时启动失败。
 

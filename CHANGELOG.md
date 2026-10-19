@@ -8,6 +8,9 @@
 
 - SDUI 的 `FileUpload` 缺省 fail-closed：没有挂 `verify_token` 的字段拒绝每个条目，新增 `unverified_tokens()` 给单用户演示显式接受只过结构检查的 token。见 [file-upload-verify-default](docs/UPGRADING.md#file-upload-verify-default)。
 - `ctx.push` 推给 `Uid::of` 写错 guard 名得到的 uid（带 `:` 而 `:` 之前不合 guard 规则，如 `Uid::of("Admin", id)`）时返回新增的 `PushError::InvalidGuard`（500 `push_invalid_guard`），不再按离线静默返回 `Ok(false)`；`Uid::has_invalid_guard` 给出同一判定，应用 `bind` 的同形裸 uid 要改成不带 `:` 或小写前缀。见 [push-invalid-guard](docs/UPGRADING.md#push-invalid-guard)。
+- `ctx.disconnect_user` 返回 `Result<usize, PushError>`，写错 guard 名的 uid 与 `push` 一样返回 `PushError::InvalidGuard`，不再返回 `Ok(0)`；`is_online` 与 `is_online_local` 对这种 uid 按离线返回并写一条 warn。见 [disconnect-user-invalid-guard](docs/UPGRADING.md#disconnect-user-invalid-guard)。
+- `ValidationRejection::localized` 改名 `new_localized`，与 `new` 都收 `impl IntoIterator<Item = FieldViolation>`；`FieldViolation::new` 改为 `(field, rule, message)` 三个参数，规则参数用 `.with_param(name, value)` 追加。见 [validation-rejection-new-localized](docs/UPGRADING.md#validation-rejection-new-localized)。
+- `ResidentService::of` 改名 `resident`，与 `ctx.resident` 同名。见 [resident-service-resident](docs/UPGRADING.md#resident-service-resident)。
 - Fly 管理面 `AccountAdmin` 新增必选方法 `list_members(tenant, after, limit)`，返回 `MemberRecord { account, role }`；`list_users` 在最前多收用户名前缀，`FlyAdmin`、`AccountAdminRef` 与 `SeaOrmAccountService` 同改。见 [fly-account-members](docs/UPGRADING.md#fly-account-members)。
 - facade 的 `into_resource_error` 移到 `kxed::plugins::livecell::fly`，与 `ResourceError` 同处导入；`kxed::plugins::livecell::fly` 由整体再导出 `kxed-livecell-fly` 的模块承载，旧路径删除。见 [fly-resource-error-path](docs/UPGRADING.md#fly-resource-error-path)。
 - notify 不再按裸 subject 推送连接 uid 带 guard 之前写下的 outbox 行：多 guard 应用里裸 subject 会推到别的 guard 的同名在线连接，relay 改为把这类行记成死信，原因写明先跑 `notify recipient update --guard <name>`，改写后 `notify dead retry` 按 `<guard>:<subject>` 重新投递。见 [notify-legacy-push](docs/UPGRADING.md#notify-legacy-push)。
@@ -804,11 +807,11 @@
 - 运维命令 `task queue update <name> --concurrency <n>` 与 `--reset-concurrency` 在运行中覆盖或撤销队列在每个进程上的并发，对应 `TaskService::set_queue_concurrency`；`KxedTaskQueueWaitHigh` 的处置改指这条命令。见 [运维命令](docs/guide/09-commands.md#内建命令)。
 - Fly `ResourceContract::icon()` 给 Panel 侧栏的列表条目设图标，缺省 `None`，桌面折叠后显示标题首字。见 [FLY 的 Resource 与页面](docs/FLY.md#resource-与页面)。
 - Livecell runtime 换页时记下离开那一页的滚动位置，站内导航或浏览器后退回到同一地址时恢复，Fly 从详情或编辑回到列表时停在原来那一行附近。见 [LIVECELL 页面和状态生命周期](docs/LIVECELL.md#7-页面和状态生命周期)。
+- `Cache::acquire(key, owner, ttl)`：以 `owner` 占住 key 的租约，`SET NX` 结局未知时读回比对 `owner` 给出确定结论；命令单实例互斥写成一行。见 [cache 的 Cache 句柄](plugins/cache/README.md#cache-句柄)。
 
 ### 变更
 
 - Fly Panel 的期限随 Livecell `command_timeout` 收紧：`Panel::register` 让每段导航裁决取 `Panel::navigation_timeout(Duration)`（新增，缺省 `NAVIGATION_DECISION_TIMEOUT`）与 `command_timeout` 的 15% 中较小的一个，仪表盘一轮取数取 `round_timeout()` 与 `command_timeout` 的一半中较小的一个；调小 `command_timeout` 的应用不必再同步覆盖 `round_timeout()`，缺省 20 秒下期限不变。见 [Fly 的 Panel](docs/FLY.md#panel)。
-- 带身份的 SSE 与 `kxed::net::channels()` 长连接的空闲复查按认证会话散列错开相位，同一会话的多条连接在同一时刻复查，`AuthPlugin` 把 50 毫秒内开始的同会话服务端复查合并成一次认证存储读取：认证存储的空闲读取量从每条连接每秒一次降为每个认证会话每秒一次，- notify relay 一轮领到的行按收件人分组并发投递，新增 `notify.delivery_concurrency`（缺省 8，范围 `1..=64`），同一收件人仍按发送顺序逐条投递，每条推送与整轮的截止不变：N>1 跨进程推送时单进程投递吞吐不再受单次往返限制。见 [notify 配置](plugins/notify/README.md#配置)。
 - `#[dispatch]` 函数的返回值或错误类型不能序列化时（最常见的是返回 `kxed::Result`），编译错误首行写明 `cannot be a #[dispatch] return type` 与改法，与 Task、Resident 的同类守卫一致。见 [排障](docs/guide/troubleshooting.md)。
 - Livecell 跨进程转交的结局经 `runtime_error_of` 转成 `AppErr` 时带 code：`OutcomeUnknown` 是 409 `livecell_outcome_unknown`，`Interrupted` 是 409 `livecell_interrupted`，`Addressing` 是 503 `livecell_unavailable`，`SessionNotFound` 是 404 `livecell_session_not_found`，状态码与分类不变。见 [LIVECELL](docs/LIVECELL.md) 与 [SCALING](docs/SCALING.md)。
 - notify relay 一轮领到的行按收件人分组并发投递，新增 `notify.delivery_concurrency`（缺省 8，范围 `1..=64`），同一收件人仍按发送顺序逐条投递，每条推送与整轮的截止不变：N>1 跨进程推送时单进程投递吞吐不再受单次往返限制。见 [notify 配置](plugins/notify/README.md#配置)。

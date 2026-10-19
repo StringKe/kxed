@@ -102,7 +102,7 @@ fn stall(id: &str) -> ResidentId {
 async fn queued_calls_time_out_with_the_activation_and_the_next_call_reactivates() {
     let (service, settings) = service();
     let id = stall("stalled-local");
-    let reference = service.of::<Stalling>(id.clone());
+    let reference = service.resident::<Stalling>(id.clone());
     // 上界取激活期限与调用期限的几何中点：两个调用都在激活超时时结束，而不是各自等满 `call_timeout`。
     let bound = geometric_midpoint(ACTIVATE_TIMEOUT, settings.call_timeout);
     let (first, queued) = tokio::time::timeout(bound, async {

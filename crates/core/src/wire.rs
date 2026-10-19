@@ -9,13 +9,13 @@ pub struct Uid(pub Bytes);
 impl Uid {
     /// 认证用户的 uid `<guard>:<subject>`：框架自动登记、撤销断连与 notify 推送都用它，
     /// 不同 guard 的同名 subject 因此是两个 uid。`guard` 与 `ctx.auth_sessions_of` 一样收 `"admin"` 或 `&GuardName`；
-    /// 不合 guard 规则的名字（如 `"Admin"`）得到 [`Uid::has_invalid_guard`] 的 uid：`push` 返回 `PushError::InvalidGuard`，notify 与 Livecell 会话通知返回 400。
+    /// 不合 guard 规则的名字（如 `"Admin"`）得到 [`Uid::has_invalid_guard`] 的 uid：`push` 与 `disconnect_user` 返回 `PushError::InvalidGuard`，`is_online` 按离线返回并写 warn，notify 与 Livecell 会话通知返回 400。
     pub fn of(guard: impl AsRef<str>, subject: &str) -> Self {
         Self::from(format!("{}:{subject}", guard.as_ref()))
     }
 
-    /// 带 `:` 而 `:` 之前不合 guard 规则：只会来自写错 guard 名的 [`Uid::of`]，所以 `push` 报错而不是按离线返回。
-    /// 应用 `bind` 的裸 uid 不带 `:`，或 `:` 之前是合规则的小写名（如 `tcp:alice`）。
+    /// 带 `:` 而 `:` 之前不合 guard 规则（大写、保留名或空），多半来自写错 guard 名的 [`Uid::of`]，所以 `push` 报错而不是按离线返回。
+    /// 应用自己 `bind` 的 uid 不带 `:`，或 `:` 之前是合规则的小写名（如 `tcp:alice`）；`bind` 不做这项检查。
     pub fn has_invalid_guard(&self) -> bool {
         let Ok(text) = std::str::from_utf8(&self.0) else {
             return false;

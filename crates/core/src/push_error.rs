@@ -11,7 +11,8 @@ pub enum PushError {
     #[error("push was not confirmed and may have been delivered")]
     Unconfirmed,
     /// uid 形如 `<guard>:<subject>` 而 guard 段不合 guard 规则，多半是 `Uid::of` 的 guard 名写错；没有发出任何帧。
-    #[error("the uid names an invalid guard; check the guard name passed to Uid::of")]
+    /// `disconnect_user` 遇到同样的 uid 也返回它，没有关闭任何连接。
+    #[error("the text before ':' in the uid is not a valid guard name; check the guard passed to Uid::of, or keep self-bound uids free of an uppercase or reserved prefix before ':'")]
     InvalidGuard,
 }
 

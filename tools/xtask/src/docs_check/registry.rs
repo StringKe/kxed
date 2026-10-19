@@ -61,7 +61,7 @@ pub const RULES: &[Rule] = &[
     },
     Rule {
         modules: &["alerts.rs", "changelog.rs", "upgrading.rs", "releasing.rs", "tools.rs", "metrics.rs", "codes.rs", "sources.rs"],
-        text: "alert counts, tests and Kxed<Domain><Subject><State> alert names, upgrade links from breaking changes and from other CHANGELOG entries that ask applications to change code, CHANGELOG entries within 600 characters, upgrade-section commits, the publish order table, the prerequisite table, metric names, DESIGN metric labels and error codes match the code",
+        text: "alert counts, tests and Kxed<Domain><Subject><State> alert names, upgrade links from breaking changes and from other CHANGELOG entries that ask applications to change code, CHANGELOG entries within 600 characters with no list marker mid-line and none repeated or contained whole in another entry of the same section, upgrade-section commits, the publish order table, the prerequisite table, metric names, DESIGN metric labels and error codes match the code",
     },
     Rule {
         modules: &["naming_exceptions.rs"],

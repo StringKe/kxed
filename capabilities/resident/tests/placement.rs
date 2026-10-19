@@ -54,7 +54,7 @@ impl Resident for Counter {
 }
 
 // 单个声明落进 inventory，触发 `ResidentPlugin::start` 的完整放置路径（含
-// watch loop）；不经宏，本文件的本地调用全部走 `service.of::<Counter>`
+// watch loop）；不经宏，本文件的本地调用全部走 `service.resident::<Counter>`
 // 泛型分发，`erased` 字段只在有远端入站帧时才被 `service/inbound.rs` 用到。
 inventory::submit! {
     kxed_resident::ResidentRegistration {
@@ -96,7 +96,7 @@ async fn degraded_rejects_new_activation_but_preserves_existing_state() {
     let service = manager.app_state().require::<ResidentService>().unwrap();
 
     assert!(!service.placement_metrics_snapshot().degraded);
-    let counter = service.of::<Counter>(ResidentId::new("room-1").unwrap());
+    let counter = service.resident::<Counter>(ResidentId::new("room-1").unwrap());
     assert_eq!(counter.call(Call::Increment).await, Ok(Reply::Count(1)));
     assert_eq!(service.active(), 1);
     assert_eq!(service.metrics_snapshot().activate_ok, 1);
@@ -111,7 +111,7 @@ async fn degraded_rejects_new_activation_but_preserves_existing_state() {
     assert_eq!(service.placement_metrics_snapshot().candidates, 0);
 
     // 新的冷激活被拒绝，且计入 activate_reject_total{reason="degraded"}。
-    let other = service.of::<Counter>(ResidentId::new("room-2").unwrap());
+    let other = service.resident::<Counter>(ResidentId::new("room-2").unwrap());
     assert_eq!(
         other.call(Call::Increment).await,
         Err(ResidentCallError::Unavailable)

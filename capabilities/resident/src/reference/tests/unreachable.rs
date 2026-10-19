@@ -19,7 +19,7 @@ async fn an_unreachable_owner_backs_off_without_redirecting_while_the_view_is_un
         fabric.clone(),
         absent,
     ));
-    let counter = service.of::<Counter>(ResidentId::new("room-1").unwrap());
+    let counter = service.resident::<Counter>(ResidentId::new("room-1").unwrap());
 
     let started = tokio::time::Instant::now();
     assert_eq!(

@@ -46,7 +46,7 @@ impl Resident for Recorder {
 async fn callbacks_run_as_the_resident_actor_not_the_caller() {
     let service =
         Arc::new(ResidentService::new(ResidentSettings::default(), AppState::default()).unwrap());
-    let recorder = service.of::<Recorder>(ResidentId::new("room-1").unwrap());
+    let recorder = service.resident::<Recorder>(ResidentId::new("room-1").unwrap());
     let caller = Actor::new("user", "7").unwrap();
     let reply = within_actor(caller.clone(), async {
         let reply = recorder.call(Touch).await;

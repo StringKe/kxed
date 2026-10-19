@@ -115,9 +115,10 @@ impl FieldLimits {
         let mut violations = [FieldViolation::new(
             field,
             FILE_TYPE_RULE,
-            vec![("mime", mime.to_owned()), ("allowed", self.mime.join(", "))],
             format!("file type {mime} is not allowed"),
-        )];
+        )
+        .with_param("mime", mime)
+        .with_param("allowed", self.mime.join(", "))];
         if let Some(localizer) = localizer {
             localizer.rewrite(&mut violations);
         }

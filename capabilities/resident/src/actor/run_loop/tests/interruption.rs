@@ -199,7 +199,7 @@ async fn supersede_or_stop_from_outside_the_actor_ends_an_idle_activation() {
     let state = AppState::with_framework_state(DetachedState::default()).unwrap();
     let observed = state.get::<DetachedState>().unwrap();
     let service = Arc::new(ResidentService::new(settings(), state).unwrap());
-    let resident = service.of::<Detached>(ResidentId::new("detached").unwrap());
+    let resident = service.resident::<Detached>(ResidentId::new("detached").unwrap());
     assert_eq!(resident.call(Unit).await, Ok(Unit));
 
     let detached = || observed.ctx.lock().unwrap().take().unwrap();

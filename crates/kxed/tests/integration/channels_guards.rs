@@ -162,6 +162,17 @@ async fn a_push_to_one_guards_subject_skips_the_same_subject_under_another_guard
         Err(kxed::presence::PushError::InvalidGuard),
         "a misspelled guard name is an error, not an offline user"
     );
+    assert_eq!(
+        running
+            .app()
+            .disconnect_user(Uid::of("User", "7"), CloseReason::Unauthorized),
+        Err(kxed::presence::PushError::InvalidGuard),
+        "disconnecting under a misspelled guard closes nothing and says why"
+    );
+    assert!(!running.app().is_online(Uid::of("User", "7")));
+    assert!(running.app().is_online(Uid::of(guard("user"), "7")));
+    assert!(push(&running, "user", 6).await, "user:7 is still connected");
+    assert_eq!(next_json(&mut user).await["body"], json!({"order": 6}));
     running.shutdown().await.expect("shutdown");
 }
 

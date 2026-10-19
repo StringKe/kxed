@@ -212,6 +212,8 @@ ctx.push("alice", ChatPosted { .. }).await?;
 
 要确认送达的通知由客户端回执或改用持久的 Task、durable 订阅。`PushError::Unconfirmed` 是收敛期等确认超时或断连，帧可能已经送达，调用方不能原样重发，否则用户可能收到两次；`Rejected` 表示确定没有送达（满载、超限或投递面已关闭）。写库之后的 `push` 遇到 `Busy` 时，`?` 会让客户端按 503 重发已完成的写入，这种位置写 `.await.after_side_effect()?`，见 [返回错误](02-http.md#返回错误)。
 
+`PushError::InvalidGuard`（500 `push_invalid_guard`）表示 uid 带 `:` 而 `:` 之前不是合规则的小写 guard 名，多半是 `Uid::of("Admin", id)` 这类写错的 guard 名，没有发出任何帧；`disconnect_user` 对同样的 uid 返回同一个错误。`bind` 不检查这个形状，自己定的 uid 不写成 `Shop:42`、`system:1`，写 `shop:42` 或不带 `:`。
+
 自动化测试里用 `TestApp` 的 `assert_broadcast::<E>(topic, |event| ..)`、`assert_pushed::<E>(uid, |event| ..)`、对应的 `_times` 次数断言与 `assert_nothing_broadcast()`、`assert_nothing_pushed()` 断言发出了哪些 `push` 与 `broadcast`，`broadcasts::<E>(topic)` 与 `pushes::<E>(uid)` 取出记录，不必先建 WebSocket；要断言客户端收到的帧时用 `app.ws(path)`，见 [testing README 的 broadcast 与 push 断言](../../crates/kxed/src/testing/README.md#eventbroadcast-与-push-断言)。
 
 ## 频道与浏览器客户端
@@ -331,7 +333,7 @@ handler 里有两种读成员的写法：
 
 ## 断开用户
 
-`ctx.disconnect_user(uid, CloseReason::Unauthorized)?` 关闭全集群绑定到 `uid` 的连接，客户端收到 close code 4001；封禁、踢下线写 `CloseReason::PolicyViolation`，close code 为 1008。返回值是本进程关闭的条数。有存活进程没收到通知时返回 `Busy`，本进程的连接已经关闭，重试是幂等的。运维命令进程里返回 `Closed`。
+`ctx.disconnect_user(uid, CloseReason::Unauthorized)?` 关闭全集群绑定到 `uid` 的连接，客户端收到 close code 4001；封禁、踢下线写 `CloseReason::PolicyViolation`，close code 为 1008。返回 `Result<usize, PushError>`，值是本进程关闭的条数。有存活进程没收到通知时返回 `Rejected(Busy)`，本进程的连接已经关闭，重试是幂等的。运维命令进程里返回 `Rejected(Closed)`，guard 名写错时返回 `InvalidGuard`。
 
 认证 plugin 在任一 guard 上执行 `revoke(subject, RevokeScope::All)` 后，自动断开 uid 等于 `Uid::of(该 guard, subject)` 的连接（close code 4001），另一个 guard 的同名 subject 不受影响，所以自己 `bind` 的连接写 `bind(identity.uid())`。按会话、设备或「除当前外」撤销分不出是哪条连接，由身份复查生效：`channels()` 连接每秒复查一次，失效时退出全部 topic 并发 `unauthorized` 帧后关闭，见 [认证合同](../AUTH.md#撤销与活动)。
 

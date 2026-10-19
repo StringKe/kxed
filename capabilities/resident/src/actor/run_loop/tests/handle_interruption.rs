@@ -57,7 +57,7 @@ async fn an_interrupted_handler_ends_the_activation_and_the_next_call_gets_a_lar
     let observed = state.get::<Observed>().unwrap();
     let service = Arc::new(ResidentService::new(settings(), state).unwrap());
     let id = ResidentId::new("interrupted").unwrap();
-    let resident = service.of::<Interrupted>(id.clone());
+    let resident = service.resident::<Interrupted>(id.clone());
     let first = resident.call(Step::Answer).await.unwrap();
 
     for step in [Step::Hang, Step::Panic] {

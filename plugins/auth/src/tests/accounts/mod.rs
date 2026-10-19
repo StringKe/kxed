@@ -160,13 +160,17 @@ async fn basics(running: &RunningPluginHarness, alice: &str) -> SecretString {
         refused(accounts.login(alice, password()).await),
         (401, "invalid_credentials".to_owned())
     );
-    assert!(accounts.login(alice, changed.clone()).await.is_ok());
+    if let Err(error) = accounts.login(alice, changed.clone()).await {
+        panic!("the changed password logs in: {error:?}");
+    }
     let token = auth
         .issue_token(renewed, LoginOptions::default())
         .await
         .unwrap();
     let token = token.token.expose_secret().to_owned();
-    assert!(auth.authenticate_token(&token).await.is_ok());
+    if let Err(error) = auth.authenticate_token(&token).await {
+        panic!("the token issued after the change authenticates: {error:?}");
+    }
 
     assert!(accounts.set_disabled(id, true).await.unwrap());
     assert!(
@@ -234,7 +238,9 @@ async fn sqlite_a_full_login_table_refuses_new_sources() {
         refused(stranger.login(&unique("nobody"), password()).await),
         (401, "invalid_credentials".to_owned())
     );
-    assert!(known.login(&gina, password()).await.is_ok());
+    if let Err(error) = known.login(&gina, password()).await {
+        panic!("a known account logs in: {error:?}");
+    }
     running.shutdown().await.unwrap();
     std::fs::remove_file(path).unwrap();
 }

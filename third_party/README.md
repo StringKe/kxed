@@ -29,11 +29,13 @@
 
 **上游缺陷。** 每次写入 key，`trigger_event` 都用 `&key[0..1]` 作为监听器前缀范围的下界。key 以多字节 UTF-8 字符开头时，这个切片越过字符边界并 panic。对端 delta 经 `apply_delta` 写入时同样走这条路径，持有集群 PSK 的成员发出这样的 key 会让接收方的 chitchat task panic。
 
+**上游跟踪。** 未提交上游，上游也没有对应 issue 或 PR；2026-10-19 核对时上游 main 的 [`chitchat/src/listener.rs`](https://github.com/quickwit-oss/chitchat/blob/main/chitchat/src/listener.rs) 仍用 `&key[0..1]` 取下界。
+
 **补丁。** 下界改为 key 的第一个完整字符。
 
 **回归测试。** `crates/fabric/src/membership/gossip_values.rs` 的 `a_gossip_key_that_starts_with_a_multibyte_character_is_stored`，在原版 chitchat 下 panic；fuzz 样本在 `fuzz/regressions/fabric_gossip_values/`。
 
-**删除条件。** 上游发布包含同一修复的版本后按下面的步骤退场，删的是最后一个副本时另见文末「删除最后一个副本」。
+**删除条件。** 触发源是 crates.io 上 chitchat 出现 0.13.0 之后的版本，且其中 `trigger_event` 不再按字节切出 key 的第一个字符；满足后按下面的步骤退场，删的是最后一个副本时另见文末「删除最后一个副本」。
 
 1. 删除副本与根 `Cargo.toml` `exclude` 里的对应项。
 2. 把 `[workspace.dependencies]` 的 `chitchat` 改回上游 `chitchat` 的该版本（去掉 `package = "kxed-chitchat"` 与 `path`）。
@@ -44,6 +46,8 @@
 ## fred 10.1.0
 
 副本来自 crates.io 发布包 `fred-10.1.0`，修改在 `src/modules/inner.rs` 的 `send_command`、`src/utils.rs` 的 `basic_request_response`、`request_response`，`src/router/commands.rs` 的 `process_ask`、`process_moved`，以及回复配对涉及的 `src/protocol/types.rs`（`ProtocolFrame::into_resp3_reply`）、`src/protocol/connection.rs`（`Connection::subscribed` 及其读写处）、`src/router/types.rs` 的 `poll_connection`、`src/router/responses.rs` 的 `check_pubsub_message`、`preprocess_frame` 与 `src/router/utils.rs` 的 `process_response`，以及握手读回复的 `src/protocol/connection.rs`（`ExclusiveConnection::request_response`）。
+
+fred 上游的最新发布仍是 2025-02-27 的 v10.1.0，仓库此后没有推送（2026-10-19 核对 [aembke/fred.rs](https://github.com/aembke/fred.rs)）。下面五处只有 Backpressure 一处有他人提交的上游 issue，其余未提交上游，也没有对应 issue 或 PR。
 
 ### 握手期间对端关闭被报成协议错误
 
@@ -56,6 +60,8 @@
 ### Backpressure 计数泄漏
 
 **上游缺陷。** command channel 满时，fred 给调用方回 `Backpressure`，但 `send_command` 返回 `Ok`，于是调用方在发送前加上的 `cmd_buffer_len` 不会回退。计数泄漏后，router 认为后面还有排队命令，只把单条命令写进写缓冲而不 flush。命令要等累计到 200 条或 8KiB 才会发出，低流量连接上的命令会一直等到 command timeout。重连不会重置这个计数。
+
+**上游跟踪。** [aembke/fred.rs#383](https://github.com/aembke/fred.rs/issues/383)（open），描述同一处计数泄漏。
 
 **补丁。** 回 `Backpressure` 的分支同时回退计数，tokio 与 glommio 两个实现都改。
 
@@ -85,7 +91,7 @@
 
 **回归测试。** `plugins/redis/tests/lifecycle/pairing.rs` 的 `array_replies_shaped_like_pubsub_frames_stay_paired_with_their_commands`（FakeRedis，进 gate）与 `plugins/redis/tests/real_server.rs` 的 `list_values_shaped_like_pubsub_frames_keep_replies_paired`（真实服务端，由 `cargo xtask services rounds --only redis` 运行），在原版 fred 下都 FAIL：`LRANGE` 拿到 `GET` 的回复。
 
-**删除条件。** 上游发布包含同一修复的版本后按下面的步骤退场。各处修复分别核对，只修了一部分时保留副本与其余补丁；删的是最后一个副本时另见文末「删除最后一个副本」。
+**删除条件。** 触发源是 #383 关闭，或 crates.io 上 fred 出现 10.1.0 之后的版本；出现后逐处对照本节列出的函数核对是否含同一修复，只修了一部分时保留副本与其余补丁，全部修了按下面的步骤退场；删的是最后一个副本时另见文末「删除最后一个副本」。
 
 1. 删除副本与根 `Cargo.toml` `exclude` 里的对应项，`tools/xtask/src/services/affected.rs` 的路径前缀常量 `FRED` 与轮次触发表里对它的引用一并删除。
 2. 把 `[workspace.dependencies]` 的 `fred` 改回上游 `fred` 的该版本（去掉 `package = "kxed-fred"` 与 `path`）。
@@ -99,7 +105,9 @@
 
 ### TLS 连接断开等服务端回包
 
-**上游缺陷。** `poll_flush` 与 `poll_shutdown` 都经 rustls 的 `complete_io`，它在没有待写数据时转去读。驱动的 `close` 与 `close_hard` 都经 `shutdown`，先 flush 再关闭，写缓冲为空也会调用 flush，于是一直等到服务端发来数据。调用方放弃的语句仍在服务端执行（MySQL 的行锁等待、长 DML）或连接黑洞时，断开不返回，连接池名额放不出。连接池的硬关闭改为直接丢弃连接（见下一节）后，经这里的是优雅关闭：回池探测判定关闭、超龄与关池时的 `close`。上游 #4251 只改了 `StdSocket::poll_ready`，没有覆盖这里。
+**上游缺陷。** `poll_flush` 与 `poll_shutdown` 都经 rustls 的 `complete_io`，它在没有待写数据时转去读。驱动的 `close` 与 `close_hard` 都经 `shutdown`，先 flush 再关闭，写缓冲为空也会调用 flush，于是一直等到服务端发来数据。调用方放弃的语句仍在服务端执行（MySQL 的行锁等待、长 DML）或连接黑洞时，断开不返回，连接池名额放不出。连接池的硬关闭改为直接丢弃连接（见下一节）后，经这里的是优雅关闭：回池探测判定关闭、超龄与关池时的 `close`。上游 [transact-rs/sqlx#4251](https://github.com/transact-rs/sqlx/pull/4251) 只改了 `StdSocket::poll_ready`，没有覆盖这里。
+
+**上游跟踪。** sqlx 仓库已迁到 transact-rs/sqlx。同一缺陷的报告是 [#4449](https://github.com/transact-rs/sqlx/issues/4449)，修复 PR 是 [#4450](https://github.com/transact-rs/sqlx/pull/4450)（2026-10-19 核对时未合并）。
 
 **补丁。** flush 只在 rustls 有待写数据时写出 TLS 记录，再 flush 内层 socket；shutdown 写出 close_notify 后直接关闭内层 socket。读取仍由 `poll_read_ready` 驱动 `complete_io`。
 
@@ -109,6 +117,8 @@
 
 **上游缺陷。** 回池探测出错、取出前 ping 失败或 `after_connect` 出错时，连接池调用驱动的 `close_hard`。PostgreSQL 与 MySQL 驱动的 `close_hard` 只做 `stream.shutdown()`，而 `BufferedSocket::shutdown` 先把写缓冲 flush 完。调用方放弃的大语句只写出一部分、对端不再读（主机黑洞、发送缓冲已满）时，flush 一直等可写，直到内核放弃连接，期间连接池名额放不出；TLS 下 `poll_write_tls` 同样等可写。
 
+**上游跟踪。** [#4349](https://github.com/transact-rs/sqlx/issues/4349)（open）报告同一族的名额泄漏；在研的 [#4350](https://github.com/transact-rs/sqlx/pull/4350) 与 [#4407](https://github.com/transact-rs/sqlx/pull/4407) 给回池加期限，不改硬关闭的 flush。
+
 **补丁。** 连接池的三处硬关闭直接丢弃原始连接，不经 shutdown 与 flush，由内核关闭 socket。这些调用点都在连接已判定损坏的分支上，不需要关闭报文；SQLite 驱动的 `close_hard` 本来就是丢弃连接。`close` 的优雅关闭不受影响。
 
 **回归测试。** 见下一节的黑洞用例：它们让发送缓冲在 iptables 黑洞上持续满载，覆盖硬关闭与回池的三个分支。
@@ -116,6 +126,8 @@
 ### 连接回池时三处关闭与多余的 ping 无期限
 
 **上游缺陷。** `return_to_pool` 在三种情况下关闭连接：池已关闭、连接超过最大寿命、`after_release` 探测返回 `false`。这三处都走优雅关闭，先发关闭报文再 flush 写缓冲；探测返回 `true` 时还要再 ping 一次。优雅关闭与这次 ping 都不设期限。调用方放弃的写语句只写出一部分而数据库主机黑洞时，它们一直等到内核放弃 TCP 重传，期间占着一个池名额，默认 4 个名额很快耗尽。
+
+**上游跟踪。** 回池无期限是 [#4349](https://github.com/transact-rs/sqlx/issues/4349)，修复 PR [#4350](https://github.com/transact-rs/sqlx/pull/4350) 与 [#4407](https://github.com/transact-rs/sqlx/pull/4407)；多余的 ping 是 [#4469](https://github.com/transact-rs/sqlx/issues/4469)，PR [#4470](https://github.com/transact-rs/sqlx/pull/4470)。2026-10-19 核对时都未合并。
 
 **补丁。** 三处关闭都改为直接丢弃连接（`close_hard`），由内核关闭 socket；探测通过时直接回池，不再追加 ping：探测本身是一次往返，已经排空被放弃语句的回复并证明连接可用。
 
@@ -125,11 +137,13 @@
 
 **上游缺陷。** 连接池没有 `idle_timeout` 与 `max_lifetime` 时，`min_connections` 维护以 300 s 期限在后台建连，连接被拒绝时按指数退避重试，退避封顶为期限的五分之一（60 s）。这段重试先占了池的一个 size，循环里只在开头检查一次池是否已关闭。数据库停机时维护进入重试，库恢复之后它仍可能睡在一次长退避里；`close()` 等全部 size 归还，于是要等这次退避与下一次建连结束，业务进程的停机因此在 `database close timed out` 上失败。`db-outage` 的 fly-tenant 格子在 PostgreSQL stop 之后停机时以 1 退出，由此发现。
 
+**上游跟踪。** 未提交上游，上游没有对应 issue 或 PR；[#4455](https://github.com/transact-rs/sqlx/pull/4455) 只给 `PoolInner::close()` 的等待加期限，没有改 `connect` 的建连与退避。
+
 **补丁。** `connect` 的每次建连与每次退避都和关池事件竞争，关池后立即以 `PoolClosed` 放弃，归还占用的 size。
 
 **回归测试。** `plugins/seaorm/tests/pool_close.rs` 的 `closing_a_pool_abandons_the_min_connections_retry_against_a_refused_server`（进 gate）：`min_connections = 1` 的懒连接池连向拒绝连接的端口，等维护占住 size 后关池，必须在 `EVENT_LIMIT` 内返回。去掉补丁的原版在 2026-10-14 本机运行为 FAIL（等满 `EVENT_LIMIT` 55 s 超时），加上补丁 PASS，见 [2026-10-14 d74d980b 第 49 轮 R 段记录](../docs/verification/2026-10-14-d74d980b-r49-wave-r.md)。
 
-**删除条件。** 退场时机与逐处核对的规则同 fred 一节。sqlx-core 是根 `Cargo.toml` 唯一的 `[patch.crates-io]` 条目，删除时还要按下一节改 xtask。
+**删除条件。** 触发源是上面各节的上游 issue 关闭或 PR 合并后进入 crates.io 的 sqlx-core 发布版本，没有上游跟踪的一节看 0.9.0 之后的发布版本；逐处核对的规则同 fred 一节。sqlx-core 是根 `Cargo.toml` 唯一的 `[patch.crates-io]` 条目，删除时还要按下一节改 xtask。
 
 1. 代码：删除副本、`[patch.crates-io]` 条目与 `exclude`，删除 `kxed-task`、`kxed-plugin-seaorm`、`kxed-plugin-auth`、`kxed-plugin-session`、`kxed-livecell-fly` 里对编译期标记的引用（`const _: () = sqlx_core::REQUIRES_KXED_PATCH_CRATES_IO_IN_ROOT_CARGO_TOML;`）与 `cargo xtask readme-consumer --patch-guard` 的标记检查，并把依赖升级到该版本。`tools/xtask/src/services/affected.rs` 的路径前缀常量 `SQLX` 与轮次触发表里对它的引用一并删除：留下它时编译与 `docs-check` 都通过，受影响轮次表里却多一个永远匹配不到的前缀。xtask 里其余写到副本的位置以 `rg -n 'sqlx-core|sqlx_core' tools/xtask -g '*.rs'` 的输出为准逐处处理。
 2. manifest：这五个 crate 的 `Cargo.toml`（`capabilities/task`、`plugins/session`、`plugins/auth`、`plugins/seaorm`、`plugins/livecell/fly`）里只为引用标记存在的 optional 依赖 `sqlx-core`、feature 里的 `dep:sqlx-core` 与它上方的注释一并删除；根 `[workspace.dependencies]` 的 `sqlx-core` 只有这五个使用者，随后一起删除。

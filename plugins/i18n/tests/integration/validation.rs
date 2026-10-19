@@ -18,12 +18,7 @@ validation-length-min = { $field } 至少 { $min } 个字符
 
 fn length_min(min: &str) -> FieldViolation {
     let english = format!("length is lower than {min}");
-    FieldViolation::new(
-        "username",
-        "length_min",
-        vec![("min", min.to_owned())],
-        english,
-    )
+    FieldViolation::new("username", "length_min", english).with_param("min", min)
 }
 
 fn headers(pairs: &[(HeaderName, &'static str)]) -> HeaderMap {
@@ -49,14 +44,9 @@ async fn validation_messages_follow_the_negotiated_locale_and_keep_english_witho
 
     let mut violations = vec![
         length_min("3"),
-        FieldViolation::new("coupon", CUSTOM_RULE, Vec::new(), "coupon-reserved"),
-        FieldViolation::new("coupon", CUSTOM_RULE, Vec::new(), "Coupon is reserved."),
-        FieldViolation::new(
-            "contact",
-            "email",
-            vec![("reason", "missing_at".into())],
-            "bad",
-        ),
+        FieldViolation::new("coupon", CUSTOM_RULE, "coupon-reserved"),
+        FieldViolation::new("coupon", CUSTOM_RULE, "Coupon is reserved."),
+        FieldViolation::new("contact", "email", "bad").with_param("reason", "missing_at"),
     ];
     messages.rewrite(&headers(&[(accept.clone(), "zh-CN")]), &mut violations);
     let texts: Vec<_> = violations.iter().map(FieldViolation::message).collect();
@@ -111,8 +101,8 @@ async fn built_in_messages_cover_rules_the_application_does_not_translate() {
     let violations = || {
         vec![
             length_min("3"),
-            FieldViolation::new("title", "required", Vec::new(), "not set"),
-            FieldViolation::new("coupon", CUSTOM_RULE, Vec::new(), "coupon-unknown"),
+            FieldViolation::new("title", "required", "not set"),
+            FieldViolation::new("coupon", CUSTOM_RULE, "coupon-unknown"),
         ]
     };
 
@@ -168,21 +158,16 @@ async fn field_labels_and_field_specific_messages_follow_the_negotiated_locale()
         .await
         .unwrap();
     let messages = running.require_state::<ValidationMessages>().unwrap();
-    let email = |field: &str| {
-        FieldViolation::new(field, "email", vec![("reason", "missing_at".into())], "bad")
-    };
-    let required = |field: &str| FieldViolation::new(field, "required", Vec::new(), "not set");
+    let email =
+        |field: &str| FieldViolation::new(field, "email", "bad").with_param("reason", "missing_at");
+    let required = |field: &str| FieldViolation::new(field, "required", "not set");
     let violations = || {
         vec![
             length_min("3"),
             email("contact"),
             email("backup_email"),
-            FieldViolation::new(
-                "password_confirmation",
-                "matches",
-                vec![("other", "password".into())],
-                "does not match",
-            ),
+            FieldViolation::new("password_confirmation", "matches", "does not match")
+                .with_param("other", "password"),
             required("items[0].name"),
             required("items[12].name"),
             required("title"),

@@ -162,7 +162,7 @@ async fn one_notify_activates_a_cold_key_behind_the_claim_handshake() {
 
     let id = id_favoring(owner_fabric.local_id(), predecessor.local_id());
     owner
-        .of::<Account>(id)
+        .resident::<Account>(id)
         .notify(Unit)
         .await
         .expect("notify 在重试预算内等到握手清除并投递");

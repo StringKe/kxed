@@ -130,7 +130,7 @@ fn fresh_service() -> Arc<ResidentService> {
 #[tokio::test]
 async fn cold_activation_creates_a_fresh_instance_and_counts_it_active() {
     let service = fresh_service();
-    let counter = service.of::<Counter>(ResidentId::new("cold-1").unwrap());
+    let counter = service.resident::<Counter>(ResidentId::new("cold-1").unwrap());
     assert_eq!(service.active(), 0);
     assert_eq!(counter.call(Call::Increment).await, Ok(Reply::Count(1)));
     assert_eq!(service.active(), 1);
@@ -140,7 +140,7 @@ async fn cold_activation_creates_a_fresh_instance_and_counts_it_active() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn concurrent_calls_to_the_same_entity_execute_strictly_one_at_a_time() {
     let service = fresh_service();
-    let counter = service.of::<Counter>(ResidentId::new("serial-1").unwrap());
+    let counter = service.resident::<Counter>(ResidentId::new("serial-1").unwrap());
     let mut handles = Vec::new();
     for _ in 0..24 {
         let counter = counter.clone();
@@ -162,7 +162,7 @@ async fn concurrent_calls_to_the_same_entity_execute_strictly_one_at_a_time() {
 #[tokio::test]
 async fn idle_timeout_deactivates_and_the_next_call_cold_reactivates() {
     let service = fresh_service();
-    let counter = service.of::<Counter>(ResidentId::new("idle-1").unwrap());
+    let counter = service.resident::<Counter>(ResidentId::new("idle-1").unwrap());
     assert_eq!(counter.call(Call::Increment).await, Ok(Reply::Count(1)));
     assert_eq!(service.active(), 1);
     wait_until(|| service.active() == 0, "deactivation").await;
@@ -177,7 +177,7 @@ async fn idle_timeout_deactivates_and_the_next_call_cold_reactivates() {
 #[tokio::test]
 async fn stop_is_idempotent_and_only_reports_true_once() {
     let service = fresh_service();
-    let counter = service.of::<Counter>(ResidentId::new("stop-1").unwrap());
+    let counter = service.resident::<Counter>(ResidentId::new("stop-1").unwrap());
     assert_eq!(counter.stop().await, Ok(false));
     counter.call(Call::Increment).await.unwrap();
     assert_eq!(service.active(), 1);
@@ -190,7 +190,7 @@ async fn stop_is_idempotent_and_only_reports_true_once() {
 #[tokio::test]
 async fn supersede_deactivates_and_queued_calls_get_superseded() {
     let service = fresh_service();
-    let counter = service.of::<Counter>(ResidentId::new("supersede-1").unwrap());
+    let counter = service.resident::<Counter>(ResidentId::new("supersede-1").unwrap());
     let first = counter.clone();
     let slow = tokio::spawn(async move { first.call(Call::SupersedeSlow).await });
     wait_until(|| service.active() == 1, "activation").await;
@@ -205,7 +205,7 @@ async fn supersede_deactivates_and_queued_calls_get_superseded() {
 #[tokio::test]
 async fn oversized_call_is_rejected_locally_without_activating_the_owner() {
     let service = fresh_service();
-    let tiny = service.of::<Tiny>(ResidentId::new("tiny-call").unwrap());
+    let tiny = service.resident::<Tiny>(ResidentId::new("tiny-call").unwrap());
     let oversized = TinyCall(vec![0u8; 64]);
     assert_eq!(tiny.call(oversized).await, Err(ResidentCallError::TooLarge));
     assert_eq!(service.active(), 0);
@@ -214,7 +214,7 @@ async fn oversized_call_is_rejected_locally_without_activating_the_owner() {
 #[tokio::test]
 async fn oversized_reply_after_the_handler_ran_is_undeliverable_not_too_large() {
     let service = fresh_service();
-    let tiny = service.of::<Tiny>(ResidentId::new("tiny-reply").unwrap());
+    let tiny = service.resident::<Tiny>(ResidentId::new("tiny-reply").unwrap());
     assert_eq!(
         tiny.call(TinyCall(Vec::new())).await,
         Err(ResidentCallError::ReplyUndeliverable)
@@ -238,8 +238,8 @@ async fn instance_capacity_exhaustion_rejects_the_second_cold_activation() {
         ..ResidentSettings::default()
     };
     let service = Arc::new(ResidentService::new(settings, AppState::default()).unwrap());
-    let first = service.of::<LongLived>(ResidentId::new("cap-a").unwrap());
-    let second = service.of::<LongLived>(ResidentId::new("cap-b").unwrap());
+    let first = service.resident::<LongLived>(ResidentId::new("cap-a").unwrap());
+    let second = service.resident::<LongLived>(ResidentId::new("cap-b").unwrap());
     assert_eq!(first.call(Call::Increment).await, Ok(Reply::Count(1)));
     assert_eq!(
         second.call(Call::Increment).await,
@@ -261,7 +261,7 @@ fn service_construction_rejects_out_of_range_settings() {
 #[tokio::test]
 async fn fence_differs_across_activations_of_the_same_entity() {
     let service = fresh_service();
-    let counter = service.of::<Counter>(ResidentId::new("fence-1").unwrap());
+    let counter = service.resident::<Counter>(ResidentId::new("fence-1").unwrap());
     let Reply::Fence(first_fence) = counter.call(Call::WhichFence).await.unwrap() else {
         panic!("expected a Fence reply");
     };
@@ -277,7 +277,7 @@ async fn fence_differs_across_activations_of_the_same_entity() {
 #[tokio::test]
 async fn business_error_and_panic_are_reported_without_corrupting_later_activations() {
     let service = fresh_service();
-    let counter = service.of::<Counter>(ResidentId::new("errors-1").unwrap());
+    let counter = service.resident::<Counter>(ResidentId::new("errors-1").unwrap());
     assert_eq!(
         counter.call(Call::Fail).await,
         Err(ResidentCallError::Business("business failure".to_string()))
@@ -306,7 +306,7 @@ async fn plugin_without_declarations_never_provides_a_service() {
 #[tokio::test]
 async fn drain_deactivates_active_entities_with_shutdown_reason_and_is_idempotent() {
     let service = fresh_service();
-    let counter = service.of::<Counter>(ResidentId::new("shutdown-1").unwrap());
+    let counter = service.resident::<Counter>(ResidentId::new("shutdown-1").unwrap());
     counter.call(Call::Increment).await.unwrap();
     assert_eq!(service.active(), 1);
     service.drain();

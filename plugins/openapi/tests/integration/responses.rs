@@ -22,12 +22,8 @@ async fn note(Path(id): Path<u64>) -> String {
 
 #[utoipa::path(post, path = "/notes", responses((status = 422, body = AppErr)))]
 async fn create() -> Result<String, AppErr> {
-    let violation = FieldViolation::new(
-        "title",
-        "length",
-        vec![("min", "3".to_owned())],
-        "title is too short",
-    );
+    let violation =
+        FieldViolation::new("title", "length", "title is too short").with_param("min", "3");
     Err(AppErr::unprocessable("the note is invalid")
         .with_code("validation_failed")
         .with_detail("parameter", "title")

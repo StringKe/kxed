@@ -124,7 +124,7 @@ async fn shutdown_reports_resident_cleanup_failure_if_a_handler_still_owns_resou
         .unwrap();
     let service = running.state::<ResidentService>().unwrap();
     let context = running.app().clone();
-    let resident = service.of::<HeldResident>(ResidentId::new("held").unwrap());
+    let resident = service.resident::<HeldResident>(ResidentId::new("held").unwrap());
     let call = tokio::spawn(async move { resident.call(Unit).await });
     tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, observed.started.notified())
         .await
@@ -167,7 +167,7 @@ async fn drain_lets_an_in_flight_handle_finish_and_deactivate() {
         .await
         .unwrap();
     let service = running.state::<ResidentService>().unwrap();
-    let resident = service.of::<SlowResident>(ResidentId::new("slow").unwrap());
+    let resident = service.resident::<SlowResident>(ResidentId::new("slow").unwrap());
     let call = tokio::spawn(async move { resident.call(Unit).await });
     tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, observed.started.notified())
         .await

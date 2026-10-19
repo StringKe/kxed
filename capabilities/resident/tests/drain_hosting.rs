@@ -50,7 +50,7 @@ inventory::submit! {
 }
 
 fn room(service: &Arc<ResidentService>) -> kxed_resident::ResidentRef<Room> {
-    service.of::<Room>(ResidentId::new("room-draining").unwrap())
+    service.resident::<Room>(ResidentId::new("room-draining").unwrap())
 }
 
 struct DrainCaller {

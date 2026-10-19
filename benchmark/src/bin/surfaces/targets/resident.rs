@@ -84,7 +84,7 @@ struct Caller {
 impl Client for Caller {
     fn call(&mut self) -> CallFuture<'_> {
         Box::pin(async move {
-            let resident = self.service.of::<Counter>(self.id.clone());
+            let resident = self.service.resident::<Counter>(self.id.clone());
             let reply = tokio::time::timeout(IO_LIMIT, resident.call(Bump))
                 .await
                 .map_err(|_| "resident call timed out".to_string())?;

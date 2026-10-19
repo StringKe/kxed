@@ -93,7 +93,7 @@ async fn a_busy_owner_is_retried_after_backoff_without_a_redirect_loop() {
     let pair = busy_owner(2, backoff).await;
     let counter = pair
         .service
-        .of::<Counter>(ResidentId::new("room-1").unwrap());
+        .resident::<Counter>(ResidentId::new("room-1").unwrap());
 
     let started = tokio::time::Instant::now();
     assert_eq!(counter.call(Call::Increment).await, Ok(Reply::Count(7)));
@@ -111,7 +111,7 @@ async fn a_persistently_busy_owner_reports_busy_once_the_retry_budget_runs_out()
     let pair = busy_owner(usize::MAX, Duration::from_millis(10)).await;
     let counter = pair
         .service
-        .of::<Counter>(ResidentId::new("room-1").unwrap());
+        .resident::<Counter>(ResidentId::new("room-1").unwrap());
 
     assert_eq!(
         counter.call(Call::Increment).await,

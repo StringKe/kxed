@@ -154,7 +154,7 @@ async fn touch<R: Resident<Call = Unit, Reply = Unit, Error = Unit>>(
     id: &str,
 ) {
     service
-        .of::<R>(ResidentId::new(id).unwrap())
+        .resident::<R>(ResidentId::new(id).unwrap())
         .call(Unit)
         .await
         .unwrap();

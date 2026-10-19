@@ -80,7 +80,9 @@ async fn sqlite_a_successful_login_gives_back_exactly_its_own_attempt() {
     );
     let before = limiter.peek(&SOURCE_QUOTA, &key).await.unwrap().remaining();
     assert_eq!(before, SOURCE_QUOTA.burst() - 1, "the failure is counted");
-    assert!(source.login(&iris, password()).await.is_ok());
+    if let Err(error) = source.login(&iris, password()).await {
+        panic!("the correct password logs in from the counted source: {error:?}");
+    }
     let after = limiter.peek(&SOURCE_QUOTA, &key).await.unwrap().remaining();
     assert_eq!(after, before, "the success gives back only its own attempt");
     running.shutdown().await.unwrap();
@@ -202,7 +204,9 @@ async fn shared_redis_account_login_counts_the_source_in_redis() {
         SOURCE_QUOTA.burst() - 1,
         "the failure is counted in Redis"
     );
-    assert!(source.login(&lena, password()).await.is_ok());
+    if let Err(error) = source.login(&lena, password()).await {
+        panic!("the correct password logs in from the source counted in Redis: {error:?}");
+    }
     let after = limiter.peek(&SOURCE_QUOTA, &key).await.unwrap().remaining();
     assert_eq!(after, before, "the success gives back only its own attempt");
     running.shutdown().await.unwrap();

@@ -204,6 +204,22 @@ fn a_changelog_entry_over_the_paragraph_limit_fails() {
     );
 }
 
+/// rebase 拼接的残片：条目中间的列表标记、同一分节里重复或整条被另一条包含；不同分节或不同版本的同文条目不算。
+#[test]
+fn a_spliced_or_repeated_changelog_entry_fails() {
+    let source = "## [Unreleased]\n\n### 变更\n\n- 复查按会话错开，- relay 按收件人并发投递。\n- relay 按收件人并发投递。\n- 复查按会话错开。\n- 复查按会话错开。\n\n### 修复\n\n- relay 按收件人并发投递。\n\n## [0.0.1]\n\n### 变更\n\n- 复查按会话错开。\n";
+    assert_eq!(
+        changelog::check(source),
+        [
+            "CHANGELOG.md:5: an entry continues with the list marker `，-` mid-line, the leftover of two entries spliced together; keep each entry on its own line and delete the duplicate",
+            "CHANGELOG.md:5: contains the whole entry at CHANGELOG.md:6 of the same section; delete the copied part",
+            "CHANGELOG.md:5: contains the whole entry at CHANGELOG.md:7 of the same section; delete the copied part",
+            "CHANGELOG.md:5: contains the whole entry at CHANGELOG.md:8 of the same section; delete the copied part",
+            "CHANGELOG.md:8: repeats the entry at CHANGELOG.md:7 in the same section; keep one of them",
+        ]
+    );
+}
+
 #[test]
 fn every_upgrading_section_names_the_commits_that_introduced_it() {
     let source = "# 升级指南\n\n说明：[a](#a)、[b](#b)、[c](#c)、[d](#d)。\n\n## a\n\n引入提交：`0123abcd`（2026-10-03）\n\n```rust\n## not a heading\n```\n\n## b\n\n引入提交：`0123abcd`（2026-10-03）、`fedc9876`（2026-10-06）\n\n正文。\n\n## c\n\n引入提交：`0123abcd`（2026-10-03）、Unreleased\n\n## d\n\n引入提交：Unreleased\n";

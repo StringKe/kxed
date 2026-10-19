@@ -75,7 +75,7 @@ async fn a_not_owner_reply_backs_off_without_redirecting_while_the_view_is_uncha
         fabric_a.clone(),
         fabric_b.local_id(),
     ));
-    let counter = service.of::<Counter>(ResidentId::new("room-1").unwrap());
+    let counter = service.resident::<Counter>(ResidentId::new("room-1").unwrap());
 
     let started = tokio::time::Instant::now();
     assert_eq!(
@@ -97,7 +97,7 @@ async fn a_not_owner_reply_after_a_view_change_redirects_immediately() {
         ..retrying_settings(3, Duration::from_secs(2), Duration::from_millis(20))
     };
     let (service, calls, _owner) = moving_view_service(1, settings).await;
-    let counter = service.of::<Counter>(ResidentId::new("room-1").unwrap());
+    let counter = service.resident::<Counter>(ResidentId::new("room-1").unwrap());
 
     assert_eq!(counter.call(Call::Increment).await, Ok(Reply::Count(7)));
     assert_eq!(calls.load(Ordering::Relaxed), 2);
@@ -115,7 +115,7 @@ async fn call_stops_redirecting_after_max_redirects_and_reports_unavailable() {
         ..ResidentSettings::default()
     };
     let (service, calls, _owner) = moving_view_service(usize::MAX, settings).await;
-    let counter = service.of::<Counter>(ResidentId::new("room-1").unwrap());
+    let counter = service.resident::<Counter>(ResidentId::new("room-1").unwrap());
 
     assert_eq!(
         counter.call(Call::Increment).await,

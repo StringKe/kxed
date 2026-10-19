@@ -107,11 +107,11 @@ async fn drain_reports_deactivate_that_timed_out_or_panicked() {
     let service = manager.app_state().require::<ResidentService>().unwrap();
     let id = ResidentId::new("room-outcome").unwrap();
     service
-        .of::<Panicking>(id.clone())
+        .resident::<Panicking>(id.clone())
         .call(Unit)
         .await
         .unwrap();
-    service.of::<Slow>(id).call(Unit).await.unwrap();
+    service.resident::<Slow>(id).call(Unit).await.unwrap();
 
     manager.begin_shutdown();
     let error = manager

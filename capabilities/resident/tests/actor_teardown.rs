@@ -60,7 +60,7 @@ async fn activate_is_interrupted_by_shutdown() {
         ResidentService::new(teardown_settings(), kxed_core::plugin::AppState::default()).unwrap(),
     );
     service
-        .of::<WedgedActivate>(ResidentId::new("room-activating").unwrap())
+        .resident::<WedgedActivate>(ResidentId::new("room-activating").unwrap())
         .notify(Unit)
         .await
         .expect("cold activation is admitted");
@@ -122,7 +122,7 @@ async fn drain_aborts_and_joins_actors_when_budget_is_exhausted() {
         ResidentService::new(teardown_settings(), kxed_core::plugin::AppState::default()).unwrap(),
     );
     service
-        .of::<Stuck>(ResidentId::new("room-stuck").unwrap())
+        .resident::<Stuck>(ResidentId::new("room-stuck").unwrap())
         .call(Unit)
         .await
         .expect("cold activation succeeds");
@@ -197,7 +197,7 @@ async fn abort_answers_the_running_call_interrupted_and_retries_the_queued_one()
     );
     let id = ResidentId::new("room-hung").unwrap();
     let running = tokio::spawn({
-        let resident = service.of::<Hung>(id.clone());
+        let resident = service.resident::<Hung>(id.clone());
         async move { resident.call(Step::Hang).await }
     });
     wait_until(
@@ -206,7 +206,7 @@ async fn abort_answers_the_running_call_interrupted_and_retries_the_queued_one()
     )
     .await;
     let queued = tokio::spawn({
-        let resident = service.of::<Hung>(id);
+        let resident = service.resident::<Hung>(id);
         async move { resident.call(Step::Quick).await }
     });
     wait_until(
@@ -295,7 +295,7 @@ async fn plugin_shutdown_returns_only_after_actor_futures_are_dropped() {
     manager.boot().await.unwrap();
     let service = manager.app_state().require::<ResidentService>().unwrap();
     service
-        .of::<Wedged>(ResidentId::new("room-wedged").unwrap())
+        .resident::<Wedged>(ResidentId::new("room-wedged").unwrap())
         .call(Unit)
         .await
         .expect("cold activation succeeds");

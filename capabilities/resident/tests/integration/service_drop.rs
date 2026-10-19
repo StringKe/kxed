@@ -54,7 +54,7 @@ async fn dropping_the_last_service_owner_revokes_ownership_and_stops_idle_actors
     let state = AppState::with_framework_state(Observed::default()).unwrap();
     let observed = state.get::<Observed>().unwrap();
     let service = Arc::new(ResidentService::new(ResidentSettings::default(), state).unwrap());
-    let reference = service.of::<Hosted>(ResidentId::new("held").unwrap());
+    let reference = service.resident::<Hosted>(ResidentId::new("held").unwrap());
     reference.call(Unit).await.unwrap();
     let ownership = observed.ownership.lock().unwrap().clone().unwrap();
     assert!(!ownership.is_lost());
@@ -77,7 +77,7 @@ fn runtime_drop_releases_an_active_actor_while_the_service_is_still_held() {
     let state = AppState::with_framework_state(Observed::default()).unwrap();
     let observed = state.get::<Observed>().unwrap();
     let service = Arc::new(ResidentService::new(ResidentSettings::default(), state).unwrap());
-    let reference = service.of::<Hosted>(ResidentId::new("runtime-drop").unwrap());
+    let reference = service.resident::<Hosted>(ResidentId::new("runtime-drop").unwrap());
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
@@ -104,7 +104,7 @@ fn runtime_drop_releases_an_actor_cancelled_before_its_first_poll() {
     let state = AppState::with_framework_state(Observed::default()).unwrap();
     let observed = state.get::<Observed>().unwrap();
     let service = Arc::new(ResidentService::new(ResidentSettings::default(), state).unwrap());
-    let reference = service.of::<Hosted>(ResidentId::new("not-polled").unwrap());
+    let reference = service.resident::<Hosted>(ResidentId::new("not-polled").unwrap());
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()

@@ -69,7 +69,7 @@ async fn an_exhausted_drain_reports_remaining_entities_within_the_deadline() {
     manager.boot().await.unwrap();
     let service = manager.app_state().require::<ResidentService>().unwrap();
     service
-        .of::<Blocking>(ResidentId::new("room-budget").unwrap())
+        .resident::<Blocking>(ResidentId::new("room-budget").unwrap())
         .call(Unit)
         .await
         .unwrap();

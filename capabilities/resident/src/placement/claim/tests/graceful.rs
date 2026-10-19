@@ -167,7 +167,7 @@ async fn drive_handover(
         if successor_active == 1 {
             return Instant::now();
         }
-        let _ = successor.of::<Lobby>(id.clone()).call(Unit).await;
+        let _ = successor.resident::<Lobby>(id.clone()).call(Unit).await;
         assert!(started.elapsed() < limit, "no takeover within {limit:?}");
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
@@ -221,7 +221,12 @@ async fn a_gracefully_stopping_owner_hands_over_without_waiting_for_its_lease() 
     let id = id_owned_by(owner_fabric.local_id(), successor_fabric.local_id());
     let span = claim_span(&settings);
     let activation = Instant::now() + span + Duration::from_secs(5);
-    while owner.of::<Lobby>(id.clone()).call(Unit).await.is_err() {
+    while owner
+        .resident::<Lobby>(id.clone())
+        .call(Unit)
+        .await
+        .is_err()
+    {
         assert!(
             Instant::now() < activation,
             "the owner never activated {id:?}"
@@ -284,7 +289,7 @@ async fn a_gracefully_stopping_owner_hands_over_without_waiting_for_its_lease() 
     );
     assert!(successor.fence().high_water() > issued);
     assert_eq!(owner.active(), 0);
-    successor.of::<Lobby>(id).call(Unit).await.unwrap();
+    successor.resident::<Lobby>(id).call(Unit).await.unwrap();
 
     stop_successor.cancel();
     successor_watch.await.expect("successor watch loop");

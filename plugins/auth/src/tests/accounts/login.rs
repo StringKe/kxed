@@ -91,10 +91,9 @@ async fn quota(running: &RunningPluginHarness) {
         refused(a.login(&dave, password()).await),
         (429, "rate_limited".to_owned())
     );
-    assert!(from(running, "192.0.2.2")
-        .login(&dave, password())
-        .await
-        .is_ok());
+    if let Err(error) = from(running, "192.0.2.2").login(&dave, password()).await {
+        panic!("another source still logs in: {error:?}");
+    }
 
     let erin = unique("erin");
     a.register(&erin, password()).await.unwrap();
@@ -125,7 +124,9 @@ async fn quota(running: &RunningPluginHarness) {
         (429, "rate_limited".to_owned()),
         "unknown usernames share the source's quota"
     );
-    assert!(c.login(&erin, password()).await.is_ok());
+    if let Err(error) = c.login(&erin, password()).await {
+        panic!("a known account logs in with the correct password: {error:?}");
+    }
 }
 
 /// 分散来源撞满账户维度额度后，不整体锁账户：用过放行机会的来源 429，新来源的正确密码照常登录，并计入满额指标。
@@ -161,10 +162,12 @@ async fn account_saturation(running: &RunningPluginHarness) {
     };
     assert_eq!(refusal, (429, "rate_limited".to_owned()));
     assert!(AuthMetrics::login_limit_saturated() > before);
-    assert!(from(running, "198.51.100.201")
+    if let Err(error) = from(running, "198.51.100.201")
         .login(&frank, password())
         .await
-        .is_ok());
+    {
+        panic!("the login after saturation succeeds: {error:?}");
+    }
 }
 
 /// harness 的参数是 m=8；m=16 的哈希算过时，登录成功后以旧哈希为条件写回当前参数的哈希。
@@ -191,7 +194,9 @@ async fn rehash(accounts: &SeaOrmAccounts, database: &DatabaseConnection) {
     let id: i64 = created.subject.parse().unwrap();
     let stale = stale_hash("correct horse battery");
     set_hash(database, id, stale.clone()).await;
-    assert!(accounts.login(&erin, password()).await.is_ok());
+    if let Err(error) = accounts.login(&erin, password()).await {
+        panic!("a stale hash still verifies: {error:?}");
+    }
     let upgraded = accounts.find_by_id(id).await.unwrap().unwrap();
     assert!(
         upgraded.password_hash.contains("$m=8,t=1,p=1$"),
@@ -208,7 +213,9 @@ async fn rehash(accounts: &SeaOrmAccounts, database: &DatabaseConnection) {
     );
     renewed.unwrap().expect("the account exists");
     let _ = signed_in;
-    assert!(accounts.login(&erin, changed).await.is_ok());
+    if let Err(error) = accounts.login(&erin, changed).await {
+        panic!("the changed password logs in: {error:?}");
+    }
     assert_eq!(
         refused(accounts.login(&erin, password()).await),
         (401, "invalid_credentials".to_owned())

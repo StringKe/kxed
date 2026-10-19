@@ -10,7 +10,7 @@
 
 ## 身份复查
 
-带身份的连接按 `Identity::uid()`（`<guard>:<subject>`）登记，所属 guard 上的 `revoke(subject, RevokeScope::All)` 与 `disconnect_user` 立即以 close code 4001 关闭它，另一个 guard 的同名 subject 不受影响。登出、按会话、设备或 `Except` 撤销与闲置到期分不出是哪条连接，由 handler 每秒复查一次发现：经 `IdentityRevalidation` 以 `Initiator::Server` 调用 `is_identity_valid`，不延长闲置期限。复查时刻按认证会话散列错开，同一会话的多条连接在同一时刻复查，`AuthPlugin` 在进程内把 50 毫秒内开始的同会话复查合并成一次存储读取，撤销最迟在一个间隔加这 50 毫秒内生效。身份失效时先退出全部 topic（presence 成员随之离开）、解除登记，再发 `{"type":"unauthorized"}` 并关闭连接，`KxedChannels` 收到后不重连，按 `onClosed(4001, "unauthorized")` 交给应用。匿名连接不复查。
+带身份的连接按 `Identity::uid()`（`<guard>:<subject>`）登记，所属 guard 上的 `revoke(subject, RevokeScope::All)` 与 `disconnect_user` 立即以 close code 4001 关闭它，另一个 guard 的同名 subject 不受影响。登出、按会话、设备或 `Except` 撤销与闲置到期分不出是哪条连接，由 handler 每秒复查一次发现：经 `IdentityRevalidation` 以 `Initiator::Server` 调用 `is_identity_valid`，不延长闲置期限。复查时刻按认证会话散列错开，同一会话的多条连接在同一时刻复查，`AuthPlugin` 在进程内把 50 毫秒内开始的同会话复查合并成一次存储读取，撤销最迟在一个间隔加这 50 毫秒与一次读取内生效；连接正在处理别的帧而错过的复查合成一次，回到循环时立即执行，之后仍按原相位。身份失效时先退出全部 topic（presence 成员随之离开）、解除登记，再发 `{"type":"unauthorized"}` 并关闭连接，`KxedChannels` 收到后不重连，按 `onClosed(4001, "unauthorized")` 交给应用。匿名连接不复查。
 
 认证存储不可用（复查超时或报错）与身份失效分开处理：
 

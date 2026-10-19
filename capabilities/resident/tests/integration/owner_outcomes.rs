@@ -169,7 +169,7 @@ async fn owner_counts_and_logs_every_handler_outcome() {
     let _subscriber = tracing::subscriber::set_default(logs.clone());
     kxed_core::testing::pin_callsite_interest();
     let service = Arc::new(ResidentService::new(settings(), AppState::default()).unwrap());
-    let probe = service.of::<Probe>(ResidentId::new("room").unwrap());
+    let probe = service.resident::<Probe>(ResidentId::new("room").unwrap());
 
     assert_eq!(probe.call(Step::Succeed).await, Ok(Unit));
     assert_eq!(
@@ -251,12 +251,12 @@ async fn owner_logs_failed_activation_and_forced_deactivation() {
     kxed_core::testing::pin_callsite_interest();
     let service = Arc::new(ResidentService::new(settings(), AppState::default()).unwrap());
 
-    let refused = service.of::<Probe>(ResidentId::new("refuse").unwrap());
+    let refused = service.resident::<Probe>(ResidentId::new("refuse").unwrap());
     assert_eq!(
         refused.call(Step::Succeed).await,
         Err(ResidentCallError::Activate(Unit))
     );
-    let wedged = service.of::<Probe>(ResidentId::new("wedged").unwrap());
+    let wedged = service.resident::<Probe>(ResidentId::new("wedged").unwrap());
     assert_eq!(wedged.call(Step::Succeed).await, Ok(Unit));
     assert_eq!(wedged.stop().await, Ok(true));
     wait_until(

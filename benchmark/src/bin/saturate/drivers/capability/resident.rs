@@ -54,7 +54,12 @@ impl Churn {
     async fn activate(&self) -> Result<Outcome, String> {
         let serial = self.serial.fetch_add(1, Ordering::Relaxed);
         let id = ResidentId::new(format!("sat-{serial}")).map_err(|error| error.to_string())?;
-        match self.service.of::<Holder>(id.clone()).call(Touch).await {
+        match self
+            .service
+            .resident::<Holder>(id.clone())
+            .call(Touch)
+            .await
+        {
             Ok(Ack) => {
                 self.live().push_back(id);
                 Ok(Outcome::Accepted)
@@ -65,7 +70,7 @@ impl Churn {
     }
 
     async fn stop(&self, id: ResidentId) -> Result<Outcome, String> {
-        match self.service.of::<Holder>(id).stop().await {
+        match self.service.resident::<Holder>(id).stop().await {
             Ok(true) => Ok(Outcome::Accepted),
             Ok(false) => Err("a live resident was already inactive".into()),
             Err(error) => Err(format!("resident stop: {error:?}")),
@@ -165,8 +170,8 @@ mod tests {
         let running = start_app(&[]).await.unwrap();
         let service = running.state::<ResidentService>().expect("ResidentService");
         let id = ResidentId::new("sat-probe").unwrap();
-        let reply = service.of::<Holder>(id.clone()).call(Touch).await;
-        let stopped = service.of::<Holder>(id).stop().await;
+        let reply = service.resident::<Holder>(id.clone()).call(Touch).await;
+        let stopped = service.resident::<Holder>(id).stop().await;
         running.shutdown().await.unwrap();
         assert!(matches!(reply, Ok(Ack)), "{reply:?}");
         assert!(matches!(stopped, Ok(true)), "{stopped:?}");

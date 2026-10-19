@@ -77,7 +77,7 @@ fn frame(id: &ResidentId, call: Vec<u8>) -> Bytes {
 async fn inbound_call_rejects_declared_overflow_before_activation_and_accepts_the_boundary() {
     let (service, observed) = service();
     let id = ResidentId::new("call-limit").unwrap();
-    let reference = service.of::<Limited>(id.clone());
+    let reference = service.resident::<Limited>(id.clone());
     assert_eq!(
         reference.call(vec![0; 64]).await,
         Err(ResidentCallError::TooLarge)
@@ -120,7 +120,7 @@ async fn inbound_call_rejects_declared_overflow_before_activation_and_accepts_th
 async fn inbound_notify_drops_declared_overflow_before_activation_and_accepts_the_boundary() {
     let (service, observed) = service();
     let id = ResidentId::new("notify-limit").unwrap();
-    let reference = service.of::<Limited>(id.clone());
+    let reference = service.resident::<Limited>(id.clone());
     assert_eq!(
         reference.notify(vec![0; 64]).await,
         Err(ResidentCallError::TooLarge)

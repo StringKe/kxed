@@ -210,7 +210,9 @@ async fn place_order(ctx: AppCtx, Json(order): Json<NewOrder>) -> Result<Json<Or
 
 请求体的结构校验用 facade feature `validate`：参数写 `kxed::http::extract::Valid<Json<T>>`，`T` 上用 garde 的 derive 声明规则，失败返回 422 `validation_failed`。
 
-要查库才能判定的字段错误（邮箱已被占用、引用的记录不存在）在 handler 里构造 `FieldViolation`，交给 `ValidationRejection::localized`：响应与 `Valid` 拒绝的形状相同，`violations[].rule` 是这里写的规则 code，装了 i18n plugin 时文案按本次请求的语言查 `validation-<rule>`，与声明式校验同一套 Fluent 文案。`with_field_error` 只写 `fields`，不带 `violations`，也不参与本地化。完整写法与 Fluent key 见 [i18n README 的校验文案](../../plugins/i18n/README.md#校验文案)。
+要查库才能判定的字段错误（邮箱已被占用、引用的记录不存在）在 handler 里构造 `FieldViolation`，交给 `ValidationRejection::new_localized`，handler 另收一个 `headers: HeaderMap` 参数供它协商语言，例如 `return Err(ValidationRejection::new_localized(&ctx, &headers, [FieldViolation::new("email", "unique", "email is already taken")]).into());`。
+
+响应与 `Valid` 拒绝的形状相同，`violations[].rule` 是这里写的规则 code，装了 i18n plugin 时文案按本次请求的语言查 `validation-<rule>`，与声明式校验同一套 Fluent 文案。`with_field_error` 只写 `fields`，不带 `violations`，也不参与本地化。Fluent key 见 [i18n README 的校验文案](../../plugins/i18n/README.md#校验文案)。
 
 服务端渲染的表单校验失败后要带字段错误与原输入重新显示时，写法见 [templates README 的表单校验失败后重渲染](../../plugins/templates/README.md#表单校验失败后重渲染)。
 

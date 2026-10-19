@@ -107,12 +107,7 @@ fn samples() -> Vec<(String, String)> {
         .with_retry_after(Duration::from_secs(2))
         .with_detail("order", "o-1")
         .with_field_error("name", "taken")
-        .with_violation(FieldViolation::new(
-            "name",
-            "length_min",
-            vec![("min", "3".to_owned())],
-            "short",
-        ))
+        .with_violation(FieldViolation::new("name", "length_min", "short").with_param("min", "3"))
         .with_failure(&Reject::Busy);
     let settled = AppErr::new(StatusCode::CONFLICT, "missing").with_failure(&Reject::NoRoute);
     let call = ResidentCallFrame {

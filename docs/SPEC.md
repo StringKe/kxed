@@ -139,7 +139,7 @@ kxed 不是以下产品：
 | 迁移基线（Laravel `schema:dump`） | 不做 | 迁移链过长时，把已在全部环境执行过的迁移合并成一条基线迁移（内容取 `pg_dump --schema-only` 或 `mysqldump --no-data` 的输出），已有环境手工补登基线的迁移记录 |
 | 编译期检查 SQL（sqlx `query!`） | 不做集成 | 应用直接依赖与 `Cargo.lock` 同版本的 `sqlx`，`ctx.db()?.get_postgres_connection_pool()`（MySQL、SQLite 同名方法）取连接池；构建环境连不上库时先 `cargo sqlx prepare` 生成 `.sqlx/`，构建时设 `SQLX_OFFLINE=true` |
 | 客户端事件转发（Laravel Echo `whisper`） | 不做。浏览器发来的帧只进 WebSocket handler 自己的接收循环 | 在自己的 WebSocket handler 里收到输入后校验发送者能否写这个 topic，再 `ctx.broadcast(topic, event)` 转发 |
-| 命令单实例互斥（Laravel `Isolatable`） | 不做 `#[command(isolated)]` | 命令体开头 `ctx.cache()?.insert_if_absent(key, owner, ttl)`，`owner` 取本次运行独有的随机值（如 UUID 文本），`ttl` 取命令最长耗时：`Ok(true)` 是拿到；`Ok(false)` 是另一个实例在跑，返回 503 的 `AppErr`，命令以 69 退出；`Err(CacheError::Indeterminate)` 是 `SET NX` 可能已经写入，`get(key)` 读回等于自己的 `owner` 时按拿到处理，否则按 `false` 处理，不能直接退出后重跑，否则整个 `ttl` 内都会被自己留下的键挡住。`cache.backend = "redis"` 时全集群互斥 |
+| 命令单实例互斥（Laravel `Isolatable`） | 不做 `#[command(isolated)]` | 命令体开头写 `if !ctx.cache()?.acquire(key, &owner, ttl).await? { return Err(AppErr::new(StatusCode::SERVICE_UNAVAILABLE, "already running")); }`，`owner` 取本次运行独有的值（如 UUID 文本），`ttl` 取命令最长耗时；另一个实例在跑时返回 503，命令以 69 退出。`acquire` 在 `SET NX` 结局未知时读回比对 `owner`，调用方不用处理 `Indeterminate`。`cache.backend = "redis"` 时全集群互斥 |
 | SQLite 存储在线备份 | 不做内建命令 | 运行中的 SQLite 文件（缺省 Task 存储 `kxed-tasks.sqlite`）直接复制可能缺 WAL 里的写入，用 `sqlite3 tasks.sqlite ".backup /backup/tasks.sqlite"` 或 `VACUUM INTO '/backup/tasks.sqlite'` 得到一致快照 |
 | Mock 数据库（SeaORM `MockDatabase`） | 不开 | 测试用 `seaorm-sqlite` 的 `sqlite::memory:` 加迁移；PostgreSQL、MySQL、TiDB 上每个测试一个独立库用 `testing` feature 的 `TestDatabase`；查询都走真实 SQL |
 | Task 优先级防饿死（Oban Pro `DynamicPrioritizer`） | 不做动态提升。高优先级持续积压时，同一队列的低优先级 Task 可能一直领不到 | 要保证吞吐的低优先级 Task 放进独立的 `#[task(queue = "..")]` 队列，用 `tasks.queues.<name>.concurrency` 给它固定的并发 |
@@ -791,7 +791,7 @@ Livecell 页面上下文与 Plugin 生命周期上下文不在此列，各自的
 `AppErr` 实现 `IntoResponse`、`Display` 与 `std::error::Error`，wire 上是 `(status, message, code, retry_after_secs, details, fields, failure)` 七元组，`fields` 是字段级错误，`failure` 是转换时记下的 `(FailureClass, may_have_executed)`。公开面：
 
 - 构造 `new(status, message)`、`internal(detail)`（500，响应体固定为 `internal error`，`detail` 只写 `error` 级日志 `handler internal error`，按调用位置每 10 秒至多一条，字段 `suppressed` 是省略条数；`From<String>` 与 `From<&str>` 行为相同，`?` 的位置就是限频 key）
-- builder `with_code(&'static str)`、`with_retry_after(Duration)`、`with_detail(&'static str, impl Into<String>)`、`with_field_error(field, message)`、`with_violation(FieldViolation)`、`with_failure(&dyn CallFailure)`；`with_field_error` 只写 `fields`，不带 `violations`、不本地化。handler 自己判定的字段错误（数据库唯一性、存在性）写 `ValidationRejection::localized(&ctx, &headers, violations)`（feature `validate`）：响应与 `Valid` 的 422 同形，装了 `I18nPlugin` 时文案按请求语言查 `validation-<rule>`，写法见 [HTTP 教程](guide/02-http.md#返回错误)
+- builder `with_code(&'static str)`、`with_retry_after(Duration)`、`with_detail(&'static str, impl Into<String>)`、`with_field_error(field, message)`、`with_violation(FieldViolation)`、`with_failure(&dyn CallFailure)`；`with_field_error` 只写 `fields`，不带 `violations`、不本地化。handler 自己判定的字段错误（数据库唯一性、存在性）写 `ValidationRejection::new_localized(&ctx, &headers, [FieldViolation::new(field, rule, message)])`（feature `validate`，规则参数用 `.with_param(name, value)` 加）：响应与 `Valid` 的 422 同形，装了 `I18nPlugin` 时文案按请求语言查 `validation-<rule>`，写法见 [HTTP 教程](guide/02-http.md#返回错误)
 - 常用状态码的快捷构造 `bad_request(message)`（400）、`conflict(message)`（409）、`unprocessable(message)`（422）与 `new` 同状态码时完全相同；`not_found()`（404）固定为 code `not_found`、message `not found`，与 `Decision::NotFound` 和 `DbErr::RecordNotFound` 逐字节相同
 - 认证与授权拒绝的构造 `unauthorized()`、`forbidden()`、`authentication_unavailable()`、`authorization_unavailable()`
 - getter `status()`、`code()`、`retry_after()`、`detail(key)`、`details()`（按添加顺序的全部 detail）、`field_errors()`
@@ -2193,7 +2193,7 @@ push 的入口是 `AppCtxPush::push(uid, event)`，在 `AppCtx`、`Ws`、`Tcp`�
 | `Ok(false)` | 该 uid 此刻没有在线连接：全部候选都确认没有这个 uid，或单进程本机没有它的连接 | 通知类推送忽略；要求对方在线的接口自己返回错误，例如 404 |
 | `PushError::Rejected(Reject)` | 确定没有送达；`Busy` 是候选容量满、断连或有成员却没有可投递候选，`TooLarge`、`Encode` 是帧本身的问题，`Closed` 是本机投递面已关闭 | 按 `Reject` 的分类处理，`Busy` 可以退避重发 |
 | `PushError::Unconfirmed` | 收敛期等候选确认时超时或断连，帧可能已经送达 owner；code `push_unconfirmed`，HTTP 504，`FailureClass::Indeterminate` | 不能原样重发，否则用户可能收到两次 |
-| `PushError::InvalidGuard` | uid 带 `:` 而 `:` 之前不合 guard 规则（`Uid::has_invalid_guard`），多半是 `Uid::of("Admin", id)` 这类写错的 guard 名；没有发出任何帧；code `push_invalid_guard`，HTTP 500，`FailureClass::Settled` | 改正 guard 名；合规则但没有声明的 guard 名与 `tcp:alice` 这类裸 uid 无法区分，仍按离线返回 `Ok(false)` |
+| `PushError::InvalidGuard` | uid 带 `:` 而 `:` 之前不合 guard 规则（`Uid::has_invalid_guard`），多半是 `Uid::of("Admin", id)` 这类写错的 guard 名；没有发出任何帧；code `push_invalid_guard`，HTTP 500，`FailureClass::Settled`；`disconnect_user` 对同样的 uid 返回它，`is_online` 按离线返回并写 warn | 改正 guard 名；`bind` 不做这项检查，应用自定的 uid 不写成「大写或保留名加 `:`」的形状；合规则但没有声明的 guard 名与 `tcp:alice` 这类裸 uid 无法区分，仍按离线返回 `Ok(false)` |
 
 已知 route 时只向 canonical owner 投递一次，只入队、不等 ack，再由该 owner 写其全部匹配本机连接；本机 owner 直接调用 connection hook，远程 owner 写一条 session frame。已知 route 非空时不探测其他进程，结局按这一条 owner 路径：`NoRoute` 返回 `Ok(false)`，`TooLarge` 原样返回为 `Rejected`，Busy、session 级关闭与 PeerDead 都归为 `Rejected(Busy)`，本机投递面已关闭时为 `Rejected(Closed)`。
 
@@ -2244,7 +2244,7 @@ push 返回 `Ok` 与 broadcast 成功表示源进程的有界发送路径以及�
 
 `ctx.broadcast(topic, event)` 返回 `kxed::presence::Broadcast<E>`，实现 `IntoFuture`。`.except(ws.connection_id())` 只在发起广播的进程的本机 fan-out 里跳过这条连接，发往远程进程的帧不带它，也没有 wire 改动；发送者的连接总在发起进程上，所以效果是不发给发送者自己。
 
-`ctx.disconnect_user(uid, CloseReason)` 是同步调用：先关闭本进程绑定到 `uid` 的全部连接，再经 Presence 控制 topic 向全部活远程进程发 `SyncFrame::Disconnect { uid, code }`，各进程只关闭自己持有的连接，不摘路由，route 由连接收尾的 unbind 清理。连接写给客户端的 close frame 带 `CloseReason` 的 code 与原因：`Unauthorized` 是 4001 `unauthorized`，`PolicyViolation` 是 1008 `policy_violation`。返回值是本进程关闭的条数；有活远程进程没有入队这一帧时返回 `Busy`，本进程的连接已经关闭，重试是幂等的；投递面已关闭与运维命令进程返回 `Closed`。`HELLO_VERSION` 13 及更早的进程解不开 `Disconnect` 变体，按 Sync 解码失败丢帧，Hello 握手不让两者同在一个集群。认证 plugin 在任一 guard 上撤销某 subject 的全部认证记录后经 `ConnectionControlHandle` 以 `Uid::of(guard, subject)` 调用它，见 [AUTH 撤销与活动](AUTH.md#撤销与活动)。
+`ctx.disconnect_user(uid, CloseReason)` 是同步调用：先关闭本进程绑定到 `uid` 的全部连接，再经 Presence 控制 topic 向全部活远程进程发 `SyncFrame::Disconnect { uid, code }`，各进程只关闭自己持有的连接，不摘路由，route 由连接收尾的 unbind 清理。连接写给客户端的 close frame 带 `CloseReason` 的 code 与原因：`Unauthorized` 是 4001 `unauthorized`，`PolicyViolation` 是 1008 `policy_violation`。返回 `Result<usize, PushError>`，值是本进程关闭的条数；有活远程进程没有入队这一帧时返回 `Rejected(Busy)`，本进程的连接已经关闭，重试是幂等的；投递面已关闭与运维命令进程返回 `Rejected(Closed)`；uid 的 guard 段不合规则时返回 `InvalidGuard`，不关闭任何连接。`HELLO_VERSION` 13 及更早的进程解不开 `Disconnect` 变体，按 Sync 解码失败丢帧，Hello 握手不让两者同在一个集群。认证 plugin 在任一 guard 上撤销某 subject 的全部认证记录后经 `ConnectionControlHandle` 以 `Uid::of(guard, subject)` 调用它，见 [AUTH 撤销与活动](AUTH.md#撤销与活动)。
 
 push 与 broadcast 是无序、无 fence、无补偿的尽力投递。Resident 归属迁移期间旧 owner 的 `deactivate` 与新 owner 的 `activate` 可以各自 push，两批帧经不同 mesh session 到达持有连接的进程，顺序不确定。需要顺序或去重的业务必须在 payload 内自带单调序号，框架不提供。
 
@@ -2279,7 +2279,7 @@ Resident 是进程集合上的有状态长期实体：每个 `(NAME, ResidentId)
 
 `ResidentCallError<E>` 因此在 `E: CallFailure` 时实现 `CallFailure`，`AppErr` 满足这一条件；分类方法只有这一份实现，业务错误类型没有实现 `CallFailure` 时先转成 `AppErr` 再判定。`InvalidId` 是 `Settled`，转成 400、code `resident_invalid_id`。`ResidentError` 的 `Closed`、`Unavailable`、`Busy` 是 `NotExecuted`，`NotRegistered`（本机未声明该类型，装配错误）是 `Settled`，转成 500、code `resident_not_declared`，与远端不认识时的 503 `resident_not_registered` 区分。
 
-调用写成一行：`ctx.resident::<R>(id).call(message).await?`。`resident::<R>(impl Into<String>)`（`AppCtxResidents`）返回 `ResidentRef<R>`，取句柄本身不会失败：id 非法时调用返回 `ResidentCallError::InvalidId`，service 不在、已 drain 或关闭时调用返回 `Closed`。同一进程可以有多个 `ResidentService`。HTTP handler 里对调用结果直接用 `?`：`From<ResidentCallError<E: Into<AppErr>>>` 与 `From<ResidentError>` 把框架结局转成带 `resident_*` code 的 `AppErr`（503、504、502、413、400 或 500），业务错误按 `E` 自己的转换透传，完整对照表见 [`RESIDENT.md` 第 4 节](RESIDENT.md#4-调用语义)。`Business` 与 `Activate` 的 code 是 `resident_business` 与 `resident_activate_failed`。实体代码在 `ResidentCtx` 上读 state 与 config、发起出站调用，它不带请求身份（第 5.1 节）。
+调用写成一行：`ctx.resident::<R>(id).call(message).await?`。`resident::<R>(impl Into<String>)`（`AppCtxResidents`）返回 `ResidentRef<R>`，取句柄本身不会失败：id 非法时调用返回 `ResidentCallError::InvalidId`，service 不在、已 drain 或关闭时调用返回 `Closed`。同一进程可以有多个 `ResidentService`，直接持有它的 Plugin 与测试写同名的 `service.resident::<R>(ResidentId)`。HTTP handler 里对调用结果直接用 `?`：`From<ResidentCallError<E: Into<AppErr>>>` 与 `From<ResidentError>` 把框架结局转成带 `resident_*` code 的 `AppErr`（503、504、502、413、400 或 500），业务错误按 `E` 自己的转换透传，完整对照表见 [`RESIDENT.md` 第 4 节](RESIDENT.md#4-调用语义)。`Business` 与 `Activate` 的 code 是 `resident_business` 与 `resident_activate_failed`。实体代码在 `ResidentCtx` 上读 state 与 config、发起出站调用，它不带请求身份（第 5.1 节）。
 
 入站的远端 `call` 与 `notify` 在放置面尚未 primed 时同样等待重判，而不是立刻拒绝：本机还没算过第一次视图属于启动窗口，与「已知失去归属」不是一回事。`call` 的等待窗口取 `residents.placement.release_timeout`，它严格小于 `call_timeout`，因此等待不会把调用方的 ask 拖成语义更差的 `Timeout`；`notify` 在有界的后台任务里等待，不占用调用方，窗口取 `call_timeout`。等待后仍未就绪的 notify 计入独立的 `kxed_resident_notify_drop_total{reason="bootstrapping"}`，不与 `unavailable` 混在一起。
 
@@ -2438,7 +2438,7 @@ Fabric payload 上限为 65536 bytes，与 destination key 的 u16 长度上限�
 | `AppCtxEvent` | `emit(event)` 加可选 `.key(k)`、`.within(&txn)` 后 `.await`；durable 订阅者首参 `&TaskCtx` 上的 `delivery_key()` | `EmitError` |
 | `AppCtxResidents` | `resident::<R>(id)` 取句柄不会失败，之后 `call(message).await`、`call_until(..).await`、`notify(message).await` | `ResidentCallError<E>` |
 | `AppCtxPush` | `push(uid, event).await`、`broadcast(topic, event).await` | `PushError`、`BroadcastError` |
-| `AppCtxPresence` | `is_online(uid)`、`is_online_local(uid)`（与 `push` 一样接受 `impl Into<Uid>`）、`online_count()`、`topic_member_count_local(topic)`、`topic_members(topic, limit).await`，语义见第 1.1 节的在线状态行 | 前四个无错误，runtime 停止后按无人在线返回；`topic_members` 返回 `TopicMembersError` |
+| `AppCtxPresence` | `is_online(uid)`、`is_online_local(uid)`（与 `push` 一样接受 `impl Into<Uid>`）、`online_count()`、`topic_member_count_local(topic)`、`topic_members(topic, limit).await`、`disconnect_user(uid, reason)`，语义见第 1.1 节的在线状态行与第 8 节 | 前四个无错误，runtime 停止后按无人在线返回，`is_online` 系列收到 guard 段不合规则的 uid 时按离线返回并写 warn；`topic_members` 返回 `TopicMembersError`；`disconnect_user` 返回 `PushError` |
 | `#[dispatch]` 函数 | `f(&ctx, ..)` | 业务错误 `E`，框架错误 `DispatchError` 经 `From<DispatchError>` 转入 |
 
 这些错误都实现 `CallFailure` 与到 `AppErr` 的转换，handler 里直接写 `?`；带业务错误参数的 `TaskOutputError<E>` 与 `ResidentCallError<E>` 要求 `E: Into<AppErr>`。`CallFailure` 要求实现 `code()` 与 `class()`：`code()` 是写进响应 `error` 字段的稳定机器码；`class()` 返回 `FailureClass`，序列化为 snake_case，是所有重试消费方（`CallRetry`、Task 重试、durable 投递、HTTP 与 gRPC 映射、Fly 的 `into_resource_error`）的唯一判定：

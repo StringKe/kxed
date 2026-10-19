@@ -117,19 +117,22 @@ async fn a_local_call_that_timed_out_in_the_queue_never_runs() {
     let (state, probe) = probed_state();
     let settings = release_settings(Duration::from_millis(100));
     let service = Arc::new(ResidentService::new(settings, state).unwrap());
-    let blocking = service.of::<FirstBlocks>(room());
+    let blocking = service.resident::<FirstBlocks>(room());
     let first = tokio::spawn(async move { blocking.call(Unit).await });
     probe.entered.notified().await;
 
     let queued = service
-        .of::<FirstBlocks>(room())
+        .resident::<FirstBlocks>(room())
         .call_until(Unit, Duration::from_millis(200))
         .await;
     assert_eq!(queued, Err(ResidentCallError::Timeout));
 
     probe.gate.notify_one();
     assert_eq!(first.await.unwrap(), Ok(Unit));
-    assert_eq!(service.of::<FirstBlocks>(room()).call(Unit).await, Ok(Unit));
+    assert_eq!(
+        service.resident::<FirstBlocks>(room()).call(Unit).await,
+        Ok(Unit)
+    );
     assert_eq!(probe.handled.load(SeqCst), 2, "已放弃的调用被执行了");
     let snapshot = service.metrics_snapshot();
     assert_eq!(snapshot.call_abandon_total, 1);

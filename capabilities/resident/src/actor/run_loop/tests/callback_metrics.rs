@@ -60,7 +60,7 @@ async fn slow_callbacks_are_reported_in_flight_and_their_durations_accumulate() 
     let gates = state.get::<Gates>().unwrap();
     let service = Arc::new(ResidentService::new(settings(), state).unwrap());
     let id = ResidentId::new("room-1").unwrap();
-    let room = service.of::<Gated>(id.clone());
+    let room = service.resident::<Gated>(id.clone());
     let call = tokio::spawn(async move { room.call(Unit).await });
 
     gates.entered.notified().await;
@@ -92,7 +92,7 @@ async fn slow_callbacks_are_reported_in_flight_and_their_durations_accumulate() 
     );
     assert_eq!(snapshot.handle_notify_nanos_total, 0, "{snapshot:?}");
 
-    assert_eq!(service.of::<Gated>(id).stop().await, Ok(true));
+    assert_eq!(service.resident::<Gated>(id).stop().await, Ok(true));
     gates.entered.notified().await;
     assert_eq!(service.metrics_snapshot().deactivate_in_flight, 1);
     assert!(service
@@ -141,7 +141,7 @@ impl Resident for Panicking {
 #[tokio::test(start_paused = true)]
 async fn repeated_handler_panics_share_one_log_window() {
     let service = service();
-    let room = service.of::<Panicking>(ResidentId::new("room-1").unwrap());
+    let room = service.resident::<Panicking>(ResidentId::new("room-1").unwrap());
     for _ in 0..3 {
         assert_eq!(room.call(Unit).await, Err(ResidentCallError::Panic));
     }

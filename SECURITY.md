@@ -104,7 +104,7 @@ Security 在 `security.trusted_proxy.policy = "forwarded_headers"` 时用它算�
 
 ### 频道订阅
 
-`App::channel` 的规则在每次订阅（含重连后的重新订阅）时判定，订阅建立之后不再按规则复查；连接的身份每秒复查一次，登出、撤销或闲置到期后最迟一秒退出全部 topic 并关闭；认证存储连续不可用时复查放行至多 3 次（约 3 秒）再关闭连接，这期间按会话撤销最多晚约 3 秒生效，见 [channels 的身份复查](crates/kxed/src/protocol/ws/channels/README.md#身份复查)。撤销用户全部凭据或调用 `disconnect_user` 时连接立即关闭。规则依据的业务数据变化（例如用户被移出某个订单的协作者）不会让已有订阅失效，要立即生效时对该用户调用 `disconnect_user`，客户端重连后按新数据重新授权。浏览器建立 WebSocket 时自动带 cookie，按 cookie 认证的频道依赖 `SecurityPlugin` 的 WebSocket Origin 检查，见 [WebSocket 教程的频道与浏览器客户端](docs/guide/03-websocket.md#频道与浏览器客户端)。
+`App::channel` 的规则在每次订阅（含重连后的重新订阅）时判定，订阅建立之后不再按规则复查；连接的身份每秒复查一次，登出、撤销或闲置到期后在下一次复查时退出全部 topic 并关闭，滞后约 1 秒加 50 毫秒，连接忙于处理积压时顺延到积压结束；认证存储连续不可用时复查放行至多 3 次（约 3 秒）再关闭连接，这期间按会话撤销最多晚约 3 秒生效，见 [channels 的身份复查](crates/kxed/src/protocol/ws/channels/README.md#身份复查)。撤销用户全部凭据或调用 `disconnect_user` 时连接立即关闭。规则依据的业务数据变化（例如用户被移出某个订单的协作者）不会让已有订阅失效，要立即生效时对该用户调用 `disconnect_user`，客户端重连后按新数据重新授权。浏览器建立 WebSocket 时自动带 cookie，按 cookie 认证的频道依赖 `SecurityPlugin` 的 WebSocket Origin 检查，见 [WebSocket 教程的频道与浏览器客户端](docs/guide/03-websocket.md#频道与浏览器客户端)。
 
 ### 维护模式
 
@@ -222,7 +222,7 @@ Fly Resource 的 `validator` 与 `dehydrator` 默认从 `form()` 派生，字段
 
 Auth 的 token 只保存 SHA-256 摘要，session cookie 关联独立的服务端认证记录。登出先撤销认证记录，迟到的 cookie session 写回不能恢复身份。JWT 保持无状态，登出不会撤销 JWT。
 
-共享 AuthStore 或 SessionStore 撤销、删除或过期后，Panel、Livecell WebSocket、普通 WebSocket 与带身份的 SSE 在下一次检查时拒绝继续操作。普通 WebSocket 连接上的身份与权限方法会复查认证记录，`Ws::revalidate_every(interval)` 设置的间隔会推迟撤销生效，取值约束见 [AUTH 撤销与活动](docs/AUTH.md#撤销与活动)。`kxed::net::channels()` 连接与带身份的 SSE 流不等客户端操作，每秒复查一次：登出、按会话撤销与闲置到期后，最迟一秒退出全部 topic 并结束；认证存储连续不可用时放行至多 3 次复查（约 3 秒），故障期间撤销最多晚约 3 秒生效，见 [channels 的身份复查](crates/kxed/src/protocol/ws/channels/README.md#身份复查)。
+共享 AuthStore 或 SessionStore 撤销、删除或过期后，Panel、Livecell WebSocket、普通 WebSocket 与带身份的 SSE 在下一次检查时拒绝继续操作。普通 WebSocket 连接上的身份与权限方法会复查认证记录，`Ws::revalidate_every(interval)` 设置的间隔会推迟撤销生效，取值约束见 [AUTH 撤销与活动](docs/AUTH.md#撤销与活动)。`kxed::net::channels()` 连接与带身份的 SSE 流不等客户端操作，每秒复查一次：登出、按会话撤销与闲置到期后，在下一次复查时退出全部 topic 并结束，滞后上限见 [LIMITS](docs/LIMITS.md)；认证存储连续不可用时放行至多 3 次复查（约 3 秒），故障期间撤销最多晚约 3 秒生效，见 [channels 的身份复查](crates/kxed/src/protocol/ws/channels/README.md#身份复查)。
 
 只用 `recv` 收发而不做检查的连接要在操作前自己调用 `is_identity_valid`；`Sse::new`、`Sse::from_topic` 与 `kxed::net::channels()` 在推送前与空闲期间复查，同一条流至多每秒查一次存储，失效时发一帧 `event: kxed.unauthorized` 后结束流。流式 gRPC 只在建立时认证，撤销不终止已建立的流，长流在 service 里用 `AppCtx::from_extensions(request.extensions())?.on_connection()` 取上下文，按间隔调用 `require_identity().await`。已经进入 service 的写入仍须检查当前权限。机制见 [认证合同](docs/AUTH.md#角色与权限)。
 
