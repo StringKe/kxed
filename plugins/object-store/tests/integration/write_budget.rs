@@ -109,6 +109,46 @@ async fn a_single_upload_larger_than_the_budget_still_completes() {
     running.shutdown().await.unwrap();
 }
 
+/// 已知内容不超过 10 MiB 的上传各占 10 MiB：额度 35 MiB 时同时进行 3 个（额度 ÷ 10 MiB 取整），第 4 个得到 `Busy`；
+/// 写入超出声明的字节数时报错，不占用超出准入的内存。
+#[tokio::test]
+async fn uploads_with_a_known_size_are_admitted_by_that_size() {
+    let client = ObjectStoreClient::memory().with_timeout(Duration::from_millis(200));
+    let plugin = ObjectStorePlugin::with_stores(client).with_write_buffer_bytes((35 * MIB) as u64);
+    let mut running = PluginHarness::new().plugin(plugin).boot().await.unwrap();
+    let stores = running.state::<ObjectStoreClient>().unwrap();
+    let size = 10 * MIB;
+    let body = content(size);
+    let paths = ["a", "b", "c", "d"].map(|name| Path::from(format!("uploads/{name}.bin")));
+    let mut admitted = Vec::new();
+    for path in &paths[..3] {
+        let mut writer = stores.writer_bounded(path, size as u64).await.unwrap();
+        writer.write(body[..MIB].to_vec().into()).await.unwrap();
+        admitted.push(writer);
+    }
+    let mut refused = stores.writer_bounded(&paths[3], size as u64).await.unwrap();
+    let error = refused
+        .write(body[..MIB].to_vec().into())
+        .await
+        .expect_err("three 10 MiB uploads leave 5 MiB");
+    assert!(matches!(error, ObjectStoreError::Busy), "{error:?}");
+    refused.abort().await.unwrap();
+    for (writer, path) in admitted.iter_mut().zip(&paths) {
+        writer.write(body[MIB..].to_vec().into()).await.unwrap();
+        assert!(!stores.exists(path).await.unwrap());
+    }
+    let over = admitted[0]
+        .write("x".into())
+        .await
+        .expect_err("beyond the declared size");
+    assert!(matches!(over, ObjectStoreError::Store(_)), "{over:?}");
+    for (writer, path) in admitted.into_iter().zip(&paths) {
+        writer.abort().await.unwrap();
+        assert!(!stores.exists(path).await.unwrap());
+    }
+    running.shutdown().await.unwrap();
+}
+
 fn loaded(overrides: &[(&str, serde_json::Value)]) -> kxed_core::ConfigRepository {
     let mut loader = ConfigLoader::testing();
     for (path, value) in overrides {

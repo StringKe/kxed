@@ -303,7 +303,18 @@ impl ObjectStoreClient {
     /// 分片上传：内容按段并发上传，[`ObjectWriter::finish`] 之后对象才可见；第一次 `write` 按单个上传的峰值一次取足本句柄的写缓冲额度（`object_store.write_buffer_bytes` 或 [`ObjectStorePlugin::with_write_buffer_bytes`](crate::ObjectStorePlugin::with_write_buffer_bytes)）。
     pub async fn writer(&self, path: &Path) -> Result<ObjectWriter, ObjectStoreError> {
         let upload = self.bounded(self.store.put_multipart(path)).await?;
-        Ok(ObjectWriter::new(self.clone(), upload))
+        Ok(ObjectWriter::new(self.clone(), upload, None))
+    }
+
+    /// 同 [`Self::writer`]，调用方已知内容不超过 `max_bytes` 字节：准入额度按 `min(max_bytes, 40 MiB)` 取，10 MiB 的上传不占 40 MiB；
+    /// 写入的字节累计超过 `max_bytes` 时 `write` 返回错误，调用方随后 [`ObjectWriter::abort`]。
+    pub async fn writer_bounded(
+        &self,
+        path: &Path,
+        max_bytes: u64,
+    ) -> Result<ObjectWriter, ObjectStoreError> {
+        let upload = self.bounded(self.store.put_multipart(path)).await?;
+        Ok(ObjectWriter::new(self.clone(), upload, Some(max_bytes)))
     }
 
     /// 限时 URL：持有者在 `expires_in` 内直接向存储发 `method` 请求，不经过本进程，也不受 `timeout` 约束。

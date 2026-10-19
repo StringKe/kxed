@@ -114,7 +114,7 @@ async fn export_link(ctx: AppCtx) -> Result<String, AppErr> {
 
 `writer(path)` 开始一次分片上传，`write` 按 8 MiB 一片上传，最多 4 片同时在途，`finish` 合并后对象才可见。中途出错时调用 `abort` 清理已上传的分片。
 
-同一个句柄上全部分片上传的缓冲与在途字节合计不超过写缓冲额度：配置键 `object_store.write_buffer_bytes`，缺省 256 MiB，范围、覆盖方式（`.with_write_buffer_bytes(bytes)`）与校验同读缓冲额度。一个上传的内存峰值是 4 片在途加 1 片缓冲，共 40 MiB；第一次 `write` 按这个峰值一次取足额度（整个额度小于 40 MiB 时取整个额度），之后不再追加，`finish`、`abort` 或丢弃 writer 时归还。因此同时进行的上传数是额度 ÷ 40 MiB（缺省 256 MiB 时 6 个），多出的上传在第一次 `write` 时等额度，`timeout` 内等不到返回 `ObjectStoreError::Busy`，调用方随后 `abort`；已准入的上传不会再等额度。独自上传的大文件不会因额度停住，额度只限制同时进行的上传。一次 `write` 交来超过 8 MiB 的字节时按片依次放入，内存峰值不变。`finish` 超时或进程退出会在存储里留下未完成的分片，bucket 应配置 `AbortIncompleteMultipartUpload` 生命周期规则回收。
+同一个句柄上全部分片上传的缓冲与在途字节合计不超过写缓冲额度：配置键 `object_store.write_buffer_bytes`，缺省 256 MiB，范围、覆盖方式（`.with_write_buffer_bytes(bytes)`）与校验同读缓冲额度。一个上传的内存峰值是 4 片在途加 1 片缓冲，共 40 MiB；第一次 `write` 按这个峰值一次取足额度（整个额度小于 40 MiB 时取整个额度），之后不再追加，`finish`、`abort` 或丢弃 writer 时归还。因此内容大小未知时同时进行的上传数是额度 ÷ 40 MiB（缺省 256 MiB 时 6 个）。已知内容不超过 `n` 字节时用 `writer_bounded(path, n)` 创建 writer，准入额度改按 `min(n, 40 MiB)` 取（10 MiB 的上传同时进行 25 个），写入累计超过 `n` 时 `write` 返回错误；`FilePart::store` 在设了 `FileRule::max_bytes` 时自动这样做。多出的上传在第一次 `write` 时等额度，`timeout` 内等不到返回 `ObjectStoreError::Busy`，调用方随后 `abort`；已准入的上传不会再等额度。独自上传的大文件不会因额度停住，额度只限制同时进行的上传。一次 `write` 交来超过 8 MiB 的字节时按片依次放入，内存峰值不变。`finish` 超时或进程退出会在存储里留下未完成的分片，bucket 应配置 `AbortIncompleteMultipartUpload` 生命周期规则回收。
 
 ```rust
 use kxed_plugin_object_store::{ObjectPath, ObjectStoreError, ObjectStoreClient};
@@ -171,7 +171,9 @@ async fn avatar(ctx: AppCtx, mut form: Multipart) -> Result<String, AppErr> {
 | 不足 8 MiB | 读完后一次 PUT，对象原子出现 | 什么都没有 |
 | 8 MiB 及以上 | 分片上传，8 MiB 一片，最多 4 片在途，读完后合并 | 已上传的分片被 abort，对象不出现 |
 
-单次上传的内存占用以 5 个分片（40 MiB）为上限，与文件大小无关；同时进行的上传合计受写缓冲额度约束，见[分段读写](#分段读写)。文件大小由 `FileRule::max_bytes` 与请求体总量 `server.http.max_body_bytes` 限制，对象存储这一侧不再设上限；`max_body_bytes` 默认 2 MiB，接收更大的文件要先调大它。
+单次上传的内存占用以 5 个分片（40 MiB）为上限，设了 `FileRule::max_bytes` 时再以它为上限；同时进行的上传合计受写缓冲额度约束，见[分段读写](#分段读写)。
+
+写缓冲名额在上传结束前一直被占着，慢速上传可以用很少的数据长时间占住一个名额：客户端先发出超过 8 MiB 的内容，之后在 `server.http.body_idle_timeout`（缺省 30s）内每隔一段时间补一个字节，最长占到 `server.http.body_timeout`（缺省 5m）。占满额度后其他用户的上传收到 503 `object_store_busy`。开放大文件上传的入口要先认证，并给 `SecurityPlugin` 配按用户或来源的限流（`with_rate_limit_key` 或 handler 内的 `RateLimiter`，见 [Security 的来源 key 与限流](../security/README.md#来源-key-与限流)）；`server.http.body_timeout` 与 `server.http.body_idle_timeout` 取业务能接受的最小值，同时把 `FileRule::max_bytes` 设成业务上限，名额随之按文件大小而不是 40 MiB 占用。文件大小由 `FileRule::max_bytes` 与请求体总量 `server.http.max_body_bytes` 限制，对象存储这一侧不再设上限；`max_body_bytes` 默认 2 MiB，接收更大的文件要先调大它。
 
 | 情况 | 结果 |
 | --- | --- |
@@ -215,7 +217,7 @@ root = "storage/app"
 | `object_store.s3.timeout` | `10s` | `1s..=300s`；单次存储请求上限，含客户端重试与读完 body；`get`、`put` 的整个对象与分段读写的每一段都要在这个上限内传完 |
 | `object_store.local.root` | 空 | 写了这一段就改用本机目录、不读 `object_store.s3`；写了但为空时预检与 build 报 `root is required`；与 `object_store.s3` 同时配置时预检与 build 都失败；本机目录请求的上限固定 10s |
 | `object_store.read_buffer_bytes` | `268435456` | 256 MiB，范围 `1048576`（1 MiB）..=`4294967296`（4 GiB），越界时预检与 start 都报 `read_buffer_bytes must be between`；plugin 发布的句柄上读进内存、还没被取走的段合计上限，`new()`、`with_stores(..)` 与 `memory()` 都用它，代码里的 `.with_read_buffer_bytes(bytes)` 覆盖它，见[分段读写](#分段读写) |
-| `object_store.write_buffer_bytes` | `268435456` | 256 MiB，范围同上，越界时预检与 start 都报 `write_buffer_bytes must be between`；plugin 发布的句柄上分片上传缓冲与在途的字节合计上限，每个上传第一次写入时按峰值 40 MiB 准入，同时进行的上传数为它 ÷ 40 MiB，三个构造器都用它，代码里的 `.with_write_buffer_bytes(bytes)` 覆盖它，见[分段读写](#分段读写) |
+| `object_store.write_buffer_bytes` | `268435456` | 256 MiB，范围同上，越界时预检与 start 都报 `write_buffer_bytes must be between`；plugin 发布的句柄上分片上传缓冲与在途的字节合计上限，每个上传第一次写入时按 `min(已知大小上限, 40 MiB)` 准入，大小未知时同时进行的上传数为它 ÷ 40 MiB，三个构造器都用它，代码里的 `.with_write_buffer_bytes(bytes)` 覆盖它，见[分段读写](#分段读写) |
 
 环境变量按 `KXED__OBJECT_STORE__S3__BUCKET` 这样的双下划线分层。
 

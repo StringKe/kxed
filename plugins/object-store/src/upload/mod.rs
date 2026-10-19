@@ -1,5 +1,5 @@
 //! multipart 上传的文件一步写进对象存储：[`FilePartStore::store`] 边读边写。单次上传至多占约 40 MiB：
-//! 至多 4 片在途与 1 片缓冲，各 8 MiB，先读的 8 MiB head 写入时并入分片；并发上传的合计受句柄的写缓冲额度约束。
+//! 至多 4 片在途与 1 片缓冲，各 8 MiB，先读的 8 MiB head 写入时并入分片；并发上传的合计受句柄的写缓冲额度约束，设了 `FileRule::max_bytes` 时准入额度按 `min(max_bytes, 40 MiB)` 取。
 //! 读取失败、超出 `FileRule::max_bytes` 或请求被丢弃时放弃已写的分片，对象不会出现。
 
 use crate::{ObjectStoreClient, ObjectStoreError, ObjectWriter};
@@ -84,7 +84,10 @@ impl FilePartStore for FilePart<'_> {
             head.push(chunk);
         }
         let mut upload = Upload(None);
-        let writer = upload.0.insert(stores.writer(path).await?);
+        let writer = upload.0.insert(match self.max_bytes() {
+            Some(max_bytes) => stores.writer_bounded(path, max_bytes).await?,
+            None => stores.writer(path).await?,
+        });
         match copy(writer, head, &mut self).await {
             Ok(rest) => {
                 stored.size += rest;

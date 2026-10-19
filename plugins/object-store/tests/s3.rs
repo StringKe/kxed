@@ -261,7 +261,8 @@ mod upload {
         State(stores): State<Arc<ObjectStoreClient>>,
         mut form: Multipart,
     ) -> Result<String, AppErr> {
-        while let Some(part) = form.next_part(&FileRule::new()).await? {
+        let rule = FileRule::new().max_bytes(10 * MIB as u64);
+        while let Some(part) = form.next_part(&rule).await? {
             if let FormPart::File(file) = part {
                 let stored = file.store(&stores, &Path::from(KEY)).await?;
                 return Ok(stored.size.to_string());
@@ -309,6 +310,7 @@ mod upload {
     }
 
     /// 真实 S3 上分片上传只有 abort 之后才不占空间；失败的那次不能留下对象。
+    /// 规则设了 `max_bytes`，所以走按已知大小准入的 `writer_bounded`。
     #[tokio::test]
     #[ignore = "needs an S3-compatible endpoint: set KXED_TEST_S3_ENDPOINT and its credentials"]
     async fn uploaded_files_reach_s3_in_parts_and_a_failed_upload_leaves_no_object() {

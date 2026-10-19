@@ -83,6 +83,11 @@ impl FilePart<'_> {
         self.field.file_name().unwrap_or_default()
     }
 
+    /// [`FileRule::max_bytes`] 设的上限，没设时 `None`；读取已按它截断，是内容字节数的上界。
+    pub fn max_bytes(&self) -> Option<u64> {
+        self.limit
+    }
+
     /// 按内容判定的类型，存储与响应的 `Content-Type` 用它。
     pub fn mime(&self) -> &'static str {
         self.mime

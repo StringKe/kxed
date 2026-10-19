@@ -443,6 +443,7 @@
 
 ### 新增
 
+- 对象存储的写缓冲名额可以按已知大小准入：新增 `ObjectStoreClient::writer_bounded(path, max_bytes)` 与 `FilePart::max_bytes()`，准入额度取 `min(max_bytes, 40 MiB)`，写入累计超过 `max_bytes` 时 `write` 返回错误；`FilePart::store` 在设了 `FileRule::max_bytes` 时自动使用，大小未知仍按 40 MiB。SECURITY 与对象存储 README 补充上传入口需认证、限流并收紧 `body_timeout` 的说明。见 [保存上传的文件](plugins/object-store/README.md#保存上传的文件)。
 - Fly 的 JSON 登录接口有了框架统一的失败映射 `login_error_of(error)`（`kxed-plugin-livecell`，facade 经 `kxed::plugins::livecell` 再导出）：`InvalidCredentials` 是 401 `invalid_credentials`，`RateLimited` 是 429 `rate_limited` 带 `Retry-After: 30`，`Unavailable` 是 503 带 `Retry-After: 1`，其余变体同 `FlyAdmin`，应用不再手写 `AccountError` 到 `AppErr` 的表。见 [AccountError 的出口](docs/FLY.md#accounterror-的出口)。
 - Fly 的 JSON 两步登录不必再传 guard：`FlyTwoFactor` 新增 `auth_sessions(ctx)` 与 `two_factor_login(ctx)`，按账户所属的 guard 取 `ctx.auth_sessions_of(guard)` 与 `ctx.two_factor_login_of(guard)`。auth 的 `auth_sessions_of`、`two_factor_login_of`、`totp_setup_of` 与 `AuthGuards` 的 `get`、`is_declared`、`login_page` 的 `guard` 参数统一为 `impl AsRef<str>`，`&GuardName` 不必再 `.as_str()`，原有 `&str` 写法照旧。见 [Fly 的账户与会话](docs/FLY.md#账户与会话) 与 [AUTH 的多用户体系](docs/AUTH.md#多用户体系)。
 - Fly 仪表盘卡片可以单独重取：读取失败与超时的卡片带「重试」按钮，发出 `ACTION_RETRY` 只重取这一块；一页同时在途的取数至多 `WIDGET_LOAD_CONCURRENCY`（4）个，一轮取数共用 `WIDGET_LOAD_TIMEOUT`（5 秒）期限，慢卡片不再拖住整页。Panel 的 `page`、`dashboard` 与 `resource` 三种导航条目用同一种 `Label`：`page` 的名字可以是按页面语言取文案的闭包，`Label::navigation_icon` 与新增的 `DashboardContract::navigation_icon` 给条目设图标。见 [Fly 的仪表盘](docs/FLY.md#仪表盘)。

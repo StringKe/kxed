@@ -177,23 +177,41 @@ pub struct ObjectWriter {
     upload: WriteMultipart,
     /// 第一次 `write` 一次取足的写缓冲额度，`finish`、`abort` 或丢弃时归还。
     held: Option<OwnedSemaphorePermit>,
+    /// 调用方声明的内容字节数上限；准入额度按 `min(上限, 峰值)` 取，写入超出时报错。
+    bound: Option<u64>,
+    written: u64,
 }
 
 impl ObjectWriter {
-    pub(super) fn new(stores: ObjectStoreClient, upload: Box<dyn MultipartUpload>) -> Self {
+    pub(super) fn new(
+        stores: ObjectStoreClient,
+        upload: Box<dyn MultipartUpload>,
+        bound: Option<u64>,
+    ) -> Self {
         Self {
             stores,
             upload: WriteMultipart::new_with_chunk_size(upload, PART_SIZE),
             held: None,
+            bound,
+            written: 0,
         }
     }
 
-    /// 第一次调用按峰值 40 MiB（超过整个额度时按整个额度）一次取足额度，之后不再追加，并发上传不会各占一部分互相等；
+    /// 第一次调用按峰值 40 MiB 一次取足额度，之后不再追加，并发上传不会各占一部分互相等；
+    /// 创建时声明了字节数上限的，峰值取 `min(上限, 40 MiB)`；超过整个额度时按整个额度。
     /// 额度与在途分片的等待都受 `timeout` 约束，等不到额度返回 `Busy`。某片失败或额度等不到时调用方随后 [`Self::abort`]。
     pub async fn write(&mut self, mut bytes: Bytes) -> Result<(), ObjectStoreError> {
+        self.written += bytes.len() as u64;
+        if self.bound.is_some_and(|bound| self.written > bound) {
+            return Err(ObjectStoreError::Store(object_store::Error::Generic {
+                store: "ObjectWriter",
+                source: "content exceeds the declared size bound".into(),
+            }));
+        }
         if self.held.is_none() {
+            let peak = self.bound.map_or(WRITE_PEAK, |bound| bound.min(WRITE_PEAK));
             let budget = &self.stores.write_budget;
-            self.held = Some(budget.reserve(WRITE_PEAK, self.stores.timeout).await?);
+            self.held = Some(budget.reserve(peak, self.stores.timeout).await?);
         }
         // 每次至多放入一片，在途片数与缓冲因此不超过峰值，与调用方一次交来多少字节无关。
         while !bytes.is_empty() {
