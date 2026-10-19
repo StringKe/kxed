@@ -148,7 +148,7 @@ impl Command for ChargeOrder {
 | `about = ".."`、`long_about = ".."` | `--help` 里的说明；缺省取类型 rustdoc 的第一段与其余各段 |
 | `offline` | 只读编进 binary 的声明与配置，不启动 plugin；不写时是启动档 |
 | `destructive` | 终端上确认一次，非终端要带 `--force`；`--force` 由框架加，选项不能叫 `force` |
-| `plugin = P` | owner plugin，可重复写；命令只在 owner 注册时出现，不写时总是出现 |
+| `owners = [P]` | owner plugin，可列多个，与 `#[config(owners = [..])]` 同一写法；命令只在任一 owner 注册时出现，不写时总是出现 |
 
 字段类型决定参数形态，字段类型里的 `T` 要实现 `FromStr`：
 

@@ -1,6 +1,6 @@
 //! 两步验证的文本输入：TOTP 密钥的 base32、登录时提交的验证码与恢复码。
 
-use kxed_plugin_auth::{hash_recovery_code, verify_recovery_code, TotpSecret};
+use kxed_plugin_auth::{hash_recovery_code, matches_recovery_code, TotpSecret};
 
 const NOW: i64 = 1_700_000_000;
 
@@ -23,10 +23,10 @@ pub fn totp_input(data: &[u8]) -> bool {
         accepted = true;
     }
     if let Ok(Some(digest)) = hash_recovery_code(code) {
-        assert!(verify_recovery_code(code, &digest), "{code:?}");
+        assert!(matches_recovery_code(code, &digest), "{code:?}");
         accepted = true;
     }
-    let _ = verify_recovery_code(code, secret_text);
+    let _ = matches_recovery_code(code, secret_text);
     accepted
 }
 

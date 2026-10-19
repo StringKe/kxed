@@ -10,7 +10,7 @@ use kxed_core::{AppCtx, AppErr};
 #[derive(Command)]
 #[command(
     name = "task list",
-    plugin = TaskPlugin,
+    owners = [TaskPlugin],
     about = "Summarize the unfinished Tasks in the shared storage by declaration",
     long_about = "A name with stored records that no declaration or alias claims is listed with mode undeclared; those records are never claimed again. With --foreign-format the command instead lists up to 512 unfinished records whose envelope format this binary cannot read: no process of this version runs them, and task cancel --foreign-format ends them."
 )]
@@ -126,7 +126,7 @@ const fn mode(mode: TaskMode) -> &'static str {
 #[derive(Command)]
 #[command(
     name = "task show",
-    plugin = TaskPlugin,
+    owners = [TaskPlugin],
     about = "Show the declaration and status of one Task; a failed Task also shows its failure code and message"
 )]
 struct TaskShow {
@@ -172,7 +172,7 @@ pub(super) async fn foreign_table(service: &TaskService) -> Result<Table, TaskCo
 #[derive(Command)]
 #[command(
     name = "task cancel",
-    plugin = TaskPlugin,
+    owners = [TaskPlugin],
     about = "Cancel one unfinished Task, or with --foreign-format every unfinished record in an envelope format this binary cannot read; a Task already in a terminal state reports that status instead",
     long_about = "Records in a foreign envelope format were written by another version of the binary. Cancel them only after every process that reads that format is gone; while such a process still runs, it would have executed them."
 )]

@@ -193,7 +193,7 @@ pub fn hash_recovery_code(code: &str) -> Result<Option<String>, TotpError> {
 }
 
 /// 常量时间比较；大小写、空白与分隔符不影响结果，存储值格式不对时返回 false。
-pub fn verify_recovery_code(code: &str, stored: &str) -> bool {
+pub fn matches_recovery_code(code: &str, stored: &str) -> bool {
     let (Some(normalized), Some((salt, mac))) =
         (normalized_recovery_code(code), stored.split_once(':'))
     else {
@@ -301,13 +301,13 @@ mod tests {
         assert_eq!(codes[0].len(), 23);
         let stored = hash_recovery_code(&codes[0]).unwrap().unwrap();
         assert_ne!(stored, hash_recovery_code(&codes[0]).unwrap().unwrap());
-        assert!(verify_recovery_code(&codes[0], &stored));
-        assert!(verify_recovery_code(
+        assert!(matches_recovery_code(&codes[0], &stored));
+        assert!(matches_recovery_code(
             &format!(" {} ", codes[0].to_uppercase().replace('-', "")),
             &stored
         ));
-        assert!(!verify_recovery_code(&codes[1], &stored));
-        assert!(!verify_recovery_code(&codes[0], "not-a-digest"));
+        assert!(!matches_recovery_code(&codes[1], &stored));
+        assert!(!matches_recovery_code(&codes[0], "not-a-digest"));
         assert_eq!(hash_recovery_code("abcde-f0123").unwrap(), None);
     }
 }

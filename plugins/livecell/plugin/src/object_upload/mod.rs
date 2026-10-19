@@ -161,14 +161,14 @@ impl ObjectStoreUploads {
     }
 
     /// FileUpload 的 `verify_token` 用它：字段值是浏览器可写的，只认本实例为该 viewer 租户签发的 token。
-    pub fn verify(&self, token: &str, viewer: &Viewer) -> bool {
+    pub fn accepts(&self, token: &str, viewer: &Viewer) -> bool {
         self.locate(token, viewer).is_ok()
     }
 
-    /// 可直接交给 `FileUpload::verify_token` 的 `verify`，viewer 由字段在渲染与校验时传入。
+    /// 可直接交给 `FileUpload::verify_token` 的 `accepts`，viewer 由字段在渲染与校验时传入。
     pub fn verifier(&self) -> impl Fn(&str, &Viewer) -> bool + Send + Sync + 'static {
         let uploads = self.clone();
-        move |token, viewer| uploads.verify(token, viewer)
+        move |token, viewer| uploads.accepts(token, viewer)
     }
 
     async fn discard(&self, file: UploadedFile, viewer: Viewer) -> LiveResult {

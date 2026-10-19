@@ -68,6 +68,18 @@ fn production_code_reads_only_bootstrap_single_underscore_variables() {
 }
 
 #[test]
+fn operator_document_code_blocks_use_only_allowed_single_underscore_variables() {
+    let readme = "按下面写：\n\n```bash\nKXED_ENV=production KXED_HTTP_PORT=18080 KXED_DEPLOY_DOCKER=docker\n: \"${REDIS_URL:?}\" \"${KXED_IMAGE_DIGEST:?}\" \"$KXED_TEST_DEPLOY_RUNTIME_CONTEXT\"\nprintf '%s' \"$KXED_REDIS_URL\"\nexport KXED_RUNTIME_CONTEXT=kind KXED__REDIS__URL=redis://r\n```\n\n正文里的 `$KXED_ORDERS_TOKEN` 不在代码块里。\n";
+    assert_eq!(
+        env_names::document_failures("deploy/ec2/README.md", readme),
+        [
+            "deploy/ec2/README.md:6: `KXED_REDIS_URL` looks like a config variable; set config keys as `KXED__<NS>__<PATH>`, name a shell-local value without the `KXED_` prefix, and a test input `KXED_TEST_<domain>_*`",
+            "deploy/ec2/README.md:7: `KXED_RUNTIME_CONTEXT` looks like a config variable; set config keys as `KXED__<NS>__<PATH>`, name a shell-local value without the `KXED_` prefix, and a test input `KXED_TEST_<domain>_*`",
+        ]
+    );
+}
+
+#[test]
 fn config_keys_use_the_fixed_time_and_switch_words() {
     let good = set(&[
         "fabric.session.retire_timeout",

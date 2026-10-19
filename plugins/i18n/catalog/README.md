@@ -19,3 +19,5 @@
 4. key 本身。这一步按请求的语言计入 `Catalog::missing_total`；每个语言第一次缺 key 时写一条 target 为 `kxed::i18n` 的 warn，之后只计数。
 
 回退到第 2、3 步不算缺 key。宿主把 `missing_total` 输出成指标：HTTP 是 `kxed_i18n_missing_total`，Livecell 是 `kxed_livecell_i18n_missing_total`。
+
+找到了 key 但格式化出错时（少传参数、FTL 里用了目录没注册的 `NUMBER()` 一类函数），Fluent 仍给出文本，出错处换成 `{$name}`、`{NUMBER()}` 这样的占位。这类错误按定义这条文案的语言计入 `Catalog::format_error_total`，与 `missing_total` 同形；每个（语言, key）第一次出错时写一条 target 为 `kxed::i18n` 的 warn，`error` 字段列出 Fluent 的错误，之后只计数。HTTP 宿主把它输出成 `kxed_i18n_format_error_total`。

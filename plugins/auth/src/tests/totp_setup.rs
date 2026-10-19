@@ -1,6 +1,6 @@
 use super::stateful::accepting;
 use crate::{
-    verify_recovery_code, AppCtxAuth, AuthError, AuthGuard, AuthPlugin, AuthPrincipal,
+    matches_recovery_code, AppCtxAuth, AuthError, AuthGuard, AuthPlugin, AuthPrincipal,
     MemoryAuthStore, StoredTotp, TotpAccounts, TotpSecret, TotpSetup, TwoFactorAccounts,
     TwoFactorLogin, RECOVERY_CODE_COUNT, TOTP_STEP_SECONDS, TWO_FACTOR_QUOTA,
 };
@@ -51,7 +51,7 @@ impl TwoFactorAccounts for Account {
     async fn consume_recovery_code(&self, _subject: &str, code: &str) -> Result<bool, AuthError> {
         let mut stored = self.recovery.lock().unwrap();
         let before = stored.len();
-        stored.retain(|digest| !verify_recovery_code(code, digest));
+        stored.retain(|digest| !matches_recovery_code(code, digest));
         Ok(stored.len() < before)
     }
 }

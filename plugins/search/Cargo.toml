@@ -17,6 +17,7 @@ clickhouse = ["http", "dep:form_urlencoded"]
 meilisearch = ["http"]
 typesense = ["http"]
 lake = ["http"]
+fuzz =["meilisearch", "typesense", "lake"]
 
 [dependencies]
 base64 = { workspace = true, default-features = true, optional = true }

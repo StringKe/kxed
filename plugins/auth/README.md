@@ -23,7 +23,7 @@ kxed 还没有发布到 crates.io，依赖写成 git 依赖，写法见[仓库 R
 | 未登录跳转 | `AuthPlugin::with_login_page`、`AuthGuard::with_login_page`、plugin 在 `declare` 里发布的 `LoginPageRegistration`，账户路由 `with_account_routes`，登录后回原页由认证层在登录页 GET 上存下、`take_intended` 取回（`session` feature），地址拼接 `login_url` |
 | 确认密码 | `RecentAuth`、`require_recent_auth`、`RequireRecentAuth`、`RequireRecentAuthService`、`RECENT_AUTH_HEADER`、`RECENT_AUTH_SESSION_KEY`、`RECENT_AUTH_LIFETIME`、`PASSWORD_CONFIRMATION_QUOTA` |
 | TOTP 管理 | `TotpSetup`、`TotpAccounts`、`TotpEnrollment`、`TOTP_SETUP_LIFETIME`、`RECOVERY_CODE_COUNT` |
-| 两步登录 | `TwoFactorLogin`、`PendingLogin`、`TwoFactorAccounts`、`StoredTotp`、`TotpSecret`、`TotpError`、`recovery_codes`、`hash_recovery_code`、`verify_recovery_code`、`LOGIN_CHALLENGE_LIFETIME`、`TWO_FACTOR_QUOTA`、`TOTP_STEP_SECONDS` |
+| 两步登录 | `TwoFactorLogin`、`PendingLogin`、`TwoFactorAccounts`、`StoredTotp`、`TotpSecret`、`TotpError`、`recovery_codes`、`hash_recovery_code`、`matches_recovery_code`、`LOGIN_CHALLENGE_LIFETIME`、`TWO_FACTOR_QUOTA`、`TOTP_STEP_SECONDS` |
 | 配置与观测 | `AuthConfig`、`AuthGuardConfig`、`PasswordConfig`、`JwtConfig`、`AuthPolicy`、`AuthMetrics`、`AuthAudit` 等，完整清单见 [SPEC 模块表](../../docs/SPEC.md) |
 
 ## 接入业务认证
@@ -89,7 +89,7 @@ fn sign_in_options(remember: bool) -> LoginOptions {
 
 ### TOTP 两步验证
 
-`TotpSecret` 是 RFC 6238 的共享密钥（HMAC-SHA1、30 秒一步、6 位）：`generate()` 生成，`provisioning_uri(issuer, account)` 给出二维码内容，`verify(code, unix_seconds, last_step)` 前后各容忍一步，只接受晚于 `last_step`（上次成功的 step）的码并返回命中的 step。应用按「已存 step 早于它」条件写回账户行，同一个码就只能用一次；密钥落库前用 `ctx.crypto()` 加密。`recovery_codes(n)` 生成恢复码明文，`hash_recovery_code` 得到逐条加盐的摘要落库，`verify_recovery_code` 常量时间比较，用掉的恢复码由应用删除。`TotpError` 能用 `?` 转成 `AppErr`：密钥不合法 500 `totp_invalid_secret`，取不到随机数 503 `random_unavailable`。Fly 账户已经内置这一整套流程。
+`TotpSecret` 是 RFC 6238 的共享密钥（HMAC-SHA1、30 秒一步、6 位）：`generate()` 生成，`provisioning_uri(issuer, account)` 给出二维码内容，`verify(code, unix_seconds, last_step)` 前后各容忍一步，只接受晚于 `last_step`（上次成功的 step）的码并返回命中的 step。应用按「已存 step 早于它」条件写回账户行，同一个码就只能用一次；密钥落库前用 `ctx.crypto()` 加密。`recovery_codes(n)` 生成恢复码明文，`hash_recovery_code` 得到逐条加盐的摘要落库，`matches_recovery_code` 常量时间比较、只判定不删除，用掉的恢复码由应用删除。`TotpError` 能用 `?` 转成 `AppErr`：密钥不合法 500 `totp_invalid_secret`，取不到随机数 503 `random_unavailable`。Fly 账户已经内置这一整套流程。
 
 ### JSON 两步登录
 
@@ -118,7 +118,7 @@ impl TwoFactorAccounts for Accounts {
     }
 
     async fn consume_recovery_code(&self, _subject: &str, _code: &str) -> Result<bool, AuthError> {
-        // 事务内逐条 verify_recovery_code，删掉匹配的那一条，删到才返回 true。
+        // 事务内逐条 matches_recovery_code，删掉匹配的那一条，删到才返回 true。
         Ok(false)
     }
 }

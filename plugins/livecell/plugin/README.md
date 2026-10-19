@@ -39,7 +39,7 @@ kxed 还没有发布到 crates.io，依赖写成 git 依赖，写法见[仓库 R
 - 跨进程传输、成员视图与节点标识属于 host。本 package 只声明需要什么，不选择怎么送。
 - `UploadHandler` 的存储由应用提供。它与 page 归属无关：N>1 部署下必须写全集群可读的共享存储，否则接入进程与持有进程会看到不同的文件集合。handler 用 `.locality(UploadLocality::Shared)` 声明共享存储；进程已在集群中而声明 `ProcessLocal` 时 start 失败；运行期进入集群而声明不是 `Shared` 时写一条日志（`ProcessLocal` 为 error，`Unspecified` 为 warn）并把 `kxed_livecell_upload_store_degraded` 置为 1。
 - `ObjectStoreUploads`（`object-store`）是现成的共享存储 handler：`LivecellPlugin::with_object_store_uploads()` 复用已注册的 [`ObjectStorePlugin`](../../object-store/README.md) 的 S3 连接（`object_store.s3.*`，未注册时启动失败），前缀与超时取 `livecell.uploads.prefix`、`livecell.uploads.timeout`，并把 handler 放进 AppState，handler 用 `ctx.livecell_uploads()?` 取得，也可用 `ObjectStoreUploads::new(store, prefix, UploadTokenKey)` 包装任意 `ObjectStore`。对象 key 为 `<prefix>/<page>/<uuid>-<清洗后的名字>`，以 `PutMode::Create` 写入。
-- `ObjectStoreUploads` 的 token 是 `<对象 key>/<MAC>`，MAC 的密钥缺省从 `app.key` 派生、随 `app.previous_keys` 轮换，显式写 `livecell.uploads.token_key` 时只用它（旧值写 `previous_token_keys`），`ObjectStoreUploadConfig::signing_key(&AppConfig)` 给出同一把；MAC 绑定上传者租户；`get(token, viewer)`、`signed_url(token, viewer, ttl)` 与 `verify(token, viewer)` 只接受本前缀下、为该 viewer 租户签发的 token，`verifier()` 可交给 `FileUpload::verify_token`；存储超时或 5xx 回 503 与 `Retry-After`。
+- `ObjectStoreUploads` 的 token 是 `<对象 key>/<MAC>`，MAC 的密钥缺省从 `app.key` 派生、随 `app.previous_keys` 轮换，显式写 `livecell.uploads.token_key` 时只用它（旧值写 `previous_token_keys`），`ObjectStoreUploadConfig::signing_key(&AppConfig)` 给出同一把；MAC 绑定上传者租户；`get(token, viewer)`、`signed_url(token, viewer, ttl)` 与 `accepts(token, viewer)` 只接受本前缀下、为该 viewer 租户签发的 token，`verifier()` 可交给 `FileUpload::verify_token`；存储超时或 5xx 回 503 与 `Retry-After`。
 
 ## 依赖边界
 

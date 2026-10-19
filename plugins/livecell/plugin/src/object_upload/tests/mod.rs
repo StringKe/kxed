@@ -119,11 +119,11 @@ async fn tokens_bind_to_the_issuing_key_and_tenant() {
         .await
         .unwrap();
     let (object, _) = file.token.rsplit_once('/').unwrap();
-    assert!(uploads.verify(&file.token, &colleague));
+    assert!(uploads.accepts(&file.token, &colleague));
     assert!(uploads.verifier()(&file.token, &tenant_b));
-    assert!(!uploads.verify(&file.token, &tenant_a));
+    assert!(!uploads.accepts(&file.token, &tenant_a));
     assert!(!uploads.verifier()(&file.token, &tenant_a));
-    assert!(!uploads.verify(object, &tenant_b));
+    assert!(!uploads.accepts(object, &tenant_b));
     for (token, viewer) in [(object, &tenant_b), (file.token.as_str(), &tenant_a)] {
         let error = uploads.get(token, viewer).await.unwrap_err();
         assert_eq!(error.kind(), LiveErrorKind::NotFound, "{token}");
@@ -142,7 +142,7 @@ async fn tokens_bind_to_the_issuing_key_and_tenant() {
         "another process with the same secret reads the token"
     );
     let rotated = uploads_over(store, 2);
-    assert!(!rotated.verify(&file.token, &tenant_b));
+    assert!(!rotated.accepts(&file.token, &tenant_b));
 }
 
 #[tokio::test]

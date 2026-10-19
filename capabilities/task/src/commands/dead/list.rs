@@ -10,7 +10,7 @@ use std::future::Future;
 #[derive(Command)]
 #[command(
     name = "task dead list",
-    plugin = TaskPlugin,
+    owners = [TaskPlugin],
     about = "List dead letters, oldest first, one page at a time",
     long_about = "With --all the command keeps reading pages, up to 10000 rows per run; when more remain, the result carries the next cursor and --all --after <cursor> continues from it."
 )]

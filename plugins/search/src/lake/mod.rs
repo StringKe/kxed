@@ -6,7 +6,7 @@ mod client;
 mod config;
 mod decode;
 mod dsn;
-mod literal;
+pub(crate) mod literal;
 mod sql;
 
 pub use config::{LakeConfig, TextMatchSetting};

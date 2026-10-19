@@ -58,7 +58,7 @@ fn defaults_are_the_literal_text() {
 fn a_declaration_using_every_argument_form_expands() {
     let input: DeriveInput = parse_quote! {
         /// 重放。
-        #[command(name = "orders retry", destructive, plugin = Billing, about = "Replay", long_about = "More.")]
+        #[command(name = "orders retry", destructive, owners = [Billing, Archive], about = "Replay", long_about = "More.")]
         struct Replay {
             /// 订单号
             order: u64,
@@ -74,6 +74,15 @@ fn a_declaration_using_every_argument_form_expands() {
     if let Err(error) = generate(&input, &quote!(::kxed_core)) {
         panic!("{error}");
     }
+}
+
+#[test]
+fn the_owner_list_is_spelled_like_config_and_plugin_is_refused() {
+    let rejected = error(parse_quote! {
+        #[command(name = "orders retry", plugin = Billing)]
+        struct Replay;
+    });
+    assert!(rejected.contains("owners = [P]"), "{rejected}");
 }
 
 /// 全局选项名只约束长名：位置参数没有长名，字段叫 `json`、`force` 也不会与全局选项撞。

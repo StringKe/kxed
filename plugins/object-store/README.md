@@ -57,7 +57,7 @@ S3、内存存储与本机目录都按 key 顺序列举，读够一页即停。�
 
 ### 下载与内联显示
 
-`download(path, filename, &headers)` 返回可以直接作为 handler 返回值的响应，`headers` 是请求头（handler 参数写 `headers: HeaderMap`）：`Content-Type: application/octet-stream`、`X-Content-Type-Options: nosniff`、`Accept-Ranges: bytes`、`ETag`，以及带 ASCII `filename` 与 UTF-8 `filename*` 的 `Content-Disposition: attachment`。内容按 `reader` 分段读出并逐段写出，规则见[分段读写](#分段读写)；每段单独受 `timeout` 约束，一个响应驻留的内存至多两段（当前段与预取段，16 MiB），合计不超过读缓冲额度（`object_store.read_buffer_bytes`，缺省 256 MiB，见[分段读写](#分段读写)）。下载按一个完整段准入：发响应头之前取一段上限（8 MiB，对象剩余更少时按剩余）的额度，拿不到时返回 503 `object_store_busy`，不发出响应头。下载持续期间一直占用一个 `server.http.max_in_flight` 名额，这个名额与普通 API 请求共用，大文件与多人同时观看的音视频优先用 [`signed_url`](#签名-url) 让浏览器直连存储。对象不存在时 `?` 转成 404 `object_store_not_found`。响应头发出之后某一段读取失败时连接中断，客户端拿到的长度不足 `Content-Length`。
+`download(path, filename, &headers)` 返回可以直接作为 handler 返回值的响应，`headers` 是请求头（handler 参数写 `headers: HeaderMap`）：`Content-Type: application/octet-stream`、`X-Content-Type-Options: nosniff`、`Content-Security-Policy: sandbox`、`Accept-Ranges: bytes`、`ETag`，以及带 ASCII `filename` 与 UTF-8 `filename*` 的 `Content-Disposition: attachment`。内容按 `reader` 分段读出并逐段写出，规则见[分段读写](#分段读写)；每段单独受 `timeout` 约束，一个响应驻留的内存至多两段（当前段与预取段，16 MiB），合计不超过读缓冲额度（`object_store.read_buffer_bytes`，缺省 256 MiB，见[分段读写](#分段读写)）。下载按一个完整段准入：发响应头之前取一段上限（8 MiB，对象剩余更少时按剩余）的额度，拿不到时返回 503 `object_store_busy`，不发出响应头。下载持续期间一直占用一个 `server.http.max_in_flight` 名额，这个名额与普通 API 请求共用，大文件与多人同时观看的音视频优先用 [`signed_url`](#签名-url) 让浏览器直连存储。对象不存在时 `?` 转成 404 `object_store_not_found`。响应头发出之后某一段读取失败时连接中断，客户端拿到的长度不足 `Content-Length`。
 
 | 请求头 | 响应 |
 | --- | --- |
@@ -81,6 +81,8 @@ async fn invoice(ctx: AppCtx, headers: HeaderMap) -> Result<axum::response::Resp
 文件名只用于展示，对象 key 由服务端生成。
 
 `inline(path, content_type, &headers)` 让浏览器在页面里直接显示：`content_type` 是 `image/png`、`image/jpeg`、`image/gif`、`image/webp`、`image/avif`、`application/pdf`、`audio/mpeg`、`audio/ogg`、`audio/wav`、`audio/x-wav`、`audio/webm`、`video/mp4`、`video/webm`、`video/ogg` 之一时（比较时忽略 `;` 之后的参数与大小写）按它下发并带 `Content-Disposition: inline`；其余类型（含 `text/html`、SVG、`text/xml` 与 `text/plain`；按内容判定时不带 XML 声明的 SVG 是 `text/plain`，以 `<?xml` 开头的是 `text/xml`）退回 `application/octet-stream` 加 `attachment`。`content_type` 用上传时按内容判定、随 key 落库的 `StoredFile::mime`，不用浏览器声明的值。`nosniff`、`Range` 与错误同 `download`，视频拖动进度条与断点续传都走单段 `Range`。
+
+两个方法的响应都带 `Content-Security-Policy: sandbox`：浏览器把响应当文档打开时，文档落在不透明的源里，读不到应用源的 cookie 与存储，也不能提交表单或运行脚本，这是白名单与 `nosniff` 之外的一层；图片、`<video>` 与 `<audio>` 的显示不受影响，装了 SecurityPlugin 时它保留响应自带的这条 CSP。带 `sandbox` 的 PDF 在顶层、`<iframe>` 与 `<embed>` 里都照常渲染（Chrome 155 实测）。
 
 ### 公开与私有对象
 

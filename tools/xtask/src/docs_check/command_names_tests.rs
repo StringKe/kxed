@@ -8,7 +8,7 @@ const DECLARATIONS: &str = r#"/// 文档注释里的示例不是声明：#[comma
 #[derive(Command)]
 #[command(
     name = "task dead purge",
-    plugin = TaskPlugin,
+    owners = [TaskPlugin],
     destructive,
     about = "Purge dead letters (a destructive step); see \"task dead list\")]",
     long_about = "name = \"not a path\""

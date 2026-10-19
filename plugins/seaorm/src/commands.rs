@@ -20,7 +20,7 @@ kxed_core::command_group!("migrate", "Run SeaORM migrations");
 #[derive(Command)]
 #[command(
     name = "migrate status",
-    plugin = SeaOrmPlugin,
+    owners = [SeaOrmPlugin],
     about = "List every migration and its status without changing the database"
 )]
 pub struct MigrateStatus {}
@@ -40,7 +40,7 @@ impl Command for MigrateStatus {
 #[derive(Command)]
 #[command(
     name = "migrate up",
-    plugin = SeaOrmPlugin,
+    owners = [SeaOrmPlugin],
     about = "Apply pending migrations under the same lock as the automatic migration of a starting server"
 )]
 pub struct MigrateUp {
@@ -58,7 +58,7 @@ impl Command for MigrateUp {
 #[derive(Command)]
 #[command(
     name = "migrate down",
-    plugin = SeaOrmPlugin,
+    owners = [SeaOrmPlugin],
     destructive,
     about = "Roll back migrations, starting from the most recently applied one",
     long_about = "Only a migration that implements MigrationTrait::down can be rolled back; one without it stops the command with an error that names it. PostgreSQL and SQLite undo the whole run when a migration fails. MySQL and TiDB commit each DDL statement, so the migrations rolled back before the failure stay rolled back and the command lists them before the error."
@@ -84,7 +84,7 @@ impl Command for MigrateDown {
 #[derive(Command)]
 #[command(
     name = "migrate reset",
-    plugin = SeaOrmPlugin,
+    owners = [SeaOrmPlugin],
     destructive,
     about = "Roll back every applied migration",
     long_about = "The same as migrate down with a step count that covers every applied migration: each one needs MigrationTrait::down, and a failure is reported the same way."
@@ -107,7 +107,7 @@ impl Command for MigrateReset {
 #[derive(Command)]
 #[command(
     name = "migrate refresh",
-    plugin = SeaOrmPlugin,
+    owners = [SeaOrmPlugin],
     destructive,
     about = "Roll back every applied migration, then apply all migrations again",
     long_about = "Runs migrate reset and then migrate up, each under the migration lock. When the rollback succeeds and applying fails, the database stays rolled back: fix the migration and run migrate up."
@@ -143,7 +143,7 @@ impl Command for MigrateRefresh {
 #[derive(Command)]
 #[command(
     name = "migrate fresh",
-    plugin = SeaOrmPlugin,
+    owners = [SeaOrmPlugin],
     destructive,
     about = "Drop the application tables without running down(), then apply all migrations",
     long_about = "Under the migration lock, drops every table and view in the current database or schema whose name does not start with kxed_ (the migration record table included), plus PostgreSQL enum types, then applies all migrations. Tables the framework creates all start with kxed_ and are kept. PostgreSQL and SQLite undo the whole run when it fails; MySQL and TiDB commit each DDL statement, so dropped tables stay dropped."

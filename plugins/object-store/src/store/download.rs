@@ -26,7 +26,7 @@ const INLINE_TYPES: &[&str] = &[
 
 impl ObjectStoreClient {
     /// 把对象作为附件下发，`request` 是请求头：单段 `Range` 得到 206，起点越界得到 416，其余整段 200。
-    /// 响应固定 `application/octet-stream`、`nosniff` 与 `Content-Disposition: attachment`，上传的 HTML 或 SVG 不会在应用的源下渲染。
+    /// 响应固定 `application/octet-stream`、`nosniff`、`Content-Security-Policy: sandbox` 与 `Content-Disposition: attachment`，上传的 HTML 或 SVG 不会在应用的源下渲染。
     /// 对象不存在是 404，读缓冲额度不够一个完整段是 `Busy`（503）；响应头发出后某段失败时连接中断，客户端得到长度不足的内容。
     pub async fn download(
         &self,
@@ -40,7 +40,7 @@ impl ObjectStoreClient {
     }
 
     /// 在页面里直接显示：`content_type` 是图片、PDF、音视频这类白名单类型时按它下发并带 `Content-Disposition: inline`，
-    /// 其余类型（含 HTML、SVG、`text/xml` 与 `text/plain`）退回 `application/octet-stream` 加 `attachment`。`nosniff`、`Range` 与错误同 [`Self::download`]。
+    /// 其余类型（含 HTML、SVG、`text/xml` 与 `text/plain`）退回 `application/octet-stream` 加 `attachment`。`nosniff`、CSP `sandbox`、`Range` 与错误同 [`Self::download`]。
     pub async fn inline(
         &self,
         path: &Path,
@@ -112,6 +112,10 @@ fn respond(
     headers.insert(
         header::X_CONTENT_TYPE_OPTIONS,
         HeaderValue::from_static("nosniff"),
+    );
+    headers.insert(
+        header::CONTENT_SECURITY_POLICY,
+        HeaderValue::from_static("sandbox"),
     );
     headers.insert(header::ACCEPT_RANGES, HeaderValue::from_static("bytes"));
     if let Some(e_tag) = e_tag {

@@ -69,3 +69,9 @@ error: #[derive(Command)] requires a non-generic struct; the command is built fr
    |
 72 | struct Generic<T> {
    |               ^^^
+
+error: #[command] takes owners = [PluginType] like #[config]; rewrite plugin = P as owners = [P] and list every owner in one list
+  --> tests/ui/fail/command_registration.rs:77:34
+   |
+77 | #[command(name = "orders retry", plugin = Billing)]
+   |                                  ^^^^^^

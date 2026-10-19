@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 
 runtime_repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-runtime_context="${KXED_RUNTIME_CONTEXT:-}"
+runtime_context="${KXED_TEST_DEPLOY_RUNTIME_CONTEXT:-}"
 runtime_protocol_options=()
 runtime_metrics_port=9090
 runtime_split=0
@@ -21,7 +21,7 @@ runtime_kube() {
 
 runtime_require_environment() {
   if [[ "$runtime_context" != kind-* ]]; then
-    echo "FAIL: KXED_RUNTIME_CONTEXT must name an explicit kind context" >&2
+    echo "FAIL: KXED_TEST_DEPLOY_RUNTIME_CONTEXT must name an explicit kind context" >&2
     exit 1
   fi
   runtime_require_command docker

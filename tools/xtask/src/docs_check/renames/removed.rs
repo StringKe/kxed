@@ -273,4 +273,11 @@ pub(in crate::docs_check) const REMOVED: &[(&str, &str)] = &[
     ("fly-command-failed-retry", "livecell-command-failed-retry"),
     ("fly-command-failed-dismiss", "livecell-command-failed-dismiss"),
     ("改全站用 `Layout::with_document`", "the same livecell-<group>-<item> key in the application catalog"),
+    ("KXED_REDIS_URL", "KXED__REDIS__URL, or a shell-local REDIS_URL"),
+    ("KXED_TASK_URL_FILE", "a shell-local TASK_URL_FILE"),
+    ("KXED_RESOURCE_CONFIG_DIR", "a shell-local RESOURCE_CONFIG_DIR"),
+    ("KXED_EXAMPLE_UPLOAD_KEY", "KXED__LIVECELL__UPLOADS__TOKEN_KEY"),
+    ("KXED_SCHEMA_CONTEXT", "KXED_TEST_DEPLOY_SCHEMA_CONTEXT"),
+    ("KXED_RUNTIME_CONTEXT", "KXED_TEST_DEPLOY_RUNTIME_CONTEXT"),
+    ("KXED_BROWSER_BASE_URL", "KXED_TEST_BROWSER_BASE_URL"),
 ];

@@ -16,6 +16,9 @@ mod database;
 mod elasticsearch;
 mod engine;
 mod error;
+#[cfg(feature = "fuzz")]
+#[doc(hidden)]
+pub mod fuzz_entry;
 mod handle;
 #[cfg(any(
     feature = "elasticsearch",

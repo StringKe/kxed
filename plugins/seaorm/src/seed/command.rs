@@ -11,7 +11,7 @@ kxed_core::command_group!("db", "Seed the database");
 #[derive(Command)]
 #[command(
     name = "db seed",
-    plugin = SeaOrmPlugin,
+    owners = [SeaOrmPlugin],
     destructive,
     about = "Run the seeders registered with SeaOrmPlugin::seed",
     long_about = "Seeders run in registration order and share one write transaction, opened by the first Seed::db call: when a seeder fails, everything written through it is rolled back and the remaining seeders do not run. A serving process never runs seeders."

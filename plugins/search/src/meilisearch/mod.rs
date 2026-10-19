@@ -5,7 +5,7 @@
 mod analytics;
 mod batch;
 mod config;
-mod filter;
+pub(crate) mod filter;
 mod search;
 mod task;
 mod write;

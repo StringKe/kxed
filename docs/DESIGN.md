@@ -95,7 +95,7 @@ facade 是便利面。根路径只放 `App`、`AppCtx`、`AppErr`、`Result`、`
 
 ### 3.3 Plugin 组合内核
 
-`App::plugin(value)` 注册一个静态链接的应用 plugin，`App::plugins(registry)` 追加一个可复用 collection。Plugin 不是动态库、源码扫描、CLI package 或 inventory 自动发现项；它是同一个 binary 内由 Rust concrete type 标识的生命周期模块。运维命令是 inventory 声明（第 4.4 节），带 `#[command(plugin = P)]` 的命令按 `P` 是否注册过滤，plugin 本身仍不靠 inventory 发现。一个 App 内每个 concrete type 只能注册一次，需要多个实例时由应用定义不同 newtype。
+`App::plugin(value)` 注册一个静态链接的应用 plugin，`App::plugins(registry)` 追加一个可复用 collection。Plugin 不是动态库、源码扫描、CLI package 或 inventory 自动发现项；它是同一个 binary 内由 Rust concrete type 标识的生命周期模块。运维命令是 inventory 声明（第 4.4 节），带 `#[command(owners = [P])]` 的命令按 `P` 是否注册过滤，plugin 本身仍不靠 inventory 发现。一个 App 内每个 concrete type 只能注册一次，需要多个实例时由应用定义不同 newtype。
 
 <!-- 不编译：trait 签名摘要，五个 async hook 的默认实现省略 -->
 ```rust,ignore
@@ -319,7 +319,7 @@ wire 与存储按声明的 `name` 派生的 64 位键（`kxed_core::key_of`）�
 - 命令声明是 `kxed-core` 里的纯静态数据（路径、说明、`ArgSpec`、owner、解析与执行函数指针），`#[derive(Command)]` 生成它并经 inventory 登记，形状与 `#[task] impl NormalTask` 对齐。core 不依赖 clap，capability 与 plugin 只依赖 core 就能贡献命令。
 - 解析用 clap 的 builder API，只放在 facade：命令树要等 App 组装完才知道哪些 plugin 已注册，derive 写法表达不了这种运行时树；clap_derive 的展开还要求应用自己依赖 clap。
 - 命令分离线与启动两档。`config check`、`routes` 这类只读声明与配置的命令不启动 plugin，镜像构建期也能跑；要读写共享存储的命令沿用命令进程改写执行面后启动全部 plugin，与服务进程用同一份配置和同一组 plugin，结果与服务进程看到的一致。
-- 不在 `Plugin` trait 上加命令 SPI：`plugins_with` 构造的实例要到启动后才存在，而 `--help` 与分发都发生在启动之前。按类型的 `#[command(plugin = P)]` 与 section 认领用同一份注册清单过滤。`routes` 要列出 plugin 合入的路由，路由路径常来自构造参数，所以那里用实例方法 `Plugin::routes`，`plugins_with` 的实例离线列不出来。
+- 不在 `Plugin` trait 上加命令 SPI：`plugins_with` 构造的实例要到启动后才存在，而 `--help` 与分发都发生在启动之前。按类型的 `#[command(owners = [P])]` 与 section 认领用同一份注册清单过滤。`routes` 要列出 plugin 合入的路由，路由路径常来自构造参数，所以那里用实例方法 `Plugin::routes`，`plugins_with` 的实例离线列不出来。
 - `stat --remote` 读 management 上的 JSON `/stat`，不解析 `/metrics`：Prometheus 文本没有现成的解析依赖，JSON 端点直接给出结构化快照，还能带上各 plugin 的段落。`--cluster` 经 Fabric 内部 ask（`KIND_NODE_STAT`）收集成员快照，业务仍看不到 `NodeId`。
 - 退出码沿用 sysexits（64、69、70、78），配置错误在 serve 与 `config check` 下同为 78，部署脚本可以按退出码区分配置错误、依赖不可用与程序错误。
 - 命令的结果是 `Output`，不是「文本加退出码」：一句话的结果也用 `Record`，`--json` 下才有稳定的键；部分成功用 `Output::failed`，成功的条目照常输出，退出码为 1。`Command::run` 的签名因此保持 `Result<Output, AppErr>` 一种。
@@ -1188,7 +1188,7 @@ N=1 不等待其他节点出现。业务 handler 的返回错误或已被隔离�
 | Security | `kxed_security_reject_total{reason}`、`kxed_security_rate_limit_process_local_clustered`、`kxed_security_forwarded_header_ignore_total` |
 | Session | `kxed_session_evict_total`、`kxed_session_anonymous_evict_total`、`kxed_session_record_reject_total{operation}`、`kxed_session_backend_error_total{operation}`（含超过 `session.backend_timeout` 的调用）、`kxed_session_sweep_failure_total`、`kxed_session_store_degraded` |
 | Cache | `kxed_cache_degraded` |
-| I18n | `kxed_i18n_missing_total{locale}` |
+| I18n | `kxed_i18n_missing_total{locale}`、`kxed_i18n_format_error_total{locale}` |
 | TLS | `kxed_tls_certificate_expiry_timestamp_seconds`、`kxed_tls_reload_total{outcome}`、`kxed_tls_handshake_failure_total{protocol}` |
 | Auth | `kxed_auth_decisions_total{guard,outcome}`、`kxed_auth_unavailable_total{reason}`、`kxed_auth_store_timeout_total{guard,source}`（`source` 为 `request` 或 `background`）、`kxed_auth_store_pool_exhaustion_total`（业务池取不到连接、探测连接复查成功）、`kxed_auth_renew_failure_total`、`kxed_auth_login_limit_saturation_total{limit}`（`limit` 为 `account` 或 `two_factor`，`with_accounts()` 账户表登录撞上账户维度额度、两步登录第二步或 TOTP 确认撞上 `TWO_FACTOR_QUOTA` 时每个请求计 1） |
 | Authz | `kxed_authz_decisions_total{guard,outcome}` |

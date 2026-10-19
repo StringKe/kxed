@@ -5,7 +5,7 @@
 pub mod auth {
     pub use kxed_plugin_auth::{
         argon2, hash_recovery_code, install_crypto_provider, jsonwebtoken, login_url,
-        recovery_codes, return_path, verify_recovery_code, AnonymousPaths, AnonymousRule,
+        matches_recovery_code, recovery_codes, return_path, AnonymousPaths, AnonymousRule,
         AppCtxAuth, AuthAudit, AuthCapability, AuthConfig, AuthError, AuthGuard, AuthGuardConfig,
         AuthGuards, AuthKind, AuthMetrics, AuthOutcome, AuthPlugin, AuthPolicy, AuthPrincipal,
         AuthSessionInfo, AuthSessionValidator, AuthSessions, AuthStore, GuardPathConfig,

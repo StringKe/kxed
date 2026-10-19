@@ -15,7 +15,7 @@ account_command! {
     #[command(
         name = "auth totp reset",
         destructive,
-        plugin = AuthPlugin,
+        owners = [AuthPlugin],
         about = "Clear the TOTP secret and recovery codes of an account that lost its two-factor device; its tokens and sessions end at their next check",
         long_about = "After the reset the account signs in with its password alone and can enable TOTP again. Verify who is asking before you run it."
     )]
@@ -41,7 +41,7 @@ impl Command for TotpReset {
 #[derive(Command)]
 #[command(
     name = "auth totp rekey",
-    plugin = AuthPlugin,
+    owners = [AuthPlugin],
     about = "Re-encrypt stored TOTP secrets under the current app.key after a key rotation",
     long_about = "Run it after every process has restarted with the new app.key and still has the old key in app.previous_keys. Secrets only an old key could open are re-encrypted under the current key; running it again changes nothing. Once it reports unreadable 0, no stored secret depends on the old key and the old key can be removed. Accounts counted as unreadable could not be opened by any configured key; reset them with auth totp reset."
 )]

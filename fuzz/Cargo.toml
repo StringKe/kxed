@@ -44,6 +44,7 @@ bin = [
     { name = "sdui_rich_text", path = "fuzz_targets/sdui_rich_text.rs", test = false, doc = false, bench = false },
     { name = "sdui_table_cursor", path = "fuzz_targets/sdui_table_cursor.rs", test = false, doc = false, bench = false },
     { name = "seaorm_keyset_cursor", path = "fuzz_targets/seaorm_keyset_cursor.rs", test = false, doc = false, bench = false },
+    { name = "search_filter_literal", path = "fuzz_targets/search_filter_literal.rs", test = false, doc = false, bench = false },
     { name = "session_cookie_reissue", path = "fuzz_targets/session_cookie_reissue.rs", test = false, doc = false, bench = false },
     { name = "session_record", path = "fuzz_targets/session_record.rs", test = false, doc = false, bench = false },
     { name = "task_control_wire", path = "fuzz_targets/task_control_wire.rs", test = false, doc = false, bench = false },
@@ -67,6 +68,7 @@ cargo-fuzz = true
 
 # 每个 target 的 libFuzzer `-max_len`；未列出的 target 用 4096。
 [package.metadata.kxed-fuzz.max-len]
+app_signed_token = 70000
 dispatch_envelope = 70000
 event_frame = 70000
 fabric_frame = 70000
@@ -100,6 +102,7 @@ kxed-plugin-livecell = { path = "../plugins/livecell/plugin", features = ["fuzz"
 # `s3` 带进的 crc-fast 另产出 cdylib，macOS 上带 sancov 插桩链接不过；Range 解码不需要 S3。
 kxed-plugin-object-store = { path = "../plugins/object-store", default-features = false, features = ["fuzz"] }
 kxed-plugin-seaorm = { path = "../plugins/seaorm", default-features = false, features = ["fuzz", "sqlite"] }
+kxed-plugin-search = { path = "../plugins/search", features = ["fuzz"] }
 kxed-plugin-security = { path = "../plugins/security", features = ["fuzz"] }
 kxed-plugin-session = { path = "../plugins/session", features = ["fuzz"] }
 kxed-presence = { path = "../capabilities/presence", features = ["fuzz"] }

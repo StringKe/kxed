@@ -187,7 +187,7 @@ Every list command that pages takes `--limit` with a default of 64 and a maximum
 
 ## Write a command
 
-- `#[command(name = "orders charge create")]` is the command path. Each segment is lowercase kebab-case, and the first one cannot be `serve` or `help`. A plugin's command adds `plugin = P` and appears only when `P` is registered.
+- `#[command(name = "orders charge create")]` is the command path. Each segment is lowercase kebab-case, and the first one cannot be `serve` or `help`. A plugin's command adds `owners = [P]` (the same spelling as `#[config(owners = [P])]`, several owners allowed) and appears only when one of them is registered.
 - Reserved names apply to options only: a long name cannot be `json`, `color`, `env`, `verbose`, `help` or `version`, a short name cannot be `-v`, `-h` or `-V`, and a destructive command also reserves `--force`; the field name of a positional argument is unrestricted.
 - The first paragraph of the type's rustdoc is its description in `--help`, and a field's rustdoc describes the argument; `#[command(about = "..", long_about = "..")]` and `#[arg(help = "..")]` override the rustdoc. `kxed::command_group!("orders", "Order operations")` gives the `orders` group its one-line description.
 - A field without `long` or `short` is positional, `bool` is a flag, `Option<T>` may be left out and `Vec<T>` repeats; `#[arg(long, short, default = 64)]` writes an option. Field types implement `FromStr`; a value that does not parse exits 64 and names the argument.

@@ -17,8 +17,8 @@ export const MODES = [
 
 // 由 `cargo xtask browser-regression` 启动 livecell-foundation 后注入；单独运行时同样要先起示例进程。
 export function baseUrl() {
-  const url = process.env.KXED_BROWSER_BASE_URL
-  if (!url) throw new Error('KXED_BROWSER_BASE_URL is not set; run cargo xtask browser-regression')
+  const url = process.env.KXED_TEST_BROWSER_BASE_URL
+  if (!url) throw new Error('KXED_TEST_BROWSER_BASE_URL is not set; run cargo xtask browser-regression')
   return url.replace(/\/$/, '')
 }
 

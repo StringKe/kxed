@@ -121,6 +121,30 @@ fn tampered_or_foreign_ciphertexts_are_rejected_without_panicking() {
     ));
 }
 
+/// 上限按 base64 串长计：解密在解码前拒绝超长输入，加密拒绝产出超长密文，上限以内的最长密文照常往返。
+#[test]
+fn ciphertexts_longer_than_the_limit_are_refused_both_ways() {
+    use super::cipher::{MAX_CIPHERTEXT_BYTES, SEALED_OVERHEAD};
+    let crypto = Crypto::new(key(1));
+    let longest = MAX_CIPHERTEXT_BYTES / 4 * 3 - SEALED_OVERHEAD;
+    let token = crypto.encrypt(PURPOSE, &vec![7; longest]).unwrap();
+    assert_eq!(token.len(), MAX_CIPHERTEXT_BYTES);
+    assert_eq!(crypto.decrypt(PURPOSE, &token).unwrap().len(), longest);
+    assert!(matches!(
+        crypto.encrypt(PURPOSE, &vec![7; longest + 1]),
+        Err(CryptoError::Encode(_))
+    ));
+    let padded = format!("{token}A");
+    assert!(matches!(
+        crypto.decrypt(PURPOSE, &padded),
+        Err(CryptoError::Malformed)
+    ));
+    assert_eq!(
+        AppErr::from(CryptoError::Malformed).code(),
+        Some("decrypt_failed")
+    );
+}
+
 #[test]
 fn rotation_keeps_old_ciphertexts_readable_and_encrypts_with_the_current_key() {
     let old = Crypto::new(key(1));

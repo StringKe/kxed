@@ -19,7 +19,7 @@ kxed_core::command_group!("search relay", "Run the synchronization relay");
 #[derive(Command)]
 #[command(
     name = "search status",
-    plugin = SearchPlugin,
+    owners = [SearchPlugin],
     about = "Show the sync backlog, dead letters and latest import of each index"
 )]
 struct SearchStatus {
@@ -66,7 +66,7 @@ fn status_row(index: String, status: SyncStatus) -> [Cell; 5] {
 #[derive(Command)]
 #[command(
     name = "search dead list",
-    plugin = SearchPlugin,
+    owners = [SearchPlugin],
     about = "List the changes of an index that automatic retries gave up on, by id; when the result ends with `next`, pass it as --after to read the following page"
 )]
 struct SearchDeadList {
@@ -116,7 +116,7 @@ impl Command for SearchDeadList {
 #[derive(Command)]
 #[command(
     name = "search dead retry",
-    plugin = SearchPlugin,
+    owners = [SearchPlugin],
     about = "Put dead letters of an index back into the outbox by id, or every dead letter of the index with --all; the serving relay syncs them again with a new sequence",
     long_about = "Ids that do not exist in the index are skipped. With --all the command handles up to 10000 dead letters per run, and only those that existed when it started; when more remain, the result carries `next` and --all --after <next> continues from it. A storage failure part-way prints the number requeued so far and then the error."
 )]
@@ -214,7 +214,7 @@ mod tests {
 #[derive(Command)]
 #[command(
     name = "search relay run",
-    plugin = SearchPlugin,
+    owners = [SearchPlugin],
     about = "Claim and process one batch of outbox changes; leases keep it from writing what a serving relay writes"
 )]
 struct SearchRelayRun {}

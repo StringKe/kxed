@@ -300,4 +300,11 @@ pub(in crate::docs_check) const CURRENT_SECTIONS: &[(&str, &str)] = &[
     ("fly-command-failed-retry", "livecell-runtime-notice-copy"),
     ("fly-command-failed-dismiss", "livecell-runtime-notice-copy"),
     ("改全站用 `Layout::with_document`", "livecell-builtin-copy-lookup"),
+    ("KXED_REDIS_URL", "shell-variable-names"),
+    ("KXED_TASK_URL_FILE", "shell-variable-names"),
+    ("KXED_RESOURCE_CONFIG_DIR", "shell-variable-names"),
+    ("KXED_EXAMPLE_UPLOAD_KEY", "shell-variable-names"),
+    ("KXED_SCHEMA_CONTEXT", "shell-variable-names"),
+    ("KXED_RUNTIME_CONTEXT", "shell-variable-names"),
+    ("KXED_BROWSER_BASE_URL", "shell-variable-names"),
 ];

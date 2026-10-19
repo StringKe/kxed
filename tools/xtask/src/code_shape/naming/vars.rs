@@ -2,7 +2,7 @@
 //! 都是基准变量，整数时长的单位后缀只用 `_SECS`、`_MS`；span 名是点分小写的 `<域>.<动作>`；xtask 命令以实现模块名开头，入口函数叫 `run`。
 
 use super::exceptions::{HISTORY_REGISTRIES, HOST_VARIABLES, XTASK_COMMANDS};
-use crate::docs_check::env_names::BOOTSTRAP;
+use crate::docs_check::env_names::{is_tool_or_host, BOOTSTRAP};
 
 pub(super) const XTASK_MAIN: &str = "tools/xtask/src/main.rs";
 const PREFIX: &str = "KXED_";
@@ -28,7 +28,7 @@ const OTHER_UNITS: &[&str] = &[
     "MICROS",
     "NANOS",
 ];
-/// 测试代码里读写环境变量的写法；只出现在字符串里的 `KXED_LOCALE=..` 这类 cookie 不是变量。
+/// 测试代码里读写环境变量的写法；只出现在字符串里的 `KXED_LOCALE=..` 这类 cookie 不是变量。shell 脚本里的每个名字都是变量。
 const ENV_ACCESS: &[&str] = &[
     "env::var(",
     "env::var_os(",
@@ -37,7 +37,11 @@ const ENV_ACCESS: &[&str] = &[
     "set_var(",
     "remove_var(",
     ": &str = \"",
+    "process.env.",
 ];
+const SHELL: &str = ".sh";
+/// 浏览器端到端用例不在 `tests/` 目录下，同样是测试代码。
+const BROWSER_END_TO_END: &str = "/e2e/";
 /// 测试变量规则覆盖的源码根；`tools/` 的夹具字符串本来就是被检查的样本。
 const TEST_ROOTS: &[&str] = &[
     "crates/",
@@ -60,10 +64,12 @@ pub(super) fn env_failures(name: &str, lines: &[&str]) -> Vec<String> {
         return Vec::new();
     }
     let benchmark = name.starts_with(BENCHMARK);
-    let test = super::is_test_path(name) && TEST_ROOTS.iter().any(|root| name.starts_with(root));
+    let test = (super::is_test_path(name) || name.contains(BROWSER_END_TO_END))
+        && TEST_ROOTS.iter().any(|root| name.starts_with(root));
+    let shell = name.ends_with(SHELL);
     let mut failures = Vec::new();
     for (index, line) in lines.iter().enumerate() {
-        let accessed = ENV_ACCESS.iter().any(|access| line.contains(access));
+        let accessed = shell || ENV_ACCESS.iter().any(|access| line.contains(access));
         for variable in variables(line) {
             let segments: Vec<&str> = variable.split('_').collect();
             let reordered = segments.len() > 3
@@ -94,7 +100,7 @@ pub(super) fn env_failures(name: &str, lines: &[&str]) -> Vec<String> {
             if benchmark && !allowed {
                 failures.push(format!("{name}:{}: `{variable}` is a benchmark variable; name it `KXED_BENCH_<tool or domain>_*`", index + 1));
             }
-            if test && accessed && !allowed && !reordered {
+            if test && accessed && !allowed && !reordered && !is_tool_or_host(variable) {
                 failures.push(format!("{name}:{}: `{variable}` is a test variable; name it `KXED_TEST_<domain>_*`, and a child-process handoff `KXED_TEST_<domain>_CHILD_*`", index + 1));
             }
         }

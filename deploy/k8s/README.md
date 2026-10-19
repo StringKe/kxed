@@ -48,10 +48,10 @@ kubectl kustomize "$selected_overlay" | grep 'image: .*@sha256:'
 全部应用 workload 必须使用同一个 Task 存储 Secret，包含由部署方选择的共享 PostgreSQL URL。full-backend 的 Task 存储 namespace 与 `fabric.cluster.id` 都是 `kxed-production`，自有应用按 [改造清单](../README.md#改造清单) 换成自己的名字，和其他应用共用一个 Task 库时 namespace 必须不同；缩回 N=1 仍保留这份配置。先从 secret manager 把实际 URL 写入受保护文件，再创建 Secret：
 
 ```bash
-: "${KXED_TASK_URL_FILE:?set the protected file containing the shared Task database URL}"
+: "${TASK_URL_FILE:?set the protected file containing the shared Task database URL}"
 kubectl create namespace kxed --dry-run=client -o yaml | kubectl apply -f -
 kubectl -n kxed create secret generic kxed-task-storage \
-  --from-file=url="$KXED_TASK_URL_FILE"
+  --from-file=url="$TASK_URL_FILE"
 ```
 
 Secret 引用不是 optional，缺失时 Pod 不能启动；配置错误时 image 的 `ENTRYPOINT` 先跑的预检打印 `config check: FAIL` 报告后退出，不绑定端口；数据库无法连接或初始化时应用启动失败。不要把每个 Pod 的临时目录或独立 SQLite 文件作为共享数据源。full-backend 已启用 PostgreSQL、MySQL、Redis 与 Valkey Task 驱动，自行组合 facade 的应用按数据源启用 `task-postgres`、`task-mysql` 或 `task-redis` feature；框架不按 Pod 数量选择驱动或数据源。
@@ -67,15 +67,15 @@ Secret 引用不是 optional，缺失时 Pod 不能启动；配置错误时 imag
 `database.toml`、`redis.toml` 与 `session.toml` 的结构见 [external 示例](../../examples/full-backend/config/environments/external)；实际 URL、`app.key` 和 JWT 签名密钥由部署方提供，示例目录不带密钥。`app.key` 是标准 base64，解码后至少 64 字节，生成一次后全部 Pod 共用，已有的 `app.toml` 不覆盖，换 key 按 [crypto 轮换](../../crates/core/src/crypto/README.md#轮换) 进行：
 
 ```bash
-: "${KXED_RESOURCE_CONFIG_DIR:?set the protected directory containing external resource TOML files}"
-[ -e "$KXED_RESOURCE_CONFIG_DIR/app.toml" ] \
-  || printf 'key = "%s"\n' "$(openssl rand 64 | base64 | tr -d '\n')" > "$KXED_RESOURCE_CONFIG_DIR/app.toml"
+: "${RESOURCE_CONFIG_DIR:?set the protected directory containing external resource TOML files}"
+[ -e "$RESOURCE_CONFIG_DIR/app.toml" ] \
+  || printf 'key = "%s"\n' "$(openssl rand 64 | base64 | tr -d '\n')" > "$RESOURCE_CONFIG_DIR/app.toml"
 kubectl -n kxed create secret generic kxed-resources \
-  --from-file=app.toml="$KXED_RESOURCE_CONFIG_DIR/app.toml" \
-  --from-file=database.toml="$KXED_RESOURCE_CONFIG_DIR/database.toml" \
-  --from-file=redis.toml="$KXED_RESOURCE_CONFIG_DIR/redis.toml" \
-  --from-file=session.toml="$KXED_RESOURCE_CONFIG_DIR/session.toml" \
-  --from-file=auth.toml="$KXED_RESOURCE_CONFIG_DIR/auth.toml"
+  --from-file=app.toml="$RESOURCE_CONFIG_DIR/app.toml" \
+  --from-file=database.toml="$RESOURCE_CONFIG_DIR/database.toml" \
+  --from-file=redis.toml="$RESOURCE_CONFIG_DIR/redis.toml" \
+  --from-file=session.toml="$RESOURCE_CONFIG_DIR/session.toml" \
+  --from-file=auth.toml="$RESOURCE_CONFIG_DIR/auth.toml"
 ```
 
 仓库的本地运行验证可用 `cargo xtask kustomize-prepare <context>` 准备 PostgreSQL、Redis 和随机 Secret。该命令只接受仓库的三个 kind 测试 context（`kind-kxed-runtime`、`kind-kxed-ingress-runtime` 与 `cargo xtask k8s-rolling` 独占的 `kind-kxed-rolling`），与 `tests/deploy` 运行脚本的 context 要求一致，要求 `kxed` namespace 尚不存在，并拒绝覆盖已有资源。PostgreSQL 使用 PVC，应用 Pod 重建后 Task 数据保留；删除测试 namespace 会清理该 fixture。该命令不用于生产配置。
@@ -179,7 +179,7 @@ kubectl -n kxed get udproute kxed-udp -o jsonpath='{.status.parents[*].condition
 单节点 kind 没有 LoadBalancer address，Gateway 顶层 `Programmed` 会保持 `AddressNotAssigned`；listener 仍可 Programmed，Envoy 的 NodePort 也可执行完整数据面验证。本机验证使用：
 
 ```bash
-KXED_RUNTIME_CONTEXT=kind-kxed-runtime \
+KXED_TEST_DEPLOY_RUNTIME_CONTEXT=kind-kxed-runtime \
   tests/deploy/gateway-api-runtime.sh
 ```
 
@@ -220,7 +220,7 @@ kubectl --context kind-kxed-ingress-runtime -n ingress-nginx rollout status depl
 kubectl --context kind-kxed-ingress-runtime label namespace ingress-nginx kxed.io/http-ingress=true
 cargo run --locked --quiet -p xtask -- kustomize-prepare kind-kxed-ingress-runtime
 kubectl --context kind-kxed-ingress-runtime apply -k deploy/k8s/ingress/app
-KXED_RUNTIME_CONTEXT=kind-kxed-ingress-runtime \
+KXED_TEST_DEPLOY_RUNTIME_CONTEXT=kind-kxed-ingress-runtime \
   tests/deploy/ingress-runtime.sh
 ```
 

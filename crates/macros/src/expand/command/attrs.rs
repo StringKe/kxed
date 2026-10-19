@@ -4,6 +4,7 @@ use super::rules::kebab;
 use crate::support::{set_flag_once, set_once};
 use proc_macro2::Span;
 use syn::ext::IdentExt;
+use syn::punctuated::Punctuated;
 use syn::{
     DeriveInput, Expr, Field, GenericArgument, Ident, Lit, LitChar, LitStr, PathArguments, Token,
     Type, UnOp,
@@ -47,11 +48,16 @@ pub(super) fn container(input: &DeriveInput) -> syn::Result<Container> {
                 set_flag_once(COMMAND, &mut offline, (), &meta)
             } else if meta.path.is_ident("destructive") {
                 set_flag_once(COMMAND, &mut destructive, (), &meta)
-            } else if meta.path.is_ident("plugin") {
-                owners.push(meta.value()?.parse()?);
+            } else if meta.path.is_ident("owners") {
+                let value = meta.value()?;
+                let content;
+                syn::bracketed!(content in value);
+                owners.extend(Punctuated::<Type, Token![,]>::parse_terminated(&content)?);
                 Ok(())
+            } else if meta.path.is_ident("plugin") {
+                Err(meta.error("#[command] takes owners = [PluginType] like #[config]; rewrite plugin = P as owners = [P] and list every owner in one list"))
             } else {
-                Err(meta.error("unsupported #[command] argument; expected name = \"..\", about = \"..\", long_about = \"..\", offline, destructive or plugin = PluginType"))
+                Err(meta.error("unsupported #[command] argument; expected name = \"..\", about = \"..\", long_about = \"..\", offline, destructive or owners = [PluginType]"))
             }
         })?;
     }

@@ -36,4 +36,7 @@ pub(super) const RENAMES: &[(&str, &str, &str)] = &[
     ("value::truthy", "value::is_truthy", "bool-predicate-check"),
     ("cluster_configured", "LivecellMesh::is_cluster_configured", "bool-predicate-check"),
     ("cluster_observed", "LivecellMesh::is_cluster_observed", "bool-predicate-check"),
+    ("verify_recovery_code", "matches_recovery_code", "pure-predicate-names"),
+    ("TopicAuthorizer::authorize", "TopicAuthorizer::allows", "pure-predicate-names"),
+    ("ObjectStoreUploads::verify", "ObjectStoreUploads::accepts", "pure-predicate-names"),
 ];

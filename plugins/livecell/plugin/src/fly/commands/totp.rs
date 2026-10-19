@@ -9,7 +9,7 @@ account_command! {
     #[command(
         name = "fly totp import",
         destructive,
-        plugin = FlyAccountPlugin,
+        owners = [FlyAccountPlugin],
         about = "Import a TOTP secret an older system already bound (base32; prompted on a terminal, otherwise the first line of stdin)",
         long_about = "The import replaces the TOTP secret the account already has, clears its recovery codes and ends its sessions. On a terminal the command asks for confirmation, then prompts for the secret without echo. In a script the secret is the first line of stdin and --force is required; redirect it from a file or a password manager: app fly totp import alice --force < secret.txt. Do not echo a literal secret; it would stay in the shell history."
     )]
@@ -43,7 +43,7 @@ account_command! {
     #[command(
         name = "fly totp reset",
         destructive,
-        plugin = FlyAccountPlugin,
+        owners = [FlyAccountPlugin],
         about = "Clear the TOTP secret and recovery codes of an account that lost its two-factor device; its sessions end at their next check",
         long_about = "After the reset the account signs in with its password alone and can enable TOTP again on its account page. Verify who is asking before you run it."
     )]
@@ -72,7 +72,7 @@ impl Command for TotpReset {
 #[derive(Command)]
 #[command(
     name = "fly totp rekey",
-    plugin = FlyAccountPlugin,
+    owners = [FlyAccountPlugin],
     about = "Re-encrypt stored TOTP secrets under the current key after a key rotation",
     long_about = "Run it after every process has restarted with the new app.key (or fly.accounts.totp_key) and still has the old key in app.previous_keys (or fly.accounts.previous_totp_keys). Secrets only an old key could open are re-encrypted under the current key; running it again changes nothing. Once it reports unreadable 0, no stored secret depends on the old key and the old key can be removed. Accounts counted as unreadable could not be opened by any configured key; reset them with fly totp reset."
 )]

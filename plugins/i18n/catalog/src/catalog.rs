@@ -1,7 +1,7 @@
 use crate::{I18nError, Locale};
 use fluent_bundle::concurrent::FluentBundle;
-use fluent_bundle::{FluentArgs, FluentResource, FluentValue};
-use std::collections::{BTreeMap, HashMap};
+use fluent_bundle::{FluentArgs, FluentError, FluentResource, FluentValue};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Mutex;
 
 /// 文案插值参数。数字参数参与 Fluent 的复数规则选择。
@@ -84,6 +84,7 @@ impl CatalogBuilder {
             bundles: self.bundles,
             fallback: Locale::en(),
             missing: Mutex::new(BTreeMap::new()),
+            format_errors: Mutex::default(),
         }
     }
 }
@@ -109,6 +110,14 @@ pub struct Catalog {
     bundles: HashMap<Locale, FluentBundle<FluentResource>>,
     fallback: Locale,
     missing: Mutex<BTreeMap<Locale, u64>>,
+    format_errors: Mutex<FormatErrors>,
+}
+
+/// `keys` 只装目录里定义过的 key，大小以目录为界。
+#[derive(Default)]
+struct FormatErrors {
+    keys: BTreeSet<(Locale, String)>,
+    totals: BTreeMap<Locale, u64>,
 }
 
 impl Catalog {
@@ -196,7 +205,35 @@ impl Catalog {
         });
         let mut errors = Vec::new();
         let text = bundle.format_pattern(pattern, fluent_args.as_ref(), &mut errors);
+        if !errors.is_empty() {
+            self.record_format_errors(locale, key, &errors);
+        }
         Some(text.into_owned())
+    }
+
+    /// 少传参数或用了没注册的函数时 Fluent 照样给出带占位的文本；记在定义这条文案的 locale 上，每个 key 只在第一次写 warn。
+    fn record_format_errors(&self, locale: &Locale, key: &str, errors: &[FluentError]) {
+        let mut failed = self
+            .format_errors
+            .lock()
+            .expect("i18n format error counter");
+        let first = failed.keys.insert((locale.clone(), key.to_string()));
+        *failed.totals.entry(locale.clone()).or_default() += 1;
+        if first {
+            let error = join(errors.iter());
+            tracing::warn!(target: "kxed::i18n", %locale, key, %error, "message failed to format");
+        }
+    }
+
+    /// 按 locale 的格式化出错累计次数，与 [`Catalog::missing_total`] 同形，宿主据此输出 metrics。
+    pub fn format_error_total(&self) -> Vec<(Locale, u64)> {
+        self.format_errors
+            .lock()
+            .expect("i18n format error counter")
+            .totals
+            .iter()
+            .map(|(locale, count)| (locale.clone(), *count))
+            .collect()
     }
 
     /// 每个 locale 只在第一次缺 key 时写 warn，之后只累计次数，缺 key 的请求再多也不会刷屏。

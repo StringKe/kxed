@@ -44,7 +44,7 @@ KXED_SERVICES_REGISTRY=pkg.example.com/dockerhub KXED_DEPLOY_DOCKER=1 tests/depl
 kind create cluster --name kxed-schema
 kubectl --context kind-kxed-schema apply -f https://github.com/kubernetes-sigs/gateway-api/releases/download/v1.6.1/standard-install.yaml
 kubectl --context kind-kxed-schema apply --server-side -f https://github.com/envoyproxy/gateway/releases/download/v1.9.0/envoy-gateway-crds.yaml
-KXED_SCHEMA_CONTEXT=kind-kxed-schema tests/deploy/gateway-api-server-dry-run.sh
+KXED_TEST_DEPLOY_SCHEMA_CONTEXT=kind-kxed-schema tests/deploy/gateway-api-server-dry-run.sh
 kind delete cluster --name kxed-schema
 ```
 
@@ -58,25 +58,25 @@ kind delete cluster --name kxed-schema
 按 [`deploy/k8s`](../../deploy/k8s/README.md) 在名为 `kxed-runtime` 的单节点 kind 集群安装 controller 并 load image 后运行：
 
 ```bash
-export KXED_RUNTIME_CONTEXT=kind-kxed-runtime
-cargo run --locked --quiet -p xtask -- kustomize-prepare "$KXED_RUNTIME_CONTEXT"
-kubectl --context "$KXED_RUNTIME_CONTEXT" apply -k deploy/k8s/gateway-api/app
+export KXED_TEST_DEPLOY_RUNTIME_CONTEXT=kind-kxed-runtime
+cargo run --locked --quiet -p xtask -- kustomize-prepare "$KXED_TEST_DEPLOY_RUNTIME_CONTEXT"
+kubectl --context "$KXED_TEST_DEPLOY_RUNTIME_CONTEXT" apply -k deploy/k8s/gateway-api/app
 tests/deploy/gateway-api-runtime.sh
-kubectl --context "$KXED_RUNTIME_CONTEXT" -n kxed delete deployment/kxed poddisruptionbudget/kxed --cascade=foreground --wait=true
-kubectl --context "$KXED_RUNTIME_CONTEXT" apply -k deploy/k8s/split
+kubectl --context "$KXED_TEST_DEPLOY_RUNTIME_CONTEXT" -n kxed delete deployment/kxed poddisruptionbudget/kxed --cascade=foreground --wait=true
+kubectl --context "$KXED_TEST_DEPLOY_RUNTIME_CONTEXT" apply -k deploy/k8s/split
 tests/deploy/gateway-api-runtime.sh
-kubectl --context "$KXED_RUNTIME_CONTEXT" apply -k deploy/k8s/rollback/stage-app
-kubectl --context "$KXED_RUNTIME_CONTEXT" -n kxed rollout status deployment/kxed --timeout=180s
-kubectl --context "$KXED_RUNTIME_CONTEXT" apply -k deploy/k8s/rollback/gateway-api
+kubectl --context "$KXED_TEST_DEPLOY_RUNTIME_CONTEXT" apply -k deploy/k8s/rollback/stage-app
+kubectl --context "$KXED_TEST_DEPLOY_RUNTIME_CONTEXT" -n kxed rollout status deployment/kxed --timeout=180s
+kubectl --context "$KXED_TEST_DEPLOY_RUNTIME_CONTEXT" apply -k deploy/k8s/rollback/gateway-api
 tests/deploy/wait-app-endpoints.sh
-kubectl --context "$KXED_RUNTIME_CONTEXT" -n kxed delete deployment/kxed-public deployment/kxed-background poddisruptionbudget/kxed-public poddisruptionbudget/kxed-background --ignore-not-found --cascade=foreground --wait=true
+kubectl --context "$KXED_TEST_DEPLOY_RUNTIME_CONTEXT" -n kxed delete deployment/kxed-public deployment/kxed-background poddisruptionbudget/kxed-public poddisruptionbudget/kxed-background --ignore-not-found --cascade=foreground --wait=true
 tests/deploy/gateway-api-runtime.sh
 ```
 
 `ingress-runtime.sh` 使用同一套 Fabric、业务协议和私网 metrics 门禁。HTTP 与 WebSocket 经固定 ingress-nginx controller 的 NodePort，业务 TCP、UDP 经两个 `LoadBalancer` Service 的 NodePort。controller 固定为 `v1.15.1` 的官方 kind manifest，安装方式见 [`deploy/k8s`](../../deploy/k8s/README.md)。app、split 与 staged N=1 rollback 的顺序与上面相同，overlay 换成 `deploy/k8s/ingress/app`、`deploy/k8s/ingress/split` 和 `deploy/k8s/rollback/ingress`，每一步用下面的命令验证。这些 overlay 与 Gateway API overlay 都引入 forwarded-headers component，8080 只放行带 `kxed.io/http-ingress=true` 标签的 namespace；两个脚本开头分别给 `ingress-nginx` 与 `envoy-gateway-system` 打上这个标签：
 
 ```bash
-KXED_RUNTIME_CONTEXT=kind-kxed-ingress-runtime \
+KXED_TEST_DEPLOY_RUNTIME_CONTEXT=kind-kxed-ingress-runtime \
   tests/deploy/ingress-runtime.sh
 ```
 

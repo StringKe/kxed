@@ -104,8 +104,8 @@ async fn tokens_derived_from_app_key_survive_a_rotation_until_the_old_key_is_rem
 
     let mut dropped = boot(&store, &[("app.key", json!(secret(2, 64)))]).await;
     let uploads = dropped.state::<ObjectStoreUploads>().unwrap();
-    assert!(uploads.verify(&fresh.token, &viewer));
-    assert!(!uploads.verify(&old.token, &viewer));
+    assert!(uploads.accepts(&fresh.token, &viewer));
+    assert!(!uploads.accepts(&old.token, &viewer));
     let gone = uploads.get(&old.token, &viewer).await.unwrap_err();
     assert_eq!(gone.kind(), LiveErrorKind::NotFound);
     dropped.shutdown().await.unwrap();

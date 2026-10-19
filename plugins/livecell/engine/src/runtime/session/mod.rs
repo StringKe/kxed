@@ -155,7 +155,7 @@ impl LivecellRuntime {
         if page_state
             .topics
             .iter()
-            .any(|topic| !authorizer.authorize(viewer, topic))
+            .any(|topic| !authorizer.allows(viewer, topic))
         {
             return Err(RuntimeError::Unauthorized);
         }

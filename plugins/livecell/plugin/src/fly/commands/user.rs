@@ -10,7 +10,7 @@ use kxed_plugin_auth::RevokeScope;
 #[derive(Command)]
 #[command(
     name = "fly user create",
-    plugin = FlyAccountPlugin,
+    owners = [FlyAccountPlugin],
     about = "Create an account; the password is prompted on a terminal, otherwise read from the first line of stdin",
     long_about = "On a terminal the password is prompted for twice without echo, and the prompt states the minimum length (12 characters with SeaOrmAccountService). In a script, redirect it from a file or a password manager: app fly user create alice < password.txt, or pass show app/alice | app fly user create alice. Do not echo a literal password; it would stay in the shell history."
 )]
@@ -55,7 +55,7 @@ account_command! {
     #[command(
         name = "fly user password",
         destructive,
-        plugin = FlyAccountPlugin,
+        owners = [FlyAccountPlugin],
         about = "Reset the password of an account without its current password",
         long_about = "The sessions of the account end at their next check. On a terminal the command asks for confirmation, then prompts for the new password twice without echo; the prompt states the minimum length. In a script the new password is the first line of stdin and --force is required: app fly user password alice --force < password.txt."
     )]
@@ -85,7 +85,7 @@ impl Command for UserPassword {
 account_command! {
     #[command(
         name = "fly user show",
-        plugin = FlyAccountPlugin,
+        owners = [FlyAccountPlugin],
         about = "Show an account by username or --id; `user` is the account id that auth session list and auth session revoke take as the subject"
     )]
     struct UserShow;
@@ -107,7 +107,7 @@ impl Command for UserShow {
 #[derive(Command)]
 #[command(
     name = "fly user list",
-    plugin = FlyAccountPlugin,
+    owners = [FlyAccountPlugin],
     about = "List accounts by id; when the result ends with `next`, pass it as --after to read the following page"
 )]
 struct UserList {
@@ -153,7 +153,7 @@ account_command! {
     #[command(
         name = "fly user disable",
         destructive,
-        plugin = FlyAccountPlugin,
+        owners = [FlyAccountPlugin],
         about = "Disable an account: it can no longer sign in and its sessions end at their next check; memberships and data stay"
     )]
     struct UserDisable;
@@ -172,7 +172,7 @@ impl Command for UserDisable {
 account_command! {
     #[command(
         name = "fly user enable",
-        plugin = FlyAccountPlugin,
+        owners = [FlyAccountPlugin],
         about = "Let a disabled account sign in again; sessions from before it was disabled stay ended"
     )]
     struct UserEnable;
@@ -189,7 +189,7 @@ account_command! {
     #[command(
         name = "fly user delete",
         destructive,
-        plugin = FlyAccountPlugin,
+        owners = [FlyAccountPlugin],
         about = "Delete an account with its memberships and two-factor secret; its sessions are revoked and the username can be used again",
         long_about = "Rows that the application keeps for this account id (orders, audit entries) stay. When such rows reference the account through a foreign key, the command fails with account_referenced and changes nothing; delete or reassign those rows first. To keep the account but stop sign-ins, use fly user disable."
     )]

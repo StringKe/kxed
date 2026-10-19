@@ -45,7 +45,10 @@ pub fn run() -> Result<()> {
         support::run(
             Command::new("vp")
                 .current_dir(root.join(ENGINE))
-                .env("KXED_BROWSER_BASE_URL", format!("http://127.0.0.1:{port}"))
+                .env(
+                    "KXED_TEST_BROWSER_BASE_URL",
+                    format!("http://127.0.0.1:{port}"),
+                )
                 .args(["test", "run", "--config", "e2e/vite.config.ts"]),
         )?;
         ensure_running(&mut process, EXAMPLE)?;

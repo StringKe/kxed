@@ -1,4 +1,4 @@
-//! `download` 与 `inline` 经 handler 下发：分块流式、整段、单段 `Range`、`If-Range`、越界 416 与内联白名单，内存存储与本机目录同一结论。
+//! `download` 与 `inline` 经 handler 下发：分块流式、整段、单段 `Range`、`If-Range`、越界 416、内联白名单与 CSP `sandbox`，内存存储与本机目录同一结论。
 
 use axum::body::Body;
 use axum::extract::Path as Key;
@@ -82,6 +82,7 @@ async fn ranges_and_inline_types(plugin: ObjectStorePlugin) {
     let headers = whole.headers();
     assert_eq!(headers["content-type"], "application/octet-stream");
     assert_eq!(headers["x-content-type-options"], "nosniff");
+    assert_eq!(headers["content-security-policy"], "sandbox");
     assert_eq!(headers["accept-ranges"], "bytes");
     assert_eq!(headers["content-length"], size.to_string().as_str());
     assert_eq!(
@@ -170,6 +171,7 @@ async fn ranges_and_inline_types(plugin: ObjectStorePlugin) {
     assert_eq!(shown.headers()["content-type"], "image/png");
     assert_eq!(shown.headers()["content-disposition"], "inline");
     assert_eq!(shown.headers()["x-content-type-options"], "nosniff");
+    assert_eq!(shown.headers()["content-security-policy"], "sandbox");
     assert_eq!(body, b"png");
     let (shown, _) = send(&http, "/inline/avatar.png", &[("range", "bytes=1-")]).await;
     assert_eq!(shown.status(), StatusCode::PARTIAL_CONTENT);
@@ -180,6 +182,7 @@ async fn ranges_and_inline_types(plugin: ObjectStorePlugin) {
     );
     assert_eq!(refused.headers()["content-disposition"], "attachment");
     assert_eq!(refused.headers()["x-content-type-options"], "nosniff");
+    assert_eq!(refused.headers()["content-security-policy"], "sandbox");
     running.shutdown().await.unwrap();
 }
 

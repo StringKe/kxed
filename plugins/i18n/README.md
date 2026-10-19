@@ -66,7 +66,7 @@ greeting = 你好
 room-not-found = 房间 { $room } 不存在
 ```
 
-查找顺序是协商出的语言、默认语言、`en`、key 本身，规则见 [kxed-i18n 的回退规则](catalog/README.md#回退规则)。最后一步按请求的语言计入 `Catalog::missing_total`，每种语言第一次缺 key 时写一条 warn；`render_metrics(Some(&i18n))` 把它渲染成 `/metrics` 的 `kxed_i18n_missing_total` counter，标签是 `locale`。
+查找顺序是协商出的语言、默认语言、`en`、key 本身，规则见 [kxed-i18n 的回退规则](catalog/README.md#回退规则)。最后一步按请求的语言计入 `Catalog::missing_total`，每种语言第一次缺 key 时写一条 warn；`render_metrics(Some(&i18n))` 把它渲染成 `/metrics` 的 `kxed_i18n_missing_total` counter，标签是 `locale`；Fluent 格式化出错的 `Catalog::format_error_total` 同样渲染成 `kxed_i18n_format_error_total`。
 
 响应内容随 `Accept-Language` 与 cookie 变化，经过共享缓存时由应用在响应上加 `Vary: Accept-Language, Cookie`。
 

@@ -155,9 +155,9 @@ fn get_exact_checks_only_the_requested_locale() {
     assert!(i18n.catalog().missing_total().is_empty());
 }
 
-/// 少传的参数渲染成 Fluent 占位符，而不是空串或 panic，漏传在页面上一眼可见。
+/// 少传的参数渲染成 Fluent 占位符，而不是空串或 panic，漏传在页面上一眼可见，并按定义文案的 locale 计入格式化出错次数。
 #[test]
-fn a_missing_argument_renders_its_placeholder() {
+fn a_missing_argument_renders_its_placeholder_and_is_counted() {
     let catalog = Catalog::builder()
         .add_ftl("en", "welcome = Welcome to { $room }, { $name }")
         .expect("catalog")
@@ -167,6 +167,31 @@ fn a_missing_argument_renders_its_placeholder() {
         catalog.message_with(&Locale::en(), "welcome", &partial),
         "Welcome to lobby, {$name}"
     );
+    assert!(catalog.missing_total().is_empty());
+    assert_eq!(catalog.format_error_total(), vec![(Locale::en(), 1)]);
+    let full = [
+        ("room", MessageArg::from("lobby")),
+        ("name", MessageArg::from("Ada")),
+    ];
+    assert_eq!(
+        catalog.message_with(&locale("zh-CN"), "welcome", &full),
+        "Welcome to lobby, Ada"
+    );
+    catalog.message_with(&locale("zh-CN"), "welcome", &partial);
+    assert_eq!(catalog.format_error_total(), vec![(Locale::en(), 2)]);
+}
+
+/// 目录没有注册 `NUMBER` 这类函数，FTL 里写了也只得到占位文本与一次计数，不 panic。
+#[test]
+fn an_unregistered_function_is_counted_without_panicking() {
+    let catalog = Catalog::builder()
+        .add_ftl("en", "price = Total { NUMBER($amount) }")
+        .expect("catalog")
+        .build();
+    let amount = [("amount", MessageArg::from(3.5))];
+    let text = catalog.message_with(&Locale::en(), "price", &amount);
+    assert!(text.starts_with("Total "), "{text}");
+    assert_eq!(catalog.format_error_total(), vec![(Locale::en(), 1)]);
     assert!(catalog.missing_total().is_empty());
 }
 

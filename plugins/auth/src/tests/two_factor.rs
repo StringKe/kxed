@@ -1,7 +1,7 @@
 use crate::{
-    hash_recovery_code, recovery_codes, verify_recovery_code, AuthError, AuthPrincipal, StoredTotp,
-    TotpSecret, TwoFactorAccounts, TwoFactorLogin, LOGIN_CHALLENGE_LIFETIME, TOTP_STEP_SECONDS,
-    TWO_FACTOR_QUOTA,
+    hash_recovery_code, matches_recovery_code, recovery_codes, AuthError, AuthPrincipal,
+    StoredTotp, TotpSecret, TwoFactorAccounts, TwoFactorLogin, LOGIN_CHALLENGE_LIFETIME,
+    TOTP_STEP_SECONDS, TWO_FACTOR_QUOTA,
 };
 use kxed_core::crypto::{AppKey, Signer, MIN_APP_KEY_BYTES};
 use kxed_core::testing::TestClock;
@@ -43,7 +43,7 @@ impl TwoFactorAccounts for Account {
     async fn consume_recovery_code(&self, _subject: &str, code: &str) -> Result<bool, AuthError> {
         let mut stored = self.recovery.lock().unwrap();
         let before = stored.len();
-        stored.retain(|digest| !verify_recovery_code(code, digest));
+        stored.retain(|digest| !matches_recovery_code(code, digest));
         Ok(stored.len() < before)
     }
 }

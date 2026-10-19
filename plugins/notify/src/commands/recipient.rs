@@ -12,7 +12,7 @@ kxed_core::command_group!(
 #[derive(Command)]
 #[command(
     name = "notify recipient update",
-    plugin = NotifyPlugin,
+    owners = [NotifyPlugin],
     about = "Rewrite user recipients stored before connection uids carried a guard into <guard>:<subject>, across the inbox, the outbox and the dead letters",
     long_about = "Rows written by Recipient::user before the upgrade keep the bare subject and are invisible to the upgraded Recipient::user. --guard names the guard those rows belonged to, normally auth.default_guard at the time they were written. Rewritten rows no longer match, so running the command again only handles rows that are still in the old format, including rows that old processes wrote during a rolling upgrade. One run rewrites up to 10000 rows; when `more` is true run the same command again. A storage failure part-way prints the number rewritten so far and then the error."
 )]

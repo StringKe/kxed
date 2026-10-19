@@ -10,7 +10,7 @@ use std::future::Future;
 #[derive(Command)]
 #[command(
     name = "task dead purge",
-    plugin = TaskPlugin,
+    owners = [TaskPlugin],
     destructive,
     about = "Purge dead letters by id, or every dead letter with --all (optionally limited by --name)",
     long_about = "A purged dead letter cannot be requeued any more; the terminal-record retention path deletes it. With --all the command reads and purges one page at a time, up to 10000 dead letters per run; when more remain, the result says so and running the same command again purges the next 10000. A storage failure part-way prints the number purged so far and then the error."

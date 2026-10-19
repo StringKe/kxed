@@ -69,7 +69,7 @@ pub fn derive_call_failure(item: TokenStream) -> TokenStream {
     expand::call_failure(item)
 }
 
-/// 运维命令：`#[command(name = "orders retry")]` 给出路径，可加 `offline`、`destructive`、可重复的 `plugin = P`，`about`/`long_about` 覆盖取自 rustdoc 的说明；
+/// 运维命令：`#[command(name = "orders retry")]` 给出路径，可加 `offline`、`destructive`、`owners = [P, ..]`，`about`/`long_about` 覆盖取自 rustdoc 的说明；
 /// 无 `long`/`short` 的非 bool 字段是位置参数，`bool` 是 flag；`#[arg]` 接受 `long`、`short`、`default`、`range = 1..=N`、`help`、`value_name`、`required`、`conflicts_with`、`requires`。
 #[proc_macro_derive(Command, attributes(command, arg))]
 pub fn derive_command(item: TokenStream) -> TokenStream {

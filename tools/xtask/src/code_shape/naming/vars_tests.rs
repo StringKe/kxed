@@ -68,6 +68,31 @@ fn variables_read_by_tests_and_child_handoffs_lead_with_test() {
     );
 }
 
+/// shell 脚本里的每个名字都是变量，浏览器端到端用例经 `process.env.` 读；仓库工具变量、引导变量与宿主专属项照常放行。
+#[test]
+fn shell_scripts_and_browser_suites_read_only_test_tool_or_host_variables() {
+    let script = [
+        "context=\"${KXED_TEST_DEPLOY_SCHEMA_CONTEXT:-}\"",
+        "docker=\"${KXED_DEPLOY_DOCKER:-docker}\" KXED_ENV=production",
+        "rg -c 'image: \\$\\{KXED_IMAGE' \"$manifest\"",
+        "context=\"${KXED_SCHEMA_CONTEXT:-}\"",
+    ];
+    assert_eq!(
+        env_failures("tests/deploy/dry-run.sh", &script),
+        ["tests/deploy/dry-run.sh:4: `KXED_SCHEMA_CONTEXT` is a test variable; name it `KXED_TEST_<domain>_*`, and a child-process handoff `KXED_TEST_<domain>_CHILD_*`"]
+    );
+    assert!(env_failures("deploy/compose/smoke.sh", &script).is_empty());
+    let suite = [
+        "const url = process.env.KXED_TEST_BROWSER_BASE_URL",
+        "const executablePath = process.env.KXED_BROWSER_CHROME",
+        "const url = process.env.KXED_BROWSER_BASE_URL",
+    ];
+    assert_eq!(
+        env_failures("plugins/livecell/engine/e2e/support.mjs", &suite),
+        ["plugins/livecell/engine/e2e/support.mjs:3: `KXED_BROWSER_BASE_URL` is a test variable; name it `KXED_TEST_<domain>_*`, and a child-process handoff `KXED_TEST_<domain>_CHILD_*`"]
+    );
+}
+
 #[test]
 fn span_names_are_dotted_domain_actions() {
     let good = [

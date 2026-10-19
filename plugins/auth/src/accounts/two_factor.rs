@@ -4,7 +4,7 @@ use super::entity::{user_recovery_codes, users};
 use super::{unavailable, user_id, SeaOrmAccounts};
 use crate::stateful::store::begin_detached;
 use crate::{
-    verify_recovery_code, AuthError, StoredTotp, TotpAccounts, TotpSecret, TotpSetup,
+    matches_recovery_code, AuthError, StoredTotp, TotpAccounts, TotpSecret, TotpSetup,
     TwoFactorAccounts, UnavailableCause,
 };
 use sea_orm::sea_query::Expr;
@@ -127,7 +127,7 @@ impl TwoFactorAccounts for SeaOrmAccounts {
             .await?;
         let Some(matched) = rows
             .into_iter()
-            .find(|row| verify_recovery_code(code, &row.code_hash))
+            .find(|row| matches_recovery_code(code, &row.code_hash))
         else {
             return Ok(false);
         };

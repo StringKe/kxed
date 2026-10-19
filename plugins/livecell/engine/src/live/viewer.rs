@@ -21,7 +21,7 @@ impl TopicAuthorizer {
         Self(Arc::new(authorize))
     }
 
-    pub fn authorize(&self, viewer: &Viewer, topic: &str) -> bool {
+    pub fn allows(&self, viewer: &Viewer, topic: &str) -> bool {
         (self.0)(viewer, topic)
     }
 }

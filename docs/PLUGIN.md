@@ -847,7 +847,7 @@ host plugin 必须排在所有注册 transform 的 plugin 之后，用 `require:
 
 ## 13. 贡献运维命令
 
-Plugin 给应用 binary 加运维命令，写法与应用自己的命令相同：`#[derive(Command)]` 加 `impl Command`，再写 `plugin = P`。命令只在 `P` 被应用注册、按类型声明或被内嵌时出现，与 section 认领用同一份清单。
+Plugin 给应用 binary 加运维命令，写法与应用自己的命令相同：`#[derive(Command)]` 加 `impl Command`，再写 `owners = [P]`（与 `#[config(owners = [P])]` 同一写法）。命令只在 `P` 被应用注册、按类型声明或被内嵌时出现，与 section 认领用同一份清单。
 
 <!-- 不编译：片段，MailQueue 是本 plugin 在 start 里提供的 state -->
 ```rust,ignore
@@ -857,7 +857,7 @@ use kxed_core::{AppCtx, AppErr};
 kxed_core::command_group!("mail", "Inspect the outgoing mail queue");
 
 #[derive(Command)]
-#[command(name = "mail queue stat", plugin = MailPlugin, about = "Show how many mails wait to be sent")]
+#[command(name = "mail queue stat", owners = [MailPlugin], about = "Show how many mails wait to be sent")]
 pub struct MailPending {
     #[arg(long, default = 100, range = 1..=1000, help = "Most queues to count")]
     limit: usize,
@@ -871,7 +871,7 @@ impl Command for MailPending {
 }
 ```
 
-- 缺省是启动档：命令进程改写执行面后启动全部 plugin 再执行命令体，命令里读得到本 plugin 提供的 state。只读配置的命令写 `#[command(offline, plugin = P)]`，不启动任何 plugin。
+- 缺省是启动档：命令进程改写执行面后启动全部 plugin 再执行命令体，命令里读得到本 plugin 提供的 state。只读配置的命令写 `#[command(offline, owners = [P])]`，不启动任何 plugin。
 - 带后台工作的 plugin 在 `start` 里用 `CommandProcess::is_active(&ctx.app_state())` 判断自己是否在命令进程里，例如不启动消费队列的循环；命令进程不领 Task、不接公开连接，后台工作留给服务进程。
 - 要在 `stat --remote` 的 `/stat` 快照里出现，在 `start` 里取 framework state `StatSections` 登记一个段落：`ctx.require_state::<StatSections>()?.register("mail", || json!({"pending": ..}))?`，闭包同步只读进程内计数；`/stat` 不带认证，段落只放计数与状态，不放配置值、凭据、连接串与用户数据。
 - 命令返回的 `AppErr` 按错误的类别决定退出码，各取值见 [SPEC 第 2 节的退出码表](SPEC.md#2-应用依赖和入口)，参数不合法时返回 `usage_error(..)`；`AppErr::internal(..)` 与 `?` 带出的 `String`、`io::Error` 的原文显示在 `error:` 行，带连接串等敏感内容的错误先换成固定文案。本 plugin 的存储是进程内实现时，命令自己判定并以 503 拒绝，读命令也不输出命令进程自己的空结果；框架不替命令判定，官方命令里 `task`、`cron`、本机 `stat`、`auth` 与 `session` 做了这项判定。部分成功时返回 `output.failed()`：结果照常输出，命令以 1 退出。改写状态的命令写 `#[command(destructive)]`，终端上要确认，非终端要带 `--force`。

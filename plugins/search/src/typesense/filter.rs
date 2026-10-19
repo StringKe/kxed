@@ -60,23 +60,15 @@ pub(super) fn literal(value: &FilterValue) -> Result<String, SearchError> {
     })
 }
 
-/// Typesense 用反引号包住带空格或语法符号的字符串值；反引号本身没有官方转义方式，
-/// 出现反引号的值一律拒绝，避免拼出语义错误的 filter_by 表达式。
-fn quote(text: &str) -> Result<String, SearchError> {
+/// 字符串值一律包进反引号，`*`、`!`、`=`、`<`、`>` 这类字符因此只是字面值，不会读成前缀匹配或运算符；
+/// 反引号本身没有官方转义方式，出现反引号的值一律拒绝。
+pub(crate) fn quote(text: &str) -> Result<String, SearchError> {
     if text.contains('`') {
         return Err(SearchError::invalid(
             "filter values must not contain a backtick",
         ));
     }
-    let needs_quoting = text.is_empty()
-        || text
-            .chars()
-            .any(|character| " ,()&|:[]{}".contains(character));
-    Ok(if needs_quoting {
-        format!("`{text}`")
-    } else {
-        text.to_owned()
-    })
+    Ok(format!("`{text}`"))
 }
 
 pub(super) fn sort_by(sorts: &[Sort]) -> Option<String> {
@@ -94,4 +86,27 @@ pub(super) fn sort_by(sorts: &[Sort]) -> Option<String> {
         })
         .collect();
     Some(terms.join(","))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{expression, quote};
+    use crate::{Filter, FilterValue};
+
+    #[test]
+    fn every_text_value_is_quoted_so_operators_stay_literal() {
+        assert_eq!(quote("Jo*").unwrap(), "`Jo*`");
+        assert_eq!(quote("plain").unwrap(), "`plain`");
+        assert_eq!(quote("").unwrap(), "``");
+        assert_eq!(quote("a && b:=[c]").unwrap(), "`a && b:=[c]`");
+        assert!(quote("a`b").is_err());
+        let filters = [
+            Filter::eq("name", "!=x"),
+            Filter::eq("age", FilterValue::Int(3)),
+        ];
+        assert_eq!(
+            expression(filters.iter()).unwrap().as_deref(),
+            Some("name:=`!=x` && age:=3")
+        );
+    }
 }

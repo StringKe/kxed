@@ -7,12 +7,13 @@ use kxed_core::command::{
 use kxed_core::plugin::PluginId;
 
 struct Billing;
+struct Archive;
 
 /// 重放一张订单的死信。
 ///
 /// 只处理已经进入死信的订单。
 #[derive(Command)]
-#[command(name = "ui-orders retry", destructive, plugin = Billing)]
+#[command(name = "ui-orders retry", destructive, owners = [Billing, Archive])]
 struct ReplayOrder {
     /// 订单号
     order: u64,
@@ -92,6 +93,7 @@ fn derive_registers_the_declaration() {
     );
     assert!(!replay.is_visible_to(&[]));
     assert!(replay.is_visible_to(&[PluginId::of::<Billing>()]));
+    assert!(replay.is_visible_to(&[PluginId::of::<Archive>()]));
     let shapes: Vec<_> = replay
         .args
         .iter()

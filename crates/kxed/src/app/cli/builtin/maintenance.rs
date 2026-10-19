@@ -15,7 +15,7 @@ const CLUSTERED_LOCAL_FILE: &str = "the configuration runs several processes (fa
 #[derive(Command)]
 #[command(
     name = "down",
-    plugin = TaskPlugin,
+    owners = [TaskPlugin],
     destructive,
     about = "Put the app into maintenance: business HTTP routes and WebSocket upgrades answer 503 in every process that shares the Task storage or the business database; without either only processes on this machine in the same working directory follow, and a multi-process configuration is refused",
     long_about = "Processes pick the change up within one tasks.storage.poll_interval (100ms by default), or within 1s when the state lives in the business database. /healthz, /readyz, /metrics and the management port keep answering, /readyz stays 200, established WebSocket connections stay open, and Tasks and Cron keep running. --secret generates a random bypass secret and prints the bypass path once; --secret-stdin reads your own secret instead, prompted without echo on a terminal, otherwise the first line of stdin (with --force), so it never appears in argv or the shell history. Opening the bypass path in a browser sets a cookie that lets that browser through. Wrong secrets are counted per source (the client address SecurityPlugin restores, an IPv4 address or IPv6 /64) in each process: ten within a minute make the path answer 429 to that source until the minute ends, while other sources keep trying; once a process has counted 1000 sources in that minute, sources not yet counted also get 429 until it ends. Running down again replaces the previous settings; `up` ends maintenance. The scope field says where the state was written: shared (the Task storage, or the business database when no Task storage is open) or local (the file named in the file field)."
@@ -93,7 +93,7 @@ impl Command for Down {
 #[derive(Command)]
 #[command(
     name = "up",
-    plugin = TaskPlugin,
+    owners = [TaskPlugin],
     about = "End maintenance in every process that shares the Task storage or the business database; without either only processes on this machine in the same working directory follow, and a multi-process configuration is refused; an app that is not in maintenance stays as it is"
 )]
 pub(crate) struct Up {}

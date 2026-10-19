@@ -12,7 +12,7 @@ kxed_core::command_group!("resident", "List Resident declarations");
 #[command(
     name = "resident list",
     offline,
-    plugin = ResidentPlugin,
+    owners = [ResidentPlugin],
     about = "List the Residents this binary declares with their messages and limits"
 )]
 struct ResidentList {}

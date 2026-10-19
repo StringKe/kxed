@@ -27,6 +27,36 @@ fn predicates_and_actions_that_report_success_pass() {
     assert_eq!(check("crates/x/src/lib.rs", &source), Vec::<String>::new());
 }
 
+/// 每个动作首词各一个改状态后报告是否生效的方法。
+#[test]
+fn every_action_verb_names_a_state_change() {
+    let source = [
+        "    pub fn adopt_orphan(&self, id: TaskId) -> bool {",
+        "    pub fn apply_snapshot(&mut self, snapshot: Snapshot) -> bool {",
+        "    pub fn begin_drain(&self) -> bool {",
+        "    pub fn cancel(&self, id: TaskId) -> bool {",
+        "    pub fn evict_idle(&self) -> bool {",
+        "    pub fn expire_lease(&mut self, now: Instant) -> bool {",
+        "    pub fn finish(&mut self) -> bool {",
+        "    pub fn hand_off(&self, owner: NodeId) -> bool {",
+        "    pub fn insert(&mut self, key: Key) -> bool {",
+        "    pub fn install_push(&self, push: Push) -> bool {",
+        "    pub fn join(&self, topic: &str) -> bool {",
+        "    pub fn mark_dead(&self, id: TaskId) -> bool {",
+        "    pub fn put(&self, key: Key, value: Value) -> bool {",
+        "    pub fn queue_retry(&self, id: TaskId) -> bool {",
+        "    pub fn register(&self, handler: Handler) -> bool {",
+        "    pub fn report_ready(&self) -> bool {",
+        "    pub fn resolve_waiter(&self, id: u64) -> bool {",
+        "    pub fn set_open(&self, open: bool) -> bool {",
+        "    pub fn shrink_to(&mut self, len: usize) -> bool {",
+        "    pub fn shutdown(&self) -> bool {",
+        "    pub fn sweep_expired(&self) -> bool {",
+        "    pub fn wait_ready(&self) -> bool {",
+    ];
+    assert_eq!(check("crates/x/src/lib.rs", &source), Vec::<String>::new());
+}
+
 #[test]
 fn bool_functions_without_a_predicate_or_action_verb_fail() {
     let source = [
@@ -40,6 +70,9 @@ fn bool_functions_without_a_predicate_or_action_verb_fail() {
         "        column: &str,",
         "    ) -> bool {",
         "    pub const fn are_filters_open(&self) -> bool {",
+        "    pub fn verify(&self, token: &str, viewer: &Viewer) -> bool {",
+        "pub fn verify_recovery_code(code: &str, stored: &str) -> bool {",
+        "    pub fn authorize(&self, viewer: &Viewer, topic: &str) -> bool {",
     ];
     let found = check("plugins/x/src/lib.rs", &source);
     let functions: Vec<&str> = found
@@ -54,7 +87,10 @@ fn bool_functions_without_a_predicate_or_action_verb_fail() {
             "permission_matches",
             "activated",
             "column_visible",
-            "are_filters_open"
+            "are_filters_open",
+            "verify",
+            "verify_recovery_code",
+            "authorize"
         ]
     );
     assert!(found[0].starts_with("plugins/x/src/lib.rs:2: `flag` returns bool;"));

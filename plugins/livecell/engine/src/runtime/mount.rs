@@ -131,7 +131,7 @@ impl LivecellRuntime {
             .clone();
         if topics
             .iter()
-            .any(|topic| !authorizer.authorize(&viewer, topic))
+            .any(|topic| !authorizer.allows(&viewer, topic))
         {
             self.inner.discard_rejected(&page, component, path).await;
             return Err(MountError::PrivateTopicUnauthorized);

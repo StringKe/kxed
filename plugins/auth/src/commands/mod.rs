@@ -17,7 +17,7 @@ kxed_core::command_group!("auth session", "List, revoke and prune tokens and ses
 #[derive(Command)]
 #[command(
     name = "auth session list",
-    plugin = AuthPlugin,
+    owners = [AuthPlugin],
     about = "List the tokens and sessions of a subject that are still valid"
 )]
 struct SessionList {
@@ -65,7 +65,7 @@ fn session_row(info: AuthSessionInfo) -> [Cell; 8] {
 #[command(
     name = "auth session revoke",
     destructive,
-    plugin = AuthPlugin,
+    owners = [AuthPlugin],
     about = "Revoke the tokens and sessions of a subject; without a scope, revoke all of them"
 )]
 struct SessionRevoke {
@@ -111,7 +111,7 @@ impl Command for SessionRevoke {
 #[derive(Command)]
 #[command(
     name = "auth session prune",
-    plugin = AuthPlugin,
+    owners = [AuthPlugin],
     about = "Delete records that expired or whose revocation retention has passed, at most 10000 per run",
     long_about = "When the run stops at 10000 records, the result says more, meaning more may remain; running the same command again deletes the next 10000."
 )]

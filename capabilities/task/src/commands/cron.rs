@@ -19,7 +19,7 @@ const UNDECLARED_NOTE: &str = "schedules with status undeclared belong to a Task
 #[derive(Command)]
 #[command(
     name = "cron list",
-    plugin = TaskPlugin,
+    owners = [TaskPlugin],
     about = "List the Cron schedules that still fire and when each fires next, by id, one page at a time",
     long_about = "Schedules of every Task declaration are listed together in id order. A schedule whose Task this binary no longer declares is listed with status undeclared; --task accepts that stored name too. When the result ends with `next`, pass it as --after to read the following page."
 )]
@@ -97,7 +97,7 @@ pub(super) fn listed(page: CronSchedulePage, continued: bool) -> Table {
 #[derive(Command)]
 #[command(
     name = "cron run",
-    plugin = TaskPlugin,
+    owners = [TaskPlugin],
     about = "Submit one run of a schedule now without moving its next fire time",
     long_about = "The argument is a schedule id, <task>/<name> or a schedule name. An id reads that one schedule; <task>/<name> looks through the schedules of that Task only, and <task> may be the stored name of a removed declaration; a bare name looks through the schedules of every declared Task, so write <task>/<name> when schedules of different Tasks share a name."
 )]

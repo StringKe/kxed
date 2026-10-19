@@ -11,7 +11,7 @@ use std::future::Future;
 #[derive(Command)]
 #[command(
     name = "task dead retry",
-    plugin = TaskPlugin,
+    owners = [TaskPlugin],
     about = "Requeue dead letters by id, or every dead letter with --all (optionally limited by --name)",
     long_about = "Each dead letter is admitted as a new Task with the same declaration and input. The result lists the old and new ids and the number requeued as retried; rows that could not be requeued carry the error and the command exits 1. With --all the command handles up to 10000 dead letters per run; when more remain, the result carries the next cursor and --all --after <cursor> continues from it. A storage failure part-way prints the rows requeued so far and the next cursor to continue from, then the error."
 )]

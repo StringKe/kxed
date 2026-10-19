@@ -5,10 +5,10 @@ use super::identifier;
 use super::types::production;
 
 const PREDICATES: &[&str] = &["is", "has", "can", "should", "may"];
-/// 改变状态后返回「是否生效」的动作首词；谓词不用这些词开头。
+/// 改变状态后返回「是否生效」的动作首词；谓词不用这些词开头。`verify`、`authorize` 读作纯判定，不在其中。
 #[rustfmt::skip]
 const ACTIONS: &[&str] = &[
-    "adopt", "apply", "authorize", "begin", "cancel", "evict", "expire", "finish", "hand", "insert", "install", "join", "mark", "put", "queue", "register", "report", "resolve", "set", "shrink", "shutdown", "sweep", "verify", "wait",
+    "adopt", "apply", "begin", "cancel", "evict", "expire", "finish", "hand", "insert", "install", "join", "mark", "put", "queue", "register", "report", "resolve", "set", "shrink", "shutdown", "sweep", "wait",
 ];
 /// fuzz 入口返回「这份输入是否解码成功」，不是谓词；内联的 `mod fuzz_entry` 之后同样不看。
 const FUZZ: &str = "fuzz";

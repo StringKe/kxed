@@ -27,7 +27,7 @@ impl FromStr for PauseFor {
 #[derive(Command)]
 #[command(
     name = "task queue pause",
-    plugin = TaskPlugin,
+    owners = [TaskPlugin],
     about = "Pause a Task queue in every process that shares the Task storage",
     long_about = "Processes stop claiming and starting the queue's Tasks within one storage poll interval; Tasks that are already running finish. Without --for the queue stays paused until `task queue resume`."
 )]
@@ -57,7 +57,7 @@ impl Command for QueuePause {
 #[derive(Command)]
 #[command(
     name = "task queue resume",
-    plugin = TaskPlugin,
+    owners = [TaskPlugin],
     about = "Resume a paused Task queue; a queue that is not paused stays as it is"
 )]
 struct QueueResume {
@@ -76,7 +76,7 @@ impl Command for QueueResume {
 #[derive(Command)]
 #[command(
     name = "task queue update",
-    plugin = TaskPlugin,
+    owners = [TaskPlugin],
     about = "Override a Task queue's concurrency in every process that shares the Task storage, or drop the override with --reset-concurrency",
     long_about = "--concurrency is a per-process limit in 1..=tasks.concurrency and reaches every process within one storage poll interval. --reset-concurrency returns the queue to the concurrency from tasks.queues or the declaration."
 )]
@@ -124,7 +124,7 @@ async fn adjusted(
 #[derive(Command)]
 #[command(
     name = "task queue list",
-    plugin = TaskPlugin,
+    owners = [TaskPlugin],
     about = "List Task queues with their pause state and concurrency",
     long_about = "paused, paused_until and concurrency come from the shared control rows and are the same in every process; configured, consume and running describe the process that runs this command."
 )]

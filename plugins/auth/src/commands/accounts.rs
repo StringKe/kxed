@@ -65,7 +65,7 @@ pub(super) async fn account_target(
 #[derive(Command)]
 #[command(
     name = "auth user create",
-    plugin = AuthPlugin,
+    owners = [AuthPlugin],
     about = "Create an account; the password is prompted on a terminal, otherwise read from the first line of stdin",
     long_about = "On a terminal the password is prompted for twice without echo; the prompt states the minimum length. In a script, redirect it from a file or a password manager: app auth user create alice < password.txt. Do not echo a literal password; it would stay in the shell history."
 )]
@@ -120,7 +120,7 @@ account_command! {
     #[command(
         name = "auth user password",
         destructive,
-        plugin = AuthPlugin,
+        owners = [AuthPlugin],
         about = "Reset the password of an account without its current password",
         long_about = "The tokens and sessions of the account end at their next check. On a terminal the command asks for confirmation, then prompts for the new password twice without echo; the prompt states the minimum length. In a script the new password is the first line of stdin and --force is required: app auth user password alice --force < password.txt."
     )]
@@ -146,7 +146,7 @@ impl Command for UserPassword {
 account_command! {
     #[command(
         name = "auth user show",
-        plugin = AuthPlugin,
+        owners = [AuthPlugin],
         about = "Show an account by username or --id; `user` is the account id that auth session list and auth session revoke take as the subject"
     )]
     struct UserShow;
@@ -167,7 +167,7 @@ impl Command for UserShow {
 #[derive(Command)]
 #[command(
     name = "auth user list",
-    plugin = AuthPlugin,
+    owners = [AuthPlugin],
     about = "List accounts by id; when the result ends with `next`, pass it as --after to read the following page"
 )]
 struct UserList {
@@ -207,7 +207,7 @@ account_command! {
     #[command(
         name = "auth user disable",
         destructive,
-        plugin = AuthPlugin,
+        owners = [AuthPlugin],
         about = "Disable an account: it can no longer sign in and its tokens and sessions end at their next check; its data stays"
     )]
     struct UserDisable;
@@ -226,7 +226,7 @@ impl Command for UserDisable {
 account_command! {
     #[command(
         name = "auth user enable",
-        plugin = AuthPlugin,
+        owners = [AuthPlugin],
         about = "Let a disabled account sign in again; tokens and sessions from before it was disabled stay ended"
     )]
     struct UserEnable;
@@ -243,7 +243,7 @@ account_command! {
     #[command(
         name = "auth user delete",
         destructive,
-        plugin = AuthPlugin,
+        owners = [AuthPlugin],
         about = "Delete an account with its recovery codes and end its tokens and sessions; the username can be registered again",
         long_about = "When rows of your own tables still reference the account id through a foreign key, the command fails with account_referenced and changes nothing; delete those rows first."
     )]

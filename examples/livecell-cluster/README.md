@@ -77,17 +77,17 @@ KXED__FABRIC__PLACEMENT__EXPECTED_NODES=2 \
 
 ```bash
 cargo build --locked -p kxed-example-livecell-cluster --features object-store
+: "${KXED__LIVECELL__UPLOADS__TOKEN_KEY:?export one base64 secret of at least 32 bytes}"
 KXED__OBJECT_STORE__S3__BUCKET=kxed-test \
 KXED__OBJECT_STORE__S3__ENDPOINT=http://127.0.0.1:25900 \
 KXED__OBJECT_STORE__S3__ALLOW_HTTP=true \
 KXED__OBJECT_STORE__S3__ACCESS_KEY_ID=kxed-test \
 KXED__OBJECT_STORE__S3__SECRET_ACCESS_KEY="${KXED_SERVICES_S3_SECRET_KEY:?set KXED_SERVICES_S3_SECRET_KEY}" \
-KXED__LIVECELL__UPLOADS__TOKEN_KEY="${KXED_EXAMPLE_UPLOAD_KEY:?set KXED_EXAMPLE_UPLOAD_KEY to one base64 secret of at least 32 bytes}" \
 KXED__SERVER__HTTP__BIND=127.0.0.1:18181 \
   target/debug/kxed-example-livecell-cluster
 ```
 
-上面的地址是仓库根 `compose.yaml` 里 `storage` profile 的 rustfs，启动方式见 [贡献指南](../../CONTRIBUTING.md#本地测试服务)。多进程时每个进程写同一个桶与 prefix，并使用同一个 `KXED_EXAMPLE_UPLOAD_KEY`：用 `openssl rand -base64 32` 生成一次后共用，否则一个进程签发的上传 token 在另一个进程验不过。Fabric 变量同上一节。
+上面的地址是仓库根 `compose.yaml` 里 `storage` profile 的 rustfs，启动方式见 [贡献指南](../../CONTRIBUTING.md#本地测试服务)。多进程时每个进程写同一个桶与 prefix，并导出同一个 `KXED__LIVECELL__UPLOADS__TOKEN_KEY`（配置键 `livecell.uploads.token_key`）：用 `openssl rand -base64 32` 生成一次后共用，否则一个进程签发的上传 token 在另一个进程验不过。Fabric 变量同上一节。
 
 ## 手动确认转发与重挂
 

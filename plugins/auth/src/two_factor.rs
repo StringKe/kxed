@@ -46,7 +46,7 @@ pub trait TwoFactorAccounts: Send + Sync {
         step: i64,
     ) -> impl Future<Output = Result<bool, AuthError>> + Send;
 
-    /// 用 `verify_recovery_code` 找到匹配的摘要并在同一事务里删除它，删到才返回 `true`。
+    /// 用 `matches_recovery_code` 找到匹配的摘要并在同一事务里删除它，删到才返回 `true`。
     fn consume_recovery_code(
         &self,
         subject: &str,

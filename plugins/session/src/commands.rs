@@ -9,7 +9,7 @@ kxed_core::command_group!("session", "Inspect the session store");
 #[derive(Command)]
 #[command(
     name = "session stat",
-    plugin = SessionPlugin,
+    owners = [SessionPlugin],
     about = "Show the session backend and how many unexpired sessions it holds",
     long_about = "The Redis backend SCANs every session key, which takes a while on a large keyspace."
 )]

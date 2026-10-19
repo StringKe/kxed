@@ -10,7 +10,7 @@ const NAME_MISMATCH_CODE: &str = "fly_tenant_name_mismatch";
 #[derive(Command)]
 #[command(
     name = "fly tenant create",
-    plugin = FlyAccountPlugin,
+    owners = [FlyAccountPlugin],
     about = "Create a tenant; an existing tenant with the same name is left as it is, a different name is refused"
 )]
 struct TenantCreate {

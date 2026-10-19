@@ -87,6 +87,10 @@ pub const TARGETS: &[(&str, Entry)] = &[
         kxed_plugin_seaorm::fuzz_entry::keyset_cursor,
     ),
     (
+        "search_filter_literal",
+        kxed_plugin_search::fuzz_entry::filter_literal,
+    ),
+    (
         "session_cookie_reissue",
         kxed_plugin_session::fuzz_entry::reissue,
     ),
@@ -138,6 +142,11 @@ pub fn seeds() -> Vec<(&'static str, Vec<u8>)> {
         kxed_plugin_object_store::fuzz_entry::seeds()
             .into_iter()
             .map(|seed| ("object_range_header", seed)),
+    );
+    seeds.extend(
+        kxed_plugin_search::fuzz_entry::seeds()
+            .into_iter()
+            .map(|seed| ("search_filter_literal", seed)),
     );
     seeds
 }

@@ -187,7 +187,7 @@ order  7
 
 ## 写一条命令
 
-- `#[command(name = "orders charge create")]` 是命令路径，每段小写 kebab-case，首段不能是 `serve` 或 `help`。plugin 的命令另写 `plugin = P`，只在 `P` 注册时出现。
+- `#[command(name = "orders charge create")]` 是命令路径，每段小写 kebab-case，首段不能是 `serve` 或 `help`。plugin 的命令另写 `owners = [P]`（与 `#[config(owners = [P])]` 同一写法，可列多个），只在其中一个注册时出现。
 - 保留名只约束选项：长名不能是 `json`、`color`、`env`、`verbose`、`help`、`version`，短名不能是 `-v`、`-h`、`-V`，破坏性命令另保留 `--force`；位置参数的字段名不受限。
 - 类型 rustdoc 的第一段是 `--help` 里的说明，字段 rustdoc 是参数说明；`#[command(about = "..", long_about = "..")]` 与 `#[arg(help = "..")]` 覆盖 rustdoc。`kxed::command_group!("orders", "订单运维")` 给 `orders` 这个组写一行说明。
 - 没有 `long`、`short` 的字段是位置参数，`bool` 是 flag，`Option<T>` 可省，`Vec<T>` 可重复；`#[arg(long, short, default = 64)]` 写选项。字段类型要实现 `FromStr`，解析失败时以 64 退出并报出参数名。

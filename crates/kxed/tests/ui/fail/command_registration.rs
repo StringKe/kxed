@@ -73,4 +73,8 @@ struct Generic<T> {
     id: T,
 }
 
+#[derive(Command)]
+#[command(name = "orders retry", plugin = Billing)]
+struct OldOwnerSpelling;
+
 fn main() {}

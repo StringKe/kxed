@@ -187,7 +187,7 @@ cargo xtask guide-check
 cd plugins/livecell/engine && vp check && vp test && vp run bundle && test -z "$(git status --porcelain --untracked-files=all -- assets/)"
 cargo build --locked -p kxed-example-full-backend -p kxed-example-hello -p kxed-example-fly-tenant && cargo build --locked -p kxed-example-full-backend && cargo build --locked -p kxed-example-livecell-cluster && cargo build --locked -p kxed-example-livecell-foundation
 cargo xtask default-process-smoke & cargo xtask livecell-cluster-smoke & cargo xtask task-cluster-smoke & wait
-cargo build --locked -p kxed-example-livecell-foundation && KXED__SERVER__HTTP__BIND=127.0.0.1:<空闲端口> target/debug/kxed-example-livecell-foundation & cd plugins/livecell/engine && KXED_BROWSER_BASE_URL=http://127.0.0.1:<空闲端口> vp test run --config e2e/vite.config.ts
+cargo build --locked -p kxed-example-livecell-foundation && KXED__SERVER__HTTP__BIND=127.0.0.1:<空闲端口> target/debug/kxed-example-livecell-foundation & cd plugins/livecell/engine && KXED_TEST_BROWSER_BASE_URL=http://127.0.0.1:<空闲端口> vp test run --config e2e/vite.config.ts
 ```
 
 第一步 `msrv` 核对三处版本一致：根 `Cargo.toml` 的 `workspace.package.rust-version`（`cargo metadata` 里每个 workspace member 的 `rust_version`）、`rust-toolchain.toml` 的 `channel`，以及当前 PATH 上 `rustc --version` 报告的版本。三者都是 `1.98.1` 才通过。后面的 clippy、test 与 example check 都由这个 rustc 编译，所以它们通过就证明工作区能用 `rust-version` 声明的版本构建，不再单独跑一次 `cargo check`。`rust-toolchain.toml` 是唯一版本来源，xtask 不改写 `PATH` 与 `RUSTUP_TOOLCHAIN`。全局 mise 配了 rust 版本时，mise 导出的 `RUSTUP_TOOLCHAIN` 优先于 `rust-toolchain.toml`，这一步失败并写出实际版本；执行 `mise settings add idiomatic_version_file_enable_tools rust` 让 mise 读取 `rust-toolchain.toml`，或删掉全局配置里的 rust 版本，再用 `rustup show active-toolchain` 核对显示 `1.98.1`。

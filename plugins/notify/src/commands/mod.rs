@@ -22,7 +22,7 @@ kxed_core::command_group!(
 #[derive(Command)]
 #[command(
     name = "notify status",
-    plugin = NotifyPlugin,
+    owners = [NotifyPlugin],
     about = "Show the delivery backlog and dead letters of each notification channel"
 )]
 struct NotifyStatus {}
@@ -49,7 +49,7 @@ fn status_row(status: ChannelStatus) -> [Cell; 4] {
 #[derive(Command)]
 #[command(
     name = "notify dead list",
-    plugin = NotifyPlugin,
+    owners = [NotifyPlugin],
     about = "List the channel deliveries that automatic retries gave up on, by id; when the result ends with `next`, pass it as --after to read the following page"
 )]
 struct NotifyDeadList {
@@ -111,7 +111,7 @@ impl Command for NotifyDeadList {
 #[derive(Command)]
 #[command(
     name = "notify dead retry",
-    plugin = NotifyPlugin,
+    owners = [NotifyPlugin],
     about = "Put dead letters back into the outbox by id, or every dead letter with --all (optionally limited by --channel); attempts restart from zero and the serving relay delivers them again",
     long_about = "Ids that do not exist are skipped. With --all the command handles up to 10000 dead letters per run, and only those that existed when it started; when more remain, the result carries `next` and --all --after <next> continues from it. A storage failure part-way prints the number requeued so far and then the error."
 )]
@@ -173,7 +173,7 @@ fn retry_outcome(replay: DeadLetterReplay) -> Result<Output, AppErr> {
 #[derive(Command)]
 #[command(
     name = "notify dead purge",
-    plugin = NotifyPlugin,
+    owners = [NotifyPlugin],
     destructive,
     about = "Delete dead letters by id, or every dead letter with --all (optionally limited by --channel)",
     long_about = "A purged dead letter cannot be retried any more. The serving relay already deletes dead letters older than notify.dead_letter_retention; this command is for removing them sooner. With --all the command deletes up to 10000 dead letters per run; when more remain, the result says so and running the same command again deletes the next ones. A storage failure part-way prints the number deleted so far and then the error."

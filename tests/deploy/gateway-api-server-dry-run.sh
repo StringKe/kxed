@@ -4,9 +4,9 @@ set -euo pipefail
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$repo_root"
 
-context="${KXED_SCHEMA_CONTEXT:-}"
+context="${KXED_TEST_DEPLOY_SCHEMA_CONTEXT:-}"
 if [[ "$context" != "kind-kxed-schema" ]]; then
-  echo "FAIL: KXED_SCHEMA_CONTEXT must be kind-kxed-schema" >&2
+  echo "FAIL: KXED_TEST_DEPLOY_SCHEMA_CONTEXT must be kind-kxed-schema" >&2
   exit 1
 fi
 

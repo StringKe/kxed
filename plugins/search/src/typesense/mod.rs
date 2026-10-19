@@ -5,7 +5,7 @@
 mod alias;
 mod analytics;
 mod config;
-mod filter;
+pub(crate) mod filter;
 mod search;
 mod write;
 

@@ -19,7 +19,7 @@ account_command! {
     /// 角色是具名选项：角色与用户名都是自由字符串，位置参数换序时旧脚本会被静默解析成另一组参数。
     #[command(
         name = "fly member add",
-        plugin = FlyAccountPlugin,
+        owners = [FlyAccountPlugin],
         about = "Add an account to an existing tenant; an existing member keeps its role, use fly member update to change it"
     )]
     struct MemberAdd {
@@ -67,7 +67,7 @@ account_command! {
     /// 不是 `destructive`：改角色不结束会话、不丢数据，再运行一次就改回来。
     #[command(
         name = "fly member update",
-        plugin = FlyAccountPlugin,
+        owners = [FlyAccountPlugin],
         about = "Change the role of a tenant member; the new role applies at the account's next check"
     )]
     struct MemberUpdate {
@@ -105,7 +105,7 @@ account_command! {
     #[command(
         name = "fly member remove",
         destructive,
-        plugin = FlyAccountPlugin,
+        owners = [FlyAccountPlugin],
         about = "Remove an account from a tenant; its sessions under that tenant end at their next check"
     )]
     struct MemberRemove {
@@ -147,7 +147,7 @@ impl Command for MemberRemove {
 account_command! {
     #[command(
         name = "fly member show",
-        plugin = FlyAccountPlugin,
+        owners = [FlyAccountPlugin],
         about = "Show the role of an account in a tenant"
     )]
     struct MemberShow {

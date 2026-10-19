@@ -2,6 +2,7 @@
 //! `3` 与 `4` 是 `name`、`0` 字节与 private、signed cookie 的值，其余是 `purpose`、`0` 字节与 token。
 //! `webhook_signature` 的入口是 [`webhook`]：首字节对 4 取余选签名格式，其后是该格式的各个头值与原始 body，用 `0` 字节分隔。
 
+use super::cipher::{MAX_CIPHERTEXT_BYTES, SEALED_OVERHEAD};
 use super::cookies::{opened_value, sealed_value, signed_value, verified_value};
 use super::key::Keyring;
 use super::{AppKey, Crypto, Signer, Webhook, WebhookScheme, WEBHOOK_TOLERANCE};
@@ -103,7 +104,7 @@ fn prefixed(prefix: u8, parts: &[&str]) -> Vec<u8> {
     seed
 }
 
-/// 合法种子：每个解码面各一个能通过校验的输入。
+/// 合法种子：每个解码面各一个能通过校验的输入，另有长度正好到上限的密文，最后一个是超过上限一个字符、在解码前被拒的密文。
 pub fn seeds() -> Vec<Vec<u8>> {
     let signer = Signer::new(key());
     let keys = Keyring::new(key(), None);
@@ -124,12 +125,18 @@ pub fn seeds() -> Vec<Vec<u8>> {
     let private =
         sealed_value(&keys, "cart", "sku-7", FUZZ_NOW + 3_600).expect("seed private cookie");
     let signed = signed_value(&keys, "seen", "yes", 0);
+    let filler = vec![b'x'; MAX_CIPHERTEXT_BYTES / 4 * 3 - SEALED_OVERHEAD];
+    let longest = Crypto::new(key())
+        .encrypt("billing", &filler)
+        .expect("seed ciphertext at the limit");
     vec![
         format!("invite\0{token}").into_bytes(),
         prefixed(URL, &[&url]),
         prefixed(CIPHERTEXT, &["billing", &encrypted]),
         prefixed(PRIVATE_COOKIE, &["cart", &private]),
         prefixed(SIGNED_COOKIE, &["seen", &signed]),
+        prefixed(CIPHERTEXT, &["billing", &longest]),
+        prefixed(CIPHERTEXT, &["billing", &format!("{longest}A")]),
     ]
 }
 
@@ -203,11 +210,13 @@ pub fn webhook_seeds() -> Vec<Vec<u8>> {
 
 #[cfg(test)]
 mod tests {
-    /// 每个种子都走到各自解码面的成功分支，变异从合法输入出发。
+    /// 超长那一个之外的种子都走到各自解码面的成功分支，变异从合法输入出发。
     #[test]
     fn every_seed_is_accepted_by_its_decoder() {
-        let seeds = super::seeds();
-        assert_eq!(seeds.len(), 5);
+        let mut seeds = super::seeds();
+        assert_eq!(seeds.len(), 7);
+        let oversized = seeds.pop().expect("the oversized seed");
+        assert!(!super::signed_token(&oversized));
         for seed in seeds {
             assert!(super::signed_token(&seed), "{seed:?}");
         }

@@ -7,6 +7,11 @@
 ### 破坏性变化
 
 - 声明读取配置段的 plugin 只有一种拼写：`#[derive(ConfigSection)]` 的 `#[config(owner = P)]` 改写 `#[config(owners = [P])]`，与 `config_section!(T, owners = [P])` 同名同形，多个 owner 写在同一个列表里；隐藏宏 `config_section!` 的参数 `plugins = [..]` 改名 `owners = [..]`，跨 crate 给同一 section 类型追加 owner 时直接写它。见 [config-section-owners](docs/UPGRADING.md#config-section-owners)。
+- 运维命令声明 owner plugin 与配置段同一写法：`#[command(plugin = P)]` 改写 `#[command(owners = [P])]`，多个 owner 写在同一个列表里，旧写法编译失败并给出改写方式。见 [command-owners](docs/UPGRADING.md#command-owners)。
+- 只做判定的布尔函数按谓词命名：`kxed_plugin_auth::verify_recovery_code` 改名 `matches_recovery_code`，`TopicAuthorizer::authorize` 改名 `allows`，`ObjectStoreUploads::verify` 改名 `accepts`，参数与返回值不变；code-shape 不再把 `verify`、`authorize` 当作返回 `bool` 的动作首词。见 [pure-predicate-names](docs/UPGRADING.md#pure-predicate-names)。
+- `Crypto` 的密文与签名 token、签名 URL 一样有长度上限：`decrypt*` 在解码之前拒绝超过 65536 字符的输入（400 `decrypt_failed`），`encrypt*` 拒绝产出超长密文的明文（明文至多 49119 字节，500 `encrypt_failed`），超长密文不再每次多分配一份解码缓冲并做一次 AES-GCM。见 [crypto-ciphertext-limit](docs/UPGRADING.md#crypto-ciphertext-limit)。
+- 部署文档、示例与测试脚本不再写看似框架配置的单下划线 `KXED_*` 变量：shell 局部值去掉 `KXED_` 前缀，示例直接导出 `KXED__<段>__<键>`，测试脚本与浏览器用例的变量改为 `KXED_TEST_*`。见 [shell-variable-names](docs/UPGRADING.md#shell-variable-names)。
+- `ObjectStoreClient::download` 与 `inline` 的响应带 `Content-Security-Policy: sandbox`，内联打开的 PDF 等文档落在不透明的源里，读不到应用源的 cookie 与存储，文档里的脚本与表单动作不再运行；PDF 在顶层、`<iframe>` 与 `<embed>` 里照常渲染，断言响应头完全相等的测试要补上这一项。见 [object-store-csp-sandbox](docs/UPGRADING.md#object-store-csp-sandbox)。
 - 搜索同步指标 `kxed_search_sync_ops_total` 改名 `kxed_search_sync_operations_total`，标签与取值不变。见 [search-sync-operations-total](docs/UPGRADING.md#search-sync-operations-total)。
 - 前缀 `with_` 只用于 setter：测试的 `TestApp::with_token(token)` 删除，改写 `app.client().with_token(token)`，`TestClient::with_token` 与 `TestRequest::with_token` 同名同义；Fly 的 `ResourceRoutes::with_return_to(url, list)` 改名 `append_return_to`，参数与结果不变。见 [borrowing-with-names](docs/UPGRADING.md#borrowing-with-names)。
 - `kxed-plugin-seaorm` 收连接的公开入口都收 `&impl AsConnection`：分页、`#[tenant]` 与 `#[lock_version]` 生成的方法、`tenant::*_in`、`lock_version::update_checked`、`dialect`、`schema_current`、`lock_for_ddl`、`fence` 与 `testing` 的 `FactoryBuilder::create`，`ctx.db()?` 的 `Arc` 直接写 `&db`；`AsConnection` 要求 `Sync`，迁移里的 `manager.get_connection()` 也实现它，原来收 `C: ConnectionTrait` 再转给这些入口的泛型代码要改收 `&impl AsConnection`。见 [seaorm-as-connection](docs/UPGRADING.md#seaorm-as-connection)。
@@ -454,6 +459,7 @@
 
 ### 新增
 
+- `kxed-i18n` 的 Fluent 格式化错误可以观测：少传参数或用了未注册函数时，`Catalog` 按定义文案的语言计入新增的 `Catalog::format_error_total`，每个（语言, key）第一次出错时写一条 target `kxed::i18n` 的 warn，列出 Fluent 的错误；返回的文本不变。启用 `i18n` feature 时 `/metrics` 输出 `kxed_i18n_format_error_total{locale}`。见 [kxed-i18n 的回退规则](plugins/i18n/catalog/README.md#回退规则)。
 - 对象存储的写缓冲名额可以按已知大小准入：新增 `ObjectStoreClient::writer_bounded(path, max_bytes)` 与 `FilePart::max_bytes()`，准入额度取 `min(max_bytes, 40 MiB)`，写入累计超过 `max_bytes` 时 `write` 返回错误；`FilePart::store` 在设了 `FileRule::max_bytes` 时自动使用，大小未知仍按 40 MiB。SECURITY 与对象存储 README 补充上传入口需认证、限流并收紧 `body_timeout` 的说明。见 [保存上传的文件](plugins/object-store/README.md#保存上传的文件)。
 - Fly 的 JSON 登录有了一步入口：`FlyTwoFactor::login(ctx, username, password, tenant)` 做密码一步，返回 `FlyLoginStep`（`Authenticated(principal)` 交给 `issue_token`，`Challenge(challenge)` 交给客户端），`FlyTwoFactor::verify(ctx, challenge, code)` 做第二步；失败已是 `AppErr`：`InvalidCredentials` 是 401 `invalid_credentials`，`RateLimited` 是 429 `rate_limited` 带 `Retry-After: 30`，`Unavailable` 是 503 带 `Retry-After: 1`，其余变体同 `FlyAdmin`。见 [AccountError 的出口](docs/FLY.md#accounterror-的出口)。
 - SDUI 的 `DateColumn::viewer_time_zone()` 与 `TimelineItem::viewer_time_zone()` 按查看者的时区显示时间：服务端照常写 UTC 文本，`<time>` 带 `data-livecell-local-time`，browser runtime 在首屏与每次 morph 之后按浏览器时区改写成同形的本地时间加时区简称；`datetime` 不带时区或 JS 未执行时保留 UTC 文本。见 [SDUI 的表格](docs/SDUI.md#表格)。
@@ -963,6 +969,7 @@
 
 ### 修复
 
+- Typesense 引擎把每个字符串过滤值都包进反引号，原来只在值含空格或 `,()&|:[]{}` 时才包，`Jo*`、`!=x` 这类值里的 `*`、`!`、`=`、`<`、`>` 会被读成前缀匹配或运算符；含反引号的值照旧拒绝。fuzz 新增 target `search_filter_literal`，检查 Meilisearch、Typesense 与 Lake 三处转义不让值逃出引号。见 [fuzz README](fuzz/README.md)。
 - Fly 的 `authorize_bounded`、SDUI `NavigationAccess::allows_all` 的缺省实现与导航条目的 `visible_for` 改为不保序限流：先完成的裁决立即让出名额，一条慢裁决不再让排在后面的裁决等它，结果仍按输入顺序返回，列表授权与导航裁剪的有效并发回到 8。见 [Fly 的 Panel](docs/FLY.md#panel)。
 - `examples/fly-tenant` 的订单表在 MySQL 与 TiDB 上建成 `utf8mb4_bin`，与 Fly 账户表一致；原来外键两侧排序规则不同，换成 MySQL 后 `migrate up` 在订单表迁移上以 HY000 失败。
 - Livecell 的菜单、Drawer、弹出层与窄屏侧栏打开时，等进场动效让面板可见后再移入焦点；原来在 `$nextTick` 里聚焦，页面刚加载就用键盘打开时面板还是 `display: none`，焦点留在触发按钮上，方向键不进菜单。
@@ -1064,6 +1071,7 @@
 
 ### 仓库
 
+- 环境变量命名检查覆盖脚本与文档：code-shape 把测试 shell 脚本与 `e2e/` 下经 `process.env.` 读的浏览器用例算进测试代码，docs-check 检查 `deploy/`、`examples/`、`tests/` 下 Markdown 代码块里读取或赋值的单下划线变量，仓库工具变量与带 `PORT`、`IP`、`SUBNET`、`IMAGE` 段的宿主专属项放行。随之改名：浏览器用例的基址 `KXED_BROWSER_BASE_URL` 改为 `KXED_TEST_BROWSER_BASE_URL`，kind 冒烟的 `KXED_RUNTIME_CONTEXT`、`KXED_SCHEMA_CONTEXT` 改为 `KXED_TEST_DEPLOY_RUNTIME_CONTEXT`、`KXED_TEST_DEPLOY_SCHEMA_CONTEXT`；EC2 与 Kubernetes README 的 shell 局部值去掉 `KXED_` 前缀，livecell-cluster 示例直接导出 `KXED__LIVECELL__UPLOADS__TOKEN_KEY`。见 [shell-variable-names](docs/UPGRADING.md#shell-variable-names)。
 - code-shape 的命名检查加两条：`*Plugin` 与 `*Options` 的 inherent impl 里返回 `Self` 的公开 `x(self, ..)` 要写 `with_` 或 `without_`，登记业务组件的 `guard`、`migrate`、`seed` 登记在例外表；`_in` 函数的第一个参数也不能叫 `db` 或 `conn`。私有的 `within_deadline`、`apply_field_operation_within`、`path_within_limits` 这类表示期限或上限的名字改为 `_bounded`、`_capped`、`_fits_`。见 [NAMING 第 3 节](docs/NAMING.md#3-方法与函数)。
 - code-shape 的 CSS token 检查覆盖宽度与自定义属性：`width`、`inline-size` 及其 min 与 max、任何 `--*` 写小于 4rem 又不在 `--kxed-space-*` 阶梯上的 rem 时失败，顶栏高、加载环、步骤序号、时间线圆点与空态插图的尺寸收进 `tokens.css` 的组件 token；Slider 轨道改为拇指边长的 3/10、FileUpload 的选择文件按钮改读字段档位，两者随 `data-kxed-size` 变化。见 [SDUI 的 CSS token 检查](docs/SDUI.md#css-token-检查)。
 - docs-check 的 `verification_claims` 补齐覆盖面：verify-all 生成的记录里首格为「代码身份」的行、40 位全长哈希与 HEAD 历史里提交标题写的提交哈希同样要在 HEAD 历史里，已推送的两个旧提交标题登记为例外。见 [CONTRIBUTING 的文档维护](CONTRIBUTING.md#文档维护)。

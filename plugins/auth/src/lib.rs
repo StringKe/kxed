@@ -65,7 +65,7 @@ pub use stateful::{
     SharedAuthStore, StatefulAuthConfig, StoredAuthSession, UnavailableCause,
 };
 pub use totp::{
-    hash_recovery_code, recovery_codes, verify_recovery_code, TotpError, TotpSecret,
+    hash_recovery_code, matches_recovery_code, recovery_codes, TotpError, TotpSecret,
     TOTP_STEP_SECONDS,
 };
 pub use totp_setup::{

@@ -58,7 +58,7 @@ fn literal(value: &FilterValue) -> String {
 /// Meilisearch filter 表达式自身的转义层，发生在 JSON 序列化之前：反斜杠先加倍，
 /// 分隔用的双引号也要转义。JSON 层的转义由 serde_json 序列化请求体时另外处理，
 /// 两层叠加后 Meilisearch 端才能还原出原始字符（v1.4.0 起的行为，见官方 changelog）。
-fn quote(text: &str) -> String {
+pub(crate) fn quote(text: &str) -> String {
     let mut escaped = String::with_capacity(text.len() + 2);
     escaped.push('"');
     for character in text.chars() {

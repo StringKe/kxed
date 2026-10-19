@@ -11,7 +11,10 @@ const VERSION: u8 = 1;
 const NONCE_BYTES: usize = 12;
 const HEADER_BYTES: usize = 1 + KEY_ID_BYTES;
 const TAG_BYTES: usize = 16;
+pub(super) const SEALED_OVERHEAD: usize = HEADER_BYTES + NONCE_BYTES + TAG_BYTES;
 const PURPOSE_CONTEXT: &[u8] = b"kxed encrypt purpose v1:";
+/// base64url 密文的长度上限：解密先比长度再解码，超长输入不分配缓冲、不做 AES-GCM；加密产出超过它时直接拒绝，往返不会断。
+pub(super) const MAX_CIPHERTEXT_BYTES: usize = 65_536;
 
 /// 应用级对称加密：AES-256-GCM，输出 base64url（版本、密钥编号、随机 nonce、密文与认证标签），每次加解密都带用途。
 /// 只用当前 `app.key` 加密；解密按密钥编号在当前与 `app.previous_keys` 中找，轮换期间旧密文仍可读。
@@ -146,6 +149,9 @@ impl Crypto {
 
     /// `context` 进认证数据不进密文：同一明文换一个上下文（例如另一个 cookie 名）就解不开。
     pub(super) fn seal(&self, plaintext: &[u8], context: &[u8]) -> Result<String, CryptoError> {
+        if ((SEALED_OVERHEAD + plaintext.len()) * 4).div_ceil(3) > MAX_CIPHERTEXT_BYTES {
+            return Err(CryptoError::Encode("plaintext is too long".to_owned()));
+        }
         let key = self.keys.current();
         let mut nonce = [0; NONCE_BYTES];
         getrandom::fill(&mut nonce).map_err(|_| CryptoError::Random)?;
@@ -167,10 +173,13 @@ impl Crypto {
     }
 
     pub(super) fn open(&self, token: &str, context: &[u8]) -> Result<Vec<u8>, CryptoError> {
+        if token.len() > MAX_CIPHERTEXT_BYTES {
+            return Err(CryptoError::Malformed);
+        }
         let bytes = URL_SAFE_NO_PAD
             .decode(token)
             .map_err(|_| CryptoError::Malformed)?;
-        if bytes.len() < HEADER_BYTES + NONCE_BYTES + TAG_BYTES || bytes[0] != VERSION {
+        if bytes.len() < SEALED_OVERHEAD || bytes[0] != VERSION {
             return Err(CryptoError::Malformed);
         }
         let (header, rest) = bytes.split_at(HEADER_BYTES);
