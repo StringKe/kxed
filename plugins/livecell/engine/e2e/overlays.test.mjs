@@ -134,6 +134,8 @@ test('a suggestion popup at the bottom of a modal shows whole', async () => {
     await page.getByRole('menuitem', { name: 'Edit' }).click()
     const dialog = page.getByRole('dialog', { name: 'Edit profile' })
     await dialog.waitFor()
+    // 打开时面板在可见后的某一帧取得焦点，先等它落下，否则会抢走下面给输入框的焦点和方向键。
+    await page.waitForFunction(() => document.activeElement?.closest('[role=dialog]'))
     const input = dialog.getByRole('combobox', { name: 'Country' })
     await input.focus()
     await input.press('ArrowDown')
