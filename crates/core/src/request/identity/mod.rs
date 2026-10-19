@@ -227,6 +227,24 @@ impl Display for IdentityError {
 
 impl std::error::Error for IdentityError {}
 
+/// 字段值来自调用方（命令参数、Cron 读出的租户、认证方给出的 subject），不合长度规则是确定的输入错误，重发得到同样结果。
+impl crate::CallFailure for IdentityError {
+    fn code(&self) -> &'static str {
+        "invalid_identity"
+    }
+
+    fn class(&self) -> crate::FailureClass {
+        crate::FailureClass::Settled
+    }
+}
+
+/// handler、命令与 Task 里 `TenantId::trusted(value)?` 与 `Identity::new(..)?` 直接按 400 返回。
+impl From<IdentityError> for crate::AppErr {
+    fn from(error: IdentityError) -> Self {
+        crate::call_failure_error_of(&error, crate::StatusCode::BAD_REQUEST)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

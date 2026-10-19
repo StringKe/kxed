@@ -1,6 +1,7 @@
 use crate::handle::Backend;
 use crate::local::LocalCache;
 use crate::{Cache, CacheBackendKind, CacheConfig, CacheLocality, CacheScope};
+use kxed_core::command::CommandProcess;
 use kxed_core::plugin::{
     Plugin, PluginCapability, PluginDeclaration, PluginError, PluginResult, PluginRun, PluginStop,
     PluginStopToken, ProcessLocalProbe,
@@ -101,6 +102,9 @@ impl Plugin for CachePlugin {
         let backend = match choice {
             Choice::Memory => {
                 let local = config.local_backend();
+                if CommandProcess::is_active(&ctx.app_state()) {
+                    local.locks.warn_on_first_lock();
+                }
                 self.local = Some(local.cache.clone());
                 ctx.spawn(
                     "cache-maintenance",

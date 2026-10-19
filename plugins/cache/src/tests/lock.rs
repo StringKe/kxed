@@ -64,6 +64,48 @@ async fn a_dropped_lock_is_released() {
     .await;
 }
 
+/// 锁不在有界的缓存值里：写满到只剩一条的容量也挤不掉它。
+#[tokio::test]
+async fn a_full_cache_does_not_evict_a_lock() {
+    let cache = cache_with(&[("cache.max_entries", "1")]);
+    let held = cache.try_lock("job", HELD).await.unwrap().expect("free");
+    for index in 0..64 {
+        cache
+            .insert(format!("value:{index}"), &b"v"[..])
+            .await
+            .unwrap();
+    }
+    assert!(cache.local_usage().await.unwrap().entries <= 1);
+    assert!(cache.try_lock("job", HELD).await.unwrap().is_none());
+    assert!(held.release().await.unwrap());
+}
+
+/// `time_to_idle` 只作用于缓存值：同一配置下的缓存值已经空闲到期，锁仍保持到自己的 `ttl`。见证值按条目数观察，读取会给它续期。
+#[tokio::test(flavor = "multi_thread")]
+async fn time_to_idle_does_not_shorten_a_lock() {
+    let cache = cache_with(&[("cache.time_to_idle", "1s")]);
+    let held = cache.try_lock("job", HELD).await.unwrap().expect("free");
+    cache.insert("witness", &b"v"[..]).await.unwrap();
+    assert_eq!(cache.local_usage().await.unwrap().entries, 1);
+    until("the idle witness to expire", async || {
+        cache.local_usage().await.unwrap().entries == 0
+    })
+    .await;
+    assert!(cache.try_lock("job", HELD).await.unwrap().is_none());
+    assert!(held.release().await.unwrap());
+}
+
+/// 失效缓存值不释放锁，释放锁只有 `release`。
+#[tokio::test]
+async fn invalidation_does_not_release_a_lock() {
+    let cache = cache_with(&[]);
+    let held = cache.try_lock("job", HELD).await.unwrap().expect("free");
+    cache.invalidate("job").await.unwrap();
+    cache.invalidate_all().await.unwrap();
+    assert!(cache.try_lock("job", HELD).await.unwrap().is_none());
+    assert!(held.release().await.unwrap());
+}
+
 #[tokio::test]
 async fn an_oversized_key_is_rejected() {
     let cache = cache_with(&[]);

@@ -67,6 +67,29 @@ fn trusted_tenants_follow_the_identity_length_rule() {
     assert_eq!(format!("{}", TenantId::trusted("acme").unwrap()), "acme");
 }
 
+/// handler、命令的 `run` 与 Task 的 `run` 都返回 `AppErr`：`?` 直接可用，不合规则的租户是 400 `invalid_identity`。
+fn tenant_of(value: &str) -> Result<TenantId, crate::AppErr> {
+    Ok(TenantId::trusted(value)?)
+}
+
+#[test]
+fn an_invalid_trusted_tenant_is_a_settled_bad_request() {
+    use crate::{CallFailure, FailureClass, StatusCode};
+    assert_eq!(tenant_of("acme").unwrap().as_str(), "acme");
+    for value in [String::new(), "x".repeat(257)] {
+        let error = tenant_of(&value).unwrap_err();
+        assert_eq!(error.status(), StatusCode::BAD_REQUEST);
+        assert_eq!(error.code(), Some("invalid_identity"));
+        assert_eq!(
+            error.to_string(),
+            TenantId::trusted(value).unwrap_err().to_string()
+        );
+    }
+    let failure = IdentityError::TooManyMetadataEntries;
+    assert_eq!(failure.class(), FailureClass::Settled);
+    assert!(!failure.may_have_executed());
+}
+
 #[tokio::test]
 async fn the_extractor_reads_the_tenant_of_the_primary_identity() {
     let tenant = extract(Some(signed_in(Some("acme")))).await.unwrap();

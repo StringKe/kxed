@@ -122,25 +122,12 @@ error[E0277]: #[derive(ConfigSection)] `check = ..` requires `fn(&Self) -> Resul
    |
    = help: the trait `kxed_core::ConfigCheckOutcome` is not implemented for `bool`
    = note: return `Err(message)` to reject the section; the message is reported under the section namespace
-help: the trait `kxed_core::ConfigCheckOutcome` is implemented for `Result<(), E>`
-  --> $WORKSPACE/crates/core/src/config/check.rs
-   |
-   | impl<E: std::fmt::Display> ConfigCheckOutcome for Result<(), E> {
-   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-error[E0277]: `()` doesn't implement `std::fmt::Display`
+error[E0277]: #[derive(ConfigSection)] `check = ..` requires `fn(&Self) -> Result<(), E>` with `E: Display`, but the check function returns `Result<(), ()>`
   --> tests/ui/fail_all_features/config_section_derive.rs:57:18
    |
-56 | #[derive(Deserialize, ConfigSection)]
-   |                       ------------- required by a bound introduced by this call
 57 | #[config(check = check_relay)]
-   |                  ^^^^^^^^^^^ the trait `std::fmt::Display` is not implemented for `()`
+   |                  ^^^^^^^^^^^ this check function must return `Result<(), E>` where `E` implements `Display`, such as `String` or `AppErr`
    |
-help: the trait `kxed_core::ConfigCheckOutcome` is conditionally implemented for `Result<(), E>`
-  --> $WORKSPACE/crates/core/src/config/check.rs
-   |
-   | impl<E: std::fmt::Display> ConfigCheckOutcome for Result<(), E> {
-   | ^^^^^^^^-----------------^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-   |         |
-   |         unsatisfied requirement introduced here: `(): std::fmt::Display`
-   = note: required for `Result<(), ()>` to implement `kxed_core::ConfigCheckOutcome`
+   = help: the trait `kxed_core::ConfigCheckOutcome` is not implemented for `Result<(), ()>`
+   = note: return `Err(message)` to reject the section; the message is reported under the section namespace

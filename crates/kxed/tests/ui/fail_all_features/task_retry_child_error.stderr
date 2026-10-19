@@ -7,6 +7,7 @@ error[E0277]: `std::string::String` does not implement `CallFailure`, so its fai
    = help: the trait `CallFailure` is not implemented for `std::string::String`
    = note: add `#[derive(kxed::CallFailure)]` to the error enum to declare code and class per variant, or convert the error into `AppErr`
    = help: the following other types implement trait `CallFailure`:
+             AuditError
              AuthError
              AuthorizationError
              BroadcastError
@@ -14,7 +15,6 @@ error[E0277]: `std::string::String` does not implement `CallFailure`, so its fai
              CronControlError
              CronLookupError
              CronReadError
-             CronScheduleError
            and $N others
 note: required by a bound in `RetryNeedsChildCallFailure`
   --> tests/ui/fail_all_features/task_retry_child_error.rs:18:1

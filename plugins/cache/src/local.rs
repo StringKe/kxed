@@ -1,5 +1,6 @@
 //! 进程内后端：每条记录带写入时定下的绝对期限，`time_to_idle` 只在读取时续期且不越过它，与 Redis 后端同一语义。
 
+use crate::lock::LocalLocks;
 use crate::{CacheError, CacheKey, CacheValue};
 use moka::ops::compute::{CompResult, Op};
 use moka::Expiry;
@@ -103,6 +104,7 @@ impl Expiry<CacheKey, Entry> for LocalExpiry {
 #[derive(Clone)]
 pub(crate) struct LocalBackend {
     pub(crate) cache: Arc<LocalCache>,
+    pub(crate) locks: Arc<LocalLocks>,
     max_bytes: u64,
     live: Option<Duration>,
 }
@@ -111,6 +113,7 @@ impl LocalBackend {
     pub(crate) fn new(cache: Arc<LocalCache>, max_bytes: u64, live: Option<Duration>) -> Self {
         Self {
             cache,
+            locks: Arc::default(),
             max_bytes,
             live,
         }

@@ -105,6 +105,11 @@ fn value_key(prefix: &str, key: &str) -> String {
     format!("kxed:cache:{prefix}:0:{key}")
 }
 
+/// 锁 key 不带 generation。
+fn lock_key(prefix: &str, key: &str) -> String {
+    format!("kxed:cache:{prefix}:lock:{key}")
+}
+
 async fn remaining_millis(pool: &RedisPool, key: &str) -> i64 {
     pool.pttl(key).await.unwrap()
 }

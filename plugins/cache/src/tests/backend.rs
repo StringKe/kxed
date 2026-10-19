@@ -235,4 +235,47 @@ mod redis {
         assert!(cache.get("marker").await.unwrap().is_none());
         running.shutdown().await.unwrap();
     }
+
+    /// 写死的 SHA-1 与服务端算出的一致；脚本缓存清空后第一次走 `EVAL` 回退，之后服务端又能按 SHA-1 执行。
+    #[tokio::test]
+    #[ignore = "requires KXED_TEST_CACHE_REDIS_URL pointing to a dedicated Redis or Valkey"]
+    async fn scripts_run_by_sha1_and_reload_after_a_flush() {
+        use crate::redis::script::{REMOVE_IF_EQUAL, UNLOCK};
+        use kxed_plugin_redis::fred::prelude::{ClientLike, LuaInterface};
+        let url = std::env::var("KXED_TEST_CACHE_REDIS_URL")
+            .expect("set KXED_TEST_CACHE_REDIS_URL to a dedicated Redis or Valkey");
+        let mut running = PluginHarness::new()
+            .config_override("redis.url", url)
+            .config_override("cache.backend", "redis")
+            .config_override(
+                "cache.redis.prefix",
+                format!("lib-scripts-{}", std::process::id()),
+            )
+            .plugin(RedisPlugin::new())
+            .plugin(CachePlugin::new())
+            .boot()
+            .await
+            .unwrap();
+        let pool = running.require_state::<RedisPool>().unwrap();
+        for script in [&REMOVE_IF_EQUAL, &UNLOCK] {
+            let sha1: String = pool.script_load(script.lua).await.unwrap();
+            assert_eq!(sha1, script.sha1);
+        }
+        let cache = running.require_state::<crate::Cache>().unwrap();
+        let _: String = pool
+            .custom(kxed_plugin_redis::fred::cmd!("SCRIPT"), vec!["FLUSH"])
+            .await
+            .unwrap();
+        let lock = cache.try_lock("job", kxed_core::testing::UNTESTED_LEASE);
+        assert!(lock.await.unwrap().expect("free").release().await.unwrap());
+        let cached: Vec<i64> = pool
+            .custom(
+                kxed_plugin_redis::fred::cmd!("SCRIPT"),
+                vec!["EXISTS", UNLOCK.sha1],
+            )
+            .await
+            .unwrap();
+        assert_eq!(cached, [1], "the EVAL fallback cached the script again");
+        running.shutdown().await.unwrap();
+    }
 }

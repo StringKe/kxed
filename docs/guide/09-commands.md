@@ -201,23 +201,22 @@ order  7
 - `run` 返回 `Output`：`Table`、`Record`（两者与 `Cell` 从 `kxed::command` 引入）、`Output::value(&serializable)?` 或 `Output::text`，`--json` 时框架输出 JSON。`Table` 与 `Record` 经 `.into()` 成为 `Output`，`Output::text` 直接返回 `Output`；只有 `Output::value` 返回 `Result<Output, AppErr>`，序列化失败是错误，所以写 `Ok(Output::value(&report)?)`。表格行写元组 `table.push((order.id, order.name, order.total))`，各格经 `Into<Cell>`，只实现 `Display` 的值写 `Cell::display(value)`。分页结果写 `.paged(next)`，`--json` 是 `{items, next}`；要在同级再给一个汇总值时接着写 `.field("retried", count)`，文本模式把它写在 `next` 之后。结果只有一两个值时用 `Record`，`--json` 下是带键的对象；`Output::text` 在 `--json` 下只是一个 JSON 字符串，留给结果本身就是一个要被 shell 原样接走的值的命令（`token="$(./app token ..)"`）。部分成功时返回 `output.failed()`，结果照常输出，命令以 1 退出。做到一半被错误打断时返回 `output.interrupted(error)`，已完成的部分照常输出，退出码按 `error` 算。
 - 返回 `AppErr` 时退出码按错误决定，`usage_error(..)`（在 prelude 里）以 64 退出。命令体里直接用 `?`：`AppErr::internal(..)`、`String`、`io::Error` 与 `ctx.config::<T>()?` 的原因显示在 `error:` 行，不必为了让运维看到原因再包一层。
 
-同一条命令同一时刻只允许跑一份时（对应 Laravel 的 `Isolatable`），命令体开头取锁，命令体的结果先接住，释放之后再返回：
+同一条命令同一时刻只允许跑一份时（对应 Laravel 的 `Isolatable`），把命令体的工作交给 `run_exclusive`：
 
 <!-- 不编译：需要 cache-redis feature、CachePlugin 与 RedisPlugin，可编译的同一写法见 cache README -->
 ```rust
 impl Command for ReconcileOrders {
     async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
-        let Some(lock) = ctx.cache()?.try_lock("orders:reconcile", Duration::from_secs(3_600)).await? else {
-            return Err(AppErr::new(StatusCode::SERVICE_UNAVAILABLE, "already running"));
+        let ttl = Duration::from_secs(3_600);
+        let Some(orders) = ctx.cache()?.run_exclusive("orders:reconcile", ttl, || reconcile(ctx)).await? else {
+            return Err(AppErr::new(StatusCode::SERVICE_UNAVAILABLE, "already running").with_code("orders_reconcile_busy"));
         };
-        let reconciled = reconcile(ctx).await;
-        lock.release().await?;
-        Ok(Record::new().field("orders", reconciled?).into())
+        Ok(Record::new().field("orders", orders).into())
     }
 }
 ```
 
-另一个实例在跑时 `try_lock` 返回 `None`，命令以 503 对应的 69 退出；命令跑完释放后，下一次运行立即可以取到锁。`ttl` 只在进程崩溃、来不及释放时兜底，取命令的最长耗时。锁要跨进程可见，所以设 `cache.backend = "redis"`：进程内后端在每个命令进程里各有一份，两次运行互不排斥。锁的语义见 [cache README 的 Cache 句柄](../../plugins/cache/README.md#cache-句柄)。
+另一个实例在跑时 `run_exclusive` 返回 `None`，不执行工作，命令以 503 对应的 69 退出。工作结束、返回错误或 panic 时锁都已释放，下一次运行立即可以取到；释放失败只写一条 warn，不改写工作的结果。`ttl` 只在进程崩溃、来不及释放时兜底，取命令的最长耗时。锁要跨进程可见，所以设 `cache.backend = "redis"`：进程内后端在每个命令进程里各有一份，两次运行互不排斥，命令进程第一次在进程内后端上取锁时写一条 warn 提示这一点。锁的语义见 [cache README 的 Cache 句柄](../../plugins/cache/README.md#cache-句柄)。
 
 测试里用 `testing` feature 的 `App::call(["orders", "charge", "create", "7"])` 执行命令，得到退出码、stdout 与 stderr。
 

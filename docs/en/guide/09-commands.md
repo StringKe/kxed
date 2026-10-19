@@ -201,23 +201,22 @@ Every list command that pages takes `--limit` with a default of 64 and a maximum
 - `run` returns an `Output`: a `Table`, a `Record` (both, and `Cell`, come from `kxed::command`), `Output::value(&serializable)?` or `Output::text`, rendered as JSON under `--json`. A `Table` or a `Record` becomes an `Output` through `.into()` and `Output::text` returns an `Output` directly; only `Output::value` returns `Result<Output, AppErr>`, because serialization can fail, so write `Ok(Output::value(&report)?)`. A table row is a tuple, `table.push((order.id, order.name, order.total))`, each cell converted through `Into<Cell>`; a value that only implements `Display` is written `Cell::display(value)`. A paged result is written `.paged(next)`, and `--json` is `{items, next}`; to add a summary value at the same level follow it with `.field("retried", count)`, which text mode prints after `next`. Use a `Record` for a result of one or two values, so `--json` yields an object with keys; `Output::text` is only a JSON string under `--json`, and suits a command whose whole result is one value a shell captures as is (`token="$(./app token ..)"`). For a partial success return `output.failed()`: the result is printed as usual and the command exits 1. When an error interrupts the command halfway, return `output.interrupted(error)`: the completed part is printed as usual and the exit code follows `error`.
 - An `AppErr` decides the exit code, and `usage_error(..)` (in the prelude) exits 64. Use `?` directly in the command body: the cause of `AppErr::internal(..)`, a `String`, an `io::Error` and `ctx.config::<T>()?` is shown on the `error:` line, so there is no need to wrap it again for the operator to see it.
 
-When only one run of a command may be in progress at a time (Laravel's `Isolatable`), take a lock at the start of the command body, keep the body's result, release the lock and then return:
+When only one run of a command may be in progress at a time (Laravel's `Isolatable`), hand the work of the command body to `run_exclusive`:
 
 <!-- not compiled: needs the cache-redis feature, CachePlugin and RedisPlugin; the same code compiles in the cache README -->
 ```rust
 impl Command for ReconcileOrders {
     async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
-        let Some(lock) = ctx.cache()?.try_lock("orders:reconcile", Duration::from_secs(3_600)).await? else {
-            return Err(AppErr::new(StatusCode::SERVICE_UNAVAILABLE, "already running"));
+        let ttl = Duration::from_secs(3_600);
+        let Some(orders) = ctx.cache()?.run_exclusive("orders:reconcile", ttl, || reconcile(ctx)).await? else {
+            return Err(AppErr::new(StatusCode::SERVICE_UNAVAILABLE, "already running").with_code("orders_reconcile_busy"));
         };
-        let reconciled = reconcile(ctx).await;
-        lock.release().await?;
-        Ok(Record::new().field("orders", reconciled?).into())
+        Ok(Record::new().field("orders", orders).into())
     }
 }
 ```
 
-While another run is in progress `try_lock` returns `None` and the command exits 69, the code for 503; once a run finishes and releases the lock, the next run takes it at once. The `ttl` only covers a process that crashes before it can release, so set it to the longest the command can take. The lock must be visible across processes, so set `cache.backend = "redis"`: the process-local backend is a separate copy in each command process, and two runs do not exclude each other. The lock semantics are in [the Cache handle section of the cache README](../../../plugins/cache/README.md#cache-句柄).
+While another run is in progress `run_exclusive` returns `None` without running the work, and the command exits 69, the code for 503. Once the work finishes, returns an error or panics, the lock is already released and the next run takes it at once; a failed release only writes a warn and does not change the result of the work. The `ttl` only covers a process that crashes before it can release, so set it to the longest the command can take. The lock must be visible across processes, so set `cache.backend = "redis"`: the process-local backend is a separate copy in each command process, and two runs do not exclude each other; the first lock a command process takes on the process-local backend writes a warn that says so. The lock semantics are in [the Cache handle section of the cache README](../../../plugins/cache/README.md#cache-句柄).
 
 In tests, `App::call(["orders", "charge", "create", "7"])` from the `testing` feature runs a command and returns the exit code, stdout and stderr.
 

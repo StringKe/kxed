@@ -184,6 +184,8 @@ pub trait ConfigCheckOutcome {
     fn into_check_result(self) -> Result<(), String>;
 }
 
+/// 泛型实现不进诊断：`Result<(), ()>` 也按上面的首行报错，不报内层的 `(): Display`。
+#[diagnostic::do_not_recommend]
 impl<E: std::fmt::Display> ConfigCheckOutcome for Result<(), E> {
     fn into_check_result(self) -> Result<(), String> {
         self.map_err(|error| error.to_string())

@@ -34,11 +34,9 @@ impl Cache {
         Self { backend }
     }
 
-    #[cfg(test)]
     pub(crate) fn backend(&self) -> &Backend {
         &self.backend
     }
-
     pub async fn get(&self, key: &str) -> Result<Option<CacheValue>, CacheError> {
         check_key(key)?;
         match &self.backend {
@@ -181,11 +179,11 @@ impl Cache {
     }
 }
 
-fn clamp(ttl: Duration) -> Duration {
+pub(crate) fn clamp(ttl: Duration) -> Duration {
     ttl.clamp(Duration::from_millis(1), MAX_TTL)
 }
 
-fn check_key(key: &str) -> Result<(), CacheError> {
+pub(crate) fn check_key(key: &str) -> Result<(), CacheError> {
     if key.len() > MAX_KEY_BYTES {
         Err(CacheError::KeyTooLarge)
     } else {

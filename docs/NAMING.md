@@ -311,6 +311,7 @@ placement 是跨 Fabric 与 Resident 的独立域：Resident 侧指标前缀 `kx
 | `tests/runtime` | 测试 target 按主题命名 | 仓库根 `tests/` 下的进程验证目录是已定布局 |
 | `crates/smoke/` | 命令末段是动作表里的词 | 只给进程测试用的夹具 binary，命令名是测试场景名（`smoke greet`、`probe ping`），不编进任何应用 |
 | 2026-10-12 及以前的验收记录文件名 | 验收记录命名 | 历史记录不改名，规则从 2026-10-13 起按日期生效 |
+| `erased_entry`、`ConfigCheckOutcome`、`HandlesAttribute`、`Handles::handle`、`Resident::Error`、`TaskSpec::Error`、`dispatch_local_until`、`dispatch_reply_bytes` | `#[doc(hidden)]` 与 `__private` 的名字不进用户能看到的输出 | rustc 在宏的 E0277 里附加的 `required by a bound in ..` 与 `the trait .. is not implemented for ..` 两行按定义处的路径写出它们，`on_unimplemented` 与 `#[diagnostic::do_not_recommend]` 改不了这两行；首行、标签与 note 由 `on_unimplemented` 给出，解读见 [macros README 的 E0277 报错](../crates/macros/README.md#e0277-报错) |
 
 ## 12. 机械检查的出处
 

@@ -7,6 +7,7 @@
 ### 破坏性变化
 
 - Cache：`Cache::acquire(key, owner, ttl)` 改为带持有者令牌的锁 `Cache::try_lock(key, ttl)`，返回 `Option<CacheLock>`，`CacheLock::release()` 只删仍是自己的锁，命令跑完释放后下一次运行立即取得到，`ttl` 只在进程崩溃时兜底；SPEC 与运维命令教程的命令单实例互斥只留这一种写法。见 [cache-try-lock](docs/UPGRADING.md#cache-try-lock)。
+- Cache：`try_lock` 的锁与缓存值分开存放，只按自己的 `ttl` 到期，容量淘汰、`time_to_idle`、`invalidate` 与 `invalidate_all` 都不再丢锁或释放锁；Redis 锁 key 移到 `kxed:cache:<prefix>:lock:<key>`，比较后删除脚本改发 `EVALSHA`；新增 `Cache::run_exclusive(key, ttl, work)` 一步完成取锁、运行与释放，释放失败只写 warn，命令单实例只留这一种写法；启动档命令进程里第一次在进程内后端上取锁时写一条 warn。见 [cache-lock-store](docs/UPGRADING.md#cache-lock-store)。
 - Fly 内置用户管理页统一用 user：`AccountsResource` 改名 `UsersResource`，`FlyAccounts::accounts_resource` 改名 `users_resource`，地址改为 `{panel}/users`，文案 key 改为 `fly-users-*`；`UsersResource::new` 必收删除后撤销会话的闭包，`with_session_revoker` 删除，`Operators` 的角色为空或与 `TenantRoles` 同名时构造失败；管理面删除不保住最后一个管理员的 `set_role` 与 `remove_member`，改角色与移出只走 `change_member`，`FlyAdmin` 补上它，新增必选方法 `create_tenant_with_member` 让开通租户一个事务完成；`fly member update` 与 `remove` 要给 `--manager-role` 或 `--allow-no-manager`；`list_users_by_prefix` 改按用户名排序翻页；新迁移 `m20261019_000002_fly_lookup_indexes`；Fly 列表空态句子不再代入复数标签，`ResourceContract` 未实现的写操作返回 `Failed` 而不是 `Denied`。见 [fly-users-page](docs/UPGRADING.md#fly-users-page)。
 - Fly 内置成员页的角色改为从实现 `TenantRoles` 的类型里选并有授予上限，`FlyAccounts::members_resource(managers)` 改为 `members_resource::<R>()`，`accounts_resource(tenant, role)` 改为 `accounts_resource::<R>(Operators { tenant, roles })`，两个 Resource 只认账户所属 guard；全站账户页改叫「用户管理」，停用、重置密码、新增的重置两步验证与改为行内动作的删除都要输入调用者自己的密码，`AccountService` 新增 `confirm_password`；`AccountAdmin::list_users` 拆出 `list_users_by_prefix`，`add_member` 返回是否新加，新增必选方法 `change_member` 在事务里保住最后一个管理员；新迁移 `m20261019_000001_fly_account_indexes`。见 [fly-account-roles](docs/UPGRADING.md#fly-account-roles)。
 - SDUI 的 `FileUpload` 缺省 fail-closed：没有挂 `verify_token` 的字段拒绝每个条目，新增 `unverified_tokens()` 给单用户演示显式接受只过结构检查的 token。见 [file-upload-verify-default](docs/UPGRADING.md#file-upload-verify-default)。
@@ -485,6 +486,7 @@
 
 ### 新增
 
+- `IdentityError` 与 `AuditError` 实现 `CallFailure` 与到 `AppErr` 的转换（400 `invalid_identity`、`invalid_actor`，`Settled`），handler、命令与 Task 里 `TenantId::trusted(value)?`、`Identity::new(..)?` 与 `Actor::new(..)?` 直接可用。见 [SPEC 的 AppErr 与错误响应](docs/SPEC.md#apperr-与错误响应)。
 - `ValidationRejection::localized(&ctx, &headers, violations)`：handler 自己判定的字段错误（数据库唯一性、存在性）按本次请求的语言改写文案，Fluent key 与 `Valid` 相同，响应与 `Valid` 的 422 同形。见 [HTTP 教程的返回错误](docs/guide/02-http.md#返回错误)。
 - Fly 内置账户页与成员页：`MembersResource` 列出本租户成员、按用户名加入已有账户、改角色与移出，只给构造时指定的管理角色；`AccountsResource` 按用户名开头搜索全站账户、开户、停用与启用、重置密码和删除，只给运维租户里的运维角色。两者经 `FlyAccounts::members_resource` 与 `accounts_resource` 取得，每次操作都重读调用者的角色，`examples/fly-tenant` 已接入。见 [Fly 的内置成员页与用户管理页](docs/FLY.md#内置成员页与用户管理页)。
 - Fly 运维命令 `fly member list <tenant>` 按账户 id 分页列出租户成员与角色，租户不存在时以 1 退出、`--json` 的 code 是 `fly_tenant_not_found`；`fly user list` 新增 `--prefix` 按用户名前缀筛选。见 [Fly 的账户运维命令](docs/FLY.md#账户运维命令)。

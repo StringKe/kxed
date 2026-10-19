@@ -168,3 +168,23 @@ fn audit_config_defaults_to_bigint_and_rejects_invalid_values() {
         assert!(!error.contains("integer-secret"), "{error}");
     }
 }
+
+/// 返回 `AppErr` 的命令与 Task 里 `Actor::new(..)?` 直接可用，不合规则的 actor 是 400 `invalid_actor`。
+fn actor_of(actor_type: &str, id: &str) -> Result<Actor, crate::AppErr> {
+    Ok(Actor::new(actor_type, id)?)
+}
+
+#[test]
+fn an_invalid_actor_is_a_settled_bad_request() {
+    use crate::{CallFailure, FailureClass, StatusCode};
+    assert!(actor_of("system", "importer").is_ok());
+    for (actor_type, id) in [("System", "importer"), ("system", "")] {
+        let error = actor_of(actor_type, id).unwrap_err();
+        assert_eq!(error.status(), StatusCode::BAD_REQUEST);
+        assert_eq!(error.code(), Some("invalid_actor"));
+    }
+    assert_eq!(
+        AuditError::ActorIdMismatch(ActorIdKind::Uuid).class(),
+        FailureClass::Settled
+    );
+}

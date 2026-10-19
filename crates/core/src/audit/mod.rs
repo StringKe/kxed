@@ -104,5 +104,23 @@ impl Display for AuditError {
 
 impl std::error::Error for AuditError {}
 
+/// actor 的类型与 id 来自调用方，不合规则是确定的输入错误，重发得到同样结果。
+impl crate::CallFailure for AuditError {
+    fn code(&self) -> &'static str {
+        "invalid_actor"
+    }
+
+    fn class(&self) -> crate::FailureClass {
+        crate::FailureClass::Settled
+    }
+}
+
+/// handler、命令与 Task 里 `Actor::new(..)?` 直接按 400 返回。
+impl From<AuditError> for crate::AppErr {
+    fn from(error: AuditError) -> Self {
+        crate::call_failure_error_of(&error, crate::StatusCode::BAD_REQUEST)
+    }
+}
+
 #[cfg(test)]
 mod tests;

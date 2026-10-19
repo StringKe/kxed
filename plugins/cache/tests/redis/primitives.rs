@@ -1,6 +1,6 @@
 //! 逐 key 期限、条件写、锁、计数与 get_or_compute 在共享 Redis 上的全集群语义：两个句柄代表两个进程。
 
-use super::{boot, harness, prefix, remaining_millis, until_async, value_key};
+use super::{boot, harness, lock_key, prefix, remaining_millis, until_async, value_key};
 use kxed_core::testing::UNTESTED_LEASE;
 use kxed_plugin_cache::CacheError;
 use kxed_plugin_redis::fred::interfaces::{ClientLike, KeysInterface};
@@ -116,7 +116,7 @@ async fn a_lock_admits_one_process_and_only_its_holder_releases_it() {
     let stale = b.try_lock("job", UNTESTED_LEASE).await.unwrap();
     assert!(stale.is_some(), "a released lock is free at once");
     let _: i64 = pool
-        .pexpire(value_key(&prefix, "job").as_str(), 1, None)
+        .pexpire(lock_key(&prefix, "job").as_str(), 1, None)
         .await
         .unwrap();
     let mut next = None;
@@ -144,6 +144,62 @@ async fn a_lock_admits_one_process_and_only_its_holder_releases_it() {
     assert!(holders.pop().unwrap().release().await.unwrap());
     first.shutdown().await.unwrap();
     second.shutdown().await.unwrap();
+}
+
+/// 锁 key 不带 generation、`PX` 只取锁的 `ttl`：`time_to_idle` 截不短它，`invalidate` 与 `invalidate_all` 也不释放它。
+#[tokio::test]
+#[ignore = "requires KXED_TEST_CACHE_REDIS_URL pointing to a dedicated Redis or Valkey"]
+async fn a_lock_ignores_time_to_idle_and_invalidation() {
+    let prefix = prefix("lock-scope");
+    let idle = |harness: kxed_core::testing::PluginHarness| {
+        harness.config_override("cache.time_to_idle", "1s")
+    };
+    let (mut first, a) = boot(idle(harness(&prefix))).await;
+    let (mut second, b) = boot(idle(harness(&prefix))).await;
+    let pool = first.state::<RedisPool>().unwrap();
+    let held = a
+        .try_lock("job", UNTESTED_LEASE)
+        .await
+        .unwrap()
+        .expect("free");
+    let remaining = remaining_millis(&pool, &lock_key(&prefix, "job")).await;
+    assert!(
+        remaining > 60_000,
+        "the lock keeps its own ttl: {remaining}"
+    );
+    a.invalidate("job").await.unwrap();
+    a.invalidate_all().await.unwrap();
+    assert!(
+        a.try_lock("job", UNTESTED_LEASE).await.unwrap().is_none(),
+        "the invalidating process already uses the new generation"
+    );
+    assert!(b.try_lock("job", UNTESTED_LEASE).await.unwrap().is_none());
+    assert!(held.release().await.unwrap());
+    first.shutdown().await.unwrap();
+    second.shutdown().await.unwrap();
+}
+
+/// `work` 做完后连接断开、释放失败：结果照常返回，锁留到 `ttl` 结束。
+#[tokio::test]
+#[ignore = "requires KXED_TEST_CACHE_REDIS_URL pointing to a dedicated Redis or Valkey"]
+async fn a_failed_release_keeps_the_result_of_run_exclusive() {
+    let prefix = prefix("exclusive");
+    let (mut running, cache) =
+        boot(harness(&prefix).config_override("redis.command_timeout", "500ms")).await;
+    let pool = running.state::<RedisPool>().unwrap();
+    let outcome = cache
+        .run_exclusive("job", UNTESTED_LEASE, || async {
+            pool.quit().await.unwrap();
+            Ok::<_, CacheError>(7)
+        })
+        .await;
+    assert_eq!(outcome, Ok(Some(7)));
+    assert_eq!(
+        cache.try_lock("job", UNTESTED_LEASE).await.err(),
+        Some(CacheError::Unavailable),
+        "the connection is gone, so the release above failed too"
+    );
+    let _ = running.shutdown().await;
 }
 
 #[tokio::test]

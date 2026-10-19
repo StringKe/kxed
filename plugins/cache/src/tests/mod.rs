@@ -8,7 +8,9 @@ use kxed_core::{ConfigLoader, ProcessTopology};
 use std::sync::Mutex;
 
 mod backend;
+mod command_warning;
 mod config;
+mod exclusive;
 mod limits;
 mod lock;
 mod primitives;

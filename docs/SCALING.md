@@ -114,6 +114,7 @@ dispatch 与 Resident 的 `ReplyUndeliverable`（`dispatch_reply_undeliverable`�
 | 容量上限 | `cache.max_capacity_bytes` 与 `cache.max_entries` 两维有界 | Redis 的 `maxmemory` 与淘汰策略；单值上限 `cache.redis.max_value_bytes` |
 | 过期 | `time_to_live`、`time_to_idle` 可以都不设 | 至少设一项，否则 start 失败；写入带 `PX` |
 | `insert_if_absent`、`increment` | 只在本进程内互斥与累加，每个进程各有一份占位与计数 | 全集群互斥与累加：`SET NX PX` 只让一个调用方写入成功，计数在同一个 `MULTI` 里建键并 `INCRBY`；命令发出后超时或断连返回 `Indeterminate`（504），不能原样重发 |
+| `try_lock`、`run_exclusive`（Laravel `Cache::lock`） | 只在本进程内互斥，每个进程各有一张锁表，容量淘汰、`time_to_idle` 与 `invalidate_all` 都不影响锁；启动档命令进程里第一次取锁时写一条 warn | 全集群互斥：锁 key 不带 generation，`SET NX PX` 只取锁的 `ttl`；`maxmemory-policy` 要是 `noeviction`，其他淘汰策略在内存满时可能在 `ttl` 之前删掉锁 |
 | `invalidate_all` | 立即清空本进程 | 对 generation key 执行 `INCR`，其他进程最迟 `cache.redis.generation_refresh_interval` 后生效 |
 | 读取开销 | 只增加引用计数，不复制 payload | 一次 Redis 往返，按上限截取 |
 | 错误 | `ValueTooLarge`、`KeyTooLarge`、`NotACounter` | 另有 `Unavailable`（确定未执行，503）与 `Indeterminate`（`increment`、`insert_if_absent` 发出后超时或断连，504），按进程每 10 秒至多一条 warn |
