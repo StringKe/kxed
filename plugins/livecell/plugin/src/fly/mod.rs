@@ -1,3 +1,4 @@
+mod account_error;
 mod admin;
 mod audit;
 mod call_failure;
@@ -18,10 +19,11 @@ mod tests;
 #[cfg(feature = "fly-seaorm")]
 mod two_factor;
 
-pub(crate) use admin::account_error_of;
-pub use admin::{FlyAdmin, USERNAME_TAKEN_CODE};
+pub(crate) use account_error::account_error_of;
+pub use account_error::USERNAME_TAKEN_CODE;
+pub use admin::FlyAdmin;
 pub use audit::FlyRecordAudit;
-pub use call_failure::resource_error_of;
+pub use call_failure::into_resource_error;
 pub use config::FlyAccountConfig;
 #[cfg(feature = "fly-seaorm")]
 pub use database::FlyDatabaseAccountPlugin;
@@ -29,7 +31,7 @@ pub use database::FlyDatabaseAccountPlugin;
 pub use seaorm::FlyPanels;
 pub use session::FlyAccounts;
 #[cfg(feature = "fly-seaorm")]
-pub use two_factor::{FlyLoginStep, FlyTwoFactor};
+pub use two_factor::FlyTwoFactor;
 
 use kxed_core::command::RouteInfo;
 use kxed_core::plugin::{

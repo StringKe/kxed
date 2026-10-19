@@ -2,10 +2,10 @@ use axum::http::StatusCode;
 use kxed_core::{AppErr, CallFailure, FailureClass};
 use kxed_livecell::LiveError;
 
-/// 页面动作调用 kxed 能力失败时的 `LiveError`，按 [`CallFailure::class`] 判定，与 Fly 的 `resource_error_of` 同一口径：
+/// 页面动作调用 kxed 能力失败时的 `LiveError`，按 [`CallFailure::class`] 判定，与 Fly 的 `into_resource_error` 同一口径：
 /// `NotExecuted` 是可重试的 `Unavailable`，`Indeterminate` 与可能已执行的 5xx 是 `Unconfirmed`，其余 `Settled` 按状态码归类。
 /// 浏览器只看到固定文案；错误原文可能带连接串与 SQL，不进页面，`source` 只记错误码。
-pub fn live_error_of(error: impl Into<AppErr>) -> LiveError {
+pub fn into_live_error(error: impl Into<AppErr>) -> LiveError {
     let error = error.into();
     let code = error.code().unwrap_or("-").to_owned();
     match error.class() {
@@ -46,34 +46,34 @@ mod tests {
     #[test]
     fn each_failure_class_maps_to_the_page_reaction_it_needs() {
         assert_eq!(
-            live_error_of(Reject::Busy).kind(),
+            into_live_error(Reject::Busy).kind(),
             LiveErrorKind::Unavailable
         );
         assert_eq!(
-            live_error_of(AppErr::internal("boom")).kind(),
+            into_live_error(AppErr::internal("boom")).kind(),
             LiveErrorKind::Unconfirmed
         );
         assert_eq!(
-            live_error_of(AppErr::not_found()).kind(),
+            into_live_error(AppErr::not_found()).kind(),
             LiveErrorKind::NotFound
         );
         assert_eq!(
-            live_error_of(AppErr::forbidden()).kind(),
+            into_live_error(AppErr::forbidden()).kind(),
             LiveErrorKind::Forbidden
         );
         assert_eq!(
-            live_error_of(AppErr::conflict("stale")).kind(),
+            into_live_error(AppErr::conflict("stale")).kind(),
             LiveErrorKind::Conflict
         );
         assert_eq!(
-            live_error_of(AppErr::bad_request("bad")).kind(),
+            into_live_error(AppErr::bad_request("bad")).kind(),
             LiveErrorKind::Invalid
         );
     }
 
     #[test]
     fn the_page_message_never_carries_the_original_error_text() {
-        let error = live_error_of(AppErr::bad_request("postgres://user:secret@db/app"));
+        let error = into_live_error(AppErr::bad_request("postgres://user:secret@db/app"));
         assert!(!error.message().contains("secret"), "{}", error.message());
     }
 }

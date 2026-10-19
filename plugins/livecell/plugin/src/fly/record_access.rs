@@ -1,4 +1,4 @@
-use crate::fly::resource_error_of;
+use crate::fly::into_resource_error;
 use crate::LivecellAppCtx;
 use kxed_core::access::Decision;
 use kxed_livecell::Viewer;
@@ -22,7 +22,7 @@ impl LivecellAppCtx {
         let mut access = match app
             .inspect_as(&who, "view", record)
             .await
-            .map_err(resource_error_of)?
+            .map_err(into_resource_error)?
         {
             Decision::Allow => ResourceAccess::none().allow(ResourceOperation::View),
             Decision::Deny => ResourceAccess::none(),
@@ -40,7 +40,7 @@ impl LivecellAppCtx {
             if app
                 .can_as(&who, action, record)
                 .await
-                .map_err(resource_error_of)?
+                .map_err(into_resource_error)?
             {
                 access = access.allow(operation);
             }

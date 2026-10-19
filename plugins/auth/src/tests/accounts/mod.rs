@@ -14,7 +14,7 @@ mod source;
 mod two_factor;
 
 use crate::{
-    AccountLogin, AppCtxAuth, AuthPlugin, AuthSessions, LoginOptions, SeaOrmAccounts, LOGIN_QUOTA,
+    AppCtxAuth, AuthPlugin, AuthSessions, LoginOptions, LoginStep, SeaOrmAccounts, LOGIN_QUOTA,
 };
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
@@ -131,8 +131,7 @@ async fn basics(running: &RunningPluginHarness, alice: &str) -> SecretString {
         let result = accounts.login(name, SecretString::from(secret)).await;
         assert_eq!(refused(result), (401, "invalid_credentials".to_owned()));
     }
-    let AccountLogin::Authenticated(signed) = accounts.login(alice, password()).await.unwrap()
-    else {
+    let LoginStep::Authenticated(signed) = accounts.login(alice, password()).await.unwrap() else {
         panic!("an account without TOTP signs in with the password alone");
     };
     assert_eq!(signed.subject, subject);

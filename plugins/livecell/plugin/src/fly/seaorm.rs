@@ -2,16 +2,13 @@
 //! （`fly.accounts.totp_key`，缺省从 `app.key` 派生）构造 `SeaOrmAccountService`，再交给 `with_panels` 回调注册 Panel 与业务 Resource。
 
 use super::config::TOTP_KEY_RULE;
-use super::{
-    FlyAccountConfig, FlyAccountPlugin, FlyAccounts, FlyDatabaseAccountPlugin, FlyTwoFactor,
-};
+use super::{FlyAccountConfig, FlyAccountPlugin, FlyAccounts, FlyDatabaseAccountPlugin};
 use kxed_core::crypto::AppConfig;
 use kxed_core::plugin::{PluginError, PluginResult, PluginRun};
 use kxed_core::{ExposeSecret, SecretString};
 use kxed_livecell_fly::account::AccountError;
 use kxed_livecell_fly::seaorm::account::TotpKey;
 use kxed_livecell_fly::seaorm::SeaOrmAccountService;
-use kxed_plugin_auth::AuthConfig;
 use kxed_plugin_seaorm::sea_orm::DatabaseConnection;
 use std::sync::Arc;
 
@@ -77,8 +74,8 @@ pub(super) fn totp_key(config: &FlyAccountConfig, app: &AppConfig) -> PluginResu
     Ok(key)
 }
 
-/// 连接只在 `SeaOrmPlugin` start 之后存在，所以 service 在这里才构造；账户句柄与 JSON 两步登录的 `FlyTwoFactor`
-/// 共用这一份，argon2 的并发名额（缺省至多 8）对两个入口合计。
+/// 连接只在 `SeaOrmPlugin` start 之后存在，所以 service 在这里才构造；JSON 两步登录的 `FlyTwoFactor` 每次从账户句柄取它，
+/// argon2 的并发名额（缺省至多 8）对网页登录与 JSON 登录合计。
 pub(super) async fn install_service(accounts: &FlyAccounts, context: &PluginRun) -> PluginResult {
     let config = context.config::<FlyAccountConfig>()?;
     let key = totp_key(&config, &*context.config::<AppConfig>()?)?;
@@ -89,13 +86,6 @@ pub(super) async fn install_service(accounts: &FlyAccounts, context: &PluginRun)
             AccountError::Unavailable => PluginError::message("Fly account service: the account table database could not be read; the warn log names the cause"),
             error => PluginError::config(format!("Fly account service: {error}")),
         })?;
-    let service = Arc::new(service);
-    let guard = match accounts.guard() {
-        Some(guard) => guard.clone(),
-        None => context.config::<AuthConfig>()?.default_guard.clone(),
-    };
-    let two_factor = FlyTwoFactor::new(service.clone(), guard).map_err(PluginError::config)?;
-    context.provide(two_factor)?;
     accounts
         .provide_service(service)
         .map_err(PluginError::config)

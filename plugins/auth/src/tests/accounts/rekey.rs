@@ -3,7 +3,7 @@
 use super::commands::run;
 use super::{accounts, harness, keyed, password, unique, KEY};
 use crate::{
-    users, AccountLogin, AppCtxAuth, SeaOrmAccounts, TotpAccounts, TotpSecret, TwoFactorAccounts,
+    users, LoginStep, SeaOrmAccounts, TotpAccounts, TotpSecret, TwoFactorAccounts,
     TOTP_STEP_SECONDS,
 };
 use kxed_core::command::ParsedArgs;
@@ -37,19 +37,13 @@ async fn enrolled(accounts: &SeaOrmAccounts, name: &str) -> (String, TotpSecret)
 /// 经两步登录的第二步签发，证明账户表此刻能用已配置的 key 验 two-factor 码。
 async fn pass_two_factor(running: &RunningPluginHarness, name: &str, secret: &TotpSecret) {
     let accounts = accounts(running);
-    let AccountLogin::Challenge(pending) = accounts.login(name, password()).await.unwrap() else {
+    let LoginStep::Challenge(challenge) = accounts.login(name, password()).await.unwrap() else {
         panic!("an account with TOTP gets a challenge");
     };
-    let login = running.app().two_factor_login().unwrap();
-    let challenge = login.challenge(&pending).unwrap();
     let code = secret.code(current_step());
-    let principal = login
-        .open(&challenge)
-        .unwrap()
-        .verify(&accounts, &code)
-        .await
-        .unwrap();
-    assert_eq!(principal.subject, pending.subject);
+    let principal = accounts.verify(&challenge, &code).await.unwrap();
+    let found = accounts.find_by_username(name).await.unwrap().unwrap();
+    assert_eq!(principal.subject, found.id.to_string());
 }
 
 async fn sealed(database: &DatabaseConnection, subject: &str) -> Option<String> {

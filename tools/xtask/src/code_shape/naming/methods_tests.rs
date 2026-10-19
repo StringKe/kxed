@@ -131,32 +131,42 @@ fn of_functions_that_take_a_record_id_first_fail() {
 }
 
 #[test]
-fn error_mappings_named_by_the_side_other_than_app_err_pass() {
+fn error_mappings_whose_name_reads_their_direction_pass() {
     let source = [
         "pub fn redis_error_of(error: Error) -> AppErr {",
         "pub fn call_failure_error_of(failure: &dyn CallFailure, otherwise: StatusCode) -> AppErr {",
-        "pub fn live_error_of(error: impl Into<AppErr>) -> LiveError {",
+        "pub fn runtime_error_of(error: RuntimeError) -> AppErr {",
+        "pub fn into_live_error(error: impl Into<AppErr>) -> LiveError {",
         "pub(crate) fn account_error_of(",
         "    error: AccountError,",
         ") -> AppErr {",
+        "fn into_status_error(self) -> HttpClientError {",
+        "fn store_error(error: AccountError) -> AuthError {",
     ];
     assert_eq!(check(&source), Vec::<String>::new());
 }
 
 #[test]
-fn error_mappings_with_from_or_without_app_err_fail() {
+fn error_mappings_with_from_or_against_their_direction_fail() {
     let source = [
         "pub fn live_error_from(error: impl Into<AppErr>) -> LiveError {",
         "pub fn app_err_of(failure: &dyn CallFailure, otherwise: StatusCode) -> AppErr {",
         "pub fn login_error_of(error: AccountError) -> LoginError {",
+        "pub fn live_error_of(error: impl Into<AppErr>) -> LiveError {",
+        "pub fn into_app_error(error: RuntimeError) -> AppErr {",
     ];
-    let mapping = "is an error mapping whose `x` is not the side other than `AppErr`; name the source error when mapping into `AppErr` and the target error when mapping out of it";
+    let directions = "an error mapping into `AppErr` is `<source>_error_of(err)` and one out of `AppErr` is `into_<target>_error(err)`";
+    let into = |line: usize, function: &str, side: &str| {
+        format!("plugins/x/src/lib.rs:{line}: `{function}` reads as mapping the `{side}` error into `AppErr`, so it returns `AppErr`; {directions}")
+    };
     assert_eq!(
         check(&source),
         [
-            "plugins/x/src/lib.rs:1: `live_error_from` maps an error with `_from`; an error mapping is `x_error_of(err)` with `x` naming the side that is not `AppErr`".to_owned(),
-            format!("plugins/x/src/lib.rs:2: `app_err_of` {mapping}"),
-            format!("plugins/x/src/lib.rs:3: `login_error_of` {mapping}"),
+            format!("plugins/x/src/lib.rs:1: `live_error_from` maps an error with `_from`; {directions}"),
+            into(2, "app_err_of", "app"),
+            into(3, "login_error_of", "login"),
+            into(4, "live_error_of", "live"),
+            format!("plugins/x/src/lib.rs:5: `into_app_error` reads as mapping out of `AppErr`, so it takes an `AppErr` side and returns the target error; {directions}"),
         ]
     );
 }

@@ -174,7 +174,7 @@ Create `src/accounts.rs`:
 
 ```rust
 use kxed::config::SecretString;
-use kxed::plugins::auth::{AccountLogin, AuthPrincipal, LoginOptions, TotpEnrollment};
+use kxed::plugins::auth::{AuthPrincipal, LoginOptions, LoginStep, TotpEnrollment};
 use kxed::prelude::*;
 use kxed::serde_json::{json, Value};
 
@@ -215,13 +215,13 @@ pub(crate) async fn register(ctx: AppCtx, Json(form): Json<Credentials>) -> Resu
 /// An account with TOTP gets only `two_factor`; the client sends it with the authenticator code to `/login/two-factor`.
 pub(crate) async fn login(ctx: AppCtx, Json(form): Json<Credentials>) -> Result<Json<Value>, AppErr> {
     match ctx.accounts()?.login(&form.username, form.password).await? {
-        AccountLogin::Authenticated(principal) => token(&ctx, principal).await,
-        AccountLogin::Challenge(principal) => Ok(Json(json!({ "two_factor": ctx.two_factor_login()?.challenge(&principal)? }))),
+        LoginStep::Authenticated(principal) => token(&ctx, principal).await,
+        LoginStep::Challenge(challenge) => Ok(Json(json!({ "two_factor": challenge }))),
     }
 }
 
 pub(crate) async fn two_factor(ctx: AppCtx, Json(form): Json<TwoFactor>) -> Result<Json<Value>, AppErr> {
-    let principal = ctx.two_factor_login()?.open(&form.challenge)?.verify(&ctx.accounts()?, &form.code).await?;
+    let principal = ctx.accounts()?.verify(&form.challenge, &form.code).await?;
     token(&ctx, principal).await
 }
 

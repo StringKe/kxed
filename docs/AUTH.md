@@ -54,9 +54,11 @@ let plugin = AuthPlugin::new()
 
 `AuthGuards` 发布到 `AppState`，`get(guard)` 返回该 guard 的 `AuthSessions`；handler 写 `ctx.auth_sessions_of(guard)?`，guard 未声明或没有认证记录存储时 500 `auth_store_not_registered`，`ctx.auth_sessions()?` 是缺省 guard 的同一句柄。两步登录与 TOTP 管理同样成对：`ctx.two_factor_login_of(guard)?` 与 `ctx.totp_setup_of(guard, accounts)?` 按这个 guard 区分 challenge、setup token 用途与失败计数，错误与 `auth_sessions_of` 相同；`with_accounts()` 的账户表只挂在缺省 guard 上。
 
-收 guard 名的公开入口都收 `impl AsRef<str>`，`"admin"`、`&GuardName`（如 `&ctx.default_guard()?`、`identity.guard()`）与 `String` 都直接传：这几个 `_of` 入口，`AuthGuards` 的 `get`、`is_declared`、`login_page`，`AuthGuard::new`、`AuthConfig::stateful_of`、`AuthMetrics` 的 `count` 与 `store_timeouts`，`TwoFactorLogin::new`、`TotpSetup::new`，`kxed-core` 的 `identity_of`、`require_identity_of`、`is_identity_unavailable_of`、`grants_of`，以及 Fly 的 `FlyAccounts::with_guard` 与 `FlyTwoFactor::new`。
+收 guard 名的公开入口都收 `impl AsRef<str>`，`"admin"`、`&GuardName`（如 `&ctx.default_guard()?`、`identity.guard()`）与 `String` 都直接传：这几个 `_of` 入口，`AuthGuards` 的 `get`、`is_declared`、`login_page`，`AuthGuard::new`、`AuthConfig::stateful_of`、`AuthMetrics` 的 `count` 与 `store_timeouts`，`TwoFactorLogin::new`、`TotpSetup::new`，`kxed-core` 的 `identity_of`、`require_identity_of`、`is_identity_unavailable_of`、`grants_of`，Fly 的 `FlyAccounts::with_guard`，以及构造寻址值的 `Uid::of(guard, id)` 与 `Recipient::user_of(guard, id)`。
 
-`GuardName` 只作返回值与内部存储；object-safe trait 的方法（`ConnectionSink::identity_of`）不能带泛型参数，收 `&str`。构造寻址值的 `Uid::of(&guard, id)` 与 `Recipient::user_of(&guard, id)` 收 `&GuardName`，由类型保证 guard 名合法。`auth.guards`、`auth.guard_paths`、`auth.jwt.guard` 或 `auth.jwt.keys[].guard` 引用了代码中没有声明的 guard 时启动失败。
+三类入口对不合规则的名字给出同一种结论。构造绑定 guard 的对象（`AuthGuard::new`、`TwoFactorLogin::new`、`TotpSetup::new`、`FlyAccounts::with_guard`）按 `GuardName` 规则校验，返回 `Result<_, GuardNameError>`，`?` 直接转成 `PluginError`（配置错误）或 `AppErr`（500）。按名字查找的 `_of` 入口对没有声明的 guard 返回 500 `auth_store_not_registered`。`Uid::of` 与 `Recipient::user_of` 不返回 `Result`：名字不合规则时得到裸 uid，notify 与 Livecell 会话通知在使用处返回 400 `notify_invalid_request`，`ctx.push` 找不到框架登记的连接。
+
+`GuardName` 只作返回值与内部存储；object-safe trait 的方法（`ConnectionSink::identity_of`）不能带泛型参数，收 `&str`。`auth.guards`、`auth.guard_paths`、`auth.jwt.guard` 或 `auth.jwt.keys[].guard` 引用了代码中没有声明的 guard 时启动失败。
 
 一个请求可以同时携带多个 guard 的身份：
 
@@ -454,7 +456,7 @@ cookie 登录要求 `HttpOnly` 和 path `/`，生产环境启用 `Secure`。使�
 
 非 Fly 应用用 `TotpSecret`（RFC 6238，HMAC-SHA1、30 秒、6 位，`verify(code, now, last_step)` 前后各容忍一步，只接受晚于上次成功 step 的码）与 `recovery_codes`、`hash_recovery_code`、`matches_recovery_code` 做两步验证。JSON 两步登录用 `ctx.two_factor_login()?`（非缺省 guard 用 `ctx.two_factor_login_of(guard)?`）：密码通过后 `challenge` 给出 `app.key` 签名的 5 分钟 challenge（不进认证存储，bearer 认证不认它），第二步 `open` 还原待验证的登录，`verify(&accounts, code)` 验过才交出要签发的 `AuthPrincipal`，写法见 [auth README](../plugins/auth/README.md#json-两步登录)。
 
-challenge 带签发时的安全戳，`verify` 先与账户当前的戳比对，改过密码、停用或删除的账户返回 401 `invalid_login_challenge`，验过返回的 principal 带回这个戳；随后按 `TWO_FACTOR_QUOTA`（每账户 300 秒 5 次）计数，满额 429 `rate_limited`，验过清零，计数用 `SecurityPlugin` 发布的 `RateLimiter`，没注册它时按进程计数，集群里按进程内数据面 `rate_limit` 判定，见 [SCALING](SCALING.md#进程内数据的判定)。应用实现的 `TwoFactorAccounts` 负责读当前安全戳、按条件推进 step、原子删除恢复码与读出解密后的密钥；账户在 Fly 的 `SeaOrmAccountService` 里时用 `FlyAccountPlugin::seaorm` 发布、经 `ctx.fly_two_factor()?` 取得的 `FlyTwoFactor`，密码一步与第二步用它的 `login(ctx, ..)` 与 `verify(ctx, challenge, code)`，签发用 `auth_sessions(ctx)`，challenge 与签发都按它的 `guard()` 取 `two_factor_login_of` 与 `auth_sessions_of`；它的计数与网页挑战码的库内计数是两份，上一段「同一份每账户失败计数」的要求在这里不成立，两个入口都开放时每个窗口合计最多 10 次，见 [Fly 的账户与会话](FLY.md#账户与会话)。
+challenge 带签发时的安全戳，`verify` 先与账户当前的戳比对，改过密码、停用或删除的账户返回 401 `invalid_login_challenge`，验过返回的 principal 带回这个戳；随后按 `TWO_FACTOR_QUOTA`（每账户 300 秒 5 次）计数，满额 429 `rate_limited`，验过清零，计数用 `SecurityPlugin` 发布的 `RateLimiter`，没注册它时按进程计数，集群里按进程内数据面 `rate_limit` 判定，见 [SCALING](SCALING.md#进程内数据的判定)。应用实现的 `TwoFactorAccounts` 负责读当前安全戳、按条件推进 step、原子删除恢复码与读出解密后的密钥；账户在 `with_accounts()` 或 Fly 的 `SeaOrmAccountService` 里时不必实现它：`ctx.accounts()?` 与 `ctx.fly_two_factor()?` 的 `login`、`verify(challenge, code)` 与 `auth_sessions()` 同名同形，challenge 与签发都按账户所属的 guard 取；Fly 一侧的计数与网页挑战码的库内计数是两份，上一段「同一份每账户失败计数」的要求在这里不成立，两个入口都开放时每个窗口合计最多 10 次，见 [Fly 的账户与会话](FLY.md#账户与会话)。
 
 `invalid_login_challenge` 的结论是「挑战已失效，回到密码那一步」：Fly 网页挑战页的同一情形（挑战过期、session 里没有挑战、签发后账户被删除、停用或换了安全戳）是 401 `AccountError::ChallengeInvalid`（与 `invalid_login_challenge` 同一读法），结论页链接到登录页，转成 `AppErr` 时 code 也是 `invalid_login_challenge`；两边都不把它报成凭据错误。
 

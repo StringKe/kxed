@@ -5,7 +5,7 @@ use crate::{
 };
 use kxed_core::crypto::{AppKey, Signer, MIN_APP_KEY_BYTES};
 use kxed_core::testing::TestClock;
-use kxed_core::{AppErr, GuardName, StatusCode};
+use kxed_core::{AppErr, StatusCode};
 use kxed_plugin_security::RateLimiter;
 use std::sync::Mutex;
 use std::time::{Duration, UNIX_EPOCH};
@@ -50,11 +50,7 @@ impl TwoFactorAccounts for Account {
 
 fn login(key: u8, guard: &str) -> TwoFactorLogin {
     let key = AppKey::from_bytes(&[key; MIN_APP_KEY_BYTES]).unwrap();
-    TwoFactorLogin::new(
-        Signer::new(key),
-        GuardName::new(guard).unwrap(),
-        RateLimiter::process_local(),
-    )
+    TwoFactorLogin::new(Signer::new(key), guard, RateLimiter::process_local()).unwrap()
 }
 
 fn account(secret: Option<TotpSecret>, recovery: &[String]) -> Account {
@@ -131,6 +127,26 @@ async fn a_challenge_opens_only_for_the_guard_and_key_that_signed_it() {
         let error = opener.open(&token).unwrap_err();
         assert_eq!(error.status(), StatusCode::UNAUTHORIZED);
         assert_eq!(error.code(), Some("invalid_login_challenge"));
+    }
+}
+
+/// 拼错的 guard 名在构造时就报出，与 `AuthGuard::new` 同一规则；`?` 直接转成 `PluginError` 或 `AppErr`。
+#[test]
+fn a_misspelled_guard_is_rejected_when_the_entry_is_built() {
+    let key = AppKey::from_bytes(&[1; MIN_APP_KEY_BYTES]).unwrap();
+    for guard in ["Admin", "system", ""] {
+        let built = TwoFactorLogin::new(
+            Signer::new(key.clone()),
+            guard,
+            RateLimiter::process_local(),
+        );
+        let error = built.err().expect(guard);
+        let plugin = kxed_core::plugin::PluginError::from(error);
+        assert!(plugin.to_string().contains("guard name"), "{plugin}");
+        assert_eq!(
+            AppErr::from(error).status(),
+            StatusCode::INTERNAL_SERVER_ERROR
+        );
     }
 }
 

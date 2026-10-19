@@ -128,10 +128,7 @@ async fn signed_in(running: &Running, path: &str, guard: &str) -> Socket {
 async fn push(running: &Running, guard_name: &str, order: u64) -> bool {
     running
         .app()
-        .push(
-            Uid::of(&guard(guard_name), "7"),
-            GuardOrderShipped { order },
-        )
+        .push(Uid::of(guard(guard_name), "7"), GuardOrderShipped { order })
         .await
         .expect("push")
 }

@@ -146,7 +146,7 @@ impl<C: AsRef<AppCtx> + ?Sized> AppCtxAuth for C {
 
 #[track_caller]
 fn two_factor_login_on(ctx: &AppCtx, sessions: &AuthSessions) -> Result<TwoFactorLogin, AppErr> {
-    Ok(TwoFactorLogin::new(
+    Ok(TwoFactorLogin::bound(
         ctx.signer()?,
         sessions.guard(),
         limiter(ctx)?,
@@ -159,7 +159,7 @@ fn totp_setup_on<A: TotpAccounts>(
     sessions: &AuthSessions,
     accounts: A,
 ) -> Result<TotpSetup<A>, AppErr> {
-    Ok(TotpSetup::new(
+    Ok(TotpSetup::bound(
         ctx.signer()?,
         sessions.guard(),
         limiter(ctx)?,

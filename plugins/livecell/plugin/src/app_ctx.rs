@@ -2,7 +2,7 @@
 //! 这个句柄，`LivecellPlugin` 的 start 再填入本进程的 `AppCtx`，页面动作由此调用 Task、Event、
 //! Resident 与 push。runtime 层不认识 kxed-core，桥因此放在 host adapter。
 
-use crate::{live_error_of, LiveError, LiveResult};
+use crate::{into_live_error, LiveError, LiveResult};
 use kxed_core::{AppCtx, AppErr, CallFailure};
 use kxed_livecell::WarnWindow;
 use std::future::Future;
@@ -56,7 +56,7 @@ impl std::fmt::Debug for LivecellAppCtx {
     }
 }
 
-/// [`LivecellAppCtx::call`] 的失败，只用来 `?`：转成 `LiveError` 时按 [`live_error_of`] 归类，Fly 下转成 `ResourceError` 时按 `resource_error_of` 归类。
+/// [`LivecellAppCtx::call`] 的失败，只用来 `?`：转成 `LiveError` 时按 [`into_live_error`] 归类，Fly 下转成 `ResourceError` 时按 `into_resource_error` 归类。
 #[non_exhaustive]
 #[derive(Debug)]
 pub struct PageCallError(pub(crate) PageCallFailure);
@@ -88,7 +88,7 @@ impl From<PageCallError> for LiveError {
     fn from(error: PageCallError) -> Self {
         match error.0 {
             PageCallFailure::NotStarted(error) => error,
-            PageCallFailure::Failed(error) => live_error_of(error),
+            PageCallFailure::Failed(error) => into_live_error(error),
         }
     }
 }

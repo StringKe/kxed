@@ -1,4 +1,4 @@
-//! 连接 uid 带 guard 之前写下的用户收件人：旧行的推送仍按裸 subject 投递，`notify recipient update` 把三张表的旧行改写成
+//! 连接 uid 带 guard 之前写下的用户收件人：旧行不按裸 subject 推送、记成死信，`notify recipient update` 把三张表的旧行改写成
 //! `Recipient::user_of(guard, subject)`，重跑只处理剩下的旧行，滚动发布期间旧进程新写的行再跑一次即可。
 
 use crate::commands::{args, run};
@@ -31,6 +31,40 @@ pub(crate) async fn legacy(db: &DatabaseConnection, table: &str, seq: u32) {
     db.execute_unprepared(&sql).await.unwrap();
 }
 
+/// 多 guard 应用里裸 subject 会推到别的 guard 的同名连接：旧行一次也不推，原样记成死信，改写后重放才按 `user:42` 推出。
+#[tokio::test]
+async fn a_legacy_push_row_is_never_pushed_to_a_bare_subject() {
+    let db = sqlite();
+    let push = FakePush::new();
+    let mut running = manual(&db.url, &push).await;
+    let store = running.require_state::<NotifyStore>().unwrap();
+    let relay = running.require_state::<NotifyRelay>().unwrap();
+    let connection = running.require_state::<DatabaseConnection>().unwrap();
+    legacy(&connection, OUTBOX_TABLE, 1).await;
+    relay.run_once(&running.app_state()).await.unwrap();
+    assert_eq!(push.seen().len(), 0, "a bare subject is never pushed");
+    let letters = store.dead_letters(None, None, 10).await.unwrap();
+    assert_eq!(letters.len(), 1);
+    assert_eq!(letters[0].recipient.kind(), "user");
+    assert!(
+        letters[0].reason.contains("notify recipient update"),
+        "{}",
+        letters[0].reason
+    );
+
+    let guard = GuardName::new("user").unwrap();
+    let update = store.update_legacy_recipients(&guard, 10).await;
+    assert_eq!(update.updated, 1);
+    let replayed = store.replay_dead_letters(None, None, 10).await;
+    assert_eq!(replayed.replayed, 1);
+    relay.run_once(&running.app_state()).await.unwrap();
+    let seen = push.seen();
+    assert_eq!(seen.len(), 1);
+    assert_eq!(seen[0].0, "user:42");
+    drop((store, relay, connection));
+    running.shutdown().await.unwrap();
+}
+
 #[tokio::test]
 async fn legacy_user_rows_are_rewritten_once_and_a_rerun_picks_up_late_ones() {
     let db = sqlite();
@@ -41,11 +75,6 @@ async fn legacy_user_rows_are_rewritten_once_and_a_rerun_picks_up_late_ones() {
     let relay = running.require_state::<NotifyRelay>().unwrap();
     let connection = running.require_state::<DatabaseConnection>().unwrap();
     let guard = GuardName::new("user").unwrap();
-
-    // 旧行的推送按旧进程登记的裸 subject 投递。
-    legacy(&connection, OUTBOX_TABLE, 1).await;
-    relay.run_once(&running.app_state()).await.unwrap();
-    assert_eq!(push.seen()[0].0, "42");
 
     for table in [NOTIFICATIONS_TABLE, OUTBOX_TABLE, DEAD_LETTER_TABLE] {
         legacy(&connection, table, 2).await;
@@ -69,7 +98,7 @@ async fn legacy_user_rows_are_rewritten_once_and_a_rerun_picks_up_late_ones() {
     let letters = store.dead_letters(None, None, 10).await.unwrap();
     assert_eq!(letters[0].recipient, user("42"));
     relay.run_once(&running.app_state()).await.unwrap();
-    assert_eq!(push.seen()[1].0, "user:42");
+    assert_eq!(push.seen()[0].0, "user:42");
 
     // 改写过的行不再匹配：重跑不会写成 `user:user:42`，只处理此后旧进程新写的行。
     let update = ["notify", "recipient", "update"];

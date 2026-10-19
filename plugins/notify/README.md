@@ -224,7 +224,7 @@ fn database() -> SeaOrmPlugin {
 
 重放的死信按新的 outbox 行重新投递，通知 id 不变。`notify dead retry`、`notify dead purge` 与 `notify recipient update` 被存储错误打断时先输出已处理的条数，再按那个错误退出。`notify dead purge` 是破坏性命令，在终端上确认一次，非终端要带 `--force`。代码里同样的操作是 `NotifyStore::replay_dead_letters_by_id(&ids)`、`NotifyStore::replay_dead_letters(channel, after, max_rows)`、`NotifyStore::purge_dead_letters(&ids)`、`NotifyStore::prune_dead_letters(before, limit)` 与 `NotifyStore::update_legacy_recipients(&guard, max_rows)`。
 
-还没改写的旧 outbox 行照旧按裸 subject 推送，送到旧版本进程按裸 subject 登记的连接。
+还没改写的旧 outbox 行不推送：裸 subject 在多 guard 应用里会送到别的 guard 的同名在线连接，relay 把它原样记成死信，原因写明先跑 `notify recipient update --guard <name>`。改写会一并覆盖这些死信，之后 `notify dead retry` 按 `<guard>:<subject>` 重新投递。
 
 ## 指标
 

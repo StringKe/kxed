@@ -4,7 +4,7 @@
 use crate::totp::{is_totp_code, TotpSecret};
 use crate::{AuthError, AuthPrincipal, UnavailableCause};
 use kxed_core::crypto::Signer;
-use kxed_core::{AppErr, StatusCode};
+use kxed_core::{AppErr, GuardName, GuardNameError, StatusCode};
 use kxed_plugin_security::{RateLimitError, RateLimiter, RateQuota};
 use serde::{Deserialize, Serialize};
 use std::future::Future;
@@ -18,6 +18,16 @@ pub const LOGIN_CHALLENGE_LIFETIME: Duration = Duration::from_secs(300);
 /// 同时写 `two-factor failures reached the limit` warn 并计入 `kxed_auth_login_limit_saturation_total{limit="two_factor"}`。
 pub const TWO_FACTOR_QUOTA: RateQuota =
     RateQuota::per("auth-two-factor", 5, Duration::from_secs(300), 5);
+
+/// JSON 两步登录的密码一步的结论，`with_accounts()` 账户表的 `SeaOrmAccounts::login` 与 Fly 的 `FlyTwoFactor::login` 共用。
+/// principal 带账户当前的安全戳，改密码、停用都会撤销签出的 token。
+#[derive(Debug)]
+pub enum LoginStep {
+    /// 没启用 TOTP 的账户，交给同一个句柄的 `auth_sessions()` 签发。
+    Authenticated(AuthPrincipal),
+    /// 启用了 TOTP 的账户：challenge 交给客户端，第二步连同验证码交给同一个句柄的 `verify(challenge, code)`。
+    Challenge(String),
+}
 
 /// 账户已存的 TOTP 密钥（应用落库前加密，读出时解密）与最近一次成功的 step。
 pub struct StoredTotp {
@@ -105,11 +115,23 @@ pub struct TwoFactorLogin {
 
 impl TwoFactorLogin {
     /// `limiter` 记第二步的失败次数；`ctx.two_factor_login()` 与 `two_factor_login_of` 取 `SecurityPlugin` 发布的那个，没装时用 `AuthPlugin` 发布的本 App 进程内计数。
-    pub fn new(signer: Signer, guard: impl AsRef<str>, limiter: RateLimiter) -> Self {
-        let guard = guard.as_ref();
+    /// `guard` 与 `AuthGuard::new` 同一规则，不合规则时返回 `GuardNameError`，challenge 不会签在不存在的 guard 用途下。
+    pub fn new(
+        signer: Signer,
+        guard: impl AsRef<str>,
+        limiter: RateLimiter,
+    ) -> Result<Self, GuardNameError> {
+        Ok(Self::bound(
+            signer,
+            &GuardName::new(guard.as_ref())?,
+            limiter,
+        ))
+    }
+
+    pub(crate) fn bound(signer: Signer, guard: &GuardName, limiter: RateLimiter) -> Self {
         Self {
             signer,
-            guard: guard.to_owned(),
+            guard: guard.as_str().to_owned(),
             purpose: format!("auth two-factor {guard}"),
             limiter,
         }

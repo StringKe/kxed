@@ -100,10 +100,11 @@ fn signer() -> Signer {
 fn setup(accounts: &Account) -> TotpSetup<Account> {
     TotpSetup::new(
         signer(),
-        GuardName::new("user").unwrap(),
+        "user",
         RateLimiter::process_local(),
         accounts.clone(),
     )
+    .unwrap()
 }
 
 fn user(subject: &str) -> Identity {
@@ -161,11 +162,7 @@ async fn enabling_takes_effect_only_after_the_first_code_and_burns_its_step() {
         conflict("totp_enabled_conflict")
     );
 
-    let login = TwoFactorLogin::new(
-        signer(),
-        GuardName::new("user").unwrap(),
-        RateLimiter::process_local(),
-    );
+    let login = TwoFactorLogin::new(signer(), "user", RateLimiter::process_local()).unwrap();
     let challenge = login.challenge(&AuthPrincipal::new("7")).unwrap();
     assert_eq!(
         login
@@ -220,8 +217,8 @@ async fn confirmation_failures_share_the_login_two_factor_count() {
     let accounts = Account::default();
     let limiter = RateLimiter::process_local();
     let guard = GuardName::new("user").unwrap();
-    let totp = TotpSetup::new(signer(), &guard, limiter.clone(), accounts.clone());
-    let login = TwoFactorLogin::new(signer(), &guard, limiter);
+    let totp = TotpSetup::new(signer(), &guard, limiter.clone(), accounts.clone()).unwrap();
+    let login = TwoFactorLogin::new(signer(), &guard, limiter).unwrap();
     let alice = user("7");
     let enrollment = totp.begin(&alice, "Acme", "alice").await.unwrap();
     let pending = login

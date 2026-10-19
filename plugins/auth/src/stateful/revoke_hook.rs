@@ -78,9 +78,9 @@ mod tests {
         hook.after_revoke("7", &RevokeScope::All);
         assert_eq!(
             recorder.calls(),
-            vec![(Uid::of(&guard("staff"), "7"), CloseReason::Unauthorized)]
+            vec![(Uid::of(guard("staff"), "7"), CloseReason::Unauthorized)]
         );
-        assert_ne!(recorder.calls()[0].0, Uid::of(&guard("user"), "7"));
+        assert_ne!(recorder.calls()[0].0, Uid::of(guard("user"), "7"));
     }
 
     #[test]

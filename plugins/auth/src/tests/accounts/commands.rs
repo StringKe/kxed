@@ -3,7 +3,7 @@
 
 use super::{accounts, password, unique};
 use crate::{
-    hash_recovery_code, recovery_codes, AccountLogin, AuthSessions, LoginOptions, TotpAccounts,
+    hash_recovery_code, recovery_codes, AuthSessions, LoginOptions, LoginStep, TotpAccounts,
     TotpSecret, TwoFactorAccounts,
 };
 use kxed_core::command::{command_registrations, CommandRegistration, Output, ParsedArgs};
@@ -96,14 +96,14 @@ async fn create_from_stdin(running: &RunningPluginHarness, url: &str) {
     let created = accounts(running)
         .login(&ivan, SecretString::from(RENEWED))
         .await;
-    assert!(matches!(created, Ok(AccountLogin::Authenticated(_))));
+    assert!(matches!(created, Ok(LoginStep::Authenticated(_))));
 }
 
 /// 子进程重置密码后，本进程签出的 token 失效，旧密码 401，新密码可以登录。
 async fn password_from_stdin(running: &RunningPluginHarness, url: &str, user: &str) {
     let accounts = accounts(running);
     let auth = running.require_state::<AuthSessions>().unwrap();
-    let AccountLogin::Authenticated(principal) = accounts.login(user, password()).await.unwrap()
+    let LoginStep::Authenticated(principal) = accounts.login(user, password()).await.unwrap()
     else {
         panic!("an account without TOTP signs in with the password alone");
     };
@@ -117,7 +117,7 @@ async fn password_from_stdin(running: &RunningPluginHarness, url: &str, user: &s
     let old = accounts.login(user, password()).await;
     assert_eq!(old.err().map(|error| error.status().as_u16()), Some(401));
     let renewed = accounts.login(user, SecretString::from(RENEWED)).await;
-    assert!(matches!(renewed, Ok(AccountLogin::Authenticated(_))));
+    assert!(matches!(renewed, Ok(LoginStep::Authenticated(_))));
 }
 
 pub(super) async fn contract(running: &RunningPluginHarness, url: &str) {
@@ -177,7 +177,7 @@ pub(super) async fn contract(running: &RunningPluginHarness, url: &str) {
         .enable_totp(&principal.subject, &secret, 1, hashes)
         .await
         .unwrap());
-    let AccountLogin::Challenge(pending) = accounts.login(&frank, password()).await.unwrap() else {
+    let LoginStep::Challenge(challenge) = accounts.login(&frank, password()).await.unwrap() else {
         panic!("an account with TOTP gets a challenge");
     };
     let reset = run(&ctx, &["auth", "totp", "reset"], &username(&frank))
@@ -189,14 +189,15 @@ pub(super) async fn contract(running: &RunningPluginHarness, url: &str) {
         .consume_recovery_code(&principal.subject, &codes[0])
         .await
         .unwrap());
-    assert_ne!(
-        accounts.security_stamp(&principal.subject).await.unwrap(),
-        pending.security_stamp,
+    let ended = accounts.verify(&challenge, &codes[0]).await.unwrap_err();
+    assert_eq!(
+        ended.code(),
+        Some("invalid_login_challenge"),
         "the reset ends pending two-factor logins"
     );
     assert!(matches!(
         accounts.login(&frank, password()).await.unwrap(),
-        AccountLogin::Authenticated(_)
+        LoginStep::Authenticated(_)
     ));
 
     let taken = run(

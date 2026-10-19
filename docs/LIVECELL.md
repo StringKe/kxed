@@ -1085,7 +1085,7 @@ kxed adapter 通过两个不绑定 Livecell 产品语义的通用能力接入 en
 
 Livecell 只在取 `AppCtx` 这一步与其他上下文不同，取到之后能调用的能力相同。页面动作调用 kxed 能力只有一种写法：`self.app.call(|app| async move { app.submit(task).await }).await?`。
 
-`?` 在页面 `event` 里把失败转成 `LiveError`，按 `live_error_of`（facade 路径 `kxed::plugins::livecell::live_error_of`）与 `resource_error_of` 同一口径按 `CallFailure::class` 映射：`NotExecuted` 是 `Unavailable`，浏览器看到可重试的固定文案；`Indeterminate` 与可能已执行的 5xx 是 `Unconfirmed`，提示用户先核对再重试，不能当作可重试；`Settled` 按状态码归到 `NotFound`、`Forbidden`、`Conflict` 或 `Invalid`。页面只看到固定文案，`source` 只记错误码，原文不进页面也不进日志；业务要给出具体文案时自己按 `class` 映射。
+`?` 在页面 `event` 里把失败转成 `LiveError`，按 `into_live_error`（facade 路径 `kxed::plugins::livecell::into_live_error`）与 `into_resource_error` 同一口径按 `CallFailure::class` 映射：`NotExecuted` 是 `Unavailable`，浏览器看到可重试的固定文案；`Indeterminate` 与可能已执行的 5xx 是 `Unconfirmed`，提示用户先核对再重试，不能当作可重试；`Settled` 按状态码归到 `NotFound`、`Forbidden`、`Conflict` 或 `Invalid`。页面只看到固定文案，`source` 只记错误码，原文不进页面也不进日志；业务要给出具体文案时自己按 `class` 映射。
 
 闭包拿到的 `AppCtx` 与后台任务用的一样：没有 request scope，`identity()` 为 `None`，当前用户以 `EventCtx::viewer()` 为准，需要时写进 Task 输入或 Event 字段。引入 `kxed::prelude::*` 后，页面动作可以 `submit` Task、`emit` Event、取 `ResidentRef` 调用 Resident、按 `Uid` push，也可以用 `state::<T>()`、`require_state::<T>()` 读 `App::provide` 与 `App::provide_with` 放入的业务 state，用 `config::<T>()` 读配置 section。
 
@@ -1093,7 +1093,7 @@ Livecell 只在取 `AppCtx` 这一步与其他上下文不同，取到之后能�
 
 可运行的写法在 `examples/livecell-foundation`：自有组件 `PageB`（`src/pages/mod.rs`）的 `export` 事件写 `self.app.call(|app| async move { app.submit(ExportNotes).await }).await?`，失败经 `?` 转成 `LiveError`；Resource service 方法 `Notes::export`（`src/notes/export.rs`）返回 `Result<_, ResourceError>`，写 `Ok(self.app.call(..).await?)`。两处提交同一个 `ExportNotes` Task，Task 写回一条导出便签。
 
-Fly Resource service 里 `?` 把 `call` 的失败按 `resource_error_of(error)`（`livecell-fly` feature，facade 路径 `kxed::plugins::livecell::resource_error_of`）转成 `ResourceError`。它接受任何能转成 `AppErr` 的 kxed 错误，按 `CallFailure` 的分类选 `ResourceErrorKind`，文案用 Fly 内置的通用文案、按 page locale 显示，不带错误原文；直接调用 `resource_error_of` 时原文由调用方写日志。
+Fly Resource service 里 `?` 把 `call` 的失败按 `into_resource_error(error)`（`livecell-fly` feature，facade 路径 `kxed::plugins::livecell::into_resource_error`）转成 `ResourceError`。它接受任何能转成 `AppErr` 的 kxed 错误，按 `CallFailure` 的分类选 `ResourceErrorKind`，文案用 Fly 内置的通用文案、按 page locale 显示，不带错误原文；直接调用 `into_resource_error` 时原文由调用方写日志。
 
 | 分类 | `ResourceErrorKind` | 页面反应 |
 | --- | --- | --- |
@@ -1106,7 +1106,7 @@ Fly Resource service 里 `?` 把 `call` 的失败按 `resource_error_of(error)`�
 | `Settled`，5xx，`may_have_executed()` 为 true（`#[derive(CallFailure)]` 的 `Settled` 变体缺省如此） | `Unconfirmed` | warning 通知，提示先核对结果再重提 |
 | `Settled`，5xx，`may_have_executed()` 为 false | `Failed` | danger 通知 |
 
-要换成产品自己的文案时用 `ResourceError::new(resource_error_of(error).kind(), "..")`，种类不变。
+要换成产品自己的文案时用 `ResourceError::new(into_resource_error(error).kind(), "..")`，种类不变。
 
 这些能力属于通用 protocol plugin SPI。当前边界：Pinned 归址、HTTP/WebSocket 跨节点转发与 remount 决策全部在 adapter（`plugins/livecell/plugin`）内部完成，但 adapter 不直接访问 Fabric，它只认识自己声明的 `LivecellMesh` SPI（`OwnerId`、`PinnedTag`、ask 与 tell、存活成员 watch）。facade 在 `crates/kxed/src/assembly/livecell_mesh/mod.rs` 用 `FabricHandle` 实现这个 SPI，并在 plugin 注册前放进 framework state；`N=1` 未注入时使用本地实现；集群进程缺少 `InstalledLivecellMesh` 时启动失败，不静默退回本地。`NodeId` 不进入 `kxed_livecell` 与 `kxed-plugin-livecell` 的公开 API；engine 不引入 Fabric 依赖；engine 的第三方依赖按成熟度和维护状态选择，不以依赖数量本身为目标。
 

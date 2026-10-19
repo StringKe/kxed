@@ -8,9 +8,10 @@ pub struct Uid(pub Bytes);
 
 impl Uid {
     /// 认证用户的 uid `<guard>:<subject>`：框架自动登记、撤销断连与 notify 推送都用它，
-    /// 不同 guard 的同名 subject 因此是两个 uid。guard 名不含 `:`，拆分没有歧义。
-    pub fn of(guard: &crate::GuardName, subject: &str) -> Self {
-        Self::from(format!("{}:{subject}", guard.as_str()))
+    /// 不同 guard 的同名 subject 因此是两个 uid。`guard` 与 `ctx.auth_sessions_of` 一样收 `"admin"` 或 `&GuardName`；
+    /// 不合 guard 规则的名字得到裸 uid（[`Uid::guard_and_subject`] 为 `None`），notify 与 Livecell 会话通知在使用处返回 400。
+    pub fn of(guard: impl AsRef<str>, subject: &str) -> Self {
+        Self::from(format!("{}:{subject}", guard.as_ref()))
     }
 
     /// [`Uid::of`] 写出的 guard 与 subject；裸连接 uid（没有 `:`、guard 不是合法 guard 名或 subject 为空）返回 `None`。
@@ -118,6 +119,10 @@ mod tests {
         );
         let identity = Identity::new(guard.clone(), "7", "test").unwrap();
         assert_eq!(Uid::from(&identity), Uid::of(&guard, "7"));
+        assert_eq!(Uid::of("user", "7"), Uid::of(&guard, "7"));
+        for invalid in ["Admin", "system", ""] {
+            assert_eq!(Uid::of(invalid, "7").guard_and_subject(), None, "{invalid}");
+        }
         for bare in ["7", ":7", "user:", "User:7", "user"] {
             assert_eq!(Uid::from(bare).guard_and_subject(), None, "{bare}");
         }

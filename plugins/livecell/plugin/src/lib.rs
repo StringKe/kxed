@@ -64,12 +64,12 @@ mod fly;
 #[cfg(feature = "fly")]
 #[cfg_attr(docsrs, doc(cfg(feature = "fly")))]
 pub use fly::{
-    resource_error_of, FlyAccountConfig, FlyAccountPlugin, FlyAccounts, FlyAdmin, FlyRecordAudit,
+    into_resource_error, FlyAccountConfig, FlyAccountPlugin, FlyAccounts, FlyAdmin, FlyRecordAudit,
     USERNAME_TAKEN_CODE,
 };
 #[cfg(feature = "fly-seaorm")]
 #[cfg_attr(docsrs, doc(cfg(feature = "fly-seaorm")))]
-pub use fly::{FlyDatabaseAccountPlugin, FlyLoginStep, FlyPanels, FlyTwoFactor};
+pub use fly::{FlyDatabaseAccountPlugin, FlyPanels, FlyTwoFactor};
 pub(crate) mod fanout;
 mod forward;
 #[cfg(feature = "fuzz")]
@@ -111,7 +111,7 @@ pub use ctx::{AppCtxLivecell, Livecell};
 pub use error_response::runtime_error_of;
 pub use forward::{InboxFuture, LivecellForward, LivecellInbound};
 pub use kxed_plugin_i18n::RequestLanguage;
-pub use live_error::live_error_of;
+pub use live_error::into_live_error;
 pub use metrics::{idle_metrics, runtime_metrics};
 pub use request_viewer::RequestViewer;
 

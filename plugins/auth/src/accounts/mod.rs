@@ -11,7 +11,7 @@ mod two_factor;
 
 pub use entity::{user_recovery_codes, users};
 pub use limits::{ACCOUNT_LOGIN_QUOTA, LOGIN_QUOTA, SOURCE_QUOTA};
-pub use login::{AccountLogin, MIN_PASSWORD_CHARS};
+pub use login::MIN_PASSWORD_CHARS;
 pub use rekey::TotpRekey;
 #[cfg(test)]
 pub(crate) use schema::drop_tables;

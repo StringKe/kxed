@@ -1,5 +1,5 @@
 use crate::NotifyError;
-use kxed_core::{GuardName, Identity, Uid, MAX_GUARD_NAME_BYTES};
+use kxed_core::{Identity, Uid, MAX_GUARD_NAME_BYTES};
 use serde_json::Value;
 
 /// 通知名的字节上限，同时是存储列宽。
@@ -54,8 +54,9 @@ impl Recipient {
         Self::from(identity.as_ref().uid())
     }
 
-    /// 按 guard 与 subject 指定登录用户，等于 `Recipient::from(Uid::of(guard, subject))`，参数顺序与 `Uid::of` 相同。
-    pub fn user_of(guard: &GuardName, subject: &str) -> Self {
+    /// 按 guard 与 subject 指定登录用户，等于 `Recipient::from(Uid::of(guard, subject))`，参数与 `Uid::of` 相同；
+    /// 不合 guard 规则的名字与裸 uid 一样在使用处返回 `InvalidRequest`。
+    pub fn user_of(guard: impl AsRef<str>, subject: &str) -> Self {
         Self::from(Uid::of(guard, subject))
     }
 
@@ -92,7 +93,7 @@ impl Recipient {
         self.kind == IDENTITY && self.defect.is_none()
     }
 
-    /// 升级前写下、还没改写的用户行：推送仍按裸 subject 投递，与旧进程登记的连接一致。
+    /// 升级前写下、还没改写的用户行：没有 guard，推送通道把它记成死信，改写后再重放。
     pub(crate) fn is_legacy_user(&self) -> bool {
         self.kind == LEGACY_USER && self.defect.is_none()
     }
@@ -247,7 +248,7 @@ mod tests {
     #[test]
     fn recipients_and_names_are_bounded() {
         let guard = |name: &str| GuardName::new(name).unwrap();
-        let user = Recipient::user_of(&guard("user"), "42");
+        let user = Recipient::user_of(guard("user"), "42");
         assert!(user.is_user());
         assert!(user.validate().is_ok());
         assert_eq!((user.kind(), user.id()), ("identity", "user:42"));
@@ -286,6 +287,15 @@ mod tests {
         let guard = GuardName::new("user").unwrap();
         let uid = Uid::of(&guard, "42");
         assert_eq!(Recipient::from(&uid), Recipient::user_of(&guard, "42"));
+        assert_eq!(
+            Recipient::user_of("user", "42"),
+            Recipient::user_of(&guard, "42")
+        );
+        let misspelled = Recipient::user_of("User", "42").validate().unwrap_err();
+        assert!(
+            misspelled.to_string().contains("has no guard"),
+            "{misspelled}"
+        );
         let identity = Identity::new(guard.clone(), "42", "bearer").unwrap();
         assert_eq!(Recipient::from(&identity), Recipient::from(uid));
         for bare in ["42", "user:", "User:42"] {

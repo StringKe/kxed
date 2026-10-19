@@ -6,6 +6,10 @@
 
 ### 破坏性变化
 
+- notify 不再按裸 subject 推送连接 uid 带 guard 之前写下的 outbox 行：多 guard 应用里裸 subject 会推到别的 guard 的同名在线连接，relay 改为把这类行记成死信，原因写明先跑 `notify recipient update --guard <name>`，改写后 `notify dead retry` 按 `<guard>:<subject>` 重新投递。见 [notify-legacy-push](docs/UPGRADING.md#notify-legacy-push)。
+- 错误映射的名字读得出方向：从 `AppErr` 出去的 `live_error_of` 改名 `into_live_error`，Fly 的 `resource_error_of` 改名 `into_resource_error`，参数与归类不变；进 `AppErr` 的 `runtime_error_of`、`redis_error_of`、`call_failure_error_of` 不变，`code-shape` 要求 `x_error_of` 返回 `AppErr`、`into_x_error` 收 `AppErr`。见 [into-error-mappings](docs/UPGRADING.md#into-error-mappings)。
+- auth 与 Fly 两套账户表的 JSON 两步登录同名同形：`ctx.accounts()?` 与 `ctx.fly_two_factor()?` 的 `login` 收 `SecretString` 密码、返回 auth 新增的 `LoginStep`（`Authenticated(AuthPrincipal)` 或 `Challenge(String)`），`verify(challenge, code)` 做第二步，`auth_sessions()` 签发，方法都不再收 `ctx`；auth 的 `AccountLogin` 与 Fly 的 `FlyLoginStep` 删除；`ctx.fly_two_factor()` 每次从 `FlyAccounts` 取账户 service 与 guard，`FlyAccountPlugin::database` 接线不再要应用构造并发布 `FlyTwoFactor`，`FlyTwoFactor::new` 删除，账户 service 不是 `SeaOrmAccountService` 时 500 `fly_account_service_mismatch`。见 [json-login-step](docs/UPGRADING.md#json-login-step)。
+- 收 guard 名的入口只有一种参数类型与一种校验结论：`Uid::of` 与 `Recipient::user_of` 的 guard 改收 `impl AsRef<str>`；`TwoFactorLogin::new` 与 `TotpSetup::new` 按 `GuardName` 规则校验并返回 `Result<_, GuardNameError>`，`FlyAccounts::with_guard` 的错误类型由 `String` 改为 `GuardNameError`，与 `AuthGuard::new` 一致；`GuardNameError` 可经 `?` 转成 `PluginError` 与 `AppErr`。见 [guard-name-constructors](docs/UPGRADING.md#guard-name-constructors)。
 - 声明读取配置段的 plugin 只有一种拼写：`#[derive(ConfigSection)]` 的 `#[config(owner = P)]` 改写 `#[config(owners = [P])]`，与 `config_section!(T, owners = [P])` 同名同形，多个 owner 写在同一个列表里；隐藏宏 `config_section!` 的参数 `plugins = [..]` 改名 `owners = [..]`，跨 crate 给同一 section 类型追加 owner 时直接写它。见 [config-section-owners](docs/UPGRADING.md#config-section-owners)。
 - 运维命令声明 owner plugin 与配置段同一写法：`#[command(plugin = P)]` 改写 `#[command(owners = [P])]`，多个 owner 写在同一个列表里，旧写法编译失败并给出改写方式。见 [command-owners](docs/UPGRADING.md#command-owners)。
 - 只做判定的布尔函数按谓词命名：`kxed_plugin_auth::verify_recovery_code` 改名 `matches_recovery_code`，`TopicAuthorizer::authorize` 改名 `allows`，`ObjectStoreUploads::verify` 改名 `accepts`，参数与返回值不变；code-shape 不再把 `verify`、`authorize` 当作返回 `bool` 的动作首词。见 [pure-predicate-names](docs/UPGRADING.md#pure-predicate-names)。
@@ -789,6 +793,7 @@
 
 ### 变更
 
+- Fly 账户错误转成 `AppErr` 时限流与不可用都带机器码：`FlyAdmin`、`fly` 命令与 `FlyTwoFactor` 的 JSON 登录里 `RateLimited` 是 429 code `rate_limited` 加 `Retry-After: 30`，`Unavailable` 是 503 code `fly_account_unavailable`，命令的 `--json` 与 JSON 客户端按 code 区分稍后再试与服务暂不可用。见 [FLY 的 AccountError 的出口](docs/FLY.md#accounterror-的出口)。
 - 收 guard 名的公开入口统一收 `impl AsRef<str>`：auth 的 `AuthGuard::new`、`AuthConfig::stateful_of`、`AuthMetrics` 的 `count` 与 `store_timeouts`、`TwoFactorLogin::new`、`TotpSetup::new`，`kxed-core` 的 `identity_of`、`require_identity_of`、`is_identity_unavailable_of`、`grants_of`、`IdentitySet` 的 `get` 与 `is_unavailable`、`GuardAccessRegistry::contains`，Fly 的 `FlyAccounts::with_guard`，测试的 `acting_as_on`；`&GuardName` 与 `String` 直接传，原有 `&str` 写法照旧。见 [AUTH 的多用户体系](docs/AUTH.md#多用户体系)。
 - SDUI 折叠侧栏能区分同首字的条目、看得到徽章：没有图标的条目首字与别的标签重复时不分大小写比较，逐字补到能区分为止、最多三个字（「订单」「订单统计」「订单统计表」显示「订单」「订统」「订表」），仍分不出时用首字加序号，徽章收成条目右上角的圆点，同步徽章的计数写进名称说明（新目录 key `sdui-navigation-badge`），延迟徽章推送时再 morph `navigation_badge_name_target(key)`，用 `navigation_badge_name_html(key, label, count, ctx)` 补上计数。见 [SDUI 的布局与导航](docs/SDUI.md#布局与导航)。
 - SDUI 金额的负号改写在货币符号前：`NumberColumn`、`NumberEntry` 与 `Stat` 的 `currency` 把 `-345` 显示成 `-¥345.00`（原来是 `¥-345.00`），与 zh-CN、en-US 的 `Intl.NumberFormat` 一致，舍入成零的负数不带负号；`NumberFormatter` 新增同签名的 `currency`。见 [SDUI 的表格](docs/SDUI.md#表格)。

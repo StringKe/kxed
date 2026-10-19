@@ -14,7 +14,7 @@ impl SeaOrmAccounts {
     /// 绑定这张账户表的 TOTP 管理入口：`ctx.accounts()?.totp_setup().begin(&identity, issuer, &user.username)`，四个方法都不必另传账户表。
     pub fn totp_setup(&self) -> TotpSetup<SeaOrmAccounts> {
         let guard = self.sessions.guard();
-        TotpSetup::new(
+        TotpSetup::bound(
             self.signer.clone(),
             guard,
             self.limiter.clone(),

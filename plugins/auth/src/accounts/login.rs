@@ -2,10 +2,13 @@ use super::entity::users;
 use super::limits::{ACCOUNT_LOGIN_QUOTA, LOGIN_QUOTA};
 use super::{new_stamp, unavailable, SeaOrmAccounts};
 use crate::stateful::store::db_error_cause;
-use crate::{AuthError, AuthPrincipal, PasswordCheck, RecentAuth};
+use crate::{
+    AuthError, AuthPrincipal, AuthSessions, LoginStep, PasswordCheck, RecentAuth, TwoFactorLogin,
+};
 use kxed_core::{AppErr, ExposeSecret, Identity, SecretString, StatusCode};
 use sea_orm::sea_query::Expr;
 use sea_orm::{ColumnTrait, DbErr, EntityTrait, QueryFilter, Set, SqlErr};
+use std::sync::Arc;
 use unicode_normalization::UnicodeNormalization;
 
 /// 注册、改密与运维重置接受的最短密码，与 Fly 的 `SeaOrmAccountService` 相同。
@@ -13,14 +16,6 @@ pub const MIN_PASSWORD_CHARS: usize = 12;
 
 /// 用户名列的长度上限。
 const MAX_USERNAME_CHARS: usize = 191;
-
-/// [`SeaOrmAccounts::login`] 的结论，两支的 principal 都带账户当前的安全戳。
-pub enum AccountLogin {
-    /// 直接签发：`ctx.auth_sessions()?.issue_token(principal, ..)`。
-    Authenticated(AuthPrincipal),
-    /// 账户启用了 TOTP：交给 `ctx.two_factor_login()?.challenge(&principal)`，第二步验过才签发。
-    Challenge(AuthPrincipal),
-}
 
 /// NFKC 后转小写再去掉首尾空白：`Alice` 与全角 `Ａlice` 都是 `alice`，重音字母保留（`josé` 与 `jose` 是两个账户）。
 /// 比较只看这个结果，MySQL 上账户表按 `utf8mb4_bin` 建，各后端结论相同。
@@ -70,12 +65,8 @@ impl SeaOrmAccounts {
 
     /// 校验密码前先计额度，来源是 `ctx.accounts()` 时请求的 `ClientIp`（IPv6 按 /64）：查库之前先占一次 [`SOURCE_QUOTA`](super::SOURCE_QUOTA)，这个来源 60 秒内没成功的尝试已满 20 次时 429，登录成功退回这一次；
     /// 已存在的用户名按 [`LOGIN_QUOTA`] 与 [`ACCOUNT_LOGIN_QUOTA`] 计，不存在的只计这个来源共用的额度。用户名不存在、密码不符与账户停用都是 401 `invalid_credentials`，
-    /// 照样做一次同成本的 Argon2id 运算；存储哈希的参数过时时以旧哈希为条件写回新哈希，写回失败只记 warn。
-    pub async fn login(
-        &self,
-        username: &str,
-        password: SecretString,
-    ) -> Result<AccountLogin, AppErr> {
+    /// 照样做一次同成本的 Argon2id 运算；哈希参数过时时以旧哈希为条件写回新哈希，写回失败只记 warn。启用了 TOTP 的账户得到 `LoginStep::Challenge`，第二步交给 [`Self::verify`]。
+    pub async fn login(&self, username: &str, password: SecretString) -> Result<LoginStep, AppErr> {
         let source = self.admit_source().await?;
         let found = self.find_by_username(username).await?;
         let (name, account) = match &found {
@@ -121,10 +112,30 @@ impl SeaOrmAccounts {
         let principal =
             AuthPrincipal::new(user.id.to_string()).with_security_stamp(user.security_stamp);
         Ok(if user.totp_secret.is_some() {
-            AccountLogin::Challenge(principal)
+            LoginStep::Challenge(self.two_factor_login().challenge(&principal)?)
         } else {
-            AccountLogin::Authenticated(principal)
+            LoginStep::Authenticated(principal)
         })
+    }
+
+    /// 第二步：校验 [`Self::login`] 给出的 challenge 与 TOTP 码或恢复码，验过才交出要签发的 principal；错误同 `PendingLogin::verify`。
+    pub async fn verify(&self, challenge: &str, code: &str) -> Result<AuthPrincipal, AppErr> {
+        let pending = self.two_factor_login().open(challenge)?;
+        pending.verify(self, code).await
+    }
+
+    /// 账户所属的缺省 guard 的签发与撤销，与 `ctx.auth_sessions()?` 是同一个句柄。
+    pub fn auth_sessions(&self) -> Arc<AuthSessions> {
+        self.sessions.clone()
+    }
+
+    /// 与 `ctx.two_factor_login()?` 同一个用途与失败计数。
+    fn two_factor_login(&self) -> TwoFactorLogin {
+        TwoFactorLogin::bound(
+            self.signer.clone(),
+            self.sessions.guard(),
+            self.limiter.clone(),
+        )
     }
 
     /// 当前登录者改密：换哈希的同时换安全戳，这个账户签出的全部 token 与 session 随即失效，返回带新戳的 principal 供重新签发。

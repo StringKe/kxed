@@ -2,13 +2,13 @@
 //! 删除提交后立即撤销这个 subject 的认证记录；业务表经外键引用账户时 409 `account_referenced`，账户与认证记录都不动。
 //! handler 经 `FlyAdmin::delete_user_within` 在自己的事务里删账户，错误与命令同一组状态码与 code。
 
-use crate::{AppCtxLivecell, FlyAccountPlugin, FlyAccounts, FlyLoginStep};
+use crate::{AppCtxLivecell, FlyAccountPlugin, FlyAccounts};
 use kxed_core::command::{command_registrations, CommandRegistration, Output, ParsedArgs};
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
-use kxed_core::{AppCtx, AppErr, StatusCode};
+use kxed_core::{AppCtx, AppErr, SecretString, StatusCode};
 use kxed_livecell_fly::account::NewAccount;
 use kxed_livecell_fly::seaorm::SeaOrmAccountService;
-use kxed_plugin_auth::{AppCtxAuth, LoginOptions};
+use kxed_plugin_auth::{AppCtxAuth, LoginOptions, LoginStep};
 use kxed_plugin_seaorm::sea_orm::{ConnectionTrait, TransactionTrait};
 use kxed_plugin_seaorm::sea_orm_migration::{MigrationTrait, MigratorTrait};
 use kxed_plugin_seaorm::{AppCtxDatabase, MigrationLock, SeaOrmPlugin};
@@ -87,10 +87,9 @@ async fn signed_in(ctx: &AppCtx, accounts: &FlyAccounts, username: &str) -> Stri
     let id = admin.create_user(account).await.unwrap();
     admin.add_member(id, "acme", "member").await.unwrap();
     let two_factor = ctx.fly_two_factor().unwrap();
-    let login = two_factor
-        .login(ctx, username, PASSWORD, Some("acme"))
-        .await;
-    let Ok(FlyLoginStep::Authenticated(principal)) = login else {
+    let password = SecretString::from(PASSWORD);
+    let login = two_factor.login(username, password, Some("acme")).await;
+    let Ok(LoginStep::Authenticated(principal)) = login else {
         panic!("{username} signs in with the password alone");
     };
     let sessions = ctx.auth_sessions().unwrap();

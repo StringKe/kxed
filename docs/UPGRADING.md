@@ -15,16 +15,16 @@
 | 运维命令 | [commands](#commands)、[seaorm-command-process](#seaorm-command-process)、[method-route](#method-route)、[command-output](#command-output)、[command-exit](#command-exit)、[task-commands-storage](#task-commands-storage)、[command-non-exhaustive](#command-non-exhaustive)、[dead-letter-commands-bounded](#dead-letter-commands-bounded)、[command-process-refusals](#command-process-refusals)、[command-process-local-database](#command-process-local-database)、[command-check](#command-check)、[command-target](#command-target)、[command-target-write-back](#command-target-write-back)、[serve-global-options](#serve-global-options)、[command-run-context-by-reference](#command-run-context-by-reference)、[plugin-configuration-exit-78](#plugin-configuration-exit-78)、[migrate-down-rollback-error](#migrate-down-rollback-error)、[search-dead-retry-bounded](#search-dead-retry-bounded)、[migrate-command-refusals](#migrate-command-refusals)、[command-paging-convention](#command-paging-convention)、[plugin-preflight-before-build](#plugin-preflight-before-build)、[undispatched-command-exit](#undispatched-command-exit)、[command-registration-codes](#command-registration-codes)、[command-relative-sqlite](#command-relative-sqlite)、[auth-prune-limit](#auth-prune-limit)、[maintenance-scope](#maintenance-scope)、[maintenance-business-database](#maintenance-business-database)、[fly-member-role-option](#fly-member-role-option)、[account-commands-and-keys](#account-commands-and-keys)、[mailer-token-issue](#mailer-token-issue)、[command-registration-name](#command-registration-name)、[username-or-id-command](#username-or-id-command)、[maintenance-bypass-secret](#maintenance-bypass-secret)、[fly-command-result-fields](#fly-command-result-fields)；已并入 command-paging-convention 的 [cron-list-paged](#cron-list-paged)、[search-dead-list-paged](#search-dead-list-paged)、[task-paging-next](#task-paging-next)；已并入 plugin-preflight-before-build 的 [preflight-without-config-repository](#preflight-without-config-repository)；已并入 commands 的 [config-check-value](#config-check-value) |
 | 配置、进程内实现与部署 | [auth-jwt-secret](#auth-jwt-secret)、[task-queues-default](#task-queues-default)、[config-format](#config-format)、[config-check](#config-check)、[config-check-required-sections](#config-check-required-sections)、[config-check-plugin-graph](#config-check-plugin-graph)、[config-check-identities](#config-check-identities)、[durable-identity](#durable-identity)、[plugin-backends](#plugin-backends)、[process-local](#process-local)、[auth-process-local](#auth-process-local)、[object-store-process-local](#object-store-process-local)、[trusted-proxy](#trusted-proxy)、[client-ip-source](#client-ip-source)、[forwarded-header-order](#forwarded-header-order)、[real-ip-inside-cidrs](#real-ip-inside-cidrs)、[second-factor-process-local](#second-factor-process-local)、[rate-limit-source-prefix](#rate-limit-source-prefix)、[logging](#logging)、[metrics](#metrics)、[notify-pending-gauge-cap](#notify-pending-gauge-cap)、[trace-field-names](#trace-field-names)、[log-error-fields](#log-error-fields)、[observability-names](#observability-names)、[observability-vocabulary](#observability-vocabulary)、[deploy](#deploy)、[k8s-http-ingress-label](#k8s-http-ingress-label)、[proxy-exempt-sources](#proxy-exempt-sources)、[full-backend-local-loopback](#full-backend-local-loopback)、[runtime-shutdown-grace](#runtime-shutdown-grace)、[uses-config](#uses-config)、[deploy-template](#deploy-template)、[deploy-template-security](#deploy-template-security)、[implicit-environment-overlay](#implicit-environment-overlay)、[declared-names-report](#declared-names-report)、[seaorm-from-connection-identity](#seaorm-from-connection-identity)、[seaorm-server-identity](#seaorm-server-identity)、[logging-layer](#logging-layer)、[app-namespace](#app-namespace)、[database-config-non-exhaustive](#database-config-non-exhaustive)、[compose-app-key](#compose-app-key)、[example-binary-names](#example-binary-names)、[benchmark-and-xtask-names](#benchmark-and-xtask-names)、[host-variable-names](#host-variable-names)、[bench-variable-names](#bench-variable-names)、[k8s-template-labels](#k8s-template-labels)、[connection-metric-names](#connection-metric-names)、[time-word-config-keys](#time-word-config-keys)、[credential-lifetime-names](#credential-lifetime-names)、[object-count-gauges](#object-count-gauges)、[count-gauge-endings](#count-gauge-endings)、[stat-count-fields](#stat-count-fields)、[snapshot-counter-fields](#snapshot-counter-fields)、[seaorm-keep-database-variable](#seaorm-keep-database-variable)、[test-child-variables](#test-child-variables)、[search-sync-operations-total](#search-sync-operations-total)、[shell-variable-names](#shell-variable-names)；已并入 deploy-template-security 的 [deploy-template-allow-without-security](#deploy-template-allow-without-security)；已并入 implicit-environment-overlay 的 [implicit-environment-release](#implicit-environment-release) |
 | HTTP、WebSocket 与监听 | [listeners](#listeners)、[http](#http)、[long-response-quota](#long-response-quota)、[http-body-budget](#http-body-budget)、[csp](#csp)、[html](#html)、[templates-rendered](#templates-rendered)、[valid-rejection](#valid-rejection)、[state-extractor](#state-extractor)、[http-route-conflict](#http-route-conflict)、[http-extractors](#http-extractors)、[multipart-extractor](#multipart-extractor)、[multipart-next-file](#multipart-next-file)、[idempotency-key-scope](#idempotency-key-scope)、[prelude-form](#prelude-form)、[router-layer](#router-layer)、[outbound-receive-redirect](#outbound-receive-redirect)、[outbound-public-targets](#outbound-public-targets)、[app-cookie-expiry](#app-cookie-expiry)、[channels-revalidation](#channels-revalidation)、[openapi-routes-one-path](#openapi-routes-one-path)、[openapi-route-docs](#openapi-route-docs)、[prelude-source-prefix](#prelude-source-prefix)、[h2-send-buffer-bytes](#h2-send-buffer-bytes)；已并入 csp 的 [csp-form-action](#csp-form-action)；已并入 idempotency-key-scope 的 [idempotency-key-anonymous-scope](#idempotency-key-anonymous-scope)；已并入 router-layer 的 [route-group-layer](#route-group-layer)、[method-route-layer-all-methods](#method-route-layer-all-methods) |
-| 上下文、错误与改名 | [database-errors](#database-errors)、[session-handle](#session-handle)、[context-calls](#context-calls)、[errors](#errors)、[app-err-failure-class](#app-err-failure-class)、[app-err-violations](#app-err-violations)、[business-failure-class](#business-failure-class)、[config-repository-config](#config-repository-config)、[non-exhaustive-plugin-errors](#non-exhaustive-plugin-errors)、[non-exhaustive-error-structs](#non-exhaustive-error-structs)、[renames](#renames)、[database-log-kinds](#database-log-kinds)、[after-side-effect-failure](#after-side-effect-failure)、[testing-submissions](#testing-submissions)、[testing-requests](#testing-requests)、[app-err-not-found](#app-err-not-found)、[same-names](#same-names)、[core-method-names](#core-method-names)、[error-code-names](#error-code-names)、[error-code-domains](#error-code-domains)、[task-resident-names](#task-resident-names)、[seaorm-redis-names](#seaorm-redis-names)、[session-names](#session-names)、[cache-generation-refresh-interval](#cache-generation-refresh-interval)、[object-store-names](#object-store-names)、[http-client-names](#http-client-names)、[search-notify-names](#search-notify-names)、[security-names](#security-names)、[metrics-snapshot-names](#metrics-snapshot-names)、[search-engine-names](#search-engine-names)、[predicate-names](#predicate-names)、[ctx-trait-names](#ctx-trait-names)、[lookup-get-names](#lookup-get-names)、[plugin-setter-names](#plugin-setter-names)、[bool-method-names](#bool-method-names)、[error-type-names](#error-type-names)、[event-fanout-trait](#event-fanout-trait)、[bool-predicate-check](#bool-predicate-check)、[error-code-domain-objects](#error-code-domain-objects)、[builder-and-error-names](#builder-and-error-names)、[time-limited-variants](#time-limited-variants)、[service-store-setters](#service-store-setters)、[select-by-name-of](#select-by-name-of)、[error-mapping-direction](#error-mapping-direction)、[borrowing-with-names](#borrowing-with-names)、[pure-predicate-names](#pure-predicate-names) |
+| 上下文、错误与改名 | [database-errors](#database-errors)、[session-handle](#session-handle)、[context-calls](#context-calls)、[errors](#errors)、[app-err-failure-class](#app-err-failure-class)、[app-err-violations](#app-err-violations)、[business-failure-class](#business-failure-class)、[config-repository-config](#config-repository-config)、[non-exhaustive-plugin-errors](#non-exhaustive-plugin-errors)、[non-exhaustive-error-structs](#non-exhaustive-error-structs)、[renames](#renames)、[database-log-kinds](#database-log-kinds)、[after-side-effect-failure](#after-side-effect-failure)、[testing-submissions](#testing-submissions)、[testing-requests](#testing-requests)、[app-err-not-found](#app-err-not-found)、[same-names](#same-names)、[core-method-names](#core-method-names)、[error-code-names](#error-code-names)、[error-code-domains](#error-code-domains)、[task-resident-names](#task-resident-names)、[seaorm-redis-names](#seaorm-redis-names)、[session-names](#session-names)、[cache-generation-refresh-interval](#cache-generation-refresh-interval)、[object-store-names](#object-store-names)、[http-client-names](#http-client-names)、[search-notify-names](#search-notify-names)、[security-names](#security-names)、[metrics-snapshot-names](#metrics-snapshot-names)、[search-engine-names](#search-engine-names)、[predicate-names](#predicate-names)、[ctx-trait-names](#ctx-trait-names)、[lookup-get-names](#lookup-get-names)、[plugin-setter-names](#plugin-setter-names)、[bool-method-names](#bool-method-names)、[error-type-names](#error-type-names)、[event-fanout-trait](#event-fanout-trait)、[bool-predicate-check](#bool-predicate-check)、[error-code-domain-objects](#error-code-domain-objects)、[builder-and-error-names](#builder-and-error-names)、[time-limited-variants](#time-limited-variants)、[service-store-setters](#service-store-setters)、[select-by-name-of](#select-by-name-of)、[error-mapping-direction](#error-mapping-direction)、[borrowing-with-names](#borrowing-with-names)、[pure-predicate-names](#pure-predicate-names)、[into-error-mappings](#into-error-mappings) |
 | 宏与 Plugin API | [task-impl-block](#task-impl-block)、[macros](#macros)、[plugin-api](#plugin-api)、[async-handlers](#async-handlers)、[duplicate-capability-composite](#duplicate-capability-composite)、[seaorm-tenant-defaults](#seaorm-tenant-defaults)、[seaorm-cursor-columns](#seaorm-cursor-columns)、[found-binding](#found-binding)、[seaorm-as-connection](#seaorm-as-connection)、[config-section-owners](#config-section-owners)、[command-owners](#command-owners) |
 | Task 与 Cron | [task-submit](#task-submit)、[task-output](#task-output)、[retry-idempotency](#retry-idempotency)、[payload-limits-default](#payload-limits-default)、[task-storage](#task-storage)、[task-input-errors](#task-input-errors)、[task-error-inherent-methods](#task-error-inherent-methods)、[task-forbidden-origin](#task-forbidden-origin)、[cron-time-zone](#cron-time-zone)、[cron-numeric-weekday](#cron-numeric-weekday)、[cron-named](#cron-named)、[cron-preflight](#cron-preflight)、[cron-reconcile](#cron-reconcile)、[cron-generation](#cron-generation)、[cron-list-index](#cron-list-index)、[cron-policy-store](#cron-policy-store)、[task-backlog-status](#task-backlog-status)、[task-name-fields](#task-name-fields)、[task-retry-call-failure](#task-retry-call-failure)、[task-limit-errors](#task-limit-errors)、[task-retry-child-error](#task-retry-child-error)、[dead-letter-failure](#dead-letter-failure)、[cron-reconcile-error](#cron-reconcile-error)、[task-transaction-unsupported](#task-transaction-unsupported)、[task-transaction-wrong-database](#task-transaction-wrong-database)、[task-storage-open](#task-storage-open)、[dead-letter-replay](#dead-letter-replay)、[task-id-text](#task-id-text)、[task-spec-name](#task-spec-name)、[cron-read-error-not-copy](#cron-read-error-not-copy)、[dead-purge-bounded](#dead-purge-bounded)、[task-storage-database-default](#task-storage-database-default)、[cron-misfire-latest](#cron-misfire-latest)、[cron-catalog](#cron-catalog)、[task-control-plane](#task-control-plane)、[task-observability](#task-observability)、[maintenance-error](#maintenance-error)、[task-followers](#task-followers)、[task-unique-limits](#task-unique-limits)、[task-storage-declarations](#task-storage-declarations)、[task-envelope-request-id](#task-envelope-request-id)、[task-envelope-foreign-format](#task-envelope-foreign-format)、[task-unique-method](#task-unique-method)、[task-exclusive-method](#task-exclusive-method)、[task-envelope-previous-format](#task-envelope-previous-format)、[task-submit-key-only](#task-submit-key-only)、[within-table-identity](#within-table-identity)、[task-settings-fields](#task-settings-fields)、[task-error-codes](#task-error-codes)、[task-postgres-index-key](#task-postgres-index-key)、[task-registration-names](#task-registration-names)、[dead-letter-shapes](#dead-letter-shapes)、[task-storage-name-column](#task-storage-name-column)；已并入 task-id-text 的 [lookup-schedule-str](#lookup-schedule-str)；已并入 task-transaction-wrong-database 的 [task-transaction-identity](#task-transaction-identity)、[task-admit-within](#task-admit-within)、[task-declared-name-fields](#task-declared-name-fields)；已并入 dead-letter-replay 的 [dead-letter-replay-interrupted](#dead-letter-replay-interrupted)；已并入 cron-catalog 的 [cron-list-undeclared](#cron-list-undeclared) |
 | Event | [events](#events)、[event-on-default](#event-on-default)、[emit-local-busy](#emit-local-busy)、[durable-handler-missing](#durable-handler-missing)、[event-fanout-names](#event-fanout-names)；已并入 events 的 [durable-emit](#durable-emit)、[durable-payload-limit](#durable-payload-limit)、[emit-durable-fanout](#emit-durable-fanout)、[emit-unified](#emit-unified)、[command-process-emit](#command-process-emit)；分别并入 events 与 broadcast-error 的 [event-publishing](#event-publishing) |
-| dispatch、push 与 broadcast | [dispatch-no-executor](#dispatch-no-executor)、[call-retry-run](#call-retry-run)、[push](#push)、[broadcast-error](#broadcast-error)、[connection-uid-guard](#connection-uid-guard)、[notify-recipient-entity](#notify-recipient-entity)；已并入 push 的 [push-offline](#push-offline) |
+| dispatch、push 与 broadcast | [dispatch-no-executor](#dispatch-no-executor)、[call-retry-run](#call-retry-run)、[push](#push)、[broadcast-error](#broadcast-error)、[connection-uid-guard](#connection-uid-guard)、[notify-recipient-entity](#notify-recipient-entity)、[notify-legacy-push](#notify-legacy-push)；已并入 push 的 [push-offline](#push-offline) |
 | Resident | [resident-ref](#resident-ref)、[resident-call-future](#resident-call-future)、[resident-not-registered](#resident-not-registered)、[resident-activate-class](#resident-activate-class)、[resident-error-inherent-methods](#resident-error-inherent-methods)、[resident-not-declared](#resident-not-declared)、[resident-deactivate-ctx](#resident-deactivate-ctx)、[resident-result-alias](#resident-result-alias)、[resident-interrupted](#resident-interrupted)、[resident-config-keys](#resident-config-keys)、[resident-snapshot-counter-fields](#resident-snapshot-counter-fields)、[resident-deactivate-panic-total](#resident-deactivate-panic-total) |
 | Presence | [topic-members-busy](#topic-members-busy)、[channel-rules](#channel-rules)、[presence-tracking](#presence-tracking)、[presence-diff](#presence-diff)、[presence-resync](#presence-resync) |
 | i18n | [i18n-shared-catalog](#i18n-shared-catalog)、[request-language](#request-language) |
 | Fabric | [fabric-wire](#fabric-wire)、[fabric-cluster-bind](#fabric-cluster-bind)、[fabric-standalone-key](#fabric-standalone-key)、[node-stat-kind](#node-stat-kind)、[fabric-config-names](#fabric-config-names) |
-| Security、认证与对象存储 | [security-auth](#security-auth)、[security-plugin](#security-plugin)、[auth-json-rejections](#auth-json-rejections)、[object-store-errors](#object-store-errors)、[cache-indeterminate-writes](#cache-indeterminate-writes)、[rate-quota-period](#rate-quota-period)、[session-backend-constructor](#session-backend-constructor)、[auth-builder-impl-trait](#auth-builder-impl-trait)、[authz-authorize-result](#authz-authorize-result)、[guard-access-async](#guard-access-async)、[require-identity-async](#require-identity-async)、[auth-store-async](#auth-store-async)、[session-backend-async](#session-backend-async)、[backend-explicit](#backend-explicit)、[session-database-one-way](#session-database-one-way)、[session-key-digest](#session-key-digest)、[auth-token-default-abilities](#auth-token-default-abilities)、[authz-path-methods](#authz-path-methods)、[session-cookie-app-key](#session-cookie-app-key)、[auth-remember-hash](#auth-remember-hash)、[webhook-schemes](#webhook-schemes)、[task-identity](#task-identity)、[totp-verify-last-step](#totp-verify-last-step)、[webhook-once](#webhook-once)、[webhook-scheme-registration](#webhook-scheme-registration)、[task-identity-payload-only](#task-identity-payload-only)、[second-factor-security-stamp](#second-factor-security-stamp)、[pending-login-verify](#pending-login-verify)、[object-store-list-download](#object-store-list-download)、[login-verify-and-upgrade](#login-verify-and-upgrade)、[recent-auth-confirm-password](#recent-auth-confirm-password)、[auth-accounts-handle](#auth-accounts-handle)、[auth-accounts-login-source](#auth-accounts-login-source)、[auth-accounts-app-err](#auth-accounts-app-err)、[object-store-read-buffer-builder](#object-store-read-buffer-builder)、[auth-accounts-identity](#auth-accounts-identity)、[account-by-id](#account-by-id)、[account-method-names](#account-method-names)、[account-error-codes](#account-error-codes)、[auth-login-page](#auth-login-page)、[login-page-intended](#login-page-intended)、[login-page-registration](#login-page-registration)、[crypto-purpose](#crypto-purpose)、[login-page-auto-intended](#login-page-auto-intended)、[crypto-ciphertext-limit](#crypto-ciphertext-limit)、[object-store-csp-sandbox](#object-store-csp-sandbox)；已并入 require-identity-async 的 [ws-identity-revalidation](#ws-identity-revalidation)、[identity-revalidation-initiator](#identity-revalidation-initiator)；已并入 session-database-one-way 的 [session-backend-database](#session-backend-database) |
+| Security、认证与对象存储 | [security-auth](#security-auth)、[security-plugin](#security-plugin)、[auth-json-rejections](#auth-json-rejections)、[object-store-errors](#object-store-errors)、[cache-indeterminate-writes](#cache-indeterminate-writes)、[rate-quota-period](#rate-quota-period)、[session-backend-constructor](#session-backend-constructor)、[auth-builder-impl-trait](#auth-builder-impl-trait)、[authz-authorize-result](#authz-authorize-result)、[guard-access-async](#guard-access-async)、[require-identity-async](#require-identity-async)、[auth-store-async](#auth-store-async)、[session-backend-async](#session-backend-async)、[backend-explicit](#backend-explicit)、[session-database-one-way](#session-database-one-way)、[session-key-digest](#session-key-digest)、[auth-token-default-abilities](#auth-token-default-abilities)、[authz-path-methods](#authz-path-methods)、[session-cookie-app-key](#session-cookie-app-key)、[auth-remember-hash](#auth-remember-hash)、[webhook-schemes](#webhook-schemes)、[task-identity](#task-identity)、[totp-verify-last-step](#totp-verify-last-step)、[webhook-once](#webhook-once)、[webhook-scheme-registration](#webhook-scheme-registration)、[task-identity-payload-only](#task-identity-payload-only)、[second-factor-security-stamp](#second-factor-security-stamp)、[pending-login-verify](#pending-login-verify)、[object-store-list-download](#object-store-list-download)、[login-verify-and-upgrade](#login-verify-and-upgrade)、[recent-auth-confirm-password](#recent-auth-confirm-password)、[auth-accounts-handle](#auth-accounts-handle)、[auth-accounts-login-source](#auth-accounts-login-source)、[auth-accounts-app-err](#auth-accounts-app-err)、[object-store-read-buffer-builder](#object-store-read-buffer-builder)、[auth-accounts-identity](#auth-accounts-identity)、[account-by-id](#account-by-id)、[account-method-names](#account-method-names)、[account-error-codes](#account-error-codes)、[auth-login-page](#auth-login-page)、[login-page-intended](#login-page-intended)、[login-page-registration](#login-page-registration)、[crypto-purpose](#crypto-purpose)、[login-page-auto-intended](#login-page-auto-intended)、[crypto-ciphertext-limit](#crypto-ciphertext-limit)、[object-store-csp-sandbox](#object-store-csp-sandbox)、[guard-name-constructors](#guard-name-constructors)、[json-login-step](#json-login-step)；已并入 require-identity-async 的 [ws-identity-revalidation](#ws-identity-revalidation)、[identity-revalidation-initiator](#identity-revalidation-initiator)；已并入 session-database-one-way 的 [session-backend-database](#session-backend-database) |
 | Livecell、SDUI 与 Fly | [fly-resource-async](#fly-resource-async)、[livecell](#livecell)、[sdui-fly](#sdui-fly)、[fly-i18n-config](#fly-i18n-config)、[fly-account-public-paths](#fly-account-public-paths)、[livecell-upload-token](#livecell-upload-token)、[livecell-upload-detected-type](#livecell-upload-detected-type)、[livecell-command-deadline](#livecell-command-deadline)、[fly-livecell-wiring](#fly-livecell-wiring)、[mount-error-non-exhaustive](#mount-error-non-exhaustive)、[notification-renderer-locale](#notification-renderer-locale)、[markdown-footnote-ids](#markdown-footnote-ids)、[panel-access-async](#panel-access-async)、[livecell-page-call](#livecell-page-call)、[fly-account-database](#fly-account-database)、[fly-database-plugin-type](#fly-database-plugin-type)、[async-app-traits](#async-app-traits)、[livecell-navigation-async](#livecell-navigation-async)、[fly-new-account-path](#fly-new-account-path)、[fly-terminal-prompt](#fly-terminal-prompt)、[livecell-forward-command-process](#livecell-forward-command-process)、[account-admin-async](#account-admin-async)、[fly-admin](#fly-admin)、[account-error-variants](#account-error-variants)、[fly-seaorm-entry](#fly-seaorm-entry)、[livecell-one-way](#livecell-one-way)、[fly-totp-app-key](#fly-totp-app-key)、[livecell-upload-token-app-key](#livecell-upload-token-app-key)、[account-admin-rekey-totp](#account-admin-rekey-totp)、[fly-account-usernames](#fly-account-usernames)、[fly-account-transaction-database](#fly-account-transaction-database)、[fly-admin-delete-within](#fly-admin-delete-within)、[sdui-module-names](#sdui-module-names)、[livecell-ctx-names](#livecell-ctx-names)、[livecell-config-names](#livecell-config-names)、[fly-admin-ref](#fly-admin-ref)、[sdui-size-and-default-color](#sdui-size-and-default-color)、[sdui-component-markup](#sdui-component-markup)、[fly-panel-tools-render-ctx](#fly-panel-tools-render-ctx)、[fly-admin-unsupported](#fly-admin-unsupported)、[sdui-active-attribute](#sdui-active-attribute)、[sdui-size-vocabulary](#sdui-size-vocabulary)、[sdui-fly-messages-inputs](#sdui-fly-messages-inputs)、[fly-panel-tools-profile](#fly-panel-tools-profile)、[fly-record-label-locale](#fly-record-label-locale)、[sdui-link-button](#sdui-link-button)、[fly-store-find-option](#fly-store-find-option)、[account-error-not-found](#account-error-not-found)、[fly-page-make](#fly-page-make)、[sdui-forbidden-names](#sdui-forbidden-names)、[livecell-log-target](#livecell-log-target)、[livecell-plugin-setters](#livecell-plugin-setters)、[viewer-profile-single-source](#viewer-profile-single-source)、[livecell-plugin-with-limits](#livecell-plugin-with-limits)、[table-filters-expanded](#table-filters-expanded)、[notification-level-danger](#notification-level-danger)、[sdui-size-closures](#sdui-size-closures)、[fly-account-signed-out](#fly-account-signed-out)、[livecell-runtime-notice-copy](#livecell-runtime-notice-copy)、[table-filters-open](#table-filters-open)、[livecell-runtime-installers](#livecell-runtime-installers)、[livecell-leave-names](#livecell-leave-names)、[livecell-notice-catalog](#livecell-notice-catalog)、[sdui-offline-notice](#sdui-offline-notice)、[fly-panel-account-menu](#fly-panel-account-menu)、[fly-account-challenge-expired](#fly-account-challenge-expired)、[livecell-builtin-copy-lookup](#livecell-builtin-copy-lookup)、[fly-account-challenge-invalid](#fly-account-challenge-invalid)、[fly-panel-account-links](#fly-panel-account-links)、[fly-account-landing](#fly-account-landing)、[fly-topbar-ctx](#fly-topbar-ctx)、[livecell-page-language](#livecell-page-language)、[livecell-language-carrier](#livecell-language-carrier)、[livecell-request-language](#livecell-request-language)、[sdui-count-messages](#sdui-count-messages)、[sdui-richtext-indent-icons](#sdui-richtext-indent-icons)、[livecell-recipient-notify](#livecell-recipient-notify)、[livecell-runtime-error-class](#livecell-runtime-error-class)、[sdui-pin-cell-label](#sdui-pin-cell-label)、[sdui-summarize-with](#sdui-summarize-with)、[fly-password-concurrency](#fly-password-concurrency)、[fly-two-factor-guard](#fly-two-factor-guard)、[sdui-overlay-size-attribute](#sdui-overlay-size-attribute)、[sdui-hover-tooltips](#sdui-hover-tooltips)、[livecell-handle-addressing](#livecell-handle-addressing)、[fly-dashboard-widget-data](#fly-dashboard-widget-data)、[sdui-date-column-datetime](#sdui-date-column-datetime)、[sdui-tooltip-only](#sdui-tooltip-only)、[sdui-arguments-closure](#sdui-arguments-closure)、[sdui-wrap-tooltip](#sdui-wrap-tooltip)、[livecell-runtime-addressing](#livecell-runtime-addressing)、[fly-json-login-entry](#fly-json-login-entry)、[fly-dashboard-updated-time](#fly-dashboard-updated-time)、[fly-panel-label-language](#fly-panel-label-language)；已并入 account-admin-async 的 [account-admin-set-password](#account-admin-set-password)、[account-admin-roster](#account-admin-roster)；已并入 fly-admin 的 [fly-member-role](#fly-member-role)、[fly-admin-outcomes](#fly-admin-outcomes)、[fly-admin-name-rules](#fly-admin-name-rules)、[fly-require-admin](#fly-require-admin)、[sdui-disabled-wording](#sdui-disabled-wording)；已并入 livecell-recipient-notify 的 [livecell-session-notify](#livecell-session-notify) |
 
 ## dependency-patches
@@ -2373,7 +2373,7 @@ rg -n '\.app\(\)\.(state|require_state|config)|AppCtx::from_extensions' -g '*.rs
 
 引入提交：`53f9a027`（2026-10-03）、`de53490d`（2026-10-05）、`62fc073e`（2026-10-08）、`cf8d57fc`（2026-10-08）、`f44105c8`（2026-10-08）、`c558e69b`（2026-10-08）、`71e617b4`（2026-10-09）、`7bda5753`（2026-10-09）、`cc558102`（2026-10-09）、`380afd75`（2026-10-09）、`2ccdc131`（2026-10-09）、`977d90d9`（2026-10-09）、`02bf09fa`（2026-10-09）、`fb846569`（2026-10-09）、`850f16f5`（2026-10-09）、`37f43dc6`（2026-10-09）、`afec546e`（2026-10-09）
 
-失败分类只剩一个入口 `CallFailure::class()`，每个重试消费方（`CallRetry`、Task 的 `RetryPolicy`、`#[on(E, durable)]` 投递与 Fly `resource_error_of`）都按 `FailureClass::can_retry(idempotent)` 判定：`NotExecuted` 总是可重试，`Indeterminate` 只在幂等时重试，`Settled` 不重试。
+失败分类只剩一个入口 `CallFailure::class()`，每个重试消费方（`CallRetry`、Task 的 `RetryPolicy`、`#[on(E, durable)]` 投递与 Fly `resource_error_of`，现名见 [into-error-mappings](#into-error-mappings)）都按 `FailureClass::can_retry(idempotent)` 判定：`NotExecuted` 总是可重试，`Indeterminate` 只在幂等时重试，`Settled` 不重试。
 
 | 删除 | 改用 |
 |---|---|
@@ -3340,7 +3340,7 @@ KXED__SERVER__HTTP__BIND=127.0.0.1:8080
 rg -n 'live_error_of|[.]call[(][|]' -g '*.rs'
 ```
 
-迁移：直接返回 `self.app.call(..).await` 的函数改成 `Ok(self.app.call(..).await?)`；非 Fly 页面把 `let app = self.app.require()?;` 加 `.map_err(live_error_of)?` 的写法改成 `self.app.call(|app| async move { .. }).await?`。
+迁移：直接返回 `self.app.call(..).await` 的函数改成 `Ok(self.app.call(..).await?)`；非 Fly 页面把 `let app = self.app.require()?;` 加 `.map_err(live_error_of)?` 的写法改成 `self.app.call(|app| async move { .. }).await?`；`live_error_of` 的现名见 [into-error-mappings](#into-error-mappings)。
 
 ## task-id-text
 
@@ -10600,7 +10600,7 @@ rg -n 'Recipient::user\(|Recipient::of\("(user|identity)"|disconnect_user\(|\.bi
 | N=1，或可以停机整批替换 | 停掉旧进程，启动新版本（自动迁移加宽列），执行 `notify recipient update --guard <name>` 直到 `more` 为 false |
 | N>1 逐台滚动 | 滚动期间旧进程继续写种类 `user` 的行，新进程读不到这些行与升级前的旧行，旧进程也读不到已改写的行；在线推送里新进程按 `<guard>:<subject>` 推，旧进程上的连接按裸 subject 登记，两边互相收不到。全部旧进程退出后执行 `notify recipient update`，此前滚动期间写下的行一并改写；要避免这个窗口就按上一行整批替换 |
 
-还没改写的 outbox 与重放的死信行照旧按裸 subject 推送，只送到旧进程按裸 subject 登记的连接；改写之后按 `<guard>:<subject>` 推送。逐台滚动下的混跑还没有 upgrade-mix 证据，见 [KNOWN-ISSUES 的 notify-uid-guard-rolling](KNOWN-ISSUES.md#notify-uid-guard-rolling)。
+还没改写的 outbox 与重放的死信行照旧按裸 subject 推送，只送到旧进程按裸 subject 登记的连接；改写之后按 `<guard>:<subject>` 推送。旧行后来改为不推送、记成死信，见 [notify-legacy-push](#notify-legacy-push)。逐台滚动下的混跑还没有 upgrade-mix 证据，见 [KNOWN-ISSUES 的 notify-uid-guard-rolling](KNOWN-ISSUES.md#notify-uid-guard-rolling)。
 
 改前：
 
@@ -11460,7 +11460,7 @@ Fly 账户的 JSON 两步登录原来要拼四到五步：`accounts.service().lo
 
 | 改动 | 迁移 |
 |---|---|
-| `login_error_of` 不再公开，映射并入 `FlyTwoFactor::login(ctx, username, password, tenant)`，状态码与 code 不变 | 密码一步改写 `accounts.login(ctx, username, password, Some(tenant)).await?`，按返回的 `FlyLoginStep` 分支：`Authenticated(principal)` 交给 `accounts.auth_sessions(ctx)?.issue_token`，`Challenge(challenge)` 交给客户端；principal 已带安全戳与租户，删掉自己拼 `AuthPrincipal` 的代码 |
+| `login_error_of` 不再公开，映射并入 `FlyTwoFactor::login(ctx, username, password, tenant)`，状态码与 code 不变 | 密码一步改写 `accounts.login(..)`，按返回的结论分支：`Authenticated(principal)` 交给签发，`Challenge(challenge)` 交给客户端；principal 已带安全戳与租户，删掉自己拼 `AuthPrincipal` 的代码。参数与结论类型的现行写法见 [json-login-step](#json-login-step) |
 | 新增 `FlyTwoFactor::verify(ctx, challenge, code)` | 第二步改写 `accounts.verify(ctx, challenge, code).await?` |
 | `FlyTwoFactor::new(service, guard)` 改收 `Arc<SeaOrmAccountService>` 与 `impl AsRef<str>` 的 guard，返回 `Result<Self, String>` | 自己构造 service 的应用先 `Arc::new(service)`，把同一个 `Arc` 交给 `FlyAccounts::new` 与 `FlyTwoFactor::new(..)?`，两个入口才共用一个名额池 |
 
@@ -11491,21 +11491,21 @@ let principal = accounts.two_factor_login(ctx)?.open(challenge)?.verify(&account
 
 ```rust
 let accounts = ctx.fly_two_factor()?;
-match accounts.login(ctx, username, password, Some(tenant)).await? {
-    FlyLoginStep::Authenticated(principal) => {
-        let issued = accounts.auth_sessions(ctx)?.issue_token(principal, LoginOptions::default()).await?;
+match accounts.login(username, password, Some(tenant)).await? {
+    LoginStep::Authenticated(principal) => {
+        let issued = accounts.auth_sessions().issue_token(principal, LoginOptions::default()).await?;
         Ok(serde_json::json!({ "token": issued.token.expose_secret() }))
     }
-    FlyLoginStep::Challenge(challenge) => Ok(serde_json::json!({ "two_factor": challenge })),
+    LoginStep::Challenge(challenge) => Ok(serde_json::json!({ "two_factor": challenge })),
 }
-let principal = accounts.verify(ctx, challenge, code).await?;
+let principal = accounts.verify(challenge, code).await?;
 ```
 
 ## error-mapping-direction
 
 引入提交：`0fc50ecf`（2026-10-19）
 
-错误映射函数都写 `x_error_of(err)`，`x` 是映射里 `AppErr` 之外的那一侧：进 `AppErr` 的写来源（`redis_error_of`、`runtime_error_of`），从 `AppErr` 出去的写目标（`live_error_of` 得到 `LiveError`，`resource_error_of` 得到 `ResourceError`）。`kxed-core` 的 `app_err_of(failure, otherwise)` 把 `CallFailure` 变成 `AppErr`，却写了 `AppErr` 这一侧，和规则相反。现在它改名 `call_failure_error_of`，签名、状态码与映射都不变；`code-shape` 拒绝两侧都不是 `AppErr` 的公开 `x_error_of` 与 `x_error_from` 后缀。
+错误映射函数都写 `x_error_of(err)`，`x` 是映射里 `AppErr` 之外的那一侧：进 `AppErr` 的写来源（`redis_error_of`、`runtime_error_of`），从 `AppErr` 出去的写目标（`live_error_of` 得到 `LiveError`，`resource_error_of` 得到 `ResourceError`）。`kxed-core` 的 `app_err_of(failure, otherwise)` 把 `CallFailure` 变成 `AppErr`，却写了 `AppErr` 这一侧，和规则相反。现在它改名 `call_failure_error_of`，签名、状态码与映射都不变；`code-shape` 拒绝两侧都不是 `AppErr` 的公开 `x_error_of` 与 `x_error_from` 后缀。从 `AppErr` 出去的两个映射后来改名，现行规则见 [into-error-mappings](#into-error-mappings)。
 
 | 改动 | 迁移 |
 |---|---|
@@ -11847,4 +11847,129 @@ rg -n '\.(encrypt|encrypt_string|encrypt_json|decrypt|decrypt_string|decrypt_jso
 
 ```bash
 rg -n 'KXED_(REDIS_URL|TASK_URL_FILE|RESOURCE_CONFIG_DIR|EXAMPLE_UPLOAD_KEY|RUNTIME_CONTEXT|SCHEMA_CONTEXT|BROWSER_BASE_URL)\b' -g '*.sh' -g '*.md' -g '*.mjs' -g '*.yaml'
+```
+
+## guard-name-constructors
+
+引入提交：Unreleased
+
+收 guard 名的入口原来有两种参数类型、两种校验结论：`auth_sessions_of` 这类入口收 `impl AsRef<str>`，`Uid::of` 与 `Recipient::user_of` 只收 `&GuardName`，同一个 Task 里前一行写 `"admin"`、下一行要写 `&GuardName::new("admin")?`；auth 的 `TwoFactorLogin::new` 与 `TotpSetup::new` 不校验名字、直接返回 `Self`，拼错的 guard 名让 challenge 签在不存在的 guard 用途下，Fly 的 `FlyAccounts::with_guard` 却校验并返回 `Result<Self, String>`。现在寻址值的构造器也收 `impl AsRef<str>`；构造绑定 guard 对象的入口都按 `GuardName` 规则校验，返回 `Result<_, GuardNameError>`，与 `AuthGuard::new` 一致；`GuardNameError` 实现了到 `PluginError`（配置错误）与 `AppErr`（500）的 `From`。规则见 [AUTH 的 guard](AUTH.md)。
+
+| 改动 | 迁移 |
+|---|---|
+| `Uid::of(guard, subject)` 与 `Recipient::user_of(guard, subject)` 的 guard 改收 `impl AsRef<str>` | 原写法照常编译；可以把 `&GuardName::new("admin")?` 改写 `"admin"`。名字不合规则时得到裸 uid，notify 与 Livecell 会话通知在使用处返回 400 |
+| `TwoFactorLogin::new` 与 `TotpSetup::new` 返回 `Result<_, GuardNameError>` | 调用处加 `?`；在返回 `PluginResult` 或 `Result<_, AppErr>` 的函数里直接 `?` |
+| `FlyAccounts::with_guard` 的错误类型由 `String` 改为 `GuardNameError` | 原来 `.map_err(PluginError::config)?` 或 `.map_err(\|e\| e.to_string())?` 的地方改写 `?` |
+
+```bash
+rg -n 'TwoFactorLogin::new|TotpSetup::new|with_guard\(|GuardName::new\(' -g '*.rs'
+```
+
+改前：
+
+```rust
+let login = TwoFactorLogin::new(ctx.signer()?, "admin", limiter);
+let to = Uid::of(&GuardName::new("admin").map_err(|error| error.to_string())?, &id);
+```
+
+改后：
+
+```rust
+let login = TwoFactorLogin::new(ctx.signer()?, "admin", limiter)?;
+let to = Uid::of("admin", &id);
+```
+
+## json-login-step
+
+引入提交：Unreleased
+
+两套账户表的 JSON 两步登录原来写法不同：auth `with_accounts()` 的 `ctx.accounts()?.login` 返回 `AccountLogin::Challenge(principal)`，应用还要自己经 `ctx.two_factor_login()?` 签 challenge，第二步写 `ctx.two_factor_login()?.open(challenge)?.verify(&ctx.accounts()?, code)`；Fly 的 `FlyTwoFactor` 两步就够，但每个方法另收 `ctx`，密码收 `&str`，结论叫 `FlyLoginStep`。自己构造 service 走 `FlyAccountPlugin::database` 的应用还要手工构造并发布 `FlyTwoFactor`，guard 写两次，框架不核对两处一致。现在两边同名同形：`login` 收 `SecretString` 密码、返回 auth 的 `LoginStep`（`Authenticated(AuthPrincipal)` 或 `Challenge(String)`），`verify(challenge, code)` 做第二步，`auth_sessions()` 签发；`ctx.fly_two_factor()?` 每次从 `FlyAccounts` 取那一份 service 与 guard，`seaorm` 与 `database` 两种接线都不必另外构造或发布。写法见 [auth README 的 SeaORM 账户表](../plugins/auth/README.md#seaorm-账户表) 与 [Fly 的账户与会话](FLY.md#账户与会话)。
+
+| 改动 | 迁移 |
+|---|---|
+| auth 的 `AccountLogin` 删除，`SeaOrmAccounts::login` 返回 `LoginStep`，启用了 TOTP 的账户直接得到签好的 challenge | 分支改写 `LoginStep::Authenticated(principal)` 与 `LoginStep::Challenge(challenge)`，删掉 `ctx.two_factor_login()?.challenge(&principal)?` |
+| 新增 `SeaOrmAccounts::verify(challenge, code)` 与 `SeaOrmAccounts::auth_sessions()` | 第二步改写 `ctx.accounts()?.verify(challenge, code).await?` |
+| `FlyLoginStep` 删除，`FlyTwoFactor::login(username, password, tenant)` 返回 `LoginStep`，`password` 改收 `SecretString`，不再收 `ctx` | 改写 `accounts.login(username, password, Some(tenant))`；请求体里的密码字段声明成 `SecretString` |
+| `FlyTwoFactor::verify(challenge, code)` 与 `FlyTwoFactor::auth_sessions()` 不再收 `ctx`，`auth_sessions()` 不返回 `Result`；`two_factor_login(ctx)` 不再公开 | 删掉 `ctx` 参数与 `auth_sessions` 后的 `?` |
+| `ctx.fly_two_factor()` 返回 `FlyTwoFactor` 本身而不是 `Arc`，`FlyTwoFactor::new` 删除，`service()` 返回 `Result`；账户 service 不是 `SeaOrmAccountService` 时 500 `fly_account_service_mismatch` | 删掉自己构造并 `provide` `FlyTwoFactor` 的代码，guard 只在 `FlyAccounts::with_guard` 写 |
+
+```bash
+rg -n 'AccountLogin|FlyLoginStep|FlyTwoFactor::new|fly_two_factor|two_factor_login\(\)\?\.(challenge|open)' -g '*.rs'
+```
+
+改前：
+
+```rust
+match ctx.accounts()?.login(username, password).await? {
+    AccountLogin::Authenticated(principal) => issue(ctx, principal).await,
+    AccountLogin::Challenge(principal) => Ok(json!({ "two_factor": ctx.two_factor_login()?.challenge(&principal)? })),
+}
+let principal = ctx.two_factor_login()?.open(challenge)?.verify(&ctx.accounts()?, code).await?;
+```
+
+改后：
+
+```rust
+let accounts = ctx.accounts()?;
+match accounts.login(username, password).await? {
+    LoginStep::Authenticated(principal) => issue(ctx, principal).await,
+    LoginStep::Challenge(challenge) => Ok(json!({ "two_factor": challenge })),
+}
+let principal = accounts.verify(challenge, code).await?;
+```
+
+## into-error-mappings
+
+引入提交：Unreleased
+
+同一个 crate 里 `live_error_of` 把 `AppErr` 转成 `LiveError`，`runtime_error_of` 却把 `RuntimeError` 转成 `AppErr`，两个名字形状相同、方向相反，读 `.map_err(f)` 要查签名才知道是转进还是转出。现在名字读得出方向：进 `AppErr` 的仍写 `<来源>_error_of(err)`（`runtime_error_of`、`redis_error_of`、`call_failure_error_of` 不变），出 `AppErr` 的自由函数写 `into_<目标>_error(err)`，参数、返回值与归类不变；`code-shape` 拒绝不返回 `AppErr` 的 `x_error_of` 与不收 `AppErr` 或返回 `AppErr` 的 `into_x_error`。规则见 [NAMING 第 3 节](NAMING.md#3-方法与函数)。
+
+| 改动 | 迁移 |
+|---|---|
+| `live_error_of(error)` 改名 `into_live_error(error)`，facade 路径 `kxed::plugins::livecell::into_live_error` | 改调用处与 `use` 的函数名 |
+| Fly 的 `resource_error_of(error)` 改名 `into_resource_error(error)`，facade 路径 `kxed::plugins::livecell::into_resource_error` | 改调用处与 `use` 的函数名 |
+
+```bash
+rg -n '\b(live|resource)_error_of\b' -g '*.rs'
+```
+
+改前：
+
+```rust
+let error = ResourceError::new(resource_error_of(error).kind(), "The export could not start.");
+app.submit(task).await.map_err(live_error_of)?;
+```
+
+改后：
+
+```rust
+let error = ResourceError::new(into_resource_error(error).kind(), "The export could not start.");
+app.submit(task).await.map_err(into_live_error)?;
+```
+
+## notify-legacy-push
+
+引入提交：Unreleased
+
+连接 uid 带 guard 之前写下的 outbox 行（种类 `user`、id 是裸 subject）原来照旧按裸 subject 推送。多 guard 应用里同一个 subject 在别的 guard 下也可能有在线连接，这条提示会推给那个人。现在 relay 不推这类行，把它原样记成死信，原因写明先跑 `notify recipient update --guard <name>`；改写同时覆盖这些死信，之后 `notify dead retry` 按 `<guard>:<subject>` 重新投递。站内信不受影响，仍按收件人隔离。命令见 [Notify README](../plugins/notify/README.md)。
+
+| 改动 | 迁移 |
+|---|---|
+| 种类 `user` 的 outbox 行不再推送，进死信，原因含 `notify recipient update` | 升级后执行 `notify recipient update --guard <name>` 直到 `more` 为 false，再执行 `notify dead retry` 重放这批死信；不想补推的直接 `notify dead purge` |
+
+```bash
+rg -n 'recipient update|dead retry' -g '*.sh' -g '*.yaml' -g '*.md'
+```
+
+改前：
+
+```text
+notify recipient update --guard user   # 旧行此前已按裸 subject 推送过
+```
+
+改后：
+
+```text
+notify recipient update --guard user
+notify dead retry
 ```

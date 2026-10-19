@@ -79,4 +79,5 @@ pub(super) const RENAMES: &[(&str, &str, &str)] = &[
     ("INTENDED_SESSION_KEY", "AuthSessions::take_intended", "login-page-registration"),
     ("remember_intended", "AuthGuard::with_account_routes", "login-page-auto-intended"),
     ("take_intended(&session, ", "take_intended(&session)", "login-page-auto-intended"),
+    ("FlyLoginStep", "LoginStep", "json-login-step"),
 ];

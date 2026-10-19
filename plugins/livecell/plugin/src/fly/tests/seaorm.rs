@@ -2,29 +2,24 @@
 //! start 用 `SeaOrmPlugin` 的连接自建账户 service 再交给 `with_panels`，回调失败时启动回滚；成员角色缺省就是账户 guard 的 `Grants`。
 
 use super::support::Browser;
-use crate::{
-    AppCtxLivecell, FlyAccountPlugin, FlyAccounts, FlyDatabaseAccountPlugin, FlyLoginStep,
-};
+use crate::{FlyAccountPlugin, FlyAccounts, FlyDatabaseAccountPlugin};
 use axum::http::StatusCode;
 use kxed_core::access::{GuardAccess, GuardAccessRegistry};
 use kxed_core::plugin::{Plugin, PluginId, ProcessLocalProbe};
 use kxed_core::testing::PluginHarness;
-use kxed_core::{ConfigLoader, ExposeSecret, GuardName, Identity};
+use kxed_core::{ConfigLoader, GuardName, Identity};
 use kxed_livecell::Viewer;
 use kxed_livecell_fly::account::NewAccount;
 use kxed_livecell_fly::seaorm::SeaOrmAccountService;
-use kxed_plugin_auth::{
-    AppCtxAuth, AuthError, LoginOptions, TotpSecret, TwoFactorAccounts, TOTP_STEP_SECONDS,
-};
 use kxed_plugin_seaorm::sea_orm_migration::{MigrationTrait, MigratorTrait};
 use kxed_plugin_seaorm::{MigrationLock, SeaOrmPlugin};
 use std::sync::{Arc, Mutex};
-use std::time::UNIX_EPOCH;
 
-const TOTP_KEY: &str = "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f";
-const PASSWORD: &str = "seaorm-entry-password";
+pub(super) const TOTP_KEY: &str =
+    "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f";
+pub(super) const PASSWORD: &str = "seaorm-entry-password";
 
-struct Migrator;
+pub(super) struct Migrator;
 
 impl MigratorTrait for Migrator {
     fn migrations() -> Vec<Box<dyn MigrationTrait>> {
@@ -32,11 +27,11 @@ impl MigratorTrait for Migrator {
     }
 }
 
-fn plugin() -> FlyDatabaseAccountPlugin {
+pub(super) fn plugin() -> FlyDatabaseAccountPlugin {
     FlyAccountPlugin::seaorm("/account", "/t/{tenant}/admin").unwrap()
 }
 
-fn database() -> PluginHarness {
+pub(super) fn database() -> PluginHarness {
     PluginHarness::new()
         .config_override("database.url", "sqlite::memory:")
         .plugin(SeaOrmPlugin::new().migrate::<Migrator>(MigrationLock::new("fly.tests")))
@@ -145,108 +140,6 @@ async fn start_builds_the_service_and_member_roles_become_grants() {
     assert!(granted.has_role("admin"));
     let elsewhere = accounts.grants(&identity("globex")).await.unwrap();
     assert!(!elsewhere.has_role("admin"));
-    running.shutdown().await.unwrap();
-}
-
-/// JSON 登录经 `FlyTwoFactor::login`：没启用 TOTP 的账户直接签发，启用了的拿到 challenge、经 `verify` 验码；
-/// 租户随 principal 进 token，签发时按成员资格核对，角色随之可用；账户停用后签过的 challenge 作废。
-#[tokio::test]
-async fn json_login_runs_from_the_password_step_through_both_branches() {
-    let handed: Arc<Mutex<Option<Arc<FlyAccounts>>>> = Arc::default();
-    let slot = handed.clone();
-    let plugin = plugin().with_panels(move |ready| {
-        *slot.lock().unwrap() = Some(ready.accounts());
-        Ok(())
-    });
-    let app_key = format!("{}AQ==", "AQEB".repeat(21));
-    let mut running = database()
-        .config_override("app.key", app_key.as_str())
-        .plugin(plugin)
-        .boot()
-        .await
-        .unwrap();
-    let accounts = handed.lock().unwrap().clone().expect("panels ran in start");
-    let admin = accounts.admin().unwrap();
-    admin.create_tenant("acme", "Acme").await.unwrap();
-    let mut ids = Vec::new();
-    for username in ["erin", "dave"] {
-        let account = NewAccount {
-            username,
-            display_name: username,
-            password: PASSWORD,
-        };
-        let id = admin.create_user(account).await.unwrap();
-        admin.add_member(id, "acme", "admin").await.unwrap();
-        ids.push(id);
-    }
-    let secret = TotpSecret::from_bytes(b"kxed-fly-json-second").unwrap();
-    admin.import_totp(ids[1], secret.as_bytes()).await.unwrap();
-
-    let app = running.app();
-    let factors = app.fly_two_factor().unwrap();
-    let guard = factors.guard().as_str();
-    assert_eq!(guard, app.default_guard().unwrap().as_str());
-    let sessions = factors.auth_sessions(app).unwrap();
-    assert!(Arc::ptr_eq(
-        &sessions,
-        &app.auth_sessions_of(guard).unwrap()
-    ));
-
-    let refused = factors
-        .login(app, "erin", "not-the-password", Some("acme"))
-        .await
-        .expect_err("a wrong password is refused");
-    assert_eq!(refused.status(), StatusCode::UNAUTHORIZED);
-    assert_eq!(refused.code(), Some("invalid_credentials"));
-
-    let step = factors.login(app, "erin", PASSWORD, Some("acme")).await;
-    let Ok(FlyLoginStep::Authenticated(erin)) = step else {
-        panic!("an account without TOTP signs in at the password step");
-    };
-    assert_eq!(erin.tenant.as_deref(), Some("acme"));
-    let outsider = sessions
-        .issue_token(erin.clone().with_tenant("globex"), LoginOptions::default())
-        .await
-        .err();
-    assert!(
-        matches!(outsider, Some(AuthError::Unauthorized)),
-        "{outsider:?}"
-    );
-    sessions
-        .issue_token(erin, LoginOptions::default())
-        .await
-        .unwrap();
-
-    let step = factors.login(app, "dave", PASSWORD, Some("acme")).await;
-    let Ok(FlyLoginStep::Challenge(challenge)) = step else {
-        panic!("an account with TOTP gets a challenge");
-    };
-    let named = app.two_factor_login_of(guard).unwrap();
-    assert!(named.open(&challenge).is_ok(), "signed under the guard");
-    let now = kxed_core::clock::now().duration_since(UNIX_EPOCH).unwrap();
-    let code = secret.code(now.as_secs() as i64 / TOTP_STEP_SECONDS);
-    let verified = factors.verify(app, &challenge, &code).await.unwrap();
-    assert_eq!(
-        factors.security_stamp(&verified.subject).await.unwrap(),
-        verified.security_stamp
-    );
-    let issued = sessions
-        .issue_token(verified, LoginOptions::default())
-        .await
-        .unwrap();
-    let identity = sessions
-        .authenticate_token(issued.token.expose_secret())
-        .await
-        .unwrap();
-    assert_eq!(identity.tenant(), Some("acme"));
-    let registry = running.require_state::<GuardAccessRegistry>().unwrap();
-    assert!(registry.grants(&identity).await.unwrap().has_role("admin"));
-    let replay = factors.verify(app, &challenge, &code).await.unwrap_err();
-    assert_eq!(replay.code(), Some("invalid_two_factor"));
-
-    admin.set_disabled(ids[1], true).await.unwrap();
-    let voided = factors.verify(app, &challenge, "000000").await.unwrap_err();
-    assert_eq!(voided.code(), Some("invalid_login_challenge"));
     running.shutdown().await.unwrap();
 }
 

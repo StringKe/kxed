@@ -10,10 +10,10 @@ pub mod auth {
         AuthGuards, AuthKind, AuthMetrics, AuthOutcome, AuthPlugin, AuthPolicy, AuthPrincipal,
         AuthSessionInfo, AuthSessionValidator, AuthSessions, AuthStore, GuardPathConfig,
         IdentityClaimConfig, IssuedToken, JwtAlgorithm, JwtConfig, JwtKeyConfig, JwtKeyMaterial,
-        LoginOptions, LoginPageRegistration, LoginPolicy, MemoryAuthStore, PasswordConfig,
-        PasswordVerifier, PasswordVerifyError, PendingLogin, RevokeScope, SharedAuthStore,
-        StatefulAuthConfig, StoredAuthSession, StoredTotp, TokenScope, TotpError, TotpSecret,
-        TwoFactorAccounts, TwoFactorLogin, UnavailableCause, LOGIN_CHALLENGE_LIFETIME,
+        LoginOptions, LoginPageRegistration, LoginPolicy, LoginStep, MemoryAuthStore,
+        PasswordConfig, PasswordVerifier, PasswordVerifyError, PendingLogin, RevokeScope,
+        SharedAuthStore, StatefulAuthConfig, StoredAuthSession, StoredTotp, TokenScope, TotpError,
+        TotpSecret, TwoFactorAccounts, TwoFactorLogin, UnavailableCause, LOGIN_CHALLENGE_LIFETIME,
         TOTP_STEP_SECONDS, TWO_FACTOR_QUOTA,
     };
     pub use kxed_plugin_auth::{
@@ -42,7 +42,7 @@ pub mod auth {
         )))
     )]
     pub use kxed_plugin_auth::{
-        sea_orm, user_recovery_codes, users, AccountLogin, SeaOrmAccounts, SqlAuthStore, TotpRekey,
+        sea_orm, user_recovery_codes, users, SeaOrmAccounts, SqlAuthStore, TotpRekey,
         ACCOUNT_LOGIN_QUOTA, LOGIN_QUOTA, MIN_PASSWORD_CHARS, SOURCE_QUOTA,
     };
 }
@@ -101,7 +101,7 @@ pub mod livecell {
     #[cfg_attr(docsrs, doc(cfg(feature = "livecell-sdui")))]
     pub use kxed_plugin_livecell::sdui;
     pub use kxed_plugin_livecell::{
-        elements, html, idle_metrics, live_error_of, mesh, negotiate, runtime_error_of,
+        elements, html, idle_metrics, into_live_error, mesh, negotiate, runtime_error_of,
         runtime_metrics, script, store, style, AddressError, AppCtxLivecell, AssetConfig,
         AssetDescriptor, AssetDescriptorSource, AssetDirError, AssetOverrideReport,
         AssetPublishReport, AssetSource, Assets, AuthorizeReason, Catalog, ClientKind,
@@ -126,14 +126,12 @@ pub mod livecell {
     #[cfg(feature = "livecell-fly")]
     #[cfg_attr(docsrs, doc(cfg(feature = "livecell-fly")))]
     pub use kxed_plugin_livecell::{
-        resource_error_of, FlyAccountConfig, FlyAccountPlugin, FlyAccounts, FlyAdmin,
+        into_resource_error, FlyAccountConfig, FlyAccountPlugin, FlyAccounts, FlyAdmin,
         FlyRecordAudit, USERNAME_TAKEN_CODE,
     };
     #[cfg(feature = "livecell-fly-seaorm")]
     #[cfg_attr(docsrs, doc(cfg(feature = "livecell-fly-seaorm")))]
-    pub use kxed_plugin_livecell::{
-        FlyDatabaseAccountPlugin, FlyLoginStep, FlyPanels, FlyTwoFactor,
-    };
+    pub use kxed_plugin_livecell::{FlyDatabaseAccountPlugin, FlyPanels, FlyTwoFactor};
     #[cfg(feature = "livecell-object-store")]
     #[cfg_attr(docsrs, doc(cfg(feature = "livecell-object-store")))]
     pub use kxed_plugin_livecell::{ObjectStoreUploadConfig, ObjectStoreUploads};

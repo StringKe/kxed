@@ -46,7 +46,7 @@ fn guard(name: &str) -> GuardName {
 
 /// 模拟两个 guard 各自登记的连接：`/user` 绑 `user:42`，`/staff` 绑 `staff:42`。
 async fn websocket(mut socket: Ws, name: &'static str) -> Result<(), AppErr> {
-    socket.bind(Uid::of(&guard(name), SUBJECT))?;
+    socket.bind(Uid::of(guard(name), SUBJECT))?;
     socket.send(Bound {})?;
     while socket.recv().await?.is_some() {}
     Ok(())
@@ -104,13 +104,13 @@ async fn a_sent_notification_lands_in_the_inbox_and_reaches_only_that_guards_soc
     let mut staff = bound(&running, "/staff").await;
 
     // 连接绑定的 uid 原样当作收件人；`Recipient::user_of` 与 `Uid::of` 同序，得到同一个收件人。
-    let to = Uid::of(&guard("user"), SUBJECT);
+    let to = Uid::of(guard("user"), SUBJECT);
     let sent = running
         .notify(&to, InvoicePaid { invoice: 7 })
         .await
         .expect("notify");
     assert_eq!(next_json(&mut user).await, pushed(&sent.id, 7));
-    let other = Recipient::user_of(&guard("staff"), SUBJECT);
+    let other = Recipient::user_of(guard("staff"), SUBJECT);
     let second = running
         .notify(&other, InvoicePaid { invoice: 8 })
         .await

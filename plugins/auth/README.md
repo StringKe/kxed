@@ -19,11 +19,11 @@ kxed 还没有发布到 crates.io，依赖写成 git 依赖，写法见[仓库 R
 | 接入与登录 | `AuthPlugin`、`AppCtxAuth`、`AuthSessions`、`AuthPrincipal`、`LoginOptions`、`RevokeScope`、`IssuedToken`、`AuthError` |
 | 密码 | `PasswordVerifier`、`PasswordCheck`、`PasswordVerifyError` |
 | 账户校验与存储 | `AuthSessionValidator`、`StoredAuthSession`、`AuthSessionInfo`、`TokenScope`、`AuthStore`、`SharedAuthStore`、`MemoryAuthStore`，SQL feature 下的 `SqlAuthStore` |
-| 账户表（SQL feature） | `SeaOrmAccounts`、`AccountLogin`、`TotpRekey`、`users`、`user_recovery_codes`、`MIN_PASSWORD_CHARS`、`LOGIN_QUOTA`、`ACCOUNT_LOGIN_QUOTA`、`SOURCE_QUOTA` |
+| 账户表（SQL feature） | `SeaOrmAccounts`、`TotpRekey`、`users`、`user_recovery_codes`、`MIN_PASSWORD_CHARS`、`LOGIN_QUOTA`、`ACCOUNT_LOGIN_QUOTA`、`SOURCE_QUOTA` |
 | 未登录跳转 | `AuthPlugin::with_login_page`、`AuthGuard::with_login_page`、plugin 在 `declare` 里发布的 `LoginPageRegistration`，账户路由 `with_account_routes`，登录后回原页由认证层在登录页 GET 上存下、`take_intended` 取回（`session` feature），地址拼接 `login_url` |
 | 确认密码 | `RecentAuth`、`require_recent_auth`、`RequireRecentAuth`、`RequireRecentAuthService`、`RECENT_AUTH_HEADER`、`RECENT_AUTH_SESSION_KEY`、`RECENT_AUTH_LIFETIME`、`PASSWORD_CONFIRMATION_QUOTA` |
 | TOTP 管理 | `TotpSetup`、`TotpAccounts`、`TotpEnrollment`、`TOTP_SETUP_LIFETIME`、`RECOVERY_CODE_COUNT` |
-| 两步登录 | `TwoFactorLogin`、`PendingLogin`、`TwoFactorAccounts`、`StoredTotp`、`TotpSecret`、`TotpError`、`recovery_codes`、`hash_recovery_code`、`matches_recovery_code`、`LOGIN_CHALLENGE_LIFETIME`、`TWO_FACTOR_QUOTA`、`TOTP_STEP_SECONDS` |
+| 两步登录 | `LoginStep`、`TwoFactorLogin`、`PendingLogin`、`TwoFactorAccounts`、`StoredTotp`、`TotpSecret`、`TotpError`、`recovery_codes`、`hash_recovery_code`、`matches_recovery_code`、`LOGIN_CHALLENGE_LIFETIME`、`TWO_FACTOR_QUOTA`、`TOTP_STEP_SECONDS` |
 | 配置与观测 | `AuthConfig`、`AuthGuardConfig`、`PasswordConfig`、`JwtConfig`、`AuthPolicy`、`AuthMetrics`、`AuthAudit` 等，完整清单见 [SPEC 模块表](../../docs/SPEC.md) |
 
 ## 接入业务认证
@@ -149,7 +149,7 @@ challenge 带上 `principal` 签发时的安全戳。`verify` 先用 `security_s
 
 计数用 `SecurityPlugin` 发布的 `RateLimiter`，与 HTTP 限流同一后端；没注册 `SecurityPlugin` 时用 `AuthPlugin` 在 start 发布到本 App 的进程内计数。这时缺省 guard 有认证存储的 `AuthPlugin` 报出进程内数据面 `rate_limit`：启动时已在集群里（配置了 `fabric.seeds`）而 `fabric.allow_process_local` 没有列出 `rate_limit` 时，`config check` 与 start 都失败，运行期才被加入集群只写 warn。多进程部署注册 `SecurityPlugin` 并设 `security.rate_limit.backend = "redis"`；只有不用账户表登录（`ctx.accounts()`）、两步登录、TOTP 启用（`TotpSetup`）与确认密码（`ctx.recent_auth()`）的应用才可以只列出 `rate_limit` 承认，否则 `SOURCE_QUOTA`、`LOGIN_QUOTA`、`ACCOUNT_LOGIN_QUOTA`、`TWO_FACTOR_QUOTA` 与 `PASSWORD_CONFIRMATION_QUOTA` 在 N 个进程上各算各的，同一来源与同一用户名每个窗口能猜 N 倍次数。
 
-两个入口都放在 `/login` 前缀下，另按来源的 `security.rate_limit.routes` 一并限速，口径见 [AUTH.md](../../docs/AUTH.md#应用责任)。账户在 Fly 的 `SeaOrmAccountService` 里时不必自己实现 `TwoFactorAccounts`：`FlyAccountPlugin::seaorm` 发布 `FlyTwoFactor`，密码一步写 `accounts.login(ctx, username, password, Some(tenant)).await?`，第二步写 `accounts.verify(ctx, challenge, code).await?`，签发用 `accounts.auth_sessions(ctx)?`，都按账户所属 guard 取，不另传 guard；两支的结论与租户的取法见 [Fly 的账户与会话](../../docs/FLY.md#账户与会话)。
+两个入口都放在 `/login` 前缀下，另按来源的 `security.rate_limit.routes` 一并限速，口径见 [AUTH.md](../../docs/AUTH.md#应用责任)。账户表在 `with_accounts()` 或 Fly 的 `SeaOrmAccountService` 里时不必自己实现 `TwoFactorAccounts`，两者的 JSON 登录同名同形：`ctx.accounts()?` 与 `ctx.fly_two_factor()?` 的 `login` 收 `SecretString` 密码、返回 `LoginStep`，第二步写 `accounts.verify(challenge, code).await?`，签发用 `accounts.auth_sessions()`，都按账户所属 guard 取，不另传 guard。只有 Fly 账户有租户，`FlyTwoFactor::login` 多收一个 `tenant`，取法见 [Fly 的账户与会话](../../docs/FLY.md#账户与会话)。
 
 账户属于非缺省 guard 时用同名的 `_of` 入口：`ctx.two_factor_login_of("admin")?` 的 challenge 用途与失败计数都按 `admin` 区分，缺省 guard 的 `ctx.two_factor_login()?` 打不开它签出的 challenge；第二步验过后用 `ctx.auth_sessions_of("admin")?` 签发。guard 未声明或没有认证记录存储时与 `auth_sessions_of` 同一个 500 `auth_store_not_registered`。
 
@@ -423,7 +423,7 @@ setup token 被改、过期或属于别的账户返回 422 `totp_invalid_setup`�
 
 ```rust
 use kxed_core::{AppCtx, AppErr, ExposeSecret, SecretString};
-use kxed_plugin_auth::{AccountLogin, AppCtxAuth, AuthPlugin, LoginOptions};
+use kxed_plugin_auth::{AppCtxAuth, AuthPlugin, LoginOptions, LoginStep};
 
 fn authentication() -> AuthPlugin {
     AuthPlugin::new().with_accounts()
@@ -438,19 +438,21 @@ async fn register(ctx: &AppCtx, username: &str, password: SecretString) -> Resul
 
 /// `POST /login`：启用了 TOTP 的账户只拿到 challenge。
 async fn login(ctx: &AppCtx, username: &str, password: SecretString) -> Result<serde_json::Value, AppErr> {
-    Ok(match ctx.accounts()?.login(username, password).await? {
-        AccountLogin::Authenticated(principal) => {
-            let issued = ctx.auth_sessions()?.issue_token(principal, LoginOptions::default()).await?;
+    let accounts = ctx.accounts()?;
+    Ok(match accounts.login(username, password).await? {
+        LoginStep::Authenticated(principal) => {
+            let issued = accounts.auth_sessions().issue_token(principal, LoginOptions::default()).await?;
             serde_json::json!({ "token": issued.token.expose_secret() })
         }
-        AccountLogin::Challenge(principal) => serde_json::json!({ "two_factor": ctx.two_factor_login()?.challenge(&principal)? }),
+        LoginStep::Challenge(challenge) => serde_json::json!({ "two_factor": challenge }),
     })
 }
 
-/// `POST /login/two-factor`：`SeaOrmAccounts` 就是 `TwoFactorAccounts`。
+/// `POST /login/two-factor`：challenge 与验证码或恢复码交回同一张账户表。
 async fn two_factor(ctx: &AppCtx, challenge: &str, code: &str) -> Result<String, AppErr> {
-    let principal = ctx.two_factor_login()?.open(challenge)?.verify(&ctx.accounts()?, code).await?;
-    let issued = ctx.auth_sessions()?.issue_token(principal, LoginOptions::default()).await?;
+    let accounts = ctx.accounts()?;
+    let principal = accounts.verify(challenge, code).await?;
+    let issued = accounts.auth_sessions().issue_token(principal, LoginOptions::default()).await?;
     Ok(issued.token.expose_secret().to_owned())
 }
 
@@ -480,7 +482,7 @@ async fn delete_me(ctx: &AppCtx) -> Result<(), AppErr> {
 
 用户名先做 Unicode NFKC 规整，再转小写、去掉首尾空白，按这个结果存储与比较：只差大小写或全角半角的名字（`Alice`、`Ａlice`）是同一个账户，只差重音的（`jose`、`josé`）是两个账户。MySQL 与 TiDB 上 `kxed_users` 建成 `utf8mb4_bin`，比较只看规整后的字节，结论在 PostgreSQL、MySQL、TiDB 与 SQLite 上相同；`migrate` 遇到排序规则不是 `utf8mb4_bin` 的旧账户表时执行 `ALTER TABLE kxed_users CONVERT TO CHARACTER SET utf8mb4 COLLATE utf8mb4_bin`，已存的用户名不改写；转换期间账户表的写入受阻，大表在低峰期先手工执行这条 ALTER。`register` 在规整后的用户名为空、超过 191 个字符、含控制字符、双向控制符或零宽等不显示的字符（Unicode `Default_Ignorable_Code_Point`，规则与 Fly 的账户名一致）时 422 `invalid_username`，已被占用 409 `username_taken`，密码短于 12 个字符（`MIN_PASSWORD_CHARS`，与 Fly 相同）422 `password_too_short`；成功时返回带安全戳的 principal。
 
-`login` 对用户名不存在、密码不符与账户已停用都返回 401 `invalid_credentials`，账户不存在时照样做一次同成本的 Argon2id 运算；存储哈希的参数过时时按 [登录时升级哈希](#登录时升级哈希) 以旧哈希为条件写回，登录期间改过的密码不被覆盖。
+`login` 对用户名不存在、密码不符与账户已停用都返回 401 `invalid_credentials`，账户不存在时照样做一次同成本的 Argon2id 运算；存储哈希的参数过时时按 [登录时升级哈希](#登录时升级哈希) 以旧哈希为条件写回，登录期间改过的密码不被覆盖。启用了 TOTP 的账户得到 `LoginStep::Challenge`，challenge 与 `ctx.two_factor_login()?` 签出的同一种，`verify(challenge, code)` 的错误与额度同上文的 `PendingLogin::verify`。
 
 `login` 在校验密码之前计额度，按 Fly 登录限流的（用户名, 来源）、来源、账户三维做法。来源是 `ctx.accounts()` 取句柄时请求的 `ClientIp`，按 `source_prefix` 规整（IPv4 取地址，IPv6 取 /64）；没有 HTTP 请求的上下文共用一个来源。查库之前先原子地占一次来源额度 `SOURCE_QUOTA`：同一来源 60 秒内没成功的尝试已满 20 次时直接 429 `rate_limited`，不再占用连接池，同一来源同时发出的一批失败尝试也只有 20 个走到查库；登录成功用 `RateLimiter::refund` 原子地退回自己占的这一次，与并发的失败尝试不互相覆盖，同一出口地址后面的多个真实用户不互相挤占。Fly 的来源额度是 300 秒 20 次，窗口不同。
 

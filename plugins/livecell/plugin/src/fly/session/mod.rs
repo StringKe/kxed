@@ -1,5 +1,5 @@
 use super::{FlyAccountConfig, FlyAdmin};
-use kxed_core::GuardName;
+use kxed_core::{GuardName, GuardNameError};
 use kxed_livecell::{Viewer, ViewerProfile, ViewerTenant};
 use kxed_livecell_fly::{
     account::{AccountError, AccountService, SharedAccountService},
@@ -92,9 +92,9 @@ impl FlyAccounts {
         self.service.get().ok_or(AccountError::Unavailable)
     }
 
-    /// 账户属于哪套用户体系；省略时为 `auth.default_guard`。
-    pub fn with_guard(mut self, guard: impl AsRef<str>) -> Result<Self, String> {
-        self.guard = Some(GuardName::new(guard.as_ref()).map_err(|error| error.to_string())?);
+    /// 账户属于哪套用户体系；省略时为 `auth.default_guard`。名字与 `AuthGuard::new` 同一规则，不合规则时返回 `GuardNameError`。
+    pub fn with_guard(mut self, guard: impl AsRef<str>) -> Result<Self, GuardNameError> {
+        self.guard = Some(GuardName::new(guard.as_ref())?);
         Ok(self)
     }
 

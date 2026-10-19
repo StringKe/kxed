@@ -158,6 +158,21 @@ impl Display for GuardNameError {
 
 impl std::error::Error for GuardNameError {}
 
+/// 收 guard 名的构造函数在 plugin 的 build 与 start 里直接 `?`，按配置错误报出。
+impl From<GuardNameError> for crate::plugin::PluginError {
+    fn from(error: GuardNameError) -> Self {
+        Self::config(error)
+    }
+}
+
+/// guard 名写在代码里，handler 里构造失败是接线错误。
+impl From<GuardNameError> for crate::AppErr {
+    #[track_caller]
+    fn from(error: GuardNameError) -> Self {
+        Self::internal(error.to_string())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

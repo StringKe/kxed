@@ -1,7 +1,7 @@
 //! 登录的附加合同：用户名按 NFKC 加小写规整、按（用户名, 来源）与账户两个维度计数、过时参数的哈希写回且不覆盖并发改密。
 
 use super::{account_id, accounts, password, refused, unique};
-use crate::{users, AccountLogin, AuthMetrics, SeaOrmAccounts, ACCOUNT_LOGIN_QUOTA, LOGIN_QUOTA};
+use crate::{users, AuthMetrics, LoginStep, SeaOrmAccounts, ACCOUNT_LOGIN_QUOTA, LOGIN_QUOTA};
 use argon2::{Algorithm, Argon2, Params, PasswordHasher as _, Version};
 use kxed_core::testing::RunningPluginHarness;
 use kxed_core::SecretString;
@@ -42,8 +42,7 @@ async fn normalized_names(accounts: &SeaOrmAccounts) {
         name.to_uppercase(),
         name.replacen("carol", "\u{ff43}arol", 1),
     ] {
-        let AccountLogin::Authenticated(signed) =
-            accounts.login(&variant, password()).await.unwrap()
+        let LoginStep::Authenticated(signed) = accounts.login(&variant, password()).await.unwrap()
         else {
             panic!("an account without TOTP signs in with the password alone");
         };
@@ -69,7 +68,7 @@ async fn normalized_names(accounts: &SeaOrmAccounts) {
     let first = accounts.register(&plain, password()).await.unwrap();
     let second = accounts.register(&accented, password()).await.unwrap();
     assert_ne!(first.subject, second.subject);
-    let AccountLogin::Authenticated(signed) = accounts.login(&accented, password()).await.unwrap()
+    let LoginStep::Authenticated(signed) = accounts.login(&accented, password()).await.unwrap()
     else {
         panic!("an account without TOTP signs in with the password alone");
     };

@@ -9,7 +9,7 @@ use kxed_core::crypto::MIN_APP_KEY_BYTES;
 use kxed_core::testing::PluginHarness;
 use kxed_core::{AppErr, ExposeSecret, SecretString};
 use kxed_plugin_auth::{
-    AccountLogin, AppCtxAuth, AuthError, AuthPlugin, AuthPrincipal, AuthSessions, LoginOptions,
+    AppCtxAuth, AuthError, AuthPlugin, AuthPrincipal, AuthSessions, LoginOptions, LoginStep,
 };
 use kxed_plugin_seaorm::SeaOrmPlugin;
 
@@ -114,7 +114,7 @@ pub(super) async fn scenario(fault: Fault) {
         }
     })
     .await;
-    let AccountLogin::Authenticated(principal) = accounts.login("kept", password()).await.unwrap()
+    let LoginStep::Authenticated(principal) = accounts.login("kept", password()).await.unwrap()
     else {
         panic!("an account without TOTP signs in with the password alone");
     };

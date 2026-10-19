@@ -10,6 +10,8 @@ mod failures;
 mod flows;
 mod guards;
 mod i18n;
+#[cfg(feature = "fly-seaorm")]
+mod json_login;
 mod landing;
 mod lifecycle;
 mod list_return;

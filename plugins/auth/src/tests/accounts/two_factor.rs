@@ -1,13 +1,11 @@
 //! 账户表作为 `TwoFactorAccounts` 与 `TotpAccounts`：TOTP 启用只成立一次、step 只用一次、恢复码只用一次，密文与账户 id 绑定。
 
-use super::{account_id, password, unique, KEY};
+use super::{account_id, password, unique};
 use crate::{
-    hash_recovery_code, recovery_codes, users, AccountLogin, AuthError, SeaOrmAccounts,
-    TotpAccounts, TotpSecret, TwoFactorAccounts, TwoFactorLogin,
+    hash_recovery_code, recovery_codes, users, AuthError, LoginStep, SeaOrmAccounts, TotpAccounts,
+    TotpSecret, TwoFactorAccounts,
 };
-use kxed_core::crypto::{AppKey, Signer, MIN_APP_KEY_BYTES};
-use kxed_core::{GuardName, SecretString};
-use kxed_plugin_security::RateLimiter;
+use kxed_core::SecretString;
 use sea_orm::sea_query::Expr;
 use sea_orm::{ColumnTrait, DatabaseConnection, EntityTrait, QueryFilter};
 
@@ -59,24 +57,15 @@ pub(super) async fn contract(
         !accounts.advance_totp(&subject, 101).await.unwrap(),
         "a step is used once"
     );
-    let AccountLogin::Challenge(pending) = accounts.login(alice, password.clone()).await.unwrap()
+    let LoginStep::Challenge(challenge) = accounts.login(alice, password.clone()).await.unwrap()
     else {
         panic!("an account with TOTP gets a challenge");
     };
 
-    let login = TwoFactorLogin::new(
-        Signer::new(AppKey::from_bytes(&[KEY; MIN_APP_KEY_BYTES]).unwrap()),
-        GuardName::new("user").unwrap(),
-        RateLimiter::process_local(),
-    );
-    let challenge = login.challenge(&pending).unwrap();
-    let principal = login
-        .open(&challenge)
-        .unwrap()
-        .verify(accounts, &codes[0])
-        .await
-        .unwrap();
+    let principal = accounts.verify(&challenge, &codes[0]).await.unwrap();
     assert_eq!(principal.subject, subject);
+    let replayed = accounts.verify(&challenge, &codes[0]).await.unwrap_err();
+    assert_eq!(replayed.code(), Some("invalid_two_factor"));
     let (again, other) = tokio::join!(
         accounts.consume_recovery_code(&subject, &codes[0]),
         accounts.consume_recovery_code(&subject, &codes[1]),
@@ -103,7 +92,7 @@ pub(super) async fn contract(
     assert!(!accounts.advance_totp(&subject, 200).await.unwrap());
     assert!(matches!(
         accounts.login(alice, password).await.unwrap(),
-        AccountLogin::Authenticated(_)
+        LoginStep::Authenticated(_)
     ));
 }
 

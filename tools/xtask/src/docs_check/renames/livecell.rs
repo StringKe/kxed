@@ -183,4 +183,6 @@ pub(super) const RENAMES: &[(&str, &str, &str)] = &[
     ("with_cell_tooltip", "PreparedColumn::wrap_cell_tooltip", "sdui-wrap-tooltip"),
     ("with_return_to", "ResourceRoutes::append_return_to", "borrowing-with-names"),
     ("Label::navigation_icon", "Label::icon", "fly-panel-label-language"),
+    ("live_error_of", "into_live_error", "into-error-mappings"),
+    ("resource_error_of", "into_resource_error", "into-error-mappings"),
 ];

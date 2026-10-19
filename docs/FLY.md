@@ -141,14 +141,14 @@ start 时在 `SeaOrmPlugin` 的库上建认证记录（`kxed_auth_subjects`、`k
 
 账户 guard 的角色就是当前租户的成员角色：`FlyAccounts` 实现 `GuardAccess`，入口缺省把它挂到账户 guard 上，`ctx.require_role("admin").await?` 判的是当前租户里的角色。没选租户或不是成员时没有角色，每次检查都重读成员表，移出租户或改角色在下一次检查时生效。业务 service 要按角色判定行级权限时调 `FlyAccounts::member_role(&viewer)`，返回 `Option<String>`。
 
-同一批账户也给 SPA 或移动端开 JSON 登录时，用 start 时发布、经 `ctx.fly_two_factor()?` 取得的 `FlyTwoFactor`。它与 `FlyAccounts` 共用同一份 `SeaOrmAccountService`，challenge、失败计数与签发都按账户所属的 guard（`FlyTwoFactor::guard()`）取，应用不另传 guard。由 doctest 编译的完整写法在 `FlyTwoFactor` 的 rustdoc（`plugins/livecell/plugin/src/fly/two_factor.rs`），步骤如下：
+同一批账户也给 SPA 或移动端开 JSON 登录时，handler 写 `let accounts = ctx.fly_two_factor()?;` 取 `FlyTwoFactor`。`seaorm` 与 `database` 两种接线都不必另外构造或发布它：它每次从 `FlyAccounts` 取那一份 `SeaOrmAccountService`，challenge、失败计数与签发都按 `FlyAccounts::with_guard` 写的 guard（省略时为 `auth.default_guard`，`FlyTwoFactor::guard()` 读出）取。账户 service 不是 `SeaOrmAccountService` 时取句柄就是 500 `fly_account_service_mismatch`。方法与 auth `ctx.accounts()?` 同名同形，由 doctest 编译的完整写法在 `FlyTwoFactor` 的 rustdoc（`plugins/livecell/plugin/src/fly/two_factor.rs`），步骤如下：
 
-- 密码一步写 `accounts.login(ctx, username, password, Some(tenant)).await?`：来源取 `ctx.client_ip()`，与网页登录共用库内限流，失败已是 `AppErr`（状态码见 [AccountError 的出口](#accounterror-的出口)）。返回 `FlyLoginStep`：`Authenticated(principal)` 是没启用 TOTP 的账户，用 `accounts.auth_sessions(ctx)?.issue_token(principal, options)` 签发；`Challenge(challenge)` 是启用了 TOTP 的账户，把 challenge 交给客户端，不签发。
+- 密码一步写 `accounts.login(username, password, Some(tenant)).await?`，`password` 是 `SecretString`：来源取 `ctx.client_ip()`，与网页登录共用库内限流，失败已是 `AppErr`（状态码见 [AccountError 的出口](#accounterror-的出口)）。返回 auth 的 `LoginStep`：`Authenticated(principal)` 是没启用 TOTP 的账户，用 `accounts.auth_sessions().issue_token(principal, options)` 签发；`Challenge(challenge)` 是启用了 TOTP 的账户，把 challenge 交给客户端，不签发。
 - 两支的 principal 都带账户当前的安全戳，改密码、停用都会撤销签出的 token。
 - 角色按当前租户判定，JSON 客户端在登录请求里带上要进入的租户，`login` 把它写进 principal：challenge 签名时带着它，第二步验过后原样带回。签发时账户 validator 核对成员资格，不是该租户成员时 `issue_token` 返回 401；传 `None` 签出的 token 没有角色，`require_role` 返回 403。
-- 第二步写 `accounts.verify(ctx, challenge, code).await?`，读写网页登录用的安全戳、TOTP 密钥、step 与恢复码，验过才交出要签发的 principal，停用账户的 challenge 随之作废。
+- 第二步写 `accounts.verify(challenge, code).await?`，读写网页登录用的安全戳、TOTP 密钥、step 与恢复码，验过才交出要签发的 principal，停用账户的 challenge 随之作废。
 
-JSON 入口的失败按 `TWO_FACTOR_QUOTA` 计数，与网页挑战码的库内计数分开，同一账户两个入口都开放时每个窗口合计最多 10 次。自己构造 service 的应用把同一个 `Arc<SeaOrmAccountService>` 交给 `FlyAccounts::new` 与 `FlyTwoFactor::new(service, guard)?` 再发布，两个入口共用一个密码运算名额池；`guard` 与 `FlyAccounts::with_guard` 写的一致。
+JSON 入口的失败按 `TWO_FACTOR_QUOTA` 计数，与网页挑战码的库内计数分开，同一账户两个入口都开放时每个窗口合计最多 10 次。两个入口读写同一份 service，密码运算只有一个名额池。
 
 `FlyDatabaseAccountPlugin` 另有两个 builder，对应 `AuthPlugin` 的同名 builder；`FlyAccountPlugin::new` 返回的类型没有它们，写在它上面编译失败：
 
@@ -235,7 +235,7 @@ service 必须承担以下持久化与并发合同：
 
 ### AccountError 的出口
 
-同一个 `AccountError` 经四个出口呈现：宿主账户页按下表的状态码出结论页或表单提示；`FlyAdmin` 与 `fly` 命令转成 `AppErr`，命令的退出码由状态码决定（503 退出 69，其余退出 1），需要区分原因时读 `--json` 的 code；Resource service 里 `?` 账户调用时经 `From<AccountError> for ResourceError` 转成表中的种类，`NotFound` 与 `NotMember` 带账户自己的文案，其余取 Fly 内置的通用文案；`FlyTwoFactor::login` 给 JSON 登录接口的映射里，`InvalidCredentials` 是 401 code `invalid_credentials`（与 auth `with_accounts()` 的登录同一个 code），`RateLimited` 是 429 code `rate_limited` 带 `Retry-After: 30`，`Unavailable` 是 503 带 `Retry-After: 1`，其余变体与 `FlyAdmin` 一列相同。`SignedOut`、`ChallengeInvalid` 与 `CsrfRejected` 只由宿主账户页产生，service 实现不返回它们，其他出口的值只为表完整。
+同一个 `AccountError` 经四个出口呈现：宿主账户页按下表的状态码出结论页或表单提示；`FlyAdmin` 与 `fly` 命令转成 `AppErr`，命令的退出码由状态码决定（503 退出 69，其余退出 1），需要区分原因时读 `--json` 的 code；Resource service 里 `?` 账户调用时经 `From<AccountError> for ResourceError` 转成表中的种类，`NotFound` 与 `NotMember` 带账户自己的文案，其余取 Fly 内置的通用文案；`FlyTwoFactor::login` 给 JSON 登录接口的映射里，`InvalidCredentials` 是 401 code `invalid_credentials`（与 auth `with_accounts()` 的登录同一个 code），`Unavailable` 的文案不带迁移提示，其余变体与 `FlyAdmin` 一列相同。auth 账户表的 503 是 `auth_unavailable`，Fly 的账户 service 可以由应用替换，不可用的原因不止认证存储，所以是 `fly_account_unavailable`。`SignedOut`、`ChallengeInvalid` 与 `CsrfRejected` 只由宿主账户页产生，service 实现不返回它们，其他出口的值只为表完整。
 
 | 变体 | 账户页 | `FlyAdmin` 与 `fly` 命令 | Resource 页 |
 | --- | --- | --- | --- |
@@ -251,8 +251,8 @@ service 必须承担以下持久化与并发合同：
 | `Referenced` | 409 | 409，code `account_referenced` | `Conflict` |
 | `PasswordRejected` | 422 | 422，code `password_too_short`，文案写出所用 service 的最短长度 | `Invalid` |
 | `InvalidName` | 422 | 422，code `fly_invalid_name` | `Invalid` |
-| `RateLimited` | 429，带 `Retry-After: 30` | 429 | `Failed` |
-| `Unavailable` | 503，带 `Retry-After: 1` | 503，命令退出 69 | `Failed` |
+| `RateLimited` | 429，带 `Retry-After: 30` | 429，code `rate_limited`，带 `Retry-After: 30` | `Failed` |
+| `Unavailable` | 503，带 `Retry-After: 1` | 503，code `fly_account_unavailable`，带 `Retry-After: 1`，命令退出 69 | `Failed` |
 | `WrongDatabase` | 500 | 500，code `account_transaction_database_mismatch` | `Failed` |
 
 ### 参考实现 SeaOrmAccountService
@@ -477,7 +477,7 @@ fn actions() -> Vec<ResourceAction> {
 
 service 仍须显式接受字段，在写入时检查租户、归属和业务条件。批量 service 负责事务与部分失败策略，Fly 不把多个写入自动包装成事务。业务副作用由 service 幂等约束，不能依赖页面事件的去重窗口。重挂只重建授权和恢复输入，不自动执行动作。完整自定义 service 示例见 [便签动作](../examples/livecell-foundation/src/notes/actions.rs)，SeaORM consumer 见 [SeaORM 动作 consumer](../tests/repo/fixtures/fly-seaorm-consumer/src/actions.rs)。
 
-动作要提交 Task、发布 Event、调用 Resident 或 push 时，service 在构造期持有 `LivecellPlugin::app_ctx()` 返回的 `LivecellAppCtx`，`run_action` 里写 `self.app.call(|app| async move { app.submit(..).await }).await?`，`?` 把失败按 `resource_error_of` 转成 `ResourceError`，日志只记错误码与失败分类，不写原文；句柄的可用时机与失败分类见 [Livecell 页面动作调用 kxed 能力](LIVECELL.md#页面动作调用-kxed-能力)。`From<LiveError> for ResourceError` 把 `LiveError` 的公开类别（无权、找不到、输入非法、冲突、结果未确认）连同组件文案转成对应的 `ResourceErrorKind`，其余类别转成内置的「操作失败」，原因只进日志。账户 service 的 `AccountError` 同样有到 `ResourceError` 的转换，逐个变体见 [AccountError 的出口](#accounterror-的出口)：账户不存在（`NotFound`）与不是成员（`NotMember`）带着账户自己的文案转成 `NotFound`，页面因此把「找不到」与「无权」分开呈现。耗时工作提交成 Task 后立即返回，结果经列表重新取数或通知呈现，可运行示例见 [便签导出](../examples/livecell-foundation/src/notes/export.rs)。
+动作要提交 Task、发布 Event、调用 Resident 或 push 时，service 在构造期持有 `LivecellPlugin::app_ctx()` 返回的 `LivecellAppCtx`，`run_action` 里写 `self.app.call(|app| async move { app.submit(..).await }).await?`，`?` 把失败按 `into_resource_error` 转成 `ResourceError`，日志只记错误码与失败分类，不写原文；句柄的可用时机与失败分类见 [Livecell 页面动作调用 kxed 能力](LIVECELL.md#页面动作调用-kxed-能力)。`From<LiveError> for ResourceError` 把 `LiveError` 的公开类别（无权、找不到、输入非法、冲突、结果未确认）连同组件文案转成对应的 `ResourceErrorKind`，其余类别转成内置的「操作失败」，原因只进日志。账户 service 的 `AccountError` 同样有到 `ResourceError` 的转换，逐个变体见 [AccountError 的出口](#accounterror-的出口)：账户不存在（`NotFound`）与不是成员（`NotMember`）带着账户自己的文案转成 `NotFound`，页面因此把「找不到」与「无权」分开呈现。耗时工作提交成 Task 后立即返回，结果经列表重新取数或通知呈现，可运行示例见 [便签导出](../examples/livecell-foundation/src/notes/export.rs)。
 
 ## 关联 CRUD 页面
 
