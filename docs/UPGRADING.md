@@ -12578,7 +12578,7 @@ let found = admin.list_users_by_prefix("al", None, 64).await?;
 
 ## cache-try-lock
 
-引入提交：Unreleased
+引入提交：`a9a5bc11`（2026-10-20）
 
 `Cache::acquire(key, owner, ttl)` 只能占住、没有释放：命令几秒跑完后，同一个 `ttl` 内的下一次运行仍得到 503 already running；返回的 `bool` 被丢掉时编译不报错，互斥静默失效。现在 `Cache::try_lock(key, ttl)` 返回 `Option<CacheLock>`，持有者令牌由框架随机生成，`CacheLock::release()` 只删仍是自己的锁，做完立即可以再取，`ttl` 只在进程崩溃时兜底，见 [cache 的 Cache 句柄](../plugins/cache/README.md#cache-句柄)。
 
@@ -12613,7 +12613,7 @@ reconciled?;
 
 ## fly-users-page
 
-引入提交：Unreleased
+引入提交：`c257bae2`（2026-10-20）
 
 内置用户管理页同时叫 account、user 与「用户管理」，类型是 `AccountsResource`、地址是 `/accounts`、导航写 Users；现在代码、类型、文案 key 与地址都用 user，「账户页」只指个人账户页。手工构造的页面原来缺省不撤销被删账户的会话，运维角色写成与租户角色同名或空清单也能启动；现在撤销是构造参数，`Operators` 在构造时核对。管理面原来有不保住最后一个管理员的 `set_role` 与 `remove_member`，自写页面与命令能把租户清空管理员；现在改角色与移出只有 `change_member` 一种写法。开通租户原来分两步写入，第二步失败留下没有管理员的租户、重试被「已存在」挡住；现在一个事务。用户名前缀搜索原来按 id 排序，宽前缀每页都要排序全部匹配行；现在按用户名排序翻页。空态与无匹配句子不再代入导航用的复数标签，`ResourceContract` 没实现的写操作不再显示成无权。
 
@@ -12654,7 +12654,7 @@ admin.change_member(user, "acme", MemberChange::Remove, &managers).await?;
 
 ## sdui-tag-list
 
-引入提交：Unreleased
+引入提交：`d39bdfd6`（2026-10-20）
 
 Cascader 与 TreeSelect 已选项的容器叫 `kxed-picker-chips`，触发器上的 runtime 属性叫 `data-livecell-chip-remove`，与另一个字段组件 Chip、ChipGroup（`.kxed-chip-*`）同名，`picker` 也不是组件名。容器里装的是 `.kxed-tag` 与 `.kxed-tag-close`，现在容器与属性都归到 Tag 一族，属性登记在 [LIVECELL 委托属性](LIVECELL.md#alpine-csp-子集)。
 
@@ -12686,7 +12686,7 @@ rg -n 'kxed-picker-chips|livecell-chip-remove|-chips\b|(cascader|tree-select)-ch
 
 ## sdui-locked-collections
 
-引入提交：Unreleased
+引入提交：`d39bdfd6`（2026-10-20）
 
 `Repeater`、`KeyValue`、`Builder`、`FileUpload` 写了 `disabled_if` 或 `readonly()` 之后仍渲染新增、删除与排序按钮，条目里的子字段也能输入，而提交面排除了整个容器，保存时改动被静默丢弃；`TagsInput` 禁用后仍有移除键。现在这五个字段禁用或只读时不出集合按钮，Repeater 与 Builder 条目里的子字段按 disabled 渲染，规则见 [SDUI 校验与提交面](SDUI.md#校验与提交面)；runtime 另按渲染登记丢弃落在这些字段下的写入，见 [LIVECELL 7.1](LIVECELL.md#71-field-store-与集合引用)。
 
