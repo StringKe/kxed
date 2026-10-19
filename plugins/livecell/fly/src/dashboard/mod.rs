@@ -47,7 +47,7 @@ pub trait DashboardContract: Send + Sync + 'static {
     }
 
     /// 一轮取数从开始算起的期限，到期时在途与还没开始的卡片显示加载超时；缺省 `WIDGET_ROUND_TIMEOUT`。
-    /// 调小 `LivecellLimits::command_timeout` 的应用要同步调小它，留出 Panel 导航裁决与渲染的时间。
+    /// `Panel::dashboard` 取它与 `LivecellLimits::command_timeout` 的一半中较小的一个，导航裁决与渲染总有余量。
     fn round_timeout() -> Duration {
         WIDGET_ROUND_TIMEOUT
     }

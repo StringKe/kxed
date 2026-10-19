@@ -20,10 +20,12 @@ use kxed_livecell_sdui::{
     RenderCtx, Viewer,
 };
 use std::sync::Arc;
+use std::time::Duration;
 
-type Factory = Arc<dyn Fn(&MountCtx<'_>) -> LiveResult<ComponentBox> + Send + Sync>;
+type Factory = Arc<dyn Fn(&MountCtx<'_>, &Deadlines) -> LiveResult<ComponentBox> + Send + Sync>;
+/// 第二个参数是本 Panel 导航裁决的生效期限。
 type Visibility = Arc<
-    dyn Fn(Viewer) -> kxed_livecell_sdui::ComponentFuture<'static, Result<bool, String>>
+    dyn Fn(Viewer, Duration) -> kxed_livecell_sdui::ComponentFuture<'static, Result<bool, String>>
         + Send
         + Sync,
 >;
@@ -40,6 +42,22 @@ struct Entry {
     crumb: Option<Crumb>,
 }
 
+/// register 时按 runtime 的 `command_timeout` 收紧后的期限：导航裁决每段，以及仪表盘一轮取数的上限。
+#[derive(Clone, Copy)]
+struct Deadlines {
+    navigation: Duration,
+    round: Duration,
+}
+
+impl Deadlines {
+    fn within(command_timeout: Duration, navigation: Duration) -> Self {
+        Self {
+            navigation: access::navigation_budget(command_timeout, navigation),
+            round: access::round_budget(command_timeout),
+        }
+    }
+}
+
 struct Shared {
     id: String,
     brand: Brand,
@@ -49,11 +67,13 @@ struct Shared {
     account_menu: bool,
     account_links: Option<AccountLinks>,
     entries: Vec<Entry>,
+    deadlines: Deadlines,
 }
 
 /// Panel 统一注册和保护页面，Resource 仍负责记录级与操作级权限。
 pub struct Panel {
     base: String,
+    navigation_timeout: Duration,
     shared: Shared,
 }
 
@@ -66,6 +86,7 @@ impl Panel {
         let id = id.into();
         Self {
             base: crate::ResourceRoutes::new(base).index(),
+            navigation_timeout: NAVIGATION_DECISION_TIMEOUT,
             shared: Shared {
                 brand: Brand::make(id.clone()),
                 id,
@@ -75,6 +96,10 @@ impl Panel {
                 topbar_items: Vec::new(),
                 account_menu: true,
                 entries: Vec::new(),
+                deadlines: Deadlines {
+                    navigation: NAVIGATION_DECISION_TIMEOUT,
+                    round: crate::WIDGET_ROUND_TIMEOUT,
+                },
             },
         }
     }
@@ -109,6 +134,13 @@ impl Panel {
         self
     }
 
+    /// 导航裁决每段的期限，缺省 [`NAVIGATION_DECISION_TIMEOUT`]。register 时取它与 runtime `command_timeout` 的 15% 中较小的一个，
+    /// 两段加上仪表盘一轮取数因此总在命令期限之内。
+    pub fn navigation_timeout(mut self, timeout: Duration) -> Self {
+        self.navigation_timeout = timeout;
+        self
+    }
+
     /// 路径中的租户必须等于已认证 Viewer 的租户，切换身份由账户服务完成。
     pub fn tenant_parameter(mut self, name: impl Into<String>) -> Self {
         self.shared.tenant_parameter = Some(name.into());
@@ -125,7 +157,7 @@ impl Panel {
         self.shared.entries.push(Entry {
             path: routes::join(&self.base, path.as_ref()),
             label: Some(label.into_label()),
-            factory: Arc::new(move |_| Ok(ComponentBox::new(factory()))),
+            factory: Arc::new(move |_, _| Ok(ComponentBox::new(factory()))),
             visible: None,
             crumb: None,
         });
@@ -141,7 +173,7 @@ impl Panel {
         self.shared.entries.push(Entry {
             path: routes::join(&self.base, path.as_ref()),
             label: None,
-            factory: Arc::new(move |_| Ok(ComponentBox::new(factory()))),
+            factory: Arc::new(move |_, _| Ok(ComponentBox::new(factory()))),
             visible: None,
             crumb: None,
         });
@@ -149,8 +181,10 @@ impl Panel {
     }
 
     /// 注册失败必须终止宿主启动，不能继续使用部分注册的路由。
-    pub fn register(self, runtime: &LivecellRuntime) -> Result<(), MountError> {
+    pub fn register(mut self, runtime: &LivecellRuntime) -> Result<(), MountError> {
         self.validate()?;
+        self.shared.deadlines =
+            Deadlines::within(runtime.config().command_timeout, self.navigation_timeout);
         let shared = Arc::new(self.shared);
         for entry in &shared.entries {
             let factory = entry.factory.clone();

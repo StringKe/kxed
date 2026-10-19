@@ -1,10 +1,11 @@
-use super::access::{record_decision_timeout, NAVIGATION_DECISION_TIMEOUT};
+use super::access::record_decision_timeout;
 use super::{routes, Entry, Panel, Visibility};
 use crate::{
     CreatePage, EditPage, ListPage, ResourceContract, ResourceOperation, ResourceRoutes, ViewPage,
 };
 use kxed_livecell_sdui::{Closure, ComponentBox, LiveError, MountCtx};
 use std::sync::Arc;
+use std::time::Duration;
 use tokio::time::{timeout_at, Instant};
 
 #[derive(Clone, Copy)]
@@ -27,16 +28,16 @@ impl Panel {
         let factory = Arc::new(factory);
         let source = factory.clone();
         let (panel, entry) = (self.shared.id.clone(), routes.index_pattern());
-        let visibility: Visibility = Arc::new(move |viewer| {
+        let visibility: Visibility = Arc::new(move |viewer, limit: Duration| {
             let resource = source();
             let (panel, entry) = (panel.clone(), entry.clone());
             // 一次解析的全部可见性回调在同一时刻构造，期限因此从这一批开始算，整段至多一个期限。
-            let deadline = Instant::now() + NAVIGATION_DECISION_TIMEOUT;
+            let deadline = Instant::now() + limit;
             // 只有可重试失败才让整次导航裁决失败；拒绝、找不到与到期只隐藏这一条。
             Box::pin(async move {
                 let Ok(decision) = timeout_at(deadline, resource.access(&viewer, None)).await
                 else {
-                    record_decision_timeout(&panel, &entry);
+                    record_decision_timeout(&panel, &entry, limit);
                     return Ok(false);
                 };
                 match decision {
@@ -68,7 +69,7 @@ impl Panel {
                 label: matches!(kind, PageKind::List).then(|| label.clone()),
                 visible: matches!(kind, PageKind::List).then(|| visibility.clone()),
                 crumb,
-                factory: Arc::new(move |ctx| {
+                factory: Arc::new(move |ctx, _| {
                     let bound = routes.bind(ctx).ok_or_else(|| {
                         LiveError::not_found("Resource route parameter is missing")
                     })?;

@@ -25,7 +25,7 @@ pub const WIDGET_LOAD_CONCURRENCY: usize = 4;
 pub const WIDGET_LOAD_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// 一轮取数（mount、刷新或重试）从开始算起的缺省期限，到期时在途与还没开始的卡片一律显示加载超时。
-/// 它与 Panel 导航裁决的两段期限（各 `NAVIGATION_DECISION_TIMEOUT`）合计低于 Livecell 缺省 `command_timeout` 20 秒，页面因此照常出页。
+/// `Panel::dashboard` 注册的页面另以 Livecell `command_timeout` 的一半为上限，页面因此照常出页。
 pub const WIDGET_ROUND_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// 数据源故障时每次进入页面都会走到这里，逐条 warn 会让日志量随页面打开速率增长。
@@ -157,6 +157,8 @@ pub struct DashboardPage<D> {
     slots: Vec<Slot>,
     /// `title` 与 `heading` 没有 ctx，名字按 mount 存下的语言取。
     language: Language,
+    /// Panel 按 `command_timeout` 给出的一轮取数上限，与 `D::round_timeout()` 取较小的一个。
+    round_cap: Duration,
     contract: PhantomData<fn() -> D>,
 }
 
@@ -175,16 +177,22 @@ impl<D: DashboardContract> DashboardPage<D> {
         Self {
             slots,
             language: Language::default(),
+            round_cap: Duration::MAX,
             contract: PhantomData,
         }
     }
 
+    pub(crate) fn round_within(mut self, cap: Duration) -> Self {
+        self.round_cap = cap;
+        self
+    }
+
     /// 选中的卡片按 `D::load_concurrency()` 限流、不保序地取数：先取完的卡片立即让出名额，卡住的卡片只占自己那一个；
-    /// 每块卡片从开始取数起各有 `D::load_timeout()`，整轮以 `D::round_timeout()` 为界，结果按卡片序号写回，
-    /// 一块卡片的失败或超时不会让整页出错。
+    /// 每块卡片从开始取数起各有 `D::load_timeout()`，整轮以 `D::round_timeout()` 与 Panel 上限中较小的一个为界，
+    /// 结果按卡片序号写回，一块卡片的失败或超时不会让整页出错。
     async fn load(&mut self, viewer: &Viewer, picked: Vec<usize>) {
         let limit = D::load_timeout();
-        let round = Instant::now() + D::round_timeout();
+        let round = Instant::now() + D::round_timeout().min(self.round_cap);
         // 先收成 Vec 再进 stream：stream 里留着借用参数的闭包时，mount 的 future 证明不了 Send。
         // 期限写在 async 块里，从这块卡片被 stream 取出执行时才开始算；整轮到期后取出的卡片不再调用 load。
         let loads: Vec<_> = picked

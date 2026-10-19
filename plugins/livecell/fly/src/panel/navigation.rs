@@ -1,4 +1,4 @@
-use super::access::{record_decision_timeout, NAVIGATION_DECISION_TIMEOUT};
+use super::access::record_decision_timeout;
 use super::Shared;
 use crate::ResourceRoutes;
 use kxed_livecell_sdui::{
@@ -25,8 +25,8 @@ pub(super) fn bind(shared: &Shared, ctx: &MountCtx<'_>) -> Navigation {
             }
             Some(match &entry.visible {
                 Some(visible) => {
-                    let visible = visible.clone();
-                    item.visible_for(move |viewer| visible(viewer))
+                    let (visible, limit) = (visible.clone(), shared.deadlines.navigation);
+                    item.visible_for(move |viewer| visible(viewer, limit))
                 }
                 None => item,
             })
@@ -82,7 +82,7 @@ impl NavigationAccess for PanelNavigation {
             .await
     }
 
-    /// 整批以 `NAVIGATION_DECISION_TIMEOUT` 为界：到期与裁决失败同样是暂时故障，页面回可重试的 503，不放行也不等到命令期限。
+    /// 整批以本 Panel 的导航期限为界：到期与裁决失败同样是暂时故障，页面回可重试的 503，不放行也不等到命令期限。
     async fn allows_all(&self, urls: &[String], viewer: &Viewer) -> Result<Vec<bool>, String> {
         let paths: Vec<String> = std::iter::once(self.current_path.clone())
             .chain(urls.iter().cloned())
@@ -91,8 +91,9 @@ impl NavigationAccess for PanelNavigation {
             .shared
             .access
             .allows_paths(&self.shared.id, viewer, &paths);
-        let Ok(grants) = timeout(NAVIGATION_DECISION_TIMEOUT, decision).await else {
-            record_decision_timeout(&self.shared.id, &self.current_path);
+        let limit = self.shared.deadlines.navigation;
+        let Ok(grants) = timeout(limit, decision).await else {
+            record_decision_timeout(&self.shared.id, &self.current_path, limit);
             return Err("Panel access decision timed out".to_string());
         };
         let grants = grants?;

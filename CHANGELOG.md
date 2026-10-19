@@ -797,6 +797,7 @@
 
 ### 变更
 
+- Fly Panel 的期限随 Livecell `command_timeout` 收紧：`Panel::register` 让每段导航裁决取 `Panel::navigation_timeout(Duration)`（新增，缺省 `NAVIGATION_DECISION_TIMEOUT`）与 `command_timeout` 的 15% 中较小的一个，仪表盘一轮取数取 `round_timeout()` 与 `command_timeout` 的一半中较小的一个；调小 `command_timeout` 的应用不必再同步覆盖 `round_timeout()`，缺省 20 秒下期限不变。见 [Fly 的 Panel](docs/FLY.md#panel)。
 - Fly 账户错误转成 `AppErr` 时限流与不可用都带机器码：`FlyAdmin`、`fly` 命令与 `FlyTwoFactor` 的 JSON 登录里 `RateLimited` 是 429 code `rate_limited` 加 `Retry-After: 30`，`Unavailable` 是 503 code `fly_account_unavailable`，命令的 `--json` 与 JSON 客户端按 code 区分稍后再试与服务暂不可用。见 [FLY 的 AccountError 的出口](docs/FLY.md#accounterror-的出口)。
 - SDUI 的 Tooltip、Popover、Popconfirm、HoverCard 与 Menu 顶层面板在支持 CSS anchor positioning（`anchor-scope` 与 `position-try-fallbacks`）的浏览器里改为 `position: fixed` 并锚定触发器：不再被祖先的 `overflow` 裁切，贴视口边时先贴着触发器一端铺开、再翻到另一侧，不写 JS 碰撞测量；不支持的浏览器沿用原来的绝对定位，40rem 以下的 Popover、Popconfirm、HoverCard 与 Menu 仍贴视口底部展开。按浮层相对外框位置写的样式与用例要按新定位核对。见 [SDUI 的浮层](docs/SDUI.md#浮层)。
 - 收 guard 名的公开入口统一收 `impl AsRef<str>`：auth 的 `AuthGuard::new`、`AuthConfig::stateful_of`、`AuthMetrics` 的 `count` 与 `store_timeouts`、`TwoFactorLogin::new`、`TotpSetup::new`，`kxed-core` 的 `identity_of`、`require_identity_of`、`is_identity_unavailable_of`、`grants_of`、`IdentitySet` 的 `get` 与 `is_unavailable`、`GuardAccessRegistry::contains`，Fly 的 `FlyAccounts::with_guard`，测试的 `acting_as_on`；`&GuardName` 与 `String` 直接传，原有 `&str` 写法照旧。见 [AUTH 的多用户体系](docs/AUTH.md#多用户体系)。

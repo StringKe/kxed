@@ -16,7 +16,7 @@ Panel 在挂载、事件和只读查询前重新授权。挂载与事件调用�
 
 导航裁剪复用 SDUI 的 `Navigation::resolve`：Panel 把 `allows_paths` 接成 `NavigationAccess::allows_all`，把 Resource 列表可见性挂成条目的 `visible_for`，两者的失败都让 `resolve` 以错误结束。当前页被拒时导航条目一律按拒绝处理，不再求值 Resource 可见性。导航条目的 Resource 列表可见性裁决最多 `NAVIGATION_CONCURRENCY`（8）个在途，同样不保序执行、按条目顺序写回，字段输入触发的每个事件都不会一次发出与导航条目数相同的查询。
 
-导航裁决分两段计期限，每段至多 `NAVIGATION_DECISION_TIMEOUT`（3 秒）：当前页与导航条目的那一次 `allows_paths` 整批到期时与裁决失败一样按暂时故障处理，mount 回 503、事件以错误结束，不放行；各 Resource 条目的列表可见性从同一批开始计时，到期的条目按拒绝隐藏，其余条目与当前页照常出页。两种到期都写一条 `Fly panel navigation decision timed out` 的 warn，按时间窗口合并，带 `panel`、`path` 与 `timeout_ms`。两段期限加上仪表盘一轮取数的 `WIDGET_ROUND_TIMEOUT`（10 秒）低于 Livecell 缺省的 `command_timeout`（20 秒），卡住的权限服务因此不会让页面等到命令期限，也不会让页面以 mount 超时结束；应用调小 `command_timeout` 时要同时调小仪表盘的 `round_timeout()`。
+导航裁决分两段计期限，每段缺省 `NAVIGATION_DECISION_TIMEOUT`（3 秒），`Panel::navigation_timeout(Duration)` 按 Panel 覆盖：当前页与导航条目的那一次 `allows_paths` 整批到期时与裁决失败一样按暂时故障处理，mount 回 503、事件以错误结束，不放行；各 Resource 条目的列表可见性从同一批开始计时，到期的条目按拒绝隐藏，其余条目与当前页照常出页。两种到期都写一条 `Fly panel navigation decision timed out` 的 warn，按时间窗口合并，带 `panel`、`path` 与 `timeout_ms`（生效期限）。`Panel::register` 按 runtime 的 `command_timeout` 收紧这些期限：每段导航取设定值与 `command_timeout` 的 15% 中较小的一个，仪表盘一轮取数取 `round_timeout()` 与 `command_timeout` 的一半中较小的一个，余下 20% 留给资料、渲染与 mount 判定。Livecell 缺省 `command_timeout`（20 秒）下正好是 3 秒与 10 秒；应用调小 `command_timeout` 时不必同步改 Fly 的期限，卡住的导航裁决与卡片取数都不会让页面等到命令期限，也不会让页面以 mount 超时结束。
 
 | 条件 | 行为 |
 | --- | --- |
@@ -111,7 +111,7 @@ impl DashboardWidget for TenantOrders {
 
 重试按钮发出 `ACTION_RETRY`（`$dashboard.retry`），实参是卡片在清单里的序号，页面只重取这一块，其余卡片的读数与取数次数不变；序号越界时事件以 `Invalid` 结束。页面在 mount、刷新与重试时取数，卡片之间互不等待：同时在途的取数至多 `load_concurrency()` 个，先取完的卡片立即让出名额，卡住的卡片只占自己那一个；每块卡片从开始取数算起各有 `load_timeout()`，到期还没返回的卡片显示加载超时；一轮取数（mount、刷新或重试）从开始算起以 `round_timeout()` 为界，到期时在途的卡片与还没开始的卡片一律显示加载超时，还没开始的不再调用 `load`，页面照常出页。三者是 `DashboardContract` 上带缺省的关联函数，缺省为 `WIDGET_LOAD_CONCURRENCY`（4，0 按 1 计）、`WIDGET_LOAD_TIMEOUT`（5 秒）与 `WIDGET_ROUND_TIMEOUT`（10 秒），按页面覆盖，不设配置键。
 
-`round_timeout()` 与 Panel 导航裁决的期限合计要低于 Livecell 的 `command_timeout`（缺省 20 秒，见 [Panel](#panel)），否则卡片全部卡住时整页以 mount 超时失败；Fly 拿不到命令的剩余期限，调小 `command_timeout` 的应用要同时覆盖 `round_timeout()`。上限按页面计，不是连接池保护：N 个页面同时进入时在途的取数约为 N × `load_concurrency()`，连接池按这个乘积配置，需要全进程上限时由应用在 `load` 里用自己的 `Semaphore` 限。卡片全部卡住时，一轮取数最久是卡片数除以并发上限（向上取整）乘以期限与 `round_timeout()` 中较小的一个，这几项也登记在 [LIMITS 的有界资源](LIMITS.md#1-有界资源)。
+`Panel::dashboard` 注册的页面一轮取数的期限取 `round_timeout()` 与 Livecell `command_timeout` 的一半中较小的一个（缺省 20 秒时是 10 秒，见 [Panel](#panel)），卡片全部卡住时页面照常出页。并发上限按页面计，不是连接池保护：N 个页面同时进入时在途的取数约为 N × `load_concurrency()`，连接池按这个乘积配置，需要全进程上限时由应用在 `load` 里用自己的 `Semaphore` 限。卡片全部卡住时，一轮取数最久是卡片数除以并发上限（向上取整）乘以期限与这一轮的期限中较小的一个，这几项也登记在 [LIMITS 的有界资源](LIMITS.md#1-有界资源)。
 
 页面把结论作为 `WidgetStatus` 经 `Widget::status` 交给 SDUI 外壳（见 [SDUI 只读详情与仪表盘](SDUI.md#只读详情与仪表盘)），应用的 widget 不写 `state`、`updated_at` 与 `stale`。mount 在本轮取数结束后才出页，没有先出骨架再逐卡补齐的中间渲染：`DashboardPage` 拿不到 runtime 的发布句柄，首屏 HTML 在 mount 返回时就已定下，逐卡补齐要 runtime 提供 assign 级的异步加载，[SPEC](SPEC.md) 把它列为不做；刷新与重试往返期间由 runtime 给按钮写忙态。`MountReason::Navigate` 与 `Remount` 照常重新取数，读数不是一次性副作用。可运行示例是 [fly-tenant](../examples/fly-tenant/README.md) 的首页 `examples/fly-tenant/src/home.rs`：本租户订单数、金额合计与本人创建的订单数来自一条带租户条件的 `COUNT` 与 `SUM` 聚合查询，金额与列表、详情同为 `currency("¥")`；从零写一个仪表盘首页的步骤见 [Fly 教程的文章、首页与入口](FLY-GUIDE.md#3-文章首页与入口)。
 

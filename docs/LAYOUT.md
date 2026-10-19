@@ -187,7 +187,7 @@ crates/core/src/
   audit/                   审计 Actor、actor id 类型配置、操作者作用域与审计列 DDL
   command/                 运维命令合同：Command trait、CommandRegistration 登记、ArgSpec 与 ParsedArgs、Output 表格与记录、CommandProcess 标记、RouteInfo 与 /stat 的 StatSections
   config/                  ConfigSection schema、source precedence、repository、secret 与 validation
-  crypto/                  app.key 应用密钥、Crypto 加解密、Signer 签名 URL 与 token、require_signature layer、Cookies 与 CookieLayer、webhook/ 的 VerifiedWebhook 入站验签、四种签名格式与 webhooks 配置
+  crypto/                  app.key 应用密钥、Crypto 加解密、Signer 签名 URL 与 token、require_signature layer、Cookies 与 CookieLayer、webhook/ 的 VerifiedWebhook 入站验签、四种签名格式与 webhooks 配置；fuzz_entry.rs 只在 `fuzz` feature 下编译，供 target `app_signed_token` 与 `webhook_signature` 使用
   handler/                 AppCtx、Authenticated<G> guard extractor、AppErr HTTP 错误域、CallFailure 失败分类、PageQuery/CursorQuery 分页 extractor 与 Collection 响应、`multipart` feature 下的 Multipart 与 FileRule，以及 `sea-orm` feature 下的数据库错误分类与库身份查询（`database_identity`、比对连接池的 `server_identity`，以及按表比对调用方事务的 `table_identity` 与 `same_table`）
   plugin/                  Plugin SPI、dependency/capability graph、manager、lifecycle、health、rollback、state 与 managed task group
   report/                  ErrorReporter 与 ErrorEvent 错误上报合同、ctx.report 业务上报入口、有界队列与上报线程
@@ -326,7 +326,7 @@ Map 只能产生 Normal child，等待全部 child terminal 后结束，不执�
 
 `kxed-event` 拥有 typed registry、codec identity、subscriber queue、process fan-out、decode/panic isolation 和 metrics。Event 是 server-side best-effort notification，不与客户端 topic、Task 或 Fabric dynamic route 混为一套实现。facade 自动接入该能力，direct assembly 可独立组合。
 
-`kxed-presence` 拥有 uid route、connection binding、`FrameSink` 抽象、snapshot convergence、capacity 和 metrics。它依赖 Fabric 的窄 route service，不向业务公开 owner identity。HTTP/WebSocket/TCP/UDP connection lifecycle 通过公开 capability contract 调用 Presence，不复制 route table。
+`kxed-presence` 拥有 uid route、connection binding、`FrameSink` 抽象、snapshot convergence、capacity 和 metrics。它依赖 Fabric 的窄 route service，不向业务公开 owner identity。HTTP/WebSocket/TCP/UDP connection lifecycle 通过公开 capability contract 调用 Presence，不复制 route table。`capabilities/presence/src/fuzz_entry.rs` 只在 `fuzz` feature 下编译，把对端发来的 put、evict 与 sync 帧的解码转给 target `presence_peer_frame`。
 
 topic membership、`push` 与 `broadcast` 的实现属于 facade：topic 表与 fanout 在 `crates/kxed/src/topic/`，push/broadcast 的 Event 编码与跨节点扇出在 `crates/kxed/src/events.rs`。`kxed-presence` 只提供它们需要的 uid route 与 sink，本身没有 topic 模块。
 

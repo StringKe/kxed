@@ -4,21 +4,31 @@ use std::future::Future;
 use std::sync::LazyLock;
 use std::time::Duration;
 
-/// Panel 每次进入页面、事件与推送时导航裁决的期限，分两段计：当前页与导航条目的 `allows_paths` 一批，
-/// 以及每个 Resource 条目的可见性裁决。两段合计与仪表盘的 `WIDGET_ROUND_TIMEOUT` 一起低于 Livecell 缺省 `command_timeout`。
+/// Panel 每次进入页面、事件与推送时导航裁决的缺省期限，分两段计：当前页与导航条目的 `allows_paths` 一批，
+/// 以及每个 Resource 条目的可见性裁决。`Panel::navigation_timeout` 按 Panel 覆盖，生效值不超过 `command_timeout` 的 15%。
 pub const NAVIGATION_DECISION_TIMEOUT: Duration = Duration::from_secs(3);
+
+/// 导航每段至多占 `command_timeout` 的 15%，仪表盘一轮至多占一半，余下 20% 留给资料、渲染与 mount 判定，
+/// 卡住的导航裁决与卡片取数因此不会让页面以 mount 超时结束；缺省 20 秒时正好是 3 秒与 10 秒。
+pub(super) fn navigation_budget(command_timeout: Duration, requested: Duration) -> Duration {
+    requested.min(command_timeout * 3 / 20)
+}
+
+pub(super) fn round_budget(command_timeout: Duration) -> Duration {
+    command_timeout / 2
+}
 
 /// 权限服务卡住时每次进入页面都会走到这里，逐条 warn 会让日志量随页面打开速率增长。
 static DECISION_TIMEOUTS: LazyLock<WarnWindow> = LazyLock::new(WarnWindow::default);
 
-/// 记下一次到期的导航裁决，`path` 是被裁决的地址。
-pub(super) fn record_decision_timeout(panel: &str, path: &str) {
+/// 记下一次到期的导航裁决，`path` 是被裁决的地址，`limit` 是这一段的生效期限。
+pub(super) fn record_decision_timeout(panel: &str, path: &str, limit: Duration) {
     if let Some(suppressed) = DECISION_TIMEOUTS.admit() {
         tracing::warn!(
             target: "kxed::livecell",
             panel,
             path,
-            timeout_ms = NAVIGATION_DECISION_TIMEOUT.as_millis() as u64,
+            timeout_ms = limit.as_millis() as u64,
             suppressed,
             "Fly panel navigation decision timed out"
         );

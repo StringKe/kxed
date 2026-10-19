@@ -156,7 +156,9 @@ impl LiveComponent for PanelPage {
             }
         };
         ctx.set_viewer_profile(self.profile.clone());
-        let inner = self.inner.insert((self.factory)(ctx)?);
+        let inner = self
+            .inner
+            .insert((self.factory)(ctx, &self.shared.deadlines)?);
         if let Err(error) = inner.mount(ctx).await {
             self.clear().await?;
             return Err(error);
