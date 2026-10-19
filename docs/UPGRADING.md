@@ -11398,7 +11398,7 @@ rg -n 'kxed-infolist-entry-tooltip|-tooltip"|td\[title|\[title=|\.kxed-toggle-bu
 
 ## livecell-runtime-addressing
 
-引入提交：Unreleased
+引入提交：`9e8acb40`（2026-10-19）
 
 [livecell-handle-addressing](#livecell-handle-addressing) 让 `ctx.livecell()?` 句柄的 `broadcast(topic, effect)` 按 topic、`broadcast_all(effect)` 投给全部页面，`LivecellRuntime` 上却仍是 `push(topic, effect)` 按 topic、`broadcast(effect)` 投给全部页面：同一个 `broadcast` 在两个类型上含义相反，`push` 在 core 是按 uid 投递，照 `ctx.push` 的习惯给 runtime 传 uid 文本时按名为 uid 的 topic 投递、返回 0、不报错。现在 runtime 的方法与句柄同名同义，同步异步也相同：`broadcast(topic, effect)` 是 `async`，`broadcast_all(effect)` 是同步。会话通知 `ctx.livecell()?.notify` 收到不带 guard 的裸 uid 时原来返回 `Ok(0)` 并写一条限频 warn，站内信 `ctx.notify` 收到同一个值返回 400，同一个错误输入在两个 `notify` 上结局不同；登录用户的 uid 一定带 guard，裸 uid 只会是调用错误，现在两边都返回 400。规则见 [LIVECELL 的在 handler 与 Task 里投递](LIVECELL.md#在-handler-与-task-里投递) 与 [事件之外通知用户](LIVECELL.md#事件之外通知用户)。
 
@@ -11428,7 +11428,7 @@ let everyone = runtime.broadcast_all(announcement)?;
 
 ## notify-recipient-entity
 
-引入提交：Unreleased
+引入提交：`9e8acb40`（2026-10-19）
 
 notify 的 `Recipient::of(kind, id)` 表示用户之外的实体（团队、门店），core 的 `Uid::of(guard, subject)` 表示登录用户，两者形状相同、含义相反：照 `Uid::of` 顺手写 `Recipient::of("user", id)` 指定用户时编译通过，到发送才返回 `InvalidRequest`。现在非用户实体的构造器改名 `Recipient::entity(kind, id)`，参数、校验与返回值不变；用户收件人仍是 `Uid`、`Recipient::user` 与 `Recipient::user_of`。规则见 [Notify README](../plugins/notify/README.md) 与 [通知教程的通道与事务](guide/17-notifications.md#通道与事务)。
 
@@ -11454,7 +11454,7 @@ ctx.notify(Recipient::entity("team", team_id), InvoicePaid { invoice }).await?;
 
 ## fly-json-login-entry
 
-引入提交：Unreleased
+引入提交：`0fc50ecf`（2026-10-19）
 
 Fly 账户的 JSON 两步登录原来要拼四到五步：`accounts.service().login(..)` 后手写 `.map_err(login_error_of)?`，自己把 `AccountPrincipal` 转成带安全戳与租户的 `AuthPrincipal`，再经 `two_factor_login(ctx)?` 签 challenge；第二步写 `two_factor_login(ctx)?.open(challenge)?.verify(&accounts, code)`，账户句柄传两次。`FlyAccountPlugin::seaorm` 还给 `FlyAccounts` 与 `FlyTwoFactor` 各构造一份 `SeaOrmAccountService`，两份各有一个密码运算名额池，网页登录与 JSON 登录同时满载时 argon2 并发与内存是标称上界的两倍。现在密码一步是 `FlyTwoFactor::login`，第二步是 `FlyTwoFactor::verify`，错误都已是 `AppErr`；两个入口共用一份 service，并发缺省至多 8、内存上界按并发乘 `m_cost` 计。写法见 [Fly 的账户与会话](FLY.md#账户与会话)。
 
@@ -11503,7 +11503,7 @@ let principal = accounts.verify(ctx, challenge, code).await?;
 
 ## error-mapping-direction
 
-引入提交：Unreleased
+引入提交：`0fc50ecf`（2026-10-19）
 
 错误映射函数都写 `x_error_of(err)`，`x` 是映射里 `AppErr` 之外的那一侧：进 `AppErr` 的写来源（`redis_error_of`、`runtime_error_of`），从 `AppErr` 出去的写目标（`live_error_of` 得到 `LiveError`，`resource_error_of` 得到 `ResourceError`）。`kxed-core` 的 `app_err_of(failure, otherwise)` 把 `CallFailure` 变成 `AppErr`，却写了 `AppErr` 这一侧，和规则相反。现在它改名 `call_failure_error_of`，签名、状态码与映射都不变；`code-shape` 拒绝两侧都不是 `AppErr` 的公开 `x_error_of` 与 `x_error_from` 后缀。
 
@@ -11533,7 +11533,7 @@ let error = call_failure_error_of(&failure, StatusCode::INTERNAL_SERVER_ERROR);
 
 ## sdui-arguments-closure
 
-引入提交：Unreleased
+引入提交：`77336e06`（2026-10-19）
 
 `Button`、`Action` 与 `Popconfirm` 各有两个参数入口：`arguments(impl IntoIterator<Item = Value>)` 与 `arguments_with(impl IntoClosure<Vec<Value>>)`。后者同样收静态值，两个入口做同一件事，NAMING 规定参数是 `impl IntoClosure<T>` 时静态值与闭包走同一个入口。现在只留 `arguments(impl IntoClosure<Vec<Value>>)`，它收 `[Value; N]` 数组、`Vec<Value>` 与 `|ctx: &ClosureCtx| Vec<Value>` 闭包，`metadata` 本来就是这个形状。规则见 [NAMING 第 3 节](NAMING.md#3-方法与函数)。
 
@@ -11560,7 +11560,7 @@ Button::make("Edit").action("edit").arguments(|ctx: &ClosureCtx| vec![ctx.get("i
 
 ## sdui-wrap-tooltip
 
-引入提交：Unreleased
+引入提交：`77336e06`（2026-10-19）
 
 NAMING 规定前缀 `with_` 只用于消耗 `self` 的 setter，SDUI 却有两个收 `&self`、把渲染好的控件包上说明并返回 `Html` 的公开方法叫 `with_`，读者会以为是在设置一个 tooltip。现在包装方法用动词 `wrap_`。表格单元格的包装改到 `PreparedColumn` 上，因为说明 id 要按本行本列区分：之前 `TextColumn::make("note").tooltip("Explain")` 在 N 行里输出 N 个同 id 的说明面板，action 的说明在每行动作上也是同一个 id。规则见 [NAMING 第 3 节](NAMING.md#3-方法与函数)与 [SDUI 的反馈](SDUI.md#反馈)。
 
@@ -11588,7 +11588,7 @@ let body = prepared.wrap_cell_tooltip(column.cell(&prepared));
 
 ## config-section-owners
 
-引入提交：Unreleased
+引入提交：`000e9928`（2026-10-19）
 
 声明「哪些 plugin 读这段配置」原来有两种拼写：`#[derive(ConfigSection)]` 写单数 `#[config(owner = P)]`、每个 owner 写一次，隐藏宏 `config_section!` 写复数列表 `owners = [P]`（更早叫 `plugins = [..]`）。现在两处都写 `owners = [..]`，多个 owner 写在同一个列表里；derive 不再接受 `owner = P`，编译报 `unsupported #[config] argument on the struct`。另一个 crate 的 plugin 也读同一个 section 类型时，在它自己的 crate 里写 `kxed_core::config_section!(T, owners = [P]);` 追加登记，同一类型的多次登记合并 owner。规则见 [CONFIGURATION 的 section 的归属](CONFIGURATION.md#section-的归属)。
 
@@ -11623,7 +11623,7 @@ pub struct MailConfig {
 
 ## search-sync-operations-total
 
-引入提交：Unreleased
+引入提交：`000e9928`（2026-10-19）
 
 搜索同步 relay 按结局计数的指标名缩写了 operations，与其他指标不缩写的写法不一致。现在改名 `kxed_search_sync_operations_total`，标签 `index`、`outcome` 与取值不变。指标表见 [search 的同步合同](../plugins/search/SYNC.md)。
 
@@ -11637,7 +11637,7 @@ rg -n 'kxed_search_sync_ops_total' -g '*.yaml' -g '*.yml' -g '*.json' -g '*.rs' 
 
 ## borrowing-with-names
 
-引入提交：Unreleased
+引入提交：`000e9928`（2026-10-19）
 
 [NAMING 第 3 节](NAMING.md#3-方法与函数)规定前缀 `with_` 只用于 setter，`code-shape` 拒绝收 `&self` 又不返回 `Self` 的公开 `with_x`。两个方法不符：测试的 `TestApp::with_token(&self, token)` 返回另一个类型 `TestClient`，与消耗 `self` 的 `TestRequest::with_token` 同名不同义；Fly 的 `ResourceRoutes::with_return_to(&self, url, list)` 是把列表地址拼进子页地址的转换。现在带 token 的客户端写 `app.client().with_token(token)`，`TestClient::with_token` 是消耗 `self` 的 setter；拼地址的方法改名 `append_return_to`，参数与结果不变。
 
@@ -11666,7 +11666,7 @@ let edit = routes.append_return_to(routes.edit("1"), &list);
 
 ## fly-dashboard-updated-time
 
-引入提交：Unreleased
+引入提交：`0c8b1625`（2026-10-19）
 
 Fly 仪表盘卡片的「更新于」原来只收应用写好的字符串，每个应用都要自己把 `SystemTime` 格式化成文本；计数卡片要逐个写 `as f64`。现在 `WidgetData::with_updated_at` 收 `SystemTime`，页面按 page 语言写成页脚文本，时刻按 UTC 写到分钟；`Stat::number` 收 `impl Into<StatNumber>`，整数与浮点都直接传。卡片取数超时与读取失败的文案也分开了，期限改为每块卡片从开始取数时各自计算。合同见 [Fly 的仪表盘](FLY.md#仪表盘)。
 
@@ -11712,7 +11712,7 @@ fn build(&self, summary: Option<&Summary>) -> StatWidget {
 
 ## fly-panel-label-language
 
-引入提交：Unreleased
+引入提交：`0c8b1625`（2026-10-19）
 
 `Panel::page` 按语言取名字的闭包原来收 `&MountCtx`，与 `DashboardContract::label(page)` 收的 page 语言不同形；闭包经 `IntoLabel` 的泛型实现传入，编译器推断不出参数类型，不写 `|ctx: &MountCtx|` 就报 E0282。图标 setter `Label::navigation_icon(icon)` 与契约上由应用实现的 `navigation_icon()` 同名、形状相反。现在闭包统一经 `Label::new(|page| ..)` 传入，收 `&Language`，参数不写类型标注；图标 setter 改名 `Label::icon`，与 SDUI `NavigationItem::icon` 同名；`IntoLabel` 另收 `&String`。合同见 [Fly 的 Panel](FLY.md#panel)。
 
