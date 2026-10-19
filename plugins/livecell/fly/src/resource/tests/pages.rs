@@ -2,7 +2,10 @@
 //! 断言落在渲染出的 HTML 与数据集合的最终状态上。
 
 use super::support::Notes;
-use crate::resource::{CreatePage, EditPage, ListPage, ViewPage, ACTION_DELETE, ACTION_SAVE};
+use crate::resource::{
+    CreatePage, EditPage, ListPage, ResourceAccess, ResourceOperation, ViewPage, ACTION_DELETE,
+    ACTION_SAVE,
+};
 use kxed_livecell_sdui::{
     ClientKind, ClientMessage, ComponentCall, ComponentUpdate, Effect, LivecellRuntime,
     MountedPage, Viewer, PROTOCOL_VERSION,
@@ -220,6 +223,45 @@ async fn edit_page_loads_the_record_and_saves_changes() {
         .expect("save event");
     assert_eq!(saved.error, None);
     assert_eq!(notes.titles(), ["First note", "Second note edited"]);
+}
+
+/// 只放行查看的行，整行链接退到详情页；详情页的删除跟随这条记录的 `Delete` 权限。
+#[tokio::test]
+async fn a_read_only_record_opens_its_detail_where_delete_follows_access() {
+    let notes = Notes::seed();
+    let read_only = ResourceAccess::none().allow(ResourceOperation::View);
+    notes.set_record_access(1, read_only);
+    notes.set_record_access(2, read_only.allow(ResourceOperation::Delete));
+    let runtime = runtime_for(&notes);
+    let viewer = Viewer::anonymous();
+    let list = runtime.mount("/notes", None, viewer.clone()).await.unwrap();
+    let html = list.html.__rendered();
+    assert!(
+        html.contains("href=\"/notes/1\"") && html.contains("href=\"/notes/2\""),
+        "{html}"
+    );
+    assert!(
+        !html.contains("/notes/1/edit") && !html.contains("/notes/2/edit"),
+        "{html}"
+    );
+    for id in [1, 2] {
+        let view = runtime
+            .mount(&format!("/notes/{id}"), None, viewer.clone())
+            .await
+            .unwrap();
+        let shown = view.html.__rendered().contains("Delete this Note?");
+        assert_eq!(shown, id == 2, "{}", view.html.__rendered());
+        let delete = vec![call(ACTION_DELETE, vec![])];
+        let reply = runtime
+            .handle(
+                message(&view, "delete", view.revision, vec![], delete),
+                &viewer,
+            )
+            .await
+            .unwrap();
+        assert_eq!(reply.error, None);
+    }
+    assert_eq!(notes.titles(), ["First note"]);
 }
 
 #[tokio::test]

@@ -78,10 +78,7 @@ fn localized_in(messages: &[(&str, &str)], notes: Notes) -> (LivecellRuntime, Vi
     let runtime = LivecellRuntime::default();
     let catalog = catalog_with(messages);
     let supported = catalog.locales();
-    panel()
-        .resource(move || notes.clone())
-        .register(&runtime)
-        .unwrap();
+    panel().resource(notes).register(&runtime).unwrap();
     runtime.i18n(catalog, Locale::en(), supported).unwrap();
     (runtime, viewer)
 }

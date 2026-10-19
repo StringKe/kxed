@@ -249,8 +249,14 @@ async fn header_operations_beyond_the_limit_fold_into_a_more_menu_with_delete_la
         folded.contains("archive") && folded.contains("duplicate"),
         "{view}"
     );
-    assert_eq!(folded.matches("role=\"menuitem\"").count(), 2, "{view}");
-    assert!(!folded.contains("role=\"separator\""), "{view}");
+    assert_eq!(folded.matches("role=\"menuitem\"").count(), 3, "{view}");
+    let delete = folded
+        .find("Delete this Note?")
+        .expect("delete follows access on the detail page");
+    assert!(
+        delete > folded.find("role=\"separator\"").unwrap(),
+        "{view}"
+    );
 
     let few = mount(&Notes::seed(), "/notes/1/edit", None).await;
     assert!(!few.contains("menu:resource-page-header"), "{few}");

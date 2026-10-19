@@ -58,7 +58,7 @@ pub(in crate::targets) async fn setup(mode: String) -> Result<Target, String> {
     let runtime = plugin.runtime();
     let orders = Orders::seed();
     Panel::new("bench", "/", Arc::new(OpenPanel))
-        .resource(move || orders.clone())
+        .resource(orders)
         .register(&runtime)
         .map_err(|error| format!("register Fly panel: {error:?}"))?;
     let running = App::new()

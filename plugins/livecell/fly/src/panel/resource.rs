@@ -17,15 +17,15 @@ enum PageKind {
 }
 
 impl Panel {
-    pub fn resource<R, F>(mut self, factory: F) -> Self
+    /// 每次进入页面与每次导航裁决各克隆一份 `resource`，持有的数据库句柄这类状态应是共享句柄。
+    pub fn resource<R>(mut self, resource: R) -> Self
     where
-        R: ResourceContract,
-        F: Fn() -> R + Send + Sync + 'static,
+        R: ResourceContract + Clone,
     {
         let declared = R::routes();
         let routes = ResourceRoutes::new(routes::join(&self.base, declared.base()))
             .with_id_param(declared.id_param());
-        let factory = Arc::new(factory);
+        let factory = Arc::new(move || resource.clone());
         let source = factory.clone();
         let (panel, entry) = (self.shared.id.clone(), routes.index_pattern());
         let visibility: Visibility = Arc::new(move |viewer, limit: Duration| {

@@ -16,10 +16,9 @@ async fn resource_routes_and_writes_retain_the_panel_tenant() {
     let viewer = Viewer::authenticated("alice").with_tenant("alpha");
     notes.require_viewer(viewer.clone());
     let runtime = LivecellRuntime::default();
-    let resource = notes.clone();
     Panel::new("admin", "/t/{tenant}", access)
         .tenant_parameter("tenant")
-        .resource(move || resource.clone())
+        .resource(notes.clone())
         .register(&runtime)
         .unwrap();
     let list = runtime

@@ -33,9 +33,9 @@ async fn main() -> kxed::Result<()> {
                 .brand(Brand::make(i18n::MESSAGES.label("order-brand")))
                 .tenant_parameter("tenant")
                 .dashboard("/", move || home::Home::new(overview.clone()))
-                .resource(move || orders.clone())
-                .resource(move || members.clone())
-                .resource(move || directory.clone())
+                .resource(orders)
+                .resource(members)
+                .resource(directory)
                 .register(&runtime)?;
             Ok(())
         });

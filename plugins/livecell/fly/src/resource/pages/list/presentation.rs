@@ -94,26 +94,21 @@ impl<R: ResourceContract> ListPage<R> {
             let field = R::key_field();
             let target = self.record_target;
             let access = self.row_access.clone();
+            // 不能编辑但能查看的行退到详情页，只读 Resource 的记录因此仍能从列表点进去。
             table = table.record_url(move |ctx: &ClosureCtx<'_>| {
                 let key = cell_text(ctx.get(field));
-                let operation = if target == RecordTarget::View {
-                    ResourceOperation::View
-                } else {
-                    ResourceOperation::Update
-                };
-                if !access
-                    .get(&key)
-                    .is_some_and(|access| access.allows(operation))
-                {
+                let Some(access) = access.get(&key).filter(|_| !key.is_empty()) else {
                     return String::new();
-                }
-                match (key.is_empty(), target) {
-                    (true, _) => String::new(),
-                    (false, RecordTarget::View) => {
-                        routes.append_return_to(routes.view(&key), &list)
-                    }
-                    (false, _) => routes.append_return_to(routes.edit(&key), &list),
-                }
+                };
+                let page =
+                    if target == RecordTarget::Edit && access.allows(ResourceOperation::Update) {
+                        routes.edit(&key)
+                    } else if access.allows(ResourceOperation::View) {
+                        routes.view(&key)
+                    } else {
+                        return String::new();
+                    };
+                routes.append_return_to(page, &list)
             });
         }
         if filtered(&self.table) {

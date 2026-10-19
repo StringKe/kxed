@@ -66,7 +66,9 @@ async fn disabled_delete_actions_cannot_be_called_directly() {
         .unwrap();
     let view = notes.clone();
     runtime
-        .page("/notes/{id}", move || ViewPage::make(view.clone()))
+        .page("/notes/{id}", move || {
+            ViewPage::make(view.clone()).without_delete()
+        })
         .unwrap();
     let edit = notes.clone();
     runtime

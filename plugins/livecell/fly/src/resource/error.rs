@@ -1,5 +1,5 @@
 //! Resource 操作的失败面。打开页面时的失败按种类渲染结果页：找不到是 404，无权是 403，其余带返回或重试；
-//! 事件里的失败按种类发通知，输入非法落到字段上。错误文案会直接进页面，实现方不要把内部细节写进来。
+//! 事件里的失败按种类发通知，标了字段的失败落到字段上。错误文案会直接进页面，实现方不要把内部细节写进来。
 //! 无权在这一层叫 `Denied`，转成 runtime 的 `LiveError`、SDUI 的 `ViewState` 与 `RecordError` 时跟随 HTTP 403 叫 `Forbidden`。
 
 use kxed_livecell_sdui::i18n::BuiltinMessage;
@@ -135,6 +135,7 @@ impl ResourceError {
     }
 
     /// 标出出错的表单字段，名字与表单字段名相同，例如 `amount` 或 `lines.0.qty`。
+    /// 不论种类，新建、编辑页与动作弹窗都把带字段的错误落在该字段下方，不带字段的才显示在提交区上方。
     pub fn on_field(mut self, field: impl Into<String>) -> Self {
         self.field = Some(field.into());
         self

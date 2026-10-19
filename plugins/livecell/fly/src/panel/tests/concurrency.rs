@@ -31,12 +31,8 @@ impl PanelAccess for Gate {
 }
 
 /// 每个 `N` 是一个独立 Resource 类型与导航条目，列表可见性都落到同一份 `Notes::access`。
+#[derive(Clone)]
 struct Probe<const N: usize>(Notes);
-
-fn probe<const N: usize>(notes: &Notes) -> impl Fn() -> Probe<N> + Send + Sync + 'static {
-    let notes = notes.clone();
-    move || Probe(notes.clone())
-}
 
 impl<const N: usize> ResourceContract for Probe<N> {
     type Record = Value;
@@ -105,18 +101,18 @@ async fn panel_navigation_decisions_stay_within_the_authorize_bound() {
     let notes = Notes::with_rows(0);
     let runtime = LivecellRuntime::default();
     Panel::new("admin", "/admin", gate.clone())
-        .resource(probe::<0>(&notes))
-        .resource(probe::<1>(&notes))
-        .resource(probe::<2>(&notes))
-        .resource(probe::<3>(&notes))
-        .resource(probe::<4>(&notes))
-        .resource(probe::<5>(&notes))
-        .resource(probe::<6>(&notes))
-        .resource(probe::<7>(&notes))
-        .resource(probe::<8>(&notes))
-        .resource(probe::<9>(&notes))
-        .resource(probe::<10>(&notes))
-        .resource(probe::<11>(&notes))
+        .resource(Probe::<0>(notes.clone()))
+        .resource(Probe::<1>(notes.clone()))
+        .resource(Probe::<2>(notes.clone()))
+        .resource(Probe::<3>(notes.clone()))
+        .resource(Probe::<4>(notes.clone()))
+        .resource(Probe::<5>(notes.clone()))
+        .resource(Probe::<6>(notes.clone()))
+        .resource(Probe::<7>(notes.clone()))
+        .resource(Probe::<8>(notes.clone()))
+        .resource(Probe::<9>(notes.clone()))
+        .resource(Probe::<10>(notes.clone()))
+        .resource(Probe::<11>(notes.clone()))
         .register(&runtime)
         .unwrap();
     let mounted = runtime

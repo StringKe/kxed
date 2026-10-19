@@ -177,17 +177,7 @@ impl ResourceContract for AccountsResource {
         })
     }
 
-    /// 没有编辑表单：显示名由本人在账户页改，停用与重置密码是单独的动作。
-    async fn update(
-        &self,
-        _viewer: &Viewer,
-        _id: &i64,
-        _data: &Value,
-    ) -> Result<(), ResourceError> {
-        Err(ResourceError::operation(ResourceErrorKind::Denied))
-    }
-
-    /// 账户的会话在下一次校验时失效；业务表经外键引用它时什么都不删，提示先处理引用行。
+    /// 没有编辑表单，显示名由本人在账户页改，停用与重置密码是单独的动作。账户的会话在下一次校验时失效；业务表经外键引用它时什么都不删，提示先处理引用行。
     async fn delete(&self, viewer: &Viewer, id: &i64) -> Result<(), ResourceError> {
         if self.require_operator(viewer).await? == *id {
             return Err(ResourceError::operation(ResourceErrorKind::Denied));

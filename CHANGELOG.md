@@ -475,6 +475,8 @@
 - 卡片里的时刻统一收 `SystemTime`：SDUI `WidgetChrome::updated_at`、`WidgetStatus::with_updated_at` 与 `Stat::countdown` 不再收文本或 Unix 毫秒，`widgets::iso_utc` 改收 `SystemTime`；卡片页脚的更新时间改写成带 `data-livecell-local-time` 的 `<time>`，服务端写到分钟的 UTC，browser runtime 按查看者的时区改写，Fly 仪表盘页脚随之按查看者时区显示；目录 key `sdui-widget-updated` 与 `sdui-widget-stale-since` 去掉 `$time` 参数，Fly 的 `fly-dashboard-time` 删除。见 [sdui-widget-time](docs/UPGRADING.md#sdui-widget-time)。
 - Fly 契约上的名字与图标一个概念一个名字：`DashboardContract::label(page)` 改名 `localized_label(page)`，与 `ResourceContract::localized_label` 同义；`DashboardContract::navigation_icon()` 与 `ResourceContract::navigation_icon()` 改名 `icon()`，与 `Label::icon`、SDUI `NavigationItem::icon` 同名，`Label::icon` 同时改收 `impl IntoClosure<Html>`。见 [fly-contract-names](docs/UPGRADING.md#fly-contract-names)。
 - SDUI 选择类控件的外观一致：单个 `Chip` 的外壳 class 由 `kxed-chip-field` 改为 `kxed-chip-single`，药丸画在字段 label 上，说明与错误在药丸外，字号与 ChipGroup 同随档位；`TreeSelect` 与 Cascader 共用 `kxed-picker-root` 外壳，有外框、聚焦主色边框与校验失败红框；Checkbox、Radio 与 Toggle 旁的文字和选项文字随档位变化；Cascader 校验文案改为业务说法并显示节点名称。见 [sdui-choice-shells](docs/UPGRADING.md#sdui-choice-shells)。
+- Fly `Panel::resource` 改收实现 `Clone` 的 Resource 实例，`.resource(move || x.clone())` 改写 `.resource(x)`；`ResourceContract` 的 `create`、`update`、`delete` 有了返回 `Denied` 的默认实现，只读 Resource 删掉这三个桩。见 [fly-panel-resource-instance](docs/UPGRADING.md#fly-panel-resource-instance)。
+- Fly Resource 的页面骨架跟随 `access`：列表行不放行 `Update` 而放行 `View` 时整行链接退到详情页，只读 Resource 的详情从列表可达；详情页的删除在记录放行 `Delete` 时出现，`ViewPage::deletable()` 改为 `ViewPage::without_delete()`；新建、编辑页与动作弹窗把 `on_field` 标了字段的错误不论种类落在字段下方，不再只认 `Invalid`。见 [fly-resource-pages-follow-access](docs/UPGRADING.md#fly-resource-pages-follow-access)。
 
 ### 新增
 

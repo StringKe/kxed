@@ -216,20 +216,7 @@ impl ResourceContract for MembersResource {
         Ok(user)
     }
 
-    /// 改角色与移出是单独的动作，没有编辑表单。
-    async fn update(
-        &self,
-        _viewer: &Viewer,
-        _id: &i64,
-        _data: &Value,
-    ) -> Result<(), ResourceError> {
-        Err(ResourceError::operation(ResourceErrorKind::Denied))
-    }
-
-    async fn delete(&self, _viewer: &Viewer, _id: &i64) -> Result<(), ResourceError> {
-        Err(ResourceError::operation(ResourceErrorKind::Denied))
-    }
-
+    /// 改角色与移出是单独的动作，没有编辑表单与删除。
     fn actions() -> Vec<ResourceAction> {
         let change = Modal::make(msg("fly-members-change-role-heading"))
             .description(msg("fly-members-change-role-description"))

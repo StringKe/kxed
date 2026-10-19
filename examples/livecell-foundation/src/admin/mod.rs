@@ -15,6 +15,6 @@ impl PanelAccess for PublicDemoAccess {
 pub fn register(runtime: &LivecellRuntime, notes: Notes) -> Result<(), MountError> {
     Panel::new("notes", "/", Arc::new(PublicDemoAccess))
         .brand(Brand::make("Notes").url("/notes"))
-        .resource(move || notes.clone())
+        .resource(notes)
         .register(runtime)
 }

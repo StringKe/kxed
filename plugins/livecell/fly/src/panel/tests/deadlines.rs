@@ -15,6 +15,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 /// 权限查询在 `delay` 之后放行全部操作；`None` 表示一直不返回。
+#[derive(Clone)]
 struct Delayed(Option<Duration>);
 
 impl ResourceContract for Delayed {
@@ -84,7 +85,7 @@ async fn a_stalled_resource_visibility_check_hides_only_its_entry() {
     let runtime = LivecellRuntime::default();
     Panel::new("admin", "/admin", open())
         .page("work", "Workbench", workbench)
-        .resource(|| Delayed(None))
+        .resource(Delayed(None))
         .register(&runtime)
         .unwrap();
     let page = runtime
@@ -141,7 +142,7 @@ async fn assert_stuck_home_opens(runtime: LivecellRuntime) {
     Panel::new("admin", "/admin", open())
         .dashboard("/", || Stuck)
         .page("work", "Workbench", workbench)
-        .resource(|| Delayed(None))
+        .resource(Delayed(None))
         .register(&runtime)
         .unwrap();
     let page = runtime
@@ -173,7 +174,7 @@ async fn a_short_command_timeout_tightens_the_panel_deadlines() {
 async fn shows_slow_entry(panel: Panel, runtime: &LivecellRuntime) -> bool {
     panel
         .page("work", "Workbench", workbench)
-        .resource(|| Delayed(Some(Duration::from_secs(2))))
+        .resource(Delayed(Some(Duration::from_secs(2))))
         .register(runtime)
         .unwrap();
     let page = runtime

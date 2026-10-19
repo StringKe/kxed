@@ -11,7 +11,7 @@ async fn edit_page(query: Option<&str>) -> String {
     let runtime = LivecellRuntime::default();
     let notes = Notes::seed();
     Panel::new("admin", "/admin", Arc::new(Access(AtomicBool::new(true))))
-        .resource(move || notes.clone())
+        .resource(notes)
         .register(&runtime)
         .unwrap();
     runtime

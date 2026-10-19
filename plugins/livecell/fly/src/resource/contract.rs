@@ -164,25 +164,32 @@ pub trait ResourceContract: Send + Sync + 'static {
         id: &Self::Id,
     ) -> impl Future<Output = Result<Self::Record, ResourceError>> + Send;
 
+    /// 三个写操作默认返回 `Denied`：只读 Resource 的 `access` 不放行写入，因此不用实现它们。
     fn create(
         &self,
-        viewer: &Viewer,
-        data: &Value,
-    ) -> impl Future<Output = Result<Self::Id, ResourceError>> + Send;
+        _viewer: &Viewer,
+        _data: &Value,
+    ) -> impl Future<Output = Result<Self::Id, ResourceError>> + Send {
+        async { Err(ResourceError::operation(ResourceErrorKind::Denied)) }
+    }
 
     /// 写入本身必须包含租户与行级条件，先查权限不能替代写入时的条件。
     fn update(
         &self,
-        viewer: &Viewer,
-        id: &Self::Id,
-        data: &Value,
-    ) -> impl Future<Output = Result<(), ResourceError>> + Send;
+        _viewer: &Viewer,
+        _id: &Self::Id,
+        _data: &Value,
+    ) -> impl Future<Output = Result<(), ResourceError>> + Send {
+        async { Err(ResourceError::operation(ResourceErrorKind::Denied)) }
+    }
 
     fn delete(
         &self,
-        viewer: &Viewer,
-        id: &Self::Id,
-    ) -> impl Future<Output = Result<(), ResourceError>> + Send;
+        _viewer: &Viewer,
+        _id: &Self::Id,
+    ) -> impl Future<Output = Result<(), ResourceError>> + Send {
+        async { Err(ResourceError::operation(ResourceErrorKind::Denied)) }
+    }
 
     fn actions() -> Vec<ResourceAction> {
         Vec::new()

@@ -479,7 +479,7 @@ async fn main() -> kxed::Result<()> {
     Panel::new("newsroom", "/", Arc::new(PublicDemoAccess))
         .brand(Brand::make("Newsroom").url("/"))
         .dashboard("/", move || home::Home::new(store.clone()))
-        .resource(move || articles.clone())
+        .resource(articles)
         .register(&plugin.runtime())?;
     App::new().plugin(plugin).run().await
 }
@@ -556,12 +556,12 @@ Back to Articles
 |---|---|---|
 | `ListPage` | `/articles` | `access`（`None` 检查列表与新建，当前页每行再按 `Some(id)` 检查）、`table`、`table_defaults`、`tree_parent`、`list`、`records`、`key_field`、`plural_label`、`label`、`localized_plural_label`、`localized_label`、`delete`、`actions`、`authorize_action`、`run_action` |
 | `CreatePage` | `/articles/create` | `access`（`None`）、`form`、`blank_form`、`mount_form`、`validator`、`dehydrator`、`create`、`label`、`plural_label`、`localized_label`、`localized_plural_label`、`actions`、`authorize_action`、`run_action` |
-| `ViewPage` | `/articles/{id}` | `access`（`Some(id)`）、`find`、`record_value`、`infolist`、`record_label`、`label`、`plural_label`、`localized_label`、`localized_plural_label`、`delete`（仅 `deletable()` 时）、`actions`、`authorize_action`、`run_action` |
+| `ViewPage` | `/articles/{id}` | `access`（`Some(id)`）、`find`、`record_value`、`infolist`、`record_label`、`label`、`plural_label`、`localized_label`、`localized_plural_label`、`delete`（记录放行 `Delete` 时）、`actions`、`authorize_action`、`run_action` |
 | `EditPage` | `/articles/{id}/edit` | `access`（`Some(id)`）、`find`、`record_value`、`mount_form`、`form`、`validator`、`dehydrator`、`update`、`delete`、`record_label`、`label`、`plural_label`、`localized_label`、`localized_plural_label`、`actions`、`authorize_action`、`run_action` |
 
 表里的方法按有没有默认实现分两组。
 
-没有默认实现、每个 Resource 都必须写的：`label`、`form`、`access`、`find`、`create`、`update`、`delete`，`list` 与 `records` 二选一（两者都不写时列表页报错），以及 `Record`（要实现 `Serialize`）与 `Id` 两个关联类型。
+没有默认实现、每个 Resource 都必须写的：`label`、`form`、`access`、`find`，`list` 与 `records` 二选一（两者都不写时列表页报错），以及 `Record`（要实现 `Serialize`）与 `Id` 两个关联类型。
 
 有默认实现的：
 
@@ -584,6 +584,7 @@ Back to Articles
 | `actions` | 空列表 |
 | `authorize_action` | 一律返回 `false` |
 | `run_action` | 一律返回 `Denied` |
+| `create`、`update`、`delete` | 一律返回 `Denied`；只读 Resource 的 `access` 不放行写入，不用实现 |
 
 本教程的列表要排序、搜索与徽标，因此自己实现 `table`；`store.rs` 的行里带着 `tenant`，默认的 `record_value` 只取 `id` 与表单字段，租户列不会进入浏览器可见的 store。详情页要展示表单外的字段（例如创建人）时，同时实现 `record_value` 与 `infolist`。
 
@@ -591,18 +592,22 @@ Back to Articles
 
 - `access` 每次 mount、event 与列表取数都会重新调用。`ListPage` 先用 `None` 检查列表权限，取回当前页后再对每一行用 `Some(id)` 调一次，行链接、行内删除与行动作按这一份结果显示；`CreatePage` 用 `None` 检查新建权限；`ViewPage` 与 `EditPage` 用 `Some(id)` 分别检查查看与修改权限，页头的编辑、删除入口再读同一份结果里的 `Update`、`Delete`。默认没有权限，`access` 是必须自己写的方法。各授权入口何时用见 [授权入口对照](AUTH.md#授权入口对照)。
 - `actions` 声明的动作在四个页面都会被装进页头或行操作，`authorize_action` 在生成可见性和执行前各检查一次，`run_action` 执行。`actions()` 留空时这三个方法都不会被调用；声明了动作却不实现 `authorize_action`，动作会被全部隐藏。
-- `delete` 同时被 `ListPage` 的行内删除、`EditPage` 的页头删除与 `ViewPage` 的页头删除（需要 `ViewPage::deletable()`）调用；`CreatePage` 不删除。
+- `delete` 同时被 `ListPage` 的行内删除、`EditPage` 的页头删除与 `ViewPage` 的页头删除调用，三处都只在这条记录放行 `Delete` 时出现；`CreatePage` 不删除。
 - `table_defaults` 与 `tree_parent` 只有 `ListPage` 读取：前者给初始分页、排序与筛选，后者返回父字段名时列表按 parent_id 渲染成树形表格。关联页面里的列表同样采用它们。
 - `list` 与 `records` 不是由页面直接调用，而是经 `ListPage` 内部的数据源包装，每次都先按当前 viewer 重新检查列表权限：取一页调 `list`（默认转给 `records` 数据源的 `load`），树形子行与展开行的 `detail` 每次用当前 viewer 重新取一次 `records` 数据源。
 - `record_id` 在四个页面骨架里都不被读取，创建后的跳转直接用 `create` 返回的 `Id`。
 
-`Panel::resource` 注册全部四页。需要自定义页面组合时可以使用 `Panel::page` 与 `Panel::hidden_page` 分别注册导航入口和隐藏页面。`page` 的名字可以是固定文案，也可以是 `Label::new(|page| ..)`：闭包收页面语言，与本节 `Home` 的 `localized_label(page)` 同形，每次进入页面时求值。侧栏图标与 Resource、仪表盘契约上的 `icon()` 是同一个槽位，在 `Label` 上接 `.icon(html)` 设置，例如 `Label::new(|_page| "Dashboard").icon(Html::text("D"))`，`Label` 与 `Html` 分别从 `kxed::plugins::livecell::fly` 与 `kxed::plugins::livecell::sdui` 引入。独立使用 `ListPage` 时，`record_target` 控制整行链接：`RecordTarget::View` 去详情页，`RecordTarget::Edit`（默认值）去编辑页，`RecordTarget::None` 不添加链接。链接所指向的页面必须同时注册。
+`Panel::resource` 注册全部四页。需要自定义页面组合时可以使用 `Panel::page` 与 `Panel::hidden_page` 分别注册导航入口和隐藏页面。`page` 的名字可以是固定文案，也可以是 `Label::new(|page| ..)`：闭包收页面语言，与本节 `Home` 的 `localized_label(page)` 同形，每次进入页面时求值。侧栏图标与 Resource、仪表盘契约上的 `icon()` 是同一个槽位，在 `Label` 上接 `.icon(html)` 设置，例如 `Label::new(|_page| "Dashboard").icon(Html::text("D"))`，`Label` 与 `Html` 分别从 `kxed::plugins::livecell::fly` 与 `kxed::plugins::livecell::sdui` 引入。
 
-页头上的动作同样可以摘掉：`ListPage::without_row_delete()` 去掉行内删除，`ViewPage::without_edit()` 去掉详情页的编辑入口，`EditPage::without_delete()` 去掉编辑页的删除动作。`ViewPage` 默认只读，要在详情页删除得显式调用 `ViewPage::deletable()`。
+`Panel::resource` 注册的四页按 `access` 决定页面骨架，没有另外的开关：整行链接去编辑页，这一行不放行 `Update` 而放行 `View` 时去详情页，两者都不放行时没有链接，只放行 `View` 的只读 Resource 因此照样能从列表点进详情；行内删除与详情、编辑页头的删除只在这条记录放行 `Delete` 时出现，编辑入口只在放行 `Update` 时出现。要让 Panel 里的某个动作不出现，就在 `access` 里不放行它，服务端同时拒绝直接调用。
+
+不经 `Panel::resource`、自己用 `Panel::page`、`Panel::hidden_page` 或 `runtime.page` 组页时，页面骨架另有几个 builder，只用来藏掉 `access` 已经放行的入口。`ListPage::record_target` 改整行链接的首选目标：`RecordTarget::Edit`（默认值）去编辑页、不能编辑时退到详情页，`RecordTarget::View` 只去详情页，`RecordTarget::None` 不添加链接；链接所指向的页面必须同时注册。
+
+页头与行内的动作同样可以摘掉：`ListPage::without_row_delete()` 去掉行内删除，`ViewPage::without_edit()` 去掉详情页的编辑入口，`ViewPage::without_delete()` 与 `EditPage::without_delete()` 去掉详情页与编辑页的删除；摘掉的删除同时拒绝直接事件调用。
 
 本教程不写 `validator()` 与 `dehydrator()`：标题的 `Rule::required()` 与 `min_length(3)` 在服务端照样执行，浏览器多塞的键（例如 `role`）进不了 `create` 与 `update`。`.child(Html)` 里预先渲染好的字段不在派生范围内。要多校验或少收一个字段时，在 `Validator` 与 `Dehydrator` 上用 `field` 追加或替换字段、用 `without` 去掉字段，派生规则见 [Fly 合同的 Resource 与页面](FLY.md#resource-与页面)。
 
-表单规则之外的服务端二次校验（唯一性以外的业务约束、跨字段关系）在 service 里做，失败时返回 `ResourceError::invalid(message).on_field(name)`。文案只落在该字段下方，不另发通知，表单与输入保留；不标字段的错误与其他服务错误显示在提交按钮上方的常驻提示里，下一次提交时清除。唯一约束冲突仍用 `ResourceError::conflict`。service 也会被表单以外的入口调用（种子、运维命令、测试），写入前要跑字段规则时复用字段上的同一组 `Rule`，不在 service 里再写一遍上限：
+表单规则之外的服务端二次校验（唯一性以外的业务约束、跨字段关系）在 service 里做，失败时返回 `ResourceError::invalid(message).on_field(name)`。用 `on_field` 标了字段的错误不论种类都只落在该字段下方，不另发通知，表单与输入保留；唯一约束冲突用 `ResourceError::conflict(message).on_field(name)`，文案同样落在冲突的字段下方。不标字段的服务错误显示在提交按钮上方的常驻提示里，下一次提交时清除。service 也会被表单以外的入口调用（种子、运维命令、测试），写入前要跑字段规则时复用字段上的同一组 `Rule`，不在 service 里再写一遍上限：
 
 ```rust
 ResourceError::validate(&Validator::from_schema(Self::form()), data, viewer)?;
@@ -984,7 +989,7 @@ async fn main() -> kxed::Result<()> {
             .tenant_parameter("tenant")
             .brand(Brand::make("Newsroom"))
             .dashboard("/", move || home::Home::new(store.clone()))
-            .resource(move || articles.clone())
+            .resource(articles)
             .register(&pages)?;
         Ok(())
     });
@@ -1008,7 +1013,7 @@ async fn main() -> kxed::Result<()> {
 
 后台用户的角色就是当前租户的成员角色：入口缺省把成员角色接成账户 guard 的授权来源，handler 里写 `ctx.require_role("admin").await?` 判的是当前租户里的角色，每次检查都重读成员表；`Store` 里的 `FlyAccounts::member_role(&viewer)` 读的是同一份数据。要换成自己的角色与权限来源时写 `.with_access(roles)`（`roles` 实现 `GuardAccess`，写法见 [认证教程的角色与权限](guide/13-auth.md#角色与权限)）。
 
-要让租户 admin 在后台管成员，在回调里加 `let members = ready.accounts().members_resource(["admin"])?;`，再 `.resource(move || members.clone())`：侧栏多出「成员」，列表、加入已有账户、改角色与移出都按调用者在当前租户的角色判定。全站开户、停用与重置密码的页面是 `accounts_resource(tenant, role)?`，只给运维租户里的运维角色。两页的规则见 [Fly 合同的内置账户页与成员页](FLY.md#内置账户页与成员页)，接线示例是 [`examples/fly-tenant/src/main.rs`](../examples/fly-tenant/src/main.rs)。
+要让租户 admin 在后台管成员，在回调里加 `let members = ready.accounts().members_resource(["admin"])?;`，再 `.resource(members)`：侧栏多出「成员」，列表、加入已有账户、改角色与移出都按调用者在当前租户的角色判定。全站开户、停用与重置密码的页面是 `accounts_resource(tenant, role)?`，只给运维租户里的运维角色。两页的规则见 [Fly 合同的内置账户页与成员页](FLY.md#内置账户页与成员页)，接线示例是 [`examples/fly-tenant/src/main.rs`](../examples/fly-tenant/src/main.rs)。
 
 另有面向 API 的 JWT guard 时再加 `.guard(AuthGuard::new("api")?)` 并设 `auth.jwt.guard = "api"`，两个 builder 与 `AuthPlugin` 的同名方法一致，只在 `seaorm` 返回的类型上存在。要自己构造账户 service，或自己选认证存储与 session 后端时，见 [Fly 合同的账户与会话](FLY.md#账户与会话)。
 

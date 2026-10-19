@@ -10,14 +10,13 @@ use std::sync::Arc;
 
 fn workbench_with_notes(notes: &Notes) -> LivecellRuntime {
     let runtime = LivecellRuntime::default();
-    let resource = notes.clone();
     let title = "Workbench".to_string();
     Panel::new("admin", "/admin", Arc::new(Access(AtomicBool::new(true))))
         .page("work", &title, || Counter {
             calls: Arc::default(),
             drops: Arc::default(),
         })
-        .resource(move || resource.clone())
+        .resource(notes.clone())
         .register(&runtime)
         .unwrap();
     runtime
@@ -120,6 +119,7 @@ async fn a_denied_current_page_skips_resource_visibility_checks() {
 
 /// kxed 默认不做词形变化，`plural_label` 落回 `label`：列表导航段与详情页找不到记录时
 /// 退回的资源名会是同一个词，用它重现并验证面包屑不会相邻重复。
+#[derive(Clone)]
 struct Widgets;
 
 impl ResourceContract for Widgets {
@@ -182,7 +182,7 @@ impl ResourceContract for Widgets {
 async fn a_missing_record_keeps_the_breadcrumb_free_of_a_duplicate_tail_segment() {
     let runtime = LivecellRuntime::default();
     Panel::new("admin", "/admin", Arc::new(Access(AtomicBool::new(true))))
-        .resource(|| Widgets)
+        .resource(Widgets)
         .register(&runtime)
         .unwrap();
     let page = runtime
@@ -206,8 +206,8 @@ async fn a_resource_icon_reaches_its_sidebar_entry() {
     let runtime = LivecellRuntime::default();
     let notes = Notes::seed();
     Panel::new("admin", "/admin", Arc::new(Access(AtomicBool::new(true))))
-        .resource(|| Widgets)
-        .resource(move || notes.clone())
+        .resource(Widgets)
+        .resource(notes)
         .register(&runtime)
         .unwrap();
     let page = runtime

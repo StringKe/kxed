@@ -1,4 +1,4 @@
-//! 契约默认实现：校验与提交面从 `form()` 派生，service 的输入非法错误落到字段上。
+//! 契约默认实现：校验与提交面从 `form()` 派生，service 标了字段的错误落到字段上。
 
 use super::pages::{call, message, update};
 use super::support::Drafts;
@@ -130,6 +130,64 @@ async fn an_invalid_service_error_lands_on_its_field_and_keeps_the_form() {
         .iter()
         .any(|effect| matches!(effect, Effect::Navigate { .. })));
     assert!(drafts.data().created.is_empty());
+}
+
+/// 字段落点不看错误种类：Conflict 与 NotFound 标了字段同样落在字段下方，提交区上方没有提示。
+#[tokio::test]
+async fn a_field_error_of_any_kind_lands_on_its_field() {
+    for (path, error) in [
+        (
+            "/draft-notes/create",
+            ResourceError::conflict("Title is taken"),
+        ),
+        (
+            "/draft-notes/1/edit",
+            ResourceError::not_found("No such title"),
+        ),
+    ] {
+        let drafts = Drafts::seed();
+        drafts.fail_next_write(error.on_field("title"));
+        let runtime = runtime_for(&drafts);
+        let viewer = Viewer::anonymous();
+        let mounted = runtime.mount(path, None, viewer.clone()).await.unwrap();
+        let input = vec![update("field:title", json!("Plan"))];
+        let save = vec![call(ACTION_SAVE, vec![])];
+        let reply = runtime
+            .handle(
+                message(&mounted, "save", mounted.revision, input, save),
+                &viewer,
+            )
+            .await
+            .unwrap();
+        assert_eq!(field_errors(&reply), ["title"], "{path}");
+        assert!(!morphed(&reply, "class=\"kxed-alert"), "{path}");
+    }
+
+    let drafts = Drafts::seed();
+    let runtime = runtime_for(&drafts);
+    let viewer = Viewer::anonymous();
+    let mounted = runtime
+        .mount("/draft-notes", None, viewer.clone())
+        .await
+        .unwrap();
+    drafts.fail_next_write(ResourceError::conflict("Title is taken").on_field("title"));
+    let title = modal_field(PUBLISH, "title");
+    let input = vec![update(&format!("field:{title}"), json!("Soon"))];
+    let reply = runtime
+        .handle(
+            message(
+                &mounted,
+                "publish",
+                mounted.revision,
+                input,
+                vec![call(PUBLISH, vec![])],
+            ),
+            &viewer,
+        )
+        .await
+        .unwrap();
+    assert_eq!(field_errors(&reply), [title]);
+    assert!(drafts.data().actions.is_empty());
 }
 
 #[tokio::test]

@@ -251,4 +251,5 @@ pub(super) const RENAMES: &[(&str, &str, &str)] = &[
     ("kxed-tree-select-tag", "kxed-tag", "sdui-picker-chips"),
     ("kxed-tree-select-remove", "kxed-tag-close", "sdui-picker-chips"),
     ("kxed-cascader-chips", "kxed-picker-chips", "sdui-picker-chips"),
+    ("ViewPage::deletable", "ViewPage::without_delete", "fly-resource-pages-follow-access"),
 ];

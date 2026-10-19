@@ -6,7 +6,7 @@ Fly 是基于 `kxed-livecell-sdui` 的独立应用层 crate，提供 Panel、Res
 
 ## Panel
 
-`Panel::new(id, base, access)` 接收稳定的 Panel ID、路由前缀和显式的 `Arc<impl PanelAccess>`；`PanelAccess` 的 `allows` 与 `allows_paths` 直接写成 `async fn`。`page(path, label, factory)` 注册有导航入口的页面，`hidden_page(path, factory)` 注册不出现在导航中的页面，`resource(factory)` 按 Resource 契约注册列表、新建、详情和编辑页。`register(&runtime)` 完成注册；失败必须中止应用启动。`dashboard(path, factory)` 注册有导航入口的仪表盘页，见[仪表盘](#仪表盘)。
+`Panel::new(id, base, access)` 接收稳定的 Panel ID、路由前缀和显式的 `Arc<impl PanelAccess>`；`PanelAccess` 的 `allows` 与 `allows_paths` 直接写成 `async fn`。`page(path, label, factory)` 注册有导航入口的页面，`hidden_page(path, factory)` 注册不出现在导航中的页面，`resource(resource)` 收一个实现 `Clone` 的 Resource 实例，按 Resource 契约注册列表、新建、详情和编辑页，每次进入页面克隆一份，持有的连接池这类状态因此应是共享句柄。`register(&runtime)` 完成注册；失败必须中止应用启动。`dashboard(path, factory)` 注册有导航入口的仪表盘页，见[仪表盘](#仪表盘)。
 
 三个有导航入口的注册方式用同一种条目模型 `Label`（`kxed::plugins::livecell::fly::Label`）：名字在每次 mount 时按 page 语言求值，图标可选。`page` 的 `label` 收 `impl IntoLabel`：固定文案 `&str`、`String` 或 `&String`；或者 `Label::new(|page| MESSAGES.text(page, "nav-reports"))`，闭包收 `&Language`，与 `DashboardContract::localized_label(page)` 同形，参数不写类型标注，要图标时接 `.icon(icon)`。`dashboard` 的条目取 `DashboardContract::localized_label(page)` 与 `DashboardContract::icon()`，`resource` 的条目取 `ResourceContract::localized_plural_label(page)` 与 `ResourceContract::icon()`，两个 `icon` 的缺省都是没有图标。名字与图标在三处同名：按 page 语言显示的名字都叫 `localized_*`，`ResourceContract::label()` 只是默认路由与日志用的稳定名字；侧栏图标在契约上与 `Label` 上都叫 `icon`。
 
@@ -127,7 +127,7 @@ let accounts = FlyAccountPlugin::seaorm("/account", "/t/{tenant}/orders")?.with_
     let orders = Orders::new(ready.connection(), ready.accounts())?;
     Panel::new("admin", "/t/{tenant}", ready.accounts())
         .tenant_parameter("tenant")
-        .resource(move || orders.clone())
+        .resource(orders)
         .register(&runtime)?;
     Ok(())
 });
@@ -399,8 +399,8 @@ let accounts = ready.accounts();
 let members = accounts.members_resource(["admin"])?;
 let directory = accounts.accounts_resource("acme", "admin")?;
 Panel::new("admin", "/t/{tenant}", accounts)
-    .resource(move || members.clone())
-    .resource(move || directory.clone())
+    .resource(members)
+    .resource(directory)
     .register(&runtime)?;
 ```
 
@@ -415,7 +415,7 @@ Panel::new("admin", "/t/{tenant}", accounts)
 
 ## Resource 与页面
 
-`ResourceContract` 显式声明表单、表格、详情、校验、提交转换和记录投影。实现方提供 `access`、`find`、`create`、`update`、`delete`，列表取数在 `list(viewer, query)` 与 `records(viewer)` 中二选一：`list` 返回一页 `RecordPage`，`records` 返回同时支持树形子行与展开行的数据源（`Records::new(source)` 或 `record_loader(..)` 得到的 `Records`），只写 `records` 时 `list` 默认转给它的 `load`，两者都不写时列表页报错。可以使用自己的 service。`access`、`list`、四个数据操作、`authorize_action`、`run_action` 与 `mount_form` 直接写成 `async fn`；trait 把它们声明为返回 `impl Future + Send`，页面的 mount 与 event future 因此可以跨线程。所有异步操作发生在 `mount` 或 event handler，`render` 保持同步。`record_value` 只应包含允许展示和编辑的字段。
+`ResourceContract` 显式声明表单、表格、详情、校验、提交转换和记录投影。实现方提供 `access` 与 `find`，`create`、`update`、`delete` 默认返回 `Denied`，只读 Resource 不用实现，列表取数在 `list(viewer, query)` 与 `records(viewer)` 中二选一：`list` 返回一页 `RecordPage`，`records` 返回同时支持树形子行与展开行的数据源（`Records::new(source)` 或 `record_loader(..)` 得到的 `Records`），只写 `records` 时 `list` 默认转给它的 `load`，两者都不写时列表页报错。可以使用自己的 service。`access`、`list`、四个数据操作、`authorize_action`、`run_action` 与 `mount_form` 直接写成 `async fn`；trait 把它们声明为返回 `impl Future + Send`，页面的 mount 与 event future 因此可以跨线程。所有异步操作发生在 `mount` 或 event handler，`render` 保持同步。`record_value` 只应包含允许展示和编辑的字段。
 
 能从已声明内容推出的方法有默认实现：
 
@@ -438,7 +438,9 @@ Panel::new("admin", "/t/{tenant}", accounts)
 
 表格要排序、筛选或展示表单外的列，详情要展示表单外的字段时，分别自己实现 `table`、`record_value` 与 `infolist`。
 
-service 的二次校验失败返回 `ResourceError::invalid(message)`，用 `on_field(name)` 标出字段；按字段规则校验时写 `ResourceError::validate(&Validator::from_schema(Self::form()), data, viewer)?`，一次调用按可信 viewer 跑全部规则，不合格时返回整张错误表转成的一个 `Invalid`；service 拿不到页面语言，文案是英文，API handler 与导入任务用 `validate_localized(.., &language)`，与页面一致（`language` 与 handler 参数 `RequestViewer` 见 [页面之外的界面语言](LIVECELL.md#页面之外的界面语言)）。手里已有 `Validator::run_as` 的错误表时用 `ResourceError::from_validation(errors)` 转换，空表返回 `None`。`field_errors()` 带全部字段的文案（按字段名排序），`field()` 是其中第一个。`Invalid` 是输入问题，改了输入才会成功，不可重试；新建、编辑页与动作弹窗把带字段的 `Invalid` 文案只落在该字段下方并保留输入，不再弹通知。不带字段的写入失败（`Conflict`、`Failed`、`Denied` 与不带字段的 `Invalid`）显示在提交区上方带 `role="alert"` 的常驻提示里，下次提交时清除。唯一约束冲突仍是 `Conflict`。`From<RecordError>` 把 permanent 转成 `Invalid`，`Conflict` 经 `RecordError` 往返后因此读作 `Invalid`。
+service 的二次校验失败返回 `ResourceError::invalid(message)`，用 `on_field(name)` 标出字段；按字段规则校验时写 `ResourceError::validate(&Validator::from_schema(Self::form()), data, viewer)?`，一次调用按可信 viewer 跑全部规则，不合格时返回整张错误表转成的一个 `Invalid`；service 拿不到页面语言，文案是英文，API handler 与导入任务用 `validate_localized(.., &language)`，与页面一致（`language` 与 handler 参数 `RequestViewer` 见 [页面之外的界面语言](LIVECELL.md#页面之外的界面语言)）。手里已有 `Validator::run_as` 的错误表时用 `ResourceError::from_validation(errors)` 转换，空表返回 `None`。`field_errors()` 带全部字段的文案（按字段名排序），`field()` 是其中第一个。
+
+`Invalid` 是输入问题，改了输入才会成功，不可重试；新建、编辑页与动作弹窗把用 `on_field` 标了字段的错误落在该字段下方并保留输入，不弹通知，与种类无关：唯一约束冲突返回 `ResourceError::conflict(message).on_field(name)`，仍是 `Conflict`，文案落在冲突的字段下方。不带字段的写入失败（`Conflict`、`Failed`、`Denied` 与 `Invalid` 都一样）显示在提交区上方带 `role="alert"` 的常驻提示里，下次提交时清除。`From<RecordError>` 把 permanent 转成 `Invalid`，`Conflict` 经 `RecordError` 往返后因此读作 `Invalid`。
 
 `ListPage`、`CreatePage`、`EditPage`、`ViewPage` 通过 `ResourceRoutes` 交换 URL 和记录 ID。记录 ID 按单个路径段转义；ID 恰为 `create` 时，`view` 把首字母写成 `%63`，详情地址因此只匹配 `{id}` 而不落到新建页，但按解码路径裁决的 `AuthPlugin` 与 `AuthorizationPlugin` 规则看到的仍是 `/base/create`。ID 不能是 `.` 或 `..`：WHATWG URL 解析把这两个段及其 `%2E` 转义形式都当作点段折叠，服务端 `canonical_path` 对点段返回 400，因此这类记录没有可用的详情与编辑地址，业务 ID 需避开这两个值。编辑与详情每次 mount 重新取数；`mount_form` 的一次性副作用只在 `MountReason::Initial` 下执行。重挂会恢复表单输入并重新取得记录。
 
@@ -452,7 +454,7 @@ service 的二次校验失败返回 `ResourceError::invalid(message)`，用 `on_
 
 `ResourceContract::tree_parent()` 返回父字段名时，`ListPage` 把 `table_defaults()` 换成 `TableQuery::with_tree(parent)`，列表渲染成树形表格，只对根行分页。`records` 返回的数据源按 `query.tree_parent()` 只取根行，把有子行的根标成 `Record::with_lazy_children`，并实现 `RecordSource::children(query, parent)` 取一层子行；小数据集可以用 `tree_records` 一次嵌好整棵树。`ListPage` 在每次 `load`、`children` 与展开行的 `detail` 之前都重新检查列表权限，service 在子行查询里同样必须应用 viewer 的租户与行级条件。当前页各行的 `access` 与动作裁决覆盖已取回的全部节点，展开后的子行同样只在授权后显示链接与动作。内置 `SeaOrmStore` 不实现 `children`，树形列表需要自定义 service。
 
-`access(viewer, id)` 返回 `ResourceAccess`，默认没有权限。`id == None` 检查列表和新建权限，`Some(id)` 检查对应记录的查看、修改和删除权限。页面每次 mount、event 和列表取数都重新检查，行链接和内置动作使用同一份权限结果。列表页对当前页各行的 `access` 与各 (动作, 记录) 的 `authorize_action` 限量并发发起，同一页面同时在途的裁决最多 `AUTHORIZE_CONCURRENCY`（8）个，一次翻页不会占满数据库连接池；实现必须能承受这一并发度。`without_delete`、`without_row_delete` 和详情页默认关闭的删除操作同时拒绝直接事件调用。
+`access(viewer, id)` 返回 `ResourceAccess`，默认没有权限。`id == None` 检查列表和新建权限，`Some(id)` 检查对应记录的查看、修改和删除权限。页面每次 mount、event 和列表取数都重新检查，行链接和内置动作使用同一份权限结果。列表页对当前页各行的 `access` 与各 (动作, 记录) 的 `authorize_action` 限量并发发起，同一页面同时在途的裁决最多 `AUTHORIZE_CONCURRENCY`（8）个，一次翻页不会占满数据库连接池；实现必须能承受这一并发度。行链接、行内删除与详情、编辑页头的删除都跟随这份结果：列表整行链接默认去编辑页，这一行不放行 `Update` 而放行 `View` 时退到详情页，两者都不放行时没有链接；详情与编辑页的删除在记录放行 `Delete` 时出现。`ListPage::without_row_delete`、`ViewPage::without_delete` 与 `EditPage::without_delete` 去掉已放行的删除时，同时拒绝直接事件调用。
 
 | 条件 | 行为 |
 | --- | --- |
@@ -504,7 +506,7 @@ fn actions() -> Vec<ResourceAction> {
 
 `authorize_action(viewer, action, id)` 默认返回 `false`，每次生成动作可见性及执行前重新检查。返回 `false` 隐藏或拒绝该动作，返回错误使本次检查失败；列表行的终局错误按上文只收回该行动作。Page 传入 `None`，Record 和 Bulk 传入具体 ID。列表动作只接受当前页已有的规范化记录 ID；详情和编辑动作只能操作路由绑定的记录。批量动作的调用不带 ID，参数必须为空；执行对象是应用这次调用时表格的选中集合（`TableState::selection`），同一次渲染上先改勾选再点批量按钮时动作落在改过的集合上。批量最多 100 条，选中集合只保留当前页的去重 key，空集合与已失效的选择一律拒绝，全部记录授权通过后才执行 service。客户端可见性、`metadata` 和 modal 字段不授予权限。
 
-`run_action(viewer, action, target, data)` 接收 `ActionTarget::Page`、`Record(Id)` 或 `Bulk(Vec<Id>)`，以及对应 modal 的校验和脱水结果。表单、其他行的 modal 和表格状态不进入此提交面。校验与业务失败保留弹窗和输入；业务错误显示在弹窗内，带字段的 `Invalid` 显示在弹窗里对应字段下方。成功后列表重新取数并清空选择，详情重新加载（重载返回 `Failed` 时只通知并保留当前记录，其他错误清空记录），新建和编辑导航回当前页面并重新装载表单。执行成功会放弃当前新建或编辑页的未保存输入。
+`run_action(viewer, action, target, data)` 接收 `ActionTarget::Page`、`Record(Id)` 或 `Bulk(Vec<Id>)`，以及对应 modal 的校验和脱水结果。表单、其他行的 modal 和表格状态不进入此提交面。校验与业务失败保留弹窗和输入；不带字段的业务错误显示在弹窗内，用 `on_field` 标了字段的错误不分种类显示在弹窗里对应字段下方。成功后列表重新取数并清空选择，详情重新加载（重载返回 `Failed` 时只通知并保留当前记录，其他错误清空记录），新建和编辑导航回当前页面并重新装载表单。执行成功会放弃当前新建或编辑页的未保存输入。
 
 service 仍须显式接受字段，在写入时检查租户、归属和业务条件。批量 service 负责事务与部分失败策略，Fly 不把多个写入自动包装成事务。业务副作用由 service 幂等约束，不能依赖页面事件的去重窗口。重挂只重建授权和恢复输入，不自动执行动作。完整自定义 service 示例见 [便签动作](../examples/livecell-foundation/src/notes/actions.rs)，SeaORM consumer 见 [SeaORM 动作 consumer](../tests/repo/fixtures/fly-seaorm-consumer/src/actions.rs)。
 

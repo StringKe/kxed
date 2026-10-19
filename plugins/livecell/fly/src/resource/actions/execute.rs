@@ -76,12 +76,12 @@ impl ActionState {
             .await
         {
             let message = error.localized_message(&*ctx);
-            match (error.kind(), error.field()) {
-                (ResourceErrorKind::Invalid, Some(field)) => {
+            match error.field() {
+                Some(field) => {
                     let path = |name: &str| modal_field(&key, name);
                     add_field_errors(ctx, &error, path, field, message);
                 }
-                _ => ctx.add_error(modal_scope(&key), message),
+                None => ctx.add_error(modal_scope(&key), message),
             }
             return Err(error);
         }

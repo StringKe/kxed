@@ -57,7 +57,7 @@ impl<R: ResourceContract> ViewPage<R> {
             auto_heading: true,
             default_title: true,
             editable: true,
-            deletable: false,
+            deletable: true,
             access: ResourceAccess::none(),
             actions: ActionState::new(R::actions()),
             error: None,
@@ -95,9 +95,9 @@ impl<R: ResourceContract> ViewPage<R> {
         self
     }
 
-    /// 页头加删除动作。详情页默认只读，删除要显式打开。
-    pub fn deletable(mut self) -> Self {
-        self.deletable = true;
+    /// 去掉页头的删除动作，删除事件也一并拒绝。
+    pub fn without_delete(mut self) -> Self {
+        self.deletable = false;
         self
     }
 
