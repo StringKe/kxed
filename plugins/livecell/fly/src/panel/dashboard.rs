@@ -1,18 +1,18 @@
 use super::{routes, Entry, Label, Panel};
 use crate::dashboard::{DashboardContract, DashboardPage};
-use kxed_livecell_sdui::ComponentBox;
+use kxed_livecell_sdui::{Closure, ComponentBox};
 use std::sync::Arc;
 
 impl Panel {
-    /// 注册有导航入口的仪表盘页，条目名取 `D::label`、图标取 `D::navigation_icon`。入口与 `page` 一样经 Panel 权限检查，
+    /// 注册有导航入口的仪表盘页，条目名取 `D::localized_label`、图标取 `D::icon`。入口与 `page` 一样经 Panel 权限检查，
     /// 卡片级的权限由各卡片的 `load` 返回 `Denied` 表达，只让那一块卡片显示无权。
     pub fn dashboard<D, F>(mut self, path: impl AsRef<str>, factory: F) -> Self
     where
         D: DashboardContract,
         F: Fn() -> D + Send + Sync + 'static,
     {
-        let mut label = Label::new(|page| D::label(page));
-        label.icon = D::navigation_icon();
+        let mut label = Label::new(|page| D::localized_label(page));
+        label.icon = D::icon().map(Closure::value);
         self.shared.entries.push(Entry {
             path: routes::join(&self.base, path.as_ref()),
             label: Some(label),

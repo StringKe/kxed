@@ -1,9 +1,11 @@
+use super::access::{record_decision_timeout, NAVIGATION_DECISION_TIMEOUT};
 use super::Shared;
 use crate::ResourceRoutes;
 use kxed_livecell_sdui::{
     MountCtx, Navigation, NavigationAccess, NavigationItem, ResolvedNavigation, Viewer,
 };
 use std::sync::{Arc, OnceLock};
+use tokio::time::timeout;
 
 pub(super) fn bind(shared: &Shared, ctx: &MountCtx<'_>) -> Navigation {
     let language = ctx.language();
@@ -80,15 +82,20 @@ impl NavigationAccess for PanelNavigation {
             .await
     }
 
+    /// 整批以 `NAVIGATION_DECISION_TIMEOUT` 为界：到期与裁决失败同样是暂时故障，页面回可重试的 503，不放行也不等到命令期限。
     async fn allows_all(&self, urls: &[String], viewer: &Viewer) -> Result<Vec<bool>, String> {
         let paths: Vec<String> = std::iter::once(self.current_path.clone())
             .chain(urls.iter().cloned())
             .collect();
-        let grants = self
+        let decision = self
             .shared
             .access
-            .allows_paths(&self.shared.id, viewer, &paths)
-            .await?;
+            .allows_paths(&self.shared.id, viewer, &paths);
+        let Ok(grants) = timeout(NAVIGATION_DECISION_TIMEOUT, decision).await else {
+            record_decision_timeout(&self.shared.id, &self.current_path);
+            return Err("Panel access decision timed out".to_string());
+        };
+        let grants = grants?;
         if grants.len() != paths.len() {
             return Err("Panel access returned a mismatched decision count".to_string());
         }

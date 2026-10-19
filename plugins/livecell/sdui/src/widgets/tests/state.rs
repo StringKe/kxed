@@ -5,6 +5,26 @@ use crate::widgets::{
     WidgetStatus, Widgets,
 };
 use crate::{ClosureCtx, Html, ViewState};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+/// 2026-10-19 10:42 UTC。
+fn reading_time() -> SystemTime {
+    UNIX_EPOCH + Duration::from_secs(1_792_406_520)
+}
+
+/// 页脚的时刻是带机器读值的 `<time>`，标给 runtime 按查看者时区改写，服务端文本是到分钟的 UTC。
+fn assert_local_time(footer: &str, lead: &str) {
+    assert!(footer.contains(&format!("{lead} <time")), "{footer}");
+    assert!(
+        footer.contains("datetime=\"2026-10-19T10:42Z\""),
+        "{footer}"
+    );
+    assert!(
+        footer.contains("data-livecell-local-time=\"datetime\""),
+        "{footer}"
+    );
+    assert!(footer.contains(">2026-10-19 10:42 UTC</time>"), "{footer}");
+}
 
 fn revenue() -> StatWidget {
     StatWidget::make()
@@ -69,22 +89,23 @@ fn each_card_states_loading_empty_and_failure_without_affecting_its_neighbours()
 
 #[test]
 fn the_footer_tells_when_the_reading_was_taken_and_whether_it_is_stale() {
-    let fresh = revenue().updated_at("10:42").render().into_string();
+    let fresh = revenue().updated_at(reading_time()).render().into_string();
     assert!(fresh.contains("class=\"kxed-widget-footer\""), "{fresh}");
-    assert!(fresh.contains("Updated 10:42"), "{fresh}");
+    assert_local_time(&fresh, "Updated");
     assert!(!fresh.contains("data-kxed-stale"), "{fresh}");
 
     let stale = revenue()
-        .updated_at("10:42")
+        .updated_at(reading_time())
         .stale(true)
         .render()
         .into_string();
     assert!(stale.contains("data-kxed-stale=\"true\""), "{stale}");
-    assert!(
-        stale.contains("May be out of date; updated 10:42"),
-        "{stale}"
-    );
+    assert_local_time(&stale, "May be out of date; updated");
     assert!(stale.contains("$ 0.00"), "{stale}");
+
+    let unknown = revenue().stale(true).render().into_string();
+    assert!(unknown.contains(">May be out of date</span>"), "{unknown}");
+    assert!(!unknown.contains("<time"), "{unknown}");
 
     let plain = revenue().render().into_string();
     assert!(!plain.contains("kxed-widget-footer"), "{plain}");
@@ -117,16 +138,13 @@ fn a_hosting_page_overrides_the_declared_state_of_the_wrapped_widget() {
 
     let stale = render(
         WidgetStatus::new(ViewState::Ready)
-            .with_updated_at("10:42")
+            .with_updated_at(reading_time())
             .with_stale(true),
     )
     .into_string();
     assert!(stale.contains("$ 0.00"), "{stale}");
     assert!(stale.contains("data-kxed-stale=\"true\""), "{stale}");
-    assert!(
-        stale.contains("May be out of date; updated 10:42"),
-        "{stale}"
-    );
+    assert_local_time(&stale, "May be out of date; updated");
 }
 
 #[test]

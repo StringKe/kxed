@@ -1,9 +1,11 @@
+use super::access::{record_decision_timeout, NAVIGATION_DECISION_TIMEOUT};
 use super::{routes, Entry, Panel, Visibility};
 use crate::{
     CreatePage, EditPage, ListPage, ResourceContract, ResourceOperation, ResourceRoutes, ViewPage,
 };
-use kxed_livecell_sdui::{ComponentBox, LiveError, MountCtx};
+use kxed_livecell_sdui::{Closure, ComponentBox, LiveError, MountCtx};
 use std::sync::Arc;
+use tokio::time::{timeout_at, Instant};
 
 #[derive(Clone, Copy)]
 enum PageKind {
@@ -24,11 +26,20 @@ impl Panel {
             .with_id_param(declared.id_param());
         let factory = Arc::new(factory);
         let source = factory.clone();
+        let (panel, entry) = (self.shared.id.clone(), routes.index_pattern());
         let visibility: Visibility = Arc::new(move |viewer| {
             let resource = source();
-            // 只有可重试失败才让整次导航裁决失败；拒绝与找不到是终局，只隐藏这一条。
+            let (panel, entry) = (panel.clone(), entry.clone());
+            // 一次解析的全部可见性回调在同一时刻构造，期限因此从这一批开始算，整段至多一个期限。
+            let deadline = Instant::now() + NAVIGATION_DECISION_TIMEOUT;
+            // 只有可重试失败才让整次导航裁决失败；拒绝、找不到与到期只隐藏这一条。
             Box::pin(async move {
-                match resource.access(&viewer, None).await {
+                let Ok(decision) = timeout_at(deadline, resource.access(&viewer, None)).await
+                else {
+                    record_decision_timeout(&panel, &entry);
+                    return Ok(false);
+                };
+                match decision {
                     Ok(access) => Ok(access.allows(ResourceOperation::List)),
                     Err(error) if error.is_retryable() => Err(error.to_string()),
                     Err(_) => Ok(false),
@@ -36,7 +47,7 @@ impl Panel {
             })
         });
         let mut label = super::Label::new(|page| R::localized_plural_label(page));
-        label.icon = R::navigation_icon();
+        label.icon = R::icon().map(Closure::value);
         let account = self
             .shared
             .account_links

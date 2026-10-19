@@ -20,7 +20,7 @@ impl Home {
 }
 
 impl DashboardContract for Home {
-    fn label(page: &impl PageLanguage) -> String {
+    fn localized_label(page: &impl PageLanguage) -> String {
         MESSAGES.text(page, "order-home")
     }
 

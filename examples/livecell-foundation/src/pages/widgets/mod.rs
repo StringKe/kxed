@@ -14,14 +14,14 @@ use kxed::serde_json::{json, Value};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 /// 倒计时从页面首次进入算起，几秒内归零，回归用例能等到 `countdown_finish` 发出的动作。
-const COUNTDOWN_MS: i64 = 3_000;
+const COUNTDOWN: Duration = Duration::from_secs(3);
 /// `/media/broken.png` 返回 200 但内容不是图片，浏览器解码失败后派发 error。
 pub const BROKEN_IMAGE: &str = "/media/broken.png";
 
 pub struct WidgetsPage {
     path: String,
     query: Option<String>,
-    deadline_ms: i64,
+    deadline: Option<SystemTime>,
     tabs: Vec<(&'static str, &'static str)>,
     search: GlobalSearchState,
     log: Value,
@@ -32,7 +32,7 @@ impl Default for WidgetsPage {
         Self {
             path: "/widgets".to_string(),
             query: None,
-            deadline_ms: 0,
+            deadline: None,
             tabs: parts::TABS.to_vec(),
             search: GlobalSearchState::new("global", parts::search_source()),
             log: json!({"notified": 0, "shortcut": 0, "countdown": 0, "closed": [], "collapse": []}),
@@ -75,8 +75,8 @@ impl LiveComponent for WidgetsPage {
     async fn mount(&mut self, ctx: &mut MountCtx<'_>) -> LiveResult {
         self.path = ctx.path().to_string();
         self.query = ctx.query().map(str::to_string);
-        if ctx.reason() == MountReason::Initial || self.deadline_ms == 0 {
-            self.deadline_ms = now_ms() + COUNTDOWN_MS;
+        if ctx.reason() == MountReason::Initial || self.deadline.is_none() {
+            self.deadline = Some(SystemTime::now() + COUNTDOWN);
         }
         Ok(())
     }
@@ -133,7 +133,7 @@ impl LiveComponent for WidgetsPage {
             .child(
                 ctx.render(
                     StatWidget::make().stat(
-                        Stat::countdown("Export closes in", self.deadline_ms)
+                        Stat::countdown("Export closes in", self.deadline.unwrap_or(UNIX_EPOCH))
                             .countdown_finish("countdown_done"),
                     ),
                 ),
@@ -164,12 +164,4 @@ impl LiveComponent for WidgetsPage {
 
 fn heading(text: &str) -> Html {
     HtmlH2::new().child(Html::text(text)).to_html()
-}
-
-fn now_ms() -> i64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |elapsed| {
-            i64::try_from(elapsed.as_millis()).unwrap_or(i64::MAX)
-        })
 }

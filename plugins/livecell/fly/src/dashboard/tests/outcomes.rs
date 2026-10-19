@@ -46,7 +46,13 @@ async fn each_card_states_its_own_outcome_without_affecting_its_neighbours() {
 
     let ready = card(html, "Revenue");
     assert!(ready.contains(">¥1,234.50<"), "{ready}");
-    assert!(ready.contains("Updated 2026-10-19 10:42 UTC"), "{ready}");
+    assert!(ready.contains("Updated <time"), "{ready}");
+    assert!(ready.contains("datetime=\"2026-10-19T10:42Z\""), "{ready}");
+    assert!(
+        ready.contains("data-livecell-local-time=\"datetime\""),
+        "{ready}"
+    );
+    assert!(ready.contains(">2026-10-19 10:42 UTC</time>"), "{ready}");
     assert!(!ready.contains("data-state="), "{ready}");
 
     let empty = card(html, "Refunds");
@@ -83,9 +89,10 @@ async fn each_card_states_its_own_outcome_without_affecting_its_neighbours() {
     assert!(stale.contains(">¥7.00<"), "{stale}");
     assert!(stale.contains("data-kxed-stale=\"true\""), "{stale}");
     assert!(
-        stale.contains("May be out of date; updated 2026-10-19 09:00 UTC"),
+        stale.contains("May be out of date; updated <time"),
         "{stale}"
     );
+    assert!(stale.contains(">2026-10-19 09:00 UTC</time>"), "{stale}");
 }
 
 #[tokio::test]
@@ -117,10 +124,8 @@ async fn refresh_keeps_the_last_reading_on_a_transient_failure_and_drops_it_when
     let kept = card(&html, "Revenue");
     assert!(kept.contains(">¥10.00<"), "{kept}");
     assert!(kept.contains("data-kxed-stale=\"true\""), "{kept}");
-    assert!(
-        kept.contains("May be out of date; updated 2026-10-19 10:00 UTC"),
-        "{kept}"
-    );
+    assert!(kept.contains("May be out of date; updated <time"), "{kept}");
+    assert!(kept.contains(">2026-10-19 10:00 UTC</time>"), "{kept}");
 
     revenue.answer(Err(ResourceError::unconfirmed("lost reply")));
     let unconfirmed = runtime

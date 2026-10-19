@@ -1,6 +1,29 @@
 use crate::authorize_bounded;
-use kxed_livecell_sdui::{ComponentFuture, Viewer, ViewerProfile};
+use kxed_livecell_sdui::{ComponentFuture, Viewer, ViewerProfile, WarnWindow};
 use std::future::Future;
+use std::sync::LazyLock;
+use std::time::Duration;
+
+/// Panel 每次进入页面、事件与推送时导航裁决的期限，分两段计：当前页与导航条目的 `allows_paths` 一批，
+/// 以及每个 Resource 条目的可见性裁决。两段合计与仪表盘的 `WIDGET_ROUND_TIMEOUT` 一起低于 Livecell 缺省 `command_timeout`。
+pub const NAVIGATION_DECISION_TIMEOUT: Duration = Duration::from_secs(3);
+
+/// 权限服务卡住时每次进入页面都会走到这里，逐条 warn 会让日志量随页面打开速率增长。
+static DECISION_TIMEOUTS: LazyLock<WarnWindow> = LazyLock::new(WarnWindow::default);
+
+/// 记下一次到期的导航裁决，`path` 是被裁决的地址。
+pub(super) fn record_decision_timeout(panel: &str, path: &str) {
+    if let Some(suppressed) = DECISION_TIMEOUTS.admit() {
+        tracing::warn!(
+            target: "kxed::livecell",
+            panel,
+            path,
+            timeout_ms = NAVIGATION_DECISION_TIMEOUT.as_millis() as u64,
+            suppressed,
+            "Fly panel navigation decision timed out"
+        );
+    }
+}
 
 /// 顶栏缺省账户菜单指向的账户页地址，都是整页跳转的普通 HTTP 页面；字段名与 `FlyAccounts` 的路由段同名。
 #[derive(Clone, Debug, PartialEq, Eq)]

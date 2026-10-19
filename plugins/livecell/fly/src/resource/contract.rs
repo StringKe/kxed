@@ -49,8 +49,9 @@ pub trait ResourceContract: Send + Sync + 'static {
         Self::plural_label()
     }
 
-    /// Panel 侧栏里列表条目的图标，例如一段内联 SVG。缺省没有图标，桌面折叠侧栏后条目显示标题首字。
-    fn navigation_icon() -> Option<Html> {
+    /// Panel 侧栏里列表条目的图标，例如一段内联 SVG；与 `DashboardContract::icon`、`Label::icon` 同名同义。
+    /// 缺省没有图标，桌面折叠侧栏后条目显示标题首字。
+    fn icon() -> Option<Html> {
         None
     }
 

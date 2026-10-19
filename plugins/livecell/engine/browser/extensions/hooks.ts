@@ -179,7 +179,12 @@ export class KxedHooks {
   morph(target: string, element: Element, html: string) {
     this.emit('morph.updating', { target, element, html })
     const restore = holdLeaving(target, element, html)
+    let updated = element
     window.Alpine.morph(element, html, {
+      // 新旧根的 key 不同（如换页）时 Morph 用新根的克隆整个替换元素，监听器要拿到文档里的这个新根。
+      added: (node) => {
+        if (!element.isConnected && node instanceof Element) updated = node
+      },
       key: (candidate) => candidate.getAttribute('data-livecell-key') || candidate.getAttribute('data-livecell-id') || candidate.id || null,
       lookahead: true,
       // <trix-editor> 服务端总渲染成空元素，内容只在浏览器里。
@@ -189,7 +194,7 @@ export class KxedHooks {
       },
     })
     restore()
-    this.emit('morph.updated', { target, element })
+    this.emit('morph.updated', { target, element: updated })
   }
 
   frame(key: string, task: () => void) {

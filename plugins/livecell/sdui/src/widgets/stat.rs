@@ -8,6 +8,7 @@ use super::stat_value::{NumberFormat, StatNumber, StatTrend, StatValue};
 use crate::display::CURRENCY_PRECISION;
 use crate::schema::{Closure, ClosureCtx, Color, ElementKind, IntoClosure};
 use crate::{Html, HtmlA, HtmlDiv, HtmlSpan, ToHtml};
+use std::time::SystemTime;
 
 /// 一块统计数字。`chart` 是已经算好的 sparkline 取值，非有限点在绘制时被跳过。
 pub struct Stat {
@@ -38,12 +39,12 @@ impl Stat {
         Self::with_value(label, StatValue::Number(value.into().0))
     }
 
-    /// 倒计时。服务端只给截止时刻（Unix 毫秒），剩余时间由浏览器逐秒计算，格式见 `countdown_format`。
-    pub fn countdown(label: impl IntoClosure<String>, deadline_unix_ms: i64) -> Self {
+    /// 倒计时。服务端只给截止时刻，与卡片页脚的 `updated_at` 同为 `SystemTime`；剩余时间由浏览器逐秒计算，格式见 `countdown_format`。
+    pub fn countdown(label: impl IntoClosure<String>, deadline: SystemTime) -> Self {
         Self::with_value(
             label,
             StatValue::Countdown(Countdown {
-                deadline_ms: deadline_unix_ms,
+                deadline,
                 format: "HH:mm:ss".to_string(),
                 finish_action: None,
             }),

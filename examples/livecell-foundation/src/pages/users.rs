@@ -4,8 +4,8 @@
 
 use kxed::plugins::livecell::elements::{HtmlA, HtmlH1, HtmlSection, ToHtml};
 use kxed::plugins::livecell::sdui::{
-    Button, ClosureCtx, ComponentEvent, ComponentOperation, EventCtx, FilterOption, Html,
-    IconColumn, LiveComponent, LiveError, LiveResult, MemoryRecords, MountCtx, RecordSource,
+    Button, ClosureCtx, ComponentEvent, ComponentOperation, DateColumn, EventCtx, FilterOption,
+    Html, IconColumn, LiveComponent, LiveError, LiveResult, MemoryRecords, MountCtx, RecordSource,
     Records, RenderCtx, SchemaRender, SelectFilter, Table, TableEvent, TableQuery, TableState,
     TernaryFilter, TextColumn,
 };
@@ -14,6 +14,8 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
 const PER_PAGE: u32 = 5;
+/// 种子行数，`/panel` 的 Users 延迟徽章推送的计数也取它。
+pub(super) const SEEDED: u64 = 23;
 const ARCHIVE_SELECTED: &str = "archive_selected";
 const ROLES: &[(&str, &str)] = &[
     ("admin", "Admin"),
@@ -27,7 +29,7 @@ pub struct Users(Arc<Mutex<Vec<Value>>>);
 
 impl Users {
     pub fn seed() -> Self {
-        let rows = (1..=23)
+        let rows = (1..=SEEDED)
             .map(|id: u64| {
                 let (role, _) = ROLES[(id % 3) as usize];
                 json!({
@@ -37,6 +39,7 @@ impl Users {
                     "role": role,
                     "active": !id.is_multiple_of(4),
                     "team": {"name": format!("Team {}", (id % 4) + 1)},
+                    "joined_at": format!("2026-09-{id:02}T20:30:00Z"),
                 })
             })
             .collect();
@@ -107,6 +110,15 @@ fn users_table(state: &TableState) -> Table {
                 .toggleable_hidden(),
         )
         .column(TextColumn::make("role").badge().sortable().summarize())
+        // 加入时刻是 UTC 晚上 20:30，东八区的浏览器里日期已是第二天，换算一眼可见。
+        .column(
+            DateColumn::make("joined_at")
+                .label("Joined")
+                .date_only()
+                .viewer_time_zone()
+                .sortable()
+                .toggleable(),
+        )
         .column(
             IconColumn::make("active")
                 .label("Active")

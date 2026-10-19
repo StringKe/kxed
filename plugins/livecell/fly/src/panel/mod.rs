@@ -9,7 +9,7 @@ mod routes;
 mod tests;
 mod topbar;
 
-pub use access::{AccountLinks, PanelAccess};
+pub use access::{AccountLinks, PanelAccess, NAVIGATION_DECISION_TIMEOUT};
 pub use label::{IntoLabel, Label};
 pub use topbar::{TopbarCtx, MENU_TENANT_LIMIT};
 

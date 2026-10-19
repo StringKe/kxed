@@ -69,11 +69,11 @@ fn reading(heading: &'static str, result: Result<WidgetData<f64>, ResourceError>
 struct Board(Vec<Reading>);
 
 impl DashboardContract for Board {
-    fn label(_page: &impl PageLanguage) -> String {
+    fn localized_label(_page: &impl PageLanguage) -> String {
         "Overview".to_string()
     }
 
-    fn navigation_icon() -> Option<Html> {
+    fn icon() -> Option<Html> {
         Some(Html::text("overview-icon"))
     }
 
@@ -184,9 +184,9 @@ async fn the_panel_home_dashboard_is_current_only_on_its_own_address() {
     );
 }
 
-/// 仪表盘的导航条目带 `DashboardContract::navigation_icon`，与 Resource 条目同一种写法。
+/// 仪表盘的导航条目带 `DashboardContract::icon`，与 Resource 条目同一种写法。
 #[tokio::test]
-async fn the_dashboard_entry_carries_its_navigation_icon() {
+async fn the_dashboard_entry_carries_its_icon() {
     let cards = vec![reading("Revenue", Ok(WidgetData::empty()))];
     let runtime = runtime(cards, open());
     let work = runtime

@@ -185,4 +185,7 @@ pub(super) const RENAMES: &[(&str, &str, &str)] = &[
     ("Label::navigation_icon", "Label::icon", "fly-panel-label-language"),
     ("live_error_of", "into_live_error", "into-error-mappings"),
     ("resource_error_of", "into_resource_error", "into-error-mappings"),
+    ("DashboardContract::label", "DashboardContract::localized_label", "fly-contract-names"),
+    ("DashboardContract::navigation_icon", "DashboardContract::icon", "fly-contract-names"),
+    ("ResourceContract::navigation_icon", "ResourceContract::icon", "fly-contract-names"),
 ];

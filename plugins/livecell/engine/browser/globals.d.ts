@@ -6,6 +6,7 @@ export interface AlpineMorphOptions {
   key(element: Element): string | null
   lookahead?: boolean
   updating?(from: Node, to: Node, childrenOnly: () => void, skip: () => void, skipChildren: () => void): void
+  added?(node: Node): void
 }
 
 export interface AlpineRuntime {

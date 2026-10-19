@@ -19,13 +19,14 @@ mod status;
 mod svg;
 #[cfg(test)]
 mod tests;
+mod utc;
 
 pub use chart::{
     ChartKind, ChartSeries, ChartWidget, GaugeChart, GaugeIndicator, GaugeSweep, SliceLabels,
 };
 pub use chrome::{widget_chrome_builders, WidgetChrome};
 pub use container::Widgets;
-pub use countdown::{format_remaining, iso_utc};
+pub use countdown::format_remaining;
 pub use geometry::{Bounds, Plot};
 pub use inline::{highlight, Highlight, Kbd};
 pub use length::css_length;
@@ -35,6 +36,7 @@ pub use stat_value::{StatNumber, StatTrend};
 pub use stat_widget::StatWidget;
 pub use status::WidgetStatus;
 pub use svg::{svg_number, tick_label};
+pub use utc::iso_utc;
 
 /// 统计块扩展形态与行内小组件的样式表。只有用到这些形态时才随 `Html` 上浮，
 /// 普通统计卡片的资产集合不变。

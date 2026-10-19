@@ -387,7 +387,7 @@ impl Home {
 }
 
 impl DashboardContract for Home {
-    fn label(_page: &impl PageLanguage) -> String {
+    fn localized_label(_page: &impl PageLanguage) -> String {
         "Dashboard".to_string()
     }
 
@@ -446,7 +446,7 @@ impl DashboardWidget for ArticleCounts {
 | 开始取数后超过 `WIDGET_LOAD_TIMEOUT`（5 秒）还没返回 | `Loading timed out` 加「Retry」按钮；刷新时已有读数同样保留并标过期 |
 | `Err`，kind 为 `Invalid` 或 `Conflict` | 显示错误自己的文案，带「Retry」按钮，读数撤下 |
 
-页面在 mount 与刷新时取数，同时在途的卡片最多 `WIDGET_LOAD_CONCURRENCY`（4）个，先取完的卡片立即让出名额，期限按每块卡片各自开始取数的时刻计；两项都可以在 `DashboardContract` 上覆盖 `load_concurrency()` 与 `load_timeout()`。render 只读取好的数据。计数交给 `Store::count`，第 7 节换成 SQL 版本后它是一条 `COUNT` 查询，不把文章行读进进程。合同见 [Fly 的仪表盘](FLY.md#仪表盘)，带租户条件与金额汇总的可运行版本见 [fly-tenant 示例](../examples/fly-tenant/README.md)。
+页面在 mount 与刷新时取数，同时在途的卡片最多 `WIDGET_LOAD_CONCURRENCY`（4）个，先取完的卡片立即让出名额，期限按每块卡片各自开始取数的时刻计，一轮取数整体至多 `WIDGET_ROUND_TIMEOUT`（10 秒），到点还没取完的卡片显示加载超时，页面照常打开；三项都可以在 `DashboardContract` 上覆盖 `load_concurrency()`、`load_timeout()` 与 `round_timeout()`。页脚的更新时间按查看者的时区显示。render 只读取好的数据。计数交给 `Store::count`，第 7 节换成 SQL 版本后它是一条 `COUNT` 查询，不把文章行读进进程。合同见 [Fly 的仪表盘](FLY.md#仪表盘)，带租户条件与金额汇总的可运行版本见 [fly-tenant 示例](../examples/fly-tenant/README.md)。
 
 `src/main.rs` 的完整内容是：
 
@@ -595,7 +595,7 @@ Back to Articles
 - `list` 与 `records` 不是由页面直接调用，而是经 `ListPage` 内部的数据源包装，每次都先按当前 viewer 重新检查列表权限：取一页调 `list`（默认转给 `records` 数据源的 `load`），树形子行与展开行的 `detail` 每次用当前 viewer 重新取一次 `records` 数据源。
 - `record_id` 在四个页面骨架里都不被读取，创建后的跳转直接用 `create` 返回的 `Id`。
 
-`Panel::resource` 注册全部四页。需要自定义页面组合时可以使用 `Panel::page` 与 `Panel::hidden_page` 分别注册导航入口和隐藏页面。`page` 的名字可以是固定文案，也可以是 `Label::new(|page| ..)`：闭包收页面语言，与本节 `Home` 的 `label(page)` 同形，每次进入页面时求值。侧栏图标与 Resource 的 `navigation_icon` 是同一个槽位，在 `Label` 上接 `.icon(html)` 设置，例如 `Label::new(|_page| "Dashboard").icon(Html::text("D"))`，`Label` 与 `Html` 分别从 `kxed::plugins::livecell::fly` 与 `kxed::plugins::livecell::sdui` 引入。独立使用 `ListPage` 时，`record_target` 控制整行链接：`RecordTarget::View` 去详情页，`RecordTarget::Edit`（默认值）去编辑页，`RecordTarget::None` 不添加链接。链接所指向的页面必须同时注册。
+`Panel::resource` 注册全部四页。需要自定义页面组合时可以使用 `Panel::page` 与 `Panel::hidden_page` 分别注册导航入口和隐藏页面。`page` 的名字可以是固定文案，也可以是 `Label::new(|page| ..)`：闭包收页面语言，与本节 `Home` 的 `localized_label(page)` 同形，每次进入页面时求值。侧栏图标与 Resource、仪表盘契约上的 `icon()` 是同一个槽位，在 `Label` 上接 `.icon(html)` 设置，例如 `Label::new(|_page| "Dashboard").icon(Html::text("D"))`，`Label` 与 `Html` 分别从 `kxed::plugins::livecell::fly` 与 `kxed::plugins::livecell::sdui` 引入。独立使用 `ListPage` 时，`record_target` 控制整行链接：`RecordTarget::View` 去详情页，`RecordTarget::Edit`（默认值）去编辑页，`RecordTarget::None` 不添加链接。链接所指向的页面必须同时注册。
 
 页头上的动作同样可以摘掉：`ListPage::without_row_delete()` 去掉行内删除，`ViewPage::without_edit()` 去掉详情页的编辑入口，`EditPage::without_delete()` 去掉编辑页的删除动作。`ViewPage` 默认只读，要在详情页删除得显式调用 `ViewPage::deletable()`。
 

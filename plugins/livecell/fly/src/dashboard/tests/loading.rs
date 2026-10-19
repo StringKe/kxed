@@ -1,7 +1,7 @@
 use super::{card, morphed, open, reading, runtime, runtime_with, Reading};
 use crate::dashboard::{
     DashboardContract, DashboardWidget, DashboardWidgets, WidgetData, ACTION_RETRY,
-    WIDGET_LOAD_CONCURRENCY, WIDGET_LOAD_TIMEOUT,
+    WIDGET_LOAD_CONCURRENCY, WIDGET_LOAD_TIMEOUT, WIDGET_ROUND_TIMEOUT,
 };
 use crate::resource::tests::{call, message};
 use crate::ResourceError;
@@ -104,7 +104,7 @@ fn paced(heading: impl Into<String>, delay: Duration) -> Paced {
 struct SlowBoard(Reading);
 
 impl DashboardContract for SlowBoard {
-    fn label(_page: &impl PageLanguage) -> String {
+    fn localized_label(_page: &impl PageLanguage) -> String {
         "Overview".to_string()
     }
 
@@ -136,7 +136,7 @@ async fn a_card_past_the_load_deadline_shows_a_timeout_and_the_page_still_opens(
 struct Queue;
 
 impl DashboardContract for Queue {
-    fn label(_page: &impl PageLanguage) -> String {
+    fn localized_label(_page: &impl PageLanguage) -> String {
         "Overview".to_string()
     }
 
@@ -169,7 +169,7 @@ async fn a_stuck_card_does_not_hold_back_the_cards_queued_behind_it() {
 struct Patient;
 
 impl DashboardContract for Patient {
-    fn label(_page: &impl PageLanguage) -> String {
+    fn localized_label(_page: &impl PageLanguage) -> String {
         "Overview".to_string()
     }
 
@@ -192,6 +192,59 @@ async fn a_dashboard_can_give_its_cards_a_longer_load_timeout() {
     let monthly = card(page.html.__rendered(), "Monthly");
     assert!(!monthly.contains("data-state="), "{monthly}");
     assert!(monthly.contains(">7<"), "{monthly}");
+}
+
+/// 取数一直不返回、记下自己被调用过的卡片。
+struct Hung(Arc<AtomicUsize>);
+
+impl DashboardWidget for Hung {
+    type Data = ();
+    type Widget = StatWidget;
+
+    async fn load(&self, _viewer: &Viewer) -> Result<WidgetData<()>, ResourceError> {
+        self.0.fetch_add(1, Ordering::SeqCst);
+        std::future::pending().await
+    }
+
+    fn build(&self, _data: Option<&()>) -> StatWidget {
+        StatWidget::make().heading("Hung")
+    }
+}
+
+/// 五波卡片全部卡住：逐卡期限累加是 25 秒，超过 Livecell 缺省的 20 秒 `command_timeout`。
+struct Frozen(Arc<AtomicUsize>);
+
+impl DashboardContract for Frozen {
+    fn localized_label(_page: &impl PageLanguage) -> String {
+        "Overview".to_string()
+    }
+
+    fn widgets(&self) -> DashboardWidgets {
+        (0..WIDGET_LOAD_CONCURRENCY * 5).fold(DashboardWidgets::new(), |widgets, _| {
+            widgets.widget(Hung(self.0.clone()))
+        })
+    }
+}
+
+/// 整轮到期时还没开始的卡片不再取数，mount 在 `command_timeout` 之前出页，全部卡片显示加载超时；
+/// 只有整轮期限之内开始的两波（缺省 10 秒 ÷ 5 秒）调用过 `load`。
+#[tokio::test(start_paused = true)]
+async fn a_round_of_stuck_cards_ends_at_the_round_timeout_and_the_page_still_opens() {
+    assert_eq!(WIDGET_ROUND_TIMEOUT, WIDGET_LOAD_TIMEOUT * 2);
+    let started = Arc::new(AtomicUsize::new(0));
+    let source = started.clone();
+    let runtime = runtime_with(move || Frozen(source.clone()), open());
+    let page = runtime
+        .mount("/admin", None, Viewer::authenticated("alice"))
+        .await
+        .unwrap();
+    let html = page.html.__rendered();
+    assert_eq!(
+        html.matches("Loading timed out").count(),
+        WIDGET_LOAD_CONCURRENCY * 5,
+        "{html}"
+    );
+    assert_eq!(started.load(Ordering::SeqCst), WIDGET_LOAD_CONCURRENCY * 2);
 }
 
 /// 记录同时在途的取数数目；每次取数让出几次执行权，限流不生效时全部卡片会同时在途。
@@ -233,7 +286,7 @@ fn counted(gauge: &Gauge) -> DashboardWidgets {
 struct Crowd(Gauge);
 
 impl DashboardContract for Crowd {
-    fn label(_page: &impl PageLanguage) -> String {
+    fn localized_label(_page: &impl PageLanguage) -> String {
         "Overview".to_string()
     }
 
@@ -246,7 +299,7 @@ impl DashboardContract for Crowd {
 struct SingleFile(Gauge);
 
 impl DashboardContract for SingleFile {
-    fn label(_page: &impl PageLanguage) -> String {
+    fn localized_label(_page: &impl PageLanguage) -> String {
         "Overview".to_string()
     }
 

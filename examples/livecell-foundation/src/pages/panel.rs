@@ -3,10 +3,16 @@
 
 use kxed::plugins::livecell::elements::{HtmlP, ToHtml};
 use kxed::plugins::livecell::sdui::{
-    Brand, Breadcrumb, ContentWidth, Html, Link, LiveComponent, LiveResult, LiveResultExt,
-    MountCtx, Navigation, NavigationAccess, NavigationGroup, NavigationItem, PanelLayout,
-    RenderCtx, ResolvedNavigation, SchemaRender, TenantChoice, TenantSwitcher, UserMenu, Viewer,
+    navigation_badge_html, navigation_badge_name_html, navigation_badge_name_target,
+    navigation_badge_target, Action, Brand, Breadcrumb, Color, ComponentEvent, ContentWidth,
+    EventCtx, Html, Link, LiveComponent, LiveError, LiveResult, LiveResultExt, MountCtx,
+    Navigation, NavigationAccess, NavigationGroup, NavigationItem, PanelLayout, RenderCtx,
+    ResolvedNavigation, SchemaRender, TenantChoice, TenantSwitcher, UserMenu, Viewer,
 };
+
+/// Users 条目的延迟徽章 key 与补计数的动作：首屏只渲染空壳，点「Load user count」后推送端补上计数与折叠名称说明。
+const USERS_BADGE: &str = "users";
+const LOAD_USER_COUNT: &str = "load_user_count";
 
 /// 示例用的裁剪器：匿名访客看不见 `/private`。真实宿主把它接到自己的 authz 服务，
 /// 与 runtime 的 `NavigationAuthorizer` 应当是同一个判定来源。
@@ -25,8 +31,11 @@ const TENANTS: [(&str, &str); 3] = [
 ];
 
 /// 「Order detail」与「Overlays」同首字，折叠侧栏的徽记写成 `Or` 与 `Ov`；Notes 带同步计数，
-/// 折叠后收成角标圆点，计数进名称说明。
+/// 折叠后收成角标圆点，计数进名称说明；Users 带延迟徽章，计数由事件推送。
 fn navigation() -> Navigation {
+    let users = NavigationItem::make("Users", "/users")
+        .key(USERS_BADGE)
+        .deferred_badge();
     Navigation::new()
         .group(NavigationGroup::make("Content").items([
             NavigationItem::make("Editors", "/editors"),
@@ -34,7 +43,7 @@ fn navigation() -> Navigation {
         ]))
         .group(NavigationGroup::make("Workspace").items([
             NavigationItem::make("Panel", "/panel"),
-            NavigationItem::make("Users", "/users"),
+            users,
             NavigationItem::make("Order detail", "/detail"),
             NavigationItem::make("Overlays", "/overlays"),
             NavigationItem::make("Private", "/private"),
@@ -97,6 +106,24 @@ impl LiveComponent for PanelPage {
         Ok(())
     }
 
+    /// 计数只补徽章与名称说明两个 morph 目标，不重渲整页，否则空壳会把推送的计数盖掉。
+    async fn event(&mut self, event: ComponentEvent, ctx: &mut EventCtx<'_>) -> LiveResult {
+        if event.target != LOAD_USER_COUNT {
+            return Err(LiveError::not_found(format!(
+                "unknown event {}",
+                event.target
+            )));
+        }
+        let count = super::users::SEEDED.to_string();
+        let name = navigation_badge_name_html(USERS_BADGE, "Users", &count, &*ctx);
+        ctx.patch(
+            navigation_badge_target(USERS_BADGE),
+            navigation_badge_html(USERS_BADGE, &count, Color::Primary),
+        );
+        ctx.patch(navigation_badge_name_target(USERS_BADGE), name);
+        Ok(())
+    }
+
     fn title(&self) -> Option<String> {
         Some("Admin panel".to_string())
     }
@@ -117,7 +144,8 @@ impl LiveComponent for PanelPage {
                         .data("panel-body", "")
                         .child(Html::text("Panel content area"))
                         .to_html(),
-                ),
+                )
+                .child(ctx.render(Action::make(LOAD_USER_COUNT).label("Load user count"))),
         )
     }
 }

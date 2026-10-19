@@ -7,6 +7,7 @@ use kxed::plugins::livecell::sdui::{
     RenderCtx, SchemaRender, Stat, StatWidget, ViewState, Widgets,
 };
 use kxed::serde_json::{json, Value};
+use std::time::{Duration, UNIX_EPOCH};
 
 /// 字段的服务端镜像，写进 `#component-state` 供浏览器回归核对回传的取值。
 pub struct ComponentsPage {
@@ -72,7 +73,8 @@ fn heading(text: &str) -> Html {
     HtmlH2::new().child(Html::text(text)).to_html()
 }
 
-/// 每块卡片一种状态，标题与页脚照常显示，读数只在就绪与过期两块里出现。
+/// 每块卡片一种状态，标题与页脚照常显示，读数只在就绪与过期两块里出现。过期读数的取数时刻固定在
+/// 2026-10-19 10:42 UTC，浏览器回归按指定时区核对页脚改写后的本地时间。
 fn states() -> Widgets {
     let card = |title: &'static str, value: &'static str| {
         StatWidget::make()
@@ -89,7 +91,7 @@ fn states() -> Widgets {
         .widget(card("Archived orders", "5").state(ViewState::NotFound))
         .widget(
             card("Daily revenue", "$1,380.00")
-                .updated_at("10:42")
+                .updated_at(UNIX_EPOCH + Duration::from_secs(1_792_406_520))
                 .stale(true),
         )
 }

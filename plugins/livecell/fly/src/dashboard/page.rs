@@ -1,17 +1,16 @@
 use super::{DashboardContract, ErasedWidget, Reading, WidgetData};
 use crate::{i18n, ResourceError, ResourceErrorKind};
 use futures_util::stream::{self, StreamExt};
-use kxed_livecell_sdui::widgets::iso_utc;
 use kxed_livecell_sdui::{
     Action, ClosureCtx, ComponentEvent, ComponentOperation, Dashboard, EventCtx, Html, Language,
-    LiveComponent, LiveError, LiveResult, MessageArg, MountCtx, RenderCtx, ResourcePage, Style,
-    ViewState, Viewer, WarnWindow, Widget, WidgetChrome, WidgetStatus,
+    LiveComponent, LiveError, LiveResult, MountCtx, RenderCtx, ResourcePage, Style, ViewState,
+    Viewer, WarnWindow, Widget, WidgetChrome, WidgetStatus,
 };
 use serde_json::{json, Value};
 use std::marker::PhantomData;
 use std::sync::LazyLock;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
-use tokio::time::timeout;
+use std::time::Duration;
+use tokio::time::{timeout_at, Instant};
 
 /// 页头刷新按钮发出的动作：全部卡片按同一个 viewer 重新取数。
 pub const ACTION_REFRESH: &str = "$dashboard.refresh";
@@ -24,6 +23,10 @@ pub const WIDGET_LOAD_CONCURRENCY: usize = 4;
 
 /// 每块卡片从开始取数算起的缺省期限。到期还没返回的卡片显示加载超时并带重试，慢卡片不拖住整页。
 pub const WIDGET_LOAD_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// 一轮取数（mount、刷新或重试）从开始算起的缺省期限，到期时在途与还没开始的卡片一律显示加载超时。
+/// 它与 Panel 导航裁决的两段期限（各 `NAVIGATION_DECISION_TIMEOUT`）合计低于 Livecell 缺省 `command_timeout` 20 秒，页面因此照常出页。
+pub const WIDGET_ROUND_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// 数据源故障时每次进入页面都会走到这里，逐条 warn 会让日志量随页面打开速率增长。
 static LOAD_FAILURES: LazyLock<WarnWindow> = LazyLock::new(WarnWindow::default);
@@ -57,7 +60,7 @@ impl Slot {
                 self.data = value;
                 let status = WidgetStatus::new(state).with_stale(stale);
                 self.status = match updated_at {
-                    Some(time) => status.with_updated_at(updated_text(time, language)),
+                    Some(time) => status.with_updated_at(time),
                     None => status,
                 };
                 return;
@@ -114,21 +117,6 @@ fn failure_state(error: &ResourceError, language: &Language) -> ViewState {
         _ if read_failed(error) => ViewState::Error(String::new()),
         _ => ViewState::Error(error.localized_message(language)),
     }
-}
-
-/// 页面没有查看者时区，时刻按 UTC 写到分钟；日期与时刻的排列取 page 语言的 `fly-dashboard-time`。
-fn updated_text(time: SystemTime, language: &Language) -> String {
-    let millis = time.duration_since(UNIX_EPOCH).map_or(0, |since| {
-        i64::try_from(since.as_millis()).unwrap_or(i64::MAX)
-    });
-    let iso = iso_utc(millis);
-    let (date, clock) = iso.split_once('T').unwrap_or((iso.as_str(), ""));
-    let minute = clock.get(..5).unwrap_or(clock);
-    let args = [
-        ("date", MessageArg::from(date)),
-        ("time", MessageArg::from(minute)),
-    ];
-    i18n::text(language, "fly-dashboard-time", &args)
 }
 
 /// 重试按钮带的卡片序号；数字与数字字符串都接受，与表格行序号的解析一致。
@@ -192,17 +180,23 @@ impl<D: DashboardContract> DashboardPage<D> {
     }
 
     /// 选中的卡片按 `D::load_concurrency()` 限流、不保序地取数：先取完的卡片立即让出名额，卡住的卡片只占自己那一个；
-    /// 每块卡片从开始取数起各有 `D::load_timeout()`，结果按卡片序号写回，一块卡片的失败或超时不会让整页出错。
+    /// 每块卡片从开始取数起各有 `D::load_timeout()`，整轮以 `D::round_timeout()` 为界，结果按卡片序号写回，
+    /// 一块卡片的失败或超时不会让整页出错。
     async fn load(&mut self, viewer: &Viewer, picked: Vec<usize>) {
         let limit = D::load_timeout();
+        let round = Instant::now() + D::round_timeout();
         // 先收成 Vec 再进 stream：stream 里留着借用参数的闭包时，mount 的 future 证明不了 Send。
-        // `timeout` 写在 async 块里，期限从这块卡片被 stream 取出执行时才开始算。
+        // 期限写在 async 块里，从这块卡片被 stream 取出执行时才开始算；整轮到期后取出的卡片不再调用 load。
         let loads: Vec<_> = picked
             .into_iter()
             .map(|index| {
                 let load = self.slots[index].widget.load(viewer);
                 async move {
-                    let loaded = match timeout(limit, load).await {
+                    let started = Instant::now();
+                    if started >= round {
+                        return (index, Loaded::TimedOut);
+                    }
+                    let loaded = match timeout_at((started + limit).min(round), load).await {
                         Ok(result) => Loaded::Done(result),
                         Err(_) => Loaded::TimedOut,
                     };
@@ -249,11 +243,11 @@ impl<D: DashboardContract> LiveComponent for DashboardPage<D> {
     }
 
     fn title(&self) -> Option<String> {
-        Some(D::label(&self.language))
+        Some(D::localized_label(&self.language))
     }
 
     fn heading(&self) -> Option<String> {
-        Some(D::label(&self.language))
+        Some(D::localized_label(&self.language))
     }
 
     fn subheading(&self) -> Option<String> {
@@ -261,7 +255,7 @@ impl<D: DashboardContract> LiveComponent for DashboardPage<D> {
     }
 
     fn render(&self, ctx: RenderCtx<'_>) -> Html {
-        let label = D::label(&ctx);
+        let label = D::localized_label(&ctx);
         let mut page = ResourcePage::make(label.clone()).title(label);
         if let Some(description) = D::description(&ctx) {
             page = page.subheading(description);

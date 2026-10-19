@@ -7,6 +7,7 @@ mod tests;
 
 pub use page::{
     DashboardPage, ACTION_REFRESH, ACTION_RETRY, WIDGET_LOAD_CONCURRENCY, WIDGET_LOAD_TIMEOUT,
+    WIDGET_ROUND_TIMEOUT,
 };
 
 use crate::ResourceError;
@@ -17,11 +18,11 @@ use std::time::{Duration, SystemTime};
 
 /// 仪表盘页的契约：页面名字、导航图标与卡片清单。与 `ResourceContract` 一样由 Panel 的工厂在每次进入页面时构造一份。
 pub trait DashboardContract: Send + Sync + 'static {
-    /// 导航条目、页头与 `<title>` 的名字，按 page 语言取。
-    fn label(page: &impl PageLanguage) -> String;
+    /// 导航条目、页头与 `<title>` 的名字，按 page 语言取；与 `ResourceContract::localized_label` 同名同义。
+    fn localized_label(page: &impl PageLanguage) -> String;
 
-    /// Panel 侧栏条目的图标，与 `ResourceContract::navigation_icon` 同义；缺省没有，桌面折叠后显示名字首字。
-    fn navigation_icon() -> Option<Html> {
+    /// Panel 侧栏条目的图标，与 `ResourceContract::icon`、`Label::icon` 同名同义；缺省没有，桌面折叠后显示名字首字。
+    fn icon() -> Option<Html> {
         None
     }
 
@@ -43,6 +44,12 @@ pub trait DashboardContract: Send + Sync + 'static {
     /// 本页同时在途的卡片取数上限，0 按 1 计；缺省 `WIDGET_LOAD_CONCURRENCY`。上限按页面计，不是全进程的。
     fn load_concurrency() -> usize {
         WIDGET_LOAD_CONCURRENCY
+    }
+
+    /// 一轮取数从开始算起的期限，到期时在途与还没开始的卡片显示加载超时；缺省 `WIDGET_ROUND_TIMEOUT`。
+    /// 调小 `LivecellLimits::command_timeout` 的应用要同步调小它，留出 Panel 导航裁决与渲染的时间。
+    fn round_timeout() -> Duration {
+        WIDGET_ROUND_TIMEOUT
     }
 
     fn widgets(&self) -> DashboardWidgets;
@@ -90,7 +97,7 @@ impl<T> WidgetData<T> {
         }
     }
 
-    /// 读数的取数时间，通常是 `SystemTime::now()`；卡片页脚按 page 语言写成「更新于 …」，时刻按 UTC 写到分钟。
+    /// 读数的取数时间，通常是 `SystemTime::now()`；卡片页脚写「更新于」加这个时刻，按查看者的时区显示到分钟。
     pub fn with_updated_at(mut self, time: SystemTime) -> Self {
         self.updated_at = Some(time);
         self

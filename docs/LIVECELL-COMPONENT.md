@@ -853,6 +853,8 @@ let field = field.script(script!(file: "assets/acme-swatch.js"));
 
 hook 名：`message.enqueued`、`message.sent`、`message.retrying`、`message.failed`、`message.completed`、`message.received`、`morph.updating`、`morph.updated`、`page.changed`、`runtime.destroyed`、`theme.changed`、`upload.started`、`upload.progress`、`upload.completed`、`upload.failed`。
 
+`morph.updated` 的 `detail.element` 是 morph 之后文档里的目标根：换页时新旧根的 key 不同，Morph 换掉整个元素，`element` 是新根而不是已脱离文档的旧节点。
+
 每个 hook 同时以 `kxed:<name>` CustomEvent 在 `window` 上广播，因此不注册插件也能用 `window.addEventListener('kxed:morph.updated', ...)` 监听。
 
 下列 window 事件不走 hook，这是除 `kxed:<name>` 之外的完整集合：

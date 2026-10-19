@@ -1,17 +1,18 @@
 //! 单块卡片的数据状态：加载、无数据、读取失败、无权与不存在各自一句话，与真实的 0 分开；
 //! 更新时间与过期标记写进页脚，读数的新旧一眼可见。
 
-use crate::i18n::MessageArg;
+use super::utc::minute_utc;
 use crate::schema::ClosureCtx;
-use crate::{Button, Html, HtmlP, HtmlSpan, ToHtml, ViewState};
+use crate::{Button, Html, HtmlP, HtmlSpan, HtmlTime, ToHtml, ViewState};
 use serde_json::Value;
+use std::time::SystemTime;
 
 /// 一块卡片此刻的数据状态、取数时间与过期标记。外壳的 `state`、`updated_at` 与 `stale` 求值后就是它；
 /// 由宿主页面裁决状态时（Fly 仪表盘页按取数结果）经 [`super::Widget::status`] 整份交出。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct WidgetStatus {
     pub state: ViewState,
-    pub updated_at: Option<String>,
+    pub updated_at: Option<SystemTime>,
     pub stale: bool,
     pub(super) retry: Option<(String, Vec<Value>)>,
 }
@@ -32,8 +33,9 @@ impl WidgetStatus {
         self
     }
 
-    pub fn with_updated_at(mut self, time: impl Into<String>) -> Self {
-        self.updated_at = Some(time.into());
+    /// 读数的取数时刻，通常是 `SystemTime::now()`；页脚的写法见 `WidgetChrome::updated_at`。
+    pub fn with_updated_at(mut self, time: SystemTime) -> Self {
+        self.updated_at = Some(time);
         self
     }
 
@@ -88,22 +90,29 @@ fn line(state: &ViewState, ctx: &ClosureCtx<'_>) -> Html {
 }
 
 /// 页脚里的更新时间；`stale` 为真时改说数据可能已过期。两者都没有时不渲染。
+/// 时刻是文案后面的 `<time>`：服务端写 UTC，runtime 按 `data-livecell-local-time` 换成查看者的时区。
 pub(super) fn freshness(
     ctx: &ClosureCtx<'_>,
-    updated: Option<String>,
+    updated: Option<SystemTime>,
     stale: bool,
 ) -> Option<Html> {
-    let at = |key: &str, time: String| ctx.sdui_with(key, &[("time", MessageArg::Text(time))]);
-    let text = match (stale, updated) {
+    let (key, time) = match (stale, updated) {
         (false, None) => return None,
-        (false, Some(time)) => at("sdui-widget-updated", time),
-        (true, Some(time)) => at("sdui-widget-stale-since", time),
-        (true, None) => ctx.sdui("sdui-widget-stale"),
+        (false, Some(time)) => ("sdui-widget-updated", Some(time)),
+        (true, Some(time)) => ("sdui-widget-stale-since", Some(time)),
+        (true, None) => ("sdui-widget-stale", None),
     };
-    Some(
-        HtmlSpan::new()
-            .class("kxed-widget-updated")
-            .child(Html::text(&text))
-            .to_html(),
-    )
+    let mut note = HtmlSpan::new()
+        .class("kxed-widget-updated")
+        .child(Html::text(&ctx.sdui(key)));
+    if let Some(time) = time {
+        let (machine, text) = minute_utc(time);
+        note = note.child(Html::text(" ")).child(
+            HtmlTime::new()
+                .datetime(machine)
+                .data("livecell-local-time", "datetime")
+                .child(Html::text(&text)),
+        );
+    }
+    Some(note.to_html())
 }

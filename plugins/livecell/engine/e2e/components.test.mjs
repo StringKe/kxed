@@ -74,8 +74,9 @@ test('pin input cells are named by position and length inside a labelled group',
   })
 })
 
+// 页面在 Asia/Shanghai 打开：过期卡片页脚的 10:42 UTC 由 runtime 改写成查看者时区的 18:42。
 test('each widget card states its own reading without hiding its heading', async () => {
-  const opened = await open(browser, PATH, LIGHT)
+  const opened = await open(browser, PATH, { ...LIGHT, timezoneId: 'Asia/Shanghai' })
   await within(opened, async (page) => {
     const card = (heading) => page.locator('section.kxed-widget', { has: page.getByRole('heading', { name: heading, exact: true }) })
     const loading = card('Pending payouts')
@@ -90,6 +91,21 @@ test('each widget card states its own reading without hiding its heading', async
     const stale = card('Daily revenue')
     assert.equal(await stale.getAttribute('data-kxed-stale'), 'true')
     assert.equal(await stale.locator('.kxed-stat-value').textContent(), '$1,380.00')
-    assert.equal(await stale.locator('.kxed-widget-updated').textContent(), 'May be out of date; updated 10:42')
+    const updated = stale.locator('.kxed-widget-updated time')
+    assert.equal(await updated.getAttribute('datetime'), '2026-10-19T10:42Z')
+    assert.equal(await stale.locator('.kxed-widget-updated').textContent(), 'May be out of date; updated 2026-10-19 18:42 GMT+8')
+  })
+})
+
+// /users 的 Joined 列是 `DateColumn::viewer_time_zone` 加 `date_only`：UTC 20:30 在两个时区落在不同的日期，翻页 morph 之后照样改写。
+test('a viewer time zone date column shows the calendar date of the browser time zone', async () => {
+  const joined = (page, instant) => page.locator(`.kxed-table time[datetime="${instant}"]`)
+  await within(await open(browser, '/users', { ...LIGHT, timezoneId: 'Asia/Shanghai' }), async (page) => {
+    assert.equal(await joined(page, '2026-09-01T20:30:00Z').textContent(), '2026-09-02')
+    await page.locator('a[rel="next"]').first().click()
+    await page.waitForFunction(() => document.querySelector('.kxed-table time[datetime="2026-09-06T20:30:00Z"]')?.textContent === '2026-09-07')
+  })
+  await within(await open(browser, '/users', { ...LIGHT, timezoneId: 'UTC' }), async (page) => {
+    assert.equal(await joined(page, '2026-09-01T20:30:00Z').textContent(), '2026-09-01')
   })
 })

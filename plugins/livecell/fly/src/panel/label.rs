@@ -1,4 +1,4 @@
-use kxed_livecell_sdui::{Html, Language};
+use kxed_livecell_sdui::{Closure, Html, IntoClosure, Language};
 use std::sync::Arc;
 
 /// 导航条目的名字与图标。`page`、`dashboard` 与 `resource` 三个入口都落成这一种值：
@@ -6,11 +6,11 @@ use std::sync::Arc;
 #[derive(Clone)]
 pub struct Label {
     text: Arc<dyn Fn(&Language) -> String + Send + Sync>,
-    pub(super) icon: Option<Html>,
+    pub(super) icon: Option<Closure<Html>>,
 }
 
 impl Label {
-    /// 按 page 语言取名字。闭包收 `&Language`，与 `DashboardContract::label(page)` 同形，参数不必标注类型。
+    /// 按 page 语言取名字。闭包收 `&Language`，与 `DashboardContract::localized_label(page)` 同形，参数不必标注类型。
     pub fn new<S: Into<String>>(text: impl Fn(&Language) -> S + Send + Sync + 'static) -> Self {
         Self {
             text: Arc::new(move |page: &Language| -> String { text(page).into() }),
@@ -18,10 +18,10 @@ impl Label {
         }
     }
 
-    /// 侧栏条目的图标，与 `ResourceContract::navigation_icon`、`DashboardContract::navigation_icon` 是同一个槽位；
-    /// 缺省没有，桌面折叠后显示名字首字。
-    pub fn icon(mut self, icon: Html) -> Self {
-        self.icon = Some(icon);
+    /// 侧栏条目的图标，与 `ResourceContract::icon`、`DashboardContract::icon` 是同一个槽位；
+    /// 缺省没有，桌面折叠后显示名字首字。与 SDUI `NavigationItem::icon` 同收 `impl IntoClosure<Html>`，渲染时求值。
+    pub fn icon(mut self, icon: impl IntoClosure<Html>) -> Self {
+        self.icon = Some(icon.into_closure());
         self
     }
 

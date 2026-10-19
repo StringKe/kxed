@@ -4,6 +4,7 @@
 use super::status::{self, WidgetStatus};
 use crate::schema::{Closure, ClosureCtx, ElementKind, IntoClosure};
 use crate::{Html, HtmlDiv, HtmlH3, HtmlP, HtmlSection, ToHtml, ViewState};
+use std::time::SystemTime;
 
 /// 卡片能跨的最大列数。栅格按可用宽度自适应，跨度只是上限提示，
 /// 再大的数只会在窄屏上挤出隐式列。
@@ -17,7 +18,7 @@ pub struct WidgetChrome {
     column_span: Closure<u8>,
     visible: Closure<bool>,
     state: Closure<ViewState>,
-    updated_at: Option<Closure<String>>,
+    updated_at: Option<Closure<SystemTime>>,
     stale: Closure<bool>,
 }
 
@@ -43,8 +44,9 @@ impl WidgetChrome {
         self
     }
 
-    /// 读数的取数时间，由调用方按产品的时区与格式写好，页脚显示「更新于 …」。
-    pub fn updated_at(mut self, time: impl IntoClosure<String>) -> Self {
+    /// 读数的取数时刻，页脚显示「更新于」加一个 `<time>`：服务端写到分钟的 UTC 文本，
+    /// browser runtime 按查看者的时区改写，与 `DateColumn::viewer_time_zone` 同一机制。
+    pub fn updated_at(mut self, time: impl IntoClosure<SystemTime>) -> Self {
         self.updated_at = Some(time.into_closure());
         self
     }
@@ -235,7 +237,10 @@ macro_rules! widget_chrome_builders {
                 self.chrome = std::mem::take(&mut self.chrome).state(state);
                 self
             }
-            pub fn updated_at(mut self, time: impl $crate::IntoClosure<String>) -> Self {
+            pub fn updated_at(
+                mut self,
+                time: impl $crate::IntoClosure<::std::time::SystemTime>,
+            ) -> Self {
                 self.chrome = std::mem::take(&mut self.chrome).updated_at(time);
                 self
             }

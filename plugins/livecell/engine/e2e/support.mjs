@@ -30,7 +30,7 @@ export function launch() {
 // 每个页面独立 context：主题、视口与 cookie 互不影响。失败信号来自 pageerror、console error、livecell:error、
 // securitypolicyviolation 与文档响应缺少 REQUIRED_CSP 头。`prepare` 在首次导航之前拿到 context，用来装 route。
 export async function open(browser, path, mode, prepare = async () => {}) {
-  const context = await browser.newContext({ viewport: mode.viewport, colorScheme: mode.colorScheme })
+  const context = await browser.newContext({ viewport: mode.viewport, colorScheme: mode.colorScheme, timezoneId: mode.timezoneId })
   await prepare(context)
   const page = await context.newPage()
   const failures = []

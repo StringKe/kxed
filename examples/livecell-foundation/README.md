@@ -77,7 +77,7 @@ Avatar 字段的 `UploadHandler`（`src/upload.rs`）按文件头判定类型，
 
 ### `/users` 表格
 
-23 行内存数据，每页 5 行。搜索框搜 `name` 与 `email`，`name`、`email`、`team.name`、`role` 四列可排序，`email` 可显隐、`team.name` 默认隐藏，`role` 可按值筛选并可分组，`active` 是三态筛选。汇总行由数据源在筛选后的整个结果集上算一次，翻页不改变它。
+23 行内存数据，每页 5 行。搜索框搜 `name` 与 `email`，`name`、`email`、`team.name`、`role`、`joined_at` 五列可排序，`email` 与 `joined_at` 可显隐、`team.name` 默认隐藏，`role` 可按值筛选并可分组，`active` 是三态筛选。`joined_at` 列按查看者的时区显示加入日期：服务端写 UTC 的日期，加入时刻是 UTC 20:30，东八区的浏览器里显示成第二天。汇总行由数据源在筛选后的整个结果集上算一次，翻页不改变它。
 
 查询状态全部进 URL，键名由表名 `users` 加前缀构成，可以直接粘贴：
 
@@ -98,7 +98,7 @@ Trix 富文本、Prism 代码编辑器与服务端 Markdown 各一个，三份 v
 
 ### `/panel` 面板骨架
 
-`PanelPage::mount` 里 `await` 一次导航裁剪，把结果存进组件，`render` 只读那份快照。示例的裁剪器 `PublicOnly` 对匿名访客拒绝 `/private`，因此 Workspace 分组里看不到 Private 这一条。这是 `render` 必须同步这条边界的直接体现：可见性判定是异步的，只能发生在 `mount`。折叠侧栏后，同首字的 Order detail 与 Overlays 显示 `Or` 与 `Ov`，Notes 的同步计数收成右上角圆点，悬停说明是「Notes (3)」。
+`PanelPage::mount` 里 `await` 一次导航裁剪，把结果存进组件，`render` 只读那份快照。示例的裁剪器 `PublicOnly` 对匿名访客拒绝 `/private`，因此 Workspace 分组里看不到 Private 这一条。这是 `render` 必须同步这条边界的直接体现：可见性判定是异步的，只能发生在 `mount`。折叠侧栏后，同首字的 Order detail 与 Overlays 显示 `Or` 与 `Ov`，Notes 的同步计数收成右上角圆点，悬停说明是「Notes (3)」。Users 是延迟徽章：首屏只有空壳，点 Load user count 后事件把计数 morph 进徽章与折叠侧栏的名称说明，悬停说明变成「Users (23)」。
 
 ### `/widgets` 交互组件
 
@@ -106,7 +106,7 @@ Trix 富文本、Prism 代码编辑器与服务端 Markdown 各一个，三份 v
 
 ### `/components` 评分、验证码格与卡片状态
 
-Score 是 5 颗整星，点一颗星即选中对应分值；Half stars 允许半星并多一个清除评分项，初值 2.5；Average rating 是只读展示，读屏名称为「4 / 5」。两个评分字段带 `.live()`，选中后发给服务端。Verification code 是 6 个数字格，Voucher 是 4 个字母数字格，每格的读屏名称是「Character 1 of 6」这样的序号与格数，整组以字段标签命名。Widget states 一块卡片一种状态：加载中带 `aria-busy`，暂无数据与真实的 0 区分，读取失败是 `role="alert"` 的说明，无权与不存在各一句，最后一块显示读数并在页脚说明数据可能已过期。`#component-state` 是服务端收到的字段值。
+Score 是 5 颗整星，点一颗星即选中对应分值；Half stars 允许半星并多一个清除评分项，初值 2.5；Average rating 是只读展示，读屏名称为「4 / 5」。两个评分字段带 `.live()`，选中后发给服务端。Verification code 是 6 个数字格，Voucher 是 4 个字母数字格，每格的读屏名称是「Character 1 of 6」这样的序号与格数，整组以字段标签命名。Widget states 一块卡片一种状态：加载中带 `aria-busy`，暂无数据与真实的 0 区分，读取失败是 `role="alert"` 的说明，无权与不存在各一句，最后一块显示读数并在页脚说明数据可能已过期，页脚的取数时刻固定为 2026-10-19 10:42 UTC，浏览器按查看者的时区改写。`#component-state` 是服务端收到的字段值。
 
 ### `/plan` 树形与可重排表格
 

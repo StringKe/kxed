@@ -5,6 +5,7 @@ use crate::widgets::{
     StatWidget,
 };
 use crate::{Color, Html};
+use std::time::{Duration, UNIX_EPOCH};
 
 fn markup(stat: Stat) -> String {
     StatWidget::make().stat(stat).render().into_string()
@@ -109,7 +110,8 @@ fn loading_stats_replace_the_value_with_a_busy_skeleton() {
 
 #[test]
 fn countdowns_ship_only_the_deadline_and_let_the_browser_tick() {
-    let deadline = 1_790_000_000_000_i64;
+    let deadline_ms = 1_790_000_000_000_u64;
+    let deadline = UNIX_EPOCH + Duration::from_millis(deadline_ms);
     let html = markup(
         Stat::countdown("Sale ends", deadline)
             .countdown_format("D HH:mm:ss")
@@ -117,15 +119,15 @@ fn countdowns_ship_only_the_deadline_and_let_the_browser_tick() {
     );
 
     assert!(html.contains("role=\"timer\""));
-    assert!(html.contains(&format!("data-kxed-deadline=\"{deadline}\"")));
-    assert!(html.contains(&format!("datetime=\"{}\"", iso_utc(deadline))));
+    assert!(html.contains(&format!("data-kxed-deadline=\"{deadline_ms}\"")));
+    assert!(html.contains("datetime=\"2026-09-21T14:13:20Z\""), "{html}");
     assert!(html.contains("data-kxed-format=\"D HH:mm:ss\""));
     assert!(html.contains("data-kxed-finish=\"saleEnded\""));
     assert!(html.contains("x-text=\"text\""));
     assert!(html.contains("x-data=\"kxedCountdown()\""));
     crate::csp_subset::assert_csp_subset(&html);
 
-    let expired = markup(Stat::countdown("Done", 0));
+    let expired = markup(Stat::countdown("Done", UNIX_EPOCH));
     assert!(expired.contains(">00:00:00</time>"));
     assert!(!expired.contains("data-kxed-finish"));
 }
@@ -135,9 +137,15 @@ fn remaining_time_and_deadlines_format_without_a_clock_dependency() {
     assert_eq!(format_remaining(90_061_000, "D HH:mm:ss"), "1 01:01:01");
     assert_eq!(format_remaining(90_061_000, "HH:mm:ss"), "25:01:01");
     assert_eq!(format_remaining(-5, "mm:ss"), "00:00");
-    assert_eq!(iso_utc(0), "1970-01-01T00:00:00Z");
-    assert_eq!(iso_utc(951_782_400_000), "2000-02-29T00:00:00Z");
-    assert_eq!(iso_utc(-1_000), "1969-12-31T23:59:59Z");
+    assert_eq!(iso_utc(UNIX_EPOCH), "1970-01-01T00:00:00Z");
+    assert_eq!(
+        iso_utc(UNIX_EPOCH + Duration::from_secs(951_782_400)),
+        "2000-02-29T00:00:00Z"
+    );
+    assert_eq!(
+        iso_utc(UNIX_EPOCH - Duration::from_secs(1)),
+        "1969-12-31T23:59:59Z"
+    );
 }
 
 #[test]

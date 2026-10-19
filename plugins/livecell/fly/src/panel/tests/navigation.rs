@@ -134,7 +134,7 @@ impl ResourceContract for Widgets {
         "Widget".to_string()
     }
 
-    fn navigation_icon() -> Option<Html> {
+    fn icon() -> Option<Html> {
         Some(Html::text("W"))
     }
 
@@ -202,7 +202,7 @@ async fn a_missing_record_keeps_the_breadcrumb_free_of_a_duplicate_tail_segment(
 }
 
 #[tokio::test]
-async fn a_resource_navigation_icon_reaches_its_sidebar_entry() {
+async fn a_resource_icon_reaches_its_sidebar_entry() {
     let runtime = LivecellRuntime::default();
     let notes = Notes::seed();
     Panel::new("admin", "/admin", Arc::new(Access(AtomicBool::new(true))))
