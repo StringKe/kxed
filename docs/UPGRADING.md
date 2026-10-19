@@ -12302,7 +12302,7 @@ rg -n 'kxed-chip-field|kxed-tree-select|sdui-rule-option-path|sdui-rule-invalid-
 
 ## disconnect-user-invalid-guard
 
-引入提交：Unreleased
+引入提交：`95bf747b`（2026-10-19）
 
 `ctx.disconnect_user` 与 `push` 对写错 guard 名的 uid 给出同一结论：返回类型从 `Result<usize, Reject>` 改为 `Result<usize, PushError>`，带 `:` 而 `:` 之前不合 guard 规则的 uid（`Uid::has_invalid_guard`）返回 `PushError::InvalidGuard`（500 `push_invalid_guard`），不关闭任何连接；原来的 `Busy` 与 `Closed` 包在 `PushError::Rejected` 里，code 与状态码不变。`is_online` 与 `is_online_local` 仍返回 `bool`，对这种 uid 按离线返回并写一条 warn。合同见 [SPEC 第 8 节](SPEC.md#8-presencepush-和-broadcast)。
 
@@ -12335,7 +12335,7 @@ match ctx.disconnect_user(uid, CloseReason::PolicyViolation) {
 
 ## validation-rejection-new-localized
 
-引入提交：Unreleased
+引入提交：`95bf747b`（2026-10-19）
 
 带语言的构造器按 NAMING 统一写 `new_localized`：`ValidationRejection::localized(&ctx, &headers, violations)` 改名 `ValidationRejection::new_localized`，它与 `new` 都改收 `impl IntoIterator<Item = FieldViolation>`，单条错误直接传 `[violation]`。`FieldViolation::new` 去掉参数表，常见的无参规则写成三个参数，规则参数用 `.with_param(name, value)` 逐个追加；响应体与 Fluent 插值不变。写法见 [HTTP 教程的返回错误](guide/02-http.md#返回错误)。
 
@@ -12366,7 +12366,7 @@ return Err(ValidationRejection::new_localized(&ctx, &headers, [taken, short]).in
 
 ## resident-service-resident
 
-引入提交：Unreleased
+引入提交：`95bf747b`（2026-10-19）
 
 同一操作在 ctx 与 service 上同名：`ResidentService::of::<R>(id)` 改名 `ResidentService::resident::<R>(id)`，与 `ctx.resident::<R>(id)` 一致，参数仍是已校验的 `ResidentId`，行为不变。只影响直接持有 `ResidentService` 的 Plugin 与测试，经 `ctx.resident` 调用的应用不用改。
 
@@ -12392,7 +12392,7 @@ let room = service.resident::<Room>(ResidentId::new("room-1")?);
 
 ## sdui-part-switches
 
-引入提交：Unreleased
+引入提交：`7ec7c982`（2026-10-19）
 
 [sdui-switch-shapes](#sdui-switch-shapes) 之后，「给组件加一块默认不出现的部件」仍有裸名写法（`Skeleton::avatar()`、`Slider::pips()`），读者照 `with_edges()` 去写 `with_avatar()` 编译不过；`Pagination::with_total()` 与 `PaginationState::with_total(95)` 同名不同义；同一个「当前租户」字段在 engine 的 `ViewerTenant` 上写 `current(bool)`，在 SDUI 的 `TenantChoice` 上写 `current_if(bool)`。现在名词部件一律写 `with_<名词>()`，-able 能力词与模式名保留裸名；Pagination 的显示开关叫 `with_total_count()`；两个租户类型都写值类型的 `with_current(bool)`，engine 的 `Script` 同样把 `defer(bool)` 与 `module(bool)` 改为 `with_defer` 与 `with_module`。`code-shape` 的开关检查覆盖 engine（类型化 HTML builder 除外），并拒绝无参的 `with_<x>able()`。规则见 [NAMING 的组件开关](NAMING.md#组件开关)。
 
@@ -12435,7 +12435,7 @@ let choice = TenantChoice::new("acme", "Acme").with_current(true);
 
 ## sdui-picker-chips
 
-引入提交：Unreleased
+引入提交：`7ec7c982`（2026-10-19）
 
 TreeSelect 多选的已选项原来另写一套药丸几何（400 字重、gray-1 底、固定 12px），移除键是不能 Tab 聚焦的 `span role="button"`，且嵌在 `role="combobox"` 的触发器里；Cascader、TagsInput 与 Tag 的移除键和 Modal、Drawer、Alert、通知的关闭键用文字「×」，不同字体下大小与基线不一；折角描边写死 1.5px。现在 TagsInput、Cascader 与 TreeSelect 的已选项都是 `.kxed-tag` 药丸加 `button.kxed-tag-close` 移除键，字段里的药丸随字段外壳的档位取高度、内边距与字号；Cascader 与 TreeSelect 的已选项排在触发器之外的 `.kxed-picker-chips` 里，聚焦触发器按 Backspace 移除最后一项。关闭与移除键里的叉号是 CSS 画的 `span.kxed-close-icon`，边长读 `--kxed-close-icon-size`（缺省 `--kxed-icon-size-sm`），折角、叉号与加载环的线条读新 token `--kxed-icon-stroke`，排序与展开三角读 `--kxed-caret-*`。尺寸见 [SDUI 尺寸体系](SDUI.md#尺寸体系)。
 
@@ -12469,7 +12469,7 @@ rg -n 'kxed-tree-select-(tag|remove)|TREE_SELECT_(TAG|REMOVE)|kxed-cascader-chip
 
 ## fly-panel-resource-instance
 
-引入提交：Unreleased
+引入提交：`8f6bf275`（2026-10-19）
 
 `Panel::resource` 原来收一个造 Resource 的闭包，每个注册点都要先 `let x = ..;` 再写 `move || x.clone()`；只读 Resource 还要写三个只返回 `Denied` 的写操作。现在 `Panel::resource` 收实现 `Clone` 的 Resource 实例，每次进入页面与每次导航裁决各克隆一份；`ResourceContract` 的 `create`、`update`、`delete` 默认返回 `Denied`，`access` 缺省已经不放行写入。
 
@@ -12502,7 +12502,7 @@ Panel::new("admin", "/t/{tenant}", ready.accounts())
 
 ## fly-resource-pages-follow-access
 
-引入提交：Unreleased
+引入提交：`8f6bf275`（2026-10-19）
 
 只放行 `View` 的 Resource 在 Panel 里点不进详情：整行链接只认 `Update`，不能编辑的行没有链接；详情页的删除要显式打开，`Panel::resource` 又没有入口去打开它；`on_field` 只对 `Invalid` 生效，标了字段的 `Conflict`、`NotFound` 仍显示在提交区上方。现在页面骨架跟随 `access`，Panel 不需要额外开关，见 [FLY 的 Resource 与页面](FLY.md#resource-与页面)。
 
@@ -12530,7 +12530,7 @@ runtime.page("/notes/{id}", move || ViewPage::make(notes.clone()))?;
 
 ## fly-account-roles
 
-引入提交：Unreleased
+引入提交：`e3bae023`（2026-10-19）
 
 内置成员页的角色原来是自由文本，写错大小写就静默生成一个没有权限的角色，管理员还能授予任意角色；全站账户页的「谁能打开」是两个同型的位置字符串，写反时页面对所有人隐藏。现在租户角色写成实现 `TenantRoles` 的类型，按权限从高到低排列，成员页从这份清单里选角色并限制授予上限；用户管理页的开放范围是具名字段的 `Operators { tenant, roles }`。用户管理页的停用、重置密码、重置两步验证与删除要调用者输入自己的密码，删除改为行内动作并立即撤销被删账户的认证记录。管理面的 `list_users` 拆出按前缀搜索的方法，`add_member` 报告是否新加，新增保住最后一个管理员的 `change_member`。
 
