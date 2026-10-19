@@ -30,7 +30,7 @@ pub fn widgets(record: &Value) -> Widgets {
                         .color(Color::Success)
                         .chart(trend.clone()),
                 )
-                .stat(Stat::number("Items", items as f64).color(Color::Primary))
+                .stat(Stat::number("Items", items).color(Color::Primary))
                 .stat(Stat::number("Average line", revenue / count).currency(super::CURRENCY))
                 .footer(Html::text("Amounts in USD")),
         )

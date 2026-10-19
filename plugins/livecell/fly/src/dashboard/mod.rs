@@ -53,8 +53,9 @@ pub trait DashboardWidget: Send + Sync + 'static {
     type Data: Send + Sync + 'static;
     type Widget: Widget;
 
-    /// 进入页面、刷新与重试都会调用，租户与行级条件在这里表达。`Denied` 让这块卡片显示无权，
-    /// `NotFound` 显示不存在，其余失败显示读取失败、超时显示加载超时，两者都带重试按钮；`Failed` 的原文只进日志。
+    /// 进入页面、刷新与重试都会调用，租户与行级条件在这里表达。`Denied` 显示无权，`NotFound` 显示不存在，
+    /// `Failed` 与 `Unconfirmed` 显示读取失败（原文只进日志），`Invalid` 与 `Conflict` 显示错误自己的文案；
+    /// 这三种失败与加载超时都带重试按钮。
     fn load(
         &self,
         viewer: &Viewer,

@@ -93,6 +93,26 @@ fn the_renamed_config_rule_is_caught_without_the_app_prefix() {
 }
 
 #[test]
+fn with_token_listed_as_a_test_app_method_is_caught_but_the_client_form_is_not() {
+    let renamed: Vec<(&str, &str)> = renames()
+        .map(|(name, current, _)| (*name, *current))
+        .collect();
+    let check_all =
+        |source: &str| check(&renamed, &[("docs/SPEC.md".to_owned(), source.to_owned())]).unwrap();
+    let live = "`app.client().with_token(token)` 带 bearer；`client()`、`acting_as(principal).await`、`session_client()` 返回 `TestClient`。\n";
+    assert_eq!(check_all(live), Vec::<String>::new());
+    let stale = [
+        "| `acting_as_on(guard, principal).await`、`with_token(token)`、`session_client()` | 返回 |\n",
+        "| `acting_as_on(guard, principal).await`, `with_token(token)`, `session_client()` | Return |\n",
+        "- `with_token(token)`：带给定 bearer。\n",
+        "由 `acting_as`、`with_token` 或 `session_client` 构造\n",
+    ];
+    for line in stale {
+        assert_eq!(check_all(line).len(), 1, "{line}");
+    }
+}
+
+#[test]
 fn upgrading_checks_only_the_blocks_readers_copy() {
     let source = "## call-retry\n\n删除 `CallRetry::idempotent()`。\n\n改前：\n\n```rust\nlet retry = CallRetry::idempotent();\n```\n\n改后：\n\n```rust\nlet retry = CallRetry::new(3).idempotent();\nlet old = AxumRouter::new();\n```\n";
     let failures = found("docs/UPGRADING.md", &after_blocks(source));

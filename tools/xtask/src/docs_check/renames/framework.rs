@@ -102,4 +102,8 @@ pub(super) const RENAMES: &[(&str, &str, &str)] = &[
     ("config(owner", "#[config(owners = [P])]", "config-section-owners"),
     ("TestApp::with_token", "TestClient::with_token", "borrowing-with-names"),
     ("app.with_token(", "app.client().with_token(", "borrowing-with-names"),
+    ("`acting_as_on(guard, principal).await`、`with_token(token)`", "client().with_token(token)", "borrowing-with-names"),
+    ("`acting_as_on(guard, principal).await`, `with_token(token)`", "client().with_token(token)", "borrowing-with-names"),
+    ("- `with_token(token)`：", "client().with_token(token)", "borrowing-with-names"),
+    ("`acting_as`、`with_token`", "client().with_token(token)", "borrowing-with-names"),
 ];
