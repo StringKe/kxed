@@ -62,8 +62,8 @@ pub mod authz {
 pub mod cache {
     pub use kxed_plugin_cache::{
         AppCtxCache, Cache, CacheBackendKind, CacheCapability, CacheConfig, CacheError, CacheKey,
-        CacheLocality, CachePlugin, CacheRedisConfig, CacheScope, CacheUsage, CacheValue,
-        MAX_KEY_BYTES, MAX_TTL, WEBHOOK_PROCESSING_TTL,
+        CacheLocality, CacheLock, CachePlugin, CacheRedisConfig, CacheScope, CacheUsage,
+        CacheValue, MAX_KEY_BYTES, MAX_TTL, WEBHOOK_PROCESSING_TTL,
     };
 }
 

@@ -1,6 +1,7 @@
-//! 逐 key 期限、条件写、计数与 get_or_compute 在共享 Redis 上的全集群语义：两个句柄代表两个进程。
+//! 逐 key 期限、条件写、锁、计数与 get_or_compute 在共享 Redis 上的全集群语义：两个句柄代表两个进程。
 
 use super::{boot, harness, prefix, remaining_millis, until_async, value_key};
+use kxed_core::testing::UNTESTED_LEASE;
 use kxed_plugin_cache::CacheError;
 use kxed_plugin_redis::fred::interfaces::{ClientLike, KeysInterface};
 use kxed_plugin_redis::{fred, RedisPool};
@@ -96,6 +97,51 @@ async fn insert_if_absent_admits_one_process_until_the_lease_expires() {
         a.insert_if_absent("big", vec![0_u8; 65], lease).await,
         Err(CacheError::ValueTooLarge)
     );
+    first.shutdown().await.unwrap();
+    second.shutdown().await.unwrap();
+}
+
+/// 持有期间另一个进程取不到，`release` 后立即可取；到期后被接手的锁不被前一个持有者的 `release` 删掉。
+#[tokio::test]
+#[ignore = "requires KXED_TEST_CACHE_REDIS_URL pointing to a dedicated Redis or Valkey"]
+async fn a_lock_admits_one_process_and_only_its_holder_releases_it() {
+    let prefix = prefix("try-lock");
+    let (mut first, a) = boot(harness(&prefix)).await;
+    let (mut second, b) = boot(harness(&prefix)).await;
+    let pool = first.state::<RedisPool>().unwrap();
+    let held = a.try_lock("job", UNTESTED_LEASE).await.unwrap();
+    assert!(held.is_some());
+    assert!(b.try_lock("job", UNTESTED_LEASE).await.unwrap().is_none());
+    assert!(held.unwrap().release().await.unwrap());
+    let stale = b.try_lock("job", UNTESTED_LEASE).await.unwrap();
+    assert!(stale.is_some(), "a released lock is free at once");
+    let _: i64 = pool
+        .pexpire(value_key(&prefix, "job").as_str(), 1, None)
+        .await
+        .unwrap();
+    let mut next = None;
+    until_async(
+        "the expired lock to be taken by the other process",
+        async || {
+            next = a.try_lock("job", UNTESTED_LEASE).await.unwrap();
+            next.is_some()
+        },
+    )
+    .await;
+    assert!(!stale.unwrap().release().await.unwrap());
+    assert!(b.try_lock("job", UNTESTED_LEASE).await.unwrap().is_none());
+    assert!(next.unwrap().release().await.unwrap());
+
+    let attempts = (0..16).map(|index| {
+        let cache = if index % 2 == 0 { a.clone() } else { b.clone() };
+        tokio::spawn(async move { cache.try_lock("race", UNTESTED_LEASE).await.unwrap() })
+    });
+    let mut holders = Vec::new();
+    for attempt in attempts.collect::<Vec<_>>() {
+        holders.extend(attempt.await.unwrap());
+    }
+    assert_eq!(holders.len(), 1);
+    assert!(holders.pop().unwrap().release().await.unwrap());
     first.shutdown().await.unwrap();
     second.shutdown().await.unwrap();
 }

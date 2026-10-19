@@ -10,6 +10,7 @@ use std::sync::Mutex;
 mod backend;
 mod config;
 mod limits;
+mod lock;
 mod primitives;
 mod scope;
 

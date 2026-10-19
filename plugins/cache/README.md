@@ -31,7 +31,8 @@ Plugin start 发布 `Cache`，handler 用 `AppCtxCache` 的 `ctx.cache()?` 取�
 | `insert(key, value)` | key 接受 `&str`、`String`、`Arc<str>`，value 接受 `&[u8]`、`Vec<u8>`、`Arc<[u8]>`；绝对期限取 `cache.time_to_live` |
 | `insert_with_ttl(key, value, ttl)` | 本条的绝对期限改为 `ttl`，替代 `cache.time_to_live`（可以比它长）；`time_to_idle` 照常生效 |
 | `insert_if_absent(key, value, ttl)` | key 不存在或已过期时写入并返回 `true`，否则不改动并返回 `false`；Redis 后端是 `SET NX PX` |
-| `acquire(key, owner, ttl)` | 以 `owner` 占住 key 的租约：没写成或结局是 `Indeterminate` 时读回，值等于 `owner` 返回 `true`，否则 `false`，读回失败时返回读回的错误；`owner` 取本次运行独有的值 |
+| `try_lock(key, ttl)` | 不等待地取锁：key 上没有未到期的锁时以随机生成的持有者令牌占住至多 `ttl`，返回 `Some(CacheLock)`，已被持有时返回 `None`；结局是 `Indeterminate` 时读回比对令牌，读回失败时返回读回的错误 |
+| `CacheLock::release()` | 锁仍是自己的时删除并返回 `true`，已到期、被失效或已被别人取得时返回 `false`，不动别人的锁；比较与删除是一步，Redis 后端是一个 `EVAL` 脚本。没有 `release` 就被丢弃的锁在当前 tokio runtime 上补一次释放，不等结果 |
 | `once(&hook, future)` | 入站 webhook 只处理一次：按 `VerifiedWebhook::replay_key()` 用 `insert_if_absent` 写 `WEBHOOK_PROCESSING_TTL`（60 秒）的处理中标记，第一次见到时运行 `future`，成功返回 `Some` 并把键改为保留 `replay_window()`；重放与处理中到达的同一份投递返回 `None`。`future` 返回 `Err`、panic 或被取消时撤销标记（只删仍是自己写的那个标记，Redis 后端用一个 `EVAL` 脚本比较后删除，账号要有执行脚本的权限），对方原样重投会再处理；进程在处理途中崩溃时标记最长保留 `WEBHOOK_PROCESSING_TTL`，之后的重投再处理；处理超过 `WEBHOOK_PROCESSING_TTL` 时之后到达的重投会再处理一次，业务仍按事件 id 幂等；键的算法见 [crypto README](../../crates/core/src/crypto/README.md#webhook) |
 | `increment(key, delta, ttl)` | 原子加 `delta` 并返回新值（`i64`）；key 不存在时从 0 开始并按 `ttl` 设期限，之后的累加不续期 |
 | `get_or_compute(key, ttl, compute)` | 命中直接返回；未命中时调用 `compute`，经 `insert_if_absent` 写入并返回先写入者的值；`compute` 的错误类型要实现 `From<CacheError>`，`AppErr` 已实现 |
@@ -55,9 +56,9 @@ Redis 失败的原因按进程每 10 秒至多写一条 `warn`，错误文本不
 逐 key 的 `ttl` 截到 1ms 与 `MAX_TTL`（同 `cache.time_to_live` 上限）之间。两种后端的条件写、计数与 `get_or_compute` 语义相同，差别只在作用范围：Redis 后端全集群一致，进程内后端只在本进程内。
 
 - 计数与普通值共用 key 空间：`get` 对计数 key 返回 `None`，`insert` 会覆盖计数，`invalidate` 与 `invalidate_all` 同样清掉计数。读当前计数用 `increment(key, 0, ttl)`。计数不参与 `time_to_idle` 续期。Redis 后端在一个 `MULTI` 里执行 `SET key 0 NX PX` 与 `INCRBY`，期限只在创建时设一次，不会留下没有期限的计数。
-- `get_or_compute` 不做跨调用方的单飞：同一时刻未命中的调用方（同进程或不同进程）各自执行一次 `compute`，条件写落败的调用方读回并返回先写入的值；先写入的值在读回前已过期或被失效时，落败者返回自己算出的值，所以并发调用方不保证拿到同一个值。`compute` 出错时不写入，下次调用重新计算。计算昂贵且必须只算一次时，先用 `insert_if_absent` 取一个短租约，取到的调用方计算并写入，其余调用方退避后重读。
+- `get_or_compute` 不做跨调用方的单飞：同一时刻未命中的调用方（同进程或不同进程）各自执行一次 `compute`，条件写落败的调用方读回并返回先写入的值；先写入的值在读回前已过期或被失效时，落败者返回自己算出的值，所以并发调用方不保证拿到同一个值。`compute` 出错时不写入，下次调用重新计算。计算昂贵且必须只算一次时，先用 `try_lock` 取一把短期限的锁，取到的调用方计算、写入后释放，其余调用方退避后重读。
 - `get_or_compute` 不让缓存故障变成读路径故障：读、条件写或读回返回 `Unavailable` 或 `Indeterminate` 时，照常调用 `compute` 并返回算出的值，原因已由后端写进限频 `warn`。`KeyTooLarge` 与 `ValueTooLarge` 是确定结论，照常返回错误。`get_or_compute_json` 读到解不开的值（类型结构改过）时按未命中计算并用 `insert_with_ttl` 覆盖；值无法编码成 JSON 时返回它但不写入。
-- 跨进程互斥：`acquire(key, owner, ttl)` 可以作带期限的租约，适合防重复提交这类偶发重复可以接受的场合。租约只靠期限结束；`invalidate` 不核对持有者，租约过期后已被别人取得时会删掉别人的租约；Redis 主节点故障切换可能丢失租约（见「Redis 后端」）。正确性依赖互斥的场合（扣库存、单 owner 状态）用 Resident 单 owner 串行，或数据库的唯一约束与行锁。
+- 跨进程互斥：`try_lock` 适合命令单实例、防重复提交这类偶发重复可以接受的场合。Redis 后端全集群互斥，进程内后端只在本进程内，每个命令进程各有一份。做完就 `release`，`ttl` 只在进程崩溃、来不及释放时兜底；`invalidate` 不核对持有者，释放锁不用它。锁没有 fencing token：持有者停顿超过 `ttl` 后别人可以取得同一把锁，Redis 主节点故障切换也可能丢失锁（见「Redis 后端」）。正确性依赖互斥的场合（扣库存、单 owner 状态）用 Resident 单 owner 串行，或数据库的唯一约束与行锁。
 - 没有按标签批量失效（对应 Laravel 的 `Cache::tags(..)->flush()`），一组 key 要一起失效时把组的代次写进 key 前缀：读写前用 `increment("gen:account:7", 0, ttl)` 读出代次 `n`，组内 key 写成 `account:7:v{n}:plan`；整组失效时 `increment("gen:account:7", 1, ttl)`，旧代的 key 不再被读到，按各自的期限过期。代次计数的 `ttl` 不短于组内 key 的 `ttl`，否则计数过期后回到 0，旧代的值重新可见。清空整个 cache 用 `invalidate_all`。
 
 `CacheKey` 是 `Arc<str>`，`CacheValue` 是 `Arc<[u8]>`；进程内后端读取只增加引用计数，不复制 payload。
@@ -94,6 +95,29 @@ async fn plan(cache: &Cache, account: &str) -> Result<Plan, AppErr> {
 
 handler 里可以直接用 `?` 返回 `CacheError`，状态码按上表；同样的写法在 [plugin-stack 示例](../../examples/plugin-stack/src/cache_usage.rs)里有可运行的测试。
 
+一段工作同一时刻只跑一份（命令单实例对应 Laravel 的 `Isolatable`）时，开头取锁，工作的结果先接住，释放之后再返回，出错的路径也会释放：
+
+```rust
+use kxed_core::{AppErr, StatusCode};
+use kxed_plugin_cache::Cache;
+use std::time::Duration;
+
+async fn reconcile_orders() -> Result<u64, AppErr> {
+    Ok(0)
+}
+
+async fn reconcile_once(cache: &Cache) -> Result<u64, AppErr> {
+    let Some(lock) = cache.try_lock("orders:reconcile", Duration::from_secs(3_600)).await? else {
+        return Err(AppErr::new(StatusCode::SERVICE_UNAVAILABLE, "already running"));
+    };
+    let reconciled = reconcile_orders().await;
+    lock.release().await?;
+    reconciled
+}
+```
+
+`ttl` 取这段工作的最长耗时；命令里返回 503 时以 69 退出，写法见 [运维命令教程](../../docs/guide/09-commands.md#写一条命令)。
+
 ## Config
 
 | key | default | contract |
@@ -128,7 +152,7 @@ cache 的 Redis 连接、健康检查与关闭都由 `RedisPlugin` 负责。
 - `invalidate_all` 对 `kxed:cache:<prefix>:gen` 执行 `INCR`，不 SCAN、不用 hash tag；旧代 key 靠过期自然消失。本进程立即采用新 generation，其他进程最迟在 `cache.redis.generation_refresh_interval` 之后读到。
 - 容量由 Redis 的 `maxmemory` 与淘汰策略承担，`max_capacity_bytes` 与 `max_entries` 不作用于 Redis 后端。
 - Redis Cluster 与 Sentinel 都可用（`redis.url` 写法见 `kxed-plugin-redis` README）。每条命令只涉及一个 key，`increment` 的 `MULTI` 也只有同一个 key，generation key 与值 key 落在不同 slot 不影响读写与 `invalidate_all`。
-- 主节点故障切换期间，调用在 `redis.command_timeout` 内返回 `Unavailable`（`increment` 与 `insert_if_absent` 可能是 `Indeterminate`），切换完成后不重启即恢复。Redis 主从复制是异步的，即使用 `WAIT` 也不保证已确认的写入在故障切换后保留（[Redis replication](https://redis.io/docs/latest/operate/oss_and_stack/management/replication/)）：切换前刚写入的值、计数与 `insert_if_absent` 租约可能丢失，另一个调用方随后能再次取得同一租约，`invalidate_all` 的 generation 也可能回退到旧值，让旧代的值重新可见到它们过期为止。
+- 主节点故障切换期间，调用在 `redis.command_timeout` 内返回 `Unavailable`（`increment` 与 `insert_if_absent` 可能是 `Indeterminate`），切换完成后不重启即恢复。Redis 主从复制是异步的，即使用 `WAIT` 也不保证已确认的写入在故障切换后保留（[Redis replication](https://redis.io/docs/latest/operate/oss_and_stack/management/replication/)）：切换前刚写入的值、计数、`insert_if_absent` 的占位与 `try_lock` 的锁可能丢失，另一个调用方随后能再次取得同一把锁，`invalidate_all` 的 generation 也可能回退到旧值，让旧代的值重新可见到它们过期为止。
 - 启动回滚与 shutdown 不删 Redis 里的数据：共享 key 属于整个集群，单个进程退出不能清空它。
 
 ## N>1 下的进程内 cache

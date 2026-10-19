@@ -8,6 +8,7 @@ mod ctx;
 mod error;
 mod handle;
 mod local;
+mod lock;
 mod plugin;
 #[cfg(feature = "storage-redis")]
 mod redis;
@@ -20,6 +21,7 @@ pub use config::{CacheBackendKind, CacheConfig, CacheRedisConfig};
 pub use ctx::AppCtxCache;
 pub use error::CacheError;
 pub use handle::{Cache, CacheUsage, MAX_KEY_BYTES, MAX_TTL};
+pub use lock::CacheLock;
 pub use plugin::{CacheCapability, CachePlugin};
 pub use topology::{CacheLocality, CacheScope};
 pub use webhook::WEBHOOK_PROCESSING_TTL;

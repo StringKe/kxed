@@ -24,6 +24,7 @@ pub(super) const RENAMES: &[(&str, &str, &str)] = &[
     ("PROTECTION__KEY_BASE64", "KXED__SESSION__COOKIE__PROTECTION__KEY", "session-names"),
     ("PREVIOUS_KEYS_BASE64", "KXED__SESSION__COOKIE__PROTECTION__PREVIOUS_KEYS", "session-names"),
     ("generation_refresh", "cache.redis.generation_refresh_interval", "cache-generation-refresh-interval"),
+    ("Cache::acquire", "Cache::try_lock(key, ttl) and CacheLock::release", "cache-try-lock"),
     ("ObjectStores", "ObjectStoreClient", "object-store-names"),
     ("object_stores", "ctx.object_store()", "object-store-names"),
     ("object_store_error", "object_store_failed", "object-store-names"),

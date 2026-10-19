@@ -4,7 +4,7 @@ use kxed_core::testing::EVENT_LIMIT;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
-fn cache_with(overrides: &[(&str, &str)]) -> Cache {
+pub(super) fn cache_with(overrides: &[(&str, &str)]) -> Cache {
     let mut loader = ConfigLoader::testing();
     for (key, value) in overrides {
         loader = loader.with_override(key, *value).unwrap();
@@ -13,7 +13,7 @@ fn cache_with(overrides: &[(&str, &str)]) -> Cache {
     handle(&config)
 }
 
-async fn until(what: &str, mut ready: impl AsyncFnMut() -> bool) {
+pub(super) async fn until(what: &str, mut ready: impl AsyncFnMut() -> bool) {
     tokio::time::timeout(EVENT_LIMIT, async {
         while !ready().await {
             tokio::time::sleep(Duration::from_millis(10)).await;
@@ -100,24 +100,6 @@ async fn insert_if_absent_admits_exactly_one_writer_until_the_lease_ends() {
         winners += usize::from(writer.await.unwrap());
     }
     assert_eq!(winners, 1);
-}
-
-/// 同一 owner 再占一次仍算占到（`Indeterminate` 之后的读回走同一路径），别的 owner 在期限内占不到，到期后可以接手。
-#[tokio::test(flavor = "multi_thread")]
-async fn acquire_reads_back_the_owner_and_admits_one_owner_until_the_lease_ends() {
-    let cache = cache_with(&[]);
-    let lease = Duration::from_millis(100);
-    assert!(cache.acquire("job", "run-a", lease).await.unwrap());
-    assert!(
-        cache.acquire("job", "run-a", lease).await.unwrap(),
-        "the owner that wrote the key holds it"
-    );
-    assert!(!cache.acquire("job", "run-b", lease).await.unwrap());
-    until("the lease to expire", async || {
-        cache.acquire("job", "run-b", lease).await.unwrap()
-    })
-    .await;
-    assert!(!cache.acquire("job", "run-a", lease).await.unwrap());
 }
 
 /// 处理中标记被后来者换掉之后，按旧值的比较删除不动新值。
