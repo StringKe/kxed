@@ -1,5 +1,5 @@
 use crate::account::AccountError;
-use crate::{ResourceAccess, ResourceContract, ResourceError, ResourceErrorKind};
+use crate::{ActionTarget, ResourceAccess, ResourceContract, ResourceError, ResourceErrorKind};
 use kxed_livecell_sdui::{LiveError, Schema, Viewer};
 use serde_json::{json, Value};
 
@@ -27,14 +27,18 @@ impl ResourceContract for ReadOnly {
     }
 }
 
-/// 没实现的写操作是「还没有开放」的失败，不显示成无权：开发者不会去查 `access` 与 Policy。
+/// 没实现的写操作与动作是「还没有开放」的失败，不显示成无权：开发者不会去查 `access` 与 Policy。
 #[tokio::test]
 async fn unimplemented_writes_are_not_reported_as_denied() {
     let viewer = Viewer::authenticated("1");
+    let target = ActionTarget::Record(1);
     let outcomes = [
         ReadOnly.create(&viewer, &json!({})).await.map(drop),
         ReadOnly.update(&viewer, &1, &json!({})).await,
         ReadOnly.delete(&viewer, &1).await,
+        ReadOnly
+            .run_action(&viewer, "archive", &target, &json!({}))
+            .await,
     ];
     for outcome in outcomes {
         let error = outcome.unwrap_err();
@@ -55,6 +59,7 @@ fn account_errors_become_builtin_resource_failures() {
         (AccountError::CsrfRejected, ResourceErrorKind::Denied),
         (AccountError::NotFound, ResourceErrorKind::NotFound),
         (AccountError::NotMember, ResourceErrorKind::NotFound),
+        (AccountError::LastManager, ResourceErrorKind::Conflict),
         (AccountError::Conflict, ResourceErrorKind::Conflict),
         (AccountError::UsernameTaken, ResourceErrorKind::Conflict),
         (AccountError::PasswordRejected, ResourceErrorKind::Invalid),
@@ -68,7 +73,11 @@ fn account_errors_become_builtin_resource_failures() {
         assert_eq!(converted.kind(), kind, "{error:?}");
         assert!(converted.builtin_message().is_some(), "{error:?}");
     }
-    for error in [AccountError::NotFound, AccountError::NotMember] {
+    for error in [
+        AccountError::NotFound,
+        AccountError::NotMember,
+        AccountError::LastManager,
+    ] {
         let converted = ResourceError::from(error);
         assert_eq!(
             converted.builtin_message().map(|message| message.key()),

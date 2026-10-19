@@ -59,6 +59,7 @@ fn account_errors_have_a_translated_message_matching_their_english_display() {
         AccountError::Denied,
         AccountError::NotFound,
         AccountError::NotMember,
+        AccountError::LastManager,
         AccountError::CsrfRejected,
         AccountError::Conflict,
         AccountError::UsernameTaken,

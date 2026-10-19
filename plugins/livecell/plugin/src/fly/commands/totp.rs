@@ -31,6 +31,7 @@ impl Command for TotpImport {
         let secret = decode_totp_secret(text.expose_secret())
             .ok_or_else(|| usage_error("the input is not a base32 TOTP secret"))?;
         admin.import_totp(user, &secret).await?;
+        super::record("totp.import", user, None, None);
         Ok(Record::new()
             .field("user", user)
             .field("imported", true)
@@ -61,6 +62,7 @@ impl Command for TotpReset {
             .id;
         let accounts = accounts(ctx)?;
         accounts.admin()?.reset_totp(user).await?;
+        super::record("totp.reset", user, None, None);
         Ok(Record::new()
             .field("user", user)
             .field("reset", true)

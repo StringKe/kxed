@@ -36,3 +36,5 @@ order-summary = Orders in this tenant
 order-count = Orders
 order-amount-total = Total amount
 order-mine = Created by me
+role-admin = Administrator
+role-member = Member

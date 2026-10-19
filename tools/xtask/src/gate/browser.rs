@@ -16,7 +16,7 @@ const ENGINE: &str = "plugins/livecell/engine";
 
 /// 用真实 Chrome 跑 `e2e/` 回归：foundation example 的全部页面在亮、暗与移动三种模式下
 /// 不得有脚本错误、失败请求、横向溢出与 axe 违规；交互与 runtime 预算见 `e2e/interactions.test.mjs`，
-/// SDUI 交互组件见 `e2e/widgets.test.mjs`，fly-tenant 的成员页与用户管理页见 `e2e/fly-accounts.test.mjs`。
+/// SDUI 交互组件见 `e2e/widgets.test.mjs`，fly-tenant 的成员页与用户管理页见 `e2e/fly-users.test.mjs`。
 pub fn run() -> Result<()> {
     if !cfg!(unix) {
         bail!("browser-regression requires POSIX SIGTERM semantics");

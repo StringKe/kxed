@@ -2,7 +2,7 @@
 
 use super::{fixture, source, Fixture, PASSWORD};
 use crate::account::{
-    AccountAdmin, AccountError, AccountLogin, AccountService, AccountTenant, MemberChange,
+    AccountAdmin, AccountError, AccountLogin, AccountService, AccountTenant, ManagerGuard,
     MemberRecord,
 };
 use sea_orm::DatabaseConnection;
@@ -113,8 +113,8 @@ pub(super) async fn memberships(db: &DatabaseConnection) {
         .is_session_valid(&session, &principal.security_stamp)
         .await
         .unwrap());
-    let removed = accounts.change_member(fixture.carol, "globex", MemberChange::Remove, &[]);
-    assert_eq!(removed.await, Ok(true));
+    let removed = accounts.remove_member(fixture.carol, "globex", ManagerGuard::AllowNone);
+    assert_eq!(removed.await, Ok(()));
     assert!(!accounts
         .is_session_valid(&session, &principal.security_stamp)
         .await
@@ -162,8 +162,8 @@ pub(super) async fn members_are_listed_per_tenant(db: &DatabaseConnection) {
         [(fixture.dave, "member".to_owned())]
     );
 
-    let removed = accounts.change_member(fixture.bob, "acme", MemberChange::Remove, &[]);
-    assert_eq!(removed.await, Ok(true));
+    let removed = accounts.remove_member(fixture.bob, "acme", ManagerGuard::AllowNone);
+    assert_eq!(removed.await, Ok(()));
     accounts.set_disabled(fixture.dave, true).await.unwrap();
     let after = accounts.list_members("acme", None, 10).await.unwrap();
     assert_eq!(

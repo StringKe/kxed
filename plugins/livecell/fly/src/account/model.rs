@@ -61,6 +61,8 @@ pub enum AccountError {
     NotFound,
     /// 账户存在，但不是这个租户的成员。
     NotMember,
+    /// 改角色或移出会让租户里不再有管理员，什么都没改；见 `ManagerGuard`。
+    LastManager,
     /// 账户页表单的 CSRF 令牌缺失或已失效，刷新页面重新提交即可；只由宿主账户页产生，service 实现不返回它。
     CsrfRejected,
     /// 账户状态已被别处改动，例如待启用的 TOTP 已过期或已被确认。
@@ -90,6 +92,7 @@ impl AccountError {
             Self::Denied => "fly-account-denied",
             Self::NotFound => "fly-account-not-found",
             Self::NotMember => "fly-account-not-member",
+            Self::LastManager => "fly-account-last-manager",
             Self::CsrfRejected => "fly-account-csrf-rejected",
             Self::Conflict => "fly-account-conflict",
             Self::UsernameTaken => "fly-account-username-taken",
@@ -116,6 +119,9 @@ impl std::fmt::Display for AccountError {
             Self::Denied => "Your current sign-in cannot perform this account action; sign in again",
             Self::NotFound => "The account does not exist; it may have been deleted",
             Self::NotMember => "The account is not a member of this tenant",
+            Self::LastManager => {
+                "The tenant must keep at least one administrator; nothing was changed"
+            }
             Self::CsrfRejected => "This page has expired; reload it and submit again",
             Self::Conflict => "Account has changed; reload and retry",
             Self::UsernameTaken => "Username is already taken",
@@ -146,6 +152,7 @@ impl From<AccountError> for crate::ResourceError {
             AccountError::NotFound | AccountError::NotMember => {
                 Self::builtin(Kind::NotFound, error.message_key())
             }
+            AccountError::LastManager => Self::builtin(Kind::Conflict, error.message_key()),
             AccountError::InvalidCredentials
             | AccountError::SignedOut
             | AccountError::ChallengeInvalid

@@ -7,7 +7,7 @@ mod shared;
 
 pub use admin::{
     decode_totp_secret, is_valid_account_name, is_valid_tenant_id, AccountAdmin, AccountRecord,
-    MemberChange, MemberRecord, NewAccount, TotpRekey, MAX_ACCOUNT_NAME_CHARS,
+    ManagerGuard, MemberRecord, NewAccount, TotpRekey, MAX_ACCOUNT_NAME_CHARS,
 };
 pub use admin_ref::AccountAdminRef;
 pub use kxed_livecell_sdui::{AccountForm, AccountInput, AccountPage};

@@ -1,12 +1,18 @@
 //! `fly member remove` 的 `target` 把解析到的账户 id 写回 `--id`：确认提示停留期间同名账户被删掉重建，命令体仍按提示里的 id 执行，
 //! 不碰新账户的成员关系；`--id` 直接选中按用户名查不到的那一行，`add`、`update` 与 `show` 同样收它。
-//! `update` 与 `remove` 不让租户失去最后一个 `--manager-role` 角色的成员，`--allow-no-manager` 才放行。
+//! `update` 与 `remove` 不让租户失去最后一个管理员：管理员角色缺省取 `with_roles` 登记的 `TenantRoles`，`--manager-role` 覆盖它，`--allow-no-manager` 才放行，没有登记也没写参数时是用法错误。
 
-use super::commands::{booted, decl, run, scratch, PASSWORD};
+use super::commands::{booted, booted_with, decl, run, scratch, PASSWORD};
 use crate::FlyAccounts;
 use kxed_core::command::ParsedArgs;
 use kxed_core::StatusCode;
-use kxed_livecell_fly::account::NewAccount;
+use kxed_livecell_fly::account::{NewAccount, TenantRole, TenantRoles};
+
+struct Roles;
+
+impl TenantRoles for Roles {
+    const ROLES: &'static [TenantRole] = &[TenantRole::manager("admin"), TenantRole::new("member")];
+}
 
 fn account(username: &str) -> NewAccount<'_> {
     NewAccount {
@@ -78,8 +84,16 @@ async fn removing_a_member_acts_on_the_account_shown_in_the_prompt() {
     let differs = run(&ctx, &["fly", "member", "add"], &member).await;
     let differs = differs.unwrap_err();
     assert_eq!(differs.code(), Some("fly_role_mismatch"));
-    let fix = format!("fly member update acme --id {second} --role member --manager-role");
+    let fix = format!("fly member update acme --id {second} --role member`");
     assert!(differs.to_string().contains(&fix), "{differs}");
+    // 没有 `with_roles` 登记，命令不知道哪些是管理员角色：不猜，以用法错误结束，也不改角色。
+    let unguarded = run(&ctx, &["fly", "member", "update"], &member).await;
+    let unguarded = unguarded.unwrap_err();
+    assert_eq!(unguarded.code(), Some(kxed_core::command::USAGE_CODE));
+    assert!(
+        unguarded.to_string().contains("--manager-role"),
+        "{unguarded}"
+    );
     let mut guarded = member.clone();
     guarded.push("manager_roles", "owner");
     let last = run(&ctx, &["fly", "member", "update"], &guarded).await;
@@ -167,7 +181,49 @@ fn the_member_role_is_a_named_option() {
     }
 }
 
-/// 改角色与移出要写明管理者角色或有意放开：两者都不写时在解析时拒绝，两者不能同时写。
+/// 登记了 `with_roles` 时不写参数就按其中的管理员角色判定：唯一的 admin 降级以 409 拒绝，移出普通成员照常生效，
+/// `--manager-role` 覆盖登记的角色。
+#[tokio::test]
+async fn registered_roles_guard_member_changes_by_default() {
+    let directory = scratch();
+    let mut running = booted_with(&directory, |plugin| plugin.with_roles::<Roles>()).await;
+    let ctx = running.app().clone();
+    let accounts = running.require_state::<FlyAccounts>().unwrap();
+    let admin = accounts.admin().unwrap();
+    let alice = admin.create_user(account("alice")).await.unwrap();
+    let bob = admin.create_user(account("bob")).await.unwrap();
+    admin.add_member(alice, "acme", "admin").await.unwrap();
+    admin.add_member(bob, "acme", "member").await.unwrap();
+
+    let named = |username: &str| {
+        let mut args = ParsedArgs::new();
+        args.push("tenant", "acme").push("username", username);
+        args
+    };
+    let mut demote = named("alice");
+    demote.push("role", "member");
+    let last = run(&ctx, &["fly", "member", "update"], &demote).await;
+    let last = last.unwrap_err();
+    assert_eq!(last.status(), StatusCode::CONFLICT);
+    assert_eq!(last.code(), Some("fly_last_manager_conflict"));
+    assert!(last.to_string().contains("holding admin"), "{last}");
+    assert_eq!(
+        admin.role(alice, "acme").await.unwrap().as_deref(),
+        Some("admin")
+    );
+    let mut overridden = demote.clone();
+    overridden.push("manager_roles", "owner");
+    let updated = run(&ctx, &["fly", "member", "update"], &overridden).await;
+    assert_eq!(updated.unwrap().to_json()["updated"], true);
+    let removed = run(&ctx, &["fly", "member", "remove"], &named("bob")).await;
+    assert_eq!(removed.unwrap().to_json()["removed"], true);
+    assert_eq!(admin.role(bob, "acme").await.unwrap(), None);
+
+    running.shutdown().await.unwrap();
+    std::fs::remove_dir_all(directory).unwrap();
+}
+
+/// 管理员角色缺省取登记的 `TenantRoles`，两个参数都可以不写；`--allow-no-manager` 与 `--manager-role` 互斥。
 #[test]
 fn member_changes_name_the_manager_roles_or_opt_out() {
     for verb in ["update", "remove"] {
@@ -193,11 +249,10 @@ fn member_changes_name_the_manager_roles_or_opt_out() {
             };
             args
         };
-        assert!((decl.parse)(&args(None)).is_err(), "fly member {verb}");
-        for one in ["manager_roles", "allow_no_manager"] {
+        for given in [None, Some("manager_roles"), Some("allow_no_manager")] {
             assert!(
-                (decl.parse)(&args(Some(one))).is_ok(),
-                "fly member {verb} {one}"
+                (decl.parse)(&args(given)).is_ok(),
+                "fly member {verb} {given:?}"
             );
         }
     }

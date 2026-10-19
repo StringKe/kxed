@@ -3,7 +3,7 @@
 
 use super::{fixture, Fixture, PASSWORD};
 use crate::account::{
-    MemberChange, MembersResource, Operators, SharedAccountService, TenantRole, TenantRoles,
+    ManagerGuard, MembersResource, Operators, SharedAccountService, TenantRole, TenantRoles,
     UsersResource,
 };
 use crate::seaorm::account::SeaOrmAccountService;
@@ -57,11 +57,15 @@ pub(super) fn users_page(shared: &SharedAccountService) -> UsersResource<Roles> 
     users_page_recording(shared, Arc::default())
 }
 
-/// 用例布置角色：不经页面、不保留管理者。
-pub(super) async fn set_role(accounts: &SeaOrmAccountService, user: i64, tenant: &str, role: &str) {
-    let change = MemberChange::Role(role);
-    let changed = accounts.change_member(user, tenant, change, &[]).await;
-    assert_eq!(changed, Ok(true));
+/// 只用于布置测试数据：不经页面、不保留管理员，直接改成 `role`。
+pub(super) async fn grant_role(
+    accounts: &SeaOrmAccountService,
+    user: i64,
+    tenant: &str,
+    role: &str,
+) {
+    let changed = accounts.update_member(user, tenant, role, ManagerGuard::AllowNone);
+    assert_eq!(changed.await, Ok(()));
 }
 
 /// 把账户加进运维租户当运维，返回它在运维租户里的 viewer。

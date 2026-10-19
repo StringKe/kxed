@@ -36,3 +36,5 @@ order-summary = 本租户订单
 order-count = 订单数
 order-amount-total = 金额合计
 order-mine = 我创建的
+role-admin = 管理员
+role-member = 成员

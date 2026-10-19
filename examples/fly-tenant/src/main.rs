@@ -21,19 +21,22 @@ async fn main() -> kxed::Result<()> {
     // 可协商的语言写在 config/i18n.toml 的 `supported`，目录必须覆盖其中每一种。
     let livecell = LivecellPlugin::new().with_messages(&i18n::MESSAGES)?;
     let runtime = livecell.runtime();
+    // 租户 admin 管本租户成员；用户管理只给单独的运维租户 ops 里的 operator，停用与重置密码对账户的全部租户生效。
+    // 两项登记在 plugin 上：`fly member` 命令据此保住租户里的 admin，`config check` 不启动就能核对运维范围。
+    let operators = Operators {
+        tenant: seed::OPERATIONS,
+        roles: &[roles::OPERATOR],
+    };
     // 账户与订单都要连上库才能构造，回调在 start 时拿到账户句柄与 `SeaOrmPlugin` 的连接。
-    let accounts =
-        FlyAccountPlugin::seaorm("/account", "/t/{tenant}/orders")?.with_panels(move |ready| {
+    let accounts = FlyAccountPlugin::seaorm("/account", "/t/{tenant}/orders")?
+        .with_roles::<roles::Roles>()
+        .with_operators(operators)
+        .with_panels(move |ready| {
             let accounts = ready.accounts();
             let orders = orders::Orders::new(ready.connection(), accounts.clone())?;
             let overview = orders.clone();
-            // 租户 admin 管本租户成员；用户管理只给单独的运维租户 ops 里的 operator，停用与重置密码对账户的全部租户生效。
             let members = accounts.members_resource::<roles::Roles>()?;
-            let operators = Operators {
-                tenant: seed::OPERATIONS,
-                roles: &[roles::OPERATOR],
-            };
-            let users = accounts.users_resource::<roles::Roles>(operators)?;
+            let users = accounts.users_resource::<roles::Roles>()?;
             // 顶栏的用户菜单与租户切换器由 Panel 按 `FlyAccounts` 的账户路由缺省渲染。
             Panel::new("admin", "/t/{tenant}", accounts)
                 .brand(Brand::make(i18n::MESSAGES.label("order-brand")))

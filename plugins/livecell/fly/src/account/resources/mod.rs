@@ -1,6 +1,7 @@
 //! 内置的成员页与用户管理页，数据经 `AccountAdmin` 读写，判定按可信 `Viewer` 做。显示什么可以复用 `recent::REUSE` 内的读数，
-//! 写入前重读调用者的角色与目标行；调用者不能对自己降级、移出、停用或删除，租户里最后一个管理者由 `change_member` 在事务里保住。
+//! 写入前重读调用者的角色与目标行；调用者不能对自己降级、移出、停用或删除，租户里最后一个管理员由 `update_member` 与 `remove_member` 在事务里保住。
 
+mod admin_log;
 mod members;
 mod recent;
 mod roles;

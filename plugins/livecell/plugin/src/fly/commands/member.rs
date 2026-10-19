@@ -1,10 +1,12 @@
 use super::{account_command, account_target, accounts, require_user};
-use crate::fly::account_error::MEMBER_NOT_FOUND_CODE;
+use crate::fly::account_error::{LAST_MANAGER_CODE, MEMBER_NOT_FOUND_CODE};
 use crate::fly::admin::{check_names, check_tenant_id};
 use crate::fly::FlyAccountPlugin;
-use kxed_core::command::{assert_page_limits, empty_page, page_of, Command, Output, Record, Table};
+use kxed_core::command::{
+    assert_page_limits, empty_page, page_of, usage_error, Command, Output, Record, Table,
+};
 use kxed_core::{AppCtx, AppErr, StatusCode};
-use kxed_livecell_fly::account::{AccountRecord, MemberChange, MemberRecord};
+use kxed_livecell_fly::account::{AccountRecord, ManagerGuard, MemberRecord};
 
 /// 请求的角色与已有角色不同时 `AppErr` 的 code。
 const ROLE_MISMATCH_CODE: &str = "fly_role_mismatch";
@@ -51,7 +53,7 @@ impl Command for MemberAdd {
             .ok_or_else(|| not_a_member(&user.username, &self.tenant))?;
         if role != self.role {
             return Err(AppErr::conflict(format!(
-                "user {} is already a member of tenant {} with role {role}; nothing was changed, run `fly member update {} --id {} --role {} --manager-role <ROLE>` to change the role",
+                "user {} is already a member of tenant {} with role {role}; nothing was changed, run `fly member update {} --id {} --role {}` to change the role",
                 user.username, self.tenant, self.tenant, user.id, self.role
             ))
             .with_code(ROLE_MISMATCH_CODE));
@@ -65,29 +67,38 @@ impl Command for MemberAdd {
     }
 }
 
-/// 改动会让租户里不再有管理者角色的成员时 `AppErr` 的 code。
-const LAST_MANAGER_CODE: &str = "fly_last_manager_conflict";
-
-/// 命令不知道应用的 `TenantRoles`：管理者角色由 `--manager-role` 写明，有意清空管理员时写 `--allow-no-manager`，两者必给其一。
+/// 管理员角色缺省取 `with_roles` 登记的 `TenantRoles`，`--manager-role` 覆盖它，`--allow-no-manager` 有意允许清空管理员；
+/// 没有登记又没写这两个参数时不猜，以 64 结束。`role` 为新角色，`None` 是移出。
 async fn change(
     ctx: &AppCtx,
     user: &AccountRecord,
     tenant: &str,
-    change: MemberChange<'_>,
-    (managers, allow_no_manager): (&[String], bool),
+    role: Option<&str>,
+    (overrides, allow_no_manager): (&[String], bool),
 ) -> Result<(), AppErr> {
-    let roles: Vec<&str> = match allow_no_manager {
-        true => Vec::new(),
-        false => managers.iter().map(String::as_str).collect(),
-    };
     let accounts = accounts(ctx)?;
+    let managers: Option<Vec<&str>> = match (allow_no_manager, overrides.is_empty()) {
+        (true, _) => None,
+        (false, false) => Some(overrides.iter().map(String::as_str).collect()),
+        (false, true) => Some(accounts.manager_roles().ok_or_else(|| {
+            usage_error("the application registers no TenantRoles (FlyAccountPlugin with_roles::<R>()); pass --manager-role <ROLE> or --allow-no-manager")
+        })?),
+    };
+    let guard = match &managers {
+        Some(roles) => ManagerGuard::Keep(roles),
+        None => ManagerGuard::AllowNone,
+    };
     let admin = accounts.admin()?;
-    match admin.change_member(user.id, tenant, change, &roles).await {
-        Ok(true) => Ok(()),
-        Ok(false) => Err(AppErr::conflict(format!(
+    let changed = match role {
+        Some(role) => admin.update_member(user.id, tenant, role, guard).await,
+        None => admin.remove_member(user.id, tenant, guard).await,
+    };
+    match changed {
+        Ok(()) => Ok(()),
+        Err(error) if error.code() == Some(LAST_MANAGER_CODE) => Err(AppErr::conflict(format!(
             "user {} is the last member of tenant {tenant} holding {}; nothing was changed, pass --allow-no-manager to leave the tenant without a manager",
             user.username,
-            managers.join(" or ")
+            managers.unwrap_or_default().join(" or ")
         ))
         .with_code(LAST_MANAGER_CODE)),
         Err(error) if error.code() == Some(MEMBER_NOT_FOUND_CODE) => {
@@ -102,14 +113,14 @@ account_command! {
     #[command(
         name = "fly member update",
         owners = [FlyAccountPlugin],
-        about = "Change the role of a tenant member; the new role applies at the account's next check, and a change that would leave the tenant without a --manager-role holder is refused"
+        about = "Change the role of a tenant member; the new role applies at the account's next check, and a change that would leave the tenant without an administrator is refused"
     )]
     struct MemberUpdate {
         #[arg(help = "Tenant id")]
         tenant: String,
         #[arg(long, value_name = "ROLE", help = "New member role")]
         role: String,
-        #[arg(long = "manager-role", value_name = "ROLE", required_unless = "allow_no_manager", help = "A role that manages the tenant, repeated for each one; the tenant keeps at least one member holding one of them")]
+        #[arg(long = "manager-role", value_name = "ROLE", help = "A role that manages the tenant, repeated for each one; overrides the administrator roles of the registered TenantRoles")]
         manager_roles: Vec<String>,
         #[arg(conflicts_with = "manager_roles", help = "Apply the change even when it leaves the tenant without a manager")]
         allow_no_manager: bool,
@@ -128,9 +139,10 @@ impl Command for MemberUpdate {
             .ok_or_else(|| not_a_member(&user.username, &self.tenant))?;
         let updated = before != self.role;
         if updated {
-            let role = MemberChange::Role(&self.role);
+            let role = Some(self.role.as_str());
             let guard = (self.manager_roles.as_slice(), self.allow_no_manager);
             change(ctx, &user, &self.tenant, role, guard).await?;
+            super::record("member.update", user.id, Some(&self.tenant), role);
         }
         Ok(Record::new()
             .field("user", user.id)
@@ -146,12 +158,12 @@ account_command! {
         name = "fly member remove",
         destructive,
         owners = [FlyAccountPlugin],
-        about = "Remove an account from a tenant; its sessions under that tenant end at their next check, and a removal that would leave the tenant without a --manager-role holder is refused"
+        about = "Remove an account from a tenant; its sessions under that tenant end at their next check, and a removal that would leave the tenant without an administrator is refused"
     )]
     struct MemberRemove {
         #[arg(help = "Tenant id")]
         tenant: String,
-        #[arg(long = "manager-role", value_name = "ROLE", required_unless = "allow_no_manager", help = "A role that manages the tenant, repeated for each one; the tenant keeps at least one member holding one of them")]
+        #[arg(long = "manager-role", value_name = "ROLE", help = "A role that manages the tenant, repeated for each one; overrides the administrator roles of the registered TenantRoles")]
         manager_roles: Vec<String>,
         #[arg(conflicts_with = "manager_roles", help = "Remove the member even when it leaves the tenant without a manager")]
         allow_no_manager: bool,
@@ -176,7 +188,8 @@ impl Command for MemberRemove {
         let user = require_user(ctx, self.username.as_deref(), self.id).await?;
         // `check` 之后成员关系可能已被另一条命令移除：这时报不是成员，不报 `removed`。
         let guard = (self.manager_roles.as_slice(), self.allow_no_manager);
-        change(ctx, &user, &self.tenant, MemberChange::Remove, guard).await?;
+        change(ctx, &user, &self.tenant, None, guard).await?;
+        super::record("member.remove", user.id, Some(&self.tenant), None);
         Ok(Record::new()
             .field("user", user.id)
             .field("tenant", self.tenant)

@@ -5,8 +5,8 @@ mod presentation;
 
 use super::recent::Recent;
 use super::roles::{self, TenantRoles};
-use super::{after, denied, id_cursor, input_failure, page, Accounts, Read};
-use crate::account::{AccountError, MemberChange, MemberRecord, SharedAccountService};
+use super::{admin_log, after, denied, id_cursor, input_failure, page, Accounts, Read};
+use crate::account::{AccountError, ManagerGuard, MemberRecord, SharedAccountService};
 use crate::i18n::text;
 use crate::{
     ActionTarget, ResourceAccess, ResourceAction, ResourceContract, ResourceError,
@@ -19,7 +19,7 @@ use presentation::{value, CHANGE_ROLE, REMOVE};
 use serde_json::Value;
 use std::marker::PhantomData;
 
-/// `R` 是应用的租户角色，见 [`TenantRoles`]；`R` 里的管理者角色能打开这一页。
+/// `R` 是应用的租户角色，见 [`TenantRoles`]；`R` 里的管理员角色能打开这一页。
 /// service 与 guard 用 `FlyAccounts::members_resource` 给出的那一份。
 pub struct MembersResource<R> {
     accounts: Accounts,
@@ -124,27 +124,29 @@ impl<R: TenantRoles> MembersResource<R> {
         Err(ResourceError::builtin(ResourceErrorKind::Invalid, key).on_field("role"))
     }
 
-    /// 改动会让租户里没有管理者时 `change_member` 什么都不改，这里说明原因。
+    /// 改角色（`role` 为新角色）或移出；改动会让租户里没有管理员时什么都不改，页面显示 `LastManager` 的文案。
     async fn change(
         &self,
         scope: &Scope,
         id: i64,
-        change: MemberChange<'_>,
+        role: Option<&str>,
     ) -> Result<(), ResourceError> {
-        let managers = roles::managers::<R>();
-        let changed = self
-            .accounts
-            .admin()?
-            .change_member(id, &scope.tenant, change, &managers)
-            .await;
+        let managers = R::managers();
+        let guard = ManagerGuard::Keep(&managers);
+        let admin = self.accounts.admin()?;
+        let changed = match role {
+            Some(role) => admin.update_member(id, &scope.tenant, role, guard).await,
+            None => admin.remove_member(id, &scope.tenant, guard).await,
+        };
         self.members.forget(&(scope.tenant.clone(), id));
-        if changed.map_err(|error| input_failure(error, "role"))? {
-            return Ok(());
-        }
-        Err(ResourceError::builtin(
-            ResourceErrorKind::Conflict,
-            "fly-members-last-manager",
-        ))
+        changed.map_err(|error| input_failure(error, "role"))?;
+        let action = match role {
+            Some(_) => "member.update",
+            None => "member.remove",
+        };
+        let tenant = Some(scope.tenant.as_str());
+        admin_log::record("members_page", scope.caller, action, id, tenant, role);
+        Ok(())
     }
 }
 
@@ -173,7 +175,7 @@ impl<R: TenantRoles> ResourceContract for MembersResource<R> {
     }
 
     fn table(state: &TableState) -> Table {
-        presentation::table(state)
+        presentation::table::<R>(state)
     }
 
     fn table_defaults() -> TableQuery {
@@ -185,7 +187,7 @@ impl<R: TenantRoles> ResourceContract for MembersResource<R> {
     }
 
     fn infolist(record: &Value) -> Infolist {
-        presentation::infolist(record)
+        presentation::infolist::<R>(record)
     }
 
     fn record_value(record: &Value) -> Value {
@@ -295,9 +297,9 @@ impl<R: TenantRoles> ResourceContract for MembersResource<R> {
         match action {
             CHANGE_ROLE => {
                 let role = Self::grantable(&scope, data)?;
-                self.change(&scope, *id, MemberChange::Role(&role)).await
+                self.change(&scope, *id, Some(&role)).await
             }
-            REMOVE => self.change(&scope, *id, MemberChange::Remove).await,
+            REMOVE => self.change(&scope, *id, None).await,
             _ => Err(denied()),
         }
     }

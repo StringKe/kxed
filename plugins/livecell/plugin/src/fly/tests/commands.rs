@@ -2,7 +2,7 @@
 //! 删除提交后立即撤销这个 subject 的认证记录；业务表经外键引用账户时 409 `account_referenced`，账户与认证记录都不动。
 //! handler 经 `FlyAdmin::delete_user_within` 在自己的事务里删账户，错误与命令同一组状态码与 code。
 
-use crate::{AppCtxLivecell, FlyAccountPlugin, FlyAccounts};
+use crate::{AppCtxLivecell, FlyAccountPlugin, FlyAccounts, FlyDatabaseAccountPlugin};
 use kxed_core::command::{command_registrations, CommandRegistration, Output, ParsedArgs};
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use kxed_core::{AppCtx, AppErr, SecretString, StatusCode};
@@ -58,15 +58,24 @@ pub(super) fn scratch() -> PathBuf {
 
 /// 账户表在 `directory` 下的 SQLite 文件里，经 `FlyAccountPlugin::seaorm` 启动，已建好租户 `acme`。
 pub(super) async fn booted(directory: &Path) -> RunningPluginHarness {
+    booted_with(directory, |plugin| plugin).await
+}
+
+/// 同 [`booted`]，`configure` 在注册前改动账户 plugin，例如登记租户角色与运维范围。
+pub(super) async fn booted_with(
+    directory: &Path,
+    configure: impl FnOnce(FlyDatabaseAccountPlugin) -> FlyDatabaseAccountPlugin,
+) -> RunningPluginHarness {
     let url = format!(
         "sqlite://{}?mode=rwc",
         directory.join("fly.sqlite").display()
     );
+    let plugin = FlyAccountPlugin::seaorm("/account", "/t/{tenant}/admin").unwrap();
     let running = PluginHarness::new()
         .config_override("database.url", url.as_str())
         .config_override("fly.accounts.totp_key", TOTP_KEY)
         .plugin(SeaOrmPlugin::new().migrate::<Migrator>(MigrationLock::new("fly.tests")))
-        .plugin(FlyAccountPlugin::seaorm("/account", "/t/{tenant}/admin").unwrap())
+        .plugin(configure(plugin))
         .boot()
         .await
         .unwrap();

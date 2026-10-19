@@ -119,9 +119,10 @@ impl Failure {
             | AccountError::ChallengeInvalid => StatusCode::UNAUTHORIZED,
             AccountError::Denied | AccountError::CsrfRejected => StatusCode::FORBIDDEN,
             AccountError::NotFound | AccountError::NotMember => StatusCode::NOT_FOUND,
-            AccountError::Conflict | AccountError::UsernameTaken | AccountError::Referenced => {
-                StatusCode::CONFLICT
-            }
+            AccountError::Conflict
+            | AccountError::UsernameTaken
+            | AccountError::Referenced
+            | AccountError::LastManager => StatusCode::CONFLICT,
             AccountError::PasswordRejected | AccountError::InvalidName => {
                 StatusCode::UNPROCESSABLE_ENTITY
             }
@@ -308,6 +309,7 @@ mod tests {
             (AccountError::CsrfRejected, StatusCode::FORBIDDEN),
             (AccountError::NotFound, StatusCode::NOT_FOUND),
             (AccountError::NotMember, StatusCode::NOT_FOUND),
+            (AccountError::LastManager, StatusCode::CONFLICT),
         ] {
             let response = Failure(error).page(&Words::english(), None);
             assert_eq!(response.status(), expected, "{error:?}");

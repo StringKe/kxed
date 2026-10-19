@@ -1,6 +1,6 @@
 use super::{fixture, Fixture, PASSWORD};
 use crate::account::{
-    decode_totp_secret, AccountError, AccountLogin, MemberChange, NewAccount, SharedAccountService,
+    decode_totp_secret, AccountError, AccountLogin, ManagerGuard, NewAccount, SharedAccountService,
 };
 use sea_orm::DatabaseConnection;
 
@@ -30,29 +30,28 @@ pub(super) async fn through_the_shared_service(db: &DatabaseConnection) {
         admin.role(erin, "initech").await.unwrap().as_deref(),
         Some("admin")
     );
-    // 再加一次不改角色并返回 false，改角色只走 change_member：最后一个管理者不被降级，管理者清单为空时有意放行；改成原角色也算成功。
+    // 再加一次不改角色并返回 false，改角色只走 update_member：最后一个管理员不被降级也不被移出，`AllowNone` 时有意放行；改成原角色也算成功。
     assert_eq!(admin.add_member(erin, "initech", "member").await, Ok(false));
     assert_eq!(
         admin.role(erin, "initech").await.unwrap().as_deref(),
         Some("admin")
     );
-    let demote = MemberChange::Role("member");
+    let keep = ManagerGuard::Keep(&["admin"]);
     assert_eq!(
-        admin
-            .change_member(erin, "initech", demote, &["admin"])
-            .await,
-        Ok(false)
+        admin.update_member(erin, "initech", "member", keep).await,
+        Err(AccountError::LastManager)
+    );
+    assert_eq!(
+        admin.remove_member(erin, "initech", keep).await,
+        Err(AccountError::LastManager)
     );
     assert_eq!(
         admin.role(erin, "initech").await.unwrap().as_deref(),
         Some("admin")
     );
     for role in ["member", "member"] {
-        let change = MemberChange::Role(role);
-        assert_eq!(
-            admin.change_member(erin, "initech", change, &[]).await,
-            Ok(true)
-        );
+        let changed = admin.update_member(erin, "initech", role, ManagerGuard::AllowNone);
+        assert_eq!(changed.await, Ok(()));
         assert_eq!(
             admin.role(erin, "initech").await.unwrap().as_deref(),
             Some(role)
@@ -60,7 +59,7 @@ pub(super) async fn through_the_shared_service(db: &DatabaseConnection) {
     }
     assert_eq!(
         admin
-            .change_member(erin, "globex", MemberChange::Role("admin"), &[])
+            .update_member(erin, "globex", "admin", ManagerGuard::AllowNone)
             .await,
         Err(AccountError::NotMember)
     );
@@ -75,14 +74,12 @@ pub(super) async fn through_the_shared_service(db: &DatabaseConnection) {
                 "{id:?} {name:?}"
             );
         }
-        let role = MemberChange::Role(rejected);
         for changed in [
             admin.add_member(erin, "initech", rejected).await.map(drop),
             admin.add_member(erin, rejected, "member").await.map(drop),
             admin
-                .change_member(erin, "initech", role, &[])
-                .await
-                .map(drop),
+                .update_member(erin, "initech", rejected, ManagerGuard::AllowNone)
+                .await,
             admin
                 .create_tenant_with_member("umbrella", "Umbrella", erin, rejected)
                 .await
@@ -111,9 +108,9 @@ pub(super) async fn through_the_shared_service(db: &DatabaseConnection) {
         Some("member")
     );
     // 写错的租户与已经移出的成员都是不是成员，没有删掉任何行。
-    let remove = |tenant| admin.change_member(erin, tenant, MemberChange::Remove, &[]);
+    let remove = |tenant| admin.remove_member(erin, tenant, ManagerGuard::AllowNone);
     assert_eq!(remove("initehc").await, Err(AccountError::NotMember));
-    assert_eq!(remove("initech").await, Ok(true));
+    assert_eq!(remove("initech").await, Ok(()));
     assert_eq!(admin.role(erin, "initech").await.unwrap(), None);
     assert_eq!(remove("initech").await, Err(AccountError::NotMember));
     // 开通租户：租户与第一个成员一起建成；租户已存在时什么都不改。
@@ -130,6 +127,19 @@ pub(super) async fn through_the_shared_service(db: &DatabaseConnection) {
         "Umbrella"
     );
     assert_eq!(admin.role(fixture.alice, "umbrella").await.unwrap(), None);
+    // 查到账户之后它被删除：成员表没有外键，事务里核对账户行，返回 NotFound 且租户一并回滚，同一个 id 之后还能开通。
+    let gone = NewAccount {
+        username: "frank",
+        display_name: "Frank",
+        password: PASSWORD,
+    };
+    let frank = admin.create_user(gone).await.unwrap();
+    admin.delete_user(frank).await.unwrap();
+    let orphan = admin.create_tenant_with_member("hooli", "Hooli", frank, "admin");
+    assert_eq!(orphan.await, Err(AccountError::NotFound));
+    assert_eq!(admin.find_tenant("hooli").await.unwrap(), None);
+    let retried = admin.create_tenant_with_member("hooli", "Hooli", erin, "admin");
+    assert_eq!(retried.await, Ok(true));
     let secret = decode_totp_secret("mzxw 6ytb oi======").expect("RFC 4648 base32");
     assert_eq!(secret, b"foobar");
     assert_eq!(decode_totp_secret("not base32!"), None);

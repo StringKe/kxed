@@ -13,6 +13,8 @@ pub(super) const PASSWORD_TOO_SHORT_CODE: &str = "password_too_short";
 pub(super) const INVALID_NAME_CODE: &str = "fly_invalid_name";
 /// 账户存在但不是租户成员的 404，与账户不存在的 404 靠它区分。
 pub(super) const MEMBER_NOT_FOUND_CODE: &str = "fly_member_not_found";
+/// 改角色或移出会让租户里不再有管理员的 409。
+pub(super) const LAST_MANAGER_CODE: &str = "fly_last_manager_conflict";
 /// 管理面按 id 指定的租户不存在；脚本据此与账户不存在、不是成员的 404 区分。
 pub(super) const TENANT_NOT_FOUND_CODE: &str = "fly_tenant_not_found";
 const ACCOUNT_REFERENCED_CODE: &str = "account_referenced";
@@ -32,6 +34,10 @@ pub(crate) fn account_error_of(error: AccountError) -> AppErr {
             "the account is not a member of the tenant",
         )
         .with_code(MEMBER_NOT_FOUND_CODE),
+        AccountError::LastManager => AppErr::conflict(
+            "the change would leave the tenant without a member holding a manager role; nothing was changed",
+        )
+        .with_code(LAST_MANAGER_CODE),
         AccountError::Denied | AccountError::CsrfRejected => {
             AppErr::new(StatusCode::FORBIDDEN, error.to_string())
         }
@@ -88,6 +94,7 @@ mod tests {
             (AccountError::CsrfRejected, StatusCode::FORBIDDEN),
             (AccountError::NotFound, StatusCode::NOT_FOUND),
             (AccountError::NotMember, StatusCode::NOT_FOUND),
+            (AccountError::LastManager, StatusCode::CONFLICT),
             (AccountError::Conflict, StatusCode::CONFLICT),
             (AccountError::UsernameTaken, StatusCode::CONFLICT),
             (
@@ -113,6 +120,8 @@ mod tests {
         }
         let invalid = account_error_of(AccountError::ChallengeInvalid);
         assert_eq!(invalid.code(), Some("invalid_login_challenge"));
+        let last = account_error_of(AccountError::LastManager);
+        assert_eq!(last.code(), Some(LAST_MANAGER_CODE));
     }
 
     /// 命令的 `--json` 与 JSON 客户端按 code 分辨稍后再试与服务暂不可用，不必按状态码猜；限流与登录入口同样带 `Retry-After`。

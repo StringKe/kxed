@@ -148,13 +148,21 @@ mod elsewhere {
         async fn add_member(&self, _: i64, _: &str, _: &str) -> Result<bool, AccountError> {
             Err(UNUSED)
         }
-        async fn change_member(
+        async fn update_member(
             &self,
             _: i64,
             _: &str,
-            _: MemberChange<'_>,
-            _: &[&str],
-        ) -> Result<bool, AccountError> {
+            _: &str,
+            _: ManagerGuard<'_>,
+        ) -> Result<(), AccountError> {
+            Err(UNUSED)
+        }
+        async fn remove_member(
+            &self,
+            _: i64,
+            _: &str,
+            _: ManagerGuard<'_>,
+        ) -> Result<(), AccountError> {
             Err(UNUSED)
         }
         async fn role(&self, _: i64, _: &str) -> Result<Option<String>, AccountError> {

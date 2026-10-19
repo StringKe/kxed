@@ -30,13 +30,13 @@ pub struct MemberRecord {
     pub role: String,
 }
 
-/// [`AccountAdmin::change_member`] 对一个成员做的改动。
+/// [`AccountAdmin::update_member`] 与 [`AccountAdmin::remove_member`] 怎样保住租户里的管理员，与 `fly member` 命令的缺省和 `--allow-no-manager` 一一对应。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum MemberChange<'a> {
-    /// 改成这个角色。
-    Role(&'a str),
-    /// 移出租户，账户与它在其他租户的成员关系保留。
-    Remove,
+pub enum ManagerGuard<'a> {
+    /// 改动之后租户里至少还有一个成员的角色在这份清单里，否则返回 `LastManager`；应用的清单用 `TenantRoles::managers()` 得出。
+    Keep(&'a [&'a str]),
+    /// 有意允许租户里不再有管理员。
+    AllowNone,
 }
 
 /// [`AccountAdmin::rekey_totp`] 的结果：`unreadable` 为 0 时，库里已没有只靠旧密钥才解得开的密文。
@@ -59,7 +59,7 @@ pub trait AccountAdmin: Send + Sync + 'static {
     ) -> impl Future<Output = Result<(), AccountError>> + Send;
 
     /// 开通租户：建租户并把 `user` 设为角色是 `role` 的第一个成员，两步在一个事务里提交，返回是否建成。租户已存在时什么都不改，
-    /// 返回 `Ok(false)`；第二步失败时租户一并回滚，重试不会被没有管理者的空租户挡住。名字的校验同 `create_tenant` 与 `add_member`。
+    /// 返回 `Ok(false)`；账户在事务里已不存在时返回 `NotFound`，任何一步失败租户都一并回滚，不留下没有管理员的空租户。名字的校验同 `create_tenant` 与 `add_member`。
     fn create_tenant_with_member(
         &self,
         id: &str,
@@ -153,16 +153,25 @@ pub trait AccountAdmin: Send + Sync + 'static {
         role: &str,
     ) -> impl Future<Output = Result<bool, AccountError>> + Send;
 
-    /// 改角色与移出的唯一写法：在一个事务里锁住目标行与这个租户里角色属于 `managers` 的成员行，改动会让租户里不再有这种角色的成员时
-    /// 什么都不改，返回 `Ok(false)`；两个管理员同时互相降级或移出时只有一次生效。`managers` 为空时不做这条判定，租户可以被清空管理员。
-    /// 新角色在该账户的下一次校验时生效，移出后它在这个租户下的 session 同样在下一次校验时失效。不是成员返回 `NotMember`，新角色不合 [`is_valid_account_name`] 返回 `InvalidName`。
-    fn change_member(
+    /// 改成员角色：在一个事务里锁住目标行与这个租户里角色属于 `guard` 清单的成员行，改动会让租户里不再有这种角色的成员时什么都不改，
+    /// 返回 `LastManager`；两个管理员同时互相降级时只有一次生效。新角色在该账户的下一次校验时生效。
+    /// 不是成员返回 `NotMember`，新角色不合 [`is_valid_account_name`] 返回 `InvalidName`。
+    fn update_member(
         &self,
         user: i64,
         tenant: &str,
-        change: MemberChange<'_>,
-        managers: &[&str],
-    ) -> impl Future<Output = Result<bool, AccountError>> + Send;
+        role: &str,
+        guard: ManagerGuard<'_>,
+    ) -> impl Future<Output = Result<(), AccountError>> + Send;
+
+    /// 移出租户，账户与它在其他租户的成员关系保留；它在这个租户下的 session 在下一次校验时失效。
+    /// 守卫、锁与 `LastManager` 同 [`Self::update_member`]，不是成员返回 `NotMember`。
+    fn remove_member(
+        &self,
+        user: i64,
+        tenant: &str,
+        guard: ManagerGuard<'_>,
+    ) -> impl Future<Output = Result<(), AccountError>> + Send;
 
     fn role(
         &self,

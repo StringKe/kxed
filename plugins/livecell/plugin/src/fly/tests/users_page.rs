@@ -1,12 +1,14 @@
 //! 经 `FlyAccounts::users_resource` 取得的用户管理页在删除提交后立即撤销被删账户的全部认证记录，与 `fly user delete` 相同；
-//! 运维角色与应用的租户角色同名时页面建不出来，`with_panels` 回调以这个错误结束启动。
+//! 撤销失败时删除照样成立，被删账户的认证记录在下一次校验时失效。页面读 `with_roles` 与 `with_operators` 的登记，
+//! 没有登记、`R` 与登记的角色不同或运维角色与租户角色同名时页面建不出来，`with_panels` 回调以这个错误结束启动。
 
 use super::commands::{booted, scratch, signed_in, PASSWORD};
-use crate::{FlyAccounts, UsersResourceError};
+use crate::{AppCtxLivecell, FlyAccounts, UsersResourceError};
+use kxed_core::{ExposeSecret, SecretString};
 use kxed_livecell::Viewer;
-use kxed_livecell_fly::account::{Operators, OperatorsError, TenantRole, TenantRoles};
+use kxed_livecell_fly::account::{NewAccount, Operators, OperatorsError, TenantRole, TenantRoles};
 use kxed_livecell_fly::{ActionTarget, ResourceContract};
-use kxed_plugin_auth::AppCtxAuth;
+use kxed_plugin_auth::{AppCtxAuth, LoginOptions, LoginStep};
 use serde_json::json;
 
 struct Roles;
@@ -15,10 +17,24 @@ impl TenantRoles for Roles {
     const ROLES: &'static [TenantRole] = &[TenantRole::manager("admin"), TenantRole::new("member")];
 }
 
+struct Other;
+
+impl TenantRoles for Other {
+    const ROLES: &'static [TenantRole] = &[TenantRole::manager("owner")];
+}
+
 const OPERATORS: Operators<'static> = Operators {
     tenant: "ops",
     roles: &["operator"],
 };
+
+/// 运行中的账户句柄加上登记：克隆共享 service 与认证状态。
+fn registered(accounts: &FlyAccounts, operators: Operators<'static>) -> FlyAccounts {
+    accounts
+        .clone()
+        .with_roles::<Roles>()
+        .with_operators(operators)
+}
 
 #[tokio::test]
 async fn deleting_from_the_users_page_revokes_the_sessions_at_once() {
@@ -39,7 +55,9 @@ async fn deleting_from_the_users_page_revokes_the_sessions_at_once() {
     let erin = signed_in(&ctx, &accounts, "erin").await;
     let target = ActionTarget::Record(erin.parse::<i64>().unwrap());
 
-    let page = accounts.users_resource::<Roles>(OPERATORS).unwrap();
+    let page = registered(&accounts, OPERATORS)
+        .users_resource::<Roles>()
+        .unwrap();
     let wrong = json!({"current_password": "not the password"});
     assert!(page
         .run_action(&viewer, "delete", &target, &wrong)
@@ -54,16 +72,82 @@ async fn deleting_from_the_users_page_revokes_the_sessions_at_once() {
     assert_eq!(admin.user_id("erin").await.unwrap(), None);
     assert_eq!(sessions.sessions(&olivia).await.unwrap().len(), 1);
 
+    let missing = accounts.users_resource::<Roles>().err();
+    assert!(
+        matches!(missing, Some(UsersResourceError::NoOperators)),
+        "{missing:?}"
+    );
+    let other = registered(&accounts, OPERATORS)
+        .users_resource::<Other>()
+        .err();
+    assert!(
+        matches!(other, Some(UsersResourceError::RolesMismatch)),
+        "{other:?}"
+    );
     let shared = Operators {
         tenant: "ops",
         roles: &["admin"],
     };
-    let refused = accounts.users_resource::<Roles>(shared).err();
+    let refused = registered(&accounts, shared)
+        .users_resource::<Roles>()
+        .err();
     let expected = OperatorsError::TenantRole("admin".to_owned());
     assert!(
         matches!(&refused, Some(UsersResourceError::Operators(error)) if *error == expected),
         "{refused:?}"
     );
+
+    running.shutdown().await.unwrap();
+    std::fs::remove_dir_all(directory).unwrap();
+}
+
+/// 撤销失败（这里是认证状态已卸下）只记 warn：账户照样删除，留下的认证记录在下一次校验时被 validator 拒绝。
+#[tokio::test]
+async fn a_failed_revocation_still_deletes_and_the_next_check_signs_out() {
+    let directory = scratch();
+    let mut running = booted(&directory).await;
+    let ctx = running.app().clone();
+    let accounts = running.require_state::<FlyAccounts>().unwrap();
+    let admin = accounts.admin().unwrap();
+    let sessions = ctx.auth_sessions().unwrap();
+
+    let olivia = signed_in(&ctx, &accounts, "olivia").await;
+    let operator: i64 = olivia.parse().unwrap();
+    admin.add_member(operator, "ops", "operator").await.unwrap();
+    let guard = sessions.sessions(&olivia).await.unwrap()[0].guard.clone();
+    let viewer = Viewer::authenticated(olivia.as_str())
+        .with_guard(guard.as_str())
+        .with_tenant("ops");
+    let account = NewAccount {
+        username: "erin",
+        display_name: "Erin",
+        password: PASSWORD,
+    };
+    let erin = admin.create_user(account).await.unwrap();
+    admin.add_member(erin, "acme", "member").await.unwrap();
+    let login = ctx.fly_two_factor().unwrap();
+    let login = login.login("erin", SecretString::from(PASSWORD), Some("acme"));
+    let Ok(LoginStep::Authenticated(principal)) = login.await else {
+        panic!("erin signs in with the password alone");
+    };
+    let issued = sessions
+        .issue_token(principal, LoginOptions::default())
+        .await
+        .unwrap();
+    let token = issued.token.expose_secret();
+    sessions.authenticate_token(token).await.unwrap();
+
+    let page = registered(&accounts, OPERATORS)
+        .users_resource::<Roles>()
+        .unwrap();
+    accounts.uninstall().unwrap();
+    let confirmed = json!({"current_password": PASSWORD});
+    let target = ActionTarget::Record(erin);
+    page.run_action(&viewer, "delete", &target, &confirmed)
+        .await
+        .unwrap();
+    assert_eq!(admin.find_by_id(erin).await.unwrap(), None);
+    assert!(sessions.authenticate_token(token).await.is_err());
 
     running.shutdown().await.unwrap();
     std::fs::remove_dir_all(directory).unwrap();

@@ -9,6 +9,7 @@ use kxed_core::plugin::{
     PluginStop, ProcessLocalProbe,
 };
 use kxed_core::ProcessLocalUse;
+use kxed_livecell_fly::account::{Operators, TenantRoles};
 use kxed_plugin_auth::{AuthCapability, AuthGuard, AuthPlugin};
 use kxed_plugin_session::{SessionBackendKind, SessionConfig, SessionPlugin};
 use std::sync::Arc;
@@ -50,6 +51,24 @@ impl FlyDatabaseAccountPlugin {
             + 'static,
     ) -> Self {
         self.panels = Some(Box::new(register));
+        self
+    }
+
+    /// 同 [`FlyAccounts::with_roles`]：登记应用的租户角色，`fly member` 命令缺省保住其中的管理员。
+    pub fn with_roles<R: TenantRoles>(self) -> Self {
+        self.with_accounts(FlyAccounts::with_roles::<R>)
+    }
+
+    /// 同 [`FlyAccounts::with_operators`]：登记用户管理页的开放范围，`config check` 与 start 用同一个判定核对。
+    pub fn with_operators(self, operators: Operators<'static>) -> Self {
+        self.with_accounts(|accounts| accounts.with_operators(operators))
+    }
+
+    /// 账户句柄已交给内嵌的 `AuthPlugin` 作 validator，改动后按 `assemble` 重建，两边拿到同一份。
+    fn with_accounts(mut self, change: impl FnOnce(FlyAccounts) -> FlyAccounts) -> Self {
+        let accounts = Arc::make_mut(&mut self.routes.accounts);
+        *accounts = change(accounts.clone());
+        self.assemble();
         self
     }
 
@@ -165,6 +184,10 @@ impl Plugin for FlyDatabaseAccountPlugin {
     }
 
     async fn start(&mut self, context: PluginRun) -> PluginResult {
+        // 与预检同一个判定，在建 service 与启动内嵌 plugin 之前报出，不留下要回滚的半成品。
+        self.accounts()
+            .check_operators()
+            .map_err(PluginError::config)?;
         if self.builds_service {
             seaorm::install_service(self.accounts(), &context).await?;
         }

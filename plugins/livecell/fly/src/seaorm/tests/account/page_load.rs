@@ -1,8 +1,8 @@
-//! 列表页一次 mount 的查询次数不随行数增长，同时提交的成员改动不会让租户失去最后一个管理者，同一个人同时被加入两次只成功一次。
+//! 列表页一次 mount 的查询次数不随行数增长，同时提交的成员改动不会让租户失去最后一个管理员，同一个人同时被加入两次只成功一次。
 
-use super::pages::{first_page, member_of, members_page, operator, set_role, users_page};
+use super::pages::{first_page, grant_role, member_of, members_page, operator, users_page, Roles};
 use super::{fixture, Fixture, PASSWORD, TOTP_KEY};
-use crate::account::{MemberChange, NewAccount, SharedAccountService};
+use crate::account::{AccountError, ManagerGuard, NewAccount, SharedAccountService, TenantRoles};
 use crate::seaorm::account::{PasswordParams, SeaOrmAccountService, TotpKey};
 use crate::ResourceContract;
 use sea_orm::DatabaseConnection;
@@ -85,7 +85,7 @@ pub(super) async fn a_page_mount_reads_the_caller_once(db: &DatabaseConnection) 
     );
 }
 
-/// 两个管理者同时把对方降级或移出：锁住管理者行之后只有一次生效，租户里仍有管理者。
+/// 两个管理员同时把对方降级或移出：锁住管理员行之后只有一次生效，另一次是 `LastManager`，租户里仍有管理员。
 pub(super) async fn concurrent_changes_keep_a_manager(db: &DatabaseConnection) {
     let Fixture {
         accounts,
@@ -94,22 +94,24 @@ pub(super) async fn concurrent_changes_keep_a_manager(db: &DatabaseConnection) {
         carol,
         ..
     } = fixture(db).await;
-    set_role(&accounts, bob, "acme", "admin").await;
-    let managers = ["owner", "admin"];
+    grant_role(&accounts, bob, "acme", "admin").await;
+    let managers = Roles::managers();
+    let guard = ManagerGuard::Keep(&managers);
     let (demoted, removed) = tokio::join!(
-        accounts.change_member(alice, "acme", MemberChange::Role("member"), &managers),
-        accounts.change_member(bob, "acme", MemberChange::Remove, &managers),
+        accounts.update_member(alice, "acme", "member", guard),
+        accounts.remove_member(bob, "acme", guard),
     );
-    let applied = [demoted.unwrap(), removed.unwrap()];
+    let mut outcomes = [demoted, removed];
+    outcomes.sort_by_key(Result::is_err);
     assert_eq!(
-        applied.iter().filter(|applied| **applied).count(),
-        1,
-        "{applied:?}"
+        outcomes,
+        [Ok(()), Err(AccountError::LastManager)],
+        "{outcomes:?}"
     );
     let members = accounts.list_members("acme", None, 10).await.unwrap();
     let left = members
         .iter()
-        .filter(|member| managers.contains(&member.role.as_str()));
+        .filter(|member| managers.iter().any(|role| *role == member.role));
     assert_eq!(left.count(), 1);
 
     let (first, second) = tokio::join!(

@@ -4,7 +4,7 @@ use super::roster::record;
 use super::tables::{membership, tenant, user};
 use super::{unavailable, SeaOrmAccountService};
 use crate::account::{
-    is_valid_account_name, is_valid_tenant_id, AccountError, AccountTenant, MemberChange,
+    is_valid_account_name, is_valid_tenant_id, AccountError, AccountTenant, ManagerGuard,
     MemberRecord,
 };
 use sea_orm::sea_query::Expr;
@@ -26,7 +26,7 @@ impl SeaOrmAccountService {
     }
 
     /// 建租户与它的第一个成员在同一个事务里提交，返回是否建成：租户已存在时什么都不改，返回 `false`。
-    /// 第二步失败时租户一并回滚，重试不会被一个没有管理者的空租户挡住。
+    /// 成员表没有外键，账户行在事务里加锁核对，查到之后被删除的账户返回 `NotFound`；任何一步失败租户都一并回滚，不留下没有管理员的空租户。
     pub async fn create_tenant_with_member(
         &self,
         id: &str,
@@ -38,6 +38,15 @@ impl SeaOrmAccountService {
             return Err(AccountError::InvalidName);
         }
         let txn = self.db.begin().await.map_err(unavailable)?;
+        let account = user::Entity::find_by_id(user)
+            .lock_exclusive()
+            .one(&txn)
+            .await
+            .map_err(unavailable)?;
+        if account.is_none() {
+            txn.rollback().await.map_err(unavailable)?;
+            return Err(AccountError::NotFound);
+        }
         let row = tenant::ActiveModel {
             id: Set(id.to_owned()),
             name: Set(name.to_owned()),
@@ -66,7 +75,7 @@ impl SeaOrmAccountService {
         Ok(true)
     }
 
-    /// 返回是否新加了成员关系，已存在时保留原角色并返回 `false`；改角色用 [`Self::change_member`]。成员表没有外键，租户是否存在由调用方先确认。
+    /// 返回是否新加了成员关系，已存在时保留原角色并返回 `false`；改角色用 [`Self::update_member`]。成员表没有外键，租户是否存在由调用方先确认。
     /// 冲突按主键唯一约束判定：MySQL 驱动报告匹配行数，`ON DUPLICATE KEY` 的写法分不出新加与已存在。
     pub async fn add_member(
         &self,
@@ -94,20 +103,43 @@ impl SeaOrmAccountService {
         }
     }
 
-    /// 锁按同一顺序取：先按 user_id 锁至多两个管理者行，再锁目标行，并发的改动不互相死锁，后到的一次读到前一次提交后的成员表。
-    /// 判定只要知道目标之外还有没有管理者，两行就够；SQLite 没有行锁，先用一条写语句取得库的写锁。
-    pub async fn change_member(
+    /// 改角色，守卫与结局见 `AccountAdmin::update_member`。
+    pub async fn update_member(
         &self,
         user: i64,
         tenant: &str,
-        change: MemberChange<'_>,
-        managers: &[&str],
-    ) -> Result<bool, AccountError> {
-        if let MemberChange::Role(role) = change {
-            if !is_valid_account_name(role) {
-                return Err(AccountError::InvalidName);
-            }
+        role: &str,
+        guard: ManagerGuard<'_>,
+    ) -> Result<(), AccountError> {
+        if !is_valid_account_name(role) {
+            return Err(AccountError::InvalidName);
         }
+        self.guarded_change(user, tenant, Some(role), guard).await
+    }
+
+    /// 移出租户，守卫与结局见 `AccountAdmin::remove_member`。
+    pub async fn remove_member(
+        &self,
+        user: i64,
+        tenant: &str,
+        guard: ManagerGuard<'_>,
+    ) -> Result<(), AccountError> {
+        self.guarded_change(user, tenant, None, guard).await
+    }
+
+    /// `role` 为新角色，`None` 是移出。锁按同一顺序取：先按 user_id 锁至多两个管理员行，再锁目标行，并发的改动不互相死锁，
+    /// 后到的一次读到前一次提交后的成员表。判定只要知道目标之外还有没有管理员，两行就够；SQLite 没有行锁，先用一条写语句取得库的写锁。
+    async fn guarded_change(
+        &self,
+        user: i64,
+        tenant: &str,
+        role: Option<&str>,
+        guard: ManagerGuard<'_>,
+    ) -> Result<(), AccountError> {
+        let managers: &[&str] = match guard {
+            ManagerGuard::Keep(managers) => managers,
+            ManagerGuard::AllowNone => &[],
+        };
         let row = Condition::all()
             .add(membership::Column::UserId.eq(user))
             .add(membership::Column::TenantId.eq(tenant));
@@ -147,19 +179,19 @@ impl SeaOrmAccountService {
             .ok_or(AccountError::NotMember)?;
         let manages = |role: &str| managers.contains(&role);
         let others = holders.iter().any(|holder| *holder != user);
-        let stays = matches!(change, MemberChange::Role(role) if manages(role));
+        let stays = role.is_some_and(manages);
         if manages(&target.role) && !others && !stays {
             txn.rollback().await.map_err(unavailable)?;
-            return Ok(false);
+            return Err(AccountError::LastManager);
         }
-        match change {
-            MemberChange::Role(role) => membership::Entity::update_many()
+        match role {
+            Some(role) => membership::Entity::update_many()
                 .col_expr(membership::Column::Role, Expr::val(role))
                 .filter(row)
                 .exec(&txn)
                 .await
                 .map(drop),
-            MemberChange::Remove => membership::Entity::delete_many()
+            None => membership::Entity::delete_many()
                 .filter(row)
                 .exec(&txn)
                 .await
@@ -167,7 +199,7 @@ impl SeaOrmAccountService {
         }
         .map_err(unavailable)?;
         txn.commit().await.map_err(unavailable)?;
-        Ok(true)
+        Ok(())
     }
 
     /// 成员行与账户行一条内连接读出，`LIMIT` 作用在连接之后：没有账户行的成员行不占这一页的名额，翻页不会漏掉后面的成员。

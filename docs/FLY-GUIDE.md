@@ -1013,12 +1013,44 @@ async fn main() -> kxed::Result<()> {
 
 后台用户的角色就是当前租户的成员角色：入口缺省把成员角色接成账户 guard 的授权来源，handler 里写 `ctx.require_role("admin").await?` 判的是当前租户里的角色，每次检查都重读成员表；`Store` 里的 `FlyAccounts::member_role(&viewer)` 读的是同一份数据。要换成自己的角色与权限来源时写 `.with_access(roles)`（`roles` 实现 `GuardAccess`，写法见 [认证教程的角色与权限](guide/13-auth.md#角色与权限)）。
 
-要让租户 admin 在后台管成员，先把应用的租户角色按权限从高到低写成一个类型：`struct Roles;` 实现 `TenantRoles`，`const ROLES: &'static [TenantRole] = &[TenantRole::manager("admin"), TenantRole::new("member")];`。再在回调里加 `let members = ready.accounts().members_resource::<Roles>()?;` 再 `.resource(members)`：侧栏多出「成员」，列表、加入已有账户、改角色与移出都按调用者在当前租户的角色判定，角色从这份清单里选，管理员授予不了高于自己的角色。全站开户、开通租户、停用与重置密码的「用户管理」页是 `users_resource::<Roles>(Operators { tenant: "ops", roles: &["operator"] })?`，只给运维租户里的运维角色；运维租户与运维角色单独开设，不复用业务租户和它的 `admin`，运维角色与 `Roles` 里的角色同名时启动失败。这几个类型都从 `kxed::plugins::livecell::fly::account` 引入：
+要让租户 admin 在后台管成员、让运维在后台开户，在上面的 `main` 里加三处：把租户角色按权限从高到低写成一个实现 `TenantRoles` 的类型，在账户 plugin 上登记角色与运维范围，在回调里取两个页面交给 `Panel::resource`：
 
-<!-- 不编译：只有引入路径，类型的写法见上文与 examples/fly-tenant -->
+<!-- 不编译：这是上面 main 的改法，只列改动的部分，可编译的完整接线见 examples/fly-tenant/src/main.rs -->
 ```rust,ignore
 use kxed::plugins::livecell::fly::account::{Operators, TenantRole, TenantRoles};
+
+struct Roles;
+
+impl TenantRoles for Roles {
+    const ROLES: &'static [TenantRole] = &[TenantRole::manager("admin"), TenantRole::new("member")];
+}
+
+let operators = Operators { tenant: "ops", roles: &["operator"] };
+let accounts = FlyAccountPlugin::seaorm("/account", "/t/{tenant}/articles")?
+    .with_roles::<Roles>()
+    .with_operators(operators)
+    .with_panels(move |ready| {
+        let store = store::Store::new(ready.connection(), ready.accounts());
+        let articles = articles::Articles::new(store.clone());
+        let members = ready.accounts().members_resource::<Roles>()?;
+        let users = ready.accounts().users_resource::<Roles>()?;
+        Panel::new("newsroom", "/t/{tenant}", ready.accounts())
+            .tenant_parameter("tenant")
+            .brand(Brand::make("Newsroom"))
+            .dashboard("/", move || home::Home::new(store.clone()))
+            .resource(articles)
+            .resource(members)
+            .resource(users)
+            .register(&pages)?;
+        Ok(())
+    });
 ```
+
+侧栏多出「成员」与「用户」两项：
+
+- 成员页的列表、加入已有账户、改角色与移出都按调用者在当前租户的角色判定，角色从 `Roles` 里选，管理员授予不了高于自己的角色，租户里最后一个管理员不会被降级或移出。页面上的角色名就是 `admin` 与 `member`；接了应用文案目录（[4. 跑起来](#4-跑起来) 末尾的界面语言说明）之后写 `TenantRole::manager("admin").label("role-admin")`，目录里写 `role-admin = 管理员`，页面按语言显示显示名。
+- 用户管理页负责全站开户、开通租户、停用、重置密码与删除，只给运维租户 `ops` 里的 `operator`。运维租户与运维角色单独开设，不复用业务租户和它的 `admin`；运维角色与 `Roles` 里的角色同名时 `config check` 与启动都报错。
+- `with_roles` 也让 `fly member update` 与 `fly member remove` 知道哪些是管理员角色，命令不用再写 `--manager-role`。
 
 部署后用命令开设运维租户与运维账户，这个人登录后打开 `/t/ops/users`：
 
@@ -1032,7 +1064,7 @@ use kxed::plugins::livecell::fly::account::{Operators, TenantRole, TenantRoles};
 
 另有面向 API 的 JWT guard 时再加 `.guard(AuthGuard::new("api")?)` 并设 `auth.jwt.guard = "api"`，两个 builder 与 `AuthPlugin` 的同名方法一致，只在 `seaorm` 返回的类型上存在。要自己构造账户 service，或自己选认证存储与 session 后端时，见 [Fly 合同的账户与会话](FLY.md#账户与会话)。
 
-`config check` 预检不连库也不迁移，全部 plugin 都有实例，实例级判定都在预检里：`server.http.max_body_bytes` 与 `security.max_body_bytes` 不小于上传上限，`i18n.supported` 的每种语言都在目录里，CSP 与转发限额合法，`SeaOrmPlugin` 读取校验 `database` 与审计实体（缺 `database.url` 时报错），账户入口要求 `app.key` 或显式的 `fly.accounts.totp_key` 至少配了一项且格式合法、session cookie 是 HTTP-only 且 `path=/`。
+`config check` 预检不连库也不迁移，全部 plugin 都有实例，实例级判定都在预检里：`server.http.max_body_bytes` 与 `security.max_body_bytes` 不小于上传上限，`i18n.supported` 的每种语言都在目录里，CSP 与转发限额合法，`SeaOrmPlugin` 读取校验 `database` 与审计实体（缺 `database.url` 时报错），账户入口要求 `app.key` 或显式的 `fly.accounts.totp_key` 至少配了一项且格式合法、session cookie 是 HTTP-only 且 `path=/`，`with_operators` 登记的运维范围按 `with_roles` 登记的角色核对。`with_panels` 回调里的构造（`Store`、`Panel` 与两个账户页面）只在 start 时执行，预检不覆盖。
 
 `Articles` 与 `Panel` 在回调里构造，那时还没有 `AppCtx`。页面动作要提交 Task、发布 Event 或调用 Resident 时，在 `main` 里与 `runtime()` 一起取 `livecell.app_ctx()` 交给回调，再把这个 `LivecellAppCtx` 交给 service，`run_action` 里写 `self.app.call(|app| async move { app.submit(task).await }).await?`：闭包里调用 `submit`、`emit`，失败按 kxed 的失败分类转成 `ResourceError`，日志只记错误码与失败分类，库错误原文里的连接串与 SQL 不进日志。账户 service 的 `AccountError` 同样能用 `?` 转成 `ResourceError`。写法与失败分类见 [Livecell 页面动作调用 kxed 能力](LIVECELL.md#页面动作调用-kxed-能力)。
 
@@ -1066,7 +1098,11 @@ cargo run -- fly user create alice --display-name Alice < password.txt
 cargo run -- fly member add acme alice --role admin
 ```
 
-开完户删掉 `password.txt`。三条命令在部署后照样运行（`./newsroom fly ..`），新库上先运行 `./newsroom migrate up` 或先启动一次服务，命令进程不自动迁移。用户忘记密码时在终端里运行 `./newsroom fly user password alice`，确认后输入新密码，她原有的会话随之失效；丢了验证器用 `./newsroom fly totp reset alice`，停用账户用 `./newsroom fly user disable alice`，改角色用 `./newsroom fly member update acme alice --role member --manager-role admin`（`--manager-role` 写管成员的角色，改动会让租户里不再有管理员时什么都不改；有意清空时改写 `--allow-no-manager`），`./newsroom fly user list` 列出账户，`./newsroom fly member list acme` 列出租户成员与角色；轮换 `app.key` 后、从 `app.previous_keys` 删掉旧 key 之前运行一次 `./newsroom fly totp rekey`，它输出 `unreadable 0` 后再删。密码提示读 stdin、写 stderr，不依赖控制终端；经 EC2 的 `kxed-command.sh` 执行时的表现没有在 systemd 主机上实测，见 [已知问题](KNOWN-ISSUES.md#部署拓扑的运行缺口)。全部命令、脚本里的写法与报错见 [Fly 合同的账户运维命令](FLY.md#账户运维命令)。
+开完户删掉 `password.txt`。三条命令在部署后照样运行（`./newsroom fly ..`），新库上先运行 `./newsroom migrate up` 或先启动一次服务，命令进程不自动迁移。用户忘记密码时在终端里运行 `./newsroom fly user password alice`，确认后输入新密码，她原有的会话随之失效；丢了验证器用 `./newsroom fly totp reset alice`，停用账户用 `./newsroom fly user disable alice`。
+
+改角色对已是成员的账户执行，例如 `./newsroom fly user create bob < password.txt`、`./newsroom fly member add acme bob --role member` 之后 `./newsroom fly member update acme bob --role admin --manager-role admin`（`--manager-role` 写管成员的角色，登记了 `with_roles` 时可以不写；改动会让租户里不再有管理员时什么都不改、以 1 退出，所以对 acme 唯一的 admin alice 降级会被拒，有意清空时改写 `--allow-no-manager`），`./newsroom fly user list` 列出账户，`./newsroom fly member list acme` 列出租户成员与角色。
+
+轮换 `app.key` 后、从 `app.previous_keys` 删掉旧 key 之前运行一次 `./newsroom fly totp rekey`，它输出 `unreadable 0` 后再删。密码提示读 stdin、写 stderr，不依赖控制终端；经 EC2 的 `kxed-command.sh` 执行时的表现没有在 systemd 主机上实测，见 [已知问题](KNOWN-ISSUES.md#部署拓扑的运行缺口)。全部命令、脚本里的写法与报错见 [Fly 合同的账户运维命令](FLY.md#账户运维命令)。
 
 文章迁移的 `down` 也在这里跑一遍：回滚最近执行的一条，看状态，再执行回去，最后用 `db seed` 写入演示文章。`migrate down` 与 `db seed` 都是破坏性命令，终端里运行时确认一次，脚本里带 `--force`：
 

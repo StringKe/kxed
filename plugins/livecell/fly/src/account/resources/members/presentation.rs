@@ -1,13 +1,13 @@
 //! 成员页的表格、表单、详情与动作声明；这里只决定呈现，能不能用由 `MembersResource` 按调用者重新判定。
 
-use super::super::roles::TenantRoles;
+use super::super::roles::{display, TenantRoles};
 use super::super::{status_column, status_entry, username_column, username_entry};
 use crate::account::{MemberRecord, MAX_ACCOUNT_NAME_CHARS};
 use crate::i18n::msg;
 use crate::{ActionScope, ResourceAction};
 use kxed_livecell_sdui::{
-    BadgeColumn, Color, Infolist, Modal, Rule, Schema, Select, SelectOption, Table, TableState,
-    TextColumn, TextEntry, TextInput,
+    cell_text, BadgeColumn, Closure, ClosureCtx, Color, Infolist, Modal, Rule, Schema, Select,
+    SelectOption, Table, TableState, TextColumn, TextEntry, TextInput,
 };
 use serde_json::{json, Value};
 
@@ -26,24 +26,34 @@ pub(super) fn value(member: &MemberRecord, caller: i64) -> Value {
     })
 }
 
-/// 选项就是应用声明的角色，按权限从高到低；服务端另按同一份清单与授予上限校验。
+/// 选项就是应用声明的角色，按权限从高到低，显示角色的显示名；服务端另按同一份清单与授予上限校验。
 /// 弹窗不预填成员现有角色，空占位让浏览器不默认选中最高的角色，必须显式选一个。
 pub(super) fn role_field<R: TenantRoles>() -> Select {
     let names = R::ROLES.iter().map(|role| role.name());
+    let option = |name: &'static str| {
+        SelectOption::new(name, Closure::new(move |ctx| display::<R>(ctx, name)))
+    };
     Select::make("role")
         .label(msg("fly-members-role"))
         .placeholder(msg("fly-members-role-placeholder"))
         .helper_text(msg("fly-members-role-hint"))
-        .options(names.clone().map(|name| SelectOption::new(name, name)))
+        .options(names.clone().map(option))
         .rule(Rule::required())
         .rule(Rule::in_values(names))
 }
 
-pub(super) fn table(state: &TableState) -> Table {
+fn role_text<R: TenantRoles>(ctx: &ClosureCtx<'_>) -> String {
+    display::<R>(ctx, &cell_text(ctx.get("role")))
+}
+
+pub(super) fn table<R: TenantRoles>(state: &TableState) -> Table {
+    let role = BadgeColumn::make("role")
+        .label(msg("fly-members-role"))
+        .format_state_using(role_text::<R>);
     Table::make(state)
         .column(username_column())
         .column(TextColumn::make("display_name").label(msg("fly-users-display-name")))
-        .column(BadgeColumn::make("role").label(msg("fly-members-role")))
+        .column(role)
         .column(status_column())
 }
 
@@ -60,13 +70,14 @@ pub(super) fn form<R: TenantRoles>() -> Schema {
         .component(role_field::<R>())
 }
 
-pub(super) fn infolist(record: &Value) -> Infolist {
+pub(super) fn infolist<R: TenantRoles>(record: &Value) -> Infolist {
     Infolist::make(record.clone())
         .entry(username_entry())
         .entry(TextEntry::make("display_name").label(msg("fly-users-display-name")))
         .entry(
             TextEntry::make("role")
                 .label(msg("fly-members-role"))
+                .format_state_using(role_text::<R>)
                 .badge(),
         )
         .entry(status_entry())

@@ -1,5 +1,5 @@
 use super::{
-    AccountAdmin, AccountError, AccountRecord, AccountTenant, MemberChange, MemberRecord,
+    AccountAdmin, AccountError, AccountRecord, AccountTenant, ManagerGuard, MemberRecord,
     NewAccount, TotpRekey,
 };
 use kxed_livecell_sdui::ComponentFuture;
@@ -42,13 +42,19 @@ trait ErasedAccountAdmin: Send + Sync {
     fn delete_user(&self, user: i64) -> AdminFuture<'_, ()>;
     fn add_member<'a>(&'a self, user: i64, tenant: &'a str, role: &'a str)
         -> AdminFuture<'a, bool>;
-    fn change_member<'a>(
+    fn update_member<'a>(
         &'a self,
         user: i64,
         tenant: &'a str,
-        change: MemberChange<'a>,
-        managers: &'a [&'a str],
-    ) -> AdminFuture<'a, bool>;
+        role: &'a str,
+        guard: ManagerGuard<'a>,
+    ) -> AdminFuture<'a, ()>;
+    fn remove_member<'a>(
+        &'a self,
+        user: i64,
+        tenant: &'a str,
+        guard: ManagerGuard<'a>,
+    ) -> AdminFuture<'a, ()>;
     fn role<'a>(&'a self, user: i64, tenant: &'a str) -> AdminFuture<'a, Option<String>>;
     fn import_totp<'a>(&'a self, user: i64, secret: &'a [u8]) -> AdminFuture<'a, ()>;
     fn reset_totp(&self, user: i64) -> AdminFuture<'_, ()>;
@@ -145,16 +151,23 @@ impl<A: AccountAdmin> ErasedAccountAdmin for A {
         Box::pin(AccountAdmin::add_member(self, user, tenant, role))
     }
 
-    fn change_member<'a>(
+    fn update_member<'a>(
         &'a self,
         user: i64,
         tenant: &'a str,
-        change: MemberChange<'a>,
-        managers: &'a [&'a str],
-    ) -> AdminFuture<'a, bool> {
-        Box::pin(AccountAdmin::change_member(
-            self, user, tenant, change, managers,
-        ))
+        role: &'a str,
+        guard: ManagerGuard<'a>,
+    ) -> AdminFuture<'a, ()> {
+        Box::pin(AccountAdmin::update_member(self, user, tenant, role, guard))
+    }
+
+    fn remove_member<'a>(
+        &'a self,
+        user: i64,
+        tenant: &'a str,
+        guard: ManagerGuard<'a>,
+    ) -> AdminFuture<'a, ()> {
+        Box::pin(AccountAdmin::remove_member(self, user, tenant, guard))
     }
 
     fn role<'a>(&'a self, user: i64, tenant: &'a str) -> AdminFuture<'a, Option<String>> {
@@ -279,15 +292,25 @@ impl<'a> AccountAdminRef<'a> {
         self.0.add_member(user, tenant, role).await
     }
 
-    /// 返回改动是否生效：会让租户里不再有 `managers` 角色的成员时什么都不改，见 [`AccountAdmin::change_member`]。
-    pub async fn change_member(
+    /// 会让租户里不再有管理员时返回 `LastManager`，见 [`AccountAdmin::update_member`]。
+    pub async fn update_member(
         &self,
         user: i64,
         tenant: &str,
-        change: MemberChange<'_>,
-        managers: &[&str],
-    ) -> Result<bool, AccountError> {
-        self.0.change_member(user, tenant, change, managers).await
+        role: &str,
+        guard: ManagerGuard<'_>,
+    ) -> Result<(), AccountError> {
+        self.0.update_member(user, tenant, role, guard).await
+    }
+
+    /// 会让租户里不再有管理员时返回 `LastManager`，见 [`AccountAdmin::remove_member`]。
+    pub async fn remove_member(
+        &self,
+        user: i64,
+        tenant: &str,
+        guard: ManagerGuard<'_>,
+    ) -> Result<(), AccountError> {
+        self.0.remove_member(user, tenant, guard).await
     }
 
     pub async fn role(&self, user: i64, tenant: &str) -> Result<Option<String>, AccountError> {

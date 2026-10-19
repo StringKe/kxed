@@ -1,4 +1,4 @@
-//! 迁移建出的索引被查询用上：改角色时找管理者行的 `(tenant_id, role)` 索引在全部后端存在；PostgreSQL 上用户名前缀搜索的执行计划
+//! 迁移建出的索引被查询用上：改角色时找管理员行的 `(tenant_id, role)` 索引在全部后端存在；PostgreSQL 上用户名前缀搜索的执行计划
 //! 走 `username COLLATE "C"` 表达式索引，直接给出顺序，没有排序节点。关掉顺序扫描是因为用例表只有几行，规划器本会选全表扫描。
 
 use super::{drop_tables, PASSWORD, TOTP_KEY};

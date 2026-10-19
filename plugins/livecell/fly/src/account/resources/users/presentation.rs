@@ -176,7 +176,7 @@ pub(super) fn actions() -> Vec<ResourceAction> {
     ]
 }
 
-/// 开通新租户：建租户并把一个已有账户设为它的第一个管理者，之后由那个人在成员页加人。
+/// 开通新租户：建租户并把一个已有账户设为它的第一个管理员，之后由那个人在成员页加人。
 fn provision() -> ResourceAction {
     let form = modal(
         "fly-users-provision-heading",

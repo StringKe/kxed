@@ -171,7 +171,7 @@ pub trait ResourceContract: Send + Sync + 'static {
         _viewer: &Viewer,
         _data: &Value,
     ) -> impl Future<Output = Result<Self::Id, ResourceError>> + Send {
-        async { Err(not_implemented(&Self::label(), "create")) }
+        async { Err(not_implemented(&Self::label(), "create", None)) }
     }
 
     /// 写入本身必须包含租户与行级条件，先查权限不能替代写入时的条件。
@@ -181,7 +181,7 @@ pub trait ResourceContract: Send + Sync + 'static {
         _id: &Self::Id,
         _data: &Value,
     ) -> impl Future<Output = Result<(), ResourceError>> + Send {
-        async { Err(not_implemented(&Self::label(), "update")) }
+        async { Err(not_implemented(&Self::label(), "update", None)) }
     }
 
     fn delete(
@@ -189,7 +189,7 @@ pub trait ResourceContract: Send + Sync + 'static {
         _viewer: &Viewer,
         _id: &Self::Id,
     ) -> impl Future<Output = Result<(), ResourceError>> + Send {
-        async { Err(not_implemented(&Self::label(), "delete")) }
+        async { Err(not_implemented(&Self::label(), "delete", None)) }
     }
 
     fn actions() -> Vec<ResourceAction> {
@@ -206,19 +206,19 @@ pub trait ResourceContract: Send + Sync + 'static {
         async { Ok(false) }
     }
 
-    /// 批量 service 自行控制事务；每次写入仍需带租户、行级条件及业务幂等条件。
+    /// 批量 service 自行控制事务；每次写入仍需带租户、行级条件及业务幂等条件。`authorize_action` 放行了却没实现时，
+    /// 与三个写操作一样是「这项操作还没有开放」，warn 写出 Resource 与动作 key。
     fn run_action(
         &self,
         _viewer: &Viewer,
-        _action: &str,
+        action: &str,
         _target: &ActionTarget<Self::Id>,
         _data: &Value,
     ) -> impl Future<Output = Result<(), ResourceError>> + Send {
-        async {
-            Err(ResourceError::builtin(
-                ResourceErrorKind::Denied,
-                "fly-action-denied",
-            ))
+        let action = action.to_owned();
+        async move {
+            let label = Self::label();
+            Err(not_implemented(&label, "run_action", Some(action.as_str())))
         }
     }
 
@@ -235,8 +235,8 @@ pub trait ResourceContract: Send + Sync + 'static {
     }
 }
 
-fn not_implemented(resource: &str, operation: &'static str) -> ResourceError {
-    tracing::warn!(target: "kxed::livecell", resource, operation, "the Resource access allows this write but the Resource does not implement it");
+fn not_implemented(resource: &str, operation: &'static str, action: Option<&str>) -> ResourceError {
+    tracing::warn!(target: "kxed::livecell", resource, operation, action, "the Resource access allows this write but the Resource does not implement it");
     ResourceError::builtin(ResourceErrorKind::Failed, "fly-operation-not-implemented")
 }
 

@@ -1,4 +1,4 @@
-//! 成员页按租户翻页、改角色时找管理者行与用户管理页按用户名开头搜索要用的索引，在建表之后单独两条迁移，已有的库执行 `migrate up` 就补上。
+//! 成员页按租户翻页、改角色时找管理员行与用户管理页按用户名开头搜索要用的索引，在建表之后单独两条迁移，已有的库执行 `migrate up` 就补上。
 
 use super::tables::membership;
 use sea_orm::sea_query::Index;
@@ -8,7 +8,7 @@ use sea_orm_migration::{MigrationName, MigrationTrait, SchemaManager};
 
 const MEMBERSHIPS: &str = "fly_memberships";
 const MEMBERS_BY_TENANT: &str = "idx_fly_memberships_tenant_user";
-/// `change_member` 按 `(tenant_id, role)` 找管理者行，只锁到这些行，不扫这个租户的全部成员。
+/// `update_member` 与 `remove_member` 按 `(tenant_id, role)` 找管理员行，只锁到这些行，不扫这个租户的全部成员。
 const MEMBERS_BY_ROLE: &str = "idx_fly_memberships_tenant_role";
 /// PostgreSQL 在缺省排序规则下，普通 btree 索引不服务 `LIKE 'x%'`，按字节比较的 `varchar_pattern_ops` 才行；
 /// 其余后端上用户名列本来就按字节比较，前缀查询用唯一索引。

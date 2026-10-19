@@ -1,3 +1,5 @@
+#[cfg(feature = "fly-seaorm")]
+mod admin_log;
 mod audit;
 mod challenge;
 #[cfg(feature = "fly-seaorm")]
@@ -17,6 +19,7 @@ mod lifecycle;
 mod list_return;
 #[cfg(feature = "fly-seaorm")]
 mod member_commands;
+mod operators;
 mod panel_access;
 #[cfg(feature = "fly-seaorm")]
 mod prompted_commands;

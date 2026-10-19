@@ -61,11 +61,10 @@ fn a_tenant_an_account_and_its_membership_are_created_from_the_command_line() {
     assert_eq!(updated["role"], "member", "{updated}");
     assert_eq!(updated["updated"], true, "{updated}");
     assert_eq!(json(&run(&show, ""))["role"], "member");
-    // 按位置写角色的旧脚本与没写管理者角色的改动以 64 结束，角色不变。
+    // 按位置写角色的旧脚本以 64 结束，角色不变。
     for old in [
         ["fly", "member", "update", "initech", "admin", "erin"],
         ["fly", "member", "update", "initech", "erin", "admin"],
-        ["fly", "member", "update", "initech", "erin", "--role=admin"],
     ] {
         let rejected = run(&old, "");
         assert_eq!(
@@ -126,14 +125,13 @@ fn members_are_listed_per_tenant_from_the_command_line() {
 }
 
 /// 移出成员是破坏性命令：没有终端时不带 `--force` 不执行。写错的租户 id、别的租户与已移出的成员不报 `removed`；
-/// 租户里最后一个 `--manager-role` 角色的成员不被移出，`--allow-no-manager` 才放行。
+/// 示例在 plugin 上登记了 `with_roles`，不写参数就保住租户里的 admin：最后一个 admin 不被移出，`--allow-no-manager` 才放行。
 #[test]
 fn removing_a_member_needs_force_and_an_actual_membership() {
     let directory = seeded();
     let run = |args: &[&str]| app(directory.path(), args, "");
-    let guard = ["--manager-role", "admin"];
     refused(
-        &run(&["fly", "member", "remove", "acme", "bob", guard[0], guard[1]]),
+        &run(&["fly", "member", "remove", "acme", "bob"]),
         64,
         "--force",
     );
@@ -145,16 +143,14 @@ fn removing_a_member_needs_force_and_an_actual_membership() {
         ("globex", "bob", "not a member of tenant globex"),
         ("acme", "nobody", "user nobody does not exist"),
     ] {
-        let missed = run(&[
-            "fly", "member", "remove", tenant, user, guard[0], guard[1], "--force", "--json",
-        ]);
+        let missed = run(&["fly", "member", "remove", tenant, user, "--force", "--json"]);
         refused(&missed, 1, message);
         assert!(missed.stdout.is_empty(), "{}", text(&missed.stdout));
     }
     assert_eq!(json(&run(&show))["role"], "member");
 
     let remove = [
-        "fly", "member", "remove", "acme", "bob", guard[0], guard[1], "--force", "--json",
+        "fly", "member", "remove", "acme", "bob", "--force", "--json",
     ];
     let removed = json(&run(&remove));
     assert_eq!(removed["removed"], true, "{removed}");
@@ -162,7 +158,7 @@ fn removing_a_member_needs_force_and_an_actual_membership() {
     refused(&run(&remove), 1, "not a member of tenant acme");
 
     let last = [
-        "fly", "member", "remove", "acme", "alice", guard[0], guard[1], "--force", "--json",
+        "fly", "member", "remove", "acme", "alice", "--force", "--json",
     ];
     refused(&run(&last), 1, "fly_last_manager_conflict");
     let alice = ["fly", "member", "show", "acme", "alice", "--json"];

@@ -76,6 +76,7 @@ impl Command for UserPassword {
         let admin = accounts.admin()?;
         let password = prompt_password(admin.min_password_chars()).await?;
         admin.set_password(user, password).await?;
+        super::record("user.password", user, None, None);
         Ok(Record::new()
             .field("user", user)
             .field("reset", true)
@@ -231,6 +232,7 @@ impl Command for UserDelete {
             .id;
         let accounts = accounts(ctx)?;
         accounts.admin()?.delete_user(user).await?;
+        super::record("user.delete", user, None, None);
         // 账户行已删，validator 查不到账户照样让 session 失效；撤销只是立即清掉认证记录，失败记 warn 不改结论。
         let revoked = match accounts.installed() {
             Ok(installed) => installed
@@ -259,6 +261,12 @@ async fn set_disabled(
     let user = require_user(ctx, username, id).await?.id;
     let accounts = accounts(ctx)?;
     accounts.admin()?.set_disabled(user, disabled).await?;
+    let action = if disabled {
+        "user.disable"
+    } else {
+        "user.enable"
+    };
+    super::record(action, user, None, None);
     Ok(Record::new()
         .field("user", user)
         .field("disabled", disabled)

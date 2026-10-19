@@ -6,7 +6,9 @@ mod provision;
 
 use super::recent::Recent;
 use super::roles::{OperatorScope, Operators, OperatorsError, TenantRoles};
-use super::{after, denied, id_cursor, input_failure, page, write_failure, Accounts, Cursor, Read};
+use super::{
+    admin_log, after, denied, id_cursor, input_failure, page, write_failure, Accounts, Cursor, Read,
+};
 use crate::account::{AccountError, AccountRecord, NewAccount, SharedAccountService};
 use crate::i18n::text;
 use crate::{
@@ -25,13 +27,15 @@ use std::sync::Arc;
 
 type Revoker = Arc<dyn Fn(i64) -> ComponentFuture<'static, ()> + Send + Sync>;
 
+const SOURCE: &str = "users_page";
+
 /// 搜索时按用户名翻页，游标是这一页最后一个用户名。
 fn username_cursor(_: i64, row: &Value) -> String {
     cell_text(row.get("username"))
 }
 
-/// `R` 是应用的租户角色：「开通租户」把指定账户设为新租户里 `R` 的第一个管理者角色。
-/// service、guard 与撤销用 `FlyAccounts::users_resource` 给出的那一份。
+/// `R` 是应用的租户角色：「开通租户」把指定账户设为新租户里 `R` 的第一个管理员角色。
+/// service、guard、撤销与开放范围用 `FlyAccounts::users_resource` 给出的那一份。
 pub struct UsersResource<R> {
     accounts: Accounts,
     operators: Arc<OperatorScope>,
@@ -129,21 +133,38 @@ impl<R: TenantRoles> UsersResource<R> {
         })
     }
 
-    async fn apply(&self, action: &str, id: i64, data: &Value) -> Result<(), ResourceError> {
+    /// 返回审计事件的动作名，见 `admin_log`。
+    async fn apply(
+        &self,
+        action: &str,
+        id: i64,
+        data: &Value,
+    ) -> Result<&'static str, ResourceError> {
         let admin = self.accounts.admin()?;
         match action {
             RESET_PASSWORD => {
                 let password = cell_text(data.get("password"));
                 let reset = admin.set_password(id, &password).await;
-                reset.map_err(|error| input_failure(error, "password"))
+                reset.map_err(|error| input_failure(error, "password"))?;
+                Ok("user.password")
             }
-            RESET_TWO_FACTOR => Ok(admin.reset_totp(id).await?),
+            RESET_TWO_FACTOR => {
+                admin.reset_totp(id).await?;
+                Ok("totp.reset")
+            }
             DELETE => {
                 admin.delete_user(id).await.map_err(write_failure)?;
                 (self.revoke)(id).await;
-                Ok(())
+                Ok("user.delete")
             }
-            _ => Ok(admin.set_disabled(id, action == DISABLE).await?),
+            DISABLE => {
+                admin.set_disabled(id, true).await?;
+                Ok("user.disable")
+            }
+            _ => {
+                admin.set_disabled(id, false).await?;
+                Ok("user.enable")
+            }
         }
     }
 }
@@ -292,7 +313,10 @@ impl<R: TenantRoles> ResourceContract for UsersResource<R> {
         let operator = self.require_operator(viewer, Read::Fresh).await?;
         let id = match target {
             ActionTarget::Page if action == presentation::PROVISION => {
-                return provision::run::<R>(&self.accounts, data).await;
+                let (tenant, user) = provision::run::<R>(&self.accounts, data).await?;
+                let tenant = Some(tenant.as_str());
+                admin_log::record(SOURCE, operator, "tenant.provision", user, tenant, None);
+                return Ok(());
             }
             ActionTarget::Record(id) => *id,
             _ => return Err(denied()),
@@ -305,6 +329,7 @@ impl<R: TenantRoles> ResourceContract for UsersResource<R> {
         }
         let applied = self.apply(action, id, data).await;
         self.rows.forget(&id);
-        applied
+        admin_log::record(SOURCE, operator, applied?, id, None, None);
+        Ok(())
     }
 }

@@ -5,7 +5,7 @@ use super::account_error::{account_error_of, PASSWORD_TOO_SHORT_CODE, TENANT_NOT
 use kxed_core::{AppErr, ExposeSecret, SecretString, StatusCode};
 use kxed_livecell_fly::account::{
     is_valid_account_name, is_valid_tenant_id, AccountAdminRef, AccountError, AccountRecord,
-    AccountTenant, MemberChange, MemberRecord, NewAccount, TotpRekey,
+    AccountTenant, ManagerGuard, MemberRecord, NewAccount, TotpRekey,
 };
 
 #[cfg(feature = "fly-seaorm")]
@@ -13,7 +13,7 @@ pub(super) const SERVICE_MISMATCH_CODE: &str = "fly_account_service_mismatch";
 pub(super) const ADMIN_UNSUPPORTED_CODE: &str = "fly_admin_unsupported";
 
 /// 账户 service 的管理面，方法与 `AccountAdmin` 一一对应，命令与 handler 里直接 `?`：
-/// 目标账户不存在是 404，不是租户成员是带 code `fly_member_not_found` 的 404，`Denied` 与 `CsrfRejected` 是 403，用户名占用与删除时仍被外键引用是 409，
+/// 目标账户不存在是 404，不是租户成员是带 code `fly_member_not_found` 的 404，`Denied` 与 `CsrfRejected` 是 403，用户名占用、删除时仍被外键引用与保不住最后一个管理员是 409，
 /// 密码与名字不合规以及 `InvalidCredentials` 是 422，限流是 429，存储不可用是 503（命令以 69 退出）；全表见 docs/FLY.md 的「AccountError 的出口」。
 #[derive(Clone, Copy)]
 pub struct FlyAdmin<'a>(AccountAdminRef<'a>);
@@ -159,26 +159,37 @@ impl FlyAdmin<'_> {
         deleted.map_err(|error| self.failure(error))
     }
 
-    /// 返回是否新加了成员关系：已存在时保留原角色并返回 `false`；用 [`Self::role`] 回读生效的角色，改角色用 [`Self::change_member`]。
+    /// 返回是否新加了成员关系：已存在时保留原角色并返回 `false`；用 [`Self::role`] 回读生效的角色，改角色用 [`Self::update_member`]。
     pub async fn add_member(&self, user: i64, tenant: &str, role: &str) -> Result<bool, AppErr> {
         let added = self.0.add_member(user, tenant, role).await;
         added.map_err(|error| self.failure(error))
     }
 
-    /// 改角色与移出，见 `AccountAdmin::change_member`：返回 `false` 时改动会让租户里不再有 `managers` 角色的成员，什么都没改；
-    /// `managers` 传应用 `TenantRoles` 里的管理者角色，传空切片表示有意允许清空管理员。不是成员是带 code `fly_member_not_found` 的 404。
-    pub async fn change_member(
+    /// 改成员角色，见 `AccountAdmin::update_member`。`guard` 通常是 `ManagerGuard::Keep(&R::managers())`：
+    /// 改动会让租户里不再有管理员时什么都不改，返回带 code `fly_last_manager_conflict` 的 409；不是成员是带 code `fly_member_not_found` 的 404。
+    pub async fn update_member(
         &self,
         user: i64,
         tenant: &str,
-        change: MemberChange<'_>,
-        managers: &[&str],
-    ) -> Result<bool, AppErr> {
-        let changed = self.0.change_member(user, tenant, change, managers).await;
-        changed.map_err(|error| self.failure(error))
+        role: &str,
+        guard: ManagerGuard<'_>,
+    ) -> Result<(), AppErr> {
+        let updated = self.0.update_member(user, tenant, role, guard).await;
+        updated.map_err(|error| self.failure(error))
     }
 
-    /// 建租户与它的第一个成员在一个事务里提交，返回是否建成；租户已存在时为 `false`，什么都不改。
+    /// 移出租户，见 `AccountAdmin::remove_member`；守卫与失败同 [`Self::update_member`]。
+    pub async fn remove_member(
+        &self,
+        user: i64,
+        tenant: &str,
+        guard: ManagerGuard<'_>,
+    ) -> Result<(), AppErr> {
+        let removed = self.0.remove_member(user, tenant, guard).await;
+        removed.map_err(|error| self.failure(error))
+    }
+
+    /// 建租户与它的第一个成员在一个事务里提交，返回是否建成；租户已存在时为 `false`，什么都不改，账户已不存在时是 404。
     pub async fn create_tenant_with_member(
         &self,
         id: &str,

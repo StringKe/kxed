@@ -1,12 +1,14 @@
-//! 两页的规则：角色只能从声明的清单里选、不能授予高于自己的角色，最后一个管理者不会被降级或移出，
+//! 两页的规则：角色只能从声明的清单里选、不能授予高于自己的角色，最后一个管理员不会被降级或移出，
 //! 错误落在对应的字段上，敏感动作要调用者自己的密码，别的 guard 的同号 viewer 什么都拿不到。
 
 use super::pages::{
-    confirmed, failure, first_page, member_of, members_page, next, on, operator, set_role,
-    usernames, users_page,
+    confirmed, failure, first_page, grant_role, member_of, members_page, next, on, operator,
+    usernames, users_page, Roles,
 };
 use super::{fixture, Fixture, PASSWORD, REFERENCES_TABLE};
-use crate::account::{AccountError, AccountService, MemberChange, SharedAccountService};
+use crate::account::{
+    AccountError, AccountService, ManagerGuard, SharedAccountService, TenantRoles,
+};
 use crate::seaorm::account::tables::user;
 use crate::seaorm::account::MAX_CHALLENGE_FAILURES;
 use crate::{ActionTarget, ResourceContract, ResourceErrorKind};
@@ -48,14 +50,14 @@ pub(super) async fn roles_come_from_the_declared_list_and_stop_at_the_callers_ow
         Some("member")
     );
 
-    // 管理者之间可以互相调整，但不能动比自己高的人；租户里只剩一个管理者时，降级与移出都被拒绝。
+    // 管理员之间可以互相调整，但不能动比自己高的人；租户里只剩一个管理员时，降级与移出都被拒绝。
     members
         .run_action(&admin, "change_role", &bob_row, &json!({"role": "admin"}))
         .await
         .unwrap();
     let bob_admin = member_of(bob, "acme");
     let alice_row = ActionTarget::Record(alice);
-    set_role(&accounts, alice, "acme", "owner").await;
+    grant_role(&accounts, alice, "acme", "owner").await;
     assert!(!members
         .authorize_action(&bob_admin, "remove", Some(&alice))
         .await
@@ -64,7 +66,7 @@ pub(super) async fn roles_come_from_the_declared_list_and_stop_at_the_callers_ow
         .run_action(&bob_admin, "remove", &alice_row, &json!({}))
         .await;
     assert_eq!(failure(refused).0, ResourceErrorKind::Denied);
-    set_role(&accounts, alice, "acme", "admin").await;
+    grant_role(&accounts, alice, "acme", "admin").await;
     members
         .run_action(
             &bob_admin,
@@ -78,17 +80,14 @@ pub(super) async fn roles_come_from_the_declared_list_and_stop_at_the_callers_ow
         .run_action(&admin, "remove", &bob_row, &json!({}))
         .await;
     assert_eq!(failure(last).0, ResourceErrorKind::Denied);
-    set_role(&accounts, dave, "acme", "admin").await;
+    grant_role(&accounts, dave, "acme", "admin").await;
     let dave_admin = member_of(dave, "acme");
-    let managers = ["owner", "admin"];
-    let changed = accounts
-        .change_member(bob, "acme", MemberChange::Remove, &managers)
-        .await;
-    assert_eq!(changed, Ok(true));
-    let last = accounts
-        .change_member(dave, "acme", MemberChange::Role("member"), &managers)
-        .await;
-    assert_eq!(last, Ok(false));
+    let managers = Roles::managers();
+    let guard = ManagerGuard::Keep(&managers);
+    let changed = accounts.remove_member(bob, "acme", guard).await;
+    assert_eq!(changed, Ok(()));
+    let last = accounts.update_member(dave, "acme", "member", guard).await;
+    assert_eq!(last, Err(AccountError::LastManager));
     assert_eq!(
         accounts.role(dave, "acme").await.unwrap().as_deref(),
         Some("admin")
@@ -100,7 +99,7 @@ pub(super) async fn roles_come_from_the_declared_list_and_stop_at_the_callers_ow
     assert_eq!(failure(refused).0, ResourceErrorKind::Denied);
 }
 
-/// 被降级的管理者下一次写入就被拒，不等近期读数过期；别的 guard 下同一个账户 id 是另一个人。
+/// 被降级的管理员下一次写入就被拒，不等近期读数过期；别的 guard 下同一个账户 id 是另一个人。
 pub(super) async fn a_demoted_or_foreign_caller_is_refused(db: &DatabaseConnection) {
     let Fixture {
         accounts,
@@ -118,12 +117,12 @@ pub(super) async fn a_demoted_or_foreign_caller_is_refused(db: &DatabaseConnecti
         .await
         .unwrap()
         .allows(crate::ResourceOperation::List));
-    set_role(&accounts, alice, "acme", "member").await;
+    grant_role(&accounts, alice, "acme", "member").await;
     let refused = members
         .run_action(&admin, "change_role", &bob_row, &json!({"role": "editor"}))
         .await;
     assert_eq!(failure(refused).0, ResourceErrorKind::Denied);
-    set_role(&accounts, alice, "acme", "admin").await;
+    grant_role(&accounts, alice, "acme", "admin").await;
 
     let foreign = Fixture::viewer(alice)
         .with_guard("admin")
@@ -239,7 +238,7 @@ pub(super) async fn wrong_confirmations_share_the_password_quota(db: &DatabaseCo
     assert!(!accounts.find_by_id(bob).await.unwrap().unwrap().disabled);
 }
 
-/// 开通租户建出新租户并把已有账户设为第一个管理者；租户已存在与用户名不存在时错误落在对应字段上。
+/// 开通租户建出新租户并把已有账户设为第一个管理员；租户已存在与用户名不存在时错误落在对应字段上。
 pub(super) async fn operators_provision_a_tenant_with_its_first_manager(db: &DatabaseConnection) {
     let Fixture {
         accounts,
