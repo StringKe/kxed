@@ -54,7 +54,7 @@ pub enum FieldApply {
     /// `field:a.100000000.b` 这样的短路径会在校验前就把进程撑爆。
     Rejected,
     /// 写入依赖的组件条目已不匹配、目标是页面没有按视图渲染的组件 state 数组，或调用参数不成立
-    /// （例如解析不了的下标）：store 未被改写，页面继续显示原值。
+    /// （例如解析不了的下标），或目标落在按禁用、只读渲染的组合字段下：store 未被改写，页面继续显示原值。
     Dropped,
 }
 
@@ -139,6 +139,10 @@ fn apply(
     let Some((path, write)) = write_target(event) else {
         return Ok(FieldApply::Ignored);
     };
+    // 禁用与只读的组合字段不出集合按钮，绕过页面直接发来的写入同样不落地。
+    if base.is_locked(&path) {
+        return Ok(FieldApply::Dropped);
+    }
     if let ComponentOperation::Call { params, .. } = &event.operation {
         if !collection::params_valid(&event.target, params) {
             return Ok(FieldApply::Dropped);

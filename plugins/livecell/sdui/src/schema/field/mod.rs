@@ -160,6 +160,16 @@ impl Field {
         self.required.get(ctx) || self.rules.iter().any(|rule| rule.requires_value(ctx))
     }
 
+    /// 解析后的禁用状态：自身禁用，或所在的 Repeater、Builder 条目随外层禁用或只读。
+    pub(crate) fn is_disabled(&self, ctx: &ClosureCtx<'_>) -> bool {
+        ctx.is_locked() || self.disabled.get(ctx)
+    }
+
+    /// 控件可以编辑：既不禁用也不只读。为假时组合字段不渲染增删、排序、复制与移除按钮。
+    pub(crate) fn is_interactive(&self, ctx: &ClosureCtx<'_>) -> bool {
+        !self.is_disabled(ctx) && !self.readonly.get(ctx)
+    }
+
     /// 是否渲染 label 星号：`mark_as_required` 未显式设置时跟随 `is_required`。
     pub fn is_marked_required(&self, ctx: &ClosureCtx<'_>) -> bool {
         match &self.mark_as_required {

@@ -226,17 +226,17 @@ fn multiple_mode_marks_options_and_carries_the_next_value() {
 }
 
 #[test]
-fn chips_show_the_value_folded_by_the_strategy() {
+fn tags_show_the_value_folded_by_the_strategy() {
     let stored = json!({"region": [["zj", "hz"], ["zj", "nb"]]});
     let parent = render_with(&region().multiple(), stored.clone());
-    assert!(parent.contains("cascader-chip:region:zj\""), "{parent}");
-    assert!(!parent.contains("cascader-chip:region:zj/hz"), "{parent}");
+    assert!(parent.contains("cascader-tag:region:zj\""), "{parent}");
+    assert!(!parent.contains("cascader-tag:region:zj/hz"), "{parent}");
     for part in [
-        "id=\"region-chips\"",
-        "class=\"kxed-picker-chips\"",
+        "id=\"region-tags\"",
+        "class=\"kxed-tag-list\"",
         "class=\"kxed-tag-close\"",
         "class=\"kxed-close-icon\"",
-        "data-livecell-chip-remove=\"region-chips\"",
+        "data-livecell-tag-remove=\"region-tags\"",
     ] {
         assert!(parent.contains(part), "{part} in {parent}");
     }
@@ -244,11 +244,8 @@ fn chips_show_the_value_folded_by_the_strategy() {
         &region().multiple().show_checked_strategy(ShowChecked::All),
         stored,
     );
-    for chip in ["zj\"", "zj/hz\"", "zj/nb\""] {
-        assert!(
-            all.contains(&format!("cascader-chip:region:{chip}")),
-            "{all}"
-        );
+    for tag in ["zj\"", "zj/hz\"", "zj/nb\""] {
+        assert!(all.contains(&format!("cascader-tag:region:{tag}")), "{all}");
     }
 }
 

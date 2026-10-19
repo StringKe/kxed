@@ -133,20 +133,20 @@ fn checked_values_fold_by_strategy_and_render_removable_tags() {
 }
 
 #[test]
-fn multiple_values_render_shared_tag_chips_outside_the_combobox() {
+fn multiple_values_render_a_shared_tag_list_outside_the_combobox() {
     let html = render(
         json!({"region": ["cn", "fr"]}),
         BTreeMap::new(),
         TreeSelect::make("region", &state().multiple().default_selected(["cn", "fr"])),
     );
-    let chips = html.find("id=\"region-chips\"").expect("chips container");
+    let list = html.find("id=\"region-tags\"").expect("tag list");
     let trigger = html.find("role=\"combobox\"").expect("trigger");
     assert!(
-        chips < trigger,
+        list < trigger,
         "已选项排在触发器之前，不嵌进 combobox：{html}"
     );
-    assert!(html.contains("class=\"kxed-picker-chips\""), "{html}");
-    let china = &html[html.find("tree-select-chip:region:cn").expect("china chip")..];
+    assert!(html.contains("class=\"kxed-tag-list\""), "{html}");
+    let china = &html[html.find("tree-select-tag:region:cn").expect("china tag")..];
     let china = &china[..china.find("</button>").expect("china remove key")];
     for part in [
         ">China<button",
@@ -159,11 +159,11 @@ fn multiple_values_render_shared_tag_chips_outside_the_combobox() {
         assert!(china.contains(part), "{part} in {china}");
     }
     assert!(
-        html.contains("tree-select-chip:region:fr\">France</span>"),
+        html.contains("tree-select-tag:region:fr\">France</span>"),
         "禁用节点的已选项没有移除键：{html}"
     );
     assert!(
-        html.contains("data-livecell-chip-remove=\"region-chips\""),
+        html.contains("data-livecell-tag-remove=\"region-tags\""),
         "{html}"
     );
     assert!(!html.contains("kxed-tree-select-tag"), "{html}");
@@ -175,10 +175,7 @@ fn multiple_values_render_shared_tag_chips_outside_the_combobox() {
     );
     assert!(readonly.contains(">China</span>"), "{readonly}");
     assert!(!readonly.contains("kxed-tag-close"), "{readonly}");
-    assert!(
-        !readonly.contains("data-livecell-chip-remove"),
-        "{readonly}"
-    );
+    assert!(!readonly.contains("data-livecell-tag-remove"), "{readonly}");
 }
 
 #[test]

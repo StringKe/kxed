@@ -67,8 +67,7 @@
   cursor: not-allowed;
 }
 
-.kxed-pagination-item:focus-visible,
-.kxed-pagination-select:focus-visible {
+.kxed-pagination-item:focus-visible {
   outline: var(--kxed-focus-outline);
   outline-offset: var(--kxed-focus-offset);
 }

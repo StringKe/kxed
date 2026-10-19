@@ -11,8 +11,13 @@ pub(in crate::fields) const LIST: ElementKind = ElementKind::new("kxed-picker-li
 pub(in crate::fields) const OPTION: ElementKind = ElementKind::new("kxed-picker-option");
 pub(in crate::fields) const STATUS: ElementKind = ElementKind::new("kxed-picker-status");
 /// Cascader 与 TreeSelect 多选的已选项排在触发器之外：按钮嵌进 `role="combobox"` 会成为嵌套的可交互元素。
-/// 触发器的 `data-livecell-chip-remove` 写这个容器的 id，聚焦触发器按 Backspace 移除最后一项。
-pub(in crate::fields) const CHIPS: ElementKind = ElementKind::new("kxed-picker-chips");
+/// 触发器的 `data-livecell-tag-remove` 写这个容器的 id，聚焦触发器按 Backspace 移除最后一项。
+pub(in crate::fields) const TAG_LIST: ElementKind = ElementKind::new("kxed-tag-list");
+
+/// 已选项容器的 id，触发器的 `data-livecell-tag-remove` 指向它。
+pub(in crate::fields) fn tag_list_id(name: &str) -> String {
+    format!("{name}-tags")
+}
 
 /// 弹层开合是 Alpine 局部状态，morph 保留组件 state，服务端重渲染选项时浮层不会被收起。
 pub(in crate::fields) const OPEN_SCOPE: &str = "{open:false}";

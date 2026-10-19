@@ -5,7 +5,7 @@ use super::target::{encode, BlockTarget};
 use super::{BlockPlan, Builder, BuilderBlock, BuilderType};
 use crate::schema::{
     field::FieldChrome,
-    nested::{register_copies, register_rendered, RenderedPaths},
+    nested::{register_copies, register_locked, register_rendered, RenderedPaths},
     prepared::PreparedField,
     Closure, ClosureCtx, ElementKind,
 };
@@ -35,6 +35,9 @@ impl Builder {
         let control = {
             let ctx = prepared.ctx();
             let mut plan = self.block_plan(&ctx, blocks.len());
+            if !plan.interactive {
+                register_locked(&ctx, &prepared.name);
+            }
             // 声明值渲染的块在 runtime 物化成 `{"id": key, "kind": kind}`，身份因此就是 key。
             plan.identities = match ctx.get(&prepared.name) {
                 Some(serde_json::Value::Array(stored)) => crate::store::item_identities(stored),
@@ -104,7 +107,7 @@ impl Builder {
     ) -> Html {
         let (key, kind) = identity;
         let scope = format!("{}.{}", prepared.name, index);
-        let block_ctx = ctx.for_scope(&scope);
+        let block_ctx = ctx.for_scope(&scope).locked_if(!plan.interactive);
         let mut shell = HtmlDiv::new()
             .class(ElementKind::BUILDER_BLOCK.default_classes())
             .data("livecell-key", format!("builder:{}:{key}", prepared.name))
@@ -202,6 +205,9 @@ impl Builder {
         };
         let reorder = self.reorder_name(ctx);
         let mut actions = HtmlDiv::new().class(ElementKind::BUILDER_ACTIONS.default_classes());
+        if !plan.interactive {
+            return actions;
+        }
         if index > 0 {
             actions = actions.child(target.step(&reorder, &ctx.sdui("sdui-move-up"), -1));
         }

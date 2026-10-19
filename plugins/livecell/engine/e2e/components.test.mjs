@@ -126,7 +126,7 @@ test('a tree select expands a node on the server and shows the chosen leaf in it
   })
 })
 
-test('multiple tree select chips share the tag pill: tier height and font, a focusable remove key and Backspace on the trigger', async () => {
+test('multiple tree select values share the tag pill: tier height and font, a focusable remove key and Backspace on the trigger', async () => {
   const opened = await open(browser, PATH, LIGHT)
   await within(opened, async (page) => {
     for (const [name, height, size] of [
@@ -134,23 +134,23 @@ test('multiple tree select chips share the tag pill: tier height and font, a foc
       ['picked_md', 22, '12px'],
       ['picked_lg', 26, '14px'],
     ]) {
-      const chip = page.locator(`#${name}-chips > .kxed-tag`).first()
-      assert.equal(await chip.evaluate((element) => element.getBoundingClientRect().height), height, `${name} chip height`)
-      assert.equal(await computed(chip, 'font-size'), size, `${name} chip font size`)
-      assert.equal(await computed(chip, 'font-weight'), '600')
+      const tag = page.locator(`#${name}-tags > .kxed-tag`).first()
+      assert.equal(await tag.evaluate((element) => element.getBoundingClientRect().height), height, `${name} tag height`)
+      assert.equal(await computed(tag, 'font-size'), size, `${name} tag font size`)
+      assert.equal(await computed(tag, 'font-weight'), '600')
     }
-    const chips = page.locator('#picked_md-chips > .kxed-tag')
-    const remove = page.locator('#picked_md-chips').getByRole('button', { name: 'Remove China', exact: true })
+    const tags = page.locator('#picked_md-tags > .kxed-tag')
+    const remove = page.locator('#picked_md-tags').getByRole('button', { name: 'Remove China', exact: true })
     await remove.focus()
     assert.equal(await remove.evaluate((element) => element === document.activeElement && element.tabIndex === 0), true, 'the remove key takes keyboard focus')
     await page.keyboard.press('Enter')
-    await chips.filter({ hasText: 'China' }).waitFor({ state: 'detached' })
-    assert.equal(await chips.count(), 1)
+    await tags.filter({ hasText: 'China' }).waitFor({ state: 'detached' })
+    assert.equal(await tags.count(), 1)
     await page.waitForFunction(() => document.activeElement?.id === 'picked_md')
     await page.locator('#picked_md').focus()
     await page.keyboard.press('Backspace')
-    await chips.filter({ hasText: 'Germany' }).waitFor({ state: 'detached' })
-    assert.equal(await chips.count(), 0)
+    await tags.filter({ hasText: 'Germany' }).waitFor({ state: 'detached' })
+    assert.equal(await tags.count(), 0)
   })
 })
 
@@ -225,5 +225,49 @@ test('a viewer time zone date column shows the calendar date of the browser time
   })
   await within(await open(browser, '/users', { ...LIGHT, timezoneId: 'UTC' }), async (page) => {
     assert.equal(await joined(page, '2026-09-01T20:30:00Z').textContent(), '2026-09-01')
+  })
+})
+
+// 禁用的 Repeater 与 FileUpload、只读的 KeyValue 与 Builder 不给可点的集合按钮，子控件随外层锁定；lg 档的行内按钮与密码显示键随字段放大。
+test('locked collections offer no collection buttons and large fields grow their inline buttons', async () => {
+  await within(await open(browser, PATH, LIGHT), async (page) => {
+    const field = (name) => page.locator(`[data-livecell-field="${name}"]`)
+    for (const name of ['shipped_lines', 'frozen_meta', 'frozen_sections', 'locked_files']) {
+      assert.equal(await field(name).locator('button[data-livecell-click]').count(), 0, `${name} has no collection buttons`)
+    }
+    assert.equal(
+      await field('frozen_sections')
+        .locator('input[name$=".headline"]')
+        .evaluate((input) => input.readOnly || input.disabled),
+      true,
+      'builder children follow the readonly builder',
+    )
+    assert.equal(
+      await field('locked_files')
+        .locator('input[type="file"]')
+        .evaluate((input) => input.disabled),
+      true,
+      'the disabled upload has no usable file picker',
+    )
+    const emails = field('shipped_lines').locator('input[name$=".email"]')
+    assert.equal(await emails.count(), 2)
+    assert.equal(await emails.evaluateAll((inputs) => inputs.every((input) => input.disabled)), true, 'repeater children follow the disabled repeater')
+    assert.equal(
+      await field('frozen_meta')
+        .locator('input[value="prod"]')
+        .evaluate((input) => input.readOnly),
+      true,
+    )
+
+    const large = await page.evaluate(() => {
+      const size = (selector) => {
+        const element = document.querySelector(selector)
+        return { height: Math.round(element.getBoundingClientRect().height), font: getComputedStyle(element).fontSize }
+      }
+      return { action: size('[data-livecell-field="contacts_lg"] .kxed-repeater-actions button'), reveal: size('[data-livecell-field="secret_lg"] .kxed-affix .kxed-button'), input: size('[data-livecell-field="secret_lg"] .kxed-input') }
+    })
+    assert.equal(large.action.font, large.input.font, 'repeater buttons take the large font size')
+    assert.equal(large.reveal.font, large.input.font, 'the reveal key takes the large font size')
+    assert.ok(large.action.height > 28 && large.reveal.height > 28, `inline buttons grow with the lg field: ${JSON.stringify(large)}`)
   })
 })

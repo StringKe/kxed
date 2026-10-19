@@ -1,5 +1,6 @@
 mod collection;
 mod deferred;
+mod locked;
 mod nested;
 mod reorder;
 mod scalar;

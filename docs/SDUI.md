@@ -690,6 +690,7 @@ if !contact::validator().report(&self.form, ctx) {
 - readonly 与 `readonly_if` 求值为真的字段同样默认不进提交面：控件仍带 `data-livecell-bind`，浏览器去掉 `readonly` 属性或直接发 `field:` 写入就能改值。显式 `.saved(true)` 后值照常提交，service 要按记录原值复核。`KeyValue::without_key_editing()` 与 `FileUpload::without_delete_button()` 只影响渲染，键与描述符照常提交，提交面里没有可信原值，不允许改动的键或附件由 service 按记录原值复核。
 - `visible` 求值为假的字段不参与 `Validator` 判定，`Field::dehydrated` 也默认返回 `None`：错误无处显示，切换条件之前留下的旧值不进提交面。`.saved(true)` 同样可以保留它。
 - `Repeater` 与 `Builder` 交给 `Validator` 或 `Dehydrator` 时，服务端按 store 里的条目做一次收集渲染，把子字段展开成 `lines.0.qty` 这类限定名，逐条执行 required、规则、disabled 与 visible。`block_previews` 下同样按表单展开，因为预览只改变展示。被排除的容器连同全部子字段一起离开提交面。
+- 组合字段的 `disabled` 与 `readonly` 整体传递，与 Filament 和 Ant Form 一致：`Repeater`、`KeyValue`、`Builder`、`FileUpload` 与 `TagsInput` 求值为禁用或只读时不渲染新增、删除、排序、复制、block picker 与移除键，`Repeater` 与 `Builder` 条目里的子字段一律按 disabled 渲染，`FileUpload` 的文件选择框同时禁用，下载与打开照常。字段同时向 runtime 登记为锁定，绕过页面直接发来的 `$field.add`、`remove`、`reorder`、`duplicate`、`select` 与落在这条路径下的 `field:` 写入都按 `FieldApply::Dropped` 丢弃，store 不变。
 - 表格的选中集合只取当前页记录里存在的 key，去重后最多 `MAX_PER_PAGE` 个；浏览器写进 `$table.<表>.selected` 的其他 key 被丢弃。
 - 表格的选中集合在查询变化时失效。`TableState::apply_event` 判定结果集变化后置位 `selection_stale`，`TableState::selected` 与 `wire::selected` 在此期间返回空集合，批量动作不会作用到已经不在结果集里的记录上。这与 Filament 的 `deselectAllRecordsWhenFiltered` 默认开启一致，关闭开关是 `TableState::keep_selection_on_reload`。用户下一次勾选带回完整数组即自愈，`read_query_string` 也会复位该标志。
 - modal 表单字段写在 `$modal:<action key>` 命名空间下。作用域是单个路径段（key 经转义），数字 key 因此不会被 store 当成数组下标而扩容；两个 modal 用同名字段不会共用一份状态，页面级同名字段也不受影响。handler 用 `modal_field(key, field)` 拼 store 路径，`Action::resolved_key(ctx)` 交出 key，`Action::modal_form()` 交出 modal 表单的 schema，交给 `Validator::from_schema` 与 `Dehydrator::from_schema` 派生这次提交的校验与提交面。
@@ -1132,6 +1133,7 @@ SDUI、Fly 与第三方组件共用一套设计系统：颜色、阴影、圆角
 | Skeleton 按钮与输入占位 | 30 | 36 | 42 | 4 | - | 读 `--kxed-input-height`，与替代的控件同高；xs 是 24 |
 | Pagination 页码 | 30 | 36 | 42 | 4 | 14 | 页码、每页条数下拉与跳页输入取同一档；表格底栏统一 sm |
 | 图标按钮（关闭、页签关闭与新增、Tag 移除、清空） | 22 | 28 | - | 4（Tag 内 50%） | - | `--kxed-icon-button-*`；Tag 移除取 xs 18，页签关闭与清空取 sm，其余取 md，没有 lg 档 |
+| 字段内的小按钮：Repeater、KeyValue 与 Builder 的条目按钮，上传文件行的动作，PasswordInput 显示键 | 22 | 28 | 34 | 4 | 同输入，字重 600 | 高度是所在字段外壳的 `--kxed-input-height` 减 `--kxed-space-2`，字号读 `--kxed-input-font-size`，随字段的 `size` 变化；xs 是 16 |
 | Tabs 页签 | - | 36 | - | 顶部两角 4 | 14，行高 1 | 内边距 10/16，底线 2px，定义只在 `tabs.css` |
 | 下拉菜单项、Combobox 选项、Transfer 行、树行 | - | 32 | - | 4 | 14/22，字重 400 | `--kxed-row-height-dense`，纵向内边距 5、横向 12 |
 | 侧边导航项 | - | 40 | - | 4 | 14/22 | `--kxed-row-height-default` |
@@ -1181,7 +1183,7 @@ URL 的 `<表>_density` 与密度下拉只认这三个取值。Table、List 与�
 
 上表 Card 一行与查询区一行的表面外框，带边框 List、Repeater 与 Builder 条目、上传文件行、Infolist 对象数组条目这类条目卡片的外框，侧栏右缘、侧栏底部与顶栏底线，页头与表单动作条的分隔线，账户页与卡片内的分隔线，Markdown 正文的标题线、表格线与 `hr`，以及 Tabs、二级导航、line 形态 Anchor 与导航式 Wizard 的底线轨道都用 `--kxed-divider`；`--kxed-border` 只给输入框、按钮、Popover 与 Menu 这类控件和浮层的外框。
 
-所有非文本控件聚焦时显示 `--kxed-focus-outline`（2px 主色实线）并偏移 `--kxed-focus-offset`，缺省规则在 `plugins/livecell/engine/assets/livecell.css`，覆盖 button、链接（含文字链）、summary、勾选类 input 与带 `tabindex` 的元素，不挂 Fly 也生效。它包在 `:where()` 里，特指度为 0，组件自己的焦点规则总能覆盖它：会裁切内容的容器里（菜单项、页签、树行、通知关闭键、导航项）改用 `--kxed-focus-offset-inset`。文本类输入只在外框换主色边框，`.kxed-input-wrap:focus-within` 或输入框本身，不再叠加 outline。
+所有非文本控件聚焦时显示 `--kxed-focus-outline`（2px 主色实线）并偏移 `--kxed-focus-offset`，缺省规则在 `plugins/livecell/engine/assets/livecell.css`，覆盖 button、链接（含文字链）、summary、勾选类 input 与带 `tabindex` 的元素，不挂 Fly 也生效。它包在 `:where()` 里，特指度为 0，组件自己的焦点规则总能覆盖它：会裁切内容的容器里（菜单项、页签、树行、通知关闭键、导航项）改用 `--kxed-focus-offset-inset`。文本类输入与原生 select 只在外框换主色边框，不再叠加 outline：套 `.kxed-input-wrap` 的看 `:focus-within`，外框画在自身的（工具条与分页条的下拉、表格搜索框、选项搜索框、Autocomplete 与 TreeSelect 这类选择器的输入框、KeyValue 输入框、PinInput 格子）看 `:focus`，不用 `:focus-visible`，否则鼠标点开的 select 没有反馈；这组选择器只在 `livecell.css` 写一次。
 
 ### 层级
 
@@ -1202,7 +1204,7 @@ URL 的 `<表>_density` 与密度下拉只认这三个取值。Table、List 与�
 | 下拉、菜单与选择器面板 | mid 从触发边展开 | fast 收回 | 面板由 `hidden` 改为 `x-show` 加 `kxed-motion-slide-*`；Mentions 的显隐只由服务端的 `hidden` 决定，用同档的 opacity 与 scaleY 过渡、`@starting-style` 与 `display` 的 `allow-discrete` |
 | 侧栏可折叠导航分组 | mid 从分组头向下展开 | fast 收回 | 条目列表 `x-show` 加 `kxed-motion-slide-*`，与下拉同一对 |
 | 窄屏侧栏 | 侧栏 mid 从所在边滑入，遮罩 mid 淡入 | 侧栏同档滑出，遮罩 mid 淡出 | 侧栏是 panel.css 的 `transform` 过渡；遮罩 `x-show` 加 `kxed-motion-fade-enter` 与 `kxed-motion-fade-leave` |
-| Tooltip | fast 淡入加缩放，开与关各延时 `--kxed-delay-hover-open/close` | fast 淡出 | `kxed-motion-zoom-enter` 与 `kxed-motion-fade-leave` |
+| Tooltip | fast 淡入加缩放，开与关各延时 `--kxed-delay-hover-open/close` | fast 淡出加缩放，与进入对称 | `kxed-motion-zoom-*`，与 Popover 同一对，时长两头都是 fast |
 | 通知 | mid ease-out 从右侧滑入，40rem 以下自下而上 | 反向播放 `kxed-fade` 淡出（mid，屏幕上是 in 曲线），mid ease-in 收拢高度 | 进入用 `@starting-style`；morph 删除带 key 的通知前先写 `data-state="leaving"`，`animationend` 后再移除，时长为 0 时由 morph 直接移除 |
 | Alert 关闭 | - | mid 淡出并收拢高度 | `x-transition` 的 leave |
 | Spoiler 展开与收起 | mid 从折叠高度展开到内容高度 | 同档收回折叠高度 | `max-height` 在 `--kxed-spoiler-max` 与 `max-content` 之间过渡，`interpolate-size: allow-keywords` 渐进增强 |

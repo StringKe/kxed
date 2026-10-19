@@ -164,15 +164,26 @@ impl TagsInput {
         let separator = self.separator.get(&ctx);
         let prepared = prepared.with_state(values.join(&separator));
         let ctx = prepared.ctx();
-        if let Some(collection) = rendered.filter(|_| self.field.visible.get(&ctx)) {
+        let visible = self.field.visible.get(&ctx);
+        if let Some(collection) = rendered.filter(|_| visible) {
             crate::schema::nested::register_rendered(&ctx, &prepared.name, collection);
+        }
+        let editable = prepared.field().is_interactive(&ctx);
+        if !editable && visible {
+            crate::schema::nested::register_locked(&ctx, &prepared.name);
         }
         let list_id = format!("{}-suggestions", prepared.name);
         let target = ctx.item_path(&prepared.name);
-        let remove_label = ctx.sdui("sdui-remove-tag");
-        let chips = tags
-            .iter()
-            .map(|(index, value)| chip(&prepared.name, &target, *index, value, &remove_label));
+        let remove_label = editable.then(|| ctx.sdui("sdui-remove-tag"));
+        let chips = tags.iter().map(|(index, value)| {
+            chip(
+                &prepared.name,
+                &target,
+                *index,
+                value,
+                remove_label.as_deref(),
+            )
+        });
         let mut input = HtmlInput::new()
             .with_attributes(prepared.control_attributes())
             .id(&prepared.name)
@@ -202,8 +213,6 @@ impl TagsInput {
             .class(ElementKind::TAGS_INPUT.default_classes())
             .children(chips)
             .child(input);
-        let field = prepared.field();
-        let editable = !field.disabled.get(&ctx) && !field.readonly.get(&ctx);
         if editable && !tags.is_empty() && self.clearable.get(&ctx) {
             control = control.child(clear_button(&target, &self.clear_label.get(&ctx)));
         }
@@ -248,21 +257,24 @@ fn clear_button(target: &str, label: &str) -> Html {
 }
 
 /// 删除带上 tag 本身作为身份：tag 集合里值就是条目，页面没有逐个改 tag 的控件；同一次渲染上
-/// 先删了前面的 tag，这个下标已经指向别的 tag。
-fn chip(name: &str, target: &str, index: usize, value: &str, remove_label: &str) -> Html {
+/// 先删了前面的 tag，这个下标已经指向别的 tag。`remove_label` 为 None（禁用或只读）时不出移除键。
+fn chip(name: &str, target: &str, index: usize, value: &str, remove_label: Option<&str>) -> Html {
+    let tag = HtmlSpan::new()
+        .class(ElementKind::TAG.default_classes())
+        .data("livecell-key", format!("tag:{name}:{index}"))
+        .child(Html::text(value));
+    let Some(remove_label) = remove_label else {
+        return tag.to_html();
+    };
     let params =
         serde_json::to_string(&[Value::from(target), Value::from(index), Value::from(value)])
             .expect("tag remove params serialize");
-    HtmlSpan::new()
-        .class(ElementKind::TAG.default_classes())
-        .data("livecell-key", format!("tag:{name}:{index}"))
-        .child(Html::text(value))
-        .child(
-            remove_key(remove_label)
-                .data("livecell-click", crate::FIELD_REMOVE)
-                .data("livecell-params", params),
-        )
-        .to_html()
+    tag.child(
+        remove_key(remove_label)
+            .data("livecell-click", crate::FIELD_REMOVE)
+            .data("livecell-params", params),
+    )
+    .to_html()
 }
 
 field_builders!(TagsInput);

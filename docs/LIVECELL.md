@@ -143,6 +143,11 @@ Alpine CSP 构建不求值字符串，只解析一个表达式子集。服务端
 | `data-livecell-shortcut='["mod+s"]'` | 写在触发按钮上，window keydown 命中任一绑定时 `preventDefault` 并点击它；`mod` 表示 Meta 或 Ctrl |
 | `data-livecell-tabs` | 写在 tablist 上，方向键（尊重 `aria-orientation`）与 Home/End 移动焦点，带 `aria-keyshortcuts="Delete"` 的页签按 Delete 点击紧邻的关闭按钮 |
 | `data-livecell-reorder="<动作>"` | 写在表格容器上，行带 `draggable="true"`、`data-livecell-reorder-index`、`data-livecell-reorder-key`，drop 时调用 `request.call(动作, [起点, 落点, key])`；拖动中被拖行带 `data-kxed-dragging="true"`，落点行带 `data-kxed-drop-position`，dragleave 与 dragend 时移除 |
+| `data-livecell-submit="<动作>"` | 写在 `<form>` 上，submit 时 `preventDefault`，以 `data-livecell-params`（JSON 数组）与 `data-livecell-metadata`（JSON 对象）调用该动作，表单 busy 时忽略 |
+| `data-livecell-loading`、`data-livecell-dirty`、`data-livecell-offline` | 连接态元素：命令在途、有未确认改动、断线时显示，其余时间 `hidden`；前两者可加 `data-livecell-target="<目标,...>"` 只看这些目标，`data-livecell-class` 列出随显隐切换的 class。SDUI 的 `StateAttrs` 写这一组 |
+| `data-livecell-field="<字段名>"` | 字段外壳。runtime 据此找同组的 checkbox 与 radio 取值，移除已选项后把焦点交还同一字段 |
+| `data-livecell-tag-remove="<已选项容器 id>"` | 写在多选控件的触发器上，聚焦触发器按 Backspace 点击该容器里最后一个未禁用的 `.kxed-tag-close`；移除键随已选项被 morph 删掉后，焦点回到这个触发器。自定义多选字段可以复用 |
+| `data-livecell-combobox`、`data-livecell-transfer`、`data-livecell-tree`，以及 `anchor`、`cascader`、`date-range`、`mentions`、`pin`、`mask` | SDUI 组件内部的接线，属性值与子元素结构随组件变化，不是公开接线点；自定义组件不要依赖 |
 | `data-livecell-confirm-leave` | 布尔属性，写在新建与编辑页的表单上，只读页面不写。表单有未确认改动时（live 字段在回执前，非 live 字段在带上它的动作批次回执前，回执之后看服务端写的状态 `data-kxed-unsaved`；命令超时、断线或 fatal 失败不算回执，这些改动一直算未确认，直到同一路径的后续批次收到回执），点击离开本页的链接先作废这次点击，弹出 Modal 样式的确认对话框（`role="alertdialog"`，id `lc-livecell-leave`）：文案是 `leave` 一组，按[内置提示的文案](#内置提示的文案)从表单起向上查找。焦点落在主按钮「留在此页」上，Tab 在两个按钮间循环，Esc 与点遮罩等于留下并把焦点还给链接；选「离开」后重放同一个链接，站内导航照常接手。关页签与刷新只能用浏览器原生的 `beforeunload` 提示 |
 
 命令在途时 runtime 立即给 loading 元素（触发按钮、表单或页面根）写 `aria-busy="true"` 与 `data-kxed-busy="true"`，按钮另写 `aria-disabled="true"` 并在结束后恢复原值，不设原生 `disabled`，焦点因此留在按钮上。委托层在 busy 期间吞掉该元素的 click、submit 与 update，页面根 busy 时不发起新的站内导航。外观只在往返超过 `--kxed-delay-busy` 后变化：按钮保持底色与文字，左侧出现 16px 旋转指示；页面根不变暗，视口顶端出现 2px 主色进度条。
@@ -662,6 +667,8 @@ field store 只记客户端写过的路径。下标写入与全部 `$field.*` �
 4. 表单提交页面展示的取值。`FieldView::merge(state, scope)` 先按 `merge_schema` 把 store 叠在组件 state 上，再为按声明值展示、视图里仍没有数组的集合补上声明值；`FormState::current(ctx.fields())` 与 `submit` 取的就是它，用户没动过的声明值集合同样进入提交面。
 
 路径途中的数组下标越界时不补齐元素，过期的 remove、reorder、duplicate 不写 store，add 与 append 只新建末段数组；`select`、`next`、`prev`、`loadMore` 的名字里任一下标指向不存在的条目时整条丢弃（`FieldApply::Dropped`），Repeater 条目内控件发出的 `items.1.date` 这类名字因此不会补出空条目。
+
+组合字段按禁用或只读渲染时用 `store::rendered::lock(path)` 登记（登记在 `{path}:locked`，SDUI 的 Repeater、Builder、KeyValue、FileUpload 与 TagsInput 自动登记）。最近一次渲染里锁定的路径上或其下的 `field:` 写入与全部 `$field.*` 调用整条丢弃（`FieldApply::Dropped`），store 不变；下一次渲染不再锁定时写入恢复。
 
 ### 7.2 字段值读写合同
 

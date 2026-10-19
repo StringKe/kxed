@@ -18,16 +18,12 @@
   font-size: var(--kxed-input-font-size);
   font-variant-numeric: tabular-nums;
   text-align: center;
+  outline: none;
   transition: border-color var(--kxed-duration-fast) var(--kxed-ease-out);
 }
 
 .kxed-pin-input > .kxed-pin-cell::placeholder {
   color: var(--kxed-placeholder);
-}
-
-.kxed-pin-input > .kxed-pin-cell:is(:focus, :focus-visible) {
-  border-color: var(--kxed-primary);
-  outline: none;
 }
 
 .kxed-pin-input > .kxed-pin-cell:disabled {

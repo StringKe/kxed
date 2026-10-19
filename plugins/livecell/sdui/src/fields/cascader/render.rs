@@ -6,7 +6,7 @@ use super::checked::Checked;
 use super::listing::{columns, search_results};
 use super::tree::{self, Node, Path};
 use super::Cascader;
-use crate::fields::autocomplete::listbox::{self, CHIPS, CLOSE_ON_PICK, POPUP, ROOT};
+use crate::fields::autocomplete::listbox::{self, CLOSE_ON_PICK, POPUP, ROOT, TAG_LIST};
 use crate::schema::{Closure, ClosureCtx, ElementKind};
 use crate::{Html, HtmlButton, HtmlDiv, HtmlInput, HtmlSpan, PreparedField, ToHtml};
 
@@ -51,7 +51,7 @@ pub(super) fn render(
     let ctx = prepared.ctx();
     let name = prepared.name.as_str();
     let target = ctx.item_path(name);
-    let interactive = !cascader.field.disabled.get(&ctx) && !cascader.field.readonly.get(&ctx);
+    let interactive = cascader.field.is_interactive(&ctx);
     let roots = cascader.source.roots(&ctx);
     let checked = multiple.then(|| Checked::new(&roots, paths));
     let view = View {
@@ -64,14 +64,14 @@ pub(super) fn render(
         checked,
         popup_id: format!("{name}-popup"),
     };
-    let chips_id = multiple.then(|| format!("{name}-chips"));
+    let list_id = multiple.then(|| listbox::tag_list_id(name));
     let mut root = HtmlDiv::new()
         .class(ROOT.default_classes())
         .class("kxed-cascader-root");
-    if let Some(chips_id) = &chips_id {
-        root = root.child(chips(&view, chips_id, &target, interactive));
+    if let Some(list_id) = &list_id {
+        root = root.child(tag_list(&view, list_id, &target, interactive));
     }
-    let removable = chips_id.as_deref().filter(|_| interactive);
+    let removable = list_id.as_deref().filter(|_| interactive);
     root = root.child(trigger(&view, prepared, removable, interactive));
     if interactive {
         root = root
@@ -92,7 +92,7 @@ fn display(view: &View<'_>, path: &Path) -> String {
 fn trigger(
     view: &View<'_>,
     prepared: &PreparedField<'_>,
-    chips_id: Option<&str>,
+    list_id: Option<&str>,
     interactive: bool,
 ) -> Html {
     let mut attributes = prepared
@@ -105,8 +105,8 @@ fn trigger(
             .attr("x-on:click", "open = !open")
             .attr("x-on:keydown.down.prevent", "open = true")
             .attr("x-on:keydown.escape", "open = false");
-        match chips_id {
-            Some(chips_id) => attributes.data("livecell-chip-remove", chips_id),
+        match list_id {
+            Some(list_id) => attributes.data("livecell-tag-remove", list_id),
             None => attributes,
         }
     } else {
@@ -139,20 +139,20 @@ fn trigger(
         .to_html()
 }
 
-/// 多选的已选路径渲染成 chip，移除按钮带的是去掉这一条之后的完整数组。
-fn chips(view: &View<'_>, id: &str, target: &str, interactive: bool) -> Html {
+/// 多选的已选路径渲染成 `.kxed-tag`，移除按钮带的是去掉这一条之后的完整数组。
+fn tag_list(view: &View<'_>, id: &str, target: &str, interactive: bool) -> Html {
     let items = view.paths.iter().map(|path| {
         let label = display(view, path);
-        let mut chip = HtmlSpan::new()
+        let mut tag = HtmlSpan::new()
             .class(ElementKind::TAG.default_classes())
             .data(
                 "livecell-key",
-                format!("cascader-chip:{target}:{}", path.join("/")),
+                format!("cascader-tag:{target}:{}", path.join("/")),
             )
             .child(Html::text(&label));
         if interactive {
             let rest: Vec<&Path> = view.paths.iter().filter(|other| *other != path).collect();
-            chip = chip.child(
+            tag = tag.child(
                 listbox::remove_key(
                     view.ctx
                         .sdui_with("sdui-remove-item", &[("item", label.clone().into())]),
@@ -160,15 +160,15 @@ fn chips(view: &View<'_>, id: &str, target: &str, interactive: bool) -> Html {
                 .data("livecell-click", crate::FIELD_SELECT)
                 .data(
                     "livecell-params",
-                    serde_json::to_string(&(target, rest)).expect("cascader chip params serialize"),
+                    serde_json::to_string(&(target, rest)).expect("cascader tag params serialize"),
                 ),
             );
         }
-        chip.to_html()
+        tag.to_html()
     });
     HtmlDiv::new()
         .id(id)
-        .class(CHIPS.default_classes())
+        .class(TAG_LIST.default_classes())
         .children(items)
         .to_html()
 }

@@ -21,12 +21,16 @@ pub enum RenderedCollection {
     Copies(BTreeMap<String, Vec<String>>),
     /// 整组选项控件这次渲染出的全部选项取值，登记在 `{字段路径}:options` 下；该字段的整值写入只替换这些取值。
     Options(Vec<Value>),
+    /// 组合字段这次按禁用或只读渲染，登记在 `{字段路径}:locked` 下；落在这条路径上或其下的写入都不落地。
+    Locked,
 }
 
 /// `Copies` 登记所在的路径后缀。
 pub(crate) const COPIES_SUFFIX: &str = ":copy";
 /// `Options` 登记所在的路径后缀。
 pub(crate) const OPTIONS_SUFFIX: &str = ":options";
+/// `Locked` 登记所在的路径后缀。
+pub(crate) const LOCKED_SUFFIX: &str = ":locked";
 
 pub type RenderedCollections = BTreeMap<String, RenderedCollection>;
 
@@ -95,6 +99,14 @@ pub fn options(path: &str, values: Vec<Value>) {
     register(
         &format!("{path}{OPTIONS_SUFFIX}"),
         RenderedCollection::Options(values),
+    );
+}
+
+/// 组合字段 `path` 按禁用或只读渲染，页面上没有它的集合按钮与可编辑子控件。
+pub fn lock(path: &str) {
+    register(
+        &format!("{path}{LOCKED_SUFFIX}"),
+        RenderedCollection::Locked,
     );
 }
 

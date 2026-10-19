@@ -71,7 +71,7 @@ impl Repeater {
         plan: &ItemPlan,
     ) -> Html {
         let scope = format!("{}.{}", prepared.name, index);
-        let item_ctx = ctx.for_scope(&scope);
+        let item_ctx = ctx.for_scope(&scope).locked_if(!plan.interactive);
         let mut row = HtmlTr::new()
             .class(ElementKind::REPEATER_ROW.default_classes())
             .data("livecell-key", format!("repeater:{}:{key}", prepared.name));

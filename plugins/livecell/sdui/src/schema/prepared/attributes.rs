@@ -34,7 +34,7 @@ impl PreparedField<'_> {
                 .aria("required", "true")
                 .boolean("required", true);
         }
-        let disabled = self.field.disabled.get(&ctx);
+        let disabled = self.field.is_disabled(&ctx);
         if disabled {
             attributes = attributes.boolean("disabled", true);
         }

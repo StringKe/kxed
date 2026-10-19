@@ -252,6 +252,9 @@ pub(super) const RENAMES: &[(&str, &str, &str)] = &[
     ("TREE_SELECT_REMOVE", "ElementKind::TAG_CLOSE", "sdui-picker-chips"),
     ("kxed-tree-select-tag", "kxed-tag", "sdui-picker-chips"),
     ("kxed-tree-select-remove", "kxed-tag-close", "sdui-picker-chips"),
-    ("kxed-cascader-chips", "kxed-picker-chips", "sdui-picker-chips"),
+    ("kxed-cascader-chips", "kxed-tag-list", "sdui-picker-chips"),
+    ("kxed-picker-chips", "kxed-tag-list", "sdui-tag-list"),
+    ("livecell-chip-remove", "livecell-tag-remove", "sdui-tag-list"),
+    ("chipsPlugin", "tagRemovePlugin", "sdui-tag-list"),
     ("ViewPage::deletable", "ViewPage::without_delete", "fly-resource-pages-follow-access"),
 ];

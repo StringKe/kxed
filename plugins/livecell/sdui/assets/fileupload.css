@@ -150,15 +150,15 @@ a.kxed-file-name:hover {
   box-sizing: border-box;
   display: inline-flex;
   align-items: center;
-  min-height: var(--kxed-icon-button-md);
+  min-height: calc(var(--kxed-input-height) - var(--kxed-space-2));
   border: 1px solid var(--kxed-border);
   border-radius: var(--kxed-radius);
   padding: 0 var(--kxed-space-2);
   background: var(--kxed-surface);
   color: var(--kxed-text);
   font: inherit;
-  font-size: var(--kxed-font-size-xs);
-  font-weight: var(--kxed-font-weight-medium);
+  font-size: var(--kxed-input-font-size);
+  font-weight: var(--kxed-font-weight-semibold);
   text-decoration: none;
   cursor: pointer;
   transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out);

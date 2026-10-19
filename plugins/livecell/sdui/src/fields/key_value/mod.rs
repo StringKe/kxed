@@ -151,10 +151,12 @@ impl KeyValue {
     }
 
     pub(super) fn row_plan(&self, ctx: &ClosureCtx<'_>, count: usize) -> RowPlan {
+        let interactive = self.field.is_interactive(ctx);
         RowPlan {
             count,
+            interactive,
             editable_keys: self.editable_keys.get(ctx),
-            reorderable: self.reorderable.get(ctx),
+            reorderable: interactive && self.reorderable.get(ctx),
             key_placeholder: self.key_placeholder.get(ctx),
             value_placeholder: self.value_placeholder.get(ctx),
         }
@@ -189,6 +191,8 @@ impl KeyValue {
 /// 一次渲染里每行的形态。placeholder 与只读判定在这里求值一次，不必逐行重算。
 pub(super) struct RowPlan {
     pub count: usize,
+    /// 字段禁用或只读时为假：不出新增、删除与排序按钮，输入框随字段带 disabled 或 readonly。
+    pub interactive: bool,
     pub editable_keys: bool,
     pub reorderable: bool,
     pub key_placeholder: String,

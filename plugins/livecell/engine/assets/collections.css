@@ -88,16 +88,18 @@
   gap: var(--kxed-space-1);
 }
 
-/* 块操作是 Mantine subtle 按钮：主色文字，悬停铺主色 light 底。 */
+/* 块操作是 Mantine subtle 按钮：主色文字，悬停铺主色 light 底；高度与字号随字段档位，与 Repeater 行内按钮同一档。 */
 .kxed-builder-actions button,
-.kxed-builder-types button {
-  min-height: var(--kxed-icon-button-md);
+.kxed-builder-types button,
+.kxed-builder-toggle {
+  min-height: calc(var(--kxed-input-height) - var(--kxed-space-2));
   border: 0;
   border-radius: var(--kxed-radius);
   padding: 0 var(--kxed-space-2);
   background: transparent;
   color: var(--kxed-primary-text);
   font: inherit;
+  font-size: var(--kxed-input-font-size);
   font-weight: var(--kxed-font-weight-semibold);
   cursor: pointer;
   transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out);
@@ -108,8 +110,18 @@
   background: var(--kxed-primary-light-hover);
 }
 
+/* 折叠键与 Repeater 的折叠键同为正文色，块操作才用主色。 */
+.kxed-builder-toggle {
+  color: var(--kxed-text);
+}
+
+.kxed-builder-toggle:hover {
+  background: var(--kxed-default-hover);
+}
+
 .kxed-builder-actions button:focus-visible,
-.kxed-builder-types button:focus-visible {
+.kxed-builder-types button:focus-visible,
+.kxed-builder-toggle:focus-visible {
   outline: var(--kxed-focus-outline);
   outline-offset: var(--kxed-focus-offset);
 }

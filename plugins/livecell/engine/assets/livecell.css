@@ -148,8 +148,16 @@ body {
   transition: border-color var(--kxed-duration-fast) var(--kxed-ease-out);
 }
 
-/* 文本控件聚焦只换外框边框色，不叠 outline。 */
-.kxed-input-wrap:focus-within {
+/* 文本与下拉控件聚焦只换主色边框，不叠 outline：套 .kxed-input-wrap 的看 :focus-within，外框画在自身的看 :focus。
+   不用 :focus-visible，鼠标点开的原生 select 不匹配它。各组件的这条规则只写在这里。 */
+.kxed-input-wrap:focus-within,
+:is(.kxed-field, .kxed-pagination-size) > .kxed-select:focus,
+.kxed-select-panel .kxed-select:focus,
+.kxed-options-search:focus,
+.kxed-table-search:focus,
+.kxed-picker-root > .kxed-input:focus,
+.kxed-key-value-row input:focus,
+.kxed-pin-input > .kxed-pin-cell:focus {
   border-color: var(--kxed-primary);
 }
 
@@ -166,6 +174,13 @@ body {
   color: var(--kxed-muted);
   font-size: var(--kxed-input-font-size);
   white-space: nowrap;
+}
+
+/* 前后缀里没有自身档位的按钮（PasswordInput 的显示键）随字段档位取字号与内边距，比输入框矮一个 space-2，留在外框里。 */
+.kxed-affix > .kxed-button:not([data-kxed-size]) {
+  --kxed-button-height: calc(var(--kxed-input-height) - var(--kxed-space-2));
+  --kxed-button-px: var(--kxed-input-px);
+  font-size: var(--kxed-input-font-size);
 }
 
 .kxed-input,
@@ -213,10 +228,6 @@ body {
   transition: border-color var(--kxed-duration-fast) var(--kxed-ease-out);
 }
 
-:is(.kxed-field, .kxed-pagination-size) > .kxed-select:focus-visible {
-  border-color: var(--kxed-primary);
-}
-
 .kxed-select-panel {
   display: grid;
   gap: var(--kxed-space-2);
@@ -227,10 +238,6 @@ body {
   border: 1px solid var(--kxed-border);
   border-radius: var(--kxed-radius);
   background-color: var(--kxed-surface);
-}
-
-.kxed-select-panel .kxed-select:focus {
-  border-color: var(--kxed-primary);
 }
 
 .kxed-select-status {
@@ -271,10 +278,6 @@ body {
   line-height: var(--kxed-input-line-height);
   outline: none;
   transition: border-color var(--kxed-duration-fast) var(--kxed-ease-out);
-}
-
-.kxed-options-search:focus {
-  border-color: var(--kxed-primary);
 }
 
 .kxed-expired {

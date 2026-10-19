@@ -5,7 +5,7 @@ use super::item::{owned_items, simple_items, stored_items};
 use super::{ItemPlan, Repeater, RepeaterItem, RepeaterLayout};
 use crate::schema::{
     field::FieldChrome,
-    nested::{register_copies, register_rendered, RenderedPaths},
+    nested::{register_copies, register_locked, register_rendered, RenderedPaths},
     prepared::PreparedField,
     ClosureCtx, ElementKind, SchemaComponent,
 };
@@ -31,6 +31,9 @@ impl Repeater {
         let control = {
             let ctx = prepared.ctx();
             let mut plan = self.plan(&ctx, items.len());
+            if !plan.interactive {
+                register_locked(&ctx, &prepared.name);
+            }
             plan.identities = self.identities(&ctx, &prepared.name, &keys);
             let layout = self.layout();
             let body = match layout {
@@ -163,7 +166,7 @@ impl Repeater {
             .enumerate()
             .map(|(index, (item, key))| {
                 let scope = format!("{}.{}", prepared.name, index);
-                let item_ctx = ctx.for_scope(&scope);
+                let item_ctx = ctx.for_scope(&scope).locked_if(!plan.interactive);
                 let (content, rendered) =
                     RenderedPaths::record(&item_ctx, &scope, plan.clone_payload, |item_ctx| {
                         item.schema.get(item_ctx).render(item_ctx)
@@ -213,7 +216,7 @@ impl Repeater {
             return Html::default();
         };
         let scope = prepared.name.clone();
-        let item_ctx = ctx.for_scope(&scope);
+        let item_ctx = ctx.for_scope(&scope).locked_if(!plan.interactive);
         let rendered = keys
             .iter()
             .enumerate()

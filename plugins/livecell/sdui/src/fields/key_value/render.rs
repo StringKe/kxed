@@ -32,6 +32,9 @@ impl KeyValue {
         let control = {
             let ctx = prepared.ctx();
             let plan = self.row_plan(&ctx, resolved.len());
+            if !plan.interactive && self.field.visible.get(&ctx) {
+                crate::schema::nested::register_locked(&ctx, &prepared.name);
+            }
             // 声明值渲染的行在 runtime 物化成同样的 `{key, value}`，身份按同一规则从这组值算出。
             let declared;
             let items = match ctx.get(&prepared.name) {
@@ -63,16 +66,17 @@ impl KeyValue {
                 };
                 control = control.child(self.row(&prepared, &ctx, &row, &plan));
             }
-            control
-                .child(
+            if plan.interactive {
+                control = control.child(
                     HtmlButton::new()
                         .class(ElementKind::KEY_VALUE_ADD.default_classes())
                         .r#type("button")
                         .data("livecell-click", add)
                         .data("livecell-params", encode(&add_params))
                         .child(Html::text(&self.add_text(&ctx))),
-                )
-                .to_html()
+                );
+            }
+            control.to_html()
         };
         prepared.wrap(control, FieldChrome::Group, None)
     }
@@ -144,8 +148,10 @@ impl KeyValue {
                     actions.child(step(&reorder, &ctx.sdui("sdui-move-down"), &target, row, 1));
             }
         }
-        let delete = delete_button(&self.delete_name(ctx), &target, row, ctx);
-        element.child(actions.child(delete)).to_html()
+        if plan.interactive {
+            actions = actions.child(delete_button(&self.delete_name(ctx), &target, row, ctx));
+        }
+        element.child(actions).to_html()
     }
 }
 

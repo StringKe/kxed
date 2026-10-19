@@ -82,16 +82,10 @@ pub(crate) const DROPDOWN_TRANSITION: Transition = [
     ("x-transition:leave", "kxed-motion-slide-leave"),
 ];
 
-/// 锚点浮层：Popover、Popconfirm 与 HoverCard 的 zoom 一对。
+/// 锚点浮层：Popover、Popconfirm、HoverCard 与 Tooltip 的 zoom 一对，各自时长档在 overlay.css。
 pub(crate) const ANCHORED_TRANSITION: Transition = [
     ("x-transition:enter", "kxed-motion-zoom-enter"),
     ("x-transition:leave", "kxed-motion-zoom-leave"),
-];
-
-/// Tooltip 进入时缩放，离开只淡出。
-pub(crate) const TOOLTIP_TRANSITION: Transition = [
-    ("x-transition:enter", "kxed-motion-zoom-enter"),
-    ("x-transition:leave", "kxed-motion-fade-leave"),
 ];
 
 /// 浮层面板相对锚点的方向。取值写进 `data-placement`，定位全部由 overlay.css 完成。

@@ -74,6 +74,13 @@ pub(crate) fn register_rendered(ctx: &ClosureCtx<'_>, name: &str, collection: Re
     }
 }
 
+/// 组合字段 `name` 按禁用或只读渲染：runtime 丢弃落在这条路径上或其下的写入。收集渲染不登记，理由同上。
+pub(crate) fn register_locked(ctx: &ClosureCtx<'_>, name: &str) {
+    if !collecting(ctx) {
+        crate::store::rendered::lock(name);
+    }
+}
+
 /// 字段 `name` 按整组选项渲染，`values` 是渲染出的全部选项取值。收集渲染不登记，理由同上。
 pub(crate) fn register_options(ctx: &ClosureCtx<'_>, name: &str, values: Vec<serde_json::Value>) {
     if !collecting(ctx) {

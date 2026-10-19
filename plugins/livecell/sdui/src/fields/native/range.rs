@@ -204,7 +204,7 @@ impl RangePicker {
         if let Some(max) = &max {
             control = control.data("kxed-range-max", max);
         }
-        let editable = !prepared.field().disabled.get(&ctx) && !prepared.field().readonly.get(&ctx);
+        let editable = prepared.field().is_interactive(&ctx);
         if editable && !range.is_empty() && self.clearable.get(&ctx) {
             let params = serde_json::json!([ctx.item_path(&prepared.name), ""]);
             control = control.child(

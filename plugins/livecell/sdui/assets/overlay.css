@@ -139,7 +139,7 @@
 
 .kxed-overlay-panel.kxed-motion-zoom-leave,
 .kxed-tooltip-panel.kxed-motion-zoom-enter,
-.kxed-tooltip-panel.kxed-motion-fade-leave {
+.kxed-tooltip-panel.kxed-motion-zoom-leave {
   transition-duration: var(--kxed-duration-fast);
   animation-duration: var(--kxed-duration-fast);
 }

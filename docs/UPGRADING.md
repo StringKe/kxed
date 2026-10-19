@@ -25,7 +25,7 @@
 | i18n | [i18n-shared-catalog](#i18n-shared-catalog)、[request-language](#request-language) |
 | Fabric | [fabric-wire](#fabric-wire)、[fabric-cluster-bind](#fabric-cluster-bind)、[fabric-standalone-key](#fabric-standalone-key)、[node-stat-kind](#node-stat-kind)、[fabric-config-names](#fabric-config-names) |
 | Security、认证与对象存储 | [security-auth](#security-auth)、[security-plugin](#security-plugin)、[auth-json-rejections](#auth-json-rejections)、[object-store-errors](#object-store-errors)、[cache-indeterminate-writes](#cache-indeterminate-writes)、[rate-quota-period](#rate-quota-period)、[session-backend-constructor](#session-backend-constructor)、[auth-builder-impl-trait](#auth-builder-impl-trait)、[authz-authorize-result](#authz-authorize-result)、[guard-access-async](#guard-access-async)、[require-identity-async](#require-identity-async)、[auth-store-async](#auth-store-async)、[session-backend-async](#session-backend-async)、[backend-explicit](#backend-explicit)、[session-database-one-way](#session-database-one-way)、[session-key-digest](#session-key-digest)、[auth-token-default-abilities](#auth-token-default-abilities)、[authz-path-methods](#authz-path-methods)、[session-cookie-app-key](#session-cookie-app-key)、[auth-remember-hash](#auth-remember-hash)、[webhook-schemes](#webhook-schemes)、[task-identity](#task-identity)、[totp-verify-last-step](#totp-verify-last-step)、[webhook-once](#webhook-once)、[webhook-scheme-registration](#webhook-scheme-registration)、[task-identity-payload-only](#task-identity-payload-only)、[second-factor-security-stamp](#second-factor-security-stamp)、[pending-login-verify](#pending-login-verify)、[object-store-list-download](#object-store-list-download)、[login-verify-and-upgrade](#login-verify-and-upgrade)、[recent-auth-confirm-password](#recent-auth-confirm-password)、[auth-accounts-handle](#auth-accounts-handle)、[auth-accounts-login-source](#auth-accounts-login-source)、[auth-accounts-app-err](#auth-accounts-app-err)、[object-store-read-buffer-builder](#object-store-read-buffer-builder)、[auth-accounts-identity](#auth-accounts-identity)、[account-by-id](#account-by-id)、[account-method-names](#account-method-names)、[account-error-codes](#account-error-codes)、[auth-login-page](#auth-login-page)、[login-page-intended](#login-page-intended)、[login-page-registration](#login-page-registration)、[crypto-purpose](#crypto-purpose)、[login-page-auto-intended](#login-page-auto-intended)、[crypto-ciphertext-limit](#crypto-ciphertext-limit)、[object-store-csp-sandbox](#object-store-csp-sandbox)、[guard-name-constructors](#guard-name-constructors)、[json-login-step](#json-login-step)；已并入 require-identity-async 的 [ws-identity-revalidation](#ws-identity-revalidation)、[identity-revalidation-initiator](#identity-revalidation-initiator)；已并入 session-database-one-way 的 [session-backend-database](#session-backend-database) |
-| Livecell、SDUI 与 Fly | [fly-resource-async](#fly-resource-async)、[livecell](#livecell)、[sdui-fly](#sdui-fly)、[fly-i18n-config](#fly-i18n-config)、[fly-account-public-paths](#fly-account-public-paths)、[livecell-upload-token](#livecell-upload-token)、[livecell-upload-detected-type](#livecell-upload-detected-type)、[livecell-command-deadline](#livecell-command-deadline)、[fly-livecell-wiring](#fly-livecell-wiring)、[mount-error-non-exhaustive](#mount-error-non-exhaustive)、[notification-renderer-locale](#notification-renderer-locale)、[markdown-footnote-ids](#markdown-footnote-ids)、[panel-access-async](#panel-access-async)、[livecell-page-call](#livecell-page-call)、[fly-account-database](#fly-account-database)、[fly-database-plugin-type](#fly-database-plugin-type)、[async-app-traits](#async-app-traits)、[livecell-navigation-async](#livecell-navigation-async)、[fly-new-account-path](#fly-new-account-path)、[fly-terminal-prompt](#fly-terminal-prompt)、[livecell-forward-command-process](#livecell-forward-command-process)、[account-admin-async](#account-admin-async)、[fly-admin](#fly-admin)、[account-error-variants](#account-error-variants)、[fly-seaorm-entry](#fly-seaorm-entry)、[livecell-one-way](#livecell-one-way)、[fly-totp-app-key](#fly-totp-app-key)、[livecell-upload-token-app-key](#livecell-upload-token-app-key)、[account-admin-rekey-totp](#account-admin-rekey-totp)、[fly-account-usernames](#fly-account-usernames)、[fly-account-transaction-database](#fly-account-transaction-database)、[fly-admin-delete-within](#fly-admin-delete-within)、[sdui-module-names](#sdui-module-names)、[livecell-ctx-names](#livecell-ctx-names)、[livecell-config-names](#livecell-config-names)、[fly-admin-ref](#fly-admin-ref)、[sdui-size-and-default-color](#sdui-size-and-default-color)、[sdui-component-markup](#sdui-component-markup)、[fly-panel-tools-render-ctx](#fly-panel-tools-render-ctx)、[fly-admin-unsupported](#fly-admin-unsupported)、[sdui-active-attribute](#sdui-active-attribute)、[sdui-size-vocabulary](#sdui-size-vocabulary)、[sdui-fly-messages-inputs](#sdui-fly-messages-inputs)、[fly-panel-tools-profile](#fly-panel-tools-profile)、[fly-record-label-locale](#fly-record-label-locale)、[sdui-link-button](#sdui-link-button)、[fly-store-find-option](#fly-store-find-option)、[account-error-not-found](#account-error-not-found)、[fly-page-make](#fly-page-make)、[sdui-forbidden-names](#sdui-forbidden-names)、[livecell-log-target](#livecell-log-target)、[livecell-plugin-setters](#livecell-plugin-setters)、[viewer-profile-single-source](#viewer-profile-single-source)、[livecell-plugin-with-limits](#livecell-plugin-with-limits)、[table-filters-expanded](#table-filters-expanded)、[notification-level-danger](#notification-level-danger)、[sdui-size-closures](#sdui-size-closures)、[fly-account-signed-out](#fly-account-signed-out)、[livecell-runtime-notice-copy](#livecell-runtime-notice-copy)、[table-filters-open](#table-filters-open)、[livecell-runtime-installers](#livecell-runtime-installers)、[livecell-leave-names](#livecell-leave-names)、[livecell-notice-catalog](#livecell-notice-catalog)、[sdui-offline-notice](#sdui-offline-notice)、[fly-panel-account-menu](#fly-panel-account-menu)、[fly-account-challenge-expired](#fly-account-challenge-expired)、[livecell-builtin-copy-lookup](#livecell-builtin-copy-lookup)、[fly-account-challenge-invalid](#fly-account-challenge-invalid)、[fly-panel-account-links](#fly-panel-account-links)、[fly-account-landing](#fly-account-landing)、[fly-topbar-ctx](#fly-topbar-ctx)、[livecell-page-language](#livecell-page-language)、[livecell-language-carrier](#livecell-language-carrier)、[livecell-request-language](#livecell-request-language)、[sdui-count-messages](#sdui-count-messages)、[sdui-richtext-indent-icons](#sdui-richtext-indent-icons)、[livecell-recipient-notify](#livecell-recipient-notify)、[livecell-runtime-error-class](#livecell-runtime-error-class)、[sdui-pin-cell-label](#sdui-pin-cell-label)、[sdui-summarize-with](#sdui-summarize-with)、[fly-password-concurrency](#fly-password-concurrency)、[fly-two-factor-guard](#fly-two-factor-guard)、[sdui-overlay-size-attribute](#sdui-overlay-size-attribute)、[sdui-hover-tooltips](#sdui-hover-tooltips)、[livecell-handle-addressing](#livecell-handle-addressing)、[fly-dashboard-widget-data](#fly-dashboard-widget-data)、[sdui-date-column-datetime](#sdui-date-column-datetime)、[sdui-tooltip-only](#sdui-tooltip-only)、[sdui-arguments-closure](#sdui-arguments-closure)、[sdui-wrap-tooltip](#sdui-wrap-tooltip)、[livecell-runtime-addressing](#livecell-runtime-addressing)、[fly-json-login-entry](#fly-json-login-entry)、[fly-dashboard-updated-time](#fly-dashboard-updated-time)、[fly-panel-label-language](#fly-panel-label-language)、[sdui-widget-time](#sdui-widget-time)、[fly-contract-names](#fly-contract-names)、[sdui-condition-setters](#sdui-condition-setters)、[file-upload-verify-default](#file-upload-verify-default)、[fly-resource-error-path](#fly-resource-error-path)、[fly-account-members](#fly-account-members)、[sdui-choice-shells](#sdui-choice-shells)、[sdui-switch-shapes](#sdui-switch-shapes)、[sdui-part-switches](#sdui-part-switches)、[sdui-picker-chips](#sdui-picker-chips)、[fly-panel-resource-instance](#fly-panel-resource-instance)、[fly-resource-pages-follow-access](#fly-resource-pages-follow-access)、[fly-account-roles](#fly-account-roles)；已并入 account-admin-async 的 [account-admin-set-password](#account-admin-set-password)、[account-admin-roster](#account-admin-roster)；已并入 fly-admin 的 [fly-member-role](#fly-member-role)、[fly-admin-outcomes](#fly-admin-outcomes)、[fly-admin-name-rules](#fly-admin-name-rules)、[fly-require-admin](#fly-require-admin)、[sdui-disabled-wording](#sdui-disabled-wording)；已并入 livecell-recipient-notify 的 [livecell-session-notify](#livecell-session-notify) |
+| Livecell、SDUI 与 Fly | [fly-resource-async](#fly-resource-async)、[livecell](#livecell)、[sdui-fly](#sdui-fly)、[fly-i18n-config](#fly-i18n-config)、[fly-account-public-paths](#fly-account-public-paths)、[livecell-upload-token](#livecell-upload-token)、[livecell-upload-detected-type](#livecell-upload-detected-type)、[livecell-command-deadline](#livecell-command-deadline)、[fly-livecell-wiring](#fly-livecell-wiring)、[mount-error-non-exhaustive](#mount-error-non-exhaustive)、[notification-renderer-locale](#notification-renderer-locale)、[markdown-footnote-ids](#markdown-footnote-ids)、[panel-access-async](#panel-access-async)、[livecell-page-call](#livecell-page-call)、[fly-account-database](#fly-account-database)、[fly-database-plugin-type](#fly-database-plugin-type)、[async-app-traits](#async-app-traits)、[livecell-navigation-async](#livecell-navigation-async)、[fly-new-account-path](#fly-new-account-path)、[fly-terminal-prompt](#fly-terminal-prompt)、[livecell-forward-command-process](#livecell-forward-command-process)、[account-admin-async](#account-admin-async)、[fly-admin](#fly-admin)、[account-error-variants](#account-error-variants)、[fly-seaorm-entry](#fly-seaorm-entry)、[livecell-one-way](#livecell-one-way)、[fly-totp-app-key](#fly-totp-app-key)、[livecell-upload-token-app-key](#livecell-upload-token-app-key)、[account-admin-rekey-totp](#account-admin-rekey-totp)、[fly-account-usernames](#fly-account-usernames)、[fly-account-transaction-database](#fly-account-transaction-database)、[fly-admin-delete-within](#fly-admin-delete-within)、[sdui-module-names](#sdui-module-names)、[livecell-ctx-names](#livecell-ctx-names)、[livecell-config-names](#livecell-config-names)、[fly-admin-ref](#fly-admin-ref)、[sdui-size-and-default-color](#sdui-size-and-default-color)、[sdui-component-markup](#sdui-component-markup)、[fly-panel-tools-render-ctx](#fly-panel-tools-render-ctx)、[fly-admin-unsupported](#fly-admin-unsupported)、[sdui-active-attribute](#sdui-active-attribute)、[sdui-size-vocabulary](#sdui-size-vocabulary)、[sdui-fly-messages-inputs](#sdui-fly-messages-inputs)、[fly-panel-tools-profile](#fly-panel-tools-profile)、[fly-record-label-locale](#fly-record-label-locale)、[sdui-link-button](#sdui-link-button)、[fly-store-find-option](#fly-store-find-option)、[account-error-not-found](#account-error-not-found)、[fly-page-make](#fly-page-make)、[sdui-forbidden-names](#sdui-forbidden-names)、[livecell-log-target](#livecell-log-target)、[livecell-plugin-setters](#livecell-plugin-setters)、[viewer-profile-single-source](#viewer-profile-single-source)、[livecell-plugin-with-limits](#livecell-plugin-with-limits)、[table-filters-expanded](#table-filters-expanded)、[notification-level-danger](#notification-level-danger)、[sdui-size-closures](#sdui-size-closures)、[fly-account-signed-out](#fly-account-signed-out)、[livecell-runtime-notice-copy](#livecell-runtime-notice-copy)、[table-filters-open](#table-filters-open)、[livecell-runtime-installers](#livecell-runtime-installers)、[livecell-leave-names](#livecell-leave-names)、[livecell-notice-catalog](#livecell-notice-catalog)、[sdui-offline-notice](#sdui-offline-notice)、[fly-panel-account-menu](#fly-panel-account-menu)、[fly-account-challenge-expired](#fly-account-challenge-expired)、[livecell-builtin-copy-lookup](#livecell-builtin-copy-lookup)、[fly-account-challenge-invalid](#fly-account-challenge-invalid)、[fly-panel-account-links](#fly-panel-account-links)、[fly-account-landing](#fly-account-landing)、[fly-topbar-ctx](#fly-topbar-ctx)、[livecell-page-language](#livecell-page-language)、[livecell-language-carrier](#livecell-language-carrier)、[livecell-request-language](#livecell-request-language)、[sdui-count-messages](#sdui-count-messages)、[sdui-richtext-indent-icons](#sdui-richtext-indent-icons)、[livecell-recipient-notify](#livecell-recipient-notify)、[livecell-runtime-error-class](#livecell-runtime-error-class)、[sdui-pin-cell-label](#sdui-pin-cell-label)、[sdui-summarize-with](#sdui-summarize-with)、[fly-password-concurrency](#fly-password-concurrency)、[fly-two-factor-guard](#fly-two-factor-guard)、[sdui-overlay-size-attribute](#sdui-overlay-size-attribute)、[sdui-hover-tooltips](#sdui-hover-tooltips)、[livecell-handle-addressing](#livecell-handle-addressing)、[fly-dashboard-widget-data](#fly-dashboard-widget-data)、[sdui-date-column-datetime](#sdui-date-column-datetime)、[sdui-tooltip-only](#sdui-tooltip-only)、[sdui-arguments-closure](#sdui-arguments-closure)、[sdui-wrap-tooltip](#sdui-wrap-tooltip)、[livecell-runtime-addressing](#livecell-runtime-addressing)、[fly-json-login-entry](#fly-json-login-entry)、[fly-dashboard-updated-time](#fly-dashboard-updated-time)、[fly-panel-label-language](#fly-panel-label-language)、[sdui-widget-time](#sdui-widget-time)、[fly-contract-names](#fly-contract-names)、[sdui-condition-setters](#sdui-condition-setters)、[file-upload-verify-default](#file-upload-verify-default)、[fly-resource-error-path](#fly-resource-error-path)、[fly-account-members](#fly-account-members)、[sdui-choice-shells](#sdui-choice-shells)、[sdui-switch-shapes](#sdui-switch-shapes)、[sdui-part-switches](#sdui-part-switches)、[sdui-picker-chips](#sdui-picker-chips)、[fly-panel-resource-instance](#fly-panel-resource-instance)、[fly-resource-pages-follow-access](#fly-resource-pages-follow-access)、[fly-account-roles](#fly-account-roles)、[sdui-tag-list](#sdui-tag-list)、[sdui-locked-collections](#sdui-locked-collections)；已并入 account-admin-async 的 [account-admin-set-password](#account-admin-set-password)、[account-admin-roster](#account-admin-roster)；已并入 fly-admin 的 [fly-member-role](#fly-member-role)、[fly-admin-outcomes](#fly-admin-outcomes)、[fly-admin-name-rules](#fly-admin-name-rules)、[fly-require-admin](#fly-require-admin)、[sdui-disabled-wording](#sdui-disabled-wording)；已并入 livecell-recipient-notify 的 [livecell-session-notify](#livecell-session-notify) |
 
 ## dependency-patches
 
@@ -12437,12 +12437,12 @@ let choice = TenantChoice::new("acme", "Acme").with_current(true);
 
 引入提交：`7ec7c982`（2026-10-19）
 
-TreeSelect 多选的已选项原来另写一套药丸几何（400 字重、gray-1 底、固定 12px），移除键是不能 Tab 聚焦的 `span role="button"`，且嵌在 `role="combobox"` 的触发器里；Cascader、TagsInput 与 Tag 的移除键和 Modal、Drawer、Alert、通知的关闭键用文字「×」，不同字体下大小与基线不一；折角描边写死 1.5px。现在 TagsInput、Cascader 与 TreeSelect 的已选项都是 `.kxed-tag` 药丸加 `button.kxed-tag-close` 移除键，字段里的药丸随字段外壳的档位取高度、内边距与字号；Cascader 与 TreeSelect 的已选项排在触发器之外的 `.kxed-picker-chips` 里，聚焦触发器按 Backspace 移除最后一项。关闭与移除键里的叉号是 CSS 画的 `span.kxed-close-icon`，边长读 `--kxed-close-icon-size`（缺省 `--kxed-icon-size-sm`），折角、叉号与加载环的线条读新 token `--kxed-icon-stroke`，排序与展开三角读 `--kxed-caret-*`。尺寸见 [SDUI 尺寸体系](SDUI.md#尺寸体系)。
+TreeSelect 多选的已选项原来另写一套药丸几何（400 字重、gray-1 底、固定 12px），移除键是不能 Tab 聚焦的 `span role="button"`，且嵌在 `role="combobox"` 的触发器里；Cascader、TagsInput 与 Tag 的移除键和 Modal、Drawer、Alert、通知的关闭键用文字「×」，不同字体下大小与基线不一；折角描边写死 1.5px。现在 TagsInput、Cascader 与 TreeSelect 的已选项都是 `.kxed-tag` 药丸加 `button.kxed-tag-close` 移除键，字段里的药丸随字段外壳的档位取高度、内边距与字号；Cascader 与 TreeSelect 的已选项排在触发器之外的 `.kxed-picker-chips` 里，聚焦触发器按 Backspace 移除最后一项；这个容器随后改名为 `.kxed-tag-list`，见 [sdui-tag-list](#sdui-tag-list)。关闭与移除键里的叉号是 CSS 画的 `span.kxed-close-icon`，边长读 `--kxed-close-icon-size`（缺省 `--kxed-icon-size-sm`），折角、叉号与加载环的线条读新 token `--kxed-icon-stroke`，排序与展开三角读 `--kxed-caret-*`。尺寸见 [SDUI 尺寸体系](SDUI.md#尺寸体系)。
 
 | 改动 | 迁移 |
 |---|---|
-| `ElementKind::TREE_SELECT_TAG` 与 `ElementKind::TREE_SELECT_REMOVE` 删除，class `kxed-tree-select-tag` 与 `kxed-tree-select-remove` 不再输出；已选项取 `ElementKind::TAG` 与新增的 `ElementKind::TAG_CLOSE` | 主题槽位与自定义样式改选 `.kxed-picker-chips > .kxed-tag` 与 `.kxed-tag-close` |
-| Cascader 已选项容器的 class 由 `kxed-cascader-chips` 改为 `kxed-picker-chips`，带 `id="<字段名>-chips"` | 覆盖这个容器的样式改选 `.kxed-picker-chips` |
+| `ElementKind::TREE_SELECT_TAG` 与 `ElementKind::TREE_SELECT_REMOVE` 删除，class `kxed-tree-select-tag` 与 `kxed-tree-select-remove` 不再输出；已选项取 `ElementKind::TAG` 与新增的 `ElementKind::TAG_CLOSE` | 主题槽位与自定义样式改选 `.kxed-tag-list > .kxed-tag` 与 `.kxed-tag-close` |
+| Cascader 已选项容器的 class 由 `kxed-cascader-chips` 改为 `kxed-picker-chips`，带 `id="<字段名>-chips"` | 覆盖这个容器的样式改选 `.kxed-tag-list` |
 | TagsInput 药丸里的删除按钮带 `kxed-tag-close`，`.kxed-tags-input .kxed-tag` 不再单独定义高度、内边距与底色 | 选 `.kxed-tags-input .kxed-tag button` 的样式改选 `.kxed-tag-close` |
 | 关闭与移除键的子节点由文字「×」改为 `<span class="kxed-close-icon" aria-hidden="true">`，按钮上为字形写的 `font-size` 不再起作用 | 调叉号大小改写 `--kxed-close-icon-size`，按文本 `×` 断言的用例改断言 `.kxed-close-icon` |
 | 字段里的 `.kxed-tag` 不再固定 md 档，随所在字段外壳的 `data-kxed-size` 取 18、22、26px 高与 12、12、14px 字号 | 依赖字段里药丸固定 md 的截图基线按档位更新 |
@@ -12462,7 +12462,7 @@ rg -n 'kxed-tree-select-(tag|remove)|TREE_SELECT_(TAG|REMOVE)|kxed-cascader-chip
 改后：
 
 ```css
-.kxed-picker-chips > .kxed-tag {
+.kxed-tag-list > .kxed-tag {
   background: var(--brand-soft);
 }
 ```
@@ -12605,4 +12605,77 @@ let Some(lock) = ctx.cache()?.try_lock("orders:reconcile", ttl).await? else {
 let reconciled = reconcile(ctx).await;
 lock.release().await?;
 reconciled?;
+```
+
+## sdui-tag-list
+
+引入提交：Unreleased
+
+Cascader 与 TreeSelect 已选项的容器叫 `kxed-picker-chips`，触发器上的 runtime 属性叫 `data-livecell-chip-remove`，与另一个字段组件 Chip、ChipGroup（`.kxed-chip-*`）同名，`picker` 也不是组件名。容器里装的是 `.kxed-tag` 与 `.kxed-tag-close`，现在容器与属性都归到 Tag 一族，属性登记在 [LIVECELL 委托属性](LIVECELL.md#alpine-csp-子集)。
+
+| 改动 | 迁移 |
+|---|---|
+| 已选项容器的 class 由 `kxed-picker-chips` 改为 `kxed-tag-list`，id 由 `<字段名>-chips` 改为 `<字段名>-tags` | 样式与用例里的 `.kxed-picker-chips`、`#<字段名>-chips` 改选 `.kxed-tag-list`、`#<字段名>-tags` |
+| 触发器上的 `data-livecell-chip-remove` 改为 `data-livecell-tag-remove`，browser runtime 的插件名由 `kxed:chips` 改为 `kxed:tag-remove` | 自定义多选字段复用 Backspace 移除时改写新属性名 |
+| 已选项的 morph key 由 `cascader-chip:` 与 `tree-select-chip:` 改为 `cascader-tag:` 与 `tree-select-tag:` | 按 `data-livecell-key` 断言的用例同步改名 |
+
+```bash
+rg -n 'kxed-picker-chips|livecell-chip-remove|-chips\b|(cascader|tree-select)-chip:' -g '*.css' -g '*.rs' -g '*.mjs' -g '*.ts'
+```
+
+改前：
+
+```css
+.kxed-picker-chips > .kxed-tag {
+  background: var(--brand-soft);
+}
+```
+
+改后：
+
+```css
+.kxed-tag-list > .kxed-tag {
+  background: var(--brand-soft);
+}
+```
+
+## sdui-locked-collections
+
+引入提交：Unreleased
+
+`Repeater`、`KeyValue`、`Builder`、`FileUpload` 写了 `disabled_if` 或 `readonly()` 之后仍渲染新增、删除与排序按钮，条目里的子字段也能输入，而提交面排除了整个容器，保存时改动被静默丢弃；`TagsInput` 禁用后仍有移除键。现在这五个字段禁用或只读时不出集合按钮，Repeater 与 Builder 条目里的子字段按 disabled 渲染，规则见 [SDUI 校验与提交面](SDUI.md#校验与提交面)；runtime 另按渲染登记丢弃落在这些字段下的写入，见 [LIVECELL 7.1](LIVECELL.md#71-field-store-与集合引用)。
+
+| 改动 | 迁移 |
+|---|---|
+| `kxed_livecell::store::rendered::RenderedCollection` 新增 `Locked` 变体，`store::rendered::lock(path)` 登记在 `{path}:locked` | 穷举匹配 `RenderedCollection` 的代码补一个 `Locked` 分支；自定义集合组件禁用时调用 `lock(path)` |
+| 禁用或只读的 Repeater、Builder 条目里的子字段带 `disabled`，不再带 `data-livecell-bind` | 想让子字段单独可编辑的表单改为不禁用外层，按条目或子字段写 `disabled_if` |
+| 只读的 `FileUpload` 的文件选择框带 `disabled`，删除与重排键不渲染 | 按删除或重排键断言只读上传字段的用例改为断言没有这些键 |
+
+```bash
+rg -n 'RenderedCollection::|\.(disabled|readonly)(_if)?\(' -g '*.rs'
+```
+
+改前：
+
+```rust
+match collection {
+    RenderedCollection::View => "view",
+    RenderedCollection::Declared(_) => "declared",
+    RenderedCollection::Cursor { .. } => "cursor",
+    RenderedCollection::Copies(_) => "copies",
+    RenderedCollection::Options(_) => "options",
+}
+```
+
+改后：
+
+```rust
+match collection {
+    RenderedCollection::View => "view",
+    RenderedCollection::Declared(_) => "declared",
+    RenderedCollection::Cursor { .. } => "cursor",
+    RenderedCollection::Copies(_) => "copies",
+    RenderedCollection::Options(_) => "options",
+    RenderedCollection::Locked => "locked",
+}
 ```

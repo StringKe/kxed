@@ -171,7 +171,7 @@ impl Mentions {
     pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
         let (prepared, text) = self.field.bind(&self.value, ctx);
         let ctx = prepared.ctx();
-        let interactive = !self.field.disabled.get(&ctx) && !self.field.readonly.get(&ctx);
+        let interactive = self.field.is_interactive(&ctx);
         let list_id = listbox::list_id(&prepared.name);
         let query = MentionQuery::read(&ctx, &prepared.name)
             .filter(|query| interactive && self.prefixes.contains(&query.prefix));

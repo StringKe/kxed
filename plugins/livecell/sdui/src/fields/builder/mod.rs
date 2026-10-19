@@ -173,11 +173,13 @@ impl Builder {
     }
 
     pub(super) fn block_plan(&self, ctx: &ClosureCtx<'_>, count: usize) -> BlockPlan {
-        let cloneable = self.cloneable.get(ctx);
+        let interactive = self.field.is_interactive(ctx);
+        let cloneable = interactive && self.cloneable.get(ctx);
         BlockPlan {
             count,
+            interactive,
             cloneable,
-            addable: self.max_items.is_none_or(|maximum| count < maximum),
+            addable: interactive && self.max_items.is_none_or(|maximum| count < maximum),
             collapsible: self.collapsible.get(ctx),
             collapsed: self.collapsed.get(ctx),
             previews: !collecting(ctx) && self.previews.get(ctx),
@@ -204,6 +206,8 @@ impl Builder {
 /// 一次渲染里每块能出现哪些按钮，以及块体是表单还是预览。
 pub(super) struct BlockPlan {
     pub count: usize,
+    /// 字段禁用或只读时为假：不出排序、复制、删除与 block picker，块里的子字段按禁用渲染。
+    pub interactive: bool,
     pub cloneable: bool,
     pub addable: bool,
     pub collapsible: bool,

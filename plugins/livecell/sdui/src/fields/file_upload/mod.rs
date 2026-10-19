@@ -17,7 +17,7 @@ use list::{FileLabels, FileList};
 use crate::schema::{
     field::{Field, FieldChrome},
     field_api::field_builders,
-    nested::register_rendered,
+    nested::{register_locked, register_rendered},
     validation::{is_empty_value, Rule},
     Closure, ClosureCtx, ElementKind, IntoClosure, PreparedField,
 };
@@ -99,18 +99,19 @@ impl View {
         }
     }
 
-    fn list(&self, ctx: &ClosureCtx<'_>, name: &str, listed: bool) -> FileList {
+    /// `interactive` 为假（字段禁用或只读）时不出重排与删除键，打开与下载照常。
+    fn list(&self, ctx: &ClosureCtx<'_>, name: &str, listed: bool, interactive: bool) -> FileList {
         FileList {
             name: name.to_string(),
             target: ctx.item_path(name),
             listed,
             layout: self.layout,
             avatar: self.avatar,
-            reorderable: self.reorderable.get(ctx),
+            reorderable: interactive && self.reorderable.get(ctx),
             openable: self.openable.get(ctx),
             downloadable: self.downloadable.get(ctx),
             previewable: self.previewable.get(ctx),
-            deletable: self.deletable.get(ctx),
+            deletable: interactive && self.deletable.get(ctx),
             file_url: self.file_url.clone(),
             preview_url: self.preview_url.clone(),
             labels: FileLabels {
@@ -178,11 +179,18 @@ impl FileUpload {
         let entries = descriptor::entries(current, multiple, &policy);
         // 列表按合并视图渲染：登记后 `$field.append`、`remove`、`reorder` 才能从组件 state 里的已有文件起算。
         let array = matches!(current, Some(serde_json::Value::Array(_)));
-        if array && self.field.visible.get(&ctx) {
+        let visible = self.field.visible.get(&ctx);
+        if array && visible {
             register_rendered(parent_ctx, &prepared.name, RenderedCollection::View);
         }
+        let interactive = self.field.is_interactive(&ctx);
+        if !interactive && visible {
+            register_locked(parent_ctx, &prepared.name);
+        }
         let target = prepared.wire_target(&prepared.name);
-        let list = self.view.list(&ctx, &prepared.name, multiple && array);
+        let list = self
+            .view
+            .list(&ctx, &prepared.name, multiple && array, interactive);
         let control = HtmlDiv::new()
             .class(ElementKind::FILE_UPLOAD.default_classes())
             .child(self.input(&prepared, &ctx, &policy, multiple, &target))
@@ -211,6 +219,8 @@ impl FileUpload {
                     // file input 的 value 是文件名，没有恢复价值；descriptor 已进 store。
                     .without("data-livecell-restore")
                     .without("data-livecell-bind")
+                    // file input 不认 readonly，只读时同样禁用，否则仍能选文件上传。
+                    .boolean("disabled", !self.field.is_interactive(ctx))
                     .data("livecell-upload", target),
             )
             .id(&prepared.name)

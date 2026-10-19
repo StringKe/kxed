@@ -45,19 +45,20 @@
   margin-inline-start: auto;
 }
 
+/* 行内按钮随字段外壳的档位取高度与字号，比同档输入框矮一个 space-2，字重与 .kxed-button 一致。 */
 .kxed-repeater-actions button,
 .kxed-repeater-toggle,
 .kxed-key-value-reorder,
 .kxed-key-value-delete {
-  min-height: var(--kxed-icon-button-md);
+  min-height: calc(var(--kxed-input-height) - var(--kxed-space-2));
   border: 0;
   border-radius: var(--kxed-radius);
   padding: 0 var(--kxed-space-2);
   background: transparent;
   color: var(--kxed-text);
   font: inherit;
-  font-size: var(--kxed-font-size-sm);
-  font-weight: var(--kxed-font-weight-medium);
+  font-size: var(--kxed-input-font-size);
+  font-weight: var(--kxed-font-weight-semibold);
   cursor: pointer;
   transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out);
 }
@@ -183,12 +184,15 @@
   color: var(--kxed-placeholder);
 }
 
-.kxed-key-value-row input:focus {
-  border-color: var(--kxed-primary);
-}
-
 .kxed-key-value-row input:read-only {
   background: var(--kxed-subtle);
+}
+
+.kxed-key-value-row input:disabled {
+  border-color: var(--kxed-disabled-border);
+  background: var(--kxed-disabled);
+  color: var(--kxed-disabled-color);
+  cursor: not-allowed;
 }
 
 .kxed-field-invalid .kxed-key-value-row input {

@@ -145,6 +145,29 @@ test('a focused modal panel draws no focus ring of its own', async () => {
   })
 })
 
+// 鼠标点开的原生 select 不匹配 :focus-visible，同一行的搜索框、筛选下拉与每页条数下拉都要按 :focus 换主色边框。
+test('mouse focus turns the toolbar search, the filter select and the page size select primary', async () => {
+  await within(await open(browser, '/users', LIGHT), async (page) => {
+    const primary = await page.evaluate(() => {
+      const probe = document.createElement('span')
+      probe.style.color = 'var(--kxed-primary)'
+      document.body.append(probe)
+      const color = getComputedStyle(probe).color
+      probe.remove()
+      return color
+    })
+    const controls = ['.kxed-table-toolbar .kxed-table-search', '.kxed-table-toolbar-options select.kxed-select', 'select.kxed-pagination-select']
+    for (const selector of controls) {
+      const control = page.locator(selector).first()
+      await control.click()
+      await page.keyboard.press('Escape')
+      await control.evaluate((element) => Promise.allSettled(element.getAnimations().map((animation) => animation.finished)))
+      const border = await control.evaluate((element) => (document.activeElement === element ? getComputedStyle(element).borderTopColor : null))
+      assert.equal(border, primary, `${selector} is focused with a primary border`)
+    }
+  })
+})
+
 test('a plain link outside Fly shows the default focus ring', async () => {
   await within(await open(browser, '/', LIGHT), async (page) => {
     const ring = await tabTo(page, 'a[href="/b"]')

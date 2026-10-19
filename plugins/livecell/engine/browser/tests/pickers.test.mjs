@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
 import { test, vi } from 'vite-plus/test'
 import { cascaderPlugin, cascaderRequest } from '../extensions/cascader.ts'
-import { chipsPlugin, lastRemovable } from '../extensions/chips.ts'
 import { comboboxPlugin, stepIndex } from '../extensions/combobox.ts'
 import { insertMention, mentionToken } from '../extensions/mentions.ts'
+import { lastRemovable, tagRemovePlugin } from '../extensions/tag-remove.ts'
 import { transferNext } from '../extensions/transfer.ts'
 
 test('combobox steps wrap around and start from the edge that matches the key', () => {
@@ -146,17 +146,17 @@ test('combobox Enter picks only while x-show keeps the popup displayed', () => {
   vi.unstubAllGlobals()
 })
 
-test('Backspace on a picker trigger clicks the last enabled chip remove key and nothing else', () => {
+test('Backspace on a picker trigger clicks the last enabled tag remove key and nothing else', () => {
   const clicks = []
   const key = (name, disabled = false) => ({ hasAttribute: (attribute) => attribute === 'disabled' && disabled, click: () => clicks.push(name) })
-  const chips = { querySelectorAll: (selector) => (selector === '.kxed-tag-close' ? [key('asia'), key('europe'), key('locked', true)] : []) }
-  vi.stubGlobal('document', { getElementById: (id) => (id === 'region-chips' ? chips : null), addEventListener: () => {}, removeEventListener: () => {} })
+  const tags = { querySelectorAll: (selector) => (selector === '.kxed-tag-close' ? [key('asia'), key('europe'), key('locked', true)] : []) }
+  vi.stubGlobal('document', { getElementById: (id) => (id === 'region-tags' ? tags : null), addEventListener: () => {}, removeEventListener: () => {} })
   const trigger = { id: 'region' }
   let keydown
-  chipsPlugin.setup({ directive: (_name, _events, callback) => ((keydown = callback), () => {}), hook: () => () => {} })
+  tagRemovePlugin.setup({ directive: (_name, _events, callback) => ((keydown = callback), () => {}), hook: () => () => {} })
   const press = (event) => {
     let prevented = false
-    keydown(trigger, { key: 'Backspace', target: trigger, defaultPrevented: false, preventDefault: () => (prevented = true), ...event }, 'region-chips')
+    keydown(trigger, { key: 'Backspace', target: trigger, defaultPrevented: false, preventDefault: () => (prevented = true), ...event }, 'region-tags')
     return prevented
   }
 

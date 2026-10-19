@@ -5,7 +5,9 @@
 mod tests;
 mod value;
 
-use crate::fields::autocomplete::listbox::{picker_style, remove_key, slide_motion, CHIPS, ROOT};
+use crate::fields::autocomplete::listbox::{
+    picker_style, remove_key, slide_motion, tag_list_id, ROOT, TAG_LIST,
+};
 use crate::schema::{
     field::{Field, FieldChrome},
     field_api::field_builders,
@@ -114,7 +116,7 @@ impl TreeSelect {
         let values = shown_values(&index, &view, binding.mode);
         let prepared = prepared.with_state(values.join(","));
         let ctx = prepared.ctx();
-        let editable = !self.field.disabled.get(&ctx) && !self.field.readonly.get(&ctx);
+        let editable = self.field.is_interactive(&ctx);
         let panel_id = format!("{}-tree", prepared.name);
         let mut hidden = prepared.control_attributes();
         if binding.mode != ValueMode::Single {
@@ -142,7 +144,7 @@ impl TreeSelect {
                     .value(values.join(",")),
             );
         if binding.mode != ValueMode::Single {
-            root = root.child(self.chips(&shown, &ctx));
+            root = root.child(self.tag_list(&shown, &ctx));
         }
         root = root.child(self.trigger(&shown, &ctx));
         if editable {
@@ -174,7 +176,7 @@ impl TreeSelect {
                 .aria("invalid", "true")
                 .aria("describedby", format!("{name}-error"));
         }
-        if self.field.disabled.get(ctx) {
+        if self.field.is_disabled(ctx) {
             trigger = trigger.aria("disabled", "true").tabindex(-1);
         } else if self.field.readonly.get(ctx) {
             trigger = trigger.aria("readonly", "true").tabindex(0);
@@ -188,7 +190,7 @@ impl TreeSelect {
                 .attr("x-on:keydown.arrow-down.prevent", "open = true");
         }
         if mode != ValueMode::Single && editable {
-            trigger = trigger.data("livecell-chip-remove", chips_id(name));
+            trigger = trigger.data("livecell-tag-remove", tag_list_id(name));
         }
         if let Some(value) = values.first().filter(|_| mode == ValueMode::Single) {
             return trigger
@@ -210,24 +212,24 @@ impl TreeSelect {
     }
 
     /// 多选的已选项与 Cascader、TagsInput 同取 `.kxed-tag` 药丸和可聚焦的移除键，排在触发器之外。
-    fn chips(&self, shown: &Shown<'_>, ctx: &ClosureCtx<'_>) -> Html {
+    fn tag_list(&self, shown: &Shown<'_>, ctx: &ClosureCtx<'_>) -> Html {
         let operation = match shown.mode {
             ValueMode::Checked(_) => "check",
             _ => "select",
         };
         let items = shown.values.iter().map(|value| {
             let label = shown.index.label(value).unwrap_or(value);
-            let mut chip = HtmlSpan::new()
+            let mut tag = HtmlSpan::new()
                 .class(ElementKind::TAG.default_classes())
                 .data(
                     "livecell-key",
-                    format!("tree-select-chip:{}:{value}", shown.name),
+                    format!("tree-select-tag:{}:{value}", shown.name),
                 )
                 .child(Html::text(label));
             if shown.editable && shown.index.contains(value) && !shown.index.is_disabled(value) {
                 let params =
                     serde_json::to_string(&[value.as_str()]).expect("tree select value serializes");
-                chip = chip.child(
+                tag = tag.child(
                     remove_key(
                         ctx.sdui_with("sdui-remove-item", &[("item", label.to_string().into())]),
                     )
@@ -235,11 +237,11 @@ impl TreeSelect {
                     .data("livecell-params", params),
                 );
             }
-            chip.to_html()
+            tag.to_html()
         });
         HtmlDiv::new()
-            .id(chips_id(shown.name))
-            .class(CHIPS.default_classes())
+            .id(tag_list_id(shown.name))
+            .class(TAG_LIST.default_classes())
             .children(items)
             .to_html()
     }
@@ -275,10 +277,6 @@ impl TreeSelect {
             .child(tree.child(render_tree(&markup)))
             .to_html()
     }
-}
-
-fn chips_id(name: &str) -> String {
-    format!("{name}-chips")
 }
 
 /// 触发器一次渲染需要的已求值状态。

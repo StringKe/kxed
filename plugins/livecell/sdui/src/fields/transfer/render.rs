@@ -56,7 +56,7 @@ pub(super) fn render(transfer: &Transfer, prepared: &PreparedField<'_>, values: 
     let ctx = prepared.ctx();
     let name = prepared.name.as_str();
     let target = ctx.item_path(name);
-    let interactive = !transfer.field.disabled.get(&ctx) && !transfer.field.readonly.get(&ctx);
+    let interactive = transfer.field.is_interactive(&ctx);
     let one_way = transfer.one_way.get(&ctx);
     let search = crate::fields::autocomplete::listbox::store_text(&ctx, &format!("{name}:search"));
     let (source_items, has_more) = source_page(transfer, &ctx, values, &search);

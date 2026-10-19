@@ -1,7 +1,7 @@
 //! Tooltip：悬停或键盘聚焦时显示的一段说明，对标 `title` 属性但键盘可达、可被读屏关联。
 //! `aria-describedby` 在服务端写进目标的根元素，morph 不会把它冲掉，也不依赖 Alpine 初始化。
 
-use super::{hover_data, overlay_style, state_key, OverlayPlacement, TOOLTIP_TRANSITION};
+use super::{hover_data, overlay_style, state_key, OverlayPlacement, ANCHORED_TRANSITION};
 use crate::schema::{Closure, ClosureCtx, IntoClosure, SchemaComponent, SchemaNode};
 use crate::{escape_attribute, Html, HtmlDiv, HtmlSpan, ToHtml};
 use std::time::Duration;
@@ -126,7 +126,7 @@ impl SchemaComponent for Tooltip {
             .role("tooltip")
             .attr("x-show", "open")
             .attr("x-cloak", "");
-        for (name, value) in TOOLTIP_TRANSITION {
+        for (name, value) in ANCHORED_TRANSITION {
             panel = panel.attr(name, value);
         }
         let mut anchor = HtmlDiv::new().class("kxed-overlay-anchor kxed-tooltip");

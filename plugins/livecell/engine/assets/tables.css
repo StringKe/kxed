@@ -74,16 +74,12 @@
   font: inherit;
   font-size: var(--kxed-input-font-size);
   line-height: var(--kxed-input-line-height);
+  outline: none;
   transition: border-color var(--kxed-duration-fast) var(--kxed-ease-out);
 }
 
 .kxed-table-search::placeholder {
   color: var(--kxed-placeholder);
-}
-
-.kxed-table-search:focus-visible {
-  outline: none;
-  border-color: var(--kxed-primary);
 }
 
 /* 桌面保留单元格弹层的溢出空间，窄屏由外层提供局部滚动。数字统一等宽，纵向可比。

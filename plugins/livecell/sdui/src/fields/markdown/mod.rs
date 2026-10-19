@@ -91,7 +91,7 @@ impl MarkdownEditor {
     pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
         let (prepared, value) = self.field.bind(&self.value, ctx);
         let ctx = prepared.ctx();
-        let locked = prepared.field().disabled.get(&ctx) || prepared.field().readonly.get(&ctx);
+        let locked = !prepared.field().is_interactive(&ctx);
         let mut container = HtmlDiv::new().class(ElementKind::MARKDOWN_WRAP.default_classes());
         if !self.buttons.is_empty() {
             container =

@@ -290,14 +290,16 @@ impl Repeater {
 
     pub(super) fn plan(&self, ctx: &ClosureCtx<'_>, count: usize) -> ItemPlan {
         let simple = self.layout() == RepeaterLayout::Simple;
+        let interactive = self.field.is_interactive(ctx);
         // 一维数组的 clone 会把标量当 block kind 推进 store，因此只在对象数组下开放。
-        let cloneable = !simple && self.cloneable.get(ctx);
+        let cloneable = interactive && !simple && self.cloneable.get(ctx);
         ItemPlan {
             count,
-            reorderable: self.reorderable.get(ctx),
-            deletable: count > self.min_items.unwrap_or(0),
+            interactive,
+            reorderable: interactive && self.reorderable.get(ctx),
+            deletable: interactive && count > self.min_items.unwrap_or(0),
             cloneable,
-            addable: self.max_items.is_none_or(|maximum| count < maximum),
+            addable: interactive && self.max_items.is_none_or(|maximum| count < maximum),
             collapsible: self.collapsible.get(ctx),
             collapsed: self.collapsed.get(ctx),
             clone_payload: cloneable
@@ -312,6 +314,8 @@ impl Repeater {
 /// 三种排布形态因此共用同一份判定。
 pub(super) struct ItemPlan {
     pub count: usize,
+    /// 字段禁用或只读时为假：不出任何集合按钮，条目里的子字段按禁用渲染。
+    pub interactive: bool,
     pub reorderable: bool,
     pub deletable: bool,
     pub cloneable: bool,

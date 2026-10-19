@@ -1,6 +1,7 @@
 mod address;
 mod collections;
 mod contract;
+mod locked;
 
 use super::*;
 use crate::ComponentEvent;

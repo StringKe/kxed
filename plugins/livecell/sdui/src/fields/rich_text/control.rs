@@ -67,7 +67,7 @@ pub(super) fn editor(prepared: &PreparedField<'_>, ctx: &ClosureCtx<'_>, ids: &I
     // `<trix-editor>` 不是 labelable 元素，`<label for>` 指过来也不会成为它的名称。
     let mut attributes = prepared.labelled(control);
     // Trix 只在元素还没有 contenteditable 属性时才自己设置它，显式写 false 才锁得住。
-    if field.readonly.get(ctx) || field.disabled.get(ctx) {
+    if !field.is_interactive(ctx) {
         attributes = attributes.attr("contenteditable", "false");
     }
     HtmlElement::new("trix-editor")

@@ -274,11 +274,15 @@ fn header(previous: HtmlButton, title: Html, next: HtmlButton) -> HtmlDiv {
         .child(next)
 }
 
-/// 可点的面板标题：可见文字是当前月份或年份，切换用途由 SDUI Tooltip 在悬停与聚焦时给出。
-fn switch_title(ctx: &ClosureCtx<'_>, purpose: String, title: HtmlButton) -> Html {
-    Tooltip::html(purpose, title.to_html())
-        .class(CALENDAR_TITLE_TOOLTIP.default_classes())
-        .render_schema(ctx)
+impl Calendar {
+    /// 可点的面板标题：可见文字是当前月份或年份，切换用途由 SDUI Tooltip 在悬停与聚焦时给出。
+    /// 同页几个月历的说明文字相同，按字段取 key，说明 id 才不重复。
+    fn switch_title(&self, ctx: &ClosureCtx<'_>, purpose: String, title: HtmlButton) -> Html {
+        Tooltip::html(purpose, title.to_html())
+            .key(format!("calendar-title-{}", self.target))
+            .class(CALENDAR_TITLE_TOOLTIP.default_classes())
+            .render_schema(ctx)
+    }
 }
 
 /// 不可点的面板标题，年面板的十年区间用它。

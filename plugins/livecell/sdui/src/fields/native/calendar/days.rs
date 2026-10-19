@@ -1,6 +1,6 @@
 //! 日面板：按周排版的一个月。日期字段选日是 `$field.select`，日期时间字段是只换日期的 `$field.date`。
 
-use super::{header, switch_title, CalendarOptions};
+use super::{header, CalendarOptions};
 use super::{Calendar, CivilDate, CivilMonth, PanelView};
 use crate::schema::{ClosureCtx, ElementKind};
 use crate::{
@@ -29,7 +29,7 @@ impl Calendar {
             .aria("live", "polite");
         header(
             self.nav(month, -1, &options.previous_label.get(ctx)),
-            switch_title(ctx, options.month_view_label.get(ctx), title),
+            self.switch_title(ctx, options.month_view_label.get(ctx), title),
             self.nav(month, 1, &options.next_label.get(ctx)),
         )
     }

@@ -181,7 +181,6 @@ fn reveal_button(ctx: &crate::ClosureCtx<'_>) -> Html {
     HtmlButton::new()
         .r#type("button")
         .class(ElementKind::PASSWORD_REVEAL.default_classes())
-        .data(crate::Size::DATA, "sm")
         .attr("x-on:click", "reveal=!reveal")
         .attr(":aria-pressed", "reveal")
         .child(Html::text(&ctx.sdui("sdui-password-show")))

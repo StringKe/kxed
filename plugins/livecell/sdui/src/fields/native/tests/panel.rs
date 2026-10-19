@@ -135,6 +135,16 @@ fn a_day_calendar_climbs_to_months_and_years_and_drills_back() {
 }
 
 #[test]
+fn calendars_on_one_page_describe_their_titles_with_distinct_ids() {
+    let id = |name: &str| {
+        let html = render(json!({}), DatePicker::make(name).calendar());
+        let start = html.find("aria-describedby=\"").expect("title tooltip") + 18;
+        html[start..start + html[start..].find('"').unwrap()].to_string()
+    };
+    assert_ne!(id("due_sm"), id("due_md"));
+}
+
+#[test]
 fn month_and_year_bounds_disable_whole_periods() {
     let months = render(
         json!({"period": "2026-05"}),

@@ -25,6 +25,8 @@ pub struct ClosureCtx<'a> {
     paths: Option<&'a PathSink>,
     locale: Option<&'a Locale>,
     catalog: Option<&'a Catalog>,
+    /// 所在的组合字段禁用或只读：条目里的子字段跟着按禁用渲染。
+    locked: bool,
 }
 
 impl<'a> ClosureCtx<'a> {
@@ -43,24 +45,15 @@ impl<'a> ClosureCtx<'a> {
             paths: None,
             locale: None,
             catalog: None,
+            locked: false,
         }
     }
 
     pub const fn new(name: &'a str, state: Option<&'a str>) -> Self {
         Self {
             name,
-            scope: "",
             state,
-            validation_errors: None,
-            schema_state: None,
-            page_state: None,
-            viewer: None,
-            operation: RenderOperation::Direct,
-            restore: false,
-            collector: None,
-            paths: None,
-            locale: None,
-            catalog: None,
+            ..Self::empty()
         }
     }
 
@@ -71,18 +64,9 @@ impl<'a> ClosureCtx<'a> {
     ) -> Self {
         Self {
             name,
-            scope: "",
             state,
             validation_errors: Some(validation_errors),
-            schema_state: None,
-            page_state: None,
-            viewer: None,
-            operation: RenderOperation::Direct,
-            restore: false,
-            collector: None,
-            paths: None,
-            locale: None,
-            catalog: None,
+            ..Self::empty()
         }
     }
 
@@ -94,19 +78,13 @@ impl<'a> ClosureCtx<'a> {
         restore: bool,
     ) -> Self {
         Self {
-            name: "",
-            scope: "",
-            state: None,
             validation_errors: Some(validation_errors),
             schema_state: Some(schema_state),
             page_state: Some(schema_state),
             viewer: Some(viewer),
             operation,
             restore,
-            collector: None,
-            paths: None,
-            locale: None,
-            catalog: None,
+            ..Self::empty()
         }
     }
 
@@ -115,41 +93,29 @@ impl<'a> ClosureCtx<'a> {
         name: &'b str,
         state: Option<&'b str>,
     ) -> ClosureCtx<'b> {
-        ClosureCtx {
-            name,
-            scope: self.scope,
-            state,
-            validation_errors: self.validation_errors,
-            schema_state: self.schema_state,
-            page_state: self.page_state,
-            viewer: self.viewer,
-            operation: self.operation,
-            restore: self.restore,
-            collector: self.collector,
-            paths: self.paths,
-            locale: self.locale,
-            catalog: self.catalog,
-        }
+        let mut ctx: ClosureCtx<'b> = *self;
+        ctx.name = name;
+        ctx.state = state;
+        ctx
     }
 
     /// 以整条记录为求值根派生上下文：表格按行渲染时，列闭包的路径要相对记录本身，而不是 schema state。
     /// scope 是 schema state 的路径前缀，换根后不再指向记录内部，保留它只会命中记录里的同名子对象。
     pub const fn for_record<'b>(&'b self, record: &'b Value) -> ClosureCtx<'b> {
-        ClosureCtx {
-            name: self.name,
-            scope: "",
-            state: self.state,
-            validation_errors: self.validation_errors,
-            schema_state: Some(record),
-            page_state: self.page_state,
-            viewer: self.viewer,
-            operation: self.operation,
-            restore: self.restore,
-            collector: self.collector,
-            paths: self.paths,
-            locale: self.locale,
-            catalog: self.catalog,
-        }
+        let mut ctx: ClosureCtx<'b> = *self;
+        ctx.scope = "";
+        ctx.schema_state = Some(record);
+        ctx
+    }
+
+    /// 组合字段禁用或只读时派生给条目的上下文，已锁定的外层不会被内层解开。
+    pub(crate) const fn locked_if(mut self, locked: bool) -> Self {
+        self.locked = self.locked || locked;
+        self
+    }
+
+    pub(crate) const fn is_locked(&self) -> bool {
+        self.locked
     }
 
     /// 带上 render 的语言与目录：本上下文求值的文案按该 page 的 locale 解析。
@@ -248,21 +214,11 @@ impl<'a> ClosureCtx<'a> {
     }
 
     pub(crate) const fn for_scope<'b>(&'b self, scope: &'b str) -> ClosureCtx<'b> {
-        ClosureCtx {
-            name: scope,
-            scope,
-            state: None,
-            validation_errors: self.validation_errors,
-            schema_state: self.schema_state,
-            page_state: self.page_state,
-            viewer: self.viewer,
-            operation: self.operation,
-            restore: self.restore,
-            collector: self.collector,
-            paths: self.paths,
-            locale: self.locale,
-            catalog: self.catalog,
-        }
+        let mut ctx: ClosureCtx<'b> = *self;
+        ctx.name = scope;
+        ctx.scope = scope;
+        ctx.state = None;
+        ctx
     }
 
     /// 行与批量动作仍从页面 store 读取 modal，不能把字段值误当成记录投影。

@@ -109,7 +109,7 @@ fn tooltip_describes_the_target_root_element_on_the_server() {
     assert!(html.contains("data-livecell-click=\"delete\""));
     assert!(html.contains("x-data=\"kxedHover()\""), "{html}");
     assert!(html.contains("x-transition:enter=\"kxed-motion-zoom-enter\""));
-    assert!(html.contains("x-transition:leave=\"kxed-motion-fade-leave\""));
+    assert!(html.contains("x-transition:leave=\"kxed-motion-zoom-leave\""));
     let slow = Tooltip::make("Slow", Button::make("Slow"))
         .open_delay(Duration::from_millis(400))
         .close_delay(Duration::from_millis(50))

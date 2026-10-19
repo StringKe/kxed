@@ -20,10 +20,6 @@
   padding-block: calc((var(--kxed-input-height) - 2px - 1lh) / 2);
 }
 
-.kxed-picker-root > .kxed-input:focus {
-  border-color: var(--kxed-primary);
-}
-
 .kxed-picker-root > .kxed-input:disabled {
   border-color: var(--kxed-disabled-border);
   background: var(--kxed-disabled);
@@ -135,13 +131,13 @@
   color: var(--kxed-muted);
 }
 
-.kxed-picker-chips {
+.kxed-tag-list {
   display: flex;
   flex-wrap: wrap;
   gap: var(--kxed-space-1);
 }
 
-.kxed-picker-chips:empty {
+.kxed-tag-list:empty {
   display: none;
 }
 

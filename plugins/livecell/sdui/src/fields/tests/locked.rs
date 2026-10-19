@@ -1,0 +1,163 @@
+//! 组合字段的 disabled 与 readonly 整体传递：不出增删、排序、复制、上传后移除这些集合按钮，
+//! 条目里的子字段按禁用渲染，与 Transfer、Cascader 的已有写法一致。
+
+use crate::schema::ClosureCtx;
+use crate::{
+    Builder, BuilderType, FileUpload, KeyValue, RenderOperation, Repeater, RepeaterColumn, Schema,
+    SchemaComponent, TagsInput, TextInput, Viewer,
+};
+use serde_json::{json, Value};
+use std::collections::BTreeMap;
+
+fn render(state: Value, component: impl SchemaComponent) -> String {
+    let errors = BTreeMap::new();
+    let viewer = Viewer::anonymous();
+    let ctx = ClosureCtx::for_render(&errors, &state, &viewer, RenderOperation::Direct, false);
+    component.render_schema(&ctx).into_string()
+}
+
+/// 含 `needle` 的那个开始标签。
+fn tag_with<'a>(html: &'a str, needle: &str) -> &'a str {
+    let at = html
+        .find(needle)
+        .unwrap_or_else(|| panic!("{needle} in {html}"));
+    let start = html[..at].rfind('<').expect("tag start");
+    let end = at + html[at..].find('>').expect("tag end");
+    &html[start..end]
+}
+
+fn lines() -> Repeater {
+    Repeater::make("lines")
+        .schema(
+            Schema::new()
+                .component(TextInput::make("qty"))
+                .component(TagsInput::make("labels")),
+        )
+        .cloneable()
+}
+
+fn stored_lines() -> Value {
+    json!({"lines": [{"id": "a", "qty": "1", "labels": ["x"]}, {"id": "b", "qty": "2"}]})
+}
+
+const ITEM_BUTTONS: [&str; 4] = [
+    "data-livecell-click=\"$field.add\"",
+    "data-livecell-click=\"$field.remove\"",
+    "data-livecell-click=\"$field.reorder\"",
+    "data-livecell-click=\"$field.duplicate\"",
+];
+const TAG_REMOVE: &str = "class=\"kxed-tag-close\"";
+
+fn assert_no_collection_buttons(html: &str) {
+    for button in ITEM_BUTTONS.iter().chain([&TAG_REMOVE]) {
+        assert!(!html.contains(button), "{button} in {html}");
+    }
+}
+
+#[test]
+fn a_disabled_or_readonly_repeater_renders_no_item_buttons_and_disables_its_children() {
+    let editable = render(stored_lines(), lines());
+    for button in ITEM_BUTTONS.iter().chain([&TAG_REMOVE]) {
+        assert!(editable.contains(button), "{button} in {editable}");
+    }
+    for locked in [lines().disabled(), lines().readonly()] {
+        let html = render(stored_lines(), locked);
+        assert_no_collection_buttons(&html);
+        let qty = tag_with(&html, "name=\"lines.0.qty\"");
+        assert!(qty.contains(" disabled"), "子字段随外层禁用：{qty}");
+        assert!(!qty.contains("data-livecell-bind"), "{qty}");
+    }
+    let table = Repeater::make("lines")
+        .table([RepeaterColumn::new("Qty").component(TextInput::make("qty"))])
+        .disabled();
+    let html = render(stored_lines(), table);
+    assert_no_collection_buttons(&html);
+    assert!(
+        tag_with(&html, "name=\"lines.1.qty\"").contains(" disabled"),
+        "{html}"
+    );
+}
+
+#[test]
+fn a_readonly_key_value_keeps_its_rows_readable_without_add_delete_or_reorder() {
+    let state = json!({"meta": [{"key": "env", "value": "prod"}, {"key": "tier", "value": "a"}]});
+    let buttons = [
+        "class=\"kxed-key-value-add\"",
+        "class=\"kxed-key-value-delete\"",
+        "class=\"kxed-key-value-reorder\"",
+    ];
+    let editable = render(state.clone(), KeyValue::make("meta").reorderable());
+    for button in buttons {
+        assert!(editable.contains(button), "{button} in {editable}");
+    }
+    let readonly = render(
+        state.clone(),
+        KeyValue::make("meta").reorderable().readonly(),
+    );
+    let disabled = render(state, KeyValue::make("meta").reorderable().disabled());
+    for (html, attribute) in [(&readonly, " readonly"), (&disabled, " disabled")] {
+        for button in buttons {
+            assert!(!html.contains(button), "{button} in {html}");
+        }
+        assert!(
+            tag_with(html, "value=\"prod\"").contains(attribute),
+            "{html}"
+        );
+    }
+}
+
+#[test]
+fn a_disabled_builder_drops_the_block_picker_and_block_actions() {
+    let builder = || {
+        Builder::make("content")
+            .types([BuilderType::new("hero", "Hero")
+                .schema(Schema::new().component(TextInput::make("headline")))])
+            .cloneable()
+    };
+    let state = json!({"content": [{"id": "1", "kind": "hero", "headline": "Ship"}, {"id": "2", "kind": "hero"}]});
+    let editable = render(state.clone(), builder());
+    assert!(
+        editable.contains("class=\"kxed-builder-types\""),
+        "{editable}"
+    );
+    let html = render(state, builder().disabled());
+    assert_no_collection_buttons(&html);
+    assert!(!html.contains("class=\"kxed-builder-types\""), "{html}");
+    let headline = tag_with(&html, "name=\"content.0.headline\"");
+    assert!(headline.contains(" disabled"), "{headline}");
+}
+
+#[test]
+fn a_disabled_or_readonly_upload_keeps_download_but_not_delete_or_reorder() {
+    let file = |token: &str, name: &str| json!({"token": token, "name": name, "content_type": "application/pdf", "size": 10});
+    let state = json!({"files": [file("t/a", "a.pdf"), file("t/b", "b.pdf")]});
+    let upload = || {
+        FileUpload::make("files")
+            .unverified_tokens()
+            .multiple()
+            .reorderable()
+            .downloadable()
+            .file_url(|ctx: &ClosureCtx| {
+                let token = ctx.get("token").and_then(Value::as_str).unwrap_or_default();
+                format!("/files/{token}")
+            })
+    };
+    let delete = "class=\"kxed-file-action kxed-file-delete\"";
+    let editable = render(state.clone(), upload());
+    assert!(editable.contains(delete), "{editable}");
+    assert!(editable.contains(ITEM_BUTTONS[2]), "{editable}");
+    assert!(
+        !tag_with(&editable, "type=\"file\"").contains(" disabled"),
+        "{editable}"
+    );
+    for locked in [upload().disabled(), upload().readonly()] {
+        let html = render(state.clone(), locked);
+        assert!(!html.contains(delete), "{html}");
+        assert!(!html.contains(ITEM_BUTTONS[2]), "{html}");
+        assert!(html.contains("download=\"a.pdf\""), "{html}");
+        assert!(
+            tag_with(&html, "type=\"file\"").contains(" disabled"),
+            "{html}"
+        );
+    }
+}
