@@ -48,7 +48,7 @@ data-livecell-page="<32 个十六进制字符>"
 | `/events` | `events::EventsPage` | input/change/focus/blur/Enter、debounce、throttle、原生动作与参数 |
 | `/panel` | `panel::PanelPage` | 独立 SDUI `PanelLayout`、导航树与面包屑，顶栏用户菜单与导航式租户切换器（选中整页打开 `/panel?tenant=<id>`，示例没有身份体系，租户只写在查询串里） |
 | `/widgets` | `widgets::WidgetsPage` | 自动消失的通知、快捷键、可关闭页签、Spoiler、倒计时、全局搜索、live 折叠面板、复制按钮、图片与头像失败占位 |
-| `/components` | `components::ComponentsPage` | Rating 的整星、半星、清零与只读展示，PinInput 的逐格读屏名称，widget 卡片的加载中、暂无数据、读取失败、无权、不存在与过期读数 |
+| `/components` | `components::ComponentsPage` | Rating 的整星、半星、清零与只读展示，PinInput 的逐格读屏名称，DatePicker 月历的三个档位，widget 卡片的加载中、暂无数据、读取失败、无权、不存在与过期读数 |
 | `/overlays` | `overlays::OverlaysPage` | Card 底部的动作菜单、带边框横排 Infolist 首行值上的 Tooltip、区域滚动表格的行内菜单与 Drawer 底部的建议浮层都伸出所在容器完整显示；lg Drawer 里带搜索与筛选的表格工具条与页面控件同高 |
 | `/plan` | `plan::PlanPage` | 树形表格的展开与父子联动勾选、行拖拽重排 |
 | `/notes`、`/notes/create`、`/notes/{id}`、`/notes/{id}/edit` | Fly `Panel` 与四种 CRUD 页面 | 管理应用主题、页面注册、导航和 Resource 四页契约 |
@@ -104,9 +104,9 @@ Trix 富文本、Prism 代码编辑器与服务端 Markdown 各一个，三份 v
 
 页面上的交互全部由 runtime 注册的 Alpine CSP 组件与 `data-livecell-*` 委托属性完成，页面在 `script-src 'self'` 下没有内联脚本。Save draft 发一条 1.5 秒后自动消失的通知，悬停时停表。Export report 绑定 `mod+e`，Control+E 或 Command+E 都会点击它。Tabs 是写进 URL 的可关闭卡片：方向键与 Home、End 只移动焦点，Enter 切换并改写 `workspace_tab`，在页签上按 Delete 关闭它。倒计时从首次进入起 3 秒归零，归零时发一次 `countdown_done`。搜索框输入两个字符后列出站内页面，上下键选择、回车跳转，面板开着时 Escape 只收起面板、不清空输入。折叠面板带 `.live()`，每次开合都发给服务端。代码块的复制按钮写剪贴板。`/media/broken.png` 返回 200 但不是图片，图片与头像隐藏失败的 `<img>`，留下占位图形与姓名首字母。页面底部的 `#widget-state` 是服务端收到的通知、快捷键、倒计时、关闭页签与折叠记录。
 
-### `/components` 评分、验证码格与卡片状态
+### `/components` 评分、验证码格、月历档位与卡片状态
 
-Score 是 5 颗整星，点一颗星即选中对应分值；Half stars 允许半星并多一个清除评分项，初值 2.5；Average rating 是只读展示，读屏名称为「4 / 5」。两个评分字段带 `.live()`，选中后发给服务端。Verification code 是 6 个数字格，Voucher 是 4 个字母数字格，每格的读屏名称是「Character 1 of 6」这样的序号与格数，整组以字段标签命名。Widget states 一块卡片一种状态：加载中带 `aria-busy`，暂无数据与真实的 0 区分，读取失败是 `role="alert"` 的说明，无权与不存在各一句，最后一块显示读数并在页脚说明数据可能已过期，页脚的取数时刻固定为 2026-10-19 10:42 UTC，浏览器按查看者的时区改写。`#component-state` 是服务端收到的字段值。
+Score 是 5 颗整星，点一颗星即选中对应分值；Half stars 允许半星并多一个清除评分项，初值 2.5；Average rating 是只读展示，读屏名称为「4 / 5」。两个评分字段带 `.live()`，选中后发给服务端。Verification code 是 6 个数字格，Voucher 是 4 个字母数字格，每格的读屏名称是「Character 1 of 6」这样的序号与格数，整组以字段标签命名。Date picker sizes 是 `Size::Sm`、`Md`、`Lg` 三个服务端月历日期字段，点 Calendar 弹出的月历标题、翻月按钮与日期格子随字段档位取高度。Widget states 一块卡片一种状态：加载中带 `aria-busy`，暂无数据与真实的 0 区分，读取失败是 `role="alert"` 的说明，无权与不存在各一句，最后一块显示读数并在页脚说明数据可能已过期，页脚的取数时刻固定为 2026-10-19 10:42 UTC，浏览器按查看者的时区改写。`#component-state` 是服务端收到的字段值。
 
 ### `/plan` 树形与可重排表格
 
@@ -134,7 +134,7 @@ Release plan 由 `table::tree_records` 把平铺任务按 `parent` 嵌成树：�
 - [src/pages/editors.rs](src/pages/editors.rs)：三个编辑器字段，包含 RichText 不配 `.live()` 的使用约束。
 - [src/pages/panel.rs](src/pages/panel.rs)：使用 SDUI 组合页面外壳，异步裁剪导航后交给同步 render。
 - [src/pages/widgets/mod.rs](src/pages/widgets/mod.rs) 与 [parts.rs](src/pages/widgets/parts.rs)：交互组件的声明与事件处理，render 与 event 读同一份声明。
-- [src/pages/components.rs](src/pages/components.rs)：Rating、PinInput 与一组非就绪 widget，浏览器回归核对可访问名与卡片状态。
+- [src/pages/components.rs](src/pages/components.rs)：Rating、PinInput、三个档位的 DatePicker 月历与一组非就绪 widget，浏览器回归核对可访问名与卡片状态。
 - [src/pages/overlays.rs](src/pages/overlays.rs)：放在 Card、带边框 Infolist、区域滚动表格与 Drawer 里的浮层，浏览器回归核对它们不被容器裁切。
 - [src/pages/plan.rs](src/pages/plan.rs)：一次取回的树形数据源与按 key 顺序持久化的重排。
 - [src/notes/mod.rs](src/notes/mod.rs)：显式的 Resource 页面定义、权限和数据操作，不从模型元数据推断。

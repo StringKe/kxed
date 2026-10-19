@@ -57,6 +57,16 @@ impl Link {
         self.variant(Variant::Light)
     }
 
+    /// 禁用的链接不写 `href`，点击不导航，菜单方向键漫游跳过它。
+    pub fn disabled(self) -> Self {
+        self.disabled_if(true)
+    }
+
+    pub fn disabled_if(mut self, disabled: impl IntoClosure<bool>) -> Self {
+        self.chrome.disabled = disabled.into_closure();
+        self
+    }
+
     pub fn url(mut self, url: impl IntoClosure<String>) -> Self {
         self.url = url.into_closure();
         self
@@ -95,9 +105,9 @@ impl Link {
             return Html::default();
         }
         // 属性转义挡得住 breakout，挡不住 javascript: 这类 scheme：href 与 Redirect
-        // 是同一类外发链接，走同一道白名单，被拒的 URL 降级成不可导航的 #。
+        // 是同一类外发链接，走同一道白名单，被拒的 URL 与禁用一样不写 href。
         let url = self.url.get(ctx);
-        let safe = crate::url::is_safe_href(&url);
+        let navigable = !self.chrome.disabled.get(ctx) && crate::url::is_safe_href(&url);
         // 按钮外观不带 kxed-link：color.css 的链接文字色与 hover 下划线会盖过按钮。
         let attributes = if self.button {
             let attributes = self.chrome.attributes(ctx, ElementKind::BUTTON);
@@ -109,20 +119,25 @@ impl Link {
         } else {
             self.chrome.attributes(ctx, ElementKind::LINK)
         };
+        // <a> 不认 disabled：去掉 href 才真正不可导航，aria-disabled 给读屏与菜单漫游，
+        // data-kxed-disabled 给样式，忙碌态的 aria-disabled 因此不会画成禁用。
         let mut link = HtmlA::new()
             .with_attributes(attributes)
-            .href(if safe { url } else { "#".to_string() })
             .child(self.chrome.content(ctx));
-        if !safe {
-            link = link.attr("aria-disabled", "true");
-        }
+        link = match navigable {
+            true => link.href(url),
+            false => link
+                .attr("aria-disabled", "true")
+                .attr("tabindex", "-1")
+                .data("kxed-disabled", ""),
+        };
         if let Some(target) = &self.target {
             link = link.target(target.get(ctx));
         }
         if let Some(rel) = &self.rel {
             link = link.rel(rel.get(ctx));
         }
-        if safe && !self.external.get(ctx) {
+        if navigable && !self.external.get(ctx) {
             link = link.data("livecell-navigate", "");
         }
         self.chrome

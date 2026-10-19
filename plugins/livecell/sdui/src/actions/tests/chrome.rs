@@ -26,17 +26,14 @@ fn unauthorized_and_hidden_actions_render_nothing_at_all() {
             .into_string(),
         ""
     );
-    assert_eq!(
-        Action::make("archive").hidden(true).render().into_string(),
-        ""
-    );
+    assert_eq!(Action::make("archive").hidden().render().into_string(), "");
     assert_eq!(
         Button::make("Save").visible(false).render().into_string(),
         ""
     );
     assert_eq!(
         Link::make("Docs", "/docs")
-            .hidden(true)
+            .hidden_if(|_: &crate::ClosureCtx<'_>| true)
             .render()
             .into_string(),
         ""

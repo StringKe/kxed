@@ -22,6 +22,21 @@ fn action_items_keep_their_own_visibility_authorization_and_disabled_state() {
 }
 
 #[test]
+fn disabled_link_items_stay_menuitems_without_a_target() {
+    let html = Menu::make("More")
+        .item(MenuItem::link(
+            Link::make("Invoice", "/orders/7/invoice").disabled(),
+        ))
+        .render()
+        .into_string();
+    let item = &html[html.rfind("<a").unwrap()..];
+    assert!(item.contains("role=\"menuitem\""), "{html}");
+    assert!(item.contains("aria-disabled=\"true\""), "{html}");
+    assert!(!item.contains("href="), "{html}");
+    assert!(!item.contains("data-livecell-navigate"), "{html}");
+}
+
+#[test]
 fn confirmed_action_item_renders_its_modal_and_stays_a_menuitem() {
     let html = Menu::make("More")
         .action(

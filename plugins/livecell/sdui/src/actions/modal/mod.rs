@@ -123,8 +123,14 @@ impl Modal {
         self
     }
 
-    pub fn close_on_escape(mut self, close: impl IntoClosure<bool>) -> Self {
-        self.close_on_escape = close.into_closure();
+    /// Escape 不再关闭对话框，默认关闭；与 `Drawer::without_close_on_escape` 同名同义。
+    pub fn without_close_on_escape(self) -> Self {
+        self.without_close_on_escape_if(true)
+    }
+
+    pub fn without_close_on_escape_if(mut self, off: impl IntoClosure<bool>) -> Self {
+        let off = off.into_closure();
+        self.close_on_escape = Closure::new(move |ctx| !off.get(ctx));
         self
     }
 

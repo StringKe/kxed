@@ -296,8 +296,8 @@ impl TableState {
         self.status = LoadStatus::Loading;
         let loaded = source.load(&query).await.and_then(|page| {
             if query.uses_cursor() != page.cursors().is_some() {
-                return Err(RecordError::permanent(
-                    "Data source returned a different pagination mode",
+                return Err(RecordError::builtin_permanent(
+                    "sdui-record-error-pagination-mode",
                 ));
             }
             Ok(page)

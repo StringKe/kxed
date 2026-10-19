@@ -126,9 +126,14 @@ impl PinInput {
         self
     }
 
-    /// 首格是否带 `autocomplete="one-time-code"`，默认开启，系统短信验证码自动填充落在首格后由插件分发。
-    pub fn one_time_code(mut self, enabled: impl IntoClosure<bool>) -> Self {
-        self.one_time_code = enabled.into_closure();
+    /// 首格不带 `autocomplete="one-time-code"`。默认带，系统短信验证码自动填充落在首格后由插件分发。
+    pub fn without_one_time_code(self) -> Self {
+        self.without_one_time_code_if(true)
+    }
+
+    pub fn without_one_time_code_if(mut self, off: impl IntoClosure<bool>) -> Self {
+        let off = off.into_closure();
+        self.one_time_code = Closure::new(move |ctx| !off.get(ctx));
         self
     }
 

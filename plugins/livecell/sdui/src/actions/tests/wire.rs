@@ -25,7 +25,7 @@ fn link_only_emits_relative_and_http_hrefs() {
         " javascript:alert(1)",
     ] {
         let html = Link::make("go", hostile).render().into_string();
-        assert!(html.contains("href=\"#\""), "{hostile} kept its href");
+        assert!(!html.contains("href="), "{hostile} kept its href");
         assert!(html.contains("aria-disabled=\"true\""));
         assert!(!html.contains("data-livecell-navigate"));
         assert!(!html.to_ascii_lowercase().contains("script:"));
@@ -50,4 +50,28 @@ fn link_new_tab_shorthand_breaks_the_opener_reference() {
         .into_string();
     assert!(html.contains("target=\"_blank\""));
     assert!(html.contains("rel=\"noopener noreferrer\""));
+}
+
+#[test]
+fn disabled_links_render_without_a_navigable_target() {
+    for link in [
+        Link::make("Export", "/export").disabled(),
+        Link::make("Export", "/export").button().disabled(),
+        Link::make("Export", "/export").disabled_if(|_: &crate::ClosureCtx<'_>| true),
+    ] {
+        let html = link.render().into_string();
+        assert!(!html.contains("href="), "{html}");
+        assert!(!html.contains("data-livecell-navigate"), "{html}");
+        assert!(html.contains("aria-disabled=\"true\""), "{html}");
+        assert!(html.contains("tabindex=\"-1\""), "{html}");
+        assert!(html.contains("data-kxed-disabled"), "{html}");
+        assert!(!html.contains(" disabled"), "{html}");
+    }
+    let html = Link::make("Export", "/export")
+        .disabled_if(false)
+        .render()
+        .into_string();
+    assert!(html.contains("href=\"/export\""));
+    assert!(html.contains("data-livecell-navigate"));
+    assert!(!html.contains("aria-disabled"));
 }

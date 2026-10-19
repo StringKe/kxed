@@ -86,8 +86,8 @@ pub struct Drawer {
     pub(super) open: Closure<bool>,
     pub(super) live: bool,
     pub(super) modal: bool,
-    pub(super) close_on_escape: bool,
-    pub(super) close_on_backdrop: bool,
+    pub(super) close_on_escape: Closure<bool>,
+    pub(super) close_on_backdrop: Closure<bool>,
     pub(super) closable: bool,
     pub(super) close_label: Closure<String>,
     pub(super) close_after: Option<Closure<String>>,
@@ -109,8 +109,8 @@ impl Drawer {
             open: Closure::value(false),
             live: false,
             modal: true,
-            close_on_escape: true,
-            close_on_backdrop: true,
+            close_on_escape: Closure::value(true),
+            close_on_backdrop: Closure::value(true),
             closable: true,
             close_label: crate::i18n::msg("sdui-close"),
             close_after: None,
@@ -182,13 +182,25 @@ impl Drawer {
         self
     }
 
-    pub fn close_on_escape(mut self, close: bool) -> Self {
-        self.close_on_escape = close;
+    /// Escape 不再关闭面板，默认关闭。
+    pub fn without_close_on_escape(self) -> Self {
+        self.without_close_on_escape_if(true)
+    }
+
+    pub fn without_close_on_escape_if(mut self, off: impl IntoClosure<bool>) -> Self {
+        let off = off.into_closure();
+        self.close_on_escape = Closure::new(move |ctx| !off.get(ctx));
         self
     }
 
-    pub fn close_on_backdrop(mut self, close: bool) -> Self {
-        self.close_on_backdrop = close;
+    /// 点击遮罩不再关闭面板，默认关闭。
+    pub fn without_close_on_backdrop(self) -> Self {
+        self.without_close_on_backdrop_if(true)
+    }
+
+    pub fn without_close_on_backdrop_if(mut self, off: impl IntoClosure<bool>) -> Self {
+        let off = off.into_closure();
+        self.close_on_backdrop = Closure::new(move |ctx| !off.get(ctx));
         self
     }
 

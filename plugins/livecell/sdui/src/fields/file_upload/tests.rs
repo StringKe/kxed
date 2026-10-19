@@ -238,7 +238,7 @@ fn a_single_file_field_clears_itself_instead_of_writing_an_array() {
 fn append_mode_hands_the_merge_to_the_server_instead_of_reading_get() {
     let appended = render(
         json!({}),
-        FileUpload::make("docs").multiple().append_files(),
+        FileUpload::make("docs").multiple().keep_existing_files(),
     );
     let replaced = render(json!({}), FileUpload::make("docs").multiple());
     assert!(appended.contains("data-livecell-upload=\"field:docs\""));

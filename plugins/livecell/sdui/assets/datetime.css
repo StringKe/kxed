@@ -65,9 +65,10 @@
   flex: 1;
 }
 
+/* 月历的导航、标题与日期格子跟字段外壳取同一档高度，sm 字段弹出的面板不比触发框大一档。 */
 button.kxed-calendar-title,
 .kxed-calendar-nav {
-  min-height: var(--kxed-control-height-md);
+  min-height: var(--kxed-input-height);
   border: 0;
   border-radius: var(--kxed-radius);
   background: transparent;
@@ -120,7 +121,7 @@ button.kxed-calendar-title:hover,
 .kxed-calendar-day {
   display: block;
   width: 100%;
-  min-height: var(--kxed-control-height-md);
+  min-height: var(--kxed-input-height);
   border: 0;
   border-radius: var(--kxed-radius);
   padding: 0;

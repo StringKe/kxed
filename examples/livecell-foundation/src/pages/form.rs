@@ -76,9 +76,15 @@ pub fn page_a(ctx: RenderCtx<'_>, name: &str) -> Html {
     ])
 }
 
-/// 带分组标题的菜单，浏览器回归据此核对菜单项与分组标题的内边距。
+/// 带分组标题的菜单，浏览器回归据此核对菜单项与分组标题的内边距，以及禁用链接不导航、漫游时被跳过。
 fn page_links() -> Menu {
-    Menu::make("Page links").group("Browse", [MenuItem::link(Link::make("Users", "/users"))])
+    Menu::make("Page links").group(
+        "Browse",
+        [
+            MenuItem::link(Link::make("Users", "/users")),
+            MenuItem::link(Link::make("Archive", "/archive").disabled()),
+        ],
+    )
 }
 
 /// 一组行级动作收进一个下拉分组。两个 modal 用同名 `reason` 字段，

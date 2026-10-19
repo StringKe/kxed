@@ -158,7 +158,7 @@ fn editable_cards_send_close_and_add_actions_with_the_tab_slug() {
         .add_action("add_doc")
         .close_label("Close tab")
         .tabs([
-            Tab::make("Readme").slug("readme").closable(false),
+            Tab::make("Readme").slug("readme").without_close_button(),
             Tab::make("Notes").slug("notes"),
             Tab::make("Locked").slug("locked").disabled(),
         ]);

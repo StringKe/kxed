@@ -70,14 +70,15 @@ impl ActionGroup {
         self
     }
 
-    pub fn dropdown(mut self, dropdown: impl IntoClosure<bool>) -> Self {
-        self.dropdown = dropdown.into_closure();
-        self
-    }
-
     /// 直接平铺全部 action，不要触发按钮与面板。
     pub fn inline(self) -> Self {
-        self.dropdown(false)
+        self.inline_if(true)
+    }
+
+    pub fn inline_if(mut self, inline: impl IntoClosure<bool>) -> Self {
+        let inline = inline.into_closure();
+        self.dropdown = Closure::new(move |ctx| !inline.get(ctx));
+        self
     }
 
     pub fn alignment(mut self, alignment: ActionGroupAlignment) -> Self {

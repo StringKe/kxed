@@ -171,7 +171,7 @@ impl ListState {
             }
             let page = match source.load(&query).await {
                 Ok(page) if query.uses_cursor() != page.cursors().is_some() => Err(
-                    RecordError::permanent("Data source returned a different pagination mode"),
+                    RecordError::builtin_permanent("sdui-record-error-pagination-mode"),
                 ),
                 other => other,
             };

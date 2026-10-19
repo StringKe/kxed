@@ -323,7 +323,7 @@ hash 按实际生效的内容算。覆盖生效后 `content_hash` 用磁盘那�
 
 QUERY、POST 和 WebSocket 共享同一个 versioned message、response decoder 和 effect pipeline，但各 adapter 保留自己的 method、连接和副作用约束，不形成第二套 DOM 模型。browser API 中，`$kxed.request.get()` 发现 capability，`query(...)` 强制只读 QUERY，`post(...)` 强制 HTTP mutation，`websocket(...)` 强制已连接的 WebSocket mutation，连接未 ready 时该命令立即以 `Livecell WebSocket is unavailable` 拒绝；`call/update/batch` 的默认 `auto` 策略优先使用 WebSocket，连接不可用时以同一个 event id 和同一份 wire message 走 POST。
 
-文件字节不编码进 JSON 或 WebSocket frame。`FileUpload` 输出 `data-livecell-upload`，官方 `kxed:upload` extension 通过 `$kxed.request.upload` 上传原始 bytes 并提供 `upload.started/progress/completed/failed` hook；上传成功得到 `UploadedFile { token, name, content_type, size }` 后，通过现有 `$kxed.request.update` 写入字段并触发正常 validation、revision 和 morph；`append_files()` 的字段另带 `data-livecell-upload-mode="append"`，结果改经 `$field.append` 由服务端接在已有列表之后（见 7.2）。
+文件字节不编码进 JSON 或 WebSocket frame。`FileUpload` 输出 `data-livecell-upload`，官方 `kxed:upload` extension 通过 `$kxed.request.upload` 上传原始 bytes 并提供 `upload.started/progress/completed/failed` hook；上传成功得到 `UploadedFile { token, name, content_type, size }` 后，通过现有 `$kxed.request.update` 写入字段并触发正常 validation、revision 和 morph；`keep_existing_files()` 的字段另带 `data-livecell-upload-mode="append"`，结果改经 `$field.append` 由服务端接在已有列表之后（见 7.2）。
 
 `FileUpload` 的描述符结构检查与 `image()`、`max_size`、`min_size`、`token_prefix`、`verify_token` 同时登记为字段规则（key `file_upload`），被拒描述符除了渲染成被拒说明，也让 `Validator` 报带 `:attribute` 的字段错误（例如 `The :attribute file is larger than allowed`），handler 据此阻止它进入提交面；`size` 与 `content_type` 是客户端写回的值，真实类型与体积边界必须由 `UploadHandler` 或 `verify_token` 按实际字节判定。
 

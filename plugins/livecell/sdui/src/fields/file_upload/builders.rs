@@ -24,12 +24,12 @@ impl FileUpload {
     }
 
     /// 新上传的文件追加到已有列表末尾，而不是整体替换。只对 `multiple` 成立。
-    pub fn append_files(self) -> Self {
-        self.append_files_if(true)
+    pub fn keep_existing_files(self) -> Self {
+        self.keep_existing_files_if(true)
     }
 
-    pub fn append_files_if(mut self, append: impl IntoClosure<bool>) -> Self {
-        self.append = append.into_closure();
+    pub fn keep_existing_files_if(mut self, keep: impl IntoClosure<bool>) -> Self {
+        self.append = keep.into_closure();
         self
     }
 

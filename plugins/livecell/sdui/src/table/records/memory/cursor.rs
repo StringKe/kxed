@@ -7,6 +7,8 @@ use crate::table::{Record, RecordError, RecordPage, SortDirection, TableQuery};
 use serde_json::{json, Value};
 use std::{cmp::Ordering, collections::BTreeSet};
 
+const KEYS: &str = "sdui-record-error-cursor-keys";
+
 impl MemoryRecords {
     pub(super) fn select_cursor(&self, query: &TableQuery) -> Result<RecordPage, RecordError> {
         let columns = columns(query, &self.key_field);
@@ -35,13 +37,9 @@ impl MemoryRecords {
             let key = row
                 .get(&self.key_field)
                 .filter(|key| matches!(key, Value::String(_) | Value::Number(_) | Value::Bool(_)))
-                .ok_or_else(|| {
-                    RecordError::permanent("Cursor pagination requires unique scalar record keys")
-                })?;
+                .ok_or_else(|| RecordError::builtin_permanent(KEYS))?;
             if !keys.insert(scalar_text(key)) {
-                return Err(RecordError::permanent(
-                    "Cursor pagination requires unique scalar record keys",
-                ));
+                return Err(RecordError::builtin_permanent(KEYS));
             }
         }
         rows.sort_by(|left, right| compare_rows(left, right, &columns, &self.key_field));
@@ -164,13 +162,15 @@ fn position(row: &Value, columns: &[(&str, SortDirection)], key: &str) -> Vec<Va
 fn encode(before: bool, position: Vec<Value>, context: &Value) -> Result<String, RecordError> {
     let token = json!({"v":1,"before":before,"position":position,"context":context}).to_string();
     if token.len() > 16_384 {
-        return Err(RecordError::permanent("Cursor exceeds the supported size"));
+        return Err(RecordError::builtin_permanent(
+            "sdui-record-error-cursor-size",
+        ));
     }
     Ok(token)
 }
 
 fn decode(token: &str, context: &Value, columns: usize) -> Result<(bool, Vec<Value>), RecordError> {
-    let invalid = || RecordError::permanent("Invalid cursor for this query");
+    let invalid = || RecordError::builtin_permanent("sdui-record-error-cursor-invalid");
     if token.len() > 16_384 {
         return Err(invalid());
     }

@@ -25,7 +25,10 @@ macro_rules! action_chrome_builders {
                 self.chrome.visible = visible.into_closure();
                 self
             }
-            pub fn hidden(mut self, hidden: impl $crate::IntoClosure<bool>) -> Self {
+            pub fn hidden(self) -> Self {
+                self.hidden_if(true)
+            }
+            pub fn hidden_if(mut self, hidden: impl $crate::IntoClosure<bool>) -> Self {
                 let hidden = hidden.into_closure();
                 self.chrome.visible = $crate::Closure::new(move |ctx| !hidden.get(ctx));
                 self

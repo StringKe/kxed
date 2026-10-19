@@ -37,7 +37,6 @@ fn every_action_shaped_component_explains_itself_through_the_sdui_tooltip() {
         ActionGroup::make([more()])
             .label("More")
             .tooltip("Explain")
-            .dropdown(true)
             .render(),
         Menu::make("More")
             .tooltip("Explain")

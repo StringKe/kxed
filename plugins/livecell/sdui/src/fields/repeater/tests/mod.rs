@@ -49,7 +49,7 @@ fn item_count_bounds_remove_the_buttons_that_would_break_them() {
     assert!(!floored.contains("aria-label=\"Remove\""), "{floored}");
     assert!(floored.contains("aria-label=\"Move down\""), "{floored}");
 
-    let fixed = members().reorderable(false).render().into_string();
+    let fixed = members().without_reordering().render().into_string();
     assert!(!fixed.contains("aria-label=\"Move down\""), "{fixed}");
     assert!(fixed.contains("aria-label=\"Remove\""), "{fixed}");
 }

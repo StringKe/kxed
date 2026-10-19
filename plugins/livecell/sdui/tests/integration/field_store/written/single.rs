@@ -10,7 +10,7 @@ pub(super) fn rows() -> Vec<Row> {
             name: "FileUpload append",
             page: Page {
                 state: json!({"docs": [file("a.txt")]}),
-                render: |ctx| ctx.render(FileUpload::make("docs").multiple().append_files()),
+                render: |ctx| ctx.render(FileUpload::make("docs").multiple().keep_existing_files()),
             },
             actions: |html| vec![Act::Click(upload_appends(html))],
             present: &["a.txt", "b.txt"],

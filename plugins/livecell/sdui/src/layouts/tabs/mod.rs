@@ -51,9 +51,14 @@ impl Tab {
         self
     }
 
-    /// 可编辑卡片形态下本页签能否关闭，缺省可以。
-    pub fn closable(mut self, closable: impl IntoClosure<bool>) -> Self {
-        self.closable = closable.into_closure();
+    /// 可编辑卡片形态下本页签不带关闭按钮；缺省每个页签都能关闭。
+    pub fn without_close_button(self) -> Self {
+        self.without_close_button_if(true)
+    }
+
+    pub fn without_close_button_if(mut self, off: impl IntoClosure<bool>) -> Self {
+        let off = off.into_closure();
+        self.closable = Closure::new(move |ctx| !off.get(ctx));
         self
     }
 

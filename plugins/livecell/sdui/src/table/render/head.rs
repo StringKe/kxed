@@ -28,7 +28,7 @@ pub(super) fn render(frame: &Frame<'_>) -> Html {
 fn header_row(frame: &Frame<'_>) -> Html {
     let mut row = HtmlTr::new().class(ElementKind::TABLE_ROW.default_classes());
     let mut lead = 0;
-    if frame.table.rows.reorderable {
+    if frame.reorderable {
         row = row.child(labelled_header(
             frame,
             lead,

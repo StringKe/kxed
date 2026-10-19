@@ -223,3 +223,60 @@ fn borrowing_with_that_wraps_or_converts_fails() {
         ]
     );
 }
+
+#[test]
+fn condition_switches_end_with_if_and_computed_states_stay_bare() {
+    let source = [
+        "        impl $type {",
+        "            pub fn hidden(self) -> Self {",
+        "            pub fn hidden_if(mut self, hidden: impl $crate::IntoClosure<bool>) -> Self {",
+        "            pub fn visible(mut self, visible: impl $crate::IntoClosure<bool>) -> Self {",
+        "        }",
+        "impl Drawer {",
+        "    pub fn without_close_on_escape_if(mut self, off: impl IntoClosure<bool>) -> Self {",
+        "    pub fn open(mut self, open: impl IntoClosure<bool>) -> Self {",
+        "    pub fn close_on_date_selection_if(",
+        "        mut self,",
+        "        close: impl IntoClosure<bool>,",
+        "    ) -> Self {",
+        "    pub fn label(mut self, label: impl IntoClosure<String>) -> Self {",
+        "    pub fn arguments(mut self, check: impl Fn(&ClosureCtx) -> bool, flag: impl IntoClosure<bool>) -> Self {",
+        "}",
+        "impl Attributes {",
+        "    pub fn hidden(mut self, value: bool) -> Self {",
+        "}",
+    ];
+    assert_eq!(check(&source), Vec::<String>::new());
+}
+
+#[test]
+fn condition_switches_without_if_and_wrapper_prefixed_setters_fail() {
+    let source = [
+        "        impl $type {",
+        "            pub fn hidden(mut self, hidden: impl $crate::IntoClosure<bool>) -> Self {",
+        "        }",
+        "impl Repeater {",
+        "    pub fn reorderable(",
+        "        mut self,",
+        "        reorderable: impl IntoClosure<bool>,",
+        "    ) -> Self {",
+        "    pub fn wrap_labels(self) -> Self {",
+        "    pub fn append_rows_if(mut self, append: impl IntoClosure<bool>) -> Self {",
+        "}",
+    ];
+    let condition = |line: usize, setter: &str| {
+        format!("plugins/x/src/lib.rs:{line}: `{setter}` takes an `IntoClosure<bool>` condition; write the switch as `{setter}()` plus `{setter}_if(..)`, or `without_x()` plus `without_x_if(..)` when it turns off a default, or register a computed state word in setters::STATES")
+    };
+    let wrapper = |line: usize, setter: &str| {
+        format!("plugins/x/src/lib.rs:{line}: `{setter}` consumes self and returns Self, so it is a setter; `wrap_` and `append_` name wrappers and conversions on `&self`, name the setter after the state it sets")
+    };
+    assert_eq!(
+        check(&source),
+        [
+            condition(2, "hidden"),
+            condition(5, "reorderable"),
+            wrapper(9, "wrap_labels"),
+            wrapper(10, "append_rows_if"),
+        ]
+    );
+}

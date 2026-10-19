@@ -38,7 +38,7 @@ impl Tag {
     }
 
     /// 关闭按钮回传的动作名。不设置时不渲染关闭按钮，Tag 保持纯展示。
-    pub fn closable(mut self, action: impl IntoClosure<String>) -> Self {
+    pub fn close_action(mut self, action: impl IntoClosure<String>) -> Self {
         self.close_action = Some(action.into_closure());
         self
     }

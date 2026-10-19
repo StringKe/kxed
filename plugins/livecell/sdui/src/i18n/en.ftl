@@ -64,6 +64,11 @@ sdui-popconfirm-title = Are you sure?
 
 sdui-list-error = The list could not be loaded
 sdui-list-forbidden = You do not have permission to view this list
+sdui-record-error-cursor-keys = This table cannot page through records without a unique key per record
+sdui-record-error-cursor-size = The page link is too long to open; go back to the first page
+sdui-record-error-cursor-invalid = The page link no longer applies; go back to the first page
+sdui-record-error-children = Child rows could not be loaded
+sdui-record-error-pagination-mode = The data source returned a different kind of pagination than the table asked for
 sdui-pagination-first = First page
 sdui-pagination-previous = Previous page
 sdui-pagination-next = Next page

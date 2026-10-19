@@ -181,9 +181,14 @@ impl Repeater {
         self
     }
 
-    /// 关掉上移下移。默认开启，因此只有 `reorderable(false)` 才需要显式写。
-    pub fn reorderable(mut self, reorderable: impl IntoClosure<bool>) -> Self {
-        self.reorderable = reorderable.into_closure();
+    /// 关掉上移下移，默认开启。
+    pub fn without_reordering(self) -> Self {
+        self.without_reordering_if(true)
+    }
+
+    pub fn without_reordering_if(mut self, off: impl IntoClosure<bool>) -> Self {
+        let off = off.into_closure();
+        self.reorderable = Closure::new(move |ctx| !off.get(ctx));
         self
     }
 

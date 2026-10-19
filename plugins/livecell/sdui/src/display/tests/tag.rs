@@ -28,7 +28,7 @@ fn tag_size_writes_the_shared_size_attribute_and_md_writes_none() {
 fn closable_tag_reports_its_action_and_arguments_and_escapes_text() {
     let html = Tag::make("<script>")
         .color(Color::Danger)
-        .closable("removeTag")
+        .close_action("removeTag")
         .close_arguments([json!("draft")])
         .close_label("Remove draft")
         .render()

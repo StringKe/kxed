@@ -152,7 +152,7 @@ fn turning_off_label_wrapping_marks_the_option_text() {
         Select::make("city")
             .options([SelectOption::new("dxb", "Dubai")])
             .searchable()
-            .wrap_option_labels_if(false),
+            .without_option_label_wrap(),
     );
 
     assert!(html.contains("kxed-option-nowrap"), "{html}");

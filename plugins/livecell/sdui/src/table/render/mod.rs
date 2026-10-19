@@ -35,6 +35,7 @@ pub(super) struct Frame<'a> {
     /// 本表在 field store 里的命名空间，行内编辑路径以它为前缀。
     pub field_root: String,
     pub tree: bool,
+    pub reorderable: bool,
 }
 
 impl Frame<'_> {
@@ -49,7 +50,7 @@ impl Frame<'_> {
     /// 数据列之前还有几列：拖拽把手、展开按钮与行选择各占一列，按这个顺序排列。
     pub fn leading(&self) -> u32 {
         u32::from(self.table.rows.selectable)
-            + u32::from(self.table.rows.reorderable)
+            + u32::from(self.reorderable)
             + u32::from(self.is_expandable())
     }
 
@@ -86,6 +87,7 @@ pub(super) fn render(table: &Table, ctx: &ClosureCtx<'_>) -> Html {
             .map_or_else(Vec::new, |keys| keys.get(ctx)),
         field_root: table.state.field_root(),
         tree: table.state.is_tree(),
+        reorderable: table.rows.reorderable.get(ctx),
     };
     let mut wrap = HtmlDiv::new()
         .class(ElementKind::TABLE_WRAP.default_classes())
@@ -98,7 +100,7 @@ pub(super) fn render(table: &Table, ctx: &ClosureCtx<'_>) -> Html {
     if frame.state.status().is_loading() && !frame.state.records().is_empty() {
         wrap = wrap.aria("busy", "true");
     }
-    if table.rows.reorderable {
+    if frame.reorderable {
         wrap = wrap.data("livecell-reorder", frame.state.reorder_action());
     }
     if let Some(form) = toolbar::query_form(&frame) {

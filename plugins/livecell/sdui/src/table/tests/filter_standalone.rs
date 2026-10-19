@@ -21,7 +21,9 @@ fn feed(query: Option<&str>) -> (FilterState, QueryFilter) {
     let capabilities = QueryFilter::make(&state).filter(status()).capabilities();
     let mut state = state.declare(capabilities);
     state.read_location("/feed", query);
-    let form = QueryFilter::make(&state).filter(status()).visible(1);
+    let form = QueryFilter::make(&state)
+        .filter(status())
+        .filters_visible(1);
     (state, form)
 }
 

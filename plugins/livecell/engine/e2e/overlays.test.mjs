@@ -108,6 +108,25 @@ test('menu items and group headings keep the padding derived from their tokens',
   })
 })
 
+// 禁用的 Link 菜单项没有 href：点击不导航，方向键漫游跳过它，外观取禁用色与 not-allowed 光标。
+test('a disabled link item is skipped by arrow keys and does not navigate', async () => {
+  await within(await open(browser, '/', LIGHT), async (page) => {
+    await page.getByRole('button', { name: 'Page links' }).click()
+    const users = page.getByRole('menuitem', { name: 'Users' })
+    const archive = page.getByRole('menuitem', { name: 'Archive' })
+    await archive.waitFor()
+    assert.equal(await archive.getAttribute('href'), null)
+    assert.equal(await archive.getAttribute('aria-disabled'), 'true')
+    assert.equal(await archive.evaluate((element) => getComputedStyle(element).cursor), 'not-allowed')
+    await users.focus()
+    await page.keyboard.press('ArrowDown')
+    assert.equal(await page.evaluate(() => document.activeElement?.textContent?.trim()), 'Users')
+    const before = page.url()
+    await archive.click({ force: true })
+    assert.equal(page.url(), before)
+  })
+})
+
 // 建议浮层比 Modal 面板的剩余高度长：面板裁切时下沿两角落在遮罩上，而不是浮层里。
 test('a suggestion popup at the bottom of a modal shows whole', async () => {
   await within(await open(browser, '/', LIGHT), async (page) => {
@@ -180,6 +199,25 @@ test('a tooltip on the first row of a bordered infolist shows whole above the fr
     await tooltip.waitFor()
     assert.deepEqual(await wholeOutside(tooltip, '.kxed-infolist-bordered', 'top'), WHOLE)
   })
+})
+
+// /detail 首个 entry 贴着页面起始边：居中的说明会越出视口左缘，anchor positioning 的回退让它贴着值的起始端铺开。
+test('a tooltip on an entry at the page start edge stays inside the viewport', async () => {
+  for (const width of [1440, 375]) {
+    await within(await open(browser, '/detail', LIGHT), async (page) => {
+      await page.setViewportSize({ width, height: 900 })
+      const anchor = page.locator('.kxed-infolist-entry-tooltip').first()
+      await anchor.hover()
+      const tooltip = anchor.locator(':scope > [role="tooltip"]')
+      await tooltip.waitFor()
+      const box = await tooltip.evaluate(async (element) => {
+        await Promise.all(element.getAnimations().map((animation) => animation.finished))
+        const { left, right } = element.getBoundingClientRect()
+        return { left, right, viewport: document.documentElement.clientWidth }
+      })
+      assert.ok(box.left >= 0 && box.right <= box.viewport, `${width}: tooltip spans ${box.left}..${box.right} in ${box.viewport}`)
+    })
+  }
 })
 
 test('a row menu in a scrolling table reaches past the scroll area and shows whole', async () => {

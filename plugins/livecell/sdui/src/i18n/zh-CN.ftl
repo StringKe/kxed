@@ -64,6 +64,11 @@ sdui-popconfirm-title = 确定要执行吗？
 
 sdui-list-error = 列表加载失败
 sdui-list-forbidden = 你没有查看此列表的权限
+sdui-record-error-cursor-keys = 这张表的记录没有唯一标识，无法翻页
+sdui-record-error-cursor-size = 翻页链接过长，无法打开，请回到第一页
+sdui-record-error-cursor-invalid = 翻页链接已失效，请回到第一页
+sdui-record-error-children = 子行加载失败
+sdui-record-error-pagination-mode = 数据源返回的分页方式与表格要求的不一致
 sdui-pagination-first = 第一页
 sdui-pagination-previous = 上一页
 sdui-pagination-next = 下一页

@@ -211,6 +211,23 @@
   color: var(--kxed-primary-text);
 }
 
+/* 禁用的 Link 没有 href，按 data-kxed-disabled 画禁用外观：忙碌态也写 aria-disabled，外观却保持不变。
+   写在颜色与 variant 规则之后，同特异度时靠先后顺序盖过它们。 */
+.kxed-link[data-kxed-disabled],
+.kxed-link.kxed-color-default[data-kxed-disabled] {
+  color: var(--kxed-disabled-color);
+  text-decoration: none;
+  cursor: not-allowed;
+}
+
+.kxed-button[data-kxed-disabled],
+.kxed-button.kxed-color-default[data-kxed-disabled] {
+  border-color: var(--kxed-disabled-border);
+  background: var(--kxed-disabled);
+  color: var(--kxed-disabled-color);
+  cursor: not-allowed;
+}
+
 .kxed-action-badge {
   display: inline-flex;
   align-items: center;

@@ -71,6 +71,41 @@
   inset-inline-end: 0;
 }
 
+/* 与锚点浮层一致：支持 anchor positioning 时顶层面板 fixed 并锚定 .kxed-menu，贴视口边时翻到触发器另一端或另一侧。
+   子菜单仍贴父面板外侧，窄屏仍按下文贴视口底部。 */
+@supports (anchor-scope: all) and (position-try-fallbacks: flip-block) {
+  .kxed-menu {
+    anchor-name: --kxed-menu;
+    anchor-scope: --kxed-menu;
+  }
+
+  @media not (max-width: 40rem) {
+    .kxed-menu-panel[data-placement] {
+      position: fixed;
+      position-anchor: --kxed-menu;
+      inset: auto;
+      margin-block: var(--kxed-space-1);
+      position-try-fallbacks: flip-inline, flip-block, flip-block flip-inline;
+    }
+
+    .kxed-menu-panel[data-placement="bottom-start"] {
+      position-area: block-end span-inline-end;
+    }
+
+    .kxed-menu-panel[data-placement="bottom-end"] {
+      position-area: block-end span-inline-start;
+    }
+
+    .kxed-menu-panel[data-placement="top-start"] {
+      position-area: block-start span-inline-end;
+    }
+
+    .kxed-menu-panel[data-placement="top-end"] {
+      position-area: block-start span-inline-start;
+    }
+  }
+}
+
 .kxed-menu-sub {
   position: relative;
 }

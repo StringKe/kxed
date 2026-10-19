@@ -275,7 +275,7 @@ async fn an_invalid_cursor_is_a_table_error_the_page_can_recover_from() {
     assert!(mounted
         .html
         .__rendered()
-        .contains("Invalid cursor for this query"));
+        .contains("The page link no longer applies; go back to the first page"));
     let reset = runtime
         .handle(
             message(

@@ -82,7 +82,7 @@ fn alphanumeric_masked_cells_drop_one_time_code_on_request() {
     let field = PinInput::make("code")
         .alphanumeric()
         .mask()
-        .one_time_code(false)
+        .without_one_time_code()
         .cell_label(|index, length| format!("第 {index} 位，共 {length} 位"));
     let html = render_with(&field, json!({"code": "a1"}), true);
     assert!(

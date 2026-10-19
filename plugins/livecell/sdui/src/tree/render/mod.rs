@@ -67,8 +67,14 @@ impl Tree {
         self
     }
 
-    pub fn show_icon(mut self, show: impl IntoClosure<bool>) -> Self {
-        self.show_icon = show.into_closure();
+    /// 不画节点图标，默认画；与 `Alert::without_icon` 同名同义。
+    pub fn without_icon(self) -> Self {
+        self.without_icon_if(true)
+    }
+
+    pub fn without_icon_if(mut self, off: impl IntoClosure<bool>) -> Self {
+        let off = off.into_closure();
+        self.show_icon = Closure::new(move |ctx| !off.get(ctx));
         self
     }
 

@@ -32,7 +32,7 @@ pub(super) fn render(
         row = row.data("livecell-added", "");
     }
     let mut lead = 0;
-    if frame.table.rows.reorderable {
+    if frame.reorderable {
         row = match index {
             Some(index) => draggable(row, index, record.key()).child(reorder_cell(
                 frame,

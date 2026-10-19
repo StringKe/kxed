@@ -216,3 +216,23 @@ async fn invalid_tokens_keys_and_incompatible_sources_fail_without_exposing_rows
         .error()
         .is_some_and(|error| !error.is_retryable()));
 }
+
+#[tokio::test]
+async fn cursor_errors_render_in_the_page_language() {
+    let mut forged = query();
+    forged.set_cursor(Some("garbage".to_string()));
+    let error = source(&[10, 20]).load(&forged).await.unwrap_err();
+    let zh = crate::Language::from(crate::Locale::parse("zh-CN").unwrap());
+    assert_eq!(error.localized_message(&zh), "翻页链接已失效，请回到第一页");
+    assert_eq!(
+        error.message(),
+        "The page link no longer applies; go back to the first page"
+    );
+    let duplicated = MemoryRecords::new([json!({"id":1}), json!({"id":"1"})]);
+    let error = duplicated.load(&query()).await.unwrap_err();
+    assert_eq!(
+        error.localized_message(&zh),
+        "这张表的记录没有唯一标识，无法翻页"
+    );
+    assert!(!error.is_retryable());
+}

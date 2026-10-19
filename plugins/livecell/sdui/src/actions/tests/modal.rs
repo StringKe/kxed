@@ -119,7 +119,7 @@ fn close_button_and_escape_are_independently_switchable() {
         .modal(
             Modal::make("Purge")
                 .without_close_button()
-                .close_on_escape(false),
+                .without_close_on_escape(),
         )
         .render()
         .into_string();

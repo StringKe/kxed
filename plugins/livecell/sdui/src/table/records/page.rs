@@ -270,6 +270,12 @@ impl RecordError {
         self
     }
 
+    /// SDUI 自己判定的永久失败：显示取内置目录 `key`，`message()` 是它的英文。
+    pub(crate) fn builtin_permanent(key: &'static str) -> Self {
+        let message = crate::i18n::builtin().message(key);
+        Self::permanent(message.text(&Language::default())).with_builtin_message(message)
+    }
+
     pub fn message(&self) -> &str {
         &self.message
     }

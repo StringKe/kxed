@@ -22,7 +22,7 @@ pub(crate) struct TableRows {
     pub record_url_new_tab: bool,
     pub record_action: Option<Closure<String>>,
     pub record_arguments: Option<Closure<Vec<Value>>>,
-    pub reorderable: bool,
+    pub reorderable: Closure<bool>,
     pub reorder_label: Closure<String>,
     pub move_up_label: Closure<String>,
     pub move_down_label: Closure<String>,
@@ -46,7 +46,7 @@ impl TableRows {
             record_url_new_tab: false,
             record_action: None,
             record_arguments: None,
-            reorderable: false,
+            reorderable: Closure::value(false),
             reorder_label: crate::i18n::msg("sdui-table-reorder-row"),
             move_up_label: crate::i18n::msg("sdui-move-up"),
             move_down_label: crate::i18n::msg("sdui-move-down"),
@@ -154,8 +154,12 @@ impl Table {
 
     /// 允许拖拽重排。重排结果发到 `TableState::reorder_action`，产品在组件的 `event` 里
     /// 用 `TableState::reorder` 解出新顺序并自行持久化。
-    pub fn reorderable(mut self) -> Self {
-        self.rows.reorderable = true;
+    pub fn reorderable(self) -> Self {
+        self.reorderable_if(true)
+    }
+
+    pub fn reorderable_if(mut self, reorderable: impl IntoClosure<bool>) -> Self {
+        self.rows.reorderable = reorderable.into_closure();
         self
     }
 

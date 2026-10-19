@@ -1,6 +1,6 @@
 //! 同一个配置项只有一种 setter 写法：同一个 impl 里不能既有返回 `Self` 或 `Result<Self, _>` 的公开 `x(self, ..)` 又有 `with_x(self, ..)`，
 //! 有裸名 `x` 时收闭包的变体写 `x_with` 不写 `x_using`；`*Plugin`、`*Options`、`*Service` 与 `*Store` 的 inherent impl 里消耗 `self`
-//! 的配置项只写 `with_x`，登记业务组件的动词见例外；收 `&self` 又不返回 `Self` 的 `with_x` 是包装或转换，不是 setter，要写动词。适用范围见 `docs/NAMING.md` 第 3 节；同名 getter 不返回 `Self`，不算第二种写法。
+//! 的配置项只写 `with_x`，登记业务组件的动词见例外；收 `&self` 又不返回 `Self` 的 `with_x` 是包装或转换，不是 setter，要写动词，消耗 `self` 的 setter 不用 `wrap_`、`append_` 前缀；收 `IntoClosure<bool>` 的开关以 `_if` 结尾，由闭包算出的状态词除外。适用范围见 `docs/NAMING.md` 第 3 节；同名 getter 不返回 `Self`，不算第二种写法。
 
 use super::exceptions::PLUGIN_REGISTRATIONS;
 use super::identifier;
@@ -21,6 +21,23 @@ const SCOPED: &[&str] = &["FnOnce(", "FnMut(", "Fn("];
 const SIGNATURE_LINES: usize = 6;
 /// 带 `where` 的 impl 头跨行时最多看这么多行找 `{`。
 const IMPL_LINES: usize = 12;
+const CONDITION: &str = "IntoClosure<bool>";
+const CONDITIONAL: &str = "_if";
+/// 由闭包算出的状态值，不是打开或关掉一项行为的开关，同 Filament 的 `visible(Closure)`。
+const STATES: &[&str] = &[
+    "visible",
+    "authorize",
+    "checked",
+    "loading",
+    "has_more",
+    "stale",
+    "expanded",
+    "open",
+    "spinning",
+    "saved",
+];
+/// `&self` 上包装与转换的动词，不作 setter 前缀。
+const WRAPPERS: &[&str] = &["wrap_", "append_"];
 
 pub(super) fn failures(name: &str, lines: &[&str]) -> Vec<String> {
     let mut failures = Vec::new();
@@ -43,6 +60,15 @@ pub(super) fn failures(name: &str, lines: &[&str]) -> Vec<String> {
         let Some(setter) = setter(lines, index, trimmed) else {
             continue;
         };
+        if takes_condition(&signature(lines, index))
+            && !setter.ends_with(CONDITIONAL)
+            && !STATES.contains(&setter)
+        {
+            failures.push(format!("{name}:{}: `{setter}` takes an `IntoClosure<bool>` condition; write the switch as `{setter}()` plus `{setter}_if(..)`, or `without_x()` plus `without_x_if(..)` when it turns off a default, or register a computed state word in setters::STATES", index + 1));
+        }
+        if WRAPPERS.iter().any(|prefix| setter.starts_with(prefix)) {
+            failures.push(format!("{name}:{}: `{setter}` consumes self and returns Self, so it is a setter; `wrap_` and `append_` name wrappers and conversions on `&self`, name the setter after the state it sets", index + 1));
+        }
         if let Some(owner) = owner.as_deref().filter(|owner| is_with_only(owner, setter)) {
             failures.push(format!("{name}:{}: `{owner}::{setter}` configures a plugin, service, store or options value; name it `with_{setter}`, or register a component-declaring verb in exceptions::PLUGIN_REGISTRATIONS", index + 1));
         }
@@ -163,6 +189,16 @@ fn borrowing_with<'a>(
         returned.contains("Self") || owner.is_some_and(|owner| identifier(returned) == owner);
     let scoped = SCOPED.iter().any(|closure| header.contains(closure));
     (borrows && !returns_self && !scoped).then_some(function)
+}
+
+/// 紧跟 receiver 的第一个参数收 `IntoClosure<bool>`，`impl` 前可以带 `$crate::` 这类路径。
+fn takes_condition(signature: &str) -> bool {
+    let header = signature.split('{').next().unwrap_or_default();
+    header
+        .split_once('(')
+        .and_then(|(_, parameters)| parameters.split_once(','))
+        .and_then(|(_, rest)| rest.split([',', ')']).next())
+        .is_some_and(|argument| argument.contains(CONDITION))
 }
 
 fn signature(lines: &[&str], index: usize) -> String {

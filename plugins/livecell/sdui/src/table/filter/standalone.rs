@@ -156,8 +156,8 @@ impl QueryFilter {
         }
     }
 
-    /// 折叠时显示前几个筛选项，其余收进「展开」。
-    pub fn visible(mut self, count: usize) -> Self {
+    /// 折叠时显示前几个筛选项，其余收进「展开」；与 `Table::filters_visible` 同名同义。
+    pub fn filters_visible(mut self, count: usize) -> Self {
         self.visible = count;
         self
     }

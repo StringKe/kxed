@@ -70,7 +70,7 @@ pub(super) fn render(drawer: &Drawer, ctx: &ClosureCtx<'_>) -> Html {
     }
     if drawer.modal {
         let backdrop = HtmlDiv::new().class("kxed-drawer-backdrop");
-        root = root.child(if drawer.close_on_backdrop {
+        root = root.child(if drawer.close_on_backdrop.get(ctx) {
             backdrop.attr("x-on:click", "kxedSet(false)")
         } else {
             backdrop
@@ -137,7 +137,7 @@ fn panel(drawer: &Drawer, ctx: &ClosureCtx<'_>, ids: &Ids) -> Html {
             .aria("modal", "true")
             .attr("x-on:keydown.tab", "kxedTrap($event)");
     }
-    if drawer.close_on_escape {
+    if drawer.close_on_escape.get(ctx) {
         panel = panel.attr("x-on:keydown.escape", "kxedEscape($event)");
     }
     if description.is_some() {

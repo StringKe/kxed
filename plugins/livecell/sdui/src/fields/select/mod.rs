@@ -32,7 +32,7 @@ pub struct Select {
     pub(super) has_more: Closure<bool>,
     pub(super) load_more_action: Option<Closure<String>>,
     pub(super) load_more_label: Closure<String>,
-    pub(super) wrap_option_labels: Closure<bool>,
+    pub(super) option_label_wrap: Closure<bool>,
     pub(super) option_html: bool,
 }
 
@@ -58,7 +58,7 @@ impl Select {
             has_more: Closure::value(false),
             load_more_action: None,
             load_more_label: crate::i18n::msg("sdui-load-more"),
-            wrap_option_labels: Closure::value(true),
+            option_label_wrap: Closure::value(true),
             option_html: false,
         }
     }
@@ -93,13 +93,14 @@ impl Select {
         self
     }
 
-    /// 选项标签是否换行，默认换行。关掉后超长标签在面板里截断成省略号。
-    pub fn wrap_option_labels(self) -> Self {
-        self.wrap_option_labels_if(true)
+    /// 超长选项标签在面板里截断成省略号，不再换行。默认换行。
+    pub fn without_option_label_wrap(self) -> Self {
+        self.without_option_label_wrap_if(true)
     }
 
-    pub fn wrap_option_labels_if(mut self, wrap: impl IntoClosure<bool>) -> Self {
-        self.wrap_option_labels = wrap.into_closure();
+    pub fn without_option_label_wrap_if(mut self, off: impl IntoClosure<bool>) -> Self {
+        let off = off.into_closure();
+        self.option_label_wrap = Closure::new(move |ctx| !off.get(ctx));
         self
     }
 
@@ -199,7 +200,7 @@ impl Select {
                     remote_search: self.remote_search.get(&ctx),
                     search_value: &self.search_text(&prepared.name, &ctx),
                     multiple,
-                    wrap_labels: self.wrap_option_labels.get(&ctx),
+                    wrap_labels: self.option_label_wrap.get(&ctx),
                     option_html: self.option_html,
                 },
             );

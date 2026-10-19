@@ -68,6 +68,54 @@
   transform-origin: center right;
 }
 
+/* 支持 anchor positioning 时面板改为 fixed 并锚定所在的 .kxed-overlay-anchor，贴视口边时按 position-try-fallbacks
+   先贴着触发器一端铺开、再翻到另一侧；不支持时沿用上面的绝对定位。margin 四边同值，换位后与触发器、视口边都隔一段间距。 */
+@supports (anchor-scope: all) and (position-try-fallbacks: flip-block) {
+  .kxed-overlay-anchor {
+    anchor-name: --kxed-overlay-anchor;
+    anchor-scope: --kxed-overlay-anchor;
+  }
+
+  .kxed-tooltip-panel[data-placement] {
+    position: fixed;
+    position-anchor: --kxed-overlay-anchor;
+    inset: auto;
+    margin: var(--kxed-space-2);
+    translate: none;
+  }
+
+  /* 窄屏的 Popover、Popconfirm 与 HoverCard 仍按下文贴视口底部展开。 */
+  @media not (max-width: 40rem) {
+    .kxed-overlay-panel[data-placement] {
+      position: fixed;
+      position-anchor: --kxed-overlay-anchor;
+      inset: auto;
+      margin: var(--kxed-space-2);
+      translate: none;
+    }
+  }
+
+  :is(.kxed-overlay-panel, .kxed-tooltip-panel)[data-placement="top"] {
+    position-area: top;
+    position-try-fallbacks: top span-right, top span-left, bottom, bottom span-right, bottom span-left;
+  }
+
+  :is(.kxed-overlay-panel, .kxed-tooltip-panel)[data-placement="bottom"] {
+    position-area: bottom;
+    position-try-fallbacks: bottom span-right, bottom span-left, top, top span-right, top span-left;
+  }
+
+  :is(.kxed-overlay-panel, .kxed-tooltip-panel)[data-placement="start"] {
+    position-area: inline-start;
+    position-try-fallbacks: inline-end, top, bottom;
+  }
+
+  :is(.kxed-overlay-panel, .kxed-tooltip-panel)[data-placement="end"] {
+    position-area: inline-end;
+    position-try-fallbacks: inline-start, top, bottom;
+  }
+}
+
 .kxed-overlay-panel {
   width: max-content;
   max-width: min(22rem, calc(100vw - 2 * var(--kxed-space-4)));

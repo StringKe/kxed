@@ -209,7 +209,7 @@ fn live_drawer_sends_each_toggle_and_trigger_is_wired_to_the_panel() {
 fn non_modal_drawer_drops_backdrop_trap_and_aria_modal() {
     let html = edit_drawer("side")
         .non_modal()
-        .close_on_escape(false)
+        .without_close_on_escape()
         .without_close_button()
         .render()
         .into_string();
@@ -220,7 +220,7 @@ fn non_modal_drawer_drops_backdrop_trap_and_aria_modal() {
     assert!(!html.contains("x-on:keydown.escape="));
     assert!(!html.contains("kxed-drawer-close"));
     let fixed = edit_drawer("pinned")
-        .close_on_backdrop(false)
+        .without_close_on_backdrop()
         .render()
         .into_string();
     assert!(fixed.contains("<div class=\"kxed-drawer-backdrop\"></div>"));

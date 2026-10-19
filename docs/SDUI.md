@@ -63,7 +63,7 @@ Action::make("deleteUser")
 
 `Action` 没有 modal 时直接 render 为结构化 call。modal 表单字段写在 `$modal:<action key>` 命名空间下，两个 modal 用同名字段不共用状态，handler 用 `modal_field(key, field)` 读取。面板带 `role="dialog"`、`aria-modal`、`aria-labelledby`、可选 `aria-describedby`、右上角带 `aria-label` 的关闭按钮，以及首尾相接的焦点陷阱；Escape、取消、关闭与 backdrop 都把焦点还给触发按钮。modal 的 open/close 由 runtime 的 `kxedDisclosure` 组件管理，字段仍是 server state；只有匹配该 action 的 `message.completed` hook（browser runtime 同时以 `kxed:message.completed` window event 派发）才关闭默认 modal，失败和 validation 不会被浏览器伪装成成功。默认 Modal 只是可替换产品 UI，第三方仍可用 hook、directive 和 `HtmlXXXX` 实现自己的 overlay。
 
-action 外观由 `ActionChrome` 一次给全：label 与 `hidden_label`、`visible`、`authorize`、`icon` 与 `icon_position`、`tooltip`、`badge` 与 `badge_color`、`keybindings`、`color`、`size`、`variant`、`disabled`、附加 class 与属性、Alpine 指令与 assets。`keybindings` 渲染为触发按钮上的 `data-livecell-shortcut`（JSON 数组，`ActionChrome::shortcut_bindings()` 给出），由 runtime 匹配按键并点击按钮；`.kxed-action` 外壳只在有 modal 或快捷键提示时出现。`.alpine(directive, expression)` 与 `extra_attribute` 写入的表达式只能用 [Alpine CSP 子集](LIVECELL.md#alpine-csp-子集)。`Button`、`Link`、`Action` 与 `ActionGroup` 都持有它，因此外观与授权只有一套实现；`authorize` 求值为假时整个 action 不渲染，不是渲染成禁用。
+action 外观由 `ActionChrome` 一次给全：label 与 `hidden_label`、`visible`、`authorize`、`icon` 与 `icon_position`、`tooltip`、`badge` 与 `badge_color`、`keybindings`、`color`、`size`、`variant`、`disabled`、附加 class 与属性、Alpine 指令与 assets。`keybindings` 渲染为触发按钮上的 `data-livecell-shortcut`（JSON 数组，`ActionChrome::shortcut_bindings()` 给出），由 runtime 匹配按键并点击按钮；`.kxed-action` 外壳只在有 modal 或快捷键提示时出现。`.alpine(directive, expression)` 与 `extra_attribute` 写入的表达式只能用 [Alpine CSP 子集](LIVECELL.md#alpine-csp-子集)。`Button`、`Link`、`Action` 与 `ActionGroup` 都持有它，因此外观与授权只有一套实现；`authorize` 求值为假时整个 action 不渲染，不是渲染成禁用。`<a>` 没有原生 `disabled`，`disabled()` 或 `disabled_if(..)` 成立的 `Link` 与被 scheme 白名单拒绝的 URL 走同一条路径：不写 `href` 与 `data-livecell-navigate`，写 `aria-disabled="true"`、`tabindex="-1"` 与 `data-kxed-disabled`；禁用外观按 `data-kxed-disabled` 选择，忙碌态写的 `aria-disabled` 不改变外观。
 
 `ActionGroup` 把一组 action 收进以分组 chrome 为触发按钮的 [Menu](#menu)，或用 `inline()` 并排渲染；页头与表格行的「更多」因此是同一个组件。`overflow(n)` 平铺前 n 个，见该节。`DeleteAction`、`EditAction`、`ViewAction`、`CreateAction`、`ReplicateAction` 是配好 label、颜色与确认文案的构造函数，不绑定任何持久化语义。按钮主次按 Ant 规范，每个区域只留一个主按钮：
 
@@ -233,7 +233,9 @@ impl RecordSource for Users {
 
 游标只是查询边界，不是授权凭证，也不提供加密。内存和 SeaORM 游标包含查询条件及排序值，限制为 16 KiB，解析失败或查询不匹配时拒绝加载。数据源仍必须在每次加载时应用可信 scope。删除边界记录不会使下一页失效，但并发修改排序字段可能移动记录；游标不提供跨请求的数据快照保证。自定义 service 可以使用自己的 token 格式。
 
-`RecordError` 的文案原样显示给最终用户，表格不记录日志。组件库或应用的错误可以用 `with_builtin_message(builtin.message(key))` 带上一份 `Builtin` 目录的条目（`RecordError::translated(builtin.message(key))` 是可重试错误的简写，`message()` 取条目的英文），表格在 render 时按 page locale 显示 `localized_message(ctx)`，`message()` 仍是给日志用的原文；mount 与事件里同样传所在的 ctx，参数规则见[界面语言](#界面语言)。Fly 的 `ResourceError` 有同名同义的一组方法，两者互相转换时带着目录条目。数据源自己记录内部错误，再返回不含 SQL、连接串或堆栈的固定文案。`load` 遇到可重试错误时保留上一页记录并额外渲染一行 `role="alert"` 的错误。`RecordError::permanent` 包含权限拒绝，表格会清空记录、总数、分组、展开行数据和选中集合，即使启用了 `keep_selection_on_reload`。后续成功加载可以恢复记录，但只有新的选择事件才能恢复选中集合。`RecordError::forbidden` 是永久错误的一种，表格只渲染 `data-state="forbidden"` 的无权限行（`forbidden_heading` 加错误文案），不再显示空态或错误行。
+`RecordError` 的文案原样显示给最终用户，表格不记录日志。组件库或应用的错误可以用 `with_builtin_message(builtin.message(key))` 带上一份 `Builtin` 目录的条目（`RecordError::translated(builtin.message(key))` 是可重试错误的简写，`message()` 取条目的英文），表格在 render 时按 page locale 显示 `localized_message(ctx)`，`message()` 仍是给日志用的原文；mount 与事件里同样传所在的 ctx，参数规则见[界面语言](#界面语言)。
+
+SDUI 自己产生的取数错误都带 `sdui-record-error-` 开头的条目：`MemoryRecords` 的游标失效、游标过长与记录 key 不唯一，`RecordSource::children` 的默认实现，以及数据源返回的分页方式与查询不一致。Fly 的 `ResourceError` 有同名同义的一组方法，两者互相转换时带着目录条目。数据源自己记录内部错误，再返回不含 SQL、连接串或堆栈的固定文案。`load` 遇到可重试错误时保留上一页记录并额外渲染一行 `role="alert"` 的错误。`RecordError::permanent` 包含权限拒绝，表格会清空记录、总数、分组、展开行数据和选中集合，即使启用了 `keep_selection_on_reload`。后续成功加载可以恢复记录，但只有新的选择事件才能恢复选中集合。`RecordError::forbidden` 是永久错误的一种，表格只渲染 `data-state="forbidden"` 的无权限行（`forbidden_heading` 加错误文案），不再显示空态或错误行。
 
 表体按状态区分四种行，都带 `data-state`：尚未取回任何一页时渲染 `skeleton_rows` 行骨架（`loading`，第一行带 `loading_label` 读屏提示），取数成功但没有记录时渲染空态（`empty`），读取失败渲染错误行（`error`），无权限渲染 `forbidden`，标题取 `forbidden_heading`，`forbidden_actions(..)` 放回到允许访问的上一级这类出路，空态动作不出现在无权行里。可重试错误的错误行带一个重试按钮，点击发出 `TableState::reload_action()`（`$table.<表>.$reload`），`apply_event` 见到它按原查询返回 `Reload`，按钮在往返期间由 runtime 写 `aria-busy`；永久错误重试只会得到同样结果，错误行只有文案。已有数据时重新取数不清空表体，只在滚动区上叠一层半透明遮罩，旧数据保持可读：浏览器在请求往返期间给触发控件（翻页、排序、导航时是页面根）写 `data-kxed-busy="true"`，服务端在 `Loading` 状态下带着上一页渲染时给外层写 `aria-busy="true"`，两者都触发遮罩，遮罩在 `--kxed-delay-busy` 之后才淡入，短往返看不到闪烁。
 
@@ -305,7 +307,7 @@ let filters = filters.declare(capabilities.clone());
 let list = ListState::new("feed", source).declare(capabilities);
 
 // render 里，`filters` 是组件持有的同一份 FilterState：
-QueryFilter::make(&filters).filter(status_filter()).visible(2);
+QueryFilter::make(&filters).filter(status_filter()).filters_visible(2);
 # let _ = list;
 # }
 ```
@@ -464,7 +466,7 @@ Widgets::make()
 
 `Badge::make(text)` 对标 Mantine Badge，`color(Color)` 取语义色，`variant(BadgeVariant::Filled | Light | Outline | Dot)` 写进 `data-variant`，`size(Size)` 写进 `data-kxed-size`，高度是尺寸表里的 18、22、26px。`dot()` 是 `variant(BadgeVariant::Dot)` 的简写，对标 Ant `Badge status`：显示语义色圆点加文字。
 
-`Tag::make(text)` 对标 Ant Tag，`color(Color)` 取语义色，`size(Size)` 写进 `data-kxed-size`，高度与 Badge 同为尺寸表里的 18、22、26px，外观复用 `kxed-tag` 药丸（与 `TagsInput`、表格筛选、Cascader 的 chip 同一套样式）。不调用 `closable` 时是纯展示；`closable(action)` 加关闭按钮，点击时以 `data-livecell-click` 回传该动作，`close_arguments(values)` 附带参数，wire 约定与 `Action`、`Button` 相同。`close_label` 覆盖关闭按钮的可访问名，默认 `Remove tag`。
+`Tag::make(text)` 对标 Ant Tag，`color(Color)` 取语义色，`size(Size)` 写进 `data-kxed-size`，高度与 Badge 同为尺寸表里的 18、22、26px，外观复用 `kxed-tag` 药丸（与 `TagsInput`、表格筛选、Cascader 的 chip 同一套样式）。不调用 `close_action` 时是纯展示；`close_action(action)` 加关闭按钮（与 `Alert::close_action` 同名），点击时以 `data-livecell-click` 回传该动作，`close_arguments(values)` 附带参数，wire 约定与 `Action`、`Button` 相同。`close_label` 覆盖关闭按钮的可访问名，默认 `Remove tag`。
 
 `Indicator::make(content)` 对标 Mantine Indicator，在 `content` 角落叠一个语义色圆点或数字。`value(n)` 切到数字形态，超过 `max`（默认 99）显示 `<max>+`；取值为 0 时默认隐藏，`show_zero()` 强制显示。`position(IndicatorPosition::TopEnd | TopStart | BottomEnd | BottomStart)` 写进 `data-placement`。指示器本身 `aria-hidden`，`label(text)` 附加一段只供读屏的说明。
 
@@ -610,7 +612,7 @@ fn render(&self, ctx: RenderCtx<'_>) -> Html {
 - 子节点在 `role="group"` 里。
 - 只有一个 treeitem 的 `tabindex` 是 0：最近操作的节点，其次第一个已选或已勾选且在页面上的节点，否则第一个根节点。
 
-展开钮、勾选框与文案是不可聚焦的 span，点击走 livecell call。browser runtime 的 `kxed:tree` 扩展处理键盘：上下键、Home 与 End 在可见节点之间移动焦点，右键展开或进入第一个子节点，左键折叠或回到父节点，Enter 选择，Space 勾选。拖拽时它按行高上下四分之一判定 `before` 与 `after`，中间一半判定 `inside`。`show_line()` 画连接线，`show_icon(false)` 隐藏图标，没有节点或搜索无命中时渲染 `role="status"` 提示，文案用 `empty_message` 与 `no_match_message` 设置。
+展开钮、勾选框与文案是不可聚焦的 span，点击走 livecell call。browser runtime 的 `kxed:tree` 扩展处理键盘：上下键、Home 与 End 在可见节点之间移动焦点，右键展开或进入第一个子节点，左键折叠或回到父节点，Enter 选择，Space 勾选。拖拽时它按行高上下四分之一判定 `before` 与 `after`，中间一半判定 `inside`。`show_line()` 画连接线，`without_icon()` 隐藏图标，没有节点或搜索无命中时渲染 `role="status"` 提示，文案用 `empty_message` 与 `no_match_message` 设置。
 
 `TreeSelect::make(name, &state)` 是字段，走 `Field` 的值存储、校验、disabled、readonly 与错误外壳。`TreeState` 的 `multiple` 与 `checkable` 决定单选、多选或勾选多选。单选的值是字符串，清空时是 `null`；多选与勾选是数组。字段值是唯一真源，树的选择与勾选每次从字段值读回，字段值缺席时取 `TreeState` 的默认选择。勾选多选的 `show_checked_strategy(ShowChecked)` 决定值里放哪些节点，缺省 `All`：`All` 放全部勾选节点，`Parent` 在父节点全选时只放父节点，`Child` 只放没有可用子节点的节点。禁用节点不参与联动，已勾选的禁用节点和禁用父节点下的勾选节点在三档下都保留，折叠后的值经联动总能还原成同一组勾选。`ShowChecked` 与多选 `Cascader` 共用同一套算法，对应 Ant Design 的 `SHOW_ALL`、`SHOW_PARENT`、`SHOW_CHILD`。
 
@@ -683,7 +685,7 @@ if !contact::validator().report(&self.form, ctx) {
 服务端边界必须记住：
 
 - disabled 字段不带 `data-livecell-restore` 与 `data-livecell-bind`，并且 `Field::dehydrated` 默认返回 `None`。浏览器只按 `value != defaultValue` 判脏，devtools 去掉 `disabled` 属性再改值就能写进 field store，因此服务端一侧必须自己排除。需要保留提交时显式写 `.saved(true)`。
-- readonly 与 `readonly_if` 求值为真的字段同样默认不进提交面：控件仍带 `data-livecell-bind`，浏览器去掉 `readonly` 属性或直接发 `field:` 写入就能改值。显式 `.saved(true)` 后值照常提交，service 要按记录原值复核。`KeyValue::editable_keys(false)` 与 `FileUpload::deletable_if(false)` 只影响渲染，键与描述符照常提交，提交面里没有可信原值，不允许改动的键或附件由 service 按记录原值复核。
+- readonly 与 `readonly_if` 求值为真的字段同样默认不进提交面：控件仍带 `data-livecell-bind`，浏览器去掉 `readonly` 属性或直接发 `field:` 写入就能改值。显式 `.saved(true)` 后值照常提交，service 要按记录原值复核。`KeyValue::without_key_editing()` 与 `FileUpload::deletable_if(false)` 只影响渲染，键与描述符照常提交，提交面里没有可信原值，不允许改动的键或附件由 service 按记录原值复核。
 - `visible` 求值为假的字段不参与 `Validator` 判定，`Field::dehydrated` 也默认返回 `None`：错误无处显示，切换条件之前留下的旧值不进提交面。`.saved(true)` 同样可以保留它。
 - `Repeater` 与 `Builder` 交给 `Validator` 或 `Dehydrator` 时，服务端按 store 里的条目做一次收集渲染，把子字段展开成 `lines.0.qty` 这类限定名，逐条执行 required、规则、disabled 与 visible。`block_previews` 下同样按表单展开，因为预览只改变展示。被排除的容器连同全部子字段一起离开提交面。
 - 表格的选中集合只取当前页记录里存在的 key，去重后最多 `MAX_PER_PAGE` 个；浏览器写进 `$table.<表>.selected` 的其他 key 被丢弃。
@@ -769,7 +771,7 @@ Autocomplete::make("city").options_with(|ctx| suggest_cities(ctx)).min_chars(2us
 
 两者都由可见输入框加一个隐藏的值载体组成。可见输入框只负责编辑，不带 `name` 与 wire 属性；字段的 `name`、`data-livecell-model`、`data-livecell-bind` 与 `data-livecell-restore` 挂在载体上，载体是带 `hidden` 与 `data-kxed-carrier` 的 text input。browser runtime 的 `pinMaskPlugin` 改写载体后派发 `input`，值填满时再派发 `change`，字段更新与表单提交都从载体读值。载体不用 `type="hidden"`：表单态恢复按 `value` 与 `defaultValue` 判脏，`type="hidden"` 判不出用户改动。`.on(...)` 绑定的动作留在可见输入框上；live 绑定只在 input 与 change 上生效。`$set(name, value)` 只写载体，可见格在下一次服务端渲染时更新。
 
-`PinInput::make(name)` 渲染 `length(n)` 个单字符格，默认 4 格，放在 `role="group"` 容器里。label 的 `for` 指向首格，每格的 `aria-label` 缺省取目录里的 `sdui-pin-cell`，渲染时按格传入 Fluent 参数 `$index`（从 1 起的格序号）与 `$length`（格数），应用目录覆盖这一条即可换成别的语言或措辞；`cell_label(|index, length| ..)` 用闭包按同样两个参数逐格生成。`numeric()`（默认）与 `alphanumeric()` 决定每格的 `inputmode`、`pattern` 和服务端字符集。`mask()` 把每格渲染成 password 并按敏感字段处理。`one_time_code(bool)` 控制首格是否带 `autocomplete="one-time-code"`，默认开启。插件负责键入后跳格、空格退格回到前一格、粘贴过滤后分发，以及自动填充整码的分发。服务端注册 `pin_length` 与 `pin_charset` 两条规则：值必须是字符串或数字，字符数等于 `length`，每个字符属于所选字符集；缺席、Null 与空串交给 `required`，纯空白、数组与对象判为不合法。
+`PinInput::make(name)` 渲染 `length(n)` 个单字符格，默认 4 格，放在 `role="group"` 容器里。label 的 `for` 指向首格，每格的 `aria-label` 缺省取目录里的 `sdui-pin-cell`，渲染时按格传入 Fluent 参数 `$index`（从 1 起的格序号）与 `$length`（格数），应用目录覆盖这一条即可换成别的语言或措辞；`cell_label(|index, length| ..)` 用闭包按同样两个参数逐格生成。`numeric()`（默认）与 `alphanumeric()` 决定每格的 `inputmode`、`pattern` 和服务端字符集。`mask()` 把每格渲染成 password 并按敏感字段处理。首格默认带 `autocomplete="one-time-code"`，`without_one_time_code()` 去掉。插件负责键入后跳格、空格退格回到前一格、粘贴过滤后分发，以及自动填充整码的分发。服务端注册 `pin_length` 与 `pin_charset` 两条规则：值必须是字符串或数字，字符数等于 `length`，每个字符属于所选字符集；缺席、Null 与空串交给 `required`，纯空白、数组与对象判为不合法。
 
 `MaskInput::make(name, mask)` 的 `mask` 语法：`9` 是数字，`a` 是 ASCII 字母，`*` 是任意非控制字符，`\` 让下一个字符成为字面量，其余字符原样作为字面量。插件在输入时按 mask 实时格式化并保持光标位置；字面量只在其后有槽位被填时显示。placeholder 默认是把槽位写成 `_` 的 mask，`maxlength` 等于完整格式的长度，全数字槽位时加 `inputmode="numeric"`。服务端注册 `mask` 规则：值必须完整匹配格式化形态，或恰好是填满全部槽位的原值。提交面按 mask 规范化：默认提交格式化值，`unmasked()` 时只提交槽位字符，例如 `(555) 123-4567` 提交为 `5551234567`。规范化占用 `dehydrate_state_using`，两者不能同时声明。
 
@@ -985,7 +987,7 @@ N>1 下会话通知经 relay 扇出到其余节点，写法与 N=1 相同：图�
 
 Drawer 的开合是服务端状态，写在 field store 的 `$drawer.<key>` 下（`DRAWER_FIELD_ROOT`、`drawer_field(key)`）。key 规整成只含字母、数字、`-` 与 `_` 的段，纯数字 key 补 `_` 前缀，否则 store 会把 `$drawer` 建成数组。面板里的隐藏 input 承载这个值，`$set` 与服务端 morph 都改它，`$get` 先读它，因此批次发出后到响应回来之前开合不会回弹。浏览器改动的开合随下一次批次或重挂回到服务端；`live()` 让每次开合立即以 `field:$drawer.<key>` 更新送到组件 `event`，`DrawerToggle::from_event` 解出 key 与开合，handler 可以在打开时取数。handler 用 `Drawer::open_in(context, key)` 与 `Drawer::close_in(context, key)` 在 event 中开合，写入随本次响应落进 store。store 没有记录时取 `open(...)` 的默认值。开合状态在 store 与快照里，重挂与跨节点重挂后原样恢复。
 
-模态 Drawer 的面板带 `role="dialog"`、`aria-modal="true"`、`aria-labelledby`、可选 `aria-describedby`、`tabindex="-1"`、遮罩与 Tab 焦点陷阱；`non_modal()` 去掉遮罩、陷阱与 `aria-modal`。打开时焦点移进面板，关闭时还给打开前的焦点元素，该元素已被 morph 摘掉时还给触发按钮；开合跟踪以服务端开合初始化，页面载入与 morph 不会被当成一次打开而抢走焦点。Escape、遮罩与关闭按钮分别由 `close_on_escape`、`close_on_backdrop` 与 `without_close_button` 控制。嵌套浮层的按键会冒泡，Drawer 只处理起点最近对话框就是自己的 Tab 与 Escape，内层 Drawer、Modal 或 Popconfirm 的 Escape 不会连带关掉外层。
+模态 Drawer 的面板带 `role="dialog"`、`aria-modal="true"`、`aria-labelledby`、可选 `aria-describedby`、`tabindex="-1"`、遮罩与 Tab 焦点陷阱；`non_modal()` 去掉遮罩、陷阱与 `aria-modal`。打开时焦点移进面板，关闭时还给打开前的焦点元素，该元素已被 morph 摘掉时还给触发按钮；开合跟踪以服务端开合初始化，页面载入与 morph 不会被当成一次打开而抢走焦点。Escape、遮罩与关闭按钮默认都能关闭面板，分别用 `without_close_on_escape`、`without_close_on_backdrop` 与 `without_close_button` 关掉，前两者另有收闭包的 `_if` 变体；Modal 的 `without_close_on_escape` 同名同义。嵌套浮层的按键会冒泡，Drawer 只处理起点最近对话框就是自己的 Tab 与 Escape，内层 Drawer、Modal 或 Popconfirm 的 Escape 不会连带关掉外层。
 
 `Popconfirm::make(action)` 是贴着触发按钮弹出的轻量确认，对标 Ant Popconfirm，只用于不可逆操作。标题用问句写清对象与后果，取消按钮是中性的 `Color::Default` 描边按钮，确认按钮默认 `Color::Danger`。触发按钮不带任何 wire 属性，结构化 call（`arguments` 与 `metadata`）只挂在面板里的确认按钮上，因此点开浮层不会执行动作。面板是带 `aria-labelledby` 与可选 `aria-describedby` 的 `alertdialog`，打开时焦点落在取消按钮上，回车不会直接执行破坏性动作；Escape 与取消收起并把焦点还给触发按钮；点击外部同样收起，焦点落在 body 或已收起的面板里时还给触发按钮，点到其他可聚焦控件时焦点留在该控件上。面板只在匹配动作的校验通过的 `message.completed` 上收起，与 Modal 一致。默认 key 是动作名，同一动作在一页出现多次时用 `key` 区分。
 
@@ -993,7 +995,9 @@ Drawer 的开合是服务端状态，写在 field store 的 `$drawer.<key>` 下�
 
 默认 id 由说明文字导出，同一文字导出同一个 id；同一段说明在一页里出现多次时用 `key` 按行键或序号区分，否则 id 重复。组件库内置的重复调用点自带区分：表格单元格的说明按表、行键与列名导出 id，表头整页选择框按表导出，Infolist entry 按 entry 名导出，`ActionChrome::tooltip` 按说明、控件 markup 与 ctx 名字导出（表格行动作的 ctx 名字是本表命名空间加行键）。`AvatarGroup` 折叠徽标、日历标题与富文本、Markdown 工具栏按钮的说明仍按文字导出，同一页放两个说明相同的这类组件时 id 相同。`ActionChrome::tooltip` 也渲染成这个组件，规则见[反馈](#反馈)。
 
-`OverlayPlacement` 取 `Bottom`、`Top`、`Start`、`End`，写进 `data-placement`，定位全部由 CSS 完成，不做视口碰撞检测。字段问号与表头整页选择框的 Tooltip 固定出在锚点的行尾一侧（`End`），它们常贴着页面起始边，居中出在上方会被视口裁掉一截。视口不超过 40rem 时 Popover、Popconfirm 与 HoverCard 的面板不再贴锚点，改为贴视口底部、左右各留 `--kxed-space-4` 展开，任何位置的触发按钮都不会让面板越出视口；Tooltip 不受影响。`Affix` 把内容钉在视口里：`StickyTop` 与 `StickyBottom` 是粘性吸附，`FixedEnd` 与 `FixedStart` 固定在视口下角，偏移量是写进 `--kxed-affix-offset` 的像素数，不监听滚动事件，容器 class 是 `kxed-affix-container`。Tooltip 与 HoverCard 默认开、关延时都是 100ms，用 `open_delay`、`close_delay` 覆盖。
+`OverlayPlacement` 取 `Bottom`、`Top`、`Start`、`End`，写进 `data-placement`，定位全部由 CSS 完成，runtime 不做碰撞测量。支持 CSS anchor positioning（`anchor-scope` 与 `position-try-fallbacks`，Chrome 131、Safari 26、Firefox 147 起）的浏览器里，面板改为 `position: fixed` 并锚定所在的 `.kxed-overlay-anchor`，不再被祖先的 `overflow` 裁切；按给定方向放不下时先贴着触发器一端铺开，再翻到另一侧，四周与触发器和视口边各隔 `--kxed-space-2`。不支持的浏览器沿用绝对定位，不做视口避让。字段问号与表头整页选择框的 Tooltip 固定出在锚点的行尾一侧（`End`），它们常贴着页面起始边，居中出在上方会被视口裁掉一截。视口不超过 40rem 时 Popover、Popconfirm 与 HoverCard 的面板不再贴锚点，改为贴视口底部、左右各留 `--kxed-space-4` 展开，任何位置的触发按钮都不会让面板越出视口；Tooltip 不受影响。
+
+`Affix` 把内容钉在视口里：`StickyTop` 与 `StickyBottom` 是粘性吸附，`FixedEnd` 与 `FixedStart` 固定在视口下角，偏移量是写进 `--kxed-affix-offset` 的像素数，不监听滚动事件，容器 class 是 `kxed-affix-container`。Tooltip 与 HoverCard 默认开、关延时都是 100ms，用 `open_delay`、`close_delay` 覆盖。
 
 ```rust
 use kxed_livecell_sdui::{Button, Drawer, DrawerPlacement, Popconfirm, Schema, TextInput};
@@ -1015,11 +1019,11 @@ Popconfirm::make("deleteOrder").label("Delete").key(format!("delete-{id}")).argu
 
 ### Menu
 
-`Menu::make(label)` 是下拉菜单，对标 Ant Dropdown 加 Menu 与 Mantine Menu。触发按钮带 `aria-haspopup="menu"`、`aria-controls` 与随开合变化的 `aria-expanded`，面板是以触发按钮命名的 `role="menu"`。触发按钮沿用 `ActionChrome` 的全部 builder；`trigger(html)` 改用任意节点作触发器，例如头像，节点放进一个无按钮样式的 `<button>`，自身不能再含可交互元素，菜单文字改作 `aria-label`。`MenuPlacement` 取 `BottomStart`、`BottomEnd`（默认）、`TopStart`、`TopEnd`，写进 `data-placement`，不做视口碰撞检测；视口不超过 40rem 时面板与子菜单改为贴视口底部、左右各留 `--kxed-space-4` 展开，子菜单盖在父面板上。默认 key 是触发按钮文字，决定面板 id 与 morph 身份，表格每行一个菜单时用 `key` 区分。
+`Menu::make(label)` 是下拉菜单，对标 Ant Dropdown 加 Menu 与 Mantine Menu。触发按钮带 `aria-haspopup="menu"`、`aria-controls` 与随开合变化的 `aria-expanded`，面板是以触发按钮命名的 `role="menu"`。触发按钮沿用 `ActionChrome` 的全部 builder；`trigger(html)` 改用任意节点作触发器，例如头像，节点放进一个无按钮样式的 `<button>`，自身不能再含可交互元素，菜单文字改作 `aria-label`。`MenuPlacement` 取 `BottomStart`、`BottomEnd`（默认）、`TopStart`、`TopEnd`，写进 `data-placement`；支持 anchor positioning 的浏览器里顶层面板与锚点浮层一样 `position: fixed` 锚定 `.kxed-menu`，贴视口边时翻到触发器另一端或另一侧，子菜单仍贴父面板外侧，不支持时不做视口避让；视口不超过 40rem 时面板与子菜单改为贴视口底部、左右各留 `--kxed-space-4` 展开，子菜单盖在父面板上。默认 key 是触发按钮文字，决定面板 id 与 morph 身份，表格每行一个菜单时用 `key` 区分。
 
 菜单项由 `MenuItem` 构造，`Menu` 上的同名方法是它们的简写：
 
-- `MenuItem::action(Action)` 与 `MenuItem::link(Link)` 只给元素补 `role="menuitem"`、`tabindex="-1"` 与菜单 class，事件、参数、`visible`、`authorize`、`disabled` 与 `requires_confirmation` 的确认弹窗都走 Action 与 Link 自己的渲染路径，没有第二套授权或调用逻辑。被隐藏的项不渲染，禁用项保留 `disabled` 并在方向键漫游中跳过。
+- `MenuItem::action(Action)` 与 `MenuItem::link(Link)` 只给元素补 `role="menuitem"`、`tabindex="-1"` 与菜单 class，事件、参数、`visible`、`authorize`、`disabled` 与 `requires_confirmation` 的确认弹窗都走 Action 与 Link 自己的渲染路径，没有第二套授权或调用逻辑。被隐藏的项不渲染；禁用的 Action 保留 `disabled`，禁用的 Link 不带 `href` 而带 `aria-disabled="true"`，两者都在方向键漫游中跳过。
 - `MenuItem::popconfirm(Popconfirm)` 把危险操作放进菜单并就地确认：`Popconfirm` 的触发按钮成为 menuitem（带 `aria-haspopup="dialog"`），确认面板贴着它弹出，结构化 call 仍只在确认按钮上；授权、`visible` 与禁用沿用 `Popconfirm` 自身。面板打开期间菜单保持打开，匹配动作校验通过的 `message.completed` 同时收起面板与菜单。宽屏下菜单贴着视口右缘时用 `placement(OverlayPlacement::Start)` 让面板从菜单项左侧弹出；视口不超过 40rem 时确认面板与其他锚点浮层一样贴视口底部展开，`placement` 不生效。
 - `danger()` 把 Action、Link 或 Popconfirm 换成 `Color::Danger`，菜单以危险色显示；`shortcut(text)` 在右侧显示快捷键提示并写进 `aria-keyshortcuts`，文字按 ARIA 写法给出（如 `Control+Shift+S`），真正的快捷键仍由 `Action::keybinding` 注册。
 - `MenuItem::group(label, items)` 渲染成以标题命名的 `role="group"`；`MenuItem::divider()` 是 `role="separator"`，首尾与连续的分隔线在隐藏项被去掉后折叠。
@@ -1115,6 +1119,7 @@ SDUI、Fly 与第三方组件共用一套设计系统：颜色、阴影、圆角
 |---|---|---|---|---|---|---|
 | Button、ActionGroup 触发器、工具条按钮、筛选 summary、LightFilter 触发器 | 30 | 36 | 42 | `--kxed-radius` 4 | sm 12、md 14、lg 16，行高 1，字重 600 | 高度读 `--kxed-control-height-*`，左右内边距读 `--kxed-button-px-*`；xs 是 24。筛选 summary 与 LightFilter 触发器读所在工具条的 `--kxed-input-height` 与 `--kxed-button-px` |
 | TextInput、Select、Textarea 最小高、DatePicker、NumberInput、TagsInput 外壳、TreeSelect、Autocomplete、Cascader、ColorInput、PinInput 方格、表格搜索、OptionsSearch、账户表单输入 | 30 | 36 | 42 | 4 | sm 12/20、md 14/22、lg 16/24 | `box-sizing: border-box`，高度读 `--kxed-input-height`（字段外壳或工具条的 `data-kxed-size` 给出），不靠 padding 凑，左右内边距读 `--kxed-input-px` |
+| DatePicker 月历的日期格子、月份与年份格子、标题与导航按钮 | 30 | 36 | 42 | 4 | 14 | 最小高读所在字段外壳的 `--kxed-input-height`，与触发框同档；xs 是 24 |
 | SegmentedControl（含主题切换） | 30 | 36 | 42 | 外壳与指示块 4 | 同输入 | 外壳内边距 4，选项高等于 control-height 减 8 |
 | Checkbox、Radio、表头全选、Cascader 与 Tree 勾选 | 16 | 20 | 24 | 4 / 50% | - | 边长读 `--kxed-check-size`，随所在字段的 `data-kxed-size`，不在字段里时取 md；勾宽是边长的 1/4、勾高与半选横线是 1/2，几何以 `input.kxed-checkbox` 为准；菜单内的紧凑场景显式取 sm |
 | Switch 轨道 | 32×16 | 38×20 | 46×24 | pill | - | 宽读 `--kxed-switch-width-*`，高读 `--kxed-check-size-*`，拇指等于轨道高减 `--kxed-space-1`；与 Checkbox 的档位只在 `plugins/livecell/engine/assets/components.css` 定义 |

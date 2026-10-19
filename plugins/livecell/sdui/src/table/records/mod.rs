@@ -35,7 +35,11 @@ pub trait RecordSource: Send + Sync + 'static {
         _query: &TableQuery,
         _parent: &str,
     ) -> impl Future<Output = Result<RecordPage, RecordError>> + Send {
-        async { Err(RecordError::new("Child rows are not available")) }
+        async {
+            Err(RecordError::translated(
+                crate::i18n::builtin().message("sdui-record-error-children"),
+            ))
+        }
     }
 
     /// 展开行里要展示的数据，结果交给 `Table::expandable` 的渲染闭包。默认没有额外数据。
