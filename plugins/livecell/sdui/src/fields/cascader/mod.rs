@@ -75,7 +75,7 @@ impl Source {
             if !valid {
                 return Err(ctx.sdui_with(
                     "sdui-rule-invalid-path",
-                    &[("path", path.join(" / ").into())],
+                    &[("path", tree::labels(&roots, path).join(" / ").into())],
                 ));
             }
         }

@@ -113,7 +113,7 @@ impl DashboardWidget for TenantOrders {
 
 `Panel::dashboard` 注册的页面一轮取数的期限取 `round_timeout()` 与 Livecell `command_timeout` 的一半中较小的一个（缺省 20 秒时是 10 秒，见 [Panel](#panel)），卡片全部卡住时页面照常出页。并发上限按页面计，不是连接池保护：N 个页面同时进入时在途的取数约为 N × `load_concurrency()`，连接池按这个乘积配置，需要全进程上限时由应用在 `load` 里用自己的 `Semaphore` 限。卡片全部卡住时，一轮取数最久是卡片数除以并发上限（向上取整）乘以期限与这一轮的期限中较小的一个，这几项也登记在 [LIMITS 的有界资源](LIMITS.md#1-有界资源)。
 
-页面把结论作为 `WidgetStatus` 经 `Widget::status` 交给 SDUI 外壳（见 [SDUI 只读详情与仪表盘](SDUI.md#只读详情与仪表盘)），应用的 widget 不写 `state`、`updated_at` 与 `stale`。mount 在本轮取数结束后才出页，没有先出骨架再逐卡补齐的中间渲染：`DashboardPage` 拿不到 runtime 的发布句柄，首屏 HTML 在 mount 返回时就已定下，逐卡补齐要 runtime 提供 assign 级的异步加载，[SPEC](SPEC.md) 把它列为不做；刷新与重试往返期间由 runtime 给按钮写忙态。`MountReason::Navigate` 与 `Remount` 照常重新取数，读数不是一次性副作用。可运行示例是 [fly-tenant](../examples/fly-tenant/README.md) 的首页 `examples/fly-tenant/src/home.rs`：本租户订单数、金额合计与本人创建的订单数来自一条带租户条件的 `COUNT` 与 `SUM` 聚合查询，金额与列表、详情同为 `currency("¥")`；从零写一个仪表盘首页的步骤见 [Fly 教程的文章、首页与入口](FLY-GUIDE.md#3-文章首页与入口)。
+页面把结论作为 `WidgetStatus` 经 `Widget::status` 交给 SDUI 外壳（见 [SDUI 只读详情与仪表盘](SDUI.md#只读详情与仪表盘)），应用的 widget 不写 `state`、`updated_at` 与 `stale`。mount 在本轮取数结束后才出页，没有先出骨架再逐卡补齐的中间渲染：`DashboardPage` 拿不到 runtime 的发布句柄，首屏 HTML 在 mount 返回时就已定下，逐卡补齐要 runtime 提供 assign 级的异步加载，[SPEC](SPEC.md) 把它列为不做，登记为 [fly-dashboard-first-screen](KNOWN-ISSUES.md#fly-dashboard-first-screen)，依赖慢查询的卡片应覆盖 `load_timeout()` 调短；刷新与重试往返期间由 runtime 给按钮写忙态。`MountReason::Navigate` 与 `Remount` 照常重新取数，读数不是一次性副作用。可运行示例是 [fly-tenant](../examples/fly-tenant/README.md) 的首页 `examples/fly-tenant/src/home.rs`：本租户订单数、金额合计与本人创建的订单数来自一条带租户条件的 `COUNT` 与 `SUM` 聚合查询，金额与列表、详情同为 `currency("¥")`；从零写一个仪表盘首页的步骤见 [Fly 教程的文章、首页与入口](FLY-GUIDE.md#3-文章首页与入口)。
 
 ## 账户与会话
 

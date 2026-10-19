@@ -1,56 +1,87 @@
-/* Chip 字段：`.kxed-chip-field` 同时是单个 Chip 的字段外壳类与 ChipGroup 每一项的
-   `<label>` 类，两者内部都是「隐藏的原生控件 + 紧随其后的文案」，因此共用同一套
-   Mantine outline Chip 外观（比同档输入框矮 4px：26/32/38、pill 圆角）与 `:has()` 选中态规则。 */
+/* Chip 与 ChipGroup 共用 Mantine outline Chip 外观：比同档输入框矮 4px（26/32/38）、pill 圆角、字号随档位。
+   ChipGroup 的药丸是每项的 label.kxed-chip-field，单个 Chip 的药丸是字段 label，说明与错误在药丸外另起一行。
+   状态写在直接持有原生控件的元素上（选项 label 或单个 Chip 的字段外壳），经 --kxed-chip-* 传给药丸。 */
 
-.kxed-chip-field {
+label.kxed-chip-field,
+.kxed-chip-single {
+  --kxed-chip-border: var(--kxed-border);
+  --kxed-chip-bg: var(--kxed-surface);
+  --kxed-chip-hover: var(--kxed-default-hover);
+  --kxed-chip-color: var(--kxed-text);
+  --kxed-chip-cursor: pointer;
+  --kxed-chip-outline: none;
+}
+
+.kxed-field-invalid label.kxed-chip-field,
+.kxed-field-invalid.kxed-chip-single {
+  --kxed-chip-border: var(--kxed-danger);
+}
+
+:is(label.kxed-chip-field, .kxed-chip-single):has(> input:checked) {
+  --kxed-chip-border: var(--kxed-primary);
+  --kxed-chip-bg: var(--kxed-primary-light);
+  --kxed-chip-hover: var(--kxed-primary-light);
+  --kxed-chip-color: var(--kxed-primary-light-color);
+}
+
+:is(label.kxed-chip-field, .kxed-chip-single):has(> input:disabled) {
+  --kxed-chip-border: var(--kxed-disabled-border);
+  --kxed-chip-bg: var(--kxed-disabled);
+  --kxed-chip-hover: var(--kxed-disabled);
+  --kxed-chip-color: var(--kxed-disabled-color);
+  --kxed-chip-cursor: not-allowed;
+}
+
+:is(label.kxed-chip-field, .kxed-chip-single):has(> input:focus-visible) {
+  --kxed-chip-outline: var(--kxed-focus-outline);
+}
+
+label.kxed-chip-field,
+.kxed-chip-single > .kxed-label,
+.kxed-chip-single > .kxed-field-title > .kxed-label {
   box-sizing: border-box;
   display: inline-flex;
   align-items: center;
   gap: var(--kxed-space-1);
   width: fit-content;
   min-height: calc(var(--kxed-input-height) - var(--kxed-space-1));
-  border: 1px solid var(--kxed-border);
+  border: 1px solid var(--kxed-chip-border);
   border-radius: var(--kxed-radius-pill);
   padding: 0 calc(var(--kxed-input-px) + var(--kxed-space-1));
-  background: var(--kxed-surface);
-  color: var(--kxed-text);
+  background: var(--kxed-chip-bg);
+  color: var(--kxed-chip-color);
   font-size: var(--kxed-input-font-size);
+  font-weight: var(--kxed-font-weight-regular);
   line-height: 1;
-  cursor: pointer;
+  outline: var(--kxed-chip-outline);
+  outline-offset: var(--kxed-focus-offset);
+  cursor: var(--kxed-chip-cursor);
   user-select: none;
   transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out), border-color var(--kxed-duration-fast) var(--kxed-ease-out), color var(--kxed-duration-fast) var(--kxed-ease-out);
 }
 
-.kxed-chip-field:hover:not(:has(input:checked, input:disabled)) {
-  background: var(--kxed-default-hover);
+label.kxed-chip-field:hover,
+.kxed-chip-single > .kxed-label:hover,
+.kxed-chip-single > .kxed-field-title > .kxed-label:hover {
+  background: var(--kxed-chip-hover);
 }
 
-.kxed-chip-field:has(input:checked) {
-  border-color: var(--kxed-primary);
-  background: var(--kxed-primary-light);
-  color: var(--kxed-primary-light-color);
+/* 单个 Chip 的外壳与 Checkbox 一样排成一行，问号说明跟在药丸后面。 */
+.kxed-chip-single {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--kxed-space-1) var(--kxed-space-2);
 }
 
-.kxed-chip-field:has(input:disabled) {
-  border-color: var(--kxed-disabled-border);
-  background: var(--kxed-disabled);
-  color: var(--kxed-disabled-color);
-  cursor: not-allowed;
+.kxed-chip-single > :is(.kxed-helper, .kxed-error) {
+  flex-basis: 100%;
 }
 
-.kxed-chip-field:has(input:focus-visible) {
-  outline: var(--kxed-focus-outline);
-  outline-offset: var(--kxed-focus-offset);
-}
-
-.kxed-chip-field > .kxed-label {
-  font-weight: var(--kxed-font-weight-regular);
-  cursor: inherit;
-}
-
-/* 对勾字形只在选中态出现，紧跟在原生控件之后的文案元素前插入。 */
-.kxed-chip-field input:checked + .kxed-label::before,
-.kxed-chip-field input:checked + .kxed-chip-text::before {
+/* 对勾字形只在选中态出现，插在药丸文字之前。 */
+.kxed-chip-single:has(> input:checked) > .kxed-label::before,
+.kxed-chip-single:has(> input:checked) > .kxed-field-title > .kxed-label::before,
+label.kxed-chip-field > input:checked + .kxed-chip-text::before {
   content: "\2713 " / "";
 }
 

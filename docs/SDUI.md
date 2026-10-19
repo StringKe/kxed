@@ -626,6 +626,8 @@ fn regions(state: &TreeState) -> TreeSelect {
 regions(&self.tree).handle(&mut self.tree, &event, ctx).await;
 ```
 
+触发器与 `Cascader`、`Autocomplete` 共用 `kxed-picker-root` 外壳：外框、按档位的高度与字号、聚焦时的主色边框、校验失败时的危险色边框和禁用底色都与同一行的输入框一致，应用不必补样式。
+
 字段值只由服务端写入。`TreeSelect::handle` 先按字段的 `visible`、`disabled` 与 `readonly` 复核可编辑性，不可编辑时本字段与所属树的全部事件都不改变状态。可编辑时，选择与勾选经 `TreeState` 计算，只接受树里存在的 id，再写回字段路径。浏览器直接写 `field:<字段名>` 的值同样被过滤成存在的 id 后写回。`make` 另外登记一条 key 为 `tree_select` 的规则：值里含有树里不存在的 id、非 id 形状的元素，或单选字段收到数组时，`Validator` 报错。规则按构造时的树判定，懒加载取回的节点在下一次构造时进入可接受集合。
 
 触发器是 `role="combobox"`，带 `aria-haspopup="tree"` 与 `aria-controls`。面板的开合是 Alpine 本地状态，Escape 与点击外部关闭，单选选中后收起。多选与勾选的已选项渲染成标签，标签上的移除按钮发 `$select` 或 `$check`。disabled 与 readonly 时不渲染面板，也不输出任何动作。
@@ -794,7 +796,7 @@ ChipGroup::make("colors").options([ChipOption::new("red", "Red"), ChipOption::ne
 
 `SegmentedControl` 是单选分段控件，结构与 `ToggleButtons` 同源，选中态靠 `input:checked + span` 点亮。`SegmentedOption::icon(Html)` 在文案前插入 `aria-hidden` 图标，`disabled()` 与 `disabled_if(...)` 只禁用该选项。`full_width()` 让各项均分整行，`size(Size)` 输出 `data-kxed-size`。
 
-`Chip` 是单个布尔字段，结构与 `Checkbox` 相同，外观是药丸：`plugins/livecell/sdui/assets/chip.css` 用 `:has(input:checked)` 切换选中配色并加对勾。`ChipGroup` 是同一外观的选项组，默认单选走 radio，`multiple()` 切换为 checkbox；`disabled()` 只作用于单个 `ChipOption`。
+`Chip` 是单个布尔字段，结构与 `Checkbox` 相同，药丸画在字段 label 上，说明与错误在药丸外另起一行：`plugins/livecell/sdui/assets/chip.css` 用 `:has(> input:checked)` 切换选中配色并加对勾。`ChipGroup` 是同一外观的选项组，默认单选走 radio，`multiple()` 切换为 checkbox；`disabled()` 只作用于单个 `ChipOption`。
 
 ### 日期字段
 
@@ -1121,10 +1123,11 @@ SDUI、Fly 与第三方组件共用一套设计系统：颜色、阴影、圆角
 | TextInput、Select、Textarea 最小高、DatePicker、NumberInput、TagsInput 外壳、TreeSelect、Autocomplete、Cascader、ColorInput、PinInput 方格、表格搜索、OptionsSearch、账户表单输入 | 30 | 36 | 42 | 4 | sm 12/20、md 14/22、lg 16/24 | `box-sizing: border-box`，高度读 `--kxed-input-height`（字段外壳或工具条的 `data-kxed-size` 给出），不靠 padding 凑，左右内边距读 `--kxed-input-px` |
 | DatePicker 月历的日期格子、月份与年份格子、标题与导航按钮 | 30 | 36 | 42 | 4 | 14 | 最小高读所在字段外壳的 `--kxed-input-height`，与触发框同档；xs 是 24 |
 | SegmentedControl（含主题切换） | 30 | 36 | 42 | 外壳与指示块 4 | 同输入 | 外壳内边距 4，选项高等于 control-height 减 8 |
-| Checkbox、Radio、表头全选、Cascader 与 Tree 勾选 | 16 | 20 | 24 | 4 / 50% | - | 边长读 `--kxed-check-size`，随所在字段的 `data-kxed-size`，不在字段里时取 md；勾宽是边长的 1/4、勾高与半选横线是 1/2，几何以 `input.kxed-checkbox` 为准；菜单内的紧凑场景显式取 sm |
+| 字段标题 label | - | - | - | - | 14/22，字重 500，三档不变 | 与 Ant Form 一致，字段档位只改控件本身；hint、说明与错误固定 12/20 |
+| Checkbox、Radio、表头全选、Cascader 与 Tree 勾选 | 16 | 20 | 24 | 4 / 50% | 选项文字与 Checkbox、Toggle 旁的 label 同输入 | 边长读 `--kxed-check-size`，随所在字段的 `data-kxed-size`，不在字段里时取 md；勾宽是边长的 1/4、勾高与半选横线是 1/2，几何以 `input.kxed-checkbox` 为准；菜单内的紧凑场景显式取 sm |
 | Switch 轨道 | 32×16 | 38×20 | 46×24 | pill | - | 宽读 `--kxed-switch-width-*`，高读 `--kxed-check-size-*`，拇指等于轨道高减 `--kxed-space-1`；与 Checkbox 的档位只在 `plugins/livecell/engine/assets/components.css` 定义 |
 | Badge、Tag、Pill、计数徽章、TagsInput pill | 18 | 22 | 26 | `--kxed-radius-pill` | 12（lg 14），字重 600 | 左右内边距 6 / 8 / 12，几何只有 `.kxed-tag` 一份 |
-| Chip | 26 | 32 | 38 | pill | 同输入 | 对标 Mantine Chip |
+| Chip | 26 | 32 | 38 | pill | 同输入 | 对标 Mantine Chip；单个 Chip 的药丸是字段 label，与 ChipGroup 的每一项同档同字号，说明与错误在药丸外另起一行，校验失败时未选中的药丸换危险色边框 |
 | Rating 星号 | 16 | 20 | 24 | - | 字号即星号边长 | `--kxed-rating-size` 取 `--kxed-font-size-md/lg/xl`，xs 与 sm 同档；与控件档位一样写在带 `data-kxed-size` 的元素自身，最近的一层生效 |
 | Skeleton 按钮与输入占位 | 30 | 36 | 42 | 4 | - | 读 `--kxed-input-height`，与替代的控件同高；xs 是 24 |
 | Pagination 页码 | 30 | 36 | 42 | 4 | 14 | 页码、每页条数下拉与跳页输入取同一档；表格底栏统一 sm |
@@ -1203,7 +1206,9 @@ URL 的 `<表>_density` 与密度下拉只认这三个取值。Table、List 与�
 | 通知 | mid ease-out 从右侧滑入，40rem 以下自下而上 | 反向播放 `kxed-fade` 淡出（mid，屏幕上是 in 曲线），mid ease-in 收拢高度 | 进入用 `@starting-style`；morph 删除带 key 的通知前先写 `data-state="leaving"`，`animationend` 后再移除，时长为 0 时由 morph 直接移除 |
 | Alert 关闭 | - | mid 淡出并收拢高度 | `x-transition` 的 leave |
 | Spoiler 展开与收起 | mid 从折叠高度展开到内容高度 | 同档收回折叠高度 | `max-height` 在 `--kxed-spoiler-max` 与 `max-content` 之间过渡，`interpolate-size: allow-keywords` 渐进增强 |
-| Collapse、Accordion、Section、JsonView、Tree 展开，表格工具条的列设置与筛选面板 | mid 高度从 0 到 auto，箭头同步旋转 | 同档反向 | `::details-content` 加 `interpolate-size: allow-keywords` 渐进增强；Tree 的子层用 `kxed-slide` 从 `--kxed-motion-scale-y-from` 纵向展开，mid ease-out-quint |
+| Collapse、Accordion、Section、JsonView 展开，表格工具条的列设置与筛选面板 | mid 高度从 0 到 auto，箭头同步旋转 | 同档反向 | `::details-content` 加 `interpolate-size: allow-keywords` 渐进增强 |
+| Repeater 与 Builder 条目折叠 | mid ease-in-out 高度从 0 到 auto 并淡入 | 同档反向 | 条目体 `x-show` 加 collections.css 的 `kxed-item-body-enter`、`kxed-item-body-leave` 与 `kxed-item-body-hidden`，`interpolate-size: allow-keywords` 渐进增强，只在过渡中裁切 |
+| Tree 展开与收起 | 新插入的子层用 `kxed-slide` 从 `--kxed-motion-scale-y-from` 纵向展开，mid ease-out-quint，箭头同步旋转 | 子层直接移除，箭头同档旋转回位 | 子层只在展开时由服务端渲染，收起后不在新 HTML 里，浏览器做不到 leaving 状态，按下文的直接移除规则处理 |
 | Tabs | 指示条 slow 滑到新页签，面板 fast 淡入 | 旧面板直接隐藏 | 单独的指示条元素读 `--kxed-ink-left` 与 `--kxed-ink-width` |
 | 按钮 hover 与按下 | fast，ease-out | - | `transition` 含 background-color、border-color、color 与 transform |
 | 按钮忙碌 | 往返超过 `--kxed-delay-busy` 才显示旋转指示 | 结束立即恢复 | runtime 写 `aria-busy`，见 [LIVECELL 委托属性](LIVECELL.md#alpine-csp-子集) |

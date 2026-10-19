@@ -62,6 +62,10 @@ fn collapsible_blocks_only_move_local_alpine_state() {
     assert!(html.contains("class=\"kxed-builder-toggle\""), "{html}");
     assert!(html.contains("class=\"kxed-builder-body\""), "{html}");
     assert!(html.contains("x-show=\"open\""), "{html}");
+    assert!(
+        html.contains("x-transition:leave=\"kxed-item-body-leave\""),
+        "{html}"
+    );
 }
 
 /// 复制按钮只带块身份，块类型与字段由服务端在应用时从当前块值与渲染登记里取。

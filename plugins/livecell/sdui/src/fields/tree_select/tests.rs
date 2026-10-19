@@ -84,6 +84,23 @@ fn an_empty_value_shows_the_placeholder() {
 }
 
 #[test]
+fn the_trigger_sits_in_the_shared_picker_shell() {
+    let html = render(
+        json!({}),
+        BTreeMap::new(),
+        TreeSelect::make("region", &state()),
+    );
+    assert!(
+        html.contains("class=\"kxed-picker-root kxed-tree-select\""),
+        "{html}"
+    );
+    assert!(
+        html.contains("class=\"kxed-input kxed-tree-select-trigger\""),
+        "{html}"
+    );
+}
+
+#[test]
 fn checked_values_fold_by_strategy_and_render_removable_tags() {
     let checkable = state().checkable();
     let store = json!({"region": ["asia"]});

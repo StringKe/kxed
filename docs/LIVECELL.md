@@ -178,6 +178,8 @@ Alpine CSP 构建不求值字符串，只解析一个表达式子集。服务端
 
 Modal、Drawer 与通知要同时动遮罩和面板，或要按书写方向换位移方向，用组件自己的 `transition`，曲线同样是进入 out、离开 in：Modal 是 actions.css 的 `kxed-modal-enter`、`kxed-modal-leave` 与 `kxed-modal-hidden`，进入 slow ease-out-circ、离开 mid ease-in-back；Drawer 是 drawer.css 的 `kxed-drawer-enter`、`kxed-drawer-leave` 与 `kxed-drawer-hidden`，进入 slow ease-out、离开 slow ease-in，面板从所在边整幅进出，RTL 下 start 与 end 互换；通知用 `@starting-style` 从右侧 `--kxed-motion-shift` 处 mid ease-out 移入，40rem 以下通知栈在视口底部时改为从下方移入，离开时 morph 删掉带 key 的通知前 runtime 写 `data-state="leaving"` 并把它放回原位，`notification.css` 对这个状态反向播放 `kxed-fade`（mid，屏幕上是 in 曲线）并以 mid ease-in 收拢高度，`animationend` 后移出 DOM；时长为 0 时由 morph 直接移除。
 
+Repeater 与 Builder 的条目体折叠也用 `transition`：collections.css 的 `kxed-item-body-enter`、`kxed-item-body-leave` 与 `kxed-item-body-hidden`，与 Collapse 同为 mid ease-in-out 的高度加透明度过渡，只在过渡中裁切；高度在 auto 与 0 之间靠 `interpolate-size`，不支持的浏览器只淡入淡出。
+
 随配色方案变化的 token 先写纯 light 值，再写 `light-dark(light, dark)`。`:root` 声明 `color-scheme: light dark`，`color.css` 的 `:root[data-kxed-theme]` 把它改成单一方案，整页随之换档，组件不写第二套 class。
 
 `color.css` 为每个 `.kxed-color-<name>` 设置角色变量：`--kxed-role`（文字色）、`--kxed-role-bg`、`--kxed-role-hover`、`--kxed-role-fg`（filled），`--kxed-role-light`、`--kxed-role-light-hover`、`--kxed-role-light-color`（light），`--kxed-role-outline`、`--kxed-role-outline-hover`（outline），以及兼容名 `--kxed-role-border`（等于 outline）与 `--kxed-role-soft`（等于 light）。语义名 `primary`、`danger`、`success`、`warning`、`info` 读对应语义 token，应用在 `:root` 覆盖语义 token 即可换主色；Mantine 的 14 个命名色按同一算法从色阶派生；`default` 对应 Mantine default variant，即中性底加默认边框。角色变量不在 `:root` 声明，消费处以 `var(--kxed-role-*, fallback)` 取值。

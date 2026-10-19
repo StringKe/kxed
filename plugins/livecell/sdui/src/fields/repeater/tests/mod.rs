@@ -28,6 +28,14 @@ fn collapsible_items_toggle_local_alpine_state_only() {
     assert!(html.contains("class=\"kxed-repeater-body\""), "{html}");
     assert!(html.contains("x-show=\"open\""), "{html}");
     assert!(
+        html.contains("x-transition:enter=\"kxed-item-body-enter\""),
+        "{html}"
+    );
+    assert!(
+        html.contains("x-transition:leave-end=\"kxed-item-body-hidden\""),
+        "{html}"
+    );
+    assert!(
         !html.contains("data-livecell-click=\"$field.collapse\""),
         "{html}"
     );

@@ -167,9 +167,14 @@ impl Builder {
         if !plan.collapsible {
             return content;
         }
-        HtmlDiv::new()
-            .class(ElementKind::BUILDER_BODY.default_classes())
-            .attr("x-show", "open")
+        crate::fields::repeater::ITEM_BODY_TRANSITION
+            .into_iter()
+            .fold(
+                HtmlDiv::new()
+                    .class(ElementKind::BUILDER_BODY.default_classes())
+                    .attr("x-show", "open"),
+                |body, (name, value)| body.attr(name, value),
+            )
             .child(content)
             .to_html()
     }

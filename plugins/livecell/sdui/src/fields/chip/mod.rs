@@ -1,6 +1,6 @@
-//! Chip 字段：单个布尔值的药丸控件。渲染与 Checkbox 同构——一个原生 checkbox
-//! 加字段自带的 label——只是外壳套用药丸外观，选中态由 CSS 在 label 前插入
-//! 一个对勾字形表达，不需要额外的浏览器脚本。
+//! Chip 字段：单个布尔值的药丸控件。渲染与 Checkbox 同构，一个原生 checkbox
+//! 加字段自带的 label；药丸画在 label 上，说明与错误留在药丸外，选中态由 CSS
+//! 在 label 文字前插入对勾字形，不需要额外的浏览器脚本。
 
 use crate::schema::{
     field::{Field, FieldChrome},
@@ -17,6 +17,7 @@ pub use group::{ChipGroup, ChipOption};
 mod tests;
 
 const CHIP_FIELD: ElementKind = ElementKind::new("kxed-chip-field");
+const CHIP_SINGLE: ElementKind = ElementKind::new("kxed-chip-single");
 
 fn chip_style() -> Style {
     crate::style!(file: "assets/chip.css")
@@ -60,7 +61,7 @@ impl Chip {
         prepared.wrap(
             input.to_html(),
             FieldChrome::Boolean,
-            Some(CHIP_FIELD.default_classes()),
+            Some(CHIP_SINGLE.default_classes()),
         )
     }
 }

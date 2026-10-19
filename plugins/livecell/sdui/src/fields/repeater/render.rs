@@ -261,9 +261,14 @@ fn collapsible_body(content: Html, plan: &ItemPlan) -> Html {
     if !plan.collapsible {
         return content;
     }
-    HtmlDiv::new()
-        .class(ElementKind::REPEATER_BODY.default_classes())
-        .attr("x-show", "open")
+    super::ITEM_BODY_TRANSITION
+        .into_iter()
+        .fold(
+            HtmlDiv::new()
+                .class(ElementKind::REPEATER_BODY.default_classes())
+                .attr("x-show", "open"),
+            |body, (name, value)| body.attr(name, value),
+        )
         .child(content)
         .to_html()
 }

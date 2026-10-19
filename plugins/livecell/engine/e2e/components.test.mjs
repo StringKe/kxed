@@ -2,8 +2,8 @@ import assert from 'node:assert/strict'
 import { afterAll, beforeAll, test } from 'vite-plus/test'
 import { MODES, axe, horizontalOverflow, launch, open, within } from './support.mjs'
 
-// /components 上的 Rating、PinInput 与非就绪 widget：三种模式下无失败信号、无横向溢出、无 axe 违规，
-// 再按可访问名找到每个控件与每块卡片的状态说明。
+// /components 上的 Rating、PinInput、TreeSelect、Chip、Repeater 与非就绪 widget：三种模式下无失败信号、无横向溢出、无 axe 违规，
+// 再按可访问名、计算样式与过渡核对每个控件与每块卡片。
 const [LIGHT] = MODES
 const PATH = '/components'
 let browser
@@ -73,6 +73,96 @@ test('pin input cells are named by position and length inside a labelled group',
     assert.equal(await voucher.getByRole('textbox', { name: 'Character 4 of 4', exact: true }).count(), 1)
   })
 })
+
+// 把 token 解析成计算后的颜色，与控件的计算边框色同一种写法比较。
+function tokenColor(page, token) {
+  return page.evaluate((name) => {
+    const probe = document.body.appendChild(document.createElement('span'))
+    probe.style.color = `var(${name})`
+    const color = getComputedStyle(probe).color
+    probe.remove()
+    return color
+  }, token)
+}
+
+const computed = (locator, property) => locator.evaluate((element, name) => getComputedStyle(element).getPropertyValue(name), property)
+
+test('tree select triggers share the input shell: tier heights, a 1px border, primary focus and danger when invalid', async () => {
+  const opened = await open(browser, PATH, LIGHT)
+  await within(opened, async (page) => {
+    for (const [name, height] of [
+      ['region_sm', 30],
+      ['region_md', 36],
+      ['region_lg', 42],
+    ]) {
+      const trigger = page.locator(`#${name}`)
+      assert.equal(await trigger.evaluate((element) => element.getBoundingClientRect().height), height, `${name} height`)
+      assert.equal(await computed(trigger, 'border-top-width'), '1px')
+      assert.equal(await computed(trigger, 'border-top-style'), 'solid')
+    }
+    const trigger = page.locator('#region_md')
+    await trigger.focus()
+    // 边框色带过渡，聚焦后立刻读到的是过渡起点。
+    await trigger.evaluate((element) => Promise.allSettled(element.getAnimations().map((animation) => animation.finished)))
+    assert.equal(await computed(trigger, 'border-top-color'), await tokenColor(page, '--kxed-primary'))
+    const invalid = page.locator('#region_invalid')
+    assert.equal(await invalid.getAttribute('aria-invalid'), 'true')
+    const cityShell = page.locator('[data-livecell-field="city"] .kxed-input-wrap')
+    assert.equal(await computed(invalid, 'border-top-color'), await computed(cityShell, 'border-top-color'))
+    assert.equal(await computed(invalid, 'border-top-color'), await tokenColor(page, '--kxed-danger'))
+  })
+})
+
+test('a tree select expands a node on the server and shows the chosen leaf in its trigger', async () => {
+  const opened = await open(browser, PATH, LIGHT)
+  await within(opened, async (page) => {
+    const field = page.locator('[data-livecell-field="region_md"]')
+    await page.locator('#region_md').click()
+    await field.locator('[role="treeitem"]', { hasText: 'Asia' }).locator('.kxed-tree-toggle').click()
+    const china = field.locator('.kxed-tree-label', { hasText: 'China' })
+    await china.waitFor({ state: 'visible' })
+    await china.click()
+    await page.waitForFunction(() => document.getElementById('region_md').textContent.includes('China'))
+  })
+})
+
+test('a single chip and a chip group share the tier font size, helper text sits outside the pill and lg options grow', async () => {
+  const opened = await open(browser, PATH, LIGHT)
+  await within(opened, async (page) => {
+    const pill = page.locator('[data-livecell-field="agree"] > label.kxed-label')
+    const option = page.locator('[data-livecell-field="colors"] label.kxed-chip-field').first()
+    assert.equal(await computed(pill, 'font-size'), '12px')
+    assert.equal(await computed(pill, 'font-size'), await computed(option, 'font-size'))
+    const pillBox = await pill.boundingBox()
+    const helperBox = await page.locator('#agree-helper').boundingBox()
+    assert.ok(helperBox.y >= pillBox.y + pillBox.height, 'helper text starts below the pill')
+    const invalidPill = await page.locator('[data-livecell-field="consent"] > label.kxed-label').boundingBox()
+    const errorBox = await page.locator('#consent-error').boundingBox()
+    assert.ok(errorBox.y >= invalidPill.y + invalidPill.height, 'the error starts below the pill')
+    const channel = page.locator('[data-livecell-field="channels"] .kxed-checkbox-list label').first()
+    assert.equal(await computed(channel, 'font-size'), '16px')
+  })
+})
+
+for (const [kind, name] of [
+  ['repeater', 'contacts'],
+  ['builder', 'sections'],
+]) {
+  test(`collapsing and expanding a ${kind} item runs a height transition on the item body`, async () => {
+    const opened = await open(browser, PATH, LIGHT)
+    await within(opened, async (page) => {
+      const field = page.locator(`[data-livecell-field="${name}"]`)
+      const body = field.locator(`.kxed-${kind}-body`).first()
+      const transitioning = () => page.waitForFunction((bodyClass) => document.getAnimations().some((animation) => animation instanceof CSSTransition && animation.effect?.target?.classList.contains(bodyClass)), `kxed-${kind}-body`)
+      await field.locator(`.kxed-${kind}-toggle`).first().click()
+      await transitioning()
+      await body.waitFor({ state: 'hidden' })
+      await field.locator(`.kxed-${kind}-toggle`).first().click()
+      await transitioning()
+      await body.waitFor({ state: 'visible' })
+    })
+  })
+}
 
 // 页面在 Asia/Shanghai 打开：过期卡片页脚的 10:42 UTC 由 runtime 改写成查看者时区的 18:42。
 test('each widget card states its own reading without hiding its heading', async () => {

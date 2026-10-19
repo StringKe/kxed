@@ -217,22 +217,19 @@
   opacity: 0.5;
 }
 
-.kxed-tree-select {
-  position: relative;
-}
-
+/* 根节点带 kxed-picker-root，外框、聚焦主色边框与校验失败红框和 Cascader、Autocomplete 同取 pickers.css。 */
 .kxed-tree-select-trigger {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--kxed-space-1);
   width: 100%;
-  min-height: var(--kxed-input-height);
+  padding-block: var(--kxed-space-half);
   text-align: start;
   cursor: pointer;
 }
 
-.kxed-tree-select-trigger[aria-disabled="true"] {
+.kxed-picker-root > .kxed-tree-select-trigger[aria-disabled="true"] {
   border-color: var(--kxed-disabled-border);
   background: var(--kxed-disabled);
   color: var(--kxed-disabled-color);
@@ -243,8 +240,9 @@
   cursor: default;
 }
 
+/* 占位是普通文字节点，不像 ::placeholder 那样免于 4.5:1 对比度要求，取 muted。 */
 .kxed-tree-select-placeholder {
-  color: var(--kxed-placeholder);
+  color: var(--kxed-muted);
 }
 
 /* 已选项取 Mantine Pill：gray-1 / dark-7 底、pill 圆角，高度随字段档位。 */
@@ -273,9 +271,9 @@
 .kxed-tree-select-panel {
   position: absolute;
   z-index: var(--kxed-z-dropdown);
-  transform-origin: top;
+  top: calc(100% + var(--kxed-space-1));
   inset-inline: 0;
-  margin-block-start: var(--kxed-space-1);
+  transform-origin: top;
   padding: var(--kxed-space-1);
   max-height: var(--kxed-dropdown-max-height);
   overflow: auto;

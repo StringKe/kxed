@@ -23,6 +23,14 @@ use std::sync::Arc;
 /// 一维数组没有子字段名，item 控件的 key 就是数组下标本身，因此名字必须由外面传进来。
 type SimpleItem = Arc<dyn Fn(&str) -> SchemaNode + Send + Sync>;
 
+/// Repeater 与 Builder 条目体的折叠过渡，与 Collapse 同档同曲线，展开与收起互为反向；class 在 collections.css。
+pub(super) const ITEM_BODY_TRANSITION: [(&str, &str); 4] = [
+    ("x-transition:enter", "kxed-item-body-enter"),
+    ("x-transition:enter-start", "kxed-item-body-hidden"),
+    ("x-transition:leave", "kxed-item-body-leave"),
+    ("x-transition:leave-end", "kxed-item-body-hidden"),
+];
+
 /// 三种排布形态。声明 `simple` 优先于 `table`，因为一维数组没有可拆成列的子字段。
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum RepeaterLayout {

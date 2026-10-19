@@ -53,7 +53,10 @@ fn single_values_must_be_enabled_leaf_paths_unless_change_on_select() {
         .run(&json!({"region": ["zj"]}));
     assert_eq!(
         errors.get("region"),
-        Some(&vec!["The region path zj is not a valid option".to_string()])
+        Some(&vec![
+            "The region choice \"Zhejiang\" cannot be selected; choose again level by level"
+                .to_string()
+        ])
     );
     for invalid in [
         json!(["zj", "xx"]),

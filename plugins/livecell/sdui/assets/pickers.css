@@ -130,8 +130,9 @@
   resize: vertical;
 }
 
+/* 占位是普通文字节点，不像 ::placeholder 那样免于 4.5:1 对比度要求，取 muted。 */
 .kxed-cascader-placeholder {
-  color: var(--kxed-placeholder);
+  color: var(--kxed-muted);
 }
 
 .kxed-cascader-chips {

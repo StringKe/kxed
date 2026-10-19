@@ -5,7 +5,7 @@
 mod tests;
 mod value;
 
-use crate::fields::autocomplete::listbox::slide_motion;
+use crate::fields::autocomplete::listbox::{picker_style, slide_motion, ROOT};
 use crate::schema::{
     field::{Field, FieldChrome},
     field_api::field_builders,
@@ -33,7 +33,7 @@ impl TreeSelect {
     /// 构造时登记一条 `tree_select` 规则，只接受当前树里存在的 id。
     pub fn make(name: impl IntoClosure<String>, state: &TreeState) -> Self {
         let mut field = Field::new(name, ElementKind::TREE_SELECT);
-        field.assets = std::mem::take(&mut field.assets).styles([tree_style()]);
+        field.assets = std::mem::take(&mut field.assets).styles([picker_style(), tree_style()]);
         field.rules.push(value::known_ids_rule(state));
         Self {
             field,
@@ -121,6 +121,7 @@ impl TreeSelect {
             hidden = hidden.data("livecell-value", "array");
         }
         let mut root = HtmlDiv::new()
+            .class(ROOT.default_classes())
             .class(ElementKind::TREE_SELECT.default_classes())
             .attr("x-data", "{open:false}")
             .attr("x-on:keydown.escape", "open=false")

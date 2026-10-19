@@ -30,10 +30,28 @@ fn input_tag<'a>(html: &'a str, value: &str) -> &'a str {
 #[test]
 fn chip_renders_a_single_pill_shaped_checkbox_with_its_field_label() {
     let html = render_chip(&Chip::make("agree").label("Accept terms"), json!({}));
-    assert!(html.contains("kxed-chip-field"), "{html}");
+    assert!(html.contains("kxed-chip-single"), "{html}");
     assert!(html.contains("type=\"checkbox\""), "{html}");
     assert!(html.contains("Accept terms"), "{html}");
     assert!(!html.contains(" checked"), "{html}");
+}
+
+#[test]
+fn chip_helper_and_error_render_outside_the_pill_label() {
+    let field = Chip::make("agree")
+        .label("Accept terms")
+        .helper_text("Read them first")
+        .error("Must accept");
+    let html = render_chip(&field, json!({}));
+    let start = html.find("<label").expect("pill label opens");
+    let end = start + html[start..].find("</label>").expect("pill label closes");
+    let pill = &html[start..end];
+    assert!(pill.contains("Accept terms"), "{html}");
+    assert!(!pill.contains("Read them first"), "{html}");
+    assert!(!pill.contains("Must accept"), "{html}");
+    assert!(html[end..].contains("Read them first"), "{html}");
+    assert!(html[end..].contains("Must accept"), "{html}");
+    assert!(html.contains("kxed-field-invalid"), "{html}");
 }
 
 #[test]

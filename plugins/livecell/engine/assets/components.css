@@ -175,7 +175,8 @@ input.kxed-toggle:disabled::after {
   border-color: var(--kxed-danger);
 }
 
-/* 布尔字段是「控件 + 右侧标签」一行，说明与错误另起一行并与标签左缘对齐。 */
+/* 布尔字段是「控件 + 右侧标签」一行，说明与错误另起一行并与标签左缘对齐。
+   控件旁的文字与选项文字随档位取 --kxed-input-font-size，字段标题 label 固定 14。 */
 .kxed-checkbox-field,
 .kxed-toggle-field {
   display: flex;
@@ -185,7 +186,9 @@ input.kxed-toggle:disabled::after {
 }
 
 :is(.kxed-checkbox-field, .kxed-toggle-field) > .kxed-label {
+  font-size: var(--kxed-input-font-size);
   font-weight: var(--kxed-font-weight-regular);
+  line-height: var(--kxed-input-line-height);
   cursor: pointer;
 }
 
@@ -214,7 +217,8 @@ input.kxed-toggle:disabled::after {
   display: flex;
   align-items: center;
   gap: var(--kxed-space-3);
-  font-size: var(--kxed-font-size-sm);
+  font-size: var(--kxed-input-font-size);
+  line-height: var(--kxed-input-line-height);
   cursor: pointer;
 }
 
