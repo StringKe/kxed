@@ -94,9 +94,13 @@ pub mod i18n {
 #[cfg(feature = "livecell")]
 #[cfg_attr(docsrs, doc(cfg(feature = "livecell")))]
 pub mod livecell {
+    /// `kxed-livecell-fly` 整体再导出；Resource service 用的 host 侧错误映射也放在这里，与 `ResourceError` 同一处导入。
     #[cfg(feature = "livecell-fly")]
     #[cfg_attr(docsrs, doc(cfg(feature = "livecell-fly")))]
-    pub use kxed_livecell_fly as fly;
+    pub mod fly {
+        pub use kxed_livecell_fly::*;
+        pub use kxed_plugin_livecell::into_resource_error;
+    }
     #[cfg(feature = "livecell-sdui")]
     #[cfg_attr(docsrs, doc(cfg(feature = "livecell-sdui")))]
     pub use kxed_plugin_livecell::sdui;
@@ -126,8 +130,8 @@ pub mod livecell {
     #[cfg(feature = "livecell-fly")]
     #[cfg_attr(docsrs, doc(cfg(feature = "livecell-fly")))]
     pub use kxed_plugin_livecell::{
-        into_resource_error, FlyAccountConfig, FlyAccountPlugin, FlyAccounts, FlyAdmin,
-        FlyRecordAudit, USERNAME_TAKEN_CODE,
+        FlyAccountConfig, FlyAccountPlugin, FlyAccounts, FlyAdmin, FlyRecordAudit,
+        USERNAME_TAKEN_CODE,
     };
     #[cfg(feature = "livecell-fly-seaorm")]
     #[cfg_attr(docsrs, doc(cfg(feature = "livecell-fly-seaorm")))]

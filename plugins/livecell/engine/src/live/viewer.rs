@@ -46,8 +46,9 @@ impl Viewer {
         }
     }
 
-    pub fn with_guard(mut self, guard: impl Into<Arc<str>>) -> Self {
-        self.guard = Some(guard.into());
+    /// guard 名只作比对标签，不按 `GuardName` 规则校验：Viewer 由宿主从已认证身份构造，engine 不依赖 kxed-core。
+    pub fn with_guard(mut self, guard: impl AsRef<str>) -> Self {
+        self.guard = Some(Arc::from(guard.as_ref()));
         self
     }
 

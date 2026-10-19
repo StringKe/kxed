@@ -106,9 +106,18 @@ mod elsewhere {
         }
         async fn list_users(
             &self,
+            _: Option<&str>,
             _: Option<i64>,
             _: u64,
         ) -> Result<Vec<AccountRecord>, AccountError> {
+            Err(UNUSED)
+        }
+        async fn list_members(
+            &self,
+            _: &str,
+            _: Option<i64>,
+            _: u64,
+        ) -> Result<Vec<MemberRecord>, AccountError> {
             Err(UNUSED)
         }
         async fn set_disabled(&self, _: i64, _: bool) -> Result<(), AccountError> {

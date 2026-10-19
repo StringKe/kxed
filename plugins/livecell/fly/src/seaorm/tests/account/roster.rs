@@ -54,16 +54,51 @@ pub(super) async fn accounts_are_shown_and_listed_in_pages(db: &DatabaseConnecti
     );
     assert_eq!(accounts.find_by_username("nobody").await.unwrap(), None);
 
-    let first = accounts.list_users(None, 3).await.unwrap();
+    let first = accounts.list_users(None, None, 3).await.unwrap();
     assert_eq!(ids(&first), [fixture.alice, fixture.bob, fixture.carol]);
     assert!(first.iter().all(|record| !record.totp_enabled));
-    let rest = accounts.list_users(Some(fixture.carol), 3).await.unwrap();
+    let rest = accounts
+        .list_users(None, Some(fixture.carol), 3)
+        .await
+        .unwrap();
     assert_eq!(ids(&rest), [fixture.dave]);
     assert!(accounts
-        .list_users(Some(fixture.dave), 3)
+        .list_users(None, Some(fixture.dave), 3)
         .await
         .unwrap()
         .is_empty());
+}
+
+/// 用户名前缀与存下的用户名同样规整：大小写、全角与首尾空白不影响结果，`%` 与 `_` 按字面匹配，翻页时前缀照常生效。
+pub(super) async fn accounts_are_searched_by_username_prefix(db: &DatabaseConnection) {
+    let fixture = fixture(db).await;
+    let accounts = &fixture.accounts;
+    for username in ["alfred", "al_x"] {
+        let account = NewAccount {
+            username,
+            display_name: username,
+            password: PASSWORD,
+        };
+        accounts.create_user(account).await.unwrap();
+    }
+    let names = |page: Vec<AccountRecord>| -> Vec<String> {
+        page.into_iter().map(|record| record.username).collect()
+    };
+    for prefix in ["al", " ＡL", "AL"] {
+        let found = accounts.list_users(Some(prefix), None, 10).await.unwrap();
+        assert_eq!(names(found), ["alice", "alfred", "al_x"], "{prefix:?}");
+    }
+    let found = accounts.list_users(Some("al_"), None, 10).await.unwrap();
+    assert_eq!(names(found), ["al_x"]);
+    assert!(accounts
+        .list_users(Some("%"), None, 10)
+        .await
+        .unwrap()
+        .is_empty());
+    let first = accounts.list_users(Some("al"), None, 1).await.unwrap();
+    assert_eq!(ids(&first), [fixture.alice]);
+    let next = accounts.list_users(Some("al"), Some(fixture.alice), 1);
+    assert_eq!(names(next.await.unwrap()), ["alfred"]);
 }
 
 /// 停用后正确的密码也登录不了，结论与错误密码相同，不确认密码；停用前的 session 失效；启用恢复登录，旧 session 不复活。

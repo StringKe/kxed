@@ -86,6 +86,7 @@ impl FlyTwoFactor {
     }
 
     /// 密码一步：来源取 `ctx.client_ip()`，`tenant` 写进 principal，challenge 签名时带着它、第二步原样带回。
+    /// `tenant` 是客户端自报的值，这里不核对成员资格：`auth_sessions()` 的 `issue_token` 或 cookie 登录的 `login` 签发时由 `FlyAccounts` 核对，非成员是 401；签发之前不要把 `principal.tenant` 当作可信租户。
     /// 凭据不符 401 `invalid_credentials`，限流 429 `rate_limited` 带 30 秒 `Retry-After`，存储或密码运算名额不可用 503 `fly_account_unavailable`。
     pub async fn login(
         &self,

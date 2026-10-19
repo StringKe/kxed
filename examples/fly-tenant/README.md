@@ -7,6 +7,7 @@
 - `FlyAccountPlugin::seaorm` 一个入口接好账户、cookie session 与认证记录，见 [Fly 合同的账户与会话](../../docs/FLY.md#账户与会话)
 - 租户只取自认证 session，每条查询、计数与写入带租户与行级条件，见 [租户权限与数据条件](../../docs/FLY.md#租户权限与数据条件)
 - `DemoSeeder` 经 `db seed` 写演示账户，`fly` 命令做日常账户运维
+- 内置成员页（租户 admin 管本租户成员）与账户页（只给 acme 的 admin），见 [Fly 合同的内置账户页与成员页](../../docs/FLY.md#内置账户页与成员页)
 - `en` 与 `zh-CN` 两种界面语言，资源名、列名、字段说明与失败文案都随页面语言切换，见 [Fly 合同的界面语言](../../docs/FLY.md#界面语言)
 - 同一份代码跑多个进程，登录态与数据经共享库在进程之间共享
 
@@ -83,6 +84,8 @@ target/debug/kxed-example-fly-tenant fly user disable bob
 - 成员可以新建订单，只能改删自己创建的订单。
 - admin 可以改删本租户的全部订单。
 - 任何人都看不到别的租户的行。按 id 访问别的租户的订单时返回 `Record not found`，与订单不存在的结果相同。
+
+侧栏另有「成员」与「账户」两项。alice 与 carol 是各自租户的 admin，在「成员」里列出本租户成员、按用户名加入已有账户、改角色与移出；bob 与 dave 是 member，导航里看不到这一项，直接打开 `/t/acme/members` 得到无权页。「账户」只给 acme 的 admin，也就是 alice：开户、按用户名开头搜索、停用与启用、重置密码，这些操作对账户的全部租户生效，所以 globex 的 admin carol 看不到它。谁都不能在这两页停用、重置、移出或降级自己。
 
 订单是 SeaORM 实体 `fly_orders`（`src/orders/entity.rs`）。新建、修改与删除走 `SeaOrmStore`：新建的 `DataScope` 固定租户与创建者，改删的 `DataScope` 在租户条件上再 `restrict`「创建者本人或本租户 admin」，admin 判定是写语句里的 `EXISTS` 子查询。先查权限再写的中间窗口里即使成员关系被撤销，写入也不会越权落地。列表与详情用同一实体按租户过滤，并经 `find_also_related` 带出创建者的显示名。
 

@@ -2,16 +2,16 @@
 
 use super::limits::{account_bucket, reauth_bucket};
 use super::tables::{login_limit, membership, recovery_code, user};
-use super::username::normalized;
+use super::username::{escape_like, normalized, LIKE_ESCAPE};
 use super::{new_stamp, unavailable, SeaOrmAccountService};
 use crate::account::{AccountError, AccountRecord};
-use sea_orm::sea_query::Expr;
+use sea_orm::sea_query::{Expr, ExprTrait, LikeExpr};
 use sea_orm::{
     ColumnTrait, ConnectionTrait, DatabaseTransaction, DbBackend, DbErr, EntityTrait, QueryFilter,
     QueryOrder, QuerySelect, SqlErr, Statement, TransactionTrait, Value,
 };
 
-fn record(row: user::Model) -> AccountRecord {
+pub(super) fn record(row: user::Model) -> AccountRecord {
     AccountRecord {
         id: row.id,
         username: row.username,
@@ -44,13 +44,20 @@ impl SeaOrmAccountService {
         Ok(found.map(record))
     }
 
-    /// 按 id 升序、从 `after` 之后取至多 `limit` 个：账户表可以很大，一次只读一页。
+    /// 按 id 升序、从 `after` 之后取至多 `limit` 个：账户表可以很大，一次只读一页。`username_prefix` 与存下的用户名同样规整后按前缀匹配，
+    /// 两侧都已转小写，SQLite 的 LIKE 不分 ASCII 大小写、其余后端区分，结论相同。
     pub async fn list_users(
         &self,
+        username_prefix: Option<&str>,
         after: Option<i64>,
         limit: u64,
     ) -> Result<Vec<AccountRecord>, AccountError> {
         let mut query = user::Entity::find().order_by_asc(user::Column::Id);
+        if let Some(prefix) = username_prefix {
+            let pattern = format!("{}%", escape_like(&normalized(prefix)));
+            let username = Expr::col(user::Column::Username.as_column_ref());
+            query = query.filter(username.like(LikeExpr::new(pattern).escape(LIKE_ESCAPE)));
+        }
         if let Some(after) = after {
             query = query.filter(user::Column::Id.gt(after));
         }

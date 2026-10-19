@@ -13,6 +13,8 @@ pub(super) const PASSWORD_TOO_SHORT_CODE: &str = "password_too_short";
 pub(super) const INVALID_NAME_CODE: &str = "fly_invalid_name";
 /// 账户存在但不是租户成员的 404，与账户不存在的 404 靠它区分。
 pub(super) const MEMBER_NOT_FOUND_CODE: &str = "fly_member_not_found";
+/// 管理面按 id 指定的租户不存在；脚本据此与账户不存在、不是成员的 404 区分。
+pub(super) const TENANT_NOT_FOUND_CODE: &str = "fly_tenant_not_found";
 const ACCOUNT_REFERENCED_CODE: &str = "account_referenced";
 const WRONG_DATABASE_CODE: &str = "account_transaction_database_mismatch";
 /// auth 账户表的同类失败是 `auth_unavailable`；Fly 的账户 service 可以由应用替换，原因不止认证存储，所以带 `fly_` 前缀。

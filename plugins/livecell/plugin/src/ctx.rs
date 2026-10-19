@@ -85,7 +85,7 @@ const BARE_UID: &str =
 
 fn recipient(uid: &Uid) -> Option<Viewer> {
     let (guard, subject) = uid.guard_and_subject()?;
-    Some(Viewer::authenticated(subject.to_string()).with_guard(guard.to_string()))
+    Some(Viewer::authenticated(subject.to_string()).with_guard(guard))
 }
 
 impl<C: AsRef<AppCtx> + ?Sized> AppCtxLivecell for C {

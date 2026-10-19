@@ -1,7 +1,9 @@
 //! 租户切换、成员资格判定与移出成员后的会话失效。
 
 use super::{fixture, source, Fixture, PASSWORD};
-use crate::account::{AccountAdmin, AccountError, AccountLogin, AccountService, AccountTenant};
+use crate::account::{
+    AccountAdmin, AccountError, AccountLogin, AccountService, AccountTenant, MemberRecord,
+};
 use sea_orm::DatabaseConnection;
 
 /// 带上限的成员租户按 id 顺序截取，搜索按 id 或名称不区分大小写筛选；`find_member_tenant` 核对成员资格，
@@ -123,4 +125,53 @@ pub(super) async fn memberships(db: &DatabaseConnection) {
         .await
         .unwrap()
         .is_empty());
+}
+
+/// 成员列表只含这个租户的成员，带各自的角色，按账户 id 翻页；别的租户的成员与不存在的租户都不出现。
+pub(super) async fn members_are_listed_per_tenant(db: &DatabaseConnection) {
+    let fixture = fixture(db).await;
+    let accounts = &fixture.accounts;
+    let listed = |members: Vec<MemberRecord>| -> Vec<(i64, String)> {
+        members
+            .into_iter()
+            .map(|member| (member.account.id, member.role))
+            .collect()
+    };
+    let acme = accounts.list_members("acme", None, 10).await.unwrap();
+    assert_eq!(
+        listed(acme),
+        [
+            (fixture.alice, "admin".to_owned()),
+            (fixture.bob, "member".to_owned()),
+            (fixture.dave, "member".to_owned()),
+        ]
+    );
+    let globex = accounts.list_members("globex", None, 10).await.unwrap();
+    assert_eq!(listed(globex), [(fixture.carol, "admin".to_owned())]);
+    assert!(accounts
+        .list_members("initech", None, 10)
+        .await
+        .unwrap()
+        .is_empty());
+
+    let first = accounts.list_members("acme", None, 2).await.unwrap();
+    assert_eq!(first.len(), 2);
+    assert_eq!(first[0].account.username, "alice");
+    let rest = accounts.list_members("acme", Some(fixture.bob), 2);
+    assert_eq!(
+        listed(rest.await.unwrap()),
+        [(fixture.dave, "member".to_owned())]
+    );
+
+    accounts.remove_member(fixture.bob, "acme").await.unwrap();
+    accounts.set_disabled(fixture.dave, true).await.unwrap();
+    let after = accounts.list_members("acme", None, 10).await.unwrap();
+    assert_eq!(
+        listed(after.clone()),
+        [
+            (fixture.alice, "admin".to_owned()),
+            (fixture.dave, "member".to_owned())
+        ]
+    );
+    assert!(after[1].account.disabled);
 }

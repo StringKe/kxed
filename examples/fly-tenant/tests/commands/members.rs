@@ -91,6 +91,39 @@ fn a_tenant_an_account_and_its_membership_are_created_from_the_command_line() {
     );
 }
 
+/// `fly member list` 只列这个租户的成员与角色，翻页给出 `next`；写错的租户 id 以 1 退出，`--json` 的错误带 code，不输出空表。
+#[test]
+fn members_are_listed_per_tenant_from_the_command_line() {
+    let directory = seeded();
+    let run = |args: &[&str]| app(directory.path(), args, "");
+    let first = ["fly", "member", "list", "acme", "--limit", "2", "--json"];
+    let page = json(&run(&first));
+    let items = page["items"].as_array().expect("items");
+    let names: Vec<&str> = items
+        .iter()
+        .filter_map(|item| item["username"].as_str())
+        .collect();
+    assert_eq!(names, ["alice", "bob"], "{page}");
+    let next = page["next"].as_str().expect("a next cursor").to_owned();
+    let rest = json(&run(&[
+        "fly", "member", "list", "acme", "--after", &next, "--json",
+    ]));
+    assert_eq!(rest["items"][0]["username"], "dave", "{rest}");
+    assert_eq!(rest["items"][0]["role"], "member", "{rest}");
+    assert!(rest["next"].is_null(), "{rest}");
+    let globex = json(&run(&["fly", "member", "list", "globex", "--json"]));
+    assert_eq!(
+        globex["items"].as_array().map(Vec::len),
+        Some(1),
+        "{globex}"
+    );
+    assert_eq!(globex["items"][0]["username"], "carol", "{globex}");
+
+    let missing = run(&["fly", "member", "list", "acmee", "--json"]);
+    refused(&missing, 1, "fly_tenant_not_found");
+    assert!(missing.stdout.is_empty(), "{}", text(&missing.stdout));
+}
+
 /// 移出成员是破坏性命令：没有终端时不带 `--force` 不执行。写错的租户 id、别的租户与已移出的成员不报 `removed`。
 #[test]
 fn removing_a_member_needs_force_and_an_actual_membership() {

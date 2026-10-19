@@ -8,7 +8,7 @@ use super::username::normalized;
 use super::{new_stamp, unavailable, SeaOrmAccountService};
 use crate::account::{
     is_valid_account_name, is_valid_tenant_id, AccountAdmin, AccountError, AccountRecord,
-    AccountTenant, NewAccount, TotpRekey,
+    AccountTenant, MemberRecord, NewAccount, TotpRekey,
 };
 use sea_orm::sea_query::Table;
 use sea_orm::{
@@ -167,10 +167,20 @@ impl AccountAdmin for SeaOrmAccountService {
 
     async fn list_users(
         &self,
+        username_prefix: Option<&str>,
         after: Option<i64>,
         limit: u64,
     ) -> Result<Vec<AccountRecord>, AccountError> {
-        Self::list_users(self, after, limit).await
+        Self::list_users(self, username_prefix, after, limit).await
+    }
+
+    async fn list_members(
+        &self,
+        tenant: &str,
+        after: Option<i64>,
+        limit: u64,
+    ) -> Result<Vec<MemberRecord>, AccountError> {
+        Self::list_members(self, tenant, after, limit).await
     }
 
     async fn set_disabled(&self, user: i64, disabled: bool) -> Result<(), AccountError> {

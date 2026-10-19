@@ -80,4 +80,5 @@ pub(super) const RENAMES: &[(&str, &str, &str)] = &[
     ("remember_intended", "AuthGuard::with_account_routes", "login-page-auto-intended"),
     ("take_intended(&session, ", "take_intended(&session)", "login-page-auto-intended"),
     ("FlyLoginStep", "LoginStep", "json-login-step"),
+    ("kxed::plugins::livecell::into_resource_error", "kxed::plugins::livecell::fly::into_resource_error", "fly-resource-error-path"),
 ];

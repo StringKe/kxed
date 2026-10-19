@@ -11,6 +11,7 @@ pub(crate) mod http;
 mod proxy_notice;
 mod public_paths;
 mod record_access;
+mod resources;
 #[cfg(feature = "fly-seaorm")]
 mod seaorm;
 mod session;

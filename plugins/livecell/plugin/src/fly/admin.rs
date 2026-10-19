@@ -1,11 +1,11 @@
 //! 命令与 handler 用的账户管理面：`FlyAccounts::admin()` 返回 [`FlyAdmin`]，它的失败已经是带状态码的 `AppErr`，
 //! 转换表在 `account_error`。
 
-use super::account_error::{account_error_of, PASSWORD_TOO_SHORT_CODE};
+use super::account_error::{account_error_of, PASSWORD_TOO_SHORT_CODE, TENANT_NOT_FOUND_CODE};
 use kxed_core::{AppErr, ExposeSecret, SecretString, StatusCode};
 use kxed_livecell_fly::account::{
     is_valid_account_name, is_valid_tenant_id, AccountAdminRef, AccountError, AccountRecord,
-    AccountTenant, NewAccount, TotpRekey,
+    AccountTenant, MemberRecord, NewAccount, TotpRekey,
 };
 
 #[cfg(feature = "fly-seaorm")]
@@ -52,10 +52,11 @@ impl FlyAdmin<'_> {
         found.map_err(|error| self.failure(error))
     }
 
-    /// 租户不存在是 404：成员表不校验租户，写错的 id 会留下一条日后生效的成员关系。
+    /// 租户不存在是带 code `fly_tenant_not_found` 的 404：成员表不校验租户，写错的 id 会留下一条日后生效的成员关系。
     pub async fn require_tenant(&self, id: &str) -> Result<AccountTenant, AppErr> {
         self.find_tenant(id).await?.ok_or_else(|| {
             AppErr::new(StatusCode::NOT_FOUND, format!("tenant {id} does not exist"))
+                .with_code(TENANT_NOT_FOUND_CODE)
         })
     }
 
@@ -89,13 +90,25 @@ impl FlyAdmin<'_> {
         found.map_err(|error| self.failure(error))
     }
 
-    /// 按 id 升序列出 id 大于 `after` 的账户，至多 `limit` 个。
+    /// 按 id 升序列出 id 大于 `after` 的账户，至多 `limit` 个；`username_prefix` 只留规整后的用户名以它开头的账户。
     pub async fn list_users(
         &self,
+        username_prefix: Option<&str>,
         after: Option<i64>,
         limit: u64,
     ) -> Result<Vec<AccountRecord>, AppErr> {
-        let listed = self.0.list_users(after, limit).await;
+        let listed = self.0.list_users(username_prefix, after, limit).await;
+        listed.map_err(|error| self.failure(error))
+    }
+
+    /// 按账户 id 升序列出租户的成员与角色，至多 `limit` 个；租户不存在时是空表，要报 404 先调 [`Self::require_tenant`]。
+    pub async fn list_members(
+        &self,
+        tenant: &str,
+        after: Option<i64>,
+        limit: u64,
+    ) -> Result<Vec<MemberRecord>, AppErr> {
+        let listed = self.0.list_members(tenant, after, limit).await;
         listed.map_err(|error| self.failure(error))
     }
 

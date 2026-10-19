@@ -1008,6 +1008,8 @@ async fn main() -> kxed::Result<()> {
 
 后台用户的角色就是当前租户的成员角色：入口缺省把成员角色接成账户 guard 的授权来源，handler 里写 `ctx.require_role("admin").await?` 判的是当前租户里的角色，每次检查都重读成员表；`Store` 里的 `FlyAccounts::member_role(&viewer)` 读的是同一份数据。要换成自己的角色与权限来源时写 `.with_access(roles)`（`roles` 实现 `GuardAccess`，写法见 [认证教程的角色与权限](guide/13-auth.md#角色与权限)）。
 
+要让租户 admin 在后台管成员，在回调里加 `let members = ready.accounts().members_resource(["admin"])?;`，再 `.resource(move || members.clone())`：侧栏多出「成员」，列表、加入已有账户、改角色与移出都按调用者在当前租户的角色判定。全站开户、停用与重置密码的页面是 `accounts_resource(tenant, role)?`，只给运维租户里的运维角色。两页的规则见 [Fly 合同的内置账户页与成员页](FLY.md#内置账户页与成员页)，接线示例是 [`examples/fly-tenant/src/main.rs`](../examples/fly-tenant/src/main.rs)。
+
 另有面向 API 的 JWT guard 时再加 `.guard(AuthGuard::new("api")?)` 并设 `auth.jwt.guard = "api"`，两个 builder 与 `AuthPlugin` 的同名方法一致，只在 `seaorm` 返回的类型上存在。要自己构造账户 service，或自己选认证存储与 session 后端时，见 [Fly 合同的账户与会话](FLY.md#账户与会话)。
 
 `config check` 预检不连库也不迁移，全部 plugin 都有实例，实例级判定都在预检里：`server.http.max_body_bytes` 与 `security.max_body_bytes` 不小于上传上限，`i18n.supported` 的每种语言都在目录里，CSP 与转发限额合法，`SeaOrmPlugin` 读取校验 `database` 与审计实体（缺 `database.url` 时报错），账户入口要求 `app.key` 或显式的 `fly.accounts.totp_key` 至少配了一项且格式合法、session cookie 是 HTTP-only 且 `path=/`。
@@ -1044,7 +1046,7 @@ cargo run -- fly user create alice --display-name Alice < password.txt
 cargo run -- fly member add acme alice --role admin
 ```
 
-开完户删掉 `password.txt`。三条命令在部署后照样运行（`./newsroom fly ..`），新库上先运行 `./newsroom migrate up` 或先启动一次服务，命令进程不自动迁移。用户忘记密码时在终端里运行 `./newsroom fly user password alice`，确认后输入新密码，她原有的会话随之失效；丢了验证器用 `./newsroom fly totp reset alice`，停用账户用 `./newsroom fly user disable alice`，改角色用 `./newsroom fly member update acme alice --role member`，`./newsroom fly user list` 列出账户；轮换 `app.key` 后、从 `app.previous_keys` 删掉旧 key 之前运行一次 `./newsroom fly totp rekey`，它输出 `unreadable 0` 后再删。密码提示读 stdin、写 stderr，不依赖控制终端；经 EC2 的 `kxed-command.sh` 执行时的表现没有在 systemd 主机上实测，见 [已知问题](KNOWN-ISSUES.md#部署拓扑的运行缺口)。全部命令、脚本里的写法与报错见 [Fly 合同的账户运维命令](FLY.md#账户运维命令)。
+开完户删掉 `password.txt`。三条命令在部署后照样运行（`./newsroom fly ..`），新库上先运行 `./newsroom migrate up` 或先启动一次服务，命令进程不自动迁移。用户忘记密码时在终端里运行 `./newsroom fly user password alice`，确认后输入新密码，她原有的会话随之失效；丢了验证器用 `./newsroom fly totp reset alice`，停用账户用 `./newsroom fly user disable alice`，改角色用 `./newsroom fly member update acme alice --role member`，`./newsroom fly user list` 列出账户，`./newsroom fly member list acme` 列出租户成员与角色；轮换 `app.key` 后、从 `app.previous_keys` 删掉旧 key 之前运行一次 `./newsroom fly totp rekey`，它输出 `unreadable 0` 后再删。密码提示读 stdin、写 stderr，不依赖控制终端；经 EC2 的 `kxed-command.sh` 执行时的表现没有在 systemd 主机上实测，见 [已知问题](KNOWN-ISSUES.md#部署拓扑的运行缺口)。全部命令、脚本里的写法与报错见 [Fly 合同的账户运维命令](FLY.md#账户运维命令)。
 
 文章迁移的 `down` 也在这里跑一遍：回滚最近执行的一条，看状态，再执行回去，最后用 `db seed` 写入演示文章。`migrate down` 与 `db seed` 都是破坏性命令，终端里运行时确认一次，脚本里带 `--force`：
 

@@ -1093,7 +1093,7 @@ Livecell 只在取 `AppCtx` 这一步与其他上下文不同，取到之后能�
 
 可运行的写法在 `examples/livecell-foundation`：自有组件 `PageB`（`src/pages/mod.rs`）的 `export` 事件写 `self.app.call(|app| async move { app.submit(ExportNotes).await }).await?`，失败经 `?` 转成 `LiveError`；Resource service 方法 `Notes::export`（`src/notes/export.rs`）返回 `Result<_, ResourceError>`，写 `Ok(self.app.call(..).await?)`。两处提交同一个 `ExportNotes` Task，Task 写回一条导出便签。
 
-Fly Resource service 里 `?` 把 `call` 的失败按 `into_resource_error(error)`（`livecell-fly` feature，facade 路径 `kxed::plugins::livecell::into_resource_error`）转成 `ResourceError`。它接受任何能转成 `AppErr` 的 kxed 错误，按 `CallFailure` 的分类选 `ResourceErrorKind`，文案用 Fly 内置的通用文案、按 page locale 显示，不带错误原文；直接调用 `into_resource_error` 时原文由调用方写日志。
+Fly Resource service 里 `?` 把 `call` 的失败按 `into_resource_error(error)`（`livecell-fly` feature，facade 路径 `kxed::plugins::livecell::fly::into_resource_error`，与 `ResourceError` 同处导入）转成 `ResourceError`。它接受任何能转成 `AppErr` 的 kxed 错误，按 `CallFailure` 的分类选 `ResourceErrorKind`，文案用 Fly 内置的通用文案、按 page locale 显示，不带错误原文；直接调用 `into_resource_error` 时原文由调用方写日志。
 
 | 分类 | `ResourceErrorKind` | 页面反应 |
 | --- | --- | --- |

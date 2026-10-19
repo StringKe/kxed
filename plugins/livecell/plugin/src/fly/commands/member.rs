@@ -2,8 +2,9 @@ use super::{account_command, account_target, accounts, require_user};
 use crate::fly::account_error::MEMBER_NOT_FOUND_CODE;
 use crate::fly::admin::{check_names, check_tenant_id};
 use crate::fly::FlyAccountPlugin;
-use kxed_core::command::{Command, Output, Record};
+use kxed_core::command::{assert_page_limits, empty_page, page_of, Command, Output, Record, Table};
 use kxed_core::{AppCtx, AppErr, StatusCode};
+use kxed_livecell_fly::account::MemberRecord;
 
 /// 请求的角色与已有角色不同时 `AppErr` 的 code。
 const ROLE_MISMATCH_CODE: &str = "fly_role_mismatch";
@@ -142,6 +143,55 @@ impl Command for MemberRemove {
             .field("tenant", self.tenant)
             .field("removed", true)
             .into())
+    }
+}
+
+#[derive(Command)]
+#[command(
+    name = "fly member list",
+    owners = [FlyAccountPlugin],
+    about = "List the members of a tenant with their roles by account id; when the result ends with `next`, pass it as --after to read the following page"
+)]
+struct MemberList {
+    #[arg(help = "Tenant id")]
+    tenant: String,
+    #[arg(
+        long,
+        value_name = "ID",
+        help = "Only list members whose account id is greater than this one"
+    )]
+    after: Option<i64>,
+    #[arg(long, default = 64, range = 1..=256, help = "Rows per page")]
+    limit: usize,
+}
+
+const _: () = assert_page_limits(64, 256);
+
+impl Command for MemberList {
+    /// 写错的租户 id 是带 code 的 404，不是看上去正常的空表。
+    async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
+        let accounts = accounts(ctx)?;
+        let admin = accounts.admin()?;
+        admin.require_tenant(&self.tenant).await?;
+        let read = admin.list_members(&self.tenant, self.after, self.limit as u64 + 1);
+        let (page, more) = page_of(read.await?, self.limit);
+        let next = page
+            .last()
+            .filter(|_| more)
+            .map(|last| last.account.id.to_string());
+        let mut table = Table::new(["user", "username", "display_name", "role", "disabled"])
+            .empty(empty_page("members", self.after.is_some()))
+            .paged(next);
+        for MemberRecord { account, role } in page {
+            table.push((
+                account.id,
+                account.username,
+                account.display_name,
+                role,
+                account.disabled,
+            ));
+        }
+        Ok(table.into())
     }
 }
 

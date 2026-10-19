@@ -1,10 +1,14 @@
 //! 管理面的租户查询与成员管理。成员角色是租户与行级授权的唯一依据。
 
-use super::tables::{membership, tenant};
+use super::roster::record;
+use super::tables::{membership, tenant, user};
 use super::{unavailable, SeaOrmAccountService};
-use crate::account::{is_valid_account_name, is_valid_tenant_id, AccountError, AccountTenant};
-use sea_orm::sea_query::Expr;
-use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, Set};
+use crate::account::{
+    is_valid_account_name, is_valid_tenant_id, AccountError, AccountTenant, MemberRecord,
+};
+use sea_orm::sea_query::{Expr, Query};
+use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QueryOrder, QuerySelect, Set};
+use std::collections::HashMap;
 
 impl SeaOrmAccountService {
     pub async fn find_tenant(&self, id: &str) -> Result<Option<AccountTenant>, AccountError> {
@@ -70,6 +74,49 @@ impl SeaOrmAccountService {
             .await
             .map_err(unavailable)?;
         Ok(deleted.rows_affected > 0)
+    }
+
+    /// 先按账户 id 取这一页的成员行，再读这些账户行；第二条查询同样限定为这个租户的成员，两次读之间被移出的账户不出现。
+    pub async fn list_members(
+        &self,
+        tenant: &str,
+        after: Option<i64>,
+        limit: u64,
+    ) -> Result<Vec<MemberRecord>, AccountError> {
+        let mut rows = membership::Entity::find()
+            .filter(membership::Column::TenantId.eq(tenant))
+            .order_by_asc(membership::Column::UserId);
+        if let Some(after) = after {
+            rows = rows.filter(membership::Column::UserId.gt(after));
+        }
+        let rows = rows.limit(limit).all(&self.db).await.map_err(unavailable)?;
+        if rows.is_empty() {
+            return Ok(Vec::new());
+        }
+        let members = Query::select()
+            .column(membership::Column::UserId)
+            .from(membership::Entity)
+            .and_where(membership::Column::TenantId.eq(tenant))
+            .to_owned();
+        let mut accounts: HashMap<i64, user::Model> = user::Entity::find()
+            .filter(user::Column::Id.is_in(rows.iter().map(|row| row.user_id)))
+            .filter(user::Column::Id.in_subquery(members))
+            .all(&self.db)
+            .await
+            .map_err(unavailable)?
+            .into_iter()
+            .map(|row| (row.id, row))
+            .collect();
+        Ok(rows
+            .into_iter()
+            .filter_map(|row| {
+                let account = accounts.remove(&row.user_id)?;
+                Some(MemberRecord {
+                    account: record(account),
+                    role: row.role,
+                })
+            })
+            .collect())
     }
 
     /// 没有成员关系返回 `None`。业务 service 每次操作都应重新读取。

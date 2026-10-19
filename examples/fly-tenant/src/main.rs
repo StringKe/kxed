@@ -22,14 +22,20 @@ async fn main() -> kxed::Result<()> {
     // 账户与订单都要连上库才能构造，回调在 start 时拿到账户句柄与 `SeaOrmPlugin` 的连接。
     let accounts =
         FlyAccountPlugin::seaorm("/account", "/t/{tenant}/orders")?.with_panels(move |ready| {
-            let orders = orders::Orders::new(ready.connection(), ready.accounts())?;
+            let accounts = ready.accounts();
+            let orders = orders::Orders::new(ready.connection(), accounts.clone())?;
             let overview = orders.clone();
+            // 租户 admin 管本租户成员；全站账户只给 acme 的 admin，停用与重置密码对账户的全部租户生效。
+            let members = accounts.members_resource(["admin"])?;
+            let directory = accounts.accounts_resource("acme", "admin")?;
             // 顶栏的用户菜单与租户切换器由 Panel 按 `FlyAccounts` 的账户路由缺省渲染。
-            Panel::new("admin", "/t/{tenant}", ready.accounts())
+            Panel::new("admin", "/t/{tenant}", accounts)
                 .brand(Brand::make(i18n::MESSAGES.label("order-brand")))
                 .tenant_parameter("tenant")
                 .dashboard("/", move || home::Home::new(overview.clone()))
                 .resource(move || orders.clone())
+                .resource(move || members.clone())
+                .resource(move || directory.clone())
                 .register(&runtime)?;
             Ok(())
         });

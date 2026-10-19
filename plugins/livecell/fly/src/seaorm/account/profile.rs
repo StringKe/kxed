@@ -1,13 +1,11 @@
 use super::tables::{membership, tenant, user};
+use super::username::{escape_like, LIKE_ESCAPE};
 use super::{new_stamp, unavailable, user_id, SeaOrmAccountService};
 use crate::account::{is_valid_account_name, AccountError, AccountProfile, AccountTenant};
 use kxed_livecell_sdui::Viewer;
 use sea_orm::sea_query::{Expr, ExprTrait, Func, LikeExpr, Query};
 use sea_orm::{ColumnTrait, Condition, EntityTrait, QueryFilter, QueryOrder, QuerySelect};
 use subtle::ConstantTimeEq;
-
-/// `!` 不是 SQL 字符串的转义字符，三种库上作 LIKE 转义都不受 `NO_BACKSLASH_ESCAPES` 之类设置影响。
-const LIKE_ESCAPE: char = '!';
 
 impl SeaOrmAccountService {
     /// 每个请求与 WebSocket 帧都会走到这里：安全戳变了或成员关系被撤销，旧 session 立即失效。
@@ -199,16 +197,4 @@ impl SeaOrmAccountService {
             None => Err(AccountError::NotMember),
         }
     }
-}
-
-/// 搜索词里的 `%`、`_` 与转义字符本身按字面匹配。
-fn escape_like(term: &str) -> String {
-    let mut escaped = String::with_capacity(term.len());
-    for character in term.chars() {
-        if matches!(character, '%' | '_' | LIKE_ESCAPE) {
-            escaped.push(LIKE_ESCAPE);
-        }
-        escaped.push(character);
-    }
-    escaped
 }

@@ -23,6 +23,13 @@ pub struct AccountRecord {
     pub totp_enabled: bool,
 }
 
+/// [`AccountAdmin::list_members`] 的一行：账户概况与它在这个租户里的角色。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MemberRecord {
+    pub account: AccountRecord,
+    pub role: String,
+}
+
 /// [`AccountAdmin::rekey_totp`] 的结果：`unreadable` 为 0 时，库里已没有只靠旧密钥才解得开的密文。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct TotpRekey {
@@ -75,11 +82,22 @@ pub trait AccountAdmin: Send + Sync + 'static {
     ) -> impl Future<Output = Result<Option<AccountRecord>, AccountError>> + Send;
 
     /// 按 id 升序列出 id 大于 `after` 的账户，至多 `limit` 个；下一页把上一页最后一个 id 传回 `after`。
+    /// `username_prefix` 给出时只列规整后的用户名以它（同样规整）开头的账户，`%` 与 `_` 按字面匹配。
     fn list_users(
         &self,
+        username_prefix: Option<&str>,
         after: Option<i64>,
         limit: u64,
     ) -> impl Future<Output = Result<Vec<AccountRecord>, AccountError>> + Send;
+
+    /// 按账户 id 升序列出租户 `tenant` 里 id 大于 `after` 的成员，至多 `limit` 个，带各自的角色；租户不存在时是空表。
+    /// 每条查询都带租户条件，结果里不会出现别的租户的成员。
+    fn list_members(
+        &self,
+        tenant: &str,
+        after: Option<i64>,
+        limit: u64,
+    ) -> impl Future<Output = Result<Vec<MemberRecord>, AccountError>> + Send;
 
     /// 停用的账户登录得到与错误密码相同的 `InvalidCredentials`，停用同时换安全戳，已有 session 在下一次校验时失效；启用只恢复登录。账户不存在返回 `NotFound`。
     fn set_disabled(

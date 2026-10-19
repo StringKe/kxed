@@ -82,6 +82,51 @@ async fn removing_a_member_acts_on_the_account_shown_in_the_prompt() {
     std::fs::remove_dir_all(directory).unwrap();
 }
 
+/// `fly member list` 只列这个租户的成员与角色，按账户 id 翻页，`next` 传回 `--after`；写错的租户 id 是带 code 的 404，不是空表。
+#[tokio::test]
+async fn members_are_listed_per_tenant_page_by_page() {
+    let directory = scratch();
+    let mut running = booted(&directory).await;
+    let ctx = running.app().clone();
+    let accounts = running.require_state::<FlyAccounts>().unwrap();
+    let admin = accounts.admin().unwrap();
+    admin.create_tenant("globex", "Globex").await.unwrap();
+    let alice = admin.create_user(account("alice")).await.unwrap();
+    let bob = admin.create_user(account("bob")).await.unwrap();
+    let carol = admin.create_user(account("carol")).await.unwrap();
+    admin.add_member(alice, "acme", "admin").await.unwrap();
+    admin.add_member(bob, "acme", "member").await.unwrap();
+    admin.add_member(carol, "globex", "admin").await.unwrap();
+
+    let path = ["fly", "member", "list"];
+    let mut first = ParsedArgs::new();
+    first.push("tenant", "acme").push("limit", "1");
+    let page = run(&ctx, &path, &first).await.unwrap().to_json();
+    assert_eq!(page["items"].as_array().unwrap().len(), 1);
+    assert_eq!(page["items"][0]["user"], alice);
+    assert_eq!(page["items"][0]["role"], "admin");
+    assert_eq!(page["next"], alice.to_string());
+    let mut rest = ParsedArgs::new();
+    rest.push("tenant", "acme")
+        .push("after", alice.to_string())
+        .push("limit", "64");
+    let page = run(&ctx, &path, &rest).await.unwrap().to_json();
+    let items = page["items"].as_array().unwrap();
+    assert_eq!(items.len(), 1, "carol is a member of globex only: {page}");
+    assert_eq!(items[0]["username"], "bob");
+    assert_eq!(items[0]["role"], "member");
+    assert!(page["next"].is_null(), "{page}");
+
+    let mut missing = ParsedArgs::new();
+    missing.push("tenant", "initech").push("limit", "64");
+    let error = run(&ctx, &path, &missing).await.unwrap_err();
+    assert_eq!(error.status(), StatusCode::NOT_FOUND);
+    assert_eq!(error.code(), Some("fly_tenant_not_found"));
+
+    running.shutdown().await.unwrap();
+    std::fs::remove_dir_all(directory).unwrap();
+}
+
 /// 角色只能经 `--role` 给出：位置参数只有租户与账户，按旧顺序多写的位置参数在解析时被拒绝，不会落到别的字段上。
 #[test]
 fn the_member_role_is_a_named_option() {

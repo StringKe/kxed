@@ -1,4 +1,6 @@
-use super::{AccountAdmin, AccountError, AccountRecord, AccountTenant, NewAccount, TotpRekey};
+use super::{
+    AccountAdmin, AccountError, AccountRecord, AccountTenant, MemberRecord, NewAccount, TotpRekey,
+};
 use kxed_livecell_sdui::ComponentFuture;
 use std::any::Any;
 
@@ -14,7 +16,18 @@ trait ErasedAccountAdmin: Send + Sync {
     fn user_id<'a>(&'a self, username: &'a str) -> AdminFuture<'a, Option<i64>>;
     fn find_by_username<'a>(&'a self, username: &'a str) -> AdminFuture<'a, Option<AccountRecord>>;
     fn find_by_id(&self, user: i64) -> AdminFuture<'_, Option<AccountRecord>>;
-    fn list_users(&self, after: Option<i64>, limit: u64) -> AdminFuture<'_, Vec<AccountRecord>>;
+    fn list_users<'a>(
+        &'a self,
+        username_prefix: Option<&'a str>,
+        after: Option<i64>,
+        limit: u64,
+    ) -> AdminFuture<'a, Vec<AccountRecord>>;
+    fn list_members<'a>(
+        &'a self,
+        tenant: &'a str,
+        after: Option<i64>,
+        limit: u64,
+    ) -> AdminFuture<'a, Vec<MemberRecord>>;
     fn set_disabled(&self, user: i64, disabled: bool) -> AdminFuture<'_, ()>;
     fn set_password<'a>(&'a self, user: i64, password: &'a str) -> AdminFuture<'a, ()>;
     fn delete_user(&self, user: i64) -> AdminFuture<'_, ()>;
@@ -60,8 +73,27 @@ impl<A: AccountAdmin> ErasedAccountAdmin for A {
         Box::pin(AccountAdmin::find_by_id(self, user))
     }
 
-    fn list_users(&self, after: Option<i64>, limit: u64) -> AdminFuture<'_, Vec<AccountRecord>> {
-        Box::pin(AccountAdmin::list_users(self, after, limit))
+    fn list_users<'a>(
+        &'a self,
+        username_prefix: Option<&'a str>,
+        after: Option<i64>,
+        limit: u64,
+    ) -> AdminFuture<'a, Vec<AccountRecord>> {
+        Box::pin(AccountAdmin::list_users(
+            self,
+            username_prefix,
+            after,
+            limit,
+        ))
+    }
+
+    fn list_members<'a>(
+        &'a self,
+        tenant: &'a str,
+        after: Option<i64>,
+        limit: u64,
+    ) -> AdminFuture<'a, Vec<MemberRecord>> {
+        Box::pin(AccountAdmin::list_members(self, tenant, after, limit))
     }
 
     fn set_disabled(&self, user: i64, disabled: bool) -> AdminFuture<'_, ()> {
@@ -153,10 +185,20 @@ impl<'a> AccountAdminRef<'a> {
 
     pub async fn list_users(
         &self,
+        username_prefix: Option<&str>,
         after: Option<i64>,
         limit: u64,
     ) -> Result<Vec<AccountRecord>, AccountError> {
-        self.0.list_users(after, limit).await
+        self.0.list_users(username_prefix, after, limit).await
+    }
+
+    pub async fn list_members(
+        &self,
+        tenant: &str,
+        after: Option<i64>,
+        limit: u64,
+    ) -> Result<Vec<MemberRecord>, AccountError> {
+        self.0.list_members(tenant, after, limit).await
     }
 
     pub async fn set_disabled(&self, user: i64, disabled: bool) -> Result<(), AccountError> {

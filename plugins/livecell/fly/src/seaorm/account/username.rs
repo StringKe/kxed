@@ -9,6 +9,21 @@ pub(crate) fn normalized(username: &str) -> String {
     folded.trim().to_owned()
 }
 
+/// `!` 不是 SQL 字符串的转义字符，三种库上作 LIKE 转义都不受 `NO_BACKSLASH_ESCAPES` 之类设置影响。
+pub(super) const LIKE_ESCAPE: char = '!';
+
+/// 搜索词里的 `%`、`_` 与转义字符本身按字面匹配。
+pub(super) fn escape_like(term: &str) -> String {
+    let mut escaped = String::with_capacity(term.len());
+    for character in term.chars() {
+        if matches!(character, '%' | '_' | LIKE_ESCAPE) {
+            escaped.push(LIKE_ESCAPE);
+        }
+        escaped.push(character);
+    }
+    escaped
+}
+
 #[cfg(test)]
 mod tests {
     use super::normalized;

@@ -113,6 +113,12 @@ impl Command for UserShow {
 struct UserList {
     #[arg(
         long,
+        value_name = "TEXT",
+        help = "Only list accounts whose username starts with this text, compared after the same NFKC, lowercasing and trimming"
+    )]
+    prefix: Option<String>,
+    #[arg(
+        long,
         value_name = "ID",
         help = "Only list accounts whose id is greater than this one"
     )]
@@ -128,7 +134,8 @@ impl Command for UserList {
         let accounts = accounts(ctx)?;
         let admin = accounts.admin()?;
         // 多取一个只为判断后面还有没有：有才给出 `next`，脚本读到 `null` 就停。
-        let read = admin.list_users(self.after, self.limit as u64 + 1);
+        let prefix = self.prefix.as_deref();
+        let read = admin.list_users(prefix, self.after, self.limit as u64 + 1);
         let (page, more) = page_of(read.await?, self.limit);
         let next = page.last().filter(|_| more).map(|last| last.id.to_string());
         let mut table = Table::new(["user", "username", "display_name", "disabled", "totp"])
