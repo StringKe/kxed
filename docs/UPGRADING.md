@@ -12106,7 +12106,7 @@ let items = Repeater::make("items").without_reordering_if(|ctx: &ClosureCtx<'_>|
 
 ## sdui-switch-shapes
 
-引入提交：Unreleased
+引入提交：`49a56476`（2026-10-19）
 
 [sdui-condition-setters](#sdui-condition-setters) 之后，SDUI 还有几处开关不在两种形状里：默认开启的开关收裸 `bool`（`legend(false)`）或写成正向的 `_if`（`FileUpload::previewable_if`），同一组件上正负混用（`MarkdownEditor` 的 `preview_if` 与 `without_preview`），显示开关有 `with_`、`show_`、`hide_` 三种前缀，`filters_visible(n)` 读起来像布尔开关，校验规则 `Rule::required_if(other, value)` 与字段的 `.required_if(c)` 同名不同参。现在关掉一项默认行为一律写 `without_x()`，收闭包的另有 `without_x_if(c)`；显示一个默认隐藏的部件写 `with_x()`；有收闭包 `visible` 的组件都有 `hidden()` 加 `hidden_if(c)`。`code-shape` 拒绝 SDUI 与 Fly 里收裸 `bool` 的开关（值类型的 `with_<字段>(bool)` 与例外表登记的纯数据节点除外）、`show_` 或 `hide_` 开头的无参开关，以及有 `visible` 却没有 `hidden_if` 的 impl。规则见 [NAMING 的组件开关](NAMING.md#组件开关)。
 
@@ -12155,7 +12155,7 @@ let province = Rule::required_if_equals("country", "CN");
 
 ## push-invalid-guard
 
-引入提交：Unreleased
+引入提交：`15896e2f`（2026-10-19）
 
 `Uid::of` 收字符串之后，guard 名写错（`"Admin"`、`"system"`）得到的 uid 推不到任何人，`ctx.push` 原来按离线返回 `Ok(false)`，看起来像用户不在线。现在带 `:` 而 `:` 之前不合 guard 规则的 uid（`Uid::has_invalid_guard`）推送时返回 `PushError::InvalidGuard`，经 `?` 是 500 `push_invalid_guard`，不发出任何帧。合规则但没有声明的 guard 名与 `tcp:alice` 这类应用自己 `bind` 的裸 uid 形状相同，仍按离线返回。合同见 [SPEC 第 8 节](SPEC.md#8-presencepush-和-broadcast)。
 
@@ -12183,7 +12183,7 @@ let online = ctx.push(Uid::of("admin", &id), event).await?;
 
 ## file-upload-verify-default
 
-引入提交：Unreleased
+引入提交：`15896e2f`（2026-10-19）
 
 `FileUpload` 的字段值由浏览器写回，原来没有挂 `verify_token` 的字段接受任何形状合法的 token，漏挂时浏览器能把别处看到的对象 key 写进字段并入库。现在字段缺省 fail-closed：既没有 `verify_token` 也没有 `unverified_tokens()` 时每个条目都被拒绝，渲染成被拒说明，`Validator` 报 `file_upload` 规则错误。合同见 [LIVECELL 的字段值与上传](LIVECELL.md)。
 
@@ -12210,7 +12210,7 @@ FileUpload::make("attachment").multiple().verify_token(uploads.verifier())
 
 ## fly-resource-error-path
 
-引入提交：Unreleased
+引入提交：`8092e772`（2026-10-19）
 
 写 Fly Resource 的代码从 `kxed::plugins::livecell::fly` 导入 `ResourceError`，转换 kxed 调用失败的 `into_resource_error` 却挂在上一级 `kxed::plugins::livecell`，要查 SPEC 的再导出表才找得到。现在 facade 的 `fly` 模块整体再导出 `kxed-livecell-fly`，另外放进 `into_resource_error`，旧路径删除。`FlyAccounts`、`FlyAdmin` 等 host 侧类型仍在 `kxed::plugins::livecell`。
 
@@ -12237,7 +12237,7 @@ use kxed::plugins::livecell::fly::{into_resource_error, ResourceContract, Resour
 
 ## fly-account-members
 
-引入提交：Unreleased
+引入提交：`8092e772`（2026-10-19）
 
 Fly 的管理面原来列不出一个租户的成员，`list_users` 也只能按 id 翻全站账户，做「本租户成员」页或按用户名找人都要自己读 Fly 的表。现在 `AccountAdmin` 新增必选方法 `list_members(tenant, after, limit)`，返回 `MemberRecord { account, role }`；`list_users` 在最前多收一个用户名前缀。`FlyAdmin`、`AccountAdminRef` 与 `SeaOrmAccountService` 上的同名方法随之改变，新增运维命令 `fly member list <tenant>`，`fly user list` 新增 `--prefix`。
 
@@ -12267,7 +12267,7 @@ let members = admin.list_members("acme", None, 64).await?;
 
 ## sdui-choice-shells
 
-引入提交：Unreleased
+引入提交：`9aa2b4a1`（2026-10-19）
 
 单个 `Chip` 原来把药丸画在字段外壳上，说明与错误落在药丸里面，文字固定 14px，与 `ChipGroup` 的档位字号不同；`TreeSelect` 的触发器没有外框、聚焦指示与校验失败外观；Checkbox、Radio 与 Toggle 旁的文字和选项文字不随档位变化。现在单个 Chip 的药丸画在字段 label 上，与 ChipGroup 的每一项同档同字号，说明与错误在药丸外另起一行，校验失败时未选中的药丸换危险色边框；TreeSelect 与 Cascader、Autocomplete 共用 `kxed-picker-root` 外壳；选项文字与布尔字段 label 取 `--kxed-input-font-size`，字段标题 label 三档固定 14。尺寸见 [SDUI 尺寸体系](SDUI.md#尺寸体系)。
 
