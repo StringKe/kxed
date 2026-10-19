@@ -54,16 +54,13 @@ pub(super) async fn accounts_are_shown_and_listed_in_pages(db: &DatabaseConnecti
     );
     assert_eq!(accounts.find_by_username("nobody").await.unwrap(), None);
 
-    let first = accounts.list_users(None, None, 3).await.unwrap();
+    let first = accounts.list_users(None, 3).await.unwrap();
     assert_eq!(ids(&first), [fixture.alice, fixture.bob, fixture.carol]);
     assert!(first.iter().all(|record| !record.totp_enabled));
-    let rest = accounts
-        .list_users(None, Some(fixture.carol), 3)
-        .await
-        .unwrap();
+    let rest = accounts.list_users(Some(fixture.carol), 3).await.unwrap();
     assert_eq!(ids(&rest), [fixture.dave]);
     assert!(accounts
-        .list_users(None, Some(fixture.dave), 3)
+        .list_users(Some(fixture.dave), 3)
         .await
         .unwrap()
         .is_empty());
@@ -85,19 +82,31 @@ pub(super) async fn accounts_are_searched_by_username_prefix(db: &DatabaseConnec
         page.into_iter().map(|record| record.username).collect()
     };
     for prefix in ["al", " ＡL", "AL"] {
-        let found = accounts.list_users(Some(prefix), None, 10).await.unwrap();
-        assert_eq!(names(found), ["alice", "alfred", "al_x"], "{prefix:?}");
+        let found = accounts.list_users_by_prefix(prefix, None, 10).await;
+        assert_eq!(
+            names(found.unwrap()),
+            ["alice", "alfred", "al_x"],
+            "{prefix:?}"
+        );
     }
-    let found = accounts.list_users(Some("al_"), None, 10).await.unwrap();
-    assert_eq!(names(found), ["al_x"]);
-    assert!(accounts
-        .list_users(Some("%"), None, 10)
-        .await
-        .unwrap()
-        .is_empty());
-    let first = accounts.list_users(Some("al"), None, 1).await.unwrap();
+    let found = accounts.list_users_by_prefix("al_", None, 10).await;
+    assert_eq!(names(found.unwrap()), ["al_x"]);
+    for literal in ["%", "a%"] {
+        let found = accounts.list_users_by_prefix(literal, None, 10).await;
+        assert!(found.unwrap().is_empty(), "{literal:?}");
+    }
+    // 区间条件的上界由末字符进位得到：`alicf` 排在 `alice` 的全部延伸之后，不在结果里。
+    let account = NewAccount {
+        username: "alicf",
+        display_name: "alicf",
+        password: PASSWORD,
+    };
+    accounts.create_user(account).await.unwrap();
+    let found = accounts.list_users_by_prefix("alice", None, 10).await;
+    assert_eq!(names(found.unwrap()), ["alice"]);
+    let first = accounts.list_users_by_prefix("al", None, 1).await.unwrap();
     assert_eq!(ids(&first), [fixture.alice]);
-    let next = accounts.list_users(Some("al"), Some(fixture.alice), 1);
+    let next = accounts.list_users_by_prefix("al", Some(fixture.alice), 1);
     assert_eq!(names(next.await.unwrap()), ["alfred"]);
 }
 

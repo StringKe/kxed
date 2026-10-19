@@ -1,79 +1,157 @@
-//! 全站账户页：列表、按用户名开头搜索、开户、停用与启用、重置密码和删除。这些操作对账户所在的全部租户都生效，
-//! 所以只对运维租户里持有运维角色的调用者开放，租户管理员管自己的成员用 [`super::MembersResource`]。
+//! 全站用户管理页：列表、按用户名开头搜索、开户、开通租户、停用与启用、重置密码、清除两步验证和删除。这些操作对账户所在的全部租户
+//! 都生效，所以只对运维租户里持有运维角色的调用者开放，租户管理员管自己的成员用 [`super::MembersResource`]。
 
 mod presentation;
+mod provision;
 
-use super::{admin, after, caller, input_failure, page, write_failure};
+use super::recent::Recent;
+use super::roles::{OperatorScope, Operators, TenantRoles};
+use super::{after, denied, input_failure, page, write_failure, Accounts, Read};
 use crate::account::{AccountError, AccountRecord, NewAccount, SharedAccountService};
 use crate::i18n::text;
 use crate::{
     ActionTarget, ResourceAccess, ResourceAction, ResourceContract, ResourceError,
-    ResourceErrorKind, ResourceOperation,
+    ResourceOperation,
 };
 use kxed_livecell_sdui::{
-    cell_text, Infolist, PageLanguage, RecordPage, Schema, Table, TableQuery, TableState, Viewer,
+    cell_text, ComponentFuture, Infolist, PageLanguage, RecordPage, Schema, Table, TableQuery,
+    TableState, Viewer,
 };
-use presentation::{value, DISABLE, ENABLE, RESET_PASSWORD};
+use presentation::{value, CONFIRMED, DELETE, DISABLE, ENABLE, RESET_PASSWORD, RESET_TWO_FACTOR};
 use serde_json::Value;
+use std::future::Future;
+use std::marker::PhantomData;
 use std::sync::Arc;
 
-/// service 用 `FlyAccounts::accounts_resource` 给出的那一份，或应用自己持有的 `SharedAccountService`。
-#[derive(Clone)]
-pub struct AccountsResource {
-    service: SharedAccountService,
-    operators: Arc<(String, String)>,
+type Revoker = Arc<dyn Fn(i64) -> ComponentFuture<'static, ()> + Send + Sync>;
+
+/// `R` 是应用的租户角色：「开通租户」把指定账户设为新租户里 `R` 的第一个管理者角色。
+/// service 与 guard 用 `FlyAccounts::accounts_resource` 给出的那一份。
+pub struct AccountsResource<R> {
+    accounts: Accounts,
+    operators: Arc<OperatorScope>,
+    rows: Recent<i64, Option<AccountRecord>>,
+    revoke: Option<Revoker>,
+    roles: PhantomData<fn() -> R>,
 }
 
-impl AccountsResource {
-    /// 调用者当前所在的租户是 `tenant`、且在其中的角色是 `role` 时才能打开这一页，其他人在导航里看不到它。
+impl<R> Clone for AccountsResource<R> {
+    fn clone(&self) -> Self {
+        Self {
+            accounts: self.accounts.clone(),
+            operators: self.operators.clone(),
+            rows: self.rows.clone(),
+            revoke: self.revoke.clone(),
+            roles: PhantomData,
+        }
+    }
+}
+
+impl<R: TenantRoles> AccountsResource<R> {
+    /// 调用者当前所在的租户是 `operators.tenant`、且在其中的角色属于 `operators.roles` 时才能打开这一页，其他人在导航里看不到它。
     pub fn new(
         service: SharedAccountService,
-        tenant: impl Into<String>,
-        role: impl Into<String>,
+        guard: impl AsRef<str>,
+        operators: Operators<'_>,
     ) -> Self {
         Self {
-            service,
-            operators: Arc::new((tenant.into(), role.into())),
+            accounts: Accounts::new(service, guard.as_ref()),
+            operators: OperatorScope::shared(operators),
+            rows: Recent::default(),
+            revoke: None,
+            roles: PhantomData,
         }
     }
 
-    /// 返回调用者的账户 id；每次都重读成员表，角色被撤销后下一次操作就被拒绝。
-    async fn operator(&self, viewer: &Viewer) -> Result<Option<i64>, ResourceError> {
-        let (tenant, role) = &*self.operators;
-        let in_tenant = viewer.tenant() == Some(tenant.as_str());
-        let Some(caller) = caller(viewer).filter(|_| in_tenant) else {
+    /// 删除提交之后调用 `revoke(user)` 立即撤销这个账户的全部认证记录，与 `fly user delete` 相同；`FlyAccounts::accounts_resource` 已接好。
+    pub fn with_session_revoker<F>(
+        mut self,
+        revoke: impl Fn(i64) -> F + Send + Sync + 'static,
+    ) -> Self
+    where
+        F: Future<Output = ()> + Send + 'static,
+    {
+        self.revoke = Some(Arc::new(move |user| -> ComponentFuture<'static, ()> {
+            Box::pin(revoke(user))
+        }));
+        self
+    }
+
+    /// 返回调用者的账户 id；角色被撤销后，最迟在近期读数过期后页面不再显示，写入则立即被拒。
+    async fn operator(&self, viewer: &Viewer, read: Read) -> Result<Option<i64>, ResourceError> {
+        let tenant = self.operators.tenant.as_str();
+        let in_tenant = viewer.tenant() == Some(tenant);
+        let Some(caller) = self.accounts.caller(viewer).filter(|_| in_tenant) else {
             return Ok(None);
         };
-        let current = admin(&self.service)?.role(caller, tenant).await?;
-        Ok((current.as_deref() == Some(role.as_str())).then_some(caller))
+        let role = self.accounts.role(caller, tenant, read).await?;
+        let operator = role.is_some_and(|role| self.operators.roles.contains(&role));
+        Ok(operator.then_some(caller))
     }
 
-    async fn require_operator(&self, viewer: &Viewer) -> Result<i64, ResourceError> {
-        let operator = self.operator(viewer).await?;
-        operator.ok_or_else(|| ResourceError::operation(ResourceErrorKind::Denied))
+    async fn require_operator(&self, viewer: &Viewer, read: Read) -> Result<i64, ResourceError> {
+        self.operator(viewer, read).await?.ok_or_else(denied)
     }
 
-    async fn account(&self, id: i64) -> Result<AccountRecord, ResourceError> {
-        let found = admin(&self.service)?.find_by_id(id).await?;
+    async fn account(&self, id: i64, read: Read) -> Result<AccountRecord, ResourceError> {
+        let recent = match read {
+            Read::Recent => self.rows.get(&id),
+            Read::Fresh => None,
+        };
+        let found = match recent {
+            Some(found) => found,
+            None => {
+                let found = self.accounts.admin()?.find_by_id(id).await?;
+                self.rows.put(id, found.clone());
+                found
+            }
+        };
         found.ok_or_else(|| AccountError::NotFound.into())
     }
 
-    /// 停用只给启用中的账户，启用只给停用的账户；调用者自己的账户在账户页改，这里不给任何动作。
-    async fn allows(&self, operator: i64, action: &str, id: i64) -> Result<bool, ResourceError> {
+    /// 停用只给启用中的账户，启用只给停用的账户，清除两步验证只给启用了它的账户；调用者自己的账户在账户页改，这里不给任何动作。
+    async fn allows(
+        &self,
+        operator: i64,
+        action: &str,
+        id: i64,
+        read: Read,
+    ) -> Result<bool, ResourceError> {
         if id == operator {
             return Ok(false);
         }
-        let account = self.account(id).await?;
+        let account = self.account(id, read).await?;
         Ok(match action {
             DISABLE => !account.disabled,
             ENABLE => account.disabled,
-            RESET_PASSWORD => true,
+            RESET_TWO_FACTOR => account.totp_enabled,
+            RESET_PASSWORD | DELETE => true,
             _ => false,
         })
     }
+
+    async fn apply(&self, action: &str, id: i64, data: &Value) -> Result<(), ResourceError> {
+        let admin = self.accounts.admin()?;
+        match action {
+            RESET_PASSWORD => {
+                let password = cell_text(data.get("password"));
+                let reset = admin.set_password(id, &password).await;
+                reset.map_err(|error| input_failure(error, "password"))
+            }
+            RESET_TWO_FACTOR => Ok(admin.reset_totp(id).await?),
+            DELETE => {
+                admin.delete_user(id).await.map_err(write_failure)?;
+                if let Some(revoke) = &self.revoke {
+                    revoke(id).await;
+                }
+                Ok(())
+            }
+            _ => Ok(admin.set_disabled(id, action == DISABLE).await?),
+        }
+    }
 }
 
-impl ResourceContract for AccountsResource {
+impl<R: TenantRoles> ResourceContract for AccountsResource<R> {
     type Record = Value;
     type Id = i64;
 
@@ -117,49 +195,56 @@ impl ResourceContract for AccountsResource {
         record.clone()
     }
 
+    /// 删除是带密码确认的动作，不经列表与详情页的删除操作。
     async fn access(
         &self,
         viewer: &Viewer,
         id: Option<&i64>,
     ) -> Result<ResourceAccess, ResourceError> {
-        let Some(operator) = self.operator(viewer).await? else {
+        if self.operator(viewer, Read::Recent).await?.is_none() {
             return Ok(ResourceAccess::none());
-        };
+        }
         let Some(id) = id else {
             return Ok(ResourceAccess::none()
                 .allow(ResourceOperation::List)
                 .allow(ResourceOperation::Create));
         };
-        self.account(*id).await?;
-        let access = ResourceAccess::none().allow(ResourceOperation::View);
-        if *id == operator {
-            return Ok(access);
-        }
-        Ok(access.allow(ResourceOperation::Delete))
+        self.account(*id, Read::Recent).await?;
+        Ok(ResourceAccess::none().allow(ResourceOperation::View))
     }
 
-    /// 搜索框里的文字按用户名前缀筛选，与 `fly user list --prefix` 同一规则。
+    /// 搜索框里的文字按用户名前缀筛选，与 `fly user list --prefix` 同一规则；列出的行记进近期读数。
     async fn list(&self, viewer: &Viewer, query: &TableQuery) -> Result<RecordPage, ResourceError> {
-        self.require_operator(viewer).await?;
-        let prefix = Some(query.search().trim()).filter(|prefix| !prefix.is_empty());
+        let operator = self.require_operator(viewer, Read::Recent).await?;
         let limit = u64::from(query.per_page()) + 1;
-        let rows = admin(&self.service)?
-            .list_users(prefix, after(query)?, limit)
-            .await?;
+        let admin = self.accounts.admin()?;
+        let prefix = query.search().trim();
+        let rows = match prefix.is_empty() {
+            true => admin.list_users(after(query)?, limit).await?,
+            false => {
+                admin
+                    .list_users_by_prefix(prefix, after(query)?, limit)
+                    .await?
+            }
+        };
         let rows = rows
-            .iter()
-            .map(|account| (account.id, value(account)))
+            .into_iter()
+            .map(|account| {
+                let row = (account.id, value(&account, operator));
+                self.rows.put(account.id, Some(account));
+                row
+            })
             .collect();
         Ok(page(rows, query.per_page()))
     }
 
     async fn find(&self, viewer: &Viewer, id: &i64) -> Result<Value, ResourceError> {
-        self.require_operator(viewer).await?;
-        Ok(value(&self.account(*id).await?))
+        let operator = self.require_operator(viewer, Read::Recent).await?;
+        Ok(value(&self.account(*id, Read::Recent).await?, operator))
     }
 
     async fn create(&self, viewer: &Viewer, data: &Value) -> Result<i64, ResourceError> {
-        self.require_operator(viewer).await?;
+        self.require_operator(viewer, Read::Fresh).await?;
         let username = cell_text(data.get("username")).trim().to_owned();
         let display_name = cell_text(data.get("display_name")).trim().to_owned();
         let password = cell_text(data.get("password"));
@@ -170,20 +255,11 @@ impl ResourceContract for AccountsResource {
                 .unwrap_or(&username),
             password: &password,
         };
-        let created = admin(&self.service)?.create_user(account).await;
+        let created = self.accounts.admin()?.create_user(account).await;
         created.map_err(|error| match error {
             AccountError::PasswordRejected => input_failure(error, "password"),
             other => input_failure(other, "username"),
         })
-    }
-
-    /// 没有编辑表单，显示名由本人在账户页改，停用与重置密码是单独的动作。账户的会话在下一次校验时失效；业务表经外键引用它时什么都不删，提示先处理引用行。
-    async fn delete(&self, viewer: &Viewer, id: &i64) -> Result<(), ResourceError> {
-        if self.require_operator(viewer).await? == *id {
-            return Err(ResourceError::operation(ResourceErrorKind::Denied));
-        }
-        let deleted = admin(&self.service)?.delete_user(*id).await;
-        deleted.map_err(write_failure)
     }
 
     fn actions() -> Vec<ResourceAction> {
@@ -196,12 +272,16 @@ impl ResourceContract for AccountsResource {
         action: &str,
         id: Option<&i64>,
     ) -> Result<bool, ResourceError> {
-        let (Some(operator), Some(id)) = (self.operator(viewer).await?, id) else {
+        let Some(operator) = self.operator(viewer, Read::Recent).await? else {
             return Ok(false);
         };
-        self.allows(operator, action, *id).await
+        match id {
+            Some(id) => self.allows(operator, action, *id, Read::Recent).await,
+            None => Ok(action == presentation::PROVISION && provision::role::<R>().is_some()),
+        }
     }
 
+    /// 写入前重读调用者与目标账户；停用、重置密码、清除两步验证与删除另要调用者在弹窗里输入自己的密码。
     async fn run_action(
         &self,
         viewer: &Viewer,
@@ -209,21 +289,22 @@ impl ResourceContract for AccountsResource {
         target: &ActionTarget<i64>,
         data: &Value,
     ) -> Result<(), ResourceError> {
-        let operator = self.require_operator(viewer).await?;
-        let ActionTarget::Record(id) = target else {
-            return Err(ResourceError::operation(ResourceErrorKind::Denied));
-        };
-        if !self.allows(operator, action, *id).await? {
-            return Err(ResourceError::operation(ResourceErrorKind::Denied));
-        }
-        let admin = admin(&self.service)?;
-        match action {
-            RESET_PASSWORD => {
-                let password = cell_text(data.get("password"));
-                let reset = admin.set_password(*id, &password).await;
-                reset.map_err(|error| input_failure(error, "password"))
+        let operator = self.require_operator(viewer, Read::Fresh).await?;
+        let id = match target {
+            ActionTarget::Page if action == presentation::PROVISION => {
+                return provision::run::<R>(&self.accounts, data).await;
             }
-            _ => Ok(admin.set_disabled(*id, action == DISABLE).await?),
+            ActionTarget::Record(id) => *id,
+            _ => return Err(denied()),
+        };
+        if !self.allows(operator, action, id, Read::Fresh).await? {
+            return Err(denied());
         }
+        if CONFIRMED.contains(&action) {
+            self.accounts.confirm(viewer, data).await?;
+        }
+        let applied = self.apply(action, id, data).await;
+        self.rows.forget(&id);
+        applied
     }
 }

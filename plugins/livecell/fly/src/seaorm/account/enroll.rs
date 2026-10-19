@@ -65,7 +65,7 @@ impl SeaOrmAccountService {
         password: &str,
     ) -> Result<PendingTotp, AccountError> {
         let id = user_id(viewer)?;
-        self.confirm_password(id, password).await?;
+        self.recheck_password(id, password).await?;
         let found = self.user(id).await?;
         if found.totp_secret.is_some() {
             return Err(AccountError::Conflict);
@@ -175,7 +175,7 @@ impl SeaOrmAccountService {
         code: &str,
     ) -> Result<(), AccountError> {
         let id = user_id(viewer)?;
-        self.confirm_password(id, password).await?;
+        self.recheck_password(id, password).await?;
         let sealed = self
             .user(id)
             .await?

@@ -66,6 +66,11 @@ trait ErasedAccountService: Send + Sync + 'static {
         password: &'a str,
         code: &'a str,
     ) -> AccountFuture<'a, ()>;
+    fn confirm_password<'a>(
+        &'a self,
+        viewer: &'a Viewer,
+        password: &'a str,
+    ) -> AccountFuture<'a, ()>;
     fn admin_ref(&self) -> Option<AccountAdminRef<'_>>;
 }
 
@@ -167,6 +172,14 @@ impl<S: AccountService> ErasedAccountService for S {
         code: &'a str,
     ) -> AccountFuture<'a, ()> {
         Box::pin(AccountService::disable_totp(self, viewer, password, code))
+    }
+
+    fn confirm_password<'a>(
+        &'a self,
+        viewer: &'a Viewer,
+        password: &'a str,
+    ) -> AccountFuture<'a, ()> {
+        Box::pin(AccountService::confirm_password(self, viewer, password))
     }
 
     fn admin_ref(&self) -> Option<AccountAdminRef<'_>> {
@@ -278,6 +291,14 @@ impl SharedAccountService {
         code: &str,
     ) -> Result<(), AccountError> {
         ErasedAccountService::disable_totp(&*self.0, viewer, password, code).await
+    }
+
+    pub async fn confirm_password(
+        &self,
+        viewer: &Viewer,
+        password: &str,
+    ) -> Result<(), AccountError> {
+        ErasedAccountService::confirm_password(&*self.0, viewer, password).await
     }
 
     pub fn admin_ref(&self) -> Option<AccountAdminRef<'_>> {

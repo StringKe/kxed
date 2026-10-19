@@ -251,9 +251,9 @@ impl SeaOrmAccountService {
         }
     }
 
-    /// 改密码与启停 TOTP 都要重新输入密码。只占已登录会话自己的复核桶：账户总额度可以被分散来源撞满，
+    /// 改密码、启停 TOTP 与后台的敏感操作都要重新输入密码。只占已登录会话自己的复核桶：账户总额度可以被分散来源撞满，
     /// 计入它会让外人连带锁住已登录用户的改密码与 TOTP 操作。
-    pub(super) async fn confirm_password(
+    pub(super) async fn recheck_password(
         &self,
         id: i64,
         password: &str,

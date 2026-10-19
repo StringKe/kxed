@@ -5,8 +5,10 @@ mod i18n;
 #[cfg(test)]
 mod locales;
 mod orders;
+mod roles;
 mod seed;
 
+use kxed::plugins::livecell::fly::account::Operators;
 use kxed::plugins::livecell::fly::Panel;
 use kxed::plugins::livecell::sdui::Brand;
 use kxed::plugins::livecell::{FlyAccountPlugin, LivecellPlugin};
@@ -25,9 +27,13 @@ async fn main() -> kxed::Result<()> {
             let accounts = ready.accounts();
             let orders = orders::Orders::new(ready.connection(), accounts.clone())?;
             let overview = orders.clone();
-            // 租户 admin 管本租户成员；全站账户只给 acme 的 admin，停用与重置密码对账户的全部租户生效。
-            let members = accounts.members_resource(["admin"])?;
-            let directory = accounts.accounts_resource("acme", "admin")?;
+            // 租户 admin 管本租户成员；用户管理只给单独的运维租户 ops 里的 operator，停用与重置密码对账户的全部租户生效。
+            let members = accounts.members_resource::<roles::Roles>()?;
+            let operators = Operators {
+                tenant: seed::OPERATIONS,
+                roles: &[roles::OPERATOR],
+            };
+            let directory = accounts.accounts_resource::<roles::Roles>(operators)?;
             // 顶栏的用户菜单与租户切换器由 Panel 按 `FlyAccounts` 的账户路由缺省渲染。
             Panel::new("admin", "/t/{tenant}", accounts)
                 .brand(Brand::make(i18n::MESSAGES.label("order-brand")))

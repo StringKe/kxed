@@ -131,7 +131,7 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 
 | 术语 | 定义 | 主文档 |
 | --- | --- | --- |
-| AccountsResource、MembersResource | Fly 内置的全站账户页与本租户成员页，对应 Filament 的用户 Resource：`FlyAccounts::accounts_resource(tenant, role)?` 与 `members_resource(managers)?` 取得后交给 `Panel::resource`。成员页按 `Viewer::tenant()` 限定租户、只给管理角色，账户页只给运维租户里的运维角色；两页每次操作都重读调用者的角色，调用者不能对自己停用、重置或移出 | [FLY 的内置账户页与成员页](FLY.md#内置账户页与成员页) |
+| AccountsResource、MembersResource | Fly 内置的全站「用户管理」页与本租户成员页，对应 Filament 的用户 Resource：`FlyAccounts::accounts_resource::<Roles>(Operators { tenant, roles })?` 与 `members_resource::<Roles>()?` 取得后交给 `Panel::resource`，`Roles` 实现 `TenantRoles`。成员页按 `Viewer::tenant()` 限定租户、只给管理角色，角色从 `Roles` 里选且不高于调用者；用户管理页只给运维租户里的运维角色；两页写入前都重读调用者的角色，调用者不能对自己停用、重置或移出，租户里最后一个管理员不会被降级或移出 | [FLY 的内置账户页与成员页](FLY.md#内置账户页与成员页) |
 | Alpine CSP 子集 | Alpine CSP 构建能解析的表达式范围：单个表达式、字面量、成员访问、调用、运算与赋值，不含多语句、箭头函数、模板字符串与全局对象。服务端模板与 `.alpine()` builder 只能写这个子集 | [LIVECELL](LIVECELL.md#alpine-csp-子集) |
 | Builtin、BuiltinMessage | 编译进代码的一份 FTL 目录与指向其中一条文案的引用：SDUI 与 Fly 各带一份内置目录，应用把自己的文案编译进 `static MESSAGES: LazyLock<Builtin>` 并经 `LivecellPlugin::with_messages` 交给 runtime；取法与查找顺序以主文档为准 | [SDUI 界面语言](SDUI.md#界面语言)、[LIVECELL 的内置提示的文案](LIVECELL.md#内置提示的文案) |
 | Closure、IntoClosure、ClosureCtx | SDUI 组件取值方法的参数：`Closure<T>` 包着一个 `Fn(&ClosureCtx<'_>) -> T`，静态量也包成同一种值，render 时才求值；方法收 `impl IntoClosure<T>`，`T` 本身、`&str`（取 `String` 时）与闭包都能直接传。`ClosureCtx` 是求值时的上下文，带当前字段名、schema state、校验错误、viewer、render 阶段与 page 语言。与 Fly 导航条目的 `Label` 的名字不同：`Label::new` 的闭包收 `&Language`、在每次 mount 时求值一次，`IntoClosure` 的闭包收 `&ClosureCtx`、在每次 render 时求值；`Label::icon` 收的就是 `IntoClosure<Html>`，与其他 SDUI 取值同在 render 时求值 | [SDUI 的 Schema 与求值](SDUI.md#schema-与求值) |

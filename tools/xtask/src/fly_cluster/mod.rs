@@ -185,7 +185,7 @@ pub fn wait_ready(cluster: &Cluster, live: usize) -> Result<()> {
 }
 
 /// 种子账户的密码与 TOTP 加密密钥每轮随机生成，只经环境变量交给被测进程，同一轮的节点共用一份。
-fn random_hex<const N: usize>() -> Result<String> {
+pub(crate) fn random_hex<const N: usize>() -> Result<String> {
     let mut bytes = [0u8; N];
     getrandom::fill(&mut bytes).map_err(|_| anyhow::anyhow!("system randomness unavailable"))?;
     Ok(bytes.iter().map(|byte| format!("{byte:02x}")).collect())

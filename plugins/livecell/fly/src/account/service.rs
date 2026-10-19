@@ -115,6 +115,16 @@ pub trait AccountService: Send + Sync + 'static {
         code: &str,
     ) -> impl Future<Output = Result<(), AccountError>> + Send;
 
+    /// 后台对别人做停用、重置密码、清除两步验证或删除之前核对调用者自己的密码，失败计数与改密共用；密码不符返回 `InvalidCredentials`。
+    /// 缺省返回 `Denied`：没有覆写的 service 上，内置账户页的这几个操作一律被拒。
+    fn confirm_password(
+        &self,
+        _viewer: &Viewer,
+        _password: &str,
+    ) -> impl Future<Output = Result<(), AccountError>> + Send {
+        async { Err(AccountError::Denied) }
+    }
+
     /// 开户、建租户与成员管理：实现了 [`super::AccountAdmin`] 的 service 返回 `Some(AccountAdminRef::new(self))`；
     /// 不支持这些写入的保持缺省 `None`，`fly` 运维命令随之报错。
     fn admin_ref(&self) -> Option<AccountAdminRef<'_>> {
@@ -253,6 +263,14 @@ impl<S: AccountService> AccountService for Arc<S> {
         code: &str,
     ) -> impl Future<Output = Result<(), AccountError>> + Send {
         S::disable_totp(self, viewer, password, code)
+    }
+
+    fn confirm_password(
+        &self,
+        viewer: &Viewer,
+        password: &str,
+    ) -> impl Future<Output = Result<(), AccountError>> + Send {
+        S::confirm_password(self, viewer, password)
     }
 
     fn admin_ref(&self) -> Option<AccountAdminRef<'_>> {

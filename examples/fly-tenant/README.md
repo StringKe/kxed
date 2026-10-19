@@ -7,7 +7,7 @@
 - `FlyAccountPlugin::seaorm` 一个入口接好账户、cookie session 与认证记录，见 [Fly 合同的账户与会话](../../docs/FLY.md#账户与会话)
 - 租户只取自认证 session，每条查询、计数与写入带租户与行级条件，见 [租户权限与数据条件](../../docs/FLY.md#租户权限与数据条件)
 - `DemoSeeder` 经 `db seed` 写演示账户，`fly` 命令做日常账户运维
-- 内置成员页（租户 admin 管本租户成员）与账户页（只给 acme 的 admin），见 [Fly 合同的内置账户页与成员页](../../docs/FLY.md#内置账户页与成员页)
+- 内置成员页（租户 admin 管本租户成员）与用户管理页（只给单独的运维租户 ops 里的 operator），见 [Fly 合同的内置账户页与成员页](../../docs/FLY.md#内置账户页与成员页)
 - `en` 与 `zh-CN` 两种界面语言，资源名、列名、字段说明与失败文案都随页面语言切换，见 [Fly 合同的界面语言](../../docs/FLY.md#界面语言)
 - 同一份代码跑多个进程，登录态与数据经共享库在进程之间共享
 
@@ -24,7 +24,7 @@
 
 ## 种子数据
 
-演示数据由 `src/seed.rs` 的 `DemoSeeder` 写入。它用 `SeaOrmPlugin::seed::<DemoSeeder>()` 登记，由 `db seed` 命令执行，经账户管理面建两个租户与四个账户：
+演示数据由 `src/seed.rs` 的 `DemoSeeder` 写入。它用 `SeaOrmPlugin::seed::<DemoSeeder>()` 登记，由 `db seed` 命令执行，经账户管理面建两个业务租户、一个运维租户 `ops` 与五个账户：
 
 | 账户 | 租户 | 角色 | 两步验证 |
 | --- | --- | --- | --- |
@@ -32,8 +32,9 @@
 | `bob` | acme | member | 无 |
 | `carol` | globex | admin | 无 |
 | `dave` | acme | member | TOTP，固定种子 `DAVE_TOTP_SECRET` |
+| `olivia` | ops | operator | 无 |
 
-四个账户的密码都来自 `fly_tenant.seed_password`（环境变量 `KXED__FLY_TENANT__SEED_PASSWORD`），长度至少 12 个字符。这个键只有 `db seed` 读：只在运行 `db seed` 的那一次设它，服务进程与其余命令不需要，没设时 `db seed` 以 64 退出。源码里没有密码，门禁每轮随机生成一个。
+五个账户的密码都来自 `fly_tenant.seed_password`（环境变量 `KXED__FLY_TENANT__SEED_PASSWORD`），长度至少 12 个字符。这个键只有 `db seed` 读：只在运行 `db seed` 的那一次设它，服务进程与其余命令不需要，没设时 `db seed` 以 64 退出。源码里没有密码，门禁每轮随机生成一个。
 
 dave 的 TOTP 种子写在 `src/seed.rs` 中，只用于演示和门禁。其他账户在账户页启用 TOTP 时由 `begin_totp` 随机生成密钥与 8 个恢复码，恢复码格式为 `xxxxx-xxxxx-xxxxx-xxxxx`。
 
@@ -85,7 +86,7 @@ target/debug/kxed-example-fly-tenant fly user disable bob
 - admin 可以改删本租户的全部订单。
 - 任何人都看不到别的租户的行。按 id 访问别的租户的订单时返回 `Record not found`，与订单不存在的结果相同。
 
-侧栏另有「成员」与「账户」两项。alice 与 carol 是各自租户的 admin，在「成员」里列出本租户成员、按用户名加入已有账户、改角色与移出；bob 与 dave 是 member，导航里看不到这一项，直接打开 `/t/acme/members` 得到无权页。「账户」只给 acme 的 admin，也就是 alice：开户、按用户名开头搜索、停用与启用、重置密码，这些操作对账户的全部租户生效，所以 globex 的 admin carol 看不到它。谁都不能在这两页停用、重置、移出或降级自己。
+侧栏另有「成员」与「用户管理」两项。业务租户的角色写在 `src/roles.rs`：`admin` 管成员，`member` 不管。alice 与 carol 是各自租户的 admin，在「成员」里列出本租户成员、按用户名加入已有账户、从这两个角色里选角色、改角色与移出，租户里最后一个 admin 不会被降级或移出；bob 与 dave 是 member，导航里看不到这一项，直接打开 `/t/acme/members` 得到无权页。「用户管理」只给运维租户 ops 的 operator，也就是 olivia（她只属于 ops，登录后直接进入这个租户）：开户、开通租户并指定它的第一个 admin、按用户名开头搜索、停用与启用、重置密码、重置两步验证与删除，这些操作对账户的全部租户生效，所以 acme 与 globex 的 admin 都看不到它；停用、重置与删除要在弹窗里输入 olivia 自己的密码。`operator` 不在 `src/roles.rs` 的角色里，业务租户的 admin 在成员页授予不了它。谁都不能在这两页停用、重置、移出或降级自己。
 
 订单是 SeaORM 实体 `fly_orders`（`src/orders/entity.rs`）。新建、修改与删除走 `SeaOrmStore`：新建的 `DataScope` 固定租户与创建者，改删的 `DataScope` 在租户条件上再 `restrict`「创建者本人或本租户 admin」，admin 判定是写语句里的 `EXISTS` 子查询。先查权限再写的中间窗口里即使成员关系被撤销，写入也不会越权落地。列表与详情用同一实体按租户过滤，并经 `find_also_related` 带出创建者的显示名。
 
@@ -134,6 +135,7 @@ SQLite 只适合同一台机器上的多个进程。跨机器部署时把 `seaor
 - `src/main.rs`：Panel 文案目录、插件组装与 Panel 注册。全部 plugin 直接注册，`config check` 预检判定它们的实例级配置（上传上限、语言清单、CSP、TOTP 加密密钥）。`FlyAccountPlugin::seaorm` 同时承担 Session、Auth 与成员角色授权，审计 id 类型取 `audit.actor_id_type`；订单 Resource 要连上库才能构造，所以写在它的 `with_panels` 回调里，回调在 start 时拿到账户句柄与连接池，经 `LivecellRuntime` 句柄注册 Panel。`routes` 这类离线命令不执行 start，所以列出 `/account/*` 账户路由而不列出 Panel 页面。`auth.default_policy` 保持默认的要求登录，`/account` 下的账户路由由 `FlyAccountPlugin` 逐条登记为匿名路径，Panel 与新增路由（包括挂在 `/account` 下的）都要求登录。应用新增的 handler 里写 `ctx.require_role("admin").await?`，判的就是当前租户的成员角色。
 - `src/home.rs`：首页的 `DashboardContract` 与一块 `DashboardWidget`，`load` 经 `Orders::summary` 按可信 viewer 取出类型化的读数（`Data` 是 `Summary` 加列表地址），`build` 用它同步组装 `StatWidget`。
 - `src/db/`：`Migrator` 与迁移锁，账户表在订单表之前。
+- `src/roles.rs`：业务租户的 `TenantRoles` 与运维角色名，成员页与用户管理页按它们判定。
 - `src/seed.rs`：`DemoSeeder`，写入种子租户、账户与成员关系；`ctx.fly_accounts()?.admin()?` 取得 `FlyAdmin`，它的方法直接返回带状态码的 `AppErr`，应用自己的账户命令照这个写法逐步 `?`。
 - `tests/commands/`：`migrate`（含 `migrate down`）、`db seed` 与 `fly` 命令的进程级用例，包括内存库上的拒绝、没有种子密码与没带 `--force` 时的 `db seed`。
 - `src/orders/`：订单 `ResourceContract`，数据操作写成 `async fn`，校验与提交面由 `form()` 派生。

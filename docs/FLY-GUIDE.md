@@ -1013,7 +1013,7 @@ async fn main() -> kxed::Result<()> {
 
 后台用户的角色就是当前租户的成员角色：入口缺省把成员角色接成账户 guard 的授权来源，handler 里写 `ctx.require_role("admin").await?` 判的是当前租户里的角色，每次检查都重读成员表；`Store` 里的 `FlyAccounts::member_role(&viewer)` 读的是同一份数据。要换成自己的角色与权限来源时写 `.with_access(roles)`（`roles` 实现 `GuardAccess`，写法见 [认证教程的角色与权限](guide/13-auth.md#角色与权限)）。
 
-要让租户 admin 在后台管成员，在回调里加 `let members = ready.accounts().members_resource(["admin"])?;`，再 `.resource(members)`：侧栏多出「成员」，列表、加入已有账户、改角色与移出都按调用者在当前租户的角色判定。全站开户、停用与重置密码的页面是 `accounts_resource(tenant, role)?`，只给运维租户里的运维角色。两页的规则见 [Fly 合同的内置账户页与成员页](FLY.md#内置账户页与成员页)，接线示例是 [`examples/fly-tenant/src/main.rs`](../examples/fly-tenant/src/main.rs)。
+要让租户 admin 在后台管成员，先把应用的租户角色按权限从高到低写成一个类型：`struct Roles;` 实现 `TenantRoles`，`const ROLES: &'static [TenantRole] = &[TenantRole::manager("admin"), TenantRole::new("member")];`。再在回调里加 `let members = ready.accounts().members_resource::<Roles>()?;` 再 `.resource(members)`：侧栏多出「成员」，列表、加入已有账户、改角色与移出都按调用者在当前租户的角色判定，角色从这份清单里选，管理员授予不了高于自己的角色。全站开户、开通租户、停用与重置密码的「用户管理」页是 `accounts_resource::<Roles>(Operators { tenant: "ops", roles: &["operator"] })?`，只给运维租户里的运维角色；运维租户与运维角色单独开设，不要复用业务租户和它的 `admin`。两页的规则见 [Fly 合同的内置账户页与成员页](FLY.md#内置账户页与成员页)，接线示例是 [`examples/fly-tenant/src/main.rs`](../examples/fly-tenant/src/main.rs)。
 
 另有面向 API 的 JWT guard 时再加 `.guard(AuthGuard::new("api")?)` 并设 `auth.jwt.guard = "api"`，两个 builder 与 `AuthPlugin` 的同名方法一致，只在 `seaorm` 返回的类型上存在。要自己构造账户 service，或自己选认证存储与 session 后端时，见 [Fly 合同的账户与会话](FLY.md#账户与会话)。
 
@@ -1070,14 +1070,15 @@ m20261006_000001_create_articles
 cargo run -- migrate status
 ```
 
-预期输出，账户的三条仍是 `applied`：
+预期输出，账户的四条仍是 `applied`：
 
 ```text output
-MIGRATION                            STATUS
-m20261011_000001_fly_account_tables  applied
-m20261012_000001_fly_users_disabled  applied
-m20261015_000001_fly_usernames       applied
-m20261006_000001_create_articles     pending
+MIGRATION                             STATUS
+m20261011_000001_fly_account_tables   applied
+m20261012_000001_fly_users_disabled   applied
+m20261015_000001_fly_usernames        applied
+m20261019_000001_fly_account_indexes  applied
+m20261006_000001_create_articles      pending
 ```
 
 ```bash exec

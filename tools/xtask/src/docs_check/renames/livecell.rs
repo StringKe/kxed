@@ -188,6 +188,8 @@ pub(super) const RENAMES: &[(&str, &str, &str)] = &[
     ("DashboardContract::label", "DashboardContract::localized_label", "fly-contract-names"),
     ("DashboardContract::navigation_icon", "DashboardContract::icon", "fly-contract-names"),
     ("ResourceContract::navigation_icon", "ResourceContract::icon", "fly-contract-names"),
+    ("members_resource([", "members_resource::<R>()", "fly-account-roles"),
+    ("accounts_resource(\"", "accounts_resource::<R>(Operators { tenant, roles })", "fly-account-roles"),
     ("ActionGroup::dropdown", "ActionGroup::inline_if", "sdui-condition-setters"),
     ("Repeater::reorderable", "Repeater::without_reordering", "sdui-condition-setters"),
     ("Tab::closable", "Tab::without_close_button", "sdui-condition-setters"),

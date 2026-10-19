@@ -175,7 +175,7 @@ fn accounts_are_shown_and_listed() {
             .map(|row| row["username"].as_str().expect("username").to_owned())
             .collect()
     };
-    assert_eq!(names(&all), ["alice", "bob", "carol", "dave"]);
+    assert_eq!(names(&all), ["alice", "bob", "carol", "dave", "olivia"]);
     assert!(all["next"].is_null(), "{all}");
     let after = alice["user"].to_string();
     let page = json(&run(&[
@@ -185,7 +185,7 @@ fn accounts_are_shown_and_listed() {
     let next = page["next"].as_str().expect("a following page").to_owned();
     assert_eq!(page["items"][1]["user"].to_string(), next, "{page}");
     let last = json(&run(&["fly", "user", "list", "--after", &next, "--json"]));
-    assert_eq!(names(&last), ["dave"]);
+    assert_eq!(names(&last), ["dave", "olivia"]);
     assert!(last["next"].is_null(), "{last}");
 }
 

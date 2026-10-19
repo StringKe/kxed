@@ -234,6 +234,7 @@ service 必须承担以下持久化与并发合同：
 - `change_password`、`confirm_totp`、`disable_totp` 原子改变凭据与安全戳，使旧 session 在下一次验证时失效。
 - `challenge` 收 `AccountLogin::Challenge` 给出的 `AccountPrincipal`，验证它的安全戳，并在共享存储中原子消费 TOTP 时间步或恢复码。并发请求不得重复使用同一代码；挑战默认 300 秒到期。验证失败按账户在共享存储中原子计数，超过上限返回 `AccountError::RateLimited`（HTTP 429）。计数不能只记在单个挑战或 session 上：已知密码的一方每次重新登录都得到新挑战，同一挑战的并发请求在 session 写回前也会各自通过读取。
 - `begin_totp` 验证当前密码，保存有期限的待启用密钥与恢复码；过期后 `confirm_totp` 拒绝启用并清掉待启用状态。`confirm_totp` 校验成功之前不能启用。凡是校验 TOTP 码或恢复码的入口（`challenge`、`confirm_totp`、`disable_totp`）都计入同一份每账户失败计数，超过上限返回 `RateLimited`；`disable_totp` 的密码复核成功不能清零这份计数，否则已知密码的一方每次带上正确密码就能无限次猜 6 位码。TOTP 密钥加密后落库，数据库泄露时 TOTP 密钥不随之泄露。恢复码要有足够的熵（参考实现 80 bit），只保存逐条加盐的摘要，并且逐个只能使用一次。
+- `confirm_password(viewer, password)` 核对调用者自己的密码，用户管理页在停用、重置别人的密码、清除两步验证与删除之前调用它；参考实现与改密、启用两步验证共用同一份复核失败计数，密码不符返回 `InvalidCredentials`。缺省实现返回 `Denied`，没有覆写的 service 上这几个动作一律被拒。
 - 每次资料、密码、TOTP 与租户写入都验证可信 Viewer 和当前权限。`tenants` 的展示结果不替代 `select_tenant` 的授权。
 - `tenants_capped(viewer, search, limit)` 按 `tenants` 的顺序至多取 `limit` 个，`search` 给出时只取 id 或名称含它（不区分大小写）的；`find_member_tenant(viewer, tenant)` 在 viewer 是成员时返回这个租户。两者都有取 `tenants` 再筛的缺省实现，成员租户多的 service 覆写成带上限与按主键的查询，SeaORM 参考实现把搜索词与上限都放进一条查询（id 或名称转小写后 `LIKE`，`%`、`_` 按字面匹配；SQLite 的 `LOWER` 只转 ASCII 字母，所以另有一路按原样输入匹配，照名称原样输入的非 ASCII 名称在 SQLite 上也搜得到，只改了非 ASCII 字母大小写的输入在 SQLite 上搜不到）；`cap_tenants` 是缺省实现用的同一条筛选规则。
 
@@ -276,7 +277,9 @@ service 必须承担以下持久化与并发合同：
 | `fly_login_limits` | 登录失败分桶计数 |
 | `fly_recovery_codes` | 恢复码的盐与 HMAC-SHA256 摘要，`pending` 标记待启用 |
 
-管理面不经过登录页：`create_tenant`、`find_tenant`、`create_user`、按用户名取账户 id 的 `user_id`、`find_by_username`、按 id 读而不经用户名规整的 `find_by_id`、`list_users`、按租户列成员的 `list_members`、`set_disabled`、`set_password`、`delete_user`、`add_member`、`set_role`、`remove_member`、`role`、`min_password_chars`，从旧系统迁移已绑定密钥的 `import_totp`，清除两步验证的 `reset_totp`，以及换 TOTP 加密密钥后批量重新加密的 `rekey_totp`（返回 `TotpRekey { rekeyed, unreadable }`，只在库里仍是读到的那份密文时写回，并发的重新绑定不被覆盖）。这组方法也是 `account::AccountAdmin` 合同，实现方把它们写成 `async fn`；按 id 操作的名字与 auth `with_accounts()` 账户表相同，见 [LAYOUT 的两套账户表对照](LAYOUT.md#两套账户表对照)。`AccountService::admin_ref()` 返回 `Option<AccountAdminRef>`：实现了 `AccountAdmin` 的 service 返回 `Some(AccountAdminRef::new(self))`，缺省 `None`；方法名与返回类型对应，不与 `FlyAccounts::admin()` 同名。[账户运维命令](#账户运维命令)经 `FlyAccounts::admin()` 写入。
+管理面不经过登录页：`create_tenant`、`find_tenant`、`create_user`、按用户名取账户 id 的 `user_id`、`find_by_username`、按 id 读而不经用户名规整的 `find_by_id`、`list_users`、按用户名开头搜索的 `list_users_by_prefix`、按租户列成员的 `list_members`、`set_disabled`、`set_password`、`delete_user`、`add_member`、`set_role`、`remove_member`、后台改角色与移出用的 `change_member`、`role`、`min_password_chars`，从旧系统迁移已绑定密钥的 `import_totp`，清除两步验证的 `reset_totp`，以及换 TOTP 加密密钥后批量重新加密的 `rekey_totp`（返回 `TotpRekey { rekeyed, unreadable }`，只在库里仍是读到的那份密文时写回，并发的重新绑定不被覆盖）。
+
+这组方法也是 `account::AccountAdmin` 合同，实现方把它们写成 `async fn`；按 id 操作的名字与 auth `with_accounts()` 账户表相同，见 [LAYOUT 的两套账户表对照](LAYOUT.md#两套账户表对照)。`AccountService::admin_ref()` 返回 `Option<AccountAdminRef>`：实现了 `AccountAdmin` 的 service 返回 `Some(AccountAdminRef::new(self))`，缺省 `None`；方法名与返回类型对应，不与 `FlyAccounts::admin()` 同名。[账户运维命令](#账户运维命令)经 `FlyAccounts::admin()` 写入。
 
 用户名规整：`create_user`、`user_id`、`find_by_username` 与 `login` 都先对用户名做 NFKC、转小写、去首尾空白，再存储、比较与计入（用户名, 来源）额度。`Alice`、全角 `Ａｌｉｃｅ` 与 ` alice ` 是同一个账户，重音字母保留（`josé` 与 `jose` 是两个账户）。MySQL 与 TiDB 上账户表建成 `utf8mb4_bin`，用户名只按规整后的字节比较，各后端结论相同。迁移 `m20261015_000001_fly_usernames` 把旧表就地转成 `utf8mb4_bin`（MySQL 上 `lock_wait_timeout` 为 5 秒，业务事务占着表时迁移失败而不是让写入排在 DDL 之后），并把已存的用户名改写成规整形式。auth `with_accounts()` 账户表用同一条规则。
 
@@ -284,9 +287,11 @@ service 必须承担以下持久化与并发合同：
 
 `create_user` 返回的 id 就是 `Viewer::subject`；规整后的用户名已占用返回 `UsernameTaken`，密码不足 `MIN_PASSWORD_CHARS`（12）个字符返回 `PasswordRejected`，用户名或显示名不合规返回 `InvalidName`：两者都要非空、首尾没有空白、不超过 80 个字符，不含控制字符、Unicode 双向控制符与 `Default_Ignorable_Code_Point`（U+200B 零宽空格、U+00AD 软连字符、U+FEFF、U+FE0F 等变体选择符），改显示名用同一条规则；这组字符与 auth `with_accounts()` 的注册校验相同，页面上 `admin\u{200B}` 看起来与 `admin` 一样，所以一并拒绝，带 emoji 变体选择符的显示名因此也不合规。
 
-`create_tenant` 的租户名、`add_member` 与 `set_role` 的角色按同一条规则校验，不合规同样返回 `InvalidName`；角色没有固定集合，由应用自己定义。`create_tenant` 与 `add_member` 的租户 id 在这条规则之上还要能作一个路径段（`is_valid_tenant_id`）：不能含 `/`，不能是 `.` 或 `..`，因为它替换账户 home 里的 `{tenant}`。`set_password` 不校验当前密码，新哈希与新安全戳同一条 `UPDATE` 写入，账户不存在返回 `NotFound`，新密码不足长度返回 `PasswordRejected`。`create_tenant` 与 `add_member` 遇到已存在的记录保持原值，改已有成员的角色用 `set_role`，不是成员时它返回 `NotMember`。
+`create_tenant` 的租户名、`add_member` 与 `set_role` 的角色按同一条规则校验，不合规同样返回 `InvalidName`；角色没有固定集合，由应用自己定义。`create_tenant` 与 `add_member` 的租户 id 在这条规则之上还要能作一个路径段（`is_valid_tenant_id`）：不能含 `/`，不能是 `.` 或 `..`，因为它替换账户 home 里的 `{tenant}`。`set_password` 不校验当前密码，新哈希与新安全戳同一条 `UPDATE` 写入，账户不存在返回 `NotFound`，新密码不足长度返回 `PasswordRejected`。`create_tenant` 与 `add_member` 遇到已存在的记录保持原值，`add_member` 返回是否新加了成员关系，同时提交的两次加入只有一次得到 `true`；改已有成员的角色用 `set_role`，不是成员时它返回 `NotMember`。
 
-`find_by_username`、`find_by_id` 与 `list_users` 返回 `AccountRecord`（id、用户名、显示名、是否停用、是否启用 TOTP），`list_users(username_prefix, after, limit)` 按 id 升序分页，前缀给出时只列规整后的用户名以它开头的账户，前缀同样先规整，`%` 与 `_` 按字面匹配。`list_members(tenant, after, limit)` 按账户 id 升序分页列出一个租户的成员，每行是 `MemberRecord { account, role }`；每条查询都带租户条件，结果里不会出现别的租户的成员，租户不存在时是空表。
+`change_member(user, tenant, change, managers)` 是后台改角色（`MemberChange::Role(role)`）与移出（`MemberChange::Remove`）用的条件写入：在一个事务里先锁住这个租户里角色属于 `managers` 的成员行与目标行，再判定改动之后还有没有这种角色的成员，没有时什么都不改并返回 `Ok(false)`。两个管理员同时互相降级或移出时，后到的一次读到前一次提交后的成员表，只有一次生效。命令 `fly member update` 与 `fly member remove` 用的是不带这条判定的 `set_role` 与 `remove_member`，运维可以清空一个租户的管理员。
+
+`find_by_username`、`find_by_id`、`list_users` 与 `list_users_by_prefix` 返回 `AccountRecord`（id、用户名、显示名、是否停用、是否启用 TOTP）。`list_users(after, limit)` 按 id 升序分页；`list_users_by_prefix(prefix, after, limit)` 同一顺序，只列规整后的用户名以 `prefix` 开头的账户，前缀同样先规整，`%` 与 `_` 按字面匹配。SQLite、MySQL 与 TiDB 上用户名列按字节比较，前缀查询另带一个区间条件，用户名唯一索引可用；PostgreSQL 在缺省排序规则下普通索引不服务前缀匹配，迁移 `m20261019_000001_fly_account_indexes` 另建 `varchar_pattern_ops` 索引。`list_members(tenant, after, limit)` 按账户 id 升序分页列出一个租户的成员，每行是 `MemberRecord { account, role }`，成员行与账户行一条内连接读出，没有账户行的成员行不占名额；它按同一条迁移建的 `(tenant_id, user_id)` 索引读，每条查询都带租户条件，结果里不会出现别的租户的成员，租户不存在时是空表。
 
 `set_disabled(user, true)` 让账户不能登录：密码正确时登录也返回与错误密码相同的 `InvalidCredentials`，不确认密码是否猜中，停用与换安全戳是同一条 `UPDATE`，已有会话与还没交验证码的挑战在下一次校验时失效；`set_disabled(user, false)` 只恢复登录，不换安全戳。`import_totp` 与 `reset_totp` 把写密钥、清待启用状态、删恢复码与换安全戳放在一个事务里，任何一步失败都整体回滚；两者与 `set_disabled` 在账户不存在时返回 `NotFound`。`delete_user` 在一个事务里删账户行、成员关系、恢复码与这个账户的失败计数，用户名随即可以重新开户，账户不存在返回 `NotFound`；账户行没了，它的会话在下一次校验时失效，`fly user delete` 提交后另外按 `RevokeScope::All` 撤销这个 subject 的认证记录。
 
@@ -391,13 +396,20 @@ code 的规则：与 auth `with_accounts()` 同一种失败用 auth 的 code（`
 
 ### 内置账户页与成员页
 
-Fly 带两个现成的 Resource，在 `with_panels` 回调里从账户句柄取得后交给 `Panel::resource`，数据都经 `AccountAdmin` 读写，与运维命令同一组方法：
+Fly 带两个现成的 Resource：本租户的成员页与全站的用户管理页。在 `with_panels` 回调里从账户句柄取得后交给 `Panel::resource`，数据都经 `AccountAdmin` 读写，与运维命令同一组方法。租户角色写成一个实现 `TenantRoles` 的类型，按权限从高到低排列，`TenantRole::manager` 是能管成员的角色：
 
 <!-- 不编译：片段在 with_panels 回调里，ready 由回调参数给出，完整接线见 examples/fly-tenant -->
 ```rust,ignore
+struct Roles;
+
+impl TenantRoles for Roles {
+    const ROLES: &'static [TenantRole] = &[TenantRole::manager("admin"), TenantRole::new("member")];
+}
+
 let accounts = ready.accounts();
-let members = accounts.members_resource(["admin"])?;
-let directory = accounts.accounts_resource("acme", "admin")?;
+let members = accounts.members_resource::<Roles>()?;
+let operators = Operators { tenant: "ops", roles: &["operator"] };
+let directory = accounts.accounts_resource::<Roles>(operators)?;
 Panel::new("admin", "/t/{tenant}", accounts)
     .resource(members)
     .resource(directory)
@@ -406,12 +418,31 @@ Panel::new("admin", "/t/{tenant}", accounts)
 
 | Resource | 谁能打开 | 页面上能做什么 |
 | --- | --- | --- |
-| `MembersResource`（地址 `{panel}/members`） | 当前租户里角色属于构造时给出的管理角色（上例是 `admin`）的成员 | 按账户 id 翻页列出本租户的成员（用户名、显示名、角色、是否停用）；新建是按用户名把已有账户加进本租户并给出角色，账户不存在或已是成员时错误落在用户名字段上；行内「改角色」弹窗填新角色，「移出」先确认 |
-| `AccountsResource`（地址 `{panel}/accounts`） | 当前租户是构造时给出的运维租户、且在其中的角色是运维角色（上例是 acme 的 `admin`） | 按账户 id 翻页列出全站账户，搜索框按规整后的用户名开头筛选；新建页开户（用户名、显示名、初始密码）；行内「停用」与「启用」先确认，「重置密码」弹窗填新密码；详情页删除账户，业务表经外键引用它时什么都不删并说明原因 |
+| `MembersResource<R>`，导航与标题是「成员」（地址 `{panel}/members`） | 当前租户里角色是 `R` 中管理者角色的成员（上例是 `admin`） | 按账户 id 翻页列出本租户的成员（用户名、显示名、角色、是否停用），调用者自己那一行在用户名后标「（你）」，详情页显示同一组字段；新建是按用户名把已有账户加进本租户，角色从 `R` 的清单里选；行内「改角色」弹窗同样从清单里选，「移出」先确认 |
+| `AccountsResource<R>`，导航与标题是「用户管理」（地址 `{panel}/accounts`） | 当前租户是 `Operators::tenant`、且在其中的角色属于 `Operators::roles` 的运维（上例是 ops 的 `operator`） | 按账户 id 翻页列出全站账户，搜索框按规整后的用户名开头筛选；新建页开户（用户名、显示名、初始密码）；页头「开通租户」建一个新租户，并把一个已有账户设为它的第一个管理员（`R` 里排在最前的管理者角色）；行内「停用」「重置密码」「重置两步验证」「删除」都要在弹窗里输入调用者自己的密码，「启用」先确认 |
 
-两页都按规则逐次判定，不靠按钮是否出现：每次 mount、事件与取数都按可信 `Viewer` 重读调用者的角色，角色被撤销后下一次操作就是无权。成员页的租户只取 `Viewer::tenant()`，记录 id、表单字段与动作参数都不参与租户判定，别的租户的成员按 id 访问时与不存在一样是找不到。账户页的停用、重置密码与删除对这个账户的全部租户都生效，所以不按「当前租户的管理员」放行。调用者不能对自己停用、重置密码、删除、改角色或移出，后台不会把最后一个管理员锁在门外；改自己的密码与资料用账户页。
+运维租户与运维角色单独开设，不要复用业务租户和它的 `admin`：用户管理页的停用、重置密码与删除对账户的全部租户都生效，运维角色与租户管理角色同名时，任何一个业务租户的管理员都能在成员页把这个角色授予别人。运维角色也不要写进 `R`，成员页的角色选项只来自 `R`。
 
-加载、空表、读取失败与无权由列表页区分呈现：没有管理角色的成员在导航里看不到这两项，直接打开地址得到无权页，不是空表。列表用游标向后翻页（管理面按账户 id 升序读，没有上一页游标）。停用、重置密码与移出之后，这个账户的会话在下一次校验时失效。忘记密码的自助重置不做，运维仍可用 `fly user password`。页面结构不合用时照这两个类型的写法自己实现 `ResourceContract`，数据经 `ctx.fly_accounts()?.admin()?` 的 `list_members`、`list_users` 等方法取得。
+判定都在服务端，不靠按钮是否出现：
+
+- 成员页的租户只取 `Viewer::tenant()`，记录 id、表单字段与动作参数都不参与租户判定，别的租户的成员按 id 访问时与不存在一样是找不到。两页只认构造时给出的 guard（`FlyAccounts` 取账户所属 guard），别的 guard 下同一个账户 id 的 viewer 什么都拿不到。
+- 角色只能从 `R` 的清单里选，清单外的值在新建与改角色时都落在角色字段上。管理员只能授予不高于自己的角色，也只能改动、移出角色不高于自己的成员。
+- 调用者不能对自己降级、移出、停用、重置或删除；改自己的密码与资料用账户页。改角色与移出经 `AccountAdmin::change_member` 在一个事务里写入，改动会让租户里不再有管理员时什么都不改，提示「租户里至少要保留一个管理员」；两个管理员同时互相降级或移出时只有一次生效。
+- 同一个账户同时被加进同一个租户两次只有一次成功，另一次与已是成员一样，错误落在用户名字段上；账户不存在同样落在用户名字段上。
+- 用户管理页的停用、重置密码、重置两步验证与删除接管或清掉别人的账户，每次执行前经 `AccountService::confirm_password` 核对调用者自己的密码，密码不对落在密码字段上。Livecell 的事件不经 HTTP 路由，挂不上 `require_recent_auth` 的确认 token，所以每次都在弹窗里输入；失败计数与改密共用，连错几次之后一段时间内被拒。
+- 删除不走 Resource 的内置删除（`access` 不放行 `Delete`），是带密码确认的记录动作，列表行内与详情页头都能执行；业务表经外键引用这个账户时什么都不删并说明原因。
+
+列表一次 mount 要对每一行判定 `access` 与每个行内动作。显示用的判定复用 1 秒内读到的调用者角色与刚列出的行，所以一页的查询是读调用者角色与取这一页各一条，不随行数增长；写入（新建、改角色、移出与用户管理页的各个动作）前一律重读调用者角色与目标行，角色被撤销后下一次写入就是无权，按钮最多再显示 1 秒。
+
+加载、空表、读取失败与无权由列表页区分呈现：没有管理角色的成员在导航里看不到这两项，直接打开地址得到无权页，不是空表。列表用游标向后翻页（管理面按账户 id 升序读，没有上一页游标）。对方的登录在这些操作之后的结束时机：
+
+| 操作 | 对方已打开的页面 |
+| --- | --- |
+| 停用、重置密码、重置两步验证 | 安全戳更换，下一次点击、刷新或服务端推送（至多每秒检查一次）时退出登录 |
+| 移出租户 | 在这个租户下的页面在下一次点击、刷新或推送时退出登录，其他租户不受影响 |
+| 删除 | 经 `FlyAccounts::accounts_resource` 取得的页面在删除提交后立即撤销这个账户的全部认证记录，与 `fly user delete` 相同，打开的连接随即断开；自己用 `AccountsResource::new` 构造时用 `with_session_revoker` 接上同样的撤销，不接时在下一次点击或刷新时退出登录 |
+
+忘记密码的自助重置不做，运维仍可用 `fly user password`。页面结构不合用时照这两个类型的写法自己实现 `ResourceContract`，数据经 `ctx.fly_accounts()?.admin()?` 的 `list_members`、`list_users` 等方法取得。
 
 ## Resource 与页面
 

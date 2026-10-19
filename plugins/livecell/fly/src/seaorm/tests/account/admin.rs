@@ -25,13 +25,13 @@ pub(super) async fn through_the_shared_service(db: &DatabaseConnection) {
     );
     assert_eq!(admin.find_tenant("initechh").await.unwrap(), None);
     assert!(admin.min_password_chars() > "short".len());
-    admin.add_member(erin, "initech", "admin").await.unwrap();
+    assert_eq!(admin.add_member(erin, "initech", "admin").await, Ok(true));
     assert_eq!(
         admin.role(erin, "initech").await.unwrap().as_deref(),
         Some("admin")
     );
-    // 再加一次不改角色，改角色只走 set_role；改成原角色也算成功。
-    admin.add_member(erin, "initech", "member").await.unwrap();
+    // 再加一次不改角色并返回 false，改角色只走 set_role；改成原角色也算成功。
+    assert_eq!(admin.add_member(erin, "initech", "member").await, Ok(false));
     assert_eq!(
         admin.role(erin, "initech").await.unwrap().as_deref(),
         Some("admin")
@@ -59,8 +59,8 @@ pub(super) async fn through_the_shared_service(db: &DatabaseConnection) {
             );
         }
         for changed in [
-            admin.add_member(erin, "initech", rejected).await,
-            admin.add_member(erin, rejected, "member").await,
+            admin.add_member(erin, "initech", rejected).await.map(drop),
+            admin.add_member(erin, rejected, "member").await.map(drop),
             admin.set_role(erin, "initech", rejected).await,
         ] {
             assert_eq!(changed, Err(AccountError::InvalidName), "{rejected:?}");

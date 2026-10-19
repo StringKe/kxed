@@ -4,6 +4,7 @@
 mod admin;
 mod codes;
 mod enroll;
+mod indexes;
 mod limits;
 mod login;
 mod members;
@@ -269,6 +270,10 @@ impl AccountService for SeaOrmAccountService {
         code: &str,
     ) -> Result<(), AccountError> {
         self.remove_totp(viewer, password, code).await
+    }
+
+    async fn confirm_password(&self, viewer: &Viewer, password: &str) -> Result<(), AccountError> {
+        self.recheck_password(user_id(viewer)?, password).await
     }
 
     fn admin_ref(&self) -> Option<AccountAdminRef<'_>> {

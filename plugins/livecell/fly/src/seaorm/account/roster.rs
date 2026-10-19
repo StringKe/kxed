@@ -8,8 +8,24 @@ use crate::account::{AccountError, AccountRecord};
 use sea_orm::sea_query::{Expr, ExprTrait, LikeExpr};
 use sea_orm::{
     ColumnTrait, ConnectionTrait, DatabaseTransaction, DbBackend, DbErr, EntityTrait, QueryFilter,
-    QueryOrder, QuerySelect, SqlErr, Statement, TransactionTrait, Value,
+    QueryOrder, QuerySelect, Select, SqlErr, Statement, TransactionTrait, Value,
 };
+
+/// 以 `prefix` 开头的字符串都小于它的后继：末字符换成下一个码位，末字符已是最大码位时去掉再进位。UTF-8 的字节序就是码位序。
+fn successor(prefix: &str) -> Option<String> {
+    let mut chars: Vec<char> = prefix.chars().collect();
+    while let Some(last) = chars.pop() {
+        let next = match last as u32 + 1 {
+            0xD800 => 0xE000,
+            next => next,
+        };
+        if let Some(next) = char::from_u32(next) {
+            chars.push(next);
+            return Some(chars.into_iter().collect());
+        }
+    }
+    None
+}
 
 pub(super) fn record(row: user::Model) -> AccountRecord {
     AccountRecord {
@@ -44,20 +60,44 @@ impl SeaOrmAccountService {
         Ok(found.map(record))
     }
 
-    /// 按 id 升序、从 `after` 之后取至多 `limit` 个：账户表可以很大，一次只读一页。`username_prefix` 与存下的用户名同样规整后按前缀匹配，
-    /// 两侧都已转小写，SQLite 的 LIKE 不分 ASCII 大小写、其余后端区分，结论相同。
+    /// 按 id 升序、从 `after` 之后取至多 `limit` 个：账户表可以很大，一次只读一页。
     pub async fn list_users(
         &self,
-        username_prefix: Option<&str>,
         after: Option<i64>,
         limit: u64,
     ) -> Result<Vec<AccountRecord>, AccountError> {
-        let mut query = user::Entity::find().order_by_asc(user::Column::Id);
-        if let Some(prefix) = username_prefix {
-            let pattern = format!("{}%", escape_like(&normalized(prefix)));
-            let username = Expr::col(user::Column::Username.as_column_ref());
-            query = query.filter(username.like(LikeExpr::new(pattern).escape(LIKE_ESCAPE)));
+        self.page_of_users(user::Entity::find(), after, limit).await
+    }
+
+    /// `prefix` 与存下的用户名同样规整后按前缀匹配，两侧都已转小写，SQLite 的 LIKE 不分 ASCII 大小写、其余后端区分，结论相同。
+    /// 用户名列在 SQLite、MySQL 与 TiDB 上按字节比较，另加的区间条件让唯一索引可用；PostgreSQL 走迁移建的 `varchar_pattern_ops` 索引。
+    pub async fn list_users_by_prefix(
+        &self,
+        prefix: &str,
+        after: Option<i64>,
+        limit: u64,
+    ) -> Result<Vec<AccountRecord>, AccountError> {
+        let prefix = normalized(prefix);
+        let pattern = format!("{}%", escape_like(&prefix));
+        let username = Expr::col(user::Column::Username.as_column_ref());
+        let mut query =
+            user::Entity::find().filter(username.like(LikeExpr::new(pattern).escape(LIKE_ESCAPE)));
+        if self.db.get_database_backend() != DbBackend::Postgres {
+            query = query.filter(user::Column::Username.gte(prefix.as_str()));
+            if let Some(end) = successor(&prefix) {
+                query = query.filter(user::Column::Username.lt(end));
+            }
         }
+        self.page_of_users(query, after, limit).await
+    }
+
+    async fn page_of_users(
+        &self,
+        query: Select<user::Entity>,
+        after: Option<i64>,
+        limit: u64,
+    ) -> Result<Vec<AccountRecord>, AccountError> {
+        let mut query = query.order_by_asc(user::Column::Id);
         if let Some(after) = after {
             query = query.filter(user::Column::Id.gt(after));
         }
@@ -230,7 +270,17 @@ fn referenced_or_unavailable(error: DbErr) -> AccountError {
 
 #[cfg(test)]
 mod tests {
-    use super::{MYSQL_TABLE, POSTGRES_TABLE, SQLITE_FILE, TIDB_TABLE, VERSION};
+    use super::{successor, MYSQL_TABLE, POSTGRES_TABLE, SQLITE_FILE, TIDB_TABLE, VERSION};
+
+    /// 后继跳过代理区，末字符已是最大码位时进位到前一个字符；空前缀没有上界。
+    #[test]
+    fn the_prefix_successor_bounds_every_extension() {
+        assert_eq!(successor("al").as_deref(), Some("am"));
+        assert_eq!(successor("a\u{D7FF}").as_deref(), Some("a\u{E000}"));
+        assert_eq!(successor("a\u{10FFFF}").as_deref(), Some("b"));
+        assert_eq!(successor("\u{10FFFF}"), None);
+        assert_eq!(successor(""), None);
+    }
 
     /// 与 kxed-core `table_identity` 的用例核对同一份清单：core 改了比法而这里没跟上时，这条用例失败。
     #[test]

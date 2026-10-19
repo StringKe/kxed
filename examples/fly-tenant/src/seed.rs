@@ -1,4 +1,4 @@
-//! 演示数据：两个租户与四个账户，由 `DemoSeeder` 经账户管理面写入，`db seed` 执行它。重复执行与多个进程同时执行都只落一份：
+//! 演示数据：两个业务租户、一个运维租户与五个账户，由 `DemoSeeder` 经账户管理面写入，`db seed` 执行它。重复执行与多个进程同时执行都只落一份：
 //! 已存在的账户不重新哈希密码，也不覆盖运行期改过的安全戳与 TOTP 状态。
 
 use crate::config::FlyTenantConfig;
@@ -10,14 +10,22 @@ use kxed::prelude::*;
 /// dave 的固定 TOTP 种子只用于演示与 `cargo xtask fly-cluster`，真实账户的密钥由 `begin_totp` 随机生成。
 pub const DAVE_TOTP_SECRET: &[u8; 20] = b"kxed-fly-tenant-dave";
 
-pub const TENANTS: [(&str, &str); 2] = [("acme", "Acme Corp"), ("globex", "Globex Inc")];
+/// 运维租户只放运维人员，不承载业务数据；用户管理页只对这里的 `operator` 开放。
+pub const OPERATIONS: &str = "ops";
 
-/// （用户名, 显示名, 租户, 角色）。角色只有 `admin` 与 `member`，订单规则据此判定。
-pub const USERS: [(&str, &str, &str, &str); 4] = [
+pub const TENANTS: [(&str, &str); 3] = [
+    ("acme", "Acme Corp"),
+    ("globex", "Globex Inc"),
+    (OPERATIONS, "Operations"),
+];
+
+/// （用户名, 显示名, 租户, 角色）。业务租户的角色只有 `admin` 与 `member`，订单规则据此判定；olivia 是运维租户的 `operator`。
+pub const USERS: [(&str, &str, &str, &str); 5] = [
     ("alice", "Alice", "acme", "admin"),
     ("bob", "Bob", "acme", "member"),
     ("carol", "Carol", "globex", "admin"),
     ("dave", "Dave", "acme", "member"),
+    ("olivia", "Olivia", OPERATIONS, crate::roles::OPERATOR),
 ];
 
 /// 在 `main.rs` 用 `SeaOrmPlugin::seed::<DemoSeeder>()` 登记，迁移之后运行 `db seed`。

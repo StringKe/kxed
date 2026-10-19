@@ -79,7 +79,7 @@ impl SeaOrmAccountService {
         password: &str,
     ) -> Result<(), AccountError> {
         let id = user_id(viewer)?;
-        self.confirm_password(id, current).await?;
+        self.recheck_password(id, current).await?;
         self.write_password(id, password).await.map(drop)
     }
 

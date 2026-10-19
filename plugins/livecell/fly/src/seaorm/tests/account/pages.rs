@@ -1,50 +1,85 @@
-//! 内置账户页与成员页经公开的 `ResourceContract` 方法驱动：成员页只看见 viewer 所在租户的成员，没有管理角色的成员与别的租户的管理员什么都拿不到，
-//! 列表按账户 id 用游标翻页；账户页只对运维租户里的运维角色开放，调用者不能对自己停用、重置或删除。
+//! 内置成员页与用户管理页经公开的 `ResourceContract` 方法驱动：成员页只看见 viewer 所在租户的成员，没有管理角色的成员与别的租户的管理员什么都拿不到，
+//! 列表按账户 id 用游标翻页；用户管理页只对运维租户里的运维角色开放，调用者不能对自己停用、重置或删除。
 
 use super::{fixture, source, Fixture, PASSWORD};
-use crate::account::{AccountLogin, AccountsResource, MembersResource, SharedAccountService};
+use crate::account::{
+    AccountLogin, AccountsResource, MembersResource, Operators, SharedAccountService, TenantRole,
+    TenantRoles,
+};
 use crate::{ActionTarget, ResourceContract, ResourceError, ResourceErrorKind, ResourceOperation};
 use kxed_livecell_sdui::{cell_text, RecordPage, TableQuery, Viewer};
 use sea_orm::DatabaseConnection;
 use serde_json::{json, Value};
 use std::sync::Arc;
 
-fn member_of(id: i64, tenant: &str) -> Viewer {
-    Fixture::viewer(id).with_tenant(tenant)
+pub(super) const GUARD: &str = "web";
+
+/// 从高到低：`owner` 与 `admin` 管成员，`editor` 与 `member` 不管。
+pub(super) struct Roles;
+
+impl TenantRoles for Roles {
+    const ROLES: &'static [TenantRole] = &[
+        TenantRole::manager("owner"),
+        TenantRole::manager("admin"),
+        TenantRole::new("editor"),
+        TenantRole::new("member"),
+    ];
 }
 
-fn usernames(page: &RecordPage) -> Vec<String> {
+pub(super) fn member_of(id: i64, tenant: &str) -> Viewer {
+    Fixture::viewer(id).with_guard(GUARD).with_tenant(tenant)
+}
+
+pub(super) fn members_page(shared: &SharedAccountService) -> MembersResource<Roles> {
+    MembersResource::new(shared.clone(), GUARD)
+}
+
+pub(super) fn accounts_page(shared: &SharedAccountService) -> AccountsResource<Roles> {
+    let operators = Operators {
+        tenant: "acme",
+        roles: &["admin"],
+    };
+    AccountsResource::new(shared.clone(), GUARD, operators)
+}
+
+pub(super) fn usernames(page: &RecordPage) -> Vec<String> {
     page.records()
         .iter()
         .map(|record| cell_text(record.value().get("username")))
         .collect()
 }
 
-fn next(page: &RecordPage) -> Option<String> {
+pub(super) fn next(page: &RecordPage) -> Option<String> {
     page.cursors()
         .and_then(|cursors| cursors.next())
         .map(str::to_owned)
 }
 
-fn first_page(per_page: u32) -> TableQuery {
-    MembersResource::table_defaults().with_per_page(per_page)
+pub(super) fn first_page(per_page: u32) -> TableQuery {
+    MembersResource::<Roles>::table_defaults().with_per_page(per_page)
 }
 
-fn after(page: &RecordPage, per_page: u32) -> TableQuery {
+pub(super) fn after(page: &RecordPage, per_page: u32) -> TableQuery {
     let mut query = first_page(per_page);
     query.set_cursor(next(page));
     query
 }
 
-fn failure<T: std::fmt::Debug>(
+pub(super) fn failure<T: std::fmt::Debug>(
     result: Result<T, ResourceError>,
 ) -> (ResourceErrorKind, Option<String>) {
     let error = result.unwrap_err();
     (error.kind(), error.field().map(str::to_owned))
 }
 
-fn on(kind: ResourceErrorKind, field: &str) -> (ResourceErrorKind, Option<String>) {
+pub(super) fn on(kind: ResourceErrorKind, field: &str) -> (ResourceErrorKind, Option<String>) {
     (kind, Some(field.to_owned()))
+}
+
+/// 用户管理页的敏感动作要调用者自己的密码。
+pub(super) fn confirmed(mut data: Value) -> Value {
+    data["current_password"] = json!(PASSWORD);
+    data
 }
 
 pub(super) async fn members_page_is_scoped_to_the_viewer_tenant(db: &DatabaseConnection) {
@@ -57,7 +92,7 @@ pub(super) async fn members_page_is_scoped_to_the_viewer_tenant(db: &DatabaseCon
         ..
     } = fixture(db).await;
     let accounts = Arc::new(accounts);
-    let members = MembersResource::new(SharedAccountService::new(accounts.clone()), ["admin"]);
+    let members = members_page(&SharedAccountService::new(accounts.clone()));
     let (admin, plain) = (member_of(alice, "acme"), member_of(bob, "acme"));
     let (outsider, globex) = (member_of(carol, "acme"), member_of(carol, "globex"));
     let (list, create) = (ResourceOperation::List, ResourceOperation::Create);
@@ -71,6 +106,12 @@ pub(super) async fn members_page_is_scoped_to_the_viewer_tenant(db: &DatabaseCon
     }
     let all = members.list(&admin, &first_page(10)).await.unwrap();
     assert_eq!(usernames(&all), ["alice", "bob", "dave"]);
+    let you: Vec<bool> = all
+        .records()
+        .iter()
+        .map(|row| row.value()["you"] == true)
+        .collect();
+    assert_eq!(you, [true, false, false]);
     let other = members.list(&globex, &first_page(10)).await.unwrap();
     assert_eq!(usernames(&other), ["carol"]);
     let hidden = members.access(&admin, Some(&carol)).await;
@@ -78,6 +119,11 @@ pub(super) async fn members_page_is_scoped_to_the_viewer_tenant(db: &DatabaseCon
     assert_eq!(
         failure(members.find(&admin, &carol).await).0,
         ResourceErrorKind::NotFound
+    );
+    let shown = members.find(&admin, &bob).await.unwrap();
+    assert_eq!(
+        (shown["role"].as_str(), shown["disabled"].as_bool()),
+        (Some("member"), Some(false))
     );
 
     let first = members.list(&admin, &first_page(2)).await.unwrap();
@@ -162,7 +208,7 @@ pub(super) async fn accounts_page_is_for_operators_only(db: &DatabaseConnection)
         ..
     } = fixture(db).await;
     let shared = SharedAccountService::new(Arc::new(accounts));
-    let pages = AccountsResource::new(shared.clone(), "acme", "admin");
+    let pages = accounts_page(&shared);
     let operator = member_of(alice, "acme");
     let (list, create, delete) = (
         ResourceOperation::List,
@@ -194,7 +240,7 @@ pub(super) async fn accounts_page_is_for_operators_only(db: &DatabaseConnection)
 
     let own = pages.access(&operator, Some(&alice)).await.unwrap();
     assert!(own.allows(ResourceOperation::View) && !own.allows(delete));
-    for action in ["disable", "reset_password"] {
+    for action in ["disable", "reset_password", "delete"] {
         assert!(!pages
             .authorize_action(&operator, action, Some(&alice))
             .await
@@ -210,7 +256,7 @@ pub(super) async fn accounts_page_is_for_operators_only(db: &DatabaseConnection)
         .unwrap());
     let bob_row = ActionTarget::Record(bob);
     pages
-        .run_action(&operator, "disable", &bob_row, &Value::Null)
+        .run_action(&operator, "disable", &bob_row, &confirmed(json!({})))
         .await
         .unwrap();
     assert_eq!(pages.find(&operator, &bob).await.unwrap()["disabled"], true);
@@ -222,12 +268,12 @@ pub(super) async fn accounts_page_is_for_operators_only(db: &DatabaseConnection)
         .run_action(&operator, "enable", &bob_row, &Value::Null)
         .await
         .unwrap();
-    let short = json!({"password": "short"});
+    let short = confirmed(json!({"password": "short"}));
     let short = pages
         .run_action(&operator, "reset_password", &bob_row, &short)
         .await;
     assert_eq!(failure(short), on(ResourceErrorKind::Invalid, "password"));
-    let reset = json!({"password": "a brand new password"});
+    let reset = confirmed(json!({"password": "a brand new password"}));
     pages
         .run_action(&operator, "reset_password", &bob_row, &reset)
         .await
@@ -244,9 +290,20 @@ pub(super) async fn accounts_page_is_for_operators_only(db: &DatabaseConnection)
     let taken = pages.create(&operator, &taken).await;
     assert_eq!(failure(taken), on(ResourceErrorKind::Conflict, "username"));
 
-    let own = pages.delete(&operator, &alice).await;
+    let own = pages
+        .run_action(
+            &operator,
+            "delete",
+            &ActionTarget::Record(alice),
+            &confirmed(json!({})),
+        )
+        .await;
     assert_eq!(failure(own).0, ResourceErrorKind::Denied);
-    pages.delete(&operator, &carol).await.unwrap();
+    let carol_row = ActionTarget::Record(carol);
+    pages
+        .run_action(&operator, "delete", &carol_row, &confirmed(json!({})))
+        .await
+        .unwrap();
     assert_eq!(
         failure(pages.find(&operator, &carol).await).0,
         ResourceErrorKind::NotFound

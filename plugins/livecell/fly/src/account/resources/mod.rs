@@ -1,28 +1,101 @@
-//! 内置的账户页与成员页，数据经 `AccountAdmin` 读写。每次 mount、事件与取数都按可信 `Viewer` 重读调用者的角色，
-//! 按钮是否出现只是呈现，不替代这里的判定；调用者不能停用、重置或移出自己，后台因此不会把最后一个管理员锁在门外。
+//! 内置的成员页与账户页，数据经 `AccountAdmin` 读写，判定按可信 `Viewer` 做。显示什么可以复用 `recent::REUSE` 内的读数，
+//! 写入前重读调用者的角色与目标行；调用者不能对自己降级、移出、停用或删除，租户里最后一个管理者由 `change_member` 在事务里保住。
 
 mod accounts;
 mod members;
+mod recent;
+mod roles;
 
 pub use accounts::AccountsResource;
 pub use members::MembersResource;
+pub use roles::{Operators, TenantRole, TenantRoles};
 
 use super::{AccountAdminRef, AccountError, SharedAccountService};
 use crate::i18n::{builtin, msg};
 use crate::{ResourceError, ResourceErrorKind};
-use kxed_livecell_sdui::{BadgeColumn, ClosureCtx, Color, Record, RecordPage, TableQuery, Viewer};
+use kxed_livecell_sdui::{
+    cell_text, BadgeColumn, ClosureCtx, Color, Record, RecordPage, Rule, TableQuery, TextColumn,
+    TextEntry, TextInput, Viewer,
+};
+use recent::Recent;
 use serde_json::Value;
+use std::sync::Arc;
 
-/// 调用者的账户 id 取自认证 session 的 subject；不是数字的 subject 不属于这套账户。
-fn caller(viewer: &Viewer) -> Option<i64> {
-    viewer.subject()?.parse().ok()
+/// 停用、重置密码、清除两步验证与删除的弹窗里，调用者输入自己密码的字段。
+const CURRENT_PASSWORD: &str = "current_password";
+
+/// 读调用者的角色：显示与列表复用近期读数，写入前重读。
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Read {
+    Recent,
+    Fresh,
 }
 
-/// service 没有管理面是应用接线错误，页面只显示通用失败；`FlyAccounts::admin` 在命令与 handler 里报出原因。
-fn admin(service: &SharedAccountService) -> Result<AccountAdminRef<'_>, ResourceError> {
-    service
-        .admin_ref()
-        .ok_or_else(|| ResourceError::operation(ResourceErrorKind::Failed))
+/// 两个 Resource 共用的账户 service、guard 与调用者角色的近期读数。
+#[derive(Clone)]
+struct Accounts {
+    service: SharedAccountService,
+    guard: Arc<str>,
+    roles: Recent<(i64, String), Option<String>>,
+}
+
+impl Accounts {
+    fn new(service: SharedAccountService, guard: &str) -> Self {
+        Self {
+            service,
+            guard: Arc::from(guard),
+            roles: Recent::default(),
+        }
+    }
+
+    /// 账户 id 取自认证 session 的 subject。两套账户表的 id 都是整数，guard 不是这套账户的 guard 时同一个数字是另一个人，不认。
+    fn caller(&self, viewer: &Viewer) -> Option<i64> {
+        if viewer.guard() != Some(&*self.guard) {
+            return None;
+        }
+        viewer.subject()?.parse().ok()
+    }
+
+    /// service 没有管理面是应用接线错误，页面只显示通用失败；`FlyAccounts::admin` 在命令与 handler 里报出原因。
+    fn admin(&self) -> Result<AccountAdminRef<'_>, ResourceError> {
+        self.service
+            .admin_ref()
+            .ok_or_else(|| ResourceError::operation(ResourceErrorKind::Failed))
+    }
+
+    async fn role(
+        &self,
+        caller: i64,
+        tenant: &str,
+        read: Read,
+    ) -> Result<Option<String>, ResourceError> {
+        let key = (caller, tenant.to_owned());
+        if read == Read::Recent {
+            if let Some(role) = self.roles.get(&key) {
+                return Ok(role);
+            }
+        }
+        let role = self.admin()?.role(caller, tenant).await?;
+        self.roles.put(key, role.clone());
+        Ok(role)
+    }
+
+    /// 与改密、启用两步验证同一套密码复核与失败计数；Livecell 事件不经 HTTP 路由，挂不上 `require_recent_auth`，所以每次在弹窗里输入。
+    async fn confirm(&self, viewer: &Viewer, data: &Value) -> Result<(), ResourceError> {
+        let password = cell_text(data.get(CURRENT_PASSWORD));
+        let confirmed = self.service.confirm_password(viewer, &password).await;
+        confirmed.map_err(|error| match error {
+            AccountError::InvalidCredentials => ResourceError::builtin(
+                ResourceErrorKind::Invalid,
+                "fly-accounts-current-password-wrong",
+            )
+            .on_field(CURRENT_PASSWORD),
+            AccountError::RateLimited => {
+                ResourceError::builtin(ResourceErrorKind::Failed, error.message_key())
+            }
+            other => other.into(),
+        })
+    }
 }
 
 /// 游标是上一页最后一个账户 id 的十进制文本。管理面只能按 id 向后翻，所以没有上一页游标。
@@ -49,7 +122,7 @@ fn page(mut rows: Vec<(i64, Value)>, per_page: u32) -> RecordPage {
     RecordPage::new(records).with_cursors(None, next)
 }
 
-/// 输入引起的失败带账户自己的文案并落到字段上，其余按 `From<AccountError>` 的种类显示通用文案。
+/// 输入引起的失败带账户自己的文案并指明字段，页面把它显示在那个字段下面；其余按 `From<AccountError>` 的种类显示通用文案。
 fn input_failure(error: AccountError, field: &str) -> ResourceError {
     match error {
         AccountError::UsernameTaken
@@ -72,18 +145,62 @@ fn write_failure(error: AccountError) -> ResourceError {
     }
 }
 
+fn denied() -> ResourceError {
+    ResourceError::operation(ResourceErrorKind::Denied)
+}
+
+fn current_password_field() -> TextInput {
+    TextInput::make(CURRENT_PASSWORD)
+        .label(msg("fly-accounts-current-password"))
+        .helper_text(msg("fly-accounts-current-password-hint"))
+        .password()
+        .autocomplete("current-password")
+        .rule(Rule::required())
+}
+
+/// 调用者自己那一行在用户名后标出「（你）」，列表里没有操作按钮的原因一眼可见。
+fn username_text(ctx: &ClosureCtx<'_>) -> String {
+    let name = cell_text(ctx.get("username"));
+    match ctx.get("you") {
+        Some(Value::Bool(true)) => {
+            builtin().text_with(ctx, "fly-accounts-you", &[("name", name.into())])
+        }
+        _ => name,
+    }
+}
+
+fn username_column() -> TextColumn {
+    TextColumn::make("username")
+        .label(msg("fly-accounts-username"))
+        .format_state_using(username_text)
+}
+
+fn username_entry() -> TextEntry {
+    TextEntry::make("username")
+        .label(msg("fly-accounts-username"))
+        .format_state_using(username_text)
+}
+
 /// 列表与详情共用的状态列：停用的账户标红，取值是记录里的 `disabled`。
 fn status_column() -> BadgeColumn {
     BadgeColumn::make("disabled")
         .label(msg("fly-accounts-status"))
-        .format_state_using(|ctx: &ClosureCtx<'_>| builtin().text(ctx, status_key(ctx)))
+        .format_state_using(status_text)
         .color_for("true", Color::Danger)
         .color_for("false", Color::Success)
 }
 
-fn status_key(ctx: &ClosureCtx<'_>) -> &'static str {
-    match ctx.get("disabled") {
+fn status_entry() -> TextEntry {
+    TextEntry::make("disabled")
+        .label(msg("fly-accounts-status"))
+        .format_state_using(status_text)
+        .badge()
+}
+
+fn status_text(ctx: &ClosureCtx<'_>) -> String {
+    let key = match ctx.get("disabled") {
         Some(Value::Bool(true)) => "fly-accounts-disabled",
         _ => "fly-accounts-active",
-    }
+    };
+    builtin().text(ctx, key)
 }

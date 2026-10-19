@@ -90,14 +90,24 @@ impl FlyAdmin<'_> {
         found.map_err(|error| self.failure(error))
     }
 
-    /// 按 id 升序列出 id 大于 `after` 的账户，至多 `limit` 个；`username_prefix` 只留规整后的用户名以它开头的账户。
+    /// 按 id 升序列出 id 大于 `after` 的账户，至多 `limit` 个。
     pub async fn list_users(
         &self,
-        username_prefix: Option<&str>,
         after: Option<i64>,
         limit: u64,
     ) -> Result<Vec<AccountRecord>, AppErr> {
-        let listed = self.0.list_users(username_prefix, after, limit).await;
+        let listed = self.0.list_users(after, limit).await;
+        listed.map_err(|error| self.failure(error))
+    }
+
+    /// 同 [`Self::list_users`]，只留规整后的用户名以 `prefix` 开头的账户。
+    pub async fn list_users_by_prefix(
+        &self,
+        prefix: &str,
+        after: Option<i64>,
+        limit: u64,
+    ) -> Result<Vec<AccountRecord>, AppErr> {
+        let listed = self.0.list_users_by_prefix(prefix, after, limit).await;
         listed.map_err(|error| self.failure(error))
     }
 
@@ -149,8 +159,8 @@ impl FlyAdmin<'_> {
         deleted.map_err(|error| self.failure(error))
     }
 
-    /// 成员关系已存在时保留原角色；用 [`Self::role`] 回读生效的角色，改角色用 [`Self::set_role`]。
-    pub async fn add_member(&self, user: i64, tenant: &str, role: &str) -> Result<(), AppErr> {
+    /// 返回是否新加了成员关系：已存在时保留原角色并返回 `false`；用 [`Self::role`] 回读生效的角色，改角色用 [`Self::set_role`]。
+    pub async fn add_member(&self, user: i64, tenant: &str, role: &str) -> Result<bool, AppErr> {
         let added = self.0.add_member(user, tenant, role).await;
         added.map_err(|error| self.failure(error))
     }

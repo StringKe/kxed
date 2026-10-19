@@ -106,7 +106,14 @@ mod elsewhere {
         }
         async fn list_users(
             &self,
-            _: Option<&str>,
+            _: Option<i64>,
+            _: u64,
+        ) -> Result<Vec<AccountRecord>, AccountError> {
+            Err(UNUSED)
+        }
+        async fn list_users_by_prefix(
+            &self,
+            _: &str,
             _: Option<i64>,
             _: u64,
         ) -> Result<Vec<AccountRecord>, AccountError> {
@@ -129,7 +136,16 @@ mod elsewhere {
         async fn delete_user(&self, _: i64) -> Result<(), AccountError> {
             Err(UNUSED)
         }
-        async fn add_member(&self, _: i64, _: &str, _: &str) -> Result<(), AccountError> {
+        async fn add_member(&self, _: i64, _: &str, _: &str) -> Result<bool, AccountError> {
+            Err(UNUSED)
+        }
+        async fn change_member(
+            &self,
+            _: i64,
+            _: &str,
+            _: MemberChange<'_>,
+            _: &[&str],
+        ) -> Result<bool, AccountError> {
             Err(UNUSED)
         }
         async fn set_role(&self, _: i64, _: &str, _: &str) -> Result<(), AccountError> {

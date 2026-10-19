@@ -30,6 +30,15 @@ pub struct MemberRecord {
     pub role: String,
 }
 
+/// [`AccountAdmin::change_member`] 对一个成员做的改动。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MemberChange<'a> {
+    /// 改成这个角色。
+    Role(&'a str),
+    /// 移出租户，账户与它在其他租户的成员关系保留。
+    Remove,
+}
+
 /// [`AccountAdmin::rekey_totp`] 的结果：`unreadable` 为 0 时，库里已没有只靠旧密钥才解得开的密文。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct TotpRekey {
@@ -82,10 +91,16 @@ pub trait AccountAdmin: Send + Sync + 'static {
     ) -> impl Future<Output = Result<Option<AccountRecord>, AccountError>> + Send;
 
     /// 按 id 升序列出 id 大于 `after` 的账户，至多 `limit` 个；下一页把上一页最后一个 id 传回 `after`。
-    /// `username_prefix` 给出时只列规整后的用户名以它（同样规整）开头的账户，`%` 与 `_` 按字面匹配。
     fn list_users(
         &self,
-        username_prefix: Option<&str>,
+        after: Option<i64>,
+        limit: u64,
+    ) -> impl Future<Output = Result<Vec<AccountRecord>, AccountError>> + Send;
+
+    /// 与 [`AccountAdmin::list_users`] 同一顺序与分页，只列规整后的用户名以 `prefix`（同样规整）开头的账户，`%` 与 `_` 按字面匹配。
+    fn list_users_by_prefix(
+        &self,
+        prefix: &str,
         after: Option<i64>,
         limit: u64,
     ) -> impl Future<Output = Result<Vec<AccountRecord>, AccountError>> + Send;
@@ -118,14 +133,24 @@ pub trait AccountAdmin: Send + Sync + 'static {
     /// 账户的 session 在下一次校验时失效；`fly user delete` 提交后另外撤销这个 subject 的全部认证记录。
     fn delete_user(&self, user: i64) -> impl Future<Output = Result<(), AccountError>> + Send;
 
-    /// 成员关系已存在时保留原角色，返回 `Ok`；调用方用 [`AccountAdmin::role`] 回读生效的角色。
+    /// 返回是否新加了成员关系：已是成员时保留原角色，返回 `Ok(false)`，同时提交的两次加入只有一次得到 `true`。
     /// 租户 id 不合 [`is_valid_tenant_id`] 或角色不合 [`is_valid_account_name`] 返回 `InvalidName`。
     fn add_member(
         &self,
         user: i64,
         tenant: &str,
         role: &str,
-    ) -> impl Future<Output = Result<(), AccountError>> + Send;
+    ) -> impl Future<Output = Result<bool, AccountError>> + Send;
+
+    /// 后台改角色与移出走它：在一个事务里锁住这个租户里角色属于 `managers` 的成员行与目标行，改动会让租户里不再有这种角色的成员时
+    /// 什么都不改，返回 `Ok(false)`；两个管理员同时互相降级或移出时只有一次生效。不是成员返回 `NotMember`，新角色不合 [`is_valid_account_name`] 返回 `InvalidName`。
+    fn change_member(
+        &self,
+        user: i64,
+        tenant: &str,
+        change: MemberChange<'_>,
+        managers: &[&str],
+    ) -> impl Future<Output = Result<bool, AccountError>> + Send;
 
     /// 改已有成员的角色，新角色在该账户的下一次校验时生效；不是成员返回 `NotMember`，角色不合 [`is_valid_account_name`] 返回 `InvalidName`。
     fn set_role(

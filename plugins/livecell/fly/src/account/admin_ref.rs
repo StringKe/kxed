@@ -1,5 +1,6 @@
 use super::{
-    AccountAdmin, AccountError, AccountRecord, AccountTenant, MemberRecord, NewAccount, TotpRekey,
+    AccountAdmin, AccountError, AccountRecord, AccountTenant, MemberChange, MemberRecord,
+    NewAccount, TotpRekey,
 };
 use kxed_livecell_sdui::ComponentFuture;
 use std::any::Any;
@@ -16,9 +17,10 @@ trait ErasedAccountAdmin: Send + Sync {
     fn user_id<'a>(&'a self, username: &'a str) -> AdminFuture<'a, Option<i64>>;
     fn find_by_username<'a>(&'a self, username: &'a str) -> AdminFuture<'a, Option<AccountRecord>>;
     fn find_by_id(&self, user: i64) -> AdminFuture<'_, Option<AccountRecord>>;
-    fn list_users<'a>(
+    fn list_users(&self, after: Option<i64>, limit: u64) -> AdminFuture<'_, Vec<AccountRecord>>;
+    fn list_users_by_prefix<'a>(
         &'a self,
-        username_prefix: Option<&'a str>,
+        prefix: &'a str,
         after: Option<i64>,
         limit: u64,
     ) -> AdminFuture<'a, Vec<AccountRecord>>;
@@ -31,7 +33,15 @@ trait ErasedAccountAdmin: Send + Sync {
     fn set_disabled(&self, user: i64, disabled: bool) -> AdminFuture<'_, ()>;
     fn set_password<'a>(&'a self, user: i64, password: &'a str) -> AdminFuture<'a, ()>;
     fn delete_user(&self, user: i64) -> AdminFuture<'_, ()>;
-    fn add_member<'a>(&'a self, user: i64, tenant: &'a str, role: &'a str) -> AdminFuture<'a, ()>;
+    fn add_member<'a>(&'a self, user: i64, tenant: &'a str, role: &'a str)
+        -> AdminFuture<'a, bool>;
+    fn change_member<'a>(
+        &'a self,
+        user: i64,
+        tenant: &'a str,
+        change: MemberChange<'a>,
+        managers: &'a [&'a str],
+    ) -> AdminFuture<'a, bool>;
     fn set_role<'a>(&'a self, user: i64, tenant: &'a str, role: &'a str) -> AdminFuture<'a, ()>;
     fn remove_member<'a>(&'a self, user: i64, tenant: &'a str) -> AdminFuture<'a, bool>;
     fn role<'a>(&'a self, user: i64, tenant: &'a str) -> AdminFuture<'a, Option<String>>;
@@ -73,17 +83,18 @@ impl<A: AccountAdmin> ErasedAccountAdmin for A {
         Box::pin(AccountAdmin::find_by_id(self, user))
     }
 
-    fn list_users<'a>(
+    fn list_users(&self, after: Option<i64>, limit: u64) -> AdminFuture<'_, Vec<AccountRecord>> {
+        Box::pin(AccountAdmin::list_users(self, after, limit))
+    }
+
+    fn list_users_by_prefix<'a>(
         &'a self,
-        username_prefix: Option<&'a str>,
+        prefix: &'a str,
         after: Option<i64>,
         limit: u64,
     ) -> AdminFuture<'a, Vec<AccountRecord>> {
-        Box::pin(AccountAdmin::list_users(
-            self,
-            username_prefix,
-            after,
-            limit,
+        Box::pin(AccountAdmin::list_users_by_prefix(
+            self, prefix, after, limit,
         ))
     }
 
@@ -108,8 +119,25 @@ impl<A: AccountAdmin> ErasedAccountAdmin for A {
         Box::pin(AccountAdmin::delete_user(self, user))
     }
 
-    fn add_member<'a>(&'a self, user: i64, tenant: &'a str, role: &'a str) -> AdminFuture<'a, ()> {
+    fn add_member<'a>(
+        &'a self,
+        user: i64,
+        tenant: &'a str,
+        role: &'a str,
+    ) -> AdminFuture<'a, bool> {
         Box::pin(AccountAdmin::add_member(self, user, tenant, role))
+    }
+
+    fn change_member<'a>(
+        &'a self,
+        user: i64,
+        tenant: &'a str,
+        change: MemberChange<'a>,
+        managers: &'a [&'a str],
+    ) -> AdminFuture<'a, bool> {
+        Box::pin(AccountAdmin::change_member(
+            self, user, tenant, change, managers,
+        ))
     }
 
     fn set_role<'a>(&'a self, user: i64, tenant: &'a str, role: &'a str) -> AdminFuture<'a, ()> {
@@ -185,11 +213,19 @@ impl<'a> AccountAdminRef<'a> {
 
     pub async fn list_users(
         &self,
-        username_prefix: Option<&str>,
         after: Option<i64>,
         limit: u64,
     ) -> Result<Vec<AccountRecord>, AccountError> {
-        self.0.list_users(username_prefix, after, limit).await
+        self.0.list_users(after, limit).await
+    }
+
+    pub async fn list_users_by_prefix(
+        &self,
+        prefix: &str,
+        after: Option<i64>,
+        limit: u64,
+    ) -> Result<Vec<AccountRecord>, AccountError> {
+        self.0.list_users_by_prefix(prefix, after, limit).await
     }
 
     pub async fn list_members(
@@ -213,13 +249,25 @@ impl<'a> AccountAdminRef<'a> {
         self.0.delete_user(user).await
     }
 
+    /// 返回是否新加了成员关系，见 [`AccountAdmin::add_member`]。
     pub async fn add_member(
         &self,
         user: i64,
         tenant: &str,
         role: &str,
-    ) -> Result<(), AccountError> {
+    ) -> Result<bool, AccountError> {
         self.0.add_member(user, tenant, role).await
+    }
+
+    /// 返回改动是否生效：会让租户里不再有 `managers` 角色的成员时什么都不改，见 [`AccountAdmin::change_member`]。
+    pub async fn change_member(
+        &self,
+        user: i64,
+        tenant: &str,
+        change: MemberChange<'_>,
+        managers: &[&str],
+    ) -> Result<bool, AccountError> {
+        self.0.change_member(user, tenant, change, managers).await
     }
 
     pub async fn set_role(&self, user: i64, tenant: &str, role: &str) -> Result<(), AccountError> {

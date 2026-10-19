@@ -8,7 +8,7 @@ use super::username::normalized;
 use super::{new_stamp, unavailable, SeaOrmAccountService};
 use crate::account::{
     is_valid_account_name, is_valid_tenant_id, AccountAdmin, AccountError, AccountRecord,
-    AccountTenant, MemberRecord, NewAccount, TotpRekey,
+    AccountTenant, MemberChange, MemberRecord, NewAccount, TotpRekey,
 };
 use sea_orm::sea_query::Table;
 use sea_orm::{
@@ -167,11 +167,19 @@ impl AccountAdmin for SeaOrmAccountService {
 
     async fn list_users(
         &self,
-        username_prefix: Option<&str>,
         after: Option<i64>,
         limit: u64,
     ) -> Result<Vec<AccountRecord>, AccountError> {
-        Self::list_users(self, username_prefix, after, limit).await
+        Self::list_users(self, after, limit).await
+    }
+
+    async fn list_users_by_prefix(
+        &self,
+        prefix: &str,
+        after: Option<i64>,
+        limit: u64,
+    ) -> Result<Vec<AccountRecord>, AccountError> {
+        Self::list_users_by_prefix(self, prefix, after, limit).await
     }
 
     async fn list_members(
@@ -195,8 +203,18 @@ impl AccountAdmin for SeaOrmAccountService {
         Self::delete_user(self, user).await
     }
 
-    async fn add_member(&self, user: i64, tenant: &str, role: &str) -> Result<(), AccountError> {
+    async fn add_member(&self, user: i64, tenant: &str, role: &str) -> Result<bool, AccountError> {
         Self::add_member(self, user, tenant, role).await
+    }
+
+    async fn change_member(
+        &self,
+        user: i64,
+        tenant: &str,
+        change: MemberChange<'_>,
+        managers: &[&str],
+    ) -> Result<bool, AccountError> {
+        Self::change_member(self, user, tenant, change, managers).await
     }
 
     async fn set_role(&self, user: i64, tenant: &str, role: &str) -> Result<(), AccountError> {

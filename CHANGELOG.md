@@ -6,6 +6,7 @@
 
 ### 破坏性变化
 
+- Fly 内置成员页的角色改为从实现 `TenantRoles` 的类型里选并有授予上限，`FlyAccounts::members_resource(managers)` 改为 `members_resource::<R>()`，`accounts_resource(tenant, role)` 改为 `accounts_resource::<R>(Operators { tenant, roles })`，两个 Resource 只认账户所属 guard；全站账户页改叫「用户管理」，停用、重置密码、新增的重置两步验证与改为行内动作的删除都要输入调用者自己的密码，`AccountService` 新增 `confirm_password`；`AccountAdmin::list_users` 拆出 `list_users_by_prefix`，`add_member` 返回是否新加，新增必选方法 `change_member` 在事务里保住最后一个管理员；新迁移 `m20261019_000001_fly_account_indexes`。见 [fly-account-roles](docs/UPGRADING.md#fly-account-roles)。
 - SDUI 的 `FileUpload` 缺省 fail-closed：没有挂 `verify_token` 的字段拒绝每个条目，新增 `unverified_tokens()` 给单用户演示显式接受只过结构检查的 token。见 [file-upload-verify-default](docs/UPGRADING.md#file-upload-verify-default)。
 - `ctx.push` 推给 `Uid::of` 写错 guard 名得到的 uid（带 `:` 而 `:` 之前不合 guard 规则，如 `Uid::of("Admin", id)`）时返回新增的 `PushError::InvalidGuard`（500 `push_invalid_guard`），不再按离线静默返回 `Ok(false)`；`Uid::has_invalid_guard` 给出同一判定，应用 `bind` 的同形裸 uid 要改成不带 `:` 或小写前缀。见 [push-invalid-guard](docs/UPGRADING.md#push-invalid-guard)。
 - `ctx.disconnect_user` 返回 `Result<usize, PushError>`，写错 guard 名的 uid 与 `push` 一样返回 `PushError::InvalidGuard`，不再返回 `Ok(0)`；`is_online` 与 `is_online_local` 对这种 uid 按离线返回并写一条 warn。见 [disconnect-user-invalid-guard](docs/UPGRADING.md#disconnect-user-invalid-guard)。
