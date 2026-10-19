@@ -39,6 +39,8 @@ fly-record-id-missing = The link does not say which record to open; go back to t
 fly-access-denied = Access denied
 fly-invalid-request = This link or submission cannot be processed; go back and try again
 fly-load-failed = Unable to load
+fly-dashboard-timeout = Loading timed out
+fly-dashboard-time = { $date } { $time } UTC
 fly-panel-denied = Panel access denied
 
 ## Built-in data failures: Resource access checks and the SeaORM service

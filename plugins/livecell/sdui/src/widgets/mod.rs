@@ -31,7 +31,7 @@ pub use inline::{highlight, Highlight, Kbd};
 pub use length::css_length;
 pub use spoiler::Spoiler;
 pub use stat::Stat;
-pub use stat_value::StatTrend;
+pub use stat_value::{StatNumber, StatTrend};
 pub use stat_widget::StatWidget;
 pub use status::WidgetStatus;
 pub use svg::{svg_number, tick_label};

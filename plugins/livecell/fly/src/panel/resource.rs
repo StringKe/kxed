@@ -35,8 +35,8 @@ impl Panel {
                 }
             })
         });
-        let label = super::Label::localized(|ctx: &MountCtx<'_>| R::localized_plural_label(ctx))
-            .with_icon(R::navigation_icon());
+        let mut label = super::Label::new(|page| R::localized_plural_label(page));
+        label.icon = R::navigation_icon();
         let account = self
             .shared
             .account_links
@@ -57,8 +57,8 @@ impl Panel {
                 label: matches!(kind, PageKind::List).then(|| label.clone()),
                 visible: matches!(kind, PageKind::List).then(|| visibility.clone()),
                 crumb,
-                factory: Arc::new(move |context| {
-                    let bound = routes.bind(context).ok_or_else(|| {
+                factory: Arc::new(move |ctx| {
+                    let bound = routes.bind(ctx).ok_or_else(|| {
                         LiveError::not_found("Resource route parameter is missing")
                     })?;
                     let resource = factory();

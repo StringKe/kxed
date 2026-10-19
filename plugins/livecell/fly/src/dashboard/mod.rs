@@ -13,6 +13,7 @@ use crate::ResourceError;
 use kxed_livecell_sdui::{ComponentFuture, Html, PageLanguage, Viewer, Widget};
 use std::any::Any;
 use std::future::Future;
+use std::time::{Duration, SystemTime};
 
 /// 仪表盘页的契约：页面名字、导航图标与卡片清单。与 `ResourceContract` 一样由 Panel 的工厂在每次进入页面时构造一份。
 pub trait DashboardContract: Send + Sync + 'static {
@@ -34,6 +35,16 @@ pub trait DashboardContract: Send + Sync + 'static {
         None
     }
 
+    /// 每块卡片从开始取数算起的期限，到期的卡片显示加载超时并带重试；缺省 `WIDGET_LOAD_TIMEOUT`。
+    fn load_timeout() -> Duration {
+        WIDGET_LOAD_TIMEOUT
+    }
+
+    /// 本页同时在途的卡片取数上限，0 按 1 计；缺省 `WIDGET_LOAD_CONCURRENCY`。上限按页面计，不是全进程的。
+    fn load_concurrency() -> usize {
+        WIDGET_LOAD_CONCURRENCY
+    }
+
     fn widgets(&self) -> DashboardWidgets;
 }
 
@@ -43,7 +54,7 @@ pub trait DashboardWidget: Send + Sync + 'static {
     type Widget: Widget;
 
     /// 进入页面、刷新与重试都会调用，租户与行级条件在这里表达。`Denied` 让这块卡片显示无权，
-    /// `NotFound` 显示不存在，其余失败与超时显示读取失败并带重试按钮；`Failed` 的原文只进日志。
+    /// `NotFound` 显示不存在，其余失败显示读取失败、超时显示加载超时，两者都带重试按钮；`Failed` 的原文只进日志。
     fn load(
         &self,
         viewer: &Viewer,
@@ -57,7 +68,7 @@ pub trait DashboardWidget: Send + Sync + 'static {
 #[derive(Clone, Debug, PartialEq)]
 pub struct WidgetData<T> {
     value: Option<T>,
-    updated_at: Option<String>,
+    updated_at: Option<SystemTime>,
     stale: bool,
 }
 
@@ -78,9 +89,9 @@ impl<T> WidgetData<T> {
         }
     }
 
-    /// 读数的取数时间，由应用按产品的时区与格式写好，卡片页脚显示「更新于 …」。
-    pub fn with_updated_at(mut self, time: impl Into<String>) -> Self {
-        self.updated_at = Some(time.into());
+    /// 读数的取数时间，通常是 `SystemTime::now()`；卡片页脚按 page 语言写成「更新于 …」，时刻按 UTC 写到分钟。
+    pub fn with_updated_at(mut self, time: SystemTime) -> Self {
+        self.updated_at = Some(time);
         self
     }
 

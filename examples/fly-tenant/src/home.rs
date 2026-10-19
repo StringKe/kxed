@@ -6,9 +6,8 @@ use crate::orders::{Orders, Summary, CURRENCY};
 use kxed::plugins::livecell::fly::{
     DashboardContract, DashboardWidget, DashboardWidgets, ResourceError, WidgetData,
 };
-use kxed::plugins::livecell::sdui::widgets::iso_utc;
 use kxed::plugins::livecell::sdui::{PageLanguage, Stat, StatWidget, Viewer};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::SystemTime;
 
 pub struct Home {
     orders: Orders,
@@ -54,7 +53,7 @@ impl DashboardWidget for TenantOrders {
     async fn load(&self, viewer: &Viewer) -> Result<WidgetData<Reading>, ResourceError> {
         let summary = self.0.summary(viewer).await?;
         let list = format!("/t/{}/orders", viewer.tenant().unwrap_or_default());
-        Ok(WidgetData::new(Reading { summary, list }).with_updated_at(now()))
+        Ok(WidgetData::new(Reading { summary, list }).with_updated_at(SystemTime::now()))
     }
 
     fn build(&self, reading: Option<&Reading>) -> StatWidget {
@@ -62,25 +61,11 @@ impl DashboardWidget for TenantOrders {
         let Some(Reading { summary, list }) = reading else {
             return card;
         };
-        card.stat(Stat::number(MESSAGES.label("order-count"), summary.orders as f64).url(list))
+        card.stat(Stat::number(MESSAGES.label("order-count"), summary.orders).url(list))
             .stat(
-                Stat::number(MESSAGES.label("order-amount-total"), summary.amount as f64)
+                Stat::number(MESSAGES.label("order-amount-total"), summary.amount)
                     .currency(CURRENCY),
             )
-            .stat(Stat::number(
-                MESSAGES.label("order-mine"),
-                summary.mine as f64,
-            ))
+            .stat(Stat::number(MESSAGES.label("order-mine"), summary.mine))
     }
-}
-
-/// 示例不带时区配置，取数时间按 UTC 写到分钟。
-fn now() -> String {
-    let millis = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |elapsed| {
-            i64::try_from(elapsed.as_millis()).unwrap_or(i64::MAX)
-        });
-    let iso = iso_utc(millis);
-    format!("{} UTC", iso[..16].replace('T', " "))
 }

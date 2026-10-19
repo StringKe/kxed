@@ -13,8 +13,14 @@ use kxed_livecell_sdui::{
 };
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 type Outcome = Arc<Mutex<Result<WidgetData<f64>, ResourceError>>>;
+
+/// 2026-10-19 当天 UTC 的某个时刻。
+fn at(hour: u64, minute: u64) -> SystemTime {
+    UNIX_EPOCH + Duration::from_secs(1_792_368_000 + hour * 3600 + minute * 60)
+}
 
 /// 一块读数卡片：取数结果由用例随时改写，`loads` 记下被取了几次。
 #[derive(Clone)]

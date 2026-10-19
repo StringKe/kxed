@@ -1,16 +1,17 @@
 use super::{DashboardContract, ErasedWidget, Reading, WidgetData};
-use crate::{ResourceError, ResourceErrorKind};
+use crate::{i18n, ResourceError, ResourceErrorKind};
 use futures_util::stream::{self, StreamExt};
+use kxed_livecell_sdui::widgets::iso_utc;
 use kxed_livecell_sdui::{
     Action, ClosureCtx, ComponentEvent, ComponentOperation, Dashboard, EventCtx, Html, Language,
-    LiveComponent, LiveError, LiveResult, MountCtx, RenderCtx, ResourcePage, Style, ViewState,
-    Viewer, WarnWindow, Widget, WidgetChrome, WidgetStatus,
+    LiveComponent, LiveError, LiveResult, MessageArg, MountCtx, RenderCtx, ResourcePage, Style,
+    ViewState, Viewer, WarnWindow, Widget, WidgetChrome, WidgetStatus,
 };
 use serde_json::{json, Value};
 use std::marker::PhantomData;
 use std::sync::LazyLock;
-use std::time::Duration;
-use tokio::time::{timeout_at, Instant};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use tokio::time::timeout;
 
 /// 页头刷新按钮发出的动作：全部卡片按同一个 viewer 重新取数。
 pub const ACTION_REFRESH: &str = "$dashboard.refresh";
@@ -18,10 +19,10 @@ pub const ACTION_REFRESH: &str = "$dashboard.refresh";
 /// 读取失败的卡片上重试按钮发出的动作，实参是卡片在清单里的序号，只重取这一块。
 pub const ACTION_RETRY: &str = "$dashboard.retry";
 
-/// 同一页同时在途的卡片取数上限：卡片再多，一次进入或刷新也不会一下占满连接池。
+/// 同一页同时在途的卡片取数缺省上限。按页面计：N 个页面同时进入时约有 N × 4 个取数在途，连接池按这个乘积配置。
 pub const WIDGET_LOAD_CONCURRENCY: usize = 4;
 
-/// 一轮取数从开始算起的期限。到期还没取完的卡片按读取失败显示并带重试，慢卡片不拖住整页。
+/// 每块卡片从开始取数算起的缺省期限。到期还没返回的卡片显示加载超时并带重试，慢卡片不拖住整页。
 pub const WIDGET_LOAD_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// 数据源故障时每次进入页面都会走到这里，逐条 warn 会让日志量随页面打开速率增长。
@@ -33,20 +34,21 @@ struct Slot {
     status: WidgetStatus,
 }
 
+/// 一块卡片一次取数的结局：`load` 的结果，或在期限内没有返回。
+enum Loaded {
+    Done(Result<WidgetData<Reading>, ResourceError>),
+    TimedOut,
+}
+
 impl Slot {
-    /// 刷新时依赖暂时故障只把上一次的读数标成过期；无权与不存在是终局，读数随之撤下。
-    fn settle(
-        &mut self,
-        result: Result<WidgetData<Reading>, ResourceError>,
-        language: &Language,
-        index: usize,
-    ) {
-        let error = match result {
-            Ok(WidgetData {
+    /// 刷新时依赖暂时故障或超时只把上一次的读数标成过期；无权与不存在是终局，读数随之撤下。
+    fn settle(&mut self, loaded: Loaded, language: &Language, index: usize) {
+        let (error, timed_out) = match loaded {
+            Loaded::Done(Ok(WidgetData {
                 value,
                 updated_at,
                 stale,
-            }) => {
+            })) => {
                 let state = if value.is_some() {
                     ViewState::Ready
                 } else {
@@ -55,12 +57,16 @@ impl Slot {
                 self.data = value;
                 let status = WidgetStatus::new(state).with_stale(stale);
                 self.status = match updated_at {
-                    Some(time) => status.with_updated_at(time),
+                    Some(time) => status.with_updated_at(updated_text(time, language)),
                     None => status,
                 };
                 return;
             }
-            Err(error) => error,
+            Loaded::Done(Err(error)) => (error, false),
+            Loaded::TimedOut => (
+                ResourceError::failed("Dashboard widget load timed out"),
+                true,
+            ),
         };
         if read_failed(&error) {
             if let Some(suppressed) = LOAD_FAILURES.admit() {
@@ -77,7 +83,11 @@ impl Slot {
             }
         }
         self.data = None;
-        let state = failure_state(&error, language);
+        let state = if timed_out {
+            ViewState::Error(i18n::text(language, "fly-dashboard-timeout", &[]))
+        } else {
+            failure_state(&error, language)
+        };
         self.status = match state {
             ViewState::Error(_) => {
                 WidgetStatus::new(state).with_retry(ACTION_RETRY, vec![json!(index)])
@@ -104,6 +114,21 @@ fn failure_state(error: &ResourceError, language: &Language) -> ViewState {
         _ if read_failed(error) => ViewState::Error(String::new()),
         _ => ViewState::Error(error.localized_message(language)),
     }
+}
+
+/// 页面没有查看者时区，时刻按 UTC 写到分钟；日期与时刻的排列取 page 语言的 `fly-dashboard-time`。
+fn updated_text(time: SystemTime, language: &Language) -> String {
+    let millis = time.duration_since(UNIX_EPOCH).map_or(0, |since| {
+        i64::try_from(since.as_millis()).unwrap_or(i64::MAX)
+    });
+    let iso = iso_utc(millis);
+    let (date, clock) = iso.split_once('T').unwrap_or((iso.as_str(), ""));
+    let minute = clock.get(..5).unwrap_or(clock);
+    let args = [
+        ("date", MessageArg::from(date)),
+        ("time", MessageArg::from(minute)),
+    ];
+    i18n::text(language, "fly-dashboard-time", &args)
 }
 
 /// 重试按钮带的卡片序号；数字与数字字符串都接受，与表格行序号的解析一致。
@@ -166,23 +191,31 @@ impl<D: DashboardContract> DashboardPage<D> {
         }
     }
 
-    /// 选中的卡片按 `WIDGET_LOAD_CONCURRENCY` 限流取数，共用一个 `WIDGET_LOAD_TIMEOUT` 期限，
-    /// 各自落下结果，一块卡片的失败或超时不会让整页出错。
+    /// 选中的卡片按 `D::load_concurrency()` 限流、不保序地取数：先取完的卡片立即让出名额，卡住的卡片只占自己那一个；
+    /// 每块卡片从开始取数起各有 `D::load_timeout()`，结果按卡片序号写回，一块卡片的失败或超时不会让整页出错。
     async fn load(&mut self, viewer: &Viewer, picked: Vec<usize>) {
-        let deadline = Instant::now() + WIDGET_LOAD_TIMEOUT;
+        let limit = D::load_timeout();
         // 先收成 Vec 再进 stream：stream 里留着借用参数的闭包时，mount 的 future 证明不了 Send。
+        // `timeout` 写在 async 块里，期限从这块卡片被 stream 取出执行时才开始算。
         let loads: Vec<_> = picked
-            .iter()
-            .map(|&index| timeout_at(deadline, self.slots[index].widget.load(viewer)))
+            .into_iter()
+            .map(|index| {
+                let load = self.slots[index].widget.load(viewer);
+                async move {
+                    let loaded = match timeout(limit, load).await {
+                        Ok(result) => Loaded::Done(result),
+                        Err(_) => Loaded::TimedOut,
+                    };
+                    (index, loaded)
+                }
+            })
             .collect();
         let outcomes: Vec<_> = stream::iter(loads)
-            .buffered(WIDGET_LOAD_CONCURRENCY)
+            .buffer_unordered(D::load_concurrency().max(1))
             .collect()
             .await;
-        for (index, outcome) in picked.into_iter().zip(outcomes) {
-            let result = outcome
-                .unwrap_or_else(|_| Err(ResourceError::failed("Dashboard widget load timed out")));
-            self.slots[index].settle(result, &self.language, index);
+        for (index, loaded) in outcomes {
+            self.slots[index].settle(loaded, &self.language, index);
         }
     }
 

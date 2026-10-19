@@ -8,13 +8,13 @@ Fly 是基于 `kxed-livecell-sdui` 的独立应用层 crate，提供 Panel、Res
 
 `Panel::new(id, base, access)` 接收稳定的 Panel ID、路由前缀和显式的 `Arc<impl PanelAccess>`；`PanelAccess` 的 `allows` 与 `allows_paths` 直接写成 `async fn`。`page(path, label, factory)` 注册有导航入口的页面，`hidden_page(path, factory)` 注册不出现在导航中的页面，`resource(factory)` 按 Resource 契约注册列表、新建、详情和编辑页。`register(&runtime)` 完成注册；失败必须中止应用启动。`dashboard(path, factory)` 注册有导航入口的仪表盘页，见[仪表盘](#仪表盘)。
 
-三个有导航入口的注册方式用同一种条目模型 `Label`：名字在每次 mount 时按 page 语言求值，图标可选。`page` 的 `label` 收 `impl IntoLabel`：固定文案 `&str` 或 `String`；按 page 语言取文案的闭包 `|ctx: &MountCtx| MESSAGES.text(ctx, "nav-reports")`；或者带图标的 `Label::new(..).navigation_icon(icon)`。`dashboard` 的条目取 `DashboardContract::label(page)` 与 `DashboardContract::navigation_icon()`，`resource` 的条目取 `ResourceContract::localized_plural_label(page)` 与 `ResourceContract::navigation_icon()`，两个 `navigation_icon` 的缺省都是没有图标。
+三个有导航入口的注册方式用同一种条目模型 `Label`（`kxed::plugins::livecell::fly::Label`）：名字在每次 mount 时按 page 语言求值，图标可选。`page` 的 `label` 收 `impl IntoLabel`：固定文案 `&str`、`String` 或 `&String`；或者 `Label::new(|page| MESSAGES.text(page, "nav-reports"))`，闭包收 `&Language`，与 `DashboardContract::label(page)` 同形，参数不写类型标注，要图标时接 `.icon(icon)`。`dashboard` 的条目取 `DashboardContract::label(page)` 与 `DashboardContract::navigation_icon()`，`resource` 的条目取 `ResourceContract::localized_plural_label(page)` 与 `ResourceContract::navigation_icon()`，两个 `navigation_icon` 的缺省都是没有图标。
 
 Panel 在挂载、事件和只读查询前重新授权。挂载与事件调用一次 `PanelAccess::allows_paths`，第一条路径是当前页，其余是导航条目，结果按路径顺序返回；只读查询调用 `allows`。
 
-`allows_paths` 的默认实现经 `authorize_bounded` 调用各路径的 `allows`，同时在途最多 `AUTHORIZE_CONCURRENCY`（8）个。实现可覆盖它，只校验一次会话再用同一个 helper 逐路径裁决，`FlyAccounts` 就这样避免每个导航条目重复读取同一会话记录。
+`allows_paths` 的默认实现经 `authorize_bounded` 调用各路径的 `allows`，同时在途最多 `AUTHORIZE_CONCURRENCY`（8）个；裁决不保序执行，先完成的立即让出名额，一条慢裁决只占自己那一个，结果仍按输入顺序返回。实现可覆盖它，只校验一次会话再用同一个 helper 逐路径裁决，`FlyAccounts` 就这样避免每个导航条目重复读取同一会话记录。
 
-导航裁剪复用 SDUI 的 `Navigation::resolve`：Panel 把 `allows_paths` 接成 `NavigationAccess::allows_all`，把 Resource 列表可见性挂成条目的 `visible_for`，两者的失败都让 `resolve` 以错误结束。当前页被拒时导航条目一律按拒绝处理，不再求值 Resource 可见性。导航条目的 Resource 列表可见性裁决最多 `NAVIGATION_CONCURRENCY`（8）个在途，字段输入触发的每个事件都不会一次发出与导航条目数相同的查询。
+导航裁剪复用 SDUI 的 `Navigation::resolve`：Panel 把 `allows_paths` 接成 `NavigationAccess::allows_all`，把 Resource 列表可见性挂成条目的 `visible_for`，两者的失败都让 `resolve` 以错误结束。当前页被拒时导航条目一律按拒绝处理，不再求值 Resource 可见性。导航条目的 Resource 列表可见性裁决最多 `NAVIGATION_CONCURRENCY`（8）个在途，同样不保序执行、按条目顺序写回，字段输入触发的每个事件都不会一次发出与导航条目数相同的查询。
 
 | 条件 | 行为 |
 | --- | --- |
@@ -90,21 +90,24 @@ impl DashboardWidget for TenantOrders {
     fn build(&self, summary: Option<&Summary>) -> StatWidget {
         let card = StatWidget::make().heading("Orders in this tenant");
         let Some(summary) = summary else { return card };
-        card.stat(Stat::number("Orders", summary.orders as f64))
+        card.stat(Stat::number("Orders", summary.orders))
     }
 }
 ```
 
+`Stat::number` 的取值收 `impl Into<StatNumber>`，`u64` 计数与 `f64` 金额都直接传。
+
 | `load` 的结果 | 卡片 |
 | --- | --- |
-| `Ok(WidgetData::new(data))` | 就绪，`with_updated_at(time)` 的时间写进页脚「更新于 …」，`with_stale(true)` 表示数据源交回的是上一次的结果，页脚改说数据可能已过期 |
+| `Ok(WidgetData::new(data))` | 就绪。`with_updated_at(SystemTime::now())` 的取数时间按 page 语言写进页脚「更新于 …」，时刻按 UTC 写到分钟（英文是 `2026-10-19 10:42 UTC`）；`with_stale(true)` 表示数据源交回的是上一次的结果，页脚改说数据可能已过期 |
 | `Ok(WidgetData::empty())` | 「暂无数据」，与真实的 0 区分；查询得到的 0 用 `WidgetData::new` 照常显示 |
-| `Err`，kind 为 `Denied` | 无权，读数不渲染，只有这一块卡片受影响 |
-| `Err`，kind 为 `NotFound` | 不存在 |
-| `Err`，kind 为 `Failed` 或 `Unconfirmed`，或取数超时 | 读取失败的通用文案加一个重试按钮，原文只进日志并按时间窗口合并；刷新时这块卡片已有读数则保留读数并标过期。取数只读，`Unconfirmed` 的「写入可能已生效」不成立，SeaORM 查询经 `From<DbErr>` 落到它时同样按读取失败处理 |
-| `Err`，其余 kind | 读取失败，显示 `localized_message`，带重试按钮 |
+| `Err`，kind 为 `Denied` | 无权，读数不渲染，没有重试按钮，只有这一块卡片受影响 |
+| `Err`，kind 为 `NotFound` | 不存在，读数不渲染，没有重试按钮 |
+| `Err`，kind 为 `Failed` 或 `Unconfirmed` | 读取失败的通用文案加一个重试按钮，原文只进日志并按时间窗口合并；刷新时这块卡片已有读数则保留读数并标过期。取数只读，`Unconfirmed` 的「写入可能已生效」不成立，SeaORM 查询经 `From<DbErr>` 落到它时同样按读取失败处理 |
+| 超过 `load_timeout()` 还没返回 | 「加载超时」加一个重试按钮，与读取失败的文案分开；刷新时已有读数同样保留并标过期 |
+| `Err`，kind 为 `Invalid` 或 `Conflict` | 显示 `localized_message`，带重试按钮；读数撤下，不标过期 |
 
-重试按钮发出 `ACTION_RETRY`（`$dashboard.retry`），实参是卡片在清单里的序号，页面只重取这一块，其余卡片的读数与取数次数不变；序号越界时事件以 `Invalid` 结束。页面在 mount、刷新与重试时取数：同时在途的卡片最多 `WIDGET_LOAD_CONCURRENCY`（4）个，卡片再多也不会一次占满连接池；一轮取数共用一个 `WIDGET_LOAD_TIMEOUT`（5 秒）期限，到期还没返回的卡片按读取失败显示并带重试，页面照常出页，慢卡片最多把整页拖到这个期限。
+重试按钮发出 `ACTION_RETRY`（`$dashboard.retry`），实参是卡片在清单里的序号，页面只重取这一块，其余卡片的读数与取数次数不变；序号越界时事件以 `Invalid` 结束。页面在 mount、刷新与重试时取数，卡片之间互不等待：同时在途的取数至多 `load_concurrency()` 个，先取完的卡片立即让出名额，卡住的卡片只占自己那一个；每块卡片从开始取数算起各有 `load_timeout()`，到期还没返回的卡片显示加载超时，页面照常出页。两者是 `DashboardContract` 上带缺省的关联函数，缺省为 `WIDGET_LOAD_CONCURRENCY`（4，0 按 1 计）与 `WIDGET_LOAD_TIMEOUT`（5 秒），按页面覆盖，不设配置键。上限按页面计，不是连接池保护：N 个页面同时进入时在途的取数约为 N × `load_concurrency()`，连接池按这个乘积配置，需要全进程上限时由应用在 `load` 里用自己的 `Semaphore` 限。卡片全部卡住时，一轮取数最久是卡片数除以并发上限（向上取整）乘以期限，这两项也登记在 [LIMITS 的有界资源](LIMITS.md#1-有界资源)。
 
 页面把结论作为 `WidgetStatus` 经 `Widget::status` 交给 SDUI 外壳（见 [SDUI 只读详情与仪表盘](SDUI.md#只读详情与仪表盘)），应用的 widget 不写 `state`、`updated_at` 与 `stale`。mount 在本轮取数结束后才出页，没有先出骨架再逐卡补齐的中间渲染：`DashboardPage` 拿不到 runtime 的发布句柄，首屏 HTML 在 mount 返回时就已定下，逐卡补齐要 runtime 提供 assign 级的异步加载，[SPEC](SPEC.md) 把它列为不做；刷新与重试往返期间由 runtime 给按钮写忙态。`MountReason::Navigate` 与 `Remount` 照常重新取数，读数不是一次性副作用。可运行示例是 [fly-tenant](../examples/fly-tenant/README.md) 的首页 `examples/fly-tenant/src/home.rs`：本租户订单数、金额合计与本人创建的订单数来自一条带租户条件的 `COUNT` 与 `SUM` 聚合查询，金额与列表、详情同为 `currency("¥")`；从零写一个仪表盘首页的步骤见 [Fly 教程的文章、首页与入口](FLY-GUIDE.md#3-文章首页与入口)。
 

@@ -115,8 +115,8 @@ impl Panel {
         self
     }
 
-    /// 注册有导航入口的页面。`label` 收固定文案、按 page 语言取文案的闭包 `|ctx: &MountCtx| ..`，
-    /// 要图标时传 `Label::new(..).navigation_icon(icon)`，与 dashboard、resource 的条目同一种模型。
+    /// 注册有导航入口的页面。`label` 收固定文案，或按 page 语言取名字的 `Label::new(|page| ..)`，
+    /// 要图标时接 `.icon(icon)`，与 dashboard、resource 的条目同一种模型。
     pub fn page<C, F>(mut self, path: impl AsRef<str>, label: impl IntoLabel, factory: F) -> Self
     where
         C: LiveComponent,

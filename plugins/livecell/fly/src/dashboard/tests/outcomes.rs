@@ -1,5 +1,5 @@
-use super::{card, morphed, open, reading, runtime};
-use crate::dashboard::{WidgetData, ACTION_REFRESH};
+use super::{at, card, morphed, open, reading, runtime};
+use crate::dashboard::{WidgetData, ACTION_REFRESH, ACTION_RETRY};
 use crate::resource::tests::{call, message};
 use crate::ResourceError;
 use kxed_livecell_sdui::Viewer;
@@ -9,7 +9,7 @@ async fn each_card_states_its_own_outcome_without_affecting_its_neighbours() {
     let cards = vec![
         reading(
             "Revenue",
-            Ok(WidgetData::new(1234.5).with_updated_at("10:42")),
+            Ok(WidgetData::new(1234.5).with_updated_at(at(10, 42))),
         ),
         reading("Refunds", Ok(WidgetData::empty())),
         reading(
@@ -29,7 +29,7 @@ async fn each_card_states_its_own_outcome_without_affecting_its_neighbours() {
         reading(
             "Forecast",
             Ok(WidgetData::new(7.0)
-                .with_updated_at("09:00")
+                .with_updated_at(at(9, 0))
                 .with_stale(true)),
         ),
     ];
@@ -46,7 +46,7 @@ async fn each_card_states_its_own_outcome_without_affecting_its_neighbours() {
 
     let ready = card(html, "Revenue");
     assert!(ready.contains(">¥1,234.50<"), "{ready}");
-    assert!(ready.contains("Updated 10:42"), "{ready}");
+    assert!(ready.contains("Updated 2026-10-19 10:42 UTC"), "{ready}");
     assert!(!ready.contains("data-state="), "{ready}");
 
     let empty = card(html, "Refunds");
@@ -72,15 +72,18 @@ async fn each_card_states_its_own_outcome_without_affecting_its_neighbours() {
 
     let missing = card(html, "Archive");
     assert!(missing.contains("data-state=\"not-found\""), "{missing}");
+    assert!(!missing.contains(ACTION_RETRY), "{missing}");
+    assert!(!denied.contains(ACTION_RETRY), "{denied}");
 
     let conflict = card(html, "Backlog");
     assert!(conflict.contains("Rebuild the summary first"), "{conflict}");
+    assert!(conflict.contains(ACTION_RETRY), "{conflict}");
 
     let stale = card(html, "Forecast");
     assert!(stale.contains(">¥7.00<"), "{stale}");
     assert!(stale.contains("data-kxed-stale=\"true\""), "{stale}");
     assert!(
-        stale.contains("May be out of date; updated 09:00"),
+        stale.contains("May be out of date; updated 2026-10-19 09:00 UTC"),
         "{stale}"
     );
 }
@@ -89,7 +92,7 @@ async fn each_card_states_its_own_outcome_without_affecting_its_neighbours() {
 async fn refresh_keeps_the_last_reading_on_a_transient_failure_and_drops_it_when_denied() {
     let revenue = reading(
         "Revenue",
-        Ok(WidgetData::new(10.0).with_updated_at("10:00")),
+        Ok(WidgetData::new(10.0).with_updated_at(at(10, 0))),
     );
     let runtime = runtime(vec![revenue.clone()], open());
     let viewer = Viewer::authenticated("alice");
@@ -114,7 +117,10 @@ async fn refresh_keeps_the_last_reading_on_a_transient_failure_and_drops_it_when
     let kept = card(&html, "Revenue");
     assert!(kept.contains(">¥10.00<"), "{kept}");
     assert!(kept.contains("data-kxed-stale=\"true\""), "{kept}");
-    assert!(kept.contains("May be out of date; updated 10:00"), "{kept}");
+    assert!(
+        kept.contains("May be out of date; updated 2026-10-19 10:00 UTC"),
+        "{kept}"
+    );
 
     revenue.answer(Err(ResourceError::unconfirmed("lost reply")));
     let unconfirmed = runtime

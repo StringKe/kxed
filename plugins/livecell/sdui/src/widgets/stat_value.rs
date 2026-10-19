@@ -84,6 +84,28 @@ impl NumberFormat {
     }
 }
 
+/// `Stat::number` 的取值：浮点与各宽度整数都直接传入，统一按 f64 格式化，绝对值超过 2^53 的整数会丢精度。
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct StatNumber(pub(super) f64);
+
+impl From<f64> for StatNumber {
+    fn from(value: f64) -> Self {
+        Self(value)
+    }
+}
+
+macro_rules! stat_number_from {
+    ($($number:ty),*) => {$(
+        impl From<$number> for StatNumber {
+            fn from(value: $number) -> Self {
+                Self(value as f64)
+            }
+        }
+    )*};
+}
+
+stat_number_from!(f32, i8, i16, i32, i64, isize, u8, u16, u32, u64, usize);
+
 /// 统计块的取值来源。倒计时只下发截止时间，剩余时间由浏览器按本机时钟逐秒计算。
 pub(super) enum StatValue {
     Text(Closure<String>),

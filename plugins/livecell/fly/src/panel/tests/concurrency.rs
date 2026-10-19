@@ -1,15 +1,17 @@
 use crate::panel::{Panel, PanelAccess};
 use crate::resource::tests::support::Notes;
 use crate::{
-    ResourceAccess, ResourceContract, ResourceError, ResourceRoutes, AUTHORIZE_CONCURRENCY,
+    authorize_bounded, ResourceAccess, ResourceContract, ResourceError, ResourceRoutes,
+    AUTHORIZE_CONCURRENCY,
 };
 use kxed_livecell_sdui::infolist::Infolist;
 use kxed_livecell_sdui::schema::Schema;
 use kxed_livecell_sdui::table::{Records, Table, TableState};
 use kxed_livecell_sdui::{LivecellRuntime, Viewer};
 use serde_json::Value;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::time::Duration;
 
 /// 只实现单路径 `allows`，页面因此走 `allows_paths` 默认实现；让出一次调度使同批裁决重叠。
 #[derive(Default)]
@@ -127,4 +129,29 @@ async fn panel_navigation_decisions_stay_within_the_authorize_bound() {
         .contains("href=\"/admin/probe-11\""));
     assert_eq!(gate.peak.load(Ordering::SeqCst), AUTHORIZE_CONCURRENCY);
     assert_eq!(notes.access_peak(), AUTHORIZE_CONCURRENCY);
+}
+
+/// 第 1 条裁决要等暂停时钟拨过一次，其余立即返回：排在上限之后的那条在第 1 条完成前就开始，结果仍按输入顺序。
+#[tokio::test(start_paused = true)]
+async fn a_slow_decision_does_not_hold_back_the_decisions_queued_behind_it() {
+    let first_done = Arc::new(AtomicBool::new(false));
+    let late_started_first = Arc::new(AtomicBool::new(false));
+    let last = AUTHORIZE_CONCURRENCY;
+    let checks = (0..=last).map(|index| {
+        let first_done = first_done.clone();
+        let late_started_first = late_started_first.clone();
+        async move {
+            if index == 0 {
+                tokio::time::sleep(Duration::from_millis(1)).await;
+                first_done.store(true, Ordering::SeqCst);
+            } else if index == last {
+                late_started_first.store(!first_done.load(Ordering::SeqCst), Ordering::SeqCst);
+            }
+            tokio::task::yield_now().await;
+            Ok::<usize, ()>(index)
+        }
+    });
+    let decided = authorize_bounded(checks).await.unwrap();
+    assert_eq!(decided, (0..=last).collect::<Vec<_>>());
+    assert!(late_started_first.load(Ordering::SeqCst));
 }

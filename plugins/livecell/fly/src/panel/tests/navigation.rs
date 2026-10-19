@@ -11,8 +11,9 @@ use std::sync::Arc;
 fn workbench_with_notes(notes: &Notes) -> LivecellRuntime {
     let runtime = LivecellRuntime::default();
     let resource = notes.clone();
+    let title = "Workbench".to_string();
     Panel::new("admin", "/admin", Arc::new(Access(AtomicBool::new(true))))
-        .page("work", "Workbench", || Counter {
+        .page("work", &title, || Counter {
             calls: Arc::default(),
             drops: Arc::default(),
         })

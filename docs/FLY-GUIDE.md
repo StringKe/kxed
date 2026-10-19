@@ -429,22 +429,24 @@ impl DashboardWidget for ArticleCounts {
         let Some(counts) = counts else {
             return card;
         };
-        card.stat(Stat::number("All articles", counts.total as f64))
-            .stat(Stat::number("Published", counts.published as f64))
+        card.stat(Stat::number("All articles", counts.total))
+            .stat(Stat::number("Published", counts.published))
     }
 }
 ```
 
-`load` 的结果按卡片落成四种状态，一块卡片出错时其余卡片照常显示：
+`Stat::number` 直接收 `u64` 计数。`load` 的结果按卡片落成下面几种状态，一块卡片出错时其余卡片照常显示：
 
 | `load` 返回 | 卡片 |
 | --- | --- |
 | `Ok(WidgetData::new(data))` | 就绪，`build` 收到 `Some(&data)`；查询得到的 0 照常显示 0 |
 | `Ok(WidgetData::empty())` | 「暂无数据」，`build` 收到 `None`，用于数据源还没有这项统计的情况 |
-| `Err`，kind 为 `Denied` | 无权，读数不渲染 |
-| 其余 `Err`，或超过 `WIDGET_LOAD_TIMEOUT`（5 秒）还没返回 | 读取失败，卡片里有「Retry」按钮，只重取这一块；刷新时已有读数的卡片保留读数并标过期 |
+| `Err`，kind 为 `Denied` 或 `NotFound` | 无权或不存在，读数不渲染，没有重试按钮 |
+| `Err`，kind 为 `Failed` 或 `Unconfirmed` | `Unable to load` 加「Retry」按钮，只重取这一块；刷新时已有读数的卡片保留读数并标过期 |
+| 开始取数后超过 `WIDGET_LOAD_TIMEOUT`（5 秒）还没返回 | `Loading timed out` 加「Retry」按钮；刷新时已有读数同样保留并标过期 |
+| `Err`，kind 为 `Invalid` 或 `Conflict` | 显示错误自己的文案，带「Retry」按钮，读数撤下 |
 
-页面在 mount 与刷新时取数，同时在途的卡片最多 `WIDGET_LOAD_CONCURRENCY`（4）个，render 只读取好的数据。计数交给 `Store::count`，第 7 节换成 SQL 版本后它是一条 `COUNT` 查询，不把文章行读进进程。合同见 [Fly 的仪表盘](FLY.md#仪表盘)，带租户条件与金额汇总的可运行版本见 [fly-tenant 示例](../examples/fly-tenant/README.md)。
+页面在 mount 与刷新时取数，同时在途的卡片最多 `WIDGET_LOAD_CONCURRENCY`（4）个，先取完的卡片立即让出名额，期限按每块卡片各自开始取数的时刻计；两项都可以在 `DashboardContract` 上覆盖 `load_concurrency()` 与 `load_timeout()`。render 只读取好的数据。计数交给 `Store::count`，第 7 节换成 SQL 版本后它是一条 `COUNT` 查询，不把文章行读进进程。合同见 [Fly 的仪表盘](FLY.md#仪表盘)，带租户条件与金额汇总的可运行版本见 [fly-tenant 示例](../examples/fly-tenant/README.md)。
 
 `src/main.rs` 的完整内容是：
 
@@ -593,7 +595,7 @@ Back to Articles
 - `list` 与 `records` 不是由页面直接调用，而是经 `ListPage` 内部的数据源包装，每次都先按当前 viewer 重新检查列表权限：取一页调 `list`（默认转给 `records` 数据源的 `load`），树形子行与展开行的 `detail` 每次用当前 viewer 重新取一次 `records` 数据源。
 - `record_id` 在四个页面骨架里都不被读取，创建后的跳转直接用 `create` 返回的 `Id`。
 
-`Panel::resource` 注册全部四页。需要自定义页面组合时可以使用 `Panel::page` 与 `Panel::hidden_page` 分别注册导航入口和隐藏页面。`page` 的名字可以是固定文案，也可以是按页面语言取文案的闭包，要侧栏图标时包一层 `Label`，与 Resource 的 `navigation_icon` 同一种写法：`.page("reports", Label::new(|ctx: &MountCtx| MESSAGES.text(ctx, "nav-reports")).navigation_icon(icon), || Reports)`。独立使用 `ListPage` 时，`record_target` 控制整行链接：`RecordTarget::View` 去详情页，`RecordTarget::Edit`（默认值）去编辑页，`RecordTarget::None` 不添加链接。链接所指向的页面必须同时注册。
+`Panel::resource` 注册全部四页。需要自定义页面组合时可以使用 `Panel::page` 与 `Panel::hidden_page` 分别注册导航入口和隐藏页面。`page` 的名字可以是固定文案，也可以是 `Label::new(|page| ..)`：闭包收页面语言，与本节 `Home` 的 `label(page)` 同形，每次进入页面时求值。侧栏图标与 Resource 的 `navigation_icon` 是同一个槽位，在 `Label` 上接 `.icon(html)` 设置，例如 `Label::new(|_page| "Dashboard").icon(Html::text("D"))`，`Label` 与 `Html` 分别从 `kxed::plugins::livecell::fly` 与 `kxed::plugins::livecell::sdui` 引入。独立使用 `ListPage` 时，`record_target` 控制整行链接：`RecordTarget::View` 去详情页，`RecordTarget::Edit`（默认值）去编辑页，`RecordTarget::None` 不添加链接。链接所指向的页面必须同时注册。
 
 页头上的动作同样可以摘掉：`ListPage::without_row_delete()` 去掉行内删除，`ViewPage::without_edit()` 去掉详情页的编辑入口，`EditPage::without_delete()` 去掉编辑页的删除动作。`ViewPage` 默认只读，要在详情页删除得显式调用 `ViewPage::deletable()`。
 

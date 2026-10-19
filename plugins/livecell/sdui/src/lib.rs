@@ -155,7 +155,7 @@ pub use widgets::{
     GaugeIndicator, GaugeSweep, Plot, SliceLabels, Stat, StatWidget, Widget, WidgetChrome,
     WidgetStatus, Widgets,
 };
-pub use widgets::{Highlight, Kbd, Spoiler, StatTrend};
+pub use widgets::{Highlight, Kbd, Spoiler, StatNumber, StatTrend};
 
 use kxed_livecell::elements::*;
 

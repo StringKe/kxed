@@ -39,6 +39,8 @@ fly-record-id-missing = 链接里没有指明要打开的记录，请回到列�
 fly-access-denied = 无访问权限
 fly-invalid-request = 这个链接或提交的内容无法处理，请返回上一页重试
 fly-load-failed = 加载失败
+fly-dashboard-timeout = 加载超时
+fly-dashboard-time = { $date } { $time }（UTC）
 fly-panel-denied = 无权访问此后台
 
 ## 内置数据失败：Resource 权限检查与 SeaORM service

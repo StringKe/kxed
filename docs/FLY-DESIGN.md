@@ -54,7 +54,7 @@ Fly 采用 Ant Design 的四条设计价值观，用它们判断页面取舍。
 | 字重 | 正文 400，强调 500，标题 600；不用大面积粗体代替信息分组 |
 | 间距 | 8px 网格：紧密关联 4px，控件间 8px，同组区块 16px，区块之间与页面区域之间 24px |
 | 对比 | 正文与背景按 WCAG 2.x 检查对比度；状态不只靠颜色表达，还要有文字或图标 |
-| 图标 | 同一图标家族与视觉尺寸；纯图标按钮必须有可访问名称与 tooltip；侧栏折叠后每个条目显示导航条目的图标（`ResourceContract::navigation_icon`、`DashboardContract::navigation_icon` 或 `Label::navigation_icon`）或标题首字，悬停与聚焦时由 SDUI Tooltip 给出名称 |
+| 图标 | 同一图标家族与视觉尺寸；纯图标按钮必须有可访问名称与 tooltip；侧栏折叠后每个条目显示导航条目的图标（`ResourceContract::navigation_icon`、`DashboardContract::navigation_icon` 或 `Panel::page` 的 `Label::icon`）或标题首字，悬停与聚焦时由 SDUI Tooltip 给出名称 |
 | 图形资产 | 只在帮助理解状态或业务时使用，风格一致、授权清晰，不生成填充版面的插图 |
 
 数字使用等宽数字字形。金额、百分比和同类数值按小数位与单位统一展示，数值列右对齐；列表的 `NumberColumn` 与详情的 `NumberEntry` 用同一个 `currency`，同一笔金额在两处是同一个字符串。缺失数据使用一致的占位文本或明确原因，不显示为 0。日期、时间和金额的时区、精度与单位由应用明确，不能由浏览器猜测业务含义。

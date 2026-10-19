@@ -24,14 +24,28 @@ pub trait NavigationAccess: Send + Sync + 'static {
 
     /// 一次 `resolve` 恰好调用一次，拿到整棵树里全部需要裁决的目标；宿主可以在这里
     /// 只校验一次会话。结果条数必须等于 `urls` 条数，否则 `resolve` 以错误结束。
+    /// 缺省实现不保序地逐条裁决，一条慢裁决只占自己的名额，结果按 `urls` 的顺序返回。
     fn allows_all(
         &self,
         urls: &[String],
         viewer: &Viewer,
     ) -> impl Future<Output = Result<Vec<bool>, String>> + Send {
-        stream::iter(urls.iter().map(move |url| self.allows(url, viewer)))
-            .buffered(NAVIGATION_CONCURRENCY)
-            .try_collect::<Vec<bool>>()
+        async move {
+            let checks: Vec<_> = urls
+                .iter()
+                .enumerate()
+                .map(|(index, url)| {
+                    let check = self.allows(url, viewer);
+                    async move { check.await.map(|allowed| (index, allowed)) }
+                })
+                .collect();
+            let mut decided: Vec<(usize, bool)> = stream::iter(checks)
+                .buffer_unordered(NAVIGATION_CONCURRENCY)
+                .try_collect()
+                .await?;
+            decided.sort_unstable_by_key(|(index, _)| *index);
+            Ok(decided.into_iter().map(|(_, allowed)| allowed).collect())
+        }
     }
 }
 

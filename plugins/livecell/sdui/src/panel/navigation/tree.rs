@@ -185,25 +185,25 @@ fn reach(
 }
 
 /// 只对可达条目求值 `visible_for`，被拒子树里的可见性回调不会被调用。
+/// 回调不保序执行，一条慢回调只占自己的名额，结果按条目序号写回。
 async fn visibility(
     flat: &[&NavigationItem],
     reachable: Vec<bool>,
     viewer: &Viewer,
 ) -> Result<Vec<bool>, String> {
-    let mut indices = Vec::new();
     let mut checks = Vec::new();
     for (index, (item, reachable)) in flat.iter().zip(&reachable).enumerate() {
         if let Some(visible) = item.visible_for.as_ref().filter(|_| *reachable) {
-            indices.push(index);
-            checks.push(visible(viewer.clone()));
+            let check = visible(viewer.clone());
+            checks.push(async move { check.await.map(|shown| (index, shown)) });
         }
     }
-    let decided: Vec<bool> = stream::iter(checks)
-        .buffered(NAVIGATION_CONCURRENCY)
+    let decided: Vec<(usize, bool)> = stream::iter(checks)
+        .buffer_unordered(NAVIGATION_CONCURRENCY)
         .try_collect()
         .await?;
     let mut shown = reachable;
-    for (index, visible) in indices.into_iter().zip(decided) {
+    for (index, visible) in decided {
         shown[index] = visible;
     }
     Ok(shown)

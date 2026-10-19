@@ -1,6 +1,6 @@
 use super::{routes, Entry, Label, Panel};
 use crate::dashboard::{DashboardContract, DashboardPage};
-use kxed_livecell_sdui::{ComponentBox, MountCtx};
+use kxed_livecell_sdui::ComponentBox;
 use std::sync::Arc;
 
 impl Panel {
@@ -11,10 +11,11 @@ impl Panel {
         D: DashboardContract,
         F: Fn() -> D + Send + Sync + 'static,
     {
-        let label = Label::localized(|ctx: &MountCtx<'_>| D::label(ctx));
+        let mut label = Label::new(|page| D::label(page));
+        label.icon = D::navigation_icon();
         self.shared.entries.push(Entry {
             path: routes::join(&self.base, path.as_ref()),
-            label: Some(label.with_icon(D::navigation_icon())),
+            label: Some(label),
             factory: Arc::new(move |_| Ok(ComponentBox::new(DashboardPage::make(factory())))),
             visible: None,
             crumb: None,

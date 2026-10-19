@@ -50,16 +50,23 @@ impl ResourceAccess {
 pub const AUTHORIZE_CONCURRENCY: usize = 8;
 
 /// 按输入顺序返回结果，任一失败即整体失败；`PanelAccess::allows_paths` 的实现也应经它裁决。
+/// 裁决不保序执行，先完成的立即让出名额，一条慢裁决只占自己那一个；结果按序号写回。
 pub async fn authorize_bounded<T, E, F>(checks: impl IntoIterator<Item = F>) -> Result<Vec<T>, E>
 where
     F: Future<Output = Result<T, E>>,
 {
     // 先落成 Vec：直接把闭包 Map 交给 stream 会让外层 future 的 Send 推导卡在高阶生命周期上。
-    let checks: Vec<F> = checks.into_iter().collect();
-    stream::iter(checks)
-        .buffered(AUTHORIZE_CONCURRENCY)
+    let checks: Vec<_> = checks
+        .into_iter()
+        .enumerate()
+        .map(|(index, check)| async move { check.await.map(|decision| (index, decision)) })
+        .collect();
+    let mut decided: Vec<(usize, T)> = stream::iter(checks)
+        .buffer_unordered(AUTHORIZE_CONCURRENCY)
         .try_collect()
-        .await
+        .await?;
+    decided.sort_unstable_by_key(|(index, _)| *index);
+    Ok(decided.into_iter().map(|(_, decision)| decision).collect())
 }
 
 /// 列表单行的终局裁决只收回这一行，旧快照里刚被删掉或转走的行不能拖垮整页；`Failed` 仍让本次检查失败。

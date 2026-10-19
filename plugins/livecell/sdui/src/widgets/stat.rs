@@ -4,7 +4,7 @@
 use super::countdown::Countdown;
 use super::display_style;
 use super::sparkline::sparkline;
-use super::stat_value::{NumberFormat, StatTrend, StatValue};
+use super::stat_value::{NumberFormat, StatNumber, StatTrend, StatValue};
 use crate::display::CURRENCY_PRECISION;
 use crate::schema::{Closure, ClosureCtx, Color, ElementKind, IntoClosure};
 use crate::{Html, HtmlA, HtmlDiv, HtmlSpan, ToHtml};
@@ -33,9 +33,9 @@ impl Stat {
         Self::with_value(label, StatValue::text(value))
     }
 
-    /// 数字取值，按 `precision` 与千分位规则在服务端写成文本。
-    pub fn number(label: impl IntoClosure<String>, value: f64) -> Self {
-        Self::with_value(label, StatValue::Number(value))
+    /// 数字取值，浮点与整数计数都直接传，按 `precision` 与千分位规则在服务端写成文本。
+    pub fn number(label: impl IntoClosure<String>, value: impl Into<StatNumber>) -> Self {
+        Self::with_value(label, StatValue::Number(value.into().0))
     }
 
     /// 倒计时。服务端只给截止时刻（Unix 毫秒），剩余时间由浏览器逐秒计算，格式见 `countdown_format`。

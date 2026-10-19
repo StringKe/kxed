@@ -6,18 +6,19 @@ use kxed_livecell_sdui::{
 use std::sync::{Arc, OnceLock};
 
 pub(super) fn bind(shared: &Shared, ctx: &MountCtx<'_>) -> Navigation {
+    let language = ctx.language();
     shared
         .entries
         .iter()
         .filter_map(|entry| {
             let label = entry.label.as_ref()?;
             let path = ResourceRoutes::new(&entry.path).bind(ctx)?.index();
-            let mut item = NavigationItem::make(label.text(ctx), path);
+            let mut item = NavigationItem::make(label.text(&language), path);
             // Panel 首页这类挂在别的导航条目上一级的页面只在自己的地址上激活，否则子页面会同时点亮两条菜单。
             if parents_another(shared, &entry.path) {
                 item = item.active_exact();
             }
-            if let Some(icon) = label.icon() {
+            if let Some(icon) = &label.icon {
                 item = item.icon(icon.clone());
             }
             Some(match &entry.visible {
