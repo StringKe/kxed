@@ -1,5 +1,8 @@
 use crate::support::context::{context_mistake, rendered, ContextMistake};
 use crate::support::is_app_ctx;
+use proc_macro2::TokenStream;
+use quote::quote_spanned;
+use syn::spanned::Spanned;
 use syn::{FnArg, GenericArgument, Ident, Pat, PathArguments, ReturnType, Signature, Type};
 
 const MISSING_CONTEXT: &str =
@@ -94,6 +97,35 @@ pub(super) fn classify(sig: &Signature) -> syn::Result<DispatchSignature<'_>> {
         wire: arguments.collect(),
         ok: ok_type(&sig.output),
     })
+}
+
+/// 守卫是结构体字段类型的泛型约束，在 wfcheck 阶段失败，排在 `DispatchReply` 的 serde 约束报错之前，
+/// 返回 `kxed::Result` 时首行就给出改法，与 Task 的同类守卫一致。
+pub(super) fn reply_guard(private: &TokenStream, output: &ReturnType) -> TokenStream {
+    let ReturnType::Type(_, ty) = output else {
+        return TokenStream::new();
+    };
+    quote_spanned! {ty.span()=>
+        const _: () = {
+            #[diagnostic::on_unimplemented(
+                message = "`{Self}` cannot be a #[dispatch] return type: the reply crosses processes, so the value and the error must be Serialize + Deserialize",
+                label = "write `Result<T, AppErr>` here, or derive Serialize and Deserialize on the error type",
+                note = "`kxed::Result` boxes `dyn Error` and is only for `main`; a #[dispatch] function returns `Result<T, AppErr>` or its own error type with `#[derive(Serialize, Deserialize)]`; the E0277 errors about `Deserialize<'de>` and `Serialize` that follow have the same cause"
+            )]
+            trait DispatchReplyCrossesProcesses {}
+            #[diagnostic::do_not_recommend]
+            impl<T, E> DispatchReplyCrossesProcesses for ::core::result::Result<T, E>
+            where
+                T: #private::__serde::Serialize + #private::__serde::de::DeserializeOwned,
+                E: #private::__serde::Serialize + #private::__serde::de::DeserializeOwned,
+            {
+            }
+            #[allow(dead_code)]
+            struct DispatchReplyMustCrossProcesses<R: DispatchReplyCrossesProcesses>(R);
+            #[allow(dead_code)]
+            struct __KxedDispatchReplyGuard(DispatchReplyMustCrossProcesses<#ty>);
+        };
+    }
 }
 
 fn wrong_context(ty: &Type) -> String {

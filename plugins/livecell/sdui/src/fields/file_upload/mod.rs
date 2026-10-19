@@ -27,7 +27,7 @@ use crate::{Html, HtmlDiv, HtmlInput, ToHtml};
 /// 准入规则的 key，`validation_messages` 可按它覆盖被拒文案。
 const RULE_KEY: &str = "file_upload";
 
-/// 描述符的准入条件。`verify` 是应用自己的 token 签名校验，只能收紧判定。
+/// 描述符的准入条件。`verify` 是应用自己的 token 签名校验；没有它且没有声明 `unverified` 时一律拒绝。
 #[derive(Clone, Default)]
 struct Limits {
     token_prefix: Option<Closure<String>>,
@@ -35,6 +35,7 @@ struct Limits {
     max_size: Option<Closure<u64>>,
     images_only: Option<Closure<bool>>,
     verify: Option<TokenCheck>,
+    unverified: bool,
 }
 
 impl Limits {
@@ -52,6 +53,7 @@ impl Limits {
                 .as_ref()
                 .is_some_and(|images| images.get(ctx)),
             verify: self.verify.clone(),
+            unverified: self.unverified,
             viewer: self.verify.as_ref().and(ctx.viewer()).cloned(),
         }
     }

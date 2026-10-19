@@ -5,13 +5,15 @@ mod stop;
 
 use crate::channel::{self, Outcome};
 use crate::log_gate::LogGate;
-use crate::store::outbox;
+use crate::store::outbox::{self, Delivery};
 use crate::store::sql::{millis, now_ms};
 use crate::store::{NotifyStore, MAX_PURGE_IDS};
-use crate::{NotifyConfig, NotifyError};
+use crate::{NotifyConfig, NotifyError, Recipient};
+use futures_util::stream::{self, StreamExt};
 use kxed_core::plugin::AppState;
 use kxed_core::push_spi::InstalledUserPush;
 use settle::Settle;
+use std::collections::HashMap;
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -152,18 +154,17 @@ impl NotifyRelay {
         };
         let deadline = self.round_deadline(started);
         let mut settle = Settle::default();
-        // 逐条投递保持同一收件人的先后；收敛期每条最多等一秒，没轮到的行在截止时交还。
-        for row in rows {
-            if Instant::now() >= deadline {
-                report.released += 1;
-                continue;
+        let concurrency = settings.delivery_concurrency as usize;
+        let outcomes: Vec<_> = stream::iter(by_recipient(rows))
+            .map(|rows| self.deliver_in_order(state, rows, deadline))
+            .buffer_unordered(concurrency)
+            .collect()
+            .await;
+        for (row, outcome) in outcomes.into_iter().flatten() {
+            match outcome {
+                Some(outcome) => settle.record(row, outcome, settings.max_attempts, &mut report),
+                None => report.released += 1,
             }
-            let delivering = channel::deliver(&self.push, state, &row);
-            // 通道在截止前没有回话时帧可能已经发出，与 `Unconfirmed` 同样处理。
-            let outcome = tokio::time::timeout_at(deadline.into(), delivering)
-                .await
-                .unwrap_or(Outcome::Done("unconfirmed"));
-            settle.record(row, outcome, settings.max_attempts, &mut report);
         }
         let backoff = self.unavailable_backoff(settle.has_unavailable());
         settle
@@ -173,6 +174,29 @@ impl NotifyRelay {
             outbox::surrender(&**db, &[token.to_owned()], now_ms()).await?;
         }
         Ok(report)
+    }
+
+    /// 一个收件人的行逐条投递，保持发送顺序；截止时还没轮到的行结局为 `None`，由本轮交还。
+    async fn deliver_in_order(
+        &self,
+        state: &AppState,
+        rows: Vec<Delivery>,
+        deadline: Instant,
+    ) -> Vec<(Delivery, Option<Outcome>)> {
+        let mut outcomes = Vec::with_capacity(rows.len());
+        for row in rows {
+            if Instant::now() >= deadline {
+                outcomes.push((row, None));
+                continue;
+            }
+            let delivering = channel::deliver(&self.push, state, &row);
+            // 通道在截止前没有回话时帧可能已经发出，与 `Unconfirmed` 同样处理。
+            let outcome = tokio::time::timeout_at(deadline.into(), delivering)
+                .await
+                .unwrap_or(Outcome::Done("unconfirmed"));
+            outcomes.push((row, Some(outcome)));
+        }
+        outcomes
     }
 
     /// 投递面连续不可用的轮数决定退避，有一轮恢复就清零。
@@ -219,6 +243,20 @@ impl NotifyRelay {
                 .set(oldest);
         }
     }
+}
+
+/// 按收件人分组，组内保持领取顺序；不同收件人之间没有顺序要求，可以并发投递。
+fn by_recipient(rows: Vec<Delivery>) -> Vec<Vec<Delivery>> {
+    let mut slots: HashMap<Recipient, usize> = HashMap::new();
+    let mut groups: Vec<Vec<Delivery>> = Vec::new();
+    for row in rows {
+        let slot = *slots.entry(row.recipient.clone()).or_insert_with(|| {
+            groups.push(Vec::new());
+            groups.len() - 1
+        });
+        groups[slot].push(row);
+    }
+    groups
 }
 
 /// 距上次超过 `interval` 时记下此刻并返回 true。

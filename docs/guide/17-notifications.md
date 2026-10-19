@@ -26,20 +26,14 @@ url = "sqlite://billing.sqlite?mode=rwc"
 新建 `src/inbox.rs`，写通知类型、付款、站内信与 WebSocket 四部分：
 
 ```rust
-use kxed::identity::GuardName;
 use kxed::net::Uid;
 use kxed::plugins::notify::{Channels, DatabaseNotification, Notification, Recipient};
 use kxed::prelude::*;
 use kxed::serde_json::{json, Value};
 
-/// 本篇不接认证，账户都归在应用自己起名的 guard `user` 下；接入认证后改用 `ctx.default_guard()?`，见下文。
-pub(crate) fn guard() -> GuardName {
-    GuardName::new("user").expect("user is a valid guard name")
-}
-
-/// 演示把用户 id 写在路径里，按 `guard()` 的账户处理；同一个 uid 既是站内信的收件人，也是连接绑定的 uid。
+/// 本篇不接认证，用户 id 写在路径里，账户都归在应用自己起名的 guard `user` 下；同一个 uid 既是站内信的收件人，也是连接绑定的 uid。
 fn account(user: &str) -> Uid {
-    Uid::of(&guard(), user)
+    Uid::of("user", user)
 }
 
 pub(crate) struct InvoicePaid {
@@ -152,7 +146,7 @@ async fn main() -> kxed::Result<()> {
 
 `NotifyStore::migrations()` 排在 `Migrator` 最前面，业务表的迁移接在它后面。工作目录里的 `billing.sqlite` 及其 `-wal`、`-shm` 文件加进 `.gitignore`。
 
-本篇不接认证，所以收件人与连接的 guard 是应用自己起的名字 `user`，由 `guard()` 一处给出。接入[认证](13-auth.md)的应用不写这个函数：handler 里收件人是登录身份的 uid（`identity.uid()`），Task、Cron 与命令里只有账户 id 时写 `Uid::of(&ctx.default_guard()?, id)`，它读 `auth.default_guard`（缺省 `user`），应用改了缺省 guard 时站内信与连接的 uid 一起跟着变。
+本篇不接认证，所以收件人与连接的 guard 是应用自己起的名字 `user`，`Uid::of` 直接收这个字符串；名字不合 guard 规则（如写成 `"User"`）时 `ctx.push` 返回 500 `push_invalid_guard`，notify 返回 400，不会当成用户离线。接入[认证](13-auth.md)的应用不写 `account`：handler 里收件人是登录身份的 uid（`identity.uid()`），Task、Cron 与命令里只有账户 id 时写 `Uid::of(&ctx.default_guard()?, id)`，它读 `auth.default_guard`（缺省 `user`），应用改了缺省 guard 时站内信与连接的 uid 一起跟着变。
 
 同一个 uid 值直接交给 `ctx.notify`、`ctx.push` 与 Livecell 页面的 `ctx.livecell()?.notify`；`Recipient::user_of(&guard, id)` 与 `Uid::of` 参数顺序相同，得到同一个收件人。用户之外的收件人（团队、门店）不需要 guard，写 `Recipient::entity(kind, id)`，见下文的[通道与事务](#通道与事务)。
 
@@ -209,7 +203,7 @@ async fn paying_an_invoice_leaves_one_unread_notification() {
     let app = TestApp::start(crate::app().config(config)).await.unwrap();
     app.post("/users/carol/invoices/7/pay").await.assert_status(201);
     app.get("/users/carol/notifications/unread").await.assert_status(200).assert_json_path("/unread", 1);
-    let carol = Uid::of(&crate::inbox::guard(), "carol");
+    let carol = Uid::of("user", "carol");
     assert_eq!(app.notifications(&carol).unread_count().await.unwrap(), 1);
     app.shutdown().await.unwrap();
 }

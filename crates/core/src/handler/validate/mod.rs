@@ -6,10 +6,11 @@ mod rules;
 mod tests;
 
 use crate::handler::violation::{validation_failed, Localizer};
-use crate::handler::{AppErr, FieldViolation, Form, Json, Query};
+use crate::handler::{AppErr, FieldViolation, Form, Json, Query, ValidationMessages};
+use crate::AppCtx;
 use axum::extract::{FromRequest, FromRequestParts, Request};
 use axum::http::request::Parts;
-use axum::http::StatusCode;
+use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use serde::de::DeserializeOwned;
 
@@ -53,6 +54,19 @@ impl ValidationRejection {
         Self {
             error: Box::new(validation_failed(violations)),
         }
+    }
+
+    /// handler 自己判定的字段错误（如邮箱已被占用）按本次请求的语言改写文案，Fluent key 与 `Valid` 相同（`validation-<rule>`）；
+    /// 没装 `I18nPlugin` 时保留传入的文案。
+    pub fn localized(
+        ctx: &AppCtx,
+        headers: &HeaderMap,
+        mut violations: Vec<FieldViolation>,
+    ) -> Self {
+        if let Some(messages) = ctx.state::<ValidationMessages>() {
+            Localizer::new(messages, headers).rewrite(&mut violations);
+        }
+        Self::new(violations)
     }
 
     pub fn status(&self) -> StatusCode {

@@ -327,7 +327,7 @@ QUERY、POST 和 WebSocket 共享同一个 versioned message、response decoder 
 
 `FileUpload` 的描述符结构检查与 `image()`、`max_size`、`min_size`、`token_prefix`、`verify_token` 同时登记为字段规则（key `file_upload`），被拒描述符除了渲染成被拒说明，也让 `Validator` 报带 `:attribute` 的字段错误（例如 `The :attribute file is larger than allowed`），handler 据此阻止它进入提交面；`size` 与 `content_type` 是客户端写回的值，真实类型与体积边界必须由 `UploadHandler` 或 `verify_token` 按实际字节判定。
 
-`token` 同样由客户端写回：用户可以把任意形状合法的字符串（例如从别处看到的对象 key）写进字段值，`token_prefix` 只是形状检查。多用户或多租户应用必须让 handler 签发可验证的 token，并在字段上挂 `verify_token`：回调收到 token 与本次渲染或校验的可信 viewer，拿不到 viewer 时条目一律被拒；官方 `ObjectStoreUploads` 签发绑定租户的 MAC token，`ObjectStoreUploads::verifier()` 可直接交给 `verify_token`，见第 8 节「共享存储」。
+`token` 同样由客户端写回：用户可以把任意形状合法的字符串（例如从别处看到的对象 key）写进字段值，`token_prefix` 只是形状检查。字段因此缺省 fail-closed：没有挂 `verify_token` 的字段拒绝每个条目，渲染成被拒说明，校验报 `file_upload` 规则错误。应用让 handler 签发可验证的 token，并在字段上挂 `verify_token`：回调收到 token 与本次渲染或校验的可信 viewer，拿不到 viewer 时条目一律被拒；官方 `ObjectStoreUploads` 签发绑定租户的 MAC token，`ObjectStoreUploads::verifier()` 可直接交给 `verify_token`，见第 8 节「共享存储」。token 本身不授予任何访问的单用户演示写 `unverified_tokens()`，显式接受只过结构检查的 token；两者都写时按 `verify_token` 判定。
 
 `UploadHandler` 是应用注入的异步存储边界，`UploadHandler::new` 的 future 输出 `LiveResult<UploadedFile>`，`on_discard` 输出 `LiveResult`。底座不读取任意磁盘路径，也不决定本地磁盘、对象存储或临时文件策略。handler 本身作为 `livecell-upload-handler` managed task 执行到结束，不随连接取消。浏览器只从上传的 200 响应得到文件描述符，所以 handler 写完字节后任何没有返回 200 的结局都要回收文件；请求结束与 handler 写完之间只有一方负责删除，同一文件不会被删两次，也不会无人删除：
 
@@ -1056,7 +1056,7 @@ N>1 时 `notify` 先写本机持有的会话，再经 relay tell 把收件人与
 
 ### 运行期错误转成 AppErr 与 LiveError
 
-`runtime_error_of`（facade 路径 `kxed::plugins::livecell::runtime_error_of`）把 `RuntimeError` 映射成 `AppErr`，状态码与浏览器拿到的 Livecell 响应相同，文案按同一规则脱敏。`OutcomeUnknown`、`Interrupted`、`UploadRaced` 与组件的 `Unconfirmed` 是 409、分类 `Indeterminate`；`Busy`、`Addressing` 这类暂时状态是 503、分类 `NotExecuted`，并带 `Retry-After`；`PageNotFound`、`SessionNotFound` 与 `NotificationNotFound` 是 404、分类 `Settled`，确知没有执行；没装上传 handler 的 `UploadUnavailable` 是部署缺陷，500、分类 `Settled`，不带 `Retry-After`；组件错误带它的 `component_*` code。
+`runtime_error_of`（facade 路径 `kxed::plugins::livecell::runtime_error_of`）把 `RuntimeError` 映射成 `AppErr`，状态码与浏览器拿到的 Livecell 响应相同，文案按同一规则脱敏。`OutcomeUnknown`、`Interrupted`、`UploadRaced` 与组件的 `Unconfirmed` 是 409、分类 `Indeterminate`；`Busy`、`Addressing` 这类暂时状态是 503、分类 `NotExecuted`，并带 `Retry-After`；`PageNotFound`、`SessionNotFound` 与 `NotificationNotFound` 是 404、分类 `Settled`，确知没有执行；没装上传 handler 的 `UploadUnavailable` 是部署缺陷，500、分类 `Settled`，不带 `Retry-After`；组件错误带它的 `component_*` code。跨进程转交的四种结局另带 code：`OutcomeUnknown` 是 `livecell_outcome_unknown`，`Interrupted` 是 `livecell_interrupted`，`Addressing` 是 `livecell_unavailable`，`SessionNotFound` 是 `livecell_session_not_found`，JSON 客户端按 code 区分结果未知、可重试与会话失效。
 
 `ctx.livecell()?` 句柄的方法已经用它；直接调 `LivecellRuntime` 的 `publish`、`broadcast`、`broadcast_all`、`realtime` 与 `notification_action` 返回 `RuntimeError`，在返回 `AppErr` 的上下文里写 `.map_err(runtime_error_of)?`。`RuntimeError` 是 `#[non_exhaustive]`，按变体 `match` 时要带通配臂。组件里 `RuntimeError` 直接 `?` 成 `LiveError`：组件错误原样返回，结局未知是 `Unconfirmed`，暂时状态是 `Unavailable`，其余是内部错误。
 

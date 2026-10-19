@@ -9,9 +9,19 @@ pub struct Uid(pub Bytes);
 impl Uid {
     /// 认证用户的 uid `<guard>:<subject>`：框架自动登记、撤销断连与 notify 推送都用它，
     /// 不同 guard 的同名 subject 因此是两个 uid。`guard` 与 `ctx.auth_sessions_of` 一样收 `"admin"` 或 `&GuardName`；
-    /// 不合 guard 规则的名字得到裸 uid（[`Uid::guard_and_subject`] 为 `None`），notify 与 Livecell 会话通知在使用处返回 400。
+    /// 不合 guard 规则的名字（如 `"Admin"`）得到 [`Uid::has_invalid_guard`] 的 uid：`push` 返回 `PushError::InvalidGuard`，notify 与 Livecell 会话通知返回 400。
     pub fn of(guard: impl AsRef<str>, subject: &str) -> Self {
         Self::from(format!("{}:{subject}", guard.as_ref()))
+    }
+
+    /// 带 `:` 而 `:` 之前不合 guard 规则：只会来自写错 guard 名的 [`Uid::of`]，所以 `push` 报错而不是按离线返回。
+    /// 应用 `bind` 的裸 uid 不带 `:`，或 `:` 之前是合规则的小写名（如 `tcp:alice`）。
+    pub fn has_invalid_guard(&self) -> bool {
+        let Ok(text) = std::str::from_utf8(&self.0) else {
+            return false;
+        };
+        text.split_once(':')
+            .is_some_and(|(guard, _)| crate::request::validate_guard_name(guard).is_err())
     }
 
     /// [`Uid::of`] 写出的 guard 与 subject；裸连接 uid（没有 `:`、guard 不是合法 guard 名或 subject 为空）返回 `None`。
@@ -125,6 +135,12 @@ mod tests {
         }
         for bare in ["7", ":7", "user:", "User:7", "user"] {
             assert_eq!(Uid::from(bare).guard_and_subject(), None, "{bare}");
+        }
+        for invalid in ["Admin", "system", ""] {
+            assert!(Uid::of(invalid, "7").has_invalid_guard(), "{invalid}");
+        }
+        for pushable in ["7", "user:7", "tcp:alice", "user:"] {
+            assert!(!Uid::from(pushable).has_invalid_guard(), "{pushable}");
         }
     }
 }

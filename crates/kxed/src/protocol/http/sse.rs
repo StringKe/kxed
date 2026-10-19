@@ -212,9 +212,9 @@ fn revalidated(
     events: impl Stream<Item = Sent> + Send + 'static,
 ) -> impl Stream<Item = Sent> + Send {
     let state = Revalidating {
+        idle: idle_ticks(Some(&credential)),
         credential,
         events: Box::pin(events),
-        idle: idle_ticks(),
         ended: false,
     };
     futures_util::stream::unfold(state, |mut state| async move {

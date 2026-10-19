@@ -581,7 +581,7 @@ PostgreSQL、MySQL 与 TiDB 的 `attach` 和 `create` 对父记录使用写锁�
 
 数据条件由 service 表达。`list(viewer, query)` 与 `records(viewer)` 的查询和总数必须使用可信 viewer 的租户条件，不能从 `TableQuery`、表单或 action metadata 推断身份。`find`、`update`、`delete` 需要同时约束主键和租户；`create` 从可信上下文写入租户列。权限检查完成后，写入语句仍须保留这些条件，防止记录归属发生并发变化。
 
-表单里的 `FileUpload` 字段值由浏览器写回，其中的 token 可以被替换成任何形状合法的字符串。用 `ObjectStoreUploads` 存附件的 Resource 要在字段上挂 `verify_token(uploads.verifier())`，字段在渲染与提交校验时把 page 的可信 viewer 交给它；service 读文件或签下载 URL 时把同一个可信 viewer 传给 `get` 与 `signed_url`；token 的 MAC 绑定上传者的租户，别的租户的 token 在两处都验不过，合同见 [Livecell 多进程与部署](LIVECELL.md#8-多进程与部署)。
+表单里的 `FileUpload` 字段值由浏览器写回，其中的 token 可以被替换成任何形状合法的字符串。没有挂 `verify_token` 的 `FileUpload` 拒绝每个条目；用 `ObjectStoreUploads` 存附件的 Resource 在字段上挂 `verify_token(uploads.verifier())`，字段在渲染与提交校验时把 page 的可信 viewer 交给它；service 读文件或签下载 URL 时把同一个可信 viewer 传给 `get` 与 `signed_url`；token 的 MAC 绑定上传者的租户，别的租户的 token 在两处都验不过，合同见 [Livecell 多进程与部署](LIVECELL.md#8-多进程与部署)。
 
 租户路由使用路径段，例如 `.page("/t/{tenant}/orders", ..)` 加 `MountCtx::param("tenant")`。路径里的租户标识与 viewer 的租户必须比对后才能使用。只改地址不会变更可信租户：Panel 缺省菜单里的 `TenantSwitcher` 条目链到账户页的切换确认页，由确认表单的 POST 变更身份；SDUI 的导航式条目（`path_template`、`url_using`）只适用于不经 Fly 身份绑定、路径段即租户的页面，在 Fly Panel 里照样会落到 403 结果页。Fly 不向 Livecell 页面提供账户 session 的 CSRF 令牌，Panel 里切换租户统一走确认页；提交式条目（`TenantSwitcher::submit_to`）留给在渲染页面的同一个请求里用 `kxed_plugin_session::csrf_token(&session)` 取得令牌的普通 HTTP 页面，令牌随 session 轮换失效，过期的表单提交得到 403。`TenantSwitcher` 不建立数据权限，数据条件见上文的 `DataScope`。
 

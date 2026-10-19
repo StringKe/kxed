@@ -3335,6 +3335,7 @@ name = "kxed-plugin-notify"
 version = "0.1.0"
 dependencies = [
  "chrono",
+ "futures-util",
  "humantime-serde",
  "kxed-core",
  "kxed-plugin-seaorm",

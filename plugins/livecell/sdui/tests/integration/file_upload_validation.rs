@@ -8,6 +8,7 @@ fn file(token: &str, content_type: &str, size: u64) -> Value {
 #[test]
 fn descriptors_rejected_by_the_upload_policy_fail_validation() {
     let avatar = FileUpload::make("avatar")
+        .unverified_tokens()
         .label("Avatar")
         .image()
         .max_size(512);
@@ -38,6 +39,7 @@ fn descriptors_rejected_by_the_upload_policy_fail_validation() {
 #[test]
 fn multiple_uploads_reject_any_single_bad_descriptor() {
     let docs = FileUpload::make("docs")
+        .unverified_tokens()
         .validation_attribute("attachment")
         .multiple()
         .min_size(1)

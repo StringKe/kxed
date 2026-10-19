@@ -6,6 +6,8 @@ use serde_json::{json, Value};
 use std::time::Duration;
 
 pub const MAX_BATCH_SIZE: u32 = 1_000;
+/// 每个收件人占一个并发槽：上限防止一轮把整批推送同时压到 Fabric 与连接写入面。
+const MAX_DELIVERY_CONCURRENCY: u32 = 64;
 const MAX_WAIT: Duration = Duration::from_secs(3_600);
 const DAY: Duration = Duration::from_secs(86_400);
 
@@ -14,6 +16,8 @@ const DAY: Duration = Duration::from_secs(86_400);
 pub struct NotifyConfig {
     /// 一轮至多领取的待投递行数。
     pub batch_size: u32,
+    /// 一轮里同时投递的收件人数；同一收件人的行在一个槽里按发送顺序逐条投递。
+    pub delivery_concurrency: u32,
     /// 领取后独占的时长；超过它未结算的行由其他进程的 relay 接手。
     #[serde(with = "humantime_serde")]
     pub lease_duration: Duration,
@@ -37,6 +41,7 @@ impl ConfigSection for NotifyConfig {
     fn defaults() -> Value {
         json!({
             "batch_size": 100,
+            "delivery_concurrency": 8,
             "lease_duration": "30s",
             "poll_interval": "500ms",
             "max_backoff": "1m",
@@ -50,6 +55,13 @@ impl ConfigSection for NotifyConfig {
         let (batch, attempts) = (u64::from(self.batch_size), u64::from(self.max_attempts));
         ConfigError::ensure_range(namespace, "batch_size", batch, 1, u64::from(MAX_BATCH_SIZE))?;
         ConfigError::ensure_range(namespace, "max_attempts", attempts, 1, 1_000)?;
+        ConfigError::ensure_range(
+            namespace,
+            "delivery_concurrency",
+            u64::from(self.delivery_concurrency),
+            1,
+            u64::from(MAX_DELIVERY_CONCURRENCY),
+        )?;
         let durations = [
             (
                 "lease_duration",
@@ -94,6 +106,7 @@ impl Default for NotifyConfig {
     fn default() -> Self {
         Self {
             batch_size: 100,
+            delivery_concurrency: 8,
             lease_duration: Duration::from_secs(30),
             poll_interval: Duration::from_millis(500),
             max_backoff: Duration::from_secs(60),

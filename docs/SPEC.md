@@ -139,7 +139,7 @@ kxed 不是以下产品：
 | 迁移基线（Laravel `schema:dump`） | 不做 | 迁移链过长时，把已在全部环境执行过的迁移合并成一条基线迁移（内容取 `pg_dump --schema-only` 或 `mysqldump --no-data` 的输出），已有环境手工补登基线的迁移记录 |
 | 编译期检查 SQL（sqlx `query!`） | 不做集成 | 应用直接依赖与 `Cargo.lock` 同版本的 `sqlx`，`ctx.db()?.get_postgres_connection_pool()`（MySQL、SQLite 同名方法）取连接池；构建环境连不上库时先 `cargo sqlx prepare` 生成 `.sqlx/`，构建时设 `SQLX_OFFLINE=true` |
 | 客户端事件转发（Laravel Echo `whisper`） | 不做。浏览器发来的帧只进 WebSocket handler 自己的接收循环 | 在自己的 WebSocket handler 里收到输入后校验发送者能否写这个 topic，再 `ctx.broadcast(topic, event)` 转发 |
-| 命令单实例互斥（Laravel `Isolatable`） | 不做 `#[command(isolated)]` | 命令体开头 `ctx.cache()?.insert_if_absent(key, owner, ttl).await?`，返回 `false` 时返回 503 的 `AppErr`，命令以 69 退出；`cache.backend = "redis"` 时全集群互斥，`ttl` 取命令最长耗时 |
+| 命令单实例互斥（Laravel `Isolatable`） | 不做 `#[command(isolated)]` | 命令体开头 `ctx.cache()?.insert_if_absent(key, owner, ttl)`，`owner` 取本次运行独有的随机值（如 UUID 文本），`ttl` 取命令最长耗时：`Ok(true)` 是拿到；`Ok(false)` 是另一个实例在跑，返回 503 的 `AppErr`，命令以 69 退出；`Err(CacheError::Indeterminate)` 是 `SET NX` 可能已经写入，`get(key)` 读回等于自己的 `owner` 时按拿到处理，否则按 `false` 处理，不能直接退出后重跑，否则整个 `ttl` 内都会被自己留下的键挡住。`cache.backend = "redis"` 时全集群互斥 |
 | SQLite 存储在线备份 | 不做内建命令 | 运行中的 SQLite 文件（缺省 Task 存储 `kxed-tasks.sqlite`）直接复制可能缺 WAL 里的写入，用 `sqlite3 tasks.sqlite ".backup /backup/tasks.sqlite"` 或 `VACUUM INTO '/backup/tasks.sqlite'` 得到一致快照 |
 | Mock 数据库（SeaORM `MockDatabase`） | 不开 | 测试用 `seaorm-sqlite` 的 `sqlite::memory:` 加迁移；PostgreSQL、MySQL、TiDB 上每个测试一个独立库用 `testing` feature 的 `TestDatabase`；查询都走真实 SQL |
 | Task 优先级防饿死（Oban Pro `DynamicPrioritizer`） | 不做动态提升。高优先级持续积压时，同一队列的低优先级 Task 可能一直领不到 | 要保证吞吐的低优先级 Task 放进独立的 `#[task(queue = "..")]` 队列，用 `tasks.queues.<name>.concurrency` 给它固定的并发 |
@@ -791,7 +791,7 @@ Livecell 页面上下文与 Plugin 生命周期上下文不在此列，各自的
 `AppErr` 实现 `IntoResponse`、`Display` 与 `std::error::Error`，wire 上是 `(status, message, code, retry_after_secs, details, fields, failure)` 七元组，`fields` 是字段级错误，`failure` 是转换时记下的 `(FailureClass, may_have_executed)`。公开面：
 
 - 构造 `new(status, message)`、`internal(detail)`（500，响应体固定为 `internal error`，`detail` 只写 `error` 级日志 `handler internal error`，按调用位置每 10 秒至多一条，字段 `suppressed` 是省略条数；`From<String>` 与 `From<&str>` 行为相同，`?` 的位置就是限频 key）
-- builder `with_code(&'static str)`、`with_retry_after(Duration)`、`with_detail(&'static str, impl Into<String>)`、`with_field_error(field, message)`、`with_failure(&dyn CallFailure)`
+- builder `with_code(&'static str)`、`with_retry_after(Duration)`、`with_detail(&'static str, impl Into<String>)`、`with_field_error(field, message)`、`with_violation(FieldViolation)`、`with_failure(&dyn CallFailure)`；`with_field_error` 只写 `fields`，不带 `violations`、不本地化。handler 自己判定的字段错误（数据库唯一性、存在性）写 `ValidationRejection::localized(&ctx, &headers, violations)`（feature `validate`）：响应与 `Valid` 的 422 同形，装了 `I18nPlugin` 时文案按请求语言查 `validation-<rule>`，写法见 [HTTP 教程](guide/02-http.md#返回错误)
 - 常用状态码的快捷构造 `bad_request(message)`（400）、`conflict(message)`（409）、`unprocessable(message)`（422）与 `new` 同状态码时完全相同；`not_found()`（404）固定为 code `not_found`、message `not found`，与 `Decision::NotFound` 和 `DbErr::RecordNotFound` 逐字节相同
 - 认证与授权拒绝的构造 `unauthorized()`、`forbidden()`、`authentication_unavailable()`、`authorization_unavailable()`
 - getter `status()`、`code()`、`retry_after()`、`detail(key)`、`details()`（按添加顺序的全部 detail）、`field_errors()`
@@ -2193,6 +2193,7 @@ push 的入口是 `AppCtxPush::push(uid, event)`，在 `AppCtx`、`Ws`、`Tcp`�
 | `Ok(false)` | 该 uid 此刻没有在线连接：全部候选都确认没有这个 uid，或单进程本机没有它的连接 | 通知类推送忽略；要求对方在线的接口自己返回错误，例如 404 |
 | `PushError::Rejected(Reject)` | 确定没有送达；`Busy` 是候选容量满、断连或有成员却没有可投递候选，`TooLarge`、`Encode` 是帧本身的问题，`Closed` 是本机投递面已关闭 | 按 `Reject` 的分类处理，`Busy` 可以退避重发 |
 | `PushError::Unconfirmed` | 收敛期等候选确认时超时或断连，帧可能已经送达 owner；code `push_unconfirmed`，HTTP 504，`FailureClass::Indeterminate` | 不能原样重发，否则用户可能收到两次 |
+| `PushError::InvalidGuard` | uid 带 `:` 而 `:` 之前不合 guard 规则（`Uid::has_invalid_guard`），多半是 `Uid::of("Admin", id)` 这类写错的 guard 名；没有发出任何帧；code `push_invalid_guard`，HTTP 500，`FailureClass::Settled` | 改正 guard 名；合规则但没有声明的 guard 名与 `tcp:alice` 这类裸 uid 无法区分，仍按离线返回 `Ok(false)` |
 
 已知 route 时只向 canonical owner 投递一次，只入队、不等 ack，再由该 owner 写其全部匹配本机连接；本机 owner 直接调用 connection hook，远程 owner 写一条 session frame。已知 route 非空时不探测其他进程，结局按这一条 owner 路径：`NoRoute` 返回 `Ok(false)`，`TooLarge` 原样返回为 `Rejected`，Busy、session 级关闭与 PeerDead 都归为 `Rejected(Busy)`，本机投递面已关闭时为 `Rejected(Closed)`。
 

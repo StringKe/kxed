@@ -10,6 +10,9 @@ pub enum PushError {
     /// 收敛期内候选 owner 没有在期限内确认，帧可能已经送达。
     #[error("push was not confirmed and may have been delivered")]
     Unconfirmed,
+    /// uid 形如 `<guard>:<subject>` 而 guard 段不合 guard 规则，多半是 `Uid::of` 的 guard 名写错；没有发出任何帧。
+    #[error("the uid names an invalid guard; check the guard name passed to Uid::of")]
+    InvalidGuard,
 }
 
 impl From<Reject> for PushError {
@@ -23,6 +26,7 @@ impl CallFailure for PushError {
         match self {
             Self::Rejected(reject) => reject.code(),
             Self::Unconfirmed => "push_unconfirmed",
+            Self::InvalidGuard => "push_invalid_guard",
         }
     }
 
@@ -30,16 +34,21 @@ impl CallFailure for PushError {
         match self {
             Self::Rejected(reject) => CallFailure::class(reject),
             Self::Unconfirmed => FailureClass::Indeterminate,
+            Self::InvalidGuard => FailureClass::Settled,
         }
     }
 }
 
+/// guard 名写错是服务端代码缺陷，不是请求方的问题，所以是 500 而不是 400。
 impl From<PushError> for AppErr {
     fn from(value: PushError) -> Self {
         match value {
             PushError::Rejected(reject) => AppErr::from(reject),
             PushError::Unconfirmed => {
                 crate::call_failure_error_of(&value, StatusCode::GATEWAY_TIMEOUT)
+            }
+            PushError::InvalidGuard => {
+                crate::call_failure_error_of(&value, StatusCode::INTERNAL_SERVER_ERROR)
             }
         }
     }
@@ -67,5 +76,15 @@ mod tests {
             assert_eq!(app.status(), AppErr::from(reject).status());
             assert_eq!(app.code(), Some(reject.code()));
         }
+    }
+
+    #[test]
+    fn an_invalid_guard_is_settled_and_maps_to_internal_error() {
+        let error = PushError::InvalidGuard;
+        assert_eq!(error.class(), FailureClass::Settled);
+        assert!(!error.may_have_executed());
+        let app = AppErr::from(error);
+        assert_eq!(app.status(), StatusCode::INTERNAL_SERVER_ERROR);
+        assert_eq!(app.code(), Some("push_invalid_guard"));
     }
 }

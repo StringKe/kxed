@@ -83,6 +83,8 @@ pub(super) struct FilePolicy {
     pub(super) max_bytes: Option<u64>,
     pub(super) images_only: bool,
     pub(super) verify: Option<TokenCheck>,
+    /// 没有 `verify` 时是否接受只过结构检查的 token。
+    pub(super) unverified: bool,
     /// 只在设了 `verify` 时取值；缺 viewer 时 `verify` 无从判定，一律拒绝。
     pub(super) viewer: Option<Viewer>,
 }
@@ -157,14 +159,15 @@ fn entry(item: &Value, policy: &FilePolicy) -> FileEntry {
     {
         return rejected(label, INVALID);
     }
-    if let Some(verify) = &policy.verify {
-        if !policy
+    let verified = match &policy.verify {
+        Some(verify) => policy
             .viewer
             .as_ref()
-            .is_some_and(|viewer| verify(token, viewer))
-        {
-            return rejected(label, INVALID);
-        }
+            .is_some_and(|viewer| verify(token, viewer)),
+        None => policy.unverified,
+    };
+    if !verified {
+        return rejected(label, INVALID);
     }
     if policy.images_only && !content_type.starts_with("image/") {
         return rejected(label, UNSUPPORTED);

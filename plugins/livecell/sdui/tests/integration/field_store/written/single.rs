@@ -10,7 +10,14 @@ pub(super) fn rows() -> Vec<Row> {
             name: "FileUpload append",
             page: Page {
                 state: json!({"docs": [file("a.txt")]}),
-                render: |ctx| ctx.render(FileUpload::make("docs").multiple().keep_existing_files()),
+                render: |ctx| {
+                    ctx.render(
+                        FileUpload::make("docs")
+                            .unverified_tokens()
+                            .multiple()
+                            .keep_existing_files(),
+                    )
+                },
             },
             actions: |html| vec![Act::Click(upload_appends(html))],
             present: &["a.txt", "b.txt"],
@@ -20,7 +27,7 @@ pub(super) fn rows() -> Vec<Row> {
             name: "FileUpload removes two files clicked on one render",
             page: Page {
                 state: json!({"docs": [file("a.txt"), file("b.txt"), file("c.txt")]}),
-                render: |ctx| ctx.render(FileUpload::make("docs").multiple()),
+                render: |ctx| ctx.render(FileUpload::make("docs").unverified_tokens().multiple()),
             },
             actions: |html| {
                 ["a", "b"]

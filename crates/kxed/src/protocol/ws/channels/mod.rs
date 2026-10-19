@@ -46,7 +46,7 @@ async fn serve(mut ws: Ws) -> Result<(), AppErr> {
         ws.bind(identity.uid())?;
     }
     let mut credential = Credential::of(AsRef::<AppCtx>::as_ref(&ws));
-    let mut idle = idle_ticks();
+    let mut idle = idle_ticks(credential.as_ref());
     let mut topics = HashSet::new();
     loop {
         tokio::select! {

@@ -195,6 +195,29 @@ fn installed_messages_rewrite_every_violation_once_per_request() {
     assert_eq!(rejection.app_err().field_errors()[0].1, "zh-CN:length_min");
 }
 
+/// handler 自己判定的唯一性错误走同一个改写入口：装了文案时按请求语言改写，没装时保留传入的文案，响应形状与 `Valid` 相同。
+#[test]
+fn handler_violations_are_localized_like_valid_ones() {
+    let taken = || {
+        let violation = FieldViolation::new("email", "unique", Vec::new(), "email is taken");
+        vec![violation]
+    };
+    let mut headers = HeaderMap::new();
+    headers.insert("accept-language", "zh-CN".parse().unwrap());
+    let state = crate::plugin::AppState::default();
+    let messages = ValidationMessages::new(|headers, violations| {
+        let language = headers.get("accept-language").unwrap().to_str().unwrap();
+        violations[0].set_message(format!("{language}:{}", violations[0].rule()));
+    });
+    let bare = ValidationRejection::localized(&AppCtx::new(state.clone()), &headers, taken());
+    assert_eq!(bare.violations()[0].message(), "email is taken");
+    state.insert("test", messages).unwrap();
+    let localized = ValidationRejection::localized(&AppCtx::new(state), &headers, taken());
+    assert_eq!(localized.code(), Some(VALIDATION_FAILED));
+    assert_eq!(localized.violations()[0].rule(), "unique");
+    assert_eq!(localized.app_err().field_errors()[0].1, "zh-CN:unique");
+}
+
 #[tokio::test]
 async fn form_and_query_validate_after_parsing() {
     let form = Valid::<Form<Signup>>::from_request(

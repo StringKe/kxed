@@ -26,20 +26,14 @@ url = "sqlite://billing.sqlite?mode=rwc"
 Create `src/inbox.rs` with four parts: the notification type, payment, the inbox and the WebSocket:
 
 ```rust
-use kxed::identity::GuardName;
 use kxed::net::Uid;
 use kxed::plugins::notify::{Channels, DatabaseNotification, Notification, Recipient};
 use kxed::prelude::*;
 use kxed::serde_json::{json, Value};
 
-/// 本篇不接认证，账户都归在应用自己起名的 guard `user` 下；接入认证后改用 `ctx.default_guard()?`，见下文。
-pub(crate) fn guard() -> GuardName {
-    GuardName::new("user").expect("user is a valid guard name")
-}
-
-/// 演示把用户 id 写在路径里，按 `guard()` 的账户处理；同一个 uid 既是站内信的收件人，也是连接绑定的 uid。
+/// 本篇不接认证，用户 id 写在路径里，账户都归在应用自己起名的 guard `user` 下；同一个 uid 既是站内信的收件人，也是连接绑定的 uid。
 fn account(user: &str) -> Uid {
-    Uid::of(&guard(), user)
+    Uid::of("user", user)
 }
 
 pub(crate) struct InvoicePaid {
@@ -152,7 +146,7 @@ async fn main() -> kxed::Result<()> {
 
 `NotifyStore::migrations()` comes first in `Migrator`, and the business table migrations follow it. Add `billing.sqlite` in the working directory and its `-wal` and `-shm` files to `.gitignore`.
 
-This page has no authentication, so the guard of recipients and connections is a name the application picks itself, `user`, given in one place by `guard()`. An application with [authentication](13-auth.md) does not write this function: a handler takes the recipient as the signed-in identity's uid (`identity.uid()`), and a Task, Cron or command that only has an account id writes `Uid::of(&ctx.default_guard()?, id)`, which reads `auth.default_guard` (`user` by default); when the application changes its default guard, inbox entries and connection uids follow together.
+This page has no authentication, so the guard of recipients and connections is a name the application picks itself, `user`, and `Uid::of` takes that string directly; a name that breaks the guard rules (such as `"User"`) makes `ctx.push` return 500 `push_invalid_guard` and notify return 400 instead of looking like an offline user. An application with [authentication](13-auth.md) does not write `account`: a handler takes the recipient as the signed-in identity's uid (`identity.uid()`), and a Task, Cron or command that only has an account id writes `Uid::of(&ctx.default_guard()?, id)`, which reads `auth.default_guard` (`user` by default); when the application changes its default guard, inbox entries and connection uids follow together.
 
 The same uid value goes directly to `ctx.notify`, `ctx.push` and, for Livecell pages, `ctx.livecell()?.notify`; `Recipient::user_of(&guard, id)` takes its arguments in the same order as `Uid::of` and gives the same recipient. Recipients other than users (teams, stores) need no guard; write `Recipient::entity(kind, id)`, see [channels and transactions](#channels-and-transactions) below.
 
@@ -209,7 +203,7 @@ async fn paying_an_invoice_leaves_one_unread_notification() {
     let app = TestApp::start(crate::app().config(config)).await.unwrap();
     app.post("/users/carol/invoices/7/pay").await.assert_status(201);
     app.get("/users/carol/notifications/unread").await.assert_status(200).assert_json_path("/unread", 1);
-    let carol = Uid::of(&crate::inbox::guard(), "carol");
+    let carol = Uid::of("user", "carol");
     assert_eq!(app.notifications(&carol).unread_count().await.unwrap(), 1);
     app.shutdown().await.unwrap();
 }

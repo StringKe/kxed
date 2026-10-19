@@ -7,6 +7,8 @@ use crate::{RenderOperation, SchemaComponent, Viewer};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 
+mod tokens;
+
 const REJECTED: &str = "File is no longer available; upload it again";
 
 fn render(state: Value, upload: FileUpload) -> String {
@@ -22,13 +24,16 @@ fn file(token: &str, name: &str, content_type: &str, size: u64) -> Value {
     json!({"token": token, "name": name, "content_type": content_type, "size": size})
 }
 
+/// 签名校验之外的合同用它：只过结构检查的 token 也接受。
+fn upload(name: &str) -> FileUpload {
+    FileUpload::make(name).unverified_tokens()
+}
+
 fn linked(name: &str) -> FileUpload {
-    FileUpload::make(name)
-        .multiple()
-        .file_url(|ctx: &ClosureCtx| {
-            let token = ctx.get("token").and_then(Value::as_str).unwrap_or_default();
-            format!("/files/{token}")
-        })
+    upload(name).multiple().file_url(|ctx: &ClosureCtx| {
+        let token = ctx.get("token").and_then(Value::as_str).unwrap_or_default();
+        format!("/files/{token}")
+    })
 }
 
 /// wire 参数是 JSON 字符串写进属性，属性里的双引号被转义成实体。
@@ -77,7 +82,7 @@ fn tampered_paths_are_rejected_before_any_url_is_built() {
 #[test]
 fn script_schemes_never_reach_an_href_or_src() {
     let passthrough = |name: &str| {
-        FileUpload::make(name)
+        upload(name)
             .multiple()
             .openable()
             .downloadable()
@@ -99,7 +104,7 @@ fn script_schemes_never_reach_an_href_or_src() {
 
     let html = render(
         json!({"gallery": [file("g/a.png", "a.png", "image/png", 10)]}),
-        FileUpload::make("gallery")
+        upload("gallery")
             .multiple()
             .openable()
             .file_url("javascript:alert(1)")
@@ -126,22 +131,6 @@ fn a_tampered_entry_never_reaches_the_wire_payload_of_its_neighbours() {
 }
 
 #[test]
-fn token_prefix_and_verify_token_only_narrow_the_policy() {
-    let state = json!({"docs": [file("tenants/7/a.png", "a.png", "image/png", 1024)]});
-    let matching = render(state.clone(), linked("docs").token_prefix("tenants/7/"));
-    let foreign = render(state.clone(), linked("docs").token_prefix("tenants/9/"));
-    let signed = render(
-        state.clone(),
-        linked("docs").verify_token(|token, _| token.ends_with(".png")),
-    );
-    let unsigned = render(state, linked("docs").verify_token(|_, _| false));
-    assert!(!matching.contains("kxed-file-rejected"));
-    assert!(foreign.contains("kxed-file-rejected"));
-    assert!(!signed.contains("kxed-file-rejected"));
-    assert!(unsigned.contains("kxed-file-rejected"));
-}
-
-#[test]
 fn size_limits_reject_out_of_range_descriptors() {
     let large = render(
         json!({"docs": [file("t/a.bin", "a.bin", "application/octet-stream", 5_242_880)]}),
@@ -162,7 +151,7 @@ fn image_mode_restricts_types_and_renders_previews() {
             file("g/a.png", "a.png", "image/png", 4096),
             file("g/b.txt", "b.txt", "text/plain", 10),
         ]}),
-        FileUpload::make("gallery")
+        upload("gallery")
             .multiple()
             .image()
             .preview_url(|ctx: &ClosureCtx| {
@@ -180,9 +169,7 @@ fn image_mode_restricts_types_and_renders_previews() {
 fn avatar_mode_is_a_single_compact_image() {
     let html = render(
         json!({"avatar": file("a/1.png", "1.png", "image/png", 2048)}),
-        FileUpload::make("avatar")
-            .avatar()
-            .preview_url("/thumb/1.png"),
+        upload("avatar").avatar().preview_url("/thumb/1.png"),
     );
     assert!(!html.contains(" multiple"));
     assert!(html.contains("kxed-file-list-compact"));
@@ -225,7 +212,7 @@ fn delete_and_reorder_name_the_file_they_act_on() {
 fn a_single_file_field_clears_itself_instead_of_writing_an_array() {
     let html = render(
         json!({"avatar": file("a/1.png", "1.png", "image/png", 1024)}),
-        FileUpload::make("avatar"),
+        upload("avatar"),
     );
     assert!(html.contains(&attribute(&json!(["avatar", null]))));
     assert!(
@@ -320,12 +307,10 @@ fn a_single_file_field_never_looks_past_the_first_entry() {
             file("a/1.png", "1.png", "image/png", 1024),
             file("../../etc/passwd", "passwd", "text/plain", 10),
         ]}),
-        FileUpload::make("avatar")
-            .openable()
-            .file_url(|ctx: &ClosureCtx| {
-                let token = ctx.get("token").and_then(Value::as_str).unwrap_or_default();
-                format!("/files/{token}")
-            }),
+        upload("avatar").openable().file_url(|ctx: &ClosureCtx| {
+            let token = ctx.get("token").and_then(Value::as_str).unwrap_or_default();
+            format!("/files/{token}")
+        }),
     );
     assert_eq!(
         html.matches("class=\"kxed-file-item\"").count(),
@@ -334,16 +319,4 @@ fn a_single_file_field_never_looks_past_the_first_entry() {
     );
     assert!(!html.contains("kxed-file-rejected"), "{html}");
     assert!(html.contains("href=\"/files/a/1.png\""), "{html}");
-}
-
-#[test]
-fn verify_token_sees_the_viewer_the_validator_runs_as() {
-    let field = linked("docs").verify_token(|_, viewer| viewer.tenant() == Some("7"));
-    let validator = crate::schema::Validator::new().field(&field);
-    let state = json!({"docs": [file("tenants/7/a.png", "a.png", "image/png", 1)]});
-    let tenant = Viewer::authenticated("a").with_tenant("7");
-    assert!(validator
-        .run_as(&state, &tenant, RenderOperation::Event)
-        .is_empty());
-    assert!(!validator.run(&state).is_empty());
 }

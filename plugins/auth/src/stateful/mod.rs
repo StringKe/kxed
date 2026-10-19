@@ -5,6 +5,7 @@ mod issuance;
 mod model;
 mod prepare;
 mod revoke_hook;
+mod server_checks;
 pub mod store;
 mod token;
 mod unavailable;
@@ -15,6 +16,8 @@ pub(crate) use cookie::RETRY_LIMIT;
 #[cfg(feature = "session")]
 pub(crate) use cookie::{CookiePeers, RetrySlots};
 pub use model::*;
+#[cfg(test)]
+pub(crate) use server_checks::SERVER_CHECK_JOIN_WINDOW;
 #[cfg(feature = "storage-sql")]
 pub use store::SqlAuthStore;
 pub use store::{AuthStore, MemoryAuthStore, SharedAuthStore};
@@ -35,6 +38,7 @@ pub struct AuthSessions {
     config: StatefulAuthConfig,
     validator: SharedValidator,
     connections: revoke_hook::RevokeHook,
+    server_checks: Arc<server_checks::ServerChecks>,
     #[cfg(feature = "session")]
     cookie: Option<cookie::CookieBinding>,
     /// 回原页排除的账户路由，含本 guard 的登录页；AuthPlugin 启动时按登记的登录页填入。
@@ -77,6 +81,7 @@ impl AuthSessions {
             config,
             validator,
             connections: revoke_hook::RevokeHook::default(),
+            server_checks: Arc::default(),
             #[cfg(feature = "session")]
             cookie: None,
             #[cfg(feature = "session")]
@@ -121,6 +126,15 @@ impl AuthSessions {
 
     pub async fn record_activity(&self, identity: &Identity) -> Result<bool, AuthError> {
         self.check_identity(identity, true).await
+    }
+
+    /// 长连接的服务端复查：结果同 `is_identity_valid`，存储不可用为 `None`；同一认证会话的并发复查合并成一次读取。
+    pub(crate) async fn revalidate_for_server(&self, identity: &Identity) -> Option<bool> {
+        self.server_checks
+            .check(identity, || async {
+                self.is_identity_valid(identity).await.ok()
+            })
+            .await
     }
 
     async fn check_identity(&self, identity: &Identity, touch: bool) -> Result<bool, AuthError> {

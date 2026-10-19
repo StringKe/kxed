@@ -331,7 +331,8 @@ impl AuthGuards {
     }
 
     /// 发布给长连接的复查入口，按身份所属 guard 的认证记录判定；没有这个 guard 按存储不可用处理。
-    /// 客户端发起的检查与 Livecell 客户端命令一样记录活动，服务端推送与 Livecell 推送一样不延长闲置期限。
+    /// 客户端发起的检查与 Livecell 客户端命令一样记录活动，服务端推送与 Livecell 推送一样不延长闲置期限；
+    /// 服务端复查按认证会话在进程内合并，见 `stateful/server_checks.rs`。
     pub(crate) fn revalidation(guards: &Arc<Self>) -> IdentityRevalidation {
         let guards = guards.clone();
         IdentityRevalidation::new(move |identity, initiator| {
@@ -340,7 +341,7 @@ impl AuthGuards {
                 let sessions = guards.get(identity.guard().as_str())?;
                 match initiator {
                     Initiator::Client => sessions.record_activity(&identity).await.ok(),
-                    Initiator::Server => sessions.is_identity_valid(&identity).await.ok(),
+                    Initiator::Server => sessions.revalidate_for_server(&identity).await,
                 }
             }
         })

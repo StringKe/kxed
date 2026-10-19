@@ -24,8 +24,12 @@ fn defaults_lease_thirty_seconds_and_poll_twice_a_second() {
     let config = section(&[]).unwrap();
     assert_eq!(config, NotifyConfig::default());
     assert_eq!(
-        (config.batch_size, config.max_attempts),
-        (100, 10),
+        (
+            config.batch_size,
+            config.delivery_concurrency,
+            config.max_attempts
+        ),
+        (100, 8, 10),
         "{config:?}"
     );
     assert_eq!(config.lease_duration, Duration::from_secs(30));
@@ -72,7 +76,9 @@ fn environment_values_override_the_file_and_defaults() {
 
 #[test]
 fn misspelled_keys_and_out_of_range_values_are_rejected() {
-    let cases: [(&str, serde_json::Value); 15] = [
+    let cases: [(&str, serde_json::Value); 17] = [
+        ("notify.delivery_concurrency", 0.into()),
+        ("notify.delivery_concurrency", 65.into()),
         ("notify.dead_letter_retention", "59s".into()),
         ("notify.dead_letter_retention", "366d".into()),
         ("notify.batch_size", 0.into()),
@@ -103,6 +109,7 @@ fn misspelled_keys_and_out_of_range_values_are_rejected() {
 
     let upper = section(&[
         ("notify.batch_size", 1_000.into()),
+        ("notify.delivery_concurrency", 64.into()),
         ("notify.max_attempts", 1_000.into()),
         ("notify.lease_duration", "1h".into()),
         ("notify.max_backoff", "1h".into()),
@@ -110,6 +117,7 @@ fn misspelled_keys_and_out_of_range_values_are_rejected() {
     ])
     .unwrap();
     assert_eq!((upper.batch_size, upper.max_attempts), (1_000, 1_000));
+    assert_eq!(upper.delivery_concurrency, 64);
     assert_eq!(
         upper.dead_letter_retention,
         Duration::from_secs(365 * 86_400)

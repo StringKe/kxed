@@ -130,13 +130,19 @@ impl FileUpload {
         self.sync_rule()
     }
 
-    /// 应用自己的 token 校验，例如按 viewer 租户验签。它只能收紧判定：结构检查始终先跑且不可关闭，
-    /// 渲染或校验时拿不到可信 viewer 的条目一律拒绝。
+    /// 应用自己的 token 校验，例如 `ObjectStoreUploads::verifier()` 按 viewer 租户验签。结构检查始终先跑且不可关闭，
+    /// 渲染或校验时拿不到可信 viewer 的条目一律拒绝。字段值是浏览器可写的，没有它也没有 `unverified_tokens` 时任何条目都被拒绝。
     pub fn verify_token(
         mut self,
         verify: impl Fn(&str, &Viewer) -> bool + Send + Sync + 'static,
     ) -> Self {
         self.limits.verify = Some(Arc::new(verify));
+        self.sync_rule()
+    }
+
+    /// 显式接受只过结构检查、没有签名的 token：只用于单用户演示，或 token 本身不授予任何访问的应用。
+    pub fn unverified_tokens(mut self) -> Self {
+        self.limits.unverified = true;
         self.sync_rule()
     }
 

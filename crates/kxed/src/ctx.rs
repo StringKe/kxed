@@ -14,7 +14,7 @@ use std::future::Future;
 pub trait AppCtxPush {
     /// 推给该 uid 的全部在线连接，`Ok(false)` 表示此刻没有在线连接（不是错误）。已知 owner 时只入队不等确认，`Ok(true)` 不代表客户端已收到；route 为空的收敛期才向候选扇出并最多等 1 秒确认。
     /// # Errors
-    /// `PushError::Unconfirmed` 是收敛期等确认超时或断连，帧可能已送达，不能自动重发；`Rejected` 表示确定没有送达（满载、超限、关闭），不包括离线。运维命令的进程里总是 `Rejected(Closed)`。
+    /// `PushError::Unconfirmed` 是收敛期等确认超时或断连，帧可能已送达，不能自动重发；`Rejected` 表示确定没有送达（满载、超限、关闭），不包括离线；`InvalidGuard` 是 `Uid::of` 的 guard 名不合规则。运维命令的进程里总是 `Rejected(Closed)`。
     fn push<E: Event>(
         &self,
         uid: impl Into<Uid>,
@@ -33,7 +33,15 @@ impl<C: AsRef<AppCtx> + ?Sized> AppCtxPush for C {
         uid: impl Into<Uid>,
         event: E,
     ) -> impl Future<Output = std::result::Result<bool, PushError>> + Send + 'static {
-        push_with_runtime(delivering_runtime(self.as_ref()), uid.into(), &event)
+        let uid = uid.into();
+        let invalid = uid.has_invalid_guard();
+        let pushing = push_with_runtime(delivering_runtime(self.as_ref()), uid, &event);
+        async move {
+            if invalid {
+                return Err(PushError::InvalidGuard);
+            }
+            pushing.await
+        }
     }
 
     fn broadcast<E: Event>(&self, topic: &str, event: E) -> Broadcast<E> {

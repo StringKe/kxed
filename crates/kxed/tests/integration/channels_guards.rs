@@ -153,6 +153,15 @@ async fn a_push_to_one_guards_subject_skips_the_same_subject_under_another_guard
         .await
         .expect("push");
     assert!(!bare, "no connection is bound to the bare subject");
+    let misspelled = running
+        .app()
+        .push(Uid::of("User", "7"), GuardOrderShipped { order: 5 })
+        .await;
+    assert_eq!(
+        misspelled,
+        Err(kxed::presence::PushError::InvalidGuard),
+        "a misspelled guard name is an error, not an offline user"
+    );
     running.shutdown().await.expect("shutdown");
 }
 

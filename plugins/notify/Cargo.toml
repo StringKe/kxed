@@ -10,6 +10,7 @@ readme = "README.md"
 
 [dependencies]
 chrono = { workspace = true, features = ["std", "serde"] }
+futures-util = { workspace = true, features = ["alloc"] }
 humantime-serde = { workspace = true, default-features = true }
 kxed-core.workspace = true
 kxed-plugin-seaorm = { workspace = true, features = ["migration"] }

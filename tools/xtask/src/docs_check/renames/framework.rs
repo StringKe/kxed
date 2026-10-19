@@ -103,6 +103,7 @@ pub(super) const RENAMES: &[(&str, &str, &str)] = &[
     ("command(plugin", "#[command(owners = [P])]", "command-owners"),
     (", plugin = P", "#[command(owners = [P])]", "command-owners"),
     ("`plugin = P`", "`owners = [P]`", "command-owners"),
+    ("`destructive`、`plugin`", "`destructive`、`owners = [P]`", "command-owners"),
     ("TestApp::with_token", "TestClient::with_token", "borrowing-with-names"),
     ("app.with_token(", "app.client().with_token(", "borrowing-with-names"),
     ("`acting_as_on(guard, principal).await`、`with_token(token)`", "client().with_token(token)", "borrowing-with-names"),

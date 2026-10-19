@@ -179,7 +179,7 @@ fn database() -> SeaOrmPlugin {
 | 帧超过大小上限、正文无法编码 | 直接进死信 |
 | 行里的通道名本进程不认识 | 退避后重试，不计尝试次数；滚动升级时留给认识它的新版本进程 |
 
-`backoff(n)` 从 `notify.poll_interval` 起每次翻倍，封顶 `notify.max_backoff`。投递至少一次：进程在推送之后、结算之前崩溃时，租约到期后由其他进程重新推送，客户端按 `body.id` 去重。同一收件人的通知按发送顺序逐条投递，重试与多进程之间不保证顺序。
+`backoff(n)` 从 `notify.poll_interval` 起每次翻倍，封顶 `notify.max_backoff`。投递至少一次：进程在推送之后、结算之前崩溃时，租约到期后由其他进程重新推送，客户端按 `body.id` 去重。同一收件人的通知按发送顺序逐条投递，重试与多进程之间不保证顺序。一轮领到的行按收件人分组，至多 `notify.delivery_concurrency` 个收件人同时投递，每条推送与整轮都以四分之三租约为截止，截止时还没轮到的行交还。
 
 死信按 `notify.dead_letter_retention`（缺省 7 天）保留，从移入死信的时刻算起。relay 每分钟删除一批至多 256 条到期的死信，删满一批时下一轮接着删；要提前删除用 `notify dead purge`。
 
@@ -204,6 +204,7 @@ fn database() -> SeaOrmPlugin {
 | key | default | contract |
 | --- | ---: | --- |
 | `notify.batch_size` | `100` | `1..=1000`，一轮至多领取的行数 |
+| `notify.delivery_concurrency` | `8` | `1..=64`，一轮里同时投递的收件人数，同一收件人的行仍逐条投递 |
 | `notify.lease_duration` | `30s` | `1s`..=`1h`，领取后独占的时长 |
 | `notify.poll_interval` | `500ms` | `10ms`..=`60s`，且短于 `notify.lease_duration`；空闲时的轮询间隔，也是退避的起点 |
 | `notify.max_backoff` | `1m` | `notify.poll_interval`..=`1h` |

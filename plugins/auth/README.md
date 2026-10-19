@@ -93,7 +93,41 @@ fn sign_in_options(remember: bool) -> LoginOptions {
 
 ### JSON 两步登录
 
-不用 Fly 的 SPA 与移动端后端用 `ctx.two_factor_login()?` 做第二步。密码验过、账户启用了 TOTP 时，`challenge(&principal)` 返回 challenge 字符串交给客户端，不签发 token；客户端再提交 challenge 与 6 位码或恢复码，`open(challenge)` 还原待验证的登录，`verify(&accounts, code)` 验过才交出要签发的 `AuthPrincipal`，没有别的途径从待验证的登录拿到它：
+SPA 与移动端后端的登录分两步：密码验过、账户启用了 TOTP 时只给客户端一个 challenge，不签发 token；客户端再提交 challenge 与 6 位码或恢复码，验过才签发。
+
+#### 账户表在 `with_accounts()` 或 Fly 里
+
+`AuthPlugin::new().with_accounts()` 的账户表不必自己实现任何 trait：`ctx.accounts()?.login` 收用户名与 `SecretString` 密码，返回 `LoginStep`，第二步写 `verify(challenge, code)`，签发用 `accounts.auth_sessions()`。完整的注册、登录与 TOTP 管理接口见 [JSON API 教程](../../docs/guide/19-api.md)：
+
+```rust
+use kxed_core::{AppCtx, AppErr, ExposeSecret, SecretString};
+use kxed_plugin_auth::{AppCtxAuth, AuthPrincipal, LoginOptions, LoginStep};
+
+async fn token(ctx: &AppCtx, principal: AuthPrincipal) -> Result<serde_json::Value, AppErr> {
+    let issued = ctx.accounts()?.auth_sessions().issue_token(principal, LoginOptions::default()).await?;
+    Ok(serde_json::json!({ "token": issued.token.expose_secret() }))
+}
+
+/// `POST /login`：启用了 TOTP 的账户只拿到 `two_factor`。
+async fn login(ctx: &AppCtx, username: &str, password: SecretString) -> Result<serde_json::Value, AppErr> {
+    match ctx.accounts()?.login(username, password).await? {
+        LoginStep::Authenticated(principal) => token(ctx, principal).await,
+        LoginStep::Challenge(challenge) => Ok(serde_json::json!({ "two_factor": challenge })),
+    }
+}
+
+/// `POST /login/two-factor`，body 是 `{"challenge": "..", "code": ".."}`。
+async fn two_factor(ctx: &AppCtx, challenge: &str, code: &str) -> Result<serde_json::Value, AppErr> {
+    let principal = ctx.accounts()?.verify(challenge, code).await?;
+    token(ctx, principal).await
+}
+```
+
+Fly 的 `SeaOrmAccountService` 同名同形：`ctx.fly_two_factor()?` 的 `login`、`verify` 与 `auth_sessions()` 写法相同，都按账户所属 guard 取，不另传 guard。只有 Fly 账户有租户，`FlyTwoFactor::login` 多收一个 `tenant`，取法见 [Fly 的账户与会话](../../docs/FLY.md#账户与会话)。`ctx.auth_sessions()?` 与 `accounts.auth_sessions()` 是缺省 guard 的同一个句柄。
+
+#### 自管账户表时实现 `TwoFactorAccounts`
+
+账户表由应用自己管理时用 `ctx.two_factor_login()?`：密码验过后 `challenge(&principal)` 返回 challenge 字符串，第二步 `open(challenge)` 还原待验证的登录，`verify(&accounts, code)` 验过才交出要签发的 `AuthPrincipal`，没有别的途径从待验证的登录拿到它。`accounts` 是应用实现的 `TwoFactorAccounts`：
 
 ```rust
 use kxed_core::{AppCtx, AppErr, ExposeSecret};
@@ -149,7 +183,7 @@ challenge 带上 `principal` 签发时的安全戳。`verify` 先用 `security_s
 
 计数用 `SecurityPlugin` 发布的 `RateLimiter`，与 HTTP 限流同一后端；没注册 `SecurityPlugin` 时用 `AuthPlugin` 在 start 发布到本 App 的进程内计数。这时缺省 guard 有认证存储的 `AuthPlugin` 报出进程内数据面 `rate_limit`：启动时已在集群里（配置了 `fabric.seeds`）而 `fabric.allow_process_local` 没有列出 `rate_limit` 时，`config check` 与 start 都失败，运行期才被加入集群只写 warn。多进程部署注册 `SecurityPlugin` 并设 `security.rate_limit.backend = "redis"`；只有不用账户表登录（`ctx.accounts()`）、两步登录、TOTP 启用（`TotpSetup`）与确认密码（`ctx.recent_auth()`）的应用才可以只列出 `rate_limit` 承认，否则 `SOURCE_QUOTA`、`LOGIN_QUOTA`、`ACCOUNT_LOGIN_QUOTA`、`TWO_FACTOR_QUOTA` 与 `PASSWORD_CONFIRMATION_QUOTA` 在 N 个进程上各算各的，同一来源与同一用户名每个窗口能猜 N 倍次数。
 
-两个入口都放在 `/login` 前缀下，另按来源的 `security.rate_limit.routes` 一并限速，口径见 [AUTH.md](../../docs/AUTH.md#应用责任)。账户表在 `with_accounts()` 或 Fly 的 `SeaOrmAccountService` 里时不必自己实现 `TwoFactorAccounts`，两者的 JSON 登录同名同形：`ctx.accounts()?` 与 `ctx.fly_two_factor()?` 的 `login` 收 `SecretString` 密码、返回 `LoginStep`，第二步写 `accounts.verify(challenge, code).await?`，签发用 `accounts.auth_sessions()`，都按账户所属 guard 取，不另传 guard。只有 Fly 账户有租户，`FlyTwoFactor::login` 多收一个 `tenant`，取法见 [Fly 的账户与会话](../../docs/FLY.md#账户与会话)。
+两种写法的两个入口都放在 `/login` 前缀下，另按来源的 `security.rate_limit.routes` 一并限速，口径见 [AUTH.md](../../docs/AUTH.md#应用责任)。
 
 账户属于非缺省 guard 时用同名的 `_of` 入口：`ctx.two_factor_login_of("admin")?` 的 challenge 用途与失败计数都按 `admin` 区分，缺省 guard 的 `ctx.two_factor_login()?` 打不开它签出的 challenge；第二步验过后用 `ctx.auth_sessions_of("admin")?` 签发。guard 未声明或没有认证记录存储时与 `auth_sessions_of` 同一个 500 `auth_store_not_registered`。
 

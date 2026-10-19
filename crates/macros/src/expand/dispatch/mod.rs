@@ -7,7 +7,7 @@ use crate::support::wire::{declaration_source, default_name};
 use attrs::{name_instrument_span, parse_attr, split_attrs};
 use proc_macro::TokenStream;
 use quote::{format_ident, quote};
-use signature::classify;
+use signature::{classify, reply_guard};
 use syn::ext::IdentExt;
 use syn::{parse_macro_input, FnArg, ItemFn, Pat};
 
@@ -80,6 +80,7 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> TokenStream {
             }
         }
     }
+    let reply_guard = reply_guard(private, &sig.output);
     let caller = &signature.ctx;
     let arg_names: Vec<&syn::Ident> = signature.wire.iter().map(|(ident, _)| ident).collect();
     let arg_ty = match signature.wire.as_slice() {
@@ -120,6 +121,7 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> TokenStream {
         const #version_const: u32 = 1;
         const #identity_const: &'static str = #identity;
         const #shape_const: u64 = #shape;
+        #reply_guard
         #local_fn
         fn #reg_fn(__kxed_app: #private::AppCtx, bytes: #private::Bytes) -> #private::DispatchFuture {
             Box::pin(async move {

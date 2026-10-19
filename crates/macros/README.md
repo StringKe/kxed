@@ -33,7 +33,7 @@
 | `#[dispatch]` | `name` |
 | `#[resident]` | `name`、`error`、`max_call`、`max_reply`、`idle`、`tick` |
 | `#[handles]` | `name` |
-| `#[derive(Command)]` | 结构体上的 `#[command(..)]`：`name` 必填，另有 `about`、`long_about`、`offline`、`destructive`、`plugin`；字段上的 `#[arg(..)]`：`long`、`short`、`default`、`range`、`help`、`value_name`、`required`、`conflicts_with`、`requires`、`required_unless`，见[下文](#derivecommand) |
+| `#[derive(Command)]` | 结构体上的 `#[command(..)]`：`name` 必填，另有 `about`、`long_about`、`offline`、`destructive`、`owners = [P]`；字段上的 `#[arg(..)]`：`long`、`short`、`default`、`range`、`help`、`value_name`、`required`、`conflicts_with`、`requires`、`required_unless`，见[下文](#derivecommand) |
 
 各参数的含义与省略时的取值见 [SPEC 第 7.1 节](../../docs/SPEC.md#71-封闭类型和声明)，Resident 的参数见 [Resident 的声明](../../docs/RESIDENT.md#2-声明)。未知参数、重复参数和非法取值都在编译期报错，首行写出宏名并给出改法。旧参数 `identity`、`namespace`、`message` 报「改名为 `name`」，`version` 报「载荷自描述，新字段写 `#[serde(default)]`」，`kind` 报保留旧键的写法，`#[on]` 的 `once` 报「已是缺省，去掉」。
 

@@ -28,7 +28,13 @@ pub fn page_a(ctx: RenderCtx<'_>, name: &str) -> Html {
                 .live(),
         ),
         ctx.render(contact::schema()),
-        ctx.render(FileUpload::make("avatar").label("Avatar").accept("image/*")),
+        // 单用户演示：上传 handler 不签 token，显式接受只过结构检查的 token；多租户应用挂 `verify_token`。
+        ctx.render(
+            FileUpload::make("avatar")
+                .label("Avatar")
+                .accept("image/*")
+                .unverified_tokens(),
+        ),
         ctx.render(
             Repeater::make("members")
                 .label("Members")

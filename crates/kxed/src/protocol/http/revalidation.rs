@@ -4,7 +4,8 @@
 use crate::{AppCtx, AppErr};
 use kxed_core::access::{IdentityRevalidation, Initiator};
 use kxed_core::Identity;
-use std::sync::Arc;
+use std::hash::{DefaultHasher, Hash, Hasher};
+use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 use tokio::time::{Interval, MissedTickBehavior};
 
@@ -82,12 +83,43 @@ impl Credential {
     }
 }
 
-/// 第一次在一个间隔之后到点；处理慢了不补发积压的 tick。
-pub(crate) fn idle_ticks() -> Interval {
-    let mut ticks = tokio::time::interval_at(
-        tokio::time::Instant::now() + REVALIDATE_INTERVAL,
-        REVALIDATE_INTERVAL,
-    );
-    ticks.set_missed_tick_behavior(MissedTickBehavior::Delay);
+/// 相位按认证会话（匿名连接按空键）散列到 `[0, REVALIDATE_INTERVAL)`：不同会话的 tick 均匀错开，集中重连不在同一毫秒读存储；
+/// 同一会话的连接落在同一时刻，由 `AuthPlugin` 把它们合并成一次读取。第一次在一个间隔内到点，处理慢了跳过积压的 tick 以保持相位。
+pub(crate) fn idle_ticks(credential: Option<&Credential>) -> Interval {
+    let session = credential.and_then(|credential| credential.identity.auth_session());
+    let mut ticks = tokio::time::interval_at(next_phase(session), REVALIDATE_INTERVAL);
+    ticks.set_missed_tick_behavior(MissedTickBehavior::Skip);
     ticks
+}
+
+fn next_phase(session: Option<&str>) -> tokio::time::Instant {
+    static ANCHOR: OnceLock<tokio::time::Instant> = OnceLock::new();
+    let period = REVALIDATE_INTERVAL.as_nanos() as u64;
+    let mut hasher = DefaultHasher::new();
+    session.hash(&mut hasher);
+    let phase = hasher.finish() % period;
+    let now = tokio::time::Instant::now();
+    let anchor = *ANCHOR.get_or_init(|| now);
+    let elapsed = now.saturating_duration_since(anchor).as_nanos() as u64 % period;
+    let wait = (phase + period - elapsed) % period;
+    now + Duration::from_nanos(if wait == 0 { period } else { wait })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{next_phase, REVALIDATE_INTERVAL};
+
+    #[tokio::test(start_paused = true)]
+    async fn one_session_shares_a_phase_and_sessions_spread_within_an_interval() {
+        let now = tokio::time::Instant::now();
+        let first = next_phase(Some("session-a"));
+        tokio::time::advance(REVALIDATE_INTERVAL / 3).await;
+        let later = next_phase(Some("session-a"));
+        assert!(first > now && first <= now + REVALIDATE_INTERVAL);
+        assert!(later == first || later == first + REVALIDATE_INTERVAL);
+        let phases: std::collections::BTreeSet<_> = (0..16)
+            .map(|index| next_phase(Some(&format!("session-{index}"))))
+            .collect();
+        assert!(phases.len() > 8);
+    }
 }

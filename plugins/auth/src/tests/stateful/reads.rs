@@ -141,3 +141,53 @@ async fn scoped_grants_read_the_record_once_without_the_validator() {
     assert_eq!(store.loads.load(Ordering::SeqCst), 1);
     assert_eq!(checks.0.load(Ordering::SeqCst), 0);
 }
+
+async fn issued(auth: &crate::AuthSessions) -> Identity {
+    let token = auth
+        .issue_token(AuthPrincipal::new("alice"), LoginOptions::default())
+        .await
+        .unwrap();
+    auth.authenticate_token(token.token.expose_secret())
+        .await
+        .unwrap()
+}
+
+/// 同一认证会话的 N 条长连接在同一个 tick 复查只读一次存储；另一个会话不并进来。
+#[tokio::test(start_paused = true)]
+async fn server_checks_of_one_session_share_one_store_read() {
+    let store = counting(false);
+    let auth = super::sessions(store.clone(), StatefulAuthConfig::default());
+    let identity = issued(&auth).await;
+    let other = issued(&auth).await;
+    store.loads.store(0, Ordering::SeqCst);
+    assert_eq!(auth.revalidate_for_server(&identity).await, Some(true));
+    let one_check = store.loads.load(Ordering::SeqCst);
+    assert!(one_check > 0);
+    tokio::time::advance(crate::stateful::SERVER_CHECK_JOIN_WINDOW).await;
+    store.loads.store(0, Ordering::SeqCst);
+    let concurrent = tokio::join!(
+        auth.revalidate_for_server(&identity),
+        auth.revalidate_for_server(&identity),
+        auth.revalidate_for_server(&identity),
+    );
+    assert_eq!(concurrent, (Some(true), Some(true), Some(true)));
+    for _ in 0..5 {
+        assert_eq!(auth.revalidate_for_server(&identity).await, Some(true));
+    }
+    assert_eq!(store.loads.load(Ordering::SeqCst), one_check);
+    assert_eq!(auth.revalidate_for_server(&other).await, Some(true));
+    assert_eq!(store.loads.load(Ordering::SeqCst), one_check * 2);
+}
+
+/// 撤销之后，合并窗口之后开始的复查一定重新读存储并看到撤销；滞后上限是复查间隔加这个窗口。
+#[tokio::test(start_paused = true)]
+async fn server_checks_see_a_revocation_after_the_join_window() {
+    let store = counting(false);
+    let auth = super::sessions(store.clone(), StatefulAuthConfig::default());
+    let identity = issued(&auth).await;
+    assert_eq!(auth.revalidate_for_server(&identity).await, Some(true));
+    assert!(auth.revoke_current(&identity).await.unwrap());
+    tokio::time::advance(crate::stateful::SERVER_CHECK_JOIN_WINDOW).await;
+    assert_eq!(auth.revalidate_for_server(&identity).await, Some(false));
+    assert!(!auth.is_identity_valid(&identity).await.unwrap());
+}

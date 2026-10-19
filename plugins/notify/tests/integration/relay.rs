@@ -116,6 +116,39 @@ async fn a_closed_delivery_path_refunds_the_attempt() {
     running.shutdown().await.unwrap();
 }
 
+/// 不同收件人并发投递，同时在途的收件人数不超过 `notify.delivery_concurrency`；一个推送结束才轮到下一个收件人。
+#[tokio::test]
+async fn recipients_are_pushed_concurrently_up_to_the_delivery_concurrency() {
+    let db = sqlite();
+    let push = FakePush::new();
+    push.always(Reply::Hold);
+    let harness = serving(&db.url, &push).config_override("notify.delivery_concurrency", 2);
+    let mut running = manual_with(harness).await;
+    let store = running.require_state::<NotifyStore>().unwrap();
+    let relay = running.require_state::<NotifyRelay>().unwrap();
+    for subject in ["1", "2", "3"] {
+        let to = crate::support::user(subject);
+        store.notify(&to, Paid::push(1)).await.unwrap();
+    }
+
+    let round = tokio::spawn({
+        let (relay, state) = (relay.clone(), running.app_state());
+        async move { relay.run_once(&state).await }
+    });
+    until_async("two recipients in flight", async || push.seen().len() == 2).await;
+    push.release();
+    until_async("the third recipient after a slot frees", async || {
+        push.seen().len() == 3
+    })
+    .await;
+    push.release();
+    push.release();
+    let report = round.await.unwrap().unwrap();
+    assert_eq!((report.claimed, report.delivered), (3, 3));
+    assert!(outbox_rows(&db.url).await.is_empty());
+    running.shutdown().await.unwrap();
+}
+
 /// 结算晚于租约被接手：本令牌已不持有的行删不掉，留给接手者，不会被两个 relay 各结算一次。
 #[tokio::test]
 async fn a_row_taken_over_by_another_relay_is_left_to_its_new_owner() {

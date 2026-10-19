@@ -208,6 +208,8 @@ When the order can be changed, putting the call that may be overloaded before th
 
 Structural validation of request bodies uses the facade feature `validate`: write the parameter as `kxed::http::extract::Valid<Json<T>>` and declare the rules on `T` with garde's derive; failure returns 422 `validation_failed`.
 
+Field errors that need a database lookup (an email already taken, a referenced record that does not exist) are built in the handler as a `FieldViolation` and handed to `ValidationRejection::localized`: the response has the same shape as a `Valid` rejection, `violations[].rule` is the rule code written here, and with the i18n plugin installed the message is looked up as `validation-<rule>` in the request's language, the same Fluent messages as declarative validation. `with_field_error` only writes `fields`, carries no `violations` and is not localized. The complete code and the Fluent key are in [validation messages in the i18n README](../../../plugins/i18n/README.md#校验文案).
+
 For a server-rendered form that shows field errors and the submitted input again after a failed validation, see [re-rendering after a failed form validation in the templates README](../../../plugins/templates/README.md#表单校验失败后重渲染).
 
 garde's derive expands to `::garde`, so an application that enables this feature also depends directly on the same version of `garde`, following `[workspace.dependencies]` in kxed's root `Cargo.toml` (currently 0.23, written as `garde = { version = "0.23", features = ["derive"] }`); a different version fails to compile with a garde trait mismatch. The complete form is `POST /signup` in [examples/http-features](../../../examples/http-features/README.md).

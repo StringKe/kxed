@@ -12,7 +12,9 @@ use std::time::Duration;
 pub fn runtime_error_of(error: RuntimeError) -> AppErr {
     let class = runtime_class(&error);
     let retry = runtime_retryable(&error);
-    let code = runtime_live_error(&error).map(|live| live.code());
+    let code = runtime_live_error(&error)
+        .map(|live| live.code())
+        .or_else(|| routing_code(&error));
     let mut converted = runtime_app_error(error).with_failure(&Classified(class));
     if let Some(code) = code {
         converted = converted.with_code(code);
@@ -21,6 +23,17 @@ pub fn runtime_error_of(error: RuntimeError) -> AppErr {
         converted = converted.with_retry_after(Duration::from_secs(1));
     }
     converted
+}
+
+/// 跨进程转交（通知动作与 mesh 转发）的结局：JSON 客户端按 code 区分结果未知、可重试与会话失效，不靠状态码猜。
+fn routing_code(error: &RuntimeError) -> Option<&'static str> {
+    match error {
+        RuntimeError::OutcomeUnknown => Some("livecell_outcome_unknown"),
+        RuntimeError::Interrupted => Some("livecell_interrupted"),
+        RuntimeError::Addressing => Some("livecell_unavailable"),
+        RuntimeError::SessionNotFound => Some("livecell_session_not_found"),
+        _ => None,
+    }
 }
 
 fn runtime_class(error: &RuntimeError) -> FailureClass {
@@ -130,6 +143,19 @@ mod tests {
             assert_eq!(error.status(), status, "{error}");
             assert_eq!(CallFailure::class(&error), class, "{error}");
             assert_eq!(error.retry_after().is_some(), retry, "{error}");
+        }
+    }
+
+    #[test]
+    fn cross_process_outcomes_carry_a_code() {
+        let cases = [
+            (RuntimeError::OutcomeUnknown, "livecell_outcome_unknown"),
+            (RuntimeError::Interrupted, "livecell_interrupted"),
+            (RuntimeError::Addressing, "livecell_unavailable"),
+            (RuntimeError::SessionNotFound, "livecell_session_not_found"),
+        ];
+        for (runtime, code) in cases {
+            assert_eq!(app(runtime).unwrap_err().code(), Some(code));
         }
     }
 
