@@ -88,7 +88,7 @@ impl RingProgress {
 }
 
 impl SchemaComponent for RingProgress {
-    fn render_schema(&self, context: &ClosureCtx<'_>) -> Html {
+    fn render_schema(&self, ctx: &ClosureCtx<'_>) -> Html {
         let ring = Ring::new(f64::from(self.thickness), 0.0);
         let mut svg = root()
             .class("kxed-ring-progress-svg")
@@ -99,7 +99,7 @@ impl SchemaComponent for RingProgress {
         }
         let mut used = 0.0;
         let mut summary = Vec::new();
-        for section in self.sections.get(context) {
+        for section in self.sections.get(ctx) {
             let length = clamp_percent(section.value).min(100.0 - used);
             summary.push(format!("{} {}%", section.label, svg_number(length)));
             if length > 0.0 {
@@ -111,7 +111,7 @@ impl SchemaComponent for RingProgress {
             }
             used += length;
         }
-        let label = self.label.get(context);
+        let label = self.label.get(ctx);
         let summary = if summary.is_empty() {
             label
         } else {
@@ -122,7 +122,7 @@ impl SchemaComponent for RingProgress {
             .role("img")
             .aria("label", summary)
             .child(svg);
-        if let Some(size) = self.size.get(context).data_value() {
+        if let Some(size) = self.size.get(ctx).data_value() {
             root = root.data(Size::DATA, size);
         }
         if let Some(center) = &self.center {
@@ -130,7 +130,7 @@ impl SchemaComponent for RingProgress {
                 HtmlDiv::new()
                     .class("kxed-ring-progress-center")
                     .aria("hidden", "true")
-                    .child(center.get(context)),
+                    .child(center.get(ctx)),
             );
         }
         root.to_html().style(progress_style())

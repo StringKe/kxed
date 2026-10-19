@@ -46,10 +46,10 @@ impl Widget for StatWidget {
         &self.chrome
     }
 
-    fn body(&self, context: &ClosureCtx<'_>) -> Html {
+    fn body(&self, ctx: &ClosureCtx<'_>) -> Html {
         HtmlDiv::new()
             .class(ElementKind::STAT_GRID.default_classes())
-            .children(self.stats.iter().map(|stat| stat.render(context)))
+            .children(self.stats.iter().map(|stat| stat.render(ctx)))
             .to_html()
     }
 }

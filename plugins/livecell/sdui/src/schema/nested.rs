@@ -21,11 +21,11 @@ pub(crate) struct NestedField {
 /// 正常渲染时按条目记下页面可见渲染过的字段名。
 pub(crate) type PathSink = Mutex<Vec<String>>;
 
-pub(crate) fn record(context: &ClosureCtx<'_>, name: &str, field: &Field) {
-    if let Some(paths) = context.paths() {
+pub(crate) fn record(ctx: &ClosureCtx<'_>, name: &str, field: &Field) {
+    if let Some(paths) = ctx.paths() {
         if field
             .visible
-            .get(&context.for_field(name, field.state.as_deref()))
+            .get(&ctx.for_field(name, field.state.as_deref()))
         {
             paths
                 .lock()
@@ -33,26 +33,26 @@ pub(crate) fn record(context: &ClosureCtx<'_>, name: &str, field: &Field) {
                 .push(name.to_string());
         }
     }
-    if let Some(collector) = context.collector() {
+    if let Some(collector) = ctx.collector() {
         collector
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .push(NestedField {
                 name: name.to_string(),
-                scope: context.scope().to_string(),
+                scope: ctx.scope().to_string(),
                 field: field.clone(),
             });
     }
 }
 
 /// 按渲染顺序返回容器下的全部子字段，外层容器排在自己的子字段之前，同名只保留第一次。
-pub(crate) fn expand(field: &Field, context: &ClosureCtx<'_>) -> Vec<NestedField> {
+pub(crate) fn expand(field: &Field, ctx: &ClosureCtx<'_>) -> Vec<NestedField> {
     let Some(render) = &field.nested else {
         return Vec::new();
     };
     let collector = Collector::default();
-    render(&context.collecting_into(&collector));
-    let mut seen = BTreeSet::from([field.prepare(context).name]);
+    render(&ctx.collecting_into(&collector));
+    let mut seen = BTreeSet::from([field.prepare(ctx).name]);
     collector
         .into_inner()
         .unwrap_or_else(PoisonError::into_inner)
@@ -62,41 +62,28 @@ pub(crate) fn expand(field: &Field, context: &ClosureCtx<'_>) -> Vec<NestedField
 }
 
 /// 收集渲染时一律出表单：预览只改变展示，store 里的块值仍按子字段声明校验与排除。
-pub(crate) fn collecting(context: &ClosureCtx<'_>) -> bool {
-    context.collector().is_some()
+pub(crate) fn collecting(ctx: &ClosureCtx<'_>) -> bool {
+    ctx.collector().is_some()
 }
 
 /// 向 runtime 登记集合的渲染方式。收集渲染的 HTML 会被丢弃，其中的集合（例如预览块里的）
 /// 并没有出现在页面上，登记了就等于为未渲染的 state 开放客户端引用。
-pub(crate) fn register_rendered(
-    context: &ClosureCtx<'_>,
-    name: &str,
-    collection: RenderedCollection,
-) {
-    if !collecting(context) {
+pub(crate) fn register_rendered(ctx: &ClosureCtx<'_>, name: &str, collection: RenderedCollection) {
+    if !collecting(ctx) {
         crate::store::rendered::register(name, collection);
     }
 }
 
 /// 字段 `name` 按整组选项渲染，`values` 是渲染出的全部选项取值。收集渲染不登记，理由同上。
-pub(crate) fn register_options(
-    context: &ClosureCtx<'_>,
-    name: &str,
-    values: Vec<serde_json::Value>,
-) {
-    if !collecting(context) {
+pub(crate) fn register_options(ctx: &ClosureCtx<'_>, name: &str, values: Vec<serde_json::Value>) {
+    if !collecting(ctx) {
         crate::store::rendered::options(name, values);
     }
 }
 
 /// 条目 `key` 可以经 `$field.duplicate` 复制，只复制 `fields` 这些相对路径。收集渲染不登记，理由同上。
-pub(crate) fn register_copies(
-    context: &ClosureCtx<'_>,
-    name: &str,
-    key: &str,
-    fields: Vec<String>,
-) {
-    if !collecting(context) {
+pub(crate) fn register_copies(ctx: &ClosureCtx<'_>, name: &str, key: &str, fields: Vec<String>) {
+    if !collecting(ctx) {
         crate::store::rendered::copyable(name, key, fields);
     }
 }
@@ -109,16 +96,16 @@ pub(crate) struct RenderedPaths(Vec<String>);
 impl RenderedPaths {
     /// 渲染条目 `scope`，`enabled` 时顺带记下其中的字段路径；外层条目同样需要这些路径，因此转交给外层。
     pub(crate) fn record<T>(
-        context: &ClosureCtx<'_>,
+        ctx: &ClosureCtx<'_>,
         scope: &str,
         enabled: bool,
         render: impl FnOnce(&ClosureCtx<'_>) -> T,
     ) -> (T, Self) {
         if !enabled {
-            return (render(context), Self::default());
+            return (render(ctx), Self::default());
         }
         let sink = PathSink::default();
-        let output = render(&context.recording_into(&sink));
+        let output = render(&ctx.recording_into(&sink));
         let names = sink.into_inner().unwrap_or_else(PoisonError::into_inner);
         let fields = names
             .iter()
@@ -127,7 +114,7 @@ impl RenderedPaths {
                 rest => rest.strip_prefix('.').map(str::to_string),
             })
             .collect();
-        if let Some(outer) = context.paths() {
+        if let Some(outer) = ctx.paths() {
             outer
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)

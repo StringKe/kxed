@@ -147,8 +147,8 @@ impl Autocomplete {
         self.render_with_context(&ClosureCtx::empty())
     }
 
-    pub(crate) fn render_with_context(&self, context: &ClosureCtx<'_>) -> Html {
-        let (prepared, text) = self.field.bind(&self.value, context);
+    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
+        let (prepared, text) = self.field.bind(&self.value, ctx);
         let ctx = prepared.ctx();
         let interactive = !self.field.disabled.get(&ctx) && !self.field.readonly.get(&ctx);
         let list_id = listbox::list_id(&prepared.name);

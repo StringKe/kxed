@@ -21,9 +21,9 @@ impl Visibility {
     }
 
     /// 服务端判定为不可见时返回 `None`；在途态总是渲染，由 runtime 接管 `hidden`。
-    fn attributes(&self, context: &ClosureCtx<'_>) -> Option<HtmlAttributes> {
+    fn attributes(&self, ctx: &ClosureCtx<'_>) -> Option<HtmlAttributes> {
         match self {
-            Self::Server(visible) => visible.get(context).then(HtmlAttributes::new),
+            Self::Server(visible) => visible.get(ctx).then(HtmlAttributes::new),
             Self::InFlight(state) => Some(
                 state
                     .apply(HtmlAttributes::new())
@@ -128,13 +128,13 @@ impl Spin {
 }
 
 impl SchemaComponent for Spin {
-    fn render_schema(&self, context: &ClosureCtx<'_>) -> Html {
-        let attributes = self.visibility.attributes(context);
+    fn render_schema(&self, ctx: &ClosureCtx<'_>) -> Html {
+        let attributes = self.visibility.attributes(ctx);
         let spinner = || {
             indicator(
-                self.size.get(context),
-                &self.label.get(context),
-                self.tip.as_ref().map(|tip| tip.get(context)),
+                self.size.get(ctx),
+                &self.label.get(ctx),
+                self.tip.as_ref().map(|tip| tip.get(ctx)),
             )
         };
         let Some(content) = &self.content else {
@@ -150,7 +150,7 @@ impl SchemaComponent for Spin {
         let mut container = HtmlDiv::new().class("kxed-spin-container").child(
             HtmlDiv::new()
                 .class("kxed-spin-content")
-                .child(content.get(context).render(context)),
+                .child(content.get(ctx).render(ctx)),
         );
         if let Some(attributes) = attributes {
             if self.visibility.is_server() {
@@ -215,12 +215,12 @@ impl LoadingOverlay {
 }
 
 impl SchemaComponent for LoadingOverlay {
-    fn render_schema(&self, context: &ClosureCtx<'_>) -> Html {
-        let overlay = self.visibility.attributes(context).map(|attributes| {
+    fn render_schema(&self, ctx: &ClosureCtx<'_>) -> Html {
+        let overlay = self.visibility.attributes(ctx).map(|attributes| {
             HtmlDiv::new()
                 .with_attributes(attributes.class("kxed-loading-overlay"))
                 .child(HtmlDiv::new().class("kxed-loading-overlay-backdrop"))
-                .child(indicator(Size::Lg, &self.label.get(context), None))
+                .child(indicator(Size::Lg, &self.label.get(ctx), None))
                 .to_html()
         });
         let Some(content) = &self.content else {
@@ -230,7 +230,7 @@ impl SchemaComponent for LoadingOverlay {
         };
         let mut container = HtmlDiv::new()
             .class("kxed-loading-container")
-            .child(content.get(context).render(context));
+            .child(content.get(ctx).render(ctx));
         if let Some(overlay) = overlay {
             if self.visibility.is_server() {
                 container = container.aria("busy", "true");

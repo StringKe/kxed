@@ -240,8 +240,8 @@ impl List {
 }
 
 impl SchemaComponent for List {
-    fn render_schema(&self, context: &ClosureCtx<'_>) -> Html {
-        render::render(self, context)
+    fn render_schema(&self, ctx: &ClosureCtx<'_>) -> Html {
+        render::render(self, ctx)
     }
 }
 

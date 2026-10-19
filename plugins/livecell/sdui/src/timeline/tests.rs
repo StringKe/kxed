@@ -18,6 +18,30 @@ fn deploys() -> Timeline {
 }
 
 #[test]
+fn viewer_time_zone_labels_carry_the_runtime_marker_only_with_a_machine_value() {
+    let html = Timeline::make()
+        .items([
+            TimelineItem::make("Shipped")
+                .time("2026-09-27 09:00 UTC")
+                .datetime("2026-09-27T09:00:00Z")
+                .viewer_time_zone(),
+            TimelineItem::make("Planned")
+                .time("Soon")
+                .viewer_time_zone(),
+        ])
+        .render()
+        .into_string();
+    assert_eq!(
+        html.matches("data-livecell-local-time=\"datetime\"")
+            .count(),
+        1,
+        "{html}"
+    );
+    assert!(html.contains(">2026-09-27 09:00 UTC</time>"), "{html}");
+    assert!(html.contains("<time>Soon</time>"), "{html}");
+}
+
+#[test]
 fn items_render_as_an_ordered_list_with_time_labels_and_colored_dots() {
     let html = deploys().render().into_string();
 

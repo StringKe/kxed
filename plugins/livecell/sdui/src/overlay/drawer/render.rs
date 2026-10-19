@@ -22,10 +22,10 @@ const TRANSITION: [(&str, &str); 4] = [
     ("x-transition:leave-end", "kxed-drawer-hidden"),
 ];
 
-pub(super) fn render(drawer: &Drawer, context: &ClosureCtx<'_>) -> Html {
-    let key = state_key(&drawer.key.get(context), "drawer");
+pub(super) fn render(drawer: &Drawer, ctx: &ClosureCtx<'_>) -> Html {
+    let key = state_key(&drawer.key.get(ctx), "drawer");
     let path = drawer_field(&key);
-    let open = drawer.is_open(context);
+    let open = drawer.is_open(ctx);
     let ids = Ids::new(&key);
     let options = json!({"path": path, "open": open, "live": drawer.live});
     // kxedSync 在开合转变时搬移焦点：打开聚焦面板，关闭还给来源或触发按钮。
@@ -36,7 +36,7 @@ pub(super) fn render(drawer: &Drawer, context: &ClosureCtx<'_>) -> Html {
         .attr("x-effect", "kxedSync()")
         .child(state_input(&path, open, drawer.live));
     if let Some(action) = &drawer.close_after {
-        let action = serde_json::to_string(&action.get(context)).expect("action name serializes");
+        let action = serde_json::to_string(&action.get(ctx)).expect("action name serializes");
         scope = scope.attr(
             "x-on:kxed:message-completed.dot.window",
             format!("kxedCompleted($event, {action})"),
@@ -50,16 +50,16 @@ pub(super) fn render(drawer: &Drawer, context: &ClosureCtx<'_>) -> Html {
             .alpine("x-bind:aria-expanded", "kxedOpen() ? 'true' : 'false'")
             .extra_attribute("aria-haspopup", "dialog")
             .extra_attribute("aria-controls", ids.panel.clone());
-        if let Some(id) = chrome.dropdown_tooltip_id(context, &tooltip_key) {
+        if let Some(id) = chrome.dropdown_tooltip_id(ctx, &tooltip_key) {
             trigger = trigger.extra_attribute("aria-describedby", id);
         }
-        scope = scope.child(trigger.render_control(context));
+        scope = scope.child(trigger.render_control(ctx));
     }
     let mut root = HtmlDiv::new()
         .class("kxed-drawer")
         .data("placement", drawer.placement.token())
         .attr("x-show", "kxedOpen()");
-    if let Some(size) = drawer.size.get(context).data_value() {
+    if let Some(size) = drawer.size.get(ctx).data_value() {
         root = root.data(crate::OverlaySize::DATA, size);
     }
     for (name, value) in TRANSITION {
@@ -76,14 +76,14 @@ pub(super) fn render(drawer: &Drawer, context: &ClosureCtx<'_>) -> Html {
             backdrop
         });
     }
-    root = root.child(panel(drawer, context, &ids));
+    root = root.child(panel(drawer, ctx, &ids));
     let html = scope
         .child(root)
         .to_html()
         .style(drawer_style())
         .with_assets(&drawer.assets);
     match &drawer.trigger {
-        Some(chrome) => chrome.with_dropdown_tooltip(context, &tooltip_key, html),
+        Some(chrome) => chrome.wrap_dropdown_tooltip(ctx, &tooltip_key, html),
         None => html,
     }
 }
@@ -120,11 +120,11 @@ fn state_input(path: &str, open: bool, live: bool) -> Html {
     input.data("livecell-restore", marker).to_html()
 }
 
-fn panel(drawer: &Drawer, context: &ClosureCtx<'_>, ids: &Ids) -> Html {
+fn panel(drawer: &Drawer, ctx: &ClosureCtx<'_>, ids: &Ids) -> Html {
     let description = drawer
         .description
         .as_ref()
-        .map(|description| description.get(context));
+        .map(|description| description.get(ctx));
     let mut panel = HtmlSection::new()
         .id(&ids.panel)
         .class("kxed-drawer-panel")
@@ -143,7 +143,7 @@ fn panel(drawer: &Drawer, context: &ClosureCtx<'_>, ids: &Ids) -> Html {
     if description.is_some() {
         panel = panel.aria("describedby", &ids.description);
     }
-    panel = panel.child(header(drawer, context, ids));
+    panel = panel.child(header(drawer, ctx, ids));
     if let Some(description) = description {
         panel = panel.child(
             HtmlP::new()
@@ -155,24 +155,24 @@ fn panel(drawer: &Drawer, context: &ClosureCtx<'_>, ids: &Ids) -> Html {
     panel = panel.child(
         HtmlDiv::new()
             .class("kxed-drawer-body")
-            .child(drawer.schema.get(context).render(context)),
+            .child(drawer.schema.get(ctx).render(ctx)),
     );
     if let Some(footer) = &drawer.footer {
         panel = panel.child(
             HtmlFooter::new()
                 .class("kxed-drawer-footer")
-                .child(footer.get(context).render(context)),
+                .child(footer.get(ctx).render(ctx)),
         );
     }
     panel.to_html()
 }
 
-fn header(drawer: &Drawer, context: &ClosureCtx<'_>, ids: &Ids) -> Html {
+fn header(drawer: &Drawer, ctx: &ClosureCtx<'_>, ids: &Ids) -> Html {
     let mut header = HtmlHeader::new().class("kxed-drawer-header").child(
         HtmlH2::new()
             .id(&ids.heading)
             .class("kxed-drawer-heading")
-            .child(Html::text(&drawer.heading.get(context))),
+            .child(Html::text(&drawer.heading.get(ctx))),
     );
     if drawer.closable {
         header = header.child(
@@ -180,7 +180,7 @@ fn header(drawer: &Drawer, context: &ClosureCtx<'_>, ids: &Ids) -> Html {
                 .r#type("button")
                 .class("kxed-drawer-close kxed-close-button")
                 .class(Color::Default.class())
-                .aria("label", drawer.close_label.get(context))
+                .aria("label", drawer.close_label.get(ctx))
                 .attr("x-on:click", "kxedSet(false)")
                 .child(Html::text("\u{d7}")),
         );

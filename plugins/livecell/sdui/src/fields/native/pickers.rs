@@ -29,8 +29,8 @@ impl DatePicker {
         self
     }
 
-    pub(crate) fn render_with_context(&self, context: &ClosureCtx<'_>) -> Html {
-        temporal::render(&self.field, &self.temporal, TemporalKind::Date, context)
+    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
+        temporal::render(&self.field, &self.temporal, TemporalKind::Date, ctx)
     }
 }
 
@@ -51,8 +51,8 @@ impl DateTimePicker {
         }
     }
 
-    pub(crate) fn render_with_context(&self, context: &ClosureCtx<'_>) -> Html {
-        temporal::render(&self.field, &self.temporal, TemporalKind::DateTime, context)
+    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
+        temporal::render(&self.field, &self.temporal, TemporalKind::DateTime, ctx)
     }
 }
 
@@ -74,8 +74,8 @@ impl TimePicker {
         }
     }
 
-    pub(crate) fn render_with_context(&self, context: &ClosureCtx<'_>) -> Html {
-        temporal::render(&self.field, &self.temporal, TemporalKind::Time, context)
+    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
+        temporal::render(&self.field, &self.temporal, TemporalKind::Time, ctx)
     }
 }
 

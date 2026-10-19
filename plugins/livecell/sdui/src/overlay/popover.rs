@@ -58,15 +58,15 @@ impl Popover {
 }
 
 impl SchemaComponent for Popover {
-    fn render_schema(&self, context: &ClosureCtx<'_>) -> Html {
-        if !self.chrome.is_rendered(context) {
+    fn render_schema(&self, ctx: &ClosureCtx<'_>) -> Html {
+        if !self.chrome.is_rendered(ctx) {
             return Html::default();
         }
-        let label = self.chrome.label_text(context);
+        let label = self.chrome.label_text(ctx);
         let key = self
             .key
             .as_ref()
-            .map_or_else(|| label.clone(), |key| key.get(context));
+            .map_or_else(|| label.clone(), |key| key.get(ctx));
         let token = state_key(&key, "popover");
         let panel_id = format!("kxed-popover-{token}");
         let tooltip_key = format!("{panel_id}-tooltip");
@@ -76,7 +76,7 @@ impl SchemaComponent for Popover {
             .alpine("x-bind:aria-expanded", "open ? 'true' : 'false'")
             .extra_attribute("aria-haspopup", "dialog")
             .extra_attribute("aria-controls", panel_id.clone());
-        if let Some(id) = self.chrome.dropdown_tooltip_id(context, &tooltip_key) {
+        if let Some(id) = self.chrome.dropdown_tooltip_id(ctx, &tooltip_key) {
             trigger = trigger.extra_attribute("aria-describedby", id);
         }
         let mut panel = HtmlDiv::new()
@@ -98,7 +98,7 @@ impl SchemaComponent for Popover {
                     HtmlP::new()
                         .id(&heading_id)
                         .class("kxed-popover-heading")
-                        .child(Html::text(&heading.get(context))),
+                        .child(Html::text(&heading.get(ctx))),
                 );
             }
             None => panel = panel.aria("label", label),
@@ -106,7 +106,7 @@ impl SchemaComponent for Popover {
         panel = panel.child(
             HtmlDiv::new()
                 .class("kxed-popover-body")
-                .child(self.schema.get(context).render(context)),
+                .child(self.schema.get(ctx).render(ctx)),
         );
         let popover = HtmlDiv::new()
             .class("kxed-overlay-anchor kxed-popover")
@@ -118,13 +118,13 @@ impl SchemaComponent for Popover {
             .attr("x-on:click.outside", "close()")
             .attr("x-on:focusout", "focusOut($event)")
             .attr("x-on:keydown.escape", "escape($event)")
-            .child(trigger.render_control(context))
+            .child(trigger.render_control(ctx))
             .child(panel)
             .to_html()
             .style(overlay_style())
             .with_assets(&self.chrome.assets);
         self.chrome
-            .with_dropdown_tooltip(context, &tooltip_key, popover)
+            .wrap_dropdown_tooltip(ctx, &tooltip_key, popover)
     }
 }
 

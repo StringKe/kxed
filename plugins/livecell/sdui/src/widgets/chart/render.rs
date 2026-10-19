@@ -4,7 +4,7 @@
 use super::shapes::{self, PALETTE};
 use super::{ChartKind, ChartSeries, ChartWidget};
 use crate::schema::{ClosureCtx, ElementKind};
-use crate::widgets::color::with_color;
+use crate::widgets::color::append_color;
 use crate::widgets::geometry::{Bounds, Plot};
 use crate::widgets::svg;
 use crate::{Html, HtmlDiv, HtmlElement, HtmlLi, HtmlP, HtmlSpan, HtmlUl, ToHtml};
@@ -23,20 +23,20 @@ const AXIS_RISE: f64 = 4.0;
 /// x 轴刻度上限。标签更多时按等距抽稀，否则文字会互相压住。
 const MAX_TICKS: usize = 8;
 
-pub(super) fn render(chart: &ChartWidget, context: &ClosureCtx<'_>) -> Html {
+pub(super) fn render(chart: &ChartWidget, ctx: &ClosureCtx<'_>) -> Html {
     let count = chart
         .series
         .iter()
         .map(|series| series.points().len())
         .max()
         .unwrap_or(0);
-    let name = chart.kind.label(context);
+    let name = chart.kind.label(ctx);
     let figure = match chart.kind {
         ChartKind::Doughnut | ChartKind::Pie => slices(chart, &name),
         _ => cartesian(chart, count, &name),
     };
     let Some(figure) = figure else {
-        return empty(chart, context);
+        return empty(chart, ctx);
     };
     let mut wrap = HtmlDiv::new()
         .class(ElementKind::CHART.default_classes())
@@ -50,10 +50,10 @@ pub(super) fn render(chart: &ChartWidget, context: &ClosureCtx<'_>) -> Html {
 }
 
 /// 空数据落到一句说明上。空 SVG 在卡片里只是一块没有解释的留白，说明占住图形的高度。
-fn empty(chart: &ChartWidget, context: &ClosureCtx<'_>) -> Html {
+fn empty(chart: &ChartWidget, ctx: &ClosureCtx<'_>) -> Html {
     HtmlP::new()
         .class("kxed-chart-empty")
-        .child(Html::text(&chart.empty_message.get(context)))
+        .child(Html::text(&chart.empty_message.get(ctx)))
         .to_html()
 }
 
@@ -191,7 +191,7 @@ fn legend(chart: &ChartWidget) -> Option<Html> {
         let mut item = HtmlLi::new()
             .class(ElementKind::CHART_LEGEND_ITEM.default_classes())
             .data("series", (lane % PALETTE).to_string());
-        if let Some(style) = with_color("", series.color_value()) {
+        if let Some(style) = append_color("", series.color_value()) {
             item = item.attr("style", style);
         }
         let label = HtmlSpan::new()

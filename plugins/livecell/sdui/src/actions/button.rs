@@ -36,12 +36,7 @@ impl Button {
         self
     }
 
-    pub fn arguments(mut self, arguments: impl IntoIterator<Item = Value>) -> Self {
-        self.arguments = Closure::value(arguments.into_iter().collect());
-        self
-    }
-
-    pub fn arguments_with(mut self, arguments: impl IntoClosure<Vec<Value>>) -> Self {
+    pub fn arguments(mut self, arguments: impl IntoClosure<Vec<Value>>) -> Self {
         self.arguments = arguments.into_closure();
         self
     }
@@ -69,7 +64,7 @@ impl Button {
         if button.__rendered().is_empty() {
             return button;
         }
-        self.chrome.with_tooltip(ctx, button)
+        self.chrome.wrap_tooltip(ctx, button)
     }
 
     /// 不带悬停说明的按钮。带 modal 的 Action 把说明包在整个 action 外壳上，触发按钮的 `x-ref` 才留在外壳的作用域里。

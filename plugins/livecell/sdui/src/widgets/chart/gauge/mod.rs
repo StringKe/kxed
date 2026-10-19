@@ -185,9 +185,9 @@ impl Widget for GaugeChart {
         &self.chrome
     }
 
-    fn body(&self, context: &ClosureCtx<'_>) -> Html {
+    fn body(&self, ctx: &ClosureCtx<'_>) -> Html {
         let scale = Scale::new(self.min, self.max);
-        let raw = self.value.get(context);
+        let raw = self.value.get(ctx);
         let clamped = scale.clamp(raw);
         let segments = self.segments(scale);
         dial::Reading {
@@ -197,7 +197,7 @@ impl Widget for GaugeChart {
             color: self.active_color(&segments, clamped),
             segments,
             unit: &self.unit,
-            label: self.label.get(context),
+            label: self.label.get(ctx),
             sweep: self.sweep,
             indicator: self.indicator,
         }
@@ -206,8 +206,8 @@ impl Widget for GaugeChart {
 }
 
 impl SchemaComponent for GaugeChart {
-    fn render_schema(&self, context: &ClosureCtx<'_>) -> Html {
-        render_widget(self, context)
+    fn render_schema(&self, ctx: &ClosureCtx<'_>) -> Html {
+        render_widget(self, ctx)
     }
 }
 

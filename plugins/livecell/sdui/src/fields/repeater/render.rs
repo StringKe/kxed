@@ -14,8 +14,8 @@ use crate::{Html, HtmlDiv, HtmlSpan, ToHtml};
 use serde_json::{json, Value};
 
 impl Repeater {
-    pub(crate) fn render_with_context(&self, context: &ClosureCtx<'_>) -> Html {
-        let prepared = self.field.prepare(context);
+    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
+        let prepared = self.field.prepare(ctx);
         let (items, rendered) = self.resolve_items(&prepared.ctx(), &prepared.name);
         let keys: Vec<String> = {
             let ctx = prepared.ctx();
@@ -26,7 +26,7 @@ impl Repeater {
             return Html::default();
         }
         if let Some(collection) = rendered {
-            register_rendered(context, &prepared.name, collection);
+            register_rendered(ctx, &prepared.name, collection);
         }
         let control = {
             let ctx = prepared.ctx();

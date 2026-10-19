@@ -17,7 +17,10 @@ pub use access::{
     NAVIGATION_CONCURRENCY,
 };
 pub use active::{normalize_path, NavigationActive};
-pub use badge::{navigation_badge_html, navigation_badge_target, NavigationBadge};
+pub use badge::{
+    navigation_badge_html, navigation_badge_name_html, navigation_badge_name_target,
+    navigation_badge_target, NavigationBadge,
+};
 pub use group::NavigationGroup;
 pub use item::NavigationItem;
 pub use render::DEFAULT_NAVIGATION_LABEL;

@@ -1,9 +1,9 @@
 //! 侧栏导航的渲染。这里只读已解析的树：授权在 `Navigation::resolve` 里做完了，
 //! 渲染路径上不再有任何裁决，也不再有 await。
 
+use super::badge::{badge_name, navigation_badge_name_target, NavigationBadge};
 use super::initials::Initials;
 use super::resolved::{ResolvedGroup, ResolvedItem, ResolvedNavigation};
-use crate::i18n::MessageArg;
 use crate::overlay::DROPDOWN_TRANSITION;
 use crate::schema::{ClosureCtx, ElementKind, SchemaComponent};
 use crate::{Html, HtmlA, HtmlButton, HtmlDiv, HtmlLi, HtmlNav, HtmlSpan, HtmlUl, ToHtml};
@@ -13,8 +13,8 @@ use crate::{OverlayPlacement, Tooltip};
 pub const DEFAULT_NAVIGATION_LABEL: &str = "sdui-navigation";
 
 impl SchemaComponent for ResolvedNavigation {
-    fn render_schema(&self, context: &ClosureCtx<'_>) -> Html {
-        render_navigation(self, context, &context.sdui(DEFAULT_NAVIGATION_LABEL))
+    fn render_schema(&self, ctx: &ClosureCtx<'_>) -> Html {
+        render_navigation(self, ctx, &ctx.sdui(DEFAULT_NAVIGATION_LABEL))
     }
 }
 
@@ -100,23 +100,18 @@ fn group_header(
     let key = Some(group.group_key())
         .filter(|key| !key.is_empty())
         .map(|key| format!("nav-group-{key}"));
-    Some(collapsed_tooltip(label, key, header, ctx))
+    Some(collapsed_tooltip(label, key, header).render_schema(ctx))
 }
 
 /// 桌面折叠态只剩图标列，名称靠 Tooltip 给出；展开态与窄屏由 panel-navigation.css 藏起说明，不与可见文字重复。
-fn collapsed_tooltip(
-    label: String,
-    key: Option<String>,
-    target: Html,
-    ctx: &ClosureCtx<'_>,
-) -> Html {
+fn collapsed_tooltip(label: String, key: Option<String>, target: Html) -> Tooltip {
     let mut tooltip = Tooltip::html(label, target)
         .placement(OverlayPlacement::End)
         .class(ElementKind::NAV_TOOLTIP.default_classes());
     if let Some(key) = key {
         tooltip = tooltip.key(key);
     }
-    tooltip.render_schema(ctx)
+    tooltip
 }
 
 /// 图标优先；没有图标时给 `Initials` 算出的首字徽记，折叠后每一项仍看得出是哪一项。徽记只在折叠态显示，读屏读的是标签。
@@ -163,12 +158,19 @@ fn render_items(
 }
 
 fn render_item(item: &ResolvedItem, ctx: &ClosureCtx<'_>, initials: &Initials) -> Html {
-    let control = collapsed_tooltip(
+    let mut control = collapsed_tooltip(
         collapsed_name(item, ctx),
         Some(format!("nav-{}", item.item_key())),
         item_control(item, ctx, initials),
-        ctx,
     );
+    if item
+        .badge
+        .as_ref()
+        .is_some_and(NavigationBadge::is_deferred)
+    {
+        control = control.text_target(navigation_badge_name_target(item.item_key()));
+    }
+    let control = control.render_schema(ctx);
     let mut entry = HtmlLi::new().child(control);
     if item.children().iter().any(|child| child.is_visible(ctx)) {
         entry = entry.child(render_items(
@@ -182,19 +184,11 @@ fn render_item(item: &ResolvedItem, ctx: &ClosureCtx<'_>, initials: &Initials) -
     entry.to_html()
 }
 
-/// 折叠后徽章只剩角标圆点，计数写进名称说明；延迟徽章渲染时还没有数字，说明只有名称。
+/// 折叠后徽章只剩角标圆点，计数写进名称说明；延迟徽章渲染时还没有数字，说明先只有名称，
+/// 名称包在 `navigation_badge_name_target` 里，推送端补计数时一并替换。
 fn collapsed_name(item: &ResolvedItem, ctx: &ClosureCtx<'_>) -> String {
-    let label = item.label_text(ctx);
-    match item.badge.as_ref().and_then(|badge| badge.text(ctx)) {
-        Some(count) => ctx.sdui_with(
-            "sdui-navigation-badge",
-            &[
-                ("label", MessageArg::Text(label)),
-                ("count", MessageArg::Text(count)),
-            ],
-        ),
-        None => label,
-    }
+    let count = item.badge.as_ref().and_then(|badge| badge.text(ctx));
+    badge_name(&item.label_text(ctx), count.as_deref().unwrap_or(""), ctx)
 }
 
 /// 自己或某个可见后代处于激活态。被 `visible` 藏起来的后代不算，否则父条目会把当前页标记让给一个看不见的子项。

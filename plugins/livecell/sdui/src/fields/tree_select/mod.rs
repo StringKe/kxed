@@ -100,8 +100,8 @@ impl TreeSelect {
         }
     }
 
-    pub(crate) fn render_with_context(&self, context: &ClosureCtx<'_>) -> Html {
-        let prepared = self.field.prepare(context);
+    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
+        let prepared = self.field.prepare(ctx);
         let binding = ValueBinding {
             path: prepared.name.clone(),
             mode: self.mode(),

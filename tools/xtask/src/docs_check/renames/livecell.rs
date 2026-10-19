@@ -177,4 +177,8 @@ pub(super) const RENAMES: &[(&str, &str, &str)] = &[
     ("DashboardWidget::widget", "DashboardWidget::build", "fly-dashboard-widget-data"),
     ("datetime_using", "DateColumn::datetime", "sdui-date-column-datetime"),
     ("LivecellRuntime::push", "LivecellRuntime::broadcast(topic, effect)", "livecell-runtime-addressing"),
+    ("arguments_with", "arguments(|ctx| ..)", "sdui-arguments-closure"),
+    ("ActionChrome::with_tooltip", "ActionChrome::wrap_tooltip", "sdui-wrap-tooltip"),
+    (".with_tooltip(", "ActionChrome::wrap_tooltip", "sdui-wrap-tooltip"),
+    ("with_cell_tooltip", "PreparedColumn::wrap_cell_tooltip", "sdui-wrap-tooltip"),
 ];

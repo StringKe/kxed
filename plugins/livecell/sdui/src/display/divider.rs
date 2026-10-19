@@ -71,7 +71,7 @@ impl Divider {
 }
 
 impl SchemaComponent for Divider {
-    fn render_schema(&self, context: &ClosureCtx<'_>) -> Html {
+    fn render_schema(&self, ctx: &ClosureCtx<'_>) -> Html {
         if self.orientation == DividerOrientation::Vertical {
             return HtmlDiv::new()
                 .class("kxed-divider")
@@ -103,7 +103,7 @@ impl SchemaComponent for Divider {
             .child(
                 HtmlSpan::new()
                     .class("kxed-divider-text")
-                    .child(Html::text(&label.get(context)))
+                    .child(Html::text(&label.get(ctx)))
                     .to_html(),
             )
             .child(line())

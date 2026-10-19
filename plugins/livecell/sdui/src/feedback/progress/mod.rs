@@ -168,12 +168,12 @@ impl Progress {
     }
 
     /// 多段时各段的已夹宽度；总和不超过 100。
-    fn section_widths(&self, context: &ClosureCtx<'_>) -> Vec<(f64, &Section)> {
+    fn section_widths(&self, ctx: &ClosureCtx<'_>) -> Vec<(f64, &Section)> {
         let mut used = 0.0;
         self.sections
             .iter()
             .map(|section| {
-                let width = clamp_percent(section.value.get(context)).min(100.0 - used);
+                let width = clamp_percent(section.value.get(ctx)).min(100.0 - used);
                 used += width;
                 (width, section)
             })
@@ -218,24 +218,24 @@ fn bar(width: f64, color: Option<Color>) -> Html {
 }
 
 impl SchemaComponent for Progress {
-    fn render_schema(&self, context: &ClosureCtx<'_>) -> Html {
-        let widths = self.section_widths(context);
+    fn render_schema(&self, ctx: &ClosureCtx<'_>) -> Html {
+        let widths = self.section_widths(ctx);
         let percent = if widths.is_empty() {
-            clamp_percent(self.percent.get(context))
+            clamp_percent(self.percent.get(ctx))
         } else {
             widths.iter().map(|(width, _)| width).sum()
         };
         let status = match &self.status {
-            Some(status) => status.get(context),
+            Some(status) => status.get(ctx),
             None if percent >= 100.0 => ProgressStatus::Success,
             None => ProgressStatus::Normal,
         };
         let color = self
             .color
             .as_ref()
-            .map_or_else(|| status.color(), |color| color.get(context));
+            .map_or_else(|| status.color(), |color| color.get(ctx));
         let text = match &self.format {
-            Some(format) => format.get(context),
+            Some(format) => format.get(ctx),
             None if !widths.is_empty() => widths
                 .iter()
                 .map(|(width, section)| format!("{} {}%", section.label, svg_number(*width)))
@@ -253,13 +253,13 @@ impl SchemaComponent for Progress {
             .data("kind", kind_token(self.kind))
             .data("status", status.token())
             .role("progressbar")
-            .aria("label", self.label.get(context))
+            .aria("label", self.label.get(ctx))
             .aria("valuemin", "0")
             .aria("valuemax", "100")
             .aria("valuenow", svg_number(percent))
             .aria("valuetext", text.clone())
             .child(figure);
-        if let Some(size) = self.size.get(context).data_value() {
+        if let Some(size) = self.size.get(ctx).data_value() {
             root = root.data(Size::DATA, size);
         }
         if self.show_info {

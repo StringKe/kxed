@@ -83,8 +83,8 @@ fn collection_field(
 macro_rules! schema_field {
     ($($field:ty),+ $(,)?) => {$(
         impl crate::schema::SchemaComponent for $field {
-            fn render_schema(&self, context: &crate::ClosureCtx<'_>) -> crate::Html {
-                self.render_with_context(context)
+            fn render_schema(&self, ctx: &crate::ClosureCtx<'_>) -> crate::Html {
+                self.render_with_context(ctx)
             }
         }
     )+};

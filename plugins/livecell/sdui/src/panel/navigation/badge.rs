@@ -1,12 +1,15 @@
 //! 导航 badge。同步 badge 在 render 时求值；延迟 badge 首屏只出一个带稳定 id 的空壳，
 //! 数字随后由推送端用 `Effect::Morph` 补上，首屏因此不必等一串计数查询。
 
+use crate::i18n::{MessageArg, PageLanguage};
 use crate::schema::{Closure, ClosureCtx, Color, ElementKind, IntoClosure, SchemaComponent};
 use crate::{Html, HtmlSpan, ToHtml, Tooltip};
 
 /// 延迟 badge 的 morph target 前缀。浏览器按 `lc-<target>` 找元素，
 /// 前缀让导航 badge 与页面里其他 morph 目标不会撞名。
 const BADGE_TARGET_PREFIX: &str = "nav-badge-";
+/// 名称说明的 morph target 前缀，与徽章前缀不同，`orders-name` 这类 key 不会与别的条目撞名。
+const NAME_TARGET_PREFIX: &str = "nav-name-";
 
 #[derive(Clone)]
 pub struct NavigationBadge {
@@ -49,7 +52,7 @@ impl NavigationBadge {
         self.value.is_none()
     }
 
-    /// 同步徽章此刻的文字，写进折叠侧栏的名称说明；延迟徽章的数字由 morph 补上，说明里不带。
+    /// 同步徽章此刻的文字，写进折叠侧栏的名称说明；延迟徽章首屏没有数字，推送端经 `navigation_badge_name_html` 补进说明。
     pub(crate) fn text(&self, ctx: &ClosureCtx<'_>) -> Option<String> {
         let text = self.value.as_ref()?.get(ctx);
         (!text.is_empty()).then_some(text)
@@ -91,6 +94,42 @@ pub fn navigation_badge_html(key: &str, text: &str, color: Color) -> Html {
     badge_element(Some(key), text, color).to_html()
 }
 
+/// 带延迟徽章的条目在折叠侧栏里的名称说明。折叠后徽章只剩圆点，推送计数时对它再 morph 一次，
+/// 例如 `ctx.morph(navigation_badge_name_target("orders"), navigation_badge_name_html("orders", "Orders", "12", ctx))`。
+pub fn navigation_badge_name_target(key: &str) -> String {
+    format!("{NAME_TARGET_PREFIX}{}", slug(key))
+}
+
+/// 名称说明的替换内容：`label` 是条目名，`count` 为空串时只写名称，否则按 `sdui-navigation-badge` 写成「Orders (12)」。
+pub fn navigation_badge_name_html(
+    key: &str,
+    label: &str,
+    count: &str,
+    page: &impl PageLanguage,
+) -> Html {
+    let target = navigation_badge_name_target(key);
+    HtmlSpan::new()
+        .id(format!("lc-{target}"))
+        .data("livecell-id", target)
+        .child(Html::text(&badge_name(label, count, page)))
+        .to_html()
+}
+
+/// 折叠侧栏的名称说明：有计数时名称后附计数，与首屏渲染和推送端同一份格式。
+pub(crate) fn badge_name(label: &str, count: &str, page: &impl PageLanguage) -> String {
+    if count.is_empty() {
+        return label.to_string();
+    }
+    crate::i18n::builtin().text_with(
+        page,
+        "sdui-navigation-badge",
+        &[
+            ("label", MessageArg::Text(label.to_string())),
+            ("count", MessageArg::Text(count.to_string())),
+        ],
+    )
+}
+
 /// 几何与配色复用 Badge 的 filled sm 档，`kxed-nav-badge` 只承担侧栏折叠与空壳隐藏。
 fn badge_element(key: Option<&str>, text: &str, color: Color) -> HtmlSpan {
     let mut badge = HtmlSpan::new()
@@ -126,7 +165,10 @@ fn slug(key: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{navigation_badge_html, navigation_badge_target, NavigationBadge};
+    use super::{
+        navigation_badge_html, navigation_badge_name_html, navigation_badge_name_target,
+        navigation_badge_target, NavigationBadge,
+    };
     use crate::schema::{ClosureCtx, Color};
 
     #[test]
@@ -185,5 +227,43 @@ mod tests {
     #[test]
     fn targets_stay_selectable_after_unsafe_keys() {
         assert_eq!(navigation_badge_target("a b/c"), "nav-badge-a-b-c");
+        assert_eq!(navigation_badge_name_target("a b/c"), "nav-name-a-b-c");
+        assert_ne!(
+            navigation_badge_name_target("orders"),
+            navigation_badge_target("orders-name")
+        );
+    }
+
+    #[test]
+    fn deferred_badges_leave_a_collapsed_name_that_the_push_side_fills_with_the_count() {
+        let navigation = crate::Navigation::new()
+            .items([
+                crate::NavigationItem::make("Orders", "/orders").badge(NavigationBadge::deferred())
+            ])
+            .resolve_public("/");
+        let html =
+            crate::panel::navigation::render_navigation(&navigation, &ClosureCtx::empty(), "Main")
+                .into_string();
+        let target = navigation_badge_name_target(navigation.groups()[0].items[0].item_key());
+        assert!(
+            html.contains(&format!(
+                "<span id=\"lc-{target}\" data-livecell-id=\"{target}\">Orders</span>"
+            )),
+            "{html}"
+        );
+        let pushed = navigation_badge_name_html(
+            navigation.groups()[0].items[0].item_key(),
+            "Orders",
+            "12",
+            &ClosureCtx::empty(),
+        )
+        .into_string();
+        assert_eq!(
+            pushed,
+            format!("<span id=\"lc-{target}\" data-livecell-id=\"{target}\">Orders (12)</span>")
+        );
+        let empty =
+            navigation_badge_name_html("orders", "Orders", "", &ClosureCtx::empty()).into_string();
+        assert!(empty.ends_with(">Orders</span>"), "{empty}");
     }
 }

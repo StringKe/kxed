@@ -194,7 +194,7 @@ impl TenantSwitcher {
         }
         let html = wrapper.to_html().with_assets(&self.chrome.assets);
         self.chrome
-            .with_dropdown_tooltip(ctx, &ids.tooltip_key(), html)
+            .wrap_dropdown_tooltip(ctx, &ids.tooltip_key(), html)
     }
 
     fn trigger(&self, ctx: &ClosureCtx<'_>, ids: &DropdownIds) -> Html {

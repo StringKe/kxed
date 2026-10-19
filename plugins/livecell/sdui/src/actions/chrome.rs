@@ -2,7 +2,7 @@
 //! 共用的展示、授权与快捷键状态，自己不产出任何元素，由持有它的类型决定挂到哪个标签上。
 
 use super::keybinding::shortcut_bindings;
-use crate::overlay::tooltip_id;
+use crate::overlay::{hashed_key, tooltip_id};
 use crate::schema::{
     Closure, ClosureCtx, Color, ElementKind, IconPosition, IntoClosure, SchemaComponent, Size,
     Variant,
@@ -92,7 +92,7 @@ impl ActionChrome {
     }
 
     /// 通用属性：槽位 class、额外 class、颜色、可访问名、额外属性与 Alpine 指令。tooltip 不是属性，
-    /// 由 `with_tooltip` 包在渲染好的控件外。不含尺寸与 variant，链接叠上按钮的内边距与字号会整体改变正文排版。
+    /// 由 `wrap_tooltip` 包在渲染好的控件外。不含尺寸与 variant，链接叠上按钮的内边距与字号会整体改变正文排版。
     pub fn attributes(&self, ctx: &ClosureCtx<'_>, kind: ElementKind) -> HtmlAttributes {
         let mut attributes = HtmlAttributes::new().class(kind.default_classes());
         for class in &self.extra_classes {
@@ -122,18 +122,28 @@ impl ActionChrome {
 
     /// 把 `tooltip` 写成包在控件外的 SDUI `Tooltip`，说明关联到控件根元素；没有说明时原样返回。
     /// 自定义 action 渲染完自己的按钮或链接后调用它，悬停说明因此与内置 action 是同一种。
-    pub fn with_tooltip(&self, ctx: &ClosureCtx<'_>, control: Html) -> Html {
-        match self.tooltip_text(ctx) {
-            Some(text) => Tooltip::html(text, control)
-                .class(ElementKind::ACTION_TOOLTIP.default_classes())
-                .render_schema(ctx),
-            None => control,
-        }
+    /// id 由说明、ctx 的名字与控件 markup 导出：表格行动作的 ctx 名字是本表命名空间加行键，同一页两张表里行参数相同的同一个动作，说明 id 也不同。
+    pub fn wrap_tooltip(&self, ctx: &ClosureCtx<'_>, control: Html) -> Html {
+        let Some(text) = self.tooltip_text(ctx) else {
+            return control;
+        };
+        let key = format!(
+            "action-{}",
+            hashed_key(&format!(
+                "{text}\u{0}{}\u{0}{}",
+                ctx.name(),
+                control.__rendered()
+            ))
+        );
+        Tooltip::html(text, control)
+            .key(key)
+            .class(ElementKind::ACTION_TOOLTIP.default_classes())
+            .render_schema(ctx)
     }
 
     /// 下拉组件的根是带菜单状态的容器，触发按钮不能单独包进 Tooltip（说明的 `open` 会遮住菜单的 `open`）：
     /// 说明包住整个下拉，`aria-describedby` 由调用方按 `dropdown_tooltip_id` 写到触发按钮上。
-    pub(crate) fn with_dropdown_tooltip(
+    pub(crate) fn wrap_dropdown_tooltip(
         &self,
         ctx: &ClosureCtx<'_>,
         key: &str,

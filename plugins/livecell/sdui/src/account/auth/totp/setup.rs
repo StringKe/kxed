@@ -185,10 +185,10 @@ struct QrSlot {
 }
 
 impl crate::SchemaComponent for QrSlot {
-    fn render_schema(&self, context: &ClosureCtx<'_>) -> Html {
+    fn render_schema(&self, ctx: &ClosureCtx<'_>) -> Html {
         HtmlDiv::new()
             .class(ElementKind::TOTP_QR.default_classes())
-            .child(self.qr.get(context))
+            .child(self.qr.get(ctx))
             .to_html()
     }
 }

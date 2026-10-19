@@ -32,8 +32,8 @@ pub use crate::infolist::Split;
 macro_rules! schema_layout {
     ($($layout:ty),+ $(,)?) => {$(
         impl crate::schema::SchemaComponent for $layout {
-            fn render_schema(&self, context: &crate::ClosureCtx<'_>) -> crate::Html {
-                self.render_with_context(context)
+            fn render_schema(&self, ctx: &crate::ClosureCtx<'_>) -> crate::Html {
+                self.render_with_context(ctx)
             }
         }
     )+};

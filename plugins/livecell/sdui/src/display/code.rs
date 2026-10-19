@@ -53,19 +53,19 @@ impl Code {
         self.render_schema(&ClosureCtx::empty())
     }
 
-    fn copy_button(&self, text: &str, context: &ClosureCtx<'_>) -> Html {
+    fn copy_button(&self, text: &str, ctx: &ClosureCtx<'_>) -> Html {
         HtmlButton::new()
             .r#type("button")
             .class(ElementKind::COPY_BUTTON.default_classes())
             .data("livecell-copy", text)
-            .child(Html::text(&self.copy_label.get(context)))
+            .child(Html::text(&self.copy_label.get(ctx)))
             .to_html()
     }
 }
 
 impl SchemaComponent for Code {
-    fn render_schema(&self, context: &ClosureCtx<'_>) -> Html {
-        let text = self.text.get(context);
+    fn render_schema(&self, ctx: &ClosureCtx<'_>) -> Html {
+        let text = self.text.get(ctx);
         if !self.block {
             return HtmlCode::new()
                 .class("kxed-code")
@@ -75,7 +75,7 @@ impl SchemaComponent for Code {
         }
         let mut pre = HtmlPre::new().class("kxed-code-pre");
         if let Some(syntax) = &self.syntax {
-            let syntax = syntax.get(context);
+            let syntax = syntax.get(ctx);
             if !syntax.is_empty() {
                 pre = pre.data("language", syntax);
             }
@@ -85,7 +85,7 @@ impl SchemaComponent for Code {
             .class("kxed-code-block")
             .child(body.to_html());
         if self.copyable && !text.is_empty() {
-            wrapper = wrapper.child(self.copy_button(&text, context));
+            wrapper = wrapper.child(self.copy_button(&text, ctx));
         }
         wrapper.to_html().style(display_style())
     }

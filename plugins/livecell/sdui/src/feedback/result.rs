@@ -158,9 +158,9 @@ impl ResultView {
         self.render_schema(&ClosureCtx::empty())
     }
 
-    fn figure(&self, context: &ClosureCtx<'_>) -> Html {
+    fn figure(&self, ctx: &ClosureCtx<'_>) -> Html {
         let body = match (&self.icon, self.status.code()) {
-            (Some(icon), _) => icon.get(context),
+            (Some(icon), _) => icon.get(ctx),
             (None, Some(code)) => HtmlSpan::new()
                 .class("kxed-result-code")
                 .child(Html::text(code))
@@ -176,17 +176,17 @@ impl ResultView {
 }
 
 impl SchemaComponent for ResultView {
-    fn render_schema(&self, context: &ClosureCtx<'_>) -> Html {
-        let title = self.title.as_ref().map_or_else(
-            || self.status.default_title(context),
-            |title| title.get(context),
-        );
+    fn render_schema(&self, ctx: &ClosureCtx<'_>) -> Html {
+        let title = self
+            .title
+            .as_ref()
+            .map_or_else(|| self.status.default_title(ctx), |title| title.get(ctx));
         let mut section = HtmlSection::new()
             .class("kxed-result")
             .class(self.status.color().class())
             .data("status", self.status.token())
             .role(self.status.role())
-            .child(self.figure(context))
+            .child(self.figure(ctx))
             .child(
                 HtmlH2::new()
                     .class("kxed-result-title")
@@ -196,21 +196,21 @@ impl SchemaComponent for ResultView {
             section = section.child(
                 HtmlP::new()
                     .class("kxed-result-subtitle")
-                    .child(Html::text(&subtitle.get(context))),
+                    .child(Html::text(&subtitle.get(ctx))),
             );
         }
         if let Some(extra) = &self.extra {
             section = section.child(
                 HtmlDiv::new()
                     .class("kxed-result-extra")
-                    .child(extra.get(context).render(context)),
+                    .child(extra.get(ctx).render(ctx)),
             );
         }
         if let Some(content) = &self.content {
             section = section.child(
                 HtmlDiv::new()
                     .class("kxed-result-content")
-                    .child(content.get(context).render(context)),
+                    .child(content.get(ctx).render(ctx)),
             );
         }
         section.to_html().style(feedback_style())

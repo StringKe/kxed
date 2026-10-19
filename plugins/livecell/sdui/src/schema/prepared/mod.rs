@@ -17,18 +17,18 @@ pub struct PreparedField<'a> {
 }
 
 impl<'a> PreparedField<'a> {
-    pub(super) fn new(mut field: Field, context: &ClosureCtx<'a>) -> Self {
-        let name = context.qualify(&field.name.get(context));
-        super::nested::record(context, &name, &field);
+    pub(super) fn new(mut field: Field, ctx: &ClosureCtx<'a>) -> Self {
+        let name = ctx.qualify(&field.name.get(ctx));
+        super::nested::record(ctx, &name, &field);
         if field.error.is_none() {
-            field.error = context
+            field.error = ctx
                 .validation_error(&name)
                 .map(|message| Closure::value(message.to_string()));
         }
         Self {
             name,
             field,
-            base: *context,
+            base: *ctx,
         }
     }
 

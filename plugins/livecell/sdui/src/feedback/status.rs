@@ -110,33 +110,33 @@ impl StatusView {
         self.render_schema(&ClosureCtx::empty())
     }
 
-    fn default_error(&self, message: String, context: &ClosureCtx<'_>) -> Html {
+    fn default_error(&self, message: String, ctx: &ClosureCtx<'_>) -> Html {
         let mut result = ResultView::make(ResultStatus::Error)
-            .title(context.sdui("sdui-status-error"))
+            .title(ctx.sdui("sdui-status-error"))
             .subtitle(message);
         if let Some(action) = &self.retry {
-            let retry = Button::make(self.retry_label.get(context)).action(action.get(context));
+            let retry = Button::make(self.retry_label.get(ctx)).action(action.get(ctx));
             result = result.extra(Schema::new().component(retry));
         }
-        result.render_schema(context)
+        result.render_schema(ctx)
     }
 }
 
 impl SchemaComponent for StatusView {
-    fn render_schema(&self, context: &ClosureCtx<'_>) -> Html {
-        match self.state.get(context) {
+    fn render_schema(&self, ctx: &ClosureCtx<'_>) -> Html {
+        match self.state.get(ctx) {
             ViewState::Ready => self
                 .content
                 .as_ref()
-                .map(|content| content.get(context).render(context))
+                .map(|content| content.get(ctx).render(ctx))
                 .unwrap_or_default(),
-            ViewState::Loading => self.loading.render(context),
-            ViewState::Empty => self.empty.render(context),
-            ViewState::Forbidden => self.forbidden.render(context),
-            ViewState::NotFound => self.not_found.render(context),
+            ViewState::Loading => self.loading.render(ctx),
+            ViewState::Empty => self.empty.render(ctx),
+            ViewState::Forbidden => self.forbidden.render(ctx),
+            ViewState::NotFound => self.not_found.render(ctx),
             ViewState::Error(message) => match &self.error {
-                Some(error) => error.render(context),
-                None => self.default_error(message, context),
+                Some(error) => error.render(ctx),
+                None => self.default_error(message, ctx),
             },
         }
     }

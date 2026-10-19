@@ -187,7 +187,7 @@ impl Column {
         self.styled(attributes, ctx, &self.extra_header_attributes, extra_style)
     }
 
-    /// `<td>` 的属性：单元格槽位 class、语义色、额外 class、宽度、对齐与额外属性；悬停说明见 `with_cell_tooltip`。
+    /// `<td>` 的属性：单元格槽位 class、语义色、额外 class、宽度、对齐与额外属性；悬停说明见 `PreparedColumn::wrap_cell_tooltip`。
     /// 语义色写在 `<td>` 上，单元格里的 badge、进度条与星级因此靠 `--kxed-role-*` 继承取色。
     pub fn cell_attributes(&self, ctx: &ClosureCtx<'_>) -> HtmlAttributes {
         self.cell_attributes_with(ctx, &[])

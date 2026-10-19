@@ -224,12 +224,12 @@ async fn selection_is_a_current_page_array_that_bulk_actions_read_back() {
             .selectable()
             .searchable()
             .toolbar([TextInput::make(state.filter_path("status")).live()])
-            .bulk_actions([Button::make("Archive").action("archive").arguments_with(
+            .bulk_actions([Button::make("Archive").action("archive").arguments(
                 |ctx: &ClosureCtx| vec![ctx.get("selected").cloned().unwrap_or(Value::Null)],
             )])
-            .row_actions([Button::make("Edit").action("edit").arguments_with(
-                |ctx: &ClosureCtx| vec![ctx.get("id").cloned().unwrap_or(Value::Null)],
-            )])
+            .row_actions([Button::make("Edit")
+                .action("edit")
+                .arguments(|ctx: &ClosureCtx| vec![ctx.get("id").cloned().unwrap_or(Value::Null)])])
             .row_action(Button::make("Delete").action("delete"))
             .bulk_action(Button::make("Publish selected").action("publish"))
             .render_schema(&context.ctx())
@@ -245,6 +245,14 @@ async fn selection_is_a_current_page_array_that_bulk_actions_read_back() {
         "data-livecell-update=\"field:$table.users.selected\" data-livecell-update-value=\"{&quot;$page&quot;:true}\""
     ));
     assert!(html.contains("data-livecell-params=\"[[&quot;1&quot;]]\""));
+    let select_all = html
+        .split("id=\"kxed-tooltip-select-all-")
+        .nth(1)
+        .expect("select-all tooltip");
+    assert!(
+        select_all.contains("role=\"tooltip\" data-placement=\"end\""),
+        "{select_all}"
+    );
     crate::csp_subset::assert_csp_subset(&html);
     assert!(html.contains("data-livecell-click=\"edit\""));
     assert!(html.contains("data-livecell-click=\"delete\""));

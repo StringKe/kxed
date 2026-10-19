@@ -22,7 +22,7 @@ pub fn render_json(value: &Value, view: &JsonView) -> Html {
 
 /// infolist entry 与表格列的入口：文案与截断说明按 `ctx` 的 page 语言取。
 pub(crate) fn render_json_in(value: &Value, view: &JsonView, ctx: &ClosureCtx<'_>) -> Html {
-    let view = &view.with_resolved_labels(ctx);
+    let view = &view.resolve_labels(ctx);
     let mut walker = Walker {
         view,
         ctx,

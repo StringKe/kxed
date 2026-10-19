@@ -152,8 +152,8 @@ impl ActionBar {
 }
 
 impl SchemaComponent for ActionBar {
-    fn render_schema(&self, context: &ClosureCtx<'_>) -> Html {
-        render::render(self, context)
+    fn render_schema(&self, ctx: &ClosureCtx<'_>) -> Html {
+        render::render(self, ctx)
     }
 }
 

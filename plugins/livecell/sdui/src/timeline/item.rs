@@ -26,6 +26,7 @@ pub struct TimelineItem {
     title: Option<Closure<String>>,
     time: Option<Closure<String>>,
     datetime: Option<Closure<String>>,
+    viewer_time_zone: bool,
     color: Option<Closure<Color>>,
     dot: Option<Closure<Html>>,
     side: Option<TimelineSide>,
@@ -45,6 +46,7 @@ impl TimelineItem {
             title: None,
             time: None,
             datetime: None,
+            viewer_time_zone: false,
             color: None,
             dot: None,
             side: None,
@@ -67,6 +69,13 @@ impl TimelineItem {
     /// 机器可读时间，写进 `<time datetime>`，通常是 RFC 3339 字符串。
     pub fn datetime(mut self, datetime: impl IntoClosure<String>) -> Self {
         self.datetime = Some(datetime.into_closure());
+        self
+    }
+
+    /// 按查看者的时区显示时间标签：`time` 写服务端的 UTC 文本，浏览器 runtime 把带 `Z` 或时差的 `datetime`
+    /// 换算成本地的 `YYYY-MM-DD HH:mm:ss` 加时区简称；与 `DateColumn::viewer_time_zone` 同名同义。
+    pub fn viewer_time_zone(mut self) -> Self {
+        self.viewer_time_zone = true;
         self
     }
 
@@ -139,6 +148,9 @@ impl TimelineItem {
             let datetime = datetime.get(ctx);
             if !datetime.is_empty() {
                 time = time.datetime(datetime);
+                if self.viewer_time_zone {
+                    time = time.data("livecell-local-time", "datetime");
+                }
             }
         }
         Some(

@@ -139,6 +139,7 @@ Alpine CSP 构建不求值字符串，只解析一个表达式子集。服务端
 | `data-livecell-copy="<文本>"` | 点击时写入剪贴板 |
 | `data-livecell-hide-broken` | 写在 `img` 上，加载失败时隐藏，runtime 加载前已失败的图片也处理 |
 | `data-livecell-indeterminate` | checkbox 首屏与每次 morph 后同步 `indeterminate`，属性不存在时清除 |
+| `data-livecell-local-time="datetime"` 或 `"date"` | 写在带 `datetime` 的 `<time>` 上，首屏与每次 morph 后按浏览器时区与 `<html lang>` 把文字改写成 `YYYY-MM-DD HH:mm:ss` 加时区简称（`date` 只写日期）；`datetime` 不带 `Z` 或时差时不改写，保留服务端文本 |
 | `data-livecell-shortcut='["mod+s"]'` | 写在触发按钮上，window keydown 命中任一绑定时 `preventDefault` 并点击它；`mod` 表示 Meta 或 Ctrl |
 | `data-livecell-tabs` | 写在 tablist 上，方向键（尊重 `aria-orientation`）与 Home/End 移动焦点，带 `aria-keyshortcuts="Delete"` 的页签按 Delete 点击紧邻的关闭按钮 |
 | `data-livecell-reorder="<动作>"` | 写在表格容器上，行带 `draggable="true"`、`data-livecell-reorder-index`、`data-livecell-reorder-key`，drop 时调用 `request.call(动作, [起点, 落点, key])`；拖动中被拖行带 `data-kxed-dragging="true"`，落点行带 `data-kxed-drop-position`，dragleave 与 dragend 时移除 |

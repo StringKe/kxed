@@ -191,10 +191,8 @@ impl ToggleButtons {
         self.render_with_context(&ClosureCtx::empty())
     }
 
-    pub(crate) fn render_with_context(&self, context: &ClosureCtx<'_>) -> Html {
-        let (prepared, selected) = self
-            .field
-            .bind_values(context, |ctx| self.declared_values(ctx));
+    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
+        let (prepared, selected) = self.field.bind_values(ctx, |ctx| self.declared_values(ctx));
         let selected = self.normalized(selected);
         let prepared = prepared.with_state(selected.join(","));
         let ctx = prepared.ctx();

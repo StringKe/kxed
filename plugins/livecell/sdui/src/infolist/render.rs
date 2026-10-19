@@ -3,6 +3,7 @@
 
 use super::chrome::{Entry, PreparedEntry};
 use super::InfolistEntry;
+use crate::overlay::hashed_key;
 use crate::schema::IconPosition;
 use crate::schema::{Closure, ClosureCtx, ElementKind, SchemaComponent};
 use crate::{
@@ -14,9 +15,9 @@ use crate::{
 /// 不为它新增 utility class；CSS 只保留 label 堆叠在值上方这一种默认排版。
 const INLINE_STYLE: &str = "display:flex;flex-wrap:wrap;align-items:baseline;column-gap:0.5rem";
 
-pub(super) fn render_entry(entry: &dyn InfolistEntry, context: &ClosureCtx<'_>) -> Html {
+pub(super) fn render_entry(entry: &dyn InfolistEntry, ctx: &ClosureCtx<'_>) -> Html {
     let chrome = entry.entry();
-    let prepared = PreparedEntry::new(chrome, *context);
+    let prepared = PreparedEntry::new(chrome, *ctx);
     let ctx = prepared.ctx();
     if !chrome.visible.get(ctx) {
         return Html::default();
@@ -47,7 +48,7 @@ fn value_html(entry: &dyn InfolistEntry, prepared: &PreparedEntry<'_>) -> Html {
         &slots.before_content,
         ctx,
     );
-    children.push(with_tooltip(
+    children.push(wrap_tooltip(
         chrome,
         ctx,
         decorated(chrome, ctx, entry.value(prepared)),
@@ -77,7 +78,7 @@ fn value_html(entry: &dyn InfolistEntry, prepared: &PreparedEntry<'_>) -> Html {
 /// 装饰顺序：图标贴着值，badge 药丸包住图标与值，链接再包住 badge。
 /// 反过来会让药丸只裹住一半内容，或者在链接里再嵌一个链接。
 fn decorated(entry: &Entry, ctx: &ClosureCtx<'_>, value: Html) -> Html {
-    let mut content = with_icon(entry, ctx, value);
+    let mut content = attach_icon(entry, ctx, value);
     if entry.badge.get(ctx) {
         content = HtmlSpan::new()
             .class("kxed-badge")
@@ -90,7 +91,7 @@ fn decorated(entry: &Entry, ctx: &ClosureCtx<'_>, value: Html) -> Html {
 }
 
 /// 图标是装饰而不是内容：它带 aria-hidden，屏幕阅读器读到的仍然是值本身。
-fn with_icon(entry: &Entry, ctx: &ClosureCtx<'_>, value: Html) -> Html {
+fn attach_icon(entry: &Entry, ctx: &ClosureCtx<'_>, value: Html) -> Html {
     let Some(icon) = &entry.icon else {
         return value;
     };
@@ -207,19 +208,25 @@ fn label_html(entry: &Entry, ctx: &ClosureCtx<'_>) -> Html {
 
 /// tooltip 包在 `<dd>` 里的值外：`<dl>` 的分组 div 只能放 dt 与 dd，说明面板不能挂在 wrapper 上。
 /// 值是链接时说明关联到链接；否则包一层补了 `tabindex` 的 span，键盘用户也能触发说明。
-fn with_tooltip(entry: &Entry, ctx: &ClosureCtx<'_>, value: Html) -> Html {
-    let Some(tooltip) = entry.tooltip.as_ref().map(|tooltip| tooltip.get(ctx)) else {
+/// id 由 entry 名、作用域与说明导出，同一段说明挂在几个 entry 上时 id 不重复。
+fn wrap_tooltip(entry: &Entry, ctx: &ClosureCtx<'_>, value: Html) -> Html {
+    let Some(text) = entry.tooltip.as_ref().map(|tooltip| tooltip.get(ctx)) else {
         return value;
     };
-    if tooltip.is_empty() {
+    if text.is_empty() {
         return value;
     }
+    let key = format!(
+        "entry-{}",
+        hashed_key(&format!("{}\u{0}{}\u{0}{text}", ctx.scope(), entry.name))
+    );
     let tooltip = if value.__rendered().starts_with("<a ") {
-        Tooltip::html(tooltip, value)
+        Tooltip::html(text, value)
     } else {
-        Tooltip::html(tooltip, HtmlSpan::new().child(value).to_html()).focusable()
+        Tooltip::html(text, HtmlSpan::new().child(value).to_html()).focusable()
     };
     tooltip
+        .key(key)
         .class(ElementKind::INFOLIST_ENTRY_TOOLTIP.default_classes())
         .render_schema(ctx)
 }

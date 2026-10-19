@@ -16,7 +16,7 @@ pub fn custom_color(value: &str) -> Option<String> {
 }
 
 /// 把 `color:` 声明拼到已有声明后面。声明串来自固定字面量，颜色来自上面两条白名单。
-pub fn with_color(declarations: &str, color: Option<&str>) -> Option<String> {
+pub fn append_color(declarations: &str, color: Option<&str>) -> Option<String> {
     let mut style = declarations.to_string();
     if let Some(color) = color {
         if !style.is_empty() {

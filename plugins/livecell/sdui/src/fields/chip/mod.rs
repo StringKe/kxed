@@ -46,8 +46,8 @@ impl Chip {
         self.render_with_context(&ClosureCtx::empty())
     }
 
-    pub(crate) fn render_with_context(&self, context: &ClosureCtx<'_>) -> Html {
-        let (prepared, checked) = self.field.bind_bool(&self.checked, context);
+    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
+        let (prepared, checked) = self.field.bind_bool(&self.checked, ctx);
         let mut input = HtmlInput::new()
             .with_attributes(prepared.control_attributes())
             .class("kxed-sr-only")

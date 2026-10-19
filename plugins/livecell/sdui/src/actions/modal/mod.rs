@@ -142,12 +142,12 @@ impl Modal {
 
     pub(crate) fn render_with_context(
         &self,
-        context: &ClosureCtx<'_>,
+        ctx: &ClosureCtx<'_>,
         key: &str,
         action: &str,
         arguments: Vec<serde_json::Value>,
         metadata: serde_json::Value,
     ) -> Html {
-        render::render(self, context, key, action, arguments, metadata)
+        render::render(self, ctx, key, action, arguments, metadata)
     }
 }

@@ -12,8 +12,8 @@ use crate::{
 const SIDEBAR_ID: &str = "kxed-panel-sidebar";
 
 impl SchemaComponent for PanelLayout {
-    fn render_schema(&self, context: &ClosureCtx<'_>) -> Html {
-        self.render_with_context(context)
+    fn render_schema(&self, ctx: &ClosureCtx<'_>) -> Html {
+        self.render_with_context(ctx)
     }
 }
 

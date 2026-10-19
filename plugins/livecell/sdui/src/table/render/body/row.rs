@@ -60,6 +60,8 @@ pub(super) fn render(
         ));
     }
     if let Some(source) = &frame.table.rows.actions {
+        let actions_name = format!("{}.{}", frame.field_root, record.key());
+        let actions_ctx = row_ctx.for_field(&actions_name, row_ctx.state());
         let attributes = frame
             .actions_sticky()
             .styled(crate::HtmlAttributes::new().class(ElementKind::TABLE_CELL.default_classes()));
@@ -67,7 +69,7 @@ pub(super) fn render(
             HtmlTd::new().with_attributes(attributes).child(
                 HtmlDiv::new()
                     .class(ElementKind::TABLE_ROW_ACTIONS.default_classes())
-                    .child(source.get(&row_ctx).render(&row_ctx)),
+                    .child(source.get(&actions_ctx).render(&actions_ctx)),
             ),
         );
     }
@@ -101,16 +103,16 @@ fn cell(
         cell = cell.child(tree_toggle(frame, record));
     }
     if let Some(text) = &chrome.description_above {
-        cell = with_description(cell, &text.get(ctx));
+        cell = append_description(cell, &text.get(ctx));
     }
-    cell = cell.child(chrome.with_cell_tooltip(ctx, column.cell(&prepared)));
+    cell = cell.child(prepared.wrap_cell_tooltip(column.cell(&prepared)));
     if let Some(text) = &chrome.description_below {
-        cell = with_description(cell, &text.get(ctx));
+        cell = append_description(cell, &text.get(ctx));
     }
     cell.to_html().with_assets(&chrome.assets)
 }
 
-fn with_description(cell: HtmlTd, text: &str) -> HtmlTd {
+fn append_description(cell: HtmlTd, text: &str) -> HtmlTd {
     if text.is_empty() {
         return cell;
     }

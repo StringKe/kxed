@@ -105,7 +105,7 @@ impl Table {
     }
 
     /// 每行末尾一列动作，直接复用 `Action` 与 `Button`。求值根是整条记录，
-    /// `Button::arguments_with` 与 `Action::metadata` 都能按行取出主键。
+    /// `Button::arguments` 与 `Action::metadata` 收闭包时都能按行取出主键。
     pub fn row_actions(mut self, schema: impl IntoSchema) -> Self {
         self.rows.actions = Some(schema.into_schema());
         self

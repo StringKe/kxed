@@ -97,7 +97,7 @@ impl Split {
         self.render_with_context(&ClosureCtx::empty())
     }
 
-    fn render_with_context(&self, context: &ClosureCtx<'_>) -> Html {
+    fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
         let mut row = HtmlDiv::new().class(ElementKind::INFOLIST_SPLIT.default_classes());
         if !self.wrap {
             let total: u16 = self.columns.iter().map(|column| column.weight).sum();
@@ -110,15 +110,15 @@ impl Split {
             );
         }
         for column in &self.columns {
-            row = row.child(self.column_html(column, context));
+            row = row.child(self.column_html(column, ctx));
         }
         row.to_html().with_assets(&self.assets)
     }
 
     /// 折行时权重写成 `--kxed-span`，由断点规则决定几档生效；不折行时直接写死跨格数，
     /// inline 声明盖过断点规则，列因此在任何宽度下都按权重排。
-    fn column_html(&self, column: &SplitColumn, context: &ClosureCtx<'_>) -> HtmlDiv {
-        let cell = HtmlDiv::new().child(column.node.render_schema(context));
+    fn column_html(&self, column: &SplitColumn, ctx: &ClosureCtx<'_>) -> HtmlDiv {
+        let cell = HtmlDiv::new().child(column.node.render_schema(ctx));
         match (self.wrap, column.weight) {
             (true, 1) => cell,
             (true, weight) => cell.attr("style", format!("--kxed-span:{weight}")),
@@ -128,8 +128,8 @@ impl Split {
 }
 
 impl SchemaComponent for Split {
-    fn render_schema(&self, context: &ClosureCtx<'_>) -> Html {
-        self.render_with_context(context)
+    fn render_schema(&self, ctx: &ClosureCtx<'_>) -> Html {
+        self.render_with_context(ctx)
     }
 }
 
@@ -138,10 +138,10 @@ impl SchemaComponent for Split {
 struct EntryColumn(Box<dyn InfolistEntry>);
 
 impl SchemaComponent for EntryColumn {
-    fn render_schema(&self, context: &ClosureCtx<'_>) -> Html {
+    fn render_schema(&self, ctx: &ClosureCtx<'_>) -> Html {
         HtmlDl::new()
             .class(ElementKind::INFOLIST.default_classes())
-            .child(render_entry(self.0.as_ref(), context))
+            .child(render_entry(self.0.as_ref(), ctx))
             .to_html()
     }
 }

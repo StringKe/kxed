@@ -5,6 +5,8 @@ mod badge;
 mod builders;
 mod chrome;
 mod date;
+#[cfg(test)]
+mod date_tests;
 mod decorate;
 mod display;
 mod editable;

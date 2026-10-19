@@ -126,7 +126,7 @@ impl Link {
             link = link.data("livecell-navigate", "");
         }
         self.chrome
-            .with_tooltip(ctx, link.to_html().with_assets(&self.chrome.assets))
+            .wrap_tooltip(ctx, link.to_html().with_assets(&self.chrome.assets))
     }
 }
 

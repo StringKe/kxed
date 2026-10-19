@@ -34,11 +34,11 @@ impl OfflineNotice {
 }
 
 impl SchemaComponent for OfflineNotice {
-    fn render_schema(&self, context: &ClosureCtx<'_>) -> Html {
-        let alert = Alert::warning(self.title.get(context))
-            .description(self.description.get(context))
+    fn render_schema(&self, ctx: &ClosureCtx<'_>) -> Html {
+        let alert = Alert::warning(self.title.get(ctx))
+            .description(self.description.get(ctx))
             .banner()
-            .render_schema(context);
+            .render_schema(ctx);
         let mut root = HtmlDiv::new().class("kxed-offline-notice");
         for (name, value) in StateAttrs::offline().pairs() {
             root = root.attr(name, value);

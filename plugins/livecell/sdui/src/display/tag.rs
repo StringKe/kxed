@@ -57,13 +57,13 @@ impl Tag {
         self.render_schema(&ClosureCtx::empty())
     }
 
-    fn close_button(&self, action: &str, context: &ClosureCtx<'_>) -> Html {
+    fn close_button(&self, action: &str, ctx: &ClosureCtx<'_>) -> Html {
         let mut button = HtmlButton::new()
             .r#type("button")
             .class("kxed-tag-close")
-            .aria("label", self.close_label.get(context))
+            .aria("label", self.close_label.get(ctx))
             .data("livecell-click", action);
-        let arguments = self.close_arguments.get(context);
+        let arguments = self.close_arguments.get(ctx);
         if !arguments.is_empty() {
             button = button.data(
                 "livecell-params",
@@ -75,17 +75,17 @@ impl Tag {
 }
 
 impl SchemaComponent for Tag {
-    fn render_schema(&self, context: &ClosureCtx<'_>) -> Html {
-        let color = self.color.get(context);
+    fn render_schema(&self, ctx: &ClosureCtx<'_>) -> Html {
+        let color = self.color.get(ctx);
         let mut tag = HtmlSpan::new()
             .class(ElementKind::TAG.default_classes())
             .class(color.class());
-        if let Some(size) = self.size.get(context).data_value() {
+        if let Some(size) = self.size.get(ctx).data_value() {
             tag = tag.data("kxed-size", size);
         }
-        tag = tag.child(Html::text(&self.content.get(context)));
+        tag = tag.child(Html::text(&self.content.get(ctx)));
         if let Some(action) = &self.close_action {
-            tag = tag.child(self.close_button(&action.get(context), context));
+            tag = tag.child(self.close_button(&action.get(ctx), ctx));
         }
         tag.to_html().style(display_style())
     }

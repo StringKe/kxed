@@ -81,9 +81,9 @@ pub(super) fn render(
     field: &Field,
     temporal: &Temporal,
     kind: TemporalKind,
-    context: &ClosureCtx<'_>,
+    ctx: &ClosureCtx<'_>,
 ) -> Html {
-    let (prepared, display) = field.bind(&temporal.value, context);
+    let (prepared, display) = field.bind(&temporal.value, ctx);
     let ctx = prepared.ctx();
     let calendar_mode = kind.supports_calendar()
         && (temporal.level != CalendarLevel::Day || !temporal.native.get(&ctx));

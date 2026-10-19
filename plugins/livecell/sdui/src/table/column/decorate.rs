@@ -4,6 +4,7 @@
 use super::chrome::Column;
 use super::prepared::PreparedColumn;
 use crate::infolist::text_size_style;
+use crate::overlay::hashed_key;
 use crate::schema::{ClosureCtx, ElementKind, IconPosition, SchemaComponent};
 use crate::value::{cell_text, truncate};
 use crate::{Html, HtmlButton, HtmlSpan, Style, ToHtml, Tooltip};
@@ -56,17 +57,6 @@ impl Column {
         (self.truncate_text(&full) != full).then_some(full)
     }
 
-    /// 把 `cell_title` 写成包在单元格内容外的 SDUI Tooltip。内容先包一层 span，
-    /// 说明因此关联到整段内容而不是开头的装饰图标。
-    pub fn with_cell_tooltip(&self, ctx: &ClosureCtx<'_>, body: Html) -> Html {
-        match self.cell_title(ctx).filter(|text| !text.is_empty()) {
-            Some(text) => {
-                Tooltip::html(text, HtmlSpan::new().child(body).to_html()).render_schema(ctx)
-            }
-            None => body,
-        }
-    }
-
     /// 字号、字重与语义色的 inline 声明。取值来自 `Color` 常量，不经用户输入，
     /// 因此拼进 style 属性不需要再过白名单。
     pub(crate) fn text_style(&self, ctx: &ClosureCtx<'_>) -> Vec<String> {
@@ -97,15 +87,30 @@ impl PreparedColumn<'_> {
     /// 单元格内容的统一出口：先贴图标，再按列 URL 或整行行为包链接，最后挂复制按钮。
     /// 复制按钮留在链接外面，`<a>` 里嵌 `<button>` 不是合法的 HTML。
     pub fn decorated(&self, body: Html) -> Html {
-        let content = self.linked(self.with_icon(body));
+        let content = self.linked(self.attach_icon(body));
         match self.copy_button() {
             Some(button) => Html::fragment([content, button]),
             None => content,
         }
     }
 
+    /// 把列的 `cell_title` 写成包在单元格内容外的 SDUI Tooltip，内容先包一层 span，说明关联到整段内容。
+    /// 每行每列一个 tooltip，id 由本行本列的编辑路径导出：同一段说明在多行里不会输出重复 id。
+    pub fn wrap_cell_tooltip(&self, body: Html) -> Html {
+        let column = self.column();
+        match column
+            .cell_title(self.ctx())
+            .filter(|text| !text.is_empty())
+        {
+            Some(text) => Tooltip::html(text, HtmlSpan::new().child(body).to_html())
+                .key(format!("cell-{}", hashed_key(&self.field_path())))
+                .render_schema(self.ctx()),
+            None => body,
+        }
+    }
+
     /// 图标是装饰而不是内容：它带 aria-hidden，屏幕阅读器读到的仍然是取值本身。
-    fn with_icon(&self, body: Html) -> Html {
+    fn attach_icon(&self, body: Html) -> Html {
         let Some(icon) = &self.column().icon else {
             return body;
         };

@@ -92,7 +92,7 @@ impl ListState {
         let more = through.map(|page| page.to_string()).unwrap_or_default();
         query::location(
             &self.path,
-            &query::with_value(&encoded, &self.more_key(), &more),
+            &query::replace_value(&encoded, &self.more_key(), &more),
         )
     }
 

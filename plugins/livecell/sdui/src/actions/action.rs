@@ -45,12 +45,7 @@ impl Action {
         self
     }
 
-    pub fn arguments(mut self, arguments: impl IntoIterator<Item = Value>) -> Self {
-        self.arguments = Closure::value(arguments.into_iter().collect());
-        self
-    }
-
-    pub fn arguments_with(mut self, arguments: impl IntoClosure<Vec<Value>>) -> Self {
+    pub fn arguments(mut self, arguments: impl IntoClosure<Vec<Value>>) -> Self {
         self.arguments = arguments.into_closure();
         self
     }
@@ -122,7 +117,7 @@ impl Action {
             .key(&key)
             .keyboard(hint)
             .wrap(body);
-        self.chrome.with_dropdown_tooltip(ctx, &tooltip_key, scope)
+        self.chrome.wrap_dropdown_tooltip(ctx, &tooltip_key, scope)
     }
 }
 

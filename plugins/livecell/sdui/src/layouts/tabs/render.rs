@@ -165,7 +165,7 @@ impl Tabs {
             let key = self.url_key(ctx);
             let href = query::location(
                 &self.path,
-                &query::with_value(&self.query, &key, &tab.slug_value(index, ctx)),
+                &query::replace_value(&self.query, &key, &tab.slug_value(index, ctx)),
             );
             let mut link = HtmlA::new()
                 .id(&ids.tab)

@@ -7,8 +7,8 @@ use crate::{Html, HtmlButton, HtmlDiv, HtmlInput, HtmlSpan, ToHtml};
 use serde_json::{json, Value};
 
 impl KeyValue {
-    pub(crate) fn render_with_context(&self, context: &ClosureCtx<'_>) -> Html {
-        let prepared = self.field.prepare(context);
+    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
+        let prepared = self.field.prepare(ctx);
         let (resolved, rendered) = {
             let ctx = prepared.ctx();
             let (entries, declared) = self.resolve_entries(&ctx, &prepared.name);
@@ -27,7 +27,7 @@ impl KeyValue {
         let state = serde_json::to_string(&resolved).expect("key value state serializes");
         let prepared = prepared.with_state(state);
         if let Some(collection) = rendered.filter(|_| self.field.visible.get(&prepared.ctx())) {
-            crate::schema::nested::register_rendered(context, &prepared.name, collection);
+            crate::schema::nested::register_rendered(ctx, &prepared.name, collection);
         }
         let control = {
             let ctx = prepared.ctx();

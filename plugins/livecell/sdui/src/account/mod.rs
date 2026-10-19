@@ -31,8 +31,8 @@ pub use tenant::{
 macro_rules! schema_account {
     ($($component:ty),+ $(,)?) => {$(
         impl crate::schema::SchemaComponent for $component {
-            fn render_schema(&self, context: &crate::ClosureCtx<'_>) -> crate::Html {
-                self.render_with_context(context)
+            fn render_schema(&self, ctx: &crate::ClosureCtx<'_>) -> crate::Html {
+                self.render_with_context(ctx)
             }
         }
     )+};

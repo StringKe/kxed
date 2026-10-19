@@ -31,7 +31,7 @@ impl Placeholder {
 
     pub fn content(mut self, content: impl IntoClosure<String>) -> Self {
         let content = content.into_closure();
-        self.content = Closure::new(move |context| Html::text(&content.get(context)));
+        self.content = Closure::new(move |ctx| Html::text(&content.get(ctx)));
         self
     }
 
@@ -81,8 +81,8 @@ impl Placeholder {
         self.render_with_context(&ClosureCtx::empty())
     }
 
-    pub(crate) fn render_with_context(&self, context: &ClosureCtx<'_>) -> Html {
-        let prepared = self.field.prepare(context);
+    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
+        let prepared = self.field.prepare(ctx);
         let content = self.content.get(&prepared.ctx());
         let attributes = prepared.control_attributes();
         prepared.wrap(

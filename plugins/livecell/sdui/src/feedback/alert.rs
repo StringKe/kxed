@@ -139,22 +139,22 @@ impl Alert {
         self.render_schema(&ClosureCtx::empty())
     }
 
-    fn close_button(&self, context: &ClosureCtx<'_>) -> Html {
+    fn close_button(&self, ctx: &ClosureCtx<'_>) -> Html {
         let mut button = HtmlButton::new()
             .r#type("button")
             .class("kxed-alert-close")
-            .aria("label", self.close_label.get(context))
+            .aria("label", self.close_label.get(ctx))
             .attr("x-on:click", "shown=false")
             .child(Html::text("\u{d7}"));
         if let Some(action) = &self.close_action {
-            button = button.data("livecell-click", action.get(context));
+            button = button.data("livecell-click", action.get(ctx));
         }
         button.to_html()
     }
 }
 
 impl SchemaComponent for Alert {
-    fn render_schema(&self, context: &ClosureCtx<'_>) -> Html {
+    fn render_schema(&self, ctx: &ClosureCtx<'_>) -> Html {
         let mut root = HtmlDiv::new()
             .class("kxed-alert")
             .class(self.kind.color().class())
@@ -167,7 +167,7 @@ impl SchemaComponent for Alert {
             let icon = self
                 .icon
                 .as_ref()
-                .map_or_else(|| glyph(self.kind), |icon| icon.get(context));
+                .map_or_else(|| glyph(self.kind), |icon| icon.get(ctx));
             root = root.child(
                 HtmlDiv::new()
                     .class("kxed-alert-icon")
@@ -178,13 +178,13 @@ impl SchemaComponent for Alert {
         let mut body = HtmlDiv::new().class("kxed-alert-body").child(
             HtmlP::new()
                 .class("kxed-alert-title")
-                .child(Html::text(&self.title.get(context))),
+                .child(Html::text(&self.title.get(ctx))),
         );
         if let Some(description) = &self.description {
             body = body.child(
                 HtmlP::new()
                     .class("kxed-alert-description")
-                    .child(Html::text(&description.get(context))),
+                    .child(Html::text(&description.get(ctx))),
             );
         }
         root = root.child(body);
@@ -192,7 +192,7 @@ impl SchemaComponent for Alert {
             root = root.child(
                 HtmlDiv::new()
                     .class("kxed-alert-actions")
-                    .child(actions.get(context).render(context)),
+                    .child(actions.get(ctx).render(ctx)),
             );
         }
         if self.closable {
@@ -202,7 +202,7 @@ impl SchemaComponent for Alert {
                 .attr("x-show", "shown")
                 .attr("x-transition:leave", "kxed-alert-leave")
                 .attr("x-transition:leave-end", "kxed-alert-hidden")
-                .child(self.close_button(context));
+                .child(self.close_button(ctx));
         }
         root.to_html().style(feedback_style())
     }

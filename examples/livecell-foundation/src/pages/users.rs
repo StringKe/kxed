@@ -139,9 +139,7 @@ fn users_table(state: &TableState) -> Table {
         .row_actions([Button::make("Archive")
             .ghost()
             .action("archive")
-            .arguments_with(|ctx: &ClosureCtx| {
-                vec![ctx.get("id").cloned().unwrap_or(Value::Null)]
-            })])
+            .arguments(|ctx: &ClosureCtx| vec![ctx.get("id").cloned().unwrap_or(Value::Null)])])
 }
 
 impl LiveComponent for UsersPage {

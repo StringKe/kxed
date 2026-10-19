@@ -14,8 +14,8 @@ use crate::{Html, HtmlButton, HtmlDiv, HtmlSpan, ToHtml};
 use serde_json::json;
 
 impl Builder {
-    pub(crate) fn render_with_context(&self, context: &ClosureCtx<'_>) -> Html {
-        let prepared = self.field.prepare(context);
+    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
+        let prepared = self.field.prepare(ctx);
         let (blocks, rendered) = self.resolve_blocks(&prepared.ctx(), &prepared.name);
         let identities: Vec<(String, String)> = {
             let ctx = prepared.ctx();
@@ -30,7 +30,7 @@ impl Builder {
             return Html::default();
         }
         if let Some(collection) = rendered {
-            register_rendered(context, &prepared.name, collection);
+            register_rendered(ctx, &prepared.name, collection);
         }
         let control = {
             let ctx = prepared.ctx();

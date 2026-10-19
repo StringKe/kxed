@@ -15,8 +15,8 @@ pub use drawer::{drawer_field, Drawer, DrawerPlacement, DrawerToggle, DRAWER_FIE
 pub use hover_card::HoverCard;
 pub use popconfirm::Popconfirm;
 pub use popover::Popover;
-pub(crate) use tooltip::tooltip_id;
 pub use tooltip::Tooltip;
+pub(crate) use tooltip::{hashed_key, tooltip_id};
 
 use crate::schema::{Closure, ClosureCtx, IntoClosure};
 use std::time::Duration;

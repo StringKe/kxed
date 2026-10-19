@@ -66,8 +66,8 @@ impl HoverCard {
 }
 
 impl SchemaComponent for HoverCard {
-    fn render_schema(&self, context: &ClosureCtx<'_>) -> Html {
-        let token = state_key(&self.key.get(context), "hover-card");
+    fn render_schema(&self, ctx: &ClosureCtx<'_>) -> Html {
+        let token = state_key(&self.key.get(ctx), "hover-card");
         let card_id = format!("kxed-hover-card-{token}");
         let mut card = HtmlDiv::new()
             .id(&card_id)
@@ -79,9 +79,9 @@ impl SchemaComponent for HoverCard {
         for (name, value) in ANCHORED_TRANSITION {
             card = card.attr(name, value);
         }
-        card = card.child(self.schema.get(context).render(context));
+        card = card.child(self.schema.get(ctx).render(ctx));
         if let Some(label) = &self.label {
-            card = card.aria("label", label.get(context));
+            card = card.aria("label", label.get(ctx));
         }
         HtmlDiv::new()
             .class("kxed-overlay-anchor kxed-hover-card")
@@ -95,7 +95,7 @@ impl SchemaComponent for HoverCard {
             .child(
                 HtmlSpan::new()
                     .class("kxed-hover-card-target")
-                    .child(self.target.get(context)),
+                    .child(self.target.get(ctx)),
             )
             .child(card)
             .to_html()

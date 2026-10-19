@@ -16,10 +16,11 @@ pub use brand::Brand;
 pub use breadcrumb::{Breadcrumb, BreadcrumbItem};
 pub use layout::PanelLayout;
 pub use navigation::{
-    navigation_access, navigation_badge_html, navigation_badge_target, AllowAllNavigation,
-    Navigation, NavigationAccess, NavigationAccessFn, NavigationActive, NavigationBadge,
-    NavigationGroup, NavigationItem, ResolvedGroup, ResolvedItem, ResolvedNavigation,
-    DEFAULT_NAVIGATION_LABEL, NAVIGATION_CONCURRENCY,
+    navigation_access, navigation_badge_html, navigation_badge_name_html,
+    navigation_badge_name_target, navigation_badge_target, AllowAllNavigation, Navigation,
+    NavigationAccess, NavigationAccessFn, NavigationActive, NavigationBadge, NavigationGroup,
+    NavigationItem, ResolvedGroup, ResolvedItem, ResolvedNavigation, DEFAULT_NAVIGATION_LABEL,
+    NAVIGATION_CONCURRENCY,
 };
 pub use subnav::SubNavigation;
 pub use theme_switch::ThemeSwitch;
@@ -28,8 +29,8 @@ pub use width::ContentWidth;
 macro_rules! schema_panel {
     ($($component:ty),+ $(,)?) => {$(
         impl crate::schema::SchemaComponent for $component {
-            fn render_schema(&self, context: &crate::ClosureCtx<'_>) -> crate::Html {
-                self.render_with_context(context)
+            fn render_schema(&self, ctx: &crate::ClosureCtx<'_>) -> crate::Html {
+                self.render_with_context(ctx)
             }
         }
     )+};

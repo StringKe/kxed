@@ -29,8 +29,8 @@ impl ColorPicker {
         self.render_with_context(&ClosureCtx::empty())
     }
 
-    pub(crate) fn render_with_context(&self, context: &ClosureCtx<'_>) -> Html {
-        let (prepared, value) = self.field.bind(&self.value, context);
+    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
+        let (prepared, value) = self.field.bind(&self.value, ctx);
         let input = HtmlInput::new()
             .with_attributes(prepared.control_attributes())
             .id(&prepared.name)

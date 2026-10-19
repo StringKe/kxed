@@ -19,7 +19,7 @@ const TRANSITION: [(&str, &str); 4] = [
 
 pub(super) fn render(
     modal: &Modal,
-    context: &ClosureCtx<'_>,
+    ctx: &ClosureCtx<'_>,
     key: &str,
     action: &str,
     arguments: Vec<Value>,
@@ -30,7 +30,7 @@ pub(super) fn render(
     let description = modal
         .description
         .as_ref()
-        .map(|description| description.get(context));
+        .map(|description| description.get(ctx));
     let mut panel = HtmlDiv::new()
         .class("kxed-modal-panel")
         .role("dialog")
@@ -42,8 +42,8 @@ pub(super) fn render(
     if description.is_some() {
         panel = panel.aria("describedby", format!("kxed-modal-{token}-description"));
     }
-    panel = panel.child(header(modal, context, &heading_id));
-    if let Some(error) = context.validation_error(&super::modal_scope(key)) {
+    panel = panel.child(header(modal, ctx, &heading_id));
+    if let Some(error) = ctx.validation_error(&super::modal_scope(key)) {
         panel = panel.child(
             HtmlP::new()
                 .class("kxed-modal-error")
@@ -60,33 +60,33 @@ pub(super) fn render(
         );
     }
     panel = panel
-        .child(body(modal, context, key))
-        .child(footer(modal, context, action, arguments, metadata));
-    root(modal, context, action, panel)
+        .child(body(modal, ctx, key))
+        .child(footer(modal, ctx, action, arguments, metadata));
+    root(modal, ctx, action, panel)
 }
 
-fn header(modal: &Modal, context: &ClosureCtx<'_>, heading_id: &str) -> HtmlDiv {
+fn header(modal: &Modal, ctx: &ClosureCtx<'_>, heading_id: &str) -> HtmlDiv {
     let mut header = HtmlDiv::new().class(ElementKind::MODAL_HEADER.default_classes());
     if let Some(icon) = &modal.icon {
         header = header.child(
             HtmlSpan::new()
                 .class(ElementKind::ACTION_ICON.default_classes())
                 .aria("hidden", "true")
-                .child(icon.get(context)),
+                .child(icon.get(ctx)),
         );
     }
     header = header.child(
         HtmlH2::new()
             .id(heading_id)
             .class("kxed-modal-heading")
-            .child(Html::text(&modal.heading.get(context))),
+            .child(Html::text(&modal.heading.get(ctx))),
     );
-    if modal.closable.get(context) {
+    if modal.closable.get(ctx) {
         header = header.child(
             HtmlButton::new()
                 .r#type("button")
                 .class(ElementKind::MODAL_CLOSE.default_classes())
-                .aria("label", modal.close_label.get(context))
+                .aria("label", modal.close_label.get(ctx))
                 .attr("x-on:click", CLOSE_EXPRESSION)
                 .child(Html::text("\u{d7}")),
         );
@@ -96,9 +96,9 @@ fn header(modal: &Modal, context: &ClosureCtx<'_>, heading_id: &str) -> HtmlDiv 
 
 /// 表单节点在 modal 自己的作用域下渲染：字段名前缀是 `$modal:<key>`，
 /// 两个 modal 同时声明 `reason` 也各写各的 store 键。
-fn body(modal: &Modal, context: &ClosureCtx<'_>, key: &str) -> HtmlDiv {
+fn body(modal: &Modal, ctx: &ClosureCtx<'_>, key: &str) -> HtmlDiv {
     let scope = super::modal_scope(key);
-    let form = context.for_page_scope(&scope);
+    let form = ctx.for_page_scope(&scope);
     HtmlDiv::new()
         .class("kxed-modal-body")
         .child(modal.schema.get(&form).render(&form))
@@ -106,27 +106,27 @@ fn body(modal: &Modal, context: &ClosureCtx<'_>, key: &str) -> HtmlDiv {
 
 fn footer(
     modal: &Modal,
-    context: &ClosureCtx<'_>,
+    ctx: &ClosureCtx<'_>,
     action: &str,
     arguments: Vec<Value>,
     metadata: Value,
 ) -> HtmlDiv {
-    let cancel = Button::make(modal.cancel_label.get(context))
+    let cancel = Button::make(modal.cancel_label.get(ctx))
         .color(Color::Default)
         .outlined()
         .alpine("x-on:click", CLOSE_EXPRESSION);
-    let submit = Button::make(modal.submit_label.get(context))
-        .color(modal.color.get(context))
+    let submit = Button::make(modal.submit_label.get(ctx))
+        .color(modal.color.get(ctx))
         .action(action.to_string())
         .arguments(arguments)
         .metadata(metadata);
     HtmlDiv::new()
         .class(ElementKind::MODAL_FOOTER.default_classes())
-        .child(cancel.render_with_context(context))
-        .child(submit.render_with_context(context))
+        .child(cancel.render_with_context(ctx))
+        .child(submit.render_with_context(ctx))
 }
 
-fn root(modal: &Modal, context: &ClosureCtx<'_>, action: &str, panel: HtmlDiv) -> Html {
+fn root(modal: &Modal, ctx: &ClosureCtx<'_>, action: &str, panel: HtmlDiv) -> Html {
     let action_json = serde_json::to_string(action).expect("action name serializes");
     let mut root = HtmlDiv::new()
         .class("kxed-modal")
@@ -145,10 +145,10 @@ fn root(modal: &Modal, context: &ClosureCtx<'_>, action: &str, panel: HtmlDiv) -
     for (name, value) in TRANSITION {
         root = root.attr(name, value);
     }
-    if let Some(size) = modal.size.get(context).data_value() {
+    if let Some(size) = modal.size.get(ctx).data_value() {
         root = root.data(crate::OverlaySize::DATA, size);
     }
-    if modal.close_on_escape.get(context) {
+    if modal.close_on_escape.get(ctx) {
         root = root.attr("x-on:keydown.escape.window", "escape($event)");
     }
     root.to_html().with_assets(&modal.assets)

@@ -222,8 +222,8 @@ impl PaginationState {
         } else {
             per_page.to_string()
         };
-        let encoded = query::with_value(&self.location_query, &self.url_key(KEY_PAGE), &page);
-        let encoded = query::with_value(&encoded, &self.url_key(KEY_PER_PAGE), &per_page);
+        let encoded = query::replace_value(&self.location_query, &self.url_key(KEY_PAGE), &page);
+        let encoded = query::replace_value(&encoded, &self.url_key(KEY_PER_PAGE), &per_page);
         query::location(&self.path, &encoded)
     }
 

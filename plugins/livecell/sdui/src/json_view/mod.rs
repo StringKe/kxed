@@ -68,7 +68,7 @@ impl JsonView {
     }
 
     /// 补齐未设置的文案，渲染只读已解析的字符串。
-    pub(crate) fn with_resolved_labels(&self, ctx: &ClosureCtx<'_>) -> Self {
+    pub(crate) fn resolve_labels(&self, ctx: &ClosureCtx<'_>) -> Self {
         let pick =
             |text: &Option<String>, key: &str| Some(text.clone().unwrap_or_else(|| ctx.sdui(key)));
         Self {

@@ -177,7 +177,7 @@ impl Menu {
             .to_html()
             .style(menu_style())
             .with_assets(&self.chrome.assets);
-        self.chrome.with_dropdown_tooltip(ctx, &tooltip_key, menu)
+        self.chrome.wrap_dropdown_tooltip(ctx, &tooltip_key, menu)
     }
 
     fn trigger_html(
@@ -222,8 +222,8 @@ impl Menu {
 }
 
 impl SchemaComponent for Menu {
-    fn render_schema(&self, context: &ClosureCtx<'_>) -> Html {
-        self.render_with_context(context)
+    fn render_schema(&self, ctx: &ClosureCtx<'_>) -> Html {
+        self.render_with_context(ctx)
     }
 }
 

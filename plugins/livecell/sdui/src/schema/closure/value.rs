@@ -96,6 +96,13 @@ ctx_fn_into_closure!(Value);
 ctx_fn_into_closure!(Vec<Value>);
 ctx_fn_into_closure!(Vec<String>);
 
+/// 调用参数常写成数组字面量 `[json!(id)]`，与 `Vec<Value>` 和按行取值的闭包走同一个 `arguments` 入口。
+impl<const N: usize> IntoClosure<Vec<Value>> for [Value; N] {
+    fn into_closure(self) -> Closure<Vec<Value>> {
+        Closure::value(self.into())
+    }
+}
+
 impl IntoClosure<String> for crate::Text {
     fn into_closure(self) -> Closure<String> {
         Closure::new(move |ctx| ctx.text(&self))

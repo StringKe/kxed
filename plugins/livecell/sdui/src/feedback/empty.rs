@@ -65,11 +65,8 @@ impl EmptyState {
 }
 
 impl SchemaComponent for EmptyState {
-    fn render_schema(&self, context: &ClosureCtx<'_>) -> Html {
-        let icon = self
-            .icon
-            .as_ref()
-            .map_or_else(tray, |icon| icon.get(context));
+    fn render_schema(&self, ctx: &ClosureCtx<'_>) -> Html {
+        let icon = self.icon.as_ref().map_or_else(tray, |icon| icon.get(ctx));
         let mut root = HtmlDiv::new().class("kxed-empty").child(
             HtmlDiv::new()
                 .class("kxed-empty-icon")
@@ -82,10 +79,10 @@ impl SchemaComponent for EmptyState {
             root = root.child(
                 HtmlP::new()
                     .class("kxed-empty-title")
-                    .child(Html::text(&title.get(context))),
+                    .child(Html::text(&title.get(ctx))),
             );
         }
-        let description = self.description.get(context);
+        let description = self.description.get(ctx);
         if !description.is_empty() {
             root = root.child(
                 HtmlP::new()
@@ -97,7 +94,7 @@ impl SchemaComponent for EmptyState {
             root = root.child(
                 HtmlDiv::new()
                     .class("kxed-empty-actions")
-                    .child(actions.get(context).render(context)),
+                    .child(actions.get(ctx).render(ctx)),
             );
         }
         root.to_html().style(feedback_style())

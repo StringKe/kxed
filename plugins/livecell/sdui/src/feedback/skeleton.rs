@@ -200,12 +200,12 @@ impl Skeleton {
 }
 
 impl SchemaComponent for Skeleton {
-    fn render_schema(&self, context: &ClosureCtx<'_>) -> Html {
-        if !self.loading.get(context) {
+    fn render_schema(&self, ctx: &ClosureCtx<'_>) -> Html {
+        if !self.loading.get(ctx) {
             return self
                 .content
                 .as_ref()
-                .map(|content| content.get(context).render(context))
+                .map(|content| content.get(ctx).render(ctx))
                 .unwrap_or_default();
         }
         let mut body = HtmlDiv::new()
@@ -229,10 +229,10 @@ impl SchemaComponent for Skeleton {
         if self.round {
             root = root.class("kxed-skeleton-round");
         }
-        if let Some(size) = self.size.get(context).data_value() {
+        if let Some(size) = self.size.get(ctx).data_value() {
             root = root.data("kxed-size", size);
         }
-        root.child(screen_reader_text(&self.label.get(context)))
+        root.child(screen_reader_text(&self.label.get(ctx)))
             .child(body)
             .to_html()
             .style(feedback_style())

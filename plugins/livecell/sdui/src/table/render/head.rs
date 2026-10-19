@@ -3,6 +3,7 @@
 
 use super::fixed::Sticky;
 use super::Frame;
+use crate::overlay::hashed_key;
 use crate::schema::{ElementKind, SchemaComponent};
 use crate::table::column::Column;
 use crate::table::inline::inline_button;
@@ -10,7 +11,7 @@ use crate::table::query::SortDirection;
 use crate::table::state::{SELECT_PAGE, SET_ALL};
 use crate::{
     Html, HtmlA, HtmlAttributes, HtmlButton, HtmlInput, HtmlSpan, HtmlTh, HtmlThead, HtmlTr,
-    ToHtml, Tooltip,
+    OverlayPlacement, ToHtml, Tooltip,
 };
 use serde_json::json;
 
@@ -224,7 +225,12 @@ fn select_all(frame: &Frame<'_>, lead: u32) -> Html {
     HtmlTh::new()
         .with_attributes(frame.lead(lead, ElementKind::TABLE_HEADER_CELL))
         .scope("col")
-        .child(Tooltip::html(label, control.to_html()).render_schema(&frame.ctx))
+        .child(
+            Tooltip::html(label, control.to_html())
+                .key(format!("select-all-{}", hashed_key(&frame.field_root)))
+                .placement(OverlayPlacement::End)
+                .render_schema(&frame.ctx),
+        )
         .to_html()
 }
 

@@ -113,8 +113,9 @@ pub use pagination::{
     PAGINATION_FIELD_ROOT,
 };
 pub use panel::{
-    navigation_access, navigation_badge_html, navigation_badge_target, AllowAllNavigation, Brand,
-    Breadcrumb, BreadcrumbItem, ContentWidth, Navigation, NavigationAccess, NavigationAccessFn,
+    navigation_access, navigation_badge_html, navigation_badge_name_html,
+    navigation_badge_name_target, navigation_badge_target, AllowAllNavigation, Brand, Breadcrumb,
+    BreadcrumbItem, ContentWidth, Navigation, NavigationAccess, NavigationAccessFn,
     NavigationActive, NavigationBadge, NavigationGroup, NavigationItem, PanelLayout, ResolvedGroup,
     ResolvedItem, ResolvedNavigation, SubNavigation, ThemeSwitch, DEFAULT_NAVIGATION_LABEL,
     NAVIGATION_CONCURRENCY,

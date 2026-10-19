@@ -41,16 +41,16 @@ impl Group {
         self.render_with_context(&ClosureCtx::empty())
     }
 
-    pub(crate) fn render_with_context(&self, context: &ClosureCtx<'_>) -> Html {
-        if !self.visible.get(context) {
+    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
+        if !self.visible.get(ctx) {
             return Html::default();
         }
         let mut group = HtmlDiv::new().class(ElementKind::GROUP.default_classes());
-        if let Some(style) = style_attribute(span_declarations(&self.span, context)) {
+        if let Some(style) = style_attribute(span_declarations(&self.span, ctx)) {
             group = group.attr("style", style);
         }
         group
-            .child(self.schema.get(context).render(context))
+            .child(self.schema.get(ctx).render(ctx))
             .to_html()
             .with_assets(&self.assets)
     }

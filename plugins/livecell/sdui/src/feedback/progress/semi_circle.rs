@@ -225,9 +225,9 @@ impl SemiCircleProgress {
 }
 
 impl SchemaComponent for SemiCircleProgress {
-    fn render_schema(&self, context: &ClosureCtx<'_>) -> Html {
-        let percent = clamp_percent(self.value.get(context));
-        let text = self.text.as_ref().map(|text| text.get(context));
+    fn render_schema(&self, ctx: &ClosureCtx<'_>) -> Html {
+        let percent = clamp_percent(self.value.get(ctx));
+        let text = self.text.as_ref().map(|text| text.get(ctx));
         let value_text = text
             .clone()
             .unwrap_or_else(|| format!("{}%", svg_number(percent)));
@@ -239,7 +239,7 @@ impl SchemaComponent for SemiCircleProgress {
                 format!("display:inline-block;max-width:100%;width:{}px", self.size),
             )
             .role("progressbar")
-            .aria("label", self.label.get(context))
+            .aria("label", self.label.get(ctx))
             .aria("valuemin", "0")
             .aria("valuemax", "100")
             .aria("valuenow", svg_number(percent))

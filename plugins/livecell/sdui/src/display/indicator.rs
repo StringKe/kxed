@@ -88,11 +88,11 @@ impl Indicator {
 }
 
 impl SchemaComponent for Indicator {
-    fn render_schema(&self, context: &ClosureCtx<'_>) -> Html {
+    fn render_schema(&self, ctx: &ClosureCtx<'_>) -> Html {
         let mut wrapper = HtmlSpan::new()
             .class("kxed-indicator")
-            .child(self.content.get(context));
-        let count = self.value.as_ref().map(|value| value.get(context));
+            .child(self.content.get(ctx));
+        let count = self.value.as_ref().map(|value| value.get(ctx));
         let visible = !matches!(count, Some(0)) || self.show_zero;
         if visible {
             let text = count.map(|count| {
@@ -102,7 +102,7 @@ impl SchemaComponent for Indicator {
                     count.to_string()
                 }
             });
-            let color = self.color.get(context);
+            let color = self.color.get(ctx);
             let mut badge = HtmlSpan::new()
                 .class("kxed-indicator-badge")
                 .class(color.class())
@@ -114,7 +114,7 @@ impl SchemaComponent for Indicator {
             };
             wrapper = wrapper.child(badge.to_html());
             if let Some(label) = &self.label {
-                wrapper = wrapper.child(crate::feedback::screen_reader_text(&label.get(context)));
+                wrapper = wrapper.child(crate::feedback::screen_reader_text(&label.get(ctx)));
             }
         }
         wrapper.to_html().style(display_style())

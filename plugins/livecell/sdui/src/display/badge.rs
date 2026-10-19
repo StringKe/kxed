@@ -70,13 +70,13 @@ impl Badge {
 }
 
 impl SchemaComponent for Badge {
-    fn render_schema(&self, context: &ClosureCtx<'_>) -> Html {
-        let color = self.color.get(context);
+    fn render_schema(&self, ctx: &ClosureCtx<'_>) -> Html {
+        let color = self.color.get(ctx);
         let mut badge = HtmlSpan::new()
             .class("kxed-badge")
             .class(color.class())
             .data("variant", self.variant.token());
-        if let Some(size) = self.size.get(context).data_value() {
+        if let Some(size) = self.size.get(ctx).data_value() {
             badge = badge.data("kxed-size", size);
         }
         if self.variant == BadgeVariant::Dot {
@@ -88,7 +88,7 @@ impl SchemaComponent for Badge {
             );
         }
         badge
-            .child(Html::text(&self.content.get(context)))
+            .child(Html::text(&self.content.get(ctx)))
             .to_html()
             .style(display_style())
     }

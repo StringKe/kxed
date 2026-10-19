@@ -114,10 +114,10 @@ impl Radio {
         self.render_with_context(&ClosureCtx::empty())
     }
 
-    pub(crate) fn render_with_context(&self, context: &ClosureCtx<'_>) -> Html {
+    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
         let (prepared, bound) = match &self.value {
-            Some(value) => self.field.bind(value, context),
-            None => self.field.bind(&Closure::value(String::new()), context),
+            Some(value) => self.field.bind(value, ctx),
+            None => self.field.bind(&Closure::value(String::new()), ctx),
         };
         // 布尔单选走的是文本取值路径，store 里的 true/false 字面量要先归一成 "1"/"0"，
         // 否则与选项值比不上，被 Toggle 写过的字段就选不中。

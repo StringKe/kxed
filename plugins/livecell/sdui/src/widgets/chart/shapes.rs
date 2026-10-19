@@ -3,7 +3,7 @@
 
 use super::ChartSeries;
 use crate::schema::ElementKind;
-use crate::widgets::color::with_color;
+use crate::widgets::color::append_color;
 use crate::widgets::geometry::Plot;
 use crate::widgets::svg;
 use crate::{Html, HtmlElement, ToHtml};
@@ -31,7 +31,7 @@ pub(super) fn series_element(
     let element = element
         .class(ElementKind::CHART_SERIES.default_classes())
         .data("series", (index % PALETTE).to_string());
-    match with_color(declarations, series.color_value()) {
+    match append_color(declarations, series.color_value()) {
         Some(style) => element.attr("style", style).to_html(),
         None => element.to_html(),
     }

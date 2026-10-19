@@ -86,10 +86,8 @@ impl ChipGroup {
         self.render_with_context(&ClosureCtx::empty())
     }
 
-    pub(crate) fn render_with_context(&self, context: &ClosureCtx<'_>) -> Html {
-        let (prepared, selected) = self
-            .field
-            .bind_values(context, |ctx| self.declared_values(ctx));
+    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
+        let (prepared, selected) = self.field.bind_values(ctx, |ctx| self.declared_values(ctx));
         let ctx = prepared.ctx();
         let multiple = self.multiple.get(&ctx);
         let mut items = Vec::with_capacity(self.options.len());

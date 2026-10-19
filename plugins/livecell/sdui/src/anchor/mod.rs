@@ -169,7 +169,7 @@ impl Anchor {
 }
 
 impl SchemaComponent for Anchor {
-    fn render_schema(&self, context: &ClosureCtx<'_>) -> Html {
-        self.render_with_context(context)
+    fn render_schema(&self, ctx: &ClosureCtx<'_>) -> Html {
+        self.render_with_context(ctx)
     }
 }

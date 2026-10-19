@@ -1,6 +1,5 @@
 use super::{
-    cell_text, BadgeColumn, DateColumn, PreparedColumn, ProgressColumn, RatingColumn, TableColumn,
-    TextColumn,
+    cell_text, BadgeColumn, PreparedColumn, ProgressColumn, RatingColumn, TableColumn, TextColumn,
 };
 use crate::table::query::TableQuery;
 use crate::table::records::{MemoryRecords, Record};
@@ -18,7 +17,7 @@ fn render(column: &dyn TableColumn, value: Value) -> Html {
     let ctx = base.for_record(record.value());
     let chrome = column.column();
     let prepared = PreparedColumn::new(chrome, ctx, &record, "$table.demo");
-    let body = chrome.with_cell_tooltip(&ctx, column.cell(&prepared));
+    let body = prepared.wrap_cell_tooltip(column.cell(&prepared));
     HtmlTd::new()
         .with_attributes(chrome.cell_attributes(&ctx))
         .child(body)
@@ -26,7 +25,7 @@ fn render(column: &dyn TableColumn, value: Value) -> Html {
         .with_assets(&chrome.assets)
 }
 
-fn cell(column: &dyn TableColumn, value: Value) -> String {
+pub(super) fn cell(column: &dyn TableColumn, value: Value) -> String {
     let html = render(column, value).into_string();
     crate::csp_subset::assert_csp_subset(&html);
     html
@@ -185,31 +184,6 @@ fn a_rating_above_the_maximum_never_lights_more_stars_than_declared() {
 
     assert_eq!(html.matches("kxed-table-rating-star").count(), 3, "{html}");
     assert_eq!(html.matches("data-filled").count(), 3, "{html}");
-}
-
-#[test]
-fn date_cells_keep_the_machine_value_and_delegate_the_human_text() {
-    let iso = cell(
-        &DateColumn::make("created_at").date_only(),
-        json!({"created_at": "2026-09-05T11:22:33Z"}),
-    );
-    assert!(
-        iso.contains("<time datetime=\"2026-09-05T11:22:33Z\">2026-09-05</time>"),
-        "{iso}"
-    );
-
-    let formatted = cell(
-        &DateColumn::make("created_at").format_state_using(|_: &ClosureCtx| "五日前"),
-        json!({"created_at": "2026-09-05T11:22:33Z"}),
-    );
-    assert!(formatted.contains(">五日前</time>"), "{formatted}");
-
-    let missing = cell(
-        &DateColumn::make("created_at").placeholder("--"),
-        json!({"created_at": null}),
-    );
-    assert!(missing.contains(">--</td>"), "{missing}");
-    assert!(!missing.contains("<time"), "{missing}");
 }
 
 #[test]

@@ -30,8 +30,8 @@ pub use presets::{CreateAction, DeleteAction, EditAction, ReplicateAction, ViewA
 macro_rules! schema_action {
     ($($action:ty),+ $(,)?) => {$(
         impl crate::schema::SchemaComponent for $action {
-            fn render_schema(&self, context: &crate::ClosureCtx<'_>) -> crate::Html {
-                self.render_with_context(context)
+            fn render_schema(&self, ctx: &crate::ClosureCtx<'_>) -> crate::Html {
+                self.render_with_context(ctx)
             }
         }
     )+};

@@ -182,8 +182,8 @@ impl Widget for ChartWidget {
         &self.chrome
     }
 
-    fn body(&self, context: &ClosureCtx<'_>) -> Html {
-        render::render(self, context)
+    fn body(&self, ctx: &ClosureCtx<'_>) -> Html {
+        render::render(self, ctx)
     }
 }
 

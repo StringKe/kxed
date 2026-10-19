@@ -1,5 +1,5 @@
 //! 日期列：把日期取值渲染成 `<time>`。schema 层不解析日期也不带区域设置与时区库，
-//! 人读文本由调用方的闭包给出，机器读值留在 `datetime` 属性里。
+//! 人读文本由调用方的闭包给出，机器读值留在 `datetime` 属性里；按查看者时区显示由浏览器 runtime 换算。
 
 use super::builders::{column_builders, column_link_builders};
 use super::chrome::Column;
@@ -15,6 +15,7 @@ pub struct DateColumn {
     text: Option<Closure<String>>,
     datetime: Option<Closure<String>>,
     date_only: bool,
+    viewer_time_zone: bool,
 }
 
 impl DateColumn {
@@ -24,7 +25,15 @@ impl DateColumn {
             text: None,
             datetime: None,
             date_only: false,
+            viewer_time_zone: false,
         }
+    }
+
+    /// 按查看者的时区显示：服务端照常写 UTC 文本，浏览器 runtime 把带 `Z` 或时差的 `datetime` 换算成本地时间，
+    /// 不带时区的取值与 JS 未执行时保留 UTC 文本。`format_state_using` 给出的文本是产品自己的写法，不换算。
+    pub fn viewer_time_zone(mut self) -> Self {
+        self.viewer_time_zone = true;
+        self
     }
 
     /// 人读文本。闭包上下文以整条记录为求值根，本地化与时区换算由产品在这里完成。
@@ -66,15 +75,33 @@ impl TableColumn for DateColumn {
             Some(datetime) => datetime.get(cell.ctx()),
             None => state,
         };
+        let localized = self.viewer_time_zone && self.text.is_none() && !machine.is_empty();
         let mut element = HtmlTime::new();
         // 空 datetime 属性不是合法的日期串，缺值时只留文本。
         if !machine.is_empty() {
             element = element.datetime(machine);
         }
-        let body = element
-            .child(Html::text(&cell.decorated_text(&raw)))
+        if !localized {
+            let body = element
+                .child(Html::text(&cell.decorated_text(&raw)))
+                .to_html();
+            return cell.decorated(body);
+        }
+        // runtime 改写整个 `<time>` 的文字，前后缀因此放在它外面。
+        let style = if self.date_only { "date" } else { "datetime" };
+        let time = element
+            .data("livecell-local-time", style)
+            .child(Html::text(&raw))
             .to_html();
-        cell.decorated(body)
+        let column = cell.column();
+        let affix = |slot: &Option<Closure<String>>| {
+            slot.as_ref().map(|text| Html::text(&text.get(cell.ctx())))
+        };
+        let parts = affix(&column.prefix)
+            .into_iter()
+            .chain([time])
+            .chain(affix(&column.suffix));
+        cell.decorated(Html::fragment(parts))
     }
 }
 

@@ -70,23 +70,23 @@ impl NumberFormatter {
 }
 
 impl SchemaComponent for NumberFormatter {
-    fn render_schema(&self, context: &ClosureCtx<'_>) -> Html {
+    fn render_schema(&self, ctx: &ClosureCtx<'_>) -> Html {
         let mut text = String::new();
         if let Some(prefix) = &self.prefix {
-            text.push_str(&prefix.get(context));
+            text.push_str(&prefix.get(ctx));
         }
         let number = format_number(
-            self.value.get(context),
+            self.value.get(ctx),
             self.precision,
             &self.group_separator,
             &self.decimal_separator,
         );
         match &self.currency {
-            Some(symbol) => text.push_str(&currency_text(&number, &symbol.get(context))),
+            Some(symbol) => text.push_str(&currency_text(&number, &symbol.get(ctx))),
             None => text.push_str(&number),
         }
         if let Some(suffix) = &self.suffix {
-            text.push_str(&suffix.get(context));
+            text.push_str(&suffix.get(ctx));
         }
         HtmlSpan::new()
             .class("kxed-number")

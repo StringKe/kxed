@@ -53,12 +53,7 @@ impl Popconfirm {
         self
     }
 
-    pub fn arguments(mut self, arguments: impl IntoIterator<Item = Value>) -> Self {
-        self.arguments = Closure::value(arguments.into_iter().collect());
-        self
-    }
-
-    pub fn arguments_with(mut self, arguments: impl IntoClosure<Vec<Value>>) -> Self {
+    pub fn arguments(mut self, arguments: impl IntoClosure<Vec<Value>>) -> Self {
         self.arguments = arguments.into_closure();
         self
     }
@@ -103,11 +98,11 @@ impl Popconfirm {
         self.render_schema(&ClosureCtx::empty())
     }
 
-    pub(crate) fn action_name(&self, context: &ClosureCtx<'_>) -> String {
-        self.action.get(context)
+    pub(crate) fn action_name(&self, ctx: &ClosureCtx<'_>) -> String {
+        self.action.get(ctx)
     }
 
-    fn panel(&self, context: &ClosureCtx<'_>, token: &str, action: &str) -> HtmlDiv {
+    fn panel(&self, ctx: &ClosureCtx<'_>, token: &str, action: &str) -> HtmlDiv {
         let title_id = format!("kxed-popconfirm-{token}-title");
         let description_id = format!("kxed-popconfirm-{token}-description");
         let mut panel = HtmlDiv::new()
@@ -128,47 +123,47 @@ impl Popconfirm {
             HtmlP::new()
                 .id(&title_id)
                 .class("kxed-popconfirm-title")
-                .child(Html::text(&self.title.get(context))),
+                .child(Html::text(&self.title.get(ctx))),
         );
         if let Some(description) = &self.description {
             panel = panel.aria("describedby", &description_id).child(
                 HtmlP::new()
                     .id(&description_id)
                     .class("kxed-popconfirm-description")
-                    .child(Html::text(&description.get(context))),
+                    .child(Html::text(&description.get(ctx))),
             );
         }
-        let cancel = Button::make(self.cancel_label.get(context))
+        let cancel = Button::make(self.cancel_label.get(ctx))
             .color(Color::Default)
             .outlined()
             .size(crate::Size::Sm)
             .alpine("x-ref", CANCEL_REF)
             .alpine("x-on:click", "dismiss()");
-        let confirm = Button::make(self.confirm_label.get(context))
-            .color(self.confirm_color.get(context))
+        let confirm = Button::make(self.confirm_label.get(ctx))
+            .color(self.confirm_color.get(ctx))
             .size(crate::Size::Sm)
             .action(action.to_string())
-            .arguments(self.arguments.get(context))
-            .metadata(self.metadata.get(context));
+            .arguments(self.arguments.get(ctx))
+            .metadata(self.metadata.get(ctx));
         panel.child(
             HtmlDiv::new()
                 .class("kxed-popconfirm-actions")
-                .child(cancel.render_with_context(context))
-                .child(confirm.render_with_context(context)),
+                .child(cancel.render_with_context(ctx))
+                .child(confirm.render_with_context(ctx)),
         )
     }
 }
 
 impl SchemaComponent for Popconfirm {
-    fn render_schema(&self, context: &ClosureCtx<'_>) -> Html {
-        if !self.chrome.is_rendered(context) {
+    fn render_schema(&self, ctx: &ClosureCtx<'_>) -> Html {
+        if !self.chrome.is_rendered(ctx) {
             return Html::default();
         }
-        let action = self.action.get(context);
+        let action = self.action.get(ctx);
         let key = self
             .key
             .as_ref()
-            .map_or_else(|| action.clone(), |key| key.get(context));
+            .map_or_else(|| action.clone(), |key| key.get(ctx));
         let token = state_key(&key, "popconfirm");
         let action_json = serde_json::to_string(&action).expect("action name serializes");
         // 打开时把焦点放在取消上：确认是破坏性动作，回车不能直接执行它。
@@ -179,7 +174,7 @@ impl SchemaComponent for Popconfirm {
             .alpine("x-bind:aria-expanded", "open ? 'true' : 'false'")
             .extra_attribute("aria-haspopup", "dialog")
             .extra_attribute("aria-controls", format!("kxed-popconfirm-{token}"));
-        if let Some(id) = self.chrome.dropdown_tooltip_id(context, &tooltip_key) {
+        if let Some(id) = self.chrome.dropdown_tooltip_id(ctx, &tooltip_key) {
             trigger = trigger.extra_attribute("aria-describedby", id);
         }
         let popconfirm = HtmlDiv::new()
@@ -193,13 +188,13 @@ impl SchemaComponent for Popconfirm {
                 "x-on:kxed:message-completed.dot.window",
                 format!("completed($event, {action_json})"),
             )
-            .child(trigger.render_control(context))
-            .child(self.panel(context, &token, &action))
+            .child(trigger.render_control(ctx))
+            .child(self.panel(ctx, &token, &action))
             .to_html()
             .style(overlay_style())
             .with_assets(&self.chrome.assets);
         self.chrome
-            .with_dropdown_tooltip(context, &tooltip_key, popconfirm)
+            .wrap_dropdown_tooltip(ctx, &tooltip_key, popconfirm)
     }
 }
 

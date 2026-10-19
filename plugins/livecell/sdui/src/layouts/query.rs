@@ -21,7 +21,7 @@ pub(crate) fn value(query: &str, key: &str) -> Option<String> {
 }
 
 /// 把一个键写回 query string，其余键原样保留。空值表示删除该键。
-pub(crate) fn with_value(query: &str, key: &str, value: &str) -> String {
+pub(crate) fn replace_value(query: &str, key: &str, value: &str) -> String {
     let mut parts: Vec<String> = pairs(query)
         .filter(|segment| {
             form_urlencoded::parse(segment.as_bytes())

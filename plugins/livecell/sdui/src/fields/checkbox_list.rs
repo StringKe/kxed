@@ -109,8 +109,8 @@ impl CheckboxList {
         self.render_with_context(&ClosureCtx::empty())
     }
 
-    pub(crate) fn render_with_context(&self, context: &ClosureCtx<'_>) -> Html {
-        let (prepared, values) = self.field.bind_values(context, |ctx| {
+    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
+        let (prepared, values) = self.field.bind_values(ctx, |ctx| {
             self.values.iter().map(|value| value.get(ctx)).collect()
         });
         let ctx = prepared.ctx();

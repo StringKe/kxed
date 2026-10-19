@@ -167,8 +167,8 @@ impl FileUpload {
         self.render_with_context(&ClosureCtx::empty())
     }
 
-    pub(crate) fn render_with_context(&self, context: &ClosureCtx<'_>) -> Html {
-        let prepared = self.field.prepare(context);
+    pub(crate) fn render_with_context(&self, parent_ctx: &ClosureCtx<'_>) -> Html {
+        let prepared = self.field.prepare(parent_ctx);
         let ctx = prepared.ctx();
         let multiple = self.multiple.get(&ctx);
         let policy = self.limits.resolve(&ctx);
@@ -177,7 +177,7 @@ impl FileUpload {
         // 列表按合并视图渲染：登记后 `$field.append`、`remove`、`reorder` 才能从组件 state 里的已有文件起算。
         let array = matches!(current, Some(serde_json::Value::Array(_)));
         if array && self.field.visible.get(&ctx) {
-            register_rendered(context, &prepared.name, RenderedCollection::View);
+            register_rendered(parent_ctx, &prepared.name, RenderedCollection::View);
         }
         let target = prepared.wire_target(&prepared.name);
         let list = self.view.list(&ctx, &prepared.name, multiple && array);

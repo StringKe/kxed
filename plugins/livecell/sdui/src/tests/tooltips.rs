@@ -131,3 +131,53 @@ async fn table_cells_explain_truncated_values_and_column_tooltips_through_the_sd
         .into_string();
     assert_sdui_tooltip(&explained, "Explain");
 }
+
+fn duplicate_ids(html: &str) -> Vec<String> {
+    let mut seen = std::collections::BTreeSet::new();
+    let mut duplicates = Vec::new();
+    for chunk in html.split(" id=\"").skip(1) {
+        let id = chunk.split('"').next().unwrap_or_default().to_string();
+        if !seen.insert(id.clone()) {
+            duplicates.push(id);
+        }
+    }
+    duplicates
+}
+
+#[tokio::test]
+async fn a_page_repeating_one_explanation_across_rows_tables_and_entries_has_no_duplicate_ids() {
+    let rows = || {
+        vec![
+            json!({"id": 1, "note": "same long note", "status": "open"}),
+            json!({"id": 2, "note": "same long note", "status": "open"}),
+            json!({"id": 3, "note": "other long note", "status": "done"}),
+        ]
+    };
+    let errors = std::collections::BTreeMap::new();
+    let store = json!({});
+    let viewer = Viewer::anonymous();
+    let ctx = ClosureCtx::for_render(&errors, &store, &viewer, RenderOperation::Direct, true);
+    let mut page = String::new();
+    for name in ["notes", "archive"] {
+        let mut state = TableState::new(name, std::sync::Arc::new(MemoryRecords::new(rows())));
+        state.load().await;
+        let table = Table::make(&state)
+            .column(TextColumn::make("note").limit(4))
+            .column(TextColumn::make("status").tooltip("Explain"))
+            .selectable()
+            .row_actions([Button::make("Edit")
+                .action("edit")
+                .tooltip("Explain")
+                .arguments(|ctx: &ClosureCtx| vec![ctx.get("id").cloned().unwrap_or_default()])]);
+        page.push_str(&table.render_schema(&ctx).into_string());
+    }
+    let entries = Infolist::make(json!({"email": "a@b.c", "phone": "1"}))
+        .entry(TextEntry::make("email").tooltip("Explain"))
+        .entry(TextEntry::make("phone").tooltip("Explain"))
+        .render()
+        .into_string();
+    page.push_str(&entries);
+    assert!(page.matches("role=\"tooltip\"").count() >= 20, "{page}");
+    assert_eq!(duplicate_ids(&page), Vec::<String>::new(), "{page}");
+    crate::csp_subset::assert_csp_subset(&page);
+}

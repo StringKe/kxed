@@ -53,11 +53,11 @@ impl Infolist {
         self.render_with_context(&ClosureCtx::empty())
     }
 
-    fn render_with_context(&self, context: &ClosureCtx<'_>) -> Html {
-        let record = self.record.get(context);
-        let record_ctx = context.for_record(&record);
+    fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
+        let record = self.record.get(ctx);
+        let record_ctx = ctx.for_record(&record);
         let list = HtmlDl::new().class(ElementKind::INFOLIST.default_classes());
-        let (mut list, styled) = self.descriptions.apply(list, context);
+        let (mut list, styled) = self.descriptions.apply(list, ctx);
         for entry in &self.entries {
             list = list.child(render_entry(entry.as_ref(), &record_ctx));
         }
@@ -74,7 +74,7 @@ impl Infolist {
 }
 
 impl SchemaComponent for Infolist {
-    fn render_schema(&self, context: &ClosureCtx<'_>) -> Html {
-        self.render_with_context(context)
+    fn render_schema(&self, ctx: &ClosureCtx<'_>) -> Html {
+        self.render_with_context(ctx)
     }
 }

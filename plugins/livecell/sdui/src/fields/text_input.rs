@@ -119,8 +119,8 @@ impl TextInput {
         self.render_with_context(&ClosureCtx::empty())
     }
 
-    pub(crate) fn render_with_context(&self, context: &ClosureCtx<'_>) -> Html {
-        let (mut prepared, value) = self.field.bind(&self.value, context);
+    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
+        let (mut prepared, value) = self.field.bind(&self.value, ctx);
         let ctx = prepared.ctx();
         let list_id = format!("{}-list", prepared.name);
         let mut input = HtmlInput::new()

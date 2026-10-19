@@ -60,8 +60,8 @@ impl Kbd {
 }
 
 impl SchemaComponent for Kbd {
-    fn render_schema(&self, context: &ClosureCtx<'_>) -> Html {
-        self.render_with_context(context)
+    fn render_schema(&self, ctx: &ClosureCtx<'_>) -> Html {
+        self.render_with_context(ctx)
     }
 }
 
@@ -96,8 +96,8 @@ impl Highlight {
 }
 
 impl SchemaComponent for Highlight {
-    fn render_schema(&self, context: &ClosureCtx<'_>) -> Html {
-        self.render_with_context(context)
+    fn render_schema(&self, ctx: &ClosureCtx<'_>) -> Html {
+        self.render_with_context(ctx)
     }
 }
 

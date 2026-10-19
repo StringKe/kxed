@@ -244,8 +244,8 @@ impl Cascader {
         self.render_with_context(&ClosureCtx::empty())
     }
 
-    pub(crate) fn render_with_context(&self, context: &ClosureCtx<'_>) -> Html {
-        let prepared = self.field.prepare(context);
+    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
+        let prepared = self.field.prepare(ctx);
         let base = prepared.ctx();
         let multiple = self.source.multiple.get(&base);
         let mut paths = match base.get(&prepared.name) {
