@@ -48,9 +48,10 @@ data-livecell-page="<32 个十六进制字符>"
 | `/events` | `events::EventsPage` | input/change/focus/blur/Enter、debounce、throttle、原生动作与参数 |
 | `/panel` | `panel::PanelPage` | 独立 SDUI `PanelLayout`、导航树与面包屑，顶栏用户菜单与导航式租户切换器（选中整页打开 `/panel?tenant=<id>`，示例没有身份体系，租户只写在查询串里） |
 | `/widgets` | `widgets::WidgetsPage` | 自动消失的通知、快捷键、可关闭页签、Spoiler、倒计时、全局搜索、live 折叠面板、复制按钮、图片与头像失败占位 |
-| `/components` | `components::ComponentsPage` | Rating 的整星、半星、清零与只读展示，PinInput 的逐格读屏名称，DatePicker 月历与 TreeSelect 的三个档位、三个档位的多选已选项，Chip、ChipGroup 与 CheckboxList 的档位字号，可折叠的 Repeater 与 Builder，widget 卡片的加载中、暂无数据、读取失败、无权、不存在与过期读数 |
+| `/components` | `components::ComponentsPage` | Rating 的整星、半星、清零与只读展示，PinInput 的逐格读屏名称，DatePicker 月历与 TreeSelect 的三个档位、三个档位的多选已选项，Chip、ChipGroup 与 CheckboxList 的档位字号，可折叠的 Repeater 与 Builder，禁用与只读的集合字段、TextInput、MarkdownEditor 与 RichText，widget 卡片的加载中、暂无数据、读取失败、无权、不存在与过期读数 |
 | `/overlays` | `overlays::OverlaysPage` | Card 底部的动作菜单、带边框横排 Infolist 首行值上的 Tooltip、区域滚动表格的行内菜单与 Drawer 底部的建议浮层都伸出所在容器完整显示；lg Drawer 里带搜索与筛选的表格工具条与页面控件同高 |
 | `/plan` | `plan::PlanPage` | 树形表格的展开与父子联动勾选、行拖拽重排 |
+| `/sizes` | `sizes::SizesPage` | Badge、Tag、Avatar、Spin、Progress、RingProgress 与 Descriptions 的 xs、sm、md、lg 四档 |
 | `/notes`、`/notes/create`、`/notes/{id}`、`/notes/{id}/edit` | Fly `Panel` 与四种 CRUD 页面 | 管理应用主题、页面注册、导航和 Resource 四页契约 |
 
 ## 看什么
@@ -108,13 +109,19 @@ Trix 富文本、Prism 代码编辑器与服务端 Markdown 各一个，三份 v
 
 Score 是 5 颗整星，点一颗星即选中对应分值；Half stars 允许半星并多一个清除评分项，初值 2.5；Average rating 是只读展示，读屏名称为「4 / 5」。两个评分字段带 `.live()`，选中后发给服务端。Verification code 是 6 个数字格，Voucher 是 4 个字母数字格，每格的读屏名称是「Character 1 of 6」这样的序号与格数，整组以字段标签命名。Date picker sizes 是 `Size::Sm`、`Md`、`Lg` 三个服务端月历日期字段，点 Calendar 弹出的月历标题、翻月按钮与日期格子随字段档位取高度。
 
-Tree select sizes 是三个档位的 TreeSelect 与一个带校验错误的 TreeSelect，触发器与输入框同高、同边框，聚焦时边框换主色，失败时与旁边带错误的 City 输入框同为危险色；四棵树的展开与选择由页面持有的 `TreeState` 在服务端处理，展开 Asia 后选中 China，触发器显示 China。下面三个多选的 Visited 字段已选 China 与 Germany，药丸在触发器上方，高度随档位为 18、22、26px，lg 档字号 14px；Tab 能聚焦到每个药丸的移除键，按 Enter 移除该项，聚焦触发器按 Backspace 移除最后一项。Choice sizes 里 sm 档的单个 Chip 与 ChipGroup 字号相同，说明文字和 Share usage data 的校验错误都在药丸下方另起一行，lg 档 CheckboxList 的选项文字随档位放大。Collapsible repeater 与 Collapsible builder 各有一个可折叠条目，折叠与展开时条目体带高度过渡。
+Tree select sizes 是三个档位的 TreeSelect 与一个带校验错误的 TreeSelect，触发器与输入框同高、同边框，聚焦时边框换主色，失败时与旁边带错误的 City 输入框同为危险色；四棵树的展开与选择由页面持有的 `TreeState` 在服务端处理，展开 Asia 后选中 China，触发器显示 China。下面三个多选的 Visited 字段已选 China 与 Germany，已选项标签在触发器上方，高度随档位为 18、22、26px，lg 档字号 14px；Tab 能聚焦到每个标签的移除键，按 Enter 移除该项，聚焦触发器按 Backspace 移除最后一项。Choice sizes 里 sm 档的单个 Chip 与 ChipGroup 字号相同，说明文字和 Share usage data 的校验错误都在药丸下方另起一行，lg 档 CheckboxList 的选项文字随档位放大。Collapsible repeater 与 Collapsible builder 各有一个可折叠条目，折叠与展开时条目体带高度过渡。
 
-Widget states 一块卡片一种状态：加载中带 `aria-busy`，暂无数据与真实的 0 区分，读取失败是 `role="alert"` 的说明，无权与不存在各一句，最后一块显示读数并在页脚说明数据可能已过期，页脚的取数时刻固定为 2026-10-19 10:42 UTC，浏览器按查看者的时区改写。`#component-state` 是服务端收到的字段值。
+Locked and large fields 里禁用的 Shipped lines、只读的 Frozen metadata 与 Frozen sections 没有新增、删除与排序按钮，条目里的子字段跟着锁定；Locked attachments 预置了 contract.pdf，这一行只有下载链接，文件选择框禁用。Order code、Release notes 与 Announcement 是只读的 TextInput、MarkdownEditor 与 RichText，外框同为浅灰的只读底；Archived 开头的三个是禁用态，同为禁用底与禁用文字色；两个编辑器的工具栏按钮都不可点。浏览器直接发来的写入对这些字段都不落地。
+
+Widget states 一块卡片一种状态：加载中带 `aria-busy`，暂无数据与真实的 0 区分，读取失败是 `role="alert"` 的说明，无权与不存在各一句，最后一块显示读数并在页脚说明数据可能已过期，页脚的取数时刻固定为 2026-10-19 10:42 UTC，浏览器按查看者的时区改写。JSON view 是一棵带复制路径键的只读 JSON 树，复制键常显，聚焦时换主色。`#component-state` 是服务端收到的字段值。
 
 ### `/plan` 树形与可重排表格
 
 Release plan 由 `table::tree_records` 把平铺任务按 `parent` 嵌成树：点展开按钮显示子任务，勾选一个子任务时父行进入半选，子任务全部勾上时父行随之勾上。Release checklist 带 `.reorderable()`：拖动一行到另一行上松开，或用每行的 Move up、Move down 按钮，服务端用 `TableState::reorder` 解出新顺序写回共享集合。`#plan-state` 是服务端看到的清单顺序、重排记录与选中集合。
+
+### `/sizes` 展示组件的四档尺寸
+
+每个组件一行，依次是 xs、sm、md、lg。xs 与 sm 同大，md 与 lg 逐档变大：Badge 与 Tag 高 18、18、22、26px，Avatar 边长 26、26、38、56px，Spin 加载环 22、22、36、44px，线型进度条的轨道高 4、4、8、12px，环形、仪表盘与 RingProgress 宽 80、80、120、160px，Descriptions 的条目行距 8、8、16、24px。
 
 ### `/private` topic 授权
 
@@ -139,8 +146,10 @@ Release plan 由 `table::tree_records` 把平铺任务按 `parent` 嵌成树：�
 - [src/pages/panel.rs](src/pages/panel.rs)：使用 SDUI 组合页面外壳，异步裁剪导航后交给同步 render。
 - [src/pages/widgets/mod.rs](src/pages/widgets/mod.rs) 与 [parts.rs](src/pages/widgets/parts.rs)：交互组件的声明与事件处理，render 与 event 读同一份声明。
 - [src/pages/components.rs](src/pages/components.rs)：Rating、PinInput、三个档位的 DatePicker 月历与 TreeSelect、Chip 与勾选项的档位字号、可折叠的 Repeater 与 Builder，以及一组非就绪 widget，浏览器回归核对可访问名、计算样式、过渡与卡片状态。
+- [src/pages/locked.rs](src/pages/locked.rs)：组件页的禁用与只读字段，含带已有文件的锁定上传，浏览器回归核对锁定外观与没有可点的集合按钮。
 - [src/pages/overlays.rs](src/pages/overlays.rs)：放在 Card、带边框 Infolist、区域滚动表格与 Drawer 里的浮层，浏览器回归核对它们不被容器裁切。
 - [src/pages/plan.rs](src/pages/plan.rs)：一次取回的树形数据源与按 key 顺序持久化的重排。
+- [src/pages/sizes.rs](src/pages/sizes.rs)：接受 `Size` 的展示组件各渲染四档，浏览器回归量出实际尺寸，核对 xs 不大于 sm。
 - [src/notes/mod.rs](src/notes/mod.rs)：显式的 Resource 页面定义、权限和数据操作，不从模型元数据推断。
 - [src/notes/export.rs](src/notes/export.rs)：页面动作经 `LivecellAppCtx` 提交持久 Task，合同见 [LIVECELL.md](../../docs/LIVECELL.md) 的「页面动作调用 kxed 能力」。
 

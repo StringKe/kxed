@@ -195,7 +195,7 @@
 
 .kxed-tree-show-line .kxed-tree-group > .kxed-tree-item > .kxed-tree-row::before {
   content: "";
-  width: 0.5rem;
+  width: var(--kxed-space-2);
   margin-inline-start: calc(-1 * (var(--kxed-space-2) + var(--kxed-space-half)));
   border-block-start: 1px solid var(--kxed-tree-line);
 }
@@ -237,6 +237,7 @@
 }
 
 .kxed-tree-select-trigger[aria-readonly="true"] {
+  background: var(--kxed-readonly);
   cursor: default;
 }
 

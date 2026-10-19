@@ -60,8 +60,8 @@
   background: var(--kxed-subtle);
 }
 
-/* 无边框时 size 只调条目间距；有边框时格子没有间距，疏密由 data-density 决定。 */
-.kxed-infolist[data-kxed-size="sm"] {
+/* 无边框时 size 只调条目间距，xs 与 sm 同档；有边框时格子没有间距，疏密由 data-density 决定。 */
+.kxed-infolist:is([data-kxed-size="xs"], [data-kxed-size="sm"]) {
   gap: var(--kxed-space-2) var(--kxed-space-4);
 }
 

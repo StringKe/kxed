@@ -141,7 +141,7 @@ impl Skeleton {
         self
     }
 
-    /// 占位块用胶囊圆角。
+    /// 占位块用 `--kxed-radius-pill` 全圆角。
     pub fn round(mut self) -> Self {
         self.round = true;
         self

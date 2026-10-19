@@ -1,4 +1,4 @@
-//! Tag：独立展示型标签，对标 Ant Design Tag。纯展示时只是一枚语义色药丸；可关闭时关闭按钮
+//! Tag：独立展示型标签，对标 Ant Design Tag。纯展示时只是一枚语义色标签；可关闭时移除键
 //! 通过 `data-livecell-click` 回传一次动作，wire 约定与 `Action`、`Button` 共用同一套。
 
 use super::display_style;

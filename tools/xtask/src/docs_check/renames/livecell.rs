@@ -261,4 +261,5 @@ pub(super) const RENAMES: &[(&str, &str, &str)] = &[
     ("livecell-chip-remove", "livecell-tag-remove", "sdui-tag-list"),
     ("chipsPlugin", "tagRemovePlugin", "sdui-tag-list"),
     ("ViewPage::deletable", "ViewPage::without_delete", "fly-resource-pages-follow-access"),
+    ("rendered::lock(", "rendered::locked(", "sdui-readonly-locked"),
 ];

@@ -5,7 +5,7 @@ use super::target::{encode, BlockTarget};
 use super::{BlockPlan, Builder, BuilderBlock, BuilderType};
 use crate::schema::{
     field::FieldChrome,
-    nested::{register_copies, register_locked, register_rendered, RenderedPaths},
+    nested::{register_copies, register_rendered, RenderedPaths},
     prepared::PreparedField,
     Closure, ClosureCtx, ElementKind,
 };
@@ -35,9 +35,6 @@ impl Builder {
         let control = {
             let ctx = prepared.ctx();
             let mut plan = self.block_plan(&ctx, blocks.len());
-            if !plan.interactive {
-                register_locked(&ctx, &prepared.name);
-            }
             // 声明值渲染的块在 runtime 物化成 `{"id": key, "kind": kind}`，身份因此就是 key。
             plan.identities = match ctx.get(&prepared.name) {
                 Some(serde_json::Value::Array(stored)) => crate::store::item_identities(stored),

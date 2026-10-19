@@ -30,7 +30,7 @@ fn literal_heights_durations_layers_colors_and_keyframes_are_rejected() {
 }
 
 #[test]
-fn token_references_and_ladder_values_pass() {
+fn token_references_pass() {
     let lines = [
         ".kxed-picker {",
         "  min-height: var(--kxed-control-height-md);",
@@ -39,9 +39,12 @@ fn token_references_and_ladder_values_pass() {
         "  animation: kxed-spin var(--kxed-loop-spin) linear infinite;",
         "  z-index: var(--kxed-z-dropdown);",
         "  z-index: 2;",
-        "  margin: -0.125rem 0 0.75rem;",
-        "  padding-inline: 1.5rem;",
+        "  margin: calc(-1 * var(--kxed-space-half)) 0 var(--kxed-space-3);",
+        "  padding-inline: var(--kxed-space-5);",
         "  inset: 0 auto auto 0;",
+        "  letter-spacing: 0.1em;",
+        "  text-underline-offset: 0.15em;",
+        "  width: var(--kxed-icon-size-sm);",
         "  color: var(--kxed-primary-text);",
         "  background: url(#fade-mask);",
         "  font-size: var(--kxed-font-size-sm);",
@@ -102,9 +105,29 @@ fn font_sizes_off_the_type_scale_are_rejected_in_any_unit() {
         "  min-width: 1.5em;",
         "}",
     ];
-    assert_eq!(flagged(COMPONENT, &lines), ["2", "3", "4", "5"]);
+    assert_eq!(flagged(COMPONENT, &lines), ["2", "3", "4", "5", "9"]);
     assert!(css_tokens::has_size_literal("0.7em"));
     assert!(!css_tokens::has_size_literal("var(--kxed-font-size-h1)"));
+}
+
+#[test]
+fn em_sizes_and_literal_rem_spacing_are_rejected_even_on_the_ladder() {
+    let lines = [
+        ".kxed-kbd {",
+        "  min-width: 1.5em;",
+        "  height: 1.1em;",
+        "  width: calc(100% - 1em);",
+        "  top: 0.25rem;",
+        "  inset-inline-end: -0.75rem;",
+        "  margin: 0 0 1rem;",
+        "  padding: 0;",
+        "  width: 0em;",
+        "  height: var(--kxed-icon-size-md);",
+        "}",
+    ];
+    assert_eq!(flagged(COMPONENT, &lines), ["2", "3", "4", "5", "6", "7"]);
+    assert!(css_tokens::has_em_literal("-.5em"));
+    assert!(!css_tokens::has_em_literal("1rem item var(--kxed-gap-2em)"));
 }
 
 #[test]

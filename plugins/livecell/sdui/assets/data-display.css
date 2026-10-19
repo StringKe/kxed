@@ -1,32 +1,21 @@
 /* Badge、Tag、Indicator、Divider、Code 与 NumberFormatter 的展示样式。颜色一律读
    .kxed-color-* 写出的 --kxed-role-* 变量，深浅主题因此不需要第二套规则。 */
 
-/* Badge 取 Mantine Badge，是徽章与计数药丸的唯一几何：高度读 --kxed-pill-height-*，md 不写 data-kxed-size。
-   四种 variant 与 --kxed-role-* 一一对应；Ant 字阶最小 12px，sm 与 md 只靠高度区分。 */
+/* Badge 取 Mantine Badge，高度、内边距与字号读 livecell.css 按档位赋值的 --kxed-pill-*，与 Tag 同源（components.css 的标签几何）；
+   四种 variant 与 --kxed-role-* 一一对应；Ant 字阶最小 12px，xs、sm 与 md 只靠高度区分。 */
 .kxed-badge {
   box-sizing: border-box;
   display: inline-flex;
   align-items: center;
   gap: var(--kxed-space-1);
-  height: var(--kxed-pill-height-md);
+  height: var(--kxed-pill-height);
   border: 1px solid transparent;
   border-radius: var(--kxed-radius-pill);
-  padding: 0 var(--kxed-space-2);
-  font-size: var(--kxed-font-size-xs);
+  padding: 0 var(--kxed-pill-px);
+  font-size: var(--kxed-pill-font-size);
   font-weight: var(--kxed-font-weight-semibold);
   line-height: 1;
   white-space: nowrap;
-}
-
-.kxed-badge[data-kxed-size="sm"] {
-  height: var(--kxed-pill-height-sm);
-  padding: 0 calc(var(--kxed-space-1) + var(--kxed-space-half));
-}
-
-.kxed-badge[data-kxed-size="lg"] {
-  height: var(--kxed-pill-height-lg);
-  padding: 0 var(--kxed-space-3);
-  font-size: var(--kxed-font-size-sm);
 }
 
 .kxed-badge[data-variant="filled"] {
@@ -73,7 +62,7 @@
   display: inline-flex;
 }
 
-/* 指示器取 Mantine Indicator：filled 底色，外圈用 surface 描边与内容分开，高度取 sm 档药丸。 */
+/* 指示器取 Mantine Indicator：filled 底色，外圈用 surface 描边与内容分开，高度取 sm 档标签。 */
 .kxed-indicator-badge {
   position: absolute;
   box-sizing: border-box;

@@ -192,17 +192,17 @@ button.kxed-table-tree-toggle:hover {
   position: absolute;
   top: 0;
   bottom: -1px;
-  width: 0.75rem;
+  width: var(--kxed-space-3);
   pointer-events: none;
   transition: box-shadow var(--kxed-duration-mid) var(--kxed-ease-out);
 }
 
 .kxed-table-fixed-start-edge::after {
-  inset-inline-end: -0.75rem;
+  inset-inline-end: calc(-1 * var(--kxed-space-3));
 }
 
 .kxed-table-fixed-end-edge::after {
-  inset-inline-start: -0.75rem;
+  inset-inline-start: calc(-1 * var(--kxed-space-3));
 }
 
 .kxed-table-scroll[data-shadow-start] .kxed-table-fixed-start-edge::after {

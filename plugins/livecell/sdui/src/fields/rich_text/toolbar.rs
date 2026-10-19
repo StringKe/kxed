@@ -74,7 +74,8 @@ fn button(tool: RichTextTool, toolbar: &Toolbar<'_>) -> Html {
     if let Some(attribute) = spec.attribute {
         button = button.data("trix-attribute", attribute);
     }
-    if let Some(action) = spec.action {
+    // Trix 按动作当前是否可用改写带 data-trix-action 的键的 disabled，锁定时不写动作，键才保持禁用。
+    if let Some(action) = spec.action.filter(|_| !toolbar.disabled) {
         button = button.data("trix-action", action);
     }
     if let Some(key) = spec.key {

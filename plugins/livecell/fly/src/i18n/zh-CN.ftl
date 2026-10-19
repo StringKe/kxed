@@ -12,9 +12,9 @@ fly-back-up = 返回上一级
 fly-clear-filters = 清除筛选
 fly-create-heading = 新建{ $resource }
 fly-edit-title = 编辑{ $resource }
-fly-edit-heading = 编辑 { $record }
+fly-edit-heading = 编辑{ $record }
 fly-view-heading = { $resource }详情
-fly-delete-confirm = 确定删除这个{ $resource }吗？
+fly-delete-confirm = 删除这个{ $resource }？
 fly-delete-irreversible = 删除后无法恢复。
 fly-form-limit = 这次提交超过了服务器单次可接收的上限，页面上的输入都还在。请减少本次修改的内容，例如分几次添加明细行，再提交。
 
@@ -149,7 +149,7 @@ fly-account-go-back = 请返回上一页后重试
 ## 内置用户管理页与成员页
 
 fly-users-label = 用户
-fly-users-plural-label = 用户管理
+fly-users-plural-label = 用户
 fly-users-username = 用户名
 fly-users-you = { $name }（你）
 fly-users-username-hint = 用于登录，按小写保存

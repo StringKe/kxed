@@ -107,16 +107,16 @@
   border-radius: var(--kxed-radius);
   padding: 0 var(--kxed-space-1);
   background: transparent;
-  color: var(--kxed-primary-text);
+  color: var(--kxed-muted);
   font: inherit;
   font-family: var(--kxed-font);
   font-size: var(--kxed-font-size-xs);
   cursor: pointer;
-  opacity: 0.35;
-  transition: opacity var(--kxed-duration-fast) var(--kxed-ease-out);
+  transition: color var(--kxed-duration-fast) var(--kxed-ease-out);
 }
 
+/* 复制键常显：触屏没有悬停，平时取正文对比度达标的 muted，悬停所在节点或聚焦时换主色文字，不用透明度表达状态。 */
 .kxed-json-node:hover > .kxed-json-copy,
-.kxed-json-copy:focus-visible {
-  opacity: 1;
+.kxed-json-copy:is(:hover, :focus-visible) {
+  color: var(--kxed-primary-text);
 }

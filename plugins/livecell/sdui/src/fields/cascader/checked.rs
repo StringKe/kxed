@@ -64,7 +64,7 @@ impl Checked {
         }
     }
 
-    /// 当前勾选按策略折叠后的字段值，触发器上的 chip 与写回的值都用它。
+    /// 当前勾选按策略折叠后的字段值，已选项标签与写回的值都用它。
     pub fn values(&self, strategy: ShowChecked) -> Vec<Path> {
         self.fold(&self.state.checked, strategy)
     }

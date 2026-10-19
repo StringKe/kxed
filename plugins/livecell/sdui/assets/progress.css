@@ -25,7 +25,7 @@
   background: var(--kxed-progress-track);
 }
 
-.kxed-progress[data-kxed-size="sm"] .kxed-progress-track {
+.kxed-progress:is([data-kxed-size="xs"], [data-kxed-size="sm"]) .kxed-progress-track {
   height: var(--kxed-space-1);
 }
 
@@ -44,7 +44,7 @@
    时长读 --kxed-loop-stripes，减少动态效果时为 0s，斜纹静止。 */
 .kxed-progress[data-status="active"] .kxed-progress-bar {
   background-image: linear-gradient(45deg, color-mix(in srgb, var(--kxed-white) 15%, transparent) 25%, transparent 25%, transparent 50%, color-mix(in srgb, var(--kxed-white) 15%, transparent) 50%, color-mix(in srgb, var(--kxed-white) 15%, transparent) 75%, transparent 75%, transparent);
-  background-size: 1.25rem 1.25rem;
+  background-size: var(--kxed-stripe-size) var(--kxed-stripe-size);
   animation: kxed-stripes var(--kxed-loop-stripes) linear infinite;
 }
 
@@ -82,9 +82,8 @@
   width: 7.5rem;
 }
 
-.kxed-progress[data-kind="circle"][data-kxed-size="sm"],
-.kxed-progress[data-kind="dashboard"][data-kxed-size="sm"],
-.kxed-ring-progress[data-kxed-size="sm"] {
+.kxed-progress:is([data-kind="circle"], [data-kind="dashboard"]):is([data-kxed-size="xs"], [data-kxed-size="sm"]),
+.kxed-ring-progress:is([data-kxed-size="xs"], [data-kxed-size="sm"]) {
   width: 5rem;
 }
 
@@ -153,7 +152,7 @@
   color: var(--kxed-primary);
 }
 
-.kxed-spin[data-kxed-size="sm"] {
+.kxed-spin:is([data-kxed-size="xs"], [data-kxed-size="sm"]) {
   --kxed-spin-size: var(--kxed-spin-size-sm);
 }
 

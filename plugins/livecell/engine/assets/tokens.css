@@ -111,6 +111,7 @@
   --kxed-disabled: var(--kxed-gray-2); --kxed-disabled: light-dark(var(--kxed-gray-2), var(--kxed-dark-6));
   --kxed-disabled-color: var(--kxed-gray-5); --kxed-disabled-color: light-dark(var(--kxed-gray-5), var(--kxed-dark-3));
   --kxed-disabled-border: var(--kxed-gray-3); --kxed-disabled-border: light-dark(var(--kxed-gray-3), var(--kxed-dark-4));
+  --kxed-readonly: var(--kxed-subtle);
   --kxed-overlay: rgb(0 0 0 / 0.6);
 
   /* Mantine 的焦点环是主色实线 outline 加 2px 偏移，不是半透明光晕；会裁切的容器里改用向内偏移。 */
@@ -229,6 +230,8 @@
   --kxed-thumb-size-md: 4.5rem;
   --kxed-thumb-size-lg: 6rem;
   --kxed-qr-size: 11rem;
+  --kxed-kbd-min-width: 1.125rem;
+  --kxed-stripe-size: 1.25rem;
   /* 组件的固定几何：面板顶栏、加载环、步骤序号、时间线圆点与空态插图，按档位取值的由组件按 data-kxed-size 选档。 */
   --kxed-topbar-height: 3.5rem;
   --kxed-spin-size-sm: 1.375rem;

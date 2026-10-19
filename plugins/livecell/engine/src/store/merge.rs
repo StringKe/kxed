@@ -5,17 +5,19 @@
 use super::budget::{self, index, FieldLimit, Meter};
 use super::reference::{self, ITEM_REF};
 use super::rendered::{
-    shape, RenderedCollection, RenderedCollections, COPIES_SUFFIX, LOCKED_SUFFIX, OPTIONS_SUFFIX,
+    shape, RenderedCollection, RenderedCollections, COPIES_SUFFIX, LOCKED_KEY, OPTIONS_SUFFIX,
 };
 use super::{get_path, get_path_mut, path_fits_limits, write_path};
 use serde_json::{Map, Value};
 use std::cell::OnceCell;
+use std::collections::BTreeSet;
 
 /// 集合写入的来源：组件 state 按需读取一次，渲染登记取自最近一次渲染。
 pub(crate) struct CollectionBase<'a> {
     load: Option<&'a dyn Fn() -> Value>,
     state: OnceCell<Value>,
     collections: Option<&'a RenderedCollections>,
+    trusted: bool,
 }
 
 impl<'a> CollectionBase<'a> {
@@ -24,6 +26,7 @@ impl<'a> CollectionBase<'a> {
             load: None,
             state: OnceCell::new(),
             collections: None,
+            trusted: false,
         }
     }
 
@@ -71,17 +74,21 @@ impl<'a> CollectionBase<'a> {
         }
     }
 
-    /// 写入路径落在最近一次渲染按禁用或只读登记的组合字段上或其下。
-    pub(super) fn is_locked(&self, path: &str) -> bool {
-        self.collections.is_some_and(|collections| {
-            collections.iter().any(|(registered, collection)| {
-                let locked = registered.strip_suffix(LOCKED_SUFFIX);
-                *collection == RenderedCollection::Locked
-                    && locked.is_some_and(|locked| {
-                        path == locked || path.starts_with(&format!("{locked}."))
-                    })
-            })
-        })
+    /// 最近一次渲染按禁用或只读登记的字段路径；服务端写入不受锁定约束，返回 None。
+    pub(super) fn locked(&self) -> Option<&BTreeSet<String>> {
+        if self.trusted {
+            return None;
+        }
+        match self.collection(LOCKED_KEY)? {
+            RenderedCollection::Locked(paths) => Some(paths),
+            _ => None,
+        }
+    }
+
+    /// handler 经 `EventCtx::write_field` 发起的写入：锁定只拦浏览器发来的写入，服务端可以改写只读字段。
+    pub(crate) fn trusted(mut self) -> Self {
+        self.trusted = true;
+        self
     }
 
     pub(super) fn declared(&self, path: &str) -> Option<&[Value]> {

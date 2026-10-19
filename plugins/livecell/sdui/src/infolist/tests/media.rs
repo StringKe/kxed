@@ -45,9 +45,13 @@ fn image_entries_reject_addresses_outside_the_scheme_allowlist() {
         )
     });
     assert!(safe.contains(concat!(
-        "<img class=\"kxed-infolist-image\" alt=\"Avatar\" height=\"48\" loading=\"lazy\" ",
-        "src=\"/media/a.png\" style=\"border-radius:9999px\" width=\"48\">"
-    )));
+        "<img class=\"kxed-infolist-image kxed-infolist-image-circle\" alt=\"Avatar\" height=\"48\" loading=\"lazy\" ",
+        "src=\"/media/a.png\" width=\"48\">"
+    )), "{safe}");
+    let square = render(json!({"avatar": "/media/a.png"}), |infolist| {
+        infolist.entry(ImageEntry::make("avatar").square(48))
+    });
+    assert!(!square.contains("kxed-infolist-image-circle"), "{square}");
 
     let blocked = render(json!({"avatar": "javascript:alert(1)"}), |infolist| {
         infolist.entry(ImageEntry::make("avatar").placeholder("no image"))

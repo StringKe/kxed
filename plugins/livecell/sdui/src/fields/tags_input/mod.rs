@@ -1,4 +1,4 @@
-//! TagsInput 字段：一个文本框加一排 chip。store 里是字符串数组，
+//! TagsInput 字段：一个文本框加一排标签。store 里是字符串数组，
 //! 浏览器按 `data-livecell-separator` 切分输入框文本，因此服务端只认数组。
 
 use crate::fields::autocomplete::listbox::remove_key;
@@ -14,7 +14,7 @@ use serde_json::Value;
 
 const TAGS_CLEAR: ElementKind = ElementKind::new("kxed-tags-clear");
 
-/// 多值胶囊输入，同时承担 Mantine 的 TagsInput 与 PillsInput：输入框文本按分隔符切成 tag。
+/// 多值标签输入，同时承担 Mantine 的 TagsInput 与 PillsInput：输入框文本按分隔符切成 tag。
 pub struct TagsInput {
     pub(super) field: Field,
     values: Closure<Vec<String>>,
@@ -141,8 +141,8 @@ impl TagsInput {
     pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
         let prepared = self.field.prepare(ctx);
         let ctx = prepared.ctx();
-        // store 里已有的数组优先，声明值只是 default；登记后 chip 的删除按钮才作用在这组声明值上。
-        // chip 带的是条目在整个数组里的下标：跳过的非字符串条目仍占位，`$field.remove` 按同一数组计数。
+        // store 里已有的数组优先，声明值只是 default；登记后标签的移除键才作用在这组声明值上。
+        // 标签带的是条目在整个数组里的下标：跳过的非字符串条目仍占位，`$field.remove` 按同一数组计数。
         let (tags, rendered): (Vec<(usize, String)>, _) = match ctx.get(&prepared.name) {
             Some(Value::Array(items)) => (
                 items
@@ -169,14 +169,11 @@ impl TagsInput {
             crate::schema::nested::register_rendered(&ctx, &prepared.name, collection);
         }
         let editable = prepared.field().is_interactive(&ctx);
-        if !editable && visible {
-            crate::schema::nested::register_locked(&ctx, &prepared.name);
-        }
         let list_id = format!("{}-suggestions", prepared.name);
         let target = ctx.item_path(&prepared.name);
         let remove_label = editable.then(|| ctx.sdui("sdui-remove-tag"));
-        let chips = tags.iter().map(|(index, value)| {
-            chip(
+        let tag_elements = tags.iter().map(|(index, value)| {
+            tag(
                 &prepared.name,
                 &target,
                 *index,
@@ -211,7 +208,7 @@ impl TagsInput {
         }
         let mut control = HtmlDiv::new()
             .class(ElementKind::TAGS_INPUT.default_classes())
-            .children(chips)
+            .children(tag_elements)
             .child(input);
         if editable && !tags.is_empty() && self.clearable.get(&ctx) {
             control = control.child(clear_button(&target, &self.clear_label.get(&ctx)));
@@ -258,23 +255,24 @@ fn clear_button(target: &str, label: &str) -> Html {
 
 /// 删除带上 tag 本身作为身份：tag 集合里值就是条目，页面没有逐个改 tag 的控件；同一次渲染上
 /// 先删了前面的 tag，这个下标已经指向别的 tag。`remove_label` 为 None（禁用或只读）时不出移除键。
-fn chip(name: &str, target: &str, index: usize, value: &str, remove_label: Option<&str>) -> Html {
-    let tag = HtmlSpan::new()
+fn tag(name: &str, target: &str, index: usize, value: &str, remove_label: Option<&str>) -> Html {
+    let element = HtmlSpan::new()
         .class(ElementKind::TAG.default_classes())
         .data("livecell-key", format!("tag:{name}:{index}"))
         .child(Html::text(value));
     let Some(remove_label) = remove_label else {
-        return tag.to_html();
+        return element.to_html();
     };
     let params =
         serde_json::to_string(&[Value::from(target), Value::from(index), Value::from(value)])
             .expect("tag remove params serialize");
-    tag.child(
-        remove_key(remove_label)
-            .data("livecell-click", crate::FIELD_REMOVE)
-            .data("livecell-params", params),
-    )
-    .to_html()
+    element
+        .child(
+            remove_key(remove_label)
+                .data("livecell-click", crate::FIELD_REMOVE)
+                .data("livecell-params", params),
+        )
+        .to_html()
 }
 
 field_builders!(TagsInput);

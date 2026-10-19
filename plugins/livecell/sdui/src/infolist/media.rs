@@ -154,7 +154,7 @@ impl InfolistEntry for ImageEntry {
             image = image.width(size).height(size);
         }
         if self.circular {
-            image = image.attr("style", "border-radius:9999px");
+            image = image.class("kxed-infolist-image-circle");
         }
         image.to_html()
     }

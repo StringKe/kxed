@@ -62,7 +62,7 @@ impl<R: ResourceContract> ListPage<R> {
             && !filtered(&self.table)
     }
 
-    /// 空态与无匹配的句子不代入资源名：复数标签是导航与标题用的名字（如「用户管理」），放进句子读不通；页头已经写明是哪一页。
+    /// 空态与无匹配的句子不代入资源名：复数标签是导航与标题用的名字（如「用户」「订单」），英文是复数（Users），放进句子读不通；页头已经写明是哪一页。
     fn empty_state(&self) -> EmptyState {
         let can_create = self.access.allows(ResourceOperation::Create);
         let description = if can_create {

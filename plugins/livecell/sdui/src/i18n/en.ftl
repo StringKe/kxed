@@ -58,7 +58,7 @@ sdui-action-replicate = Replicate
 sdui-action-replicate-heading = Replicate record
 sdui-action-replicate-description = A copy will be created.
 sdui-modal-heading = Confirm action
-sdui-popconfirm-title = Are you sure?
+sdui-popconfirm-title = Proceed with this action?
 
 ## List and pagination
 

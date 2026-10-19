@@ -23,6 +23,10 @@ div.kxed-tags-input:focus-within {
   border-color: var(--kxed-danger);
 }
 
+div.kxed-tags-input:has(> input[readonly]:not(:disabled)) {
+  background: var(--kxed-readonly);
+}
+
 div.kxed-tags-input:has(> input:disabled) {
   border-color: var(--kxed-disabled-border);
   background: var(--kxed-disabled);
@@ -47,7 +51,7 @@ div.kxed-tags-input:has(> input:disabled) {
   color: var(--kxed-placeholder);
 }
 
-/* 已选项的药丸与移除键取 components.css 的 .kxed-tag 与 buttons.css 的 .kxed-tag-close，与 Cascader、TreeSelect 同一份。 */
+/* 已选项的标签与移除键取 components.css 的 .kxed-tag 与 buttons.css 的 .kxed-tag-close，与 Cascader、TreeSelect 同一份。 */
 .kxed-tags-clear {
   flex: none;
   display: inline-grid;

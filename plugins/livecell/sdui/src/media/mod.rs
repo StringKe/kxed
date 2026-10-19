@@ -8,6 +8,7 @@ mod image;
 #[cfg(test)]
 mod tests;
 
+pub(crate) use avatar::decorative as decorative_avatar;
 pub use avatar::Avatar;
 pub use group::AvatarGroup;
 pub use image::{Image, ImageFit};

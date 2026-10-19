@@ -21,6 +21,21 @@
   border-color: var(--kxed-danger);
 }
 
+/* 锁定外观与 TextInput 同源：禁用取三个 disabled token，只读只换 --kxed-readonly 底色；工具栏与预览区跟着外框换底。 */
+.kxed-markdown-wrap:has(> textarea:disabled) {
+  border-color: var(--kxed-disabled-border);
+  background: var(--kxed-disabled);
+  color: var(--kxed-disabled-color);
+}
+
+.kxed-markdown-wrap:has(> textarea[readonly]:not(:disabled)) {
+  background: var(--kxed-readonly);
+}
+
+.kxed-markdown-wrap:has(> textarea:is(:disabled, [readonly])) :is(.kxed-markdown-toolbar, .kxed-markdown-preview) {
+  background: transparent;
+}
+
 .kxed-markdown-toolbar {
   display: flex;
   flex-wrap: wrap;
@@ -31,13 +46,14 @@
   background: var(--kxed-surface);
 }
 
-/* 工具栏允许直接放 .kxed-button，这里只补裸 button 的外观，避免和既有按钮样式互相覆盖。 */
+/* 工具栏允许直接放 .kxed-button，这里只补裸 button 的外观，避免和既有按钮样式互相覆盖。
+   高度与字段内小按钮同一规则：所在字段外壳的 --kxed-input-height 减 --kxed-space-2，随字段档位变化。 */
 .kxed-markdown-toolbar button:not(.kxed-button) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: var(--kxed-icon-button-md);
-  height: var(--kxed-icon-button-md);
+  min-width: calc(var(--kxed-input-height) - var(--kxed-space-2));
+  height: calc(var(--kxed-input-height) - var(--kxed-space-2));
   padding: 0 var(--kxed-space-2);
   border: 1px solid var(--kxed-border);
   border-radius: var(--kxed-radius);
@@ -53,6 +69,12 @@
 
 .kxed-markdown-toolbar button:not(.kxed-button):hover:not([disabled]) {
   background: var(--kxed-default-hover);
+}
+
+.kxed-markdown-toolbar button:not(.kxed-button):disabled {
+  border-color: var(--kxed-disabled-border);
+  color: var(--kxed-disabled-color);
+  cursor: not-allowed;
 }
 
 .kxed-markdown-toolbar button:not(.kxed-button):focus-visible {

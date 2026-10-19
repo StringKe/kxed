@@ -74,14 +74,14 @@ pub(super) fn indicators(frame: &Frame<'_>) -> Option<Html> {
     if layout(frame) != FiltersLayout::Panel {
         return None;
     }
-    let mut chips = Vec::new();
+    let mut tags = Vec::new();
     for filter in &frame.table.toolbar.filters {
         let prepared = PreparedFilter::new(frame.state, frame.ctx, filter.keys());
         if let Some(text) = filter.indicator(&prepared) {
-            chips.push(chip(&text, &prepared.clear_url()));
+            tags.push(tag(&text, &prepared.clear_url()));
         }
     }
-    if chips.is_empty() {
+    if tags.is_empty() {
         return None;
     }
     let clear_all = HtmlA::new()
@@ -94,13 +94,13 @@ pub(super) fn indicators(frame: &Frame<'_>) -> Option<Html> {
     Some(
         HtmlDiv::new()
             .class(ElementKind::TABLE_FILTER_INDICATOR.default_classes())
-            .children(chips)
+            .children(tags)
             .child(clear_all)
             .to_html(),
     )
 }
 
-fn chip(text: &str, clear_url: &str) -> Html {
+fn tag(text: &str, clear_url: &str) -> Html {
     HtmlA::new()
         .class(ElementKind::TAG.default_classes())
         .href(clear_url)

@@ -4,7 +4,7 @@
 
 use serde_json::Value;
 use std::cell::RefCell;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// 一个集合或计数字段这次是怎样渲染的。
 #[derive(Clone, Debug, PartialEq)]
@@ -21,16 +21,17 @@ pub enum RenderedCollection {
     Copies(BTreeMap<String, Vec<String>>),
     /// 整组选项控件这次渲染出的全部选项取值，登记在 `{字段路径}:options` 下；该字段的整值写入只替换这些取值。
     Options(Vec<Value>),
-    /// 组合字段这次按禁用或只读渲染，登记在 `{字段路径}:locked` 下；落在这条路径上或其下的写入都不落地。
-    Locked,
+    /// 这次按禁用或只读渲染的全部字段路径，整组登记在 `:locked` 一个键下；浏览器发来的写入落在其中一条路径上、
+    /// 其下，或整值写到它的祖先时都不落地。
+    Locked(BTreeSet<String>),
 }
 
 /// `Copies` 登记所在的路径后缀。
 pub(crate) const COPIES_SUFFIX: &str = ":copy";
 /// `Options` 登记所在的路径后缀。
 pub(crate) const OPTIONS_SUFFIX: &str = ":options";
-/// `Locked` 登记所在的路径后缀。
-pub(crate) const LOCKED_SUFFIX: &str = ":locked";
+/// `Locked` 登记所在的键。
+pub(crate) const LOCKED_KEY: &str = ":locked";
 
 pub type RenderedCollections = BTreeMap<String, RenderedCollection>;
 
@@ -102,11 +103,11 @@ pub fn options(path: &str, values: Vec<Value>) {
     );
 }
 
-/// 组合字段 `path` 按禁用或只读渲染，页面上没有它的集合按钮与可编辑子控件。
-pub fn lock(path: &str) {
+/// 字段 `path` 按禁用或只读渲染，页面上没有它的可编辑控件与集合按钮。
+pub fn locked(path: &str) {
     register(
-        &format!("{path}{LOCKED_SUFFIX}"),
-        RenderedCollection::Locked,
+        LOCKED_KEY,
+        RenderedCollection::Locked(BTreeSet::from([path.to_string()])),
     );
 }
 
@@ -118,11 +119,20 @@ pub(super) fn declared(path: &str) -> Option<Vec<Value>> {
     })
 }
 
+/// 同一个键再次登记时覆盖，`Locked` 例外：整组路径共用一个键，后到的路径并进已有的集合。
 pub fn register(path: &str, collection: RenderedCollection) {
     RENDERED.with(|cell| {
-        if let Some(rendered) = cell.borrow_mut().as_mut() {
-            rendered.insert(path.to_string(), collection);
+        let mut cell = cell.borrow_mut();
+        let Some(rendered) = cell.as_mut() else {
+            return;
+        };
+        if let (Some(RenderedCollection::Locked(paths)), RenderedCollection::Locked(more)) =
+            (rendered.get_mut(path), &collection)
+        {
+            paths.extend(more.iter().cloned());
+            return;
         }
+        rendered.insert(path.to_string(), collection);
     });
 }
 

@@ -76,3 +76,69 @@ async fn locked_collections_render_no_buttons_and_drop_direct_writes() {
         assert!(!html.contains(locked), "{locked} in {html}");
     }
 }
+
+/// 只读与禁用的普通字段和禁用的 TagsInput 同一种语义：浏览器的 `field:` 写入不落地，handler 经 `write_field` 写入照常落地。
+struct ReadonlyFields;
+
+impl LiveComponent for ReadonlyFields {
+    async fn event(&mut self, event: ComponentEvent, ctx: &mut EventCtx<'_>) -> LiveResult {
+        match event.target.as_str() {
+            "recalc" => ctx.write_field("code", json!("server")),
+            target if target.starts_with("field:") => {}
+            target => return Err(LiveError::not_found(format!("unexpected {target}"))),
+        }
+        Ok(())
+    }
+
+    fn render(&self, ctx: kxed_livecell_sdui::RenderCtx<'_>) -> Html {
+        Html::fragment([
+            ctx.render(TextInput::make("code").value("A-1").readonly()),
+            ctx.render(TextInput::make("internal").value("secret").disabled()),
+            ctx.render(
+                TagsInput::make("tags")
+                    .values(vec!["base".to_string()])
+                    .disabled(),
+            ),
+            ctx.render(TextInput::make("note")),
+        ])
+    }
+}
+
+#[tokio::test]
+async fn readonly_and_disabled_fields_drop_browser_writes_and_take_server_writes() {
+    let runtime = LivecellRuntime::default();
+    runtime.page("/readonly", || ReadonlyFields).unwrap();
+    let viewer = Viewer::anonymous();
+    let mounted = runtime
+        .mount("/readonly", None, viewer.clone())
+        .await
+        .unwrap();
+    let mut message = call(&mounted, "readonly-1", "recalc", Vec::new());
+    message.calls.clear();
+    message.updates = [
+        ("field:code", json!("hacked")),
+        ("field:internal", json!("leaked")),
+        ("field:tags", json!(["forged"])),
+        ("field:note", json!("kept")),
+    ]
+    .into_iter()
+    .map(|(path, value)| ComponentUpdate {
+        path: path.to_string(),
+        value,
+    })
+    .collect();
+    let reply = runtime.handle(message, &viewer).await.unwrap();
+    assert!(reply.error.is_none(), "{:?}", reply.error);
+    let html = morph_html(&reply);
+    assert!(html.contains("value=\"kept\""), "{html}");
+    assert!(html.contains("value=\"A-1\""), "{html}");
+    for forged in ["hacked", "leaked", "forged"] {
+        assert!(!html.contains(forged), "{forged} in {html}");
+    }
+
+    let mut recalc = call(&mounted, "readonly-2", "recalc", Vec::new());
+    recalc.revision = reply.revision;
+    let reply = runtime.handle(recalc, &viewer).await.unwrap();
+    assert!(reply.error.is_none(), "{:?}", reply.error);
+    assert!(morph_html(&reply).contains("value=\"server\""));
+}

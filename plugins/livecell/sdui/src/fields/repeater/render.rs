@@ -5,7 +5,7 @@ use super::item::{owned_items, simple_items, stored_items};
 use super::{ItemPlan, Repeater, RepeaterItem, RepeaterLayout};
 use crate::schema::{
     field::FieldChrome,
-    nested::{register_copies, register_locked, register_rendered, RenderedPaths},
+    nested::{register_copies, register_rendered, RenderedPaths},
     prepared::PreparedField,
     ClosureCtx, ElementKind, SchemaComponent,
 };
@@ -31,9 +31,6 @@ impl Repeater {
         let control = {
             let ctx = prepared.ctx();
             let mut plan = self.plan(&ctx, items.len());
-            if !plan.interactive {
-                register_locked(&ctx, &prepared.name);
-            }
             plan.identities = self.identities(&ctx, &prepared.name, &keys);
             let layout = self.layout();
             let body = match layout {

@@ -1,0 +1,90 @@
+//! 尺寸页：Badge、Tag、Avatar、Spin、Progress（线型、环形、仪表盘）、RingProgress 与 Descriptions 各按 xs、sm、md、lg 四档渲染一遍，
+//! 每个样本带 `data-size-sample="{组件}-{档位}"`，浏览器回归据此核对 xs 不大于 sm，sm、md、lg 逐档变大。
+
+use kxed::plugins::livecell::elements::{HtmlDiv, HtmlH1, HtmlH2, HtmlSection, ToHtml};
+use kxed::plugins::livecell::sdui::{
+    Avatar, Badge, Color, Html, Infolist, LiveComponent, Progress, ProgressKind, RenderCtx,
+    RingProgress, RingSection, SchemaRender, Size, Spin, Tag, TextEntry,
+};
+use kxed::serde_json::json;
+
+const TIERS: [(Size, &str); 4] = [
+    (Size::Xs, "xs"),
+    (Size::Sm, "sm"),
+    (Size::Md, "md"),
+    (Size::Lg, "lg"),
+];
+
+#[derive(Default)]
+pub struct SizesPage;
+
+impl LiveComponent for SizesPage {
+    fn title(&self) -> Option<String> {
+        Some("Sizes".to_string())
+    }
+
+    fn render(&self, ctx: RenderCtx<'_>) -> Html {
+        HtmlSection::new()
+            .child(HtmlH1::new().child(Html::text("Sizes")))
+            .child(ladder("badge", |size| {
+                ctx.render(Badge::make("New").size(size))
+            }))
+            .child(ladder("tag", |size| {
+                ctx.render(Tag::make("Draft").size(size))
+            }))
+            .child(ladder("avatar", |size| {
+                ctx.render(Avatar::make("Ada Lovelace").size(size))
+            }))
+            .child(ladder("spin", |size| {
+                ctx.render(Spin::make().label("Loading").size(size))
+            }))
+            .child(ladder("progress-line", |size| {
+                progress(&ctx, ProgressKind::Line, size)
+            }))
+            .child(ladder("progress-circle", |size| {
+                progress(&ctx, ProgressKind::Circle, size)
+            }))
+            .child(ladder("progress-dashboard", |size| {
+                progress(&ctx, ProgressKind::Dashboard, size)
+            }))
+            .child(ladder("ring", |size| {
+                ctx.render(
+                    RingProgress::make([RingSection::new(40.0, Color::Primary, "Done")])
+                        .label("Release")
+                        .size(size),
+                )
+            }))
+            .child(ladder("descriptions", |size| {
+                ctx.render(
+                    Infolist::make(json!({"name": "kxed", "plan": "pro"}))
+                        .entry(TextEntry::make("name"))
+                        .entry(TextEntry::make("plan"))
+                        .size(size),
+                )
+            }))
+            .to_html()
+    }
+}
+
+/// 一个组件的四档样本，标题是组件名，每档包一层带 `data-size-sample` 的容器。
+fn ladder(component: &str, sample: impl Fn(Size) -> Html) -> Html {
+    let mut row = HtmlDiv::new().attr(
+        "style",
+        "display:flex;flex-wrap:wrap;align-items:start;gap:1rem",
+    );
+    for (size, tier) in TIERS {
+        row = row.child(
+            HtmlDiv::new()
+                .data("size-sample", format!("{component}-{tier}"))
+                .child(sample(size)),
+        );
+    }
+    HtmlSection::new()
+        .child(HtmlH2::new().child(Html::text(component)))
+        .child(row)
+        .to_html()
+}
+
+fn progress(ctx: &RenderCtx<'_>, kind: ProgressKind, size: Size) -> Html {
+    ctx.render(Progress::make(40.0).kind(kind).label("Upload").size(size))
+}

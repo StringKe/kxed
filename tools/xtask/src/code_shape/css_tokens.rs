@@ -114,9 +114,12 @@ fn declaration_problems(property: &str, value: &str) -> Vec<String> {
     if HEIGHTS.contains(&property) && !rem_literals(value).is_empty() {
         problems.push(format!("`{property}` uses a literal rem height; use --kxed-control-height-*, --kxed-row-height-* or another size token"));
     }
-    if is_spacing(property) && rem_literals(value).iter().any(|amount| !on_ladder(*amount)) {
+    if (HEIGHTS.contains(&property) || WIDTHS.contains(&property)) && has_em_literal(value) {
+        problems.push(format!("`{property}` uses an em size; use --kxed-icon-size-* or a component token in tokens.css"));
+    }
+    if is_spacing(property) && rem_literals(value).iter().any(|amount| *amount != 0.0) {
         problems.push(format!(
-            "`{property}` uses a rem spacing outside the --kxed-space-* ladder"
+            "`{property}` uses a literal rem spacing; use var(--kxed-space-*), negated with calc(-1 * ..)"
         ));
     }
     if property == "font-size" && has_size_literal(value) {
@@ -224,6 +227,35 @@ pub(super) fn rem_literals(value: &str) -> Vec<f64> {
             Some(if negative { -amount } else { amount })
         })
         .collect()
+}
+
+/// 非零的 `<数字>em`；`rem` 的 `em` 前面是字母，不算。
+pub(super) fn has_em_literal(value: &str) -> bool {
+    let bytes = value.as_bytes();
+    value.match_indices("em").any(|(at, _)| {
+        let bounded = bytes
+            .get(at + 2)
+            .is_none_or(|next| !(next.is_ascii_alphanumeric() || *next == b'-'));
+        let digits = value[..at]
+            .chars()
+            .rev()
+            .take_while(|character| character.is_ascii_digit() || *character == '.')
+            .count();
+        let start = at - digits;
+        let before = &value[..start];
+        let standalone = match before.chars().last() {
+            None => true,
+            Some('-') => !before[..before.len() - 1]
+                .ends_with(|character: char| character.is_ascii_alphanumeric() || character == '-'),
+            Some(character) => !(character.is_ascii_alphanumeric() || character == '_'),
+        };
+        bounded
+            && digits > 0
+            && standalone
+            && value[start..at]
+                .parse::<f64>()
+                .is_ok_and(|amount| amount != 0.0)
+    })
 }
 
 /// 去掉 `--kxed-font-size-2xl` 这类自定义属性名后仍有非零数字：rem、em、px、百分比与 calc 里的倍数都算字面量。

@@ -1,13 +1,12 @@
 //! 组件页：Rating、PinInput、DatePicker 月历与 TreeSelect 的三个档位、失败态与多选已选项，Chip、ChipGroup 与 CheckboxList 的档位字号，
-//! 可折叠 Repeater 与 Builder，禁用、只读与 lg 档的集合字段，以及一组非就绪的 widget 卡片（加载中、暂无数据、读取失败、无权、不存在与过期读数），浏览器回归据此核对外观与状态。
+//! 可折叠 Repeater 与 Builder，禁用、只读与 lg 档的字段（见 `locked` module），以及一组非就绪的 widget 卡片（加载中、暂无数据、读取失败、无权、不存在与过期读数），浏览器回归据此核对外观与状态。
 
 use kxed::plugins::livecell::elements::{HtmlH1, HtmlH2, HtmlSection, ToHtml};
 use kxed::plugins::livecell::sdui::{
-    Builder, BuilderBlock, BuilderType, CheckboxList, CheckboxOption, Chip, ChipGroup, ChipOption,
-    ComponentEvent, DatePicker, EventCtx, FileUpload, Html, KeyValue, KeyValueEntry, LiveComponent,
-    LiveError, LiveResult, PinInput, Rating, RenderCtx, Repeater, RepeaterItem, Schema,
-    SchemaRender, Size, Stat, StatWidget, TextInput, TreeNode, TreeSelect, TreeState, ViewState,
-    Widgets,
+    render_json, Builder, BuilderBlock, BuilderType, CheckboxList, CheckboxOption, Chip, ChipGroup,
+    ChipOption, ComponentEvent, DatePicker, EventCtx, Html, JsonView, LiveComponent, LiveError,
+    LiveResult, PinInput, Rating, RenderCtx, Repeater, RepeaterItem, Schema, SchemaRender, Size,
+    Stat, StatWidget, TextInput, TreeNode, TreeSelect, TreeState, ViewState, Widgets,
 };
 use kxed::serde_json::{json, Value};
 use std::time::{Duration, UNIX_EPOCH};
@@ -25,7 +24,7 @@ const REGIONS: [(&str, &str, Size, Option<&str>); 4] = [
     ),
 ];
 
-/// 三个多选 TreeSelect：已选项与 Cascader、TagsInput 同取 `.kxed-tag` 药丸，随字段档位取高度与字号。
+/// 三个多选 TreeSelect：已选项与 Cascader、TagsInput 同取 `.kxed-tag` 标签，随字段档位取高度与字号。
 const PICKED: [(&str, &str, Size); 3] = [
     ("picked_sm", "Visited (small)", Size::Sm),
     ("picked_md", "Visited (medium)", Size::Md),
@@ -57,6 +56,10 @@ impl Default for ComponentsPage {
 impl LiveComponent for ComponentsPage {
     fn title(&self) -> Option<String> {
         Some("Components".to_string())
+    }
+
+    fn schema_state(&self) -> Value {
+        super::locked::state()
     }
 
     async fn event(&mut self, event: ComponentEvent, ctx: &mut EventCtx<'_>) -> LiveResult {
@@ -132,10 +135,15 @@ impl LiveComponent for ComponentsPage {
             .child(ctx.render(contacts()))
             .child(heading("Collapsible builder"))
             .child(ctx.render(sections()))
-            .child(heading("Locked and large collections"))
-            .child(ctx.render(collections()))
+            .child(heading("Locked and large fields"))
+            .child(ctx.render(super::locked::collections()))
             .child(heading("Widget states"))
             .child(ctx.render(states()))
+            .child(heading("JSON view"))
+            .child(render_json(
+                &json!({"id": 42, "tags": ["new", "vip"]}),
+                &JsonView::make().label("Order payload"),
+            ))
             .child(super::state_dump("component-state", &self.form))
             .to_html()
     }
@@ -235,61 +243,6 @@ fn sections() -> Builder {
             .label("Intro")
             .schema(headline())])
         .collapsible()
-}
-
-/// 禁用的 Repeater 与 FileUpload、只读的 KeyValue 与 Builder 不出集合按钮；lg 档的 Repeater 行内按钮与密码显示键随字段档位放大。
-fn collections() -> Schema {
-    let email = || Schema::new().component(TextInput::make("email").label("Email"));
-    let headline = || Schema::new().component(TextInput::make("headline").label("Headline"));
-    let items = || {
-        [
-            RepeaterItem::make("first").schema(email()),
-            RepeaterItem::make("second").schema(email()),
-        ]
-    };
-    Schema::new()
-        .component(
-            Repeater::make("shipped_lines")
-                .label("Shipped lines")
-                .schema(email())
-                .items(items())
-                .disabled(),
-        )
-        .component(
-            KeyValue::make("frozen_meta")
-                .label("Frozen metadata")
-                .entries([KeyValueEntry::new("env", "prod")])
-                .readonly(),
-        )
-        .component(
-            Builder::make("frozen_sections")
-                .label("Frozen sections")
-                .types([BuilderType::new("hero", "Hero").schema(headline())])
-                .blocks([BuilderBlock::make("intro", "hero")
-                    .label("Intro")
-                    .schema(headline())])
-                .readonly(),
-        )
-        .component(
-            FileUpload::make("locked_files")
-                .label("Locked attachments")
-                .unverified_tokens()
-                .disabled(),
-        )
-        .component(
-            Repeater::make("contacts_lg")
-                .label("Contacts (large)")
-                .schema(email())
-                .items(items())
-                .size(Size::Lg),
-        )
-        .component(
-            TextInput::make("secret_lg")
-                .label("Secret (large)")
-                .password()
-                .revealable()
-                .size(Size::Lg),
-        )
 }
 
 /// 每块卡片一种状态，标题与页脚照常显示，读数只在就绪与过期两块里出现。过期读数的取数时刻固定在

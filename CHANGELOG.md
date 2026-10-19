@@ -27,7 +27,8 @@
 - SDUI 给组件加一块默认不出现的部件一律写 `with_<名词>()`：`Skeleton::avatar` 与 `square_avatar`、`Slider::pips`、`CodeEditor::line_numbers` 与 `line_numbers_if`、`Table::density_select` 改为 `with_avatar`、`with_square_avatar`、`with_pips`、`with_line_numbers`、`with_line_numbers_if` 与 `with_density_select`；`Pagination::with_total()` 改名 `with_total_count()`，不再与 `PaginationState::with_total(n)` 同名；engine 的 `ViewerTenant::current(bool)` 与 SDUI 的 `TenantChoice::current()`、`current_if(bool)` 统一为 `with_current(bool)`，`Script::defer` 与 `module` 改为 `with_defer` 与 `with_module`。`code-shape` 的开关检查覆盖 engine，并拒绝无参的 `with_<x>able()`。见 [sdui-part-switches](docs/UPGRADING.md#sdui-part-switches)。
 - SDUI 多选控件的已选项同一套外观与键盘行为：TreeSelect 的已选项改用 `.kxed-tag` 药丸与可 Tab 聚焦的 `button.kxed-tag-close`，和 Cascader 一样排在触发器之外的 `.kxed-picker-chips` 里，聚焦触发器按 Backspace 移除最后一项；`ElementKind::TREE_SELECT_TAG` 与 `TREE_SELECT_REMOVE` 删除，Cascader 的 `kxed-cascader-chips` 改名 `kxed-picker-chips`；字段里的药丸随字段档位。关闭与移除键的文字「×」换成 CSS 画的 `span.kxed-close-icon`，折角与叉号线条读新 token `--kxed-icon-stroke`。见 [sdui-picker-chips](docs/UPGRADING.md#sdui-picker-chips)。
 - Cascader 与 TreeSelect 已选项的容器与键盘接线归到 Tag 一族，不再与 Chip 组件同名：class `kxed-picker-chips` 改为 `kxed-tag-list`，容器 id 由 `<字段名>-chips` 改为 `<字段名>-tags`，触发器属性 `data-livecell-chip-remove` 改为 `data-livecell-tag-remove`，并登记进 LIVECELL 的委托属性表。见 [sdui-tag-list](docs/UPGRADING.md#sdui-tag-list)。
-- Livecell `RenderedCollection` 新增 `Locked` 变体，`store::rendered::lock(path)` 登记按禁用或只读渲染的组合字段，runtime 丢弃落在这条路径上或其下的写入；SDUI 的 Repeater、KeyValue、Builder、FileUpload 与 TagsInput 禁用或只读时不出集合按钮，条目子字段按禁用渲染。见 [sdui-locked-collections](docs/UPGRADING.md#sdui-locked-collections)。
+- Livecell `RenderedCollection` 新增 `Locked` 变体，`store::rendered::locked(path)` 登记按禁用或只读渲染的组合字段，runtime 丢弃落在这条路径上或其下的写入；SDUI 的 Repeater、KeyValue、Builder、FileUpload 与 TagsInput 禁用或只读时不出集合按钮，条目子字段按禁用渲染。见 [sdui-locked-collections](docs/UPGRADING.md#sdui-locked-collections)。
+- disabled 与 readonly 只有一种运行期语义：每个 SDUI 字段禁用或只读时都向 runtime 登记为锁定，浏览器发来的 `field:` 与 `$field.*` 写入不落地，整值写到锁定路径的祖先同样丢弃，`EventCtx::write_field` 的服务端写入不受约束；`store::rendered::lock` 改名 `locked`，`RenderedCollection::Locked` 改为携带整组路径、登记在 `:locked` 一个键下。见 [sdui-readonly-locked](docs/UPGRADING.md#sdui-readonly-locked)。
 - 声明读取配置段的 plugin 只有一种拼写：`#[derive(ConfigSection)]` 的 `#[config(owner = P)]` 改写 `#[config(owners = [P])]`，与 `config_section!(T, owners = [P])` 同名同形，多个 owner 写在同一个列表里；隐藏宏 `config_section!` 的参数 `plugins = [..]` 改名 `owners = [..]`，跨 crate 给同一 section 类型追加 owner 时直接写它。见 [config-section-owners](docs/UPGRADING.md#config-section-owners)。
 - 运维命令声明 owner plugin 与配置段同一写法：`#[command(plugin = P)]` 改写 `#[command(owners = [P])]`，多个 owner 写在同一个列表里，旧写法编译失败并给出改写方式。见 [command-owners](docs/UPGRADING.md#command-owners)。
 - 只做判定的布尔函数按谓词命名：`kxed_plugin_auth::verify_recovery_code` 改名 `matches_recovery_code`，`TopicAuthorizer::authorize` 改名 `allows`，`ObjectStoreUploads::verify` 改名 `accepts`，参数与返回值不变；code-shape 不再把 `verify`、`authorize` 当作返回 `bool` 的动作首词。见 [pure-predicate-names](docs/UPGRADING.md#pure-predicate-names)。
@@ -822,6 +823,7 @@
 
 ### 变更
 
+- Fly 与 SDUI 的中文文案统一句式：内置用户管理页的导航与标题由「用户管理」改为「用户」，与「成员」「订单」一样只写对象名；删除确认改为「删除这个{ $resource }？」，Popconfirm 缺省标题改为「执行这个操作？」（英文 Proceed with this action?），编辑页标题去掉记录名前的空格。已选项与移除键在文档与注释里统一叫「标签」与「移除键」。规则见 [FLY-DESIGN 的动作、反馈和状态](docs/FLY-DESIGN.md#动作反馈和状态) 与 [NAMING 浏览器侧名字](docs/NAMING.md#10-浏览器侧名字)。
 - `ResidentService::resident::<R>(id)` 与 `ctx.resident::<R>(id)` 同参：收 `impl Into<String>`，`ResidentId` 仍可直接传，非法 id 推迟到调用时返回 `InvalidId`，不再要求先 `ResidentId::new(..)?`。
 - Fly Panel 的期限随 Livecell `command_timeout` 收紧：`Panel::register` 让每段导航裁决取 `Panel::navigation_timeout(Duration)`（新增，缺省 `NAVIGATION_DECISION_TIMEOUT`）与 `command_timeout` 的 15% 中较小的一个，仪表盘一轮取数取 `round_timeout()` 与 `command_timeout` 的一半中较小的一个；调小 `command_timeout` 的应用不必再同步覆盖 `round_timeout()`，缺省 20 秒下期限不变。见 [Fly 的 Panel](docs/FLY.md#panel)。
 - `#[dispatch]` 函数的返回值或错误类型不能序列化时（最常见的是返回 `kxed::Result`），编译错误首行写明 `cannot be a #[dispatch] return type` 与改法，与 Task、Resident 的同类守卫一致。见 [排障](docs/guide/troubleshooting.md)。
@@ -1012,6 +1014,9 @@
 
 ### 修复
 
+- SDUI 的 `Size::Xs` 在 Badge、Avatar、Spin、Progress（线型、环形、仪表盘）、RingProgress 与 Descriptions 上不再落回 md 而比 sm 大，这几个组件的 xs 与 sm 同档；Badge 与 Tag 同读 `--kxed-pill-*`，Pagination 的 xs 间距与 sm 同档。`examples/livecell-foundation` 新增 `/sizes` 页，浏览器回归量出四档尺寸。见 [SDUI 的尺寸体系](docs/SDUI.md#尺寸体系)。
+- SDUI 的锁定外观只有两种：禁用的 MarkdownEditor 与 RichText 外框取三个 disabled token、工具栏按钮是禁用色与 `not-allowed` 光标，原来看起来仍可编辑；只读字段的外框统一取新增 token `--kxed-readonly`，原来只有 KeyValue 的输入框有只读底；RichText 只读时工具栏同样禁用，编辑区带 `aria-readonly`；Markdown 工具栏按钮随字段档位取高度。见 [SDUI 交互状态](docs/SDUI.md#交互状态)。
+- SDUI 的 `UserMenu` 触发器头像改用 `Avatar` 的 sm 档几何（26px），不再另用 32px，图片加载失败时露出首字母；JsonView 的复制路径键常显，平时是 muted 文字，悬停或聚焦换主色，原来 0.35 透明度在触屏上看不出来。见 [SDUI 尺寸体系](docs/SDUI.md#尺寸体系)。
 - SDUI 组合字段的 `disabled` 与 `readonly` 整体传递：`Repeater`、`KeyValue`、`Builder`、`FileUpload` 与 `TagsInput` 禁用或只读时不再渲染新增、删除、排序、复制、block picker 与移除键，Repeater 与 Builder 条目里的子字段跟着禁用，原来界面看起来可编辑、保存时改动被静默丢弃；runtime 同时丢弃落在这些字段下的 `$field.*` 与 `field:` 写入。见 [sdui-locked-collections](docs/UPGRADING.md#sdui-locked-collections)。
 - 文本与下拉控件的聚焦边框统一按 `:focus` 与 `:focus-within` 写在 `livecell.css`，表格工具条与分页条里鼠标点开的原生 select 也换主色边框；Tooltip 离开改为与进入对称的 zoom；Repeater、KeyValue、Builder 的行内按钮与折叠键、上传文件行的动作与 PasswordInput 显示键随字段档位取高度与字号；同页几个月历标题的说明按字段取 id，不再重复。见 [SDUI 的尺寸体系](docs/SDUI.md#尺寸体系)。
 - Fly 登录后的租户落点、顶栏租户切换与回跳地址按 RFC 3986 保留 `-._~`，租户 id `walk-one` 不再写成 `walk%2Done`。
@@ -1121,6 +1126,7 @@
 
 ### 仓库
 
+- code-shape 的 CSS token 检查多拦两种写法：宽高写 em 字面量，以及间距写阶梯上的 rem 字面量（原来只拦阶梯外的值）；现有的 Kbd、Infolist 图标、表格评分星、固定列阴影、树连线、分页图标与进度条斜纹改读 token，新增 `--kxed-kbd-min-width` 与 `--kxed-stripe-size`，圆形图片改用 `--kxed-radius-pill`。见 [CSS token 检查](docs/SDUI.md#css-token-检查)。
 - code-shape 的谓词检查只认 `predicates::THIRD_PERSON` 登记的第三人称动词首词，`options`、`fields_ready` 这类复数名词首词不再按「以 s 结尾」放行；docs-check 的 `naming_exceptions` 同时核对 NAMING「组件开关」列出的状态词与 `setters::STATES` 逐词相同。见 [NAMING 第 3 节](docs/NAMING.md#3-方法与函数)。
 - 环境变量命名检查覆盖脚本与文档：code-shape 把测试 shell 脚本与 `e2e/` 下经 `process.env.` 读的浏览器用例算进测试代码，docs-check 检查 `deploy/`、`examples/`、`tests/` 下 Markdown 代码块里读取或赋值的单下划线变量，仓库工具变量与带 `PORT`、`IP`、`SUBNET`、`IMAGE` 段的宿主专属项放行。随之改名：浏览器用例的基址 `KXED_BROWSER_BASE_URL` 改为 `KXED_TEST_BROWSER_BASE_URL`，kind 冒烟的 `KXED_RUNTIME_CONTEXT`、`KXED_SCHEMA_CONTEXT` 改为 `KXED_TEST_DEPLOY_RUNTIME_CONTEXT`、`KXED_TEST_DEPLOY_SCHEMA_CONTEXT`；EC2 与 Kubernetes README 的 shell 局部值去掉 `KXED_` 前缀，livecell-cluster 示例直接导出 `KXED__LIVECELL__UPLOADS__TOKEN_KEY`。见 [shell-variable-names](docs/UPGRADING.md#shell-variable-names)。
 - code-shape 的命名检查加两条：`*Plugin` 与 `*Options` 的 inherent impl 里返回 `Self` 的公开 `x(self, ..)` 要写 `with_` 或 `without_`，登记业务组件的 `guard`、`migrate`、`seed` 登记在例外表；`_in` 函数的第一个参数也不能叫 `db` 或 `conn`。私有的 `within_deadline`、`apply_field_operation_within`、`path_within_limits` 这类表示期限或上限的名字改为 `_bounded`、`_capped`、`_fits_`。见 [NAMING 第 3 节](docs/NAMING.md#3-方法与函数)。

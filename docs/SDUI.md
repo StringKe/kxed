@@ -392,7 +392,7 @@ Infolist::make(record.clone())
 
 entry 通用装饰由 `Entry` 一次给全：`tooltip`、`url` 与 `open_in_new_tab`、`align`、`hidden_label`、`default`、`column_span[_sm|_md|_lg]`、`copyable`、`text_size(Size)`（xs 与 sm 取 12、md 跟随正文、lg 取 16）、`weight`、`color`、`icon` 与 `icon_position`、`badge`，以及与字段同形的八个内容槽。`default` 与 `placeholder` 的分工是：`default` 参与格式化、截断与 badge，`placeholder` 只是空值占位，缺省是 Ant 数据格式的 `-`，`placeholder("")` 让 `<dd>` 留空。
 
-Infolist 同时承担 Descriptions 的排版：`bordered()` 把每个条目画成带边框的格子，`horizontal()`（或 `layout(DescriptionsLayout::Horizontal)`）把 label 放到值左侧，`label_width("10rem")` 定 label 列宽，`size(Size::Sm | Size::Lg)` 写 `data-kxed-size` 调整无边框条目之间的间距，带边框格子的内边距用 `density(TableDensity)`（与 Table、List 同一组三档，缺省 `Middle`，写 `data-density`），`columns` 与 `columns_sm|md|lg` 按断点给列数。这些选项只改 `<dl>` 的 class、`data-kxed-size`、`data-density` 与 `--kxed-cols*`、`--kxed-infolist-label-width` 变量，条目 DOM 不变；label 宽度只接受带单位的 CSS 长度，其他取值整条丢弃。一项都不用时 `<dl class="kxed-infolist">` 与资产集合保持原样。
+Infolist 同时承担 Descriptions 的排版：`bordered()` 把每个条目画成带边框的格子，`horizontal()`（或 `layout(DescriptionsLayout::Horizontal)`）把 label 放到值左侧，`label_width("10rem")` 定 label 列宽，`size(Size)` 写 `data-kxed-size` 调整无边框条目之间的间距（xs 与 sm 同档），带边框格子的内边距用 `density(TableDensity)`（与 Table、List 同一组三档，缺省 `Middle`，写 `data-density`），`columns` 与 `columns_sm|md|lg` 按断点给列数。这些选项只改 `<dl>` 的 class、`data-kxed-size`、`data-density` 与 `--kxed-cols*`、`--kxed-infolist-label-width` 变量，条目 DOM 不变；label 宽度只接受带单位的 CSS 长度，其他取值整条丢弃。一项都不用时 `<dl class="kxed-infolist">` 与资产集合保持原样。
 
 自定义 entry 只需持有一个 `Entry` 并实现 `InfolistEntry` 的 `entry()` 与 `value()`，就能与内置 entry 混排；`entry_builders!` 一次生成全套链式 builder，`entry_common_builders!` 是不含 `icon` 与 `color` 的变体，供 `IconEntry`、`ColorEntry` 这类把两者当作取值映射的 entry 使用。`Entry::new` 的第二个参数是这个 entry 自己的 `ElementKind` 槽位。`TextEntry::html` 是唯一按 HTML 输出取值的出口，输出前经 `sanitize_html` 白名单清洗（白名单见下文编辑器字段的安全边界），且它不与 `limit`、`prefix`、`suffix` 组合。
 
@@ -456,7 +456,7 @@ Widgets::make()
 
 `Timeline` 渲染成带 `aria-label` 的 `<ol>`。`TimelineItem` 有标题、正文、`time` 与机器可读的 `datetime`、语义色与自定义圆点，`side` 在交替布局里固定某一项的一侧；`mode(TimelineMode::Left | Right | Alternate)` 决定布局，`reverse` 倒序，`pending(text)` 在末尾加一条 `aria-busy` 的进行中条目。
 
-`JsonView` 把任意 `Value` 渲染成只读树：对象与数组是嵌套的 `<details>`，`expand_depth` 以内默认展开；每个节点带 `data-json-path`（`$.user.tags[3]`、`$["a b"]` 形式），旁边默认有复制路径按钮，`without_copy_paths()` 关掉。截断在服务端完成，`max_depth`、`max_items`、`max_string` 与总节点预算 `max_nodes` 任一触发都会写出说明，浏览器不会收到整个大对象。`render_json` 是底层函数，`JsonEntry` 把它用作 Infolist entry，`JsonColumn` 用作表格列，表格列默认只展开根节点并使用更小的预算。
+`JsonView` 把任意 `Value` 渲染成只读树：对象与数组是嵌套的 `<details>`，`expand_depth` 以内默认展开；每个节点带 `data-json-path`（`$.user.tags[3]`、`$["a b"]` 形式），旁边默认有复制路径按钮，`without_copy_paths()` 关掉；复制键常显，平时是 `--kxed-muted` 文字，悬停所在节点或聚焦时换 `--kxed-primary-text`，触屏上同样看得见。截断在服务端完成，`max_depth`、`max_items`、`max_string` 与总节点预算 `max_nodes` 任一触发都会写出说明，浏览器不会收到整个大对象。`render_json` 是底层函数，`JsonEntry` 把它用作 Infolist entry，`JsonColumn` 用作表格列，表格列默认只展开根节点并使用更小的预算。
 
 `Kbd::make("K")` 与 `Kbd::keys(["Ctrl", "K"])` 渲染键位，组合键是嵌套 `<kbd>`。`Highlight::make(text).terms(...)` 与 `highlight(text, terms)` 按不区分大小写的匹配把命中片段包进 `<mark>`，匹配在转义之前按字符完成，不会切开实体。`Spoiler::make(key)` 把超过 `max_height` 的内容折起，只有内容真的溢出时才显示展开按钮，按钮带 `aria-expanded` 与 `aria-controls`。
 
@@ -466,7 +466,7 @@ Widgets::make()
 
 `Badge::make(text)` 对标 Mantine Badge，`color(Color)` 取语义色，`variant(BadgeVariant::Filled | Light | Outline | Dot)` 写进 `data-variant`，`size(Size)` 写进 `data-kxed-size`，高度是尺寸表里的 18、22、26px。`dot()` 是 `variant(BadgeVariant::Dot)` 的简写，对标 Ant `Badge status`：显示语义色圆点加文字。
 
-`Tag::make(text)` 对标 Ant Tag，`color(Color)` 取语义色，`size(Size)` 写进 `data-kxed-size`，高度与 Badge 同为尺寸表里的 18、22、26px，外观复用 `kxed-tag` 药丸（与 `TagsInput`、表格筛选、Cascader、TreeSelect 的已选项同一套样式）。不调用 `close_action` 时是纯展示；`close_action(action)` 加关闭按钮（与 `Alert::close_action` 同名），点击时以 `data-livecell-click` 回传该动作，`close_arguments(values)` 附带参数，wire 约定与 `Action`、`Button` 相同。`close_label` 覆盖关闭按钮的可访问名，默认 `Remove tag`。
+`Tag::make(text)` 对标 Ant Tag，`color(Color)` 取语义色，`size(Size)` 写进 `data-kxed-size`，高度与 Badge 同为尺寸表里的 18、22、26px，外观复用 `kxed-tag` 标签（与 `TagsInput`、表格筛选、Cascader、TreeSelect 的已选项同一套样式）。不调用 `close_action` 时是纯展示；`close_action(action)` 加关闭按钮（与 `Alert::close_action` 同名），点击时以 `data-livecell-click` 回传该动作，`close_arguments(values)` 附带参数，wire 约定与 `Action`、`Button` 相同。`close_label` 覆盖关闭按钮的可访问名，默认 `Remove tag`。
 
 `Indicator::make(content)` 对标 Mantine Indicator，在 `content` 角落叠一个语义色圆点或数字。`value(n)` 切到数字形态，超过 `max`（默认 99）显示 `<max>+`；取值为 0 时默认隐藏，`with_zero()` 强制显示。`position(IndicatorPosition::TopEnd | TopStart | BottomEnd | BottomStart)` 写进 `data-placement`。指示器本身 `aria-hidden`，`label(text)` 附加一段只供读屏的说明。
 
@@ -614,7 +614,7 @@ fn render(&self, ctx: RenderCtx<'_>) -> Html {
 
 展开钮、勾选框与文案是不可聚焦的 span，点击走 livecell call。browser runtime 的 `kxed:tree` 扩展处理键盘：上下键、Home 与 End 在可见节点之间移动焦点，右键展开或进入第一个子节点，左键折叠或回到父节点，Enter 选择，Space 勾选。拖拽时它按行高上下四分之一判定 `before` 与 `after`，中间一半判定 `inside`。`with_lines()` 画连接线，`without_icon()` 隐藏图标，没有节点或搜索无命中时渲染 `role="status"` 提示，文案用 `empty_message` 与 `no_match_message` 设置。
 
-`TreeSelect::make(name, &state)` 是字段，走 `Field` 的值存储、校验、disabled、readonly 与错误外壳。`TreeState` 的 `multiple` 与 `checkable` 决定单选、多选或勾选多选。单选的值是字符串，清空时是 `null`；多选与勾选是数组。字段值是唯一真源，树的选择与勾选每次从字段值读回，字段值缺席时取 `TreeState` 的默认选择。勾选多选的 `show_checked_strategy(ShowChecked)` 决定值里放哪些节点，缺省 `All`：`All` 放全部勾选节点，`Parent` 在父节点全选时只放父节点，`Child` 只放没有可用子节点的节点。禁用节点不参与联动，已勾选的禁用节点和禁用父节点下的勾选节点在三档下都保留，折叠后的值经联动总能还原成同一组勾选。`ShowChecked` 与多选 `Cascader` 共用同一套算法，对应 Ant Design 的 `SHOW_ALL`、`SHOW_PARENT`、`SHOW_CHILD`。多选与勾选多选的已选项和 Cascader 一样排在触发器之外，是 `kxed-tag` 药丸加可 Tab 聚焦的移除键（`kxed-tag-close`），药丸随字段档位；用移除键移除后焦点回到触发器，聚焦触发器按 Backspace 移除最后一个可移除的已选项。
+`TreeSelect::make(name, &state)` 是字段，走 `Field` 的值存储、校验、disabled、readonly 与错误外壳。`TreeState` 的 `multiple` 与 `checkable` 决定单选、多选或勾选多选。单选的值是字符串，清空时是 `null`；多选与勾选是数组。字段值是唯一真源，树的选择与勾选每次从字段值读回，字段值缺席时取 `TreeState` 的默认选择。勾选多选的 `show_checked_strategy(ShowChecked)` 决定值里放哪些节点，缺省 `All`：`All` 放全部勾选节点，`Parent` 在父节点全选时只放父节点，`Child` 只放没有可用子节点的节点。禁用节点不参与联动，已勾选的禁用节点和禁用父节点下的勾选节点在三档下都保留，折叠后的值经联动总能还原成同一组勾选。`ShowChecked` 与多选 `Cascader` 共用同一套算法，对应 Ant Design 的 `SHOW_ALL`、`SHOW_PARENT`、`SHOW_CHILD`。多选与勾选多选的已选项和 Cascader 一样排在触发器之外，是 `kxed-tag` 标签加可 Tab 聚焦的移除键（`kxed-tag-close`），标签随字段档位；用移除键移除后焦点回到触发器，聚焦触发器按 Backspace 移除最后一个可移除的已选项。
 
 <!-- 不编译：最后一行写在 `event` 方法体里，引用所在组件的 `self.tree`、`event` 与 `ctx` -->
 ```rust,ignore
@@ -630,7 +630,7 @@ regions(&self.tree).handle(&mut self.tree, &event, ctx).await;
 
 字段值只由服务端写入。`TreeSelect::handle` 先按字段的 `visible`、`disabled` 与 `readonly` 复核可编辑性，不可编辑时本字段与所属树的全部事件都不改变状态。可编辑时，选择与勾选经 `TreeState` 计算，只接受树里存在的 id，再写回字段路径。浏览器直接写 `field:<字段名>` 的值同样被过滤成存在的 id 后写回。`make` 另外登记一条 key 为 `tree_select` 的规则：值里含有树里不存在的 id、非 id 形状的元素，或单选字段收到数组时，`Validator` 报错。规则按构造时的树判定，懒加载取回的节点在下一次构造时进入可接受集合。
 
-触发器是 `role="combobox"`，带 `aria-haspopup="tree"` 与 `aria-controls`。面板的开合是 Alpine 本地状态，Escape 与点击外部关闭，单选选中后收起。多选与勾选的已选项渲染成标签，标签上的移除按钮发 `$select` 或 `$check`。disabled 与 readonly 时不渲染面板，也不输出任何动作。
+触发器是 `role="combobox"`，带 `aria-haspopup="tree"` 与 `aria-controls`。面板的开合是 Alpine 本地状态，Escape 与点击外部关闭，单选选中后收起。多选与勾选的已选项渲染成标签，标签上的移除键发 `$select` 或 `$check`。disabled 与 readonly 时不渲染面板，也不输出任何动作。
 
 ## 校验与提交面
 
@@ -686,11 +686,11 @@ if !contact::validator().report(&self.form, ctx) {
 
 服务端边界必须记住：
 
-- disabled 字段不带 `data-livecell-restore` 与 `data-livecell-bind`，并且 `Field::dehydrated` 默认返回 `None`。浏览器只按 `value != defaultValue` 判脏，devtools 去掉 `disabled` 属性再改值就能写进 field store，因此服务端一侧必须自己排除。需要保留提交时显式写 `.saved(true)`。
-- readonly 与 `readonly_if` 求值为真的字段同样默认不进提交面：控件仍带 `data-livecell-bind`，浏览器去掉 `readonly` 属性或直接发 `field:` 写入就能改值。显式 `.saved(true)` 后值照常提交，service 要按记录原值复核。`KeyValue::without_key_editing()` 与 `FileUpload::without_delete_button()` 只影响渲染，键与描述符照常提交，提交面里没有可信原值，不允许改动的键或附件由 service 按记录原值复核。
+- disabled 与 readonly（含 `disabled_if`、`readonly_if` 求值为真）是同一种运行期语义：字段外壳渲染时向 runtime 登记为锁定，浏览器发来的、落在这个字段路径上或其下的 `field:` 与 `$field.*` 写入按 `FieldApply::Dropped` 丢弃，store 不变，devtools 去掉 `disabled` 或 `readonly` 属性再改值同样不落地，规则见 [LIVECELL 7.1](LIVECELL.md#71-field-store-与集合引用)。handler 经 `EventCtx::write_field` 的写入不受约束，只读的派生字段由服务端这样改写。两者的区别在控件与外观上：disabled 字段不带 `data-livecell-restore` 与 `data-livecell-bind`，外观取三个 disabled token；readonly 字段的控件仍可聚焦、可选中复制，外框底色取 `--kxed-readonly`，规则见[交互状态](#交互状态)。两者的 `Field::dehydrated` 都默认返回 `None`，不进提交面；显式 `.saved(true)` 后值照常提交，提交的是渲染时的取值，service 仍要按记录原值复核。
+- `KeyValue::without_key_editing()` 与 `FileUpload::without_delete_button()` 只影响渲染，字段本身不锁定，键与描述符照常写入与提交，提交面里没有可信原值，不允许改动的键或附件由 service 按记录原值复核。
 - `visible` 求值为假的字段不参与 `Validator` 判定，`Field::dehydrated` 也默认返回 `None`：错误无处显示，切换条件之前留下的旧值不进提交面。`.saved(true)` 同样可以保留它。
 - `Repeater` 与 `Builder` 交给 `Validator` 或 `Dehydrator` 时，服务端按 store 里的条目做一次收集渲染，把子字段展开成 `lines.0.qty` 这类限定名，逐条执行 required、规则、disabled 与 visible。`block_previews` 下同样按表单展开，因为预览只改变展示。被排除的容器连同全部子字段一起离开提交面。
-- 组合字段的 `disabled` 与 `readonly` 整体传递，与 Filament 和 Ant Form 一致：`Repeater`、`KeyValue`、`Builder`、`FileUpload` 与 `TagsInput` 求值为禁用或只读时不渲染新增、删除、排序、复制、block picker 与移除键，`Repeater` 与 `Builder` 条目里的子字段一律按 disabled 渲染，`FileUpload` 的文件选择框同时禁用，下载与打开照常。字段同时向 runtime 登记为锁定，绕过页面直接发来的 `$field.add`、`remove`、`reorder`、`duplicate`、`select` 与落在这条路径下的 `field:` 写入都按 `FieldApply::Dropped` 丢弃，store 不变。
+- 组合字段的 `disabled` 与 `readonly` 整体传递，与 Filament 和 Ant Form 一致：`Repeater`、`KeyValue`、`Builder`、`FileUpload` 与 `TagsInput` 求值为禁用或只读时不渲染新增、删除、排序、复制、block picker 与移除键，`Repeater` 与 `Builder` 条目里的子字段一律按 disabled 渲染，`FileUpload` 的文件选择框同时禁用，下载与打开照常。锁定登记与普通字段相同，整个组合字段路径下的写入都不落地；条目里随外层锁定的子字段由外层路径覆盖，不再逐条登记。可编辑的外层 Repeater 里按条目锁定的子集合，外层对该条目的整值写入同样丢弃，外层的新增、删除与排序照常。
 - 表格的选中集合只取当前页记录里存在的 key，去重后最多 `MAX_PER_PAGE` 个；浏览器写进 `$table.<表>.selected` 的其他 key 被丢弃。
 - 表格的选中集合在查询变化时失效。`TableState::apply_event` 判定结果集变化后置位 `selection_stale`，`TableState::selected` 与 `wire::selected` 在此期间返回空集合，批量动作不会作用到已经不在结果集里的记录上。这与 Filament 的 `deselectAllRecordsWhenFiltered` 默认开启一致，关闭开关是 `TableState::keep_selection_on_reload`。用户下一次勾选带回完整数组即自愈，`read_query_string` 也会复位该标志。
 - modal 表单字段写在 `$modal:<action key>` 命名空间下。作用域是单个路径段（key 经转义），数字 key 因此不会被 store 当成数组下标而扩容；两个 modal 用同名字段不会共用一份状态，页面级同名字段也不受影响。handler 用 `modal_field(key, field)` 拼 store 路径，`Action::resolved_key(ctx)` 交出 key，`Action::modal_form()` 交出 modal 表单的 schema，交给 `Validator::from_schema` 与 `Dehydrator::from_schema` 派生这次提交的校验与提交面。
@@ -833,12 +833,12 @@ let stay = DateRange::parse(&value).filter(DateRange::is_complete);
 
 ### TagsInput 与 PillsInput
 
-Mantine 的 PillsInput 与 TagsInput 在 SDUI 里都由 `TagsInput` 承担，不另设组件。字段值是字符串数组，输入框文本按 `separator` 切分，每个 tag 渲染成带删除按钮的 `kxed-tag` 胶囊，删除按钮与 Cascader、TreeSelect 的移除键同为 `kxed-tag-close`；输入框里退格删掉末尾的文字即删掉末项。
+Mantine 的 PillsInput 与 TagsInput 在 SDUI 里都由 `TagsInput` 承担，不另设组件。字段值是字符串数组，输入框文本按 `separator` 切分，每个 tag 渲染成带移除键的 `kxed-tag` 标签，移除键与 Cascader、TreeSelect 的同为 `kxed-tag-close`；输入框里退格删掉末尾的文字即删掉末项。
 
 | 能力 | 声明 |
 | --- | --- |
-| 按键把输入断成胶囊 | `split_keys(["Enter"])` |
-| 删除单个胶囊 | 默认，`$field.remove` 带下标与 tag 本身 |
+| 按键把输入断成标签 | `split_keys(["Enter"])` |
+| 移除单个标签 | 默认，`$field.remove` 带下标与 tag 本身 |
 | 数量上限 | `max_tags(n)`，分隔键到上限失效，服务端规则 `max_tags` |
 | 去重 | `unique()`，浏览器取值去重，分隔键丢弃重复草稿，服务端规则 `distinct_tags` |
 | 清空 | `clearable()`，有值且可编辑时以 `$field.select` 写成空数组 |
@@ -862,7 +862,9 @@ SDUI 提供面板的三段式布局、导航树与仪表盘组件，Fly 在其�
 
 `TenantSwitcher` 的条目有两种去向：导航式（缺省，`path_template` 或 `url_using`，`external()` 时整页跳转）只改地址，只适用于路径段即租户、进入页面不变更可信身份的产品；提交式（`submit_to(TenantSubmit::new(action, csrf))`）把每个条目渲染成带 CSRF 与租户标识隐藏字段的 POST 表单，由宿主端点校验成员关系、变更身份并轮换 session；`csrf` 必须是渲染页面的同一个请求里取得的 session 令牌（`kxed_plugin_session::csrf_token(&session)`），session 轮换后旧页面上的表单提交得到 403，所以它只适用于宿主自己渲染的普通 HTTP 页面。`more(Link)` 在条目之后加一项链接，只列出部分租户时指向完整列表。Fly Panel 的缺省账户菜单用导航式条目链到账户页的切换确认页，见 [FLY.md 的 Panel](FLY.md#panel)。
 
-`UserMenu` 的 `link` 与 `action` 条目统一渲染成菜单行，悬停与键盘焦点取 `--kxed-default-hover`，键盘焦点环向内偏移。`UserMenu` 与 `TenantSwitcher` 声明 `role="menu"`，开合与键盘行为同下文的 [Menu](#menu)：都用 `kxedMenu` 与 `data-livecell-menu`，Enter 或方向键打开后焦点进入首项，上下方向键在条目间循环，Escape 收起并把焦点还给触发器，Tab 离开时收起；条目带 `tabindex="-1"`，触发器以 `aria-controls` 指向面板。`role="menu"` 的子树与 Menu 一致，只有 menuitem、分组与分隔线：`UserMenu` 的菜单头与条目容器是 `role="none"`，分隔线是 `role="separator"`；`TenantSwitcher` 的标题是 `role="group"` 分组的名字，空态是 `role="none"`，提交式条目的表单是 `role="none"`、按钮是 menuitem，标识不合法的租户是带 `aria-disabled="true"` 的 menuitem，读屏照样读出它，方向键漫游跳过它。面板 id 取 `key`，缺省取触发器文字，同一页上有两个同名下拉时要各给 `key`。`UserMenu` 与 `TenantSwitcher` 的面板在 40rem 以下改为按视口左右各留 `--kxed-space-4` 展开，仍落在触发器下方，靠右的触发器不会把面板推出视口；`UserMenu` 的触发器在 40rem 以下只显示头像，名字只对读屏可见，仍是按钮的可访问名。
+`UserMenu` 的 `link` 与 `action` 条目统一渲染成菜单行，悬停与键盘焦点取 `--kxed-default-hover`，键盘焦点环向内偏移。`UserMenu` 与 `TenantSwitcher` 声明 `role="menu"`，开合与键盘行为同下文的 [Menu](#menu)：都用 `kxedMenu` 与 `data-livecell-menu`，Enter 或方向键打开后焦点进入首项，上下方向键在条目间循环，Escape 收起并把焦点还给触发器，Tab 离开时收起；条目带 `tabindex="-1"`，触发器以 `aria-controls` 指向面板。`role="menu"` 的子树与 Menu 一致，只有 menuitem、分组与分隔线：`UserMenu` 的菜单头与条目容器是 `role="none"`，分隔线是 `role="separator"`；`TenantSwitcher` 的标题是 `role="group"` 分组的名字，空态是 `role="none"`，提交式条目的表单是 `role="none"`、按钮是 menuitem，标识不合法的租户是带 `aria-disabled="true"` 的 menuitem，读屏照样读出它，方向键漫游跳过它。面板 id 取 `key`，缺省取触发器文字，同一页上有两个同名下拉时要各给 `key`。
+
+`UserMenu` 与 `TenantSwitcher` 的面板在 40rem 以下改为按视口左右各留 `--kxed-space-4` 展开，仍落在触发器下方，靠右的触发器不会把面板推出视口；`UserMenu` 的触发器在 40rem 以下只显示头像，名字只对读屏可见，仍是按钮的可访问名。触发器上的头像取 `Avatar` 的 sm 档几何（26px，`kxed-avatar` 加主题槽位 `kxed-user-menu-avatar`），整块 `aria-hidden`，图片叠在首字母上，地址不安全或加载失败时露出首字母，与顶栏里 sm 档的 `Avatar` 同大。
 
 ### 布局与导航
 
@@ -950,7 +952,7 @@ TOTP 分三个表单。
 
 `Progress` 覆盖线形、环形（`Progress::circle`）与仪表盘（`Progress::dashboard`）。百分比先夹进 `0..=100`，非有限值按 0 处理，然后才写进 `--kxed-progress`、SVG 属性与 `aria-valuenow`，越界输入不会画出溢出的条。根元素是带 `aria-label`、`aria-valuemin`、`aria-valuemax`、`aria-valuenow` 与 `aria-valuetext` 的 `progressbar`。状态缺省时满 100 视为 `Success`，`status` 与 `color` 可以覆盖。`steps(n)` 把线形条分成 n 格（上限 50），`section(value, color, label)` 组成多段条，累计超过 100 的部分被截掉。线形条取 Mantine Progress 的取值：高度 5/8/12px、sm 圆角、gray-2（深色 dark-4）底轨、实色填充，进行中状态画流动斜纹。`RingProgress` 对标 Mantine RingProgress：多段环加环心内容，整张图以 `role="img"` 加「名称: 段名 百分比」的汇总文字暴露给读屏。
 
-加载指示有两个可见性来源。`Spin::spinning(bool)` 与 `LoadingOverlay::visible(bool)` 由服务端求值，适合 `mount` 里已知的加载状态。`while_loading(targets)` 挂上 runtime 已实现的 `data-livecell-loading` 与 `data-livecell-target`，命令在途即显示、响应到达即隐藏，不需要往返。`Spin::content` 与 `LoadingOverlay::content` 自带定位容器，服务端判定加载中时容器带 `aria-busy="true"`。不带 `content` 的 `LoadingOverlay` 覆盖最近的定位祖先。指示器是 Mantine oval loader，`Size::Sm`、`Md`、`Lg` 对应 22、36、44px，旋转周期是 `--kxed-loop-spin`；`LoadingOverlay` 的遮罩是 75% 不透明的页面底色，出现时淡入。
+加载指示有两个可见性来源。`Spin::spinning(bool)` 与 `LoadingOverlay::visible(bool)` 由服务端求值，适合 `mount` 里已知的加载状态。`while_loading(targets)` 挂上 runtime 已实现的 `data-livecell-loading` 与 `data-livecell-target`，命令在途即显示、响应到达即隐藏，不需要往返。`Spin::content` 与 `LoadingOverlay::content` 自带定位容器，服务端判定加载中时容器带 `aria-busy="true"`。不带 `content` 的 `LoadingOverlay` 覆盖最近的定位祖先。指示器是 Mantine oval loader，`Size::Xs` 与 `Sm` 对应 22px，`Md`、`Lg` 对应 36、44px，旋转周期是 `--kxed-loop-spin`；`LoadingOverlay` 的遮罩是 75% 不透明的页面底色，出现时淡入。
 
 `Alert` 是不打断操作、不自动消失的就地提示，优先放在所属区块顶部。它取 `Success`、`Info`、`Warning` 与 `Error` 四种类型，外观是 Mantine light variant：语义色浅底、标题与图标取语义色、正文保持正文色。警告与错误带 `role="alert"`，其余带 `role="status"`。`description`、`actions`、`banner` 与 `without_icon` 调整内容与形态。`closable` 的关闭是纯值的 Alpine 局部状态 `{shown:true}`，Alpine morph 保留作用域状态，关掉的提示不会被下一次服务端渲染重新弹出。需要服务端记住关闭时用 `close_action(name)`，关闭按钮同时发出这个动作。
 
@@ -1127,11 +1129,16 @@ SDUI、Fly 与第三方组件共用一套设计系统：颜色、阴影、圆角
 | 字段标题 label | - | - | - | - | 14/22，字重 500，三档不变 | 与 Ant Form 一致，字段档位只改控件本身；hint、说明与错误固定 12/20 |
 | Checkbox、Radio、表头全选、Cascader 与 Tree 勾选 | 16 | 20 | 24 | 4 / 50% | 选项文字与 Checkbox、Toggle 旁的 label 同输入 | 边长读 `--kxed-check-size`，随所在字段的 `data-kxed-size`，不在字段里时取 md；勾宽是边长的 1/4、勾高与半选横线是 1/2，几何以 `input.kxed-checkbox` 为准；菜单内的紧凑场景显式取 sm |
 | Switch 轨道 | 32×16 | 38×20 | 46×24 | pill | - | 宽读 `--kxed-switch-width-*`，高读 `--kxed-check-size-*`，拇指等于轨道高减 `--kxed-space-1`；与 Checkbox 的档位只在 `plugins/livecell/engine/assets/components.css` 定义 |
-| Badge、Tag、Pill、计数徽章、TagsInput、Cascader 与 TreeSelect 的已选项 | 18 | 22 | 26 | `--kxed-radius-pill` | 12（lg 14），字重 600 | 左右内边距 6 / 8 / 12，几何只有 `.kxed-tag` 一份；字段里的已选项不写 `data-kxed-size`，随字段外壳的档位 |
+| Badge、Tag、Pill、计数徽章、TagsInput、Cascader 与 TreeSelect 的已选项 | 18 | 22 | 26 | `--kxed-radius-pill` | 12（lg 14），字重 600 | 左右内边距 6 / 8 / 12，xs 与 sm 同档；Badge 与 Tag 同读 `--kxed-pill-*`，几何只在 `components.css` 定义一份；字段里的已选项不写 `data-kxed-size`，随字段外壳的档位 |
+| Avatar | 26 | 38 | 56 | 50%（`square()` 4） | sm 12、md 14、lg 20 | `--kxed-avatar-size-*`，xs 与 sm 同档；`UserMenu` 触发器上的头像取 sm |
+| Spin 加载环 | 22 | 36 | 44 | 50% | - | `--kxed-spin-size-*`，环宽是边长的 1/8，xs 与 sm 同档 |
+| Progress 线型轨道 | 4 | 8 | 12 | 4 | - | 轨道高读 `--kxed-space-1/2/3`，xs 与 sm 同档 |
+| Progress 环形与仪表盘、RingProgress | 80 | 120 | 160 | - | 中心文字 20 | 外框宽 5rem、7.5rem、10rem，xs 与 sm 同档 |
+| Descriptions 无边框条目间距（行/列） | 8/16 | 16/24 | 24/32 | - | - | 只在无边框时生效，xs 与 sm 同档；带边框的格子用 `density(TableDensity)` |
 | Chip | 26 | 32 | 38 | pill | 同输入 | 对标 Mantine Chip；单个 Chip 的药丸是字段 label，与 ChipGroup 的每一项同档同字号，说明与错误在药丸外另起一行，校验失败时未选中的药丸换危险色边框 |
 | Rating 星号 | 16 | 20 | 24 | - | 字号即星号边长 | `--kxed-rating-size` 取 `--kxed-font-size-md/lg/xl`，xs 与 sm 同档；与控件档位一样写在带 `data-kxed-size` 的元素自身，最近的一层生效 |
 | Skeleton 按钮与输入占位 | 30 | 36 | 42 | 4 | - | 读 `--kxed-input-height`，与替代的控件同高；xs 是 24 |
-| Pagination 页码 | 30 | 36 | 42 | 4 | 14 | 页码、每页条数下拉与跳页输入取同一档；表格底栏统一 sm |
+| Pagination 页码 | 30 | 36 | 42 | 4 | 14 | 页码、每页条数下拉与跳页输入取同一档，xs 高 24、间距与 sm 同档；表格底栏统一 sm |
 | 图标按钮（关闭、页签关闭与新增、Tag 移除、清空） | 22 | 28 | - | 4（Tag 内 50%） | - | `--kxed-icon-button-*`；Tag 移除取 xs 18，页签关闭与清空取 sm，其余取 md，没有 lg 档 |
 | 字段内的小按钮：Repeater、KeyValue 与 Builder 的条目按钮，上传文件行的动作，PasswordInput 显示键 | 22 | 28 | 34 | 4 | 同输入，字重 600 | 高度是所在字段外壳的 `--kxed-input-height` 减 `--kxed-space-2`，字号读 `--kxed-input-font-size`，随字段的 `size` 变化；xs 是 16 |
 | Tabs 页签 | - | 36 | - | 顶部两角 4 | 14，行高 1 | 内边距 10/16，底线 2px，定义只在 `tabs.css` |
@@ -1143,7 +1150,7 @@ SDUI、Fly 与第三方组件共用一套设计系统：颜色、阴影、圆角
 | Modal | 380 | 440 | 620，xl 780 | md 8 | - | 内边距 24，shadow-xl，与 Drawer 共用宽度阶梯 |
 | Drawer | 380 | 440 | 620，xl 780，full | 0 | - | 头部最小高 60 |
 
-数值单位都是 px，CSS 里一律写 token。
+数值单位都是 px，CSS 里一律写 token。行内 style 同样不写几何字面量：圆形图片这类形状用语义 class（`ImageEntry::circular` 写 `kxed-infolist-image-circle`，读 `--kxed-radius-pill`）。
 
 表格行高由密度决定，不读 `--kxed-row-height-dense/default/comfortable`，那组 32/40/48 只给菜单项、选项、导航项这类非表格行。三档密度与 `TableDensity` 一一对应，只在 `table-view.css` 经 `data-density` 定义一次，同样用于 Descriptions、List 与 Tree；表格元素总是写 `data-density`。
 
@@ -1231,6 +1238,7 @@ URL 的 `<表>_density` 与密度下拉只认这三个取值。Table、List 与�
 | active | 按钮下移 1px，底色深一级 |
 | focus-visible | 见上文焦点规则 |
 | disabled | 只用 `--kxed-disabled`、`--kxed-disabled-color`、`--kxed-disabled-border` 与 `cursor: not-allowed`，不降透明度；颜色变体、选中与 hover 规则都不盖过禁用态，按钮的每种 variant 与颜色（含 `Color::Default`）禁用时都是 disabled 底、disabled 边框与 disabled 文字 |
+| readonly | 控件外框只换 `--kxed-readonly` 底色，文字色、边框与焦点环不变，控件仍可聚焦与选中复制；不出 hover 换色与可点光标。原生输入框读 `[readonly]`，Cascader 与 TreeSelect 的触发器读 `aria-readonly="true"`，RichText 的编辑区读 `aria-readonly="true"`（禁用时是 `aria-disabled="true"`）；RichText 与 Markdown 的工具栏按钮在只读与禁用时一样带 `disabled` |
 | busy | `aria-busy` 加 `aria-disabled`，不设原生 `disabled`，往返超过 `--kxed-delay-busy` 才有视觉变化；hover 与按下都不换底色 |
 | selected | primary-light 底加 light-color 文字；页签 2px 主色底线、字重 500；分页当前页是主色 filled |
 | invalid | 外框 `--kxed-danger`，输入文字与占位符保持原色；Checkbox、Radio 与 Switch 在未勾选时换边框，Switch 即轨道边框；字段下方 12px `--kxed-danger-text`，控件带 `aria-invalid` 与指向错误的 `aria-describedby` |
@@ -1258,7 +1266,8 @@ URL 的 `<表>_density` 与密度下拉只认这三个取值。Table、List 与�
 
 - 任何声明的值里出现十六进制颜色。
 - `height`、`min-height`、`max-height` 与对应的 `block-size` 写 rem 字面量。
-- margin、padding、gap、inset 与四个方位偏移写不在 `--kxed-space-*` 阶梯上的 rem。
+- margin、padding、gap、inset 与四个方位偏移写非零的 rem 字面量，阶梯上的值也算：间距读 `var(--kxed-space-*)`，负值写 `calc(-1 * var(--kxed-space-*))`。
+- 宽高（`width`、`height`、`inline-size`、`block-size` 及其 min 与 max）写非零的 em 字面量：图标与键帽这类随字号的几何读 `--kxed-icon-size-*` 或 `tokens.css` 的组件 token；`letter-spacing` 与 `text-underline-offset` 的 em 不算尺寸。
 - `width`、`inline-size` 及其 min 与 max，以及任何自定义属性，写小于 4rem（阶梯顶端）又不在阶梯上的 rem。这一档是勾、轨道、图标与圆点这类控件几何，要加成 `tokens.css` 的组件 token；4rem 及以上是面板、浮层与列的容器宽度。
 - `font-size` 去掉自定义属性名后仍有非零数字：rem、em、px、百分比与 `calc` 里的倍数都算字阶之外的字面量，字号读 `--kxed-font-size-*` 或组件 token（如 `--kxed-rating-half-size`）。
 - `transition`、`animation` 及其 duration、delay 写非零的 s 或 ms；`z-index` 写大于 9 或小于 0 的数字；出现 `@keyframes`。

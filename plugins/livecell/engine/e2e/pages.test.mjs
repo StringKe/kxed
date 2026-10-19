@@ -3,7 +3,7 @@ import { afterAll, beforeAll, test } from 'vite-plus/test'
 import { MODES, axe, horizontalOverflow, launch, open } from './support.mjs'
 
 // livecell-foundation 注册的全部 Livecell 页面；/private 需要授权，单独在交互用例里断言 403。
-const PAGES = ['/', '/a', '/b', '/users', '/detail', '/editors', '/events', '/panel', '/widgets', '/overlays', '/plan', '/notes', '/notes/create', '/notes/1', '/notes/1/edit']
+const PAGES = ['/', '/a', '/b', '/users', '/detail', '/editors', '/events', '/panel', '/widgets', '/overlays', '/plan', '/sizes', '/notes', '/notes/create', '/notes/1', '/notes/1/edit']
 let browser
 
 beforeAll(async () => {

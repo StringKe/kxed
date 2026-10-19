@@ -146,7 +146,7 @@ Alpine CSP 构建不求值字符串，只解析一个表达式子集。服务端
 | `data-livecell-submit="<动作>"` | 写在 `<form>` 上，submit 时 `preventDefault`，以 `data-livecell-params`（JSON 数组）与 `data-livecell-metadata`（JSON 对象）调用该动作，表单 busy 时忽略 |
 | `data-livecell-loading`、`data-livecell-dirty`、`data-livecell-offline` | 连接态元素：命令在途、有未确认改动、断线时显示，其余时间 `hidden`；前两者可加 `data-livecell-target="<目标,...>"` 只看这些目标，`data-livecell-class` 列出随显隐切换的 class。SDUI 的 `StateAttrs` 写这一组 |
 | `data-livecell-field="<字段名>"` | 字段外壳。runtime 据此找同组的 checkbox 与 radio 取值，移除已选项后把焦点交还同一字段 |
-| `data-livecell-tag-remove="<已选项容器 id>"` | 写在多选控件的触发器上，聚焦触发器按 Backspace 点击该容器里最后一个未禁用的 `.kxed-tag-close`；移除键随已选项被 morph 删掉后，焦点回到这个触发器。自定义多选字段可以复用 |
+| `data-livecell-tag-remove="<已选项容器 id>"` | 已选项标签上的按钮叫移除键，class 是 `kxed-tag-close`，可访问名取文案 `sdui-remove-item`（Tag 与 TagsInput 取 `sdui-remove-tag`）；这个属性是触发器上的 Backspace 接线：写在多选控件的触发器上，聚焦触发器按 Backspace 点击该容器里最后一个未禁用的移除键；移除键随已选项被 morph 删掉后，焦点回到这个触发器。自定义多选字段可以复用 |
 | `data-livecell-combobox`、`data-livecell-transfer`、`data-livecell-tree`，以及 `anchor`、`cascader`、`date-range`、`mentions`、`pin`、`mask` | SDUI 组件内部的接线，属性值与子元素结构随组件变化，不是公开接线点；自定义组件不要依赖 |
 | `data-livecell-confirm-leave` | 布尔属性，写在新建与编辑页的表单上，只读页面不写。表单有未确认改动时（live 字段在回执前，非 live 字段在带上它的动作批次回执前，回执之后看服务端写的状态 `data-kxed-unsaved`；命令超时、断线或 fatal 失败不算回执，这些改动一直算未确认，直到同一路径的后续批次收到回执），点击离开本页的链接先作废这次点击，弹出 Modal 样式的确认对话框（`role="alertdialog"`，id `lc-livecell-leave`）：文案是 `leave` 一组，按[内置提示的文案](#内置提示的文案)从表单起向上查找。焦点落在主按钮「留在此页」上，Tab 在两个按钮间循环，Esc 与点遮罩等于留下并把焦点还给链接；选「离开」后重放同一个链接，站内导航照常接手。关页签与刷新只能用浏览器原生的 `beforeunload` 提示 |
 
@@ -160,7 +160,7 @@ Alpine CSP 构建不求值字符串，只解析一个表达式子集。服务端
 | --- | --- | --- |
 | 色阶 | `--kxed-<color>-0` .. `-9`，color 为 `dark gray red pink grape violet indigo blue cyan teal green lime yellow orange`；`--kxed-white`、`--kxed-black` | Mantine 默认色阶，不随配色方案变化 |
 | 语义色 | `--kxed-<role>`、`-fg`、`-hover`、`-light`、`-light-hover`、`-light-color`、`-text`、`-outline-hover`，role 为 `primary`（blue）、`danger`（red）、`success`（green）、`warning`（orange）、`info`（cyan） | 实心与文字取满足 WCAG AA 的最浅一档（primary blue-8、danger red-8、info cyan-9；success 与 warning 保留 6 档并以 gray-9 作 `-fg`），hover 再深一档；light 底是 6 档 10%（dark 15%），hover 12%（dark 20%）；取档依据见 [SDUI 配色与对比度](SDUI.md#配色与对比度) |
-| 中性色 | `--kxed-body`、`--kxed-surface`、`--kxed-subtle`、`--kxed-text`、`--kxed-bright`、`--kxed-muted`、`--kxed-placeholder`、`--kxed-border`、`--kxed-divider`、`--kxed-default-hover`、`--kxed-disabled`、`--kxed-disabled-color`、`--kxed-disabled-border`、`--kxed-overlay` | 对应 Mantine `color-body`、`color-default`、`color-text`、`color-dimmed`、`color-default-border`、`color-default-hover` 等；`subtle` 与 `default-hover` 取 gray-1 / dark-5，`divider` 取 gray-3 / dark-4 |
+| 中性色 | `--kxed-body`、`--kxed-surface`、`--kxed-subtle`、`--kxed-text`、`--kxed-bright`、`--kxed-muted`、`--kxed-placeholder`、`--kxed-border`、`--kxed-divider`、`--kxed-default-hover`、`--kxed-disabled`、`--kxed-disabled-color`、`--kxed-disabled-border`、`--kxed-readonly`、`--kxed-overlay` | 对应 Mantine `color-body`、`color-default`、`color-text`、`color-dimmed`、`color-default-border`、`color-default-hover` 等；`subtle` 与 `default-hover` 取 gray-1 / dark-5，`divider` 取 gray-3 / dark-4，`readonly` 是只读控件外框的底色，取 `subtle` |
 | 焦点 | `--kxed-ring`、`--kxed-focus-width`、`--kxed-focus-outline`、`--kxed-focus-offset`、`--kxed-focus-offset-inset` | 主色 2px 实线 outline，偏移 2px，会裁切的容器里偏移 -2px；输入框聚焦只换边框色 |
 | 阴影与圆角 | `--kxed-shadow-xs` .. `-xl`（`--kxed-shadow` 即 xs），`--kxed-radius-xs/sm/md/xl` 为 2/4/8/32px（`--kxed-radius` 即 sm），`--kxed-radius-pill`（999px） | Mantine 默认值；药丸形状只用 `radius-pill` |
 | 字体 | `--kxed-font`、`--kxed-font-mono`，`--kxed-font-size-xs/sm/md/lg/xl/h2/h1` 为 12/14/16/20/24/30/38px，`--kxed-line-height-*` 为字号加 8px（无单位数），`--kxed-line-box-xs/sm` 为对应行盒高度 20/22px，`--kxed-font-weight-regular/medium/semibold` | 字体栈取 Mantine；字阶是 Ant 的 14 × e^(i/5) 取偶数，正文 14/22 写在 `body` 上，rem 基准保持浏览器默认 |
@@ -668,7 +668,13 @@ field store 只记客户端写过的路径。下标写入与全部 `$field.*` �
 
 路径途中的数组下标越界时不补齐元素，过期的 remove、reorder、duplicate 不写 store，add 与 append 只新建末段数组；`select`、`next`、`prev`、`loadMore` 的名字里任一下标指向不存在的条目时整条丢弃（`FieldApply::Dropped`），Repeater 条目内控件发出的 `items.1.date` 这类名字因此不会补出空条目。
 
-组合字段按禁用或只读渲染时用 `store::rendered::lock(path)` 登记（登记在 `{path}:locked`，SDUI 的 Repeater、Builder、KeyValue、FileUpload 与 TagsInput 自动登记）。最近一次渲染里锁定的路径上或其下的 `field:` 写入与全部 `$field.*` 调用整条丢弃（`FieldApply::Dropped`），store 不变；下一次渲染不再锁定时写入恢复。
+字段按禁用或只读渲染时用 `store::rendered::locked(path)` 登记，全部锁定路径整组记在 `:locked` 一个键下的 `RenderedCollection::Locked(paths)` 里；SDUI 字段在外壳渲染时自动登记，Repeater 与 Builder 条目里随外层锁定的子字段由外层路径覆盖。浏览器发来的写入按最近一次渲染的登记判定，三种情况整条丢弃（`FieldApply::Dropped`），store 不变：
+
+- 写入路径是锁定路径本身或在它之下，`field:`、`$field.select` 与 `$field.add`、`remove`、`reorder`、`duplicate`、`toggle` 都算。
+- `field:`、`$field.select`、`date`、`next`、`prev` 这类整值写入落在锁定路径的祖先上，例如锁定 `lines.0.parts` 时写 `field:lines.0` 或 `field:lines`，整值会连锁定的子路径一起覆盖。
+- 外层集合的 `$field.add`、`remove`、`reorder`、`duplicate` 只增删或挪动条目，不算覆盖，照常执行；锁定的子路径随所在条目一起移动或删除。
+
+下一次渲染不再锁定时写入恢复。handler 经 `EventCtx::write_field` 发起的写入是服务端写入，不受锁定约束，只读的派生字段（合计、状态回显）由 handler 这样改写。
 
 ### 7.2 字段值读写合同
 

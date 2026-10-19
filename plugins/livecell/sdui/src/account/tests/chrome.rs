@@ -19,7 +19,11 @@ fn user_menu_shows_identity_and_marks_every_entry_as_a_menu_item() {
     let html = menu().render().into_string();
 
     assert!(html.contains("src=\"https://cdn.example/ada.png\""));
-    assert!(html.contains("class=\"kxed-user-menu-avatar\""));
+    assert!(html.contains(
+        "<span class=\"kxed-avatar kxed-user-menu-avatar\" aria-hidden=\"true\" data-kxed-size=\"sm\">"
+    ), "{html}");
+    assert!(html.contains("class=\"kxed-avatar-image\""), "{html}");
+    assert!(html.contains("data-livecell-hide-broken"), "{html}");
     assert!(html.contains("Ada Lovelace"));
     assert!(html.contains("Admin, Owner"));
     assert!(html.contains("role=\"menu\""));

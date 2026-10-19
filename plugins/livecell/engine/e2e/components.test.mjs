@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { afterAll, beforeAll, test } from 'vite-plus/test'
 import { MODES, axe, horizontalOverflow, launch, open, within } from './support.mjs'
 
-// /components 上的 Rating、PinInput、TreeSelect（含多选已选项）、Chip、Repeater 与非就绪 widget：三种模式下无失败信号、无横向溢出、无 axe 违规，
+// /components 上的 Rating、PinInput、TreeSelect（含多选已选项）、Chip、Repeater、锁定字段、JsonView 与非就绪 widget：三种模式下无失败信号、无横向溢出、无 axe 违规，
 // 再按可访问名、计算样式与过渡核对每个控件与每块卡片。
 const [LIGHT] = MODES
 const PATH = '/components'
@@ -228,7 +228,7 @@ test('a viewer time zone date column shows the calendar date of the browser time
   })
 })
 
-// 禁用的 Repeater 与 FileUpload、只读的 KeyValue 与 Builder 不给可点的集合按钮，子控件随外层锁定；lg 档的行内按钮与密码显示键随字段放大。
+// 禁用的 Repeater 与带已有文件的 FileUpload、只读的 KeyValue 与 Builder 不给可点的集合按钮，子控件随外层锁定；lg 档的行内按钮与密码显示键随字段放大。
 test('locked collections offer no collection buttons and large fields grow their inline buttons', async () => {
   await within(await open(browser, PATH, LIGHT), async (page) => {
     const field = (name) => page.locator(`[data-livecell-field="${name}"]`)
@@ -249,6 +249,10 @@ test('locked collections offer no collection buttons and large fields grow their
       true,
       'the disabled upload has no usable file picker',
     )
+    const file = field('locked_files').locator('.kxed-file-item')
+    assert.equal(await file.count(), 1, 'the locked upload lists its existing file')
+    assert.equal(await file.locator('button').count(), 0, 'the existing file has no delete, reorder or upload button')
+    assert.equal(await file.locator('a[download="contract.pdf"]').count(), 1, 'the existing file keeps its download link')
     const emails = field('shipped_lines').locator('input[name$=".email"]')
     assert.equal(await emails.count(), 2)
     assert.equal(await emails.evaluateAll((inputs) => inputs.every((input) => input.disabled)), true, 'repeater children follow the disabled repeater')
@@ -269,5 +273,44 @@ test('locked collections offer no collection buttons and large fields grow their
     assert.equal(large.action.font, large.input.font, 'repeater buttons take the large font size')
     assert.equal(large.reveal.font, large.input.font, 'the reveal key takes the large font size')
     assert.ok(large.action.height > 28 && large.reveal.height > 28, `inline buttons grow with the lg field: ${JSON.stringify(large)}`)
+  })
+})
+
+// 只读的 TextInput、MarkdownEditor 与 RichText 同取 --kxed-readonly 底，禁用的三者同取 --kxed-disabled 底；编辑器的工具栏按钮两种都不可点。
+test('readonly and disabled text, markdown and rich text fields share one locked look per state', async () => {
+  await within(await open(browser, PATH, LIGHT), async (page) => {
+    const background = (name, shell) => computed(page.locator(`[data-livecell-field="${name}"] ${shell}`), 'background-color')
+    const readonly = await tokenColor(page, '--kxed-readonly')
+    const disabled = await tokenColor(page, '--kxed-disabled')
+    assert.notEqual(readonly, await tokenColor(page, '--kxed-surface'), 'readonly differs from an editable shell')
+    for (const [name, shell, expected] of [
+      ['frozen_code', '.kxed-input-wrap', readonly],
+      ['frozen_notes', '.kxed-markdown-wrap', readonly],
+      ['frozen_body', '.kxed-rich-text-editor', readonly],
+      ['archived_code', '.kxed-input-wrap', disabled],
+      ['archived_notes', '.kxed-markdown-wrap', disabled],
+      ['archived_body', '.kxed-rich-text-editor', disabled],
+    ]) {
+      assert.equal(await background(name, shell), expected, `${name} shell background`)
+    }
+    // 链接、撤销与重做也要锁住：Trix 会按动作可用性改写带 data-trix-action 的键。
+    for (const name of ['frozen_notes', 'archived_notes', 'frozen_body', 'archived_body']) {
+      const buttons = page.locator(`[data-livecell-field="${name}"] :is(.kxed-markdown-toolbar button, .kxed-rich-text-toolbar .kxed-rich-text-button)`)
+      assert.ok((await buttons.count()) > 0, `${name} renders its toolbar`)
+      assert.equal(await buttons.evaluateAll((all) => all.every((button) => button.disabled && getComputedStyle(button).cursor === 'not-allowed')), true, `${name} toolbar buttons are locked`)
+    }
+    assert.equal(await page.locator('#frozen_code').evaluate((input) => input.readOnly && !input.disabled), true)
+  })
+})
+
+// 复制路径键在没有悬停的触屏上同样可见：不透明、平时取 muted 文字，聚焦后换主色文字。
+test('json view copy keys stay visible without hover and turn primary on focus', async () => {
+  await within(await open(browser, PATH, LIGHT), async (page) => {
+    const copy = page.locator('.kxed-json-copy').first()
+    assert.equal(await computed(copy, 'opacity'), '1')
+    assert.equal(await computed(copy, 'color'), await tokenColor(page, '--kxed-muted'))
+    await copy.focus()
+    await copy.evaluate((element) => Promise.allSettled(element.getAnimations().map((animation) => animation.finished)))
+    assert.equal(await computed(copy, 'color'), await tokenColor(page, '--kxed-primary-text'))
   })
 })

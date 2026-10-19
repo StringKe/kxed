@@ -63,8 +63,8 @@
   flex: none;
   align-items: center;
   justify-content: center;
-  min-width: 1.1em;
-  height: 1.1em;
+  min-width: var(--kxed-icon-size-md);
+  height: var(--kxed-icon-size-md);
   color: var(--kxed-muted);
   white-space: nowrap;
   line-height: 1;
@@ -77,6 +77,10 @@
   border: 1px solid var(--kxed-border);
   border-radius: var(--kxed-radius);
   object-fit: cover;
+}
+
+.kxed-infolist-image-circle {
+  border-radius: var(--kxed-radius-pill);
 }
 
 .kxed-infolist-color {

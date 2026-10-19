@@ -27,6 +27,10 @@
   background: var(--kxed-disabled);
 }
 
+.kxed-code-editor-wrap:has(> .kxed-code-editor[readonly]:not(:disabled)) {
+  background: var(--kxed-readonly);
+}
+
 /* 字体、字号、行高与制表宽度必须一次性写给全部叠加层：任何一项不同都会让光标与高亮逐字符错位。 */
 .kxed-code-editor-wrap,
 .kxed-code-editor,

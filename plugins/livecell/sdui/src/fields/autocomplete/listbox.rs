@@ -26,7 +26,7 @@ pub(in crate::fields) const OPEN_SCOPE: &str = "{open:false}";
 pub(in crate::fields) const CLOSE_ON_PICK: &str =
     "open = $event.target.closest('[data-kxed-close]') ? false : open";
 
-/// 已选项药丸里的移除键，TagsInput、Cascader 与 TreeSelect 同一结构：可 Tab 聚焦的 button 加叉号图标，动作由调用方补上。
+/// 已选项标签上的移除键，TagsInput、Cascader 与 TreeSelect 同一结构：可 Tab 聚焦的 button 加叉号图标，动作由调用方补上。
 pub(in crate::fields) fn remove_key(label: impl Into<String>) -> HtmlButton {
     HtmlButton::new()
         .r#type("button")

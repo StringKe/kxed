@@ -62,8 +62,8 @@
 /* 星形用 clip-path 画，因此不依赖任何图标集，也不会因为字体缺字变成豆腐块。
    空星与亮星取 Mantine Rating：gray-3 / dark-3 与 yellow。 */
 .kxed-table-rating-star {
-  width: 1em;
-  height: 1em;
+  width: var(--kxed-icon-size-sm);
+  height: var(--kxed-icon-size-sm);
   background: var(--kxed-gray-3);
   background: light-dark(var(--kxed-gray-3), var(--kxed-dark-3));
   clip-path: polygon(50% 0%, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%);

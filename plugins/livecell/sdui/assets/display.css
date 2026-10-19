@@ -57,7 +57,7 @@
 /* Kbd 取 Mantine Kbd：gray-0 / dark-6 底，gray-3 / dark-4 描边，底边加厚 3px。 */
 .kxed-kbd {
   display: inline-block;
-  min-width: 1.5em;
+  min-width: var(--kxed-kbd-min-width);
   border: 1px solid var(--kxed-divider);
   border-block-end-width: 3px;
   border-radius: var(--kxed-radius);

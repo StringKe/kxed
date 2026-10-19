@@ -1,31 +1,48 @@
-//! 按禁用或只读渲染的组合字段：页面上没有集合按钮，绕过页面直接发来的写入同样不落地。
+//! 按禁用或只读渲染的字段：页面上没有可编辑控件，绕过页面直接发来的写入同样不落地；服务端写入不受约束。
 
 use super::*;
 use crate::store::rendered::{self, RenderedCollection, RenderedCollections};
+use std::collections::BTreeSet;
 
 fn view() -> Value {
     json!({
-        "lines": [{"id": "a", "qty": 1}, {"id": "b", "qty": 2}],
+        "lines": [{"id": "a", "qty": 1, "parts": ["x"]}, {"id": "b", "qty": 2}],
         "linesNote": "free",
     })
 }
 
-fn locked() -> RenderedCollections {
+fn locked(paths: &[&str]) -> RenderedCollections {
     let ((), collections) = rendered::collect(|| {
         rendered::show("lines");
-        rendered::lock("lines");
+        let ((), inner) = rendered::collect(|| {
+            for path in paths {
+                rendered::locked(path);
+            }
+        });
+        assert_eq!(inner.len(), 1, "锁定路径整组登记在一个键下");
     });
     collections
 }
 
 #[test]
+fn locked_paths_from_nested_renders_merge_under_one_key() {
+    let ((), collections) = rendered::collect(|| {
+        rendered::locked("code");
+        let ((), _) = rendered::collect(|| rendered::locked("lines"));
+    });
+    assert_eq!(
+        collections.get(":locked"),
+        Some(&RenderedCollection::Locked(BTreeSet::from([
+            "code".to_string(),
+            "lines".to_string()
+        ])))
+    );
+}
+
+#[test]
 fn writes_into_a_locked_collection_are_dropped_and_the_store_is_untouched() {
     let load = view;
-    let collections = locked();
-    assert_eq!(
-        collections.get("lines:locked"),
-        Some(&RenderedCollection::Locked)
-    );
+    let collections = locked(&["lines"]);
     let base = CollectionBase::lazy(&load).with_collections(&collections);
     let mut store = json!({});
     for event in [
@@ -57,9 +74,44 @@ fn writes_into_a_locked_collection_are_dropped_and_the_store_is_untouched() {
 }
 
 #[test]
+fn whole_value_writes_to_an_ancestor_of_a_locked_path_are_dropped() {
+    let load = view;
+    let collections = locked(&["lines.0.parts"]);
+    let base = CollectionBase::lazy(&load).with_collections(&collections);
+    let mut store = json!({});
+    for event in [
+        update("field:lines.0", json!({"id": "a", "qty": 1, "parts": []})),
+        update("field:lines", json!([])),
+        call(FIELD_SELECT, vec![json!("lines.0"), json!({"parts": []})]),
+        update("field:lines.0.parts.0", json!("y")),
+    ] {
+        assert_eq!(
+            apply_field_operation_with(&mut store, &event, &base),
+            FieldApply::Dropped,
+            "{}",
+            event.target
+        );
+    }
+    assert_eq!(store, json!({}));
+    assert_eq!(
+        apply_field_operation_with(&mut store, &update("field:lines.0.qty", json!(5)), &base),
+        FieldApply::Written,
+        "锁定路径的兄弟字段照常写入"
+    );
+    assert_eq!(
+        apply_field_operation_with(&mut store, &call(FIELD_ADD, vec![json!("lines")]), &base),
+        FieldApply::Consumed,
+        "外层集合的新增只加条目，不覆盖锁定的子路径"
+    );
+    let merged = merge_schema(load(), &store);
+    assert_eq!(merged["lines"][0]["qty"], json!(5));
+    assert_eq!(merged["lines"][0]["parts"], json!(["x"]));
+}
+
+#[test]
 fn a_lock_covers_only_its_own_path_and_lifts_when_the_next_render_drops_it() {
     let load = view;
-    let collections = locked();
+    let collections = locked(&["lines"]);
     let base = CollectionBase::lazy(&load).with_collections(&collections);
     let mut store = json!({});
     assert_eq!(
@@ -79,4 +131,27 @@ fn a_lock_covers_only_its_own_path_and_lifts_when_the_next_render_drops_it() {
             .map(Vec::len),
         Some(3)
     );
+}
+
+#[test]
+fn server_writes_reach_locked_fields() {
+    let load = view;
+    let collections = locked(&["code", "lines"]);
+    let base = CollectionBase::lazy(&load)
+        .with_collections(&collections)
+        .trusted();
+    let mut store = json!({});
+    for (path, value) in [
+        ("field:code", json!("A-1")),
+        ("field:lines.1.qty", json!(7)),
+    ] {
+        assert_eq!(
+            apply_field_operation_with(&mut store, &update(path, value), &base),
+            FieldApply::Written,
+            "{path}"
+        );
+    }
+    let merged = merge_schema(load(), &store);
+    assert_eq!(merged["code"], json!("A-1"));
+    assert_eq!(merged["lines"][1]["qty"], json!(7));
 }

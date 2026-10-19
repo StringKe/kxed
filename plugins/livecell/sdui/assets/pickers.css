@@ -27,6 +27,12 @@
   cursor: not-allowed;
 }
 
+/* 只读外观与 TextInput 同源，只换 --kxed-readonly 底色；Cascader 触发器不是原生输入框，读 aria-readonly。 */
+.kxed-picker-root > .kxed-input:is([readonly], [aria-readonly="true"]):not(:disabled) {
+  background: var(--kxed-readonly);
+  cursor: default;
+}
+
 .kxed-field-invalid .kxed-picker-root > .kxed-input,
 .kxed-field-invalid .kxed-transfer-panel {
   border-color: var(--kxed-danger);

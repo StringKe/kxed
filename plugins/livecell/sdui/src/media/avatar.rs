@@ -4,7 +4,7 @@
 
 use super::{media_style, stable_hash};
 use super::{AVATAR, AVATAR_FALLBACK, AVATAR_IMAGE, AVATAR_SQUARE};
-use crate::schema::{Closure, ClosureCtx, Color, IntoClosure, SchemaComponent, Size};
+use crate::schema::{Closure, ClosureCtx, Color, ElementKind, IntoClosure, SchemaComponent, Size};
 use crate::{Html, HtmlImg, HtmlSpan, ToHtml};
 
 /// 首字母背景色的候选语义色，不含 `Gray`：灰色专留给取不出任何字母的空名字。
@@ -118,6 +118,34 @@ impl Avatar {
             None => self.name.get(ctx),
         }
     }
+}
+
+/// 与 `Avatar` 同一套几何与图片失败回退的装饰性头像，整块 `aria-hidden`：可访问名由所在控件给出，
+/// 例如用户菜单触发器上的显示名。`slot` 是调用方的主题槽位 class。
+pub(crate) fn decorative(initials: &str, src: Option<&str>, size: Size, slot: ElementKind) -> Html {
+    let mut root = HtmlSpan::new()
+        .class(AVATAR.default_classes())
+        .class(slot.default_classes())
+        .aria("hidden", "true");
+    if let Some(size) = size.data_value() {
+        root = root.data(Size::DATA, size);
+    }
+    root = root.child(
+        HtmlSpan::new()
+            .class(AVATAR_FALLBACK.default_classes())
+            .child(Html::text(initials)),
+    );
+    if let Some(src) = src.filter(|src| !src.is_empty() && crate::url::is_safe_href(src)) {
+        root = root.child(
+            HtmlImg::new()
+                .class(AVATAR_IMAGE.default_classes())
+                .src(src)
+                .alt("")
+                .loading("lazy")
+                .data("livecell-hide-broken", ""),
+        );
+    }
+    root.to_html().style(media_style())
 }
 
 impl SchemaComponent for Avatar {

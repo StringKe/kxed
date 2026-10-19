@@ -99,7 +99,7 @@ impl RichText {
         let toolbar = toolbar::Toolbar {
             id: &ids.toolbar,
             tools: &self.tools,
-            disabled: self.field.is_disabled(&ctx),
+            disabled: !self.field.is_interactive(&ctx),
             link_label: self.link_label.get(&ctx),
             unlink_label: self.unlink_label.get(&ctx),
             url_label: self.url_label.get(&ctx),

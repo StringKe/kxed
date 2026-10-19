@@ -163,7 +163,7 @@
   outline-offset: var(--kxed-focus-offset);
 }
 
-/* 药丸里的移除键：Tag、TagsInput、Cascader 与 TreeSelect 的已选项共用，可以 Tab 聚焦，颜色跟随药丸文字。 */
+/* 标签上的移除键：Tag、TagsInput、Cascader 与 TreeSelect 的已选项共用，可以 Tab 聚焦，颜色跟随标签文字。 */
 .kxed-tag:has(> .kxed-tag-close) {
   gap: var(--kxed-space-half);
   padding-inline-end: var(--kxed-space-half);

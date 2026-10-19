@@ -21,6 +21,25 @@
   border-color: var(--kxed-danger);
 }
 
+/* `<trix-editor>` 不是表单控件，:disabled 管不到它；锁定状态读服务端写出的 aria 属性，外观与 TextInput 同源。 */
+.kxed-rich-text-editor:has(> trix-editor[aria-disabled="true"]) {
+  border-color: var(--kxed-disabled-border);
+  background: var(--kxed-disabled);
+  color: var(--kxed-disabled-color);
+}
+
+.kxed-rich-text-editor:has(> trix-editor[aria-readonly="true"]) {
+  background: var(--kxed-readonly);
+}
+
+.kxed-rich-text-editor:has(> trix-editor:is([aria-disabled="true"], [aria-readonly="true"])) :is(.kxed-rich-text-toolbar, .kxed-rich-text-toolbar .trix-button-group) {
+  background: transparent;
+}
+
+trix-editor.kxed-rich-text[aria-disabled="true"] {
+  cursor: not-allowed;
+}
+
 /* custom element 默认是 inline，不显式声明 display 会让工具栏与编辑区退化成行内盒。
    工具栏取 Mantine RichTextEditor：白底、底边框、控件分组各自带边框。 */
 .kxed-rich-text-toolbar {

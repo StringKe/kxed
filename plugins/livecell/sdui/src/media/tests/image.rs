@@ -52,7 +52,10 @@ fn image_radius_rejects_unsafe_values_and_shortcuts_are_trusted() {
         "{rounded}"
     );
     let circle = Image::make("a", "a").circle().render().into_string();
-    assert!(circle.contains("border-radius:9999px"), "{circle}");
+    assert!(
+        circle.contains("border-radius:var(--kxed-radius-pill)"),
+        "{circle}"
+    );
 }
 
 #[test]

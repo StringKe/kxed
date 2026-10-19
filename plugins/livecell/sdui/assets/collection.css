@@ -184,8 +184,8 @@
   color: var(--kxed-placeholder);
 }
 
-.kxed-key-value-row input:read-only {
-  background: var(--kxed-subtle);
+.kxed-key-value-row input[readonly]:not(:disabled) {
+  background: var(--kxed-readonly);
 }
 
 .kxed-key-value-row input:disabled {

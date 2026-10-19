@@ -1,7 +1,7 @@
 /* Avatar、AvatarGroup 与 Image 共用的展示样式。主内容与占位叠在同一个 grid 单元格里，
    图片加载失败时 onerror 只隐藏 <img>，占位自然露出，不需要额外脚本参与。 */
 
-/* Avatar 取 Mantine Avatar 的 light variant 与尺寸：sm 26px、md 38px、lg 56px。md 是基础规则，
+/* Avatar 取 Mantine Avatar 的 light variant 与尺寸：xs 与 sm 26px、md 38px、lg 56px。md 是基础规则，
    不依赖 data-kxed-size="md" 是否写出。 */
 .kxed-avatar {
   position: relative;
@@ -24,7 +24,7 @@
   border-radius: var(--kxed-radius);
 }
 
-.kxed-avatar[data-kxed-size="sm"] {
+.kxed-avatar:is([data-kxed-size="xs"], [data-kxed-size="sm"]) {
   width: var(--kxed-avatar-size-sm);
   height: var(--kxed-avatar-size-sm);
   font-size: var(--kxed-font-size-xs);

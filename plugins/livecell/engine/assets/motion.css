@@ -40,10 +40,10 @@
   }
 }
 
-/* 斜纹平移一个周期：使用方的 background-size 取 1.25rem 时，2.5rem 正好是两个斜纹宽度，首尾衔接无跳变。 */
+/* 斜纹平移一个周期：使用方的 background-size 取 --kxed-stripe-size，两倍正好是两个斜纹宽度，首尾衔接无跳变。 */
 @keyframes kxed-stripes {
   to {
-    background-position: 2.5rem 0;
+    background-position: calc(var(--kxed-stripe-size) * 2) 0;
   }
 }
 

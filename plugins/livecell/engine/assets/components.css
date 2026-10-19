@@ -23,6 +23,12 @@
   cursor: not-allowed;
 }
 
+/* 只读与禁用分开：只读控件仍可聚焦与选中复制，外框只换 --kxed-readonly 底色，文字色与边框不变。
+   编辑器、选择器与 KeyValue 行在各自的样式文件里按同一个 token 写同一条规则。 */
+.kxed-input-wrap:has(> :is(.kxed-input, .kxed-select, .kxed-textarea)[readonly]:not(:disabled)) {
+  background: var(--kxed-readonly);
+}
+
 /* 勾选与开关档位只在这里定义：尺寸只随自身或所在字段外壳的 data-kxed-size 变化，Modal、Tabs 这类容器的尺寸不传进来，
    每个字段外壳回到 md，嵌套字段不继承外层档位。方框 16/20/24，开关轨道 32×16、38×20、46×24。 */
 :root,
@@ -222,8 +228,8 @@ input.kxed-toggle:disabled::after {
   cursor: pointer;
 }
 
-/* Tag 是药丸的基础几何，Badge、计数徽章与 TagsInput、Cascader、TreeSelect 的已选项同取 18/22/26 三档高度。
-   档位变量在 livecell.css：写了 data-kxed-size 的 Tag 取自己的档，没写的回到 md；字段里的已选项不写档位，继承字段外壳。 */
+/* 标签的唯一几何：Tag、Badge、计数徽章与 TagsInput、Cascader、TreeSelect 的已选项同取 18/22/26 三档高度，xs 与 sm 同档。
+   档位变量在 livecell.css：写了 data-kxed-size 的 Tag 与 Badge 取自己的档，没写的回到 md；字段里的已选项不写档位，继承字段外壳。 */
 .kxed-tag {
   display: inline-flex;
   align-items: center;
@@ -237,7 +243,8 @@ input.kxed-toggle:disabled::after {
   line-height: 1;
 }
 
-.kxed-tag:not([data-kxed-size]) {
+.kxed-tag:not([data-kxed-size]),
+.kxed-badge:not([data-kxed-size]) {
   --kxed-pill-height: var(--kxed-pill-height-md);
   --kxed-pill-px: var(--kxed-space-2);
   --kxed-pill-font-size: var(--kxed-font-size-xs);

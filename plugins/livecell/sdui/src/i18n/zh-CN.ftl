@@ -58,7 +58,7 @@ sdui-action-replicate = 复制
 sdui-action-replicate-heading = 复制记录
 sdui-action-replicate-description = 将创建一份副本。
 sdui-modal-heading = 确认操作
-sdui-popconfirm-title = 确定要执行吗？
+sdui-popconfirm-title = 执行这个操作？
 
 ## 列表与分页
 

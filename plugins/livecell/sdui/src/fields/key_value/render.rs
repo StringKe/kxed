@@ -32,9 +32,6 @@ impl KeyValue {
         let control = {
             let ctx = prepared.ctx();
             let plan = self.row_plan(&ctx, resolved.len());
-            if !plan.interactive && self.field.visible.get(&ctx) {
-                crate::schema::nested::register_locked(&ctx, &prepared.name);
-            }
             // 声明值渲染的行在 runtime 物化成同样的 `{key, value}`，身份按同一规则从这组值算出。
             let declared;
             let items = match ctx.get(&prepared.name) {

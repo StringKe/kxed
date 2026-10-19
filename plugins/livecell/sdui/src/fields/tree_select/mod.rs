@@ -211,7 +211,7 @@ impl TreeSelect {
             .to_html()
     }
 
-    /// 多选的已选项与 Cascader、TagsInput 同取 `.kxed-tag` 药丸和可聚焦的移除键，排在触发器之外。
+    /// 多选的已选项与 Cascader、TagsInput 同取 `.kxed-tag` 标签和可聚焦的移除键，排在触发器之外。
     fn tag_list(&self, shown: &Shown<'_>, ctx: &ClosureCtx<'_>) -> Html {
         let operation = match shown.mode {
             ValueMode::Checked(_) => "check",

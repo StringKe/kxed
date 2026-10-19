@@ -169,17 +169,30 @@ fn dialog_labels_are_configurable() {
 fn disabled_locks_the_editor_and_the_toolbar() {
     let html = RichText::make("body").disabled().render().into_string();
     assert!(html.contains("contenteditable=\"false\""));
+    assert!(html.contains("aria-disabled=\"true\""));
+    assert!(!html.contains("aria-readonly"));
     assert!(html.contains("data-trix-key=\"b\" disabled type=\"button\""));
+    assert!(!html.contains("data-trix-action"));
     assert!(html.contains("<input id=\"body-value\" disabled name=\"body\" type=\"hidden\""));
     assert!(!html.contains("<trix-editor id=\"body\" class=\"kxed-input kxed-rich-text\" disabled"));
 }
 
 #[test]
-fn readonly_keeps_the_editor_uneditable_without_disabling_the_toolbar() {
+fn readonly_locks_the_editor_and_the_toolbar_and_marks_the_editor_readonly() {
     let html = RichText::make("body").readonly().render().into_string();
     assert!(html.contains("contenteditable=\"false\""));
-    assert!(html.contains("readonly"));
-    assert!(!html.contains("disabled type=\"button\""));
+    assert!(html.contains("aria-readonly=\"true\""));
+    assert!(!html.contains("aria-disabled"));
+    assert!(html.contains("data-trix-key=\"b\" disabled type=\"button\""));
+    assert!(!html.contains("data-trix-action"));
+}
+
+#[test]
+fn an_editable_rich_text_leaves_contenteditable_to_trix() {
+    let html = RichText::make("body").render().into_string();
+    assert!(!html.contains("contenteditable"));
+    assert!(!html.contains("aria-readonly"));
+    assert!(!html.contains("aria-disabled"));
 }
 
 #[test]

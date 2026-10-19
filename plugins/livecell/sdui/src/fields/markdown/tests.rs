@@ -138,6 +138,19 @@ fn disabled_editor_locks_every_toolbar_button() {
 }
 
 #[test]
+fn readonly_editor_locks_the_toolbar_and_keeps_a_readonly_textarea() {
+    let html = MarkdownEditor::make("body")
+        .readonly()
+        .render()
+        .into_string();
+    assert!(toolbar_of(&html).contains("disabled"));
+    let textarea = &html[html.find("<textarea").expect("textarea")..];
+    let textarea = &textarea[..textarea.find('>').expect("textarea tag")];
+    assert!(textarea.contains(" readonly"), "{textarea}");
+    assert!(!textarea.contains(" disabled"), "{textarea}");
+}
+
+#[test]
 fn rows_and_field_chrome_reach_the_rendered_control() {
     let html = MarkdownEditor::make("body")
         .label("Body")

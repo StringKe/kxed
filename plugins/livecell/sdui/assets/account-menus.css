@@ -78,19 +78,9 @@
   }
 }
 
+/* 几何与配色取 media.css 的 sm 档 .kxed-avatar，这里只让它在触发器的 flex 行里不被压缩。 */
 .kxed-user-menu-avatar {
-  display: inline-flex;
   flex: none;
-  align-items: center;
-  justify-content: center;
-  width: var(--kxed-row-height-dense);
-  height: var(--kxed-row-height-dense);
-  border-radius: 50%;
-  object-fit: cover;
-  background: var(--kxed-subtle);
-  color: var(--kxed-muted);
-  font-size: var(--kxed-font-size-xs);
-  font-weight: var(--kxed-font-weight-semibold);
 }
 
 .kxed-user-menu-name {

@@ -26,6 +26,10 @@
   color: var(--kxed-placeholder);
 }
 
+.kxed-pin-input > .kxed-pin-cell[readonly]:not(:disabled) {
+  background: var(--kxed-readonly);
+}
+
 .kxed-pin-input > .kxed-pin-cell:disabled {
   border-color: var(--kxed-disabled-border);
   background: var(--kxed-disabled);

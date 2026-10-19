@@ -85,7 +85,7 @@ impl Image {
     }
 
     pub fn circle(mut self) -> Self {
-        self.radius = "9999px".to_string();
+        self.radius = "var(--kxed-radius-pill)".to_string();
         self
     }
 

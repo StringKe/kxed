@@ -111,7 +111,7 @@
 .kxed-pagination-icon[data-icon="first"]::after,
 .kxed-pagination-icon[data-icon="last"]::after {
   position: absolute;
-  top: 0.25rem;
+  top: var(--kxed-space-1);
   left: calc(-1 * (var(--kxed-space-1) + var(--kxed-space-half)));
   width: 100%;
   height: 100%;
@@ -138,17 +138,17 @@
   min-height: 0;
 }
 
-.kxed-pagination[data-kxed-size="xs"] {
-  --kxed-pagination-size: var(--kxed-control-height-xs);
-}
-
-/* sm 是表格分页条与列表翻页的固定档，同一行的页码、下拉与跳页输入一起变矮。 */
-.kxed-pagination[data-kxed-size="sm"] {
+/* sm 是表格分页条与列表翻页的固定档，同一行的页码、下拉与跳页输入一起变矮；xs 只再压低高度，间距与 sm 同档。 */
+.kxed-pagination:is([data-kxed-size="xs"], [data-kxed-size="sm"]) {
   --kxed-pagination-size: var(--kxed-control-height-sm);
   gap: var(--kxed-space-1) var(--kxed-space-2);
 }
 
-.kxed-pagination[data-kxed-size="sm"] .kxed-pagination-list {
+.kxed-pagination[data-kxed-size="xs"] {
+  --kxed-pagination-size: var(--kxed-control-height-xs);
+}
+
+.kxed-pagination:is([data-kxed-size="xs"], [data-kxed-size="sm"]) .kxed-pagination-list {
   gap: var(--kxed-space-1);
 }
 

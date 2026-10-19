@@ -4,8 +4,8 @@
 use crate::account::assets::menu_assets;
 use crate::account::dropdown::{self, DropdownIds};
 use crate::actions::{action_chrome_builders, ActionChrome, ActionGroupAlignment};
-use crate::schema::{Closure, ClosureCtx, ElementKind, IntoClosure};
-use crate::{Action, Html, HtmlButton, HtmlDiv, HtmlHr, HtmlImg, HtmlSpan, Link, ToHtml};
+use crate::schema::{Closure, ClosureCtx, ElementKind, IntoClosure, Size};
+use crate::{Action, Html, HtmlButton, HtmlDiv, HtmlHr, HtmlSpan, Link, ToHtml};
 
 /// 两个载荷都远大于分隔线，装箱后枚举本身只有一个指针宽，`Vec` 不必按最大变体对齐。
 enum UserMenuItem {
@@ -192,30 +192,20 @@ impl UserMenu {
             .to_html()
     }
 
-    /// 头像先用图片，地址不安全或没配就退回文字头像；两者都拿不到时渲染空占位，
-    /// 触发器的尺寸因此不随用户资料是否齐全而跳动。
+    /// 头像取 `Avatar` 的 sm 档几何：图片叠在首字母上，地址不安全、没配或加载失败时露出首字母，
+    /// 触发器的尺寸因此不随用户资料是否齐全而跳动，与顶栏里应用自己放的 sm 档 `Avatar` 同大。
     fn avatar_html(&self, ctx: &ClosureCtx<'_>) -> Html {
-        let classes = ElementKind::USER_MENU_AVATAR.default_classes();
-        if let Some(url) = self.avatar.as_ref().map(|url| url.get(ctx)) {
-            if crate::url::is_safe_href(&url) && !url.is_empty() {
-                return HtmlImg::new()
-                    .class(classes)
-                    .src(url)
-                    .alt("")
-                    .loading("lazy")
-                    .attr("decoding", "async")
-                    .to_html();
-            }
-        }
         let initials = match &self.initials {
             Some(initials) => initials.get(ctx),
             None => derive_initials(&self.chrome.label_text(ctx)),
         };
-        HtmlSpan::new()
-            .class(classes)
-            .aria("hidden", "true")
-            .child(Html::text(&initials))
-            .to_html()
+        let src = self.avatar.as_ref().map(|url| url.get(ctx));
+        crate::media::decorative_avatar(
+            &initials,
+            src.as_deref(),
+            Size::Sm,
+            ElementKind::USER_MENU_AVATAR,
+        )
     }
 }
 
