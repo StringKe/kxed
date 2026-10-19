@@ -69,7 +69,7 @@
 | 时长参数收 `std::time::Duration`，不收毫秒整数，也不另造时长类型；wire 与 HTML 属性要整数毫秒时在渲染处换算 | `debounce(Duration::from_millis(300))`、`Notification::duration(Duration::from_secs(8))` | `close_delay(milliseconds: u16)`、`search_debounce(milliseconds: u64)` | 同一页里的延时、防抖与存活时长只有一种写法 |
 | 删除与读取动词按语义选：`delete` 删持久记录，`remove` 从集合或关系中移除，`clear` 清空，`reset` 恢复初始状态，`revoke` 只用于认证记录，`invalidate` 只用于缓存条目，校验错误写 `add_error`；读取用 `get`、`find`、`lookup`、`load`。包装上游库的 handle 沿用上游动词 | `event.add_error("email", "已被占用")`；`cache.invalidate(key)` | 用 `invalidate` 给表单字段加错误 | 一个动词在全仓只对应一种副作用 |
 
-取界面文案的规则里，ctx 之外的 `Language` 有五个来源：`MountCtx::language()`、`LivecellRuntime::language(locale)` 与 handler 参数 `RequestLanguage` 带应用目录，`Language::from(locale)` 与 `Language::parse(tag)` 不带目录；`Language::new(locale, catalog)` 是这些来源共用的构造器，由宿主与测试直接给出目录。带语言的构造器写 `new_localized`（`NotificationRenderer::new_localized`），把 page 语言装进另一个 ctx 的 setter 写 `with_page_language`（`ClosureCtx::with_page_language`），裸 `localized` 不作方法名。取文案分三层，每层一组动词：
+取界面文案的规则里，ctx 之外的 `Language` 有五个来源：`MountCtx::language()`、`LivecellRuntime::language(locale)` 与 handler 参数 `RequestLanguage` 带应用目录，`Language::from(locale)` 与 `Language::parse(tag)` 不带目录；`Language::new(locale, catalog)` 是这些来源共用的构造器，由宿主与测试直接给出目录。带语言的构造器写 `new_localized`（`NotificationRenderer::new_localized`、core 的 `ValidationRejection::new_localized`），带语言的动作写 `<动词>_localized`；本地化字段错误因此在 core 是构造器 `ValidationRejection::new_localized(ctx, headers, violations)`，在 Fly 是动作 `ResourceError::validate_localized(validator, data, viewer, language)`；把 page 语言装进另一个 ctx 的 setter 写 `with_page_language`（`ClosureCtx::with_page_language`），裸 `localized` 不作方法名。取文案分三层，每层一组动词：
 
 | 层 | 名字 | 查哪里 |
 | --- | --- | --- |
@@ -105,7 +105,7 @@ SDUI 与 Fly 组件收 `IntoClosure<bool>` 的开关只有两种形状，同一�
 | handler 取官方 plugin 的句柄只用访问器；`require_state::<T>()` 只用于应用自己 provide 的 state 与 Plugin 的三种上下文。对应用公开句柄的官方 plugin 都提供访问器，auth 与 Fly 两侧同时提供 | `ctx.fly_accounts()?.admin()?`；`ctx.redis()?`；`ctx.require_state::<Mailer>()?` | handler 里写 `ctx.require_state::<SearchClient>()?` 取官方句柄 | 用户只学一种写法 |
 | 上下文上的 bool 查询以 `is_` 开头；「只看本进程」的限定词放在末尾，写 `_local` | `is_cancelled()`、`is_online_local(uid)`、`topic_member_count_local(t)` | `local_room_count(r)` | 本进程变体可以按前缀补全 |
 | 连接与地址访问器不缩写，名字与类型名对应 | `ws.connection_id()`、`ws.client_ip()`、`udp.peer_addr()` | `udp.addr()` | 名字直接说明返回的是连接 id、客户端 IP 还是对端地址，其他上下文提供同一概念时沿用同名 |
-| 同一操作在 ctx 与 service 上同名，查找方法名里带对象名 | `ctx.lookup_task` 与 `TaskService::lookup_task`；`lookup_cron` | service 上只叫 `lookup` | 从方法名推出返回类型与错误类型 |
+| 同一操作在 ctx 与 service 上同名，查找方法名里带对象名；同名的方法参数形状与报错时机也相同 | `ctx.lookup_task` 与 `TaskService::lookup_task`；`lookup_cron`；`ctx.resident::<R>(id)` 与 `ResidentService::resident::<R>(id)` 都收 `impl Into<String>`，非法 id 都在调用时返回 `InvalidId` | service 上只叫 `lookup`；service 版 `resident` 收已校验的 `ResidentId` 而 ctx 版收字符串 | 从方法名推出返回类型与错误类型，两处不会各有一套前置校验 |
 
 ## 5. 配置键、环境变量与 feature
 
@@ -304,6 +304,7 @@ placement 是跨 Fabric 与 Resident 的独立域：Resident 侧指标前缀 `kx
 | `insert`、`remove`、`flush`、`invalidate`、`put`、`head` | 删除与读取动词按语义选 | 包装 tower-sessions、moka、object_store 的 handle 沿用上游动词 |
 | `guard`、`migrate`、`page`、`seed` | plugin 消耗 `self` 的配置项写 `with_x` | `AuthPlugin::guard` 与 `FlyDatabaseAccountPlugin::guard` 每次追加一个 guard，`SeaOrmPlugin::migrate::<M>(lock)` 与 `seed::<S>()` 按类型参数登记迁移器与 seeder，`LivecellPlugin::page(path, factory)?` 每次登记一个页面，与 `App::plugin` 同属装配 DSL，读作动作而不是设置一个值 |
 | `TreeNode::disabled_if` | SDUI 与 Fly 的开关不收裸 `bool` | 不带渲染 ctx 的纯数据节点：`TreeNode` 的勾选联动在事件里按值判定，没有可求值的闭包上下文 |
+| `LivecellAppCtx` | 上下文以 `Ctx` 结尾 | 它不是传给 handler 或 hook 的执行上下文，是页面组件与 Resource service 在 `App::run` 之前持有、start 后才填入 `AppCtx` 的槽位，名字读作「Livecell 一侧的 `AppCtx`」；与 ctx 扩展 trait `AppCtxLivecell` 的区别登记在 [GLOSSARY 的平行类型](GLOSSARY.md#平行类型) |
 | `Rule::not_in` | `_in` 只表示在参数给出的上下文里求值 | 照抄 Laravel 校验规则名 `not_in`；肯定式 `in` 是 Rust 关键字，写 `in_values` |
 | `cron`、`migrate`、`db` | 运维命令首段用 crate 的域名词 | 沿用 Laravel `schedule:list`、`migrate`、`db:seed` 的读法：Cron 计划与 Task 队列是两类对象，`cron list` 与 `task queue list` 分开列出；`migrate up` 与 `db seed` 是运维人员熟悉的写法 |
 | `kxed-gates`、`kxed-saturate`、`kxed-surfaces` | 多个二进制叫 `kxed-<领域>-<角色>` | 跨 Task、Event、Fabric、HTTP 与 plugin 的门禁、饱和与性能面工具，没有单一领域；名字已写进 verify-all、perf-smoke、AWS 脚本与按 revision 保存的验收记录 |
@@ -323,7 +324,7 @@ placement 是跨 Fabric 与 Resident 的独立域：Resident 侧指标前缀 `kx
 | `_of` 函数的第一个参数不是记录 id（名字 `id`、`*_id` 或类型 `i64`、`u64`），`_in` 函数的第一个参数不是连接或事务（名字 `connection`、`conn`、`db`、`transaction`、`txn` 或类型含 `Transaction`），不声明 `_with_timeout` 函数，`_for` 函数的第一个参数不是 `Instant`，有 receiver、第一个参数叫 `guard` 或 `name`、不另收 `Duration` 的方法不以 `_for` 结尾，`x_error_of` 返回 `AppErr` 且 `x` 不是 `app`、`app_err`，没有 receiver 的 `into_x_error` 参数含 `AppErr`、返回值不含，不声明 `_error_from` 函数 | `code-shape` | `tools/xtask/src/code_shape/naming/methods.rs` |
 | 返回 `bool` 的 `pub fn` 以谓词前缀、`predicates::THIRD_PERSON` 登记的第三人称动词或动作动词开头 | `code-shape` | `tools/xtask/src/code_shape/naming/predicates.rs` |
 | 同一个 impl 里不同时有返回 `Self` 或 `Result<Self, _>` 的公开 `x(self, ..)` 与 `with_x(self, ..)`，也不同时有 `x(self, ..)` 与 `x_using(self, ..)`；`*Plugin`、`*Options`、`*Service` 与 `*Store` 上返回 `Self` 或 `Result<Self, _>` 的公开 `x(self, ..)` 写 `with_` 或 `without_`；收 `&self` 或 `&mut self` 的公开 `with_x` 返回 `Self` 或所在类型，把借用交给闭包的作用域访问除外；第一个参数收 `IntoClosure<bool>` 的公开 setter 以 `_if` 结尾，`setters::STATES` 登记的状态词除外；消耗 `self` 的 setter 不以 `wrap_`、`append_` 开头 | `code-shape` | `tools/xtask/src/code_shape/naming/setters.rs` |
-| SDUI 与 Fly 里第一个参数收 `bool` 的公开 setter 以 `with_` 开头或登记在例外表，无参 setter 不以 `show_`、`hide_` 开头，有收闭包 `visible` 的 impl 同时有 `hidden_if` | `code-shape` | `tools/xtask/src/code_shape/naming/switches.rs` |
+| SDUI、Fly 与 engine（`plugins/livecell/engine/src/elements/` 除外）里第一个参数收 `bool` 的公开 setter 以 `with_` 开头或登记在例外表，无参 setter 不以 `show_`、`hide_` 开头，无参的 `with_x()` 不以 `able` 结尾，有收闭包 `visible` 的 impl 同时有 `hidden_if` | `code-shape` | `tools/xtask/src/code_shape/naming/switches.rs` |
 | tracing 字段不叫 `detail`、`err`、`op`，时长不用 `?` 打印 | `code-shape` | `tools/xtask/src/code_shape/naming/fields.rs` |
 | 用例名前缀、`roundtrip`、两词以内只给 `_entry`、`shared_` 后面是 `database_` 或 `redis_` 且必须 `#[ignore]` | `code-shape` | `tools/xtask/src/code_shape/naming/cases.rs` |
 | 测试与基准变量的前缀顺序，测试代码、测试 shell 脚本与浏览器端到端用例读写的单下划线变量以 `KXED_TEST_` 开头，`benchmark/` 下的单下划线变量以 `KXED_BENCH_` 开头，整数时长的单位后缀只有 `_SECS`、`_MS`，span 名点分，xtask 命令与模块对应 | `code-shape` | `tools/xtask/src/code_shape/naming/vars.rs` |

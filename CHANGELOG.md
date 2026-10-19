@@ -816,6 +816,7 @@
 
 ### 变更
 
+- `ResidentService::resident::<R>(id)` 与 `ctx.resident::<R>(id)` 同参：收 `impl Into<String>`，`ResidentId` 仍可直接传，非法 id 推迟到调用时返回 `InvalidId`，不再要求先 `ResidentId::new(..)?`。
 - Fly Panel 的期限随 Livecell `command_timeout` 收紧：`Panel::register` 让每段导航裁决取 `Panel::navigation_timeout(Duration)`（新增，缺省 `NAVIGATION_DECISION_TIMEOUT`）与 `command_timeout` 的 15% 中较小的一个，仪表盘一轮取数取 `round_timeout()` 与 `command_timeout` 的一半中较小的一个；调小 `command_timeout` 的应用不必再同步覆盖 `round_timeout()`，缺省 20 秒下期限不变。见 [Fly 的 Panel](docs/FLY.md#panel)。
 - `#[dispatch]` 函数的返回值或错误类型不能序列化时（最常见的是返回 `kxed::Result`），编译错误首行写明 `cannot be a #[dispatch] return type` 与改法，与 Task、Resident 的同类守卫一致。见 [排障](docs/guide/troubleshooting.md)。
 - Livecell 跨进程转交的结局经 `runtime_error_of` 转成 `AppErr` 时带 code：`OutcomeUnknown` 是 409 `livecell_outcome_unknown`，`Interrupted` 是 409 `livecell_interrupted`，`Addressing` 是 503 `livecell_unavailable`，`SessionNotFound` 是 404 `livecell_session_not_found`，状态码与分类不变。见 [LIVECELL](docs/LIVECELL.md) 与 [SCALING](docs/SCALING.md)。

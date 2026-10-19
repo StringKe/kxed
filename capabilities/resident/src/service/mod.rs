@@ -111,10 +111,10 @@ impl ResidentService {
         self.command_process
     }
 
-    /// 从这个具体 service 实例构造一个 [`ResidentRef`]，与 `AppCtxResidents::resident` 同名；收已校验的 [`ResidentId`]，
-    /// 不检查 drain，也不按命令进程交出空句柄，供直接持有 service 的 Plugin 与测试使用。
-    pub fn resident<R: Resident>(self: &Arc<Self>, id: ResidentId) -> ResidentRef<R> {
-        ResidentRef::new(Some(Arc::clone(self)), Ok(id))
+    /// 从这个具体 service 实例构造一个 [`ResidentRef`]，与 `AppCtxResidents::resident` 同名同参：收 `impl Into<String>`（[`ResidentId`] 也可），
+    /// 非法 id 推迟到调用时返回 `InvalidId`；不检查 drain，也不按命令进程交出空句柄，供直接持有 service 的 Plugin 与测试使用。
+    pub fn resident<R: Resident>(self: &Arc<Self>, id: impl Into<String>) -> ResidentRef<R> {
+        ResidentRef::new(Some(Arc::clone(self)), ResidentId::new(id.into()))
     }
 
     /// Prometheus 文本；`unwrap_or_else(ResidentService::idle_metrics)` 让没

@@ -31,6 +31,12 @@ impl ResidentId {
     }
 }
 
+impl From<ResidentId> for String {
+    fn from(id: ResidentId) -> Self {
+        id.0.as_ref().to_owned()
+    }
+}
+
 impl Display for ResidentId {
     fn fmt(&self, formatter: &mut Formatter<'_>) -> std::fmt::Result {
         formatter.write_str(&self.0)
