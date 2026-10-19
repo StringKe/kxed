@@ -121,7 +121,8 @@ impl<R: ResourceContract> CreatePage<R> {
 
     /// 本页地址：重试与动作成功后重新进入新建页时仍记着列表地址。
     fn location(&self) -> String {
-        self.routes.with_return_to(self.routes.create(), &self.list)
+        self.routes
+            .append_return_to(self.routes.create(), &self.list)
     }
 
     async fn save(&mut self, ctx: &mut EventCtx<'_>) {
@@ -141,7 +142,7 @@ impl<R: ResourceContract> CreatePage<R> {
                     AfterCreate::Index => self.list.clone(),
                     AfterCreate::Edit => self
                         .routes
-                        .with_return_to(self.routes.edit(&id.to_string()), &self.list),
+                        .append_return_to(self.routes.edit(&id.to_string()), &self.list),
                 };
                 ctx.navigate(url);
             }

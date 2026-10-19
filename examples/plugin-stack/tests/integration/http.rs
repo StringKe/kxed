@@ -53,7 +53,9 @@ async fn http_behavior() {
         .await
         .assert_status(200)
         .json();
-    let user = app.with_token(issued["access_token"].as_str().unwrap());
+    let user = app
+        .client()
+        .with_token(issued["access_token"].as_str().unwrap());
     user.get_json("/private")
         .await
         .assert_status(200)

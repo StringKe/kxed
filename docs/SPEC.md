@@ -2350,7 +2350,7 @@ Task、result dispatch、未开始工作 handoff 和 Cron Seen 只允许发往�
 
 框架、官方 plugin 和业务 plugin 使用同一个不可变 `ConfigRepository`。每个 namespace 只有一个完整的 `ConfigSection` schema owner，统一提供默认值、类型解析与启动校验。handler 和 `Running` 读取同一份解析结果。
 
-section 只有一种写法：`#[derive(Deserialize, ConfigSection)]`。namespace 缺省取类型名去掉 `Config` 后缀的 snake_case（`ChatConfig` 是 `chat`），字段写 `#[config(default = ..)]` 给缺省值（按字段类型在编译期检查），没写的字段为必填；结构体上可写 `#[config(namespace = "..", check = f, owner = P, cluster_consistent = ["key"])]`，`f(&Self) -> Result<(), E>`（`E: Display`，如 `String` 或 `AppErr`）的错误文案经 `ConfigError::section(namespace, message)` 带上 namespace。只依赖 `kxed-core` 的 plugin 经 core 再导出用同一个 derive，写 `#[config(owner = P)]` 标明由哪个 plugin 读取。handler 读取写 `ctx.config::<ChatConfig>()?`（第 5.1 节），`App::provide_with` 的闭包写 `config.config::<T>()?`。
+section 只有一种写法：`#[derive(Deserialize, ConfigSection)]`。namespace 缺省取类型名去掉 `Config` 后缀的 snake_case（`ChatConfig` 是 `chat`），字段写 `#[config(default = ..)]` 给缺省值（按字段类型在编译期检查），没写的字段为必填；结构体上可写 `#[config(namespace = "..", check = f, owners = [P], cluster_consistent = ["key"])]`，`f(&Self) -> Result<(), E>`（`E: Display`，如 `String` 或 `AppErr`）的错误文案经 `ConfigError::section(namespace, message)` 带上 namespace。只依赖 `kxed-core` 的 plugin 经 core 再导出用同一个 derive，写 `#[config(owners = [P])]` 标明由哪些 plugin 读取。handler 读取写 `ctx.config::<ChatConfig>()?`（第 5.1 节），`App::provide_with` 的闭包写 `config.config::<T>()?`。
 
 编入 binary 的 section 都认领自己的 namespace。没有 `owner` 的应用 section 在预检与 `start` 里总是读取校验，缺必填项在任何 plugin 启动前失败，报错写出点分键与对应的环境变量名；plugin 的 section 没有配置值时只有默认值，缺省必填项留给 plugin 启动时判定；owner 都没注册的 plugin section 不做 schema 校验，配了值而应用没读过时报 `UnregisteredOwners`，见下表。
 

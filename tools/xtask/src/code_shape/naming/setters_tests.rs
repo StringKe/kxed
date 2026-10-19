@@ -176,3 +176,50 @@ fn an_impl_header_with_a_where_clause_across_lines_starts_a_new_owner() {
         ]
     );
 }
+
+#[test]
+fn borrowing_with_that_returns_self_or_scopes_a_closure_passes() {
+    let source = [
+        "impl TestClient {",
+        "    pub fn with_token(&self, token: impl Into<String>) -> TestClient {",
+        "    pub fn with_header(&mut self, name: &str) -> &mut Self {",
+        "    pub(crate) fn with_dropdown_tooltip(&self, dropdown: Html) -> Html {",
+        "}",
+        "impl FabricHandle {",
+        "    pub fn with_placement_schedulers<R>(",
+        "        &self,",
+        "        select: impl FnOnce(&[NodeId]) -> R,",
+        "    ) -> R {",
+        "}",
+        "impl ActionChrome {",
+        "    pub fn wrap_tooltip(&self, ctx: &ClosureCtx<'_>, control: Html) -> Html {",
+        "    // pub fn with_tooltip(&self, ctx: &ClosureCtx<'_>, control: Html) -> Html {",
+        "}",
+    ];
+    assert_eq!(check(&source), Vec::<String>::new());
+}
+
+#[test]
+fn borrowing_with_that_wraps_or_converts_fails() {
+    let source = [
+        "impl ActionChrome {",
+        "    pub fn with_tooltip(&self, ctx: &ClosureCtx<'_>, control: Html) -> Html {",
+        "}",
+        "impl ResourceRoutes {",
+        "    pub fn with_return_to(",
+        "        &self,",
+        "        url: String,",
+        "    ) -> String {",
+        "    pub fn with_audit(&mut self, audit: Audit) {",
+        "}",
+    ];
+    let message = "borrows self and does not return Self, so it is not a setter; `with_` is only for setters, name the wrapper or conversion with a verb such as `wrap_x` or `append_x`";
+    assert_eq!(
+        check(&source),
+        [
+            format!("plugins/x/src/lib.rs:2: `ActionChrome::with_tooltip` {message}"),
+            format!("plugins/x/src/lib.rs:5: `ResourceRoutes::with_return_to` {message}"),
+            format!("plugins/x/src/lib.rs:9: `ResourceRoutes::with_audit` {message}"),
+        ]
+    );
+}

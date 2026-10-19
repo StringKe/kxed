@@ -23,6 +23,7 @@ fn the_usd_rate_comes_from_the_upstream() {
     });
     run_with(&fake, |running| async move {
         running
+            .client()
             .with_token(token::user("1001"))
             .get_json("/rates/usd")
             .await
@@ -39,6 +40,7 @@ fn upstream_failures_map_to_their_failure_class() {
     let busy = HttpFake::new().route(Method::GET, UPSTREAM, |_| FakeResponse::status(503));
     run_with(&busy, |running| async move {
         running
+            .client()
             .with_token(token::user("1001"))
             .get_json("/rates/usd")
             .await
@@ -51,6 +53,7 @@ fn upstream_failures_map_to_their_failure_class() {
     let gone = HttpFake::new().route(Method::GET, UPSTREAM, |_| FakeResponse::status(404));
     run_with(&gone, |running| async move {
         running
+            .client()
             .with_token(token::user("1001"))
             .get_json("/rates/usd")
             .await

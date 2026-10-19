@@ -475,7 +475,7 @@ impl Plugin for MailPlugin {
 
 ## 8. typed `ConfigSection`
 
-配置进入 typed section，不读环境变量、不读文件、不在运行期重载。Plugin 与应用用同一个 `#[derive(ConfigSection)]`，它由 `kxed-core` 再导出，不需要另外依赖 `kxed-macros`；`#[config(owner = P)]` 声明读取它的 plugin。
+配置进入 typed section，不读环境变量、不读文件、不在运行期重载。Plugin 与应用用同一个 `#[derive(ConfigSection)]`，它由 `kxed-core` 再导出，不需要另外依赖 `kxed-macros`；`#[config(owners = [P])]` 声明读取它的 plugin。
 
 ```rust
 use kxed_core::plugin::Plugin;
@@ -490,7 +490,7 @@ pub struct MailPlugin;
 impl Plugin for MailPlugin {}
 
 #[derive(Deserialize, ConfigSection)]
-#[config(namespace = "plugins.mail", owner = MailPlugin, check = check_mail)]
+#[config(namespace = "plugins.mail", owners = [MailPlugin], check = check_mail)]
 pub struct MailConfig {
     pub endpoint: String,
     pub api_key: SecretString,
@@ -513,7 +513,9 @@ fn check_mail(config: &MailConfig) -> Result<(), String> {
 }
 ```
 
-`endpoint` 与 `api_key` 没写 `default`，是必填项，缺失时报错写出点分键与环境变量名。编入 binary 的 section 都认领自己的 namespace；写了 `owner` 的 section 只在该 plugin 注册时由框架读取校验，规则见 [配置参考的 section 的归属](CONFIGURATION.md#section-的归属)。
+`endpoint` 与 `api_key` 没写 `default`，是必填项，缺失时报错写出点分键与环境变量名。编入 binary 的 section 都认领自己的 namespace；写了 `owners` 的 section 只在其中任一 plugin 注册时由框架读取校验，规则见 [配置参考的 section 的归属](CONFIGURATION.md#section-的归属)。
+
+另一个 crate 的 plugin 也读同一个 section 类型时，derive 所在 crate 不认识它，在这个 plugin 自己的 crate 里写 `kxed_core::config_section!(MailConfig, owners = [DigestPlugin]);` 追加登记。参数与 derive 的 `owners = [..]` 同名同形，同一类型的多次登记合并 owner；这个宏在 rustdoc 里隐藏，derive 展开也调用它，跨 crate 追加 owner 是应用与 plugin 直接写它的唯一场合。
 
 在 `build` 或 `start` 里读它，读到的 `Arc<T>` 按类型缓存，同一个 section 只解析和校验一次：
 

@@ -9,7 +9,7 @@ use crate::support::until;
 
 const VICTIM: usize = 0;
 const FAILURES: &str = "kxed_search_sync_relay_round_failure_total";
-const OPS: &str = "kxed_search_sync_ops_total";
+const OPS: &str = "kxed_search_sync_operations_total";
 const LAST_SUCCESS: &str = "kxed_search_sync_relay_last_success_timestamp_seconds";
 
 /// 被隔离的 relay 因引擎不可达而退避或在本轮截止时放弃的 key 数。

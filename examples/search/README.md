@@ -26,9 +26,10 @@
 
 <!-- 不编译：摘自 src/main.rs，完整代码由 examples 门禁编译 -->
 ```rust,ignore
+let registry = SyncRegistry::new().register::<article::Article>();
 App::new()
     .plugin(SeaOrmPlugin::new().migrate::<migration::Migrator>(migration::lock()))
-    .plugin(SearchPlugin::new().with_sync(SyncRegistry::new().register::<Article>()))
+    .plugin(SearchPlugin::new().with_sync(registry))
     .plugin(CatalogPlugin)
 ```
 

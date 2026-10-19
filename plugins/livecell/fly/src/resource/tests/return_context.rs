@@ -200,11 +200,11 @@ fn a_return_to_outside_the_list_falls_back_to_the_bare_list() {
     }
     assert_eq!(routes.return_to(Some(RETURN_TO)), list());
     assert_eq!(
-        routes.with_return_to(routes.edit("1"), "/elsewhere?x=1"),
+        routes.append_return_to(routes.edit("1"), "/elsewhere?x=1"),
         "/notes/1/edit"
     );
     assert_eq!(
-        routes.with_return_to(routes.edit("1"), "/notes"),
+        routes.append_return_to(routes.edit("1"), "/notes"),
         "/notes/1/edit"
     );
 }

@@ -191,7 +191,7 @@ impl<E: IndexWriter> SyncRelay<E> {
         outbox::reissue(&**round.db, round.token, index, &stale, &ids).await?;
         round.report.reissued += stale.len() as u64;
         metrics::counter!(
-            "kxed_search_sync_ops_total",
+            "kxed_search_sync_operations_total",
             "index" => index.to_owned(),
             "outcome" => "reissued"
         )
@@ -253,7 +253,7 @@ fn report_abandoned(index: &str, count: u64) {
         return;
     }
     metrics::counter!(
-        "kxed_search_sync_ops_total",
+        "kxed_search_sync_operations_total",
         "index" => index.to_owned(),
         "outcome" => "abandoned"
     )

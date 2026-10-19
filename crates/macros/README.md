@@ -107,7 +107,7 @@ fn check_chat(config: &ChatConfig) -> Result<(), String> { .. }
 |---|---|
 | 结构体 `namespace = ".."` | 缺省取类型名去掉 `Config` 后缀的 snake_case，`ChatConfig` 是 `chat` |
 | 结构体 `check = f` | `f(&Self) -> Result<(), E>`，`E: Display`（如 `String` 或 `AppErr`），错误文案带上 namespace 报出 |
-| 结构体 `owner = Plugin` | 读取这个 section 的 plugin，可重复写 |
+| 结构体 `owners = [Plugin]` | 读取这个 section 的 plugin，可列多个 |
 | 结构体 `cluster_consistent = ["key"]` | 集群内所有进程必须取相同值的键 |
 | 结构体 `secret_keys = ["provider.api_key"]` | 嵌套结构体里的 secret，写相对 namespace 的键路径；derive 只看得到本结构体的字段，更深的键要在这里登记 |
 | 字段 `default = value` | 缺省值按字段类型做编译期检查，字符串字面量经 `From` 转换；字段上的 `serde(with)` 同样作用于缺省值 |

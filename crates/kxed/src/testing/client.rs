@@ -22,6 +22,14 @@ impl TestClient {
         }
     }
 
+    /// 之后每个请求都带 `Authorization: Bearer <token>`，token 由测试自己签发或故意写错；与 `TestRequest::with_token` 同名。
+    pub fn with_token(self, token: impl std::fmt::Display) -> Self {
+        Self {
+            token: Some(token.to_string()),
+            ..self
+        }
+    }
+
     pub fn get(&self, path: &str) -> TestRequest {
         self.request(Method::GET, path)
     }
@@ -139,14 +147,6 @@ impl IntoFuture for TestRequest {
 }
 
 impl TestApp {
-    /// 每个请求都带 `Authorization: Bearer <token>`，token 由测试自己签发或故意写错。
-    pub fn with_token(&self, token: impl Into<String>) -> TestClient {
-        TestClient {
-            token: Some(token.into()),
-            ..self.client()
-        }
-    }
-
     /// 自带 cookie 存储的独立客户端：登录响应设置的 session cookie 在后续请求里带上，每个请求补上本应用的同源 `Origin`，
     /// 注册了 SecurityPlugin 时带 cookie 的写请求因此通过同源检查；两个会话客户端互不共享 cookie。
     pub fn session_client(&self) -> TestClient {

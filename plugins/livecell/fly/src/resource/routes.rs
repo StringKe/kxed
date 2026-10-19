@@ -106,7 +106,7 @@ impl ResourceRoutes {
 
     /// 给子页地址记上列表此刻的地址：筛选、排序与分页因此能在保存、删除、取消与出错后带回列表。
     /// `list` 就是 `index()` 或不是本列表的地址时 `url` 原样返回。
-    pub fn with_return_to(&self, url: String, list: &str) -> String {
+    pub fn append_return_to(&self, url: String, list: &str) -> String {
         if list == self.index() || returned_list(list, &self.index()).is_none() {
             return url;
         }

@@ -20,7 +20,7 @@ fn check_chat(config: &ChatConfig) -> Result<(), String> {
 }
 ```
 
-namespace 缺省取类型名去掉 `Config` 后缀的 snake_case（上例是 `chat`），`#[config(namespace = "..")]` 改写它。字段写 `#[config(default = ..)]` 给缺省值，缺省值按字段类型在编译期检查；没写 default 的字段必填，缺失时报错写出点分键与环境变量名。结构体上还可写 `check = f`（`f(&Self) -> Result<(), E>`，`E: Display`，可直接复用返回 `AppErr` 的校验函数）、`owner = P`（读取它的 plugin，可重复）与 `cluster_consistent = ["key"]`。
+namespace 缺省取类型名去掉 `Config` 后缀的 snake_case（上例是 `chat`），`#[config(namespace = "..")]` 改写它。字段写 `#[config(default = ..)]` 给缺省值，缺省值按字段类型在编译期检查；没写 default 的字段必填，缺失时报错写出点分键与环境变量名。结构体上还可写 `check = f`（`f(&Self) -> Result<(), E>`，`E: Display`，可直接复用返回 `AppErr` 的校验函数）、`owners = [P]`（读取它的 plugin，可列多个）与 `cluster_consistent = ["key"]`。
 
 ## 最少配置
 
@@ -150,7 +150,7 @@ plugin 配置错误按能否脱离实例判定分三处：
 
 认领只有一条规则：编入 binary 的 `#[derive(ConfigSection)]` 都认领自己的 namespace，与是否注册读取它的 plugin、是否在运行时读过无关；`ConfigRepository::get::<T>(path)` 读过的路径同样算认领。剩下的未认领 namespace 只能是拼错的键或没有声明 schema 的配置，预检与 start 用同一判定，start 的这一步在任何 plugin 启动之前。
 
-认领与校验分开判定。`owner` 为空的 section（框架与应用自己的 section）在预检与 start 里总是读取校验，必填项缺失在启动前失败。写了 `#[config(owner = P)]` 的 section 只在 `P` 已注册或按类型声明、且配置里有取值时由框架校验；没注册 `P` 时这段配置被认领但框架不读取；配置里有它的取值、应用也没用 `App::uses_config` 声明、没在 `App::config_rule` 或 `App::provide_with` 的闭包里读过它时，多半是漏写了注册，`App::plugin`、`App::plugins_with` 的类型与 `App::declare_plugin` 都算注册；`config.strict` 下预检与 start 都以 `ConfigError::UnregisteredOwners` 失败，报错列出 namespace 与应注册的 owner plugin，`config.strict = false` 时只写 warn。另一个 crate 的 plugin 也读同一个 section 类型时，在它自己的 crate 里写 `kxed_core::config_section!(T, owners = [P])` 再登记一次（这是 derive 之外唯一直接调用这个隐藏宏的场合），同一类型的多次登记合并 owner，任一 owner 注册即算有读者，都没注册时报错用 ` or ` 列出全部 owner。
+认领与校验分开判定。`owners` 为空的 section（框架与应用自己的 section）在预检与 start 里总是读取校验，必填项缺失在启动前失败。写了 `#[config(owners = [P])]` 的 section 只在 `P` 已注册或按类型声明、且配置里有取值时由框架校验；没注册 `P` 时这段配置被认领但框架不读取；配置里有它的取值、应用也没用 `App::uses_config` 声明、没在 `App::config_rule` 或 `App::provide_with` 的闭包里读过它时，多半是漏写了注册，`App::plugin`、`App::plugins_with` 的类型与 `App::declare_plugin` 都算注册；`config.strict` 下预检与 start 都以 `ConfigError::UnregisteredOwners` 失败，报错列出 namespace 与应注册的 owner plugin，`config.strict = false` 时只写 warn。另一个 crate 的 plugin 也读同一个 section 类型时，在它自己的 crate 里写 `kxed_core::config_section!(T, owners = [P])` 再登记一次（写法见 [PLUGIN 第 8 节](PLUGIN.md#8-typed-configsection)），同一类型的多次登记合并 owner，任一 owner 注册即算有读者，都没注册时报错用 ` or ` 列出全部 owner。
 
 ### 要连库才能构造的 plugin
 

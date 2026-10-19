@@ -177,7 +177,7 @@ async fn a_paid_order_mails_the_receipt_through_the_durable_subscriber() {
     let (address, inbox) = smtp_server(ACCEPT).await;
     let app = start(address).await;
     let token = access::sign(JWT_KEY, "5", "ada@example.com").unwrap();
-    let customer = app.with_token(&token);
+    let customer = app.client().with_token(&token);
     customer.post("/orders/42/paid").await.assert_status(202);
     let delivered = first_mail(&inbox).await;
     assert!(delivered.contains("Receipt for order 42"), "{delivered}");
@@ -202,6 +202,7 @@ async fn a_receipt_goes_to_the_requesters_own_address() {
     let app = start(address).await;
     let token = access::sign(JWT_KEY, "5", "ada@example.com").unwrap();
     let response = app
+        .client()
         .with_token(&token)
         .post("/orders/42/receipt")
         .json(&json!({ "email": "victim@example.com" }))
@@ -234,7 +235,8 @@ async fn the_token_command_signs_with_the_configured_secret() {
     assert_eq!(issued.code, 0, "{}", issued.stderr);
     let token = issued.stdout.trim();
     let app = start(address).await;
-    app.with_token(token)
+    app.client()
+        .with_token(token)
         .post("/orders/42/paid")
         .await
         .assert_status(202);
@@ -266,7 +268,8 @@ async fn a_request_without_an_email_bearing_token_sends_nothing() {
     install_crypto_provider();
     let key = EncodingKey::from_base64_secret(JWT_KEY).unwrap();
     let without_email = encode(&Header::new(Algorithm::HS256), &claims, &key).unwrap();
-    app.with_token(without_email)
+    app.client()
+        .with_token(without_email)
         .post("/orders/42/receipt")
         .await
         .assert_status(401);

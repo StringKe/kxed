@@ -72,7 +72,7 @@ fn message(text: &str) -> Value {
 
 fn assert_compute_serves(input: String, expected: String) {
     run(|running| async move {
-        let operator = running.with_token(token::operator());
+        let operator = running.client().with_token(token::operator());
         let response = operator.post_json("/compute", &message(&input)).await;
         response.assert_status(200);
         assert_eq!(response.text(), format!("{expected}\n"));
@@ -106,7 +106,7 @@ fn compute_trims_padding_before_uppercasing_eszett() {
 #[test]
 fn compute_rejects_input_over_the_documented_budget_with_413() {
     run(|running| async move {
-        let operator = running.with_token(token::operator());
+        let operator = running.client().with_token(token::operator());
         for input in ["a".repeat(1025), "汉".repeat(3000), "a".repeat(5000)] {
             operator
                 .post_json("/compute", &message(&input))
@@ -120,7 +120,7 @@ fn compute_rejects_input_over_the_documented_budget_with_413() {
 #[test]
 fn jobs_map_permanent_client_errors_to_4xx() {
     run(|running| async move {
-        let operator = running.with_token(token::operator());
+        let operator = running.client().with_token(token::operator());
         let report = message("report");
         operator
             .post_json("/jobs/alice?delay_ms=1", &report)
@@ -140,7 +140,7 @@ fn jobs_map_permanent_client_errors_to_4xx() {
 #[test]
 fn room_scores_settle_through_the_keyed_retrying_task() {
     run(|running| async move {
-        let operator = running.with_token(token::operator());
+        let operator = running.client().with_token(token::operator());
         for (points, sealed) in [(7, "round=1 "), (5, "round=2 pending=0 settled=12 fence=")] {
             operator
                 .post_json("/rooms/alpha/score", &json!({ "points": points }))
@@ -202,7 +202,7 @@ fn side_effect_routes_and_uid_binding_reject_anonymous_callers() {
 fn user_tokens_bind_only_their_subject_and_cannot_operate() {
     run(|running| async move {
         let user_token = token::user("1001");
-        let user = running.with_token(user_token.as_str());
+        let user = running.client().with_token(user_token.as_str());
         for (method, path) in operator_routes() {
             user.request(method, &path)
                 .json(&message("x"))
@@ -212,7 +212,7 @@ fn user_tokens_bind_only_their_subject_and_cannot_operate() {
         }
         let (status, _socket) = upgrade(&running, "/ws", Some(&user_token)).await;
         assert_eq!(status, 101);
-        let operator = running.with_token(token::operator());
+        let operator = running.client().with_token(token::operator());
         let deadline = Instant::now() + EVENT_LIMIT;
         loop {
             let pushed = operator

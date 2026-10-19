@@ -181,4 +181,5 @@ pub(super) const RENAMES: &[(&str, &str, &str)] = &[
     ("ActionChrome::with_tooltip", "ActionChrome::wrap_tooltip", "sdui-wrap-tooltip"),
     (".with_tooltip(", "ActionChrome::wrap_tooltip", "sdui-wrap-tooltip"),
     ("with_cell_tooltip", "PreparedColumn::wrap_cell_tooltip", "sdui-wrap-tooltip"),
+    ("with_return_to", "ResourceRoutes::append_return_to", "borrowing-with-names"),
 ];

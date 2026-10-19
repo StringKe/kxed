@@ -109,8 +109,10 @@ impl<R: ResourceContract> ListPage<R> {
                 }
                 match (key.is_empty(), target) {
                     (true, _) => String::new(),
-                    (false, RecordTarget::View) => routes.with_return_to(routes.view(&key), &list),
-                    (false, _) => routes.with_return_to(routes.edit(&key), &list),
+                    (false, RecordTarget::View) => {
+                        routes.append_return_to(routes.view(&key), &list)
+                    }
+                    (false, _) => routes.append_return_to(routes.edit(&key), &list),
                 }
             });
         }
@@ -162,7 +164,7 @@ impl<R: ResourceContract> ListPage<R> {
 
     fn create_url(&self) -> String {
         self.routes
-            .with_return_to(self.routes.create(), &self.list_url())
+            .append_return_to(self.routes.create(), &self.list_url())
     }
 
     fn create_label(&self) -> Closure<String> {

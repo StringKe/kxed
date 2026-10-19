@@ -48,6 +48,10 @@ pub const RULES: &[Rule] = &[
         text: "Rust blocks in docs/*.md (except FLY-GUIDE and UPGRADING) and in crate-directory Markdown are doctest-wired or ignored with a reason",
     },
     Rule {
+        modules: &["excerpts.rs"],
+        text: "outside the history files, every non-comment line of a block marked 不编译：摘自 <path> appears in that file, whitespace aside",
+    },
+    Rule {
         modules: &["translations.rs"],
         text: "the English README, MODEL and guide pages match their originals, with no orphan translation",
     },

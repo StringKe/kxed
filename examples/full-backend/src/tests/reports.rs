@@ -6,7 +6,7 @@ use kxed::serde_json::json;
 #[test]
 fn a_user_pages_through_only_the_reports_the_policy_lets_them_view() {
     run(|running| async move {
-        let owner = running.with_token(token::user("1001"));
+        let owner = running.client().with_token(token::user("1001"));
         owner
             .get_json("/reports?per_page=2")
             .await
@@ -26,7 +26,7 @@ fn a_user_pages_through_only_the_reports_the_policy_lets_them_view() {
             .assert_status(400)
             .assert_error_code("invalid_page");
 
-        let operator = running.with_token(token::operator());
+        let operator = running.client().with_token(token::operator());
         operator
             .get_json("/reports")
             .await
@@ -39,7 +39,7 @@ fn a_user_pages_through_only_the_reports_the_policy_lets_them_view() {
 #[test]
 fn someone_elses_report_looks_the_same_as_a_missing_one() {
     run(|running| async move {
-        let owner = running.with_token(token::user("1001"));
+        let owner = running.client().with_token(token::user("1001"));
         owner
             .get_json("/reports/1")
             .await
@@ -53,7 +53,7 @@ fn someone_elses_report_looks_the_same_as_a_missing_one() {
                 .assert_error_code("not_found");
         }
 
-        let operator = running.with_token(token::operator());
+        let operator = running.client().with_token(token::operator());
         operator
             .get_json("/reports/2")
             .await

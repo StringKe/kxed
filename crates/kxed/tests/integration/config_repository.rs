@@ -5,7 +5,7 @@ use kxed::serde::Deserialize;
 use kxed::App;
 
 #[derive(Deserialize, ConfigSection)]
-#[config(namespace = "plugins.mail", owner = MailPlugin, check = check_mail)]
+#[config(namespace = "plugins.mail", owners = [MailPlugin], check = check_mail)]
 struct MailConfig {
     #[config(default = "compiled.internal")]
     host: String,

@@ -38,8 +38,11 @@ pub(super) fn container(input: &DeriveInput) -> syn::Result<Container> {
             } else if meta.path.is_ident("check") {
                 let value: Path = meta.value()?.parse()?;
                 set_once(ATTR, &mut container.check, value, &meta)
-            } else if meta.path.is_ident("owner") {
-                container.owners.push(meta.value()?.parse()?);
+            } else if meta.path.is_ident("owners") {
+                let value = meta.value()?;
+                let content;
+                syn::bracketed!(content in value);
+                container.owners.extend(Punctuated::<Type, Token![,]>::parse_terminated(&content)?);
                 Ok(())
             } else if meta.path.is_ident("cluster_consistent") {
                 let array: ExprArray = meta.value()?.parse()?;
@@ -50,7 +53,7 @@ pub(super) fn container(input: &DeriveInput) -> syn::Result<Container> {
                 container.secret_keys = string_list(&array)?;
                 Ok(())
             } else {
-                Err(meta.error("unsupported #[config] argument on the struct; expected namespace = \"..\", check = function, owner = PluginType, cluster_consistent = [\"key\"] or secret_keys = [\"nested.key\"]"))
+                Err(meta.error("unsupported #[config] argument on the struct; expected namespace = \"..\", check = function, owners = [PluginType], cluster_consistent = [\"key\"] or secret_keys = [\"nested.key\"]"))
             }
         })?;
     }

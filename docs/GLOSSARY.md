@@ -2,7 +2,7 @@
 
 kxed 文档里反复出现的术语在这里各给一句定义和主文档位置。定义只说明是什么，行为细节以主文档为准。
 
-`command`、`Denied` 与 `Forbidden`、`generation`、`kind`、`key`、`notify`、`Notification`、`policy`、`publish`、`routes`、`scheme`、`Table` 与 `Record`、`tenant`、`webhook` 与「删除账户」各有几个含义或几种叫法，文末的[多义词](#多义词)逐条分开；`AccountLogin` 与 `TotpRekey` 在 auth 与 Fly 各有一份同形的类型，`DeadLetter`、`DeadLetterReplay` 与 `RelayReport` 在 Task、notify、search 之间共有字段同名，`AccountProfile` 与 `ViewerProfile` 都描述 Fly 的当前账户（前者是账户页可编辑的记录，后者是只读的展示资料），`Identity` 与 `RequestViewer` 都是 handler 里的请求身份，`AppCtxLivecell` 与 `LivecellAppCtx` 名字只差语序，见[平行类型](#平行类型)；多义词一节另说明 `push`、`broadcast` 与 `notify` 怎么选，含 Livecell runtime 同名而寻址不同的 `push` 与 `broadcast`。
+`command`、`Denied` 与 `Forbidden`、`generation`、`kind`、`key`、`notify`、`Notification`、`policy`、`publish`、`routes`、`scheme`、`Table` 与 `Record`、`tenant`、`webhook`、`widget` 与「删除账户」各有几个含义或几种叫法，文末的[多义词](#多义词)逐条分开；`AccountLogin` 与 `TotpRekey` 在 auth 与 Fly 各有一份同形的类型，`DeadLetter`、`DeadLetterReplay` 与 `RelayReport` 在 Task、notify、search 之间共有字段同名，`AccountProfile` 与 `ViewerProfile` 都描述 Fly 的当前账户（前者是账户页可编辑的记录，后者是只读的展示资料），`Identity` 与 `RequestViewer` 都是 handler 里的请求身份，`AppCtxLivecell` 与 `LivecellAppCtx` 名字只差语序，见[平行类型](#平行类型)；多义词一节另说明 `push`、`broadcast` 与 `notify` 怎么选，含 Livecell runtime 同名而寻址不同的 `push` 与 `broadcast`。
 
 术语按读者分三节：写业务代码的人读第一节；部署和值班的人再读第二节；第三节是框架内部机制，排查 Fabric 与放置问题或改框架时才需要。第一节又分两部分：只写 HTTP、WebSocket、Task、Event 与 Resident 的后端读「后端能力」，用 Livecell、SDUI 或 Fly 写页面时再读「Livecell、SDUI 与 Fly」。每张表里英文术语按字母序在前，中文术语按拼音序在后。
 
@@ -132,9 +132,12 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 | --- | --- | --- |
 | Alpine CSP 子集 | Alpine CSP 构建能解析的表达式范围：单个表达式、字面量、成员访问、调用、运算与赋值，不含多语句、箭头函数、模板字符串与全局对象。服务端模板与 `.alpine()` builder 只能写这个子集 | [LIVECELL](LIVECELL.md#alpine-csp-子集) |
 | Builtin、BuiltinMessage | 编译进代码的一份 FTL 目录与指向其中一条文案的引用：SDUI 与 Fly 各带一份内置目录，应用把自己的文案编译进 `static MESSAGES: LazyLock<Builtin>` 并经 `LivecellPlugin::with_messages` 交给 runtime；取法与查找顺序以主文档为准 | [SDUI 界面语言](SDUI.md#界面语言)、[LIVECELL 的内置提示的文案](LIVECELL.md#内置提示的文案) |
+| Closure、IntoClosure、ClosureCtx | SDUI 组件取值方法的参数：`Closure<T>` 包着一个 `Fn(&ClosureCtx<'_>) -> T`，静态量也包成同一种值，render 时才求值；方法收 `impl IntoClosure<T>`，`T` 本身、`&str`（取 `String` 时）与闭包都能直接传。`ClosureCtx` 是求值时的上下文，带当前字段名、schema state、校验错误、viewer、render 阶段与 page 语言。与 Fly 导航条目的 `IntoLabel` 不同：`IntoLabel` 的闭包收 `&MountCtx`、在每次 mount 时求值一次，`IntoClosure` 的闭包收 `&ClosureCtx`、在每次 render 时求值 | [SDUI 的 Schema 与求值](SDUI.md#schema-与求值) |
 | Panel::dashboard、DashboardContract、DashboardWidget | Fly 仪表盘页的契约：`DashboardContract` 给页面名字、导航图标与卡片清单，经 `Panel::dashboard` 注册成 Panel 导航里的一页，配套类型的清单在 FLY 的仪表盘一节；每块卡片实现 `DashboardWidget`，`load` 按可信 viewer 取出关联类型 `Data` 的读数，`build` 用 `Option<&Data>` 同步组装 SDUI widget，取数结论按卡片显示为就绪、暂无数据、读取失败（带重试）、无权、不存在或过期。SDUI 的 `Dashboard` 是不取数的页面骨架，两者不是同一个类型 | [FLY 的仪表盘](FLY.md#仪表盘) |
 | DataScope | Fly SeaORM 数据服务的租户与归属条件：`scope_resolver(Viewer)` 每次操作返回一份，`DataScope::tenant(column, value)` 把条件加进查询、总数、更新与删除并固定新建记录的归属值，共享数据显式写 `DataScope::global()`。与 kxed 后端的 `#[tenant]` 是两套写法，见[多义词](#tenant) | [FLY 的可选 SeaORM 数据服务](FLY.md#可选-seaorm-数据服务) |
 | find_member_tenant、find_tenant（成员租户与租户） | 两个名字两种安全语义：`AccountService::find_member_tenant(viewer, tenant)` 核对成员资格，viewer 不是成员时为 `None`，切换确认页、账户页与顶栏资料据此只读一两个租户；`AccountAdmin::find_tenant(id)`、`FlyAdmin::find_tenant(id)` 与 `SeaOrmAccountService::find_tenant(id)` 是管理面的按 id 读取，只看租户是否存在，不能代替成员核对。带 viewer 的方法核对成员资格，管理面方法只按 id 读 | [FLY 的账户与会话](FLY.md#账户与会话) |
+| FlyTwoFactor、fly_two_factor | Fly 账户给 SPA 或移动端开 JSON 登录时的句柄：Fly 账户 plugin 在 start 时发布，handler 写 `ctx.fly_two_factor()?` 取得。`service()` 是与网页登录共用限流的账户 service，`auth_sessions(ctx)?` 与 `two_factor_login(ctx)?` 按账户所属 guard（`guard()`）取 auth 的 `auth_sessions_of` 与 `two_factor_login_of`，应用不另传 guard。两步流程本身见 two_factor_login 条目 | [FLY 的账户与会话](FLY.md#账户与会话) |
+| Label、IntoLabel（Panel 导航条目） | `Label` 是 Panel 侧栏导航条目的名字加可选图标，名字在每次 mount 时按 page 语言求值。`Panel::page(path, label, factory)` 的名字参数收 `impl IntoLabel`：固定文案 `&str` 或 `String`、闭包 `\|ctx: &MountCtx\| -> String`，或要带图标时直接传 `Label`。`dashboard` 与 `resource` 两个入口不收这个参数，由契约的名字与图标钩子落成同一种 `Label`，钩子名以主文档为准。与 SDUI 的 `IntoClosure` 的区别见 Closure 条目 | [FLY 的 Panel](FLY.md#panel) |
 | Livecell、runtime_error_of | `ctx.livecell()?` 返回的句柄 `Livecell`，只有 `notify(uid, notice)`、`broadcast(topic, effect)`、`broadcast_all(effect)`、`publish(topic, name, payload)` 与 `language(locale)`，错误已是 `AppErr`，寻址与 `ctx.push`、`ctx.broadcast` 一致，不解引用到 `LivecellRuntime`。`notify` 是 kxed 应用在事件之外给登录用户弹即时通知的写法，`notice` 是 `(level, message)` 或 SDUI 的 `&Notification`，写进该用户的全部会话、不落库；不经 kxed 宿主时用 engine 的 `LivecellRuntime::notify_viewer(&viewer, notice)`。组件与 plugin 直接调的 runtime 方法返回 `RuntimeError`，`runtime_error_of` 按 Livecell 响应的状态码与失败分类转成 `AppErr` | [LIVECELL 的事件之外通知用户](LIVECELL.md#事件之外通知用户) |
 | LivecellAppCtx、AppCtxLivecell | 方向相反、名字只差语序的两个类型。`AppCtxLivecell` 是 ctx 扩展 trait，任何带 `AppCtx` 的上下文写 `ctx.livecell()?` 取上一条的 `Livecell` 句柄；`LivecellAppCtx` 是页面一侧取 `AppCtx` 的槽位：页面组件与 Resource service 在 `App::run` 之前构造、还拿不到 `AppCtx`，构造时持有 `LivecellPlugin::app_ctx()` 发放的这个句柄，start 之后经 `call(\|app\| ..)` 调用 Task、Event 与 Resident，失败在 `event` 里 `?` 成 `LiveError`，在 Resource service 里 `?` 成 `ResourceError`；它还提供 Livecell 页面的对象级授权 `authorize(viewer, ..)`、`can` 与 `record_access` | [LIVECELL 的页面动作调用 kxed 能力](LIVECELL.md#页面动作调用-kxed-能力)、[事件之外通知用户](LIVECELL.md#事件之外通知用户) |
 | LiveError | Livecell 组件错误类型，kind 为 `Invalid`、`Forbidden`、`NotFound`、`Conflict`、`Unconfirmed`、`Unavailable`、`Internal`，决定 wire code、HTTP 状态码与日志级别 | [LIVECELL 第 5 节](LIVECELL.md#组件错误) |
@@ -265,7 +268,7 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 
 ## 多义词
 
-`command`、`Denied` 与 `Forbidden`、`generation`、`kind`、`key`、`notify`、`Notification`、`policy`、`publish`、`routes`、`scheme`、`Table` 与 `Record`、`tenant`、`webhook` 与「删除账户」各有几个互不相关的含义，或同一含义在不同层有两种叫法。下面每个词一小节，每个含义一条，写明它出现在哪里；遇到时先按出处认出是哪一个，再查上面表里的对应条目。
+`command`、`Denied` 与 `Forbidden`、`generation`、`kind`、`key`、`notify`、`Notification`、`policy`、`publish`、`routes`、`scheme`、`Table` 与 `Record`、`tenant`、`webhook`、`widget` 与「删除账户」各有几个互不相关的含义，或同一含义在不同层有两种叫法。下面每个词一小节，每个含义一条，写明它出现在哪里；遇到时先按出处认出是哪一个，再查上面表里的对应条目。
 
 ### command
 
@@ -379,6 +382,15 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 - `App::webhook::<S>()`：把来源登记进预检，`config check` 与启动按 `S::SCHEME` 检查 `webhooks.<name>` 的密钥。登记不是使用的前提，漏写时下面两种照常工作，只是缺密钥要到请求时才 500，首次用到时写一条 warn。见 [签名与 webhook 教程的接收 webhook](guide/18-signing-webhooks.md#接收-webhook)。
 - `ctx.webhook::<S>()?`：取来源的 `Webhook` 句柄，`sign(body)` 为出站请求生成签名头，`verify(headers, body)` 手动验签。
 - `VerifiedWebhook<S>`：handler 参数位置的 extractor，按原始 body 验签，验过才进 handler，失败 403 `signature_invalid`。条目是「VerifiedWebhook、WebhookSource、WebhookScheme」。
+
+### widget
+
+四处都指仪表盘上的一块卡片，按所在 crate 与写法区分：SDUI 的只负责渲染，Fly 的还负责取数。
+
+- SDUI 的 trait `Widget`：一块卡片的渲染合同，交出外壳并按 `ClosureCtx` 渲染正文，不取数；SDUI 的 `Dashboard` 与卡片容器用 `.widget(w)` 收它。见 [SDUI 的只读详情与仪表盘](SDUI.md#只读详情与仪表盘)。
+- Fly 的 trait `DashboardWidget`：Fly 仪表盘页的一块卡片，按可信 viewer 异步取出读数，再同步组装成一个 SDUI `Widget`。条目是「Panel::dashboard、DashboardContract、DashboardWidget」。
+- 关联类型 `DashboardWidget::Widget`：上一条组装出的 SDUI widget 的具体类型，例如统计卡片的类型。
+- `DashboardWidgets::widget(w)`：`DashboardContract::widgets` 返回的卡片清单上加一块 Fly 卡片的 builder 方法，收的是 `DashboardWidget`，不是 SDUI `Widget`。见 [FLY 的仪表盘](FLY.md#仪表盘)。
 
 ### 删除账户
 

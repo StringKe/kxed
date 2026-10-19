@@ -145,7 +145,7 @@ mod probe {
     impl kxed::plugin::Plugin for ProbeOwner {}
 
     #[derive(Deserialize, ConfigSection)]
-    #[config(namespace = "probe", owner = ProbeOwner)]
+    #[config(namespace = "probe", owners = [ProbeOwner])]
     pub(super) struct ProbeConfig {
         pub(super) greeting: String,
     }

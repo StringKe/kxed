@@ -13,7 +13,7 @@ fn anonymous_tcp_clients_are_not_bound_and_do_not_receive_lobby_broadcasts() {
         write_frame(&mut tcp, b"mallory").await;
         write_frame(&mut tcp, b"ready").await;
         assert_eq!(read_frame(&mut tcp).await, b"ready");
-        let operator = running.with_token(token::operator());
+        let operator = running.client().with_token(token::operator());
         let body = message("operator only");
         operator
             .post_json("/push/tcp%3Amallory", &body)
@@ -33,7 +33,7 @@ fn anonymous_tcp_clients_are_not_bound_and_do_not_receive_lobby_broadcasts() {
 #[test]
 fn udp_binds_only_a_verified_token_subject() {
     run(|running| async move {
-        let operator = running.with_token(token::operator());
+        let operator = running.client().with_token(token::operator());
         let body = message("hi");
         let udp = running.udp("main").await.unwrap();
         udp.send(b"mallory").await.unwrap();

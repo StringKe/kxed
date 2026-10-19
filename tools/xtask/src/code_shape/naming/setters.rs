@@ -1,6 +1,6 @@
 //! 同一个配置项只有一种 setter 写法：同一个 impl 里不能既有返回 `Self` 或 `Result<Self, _>` 的公开 `x(self, ..)` 又有 `with_x(self, ..)`，
 //! 有裸名 `x` 时收闭包的变体写 `x_with` 不写 `x_using`；`*Plugin`、`*Options`、`*Service` 与 `*Store` 的 inherent impl 里消耗 `self`
-//! 的配置项只写 `with_x`，登记业务组件的动词见例外。适用范围见 `docs/NAMING.md` 第 3 节；同名 getter 不返回 `Self`，不算第二种写法。
+//! 的配置项只写 `with_x`，登记业务组件的动词见例外；收 `&self` 又不返回 `Self` 的 `with_x` 是包装或转换，不是 setter，要写动词。适用范围见 `docs/NAMING.md` 第 3 节；同名 getter 不返回 `Self`，不算第二种写法。
 
 use super::exceptions::PLUGIN_REGISTRATIONS;
 use super::identifier;
@@ -15,6 +15,8 @@ const USING: &str = "_using";
 const WITH_ONLY: &[&str] = &["Plugin", "Options", "Service", "Store"];
 /// 失败构造器 `with_x(l)?` 也是 setter，返回 `Result<Self, _>`。
 const RETURNS: &[&str] = &["-> Self", "Result<Self"];
+/// 作用域访问把借用交给的闭包参数。
+const SCOPED: &[&str] = &["FnOnce(", "FnMut(", "Fn("];
 /// 签名跨行时最多看这么多行找返回类型。
 const SIGNATURE_LINES: usize = 6;
 /// 带 `where` 的 impl 头跨行时最多看这么多行找 `{`。
@@ -30,6 +32,13 @@ pub(super) fn failures(name: &str, lines: &[&str]) -> Vec<String> {
             setters.clear();
             owner = impl_owner(&header).map(str::to_owned);
             continue;
+        }
+        if let Some(wrapper) = borrowing_with(lines, index, trimmed, owner.as_deref()) {
+            let path = owner
+                .as_deref()
+                .map(|owner| format!("{owner}::"))
+                .unwrap_or_default();
+            failures.push(format!("{name}:{}: `{path}{wrapper}` borrows self and does not return Self, so it is not a setter; `with_` is only for setters, name the wrapper or conversion with a verb such as `wrap_x` or `append_x`", index + 1));
         }
         let Some(setter) = setter(lines, index, trimmed) else {
             continue;
@@ -120,15 +129,47 @@ fn setter<'a>(lines: &[&str], index: usize, trimmed: &'a str) -> Option<&'a str>
         .iter()
         .find_map(|prefix| trimmed.strip_prefix(prefix))?;
     let function = identifier(rest);
-    let signature: String = lines[index..]
-        .iter()
-        .take(SIGNATURE_LINES)
-        .copied()
-        .collect::<Vec<_>>()
-        .join(" ");
+    let signature = signature(lines, index);
     let parameters = signature.split_once('(')?.1.trim_start();
     let consumes = parameters.starts_with("self") || parameters.starts_with("mut self");
     let header = signature.split('{').next().unwrap_or_default();
     let returns_self = RETURNS.iter().any(|shape| header.contains(shape));
     (!function.is_empty() && consumes && returns_self).then_some(function)
+}
+
+/// 公开的、以 `&self` 或 `&mut self` 为 receiver、返回值不是 `Self` 也不是所在类型的 `with_x`。
+/// 把借用交给闭包的作用域访问（std `LocalKey::with` 的写法）不算。
+fn borrowing_with<'a>(
+    lines: &[&str],
+    index: usize,
+    trimmed: &'a str,
+    owner: Option<&str>,
+) -> Option<&'a str> {
+    let rest = PUBLIC
+        .iter()
+        .find_map(|prefix| trimmed.strip_prefix(prefix))?;
+    let function = identifier(rest);
+    if !function.starts_with(PREFIX) {
+        return None;
+    }
+    let signature = signature(lines, index);
+    let parameters = signature.split_once('(')?.1.trim_start();
+    let borrows = parameters.starts_with("&self") || parameters.starts_with("&mut self");
+    let header = signature.split('{').next().unwrap_or_default();
+    let returned = header
+        .rsplit_once("->")
+        .map_or("", |(_, returned)| returned.trim());
+    let returns_self =
+        returned.contains("Self") || owner.is_some_and(|owner| identifier(returned) == owner);
+    let scoped = SCOPED.iter().any(|closure| header.contains(closure));
+    (borrows && !returns_self && !scoped).then_some(function)
+}
+
+fn signature(lines: &[&str], index: usize) -> String {
+    lines[index..]
+        .iter()
+        .take(SIGNATURE_LINES)
+        .copied()
+        .collect::<Vec<_>>()
+        .join(" ")
 }

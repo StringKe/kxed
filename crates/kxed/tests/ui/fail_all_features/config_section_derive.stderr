@@ -10,7 +10,7 @@ error: unsupported #[config] argument on a field; expected default = value or se
 19 |     #[config(required)]
    |              ^^^^^^^^
 
-error: unsupported #[config] argument on the struct; expected namespace = "..", check = function, owner = PluginType, cluster_consistent = ["key"] or secret_keys = ["nested.key"]
+error: unsupported #[config] argument on the struct; expected namespace = "..", check = function, owners = [PluginType], cluster_consistent = ["key"] or secret_keys = ["nested.key"]
   --> tests/ui/fail_all_features/config_section_derive.rs:24:10
    |
 24 | #[config(prefix = "mail")]

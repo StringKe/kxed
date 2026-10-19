@@ -48,7 +48,7 @@ async fn acting_as_passes_authentication_until_the_token_is_revoked() {
     let anonymous = app.get_json("/me").await;
     let user = app.acting_as(AuthPrincipal::new("7")).await;
     let signed_in = user.get("/me").await;
-    let forged = app.with_token("kxt2_user_forged").get("/me").await;
+    let forged = app.client().with_token("kxt2_user_forged").get("/me").await;
     let sessions = app
         .require_state::<AuthGuards>()
         .unwrap()

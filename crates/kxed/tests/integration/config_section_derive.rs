@@ -9,7 +9,7 @@ struct DeriveOwner;
 impl Plugin for DeriveOwner {}
 
 #[derive(Deserialize, ConfigSection)]
-#[config(namespace = "derive_probe", owner = DeriveOwner, check = check_probe)]
+#[config(namespace = "derive_probe", owners = [DeriveOwner], check = check_probe)]
 struct DeriveProbeConfig {
     #[config(default = 8)]
     limit: u32,

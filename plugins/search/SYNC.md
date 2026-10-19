@@ -40,7 +40,7 @@ outbox 只记录 key，不记录内容与操作类型。relay 处理时回读当
 6. 按 `EngineCapabilities::max_batch_docs` 与 `max_batch_bytes` 切批调用 `upsert_batch`，版本号为序号。主索引某一批整批 `Unavailable` 后，同一索引本轮余下的批次不再发送，直接按不可达退避、不计 attempts。有进行中的重建时，主索引写入成功或整批 `Unavailable` 后同一批再写入重建目标，规则见「重建」。
 7. 结算后刷新积压指标。统计要扫描整个 outbox，无论是否领取满一批，每个 relay 至多每 5 秒刷新一次（`SyncRelay::with_status_interval` 可调整，`Duration::ZERO` 表示每个成功轮次都刷新），积压清零后 gauge 最多滞后一个间隔。统计有独立期限（2 秒，且不超过四分之一租约），不占用本轮剩余租约；失败或超时同样计入节流，只记 `warn` 与计数，不改变已结算的本轮结果。慢盘大积压下统计持续超时也不会让每个成功轮次都重跑全表扫描，代价是积压 gauge 停在旧值，由 `kxed_search_sync_status_last_success_timestamp_seconds` 发现。
 
-本地截止时间是租约开始后四分之三租约。提交每一批之前检查它，过了就不再提交；每次引擎写入也以它为期限，超时的请求被放弃。两种情况下剩余 key 都保持租约，计入 `RelayReport::abandoned` 与 `kxed_search_sync_ops_total{outcome="abandoned"}`，并记一条限频的 `warn`（`search sync relay abandoned keys at the round deadline`），到期后被任意 relay 重领；领取时已加的 attempts 不退还。
+本地截止时间是租约开始后四分之三租约。提交每一批之前检查它，过了就不再提交；每次引擎写入也以它为期限，超时的请求被放弃。两种情况下剩余 key 都保持租约，计入 `RelayReport::abandoned` 与 `kxed_search_sync_operations_total{outcome="abandoned"}`，并记一条限频的 `warn`（`search sync relay abandoned keys at the round deadline`），到期后被任意 relay 重领；领取时已加的 attempts 不退还。
 
 本轮截止约束 relay 对引擎写入的期限，也是停止宽限的上限（见「停止」），不约束数据库语句：引擎自身的 `timeout` 短于四分之三租约（见「配置」），通常先触发，这时请求的超时与断连按整批 `Unavailable` 退避，行从 `poll_interval` 起的退避后即可被重领，不保持租约。服务端仍可能在客户端放弃后执行这次请求：`external_versions = true` 的引擎按版本拒绝晚到的旧写入，`external_versions = false` 的引擎依赖服务端按请求到达顺序执行。
 
@@ -226,7 +226,7 @@ Elasticsearch 与 OpenSearch 不能就地改已有字段的类型（例如 `keyw
 |---|---|---|
 | `kxed_search_sync_lag_seconds{index}` | gauge | 最旧未处理 outbox 行的年龄，无积压为 0；成功的一轮结束时刷新，每个 relay 至多每 5 秒刷新一次 |
 | `kxed_search_sync_pending_rows{index}` | gauge | 未处理 outbox 行数，含退避与租用中的行，刷新时机同上 |
-| `kxed_search_sync_ops_total{index,outcome}` | counter | `outcome` 为 `applied`、`ignored`、`retryable`、`failed`、`unavailable`、`reissued`、`abandoned`（本轮截止时放弃、保持租约等待重领的 key） |
+| `kxed_search_sync_operations_total{index,outcome}` | counter | `outcome` 为 `applied`、`ignored`、`retryable`、`failed`、`unavailable`、`reissued`、`abandoned`（本轮截止时放弃、保持租约等待重领的 key） |
 | `kxed_search_sync_batches_total` | counter | 提交给引擎的批次数 |
 | `kxed_search_sync_relay_round_failure_total` | counter | 返回错误的 relay 轮次，多为数据库不可用 |
 | `kxed_search_sync_relay_last_success_timestamp_seconds` | gauge | 最近一次成功轮次结束的 Unix 秒 |
@@ -292,7 +292,7 @@ PostgreSQL、MySQL 与 TiDB 需要把 `KXED_TEST_SEARCH_DATABASE_URL` 指向隔�
 | 场景 | 故障 | 另外断言 |
 |---|---|---|
 | `kill_stop::relays_survive_kill_and_stop` | 三个 relay 中 SIGKILL 一个，SIGSTOP 另一个超过三倍租约再恢复 | - |
-| `partition::relays_survive_partitions_from_the_database_and_the_engine` | 三个 relay 中的一个先与业务库分区四个租约以上，恢复后再与 Elasticsearch 分区三个租约以上，其余 relay 与父进程不受影响 | 分区期间其余 relay 排空积压；与业务库分区时被隔离者没有新的成功写入、`kxed_search_sync_relay_round_failure_total` 增长，恢复后不重启即再次完成成功轮次；与引擎分区时被隔离者的 `kxed_search_sync_ops_total{outcome="unavailable"}` 或 `abandoned` 增长 |
+| `partition::relays_survive_partitions_from_the_database_and_the_engine` | 三个 relay 中的一个先与业务库分区四个租约以上，恢复后再与 Elasticsearch 分区三个租约以上，其余 relay 与父进程不受影响 | 分区期间其余 relay 排空积压；与业务库分区时被隔离者没有新的成功写入、`kxed_search_sync_relay_round_failure_total` 增长，恢复后不重启即再次完成成功轮次；与引擎分区时被隔离者的 `kxed_search_sync_operations_total{outcome="unavailable"}` 或 `abandoned` 增长 |
 | `outage::relays_recover_from_a_stopped_and_a_paused_database` | 两个 relay 共用一个专用数据库容器，在积压未排空时先 `docker stop`、再 `docker pause`，各保持三个租约以上 | 每次中断期间每个 relay 的轮次失败计数增长，恢复后每个 relay 不重启即再次完成成功轮次，积压排空 |
 
 分区由测试进程内的 TCP 转发注入，被隔离的 relay 经它连接业务库与引擎：切断期间新连接被本地接受但不连上游，已有连接两个方向都不再搬运字节，也不传递关闭，两端看到的是链路无响应而不是拒绝或断开；恢复后积压的字节按原顺序送达，等同分区短于 TCP 重传上限的链路。宿主机上的 relay 进程对容器而言是同一个源地址，容器内的 iptables 无法只隔离其中一个，所以不用 netfilter 镜像。

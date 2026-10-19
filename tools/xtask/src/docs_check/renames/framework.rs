@@ -99,4 +99,7 @@ pub(super) const RENAMES: &[(&str, &str, &str)] = &[
     ("grants_for", "grants_of", "select-by-name-of"),
     ("stateful_for", "AuthConfig::stateful_of", "select-by-name-of"),
     ("app_err_of", "call_failure_error_of", "error-mapping-direction"),
+    ("config(owner", "#[config(owners = [P])]", "config-section-owners"),
+    ("TestApp::with_token", "TestClient::with_token", "borrowing-with-names"),
+    ("app.with_token(", "app.client().with_token(", "borrowing-with-names"),
 ];

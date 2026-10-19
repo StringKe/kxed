@@ -81,7 +81,7 @@ pub use handler::{
 pub use inventory as __inventory;
 #[doc(hidden)]
 pub use kind::key_of;
-/// trait 与 derive 同名：只依赖 kxed-core 的 plugin 也写 `#[derive(ConfigSection)]` 加 `#[config(owner = P)]`。
+/// trait 与 derive 同名：只依赖 kxed-core 的 plugin 也写 `#[derive(ConfigSection)]` 加 `#[config(owners = [P])]`。
 pub use kxed_macros::ConfigSection;
 pub use request::{
     accepts_html, canonical_path, forwarded_client, forwarded_client_through, is_path_rule,

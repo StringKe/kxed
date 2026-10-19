@@ -43,7 +43,7 @@ async fn lag_and_outcome_metrics_follow_the_backlog() {
     assert!(lag >= 0.03, "lag {lag}");
     let unavailable = "index=\"sync_items\",outcome=\"unavailable\"";
     assert_eq!(
-        sample(&handle, "kxed_search_sync_ops_total", unavailable),
+        sample(&handle, "kxed_search_sync_operations_total", unavailable),
         Some(2.0)
     );
 
@@ -60,7 +60,7 @@ async fn lag_and_outcome_metrics_follow_the_backlog() {
     );
     let applied = "index=\"sync_items\",outcome=\"applied\"";
     assert_eq!(
-        sample(&handle, "kxed_search_sync_ops_total", applied),
+        sample(&handle, "kxed_search_sync_operations_total", applied),
         Some(2.0)
     );
     let batches = handle.render().lines().find_map(|line| {
@@ -87,7 +87,7 @@ async fn keys_abandoned_at_the_round_deadline_are_counted() {
     assert_eq!(relay.run_once().await.unwrap().abandoned, 1);
     let abandoned = "index=\"sync_items\",outcome=\"abandoned\"";
     assert_eq!(
-        sample(&handle, "kxed_search_sync_ops_total", abandoned),
+        sample(&handle, "kxed_search_sync_operations_total", abandoned),
         Some(1.0)
     );
 }

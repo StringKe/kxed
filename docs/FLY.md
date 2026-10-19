@@ -75,7 +75,7 @@ Fly 自己产生的 `ResourceError`（`ResourceAccess::require` 的权限拒绝�
 
 每块卡片实现 `DashboardWidget`，读数是关联类型 `Data`，页面按卡片存下它，不经 JSON 中转：`load(&self, viewer)` 写成 `async fn`，按可信 viewer 取出 `WidgetData<Self::Data>`，租户与行级条件在这里表达；`build(&self, data)` 收 `Option<&Self::Data>`，用它同步组装一个 SDUI widget（关联类型 `Widget`，例如 `StatWidget` 或 `ChartWidget`）。`data` 只在就绪时是 `Some`，其余状态只渲染标题、说明、跨度与页脚，读数不会因为取不到而画成 0。
 
-<!-- 不编译：Orders 与 Summary 是 fly-tenant 的订单 service，完整文件是 examples/fly-tenant/src/home.rs -->
+<!-- 不编译：示意写法，Orders 与 Summary 代表应用的订单 service；fly-tenant 的版本（examples/fly-tenant/src/home.rs）另带列表链接与多语言标题 -->
 ```rust,ignore
 struct TenantOrders(Orders);
 
@@ -114,7 +114,7 @@ impl DashboardWidget for TenantOrders {
 
 `kxed-plugin-livecell` 的 `fly` feature 提供 `FlyAccounts` 和 `FlyAccountPlugin`。应用用 `FlyAccountPlugin::seaorm(base, home)` 一个入口接好登录、两步验证、租户切换、数据库 session 与成员角色授权（`kxed-plugin-livecell` 的 `fly-seaorm` feature，facade 的 `livecell-fly-seaorm` 已带上；facade 的 `seaorm-*` 驱动 feature 同时打开认证、session 存储与 Fly 数据服务的同名驱动）。`base` 为站内账户路由前缀，`home` 为登录后的站内路径，可以包含一个完整 `{tenant}` 路径段：
 
-<!-- 不编译：main 里的接线片段，完整可运行的版本是 examples/fly-tenant/src/main.rs -->
+<!-- 不编译：示意 main 里的接线，省略了 fly-tenant 其余的配置与注册；完整可运行的版本是 examples/fly-tenant/src/main.rs -->
 ```rust,ignore
 let accounts = FlyAccountPlugin::seaorm("/account", "/t/{tenant}/orders")?.with_panels(move |ready| {
     let orders = Orders::new(ready.connection(), ready.accounts())?;
@@ -408,7 +408,7 @@ service 的二次校验失败返回 `ResourceError::invalid(message)`，用 `on_
 
 `ListPage`、`CreatePage`、`EditPage`、`ViewPage` 通过 `ResourceRoutes` 交换 URL 和记录 ID。记录 ID 按单个路径段转义；ID 恰为 `create` 时，`view` 把首字母写成 `%63`，详情地址因此只匹配 `{id}` 而不落到新建页，但按解码路径裁决的 `AuthPlugin` 与 `AuthorizationPlugin` 规则看到的仍是 `/base/create`。ID 不能是 `.` 或 `..`：WHATWG URL 解析把这两个段及其 `%2E` 转义形式都当作点段折叠，服务端 `canonical_path` 对点段返回 400，因此这类记录没有可用的详情与编辑地址，业务 ID 需避开这两个值。编辑与详情每次 mount 重新取数；`mount_form` 的一次性副作用只在 `MountReason::Initial` 下执行。重挂会恢复表单输入并重新取得记录。
 
-列表带着查询时，整行链接与新建入口把列表此刻的地址记成子页的 `return_to`（`ResourceRoutes::with_return_to`），例如 `/notes/1/edit?return_to=%2Fnotes%3Fnotes_page%3D3`；列表没有查询串时子页地址不带它。详情、编辑与新建页在每次 mount 用 `ResourceRoutes::return_to(query)` 取回列表地址：删除成功、取消、结果页的 `Back to <localized_plural_label>`、新建后 `AfterCreate::Index` 与结果未确认的回跳都去这个地址，详情到编辑、新建后进编辑页与动作后重进本页时继续带着它。
+列表带着查询时，整行链接与新建入口把列表此刻的地址记成子页的 `return_to`（`ResourceRoutes::append_return_to`），例如 `/notes/1/edit?return_to=%2Fnotes%3Fnotes_page%3D3`；列表没有查询串时子页地址不带它。详情、编辑与新建页在每次 mount 用 `ResourceRoutes::return_to(query)` 取回列表地址：删除成功、取消、结果页的 `Back to <localized_plural_label>`、新建后 `AfterCreate::Index` 与结果未确认的回跳都去这个地址，详情到编辑、新建后进编辑页与动作后重进本页时继续带着它。
 
 详情页的编辑入口另带 `from=view`，例如 `/notes/1/edit?from=view&return_to=..`：这样进入的编辑页取消回到带同一个 `return_to` 的详情，Panel 面包屑在列表段与当前页之间插入链到详情的 `<localized_label> details`；删除成功仍回列表。`return_to` 只接受本 Resource 的列表路径本身或它加查询串，不超过 2048 字节，不含 `#`、空格与控制字符，其余取值回到不带查询的列表地址，回跳因此到不了别的页面。
 

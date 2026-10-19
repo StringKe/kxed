@@ -84,7 +84,7 @@ impl Settle {
         for (outcome, count) in outcomes {
             if count > 0 {
                 metrics::counter!(
-                    "kxed_search_sync_ops_total",
+                    "kxed_search_sync_operations_total",
                     "index" => index.to_owned(),
                     "outcome" => outcome
                 )

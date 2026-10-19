@@ -28,7 +28,7 @@ pub fn local_return_path(data: &[u8]) -> bool {
 }
 
 /// Fly 详情、编辑与新建页的查询串：`return_to` 取回的地址只能是本列表或它加查询串，同站解析后路径仍是本列表；
-/// 取回的地址经 `with_return_to` 记进子页后再读一遍，得到同一个地址。
+/// 取回的地址经 `append_return_to` 记进子页后再读一遍，得到同一个地址。
 pub fn fly_return_to(data: &[u8]) -> bool {
     let Ok(query) = std::str::from_utf8(data) else {
         return false;
@@ -54,7 +54,7 @@ pub fn fly_return_to(data: &[u8]) -> bool {
     let joined = site.join(&back).expect("a list address resolves");
     assert_eq!(joined.origin(), site.origin(), "{back:?} leaves the site");
     assert_eq!(joined.path(), index, "{back:?} leaves the list");
-    let child = routes.with_return_to(routes.edit("1"), &back);
+    let child = routes.append_return_to(routes.edit("1"), &back);
     let (_, child_query) = child
         .split_once('?')
         .expect("the child page records the list");

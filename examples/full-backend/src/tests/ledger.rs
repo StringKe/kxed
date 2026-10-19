@@ -15,7 +15,7 @@ async fn json(operator: &TestClient, path: &str) -> Value {
 #[test]
 fn keyed_audit_resends_reach_each_durable_subscriber_once() {
     run(|running| async move {
-        let operator = running.with_token(token::operator());
+        let operator = running.client().with_token(token::operator());
         for _ in 0..2 {
             operator
                 .post_json("/audit", &message("ledger-once"))
@@ -44,7 +44,7 @@ fn keyed_audit_resends_reach_each_durable_subscriber_once() {
 #[test]
 fn every_tick_occurrence_records_exactly_one_task() {
     run(|running| async move {
-        let operator = running.with_token(token::operator());
+        let operator = running.client().with_token(token::operator());
         let created: Value = operator.post("/cron/tick").await.assert_status(200).json();
         let id = created["id"].as_str().unwrap().to_owned();
         let deadline = Instant::now() + EVENT_LIMIT;

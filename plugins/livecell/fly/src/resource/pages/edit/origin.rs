@@ -15,14 +15,16 @@ impl<R: ResourceContract> EditPage<R> {
     pub(super) fn edit_url(&self, id: &str) -> String {
         match self.view {
             Some(_) => edit_from_view(&self.routes, id, &self.list),
-            None => self.routes.with_return_to(self.routes.edit(id), &self.list),
+            None => self
+                .routes
+                .append_return_to(self.routes.edit(id), &self.list),
         }
     }
 }
 
 /// 详情页的编辑入口：编辑地址记下来源，列表的 `return_to` 照常带上。
 pub(crate) fn edit_from_view(routes: &ResourceRoutes, id: &str, list: &str) -> String {
-    routes.with_return_to(format!("{}?{FROM_VIEW}", routes.edit(id)), list)
+    routes.append_return_to(format!("{}?{FROM_VIEW}", routes.edit(id)), list)
 }
 
 /// 从详情进入时，取消与面包屑要回到的详情地址；直接打开或从列表进入时没有这一段。
@@ -37,5 +39,5 @@ pub(crate) fn view_return(
             .split('&')
             .any(|pair| pair == FROM_VIEW)
     });
-    from_view.then(|| routes.with_return_to(routes.view(id), &routes.return_to(query)))
+    from_view.then(|| routes.append_return_to(routes.view(id), &routes.return_to(query)))
 }

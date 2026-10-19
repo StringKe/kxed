@@ -32,6 +32,9 @@ mod enum_tables;
 #[cfg(test)]
 mod enum_tables_tests;
 pub(crate) mod env_names;
+mod excerpts;
+#[cfg(test)]
+mod excerpts_tests;
 mod fault_matrix;
 #[cfg(test)]
 mod fault_matrix_tests;

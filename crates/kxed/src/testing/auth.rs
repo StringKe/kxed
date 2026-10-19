@@ -34,7 +34,7 @@ impl TestApp {
             .unwrap_or_else(|error| {
                 panic!("acting_as could not sign in {subject} on guard {guard}: {error}")
             });
-        self.with_token(issued.token.expose_secret())
+        self.client().with_token(issued.token.expose_secret())
     }
 
     /// 在 `AuthPlugin::new().with_accounts()` 的账户表里注册一个账户，返回带安全戳的 principal，可直接交给 [`TestApp::acting_as`]。

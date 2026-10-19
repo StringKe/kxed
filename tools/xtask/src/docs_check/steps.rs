@@ -4,11 +4,11 @@
 use super::{
     alerts, changelog, changelog_names, cluster_keys, code_names, codes, command_names,
     config_defaults, config_keys, config_names, doc_index, doc_names, documents, enum_tables,
-    env_names, fault_matrix, fixtures, guide_pages, known_issues, layout, licenses, metric_names,
-    metrics, naming_exceptions, non_exhaustive, ownership, paragraph_length, patch_markers,
-    patch_retirement, patches, plugin_index, prelude, process_local, read, releasing,
-    removed_names, repetition, rule_tables, snippets, spec_modules, table_columns, tools,
-    translations, upgrading, verification_claims, verification_index, verification_unknowns,
+    env_names, excerpts, fault_matrix, fixtures, guide_pages, known_issues, layout, licenses,
+    metric_names, metrics, naming_exceptions, non_exhaustive, ownership, paragraph_length,
+    patch_markers, patch_retirement, patches, plugin_index, prelude, process_local, read,
+    releasing, removed_names, repetition, rule_tables, snippets, spec_modules, table_columns,
+    tools, translations, upgrading, verification_claims, verification_index, verification_unknowns,
     Tracked,
 };
 use crate::guide_check::catalog;
@@ -34,6 +34,7 @@ const STEPS: &[Step] = &[
     Step::Always(command_names::run),
     Step::Always(licenses::run),
     Step::Always(snippets::run),
+    Step::Always(excerpts::run),
     Step::Features(documents::run),
     Step::Always(translations::check),
     Step::Present(alerts::README, alerts::check),
