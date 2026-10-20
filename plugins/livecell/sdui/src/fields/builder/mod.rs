@@ -187,6 +187,7 @@ impl Builder {
                 && !collecting(ctx)
                 && self.add_name(ctx).starts_with("$field."),
             identities: Vec::new(),
+            target: String::new(),
         }
     }
 
@@ -217,6 +218,8 @@ pub(super) struct BlockPlan {
     pub clone_payload: bool,
     /// 每块随集合按钮发出的身份，按渲染下标排列。
     pub identities: Vec<Option<serde_json::Value>>,
+    /// `ClosureCtx::item_path` 换算后的集合目标，整组块按钮与 picker 共用，只进 `$field.*` 参数。
+    pub target: String,
 }
 
 fn resolve(action: &Option<Closure<String>>, default: &str, ctx: &ClosureCtx<'_>) -> String {

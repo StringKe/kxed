@@ -49,6 +49,7 @@ impl Builder {
                     .map(|(key, _)| Some(json!({"id": key})))
                     .collect(),
             };
+            plan.target = ctx.item_path(&prepared.name);
             let rendered = blocks
                 .iter()
                 .zip(&identities)
@@ -60,7 +61,7 @@ impl Builder {
             let mut control = HtmlDiv::new()
                 .class(ElementKind::BUILDER.default_classes())
                 .children(rendered);
-            let picker = plan.addable.then(|| self.picker(&prepared, &ctx)).flatten();
+            let picker = plan.addable.then(|| self.picker(&plan, &ctx)).flatten();
             if let Some(picker) = picker {
                 control = control.child(picker);
             }
@@ -201,7 +202,7 @@ impl Builder {
             register_copies(ctx, &prepared.name, &identity.0, fields);
         }
         let target = BlockTarget {
-            name: ctx.item_path(&prepared.name),
+            name: &plan.target,
             index,
             key: &identity.0,
             kind: &identity.1,
@@ -226,12 +227,12 @@ impl Builder {
     }
 
     /// picker 是一排平铺按钮。图标先于文字，两者共用同一个按钮，因此没有多列排布可言。
-    fn picker(&self, prepared: &PreparedField<'_>, ctx: &ClosureCtx<'_>) -> Option<Html> {
+    fn picker(&self, plan: &BlockPlan, ctx: &ClosureCtx<'_>) -> Option<Html> {
         if self.block_types().is_empty() {
             return None;
         }
         let add = self.add_name(ctx);
-        let target = ctx.item_path(&prepared.name);
+        let target = &plan.target;
         let mut types = HtmlDiv::new().class(ElementKind::BUILDER_TYPES.default_classes());
         for block_type in self.block_types() {
             let kind = block_type.name.get(ctx);

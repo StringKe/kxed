@@ -22,8 +22,8 @@ pub(super) struct ItemActions<'a> {
     pub reorder: String,
     pub delete: String,
     pub add: String,
-    /// `ClosureCtx::item_path` 换算后的字段名，只进 `$field.*` 参数。
-    pub name: String,
+    /// 整组共用的集合目标 `ItemPlan::target`。
+    pub name: &'a str,
     pub index: usize,
     pub key: &'a str,
     pub identity: Option<Value>,
@@ -87,14 +87,14 @@ impl ItemActions<'_> {
 pub(super) fn add_button(
     action: &str,
     name: &str,
+    plan: &ItemPlan,
     label: &str,
     layout: RepeaterLayout,
-    ctx: &ClosureCtx<'_>,
 ) -> HtmlButton {
     // 一维数组要推标量：`$field.add` 收到字符串会当成 block kind 建对象，因此传 null。
     let params = match (action.starts_with("$field."), layout) {
-        (true, RepeaterLayout::Simple) => json!([ctx.item_path(name), Value::Null]),
-        (true, _) => json!([ctx.item_path(name)]),
+        (true, RepeaterLayout::Simple) => json!([plan.target, Value::Null]),
+        (true, _) => json!([plan.target]),
         (false, _) => json!([name]),
     };
     HtmlButton::new()

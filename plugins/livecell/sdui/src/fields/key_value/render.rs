@@ -117,7 +117,8 @@ impl KeyValue {
         let index = row.index;
         let name = prepared.name.as_str();
         let cell = |part: &str| {
-            prepared.control_attributes_at_item(&ctx.item_path(&format!("{name}.{index}.{part}")))
+            prepared
+                .control_attributes_for_resolved(&ctx.item_path(&format!("{name}.{index}.{part}")))
         };
         let mut key_input = HtmlInput::new()
             .with_attributes(cell("key"))

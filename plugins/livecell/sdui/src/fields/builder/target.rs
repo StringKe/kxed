@@ -6,8 +6,8 @@ use serde_json::{json, Value};
 /// 一块的定位信息。`$field.*` 带路径、下标与块身份，服务端按身份在应用时的合并视图里找块；
 /// 自定义动作则需要 key 与 kind 才能自己找回记录。
 pub(super) struct BlockTarget<'a> {
-    /// `ClosureCtx::item_path` 换算后的字段名，只进 `$field.*` 参数。
-    pub(super) name: String,
+    /// 整组共用的集合目标 `BlockPlan::target`。
+    pub(super) name: &'a str,
     pub(super) index: usize,
     pub(super) key: &'a str,
     pub(super) kind: &'a str,

@@ -717,7 +717,7 @@ field store 只记客户端写过的路径。下标写入与全部 `$field.*` �
 
    - 条目内控件的 `data-livecell-model`、`data-livecell-bind`、`data-livecell-restore`、上传目标与 `$field.*` 按钮参数里的字段名（首参）都经 `ClosureCtx::item_path`（即以页面合并视图为根的 `store::item_path`）把途经数组的下标换成身份段。例如 `field:members.@2.email`、嵌套 Repeater 内层新增按钮的 `["members.@2.phones"]`：渲染后外层前面的条目被删，写入和调用仍落在原条目上。`PreparedField::wire_target` 是它的 `field:` 形态。Repeater 与 Builder 在登记渲染方式之后、渲染条目之前为自己的数组建一份 `store::ItemPaths`（嵌套时链到外层的那份），条目里的字段换算时直接查表，每个数组每次渲染只扫一遍，换算结果与 `store::item_path` 相同。
    - 自定义（非 `$field.` 开头）动作的参数保持原样，控件的 `name`、校验错误键与组件看到的事件仍按位置。没有唯一身份的条目（标量、null、身份重复或含 `.`）保留位置。
-   - KeyValue 同样为自己的数组建一份 `store::ItemPaths`，行内键、值输入框的 `field:` 目标查表换成身份段；行内按钮共用整组的一个集合目标，在行循环之前算一次。Repeater 与 Builder 渲染时把声明条目按 key 建一次映射，store 里的条目查表取用，不逐条线性匹配。
+   - KeyValue 同样为自己的数组建一份 `store::ItemPaths`，行内键、值输入框的 `field:` 目标查表换成身份段；Repeater、Builder 与 KeyValue 的条目按钮共用整组的一个集合目标，在条目循环之前算一次。Repeater 与 Builder 渲染时把声明条目按 key 建一次映射，store 里的条目查表取用，不逐条线性匹配。
    - 下标必须是条目在合并视图数组里的位置，渲染时跳过的条目也占位。例如 TagsInput 只画字符串条目，标签的下标仍按整个数组计数。
 
    各控件发出的操作：

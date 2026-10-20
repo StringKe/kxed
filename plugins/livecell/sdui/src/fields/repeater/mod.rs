@@ -306,6 +306,7 @@ impl Repeater {
                 && !collecting(ctx)
                 && self.add_name(ctx).starts_with("$field."),
             identities: Vec::new(),
+            target: String::new(),
         }
     }
 }
@@ -326,6 +327,8 @@ pub(super) struct ItemPlan {
     pub clone_payload: bool,
     /// 每个条目随集合按钮发出的身份，按渲染下标排列。
     pub identities: Vec<Option<Value>>,
+    /// `ClosureCtx::item_path` 换算后的集合目标，整组条目按钮共用，只进 `$field.*` 参数。
+    pub target: String,
 }
 
 fn item_count(value: Option<&Value>) -> usize {

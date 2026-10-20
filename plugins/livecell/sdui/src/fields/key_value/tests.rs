@@ -91,20 +91,28 @@ fn add_action_label_writes_the_same_slot_as_add_label() {
     assert!(html.contains("New header"), "{html}");
 }
 
+/// 嵌在 Repeater 条目里时集合目标带外层条目的身份段，行按钮首参要与 `store::item_path` 逐字相同。
 #[test]
-fn a_large_key_value_names_every_row_button_after_the_same_collection() {
-    let entries = (0..500).map(|n| KeyValueEntry::new(format!("k{n}"), format!("v{n}")));
-    let html = KeyValue::make("headers")
-        .entries(entries)
-        .reorderable()
-        .render()
+fn a_large_nested_key_value_names_every_row_button_after_the_identity_target() {
+    let headers: Vec<_> = (0..500)
+        .map(|n| json!({"key": format!("k{n}"), "value": format!("v{n}")}))
+        .collect();
+    let state = json!({"members": [{"id": "a", "headers": []}, {"id": "b", "headers": headers}]});
+    let errors = BTreeMap::new();
+    let viewer = Viewer::anonymous();
+    let ctx = ClosureCtx::for_render(&errors, &state, &viewer, RenderOperation::Direct, false);
+    let html = crate::Repeater::make("members")
+        .schema(crate::Schema::new().component(KeyValue::make("headers").reorderable()))
+        .render_with_context(&ctx)
         .into_string();
+    let target = crate::store::item_path(&state, "members.1.headers");
+    assert_ne!(target, "members.1.headers");
     assert_eq!(html.matches("aria-label=\"Remove entry\"").count(), 500);
     for index in [0, 1, 250, 499] {
-        let params = format!("data-livecell-params=\"[&quot;headers&quot;,{index},");
+        let params = format!("data-livecell-params=\"[&quot;{target}&quot;,{index},");
         assert!(
             html.contains(&params),
-            "row {index} in {} bytes",
+            "row {index} under {target} in {} bytes",
             html.len()
         );
     }

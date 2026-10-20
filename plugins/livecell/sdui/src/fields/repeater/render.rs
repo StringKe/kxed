@@ -38,6 +38,7 @@ impl Repeater {
             };
             let mut plan = self.plan(&ctx, items.len());
             plan.identities = self.identities(&ctx, &prepared.name, &keys);
+            plan.target = ctx.item_path(&prepared.name);
             let layout = self.layout();
             let body = match layout {
                 RepeaterLayout::Table => self.table_body(&prepared, &ctx, &items, &keys, &plan),
@@ -110,9 +111,9 @@ impl Repeater {
             control = control.child(add_button(
                 &self.add_name(ctx),
                 &prepared.name,
+                plan,
                 &self.add_text(ctx),
                 layout,
-                ctx,
             ));
         }
         control.to_html()
@@ -139,7 +140,7 @@ impl Repeater {
         index: usize,
         key: &'a str,
         rendered: RenderedPaths,
-        plan: &ItemPlan,
+        plan: &'a ItemPlan,
     ) -> ItemActions<'a> {
         if plan.clone_payload {
             register_copies(ctx, &prepared.name, key, rendered.fields());
@@ -149,7 +150,7 @@ impl Repeater {
             reorder: self.reorder_name(ctx),
             delete: self.delete_name(ctx),
             add: self.add_name(ctx),
-            name: ctx.item_path(&prepared.name),
+            name: &plan.target,
             index,
             key,
             identity,
