@@ -4,7 +4,7 @@
 mod presentation;
 
 use super::recent::Recent;
-use super::roles::{self, Operators, TenantRoles};
+use super::roles::{self, TenantRoles};
 use super::{admin_log, after, denied, id_cursor, input_failure, page, Accounts, Read};
 use crate::account::{AccountError, ManagerGuard, MemberRecord, SharedAccountService};
 use crate::i18n::text;
@@ -18,16 +18,14 @@ use kxed_livecell_sdui::{
 use presentation::{value, CHANGE_ROLE, REMOVE};
 use serde_json::Value;
 use std::marker::PhantomData;
-use std::sync::Arc;
 
 const SOURCE: &str = "members_page";
 
-/// `R` 是应用的租户角色，见 [`TenantRoles`]；`R` 里的管理员角色能打开这一页。
+/// `R` 是应用的租户角色，见 [`TenantRoles`]；`R` 里的管理员角色能打开这一页，角色不在 `R` 里的成员（旧角色与运维角色）不归这一页管。
 /// service 与 guard 用 `FlyAccounts::members_resource` 给出的那一份。
 pub struct MembersResource<R> {
     accounts: Accounts,
     members: Recent<(String, i64), Option<MemberRecord>>,
-    operators: Option<Arc<Operators>>,
     roles: PhantomData<fn() -> R>,
 }
 
@@ -36,7 +34,6 @@ impl<R> Clone for MembersResource<R> {
         Self {
             accounts: self.accounts.clone(),
             members: self.members.clone(),
-            operators: self.operators.clone(),
             roles: PhantomData,
         }
     }
@@ -55,36 +52,19 @@ impl<R: TenantRoles> MembersResource<R> {
         Self {
             accounts: Accounts::new(service, guard.as_ref()),
             members: Recent::default(),
-            operators: None,
             roles: PhantomData,
         }
     }
 
-    /// 用户管理页的运维范围：运维租户的这一页里，运维角色的成员不归租户管理员管，只有运维能授予或撤销运维角色。
-    pub fn with_operators(self, operators: Operators) -> Self {
-        Self {
-            operators: Some(Arc::new(operators)),
-            ..self
-        }
-    }
-
-    /// `tenant` 里的运维角色，不是运维租户时为空。
-    fn operator_roles(&self, tenant: &str) -> &[String] {
-        match &self.operators {
-            Some(operators) if operators.tenant == tenant => &operators.roles,
-            _ => &[],
-        }
-    }
-
     async fn scope(&self, viewer: &Viewer, read: Read) -> Result<Option<Scope>, ResourceError> {
-        let (Some(caller), Some(tenant)) = (self.accounts.caller(viewer), viewer.tenant()) else {
+        let (Some(actor), Some(tenant)) = (self.accounts.actor(viewer), viewer.tenant()) else {
             return Ok(None);
         };
-        let role = self.accounts.role(caller, tenant, read).await?;
+        let role = self.accounts.find_role(actor, tenant, read).await?;
         Ok(role
             .filter(|role| roles::is_manager::<R>(role))
             .map(|role| Scope {
-                actor: caller,
+                actor,
                 tenant: tenant.to_owned(),
                 rank: roles::rank::<R>(&role),
             }))
@@ -119,21 +99,21 @@ impl<R: TenantRoles> MembersResource<R> {
 
     async fn lookup(&self, tenant: &str, id: i64) -> Result<Option<MemberRecord>, ResourceError> {
         let admin = self.accounts.admin()?;
-        let Some(role) = admin.role(id, tenant).await? else {
+        let Some(role) = admin.find_role(id, tenant).await? else {
             return Ok(None);
         };
         let account = admin.find_by_id(id).await?;
         Ok(account.map(|account| MemberRecord { account, role }))
     }
 
-    /// 调用者自己的成员关系不在这里改；角色高于调用者的成员也不归他管。
+    /// 调用者自己的成员关系不在这里改；角色高于调用者或不在 `R` 里的成员也不归他管，与事务里的 `ManagerGuard::check` 同一个结论。
     async fn manages(&self, scope: &Scope, id: i64, read: Read) -> Result<bool, ResourceError> {
         if id == scope.actor {
             return Ok(false);
         }
         let member = self.member(scope, id, read).await?;
-        let operator = self.operator_roles(&scope.tenant).contains(&member.role);
-        Ok(!operator && roles::rank::<R>(&member.role) >= scope.rank)
+        let rank = roles::rank::<R>(&member.role);
+        Ok(rank != usize::MAX && rank >= scope.rank)
     }
 
     /// 新角色要在 `R::ROLES` 里，且不高于调用者自己的角色；不合时错误落在角色字段上。
@@ -157,9 +137,7 @@ impl<R: TenantRoles> MembersResource<R> {
     ) -> Result<(), ResourceError> {
         let managers = R::managers();
         let guard = ManagerGuard::keep(&managers).ok_or_else(denied)?;
-        let guard = guard
-            .by_actor(scope.actor, R::ROLES)
-            .with_operator_roles(self.operator_roles(&scope.tenant));
+        let guard = guard.with_actor(scope.actor, R::ROLES);
         let admin = self.accounts.admin()?;
         let changed = match role {
             Some(role) => admin.update_member(id, &scope.tenant, role, guard).await,
@@ -277,7 +255,7 @@ impl<R: TenantRoles> ResourceContract for MembersResource<R> {
         let role = Self::grantable(&scope, data)?;
         let admin = self.accounts.admin()?;
         let username = cell_text(data.get("username"));
-        let Some(user) = admin.user_id(username.trim()).await? else {
+        let Some(user) = admin.find_user_id(username.trim()).await? else {
             let unknown =
                 ResourceError::builtin(ResourceErrorKind::NotFound, "fly-members-unknown-user");
             return Err(unknown.on_field("username"));

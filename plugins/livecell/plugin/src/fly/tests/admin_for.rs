@@ -1,5 +1,5 @@
 //! `FlyAccounts::admin_for(actor)` 与内置页面同一组上限：加入与改角色不能越过调用者自己的角色，普通成员什么都改不了，
-//! 开通租户只给 `with_operators` 登记的运维；越权一律 403，什么都不写。没有 `with_roles` 登记时取不到它。
+//! 开通租户与其余成员关系以外的写入只给 `with_operators` 登记的运维；越权一律 403，什么都不写。没有 `with_roles` 登记时取不到它。
 
 use super::commands::{booted, booted_with, scratch, PASSWORD};
 use crate::FlyAccounts;
@@ -86,7 +86,7 @@ async fn an_actor_grants_no_more_than_their_own_role() {
     std::fs::remove_dir_all(directory).unwrap();
 }
 
-/// 运维角色不在 `R` 里，不按「清单外的旧角色谁都能改」处理：运维租户里的租户管理员授予、降级或移出运维都是 403，什么都不写；运维自己能做这三件事。
+/// 运维角色不在 `R` 里，租户管理员动不了它：运维租户里的租户管理员授予、降级或移出运维都是 403，什么都不写；运维自己能做这三件事。
 #[tokio::test]
 async fn only_an_operator_grants_or_revokes_an_operator_role() {
     let directory = scratch();
@@ -134,6 +134,58 @@ async fn only_an_operator_grants_or_revokes_an_operator_role() {
     as_olivia.remove_member(oscar, "ops").await.unwrap();
     assert_eq!(role(dave).await.unwrap().as_deref(), Some("operator"));
     assert_eq!(role(oscar).await.unwrap(), None);
+
+    running.shutdown().await.unwrap();
+    std::fs::remove_dir_all(directory).unwrap();
+}
+
+/// 成员关系以外的写入与用户管理页同一个开放范围：业务租户的管理员开户、建租户、停用、改密码、删号与清两步验证都是 403
+/// `fly_account_denied`，什么都不写；运维照常写入，`admin()` 不判定。
+#[tokio::test]
+async fn account_writes_need_an_operator() {
+    let directory = scratch();
+    let registered = |plugin: crate::FlyDatabaseAccountPlugin| {
+        let operators = Operators::new("ops", ["operator"]);
+        plugin.with_roles::<Roles>().with_operators(operators)
+    };
+    let mut running = booted_with(&directory, registered).await;
+    let accounts = running.require_state::<FlyAccounts>().unwrap();
+    let admin = accounts.admin().unwrap();
+    assert!(admin.create_tenant("ops", "Operations").await.unwrap());
+    let alice = admin.create_user(account("alice")).await.unwrap();
+    let bob = admin.create_user(account("bob")).await.unwrap();
+    let olivia = admin.create_user(account("olivia")).await.unwrap();
+    admin.add_member(alice, "acme", "owner").await.unwrap();
+    admin.add_member(bob, "acme", "member").await.unwrap();
+    admin.add_member(olivia, "ops", "operator").await.unwrap();
+    let denied = |error: kxed_core::AppErr| {
+        assert_eq!(error.status(), StatusCode::FORBIDDEN);
+        assert_eq!(error.code(), Some("fly_account_denied"));
+    };
+
+    let as_alice = accounts.admin_for(alice).unwrap();
+    denied(as_alice.create_user(account("erin")).await.unwrap_err());
+    assert_eq!(admin.find_user_id("erin").await.unwrap(), None);
+    denied(
+        as_alice
+            .create_tenant("initech", "Initech")
+            .await
+            .unwrap_err(),
+    );
+    assert!(admin.find_tenant("initech").await.unwrap().is_none());
+    denied(as_alice.set_disabled(bob, true).await.unwrap_err());
+    let password = kxed_core::SecretString::from("another long password");
+    denied(as_alice.set_password(bob, password).await.unwrap_err());
+    denied(as_alice.reset_totp(bob).await.unwrap_err());
+    denied(as_alice.delete_user(bob).await.unwrap_err());
+    let bob_row = admin.find_by_id(bob).await.unwrap().unwrap();
+    assert!(!bob_row.disabled);
+
+    let as_olivia = accounts.admin_for(olivia).unwrap();
+    as_olivia.set_disabled(bob, true).await.unwrap();
+    assert!(as_olivia.create_tenant("initech", "Initech").await.unwrap());
+    as_olivia.delete_user(bob).await.unwrap();
+    assert!(admin.find_by_id(bob).await.unwrap().is_none());
 
     running.shutdown().await.unwrap();
     std::fs::remove_dir_all(directory).unwrap();

@@ -63,7 +63,7 @@ target/debug/kxed-example-fly-tenant
 
 ## 运维命令
 
-注册了 `FlyAccountPlugin`，binary 就带 `fly` 命令，真实后台用它们开户，不需要自己写 seeder。下面的命令在另一个终端运行，先照上一节构建 binary 并 `export` 同样的 `KXED__DATABASE__URL` 与 `KXED__APP__KEY`。`fly tenant create` 遇到已存在且名字相同的租户时输出 `changed: false`；名字不同以 1 退出，不改名：
+注册了 `FlyAccountPlugin`，binary 就带 `fly` 命令，真实后台用它们开户，不需要自己写 seeder。下面的命令在另一个终端运行，先照上一节构建 binary 并 `export` 同样的 `KXED__DATABASE__URL` 与 `KXED__APP__KEY`。`fly tenant create` 遇到已存在且名字相同的租户时输出 `created: false`；名字不同以 1 退出，不改名：
 
 ```bash
 target/debug/kxed-example-fly-tenant fly tenant create initech "Initech"

@@ -50,7 +50,7 @@ impl Accounts {
     }
 
     /// 账户 id 取自认证 session 的 subject。两套账户表的 id 都是整数，guard 不是这套账户的 guard 时同一个数字是另一个人，不认。
-    fn caller(&self, viewer: &Viewer) -> Option<i64> {
+    fn actor(&self, viewer: &Viewer) -> Option<i64> {
         if viewer.guard() != Some(&*self.guard) {
             return None;
         }
@@ -64,19 +64,19 @@ impl Accounts {
             .ok_or_else(|| ResourceError::operation(ResourceErrorKind::Failed))
     }
 
-    async fn role(
+    async fn find_role(
         &self,
-        caller: i64,
+        actor: i64,
         tenant: &str,
         read: Read,
     ) -> Result<Option<String>, ResourceError> {
-        let key = (caller, tenant.to_owned());
+        let key = (actor, tenant.to_owned());
         if read == Read::Recent {
             if let Some(role) = self.roles.get(&key) {
                 return Ok(role);
             }
         }
-        let role = self.admin()?.role(caller, tenant).await?;
+        let role = self.admin()?.find_role(actor, tenant).await?;
         self.roles.put(key, role.clone());
         Ok(role)
     }

@@ -37,11 +37,11 @@ async fn sqlite_a_transaction_on_another_database_deletes_nothing() {
     );
     txn.commit().await.unwrap();
     assert_eq!(
-        fixture.accounts.user_id("bob").await.unwrap(),
+        fixture.accounts.find_user_id("bob").await.unwrap(),
         Some(fixture.bob)
     );
     assert_eq!(
-        mirror.accounts.user_id("bob").await.unwrap(),
+        mirror.accounts.find_user_id("bob").await.unwrap(),
         Some(mirror.bob)
     );
 
@@ -52,7 +52,7 @@ async fn sqlite_a_transaction_on_another_database_deletes_nothing() {
         .await
         .unwrap();
     txn.commit().await.unwrap();
-    assert_eq!(fixture.accounts.user_id("bob").await.unwrap(), None);
+    assert_eq!(fixture.accounts.find_user_id("bob").await.unwrap(), None);
 
     db.close().await.unwrap();
     elsewhere.close().await.unwrap();

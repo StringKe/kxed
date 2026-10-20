@@ -50,17 +50,16 @@ impl From<OperatorsError> for FlyAccountResourceError {
 }
 
 impl FlyAccounts {
-    /// 本租户成员页，`R` 是 `with_roles` 登记的租户角色，其中的管理员角色能打开它；`with_operators` 登记的运维角色在这一页里不归租户管理员管。service 与缺省 guard 在 `FlyAccountPlugin` 启动时才确定，
+    /// 本租户成员页，`R` 是 `with_roles` 登记的租户角色，其中的管理员角色能打开它；不在 `R` 里的角色（运维角色与旧角色）在这一页里不归租户管理员管。service 与缺省 guard 在 `FlyAccountPlugin` 启动时才确定，
     /// 在 `with_panels` 回调里或启动之后调用；之前调用返回 `Unavailable`，`with_guard` 写明了 guard 且 service 已给出时不受限。
     pub fn members_resource<R: TenantRoles>(
         &self,
     ) -> Result<MembersResource<R>, FlyAccountResourceError> {
         self.require_roles::<R>()?;
-        let page = MembersResource::new(self.service()?.clone(), self.account_guard()?);
-        Ok(match self.registered_operators() {
-            Some(operators) => page.with_operators(operators.clone()),
-            None => page,
-        })
+        Ok(MembersResource::new(
+            self.service()?.clone(),
+            self.account_guard()?,
+        ))
     }
 
     /// 全站用户管理页，只对当前在 `with_operators` 登记的租户里、角色属于登记的运维角色的人开放；「开通租户」给新租户的第一个管理员

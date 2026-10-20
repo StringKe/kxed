@@ -177,7 +177,7 @@ impl FlyAccounts {
             return Ok(None);
         };
         match self.service()?.admin_ref() {
-            Some(admin) => admin.role(user, tenant).await,
+            Some(admin) => admin.find_role(user, tenant).await,
             None => Ok(None),
         }
     }

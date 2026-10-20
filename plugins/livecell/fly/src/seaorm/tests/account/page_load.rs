@@ -135,7 +135,7 @@ pub(super) async fn the_caller_is_rechecked_inside_the_write(db: &DatabaseConnec
     grant_role(&accounts, dave, "acme", "admin").await;
     let managers = Roles::managers();
     let guard = ManagerGuard::keep(&managers).unwrap();
-    let guard = guard.by_actor(alice, Roles::ROLES);
+    let guard = guard.with_actor(alice, Roles::ROLES);
     let denied = Err(AccountError::Denied);
     let above = accounts.update_member(bob, "acme", "owner", guard).await;
     assert_eq!(above, denied);
@@ -154,5 +154,5 @@ pub(super) async fn the_caller_is_rechecked_inside_the_write(db: &DatabaseConnec
 }
 
 async fn acme_role(accounts: &SeaOrmAccountService, user: i64) -> Option<String> {
-    accounts.role(user, "acme").await.unwrap()
+    accounts.find_role(user, "acme").await.unwrap()
 }

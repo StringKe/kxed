@@ -35,7 +35,7 @@ pub(super) async fn run<R: TenantRoles>(
         ResourceError::builtin(ResourceErrorKind::NotFound, "fly-members-unknown-user")
             .on_field("username")
     };
-    let Some(user) = admin.user_id(&field(data, "username")).await? else {
+    let Some(user) = admin.find_user_id(&field(data, "username")).await? else {
         return Err(unknown());
     };
     let created = admin.provision_tenant(&id, &name, user, role).await;

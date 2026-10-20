@@ -23,14 +23,14 @@ pub(super) const PROVISION: &str = "provision_tenant";
 pub(super) const CONFIRMED: [&str; 4] = [DISABLE, RESET_PASSWORD, RESET_TWO_FACTOR, DELETE];
 
 /// 记录投影只有页面要显示的字段；密码哈希、安全戳与密钥不在 `AccountRecord` 里，也就进不了 store。`you` 标出调用者自己那一行。
-pub(super) fn value(account: &AccountRecord, caller: i64) -> Value {
+pub(super) fn value(account: &AccountRecord, actor: i64) -> Value {
     json!({
         "id": account.id,
         "username": account.username,
         "display_name": account.display_name,
         "disabled": account.disabled,
         "totp_enabled": account.totp_enabled,
-        "you": account.id == caller,
+        "you": account.id == actor,
     })
 }
 

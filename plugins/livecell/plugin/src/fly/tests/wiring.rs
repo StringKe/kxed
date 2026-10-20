@@ -115,7 +115,7 @@ mod elsewhere {
         async fn create_user(&self, _: NewAccount<'_>) -> Result<i64, AccountError> {
             Err(UNUSED)
         }
-        async fn user_id(&self, _: &str) -> Result<Option<i64>, AccountError> {
+        async fn find_user_id(&self, _: &str) -> Result<Option<i64>, AccountError> {
             Err(UNUSED)
         }
         async fn find_by_username(&self, _: &str) -> Result<Option<AccountRecord>, AccountError> {
@@ -176,7 +176,7 @@ mod elsewhere {
         ) -> Result<(), AccountError> {
             Err(UNUSED)
         }
-        async fn role(&self, _: i64, _: &str) -> Result<Option<String>, AccountError> {
+        async fn find_role(&self, _: i64, _: &str) -> Result<Option<String>, AccountError> {
             Err(UNUSED)
         }
         async fn import_totp(&self, _: i64, _: &[u8]) -> Result<(), AccountError> {

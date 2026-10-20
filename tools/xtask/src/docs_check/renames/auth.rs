@@ -13,7 +13,7 @@ pub(super) const RENAMES: &[(&str, &str, &str)] = &[
     ("SeaOrmAccounts::list", "SeaOrmAccounts::list_users", "account-method-names"),
     ("show_user_by_id", "find_by_id", "account-method-names"),
     ("show_user", "find_by_username", "account-method-names"),
-    ("find_user", "user_id", "account-method-names"),
+    ("find_user", "find_user_id", "account-method-names"),
     ("FlyAdmin::require_user", "FlyAdmin::require_user_id", "account-method-names"),
     ("require_admin", "FlyAccounts::admin()", "account-method-names"),
     ("require_state::<FlyAccounts>", "ctx.fly_accounts()", "account-method-names"),

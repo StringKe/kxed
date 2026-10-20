@@ -46,7 +46,7 @@ pub(super) async fn roles_come_from_the_declared_list_and_stop_at_the_callers_ow
         .await;
     assert_eq!(failure(created), on(ResourceErrorKind::Invalid, "role"));
     assert_eq!(
-        accounts.role(bob, "acme").await.unwrap().as_deref(),
+        accounts.find_role(bob, "acme").await.unwrap().as_deref(),
         Some("member")
     );
 
@@ -89,7 +89,7 @@ pub(super) async fn roles_come_from_the_declared_list_and_stop_at_the_callers_ow
     let last = accounts.update_member(dave, "acme", "member", guard).await;
     assert_eq!(last, Err(AccountError::LastManager));
     assert_eq!(
-        accounts.role(dave, "acme").await.unwrap().as_deref(),
+        accounts.find_role(dave, "acme").await.unwrap().as_deref(),
         Some("admin")
     );
     let dave_row = ActionTarget::Record(dave);
@@ -289,7 +289,7 @@ pub(super) async fn operators_provision_a_tenant_with_its_first_manager(db: &Dat
         "Initech"
     );
     assert_eq!(
-        accounts.role(bob, "initech").await.unwrap().as_deref(),
+        accounts.find_role(bob, "initech").await.unwrap().as_deref(),
         Some("owner")
     );
     let plain = member_of(bob, "acme");

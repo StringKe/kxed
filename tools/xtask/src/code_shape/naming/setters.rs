@@ -1,5 +1,5 @@
 //! 同一个配置项只有一种 setter 写法：同一个 impl 里不能既有返回 `Self` 或 `Result<Self, _>` 的公开 `x(self, ..)` 又有 `with_x(self, ..)`，
-//! 有裸名 `x` 时收闭包的变体写 `x_with` 不写 `x_using`；`*Plugin`、`*Options`、`*Service` 与 `*Store` 的 inherent impl 里消耗 `self`
+//! 有裸名 `x` 时收闭包的变体写 `x_with` 不写 `x_using`；`*Plugin`、`*Options`、`*Service`、`*Store` 与 `*Guard` 的 inherent impl 里消耗 `self`
 //! 的配置项只写 `with_x`，登记业务组件的动词见例外；收 `&self` 又不返回 `Self` 的 `with_x` 是包装或转换，不是 setter，要写动词，消耗 `self` 的 setter 不用 `wrap_`、`append_` 前缀；收 `IntoClosure<bool>` 的开关以 `_if` 结尾，由闭包算出的状态词除外；SDUI 与 Fly 组件的开关不收裸 `bool`、无参开关不以 `show_`、`hide_` 开头，有 `visible` 的 impl 同时有 `hidden_if`。适用范围见 `docs/NAMING.md` 第 3 节；同名 getter 不返回 `Self`，不算第二种写法。
 
 use super::exceptions::PLUGIN_REGISTRATIONS;
@@ -12,8 +12,8 @@ const PUBLIC: &[&str] = &["pub fn ", "pub const fn "];
 const PREFIX: &str = "with_";
 const NEGATED: &str = "without_";
 const USING: &str = "_using";
-/// 这些后缀的类型是 plugin、service、存储与按次传入的选项包。
-const WITH_ONLY: &[&str] = &["Plugin", "Options", "Service", "Store"];
+/// 这些后缀的类型是 plugin、service、存储、按次传入的选项包与权限守卫。
+const WITH_ONLY: &[&str] = &["Plugin", "Options", "Service", "Store", "Guard"];
 /// 失败构造器 `with_x(l)?` 也是 setter，返回 `Result<Self, _>`。
 const RETURNS: &[&str] = &["-> Self", "Result<Self"];
 /// 作用域访问把借用交给的闭包参数。
@@ -75,7 +75,7 @@ pub(super) fn failures(name: &str, lines: &[&str]) -> Vec<String> {
             failures.push(format!("{name}:{}: `{setter}` consumes self and returns Self, so it is a setter; `wrap_` and `append_` name wrappers and conversions on `&self`, name the setter after the state it sets", index + 1));
         }
         if let Some(owner) = owner.as_deref().filter(|owner| is_with_only(owner, setter)) {
-            failures.push(format!("{name}:{}: `{owner}::{setter}` configures a plugin, service, store or options value; name it `with_{setter}`, or register a component-declaring verb in exceptions::PLUGIN_REGISTRATIONS", index + 1));
+            failures.push(format!("{name}:{}: `{owner}::{setter}` configures a plugin, service, store, options value or guard; name it `with_{setter}`, or register a component-declaring verb in exceptions::PLUGIN_REGISTRATIONS", index + 1));
         }
         let other = match setter.strip_prefix(PREFIX) {
             Some(bare) => bare.to_owned(),

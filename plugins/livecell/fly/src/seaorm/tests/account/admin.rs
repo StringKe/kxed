@@ -19,7 +19,7 @@ pub(super) async fn through_the_shared_service(db: &DatabaseConnection) {
         password: PASSWORD,
     };
     let erin = admin.create_user(account).await.unwrap();
-    assert_eq!(admin.user_id("erin").await.unwrap(), Some(erin));
+    assert_eq!(admin.find_user_id("erin").await.unwrap(), Some(erin));
     assert_eq!(
         admin.find_tenant("initech").await.unwrap().unwrap().name,
         "Initech"
@@ -28,13 +28,13 @@ pub(super) async fn through_the_shared_service(db: &DatabaseConnection) {
     assert!(admin.min_password_chars() > "short".len());
     assert_eq!(admin.add_member(erin, "initech", "admin").await, Ok(true));
     assert_eq!(
-        admin.role(erin, "initech").await.unwrap().as_deref(),
+        admin.find_role(erin, "initech").await.unwrap().as_deref(),
         Some("admin")
     );
     // 再加一次不改角色并返回 false，改角色只走 update_member：最后一个管理员不被降级也不被移出，`ALLOW_NONE` 时有意放行；改成原角色也算成功。
     assert_eq!(admin.add_member(erin, "initech", "member").await, Ok(false));
     assert_eq!(
-        admin.role(erin, "initech").await.unwrap().as_deref(),
+        admin.find_role(erin, "initech").await.unwrap().as_deref(),
         Some("admin")
     );
     let keep = ManagerGuard::keep(&["admin"]).unwrap();
@@ -47,14 +47,14 @@ pub(super) async fn through_the_shared_service(db: &DatabaseConnection) {
         Err(AccountError::LastManager)
     );
     assert_eq!(
-        admin.role(erin, "initech").await.unwrap().as_deref(),
+        admin.find_role(erin, "initech").await.unwrap().as_deref(),
         Some("admin")
     );
     for role in ["member", "member"] {
         let changed = admin.update_member(erin, "initech", role, ManagerGuard::ALLOW_NONE);
         assert_eq!(changed.await, Ok(()));
         assert_eq!(
-            admin.role(erin, "initech").await.unwrap().as_deref(),
+            admin.find_role(erin, "initech").await.unwrap().as_deref(),
             Some(role)
         );
     }
@@ -64,7 +64,7 @@ pub(super) async fn through_the_shared_service(db: &DatabaseConnection) {
             .await,
         Err(AccountError::NotMember)
     );
-    assert_eq!(admin.role(erin, "globex").await.unwrap(), None);
+    assert_eq!(admin.find_role(erin, "globex").await.unwrap(), None);
     // 租户 id、租户名与成员角色和账户名同一口径：空串、超长与控制字符都不写库。
     let too_long = "a".repeat(81);
     for rejected in ["", too_long.as_str(), "x\n1  root", "rtl\u{202E}txt"] {
@@ -105,20 +105,20 @@ pub(super) async fn through_the_shared_service(db: &DatabaseConnection) {
     }
     assert_eq!(admin.find_tenant("umbrella").await.unwrap(), None);
     assert_eq!(
-        admin.role(erin, "initech").await.unwrap().as_deref(),
+        admin.find_role(erin, "initech").await.unwrap().as_deref(),
         Some("member")
     );
     // 写错的租户与已经移出的成员都是不是成员，没有删掉任何行。
     let remove = |tenant| admin.remove_member(erin, tenant, ManagerGuard::ALLOW_NONE);
     assert_eq!(remove("initehc").await, Err(AccountError::NotMember));
     assert_eq!(remove("initech").await, Ok(()));
-    assert_eq!(admin.role(erin, "initech").await.unwrap(), None);
+    assert_eq!(admin.find_role(erin, "initech").await.unwrap(), None);
     assert_eq!(remove("initech").await, Err(AccountError::NotMember));
     // 开通租户：租户与第一个成员一起建成；租户已存在时什么都不改。
     let opened = admin.provision_tenant("umbrella", "Umbrella", erin, "admin");
     assert_eq!(opened.await, Ok(true));
     assert_eq!(
-        admin.role(erin, "umbrella").await.unwrap().as_deref(),
+        admin.find_role(erin, "umbrella").await.unwrap().as_deref(),
         Some("admin")
     );
     let again = admin.provision_tenant("umbrella", "Renamed", fixture.alice, "admin");
@@ -127,7 +127,10 @@ pub(super) async fn through_the_shared_service(db: &DatabaseConnection) {
         admin.find_tenant("umbrella").await.unwrap().unwrap().name,
         "Umbrella"
     );
-    assert_eq!(admin.role(fixture.alice, "umbrella").await.unwrap(), None);
+    assert_eq!(
+        admin.find_role(fixture.alice, "umbrella").await.unwrap(),
+        None
+    );
     // 查到账户之后它被删除：成员表没有外键，事务里核对账户行，返回 NotFound 且租户一并回滚，同一个 id 之后还能开通。
     let gone = NewAccount {
         username: "frank",

@@ -76,7 +76,7 @@ pub trait AccountAdmin: Send + Sync + 'static {
     ) -> impl Future<Output = Result<i64, AccountError>> + Send;
 
     /// 按规整后的用户名取账户 id。
-    fn user_id(
+    fn find_user_id(
         &self,
         username: &str,
     ) -> impl Future<Output = Result<Option<i64>, AccountError>> + Send;
@@ -165,7 +165,7 @@ pub trait AccountAdmin: Send + Sync + 'static {
         guard: ManagerGuard<'_>,
     ) -> impl Future<Output = Result<(), AccountError>> + Send;
 
-    fn role(
+    fn find_role(
         &self,
         user: i64,
         tenant: &str,

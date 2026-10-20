@@ -84,12 +84,12 @@ impl<R: TenantRoles> UsersResource<R> {
     async fn operator(&self, viewer: &Viewer, read: Read) -> Result<Option<i64>, ResourceError> {
         let tenant = self.operators.tenant.as_str();
         let in_tenant = viewer.tenant() == Some(tenant);
-        let Some(caller) = self.accounts.caller(viewer).filter(|_| in_tenant) else {
+        let Some(actor) = self.accounts.actor(viewer).filter(|_| in_tenant) else {
             return Ok(None);
         };
-        let role = self.accounts.role(caller, tenant, read).await?;
+        let role = self.accounts.find_role(actor, tenant, read).await?;
         let operator = role.is_some_and(|role| self.operators.roles.contains(&role));
-        Ok(operator.then_some(caller))
+        Ok(operator.then_some(actor))
     }
 
     async fn require_operator(&self, viewer: &Viewer, read: Read) -> Result<i64, ResourceError> {

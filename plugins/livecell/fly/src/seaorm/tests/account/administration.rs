@@ -38,17 +38,17 @@ pub(super) async fn administration(db: &DatabaseConnection) {
         );
     }
     assert_eq!(
-        accounts.user_id("alice").await.unwrap(),
+        accounts.find_user_id("alice").await.unwrap(),
         Some(fixture.alice)
     );
-    assert_eq!(accounts.user_id("erin").await.unwrap(), None);
+    assert_eq!(accounts.find_user_id("erin").await.unwrap(), None);
     accounts
         .add_member(fixture.alice, "acme", "member")
         .await
         .unwrap();
     assert_eq!(
         accounts
-            .role(fixture.alice, "acme")
+            .find_role(fixture.alice, "acme")
             .await
             .unwrap()
             .as_deref(),

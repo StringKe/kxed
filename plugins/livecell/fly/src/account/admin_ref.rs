@@ -21,7 +21,7 @@ trait ErasedAccountAdmin: Send + Sync {
     fn find_tenant<'a>(&'a self, id: &'a str) -> AdminFuture<'a, Option<AccountTenant>>;
     fn min_password_chars(&self) -> usize;
     fn create_user<'a>(&'a self, account: NewAccount<'a>) -> AdminFuture<'a, i64>;
-    fn user_id<'a>(&'a self, username: &'a str) -> AdminFuture<'a, Option<i64>>;
+    fn find_user_id<'a>(&'a self, username: &'a str) -> AdminFuture<'a, Option<i64>>;
     fn find_by_username<'a>(&'a self, username: &'a str) -> AdminFuture<'a, Option<AccountRecord>>;
     fn find_by_id(&self, user: i64) -> AdminFuture<'_, Option<AccountRecord>>;
     fn list_users(&self, after: Option<i64>, limit: u64) -> AdminFuture<'_, Vec<AccountRecord>>;
@@ -55,7 +55,7 @@ trait ErasedAccountAdmin: Send + Sync {
         tenant: &'a str,
         guard: ManagerGuard<'a>,
     ) -> AdminFuture<'a, ()>;
-    fn role<'a>(&'a self, user: i64, tenant: &'a str) -> AdminFuture<'a, Option<String>>;
+    fn find_role<'a>(&'a self, user: i64, tenant: &'a str) -> AdminFuture<'a, Option<String>>;
     fn import_totp<'a>(&'a self, user: i64, secret: &'a [u8]) -> AdminFuture<'a, ()>;
     fn reset_totp(&self, user: i64) -> AdminFuture<'_, ()>;
     fn rekey_totp(&self) -> AdminFuture<'_, TotpRekey>;
@@ -92,8 +92,8 @@ impl<A: AccountAdmin> ErasedAccountAdmin for A {
         Box::pin(AccountAdmin::create_user(self, account))
     }
 
-    fn user_id<'a>(&'a self, username: &'a str) -> AdminFuture<'a, Option<i64>> {
-        Box::pin(AccountAdmin::user_id(self, username))
+    fn find_user_id<'a>(&'a self, username: &'a str) -> AdminFuture<'a, Option<i64>> {
+        Box::pin(AccountAdmin::find_user_id(self, username))
     }
 
     fn find_by_username<'a>(&'a self, username: &'a str) -> AdminFuture<'a, Option<AccountRecord>> {
@@ -168,8 +168,8 @@ impl<A: AccountAdmin> ErasedAccountAdmin for A {
         Box::pin(AccountAdmin::remove_member(self, user, tenant, guard))
     }
 
-    fn role<'a>(&'a self, user: i64, tenant: &'a str) -> AdminFuture<'a, Option<String>> {
-        Box::pin(AccountAdmin::role(self, user, tenant))
+    fn find_role<'a>(&'a self, user: i64, tenant: &'a str) -> AdminFuture<'a, Option<String>> {
+        Box::pin(AccountAdmin::find_role(self, user, tenant))
     }
 
     fn import_totp<'a>(&'a self, user: i64, secret: &'a [u8]) -> AdminFuture<'a, ()> {
@@ -228,8 +228,8 @@ impl<'a> AccountAdminRef<'a> {
         self.0.create_user(account).await
     }
 
-    pub async fn user_id(&self, username: &str) -> Result<Option<i64>, AccountError> {
-        self.0.user_id(username).await
+    pub async fn find_user_id(&self, username: &str) -> Result<Option<i64>, AccountError> {
+        self.0.find_user_id(username).await
     }
 
     pub async fn find_by_username(
@@ -312,8 +312,8 @@ impl<'a> AccountAdminRef<'a> {
         self.0.remove_member(user, tenant, guard).await
     }
 
-    pub async fn role(&self, user: i64, tenant: &str) -> Result<Option<String>, AccountError> {
-        self.0.role(user, tenant).await
+    pub async fn find_role(&self, user: i64, tenant: &str) -> Result<Option<String>, AccountError> {
+        self.0.find_role(user, tenant).await
     }
 
     pub async fn import_totp(&self, user: i64, secret: &[u8]) -> Result<(), AccountError> {

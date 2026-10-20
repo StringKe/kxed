@@ -1,7 +1,7 @@
 //! 改角色与移出的守卫：保住租户里的管理员，内置成员页另带上调用者。规则写在 [`ManagerGuard::check`] 一处，
 //! 参考实现与自己实现 `AccountAdmin` 的 service 在同一个事务里锁住行之后都调它，结论不随实现而变。
 
-use super::{AccountError, TenantRole};
+use super::{AccountError, Operators, TenantRole};
 
 /// [`super::AccountAdmin::update_member`] 与 [`super::AccountAdmin::remove_member`] 怎样保住租户里的管理员，
 /// 与 `fly member` 命令的缺省、`--manager-role` 和 `--allow-no-manager` 一一对应；handler 里的 `FlyAdmin` 按登记的那一份自己构造它。
@@ -11,17 +11,18 @@ use super::{AccountError, TenantRole};
 ///
 /// assert!(ManagerGuard::keep(&[]).is_none());
 /// let roles = [TenantRole::manager("admin"), TenantRole::new("member")];
-/// let guard = ManagerGuard::keep(&["admin"]).unwrap().by_actor(7, &roles);
+/// let guard = ManagerGuard::keep(&["admin"]).unwrap().with_actor(7, &roles);
 /// assert_eq!(guard.managers(), ["admin"]);
 /// assert_eq!(guard.actor(), Some(7));
 /// assert!(guard.check_grant("member", Some("admin")).is_ok());
+/// assert!(guard.check_grant("legacy", Some("admin")).is_err());
 /// assert!(ManagerGuard::ALLOW_NONE.managers().is_empty());
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ManagerGuard<'a> {
     managers: &'a [&'a str],
     actor: Option<Actor<'a>>,
-    operator_roles: &'a [String],
+    operators: Option<&'a Operators>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -46,7 +47,7 @@ impl<'a> ManagerGuard<'a> {
     pub const ALLOW_NONE: Self = Self {
         managers: &[],
         actor: None,
-        operator_roles: &[],
+        operators: None,
     };
 
     /// 这次改动会让清单里角色的最后一个成员失去这种角色时拒绝，返回 `LastManager`。清单为空时返回 `None`：
@@ -55,51 +56,46 @@ impl<'a> ManagerGuard<'a> {
         (!managers.is_empty()).then_some(Self {
             managers,
             actor: None,
-            operator_roles: &[],
+            operators: None,
         })
     }
 
     /// 带上调用者 `actor`（他的账户 id）与应用的租户角色 `roles`（按权限从高到低）：调用者此刻要是 `roles` 里的管理员，
-    /// 不能改自己，目标的现有角色与新角色都不能高于他，否则返回 `Denied`。
-    pub fn by_actor(self, actor: i64, roles: &'a [TenantRole]) -> Self {
+    /// 不能改自己，目标的现有角色与新角色都要在 `roles` 里且不高于他，否则返回 `Denied`；不在 `roles` 里的角色（旧角色、运维角色）只有运维能动。
+    pub fn with_actor(self, actor: i64, roles: &'a [TenantRole]) -> Self {
         Self {
             actor: Some(Actor { user: actor, roles }),
             ..self
         }
     }
 
-    /// 运维租户里的运维角色（`Operators::roles`），只在这个租户上挂：调用者本身是运维时不受上限，
-    /// 不是运维时授予、改成、改走或移出运维角色都返回 `Denied`。运维角色不在 `roles` 里，不挂时它会被当成谁都能改的旧角色。
-    pub fn with_operator_roles(self, operator_roles: &'a [String]) -> Self {
+    /// 运维租户的守卫另挂上登记的 [`Operators`]，只在 `operators.tenant` 这个租户上挂：调用者的角色在 `operators.roles` 里时不受上限。
+    /// 不挂时没有人是运维，运维角色与其他不在 `roles` 里的角色一样谁都改不了。
+    pub fn with_operators(self, operators: &'a Operators) -> Self {
         Self {
-            operator_roles,
+            operators: Some(operators),
             ..self
         }
     }
 
     /// 加入成员前的判定，`actor_role` 是调用者此刻在这个租户里的角色：与 [`Self::check`] 同一个授予上限，
-    /// 调用者要是管理员且 `role` 不高于他，否则返回 `Denied`；没带调用者时放行。加入不锁行，判定按读数做。
+    /// 调用者要是管理员且 `role` 在清单里、不高于他，否则返回 `Denied`；没带调用者时放行。加入不锁行，判定按读数做。
     pub fn check_grant(&self, role: &str, actor_role: Option<&str>) -> Result<(), AccountError> {
         let Some(actor) = self.actor else {
             return Ok(());
         };
-        if actor_role.is_some_and(|known| self.is_operator(known)) {
+        if actor_role.is_some_and(|own| self.is_operator(own)) {
             return Ok(());
         }
-        let caller = actor_role.filter(|known| is_manager(actor.roles, known));
-        match caller {
-            Some(caller)
-                if !self.is_operator(role)
-                    && rank(actor.roles, role) >= rank(actor.roles, caller) =>
-            {
-                Ok(())
-            }
+        match actor.rank_of(actor_role) {
+            Some(actor_rank) if actor.within(role, actor_rank) => Ok(()),
             _ => Err(AccountError::Denied),
         }
     }
 
     fn is_operator(&self, role: &str) -> bool {
-        self.operator_roles.iter().any(|known| known == role)
+        self.operators
+            .is_some_and(|operators| operators.roles.iter().any(|known| known == role))
     }
 
     /// 要在事务里锁住并核对的管理员角色，[`Self::ALLOW_NONE`] 时为空。
@@ -120,24 +116,12 @@ impl<'a> ManagerGuard<'a> {
         locked: MemberFacts<'_>,
     ) -> Result<(), AccountError> {
         if let Some(actor) = self.actor {
-            let rank = |role: &str| rank(actor.roles, role);
-            let operator = |role: &str| self.is_operator(role);
-            let touches_operator = operator(locked.target) || role.is_some_and(operator);
-            let caller = locked
-                .actor
-                .filter(|role| is_manager(actor.roles, role))
-                .map(rank);
             let allowed = actor.user != user
-                && match locked.actor {
-                    Some(own) if operator(own) => true,
-                    _ => {
-                        !touches_operator
-                            && caller.is_some_and(|caller| {
-                                rank(locked.target) >= caller
-                                    && role.is_none_or(|role| rank(role) >= caller)
-                            })
-                    }
-                };
+                && (locked.actor.is_some_and(|own| self.is_operator(own))
+                    || actor.rank_of(locked.actor).is_some_and(|actor_rank| {
+                        actor.within(locked.target, actor_rank)
+                            && role.is_none_or(|role| actor.within(role, actor_rank))
+                    }));
             if !allowed {
                 return Err(AccountError::Denied);
             }
@@ -150,12 +134,26 @@ impl<'a> ManagerGuard<'a> {
     }
 }
 
-/// 角色在 `roles` 里的位置，越小越高；不在清单里的旧角色排在最后，任何管理员都能改动它，运维角色另由 `with_operator_roles` 判定。
+impl Actor<'_> {
+    /// 调用者是 `roles` 里的管理员时，他的角色在清单里的位置。
+    fn rank_of(&self, own: Option<&str>) -> Option<usize> {
+        own.filter(|own| is_manager(self.roles, own))
+            .and_then(|own| position(self.roles, own))
+    }
+
+    /// `role` 在清单里，且不高于位置为 `actor_rank` 的调用者。
+    fn within(&self, role: &str, actor_rank: usize) -> bool {
+        position(self.roles, role).is_some_and(|rank| rank >= actor_rank)
+    }
+}
+
+fn position(roles: &[TenantRole], role: &str) -> Option<usize> {
+    roles.iter().position(|known| known.name() == role)
+}
+
+/// 角色在 `roles` 里的位置，越小越高；不在清单里的排在最后，页面据此报「未知角色」，守卫不放行。
 pub(super) fn rank(roles: &[TenantRole], role: &str) -> usize {
-    roles
-        .iter()
-        .position(|known| known.name() == role)
-        .unwrap_or(usize::MAX)
+    position(roles, role).unwrap_or(usize::MAX)
 }
 
 pub(super) fn is_manager(roles: &[TenantRole], role: &str) -> bool {
@@ -194,6 +192,7 @@ mod tests {
         assert_eq!(keep.check(2, Some("owner"), last), Ok(()));
         assert_eq!(keep.check(2, None, locked("admin", true, None)), Ok(()));
         assert_eq!(keep.check(2, None, locked("member", false, None)), Ok(()));
+        assert_eq!(keep.check(2, None, locked("legacy", false, None)), Ok(()));
         let none = ManagerGuard::ALLOW_NONE;
         assert_eq!(none.check(2, None, last), Ok(()));
     }
@@ -204,19 +203,19 @@ mod tests {
         assert_eq!(ManagerGuard::ALLOW_NONE.actor(), None);
     }
 
-    /// 调用者的角色在事务里读出：已被降级、目标或新角色高于他、改的是自己，都不写。
+    /// 调用者的角色在事务里读出：已被降级、目标或新角色高于他或不在清单里、改的是自己，都不写。
     #[test]
-    fn the_caller_is_checked_against_the_locked_rows() {
+    fn the_actor_is_checked_against_the_locked_rows() {
         let guard = ManagerGuard::keep(&["owner", "admin"])
             .unwrap()
-            .by_actor(1, ROLES);
+            .with_actor(1, ROLES);
         let admin = Some("admin");
         assert_eq!(
             guard.check(2, Some("member"), locked("member", true, admin)),
             Ok(())
         );
         assert_eq!(
-            guard.check(2, Some("admin"), locked("legacy", true, admin)),
+            guard.check(2, Some("admin"), locked("member", true, admin)),
             Ok(())
         );
         let denied = Err(AccountError::Denied);
@@ -236,12 +235,39 @@ mod tests {
         );
     }
 
-    /// 加入按读到的调用者角色判定：不是管理员、或新角色高于他时拒绝；不在清单里的旧角色排在最后，不受上限限制。
+    /// 不在清单里的角色按越权拒绝：没挂 `with_operators` 的守卫分不出它是不是运维角色，改走、移出与改成它都不写。
+    #[test]
+    fn an_unlisted_role_is_denied_without_operators() {
+        let guard = ManagerGuard::keep(&["owner", "admin"])
+            .unwrap()
+            .with_actor(1, ROLES);
+        let owner = Some("owner");
+        let denied = Err(AccountError::Denied);
+        assert_eq!(
+            guard.check(2, Some("member"), locked("legacy", true, owner)),
+            denied
+        );
+        assert_eq!(
+            guard.check(2, None, locked("operator", true, owner)),
+            denied
+        );
+        assert_eq!(
+            guard.check(2, Some("legacy"), locked("member", true, owner)),
+            denied
+        );
+        assert_eq!(guard.check_grant("legacy", owner), denied);
+        assert_eq!(
+            guard.check(2, Some("member"), locked("member", true, Some("legacy"))),
+            denied
+        );
+    }
+
+    /// 加入按读到的调用者角色判定：不是管理员、或新角色高于他时拒绝。
     #[test]
     fn a_grant_stays_within_the_actor_role() {
         let guard = ManagerGuard::keep(&["owner", "admin"])
             .unwrap()
-            .by_actor(1, ROLES);
+            .with_actor(1, ROLES);
         assert_eq!(guard.check_grant("member", Some("admin")), Ok(()));
         assert_eq!(guard.check_grant("admin", Some("admin")), Ok(()));
         assert_eq!(guard.check_grant("owner", Some("owner")), Ok(()));
@@ -253,14 +279,14 @@ mod tests {
         assert_eq!(unguarded.check_grant("owner", None), Ok(()));
     }
 
-    /// 运维角色不在 `ROLES` 里，却不是谁都能改的旧角色：只有运维能授予、改走或移出它，运维自己不受上限，旧角色照旧。
+    /// 运维不受上限，能授予、改走或移出运维角色与旧角色，但不能改自己；租户管理员照样动不了它们。
     #[test]
     fn only_an_operator_touches_an_operator_role() {
-        let operator_roles = ["operator".to_owned()];
+        let operators = Operators::new("ops", ["operator"]);
         let guard = ManagerGuard::keep(&["owner", "admin"])
             .unwrap()
-            .by_actor(1, ROLES)
-            .with_operator_roles(&operator_roles);
+            .with_actor(1, ROLES)
+            .with_operators(&operators);
         let (admin, operator) = (Some("admin"), Some("operator"));
         let denied = Err(AccountError::Denied);
         assert_eq!(guard.check_grant("operator", admin), denied);
@@ -277,10 +303,6 @@ mod tests {
             guard.check(2, None, locked("operator", true, admin)),
             denied
         );
-        assert_eq!(
-            guard.check(2, Some("admin"), locked("legacy", true, admin)),
-            Ok(())
-        );
         assert_eq!(guard.check_grant("operator", operator), Ok(()));
         assert_eq!(guard.check_grant("owner", operator), Ok(()));
         assert_eq!(
@@ -288,7 +310,7 @@ mod tests {
             Ok(())
         );
         assert_eq!(
-            guard.check(2, None, locked("operator", true, operator)),
+            guard.check(2, None, locked("legacy", true, operator)),
             Ok(())
         );
         assert_eq!(

@@ -114,14 +114,14 @@ mod tests {
                     .with_password_params(params);
                 let admin = FlyAdmin::from(AccountAdminRef::new(&accounts));
                 demo_accounts(admin, PASSWORD).await.unwrap();
-                let alice = accounts.user_id("alice").await.unwrap();
+                let alice = accounts.find_user_id("alice").await.unwrap();
                 demo_accounts(admin, PASSWORD).await.unwrap();
-                assert_eq!(accounts.user_id("alice").await.unwrap(), alice);
+                assert_eq!(accounts.find_user_id("alice").await.unwrap(), alice);
                 assert!(demo_accounts(admin, "short").await.is_err());
                 for (username, _, tenant, role) in USERS {
-                    let id = accounts.user_id(username).await.unwrap().unwrap();
+                    let id = accounts.find_user_id(username).await.unwrap().unwrap();
                     assert_eq!(
-                        accounts.role(id, tenant).await.unwrap().as_deref(),
+                        accounts.find_role(id, tenant).await.unwrap().as_deref(),
                         Some(role)
                     );
                 }

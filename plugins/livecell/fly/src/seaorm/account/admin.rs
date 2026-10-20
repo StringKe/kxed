@@ -129,7 +129,7 @@ impl SeaOrmAccountService {
     }
 
     /// 按规整后的用户名查找，全角半角、大小写与首尾空白不影响结果。
-    pub async fn user_id(&self, username: &str) -> Result<Option<i64>, AccountError> {
+    pub async fn find_user_id(&self, username: &str) -> Result<Option<i64>, AccountError> {
         let found = user::Entity::find()
             .filter(user::Column::Username.eq(normalized(username)))
             .one(&self.db)
@@ -166,8 +166,8 @@ impl AccountAdmin for SeaOrmAccountService {
         Self::create_user(self, account).await
     }
 
-    async fn user_id(&self, username: &str) -> Result<Option<i64>, AccountError> {
-        Self::user_id(self, username).await
+    async fn find_user_id(&self, username: &str) -> Result<Option<i64>, AccountError> {
+        Self::find_user_id(self, username).await
     }
 
     async fn find_by_username(
@@ -242,8 +242,8 @@ impl AccountAdmin for SeaOrmAccountService {
         Self::remove_member(self, user, tenant, guard).await
     }
 
-    async fn role(&self, user: i64, tenant: &str) -> Result<Option<String>, AccountError> {
-        Self::role(self, user, tenant).await
+    async fn find_role(&self, user: i64, tenant: &str) -> Result<Option<String>, AccountError> {
+        Self::find_role(self, user, tenant).await
     }
 
     async fn import_totp(&self, user: i64, secret: &[u8]) -> Result<(), AccountError> {

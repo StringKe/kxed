@@ -247,7 +247,7 @@ impl SeaOrmAccountService {
     }
 
     /// 没有成员关系返回 `None`。业务 service 每次操作都应重新读取。
-    pub async fn role(&self, user: i64, tenant: &str) -> Result<Option<String>, AccountError> {
+    pub async fn find_role(&self, user: i64, tenant: &str) -> Result<Option<String>, AccountError> {
         let found = membership::Entity::find_by_id((user, tenant.to_owned()))
             .one(&self.db)
             .await

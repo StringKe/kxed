@@ -17,6 +17,12 @@ pub(super) const MEMBER_NOT_FOUND_CODE: &str = "fly_member_not_found";
 pub(super) const LAST_MANAGER_CODE: &str = "fly_last_manager_conflict";
 /// 管理面按 id 指定的租户不存在；脚本据此与账户不存在、不是成员的 404 区分。
 pub(super) const TENANT_NOT_FOUND_CODE: &str = "fly_tenant_not_found";
+/// `admin_for` 越权与当前登录状态不能执行的 403，与表单令牌失效的 `csrf_token_mismatch` 区分。
+const DENIED_CODE: &str = "fly_account_denied";
+/// 与 session 的 CSRF 拒绝同一种失败，同码。
+const CSRF_REJECTED_CODE: &str = "csrf_token_mismatch";
+/// 账户在这次操作期间被并发改动的 409，与用户名占用、外键引用和最后一个管理员的 409 区分。
+const CONFLICT_CODE: &str = "fly_account_conflict";
 const ACCOUNT_REFERENCED_CODE: &str = "account_referenced";
 const WRONG_DATABASE_CODE: &str = "account_transaction_database_mismatch";
 /// auth 账户表的同类失败是 `auth_unavailable`；Fly 的账户 service 可以由应用替换，原因不止认证存储，所以带 `fly_` 前缀。
@@ -38,11 +44,15 @@ pub(crate) fn account_error_of(error: AccountError) -> AppErr {
             "the change would leave the tenant without a member holding a manager role; nothing was changed",
         )
         .with_code(LAST_MANAGER_CODE),
-        AccountError::Denied | AccountError::CsrfRejected => {
-            AppErr::new(StatusCode::FORBIDDEN, error.to_string())
+        AccountError::Denied => {
+            AppErr::new(StatusCode::FORBIDDEN, error.to_string()).with_code(DENIED_CODE)
+        }
+        AccountError::CsrfRejected => {
+            AppErr::new(StatusCode::FORBIDDEN, error.to_string()).with_code(CSRF_REJECTED_CODE)
         }
         AccountError::Conflict => {
             AppErr::conflict("the account changed while this ran; check it and run again")
+                .with_code(CONFLICT_CODE)
         }
         AccountError::UsernameTaken => {
             AppErr::conflict("the username is already taken").with_code(USERNAME_TAKEN_CODE)
@@ -123,6 +133,20 @@ mod tests {
         assert_eq!(invalid.code(), Some("invalid_login_challenge"));
         let last = account_error_of(AccountError::LastManager);
         assert_eq!(last.code(), Some(LAST_MANAGER_CODE));
+    }
+
+    /// 同为 403 与 409 的几种失败各有 code，脚本读 `--json` 的 code 就能分出越权、令牌失效与并发改动。
+    #[test]
+    fn forbidden_and_conflict_carry_their_code() {
+        let code = |error| account_error_of(error).code().map(str::to_owned);
+        assert_eq!(code(AccountError::Denied).as_deref(), Some(DENIED_CODE));
+        let csrf = code(AccountError::CsrfRejected);
+        assert_eq!(csrf.as_deref(), Some(CSRF_REJECTED_CODE));
+        assert_eq!(code(AccountError::Conflict).as_deref(), Some(CONFLICT_CODE));
+        assert_ne!(
+            code(AccountError::Conflict),
+            code(AccountError::UsernameTaken)
+        );
     }
 
     /// 命令的 `--json` 与 JSON 客户端按 code 分辨稍后再试与服务暂不可用，不必按状态码猜；限流与登录入口同样带 `Retry-After`。

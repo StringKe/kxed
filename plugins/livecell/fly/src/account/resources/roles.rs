@@ -33,7 +33,7 @@ impl TenantRole {
         }
     }
 
-    /// 页面上的角色名，与 Fly 页面其他标签同一种值：`Text::msg(key)` 按页面语言取应用目录里的文案，`Text::literal` 原样显示。
+    /// 页面上的角色名，与 Fly 页面其他标签同一种值：`Text::msg(key)` 按页面语言取应用目录里的文案，`Text::literal` 原样显示，运行期的字符串写 `.into()`。
     /// 只能设一次，第二次调用在 `const` 里是编译错误，运行期 panic。
     pub const fn label(mut self, label: Text) -> Self {
         assert!(self.label.is_none(), "TenantRole::label is set once");
@@ -203,8 +203,8 @@ mod tests {
     #[test]
     #[should_panic(expected = "TenantRole::label is set once")]
     fn a_label_is_set_once() {
-        let named = TenantRole::new("owner").label(Text::plain(String::from("Owner 1")));
-        assert_eq!(named.label, Some(Text::plain("Owner 1")));
+        let named = TenantRole::new("owner").label(String::from("Owner 1").into());
+        assert_eq!(named.label, Some(Text::literal("Owner 1")));
         let _ = named.label(Text::literal("Owner"));
     }
 

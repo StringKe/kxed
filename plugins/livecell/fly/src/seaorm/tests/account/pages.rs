@@ -185,7 +185,7 @@ pub(super) async fn members_page_is_scoped_to_the_viewer_tenant(db: &DatabaseCon
         .await
         .unwrap();
     assert_eq!(
-        accounts.role(bob, "acme").await.unwrap().as_deref(),
+        accounts.find_role(bob, "acme").await.unwrap().as_deref(),
         Some("editor")
     );
     let removed = members
@@ -197,7 +197,11 @@ pub(super) async fn members_page_is_scoped_to_the_viewer_tenant(db: &DatabaseCon
         .await;
     assert_eq!(failure(removed).0, ResourceErrorKind::NotFound);
     assert_eq!(
-        accounts.role(carol, "globex").await.unwrap().as_deref(),
+        accounts
+            .find_role(carol, "globex")
+            .await
+            .unwrap()
+            .as_deref(),
         Some("admin")
     );
     members
@@ -210,14 +214,14 @@ pub(super) async fn members_page_is_scoped_to_the_viewer_tenant(db: &DatabaseCon
     let joined = json!({"username": "Carol", "role": "member"});
     assert_eq!(members.create(&admin, &joined).await.unwrap(), carol);
     assert_eq!(
-        accounts.role(carol, "acme").await.unwrap().as_deref(),
+        accounts.find_role(carol, "acme").await.unwrap().as_deref(),
         Some("member")
     );
     let again = json!({"username": "carol", "role": "admin"});
     let again = members.create(&admin, &again).await;
     assert_eq!(failure(again), on(ResourceErrorKind::Conflict, "username"));
     assert_eq!(
-        accounts.role(carol, "acme").await.unwrap().as_deref(),
+        accounts.find_role(carol, "acme").await.unwrap().as_deref(),
         Some("member")
     );
     let unknown = json!({"username": "nobody", "role": "member"});
@@ -228,18 +232,19 @@ pub(super) async fn members_page_is_scoped_to_the_viewer_tenant(db: &DatabaseCon
     );
 }
 
-/// 运维租户里的租户管理员动不了运维：运维角色不在 `R` 里，却不是谁都能改的旧角色，改角色、移出与授予都被拒，运维照旧。
+/// 运维租户里的租户管理员动不了运维：运维角色不在 `R` 里，成员页与事务里的守卫对不在 `R` 里的角色一律不放行，改角色、移出与授予都被拒，运维照旧。
 pub(super) async fn operators_are_not_managed_from_the_members_page(db: &DatabaseConnection) {
     let Fixture {
         accounts,
         alice,
         bob,
         carol,
+        dave,
         ..
     } = fixture(db).await;
     let accounts = Arc::new(accounts);
     let shared = SharedAccountService::new(accounts.clone());
-    let members = members_page(&shared).with_operators(Operators::new(OPERATIONS, [OPERATOR]));
+    let members = members_page(&shared);
     operator(&accounts, bob).await;
     accounts
         .add_member(alice, OPERATIONS, "owner")
@@ -259,7 +264,18 @@ pub(super) async fn operators_are_not_managed_from_the_members_page(db: &Databas
     let granted = json!({"username": "carol", "role": OPERATOR});
     let granted = members.create(&owner, &granted).await;
     assert_eq!(failure(granted), on(ResourceErrorKind::Invalid, "role"));
-    let role = |user| accounts.role(user, OPERATIONS);
+    // 清单外的旧角色同样不归租户管理员管，只能经运维命令或运维改走。
+    assert!(accounts
+        .add_member(dave, OPERATIONS, "auditor")
+        .await
+        .unwrap());
+    let legacy = members.authorize_action(&owner, "remove", Some(&dave));
+    assert!(!legacy.await.unwrap());
+    let dave_row = ActionTarget::Record(dave);
+    let refused = members.run_action(&owner, "remove", &dave_row, &Value::Null);
+    assert_eq!(failure(refused.await).0, ResourceErrorKind::Denied);
+    let role = |user| accounts.find_role(user, OPERATIONS);
     assert_eq!(role(bob).await.unwrap().as_deref(), Some(OPERATOR));
     assert_eq!(role(carol).await.unwrap(), None);
+    assert_eq!(role(dave).await.unwrap().as_deref(), Some("auditor"));
 }

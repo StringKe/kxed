@@ -206,8 +206,11 @@ pub(super) async fn a_deleted_account_frees_its_username(db: &DatabaseConnection
     let stamp = stored(db, fixture.dave).await.stamp;
 
     accounts.delete_user(fixture.dave).await.unwrap();
-    assert_eq!(accounts.user_id("dave").await.unwrap(), None);
-    assert_eq!(accounts.role(fixture.dave, "acme").await.unwrap(), None);
+    assert_eq!(accounts.find_user_id("dave").await.unwrap(), None);
+    assert_eq!(
+        accounts.find_role(fixture.dave, "acme").await.unwrap(),
+        None
+    );
     assert_eq!(recovery_codes(db, fixture.dave).await, 0);
     assert!(!accounts
         .is_session_valid(&Fixture::viewer(fixture.dave), &stamp)
@@ -218,7 +221,11 @@ pub(super) async fn a_deleted_account_frees_its_username(db: &DatabaseConnection
         Err(AccountError::NotFound)
     );
     assert_eq!(
-        accounts.role(fixture.bob, "acme").await.unwrap().as_deref(),
+        accounts
+            .find_role(fixture.bob, "acme")
+            .await
+            .unwrap()
+            .as_deref(),
         Some("member")
     );
 
@@ -229,7 +236,7 @@ pub(super) async fn a_deleted_account_frees_its_username(db: &DatabaseConnection
     };
     let fresh = accounts.create_user(again).await.unwrap();
     assert_ne!(fresh, fixture.dave);
-    assert_eq!(accounts.role(fresh, "acme").await.unwrap(), None);
+    assert_eq!(accounts.find_role(fresh, "acme").await.unwrap(), None);
 }
 
 /// 业务表经外键引用账户时 `delete_user` 返回 `Referenced`，账户与成员关系不动；`delete_user_within` 与业务行同一事务提交或回滚。
@@ -251,9 +258,16 @@ pub(super) async fn a_referenced_account_is_kept(db: &DatabaseConnection) {
         accounts.delete_user(fixture.bob).await,
         Err(AccountError::Referenced)
     );
-    assert_eq!(accounts.user_id("bob").await.unwrap(), Some(fixture.bob));
     assert_eq!(
-        accounts.role(fixture.bob, "acme").await.unwrap().as_deref(),
+        accounts.find_user_id("bob").await.unwrap(),
+        Some(fixture.bob)
+    );
+    assert_eq!(
+        accounts
+            .find_role(fixture.bob, "acme")
+            .await
+            .unwrap()
+            .as_deref(),
         Some("member")
     );
 
@@ -265,8 +279,8 @@ pub(super) async fn a_referenced_account_is_kept(db: &DatabaseConnection) {
         .await
         .unwrap();
     txn.commit().await.unwrap();
-    assert_eq!(accounts.user_id("bob").await.unwrap(), None);
-    assert_eq!(accounts.role(fixture.bob, "acme").await.unwrap(), None);
+    assert_eq!(accounts.find_user_id("bob").await.unwrap(), None);
+    assert_eq!(accounts.find_role(fixture.bob, "acme").await.unwrap(), None);
 
     let txn = db.begin().await.unwrap();
     accounts
@@ -275,7 +289,7 @@ pub(super) async fn a_referenced_account_is_kept(db: &DatabaseConnection) {
         .unwrap();
     txn.rollback().await.unwrap();
     assert_eq!(
-        accounts.user_id("carol").await.unwrap(),
+        accounts.find_user_id("carol").await.unwrap(),
         Some(fixture.carol),
         "a rolled back transaction keeps the account"
     );

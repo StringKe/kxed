@@ -96,7 +96,7 @@ pub(super) async fn memberships(db: &DatabaseConnection) {
         .unwrap());
     assert_eq!(
         accounts
-            .role(fixture.alice, "acme")
+            .find_role(fixture.alice, "acme")
             .await
             .unwrap()
             .as_deref(),

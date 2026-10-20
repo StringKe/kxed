@@ -19,8 +19,8 @@ use kxed_livecell_fly::account::{
 pub(super) const SERVICE_MISMATCH_CODE: &str = "fly_account_service_mismatch";
 pub(super) const ADMIN_UNSUPPORTED_CODE: &str = "fly_admin_unsupported";
 
-/// 账户 service 的管理面，方法与 `AccountAdmin` 对应（查询按 find 族命名），命令与 handler 里直接 `?`；授予或改变访问的写入成功后写一条 `kxed::livecell::admin` 日志。
-/// 目标账户不存在是 404，不是租户成员是带 code `fly_member_not_found` 的 404，`Denied`、`CsrfRejected` 与越过调用者上限是 403，用户名占用、删除时仍被外键引用与保不住最后一个管理员是 409，
+/// 账户 service 的管理面，方法与 `AccountAdmin` 同名，命令与 handler 里直接 `?`；授予或改变访问的写入成功后写一条 `kxed::livecell::admin` 日志。经 `admin_for(actor)` 取得时成员写入按调用者的上限判定，其余写入要调用者是运维。
+/// 目标账户不存在是 404，不是租户成员是带 code `fly_member_not_found` 的 404，`Denied` 与越权是 403 `fly_account_denied`，用户名占用、删除时仍被外键引用与保不住最后一个管理员是 409，
 /// 密码与名字不合规、`InvalidCredentials` 与不是登记角色的 `role`（code `fly_invalid_role`）是 422，限流是 429，存储不可用是 503（命令以 69 退出）；全表见 docs/FLY.md 的「AccountError 的出口」。
 #[derive(Clone, Copy)]
 pub struct FlyAdmin<'a> {
@@ -104,6 +104,7 @@ impl FlyAdmin<'_> {
 
     /// 返回是否新建了租户：已存在时保留原名、返回 `false`、不写日志，同时提交的两次只有一次得到 `true`；要知道生效的名字用 [`Self::require_tenant`] 回读。
     pub async fn create_tenant(&self, id: &str, name: &str) -> Result<bool, AppErr> {
+        self.check_operator().await?;
         let created = self.admin.create_tenant(id, name).await;
         let created = created.map_err(|error| self.failure(error))?;
         if created {
@@ -127,6 +128,7 @@ impl FlyAdmin<'_> {
 
     /// 返回新账户的 id，它就是认证记录的 subject。
     pub async fn create_user(&self, account: NewAccount<'_>) -> Result<i64, AppErr> {
+        self.check_operator().await?;
         let created = self.admin.create_user(account).await;
         let user = created.map_err(|error| self.failure(error))?;
         self.record("user.create", Some(user), None, None);
@@ -135,7 +137,7 @@ impl FlyAdmin<'_> {
 
     /// 用户名对应的账户 id，账户不存在时为 `None`。
     pub async fn find_user_id(&self, username: &str) -> Result<Option<i64>, AppErr> {
-        let found = self.admin.user_id(username).await;
+        let found = self.admin.find_user_id(username).await;
         found.map_err(|error| self.failure(error))
     }
 
@@ -190,6 +192,7 @@ impl FlyAdmin<'_> {
     }
 
     pub async fn set_disabled(&self, user: i64, disabled: bool) -> Result<(), AppErr> {
+        self.check_operator().await?;
         let updated = self.admin.set_disabled(user, disabled).await;
         updated.map_err(|error| self.failure(error))?;
         let action = if disabled {
@@ -202,6 +205,7 @@ impl FlyAdmin<'_> {
     }
 
     pub async fn set_password(&self, user: i64, password: SecretString) -> Result<(), AppErr> {
+        self.check_operator().await?;
         let updated = self
             .admin
             .set_password(user, password.expose_secret())
@@ -213,6 +217,7 @@ impl FlyAdmin<'_> {
 
     /// 删除账户连同成员关系与两步验证，见 `AccountAdmin::delete_user`；账户不存在是 404，业务表经外键引用它时是 409 `account_referenced`。
     pub async fn delete_user(&self, user: i64) -> Result<(), AppErr> {
+        self.check_operator().await?;
         let deleted = self.admin.delete_user(user).await;
         deleted.map_err(|error| self.failure(error))?;
         self.record("user.delete", Some(user), None, None);
@@ -236,6 +241,7 @@ impl FlyAdmin<'_> {
             )
             .with_code(SERVICE_MISMATCH_CODE));
         };
+        self.check_operator().await?;
         let deleted = service.delete_user_within(txn, user).await;
         deleted.map_err(|error| self.failure(error))
     }
@@ -295,11 +301,12 @@ impl FlyAdmin<'_> {
     }
 
     pub async fn find_role(&self, user: i64, tenant: &str) -> Result<Option<String>, AppErr> {
-        let found = self.admin.role(user, tenant).await;
+        let found = self.admin.find_role(user, tenant).await;
         found.map_err(|error| self.failure(error))
     }
 
     pub async fn import_totp(&self, user: i64, secret: &[u8]) -> Result<(), AppErr> {
+        self.check_operator().await?;
         let imported = self.admin.import_totp(user, secret).await;
         imported.map_err(|error| self.failure(error))?;
         self.record("totp.import", Some(user), None, None);
@@ -307,6 +314,7 @@ impl FlyAdmin<'_> {
     }
 
     pub async fn reset_totp(&self, user: i64) -> Result<(), AppErr> {
+        self.check_operator().await?;
         let reset = self.admin.reset_totp(user).await;
         reset.map_err(|error| self.failure(error))?;
         self.record("totp.reset", Some(user), None, None);
@@ -315,6 +323,7 @@ impl FlyAdmin<'_> {
 
     /// 轮换 TOTP 加密密钥后把旧密文按当前密钥重新加密，见 `AccountAdmin::rekey_totp`。
     pub async fn rekey_totp(&self) -> Result<TotpRekey, AppErr> {
+        self.check_operator().await?;
         let rekeyed = self.admin.rekey_totp().await;
         rekeyed.map_err(|error| self.failure(error))
     }

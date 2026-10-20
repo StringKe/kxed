@@ -41,7 +41,7 @@ pub(super) fn record(row: user::Model) -> AccountRecord {
 }
 
 impl SeaOrmAccountService {
-    /// 与 [`Self::user_id`] 同样按规整后的用户名查找。
+    /// 与 [`Self::find_user_id`] 同样按规整后的用户名查找。
     pub async fn find_by_username(
         &self,
         username: &str,

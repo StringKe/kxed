@@ -1,5 +1,5 @@
-//! `FlyAdmin` 成员写入前的判定：角色要是 `with_roles` 登记的，经 `FlyAccounts::admin_for` 带了调用者时另按内置页面的上限判定。
-//! 加入按读到的调用者角色判定，改角色与移出由 `ManagerGuard` 在写入的事务里判定，开通租户要调用者是 `with_operators` 登记的运维。
+//! `FlyAdmin` 写入前的判定：角色要是 `with_roles` 登记的，经 `FlyAccounts::admin_for` 带了调用者时另按内置页面的上限判定。
+//! 加入按读到的调用者角色判定，改角色与移出由 `ManagerGuard` 在写入的事务里判定，成员关系以外的写入要调用者是 `with_operators` 登记的运维。
 
 use super::FlyAdmin;
 use crate::fly::session::ROLES_NOT_REGISTERED_CODE;
@@ -25,7 +25,7 @@ impl<'a> FlyAdmin<'a> {
     }
 
     /// 改角色与移出用的守卫：`with_guard` 给的那一份，否则是登记的管理员角色；带了调用者时再接上他与登记的角色，
-    /// `tenant` 是运维租户时另接上运维角色，运维角色只有运维能授予或撤销。
+    /// `tenant` 是运维租户时另接上登记的运维范围：不在登记角色里的角色（运维角色与旧角色）只有运维能授予或撤销。
     pub(super) fn member_guard(&self, tenant: &str) -> Result<ManagerGuard<'a>, AppErr> {
         let guard = match (self.guard, self.accounts) {
             (Some(guard), _) => guard,
@@ -45,9 +45,9 @@ impl<'a> FlyAdmin<'a> {
             .accounts
             .and_then(|accounts| accounts.registered_operators())
             .filter(|operators| operators.tenant == tenant);
-        let guard = guard.by_actor(actor, roles);
+        let guard = guard.with_actor(actor, roles);
         Ok(match operators {
-            Some(operators) => guard.with_operator_roles(&operators.roles),
+            Some(operators) => guard.with_operators(operators),
             None => guard,
         })
     }
@@ -64,7 +64,8 @@ impl<'a> FlyAdmin<'a> {
         checked.map_err(|error| self.failure(error))
     }
 
-    /// 开通租户与用户管理页同一个开放范围：调用者此刻在 `with_operators` 登记的运维租户里、角色是运维角色；没有登记时谁都不是运维。
+    /// 开户、建租户、停用、改密码、删号与两步验证这些全站写入与用户管理页同一个开放范围：调用者此刻在 `with_operators` 登记的运维租户里、
+    /// 角色是运维角色；没有登记时谁都不是运维。没带调用者（`admin()`、命令与 Seeder）时放行。
     pub(super) async fn check_operator(&self) -> Result<(), AppErr> {
         let Some(actor) = self.actor else {
             return Ok(());

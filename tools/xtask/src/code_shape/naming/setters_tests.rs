@@ -109,8 +109,8 @@ fn bare_setters_on_plugins_and_options_fail() {
     assert_eq!(
         check(&source),
         [
-            "plugins/x/src/lib.rs:2: `FlyDatabaseAccountPlugin::panels` configures a plugin, service, store or options value; name it `with_panels`, or register a component-declaring verb in exceptions::PLUGIN_REGISTRATIONS",
-            "plugins/x/src/lib.rs:7: `ElasticsearchOptions::prefix` configures a plugin, service, store or options value; name it `with_prefix`, or register a component-declaring verb in exceptions::PLUGIN_REGISTRATIONS",
+            "plugins/x/src/lib.rs:2: `FlyDatabaseAccountPlugin::panels` configures a plugin, service, store, options value or guard; name it `with_panels`, or register a component-declaring verb in exceptions::PLUGIN_REGISTRATIONS",
+            "plugins/x/src/lib.rs:7: `ElasticsearchOptions::prefix` configures a plugin, service, store, options value or guard; name it `with_prefix`, or register a component-declaring verb in exceptions::PLUGIN_REGISTRATIONS",
         ]
     );
 }
@@ -133,9 +133,25 @@ fn service_and_store_setters_use_with_including_fallible_ones() {
     assert_eq!(
         check(&source),
         [
-            "plugins/x/src/lib.rs:3: `TcpService::bind` configures a plugin, service, store or options value; name it `with_bind`, or register a component-declaring verb in exceptions::PLUGIN_REGISTRATIONS",
-            "plugins/x/src/lib.rs:7: `SeaOrmStore::audited` configures a plugin, service, store or options value; name it `with_audited`, or register a component-declaring verb in exceptions::PLUGIN_REGISTRATIONS",
+            "plugins/x/src/lib.rs:3: `TcpService::bind` configures a plugin, service, store, options value or guard; name it `with_bind`, or register a component-declaring verb in exceptions::PLUGIN_REGISTRATIONS",
+            "plugins/x/src/lib.rs:7: `SeaOrmStore::audited` configures a plugin, service, store, options value or guard; name it `with_audited`, or register a component-declaring verb in exceptions::PLUGIN_REGISTRATIONS",
         ]
+    );
+}
+
+/// 权限守卫的 builder 与 plugin 同一种写法，代谁执行写 `with_actor`，不另起 `by_` 前缀。
+#[test]
+fn guard_setters_use_with() {
+    let source = [
+        "impl<'a> ManagerGuard<'a> {",
+        "    pub fn keep(managers: &'a [&'a str]) -> Option<Self> {",
+        "    pub fn with_actor(self, actor: i64, roles: &'a [TenantRole]) -> Self {",
+        "    pub fn by_actor(self, actor: i64, roles: &'a [TenantRole]) -> Self {",
+        "}",
+    ];
+    assert_eq!(
+        check(&source),
+        ["plugins/x/src/lib.rs:4: `ManagerGuard::by_actor` configures a plugin, service, store, options value or guard; name it `with_by_actor`, or register a component-declaring verb in exceptions::PLUGIN_REGISTRATIONS"]
     );
 }
 
@@ -170,7 +186,7 @@ fn an_impl_header_with_a_where_clause_across_lines_starts_a_new_owner() {
     assert_eq!(
         check(&source),
         [
-            "plugins/x/src/lib.rs:8: `SeaOrmStore::label` configures a plugin, service, store or options value; name it `with_label`, or register a component-declaring verb in exceptions::PLUGIN_REGISTRATIONS",
+            "plugins/x/src/lib.rs:8: `SeaOrmStore::label` configures a plugin, service, store, options value or guard; name it `with_label`, or register a component-declaring verb in exceptions::PLUGIN_REGISTRATIONS",
             "plugins/x/src/lib.rs:16: `with_label` and `label` (line 15) set the same option; keep one setter, bare in fluent DSL and components, `with_` in plugins, services, options and query values",
             "plugins/x/src/lib.rs:23: `with_on` and `on` (line 19) set the same option; keep one setter, bare in fluent DSL and components, `with_` in plugins, services, options and query values",
         ]

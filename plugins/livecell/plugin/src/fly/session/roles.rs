@@ -42,8 +42,8 @@ impl FlyAccounts {
         })
     }
 
-    /// handler 里代调用者 `actor`（取自可信 `Viewer` 的账户 id）写入的管理面：审计日志带 `actor`，成员写入按内置成员页与用户管理页的同一组上限判定，
-    /// 越权是 403；不检查调用者能不能用这个 handler，那由 `access` 或 `require_role` 判定。没有 `with_roles` 登记时 500 `fly_roles_not_registered`。
+    /// handler 里代调用者 `actor`（取自可信 `Viewer` 的账户 id）写入的管理面：审计日志带 `actor`，成员写入按内置成员页的上限判定，其余写入要他是运维，
+    /// 越权是 403 `fly_account_denied`；不检查调用者能不能用这个 handler，那由 `access` 或 `require_role` 判定。没有 `with_roles` 登记时 500 `fly_roles_not_registered`。
     pub fn admin_for(&self, actor: i64) -> Result<FlyAdmin<'_>, AppErr> {
         self.manager_guard()?;
         Ok(self.admin()?.acting(actor))
