@@ -28,7 +28,8 @@
   color: var(--kxed-text);
 }
 
-/* 面板取 Mantine DatePicker：md 阴影、36px 日格、hover 取 default-hover、选中日整格填主色。 */
+/* 面板取 Mantine DatePicker：md 阴影、36px 日格、hover 取 default-hover、选中日整格填主色；
+   宽度由七个日格（字段高度加格内边距）定出，整行宽的触发框不会把日格拉宽。 */
 .kxed-calendar {
   position: absolute;
   z-index: var(--kxed-z-dropdown);
@@ -36,6 +37,7 @@
   transform-origin: top;
   inset-block-start: calc(100% + var(--kxed-space-1));
   box-sizing: border-box;
+  width: max-content;
   min-width: 17.5rem;
   border: 1px solid var(--kxed-border);
   border-radius: var(--kxed-radius);
@@ -101,7 +103,8 @@ button.kxed-calendar-title:hover,
 }
 
 .kxed-calendar-grid {
-  width: 100%;
+  width: calc(7 * (var(--kxed-input-height) + 2 * var(--kxed-space-half)));
+  min-width: 100%;
   border-collapse: collapse;
   table-layout: fixed;
 }
@@ -114,7 +117,7 @@ button.kxed-calendar-title:hover,
 }
 
 .kxed-calendar-cell {
-  padding: 1px;
+  padding: var(--kxed-space-half);
   text-align: center;
 }
 

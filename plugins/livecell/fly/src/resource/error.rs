@@ -201,7 +201,7 @@ impl ResourceError {
         match self.kind {
             ResourceErrorKind::NotFound => "fly-record-not-found",
             ResourceErrorKind::Denied => "fly-access-denied",
-            ResourceErrorKind::Invalid => "fly-invalid-request",
+            ResourceErrorKind::Invalid => "fly-invalid-request-title",
             ResourceErrorKind::Conflict
             | ResourceErrorKind::Unconfirmed
             | ResourceErrorKind::Failed => "fly-load-failed",

@@ -17,7 +17,7 @@ afterAll(async () => {
 
 const snapshot = (element) => {
   const style = getComputedStyle(element)
-  return { shift: new DOMMatrix(style.transform === 'none' ? undefined : style.transform).f, color: style.backgroundColor, image: style.backgroundImage }
+  return { shift: new DOMMatrix(style.transform === 'none' ? undefined : style.transform).f, color: style.backgroundColor, image: style.backgroundImage, transition: style.transitionProperty.split(', ') }
 }
 
 const settled = (element) => Promise.all(element.getAnimations().map((animation) => animation.finished))
@@ -39,6 +39,7 @@ async function press(page, locator) {
 
 function assertPressed(name, { rest, hovered, pressed }, shifts) {
   assert.equal(pressed.shift - rest.shift, shifts ? 1 : 0, `${name}: pressed shift`)
+  if (shifts) assert.ok(rest.transition.includes('transform'), `${name}: resting transition ${rest.transition} has no transform`)
   assert.ok(pressed.color !== hovered.color || pressed.image !== hovered.image, `${name}: pressed look equals hovered look`)
 }
 

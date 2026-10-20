@@ -38,6 +38,7 @@ fly-list-no-match-description = 修改或清除筛选条件以查看更多结果
 fly-record-not-found = 记录不存在
 fly-record-id-missing = 链接里没有指明要打开的记录，请回到列表重新选择
 fly-access-denied = 无权访问
+fly-invalid-request-title = 请求无效
 fly-invalid-request = 这个链接或提交的内容无法处理，请返回上一页重试
 fly-load-failed = 加载失败
 fly-dashboard-timeout = 加载超时

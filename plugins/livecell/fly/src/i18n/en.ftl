@@ -38,6 +38,7 @@ fly-list-no-match-description = Change or clear the filters to see more results.
 fly-record-not-found = Record not found
 fly-record-id-missing = The link does not say which record to open; go back to the list and select one
 fly-access-denied = Access denied
+fly-invalid-request-title = Invalid request
 fly-invalid-request = This link or submission cannot be processed; go back and try again
 fly-load-failed = Unable to load
 fly-dashboard-timeout = Loading timed out

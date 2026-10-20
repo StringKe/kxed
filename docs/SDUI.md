@@ -1132,7 +1132,7 @@ SDUI、Fly 与第三方组件共用一套设计系统：颜色、阴影、圆角
 |---|---|---|---|---|---|---|
 | Button、ActionGroup 触发器、工具条按钮、筛选 summary、LightFilter 触发器 | 30 | 36 | 42 | `--kxed-radius` 4 | sm 12、md 14、lg 16，行高 1，字重 600 | 高度读 `--kxed-control-height-*`，左右内边距读 `--kxed-button-px-*`；xs 是 24。筛选 summary 与 LightFilter 触发器读所在工具条的 `--kxed-input-height` 与 `--kxed-button-px`，按下与按钮一样深一级并下移 1px |
 | TextInput、Select、Textarea 最小高、DatePicker、NumberInput、TagsInput 外壳、TreeSelect、Autocomplete、Cascader、ColorInput、PinInput 方格、表格搜索、OptionsSearch、账户表单输入 | 30 | 36 | 42 | 4 | sm 12/20、md 14/22、lg 16/24 | `box-sizing: border-box`，高度读 `--kxed-input-height`（字段外壳或工具条的 `data-kxed-size` 给出），不靠 padding 凑，左右内边距读 `--kxed-input-px` |
-| DatePicker 月历的日期格子、月份与年份格子、标题与导航按钮 | 30 | 36 | 42 | 4 | 14 | 最小高读所在字段外壳的 `--kxed-input-height`，与触发框同档；xs 是 24 |
+| DatePicker 月历的日期格子、月份与年份格子、标题与导航按钮 | 30 | 36 | 42 | 4 | 14 | 最小高读所在字段外壳的 `--kxed-input-height`，与触发框同档；xs 是 24。面板宽是七个日格（字段高度加格内边距）加面板内边距，至少 17.5rem，不随整行宽的触发框拉伸 |
 | SegmentedControl（含主题切换） | 30 | 36 | 42 | 外壳与指示块 4 | 同输入 | 外壳内边距 4，选项高等于 control-height 减 8 |
 | 字段标题 label | - | - | - | - | 14/22，字重 500，三档不变 | 与 Ant Form 一致，字段档位只改控件本身；hint、说明与错误固定 12/20 |
 | Checkbox、Radio、表头全选、Cascader 与 Tree 勾选 | 16 | 20 | 24 | 4 / 50% | 选项文字与 Checkbox、Toggle 旁的 label 同输入 | 边长读 `--kxed-check-size`，随所在字段的 `data-kxed-size`，不在字段里时取 md；勾宽是边长的 1/4、勾高与半选横线是 1/2，几何以 `input.kxed-checkbox` 为准；菜单内的紧凑场景显式取 sm |
@@ -1160,7 +1160,7 @@ SDUI、Fly 与第三方组件共用一套设计系统：颜色、阴影、圆角
 | Modal | 380 | 440 | 620，xl 780 | md 8 | - | 内边距 24，shadow-xl，与 Drawer 共用宽度阶梯 |
 | Drawer | 380 | 440 | 620，xl 780，full | 0 | - | 头部最小高 60（`--kxed-drawer-header-height`） |
 
-按下反馈全库一致，读 `tokens.css` 的 `--kxed-press-shift` 与 `--kxed-press-tint`：Button、筛选 summary 与 LightFilter 触发器深一级并下移 1px；图标键（关闭、清空、折叠）、账户与租户触发器、分页页码、页签、SegmentedControl 选项、日期触发器与日历格、条目内的小按钮同样下移 1px 并叠一层文字色底；菜单项、选项、Transfer 行、树行、导航项与折叠面板标题这类条目行只叠底色，不位移。禁用、只读、`aria-disabled` 与当前页码、已选分段不响应：ToggleButtons、Chip、SegmentedControl 选项与 Transfer 行的禁用写在里面的 input 上，规则按 input 排除，ToggleButton 的叠底画在可见的按钮 span 上；禁用与只读的日期字段的日期触发器带 `disabled`，打不开日历。定义集中在 `buttons.css`。
+按下反馈全库一致，读 `tokens.css` 的 `--kxed-press-shift` 与 `--kxed-press-tint`：Button、筛选 summary 与 LightFilter 触发器深一级并下移 1px；图标键（关闭、清空、折叠）、账户与租户触发器、分页页码、页签、SegmentedControl 选项、日期触发器与日历格、条目内的小按钮同样下移 1px 并叠一层文字色底；菜单项、选项、Transfer 行、树行、导航项与折叠面板标题这类条目行只叠底色，不位移。禁用、只读、`aria-disabled` 与当前页码、已选分段不响应：ToggleButtons、Chip、SegmentedControl 选项与 Transfer 行的禁用写在里面的 input 上，规则按 input 排除，ToggleButton 的叠底画在可见的按钮 span 上；禁用与只读的日期字段的日期触发器带 `disabled`，打不开日历。位移的过渡与 Button 同档（`--kxed-duration-fast`、`--kxed-ease-out`，减少动态效果时为 0），按下与松开都平滑；定义集中在 `buttons.css`。
 
 数值单位都是 px，CSS 里一律写 token。行内 style 同样不写几何字面量：圆形图片这类形状用语义 class（`ImageEntry::circular` 写 `kxed-infolist-image-circle`，读 `--kxed-radius-pill`）。
 
@@ -1232,7 +1232,7 @@ URL 的 `<表>_density` 与密度下拉只认这三个取值。Table、List 与�
 | Tree 展开与收起 | 新插入的子层用 `kxed-slide` 从 `--kxed-motion-scale-y-from` 纵向展开，mid ease-out-quint，箭头同步旋转 | 子层直接移除，箭头同档旋转回位 | 子层只在展开时由服务端渲染，收起后不在新 HTML 里，浏览器做不到 leaving 状态，按下文的直接移除规则处理 |
 | Tabs | 指示条 slow 滑到新页签，面板 fast 淡入 | 旧面板直接隐藏 | 单独的指示条元素读 `--kxed-ink-left` 与 `--kxed-ink-width` |
 | 按钮 hover 与按下 | fast，ease-out | - | `transition` 含 background-color、border-color、color 与 transform |
-| 按钮忙碌 | 往返超过 `--kxed-delay-busy` 才显示旋转指示 | 结束立即恢复 | runtime 写 `aria-busy`，见 [LIVECELL 委托属性](LIVECELL.md#alpine-csp-子集) |
+| 按钮忙碌 | 往返超过 `--kxed-delay-busy` 才显示旋转指示，边长随按钮尺寸：xs 与 sm 取 `--kxed-icon-size-sm`，md 取 `--kxed-icon-size-md`，lg 取 `--kxed-icon-size-lg` | 结束立即恢复 | runtime 写 `aria-busy`，见 [LIVECELL 委托属性](LIVECELL.md#alpine-csp-子集) |
 | 表格刷新与页面导航 | 超过 `--kxed-delay-busy` 后遮罩 mid 淡入；导航只显示顶端进度条 | 立即消失 | `data-kxed-busy` 加 `transition-delay: var(--kxed-delay-busy)` |
 | 新增与删除记录 | 新行 primary-light 底色在 slow 内淡回透明一次 | 删除的行直接移除 | 新行带 `data-livecell-added`；删除的行不在服务端新渲染的 HTML 里，浏览器分不清删除与换页、筛选，因此不做离场，删除结果由通知交代 |
 | 拖拽排序 | 被拖行透明度 0.5，落点画 2px 主色线 | drop 后立即消失 | `data-kxed-dragging` 与 `data-kxed-drop-position`，表格与树共用 |

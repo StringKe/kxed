@@ -63,3 +63,27 @@ test('every control in the panel topbar row has the same height', async () => {
     assert.equal(new Set(values.map(Math.round)).size, 1, JSON.stringify(heights))
   })
 })
+
+// 忙碌旋转指示的边长随按钮尺寸取档：xs 与 sm 同档，sm、md、lg 逐档变大。
+test('the busy button spinner grows with the button size', async () => {
+  await within(await open(browser, '/sizes', LIGHT), async (page) => {
+    const spinners = await page.evaluate(() =>
+      Object.fromEntries(
+        ['xs', 'sm', 'md', 'lg'].map((tier) => {
+          const button = document.body.appendChild(document.createElement('button'))
+          button.className = 'kxed-button'
+          button.dataset.kxedSize = tier
+          button.setAttribute('aria-busy', 'true')
+          const height = Number.parseFloat(getComputedStyle(button, '::before').height)
+          button.remove()
+          return [tier, height]
+        }),
+      ),
+    )
+    const summary = JSON.stringify(spinners)
+    assert.ok(spinners.xs > 0, summary)
+    assert.equal(spinners.xs, spinners.sm, summary)
+    assert.ok(spinners.sm < spinners.md, summary)
+    assert.ok(spinners.md < spinners.lg, summary)
+  })
+})
