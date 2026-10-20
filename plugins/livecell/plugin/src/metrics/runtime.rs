@@ -221,6 +221,50 @@ mod tests {
         }
     }
 
+    /// 快照字段是纳秒：handler 至少停留 `HOLD`，累计值不低于它；导出的是同一个累计值换成的秒数。
+    #[tokio::test]
+    async fn upload_handler_time_is_counted_in_nanos_and_exported_in_seconds() {
+        const HOLD: std::time::Duration = std::time::Duration::from_millis(20);
+        let runtime = LivecellRuntime::default();
+        runtime.set_upload_handler(UploadHandler::new(|request| async move {
+            tokio::time::sleep(HOLD).await;
+            Ok(UploadedFile {
+                token: "stored/held".to_string(),
+                name: request.name,
+                content_type: request.content_type,
+                size: 1,
+            })
+        }));
+        let credentials = kxed_livecell::UploadCredentials {
+            page: "page".to_string(),
+            connection: "connection".to_string(),
+            csrf: "csrf".to_string(),
+            revision: 0,
+            field: "file".to_string(),
+            name: "held.txt".to_string(),
+            content_type: "text/plain".to_string(),
+        };
+        let viewer = Viewer::anonymous();
+        runtime
+            .upload_via_handler(credentials, b"k".to_vec(), &viewer)
+            .await
+            .unwrap();
+        let nanos = runtime.metrics_snapshot().upload_handler_nanos_total;
+        assert!(u128::from(nanos) >= HOLD.as_nanos(), "{nanos}");
+        let rendered = runtime_metrics(Some(&runtime));
+        let exported: f64 = rendered
+            .lines()
+            .find_map(|line| line.strip_prefix("kxed_livecell_upload_handler_seconds_total "))
+            .unwrap()
+            .parse()
+            .unwrap();
+        let expected = nanos as f64 / 1e9;
+        assert!(
+            (exported - expected).abs() <= 1e-6,
+            "{exported} != {expected}"
+        );
+    }
+
     #[test]
     fn missing_message_keys_are_counted_per_locale() {
         let runtime = LivecellRuntime::default();
