@@ -8,7 +8,7 @@
 | `browser-regression` | PASS |
 | `--sql pg --only seaorm`、`--sql mysql --only seaorm` | PASS：tenant 合同含新增的两个冲突场景 |
 | `--affected 274fd283` 选出的 12 个轮次与 mysql 上的 fly | PASS：auth 首跑时本机没起 compose 的 `redis`，用例连接被拒，起服务后在同一代码上复跑通过；其余一次通过 |
-| `verify-all --only readme-consumer` | UNKNOWN：本轮 HEAD 未推送，推送后由主会话补跑，见 [KNOWN-ISSUES](../KNOWN-ISSUES.md#release-and-verify-all) |
+| `verify-all --only readme-consumer` | UNKNOWN -> PASS：本轮 HEAD 未推送；推送后在 `2b4df4d9` 上 PASS，见 [readme-consumer 记录](2026-10-21-2b4df4d9-verify-all-readme-consumer.md) |
 | 未运行 | 见「未运行」表 |
 
 ## 改动
@@ -66,7 +66,7 @@
 
 | 项 | 状态 | 原因 |
 | --- | --- | --- |
-| `cargo xtask verify-all --only readme-consumer` | UNKNOWN | 本轮 HEAD 未推送，推送后由主会话补跑，见 [KNOWN-ISSUES](../KNOWN-ISSUES.md#release-and-verify-all) |
+| `cargo xtask verify-all --only readme-consumer` | UNKNOWN -> PASS | 本轮 HEAD 未推送；推送后在 `2b4df4d9` 上 PASS，见 [readme-consumer 记录](2026-10-21-2b4df4d9-verify-all-readme-consumer.md) |
 | 完整 `cargo xtask gate`、release、verify-all 与 reliability | UNKNOWN | 按本轮约束只跑定向命令，登记在 [KNOWN-ISSUES](../KNOWN-ISSUES.md#release-and-verify-all) |
 | tidb 上的 seaorm 与 fly | UNKNOWN | 本轮只跑 pg 与 mysql，登记在 [KNOWN-ISSUES](../KNOWN-ISSUES.md#first-backend-rounds) |
 | 受影响轮次的 mysql、tidb 后端（fly 与 seaorm 之外） | UNKNOWN | 只跑了第一个后端，登记在 [KNOWN-ISSUES](../KNOWN-ISSUES.md#first-backend-rounds) |
