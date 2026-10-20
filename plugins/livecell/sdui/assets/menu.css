@@ -31,7 +31,7 @@
   display: grid;
   gap: 0;
   min-width: 11rem;
-  max-width: min(20rem, calc(100vw - 2rem));
+  max-width: min(20rem, calc(100vw - 2 * var(--kxed-space-4)));
   border: 1px solid var(--kxed-border);
   border-radius: var(--kxed-radius);
   padding: var(--kxed-space-1);

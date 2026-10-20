@@ -97,6 +97,22 @@ pub(crate) fn add_field_errors(
     }
 }
 
+/// 资源名放进句中时的写法：首字母大写、其余小写的单词改小写，缩写与混合大小写（API、iPhone）保持原样。
+pub(crate) fn inline_name(name: &str) -> String {
+    name.split(' ')
+        .map(|word| {
+            let mut chars = word.chars();
+            match chars.next() {
+                Some(first) if first.is_uppercase() && chars.clone().all(|c| !c.is_uppercase()) => {
+                    first.to_lowercase().chain(chars).collect()
+                }
+                _ => word.to_owned(),
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
 pub(crate) fn back_link(plural: String, url: String) -> Link {
     Link::make(
         msg_with("fly-back-to", vec![("resource", plural.into())]),
@@ -112,7 +128,10 @@ pub(crate) fn delete_confirm(label: String) -> Popconfirm {
         .color(Color::Danger)
         .title(msg_with(
             "fly-delete-confirm",
-            vec![("resource", label.into())],
+            vec![
+                ("resource_inline", inline_name(&label).into()),
+                ("resource", label.into()),
+            ],
         ))
         .description(msg("fly-delete-irreversible"))
         .confirm_label(msg("fly-delete"))

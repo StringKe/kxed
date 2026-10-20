@@ -5,10 +5,10 @@
 use kxed::plugins::livecell::elements::{HtmlH1, HtmlSection, ToHtml};
 use kxed::plugins::livecell::sdui::{
     record_loader, Action, ActionGroup, Autocomplete, AutocompleteOption, Button, Card, Closure,
-    ComponentEvent, Drawer, EventCtx, FilterOption, Html, Infolist, LiveComponent, LiveError,
-    LiveResult, MemoryRecords, MountCtx, OverlaySize, RecordSource, Records, RenderCtx, Schema,
-    SchemaRender, SelectFilter, Table, TableEvent, TableQuery, TableState, TextColumn, TextEntry,
-    TextInput,
+    ComponentEvent, Drawer, EventCtx, FilterOption, FiltersLayout, Html, Infolist, LiveComponent,
+    LiveError, LiveResult, MemoryRecords, MountCtx, OverlaySize, RecordSource, Records, RenderCtx,
+    Schema, SchemaRender, SelectFilter, Table, TableEvent, TableQuery, TableState, TextColumn,
+    TextEntry, TextInput,
 };
 use kxed::serde_json::{json, Value};
 
@@ -68,6 +68,7 @@ fn rates_table(state: &TableState) -> Table {
                 )
                 .placeholder("Any service"),
         )
+        .filters_layout(FiltersLayout::Light)
         .columns_label("Visible columns")
 }
 

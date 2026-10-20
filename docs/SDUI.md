@@ -1149,14 +1149,18 @@ SDUI、Fly 与第三方组件共用一套设计系统：颜色、阴影、圆角
 | Pagination 页码 | 30 | 36 | 42 | 4 | 14 | 页码、每页条数下拉与跳页输入取同一档，xs 高 24、间距与 sm 同档；表格底栏统一 sm |
 | 图标按钮（关闭、页签关闭与新增、Tag 移除、清空） | 22 | 28 | - | 4（Tag 内 50%） | - | `--kxed-icon-button-*`；Tag 移除取 xs 18，页签关闭与清空取 sm，其余取 md，没有 lg 档 |
 | 字段内的小按钮：Repeater、KeyValue 与 Builder 的条目按钮，上传文件行的动作，PasswordInput 显示键 | 22 | 28 | 34 | 4 | 同输入，字重 600 | 高度是所在字段外壳的 `--kxed-input-height` 减 `--kxed-space-2`，字号读 `--kxed-input-font-size`，随字段的 `size` 变化；xs 是 16 |
-| Tabs 页签 | - | 36 | - | 顶部两角 4 | 14，行高 1 | 内边距 10/16，底线 2px，定义只在 `tabs.css` |
-| 下拉菜单项、Combobox 选项、Transfer 行、树行 | - | 32 | - | 4 | 14/22，字重 400 | `--kxed-row-height-dense`，纵向内边距 5、横向 12 |
+| Tabs 页签 | - | 36 | - | 顶部两角 4 | 14，行高 1 | 高读 `--kxed-control-height-md`，横向内边距 16，底线 2px，定义只在 `tabs.css` |
+| 下拉菜单项、Combobox 选项、Transfer 行 | - | 32 | - | 4 | 14/22，字重 400 | `--kxed-row-height-dense`，纵向内边距 5、横向 12 |
+| 树行 | - | 32 | - | 4 | 14/22，字重 400 | `--kxed-row-height-dense`，横向内边距 8，缩进与展开键另算 |
+| Slider | 16 | 20 | 24 | 拇指 50%、轨道 pill | - | 拇指边长读 `--kxed-check-size`，随所在字段的 `data-kxed-size`，轨道高是拇指的 3/10；已选段渐变在 `dir="rtl"` 下从右画 |
 | 侧边导航项 | - | 40 | - | 4 | 14/22 | `--kxed-row-height-default` |
 | 表格行内操作 | - | 22 | - | 4 | 14 | `--kxed-control-height-compact` 的 subtle 按钮（`Variant::Ghost`），不撑高行；空态与读取失败里的动作（如重试）在 `.kxed-table-state-actions` 里，按按钮自身档位显示 |
 | Wizard 步骤序号 | 24 | 32 | 40 | 50% | sm 12、md 14、lg 16 | `--kxed-step-icon`，xs 与 sm 同档 |
 | 折叠面板标题行 | - | 32 | - | 外框 md 8 | 14/22 | `--kxed-row-height-dense`，额外操作区与标题行同高 |
 | Modal | 380 | 440 | 620，xl 780 | md 8 | - | 内边距 24，shadow-xl，与 Drawer 共用宽度阶梯 |
 | Drawer | 380 | 440 | 620，xl 780，full | 0 | - | 头部最小高 60（`--kxed-drawer-header-height`） |
+
+按下反馈全库一致，读 `tokens.css` 的 `--kxed-press-shift` 与 `--kxed-press-tint`：Button、筛选 summary 与 LightFilter 触发器深一级并下移 1px；图标键（关闭、清空、折叠）、账户与租户触发器、分页页码、页签、SegmentedControl 选项、日期触发器与日历格、条目内的小按钮同样下移 1px 并叠一层文字色底；菜单项、选项、Transfer 行、树行、导航项与折叠面板标题这类条目行只叠底色，不位移。禁用、`aria-disabled` 与当前页码、已选分段不响应。定义集中在 `buttons.css`。
 
 数值单位都是 px，CSS 里一律写 token。行内 style 同样不写几何字面量：圆形图片这类形状用语义 class（`ImageEntry::circular` 写 `kxed-infolist-image-circle`，读 `--kxed-radius-pill`）。
 
@@ -1245,7 +1249,7 @@ URL 的 `<表>_density` 与密度下拉只认这三个取值。Table、List 与�
 | 状态 | 规则 |
 |---|---|
 | hover | default 与 outline 用 `--kxed-default-hover`，行用同值，`--kxed-duration-fast` |
-| active | 按钮、表格工具条的筛选与列设置 summary、LightFilter 触发器下移 1px，底色深一级 |
+| active | 按钮、表格工具条的筛选与列设置 summary、LightFilter 触发器下移 1px，底色深一级；其余可点控件与条目行的按下反馈见尺寸表后的说明 |
 | focus-visible | 见上文焦点规则 |
 | disabled | 只用 `--kxed-disabled`、`--kxed-disabled-color`、`--kxed-disabled-border` 与 `cursor: not-allowed`，不降透明度；颜色变体、选中与 hover 规则都不盖过禁用态，按钮的每种 variant 与颜色（含 `Color::Default`）禁用时都是 disabled 底、disabled 边框与 disabled 文字 |
 | readonly | 控件外框只换 `--kxed-readonly` 底色，文字色、边框与焦点环不变，控件仍可聚焦与选中复制；不出 hover 换色与可点光标。浏览器不认 checkbox、radio、select、range 与 color 的 `readonly`，Checkbox、CheckboxList、Toggle、Radio、ToggleButtons、原生 Select、Slider、SegmentedControl、Chip、ChipGroup 与 ColorPicker 只读时因此渲染为 `disabled` 加 `data-kxed-readonly="true"`（ARIA 属性见表下），不带 `data-livecell-bind` 与 `data-livecell-restore`，点击与键盘都改不了值，也不进 Tab 顺序，外观见表下。原生输入框读 `[readonly]`，Cascader 与 TreeSelect 的触发器读 `aria-readonly="true"`，RichText 的编辑区读 `aria-readonly="true"`（禁用时是 `aria-disabled="true"`）；RichText 与 Markdown 的工具栏按钮在只读与禁用时一样带 `disabled` |

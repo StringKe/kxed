@@ -68,6 +68,74 @@
   background: color-mix(in srgb, var(--kxed-default-hover), currentColor 8%);
 }
 
+/* 其余可点控件的按下反馈：图标键、触发器、分页、页签、分段、日历格下移 1px，菜单项、选项、树行、导航项这类条目行只叠底色；
+   选择器里带一条两级 class，抬高整组特异度，压过各组件的 hover 底色。 */
+:is(
+  .kxed-close-button,
+  .kxed-tag-close,
+  .kxed-alert-close,
+  .kxed-tags-clear,
+  .kxed-light-filter-clear,
+  .kxed-panel-toggle,
+  .kxed-panel-sidebar-close,
+  .kxed-pagination-item:not([aria-current="page"]),
+  .kxed-user-menu-trigger,
+  .kxed-tenant-switcher-trigger,
+  .kxed-tab,
+  .kxed-tab-close,
+  .kxed-tab-add,
+  .kxed-segmented input:not(:checked) + .kxed-segmented-item,
+  .kxed-date-trigger,
+  button.kxed-calendar-title,
+  .kxed-calendar-nav,
+  .kxed-calendar-day,
+  .kxed-date-range-clear,
+  .kxed-toggle-button,
+  .kxed-transfer-remove,
+  .kxed-transfer-actions button,
+  .kxed-file-action,
+  .kxed-repeater-actions button,
+  .kxed-repeater-toggle,
+  .kxed-repeater-add,
+  .kxed-key-value-reorder,
+  .kxed-key-value-delete,
+  .kxed-key-value-add,
+  .kxed-builder-actions button,
+  .kxed-builder-types button,
+  .kxed-builder-toggle,
+  .kxed-copy-button,
+  .kxed-field-copy,
+  .kxed-infolist-copy,
+  .kxed-table-sort,
+  button.kxed-table-tree-toggle,
+  .kxed-spoiler-toggle,
+  .kxed-rich-text-button,
+  .kxed-markdown-toolbar button:not(.kxed-button),
+  label.kxed-chip-field,
+  .kxed-chip-single > .kxed-label
+):active:not(:disabled, [aria-disabled="true"]) {
+  background-image: linear-gradient(var(--kxed-press-tint), var(--kxed-press-tint));
+  transform: translateY(var(--kxed-press-shift));
+}
+
+:is(
+  .kxed-menu-panel .kxed-menu-item,
+  .kxed-user-menu-panel .kxed-user-menu-items > [role="menuitem"],
+  .kxed-tenant-switcher-item,
+  .kxed-select-option,
+  .kxed-picker-option,
+  .kxed-transfer-list li,
+  .kxed-tree-item:not([aria-disabled="true"]) > .kxed-tree-row,
+  button.kxed-nav-group-header,
+  a.kxed-nav-item,
+  a.kxed-sub-nav-item,
+  .kxed-global-search-result,
+  .kxed-collapse-panel > .kxed-collapse-header
+):active:not(:disabled, [aria-disabled="true"]) {
+  background-image: linear-gradient(var(--kxed-press-tint), var(--kxed-press-tint));
+  transform: none;
+}
+
 .kxed-button:focus-visible {
   outline: var(--kxed-focus-outline);
   outline-offset: var(--kxed-focus-offset);

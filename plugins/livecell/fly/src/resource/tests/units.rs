@@ -254,3 +254,13 @@ async fn page_headings_take_catalog_keys() {
     assert!(html.contains("Pinned first"), "{html}");
     assert!(!html.contains("fly-list-no-match"), "{html}");
 }
+
+#[test]
+fn inline_names_lowercase_plain_words_and_keep_acronyms() {
+    use crate::resource::feedback::inline_name;
+    assert_eq!(inline_name("Order"), "order");
+    assert_eq!(inline_name("Sales Order"), "sales order");
+    assert_eq!(inline_name("API Key"), "API key");
+    assert_eq!(inline_name("iPhone"), "iPhone");
+    assert_eq!(inline_name("订单"), "订单");
+}

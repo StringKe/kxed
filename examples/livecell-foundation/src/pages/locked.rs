@@ -181,7 +181,8 @@ fn choices(schema: Schema) -> Schema {
         .component(
             Slider::make("draft_volume")
                 .label("Draft volume")
-                .value("40"),
+                .value("40")
+                .fill_track(),
         )
         .component(
             Slider::make("archived_volume")

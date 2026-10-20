@@ -14,7 +14,7 @@ fly-create-heading = New { $resource }
 fly-edit-title = Edit { $resource }
 fly-edit-heading = Edit { $record }
 fly-view-heading = { $resource } details
-fly-delete-confirm = Delete this { $resource }?
+fly-delete-confirm = Delete this { $resource_inline }?
 fly-delete-irreversible = This cannot be undone.
 fly-form-limit = This submission is larger than the server accepts in one request. Your input is still on the page. Submit fewer changes at a time, for example by adding detail rows in several steps.
 

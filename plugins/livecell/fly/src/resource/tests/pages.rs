@@ -249,7 +249,7 @@ async fn a_read_only_record_opens_its_detail_where_delete_follows_access() {
             .mount(&format!("/notes/{id}"), None, viewer.clone())
             .await
             .unwrap();
-        let shown = view.html.__rendered().contains("Delete this Note?");
+        let shown = view.html.__rendered().contains("Delete this note?");
         assert_eq!(shown, id == 2, "{}", view.html.__rendered());
         let delete = vec![call(ACTION_DELETE, vec![])];
         let reply = runtime

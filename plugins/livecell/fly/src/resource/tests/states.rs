@@ -139,7 +139,7 @@ async fn delete_uses_a_popconfirm_on_rows_and_record_headers() {
         2,
         "{list}"
     );
-    assert!(list.contains("Delete this Note?"), "{list}");
+    assert!(list.contains("Delete this note?"), "{list}");
     assert_eq!(
         list.matches("data-placement=\"start\"").count(),
         2,
@@ -231,7 +231,7 @@ async fn header_operations_beyond_the_limit_fold_into_a_more_menu_with_delete_la
     assert_eq!(folded.matches("role=\"menuitem\"").count(), 2, "{edit}");
     assert_eq!(folded.matches("role=\"separator\"").count(), 1, "{edit}");
     let delete = folded
-        .find("Delete this Note?")
+        .find("Delete this note?")
         .expect("delete confirmation");
     assert!(
         delete > folded.find("role=\"separator\"").unwrap(),
@@ -251,7 +251,7 @@ async fn header_operations_beyond_the_limit_fold_into_a_more_menu_with_delete_la
     );
     assert_eq!(folded.matches("role=\"menuitem\"").count(), 3, "{view}");
     let delete = folded
-        .find("Delete this Note?")
+        .find("Delete this note?")
         .expect("delete follows access on the detail page");
     assert!(
         delete > folded.find("role=\"separator\"").unwrap(),
@@ -269,7 +269,7 @@ async fn inline_header_operations_keep_delete_after_the_other_actions() {
     let edit = header(&mount(&notes, "/notes/1/edit", None).await);
     assert!(!edit.contains("menu:resource-page-header"), "{edit}");
     let rename = edit.find("rename").expect("record action");
-    let delete = edit.find("Delete this Note?").expect("delete confirmation");
+    let delete = edit.find("Delete this note?").expect("delete confirmation");
     assert!(rename < delete, "{edit}");
 }
 

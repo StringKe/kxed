@@ -14,7 +14,13 @@ input.kxed-slider {
 }
 
 input.kxed-slider.kxed-slider-filled {
-  --kxed-slider-track: linear-gradient(to right, var(--kxed-primary) var(--kxed-slider-fill, 0%), var(--kxed-slider-rail) var(--kxed-slider-fill, 0%));
+  --kxed-slider-direction: to right;
+  --kxed-slider-track: linear-gradient(var(--kxed-slider-direction), var(--kxed-primary) var(--kxed-slider-fill, 0%), var(--kxed-slider-rail) var(--kxed-slider-fill, 0%));
+}
+
+/* 原生 range 在 RTL 下从右侧起算，已选段跟着从右画。 */
+input.kxed-slider.kxed-slider-filled:dir(rtl) {
+  --kxed-slider-direction: to left;
 }
 
 input.kxed-slider:focus-visible {
