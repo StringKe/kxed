@@ -12907,7 +12907,7 @@ const ROLES: &'static [TenantRole] = &[TenantRole::manager("admin").label(Text::
 
 ```bash
 rg -n 'kxed-(checkbox|radio|toggle|select|slider|segmented|chip|color-input)[^{]*\[readonly\]|readOnly' -g '*.css' -g '*.mjs' -g '*.ts'
-rg -n 'choice_control_attributes\((true|false|[a-z_]+\))' -g '*.rs'
+rg -n 'choice_control_attributes(_for)?\(([^)]*, *)?(true|false|announce)\)' -g '*.rs'
 ```
 
 ## fly-accounts-naming
@@ -12916,7 +12916,7 @@ rg -n 'choice_control_attributes\((true|false|[a-z_]+\))' -g '*.rs'
 
 Fly 账户的几处名字与它的错误码、审计动作和测试工具对不上：`AccountResourceError` 没有 Fly 前缀，变体 `NoRoles` 与 `OperatorsError::NoRoles` 同名不同义；开通租户的方法叫 `create_tenant_with_member`，审计动作却是 `tenant.provision`；`ManagerGuard::acting_as` 与 `TestApp::acting_as` 同名不同义；`LockedMembers` 用实现细节命名。角色显示名单独写成 `label_key`，与 Fly 页面其他收 `Text` 的标签是两种写法，页面的 `heading` 与 `subheading` 只收字面文案；`with_operators` 收借用的 `Operators<'_>`，取自配置节时要先转成 `Vec<&str>`。handler 里的 `FlyAdmin::add_member` 与 `update_member` 不按 `with_roles` 登记的角色核对，也不写审计日志。
 
-现在类型与方法和错误码、审计动作同词；Fly 页面与 `TenantRole` 的目录 key 文案一律写 `Text::msg(key)`（`const fn`，`TenantRoles::ROLES` 里也能写）；`Operators::new` 直接收 `String` 与 `Vec<String>`；`FlyAdmin` 与命令按同一份登记核对角色，写入成功后写 `kxed::livecell::admin` 日志，`FlyAccounts::manager_guard_for(caller)` 给出带授予上限的守卫。
+现在类型与方法和错误码、审计动作同词；Fly 页面与 `TenantRole` 的目录 key 文案一律写 `Text::msg(key)`（`const fn`，`TenantRoles::ROLES` 里也能写）；`Operators::new` 直接收 `String` 与 `Vec<String>`；`FlyAdmin` 与命令按同一份登记核对角色，写入成功后写 `kxed::livecell::admin` 日志，`FlyAccounts::manager_guard_for(caller)` 给出带授予上限的守卫（它已在 [fly-accounts-actor](#fly-accounts-actor) 删除，现行写法是 `FlyAccounts::admin_for(actor)`）。
 
 | 改动 | 迁移 |
 |---|---|

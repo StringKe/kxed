@@ -19,7 +19,7 @@
 
 本文的阈值对任何 revision 都成立；某个 revision 是否达到阈值，只看以该 revision 命名的验收记录。尚未解除的性能 FAIL 与 UNKNOWN 在 [已知问题](KNOWN-ISSUES.md) 各占一行，写明影响与解除条件；AWS 参考环境上为新 revision 取得证据的步骤见 [benchmark/aws 的新 revision 取证](../benchmark/aws/README.md#新-revision-取证)，本机能判定的回退由第 3.10 节的 perf-smoke 覆盖。
 
-没有专门性能面、只按复杂度约束的路径：Livecell 渲染时条目身份的换算。Repeater 与 Builder 每次渲染为每个数组建一次身份索引，条目里的字段查表换算：n 行 f 个字段的集合，身份计算是 O(n)，换算总量是 O(n × f)，不随行数平方增长。规则见 [LIVECELL 7.2](LIVECELL.md#72-字段值读写合同)；查表结果与逐字段现算逐字节相同、索引只在建立时读一次数组，由 `plugins/livecell/engine/src/store/tests/address.rs` 的 200 行 × 10 字段用例证明。大 Repeater 页面没有 release 基准，S24 的整页渲染是 Fly 列表页，不含 Repeater 与 Builder。
+没有专门性能面、只按复杂度约束的路径：Livecell 渲染时条目身份的换算。Repeater 与 Builder 每次渲染为每个数组建一次身份索引，条目里的字段查表换算：n 行 f 个字段的集合，身份计算是 O(n)，换算总量是 O(n × f)，不随行数平方增长。规则见 [LIVECELL 7.2](LIVECELL.md#72-字段值读写合同)；`plugins/livecell/engine/src/store/tests/address.rs` 里两个用例分别证明：200 行 × 10 字段用例 `an_item_index_names_every_field_exactly_like_item_path` 证明查表结果与逐字段现算逐字节相同；`an_item_index_reads_the_array_once_when_it_is_built` 证明索引在建立时取走声明值，渲染结束清掉登记之后结果不变。换算时不再扫视图里数组这一点没有用例直接证明。大 Repeater 页面没有 release 基准，S24 的整页渲染是 Fly 列表页，不含 Repeater 与 Builder。
 
 ## 2. 产品预算
 
