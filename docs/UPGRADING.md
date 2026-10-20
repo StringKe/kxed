@@ -13033,18 +13033,18 @@ let tenant = TenantId::trusted(row.tenant).map_err(AppErr::invariant)?;
 
 ## wiring-usage-errors
 
-引入提交：`fa9a4b0a`（2026-10-20）
+引入提交：`fa9a4b0a`（2026-10-20）、Unreleased
 
 [wiring-settled-codes](#wiring-settled-codes) 之后，框架里仍有一批开发期用法错误与服务端数据违反不变量的 500 用 `AppErr::internal` 或 `AppErr::new(500, ..)` 构造，按状态码落在 `Indeterminate`，`at_least_once` 的 Task 与 durable 订阅会把每次都必然失败的调用重试到用尽。它们改用 `AppErr::wiring` 与 `AppErr::invariant`，第一次失败就结束。HTTP 状态与 code 不变；`tenant_route` 与 `Authenticated<G>` 的 500 响应体随 `AppErr::wiring` 固定为 `internal error`，原文改写进 error 日志。
 
 | 改动 | 迁移 |
 |---|---|
-| 未执行的 `Settled`（`AppErr::wiring`）：`update_checked` 的模型缺版本值、`update_many_in` 给租户列赋值、`transaction` 的事务句柄被闭包留住、`Found<E>` 与 `Path<T>` 的 500 `invalid_path`、`Templates::render` 与 `ctx.render_template` 的模板缺失或渲染失败、`Cookies` 缺 `CookieLayer` 的 `cookies_unavailable`、`tenant_route` 的 `tenant_invalid_route`、`Authenticated<G>` 的 `authentication_invalid_guard`、`Output::value` 序列化失败 | 断言这些错误 `class()` 为 `Indeterminate` 的测试改认 `Settled`，`may_have_executed()` 为假；因此进了死信的 Task 在修正代码后用 `./app task dead retry` 重新入队 |
-| `may_have_executed()` 为真的 `Settled`（`AppErr::invariant`）：乐观锁版本号溢出、写入后的行被触发器移出当前租户 | 同上，`may_have_executed()` 仍为真 |
+| 未执行的 `Settled`（`AppErr::wiring`）：`update_checked` 的模型缺版本值、`update_many_in` 给租户列赋值、`Found<E>` 与 `Path<T>` 的 500 `invalid_path`、`Templates::render` 与 `ctx.render_template` 的模板缺失或渲染失败、`Cookies` 缺 `CookieLayer` 的 `cookies_unavailable`、`tenant_route` 的 `tenant_invalid_route`、`Authenticated<G>` 的 `authentication_invalid_guard`、身份缺认证记录、凭据 id 或期限而无法做密码确认的 `auth_password_confirmation_unsupported`、未登录跳转拼出的 `Location` 不是合法响应头、命令参数类型与登记不符、`Output::value` 序列化失败、业务 TCP codec encode 失败或输出越出帧长上限 | 断言这些错误 `class()` 为 `Indeterminate` 的测试改认 `Settled`，`may_have_executed()` 为假；因此进了死信的 Task 在修正代码后用 `./app task dead retry` 重新入队 |
+| `may_have_executed()` 为真的 `Settled`（`AppErr::invariant`）：乐观锁版本号溢出、写入后的行被触发器移出当前租户、`transaction` 的事务句柄被闭包留住（闭包已经执行完）、`auth user create` 读回的账户 id 不是整数或刚建的账户读不到、生成的 TOTP 恢复码格式不对、Livecell 发往浏览器或经代理转发的 WebSocket 帧不是 UTF-8、本地 WebSocket 文本帧进了二进制连接的写端 | 同上，`may_have_executed()` 仍为真 |
 | `tenant_route` 的 500 响应体 `invalid tenant route declaration` 与 `Authenticated<G>` 的 `invalid guard declaration` 改为 `internal error` | 按响应文案断言的测试改认 code `tenant_invalid_route` 与 `authentication_invalid_guard` |
 
 ```bash
-rg -n 'invalid tenant route declaration|invalid guard declaration|tenant_invalid_route|authentication_invalid_guard|cookies_unavailable|invalid_path' -g '*.rs'
+rg -n 'invalid tenant route declaration|invalid guard declaration|tenant_invalid_route|authentication_invalid_guard|cookies_unavailable|invalid_path|auth_password_confirmation_unsupported' -g '*.rs'
 ```
 
 ## fly-accounts-actor

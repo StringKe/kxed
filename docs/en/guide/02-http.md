@@ -195,7 +195,9 @@ When a request fails to parse, the handler does not run and the framework return
 
 Errors of the framework and the official plugins all work with `?` directly: Task, Resident and Event call errors, `CacheError`, `AuthError`, `ObjectStoreError` and so on. With a seaorm feature enabled, SeaORM's `DbErr` also works with `?` directly, and so does the `SessionError` returned by the methods of the session plugin's `Session` extractor. The status codes and codes of official plugin errors are in [SPEC section 3.2](../../SPEC.md#32-官方插件和请求-pipeline), and framework errors in [SPEC section 12](../../SPEC.md#12-有界接纳和错误语义).
 
-A `?` after a side effect is the exception. A framework overload error (for example `Reject::Busy` from `ctx.emit` when every side is full) becomes 503 with `Retry-After`, which means "certainly not executed", and clients and gateways resend it automatically. Returned after the order is already written, the resend places a second order. At such a point write `.after_side_effect()?`: it turns the 503 into a 500, and the response no longer invites a resend:
+A `?` after a side effect is the exception. A framework overload error (for example `Reject::Busy` from `ctx.emit` when every side is full) becomes 503 with `Retry-After`, which means "certainly not executed", and clients and gateways resend it automatically. Returned after the order is already written, the resend places a second order. At such a point write `.after_side_effect()?`: it turns the 503 into a 500, and the response no longer invites a resend. When the order can be changed, putting the call that may be overloaded before the write is simpler. The rule is in [SPEC section 5.1](../../SPEC.md#51-http).
+
+Placing an order:
 
 <!-- not compiled: shows the shape only; orders::insert and OrderPlaced are defined by the application -->
 ```rust,ignore
@@ -205,8 +207,6 @@ async fn place_order(ctx: AppCtx, Json(order): Json<NewOrder>) -> Result<Json<Or
     Ok(Json(id))
 }
 ```
-
-When the order can be changed, putting the call that may be overloaded before the write is simpler. The rule is in [SPEC section 5.1](../../SPEC.md#51-http).
 
 Structural validation of request bodies uses the facade feature `validate`: write the parameter as `kxed::http::extract::Valid<Json<T>>` and declare the rules on `T` with garde's derive; failure returns 422 `validation_failed`.
 

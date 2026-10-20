@@ -24,12 +24,9 @@ pub(super) async fn send_bytes(
     runtime: &LivecellRuntime,
     bytes: Vec<u8>,
 ) -> Result<ControlFlow<()>, AppErr> {
-    let json = String::from_utf8(bytes).map_err(|error| {
-        AppErr::new(
-            axum::http::StatusCode::INTERNAL_SERVER_ERROR,
-            error.to_string(),
-        )
-    })?;
+    let Ok(json) = String::from_utf8(bytes) else {
+        return Err(AppErr::invariant("Livecell response frame is not UTF-8"));
+    };
     let frames = chunks::frames(json, runtime.config().max_websocket_chunks).map_err(|total| {
         AppErr::new(
             axum::http::StatusCode::PAYLOAD_TOO_LARGE,

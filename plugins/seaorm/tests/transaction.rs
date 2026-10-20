@@ -80,9 +80,10 @@ async fn the_last_conflict_is_returned_when_attempts_run_out() {
     assert_eq!(runs.load(Ordering::SeqCst), 2);
 }
 
-/// 闭包留住事务句柄是调用写法错误：事务不提交，重试同一段代码仍然留住它，所以是 `Settled`。
+/// 闭包留住事务句柄是调用写法错误，重试同一段代码仍然留住它，所以是 `Settled`；
+/// 闭包已经执行完，留住的句柄之后还能提交，所以 `may_have_executed()` 为真。
 #[tokio::test]
-async fn a_leaked_transaction_handle_is_a_settled_wiring_error() {
+async fn a_leaked_transaction_handle_is_a_settled_error_that_may_have_executed() {
     let db = database().await;
     let kept = std::sync::Mutex::new(None);
     let leaked: Result<(), AppErr> = transaction(&db, 3, |txn| {
@@ -94,7 +95,7 @@ async fn a_leaked_transaction_handle_is_a_settled_wiring_error() {
     let error = leaked.unwrap_err();
     assert_eq!(error.status(), StatusCode::INTERNAL_SERVER_ERROR);
     assert_eq!(error.class(), FailureClass::Settled);
-    assert!(!error.may_have_executed());
+    assert!(error.may_have_executed());
 }
 
 /// 期限已到的上下文里，冲突后不再等退避重放，直接返回这次的 `database_busy`。

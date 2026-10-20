@@ -195,7 +195,7 @@ handler 返回 `Result<_, AppErr>`，常用构造如下：
 
 框架与官方 plugin 的错误都能直接 `?`：Task、Resident、Event 的调用错误，`CacheError`、`AuthError`、`ObjectStoreError` 等。打开 seaorm 系 feature 后 SeaORM 的 `DbErr` 也直接 `?`，session plugin 的 `Session` extractor 方法返回的 `SessionError` 同样如此。官方 plugin 错误的状态码与 code 见 [SPEC 第 3.2 节](../SPEC.md#32-官方插件和请求-pipeline)，框架错误见 [SPEC 第 12 节](../SPEC.md#12-有界接纳和错误语义)。
 
-副作用之后的 `?` 是例外。框架的过载错误（例如 `ctx.emit` 满载时的 `Reject::Busy`）转成 503 并带 `Retry-After`，表示「确定未执行」，客户端和网关会自动重发。订单已经写入之后再这样返回，重发会再下一单。这种位置写 `.after_side_effect()?`，它把 503 改成 500，响应不再提示重发。能调整顺序时，把可能过载的调用放在写入之前更简单。
+副作用之后的 `?` 是例外。框架的过载错误（例如 `ctx.emit` 满载时的 `Reject::Busy`）转成 503 并带 `Retry-After`，表示「确定未执行」，客户端和网关会自动重发。订单已经写入之后再这样返回，重发会再下一单。这种位置写 `.after_side_effect()?`，它把 503 改成 500，响应不再提示重发。能调整顺序时，把可能过载的调用放在写入之前更简单。规则见 [SPEC 第 5.1 节](../SPEC.md#51-http)。
 
 下单的写法：
 
