@@ -12910,7 +12910,7 @@ rg -n 'kxed-(checkbox|radio|toggle|select|slider|segmented|chip|color-input)[^{]
 
 ## fly-accounts-naming
 
-引入提交：Unreleased
+引入提交：`fa5981d9`（2026-10-20）
 
 Fly 账户的几处名字与它的错误码、审计动作和测试工具对不上：`AccountResourceError` 没有 Fly 前缀，变体 `NoRoles` 与 `OperatorsError::NoRoles` 同名不同义；开通租户的方法叫 `create_tenant_with_member`，审计动作却是 `tenant.provision`；`ManagerGuard::acting_as` 与 `TestApp::acting_as` 同名不同义；`LockedMembers` 用实现细节命名。角色显示名单独写成 `label_key`，与 Fly 页面其他收 `Text` 的标签是两种写法，页面的 `heading` 与 `subheading` 只收字面文案；`with_operators` 收借用的 `Operators<'_>`，取自配置节时要先转成 `Vec<&str>`。handler 里的 `FlyAdmin::add_member` 与 `update_member` 不按 `with_roles` 登记的角色核对，也不写审计日志。
 
@@ -12955,7 +12955,7 @@ let guard = ManagerGuard::keep(&managers).unwrap().by_caller(caller, Roles::ROLE
 
 ## trait-bool-guard-code
 
-引入提交：Unreleased
+引入提交：`1aaf0cf1`（2026-10-20）
 
 [bool-predicate-check](#bool-predicate-check) 的机械检查只看 `pub fn`，`pub trait` 块里的方法没有 `pub`，漏检了 `TaskRouteAdapter::local_execution_allowed`。检查现在覆盖 `pub trait` 块内返回 `bool` 的方法，这个方法按同一规则改名；`Authenticated<G>` 提取器对不合规 `Guard::NAME` 的 500 code 补上域前缀，`invalid_` 在 NAMING 里只表示无效输入，这个接线错误与 `tenant_invalid_route` 一样写成 `<域>_invalid_<物>`。HTTP 状态、失败分类与报错文案不变。
 
