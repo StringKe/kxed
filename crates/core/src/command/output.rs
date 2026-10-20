@@ -27,11 +27,12 @@ impl Output {
         Self::Text(text.into())
     }
 
-    /// 序列化失败是命令自身的缺陷，按 500 报告。
+    /// 序列化失败是命令自身的缺陷，按 [`AppErr::wiring`] 的 500 报告。
+    #[track_caller]
     pub fn value(value: &impl Serialize) -> Result<Self, AppErr> {
         serde_json::to_value(value)
             .map(Self::Value)
-            .map_err(AppErr::internal)
+            .map_err(AppErr::wiring)
     }
 
     /// 部分成功：成功的条目仍要给出，所以结果照常输出，只把退出码改成 1。全部失败时直接返回 `AppErr`。

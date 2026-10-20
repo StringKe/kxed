@@ -138,7 +138,7 @@ pub fn update_many_in<E: TenantScoped>(
         .iter()
         .any(|(assigned, _)| assigned.inner() == name);
     if assigned {
-        return Err(AppErr::internal(format!(
+        return Err(AppErr::wiring(format!(
             "update_many_in on {} does not accept an assignment to tenant column {name}",
             E::default().table_name()
         )));
@@ -151,7 +151,7 @@ fn verified<E: TenantScoped>(model: E::Model, expected: &Value) -> Result<E::Mod
     if model.get(E::TENANT) == *expected {
         return Ok(model);
     }
-    Err(AppErr::internal(format!(
+    Err(AppErr::invariant(format!(
         "a row written to {} left the tenant it was written for",
         E::default().table_name()
     )))

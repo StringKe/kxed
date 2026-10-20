@@ -90,7 +90,7 @@ pub type CommandTarget<'a> =
     Pin<Box<dyn Future<Output = Result<Option<String>, AppErr>> + Send + 'a>>;
 
 fn not_parsed<T>() -> AppErr {
-    AppErr::internal(format_args!(
+    AppErr::wiring(format_args!(
         "command arguments are not {}",
         std::any::type_name::<T>()
     ))

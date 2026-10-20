@@ -199,7 +199,7 @@ fn fresh_recovery_codes() -> Result<(Vec<String>, Vec<String>), AppErr> {
         .iter()
         .map(|code| {
             hash_recovery_code(code)?
-                .ok_or_else(|| AppErr::internal("generated recovery code is malformed"))
+                .ok_or_else(|| AppErr::invariant("generated recovery code is malformed"))
         })
         .collect::<Result<Vec<_>, AppErr>>()?;
     Ok((codes, hashes))

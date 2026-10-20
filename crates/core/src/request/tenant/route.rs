@@ -100,14 +100,9 @@ fn mismatch() -> AppErr {
 }
 
 /// 路由模板里没有这个参数是代码错误：放行会让整组路由失去比对，所以回 500 而不是当作一致。
-fn misconfigured(param: &str) -> AppErr {
-    tracing::error!(
-        param,
-        "tenant_route is on a route without this path parameter"
-    );
-    AppErr::new(
-        StatusCode::INTERNAL_SERVER_ERROR,
-        "invalid tenant route declaration",
-    )
+pub(super) fn misconfigured(param: &str) -> AppErr {
+    AppErr::wiring(format_args!(
+        "tenant_route({param:?}) is on a route without this path parameter"
+    ))
     .with_code("tenant_invalid_route")
 }

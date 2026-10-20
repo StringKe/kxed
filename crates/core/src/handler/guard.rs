@@ -1,6 +1,6 @@
 use crate::{AppErr, Identity, RequestContext};
 use axum::extract::FromRequestParts;
-use axum::http::{request::Parts, StatusCode};
+use axum::http::request::Parts;
 use axum::response::{IntoResponse, Response};
 use std::marker::PhantomData;
 use std::ops::Deref;
@@ -63,13 +63,7 @@ impl<G: Guard, S: Send + Sync> FromRequestParts<S> for Authenticated<G> {
         };
         // 不合 GuardName 规则的名字永远不会有身份，返回 401 会把配置错误伪装成未登录。
         if let Err(error) = crate::request::validate_guard_name(G::NAME) {
-            tracing::error!(guard = G::NAME, %error, "Guard::NAME is not a valid guard name");
-            return Err(AppErr::new(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "invalid guard declaration",
-            )
-            .with_code("authentication_invalid_guard")
-            .into_response());
+            return Err(invalid_guard(G::NAME, error).into_response());
         }
         match context.identity_of(G::NAME) {
             Some(identity) => Ok(Self {
@@ -84,12 +78,20 @@ impl<G: Guard, S: Send + Sync> FromRequestParts<S> for Authenticated<G> {
     }
 }
 
+fn invalid_guard(name: &str, error: impl std::fmt::Display) -> AppErr {
+    AppErr::wiring(format_args!(
+        "Guard::NAME {name:?} is not a valid guard name: {error}"
+    ))
+    .with_code("authentication_invalid_guard")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::plugin::AppState;
-    use crate::{AppErrCode, GuardName};
+    use crate::{AppErrCode, CallFailure, FailureClass, GuardName};
     use axum::http::header::{RETRY_AFTER, WWW_AUTHENTICATE};
+    use axum::http::StatusCode;
 
     struct Admin;
 
@@ -219,5 +221,10 @@ mod tests {
             extract_as::<ReservedSystem>(Some(context)).await,
             Err((StatusCode::INTERNAL_SERVER_ERROR, false))
         );
+
+        let invalid = invalid_guard("Admin", "upper case");
+        assert_eq!(invalid.class(), FailureClass::Settled);
+        assert!(!invalid.may_have_executed());
+        assert_eq!(CallFailure::code(&invalid), "authentication_invalid_guard");
     }
 }

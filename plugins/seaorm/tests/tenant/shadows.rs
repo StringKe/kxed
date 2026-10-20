@@ -2,7 +2,7 @@
 //! 这里证明带租户的同名写法只碰当前租户的行。
 
 use crate::entities::{document, order, refusal, tenant, NOT_FOUND};
-use kxed_core::StatusCode;
+use kxed_core::{CallFailure, FailureClass, StatusCode};
 use kxed_plugin_seaorm::lock_version::VERSION_CONFLICT;
 use kxed_plugin_seaorm::sea_orm::{
     ActiveValue::Set, DatabaseConnection, DbErr, EntityTrait, IntoActiveModel, QueryOrder,
@@ -131,6 +131,7 @@ pub async fn stale_lock_versions_are_refused(db: &DatabaseConnection) {
     unversioned.lock_version = Default::default();
     let error = update_checked_in(&acme, db, unversioned).await.unwrap_err();
     assert_eq!(error.status(), StatusCode::INTERNAL_SERVER_ERROR);
+    assert_eq!(error.class(), FailureClass::Settled);
 
     let stored = document::Entity::find_by_id(&acme, 1_i64)
         .unwrap()

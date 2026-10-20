@@ -1,5 +1,5 @@
 use crate::entities::{ledger, order, refusal, tenant, NOT_FOUND};
-use kxed_core::StatusCode;
+use kxed_core::{CallFailure, FailureClass, StatusCode};
 use kxed_plugin_seaorm::sea_orm::sea_query::Expr;
 use kxed_plugin_seaorm::sea_orm::{
     ActiveValue::Set, ColumnTrait, DatabaseConnection, EntityTrait, IntoActiveModel, QueryFilter,
@@ -164,6 +164,8 @@ pub async fn bulk_updates_reject_tenant_column_assignments(db: &DatabaseConnecti
     };
     let error = order::Entity::update_many(&tenant("acme"), moving).unwrap_err();
     assert_eq!(error.status(), StatusCode::INTERNAL_SERVER_ERROR);
+    assert_eq!(error.class(), FailureClass::Settled);
+    assert!(!error.may_have_executed());
     assert_eq!(stored(db).await, before);
 }
 

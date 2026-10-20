@@ -284,4 +284,15 @@ async fn cookies_without_app_key_or_layer_fail_closed() {
             .map(AppErrCode::as_str),
         Some("cookies_unavailable")
     );
+    let (mut parts, ()) = Request::get("/read").body(()).unwrap().into_parts();
+    let Err(missing) =
+        <Cookies as axum::extract::FromRequestParts<()>>::from_request_parts(&mut parts, &()).await
+    else {
+        panic!("Cookies without CookieLayer must be rejected");
+    };
+    assert_eq!(
+        crate::CallFailure::class(&missing),
+        crate::FailureClass::Settled
+    );
+    assert!(!crate::CallFailure::may_have_executed(&missing));
 }

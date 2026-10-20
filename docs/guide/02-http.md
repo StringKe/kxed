@@ -184,7 +184,9 @@ handler 返回 `Result<_, AppErr>`，常用构造如下：
 | `AppErr::not_found()` | 404 `not_found`，message 固定为 `not found`，与 Policy 返回 `Decision::NotFound` 的响应逐字节相同；要别的 404 文案时写 `AppErr::new(StatusCode::NOT_FOUND, m)` |
 | `AppErr::new(status, m)` | 由 `status` 指定，`m` 原样发给客户端 |
 | `AppErr::unauthorized()`、`AppErr::forbidden()` | 401 `unauthorized`、403 `forbidden`，业务的「未登录」「无权限」也用它们 |
-| `AppErr::internal(detail)`、`?` 一个 `String`、io 错误或配置错误 | 500，响应体固定为 `internal error`，原文只进日志 |
+| `AppErr::internal(detail)`、`?` 一个 `String`、io 错误或配置错误 | 500，响应体固定为 `internal error`，原文只进日志；结果未知，幂等重试与持久订阅会重发 |
+| `AppErr::wiring(detail)` | 500，响应同 `AppErr::internal`；用于接线与开发期用法错误（缺 plugin 或登记、模板名写错、路由声明与提取器不符），重试结果不变，所以结局已定，不重发 |
+| `AppErr::invariant(detail)` | 500，响应同 `AppErr::internal`；用于服务端自己的数据违反不变量（库里读出的值不合规则），之前的写入可能已提交，同样结局已定，不重发 |
 | `.with_code(code)`、`.with_detail(key, value)`、`.with_field_error(field, m)`、`.with_retry_after(d)` | 附加机器码、平铺字段、字段级错误与 `Retry-After`，响应改为 JSON |
 
 请求解析失败时 handler 不会运行，框架直接返回 JSON 错误：JSON 语法错误或字段类型不符是 400 `invalid_json`，缺 `Content-Type: application/json` 是 415 `unsupported_media_type`；`Form` 的字段解不开是 400 `invalid_form`，带请求体时缺 `Content-Type: application/x-www-form-urlencoded` 同样是 415 `unsupported_media_type`；查询串与路径参数解不开分别是 400 `invalid_query` 与 `invalid_path`。
@@ -193,7 +195,7 @@ handler 返回 `Result<_, AppErr>`，常用构造如下：
 
 框架与官方 plugin 的错误都能直接 `?`：Task、Resident、Event 的调用错误，`CacheError`、`AuthError`、`ObjectStoreError` 等。打开 seaorm 系 feature 后 SeaORM 的 `DbErr` 也直接 `?`，session plugin 的 `Session` extractor 方法返回的 `SessionError` 同样如此。官方 plugin 错误的状态码与 code 见 [SPEC 第 3.2 节](../SPEC.md#32-官方插件和请求-pipeline)，框架错误见 [SPEC 第 12 节](../SPEC.md#12-有界接纳和错误语义)。
 
-副作用之后的 `?` 是例外。框架的过载错误（例如 `ctx.emit` 满载时的 `Reject::Busy`）转成 503 并带 `Retry-After`，表示「确定未执行」，客户端和网关会自动重发。订单已经写入之后再这样返回，重发会再下一单。这种位置写 `.after_side_effect()?`，它把 503 改成 500，响应不再提示重发。
+副作用之后的 `?` 是例外。框架的过载错误（例如 `ctx.emit` 满载时的 `Reject::Busy`）转成 503 并带 `Retry-After`，表示「确定未执行」，客户端和网关会自动重发。订单已经写入之后再这样返回，重发会再下一单。这种位置写 `.after_side_effect()?`，它把 503 改成 500，响应不再提示重发。能调整顺序时，把可能过载的调用放在写入之前更简单。
 
 下单的写法：
 
@@ -205,8 +207,6 @@ async fn place_order(ctx: AppCtx, Json(order): Json<NewOrder>) -> Result<Json<Or
     Ok(Json(id))
 }
 ```
-
-能调整顺序时，把可能过载的调用放在写入之前更简单。规则见 [SPEC 第 5.1 节](../SPEC.md#51-http)。
 
 请求体的结构校验用 facade feature `validate`：参数写 `kxed::http::extract::Valid<Json<T>>`，`T` 上用 garde 的 derive 声明规则，失败返回 422 `validation_failed`。
 

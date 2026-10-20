@@ -34,7 +34,7 @@ impl ConnectionFrame {
     pub(crate) fn into_binary_payload(self) -> std::result::Result<Bytes, AppErr> {
         match self {
             Self::Shared(ClientFrame::Event { body, .. } | ClientFrame::Bytes(body)) => Ok(body),
-            Self::LocalWebSocketText(_) => Err(AppErr::internal(
+            Self::LocalWebSocketText(_) => Err(AppErr::invariant(
                 "local WebSocket text reached a binary connection writer",
             )),
         }
@@ -231,5 +231,19 @@ pub(crate) fn frame_send_reject(error: kxed_presence::FrameSendError) -> Reject 
     match error {
         kxed_presence::FrameSendError::Full => Reject::Busy,
         kxed_presence::FrameSendError::Closed => Reject::Closed,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use kxed_core::{CallFailure, FailureClass};
+
+    #[test]
+    fn text_on_a_binary_writer_is_a_settled_invariant() {
+        let frame = ConnectionFrame::LocalWebSocketText(Utf8Bytes::from_static("text"));
+        let error = frame.into_binary_payload().unwrap_err();
+        assert_eq!(error.class(), FailureClass::Settled);
+        assert!(error.may_have_executed());
     }
 }

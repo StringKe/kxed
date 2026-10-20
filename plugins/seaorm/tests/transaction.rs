@@ -2,7 +2,7 @@
 #![cfg(feature = "sqlite")]
 
 use kxed_core::plugin::AppState;
-use kxed_core::{AppCtx, AppErr, StatusCode};
+use kxed_core::{AppCtx, AppErr, CallFailure, FailureClass, StatusCode};
 use kxed_plugin_seaorm::sea_orm::{
     ConnectionTrait, Database, DatabaseConnection, DbBackend, Statement,
 };
@@ -78,6 +78,23 @@ async fn the_last_conflict_is_returned_when_attempts_run_out() {
     .await;
     assert_eq!(exhausted.unwrap_err().code(), Some("database_busy"));
     assert_eq!(runs.load(Ordering::SeqCst), 2);
+}
+
+/// 闭包留住事务句柄是调用写法错误：事务不提交，重试同一段代码仍然留住它，所以是 `Settled`。
+#[tokio::test]
+async fn a_leaked_transaction_handle_is_a_settled_wiring_error() {
+    let db = database().await;
+    let kept = std::sync::Mutex::new(None);
+    let leaked: Result<(), AppErr> = transaction(&db, 3, |txn| {
+        *kept.lock().unwrap() = Some(txn);
+        async { Ok(()) }
+    })
+    .await;
+    drop(kept);
+    let error = leaked.unwrap_err();
+    assert_eq!(error.status(), StatusCode::INTERNAL_SERVER_ERROR);
+    assert_eq!(error.class(), FailureClass::Settled);
+    assert!(!error.may_have_executed());
 }
 
 /// 期限已到的上下文里，冲突后不再等退避重放，直接返回这次的 `database_busy`。

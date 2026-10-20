@@ -115,7 +115,8 @@ pub trait TaskSpec: Serialize + DeserializeOwned + Send + Sync + 'static {
 /// #[task]
 /// impl NormalTask for WordCount {
 ///     async fn run(self, _ctx: &TaskCtx) -> Result<u32, AppErr> {
-///         u32::try_from(self.text.split_whitespace().count()).map_err(AppErr::internal)
+///         u32::try_from(self.text.split_whitespace().count())
+///             .map_err(|_| AppErr::unprocessable("text has too many words"))
 ///     }
 /// }
 ///

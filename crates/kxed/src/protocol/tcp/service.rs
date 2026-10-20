@@ -156,11 +156,34 @@ where
         destination: &mut BytesMut,
     ) -> std::result::Result<(), AppErr> {
         // codec 的错误文本可能带业务数据，日志只按状态码记录，不回显正文。
-        self.0.encode(payload, destination).map_err(|_| {
-            AppErr::new(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "TCP codec failed to encode a frame",
-            )
-        })
+        self.0
+            .encode(payload, destination)
+            .map_err(|_| AppErr::wiring("TCP codec failed to encode a frame"))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use kxed_core::{CallFailure, FailureClass};
+
+    struct Refuses;
+
+    impl Encoder<Bytes> for Refuses {
+        type Error = std::io::Error;
+
+        fn encode(&mut self, _: Bytes, _: &mut BytesMut) -> std::io::Result<()> {
+            Err(std::io::Error::other("refused"))
+        }
+    }
+
+    #[test]
+    fn a_codec_encode_failure_is_settled_and_not_executed() {
+        let mut destination = BytesMut::new();
+        let error = CodecHalf(Refuses)
+            .encode(Bytes::from_static(b"frame"), &mut destination)
+            .unwrap_err();
+        assert_eq!(error.class(), FailureClass::Settled);
+        assert!(!error.may_have_executed());
     }
 }

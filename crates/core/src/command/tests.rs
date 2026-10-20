@@ -274,3 +274,16 @@ fn usage_errors_carry_the_usage_exit_and_code() {
     let business = AppErr::new(axum::http::StatusCode::CONFLICT, "quota").with_code("usage");
     assert_eq!(business.command_exit(), None);
 }
+
+#[test]
+fn command_defects_are_settled_and_not_executed() {
+    use crate::{CallFailure, FailureClass};
+    let unserializable = std::collections::BTreeMap::from([((1_u8, 2_u8), 3_u8)]);
+    let Err(output) = Output::value(&unserializable) else {
+        panic!("a map with tuple keys is not a JSON value");
+    };
+    for defect in [output, not_parsed::<u8>()] {
+        assert_eq!(defect.class(), FailureClass::Settled);
+        assert!(!defect.may_have_executed());
+    }
+}

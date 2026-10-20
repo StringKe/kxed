@@ -170,7 +170,7 @@ async fn custom_tcp_writer<W: TcpWriteHalf>(
         }
         // 越界输出是应用 codec 的缺陷而不是对端问题，必须与 encode 报错同级可见。
         if framed.is_empty() || framed.len() > max_frame_len {
-            let error = AppErr::internal(format_args!(
+            let error = AppErr::wiring(format_args!(
                 "TCP codec encoded {} bytes outside its 1..={} wire bound",
                 framed.len(),
                 max_frame_len

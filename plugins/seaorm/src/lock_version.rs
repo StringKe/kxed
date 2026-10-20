@@ -19,7 +19,7 @@ pub trait LockVersion: EntityTrait {
 }
 
 /// `model.update_checked(db)` 的泛型版本：WHERE 带「版本等于 `model` 里的版本」与主键，SET 把版本加一，版本不符或行已删除时 409 `database_version_conflict`。
-/// 版本列要带读到的值，没有时 500。不带租户条件：`#[tenant]` 实体用 `model.update_checked(&ctx, db)`，
+/// 版本列要带读到的值，没有时是 [`AppErr::wiring`] 的 500。不带租户条件：`#[tenant]` 实体用 `model.update_checked(&ctx, db)`，
 /// 泛型代码用 [`crate::tenant::update_checked_in`]。
 pub async fn update_checked<A>(db: &impl AsConnection, model: A) -> Result<ModelOf<A>, AppErr>
 where
@@ -45,14 +45,14 @@ where
     let version = <A::Entity as LockVersion>::VERSION;
     let table = || A::Entity::default().table_name().to_owned();
     let Some(Value::BigInt(Some(seen))) = model.get(version).into_value() else {
-        return Err(AppErr::internal(format!(
+        return Err(AppErr::wiring(format!(
             "update_checked on {} needs the lock version the record was read at",
             table()
         )));
     };
     let next = seen
         .checked_add(1)
-        .ok_or_else(|| AppErr::internal(format!("lock version of {} overflowed", table())))?;
+        .ok_or_else(|| AppErr::invariant(format!("lock version of {} overflowed", table())))?;
     let mut model = ActiveModelBehavior::before_save(model, db, false).await?;
     model.try_set(version, Value::BigInt(Some(next)))?;
     let mut condition = Condition::all().add(version.eq(seen));

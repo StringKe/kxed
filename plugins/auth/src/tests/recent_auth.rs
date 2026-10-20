@@ -3,7 +3,10 @@ use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
 use kxed_core::crypto::{AppKey, Signer, MIN_APP_KEY_BYTES};
 use kxed_core::plugin::PluginManager;
-use kxed_core::{AppCtx, AppErr, ConfigLoader, GuardName, Identity, SecretString, StatusCode};
+use kxed_core::{
+    AppCtx, AppErr, CallFailure, ConfigLoader, FailureClass, GuardName, Identity, SecretString,
+    StatusCode,
+};
 use kxed_plugin_security::RateLimiter;
 use std::time::{Duration, UNIX_EPOCH};
 
@@ -125,8 +128,11 @@ async fn a_jwt_confirmation_is_bound_to_that_jwt_and_an_unbound_identity_is_refu
         "another JWT of the same account cannot use it"
     );
     let bare = Identity::new(GuardName::new("user").unwrap(), "7", "jwt").unwrap();
+    let unsupported = auth.confirm(&bare, password(), stored).await.unwrap_err();
+    assert_eq!(unsupported.class(), FailureClass::Settled);
+    assert!(!unsupported.may_have_executed());
     assert_eq!(
-        code_of(auth.confirm(&bare, password(), stored).await),
+        code_of::<()>(Err(unsupported)),
         (
             StatusCode::INTERNAL_SERVER_ERROR,
             Some("auth_password_confirmation_unsupported".to_owned())

@@ -147,7 +147,7 @@ where
 
 #[track_caller]
 fn route_error(message: String) -> AppErr {
-    AppErr::internal(message).with_code("invalid_path")
+    AppErr::wiring(message).with_code("invalid_path")
 }
 
 fn path_error(status: StatusCode, message: String) -> AppErr {
@@ -155,5 +155,23 @@ fn path_error(status: StatusCode, message: String) -> AppErr {
         route_error(message)
     } else {
         AppErr::new(status, message).with_code("invalid_path")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use kxed_core::{CallFailure, FailureClass};
+
+    #[test]
+    fn a_route_mismatch_is_settled_and_a_bad_key_stays_a_client_error() {
+        let route = path_error(StatusCode::INTERNAL_SERVER_ERROR, "no params".to_owned());
+        assert_eq!(route.status(), StatusCode::INTERNAL_SERVER_ERROR);
+        assert_eq!(route.class(), FailureClass::Settled);
+        assert!(!route.may_have_executed());
+        assert_eq!(route.code(), Some("invalid_path"));
+
+        let client = path_error(StatusCode::BAD_REQUEST, "bad key".to_owned());
+        assert_eq!(client.status(), StatusCode::BAD_REQUEST);
     }
 }

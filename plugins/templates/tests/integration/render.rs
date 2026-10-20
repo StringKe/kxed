@@ -1,7 +1,7 @@
 use crate::support::Fixture;
 use axum::http::header::CONTENT_TYPE;
 use axum::response::IntoResponse;
-use kxed_core::StatusCode;
+use kxed_core::{CallFailure, FailureClass, StatusCode};
 use kxed_plugin_templates::minijinja::{AutoEscape, Environment};
 use kxed_plugin_templates::{AppCtxTemplates, Templates, TemplatesPlugin};
 use serde_json::json;
@@ -140,6 +140,8 @@ async fn missing_broken_and_failing_templates_are_internal_errors() {
     for name in ["absent.html", "broken.html", "failing.html"] {
         let error = templates.render(name, ()).unwrap_err();
         assert_eq!(error.status(), StatusCode::INTERNAL_SERVER_ERROR, "{name}");
+        assert_eq!(error.class(), FailureClass::Settled, "{name}");
+        assert!(!error.may_have_executed(), "{name}");
     }
     assert_eq!(templates.render("page.html", ()).unwrap().body(), "fine");
     running.shutdown().await.unwrap();

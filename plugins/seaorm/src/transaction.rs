@@ -93,7 +93,7 @@ where
     let txn = Arc::new(db.begin_with_options(options).await?);
     let result = work(txn.clone()).await;
     let Ok(txn) = Arc::try_unwrap(txn) else {
-        return Err(AppErr::internal(
+        return Err(AppErr::wiring(
             "the transaction handle outlived the transaction closure",
         ));
     };

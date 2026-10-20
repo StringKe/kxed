@@ -54,7 +54,7 @@ pub(crate) fn login_redirect(login: &str, request: &Request) -> Response {
     let location = login_url(login, target);
     match HeaderValue::from_str(&location) {
         Ok(value) => (StatusCode::FOUND, [(LOCATION, value)]).into_response(),
-        Err(_) => AppErr::internal(format!(
+        Err(_) => AppErr::wiring(format!(
             "guest redirect target {location:?} is not a valid Location header"
         ))
         .into_response(),

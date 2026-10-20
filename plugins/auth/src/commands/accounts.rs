@@ -92,11 +92,11 @@ impl Command for UserCreate {
     async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
         let password = prompt_password(MIN_PASSWORD_CHARS).await?;
         let principal = accounts(ctx)?.register(&self.username, password).await?;
-        let id: i64 = principal.subject.parse().map_err(AppErr::internal)?;
+        let id: i64 = principal.subject.parse().map_err(AppErr::invariant)?;
         let user = accounts(ctx)?
             .find_by_id(id)
             .await?
-            .ok_or_else(|| AppErr::internal("the created account is gone"))?;
+            .ok_or_else(|| AppErr::invariant("the created account is gone"))?;
         Ok(Record::new()
             .field("user", user.id)
             .field("username", user.username)

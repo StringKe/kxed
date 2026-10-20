@@ -31,7 +31,7 @@ pub(crate) struct WordCount {
 impl NormalTask for WordCount {
     async fn run(self, _: &TaskCtx) -> Result<u32, AppErr> {
         u32::try_from(self.text.split_whitespace().count())
-            .map_err(|_| AppErr::internal("text has too many words"))
+            .map_err(|_| AppErr::unprocessable("text has too many words"))
     }
 }
 
@@ -185,7 +185,7 @@ Writing nothing means no retries (`RetryPolicy::none()`): the Task ends at its f
 
 Whether to retry depends only on the class of the failure: failures that certainly did not run (`NotExecuted`) are retried by both tiers, failures with an unknown result (`Indeterminate`) only by the idempotent tier, and failures whose outcome is settled (`Settled`) by neither.
 
-A business error returned by the handler is classified by its `class()`. The default `AppErr` is classified by status code: 503 certainly did not run, 4xx is settled, and any other 5xx is unknown. A custom error enum writes `#[derive(CallFailure)]` and declares the class per variant; an error type that does not implement `CallFailure` is treated as unknown. With the submission-point forms, an error such as `String` is always retried as unknown under the idempotent tier, so even a failed argument validation is retried until the attempts run out; add `#[derive(CallFailure)]` to the error type or use `AppErr` first.
+A business error returned by the handler is classified by its `class()`. The default `AppErr` is classified by status code: 503 certainly did not run, 4xx is settled, and any other 5xx is unknown; the 500 of `AppErr::wiring` and `AppErr::invariant` records a settled outcome. A custom error enum writes `#[derive(CallFailure)]` and declares the class per variant; an error type that does not implement `CallFailure` is treated as unknown. With the submission-point forms, an error such as `String` is always retried as unknown under the idempotent tier, so even a failed argument validation is retried until the attempts run out; add `#[derive(CallFailure)]` to the error type or use `AppErr` first.
 
 Once you pick the basic or the idempotent tier, retries follow the class of the error the handler returned, not whether the handler ran. When `run` writes to the database and then uses `?` on a framework error such as `Reject::Busy` from a full `ctx.emit(..).await`, that error is a 503 `NotExecuted`, and both tiers run the whole handler again. Write `.after_side_effect()?` for a `?` after a committed side effect; it turns such errors into unknown results, see [Returning errors](02-http.md#returning-errors).
 

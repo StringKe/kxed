@@ -1,7 +1,7 @@
 //! `#[lock_version]` 的乐观锁合同：两份旧模型先后提交，后到的 409 `database_version_conflict` 且不写入；与审计盖章共存。
 #![cfg(feature = "sqlite")]
 
-use kxed_core::StatusCode;
+use kxed_core::{CallFailure, FailureClass, StatusCode};
 use kxed_plugin_seaorm::audit::{self, ActorIdKind};
 use kxed_plugin_seaorm::lock_version::{self, VERSION_CONFLICT};
 use kxed_plugin_seaorm::sea_orm::sea_query::{ColumnDef, Table};
@@ -113,4 +113,30 @@ async fn a_deleted_record_is_stale_too() {
         .await
         .unwrap_err();
     assert_eq!(error.code(), Some(VERSION_CONFLICT));
+}
+
+/// 缺版本值是调用写法错误，溢出是库里的值违反不变量：重试都不会变，分类是 `Settled`。
+#[tokio::test]
+async fn a_missing_or_exhausted_version_is_settled() {
+    let db = database().await;
+    let unversioned = post::ActiveModel {
+        id: Set(1),
+        title: Set("posted".to_owned()),
+        ..Default::default()
+    };
+    let wiring = unversioned.update_checked(&db).await.unwrap_err();
+    assert_eq!(wiring.status(), StatusCode::INTERNAL_SERVER_ERROR);
+    assert_eq!(wiring.class(), FailureClass::Settled);
+    assert!(!wiring.may_have_executed());
+
+    let exhausted = post::ActiveModel {
+        id: Set(2),
+        title: Set("draft".to_owned()),
+        lock_version: Set(i64::MAX),
+        ..Default::default()
+    };
+    let exhausted = exhausted.insert(&db).await.unwrap().into_active_model();
+    let invariant = exhausted.update_checked(&db).await.unwrap_err();
+    assert_eq!(invariant.class(), FailureClass::Settled);
+    assert!(invariant.may_have_executed());
 }

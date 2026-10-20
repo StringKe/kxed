@@ -31,7 +31,7 @@ pub(crate) struct WordCount {
 impl NormalTask for WordCount {
     async fn run(self, _: &TaskCtx) -> Result<u32, AppErr> {
         u32::try_from(self.text.split_whitespace().count())
-            .map_err(|_| AppErr::internal("text has too many words"))
+            .map_err(|_| AppErr::unprocessable("text has too many words"))
     }
 }
 
@@ -185,7 +185,7 @@ async fn count_status(ctx: AppCtx, Path(id): Path<TaskId>) -> Result<Json<TaskSt
 
 是否重试只看失败的分类：确定没执行（`NotExecuted`）的失败两档都重试，结果未知（`Indeterminate`）的失败只有 idempotent 档重试，结局已定（`Settled`）的失败都不重试。
 
-handler 返回的业务错误按它的 `class()` 分类。缺省的 `AppErr` 按状态码分类：503 是确定没执行，4xx 是结局已定，其余 5xx 是结果未知。自定义错误枚举写 `#[derive(CallFailure)]` 逐个变体声明分类，没有实现 `CallFailure` 的错误类型按结果未知处理。提交点写法下 `String` 这类错误在 idempotent 档全部按结果未知重试，参数校验失败也会重试到用尽，所以先给错误类型加 `#[derive(CallFailure)]` 或改用 `AppErr`。
+handler 返回的业务错误按它的 `class()` 分类。缺省的 `AppErr` 按状态码分类：503 是确定没执行，4xx 是结局已定，其余 5xx 是结果未知；`AppErr::wiring` 与 `AppErr::invariant` 的 500 记下了结局已定。自定义错误枚举写 `#[derive(CallFailure)]` 逐个变体声明分类，没有实现 `CallFailure` 的错误类型按结果未知处理。提交点写法下 `String` 这类错误在 idempotent 档全部按结果未知重试，参数校验失败也会重试到用尽，所以先给错误类型加 `#[derive(CallFailure)]` 或改用 `AppErr`。
 
 选了普通档或 idempotent 档时，重试的依据是 handler 返回的错误分类，不是 handler 有没有运行过。run 里先写库、再用 `?` 转出 `ctx.emit(..).await` 满载的 `Reject::Busy` 这类框架错误时，它是 503 `NotExecuted`，两档都会把整个 handler 重跑一遍。提交副作用之后的 `?` 写 `.after_side_effect()?`，把这类错误改成结果未知，写法见 [返回错误](02-http.md#返回错误)。
 

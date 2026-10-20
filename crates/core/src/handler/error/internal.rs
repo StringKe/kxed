@@ -21,7 +21,7 @@ impl AppErr {
         Self::hidden(detail)
     }
 
-    /// 接线错误（缺 plugin、缺登记、缺 `app.key`、service 类型不对）：响应与日志同 [`Self::internal`]，但与请求内容无关、什么都没执行，
+    /// 接线与开发期用法错误（缺 plugin、缺登记、缺 `app.key`、service 类型不对、模板名写错、路由与提取器不符）：响应与日志同 [`Self::internal`]，重试也不会变、这次调用什么都没执行，
     /// 分类是 `Settled` 且未执行，幂等重试与 Fly 页面不会把它当成「可能已经生效」。
     #[track_caller]
     pub fn wiring(detail: impl std::fmt::Display) -> Self {

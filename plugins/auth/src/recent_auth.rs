@@ -267,7 +267,7 @@ fn auth_password_confirmation_required() -> AppErr {
 }
 
 fn unbound() -> AppErr {
-    AppErr::internal("identity has no authentication record, credential id or expiry to bind a password confirmation to")
+    AppErr::wiring("identity has no authentication record, credential id or expiry to bind a password confirmation to")
         .with_code("auth_password_confirmation_unsupported")
 }
 

@@ -1,7 +1,7 @@
 use super::cipher::Crypto;
 use super::key::{mac_matches, AppKey, Keyring, MacInput};
 use super::signer::unix_now;
-use crate::{AppCtx, AppErr, StatusCode};
+use crate::{AppCtx, AppErr};
 use axum::extract::FromRequestParts;
 use axum::http::header::{COOKIE, SET_COOKIE};
 use axum::http::request::Parts;
@@ -195,7 +195,7 @@ where
             .get::<JarHandle>()
             .cloned()
             .ok_or_else(|| {
-                AppErr::new(StatusCode::INTERNAL_SERVER_ERROR, "internal error")
+                AppErr::wiring("Cookies needs CookieLayer on its Router")
                     .with_code("cookies_unavailable")
             })?;
         let config = AppCtx::from_extensions(&parts.extensions)
