@@ -686,7 +686,7 @@ if !contact::validator().report(&self.form, ctx) {
 
 服务端边界必须记住：
 
-- disabled 与 readonly（含 `disabled_if`、`readonly_if` 求值为真）是同一种运行期语义：字段外壳渲染时向 runtime 登记为锁定，浏览器发来的、落在这个字段路径上或其下的 `field:` 与 `$field.*` 写入按 `FieldApply::Dropped` 丢弃，store 不变，devtools 去掉 `disabled` 或 `readonly` 属性再改值同样不落地，规则见 [LIVECELL 7.1](LIVECELL.md#71-field-store-与集合引用)。handler 经 `EventCtx::write_field` 的写入不受约束，只读的派生字段由服务端这样改写。两者的区别在控件与外观上：disabled 字段不带 `data-livecell-restore` 与 `data-livecell-bind`，外观取三个 disabled token；readonly 字段的控件仍可聚焦、可选中复制，外框底色取 `--kxed-readonly`，规则见[交互状态](#交互状态)。两者的 `Field::dehydrated` 都默认返回 `None`，不进提交面；显式 `.saved(true)` 后值照常提交，提交的是渲染时的取值，service 仍要按记录原值复核。
+- disabled 与 readonly（含 `disabled_if`、`readonly_if` 求值为真）是同一种运行期语义：字段外壳渲染时向 runtime 登记为锁定，浏览器发来的、落在这个字段路径上或其下的 `field:` 与 `$field.*` 写入按 `FieldApply::Dropped` 丢弃，store 不变，devtools 去掉 `disabled` 或 `readonly` 属性再改值、改用带前导零的下标或在同一条消息里先排序再按新位置写，同样不落地，规则见 [LIVECELL 7.1](LIVECELL.md#71-field-store-与集合引用)。handler 经 `EventCtx::write_field` 的写入不受约束，只读的派生字段由服务端这样改写。两者的区别在控件与外观上：disabled 字段不带 `data-livecell-restore` 与 `data-livecell-bind`，外观取三个 disabled token；readonly 字段的控件仍可聚焦、可选中复制，外框底色取 `--kxed-readonly`，选择类控件例外，规则见[交互状态](#交互状态)。两者的 `Field::dehydrated` 都默认返回 `None`，不进提交面；显式 `.saved(true)` 后值照常提交，提交的是渲染时的取值，service 仍要按记录原值复核。
 - `KeyValue::without_key_editing()` 与 `FileUpload::without_delete_button()` 只影响渲染，字段本身不锁定，键与描述符照常写入与提交，提交面里没有可信原值，不允许改动的键或附件由 service 按记录原值复核。
 - `visible` 求值为假的字段不参与 `Validator` 判定，`Field::dehydrated` 也默认返回 `None`：错误无处显示，切换条件之前留下的旧值不进提交面。`.saved(true)` 同样可以保留它。
 - `Repeater` 与 `Builder` 交给 `Validator` 或 `Dehydrator` 时，服务端按 store 里的条目做一次收集渲染，把子字段展开成 `lines.0.qty` 这类限定名，逐条执行 required、规则、disabled 与 visible。`block_previews` 下同样按表单展开，因为预览只改变展示。被排除的容器连同全部子字段一起离开提交面。
@@ -856,7 +856,7 @@ SDUI 提供面板的三段式布局、导航树与仪表盘组件，Fly 在其�
 
 `Document` 除了必需的 `main`，它接受 `sidebar`、`topbar` 与 `breadcrumb` 三个可选具名 slot。`set_body_attribute` 往 `<body>` 写属性，属性名经同一套校验挡住能撑破标签的取值。重名 slot 直接报 `DocumentError::DuplicateSlot`：两个 `main` 会渲染出两份 `data-livecell-page`，browser runtime 只会挂到其中一个上。
 
-深色模式的首屏属性由同源 `plugins/livecell/engine/assets/theme.js` 写入：它是 Layout 默认资产，在 `<head>` 中排在 Morph 之前同步加载、不带 `defer`，早于首次绘制，因此不闪白；`Document::to_html` 不注入任何内联脚本。属性名是 `THEME_ATTRIBUTE`（`data-kxed-theme`），存储键是 `THEME_STORAGE_KEY`（`kxed-theme`）。写入的是偏好值本身，取值为 `system`、`light` 或 `dark`，不是解析后的配色。runtime 加载后用同样的规则重写同一个属性。`ThemeSwitch` 与 Mantine 的配色切换一致，默认三档依次是 Light、Dark、Auto，Auto 写入 `system`；它与 SegmentedControl 字段同一结构：`role="radiogroup"` 外壳带 `data-kxed-size="sm"`，每档是包着 `kxed-sr-only` radio 的 label，label 带 `data-kxed-theme-option`。服务端首帧按 Auto 选中，Alpine 接管后换成本地偏好：外壳写 `x-data="{mode: $theme.mode}"`，radio 写 `x-on:change="mode = $theme.set('dark')"` 与 `x-bind:checked="mode === 'dark'"`，不带 `data-livecell-model`，不进 field store。
+深色模式的首屏属性由同源 `plugins/livecell/engine/assets/theme.js` 写入：它是 Layout 默认资产，在 `<head>` 中排在 Morph 之前同步加载、不带 `defer`，早于首次绘制，因此不闪白；`Document::to_html` 不注入任何内联脚本。属性名是 `THEME_ATTRIBUTE`（`data-kxed-theme`），存储键是 `THEME_STORAGE_KEY`（`kxed-theme`）。写入的是偏好值本身，取值为 `system`、`light` 或 `dark`，不是解析后的配色。runtime 加载后用同样的规则重写同一个属性。`ThemeSwitch` 与 Mantine 的配色切换一致，默认三档依次是 Light、Dark、Auto，Auto 写入 `system`；它与 SegmentedControl 字段同一结构：`role="radiogroup"` 外壳不写 `data-kxed-size`，取 md 档，与同一行的折叠键、全局搜索、用户菜单和租户切换同高，每档是包着 `kxed-sr-only` radio 的 label，label 带 `data-kxed-theme-option`。服务端首帧按 Auto 选中，Alpine 接管后换成本地偏好：外壳写 `x-data="{mode: $theme.mode}"`，radio 写 `x-on:change="mode = $theme.set('dark')"` 与 `x-bind:checked="mode === 'dark'"`，不带 `data-livecell-model`，不进 field store。
 
 `Viewer` 携带可信 subject、tenant 和可选登录 session 绑定。面板需要的显示名、头像、角色与租户列表是 `ViewerProfile`，组件在 mount 里读 `MountCtx::viewer_profile()`，在 render 里读 `RenderCtx::viewer_profile()`，两处是同一份。资料由外层宿主组件在 mount 里异步取得：它先 `MountCtx::set_viewer_profile` 再 mount 内层组件，render 时用 `RenderCtx::with_viewer_profile` 交下去；Fly 下来源是 `PanelAccess::profile`，见 [FLY.md 的 Panel](FLY.md#panel)。没有宿主提供时是全空的 `ViewerProfile`，页面照常渲染。`UserMenu::from_profile` 与 `TenantSwitcher::from_profile` 直接消费显示信息，不建立权限；`UserMenu::from_profile` 把角色写成菜单头的副标题（`subtitle`）。
 
@@ -1112,13 +1112,15 @@ SDUI、Fly 与第三方组件共用一套设计系统：颜色、阴影、圆角
 | 语义 | `--kxed-primary`、`-danger`、`-success`、`-warning`、`-info` 及其 `-hover`、`-light`、`-light-color`、`-text`、`-fg`；`--kxed-body`、`-surface`、`-subtle`、`-border`、`-divider`、`-muted`、`-disabled*`；`--kxed-control-*`、`--kxed-z-*`、`--kxed-motion-*` | 组件只引用这一层 |
 | 组件 | `--kxed-button-height`、`--kxed-button-px`、`--kxed-check-size`、`--kxed-switch-width`、`--kxed-pill-height`、`--kxed-input-height`、`--kxed-table-cell-y/x` 等 | 只由 `data-kxed-size` 或 `data-density` 赋值 |
 
-组件 CSS 不写十六进制颜色、rem 高度、阶梯外的 rem 间距、写在宽度或自定义属性里的 4rem 以下阶梯外尺寸、ms 或 s 时长、跨组件的 z-index 数字，也不自建 `@keyframes`，由 [CSS token 检查](#css-token-检查) 逐行核对。
+组件 CSS 只引用上表的语义层与组件层 token，不写颜色、高度、4rem 以下的控件宽度、字号、间距、时长与层级的字面量，也不自建 `@keyframes`；哪些写法被拒绝以 [CSS token 检查](#css-token-检查) 的清单为准。
 
 ### 尺寸体系
 
-`Size` 是全部组件共用的四档 `Xs`、`Sm`、`Md`、`Lg`，缺省 `Md`，档名与 `data-kxed-size` 的取值一一对应：写成 `data-kxed-size="xs"`、`"sm"` 或 `"lg"`，`Md` 不写属性。组件的 `size` 与同一组件的 `color` 一样收 `impl IntoClosure<Size>`（Modal 与 Drawer 收 `impl IntoClosure<OverlaySize>`），传档位值或按行数据求值的闭包都可以，例如 `Tag::make(..).size(|ctx: &ClosureCtx| ..)`。自定义组件用 `Size::apply(attributes)` 或 `Size::data_value()` 走同一条写入路径，CSS 按属性给组件层变量赋值，不用尺寸 class；Modal 与 Drawer 的宽度阶梯 `OverlaySize` 在这四档之上多 `Xl` 与 `Full`，取值方法同样叫 `data_value()`，写进 `data-kxed-overlay-size`（`OverlaySize::DATA`）。控件高度、文字字号（entry 与列的 `text_size(Size)`）与步骤条都取这一套档名；表格行的疏密是另一个维度，用下文的 `TableDensity`；只有像素宽高的参数不叫 `size`（`Image::dimensions(w, h)`、`SemiCircleProgress::width(px)`）。与 Mantine 的对照只写在这里：kxed `Sm` 是 Mantine `xs`，`Md` 是 Mantine 默认的 `sm`，`Lg` 是 Mantine `md`。同一行、同一工具条的控件取同一档；菜单项、树节点、页签这类非输入控件只取下表的高度，不另造。
+`Size` 是全部组件共用的四档 `Xs`、`Sm`、`Md`、`Lg`，缺省 `Md`，档名与 `data-kxed-size` 的取值一一对应：写成 `data-kxed-size="xs"`、`"sm"` 或 `"lg"`，`Md` 不写属性。组件的 `size` 与同一组件的 `color` 一样收 `impl IntoClosure<Size>`（Modal 与 Drawer 收 `impl IntoClosure<OverlaySize>`），传档位值或按行数据求值的闭包都可以，例如 `Tag::make(..).size(|ctx: &ClosureCtx| ..)`。自定义组件用 `Size::apply(attributes)` 或 `Size::data_value()` 走同一条写入路径，CSS 按属性给组件层变量赋值，不用尺寸 class；Modal 与 Drawer 的宽度阶梯 `OverlaySize` 取其中 `Sm`、`Md`、`Lg` 三档，另加 `Xl` 与 `Full`，没有 `Xs`，取值方法同样叫 `data_value()`，写进 `data-kxed-overlay-size`（`OverlaySize::DATA`）。控件高度、文字字号（entry 与列的 `text_size(Size)`）与步骤条都取这一套档名；表格行的疏密是另一个维度，用下文的 `TableDensity`；只有像素宽高的参数不叫 `size`（`Image::dimensions(w, h)`、`SemiCircleProgress::width(px)`）。与 Mantine 的对照只写在这里：kxed `Sm` 是 Mantine `xs`，`Md` 是 Mantine 默认的 `sm`，`Lg` 是 Mantine `md`。同一行、同一工具条的控件取同一档；菜单项、树节点、页签这类非输入控件只取下表的高度，不另造。
 
 `data-kxed-size` 只写在控件与控件宿主上：字段外壳、表格工具条、分页条、SegmentedControl 与 Skeleton 写了它时，宿主里的输入框、筛选与列设置 summary、LightFilter 触发器和没有自身档位的按钮取同一档。Modal 与 Drawer 的宽度、Wizard 步骤条的档位都不传给容器里的控件，面板里的工具条仍按自己的档位与同一行的按钮等高。
+
+`Xs` 与 `Sm` 只差控件高度：读 `--kxed-input-height` 或按钮高度的控件（Button、输入框、SegmentedControl、Chip、DatePicker 日期格、Skeleton 占位与 Pagination）在 xs 高 24，字段内的小按钮随之高 16；其余几何与字号，包括 Badge、Tag、Avatar、Spin、Progress、RingProgress、Descriptions、Rating、Wizard 步骤序号以及 Checkbox、Radio 与 Switch，xs 与 sm 同档。
 
 | 控件 | sm | md（缺省） | lg | 圆角 | 字号与行高 | 说明 |
 |---|---|---|---|---|---|---|
@@ -1133,9 +1135,9 @@ SDUI、Fly 与第三方组件共用一套设计系统：颜色、阴影、圆角
 | Avatar | 26 | 38 | 56 | 50%（`square()` 4） | sm 12、md 14、lg 20 | `--kxed-avatar-size-*`，xs 与 sm 同档；`UserMenu` 触发器上的头像取 sm |
 | Spin 加载环 | 22 | 36 | 44 | 50% | - | `--kxed-spin-size-*`，环宽是边长的 1/8，xs 与 sm 同档 |
 | Progress 线型轨道 | 4 | 8 | 12 | 4 | - | 轨道高读 `--kxed-space-1/2/3`，xs 与 sm 同档 |
-| Progress 环形与仪表盘、RingProgress | 80 | 120 | 160 | - | 中心文字 20 | 外框宽 5rem、7.5rem、10rem，xs 与 sm 同档 |
+| Progress 环形与仪表盘、RingProgress | 80 | 120 | 160 | - | 中心文字 20 | 外框宽读 `--kxed-ring-size-*`，xs 与 sm 同档 |
 | Descriptions 无边框条目间距（行/列） | 8/16 | 16/24 | 24/32 | - | - | 只在无边框时生效，xs 与 sm 同档；带边框的格子用 `density(TableDensity)` |
-| Chip | 26 | 32 | 38 | pill | 同输入 | 对标 Mantine Chip；单个 Chip 的药丸是字段 label，与 ChipGroup 的每一项同档同字号，说明与错误在药丸外另起一行，校验失败时未选中的药丸换危险色边框 |
+| Chip | 30 | 36 | 42 | pill | 同输入 | 对标 Mantine Chip，高度读 `--kxed-input-height`，与同档输入框同高，可以和它们放在同一行；单个 Chip 的药丸是字段 label，与 ChipGroup 的每一项同档同字号，说明与错误在药丸外另起一行，校验失败时未选中的药丸换危险色边框 |
 | Rating 星号 | 16 | 20 | 24 | - | 字号即星号边长 | `--kxed-rating-size` 取 `--kxed-font-size-md/lg/xl`，xs 与 sm 同档；与控件档位一样写在带 `data-kxed-size` 的元素自身，最近的一层生效 |
 | Skeleton 按钮与输入占位 | 30 | 36 | 42 | 4 | - | 读 `--kxed-input-height`，与替代的控件同高；xs 是 24 |
 | Pagination 页码 | 30 | 36 | 42 | 4 | 14 | 页码、每页条数下拉与跳页输入取同一档，xs 高 24、间距与 sm 同档；表格底栏统一 sm |
@@ -1148,7 +1150,7 @@ SDUI、Fly 与第三方组件共用一套设计系统：颜色、阴影、圆角
 | Wizard 步骤序号 | 24 | 32 | 40 | 50% | sm 12、md 14、lg 16 | `--kxed-step-icon`，xs 与 sm 同档 |
 | 折叠面板标题行 | - | 32 | - | 外框 md 8 | 14/22 | `--kxed-row-height-dense`，额外操作区与标题行同高 |
 | Modal | 380 | 440 | 620，xl 780 | md 8 | - | 内边距 24，shadow-xl，与 Drawer 共用宽度阶梯 |
-| Drawer | 380 | 440 | 620，xl 780，full | 0 | - | 头部最小高 60 |
+| Drawer | 380 | 440 | 620，xl 780，full | 0 | - | 头部最小高 60（`--kxed-drawer-header-height`） |
 
 数值单位都是 px，CSS 里一律写 token。行内 style 同样不写几何字面量：圆形图片这类形状用语义 class（`ImageEntry::circular` 写 `kxed-infolist-image-circle`，读 `--kxed-radius-pill`）。
 
@@ -1170,7 +1172,7 @@ URL 的 `<表>_density` 与密度下拉只认这三个取值。Table、List 与�
 | 纵向相邻的字段 | `--kxed-space-4`（16） |
 | 行内选项之间 | `--kxed-space-3` 或 `--kxed-space-5` |
 | 按钮组、工具条里的控件之间 | `--kxed-space-2`（8） |
-| 卡片、Widget、列表卡片内边距 | `--kxed-space-4`，头部最小高 48 |
+| 卡片、Widget、列表卡片内边距 | `--kxed-space-4`，头部最小高 48（`--kxed-card-header-height`） |
 | 表单 Section、Fieldset、查询区、Modal、Drawer 内边距 | `--kxed-space-5`（24） |
 | 区块之间、页头与页体、桌面页边距 | `--kxed-space-5`，窄屏页边距 `--kxed-space-4` |
 
@@ -1238,12 +1240,14 @@ URL 的 `<表>_density` 与密度下拉只认这三个取值。Table、List 与�
 | active | 按钮下移 1px，底色深一级 |
 | focus-visible | 见上文焦点规则 |
 | disabled | 只用 `--kxed-disabled`、`--kxed-disabled-color`、`--kxed-disabled-border` 与 `cursor: not-allowed`，不降透明度；颜色变体、选中与 hover 规则都不盖过禁用态，按钮的每种 variant 与颜色（含 `Color::Default`）禁用时都是 disabled 底、disabled 边框与 disabled 文字 |
-| readonly | 控件外框只换 `--kxed-readonly` 底色，文字色、边框与焦点环不变，控件仍可聚焦与选中复制；不出 hover 换色与可点光标。原生输入框读 `[readonly]`，Cascader 与 TreeSelect 的触发器读 `aria-readonly="true"`，RichText 的编辑区读 `aria-readonly="true"`（禁用时是 `aria-disabled="true"`）；RichText 与 Markdown 的工具栏按钮在只读与禁用时一样带 `disabled` |
+| readonly | 控件外框只换 `--kxed-readonly` 底色，文字色、边框与焦点环不变，控件仍可聚焦与选中复制；不出 hover 换色与可点光标。浏览器不认 checkbox、radio、select、range 与 color 的 `readonly`，Checkbox、CheckboxList、Toggle、Radio、ToggleButtons、原生 Select、Slider、SegmentedControl、Chip、ChipGroup 与 ColorPicker 只读时因此渲染为 `disabled` 加 `data-kxed-readonly="true"`（ARIA 属性见表下），不带 `data-livecell-bind` 与 `data-livecell-restore`，点击与键盘都改不了值，也不进 Tab 顺序；外观保留勾选与选中态，未勾选的方框与选项换 `--kxed-readonly` 底色，可搜索 Select 的选项按钮一律禁用。原生输入框读 `[readonly]`，Cascader 与 TreeSelect 的触发器读 `aria-readonly="true"`，RichText 的编辑区读 `aria-readonly="true"`（禁用时是 `aria-disabled="true"`）；RichText 与 Markdown 的工具栏按钮在只读与禁用时一样带 `disabled` |
 | busy | `aria-busy` 加 `aria-disabled`，不设原生 `disabled`，往返超过 `--kxed-delay-busy` 才有视觉变化；hover 与按下都不换底色 |
 | selected | primary-light 底加 light-color 文字；页签 2px 主色底线、字重 500；分页当前页是主色 filled |
 | invalid | 外框 `--kxed-danger`，输入文字与占位符保持原色；Checkbox、Radio 与 Switch 在未勾选时换边框，Switch 即轨道边框；字段下方 12px `--kxed-danger-text`，控件带 `aria-invalid` 与指向错误的 `aria-describedby` |
 | loading | 首屏用 Skeleton，占位尺寸等于真实内容；已有数据时局部遮罩加 `aria-busy`，不清空旧数据，布局不跳动 |
 | empty、filtered-empty、error、forbidden | 分开渲染：首次使用给新建动作，筛选为空给清除筛选，读取失败给重试，无权给返回路径 |
+
+只读的选择类控件里，checkbox、switch、select 与 slider 另带 `aria-readonly="true"`；ARIA 不允许 radio 与 color 带它，这两种不带。
 
 可访问性底线：正文对比度不低于 4.5:1，图形状态标记不低于 3:1；状态不只靠颜色；纯图标按钮带 `aria-label` 与 tooltip。
 

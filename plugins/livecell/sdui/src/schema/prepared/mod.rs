@@ -86,9 +86,10 @@ impl<'a> PreparedField<'a> {
         if !self.field.visible.get(&ctx) {
             return Html::default();
         }
-        // 随外层 Repeater、Builder 锁定的子字段已被外层路径覆盖，不再逐条登记。
+        // 随外层 Repeater、Builder 锁定的子字段已被外层路径覆盖，不再逐条登记。按条目身份登记，
+        // 同一条消息里的 reorder 移动不了锁定。
         if !self.field.is_interactive(&ctx) && !ctx.is_locked() {
-            super::nested::register_locked(&ctx, &self.name);
+            super::nested::register_locked(&ctx, &self.base.item_path(&self.name));
         }
         let mut wrapper = HtmlDiv::new()
             .with_attributes(self.wrapper_attributes(&ctx))

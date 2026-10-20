@@ -123,11 +123,20 @@ label.kxed-toggle-button input:checked + span {
   outline-offset: var(--kxed-focus-offset);
 }
 
-label.kxed-toggle-button input:disabled + span {
+label.kxed-toggle-button input:disabled:not([data-kxed-readonly="true"]) + span {
   border-color: var(--kxed-disabled-border);
   background: var(--kxed-disabled);
   color: var(--kxed-disabled-color);
   cursor: not-allowed;
+}
+
+/* 只读渲染为 disabled 加 data-kxed-readonly：保留选中外观，未选中的按钮换 --kxed-readonly 底色，光标不显示为可点。 */
+.kxed-toggle-button:has(input[data-kxed-readonly="true"]) {
+  cursor: default;
+}
+
+label.kxed-toggle-button input[data-kxed-readonly="true"]:not(:checked) + span {
+  background: var(--kxed-readonly);
 }
 
 /* 紧凑连排：按钮之间不留缝，只有两端保留圆角。带说明的选项外面多一层 Tooltip 锚点，相邻与首末按组的直接子项判断。 */

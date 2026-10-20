@@ -55,7 +55,6 @@ impl ThemeSwitch {
             .class("kxed-segmented")
             .role("radiogroup")
             .aria("label", label)
-            .data("kxed-size", "sm")
             .attr("x-data", "{mode: $theme.mode}")
             .children(
                 self.options

@@ -122,7 +122,7 @@ impl CheckboxList {
             let label = option.label.get(&ctx);
             let description = option.description_text(&ctx);
             let mut input = HtmlInput::new()
-                .with_attributes(prepared.control_attributes())
+                .with_attributes(prepared.choice_control_attributes(true))
                 .data("livecell-value", "array")
                 .id(&id)
                 .r#type("checkbox")

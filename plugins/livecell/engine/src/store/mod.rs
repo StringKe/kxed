@@ -55,7 +55,7 @@ pub enum FieldApply {
     /// `field:a.100000000.b` 这样的短路径会在校验前就把进程撑爆。
     Rejected,
     /// 写入依赖的组件条目已不匹配、目标是页面没有按视图渲染的组件 state 数组，或调用参数不成立
-    /// （例如解析不了的下标），或浏览器写入落在按禁用、只读渲染的字段上：store 未被改写，页面继续显示原值。
+    /// （例如解析不了或带前导零的下标），或浏览器写入落在按禁用、只读渲染的字段上：store 未被改写，页面继续显示原值。
     Dropped,
 }
 
@@ -93,6 +93,11 @@ fn addressed_apply(
     base: &CollectionBase<'_>,
     meter: &mut Meter<'_>,
 ) -> Result<FieldApply, FieldLimit> {
+    // 先于身份解析判定：解析途中会物化数组、补 id，非规范下标不能借它改动 store。
+    if write_target(event).is_some_and(|(path, _)| path.split('.').any(budget::noncanonical_index))
+    {
+        return Ok(FieldApply::Dropped);
+    }
     if !address::resolve_event(store, event, base, meter)? {
         return Ok(FieldApply::Dropped);
     }
@@ -140,12 +145,14 @@ fn apply(
     let Some((path, write)) = write_target(event) else {
         return Ok(FieldApply::Ignored);
     };
-    // 禁用与只读的字段没有可编辑控件，绕过页面直接发来的写入同样不落地。
-    if base
-        .locked()
-        .is_some_and(|paths| locked::drops(paths, &path, write != Write::Collection))
-    {
-        return Ok(FieldApply::Dropped);
+    // 禁用与只读的字段没有可编辑控件，绕过页面直接发来的写入同样不落地。SDUI 按条目身份登记锁定，
+    // 位置换回身份再比对，同一条消息里先 reorder 再按新位置写仍命中原条目；按位置登记的锁定照旧按位置比对。
+    if let Some(paths) = base.locked() {
+        let whole_value = write != Write::Collection;
+        let named = address::identity_path(store, &path, base);
+        if locked::drops(paths, &path, whole_value) || locked::drops(paths, &named, whole_value) {
+            return Ok(FieldApply::Dropped);
+        }
     }
     if let ComponentOperation::Call { params, .. } = &event.operation {
         if !collection::params_valid(&event.target, params) {

@@ -50,7 +50,7 @@ impl Chip {
     pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
         let (prepared, checked) = self.field.bind_bool(&self.checked, ctx);
         let mut input = HtmlInput::new()
-            .with_attributes(prepared.control_attributes())
+            .with_attributes(prepared.choice_control_attributes(true))
             .class("kxed-sr-only")
             .id(&prepared.name)
             .r#type("checkbox")

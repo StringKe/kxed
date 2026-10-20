@@ -51,6 +51,7 @@
   padding: var(--kxed-space-1) var(--kxed-space-3);
   color: var(--kxed-text);
   text-decoration: none;
+  transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out);
 }
 
 .kxed-global-search-result:hover,

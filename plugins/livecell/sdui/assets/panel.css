@@ -185,7 +185,7 @@
   line-height: var(--kxed-line-height-sm);
 }
 
-/* 主题切换的外观全部来自 segmented.css 的 sm 档，这里只防止它在顶栏里被压窄。 */
+/* 主题切换的外观全部来自 segmented.css 的 md 档，与折叠键、用户菜单和租户切换同高，这里只防止它在顶栏里被压窄。 */
 .kxed-theme-switch {
   flex: none;
 }

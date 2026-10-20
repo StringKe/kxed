@@ -127,7 +127,7 @@ impl Slider {
         let list_id = format!("{}-pips", prepared.name);
         let marks = self.marks(&ctx, &min, &max, &step);
         let mut input = HtmlInput::new()
-            .with_attributes(prepared.control_attributes())
+            .with_attributes(prepared.choice_control_attributes(true))
             .id(&prepared.name)
             .r#type("range")
             .name(&prepared.name)

@@ -50,3 +50,16 @@ test('every sized display component keeps xs no larger than sm and grows from sm
     }
   })
 })
+
+// Panel 顶栏同一行的控件取同一档：折叠键、租户切换、用户菜单与主题切换的外框等高。
+test('every control in the panel topbar row has the same height', async () => {
+  await within(await open(browser, '/panel', LIGHT), async (page) => {
+    const heights = await page.evaluate(() => Object.fromEntries(['.kxed-panel-toggle', '.kxed-tenant-switcher-trigger', '.kxed-user-menu-trigger', '.kxed-theme-switch'].map((selector) => [selector, document.querySelector(`.kxed-panel-topbar ${selector}`)?.getBoundingClientRect().height])))
+    const values = Object.values(heights)
+    assert.ok(
+      values.every((height) => height > 0),
+      JSON.stringify(heights),
+    )
+    assert.equal(new Set(values.map(Math.round)).size, 1, JSON.stringify(heights))
+  })
+})

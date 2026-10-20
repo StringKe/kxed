@@ -65,7 +65,7 @@ impl Toggle {
         let (prepared, checked) = self.field.bind_bool(&self.checked, ctx);
         let ctx = prepared.ctx();
         let mut input = HtmlInput::new()
-            .with_attributes(prepared.control_attributes())
+            .with_attributes(prepared.choice_control_attributes(true))
             .id(&prepared.name)
             .r#type("checkbox")
             .name(&prepared.name)

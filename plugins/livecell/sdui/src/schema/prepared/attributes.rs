@@ -5,11 +5,26 @@ use super::{apply_attrs, resolved, PreparedField};
 use crate::schema::ClosureCtx;
 use crate::HtmlAttributes;
 
+/// 字段只读时控件怎样表达：文本类原生控件认 HTML `readonly`，选择类控件不认，改用 `disabled`。
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Readonly {
+    Attribute,
+    Disabled { announce: bool },
+}
+
 impl PreparedField<'_> {
     /// 控件元素应该带的全部属性：默认 class、规则约束、required/disabled/readonly、
     /// aria 关联、字段绑定与 restore 标记，自定义字段直接 `with_attributes` 套上即可。
     pub fn control_attributes(&self) -> HtmlAttributes {
-        self.control_attributes_at(self.wire_target(&self.name))
+        self.control_attributes_at(self.wire_target(&self.name), Readonly::Attribute)
+    }
+
+    /// 选择类原生控件（checkbox、radio、select、range、color）不认 `readonly`：只读时改为 `disabled` 加样式钩子
+    /// `data-kxed-readonly`，不出 bind 与 restore。`announce` 时再加 `aria-readonly`，ARIA 只允许 checkbox、
+    /// switch、select 与 slider 带它，radio 与 color 传 false。
+    pub(crate) fn choice_control_attributes(&self, announce: bool) -> HtmlAttributes {
+        let readonly = Readonly::Disabled { announce };
+        self.control_attributes_at(self.wire_target(&self.name), readonly)
     }
 
     /// `control_attributes` 的变体，把字段绑定与 restore 标记指向另一个 store key，
@@ -17,12 +32,12 @@ impl PreparedField<'_> {
     pub fn control_attributes_for(&self, target: impl Into<String>) -> HtmlAttributes {
         let target: String = target.into();
         match target.strip_prefix("field:") {
-            Some(name) => self.control_attributes_at(self.wire_target(name)),
-            None => self.control_attributes_at(target),
+            Some(name) => self.control_attributes_at(self.wire_target(name), Readonly::Attribute),
+            None => self.control_attributes_at(target, Readonly::Attribute),
         }
     }
 
-    fn control_attributes_at(&self, target: String) -> HtmlAttributes {
+    fn control_attributes_at(&self, target: String, as_readonly: Readonly) -> HtmlAttributes {
         let ctx = self.ctx();
         let mut attributes = self.field.attributes.clone();
         for class in &self.field.extra_classes {
@@ -34,12 +49,22 @@ impl PreparedField<'_> {
                 .aria("required", "true")
                 .boolean("required", true);
         }
-        let disabled = self.field.is_disabled(&ctx);
+        let readonly = self.field.readonly.get(&ctx);
+        let locked = self.field.is_disabled(&ctx);
+        let as_disabled = readonly && !locked && as_readonly != Readonly::Attribute;
+        let disabled = locked || as_disabled;
         if disabled {
             attributes = attributes.boolean("disabled", true);
         }
-        if self.field.readonly.get(&ctx) {
-            attributes = attributes.boolean("readonly", true);
+        match as_readonly {
+            Readonly::Attribute if readonly => attributes = attributes.boolean("readonly", true),
+            Readonly::Disabled { announce } if as_disabled => {
+                attributes = attributes.data("kxed-readonly", "true");
+                if announce {
+                    attributes = attributes.aria("readonly", "true");
+                }
+            }
+            _ => {}
         }
         if self.field.autofocus.get(&ctx) {
             attributes = attributes.autofocus(true);

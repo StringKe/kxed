@@ -190,21 +190,21 @@ pub(super) fn rows() -> Vec<Row> {
             absent: &["value=\"kz\"", "value=\"ka\"", "value=\"va\""],
         },
         Row {
-            name: "TagsInput removes two chips clicked on one render",
+            name: "TagsInput removes two tags clicked on one render",
             page: Page {
                 state: json!({"tags": ["a", "b", "c"]}),
                 render: |ctx| ctx.render(TagsInput::make("tags")),
             },
             actions: |html| {
                 [">a<button", ">b<button"]
-                    .map(|chip| Act::Click(clicked(html, chip)))
+                    .map(|tag| Act::Click(clicked(html, tag)))
                     .into()
             },
             present: &[">c<button"],
             absent: &[">a<button", ">b<button"],
         },
         Row {
-            name: "TagsInput removes the chip it renders",
+            name: "TagsInput removes the tag it renders",
             page: Page {
                 state: json!({"tags": ["a", 7, "b"]}),
                 render: |ctx| ctx.render(TagsInput::make("tags")),

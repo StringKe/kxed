@@ -166,7 +166,7 @@ Alpine CSP 构建不求值字符串，只解析一个表达式子集。服务端
 | 字体 | `--kxed-font`、`--kxed-font-mono`，`--kxed-font-size-xs/sm/md/lg/xl/h2/h1` 为 12/14/16/20/24/30/38px，`--kxed-line-height-*` 为字号加 8px（无单位数），`--kxed-line-box-xs/sm` 为对应行盒高度 20/22px，`--kxed-font-weight-regular/medium/semibold` | 字体栈取 Mantine；字阶是 Ant 的 14 × e^(i/5) 取偶数，正文 14/22 写在 `body` 上，rem 基准保持浏览器默认 |
 | 间距 | `--kxed-space-half`、`--kxed-space-1` .. `-8` 为 2/4/8/12/16/24/32/48/64px | Ant 8px 网格；`space-half` 只用于徽标纵向与细缝 |
 | 控件尺寸 | `--kxed-control-height-compact/xs/sm/md/lg` 为 22/24/30/36/42px，`--kxed-button-px-*`、`--kxed-input-px-*`、`--kxed-icon-button-xs/sm/md`（18/22/28px）、`--kxed-pill-height-*`、`--kxed-check-size-*`、`--kxed-switch-width-sm/md/lg`（32/38/46px）、`--kxed-icon-size-*`、`--kxed-row-height-dense/default/comfortable`（32/40/48px） | 组件按 `data-kxed-size` 取档，对照表见 [SDUI 尺寸体系](SDUI.md#尺寸体系) |
-| 图形与媒体尺寸 | `--kxed-chevron-size` 7px，线条图形的粗细 `--kxed-icon-stroke` 1.5px，实心三角 `--kxed-caret-half`/`--kxed-caret-height` 为 4/4.8px、`--kxed-trend-arrow-half`/`--kxed-trend-arrow-height` 为 5.6/8px，`--kxed-dot-size-sm/md/lg` 为 6/10/12px，通知语义色条宽 `--kxed-notification-bar-width` 6px（Mantine Notification 同值），`--kxed-avatar-size-sm/md/lg` 为 26/38/56px，`--kxed-thumb-size-sm/md/lg` 为 44/72/96px，`--kxed-qr-size` 176px；组件几何 `--kxed-topbar-height` 56px，`--kxed-spin-size-sm/md/lg` 为 22/36/44px，`--kxed-step-icon-sm/md/lg` 为 24/32/40px，`--kxed-timeline-bullet-size` 20px，`--kxed-empty-icon-sm/md` 为 40/64px | CSS 画的折角、圆点与叉号同一种图形全仓一个边长，折角、叉号与加载环的线条同取 icon-stroke；关闭与移除键的叉号是 `kxed-close-icon`，边长缺省 `--kxed-icon-size-sm`，Modal、Drawer 的关闭键取 md；勾选框里的勾与半选横线按 `--kxed-check-size` 等比推出；头像按 `data-kxed-size` 取档，缩略图、结果图标与骨架图块取 thumb 三档 |
+| 图形与媒体尺寸 | `--kxed-chevron-size` 7px，线条图形的粗细 `--kxed-icon-stroke` 1.5px，实心三角 `--kxed-caret-half`/`--kxed-caret-height` 为 4/4.8px、`--kxed-trend-arrow-half`/`--kxed-trend-arrow-height` 为 5.6/8px，`--kxed-dot-size-sm/md/lg` 为 6/10/12px，通知语义色条宽 `--kxed-notification-bar-width` 6px（Mantine Notification 同值），`--kxed-avatar-size-sm/md/lg` 为 26/38/56px，`--kxed-thumb-size-sm/md/lg` 为 44/72/96px，`--kxed-qr-size` 176px；组件几何 `--kxed-topbar-height` 56px，卡片与抽屉头部最小高 `--kxed-card-header-height` 48px 与 `--kxed-drawer-header-height` 60px，环形进度外框宽 `--kxed-ring-size-sm/md/lg` 为 80/120/160px，`--kxed-spin-size-sm/md/lg` 为 22/36/44px，`--kxed-step-icon-sm/md/lg` 为 24/32/40px，`--kxed-timeline-bullet-size` 20px，`--kxed-empty-icon-sm/md` 为 40/64px | CSS 画的折角、圆点与叉号同一种图形全仓一个边长，折角、叉号与加载环的线条同取 icon-stroke；关闭与移除键的叉号是 `kxed-close-icon`，边长缺省 `--kxed-icon-size-sm`，Modal、Drawer 的关闭键取 md；勾选框里的勾与半选横线按 `--kxed-check-size` 等比推出；头像按 `data-kxed-size` 取档，缩略图、结果图标与骨架图块取 thumb 三档 |
 | 滚动区域上限 | `--kxed-dropdown-max-height` 16rem，`--kxed-panel-max-height` 24rem，`--kxed-editor-min-height/max-height` 为 10rem/32rem | 下拉列表、Transfer 与 TreeSelect 面板取 dropdown；全局搜索、用户菜单与租户切换面板取 panel；代码、Markdown 与富文本编辑器共用 editor 两项 |
 | 层级 | `--kxed-z-sticky/sidebar/overlay/dropdown/notification/tooltip/expired` 为 10/100/1000/1100/1200/1300/2147483000 | 锚点浮层高于 Modal 与 Drawer；Modal 面板不裁切，里面的下拉完整可见；Drawer 整块面板滚动，下拉不被正文区单独截断；Card 与带边框的 Infolist 不裁切；区域滚动表格里的浮层锚定触发器 fixed 定位，见 SDUI.md「层级」 |
 | 动效 | `--kxed-duration-fast/mid/slow` 为 0.1/0.2/0.3s，`--kxed-delay-busy` 0.3s，`--kxed-delay-hover-open/close` 0.1s；`--kxed-ease-out`、`-in`、`-in-out`、`-out-circ`、`-in-back`、`-out-quint`、`-out-back`；`--kxed-motion-scale-from` 0.96、`-scale-y-from` 0.8、`-shift` 0.5rem；`--kxed-loop-spin/pulse/stripes` 为 0.8/1.5/1s | Ant motion token；`prefers-reduced-motion: reduce` 下时长、缩放与位移归零，`loop-pulse` 与 `loop-stripes` 为 0，`loop-spin` 放慢到 1.6s，`delay-busy` 不变 |
@@ -668,13 +668,13 @@ field store 只记客户端写过的路径。下标写入与全部 `$field.*` �
 
 路径途中的数组下标越界时不补齐元素，过期的 remove、reorder、duplicate 不写 store，add 与 append 只新建末段数组；`select`、`next`、`prev`、`loadMore` 的名字里任一下标指向不存在的条目时整条丢弃（`FieldApply::Dropped`），Repeater 条目内控件发出的 `items.1.date` 这类名字因此不会补出空条目。
 
-字段按禁用或只读渲染时用 `store::rendered::locked(path)` 登记，全部锁定路径整组记在 `:locked` 一个键下的 `RenderedCollection::Locked(paths)` 里；SDUI 字段在外壳渲染时自动登记，Repeater 与 Builder 条目里随外层锁定的子字段由外层路径覆盖。浏览器发来的写入按最近一次渲染的登记判定，三种情况整条丢弃（`FieldApply::Dropped`），store 不变：
+字段按禁用或只读渲染时用 `store::rendered::locked(path)` 登记，全部锁定路径整组记在 `:locked` 一个键下的 `RenderedCollection::Locked(paths)` 里；SDUI 字段在外壳渲染时自动登记，Repeater 与 Builder 条目里随外层锁定的子字段由外层路径覆盖。条目里的路径按 `store::item_path` 的身份形态登记（`lines.@a.price`，见 7.2），应用时先把写入路径按此刻的合并视图换回同一形态再比对，所以同一条消息里先 `reorder` 或 `remove` 再按新位置写，仍落在原来锁定的条目上；没有唯一身份的条目，以及自定义组件按位置名登记的锁定，照旧按位置比对。浏览器发来的写入按最近一次渲染的登记判定，三种情况整条丢弃（`FieldApply::Dropped`），store 不变：
 
 - 写入路径是锁定路径本身或在它之下，`field:`、`$field.select` 与 `$field.add`、`remove`、`reorder`、`duplicate`、`toggle` 都算。
-- `field:`、`$field.select`、`date`、`next`、`prev` 这类整值写入落在锁定路径的祖先上，例如锁定 `lines.0.parts` 时写 `field:lines.0` 或 `field:lines`，整值会连锁定的子路径一起覆盖。
+- `field:`、`$field.select`、`date`、`next`、`prev` 这类整值写入落在锁定路径的祖先上，例如锁定 `lines.@a.parts` 时写 `field:lines.0`（`a` 此刻在第 0 位）或 `field:lines`，整值会连锁定的子路径一起覆盖。
 - 外层集合的 `$field.add`、`remove`、`reorder`、`duplicate` 只增删或挪动条目，不算覆盖，照常执行；锁定的子路径随所在条目一起移动或删除。
 
-下一次渲染不再锁定时写入恢复。handler 经 `EventCtx::write_field` 发起的写入是服务端写入，不受锁定约束，只读的派生字段（合计、状态回显）由 handler 这样改写。
+路径里的数字段只认规范写法：`lines.00.price`、`lines.01` 这类带前导零的下标在身份解析与锁定判定之前整条丢弃，浏览器与 `EventCtx::write_field` 的写入同样如此，因此字段名与 store 键不能用带前导零的数字段。下一次渲染不再锁定时写入恢复。handler 经 `EventCtx::write_field` 发起的写入是服务端写入，不受锁定约束，只读的派生字段（合计、状态回显）由 handler 这样改写。
 
 ### 7.2 字段值读写合同
 
@@ -708,7 +708,7 @@ field store 只记客户端写过的路径。下标写入与全部 `$field.*` �
 
    - 条目内控件的 `data-livecell-model`、`data-livecell-bind`、`data-livecell-restore`、上传目标与 `$field.*` 按钮参数里的字段名（首参）都经 `ClosureCtx::item_path`（即以页面合并视图为根的 `store::item_path`）把途经数组的下标换成身份段。例如 `field:members.@2.email`、嵌套 Repeater 内层新增按钮的 `["members.@2.phones"]`：渲染后外层前面的条目被删，写入和调用仍落在原条目上。`PreparedField::wire_target` 是它的 `field:` 形态。
    - 自定义（非 `$field.` 开头）动作的参数保持原样，控件的 `name`、校验错误键与组件看到的事件仍按位置。没有唯一身份的条目（标量、null、身份重复或含 `.`）保留位置。
-   - 下标必须是条目在合并视图数组里的位置，渲染时跳过的条目也占位。例如 TagsInput 只画字符串条目，chip 的下标仍按整个数组计数。
+   - 下标必须是条目在合并视图数组里的位置，渲染时跳过的条目也占位。例如 TagsInput 只画字符串条目，标签的下标仍按整个数组计数。
 
    各控件发出的操作：
 
@@ -718,7 +718,7 @@ field store 只记客户端写过的路径。下标写入与全部 `$field.*` �
    | FileUpload 多文件的删除与重排 | 带 `{"token": …}` 身份的 `remove` 与 `reorder`；单文件删除发 `select` 清空 |
    | Repeater、Builder 与 KeyValue 的删除与上下移 | 带 `store::item_identities` 身份的 `remove` 与 `reorder`。声明值渲染的条目按物化后的形状算身份，同一次渲染上先改 KeyValue 的 `key` 再删除仍落在这一行 |
    | Repeater 一维数组的条目 | 条目是可编辑的标量，没有身份，按位置 |
-   | TagsInput 的 chip 删除 | 带 tag 值本身。tag 集合里值就是条目，页面没有逐个改 tag 的控件，文本框整组改写之后旧 chip 的删除找不到条目而整条丢弃 |
+   | TagsInput 标签的移除键 | 带标签值本身。标签集合里值就是条目，页面没有逐个改标签的控件，文本框整组改写之后旧标签的移除找不到条目而整条丢弃 |
    | Repeater 与 Builder 的复制按钮 | `duplicate`，渲染时登记条目里页面可见渲染过的子字段（Builder 另加 `kind`） |
    | DateTime 日历的日格 | `date` |
    | Date 日历的日格 | `select` |

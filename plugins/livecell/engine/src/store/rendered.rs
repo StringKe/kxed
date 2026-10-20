@@ -21,8 +21,8 @@ pub enum RenderedCollection {
     Copies(BTreeMap<String, Vec<String>>),
     /// 整组选项控件这次渲染出的全部选项取值，登记在 `{字段路径}:options` 下；该字段的整值写入只替换这些取值。
     Options(Vec<Value>),
-    /// 这次按禁用或只读渲染的全部字段路径，整组登记在 `:locked` 一个键下；浏览器发来的写入落在其中一条路径上、
-    /// 其下，或整值写到它的祖先时都不落地。
+    /// 这次按禁用或只读渲染的全部字段路径（`item_path` 的身份形态），整组登记在 `:locked` 一个键下；
+    /// 浏览器发来的写入落在其中一条路径上、其下，或整值写到它的祖先时都不落地。
     Locked(BTreeSet<String>),
 }
 
@@ -103,7 +103,7 @@ pub fn options(path: &str, values: Vec<Value>) {
     );
 }
 
-/// 字段 `path` 按禁用或只读渲染，页面上没有它的可编辑控件与集合按钮。
+/// 字段 `path` 按禁用或只读渲染，页面上没有它的可编辑控件与集合按钮。条目里的字段传 `item_path` 换算后的名字。
 pub fn locked(path: &str) {
     register(
         LOCKED_KEY,

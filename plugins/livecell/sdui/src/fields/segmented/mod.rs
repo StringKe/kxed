@@ -105,7 +105,7 @@ impl SegmentedControl {
             let id = format!("{}-{index}", prepared.name);
             let opt_value = option.value.get(&ctx);
             let mut input = HtmlInput::new()
-                .with_attributes(prepared.control_attributes())
+                .with_attributes(prepared.choice_control_attributes(false))
                 .class("kxed-sr-only")
                 .id(&id)
                 .r#type("radio")

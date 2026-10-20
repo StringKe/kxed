@@ -79,18 +79,18 @@
   position: relative;
   display: inline-grid;
   place-items: center;
-  width: 7.5rem;
+  width: var(--kxed-ring-size-md);
 }
 
 .kxed-progress:is([data-kind="circle"], [data-kind="dashboard"]):is([data-kxed-size="xs"], [data-kxed-size="sm"]),
 .kxed-ring-progress:is([data-kxed-size="xs"], [data-kxed-size="sm"]) {
-  width: 5rem;
+  width: var(--kxed-ring-size-sm);
 }
 
 .kxed-progress[data-kind="circle"][data-kxed-size="lg"],
 .kxed-progress[data-kind="dashboard"][data-kxed-size="lg"],
 .kxed-ring-progress[data-kxed-size="lg"] {
-  width: 10rem;
+  width: var(--kxed-ring-size-lg);
 }
 
 .kxed-progress-dial,

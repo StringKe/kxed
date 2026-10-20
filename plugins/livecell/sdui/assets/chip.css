@@ -1,4 +1,4 @@
-/* Chip 与 ChipGroup 共用 Mantine outline Chip 外观：比同档输入框矮 4px（26/32/38）、pill 圆角、字号随档位。
+/* Chip 与 ChipGroup 共用 Mantine outline Chip 外观：与同档输入框同高（30/36/42），同一行能与输入框对齐；pill 圆角、字号随档位。
    ChipGroup 的药丸是每项的 label.kxed-chip-field，单个 Chip 的药丸是字段 label，说明与错误在药丸外另起一行。
    状态写在直接持有原生控件的元素上（选项 label 或单个 Chip 的字段外壳），经 --kxed-chip-* 传给药丸。 */
 
@@ -24,12 +24,22 @@ label.kxed-chip-field,
   --kxed-chip-color: var(--kxed-primary-light-color);
 }
 
-:is(label.kxed-chip-field, .kxed-chip-single):has(> input:disabled) {
+:is(label.kxed-chip-field, .kxed-chip-single):has(> input:disabled:not([data-kxed-readonly="true"])) {
   --kxed-chip-border: var(--kxed-disabled-border);
   --kxed-chip-bg: var(--kxed-disabled);
   --kxed-chip-hover: var(--kxed-disabled);
   --kxed-chip-color: var(--kxed-disabled-color);
   --kxed-chip-cursor: not-allowed;
+}
+
+/* 只读渲染为 disabled 加 data-kxed-readonly：保留选中外观，未选中的药丸换 --kxed-readonly 底色，没有 hover 与可点光标。 */
+:is(label.kxed-chip-field, .kxed-chip-single):has(> input[data-kxed-readonly="true"]) {
+  --kxed-chip-hover: var(--kxed-chip-bg);
+  --kxed-chip-cursor: default;
+}
+
+:is(label.kxed-chip-field, .kxed-chip-single):has(> input[data-kxed-readonly="true"]:not(:checked)) {
+  --kxed-chip-bg: var(--kxed-readonly);
 }
 
 :is(label.kxed-chip-field, .kxed-chip-single):has(> input:focus-visible) {
@@ -44,7 +54,7 @@ label.kxed-chip-field,
   align-items: center;
   gap: var(--kxed-space-1);
   width: fit-content;
-  min-height: calc(var(--kxed-input-height) - var(--kxed-space-1));
+  min-height: var(--kxed-input-height);
   border: 1px solid var(--kxed-chip-border);
   border-radius: var(--kxed-radius-pill);
   padding: 0 calc(var(--kxed-input-px) + var(--kxed-space-1));

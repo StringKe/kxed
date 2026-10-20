@@ -110,3 +110,16 @@ export async function axe(page, scope = null) {
 export async function horizontalOverflow(page) {
   return page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
 }
+
+// 把 token 解析成计算后的颜色，与控件的计算边框色同一种写法比较。
+export function tokenColor(page, token) {
+  return page.evaluate((name) => {
+    const probe = document.body.appendChild(document.createElement('span'))
+    probe.style.color = `var(${name})`
+    const color = getComputedStyle(probe).color
+    probe.remove()
+    return color
+  }, token)
+}
+
+export const computed = (locator, property) => locator.evaluate((element, name) => getComputedStyle(element).getPropertyValue(name), property)

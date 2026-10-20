@@ -24,6 +24,8 @@ pub(super) struct ComboboxState<'a> {
     pub multiple: bool,
     pub wrap_labels: bool,
     pub option_html: bool,
+    /// 字段既不禁用也不只读；为假时选项按钮一律禁用，否则只读的面板照样能点选。
+    pub interactive: bool,
 }
 
 /// 一条已求值的面板选项。分组按相邻同名项合并，因此还要留着 group 与 label 供后续折叠。
@@ -242,7 +244,7 @@ fn panel_option(
     if filter {
         button = button.attr("x-show", filter_expression(&[label.as_str()]));
     }
-    if option.disabled.get(ctx) {
+    if option.disabled.get(ctx) || !state.interactive {
         button = button.disabled();
     }
     PanelOption {

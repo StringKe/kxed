@@ -89,7 +89,7 @@ impl LocalLocks {
         ttl: Duration,
         now: Instant,
     ) -> Result<bool, CacheError> {
-        let mut table = locked(&self.table);
+        let mut table = lock_ignoring_poison(&self.table);
         table.purge(now);
         if table.held.contains_key(&key) {
             return Ok(false);
@@ -121,7 +121,7 @@ impl LocalLocks {
     }
 
     pub(crate) fn unlock_at(&self, key: &str, owner: &str, now: Instant) -> bool {
-        let mut table = locked(&self.table);
+        let mut table = lock_ignoring_poison(&self.table);
         let Some(entry) = table.held.get(key) else {
             return false;
         };
@@ -136,12 +136,12 @@ impl LocalLocks {
     /// 锁表条目数与到期索引条目数；后者不含不过期的锁。
     #[cfg(test)]
     pub(crate) fn counts(&self) -> (usize, usize) {
-        let table = locked(&self.table);
+        let table = lock_ignoring_poison(&self.table);
         (table.held.len(), table.deadlines.len())
     }
 }
 
-fn locked<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+fn lock_ignoring_poison<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     mutex
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)

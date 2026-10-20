@@ -1,0 +1,131 @@
+//! 选择类原生控件不认 HTML `readonly`：只读时渲染为 `disabled` 加 `data-kxed-readonly`，ARIA 允许时再带
+//! `aria-readonly`，不出 bind 与 restore；纯禁用不带只读标记，可编辑时照常绑定。
+
+use crate::schema::ClosureCtx;
+use crate::{
+    Checkbox, CheckboxList, CheckboxOption, Chip, ChipGroup, ChipOption, ColorPicker, Radio,
+    RadioOption, RenderOperation, SchemaComponent, SegmentedControl, SegmentedOption, Select,
+    SelectOption, Slider, Toggle, ToggleButtonOption, ToggleButtons, Viewer,
+};
+use serde_json::json;
+use std::collections::BTreeMap;
+
+fn render(component: impl SchemaComponent) -> String {
+    let errors = BTreeMap::new();
+    let viewer = Viewer::anonymous();
+    let state = json!({});
+    let ctx = ClosureCtx::for_render(&errors, &state, &viewer, RenderOperation::Direct, true);
+    component.render_schema(&ctx).into_string()
+}
+
+/// 带 `name="pick"` 的全部开始标签，即字段的原生控件。
+fn controls(html: &str) -> Vec<&str> {
+    let needle = "name=\"pick\"";
+    let tags: Vec<&str> = html
+        .match_indices(needle)
+        .map(|(at, _)| {
+            let start = html[..at].rfind('<').expect("tag start");
+            &html[start..at + html[at..].find('>').expect("tag end")]
+        })
+        .collect();
+    assert!(!tags.is_empty(), "{html}");
+    tags
+}
+
+/// 每种选择类控件按同一个开关渲染一次，`$lock` 是字段通用层的 `readonly`、`disabled` 或 `readonly_if(false)`。
+macro_rules! choices {
+    ($lock:ident $(, $arg:expr)?) => {
+        [
+            render(Checkbox::make("pick").$lock($($arg)?)),
+            render(Toggle::make("pick").$lock($($arg)?)),
+            render(
+                Radio::make("pick")
+                    .options([RadioOption::new("a", "A"), RadioOption::new("b", "B")])
+                    .$lock($($arg)?),
+            ),
+            render(CheckboxList::make("pick").options([CheckboxOption::new("a", "A")]).$lock($($arg)?)),
+            render(ToggleButtons::make("pick").options([ToggleButtonOption::new("a", "A")]).$lock($($arg)?)),
+            render(Select::make("pick").options([SelectOption::new("a", "A")]).$lock($($arg)?)),
+            render(Slider::make("pick").$lock($($arg)?)),
+            render(SegmentedControl::make("pick").options([SegmentedOption::new("a", "A")]).$lock($($arg)?)),
+            render(Chip::make("pick").label("Pick").$lock($($arg)?)),
+            render(ChipGroup::make("pick").options([ChipOption::new("a", "A")]).$lock($($arg)?)),
+            render(ToggleButtons::make("pick").options([ToggleButtonOption::new("a", "A")]).multiple().$lock($($arg)?)),
+            render(ChipGroup::make("pick").options([ChipOption::new("a", "A")]).multiple().$lock($($arg)?)),
+            render(ColorPicker::make("pick").$lock($($arg)?)),
+        ]
+    };
+}
+
+/// ARIA 不允许 radio 与 color 输入带 `aria-readonly`，其余选择类控件（checkbox、switch、select、slider）带。
+fn announces(tag: &str) -> bool {
+    !tag.contains("type=\"radio\"") && !tag.contains("type=\"color\"")
+}
+
+#[test]
+fn readonly_choice_controls_render_disabled_with_aria_readonly_and_no_binding() {
+    for html in choices!(readonly) {
+        for tag in controls(&html) {
+            assert!(tag.contains(" disabled"), "{tag}");
+            assert!(tag.contains("data-kxed-readonly=\"true\""), "{tag}");
+            assert_eq!(
+                tag.contains("aria-readonly=\"true\""),
+                announces(tag),
+                "{tag}"
+            );
+            assert!(
+                !tag.contains(" readonly"),
+                "浏览器不认的 readonly 属性不再输出：{tag}"
+            );
+            assert!(!tag.contains("data-livecell-bind"), "{tag}");
+            assert!(!tag.contains("data-livecell-restore"), "{tag}");
+        }
+    }
+}
+
+#[test]
+fn disabled_choice_controls_carry_no_aria_readonly_and_editable_ones_stay_bound() {
+    for html in choices!(disabled) {
+        for tag in controls(&html) {
+            assert!(tag.contains(" disabled"), "{tag}");
+            assert!(!tag.contains("readonly"), "{tag}");
+        }
+    }
+    for html in choices!(readonly_if, false) {
+        for tag in controls(&html) {
+            assert!(!tag.contains(" disabled"), "{tag}");
+            assert!(!tag.contains("readonly"), "{tag}");
+            assert!(tag.contains("data-livecell-bind"), "{tag}");
+        }
+    }
+}
+
+#[test]
+fn a_locked_searchable_select_disables_every_option_button() {
+    let select = || {
+        Select::make("pick")
+            .options([SelectOption::new("a", "A"), SelectOption::new("b", "B")])
+            .searchable()
+    };
+    let options = |html: &str| {
+        html.match_indices("role=\"option\"")
+            .map(|(at, _)| {
+                let start = html[..at].rfind('<').expect("tag start");
+                html[start..at + html[at..].find('>').expect("tag end")].to_string()
+            })
+            .collect::<Vec<_>>()
+    };
+    for html in [render(select().readonly()), render(select().disabled())] {
+        let buttons = options(&html);
+        assert_eq!(buttons.len(), 2, "{html}");
+        assert!(
+            buttons.iter().all(|button| button.contains(" disabled")),
+            "{html}"
+        );
+    }
+    let editable = options(&render(select()));
+    assert!(
+        editable.iter().all(|button| !button.contains(" disabled")),
+        "{editable:?}"
+    );
+}

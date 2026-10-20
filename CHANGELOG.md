@@ -485,6 +485,7 @@
 - SDUI 选择类控件的外观一致：单个 `Chip` 的外壳 class 由 `kxed-chip-field` 改为 `kxed-chip-single`，药丸画在字段 label 上，说明与错误在药丸外，字号与 ChipGroup 同随档位；`TreeSelect` 与 Cascader 共用 `kxed-picker-root` 外壳，有外框、聚焦主色边框与校验失败红框；Checkbox、Radio 与 Toggle 旁的文字和选项文字随档位变化；Cascader 校验文案改为业务说法并显示节点名称。见 [sdui-choice-shells](docs/UPGRADING.md#sdui-choice-shells)。
 - Fly `Panel::resource` 改收实现 `Clone` 的 Resource 实例，`.resource(move || x.clone())` 改写 `.resource(x)`；`ResourceContract` 的 `create`、`update`、`delete` 有了返回 `Denied` 的默认实现，只读 Resource 删掉这三个桩。见 [fly-panel-resource-instance](docs/UPGRADING.md#fly-panel-resource-instance)。
 - Fly Resource 的页面骨架跟随 `access`：列表行不放行 `Update` 而放行 `View` 时整行链接退到详情页，只读 Resource 的详情从列表可达；详情页的删除在记录放行 `Delete` 时出现，`ViewPage::deletable()` 改为 `ViewPage::without_delete()`；新建、编辑页与动作弹窗把 `on_field` 标了字段的错误不论种类落在字段下方，不再只认 `Invalid`。见 [fly-resource-pages-follow-access](docs/UPGRADING.md#fly-resource-pages-follow-access)。
+- SDUI 只读的选择类控件不再能点改：Checkbox、CheckboxList、Toggle、Radio、ToggleButtons、原生 Select、Slider、SegmentedControl、Chip、ChipGroup 与 ColorPicker 只读时渲染为 `disabled` 加只读标记 `data-kxed-readonly`，不再输出浏览器不认的 `readonly`，原来界面显示已改而服务端静默丢弃；可搜索 Select 锁定时选项按钮一律禁用。外观保留勾选态，未勾选处取 `--kxed-readonly`。见 [sdui-readonly-choice](docs/UPGRADING.md#sdui-readonly-choice)。
 
 ### 新增
 
@@ -1018,6 +1019,10 @@
 
 ### 修复
 
+- Livecell 按行锁定的只读或禁用子字段不能再被绕过：锁定按条目身份登记（`lines.@a.price`），同一条消息里先 `reorder` 或 `remove` 再按新位置写，仍判定为写锁定行而丢弃；`lines.00.price` 这类带前导零的下标在身份解析之前整条丢弃，浏览器与 `EventCtx::write_field` 的写入都一样。见 [LIVECELL 7.1](docs/LIVECELL.md#71-field-store-与集合引用)。
+- SDUI 同一行的控件等高：Panel 顶栏的 `ThemeSwitch` 不再写死 sm 档，与折叠键、全局搜索、用户菜单和租户切换同为 md 36px；Chip 与 ChipGroup 的药丸高度改读 `--kxed-input-height`，由 26/32/38 改为与输入框相同的 30/36/42。见 [SDUI 的尺寸体系](docs/SDUI.md#尺寸体系)。
+- SDUI 顶栏里的全局搜索结果、用户菜单与租户切换条目的悬停换色与 Menu 条目一样有 fast 过渡；环形进度外框宽、卡片与抽屉头部最小高改读新增 token `--kxed-ring-size-sm/md/lg`、`--kxed-card-header-height` 与 `--kxed-drawer-header-height`，不再写字面量或借用间距 token。见 [Livecell 主题 token](docs/LIVECELL.md#主题-token)。
+- Fly 列表首次使用为空时新建键只留在空态里，页头不再同时放第二个相同的主色新建键；有记录或筛选为空时页头照常显示。见 [Fly 设计规范](docs/FLY-DESIGN.md)。
 - SDUI 的 `Size::Xs` 在 Badge、Avatar、Spin、Progress（线型、环形、仪表盘）、RingProgress 与 Descriptions 上不再落回 md 而比 sm 大，这几个组件的 xs 与 sm 同档；Badge 与 Tag 同读 `--kxed-pill-*`，Pagination 的 xs 间距与 sm 同档。`examples/livecell-foundation` 新增 `/sizes` 页，浏览器回归量出四档尺寸。见 [SDUI 的尺寸体系](docs/SDUI.md#尺寸体系)。
 - SDUI 的锁定外观只有两种：禁用的 MarkdownEditor 与 RichText 外框取三个 disabled token、工具栏按钮是禁用色与 `not-allowed` 光标，原来看起来仍可编辑；只读字段的外框统一取新增 token `--kxed-readonly`，原来只有 KeyValue 的输入框有只读底；RichText 只读时工具栏同样禁用，编辑区带 `aria-readonly`；Markdown 工具栏按钮随字段档位取高度。见 [SDUI 交互状态](docs/SDUI.md#交互状态)。
 - SDUI 的 `UserMenu` 触发器头像改用 `Avatar` 的 sm 档几何（26px），不再另用 32px，图片加载失败时露出首字母；JsonView 的复制路径键常显，平时是 muted 文字，悬停或聚焦换主色，原来 0.35 透明度在触屏上看不出来。见 [SDUI 尺寸体系](docs/SDUI.md#尺寸体系)。

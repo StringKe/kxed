@@ -54,6 +54,11 @@ pub(super) fn index(segment: &str) -> Option<usize> {
     segment.parse::<usize>().ok()
 }
 
+/// `00`、`01` 这类带前导零的下标：`index` 把它们读成 0、1，按文本比对的锁定却认不出，浏览器 setPath 也不会生成。
+pub(super) fn noncanonical_index(segment: &str) -> bool {
+    segment.len() > 1 && segment.starts_with('0') && index(segment).is_some()
+}
+
 /// 多段路径写入的增量：沿现有结构走到第一个需要新建或替换的位置。
 pub(super) fn set_path_delta(store: &Value, segments: &[&str], value: &Value) -> isize {
     let value_len = charged_len(value);

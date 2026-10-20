@@ -3,7 +3,7 @@
 
 use super::support::{call, morph_html};
 use kxed_livecell_sdui::*;
-use kxed_livecell_sdui::{FIELD_ADD, FIELD_SELECT};
+use kxed_livecell_sdui::{FIELD_ADD, FIELD_REORDER, FIELD_SELECT};
 use serde_json::json;
 
 struct LockedFields;
@@ -141,4 +141,67 @@ async fn readonly_and_disabled_fields_drop_browser_writes_and_take_server_writes
     let reply = runtime.handle(recalc, &viewer).await.unwrap();
     assert!(reply.error.is_none(), "{:?}", reply.error);
     assert!(morph_html(&reply).contains("value=\"server\""));
+}
+
+/// 按行锁定的子字段：首行单价只读。锁定按条目身份登记，同一条消息里先 reorder 再按新位置写，
+/// 或用带前导零的下标写，都不落地。
+struct PricedLines;
+
+impl LiveComponent for PricedLines {
+    async fn event(&mut self, event: ComponentEvent, _ctx: &mut EventCtx<'_>) -> LiveResult {
+        Err(LiveError::not_found(format!("unexpected {}", event.target)))
+    }
+
+    fn render(&self, ctx: kxed_livecell_sdui::RenderCtx<'_>) -> Html {
+        let price = TextInput::make("price")
+            .readonly_if(|ctx: &ClosureCtx<'_>| ctx.get("id") == Some(&json!("a")));
+        ctx.render(Repeater::make("lines").schema(Schema::new().component(price)))
+    }
+
+    fn schema_state(&self) -> serde_json::Value {
+        json!({"lines": [{"id": "a", "price": "a-price"}, {"id": "b", "price": "b-price"}]})
+    }
+}
+
+#[tokio::test]
+async fn row_locks_follow_the_item_through_a_reorder_and_reject_leading_zero_indices() {
+    let runtime = LivecellRuntime::default();
+    runtime.page("/priced", || PricedLines).unwrap();
+    let viewer = Viewer::anonymous();
+    let mounted = runtime
+        .mount("/priced", None, viewer.clone())
+        .await
+        .unwrap();
+    assert!(mounted.html.__rendered().contains("readonly"));
+
+    let reorder = vec![json!("lines"), json!(0), json!(1), json!({"id": "a"})];
+    let mut message = call(&mounted, "priced-1", FIELD_REORDER, reorder);
+    message.updates = vec![ComponentUpdate {
+        path: "field:lines.00.price".to_string(),
+        value: json!("forged-0"),
+    }];
+    message.calls.extend(
+        [
+            vec![json!("lines.1.price"), json!("forged-1")],
+            vec![json!("lines.01.price"), json!("forged-2")],
+            vec![json!("lines.0.price"), json!("b-new")],
+        ]
+        .into_iter()
+        .map(|params| ComponentCall {
+            method: FIELD_SELECT.to_string(),
+            params,
+            metadata: json!({}),
+        }),
+    );
+    let reply = runtime.handle(message, &viewer).await.unwrap();
+    assert!(reply.error.is_none(), "{:?}", reply.error);
+    let html = morph_html(&reply);
+    let b = html
+        .find("value=\"b-new\"")
+        .unwrap_or_else(|| panic!("{html}"));
+    let a = html
+        .find("value=\"a-price\"")
+        .unwrap_or_else(|| panic!("{html}"));
+    assert!(b < a, "reorder 之后 b 行在前：{html}");
+    assert!(!html.contains("forged"), "{html}");
 }

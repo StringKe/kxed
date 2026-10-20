@@ -95,7 +95,7 @@ impl ChipGroup {
             let id = format!("{}-{index}", prepared.name);
             let value = option.value.get(&ctx);
             let mut input = HtmlInput::new()
-                .with_attributes(prepared.control_attributes())
+                .with_attributes(prepared.choice_control_attributes(multiple))
                 .class("kxed-sr-only")
                 .id(&id)
                 .r#type(if multiple { "checkbox" } else { "radio" })

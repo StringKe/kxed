@@ -120,6 +120,7 @@
   color: var(--kxed-text);
   font: inherit;
   text-decoration: none;
+  transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out);
 }
 
 .kxed-user-menu-panel .kxed-user-menu-items > [role="menuitem"]:hover,
@@ -169,6 +170,7 @@
   text-align: start;
   text-decoration: none;
   cursor: pointer;
+  transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out);
 }
 
 /* 当前租户与不可用租户不吃通用的悬停底色：前者保持选中色，后者没有悬停反馈。 */

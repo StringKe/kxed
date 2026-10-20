@@ -67,7 +67,7 @@ impl ExecutionLease {
     }
 
     pub fn is_checkpoint_unconfirmed(&self) -> bool {
-        locked(&self.unconfirmed).is_some()
+        lock_ignoring_poison(&self.unconfirmed).is_some()
     }
 
     /// 检查点在租期内一直只得到瞬时失败：记录释放后领取方要退避，否则立即重领又立即失败。
@@ -172,7 +172,7 @@ impl ExecutionLease {
     /// 到达上限时不再写回并返回 false，调用方改按未执行或结果未知交给 `RetryPolicy`。
     pub async fn hand_off(&self, attempt: u32, delay: Duration) -> bool {
         let delay = {
-            let mut envelope = locked(&self.envelope);
+            let mut envelope = lock_ignoring_poison(&self.envelope);
             let released = envelope.handoffs < MAX_HANDOFFS;
             self.metrics.record_handoff(released);
             if !released {
@@ -189,7 +189,7 @@ impl ExecutionLease {
         let due = Instant::now().checked_add(delay)?;
         let system_due = SystemTime::now().checked_add(delay)?;
         // 停机可能让这次写入来不及发出或确认：先登记，`interrupt` 据此写回 retry 而不是退回旧 attempt。
-        *locked(&self.unconfirmed) = Some((self.advance(attempt, false), system_due));
+        *lock_ignoring_poison(&self.unconfirmed) = Some((self.advance(attempt, false), system_due));
         self.checkpoint(attempt, system_due, TaskStatus::Scheduled, false)
             .await
             .then_some(due)
@@ -199,12 +199,14 @@ impl ExecutionLease {
     /// 未确认的 retry 原样重写，否则会抹掉已跑完的失败或覆盖已提交的下一次 attempt 与退避。
     /// 停机先撤销本地租约，这里不看本地租期：记录是否仍归本 token 由存储的租约条件判定。
     pub async fn interrupt(&self) {
-        let pending = locked(&self.unconfirmed).take();
+        let pending = lock_ignoring_poison(&self.unconfirmed).take();
         let (next, due, status) = match pending {
             Some((next, due)) if !next.started => (next, due, TaskStatus::Scheduled),
             pending => {
-                let mut next =
-                    pending.map_or_else(|| locked(&self.envelope).clone(), |(next, _)| next);
+                let mut next = pending.map_or_else(
+                    || lock_ignoring_poison(&self.envelope).clone(),
+                    |(next, _)| next,
+                );
                 if !next.started {
                     return;
                 }
@@ -245,7 +247,7 @@ impl ExecutionLease {
         // 同一检查点重写是幂等的；重试上限取发起时的本地租期，续租成功也不会让慢存储无限拖住这次 attempt。
         // 停机可能在等待确认时丢弃本 future，写入已提交也没有机会补记：发起前先登记，得到确定答复再撤销。
         if started {
-            *locked(&self.unconfirmed) = Some((next.clone(), due));
+            *lock_ignoring_poison(&self.unconfirmed) = Some((next.clone(), due));
         }
         let limit = self.valid_until();
         let mut uncertain = false;
@@ -260,8 +262,8 @@ impl ExecutionLease {
                     .record_storage_error(StorageOperation::Checkpoint);
             }
             if matches!(response, Ok(Ok(true))) && self.is_live() {
-                *locked(&self.unconfirmed) = None;
-                *locked(&self.envelope) = next;
+                *lock_ignoring_poison(&self.unconfirmed) = None;
+                *lock_ignoring_poison(&self.envelope) = next;
                 return true;
             }
             let transient = match &response {
@@ -283,7 +285,7 @@ impl ExecutionLease {
             }
         }
         if !uncertain {
-            *locked(&self.unconfirmed) = None;
+            *lock_ignoring_poison(&self.unconfirmed) = None;
         }
         self.revoke();
         false
@@ -294,7 +296,7 @@ impl ExecutionLease {
     }
 
     fn advance(&self, attempt: u32, started: bool) -> Envelope {
-        let mut next = locked(&self.envelope).clone();
+        let mut next = lock_ignoring_poison(&self.envelope).clone();
         if next.attempt != attempt {
             next.handoffs = 0;
         }
@@ -333,6 +335,6 @@ impl ExecutionLease {
     }
 }
 
-fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+fn lock_ignoring_poison<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }

@@ -232,8 +232,13 @@
   --kxed-qr-size: 11rem;
   --kxed-kbd-min-width: 1.125rem;
   --kxed-stripe-size: 1.25rem;
-  /* 组件的固定几何：面板顶栏、加载环、步骤序号、时间线圆点与空态插图，按档位取值的由组件按 data-kxed-size 选档。 */
+  /* 组件的固定几何：面板顶栏、卡片与抽屉头部、加载环、环形进度、步骤序号、时间线圆点与空态插图，按档位取值的由组件按 data-kxed-size 选档。 */
   --kxed-topbar-height: 3.5rem;
+  --kxed-card-header-height: 3rem;
+  --kxed-drawer-header-height: 3.75rem;
+  --kxed-ring-size-sm: 5rem;
+  --kxed-ring-size-md: 7.5rem;
+  --kxed-ring-size-lg: 10rem;
   --kxed-spin-size-sm: 1.375rem;
   --kxed-spin-size-md: 2.25rem;
   --kxed-spin-size-lg: 2.75rem;

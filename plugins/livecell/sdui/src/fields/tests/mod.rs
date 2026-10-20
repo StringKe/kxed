@@ -8,6 +8,7 @@ use crate::{LiveBinding, Rule, Schema, TextInput};
 mod live;
 mod locked;
 mod motion;
+mod readonly;
 mod size;
 mod stored;
 
@@ -58,7 +59,7 @@ fn slider_renders_range_contract_and_live_binding() {
 }
 
 #[test]
-fn tags_input_keeps_structured_value_metadata_and_semantic_chips() {
+fn tags_input_keeps_structured_value_metadata_and_semantic_tags() {
     let html = TagsInput::make("tags")
         .tags(["rust", "alpine"])
         .separator("|")

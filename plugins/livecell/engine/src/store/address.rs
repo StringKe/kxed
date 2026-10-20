@@ -36,6 +36,25 @@ pub fn item_path(view: &Value, path: &str) -> String {
     named.join(".")
 }
 
+/// 按位置的路径换回 `item_path` 的身份形态，取数与 `locate` 相同，但只读：不物化数组、不补 id。
+pub(super) fn identity_path(store: &Value, path: &str, base: &CollectionBase<'_>) -> String {
+    let segments: Vec<&str> = path.split('.').collect();
+    let named: Vec<String> = segments
+        .iter()
+        .enumerate()
+        .map(|(position, segment)| {
+            let text = index(segment).filter(|_| position > 0).and_then(|offset| {
+                let prefix = segments[..position].join(".");
+                let items = merged_array(base.state(), store, &prefix)
+                    .or_else(|| base.declared(&prefix).map(<[Value]>::to_vec))?;
+                identity::item_segment(&items, offset)
+            });
+            text.unwrap_or_else(|| (*segment).to_string())
+        })
+        .collect();
+    named.join(".")
+}
+
 /// 把事件里的名字换成按位置的形态，后续判定与组件都只看到位置。返回 false 表示身份已找不到，整条丢弃。
 pub(super) fn resolve_event(
     store: &mut Value,

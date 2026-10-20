@@ -134,7 +134,7 @@ impl Radio {
             let label = option.label.get(&ctx);
             let description = option.description_text(&ctx);
             let mut input = HtmlInput::new()
-                .with_attributes(prepared.control_attributes())
+                .with_attributes(prepared.choice_control_attributes(false))
                 .id(&id)
                 .r#type("radio")
                 .name(&prepared.name)

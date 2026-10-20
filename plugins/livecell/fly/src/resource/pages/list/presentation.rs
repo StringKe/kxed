@@ -136,7 +136,8 @@ impl<R: ResourceContract> ListPage<R> {
             return page;
         }
         let mut header = PageHeader::default();
-        if self.create_link && self.access.allows(ResourceOperation::Create) {
+        // 首次使用时新建键只留在空态里，同一屏不出现两个相同的主操作。
+        if self.create_link && self.access.allows(ResourceOperation::Create) && !self.first_use() {
             header.primary =
                 Some(Link::make(self.create_label(), self.create_url()).color(Color::Primary));
         }

@@ -54,17 +54,22 @@ input.kxed-slider::-moz-range-thumb {
   background: var(--kxed-white);
 }
 
-input.kxed-slider:disabled {
+input.kxed-slider:disabled:not([data-kxed-readonly="true"]) {
   --kxed-slider-track: var(--kxed-disabled);
   cursor: not-allowed;
 }
 
-input.kxed-slider:disabled::-webkit-slider-thumb {
+/* 只读渲染为 disabled 加 data-kxed-readonly：轨道与滑块保持原色，只去掉可点光标。 */
+input.kxed-slider[data-kxed-readonly="true"] {
+  cursor: default;
+}
+
+input.kxed-slider:disabled:not([data-kxed-readonly="true"])::-webkit-slider-thumb {
   border-color: var(--kxed-disabled-color);
   background: var(--kxed-disabled);
 }
 
-input.kxed-slider:disabled::-moz-range-thumb {
+input.kxed-slider:disabled:not([data-kxed-readonly="true"])::-moz-range-thumb {
   border-color: var(--kxed-disabled-color);
   background: var(--kxed-disabled);
 }

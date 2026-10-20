@@ -1,9 +1,11 @@
 //! 组件页的锁定字段：禁用的 Repeater 与带已有文件的 FileUpload、只读的 KeyValue 与 Builder 不出集合按钮；
-//! 只读与禁用的 TextInput、MarkdownEditor 与 RichText 各一个，浏览器回归据此核对两种锁定外观；lg 档的行内按钮随字段放大。
+//! 只读与禁用的 TextInput、MarkdownEditor 与 RichText 各一个，浏览器回归据此核对两种锁定外观；只读的 Checkbox、Toggle、
+//! Select、Radio、Slider 与 ColorPicker 核对点击与键盘改不了值；lg 档的行内按钮随字段放大。
 
 use kxed::plugins::livecell::sdui::{
-    Builder, BuilderBlock, BuilderType, ClosureCtx, FileUpload, KeyValue, KeyValueEntry,
-    MarkdownEditor, Repeater, RepeaterItem, RichText, Schema, Size, TextInput,
+    Builder, BuilderBlock, BuilderType, Checkbox, ClosureCtx, ColorPicker, FileUpload, KeyValue,
+    KeyValueEntry, MarkdownEditor, Radio, RadioOption, Repeater, RepeaterItem, RichText, Schema,
+    Select, SelectOption, Size, Slider, TextInput, Toggle,
 };
 use kxed::serde_json::{json, Value};
 
@@ -61,7 +63,7 @@ pub(super) fn collections() -> Schema {
                 })
                 .disabled(),
         );
-    editors(locked)
+    choices(editors(locked))
         .component(
             Repeater::make("contacts_lg")
                 .label("Contacts (large)")
@@ -75,6 +77,57 @@ pub(super) fn collections() -> Schema {
                 .password()
                 .revealable()
                 .size(Size::Lg),
+        )
+}
+
+/// 只读的选择类控件：浏览器不认它们的 `readonly`，渲染为 `disabled` 加 `data-kxed-readonly`，点击与键盘都改不了值。
+fn choices(schema: Schema) -> Schema {
+    let status = [
+        SelectOption::new("open", "Open"),
+        SelectOption::new("closed", "Closed"),
+    ];
+    let tiers = [
+        RadioOption::new("basic", "Basic"),
+        RadioOption::new("pro", "Pro"),
+    ];
+    schema
+        .component(
+            Checkbox::make("frozen_agree")
+                .label("Terms accepted")
+                .checked(true)
+                .readonly(),
+        )
+        .component(
+            Toggle::make("frozen_active")
+                .label("Active")
+                .checked(true)
+                .readonly(),
+        )
+        .component(
+            Select::make("frozen_status")
+                .label("Status")
+                .options(status)
+                .value("open")
+                .readonly(),
+        )
+        .component(
+            Radio::make("frozen_tier")
+                .label("Tier")
+                .options(tiers)
+                .value("basic")
+                .readonly(),
+        )
+        .component(
+            Slider::make("frozen_volume")
+                .label("Volume")
+                .value("40")
+                .readonly(),
+        )
+        .component(
+            ColorPicker::make("frozen_color")
+                .label("Brand color")
+                .value("#228be6")
+                .readonly(),
         )
 }
 

@@ -76,7 +76,7 @@ fn writes_into_a_locked_collection_are_dropped_and_the_store_is_untouched() {
 #[test]
 fn whole_value_writes_to_an_ancestor_of_a_locked_path_are_dropped() {
     let load = view;
-    let collections = locked(&["lines.0.parts"]);
+    let collections = locked(&["lines.@a.parts"]);
     let base = CollectionBase::lazy(&load).with_collections(&collections);
     let mut store = json!({});
     for event in [
@@ -106,6 +106,116 @@ fn whole_value_writes_to_an_ancestor_of_a_locked_path_are_dropped() {
     let merged = merge_schema(load(), &store);
     assert_eq!(merged["lines"][0]["qty"], json!(5));
     assert_eq!(merged["lines"][0]["parts"], json!(["x"]));
+}
+
+fn apply_all(
+    store: &mut Value,
+    base: &CollectionBase<'_>,
+    events: &[(ComponentEvent, FieldApply)],
+) {
+    for (event, expected) in events {
+        let path = match &event.operation {
+            ComponentOperation::Update { .. } => event.target.clone(),
+            ComponentOperation::Call { params, .. } => format!("{} {}", event.target, params[0]),
+        };
+        assert_eq!(
+            apply_field_operation_with(store, event, base),
+            *expected,
+            "{path}"
+        );
+    }
+}
+
+#[test]
+fn leading_zero_indices_are_dropped_for_browser_and_server_writes() {
+    let load = view;
+    let collections = locked(&["lines.@a.qty"]);
+    let mut store = json!({});
+    let browser = CollectionBase::lazy(&load).with_collections(&collections);
+    let dropped = [
+        update("field:lines.00.qty", json!(0)),
+        update("field:lines.00", json!({"id": "a", "qty": 0})),
+        update("field:lines.01.qty", json!(0)),
+        call(FIELD_SELECT, vec![json!("lines.00.qty"), json!(0)]),
+        call(FIELD_NEXT, vec![json!("lines.00.step")]),
+        call(FIELD_ADD, vec![json!("lines.00.parts")]),
+    ];
+    apply_all(
+        &mut store,
+        &browser,
+        &dropped.map(|event| (event, FieldApply::Dropped)),
+    );
+    let server = CollectionBase::lazy(&load)
+        .with_collections(&collections)
+        .trusted();
+    apply_all(
+        &mut store,
+        &server,
+        &[(update("field:lines.01.qty", json!(0)), FieldApply::Dropped)],
+    );
+    assert_eq!(store, json!({}));
+    apply_all(
+        &mut store,
+        &browser,
+        &[(update("field:lines.1.qty", json!(0)), FieldApply::Written)],
+    );
+}
+
+#[test]
+fn a_reorder_in_the_same_message_does_not_move_the_lock_off_its_item() {
+    let load = view;
+    let collections = locked(&["lines.@a.qty", "lines.@a.parts"]);
+    let base = CollectionBase::lazy(&load).with_collections(&collections);
+    let mut store = json!({});
+    apply_all(
+        &mut store,
+        &base,
+        &[
+            (update("field:lines.0.qty", json!(9)), FieldApply::Dropped),
+            (update("field:lines.1.qty", json!(5)), FieldApply::Written),
+            (
+                call(
+                    FIELD_REORDER,
+                    vec![json!("lines"), json!(0), json!(1), json!({"id": "a"})],
+                ),
+                FieldApply::Consumed,
+            ),
+            (update("field:lines.1.qty", json!(9)), FieldApply::Dropped),
+            (update("field:lines.@a.qty", json!(9)), FieldApply::Dropped),
+            (
+                update("field:lines.1", json!({"id": "a", "qty": 9, "parts": []})),
+                FieldApply::Dropped,
+            ),
+            (
+                call(FIELD_SELECT, vec![json!("lines.1.parts"), json!([])]),
+                FieldApply::Dropped,
+            ),
+            (update("field:lines.0.qty", json!(6)), FieldApply::Written),
+        ],
+    );
+    let merged = merge_schema(load(), &store);
+    assert_eq!(merged["lines"][0]["id"], json!("b"));
+    assert_eq!(merged["lines"][0]["qty"], json!(6));
+    assert_eq!(merged["lines"][1]["id"], json!("a"));
+    assert_eq!(merged["lines"][1]["qty"], json!(1));
+    assert_eq!(merged["lines"][1]["parts"], json!(["x"]));
+}
+
+#[test]
+fn a_lock_registered_by_position_still_matches_the_position() {
+    let load = view;
+    let collections = locked(&["lines.1.qty"]);
+    let base = CollectionBase::lazy(&load).with_collections(&collections);
+    let mut store = json!({});
+    apply_all(
+        &mut store,
+        &base,
+        &[
+            (update("field:lines.1.qty", json!(9)), FieldApply::Dropped),
+            (update("field:lines.@b.qty", json!(9)), FieldApply::Dropped),
+            (update("field:lines.0.qty", json!(9)), FieldApply::Written),
+        ],
+    );
 }
 
 #[test]

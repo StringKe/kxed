@@ -202,6 +202,7 @@ impl Select {
                     multiple,
                     wrap_labels: self.option_label_wrap.get(&ctx),
                     option_html: self.option_html,
+                    interactive: self.field.is_interactive(&ctx),
                 },
             );
             return prepared.wrap(panel, FieldChrome::Group, None);
@@ -213,7 +214,7 @@ impl Select {
             &ctx,
             native::NativeState {
                 name: &prepared.name,
-                control: prepared.control_attributes(),
+                control: prepared.choice_control_attributes(true),
                 placeholder: self.field.placeholder.as_ref().map(|text| text.get(&ctx)),
                 selected_values: &selected_values,
                 options: &options,

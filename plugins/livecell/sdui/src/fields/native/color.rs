@@ -32,12 +32,11 @@ impl ColorPicker {
     pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
         let (prepared, value) = self.field.bind(&self.value, ctx);
         let input = HtmlInput::new()
-            .with_attributes(prepared.control_attributes())
+            .with_attributes(prepared.choice_control_attributes(false))
             .id(&prepared.name)
             .r#type("color")
             .name(&prepared.name)
-            .value(&value)
-            .class(ElementKind::COLOR_INPUT.default_classes());
+            .value(&value);
         prepared.wrap(input.to_html(), FieldChrome::Input, None)
     }
 }

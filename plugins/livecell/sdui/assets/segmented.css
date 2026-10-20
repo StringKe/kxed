@@ -58,9 +58,14 @@
   box-shadow: var(--kxed-shadow-xs);
 }
 
-.kxed-segmented input:disabled + .kxed-segmented-item {
+.kxed-segmented input:disabled:not([data-kxed-readonly="true"]) + .kxed-segmented-item {
   color: var(--kxed-disabled-color);
   cursor: not-allowed;
+}
+
+/* 只读渲染为 disabled 加 data-kxed-readonly：保留选中指示块与文字色，只去掉可点光标。 */
+.kxed-segmented input[data-kxed-readonly="true"] + .kxed-segmented-item {
+  cursor: default;
 }
 
 .kxed-segmented input:focus-visible + .kxed-segmented-item {

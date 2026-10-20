@@ -40,7 +40,7 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--kxed-space-3);
-  min-height: var(--kxed-space-7);
+  min-height: var(--kxed-card-header-height);
   border-block-end: 1px solid var(--kxed-divider);
   padding: var(--kxed-space-2) var(--kxed-card-pad);
 }

@@ -1,4 +1,4 @@
-//! 列表的两种空：首次使用给新建入口，筛选为空保留表格并给清除筛选；
+//! 列表的两种空：首次使用的新建入口只在空态里，筛选为空保留表格与页头新建键并给清除筛选；
 //! 没有新建权限时首次使用的说明不提新增；句子不代入导航用的复数标签。无权行带回上一级，列表在根路径时去账户页。
 
 use super::states::mount;
@@ -23,6 +23,11 @@ async fn an_empty_list_without_filters_renders_the_first_use_empty_state() {
     );
     assert!(!html.contains("<table"), "{html}");
     assert!(!html.contains("data-status="), "{html}");
+    assert_eq!(
+        html.matches("/notes/create").count(),
+        1,
+        "新建键只留在空态里，页头不再放第二个：{html}"
+    );
 }
 
 #[tokio::test]
@@ -52,6 +57,10 @@ async fn a_filtered_empty_list_keeps_the_table_and_offers_clearing_filters() {
     assert!(html.contains("Clear filters"), "{html}");
     assert!(!html.contains("class=\"kxed-empty\""), "{html}");
     assert!(!html.contains("Nothing here yet"), "{html}");
+    assert!(
+        html.contains("/notes/create"),
+        "不是首次使用时页头保留新建键：{html}"
+    );
 }
 
 async fn mount_root(notes: &Notes, account: Option<&str>) -> String {

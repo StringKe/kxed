@@ -13,20 +13,25 @@
   color: var(--kxed-placeholder);
 }
 
-.kxed-input-wrap:has(> :is(.kxed-input, .kxed-select, .kxed-textarea):disabled) {
+.kxed-input-wrap:has(> :is(.kxed-input, .kxed-select, .kxed-textarea):disabled:not([data-kxed-readonly="true"])) {
   border-color: var(--kxed-disabled-border);
   background: var(--kxed-disabled);
   color: var(--kxed-disabled-color);
 }
 
-:is(.kxed-input, .kxed-select, .kxed-textarea):disabled {
+:is(.kxed-input, .kxed-select, .kxed-textarea):disabled:not([data-kxed-readonly="true"]) {
   cursor: not-allowed;
 }
 
-/* 只读与禁用分开：只读控件仍可聚焦与选中复制，外框只换 --kxed-readonly 底色，文字色与边框不变。
-   编辑器、选择器与 KeyValue 行在各自的样式文件里按同一个 token 写同一条规则。 */
-.kxed-input-wrap:has(> :is(.kxed-input, .kxed-select, .kxed-textarea)[readonly]:not(:disabled)) {
+/* 只读与禁用分开：只读外框只换 --kxed-readonly 底色，文字色与边框不变。原生 select 不认 readonly，只读时渲染为
+   disabled 加 data-kxed-readonly，外观同样按只读算。编辑器、选择器与 KeyValue 行在各自的样式文件里按同一个 token 写同一条规则。 */
+.kxed-input-wrap:has(> :is(.kxed-input, .kxed-select, .kxed-textarea):is([readonly]:not(:disabled), [data-kxed-readonly="true"])) {
   background: var(--kxed-readonly);
+}
+
+/* Chrome 给 disabled 的 select 加 0.7 透明度，只读 select 的文字因此像禁用，这里还原。 */
+.kxed-select[data-kxed-readonly="true"] {
+  opacity: 1;
 }
 
 /* 勾选与开关档位只在这里定义：尺寸只随自身或所在字段外壳的 data-kxed-size 变化，Modal、Tabs 这类容器的尺寸不传进来，
@@ -107,18 +112,28 @@ input.kxed-radio:checked::before {
   outline-offset: var(--kxed-focus-offset);
 }
 
-:is(input.kxed-checkbox, input.kxed-radio):disabled {
+:is(input.kxed-checkbox, input.kxed-radio):disabled:not([data-kxed-readonly="true"]) {
   border-color: var(--kxed-disabled-border);
   background: var(--kxed-disabled);
   cursor: not-allowed;
 }
 
-input.kxed-checkbox:disabled::before {
+input.kxed-checkbox:disabled:not([data-kxed-readonly="true"])::before {
   border-color: var(--kxed-disabled-color);
 }
 
-input.kxed-radio:disabled::before {
+input.kxed-radio:disabled:not([data-kxed-readonly="true"])::before {
   background: var(--kxed-disabled-color);
+}
+
+/* 只读的勾选与开关渲染为 disabled 加 data-kxed-readonly（浏览器不认它们的 readonly）：保留勾选外观，
+   未勾选的方框换 --kxed-readonly 底色，光标不显示为可点。 */
+:is(input.kxed-checkbox, input.kxed-radio, input.kxed-toggle, .kxed-color-input)[data-kxed-readonly="true"] {
+  cursor: default;
+}
+
+:is(input.kxed-checkbox, input.kxed-radio)[data-kxed-readonly="true"]:not(:checked) {
+  background: var(--kxed-readonly);
 }
 
 /* Switch：拇指比轨道高少 --kxed-space-1，四周各留一半，开合位移是轨道宽减轨道高；关闭轨道取 gray-2（暗色 dark-5），开关色可由字段注入。 */
@@ -166,13 +181,13 @@ input.kxed-toggle:checked::after {
   transform: translate(calc(var(--kxed-switch-width) - var(--kxed-check-size)), -50%);
 }
 
-input.kxed-toggle:disabled {
+input.kxed-toggle:disabled:not([data-kxed-readonly="true"]) {
   border-color: var(--kxed-disabled-border);
   background: var(--kxed-disabled);
   cursor: not-allowed;
 }
 
-input.kxed-toggle:disabled::after {
+input.kxed-toggle:disabled:not([data-kxed-readonly="true"])::after {
   background: var(--kxed-disabled-color);
 }
 
@@ -226,6 +241,11 @@ input.kxed-toggle:disabled::after {
   font-size: var(--kxed-input-font-size);
   line-height: var(--kxed-input-line-height);
   cursor: pointer;
+}
+
+:is(.kxed-checkbox-field, .kxed-toggle-field):has([data-kxed-readonly="true"]) > .kxed-label,
+:is(.kxed-radio-group, .kxed-checkbox-list) label:has([data-kxed-readonly="true"]) {
+  cursor: default;
 }
 
 /* 标签的唯一几何：Tag、Badge、计数徽章与 TagsInput、Cascader、TreeSelect 的已选项同取 18/22/26 三档高度，xs 与 sm 同档。

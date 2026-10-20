@@ -203,7 +203,7 @@ impl ToggleButtons {
             let value = option.value.get(&ctx);
             let id = format!("{}-{index}", prepared.name);
             let mut input = HtmlInput::new()
-                .with_attributes(prepared.control_attributes())
+                .with_attributes(prepared.choice_control_attributes(multiple))
                 .id(&id)
                 .r#type(if multiple { "checkbox" } else { "radio" })
                 .name(&prepared.name)
