@@ -12849,7 +12849,7 @@ admin.remove_member(user, "acme", ManagerGuard::ALLOW_NONE).await?;
 
 ## fly-role-registration
 
-引入提交：Unreleased
+引入提交：`75350dd4`（2026-10-20）
 
 同一个 `TenantRoles` 原来要在 `with_roles`、`members_resource` 与 `users_resource` 各写一次，成员页不核对它与登记的是否相同，页面与 `fly member` 命令可能按两份清单判定管理员；handler 还要自己写 `ManagerGuard::Keep(&Roles::managers())`，`Keep(&[])` 静默等同于不保护，没有管理员角色的 `TenantRoles` 也能登记。`fly member add` 与 `update` 的 `--role` 收任意字符串，写错大小写就给出一个没有权限的角色。成员页的授予上限与可管判定在写入的事务之外，`fly member add`、`fly user create`、`fly tenant create`、成员页加入与用户管理页开户不写 `kxed::livecell::admin` 日志。`TenantRole::label` 收的是目录 key，而 Fly 其他收 `&str` 的 `label` 是字面文案；`with_operators` 只收 `'static` 的值。
 
@@ -12891,7 +12891,7 @@ const ROLES: &'static [TenantRole] = &[TenantRole::manager("admin").label_key("r
 
 ## sdui-readonly-choice
 
-引入提交：Unreleased
+引入提交：`1454d86a`（2026-10-20）
 
 浏览器不认 checkbox、radio、select、range 与 color 的 `readonly`：这些控件原来只带 `readonly` 属性，只读字段在页面上照样能点改，服务端按锁定把写入丢弃，界面与数据不一致。现在 Checkbox、CheckboxList、Toggle、Radio、ToggleButtons、原生 Select、Slider、SegmentedControl、Chip、ChipGroup 与 ColorPicker 只读时渲染为 `disabled` 加样式钩子 `data-kxed-readonly="true"`，checkbox、switch、select 与 slider 另带 `aria-readonly="true"`，不再输出 `readonly`，也不带 `data-livecell-bind` 与 `data-livecell-restore`；可搜索 Select 锁定时选项按钮一律禁用。外观规则见 [SDUI 交互状态](SDUI.md#交互状态)。
 
