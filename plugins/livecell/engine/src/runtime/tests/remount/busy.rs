@@ -184,7 +184,7 @@ async fn shutdown_waits_for_an_old_page_retired_after_its_command() {
     runtime.shutdown().await.unwrap();
     let stats = runtime.metrics_snapshot();
     assert_eq!(
-        stats.drop_timeouts, 1,
+        stats.drop_timeout_total, 1,
         "shutdown returned before the old page's drop_component ran out its drop_timeout"
     );
     assert_eq!(stats.pages, 0);
@@ -230,7 +230,7 @@ async fn a_busy_old_page_that_outlasts_the_lock_wait_is_counted_and_kept() {
         .await
         .unwrap();
     let deadline = tokio::time::Instant::now() + kxed_core::testing::EVENT_LIMIT;
-    while runtime.metrics_snapshot().command_lock_timeouts != 1 {
+    while runtime.metrics_snapshot().command_lock_timeout_total != 1 {
         assert!(
             tokio::time::Instant::now() < deadline,
             "the abandoned lock wait was not counted"

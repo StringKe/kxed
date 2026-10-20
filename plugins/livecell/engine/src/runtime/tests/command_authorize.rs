@@ -112,7 +112,7 @@ async fn commands_on_an_open_page_are_reauthorized_against_its_path() {
             resource: "navigation authorization"
         })
     );
-    assert_eq!(runtime.metrics_snapshot().navigation_unavailable, 1);
+    assert_eq!(runtime.metrics_snapshot().navigation_unavailable_total, 1);
     assert_eq!(events.load(Ordering::Acquire), 1);
 
     // 撤权后 pagehide 仍能回收 page，Drop 不经路径裁决。

@@ -152,7 +152,7 @@ async fn an_unavailable_authorization_backend_is_a_retryable_busy_not_a_denial()
         runtime.remount(remount, &viewer, None).await.unwrap_err(),
         busy
     );
-    assert_eq!(runtime.metrics_snapshot().navigation_unavailable, 2);
+    assert_eq!(runtime.metrics_snapshot().navigation_unavailable_total, 2);
     assert_eq!(runtime.inner.pages.lock().unwrap().len(), 1);
 }
 

@@ -200,7 +200,10 @@ async fn a_command_that_waits_past_the_deadline_for_the_page_lock_is_counted_apa
     );
     let stats = runtime.metrics_snapshot();
     assert_eq!(
-        (stats.command_lock_timeouts, stats.command_timeouts),
+        (
+            stats.command_lock_timeout_total,
+            stats.command_timeout_total
+        ),
         (1, 0)
     );
     assert_eq!(
@@ -246,7 +249,10 @@ async fn a_command_queued_behind_a_slow_one_is_busy_without_running_and_keeps_th
     );
     let stats = runtime.metrics_snapshot();
     assert_eq!(
-        (stats.command_lock_timeouts, stats.command_timeouts),
+        (
+            stats.command_lock_timeout_total,
+            stats.command_timeout_total
+        ),
         (1, 0)
     );
     assert_eq!(stats.pages, 1, "queueing alone does not retire the page");
@@ -314,7 +320,10 @@ async fn connect_and_upload_checks_refuse_forged_credentials_first_and_bound_the
 
     let stats = runtime.metrics_snapshot();
     assert_eq!(
-        (stats.command_lock_timeouts, stats.command_busy_reject_total),
+        (
+            stats.command_lock_timeout_total,
+            stats.command_busy_reject_total,
+        ),
         (3, 0),
         "lock waits are bounded without taking per-page command queue slots"
     );

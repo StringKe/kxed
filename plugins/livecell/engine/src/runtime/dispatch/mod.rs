@@ -13,7 +13,7 @@ use std::time::Duration;
 use tokio::time::Instant;
 
 /// 命令内的导航 mount 以命令截止时刻为期限，超时后的收尾是同步的；外层期限多留这一段，
-/// 保证 mount 超时先判定，组件交给释放队列并计入 `mount_timeouts`，旧 page 保持原状。
+/// 保证 mount 超时先判定，组件交给释放队列并计入 `mount_timeout_total`，旧 page 保持原状。
 const MOUNT_VERDICT_GRACE: Duration = Duration::from_millis(100);
 
 /// `handle_encoded` 与 `handle_decoded` 的结果：`bytes` 是 `response` 经 `encode_response` 判定后的编码，可直接发送。

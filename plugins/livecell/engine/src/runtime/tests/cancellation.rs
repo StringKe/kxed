@@ -96,7 +96,10 @@ async fn a_navigation_mount_past_the_deadline_is_judged_by_the_mount_itself() {
     .expect("the navigation mount is cut off at the command deadline");
     assert_eq!(answered, Err(RuntimeError::Navigation(MountError::Timeout)));
     let stats = runtime.metrics_snapshot();
-    assert_eq!((stats.mount_timeouts, stats.command_timeouts), (1, 0));
+    assert_eq!(
+        (stats.mount_timeout_total, stats.command_timeout_total),
+        (1, 0)
+    );
     assert_eq!(stats.retiring_components, 1);
     assert!(
         runtime
@@ -157,7 +160,7 @@ async fn a_navigation_whose_old_drop_outlives_the_deadline_still_returns_the_new
         .unwrap()
         .contains_key(&mounted.page));
     let stats = runtime.metrics_snapshot();
-    assert_eq!((stats.pages, stats.command_timeouts), (1, 0));
+    assert_eq!((stats.pages, stats.command_timeout_total), (1, 0));
     assert_eq!(
         stats.retiring_components, 1,
         "the old component waits in the retiring queue"
@@ -193,7 +196,7 @@ async fn a_command_past_its_deadline_hands_a_stalled_drop_to_the_retiring_queue(
     );
     assert_eq!(probe.drops.load(Ordering::SeqCst), 1);
     let stats = runtime.metrics_snapshot();
-    assert_eq!((stats.pages, stats.command_timeouts), (0, 1));
+    assert_eq!((stats.pages, stats.command_timeout_total), (0, 1));
     assert_eq!(
         stats.retiring_components, 1,
         "the stalled component waits in the retiring queue"

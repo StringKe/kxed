@@ -44,7 +44,7 @@ async fn boot(harness: PluginHarness) -> (RunningPluginHarness, Arc<Cache>) {
 /// `cache.backend = "redis"`：两个进程各自的句柄读到彼此的写入与失效，集群里启动也不判降级。
 #[tokio::test]
 #[ignore = "requires KXED_TEST_CACHE_REDIS_URL pointing to a dedicated Redis or Valkey"]
-async fn two_handles_share_values_and_invalidations() {
+async fn shared_redis_two_handles_share_values_and_invalidations() {
     let prefix = prefix("share");
     let (mut first, a) = boot(harness(&prefix).topology(ProcessTopology::cluster())).await;
     let (mut second, b) = boot(harness(&prefix).topology(ProcessTopology::cluster())).await;

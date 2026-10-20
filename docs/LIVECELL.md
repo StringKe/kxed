@@ -312,7 +312,7 @@ hash 按实际生效的内容算。覆盖生效后 `content_hash` 用磁盘那�
 | 无 subject，或策略拒绝 | 返回 `RuntimeError::Forbidden`（HTTP 403，WS 拒绝挂载）；组件自己在 mount 中拒绝时返回 `MountError::Component`，kind 为 `Forbidden` | - |
 | 目标路径无法唯一解码 | 直接拒绝 | - |
 | 目标路径属于另一个 guard | `NavigationDecision::Reload`：navigate 返回只含 `redirect` effect 的响应，旧 page 与 revision 不变，浏览器整页加载目标 URL，由首屏按目标路径重新取身份；event 中的 `navigate` 同样改为 `redirect` effect；remount 没有整页加载的出口，按拒绝处理 | - |
-| 授权后端出错 | `NavigationDecision::Unavailable`，不是拒绝：navigate 与 remount 以可重试的 Busy 结束（HTTP 为带 `Retry-After` 的 503） | 计入 `LivecellMetricsSnapshot::navigation_unavailable`，告警按窗口合并 |
+| 授权后端出错 | `NavigationDecision::Unavailable`，不是拒绝：navigate 与 remount 以可重试的 Busy 结束（HTTP 为带 `Retry-After` 的 503） | 计入 `LivecellMetricsSnapshot::navigation_unavailable_total`，告警按窗口合并 |
 | 既未装载 `AuthPlugin` 也未装载 `AuthorizationPlugin` | 没有裁决入口，这些路径保持放行，与首屏在同等情况下的行为一致 | - |
 
 裁决按页面路径进行，覆盖不经过 HTTP router 的全部入口。`NavigationAuthorizeRequest.reason` 是 `#[non_exhaustive] AuthorizeReason`（engine 与 `kxed_plugin_livecell` 都导出），宿主据此区分裁决发生的位置：
@@ -482,9 +482,9 @@ plugin drain 等在途命令的期限是剩余停机预算减去一段预留，�
 
 Busy 在 HTTP 上是带 `Retry-After` 的 503，在 mesh 转发上是 `LcReply::Busy`；在 WebSocket 上（本机连接与跨节点代理相同）是一条回显 page、revision 与 `event_id`、`error.code` 为 `busy` 的命令错误回执，连接保持，浏览器在原连接上以同一 `event_id` 按 POST 遇 503 的节拍（见第 9 节）退避重发，重试用尽、或剩余命令预算容不下退避加服务端再等一轮 `command_timeout` 页锁时按命令错误失败，期间不断线、不改走 POST，也不派发 `livecell:disconnected` 与 `livecell:realtime-lagged`；connect 握手遇 Busy 时还没有可保的连接，仍关闭连接并由浏览器按断线退避重连。Busy 计入 `kxed_livecell_command_busy_reject_total`。
 
-等页锁、命令与只读 query 的执行以及组件 `mount` 都以 `command_timeout` 为期限。一条命令的等锁与执行共用同一个截止时刻，从开始等锁算起，服务端总耗时不超过 `command_timeout` 加 100 ms mount 判定余量。排在慢命令后面的命令拿到页锁时，剩余时间不到 `command_timeout` 的一半就不执行（pagehide 发出的 Drop 不重发，照常执行），与等锁超时一样回 Busy、计入 `command_lock_timeouts`，page 不摘除，结局是未执行，浏览器按 Busy 退避后以同一 `event_id` 重发；剩余时间够一半的命令照常执行，执行到期才摘除 page。要让排队命令也有完整执行时间的应用，把 `command_timeout` 设为不小于「页锁上最长持有时间 + 自身执行时间」。
+等页锁、命令与只读 query 的执行以及组件 `mount` 都以 `command_timeout` 为期限。一条命令的等锁与执行共用同一个截止时刻，从开始等锁算起，服务端总耗时不超过 `command_timeout` 加 100 ms mount 判定余量。排在慢命令后面的命令拿到页锁时，剩余时间不到 `command_timeout` 的一半就不执行（pagehide 发出的 Drop 不重发，照常执行），与等锁超时一样回 Busy、计入 `command_lock_timeout_total`，page 不摘除，结局是未执行，浏览器按 Busy 退避后以同一 `event_id` 重发；剩余时间够一半的命令照常执行，执行到期才摘除 page。要让排队命令也有完整执行时间的应用，把 `command_timeout` 设为不小于「页锁上最长持有时间 + 自身执行时间」。
 
-WebSocket connect 与上传在 handler 之前的凭据校验（本机上传与票据申请）同样先比对不可变凭据，凭据不符直接 Unauthorized，再至多等 `command_timeout` 的页锁，重放已摘除命令时查验它换到的新 page 也至多等这么久：超时 connect 与重放回 Busy，上传回带 `Retry-After` 的 503；这几条路径不占每 page 的排队名额，每条 WebSocket 连接与每个上传请求同一时刻至多一次等锁，等锁超时与命令一起计入 `command_lock_timeouts`。
+WebSocket connect 与上传在 handler 之前的凭据校验（本机上传与票据申请）同样先比对不可变凭据，凭据不符直接 Unauthorized，再至多等 `command_timeout` 的页锁，重放已摘除命令时查验它换到的新 page 也至多等这么久：超时 connect 与重放回 Busy，上传回带 `Retry-After` 的 503；这几条路径不占每 page 的排队名额，每条 WebSocket 连接与每个上传请求同一时刻至多一次等锁，等锁超时与命令一起计入 `command_lock_timeout_total`。
 
 handler 之后的上传复核、推送渲染与 page 摘除不设等锁期限：它们只排在已入队的命令之后，那些命令的等锁与执行共用一个截止时刻，每条至多持锁到它开始等锁后的 `command_timeout` 加 100 ms。
 
@@ -492,7 +492,7 @@ handler 之后的上传复核、推送渲染与 page 摘除不设等锁期限：
 
 navigate 与事件内导航的目标 mount 以所在命令的截止时刻为期限，命令外层期限在此之上多留 100 ms，mount 超时因此总由 mount 自己判定：目标组件进入待释放队列，旧 page 保持原状，命令以 `MountError::Timeout` 失败。目标 mount 成功后，旧组件的 `drop_component` 同样只等到命令截止时刻，到期未完成的旧组件进入待释放队列，命令照常返回新 page，响应的 command error 记下这次收尾失败，新 page 不会因外层期限被丢弃。
 
-三类超时分别计入 `LivecellMetricsSnapshot::command_lock_timeouts`、`command_timeouts` 与 `mount_timeouts`，告警按窗口合并。组件 mount、拒绝后的释放与摘除后的释放途中被取消（首屏 GET 断开、转发方撤回、命令期限）时，组件回到待释放队列，由 sweep 或 shutdown 执行 `drop_component`；摘除 page 的 page 表、topic 索引与 session 登记在释放之前同步完成。
+三类超时分别计入 `LivecellMetricsSnapshot::command_lock_timeout_total`、`command_timeout_total` 与 `mount_timeout_total`，告警按窗口合并。组件 mount、拒绝后的释放与摘除后的释放途中被取消（首屏 GET 断开、转发方撤回、命令期限）时，组件回到待释放队列，由 sweep 或 shutdown 执行 `drop_component`；摘除 page 的 page 表、topic 索引与 session 登记在释放之前同步完成。
 
 runtime 调用组件代码的每个入口都截住 panic，panic 不会穿出 runtime：
 
@@ -653,7 +653,7 @@ resume lease 按 page 记录最近有效请求时间和活动连接数，page �
 
 adapter 以 `livecell-page-sweep` managed task 按 `sweep_interval` 周期调用 `sweep_expired`，sweep 的睡眠与释放两段都响应 plugin stop，被打断的释放回到队列由 shutdown 收尾。runtime 只在 mount 遇到满载时全量清理过期 page 后再判定一次名额，常态 mount 不扫描 lease；connect 与 command handle 前只复核命令指向的 page（重放退役 page 时连同其后继 page），topic push 前只复核该 topic 的订阅 page；断线不能永久保留 component 或 topic membership。
 
-过期判定是不可取消的同步步骤：page 从 page 表、topic 索引与 session 登记摘除并标记退役，component 换出进入待释放队列，mount、connect、command 与 push 路径被取消时不会留下半摘除的 page。待释放队列里的 `drop_component` 只由周期 sweep 与 shutdown 执行，执行中途被取消的条目放回队列，下一轮 sweep 或 shutdown 继续释放；队列长度见 `kxed_livecell_retiring_components`。sweep 与 shutdown 中的每次 `drop_component` 都以 `drop_timeout` 为期限，超时的组件按释放失败放弃，不再阻塞 sweep 或 shutdown，计入 `LivecellMetricsSnapshot::drop_timeouts`；shutdown 窗口另按子预算封顶（见 8.3 的优雅下线），窗口先到时剩余组件只汇总告警，不计入 `drop_timeouts`；队列长度达到 `max_retiring_components` 时新摘除的组件不再排队，直接放弃并计入 `retiring_overflow`，告警按窗口合并。
+过期判定是不可取消的同步步骤：page 从 page 表、topic 索引与 session 登记摘除并标记退役，component 换出进入待释放队列，mount、connect、command 与 push 路径被取消时不会留下半摘除的 page。待释放队列里的 `drop_component` 只由周期 sweep 与 shutdown 执行，执行中途被取消的条目放回队列，下一轮 sweep 或 shutdown 继续释放；队列长度见 `kxed_livecell_retiring_components`。sweep 与 shutdown 中的每次 `drop_component` 都以 `drop_timeout` 为期限，超时的组件按释放失败放弃，不再阻塞 sweep 或 shutdown，计入 `LivecellMetricsSnapshot::drop_timeout_total`；shutdown 窗口另按子预算封顶（见 8.3 的优雅下线），窗口先到时剩余组件只汇总告警，不计入 `drop_timeout_total`；队列长度达到 `max_retiring_components` 时新摘除的组件不再排队，直接放弃并计入 `retiring_overflow_total`，告警按窗口合并。
 
 mount 在构造 component、调用 `component.mount()` 之前，在 page 表锁内按「已登记 page + 在途 mount」对照 `max_pages` 原子预留一个名额，登记完成或 mount 失败时归还；满载的 mount 不执行业务 mount 副作用，直接以容量拒绝结束，并发 mount 不会各自通过检查后一起越过上限。替换本进程仍在册旧 page 的重挂不占预留。
 
@@ -771,7 +771,7 @@ field store 只记客户端写过的路径。下标写入与全部 `$field.*` �
 
 pinned tag 是固定 context 的 blake3 派生值，不具有完整性认证。客户端可以从合法 token 读出 tag，因此它只用于归址，不能作为身份凭证。owner 校验 page、session、connection、CSRF 与 Viewer；不存在的 page 返回 `PageNotFound`，不存在的 session 不能指定远端创建页面。接入节点的转发和重挂仍受并发、来源速率与 page 容量限制。
 
-`Locality::Gone` 是活性超时，不证明 owner 已经终止。本机旧 page 在重挂时仍有命令持锁的，重挂照常建新页，旧页在命令结束后按同一 viewer 与 session 摘除；等锁至多 `command_timeout`，期限内拿不到锁时计入 `command_lock_timeouts` 并按窗口合并告警，旧页留到 `resume_idle_timeout`；拿到锁时 runtime 已进入 drain 就不在这里摘除，旧页交给 shutdown 统一释放；摘除开始后才进入 drain 的，shutdown 在停机窗口内等这次 `drop_component` 结束，超过 `drop_timeout` 时计入 `drop_timeouts`。重挂成功后，adapter 向可见 peer 发送旧 page 的 Retire 消息，消息携带发起重挂的浏览器 session cookie；接收方只在该 page 登记于这个 session 时幂等 drop，只知道 page token 的请求摘不掉别人的页面，没有 session cookie 的重挂不广播。该投递尽力而为，不是 fencing 或一致性屏障；分区、暂停或背压可能阻止作废到达，旧 page 仍按自己的 lease 与 `resume_idle_timeout` 回收。
+`Locality::Gone` 是活性超时，不证明 owner 已经终止。本机旧 page 在重挂时仍有命令持锁的，重挂照常建新页，旧页在命令结束后按同一 viewer 与 session 摘除；等锁至多 `command_timeout`，期限内拿不到锁时计入 `command_lock_timeout_total` 并按窗口合并告警，旧页留到 `resume_idle_timeout`；拿到锁时 runtime 已进入 drain 就不在这里摘除，旧页交给 shutdown 统一释放；摘除开始后才进入 drain 的，shutdown 在停机窗口内等这次 `drop_component` 结束，超过 `drop_timeout` 时计入 `drop_timeout_total`。重挂成功后，adapter 向可见 peer 发送旧 page 的 Retire 消息，消息携带发起重挂的浏览器 session cookie；接收方只在该 page 登记于这个 session 时幂等 drop，只知道 page token 的请求摘不掉别人的页面，没有 session cookie 的重挂不广播。该投递尽力而为，不是 fencing 或一致性屏障；分区、暂停或背压可能阻止作废到达，旧 page 仍按自己的 lease 与 `resume_idle_timeout` 回收。
 
 因此短暂的页面并存仍然可能发生。页面 mount 不能承担全局唯一资源占用；业务副作用需要 service 的持久幂等约束。有状态实体的唯一归属与接管由独立的 [Resident 合同](RESIDENT.md) 保证。
 
@@ -903,7 +903,7 @@ session 之上没有按来源的在途上限，各模式只多出上文的准入
 | Mailbox drain 之后 | owner 不再接收转发命令，mesh ask 回 `Closed`，表示请求没有到达 handler：经 mesh 转发的首屏与 Draining 同样回落本机全新 mount；命令在 recovery 开启时由接入节点与 Draining 同样合成 `unavailable` 重挂信号（HTTP 与 WebSocket 代理一致），关闭时 HTTP 回可重试的 503、WebSocket 代理断开连接；owner 回 `Busy` 时 HTTP 仍是可重试的 503 |
 | plugin drain | 回收全部远端 attachment，此后代理帧同样得到 Draining：recovery 开启时接入节点先主动推一条 `unavailable` remount 信号，连接保持，之后的帧按 `unavailable` 合成 remount 信号；关闭时断开连接由浏览器重连 |
 
-shutdown 清空 topic 与 session 索引，并发调用各 page 与待释放队列中过期 component 的 `drop_component`，并等待重挂后在命令结束时才开始摘除的旧页释放完毕，每次调用以 `drop_timeout` 为期限，超时计入 `LivecellMetricsSnapshot::drop_timeouts`。
+shutdown 清空 topic 与 session 索引，并发调用各 page 与待释放队列中过期 component 的 `drop_component`，并等待重挂后在命令结束时才开始摘除的旧页释放完毕，每次调用以 `drop_timeout` 为期限，超时计入 `LivecellMetricsSnapshot::drop_timeout_total`。
 
 整个释放窗口是 `ctx.slice(0.25, 500 ms)` 取的子预算（`shutdown_timeout` 的 25%，至少 500 ms，不超过剩余预算），不用到共享 deadline；plugin drain 等在途命令时已为这个窗口与排在后面的 plugin 留出预留（见第 5 节），卡住的命令与卡住的 `drop_component` 都不会让排在后面的 plugin（如关连接池的 SeaORM）失去预算。
 
@@ -1013,7 +1013,7 @@ topic 消息转换为核心可消费的结果：
 | 返回值 | 本进程内排进处理队列的订阅 page 数。`info` 在后台执行，`publish` 不等它完成，handler 与 `info` 里也可以向本页订阅的 topic 发布，本页的处理排在当前命令释放页锁之后 |
 | 顺序 | 同一 page 按 `publish` 的调用顺序处理，与浏览器命令排同一个页锁队列；跨节点不保证顺序 |
 | 排队上限 | 占用 `max_queued_commands_per_page` 与 `max_queued_commands_per_session` 的名额，满载时这条消息对该 page 丢弃，计入 `LivecellMetricsSnapshot::command_busy_reject_total` |
-| 期限 | 等锁与执行共用 `command_timeout`。拿到锁时余量不足一半则不执行，计入 `command_lock_timeouts`；执行超时或 panic 时摘除 page，与命令相同 |
+| 期限 | 等锁与执行共用 `command_timeout`。拿到锁时余量不足一半则不执行，计入 `command_lock_timeout_total`；执行超时或 panic 时摘除 page，与命令相同 |
 | 授权 | 执行前按 mount 路径复查导航授权，明确拒绝时摘除该 page；`info` 返回 `LiveError::forbidden` 同样只摘除该 page，其余订阅者照常收到 |
 | 其他错误 | `info` 返回其余类别的错误时 page 保持原状、不渲染，字段写入作废；公开类别记 debug，依赖故障与内部错误按窗口合并成 warn |
 | revision | 不推进 page revision，浏览器在途命令不因此冲突。整页渲染送达前若有命令推进过 revision，按送达时的状态重新渲染再发出，不会盖掉命令之后的页面 |

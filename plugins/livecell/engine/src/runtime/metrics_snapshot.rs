@@ -31,18 +31,18 @@ pub struct LivecellMetricsSnapshot {
     /// 清理任务没能登记进宿主 task group、改为直接 spawn 的次数。
     pub upload_cleanup_fallback: u64,
     /// 释放队列已满、组件被直接放弃（未执行 `drop_component`）的累计次数。
-    pub retiring_overflow: u64,
+    pub retiring_overflow_total: u64,
     /// `drop_component` 超过 `drop_timeout` 被放弃的累计次数。
-    pub drop_timeouts: u64,
+    pub drop_timeout_total: u64,
     /// 命令或只读 query 超过 `command_timeout`、page 被摘除的累计次数。
-    pub command_timeouts: u64,
+    pub command_timeout_total: u64,
     /// 排队命令、WS connect、上传凭据校验与重挂后摘除旧页等页锁超过 `command_timeout` 的累计次数；
     /// 前三者回 Busy，page 都不因此摘除。
-    pub command_lock_timeouts: u64,
+    pub command_lock_timeout_total: u64,
     /// 组件 mount 超过 `command_timeout` 的累计次数。
-    pub mount_timeouts: u64,
+    pub mount_timeout_total: u64,
     /// 导航授权后端不可用、按可重试 Busy 拒绝的累计次数。
-    pub navigation_unavailable: u64,
+    pub navigation_unavailable_total: u64,
     /// session 推送字节预算已满、推送改发落后标记的累计次数。
     pub session_push_lag_total: u64,
     /// 进程已进入集群而 UploadHandler 没有声明 `UploadLocality::Shared`。

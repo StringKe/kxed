@@ -157,7 +157,7 @@ async fn assert_stuck_home_opens(runtime: LivecellRuntime) {
     );
     assert!(html.contains("href=\"/admin/work\""), "{html}");
     assert!(!html.contains("href=\"/admin/stalled\""), "{html}");
-    assert_eq!(runtime.metrics_snapshot().mount_timeouts, 0);
+    assert_eq!(runtime.metrics_snapshot().mount_timeout_total, 0);
 }
 
 #[tokio::test(start_paused = true)]
@@ -232,5 +232,5 @@ async fn a_stalled_panel_access_batch_is_a_retryable_unavailable_mount() {
         "{:?}",
         mounted.err()
     );
-    assert_eq!(runtime.metrics_snapshot().mount_timeouts, 0);
+    assert_eq!(runtime.metrics_snapshot().mount_timeout_total, 0);
 }

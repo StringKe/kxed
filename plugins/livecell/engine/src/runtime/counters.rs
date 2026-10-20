@@ -76,12 +76,12 @@ impl RuntimeCounters {
         stats.upload_discard_ok = self.upload_discard_ok.load(Ordering::Relaxed);
         stats.upload_discard_failed = self.upload_discard_failed.load(Ordering::Relaxed);
         stats.upload_cleanup_fallback = self.upload_cleanup_fallback.load(Ordering::Relaxed);
-        stats.retiring_overflow = self.retiring_overflow.load(Ordering::Relaxed);
-        stats.drop_timeouts = self.drop_timeouts.load(Ordering::Relaxed);
-        stats.command_timeouts = self.command_timeouts.load(Ordering::Relaxed);
-        stats.command_lock_timeouts = self.command_lock_timeouts.load(Ordering::Relaxed);
-        stats.mount_timeouts = self.mount_timeouts.load(Ordering::Relaxed);
-        stats.navigation_unavailable = self.navigation_unavailable.load(Ordering::Relaxed);
+        stats.retiring_overflow_total = self.retiring_overflow.load(Ordering::Relaxed);
+        stats.drop_timeout_total = self.drop_timeouts.load(Ordering::Relaxed);
+        stats.command_timeout_total = self.command_timeouts.load(Ordering::Relaxed);
+        stats.command_lock_timeout_total = self.command_lock_timeouts.load(Ordering::Relaxed);
+        stats.mount_timeout_total = self.mount_timeouts.load(Ordering::Relaxed);
+        stats.navigation_unavailable_total = self.navigation_unavailable.load(Ordering::Relaxed);
         stats.session_push_lag_total = self.session_push_lag_total.load(Ordering::Relaxed);
     }
 }

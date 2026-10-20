@@ -42,10 +42,19 @@ pub fn run(root: &Path, tracked: &Tracked) -> Result<Vec<String>> {
         return Ok(Vec::new());
     }
     let rows = row_anchors(&read(root, KNOWN_ISSUES)?);
-    Ok(check(&read(root, MATRIX)?, tracked, &rows))
+    let record = |path: &str| read(root, path).ok();
+    Ok(check(&read(root, MATRIX)?, tracked, &rows, &record))
 }
 
-pub fn check(source: &str, tracked: &Tracked, rows: &BTreeSet<String>) -> Vec<String> {
+/// 读取 `docs/verification/` 下记录正文的函数，缺失时返回 `None`。
+pub type Records<'a> = &'a dyn Fn(&str) -> Option<String>;
+
+pub fn check(
+    source: &str,
+    tracked: &Tracked,
+    rows: &BTreeSet<String>,
+    records: Records,
+) -> Vec<String> {
     let mut failures = Vec::new();
     for table in outline(source).tables {
         let heads = table.head.iter().map(|cell| cell.text.trim());
@@ -62,7 +71,7 @@ pub fn check(source: &str, tracked: &Tracked, rows: &BTreeSet<String>) -> Vec<St
                 let Some(cell) = row.cells.get(*index) else {
                     continue;
                 };
-                if let Some(problem) = verdict(cell, tracked, rows) {
+                if let Some(problem) = verdict(cell, tracked, rows, records) {
                     failures.push(format!("{MATRIX}:{}: {problem}", row.line));
                 }
             }
@@ -71,7 +80,12 @@ pub fn check(source: &str, tracked: &Tracked, rows: &BTreeSet<String>) -> Vec<St
     failures
 }
 
-fn verdict(cell: &Cell, tracked: &Tracked, rows: &BTreeSet<String>) -> Option<String> {
+fn verdict(
+    cell: &Cell,
+    tracked: &Tracked,
+    rows: &BTreeSet<String>,
+    records: Records,
+) -> Option<String> {
     let text = cell.text.trim();
     if text == NOT_APPLICABLE {
         return None;
@@ -82,13 +96,20 @@ fn verdict(cell: &Cell, tracked: &Tracked, rows: &BTreeSet<String>) -> Option<St
         let record = path
             .strip_prefix("verification/")
             .filter(|name| *name != "README.md" && name.ends_with(".md"));
-        if !record.is_some_and(|name| tracked.is_file(&format!("docs/verification/{name}"))) {
+        let Some(name) =
+            record.filter(|name| tracked.is_file(&format!("docs/verification/{name}")))
+        else {
             return Some(format!(
                 "a PASS cell must link a record under docs/verification, found `{target}`"
             ));
-        }
-        if !cell.code.iter().any(|code| is_hash(code)) {
+        };
+        let revisions: Vec<&String> = cell.code.iter().filter(|code| is_hash(code)).collect();
+        if revisions.is_empty() {
             return Some(format!("a PASS cell must name the revision its run used in inline code after the link, for example （`f9848c3a`）; `{target}` alone does not say which commit was tested"));
+        }
+        let body = records(&format!("docs/verification/{name}")).unwrap_or_default();
+        if let Some(missing) = revisions.iter().find(|code| !body.contains(code.as_str())) {
+            return Some(format!("a PASS cell names revision `{missing}`, which `{target}` never mentions; write the revision or code identity the record reports"));
         }
         return None;
     }

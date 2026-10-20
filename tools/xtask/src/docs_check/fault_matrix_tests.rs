@@ -13,7 +13,11 @@ fn tracked() -> Tracked {
 
 fn found(cells: &str) -> Vec<String> {
     let matrix = format!("| 故障 | 做法 |\n| --- | --- |\n| 停机 | `docker stop` |\n\n| 能力 | 故障 | PostgreSQL | TiDB |\n| --- | --- | --- | --- |\n| Task | 时钟跳变 | {cells} |\n");
-    check(&matrix, &tracked(), &row_anchors(KNOWN_ISSUES))
+    let record = |path: &str| {
+        (path == "docs/verification/2026-10-14-aaaa1111-r50.md")
+            .then(|| "代码身份 `bbbb2222`，轮次运行在 `cccc3333` 上".to_owned())
+    };
+    check(&matrix, &tracked(), &row_anchors(KNOWN_ISSUES), &record)
 }
 
 #[test]
@@ -45,6 +49,17 @@ fn a_pass_must_name_the_revision_it_ran_on() {
             "{failures:?}"
         );
     }
+}
+
+/// 括号里的 revision 必须出现在所链记录里，否则读者点进记录找不到它。
+#[test]
+fn a_pass_revision_must_appear_in_the_linked_record() {
+    let failures =
+        found("[PASS](verification/2026-10-14-aaaa1111-r50.md#结果)（`dddd4444`） | 不适用");
+    assert_eq!(failures.len(), 1, "{failures:?}");
+    assert!(failures[0].contains("`dddd4444`, which"), "{failures:?}");
+    let both = "[PASS](verification/2026-10-14-aaaa1111-r50.md#结果)（`bbbb2222`，轮次在 `cccc3333`） | 不适用";
+    assert_eq!(found(both), Vec::<String>::new());
 }
 
 #[test]

@@ -116,7 +116,7 @@ async fn a_drop_that_never_returns_is_abandoned_at_its_deadline() {
     assert_eq!(stuck.drops.load(Ordering::SeqCst), 1);
     let stats = runtime.metrics_snapshot();
     assert_eq!(stats.retiring_components, 0);
-    assert_eq!(stats.drop_timeouts, 1);
+    assert_eq!(stats.drop_timeout_total, 1);
 }
 
 #[tokio::test]
@@ -144,7 +144,7 @@ async fn the_retiring_queue_abandons_components_beyond_its_cap() {
     assert_eq!(runtime.expire_idle_pages(), 2);
     let stats = runtime.metrics_snapshot();
     assert_eq!(stats.retiring_components, 1);
-    assert_eq!(stats.retiring_overflow, 1);
+    assert_eq!(stats.retiring_overflow_total, 1);
     assert_eq!(stats.pages, 0);
 }
 
@@ -174,7 +174,7 @@ async fn a_command_past_its_deadline_retires_the_page_and_answers_busy() {
         })
     );
     let stats = runtime.metrics_snapshot();
-    assert_eq!(stats.command_timeouts, 1);
+    assert_eq!(stats.command_timeout_total, 1);
     assert_eq!(stats.pages, 0);
     assert_eq!(stuck.drops.load(Ordering::SeqCst), 1);
 
@@ -204,7 +204,7 @@ async fn a_mount_past_its_deadline_fails_as_a_retryable_timeout() {
     .expect("a stuck mount is cut off at the deadline");
     assert!(matches!(mounted, Err(MountError::Timeout)));
     let stats = runtime.metrics_snapshot();
-    assert_eq!(stats.mount_timeouts, 1);
+    assert_eq!(stats.mount_timeout_total, 1);
     assert_eq!(stats.pages, 0);
     assert_eq!(stats.retiring_components, 1);
     runtime.sweep_expired().await;

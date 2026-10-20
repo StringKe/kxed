@@ -1307,7 +1307,7 @@ signal 和 `Running::shutdown()` 进入同一个 PluginManager async 路径。Pl
 | shutdown | Redis quit 与 router join | 自有切片 10%（至少 250 ms）；任一 client 重连中时不发 quit 直接 abort | abort 后 join |
 | shutdown | SeaORM 连接池 close | 自有切片 10%（至少 250 ms）与 `database.release_ping_timeout` 加 250 ms 中较长者，不超过剩余；默认约 5.25 s | 记 `database close timed out` |
 | shutdown | cache pending task | 自有切片 10%（至少 250 ms） | 返回 `cache shutdown timed out` |
-| shutdown | Livecell 页面 `drop_component` | 自有切片 25%（至少 500 ms）；每次调用另受 `drop_timeout` 约束 | 超时计入 `drop_timeouts`；窗口结束跳过剩余 page、取消重挂后延后摘除旧页的任务，分别计数告警 |
+| shutdown | Livecell 页面 `drop_component` | 自有切片 25%（至少 500 ms）；每次调用另受 `drop_timeout` 约束 | 超时计入 `drop_timeout_total`；窗口结束跳过剩余 page、取消重挂后延后摘除旧页的任务，分别计数告警 |
 | shutdown | 其余 hook | 全局剩余 | drop hook future |
 | Fabric | final shutdown | 独立 3 秒 deadline | abort owned task |
 
