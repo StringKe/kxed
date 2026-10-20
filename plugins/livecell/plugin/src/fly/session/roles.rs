@@ -2,9 +2,11 @@
 //! 成员页、用户管理页与 handler 的 `manager_guard` 读同一份登记。
 
 use super::FlyAccounts;
-use crate::fly::FlyAdmin;
-use kxed_core::AppErr;
-use kxed_livecell_fly::account::{ManagerGuard, Operators, TenantRole, TenantRoles};
+use crate::fly::account_error::DENIED_CODE;
+use crate::fly::{account_error_of, FlyAdmin};
+use kxed_core::{AppErr, StatusCode};
+use kxed_livecell::Viewer;
+use kxed_livecell_fly::account::{account_id, ManagerGuard, Operators, TenantRole, TenantRoles};
 use std::sync::Arc;
 
 /// 没有 `with_roles` 登记时 [`FlyAccounts::manager_guard`] 的 code。
@@ -42,11 +44,34 @@ impl FlyAccounts {
         })
     }
 
-    /// handler 里代调用者 `actor`（取自可信 `Viewer` 的账户 id）写入的管理面：审计日志带 `actor`，成员写入按内置成员页的上限判定，其余写入要他是运维，
+    /// 代登录者 `actor`（由 [`Self::actor_of`] 取得的账户 id）写入的管理面：审计日志带 `actor`，成员写入按内置成员页的上限判定，其余写入要他是运维，
     /// 越权是 403 `fly_account_denied`；不检查调用者能不能用这个 handler，那由 `access` 或 `require_role` 判定。没有 `with_roles` 登记时 500 `fly_roles_not_registered`。
     pub fn admin_for(&self, actor: i64) -> Result<FlyAdmin<'_>, AppErr> {
         self.manager_guard()?;
         Ok(self.admin()?.acting(actor))
+    }
+
+    /// 可信 `viewer`（Livecell 动作里的 viewer，HTTP handler 的参数 `RequestViewer`）对应的账户 id，交给 [`Self::admin_for`]。
+    /// 匿名是 401 `unauthorized`；viewer 不属于账户所属 guard、或 subject 不是账户 id 时是 403 `fly_account_denied`。
+    pub fn actor_of(&self, viewer: &Viewer) -> Result<i64, AppErr> {
+        let Some(subject) = viewer.subject() else {
+            return Err(AppErr::unauthorized());
+        };
+        let installed = self.installed().map_err(account_error_of)?;
+        let actor =
+            account_id(subject).filter(|_| viewer.guard() == Some(installed.auth.guard().as_str()));
+        actor.ok_or_else(|| {
+            AppErr::new(
+                StatusCode::FORBIDDEN,
+                "the signed-in identity is not a Fly account of this guard",
+            )
+            .with_code(DENIED_CODE)
+        })
+    }
+
+    /// `with_operators` 登记的运维范围；没有登记时为 `None`。自己组合守卫时交给 `ManagerGuard::with_operators_in`。
+    pub fn operators(&self) -> Option<&Operators> {
+        self.registered.operators.as_deref()
     }
 
     /// 登记的管理员角色；没有 `with_roles` 时为 `None`。
@@ -58,11 +83,6 @@ impl FlyAccounts {
         self.registered.roles
     }
 
-    /// `with_operators` 登记的运维范围。
-    pub(in crate::fly) fn registered_operators(&self) -> Option<&Operators> {
-        self.registered.operators.as_deref()
-    }
-
     /// 在租户 `tenant` 里能给的角色：登记的租户角色，运维租户里另加运维角色；没有 `with_roles` 时不限，为 `None`。
     fn grantable_roles(&self, tenant: &str) -> Option<Vec<String>> {
         let roles = self
@@ -70,7 +90,7 @@ impl FlyAccounts {
             .roles?
             .iter()
             .map(|role| role.name().to_owned());
-        let operators = self.registered_operators();
+        let operators = self.operators();
         let operators = operators.filter(|operators| operators.tenant == tenant);
         let extra = operators.map(|operators| operators.roles.clone());
         Some(roles.chain(extra.into_iter().flatten()).collect())
@@ -94,7 +114,7 @@ impl FlyAccounts {
                 return Err(format!("FlyAccounts::with_roles::<R>() names no manager role among [{}]; declare the roles that manage members with TenantRole::manager", names.join(", ")));
             }
         }
-        let Some(operators) = self.registered_operators() else {
+        let Some(operators) = self.operators() else {
             return Ok(());
         };
         let Some(roles) = self.registered.roles else {

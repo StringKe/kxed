@@ -25,7 +25,7 @@ impl<'a> FlyAdmin<'a> {
     }
 
     /// 改角色与移出用的守卫：`with_guard` 给的那一份，否则是登记的管理员角色；带了调用者时再接上他与登记的角色，
-    /// `tenant` 是运维租户时另接上登记的运维范围：不在登记角色里的角色（运维角色与旧角色）只有运维能授予或撤销。
+    /// 运维范围只取登记的那一份，`with_guard` 上挂的不算：`tenant` 是运维租户时接上它，不在登记角色里的角色（运维角色与旧角色）只有运维能授予或撤销。
     pub(super) fn member_guard(&self, tenant: &str) -> Result<ManagerGuard<'a>, AppErr> {
         let guard = match (self.guard, self.accounts) {
             (Some(guard), _) => guard,
@@ -41,14 +41,10 @@ impl<'a> FlyAdmin<'a> {
         let Some((actor, roles)) = self.actor.zip(roles) else {
             return Ok(guard);
         };
-        let guard = guard.with_actor(actor, roles);
-        let operators = self
-            .accounts
-            .and_then(|accounts| accounts.registered_operators());
-        Ok(match operators {
-            Some(operators) => guard.with_operators(operators, tenant),
-            None => guard,
-        })
+        let operators = self.accounts.and_then(|accounts| accounts.operators());
+        Ok(guard
+            .with_actor(actor, roles)
+            .with_operators_in(operators, tenant))
     }
 
     /// 加入成员时调用者此刻要是这个租户的管理员，`role` 不高于他的角色，运维角色要他本身是运维；与成员页一样按读数判定，不在写入的事务里复核。
@@ -69,9 +65,7 @@ impl<'a> FlyAdmin<'a> {
         let Some(actor) = self.actor else {
             return Ok(());
         };
-        let operators = self
-            .accounts
-            .and_then(|accounts| accounts.registered_operators());
+        let operators = self.accounts.and_then(|accounts| accounts.operators());
         let Some(operators) = operators else {
             return Err(self.failure(AccountError::Denied));
         };

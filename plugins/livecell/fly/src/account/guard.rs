@@ -69,14 +69,11 @@ impl<'a> ManagerGuard<'a> {
         }
     }
 
-    /// 守卫判定的租户 `tenant` 是 `operators.tenant` 时挂上登记的 [`Operators`]：调用者的角色在 `operators.roles` 里时不受上限。
-    /// 其他租户里同名的角色不是运维，守卫原样返回；没挂时运维角色与其他不在 `roles` 里的角色一样谁都改不了。
-    pub fn with_operators(self, operators: &'a Operators, tenant: &str) -> Self {
-        if operators.tenant != tenant {
-            return self;
-        }
+    /// 守卫判定的租户 `tenant` 是 `operators.tenant` 时挂上登记的 [`Operators`]（取 `FlyAccounts::operators()`），调用者的角色在 `operators.roles` 里时不受上限；
+    /// 其他租户里同名的角色不是运维，`None`（没有登记）同样如此，先前挂上的运维范围一并去掉。没挂时运维角色与其他不在 `roles` 里的角色一样谁都改不了。
+    pub fn with_operators_in(self, operators: Option<&'a Operators>, tenant: &str) -> Self {
         Self {
-            operators: Some(operators),
+            operators: operators.filter(|operators| operators.tenant == tenant),
             ..self
         }
     }
@@ -238,7 +235,7 @@ mod tests {
         );
     }
 
-    /// 不在清单里的角色按越权拒绝：没挂 `with_operators` 的守卫分不出它是不是运维角色，改走、移出与改成它都不写。
+    /// 不在清单里的角色按越权拒绝：没挂 `with_operators_in` 的守卫分不出它是不是运维角色，改走、移出与改成它都不写。
     #[test]
     fn an_unlisted_role_is_denied_without_operators() {
         let guard = ManagerGuard::keep(&["owner", "admin"])
@@ -289,7 +286,7 @@ mod tests {
         let guard = ManagerGuard::keep(&["owner", "admin"])
             .unwrap()
             .with_actor(1, ROLES)
-            .with_operators(&operators, "ops");
+            .with_operators_in(Some(&operators), "ops");
         let (admin, operator) = (Some("admin"), Some("operator"));
         let denied = Err(AccountError::Denied);
         assert_eq!(guard.check_grant("operator", admin), denied);
@@ -322,16 +319,18 @@ mod tests {
         );
     }
 
-    /// 业务租户里角色名恰好是运维角色的成员不是运维：守卫判定的租户不是 `operators.tenant` 时不挂运维范围。
+    /// 业务租户里角色名恰好是运维角色的成员不是运维：守卫判定的租户不是 `operators.tenant` 或没有登记时不挂运维范围，先前挂上的也去掉。
     #[test]
     fn an_operator_role_name_outside_the_operator_tenant_is_not_an_operator() {
         let operators = Operators::new("ops", ["operator"]);
-        let guard = ManagerGuard::keep(&["owner", "admin"])
+        let scoped = ManagerGuard::keep(&["owner", "admin"])
             .unwrap()
             .with_actor(1, ROLES)
-            .with_operators(&operators, "acme");
+            .with_operators_in(Some(&operators), "ops");
+        let guard = scoped.with_operators_in(Some(&operators), "acme");
         let operator = Some("operator");
         let denied = Err(AccountError::Denied);
+        assert_eq!(scoped.with_operators_in(None, "ops"), guard);
         assert_eq!(guard.check_grant("owner", operator), denied);
         assert_eq!(
             guard.check(2, None, locked("owner", true, operator)),

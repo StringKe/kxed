@@ -143,7 +143,7 @@ impl FlyAccounts {
         Ok(())
     }
 
-    /// 只取账户 service 的管理面句柄，不检查调用者是谁、有没有权限：handler 先用 Fly 的 `access` 或 `require_role` 判定，`user` 取自可信的 `Viewer`；
+    /// 不带调用者的管理面句柄，给命令、Seeder 与没有登录者的页面（自助注册）；代登录者写入用 [`Self::admin_for`]，否则不按他的上限判定。
     /// 角色按本句柄上的 `with_roles` 登记核对。没有管理面的 service 是应用接线错误，500 `fly_admin_unsupported`，文案指向带管理面的参考实现。
     pub fn admin(&self) -> Result<FlyAdmin<'_>, kxed_core::AppErr> {
         let service = self.service().map_err(super::account_error_of)?;
@@ -171,7 +171,7 @@ impl FlyAccounts {
         tenant: Option<&str>,
     ) -> Result<Option<String>, AccountError> {
         let (Some(user), Some(tenant)) = (
-            subject.and_then(|subject| subject.parse::<i64>().ok()),
+            subject.and_then(kxed_livecell_fly::account::account_id),
             tenant,
         ) else {
             return Ok(None);

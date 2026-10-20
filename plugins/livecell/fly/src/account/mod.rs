@@ -7,8 +7,8 @@ mod service;
 mod shared;
 
 pub use admin::{
-    decode_totp_secret, is_valid_account_name, is_valid_tenant_id, AccountAdmin, AccountRecord,
-    MemberRecord, NewAccount, TotpRekey, MAX_ACCOUNT_NAME_CHARS,
+    account_id, decode_totp_secret, is_valid_account_name, is_valid_tenant_id, AccountAdmin,
+    AccountRecord, MemberRecord, NewAccount, TotpRekey, MAX_ACCOUNT_NAME_CHARS,
 };
 pub use admin_ref::AccountAdminRef;
 pub use guard::{ManagerGuard, MemberFacts};

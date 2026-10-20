@@ -294,7 +294,7 @@ pub(super) const RENAMES: &[(&str, &str, &str)] = &[
     ("LivecellMetricsSnapshot::upload_cleanup_fallback", "LivecellMetricsSnapshot::upload_cleanup_fallback_total", "livecell-snapshot-upload-fields"),
     ("LivecellMetricsSnapshot::upload_handler_micros", "LivecellMetricsSnapshot::upload_handler_nanos_total", "livecell-snapshot-upload-fields"),
     ("by_actor", "ManagerGuard::with_actor(actor, roles)", "fly-accounts-operator-scope"),
-    ("with_operator_roles", "ManagerGuard::with_operators(&operators)", "fly-accounts-operator-scope"),
+    ("with_operator_roles", "ManagerGuard::with_operators_in(accounts.operators(), tenant)", "fly-accounts-operator-scope"),
     ("MembersResource::with_operators", "FlyAccounts::members_resource::<R>(), which never manages roles outside R", "fly-accounts-operator-scope"),
     ("AccountAdmin::user_id", "AccountAdmin::find_user_id", "fly-accounts-operator-scope"),
     ("AccountAdmin::role", "AccountAdmin::find_role", "fly-accounts-operator-scope"),
@@ -304,4 +304,6 @@ pub(super) const RENAMES: &[(&str, &str, &str)] = &[
     ("admin.role(", "admin.find_role(..)", "fly-accounts-operator-scope"),
     ("SwitchMode", "LivecellSwitchMode", "livecell-switch-mode"),
     ("forward_builds", "LivecellSwitchMode::should_build_forward", "livecell-switch-mode"),
+    ("ManagerGuard::with_operators", "ManagerGuard::with_operators_in(accounts.operators(), tenant)", "fly-accounts-entry"),
+    (".with_operators(&", ".with_operators_in(accounts.operators(), tenant)", "fly-accounts-entry"),
 ];

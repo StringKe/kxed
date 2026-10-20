@@ -54,7 +54,7 @@ impl Accounts {
         if viewer.guard() != Some(&*self.guard) {
             return None;
         }
-        viewer.subject()?.parse().ok()
+        viewer.subject().and_then(super::account_id)
     }
 
     /// service 没有管理面是应用接线错误，页面只显示通用失败；`FlyAccounts::admin` 在命令与 handler 里报出原因。

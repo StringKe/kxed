@@ -196,6 +196,11 @@ pub fn is_valid_account_name(name: &str) -> bool {
         && !name.chars().any(|ch| ch.is_control() || invisible(ch))
 }
 
+/// 认证记录的 subject 对应的账户 id：参考实现、账户页面与 `FlyAccounts::actor_of` 都按这一条解析，不是十进制整数时不是账户。
+pub fn account_id(subject: &str) -> Option<i64> {
+    subject.parse().ok()
+}
+
 /// 租户 id 另要能作一个路径段：它替换账户 home 里的 `{tenant}`，含 `/` 或等于点段的 id 入库后没有可达的地址。
 pub fn is_valid_tenant_id(id: &str) -> bool {
     is_valid_account_name(id) && !id.contains('/') && !matches!(id, "." | "..")

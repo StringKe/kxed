@@ -18,7 +18,7 @@ pub(super) const LAST_MANAGER_CODE: &str = "fly_last_manager_conflict";
 /// 管理面按 id 指定的租户不存在；脚本据此与账户不存在、不是成员的 404 区分。
 pub(super) const TENANT_NOT_FOUND_CODE: &str = "fly_tenant_not_found";
 /// `admin_for` 越权与当前登录状态不能执行的 403，与表单令牌失效的 `csrf_token_mismatch` 区分。
-const DENIED_CODE: &str = "fly_account_denied";
+pub(super) const DENIED_CODE: &str = "fly_account_denied";
 /// 与 session 的 CSRF 拒绝同一种失败，同码。
 const CSRF_REJECTED_CODE: &str = "csrf_token_mismatch";
 /// 账户在这次操作期间被并发改动的 409，与用户名占用、外键引用和最后一个管理员的 409 区分。
@@ -44,9 +44,11 @@ pub(crate) fn account_error_of(error: AccountError) -> AppErr {
             "the change would leave the tenant without a member holding a manager role; nothing was changed",
         )
         .with_code(LAST_MANAGER_CODE),
-        AccountError::Denied => {
-            AppErr::new(StatusCode::FORBIDDEN, error.to_string()).with_code(DENIED_CODE)
-        }
+        AccountError::Denied => AppErr::new(
+            StatusCode::FORBIDDEN,
+            "the acting account is not allowed to make this account change; nothing was changed",
+        )
+        .with_code(DENIED_CODE),
         AccountError::CsrfRejected => {
             AppErr::new(StatusCode::FORBIDDEN, error.to_string()).with_code(CSRF_REJECTED_CODE)
         }
@@ -140,6 +142,11 @@ mod tests {
     fn forbidden_and_conflict_carry_their_code() {
         let code = |error| account_error_of(error).code().map(str::to_owned);
         assert_eq!(code(AccountError::Denied).as_deref(), Some(DENIED_CODE));
+        let denied = account_error_of(AccountError::Denied).to_string();
+        assert!(
+            denied.contains("not allowed") && !denied.contains("sign in"),
+            "{denied}"
+        );
         let csrf = code(AccountError::CsrfRejected);
         assert_eq!(csrf.as_deref(), Some(CSRF_REJECTED_CODE));
         assert_eq!(code(AccountError::Conflict).as_deref(), Some(CONFLICT_CODE));

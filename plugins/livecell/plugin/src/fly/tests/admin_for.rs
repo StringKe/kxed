@@ -4,6 +4,7 @@
 use super::commands::{booted, booted_with, scratch, PASSWORD};
 use crate::{AppCtxLivecell, FlyAccounts};
 use kxed_core::{SecretString, StatusCode};
+use kxed_livecell::Viewer;
 use kxed_livecell_fly::account::{NewAccount, Operators, TenantRole, TenantRoles};
 use kxed_plugin_auth::LoginStep;
 use kxed_plugin_seaorm::sea_orm::TransactionTrait;
@@ -215,7 +216,8 @@ async fn account_writes_need_an_operator() {
     std::fs::remove_dir_all(directory).unwrap();
 }
 
-/// 只登记 `with_roles` 而没有 `with_operators` 时谁都不是运维：租户的 owner 经 `admin_for` 开户也是 403，不退化成不判定。
+/// 只登记 `with_roles` 而没有 `with_operators` 时谁都不是运维：租户的 owner 经 `admin_for` 开户也是 403，不退化成不判定，
+/// `with_guard` 上自己挂的运维范围同样不放行成员写入。
 #[tokio::test]
 async fn account_writes_are_denied_without_registered_operators() {
     let directory = scratch();
@@ -230,6 +232,63 @@ async fn account_writes_are_denied_without_registered_operators() {
     assert_eq!(error.status(), StatusCode::FORBIDDEN);
     assert_eq!(error.code(), Some("fly_account_denied"));
     assert_eq!(admin.find_user_id("erin").await.unwrap(), None);
+
+    // 应用经 with_guard 自己挂的运维范围不算数：旧角色名恰好是 operator 的 alice 仍不是运维，改不了别人的角色。
+    let raw = accounts.service().unwrap().admin_ref().unwrap();
+    let bob = admin.create_user(account("bob")).await.unwrap();
+    raw.add_member(alice, "ops", "operator").await.unwrap();
+    raw.add_member(bob, "ops", "member").await.unwrap();
+    let operators = Operators::new("ops", ["operator"]);
+    let scoped = accounts.manager_guard().unwrap();
+    let scoped = scoped.with_operators_in(Some(&operators), "ops");
+    let as_alice = as_alice.with_guard(scoped);
+    let error = as_alice
+        .update_member(bob, "ops", "admin")
+        .await
+        .unwrap_err();
+    assert_eq!(error.code(), Some("fly_account_denied"));
+    assert_eq!(
+        admin.find_role(bob, "ops").await.unwrap().as_deref(),
+        Some("member")
+    );
+
+    running.shutdown().await.unwrap();
+    std::fs::remove_dir_all(directory).unwrap();
+}
+
+/// `actor_of` 只认账户所属 guard 下的账户 id：匿名是 401，别的 guard 或不是账户 id 的 subject 是 403 `fly_account_denied`；
+/// 取得的 id 交给 `admin_for`，越权的 403 文案说明权限不足，不叫人重新登录。
+#[tokio::test]
+async fn the_actor_comes_from_a_viewer_of_the_account_guard() {
+    let directory = scratch();
+    let registered = |plugin: crate::FlyDatabaseAccountPlugin| plugin.with_roles::<Roles>();
+    let mut running = booted_with(&directory, registered).await;
+    let accounts = running.require_state::<FlyAccounts>().unwrap();
+    let admin = accounts.admin().unwrap();
+    let bob = admin.create_user(account("bob")).await.unwrap();
+    let carol = admin.create_user(account("carol")).await.unwrap();
+    admin.add_member(bob, "acme", "member").await.unwrap();
+    let guard = accounts.installed().unwrap().auth.guard().clone();
+    let signed_in = |subject: &str| Viewer::authenticated(subject).with_guard(guard.as_str());
+
+    let actor = accounts.actor_of(&signed_in(&bob.to_string())).unwrap();
+    assert_eq!(actor, bob);
+    let anonymous = accounts.actor_of(&Viewer::anonymous()).unwrap_err();
+    assert_eq!(anonymous.status(), StatusCode::UNAUTHORIZED);
+    let elsewhere = Viewer::authenticated(bob.to_string()).with_guard("partner");
+    for viewer in [elsewhere, signed_in("bob")] {
+        let error = accounts.actor_of(&viewer).unwrap_err();
+        assert_eq!(error.status(), StatusCode::FORBIDDEN);
+        assert_eq!(error.code(), Some("fly_account_denied"));
+    }
+    let as_bob = accounts.admin_for(actor).unwrap();
+    let error = as_bob
+        .add_member(carol, "acme", "member")
+        .await
+        .unwrap_err();
+    assert_eq!(error.code(), Some("fly_account_denied"));
+    assert!(!error.to_string().contains("sign in"), "{error}");
+    assert_eq!(admin.find_role(carol, "acme").await.unwrap(), None);
 
     running.shutdown().await.unwrap();
     std::fs::remove_dir_all(directory).unwrap();

@@ -1052,7 +1052,22 @@ let accounts = FlyAccountPlugin::seaorm("/account", "/t/{tenant}/articles")?
 
 - 成员页的列表、加入已有账户、改角色与移出都按调用者在当前租户的角色判定，角色从 `Roles` 里选，管理员授予不了高于自己的角色，租户里最后一个管理员不会被降级或移出。页面上的角色名就是 `admin` 与 `member`；接了应用文案目录（[4. 跑起来](#4-跑起来) 末尾的界面语言说明）之后写 `TenantRole::manager("admin").label(Text::msg("role-admin"))`（`Text` 从 `kxed::plugins::livecell` 引入，与按钮的 `submit_label(Text::msg(..))` 同一种值），目录里写 `role-admin = 管理员`，页面按语言显示这个角色名；不分语言的字面角色名写 `label(Text::literal("Owner"))`，`ROLES` 是 `const`，只能写这一种；几种写法的分工见 [LIVECELL 的界面语言](LIVECELL.md#界面语言)。
 - 用户管理页（导航上的「用户」）负责全站开户、开通租户、停用、重置密码与删除，只给运维租户 `ops` 里的 `operator`。运维租户与运维角色单独开设，不复用业务租户和它的 `admin`；运维角色与 `Roles` 里的角色同名、或 `Roles` 里没有 `TenantRole::manager` 时 `config check` 与启动都报错。
-- `with_roles` 也让 `fly member update` 与 `fly member remove` 知道哪些是管理员角色，命令不用写 `--manager-role`；`fly member add` 与 `update` 的 `--role` 只收 `Roles` 里的角色（运维租户 `ops` 另收 `operator`），写错时以 64 退出并列出可选值。自己写邀请接口时用 `ctx.fly_accounts()?.admin_for(actor)?.add_member(..)`，`actor` 取自登录者的 `Viewer`：角色按同一份清单核对，写错是 422 `fly_invalid_role`；邀请者不是这个租户的管理员、或给的角色高于他自己，与成员页一样是 403 `fly_account_denied`；不在 `Roles` 里的角色经 `admin_for` 时只有运维在 `ops` 里能授予或撤销，`ops` 里的 `admin` 授予、降级或移出 `operator` 同样是 403，其他租户里谁都改不了，只能用 `fly member` 命令改。开户、停用、重置密码与删除这些成员关系以外的写入经 `admin_for` 时只给运维，与用户管理页相同。Seeder 不代某个登录者写入，用 `admin()?`，只核对角色清单。
+- `with_roles` 也让 `fly member update` 与 `fly member remove` 知道哪些是管理员角色，命令不用写 `--manager-role`；`fly member add` 与 `update` 的 `--role` 只收 `Roles` 里的角色（运维租户 `ops` 另收 `operator`），写错时以 64 退出并列出可选值。自己写邀请接口时用 `admin_for(actor)?.add_member(..)`，`actor` 由 `accounts.actor_of(&viewer)?` 从登录者的 viewer 取得（写法见下面的 handler）：角色按同一份清单核对，写错是 422 `fly_invalid_role`；邀请者不是这个租户的管理员、或给的角色高于他自己，与成员页一样是 403 `fly_account_denied`；不在 `Roles` 里的角色经 `admin_for` 时只有运维在 `ops` 里能授予或撤销，`ops` 里的 `admin` 授予、降级或移出 `operator` 同样是 403，其他租户里谁都改不了，只能用 `fly member` 命令改。开户、停用、重置密码与删除这些成员关系以外的写入经 `admin_for` 时只给运维，与用户管理页相同。Seeder 不代某个登录者写入，用 `admin()?`，只核对角色清单。
+
+邀请接口是普通 HTTP handler，没有 Livecell 上下文，登录者的 viewer 取 handler 参数 `RequestViewer`，与页面同一个可信 viewer；被邀请的账户从请求体按用户名查，不收客户端传来的调用者 id：
+
+<!-- 不编译：handler 片段，Invite 是应用的请求体类型，路由挂在 /t/{tenant}/invite 上 -->
+```rust,ignore
+async fn invite(ctx: AppCtx, viewer: RequestViewer, Path(tenant): Path<String>, Json(invite): Json<Invite>) -> Result<StatusCode, AppErr> {
+    let accounts = ctx.fly_accounts()?;
+    let admin = accounts.admin_for(accounts.actor_of(&viewer)?)?;
+    let user = admin.require_user_id(&invite.username).await?;
+    admin.add_member(user, &tenant, &invite.role).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+```
+
+未登录是 401 `unauthorized`；viewer 不属于账户所属 guard 时是 403 `fly_account_denied`，越权同为这个 code，文案说明权限不足、什么都没改。
 
 部署后用命令开设运维租户与运维账户，这个人登录后打开 `/t/ops/users`：
 
@@ -1064,7 +1079,7 @@ let accounts = FlyAccountPlugin::seaorm("/account", "/t/{tenant}/articles")?
 
 两页的规则见 [Fly 合同的内置成员页与用户管理页](FLY.md#内置成员页与用户管理页)，接线示例是 [`examples/fly-tenant/src/main.rs`](../examples/fly-tenant/src/main.rs)。
 
-另有面向 API 的 JWT guard 时再加 `.guard(AuthGuard::new("api")?)` 并设 `auth.jwt.guard = "api"`，两个 builder 与 `AuthPlugin` 的同名方法一致，只在 `seaorm` 返回的类型上存在。要自己构造账户 service，或自己选认证存储与 session 后端时，见 [Fly 合同的账户与会话](FLY.md#账户与会话)。
+另有面向 API 的 JWT guard 时再加 `.guard(AuthGuard::new("api")?)` 并设 `auth.jwt.guard = "api"`，两个 builder 与 `AuthPlugin` 的同名方法一致，只在 `seaorm` 与 `database` 返回的 `FlyDatabaseAccountPlugin` 上存在，写在 `FlyAccountPlugin::new` 上编译失败。要自己构造账户 service，或自己选认证存储与 session 后端时，见 [Fly 合同的账户与会话](FLY.md#账户与会话)。
 
 `config check` 预检不连库也不迁移，全部 plugin 都有实例，实例级判定都在预检里：`server.http.max_body_bytes` 与 `security.max_body_bytes` 不小于上传上限，`i18n.supported` 的每种语言都在目录里，CSP 与转发限额合法，`SeaOrmPlugin` 读取校验 `database` 与审计实体（缺 `database.url` 时报错），账户入口要求 `app.key` 或显式的 `fly.accounts.totp_key` 至少配了一项且格式合法、session cookie 是 HTTP-only 且 `path=/`，`with_operators` 登记的运维范围按 `with_roles` 登记的角色核对。`with_panels` 回调里的构造（`Store`、`Panel` 与两个账户页面）只在 start 时执行，预检不覆盖，清单见 [CONFIGURATION 的不在预检范围的项](CONFIGURATION.md#不在预检范围的项)。
 

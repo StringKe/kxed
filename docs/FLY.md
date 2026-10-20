@@ -240,14 +240,14 @@ service 必须承担以下持久化与并发合同：
 
 ### AccountError 的出口
 
-同一个 `AccountError` 经四个出口呈现：宿主账户页按下表的状态码出结论页或表单提示；`FlyAdmin` 与 `fly` 命令转成 `AppErr`，命令的退出码由状态码决定（503 退出 69，其余退出 1），需要区分原因时读 `--json` 的 code；Resource service 里 `?` 账户调用时经 `From<AccountError> for ResourceError` 转成表中的种类，`NotFound`、`NotMember` 与 `LastManager` 带账户自己的文案，其余取 Fly 内置的通用文案；`FlyTwoFactor::login` 给 JSON 登录接口的映射里，`InvalidCredentials` 是 401 code `invalid_credentials`（与 auth `with_accounts()` 的登录同一个 code），`Unavailable` 的文案不带迁移提示，其余变体与 `FlyAdmin` 一列相同。auth 账户表的 503 是 `auth_unavailable`，Fly 的账户 service 可以由应用替换，不可用的原因不止认证存储，所以是 `fly_account_unavailable`。`SignedOut`、`ChallengeInvalid` 与 `CsrfRejected` 只由宿主账户页产生，service 实现不返回它们，其他出口的值只为表完整。
+同一个 `AccountError` 经四个出口呈现：宿主账户页按下表的状态码出结论页或表单提示；`FlyAdmin` 与 `fly` 命令转成 `AppErr`，命令的退出码由状态码决定（503 退出 69，其余退出 1），需要区分原因时读 `--json` 的 code；Resource service 里 `?` 账户调用时经 `From<AccountError> for ResourceError` 转成表中的种类，`NotFound`、`NotMember` 与 `LastManager` 带账户自己的文案，其余取 Fly 内置的通用文案；`FlyTwoFactor::login` 给 JSON 登录接口的映射里，`InvalidCredentials` 是 401 code `invalid_credentials`（与 auth `with_accounts()` 的登录同一个 code），`Unavailable` 的文案不带迁移提示，`Denied` 的状态码与 code 同 `FlyAdmin`、文案用账户页的「重新登录」，其余变体与 `FlyAdmin` 一列相同。auth 账户表的 503 是 `auth_unavailable`，Fly 的账户 service 可以由应用替换，不可用的原因不止认证存储，所以是 `fly_account_unavailable`。`SignedOut`、`ChallengeInvalid` 与 `CsrfRejected` 只由宿主账户页产生，service 实现不返回它们，其他出口的值只为表完整。
 
 | 变体 | 账户页 | `FlyAdmin` 与 `fly` 命令 | Resource 页 |
 | --- | --- | --- | --- |
 | `InvalidCredentials` | 401 | 422（管理面按 id 操作，没有登录表单） | `Denied` |
 | `SignedOut` | 401 | 401 | `Denied` |
 | `ChallengeInvalid` | 401 | 401，code `invalid_login_challenge` | `Denied` |
-| `Denied` | 403（service 的 `challenge` 返回它时挑战页呈现为 `ChallengeInvalid`） | 403，code `fly_account_denied`（含 `admin_for` 的越权） | `Denied` |
+| `Denied` | 403（service 的 `challenge` 返回它时挑战页呈现为 `ChallengeInvalid`） | 403，code `fly_account_denied`（含 `admin_for` 的越权），文案说明调用者无权做这项改动、什么都没改；JSON 登录接口保留账户页的「重新登录」文案 | `Denied` |
 | `NotFound` | 404 | 404 `the account does not exist` | `NotFound` |
 | `NotMember` | 404 | 404 `the account is not a member of the tenant`，code `fly_member_not_found` | `NotFound` |
 | `LastManager` | 409 | 409，code `fly_last_manager_conflict` | `Conflict` |
@@ -299,24 +299,25 @@ service 必须承担以下持久化与并发合同：
 | `ManagerGuard::keep(&managers)` | 在一个事务里锁住这个租户里角色属于 `managers` 的成员行（按账户 id 至多锁两行，判定只要知道目标之外还有没有一个）与目标行；这次改动会让清单里角色的最后一个成员失去这种角色时什么都不改，返回 `LastManager`。清单为空时 `keep` 返回 `None`，空清单什么都保不住 |
 | `ManagerGuard::ALLOW_NONE` | 不做这条判定，租户可以被清空管理员，只用于有意为之的运维操作 |
 | `.with_actor(actor, R::ROLES)` | 另锁住调用者 `actor` 的成员行：调用者此刻要是 `R` 里的管理员，不能改自己，目标的现有角色与新角色都要在 `R` 里且不高于他，否则什么都不改并返回 `Denied`。不在 `R` 里的角色（运维角色与清单外的旧角色）一律不放行，没挂下一行时谁都改不了它们，旧角色经 `fly member update`、`fly member remove` 或运维改走。内置成员页用它，页面上按读数做的同一组判定在写入的事务里再做一次 |
-| `.with_operators(&operators, tenant)` | 挂上 `with_operators` 登记的那份 `Operators`，`tenant` 是守卫判定的租户，不是 `operators.tenant` 时原样返回，业务租户里同名的角色因此不算运维：调用者此刻的角色在 `operators.roles` 里时不受上限，能授予、改走或移出运维角色与旧角色（仍不能改自己）；租户管理员照样动不了它们 |
+| `.with_operators_in(accounts.operators(), tenant)` | 按守卫判定的租户 `tenant` 挂上运维范围：第一个参数是 `FlyAccounts::operators()` 读出的、`with_operators` 登记的那一份，与登记方法不同名是因为它多收租户，只在运维租户里生效；为 `None` 或 `tenant` 不是 `operators.tenant` 时去掉先前挂上的运维范围，业务租户里同名的角色因此不算运维。挂上后，调用者此刻的角色在 `operators.roles` 里时不受上限，能授予、改走或移出运维角色与旧角色（仍不能改自己）；租户管理员照样动不了它们 |
 | `.check_grant(role, actor_role)` | 加入成员前的同一个上限：读到的调用者角色要是管理员，`role` 在 `R` 里且不高于它（调用者是挂上的运维时不限），否则返回 `Denied`；加入不锁行，按读数判定，同时被降级的调用者可能仍加入一次 |
 
 锁总按 user_id 升序取（先管理员行，再目标行与调用者行），两个管理员同时互相降级或移出时不互相死锁，后到的一次读到前一次提交后的成员表，只有一次生效，另一次是 `LastManager`；管理员行经迁移 `m20261019_000002_fly_lookup_indexes` 建的 `(tenant_id, role)` 索引找到，不扫这个租户的全部成员。内置成员页、`FlyAdmin` 与 `fly member update`、`fly member remove` 都经它们写入。
 
-handler 代登录者写入时用 `FlyAccounts::admin_for(actor)`，`actor` 是取自可信 `Viewer` 的账户 id。它返回的 `FlyAdmin` 与内置页面按同一组上限判定，越权是 403 `fly_account_denied`，什么都不写，每个写入方法的判定如下；查询方法（`find_*`、`require_*`、`list_*`）不判定。
+handler 代登录者写入时用 `FlyAccounts::admin_for(actor)`，`actor` 是 `accounts.actor_of(&viewer)?` 取得的账户 id：`viewer` 在 Livecell 动作里是上下文给的 viewer，在 HTTP handler 里是参数 `RequestViewer`（见 [页面之外的界面语言](LIVECELL.md#页面之外的界面语言)），不用请求里传来的 id；匿名是 401 `unauthorized`，viewer 不属于账户所属 guard 或 subject 不是账户 id 时是 403 `fly_account_denied`。`admin_for` 返回的 `FlyAdmin` 与内置页面按同一组上限判定，越权是 403 `fly_account_denied`，什么都不写，每个写入方法的判定如下；查询方法（`find_*`、`require_*`、`list_*`）不判定。
 
 | 方法 | 经 `admin_for(actor)` 时的判定 |
 | --- | --- |
 | `add_member` | 先按读到的调用者角色做 `check_grant` |
-| `update_member`、`remove_member` | 守卫是 `manager_guard()?.with_actor(actor, R::ROLES)`，在写入的事务里判定；再接上 `with_operators(&operators, tenant)`，只在运维租户里生效，运维角色只有运维能授予或撤销，租户管理员授予、降级或移出运维都是 403，运维在这个租户里不受授予上限 |
+| `update_member`、`remove_member` | 守卫是 `manager_guard()?.with_actor(actor, R::ROLES)`，在写入的事务里判定；再接上 `with_operators_in(accounts.operators(), tenant)`，运维范围只取登记的那一份（`with_guard` 换上的守卫自己挂的不算），只在运维租户里生效，运维角色只有运维能授予或撤销，租户管理员授予、降级或移出运维都是 403，运维在这个租户里不受授予上限 |
 | `create_tenant`、`provision_tenant`、`create_user`、`set_disabled`、`set_password`、`delete_user`、`delete_user_within`、`import_totp`、`reset_totp`、`rekey_totp` | 调用者此刻要是 `with_operators` 登记的运维，与用户管理页的开放范围相同；没有这项登记时谁都不是运维 |
 
 审计日志的 `actor` 字段记为调用者。它不判定调用者能不能用这个 handler，那由 `access` 或 `require_role` 负责。没有 `with_roles` 登记时 `admin_for` 与改角色、移出都是 500 `fly_roles_not_registered`。`FlyAdmin` 把 `LastManager` 报成 409 `fly_last_manager_conflict`，handler 里直接 `?`：
 
-<!-- 不编译：片段在 handler 里，user 与 actor 取自可信的 Viewer -->
+<!-- 不编译：片段在 handler 里，viewer 是参数 RequestViewer，user 是要改的目标账户 -->
 ```rust,ignore
-let admin = ctx.fly_accounts()?.admin_for(actor)?;
+let accounts = ctx.fly_accounts()?;
+let admin = accounts.admin_for(accounts.actor_of(&viewer)?)?;
 admin.add_member(user, "acme", "member").await?;
 admin.update_member(user, "acme", "admin").await?;
 admin.remove_member(user, "acme").await?;
@@ -332,11 +333,11 @@ admin.remove_member(user, "acme").await?;
 
 应用业务表里按账户 id 记下的数据不在删除范围内。业务表经外键（`REFERENCES fly_users (id)`，缺省 `RESTRICT`）引用这个账户时，`delete_user` 返回 `Referenced`，账户、成员关系与认证记录都不动，`FlyAdmin` 与 `fly user delete` 报 409 `account_referenced`（命令以 1 退出），与 auth `with_accounts()` 的删除同码；先删掉或改掉引用行再删账户。
 
-要与业务行的删除一起提交时用 `SeaOrmAccountService::delete_user_within(&txn, user)`，事务与 Task 的 `.within` 同一写法，用 `ctx.db()?.begin_write().await?` 开；handler 里经管理面调同名方法，它与 `delete_user` 在同一个句柄上，错误已转成 `AppErr`：`ctx.fly_accounts()?.admin()?.delete_user_within(&txn, user).await?`。这个方法只在 facade 的 `livecell-fly-seaorm`（plugin 的 `fly-seaorm`）下编译，`seaorm`、`database` 与 `new` 三个入口都能这样取；账户 service 不是 `SeaOrmAccountService` 是应用接线错误，返回 500 `fly_account_service_mismatch`，与 core 的 `state_not_registered` 同类。
+要与业务行的删除一起提交时用 `SeaOrmAccountService::delete_user_within(&txn, user)`，事务与 Task 的 `.within` 同一写法，用 `ctx.db()?.begin_write().await?` 开；handler 里经管理面调同名方法，它与 `delete_user` 在同一个句柄上，错误已转成 `AppErr`：代登录者删号写 `accounts.admin_for(actor)?.delete_user_within(&txn, user).await?`，调用者要是 `with_operators` 登记的运维，否则 403 `fly_account_denied`；命令与 Seeder 写 `admin()?.delete_user_within(..)`。这个方法只在 facade 的 `livecell-fly-seaorm`（plugin 的 `fly-seaorm`）下编译，`seaorm`、`database` 与 `new` 三个入口都能这样取；账户 service 不是 `SeaOrmAccountService` 是应用接线错误，返回 500 `fly_account_service_mismatch`，与 core 的 `state_not_registered` 同类。
 
 事务开在账户表以外的库上时返回 `WrongDatabase`、什么都不删，映射为 500 `account_transaction_database_mismatch`；按 `fly_users` 表的[库身份](GLOSSARY.md#db-identity)判定，比法同 auth。TiDB 没有可查的集群标识，两个 TiDB 集群上的同名库无法区分，由部署保证业务事务与账户表连着同一个集群；经代理按连接分发到多台 MySQL 时随机被拒，要固定连到同一台主库。PostgreSQL 的连接角色被收回 `pg_control_system()` 的执行权限时取身份的查询报错，不按别的库拒绝：`SeaOrmAccountService::new` 返回 `Unavailable`，运行期 `delete_user_within` 同样返回 `Unavailable`，修法见 [排查表](guide/troubleshooting.md)。回滚时账户也不删；它不撤销认证记录，提交后会话在下一次校验时失效。
 
-`admin()` 只取管理面句柄，不检查调用者是谁、有没有权限：handler 先用 Fly 的 `access` 或 `require_role` 判定权限，`user` 取自可信的 `Viewer`，不直接用请求里传来的 id。
+`admin()` 不带调用者，不按谁在操作判定上限，只给命令、Seeder 与没有登录者的页面（如自助注册）；代登录者写入一律用 `admin_for(actor)`。两者都不判定调用者能不能用这个 handler，handler 先用 Fly 的 `access` 或 `require_role` 判定。
 
 | 机制 | 规则 |
 | --- | --- |
@@ -424,7 +425,7 @@ pass show app/alice | ./app fly user create alice
 | --- | --- | --- |
 | `AccountAdmin` | 自己实现 `AccountService`、要支持这组命令的应用 | 实现这个 trait，方法写成 `async fn` |
 | `AccountAdminRef` | 同一个实现方 | `AccountService::admin_ref` 返回 `Some(AccountAdminRef::new(self))`，框架经它调用实现 |
-| `FlyAdmin` | 写自己的账户命令、Seeder 与 handler 的应用 | 命令与 Seeder 用 `ctx.fly_accounts()?.admin()?`，handler 代登录者写入用 `admin_for(actor)?`（成员写入按内置页面的上限判定，其余写入要调用者是运维，见 [AccountAdmin 合同](#参考实现-seaormaccountservice)）；两者都不判定调用者能不能用这个入口；方法与 `AccountAdmin` 同名，直接返回 `AppErr` |
+| `FlyAdmin` | 写自己的账户命令、Seeder 与 handler 的应用 | 命令与 Seeder 用 `ctx.fly_accounts()?.admin()?`，handler 代登录者写入用 `admin_for(actor)?`，`actor` 由 `actor_of(&viewer)?` 取得（成员写入按内置页面的上限判定，其余写入要调用者是运维，见 [AccountAdmin 合同](#参考实现-seaormaccountservice)）；两者都不判定调用者能不能用这个入口；方法与 `AccountAdmin` 同名，直接返回 `AppErr` |
 
 应用自己的账户命令在命令体里逐步写 `?`：`ctx.fly_accounts()?.admin()?.create_user(account).await?`。`FlyAdmin` 返回的 `AppErr` 与这组命令用同一份映射，退出码因此相同：`Unavailable` 退出 69，其余错误退出 1，需要区分原因时读 `--json` 的 code；同一批错误在 HTTP handler 里的状态码与 code 见 [AccountError 的出口](#accounterror-的出口)，其中 `InvalidCredentials` 是 422（账户页是 401），`Denied` 与 `admin_for` 的越权是 403 `fly_account_denied`，`CsrfRejected` 是 403 `csrf_token_mismatch`，并发改动的 `Conflict` 是 409 `fly_account_conflict`，登记了 `with_roles` 时不是登记角色的 `role` 是 422 `fly_invalid_role`；应用接线错误（service 没有管理面的 `fly_admin_unsupported`、`delete_user_within` 遇到别的 service 的 `fly_account_service_mismatch`）是 500。`FlyAdmin` 的方法都按账户 id 操作，名字与参数类型与 auth 账户表的同类方法相同（`set_password` 收 `SecretString`），返回类型不同；auth 账户表另有面向当前登录者、带 `current` 的方法，Fly 没有对应方法；账户不存在是 404，见 [LAYOUT 的两套账户表对照](LAYOUT.md#两套账户表对照)。
 
@@ -517,7 +518,7 @@ let accounts = FlyAccountPlugin::seaorm("/account", "/t/{tenant}/orders")?
 | 移出租户 | 在这个租户下的页面在下一次点击、刷新或推送时退出登录，其他租户不受影响 |
 | 删除 | 删除提交后立即撤销这个账户的全部认证记录，与 `fly user delete` 相同，打开的连接随即断开。`FlyAccounts::users_resource` 已接好撤销；自己用 `UsersResource::new` 构造时撤销是必传参数，两条路径的结局相同 |
 
-忘记密码的自助重置不做，运维仍可用 `fly user password`。页面结构不合用时照这两个类型的写法自己实现 `ResourceContract`，数据经 `ctx.fly_accounts()?.admin()?` 的 `list_members`、`list_users` 等方法取得。
+忘记密码的自助重置不做，运维仍可用 `fly user password`。页面结构不合用时照这两个类型的写法自己实现 `ResourceContract`：列表经 `admin()?` 的 `list_members`、`list_users` 等查询方法取得，写入经 `ctx.fly_accounts()?.admin_for(actor)?`，与内置页面按同一组上限判定；自己组合守卫时运维范围用 `FlyAccounts::operators()` 读出的那一份。
 
 ## Resource 与页面
 

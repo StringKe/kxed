@@ -29,8 +29,8 @@ pub use two_factor::EnrolledTotp;
 
 use super::error::log_cause;
 use crate::account::{
-    AccountAdminRef, AccountError, AccountLogin, AccountPrincipal, AccountProfile, AccountService,
-    AccountTenant, PendingTotp,
+    account_id, AccountAdminRef, AccountError, AccountLogin, AccountPrincipal, AccountProfile,
+    AccountService, AccountTenant, PendingTotp,
 };
 use kxed_livecell_sdui::{Viewer, WarnWindow};
 use password::Passwords;
@@ -148,7 +148,7 @@ fn schema_hint(code: Option<&str>) -> Option<&'static str> {
 fn user_id(viewer: &Viewer) -> Result<i64, AccountError> {
     viewer
         .subject()
-        .and_then(|subject| subject.parse().ok())
+        .and_then(account_id)
         .ok_or(AccountError::Denied)
 }
 

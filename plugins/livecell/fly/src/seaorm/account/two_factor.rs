@@ -3,7 +3,7 @@
 
 use super::login::{advance_step, consume_recovery};
 use super::{unavailable, SeaOrmAccountService};
-use crate::account::AccountError;
+use crate::account::{account_id, AccountError};
 use sea_orm::EntityTrait;
 
 /// 已启用的 TOTP：解密后的 20 字节密钥与最近一次成功的 step。
@@ -38,7 +38,7 @@ impl SeaOrmAccountService {
 
     /// 只在已存 step 早于 `step` 时写入并返回 `true`。
     pub async fn advance_totp_step(&self, subject: &str, step: i64) -> Result<bool, AccountError> {
-        match subject_id(subject) {
+        match account_id(subject) {
             Some(id) => advance_step(&self.db, id, step).await,
             None => Ok(false),
         }
@@ -50,7 +50,7 @@ impl SeaOrmAccountService {
         subject: &str,
         code: &str,
     ) -> Result<bool, AccountError> {
-        match subject_id(subject) {
+        match account_id(subject) {
             Some(id) => consume_recovery(&self.db, id, code.trim()).await,
             None => Ok(false),
         }
@@ -60,7 +60,7 @@ impl SeaOrmAccountService {
         &self,
         subject: &str,
     ) -> Result<Option<super::tables::user::Model>, AccountError> {
-        let Some(id) = subject_id(subject) else {
+        let Some(id) = account_id(subject) else {
             return Ok(None);
         };
         super::tables::user::Entity::find_by_id(id)
@@ -68,8 +68,4 @@ impl SeaOrmAccountService {
             .await
             .map_err(unavailable)
     }
-}
-
-fn subject_id(subject: &str) -> Option<i64> {
-    subject.parse().ok()
 }

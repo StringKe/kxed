@@ -1,7 +1,7 @@
 //! Fly 账户表接 JSON 两步登录：`FlyTwoFactor::login` 做密码一步，`FlyTwoFactor::verify` 做第二步，
 //! 应用不必为 `fly_users` 自己实现 `TwoFactorAccounts`，也不必另写 `AccountError` 到 `AppErr` 的映射。
 
-use super::account_error::{account_error_of, UNAVAILABLE_CODE};
+use super::account_error::{account_error_of, DENIED_CODE, UNAVAILABLE_CODE};
 use super::admin::SERVICE_MISMATCH_CODE;
 use super::FlyAccounts;
 use kxed_core::{AppCtx, AppErr, ExposeSecret, GuardName, SecretString, StatusCode};
@@ -138,7 +138,7 @@ fn principal(account: AccountPrincipal, tenant: Option<&str>) -> AuthPrincipal {
 }
 
 /// 管理面把 `InvalidCredentials` 记作 422，登录接口要 401（与 auth `with_accounts()` 同一个 code）；
-/// 503 的文案不带给运维看的迁移提示，code 与管理面相同。
+/// 503 的文案不带给运维看的迁移提示，403 用登录页的「重新登录」文案，code 都与管理面相同。
 fn login_failure(error: AccountError) -> AppErr {
     match error {
         AccountError::InvalidCredentials => {
@@ -148,6 +148,9 @@ fn login_failure(error: AccountError) -> AppErr {
         AccountError::Unavailable => {
             AppErr::new(StatusCode::SERVICE_UNAVAILABLE, error.to_string())
                 .with_code(UNAVAILABLE_CODE)
+        }
+        AccountError::Denied => {
+            AppErr::new(StatusCode::FORBIDDEN, error.to_string()).with_code(DENIED_CODE)
         }
         other => account_error_of(other),
     }
@@ -223,5 +226,9 @@ mod tests {
 
         let missing = login_failure(AccountError::NotMember);
         assert_eq!(missing.status(), StatusCode::NOT_FOUND);
+
+        let denied = login_failure(AccountError::Denied);
+        assert_eq!(denied.code(), Some(DENIED_CODE));
+        assert!(denied.to_string().contains("sign in again"), "{denied}");
     }
 }

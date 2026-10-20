@@ -89,7 +89,7 @@ impl FlyAccounts {
                 }
             }
         };
-        let operators = self.registered_operators().cloned();
+        let operators = self.operators().cloned();
         let operators = operators.ok_or(FlyAccountResourceError::OperatorsNotRegistered)?;
         Ok(UsersResource::<R>::new(service, guard, operators, revoke)?)
     }
