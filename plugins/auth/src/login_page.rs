@@ -28,8 +28,13 @@ const LOGIN_PATH: &AsciiSet = &CONTROLS
     .add(b'<')
     .add(b'>')
     .add(b'?')
+    .add(b'[')
+    .add(b'\\')
+    .add(b']')
+    .add(b'^')
     .add(b'`')
     .add(b'{')
+    .add(b'|')
     .add(b'}');
 
 /// 只有 GET 与 HEAD 的页面导航才跳转：登录后跳回一个 POST 地址只会变成一次 GET，表单内容已经丢了，表单提交仍回 401。
@@ -96,6 +101,11 @@ mod tests {
         let header = location_header(&location).unwrap();
         assert_eq!(header.to_str().unwrap(), location);
         assert_eq!(login_url("/100%", "/"), "/100%25?return_to=%2F");
+        assert_eq!(
+            login_url("/a\\b|[c]^", "/"),
+            "/a%5Cb%7C%5Bc%5D%5E?return_to=%2F",
+            "a browser reads a literal backslash as a slash and requests another path"
+        );
     }
 
     #[test]
