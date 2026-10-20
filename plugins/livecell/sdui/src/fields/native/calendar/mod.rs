@@ -129,15 +129,17 @@ pub(super) fn picker(
         wrap = wrap.child(affix(suffix.get(ctx)));
     }
     let panel_id = format!("{}-calendar", calendar.name);
-    wrap = wrap.child(
-        HtmlButton::new()
-            .r#type("button")
-            .class(ElementKind::DATE_TRIGGER.default_classes())
-            .attr("x-on:click", "open = !open")
-            .attr("x-bind:aria-expanded", "open")
-            .aria("controls", &panel_id)
-            .child(Html::text(&options.open_label.get(ctx))),
-    );
+    let mut trigger = HtmlButton::new()
+        .r#type("button")
+        .class(ElementKind::DATE_TRIGGER.default_classes())
+        .attr("x-on:click", "open = !open")
+        .attr("x-bind:aria-expanded", "open")
+        .aria("controls", &panel_id)
+        .child(Html::text(&options.open_label.get(ctx)));
+    if !prepared.field().is_interactive(ctx) {
+        trigger = trigger.disabled();
+    }
+    wrap = wrap.child(trigger);
     HtmlDiv::new()
         .class(ElementKind::DATE_PICKER.default_classes())
         .data("livecell-key", format!("date-picker:{}", calendar.name))

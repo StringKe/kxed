@@ -1,12 +1,13 @@
 //! 组件页的锁定字段：禁用的 Repeater 与带已有文件的 FileUpload、只读的 KeyValue 与 Builder 不出集合按钮；
 //! 只读与禁用的 TextInput、MarkdownEditor、RichText 与 SegmentedControl 各一个，浏览器回归据此核对两种锁定外观；只读的
-//! Checkbox、Toggle、Select、Radio、Slider 与 ColorPicker 核对点击与键盘改不了值；lg 档的行内按钮随字段放大。
+//! Checkbox、Toggle、Select、Radio、Slider 与 ColorPicker 核对点击与键盘改不了值；禁用与只读的条目没有按下反馈；lg 档的行内按钮随字段放大。
 
 use kxed::plugins::livecell::sdui::{
-    Builder, BuilderBlock, BuilderType, Checkbox, ClosureCtx, ColorPicker, FileUpload, KeyValue,
-    KeyValueEntry, MarkdownEditor, Placeholder, Radio, RadioOption, Repeater, RepeaterItem,
-    RichText, Schema, SegmentedControl, SegmentedOption, Select, SelectOption, Size, Slider,
-    TextInput, Toggle,
+    Builder, BuilderBlock, BuilderType, Checkbox, Chip, ChipGroup, ChipOption, ClosureCtx,
+    ColorPicker, FileUpload, KeyValue, KeyValueEntry, MarkdownEditor, Placeholder, Radio,
+    RadioOption, Repeater, RepeaterItem, RichText, Schema, SegmentedControl, SegmentedOption,
+    Select, SelectOption, Size, Slider, TextInput, Toggle, ToggleButtonOption, ToggleButtons,
+    Transfer, TransferItem,
 };
 use kxed::serde_json::{json, Value};
 
@@ -101,7 +102,7 @@ pub(super) fn collections() -> Schema {
                 })
                 .disabled(),
         );
-    choices(editors(audited(locked)))
+    pressables(choices(editors(audited(locked))))
         .component(
             Repeater::make("contacts_lg")
                 .label("Contacts (large)")
@@ -116,6 +117,48 @@ pub(super) fn collections() -> Schema {
                 .revealable()
                 .size(Size::Lg),
         )
+}
+
+/// 禁用与可点的条目并排：ToggleButtons、Chip、ChipGroup 与 Transfer 的禁用、只读项按下时没有位移与叠底，可点项有。
+fn pressables(schema: Schema) -> Schema {
+    let layouts = || {
+        [
+            ToggleButtonOption::new("grid", "Grid"),
+            ToggleButtonOption::new("rows", "Rows").disabled(),
+        ]
+    };
+    schema
+        .component(
+            ToggleButtons::make("draft_layout")
+                .label("Layout")
+                .options(layouts()),
+        )
+        .component(
+            ToggleButtons::make("frozen_layout")
+                .label("Frozen layout")
+                .options(layouts())
+                .readonly(),
+        )
+        .component(Chip::make("frozen_pinned").label("Pinned").readonly())
+        .component(
+            Chip::make("archived_pinned")
+                .label("Archived pin")
+                .tooltip("Pinning is closed for archived items")
+                .disabled(),
+        )
+        .component(
+            Chip::make("draft_pinned")
+                .label("Draft pin")
+                .tooltip("Pin the draft to the top"),
+        )
+        .component(ChipGroup::make("draft_tags").label("Tags").options([
+            ChipOption::new("urgent", "Urgent"),
+            ChipOption::new("legacy", "Legacy").disabled(),
+        ]))
+        .component(Transfer::make("draft_reviewers").label("Reviewers").items([
+            TransferItem::new("ada", "Ada"),
+            TransferItem::new("lin", "Lin").disabled(),
+        ]))
 }
 
 /// 只读的选择类控件：浏览器不认它们的 `readonly`，渲染为 `disabled` 加 `data-kxed-readonly`，点击与键盘都改不了值。

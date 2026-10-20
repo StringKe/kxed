@@ -69,7 +69,7 @@
 }
 
 /* 其余可点控件的按下反馈：图标键、触发器、分页、页签、分段、日历格下移 1px，菜单项、选项、树行、导航项这类条目行只叠底色；
-   选择器里带一条两级 class，抬高整组特异度，压过各组件的 hover 底色。 */
+   选择器里带一条两级 class，抬高整组特异度，压过各组件的 hover 底色。禁用与只读写在 label 里的 input 上时，按 input 排除。 */
 :is(
   .kxed-close-button,
   .kxed-tag-close,
@@ -84,13 +84,13 @@
   .kxed-tab,
   .kxed-tab-close,
   .kxed-tab-add,
-  .kxed-segmented input:not(:checked) + .kxed-segmented-item,
+  .kxed-segmented input:not(:checked, :disabled) + .kxed-segmented-item,
   .kxed-date-trigger,
   button.kxed-calendar-title,
   .kxed-calendar-nav,
   .kxed-calendar-day,
   .kxed-date-range-clear,
-  .kxed-toggle-button,
+  label.kxed-toggle-button > input:not(:disabled) + span,
   .kxed-transfer-remove,
   .kxed-transfer-actions button,
   .kxed-file-action,
@@ -111,9 +111,10 @@
   .kxed-spoiler-toggle,
   .kxed-rich-text-button,
   .kxed-markdown-toolbar button:not(.kxed-button),
-  label.kxed-chip-field,
-  .kxed-chip-single > .kxed-label
-):active:not(:disabled, [aria-disabled="true"]) {
+  label.kxed-chip-field:not(:has(> input:disabled)),
+  .kxed-chip-single:not(:has(> input:disabled)) > .kxed-label,
+  .kxed-chip-single:not(:has(> input:disabled)) > .kxed-field-title > .kxed-label
+):active:not(:disabled, [aria-disabled="true"], [aria-readonly="true"], [data-kxed-readonly="true"]) {
   background-image: linear-gradient(var(--kxed-press-tint), var(--kxed-press-tint));
   transform: translateY(var(--kxed-press-shift));
 }
@@ -124,14 +125,14 @@
   .kxed-tenant-switcher-item,
   .kxed-select-option,
   .kxed-picker-option,
-  .kxed-transfer-list li,
+  .kxed-transfer-list li:has(> label > input:enabled),
   .kxed-tree-item:not([aria-disabled="true"]) > .kxed-tree-row,
   button.kxed-nav-group-header,
   a.kxed-nav-item,
   a.kxed-sub-nav-item,
   .kxed-global-search-result,
   .kxed-collapse-panel > .kxed-collapse-header
-):active:not(:disabled, [aria-disabled="true"]) {
+):active:not(:disabled, [aria-disabled="true"], [aria-readonly="true"], [data-kxed-readonly="true"]) {
   background-image: linear-gradient(var(--kxed-press-tint), var(--kxed-press-tint));
   transform: none;
 }

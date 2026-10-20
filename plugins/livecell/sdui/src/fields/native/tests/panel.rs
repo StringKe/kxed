@@ -201,6 +201,25 @@ fn period_navigation_labels_are_replaceable() {
     assert!(!html.contains(" title="), "{html}");
 }
 
+/// 禁用与只读的字段打不开日历：触发键带 `disabled`，可编辑的字段照常能点。
+#[test]
+fn a_locked_picker_disables_its_calendar_trigger() {
+    let trigger = |picker: DatePicker| {
+        let html = render(json!({}), picker);
+        let start = html.find("class=\"kxed-date-trigger\"").expect("trigger");
+        let end = start + html[start..].find('>').expect("trigger tag closes");
+        html[start..end].to_owned()
+    };
+    assert!(!trigger(DatePicker::make("due").calendar()).contains(" disabled"));
+    for locked in [
+        DatePicker::make("due").calendar().readonly(),
+        DatePicker::make("due").calendar().disabled(),
+    ] {
+        let tag = trigger(locked);
+        assert!(tag.contains(" disabled"), "{tag}");
+    }
+}
+
 #[test]
 fn levels_parse_their_own_shape_and_bounds_widen_to_the_period() {
     assert!(CalendarLevel::Month.parse("2026-03").is_some());

@@ -1150,7 +1150,7 @@
 - Fly 列表挂在根路径时没有上一级，service 拒绝取数的无权行与列表 403 结果页原来没有任何出口；现在新增 `ListPage::account_url`，没有上一级时给出 `Return to your account`，与账户结论页的出口共用目录条目 `fly-account-return`，`Panel::resource` 按 `AccountLinks::profile` 自动填上。见 [FLY 的 Resource 与页面](docs/FLY.md#resource-与页面)。
 - Fly 桌面折叠侧栏后原来只剩一列空白：条目没有图标也没有说明。现在没有图标的条目显示首字，悬停或聚焦给出名称 Tooltip。见 [SDUI 的布局与导航](docs/SDUI.md#布局与导航)。
 - 左右方向的 Popover、HoverCard 与 Tooltip 在从右到左书写时缩放原点仍指向触发器；Markdown 行内代码、`Code` 与 Rating 半星的字号改读字阶 token，主题改字阶后一起变化。
-- SDUI 与 Fly 的按下反馈覆盖全部可点控件：图标键、账户与租户触发器、分页、页签、分段选项、日历格与条目内小按钮下移 1px 并叠一层文字色底，菜单项、选项、树行与导航项只叠底色，读新 token `--kxed-press-shift` 与 `--kxed-press-tint`；Slider 的已选段在从右到左书写时从右画；Menu 与 LightFilter 浮层的视口留白改读 `--kxed-space-4`；简体中文的「切换到」「移除」「包含未知条目」后不再加空格；英文删除确认的资源名写句中形式（`Delete this order?`），Fly 目录新增参数 `$resource_inline`，覆写 `fly-delete-confirm` 的应用不受影响。见 [SDUI 的尺寸表](docs/SDUI.md#尺寸体系)。
+- SDUI 与 Fly 的按下反馈覆盖全部可点控件：图标键、账户与租户触发器、分页、页签、分段选项、日历格与条目内小按钮下移 1px 并叠一层文字色底，菜单项、选项、树行与导航项只叠底色，读新 token `--kxed-press-shift` 与 `--kxed-press-tint`，禁用与只读的 ToggleButtons、Chip、分段选项与 Transfer 行没有按下反馈，禁用与只读的日期字段打不开日历；Slider 的已选段在从右到左书写时从右画；Menu 与 LightFilter 浮层的视口留白改读 `--kxed-space-4`；简体中文的「切换到」「移除」「包含未知条目」后不再加空格；英文删除确认的资源名写句中形式（`Delete this order?`），Fly 目录新增参数 `$resource_inline`，覆写 `fly-delete-confirm` 的应用不受影响。见 [SDUI 的尺寸表](docs/SDUI.md#尺寸体系)。
 
 ### 仓库
 

@@ -94,6 +94,34 @@ test('the light filter trigger shares the button weight 600 and line height 1', 
   })
 })
 
+function assertUnpressed(name, { rest, hovered, pressed }) {
+  assert.equal(pressed.shift - rest.shift, 0, `${name}: pressed shift`)
+  assert.deepEqual([pressed.color, pressed.image], [hovered.color, hovered.image], `${name}: pressed look differs from hovered look`)
+}
+
+// 禁用与只读写在 label 里的 input 上：ToggleButtons、Chip、分段选项与 Transfer 行按下时不位移、不叠底；同组的可点项照常有反馈，ToggleButton 的叠底落在可见的 span 上。
+test('disabled and readonly choice items give no press feedback while their enabled siblings do', async () => {
+  await within(await open(browser, '/components', LIGHT), async (page) => {
+    const locked = [
+      'input#frozen_view-1 + .kxed-segmented-item',
+      'input#archived_view-1 + .kxed-segmented-item',
+      'label.kxed-toggle-button:has(> input#draft_layout-1) > span',
+      'label.kxed-toggle-button:has(> input#frozen_layout-0) > span',
+      '.kxed-chip-single:has(> input#frozen_pinned) > .kxed-label',
+      '.kxed-chip-single:has(> input#archived_pinned) > .kxed-field-title > .kxed-label',
+      'label.kxed-chip-field:has(> input#draft_tags-1)',
+      '.kxed-transfer-list li:has(input[value="lin"])',
+    ]
+    for (const selector of locked) {
+      const locator = page.locator(selector).filter({ visible: true }).first()
+      assert.equal(await locator.count(), 1, `${selector} is on the page`)
+      assertUnpressed(selector, await press(page, locator))
+    }
+    await assertPressedAll(page, ['label.kxed-toggle-button:has(> input#draft_layout-0) > span', '.kxed-chip-single:has(> input#draft_pinned) > .kxed-field-title > .kxed-label', 'label.kxed-chip-field:has(> input#draft_tags-0)'], true)
+    await assertPressedAll(page, ['.kxed-transfer-list li:has(input[value="ada"])'], false)
+  })
+})
+
 test('menu items only darken when pressed', async () => {
   await within(await open(browser, '/', LIGHT), async (page) => {
     await page.locator('.kxed-menu-trigger').first().click()
