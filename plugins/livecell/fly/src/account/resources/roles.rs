@@ -33,11 +33,12 @@ impl TenantRole {
         }
     }
 
-    /// 页面上的角色名，与 Fly 页面其他标签同一种值：`Text::msg(key)` 按页面语言取应用目录里的文案，`Text::plain` 原样显示。
+    /// 页面上的角色名，与 Fly 页面其他标签同一种值：`Text::msg(key)` 按页面语言取应用目录里的文案，`Text::literal` 原样显示。
+    /// 只能设一次，第二次调用在 `const` 里是编译错误，运行期 panic。
     pub const fn label(mut self, label: Text) -> Self {
-        let previous = self.label.replace(label);
-        // const fn 不能析构带 drop glue 的旧值；`new` 与 `manager` 给出的是 `None`，什么都不会泄漏。
-        std::mem::forget(previous);
+        assert!(self.label.is_none(), "TenantRole::label is set once");
+        // const fn 不能析构带 drop glue 的值；上一行保证被丢弃的只会是 `None`。
+        std::mem::forget(self.label.replace(label));
         self
     }
 
@@ -63,6 +64,7 @@ impl TenantRole {
 ///     const ROLES: &'static [TenantRole] = &[
 ///         TenantRole::manager("admin").label(Text::msg("role-admin")),
 ///         TenantRole::new("member").label(Text::msg("role-member")),
+///         TenantRole::new("guest").label(Text::literal("Guest")),
 ///     ];
 /// }
 ///
@@ -186,16 +188,24 @@ impl std::error::Error for OperatorsError {}
 mod tests {
     use super::*;
     use kxed_livecell_sdui::{Locale, RenderCtx};
-    use std::borrow::Cow;
 
     struct Labeled;
 
     impl TenantRoles for Labeled {
         const ROLES: &'static [TenantRole] = &[
             TenantRole::manager("admin").label(Text::msg("role-admin")),
-            TenantRole::new("owner").label(Text::Plain(Cow::Borrowed("Owner"))),
+            TenantRole::new("owner").label(Text::literal("Owner")),
             TenantRole::new("member"),
         ];
+    }
+
+    /// 运行期拼出的文案同样只设一次：第二次设置 panic，第一次的值不会被静默丢掉。
+    #[test]
+    #[should_panic(expected = "TenantRole::label is set once")]
+    fn a_label_is_set_once() {
+        let named = TenantRole::new("owner").label(Text::plain(String::from("Owner 1")));
+        assert_eq!(named.label, Some(Text::plain("Owner 1")));
+        let _ = named.label(Text::literal("Owner"));
     }
 
     /// 目录 key 按页面语言取应用文案，字面文案原样显示；没给的与清单外的旧角色显示存下的名字。

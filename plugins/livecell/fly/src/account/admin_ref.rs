@@ -10,7 +10,7 @@ type AdminFuture<'a, T> = ComponentFuture<'a, Result<T, AccountError>>;
 /// 返回 `impl Future` 的 trait 不能做成 trait object，宿主经这一层装箱持有管理面。
 trait ErasedAccountAdmin: Send + Sync {
     fn as_any(&self) -> &dyn Any;
-    fn create_tenant<'a>(&'a self, id: &'a str, name: &'a str) -> AdminFuture<'a, ()>;
+    fn create_tenant<'a>(&'a self, id: &'a str, name: &'a str) -> AdminFuture<'a, bool>;
     fn provision_tenant<'a>(
         &'a self,
         id: &'a str,
@@ -66,7 +66,7 @@ impl<A: AccountAdmin> ErasedAccountAdmin for A {
         self
     }
 
-    fn create_tenant<'a>(&'a self, id: &'a str, name: &'a str) -> AdminFuture<'a, ()> {
+    fn create_tenant<'a>(&'a self, id: &'a str, name: &'a str) -> AdminFuture<'a, bool> {
         Box::pin(AccountAdmin::create_tenant(self, id, name))
     }
 
@@ -200,7 +200,8 @@ impl<'a> AccountAdminRef<'a> {
         admin.as_any().downcast_ref()
     }
 
-    pub async fn create_tenant(&self, id: &str, name: &str) -> Result<(), AccountError> {
+    /// 返回是否新建，租户已存在时为 `false`，见 [`AccountAdmin::create_tenant`]。
+    pub async fn create_tenant(&self, id: &str, name: &str) -> Result<bool, AccountError> {
         self.0.create_tenant(id, name).await
     }
 

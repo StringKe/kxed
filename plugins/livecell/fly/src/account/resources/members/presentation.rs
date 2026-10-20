@@ -7,7 +7,7 @@ use crate::i18n::msg;
 use crate::{ActionScope, ResourceAction};
 use kxed_livecell_sdui::{
     cell_text, BadgeColumn, Closure, ClosureCtx, Color, Infolist, Modal, Rule, Schema, Select,
-    SelectOption, Table, TableState, TextColumn, TextEntry, TextInput,
+    SelectOption, Table, TableState, Text, TextColumn, TextEntry, TextInput,
 };
 use serde_json::{json, Value};
 
@@ -90,15 +90,46 @@ pub(super) fn actions<R: TenantRoles>() -> Vec<ResourceAction> {
         .submit_label(msg("fly-members-change-role"));
     vec![
         ResourceAction::new(CHANGE_ROLE, ActionScope::Record)
-            .configure(|action| action.label(msg("fly-members-change-role")).modal(change)),
-        ResourceAction::new(REMOVE, ActionScope::Record).configure(|action| {
-            action
-                .label(msg("fly-members-remove"))
-                .color(Color::Danger)
-                .requires_confirmation()
-                .modal_heading(msg("fly-members-remove-heading"))
-                .modal_description(msg("fly-members-remove-description"))
-                .modal_submit_label(msg("fly-members-remove"))
-        }),
+            .configure(|action| action.label(msg("fly-members-change-role")).modal(change))
+            .success_notification(Text::msg("fly-members-change-role-done")),
+        ResourceAction::new(REMOVE, ActionScope::Record)
+            .configure(|action| {
+                action
+                    .label(msg("fly-members-remove"))
+                    .color(Color::Danger)
+                    .requires_confirmation()
+                    .modal_heading(msg("fly-members-remove-heading"))
+                    .modal_description(msg("fly-members-remove-description"))
+                    .modal_submit_label(msg("fly-members-remove"))
+            })
+            .success_notification(Text::msg("fly-members-remove-done")),
     ]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::super::roles::{TenantRole, TenantRoles};
+    use kxed_livecell_sdui::Language;
+
+    struct Roles;
+
+    impl TenantRoles for Roles {
+        const ROLES: &'static [TenantRole] =
+            &[TenantRole::manager("admin"), TenantRole::new("member")];
+    }
+
+    /// 修改角色与移出各自写出结果，两种内置语言都有文案。
+    #[test]
+    fn member_actions_report_their_own_result() {
+        let notices = |tag: &str| -> Vec<String> {
+            let page = Language::parse(tag).unwrap();
+            let actions = super::actions::<Roles>();
+            actions
+                .iter()
+                .map(|action| action.success_text(&page))
+                .collect()
+        };
+        assert_eq!(notices("zh-CN"), ["已修改角色", "已移出成员"]);
+        assert_eq!(notices("en"), ["Role changed", "Member removed"]);
+    }
 }

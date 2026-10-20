@@ -7,8 +7,8 @@ use crate::account::{AccountRecord, MAX_ACCOUNT_NAME_CHARS};
 use crate::i18n::{builtin, msg};
 use crate::{ActionScope, ResourceAction};
 use kxed_livecell_sdui::{
-    BadgeColumn, ClosureCtx, Color, Infolist, Modal, Rule, Schema, Table, TableState, TextColumn,
-    TextEntry, TextInput,
+    BadgeColumn, ClosureCtx, Color, Infolist, Modal, Rule, Schema, Table, TableState, Text,
+    TextColumn, TextEntry, TextInput,
 };
 use serde_json::{json, Value};
 
@@ -106,6 +106,7 @@ pub(super) fn infolist(record: &Value) -> Infolist {
 }
 
 /// 弹窗标题、说明与提交按钮同一组文案 key 前缀；提交按钮文字与行内按钮相同，用户确认的就是看到的那个操作。
+/// 成功通知是同前缀的 `-done`，写出对象与结果。
 fn record_action(name: &str, key: &'static str, color: Color, modal: Modal) -> ResourceAction {
     ResourceAction::new(name, ActionScope::Record)
         .configure(|action| action.label(msg(key)).color(color).modal(modal))
@@ -158,21 +159,25 @@ pub(super) fn actions() -> Vec<ResourceAction> {
     });
     vec![
         provision(),
-        record_action(DISABLE, "fly-users-disable", Color::Danger, disable),
-        enable,
+        record_action(DISABLE, "fly-users-disable", Color::Danger, disable)
+            .success_notification(Text::msg("fly-users-disable-done")),
+        enable.success_notification(Text::msg("fly-users-enable-done")),
         record_action(
             RESET_PASSWORD,
             "fly-users-reset-password",
             Color::Default,
             reset,
-        ),
+        )
+        .success_notification(Text::msg("fly-users-reset-password-done")),
         record_action(
             RESET_TWO_FACTOR,
             "fly-users-reset-two-factor",
             Color::Danger,
             two_factor,
-        ),
-        record_action(DELETE, "fly-users-delete", Color::Danger, delete),
+        )
+        .success_notification(Text::msg("fly-users-reset-two-factor-done")),
+        record_action(DELETE, "fly-users-delete", Color::Danger, delete)
+            .success_notification(Text::msg("fly-users-delete-done")),
     ]
 }
 
@@ -202,4 +207,43 @@ fn provision() -> ResourceAction {
     ));
     ResourceAction::new(PROVISION, ActionScope::Page)
         .configure(|action| action.label(msg("fly-users-provision")).modal(form))
+        .success_notification(Text::msg("fly-users-provision-done"))
+}
+
+#[cfg(test)]
+mod tests {
+    use kxed_livecell_sdui::Language;
+
+    /// 每个动作的成功通知写出对象与结果，两种内置语言都有文案，不落到通用的「操作已完成」。
+    #[test]
+    fn every_action_reports_its_own_result() {
+        for (tag, generic) in [("zh-CN", "操作已完成"), ("en", "Action completed")] {
+            let page = Language::parse(tag).unwrap();
+            for action in super::actions() {
+                let notice = action.success_text(&page);
+                assert!(
+                    !notice.ends_with("-done"),
+                    "{tag} {}: {notice}",
+                    action.name()
+                );
+                assert_ne!(notice, generic, "{tag} {}", action.name());
+            }
+        }
+        let zh = Language::parse("zh-CN").unwrap();
+        let notices: Vec<String> = super::actions()
+            .iter()
+            .map(|action| action.success_text(&zh))
+            .collect();
+        assert_eq!(
+            notices,
+            [
+                "已开通租户",
+                "已停用用户",
+                "已启用用户",
+                "已重置密码",
+                "已重置两步验证",
+                "已删除用户"
+            ]
+        );
+    }
 }

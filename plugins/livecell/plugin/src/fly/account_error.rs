@@ -59,7 +59,7 @@ pub(crate) fn account_error_of(error: AccountError) -> AppErr {
             "other rows still reference the account through a foreign key; delete them first, nothing was changed",
         )
         .with_code(ACCOUNT_REFERENCED_CODE),
-        AccountError::WrongDatabase => AppErr::internal(
+        AccountError::WrongDatabase => AppErr::wiring(
             "the transaction is not on the database of the account table; open it with ctx.db()?.begin_write(), nothing was changed",
         )
         .with_code(WRONG_DATABASE_CODE),
@@ -85,6 +85,7 @@ mod tests {
     use super::*;
     use axum::http::header::RETRY_AFTER;
     use axum::response::IntoResponse;
+    use kxed_core::{CallFailure, FailureClass};
 
     /// 退出码由状态码决定：存储不可用是 503（69），其余各自落在 401、403、404、409、422、429 与 500 上。
     #[test]
@@ -150,6 +151,9 @@ mod tests {
         assert_eq!(referenced.code(), Some(ACCOUNT_REFERENCED_CODE));
         let elsewhere = account_error_of(AccountError::WrongDatabase);
         assert_eq!(elsewhere.code(), Some(WRONG_DATABASE_CODE));
+        // 与 auth `delete_user_within` 的同码失败同一分类：接线错误重试也不会成，幂等重试与 durable 投递不重发。
+        assert_eq!(elsewhere.class(), FailureClass::Settled);
+        assert!(!elsewhere.may_have_executed());
         let missing = account_error_of(AccountError::NotFound);
         let outsider = account_error_of(AccountError::NotMember);
         assert!(missing.to_string().contains("does not exist"), "{missing}");

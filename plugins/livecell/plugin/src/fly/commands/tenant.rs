@@ -4,8 +4,8 @@ use crate::fly::FlyAccountPlugin;
 use kxed_core::command::{Command, Output, Record};
 use kxed_core::{AppCtx, AppErr};
 
-/// 请求的显示名与已有租户的不同时 `AppErr` 的 code。
-const NAME_MISMATCH_CODE: &str = "fly_tenant_name_mismatch";
+/// 租户已存在而显示名与请求的不同：与已有租户冲突的 409。
+const NAME_CONFLICT_CODE: &str = "fly_tenant_name_conflict";
 
 #[derive(Command)]
 #[command(
@@ -26,10 +26,7 @@ impl Command for TenantCreate {
         check_names(&[self.name.as_str()])?;
         let accounts = accounts(ctx)?;
         let admin = accounts.command_admin()?;
-        let before = admin.find_tenant(&self.tenant).await?;
-        if before.is_none() {
-            admin.create_tenant(&self.tenant, &self.name).await?;
-        }
+        let created = admin.create_tenant(&self.tenant, &self.name).await?;
         // 输出回读到的名字：已有租户与并发的另一条命令都可能让它不是这次请求的那个。
         let tenant = admin.require_tenant(&self.tenant).await?;
         if tenant.name != self.name {
@@ -37,12 +34,12 @@ impl Command for TenantCreate {
                 "tenant {} already exists with the name {:?}; nothing was changed",
                 tenant.id, tenant.name
             ))
-            .with_code(NAME_MISMATCH_CODE));
+            .with_code(NAME_CONFLICT_CODE));
         }
         Ok(Record::new()
             .field("tenant", tenant.id)
             .field("name", tenant.name)
-            .field("created", before.is_none())
+            .field("created", created)
             .into())
     }
 }

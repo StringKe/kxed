@@ -25,7 +25,7 @@
 | i18n | [i18n-shared-catalog](#i18n-shared-catalog)、[request-language](#request-language) |
 | Fabric | [fabric-wire](#fabric-wire)、[fabric-cluster-bind](#fabric-cluster-bind)、[fabric-standalone-key](#fabric-standalone-key)、[node-stat-kind](#node-stat-kind)、[fabric-config-names](#fabric-config-names) |
 | Security、认证与对象存储 | [security-auth](#security-auth)、[security-plugin](#security-plugin)、[auth-json-rejections](#auth-json-rejections)、[object-store-errors](#object-store-errors)、[cache-indeterminate-writes](#cache-indeterminate-writes)、[rate-quota-period](#rate-quota-period)、[session-backend-constructor](#session-backend-constructor)、[auth-builder-impl-trait](#auth-builder-impl-trait)、[authz-authorize-result](#authz-authorize-result)、[guard-access-async](#guard-access-async)、[require-identity-async](#require-identity-async)、[auth-store-async](#auth-store-async)、[session-backend-async](#session-backend-async)、[backend-explicit](#backend-explicit)、[session-database-one-way](#session-database-one-way)、[session-key-digest](#session-key-digest)、[auth-token-default-abilities](#auth-token-default-abilities)、[authz-path-methods](#authz-path-methods)、[session-cookie-app-key](#session-cookie-app-key)、[auth-remember-hash](#auth-remember-hash)、[webhook-schemes](#webhook-schemes)、[task-identity](#task-identity)、[totp-verify-last-step](#totp-verify-last-step)、[webhook-once](#webhook-once)、[webhook-scheme-registration](#webhook-scheme-registration)、[task-identity-payload-only](#task-identity-payload-only)、[second-factor-security-stamp](#second-factor-security-stamp)、[pending-login-verify](#pending-login-verify)、[object-store-list-download](#object-store-list-download)、[login-verify-and-upgrade](#login-verify-and-upgrade)、[recent-auth-confirm-password](#recent-auth-confirm-password)、[auth-accounts-handle](#auth-accounts-handle)、[auth-accounts-login-source](#auth-accounts-login-source)、[auth-accounts-app-err](#auth-accounts-app-err)、[object-store-read-buffer-builder](#object-store-read-buffer-builder)、[auth-accounts-identity](#auth-accounts-identity)、[account-by-id](#account-by-id)、[account-method-names](#account-method-names)、[account-error-codes](#account-error-codes)、[auth-login-page](#auth-login-page)、[login-page-intended](#login-page-intended)、[login-page-registration](#login-page-registration)、[crypto-purpose](#crypto-purpose)、[login-page-auto-intended](#login-page-auto-intended)、[crypto-ciphertext-limit](#crypto-ciphertext-limit)、[object-store-csp-sandbox](#object-store-csp-sandbox)、[guard-name-constructors](#guard-name-constructors)、[json-login-step](#json-login-step)；已并入 require-identity-async 的 [ws-identity-revalidation](#ws-identity-revalidation)、[identity-revalidation-initiator](#identity-revalidation-initiator)；已并入 session-database-one-way 的 [session-backend-database](#session-backend-database) |
-| Livecell、SDUI 与 Fly | [fly-resource-async](#fly-resource-async)、[livecell](#livecell)、[sdui-fly](#sdui-fly)、[fly-i18n-config](#fly-i18n-config)、[fly-account-public-paths](#fly-account-public-paths)、[livecell-upload-token](#livecell-upload-token)、[livecell-upload-detected-type](#livecell-upload-detected-type)、[livecell-command-deadline](#livecell-command-deadline)、[fly-livecell-wiring](#fly-livecell-wiring)、[mount-error-non-exhaustive](#mount-error-non-exhaustive)、[notification-renderer-locale](#notification-renderer-locale)、[markdown-footnote-ids](#markdown-footnote-ids)、[panel-access-async](#panel-access-async)、[livecell-page-call](#livecell-page-call)、[fly-account-database](#fly-account-database)、[fly-database-plugin-type](#fly-database-plugin-type)、[async-app-traits](#async-app-traits)、[livecell-navigation-async](#livecell-navigation-async)、[fly-new-account-path](#fly-new-account-path)、[fly-terminal-prompt](#fly-terminal-prompt)、[livecell-forward-command-process](#livecell-forward-command-process)、[account-admin-async](#account-admin-async)、[fly-admin](#fly-admin)、[account-error-variants](#account-error-variants)、[fly-seaorm-entry](#fly-seaorm-entry)、[livecell-one-way](#livecell-one-way)、[fly-totp-app-key](#fly-totp-app-key)、[livecell-upload-token-app-key](#livecell-upload-token-app-key)、[account-admin-rekey-totp](#account-admin-rekey-totp)、[fly-account-usernames](#fly-account-usernames)、[fly-account-transaction-database](#fly-account-transaction-database)、[fly-admin-delete-within](#fly-admin-delete-within)、[sdui-module-names](#sdui-module-names)、[livecell-ctx-names](#livecell-ctx-names)、[livecell-config-names](#livecell-config-names)、[fly-admin-ref](#fly-admin-ref)、[sdui-size-and-default-color](#sdui-size-and-default-color)、[sdui-component-markup](#sdui-component-markup)、[fly-panel-tools-render-ctx](#fly-panel-tools-render-ctx)、[fly-admin-unsupported](#fly-admin-unsupported)、[sdui-active-attribute](#sdui-active-attribute)、[sdui-size-vocabulary](#sdui-size-vocabulary)、[sdui-fly-messages-inputs](#sdui-fly-messages-inputs)、[fly-panel-tools-profile](#fly-panel-tools-profile)、[fly-record-label-locale](#fly-record-label-locale)、[sdui-link-button](#sdui-link-button)、[fly-store-find-option](#fly-store-find-option)、[account-error-not-found](#account-error-not-found)、[fly-page-make](#fly-page-make)、[sdui-forbidden-names](#sdui-forbidden-names)、[livecell-log-target](#livecell-log-target)、[livecell-plugin-setters](#livecell-plugin-setters)、[viewer-profile-single-source](#viewer-profile-single-source)、[livecell-plugin-with-limits](#livecell-plugin-with-limits)、[table-filters-expanded](#table-filters-expanded)、[notification-level-danger](#notification-level-danger)、[sdui-size-closures](#sdui-size-closures)、[fly-account-signed-out](#fly-account-signed-out)、[livecell-runtime-notice-copy](#livecell-runtime-notice-copy)、[table-filters-open](#table-filters-open)、[livecell-runtime-installers](#livecell-runtime-installers)、[livecell-leave-names](#livecell-leave-names)、[livecell-notice-catalog](#livecell-notice-catalog)、[sdui-offline-notice](#sdui-offline-notice)、[fly-panel-account-menu](#fly-panel-account-menu)、[fly-account-challenge-expired](#fly-account-challenge-expired)、[livecell-builtin-copy-lookup](#livecell-builtin-copy-lookup)、[fly-account-challenge-invalid](#fly-account-challenge-invalid)、[fly-panel-account-links](#fly-panel-account-links)、[fly-account-landing](#fly-account-landing)、[fly-topbar-ctx](#fly-topbar-ctx)、[livecell-page-language](#livecell-page-language)、[livecell-language-carrier](#livecell-language-carrier)、[livecell-request-language](#livecell-request-language)、[sdui-count-messages](#sdui-count-messages)、[sdui-richtext-indent-icons](#sdui-richtext-indent-icons)、[livecell-recipient-notify](#livecell-recipient-notify)、[livecell-runtime-error-class](#livecell-runtime-error-class)、[sdui-pin-cell-label](#sdui-pin-cell-label)、[sdui-summarize-with](#sdui-summarize-with)、[fly-password-concurrency](#fly-password-concurrency)、[fly-two-factor-guard](#fly-two-factor-guard)、[sdui-overlay-size-attribute](#sdui-overlay-size-attribute)、[sdui-hover-tooltips](#sdui-hover-tooltips)、[livecell-handle-addressing](#livecell-handle-addressing)、[fly-dashboard-widget-data](#fly-dashboard-widget-data)、[sdui-date-column-datetime](#sdui-date-column-datetime)、[sdui-tooltip-only](#sdui-tooltip-only)、[sdui-arguments-closure](#sdui-arguments-closure)、[sdui-wrap-tooltip](#sdui-wrap-tooltip)、[livecell-runtime-addressing](#livecell-runtime-addressing)、[fly-json-login-entry](#fly-json-login-entry)、[fly-dashboard-updated-time](#fly-dashboard-updated-time)、[fly-panel-label-language](#fly-panel-label-language)、[sdui-widget-time](#sdui-widget-time)、[fly-contract-names](#fly-contract-names)、[sdui-condition-setters](#sdui-condition-setters)、[file-upload-verify-default](#file-upload-verify-default)、[fly-resource-error-path](#fly-resource-error-path)、[fly-account-members](#fly-account-members)、[sdui-choice-shells](#sdui-choice-shells)、[sdui-switch-shapes](#sdui-switch-shapes)、[sdui-part-switches](#sdui-part-switches)、[sdui-picker-chips](#sdui-picker-chips)、[fly-panel-resource-instance](#fly-panel-resource-instance)、[fly-resource-pages-follow-access](#fly-resource-pages-follow-access)、[fly-account-roles](#fly-account-roles)、[sdui-tag-list](#sdui-tag-list)、[sdui-locked-collections](#sdui-locked-collections)、[fly-users-page](#fly-users-page)、[sdui-readonly-locked](#sdui-readonly-locked)、[fly-member-guard](#fly-member-guard)、[fly-role-registration](#fly-role-registration)、[sdui-readonly-choice](#sdui-readonly-choice)、[fly-accounts-naming](#fly-accounts-naming)；已并入 account-admin-async 的 [account-admin-set-password](#account-admin-set-password)、[account-admin-roster](#account-admin-roster)；已并入 fly-admin 的 [fly-member-role](#fly-member-role)、[fly-admin-outcomes](#fly-admin-outcomes)、[fly-admin-name-rules](#fly-admin-name-rules)、[fly-require-admin](#fly-require-admin)、[sdui-disabled-wording](#sdui-disabled-wording)、[livecell-snapshot-timeout-fields](#livecell-snapshot-timeout-fields)；已并入 livecell-recipient-notify 的 [livecell-session-notify](#livecell-session-notify) |
+| Livecell、SDUI 与 Fly | [fly-resource-async](#fly-resource-async)、[livecell](#livecell)、[sdui-fly](#sdui-fly)、[fly-i18n-config](#fly-i18n-config)、[fly-account-public-paths](#fly-account-public-paths)、[livecell-upload-token](#livecell-upload-token)、[livecell-upload-detected-type](#livecell-upload-detected-type)、[livecell-command-deadline](#livecell-command-deadline)、[fly-livecell-wiring](#fly-livecell-wiring)、[mount-error-non-exhaustive](#mount-error-non-exhaustive)、[notification-renderer-locale](#notification-renderer-locale)、[markdown-footnote-ids](#markdown-footnote-ids)、[panel-access-async](#panel-access-async)、[livecell-page-call](#livecell-page-call)、[fly-account-database](#fly-account-database)、[fly-database-plugin-type](#fly-database-plugin-type)、[async-app-traits](#async-app-traits)、[livecell-navigation-async](#livecell-navigation-async)、[fly-new-account-path](#fly-new-account-path)、[fly-terminal-prompt](#fly-terminal-prompt)、[livecell-forward-command-process](#livecell-forward-command-process)、[account-admin-async](#account-admin-async)、[fly-admin](#fly-admin)、[account-error-variants](#account-error-variants)、[fly-seaorm-entry](#fly-seaorm-entry)、[livecell-one-way](#livecell-one-way)、[fly-totp-app-key](#fly-totp-app-key)、[livecell-upload-token-app-key](#livecell-upload-token-app-key)、[account-admin-rekey-totp](#account-admin-rekey-totp)、[fly-account-usernames](#fly-account-usernames)、[fly-account-transaction-database](#fly-account-transaction-database)、[fly-admin-delete-within](#fly-admin-delete-within)、[sdui-module-names](#sdui-module-names)、[livecell-ctx-names](#livecell-ctx-names)、[livecell-config-names](#livecell-config-names)、[fly-admin-ref](#fly-admin-ref)、[sdui-size-and-default-color](#sdui-size-and-default-color)、[sdui-component-markup](#sdui-component-markup)、[fly-panel-tools-render-ctx](#fly-panel-tools-render-ctx)、[fly-admin-unsupported](#fly-admin-unsupported)、[sdui-active-attribute](#sdui-active-attribute)、[sdui-size-vocabulary](#sdui-size-vocabulary)、[sdui-fly-messages-inputs](#sdui-fly-messages-inputs)、[fly-panel-tools-profile](#fly-panel-tools-profile)、[fly-record-label-locale](#fly-record-label-locale)、[sdui-link-button](#sdui-link-button)、[fly-store-find-option](#fly-store-find-option)、[account-error-not-found](#account-error-not-found)、[fly-page-make](#fly-page-make)、[sdui-forbidden-names](#sdui-forbidden-names)、[livecell-log-target](#livecell-log-target)、[livecell-plugin-setters](#livecell-plugin-setters)、[viewer-profile-single-source](#viewer-profile-single-source)、[livecell-plugin-with-limits](#livecell-plugin-with-limits)、[table-filters-expanded](#table-filters-expanded)、[notification-level-danger](#notification-level-danger)、[sdui-size-closures](#sdui-size-closures)、[fly-account-signed-out](#fly-account-signed-out)、[livecell-runtime-notice-copy](#livecell-runtime-notice-copy)、[table-filters-open](#table-filters-open)、[livecell-runtime-installers](#livecell-runtime-installers)、[livecell-leave-names](#livecell-leave-names)、[livecell-notice-catalog](#livecell-notice-catalog)、[sdui-offline-notice](#sdui-offline-notice)、[fly-panel-account-menu](#fly-panel-account-menu)、[fly-account-challenge-expired](#fly-account-challenge-expired)、[livecell-builtin-copy-lookup](#livecell-builtin-copy-lookup)、[fly-account-challenge-invalid](#fly-account-challenge-invalid)、[fly-panel-account-links](#fly-panel-account-links)、[fly-account-landing](#fly-account-landing)、[fly-topbar-ctx](#fly-topbar-ctx)、[livecell-page-language](#livecell-page-language)、[livecell-language-carrier](#livecell-language-carrier)、[livecell-request-language](#livecell-request-language)、[sdui-count-messages](#sdui-count-messages)、[sdui-richtext-indent-icons](#sdui-richtext-indent-icons)、[livecell-recipient-notify](#livecell-recipient-notify)、[livecell-runtime-error-class](#livecell-runtime-error-class)、[sdui-pin-cell-label](#sdui-pin-cell-label)、[sdui-summarize-with](#sdui-summarize-with)、[fly-password-concurrency](#fly-password-concurrency)、[fly-two-factor-guard](#fly-two-factor-guard)、[sdui-overlay-size-attribute](#sdui-overlay-size-attribute)、[sdui-hover-tooltips](#sdui-hover-tooltips)、[livecell-handle-addressing](#livecell-handle-addressing)、[fly-dashboard-widget-data](#fly-dashboard-widget-data)、[sdui-date-column-datetime](#sdui-date-column-datetime)、[sdui-tooltip-only](#sdui-tooltip-only)、[sdui-arguments-closure](#sdui-arguments-closure)、[sdui-wrap-tooltip](#sdui-wrap-tooltip)、[livecell-runtime-addressing](#livecell-runtime-addressing)、[fly-json-login-entry](#fly-json-login-entry)、[fly-dashboard-updated-time](#fly-dashboard-updated-time)、[fly-panel-label-language](#fly-panel-label-language)、[sdui-widget-time](#sdui-widget-time)、[fly-contract-names](#fly-contract-names)、[sdui-condition-setters](#sdui-condition-setters)、[file-upload-verify-default](#file-upload-verify-default)、[fly-resource-error-path](#fly-resource-error-path)、[fly-account-members](#fly-account-members)、[sdui-choice-shells](#sdui-choice-shells)、[sdui-switch-shapes](#sdui-switch-shapes)、[sdui-part-switches](#sdui-part-switches)、[sdui-picker-chips](#sdui-picker-chips)、[fly-panel-resource-instance](#fly-panel-resource-instance)、[fly-resource-pages-follow-access](#fly-resource-pages-follow-access)、[fly-account-roles](#fly-account-roles)、[sdui-tag-list](#sdui-tag-list)、[sdui-locked-collections](#sdui-locked-collections)、[fly-users-page](#fly-users-page)、[sdui-readonly-locked](#sdui-readonly-locked)、[fly-member-guard](#fly-member-guard)、[fly-role-registration](#fly-role-registration)、[sdui-readonly-choice](#sdui-readonly-choice)、[fly-accounts-naming](#fly-accounts-naming)、[fly-accounts-actor](#fly-accounts-actor)、[livecell-snapshot-timeout-fields](#livecell-snapshot-timeout-fields)；已并入 account-admin-async 的 [account-admin-set-password](#account-admin-set-password)、[account-admin-roster](#account-admin-roster)；已并入 fly-admin 的 [fly-member-role](#fly-member-role)、[fly-admin-outcomes](#fly-admin-outcomes)、[fly-admin-name-rules](#fly-admin-name-rules)、[fly-require-admin](#fly-require-admin)、[sdui-disabled-wording](#sdui-disabled-wording)；已并入 livecell-recipient-notify 的 [livecell-session-notify](#livecell-session-notify) |
 
 ## dependency-patches
 
@@ -7746,7 +7746,7 @@ auth 与 Fly 账户的错误码原来有两种语序：同一个 `login.rs` 里 
 | `AuthError` 的 code：`auth_invalid` 改 `auth_invalid_request`，`auth_unauthorized` 改 `unauthorized`（与中间件的 401 同码），`auth_capacity` 改 `auth_capacity_exceeded` | 按 code 分支的客户端改字面量 |
 | 无效输入写 `invalid_<物>`：`username_invalid` 改 `invalid_username`，`password_invalid` 改 `invalid_password`，`login_challenge_invalid` 改 `invalid_login_challenge`，`second_factor_invalid` 改 `invalid_two_factor`；Fly 账户经 `FlyTwoFactor` 的 JSON 两步登录同码 | 同上 |
 | TOTP 管理的 code 都带 `totp_` 前缀：`totp_code_invalid` 改 `totp_invalid_code`，`totp_setup_invalid` 改 `totp_invalid_setup`，`totp_secret_invalid` 改 `totp_invalid_secret`，`two_factor_enabled` 改 `totp_already_enabled`，`two_factor_not_enabled` 改 `totp_not_enabled` | 同上 |
-| Fly 命令里的不一致情形用 `_mismatch`：`fly_role_differs` 改 `fly_role_mismatch`，`fly_tenant_name_differs` 改 `fly_tenant_name_mismatch` | 解析 `--json` 输出的脚本改字面量 |
+| Fly 命令里的不一致情形用 `_mismatch`：`fly_role_differs` 改 `fly_role_mismatch`，`fly_tenant_name_differs` 改 `fly_tenant_name_mismatch`（现名见 [fly-accounts-actor](#fly-accounts-actor)） | 解析 `--json` 输出的脚本改字面量 |
 
 ```bash
 rg -n '\b(auth_invalid|auth_unauthorized|auth_capacity|username_invalid|password_invalid|login_challenge_invalid|second_factor_invalid|totp_code_invalid|totp_setup_invalid|totp_secret_invalid|two_factor_enabled|two_factor_not_enabled|fly_role_differs|fly_tenant_name_differs)\b' -g '*.rs' -g '*.ts' -g '*.js' -g '*.sh' -g '*.md'
@@ -12811,7 +12811,7 @@ let locked = matches!(collections.get(":locked"), Some(RenderedCollection::Locke
 |---|---|
 | `AccountAdmin`、`AccountAdminRef`、`FlyAdmin` 与 `SeaOrmAccountService` 的 `change_member(user, tenant, change, managers)` 拆成 `update_member(user, tenant, role, guard)` 与 `remove_member(user, tenant, guard)`，返回 `Result<(), _>`；`MemberChange` 删除，新增 `ManagerGuard::Keep(&[..])` 与 `ManagerGuard::AllowNone`（现行名见 [fly-role-registration](#fly-role-registration)）；`TenantRoles` 新增带缺省实现的 `managers()` | `MemberChange::Role(role)` 改调 `update_member(.., role, guard)`，`MemberChange::Remove` 改调 `remove_member(.., guard)`；`managers` 改为 `accounts.manager_guard()?`（`with_roles` 登记的管理员角色），自己给清单时写 `ManagerGuard::keep(&managers)` 并处理它返回的 `None`（空清单），原来传 `&[]` 的改写 `ManagerGuard::ALLOW_NONE`；按 `false` 分支处理拒绝的代码改为匹配 `AccountError::LastManager`，`FlyAdmin` 上是 409 `fly_last_manager_conflict`。自己实现 `AccountAdmin` 的 service 实现这两个方法，拒绝时返回 `LastManager` |
 | `AccountError` 新增变体 `LastManager`，文案 key `fly-account-last-manager`；成员页的 `fly-members-last-manager` 删除 | 穷举匹配 `AccountError` 的代码补上它；应用目录覆写了 `fly-members-last-manager` 的改写 `fly-account-last-manager` |
-| `FlyDatabaseAccountPlugin` 与 `FlyAccounts` 新增 `with_roles::<R>()` 与 `with_operators(Operators)`；`FlyAccounts::users_resource::<R>(operators)` 改为 `users_resource::<R>()`，读 `with_operators` 的登记，没有登记返回 `UsersResourceError::NoOperators`（现名见 [fly-accounts-naming](#fly-accounts-naming)），`R` 与 `with_roles` 登记的不同返回 `RolesMismatch` | 在账户 plugin 上写 `.with_roles::<Roles>().with_operators(Operators::new(tenant, roles))`，回调里的 `users_resource::<Roles>(operators)` 去掉参数；`Operators` 不能用时 `config check` 与 start 给出同一条配置错误，不再等回调 |
+| `FlyDatabaseAccountPlugin` 与 `FlyAccounts` 新增 `with_roles::<R>()` 与 `with_operators(Operators)`；`FlyAccounts::users_resource::<R>(operators)` 改为 `users_resource::<R>()`，读 `with_operators` 的登记，没有登记返回 `UsersResourceError::NoOperators`（现名 `FlyAccountResourceError::OperatorsNotRegistered`，见 [fly-accounts-naming](#fly-accounts-naming) 与 [fly-accounts-actor](#fly-accounts-actor)），`R` 与 `with_roles` 登记的不同返回 `RolesMismatch` | 在账户 plugin 上写 `.with_roles::<Roles>().with_operators(Operators::new(tenant, roles))`，回调里的 `users_resource::<Roles>(operators)` 去掉参数；`Operators` 不能用时 `config check` 与 start 给出同一条配置错误，不再等回调 |
 | `fly member update` 与 `fly member remove` 的管理员角色缺省取 `with_roles` 登记的 `TenantRoles`，`--manager-role` 只在覆盖时写；没有登记又没写 `--manager-role` 或 `--allow-no-manager` 时以 64 退出 | 登记了 `with_roles` 的应用从脚本里删掉 `--manager-role`；没有登记的照旧写 |
 | `AccountAdmin::create_tenant_with_member` 在事务里核对账户仍存在，查到之后被删除的账户返回 `NotFound`，租户回滚 | 自己实现 `AccountAdmin` 的 service 同样在事务里核对，账户已不存在时回滚并返回 `NotFound` |
 | `ResourceContract::run_action` 的缺省实现由 `Denied`（`fly-action-denied`）改为 `Failed`（`fly-operation-not-implemented`），并写一条 warn 写出 Resource 与动作 key | 依赖缺省实现得到 `Denied` 的用例改按 `Failed`；`authorize_action` 放行了动作的 Resource 实现 `run_action` |
@@ -12841,11 +12841,12 @@ let plugin = FlyAccountPlugin::seaorm("/account", "/t/{tenant}/orders")?
     .with_roles::<Roles>()
     .with_operators(operators);
 let users = accounts.users_resource::<Roles>()?;
-admin.update_member(user, "acme", "member", accounts.manager_guard()?).await?;
-admin.remove_member(user, "acme", ManagerGuard::ALLOW_NONE).await?;
+let admin = accounts.admin()?;
+admin.update_member(user, "acme", "member").await?;
+admin.with_guard(ManagerGuard::ALLOW_NONE).remove_member(user, "acme").await?;
 ```
 
-上面的改后写法按现行签名给出：`ManagerGuard` 改为不透明类型、handler 从登记取守卫，见 [fly-role-registration](#fly-role-registration)；错误类型的现名 `FlyAccountResourceError`、开通租户的 `provision_tenant`、角色显示名的 `label(Text::msg(..))` 与 `Operators::new`，见 [fly-accounts-naming](#fly-accounts-naming)。
+上面的改后写法按现行签名给出：`ManagerGuard` 改为不透明类型、handler 从登记取守卫，见 [fly-role-registration](#fly-role-registration)；错误类型的现名 `FlyAccountResourceError`、开通租户的 `provision_tenant`、角色显示名的 `label(Text::msg(..))` 与 `Operators::new`，见 [fly-accounts-naming](#fly-accounts-naming)；`FlyAdmin` 的改角色与移出不再收守卫，缺省保住登记的管理员，`with_guard` 换一份，见 [fly-accounts-actor](#fly-accounts-actor)。
 
 ## fly-role-registration
 
@@ -12861,7 +12862,7 @@ admin.remove_member(user, "acme", ManagerGuard::ALLOW_NONE).await?;
 | `FlyAccounts::members_resource::<R>()` 与 `users_resource::<R>()` 都返回 `AccountResourceError`（原 `UsersResourceError`），新增变体 `NoRoles`；成员页同样核对 `R` 与 `with_roles` 登记的相同，否则是 `RolesMismatch` | 改用新类型名；只接成员页的应用在账户 plugin 上补 `.with_roles::<Roles>()` |
 | `with_roles::<R>()` 的 `R` 里没有 `TenantRole::manager` 时 `config check` 与 start 给出同一条配置错误 | 把管成员的角色写成 `TenantRole::manager` |
 | 登记了 `with_roles` 时 `fly member add` 与 `update` 的 `--role` 只收 `R` 里的角色，`with_operators` 登记的运维租户另收运维角色，不在其中时以 64 退出并列出可选值；`fly member add` 的 `added` 按这次是否真的写入给出 | 脚本里的角色改成登记的写法；要给清单外的旧角色时先把它写进 `TenantRoles` |
-| `TenantRole::label(key)` 改名 `TenantRole::label_key(key)` | `TenantRole::manager("admin").label(Text::msg("role-admin"))` |
+| `TenantRole::label(key)` 改名 `TenantRole::label_key(key)` | 按现行写法写 `TenantRole::manager("admin").label(Text::msg("role-admin"))`，`label` 后来并回收 `Text`，见 [fly-accounts-naming](#fly-accounts-naming) |
 | `with_operators` 改收 `Operators<'_>`，登记时复制一份 | 写 `Operators::new(tenant, roles)`，运维租户与角色可以直接取自配置节 |
 | 成员页的改角色与移出在写入的事务里按锁住的调用者行与目标行再判授予上限与可管范围，不合时什么都不改、显示无权 | 不用改 |
 | `kxed::livecell::admin` 日志新增 `user.create`（用户管理页开户与 `fly user create`）、`tenant.create`（`fly tenant create`，没有 `user` 字段）与 `member.add`（成员页加入与 `fly member add`），`tenant.provision` 带上授予的 `role`；已是成员与租户已存在时不记 | 按 action 告警的规则补上三个新动作 |
@@ -12882,14 +12883,13 @@ const ROLES: &'static [TenantRole] = &[TenantRole::manager("admin").label("role-
 改后：
 
 ```rust
-let accounts = ctx.fly_accounts()?;
-let admin = accounts.admin()?;
-admin.update_member(user, "acme", "member", accounts.manager_guard()?).await?;
-admin.remove_member(user, "acme", ManagerGuard::ALLOW_NONE).await?;
+let admin = ctx.fly_accounts()?.admin()?;
+admin.update_member(user, "acme", "member").await?;
+admin.with_guard(ManagerGuard::ALLOW_NONE).remove_member(user, "acme").await?;
 const ROLES: &'static [TenantRole] = &[TenantRole::manager("admin").label(Text::msg("role-admin"))];
 ```
 
-上面的改后写法按现行签名给出：`acting_as` 改名 `by_caller`、`LockedMembers` 改名 `MemberFacts`、`AccountResourceError` 改名 `FlyAccountResourceError`（`NoRoles` 改名 `RolesNotRegistered`）、`label_key` 并回 `label(Text)`、`Operators` 改为 owned，见 [fly-accounts-naming](#fly-accounts-naming)。
+上面的改后写法按现行签名给出：`acting_as` 改名 `by_caller`、`LockedMembers` 改名 `MemberFacts`、`AccountResourceError` 改名 `FlyAccountResourceError`（`NoRoles` 改名 `RolesNotRegistered`）、`label_key` 并回 `label(Text)`、`Operators` 改为 owned，见 [fly-accounts-naming](#fly-accounts-naming)；`by_caller` 后来改名 `by_actor`，`FlyAdmin` 的改角色与移出不再收守卫，见 [fly-accounts-actor](#fly-accounts-actor)。
 
 ## sdui-readonly-choice
 
@@ -12916,7 +12916,7 @@ rg -n 'choice_control_attributes\((true|false|[a-z_]+\))' -g '*.rs'
 
 Fly 账户的几处名字与它的错误码、审计动作和测试工具对不上：`AccountResourceError` 没有 Fly 前缀，变体 `NoRoles` 与 `OperatorsError::NoRoles` 同名不同义；开通租户的方法叫 `create_tenant_with_member`，审计动作却是 `tenant.provision`；`ManagerGuard::acting_as` 与 `TestApp::acting_as` 同名不同义；`LockedMembers` 用实现细节命名。角色显示名单独写成 `label_key`，与 Fly 页面其他收 `Text` 的标签是两种写法，页面的 `heading` 与 `subheading` 只收字面文案；`with_operators` 收借用的 `Operators<'_>`，取自配置节时要先转成 `Vec<&str>`。handler 里的 `FlyAdmin::add_member` 与 `update_member` 不按 `with_roles` 登记的角色核对，也不写审计日志。
 
-现在类型与方法和错误码、审计动作同词；目录 key 文案一律写 `Text::msg(key)`（`const fn`，`TenantRoles::ROLES` 里也能写）；`Operators::new` 直接收 `String` 与 `Vec<String>`；`FlyAdmin` 与命令按同一份登记核对角色，写入成功后写 `kxed::livecell::admin` 日志，`FlyAccounts::manager_guard_for(caller)` 给出带授予上限的守卫。
+现在类型与方法和错误码、审计动作同词；Fly 页面与 `TenantRole` 的目录 key 文案一律写 `Text::msg(key)`（`const fn`，`TenantRoles::ROLES` 里也能写）；`Operators::new` 直接收 `String` 与 `Vec<String>`；`FlyAdmin` 与命令按同一份登记核对角色，写入成功后写 `kxed::livecell::admin` 日志，`FlyAccounts::manager_guard_for(caller)` 给出带授予上限的守卫。
 
 | 改动 | 迁移 |
 |---|---|
@@ -12926,12 +12926,12 @@ Fly 账户的几处名字与它的错误码、审计动作和测试工具对不�
 | `TenantRole::label_key(key)` 删除，`TenantRole::label(Text)` 收与 `submit_label` 同一种值；`Text::msg` 改为 `const fn msg(key: &'static str)`，运行期拼出的 key 写 `Text::Message(key.into())`；`TenantRole` 不再是 `Copy` | `.label_key("role-admin")` 改写 `.label(Text::msg("role-admin"))`，`Text` 从 `kxed::plugins::livecell` 引入；向 `Text::msg` 传 `String` 的改写 `Text::Message(key.into())` |
 | `ListPage`、`CreatePage`、`EditPage` 与 `ViewPage` 的 `heading` 与 `subheading` 改收 `impl Into<Text>`，在每次 mount 时按页面语言解析 | 字面文案不用改；要按语言显示时传 `Text::msg(key)`，不必再在 mount 里存 `Language` |
 | `Operators` 改为 owned 的 `Operators { tenant: String, roles: Vec<String> }`，新增 `Operators::new(tenant, roles)`；`with_operators` 与 `UsersResource::new` 收 `Operators` | `Operators { tenant: "ops", roles: &["operator"] }` 改写 `Operators::new("ops", ["operator"])`；取自配置节时写 `Operators::new(&cfg.tenant, &cfg.roles)`，删掉转成 `Vec<&str>` 的那一行 |
-| 登记了 `with_roles` 时 `FlyAdmin` 的 `add_member`、`update_member` 与 `provision_tenant` 只收登记的角色（运维租户另收运维角色），否则什么都不写、返回 422 `fly_role_unknown`；新增 `FlyAccounts::manager_guard_for(caller)` 与 `FlyAdmin::operator(caller)` | handler 里写错大小写的角色改成登记的写法；要按调用者的授予上限改角色时用 `manager_guard_for(caller)`，越权是 403 |
+| 登记了 `with_roles` 时 `FlyAdmin` 的 `add_member`、`update_member` 与 `provision_tenant` 只收登记的角色（运维租户另收运维角色），否则什么都不写、返回 422 `fly_role_unknown`；新增 `FlyAccounts::manager_guard_for(caller)` 与 `FlyAdmin::operator(caller)`（现行写法见 [fly-accounts-actor](#fly-accounts-actor)） | handler 里写错大小写的角色改成登记的写法；要按调用者的授予上限写入时用 `FlyAccounts::admin_for(actor)`，越权是 403 |
 | `FlyAdmin` 的写入成功后写 `kxed::livecell::admin` 日志，`source` 是 `handler`（命令仍是 `command`），`delete_user_within` 不写；字段见 [SECURITY.md 的 Fly 账户](../SECURITY.md#fly-账户) | 按 `source` 告警的规则补上 `handler`；自己在 handler 里补写这类日志的应用删掉自己那条，否则一次写入记两条 |
 | 内置文案：成员页的「改角色」改为「修改角色」，`fly-members-unknown-user`、`fly-members-already-member`、`fly-members-remove-description` 与 `fly-users-delete-description` 的中文改写 | 按旧文案断言的用例改用新文案 |
 
 ```bash
-rg -n 'AccountResourceError|NoRoles|create_tenant_with_member|acting_as\(|LockedMembers|label_key\(|Operators \{|Text::msg\(' -g '*.rs' -g '*.md'
+rg -n 'AccountResourceError|create_tenant_with_member|acting_as\([a-z_]+, |LockedMembers|\.label_key\("|Operators \{[^}]*roles: &|Text::msg\((format!|&|[a-z_]+\.)' -g '*.rs' -g '*.md'
 ```
 
 改前：
@@ -12952,8 +12952,10 @@ use kxed::plugins::livecell::Text;
 const ROLES: &'static [TenantRole] = &[TenantRole::manager("admin").label(Text::msg("role-admin"))];
 let operators = Operators::new(&config.ops_tenant, &config.ops_roles);
 admin.provision_tenant("acme", "Acme", user, "admin").await?;
-let guard = ManagerGuard::keep(&managers).unwrap().by_caller(caller, Roles::ROLES);
+let guard = ManagerGuard::keep(&managers).unwrap().by_actor(actor, Roles::ROLES);
 ```
+
+上面的改后写法按现行签名给出：`by_caller` 后来改名 `by_actor`，见 [fly-accounts-actor](#fly-accounts-actor)。
 
 ## trait-bool-guard-code
 
@@ -13017,6 +13019,56 @@ let tenant = TenantId::trusted(row.tenant).map_err(AppErr::internal)?;
 
 ```rust
 let tenant = TenantId::trusted(row.tenant).map_err(AppErr::invariant)?;
+```
+
+## fly-accounts-actor
+
+引入提交：Unreleased
+
+handler 代登录者写入时，`FlyAdmin` 只有 `update_member` 与 `remove_member` 能带上调用者的授予上限（`manager_guard_for(caller)`），`add_member` 与 `provision_tenant` 没有入口，照教程写的邀请接口能让管理员授予高于自己的角色；调用者还要分别传给 `FlyAdmin::operator(caller)` 与守卫，同一段示例里混用两种守卫。同一个调用者在 API 里叫 operator、caller 与 actor 三个词，`operator` 在同一 crate 里又指运维。错误码 `fly_role_unknown` 的 `_unknown` 在 NAMING 里表示提交结局未知，`fly_role_mismatch` 与 `fly_tenant_name_mismatch` 其实是 409 业务冲突。`AccountAdmin::create_tenant` 不报告是否新建，`FlyAdmin` 先查后建，同时开同一个租户时记两条 `tenant.create`。`TenantRole::label` 在运行期对同一个角色调用两次时不析构前一个 `Text`，`const ROLES` 里又写不出字面角色名（`Text::plain` 不是 `const fn`）。Fly 把 `AccountError::WrongDatabase` 转成 `Indeterminate` 的 500，与 auth 同码的 `Settled` 不一致。
+
+现在 handler 写 `ctx.fly_accounts()?.admin_for(actor)?`：审计日志记下 `actor`，加入、改角色、移出与开通租户与内置成员页、用户管理页按同一组上限判定，越权是 403；命令与 Seeder 照旧用 `admin()?`。调用者在审计与守卫里一律叫 `actor`，`operator` 只指运维。规则写在 [FLY 的参考实现](FLY.md#参考实现-seaormaccountservice)，日志字段见 [SECURITY.md 的 Fly 账户](../SECURITY.md#fly-账户)。
+
+| 改动 | 迁移 |
+|---|---|
+| 新增 `FlyAccounts::admin_for(actor)`；`FlyAdmin::operator(user)` 与 `FlyAccounts::manager_guard_for(caller)` 删除 | handler 里的 `accounts.admin()?.operator(caller)` 改写 `accounts.admin_for(caller)?`，守卫参数一并删掉；没有 `with_roles` 登记时 `admin_for` 是 500 `fly_roles_not_registered` |
+| `FlyAdmin::update_member` 与 `remove_member` 去掉 `guard` 参数，缺省保住 `with_roles` 登记的管理员角色；新增 `FlyAdmin::with_guard(guard)` 换一份 | 删掉传给这两个方法的 `accounts.manager_guard()?`；传 `ManagerGuard::ALLOW_NONE` 或自己清单的改写 `admin.with_guard(guard).update_member(..)`；`FlyAdmin::from(AccountAdminRef)` 的调用方改角色与移出之前先 `with_guard`，否则是 500 `fly_roles_not_registered` |
+| `ManagerGuard::by_caller(caller, roles)` 改名 `by_actor(actor, roles)`；新增按读数判定加入的 `check_grant(role, actor_role)` | 改用新名字；自己实现加入成员的页面可以用 `check_grant` 套同一个上限 |
+| `kxed::livecell::admin` 日志的调用者字段 `operator` 改名 `actor` | 按字段名检索或告警的规则改认 `actor` |
+| 错误码 `fly_role_unknown` 改为 `fly_invalid_role`（422），`fly_role_mismatch` 改为 `fly_role_conflict`（409），`fly_tenant_name_mismatch` 改为 `fly_tenant_name_conflict`（409）；状态码与退出码不变 | 脚本、`--json` 解析与测试里的字面量改新码 |
+| `AccountAdmin`、`AccountAdminRef`、`SeaOrmAccountService` 与 `FlyAdmin` 的 `create_tenant` 返回 `bool`（是否新建）；`FlyAdmin` 只为新建的那一次写 `tenant.create`，`fly tenant create` 的 `created` 取这个返回值 | 自己实现 `AccountAdmin` 的 service 返回是否新建，按主键冲突判定，同时提交的两次只有一次为 `true`；`create_tenant(..).await?;` 这类丢弃返回值的调用不用改 |
+| `FlyAdmin::user_id` 改名 `find_user_id`，`FlyAdmin::role` 改名 `find_role`；`AccountAdmin` 上的 `user_id` 与 `role` 不变 | 改调新名字 |
+| `FlyAccountResourceError::NoOperators` 改名 `OperatorsNotRegistered`，与 `RolesNotRegistered` 同形 | 匹配这个变体的代码改用新名字 |
+| `TenantRole::label` 只能设一次，第二次在 `const` 里是编译错误、运行期 panic；`Text` 新增 `const fn literal(text: &'static str)` | `const ROLES` 里的字面角色名写 `Text::literal("Owner")`，不再写 `Text::Plain(Cow::Borrowed(..))`；对同一个角色设两次 `label` 的代码只留一次 |
+| Fly 的 `AccountError::WrongDatabase` 改由 `AppErr::wiring` 构造：仍是 500 `account_transaction_database_mismatch`，分类由 `Indeterminate` 改为 `Settled`，与 auth 同码一致 | 不用改；按 `may_have_executed()` 重发 `delete_user_within` 的代码不再重发这种错误 |
+
+```bash
+rg -n 'manager_guard_for|\.operator\(caller|FlyAdmin::operator|by_caller|fly_role_unknown|fly_role_mismatch|fly_tenant_name_mismatch|NoOperators|fly_accounts\(\)\?\.admin\(\)\?\.(user_id|role)\(|Text::Plain\(Cow::Borrowed' -g '*.rs' -g '*.md' -g '*.sh'
+```
+
+把 `FlyAdmin` 存进变量再调 `user_id`、`role` 与带守卫的 `update_member`、`remove_member` 的写法搜索式分不出 `AccountAdmin` 上的同名方法，编译器会在这些调用处报错。
+
+改前：
+
+```rust
+let accounts = ctx.fly_accounts()?;
+let admin = accounts.admin()?.operator(caller);
+admin.add_member(user, "acme", "member").await?;
+admin.update_member(user, "acme", "admin", accounts.manager_guard_for(caller)?).await?;
+admin.remove_member(user, "acme", ManagerGuard::ALLOW_NONE).await?;
+let bob = admin.user_id("bob").await?;
+const ROLES: &'static [TenantRole] = &[TenantRole::new("owner").label(Text::Plain(Cow::Borrowed("Owner")))];
+```
+
+改后：
+
+```rust
+let admin = ctx.fly_accounts()?.admin_for(actor)?;
+admin.add_member(user, "acme", "member").await?;
+admin.update_member(user, "acme", "admin").await?;
+admin.with_guard(ManagerGuard::ALLOW_NONE).remove_member(user, "acme").await?;
+let bob = admin.find_user_id("bob").await?;
+const ROLES: &'static [TenantRole] = &[TenantRole::new("owner").label(Text::literal("Owner"))];
 ```
 
 ## livecell-snapshot-timeout-fields

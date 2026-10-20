@@ -52,6 +52,7 @@
 | 寻址值的构造器按收件对象取名：登录用户写 `Uid::of(guard, subject)` 与 `Recipient::user_of(guard, subject)`，同一用户的两个值参数顺序相同；非用户实体（订单、团队这类 `kind` 加 `id`）的收件人构造器写 `Recipient::entity(kind, id)`，不与 `Uid::of` 同形 | `Uid::of(&guard, "42")`、`Recipient::user_of(&guard, "42")`、`Recipient::entity("team", "7")` | 表示实体的收件人构造器也叫 `of(kind, id)`，与表示登录用户的 `Uid::of(guard, subject)` 同形，传 `("user", ..)` 要到发送时才报错 | 两个形状相同的构造器读者分不清哪一个指用户，按名字就能看出 |
 | `require_X` 是 `X`、`has_X` 或 `find_X` 的 Result 版本，缺失或不满足时返回固定的 HTTP 错误；`require_<名词>` 取值，`require_<条件>` 断言并返回 `()`。另外只用于 layer 构造器（`require_role(role)`、`require_recent_auth(max_age)`）与 `PluginDeclaration` 的依赖声明。只取句柄、不做判定的方法不加 `require_` | `ctx.state()` 与 `ctx.require_state()?`；`ctx.require_role(r).await?`；`accounts.admin()?` | 只取管理句柄的 `require_console()` | 读者看到 `require_` 会理解成「不满足就拒绝」 |
 | 按另一个键查找单条记录写 `find_by_<key>` 或 `get_by_<key>`，按键取一组写 `<复数名词>_by_<key>`；`find_*` 查存储并返回 `Result<Option<Record>>`；`lookup` 只用于把 id 解析成句柄、找不到算错误变体。查询方法不叫 `show`，也不把 CLI 动词带进方法名 | `accounts.find_by_username(u)`、`store.find(&viewer, id)` 返回 `Option`；按名字取一组的 `tasks.cron_schedules_by_name(..)` | `show_order_by_id(id)`；返回 `Option<i64>` 的 `find_order` | 与 SeaORM `find_by_id`、Laravel `find`/`findOrFail` 对应 |
+| 审计日志与权限守卫里代表这次操作的调用者的参数、字段与方法写 `actor`，与配置 `audit.actor_id_type`、错误码 `invalid_actor` 同词；`operator` 只指运维（`Operators`、`with_operators`、运维角色），公开 API 不用 `caller` | `FlyAccounts::admin_for(actor)`、`ManagerGuard::by_actor(actor, roles)`、`ManagerGuard::actor()`、`kxed::livecell::admin` 日志的 `actor` 字段 | 审计字段叫 `operator`，同一 crate 里 `Operators` 却指运维范围；同一个调用者在守卫的 builder 上叫 caller、在 getter 上叫 `actor()` | 一个概念一个词，读到 `operator` 就知道是运维 |
 | auth 与 Fly 两套账户表上的同一操作用同一个名字：按 id 操作写 `<verb>_user(id)` 或 `set_<field>(id, ..)`，作用于当前登录者的带 `current` | `set_disabled`、`set_password`、`reset_totp`、`delete_user`、`delete_user_within`、`list_users`；`delete_current_within` | 一边叫 `remove_account(id)`，另一边叫 `delete_user(id)` | 运维脚本与 [LAYOUT 的账户对照表](LAYOUT.md) 同时管理两张表 |
 | 布尔谓词以 `is_`、`has_`、`can_`、`should_` 开头，表示可能性时用 `may_`（`CallFailure::may_have_executed`），或用第三人称动词（`accepts`、`allows`、`exists`、`covers`、`holds`、`matches`、`contains`）；返回 `Result<bool>` 的判定也一样，`validate*` 只用于返回 `Result<()>` 的校验。改变状态后返回「是否生效」的方法以动作动词开头（`set_work_intake`、`begin_mapping`、`insert_if_absent`、`cancel_round`）；`verify`、`authorize` 读作判定，不当动作首词。（机械：生产代码里返回 `bool` 的 `pub fn` 与 `pub trait` 块内的方法，fuzz 入口除外，第三人称动词只认 `predicates::THIRD_PERSON` 登记的词；`Result<bool>` 靠审查） | `is_clustered()`、`args.has_flag("json")`、`is_session_valid(&viewer).await?`、`uploads.accepts(token, viewer)` | `draining()`、`args.flag("json")`、返回 `Result<bool>` 的 `validate_order`、不改状态的 `verify(token) -> bool` | 与 Rust API Guidelines 一致 |
 | 转换前缀：`as_x` 有 self receiver 并返回借用视图（`as_str` 返回 `&str`，`as_bytes` 返回 `&[u8]`），`to_x` 做计算或复制，`into_x` 消耗 self | `status.as_str()`、`topic.as_bytes()` | 自由函数 `as_tenant(tenant, fut)` | 与 std 的读法一致 |
@@ -78,7 +79,7 @@
 | 应用文案 | Livecell 的 `ctx.t`、`ClosureCtx::t`、`Text::resolve(page)` 与底层的自由函数 `app_text`；handler 参数的 `RequestLanguage::t` | 只查应用目录，沿目录的回退链，查不到时是 key |
 | 组件库内置文案 | `Builtin::text(page, key)`、`BuiltinMessage::text(page)`、按 page 延迟解析的 `Builtin::label(key)` 与底层的自由函数 `builtin_text` | 先查应用目录里 page locale 这一种语言的同名 key，再查内置目录 |
 
-`t` 与 `text` 是取一条文案的动词，`resolve` 只用于把已经声明好的文案值（`Text`、`NoticeCopy`）落到一种语言，`label` 只用于组件标签这种 render 时才解析的 `Closure<String>`；带插值参数的同名变体写 `<动词>_with`，见下一条。
+`t` 与 `text` 是取一条文案的动词，`resolve` 只用于把已经声明好的文案值（`Text`、`NoticeCopy`）落到一种语言，`label` 只用于组件标签：SDUI 组件收 render 时才解析的 `impl IntoClosure<String>`，Fly 页面收声明期给出、按页面语言解析的 `impl Into<Text>`（`Text` 实现了 `IntoClosure<String>`，两处都能传），`TenantRole::label` 这类 `const fn` 收具体类型 `Text`，因为 `const` 里调不了 `Into::into`；带插值参数的同名变体写 `<动词>_with`，见下一条。
 ### 组件开关
 
 SDUI 与 Fly 组件收 `IntoClosure<bool>` 的开关只有两种形状，同一个词在各组件上取同一种：打开一项默认关闭的行为写 `x()` 加 `x_if(..)`，关掉一项默认行为写 `without_x()` 加 `without_x_if(..)`。默认开启的开关不写无参 `x()`（调用不起作用），也不收裸 `bool`。无参开关按打开的是什么分三种词形：
@@ -140,7 +141,8 @@ SDUI 与 Fly 组件收 `IntoClosure<bool>` 的开关只有两种形状，同一�
 
 | 情形词 | 用于 |
 | --- | --- |
-| `_unavailable` | 依赖、存储或运行期资源暂时不可用：HTTP 503，命令退出 69，稍后重试可能成功；应用接线缺少能力是 500，写 `_not_registered` 或 `_unsupported` |
+| `_unavailable` | 依赖、存储或运行期资源暂时不可用：HTTP 503，命令退出 69，稍后重试可能成功；应用接线缺少能力是 500，写 `_not_registered` 或 `_unsupported`，接线两端对不上写 `_mismatch` |
+| `_mismatch` | 两份应当一致的值不一致：接线或配置对不上（`account_transaction_database_mismatch`、`fly_account_service_mismatch`，500 `AppErr::wiring`），请求带来的值与服务端保存的不一致（`csrf_token_mismatch`、`tenant_mismatch`，403），存储里的值类型与这次操作不符（`cache_type_mismatch`，409）。请求与已有记录冲突的业务结果写 `_conflict`（`fly_role_conflict`、`fly_tenant_name_conflict`） |
 | `_not_registered`、`_not_declared` | 装配时缺注册；`_not_declared` 专指本 binary 没有声明这种 Resident 类型，与滚动升级期远端不认识的 `resident_not_registered` 分开 |
 | `_missing`、`_required` | `_missing` 只用于缺配置值或缺请求输入；`_required` 是缺前置步骤或前置条件，如 `auth_password_confirmation_required`、`tenant_required` |
 | `_exceeded`、`_exhausted` | `_exceeded` 是单次请求超过上限；`_exhausted` 是共享预算或重试次数用尽，如 `task_retry_exhausted` |

@@ -31,7 +31,7 @@ impl Command for UserCreate {
         if !is_valid_account_name(&self.username) || !is_valid_account_name(display_name) {
             return Err(account_error_of(AccountError::InvalidName));
         }
-        if admin.user_id(&self.username).await?.is_some() {
+        if admin.find_user_id(&self.username).await?.is_some() {
             return Err(account_error_of(AccountError::UsernameTaken));
         }
         let password = prompt_password(admin.min_password_chars()).await?;

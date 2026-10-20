@@ -16,7 +16,7 @@ pub enum FlyAccountResourceError {
     Account(AccountError),
     Operators(OperatorsError),
     /// 没有 `with_operators` 登记开放范围。
-    NoOperators,
+    OperatorsNotRegistered,
     /// 没有 `with_roles` 登记租户角色：`fly member` 命令不知道哪些是管理员角色；与 handler 的 500 `fly_roles_not_registered` 同一种缺失。
     RolesNotRegistered,
     /// `R` 不是 `with_roles` 登记的角色：`fly member` 命令与页面会按两份清单判定管理员。
@@ -28,7 +28,7 @@ impl fmt::Display for FlyAccountResourceError {
         match self {
             Self::Account(error) => error.fmt(f),
             Self::Operators(error) => error.fmt(f),
-            Self::NoOperators => f.write_str("users_resource needs the operators registered with with_operators(Operators::new(tenant, roles))"),
+            Self::OperatorsNotRegistered => f.write_str("users_resource needs the operators registered with with_operators(Operators::new(tenant, roles))"),
             Self::RolesNotRegistered => f.write_str("members_resource::<R>() and users_resource::<R>() need the tenant roles registered with with_roles::<R>() on FlyAccounts or on FlyAccountPlugin::seaorm(..)/database(..)"),
             Self::RolesMismatch => f.write_str("the resource names roles other than the ones registered with with_roles::<R>(); use the same TenantRoles type"),
         }
@@ -90,7 +90,7 @@ impl FlyAccounts {
             }
         };
         let operators = self.registered_operators().cloned();
-        let operators = operators.ok_or(FlyAccountResourceError::NoOperators)?;
+        let operators = operators.ok_or(FlyAccountResourceError::OperatorsNotRegistered)?;
         Ok(UsersResource::<R>::new(service, guard, operators, revoke)?)
     }
 

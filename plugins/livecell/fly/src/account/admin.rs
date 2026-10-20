@@ -42,12 +42,13 @@ pub struct TotpRekey {
 /// 登录页之外的账户来源（初始化、迁移、后台开户与运维命令）经它写入，实现方把方法写成 `async fn`；
 /// 宿主经 [`super::AccountService::admin_ref`] 取得，不必知道具体 service 类型。
 pub trait AccountAdmin: Send + Sync + 'static {
-    /// 租户已存在时保留原名，返回 `Ok`。id 不合 [`is_valid_tenant_id`] 或名字不合 [`is_valid_account_name`] 返回 `InvalidName`。
+    /// 返回是否新建：租户已存在时保留原名，返回 `Ok(false)`，同时提交的两次只有一次得到 `true`，宿主据此只记一条审计日志。
+    /// id 不合 [`is_valid_tenant_id`] 或名字不合 [`is_valid_account_name`] 返回 `InvalidName`。
     fn create_tenant(
         &self,
         id: &str,
         name: &str,
-    ) -> impl Future<Output = Result<(), AccountError>> + Send;
+    ) -> impl Future<Output = Result<bool, AccountError>> + Send;
 
     /// 开通租户：建租户并把 `user` 设为角色是 `role` 的第一个成员，两步在一个事务里提交，返回是否建成。租户已存在时什么都不改，
     /// 返回 `Ok(false)`；账户在事务里已不存在时返回 `NotFound`，任何一步失败租户都一并回滚，不留下没有管理员的空租户。名字的校验同 `create_tenant` 与 `add_member`。

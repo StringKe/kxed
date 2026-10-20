@@ -53,7 +53,7 @@ async fn removing_a_member_acts_on_the_account_shown_in_the_prompt() {
     let gone = (decl.run)(parsed, ctx.clone()).await.unwrap_err();
     assert_eq!(gone.status(), StatusCode::NOT_FOUND);
     assert!(gone.to_string().contains(&format!("id {first}")), "{gone}");
-    let kept = admin.role(second, "acme").await.unwrap();
+    let kept = admin.find_role(second, "acme").await.unwrap();
     assert_eq!(kept.as_deref(), Some("member"));
 
     let mut by_id = ParsedArgs::new();
@@ -63,7 +63,7 @@ async fn removing_a_member_acts_on_the_account_shown_in_the_prompt() {
         .push("manager_roles", "owner");
     let removed = run(&ctx, &path, &by_id).await.unwrap();
     assert_eq!(removed.to_json()["user"], second);
-    assert_eq!(admin.role(second, "acme").await.unwrap(), None);
+    assert_eq!(admin.find_role(second, "acme").await.unwrap(), None);
     let again = run(&ctx, &path, &by_id).await.unwrap_err();
     assert!(
         again.to_string().contains("not a member of tenant acme"),
@@ -83,7 +83,7 @@ async fn removing_a_member_acts_on_the_account_shown_in_the_prompt() {
     let member = with_role("member");
     let differs = run(&ctx, &["fly", "member", "add"], &member).await;
     let differs = differs.unwrap_err();
-    assert_eq!(differs.code(), Some("fly_role_mismatch"));
+    assert_eq!(differs.code(), Some("fly_role_conflict"));
     let fix = format!("fly member update acme --id {second} --role member`");
     assert!(differs.to_string().contains(&fix), "{differs}");
     // 没有 `with_roles` 登记，命令不知道哪些是管理员角色：不猜，以用法错误结束，也不改角色。
@@ -147,7 +147,7 @@ async fn registered_roles_limit_the_role_option() {
         let elsewhere = run(&ctx, &path, &args("acme", "operator")).await;
         assert_eq!(elsewhere.unwrap_err().code(), Some(USAGE_CODE));
     }
-    assert_eq!(admin.role(bob, "acme").await.unwrap(), None);
+    assert_eq!(admin.find_role(bob, "acme").await.unwrap(), None);
     let add = ["fly", "member", "add"];
     let ops = run(&ctx, &add, &args("ops", "Operator")).await.unwrap_err();
     let choices = "choose one of: admin, member, operator";
@@ -165,25 +165,10 @@ async fn registered_roles_limit_the_role_option() {
     let carol = admin.create_user(account("carol")).await.unwrap();
     let typo = admin.add_member(carol, "acme", "Admin").await.unwrap_err();
     assert_eq!(typo.status(), StatusCode::UNPROCESSABLE_ENTITY);
-    assert_eq!(typo.code(), Some("fly_role_unknown"));
-    assert_eq!(admin.role(carol, "acme").await.unwrap(), None);
-    let guard = accounts.manager_guard().unwrap();
-    let typo = admin.update_member(bob, "acme", "Member", guard).await;
-    assert_eq!(typo.unwrap_err().code(), Some("fly_role_unknown"));
-    // 带调用者的守卫与成员页同一个授予上限：普通成员改不了别人，管理员能把成员升到自己的角色。
-    assert!(admin.add_member(carol, "acme", "member").await.unwrap());
-    let as_carol = accounts.manager_guard_for(carol).unwrap();
-    let denied = admin.update_member(bob, "acme", "member", as_carol).await;
-    assert_eq!(denied.unwrap_err().status(), StatusCode::FORBIDDEN);
-    let as_bob = accounts.manager_guard_for(bob).unwrap();
-    admin
-        .update_member(carol, "acme", "admin", as_bob)
-        .await
-        .unwrap();
-    assert_eq!(
-        admin.role(carol, "acme").await.unwrap().as_deref(),
-        Some("admin")
-    );
+    assert_eq!(typo.code(), Some("fly_invalid_role"));
+    assert_eq!(admin.find_role(carol, "acme").await.unwrap(), None);
+    let typo = admin.update_member(bob, "acme", "Member").await;
+    assert_eq!(typo.unwrap_err().code(), Some("fly_invalid_role"));
 
     running.shutdown().await.unwrap();
     std::fs::remove_dir_all(directory).unwrap();
@@ -286,7 +271,7 @@ async fn registered_roles_guard_member_changes_by_default() {
     assert_eq!(last.code(), Some("fly_last_manager_conflict"));
     assert!(last.to_string().contains("holding admin"), "{last}");
     assert_eq!(
-        admin.role(alice, "acme").await.unwrap().as_deref(),
+        admin.find_role(alice, "acme").await.unwrap().as_deref(),
         Some("admin")
     );
     let mut overridden = demote.clone();
@@ -295,7 +280,7 @@ async fn registered_roles_guard_member_changes_by_default() {
     assert_eq!(updated.unwrap().to_json()["updated"], true);
     let removed = run(&ctx, &["fly", "member", "remove"], &named("bob")).await;
     assert_eq!(removed.unwrap().to_json()["removed"], true);
-    assert_eq!(admin.role(bob, "acme").await.unwrap(), None);
+    assert_eq!(admin.find_role(bob, "acme").await.unwrap(), None);
 
     running.shutdown().await.unwrap();
     std::fs::remove_dir_all(directory).unwrap();

@@ -41,7 +41,7 @@ impl<R> Clone for MembersResource<R> {
 
 /// 本次操作的可信范围：调用者、他当前所在的租户与他的角色在 `R::ROLES` 里的位置。
 struct Scope {
-    caller: i64,
+    actor: i64,
     tenant: String,
     rank: usize,
 }
@@ -64,7 +64,7 @@ impl<R: TenantRoles> MembersResource<R> {
         Ok(role
             .filter(|role| roles::is_manager::<R>(role))
             .map(|role| Scope {
-                caller,
+                actor: caller,
                 tenant: tenant.to_owned(),
                 rank: roles::rank::<R>(&role),
             }))
@@ -108,7 +108,7 @@ impl<R: TenantRoles> MembersResource<R> {
 
     /// 调用者自己的成员关系不在这里改；角色高于调用者的成员也不归他管。
     async fn manages(&self, scope: &Scope, id: i64, read: Read) -> Result<bool, ResourceError> {
-        if id == scope.caller {
+        if id == scope.actor {
             return Ok(false);
         }
         let member = self.member(scope, id, read).await?;
@@ -136,7 +136,7 @@ impl<R: TenantRoles> MembersResource<R> {
     ) -> Result<(), ResourceError> {
         let managers = R::managers();
         let guard = ManagerGuard::keep(&managers).ok_or_else(denied)?;
-        let guard = guard.by_caller(scope.caller, R::ROLES);
+        let guard = guard.by_actor(scope.actor, R::ROLES);
         let admin = self.accounts.admin()?;
         let changed = match role {
             Some(role) => admin.update_member(id, &scope.tenant, role, guard).await,
@@ -152,7 +152,7 @@ impl<R: TenantRoles> MembersResource<R> {
             None => "member.remove",
         };
         let tenant = Some(scope.tenant.as_str());
-        admin_log::record(SOURCE, scope.caller, action, id, tenant, role);
+        admin_log::record(SOURCE, scope.actor, action, id, tenant, role);
         Ok(())
     }
 }
@@ -233,7 +233,7 @@ impl<R: TenantRoles> ResourceContract for MembersResource<R> {
         let rows = rows
             .into_iter()
             .map(|member| {
-                let row = (member.account.id, value(&member, scope.caller));
+                let row = (member.account.id, value(&member, scope.actor));
                 self.members
                     .put((scope.tenant.clone(), member.account.id), Some(member));
                 row
@@ -245,7 +245,7 @@ impl<R: TenantRoles> ResourceContract for MembersResource<R> {
     async fn find(&self, viewer: &Viewer, id: &i64) -> Result<Value, ResourceError> {
         let scope = self.require(viewer, Read::Recent).await?;
         let member = self.member(&scope, *id, Read::Recent).await?;
-        Ok(value(&member, scope.caller))
+        Ok(value(&member, scope.actor))
     }
 
     /// 已是成员时不改它的角色，提示改用「修改角色」；同时提交的两次加入只有一次成功，另一次同样是已是成员。
@@ -263,7 +263,7 @@ impl<R: TenantRoles> ResourceContract for MembersResource<R> {
         self.members.forget(&(scope.tenant.clone(), user));
         if added.map_err(|error| input_failure(error, "role"))? {
             let (tenant, role) = (Some(scope.tenant.as_str()), Some(role.as_str()));
-            admin_log::record(SOURCE, scope.caller, "member.add", user, tenant, role);
+            admin_log::record(SOURCE, scope.actor, "member.add", user, tenant, role);
             return Ok(user);
         }
         let taken =

@@ -1,7 +1,7 @@
 //! 用户管理页、成员页、`fly` 运维命令与 handler 里的 `FlyAdmin` 授予或改变访问的写入成功后各记一条 target 为 `kxed::livecell::admin` 的事件：
-//! 带来源、动作、对象账户、租户与角色，页面与写了 `operator` 的 handler 另带操作者；被拒与没有写入的（已是成员、租户已存在）不记，事件里没有密码。
+//! 带来源、动作、对象账户、租户与角色，页面与经 `admin_for` 的 handler 另带 `actor`；被拒与没有写入的（已是成员、租户已存在）不记，事件里没有密码。
 
-use super::commands::{booted_with, run, scratch, signed_in, PASSWORD};
+use super::commands::{booted, booted_with, run, scratch, signed_in, PASSWORD};
 use crate::FlyAccounts;
 use kxed_core::command::ParsedArgs;
 use kxed_livecell::Viewer;
@@ -106,9 +106,9 @@ async fn privileged_writes_leave_one_event_each() {
     let erin: i64 = signed_in(&ctx, &accounts, "erin").await.parse().unwrap();
     let users = accounts.users_resource::<Roles>().unwrap();
     let members = accounts.members_resource::<Roles>().unwrap();
-    let unguarded = ManagerGuard::ALLOW_NONE;
-    admin
-        .update_member(operator, "acme", "admin", unguarded)
+    let unguarded = admin.with_guard(ManagerGuard::ALLOW_NONE);
+    unguarded
+        .update_member(operator, "acme", "admin")
         .await
         .unwrap();
     let tenant_admin = Viewer::authenticated(olivia.as_str())
@@ -169,7 +169,7 @@ async fn privileged_writes_leave_one_event_each() {
         .push("role", "member");
     run(&ctx, &["fly", "member", "add"], &add).await.unwrap();
     run(&ctx, &["fly", "member", "add"], &add).await.unwrap();
-    let handler = accounts.admin().unwrap().operator(operator);
+    let handler = accounts.admin_for(operator).unwrap();
     handler.set_disabled(frank, true).await.unwrap();
     assert!(handler.add_member(frank, "globex", "Admin").await.is_err());
     drop(subscriber);
@@ -192,16 +192,40 @@ async fn privileged_writes_leave_one_event_each() {
     {
         let recorded = events.0.lock().unwrap();
         let role = |index: usize| recorded[index].get("role").map(String::as_str);
-        assert_eq!(recorded[0].get("operator"), Some(&operator.to_string()));
+        assert_eq!(recorded[0].get("actor"), Some(&operator.to_string()));
         assert_eq!(role(1), Some("admin"));
         assert_eq!(role(2), Some("admin"));
         assert_eq!(role(4), Some("member"));
         assert_eq!(role(8), Some("member"));
-        assert_eq!(recorded[5].get("operator"), None);
-        assert_eq!(recorded[9].get("operator"), Some(&operator.to_string()));
+        assert_eq!(recorded[5].get("actor"), None);
+        assert_eq!(recorded[9].get("actor"), Some(&operator.to_string()));
         let text: Vec<Value> = recorded.iter().map(|fields| json!(fields)).collect();
         assert!(!json!(text).to_string().contains(PASSWORD));
     }
+
+    running.shutdown().await.unwrap();
+    std::fs::remove_dir_all(directory).unwrap();
+}
+
+/// 同时提交的两次建同一个租户，只有真正写入的那一次得到 `true` 并记一条 `tenant.create`。
+#[tokio::test]
+async fn concurrent_tenant_creation_is_recorded_once() {
+    let directory = scratch();
+    let mut running = booted(&directory).await;
+    let accounts = running.require_state::<FlyAccounts>().unwrap();
+    let admin = accounts.admin().unwrap();
+    let events = Events::default();
+    let subscriber = tracing::subscriber::set_default(events.clone());
+    kxed_core::testing::pin_callsite_interest();
+    let (first, second) = tokio::join!(
+        admin.create_tenant("umbrella", "Umbrella"),
+        admin.create_tenant("umbrella", "Umbrella")
+    );
+    drop(subscriber);
+    let created = [first.unwrap(), second.unwrap()];
+    assert_eq!(created.iter().filter(|created| **created).count(), 1);
+    let recorded = ["handler", "tenant.create", "", "umbrella"].map(str::to_owned);
+    assert_eq!(events.summary(), [recorded]);
 
     running.shutdown().await.unwrap();
     std::fs::remove_dir_all(directory).unwrap();

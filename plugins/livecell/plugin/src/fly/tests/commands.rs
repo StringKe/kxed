@@ -161,7 +161,7 @@ async fn deleting_an_account_revokes_its_sessions_and_a_reference_keeps_it() {
     assert_eq!(referenced.status(), StatusCode::CONFLICT);
     assert_eq!(referenced.code(), Some("account_referenced"));
     assert_eq!(sessions.sessions(&frank).await.unwrap().len(), 1);
-    assert!(admin.user_id("frank").await.unwrap().is_some());
+    assert!(admin.find_user_id("frank").await.unwrap().is_some());
 
     // handler 的写法：账户与引用它的业务行在同一个事务里删，提交后一起消失。
     let frank: i64 = frank.parse().unwrap();
@@ -176,7 +176,7 @@ async fn deleting_an_account_revokes_its_sessions_and_a_reference_keeps_it() {
     txn.execute_unprepared(&unlink).await.unwrap();
     within.delete_user_within(&txn, frank).await.unwrap();
     txn.commit().await.unwrap();
-    assert_eq!(admin.user_id("frank").await.unwrap(), None);
+    assert_eq!(admin.find_user_id("frank").await.unwrap(), None);
 
     running.shutdown().await.unwrap();
     std::fs::remove_dir_all(directory).unwrap();

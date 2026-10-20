@@ -57,7 +57,7 @@ pub async fn demo_accounts(accounts: FlyAdmin<'_>, password: &str) -> Result<(),
         accounts.create_tenant(id, name).await?;
     }
     for (username, display_name, tenant, role) in USERS {
-        let id = match accounts.user_id(username).await? {
+        let id = match accounts.find_user_id(username).await? {
             Some(id) => id,
             None => {
                 let account = NewAccount {

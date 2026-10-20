@@ -4,16 +4,17 @@
 use super::{AccountError, TenantRole};
 
 /// [`super::AccountAdmin::update_member`] 与 [`super::AccountAdmin::remove_member`] 怎样保住租户里的管理员，
-/// 与 `fly member` 命令的缺省、`--manager-role` 和 `--allow-no-manager` 一一对应；handler 里用 `FlyAccounts::manager_guard()` 取登记的那一份。
+/// 与 `fly member` 命令的缺省、`--manager-role` 和 `--allow-no-manager` 一一对应；handler 里的 `FlyAdmin` 按登记的那一份自己构造它。
 ///
 /// ```
 /// use kxed_livecell_fly::account::{ManagerGuard, TenantRole};
 ///
 /// assert!(ManagerGuard::keep(&[]).is_none());
 /// let roles = [TenantRole::manager("admin"), TenantRole::new("member")];
-/// let guard = ManagerGuard::keep(&["admin"]).unwrap().by_caller(7, &roles);
+/// let guard = ManagerGuard::keep(&["admin"]).unwrap().by_actor(7, &roles);
 /// assert_eq!(guard.managers(), ["admin"]);
 /// assert_eq!(guard.actor(), Some(7));
+/// assert!(guard.check_grant("member", Some("admin")).is_ok());
 /// assert!(ManagerGuard::ALLOW_NONE.managers().is_empty());
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -55,12 +56,25 @@ impl<'a> ManagerGuard<'a> {
         })
     }
 
-    /// 带上调用者 `user` 与应用的租户角色 `roles`（按权限从高到低）：调用者此刻要是 `roles` 里的管理员，
+    /// 带上调用者 `actor`（他的账户 id）与应用的租户角色 `roles`（按权限从高到低）：调用者此刻要是 `roles` 里的管理员，
     /// 不能改自己，目标的现有角色与新角色都不能高于他，否则返回 `Denied`。
-    pub fn by_caller(self, user: i64, roles: &'a [TenantRole]) -> Self {
+    pub fn by_actor(self, actor: i64, roles: &'a [TenantRole]) -> Self {
         Self {
-            actor: Some(Actor { user, roles }),
+            actor: Some(Actor { user: actor, roles }),
             ..self
+        }
+    }
+
+    /// 加入成员前的判定，`actor_role` 是调用者此刻在这个租户里的角色：与 [`Self::check`] 同一个授予上限，
+    /// 调用者要是管理员且 `role` 不高于他，否则返回 `Denied`；没带调用者时放行。加入不锁行，判定按读数做。
+    pub fn check_grant(&self, role: &str, actor_role: Option<&str>) -> Result<(), AccountError> {
+        let Some(actor) = self.actor else {
+            return Ok(());
+        };
+        let caller = actor_role.filter(|known| is_manager(actor.roles, known));
+        match caller {
+            Some(caller) if rank(actor.roles, role) >= rank(actor.roles, caller) => Ok(()),
+            _ => Err(AccountError::Denied),
         }
     }
 
@@ -163,7 +177,7 @@ mod tests {
     fn the_caller_is_checked_against_the_locked_rows() {
         let guard = ManagerGuard::keep(&["owner", "admin"])
             .unwrap()
-            .by_caller(1, ROLES);
+            .by_actor(1, ROLES);
         let admin = Some("admin");
         assert_eq!(
             guard.check(2, Some("member"), locked("member", true, admin)),
@@ -188,5 +202,22 @@ mod tests {
             guard.check(1, Some("member"), locked("admin", true, admin)),
             denied
         );
+    }
+
+    /// 加入按读到的调用者角色判定：不是管理员、或新角色高于他时拒绝；不在清单里的角色排在最后，不受上限限制。
+    #[test]
+    fn a_grant_stays_within_the_actor_role() {
+        let guard = ManagerGuard::keep(&["owner", "admin"])
+            .unwrap()
+            .by_actor(1, ROLES);
+        assert_eq!(guard.check_grant("member", Some("admin")), Ok(()));
+        assert_eq!(guard.check_grant("admin", Some("admin")), Ok(()));
+        assert_eq!(guard.check_grant("owner", Some("owner")), Ok(()));
+        let denied = Err(AccountError::Denied);
+        assert_eq!(guard.check_grant("owner", Some("admin")), denied);
+        assert_eq!(guard.check_grant("member", Some("member")), denied);
+        assert_eq!(guard.check_grant("member", None), denied);
+        let unguarded = ManagerGuard::ALLOW_NONE;
+        assert_eq!(unguarded.check_grant("owner", None), Ok(()));
     }
 }

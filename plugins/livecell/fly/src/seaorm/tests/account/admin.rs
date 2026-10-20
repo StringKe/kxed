@@ -11,7 +11,8 @@ pub(super) async fn through_the_shared_service(db: &DatabaseConnection) {
     let admin = shared
         .admin_ref()
         .expect("SeaOrmAccountService provides admin operations");
-    admin.create_tenant("initech", "Initech").await.unwrap();
+    assert_eq!(admin.create_tenant("initech", "Initech").await, Ok(true));
+    assert_eq!(admin.create_tenant("initech", "Renamed").await, Ok(false));
     let account = NewAccount {
         username: "erin",
         display_name: "Erin",

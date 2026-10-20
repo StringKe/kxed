@@ -77,6 +77,11 @@ impl Text {
         Self::Plain(text.into())
     }
 
+    /// 原样显示的字面文案；`plain` 收 `impl Into` 不能是 `const fn`，`const` 声明（如 `TenantRoles::ROLES`）里写这个。
+    pub const fn literal(text: &'static str) -> Self {
+        Self::Plain(Cow::Borrowed(text))
+    }
+
     /// 目录 key 是代码里的字面量，所以 `const` 声明（如 `TenantRoles::ROLES`）里也能写；运行期拼出的 key 写 `Text::Message(key.into())`。
     pub const fn msg(key: &'static str) -> Self {
         Self::Message(Cow::Borrowed(key))

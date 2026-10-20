@@ -1,4 +1,6 @@
 #[cfg(feature = "fly-seaorm")]
+mod admin_for;
+#[cfg(feature = "fly-seaorm")]
 mod admin_log;
 mod audit;
 mod challenge;

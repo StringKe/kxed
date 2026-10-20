@@ -21,6 +21,9 @@ fn text_messages_resolve_in_the_render_locale() {
     let ctx = crate::RenderCtx::new("p", 0).with_locale(&zh, Some(&catalog));
     assert_eq!(Text::msg("greeting").resolve(&ctx), "你好");
     assert_eq!(Text::from("literal").resolve(&ctx), "literal");
+    const GREETING: Text = Text::literal("greeting");
+    assert_eq!(GREETING.resolve(&ctx), "greeting");
+    assert_eq!(GREETING, Text::plain("greeting"));
     assert_eq!(ctx.locale(), &zh);
     let bare = crate::RenderCtx::new("p", 0);
     assert_eq!(bare.locale().as_str(), "en");

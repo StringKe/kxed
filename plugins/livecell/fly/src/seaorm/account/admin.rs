@@ -75,8 +75,9 @@ impl SeaOrmAccountService {
         discard(db, tenant::Entity).await
     }
 
-    /// 租户已存在时保留原名，返回 `Ok`。id 不合 [`is_valid_tenant_id`] 或名字不合 [`is_valid_account_name`] 返回 `InvalidName`。
-    pub async fn create_tenant(&self, id: &str, name: &str) -> Result<(), AccountError> {
+    /// 返回是否新建：租户已存在时保留原名，返回 `false`，同时提交的两次只有一次得到 `true`。
+    /// id 不合 [`is_valid_tenant_id`] 或名字不合 [`is_valid_account_name`] 返回 `InvalidName`。
+    pub async fn create_tenant(&self, id: &str, name: &str) -> Result<bool, AccountError> {
         if !is_valid_tenant_id(id) || !is_valid_account_name(name) {
             return Err(AccountError::InvalidName);
         }
@@ -84,12 +85,17 @@ impl SeaOrmAccountService {
             id: Set(id.to_owned()),
             name: Set(name.to_owned()),
         };
-        tenant::Entity::insert(row)
-            .on_conflict_do_nothing()
+        // 按主键冲突判定是否已存在：MySQL 驱动报告匹配行数，`ON DUPLICATE KEY` 的写法分不出新建与已存在。
+        match tenant::Entity::insert(row)
             .exec_without_returning(&self.db)
             .await
-            .map(drop)
-            .map_err(unavailable)
+        {
+            Ok(_) => Ok(true),
+            Err(error) if matches!(error.sql_err(), Some(SqlErr::UniqueConstraintViolation(_))) => {
+                Ok(false)
+            }
+            Err(error) => Err(unavailable(error)),
+        }
     }
 
     /// 返回新账户的 id，它就是 `Viewer::subject`。`password` 至少 `MIN_PASSWORD_CHARS` 个字符，否则返回 `PasswordRejected`；
@@ -134,7 +140,7 @@ impl SeaOrmAccountService {
 }
 
 impl AccountAdmin for SeaOrmAccountService {
-    async fn create_tenant(&self, id: &str, name: &str) -> Result<(), AccountError> {
+    async fn create_tenant(&self, id: &str, name: &str) -> Result<bool, AccountError> {
         Self::create_tenant(self, id, name).await
     }
 

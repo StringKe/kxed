@@ -538,13 +538,14 @@ Back to Articles
 | 用在哪里 | 写法 |
 | --- | --- |
 | 列名、字段名、输入说明、品牌名这类组件属性 | `MESSAGES.label(key)`，render 时按页面语言解析 |
+| Fly 页面的 `heading`、`submit_label`，`TenantRole::label` 与动作的 `success_notification` 这类收 `Text` 的参数 | `Text::msg(key)`，`TenantRoles::ROLES` 这样的 `const` 里也能写 |
 | service 退回的失败 | `ResourceError::translated(kind, MESSAGES.message(key))`，带着目录条目到页面再解析 |
 | 资源名钩子 `localized_label(page)`、`localized_plural_label(page)` 与 `record_label(record, page)` | `MESSAGES.text(page, key)` |
 | 自己写的组件在 render、mount、事件、只读 query 与 schema 闭包里直接要字符串 | `MESSAGES.text(&ctx, key)`，`ctx` 是 `RenderCtx`、`&mut MountCtx`、`&mut EventCtx`、`&mut QueryCtx` 或 `&ClosureCtx` 都同一写法 |
 | API handler | handler 参数写 `language: RequestLanguage`，取文案写 `MESSAGES.text(&language, key)`，它与页面同样按 `kxed_locale` cookie 与 `Accept-Language` 在 `i18n.supported` 里协商 |
 | Task、命令这类没有请求的入口 | `MESSAGES.text(&ctx.livecell()?.language(locale), key)`，`locale` 是提交时记下的语言标签解析出的 `Locale` |
 
-自己写 `LiveComponent::render` 时，`ctx.t(key)` 取到的也是这同一份文案。页面之外的两种写法与协商规则见 [Livecell 页面之外的界面语言](LIVECELL.md#页面之外的界面语言)。
+组件属性也收 `Text::msg(key)`（`Text` 实现了 `IntoClosure<String>`），两种写法只在页面语言不在应用目录里时不同：`MESSAGES.label` 回到 `MESSAGES` 自带的英文，`Text::msg` 只查应用目录里这种语言，查不到时显示 key，所以组件属性写 `MESSAGES.label`。自己写 `LiveComponent::render` 时，`ctx.t(key)` 取到的也是这同一份文案。页面之外的两种写法与协商规则见 [Livecell 页面之外的界面语言](LIVECELL.md#页面之外的界面语言)。
 
 同一个应用还要用 `language.t(key)` 从 FTL 目录取普通 JSON 接口的文案时，另注册 `I18nPlugin`，它读 `i18n.dir` 下的 `<locale>/*.ftl`，`RequestLanguage` 随之取这个目录。把 `EN_FTL`、`ZH_CN_FTL` 的 `include_str!` 指向这个目录里的文件，两边就共用同一组 FTL。语言清单只有 `i18n.supported` 与 `i18n.default_locale` 一份，页面、账户页与 `RequestLanguage` 都按它协商。完整接线见 [fly-tenant](../examples/fly-tenant/README.md) 与 [Fly 合同](FLY.md#界面语言)。
 
@@ -583,15 +584,15 @@ Back to Articles
 | `mount_form` | 原样返回初始值 |
 | `actions` | 空列表 |
 | `authorize_action` | 一律返回 `false` |
-| `run_action` | 一律返回 `Denied` |
-| `create`、`update`、`delete` | 一律返回 `Denied`；只读 Resource 的 `access` 不放行写入，不用实现 |
+| `run_action` | 返回 `Failed`，页面提示「这项操作还没有开放」，并写一条 warn 写出 Resource 与动作 key |
+| `create`、`update`、`delete` | 同 `run_action` 返回 `Failed`；只读 Resource 的 `access` 不放行写入，不用实现 |
 
 本教程的列表要排序、搜索与徽标，因此自己实现 `table`；`store.rs` 的行里带着 `tenant`，默认的 `record_value` 只取 `id` 与表单字段，租户列不会进入浏览器可见的 store。详情页要展示表单外的字段（例如创建人）时，同时实现 `record_value` 与 `infolist`。
 
 几个方法的调用方式与页面骨架的名字不完全对应：
 
 - `access` 每次 mount、event 与列表取数都会重新调用。`ListPage` 先用 `None` 检查列表权限，取回当前页后再对每一行用 `Some(id)` 调一次，行链接、行内删除与行动作按这一份结果显示；`CreatePage` 用 `None` 检查新建权限；`ViewPage` 与 `EditPage` 用 `Some(id)` 分别检查查看与修改权限，页头的编辑、删除入口再读同一份结果里的 `Update`、`Delete`。默认没有权限，`access` 是必须自己写的方法。各授权入口何时用见 [授权入口对照](AUTH.md#授权入口对照)。
-- `actions` 声明的动作在四个页面都会被装进页头或行操作，`authorize_action` 在生成可见性和执行前各检查一次，`run_action` 执行。`actions()` 留空时这三个方法都不会被调用；声明了动作却不实现 `authorize_action`，动作会被全部隐藏。
+- `actions` 声明的动作在四个页面都会被装进页头或行操作，`authorize_action` 在生成可见性和执行前各检查一次，`run_action` 执行。`actions()` 留空时这三个方法都不会被调用；声明了动作却不实现 `authorize_action`，动作会被全部隐藏。执行成功后弹出的通知写 `ResourceAction::success_notification(Text::msg("article-published"))`，目录里写 `article-published = 已发布文章`，写出对象与结果；不写时是通用的「操作已完成」。
 - `delete` 同时被 `ListPage` 的行内删除、`EditPage` 的页头删除与 `ViewPage` 的页头删除调用，三处都只在这条记录放行 `Delete` 时出现；`CreatePage` 不删除。
 - `table_defaults` 与 `tree_parent` 只有 `ListPage` 读取：前者给初始分页、排序与筛选（键登记了 `TableFilter` 的默认筛选用户可以改写或清掉，结果为空时列表留在表格里给出清除筛选；没登记的是固定的列表范围），后者返回父字段名时列表按 parent_id 渲染成树形表格。关联页面里的列表同样采用它们。
 - `list` 与 `records` 不是由页面直接调用，而是经 `ListPage` 内部的数据源包装，每次都先按当前 viewer 重新检查列表权限：取一页调 `list`（默认转给 `records` 数据源的 `load`），树形子行与展开行的 `detail` 每次用当前 viewer 重新取一次 `records` 数据源。
@@ -1049,9 +1050,9 @@ let accounts = FlyAccountPlugin::seaorm("/account", "/t/{tenant}/articles")?
 
 侧栏多出「成员」与「用户」两项：
 
-- 成员页的列表、加入已有账户、改角色与移出都按调用者在当前租户的角色判定，角色从 `Roles` 里选，管理员授予不了高于自己的角色，租户里最后一个管理员不会被降级或移出。页面上的角色名就是 `admin` 与 `member`；接了应用文案目录（[4. 跑起来](#4-跑起来) 末尾的界面语言说明）之后写 `TenantRole::manager("admin").label(Text::msg("role-admin"))`（`Text` 从 `kxed::plugins::livecell` 引入，与按钮的 `submit_label(Text::msg(..))` 同一种值），目录里写 `role-admin = 管理员`，页面按语言显示这个角色名。
+- 成员页的列表、加入已有账户、改角色与移出都按调用者在当前租户的角色判定，角色从 `Roles` 里选，管理员授予不了高于自己的角色，租户里最后一个管理员不会被降级或移出。页面上的角色名就是 `admin` 与 `member`；接了应用文案目录（[4. 跑起来](#4-跑起来) 末尾的界面语言说明）之后写 `TenantRole::manager("admin").label(Text::msg("role-admin"))`（`Text` 从 `kxed::plugins::livecell` 引入，与按钮的 `submit_label(Text::msg(..))` 同一种值），目录里写 `role-admin = 管理员`，页面按语言显示这个角色名；不分语言的字面角色名写 `label(Text::literal("Owner"))`，`ROLES` 是 `const`，这里不能调 `Text::plain`。
 - 用户管理页（导航上的「用户」）负责全站开户、开通租户、停用、重置密码与删除，只给运维租户 `ops` 里的 `operator`。运维租户与运维角色单独开设，不复用业务租户和它的 `admin`；运维角色与 `Roles` 里的角色同名、或 `Roles` 里没有 `TenantRole::manager` 时 `config check` 与启动都报错。
-- `with_roles` 也让 `fly member update` 与 `fly member remove` 知道哪些是管理员角色，命令不用写 `--manager-role`；`fly member add` 与 `update` 的 `--role` 只收 `Roles` 里的角色（运维租户 `ops` 另收 `operator`），写错时以 64 退出并列出可选值。自己写邀请接口或 Seeder 时，handler 里的 `ctx.fly_accounts()?.admin()?.add_member(..)` 按同一份清单核对，写错是 422 `fly_role_unknown`。
+- `with_roles` 也让 `fly member update` 与 `fly member remove` 知道哪些是管理员角色，命令不用写 `--manager-role`；`fly member add` 与 `update` 的 `--role` 只收 `Roles` 里的角色（运维租户 `ops` 另收 `operator`），写错时以 64 退出并列出可选值。自己写邀请接口时用 `ctx.fly_accounts()?.admin_for(actor)?.add_member(..)`，`actor` 取自登录者的 `Viewer`：角色按同一份清单核对，写错是 422 `fly_invalid_role`；邀请者不是这个租户的管理员、或给的角色高于他自己，与成员页一样是 403。Seeder 不代某个登录者写入，用 `admin()?`，只核对角色清单。
 
 部署后用命令开设运维租户与运维账户，这个人登录后打开 `/t/ops/users`：
 

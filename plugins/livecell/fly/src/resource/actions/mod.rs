@@ -7,7 +7,10 @@ pub(crate) use header::PageHeader;
 pub(crate) use presentation::RowDelete;
 pub(crate) use state::ActionState;
 
-use kxed_livecell_sdui::{Action, Color, Dehydrator, IntoSchema, Schema, SchemaSource, Validator};
+use crate::i18n;
+use kxed_livecell_sdui::{
+    Action, Color, Dehydrator, IntoSchema, PageLanguage, Schema, SchemaSource, Text, Validator,
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ActionScope {
@@ -31,6 +34,7 @@ pub struct ResourceAction {
     action: Action,
     validator: Option<Validator>,
     dehydrator: Option<Dehydrator>,
+    success: Option<Text>,
 }
 
 impl ResourceAction {
@@ -50,6 +54,7 @@ impl ResourceAction {
             scope,
             validator: None,
             dehydrator: None,
+            success: None,
         }
     }
 
@@ -70,6 +75,20 @@ impl ResourceAction {
     pub fn dehydrator(mut self, dehydrator: Dehydrator) -> Self {
         self.dehydrator = Some(dehydrator);
         self
+    }
+
+    /// 执行成功后的通知，写出对象与结果（如「已停用用户」），同 Filament 的 `successNotificationTitle`；`Text::msg(key)` 按页面语言取文案。
+    /// 不设时是通用的「操作已完成」。
+    pub fn success_notification(mut self, text: impl Into<Text>) -> Self {
+        self.success = Some(text.into());
+        self
+    }
+
+    pub(crate) fn success_text(&self, page: &impl PageLanguage) -> String {
+        match &self.success {
+            Some(text) => i18n::label(page, text),
+            None => i18n::text(page, "fly-action-completed", &[]),
+        }
     }
 
     pub(crate) fn submit_validator(&self) -> Validator {
@@ -108,5 +127,30 @@ impl ResourceAction {
             Some(record) => format!("{}:{record}", self.method()),
             None => self.method(),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use kxed_livecell_sdui::Language;
+
+    /// 设了成功通知时写出对象与结果，目录 key 按页面语言取 Fly 内置文案，字面文案原样显示；没设时是通用文案。
+    #[test]
+    fn the_success_notification_names_the_result() {
+        let (en, zh) = (
+            Language::parse("en").unwrap(),
+            Language::parse("zh-CN").unwrap(),
+        );
+        let plain = ResourceAction::new("archive", ActionScope::Record);
+        assert_eq!(plain.success_text(&en), "Action completed");
+        assert_eq!(plain.success_text(&zh), "操作已完成");
+        let named = plain
+            .clone()
+            .success_notification(Text::msg("fly-users-disable-done"));
+        assert_eq!(named.success_text(&zh), "已停用用户");
+        assert_eq!(named.success_text(&en), "User disabled");
+        let literal = plain.success_notification("Archived");
+        assert_eq!(literal.success_text(&zh), "Archived");
     }
 }

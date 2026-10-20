@@ -2,12 +2,13 @@
 //! 成员页、用户管理页与 handler 的 `manager_guard` 读同一份登记。
 
 use super::FlyAccounts;
+use crate::fly::FlyAdmin;
 use kxed_core::AppErr;
 use kxed_livecell_fly::account::{ManagerGuard, Operators, TenantRole, TenantRoles};
 use std::sync::Arc;
 
 /// 没有 `with_roles` 登记时 [`FlyAccounts::manager_guard`] 的 code。
-const ROLES_NOT_REGISTERED_CODE: &str = "fly_roles_not_registered";
+pub(in crate::fly) const ROLES_NOT_REGISTERED_CODE: &str = "fly_roles_not_registered";
 
 #[derive(Clone, Default)]
 pub(super) struct Registration {
@@ -32,7 +33,7 @@ impl FlyAccounts {
         self
     }
 
-    /// handler 里改角色与移出用的守卫：保住 `with_roles` 登记的管理员角色，与 `fly member` 命令的缺省相同。
+    /// 保住 `with_roles` 登记的管理员角色的守卫，与 `fly member` 命令的缺省相同；`FlyAdmin` 改角色与移出缺省用它。
     /// 没有登记是应用接线错误，500 `fly_roles_not_registered`。
     pub fn manager_guard(&self) -> Result<ManagerGuard<'_>, AppErr> {
         ManagerGuard::keep(&self.registered.managers).ok_or_else(|| {
@@ -41,11 +42,11 @@ impl FlyAccounts {
         })
     }
 
-    /// 同 [`Self::manager_guard`]，另带上调用者 `caller`（他的账户 id）与登记的角色，与内置成员页同一个授予上限：
-    /// 调用者此刻要是管理员，不能改自己，目标的现有角色与新角色都不能高于他，否则 `FlyAdmin` 返回 403；判定在写入的事务里做。
-    pub fn manager_guard_for(&self, caller: i64) -> Result<ManagerGuard<'_>, AppErr> {
-        let guard = self.manager_guard()?;
-        Ok(guard.by_caller(caller, self.registered.roles.unwrap_or_default()))
+    /// handler 里代调用者 `actor`（取自可信 `Viewer` 的账户 id）写入的管理面：审计日志带 `actor`，成员写入按内置成员页与用户管理页的同一组上限判定，
+    /// 越权是 403；不检查调用者能不能用这个 handler，那由 `access` 或 `require_role` 判定。没有 `with_roles` 登记时 500 `fly_roles_not_registered`。
+    pub fn admin_for(&self, actor: i64) -> Result<FlyAdmin<'_>, AppErr> {
+        self.manager_guard()?;
+        Ok(self.admin()?.acting(actor))
     }
 
     /// 登记的管理员角色；没有 `with_roles` 时为 `None`。
@@ -76,7 +77,11 @@ impl FlyAccounts {
     }
 
     /// `role` 不是 `tenant` 里能给的角色时返回可选的角色；命令以 64 结束，`FlyAdmin` 报 422，写错大小写不会静默生成一个没有权限的角色。
-    pub(in crate::fly) fn ungrantable(&self, tenant: &str, role: &str) -> Option<Vec<String>> {
+    pub(in crate::fly) fn role_choices_rejecting(
+        &self,
+        tenant: &str,
+        role: &str,
+    ) -> Option<Vec<String>> {
         let allowed = self.grantable_roles(tenant)?;
         (!allowed.iter().any(|name| name == role)).then_some(allowed)
     }

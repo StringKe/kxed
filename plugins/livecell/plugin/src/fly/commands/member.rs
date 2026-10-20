@@ -8,8 +8,8 @@ use kxed_core::command::{
 use kxed_core::{AppCtx, AppErr, StatusCode};
 use kxed_livecell_fly::account::{AccountRecord, ManagerGuard, MemberRecord};
 
-/// 请求的角色与已有角色不同时 `AppErr` 的 code。
-const ROLE_MISMATCH_CODE: &str = "fly_role_mismatch";
+/// 账户已是成员而角色与请求的不同：与当前成员关系冲突的 409。
+const ROLE_CONFLICT_CODE: &str = "fly_role_conflict";
 
 fn not_a_member(username: &str, tenant: &str) -> AppErr {
     AppErr::new(
@@ -36,7 +36,7 @@ account_command! {
 
 /// 登记了 `with_roles` 时 `--role` 只收登记的角色（运维租户另收运维角色）：写错大小写不会静默生成一个没有权限的角色。没有登记时不限。
 fn check_role(accounts: &FlyAccounts, tenant: &str, role: &str) -> Result<(), AppErr> {
-    let Some(allowed) = accounts.ungrantable(tenant, role) else {
+    let Some(allowed) = accounts.role_choices_rejecting(tenant, role) else {
         return Ok(());
     };
     Err(usage_error(format!(
@@ -54,14 +54,14 @@ impl Command for MemberAdd {
         let user = require_user(ctx, self.username.as_deref(), self.id).await?;
         let admin = accounts.command_admin()?;
         admin.require_tenant(&self.tenant).await?;
-        let before = admin.role(user.id, &self.tenant).await?;
+        let before = admin.find_role(user.id, &self.tenant).await?;
         let added = match before {
             None => admin.add_member(user.id, &self.tenant, &self.role).await?,
             Some(_) => false,
         };
         // 输出回读到的角色：已有成员与并发的另一条命令都可能让它不是这次请求的那个。
         let role = admin
-            .role(user.id, &self.tenant)
+            .find_role(user.id, &self.tenant)
             .await?
             .ok_or_else(|| not_a_member(&user.username, &self.tenant))?;
         if role != self.role {
@@ -69,7 +69,7 @@ impl Command for MemberAdd {
                 "user {} is already a member of tenant {} with role {role}; nothing was changed, run `fly member update {} --id {} --role {}` to change the role",
                 user.username, self.tenant, self.tenant, user.id, self.role
             ))
-            .with_code(ROLE_MISMATCH_CODE));
+            .with_code(ROLE_CONFLICT_CODE));
         }
         Ok(Record::new()
             .field("user", user.id)
@@ -99,10 +99,10 @@ async fn change(
     };
     // 登记的清单在预检与 start 里已确认非空，空清单只来自 `--allow-no-manager`。
     let guard = ManagerGuard::keep(&managers).unwrap_or(ManagerGuard::ALLOW_NONE);
-    let admin = accounts.command_admin()?;
+    let admin = accounts.command_admin()?.with_guard(guard);
     let changed = match role {
-        Some(role) => admin.update_member(user.id, tenant, role, guard).await,
-        None => admin.remove_member(user.id, tenant, guard).await,
+        Some(role) => admin.update_member(user.id, tenant, role).await,
+        None => admin.remove_member(user.id, tenant).await,
     };
     match changed {
         Ok(()) => Ok(()),
@@ -146,7 +146,7 @@ impl Command for MemberUpdate {
         let user = require_user(ctx, self.username.as_deref(), self.id).await?;
         let before = accounts
             .command_admin()?
-            .role(user.id, &self.tenant)
+            .find_role(user.id, &self.tenant)
             .await?
             .ok_or_else(|| not_a_member(&user.username, &self.tenant))?;
         let updated = before != self.role;
@@ -188,7 +188,7 @@ impl Command for MemberRemove {
         let accounts = accounts(ctx)?;
         let role = accounts
             .command_admin()?
-            .role(user.id, &self.tenant)
+            .find_role(user.id, &self.tenant)
             .await?;
         role.map(drop)
             .ok_or_else(|| not_a_member(&user.username, &self.tenant))
@@ -278,7 +278,7 @@ impl Command for MemberShow {
         let accounts = accounts(ctx)?;
         let role = accounts
             .command_admin()?
-            .role(user.id, &self.tenant)
+            .find_role(user.id, &self.tenant)
             .await?
             .ok_or_else(|| not_a_member(&user.username, &self.tenant))?;
         Ok(Record::new()

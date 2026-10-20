@@ -1,5 +1,4 @@
 use super::{ActionScope, ActionState, ActionTarget, ResourceAction};
-use crate::i18n;
 use crate::resource::access::authorize_bounded;
 use crate::resource::feedback::{add_field_errors, notify_error};
 use crate::{ResourceContract, ResourceError, ResourceErrorKind};
@@ -28,7 +27,7 @@ impl ActionState {
         let result = self.execute(resource, action, params, ctx, selection).await;
         match result {
             Ok(true) => {
-                let completed = i18n::text(&*ctx, "fly-action-completed", &[]);
+                let completed = action.success_text(&*ctx);
                 ctx.notify("success", completed);
                 Some(true)
             }

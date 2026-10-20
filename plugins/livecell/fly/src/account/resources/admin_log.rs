@@ -3,14 +3,14 @@
 
 const TARGET: &str = "kxed::livecell::admin";
 
-/// 一次已生效的写入：`operator`（调用者的账户 id）在 `source` 页面上对账户 `user` 做了 `action`，`tenant` 与 `role` 只在动作涉及时给出。
+/// 一次已生效的写入：`actor`（调用者的账户 id）在 `source` 页面上对账户 `user` 做了 `action`，`tenant` 与 `role` 只在动作涉及时给出。
 pub(super) fn record(
     source: &'static str,
-    operator: i64,
+    actor: i64,
     action: &'static str,
     user: i64,
     tenant: Option<&str>,
     role: Option<&str>,
 ) {
-    tracing::info!(target: TARGET, source, operator, action, user, tenant, role, "Fly account administration");
+    tracing::info!(target: TARGET, source, actor, action, user, tenant, role, "Fly account administration");
 }

@@ -68,7 +68,7 @@ async fn deleting_from_the_users_page_revokes_the_sessions_at_once() {
         .await
         .unwrap();
     assert!(sessions.sessions(&erin).await.unwrap().is_empty());
-    assert_eq!(admin.user_id("erin").await.unwrap(), None);
+    assert_eq!(admin.find_user_id("erin").await.unwrap(), None);
     assert_eq!(sessions.sessions(&olivia).await.unwrap().len(), 1);
 
     let unregistered = accounts.users_resource::<Roles>().err();
@@ -82,7 +82,10 @@ async fn deleting_from_the_users_page_revokes_the_sessions_at_once() {
     let roles_only = FlyAccounts::clone(&accounts).with_roles::<Roles>();
     let unopened = roles_only.users_resource::<Roles>();
     assert!(
-        matches!(unopened.err(), Some(FlyAccountResourceError::NoOperators)),
+        matches!(
+            unopened.err(),
+            Some(FlyAccountResourceError::OperatorsNotRegistered)
+        ),
         "the users page needs with_operators"
     );
     let other = registered(&accounts, operators())

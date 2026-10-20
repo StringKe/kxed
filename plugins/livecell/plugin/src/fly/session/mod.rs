@@ -17,6 +17,7 @@ mod paths;
 mod roles;
 
 use paths::safe_path;
+pub(super) use roles::ROLES_NOT_REGISTERED_CODE;
 
 pub(super) const PENDING_KEY: &str = "fly.challenge";
 pub(super) const NOTICE_KEY: &str = "fly.notice";

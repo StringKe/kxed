@@ -94,7 +94,7 @@ mod elsewhere {
     }
 
     impl AccountAdmin for Ledger {
-        async fn create_tenant(&self, _: &str, _: &str) -> Result<(), AccountError> {
+        async fn create_tenant(&self, _: &str, _: &str) -> Result<bool, AccountError> {
             Err(UNUSED)
         }
         async fn provision_tenant(
