@@ -294,3 +294,38 @@ fn block_fields_are_validated_and_dehydrated_on_the_server_even_as_previews() {
         json!({"content": [{"id": "1", "kind": "hero", "headline": ""}]})
     );
 }
+
+/// 声明块按 key 建一次映射再查表：1000 个 store 块对 1000 个声明块，声明 key 的求值次数随块数线性增长，
+/// 逐块线性查找会到 50 万次以上。
+#[test]
+fn declared_blocks_are_matched_by_one_key_index() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::Arc;
+    const BLOCKS: usize = 1_000;
+    let calls = Arc::new(AtomicUsize::new(0));
+    let declared = (0..BLOCKS).map(|index| {
+        let calls = Arc::clone(&calls);
+        let key = move |_: &ClosureCtx<'_>| {
+            calls.fetch_add(1, Ordering::SeqCst);
+            format!("b{index}")
+        };
+        BuilderBlock::make(key, "hero")
+    });
+    let content = Builder::make("content").blocks(declared).types([hero()]);
+    let owned: Vec<_> = (0..BLOCKS)
+        .map(|index| json!({"id": format!("b{index}"), "kind": "hero", "headline": "h"}))
+        .collect();
+    let html = with_state(json!({ "content": owned }), |ctx: &ClosureCtx<'_>| {
+        content.render_with_context(ctx).into_string()
+    });
+    assert!(
+        html.contains("builder:content:b999"),
+        "the last block is rendered"
+    );
+    let calls = calls.load(Ordering::SeqCst);
+    assert!(
+        calls >= BLOCKS,
+        "each declared key is read for the index: {calls}"
+    );
+    assert!(calls <= 4 * BLOCKS, "key reads grow linearly: {calls}");
+}

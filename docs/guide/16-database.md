@@ -333,6 +333,7 @@ curl --silent --output /dev/null --write-out '%{http_code}\n' -X DELETE -H "auth
 | 全局 scope 加 `tenant_id`（如 `BelongsToTenant` trait） | 实体写 `#[kxed::tenant]`（租户列缺省 `tenant_id`），读 `Entity::find(&ctx)?`，写 `model.insert(&ctx, &db)`、`update`、`delete`；漏写租户编译不过 |
 | `DB::transaction(fn, 3)` | `ctx.transaction(3, \|txn\| async move { .. })`，冲突时整段重放 |
 | `DB::connection('analytics')` | `ctx.db_of("analytics")?` |
+| `SoftDeletes` 与 `created_by` 这类列 | 实体写 `#[kxed::audit]`，见 [审计列与软删除](#审计列与软删除) |
 | 乐观锁（版本列，并发编辑不互相覆盖） | 实体写 `#[kxed::lock_version]`，更新用 `model.update_checked(&db)`，租户实体是 `model.update_checked(&ctx, &db)`，版本不符返回 409 `database_version_conflict`；这三行见 [事务、第二个数据库与乐观锁](#事务第二个数据库与乐观锁) |
 
 ## 实体与迁移
@@ -347,7 +348,7 @@ curl --silent --output /dev/null --write-out '%{http_code}\n' -X DELETE -H "auth
 
 handler 用 `ctx.db()?` 取连接，SeaORM 返回的 `DbErr` 直接用 `?` 转成 `AppErr`：拿不到连接时是 503，库错误原文只进日志。
 
-- show 与 update 的参数 `Found<note::Entity>` 按路径里的 `{id}` 取一行，没有就 404 `not_found`，`id` 不是整数时 400 `invalid_path`；实体上的 `impl RouteBinding for Entity {}` 允许这样绑定，`#[kxed::tenant]` 与 `#[kxed::audit]` 实体不写这一行，宏自带只取当前租户、排除软删除行的版本。路由有多个参数时要指明主键在哪个参数（`const PARAM: Option<&'static str> = Some("note");`，宏实体写 `#[kxed::tenant(param = "note")]`），没指明或指明的参数不在其中是 500 `invalid_path`；只有一个参数的路由照旧取唯一参数，加了 `PARAM` 之后 `/notes/{id}` 不受影响。绑定不做授权，`/teams/{team}/notes/{note}` 取到的 note 不一定属于 team，要在 handler 里核对父键或 `ctx.authorize`，见 [路由模型绑定](../../plugins/seaorm/README.md#路由模型绑定)。update 把取到的行转成 `ActiveModel`，只改 `Set` 过的列。
+- show 与 update 的参数 `Found<note::Entity>` 按路径里的 `{id}` 取一行，没有就 404 `not_found`，`id` 不是整数时 400 `invalid_path`；实体上的 `impl RouteBinding for Entity {}` 允许这样绑定，`#[kxed::tenant]` 与 `#[kxed::audit]`（审计列与软删除，见 [下文](#审计列与软删除)）实体不写这一行，宏自带只取当前租户、排除软删除行的版本。路由有多个参数时要指明主键在哪个参数（`const PARAM: Option<&'static str> = Some("note");`，宏实体写 `#[kxed::tenant(param = "note")]`），没指明或指明的参数不在其中是 500 `invalid_path`；只有一个参数的路由照旧取唯一参数，加了 `PARAM` 之后 `/notes/{id}` 不受影响。绑定不做授权，`/teams/{team}/notes/{note}` 取到的 note 不一定属于 team，要在 handler 里核对父键或 `ctx.authorize`，见 [路由模型绑定](../../plugins/seaorm/README.md#路由模型绑定)。update 把取到的行转成 `ActiveModel`，只改 `Set` 过的列。
 - `destroy` 按受影响的行数判断这一行是否存在，删第二次得到 404。
 - `index` 的参数 `PageQuery` 读 `?page=&per_page=`，`per_page` 缺省 15、上限 100，越界是 400 `invalid_page`；`paginate_json` 先数同一条件下的总数，再取本页，返回 `{data, meta, links}` 的 `Collection`，`map` 把实体转成 `NoteView`。查询要自带 `order_by`。
 
@@ -370,6 +371,12 @@ handler 用 `ctx.db()?` 取连接，SeaORM 返回的 `DbErr` 直接用 `?` 转�
 多个租户共用 `notes` 表时，在实体上写 `#[kxed::tenant]`（取 `tenant_id` 列）。这个实体的查询和写入从此都先传租户：`note::Entity::find(&ctx)?`、`note::Entity::find_by_id(&ctx, id)?`、`model.insert(&ctx, &db)`、`model.update(&ctx, &db)`、`model.delete(&ctx, &db)`，忘了传就编译不过。租户取登录身份的 `Identity::tenant()`，请求体里的 `tenant_id` 会被覆盖；别的租户的行查不到，改和删都是 404。
 
 路径形如 `/tenants/{tenant}/notes` 的路由组再加 `tenant_route("tenant")`，路径里的租户与身份不符时 403 `tenant_mismatch`。不带租户条件的写法清单与 Task 里的用法见 [SeaORM plugin](../../plugins/seaorm/README.md#多租户作用域)。
+
+## 审计列与软删除
+
+要记录每行由谁、何时创建、修改与删除时，实体加 `#[kxed::audit]`：宏注入 `created_at`、`created_by_id`、`created_by_type`、对应的三个 `updated_*` 与可空的三个 `deleted_*`，`ActiveModel` 的 `insert` 与 `update` 按当前操作者自动写入，调用方对这些字段的赋值被覆盖。操作者取登录身份，Task 里取提交者，没有身份时是 `system`。
+
+`ActiveModel::delete` 返回错误，删除写 `audit::soft_delete::<E>(&db, condition)` 只填 `deleted_*`，`audit::restore` 恢复，`audit::force_delete` 物理删除；`E::find()` 不过滤已删除的行，读未删除的行用 `audit::find_visible::<E>()`。列的类型、操作者的来源与定期清理软删除行的写法见 [审计字段](../AUDIT.md)，建表与批量写入见 [SeaORM plugin 的审计实体](../../plugins/seaorm/README.md#审计实体)。
 
 ## 事务、第二个数据库与乐观锁
 

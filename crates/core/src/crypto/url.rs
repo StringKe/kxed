@@ -1,5 +1,5 @@
-//! 签名 URL：MAC 覆盖百分号编码后的 path、按键值排序的解码后 query 与 `expires`，不覆盖 scheme 与 Host，
-//! 同一个签名在反向代理前后都成立；`signature` 与 `expires` 是保留参数名。
+//! 签名 URL：MAC 覆盖百分号编码后的 path、按参数名稳定排序的解码后 query 与 `expires`，不覆盖 scheme 与 Host；
+//! 不同名参数换序后签名仍成立，同名参数的相对顺序在签名范围内；`signature` 与 `expires` 是保留参数名。
 
 use super::key::{mac_matches, AppKey, MacInput};
 use super::signer::{expires_after, unix_now, SignatureError, Signer};
@@ -137,8 +137,9 @@ fn decoded_pairs(query: &str) -> Vec<(String, String)> {
         .collect()
 }
 
+/// 只按参数名做稳定排序：handler 读 `?file=a&file=b` 的第一个值时，调换同名值必须让签名失效。
 fn sorted(mut pairs: Vec<(String, String)>) -> Vec<(String, String)> {
-    pairs.sort();
+    pairs.sort_by(|left, right| left.0.cmp(&right.0));
     pairs
 }
 

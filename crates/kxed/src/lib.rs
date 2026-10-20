@@ -63,6 +63,8 @@ pub use kxed_core::garde;
 
 pub use api::{AppErr, Result};
 pub use app::builder::App;
+/// 审计操作者：`Actor`、`current_actor`、`within_actor` 与审计列定义。开启 `seaorm-*` 后同一路径换成 SeaORM plugin 的超集模块，
+/// 这里的条目原样保留并指向同一个定义，另加属性宏 `#[kxed::audit]`、`soft_delete` 等实体函数；未开时这些附加条目不存在。
 #[cfg(not(any(
     feature = "seaorm-postgres",
     feature = "seaorm-mysql",
@@ -84,7 +86,8 @@ pub use kxed_core::{access, crypto, report, AppCtx, CallFailure};
     )))
 )]
 pub use kxed_plugin_seaorm::{audit, lock_version, tenant};
-/// 可信租户：`CurrentTenant` extractor、`tenant_route` layer 与 `TenantId`。
+/// 可信租户：`CurrentTenant` extractor、`tenant_route` layer 与 `TenantId`。开启 `seaorm-*` 后 `kxed::tenant` 同时是属性宏与 SeaORM plugin 的超集模块：
+/// 这里的条目原样保留并指向同一个定义，另加 `TenantScoped` 与 `*_in` 写入函数；未开时这些附加条目不存在，不会指向别的定义。
 #[cfg(not(any(
     feature = "seaorm-postgres",
     feature = "seaorm-mysql",

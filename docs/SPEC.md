@@ -1005,7 +1005,7 @@ HTTP/2（feature `http2`）由 `server.http.h2.enabled` 打开，只作用于公
 - `sign_url(path_and_query, Option<Duration>)` 签发 URL，`verify_url(path, query)` 校验。
 - `sign_token(purpose, &payload, ttl)` 签发 token，`verify_token::<T>(purpose, token)` 校验。
 
-签名只防篡改不保密。签发与加密只用 `app.key`；验签与解密同时接受 `app.previous_keys`。`sign_url` 把 path 里的空格与非 ASCII 字符按浏览器的规则百分号编码后签名，返回编码后的地址；URL 签名覆盖这段 path、排序后的解码 query 与 `expires`，不覆盖 Host，绝对地址按 `app.url` 拼接。过期时间精确到秒，`ttl` 不足一秒的部分向上取整。
+签名只防篡改不保密。签发与加密只用 `app.key`；验签与解密同时接受 `app.previous_keys`。`sign_url` 把 path 里的空格与非 ASCII 字符按浏览器的规则百分号编码后签名，返回编码后的地址；URL 签名覆盖这段 path、按参数名稳定排序的解码 query 与 `expires`，不覆盖 Host；不同名参数换序后签名仍有效，同名参数的相对顺序在签名范围内，绝对地址按 `app.url` 拼接。过期时间精确到秒，`ttl` 不足一秒的部分向上取整。
 
 `require_signature()` 是路由 layer，校验请求的原始 URI。`Cookies` extractor 提供 `add`、`remove`、`get` 及其 signed、private 变体，未写的属性缺省为 `Path=/`、`HttpOnly`、`SameSite=Lax`；写入由框架 HTTP pipeline 的 `CookieLayer` 转成 `Set-Cookie`。格式、密钥派生与轮换见 [crypto README](../crates/core/src/crypto/README.md)。
 

@@ -241,6 +241,8 @@ async fn confirmation_failures_share_the_login_two_factor_count() {
     );
 }
 
+/// 生成的恢复码格式不对时返回 `AppErr::invariant`，这一支没有分类用例：码由 `recovery_codes` 用系统随机源按固定格式生成，
+/// `hash_recovery_code` 对这种格式总是返回 `Some`，没有可注入的随机源能造出格式不对的码。
 #[tokio::test]
 async fn regenerating_replaces_every_recovery_code_and_disabling_clears_them() {
     let accounts = Account::default();

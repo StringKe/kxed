@@ -112,6 +112,29 @@ fn signer_urls_cover_path_sorted_query_and_expiry() {
     );
 }
 
+/// handler 读同名参数的第一个值时，调换同名值等于换了目标，必须验不过；不同名参数换序仍要验过。
+#[test]
+fn signer_urls_keep_the_order_of_repeated_parameters() {
+    let signer = Signer::new(key(1));
+    let url = signer
+        .sign_url("/download?file=b&page=2&file=a", None)
+        .unwrap();
+    let (path, query) = split(&url);
+    let signature = query.unwrap().rsplit('&').next().unwrap();
+    signer.verify_url(path, query).unwrap();
+    signer
+        .verify_url(path, Some(&format!("page=2&file=b&file=a&{signature}")))
+        .unwrap();
+    assert_eq!(
+        signer.verify_url(path, Some(&format!("file=a&page=2&file=b&{signature}"))),
+        Err(SignatureError::Invalid)
+    );
+    assert_eq!(
+        signer.verify_url(path, Some(&format!("file=a&file=b&page=2&{signature}"))),
+        Err(SignatureError::Invalid)
+    );
+}
+
 #[test]
 fn signer_urls_without_ttl_never_expire_and_keep_percent_encoded_paths() {
     let signer = Signer::new(key(1));

@@ -219,10 +219,50 @@ mod tests {
     use crate::outbound::ClientFrameSender;
     use crate::protocol::accept::PEER_UNRESPONSIVE_TIMEOUT;
     use crate::protocol::support::EventCount;
+    use kxed_core::{CallFailure, FailureClass};
     use kxed_presence::ClientFrame;
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::Arc;
     use tracing::Level;
+
+    struct EmptyEncoder;
+
+    impl TcpEncoder for EmptyEncoder {
+        fn encode(&mut self, _: bytes::Bytes, _: &mut BytesMut) -> std::result::Result<(), AppErr> {
+            Ok(())
+        }
+    }
+
+    impl TcpWriteHalf for tokio::io::DuplexStream {
+        fn peer_failed(&self) -> bool {
+            false
+        }
+    }
+
+    /// 输出越界是应用 codec 的缺陷，重发同一帧照样越界，而这一帧还没写出：结局已定且未执行。
+    #[tokio::test]
+    async fn a_codec_output_outside_the_wire_bound_is_a_settled_wiring_error() {
+        let termination = ConnectionTermination::new();
+        let (sender, mut receiver) = ClientFrameSender::channel(
+            Arc::new(tokio::sync::Semaphore::new(1 << 20)),
+            termination.clone(),
+        );
+        sender
+            .try_send_admitted(ClientFrame::Bytes(bytes::Bytes::from_static(b"frame")), 9)
+            .unwrap();
+        let (mut write, _peer) = tokio::io::duplex(64);
+        let error = custom_tcp_writer(
+            &mut write,
+            &mut receiver,
+            termination.subscribe(),
+            Box::new(EmptyEncoder),
+            64,
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(error.class(), FailureClass::Settled);
+        assert!(!error.may_have_executed());
+    }
 
     /// 对端断开属于对端问题：写失败结束 writer，但不按 handler 内部错误记 ERROR。
     #[tokio::test]

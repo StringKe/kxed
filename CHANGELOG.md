@@ -11,6 +11,7 @@
 - 快照里的整数累计耗时只用纳秒：`LivecellMetricsSnapshot::upload_handler_micros_total`（微秒）改为 `upload_handler_nanos_total`（纳秒），与 Event、Resident 的 `_nanos_total` 同一单位，`kxed_livecell_upload_handler_seconds_total` 不变。见 [livecell-snapshot-nanos](docs/UPGRADING.md#livecell-snapshot-nanos)。
 - Livecell 开关取值带域词：`kxed::plugins::livecell::SwitchMode` 改名 `LivecellSwitchMode`，`forward_builds` 改名 `should_build_forward`；`code-shape` 拒绝裸 `Mode` 与 `Policy` 的公开 enum 与 struct。见 [livecell-switch-mode](docs/UPGRADING.md#livecell-switch-mode)。
 - 授权诊断入口按错误类型命名：`kxed::access::AccessFailure` 改名 `AccessDiagnosticError` 并实现 `std::error::Error`，`GuardAccessRegistry::grants_detailed` 改名 `diagnose_grants`。见 [access-diagnostic-error](docs/UPGRADING.md#access-diagnostic-error)。
+- 签名 URL 的 query 改为按参数名稳定排序后签名，同名参数的相对顺序进入签名范围，`?file=a&file=b` 调换成 `?file=b&file=a` 后返回 403 `signature_invalid`；带同名参数、且这些值不是按字节升序排列的旧链接失效。见 [signed-url-repeated-parameters](docs/UPGRADING.md#signed-url-repeated-parameters)。
 - Cache：`Cache::acquire(key, owner, ttl)` 改为带持有者令牌的锁 `Cache::try_lock(key, ttl)`，返回 `Option<CacheLock>`，`CacheLock::release()` 只删仍是自己的锁，命令跑完释放后下一次运行立即取得到，`ttl` 只在进程崩溃时兜底；SPEC 与运维命令教程的命令单实例互斥只留这一种写法。见 [cache-try-lock](docs/UPGRADING.md#cache-try-lock)。
 - Cache：`try_lock` 的锁与缓存值分开存放，只按自己的 `ttl` 到期，容量淘汰、`time_to_idle`、`invalidate` 与 `invalidate_all` 都不再丢锁或释放锁；Redis 锁 key 移到 `kxed:cache:<prefix>:lock:<key>`，比较后删除脚本改发 `EVALSHA`；新增 `Cache::run_exclusive(key, ttl, work)` 一步完成取锁、运行与释放，释放失败只写 warn，命令单实例只留这一种写法；启动档命令进程里第一次在进程内后端上取锁时写一条 warn。见 [cache-lock-store](docs/UPGRADING.md#cache-lock-store)。
 - Fly 内置用户管理页统一用 user：`AccountsResource` 改名 `UsersResource`，`FlyAccounts::accounts_resource` 改名 `users_resource`，地址改为 `{panel}/users`，文案 key 改为 `fly-users-*`；`UsersResource::new` 必收删除后撤销会话的闭包，`with_session_revoker` 删除，`Operators` 的角色为空或与 `TenantRoles` 同名时构造失败；管理面删除不保住最后一个管理员的 `set_role` 与 `remove_member`，改角色与移出只走 `change_member`，`FlyAdmin` 补上它，新增必选方法 `create_tenant_with_member` 让开通租户一个事务完成；`fly member update` 与 `remove` 要给 `--manager-role` 或 `--allow-no-manager`；`list_users_by_prefix` 改按用户名排序翻页；新迁移 `m20261019_000002_fly_lookup_indexes`；Fly 列表空态句子不再代入复数标签，`ResourceContract` 未实现的写操作返回 `Failed` 而不是 `Denied`。见 [fly-users-page](docs/UPGRADING.md#fly-users-page)。
@@ -1039,6 +1040,7 @@
 ### 修复
 
 - 375px 宽的视口上 Modal 面板不再按 27.5rem 撑出视口：遮罩层的网格列改为视口内宽，面板按宽度阶梯与视口两者取小，Fly 用户页行内动作的确认弹窗在窄屏上完整显示。见 [SDUI 的浮层](docs/SDUI.md#浮层)。
+- 登录页是 `/登录` 这类非 ASCII 路径或含字面 `%` 时，未登录跳转的 `Location` 不再写出原样的 UTF-8 字节或坏转义：`login_url` 按 path 编码登录页，`Location` 构造失败归为 `Settled` 的接线错误。见 [AUTH 的签发与使用](docs/AUTH.md#签发与使用)。
 - SDUI 表格删掉末页唯一一行、批量删光整页或打开过期的页码深链接后，不再停在越界的空页上显示「暂无数据」：`TableState::load` 与 `ListState::load` 在页码模式下按总数退到最后一页再取一次，Fly 列表随后把地址改成这一页；游标模式不变。见 [SDUI 表格](docs/SDUI.md#表格)。
 - SDUI 与 Fly 无权标题统一为「无权访问」（Access denied），表格无权限行、`Result` 的 forbidden 状态与 Fly 的 `fly-access-denied` 不再分别写「无权限」「无访问权限」；记录 key 缺失或重复、分页方式不符这两类配置错误的表格文案改为「列表无法翻页 / 无法加载，请联系管理员处理」，原因写进 `kxed::livecell` 的 warn 日志。见 [SDUI 表格](docs/SDUI.md#表格)。
 - SDUI 表格工具条的筛选与列设置 summary、LightFilter 触发器与按钮同为字重 600、行高 1，按下同样深一级并下移 1px；Alert 关闭收拢改用 ease-in，与通知的收拢一致；浮层翻转后缩放原点仍按 `data-placement` 的限制登记在动效规则里。见 [SDUI 尺寸体系](docs/SDUI.md#尺寸体系) 与 [动效](docs/SDUI.md#动效)。
@@ -1160,6 +1162,8 @@
 
 ### 仓库
 
+- `docs-check` 的 `fault_matrix` 规则对首列与 PASS 格点名的用例做 `git diff`：行内代码是已跟踪文件的路径、或是至少含两个下划线且能在已跟踪 Rust 文件里找到 `fn` 定义的用例名时，该文件在所链 revision 之后有提交改动，这一格 FAIL；点名的用例名找不到定义，或以 `.rs` 结尾却不是从仓库根写起的已跟踪路径，这一格同样 FAIL。规则见 [故障矩阵](docs/FAULT-MATRIX.md)。
+- 术语表新增审计列与软删除（`#[kxed::audit]`、`Actor`）、`TaskHandle`、`TemplatesPlugin` 与 `render_template`、`UploadHandler` 四条，多义词 tenant 一节写明 `kxed::tenant` 与 `kxed::audit` 开启 `seaorm-*` 后只多出条目、原有条目不变；[关系数据库教程](docs/guide/16-database.md#审计列与软删除) 新增审计列与软删除一节并链到 [审计字段](docs/AUDIT.md)，对照 Laravel 表补 `SoftDeletes`，英文版同步。
 - code-shape 的谓词检查也覆盖 `pub trait` 块内返回 `bool` 的方法（trait 方法没有 `pub`，原来漏检）。
 - code-shape 的 CSS token 检查多拦两种写法：宽高写 em 字面量，以及间距写阶梯上的 rem 字面量（原来只拦阶梯外的值）；现有的 Kbd、Infolist 图标、表格评分星、固定列阴影、树连线、分页图标与进度条斜纹改读 token，新增 `--kxed-kbd-min-width` 与 `--kxed-stripe-size`，圆形图片改用 `--kxed-radius-pill`。见 [CSS token 检查](docs/SDUI.md#css-token-检查)。
 - code-shape 的谓词检查只认 `predicates::THIRD_PERSON` 登记的第三人称动词首词，`options`、`fields_ready` 这类复数名词首词不再按「以 s 结尾」放行；docs-check 的 `naming_exceptions` 同时核对 NAMING「组件开关」列出的状态词与 `setters::STATES` 逐词相同。见 [NAMING 第 3 节](docs/NAMING.md#3-方法与函数)。

@@ -84,7 +84,7 @@ Security 在 `security.trusted_proxy.policy = "forwarded_headers"` 时用它算�
 
 泄露时换新 key，旧 key 不放进 `app.previous_keys`，滚动重启；此后旧 key 签发的全部内容失效。计划内的轮换步骤见 [crypto README](crates/core/src/crypto/README.md#轮换)。
 
-签名 URL 的签名不覆盖 scheme 与 Host，同一组 `app.key` 的任一部署都认同一条链接；不同环境（测试、生产）要用不同的 `app.key`。签名 URL 带 `expires` 时只在期限内有效，不带时永久有效，退订、邀请这类链接都应给出 TTL。
+签名 URL 的签名不覆盖 scheme 与 Host，同一组 `app.key` 的任一部署都认同一条链接；query 按参数名稳定排序后签名，不同名参数可以换序，同名参数（`?file=a&file=b`）调换相对顺序后签名失效，读第一个值的 handler 拿不到被换进来的值；不同环境（测试、生产）要用不同的 `app.key`。签名 URL 带 `expires` 时只在期限内有效，不带时永久有效，退订、邀请这类链接都应给出 TTL。
 
 `app.key` 只属于一个应用，不在两个应用之间共用：共用后一个应用被攻破，另一个的 cookie、签名 URL、加密数据与派生密钥一起失效。两个应用之间的 webhook 配同一个显式 `webhooks.<name>.secret`。
 

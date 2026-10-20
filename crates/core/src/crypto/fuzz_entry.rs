@@ -104,7 +104,7 @@ fn prefixed(prefix: u8, parts: &[&str]) -> Vec<u8> {
     seed
 }
 
-/// 合法种子：每个解码面各一个能通过校验的输入，另有长度正好到上限的密文，最后一个是超过上限一个字符、在解码前被拒的密文。
+/// 合法种子：每个解码面各一个能通过校验的输入，签名 URL 另有一条带同名参数的，再有长度正好到上限的密文，最后一个是超过上限一个字符、在解码前被拒的密文。
 pub fn seeds() -> Vec<Vec<u8>> {
     let signer = Signer::new(key());
     let keys = Keyring::new(key(), None);
@@ -119,6 +119,9 @@ pub fn seeds() -> Vec<Vec<u8>> {
     let url = signer
         .sign_url("/unsubscribe?u=7&list=news", None)
         .expect("seed url");
+    let repeated = signer
+        .sign_url("/download?file=b&page=2&file=a", None)
+        .expect("seed url with a repeated parameter");
     let encrypted = Crypto::new(key())
         .encrypt_json("billing", &serde_json::json!({"card": "4242"}))
         .expect("seed ciphertext");
@@ -132,6 +135,7 @@ pub fn seeds() -> Vec<Vec<u8>> {
     vec![
         format!("invite\0{token}").into_bytes(),
         prefixed(URL, &[&url]),
+        prefixed(URL, &[&repeated]),
         prefixed(CIPHERTEXT, &["billing", &encrypted]),
         prefixed(PRIVATE_COOKIE, &["cart", &private]),
         prefixed(SIGNED_COOKIE, &["seen", &signed]),
@@ -214,9 +218,13 @@ mod tests {
     #[test]
     fn every_seed_is_accepted_by_its_decoder() {
         let mut seeds = super::seeds();
-        assert_eq!(seeds.len(), 7);
+        assert_eq!(seeds.len(), 8);
         let oversized = seeds.pop().expect("the oversized seed");
         assert!(!super::signed_token(&oversized));
+        let swapped = String::from_utf8(seeds[2].clone())
+            .expect("utf-8 seed")
+            .replacen("file=b&page=2&file=a", "file=a&page=2&file=b", 1);
+        assert!(!super::signed_token(swapped.as_bytes()));
         for seed in seeds {
             assert!(super::signed_token(&seed), "{seed:?}");
         }

@@ -229,6 +229,43 @@ async fn a_repeated_login_page_boots_and_a_registration_after_build_is_rejected(
     running.shutdown().await.unwrap();
 }
 
+/// 非 ASCII 的登录页按解码形式登记，跳转地址按 path 编码；浏览器照 `Location` 请求编码后的地址，登录页仍匿名可达。
+/// axum 按请求的编码形式匹配路由，所以路由写编码后的路径。
+#[tokio::test]
+async fn a_non_ascii_login_page_receives_guests_through_an_encoded_location() {
+    let admin = AuthGuard::new("admin")
+        .unwrap()
+        .with_store(store(), accepting());
+    let plugin = AuthPlugin::new()
+        .with_store(store(), accepting())
+        .with_login_page("/登录")
+        .guard(admin);
+    let login = "/%E7%99%BB%E5%BD%95";
+    let mut running = harness(&[])
+        .plugin(plugin)
+        .boot_http(
+            Router::new()
+                .route("/orders", get(|| async { "page" }))
+                .route(login, get(|| async { "page" })),
+            None,
+        )
+        .await
+        .unwrap();
+    let router = running.http().unwrap();
+    assert_eq!(
+        call(&router, Method::GET, "/orders", Some(BROWSER), None).await,
+        (
+            StatusCode::FOUND,
+            Some(format!("{login}?return_to=%2Forders"))
+        )
+    );
+    assert_eq!(
+        call(&router, Method::GET, login, Some(BROWSER), None).await,
+        (StatusCode::OK, None)
+    );
+    running.shutdown().await.unwrap();
+}
+
 /// 应用直接在非缺省 guard 上写 `AuthGuard::with_login_page`，与 plugin 登记同一结果：本 guard 的页面导航 302 到它，登录页匿名可达。
 fn admin_with_login_page() -> AuthPlugin {
     let admin = AuthGuard::new("admin")

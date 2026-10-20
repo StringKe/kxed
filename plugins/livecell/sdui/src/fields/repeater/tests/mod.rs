@@ -188,6 +188,40 @@ fn cloneable_items_render_their_fields_once_and_clone_nested_rendered_fields() {
     assert!(!html.contains("0000"), "{html}");
 }
 
+/// 声明条目按 key 建一次映射再查表：1000 条 store 条目对 1000 条声明，声明 key 的求值次数随条目数线性增长，
+/// 逐条线性查找会到 50 万次以上。
+#[test]
+fn declared_items_are_matched_by_one_key_index() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::Arc;
+    const ITEMS: usize = 1_000;
+    let calls = Arc::new(AtomicUsize::new(0));
+    let declared = (0..ITEMS).map(|index| {
+        let calls = Arc::clone(&calls);
+        RepeaterItem::make(move |_: &ClosureCtx<'_>| {
+            calls.fetch_add(1, Ordering::SeqCst);
+            format!("k{index}")
+        })
+    });
+    let members = Repeater::make("members").items(declared);
+    let owned: Vec<_> = (0..ITEMS)
+        .map(|index| json!({"id": format!("k{index}")}))
+        .collect();
+    let html = with_state(json!({ "members": owned }), |ctx: &ClosureCtx<'_>| {
+        members.render_with_context(ctx).into_string()
+    });
+    assert!(
+        html.contains("repeater:members:k999"),
+        "the last item is rendered"
+    );
+    let calls = calls.load(Ordering::SeqCst);
+    assert!(
+        calls >= ITEMS,
+        "each declared key is read for the index: {calls}"
+    );
+    assert!(calls <= 4 * ITEMS, "key reads grow linearly: {calls}");
+}
+
 #[test]
 fn item_label_falls_back_to_content_and_stays_per_item() {
     let html = with_state(

@@ -21,6 +21,8 @@ mod frames;
 mod lease;
 mod proxy;
 mod rejection;
+#[cfg(test)]
+mod tests;
 
 pub(crate) use channels::{ChannelReceiver, ChannelRegistration, LivecellChannels};
 pub(crate) use chunks::{frames_with, PROXY_THRESHOLD};
