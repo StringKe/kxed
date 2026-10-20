@@ -376,7 +376,7 @@ handler 用 `ctx.db()?` 取连接，SeaORM 返回的 `DbErr` 直接用 `?` 转�
 
 要记录每行由谁、何时创建、修改与删除时，实体加 `#[kxed::audit]`：宏注入 `created_at`、`created_by_id`、`created_by_type`、对应的三个 `updated_*` 与可空的三个 `deleted_*`，`ActiveModel` 的 `insert` 与 `update` 按当前操作者自动写入，调用方对这些字段的赋值被覆盖。操作者取登录身份，Task 里取提交者，没有身份时是 `system`。
 
-`ActiveModel::delete` 返回错误，删除写 `audit::soft_delete::<E>(&db, condition)` 只填 `deleted_*`，`audit::restore` 恢复，`audit::force_delete` 物理删除；`E::find()` 不过滤已删除的行，读未删除的行用 `audit::find_visible::<E>()`。列的类型、操作者的来源与定期清理软删除行的写法见 [审计字段](../AUDIT.md)，建表与批量写入见 [SeaORM plugin 的审计实体](../../plugins/seaorm/README.md#审计实体)。
+`ActiveModel::delete` 返回错误，删除写 `audit::soft_delete::<E>(&db, condition)`，它写 `deleted_*`，同时把 `updated_*` 更新为当前操作者，已删除的行重复删除不改写第一次的删除者；`audit::restore` 恢复，`audit::force_delete` 物理删除；`E::find()` 不过滤已删除的行，读未删除的行用 `audit::find_visible::<E>()`。列的类型、操作者的来源与定期清理软删除行的写法见 [审计字段](../AUDIT.md)，建表与批量写入见 [SeaORM plugin 的审计实体](../../plugins/seaorm/README.md#审计实体)。
 
 ## 事务、第二个数据库与乐观锁
 
