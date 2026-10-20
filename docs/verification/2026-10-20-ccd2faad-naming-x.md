@@ -10,7 +10,7 @@
 | `cargo xtask fuzz lock`、fuzz-check、fuzz 的 `seeds` 用例、`cargo xtask fuzz replay` | PASS |
 | tests/ui 快照 | PASS：`TRYBUILD=overwrite` 在 all-features 与默认 feature 下都没有改动快照，随后正常运行 PASS；`crates/macros/README.md` 的 `Result<(), ()>` 段落与 `config_section_derive.stderr` 的首行一致 |
 | ego lite 走查 livecell-foundation 与 fly-tenant 中英文，1440 与 375 宽 | PASS：见「界面走查」；锁定 `FileUpload` 已有文件的行有了浏览器证据，KNOWN-ISSUES 的 `locked-file-upload-browser` 一行改为 PASS 并保留锚点，原因见 [该行](../KNOWN-ISSUES.md#locked-file-upload-browser) |
-| `verify-all --only readme-consumer` | UNKNOWN：本轮 HEAD 未推送，推送后由主会话补跑，见 [KNOWN-ISSUES](../KNOWN-ISSUES.md#release-and-verify-all) |
+| `verify-all --only readme-consumer` | UNKNOWN -> PASS：本轮 HEAD 未推送；推送后在 `d6e09d29` 上 PASS，见 [readme-consumer 记录](2026-10-20-d6e09d29-verify-all-readme-consumer.md) |
 | 未运行 | 见「未运行」表 |
 
 ## 改动
@@ -107,7 +107,7 @@ GLOSSARY 的 cache 锁条目已按 X1 notes 写成 `run_exclusive` 是配方、`
 
 | 项 | 状态 | 原因 |
 | --- | --- | --- |
-| `cargo xtask verify-all --only readme-consumer` | UNKNOWN | 本轮 HEAD 未推送，推送后由主会话补跑，见 [KNOWN-ISSUES](../KNOWN-ISSUES.md#release-and-verify-all) |
+| `cargo xtask verify-all --only readme-consumer` | UNKNOWN -> PASS | 本轮 HEAD 未推送；推送后在 `d6e09d29` 上 PASS，见 [readme-consumer 记录](2026-10-20-d6e09d29-verify-all-readme-consumer.md) |
 | `cargo xtask release --only deploy-template` | SKIP | 本批只改了 `deploy/ec2/README.md` 的链接，没有改示例二进制名 |
 | `cargo xtask protocol-smoke` | UNKNOWN | 它连接已部署的 full-backend，由 verify-all 的部署 smoke 驱动，本轮没有部署拓扑，见 [KNOWN-ISSUES](../KNOWN-ISSUES.md#release-and-verify-all) |
 | mysql 上的 task-sql、task-sql-pause、task-sql-clock、task-sql-blackhole、resident-sql、seaorm、auth、auth-sql-pause、auth-sql-blackhole、session-sql、search-db、search-sync、event-durable；tidb 上的 task-sql、seaorm、auth、session-sql、search-db、search-sync、notify、event-durable；valkey 上的 task-kv、event-durable；redis 上的 event-durable | UNKNOWN | 由核心文件触发、只跑了第一个后端；本批改了 Fly 账户 SQL（已在 mysql 与 tidb 补跑 fly）与 Cache 的 Redis 锁和脚本（已在 valkey 补跑 cache），没有改 Task、Resident、auth、session、search 与 Event 的存储，登记在 [KNOWN-ISSUES](../KNOWN-ISSUES.md#first-backend-rounds) |

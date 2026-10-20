@@ -33,6 +33,7 @@
 
 | 日期 | 代码身份 | 覆盖范围 |
 | --- | --- | --- |
+| [2026-10-20 本机 d6e09d29 verify-all](2026-10-20-d6e09d29-verify-all-readme-consumer.md) | `d6e09d29` | verify-all 局部运行（只含 readme-consumer，其余阶段 SKIP，不是完整 verify-all）：PASS 1，FAIL 0，UNKNOWN 0，SKIP 8 |
 | [2026-10-20 本机 28584338 verify-all](2026-10-20-28584338-verify-all-readme-consumer.md) | `28584338` | verify-all 局部运行（只含 readme-consumer，其余阶段 SKIP，不是完整 verify-all）：PASS 1，FAIL 0，UNKNOWN 0，SKIP 8 |
 | [2026-10-12 本机 d6784d5e verify-all](2026-10-12-d6784d5e-verify-all.md) | `d6784d5e` | verify-all 中途停止：gate、release、bench、deploy、services 与真实库轮次已运行，fuzz、reliability 没有运行，记为 UNKNOWN；PASS 72，FAIL 7，UNKNOWN 3，SKIP 0；未通过：bench kxed-surfaces N=1 floors、deploy compose-nginx、deploy compose-caddy、deploy compose-split、deploy compose-full-stack、deploy ec2-proxy、rounds task-sql pg、rounds task-sql mysql、fuzz fuzz、reliability reliability |
 | [2026-10-08 本机 d12a3841 verify-all](2026-10-08-d12a3841-verify-all-gate-release-bench-deploy-services-up-rounds-fuzz.md) | `d12a3841` | verify-all 局部运行（只含 gate、release、bench、deploy、services-up、rounds、fuzz，其余阶段 SKIP，不是完整 verify-all）：PASS 118，FAIL 0，UNKNOWN 1，SKIP 1；未通过：bench kxed-surfaces N=1 floors |
@@ -51,7 +52,7 @@
 
 | 日期 | 代码身份 | 覆盖范围 |
 | --- | --- | --- |
-| [2026-10-20 本机命名统一第 x 批 ccd2faad 合入后完整 gate、release 定向步骤、真实库轮次与界面走查](2026-10-20-ccd2faad-naming-x.md) | 代码身份 `ccd2faad`，工作区干净；含 X1、X3、X2、X4 四组 | gate 全部步骤、release 四步、25 个真实库轮次与 mysql、tidb 的 fly、valkey 的 cache、集群场景、fuzz 与 ego lite 走查 PASS（含首跑 FAIL -> PASS 的 browser-check、browser-regression，锁定 RichText 工具栏键被 Trix 重新启用的修复）；readme-consumer 推送后补跑；db-outage、其余后端轮次、release 其余步骤、upgrade-mix、性能与 fuzz 变异运行 UNKNOWN |
+| [2026-10-20 本机命名统一第 x 批 ccd2faad 合入后完整 gate、release 定向步骤、真实库轮次与界面走查](2026-10-20-ccd2faad-naming-x.md) | 代码身份 `ccd2faad`，工作区干净；含 X1、X3、X2、X4 四组 | gate 全部步骤、release 四步、25 个真实库轮次与 mysql、tidb 的 fly、valkey 的 cache、集群场景、fuzz 与 ego lite 走查 PASS（含首跑 FAIL -> PASS 的 browser-check、browser-regression，锁定 RichText 工具栏键被 Trix 重新启用的修复）；readme-consumer 推送后在 `d6e09d29` 上 PASS；db-outage、其余后端轮次、release 其余步骤、upgrade-mix、性能与 fuzz 变异运行 UNKNOWN |
 | [2026-10-20 本机命名统一第 w 批 c257bae2 合入后完整 gate、release 定向步骤、真实库轮次与界面走查](2026-10-20-c257bae2-naming-w.md) | 代码身份 `c257bae2`，工作区干净；含 W4、W1、W3、W2 四组 | gate 全部步骤、release 四步、`--affected` 选出的 7 个真实库轮次与 mysql、tidb 的 fly、valkey 的 cache、集群场景、fuzz 与 ego lite 走查 PASS（含首跑 FAIL -> PASS 的 browser-regression 与走查修复）；readme-consumer 推送后在 `28584338` 上 PASS；db-outage、其余后端轮次、release 其余步骤、verify-all、reliability UNKNOWN |
 | [2026-10-19 本机命名统一第 v 批 074f8a4e 合入后完整 gate、release 定向步骤、真实库轮次与界面走查](2026-10-19-074f8a4e-naming-v.md) | 代码身份 `074f8a4e`，工作区干净；含 V4、V3、V2、V1 四组与一个用例修复提交 | gate 全部步骤、release 四步、25 个真实库轮次、集群场景、fuzz 与 ego lite 走查 PASS（含首跑 FAIL -> PASS 的 browser-regression 与走查修复）；readme-consumer 推送后 PASS；db-outage、其余后端轮次、release 其余步骤、verify-all、reliability UNKNOWN |
 | [2026-10-19 本机命名统一第 u 批 49a56476 合入后完整 gate、release 定向步骤、真实库轮次与界面走查](2026-10-19-49a56476-naming-u.md) | 代码身份 `49a56476`，工作区干净；含 U4、U5、U1、U2、U3 五组 | gate 全部步骤、release 四步、25 个真实库轮次、集群场景、fuzz 与 ego lite 走查 PASS（含首跑 FAIL -> PASS 的 test、browser-check 与 browser-regression）；readme-consumer 推送后 PASS；db-outage、其余后端轮次、release 其余步骤、verify-all、reliability UNKNOWN |
