@@ -12737,7 +12737,7 @@ match collection {
 
 ## cache-lock-store
 
-引入提交：Unreleased
+引入提交：`e8e21920`（2026-10-20）
 
 `try_lock` 的锁原来与缓存值存在一处：进程内后端写满后 Moka 的容量准入会丢掉刚取得的锁，同一进程里出现两个持有者；两种后端的锁期限都被 `cache.time_to_idle` 截短，`invalidate` 与 `invalidate_all` 也会释放全部锁。命令单实例的写法要手写取锁、接住结果、释放三步，`lock.release().await?` 释放失败时把已经做完的工作报成 503。现在锁与缓存值分开存放，只按自己的 `ttl` 到期；新增 `Cache::run_exclusive(key, ttl, work)` 一步完成取锁、运行与释放，释放失败只写 warn，见 [cache 的 Cache 句柄](../plugins/cache/README.md#cache-句柄)。
 
@@ -12772,7 +12772,7 @@ let Some(orders) = ctx.cache()?.run_exclusive("orders:reconcile", ttl, || reconc
 
 ## sdui-readonly-locked
 
-引入提交：Unreleased
+引入提交：`585e3ec0`（2026-10-20）
 
 readonly 原来有两种运行期语义：普通字段的控件带 `data-livecell-bind`，浏览器直接发 `field:` 写入就能改值，组合字段的写入却被丢弃。现在 disabled 与 readonly 的每个字段都在外壳渲染时向 runtime 登记为锁定，浏览器写入一律不落地；整值写到锁定路径的祖先（锁定 `lines.0.parts` 时写 `field:lines.0`）同样丢弃。handler 经 `EventCtx::write_field` 的写入是服务端写入，不受锁定约束。规则见 [SDUI 校验与提交面](SDUI.md#校验与提交面) 与 [LIVECELL 7.1](LIVECELL.md#71-field-store-与集合引用)。
 
@@ -12806,7 +12806,7 @@ let locked = matches!(collections.get(":locked"), Some(RenderedCollection::Locke
 
 ## fly-member-guard
 
-引入提交：Unreleased
+引入提交：`739dfad9`（2026-10-20）
 
 改角色与移出原来合成一个 `change_member(user, tenant, change, managers)`：管理员角色是字符串切片，空切片表示有意清空，被拒时返回 `Ok(false)`，handler 里照文档写 `?;` 会把拒绝当成成功；命令却报 409，`fly member update` 与 `remove` 每次都要手写 `--manager-role`。用户管理页的 `Operators` 只在 `with_panels` 回调里核对，`config check` 放过错误的运维范围。现在改角色与移出是 `update_member` 与 `remove_member` 两个方法，拒绝是 `AccountError::LastManager`（`FlyAdmin` 与命令都是 409 `fly_last_manager_conflict`），保住管理员的方式是 `ManagerGuard`；租户角色与运维范围登记在账户 plugin 上，命令缺省按登记的角色判定，`config check` 与 start 用同一个判定核对 `Operators`。成员角色可以带显示名，`ResourceContract::run_action` 没实现时与三个写操作一样是 `Failed`，用户管理页、成员页与 `fly` 命令的高权限写入各留一条 target 为 `kxed::livecell::admin` 的日志。
 
