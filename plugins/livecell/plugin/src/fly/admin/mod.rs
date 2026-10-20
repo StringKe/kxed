@@ -242,7 +242,7 @@ impl FlyAdmin<'_> {
 
     /// 返回是否新加了成员关系：已存在时保留原角色并返回 `false`；用 [`Self::find_role`] 回读生效的角色，改角色用 [`Self::update_member`]。
     /// 登记了 `with_roles` 时 `role` 要是登记的角色（运维租户另收运维角色），否则什么都不写，返回 422 `fly_invalid_role`；
-    /// 经 `admin_for(actor)` 取得时调用者此刻要是这个租户的管理员，`role` 不高于他的角色，否则是 403。
+    /// 经 `admin_for(actor)` 取得时调用者此刻要是这个租户的管理员，`role` 不高于他的角色，运维角色只有运维能授予，否则是 403。
     pub async fn add_member(&self, user: i64, tenant: &str, role: &str) -> Result<bool, AppErr> {
         self.check_role(tenant, role)?;
         self.check_grant(tenant, role).await?;
@@ -255,11 +255,11 @@ impl FlyAdmin<'_> {
     }
 
     /// 改成员角色，见 `AccountAdmin::update_member`；`role` 的核对同 [`Self::add_member`]。缺省保住 `with_roles` 登记的管理员角色（[`Self::with_guard`] 换一份），
-    /// 经 `admin_for(actor)` 取得时另按内置成员页的上限在写入的事务里判定，越权是 403。改动会让租户里不再有管理员时什么都不改，
+    /// 经 `admin_for(actor)` 取得时另按内置成员页的上限在写入的事务里判定，改成、改走或移出运维角色要调用者本身是运维，越权是 403。改动会让租户里不再有管理员时什么都不改，
     /// 返回带 code `fly_last_manager_conflict` 的 409；不是成员是带 code `fly_member_not_found` 的 404。
     pub async fn update_member(&self, user: i64, tenant: &str, role: &str) -> Result<(), AppErr> {
         self.check_role(tenant, role)?;
-        let guard = self.member_guard()?;
+        let guard = self.member_guard(tenant)?;
         let updated = self.admin.update_member(user, tenant, role, guard).await;
         updated.map_err(|error| self.failure(error))?;
         self.record("member.update", Some(user), Some(tenant), Some(role));
@@ -268,7 +268,7 @@ impl FlyAdmin<'_> {
 
     /// 移出租户，见 `AccountAdmin::remove_member`；守卫与失败同 [`Self::update_member`]。
     pub async fn remove_member(&self, user: i64, tenant: &str) -> Result<(), AppErr> {
-        let guard = self.member_guard()?;
+        let guard = self.member_guard(tenant)?;
         let removed = self.admin.remove_member(user, tenant, guard).await;
         removed.map_err(|error| self.failure(error))?;
         self.record("member.remove", Some(user), Some(tenant), None);

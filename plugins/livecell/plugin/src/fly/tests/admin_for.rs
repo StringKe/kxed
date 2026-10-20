@@ -86,6 +86,59 @@ async fn an_actor_grants_no_more_than_their_own_role() {
     std::fs::remove_dir_all(directory).unwrap();
 }
 
+/// 运维角色不在 `R` 里，不按「清单外的旧角色谁都能改」处理：运维租户里的租户管理员授予、降级或移出运维都是 403，什么都不写；运维自己能做这三件事。
+#[tokio::test]
+async fn only_an_operator_grants_or_revokes_an_operator_role() {
+    let directory = scratch();
+    let registered = |plugin: crate::FlyDatabaseAccountPlugin| {
+        let operators = Operators::new("ops", ["operator"]);
+        plugin.with_roles::<Roles>().with_operators(operators)
+    };
+    let mut running = booted_with(&directory, registered).await;
+    let accounts = running.require_state::<FlyAccounts>().unwrap();
+    let admin = accounts.admin().unwrap();
+    assert!(admin.create_tenant("ops", "Operations").await.unwrap());
+    let alice = admin.create_user(account("alice")).await.unwrap();
+    let dave = admin.create_user(account("dave")).await.unwrap();
+    let olivia = admin.create_user(account("olivia")).await.unwrap();
+    let oscar = admin.create_user(account("oscar")).await.unwrap();
+    admin.add_member(alice, "ops", "owner").await.unwrap();
+    admin.add_member(olivia, "ops", "operator").await.unwrap();
+    admin.add_member(oscar, "ops", "operator").await.unwrap();
+    let forbidden = |status: StatusCode| assert_eq!(status, StatusCode::FORBIDDEN);
+    let role = |user| admin.find_role(user, "ops");
+
+    let as_alice = accounts.admin_for(alice).unwrap();
+    let granted = as_alice.add_member(dave, "ops", "operator").await;
+    forbidden(granted.unwrap_err().status());
+    assert_eq!(role(dave).await.unwrap(), None);
+    let demoted = as_alice.update_member(oscar, "ops", "member").await;
+    forbidden(demoted.unwrap_err().status());
+    let promoted = as_alice.update_member(alice, "ops", "operator").await;
+    forbidden(promoted.unwrap_err().status());
+    let removed = as_alice.remove_member(oscar, "ops").await;
+    forbidden(removed.unwrap_err().status());
+    assert_eq!(role(oscar).await.unwrap().as_deref(), Some("operator"));
+    assert_eq!(role(alice).await.unwrap().as_deref(), Some("owner"));
+
+    let as_olivia = accounts.admin_for(olivia).unwrap();
+    assert!(as_olivia.add_member(dave, "ops", "operator").await.unwrap());
+    as_olivia
+        .update_member(dave, "ops", "member")
+        .await
+        .unwrap();
+    as_olivia
+        .update_member(dave, "ops", "operator")
+        .await
+        .unwrap();
+    as_olivia.remove_member(oscar, "ops").await.unwrap();
+    assert_eq!(role(dave).await.unwrap().as_deref(), Some("operator"));
+    assert_eq!(role(oscar).await.unwrap(), None);
+
+    running.shutdown().await.unwrap();
+    std::fs::remove_dir_all(directory).unwrap();
+}
+
 /// 没有 `with_roles` 登记就没有可比的角色：`admin_for` 是 500 `fly_roles_not_registered`，不退化成不设上限。
 #[tokio::test]
 async fn admin_for_needs_registered_roles() {

@@ -4,7 +4,7 @@
 mod presentation;
 
 use super::recent::Recent;
-use super::roles::{self, TenantRoles};
+use super::roles::{self, Operators, TenantRoles};
 use super::{admin_log, after, denied, id_cursor, input_failure, page, Accounts, Read};
 use crate::account::{AccountError, ManagerGuard, MemberRecord, SharedAccountService};
 use crate::i18n::text;
@@ -18,6 +18,7 @@ use kxed_livecell_sdui::{
 use presentation::{value, CHANGE_ROLE, REMOVE};
 use serde_json::Value;
 use std::marker::PhantomData;
+use std::sync::Arc;
 
 const SOURCE: &str = "members_page";
 
@@ -26,6 +27,7 @@ const SOURCE: &str = "members_page";
 pub struct MembersResource<R> {
     accounts: Accounts,
     members: Recent<(String, i64), Option<MemberRecord>>,
+    operators: Option<Arc<Operators>>,
     roles: PhantomData<fn() -> R>,
 }
 
@@ -34,6 +36,7 @@ impl<R> Clone for MembersResource<R> {
         Self {
             accounts: self.accounts.clone(),
             members: self.members.clone(),
+            operators: self.operators.clone(),
             roles: PhantomData,
         }
     }
@@ -52,7 +55,24 @@ impl<R: TenantRoles> MembersResource<R> {
         Self {
             accounts: Accounts::new(service, guard.as_ref()),
             members: Recent::default(),
+            operators: None,
             roles: PhantomData,
+        }
+    }
+
+    /// 用户管理页的运维范围：运维租户的这一页里，运维角色的成员不归租户管理员管，只有运维能授予或撤销运维角色。
+    pub fn with_operators(self, operators: Operators) -> Self {
+        Self {
+            operators: Some(Arc::new(operators)),
+            ..self
+        }
+    }
+
+    /// `tenant` 里的运维角色，不是运维租户时为空。
+    fn operator_roles(&self, tenant: &str) -> &[String] {
+        match &self.operators {
+            Some(operators) if operators.tenant == tenant => &operators.roles,
+            _ => &[],
         }
     }
 
@@ -112,7 +132,8 @@ impl<R: TenantRoles> MembersResource<R> {
             return Ok(false);
         }
         let member = self.member(scope, id, read).await?;
-        Ok(roles::rank::<R>(&member.role) >= scope.rank)
+        let operator = self.operator_roles(&scope.tenant).contains(&member.role);
+        Ok(!operator && roles::rank::<R>(&member.role) >= scope.rank)
     }
 
     /// 新角色要在 `R::ROLES` 里，且不高于调用者自己的角色；不合时错误落在角色字段上。
@@ -136,7 +157,9 @@ impl<R: TenantRoles> MembersResource<R> {
     ) -> Result<(), ResourceError> {
         let managers = R::managers();
         let guard = ManagerGuard::keep(&managers).ok_or_else(denied)?;
-        let guard = guard.by_actor(scope.actor, R::ROLES);
+        let guard = guard
+            .by_actor(scope.actor, R::ROLES)
+            .with_operator_roles(self.operator_roles(&scope.tenant));
         let admin = self.accounts.admin()?;
         let changed = match role {
             Some(role) => admin.update_member(id, &scope.tenant, role, guard).await,

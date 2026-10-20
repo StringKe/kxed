@@ -24,8 +24,9 @@ impl<'a> FlyAdmin<'a> {
         .with_code(INVALID_ROLE_CODE))
     }
 
-    /// 改角色与移出用的守卫：`with_guard` 给的那一份，否则是登记的管理员角色；带了调用者时再接上他与登记的角色。
-    pub(super) fn member_guard(&self) -> Result<ManagerGuard<'a>, AppErr> {
+    /// 改角色与移出用的守卫：`with_guard` 给的那一份，否则是登记的管理员角色；带了调用者时再接上他与登记的角色，
+    /// `tenant` 是运维租户时另接上运维角色，运维角色只有运维能授予或撤销。
+    pub(super) fn member_guard(&self, tenant: &str) -> Result<ManagerGuard<'a>, AppErr> {
         let guard = match (self.guard, self.accounts) {
             (Some(guard), _) => guard,
             (None, Some(accounts)) => accounts.manager_guard()?,
@@ -37,20 +38,28 @@ impl<'a> FlyAdmin<'a> {
         let roles = self
             .accounts
             .and_then(|accounts| accounts.registered_roles());
-        Ok(match (self.actor, roles) {
-            (Some(actor), Some(roles)) => guard.by_actor(actor, roles),
-            _ => guard,
+        let Some((actor, roles)) = self.actor.zip(roles) else {
+            return Ok(guard);
+        };
+        let operators = self
+            .accounts
+            .and_then(|accounts| accounts.registered_operators())
+            .filter(|operators| operators.tenant == tenant);
+        let guard = guard.by_actor(actor, roles);
+        Ok(match operators {
+            Some(operators) => guard.with_operator_roles(&operators.roles),
+            None => guard,
         })
     }
 
-    /// 加入成员时调用者此刻要是这个租户的管理员，`role` 不高于他的角色；与成员页一样按读数判定，不在写入的事务里复核。
+    /// 加入成员时调用者此刻要是这个租户的管理员，`role` 不高于他的角色，运维角色要他本身是运维；与成员页一样按读数判定，不在写入的事务里复核。
     pub(super) async fn check_grant(&self, tenant: &str, role: &str) -> Result<(), AppErr> {
         let Some(actor) = self.actor else {
             return Ok(());
         };
         let actor_role = self.find_role(actor, tenant).await?;
         let checked = self
-            .member_guard()?
+            .member_guard(tenant)?
             .check_grant(role, actor_role.as_deref());
         checked.map_err(|error| self.failure(error))
     }

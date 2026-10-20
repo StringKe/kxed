@@ -13027,13 +13027,14 @@ let tenant = TenantId::trusted(row.tenant).map_err(AppErr::invariant)?;
 
 handler 代登录者写入时，`FlyAdmin` 只有 `update_member` 与 `remove_member` 能带上调用者的授予上限（`manager_guard_for(caller)`），`add_member` 与 `provision_tenant` 没有入口，照教程写的邀请接口能让管理员授予高于自己的角色；调用者还要分别传给 `FlyAdmin::operator(caller)` 与守卫，同一段示例里混用两种守卫。同一个调用者在 API 里叫 operator、caller 与 actor 三个词，`operator` 在同一 crate 里又指运维。错误码 `fly_role_unknown` 的 `_unknown` 在 NAMING 里表示提交结局未知，`fly_role_mismatch` 与 `fly_tenant_name_mismatch` 其实是 409 业务冲突。`AccountAdmin::create_tenant` 不报告是否新建，`FlyAdmin` 先查后建，同时开同一个租户时记两条 `tenant.create`。`TenantRole::label` 在运行期对同一个角色调用两次时不析构前一个 `Text`，`const ROLES` 里又写不出字面角色名（`Text::plain` 不是 `const fn`）。Fly 把 `AccountError::WrongDatabase` 转成 `Indeterminate` 的 500，与 auth 同码的 `Settled` 不一致。
 
-现在 handler 写 `ctx.fly_accounts()?.admin_for(actor)?`：审计日志记下 `actor`，加入、改角色、移出与开通租户与内置成员页、用户管理页按同一组上限判定，越权是 403；命令与 Seeder 照旧用 `admin()?`。调用者在审计与守卫里一律叫 `actor`，`operator` 只指运维。规则写在 [FLY 的参考实现](FLY.md#参考实现-seaormaccountservice)，日志字段见 [SECURITY.md 的 Fly 账户](../SECURITY.md#fly-账户)。
+现在 handler 写 `ctx.fly_accounts()?.admin_for(actor)?`：审计日志记下 `actor`，加入、改角色、移出与开通租户与内置成员页、用户管理页按同一组上限判定，越权是 403，运维角色只有运维能授予或撤销；命令与 Seeder 照旧用 `admin()?`。调用者在审计与守卫里一律叫 `actor`，`operator` 只指运维。规则写在 [FLY 的参考实现](FLY.md#参考实现-seaormaccountservice)，日志字段见 [SECURITY.md 的 Fly 账户](../SECURITY.md#fly-账户)。
 
 | 改动 | 迁移 |
 |---|---|
 | 新增 `FlyAccounts::admin_for(actor)`；`FlyAdmin::operator(user)` 与 `FlyAccounts::manager_guard_for(caller)` 删除 | handler 里的 `accounts.admin()?.operator(caller)` 改写 `accounts.admin_for(caller)?`，守卫参数一并删掉；没有 `with_roles` 登记时 `admin_for` 是 500 `fly_roles_not_registered` |
 | `FlyAdmin::update_member` 与 `remove_member` 去掉 `guard` 参数，缺省保住 `with_roles` 登记的管理员角色；新增 `FlyAdmin::with_guard(guard)` 换一份 | 删掉传给这两个方法的 `accounts.manager_guard()?`；传 `ManagerGuard::ALLOW_NONE` 或自己清单的改写 `admin.with_guard(guard).update_member(..)`；`FlyAdmin::from(AccountAdminRef)` 的调用方改角色与移出之前先 `with_guard`，否则是 500 `fly_roles_not_registered` |
 | `ManagerGuard::by_caller(caller, roles)` 改名 `by_actor(actor, roles)`；新增按读数判定加入的 `check_grant(role, actor_role)` | 改用新名字；自己实现加入成员的页面可以用 `check_grant` 套同一个上限 |
+| 新增 `ManagerGuard::with_operator_roles(roles)` 与 `MembersResource::with_operators(operators)`：运维角色只有运维能授予或撤销，运维租户里的租户管理员经成员页或 `admin_for` 授予、降级或移出运维是 403，运维在这个租户里不受授予上限；`FlyAccounts::members_resource` 与 `admin_for` 自动接上 `with_operators` 的登记 | 自己构造 `MembersResource` 或带调用者的 `ManagerGuard` 时，运维租户里接上 `with_operators(operators)` 或 `with_operator_roles(&operators.roles)`，否则运维角色按清单外的旧角色处理，任何管理员都能改动 |
 | `kxed::livecell::admin` 日志的调用者字段 `operator` 改名 `actor` | 按字段名检索或告警的规则改认 `actor` |
 | 错误码 `fly_role_unknown` 改为 `fly_invalid_role`（422），`fly_role_mismatch` 改为 `fly_role_conflict`（409），`fly_tenant_name_mismatch` 改为 `fly_tenant_name_conflict`（409）；状态码与退出码不变 | 脚本、`--json` 解析与测试里的字面量改新码 |
 | `AccountAdmin`、`AccountAdminRef`、`SeaOrmAccountService` 与 `FlyAdmin` 的 `create_tenant` 返回 `bool`（是否新建）；`FlyAdmin` 只为新建的那一次写 `tenant.create`，`fly tenant create` 的 `created` 取这个返回值 | 自己实现 `AccountAdmin` 的 service 返回是否新建，按主键冲突判定，同时提交的两次只有一次为 `true`；`create_tenant(..).await?;` 这类丢弃返回值的调用不用改 |

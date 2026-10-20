@@ -227,3 +227,39 @@ pub(super) async fn members_page_is_scoped_to_the_viewer_tenant(db: &DatabaseCon
         on(ResourceErrorKind::NotFound, "username")
     );
 }
+
+/// 运维租户里的租户管理员动不了运维：运维角色不在 `R` 里，却不是谁都能改的旧角色，改角色、移出与授予都被拒，运维照旧。
+pub(super) async fn operators_are_not_managed_from_the_members_page(db: &DatabaseConnection) {
+    let Fixture {
+        accounts,
+        alice,
+        bob,
+        carol,
+        ..
+    } = fixture(db).await;
+    let accounts = Arc::new(accounts);
+    let shared = SharedAccountService::new(accounts.clone());
+    let members = members_page(&shared).with_operators(Operators::new(OPERATIONS, [OPERATOR]));
+    operator(&accounts, bob).await;
+    accounts
+        .add_member(alice, OPERATIONS, "owner")
+        .await
+        .unwrap();
+    let owner = member_of(alice, OPERATIONS);
+    let bob_row = ActionTarget::Record(bob);
+    let managed = members.authorize_action(&owner, "change_role", Some(&bob));
+    assert!(!managed.await.unwrap());
+    let demoted = json!({"role": "member"});
+    let refused = members
+        .run_action(&owner, "change_role", &bob_row, &demoted)
+        .await;
+    assert_eq!(failure(refused).0, ResourceErrorKind::Denied);
+    let refused = members.run_action(&owner, "remove", &bob_row, &Value::Null);
+    assert_eq!(failure(refused.await).0, ResourceErrorKind::Denied);
+    let granted = json!({"username": "carol", "role": OPERATOR});
+    let granted = members.create(&owner, &granted).await;
+    assert_eq!(failure(granted), on(ResourceErrorKind::Invalid, "role"));
+    let role = |user| accounts.role(user, OPERATIONS);
+    assert_eq!(role(bob).await.unwrap().as_deref(), Some(OPERATOR));
+    assert_eq!(role(carol).await.unwrap(), None);
+}

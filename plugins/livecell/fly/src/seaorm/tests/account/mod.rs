@@ -55,6 +55,7 @@ pub(super) async fn run(db: &DatabaseConnection) {
     members::capped_memberships(db).await;
     members::members_are_listed_per_tenant(db).await;
     pages::members_page_is_scoped_to_the_viewer_tenant(db).await;
+    pages::operators_are_not_managed_from_the_members_page(db).await;
     users_page::users_page_is_for_operators_only(db).await;
     indexes::the_prefix_search_reads_the_username_index(db).await;
     page_rules::roles_come_from_the_declared_list_and_stop_at_the_callers_own(db).await;

@@ -303,7 +303,7 @@ service 必须承担以下持久化与并发合同：
 
 锁总按 user_id 升序取（先管理员行，再目标行与调用者行），两个管理员同时互相降级或移出时不互相死锁，后到的一次读到前一次提交后的成员表，只有一次生效，另一次是 `LastManager`；管理员行经迁移 `m20261019_000002_fly_lookup_indexes` 建的 `(tenant_id, role)` 索引找到，不扫这个租户的全部成员。内置成员页、`FlyAdmin` 与 `fly member update`、`fly member remove` 都经它们写入。
 
-handler 代登录者写入时用 `FlyAccounts::admin_for(actor)`，`actor` 是取自可信 `Viewer` 的账户 id。它返回的 `FlyAdmin` 与内置页面按同一组上限判定，越权是 403，什么都不写：`add_member` 先按读到的调用者角色做 `check_grant`；`update_member` 与 `remove_member` 的守卫是 `manager_guard()?.by_actor(actor, R::ROLES)`，在写入的事务里判定；`provision_tenant` 要调用者此刻是 `with_operators` 登记的运维，与用户管理页的开放范围相同，没有这项登记时谁都不是运维。审计日志的 `actor` 字段记为调用者。它不判定调用者能不能用这个 handler，那由 `access` 或 `require_role` 负责；其余写入（开户、停用、重置密码等）只记 `actor`，授权同样由 handler 自己判定。没有 `with_roles` 登记时 `admin_for` 与改角色、移出都是 500 `fly_roles_not_registered`。`FlyAdmin` 把 `LastManager` 报成 409 `fly_last_manager_conflict`，handler 里直接 `?`：
+handler 代登录者写入时用 `FlyAccounts::admin_for(actor)`，`actor` 是取自可信 `Viewer` 的账户 id。它返回的 `FlyAdmin` 与内置页面按同一组上限判定，越权是 403，什么都不写：`add_member` 先按读到的调用者角色做 `check_grant`；`update_member` 与 `remove_member` 的守卫是 `manager_guard()?.by_actor(actor, R::ROLES)`，在写入的事务里判定；运维租户里另接上 `with_operator_roles(&operators.roles)`，运维角色只有运维能授予或撤销，租户管理员授予、降级或移出运维都是 403，运维在这个租户里不受授予上限；`provision_tenant` 要调用者此刻是 `with_operators` 登记的运维，与用户管理页的开放范围相同，没有这项登记时谁都不是运维。审计日志的 `actor` 字段记为调用者。它不判定调用者能不能用这个 handler，那由 `access` 或 `require_role` 负责；其余写入（开户、停用、重置密码等）只记 `actor`，授权同样由 handler 自己判定。没有 `with_roles` 登记时 `admin_for` 与改角色、移出都是 500 `fly_roles_not_registered`。`FlyAdmin` 把 `LastManager` 报成 409 `fly_last_manager_conflict`，handler 里直接 `?`：
 
 <!-- 不编译：片段在 handler 里，user 与 actor 取自可信的 Viewer -->
 ```rust,ignore
@@ -490,7 +490,7 @@ let accounts = FlyAccountPlugin::seaorm("/account", "/t/{tenant}/orders")?
 判定都在服务端，不靠按钮是否出现：
 
 - 成员页的租户只取 `Viewer::tenant()`，记录 id、表单字段与动作参数都不参与租户判定，别的租户的成员按 id 访问时与不存在一样是找不到。两页只认构造时给出的 guard（`FlyAccounts` 取账户所属 guard），别的 guard 下同一个账户 id 的 viewer 什么都拿不到。
-- 角色只能从 `R` 的清单里选，清单外的值在新建与改角色时都落在角色字段上。管理员只能授予不高于自己的角色，也只能改动、移出角色不高于自己的成员；改角色与移出经 `ManagerGuard::by_actor` 在写入的事务里按锁住的调用者行与目标行再判一次，两人同时改角色时不会越过这条规则。
+- 角色只能从 `R` 的清单里选，清单外的值在新建与改角色时都落在角色字段上。管理员只能授予不高于自己的角色，也只能改动、移出角色不高于自己的成员；改角色与移出经 `ManagerGuard::by_actor` 在写入的事务里按锁住的调用者行与目标行再判一次，两人同时改角色时不会越过这条规则。运维租户的成员页里运维角色的成员不归租户管理员管：运维角色不在 `R` 里，却不按清单外的旧角色处理，只有运维能授予或撤销它。
 - 调用者不能对自己降级、移出、停用、重置或删除；改自己的密码与资料用个人账户页。改角色与移出经 `AccountAdmin::update_member` 与 `remove_member` 在一个事务里写入，改动会让租户里不再有管理员时什么都不改，提示「租户里至少要保留一个管理员」；两个管理员同时互相降级或移出时只有一次生效。
 - 同一个账户同时被加进同一个租户两次只有一次成功，另一次与已是成员一样，错误落在用户名字段上；账户不存在同样落在用户名字段上，所以成员页与开通租户会向租户管理员透露一个用户名是否存在，见 [SECURITY.md 的 Fly 账户](../SECURITY.md#fly-账户)。
 - 开通租户把建租户与加第一个管理员放在一个事务里，账户在查到之后被删除或任何一步失败时租户一并回滚，再点一次能重新开通。
