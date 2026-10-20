@@ -12893,7 +12893,7 @@ const ROLES: &'static [TenantRole] = &[TenantRole::manager("admin").label(Text::
 
 ## sdui-readonly-choice
 
-引入提交：`1454d86a`（2026-10-20）
+引入提交：`1454d86a`（2026-10-20）、`19697f69`（2026-10-20）
 
 浏览器不认 checkbox、radio、select、range 与 color 的 `readonly`：这些控件原来只带 `readonly` 属性，只读字段在页面上照样能点改，服务端按锁定把写入丢弃，界面与数据不一致。现在 Checkbox、CheckboxList、Toggle、Radio、ToggleButtons、原生 Select、Slider、SegmentedControl、Chip、ChipGroup 与 ColorPicker 只读时渲染为 `disabled` 加样式钩子 `data-kxed-readonly="true"`，checkbox、switch、select 与 slider 另带 `aria-readonly="true"`，不再输出 `readonly`，也不带 `data-livecell-bind` 与 `data-livecell-restore`；可搜索 Select 锁定时选项按钮一律禁用。自定义字段的选择类控件经公开的 `PreparedField::choice_control_attributes(kind)` 得到同样的属性，`kind` 是控件种类 `ChoiceControlKind`，带不带 `aria-readonly` 由框架按种类决定；每个子控件绑不同 store key 时用 `choice_control_attributes_for(target, kind)`。外观规则见 [SDUI 交互状态](SDUI.md#交互状态)。
 
@@ -12996,7 +12996,7 @@ impl TaskRouteAdapter for ReceiverOnly {
 
 ## wiring-settled-codes
 
-引入提交：Unreleased
+引入提交：`5b66b24f`（2026-10-20）
 
 缺登记与缺配置这类接线错误原来有一部分用 `AppErr::internal` 构造，分类是 `Indeterminate`，带 `.idempotent()` 的 `CallRetry`、`retry = "at_least_once"` 的 Task 与 durable 订阅会把它们重试到用尽次数再进死信，Fly 页面提示「操作可能已经生效」。下面三个码改用 `AppErr::wiring`，与 `state_not_registered` 一样是未执行的 `Settled`：第一次失败就结束，不再重试。HTTP 状态、code 与响应体不变。新增 `AppErr::invariant(detail)`，给服务端自己持有的数据违反不变量的情形用，`TenantId::trusted` 的值来自数据库时的推荐写法改成它。
 
@@ -13023,7 +13023,7 @@ let tenant = TenantId::trusted(row.tenant).map_err(AppErr::invariant)?;
 
 ## fly-accounts-actor
 
-引入提交：Unreleased
+引入提交：`cf470e52`（2026-10-20）
 
 handler 代登录者写入时，`FlyAdmin` 只有 `update_member` 与 `remove_member` 能带上调用者的授予上限（`manager_guard_for(caller)`），`add_member` 与 `provision_tenant` 没有入口，照教程写的邀请接口能让管理员授予高于自己的角色；调用者还要分别传给 `FlyAdmin::operator(caller)` 与守卫，同一段示例里混用两种守卫。同一个调用者在 API 里叫 operator、caller 与 actor 三个词，`operator` 在同一 crate 里又指运维。错误码 `fly_role_unknown` 的 `_unknown` 在 NAMING 里表示提交结局未知，`fly_role_mismatch` 与 `fly_tenant_name_mismatch` 其实是 409 业务冲突。`AccountAdmin::create_tenant` 不报告是否新建，`FlyAdmin` 先查后建，同时开同一个租户时记两条 `tenant.create`。`TenantRole::label` 在运行期对同一个角色调用两次时不析构前一个 `Text`，`const ROLES` 里又写不出字面角色名（`Text::plain` 不是 `const fn`）。Fly 把 `AccountError::WrongDatabase` 转成 `Indeterminate` 的 500，与 auth 同码的 `Settled` 不一致。
 
@@ -13073,7 +13073,7 @@ const ROLES: &'static [TenantRole] = &[TenantRole::new("owner").label(Text::lite
 
 ## livecell-snapshot-timeout-fields
 
-引入提交：Unreleased
+引入提交：`5d4072f5`（2026-10-20）
 
 [snapshot-counter-fields](#snapshot-counter-fields) 之后，`LivecellMetricsSnapshot` 里的超时、溢出与不可用计数仍写复数名词或不带结尾，与同一快照里的 `_reject_total` 并存。这六个字段按 NAMING 第 7 节的结局计数写法加 `_total`，取值不变；它们不对应 Prometheus 指标，`/stat` 也不输出。
 
