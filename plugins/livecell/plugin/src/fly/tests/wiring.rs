@@ -1,4 +1,4 @@
-//! 应用接线错误在 handler 里与 core 的 `state_not_registered` 同类：500 带 code，文案只进命令行与日志。
+//! 应用接线错误在 handler 里与 core 的 `state_not_registered` 同类：`AppErr::wiring` 的 500 带 code，文案只进命令行与日志。
 //! 账户 service 没有管理面时 `admin` 报 `fly_admin_unsupported`，管理面不是 `SeaOrmAccountService` 时 `delete_user_within` 报 `fly_account_service_mismatch`。
 
 use super::service::Directory;
@@ -15,6 +15,17 @@ fn a_service_without_admin_operations_is_a_wiring_error() {
     assert_eq!(error.code(), Some("fly_admin_unsupported"));
     let cause = error.internal_cause().unwrap_or_default();
     assert!(cause.contains("no admin operations"), "{cause}");
+    assert_settled(&error);
+    let unregistered = accounts.manager_guard().unwrap_err();
+    assert_eq!(unregistered.code(), Some("fly_roles_not_registered"));
+    assert_settled(&unregistered);
+}
+
+/// 接线错误重发得到同样结果、什么都没执行：Task 不按幂等重试到死信，Fly 页面不说「可能已经生效」。
+fn assert_settled(error: &kxed_core::AppErr) {
+    use kxed_core::{CallFailure, FailureClass};
+    assert_eq!(error.class(), FailureClass::Settled, "{error:?}");
+    assert!(!error.may_have_executed(), "{error:?}");
 }
 
 #[cfg(feature = "fly-seaorm")]
@@ -86,7 +97,7 @@ mod elsewhere {
         async fn create_tenant(&self, _: &str, _: &str) -> Result<(), AccountError> {
             Err(UNUSED)
         }
-        async fn create_tenant_with_member(
+        async fn provision_tenant(
             &self,
             _: &str,
             _: &str,
@@ -190,6 +201,7 @@ mod elsewhere {
         assert_eq!(error.code(), Some("fly_account_service_mismatch"));
         let cause = error.internal_cause().unwrap_or_default();
         assert!(cause.contains("needs SeaOrmAccountService"), "{cause}");
+        super::assert_settled(&error);
         txn.rollback().await.unwrap();
     }
 }

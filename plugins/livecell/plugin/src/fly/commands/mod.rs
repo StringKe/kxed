@@ -38,7 +38,7 @@ async fn require_user(
     id: Option<i64>,
 ) -> Result<AccountRecord, AppErr> {
     let accounts = accounts(ctx)?;
-    let admin = accounts.admin()?;
+    let admin = accounts.command_admin()?;
     let (found, named) = match (id, username) {
         (Some(id), _) => (admin.find_by_id(id).await?, format!("id {id}")),
         (None, Some(name)) => (admin.find_by_username(name).await?, name.to_owned()),
@@ -57,11 +57,6 @@ async fn account_target(
     let user = require_user(ctx, username, *id).await?;
     *id = Some(user.id);
     Ok(Some(format!("user {} {:?}", user.id, user.username)))
-}
-
-/// 授予或改变访问的写入成功后记一条 info，target 与用户管理页的同一，字段表见 SECURITY.md 的「Fly 账户」；命令没有登录身份，`source` 是 `command`。
-fn record(action: &'static str, user: Option<i64>, tenant: Option<&str>, role: Option<&str>) {
-    tracing::info!(target: "kxed::livecell::admin", source = "command", action, user, tenant, role, "Fly account administration");
 }
 
 /// `--id` 的说明，`fly user`、`fly member` 与 `fly totp` 的按账户命令共用。

@@ -54,6 +54,9 @@ fn any_context_reads_the_same_state_and_config_as_its_app_context() {
     assert_eq!(missing.status(), StatusCode::INTERNAL_SERVER_ERROR);
     assert_eq!(missing.code(), Some("state_not_registered"));
     assert_eq!(missing, ctx.0.require_state::<String>().unwrap_err());
+    let class = crate::CallFailure::class(&missing);
+    assert_eq!(class, crate::FailureClass::Settled);
+    assert!(!crate::CallFailure::may_have_executed(&missing));
 }
 
 struct Admins;

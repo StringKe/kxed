@@ -135,7 +135,7 @@ pub(super) async fn the_caller_is_rechecked_inside_the_write(db: &DatabaseConnec
     grant_role(&accounts, dave, "acme", "admin").await;
     let managers = Roles::managers();
     let guard = ManagerGuard::keep(&managers).unwrap();
-    let guard = guard.acting_as(alice, Roles::ROLES);
+    let guard = guard.by_caller(alice, Roles::ROLES);
     let denied = Err(AccountError::Denied);
     let above = accounts.update_member(bob, "acme", "owner", guard).await;
     assert_eq!(above, denied);

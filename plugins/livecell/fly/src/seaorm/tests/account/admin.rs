@@ -81,7 +81,7 @@ pub(super) async fn through_the_shared_service(db: &DatabaseConnection) {
                 .update_member(erin, "initech", rejected, ManagerGuard::ALLOW_NONE)
                 .await,
             admin
-                .create_tenant_with_member("umbrella", "Umbrella", erin, rejected)
+                .provision_tenant("umbrella", "Umbrella", erin, rejected)
                 .await
                 .map(drop),
         ] {
@@ -114,13 +114,13 @@ pub(super) async fn through_the_shared_service(db: &DatabaseConnection) {
     assert_eq!(admin.role(erin, "initech").await.unwrap(), None);
     assert_eq!(remove("initech").await, Err(AccountError::NotMember));
     // 开通租户：租户与第一个成员一起建成；租户已存在时什么都不改。
-    let opened = admin.create_tenant_with_member("umbrella", "Umbrella", erin, "admin");
+    let opened = admin.provision_tenant("umbrella", "Umbrella", erin, "admin");
     assert_eq!(opened.await, Ok(true));
     assert_eq!(
         admin.role(erin, "umbrella").await.unwrap().as_deref(),
         Some("admin")
     );
-    let again = admin.create_tenant_with_member("umbrella", "Renamed", fixture.alice, "admin");
+    let again = admin.provision_tenant("umbrella", "Renamed", fixture.alice, "admin");
     assert_eq!(again.await, Ok(false));
     assert_eq!(
         admin.find_tenant("umbrella").await.unwrap().unwrap().name,
@@ -135,10 +135,10 @@ pub(super) async fn through_the_shared_service(db: &DatabaseConnection) {
     };
     let frank = admin.create_user(gone).await.unwrap();
     admin.delete_user(frank).await.unwrap();
-    let orphan = admin.create_tenant_with_member("hooli", "Hooli", frank, "admin");
+    let orphan = admin.provision_tenant("hooli", "Hooli", frank, "admin");
     assert_eq!(orphan.await, Err(AccountError::NotFound));
     assert_eq!(admin.find_tenant("hooli").await.unwrap(), None);
-    let retried = admin.create_tenant_with_member("hooli", "Hooli", erin, "admin");
+    let retried = admin.provision_tenant("hooli", "Hooli", erin, "admin");
     assert_eq!(retried.await, Ok(true));
     let secret = decode_totp_secret("mzxw 6ytb oi======").expect("RFC 4648 base32");
     assert_eq!(secret, b"foobar");

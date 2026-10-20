@@ -10,8 +10,29 @@ pub(crate) use edit::{edit_from_view, view_return};
 pub use list::{ListPage, RecordTarget};
 pub use view::ViewPage;
 
-use crate::resource::{ResourceError, ResourceErrorKind};
-use kxed_livecell_sdui::{LiveError, LiveResult, MountCtx, MountReason};
+use crate::i18n;
+use crate::resource::{ResourceError, ResourceErrorKind, ResourcePage};
+use kxed_livecell_sdui::{LiveError, LiveResult, MountCtx, MountReason, PageLanguage, Text};
+
+/// 应用写给页头的标题与副标题，与 `submit_label` 同一种值：`Text::msg(key)` 在每次 mount 时按页面语言写进 `ResourcePage`。
+#[derive(Clone, Default)]
+struct PageCopy {
+    heading: Option<Text>,
+    subheading: Option<Text>,
+}
+
+impl PageCopy {
+    fn apply(&self, page: ResourcePage, language: &impl PageLanguage) -> ResourcePage {
+        let page = match &self.heading {
+            Some(heading) => page.heading(i18n::label(language, heading)),
+            None => page,
+        };
+        match &self.subheading {
+            Some(subheading) => page.subheading(i18n::label(language, subheading)),
+            None => page,
+        }
+    }
+}
 
 /// 重挂与站内导航遇暂时故障时让 mount 失败：host 回可重试的 503，浏览器保留原页与未保存输入再试。
 /// 首次进入没有可保留的输入，渲染错误页比裸 503 更有用，因此照常返回 Ok。

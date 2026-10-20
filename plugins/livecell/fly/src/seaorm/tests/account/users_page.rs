@@ -26,7 +26,7 @@ pub(super) async fn users_page_is_for_operators_only(db: &DatabaseConnection) {
     let shared = SharedAccountService::new(Arc::new(accounts));
     // 同名时任何业务租户的管理员都能在成员页授予运维角色，为空时页面对谁都隐藏。
     let built = |tenant: &str, roles: &[&str]| {
-        let operators = Operators { tenant, roles };
+        let operators = Operators::new(tenant, roles.iter().copied());
         UsersResource::<Roles>::new(shared.clone(), GUARD, operators, |_| async {}).err()
     };
     assert_eq!(built("ops", &[]), Some(OperatorsError::NoRoles));

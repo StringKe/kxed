@@ -593,7 +593,7 @@ Back to Articles
 - `access` 每次 mount、event 与列表取数都会重新调用。`ListPage` 先用 `None` 检查列表权限，取回当前页后再对每一行用 `Some(id)` 调一次，行链接、行内删除与行动作按这一份结果显示；`CreatePage` 用 `None` 检查新建权限；`ViewPage` 与 `EditPage` 用 `Some(id)` 分别检查查看与修改权限，页头的编辑、删除入口再读同一份结果里的 `Update`、`Delete`。默认没有权限，`access` 是必须自己写的方法。各授权入口何时用见 [授权入口对照](AUTH.md#授权入口对照)。
 - `actions` 声明的动作在四个页面都会被装进页头或行操作，`authorize_action` 在生成可见性和执行前各检查一次，`run_action` 执行。`actions()` 留空时这三个方法都不会被调用；声明了动作却不实现 `authorize_action`，动作会被全部隐藏。
 - `delete` 同时被 `ListPage` 的行内删除、`EditPage` 的页头删除与 `ViewPage` 的页头删除调用，三处都只在这条记录放行 `Delete` 时出现；`CreatePage` 不删除。
-- `table_defaults` 与 `tree_parent` 只有 `ListPage` 读取：前者给初始分页、排序与筛选，后者返回父字段名时列表按 parent_id 渲染成树形表格。关联页面里的列表同样采用它们。
+- `table_defaults` 与 `tree_parent` 只有 `ListPage` 读取：前者给初始分页、排序与筛选（键登记了 `TableFilter` 的默认筛选用户可以改写或清掉，结果为空时列表留在表格里给出清除筛选；没登记的是固定的列表范围），后者返回父字段名时列表按 parent_id 渲染成树形表格。关联页面里的列表同样采用它们。
 - `list` 与 `records` 不是由页面直接调用，而是经 `ListPage` 内部的数据源包装，每次都先按当前 viewer 重新检查列表权限：取一页调 `list`（默认转给 `records` 数据源的 `load`），树形子行与展开行的 `detail` 每次用当前 viewer 重新取一次 `records` 数据源。
 - `record_id` 在四个页面骨架里都不被读取，创建后的跳转直接用 `create` 返回的 `Id`。
 
@@ -1025,7 +1025,7 @@ impl TenantRoles for Roles {
     const ROLES: &'static [TenantRole] = &[TenantRole::manager("admin"), TenantRole::new("member")];
 }
 
-let operators = Operators { tenant: "ops", roles: &["operator"] };
+let operators = Operators::new("ops", ["operator"]);
 let accounts = FlyAccountPlugin::seaorm("/account", "/t/{tenant}/articles")?
     .with_roles::<Roles>()
     .with_operators(operators)
@@ -1049,9 +1049,9 @@ let accounts = FlyAccountPlugin::seaorm("/account", "/t/{tenant}/articles")?
 
 侧栏多出「成员」与「用户」两项：
 
-- 成员页的列表、加入已有账户、改角色与移出都按调用者在当前租户的角色判定，角色从 `Roles` 里选，管理员授予不了高于自己的角色，租户里最后一个管理员不会被降级或移出。页面上的角色名就是 `admin` 与 `member`；接了应用文案目录（[4. 跑起来](#4-跑起来) 末尾的界面语言说明）之后写 `TenantRole::manager("admin").label_key("role-admin")`，目录里写 `role-admin = 管理员`，页面按语言显示这个角色名。
+- 成员页的列表、加入已有账户、改角色与移出都按调用者在当前租户的角色判定，角色从 `Roles` 里选，管理员授予不了高于自己的角色，租户里最后一个管理员不会被降级或移出。页面上的角色名就是 `admin` 与 `member`；接了应用文案目录（[4. 跑起来](#4-跑起来) 末尾的界面语言说明）之后写 `TenantRole::manager("admin").label(Text::msg("role-admin"))`（`Text` 从 `kxed::plugins::livecell` 引入，与按钮的 `submit_label(Text::msg(..))` 同一种值），目录里写 `role-admin = 管理员`，页面按语言显示这个角色名。
 - 用户管理页（导航上的「用户」）负责全站开户、开通租户、停用、重置密码与删除，只给运维租户 `ops` 里的 `operator`。运维租户与运维角色单独开设，不复用业务租户和它的 `admin`；运维角色与 `Roles` 里的角色同名、或 `Roles` 里没有 `TenantRole::manager` 时 `config check` 与启动都报错。
-- `with_roles` 也让 `fly member update` 与 `fly member remove` 知道哪些是管理员角色，命令不用写 `--manager-role`；`fly member add` 与 `update` 的 `--role` 只收 `Roles` 里的角色（运维租户 `ops` 另收 `operator`），写错时以 64 退出并列出可选值。
+- `with_roles` 也让 `fly member update` 与 `fly member remove` 知道哪些是管理员角色，命令不用写 `--manager-role`；`fly member add` 与 `update` 的 `--role` 只收 `Roles` 里的角色（运维租户 `ops` 另收 `operator`），写错时以 64 退出并列出可选值。自己写邀请接口或 Seeder 时，handler 里的 `ctx.fly_accounts()?.admin()?.add_member(..)` 按同一份清单核对，写错是 422 `fly_role_unknown`。
 
 部署后用命令开设运维租户与运维账户，这个人登录后打开 `/t/ops/users`：
 
@@ -1065,7 +1065,7 @@ let accounts = FlyAccountPlugin::seaorm("/account", "/t/{tenant}/articles")?
 
 另有面向 API 的 JWT guard 时再加 `.guard(AuthGuard::new("api")?)` 并设 `auth.jwt.guard = "api"`，两个 builder 与 `AuthPlugin` 的同名方法一致，只在 `seaorm` 返回的类型上存在。要自己构造账户 service，或自己选认证存储与 session 后端时，见 [Fly 合同的账户与会话](FLY.md#账户与会话)。
 
-`config check` 预检不连库也不迁移，全部 plugin 都有实例，实例级判定都在预检里：`server.http.max_body_bytes` 与 `security.max_body_bytes` 不小于上传上限，`i18n.supported` 的每种语言都在目录里，CSP 与转发限额合法，`SeaOrmPlugin` 读取校验 `database` 与审计实体（缺 `database.url` 时报错），账户入口要求 `app.key` 或显式的 `fly.accounts.totp_key` 至少配了一项且格式合法、session cookie 是 HTTP-only 且 `path=/`，`with_operators` 登记的运维范围按 `with_roles` 登记的角色核对。`with_panels` 回调里的构造（`Store`、`Panel` 与两个账户页面）只在 start 时执行，预检不覆盖。
+`config check` 预检不连库也不迁移，全部 plugin 都有实例，实例级判定都在预检里：`server.http.max_body_bytes` 与 `security.max_body_bytes` 不小于上传上限，`i18n.supported` 的每种语言都在目录里，CSP 与转发限额合法，`SeaOrmPlugin` 读取校验 `database` 与审计实体（缺 `database.url` 时报错），账户入口要求 `app.key` 或显式的 `fly.accounts.totp_key` 至少配了一项且格式合法、session cookie 是 HTTP-only 且 `path=/`，`with_operators` 登记的运维范围按 `with_roles` 登记的角色核对。`with_panels` 回调里的构造（`Store`、`Panel` 与两个账户页面）只在 start 时执行，预检不覆盖，清单见 [CONFIGURATION 的不在预检范围的项](CONFIGURATION.md#不在预检范围的项)。
 
 `Articles` 与 `Panel` 在回调里构造，那时还没有 `AppCtx`。页面动作要提交 Task、发布 Event 或调用 Resident 时，在 `main` 里与 `runtime()` 一起取 `livecell.app_ctx()` 交给回调，再把这个 `LivecellAppCtx` 交给 service，`run_action` 里写 `self.app.call(|app| async move { app.submit(task).await }).await?`：闭包里调用 `submit`、`emit`，失败按 kxed 的失败分类转成 `ResourceError`，日志只记错误码与失败分类，库错误原文里的连接串与 SQL 不进日志。账户 service 的 `AccountError` 同样能用 `?` 转成 `ResourceError`。写法与失败分类见 [Livecell 页面动作调用 kxed 能力](LIVECELL.md#页面动作调用-kxed-能力)。
 

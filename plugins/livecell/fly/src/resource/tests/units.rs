@@ -6,7 +6,7 @@ use crate::{
 use kxed_livecell_sdui::table::RecordError;
 use kxed_livecell_sdui::{
     ComponentEvent, Dashboard, EventCtx, Html, LiveComponent, LiveError, LiveErrorKind, LiveResult,
-    LivecellRuntime, MountCtx, RenderCtx, Viewer,
+    LivecellRuntime, MountCtx, RenderCtx, Text, Viewer,
 };
 
 #[test]
@@ -235,4 +235,22 @@ fn every_page_answers_its_document_title_before_mounting() {
 fn overriding_the_heading_leaves_the_document_title_alone() {
     let page = ListPage::make(Notes::seed()).heading("All notes");
     assert_eq!(page.document_title(), Some("Notes"));
+}
+
+/// 页头标题与副标题与 `submit_label` 同一种值：目录 key 在 mount 时按页面语言解析，字面文案原样显示。
+#[tokio::test]
+async fn page_headings_take_catalog_keys() {
+    let runtime = LivecellRuntime::default();
+    runtime
+        .page("/notes", || {
+            ListPage::make(Notes::seed())
+                .heading(Text::msg("fly-list-no-match"))
+                .subheading("Pinned first")
+        })
+        .expect("list route");
+    let mounted = runtime.mount("/notes", None, Viewer::anonymous()).await;
+    let html = mounted.expect("mount list").html.__rendered().to_string();
+    assert!(html.contains("No matching records"), "{html}");
+    assert!(html.contains("Pinned first"), "{html}");
+    assert!(!html.contains("fly-list-no-match"), "{html}");
 }

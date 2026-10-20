@@ -26,12 +26,11 @@ impl Command for TotpImport {
             .await?
             .id;
         let accounts = accounts(ctx)?;
-        let admin = accounts.admin()?;
+        let admin = accounts.command_admin()?;
         let text = prompt_secret("base32 TOTP secret", "Base32 TOTP secret: ").await?;
         let secret = decode_totp_secret(text.expose_secret())
             .ok_or_else(|| usage_error("the input is not a base32 TOTP secret"))?;
         admin.import_totp(user, &secret).await?;
-        super::record("totp.import", Some(user), None, None);
         Ok(Record::new()
             .field("user", user)
             .field("imported", true)
@@ -61,8 +60,7 @@ impl Command for TotpReset {
             .await?
             .id;
         let accounts = accounts(ctx)?;
-        accounts.admin()?.reset_totp(user).await?;
-        super::record("totp.reset", Some(user), None, None);
+        accounts.command_admin()?.reset_totp(user).await?;
         Ok(Record::new()
             .field("user", user)
             .field("reset", true)
@@ -83,7 +81,7 @@ struct TotpRekey;
 impl Command for TotpRekey {
     async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
         let accounts = accounts(ctx)?;
-        let report = accounts.admin()?.rekey_totp().await?;
+        let report = accounts.command_admin()?.rekey_totp().await?;
         Ok(Record::new()
             .field("rekeyed", report.rekeyed)
             .field("unreadable", report.unreadable)

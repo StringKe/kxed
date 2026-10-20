@@ -16,7 +16,7 @@ use futures_util::FutureExt;
 use kxed_livecell_sdui::table::{MemoryRecords, SortDirection, TableEvent, TableQuery, TableState};
 use kxed_livecell_sdui::{
     cell_text, ComponentEvent, EventCtx, Html, Language, LiveComponent, LiveResult, MountCtx,
-    RenderCtx, SchemaRender, Style, Viewer,
+    RenderCtx, SchemaRender, Style, Text, Viewer,
 };
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -37,6 +37,7 @@ pub struct ListPage<R: ResourceContract> {
     page: ResourcePage,
     default_title: bool,
     default_heading: bool,
+    copy: super::PageCopy,
     record_target: RecordTarget,
     row_delete: bool,
     create_link: bool,
@@ -70,6 +71,7 @@ impl<R: ResourceContract> ListPage<R> {
             page,
             default_title: true,
             default_heading: true,
+            copy: Default::default(),
             record_target: RecordTarget::Edit,
             row_delete: true,
             create_link: true,
@@ -102,14 +104,14 @@ impl<R: ResourceContract> ListPage<R> {
         self
     }
 
-    pub fn heading(mut self, heading: impl Into<String>) -> Self {
-        self.page = self.page.heading(heading);
+    pub fn heading(mut self, heading: impl Into<Text>) -> Self {
+        self.copy.heading = Some(heading.into());
         self.default_heading = false;
         self
     }
 
-    pub fn subheading(mut self, subheading: impl Into<String>) -> Self {
-        self.page = self.page.subheading(subheading);
+    pub fn subheading(mut self, subheading: impl Into<Text>) -> Self {
+        self.copy.subheading = Some(subheading.into());
         self
     }
 
@@ -230,6 +232,7 @@ impl<R: ResourceContract> LiveComponent for ListPage<R> {
         if self.default_heading {
             self.page = self.page.clone().heading(plural);
         }
+        self.page = self.copy.apply(self.page.clone(), &self.language);
         match self.authorize_list(ctx.viewer()).await {
             Ok(true) => {}
             Ok(false) => return Ok(()),

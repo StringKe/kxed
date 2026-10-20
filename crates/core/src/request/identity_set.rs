@@ -145,9 +145,7 @@ impl crate::CallFailure for IdentitySetError {
 impl From<IdentitySetError> for crate::AppErr {
     #[track_caller]
     fn from(error: IdentitySetError) -> Self {
-        Self::internal(&error)
-            .with_code(crate::CallFailure::code(&error))
-            .with_failure(&error)
+        Self::wiring(&error).with_code(crate::CallFailure::code(&error))
     }
 }
 

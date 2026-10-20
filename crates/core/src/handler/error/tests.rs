@@ -171,6 +171,13 @@ fn converted_failures_keep_their_class_and_execution_on_a_500() {
     assert!(plain.may_have_executed());
     let rejected = AppErr::new(StatusCode::CONFLICT, "x");
     assert!(!rejected.may_have_executed());
+    let wiring = AppErr::wiring("plugin missing").with_code("state_not_registered");
+    assert_eq!(wiring.status(), StatusCode::INTERNAL_SERVER_ERROR);
+    assert_eq!(wiring.to_string(), "internal error");
+    assert_eq!(wiring.class(), FailureClass::Settled);
+    assert!(!wiring.may_have_executed() && !wiring.class().can_retry(true));
+    let decoded: AppErr = serde_json::from_slice(&serde_json::to_vec(&wiring).unwrap()).unwrap();
+    assert_eq!(decoded.class(), FailureClass::Settled);
 }
 
 #[test]

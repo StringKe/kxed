@@ -38,9 +38,7 @@ pub(super) async fn run<R: TenantRoles>(
     let Some(user) = admin.user_id(&field(data, "username")).await? else {
         return Err(unknown());
     };
-    let created = admin
-        .create_tenant_with_member(&id, &name, user, role)
-        .await;
+    let created = admin.provision_tenant(&id, &name, user, role).await;
     let created = created.map_err(|error| match error {
         AccountError::NotFound => unknown(),
         other => input_failure(other, "tenant_id"),

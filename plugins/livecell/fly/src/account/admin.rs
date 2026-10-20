@@ -51,7 +51,7 @@ pub trait AccountAdmin: Send + Sync + 'static {
 
     /// 开通租户：建租户并把 `user` 设为角色是 `role` 的第一个成员，两步在一个事务里提交，返回是否建成。租户已存在时什么都不改，
     /// 返回 `Ok(false)`；账户在事务里已不存在时返回 `NotFound`，任何一步失败租户都一并回滚，不留下没有管理员的空租户。名字的校验同 `create_tenant` 与 `add_member`。
-    fn create_tenant_with_member(
+    fn provision_tenant(
         &self,
         id: &str,
         name: &str,

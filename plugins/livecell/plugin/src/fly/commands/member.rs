@@ -36,12 +36,9 @@ account_command! {
 
 /// 登记了 `with_roles` 时 `--role` 只收登记的角色（运维租户另收运维角色）：写错大小写不会静默生成一个没有权限的角色。没有登记时不限。
 fn check_role(accounts: &FlyAccounts, tenant: &str, role: &str) -> Result<(), AppErr> {
-    let Some(allowed) = accounts.grantable_roles(tenant) else {
+    let Some(allowed) = accounts.ungrantable(tenant, role) else {
         return Ok(());
     };
-    if allowed.iter().any(|name| name == role) {
-        return Ok(());
-    }
     Err(usage_error(format!(
         "--role {role} is not a role registered for tenant {tenant}; choose one of: {}",
         allowed.join(", ")
@@ -55,17 +52,13 @@ impl Command for MemberAdd {
         let accounts = accounts(ctx)?;
         check_role(&accounts, &self.tenant, &self.role)?;
         let user = require_user(ctx, self.username.as_deref(), self.id).await?;
-        let admin = accounts.admin()?;
+        let admin = accounts.command_admin()?;
         admin.require_tenant(&self.tenant).await?;
         let before = admin.role(user.id, &self.tenant).await?;
         let added = match before {
             None => admin.add_member(user.id, &self.tenant, &self.role).await?,
             Some(_) => false,
         };
-        if added {
-            let (tenant, role) = (Some(self.tenant.as_str()), Some(self.role.as_str()));
-            super::record("member.add", Some(user.id), tenant, role);
-        }
         // 输出回读到的角色：已有成员与并发的另一条命令都可能让它不是这次请求的那个。
         let role = admin
             .role(user.id, &self.tenant)
@@ -101,12 +94,12 @@ async fn change(
         (true, _) => Vec::new(),
         (false, false) => overrides.iter().map(String::as_str).collect(),
         (false, true) => accounts.manager_roles().map(<[_]>::to_vec).ok_or_else(|| {
-            usage_error("the application registers no TenantRoles (FlyAccountPlugin with_roles::<R>()); pass --manager-role <ROLE> or --allow-no-manager")
+            usage_error("the application registers no TenantRoles (with_roles::<R>() on FlyAccounts or on FlyAccountPlugin::seaorm(..)/database(..)); pass --manager-role <ROLE> or --allow-no-manager")
         })?,
     };
     // 登记的清单在预检与 start 里已确认非空，空清单只来自 `--allow-no-manager`。
     let guard = ManagerGuard::keep(&managers).unwrap_or(ManagerGuard::ALLOW_NONE);
-    let admin = accounts.admin()?;
+    let admin = accounts.command_admin()?;
     let changed = match role {
         Some(role) => admin.update_member(user.id, tenant, role, guard).await,
         None => admin.remove_member(user.id, tenant, guard).await,
@@ -152,7 +145,7 @@ impl Command for MemberUpdate {
         check_role(&accounts, &self.tenant, &self.role)?;
         let user = require_user(ctx, self.username.as_deref(), self.id).await?;
         let before = accounts
-            .admin()?
+            .command_admin()?
             .role(user.id, &self.tenant)
             .await?
             .ok_or_else(|| not_a_member(&user.username, &self.tenant))?;
@@ -161,7 +154,6 @@ impl Command for MemberUpdate {
             let role = Some(self.role.as_str());
             let guard = (self.manager_roles.as_slice(), self.allow_no_manager);
             change(ctx, &user, &self.tenant, role, guard).await?;
-            super::record("member.update", Some(user.id), Some(&self.tenant), role);
         }
         Ok(Record::new()
             .field("user", user.id)
@@ -194,7 +186,10 @@ impl Command for MemberRemove {
     async fn check(&self, ctx: &AppCtx) -> Result<(), AppErr> {
         let user = require_user(ctx, self.username.as_deref(), self.id).await?;
         let accounts = accounts(ctx)?;
-        let role = accounts.admin()?.role(user.id, &self.tenant).await?;
+        let role = accounts
+            .command_admin()?
+            .role(user.id, &self.tenant)
+            .await?;
         role.map(drop)
             .ok_or_else(|| not_a_member(&user.username, &self.tenant))
     }
@@ -208,7 +203,6 @@ impl Command for MemberRemove {
         // `check` 之后成员关系可能已被另一条命令移除：这时报不是成员，不报 `removed`。
         let guard = (self.manager_roles.as_slice(), self.allow_no_manager);
         change(ctx, &user, &self.tenant, None, guard).await?;
-        super::record("member.remove", Some(user.id), Some(&self.tenant), None);
         Ok(Record::new()
             .field("user", user.id)
             .field("tenant", self.tenant)
@@ -242,7 +236,7 @@ impl Command for MemberList {
     /// 写错的租户 id 是带 code 的 404，不是看上去正常的空表。
     async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
         let accounts = accounts(ctx)?;
-        let admin = accounts.admin()?;
+        let admin = accounts.command_admin()?;
         admin.require_tenant(&self.tenant).await?;
         let read = admin.list_members(&self.tenant, self.after, self.limit as u64 + 1);
         let (page, more) = page_of(read.await?, self.limit);
@@ -283,7 +277,7 @@ impl Command for MemberShow {
         let user = require_user(ctx, self.username.as_deref(), self.id).await?;
         let accounts = accounts(ctx)?;
         let role = accounts
-            .admin()?
+            .command_admin()?
             .role(user.id, &self.tenant)
             .await?
             .ok_or_else(|| not_a_member(&user.username, &self.tenant))?;

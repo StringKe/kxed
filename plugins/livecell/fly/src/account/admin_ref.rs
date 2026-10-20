@@ -11,7 +11,7 @@ type AdminFuture<'a, T> = ComponentFuture<'a, Result<T, AccountError>>;
 trait ErasedAccountAdmin: Send + Sync {
     fn as_any(&self) -> &dyn Any;
     fn create_tenant<'a>(&'a self, id: &'a str, name: &'a str) -> AdminFuture<'a, ()>;
-    fn create_tenant_with_member<'a>(
+    fn provision_tenant<'a>(
         &'a self,
         id: &'a str,
         name: &'a str,
@@ -70,16 +70,14 @@ impl<A: AccountAdmin> ErasedAccountAdmin for A {
         Box::pin(AccountAdmin::create_tenant(self, id, name))
     }
 
-    fn create_tenant_with_member<'a>(
+    fn provision_tenant<'a>(
         &'a self,
         id: &'a str,
         name: &'a str,
         user: i64,
         role: &'a str,
     ) -> AdminFuture<'a, bool> {
-        Box::pin(AccountAdmin::create_tenant_with_member(
-            self, id, name, user, role,
-        ))
+        Box::pin(AccountAdmin::provision_tenant(self, id, name, user, role))
     }
 
     fn find_tenant<'a>(&'a self, id: &'a str) -> AdminFuture<'a, Option<AccountTenant>> {
@@ -206,15 +204,15 @@ impl<'a> AccountAdminRef<'a> {
         self.0.create_tenant(id, name).await
     }
 
-    /// 返回是否建成，租户已存在时为 `false`，见 [`AccountAdmin::create_tenant_with_member`]。
-    pub async fn create_tenant_with_member(
+    /// 返回是否建成，租户已存在时为 `false`，见 [`AccountAdmin::provision_tenant`]。
+    pub async fn provision_tenant(
         &self,
         id: &str,
         name: &str,
         user: i64,
         role: &str,
     ) -> Result<bool, AccountError> {
-        self.0.create_tenant_with_member(id, name, user, role).await
+        self.0.provision_tenant(id, name, user, role).await
     }
 
     pub async fn find_tenant(&self, id: &str) -> Result<Option<AccountTenant>, AccountError> {

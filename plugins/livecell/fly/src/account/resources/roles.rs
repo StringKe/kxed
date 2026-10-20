@@ -1,17 +1,17 @@
 //! 成员页与用户管理页的「谁能打开、能授予什么」：租户角色是类型上的常量，表单与动作弹窗是静态声明，选项要在编译期就确定。
 
 use crate::account::{guard, is_valid_account_name, is_valid_tenant_id};
-use crate::i18n::text;
-use kxed_livecell_sdui::PageLanguage;
+use crate::i18n;
+use kxed_livecell_sdui::{PageLanguage, Text};
 use std::fmt;
 use std::sync::Arc;
 
-/// 租户里的一个成员角色。`name` 是存进成员表的标识，页面上显示 `label_key` 指向的应用文案，没给时显示 `name`。
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// 租户里的一个成员角色。`name` 是存进成员表的标识，页面上显示 `label` 给出的文案，没给时显示 `name`。
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TenantRole {
     name: &'static str,
     manager: bool,
-    label_key: Option<&'static str>,
+    label: Option<Text>,
 }
 
 impl TenantRole {
@@ -20,7 +20,7 @@ impl TenantRole {
         Self {
             name,
             manager: false,
-            label_key: None,
+            label: None,
         }
     }
 
@@ -29,14 +29,15 @@ impl TenantRole {
         Self {
             name,
             manager: true,
-            label_key: None,
+            label: None,
         }
     }
 
-    /// 页面上的角色名取应用目录里的这个 key，按页面语言解析，与 `MESSAGES.label(key)` 同一份目录。参数是 key 不是文案，
-    /// 所以带 `_key` 后缀：Fly 收 `&str` 的 `label` 一律是字面文案。
-    pub const fn label_key(mut self, key: &'static str) -> Self {
-        self.label_key = Some(key);
+    /// 页面上的角色名，与 Fly 页面其他标签同一种值：`Text::msg(key)` 按页面语言取应用目录里的文案，`Text::plain` 原样显示。
+    pub const fn label(mut self, label: Text) -> Self {
+        let previous = self.label.replace(label);
+        // const fn 不能析构带 drop glue 的旧值；`new` 与 `manager` 给出的是 `None`，什么都不会泄漏。
+        std::mem::forget(previous);
         self
     }
 
@@ -54,13 +55,14 @@ impl TenantRole {
 ///
 /// ```
 /// use kxed_livecell_fly::account::{TenantRole, TenantRoles};
+/// use kxed_livecell_sdui::Text;
 ///
 /// struct Roles;
 ///
 /// impl TenantRoles for Roles {
 ///     const ROLES: &'static [TenantRole] = &[
-///         TenantRole::manager("admin").label_key("role-admin"),
-///         TenantRole::new("member").label_key("role-member"),
+///         TenantRole::manager("admin").label(Text::msg("role-admin")),
+///         TenantRole::new("member").label(Text::msg("role-member")),
 ///     ];
 /// }
 ///
@@ -82,11 +84,11 @@ pub trait TenantRoles: Send + Sync + 'static {
     }
 }
 
-/// 页面上的角色名：声明了 `label_key` 时按页面语言取应用文案，清单外的旧角色与没声明的显示存下的名字。
+/// 页面上的角色名：给了 `label` 时按页面语言解析，清单外的旧角色与没给的显示存下的名字。
 pub(super) fn display<R: TenantRoles>(page: &impl PageLanguage, role: &str) -> String {
-    let label = R::ROLES.iter().find(|known| known.name == role);
-    match label.and_then(|known| known.label_key) {
-        Some(key) => text(page, key, &[]),
+    let known = R::ROLES.iter().find(|known| known.name == role);
+    match known.and_then(|known| known.label.as_ref()) {
+        Some(label) => i18n::label(page, label),
         None => role.to_owned(),
     }
 }
@@ -100,43 +102,59 @@ pub(super) fn is_manager<R: TenantRoles>(role: &str) -> bool {
     guard::is_manager(R::ROLES, role)
 }
 
-/// 用户管理页的开放范围：当前租户是 `tenant`，且在其中的角色属于 `roles`。两项都是具名字段，写反或漏写编译不过；
-/// `roles` 里的运维角色彼此平级，都能重置、清除两步验证或删除任何账户（含其他运维）。
+/// 用户管理页的开放范围：当前租户是 `tenant`，且在其中的角色属于 `roles`。`roles` 里的运维角色彼此平级，
+/// 都能重置、清除两步验证或删除任何账户（含其他运维）。租户与角色可以直接取自配置节的 `String` 与 `Vec<String>`。
 ///
 /// ```
 /// use kxed_livecell_fly::account::{Operators, OperatorsError, TenantRole};
 ///
-/// let operators = Operators { tenant: "ops", roles: &["operator"] };
+/// let operators = Operators::new("ops", ["operator"]);
 /// let roles = [TenantRole::manager("admin"), TenantRole::new("member")];
 /// assert_eq!(operators.check(&roles), Ok(()));
-/// let clash = Operators { tenant: "ops", roles: &["admin"] };
+/// let clash = Operators::new("ops", ["admin"]);
 /// assert_eq!(clash.check(&roles), Err(OperatorsError::TenantRole("admin".into())));
 /// ```
-#[derive(Clone, Copy, Debug)]
-pub struct Operators<'a> {
-    pub tenant: &'a str,
-    pub roles: &'a [&'a str],
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Operators {
+    pub tenant: String,
+    pub roles: Vec<String>,
 }
 
-impl Operators<'_> {
+impl Operators {
+    pub fn new(
+        tenant: impl Into<String>,
+        roles: impl IntoIterator<Item = impl Into<String>>,
+    ) -> Self {
+        Self {
+            tenant: tenant.into(),
+            roles: roles.into_iter().map(Into::into).collect(),
+        }
+    }
+
     /// 按应用的租户角色核对：`roles` 为空、名字不合账户名规则或与 `tenant_roles` 里的角色同名时返回 [`OperatorsError`]。
     /// [`super::UsersResource::new`] 与宿主的 `config check` 都用它，同一份 `Operators` 两处结论相同。
     pub fn check(&self, tenant_roles: &[TenantRole]) -> Result<(), OperatorsError> {
         if self.roles.is_empty() {
             return Err(OperatorsError::NoRoles);
         }
-        if !is_valid_tenant_id(self.tenant) {
-            return Err(OperatorsError::InvalidName(self.tenant.to_owned()));
+        if !is_valid_tenant_id(&self.tenant) {
+            return Err(OperatorsError::InvalidName(self.tenant.clone()));
         }
-        for role in self.roles {
+        for role in &self.roles {
             if !is_valid_account_name(role) {
-                return Err(OperatorsError::InvalidName((*role).to_owned()));
+                return Err(OperatorsError::InvalidName(role.clone()));
             }
-            if tenant_roles.iter().any(|known| known.name == *role) {
-                return Err(OperatorsError::TenantRole((*role).to_owned()));
+            if tenant_roles.iter().any(|known| known.name == role.as_str()) {
+                return Err(OperatorsError::TenantRole(role.clone()));
             }
         }
         Ok(())
+    }
+
+    /// 核对后共享一份，Resource 克隆后不再复制。
+    pub(super) fn shared<R: TenantRoles>(self) -> Result<Arc<Self>, OperatorsError> {
+        self.check(R::ROLES)?;
+        Ok(Arc::new(self))
     }
 }
 
@@ -164,44 +182,23 @@ impl fmt::Display for OperatorsError {
 
 impl std::error::Error for OperatorsError {}
 
-/// 构造时复制一份，Resource 克隆后共享。
-#[derive(Debug)]
-pub(super) struct OperatorScope {
-    pub tenant: String,
-    pub roles: Vec<String>,
-}
-
-impl OperatorScope {
-    pub(super) fn shared<R: TenantRoles>(
-        operators: Operators<'_>,
-    ) -> Result<Arc<Self>, OperatorsError> {
-        operators.check(R::ROLES)?;
-        Ok(Arc::new(Self {
-            tenant: operators.tenant.to_owned(),
-            roles: operators
-                .roles
-                .iter()
-                .map(|role| (*role).to_owned())
-                .collect(),
-        }))
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use kxed_livecell_sdui::{Locale, RenderCtx};
+    use std::borrow::Cow;
 
     struct Labeled;
 
     impl TenantRoles for Labeled {
         const ROLES: &'static [TenantRole] = &[
-            TenantRole::manager("admin").label_key("role-admin"),
+            TenantRole::manager("admin").label(Text::msg("role-admin")),
+            TenantRole::new("owner").label(Text::Plain(Cow::Borrowed("Owner"))),
             TenantRole::new("member"),
         ];
     }
 
-    /// 声明了 label_key 的角色按页面语言取应用文案；没声明的与清单外的旧角色显示存下的名字。
+    /// 目录 key 按页面语言取应用文案，字面文案原样显示；没给的与清单外的旧角色显示存下的名字。
     #[test]
     fn roles_show_their_application_label() {
         let app = crate::i18n::catalog_builder()
@@ -217,6 +214,7 @@ mod tests {
         let english = RenderCtx::new("p", 0).with_locale(&en, Some(&app));
         assert_eq!(display::<Labeled>(&chinese, "admin"), "管理员");
         assert_eq!(display::<Labeled>(&english, "admin"), "Administrator");
+        assert_eq!(display::<Labeled>(&chinese, "owner"), "Owner");
         assert_eq!(display::<Labeled>(&chinese, "member"), "member");
         assert_eq!(display::<Labeled>(&chinese, "legacy"), "legacy");
         assert_eq!(Labeled::managers(), ["admin"]);

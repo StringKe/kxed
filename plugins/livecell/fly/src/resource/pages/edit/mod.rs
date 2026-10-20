@@ -37,6 +37,7 @@ pub struct EditPage<R: ResourceContract> {
     submit_label: Text,
     cancel_label: Text,
     auto_heading: bool,
+    copy: super::PageCopy,
     deletable: bool,
     access: ResourceAccess,
     actions: ActionState,
@@ -67,6 +68,7 @@ impl<R: ResourceContract> EditPage<R> {
             submit_label: Text::msg("fly-save"),
             cancel_label: Text::msg("fly-cancel"),
             auto_heading: true,
+            copy: Default::default(),
             deletable: true,
             access: ResourceAccess::none(),
             actions: ActionState::new(R::actions()),
@@ -94,14 +96,14 @@ impl<R: ResourceContract> EditPage<R> {
     }
 
     /// 固定标题。不设时标题按记录算：`Edit` 加 `ResourceContract::record_label`。
-    pub fn heading(mut self, heading: impl Into<String>) -> Self {
-        self.page = self.page.heading(heading);
+    pub fn heading(mut self, heading: impl Into<Text>) -> Self {
+        self.copy.heading = Some(heading.into());
         self.auto_heading = false;
         self
     }
 
-    pub fn subheading(mut self, subheading: impl Into<String>) -> Self {
-        self.page = self.page.subheading(subheading);
+    pub fn subheading(mut self, subheading: impl Into<Text>) -> Self {
+        self.copy.subheading = Some(subheading.into());
         self
     }
 
@@ -237,6 +239,7 @@ impl<R: ResourceContract> LiveComponent for EditPage<R> {
             let heading = Self::default_heading(&*ctx);
             self.page = self.page.clone().heading(heading.clone()).title(heading);
         }
+        self.page = self.copy.apply(self.page.clone(), &self.language);
         match raw.and_then(|raw| raw.parse::<R::Id>().ok()) {
             Some(id) => self.load(ctx.viewer(), id, reason).await,
             None => self.error = Some(super::missing_id()),

@@ -120,7 +120,7 @@ impl AppCtx {
         self.state.get::<T>()
     }
 
-    /// 缺失是装配错误而不是请求错误：返回 500、code `state_not_registered`，类型名只写日志。
+    /// 缺失是装配错误而不是请求错误：返回 [`AppErr::wiring`] 的 500、code `state_not_registered`，类型名只写日志。
     #[track_caller]
     pub fn require_state<T>(&self) -> Result<Arc<T>, AppErr>
     where
@@ -129,13 +129,13 @@ impl AppCtx {
         match self.state::<T>() {
             Some(state) => Ok(state),
             None if crate::command::CommandProcess::is_offline(&self.state) => {
-                Err(AppErr::internal(format_args!(
+                Err(AppErr::wiring(format_args!(
                     "state {} is not installed: this command is declared offline, which starts no plugin; remove `offline` from its command attribute to use plugin state",
                     std::any::type_name::<T>()
                 ))
                 .with_code("state_not_registered"))
             }
-            None => Err(AppErr::internal(format_args!(
+            None => Err(AppErr::wiring(format_args!(
                 "state {} is not installed; provide it with App::new().provide(value) or a Plugin that calls PluginRun::provide",
                 std::any::type_name::<T>()
             ))

@@ -11,7 +11,7 @@ pub use admin::{
     MemberRecord, NewAccount, TotpRekey, MAX_ACCOUNT_NAME_CHARS,
 };
 pub use admin_ref::AccountAdminRef;
-pub use guard::{LockedMembers, ManagerGuard};
+pub use guard::{ManagerGuard, MemberFacts};
 pub use kxed_livecell_sdui::{AccountForm, AccountInput, AccountPage};
 pub use model::{
     AccountError, AccountLogin, AccountPrincipal, AccountProfile, AccountTenant, PendingTotp,

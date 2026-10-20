@@ -11,7 +11,7 @@ use super::{AccountError, TenantRole};
 ///
 /// assert!(ManagerGuard::keep(&[]).is_none());
 /// let roles = [TenantRole::manager("admin"), TenantRole::new("member")];
-/// let guard = ManagerGuard::keep(&["admin"]).unwrap().acting_as(7, &roles);
+/// let guard = ManagerGuard::keep(&["admin"]).unwrap().by_caller(7, &roles);
 /// assert_eq!(guard.managers(), ["admin"]);
 /// assert_eq!(guard.actor(), Some(7));
 /// assert!(ManagerGuard::ALLOW_NONE.managers().is_empty());
@@ -30,7 +30,7 @@ struct Actor<'a> {
 
 /// 实现方在事务里锁住行之后读到的事实，交给 [`ManagerGuard::check`]。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct LockedMembers<'a> {
+pub struct MemberFacts<'a> {
     /// 目标成员现在的角色。
     pub target: &'a str,
     /// 目标之外还有角色在 [`ManagerGuard::managers`] 里的成员。
@@ -57,7 +57,7 @@ impl<'a> ManagerGuard<'a> {
 
     /// 带上调用者 `user` 与应用的租户角色 `roles`（按权限从高到低）：调用者此刻要是 `roles` 里的管理员，
     /// 不能改自己，目标的现有角色与新角色都不能高于他，否则返回 `Denied`。
-    pub fn acting_as(self, user: i64, roles: &'a [TenantRole]) -> Self {
+    pub fn by_caller(self, user: i64, roles: &'a [TenantRole]) -> Self {
         Self {
             actor: Some(Actor { user, roles }),
             ..self
@@ -79,7 +79,7 @@ impl<'a> ManagerGuard<'a> {
         &self,
         user: i64,
         role: Option<&str>,
-        locked: LockedMembers<'_>,
+        locked: MemberFacts<'_>,
     ) -> Result<(), AccountError> {
         if let Some(actor) = self.actor {
             let rank = |role: &str| rank(actor.roles, role);
@@ -128,8 +128,8 @@ mod tests {
         TenantRole::new("member"),
     ];
 
-    fn locked<'a>(target: &'a str, other: bool, actor: Option<&'a str>) -> LockedMembers<'a> {
-        LockedMembers {
+    fn locked<'a>(target: &'a str, other: bool, actor: Option<&'a str>) -> MemberFacts<'a> {
+        MemberFacts {
             target,
             other_manager: other,
             actor,
@@ -163,7 +163,7 @@ mod tests {
     fn the_caller_is_checked_against_the_locked_rows() {
         let guard = ManagerGuard::keep(&["owner", "admin"])
             .unwrap()
-            .acting_as(1, ROLES);
+            .by_caller(1, ROLES);
         let admin = Some("admin");
         assert_eq!(
             guard.check(2, Some("member"), locked("member", true, admin)),

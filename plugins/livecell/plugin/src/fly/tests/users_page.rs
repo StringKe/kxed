@@ -3,7 +3,7 @@
 //! 没有登记、`R` 与登记的角色不同或运维角色与租户角色同名时页面建不出来，`with_panels` 回调以这个错误结束启动。
 
 use super::commands::{booted, scratch, signed_in, PASSWORD};
-use crate::{AccountResourceError, AppCtxLivecell, FlyAccounts};
+use crate::{AppCtxLivecell, FlyAccountResourceError, FlyAccounts};
 use kxed_core::{ExposeSecret, SecretString};
 use kxed_livecell::Viewer;
 use kxed_livecell_fly::account::{NewAccount, Operators, OperatorsError, TenantRole, TenantRoles};
@@ -23,13 +23,12 @@ impl TenantRoles for Other {
     const ROLES: &'static [TenantRole] = &[TenantRole::manager("owner")];
 }
 
-const OPERATORS: Operators<'static> = Operators {
-    tenant: "ops",
-    roles: &["operator"],
-};
+fn operators() -> Operators {
+    Operators::new("ops", ["operator"])
+}
 
 /// 运行中的账户句柄加上登记：克隆共享 service 与认证状态。
-fn registered(accounts: &FlyAccounts, operators: Operators<'static>) -> FlyAccounts {
+fn registered(accounts: &FlyAccounts, operators: Operators) -> FlyAccounts {
     accounts
         .clone()
         .with_roles::<Roles>()
@@ -55,7 +54,7 @@ async fn deleting_from_the_users_page_revokes_the_sessions_at_once() {
     let erin = signed_in(&ctx, &accounts, "erin").await;
     let target = ActionTarget::Record(erin.parse::<i64>().unwrap());
 
-    let page = registered(&accounts, OPERATORS)
+    let page = registered(&accounts, operators())
         .users_resource::<Roles>()
         .unwrap();
     let wrong = json!({"current_password": "not the password"});
@@ -74,49 +73,49 @@ async fn deleting_from_the_users_page_revokes_the_sessions_at_once() {
 
     let unregistered = accounts.users_resource::<Roles>().err();
     assert!(
-        matches!(unregistered, Some(AccountResourceError::NoRoles)),
+        matches!(
+            unregistered,
+            Some(FlyAccountResourceError::RolesNotRegistered)
+        ),
         "{unregistered:?}"
     );
     let roles_only = FlyAccounts::clone(&accounts).with_roles::<Roles>();
     let unopened = roles_only.users_resource::<Roles>();
     assert!(
-        matches!(unopened.err(), Some(AccountResourceError::NoOperators)),
+        matches!(unopened.err(), Some(FlyAccountResourceError::NoOperators)),
         "the users page needs with_operators"
     );
-    let other = registered(&accounts, OPERATORS)
+    let other = registered(&accounts, operators())
         .users_resource::<Other>()
         .err();
     assert!(
-        matches!(other, Some(AccountResourceError::RolesMismatch)),
+        matches!(other, Some(FlyAccountResourceError::RolesMismatch)),
         "{other:?}"
     );
-    let shared = Operators {
-        tenant: "ops",
-        roles: &["admin"],
-    };
+    let shared = Operators::new("ops", ["admin"]);
     let refused = registered(&accounts, shared)
         .users_resource::<Roles>()
         .err();
     let expected = OperatorsError::TenantRole("admin".to_owned());
     assert!(
-        matches!(&refused, Some(AccountResourceError::Operators(error)) if *error == expected),
+        matches!(&refused, Some(FlyAccountResourceError::Operators(error)) if *error == expected),
         "{refused:?}"
     );
 
     // 成员页与命令按同一份清单判定管理员：没有登记或 `R` 不是登记的那一个时同样建不出来。
     let members = accounts.members_resource::<Roles>().err();
     assert!(
-        matches!(members, Some(AccountResourceError::NoRoles)),
+        matches!(members, Some(FlyAccountResourceError::RolesNotRegistered)),
         "{members:?}"
     );
-    let members = registered(&accounts, OPERATORS)
+    let members = registered(&accounts, operators())
         .members_resource::<Other>()
         .err();
     assert!(
-        matches!(members, Some(AccountResourceError::RolesMismatch)),
+        matches!(members, Some(FlyAccountResourceError::RolesMismatch)),
         "{members:?}"
     );
-    let registered_page = registered(&accounts, OPERATORS).members_resource::<Roles>();
+    let registered_page = registered(&accounts, operators()).members_resource::<Roles>();
     assert!(registered_page.is_ok());
 
     running.shutdown().await.unwrap();
@@ -159,7 +158,7 @@ async fn a_failed_revocation_still_deletes_and_the_next_check_signs_out() {
     let token = issued.token.expose_secret();
     sessions.authenticate_token(token).await.unwrap();
 
-    let page = registered(&accounts, OPERATORS)
+    let page = registered(&accounts, operators())
         .users_resource::<Roles>()
         .unwrap();
     accounts.uninstall().unwrap();

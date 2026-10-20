@@ -31,7 +31,7 @@ enum Registered {
     Nothing,
 }
 
-fn accounts(operators: Option<Operators<'static>>, roles: Registered) -> Arc<FlyAccounts> {
+fn accounts(operators: Option<Operators>, roles: Registered) -> Arc<FlyAccounts> {
     let accounts = FlyAccounts::new("/account", "/admin", Directory::default()).unwrap();
     let accounts = match roles {
         Registered::Roles => accounts.with_roles::<Roles>(),
@@ -92,58 +92,44 @@ async fn boot(accounts: Arc<FlyAccounts>) -> Result<(), String> {
 
 #[tokio::test]
 async fn unusable_registrations_fail_the_config_check_and_the_boot_alike() {
-    let usable = Operators {
-        tenant: "ops",
-        roles: &["operator"],
-    };
-    let cases: [(Option<Operators<'static>>, Registered, &str); 5] = [
+    let usable = Operators::new("ops", ["operator"]);
+    let cases: [(Option<Operators>, Registered, &str); 5] = [
         (
             None,
             Registered::Unmanaged,
             "names no manager role among [owner, member]",
         ),
         (
-            Some(Operators {
-                tenant: "ops",
-                roles: &[],
-            }),
+            Some(Operators::new("ops", Vec::<String>::new())),
             Registered::Roles,
             "Operators.roles is empty",
         ),
         (
-            Some(Operators {
-                tenant: "o/ps",
-                roles: &["operator"],
-            }),
+            Some(Operators::new("o/ps", ["operator"])),
             Registered::Roles,
             "`o/ps`",
         ),
         (
-            Some(Operators {
-                tenant: "ops",
-                roles: &["admin"],
-            }),
+            Some(Operators::new("ops", ["admin"])),
             Registered::Roles,
             "operator role `admin` is also a TenantRoles role",
         ),
         (
-            Some(usable),
+            Some(usable.clone()),
             Registered::Nothing,
             "with_operators needs with_roles",
         ),
     ];
     for (operators, roles, message) in cases {
-        let expected = accounts(operators, roles).check_registration().unwrap_err();
+        let registration = || accounts(operators.clone(), roles);
+        let expected = registration().check_registration().unwrap_err();
         assert!(expected.contains(message), "{expected}");
-        let checked =
-            preflight(accounts(operators, roles)).expect_err("the config check rejects it");
+        let checked = preflight(registration()).expect_err("the config check rejects it");
         assert!(checked.contains(&expected), "{checked}");
-        let booted = boot(accounts(operators, roles))
-            .await
-            .expect_err("the boot rejects it");
+        let booted = boot(registration()).await.expect_err("the boot rejects it");
         assert!(booted.contains(&expected), "{booted}");
     }
-    let registered = || accounts(Some(usable), Registered::Roles);
+    let registered = || accounts(Some(usable.clone()), Registered::Roles);
     preflight(registered()).expect("a usable registration passes the config check");
     boot(registered())
         .await
@@ -155,18 +141,14 @@ async fn unusable_registrations_fail_the_config_check_and_the_boot_alike() {
         .expect("registering nothing boots");
 }
 
-/// 运维范围可以取自运行期的值（例如配置节）：登记时复制一份，原来的字符串释放之后预检与启动照常核对。
+/// 运维范围可以直接取自配置节里的 `String` 与 `Vec<String>`，不必先转成借用的切片。
 #[tokio::test]
 async fn operators_may_come_from_runtime_values() {
     let configured = || {
         let tenant = String::from("ops");
-        let names = [String::from("operator")];
-        let roles: Vec<&str> = names.iter().map(String::as_str).collect();
+        let roles = vec![String::from("operator")];
         let accounts = FlyAccounts::new("/account", "/admin", Directory::default()).unwrap();
-        let operators = Operators {
-            tenant: &tenant,
-            roles: &roles,
-        };
+        let operators = Operators::new(&tenant, &roles);
         Arc::new(accounts.with_roles::<Roles>().with_operators(operators))
     };
     preflight(configured()).expect("copied operators pass the config check");

@@ -142,14 +142,20 @@ impl FlyAccounts {
         Ok(())
     }
 
-    /// 只取账户 service 的管理面句柄，不检查调用者是谁、有没有权限：handler 先用 Fly 的 `access` 或 `require_role` 判定，`user` 取自可信的 `Viewer`。
-    /// `fly` 运维命令经它开户与管理成员；没有管理面的 service 是应用接线错误，500 `fly_admin_unsupported`，文案指向带管理面的参考实现。
+    /// 只取账户 service 的管理面句柄，不检查调用者是谁、有没有权限：handler 先用 Fly 的 `access` 或 `require_role` 判定，`user` 取自可信的 `Viewer`；
+    /// 角色按本句柄上的 `with_roles` 登记核对。没有管理面的 service 是应用接线错误，500 `fly_admin_unsupported`，文案指向带管理面的参考实现。
     pub fn admin(&self) -> Result<FlyAdmin<'_>, kxed_core::AppErr> {
         let service = self.service().map_err(super::account_error_of)?;
-        service.admin_ref().map(FlyAdmin::from).ok_or_else(|| {
-            kxed_core::AppErr::internal("the AccountService in use has no admin operations; FlyAccountPlugin::seaorm(..) provides them")
+        let admin = service.admin_ref();
+        admin.map(|admin| FlyAdmin::registered(admin, self)).ok_or_else(|| {
+            kxed_core::AppErr::wiring("the AccountService in use has no admin operations; FlyAccountPlugin::seaorm(..) provides them")
                 .with_code(super::admin::ADMIN_UNSUPPORTED_CODE)
         })
+    }
+
+    /// `fly` 运维命令开户与管理成员用的管理面，审计日志的 `source` 是 `command`。
+    pub(in crate::fly) fn command_admin(&self) -> Result<FlyAdmin<'_>, kxed_core::AppErr> {
+        Ok(self.admin()?.in_command())
     }
 
     /// 当前租户里这个 viewer 的成员角色，每次调用都重读成员表；没选租户、不是成员或 service 没有管理面时为 `None`。

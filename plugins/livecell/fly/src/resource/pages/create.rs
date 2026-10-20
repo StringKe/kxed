@@ -33,6 +33,7 @@ pub struct CreatePage<R: ResourceContract> {
     form: FormState,
     page: ResourcePage,
     auto_heading: bool,
+    copy: super::PageCopy,
     submit_label: Text,
     cancel_label: Text,
     after_create: AfterCreate,
@@ -56,6 +57,7 @@ impl<R: ResourceContract> CreatePage<R> {
             form: FormState::new(),
             page: ResourcePage::make(heading.clone()).title(heading),
             auto_heading: true,
+            copy: Default::default(),
             submit_label: Text::msg("fly-create"),
             cancel_label: Text::msg("fly-cancel"),
             after_create: AfterCreate::Index,
@@ -76,14 +78,14 @@ impl<R: ResourceContract> CreatePage<R> {
         self
     }
 
-    pub fn heading(mut self, heading: impl Into<String>) -> Self {
-        self.page = self.page.heading(heading);
+    pub fn heading(mut self, heading: impl Into<Text>) -> Self {
+        self.copy.heading = Some(heading.into());
         self.auto_heading = false;
         self
     }
 
-    pub fn subheading(mut self, subheading: impl Into<String>) -> Self {
-        self.page = self.page.subheading(subheading);
+    pub fn subheading(mut self, subheading: impl Into<Text>) -> Self {
+        self.copy.subheading = Some(subheading.into());
         self
     }
 
@@ -178,6 +180,7 @@ impl<R: ResourceContract> LiveComponent for CreatePage<R> {
             let heading = Self::default_heading(&*ctx);
             self.page = self.page.clone().heading(heading.clone()).title(heading);
         }
+        self.page = self.copy.apply(self.page.clone(), &*ctx);
         if let Err(error) = authorize(
             &self.resource,
             ctx.viewer(),

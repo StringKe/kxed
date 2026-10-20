@@ -138,14 +138,14 @@ impl AccountAdmin for SeaOrmAccountService {
         Self::create_tenant(self, id, name).await
     }
 
-    async fn create_tenant_with_member(
+    async fn provision_tenant(
         &self,
         id: &str,
         name: &str,
         user: i64,
         role: &str,
     ) -> Result<bool, AccountError> {
-        Self::create_tenant_with_member(self, id, name, user, role).await
+        Self::provision_tenant(self, id, name, user, role).await
     }
 
     async fn find_tenant(&self, id: &str) -> Result<Option<AccountTenant>, AccountError> {

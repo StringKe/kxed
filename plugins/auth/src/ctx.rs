@@ -79,7 +79,7 @@ impl<C: AsRef<AppCtx> + ?Sized> AppCtxAuth for C {
         } else {
             "is not declared"
         };
-        Err(AppErr::internal(format!(
+        Err(AppErr::wiring(format!(
             "authentication guard {guard} {reason}; declare it with AuthGuard::with_store or AuthGuard::with_database"
         ))
         .with_code("auth_store_not_registered"))
@@ -128,7 +128,7 @@ impl<C: AsRef<AppCtx> + ?Sized> AppCtxAuth for C {
     fn accounts(&self) -> Result<SeaOrmAccounts, AppErr> {
         let ctx = self.as_ref();
         let table = ctx.state::<AccountTable>().ok_or_else(|| {
-            AppErr::internal(
+            AppErr::wiring(
                 "the account table is not published; register AuthPlugin::new().with_accounts()",
             )
             .with_code("state_not_registered")

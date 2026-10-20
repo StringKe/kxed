@@ -25,7 +25,7 @@ struct UserCreate {
 impl Command for UserCreate {
     async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
         let accounts = accounts(ctx)?;
-        let admin = accounts.admin()?;
+        let admin = accounts.command_admin()?;
         let display_name = self.display_name.as_deref().unwrap_or(&self.username);
         // 先于密码提示：名字不合规与用户名占用不必等输完两遍密码才知道。
         if !is_valid_account_name(&self.username) || !is_valid_account_name(display_name) {
@@ -41,7 +41,6 @@ impl Command for UserCreate {
             password: password.expose_secret(),
         };
         let id = admin.create_user(account).await?;
-        super::record("user.create", Some(id), None, None);
         // service 可能规整用户名（参考实现转小写、全角转半角），输出存下的写法。
         let stored = admin.find_by_username(&self.username).await?;
         let username = stored.map_or(self.username, |record| record.username);
@@ -74,10 +73,9 @@ impl Command for UserPassword {
             .await?
             .id;
         let accounts = accounts(ctx)?;
-        let admin = accounts.admin()?;
+        let admin = accounts.command_admin()?;
         let password = prompt_password(admin.min_password_chars()).await?;
         admin.set_password(user, password).await?;
-        super::record("user.password", Some(user), None, None);
         Ok(Record::new()
             .field("user", user)
             .field("reset", true)
@@ -135,7 +133,7 @@ const _: () = assert_page_limits(64, 256);
 impl Command for UserList {
     async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
         let accounts = accounts(ctx)?;
-        let admin = accounts.admin()?;
+        let admin = accounts.command_admin()?;
         // 多取一个只为判断后面还有没有：有才给出 `next`，脚本读到 `null` 就停。
         let limit = self.limit as u64 + 1;
         let after = self.after.as_deref();
@@ -232,8 +230,7 @@ impl Command for UserDelete {
             .await?
             .id;
         let accounts = accounts(ctx)?;
-        accounts.admin()?.delete_user(user).await?;
-        super::record("user.delete", Some(user), None, None);
+        accounts.command_admin()?.delete_user(user).await?;
         // 账户行已删，validator 查不到账户照样让 session 失效；撤销只是立即清掉认证记录，失败记 warn 不改结论。
         let revoked = match accounts.installed() {
             Ok(installed) => installed
@@ -261,13 +258,10 @@ async fn set_disabled(
 ) -> Result<Output, AppErr> {
     let user = require_user(ctx, username, id).await?.id;
     let accounts = accounts(ctx)?;
-    accounts.admin()?.set_disabled(user, disabled).await?;
-    let action = if disabled {
-        "user.disable"
-    } else {
-        "user.enable"
-    };
-    super::record(action, Some(user), None, None);
+    accounts
+        .command_admin()?
+        .set_disabled(user, disabled)
+        .await?;
     Ok(Record::new()
         .field("user", user)
         .field("disabled", disabled)

@@ -77,8 +77,9 @@ impl Text {
         Self::Plain(text.into())
     }
 
-    pub fn msg(key: impl Into<Cow<'static, str>>) -> Self {
-        Self::Message(key.into())
+    /// 目录 key 是代码里的字面量，所以 `const` 声明（如 `TenantRoles::ROLES`）里也能写；运行期拼出的 key 写 `Text::Message(key.into())`。
+    pub const fn msg(key: &'static str) -> Self {
+        Self::Message(Cow::Borrowed(key))
     }
 
     /// `Text::msg` 按 `app_text` 只取应用目录，查不到时是 key 本身；SDUI 内置 key 经 `ClosureCtx::text` 取。

@@ -59,7 +59,7 @@ Fly 自带 `en` 与 `zh-CN` 目录，key 以 `fly-` 开头，与 `sdui-*`、`liv
 
 应用文案只有一种接线：FTL 编进一份 `static MESSAGES: LazyLock<Builtin>`（`Builtin::new(&[(locale, FTL), ..])`，源表之间重复定义同一个 key 时返回 `I18nError::Duplicate`），在 `main` 里交给 `LivecellPlugin::new().with_messages(&MESSAGES)?`。它在预装 SDUI 与 Fly 内置 `en`、`zh-CN` 文案的目录（`kxed_livecell_fly::i18n::catalog_builder()`）上加入应用的源表，应用条目替换同一语言里同名的内置条目；不需要 Panel 实例，Panel 要连库才能构造、在 `FlyAccountPlugin::seaorm(..).with_panels(..)` 的回调里注册时，`LivecellPlugin` 照样在 `main` 里直接注册，预检才能判定语言清单。`i18n.supported` 里任一语言不在目录里时启动失败，注册了 `LivecellPlugin` 实例时预检同样失败，目录里有而配置没列的语言不参与协商。
 
-Fly 页面在 render、mount 与事件里取文案都直接传所在的 ctx（`PageLanguage`），新建、编辑与动作表单提交后的字段错误也按页面语言与应用目录取，应用改写的 `sdui-rule-*` 在这里生效；`title`、`heading` 要用的文案在 mount 里按 `MountCtx::language()` 存下，规则见 [SDUI 界面语言](SDUI.md#界面语言)。
+Fly 页面在 render、mount 与事件里取文案都直接传所在的 ctx（`PageLanguage`），新建、编辑与动作表单提交后的字段错误也按页面语言与应用目录取，应用改写的 `sdui-rule-*` 在这里生效；`title`、`heading` 要用的文案在 mount 里按 `MountCtx::language()` 存下，规则见 [SDUI 界面语言](SDUI.md#界面语言)。`ListPage`、`CreatePage`、`EditPage` 与 `ViewPage` 的 `heading`、`subheading`、`submit_label`、`cancel_label` 与 `edit_label` 都收 `impl Into<Text>`：字面文案原样显示，`Text::msg(key)` 在 mount 或 render 时按页面语言取目录文案（先应用目录，再 Fly 内置目录），页面不必自己存 `Language`。
 
 通知由 host 的渲染器输出：开了 `sdui` 的 `LivecellPlugin` 构造时缺省装 SDUI 的 `notification_renderer()`，通知有自动消失、条数上限与排队，关闭键按 page locale 显示；`LivecellPlugin::with_notification_renderer` 换成应用自己的渲染器。可运行的 `zh-CN` 接线见 [fly-tenant](../examples/fly-tenant/README.md)。
 
@@ -278,7 +278,7 @@ service 必须承担以下持久化与并发合同：
 | `fly_login_limits` | 登录失败分桶计数 |
 | `fly_recovery_codes` | 恢复码的盐与 HMAC-SHA256 摘要，`pending` 标记待启用 |
 
-管理面不经过登录页：`create_tenant`、建租户连同第一个成员的 `create_tenant_with_member`、`find_tenant`、`create_user`、按用户名取账户 id 的 `user_id`、`find_by_username`、按 id 读而不经用户名规整的 `find_by_id`、`list_users`、按用户名开头搜索的 `list_users_by_prefix`、按租户列成员的 `list_members`、`set_disabled`、`set_password`、`delete_user`、`add_member`、改角色的 `update_member`、移出的 `remove_member`、`role`、`min_password_chars`，从旧系统迁移已绑定密钥的 `import_totp`，清除两步验证的 `reset_totp`，以及换 TOTP 加密密钥后批量重新加密的 `rekey_totp`（返回 `TotpRekey { rekeyed, unreadable }`，只在库里仍是读到的那份密文时写回，并发的重新绑定不被覆盖）。
+管理面不经过登录页：`create_tenant`、开通租户（建租户连同第一个成员）的 `provision_tenant`、`find_tenant`、`create_user`、按用户名取账户 id 的 `user_id`、`find_by_username`、按 id 读而不经用户名规整的 `find_by_id`、`list_users`、按用户名开头搜索的 `list_users_by_prefix`、按租户列成员的 `list_members`、`set_disabled`、`set_password`、`delete_user`、`add_member`、改角色的 `update_member`、移出的 `remove_member`、`role`、`min_password_chars`，从旧系统迁移已绑定密钥的 `import_totp`，清除两步验证的 `reset_totp`，以及换 TOTP 加密密钥后批量重新加密的 `rekey_totp`（返回 `TotpRekey { rekeyed, unreadable }`，只在库里仍是读到的那份密文时写回，并发的重新绑定不被覆盖）。
 
 这组方法也是 `account::AccountAdmin` 合同，实现方把它们写成 `async fn`；按 id 操作的名字与 auth `with_accounts()` 账户表相同，见 [LAYOUT 的两套账户表对照](LAYOUT.md#两套账户表对照)。`AccountService::admin_ref()` 返回 `Option<AccountAdminRef>`：实现了 `AccountAdmin` 的 service 返回 `Some(AccountAdminRef::new(self))`，缺省 `None`；方法名与返回类型对应，不与 `FlyAccounts::admin()` 同名。[账户运维命令](#账户运维命令)经 `FlyAccounts::admin()` 写入。
 
@@ -288,7 +288,9 @@ service 必须承担以下持久化与并发合同：
 
 `create_user` 返回的 id 就是 `Viewer::subject`；规整后的用户名已占用返回 `UsernameTaken`，密码不足 `MIN_PASSWORD_CHARS`（12）个字符返回 `PasswordRejected`，用户名或显示名不合规返回 `InvalidName`：两者都要非空、首尾没有空白、不超过 80 个字符，不含控制字符、Unicode 双向控制符与 `Default_Ignorable_Code_Point`（U+200B 零宽空格、U+00AD 软连字符、U+FEFF、U+FE0F 等变体选择符），改显示名用同一条规则；这组字符与 auth `with_accounts()` 的注册校验相同，页面上 `admin\u{200B}` 看起来与 `admin` 一样，所以一并拒绝，带 emoji 变体选择符的显示名因此也不合规。
 
-`create_tenant` 的租户名、`add_member` 与 `update_member` 的角色按同一条规则校验，不合规同样返回 `InvalidName`；管理面不限定角色集合，由应用自己定义，登记了 `with_roles` 时 `fly member` 命令只收登记的角色（见[账户运维命令](#账户运维命令)）。`create_tenant` 与 `add_member` 的租户 id 在这条规则之上还要能作一个路径段（`is_valid_tenant_id`）：不能含 `/`，不能是 `.` 或 `..`，因为它替换账户 home 里的 `{tenant}`。`set_password` 不校验当前密码，新哈希与新安全戳同一条 `UPDATE` 写入，账户不存在返回 `NotFound`，新密码不足长度返回 `PasswordRejected`。`create_tenant` 与 `add_member` 遇到已存在的记录保持原值，`add_member` 返回是否新加了成员关系，同时提交的两次加入只有一次得到 `true`。`create_tenant_with_member(id, name, user, role)` 是开通租户：建租户与它的第一个成员在一个事务里提交，返回是否建成，租户已存在时什么都不改并返回 `Ok(false)`；成员表没有外键，账户行在事务里加锁核对，查到账户之后它被删除时返回 `NotFound`，任何一步失败租户都一并回滚，不会留下一个没有管理员的空租户。
+`create_tenant` 的租户名、`add_member` 与 `update_member` 的角色按同一条规则校验，不合规同样返回 `InvalidName`；`AccountAdmin` 不限定角色集合，由应用自己定义；登记了 `with_roles` 时 `FlyAdmin` 的 `add_member`、`update_member` 与 `provision_tenant` 只收登记的角色（`with_operators` 登记的运维租户里另收运维角色），不在其中时什么都不写、返回 422 `fly_role_unknown`，`fly member` 命令同一份清单、以 64 退出（见[账户运维命令](#账户运维命令)）；直接用 `FlyAdmin::from(AccountAdminRef)` 时没有登记可读，不核对。`create_tenant` 与 `add_member` 的租户 id 在这条规则之上还要能作一个路径段（`is_valid_tenant_id`）：不能含 `/`，不能是 `.` 或 `..`，因为它替换账户 home 里的 `{tenant}`。
+
+`set_password` 不校验当前密码，新哈希与新安全戳同一条 `UPDATE` 写入，账户不存在返回 `NotFound`，新密码不足长度返回 `PasswordRejected`。`create_tenant` 与 `add_member` 遇到已存在的记录保持原值，`add_member` 返回是否新加了成员关系，同时提交的两次加入只有一次得到 `true`。`provision_tenant(id, name, user, role)` 是开通租户：建租户与它的第一个成员在一个事务里提交，返回是否建成，租户已存在时什么都不改并返回 `Ok(false)`；成员表没有外键，账户行在事务里加锁核对，查到账户之后它被删除时返回 `NotFound`，任何一步失败租户都一并回滚，不会留下一个没有管理员的空租户。
 
 `update_member(user, tenant, role, guard)` 改角色，`remove_member(user, tenant, guard)` 移出租户，两者是改成员关系的唯一写法，不是成员时返回 `NotMember`。`guard` 是 `ManagerGuard`，判定都在 `ManagerGuard::check` 一处，实现方在事务里锁住行之后调它：
 
@@ -296,15 +298,15 @@ service 必须承担以下持久化与并发合同：
 | --- | --- |
 | `ManagerGuard::keep(&managers)` | 在一个事务里锁住这个租户里角色属于 `managers` 的成员行（按账户 id 至多锁两行，判定只要知道目标之外还有没有一个）与目标行；这次改动会让清单里角色的最后一个成员失去这种角色时什么都不改，返回 `LastManager`。清单为空时 `keep` 返回 `None`，空清单什么都保不住 |
 | `ManagerGuard::ALLOW_NONE` | 不做这条判定，租户可以被清空管理员，只用于有意为之的运维操作 |
-| `.acting_as(caller, R::ROLES)` | 另锁住调用者的成员行：调用者此刻要是 `R` 里的管理员，不能改自己，目标的现有角色与新角色都不能高于他，否则什么都不改并返回 `Denied`。内置成员页用它，页面上按读数做的同一组判定在写入的事务里再做一次 |
+| `.by_caller(caller, R::ROLES)` | 另锁住调用者的成员行：调用者此刻要是 `R` 里的管理员，不能改自己，目标的现有角色与新角色都不能高于他，否则什么都不改并返回 `Denied`。内置成员页用它，页面上按读数做的同一组判定在写入的事务里再做一次 |
 
-锁总按 user_id 升序取（先管理员行，再目标行与调用者行），两个管理员同时互相降级或移出时不互相死锁，后到的一次读到前一次提交后的成员表，只有一次生效，另一次是 `LastManager`；管理员行经迁移 `m20261019_000002_fly_lookup_indexes` 建的 `(tenant_id, role)` 索引找到，不扫这个租户的全部成员。内置成员页、`FlyAdmin` 与 `fly member update`、`fly member remove` 都经它们写入。handler 里用 `FlyAccounts::manager_guard()` 取 `with_roles` 登记的管理员角色，与命令的缺省同一份；没有登记是应用接线错误，500 `fly_roles_not_registered`。`FlyAdmin` 把 `LastManager` 报成 409 `fly_last_manager_conflict`，handler 里直接 `?`：
+锁总按 user_id 升序取（先管理员行，再目标行与调用者行），两个管理员同时互相降级或移出时不互相死锁，后到的一次读到前一次提交后的成员表，只有一次生效，另一次是 `LastManager`；管理员行经迁移 `m20261019_000002_fly_lookup_indexes` 建的 `(tenant_id, role)` 索引找到，不扫这个租户的全部成员。内置成员页、`FlyAdmin` 与 `fly member update`、`fly member remove` 都经它们写入。handler 里用 `FlyAccounts::manager_guard()` 取 `with_roles` 登记的管理员角色，与命令的缺省同一份；要像内置成员页一样按调用者的授予上限判定时用 `FlyAccounts::manager_guard_for(caller)`，它再接 `.by_caller(caller, R::ROLES)`，越权时 `FlyAdmin` 报 403。没有登记是应用接线错误，500 `fly_roles_not_registered`。`FlyAdmin` 把 `LastManager` 报成 409 `fly_last_manager_conflict`，handler 里直接 `?`；`FlyAdmin::operator(caller)` 把调用者写进审计日志的 `operator` 字段：
 
-<!-- 不编译：片段在 handler 里，user 取自可信的 Viewer -->
+<!-- 不编译：片段在 handler 里，user 与 caller 取自可信的 Viewer -->
 ```rust,ignore
 let accounts = ctx.fly_accounts()?;
-let admin = accounts.admin()?;
-admin.update_member(user, "acme", "member", accounts.manager_guard()?).await?;
+let admin = accounts.admin()?.operator(caller);
+admin.update_member(user, "acme", "member", accounts.manager_guard_for(caller)?).await?;
 admin.remove_member(user, "acme", accounts.manager_guard()?).await?;
 ```
 
@@ -394,7 +396,7 @@ pass show app/alice | ./app fly user create alice
 | `fly user delete` 的账户仍被业务表经外键引用 | `other rows still reference the account through a foreign key; delete them first, nothing was changed`（code `account_referenced`） | 1 |
 | `fly member add` 的账户已是成员而角色不同 | `user <name> is already a member of tenant <tenant> with role <role>; nothing was changed`，后接按 `--id` 改角色的 `fly member update` 命令（code `fly_role_mismatch`） | 1 |
 | `fly member update` 或 `remove` 会让租户里不再有管理员角色的成员 | `user <name> is the last member of tenant <tenant> holding <role>; nothing was changed, pass --allow-no-manager to leave the tenant without a manager`（code `fly_last_manager_conflict`） | 1 |
-| `fly member update` 或 `remove` 既没有登记的 `TenantRoles`，也没写 `--manager-role` 或 `--allow-no-manager` | `the application registers no TenantRoles (FlyAccountPlugin with_roles::<R>()); pass --manager-role <ROLE> or --allow-no-manager`（code `usage`） | 64 |
+| `fly member update` 或 `remove` 既没有登记的 `TenantRoles`，也没写 `--manager-role` 或 `--allow-no-manager` | `the application registers no TenantRoles (with_roles::<R>() on FlyAccounts or on FlyAccountPlugin::seaorm(..)/database(..)); pass --manager-role <ROLE> or --allow-no-manager`（code `usage`） | 64 |
 | 登记了 `TenantRoles` 时 `fly member add` 或 `update` 的 `--role` 不是登记的角色（含大小写写错） | `--role <ROLE> is not a role registered for tenant <tenant>; choose one of: admin, member`（可选值按登记顺序列出，code `usage`），什么都不改 | 64 |
 | 租户不存在（`fly member add`、`fly member list`） | `tenant <id> does not exist`（code `fly_tenant_not_found`） | 1 |
 | `fly tenant create` 的租户已存在而名字不同 | `tenant <id> already exists with the name "<name>"; nothing was changed`（code `fly_tenant_name_mismatch`） | 1 |
@@ -410,7 +412,7 @@ pass show app/alice | ./app fly user create alice
 | `AccountAdminRef` | 同一个实现方 | `AccountService::admin_ref` 返回 `Some(AccountAdminRef::new(self))`，框架经它调用实现 |
 | `FlyAdmin` | 写自己的账户命令的应用 | 用 `ctx.fly_accounts()?.admin()?` 取得，它只取句柄、不做授权检查；方法直接返回 `AppErr` |
 
-应用自己的账户命令在命令体里逐步写 `?`：`ctx.fly_accounts()?.admin()?.create_user(account).await?`。`FlyAdmin` 返回的 `AppErr` 与这组命令用同一份映射，退出码因此相同：`Unavailable` 退出 69，其余错误退出 1，需要区分原因时读 `--json` 的 code；同一批错误在 HTTP handler 里的状态码与 code 见 [AccountError 的出口](#accounterror-的出口)，其中 `InvalidCredentials` 是 422（账户页是 401），`Denied` 与 `CsrfRejected` 是 403；应用接线错误（service 没有管理面的 `fly_admin_unsupported`、`delete_user_within` 遇到别的 service 的 `fly_account_service_mismatch`）是 500。`FlyAdmin` 的方法都按账户 id 操作，名字与参数类型与 auth 账户表的同类方法相同（`set_password` 收 `SecretString`），返回类型不同；auth 账户表另有面向当前登录者、带 `current` 的方法，Fly 没有对应方法；账户不存在是 404，见 [LAYOUT 的两套账户表对照](LAYOUT.md#两套账户表对照)。
+应用自己的账户命令在命令体里逐步写 `?`：`ctx.fly_accounts()?.admin()?.create_user(account).await?`。`FlyAdmin` 返回的 `AppErr` 与这组命令用同一份映射，退出码因此相同：`Unavailable` 退出 69，其余错误退出 1，需要区分原因时读 `--json` 的 code；同一批错误在 HTTP handler 里的状态码与 code 见 [AccountError 的出口](#accounterror-的出口)，其中 `InvalidCredentials` 是 422（账户页是 401），`Denied` 与 `CsrfRejected` 是 403，登记了 `with_roles` 时不是登记角色的 `role` 是 422 `fly_role_unknown`；应用接线错误（service 没有管理面的 `fly_admin_unsupported`、`delete_user_within` 遇到别的 service 的 `fly_account_service_mismatch`）是 500。`FlyAdmin` 的方法都按账户 id 操作，名字与参数类型与 auth 账户表的同类方法相同（`set_password` 收 `SecretString`），返回类型不同；auth 账户表另有面向当前登录者、带 `current` 的方法，Fly 没有对应方法；账户不存在是 404，见 [LAYOUT 的两套账户表对照](LAYOUT.md#两套账户表对照)。
 
 code 的规则：与 auth `with_accounts()` 同一种失败用 auth 的 code（`username_taken`、`password_too_short`、`account_referenced`、`account_transaction_database_mismatch`），只有 Fly 有的失败带 `fly_` 前缀（名字规则还管显示名、租户与角色，所以是 `fly_invalid_name`；auth 账户表没有租户成员，所以不是成员是 `fly_member_not_found`、租户不存在是 `fly_tenant_not_found`）。直接持有 `AccountService` 的调用方写 `FlyAdmin::from(service.admin_ref().ok_or(..)?)`，密码被拒时报错同样写出最短长度。
 
@@ -418,24 +420,24 @@ code 的规则：与 auth `with_accounts()` 同一种失败用 auth 的 code（`
 
 ### 内置成员页与用户管理页
 
-Fly 带两个现成的 Resource：本租户的成员页与全站的用户管理页（导航与标题是「用户」）。租户角色写成一个实现 `TenantRoles` 的类型，按权限从高到低排列，`TenantRole::manager` 是能管成员的管理员角色，至少要有一个；`label_key` 给出页面上角色名在应用目录里的 key，按页面语言解析，没写时显示角色名。角色与用户管理页的开放范围 `Operators` 登记在账户 plugin 上，类型只在 `with_roles::<R>()` 里写定：`fly member` 命令据此保住租户里的管理员并核对 `--role`，`config check` 与 start 据此核对登记，两个页面与 handler 的 `manager_guard()` 读同一份。两个页面在 `with_panels` 回调里从账户句柄取得后交给 `Panel::resource`，数据都经 `AccountAdmin` 读写，与运维命令同一组方法：
+Fly 带两个现成的 Resource：本租户的成员页与全站的用户管理页（导航与标题是「用户」）。租户角色写成一个实现 `TenantRoles` 的类型，按权限从高到低排列，`TenantRole::manager` 是能管成员的管理员角色，至少要有一个；`label(Text::msg(key))` 给出页面上的角色名，与 Fly 页面其他标签同一种值，按页面语言取应用目录里的文案（`Text::plain` 原样显示），没写时显示角色名。角色与用户管理页的开放范围 `Operators` 登记在账户 plugin 上，类型只在 `with_roles::<R>()` 里写定：`fly member` 命令据此保住租户里的管理员并核对 `--role`，`config check` 与 start 据此核对登记，两个页面与 handler 的 `manager_guard()` 读同一份。两个页面在 `with_panels` 回调里从账户句柄取得后交给 `Panel::resource`，数据都经 `AccountAdmin` 读写，与运维命令同一组方法：
 
 <!-- 不编译：片段在 main 里，runtime 来自 LivecellPlugin::runtime()，完整接线见 examples/fly-tenant -->
 ```rust,ignore
 use kxed::plugins::livecell::fly::account::{Operators, TenantRole, TenantRoles};
 use kxed::plugins::livecell::fly::Panel;
-use kxed::plugins::livecell::FlyAccountPlugin;
+use kxed::plugins::livecell::{FlyAccountPlugin, Text};
 
 struct Roles;
 
 impl TenantRoles for Roles {
     const ROLES: &'static [TenantRole] = &[
-        TenantRole::manager("admin").label_key("role-admin"),
-        TenantRole::new("member").label_key("role-member"),
+        TenantRole::manager("admin").label(Text::msg("role-admin")),
+        TenantRole::new("member").label(Text::msg("role-member")),
     ];
 }
 
-let operators = Operators { tenant: "ops", roles: &["operator"] };
+let operators = Operators::new("ops", ["operator"]);
 let accounts = FlyAccountPlugin::seaorm("/account", "/t/{tenant}/orders")?
     .with_roles::<Roles>()
     .with_operators(operators)
@@ -451,12 +453,11 @@ let accounts = FlyAccountPlugin::seaorm("/account", "/t/{tenant}/orders")?
     });
 ```
 
-应用目录里写角色名，例如 `role-admin = 管理员` 与 `role-member = 成员`（英文目录写 `Administrator` 与 `Member`）。`FlyAccountPlugin::new(accounts)` 的入口把同样两项写在 `FlyAccounts::with_roles::<R>()` 与 `with_operators(..)` 上。`with_operators` 收 `Operators<'_>` 并在登记时复制一份，运维租户与角色可以取自应用自己的配置节：
+应用目录里写角色名，例如 `role-admin = 管理员` 与 `role-member = 成员`（英文目录写 `Administrator` 与 `Member`）。`FlyAccountPlugin::new(accounts)` 的入口把同样两项写在 `FlyAccounts::with_roles::<R>()` 与 `with_operators(..)` 上。`Operators::new(tenant, roles)` 收 `impl Into<String>` 的租户与任意 `impl Into<String>` 的角色序列，运维租户与角色可以直接取自应用自己的配置节：
 
 <!-- 不编译：片段在 main 里，config 是应用的 ConfigSection，ops_tenant 与 ops_roles 是其中的 String 与 Vec<String> -->
 ```rust,ignore
-let roles: Vec<&str> = config.ops_roles.iter().map(String::as_str).collect();
-let operators = Operators { tenant: &config.ops_tenant, roles: &roles };
+let operators = Operators::new(&config.ops_tenant, &config.ops_roles);
 let accounts = FlyAccountPlugin::seaorm("/account", "/t/{tenant}/orders")?
     .with_roles::<Roles>()
     .with_operators(operators);
@@ -464,14 +465,14 @@ let accounts = FlyAccountPlugin::seaorm("/account", "/t/{tenant}/orders")?
 
 | Resource | 谁能打开 | 页面上能做什么 |
 | --- | --- | --- |
-| `MembersResource<R>`，导航与标题是「成员」（地址 `{panel}/members`） | 当前租户里角色是 `R` 中管理员角色的成员（上例是 `admin`） | 按账户 id 翻页列出本租户的成员（用户名、显示名、角色、是否停用），调用者自己那一行在用户名后标「（你）」，详情页显示同一组字段，角色显示 `label_key` 指向的显示名；新建是按用户名把已有账户加进本租户，角色从 `R` 的清单里选；行内「改角色」弹窗同样从清单里选，「移出」先确认 |
+| `MembersResource<R>`，导航与标题是「成员」（地址 `{panel}/members`） | 当前租户里角色是 `R` 中管理员角色的成员（上例是 `admin`） | 按账户 id 翻页列出本租户的成员（用户名、显示名、角色、是否停用），调用者自己那一行在用户名后标「（你）」，详情页显示同一组字段，角色显示 `TenantRole::label` 给出的显示名；新建是按用户名把已有账户加进本租户，角色从 `R` 的清单里选；行内「修改角色」弹窗同样从清单里选，「移出」先确认 |
 | `UsersResource<R>`，导航与标题是「用户」，英文 Users（地址 `{panel}/users`） | 当前租户是 `Operators::tenant`、且在其中的角色属于 `Operators::roles` 的运维（上例是 ops 的 `operator`） | 按账户 id 翻页列出全站用户，搜索框按规整后的用户名开头筛选，搜索时按用户名翻页；新建页开户（用户名、显示名、初始密码）；页头「开通租户」建一个新租户，并把一个已有用户设为它的第一个管理员（`R` 里排在最前的管理员角色）；行内「停用」「重置密码」「重置两步验证」「删除」都要在弹窗里输入调用者自己的密码，「启用」先确认 |
 
 运维租户与运维角色单独开设，不复用业务租户和它的 `admin`：用户管理页的停用、重置密码与删除对用户的全部租户都生效。`Operators::roles` 里的运维角色彼此平级，都能重置、清除两步验证或删除任何账户，包括其他运维；成员页的「管理员只能授予不高于自己的角色」在这里没有对应，需要分级时只放一个运维角色，客服类的有限权限用自己的 Resource 实现，见 [SECURITY.md 的 Fly 账户](../SECURITY.md#fly-账户)。
 
 `Operators::check` 核对 `with_operators` 登记的范围：`roles` 为空、租户 id 或角色名不合账户名规则，或运维角色与 `with_roles` 登记的角色同名（同名时任何一个业务租户的管理员都能在成员页把它授予别人）时，`config check` 与 start 给出同一条配置错误（退出码见 [CONFIGURATION 的配置预检](CONFIGURATION.md#配置预检)），不必执行 `with_panels` 回调；登记了 `with_operators` 而没有 `with_roles`、或 `with_roles` 的 `R` 里没有 `TenantRole::manager` 同样报错。
 
-`members_resource::<R>()` 与 `users_resource::<R>()` 读这份登记，返回同一个 `AccountResourceError`：没有 `with_roles` 时是 `NoRoles`，`R` 不是登记的那一个时是 `RolesMismatch`（页面与 `fly member` 命令会按两份清单判定管理员），用户管理页另在没有 `with_operators` 时是 `NoOperators`；`with_panels` 回调以它结束，启动失败。回调只在 start 时执行，这三种错误 `config check` 报不出。成员页的角色选项只来自 `R`。
+`members_resource::<R>()` 与 `users_resource::<R>()` 读这份登记，返回同一个 `FlyAccountResourceError`：没有 `with_roles` 时是 `RolesNotRegistered`（与 handler 的 500 `fly_roles_not_registered` 同一种缺失），`R` 不是登记的那一个时是 `RolesMismatch`（页面与 `fly member` 命令会按两份清单判定管理员），用户管理页另在没有 `with_operators` 时是 `NoOperators`，`Operators` 本身不能用时是包着 `OperatorsError`（如 `roles` 为空的 `NoRoles`）的 `Operators`；`with_panels` 回调以它结束，启动失败。回调只在 start 时执行，这三种错误 `config check` 报不出。成员页的角色选项只来自 `R`。
 
 运维租户与运维账户用命令开设，与业务租户一样（`./app` 是应用 binary）：
 
@@ -484,11 +485,11 @@ let accounts = FlyAccountPlugin::seaorm("/account", "/t/{tenant}/orders")?
 判定都在服务端，不靠按钮是否出现：
 
 - 成员页的租户只取 `Viewer::tenant()`，记录 id、表单字段与动作参数都不参与租户判定，别的租户的成员按 id 访问时与不存在一样是找不到。两页只认构造时给出的 guard（`FlyAccounts` 取账户所属 guard），别的 guard 下同一个账户 id 的 viewer 什么都拿不到。
-- 角色只能从 `R` 的清单里选，清单外的值在新建与改角色时都落在角色字段上。管理员只能授予不高于自己的角色，也只能改动、移出角色不高于自己的成员；改角色与移出经 `ManagerGuard::acting_as` 在写入的事务里按锁住的调用者行与目标行再判一次，两人同时改角色时不会越过这条规则。
+- 角色只能从 `R` 的清单里选，清单外的值在新建与改角色时都落在角色字段上。管理员只能授予不高于自己的角色，也只能改动、移出角色不高于自己的成员；改角色与移出经 `ManagerGuard::by_caller` 在写入的事务里按锁住的调用者行与目标行再判一次，两人同时改角色时不会越过这条规则。
 - 调用者不能对自己降级、移出、停用、重置或删除；改自己的密码与资料用个人账户页。改角色与移出经 `AccountAdmin::update_member` 与 `remove_member` 在一个事务里写入，改动会让租户里不再有管理员时什么都不改，提示「租户里至少要保留一个管理员」；两个管理员同时互相降级或移出时只有一次生效。
 - 同一个账户同时被加进同一个租户两次只有一次成功，另一次与已是成员一样，错误落在用户名字段上；账户不存在同样落在用户名字段上，所以成员页与开通租户会向租户管理员透露一个用户名是否存在，见 [SECURITY.md 的 Fly 账户](../SECURITY.md#fly-账户)。
 - 开通租户把建租户与加第一个管理员放在一个事务里，账户在查到之后被删除或任何一步失败时租户一并回滚，再点一次能重新开通。
-- 两页与 `fly` 命令每次授予或改变访问的写入成功后各写一条 target 为 `kxed::livecell::admin` 的 info 日志，动作与字段的清单只在 [SECURITY.md 的 Fly 账户](../SECURITY.md#fly-账户)。
+- 两页、`fly` 命令与 handler 里的 `FlyAdmin` 每次授予或改变访问的写入成功后各写一条 target 为 `kxed::livecell::admin` 的 info 日志，动作与字段的清单只在 [SECURITY.md 的 Fly 账户](../SECURITY.md#fly-账户)。
 - 用户管理页的停用、重置密码、重置两步验证与删除接管或清掉别人的账户，每次执行前经 `AccountService::confirm_password` 核对调用者自己的密码，密码不对落在密码字段上。Livecell 的事件不经 HTTP 路由，挂不上 `require_recent_auth` 的确认 token，所以每次都在弹窗里输入；失败计数与改密共用，窗口 300 s 内连错 5 次之后被拒，页面给出限流提示，不落在密码字段上，这时改密同样被拒。
 - 删除不走 Resource 的内置删除（`access` 不放行 `Delete`），是带密码确认的记录动作，列表行内与详情页头都能执行；业务表经外键引用这个账户时什么都不删并说明原因。
 
@@ -539,7 +540,7 @@ service 的二次校验失败返回 `ResourceError::invalid(message)`，用 `on_
 
 详情页的编辑入口另带 `from=view`，例如 `/notes/1/edit?from=view&return_to=..`：这样进入的编辑页取消回到带同一个 `return_to` 的详情，Panel 面包屑在列表段与当前页之间插入链到详情的 `<localized_label> details`；删除成功仍回列表。`return_to` 只接受本 Resource 的列表路径本身或它加查询串，不超过 2048 字节，不含 `#`、空格与控制字符，其余取值回到不带查询的列表地址，回跳因此到不了别的页面。
 
-`ListPage` 构造时用 `ResourceContract::table` 的 `Table::capabilities()` 调用 `TableState::declare`。URL 与 wire 只能按 `sortable` 列排序、按 `searchable` 列单列搜索、按已登记 `TableFilter` 的键筛选、按 `group` 下拉的列分组；表格打开搜索框时才接受全局搜索。其他键被丢弃，不报错，也不写回地址，未展示的字段因此不能用于筛选、搜索或排序。工具条里不经 `TableFilter` 注册的自定义控件不会进入声明，需要可筛选时改用 `CustomFilter`。`table_defaults()` 中的服务端维度仍然生效。`SeaOrmStore` 的 `ColumnRule` 在数据服务一侧再检查一次。列显隐、列顺序与密度事件返回 `Unchanged` 时，`ListPage` 在地址与查询不一致时调用 `sync_url`，这些视图偏好因此同样进入 URL。
+`ListPage` 构造时用 `ResourceContract::table` 的 `Table::capabilities()` 调用 `TableState::declare`。URL 与 wire 只能按 `sortable` 列排序、按 `searchable` 列单列搜索、按已登记 `TableFilter` 的键筛选、按 `group` 下拉的列分组；表格打开搜索框时才接受全局搜索。其他键被丢弃，不报错，也不写回地址，未展示的字段因此不能用于筛选、搜索或排序。工具条里不经 `TableFilter` 注册的自定义控件不会进入声明，需要可筛选时改用 `CustomFilter`。`table_defaults()` 中的服务端维度仍然生效：键登记了 `TableFilter` 的默认筛选是用户可调的初始值，URL 能改写或清掉它；没有登记的是 Resource 声明的列表范围，URL 改不了。`SeaOrmStore` 的 `ColumnRule` 在数据服务一侧再检查一次。列显隐、列顺序与密度事件返回 `Unchanged` 时，`ListPage` 在地址与查询不一致时调用 `sync_url`，这些视图偏好因此同样进入 URL。
 
 每次排序、翻页、筛选、搜索或分组改变查询，`ListPage` 都把查询写回 URL，runtime 导航到新地址并重新 mount 整个页面：重新检查权限、重新取数、整页渲染，回执是整页 HTML，不是只 morph 表格区域。参考规模（进程内 600 行、5 列、每页 25 行）下每次事件的回执约 70.7 KB，服务端耗时上限见 [BENCH 第 3.9 节](BENCH.md#39-性能面) 的 S24。列多、行多或布局重的页面按这一量级估算每次表格交互的传输量。
 
@@ -570,7 +571,7 @@ service 的二次校验失败返回 `ResourceError::invalid(message)`，用 `on_
 - `Conflict` 与首次进入时的 `Failed` 是带 `Try again` 的错误 `ResultView`，重试链接重新进入当前地址。
 - 详情、新建与编辑页另给出回到列表的 `Back to <localized_plural_label>`；列表页给出 `Up one level`，指向列表地址的上一级：Panel 下是面板首页，关联列表是父记录详情页，Panel 前缀没有注册页面时这条链接落到 404。列表挂在根路径时没有上一级，改给与账户结论页出口同一条目录文案的 `Return to your account`（`fly-account-return`），指向 `ListPage::account_url` 设的账户页；Panel 注册的 Resource 由 `AccountLinks::profile` 填它，没有账户地址时结果页与无权行不给出口，Panel 导航仍在。表格的无权限行用同一条出口。
 
-状态标题只出现在结果页里，页头保留资源上下文：列表是 `localized_plural_label`，新建是 `New <localized_label>`，编辑是 `Edit <localized_label>`，详情是 `<localized_label> details`，面包屑末段与它相同，不会和列表段或结果页标题重复。副标题取自 `ResourceError::localized_message(ctx)`（Fly 内置失败按 page locale 解析，应用文案原样显示，见上文「界面语言」），不能带 SQL 或内部细节。列表首次使用时（取数成功、没有记录、没有搜索与用户筛选、位于第一页）渲染 `EmptyState`，有新建权限时带新建入口。搜索或筛选后为空、取数失败与 service 拒绝仍在表格内呈现，工具条与筛选保持可用，筛选为空时空行给出 `Clear filters`。Panel 在事件中失去权限后，内容区换成 403 `ResultView`。
+状态标题只出现在结果页里，页头保留资源上下文：列表是 `localized_plural_label`，新建是 `New <localized_label>`，编辑是 `Edit <localized_label>`，详情是 `<localized_label> details`，面包屑末段与它相同，不会和列表段或结果页标题重复。副标题取自 `ResourceError::localized_message(ctx)`（Fly 内置失败按 page locale 解析，应用文案原样显示，见上文「界面语言」），不能带 SQL 或内部细节。列表首次使用时（取数成功、没有记录、没有搜索与可调筛选、位于第一页）渲染 `EmptyState`，有新建权限时带新建入口。搜索或筛选后为空、取数失败与 service 拒绝仍在表格内呈现，工具条与筛选保持可用，筛选为空时空行给出 `Clear filters`；`table_defaults()` 里登记了 `TableFilter` 的默认筛选同样算筛选，结果为空时留在表格里，`Clear filters` 连它一起清掉，只有没登记筛选器的列表范围不算。Panel 在事件中失去权限后，内容区换成 403 `ResultView`。
 
 所有数据操作和 `mount_form` 接收 runtime 提供的可信 `Viewer`。service 必须将 tenant 与行级条件应用于查询、总数及每次写入，不能使用表单或事件 metadata 里的身份。写入时的条件不能由先前的权限检查替代。可运行示例见 [livecell-foundation](../examples/livecell-foundation/README.md)；其中便签是公开示例，显式使用 `ResourceAccess::all()`。
 

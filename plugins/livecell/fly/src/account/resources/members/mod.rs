@@ -136,7 +136,7 @@ impl<R: TenantRoles> MembersResource<R> {
     ) -> Result<(), ResourceError> {
         let managers = R::managers();
         let guard = ManagerGuard::keep(&managers).ok_or_else(denied)?;
-        let guard = guard.acting_as(scope.caller, R::ROLES);
+        let guard = guard.by_caller(scope.caller, R::ROLES);
         let admin = self.accounts.admin()?;
         let changed = match role {
             Some(role) => admin.update_member(id, &scope.tenant, role, guard).await,
@@ -248,7 +248,7 @@ impl<R: TenantRoles> ResourceContract for MembersResource<R> {
         Ok(value(&member, scope.caller))
     }
 
-    /// 已是成员时不改它的角色，提示改用「改角色」；同时提交的两次加入只有一次成功，另一次同样是已是成员。
+    /// 已是成员时不改它的角色，提示改用「修改角色」；同时提交的两次加入只有一次成功，另一次同样是已是成员。
     async fn create(&self, viewer: &Viewer, data: &Value) -> Result<i64, ResourceError> {
         let scope = self.require(viewer, Read::Fresh).await?;
         let role = Self::grantable(&scope, data)?;

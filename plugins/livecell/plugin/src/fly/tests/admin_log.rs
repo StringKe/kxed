@@ -1,5 +1,5 @@
-//! 用户管理页、成员页与 `fly` 运维命令授予或改变访问的写入成功后各记一条 target 为 `kxed::livecell::admin` 的事件：
-//! 带来源、动作、对象账户、租户与角色，页面另带操作者；被拒与没有写入的（已是成员、租户已存在）不记，事件里没有密码。
+//! 用户管理页、成员页、`fly` 运维命令与 handler 里的 `FlyAdmin` 授予或改变访问的写入成功后各记一条 target 为 `kxed::livecell::admin` 的事件：
+//! 带来源、动作、对象账户、租户与角色，页面与写了 `operator` 的 handler 另带操作者；被拒与没有写入的（已是成员、租户已存在）不记，事件里没有密码。
 
 use super::commands::{booted_with, run, scratch, signed_in, PASSWORD};
 use crate::FlyAccounts;
@@ -82,10 +82,7 @@ fn row(source: &str, action: &str, user: i64, tenant: &str) -> [String; 4] {
 async fn privileged_writes_leave_one_event_each() {
     let directory = scratch();
     let configure = |plugin: crate::FlyDatabaseAccountPlugin| {
-        let operators = Operators {
-            tenant: "ops",
-            roles: &["operator"],
-        };
+        let operators = Operators::new("ops", ["operator"]);
         plugin.with_roles::<Roles>().with_operators(operators)
     };
     let mut running = booted_with(&directory, configure).await;
@@ -172,6 +169,9 @@ async fn privileged_writes_leave_one_event_each() {
         .push("role", "member");
     run(&ctx, &["fly", "member", "add"], &add).await.unwrap();
     run(&ctx, &["fly", "member", "add"], &add).await.unwrap();
+    let handler = accounts.admin().unwrap().operator(operator);
+    handler.set_disabled(frank, true).await.unwrap();
+    assert!(handler.add_member(frank, "globex", "Admin").await.is_err());
     drop(subscriber);
 
     assert_eq!(
@@ -186,6 +186,7 @@ async fn privileged_writes_leave_one_event_each() {
             row("command", "member.remove", erin, "acme"),
             ["command", "tenant.create", "", "globex"].map(str::to_owned),
             row("command", "member.add", frank, "globex"),
+            row("handler", "user.disable", frank, ""),
         ]
     );
     {
@@ -197,6 +198,7 @@ async fn privileged_writes_leave_one_event_each() {
         assert_eq!(role(4), Some("member"));
         assert_eq!(role(8), Some("member"));
         assert_eq!(recorded[5].get("operator"), None);
+        assert_eq!(recorded[9].get("operator"), Some(&operator.to_string()));
         let text: Vec<Value> = recorded.iter().map(|fields| json!(fields)).collect();
         assert!(!json!(text).to_string().contains(PASSWORD));
     }

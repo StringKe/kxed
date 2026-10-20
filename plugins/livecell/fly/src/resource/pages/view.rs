@@ -27,6 +27,7 @@ pub struct ViewPage<R: ResourceContract> {
     page: ResourcePage,
     edit_label: Text,
     auto_heading: bool,
+    copy: super::PageCopy,
     default_title: bool,
     editable: bool,
     deletable: bool,
@@ -55,6 +56,7 @@ impl<R: ResourceContract> ViewPage<R> {
             page: ResourcePage::make(heading.clone()).title(heading),
             edit_label: Text::msg("fly-edit"),
             auto_heading: true,
+            copy: Default::default(),
             default_title: true,
             editable: true,
             deletable: true,
@@ -73,14 +75,14 @@ impl<R: ResourceContract> ViewPage<R> {
     }
 
     /// 固定标题。不设时标题就是 `ResourceContract::record_label`。
-    pub fn heading(mut self, heading: impl Into<String>) -> Self {
-        self.page = self.page.heading(heading);
+    pub fn heading(mut self, heading: impl Into<Text>) -> Self {
+        self.copy.heading = Some(heading.into());
         self.auto_heading = false;
         self
     }
 
-    pub fn subheading(mut self, subheading: impl Into<String>) -> Self {
-        self.page = self.page.subheading(subheading);
+    pub fn subheading(mut self, subheading: impl Into<Text>) -> Self {
+        self.copy.subheading = Some(subheading.into());
         self
     }
 
@@ -220,6 +222,7 @@ impl<R: ResourceContract> LiveComponent for ViewPage<R> {
                 self.page = self.page.clone().heading(label);
             }
         }
+        self.page = self.copy.apply(self.page.clone(), &self.language);
         let loaded = match raw.and_then(|raw| raw.parse::<R::Id>().ok()) {
             Some(id) => self.load(ctx.viewer(), id).await,
             None => Err(super::missing_id()),

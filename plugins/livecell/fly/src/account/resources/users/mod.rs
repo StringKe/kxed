@@ -5,7 +5,7 @@ mod presentation;
 mod provision;
 
 use super::recent::Recent;
-use super::roles::{OperatorScope, Operators, OperatorsError, TenantRoles};
+use super::roles::{Operators, OperatorsError, TenantRoles};
 use super::{
     admin_log, after, denied, id_cursor, input_failure, page, write_failure, Accounts, Cursor, Read,
 };
@@ -38,7 +38,7 @@ fn username_cursor(_: i64, row: &Value) -> String {
 /// service、guard、撤销与开放范围用 `FlyAccounts::users_resource` 给出的那一份。
 pub struct UsersResource<R> {
     accounts: Accounts,
-    operators: Arc<OperatorScope>,
+    operators: Arc<Operators>,
     rows: Recent<i64, Option<AccountRecord>>,
     revoke: Revoker,
     roles: PhantomData<fn() -> R>,
@@ -63,7 +63,7 @@ impl<R: TenantRoles> UsersResource<R> {
     pub fn new<F>(
         service: SharedAccountService,
         guard: impl AsRef<str>,
-        operators: Operators<'_>,
+        operators: Operators,
         revoke_sessions: impl Fn(i64) -> F + Send + Sync + 'static,
     ) -> Result<Self, OperatorsError>
     where
@@ -71,7 +71,7 @@ impl<R: TenantRoles> UsersResource<R> {
     {
         Ok(Self {
             accounts: Accounts::new(service, guard.as_ref()),
-            operators: OperatorScope::shared::<R>(operators)?,
+            operators: operators.shared::<R>()?,
             rows: Recent::default(),
             revoke: Arc::new(move |user| -> ComponentFuture<'static, ()> {
                 Box::pin(revoke_sessions(user))

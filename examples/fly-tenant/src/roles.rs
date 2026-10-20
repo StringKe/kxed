@@ -2,13 +2,14 @@
 //! 页面上显示 `i18n` 目录里的角色名。运维租户的 `operator` 不在这里，租户管理员在成员页授予不了它。
 
 use kxed::plugins::livecell::fly::account::{TenantRole, TenantRoles};
+use kxed::plugins::livecell::Text;
 
 pub struct Roles;
 
 impl TenantRoles for Roles {
     const ROLES: &'static [TenantRole] = &[
-        TenantRole::manager("admin").label_key("role-admin"),
-        TenantRole::new("member").label_key("role-member"),
+        TenantRole::manager("admin").label(Text::msg("role-admin")),
+        TenantRole::new("member").label(Text::msg("role-member")),
     ];
 }
 

@@ -119,10 +119,7 @@ async fn removing_a_member_acts_on_the_account_shown_in_the_prompt() {
 #[tokio::test]
 async fn registered_roles_limit_the_role_option() {
     let directory = scratch();
-    let operators = Operators {
-        tenant: "ops",
-        roles: &["operator"],
-    };
+    let operators = Operators::new("ops", ["operator"]);
     let registered = |plugin: crate::FlyDatabaseAccountPlugin| {
         plugin.with_roles::<Roles>().with_operators(operators)
     };
@@ -163,6 +160,30 @@ async fn registered_roles_limit_the_role_option() {
     let promoted = run(&ctx, &update, &args("acme", "admin")).await.unwrap();
     assert_eq!(promoted.to_json()["updated"], true);
     assert_eq!(accounts.manager_guard().unwrap().managers(), ["admin"]);
+
+    // handler 经 `FlyAdmin` 写入时按同一份登记核对：不是登记的角色是 422，什么都不写。
+    let carol = admin.create_user(account("carol")).await.unwrap();
+    let typo = admin.add_member(carol, "acme", "Admin").await.unwrap_err();
+    assert_eq!(typo.status(), StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(typo.code(), Some("fly_role_unknown"));
+    assert_eq!(admin.role(carol, "acme").await.unwrap(), None);
+    let guard = accounts.manager_guard().unwrap();
+    let typo = admin.update_member(bob, "acme", "Member", guard).await;
+    assert_eq!(typo.unwrap_err().code(), Some("fly_role_unknown"));
+    // 带调用者的守卫与成员页同一个授予上限：普通成员改不了别人，管理员能把成员升到自己的角色。
+    assert!(admin.add_member(carol, "acme", "member").await.unwrap());
+    let as_carol = accounts.manager_guard_for(carol).unwrap();
+    let denied = admin.update_member(bob, "acme", "member", as_carol).await;
+    assert_eq!(denied.unwrap_err().status(), StatusCode::FORBIDDEN);
+    let as_bob = accounts.manager_guard_for(bob).unwrap();
+    admin
+        .update_member(carol, "acme", "admin", as_bob)
+        .await
+        .unwrap();
+    assert_eq!(
+        admin.role(carol, "acme").await.unwrap().as_deref(),
+        Some("admin")
+    );
 
     running.shutdown().await.unwrap();
     std::fs::remove_dir_all(directory).unwrap();

@@ -4,8 +4,8 @@ use super::roster::record;
 use super::tables::{membership, tenant, user};
 use super::{unavailable, SeaOrmAccountService};
 use crate::account::{
-    is_valid_account_name, is_valid_tenant_id, AccountError, AccountTenant, LockedMembers,
-    ManagerGuard, MemberRecord,
+    is_valid_account_name, is_valid_tenant_id, AccountError, AccountTenant, ManagerGuard,
+    MemberFacts, MemberRecord,
 };
 use sea_orm::sea_query::Expr;
 use sea_orm::{
@@ -27,7 +27,7 @@ impl SeaOrmAccountService {
 
     /// 建租户与它的第一个成员在同一个事务里提交，返回是否建成：租户已存在时什么都不改，返回 `false`。
     /// 成员表没有外键，账户行在事务里加锁核对，查到之后被删除的账户返回 `NotFound`；任何一步失败租户都一并回滚，不留下没有管理员的空租户。
-    pub async fn create_tenant_with_member(
+    pub async fn provision_tenant(
         &self,
         id: &str,
         name: &str,
@@ -183,7 +183,7 @@ impl SeaOrmAccountService {
                 .map(|row| row.role.as_str())
         };
         let target = role_of(user).ok_or(AccountError::NotMember)?;
-        let facts = LockedMembers {
+        let facts = MemberFacts {
             target,
             other_manager: holders.iter().any(|holder| *holder != user),
             actor: guard.actor().and_then(role_of),

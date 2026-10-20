@@ -68,7 +68,7 @@ impl FlyTwoFactor {
             .admin_ref()
             .and_then(|admin| admin.downcast_ref::<SeaOrmAccountService>())
             .ok_or_else(|| {
-                AppErr::internal(
+                AppErr::wiring(
                     "FlyTwoFactor needs SeaOrmAccountService; the AccountService in use keeps its accounts elsewhere",
                 )
                 .with_code(SERVICE_MISMATCH_CODE)

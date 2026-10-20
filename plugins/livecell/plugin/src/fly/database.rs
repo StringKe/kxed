@@ -60,7 +60,7 @@ impl FlyDatabaseAccountPlugin {
     }
 
     /// 同 [`FlyAccounts::with_operators`]：登记用户管理页的开放范围，`config check` 与 start 用同一个判定核对。
-    pub fn with_operators(self, operators: Operators<'_>) -> Self {
+    pub fn with_operators(self, operators: Operators) -> Self {
         self.with_accounts(|accounts| accounts.with_operators(operators))
     }
 

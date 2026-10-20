@@ -96,6 +96,7 @@ namespace 缺省取类型名去掉 `Config` 后缀的 snake_case（上例是 `ch
 - 端口被本机其他进程占用，或 `0.0.0.0` 与具体 IP 的同端口能否共存（随平台与 socket 选项而定），要真正绑定才知道，由 `start` 判定。
 - 只按类型声明（`App::plugins_with` 的闭包构造或 `App::declare_plugin` 声明）、没有实例的 plugin 的 `Plugin::check_config` 与进程内实现面，见 [要连库才能构造的 plugin](#要连库才能构造的-plugin)。不连外部服务的 plugin（如 `LivecellPlugin`、`SecurityPlugin`）直接用 `App::plugin` 注册，它们的实例级判定就留在预检里。
 - 在 `App::plugins_with` 闭包里构造的 `FlyAccountPlugin` 或 `FlyAccountPlugin::database` 返回的 `FlyDatabaseAccountPlugin`：账户路由与 `auth.required_paths` 同名、注册了 `AuthorizationPlugin` 时账户路由没写进 `authorization.public_paths`，这两项要用 `FlyAccounts` 实例的账户前缀判定，预检不执行闭包，所以由 start 判定，报错列出冲突或缺的路径。直接注册的 `FlyAccountPlugin::seaorm` 有实例，预检同样判定。
+- `FlyAccountPlugin::seaorm` 与 `database` 的 `with_panels` 回调：回调只在 start 时执行，`members_resource`、`users_resource` 返回的 `FlyAccountResourceError`（`R` 与 `with_roles` 登记的不同、没有登记、缺 `with_operators`）与 `Panel::register` 的错误都让 start 失败，预检 PASS 不代表回调能走通；`with_roles` 与 `with_operators` 本身的登记在预检里核对。见 [FLY 的内置成员页与用户管理页](FLY.md#内置成员页与用户管理页)。
 - 在 `App::plugins_with` 闭包里构造、在 `declare` 里发布 `LoginPageRegistration` 的 plugin（含上一条的 `FlyAccountPlugin` 与它的 `{base}/login`）：预检没有实例，读不到它发布的登记，它的登录页判定（见下文 `AuthPlugin` 的实例级判定）留到 start，以配置错误失败、进程以 78 退出。
 - `App::declare_plugin::<P>()` 声明了却没有 `App::plugin` 或 `App::plugins_with` 给出实例：预检分支可能有意不构造实例，预检不报；`start` 在启动任何 plugin 之前失败（`App::declare_plugin declared ... but the App does not register it`）。
 - 存在只按类型声明的 plugin 时，依赖图里的缺依赖与缺 capability：没有实例就拿不到它的 `declare`，看不到它提供的 capability 与依赖，预检不据此下结论，只报重复注册、重复 capability 与环，其余由 start 判定。

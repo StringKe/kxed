@@ -12,38 +12,38 @@ use std::fmt;
 /// 用户管理页另有 `Operators` 不能用或没有登记。都在 `with_panels` 回调里让启动失败。
 #[derive(Debug)]
 #[non_exhaustive]
-pub enum AccountResourceError {
+pub enum FlyAccountResourceError {
     Account(AccountError),
     Operators(OperatorsError),
     /// 没有 `with_operators` 登记开放范围。
     NoOperators,
-    /// 没有 `with_roles` 登记租户角色：`fly member` 命令不知道哪些是管理员角色。
-    NoRoles,
+    /// 没有 `with_roles` 登记租户角色：`fly member` 命令不知道哪些是管理员角色；与 handler 的 500 `fly_roles_not_registered` 同一种缺失。
+    RolesNotRegistered,
     /// `R` 不是 `with_roles` 登记的角色：`fly member` 命令与页面会按两份清单判定管理员。
     RolesMismatch,
 }
 
-impl fmt::Display for AccountResourceError {
+impl fmt::Display for FlyAccountResourceError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Account(error) => error.fmt(f),
             Self::Operators(error) => error.fmt(f),
-            Self::NoOperators => f.write_str("users_resource needs the operators registered with with_operators(Operators { tenant, roles })"),
-            Self::NoRoles => f.write_str("members_resource::<R>() and users_resource::<R>() need the tenant roles registered with with_roles::<R>() on the Fly account plugin"),
+            Self::NoOperators => f.write_str("users_resource needs the operators registered with with_operators(Operators::new(tenant, roles))"),
+            Self::RolesNotRegistered => f.write_str("members_resource::<R>() and users_resource::<R>() need the tenant roles registered with with_roles::<R>() on FlyAccounts or on FlyAccountPlugin::seaorm(..)/database(..)"),
             Self::RolesMismatch => f.write_str("the resource names roles other than the ones registered with with_roles::<R>(); use the same TenantRoles type"),
         }
     }
 }
 
-impl std::error::Error for AccountResourceError {}
+impl std::error::Error for FlyAccountResourceError {}
 
-impl From<AccountError> for AccountResourceError {
+impl From<AccountError> for FlyAccountResourceError {
     fn from(error: AccountError) -> Self {
         Self::Account(error)
     }
 }
 
-impl From<OperatorsError> for AccountResourceError {
+impl From<OperatorsError> for FlyAccountResourceError {
     fn from(error: OperatorsError) -> Self {
         Self::Operators(error)
     }
@@ -54,7 +54,7 @@ impl FlyAccounts {
     /// 在 `with_panels` 回调里或启动之后调用；之前调用返回 `Unavailable`，`with_guard` 写明了 guard 且 service 已给出时不受限。
     pub fn members_resource<R: TenantRoles>(
         &self,
-    ) -> Result<MembersResource<R>, AccountResourceError> {
+    ) -> Result<MembersResource<R>, FlyAccountResourceError> {
         self.require_roles::<R>()?;
         Ok(MembersResource::new(
             self.service()?.clone(),
@@ -64,7 +64,9 @@ impl FlyAccounts {
 
     /// 全站用户管理页，只对当前在 `with_operators` 登记的租户里、角色属于登记的运维角色的人开放；「开通租户」给新租户的第一个管理员
     /// `R` 里排在最前的管理员角色。`R` 的要求与调用时机同 [`Self::members_resource`]。
-    pub fn users_resource<R: TenantRoles>(&self) -> Result<UsersResource<R>, AccountResourceError> {
+    pub fn users_resource<R: TenantRoles>(
+        &self,
+    ) -> Result<UsersResource<R>, FlyAccountResourceError> {
         self.require_roles::<R>()?;
         let service = self.service()?.clone();
         let guard = self.account_guard()?;
@@ -87,16 +89,16 @@ impl FlyAccounts {
                 }
             }
         };
-        let built = self
-            .lend_operators(|operators| UsersResource::<R>::new(service, guard, operators, revoke));
-        Ok(built.ok_or(AccountResourceError::NoOperators)??)
+        let operators = self.registered_operators().cloned();
+        let operators = operators.ok_or(FlyAccountResourceError::NoOperators)?;
+        Ok(UsersResource::<R>::new(service, guard, operators, revoke)?)
     }
 
     /// 页面与 `fly member` 命令按同一份清单判定管理员。
-    fn require_roles<R: TenantRoles>(&self) -> Result<(), AccountResourceError> {
+    fn require_roles<R: TenantRoles>(&self) -> Result<(), FlyAccountResourceError> {
         match self.registered_roles() {
-            None => Err(AccountResourceError::NoRoles),
-            Some(roles) if roles != R::ROLES => Err(AccountResourceError::RolesMismatch),
+            None => Err(FlyAccountResourceError::RolesNotRegistered),
+            Some(roles) if roles != R::ROLES => Err(FlyAccountResourceError::RolesMismatch),
             Some(_) => Ok(()),
         }
     }

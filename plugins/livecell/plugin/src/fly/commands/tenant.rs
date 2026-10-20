@@ -25,11 +25,10 @@ impl Command for TenantCreate {
         check_tenant_id(&self.tenant)?;
         check_names(&[self.name.as_str()])?;
         let accounts = accounts(ctx)?;
-        let admin = accounts.admin()?;
+        let admin = accounts.command_admin()?;
         let before = admin.find_tenant(&self.tenant).await?;
         if before.is_none() {
             admin.create_tenant(&self.tenant, &self.name).await?;
-            super::record("tenant.create", None, Some(&self.tenant), None);
         }
         // 输出回读到的名字：已有租户与并发的另一条命令都可能让它不是这次请求的那个。
         let tenant = admin.require_tenant(&self.tenant).await?;

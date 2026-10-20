@@ -23,10 +23,7 @@ async fn main() -> kxed::Result<()> {
     let runtime = livecell.runtime();
     // 租户 admin 管本租户成员；用户管理只给单独的运维租户 ops 里的 operator，停用与重置密码对账户的全部租户生效。
     // 两项登记在 plugin 上：`fly member` 命令据此保住租户里的 admin，`config check` 不启动就能核对运维范围。
-    let operators = Operators {
-        tenant: seed::OPERATIONS,
-        roles: &[roles::OPERATOR],
-    };
+    let operators = Operators::new(seed::OPERATIONS, [roles::OPERATOR]);
     // 账户与订单都要连上库才能构造，回调在 start 时拿到账户句柄与 `SeaOrmPlugin` 的连接。
     let accounts = FlyAccountPlugin::seaorm("/account", "/t/{tenant}/orders")?
         .with_roles::<roles::Roles>()

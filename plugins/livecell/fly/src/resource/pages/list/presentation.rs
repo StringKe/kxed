@@ -18,15 +18,18 @@ pub(super) fn tree_defaults<R: ResourceContract>(defaults: TableQuery) -> TableQ
     }
 }
 
-/// 用户是否收窄了结果集。服务端默认筛选不算：那是 Resource 声明的列表范围。
+/// 结果集是否被筛选收窄。`table_defaults` 里登记了 `TableFilter` 的默认筛选是用户可调的初始值，算作收窄，
+/// 为空时留在表格里给清除筛选；没登记筛选器的默认筛选 URL 改不了，是 Resource 声明的列表范围，不算。
 fn filtered(state: &TableState) -> bool {
     let query = state.query();
+    let adjustable = |name: &String| state.capabilities().allows_filter(name);
     !query.search().is_empty()
         || query
             .column_searches()
             .values()
             .any(|term| !term.is_empty())
         || query.filters() != state.defaults().filters()
+        || query.filters().keys().any(adjustable)
 }
 
 impl<R: ResourceContract> ListPage<R> {

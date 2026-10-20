@@ -42,10 +42,7 @@ pub(super) fn users_page_recording(
     shared: &SharedAccountService,
     revoked: Arc<Mutex<Vec<i64>>>,
 ) -> UsersResource<Roles> {
-    let operators = Operators {
-        tenant: OPERATIONS,
-        roles: &[OPERATOR],
-    };
+    let operators = Operators::new(OPERATIONS, [OPERATOR]);
     let revoke = move |user| {
         revoked.lock().unwrap().push(user);
         std::future::ready(())

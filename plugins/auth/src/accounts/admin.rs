@@ -155,7 +155,7 @@ impl SeaOrmAccounts {
         }
         tracing::warn!("account deletion inside the caller's transaction was refused; the transaction is on another database than the account table");
         Err(
-            AppErr::internal("the transaction is not on the database of the account table")
+            AppErr::wiring("the transaction is not on the database of the account table")
                 .with_code("account_transaction_database_mismatch"),
         )
     }
