@@ -6,7 +6,9 @@ use crate::fly::account_error::DENIED_CODE;
 use crate::fly::{account_error_of, FlyAdmin};
 use kxed_core::{AppErr, StatusCode};
 use kxed_livecell::Viewer;
-use kxed_livecell_fly::account::{account_id, ManagerGuard, Operators, TenantRole, TenantRoles};
+use kxed_livecell_fly::account::{
+    account_id, AccountError, ManagerGuard, Operators, TenantRole, TenantRoles,
+};
 use std::sync::Arc;
 
 /// 没有 `with_roles` 登记时 [`FlyAccounts::manager_guard`] 的 code。
@@ -54,12 +56,10 @@ impl FlyAccounts {
     /// 可信 `viewer`（Livecell 动作里的 viewer，HTTP handler 的参数 `RequestViewer`）对应的账户 id，交给 [`Self::admin_for`]。
     /// 匿名是 401 `unauthorized`；viewer 不属于账户所属 guard、或 subject 不是账户 id 时是 403 `fly_account_denied`。
     pub fn actor_of(&self, viewer: &Viewer) -> Result<i64, AppErr> {
-        let Some(subject) = viewer.subject() else {
+        if viewer.subject().is_none() {
             return Err(AppErr::unauthorized());
-        };
-        let installed = self.installed().map_err(account_error_of)?;
-        let actor =
-            account_id(subject).filter(|_| viewer.guard() == Some(installed.auth.guard().as_str()));
+        }
+        let actor = self.account_of(viewer).map_err(account_error_of)?;
         actor.ok_or_else(|| {
             AppErr::new(
                 StatusCode::FORBIDDEN,
@@ -67,6 +67,18 @@ impl FlyAccounts {
             )
             .with_code(DENIED_CODE)
         })
+    }
+
+    /// 两套账户表的 id 都是整数，别的 guard 下同一个数字是另一个人：只认账户所属 guard 的 viewer。
+    pub(super) fn account_of(&self, viewer: &Viewer) -> Result<Option<i64>, AccountError> {
+        let Some(user) = viewer.subject().and_then(account_id) else {
+            return Ok(None);
+        };
+        let own = match self.guard() {
+            Some(guard) => viewer.guard() == Some(guard.as_str()),
+            None => viewer.guard() == Some(self.installed()?.auth.guard().as_str()),
+        };
+        Ok(own.then_some(user))
     }
 
     /// `with_operators` 登记的运维范围；没有登记时为 `None`。自己组合守卫时交给 `ManagerGuard::with_operators_in`。

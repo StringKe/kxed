@@ -54,6 +54,7 @@ pub struct SeaOrmAccountService {
     challenge_saturated_warnings: WarnWindow,
     /// `delete_user_within` 比对用的账户表身份。调用方事务可能占着池里唯一的连接（内存 SQLite）或池已占满，所以不在比对时另取连接。
     table: OnceLock<Option<String>>,
+    guard: Option<String>,
 }
 
 impl SeaOrmAccountService {
@@ -71,9 +72,17 @@ impl SeaOrmAccountService {
             account_saturated_warnings: WarnWindow::default(),
             challenge_saturated_warnings: WarnWindow::default(),
             table: OnceLock::new(),
+            guard: None,
         };
         service.table_identity().await?;
         Ok(service)
+    }
+
+    /// 账户所属的 guard：按 viewer 读写账户的方法只认这个 guard 的 viewer，别的 guard 的 viewer 是 `Denied`。
+    /// `FlyAccountPlugin::seaorm` 按账户句柄的 guard 设好；应用自己构造并交给 `FlyAccounts::new` 时与 `with_guard` 取同一个名字。
+    pub fn with_guard(mut self, guard: impl Into<String>) -> Self {
+        self.guard = Some(guard.into());
+        self
     }
 
     /// 新哈希使用的 argon2 参数，默认 `Params::default()`。已有哈希按各自记录的参数校验，登录成功时升级到这组参数。
@@ -145,11 +154,18 @@ fn schema_hint(code: Option<&str>) -> Option<&'static str> {
     )
 }
 
-fn user_id(viewer: &Viewer) -> Result<i64, AccountError> {
-    viewer
-        .subject()
-        .and_then(account_id)
-        .ok_or(AccountError::Denied)
+impl SeaOrmAccountService {
+    /// 两套账户表的 id 都是整数，别的 guard 下同一个数字是另一个人：设了 guard 时只认这个 guard 的 viewer。
+    fn user_id(&self, viewer: &Viewer) -> Result<i64, AccountError> {
+        let guard = self.guard.as_deref();
+        if guard.is_some_and(|guard| viewer.guard() != Some(guard)) {
+            return Err(AccountError::Denied);
+        }
+        viewer
+            .subject()
+            .and_then(account_id)
+            .ok_or(AccountError::Denied)
+    }
 }
 
 fn now() -> i64 {
@@ -273,7 +289,7 @@ impl AccountService for SeaOrmAccountService {
     }
 
     async fn confirm_password(&self, viewer: &Viewer, password: &str) -> Result<(), AccountError> {
-        self.recheck_password(user_id(viewer)?, password).await
+        self.recheck_password(self.user_id(viewer)?, password).await
     }
 
     fn admin_ref(&self) -> Option<AccountAdminRef<'_>> {

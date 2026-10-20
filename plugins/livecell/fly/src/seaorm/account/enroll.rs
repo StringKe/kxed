@@ -2,8 +2,7 @@ use super::limits::{release_challenge, reserve_challenge};
 use super::login::consume_code;
 use super::tables::{recovery_code, user};
 use super::{
-    codes, new_stamp, now, random_bytes, unavailable, user_id, SeaOrmAccountService,
-    TOTP_ENROLLMENT_SECONDS,
+    codes, new_stamp, now, random_bytes, unavailable, SeaOrmAccountService, TOTP_ENROLLMENT_SECONDS,
 };
 use crate::account::{AccountError, PendingTotp};
 use kxed_livecell_sdui::Viewer;
@@ -64,7 +63,7 @@ impl SeaOrmAccountService {
         viewer: &Viewer,
         password: &str,
     ) -> Result<PendingTotp, AccountError> {
-        let id = user_id(viewer)?;
+        let id = self.user_id(viewer)?;
         self.recheck_password(id, password).await?;
         let found = self.user(id).await?;
         if found.totp_secret.is_some() {
@@ -105,7 +104,7 @@ impl SeaOrmAccountService {
         viewer: &Viewer,
         code: &str,
     ) -> Result<(), AccountError> {
-        let id = user_id(viewer)?;
+        let id = self.user_id(viewer)?;
         if !reserve_challenge(&self.db, id, None)
             .await
             .map_err(unavailable)?
@@ -174,7 +173,7 @@ impl SeaOrmAccountService {
         password: &str,
         code: &str,
     ) -> Result<(), AccountError> {
-        let id = user_id(viewer)?;
+        let id = self.user_id(viewer)?;
         self.recheck_password(id, password).await?;
         let sealed = self
             .user(id)

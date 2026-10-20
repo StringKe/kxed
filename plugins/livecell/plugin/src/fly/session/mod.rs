@@ -164,21 +164,29 @@ impl FlyAccounts {
         Ok(self.admin()?.in_command())
     }
 
-    /// 当前租户里这个 viewer 的成员角色，每次调用都重读成员表；没选租户、不是成员或 service 没有管理面时为 `None`。
-    /// 业务 service 据此判定租户内的权限，`require_role` 用的 `Grants` 也来自这里。
+    /// 当前租户里这个 viewer 的成员角色，每次调用都重读成员表；没选租户、不是成员、viewer 不属于账户所属 guard
+    /// 或 service 没有管理面时为 `None`。业务 service 据此判定租户内的权限，`require_role` 用的 `Grants` 也来自这里。
     pub async fn member_role(&self, viewer: &Viewer) -> Result<Option<String>, AccountError> {
-        self.role_of(viewer.subject(), viewer.tenant()).await
+        self.role_in(self.account_of(viewer)?, viewer.tenant())
+            .await
     }
 
+    /// `GuardAccess` 按 guard 挂载，传进来的身份已是账户所属 guard 的。
     pub(super) async fn role_of(
         &self,
         subject: Option<&str>,
         tenant: Option<&str>,
     ) -> Result<Option<String>, AccountError> {
-        let (Some(user), Some(tenant)) = (
-            subject.and_then(kxed_livecell_fly::account::account_id),
-            tenant,
-        ) else {
+        let user = subject.and_then(kxed_livecell_fly::account::account_id);
+        self.role_in(user, tenant).await
+    }
+
+    async fn role_in(
+        &self,
+        user: Option<i64>,
+        tenant: Option<&str>,
+    ) -> Result<Option<String>, AccountError> {
+        let (Some(user), Some(tenant)) = (user, tenant) else {
             return Ok(None);
         };
         match self.service()?.admin_ref() {

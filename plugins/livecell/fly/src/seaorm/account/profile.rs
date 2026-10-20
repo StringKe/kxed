@@ -1,6 +1,6 @@
 use super::tables::{membership, tenant, user};
 use super::username::{escape_like, LIKE_ESCAPE};
-use super::{new_stamp, unavailable, user_id, SeaOrmAccountService};
+use super::{new_stamp, unavailable, SeaOrmAccountService};
 use crate::account::{is_valid_account_name, AccountError, AccountProfile, AccountTenant};
 use kxed_livecell_sdui::Viewer;
 use sea_orm::sea_query::{Expr, ExprTrait, Func, LikeExpr, Query};
@@ -14,7 +14,7 @@ impl SeaOrmAccountService {
         viewer: &Viewer,
         stamp: &str,
     ) -> Result<bool, AccountError> {
-        let Ok(id) = user_id(viewer) else {
+        let Ok(id) = self.user_id(viewer) else {
             return Ok(false);
         };
         let Some(found) = user::Entity::find_by_id(id)
@@ -35,7 +35,7 @@ impl SeaOrmAccountService {
 
     /// Panel 只对已选租户且仍是其成员的 viewer 开放。
     pub(super) async fn member(&self, viewer: &Viewer) -> Result<bool, AccountError> {
-        let (Ok(id), Some(tenant)) = (user_id(viewer), viewer.tenant()) else {
+        let (Ok(id), Some(tenant)) = (self.user_id(viewer), viewer.tenant()) else {
             return Ok(false);
         };
         Ok(self.find_role(id, tenant).await?.is_some())
@@ -45,7 +45,7 @@ impl SeaOrmAccountService {
         &self,
         viewer: &Viewer,
     ) -> Result<AccountProfile, AccountError> {
-        let found = self.user(user_id(viewer)?).await?;
+        let found = self.user(self.user_id(viewer)?).await?;
         Ok(AccountProfile {
             username: found.username,
             display_name: found.display_name,
@@ -58,7 +58,7 @@ impl SeaOrmAccountService {
         viewer: &Viewer,
         display_name: &str,
     ) -> Result<(), AccountError> {
-        let id = user_id(viewer)?;
+        let id = self.user_id(viewer)?;
         let display_name = display_name.trim();
         if !is_valid_account_name(display_name) {
             return Err(AccountError::InvalidName);
@@ -78,7 +78,7 @@ impl SeaOrmAccountService {
         current: &str,
         password: &str,
     ) -> Result<(), AccountError> {
-        let id = user_id(viewer)?;
+        let id = self.user_id(viewer)?;
         self.recheck_password(id, current).await?;
         self.write_password(id, password).await.map(drop)
     }
@@ -130,7 +130,7 @@ impl SeaOrmAccountService {
         search: Option<&str>,
         limit: Option<usize>,
     ) -> Result<Vec<AccountTenant>, AccountError> {
-        let id = user_id(viewer)?;
+        let id = self.user_id(viewer)?;
         let members = Query::select()
             .column(membership::Column::TenantId)
             .from(membership::Entity)
@@ -174,7 +174,11 @@ impl SeaOrmAccountService {
         viewer: &Viewer,
         tenant_id: &str,
     ) -> Result<Option<AccountTenant>, AccountError> {
-        if self.find_role(user_id(viewer)?, tenant_id).await?.is_none() {
+        if self
+            .find_role(self.user_id(viewer)?, tenant_id)
+            .await?
+            .is_none()
+        {
             return Ok(None);
         }
         let row = tenant::Entity::find_by_id(tenant_id.to_owned())
@@ -192,7 +196,7 @@ impl SeaOrmAccountService {
         viewer: &Viewer,
         tenant: &str,
     ) -> Result<(), AccountError> {
-        match self.find_role(user_id(viewer)?, tenant).await? {
+        match self.find_role(self.user_id(viewer)?, tenant).await? {
             Some(_) => Ok(()),
             None => Err(AccountError::NotMember),
         }

@@ -9,7 +9,7 @@ use kxed_core::plugin::{Plugin, PluginId, ProcessLocalProbe};
 use kxed_core::testing::PluginHarness;
 use kxed_core::{ConfigLoader, GuardName, Identity};
 use kxed_livecell::Viewer;
-use kxed_livecell_fly::account::NewAccount;
+use kxed_livecell_fly::account::{AccountError, NewAccount};
 use kxed_livecell_fly::seaorm::SeaOrmAccountService;
 use kxed_plugin_seaorm::sea_orm_migration::{MigrationTrait, MigratorTrait};
 use kxed_plugin_seaorm::{MigrationLock, SeaOrmPlugin};
@@ -120,10 +120,21 @@ async fn start_builds_the_service_and_member_roles_become_grants() {
     let alice = admin.create_user(account).await.unwrap();
     admin.add_member(alice, "acme", "admin").await.unwrap();
 
-    let viewer = Viewer::authenticated(alice.to_string()).with_tenant("acme");
+    let viewer = Viewer::authenticated(alice.to_string())
+        .with_guard("user")
+        .with_tenant("acme");
     assert_eq!(
         accounts.member_role(&viewer).await.unwrap().as_deref(),
         Some("admin")
+    );
+    // 另一套用户体系里同一个数字是另一个人：成员角色与参考实现的按 viewer 读写都不认它。
+    let stranger = viewer.clone().with_guard("shop");
+    assert_eq!(accounts.member_role(&stranger).await.unwrap(), None);
+    let service = accounts.service().unwrap();
+    assert_eq!(service.profile(&viewer).await.unwrap().username, "alice");
+    assert_eq!(
+        service.profile(&stranger).await.unwrap_err(),
+        AccountError::Denied
     );
     let registry = running.require_state::<GuardAccessRegistry>().unwrap();
     let identity = |tenant: &str| {

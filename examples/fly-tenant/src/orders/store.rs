@@ -46,18 +46,19 @@ pub async fn scope(
     accounts: &FlyAccounts,
     viewer: &Viewer,
 ) -> Result<Option<Scope>, ResourceError> {
-    let (Some(user), Some(tenant)) = (viewer.subject().and_then(account_id), viewer.tenant())
-    else {
-        return Ok(None);
-    };
     // 只有业务租户的角色能碰订单：运维租户的 `operator` 不在 `Roles` 里，运维租户因此不承载业务数据。
+    // `member_role` 只认账户所属 guard 的 viewer，有角色时 subject 就是这套账户的 id。
     let role = accounts.member_role(viewer).await?;
     let business = role.filter(|role| {
         Roles::ROLES
             .iter()
             .any(|known| known.name() == role.as_str())
     });
-    Ok(business.map(|role| Scope {
+    let user = viewer.subject().and_then(account_id);
+    let (Some(role), Some(user), Some(tenant)) = (business, user, viewer.tenant()) else {
+        return Ok(None);
+    };
+    Ok(Some(Scope {
         user,
         tenant: tenant.to_owned(),
         admin: role == "admin",

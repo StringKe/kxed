@@ -21,6 +21,8 @@ fn block_on<F: Future>(future: F) -> F::Output {
 }
 
 const TOTP_KEY: &str = "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f";
+/// 账户 plugin 不启动时 guard 没法从 `auth.default_guard` 解析出来，用例显式给出同一个名字。
+const GUARD: &str = "user";
 
 /// 订单规则只依赖成员角色；最小 argon2 参数让建账户不拖慢用例。
 async fn fixture() -> (Orders, People) {
@@ -30,7 +32,8 @@ async fn fixture() -> (Orders, People) {
     let accounts = SeaOrmAccountService::new(db.clone(), key, "kxed-fly-tenant")
         .await
         .unwrap()
-        .with_password_params(params);
+        .with_password_params(params)
+        .with_guard(GUARD);
     for (id, name) in crate::seed::TENANTS {
         accounts.create_tenant(id, name).await.unwrap();
     }
@@ -57,7 +60,10 @@ async fn fixture() -> (Orders, People) {
         carol,
         erin,
     };
-    let accounts = FlyAccounts::new("/account", "/t/{tenant}/orders", accounts).unwrap();
+    let accounts = FlyAccounts::new("/account", "/t/{tenant}/orders", accounts)
+        .unwrap()
+        .with_guard(GUARD)
+        .unwrap();
     (Orders::new(db, Arc::new(accounts)).unwrap(), people)
 }
 
@@ -69,7 +75,9 @@ struct People {
 }
 
 fn viewer(subject: &str, tenant: &str) -> Viewer {
-    Viewer::authenticated(subject.to_owned()).with_tenant(tenant.to_owned())
+    Viewer::authenticated(subject.to_owned())
+        .with_guard(GUARD)
+        .with_tenant(tenant.to_owned())
 }
 
 fn order(reference: &str, title: &str, amount: i64) -> Value {
@@ -223,6 +231,13 @@ fn a_tenant_the_viewer_does_not_belong_to_grants_nothing() {
             .await
             .unwrap_err();
         assert!(refused.is_forbidden());
+        // 另一套用户体系里 subject 恰好是 alice 的 id，也不是 acme 的管理员。
+        let stranger = viewer(&people.alice, "acme").with_guard("shop");
+        assert!(!orders
+            .access(&stranger, None)
+            .await
+            .unwrap()
+            .allows(ResourceOperation::List));
         assert_eq!(total(&orders, &viewer(&people.alice, "acme")).await, 0);
     });
 }

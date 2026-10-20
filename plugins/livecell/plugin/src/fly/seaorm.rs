@@ -9,6 +9,7 @@ use kxed_core::{ExposeSecret, SecretString};
 use kxed_livecell_fly::account::AccountError;
 use kxed_livecell_fly::seaorm::account::TotpKey;
 use kxed_livecell_fly::seaorm::SeaOrmAccountService;
+use kxed_plugin_auth::AuthConfig;
 use kxed_plugin_seaorm::sea_orm::DatabaseConnection;
 use std::sync::Arc;
 
@@ -80,12 +81,17 @@ pub(super) async fn install_service(accounts: &FlyAccounts, context: &PluginRun)
     let config = context.config::<FlyAccountConfig>()?;
     let key = totp_key(&config, &*context.config::<AppConfig>()?)?;
     let connection = context.require_state::<DatabaseConnection>()?;
+    let guard = match accounts.guard() {
+        Some(guard) => guard.clone(),
+        None => context.config::<AuthConfig>()?.default_guard.clone(),
+    };
     let service = SeaOrmAccountService::new((*connection).clone(), key, config.totp_issuer.clone())
         .await
         .map_err(|error| match error {
             AccountError::Unavailable => PluginError::message("Fly account service: the account table database could not be read; the warn log names the cause"),
             error => PluginError::config(format!("Fly account service: {error}")),
-        })?;
+        })?
+        .with_guard(guard.as_str());
     accounts
         .provide_service(service)
         .map_err(PluginError::config)

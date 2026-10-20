@@ -13407,7 +13407,8 @@ rg -n 'sign_url\(|verify_url\(' -g '*.rs'
 | 新增 `FlyAccounts::operators() -> Option<&Operators>`，读回 `with_operators` 登记的那一份 | 删掉应用为组合守卫另存的 `Operators` 副本 |
 | `ManagerGuard::with_operators(&operators, tenant)` 改名 `with_operators_in(accounts.operators(), tenant)`，第一个参数是 `Option<&Operators>`；为 `None` 或 `tenant` 不是 `operators.tenant` 时去掉先前挂上的运维范围，不再原样返回 | 改调新名字，传 `FlyAccounts::operators()` 的返回值，按 `Some` 与 `None` 分开写的 `match` 删掉；账户 plugin 与 `FlyAccounts` 上登记用的 `with_operators(operators)` 不变 |
 | 经 `admin_for(actor)` 取得的 `FlyAdmin` 改角色与移出时，运维范围只取 `with_operators` 登记的那一份：`with_guard` 换上的守卫自己挂的运维范围不再算数，没有登记时谁都不是运维 | 要让运维在成员写入里不受上限，在账户 plugin 或 `FlyAccounts` 上 `with_operators` 登记 |
-| 新增 `kxed_livecell_fly::account::account_id(subject)`：认证 subject 对应的账户 id，参考实现与 `actor_of` 用同一条解析 | 自己实现 `AccountService` 时用它解析 subject |
+| 新增 `kxed_livecell_fly::account::account_id(subject)`：认证 subject 对应的账户 id，参考实现与 `actor_of` 用同一条解析 | 自己实现 `AccountService` 时用它解析 subject，并先核对 viewer 的 guard |
+| `FlyAccounts::member_role(&viewer)` 与 `actor_of` 一样只认账户所属 guard 的 viewer，别的 guard 下 subject 是同一个数字时返回 `None`；新增 `SeaOrmAccountService::with_guard(guard)`，设了之后按 viewer 读写账户的方法对别的 guard 的 viewer 返回 `AccountError::Denied`，`FlyAccountPlugin::seaorm` 按账户句柄的 guard 自动设好 | 测试或业务代码里手工构造的 `Viewer` 补 `.with_guard(..)`；账户 plugin 不启动的单元测试里 guard 解析不出来，`member_role` 返回 `AccountError::Unavailable`，给 `FlyAccounts` 也写 `with_guard`；按 subject 自己解析账户 id 的业务代码改为先取 `member_role` 或 `actor_of`；自己构造 `SeaOrmAccountService` 交给 `FlyAccounts::new` 时调 `with_guard`，取与 `FlyAccounts::with_guard` 相同的名字（缺省 `auth.default_guard`） |
 | `FlyAdmin` 与 `fly` 命令的 403 `fly_account_denied` 文案改为说明调用者无权做这项改动、什么都没改；code 与状态码不变，`FlyTwoFactor::login` 的 403 保留登录页文案 | 按文案匹配的脚本改认 code |
 
 ```bash
