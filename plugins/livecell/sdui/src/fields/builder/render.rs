@@ -12,6 +12,7 @@ use crate::schema::{
 use crate::store::rendered::RenderedCollection;
 use crate::{Html, HtmlButton, HtmlDiv, HtmlSpan, ToHtml};
 use serde_json::json;
+use std::collections::HashMap;
 
 impl Builder {
     pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
@@ -84,15 +85,16 @@ impl Builder {
                 (!declared.is_empty()).then(|| RenderedCollection::Declared(items.collect()));
             return (declared, rendered);
         }
+        let mut by_key = HashMap::with_capacity(declared.len());
+        for candidate in &declared {
+            by_key.entry(candidate.key.get(ctx)).or_insert(candidate);
+        }
         let blocks = owned_blocks(self.block_types(), ctx, name)
             .into_iter()
             .map(|block| {
-                let key = block.key.get(ctx);
-                declared
-                    .iter()
-                    .find(|candidate| candidate.key.get(ctx) == key)
-                    .cloned()
-                    .unwrap_or(block)
+                by_key
+                    .get(&block.key.get(ctx))
+                    .map_or(block, |declared| (*declared).clone())
             })
             .collect();
         (blocks, Some(RenderedCollection::View))

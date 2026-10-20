@@ -290,4 +290,6 @@ pub(super) const RENAMES: &[(&str, &str, &str)] = &[
     ("fly_role_mismatch", "fly_role_conflict", "fly-accounts-actor"),
     ("fly_tenant_name_mismatch", "fly_tenant_name_conflict", "fly-accounts-actor"),
     ("Text::Plain(Cow::Borrowed(", "Text::literal(..)", "fly-accounts-actor"),
+    ("LivecellMetricsSnapshot::upload_cleanup_fallback", "LivecellMetricsSnapshot::upload_cleanup_fallback_total", "livecell-snapshot-upload-fields"),
+    ("LivecellMetricsSnapshot::upload_handler_micros", "LivecellMetricsSnapshot::upload_handler_micros_total", "livecell-snapshot-upload-fields"),
 ];

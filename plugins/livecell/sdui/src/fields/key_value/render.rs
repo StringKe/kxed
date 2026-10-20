@@ -31,6 +31,11 @@ impl KeyValue {
         }
         let control = {
             let ctx = prepared.ctx();
+            let paths = ctx.item_paths_of(&prepared.name);
+            let ctx = match &paths {
+                Some(paths) => ctx.for_items(paths),
+                None => ctx,
+            };
             let plan = self.row_plan(&ctx, resolved.len());
             // 声明值渲染的行在 runtime 物化成同样的 `{key, value}`，身份按同一规则从这组值算出。
             let declared;
@@ -44,8 +49,9 @@ impl KeyValue {
             let identities = crate::store::item_identities(items);
             let keys = crate::store::item_keys(items);
             let add = self.add_name(&ctx);
+            let target = ctx.item_path(&prepared.name);
             let add_params = if add.starts_with("$field.") {
-                json!([ctx.item_path(&prepared.name)])
+                json!([target])
             } else {
                 json!([prepared.name.as_str()])
             };
@@ -60,6 +66,7 @@ impl KeyValue {
                     index,
                     morph,
                     identity,
+                    target: &target,
                 };
                 control = control.child(self.row(&prepared, &ctx, &row, &plan));
             }
@@ -109,8 +116,11 @@ impl KeyValue {
         let (key, value) = row.entry;
         let index = row.index;
         let name = prepared.name.as_str();
+        let cell = |part: &str| {
+            prepared.control_attributes_at_item(&ctx.item_path(&format!("{name}.{index}.{part}")))
+        };
         let mut key_input = HtmlInput::new()
-            .with_attributes(prepared.control_attributes_for(format!("field:{name}.{index}.key")))
+            .with_attributes(cell("key"))
             .r#type("text")
             .name(format!("{name}[{index}][key]"))
             .value(key)
@@ -124,29 +134,26 @@ impl KeyValue {
             .child(key_input)
             .child(
                 HtmlInput::new()
-                    .with_attributes(
-                        prepared.control_attributes_for(format!("field:{name}.{index}.value")),
-                    )
+                    .with_attributes(cell("value"))
                     .r#type("text")
                     .name(format!("{name}[{index}][value]"))
                     .value(value)
                     .placeholder(&plan.value_placeholder),
             );
-        let target = ctx.item_path(name);
+        let target = row.target;
         let mut actions = HtmlDiv::new().class(KEY_VALUE_ACTIONS);
         if plan.reorderable {
             let reorder = self.reorder_name(ctx);
             if index > 0 {
-                actions =
-                    actions.child(step(&reorder, &ctx.sdui("sdui-move-up"), &target, row, -1));
+                actions = actions.child(step(&reorder, &ctx.sdui("sdui-move-up"), target, row, -1));
             }
             if index + 1 < plan.count {
                 actions =
-                    actions.child(step(&reorder, &ctx.sdui("sdui-move-down"), &target, row, 1));
+                    actions.child(step(&reorder, &ctx.sdui("sdui-move-down"), target, row, 1));
             }
         }
         if plan.interactive {
-            actions = actions.child(delete_button(&self.delete_name(ctx), &target, row, ctx));
+            actions = actions.child(delete_button(&self.delete_name(ctx), target, row, ctx));
         }
         element.child(actions).to_html()
     }
@@ -155,12 +162,13 @@ impl KeyValue {
 /// 行内按钮收进一格：每行恰好三格，与表头三格落在同一组网格列上，上下移按钮的有无不会让输入框错位。
 const KEY_VALUE_ACTIONS: &str = "kxed-key-value-actions";
 
-/// 一行的渲染输入：展示的键值、位置、morph key，以及随 `$field.*` 按钮发出的条目身份。
+/// 一行的渲染输入：展示的键值、位置、morph key、随 `$field.*` 按钮发出的条目身份，以及整组共用的集合目标。
 struct Row<'a> {
     entry: (&'a str, &'a str),
     index: usize,
     morph: String,
     identity: Option<Value>,
+    target: &'a str,
 }
 
 impl Row<'_> {

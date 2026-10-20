@@ -1,4 +1,8 @@
 use super::{KeyValue, KeyValueEntry};
+use crate::schema::ClosureCtx;
+use crate::{RenderOperation, Viewer};
+use serde_json::json;
+use std::collections::BTreeMap;
 
 fn headers() -> KeyValue {
     KeyValue::make("headers").entries([
@@ -85,4 +89,41 @@ fn add_action_label_writes_the_same_slot_as_add_label() {
         .render()
         .into_string();
     assert!(html.contains("New header"), "{html}");
+}
+
+#[test]
+fn a_large_key_value_names_every_row_button_after_the_same_collection() {
+    let entries = (0..500).map(|n| KeyValueEntry::new(format!("k{n}"), format!("v{n}")));
+    let html = KeyValue::make("headers")
+        .entries(entries)
+        .reorderable()
+        .render()
+        .into_string();
+    assert_eq!(html.matches("aria-label=\"Remove entry\"").count(), 500);
+    for index in [0, 1, 250, 499] {
+        let params = format!("data-livecell-params=\"[&quot;headers&quot;,{index},");
+        assert!(
+            html.contains(&params),
+            "row {index} in {} bytes",
+            html.len()
+        );
+    }
+}
+
+#[test]
+fn row_inputs_bind_the_identity_paths_item_path_gives() {
+    let state = json!({"headers": [
+        {"id": "a", "key": "accept", "value": "application/json"},
+        {"id": "b", "key": "cache", "value": "no-store"},
+    ]});
+    let errors = BTreeMap::new();
+    let viewer = Viewer::anonymous();
+    let ctx = ClosureCtx::for_render(&errors, &state, &viewer, RenderOperation::Direct, false);
+    let html = headers().live().render_with_context(&ctx).into_string();
+    for (index, part) in [(0, "key"), (0, "value"), (1, "key"), (1, "value")] {
+        let expected = crate::store::item_path(&state, &format!("headers.{index}.{part}"));
+        assert_ne!(expected, format!("headers.{index}.{part}"));
+        let model = format!("data-livecell-model=\"field:{expected}\"");
+        assert!(html.contains(&model), "{model} in {html}");
+    }
 }

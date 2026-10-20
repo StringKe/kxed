@@ -1,11 +1,13 @@
-//! 一次渲染内复用的条目身份段。Repeater 与 Builder 的每个子字段都要把途经数组的下标换成身份段，
+//! 一次渲染内复用的条目身份段。Repeater、Builder 与 KeyValue 的每个子字段都要把途经数组的下标换成身份段，
 //! 逐字段现算要扫整个数组；集合渲染条目前按数组建一次索引，换算结果与 `item_path` 逐字节相同。
 
 use super::address::item_path_with;
 use super::{get_path, identity, rendered};
 use serde_json::Value;
 
-/// 页面合并视图里一个数组的条目身份段；`parent` 是外层集合的索引，嵌套集合沿链复用。
+/// SDUI 内部的渲染助手，跨 crate 公开只为 `kxed-livecell-sdui` 使用，应用与自定义字段改用
+/// `ClosureCtx::item_path`。页面合并视图里一个数组的条目身份段；`parent` 是外层集合的索引，嵌套集合沿链复用。
+#[doc(hidden)]
 pub struct ItemPaths<'v> {
     view: &'v Value,
     prefix: String,

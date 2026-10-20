@@ -12,6 +12,7 @@ use crate::schema::{
 use crate::store::rendered::RenderedCollection;
 use crate::{Html, HtmlDiv, HtmlSpan, ToHtml};
 use serde_json::{json, Value};
+use std::collections::HashMap;
 
 impl Repeater {
     pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
@@ -74,15 +75,16 @@ impl Repeater {
         } else {
             owned_items(self.item_schema(), ctx, name)
         };
+        let mut by_key = HashMap::with_capacity(declared.len());
+        for candidate in &declared {
+            by_key.entry(candidate.key.get(ctx)).or_insert(candidate);
+        }
         let items = owned
             .into_iter()
             .map(|item| {
-                let key = item.key.get(ctx);
-                declared
-                    .iter()
-                    .find(|candidate| candidate.key.get(ctx) == key)
-                    .cloned()
-                    .unwrap_or(item)
+                by_key
+                    .get(&item.key.get(ctx))
+                    .map_or(item, |declared| (*declared).clone())
             })
             .collect();
         (items, Some(RenderedCollection::View))

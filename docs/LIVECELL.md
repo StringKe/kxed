@@ -347,9 +347,9 @@ QUERY、POST 和 WebSocket 共享同一个 versioned message、response decoder 
 | 请求被取消时 handler 仍在写 | 文件落地后同样交给删除回调 | 同上 |
 | 停机时 Transport 的 HTTP drain 切片（剩余窗口的 10%，至少 100 ms，见 [`SPEC.md` 第 13 节](SPEC.md#13-生命周期)第 3 步）到期 | 连接被取消，浏览器看到连接错误而不是 HTTP 状态，Transport 记为退出错误，进程以非零状态退出；handler 到停机 deadline 仍未结束时由 task group 中止，已写出的字节交给存储回收策略 | 无 |
 | 删除回调与跨节点票据归还 | 登记为 `livecell-upload-cleanup` managed task，plugin drain 在 transport 关闭连接之后按剩余 shutdown 窗口等它们完成；窗口耗尽时中止并记录超时，未删除的文件交给存储回收策略 | 无 |
-| 收尾 task 的 `max_in_flight_uploads` 条名额用尽，或 task group 已停止接纳 | 收尾改为当前 tokio runtime 上的普通 task | `kxed_livecell_upload_cleanup_fallback_total` |
+| 收尾 task 的 `max_in_flight_uploads` 条名额用尽，或 task group 已停止接纳 | 收尾改为当前 tokio runtime 上的普通 task | `kxed_livecell_upload_cleanup_fallback_total`，快照字段 `LivecellMetricsSnapshot::upload_cleanup_fallback_total` |
 
-handler 的耗时以秒累计进 `kxed_livecell_upload_handler_seconds_total`。
+handler 的耗时以秒累计进 `kxed_livecell_upload_handler_seconds_total`，快照里的同一累计值是 `LivecellMetricsSnapshot::upload_handler_micros_total`（整数微秒）。
 
 `UploadHandler::locality(UploadLocality::{Unspecified, ProcessLocal, Shared})` 声明存储作用域，`LivecellRuntime::upload_locality()` 读回：
 
@@ -709,6 +709,7 @@ field store 只记客户端写过的路径。下标写入与全部 `$field.*` �
 
    - 条目内控件的 `data-livecell-model`、`data-livecell-bind`、`data-livecell-restore`、上传目标与 `$field.*` 按钮参数里的字段名（首参）都经 `ClosureCtx::item_path`（即以页面合并视图为根的 `store::item_path`）把途经数组的下标换成身份段。例如 `field:members.@2.email`、嵌套 Repeater 内层新增按钮的 `["members.@2.phones"]`：渲染后外层前面的条目被删，写入和调用仍落在原条目上。`PreparedField::wire_target` 是它的 `field:` 形态。Repeater 与 Builder 在登记渲染方式之后、渲染条目之前为自己的数组建一份 `store::ItemPaths`（嵌套时链到外层的那份），条目里的字段换算时直接查表，每个数组每次渲染只扫一遍，换算结果与 `store::item_path` 相同。
    - 自定义（非 `$field.` 开头）动作的参数保持原样，控件的 `name`、校验错误键与组件看到的事件仍按位置。没有唯一身份的条目（标量、null、身份重复或含 `.`）保留位置。
+   - KeyValue 同样为自己的数组建一份 `store::ItemPaths`，行内键、值输入框的 `field:` 目标查表换成身份段；行内按钮共用整组的一个集合目标，在行循环之前算一次。Repeater 与 Builder 渲染时把声明条目按 key 建一次映射，store 里的条目查表取用，不逐条线性匹配。
    - 下标必须是条目在合并视图数组里的位置，渲染时跳过的条目也占位。例如 TagsInput 只画字符串条目，标签的下标仍按整个数组计数。
 
    各控件发出的操作：

@@ -121,7 +121,7 @@ fn render(stats: &LivecellMetricsSnapshot) -> String {
     let _ = writeln!(
         out,
         "kxed_livecell_upload_handler_seconds_total {}",
-        seconds(stats.upload_handler_micros)
+        seconds(stats.upload_handler_micros_total)
     );
     header(
         &mut out,
@@ -142,7 +142,7 @@ fn render(stats: &LivecellMetricsSnapshot) -> String {
         &mut out,
         "kxed_livecell_upload_cleanup_fallback_total",
         "Livecell upload cleanups spawned outside the plugin task group.",
-        stats.upload_cleanup_fallback,
+        stats.upload_cleanup_fallback_total,
     );
     gauge(
         &mut out,

@@ -72,6 +72,11 @@ impl PreparedField<'_> {
         self.control_attributes_at(target, kind.into())
     }
 
+    /// `control_attributes_for` 的变体，`path` 已经集合的 `ItemPaths` 换成条目身份，逐行渲染时不再每行扫整个数组。
+    pub(crate) fn control_attributes_at_item(&self, path: &str) -> HtmlAttributes {
+        self.control_attributes_at(format!("field:{path}"), Readonly::Attribute)
+    }
+
     fn resolve_target(&self, target: String) -> String {
         match target.strip_prefix("field:") {
             Some(name) => self.wire_target(name),

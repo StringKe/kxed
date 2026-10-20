@@ -3,6 +3,7 @@
 use crate::schema::{Closure, ClosureCtx, IntoClosure, IntoSchema, Schema, SchemaSource};
 use crate::Html;
 use serde_json::Value;
+use std::collections::HashMap;
 
 #[derive(Clone)]
 pub struct BuilderBlock {
@@ -97,6 +98,10 @@ pub(super) fn owned_blocks(
     let Some(Value::Array(items)) = ctx.get(name) else {
         return Vec::new();
     };
+    let mut by_name = HashMap::with_capacity(types.len());
+    for block in types {
+        by_name.entry(block.name.get(ctx)).or_insert(block);
+    }
     items
         .iter()
         .zip(crate::store::item_keys(items))
@@ -106,7 +111,7 @@ pub(super) fn owned_blocks(
                 .and_then(Value::as_str)
                 .unwrap_or_default()
                 .to_string();
-            let declared = types.iter().find(|block| block.name.get(ctx) == kind);
+            let declared = by_name.get(&kind);
             BuilderBlock {
                 key: Closure::value(key),
                 kind: Closure::value(kind),

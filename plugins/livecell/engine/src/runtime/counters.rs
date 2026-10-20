@@ -72,10 +72,10 @@ impl RuntimeCounters {
         stats.upload_handler_failed = self.upload_handler[1].load(Ordering::Relaxed);
         stats.upload_handler_invalid = self.upload_handler[2].load(Ordering::Relaxed);
         stats.upload_handler_unavailable = self.upload_handler[3].load(Ordering::Relaxed);
-        stats.upload_handler_micros = self.upload_handler_micros.load(Ordering::Relaxed);
+        stats.upload_handler_micros_total = self.upload_handler_micros.load(Ordering::Relaxed);
         stats.upload_discard_ok = self.upload_discard_ok.load(Ordering::Relaxed);
         stats.upload_discard_failed = self.upload_discard_failed.load(Ordering::Relaxed);
-        stats.upload_cleanup_fallback = self.upload_cleanup_fallback.load(Ordering::Relaxed);
+        stats.upload_cleanup_fallback_total = self.upload_cleanup_fallback.load(Ordering::Relaxed);
         stats.retiring_overflow_total = self.retiring_overflow.load(Ordering::Relaxed);
         stats.drop_timeout_total = self.drop_timeouts.load(Ordering::Relaxed);
         stats.command_timeout_total = self.command_timeouts.load(Ordering::Relaxed);

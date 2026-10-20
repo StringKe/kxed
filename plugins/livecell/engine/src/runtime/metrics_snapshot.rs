@@ -25,11 +25,11 @@ pub struct LivecellMetricsSnapshot {
     /// handler 以 `LiveError::unavailable` 结束、按可重试 503 拒绝的次数。
     pub upload_handler_unavailable: u64,
     /// 上传 handler 累计耗时（微秒），除以四种结局之和即平均耗时。
-    pub upload_handler_micros: u64,
+    pub upload_handler_micros_total: u64,
     pub upload_discard_ok: u64,
     pub upload_discard_failed: u64,
     /// 清理任务没能登记进宿主 task group、改为直接 spawn 的次数。
-    pub upload_cleanup_fallback: u64,
+    pub upload_cleanup_fallback_total: u64,
     /// 释放队列已满、组件被直接放弃（未执行 `drop_component`）的累计次数。
     pub retiring_overflow_total: u64,
     /// `drop_component` 超过 `drop_timeout` 被放弃的累计次数。

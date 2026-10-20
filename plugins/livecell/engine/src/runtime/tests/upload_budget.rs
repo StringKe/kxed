@@ -150,5 +150,5 @@ async fn handler_and_discard_outcomes_are_counted() {
     );
 
     runtime.record_upload_cleanup_fallback();
-    assert_eq!(runtime.metrics_snapshot().upload_cleanup_fallback, 1);
+    assert_eq!(runtime.metrics_snapshot().upload_cleanup_fallback_total, 1);
 }
