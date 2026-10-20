@@ -1,7 +1,7 @@
 #![cfg(all(feature = "testing", feature = "cache-redis"))]
 //! 命令单实例经共享 Redis 互斥：两个命令进程竞争同一把锁，持锁进程运行期间另一个以 69 退出，释放后再运行以 0 退出；
 //! 持锁进程被 SIGKILL 后锁不会释放，要等 ttl 到期，之后下一次运行以 0 退出。
-//! 子进程是本测试可执行文件按角色重跑第一个用例，`cargo xtask services rounds --kv <redis|valkey> --only cache` 运行。
+//! 子进程是本测试可执行文件按角色重跑 `TEST` 指向的用例，`cargo xtask services rounds --kv <redis|valkey> --only cache` 运行。
 
 use kxed::command::Record;
 use kxed::config::ConfigLoader;
@@ -20,8 +20,8 @@ const PREFIX: &str = "KXED_TEST_CACHE_CHILD_PREFIX";
 const TTL_MS: &str = "KXED_TEST_CACHE_CHILD_TTL_MS";
 const TEST: &str = "shared_redis_second_command_process_exits_69_while_the_first_holds_the_lock";
 const LOCK_KEY: &str = "orders:reconcile";
-/// 被杀的持锁进程留下的锁在这段时间后才到期；第二个进程启动要远短于它，才能观察到未到期时的 69。
-const KILLED_HOLDER_TTL: Duration = Duration::from_secs(5);
+/// 被杀的持锁进程留下的锁立即到期，用来观察到期之后下一次运行成功。
+const EXPIRING_HOLDER_TTL: Duration = Duration::from_millis(1);
 
 /// 对账订单，同一时刻只跑一份；`holder` 角色持锁直到放行文件出现。
 #[derive(Command)]
@@ -102,10 +102,27 @@ fn spawn(role: &str, prefix: &str, directory: &Path, ttl: Option<Duration>) -> C
     process.spawn().expect("spawn the child process")
 }
 
-fn run(role: &str, prefix: &str, directory: &Path) -> ChildOutput {
-    spawn(role, prefix, directory, None)
-        .wait_with_output()
-        .expect("child output")
+/// 异步轮询子进程退出，外层的 `timeout` 因此能在子进程卡住时生效；超时时杀掉子进程再失败。
+async fn run(role: &str, prefix: &str, directory: &Path) -> ChildOutput {
+    let mut child = spawn(role, prefix, directory, None);
+    let exited = tokio::time::timeout(EVENT_LIMIT, async {
+        while child.try_wait().expect("poll the child").is_none() {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await;
+    if exited.is_err() {
+        child.kill().expect("SIGKILL the stuck child");
+        panic!("the {role} command did not exit");
+    }
+    child.wait_with_output().expect("child output")
+}
+
+async fn killed_holder(prefix: &str, directory: &Path, ttl: Option<Duration>) {
+    let mut holder = spawn("holder", prefix, directory, ttl);
+    until_held(&mut holder, directory).await;
+    holder.kill().expect("SIGKILL the holder");
+    holder.wait().expect("reap the holder");
 }
 
 async fn until_held(holder: &mut Child, directory: &Path) {
@@ -126,23 +143,20 @@ async fn until_held(holder: &mut Child, directory: &Path) {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "requires KXED_TEST_CACHE_REDIS_URL pointing to a dedicated Redis or Valkey"]
 async fn shared_redis_a_killed_lock_holder_blocks_the_next_command_until_its_ttl() {
-    let directory = tempfile::tempdir().expect("tempdir");
+    // 租约是 UNTESTED_LEASE，本用例期间不会到期：69 只能来自被杀进程留下的锁。键留在本轮重建的专用容器里。
+    let held = tempfile::tempdir().expect("tempdir");
     let prefix = format!("test-cli-exclusive-killed-{}", std::process::id());
-    let mut holder = spawn("holder", &prefix, directory.path(), Some(KILLED_HOLDER_TTL));
-    until_held(&mut holder, directory.path()).await;
-    holder.kill().expect("SIGKILL the holder");
-    holder.wait().expect("reap the holder");
-
-    let busy = run("second", &prefix, directory.path());
+    killed_holder(&prefix, held.path(), None).await;
+    let busy = run("second", &prefix, held.path()).await;
     let stderr = String::from_utf8_lossy(&busy.stderr);
     assert_eq!(busy.status.code(), Some(69), "{stderr}");
     assert!(stderr.contains("already running"), "{stderr}");
 
+    let expiring = tempfile::tempdir().expect("tempdir");
+    let prefix = format!("test-cli-exclusive-expiring-{}", std::process::id());
+    killed_holder(&prefix, expiring.path(), Some(EXPIRING_HOLDER_TTL)).await;
     tokio::time::timeout(STORAGE_SETTLE, async {
-        loop {
-            if run("second", &prefix, directory.path()).status.code() == Some(0) {
-                break;
-            }
+        while run("second", &prefix, expiring.path()).await.status.code() != Some(0) {
             tokio::time::sleep(Duration::from_millis(100)).await;
         }
     })
@@ -161,7 +175,7 @@ async fn shared_redis_second_command_process_exits_69_while_the_first_holds_the_
     let mut holder = spawn("holder", &prefix, directory.path(), None);
     until_held(&mut holder, directory.path()).await;
 
-    let busy = run("second", &prefix, directory.path());
+    let busy = run("second", &prefix, directory.path()).await;
     let stderr = String::from_utf8_lossy(&busy.stderr);
     assert_eq!(busy.status.code(), Some(69), "{stderr}");
     assert!(stderr.contains("already running"), "{stderr}");
@@ -175,7 +189,7 @@ async fn shared_redis_second_command_process_exits_69_while_the_first_holds_the_
         String::from_utf8_lossy(&held.stderr)
     );
 
-    let again = run("second", &prefix, directory.path());
+    let again = run("second", &prefix, directory.path()).await;
     assert_eq!(
         again.status.code(),
         Some(0),
