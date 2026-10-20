@@ -3,9 +3,9 @@ use crate::lock_version::LockVersion;
 use crate::AsConnection;
 use kxed_core::{AppErr, TenantSource};
 use sea_orm::{
-    ActiveModelBehavior, ActiveModelTrait, ColumnTrait, DbErr, EntityName, EntityTrait, IdenStatic,
-    IntoActiveModel, Iterable, ModelTrait, PrimaryKeyToColumn, QueryFilter, QueryTrait, UpdateMany,
-    Value,
+    ActiveModelBehavior, ActiveModelTrait, ColumnTrait, ConnectionTrait, DbErr, EntityName,
+    EntityTrait, IdenStatic, IntoActiveModel, Iterable, ModelTrait, PrimaryKeyToColumn,
+    QueryFilter, QueryTrait, UpdateMany, UpdateResult, Value,
 };
 
 type ModelOf<A> = <<A as ActiveModelTrait>::Entity as EntityTrait>::Model;
@@ -125,12 +125,12 @@ where
     Ok(())
 }
 
-/// 给调用方构造的 `update_many` 加上租户条件，在全部 `col_expr` 之后调用。
+/// 给调用方构造的 `update_many` 加上租户条件，返回只能执行的 [`TenantUpdateMany`]，之后不能再追加赋值。
 /// 语句已给租户列赋值时回 500：SeaORM 无法从 `UpdateMany` 删除赋值，放行会把整批行移到别的租户。
 pub fn update_many_in<E: TenantScoped>(
     tenant: &impl TenantSource,
     update: UpdateMany<E>,
-) -> Result<UpdateMany<E>, AppErr> {
+) -> Result<TenantUpdateMany<E>, AppErr> {
     let name = E::TENANT.as_str();
     let assigned = update
         .as_query()
@@ -143,7 +143,27 @@ pub fn update_many_in<E: TenantScoped>(
             E::default().table_name()
         )));
     }
-    Ok(update.filter(E::tenant_condition(tenant)?))
+    let update = update.filter(E::tenant_condition(tenant)?);
+    Ok(TenantUpdateMany { update })
+}
+
+/// `Entity::update_many(&ctx, ..)?` 与 [`update_many_in`] 的返回值：带租户条件、已核对过赋值的语句，只能执行。
+#[must_use = "the update is not sent until one of the exec methods is awaited"]
+pub struct TenantUpdateMany<E: EntityTrait> {
+    update: UpdateMany<E>,
+}
+
+impl<E: EntityTrait> TenantUpdateMany<E> {
+    pub async fn exec<C: ConnectionTrait>(self, db: &C) -> Result<UpdateResult, AppErr> {
+        Ok(self.update.exec(db).await?)
+    }
+
+    pub async fn exec_with_returning<C: ConnectionTrait>(
+        self,
+        db: &C,
+    ) -> Result<Vec<E::Model>, AppErr> {
+        Ok(self.update.exec_with_returning(db).await?)
+    }
 }
 
 /// 触发器、生成列或列默认值可以在语句之外改写租户列，写入后的行不在当前租户里时不能当作成功返回。

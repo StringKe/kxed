@@ -100,7 +100,7 @@ Security 在 `security.trusted_proxy.policy = "forwarded_headers"` 时用它算�
 
 `App::policy` 与 `ctx.authorize` 只判定 handler 已经取出的对象：没有调用 `authorize` 的 handler 不受 Policy 约束，列表、总数与批量写入的行级条件仍写在查询里。`Decision::NotFound` 让别人的对象与不存在的对象同为 404，id 可以枚举的资源用它，不用 `Deny`。没有登记 Policy 的资源类型返回 500 `policy_not_registered`，不会默认放行。合同见 [AUTH 的对象级授权](docs/AUTH.md#对象级授权)。
 
-`#[tenant]` 是查询构造时加的条件，不是数据库的行级安全：实体上的默认写法 `Entity::find(&ctx)?`、`model.insert(&ctx, db)` 这类都带当前租户的条件，不带租户的 `Entity::find()` 编译失败；显式的 trait 路径与泛型代码、关联加载、`audit` 模块的泛型函数与原生 SQL 不带，要自己加 `tenant_condition`，清单见 [SeaORM plugin 的多租户作用域](plugins/seaorm/README.md#多租户作用域)。租户只取自可信身份，路径、查询串与请求体里的值不能当作租户；`tenant_route` 把路径参数与身份的租户比对，不一致时 403。要在数据库层强制隔离时，由应用启用数据库的行级安全或按租户分库。
+`#[tenant]` 是查询构造时加的条件，不是数据库的行级安全：实体上的默认写法 `Entity::find(&ctx)?`、`model.insert(&ctx, db)` 这类都带当前租户的条件，不带租户的 `Entity::find()` 编译失败，插入与批量更新返回的语句不能再追加 `on_conflict`、`col_expr` 与 `set`，upsert 用带租户条件的 `on_conflict_update`（MySQL 与 TiDB 上拒绝执行）；显式的 trait 路径与泛型代码（包括其上的 `on_conflict` upsert）、经 `QueryTrait::query()` 改写的底层语句、关联加载、`audit` 模块的泛型函数与原生 SQL 不带，要自己加 `tenant_condition`，清单见 [SeaORM plugin 的多租户作用域](plugins/seaorm/README.md#多租户作用域)。租户只取自可信身份，路径、查询串与请求体里的值不能当作租户；`tenant_route` 把路径参数与身份的租户比对，不一致时 403。要在数据库层强制隔离时，由应用启用数据库的行级安全或按租户分库。
 
 ### 频道订阅
 

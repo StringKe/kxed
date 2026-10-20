@@ -739,17 +739,48 @@ async fn every_tenant(db: &DatabaseConnection) -> Result<Vec<Model>, DbErr> {
 | `model.update(&ctx, db)` | 按主键更新，WHERE 带租户条件，SET 把租户列写回当前租户；行不在当前租户内时 404 `not_found`，与主键不存在是同一个结果 |
 | `model.save(&ctx, db)` | 主键有未赋值的列时按 `insert` 新建，否则按 `update` 更新，返回写入后的 `ActiveModel` |
 | `model.delete(&ctx, db)` | `ActiveModel` 与 `Model` 上都有；按主键物理删除，WHERE 带租户条件，删不到时 404 `not_found` |
-| `Entity::update_many(&ctx, \|update\| update.col_expr(..))?` | 闭包里写 `col_expr` 与 `filter`，返回的语句带租户条件；给租户列赋值时回 500，不发出语句 |
+| `Entity::update_many(&ctx, \|update\| update.col_expr(..))?` | 闭包里写 `col_expr`、`set` 与 `filter`，返回带租户条件的 `TenantUpdateMany`，只有 `exec` 与 `exec_with_returning`；给租户列赋值时回 500，不发出语句 |
 | `Entity::delete_many(&ctx)?`、`Entity::delete_by_id(&ctx, id)?` | 带租户条件的批量与按主键删除 |
-| `Entity::insert(&ctx, model)?`、`insert_many(&ctx, models)?`、`update(&ctx, model)?`、`delete(&ctx, model)?` | SeaORM 同名 builder，写入的把租户列写成当前租户，更新与删除带租户条件；与 SeaORM builder 一样不调用 `ActiveModelBehavior` |
+| `Entity::insert(&ctx, model)?`、`insert_many(&ctx, models)?` | 把租户列写成当前租户，返回 `TenantInsert`、`TenantInsertMany`，只有 `exec`、`exec_without_returning`、`exec_with_returning` 与下面两种冲突处理；与 SeaORM builder 一样不调用 `ActiveModelBehavior` |
+| `Entity::insert(&ctx, model)?.on_conflict_update([Column::Id], [Column::Title])?` | 租户版 upsert：DO UPDATE 带租户条件，冲突行属于别的租户时不写入，`exec_without_returning` 返回 0；更新列含租户列时回 500；MySQL 与 TiDB 的 ON DUPLICATE KEY UPDATE 带不了条件，执行时回 500，不发出语句。`on_conflict_do_nothing()` 在主键冲突时不写入，各后端都可用 |
+| `Entity::update(&ctx, model)?`、`delete(&ctx, model)?` | SeaORM 同名 builder，更新的把租户列写成当前租户，两者都带租户条件；与 SeaORM builder 一样不调用 `ActiveModelBehavior` |
 | `Entity::tenant_condition(&ctx)?` | 带表名的租户条件 `Condition`，用于 join 查询与 `audit` 模块接受条件的函数 |
 | `model.update_checked(&ctx, db)` | 同时写了 `#[lock_version]` 的实体才有：乐观锁更新，WHERE 带租户与版本条件，SET 把租户列写回当前租户；行不在当前租户内与版本冲突都是 409 `database_version_conflict`，见[乐观锁](#乐观锁) |
 
-- `model.insert`、`update`、`save`、`delete` 照常调用 `ActiveModelBehavior` 的 hook。租户在 `before_save` 之后盖章，应用自己的 hook 改不了租户列。它们由 `tenant::insert_in`、`update_in`、`save_in`、`delete_in` 实现，泛型代码直接调用这几个函数，`update_many_in(&ctx, update)?` 是 `update_many` 的泛型版本，`update_checked_in(&ctx, db, model)` 是 `update_checked` 的泛型版本。
+- `model.insert`、`update`、`save`、`delete` 照常调用 `ActiveModelBehavior` 的 hook。租户在 `before_save` 之后盖章，应用自己的 hook 改不了租户列。它们由 `tenant::insert_in`、`update_in`、`save_in`、`delete_in` 实现，泛型代码直接调用这几个函数，`update_many_in(&ctx, update)?` 是 `update_many` 的泛型版本（同样返回 `TenantUpdateMany`），`update_checked_in(&ctx, db, model)` 是 `update_checked` 的泛型版本。
 - 写入后回读校验：`insert` 与 `update` 拿到数据库返回的行后比对租户列，被触发器、生成列或列默认值改到别的租户时回 500 并写 `error` 日志。语句此时已经执行，要让这一步可回滚就在事务里调用。
 - `#[audit]` 实体的物理删除被 `before_delete` 拒绝，`model.delete(&ctx, db)` 不绕过它。软删除写 `audit::soft_delete::<Entity>(db, Entity::tenant_condition(&ctx)?.add(Column::Id.eq(id)))`，读未删除的行写 `audit::find_visible::<Entity>().filter(Entity::tenant_condition(&ctx)?)`。
 
-这一层是查询构造时加的条件，不是数据库的行级安全。下面这些写法不带租户条件，要自己加 `tenant_condition`：显式的 trait 路径（`<Entity as EntityTrait>::find()` 等）与泛型代码（包括 `lock_version::update_checked`）、`find_related` 与 loader 加载的关联实体、`audit` 模块的泛型函数、`Statement` 原生 SQL。MySQL 与 TiDB 的默认排序规则不区分大小写，字符串租户列在那里要建成 `utf8mb4_bin` 这类区分大小写的排序规则，或改用 `i64`、`Uuid` 租户列，否则 `Acme` 与 `acme` 命中同一批行。
+这一层是查询构造时加的条件，不是数据库的行级安全。下面这些写法不带租户条件，要自己加 `tenant_condition`：显式的 trait 路径（`<Entity as EntityTrait>::find()` 等）与泛型代码（包括 `lock_version::update_checked`）、`find_related` 与 loader 加载的关联实体、`audit` 模块的泛型函数、`Statement` 原生 SQL。trait 路径上的 `insert(..).on_conflict(..)` upsert 会改写别的租户的冲突行，要用上表的 `on_conflict_update`；经 `QueryTrait::query()` 改写 `find`、`update`、`delete` 系列返回的底层语句同样不受保护。插入与批量更新返回的包装类型没有 `on_conflict`、`col_expr` 与 `set`，返回之后再追加冲突处理或赋值编译失败：
+
+```rust,compile_fail,E0599
+use kxed_core::{AppCtx, AppErr};
+use kxed_plugin_seaorm::sea_orm::{self, entity::prelude::*, sea_query::Expr, UpdateMany};
+
+#[kxed_plugin_seaorm::tenant]
+#[derive(Clone, Debug, PartialEq, DeriveEntityModel)]
+#[sea_orm(table_name = "orders")]
+pub struct Model {
+    #[sea_orm(primary_key)]
+    pub id: i64,
+    pub tenant_id: String,
+    pub title: String,
+}
+
+#[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]
+pub enum Relation {}
+
+impl ActiveModelBehavior for ActiveModel {}
+
+fn rename(ctx: &AppCtx) -> Result<(), AppErr> {
+    let title = |update: UpdateMany<Entity>| update.col_expr(Column::Title, Expr::value("t"));
+    let _moved = Entity::update_many(ctx, title)?.col_expr(Column::TenantId, Expr::value("globex"));
+    Ok(())
+}
+# fn main() {}
+```
+
+MySQL 与 TiDB 的默认排序规则不区分大小写，字符串租户列在那里要建成 `utf8mb4_bin` 这类区分大小写的排序规则，或改用 `i64`、`Uuid` 租户列，否则 `Acme` 与 `acme` 命中同一批行。
 
 租户作用域没有进程内状态：条件在每次调用时由身份现算，N 个进程的行为相同，隔离依据只有数据库里的租户列。
 

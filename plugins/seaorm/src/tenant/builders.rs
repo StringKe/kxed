@@ -1,10 +1,11 @@
-//! `#[tenant]` 生成的固有方法的实现：与 SeaORM 同名 builder 相同，只多了租户条件，写入的 builder 另把租户列写成当前租户。
+//! `#[tenant]` 生成的固有方法的实现：与 SeaORM 同名 builder 相同，只多了租户条件；
+//! 插入的 builder 另把租户列写成当前租户，并返回只能执行的包装类型。
 
-use super::{tenant_value, TenantScoped};
+use super::{tenant_value, TenantInsert, TenantInsertMany, TenantScoped};
 use kxed_core::{AppErr, TenantSource};
 use sea_orm::{
-    ActiveModelTrait, DeleteMany, EntityTrait, Insert, InsertMany, PrimaryKeyTrait, QueryFilter,
-    Select, ValidatedDeleteOne, ValidatedUpdateOne,
+    ActiveModelTrait, DeleteMany, EntityTrait, PrimaryKeyTrait, QueryFilter, Select,
+    ValidatedDeleteOne, ValidatedUpdateOne,
 };
 
 type Key<E> = <<E as EntityTrait>::PrimaryKey as PrimaryKeyTrait>::ValueType;
@@ -32,27 +33,31 @@ pub fn delete_by_id<E: TenantScoped>(
     Ok(<E as EntityTrait>::delete_by_id(id).filter(condition))
 }
 
-pub fn insert<A>(tenant: &impl TenantSource, model: A) -> Result<Insert<A>, AppErr>
+pub fn insert<A>(tenant: &impl TenantSource, model: A) -> Result<TenantInsert<A>, AppErr>
 where
     A: ActiveModelTrait,
     A::Entity: TenantScoped,
 {
-    Ok(<A::Entity as EntityTrait>::insert(stamped(tenant, model)?))
+    let condition = <A::Entity as TenantScoped>::tenant_condition(tenant)?;
+    let insert = <A::Entity as EntityTrait>::insert(stamped(tenant, model)?);
+    Ok(TenantInsert::new(insert, condition))
 }
 
 pub fn insert_many<A>(
     tenant: &impl TenantSource,
     models: impl IntoIterator<Item = A>,
-) -> Result<InsertMany<A>, AppErr>
+) -> Result<TenantInsertMany<A>, AppErr>
 where
     A: ActiveModelTrait,
     A::Entity: TenantScoped,
 {
+    let condition = <A::Entity as TenantScoped>::tenant_condition(tenant)?;
     let models = models
         .into_iter()
         .map(|model| stamped(tenant, model))
         .collect::<Result<Vec<_>, _>>()?;
-    Ok(<A::Entity as EntityTrait>::insert_many(models))
+    let insert = <A::Entity as EntityTrait>::insert_many(models);
+    Ok(TenantInsertMany::new(insert, condition))
 }
 
 pub fn update<A>(tenant: &impl TenantSource, model: A) -> Result<ValidatedUpdateOne<A>, AppErr>

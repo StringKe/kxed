@@ -2,8 +2,8 @@ use crate::entities::{ledger, order, refusal, tenant, NOT_FOUND};
 use kxed_core::{CallFailure, FailureClass, StatusCode};
 use kxed_plugin_seaorm::sea_orm::sea_query::Expr;
 use kxed_plugin_seaorm::sea_orm::{
-    ActiveValue::Set, ColumnTrait, DatabaseConnection, EntityTrait, IntoActiveModel, QueryFilter,
-    QueryOrder, UpdateMany,
+    ActiveValue::Set, ColumnTrait, DatabaseConnection, DbBackend, EntityTrait, IntoActiveModel,
+    QueryFilter, QueryOrder, UpdateMany,
 };
 use kxed_plugin_seaorm::tenant::{delete_in, insert_in, update_in, update_many_in};
 
@@ -162,10 +162,87 @@ pub async fn bulk_updates_reject_tenant_column_assignments(db: &DatabaseConnecti
             .col_expr(order::Column::Title, Expr::value("moved"))
             .col_expr(order::Column::TenantId, Expr::value("globex"))
     };
-    let error = order::Entity::update_many(&tenant("acme"), moving).unwrap_err();
+    let Err(error) = order::Entity::update_many(&tenant("acme"), moving) else {
+        panic!("an assignment to the tenant column is refused");
+    };
     assert_eq!(error.status(), StatusCode::INTERNAL_SERVER_ERROR);
     assert_eq!(error.class(), FailureClass::Settled);
     assert!(!error.may_have_executed());
+    assert_eq!(stored(db).await, before);
+}
+
+/// 主键全局唯一时，一个租户拿别的租户的主键做 upsert：DO UPDATE 带租户条件，别的租户的行不变。
+/// MySQL 与 TiDB 的 ON DUPLICATE KEY UPDATE 带不了条件，执行时拒绝。
+pub async fn upserts_do_not_rewrite_rows_of_another_tenant(db: &DatabaseConnection) {
+    seed(db).await;
+    let before = stored(db).await;
+    let acme = tenant("acme");
+    order::Entity::insert(&acme, order::draft(3, "taken"))
+        .unwrap()
+        .on_conflict_do_nothing()
+        .exec_without_returning(db)
+        .await
+        .unwrap();
+    assert_eq!(
+        stored(db).await,
+        before,
+        "a skipped conflict writes nothing"
+    );
+    let upsert = |id: i64, title: &str| {
+        order::Entity::insert(&acme, order::draft(id, title))
+            .unwrap()
+            .on_conflict_update([order::Column::Id], [order::Column::Title])
+            .unwrap()
+    };
+    if db.get_database_backend() == DbBackend::MySql {
+        let error = upsert(3, "taken")
+            .exec_without_returning(db)
+            .await
+            .unwrap_err();
+        assert_eq!(error.status(), StatusCode::INTERNAL_SERVER_ERROR);
+        assert_eq!(error.class(), FailureClass::Settled);
+        assert!(!error.may_have_executed());
+        assert_eq!(stored(db).await, before);
+        return;
+    }
+
+    let written = upsert(3, "taken").exec_without_returning(db).await.unwrap();
+    assert_eq!(written, 0, "the conflicting row belongs to globex");
+    assert_eq!(stored(db).await, before);
+    for (id, title) in [(1, "renamed"), (4, "new")] {
+        let written = upsert(id, title).exec_without_returning(db).await.unwrap();
+        assert_eq!(written, 1, "{id}");
+    }
+    assert_eq!(
+        stored(db).await,
+        [
+            row(1, "acme", "renamed"),
+            row(2, "acme", "seed"),
+            row(3, "globex", "seed"),
+            row(4, "acme", "new")
+        ]
+    );
+}
+
+/// upsert 更新租户列会把冲突行移到当前租户，构造时就拒绝，不发出语句。
+pub async fn upserts_reject_tenant_column_updates(db: &DatabaseConnection) {
+    seed(db).await;
+    let before = stored(db).await;
+    let columns = [order::Column::Title, order::Column::TenantId];
+    let Err(error) = order::Entity::insert(&tenant("acme"), order::draft(3, "moved"))
+        .unwrap()
+        .on_conflict_update([order::Column::Id], columns)
+    else {
+        panic!("an update of the tenant column is refused");
+    };
+    assert_eq!(error.status(), StatusCode::INTERNAL_SERVER_ERROR);
+    assert_eq!(error.class(), FailureClass::Settled);
+    assert!(!error.may_have_executed());
+    let drafts = [order::draft(3, "moved")];
+    let refused = order::Entity::insert_many(&tenant("acme"), drafts)
+        .unwrap()
+        .on_conflict_update([order::Column::Id], columns);
+    assert!(refused.is_err());
     assert_eq!(stored(db).await, before);
 }
 

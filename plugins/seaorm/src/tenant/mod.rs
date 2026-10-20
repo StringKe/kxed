@@ -1,13 +1,17 @@
 //! 多租户作用域：`#[tenant]` 声明租户列，本模块按可信租户给查询加条件，写入时盖章并回读校验。
 
 mod builders;
+mod insert;
 mod write;
 
+pub use insert::{TenantInsert, TenantInsertMany};
 pub use kxed_core::{
     tenant_route, CurrentTenant, TenantId, TenantRoute, TenantRouteService, TenantSource,
     TENANT_MISMATCH, TENANT_REQUIRED,
 };
-pub use write::{delete_in, insert_in, save_in, update_checked_in, update_in, update_many_in};
+pub use write::{
+    delete_in, insert_in, save_in, update_checked_in, update_in, update_many_in, TenantUpdateMany,
+};
 
 #[doc(hidden)]
 pub mod __private {

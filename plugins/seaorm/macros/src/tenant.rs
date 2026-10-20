@@ -44,6 +44,7 @@ pub(crate) fn impls(attr: TokenStream, model: &ItemStruct) -> syn::Result<Part> 
 
 /// 与 `EntityTrait`、`ActiveModelTrait`、`ModelTrait` 同名的固有方法，第一个参数是租户来源：固有方法优先于 trait 方法解析，
 /// 所以不带租户的 `Entity::find()`、`model.insert(db)` 编译失败。跨租户的读写显式写 `<Entity as EntityTrait>::find()`。
+/// 插入与批量更新返回只能执行的包装类型，返回后追加的 `on_conflict`、`col_expr` 与 `set` 编译失败。
 fn shadows(tenant: &TokenStream) -> TokenStream {
     let p = quote!(#tenant::__private);
     let source = quote!(&impl #tenant::TenantSource);
@@ -54,10 +55,10 @@ fn shadows(tenant: &TokenStream) -> TokenStream {
     let update_many = quote!(#p::sea_orm::UpdateMany<Entity>);
     let delete_many = result(quote!(#p::sea_orm::DeleteMany<Entity>));
     let delete_one = result(quote!(#p::sea_orm::ValidatedDeleteOne<Entity>));
-    let insert = result(quote!(#p::sea_orm::Insert<ActiveModel>));
-    let insert_many = result(quote!(#p::sea_orm::InsertMany<ActiveModel>));
+    let insert = result(quote!(#tenant::TenantInsert<ActiveModel>));
+    let insert_many = result(quote!(#tenant::TenantInsertMany<ActiveModel>));
     let update = result(quote!(#p::sea_orm::ValidatedUpdateOne<ActiveModel>));
-    let updated_many = result(update_many.clone());
+    let updated_many = result(quote!(#tenant::TenantUpdateMany<Entity>));
     let model = result(quote!(Model));
     let active = result(quote!(ActiveModel));
     let unit = result(quote!(()));

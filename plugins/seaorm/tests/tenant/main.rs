@@ -52,6 +52,8 @@ scenarios!(
     writes::delete_in_removes_only_rows_of_the_tenant,
     writes::bulk_updates_and_deletes_stay_inside_the_tenant,
     writes::bulk_updates_reject_tenant_column_assignments,
+    writes::upserts_do_not_rewrite_rows_of_another_tenant,
+    writes::upserts_reject_tenant_column_updates,
     writes::delete_in_keeps_the_audit_refusal,
     writes::update_in_keeps_the_audit_stamp_rules,
     shadows::active_model_writes_take_the_tenant,
