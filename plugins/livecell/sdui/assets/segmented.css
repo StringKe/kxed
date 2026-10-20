@@ -45,7 +45,7 @@
   line-height: var(--kxed-input-line-height);
   white-space: nowrap;
   cursor: pointer;
-  transition: background-color var(--kxed-duration-mid) var(--kxed-ease-in-out), color var(--kxed-duration-mid) var(--kxed-ease-in-out), box-shadow var(--kxed-duration-mid) var(--kxed-ease-in-out);
+  transition: background-color var(--kxed-duration-mid) var(--kxed-ease-in-out), color var(--kxed-duration-mid) var(--kxed-ease-in-out), box-shadow var(--kxed-duration-mid) var(--kxed-ease-in-out), transform var(--kxed-duration-fast) var(--kxed-ease-out);
 }
 
 .kxed-segmented input:not(:checked):not(:disabled) + .kxed-segmented-item:hover {

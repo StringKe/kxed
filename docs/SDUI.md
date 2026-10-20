@@ -1160,7 +1160,7 @@ SDUI、Fly 与第三方组件共用一套设计系统：颜色、阴影、圆角
 | Modal | 380 | 440 | 620，xl 780 | md 8 | - | 内边距 24，shadow-xl，与 Drawer 共用宽度阶梯 |
 | Drawer | 380 | 440 | 620，xl 780，full | 0 | - | 头部最小高 60（`--kxed-drawer-header-height`） |
 
-按下反馈全库一致，读 `tokens.css` 的 `--kxed-press-shift` 与 `--kxed-press-tint`：Button、筛选 summary 与 LightFilter 触发器深一级并下移 1px；图标键（关闭、清空、折叠）、账户与租户触发器、分页页码、页签、SegmentedControl 选项、日期触发器与日历格、条目内的小按钮同样下移 1px 并叠一层文字色底；菜单项、选项、Transfer 行、树行、导航项与折叠面板标题这类条目行只叠底色，不位移。禁用、只读、`aria-disabled` 与当前页码、已选分段不响应：ToggleButtons、Chip、SegmentedControl 选项与 Transfer 行的禁用写在里面的 input 上，规则按 input 排除，ToggleButton 的叠底画在可见的按钮 span 上；禁用与只读的日期字段的日期触发器带 `disabled`，打不开日历。位移的过渡与 Button 同档（`--kxed-duration-fast`、`--kxed-ease-out`，减少动态效果时为 0），按下与松开都平滑；定义集中在 `buttons.css`。
+按下反馈全库一致，读 `tokens.css` 的 `--kxed-press-shift` 与 `--kxed-press-tint`：Button、筛选 summary 与 LightFilter 触发器深一级并下移 1px；图标键（关闭、清空、折叠）、账户与租户触发器、分页页码、页签、SegmentedControl 选项、日期触发器与日历格、条目内的小按钮同样下移 1px 并叠一层文字色底；菜单项、选项、Transfer 行、树行、导航项与折叠面板标题这类条目行只叠底色，不位移。禁用、只读、`aria-disabled` 与当前页码、已选分段不响应：ToggleButtons、Chip、SegmentedControl 选项与 Transfer 行的禁用写在里面的 input 上，规则按 input 排除，ToggleButton 的叠底画在可见的按钮 span 上；禁用与只读的日期字段的日期触发器带 `disabled`，打不开日历。位移的过渡与 Button 同档（`--kxed-duration-fast`、`--kxed-ease-out`，减少动态效果时为 0），按下与松开都平滑；定义集中在 `buttons.css`。SegmentedControl 选项不取这组过渡：指示块的底色、文字色与阴影在选中和取消时都按 `--kxed-duration-mid` 与 `--kxed-ease-in-out` 过渡，位移的 fast ease-out 过渡追加在 `segmented.css` 的同一条 `transition` 里。
 
 数值单位都是 px，CSS 里一律写 token。行内 style 同样不写几何字面量：圆形图片这类形状用语义 class（`ImageEntry::circular` 写 `kxed-infolist-image-circle`，读 `--kxed-radius-pill`）。
 

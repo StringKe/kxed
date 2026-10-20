@@ -74,7 +74,7 @@
 
 /* 其余可点控件的按下反馈：图标键、触发器、分页、页签、分段、日历格下移 1px，菜单项、选项、树行、导航项这类条目行只叠底色；
    选择器里带一条两级 class，抬高整组特异度，压过各组件的 hover 底色。禁用与只读写在 label 里的 input 上时，按 input 排除。
-   位移组另用同一份选择器声明过渡，与 Button 同档（fast、ease-out），按下与松开都平滑；特异度同样压过各组件自带的 transition。 */
+   位移组另声明与 Button 同档的过渡（fast、ease-out），压过各组件自带的 transition；分段项不在其中，选中与取消共用 segmented.css 的过渡。 */
 :is(
   .kxed-close-button,
   .kxed-tag-close,
@@ -89,7 +89,6 @@
   .kxed-tab,
   .kxed-tab-close,
   .kxed-tab-add,
-  .kxed-segmented input:not(:checked, :disabled) + .kxed-segmented-item,
   .kxed-date-trigger,
   button.kxed-calendar-title,
   .kxed-calendar-nav,
