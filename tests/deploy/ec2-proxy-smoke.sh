@@ -176,6 +176,7 @@ run_caddy() {
   echo "PASS: stock Caddy carried HTTP and WebSocket while direct TCP and UDP stayed available"
 }
 
+# 单节点只验代理与端口：preset 的 Redis 后端换回进程内实现并在 allow_process_local 里承认，与 Compose split 拓扑相同。
 start_split_public() {
   local preset="$1"
   app_container="kxed-ec2-split-app-$$"
@@ -188,6 +189,10 @@ start_split_public() {
     --env KXED__FABRIC__GOSSIP__ADVERTISE=127.0.0.1:7901 \
     --env KXED__FABRIC__SEEDS= \
     --env KXED__FABRIC__PLACEMENT__EXPECTED_NODES=1 \
+    --env KXED__SESSION__BACKEND=memory \
+    --env KXED__CACHE__BACKEND=memory \
+    --env KXED__SECURITY__RATE_LIMIT__BACKEND=memory \
+    --env KXED__FABRIC__ALLOW_PROCESS_LOCAL=cache,session,rate_limit \
     --read-only \
     --volume /var/lib/kxed \
     --volume "$config_dir:/etc/kxed/config:ro" \
