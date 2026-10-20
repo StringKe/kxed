@@ -42,6 +42,8 @@ const WIDTHS: &[&str] = &[
     "max-inline-size",
 ];
 const TIMING: &[&str] = &["transition", "animation"];
+/// 光学对齐的位移随图标与字号 token 变化，写成字面量后改 token 不会跟着变；`transform-origin` 不是位移。
+const OFFSETS: &[&str] = &["transform", "translate", "vertical-align"];
 /// `--kxed-space-half` 到 `--kxed-space-8` 的取值，单位 rem。
 const SPACE_LADDER: &[f64] = &[0.125, 0.25, 0.5, 0.75, 1.0, 1.5, 2.0, 3.0, 4.0];
 /// 宽度与自定义属性里小于阶梯顶端（4rem）的 rem 是勾、轨道、图标这类控件几何，要读 tokens.css；
@@ -121,6 +123,11 @@ fn declaration_problems(property: &str, value: &str) -> Vec<String> {
         problems.push(format!(
             "`{property}` uses a literal rem spacing; use var(--kxed-space-*), negated with calc(-1 * ..)"
         ));
+    }
+    if OFFSETS.contains(&property)
+        && (rem_literals(value).iter().any(|amount| *amount != 0.0) || has_em_literal(value))
+    {
+        problems.push(format!("`{property}` uses a literal rem or em offset; read var(--kxed-space-*) or a component token in tokens.css"));
     }
     if property == "font-size" && has_size_literal(value) {
         problems.push(

@@ -227,7 +227,7 @@ cargo run
 
 - 槽位默认 class 与 `.class()` 追加的 class；
 - 规则映射出的 HTML 约束（`minlength`、`max`、`pattern`、`inputmode` 等）；
-- `required` 与 `aria-required`、`disabled`、`readonly`、`autofocus`、`placeholder`；
+- `required` 与 `aria-required`、`disabled`、`readonly`（选择类控件的例外见本节下文）、`autofocus`、`placeholder`；
 - `aria-invalid` 与指向 error、helper 与 tooltip 说明面板的 `aria-describedby`（字段 tooltip 不写 `title`，由 label 后的问号标记外的 SDUI `Tooltip` 显示）；
 - `.live()` 声明的 `data-livecell-model`、`data-livecell-events`、`data-livecell-debounce`；
 - 没有 `.live()` 且未 disabled 时的 `data-livecell-bind`，浏览器据此把控件当前值放进下一次动作批次，与恢复开关无关；
@@ -235,6 +235,32 @@ cargo run
 - `.alpine()` 与 `.extra_input_attribute()` 写入的内容。
 
 一个字段渲染多个子控件、每个子控件绑不同 store key 时用 `control_attributes_for(target)`，它把 `data-livecell-model`、`data-livecell-bind` 与 `data-livecell-restore` 改指给定路径。
+
+浏览器不认 checkbox、radio、select、range 与 color 控件的 `readonly`，只带 `readonly` 的只读字段在页面上照样能点改，服务端再把写入丢弃。这五种控件改用 `choice_control_attributes(announce)`：字段只读时它输出 `disabled` 加 `data-kxed-readonly="true"`，不出 `readonly`、`data-livecell-bind` 与 `data-livecell-restore`，点击与键盘都改不了值；其余属性与 `control_attributes()` 相同。`announce` 决定是否再加 `aria-readonly="true"`：checkbox、switch、select 与 slider 传 `true`，ARIA 不允许 radio 与 color 带它，传 `false`。内置控件的只读外观见 [SDUI 交互状态](SDUI.md#交互状态)，自定义控件的样式按 `[data-kxed-readonly="true"]` 写，未选中处取 `--kxed-readonly`，不套 `:disabled` 的禁用色。
+
+带图片的 radio 卡片这类自定义选择类字段，每个选项这样装配：
+
+<!-- 不编译：选项所在的字段类型按第 3.1 节的形状由应用定义，这里只给单个选项的写法 -->
+```rust,ignore
+fn plan_card(prepared: &PreparedField<'_>, value: &str, selected: &str) -> Html {
+    let id = format!("{}-{value}", prepared.name);
+    let mut input = HtmlInput::new()
+        .with_attributes(prepared.choice_control_attributes(false))
+        .id(&id)
+        .r#type("radio")
+        .name(&prepared.name)
+        .value(value);
+    if selected == value {
+        input = input.checked();
+    }
+    HtmlLabel::new()
+        .r#for(id)
+        .class("acme-plan-card")
+        .child(input)
+        .child(Html::text(value))
+        .to_html()
+}
+```
 
 `PreparedField::wrap(control, chrome, extra_class)` 是渲染的最后一步。它按 `visible` 决定要不要产出节点，套上 `kxed-field` wrapper、跨列 style、八个内容槽、label、hint、helper、error、tooltip 与复制按钮，并把字段自带的 `Assets` 挂到返回的 `Html` 上。
 

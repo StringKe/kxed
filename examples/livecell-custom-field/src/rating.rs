@@ -57,13 +57,13 @@ impl SchemaComponent for Rating {
     }
 }
 
-/// 每颗星是一个真实 radio 控件，`control_attributes` 把默认 class、required、disabled、
-/// aria 关联与 live 绑定一次性交给它，自定义字段不重写这些语义。
+/// 每颗星是一个真实 radio 控件，`choice_control_attributes` 把默认 class、required、disabled、
+/// 只读、aria 关联与 live 绑定一次性交给它，自定义字段不重写这些语义。
 fn star_option(prepared: &PreparedField<'_>, star: u8, selected: &str) -> Html {
     let value = star.to_string();
     let id = format!("{}-{star}", prepared.name);
     let mut input = HtmlInput::new()
-        .with_attributes(prepared.control_attributes())
+        .with_attributes(prepared.choice_control_attributes(false))
         .id(&id)
         .r#type("radio")
         .name(&prepared.name)

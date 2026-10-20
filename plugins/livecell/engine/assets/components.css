@@ -127,12 +127,12 @@ input.kxed-radio:disabled:not([data-kxed-readonly="true"])::before {
 }
 
 /* 只读的勾选与开关渲染为 disabled 加 data-kxed-readonly（浏览器不认它们的 readonly）：保留勾选外观，
-   未勾选的方框换 --kxed-readonly 底色，光标不显示为可点。 */
+   未勾选的方框与关闭的 Switch 轨道换 --kxed-readonly 底色，光标不显示为可点。 */
 :is(input.kxed-checkbox, input.kxed-radio, input.kxed-toggle, .kxed-color-input)[data-kxed-readonly="true"] {
   cursor: default;
 }
 
-:is(input.kxed-checkbox, input.kxed-radio)[data-kxed-readonly="true"]:not(:checked) {
+:is(input.kxed-checkbox, input.kxed-radio, input.kxed-toggle)[data-kxed-readonly="true"]:not(:checked) {
   background: var(--kxed-readonly);
 }
 

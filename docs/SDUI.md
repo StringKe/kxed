@@ -81,7 +81,7 @@ action 外观由 `ActionChrome` 一次给全：label 与 `hidden_label`、`visib
 
 `ElementKind` 是主题槽位而不是字段类型，也不参与分派：它是一个 newtype，持有一串默认 CSS class 和「是否叠加输入基类」的标记。内置槽位是 `ElementKind::FIELD`、`ElementKind::TEXT_INPUT` 这类关联常量。应用与第三方 crate 用 `ElementKind::new(classes)` 声明容器与装饰槽位，用 `ElementKind::input_control(classes)` 声明输入控件槽位；后者让 `Field::new` 先写入 `ElementKind::INPUT` 的 kxed-input 再写入槽位自身的 class，因此自定义控件与内置 `TEXT_INPUT` 共用同一套输入外观。槽位取值用 `default_classes()` 和 `has_input_base()`。新增槽位不改 schema 层源码，主题只需为新 class 补样式。
 
-自定义字段是普通 Rust 类型，schema 层没有字段注册表。类型持有一个名为 `field` 的 `Field`，在构造函数里用 `Field::new(name, kind)` 拿到全部通用 chrome 状态；render 时用 `Field::bind`、`Field::bind_bool` 或 `Field::prepare` 得到 `PreparedField`，把 `control_attributes()` 套到真实控件元素上，再交给 `PreparedField::wrap(control, chrome, extra_class)` 补上 wrapper、label、hint、helper、error 与 assets。
+自定义字段是普通 Rust 类型，schema 层没有字段注册表。类型持有一个名为 `field` 的 `Field`，在构造函数里用 `Field::new(name, kind)` 拿到全部通用 chrome 状态；render 时用 `Field::bind`、`Field::bind_bool` 或 `Field::prepare` 得到 `PreparedField`，把 `control_attributes()` 套到真实控件元素上（checkbox、radio、select、range 与 color 不认 `readonly`，改套 `choice_control_attributes(announce)`，规则见[交互状态](#交互状态)），再交给 `PreparedField::wrap(control, chrome, extra_class)` 补上 wrapper、label、hint、helper、error 与 assets。
 
 `kxed_livecell_sdui::schema::field_api::field_builders!(MyField)` 一次生成与内置字段一致的链式 builder，覆盖 label、helper_text、hint、error、required、disabled、readonly、placeholder、prefix/suffix、live、debounce、visible、inline、alpine、class、extra_attribute、style、script、sensitive，以及校验（`rule`、`rules`、`validation_attribute`、`validation_message`、`mark_as_required`）、状态钩子（`format_state_using`、`after_state_hydrated`、`dehydrate_state_using`、`saved`、`trim`、`strip_characters`、`transform`）与排版（`autofocus`、`hidden`、`tooltip`、`column_span[_sm|_md|_lg]`、`copyable`、八个内容槽）。disabled、readonly 与不可见的字段缺省不进提交面，规则见[校验与提交面](#校验与提交面)。
 
@@ -1112,7 +1112,7 @@ SDUI、Fly 与第三方组件共用一套设计系统：颜色、阴影、圆角
 | 语义 | `--kxed-primary`、`-danger`、`-success`、`-warning`、`-info` 及其 `-hover`、`-light`、`-light-color`、`-text`、`-fg`；`--kxed-body`、`-surface`、`-subtle`、`-border`、`-divider`、`-muted`、`-disabled*`；`--kxed-control-*`、`--kxed-z-*`、`--kxed-motion-*` | 组件只引用这一层 |
 | 组件 | `--kxed-button-height`、`--kxed-button-px`、`--kxed-check-size`、`--kxed-switch-width`、`--kxed-pill-height`、`--kxed-input-height`、`--kxed-table-cell-y/x` 等 | 只由 `data-kxed-size` 或 `data-density` 赋值 |
 
-组件 CSS 只引用上表的语义层与组件层 token，不写颜色、高度、4rem 以下的控件宽度、字号、间距、时长与层级的字面量，也不自建 `@keyframes`；哪些写法被拒绝以 [CSS token 检查](#css-token-检查) 的清单为准。
+组件 CSS 只引用上表的语义层与组件层 token，不写颜色、高度、4rem 以下的控件宽度、字号、间距、位移、时长与层级的字面量，也不自建 `@keyframes`；哪些写法被拒绝以 [CSS token 检查](#css-token-检查) 的清单为准。
 
 ### 尺寸体系
 
@@ -1240,14 +1240,18 @@ URL 的 `<表>_density` 与密度下拉只认这三个取值。Table、List 与�
 | active | 按钮下移 1px，底色深一级 |
 | focus-visible | 见上文焦点规则 |
 | disabled | 只用 `--kxed-disabled`、`--kxed-disabled-color`、`--kxed-disabled-border` 与 `cursor: not-allowed`，不降透明度；颜色变体、选中与 hover 规则都不盖过禁用态，按钮的每种 variant 与颜色（含 `Color::Default`）禁用时都是 disabled 底、disabled 边框与 disabled 文字 |
-| readonly | 控件外框只换 `--kxed-readonly` 底色，文字色、边框与焦点环不变，控件仍可聚焦与选中复制；不出 hover 换色与可点光标。浏览器不认 checkbox、radio、select、range 与 color 的 `readonly`，Checkbox、CheckboxList、Toggle、Radio、ToggleButtons、原生 Select、Slider、SegmentedControl、Chip、ChipGroup 与 ColorPicker 只读时因此渲染为 `disabled` 加 `data-kxed-readonly="true"`（ARIA 属性见表下），不带 `data-livecell-bind` 与 `data-livecell-restore`，点击与键盘都改不了值，也不进 Tab 顺序；外观保留勾选与选中态，未勾选的方框与选项换 `--kxed-readonly` 底色，可搜索 Select 的选项按钮一律禁用。原生输入框读 `[readonly]`，Cascader 与 TreeSelect 的触发器读 `aria-readonly="true"`，RichText 的编辑区读 `aria-readonly="true"`（禁用时是 `aria-disabled="true"`）；RichText 与 Markdown 的工具栏按钮在只读与禁用时一样带 `disabled` |
+| readonly | 控件外框只换 `--kxed-readonly` 底色，文字色、边框与焦点环不变，控件仍可聚焦与选中复制；不出 hover 换色与可点光标。浏览器不认 checkbox、radio、select、range 与 color 的 `readonly`，Checkbox、CheckboxList、Toggle、Radio、ToggleButtons、原生 Select、Slider、SegmentedControl、Chip、ChipGroup 与 ColorPicker 只读时因此渲染为 `disabled` 加 `data-kxed-readonly="true"`（ARIA 属性见表下），不带 `data-livecell-bind` 与 `data-livecell-restore`，点击与键盘都改不了值，也不进 Tab 顺序，外观见表下。原生输入框读 `[readonly]`，Cascader 与 TreeSelect 的触发器读 `aria-readonly="true"`，RichText 的编辑区读 `aria-readonly="true"`（禁用时是 `aria-disabled="true"`）；RichText 与 Markdown 的工具栏按钮在只读与禁用时一样带 `disabled` |
 | busy | `aria-busy` 加 `aria-disabled`，不设原生 `disabled`，往返超过 `--kxed-delay-busy` 才有视觉变化；hover 与按下都不换底色 |
 | selected | primary-light 底加 light-color 文字；页签 2px 主色底线、字重 500；分页当前页是主色 filled |
 | invalid | 外框 `--kxed-danger`，输入文字与占位符保持原色；Checkbox、Radio 与 Switch 在未勾选时换边框，Switch 即轨道边框；字段下方 12px `--kxed-danger-text`，控件带 `aria-invalid` 与指向错误的 `aria-describedby` |
 | loading | 首屏用 Skeleton，占位尺寸等于真实内容；已有数据时局部遮罩加 `aria-busy`，不清空旧数据，布局不跳动 |
 | empty、filtered-empty、error、forbidden | 分开渲染：首次使用给新建动作，筛选为空给清除筛选，读取失败给重试，无权给返回路径 |
 
-只读的选择类控件里，checkbox、switch、select 与 slider 另带 `aria-readonly="true"`；ARIA 不允许 radio 与 color 带它，这两种不带。
+只读的选择类控件保留勾选与选中态，未勾选的方框与选项、关闭的 Switch 轨道、Slider 未填充的轨道与 SegmentedControl 的底槽换 `--kxed-readonly` 底色，可搜索 Select 的选项按钮一律禁用。自定义字段的选择类控件用 `PreparedField::choice_control_attributes` 得到同样的属性。
+
+只读的选择类控件里，checkbox、switch、select 与 slider 另带 `aria-readonly="true"`；ARIA 不允许 radio 与 color 带它，这两种不带，自定义字段对应地给 `choice_control_attributes` 传 `true` 或 `false`。
+
+禁用的 SegmentedControl 底槽换 `--kxed-disabled`，选中项不再是凸起的指示块，改为 disabled 底加 `--kxed-disabled-border` 内描边；只禁用单个选项时底槽不变。可搜索 Select 的选中项在悬停时保持 primary-light 底，与 Cascader、TreeSelect 和日历一致。
 
 可访问性底线：正文对比度不低于 4.5:1，图形状态标记不低于 3:1；状态不只靠颜色；纯图标按钮带 `aria-label` 与 tooltip。
 
@@ -1273,6 +1277,7 @@ URL 的 `<表>_density` 与密度下拉只认这三个取值。Table、List 与�
 - margin、padding、gap、inset 与四个方位偏移写非零的 rem 字面量，阶梯上的值也算：间距读 `var(--kxed-space-*)`，负值写 `calc(-1 * var(--kxed-space-*))`。
 - 宽高（`width`、`height`、`inline-size`、`block-size` 及其 min 与 max）写非零的 em 字面量：图标与键帽这类随字号的几何读 `--kxed-icon-size-*` 或 `tokens.css` 的组件 token；`letter-spacing` 与 `text-underline-offset` 的 em 不算尺寸。
 - `width`、`inline-size` 及其 min 与 max，以及任何自定义属性，写小于 4rem（阶梯顶端）又不在阶梯上的 rem。这一档是勾、轨道、图标与圆点这类控件几何，要加成 `tokens.css` 的组件 token；4rem 及以上是面板、浮层与列的容器宽度。
+- `transform`、`translate` 与 `vertical-align` 写非零的 rem 或 em 字面量：折角回拉、行内色块下沉这类光学对齐的位移读 `--kxed-space-*` 或 `tokens.css` 的组件 token（如 `--kxed-chevron-nudge`、`--kxed-inline-icon-baseline`）；百分比、`1px` 的按压位移与 `transform-origin` 不算。
 - `font-size` 去掉自定义属性名后仍有非零数字：rem、em、px、百分比与 `calc` 里的倍数都算字阶之外的字面量，字号读 `--kxed-font-size-*` 或组件 token（如 `--kxed-rating-half-size`）。
 - `transition`、`animation` 及其 duration、delay 写非零的 s 或 ms；`z-index` 写大于 9 或小于 0 的数字；出现 `@keyframes`。
 - `calc`、`min`、`max` 或 `clamp` 里把无单位 token（`--kxed-line-height-*`、`--kxed-font-weight-*`、`--kxed-z-*`、`--kxed-motion-scale-*`）构成的项与长度或未知类型的项相加减。

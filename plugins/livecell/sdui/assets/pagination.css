@@ -95,12 +95,12 @@
   height: var(--kxed-chevron-size);
   border-bottom: var(--kxed-icon-stroke) solid currentColor;
   border-left: var(--kxed-icon-stroke) solid currentColor;
-  transform: translateX(0.1rem) rotate(45deg);
+  transform: translateX(var(--kxed-chevron-nudge)) rotate(45deg);
 }
 
 .kxed-pagination-icon[data-icon="next"],
 .kxed-pagination-icon[data-icon="last"] {
-  transform: translateX(-0.1rem) rotate(-135deg);
+  transform: translateX(calc(-1 * var(--kxed-chevron-nudge))) rotate(-135deg);
 }
 
 .kxed-pagination-icon[data-icon="first"],

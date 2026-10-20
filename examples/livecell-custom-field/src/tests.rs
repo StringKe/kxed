@@ -88,6 +88,20 @@ fn custom_field_composes_into_layouts() {
 }
 
 #[test]
+fn readonly_stars_render_disabled_without_binding() {
+    let html = render(Rating::make("score").stars(2).value("1").readonly());
+    assert_eq!(
+        html.matches(r#"data-kxed-readonly="true""#).count(),
+        2,
+        "{html}"
+    );
+    assert_eq!(html.matches(" disabled ").count(), 2, "{html}");
+    assert!(!html.contains("data-livecell-bind"), "{html}");
+    assert!(!html.contains("aria-readonly"), "{html}");
+    assert!(!html.contains(" readonly"), "{html}");
+}
+
+#[test]
 fn selected_star_is_checked() {
     let html = render(Rating::make("score").stars(5).value("4"));
     assert!(html.contains(r#"id="score-4" class="kxed-input demo-rating-star" checked data-livecell-bind="field:score" name="score" type="radio" value="4""#), "{html}");

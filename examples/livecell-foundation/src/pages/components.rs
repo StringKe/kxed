@@ -5,8 +5,9 @@ use kxed::plugins::livecell::elements::{HtmlH1, HtmlH2, HtmlSection, ToHtml};
 use kxed::plugins::livecell::sdui::{
     render_json, Builder, BuilderBlock, BuilderType, CheckboxList, CheckboxOption, Chip, ChipGroup,
     ChipOption, ComponentEvent, DatePicker, EventCtx, Html, JsonView, LiveComponent, LiveError,
-    LiveResult, PinInput, Rating, RenderCtx, Repeater, RepeaterItem, Schema, SchemaRender, Size,
-    Stat, StatWidget, TextInput, TreeNode, TreeSelect, TreeState, ViewState, Widgets,
+    LiveResult, PinInput, Rating, RenderCtx, Repeater, RepeaterItem, Schema, SchemaRender, Select,
+    SelectOption, Size, Stat, StatWidget, TextInput, TreeNode, TreeSelect, TreeState, ViewState,
+    Widgets,
 };
 use kxed::serde_json::{json, Value};
 use std::time::{Duration, UNIX_EPOCH};
@@ -131,6 +132,8 @@ impl LiveComponent for ComponentsPage {
             .child(ctx.render(TextInput::make("city").label("City").error("Enter a city")))
             .child(heading("Choice sizes"))
             .child(ctx.render(choices()))
+            .child(heading("Searchable select"))
+            .child(ctx.render(plan()))
             .child(heading("Collapsible repeater"))
             .child(ctx.render(contacts()))
             .child(heading("Collapsible builder"))
@@ -219,6 +222,18 @@ fn choices() -> Schema {
                 ])
                 .size(Size::Lg),
         )
+}
+
+/// 带已选值的可搜索 Select：浏览器回归据此核对已选项在悬停时保持选中底色。
+fn plan() -> Select {
+    Select::make("plan")
+        .label("Plan")
+        .options([
+            SelectOption::new("basic", "Basic"),
+            SelectOption::new("pro", "Pro"),
+        ])
+        .value("pro")
+        .searchable()
 }
 
 /// 折叠与展开只切 Alpine 局部状态，浏览器回归据此核对条目体的高度过渡。

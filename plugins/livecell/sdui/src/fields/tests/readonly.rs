@@ -3,9 +3,10 @@
 
 use crate::schema::ClosureCtx;
 use crate::{
-    Checkbox, CheckboxList, CheckboxOption, Chip, ChipGroup, ChipOption, ColorPicker, Radio,
-    RadioOption, RenderOperation, SchemaComponent, SegmentedControl, SegmentedOption, Select,
-    SelectOption, Slider, Toggle, ToggleButtonOption, ToggleButtons, Viewer,
+    Checkbox, CheckboxList, CheckboxOption, Chip, ChipGroup, ChipOption, Closure, ColorPicker,
+    ElementKind, Field, FieldChrome, Html, HtmlInput, Radio, RadioOption, RenderOperation,
+    SchemaComponent, SegmentedControl, SegmentedOption, Select, SelectOption, Slider, ToHtml,
+    Toggle, ToggleButtonOption, ToggleButtons, Viewer,
 };
 use serde_json::json;
 use std::collections::BTreeMap;
@@ -97,6 +98,47 @@ fn disabled_choice_controls_carry_no_aria_readonly_and_editable_ones_stay_bound(
             assert!(!tag.contains("readonly"), "{tag}");
             assert!(tag.contains("data-livecell-bind"), "{tag}");
         }
+    }
+}
+
+/// 第三方写法的自定义 radio 卡片：只经公开的 `Field` 与 `PreparedField` 方法装配控件。
+struct PlanCard {
+    field: Field,
+}
+
+impl PlanCard {
+    fn new(readonly: bool) -> Self {
+        let mut field = Field::new("pick", ElementKind::new("acme-plan-card"));
+        field.readonly = Closure::value(readonly);
+        Self { field }
+    }
+}
+
+impl SchemaComponent for PlanCard {
+    fn render_schema(&self, ctx: &ClosureCtx<'_>) -> Html {
+        let prepared = self.field.prepare(ctx);
+        let control = HtmlInput::new()
+            .with_attributes(prepared.choice_control_attributes(false))
+            .r#type("radio")
+            .name(&prepared.name)
+            .value("a")
+            .to_html();
+        prepared.wrap(control, FieldChrome::Group, None)
+    }
+}
+
+#[test]
+fn a_custom_choice_field_gets_the_builtin_readonly_attributes() {
+    for tag in controls(&render(PlanCard::new(true))) {
+        assert!(tag.contains(" disabled"), "{tag}");
+        assert!(tag.contains("data-kxed-readonly=\"true\""), "{tag}");
+        assert!(!tag.contains(" readonly"), "{tag}");
+        assert!(!tag.contains("aria-readonly"), "{tag}");
+        assert!(!tag.contains("data-livecell-bind"), "{tag}");
+    }
+    for tag in controls(&render(PlanCard::new(false))) {
+        assert!(!tag.contains(" disabled"), "{tag}");
+        assert!(tag.contains("data-livecell-bind"), "{tag}");
     }
 }
 

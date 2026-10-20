@@ -111,7 +111,7 @@
   --kxed-disabled: var(--kxed-gray-2); --kxed-disabled: light-dark(var(--kxed-gray-2), var(--kxed-dark-6));
   --kxed-disabled-color: var(--kxed-gray-5); --kxed-disabled-color: light-dark(var(--kxed-gray-5), var(--kxed-dark-3));
   --kxed-disabled-border: var(--kxed-gray-3); --kxed-disabled-border: light-dark(var(--kxed-gray-3), var(--kxed-dark-4));
-  --kxed-readonly: var(--kxed-subtle);
+  --kxed-readonly: var(--kxed-gray-3); --kxed-readonly: light-dark(var(--kxed-gray-3), var(--kxed-dark-9));
   --kxed-overlay: rgb(0 0 0 / 0.6);
 
   /* Mantine 的焦点环是主色实线 outline 加 2px 偏移，不是半透明光晕；会裁切的容器里改用向内偏移。 */
@@ -214,6 +214,9 @@
   /* 折角、圆点、勾与叉号这类 CSS 画的小图形；同一种图形全仓一个边长，线条图形同一个粗细。 */
   --kxed-chevron-size: 0.4375rem;
   --kxed-icon-stroke: 1.5px;
+  /* 光学对齐的位移：旋转后的折角向开口方向回拉的量，行内色块相对文字基线的下沉量。 */
+  --kxed-chevron-nudge: 0.1rem;
+  --kxed-inline-icon-baseline: -0.15rem;
   /* 边框画的实心三角：表头排序与树形表格展开取 caret，统计趋势取更大的 trend-arrow；half 是底边的一半。 */
   --kxed-caret-half: 0.25rem;
   --kxed-caret-height: 0.3rem;

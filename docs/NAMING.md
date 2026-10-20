@@ -265,6 +265,7 @@ placement 是跨 Fabric 与 Resident 的独立域：Resident 侧指标前缀 `kx
 | --- | --- | --- | --- |
 | browser runtime 读取的接线属性（事件、绑定、导航、上传、字段存储）写 `data-livecell-*` | `data-livecell-click`、`data-livecell-model`、`data-livecell-key` | 组件自己发明的 `data-click-target` | 看到前缀就知道改它会影响 runtime 合同，见 [LIVECELL](LIVECELL.md) |
 | browser runtime 扩展读写的状态与跨组件的档位写 `data-kxed-*`；`active`、`busy`、`size`、`theme` 四个词只有带前缀的写法。（机械：Livecell 的 CSS、Rust、TypeScript 与浏览器用例） | `data-kxed-active`、`data-kxed-busy`、`data-kxed-size`、`data-kxed-theme` | 全局搜索结果与轻量筛选写 `data-active`，导航与选择器写 `data-kxed-active` | 主题作者按一个属性名就能写全部高亮与档位样式 |
+| 多个组件共用、由 engine 共享样式（`components.css`、`color.css`）读取的锁定状态写 `data-kxed-*`，即使 browser runtime 不读它；只被组件自己样式读取的（如 Pagination 的 `data-disabled`）按下一行不加前缀 | 选择类控件只读时的 `data-kxed-readonly`，无 href 的 Link 与 Button 禁用时的 `data-kxed-disabled` | 自定义选择类字段只读时另写 `data-readonly` | 主题作者用一条属性选择器就能覆盖全部组件的只读或禁用外观 |
 | 只由组件自己的样式读取的状态与变体不加前缀，取 Radix 与 Headless UI 的通行名 | `data-state`、`data-variant`、`data-placement`、`data-density`、`data-orientation` | `data-kxed-variant` | 与常见组件库的属性名一致，读者不用另记一套 |
 | 第三方编辑器与浏览器扩展规定的属性照抄上游 | `data-trix-action`、`data-gramm` | 把 `data-trix-action` 改成 `data-kxed-trix-action` | 上游脚本按原名读取 |
 | CSS class 写 `kxed-<组件>[-<部件>]`，CSS 变量写 `--kxed-<token>`，取值只读设计 token | `kxed-light-filter-trigger`、`--kxed-primary-light` | `lightFilterTrigger`、`--primary` | 不与应用自己的样式冲突，token 规则见 [SDUI 的设计系统](SDUI.md#设计系统) |

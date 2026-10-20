@@ -131,6 +131,29 @@ fn em_sizes_and_literal_rem_spacing_are_rejected_even_on_the_ladder() {
 }
 
 #[test]
+fn literal_rem_and_em_offsets_are_rejected_while_percent_px_and_tokens_pass() {
+    let lines = [
+        ".kxed-pagination-icon {",
+        "  transform: translateX(0.1rem) rotate(45deg);",
+        "  transform: translateX(-0.1rem) rotate(-135deg);",
+        "  vertical-align: -0.15rem;",
+        "  translate: 0.5em 0;",
+        "  transform: translateY(0.25rem);",
+        "  translate: -50% 0;",
+        "  transform: translateY(-50%);",
+        "  transform: translateY(1px);",
+        "  vertical-align: middle;",
+        "  transform: translate(var(--kxed-chevron-nudge), -50%) rotate(45deg);",
+        "  transform: translateX(calc(-1 * var(--kxed-chevron-nudge)));",
+        "  vertical-align: var(--kxed-inline-icon-baseline);",
+        "  transform-origin: 0.5rem 0.5rem;",
+        "  transform: translateX(0rem);",
+        "}",
+    ];
+    assert_eq!(flagged(COMPONENT, &lines), ["2", "3", "4", "5", "6"]);
+}
+
+#[test]
 fn token_sources_vendor_files_and_other_trees_are_out_of_scope() {
     let lines = [
         "  min-height: 2.125rem;",

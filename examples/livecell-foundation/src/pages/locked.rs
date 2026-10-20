@@ -1,11 +1,12 @@
 //! 组件页的锁定字段：禁用的 Repeater 与带已有文件的 FileUpload、只读的 KeyValue 与 Builder 不出集合按钮；
-//! 只读与禁用的 TextInput、MarkdownEditor 与 RichText 各一个，浏览器回归据此核对两种锁定外观；只读的 Checkbox、Toggle、
-//! Select、Radio、Slider 与 ColorPicker 核对点击与键盘改不了值；lg 档的行内按钮随字段放大。
+//! 只读与禁用的 TextInput、MarkdownEditor、RichText 与 SegmentedControl 各一个，浏览器回归据此核对两种锁定外观；只读的
+//! Checkbox、Toggle、Select、Radio、Slider 与 ColorPicker 核对点击与键盘改不了值；lg 档的行内按钮随字段放大。
 
 use kxed::plugins::livecell::sdui::{
     Builder, BuilderBlock, BuilderType, Checkbox, ClosureCtx, ColorPicker, FileUpload, KeyValue,
-    KeyValueEntry, MarkdownEditor, Radio, RadioOption, Repeater, RepeaterItem, RichText, Schema,
-    Select, SelectOption, Size, Slider, TextInput, Toggle,
+    KeyValueEntry, MarkdownEditor, Placeholder, Radio, RadioOption, Repeater, RepeaterItem,
+    RichText, Schema, SegmentedControl, SegmentedOption, Select, SelectOption, Size, Slider,
+    TextInput, Toggle,
 };
 use kxed::serde_json::{json, Value};
 
@@ -15,7 +16,44 @@ pub(super) fn state() -> Value {
         "locked_files": [
             {"token": "demo/contract.pdf", "name": "contract.pdf", "content_type": "application/pdf", "size": 2048},
         ],
+        "audited_lines": [
+            {"sku": "A-1", "note": ""},
+            {"sku": "B-2", "note": ""},
+            {"sku": "C-3", "note": ""},
+        ],
     })
+}
+
+/// 条目没有 id、子字段只读的 Repeater：删除与调整顺序之后，去掉 `readonly` 改 SKU 的写入仍被丢弃，同一次提交的 Note 照常写入，`audited_stored` 显示服务端的值。
+fn audited(schema: Schema) -> Schema {
+    schema
+        .component(
+            Repeater::make("audited_lines")
+                .label("Audited lines")
+                .schema(
+                    Schema::new()
+                        .component(TextInput::make("sku").label("SKU").readonly())
+                        .component(TextInput::make("note").label("Note")),
+                ),
+        )
+        .component(
+            Placeholder::make("audited_stored")
+                .label("Stored lines")
+                .content(|ctx: &ClosureCtx| {
+                    let text = |line: &Value, key: &str| {
+                        line.get(key)
+                            .and_then(Value::as_str)
+                            .unwrap_or_default()
+                            .to_owned()
+                    };
+                    let lines = ctx.get("audited_lines").and_then(Value::as_array);
+                    let stored = lines
+                        .into_iter()
+                        .flatten()
+                        .map(|line| format!("{}:{}", text(line, "sku"), text(line, "note")));
+                    stored.collect::<Vec<_>>().join(",")
+                }),
+        )
 }
 
 pub(super) fn collections() -> Schema {
@@ -63,7 +101,7 @@ pub(super) fn collections() -> Schema {
                 })
                 .disabled(),
         );
-    choices(editors(locked))
+    choices(editors(audited(locked)))
         .component(
             Repeater::make("contacts_lg")
                 .label("Contacts (large)")
@@ -81,6 +119,7 @@ pub(super) fn collections() -> Schema {
 }
 
 /// 只读的选择类控件：浏览器不认它们的 `readonly`，渲染为 `disabled` 加 `data-kxed-readonly`，点击与键盘都改不了值。
+/// `draft_*` 与 `archived_*` 是同类控件的可编辑与禁用对照，浏览器回归据此核对三种外观可区分。
 fn choices(schema: Schema) -> Schema {
     let status = [
         SelectOption::new("open", "Open"),
@@ -103,6 +142,7 @@ fn choices(schema: Schema) -> Schema {
                 .checked(true)
                 .readonly(),
         )
+        .component(Toggle::make("frozen_muted").label("Muted").readonly())
         .component(
             Select::make("frozen_status")
                 .label("Status")
@@ -129,6 +169,37 @@ fn choices(schema: Schema) -> Schema {
                 .value("#228be6")
                 .readonly(),
         )
+        .component(views("frozen_view", "View").readonly())
+        .component(views("archived_view", "Archived view").disabled())
+        .component(views("draft_view", "Draft view"))
+        .component(Toggle::make("draft_muted").label("Draft muted"))
+        .component(
+            Toggle::make("archived_muted")
+                .label("Archived muted")
+                .disabled(),
+        )
+        .component(
+            Slider::make("draft_volume")
+                .label("Draft volume")
+                .value("40"),
+        )
+        .component(
+            Slider::make("archived_volume")
+                .label("Archived volume")
+                .value("40")
+                .disabled(),
+        )
+}
+
+/// 只读与禁用的 SegmentedControl 各一个：只读底槽取 `--kxed-readonly`，禁用的底槽与选中项取 disabled token。
+fn views(name: &str, label: &str) -> SegmentedControl {
+    SegmentedControl::make(name)
+        .label(label)
+        .options([
+            SegmentedOption::new("list", "List"),
+            SegmentedOption::new("board", "Board"),
+        ])
+        .value("list")
 }
 
 /// 只读与禁用各一组：只读外框取 `--kxed-readonly`，禁用取三个 disabled token，编辑器的工具栏两种都禁用。

@@ -15,14 +15,15 @@ enum Readonly {
 impl PreparedField<'_> {
     /// 控件元素应该带的全部属性：默认 class、规则约束、required/disabled/readonly、
     /// aria 关联、字段绑定与 restore 标记，自定义字段直接 `with_attributes` 套上即可。
+    /// 浏览器不认选择类控件的 `readonly`，它们改用 [`Self::choice_control_attributes`]。
     pub fn control_attributes(&self) -> HtmlAttributes {
         self.control_attributes_at(self.wire_target(&self.name), Readonly::Attribute)
     }
 
-    /// 选择类原生控件（checkbox、radio、select、range、color）不认 `readonly`：只读时改为 `disabled` 加样式钩子
-    /// `data-kxed-readonly`，不出 bind 与 restore。`announce` 时再加 `aria-readonly`，ARIA 只允许 checkbox、
-    /// switch、select 与 slider 带它，radio 与 color 传 false。
-    pub(crate) fn choice_control_attributes(&self, announce: bool) -> HtmlAttributes {
+    /// 选择类原生控件（checkbox、radio、select、range、color）不认 `readonly`，自定义字段同样改用这个方法：只读时
+    /// 改为 `disabled` 加样式钩子 `data-kxed-readonly`，不出 bind 与 restore。`announce` 时再加 `aria-readonly`，
+    /// ARIA 只允许 checkbox、switch、select 与 slider 带它，radio 与 color 传 false。
+    pub fn choice_control_attributes(&self, announce: bool) -> HtmlAttributes {
         let readonly = Readonly::Disabled { announce };
         self.control_attributes_at(self.wire_target(&self.name), readonly)
     }
@@ -50,9 +51,9 @@ impl PreparedField<'_> {
                 .boolean("required", true);
         }
         let readonly = self.field.readonly.get(&ctx);
-        let locked = self.field.is_disabled(&ctx);
-        let as_disabled = readonly && !locked && as_readonly != Readonly::Attribute;
-        let disabled = locked || as_disabled;
+        let disabled_by_field = self.field.is_disabled(&ctx);
+        let as_disabled = readonly && !disabled_by_field && as_readonly != Readonly::Attribute;
+        let disabled = disabled_by_field || as_disabled;
         if disabled {
             attributes = attributes.boolean("disabled", true);
         }

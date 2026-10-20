@@ -12893,12 +12893,14 @@ const ROLES: &'static [TenantRole] = &[TenantRole::manager("admin").label_key("r
 
 引入提交：`1454d86a`（2026-10-20）
 
-浏览器不认 checkbox、radio、select、range 与 color 的 `readonly`：这些控件原来只带 `readonly` 属性，只读字段在页面上照样能点改，服务端按锁定把写入丢弃，界面与数据不一致。现在 Checkbox、CheckboxList、Toggle、Radio、ToggleButtons、原生 Select、Slider、SegmentedControl、Chip、ChipGroup 与 ColorPicker 只读时渲染为 `disabled` 加样式钩子 `data-kxed-readonly="true"`，checkbox、switch、select 与 slider 另带 `aria-readonly="true"`，不再输出 `readonly`，也不带 `data-livecell-bind` 与 `data-livecell-restore`；可搜索 Select 锁定时选项按钮一律禁用。外观规则见 [SDUI 交互状态](SDUI.md#交互状态)。
+浏览器不认 checkbox、radio、select、range 与 color 的 `readonly`：这些控件原来只带 `readonly` 属性，只读字段在页面上照样能点改，服务端按锁定把写入丢弃，界面与数据不一致。现在 Checkbox、CheckboxList、Toggle、Radio、ToggleButtons、原生 Select、Slider、SegmentedControl、Chip、ChipGroup 与 ColorPicker 只读时渲染为 `disabled` 加样式钩子 `data-kxed-readonly="true"`，checkbox、switch、select 与 slider 另带 `aria-readonly="true"`，不再输出 `readonly`，也不带 `data-livecell-bind` 与 `data-livecell-restore`；可搜索 Select 锁定时选项按钮一律禁用。自定义字段的选择类控件经公开的 `PreparedField::choice_control_attributes(announce)` 得到同样的属性。外观规则见 [SDUI 交互状态](SDUI.md#交互状态)。
 
 | 改动 | 迁移 |
 |---|---|
+| 自定义字段的 checkbox、radio、select、range 与 color 控件套 `control_attributes()` 时只输出 `readonly`，只读字段照样能点改 | 改套 `choice_control_attributes(announce)`：checkbox、switch、select 与 slider 传 `true`，radio 与 color 传 `false`，写法见 [LIVECELL-COMPONENT 3.4](LIVECELL-COMPONENT.md#34-控件属性与-wrap) |
 | 上述控件只读时不再有 `readonly` 属性，原生控件是 `disabled`，不进 Tab 顺序 | 按 `[readonly]` 写的自定义样式改读 `[data-kxed-readonly="true"]`；断言 `readOnly` 的浏览器用例改为断言 `disabled` 与 `data-kxed-readonly` |
-| 只读控件的外观不再走 `:disabled` 的禁用色，保留勾选与选中态，未勾选处取 `--kxed-readonly` | 自己覆盖过这些控件 `:disabled` 外观的主题，排除 `[data-kxed-readonly="true"]` |
+| 只读控件的外观不再走 `:disabled` 的禁用色，保留勾选与选中态，未勾选处、关闭的 Switch 轨道、Slider 底轨（`--kxed-slider-rail`）与 SegmentedControl 底槽取 `--kxed-readonly` | 自己覆盖过这些控件 `:disabled` 外观的主题，排除 `[data-kxed-readonly="true"]` |
+| 整个禁用的 SegmentedControl 底槽取 `--kxed-disabled`，选中项改为 disabled 底加 `--kxed-disabled-border` 内描边，不再有白色指示块与阴影 | 自己覆盖过 `--kxed-segmented-indicator` 的主题核对禁用态外观 |
 
 ```bash
 rg -n 'kxed-(checkbox|radio|toggle|select|slider|segmented|chip|color-input)[^{]*\[readonly\]|readOnly' -g '*.css' -g '*.mjs' -g '*.ts'

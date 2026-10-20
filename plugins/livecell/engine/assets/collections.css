@@ -1,4 +1,4 @@
-/* 选项列表取 Mantine Combobox option：悬停 default-hover，选中项是主色 light variant。 */
+/* 选项列表取 Mantine Combobox option：悬停 default-hover，选中项是主色 light variant，悬停时也保持，与 Cascader、TreeSelect 一致。 */
 .kxed-select-list {
   display: grid;
   gap: var(--kxed-space-half);
@@ -22,7 +22,7 @@
   cursor: pointer;
 }
 
-.kxed-select-option:hover:not(:disabled) {
+.kxed-select-option:hover:not(:disabled, [aria-selected="true"]) {
   background: var(--kxed-default-hover);
 }
 

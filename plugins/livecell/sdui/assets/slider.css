@@ -59,8 +59,9 @@ input.kxed-slider:disabled:not([data-kxed-readonly="true"]) {
   cursor: not-allowed;
 }
 
-/* 只读渲染为 disabled 加 data-kxed-readonly：轨道与滑块保持原色，只去掉可点光标。 */
+/* 只读渲染为 disabled 加 data-kxed-readonly：只换未填充的底轨，主色填充段与滑块保留，光标不显示为可点。 */
 input.kxed-slider[data-kxed-readonly="true"] {
+  --kxed-slider-rail: var(--kxed-readonly);
   cursor: default;
 }
 

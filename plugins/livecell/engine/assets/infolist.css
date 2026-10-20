@@ -89,7 +89,7 @@
   height: var(--kxed-icon-size-md);
   border: 1px solid var(--kxed-border);
   border-radius: var(--kxed-radius);
-  vertical-align: -0.15rem;
+  vertical-align: var(--kxed-inline-icon-baseline);
 }
 
 .kxed-infolist-list {

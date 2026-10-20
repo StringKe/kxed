@@ -63,7 +63,21 @@
   cursor: not-allowed;
 }
 
-/* 只读渲染为 disabled 加 data-kxed-readonly：保留选中指示块与文字色，只去掉可点光标。 */
+/* 整个字段禁用时底槽与选中项都取 disabled token，选中项靠描边区分；只禁用单个选项时底槽不变。 */
+.kxed-segmented:has(input):not(:has(input:enabled, input[data-kxed-readonly="true"])) {
+  background: var(--kxed-disabled);
+}
+
+.kxed-segmented input:checked:disabled:not([data-kxed-readonly="true"]) + .kxed-segmented-item {
+  background: var(--kxed-disabled);
+  box-shadow: inset 0 0 0 1px var(--kxed-disabled-border);
+}
+
+/* 只读渲染为 disabled 加 data-kxed-readonly：底槽换 --kxed-readonly，保留选中指示块与文字色，光标不显示为可点。 */
+.kxed-segmented:has(input[data-kxed-readonly="true"]) {
+  background: var(--kxed-readonly);
+}
+
 .kxed-segmented input[data-kxed-readonly="true"] + .kxed-segmented-item {
   cursor: default;
 }
