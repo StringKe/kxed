@@ -1,11 +1,15 @@
 //! 失败页的出路：列表终局失败回上一级，表格读取失败就地重试，详情与编辑出错时页头保留资源上下文、
-//! 状态标题只在结果页出现，关联页的父记录无效时回父资源列表。
+//! 状态标题只在结果页出现，关联页的父记录无效时回父资源列表，请求无效的标题是短状态名。
 
 use super::pages::runtime_for;
 use super::support::Notes;
 use super::{call, message};
-use crate::{RelationPages, ResourceAccess, ResourceRoutes};
-use kxed_livecell_sdui::{Effect, LivecellRuntime, ServerMessage, Viewer};
+use crate::resource::feedback::failure_view;
+use crate::{RelationPages, ResourceAccess, ResourceError, ResourceErrorKind, ResourceRoutes};
+use kxed_livecell_sdui::{
+    ComponentEvent, Effect, EventCtx, Html, LiveComponent, LiveResult, LivecellRuntime, Locale,
+    MountCtx, RenderCtx, SchemaRender, ServerMessage, Viewer,
+};
 
 const RELOAD: &str = "$table.notes.$reload";
 
@@ -126,6 +130,75 @@ async fn a_malformed_owner_offers_the_owner_list() {
         extra.contains("href=\"/projects\"") && extra.contains("Up one level"),
         "{html}"
     );
+}
+
+fn text_of<'a>(html: &'a str, class: &str) -> &'a str {
+    let at = html.find(&format!("class=\"{class}\"")).expect(class);
+    let start = at + html[at..].find('>').expect("tag end") + 1;
+    let end = start + html[start..].find('<').expect("text end");
+    &html[start..end]
+}
+
+/// 资源页终局失败时渲染的结果页，失败种类是请求无效。
+struct InvalidProbe;
+
+impl LiveComponent for InvalidProbe {
+    async fn mount(&mut self, _: &mut MountCtx<'_>) -> LiveResult {
+        Ok(())
+    }
+
+    async fn event(&mut self, _: ComponentEvent, _: &mut EventCtx<'_>) -> LiveResult {
+        Ok(())
+    }
+
+    fn render(&self, ctx: RenderCtx<'_>) -> Html {
+        let error = ResourceError::operation(ResourceErrorKind::Invalid);
+        ctx.render(failure_view(&error, None, "/invalid".to_string()))
+    }
+}
+
+/// 请求无效的结果页标题是短状态名，整句建议只作说明，两种内置语言都如此。
+#[tokio::test]
+async fn an_invalid_request_titles_the_result_with_a_short_status() {
+    let runtime = LivecellRuntime::default();
+    runtime.page("/invalid", || InvalidProbe).unwrap();
+    let catalog = crate::i18n::catalog_builder().unwrap().build();
+    let supported = catalog.locales();
+    runtime.i18n(catalog, Locale::en(), supported).unwrap();
+    for (locale, title, subtitle) in [
+        (
+            "en",
+            "Invalid request",
+            "This link or submission cannot be processed; go back and try again",
+        ),
+        (
+            "zh-CN",
+            "请求无效",
+            "这个链接或提交的内容无法处理，请返回上一页重试",
+        ),
+    ] {
+        let mounted = runtime
+            .mount_localized(
+                "/invalid",
+                None,
+                Viewer::anonymous(),
+                None,
+                Locale::parse(locale).unwrap(),
+            )
+            .await
+            .unwrap();
+        let html = mounted.html.__rendered();
+        assert_eq!(
+            text_of(html, "kxed-result-title"),
+            title,
+            "{locale}: {html}"
+        );
+        assert_eq!(
+            text_of(html, "kxed-result-subtitle"),
+            subtitle,
+            "{locale}: {html}"
+        );
+    }
 }
 
 #[tokio::test]
