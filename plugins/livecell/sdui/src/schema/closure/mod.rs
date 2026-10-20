@@ -224,7 +224,7 @@ impl<'a> ClosureCtx<'a> {
         Some(ItemPaths::new(view, name, self.item_paths))
     }
 
-    pub(crate) fn with_item_paths<'b>(&'b self, paths: &'b ItemPaths<'b>) -> ClosureCtx<'b> {
+    pub(crate) fn for_items<'b>(&'b self, paths: &'b ItemPaths<'b>) -> ClosureCtx<'b> {
         let mut ctx: ClosureCtx<'b> = *self;
         ctx.item_paths = Some(paths);
         ctx

@@ -98,9 +98,9 @@ async fn a_source_without_a_total_keeps_the_requested_page() {
     assert!(table.records().is_empty());
 }
 
-/// 游标模式没有页码可夹，数据源报了总数也只取一次。
+/// 游标模式没有页码可夹：地址里的游标取空了、数据源报了总数，也只取一次，游标与地址保持原样，不换成页码。
 #[tokio::test]
-async fn cursor_pagination_never_reloads_for_a_total() {
+async fn cursor_pagination_keeps_its_cursor_for_a_total() {
     let loads = Arc::new(AtomicUsize::new(0));
     let counter = loads.clone();
     let source = record_loader(move |_query: TableQuery| {
@@ -108,13 +108,15 @@ async fn cursor_pagination_never_reloads_for_a_total() {
         async move {
             Ok(RecordPage::new(Vec::<Record>::new())
                 .with_total(1)
-                .with_cursors(None, None))
+                .with_cursors(Some("before".to_owned()), None))
         }
     });
     let defaults = TableQuery::new().with_per_page(2).cursor_pagination();
     let mut table = TableState::new("users", source).with_defaults(defaults);
-    table.read_location("/users", None);
+    table.read_location("/users", Some("users_cursor=deep"));
     table.load().await;
     assert_eq!(table.status(), &LoadStatus::Ready);
     assert_eq!(loads.load(Ordering::SeqCst), 1);
+    assert_eq!(table.query().cursor(), Some("deep"));
+    assert!(table.matches_location());
 }

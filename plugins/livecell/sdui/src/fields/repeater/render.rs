@@ -32,7 +32,7 @@ impl Repeater {
             let ctx = prepared.ctx();
             let paths = ctx.item_paths_of(&prepared.name);
             let ctx = match &paths {
-                Some(paths) => ctx.with_item_paths(paths),
+                Some(paths) => ctx.for_items(paths),
                 None => ctx,
             };
             let mut plan = self.plan(&ctx, items.len());
