@@ -13317,7 +13317,8 @@ CADDY_SITE_ADDRESS=api.example.com
 
 | 改动 | 迁移 |
 |---|---|
-| `From<ConfigError> for AppErr` 与 `WebhookConfigError::Config` 转出的 500 由 `Indeterminate`（`may_have_executed()` 为真）改为 `Settled`（`may_have_executed()` 为假）；状态码、响应体 `internal error` 与命令进程的退出码 78 不变 | 不需要改代码；按 `Indeterminate` 重发配置错误的调用方现在第一次就结算，Task 与 durable 订阅直接记失败或进死信 |
+| `From<ConfigError> for AppErr` 与 `WebhookConfigError::Config` 转出的 500 由 `Indeterminate`（`may_have_executed()` 为真）改为 `Settled`（`may_have_executed()` 为假）；状态码与响应体 `internal error` 不变，`From<ConfigError>` 在命令进程的退出码 78 不变 | 不需要改代码；按 `Indeterminate` 重发配置错误的调用方现在第一次就结算，Task 与 durable 订阅直接记失败或进死信 |
+| webhook 的配置错误（`ctx.webhook::<S>()` 读 `WebhooksConfig` 失败与 `WebhookConfigError::Config`）原来经 `AppErr::internal` 转出，不带命令退出码，命令进程里退出码是 1；现在走 `From<ConfigError>`，退出码改为 78（`CommandExit::Config`），与其他配置错误一致 | 按退出码 1 判断 webhook 配置错误的运维脚本改为判断 78 |
 
 ```bash
 rg -n 'ctx\.config::<|ConfigError' -g '*.rs'

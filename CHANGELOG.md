@@ -6,7 +6,7 @@
 
 ### 破坏性变化
 
-- 经 `?` 转成 `AppErr` 的 `ConfigError`（含 `WebhookConfigError::Config`）由 `Indeterminate` 改为未执行的 `Settled`，与 `AppErr::wiring` 同一分类：配置运行期不重载，幂等重试、Task 与 durable 订阅不再重发；状态码、响应体与退出码 78 不变。见 [config-error-settled](docs/UPGRADING.md#config-error-settled)。
+- 经 `?` 转成 `AppErr` 的 `ConfigError`（含 `WebhookConfigError::Config`）由 `Indeterminate` 改为未执行的 `Settled`，与 `AppErr::wiring` 同一分类：配置运行期不重载，幂等重试、Task 与 durable 订阅不再重发；状态码与响应体不变，`From<ConfigError>` 的退出码 78 不变；webhook 配置错误在命令进程里的退出码由 1 改为 78（`CommandExit::Config`），与其他配置错误一致。见 [config-error-settled](docs/UPGRADING.md#config-error-settled)。
 - EC2 的 Caddy 站点地址变量 `KXED_SITE_ADDRESS` 改名 `CADDY_SITE_ADDRESS`，`caddy.env` 与 Caddyfile 同改；`code-shape` 核对 `.env` 环境文件与 Caddyfile 里的单下划线 `KXED_` 变量，只放行 NAMING 第 5 节列出的几类。见 [caddy-site-address](docs/UPGRADING.md#caddy-site-address)。
 - 快照里的整数累计耗时只用纳秒：`LivecellMetricsSnapshot::upload_handler_micros_total`（微秒）改为 `upload_handler_nanos_total`（纳秒），与 Event、Resident 的 `_nanos_total` 同一单位，`kxed_livecell_upload_handler_seconds_total` 不变。见 [livecell-snapshot-nanos](docs/UPGRADING.md#livecell-snapshot-nanos)。
 - Livecell 开关取值带域词：`kxed::plugins::livecell::SwitchMode` 改名 `LivecellSwitchMode`，`forward_builds` 改名 `should_build_forward`；`code-shape` 拒绝裸 `Mode` 与 `Policy` 的公开 enum 与 struct。见 [livecell-switch-mode](docs/UPGRADING.md#livecell-switch-mode)。
