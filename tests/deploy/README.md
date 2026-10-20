@@ -99,7 +99,7 @@ KXED_IMAGE=kxed-full-backend:ci \
   tests/deploy/container-smoke.sh
 ```
 
-EC2 proxy 冒烟会在同一个容器 network namespace 并行启动应用和真实 proxy。NGINX 路径验证独立 upstream/public bind 不冲突，并让 HTTP、WebSocket、TCP、UDP 全部经过 NGINX；stock Caddy 路径验证 HTTP、WebSocket reverse proxy 与直接业务 TCP、UDP 可以同时工作。两条路径也会验证 Task -> Event push 和应用 SIGTERM，readiness 经代理 `80` 端口转到 loopback `9090` 读取。随后用 split public preset（覆盖为空 seeds，不配置 `redis.url`，不依赖 Redis）分别启动 NGINX 与 Caddy，要求代理的 `80` 端口从 loopback `9090` 读到 `/readyz`，且业务 HTTP 没有被代理判为不健康：
+EC2 proxy 冒烟会在同一个容器 network namespace 并行启动应用和真实 proxy。NGINX 路径验证独立 upstream/public bind 不冲突，并让 HTTP、WebSocket、TCP、UDP 全部经过 NGINX；stock Caddy 路径验证 HTTP、WebSocket reverse proxy 与直接业务 TCP、UDP 可以同时工作。两条路径也会验证 Task -> Event push 和应用 SIGTERM，readiness 经代理 `80` 端口转到 loopback `9090` 读取。随后用 split public preset（覆盖为空 seeds，并把 session、cache 与限流后端改成 `memory`、在 `fabric.allow_process_local` 里承认这三项，不配置 `redis.url`，不依赖 Redis；这一步只验证代理与端口，不验证 preset 自带的 Redis 后端）分别启动 NGINX 与 Caddy，要求代理的 `80` 端口从 loopback `9090` 读到 `/readyz`，且业务 HTTP 没有被代理判为不健康：
 
 ```bash
 tests/deploy/ec2-proxy-smoke.sh
