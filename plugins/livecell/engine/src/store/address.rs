@@ -3,7 +3,7 @@
 //! 渲染侧用 `item_path` 生成这种名字，规则见 docs/LIVECELL.md 7.2。
 
 use super::budget::{index, FieldLimit, Meter};
-use super::collection::identify;
+use super::collection::pin;
 use super::identity::{self, ITEM_SEGMENT};
 use super::merge::{self, merged_array, CollectionBase};
 use super::{field_path, rendered, write_target};
@@ -13,24 +13,43 @@ use serde_json::Value;
 /// 条目作用域字段的写入名字：途经数组的下标换成该条目的身份段。合并视图里还没有数组时按本次渲染已登记的
 /// 声明值算身份；没有唯一身份的条目保留位置。
 pub fn item_path(view: &Value, path: &str) -> String {
+    item_path_with(view, path, |_, _| None)
+}
+
+/// `item_path` 的逐段换算。`indexed(prefix, offset)` 给出 `prefix`（按位置的路径）上数组第 `offset` 个条目
+/// 已建好的身份段时不再现算，外层 None 表示没有这个数组的索引。
+pub(super) fn item_path_with(
+    view: &Value,
+    path: &str,
+    indexed: impl Fn(&str, usize) -> Option<Option<String>>,
+) -> String {
     let segments: Vec<&str> = path.split('.').collect();
     let mut current = Some(view);
+    let mut prefix = String::with_capacity(path.len());
     let mut named = Vec::with_capacity(segments.len());
     for (position, segment) in segments.iter().enumerate() {
         let offset = index(segment);
         let (text, next) = match (current, offset) {
             (Some(Value::Array(items)), Some(offset)) => {
-                (identity::item_segment(items, offset), items.get(offset))
+                let text = indexed(&prefix, offset)
+                    .unwrap_or_else(|| identity::item_segment(items, offset));
+                (text, items.get(offset))
             }
             (Some(Value::Object(fields)), _) => (None, fields.get(*segment)),
             (None | Some(Value::Null), Some(offset)) if position > 0 => {
-                let declared = rendered::declared(&segments[..position].join("."));
-                let text = declared.and_then(|items| identity::item_segment(&items, offset));
+                let text = indexed(&prefix, offset).unwrap_or_else(|| {
+                    rendered::declared(&prefix)
+                        .and_then(|items| identity::item_segment(&items, offset))
+                });
                 (text, None)
             }
             _ => (None, None),
         };
         named.push(text.unwrap_or_else(|| (*segment).to_string()));
+        if position > 0 {
+            prefix.push('.');
+        }
+        prefix.push_str(segment);
         current = next;
     }
     named.join(".")
@@ -116,7 +135,7 @@ fn locate(
         if !merge::materialize(store, prefix, true, base, meter)? {
             return Ok(None);
         }
-        identify(store, prefix, base, meter)?;
+        pin(store, prefix, base, meter)?;
     }
     Ok(Some(at))
 }

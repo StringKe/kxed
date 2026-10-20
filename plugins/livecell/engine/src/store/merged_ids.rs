@@ -92,6 +92,19 @@ impl<'v> MergedWalk<'v> {
     }
 }
 
+/// 合并视图里 `path` 上数组的条目原始 id；那里不是数组时为 None。
+pub(super) fn merged_ids<'v>(
+    base: &'v Value,
+    store: &'v Value,
+    path: &str,
+) -> Option<Vec<RawId<'v>>> {
+    let mut walk = MergedWalk::new(base, store);
+    for segment in path.split('.') {
+        walk.visit(false, Some(segment));
+    }
+    walk.visit(true, None)
+}
+
 /// store 条目叠在它绑定的组件 state 条目上之后的 `id`，与 `merge` 的 `overlay_items` 一致。
 fn overlaid<'v>(target: Option<&'v Value>, item: &'v Value) -> RawId<'v> {
     match (target, item) {

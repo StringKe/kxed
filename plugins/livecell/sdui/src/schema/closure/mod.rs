@@ -4,6 +4,7 @@ mod value;
 pub use value::{Closure, IntoClosure};
 
 use super::nested::{Collector, PathSink};
+use crate::store::ItemPaths;
 use crate::{Catalog, Locale, MessageArg, PageLanguage, RenderCtx, RenderOperation, Text, Viewer};
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -27,6 +28,7 @@ pub struct ClosureCtx<'a> {
     catalog: Option<&'a Catalog>,
     /// 所在的组合字段禁用或只读：条目里的子字段跟着按禁用渲染。
     locked: bool,
+    item_paths: Option<&'a ItemPaths<'a>>,
 }
 
 impl<'a> ClosureCtx<'a> {
@@ -46,6 +48,7 @@ impl<'a> ClosureCtx<'a> {
             locale: None,
             catalog: None,
             locked: false,
+            item_paths: None,
         }
     }
 
@@ -207,10 +210,24 @@ impl<'a> ClosureCtx<'a> {
     /// `field:` 目标与 `$field.*` 参数里的字段名：条目作用域的下标换成条目身份，渲染到应用之间条目被删或
     /// 移位时仍落在同一条目上。以页面合并视图为根，行记录换根后同样成立；规则见 `store::item_path`。
     pub fn item_path(&self, name: &str) -> String {
-        match self.page_state {
-            Some(view) => crate::store::item_path(view, name),
-            None => name.to_string(),
+        match (self.item_paths, self.page_state) {
+            (Some(paths), _) => paths.item_path(name),
+            (None, Some(view)) => crate::store::item_path(view, name),
+            (None, None) => name.to_string(),
         }
+    }
+
+    /// 集合 `name`（按位置的限定名）的条目身份索引，在集合登记渲染方式之后、渲染条目之前建一次，
+    /// 条目里每个字段的 `item_path` 因此不再逐个扫整个数组。脱离页面合并视图时为 None。
+    pub(crate) fn item_paths_of(&self, name: &str) -> Option<ItemPaths<'a>> {
+        let view = self.page_state?;
+        Some(ItemPaths::new(view, name, self.item_paths))
+    }
+
+    pub(crate) fn with_item_paths<'b>(&'b self, paths: &'b ItemPaths<'b>) -> ClosureCtx<'b> {
+        let mut ctx: ClosureCtx<'b> = *self;
+        ctx.item_paths = Some(paths);
+        ctx
     }
 
     pub(crate) const fn for_scope<'b>(&'b self, scope: &'b str) -> ClosureCtx<'b> {

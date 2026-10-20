@@ -3,6 +3,7 @@
 
 use serde_json::{Map, Value};
 use std::borrow::Cow;
+use std::collections::HashMap;
 
 /// 条目的原始 `id`：外层 None 表示条目不是对象，`Some(None)` 表示对象没有 `id`（缺席或 null）。
 pub(super) type RawId<'v> = Option<Option<Cow<'v, Value>>>;
@@ -41,7 +42,7 @@ pub(super) fn ids(items: &[Value]) -> Vec<Option<Value>> {
 /// 条目身份只认服务端给的 `id`（字符串或整数），不认 `key` 这类页面上可改的字段。没有 `id` 的对象
 /// 取集合操作应用前会补给它的 id：数组里数字 `id` 的最大值之后按出现顺序递增，渲染与应用两侧
 /// 对同一个数组算出同一个值。标量与其余条目没有身份。
-fn resolve(raw: &[RawId<'_>]) -> Vec<Option<Value>> {
+pub(super) fn resolve(raw: &[RawId<'_>]) -> Vec<Option<Value>> {
     let mut next = max_raw(raw);
     raw.iter()
         .map(|id| match id.as_ref()? {
@@ -93,11 +94,42 @@ pub(super) fn item_segment(items: &[Value], offset: usize) -> Option<String> {
     unique.then(|| segment(own)).flatten()
 }
 
+/// 每个条目的身份寻址段，规则同 `item_segment`；整组一次计数判唯一。
+pub(super) fn item_segments(items: &[Value]) -> Vec<Option<String>> {
+    let raw: Vec<RawId<'_>> = items.iter().map(raw_id).collect();
+    let texts = texts(&raw);
+    let mut counts: HashMap<&str, usize> = HashMap::new();
+    for own in texts.iter().flatten() {
+        *counts.entry(own.as_str()).or_default() += 1;
+    }
+    texts
+        .iter()
+        .map(|own| {
+            let own = own.as_deref()?;
+            (counts.get(own) == Some(&1))
+                .then(|| segment(own))
+                .flatten()
+        })
+        .collect()
+}
+
 /// 锁定比对用的身份段：身份重复时同样给出。登记时唯一的身份之后变重复，是写入造出了同 `id` 的条目，
 /// 两条一起按锁定处理；否则写一个重复的 `id` 就能让锁定条目退回按位置比对。
 pub(super) fn lock_segment(raw: &[RawId<'_>], offset: usize) -> Option<String> {
-    let own = resolve(raw).into_iter().nth(offset)??;
-    segment(&text(&own)?)
+    let own = match raw.get(offset)?.as_ref()? {
+        // 与 `resolve` 相同：缺 id 的条目按出现顺序接在最大数字 id 之后。
+        None => {
+            let before = raw[..offset]
+                .iter()
+                .filter(|id| matches!(id, Some(None)))
+                .count();
+            let step = u64::try_from(before).ok()?.checked_add(1)?;
+            max_raw(raw).checked_add(step)?.to_string()
+        }
+        Some(id) if is_key(id) => text(id)?,
+        Some(_) => return None,
+    };
+    segment(&own)
 }
 
 /// 身份文本为 `id` 的唯一条目的位置；不存在或不唯一时为 None。

@@ -8,6 +8,7 @@ mod cursor;
 mod date;
 mod duplicate;
 mod identity;
+mod item_paths;
 mod locked;
 mod merge;
 mod merged_ids;
@@ -26,6 +27,7 @@ use budget::{index, Meter};
 pub(crate) use budget::{json_len, try_json_len, FieldLimit, EMPTY_STORE_BYTES};
 use collection::apply_collection;
 pub use identity::{item_identities, item_keys, ITEM_SEGMENT};
+pub use item_paths::ItemPaths;
 pub use merge::merge_schema;
 pub(crate) use merge::CollectionBase;
 pub use path::get_path;
@@ -179,7 +181,7 @@ fn apply(
         }
     }
     for prefix in &unpinned {
-        collection::identify(store, prefix, base, meter)?;
+        collection::pin(store, prefix, base, meter)?;
     }
     match &event.operation {
         ComponentOperation::Update { value } => {

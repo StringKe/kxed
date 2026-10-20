@@ -707,7 +707,7 @@ field store 只记客户端写过的路径。下标写入与全部 `$field.*` �
 2. 浏览器的 `$get` 依次读已渲染控件、`$set` 暂存与 store 快照。快照只在开启恢复且客户端写过值后才渲染，N=1 默认没有快照；快照里仍含 `$ref` 的值读出 `undefined`，身份段只在快照条目自带唯一 `id` 时找得到，否则同样读出 `undefined`。所以 `$get` 只用于界面联动，不能当作计算新值的底：浏览器看不到组件 state 里的已有值，自己拼出的整组值写回去会盖掉它们。要在已有值上追加时发 `$field.append`，`request.upload` 的 `append` 选项（FileUpload 渲染为 `data-livecell-upload-mode="append"`）就这样把上传结果交给服务端追加。重挂时快照按根键整值回放，引用由服务端重新绑定（见 8.3）。
 3. SDUI 字段渲染时从合并视图取值，按钮参数只有意图：位置、身份、方向或用户选中的绝对值，不带整组新值。
 
-   - 条目内控件的 `data-livecell-model`、`data-livecell-bind`、`data-livecell-restore`、上传目标与 `$field.*` 按钮参数里的字段名（首参）都经 `ClosureCtx::item_path`（即以页面合并视图为根的 `store::item_path`）把途经数组的下标换成身份段。例如 `field:members.@2.email`、嵌套 Repeater 内层新增按钮的 `["members.@2.phones"]`：渲染后外层前面的条目被删，写入和调用仍落在原条目上。`PreparedField::wire_target` 是它的 `field:` 形态。
+   - 条目内控件的 `data-livecell-model`、`data-livecell-bind`、`data-livecell-restore`、上传目标与 `$field.*` 按钮参数里的字段名（首参）都经 `ClosureCtx::item_path`（即以页面合并视图为根的 `store::item_path`）把途经数组的下标换成身份段。例如 `field:members.@2.email`、嵌套 Repeater 内层新增按钮的 `["members.@2.phones"]`：渲染后外层前面的条目被删，写入和调用仍落在原条目上。`PreparedField::wire_target` 是它的 `field:` 形态。Repeater 与 Builder 在登记渲染方式之后、渲染条目之前为自己的数组建一份 `store::ItemPaths`（嵌套时链到外层的那份），条目里的字段换算时直接查表，每个数组每次渲染只扫一遍，换算结果与 `store::item_path` 相同。
    - 自定义（非 `$field.` 开头）动作的参数保持原样，控件的 `name`、校验错误键与组件看到的事件仍按位置。没有唯一身份的条目（标量、null、身份重复或含 `.`）保留位置。
    - 下标必须是条目在合并视图数组里的位置，渲染时跳过的条目也占位。例如 TagsInput 只画字符串条目，标签的下标仍按整个数组计数。
 

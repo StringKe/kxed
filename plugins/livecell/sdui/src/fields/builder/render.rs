@@ -34,6 +34,11 @@ impl Builder {
         }
         let control = {
             let ctx = prepared.ctx();
+            let paths = ctx.item_paths_of(&prepared.name);
+            let ctx = match &paths {
+                Some(paths) => ctx.with_item_paths(paths),
+                None => ctx,
+            };
             let mut plan = self.block_plan(&ctx, blocks.len());
             // 声明值渲染的块在 runtime 物化成 `{"id": key, "kind": kind}`，身份因此就是 key。
             plan.identities = match ctx.get(&prepared.name) {

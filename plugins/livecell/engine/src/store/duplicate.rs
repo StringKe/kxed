@@ -3,7 +3,7 @@
 //! 字段清单由服务端渲染给出，客户端给不出：未渲染的组件 state 不会经复制进入 store 与快照。
 
 use super::budget::{self, FieldLimit, Meter};
-use super::collection::{array_at, by_id, identify, index_param, locate, next_item_key};
+use super::collection::{array_at, by_id, index_param, locate, next_item_key, pin};
 use super::merge::{merged_array, CollectionBase};
 use super::{get_path, item_keys, path_fits_limits, FieldApply};
 use crate::MAX_FIELD_INDEX;
@@ -22,7 +22,7 @@ pub(super) fn apply(
         return Err(FieldLimit::Path);
     }
     if params.get(2).is_some_and(by_id) {
-        identify(store, name, base, meter)?;
+        pin(store, name, base, meter)?;
     }
     let Some(items) = get_path(store, name).and_then(Value::as_array) else {
         return Ok(FieldApply::Dropped);

@@ -4,6 +4,7 @@
 use super::budget::{self, index, FieldLimit, Meter};
 use super::identity;
 use super::merge::{base_at, indices_exist, merged_array, CollectionBase};
+use super::merged_ids::merged_ids;
 use super::reference::detach;
 use super::{
     get_path, get_path_mut, path_fits_limits, write_path, FieldApply, FIELD_ADD, FIELD_APPEND,
@@ -248,27 +249,37 @@ pub(super) fn identify(
     base: &CollectionBase<'_>,
     meter: &mut Meter<'_>,
 ) -> Result<Option<Vec<Value>>, FieldLimit> {
-    let Some(mut merged) = merged_array(base.state(), store, name) else {
-        return Ok(None);
-    };
-    let Some(items) = get_path(store, name).and_then(Value::as_array) else {
-        return Ok(Some(merged));
-    };
-    if items.len() != merged.len() || !merged.iter().any(identity::lacks_id) {
-        return Ok(Some(merged));
+    pin(store, name, base, meter)?;
+    Ok(merged_array(base.state(), store, name))
+}
+
+/// 只补 id、不要合并视图的调用方用它：借用读取条目 id，不物化合并数组。
+pub(super) fn pin(
+    store: &mut Value,
+    name: &str,
+    base: &CollectionBase<'_>,
+    meter: &mut Meter<'_>,
+) -> Result<(), FieldLimit> {
+    match identified(store, name, base) {
+        Some(items) => write_path(store, name, Value::Array(items), meter),
+        None => Ok(()),
     }
-    let ids = identity::ids(&merged);
+}
+
+/// 补好 id 的 store 数组；合并视图里没有缺 id 的对象条目时为 None。
+fn identified(store: &Value, name: &str, base: &CollectionBase<'_>) -> Option<Vec<Value>> {
+    let items = get_path(store, name)?.as_array()?;
+    let raw = merged_ids(base.state(), store, name)?;
+    if items.len() != raw.len() || !raw.iter().any(|id| matches!(id, Some(None))) {
+        return None;
+    }
     let mut identified = items.clone();
-    for ((slot, item), id) in identified.iter_mut().zip(&mut merged).zip(ids) {
-        if let (Some(id), Value::Object(slot), Value::Object(item)) = (id, slot, item) {
-            if matches!(item.get("id"), None | Some(Value::Null)) {
-                slot.insert("id".to_string(), id.clone());
-                item.insert("id".to_string(), id);
-            }
+    for ((slot, raw), id) in identified.iter_mut().zip(&raw).zip(identity::resolve(&raw)) {
+        if let (Some(id), Value::Object(slot), Some(None)) = (id, slot, raw) {
+            slot.insert("id".to_string(), id);
         }
     }
-    write_path(store, name, Value::Array(identified), meter)?;
-    Ok(Some(merged))
+    Some(identified)
 }
 
 fn reorder_item(items: &mut [Value], index: usize, direction: i64) {
