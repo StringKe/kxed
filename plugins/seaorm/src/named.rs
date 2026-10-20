@@ -21,7 +21,7 @@ pub struct NamedConnections(BTreeMap<String, Arc<DatabaseConnection>>);
 impl NamedConnections {
     pub fn get(&self, name: &str) -> Result<Arc<DatabaseConnection>, AppErr> {
         self.0.get(name).cloned().ok_or_else(|| {
-            AppErr::internal(format!(
+            AppErr::wiring(format!(
                 "database connection `{name}` is not configured under database.connections"
             ))
             .with_code(DATABASE_CONNECTION_MISSING)

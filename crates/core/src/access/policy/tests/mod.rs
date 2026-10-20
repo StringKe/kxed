@@ -176,6 +176,13 @@ async fn an_unregistered_resource_type_fails_closed_as_policy_missing() {
         assert_eq!(missing.status(), StatusCode::INTERNAL_SERVER_ERROR);
         assert_eq!(missing.code(), Some("policy_not_registered"));
         assert_eq!(
+            (
+                crate::CallFailure::class(&missing),
+                crate::CallFailure::may_have_executed(&missing)
+            ),
+            (crate::FailureClass::Settled, false)
+        );
+        assert_eq!(
             ctx.can("view", &Draft).await.unwrap_err().code(),
             Some("policy_not_registered")
         );

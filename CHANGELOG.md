@@ -489,8 +489,11 @@
 - Fly Resource 的页面骨架跟随 `access`：列表行不放行 `Update` 而放行 `View` 时整行链接退到详情页，只读 Resource 的详情从列表可达；详情页的删除在记录放行 `Delete` 时出现，`ViewPage::deletable()` 改为 `ViewPage::without_delete()`；新建、编辑页与动作弹窗把 `on_field` 标了字段的错误不论种类落在字段下方，不再只认 `Invalid`。见 [fly-resource-pages-follow-access](docs/UPGRADING.md#fly-resource-pages-follow-access)。
 - SDUI 只读的选择类控件不再能点改：Checkbox、CheckboxList、Toggle、Radio、ToggleButtons、原生 Select、Slider、SegmentedControl、Chip、ChipGroup 与 ColorPicker 只读时渲染为 `disabled` 加只读标记 `data-kxed-readonly`，不再输出浏览器不认的 `readonly`，原来界面显示已改而服务端静默丢弃；可搜索 Select 锁定时选项按钮一律禁用。外观保留勾选态，未勾选处、关闭的 Switch 轨道、Slider 底轨与 SegmentedControl 底槽取 `--kxed-readonly`，它改为独立取值 gray-3 / dark-9，与页面底、可编辑底槽、关闭轨道、底轨和禁用底都不同色；自定义字段的选择类控件改用公开的 `PreparedField::choice_control_attributes(announce)`；整个禁用的 SegmentedControl 改取 disabled token。见 [sdui-readonly-choice](docs/UPGRADING.md#sdui-readonly-choice)。
 - `TaskRouteAdapter::local_execution_allowed` 改名 `allows_local_execution`；`Authenticated<G>` 提取器遇到不合规的 `Guard::NAME` 时的 500 code `invalid_guard_declaration` 改为 `authentication_invalid_guard`，HTTP 状态不变。见 [trait-bool-guard-code](docs/UPGRADING.md#trait-bool-guard-code)。
+- 接线错误 `policy_not_registered`、`database_connection_missing` 与 `app_key_missing`（含 `ctx.crypto()`、`ctx.signer()`、cookie 与 webhook 缺 key）改用 `AppErr::wiring`，分类由 `Indeterminate` 改为未执行的 `Settled`，幂等重试、`at_least_once` 的 Task 与 durable 订阅不再重试它们；`TenantId::trusted` 的值来自数据库时的推荐写法改为 `.map_err(AppErr::invariant)?`。HTTP 状态、code 与响应体不变。见 [wiring-settled-codes](docs/UPGRADING.md#wiring-settled-codes)。
 
 ### 新增
+
+- `AppErr::invariant(detail)`：服务端自己持有的数据违反不变量时的 500，响应与日志同 `AppErr::internal`，分类是 `Settled`、`may_have_executed()` 为真，重试读到同一份数据所以不再重发。见 [SPEC 的 AppErr 与错误响应](docs/SPEC.md#apperr-与错误响应)。
 
 - `IdentityError` 与 `AuditError` 实现 `CallFailure` 与到 `AppErr` 的转换（400 `invalid_identity`、`invalid_actor`，`Settled`），handler、命令与 Task 里 `TenantId::trusted(value)?`、`Identity::new(..)?` 与 `Actor::new(..)?` 直接可用。见 [SPEC 的 AppErr 与错误响应](docs/SPEC.md#apperr-与错误响应)。
 - `ValidationRejection::localized(&ctx, &headers, violations)`：handler 自己判定的字段错误（数据库唯一性、存在性）按本次请求的语言改写文案，Fluent key 与 `Valid` 相同，响应与 `Valid` 的 422 同形。见 [HTTP 教程的返回错误](docs/guide/02-http.md#返回错误)。

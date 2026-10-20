@@ -102,7 +102,7 @@ where
         let policy = registry.as_deref().and_then(PolicyRegistry::policy::<R>);
         match (registry, policy) {
             (Some(registry), Some(policy)) => Ok(Self { registry, policy }),
-            _ => Err(AppErr::internal(format_args!(
+            _ => Err(AppErr::wiring(format_args!(
                 "no Policy is registered for {resource}; register one with App::new().policy::<{resource}>(..)",
                 resource = type_name::<R>()
             ))

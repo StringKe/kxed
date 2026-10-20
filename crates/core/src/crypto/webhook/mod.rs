@@ -195,7 +195,7 @@ impl From<WebhookConfigError> for AppErr {
             WebhookConfigError::Config(error) => AppErr::internal(error),
             WebhookConfigError::Secret(error) => error.into(),
             missing @ WebhookConfigError::AppKeyMissing(_) => {
-                AppErr::internal(missing).with_code("app_key_missing")
+                AppErr::wiring(missing).with_code("app_key_missing")
             }
         }
     }

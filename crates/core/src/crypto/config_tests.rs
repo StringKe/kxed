@@ -45,6 +45,13 @@ fn crypto_without_app_key_fails_closed() {
     for error in [ctx.crypto().unwrap_err(), ctx.signer().unwrap_err()] {
         assert_eq!(error.status(), StatusCode::INTERNAL_SERVER_ERROR);
         assert_eq!(error.code(), Some("app_key_missing"));
+        assert_eq!(
+            (
+                crate::CallFailure::class(&error),
+                crate::CallFailure::may_have_executed(&error)
+            ),
+            (crate::FailureClass::Settled, false)
+        );
     }
     assert!(configured("").crypto().is_err());
     let detached = AppCtx::new(AppState::default());

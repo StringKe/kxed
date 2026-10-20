@@ -178,6 +178,16 @@ fn converted_failures_keep_their_class_and_execution_on_a_500() {
     assert!(!wiring.may_have_executed() && !wiring.class().can_retry(true));
     let decoded: AppErr = serde_json::from_slice(&serde_json::to_vec(&wiring).unwrap()).unwrap();
     assert_eq!(decoded.class(), FailureClass::Settled);
+    let invariant = AppErr::invariant("tenant column is empty");
+    assert_eq!(invariant.status(), StatusCode::INTERNAL_SERVER_ERROR);
+    assert_eq!(invariant.to_string(), "internal error");
+    assert_eq!(invariant.class(), FailureClass::Settled);
+    assert!(invariant.may_have_executed() && !invariant.class().can_retry(true));
+    let decoded: AppErr = serde_json::from_slice(&serde_json::to_vec(&invariant).unwrap()).unwrap();
+    assert_eq!(
+        (decoded.class(), decoded.may_have_executed()),
+        (FailureClass::Settled, true)
+    );
 }
 
 #[test]

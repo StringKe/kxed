@@ -596,7 +596,7 @@ handler 会直接 `?` 的官方 plugin 错误都实现 `CallFailure` 与到 `App
 - `CsrfError` 见上表 session 行。
 - Livecell 的 `RuntimeError` 属于不依赖 `kxed-core` 的 engine，孤儿规则不允许 `From`：`ctx.livecell()?` 句柄的 `notify`、`broadcast`、`broadcast_all` 与 `publish` 直接返回 `AppErr`，直接调 `LivecellRuntime` 时写 `.map_err(runtime_error_of)?`，状态码与浏览器拿到的 Livecell 响应相同，结局未知的 409 是 `Indeterminate`，暂时状态的 503 是 `NotExecuted` 并带 `Retry-After`，见 [LIVECELL 的运行期错误](LIVECELL.md#运行期错误转成-apperr-与-liveerror)。
 - SeaORM 的 `DbErr` 直接 `?`：任一 seaorm facade feature 打开 `kxed-core` 的 `sea-orm` feature，core 实现 `From<sea_orm::DbErr> for AppErr`，按数据库返回的错误码分类，不随后端 feature 变化：连接类 503 `database_unavailable`，锁与超时类 503 `database_busy`（两者 `NotExecuted`），执行期断连 504 `database_connection_lost` 与未归类的库错误 500 `database_failed`（两者 `Indeterminate`），唯一与外键冲突 409 `database_unique_violation`、`database_foreign_key_violation`，记录缺失 404 `not_found`（三者 `Settled`；与 `AppErr::not_found()` 相同）。
-- SeaORM plugin 自己的错误：`ctx.db_of(name)` 的名字未配置时 500 `database_connection_missing`；`#[lock_version]` 生成的 `model.update_checked(db)` 遇到版本冲突或行已删除时 409 `database_version_conflict`，不写入；实体同时写了 `#[tenant]` 时这个方法是 `model.update_checked(&ctx, db)`，WHERE 另带租户条件，行不在当前租户内同样 409。泛型版本 `lock_version::update_checked` 不带租户条件，租户的泛型版本是 `tenant::update_checked_in`。
+- SeaORM plugin 自己的错误：`ctx.db_of(name)` 的名字未配置时 500 `database_connection_missing`（接线错误，`Settled`）；`#[lock_version]` 生成的 `model.update_checked(db)` 遇到版本冲突或行已删除时 409 `database_version_conflict`，不写入；实体同时写了 `#[tenant]` 时这个方法是 `model.update_checked(&ctx, db)`，WHERE 另带租户条件，行不在当前租户内同样 409。泛型版本 `lock_version::update_checked` 不带租户条件，租户的泛型版本是 `tenant::update_checked_in`。
 - session 用 `kxed::plugins::session::Session` extractor，方法直接返回 `SessionError`：backend 故障 503 `session_unavailable`，编解码失败 500 `session_invalid`。响应文本固定，原文不进响应。
 - 两步登录（`ctx.two_factor_login()?`）直接返回 `AppErr`：`TwoFactorLogin::open` 收到被改过、过期或属于其他 guard 的 challenge 时 401 `invalid_login_challenge`；`PendingLogin::verify` 发现账户当前的安全戳与 challenge 签发时不同（改过密码、停用或删除）时同样 401 `invalid_login_challenge`，本账户在 `TWO_FACTOR_QUOTA` 窗口内失败满额时 429 `rate_limited`，收到不符、重放的码或账户没启用 TOTP 时 401 `invalid_two_factor`。
 
@@ -819,13 +819,13 @@ code 只用 `[a-z0-9_]`，是给程序判断的稳定机器码；message 给人�
 | 身份因认证存储故障缺席 | 503 | `authentication_unavailable` | 同 401 行，另有 `IdempotencyKeyHeader` |
 | 取角色与权限的依赖故障或超时 | 503 | `authorization_unavailable` | `ctx.grants()` 与 `require_*`、`AuthorizationPlugin` 中间件、`ctx.authorize` 的 `Decision::Unavailable` |
 | `GuardAccess` 返回的角色或权限不合规（`AccessError::InvalidGrants`），`Settled`，不带 `Retry-After` | 500 | `authorization_invalid_grants` | `ctx.grants()` 与 `require_*`、`AuthorizationPlugin` 中间件 |
-| 资源类型没有用 `App::policy` 登记 Policy，装配错误，before 规则也不能放行，响应体固定 `internal error`，日志写类型名与业务调用行 | 500 | `policy_not_registered` | `ctx.authorize`、`ctx.can`、`ctx.inspect` 与对应的 `*_as` |
+| 资源类型没有用 `App::policy` 登记 Policy，接线错误，`Settled`，before 规则也不能放行，响应体固定 `internal error`，日志写类型名与业务调用行 | 500 | `policy_not_registered` | `ctx.authorize`、`ctx.can`、`ctx.inspect` 与对应的 `*_as` |
 | 请求没有经过框架 pipeline，拿不到 `RequestContext`，或没有连接信息而取不到客户端地址 | 503 | `request_context_unavailable` | `AppCtx`、`Authenticated<G>` 与 `ClientIp` 提取器 |
 | `Guard::NAME` 不合 guard 名规则 | 500 | `authentication_invalid_guard` | `Authenticated<G>` 提取器 |
 | 身份不属于任何租户，或它的租户不是租户列的规范写法 | 403 | `tenant_required` | `CurrentTenant`、`tenant_route`、`TenantSource::tenant_id` 与 `kxed::tenant` 的读写函数 |
 | 路径参数里的租户与身份的租户不一致 | 403 | `tenant_mismatch` | `tenant_route` |
 | `tenant_route` 所在路由的模板里没有它声明的路径参数 | 500 | `tenant_invalid_route` | `tenant_route` |
-| 构造身份或租户的值为空或超长（`IdentityError`），`Settled`；`?` 按值来自调用方（命令参数、路径与请求体）归因为 400，值来自数据库、Cron 读出的租户或认证方给出的 subject 时是服务端的错，改写 `.map_err(AppErr::internal)?` 得到响应体固定为 `internal error` 的 500 | 400 | `invalid_identity` | handler、命令与 Task 里 `TenantId::trusted(value)?`、`Identity::new(..)?` 与 `with_*` |
+| 构造身份或租户的值为空或超长（`IdentityError`），`Settled`；`?` 按值来自调用方（命令参数、路径与请求体）归因为 400，值来自数据库、Cron 读出的租户或认证方给出的 subject 时是服务端的错，改写 `.map_err(AppErr::invariant)?` 得到响应体固定为 `internal error`、仍为 `Settled` 的 500 | 400 | `invalid_identity` | handler、命令与 Task 里 `TenantId::trusted(value)?`、`Identity::new(..)?` 与 `with_*` |
 | 自写认证中间件设置身份时重复设置、同一 guard 两个身份或超过 `MAX_REQUEST_GUARDS` 个 guard（`IdentitySetError`），接线错误，`Settled`，响应体固定为 `internal error` | 500 | `authentication_internal` | `RequestContext::set_identity(..)?`、`set_identities(..)?` |
 | 构造 actor 的类型或 id 不合规则（`AuditError`），`Settled` | 400 | `invalid_actor` | handler、命令与 Task 里 `Actor::new(..)?`、`Actor::anonymous(..)?` |
 | `AuthPlugin` 收到无法规范化的路径、多个 Bearer 凭据或已带身份的请求 | 400 | `invalid_request_path`、`auth_credentials_conflict` | `AuthPlugin` 中间件 |
@@ -892,7 +892,9 @@ handler 提交副作用之后再用 `?` 转出可重试的框架错误（例如 
 `AppErr` 自身也实现 `CallFailure`，分类的来源有两种：
 
 - 由框架与官方 plugin 错误转来的 `AppErr`（`call_failure_error_of` 与各 `From<..> for AppErr` 都经 `with_failure`）保留来源的 `class()` 与 `may_have_executed()`，跨进程传输也不丢：`dispatch_panic`、`resident_panic` 这类 500 是 `Indeterminate`，`CallRetry` 写了 `.idempotent()` 时重发，`may_have_executed()` 为真；`search_failed`、`object_store_failed`、`session_invalid`、`password_hash_rejected`、`task_internal` 这类数据或配置问题的 500 记下 `Settled`，`?` 之后持久重试同样不重发。
-- 没有记录分类的 `AppErr`（`AppErr::new`、`AppErr::internal`、`From<String>`、`From<std::io::Error>`、`From<ConfigError>`）按 `FailureClass::of_status` 分类：503 为 `NotExecuted`，其余 5xx 为 `Indeterminate`（`may_have_executed()` 为真，幂等重试与 durable 投递会重发），4xx 为 `Settled` 且 `may_have_executed()` 为假。确定不可恢复的 500 用自定义错误枚举加 `#[derive(CallFailure)]` 声明 `Settled` 变体（第 7.8 节）；缺 plugin、缺登记这类接线错误写 `AppErr::wiring(detail)`，响应同 `AppErr::internal`，分类是 `Settled` 且 `may_have_executed()` 为假。
+- 没有记录分类的 `AppErr`（`AppErr::new`、`AppErr::internal`、`From<String>`、`From<std::io::Error>`、`From<ConfigError>`）按 `FailureClass::of_status` 分类：503 为 `NotExecuted`，其余 5xx 为 `Indeterminate`（`may_have_executed()` 为真，幂等重试与 durable 投递会重发），4xx 为 `Settled` 且 `may_have_executed()` 为假。确定不可恢复的 500 用自定义错误枚举加 `#[derive(CallFailure)]` 声明 `Settled` 变体（第 7.8 节）。
+- 缺 plugin、缺登记、缺 `app.key` 这类接线错误写 `AppErr::wiring(detail)`，响应同 `AppErr::internal`，分类是 `Settled` 且 `may_have_executed()` 为假；框架里用它的码是 `state_not_registered`、`auth_store_not_registered`、`policy_not_registered`、`database_connection_missing`、`app_key_missing`、`account_transaction_database_mismatch`、`fly_roles_not_registered`、`fly_admin_unsupported` 与 `fly_account_service_mismatch`，`IdentitySetError` 的 `authentication_internal` 同样如此。
+- 服务端自己持有的数据违反不变量（库里读出的租户为空或超长、认证方给出的 subject 不合规则）写 `AppErr::invariant(detail)`：响应同 `AppErr::internal`，重试读到同一份数据，所以是 `Settled`，之前的写入可能已经提交，`may_have_executed()` 为真。
 
 `with_failure` 记下的分类与状态码矛盾（`NotExecuted` 却不是 503，或其他分类却是 503）时不记录，debug 构建 panic，wire 解码遇到这种组合直接拒绝。没有设 code 或从 wire 解码得到的 `AppErr`，`CallFailure::code()` 返回 `app_error`。
 
@@ -1031,7 +1033,7 @@ HTTP/2（feature `http2`）由 `server.http.h2.enabled` 打开，只作用于公
 | `CryptoError::Encode`：明文不能序列化 | 500 | `encrypt_failed` |
 | `CryptoError::Random`：取不到系统随机数，`NotExecuted` 可重试 | 503 | `random_unavailable` |
 | `WebhookSecretError`：`Webhook::new` 的密钥为空或解不开，或 `kxed` 以外格式的来源没配置 `secret`、`secret` 解不开，响应不回显密钥 | 500 | `webhook_invalid_secret` |
-| 未配置 `app.key` 时调用 `ctx.crypto()`、`ctx.signer()`、`add_signed`、`add_private`，请求经过 `require_signature()`，或 webhook 来源既没有 `secret` 也没有 `app.key` | 500 | `app_key_missing` |
+| 未配置 `app.key` 时调用 `ctx.crypto()`、`ctx.signer()`、`add_signed`、`add_private`，请求经过 `require_signature()`，或 webhook 来源既没有 `secret` 也没有 `app.key`；接线错误，`Settled` | 500 | `app_key_missing` |
 | `Cookies` 所在的 Router 没有经过 `CookieLayer` | 500 | `cookies_unavailable` |
 
 `SignatureError`、`CryptoError` 与 `WebhookSecretError` 实现 `CallFailure`，code 同上表；除 `random_unavailable` 是 `NotExecuted` 外都是 `Settled`。
@@ -1960,7 +1962,7 @@ Event payload 用 CBOR 编码，`#[serde(flatten)]`、`serde_json::Value` 等 se
 
 至少一次执行要求 durable 订阅者幂等。订阅者首参写 `ctx: &TaskCtx` 时，`ctx.delivery_key()` 返回这条投递记录的幂等键（`IdempotencyKey`）：同一事件、同一订阅者的每次重试与带 key 的重发都相同，不同订阅者不同；键由 event_id 与订阅者名字派生，改订阅者名字会换一组键。订阅者用它对副作用做条件写去重，或作为下游服务的幂等键（例如邮件的 Message-ID）。
 
-判定只有 `class()`（第 12.1 节），与 `CallRetry` 同一口径；区别是投递记录走幂等档，`Indeterminate` 也重试，因为 durable 订阅者本来就必须幂等。没有记录分类的 `AppErr` 5xx（`AppErr::internal`、`From<std::io::Error>`、`From<String>`）是 `Indeterminate`，`.map_err(AppErr::internal)?` 传出的 SMTP、HTTP 客户端超时会被重试。确定不可恢复的业务错误返回 4xx 或 `#[derive(CallFailure)]` 的 `Settled` 变体，记录直接进死信，不再重复副作用。
+判定只有 `class()`（第 12.1 节），与 `CallRetry` 同一口径；区别是投递记录走幂等档，`Indeterminate` 也重试，因为 durable 订阅者本来就必须幂等。没有记录分类的 `AppErr` 5xx（`AppErr::internal`、`From<std::io::Error>`、`From<String>`）是 `Indeterminate`，`.map_err(AppErr::internal)?` 传出的 SMTP、HTTP 客户端超时会被重试。确定不可恢复的业务错误返回 4xx 或 `#[derive(CallFailure)]` 的 `Settled` 变体，服务端数据违反不变量时写 `AppErr::invariant`，记录直接进死信，不再重复副作用。
 
 死信与 Task 失败记录里的投递错误 code：
 

@@ -90,6 +90,19 @@ fn an_invalid_trusted_tenant_is_a_settled_bad_request() {
     assert!(!failure.may_have_executed());
 }
 
+/// 库里读出的坏租户是服务端的错：500 且 `Settled`，`at_least_once` 的 Task 与 durable 订阅不会把它重试到死信。
+#[test]
+fn a_stored_tenant_that_breaks_the_rule_is_a_settled_server_error() {
+    use crate::{CallFailure, FailureClass, StatusCode};
+    let error = TenantId::trusted("")
+        .map_err(AppErr::invariant)
+        .unwrap_err();
+    assert_eq!(error.status(), StatusCode::INTERNAL_SERVER_ERROR);
+    assert_eq!(error.to_string(), "internal error");
+    assert_eq!(error.class(), FailureClass::Settled);
+    assert!(!error.class().can_retry(true));
+}
+
 #[tokio::test]
 async fn the_extractor_reads_the_tenant_of_the_primary_identity() {
     let tenant = extract(Some(signed_in(Some("acme")))).await.unwrap();

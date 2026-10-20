@@ -187,6 +187,13 @@ fn derived_secrets_follow_app_key_rotation_and_fail_closed_without_any_key() {
     let error = configured(&[]).webhook::<Billing>().unwrap_err();
     assert_eq!(error.status(), StatusCode::INTERNAL_SERVER_ERROR);
     assert_eq!(error.code(), Some("app_key_missing"));
+    assert_eq!(
+        (
+            crate::CallFailure::class(&error),
+            crate::CallFailure::may_have_executed(&error)
+        ),
+        (crate::FailureClass::Settled, false)
+    );
     let empty = configured(&[("webhooks.billing.secret", "")]);
     assert_eq!(
         empty.webhook::<Billing>().unwrap_err().code(),

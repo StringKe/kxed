@@ -1,6 +1,7 @@
 mod command;
 #[cfg(feature = "sea-orm")]
 pub mod database;
+mod internal;
 #[cfg(feature = "openapi")]
 mod openapi;
 mod response;
@@ -21,7 +22,6 @@ use axum::http::StatusCode;
 use std::borrow::Cow;
 use std::io::ErrorKind;
 use std::mem::{discriminant, Discriminant};
-use std::panic::Location;
 use std::sync::LazyLock;
 use std::time::{Duration, Instant};
 
@@ -141,30 +141,6 @@ impl AppErr {
             .map_or(&[], |errors| &errors.violations)
     }
 
-    /// 500，响应体固定为 `internal error`；`detail` 只写 `error` 级日志（按调用点限频），命令进程经 [`Self::internal_cause`] 显示它。
-    /// 要把文案发给客户端时写 `AppErr::new(StatusCode::INTERNAL_SERVER_ERROR, ..)`。
-    #[track_caller]
-    pub fn internal(detail: impl std::fmt::Display) -> Self {
-        let caller = Location::caller();
-        let detail = detail.to_string();
-        if let Some(suppressed) = INTERNAL_ERRORS.admit(caller, Instant::now()) {
-            tracing::error!(error = %detail, at = %caller, suppressed, "handler internal error");
-        }
-        Self::hidden(detail)
-    }
-
-    /// 接线错误（缺 plugin、缺登记、service 类型不对）：响应与日志同 [`Self::internal`]，但与请求内容无关、什么都没执行，
-    /// 分类是 `Settled` 且未执行，幂等重试与 Fly 页面不会把它当成「可能已经生效」。
-    #[track_caller]
-    pub fn wiring(detail: impl std::fmt::Display) -> Self {
-        let mut error = Self::internal(detail);
-        error.failure = Some(Failure {
-            class: FailureClass::Settled,
-            executed: false,
-        });
-        error
-    }
-
     /// 机器可读的错误码，写进 JSON 响应的 `error` 字段；只用 `[a-z0-9_]`。
     #[must_use]
     pub fn with_code(mut self, code: &'static str) -> Self {
@@ -258,7 +234,7 @@ impl std::error::Error for AppErr {}
 const UNCODED: &str = "app_error";
 
 /// 经 [`AppErr::with_failure`] 记下的分类优先；没有时按 [`FailureClass::of_status`]。
-/// 500 分不出确定性错误与已提交副作用后的瞬时故障，所以 `AppErr::internal` 是 `Indeterminate`，`AppErr::wiring` 是 `Settled`。
+/// 500 分不出确定性错误与已提交副作用后的瞬时故障，所以 `AppErr::internal` 是 `Indeterminate`，`AppErr::wiring` 与 `AppErr::invariant` 是 `Settled`。
 impl CallFailure for AppErr {
     fn code(&self) -> &'static str {
         match self.code {
@@ -299,7 +275,6 @@ impl From<&str> for AppErr {
 
 const INTERNAL_MESSAGE: &str = "internal error";
 
-static INTERNAL_ERRORS: LazyLock<LogGate<&'static Location<'static>>> = LazyLock::new(LogGate::new);
 static IO_ERRORS: LazyLock<LogGate<ErrorKind>> = LazyLock::new(LogGate::new);
 static CONFIG_ERRORS: LazyLock<LogGate<Discriminant<crate::ConfigError>>> =
     LazyLock::new(LogGate::new);

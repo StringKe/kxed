@@ -72,7 +72,7 @@ fn app_config(ctx: &AppCtx) -> Result<Arc<AppConfig>, AppErr> {
 
 #[track_caller]
 fn key_missing() -> AppErr {
-    AppErr::internal(
+    AppErr::wiring(
         "app.key is not configured; set KXED__APP__KEY to the output of `openssl rand 64 | base64 | tr -d '\\n'`",
     )
     .with_code("app_key_missing")

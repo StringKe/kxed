@@ -65,6 +65,13 @@ async fn named_connections_are_separate_databases() {
             Some(DATABASE_CONNECTION_MISSING)
         )
     );
+    assert_eq!(
+        (
+            kxed_core::CallFailure::class(&error),
+            kxed_core::CallFailure::may_have_executed(&error)
+        ),
+        (kxed_core::FailureClass::Settled, false)
+    );
     manager.shutdown().await.unwrap();
 }
 
