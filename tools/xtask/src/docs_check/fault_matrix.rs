@@ -155,8 +155,13 @@ fn stale(row: &Row, cell: &Cell, tracked: &Tracked, evidence: &Evidence) -> Opti
     for code in named.flat_map(|named| &named.code) {
         if tracked.is_file(code) {
             files.insert(code.clone());
+        } else if code.ends_with(".rs") {
+            return Some(format!("a PASS row names `{code}`, which is not a tracked file; write the case file as a path from the repository root"));
         } else if is_case_name(code) {
             match (evidence.cases)(code) {
+                Ok(found) if found.is_empty() => {
+                    return Some(format!("a PASS row names case `{code}`, but no tracked Rust file defines `fn {code}`; rename it in the row or write a linked UNKNOWN"));
+                }
                 Ok(found) => files.extend(found),
                 Err(error) => {
                     return Some(format!(
@@ -201,7 +206,7 @@ fn changed_since(root: &Path, revision: &str, paths: &[String]) -> Result<Vec<St
     Ok(listed.lines().map(str::to_owned).collect())
 }
 
-/// `git grep` 没有匹配时以 1 退出，这是「没有这个用例」，不是错误。
+/// `git grep` 没有匹配时以 1 退出，返回空清单，由调用方判定点名的用例不存在。
 fn defining_files(root: &Path, name: &str) -> Result<Vec<String>, String> {
     let output = Command::new("git")
         .current_dir(root)

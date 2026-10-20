@@ -36,6 +36,7 @@ fn found_in_row(label: &str, cells: &str) -> Vec<String> {
     let cases = |name: &str| -> Result<Vec<String>, String> {
         Ok(match name {
             "a_jump_keeps_the_lease" => vec![EDITED_FILE.to_owned()],
+            "a_jump_is_rejected" => vec![CASE_FILE.to_owned()],
             _ => Vec::new(),
         })
     };
@@ -135,11 +136,30 @@ fn a_pass_whose_named_case_file_is_unchanged_since_its_revision_is_accepted() {
         found_in_row(&label, &format!("{PASS_AT_B} | 不适用")),
         Vec::<String>::new()
     );
-    let unresolved = "Task（`task-sql` 的 `paused_` 与 `an_unknown_case_name`）";
+    let rounds = "Task（`task-sql` 的 `paused_` 与 `a_jump_is_rejected`）";
     assert_eq!(
-        found_in_row(unresolved, &format!("{PASS_AT_B} | 不适用")),
+        found_in_row(rounds, &format!("{PASS_AT_B} | 不适用")),
         Vec::<String>::new()
     );
+}
+
+/// 改名或删掉的用例、只写文件名的用例文件都核对不了改动，PASS 格不能因此跳过核对。
+#[test]
+fn a_pass_naming_a_case_or_file_that_cannot_be_found_is_reported() {
+    for (label, expected) in [
+        (
+            "Task（`a_jump_is_rejected` 与 `an_unknown_case_name`）",
+            "no tracked Rust file defines `fn an_unknown_case_name`",
+        ),
+        (
+            "Task（`clock.rs`）",
+            "`clock.rs`, which is not a tracked file",
+        ),
+    ] {
+        let failures = found_in_row(label, &format!("{PASS_AT_B} | 不适用"));
+        assert_eq!(failures.len(), 1, "{label}: {failures:?}");
+        assert!(failures[0].contains(expected), "{failures:?}");
+    }
 }
 
 /// 用例改写之后那次运行跑的是旧用例体，PASS 不再证明当前用例。
