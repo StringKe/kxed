@@ -13033,7 +13033,7 @@ let tenant = TenantId::trusted(row.tenant).map_err(AppErr::invariant)?;
 
 ## wiring-usage-errors
 
-引入提交：Unreleased
+引入提交：`fa9a4b0a`（2026-10-20）
 
 [wiring-settled-codes](#wiring-settled-codes) 之后，框架里仍有一批开发期用法错误与服务端数据违反不变量的 500 用 `AppErr::internal` 或 `AppErr::new(500, ..)` 构造，按状态码落在 `Indeterminate`，`at_least_once` 的 Task 与 durable 订阅会把每次都必然失败的调用重试到用尽。它们改用 `AppErr::wiring` 与 `AppErr::invariant`，第一次失败就结束。HTTP 状态与 code 不变；`tenant_route` 与 `Authenticated<G>` 的 500 响应体随 `AppErr::wiring` 固定为 `internal error`，原文改写进 error 日志。
 
@@ -13128,7 +13128,7 @@ let timeouts = runtime.metrics_snapshot().command_timeout_total;
 
 ## livecell-snapshot-upload-fields
 
-引入提交：Unreleased
+引入提交：`451cd0f9`（2026-10-20）
 
 [livecell-snapshot-timeout-fields](#livecell-snapshot-timeout-fields) 之后，`LivecellMetricsSnapshot` 里还有两个字段没有跟随指标名。`upload_cleanup_fallback` 对应不拆标签的计数器 `kxed_livecell_upload_cleanup_fallback_total`，补 `_total`；`upload_handler_micros` 是整数微秒的累计值，对应 `kxed_livecell_upload_handler_seconds_total`，与 `EventMetricsSnapshot::handler_nanos_total` 同形，也以 `_total` 结尾。取值不变。
 
@@ -13154,7 +13154,7 @@ let fallback = runtime.metrics_snapshot().upload_cleanup_fallback_total;
 
 ## fly-accounts-operator-scope
 
-引入提交：Unreleased
+引入提交：`79c7087b`（2026-10-20）
 
 `FlyAccounts::admin_for(actor)` 原来只在加入、改角色、移出与开通租户上判定，同一个句柄上的开户、建租户、停用、改密码、删号与两步验证不判定，handler 只写了 `access` 时租户管理员能删掉任意账户。自己构造的 `ManagerGuard` 不挂运维角色时，把运维角色当成谁都能改的旧角色。守卫上同时有 `by_actor` 与 `with_operator_roles` 两种 setter 前缀，后者收 `&[String]`，与账户 plugin 上的 `with_operators(Operators)` 不同名。`AccountAdmin` 的 `user_id` 与 `role` 与同一 trait 里的 find 族、`FlyAdmin` 的 `find_user_id` 与 `find_role` 不同名。`admin_for` 越权的 403 与并发改动的 409 不带 code。
 
