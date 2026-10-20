@@ -9,7 +9,12 @@ use crate::handle::{check_key, clamp, Backend};
 use crate::{Cache, CacheError, CacheKey};
 use std::hash::{BuildHasher, Hasher, RandomState};
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+pub(crate) fn lock_ignoring_poison<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
 
 /// [`Cache::try_lock`] 取得的锁，持有者令牌每次随机生成。`release` 只删仍是自己令牌的那一份；没有 `release` 就被丢弃时
 /// 进程内后端当场释放，Redis 后端在当前 tokio runtime 上补一次释放、不等结果，进程随即退出时可能来不及，最迟到 `ttl` 结束。

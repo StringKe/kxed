@@ -26,6 +26,9 @@ const EVENT_DURABLE_NEXTEST: &str =
     "nextest run --locked -p kxed --all-features --run-ignored only --test integration -E";
 /// `Cache::once` 在共享 Redis cache 上的失败撤销与崩溃标记过期，用例在 facade 的 integration binary 里。
 const WEBHOOK_REPLAY_NEXTEST: &str = "nextest run --locked -p kxed --all-features --run-ignored only --test integration -E test(/^webhook_replay::/)";
+/// 命令单实例经共享 Redis 互斥：测试可执行文件按角色重跑自己，起两个命令进程竞争同一把锁。
+const CLI_EXCLUSIVE_REDIS_TEST: &str =
+    "test --locked -p kxed --all-features --test cli_exclusive_redis -- --ignored --test-threads=1";
 const TASK_KV_UP: &str = "compose --profile task up --detach --wait task-redis task-valkey";
 
 #[derive(Debug, PartialEq)]
@@ -117,6 +120,7 @@ pub(super) fn steps(name: &str, target: Target) -> Vec<Step> {
         ("cache", _) => vec![
             step("docker", TASK_KV_UP),
             cargo(WEBHOOK_REPLAY_NEXTEST),
+            cargo(CLI_EXCLUSIVE_REDIS_TEST),
             cargo("test --locked -p kxed-plugin-cache --features storage-redis --lib --test redis -- --include-ignored --test-threads=1"),
         ],
         // 轮次同时设置 SQL 与 Redis 变量，按用例名选族；中断用例停掉轮次存储容器，单独一步串行跑，TiDB 没有容器变量不跑。

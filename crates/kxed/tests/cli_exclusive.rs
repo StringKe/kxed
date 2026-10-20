@@ -1,6 +1,6 @@
 #![cfg(all(feature = "testing", feature = "cache"))]
 //! 命令单实例（运维命令教程「写一条命令」的 `run_exclusive` 写法）：另一个实例持锁期间运行以 69 退出、带业务 code，
-//! 锁释放后立即可以再运行。同一进程一次只能启动一个 App，测试直接经共用的 `Cache` 句柄持锁，代表另一个命令进程。
+//! 锁释放后立即可以再运行。同一进程一次只能启动一个 App，测试经共用的 `Cache` 句柄持锁，代表另一个命令进程；两个真实进程经 Redis 互斥见 `cli_exclusive_redis.rs`。
 
 use kxed::command::Record;
 use kxed::config::ConfigLoader;

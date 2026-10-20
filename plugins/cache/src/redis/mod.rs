@@ -4,6 +4,7 @@
 mod lock;
 pub(crate) mod script;
 
+use crate::lock::lock_ignoring_poison;
 use crate::{CacheError, CacheValue};
 use kxed_plugin_redis::fred::prelude::{
     Error, ErrorKind, Expiration, KeysInterface, SetOptions, TransactionInterface, Value,
@@ -242,7 +243,7 @@ impl RedisCache {
             .incr(self.generation_key())
             .await
             .map_err(|error| self.unavailable(error))?;
-        *lock(&self.inner.generation) = Some((next, Instant::now()));
+        *lock_ignoring_poison(&self.inner.generation) = Some((next, Instant::now()));
         Ok(())
     }
 
@@ -256,7 +257,7 @@ impl RedisCache {
     }
 
     async fn generation(&self) -> Result<i64, CacheError> {
-        if let Some((value, fetched)) = *lock(&self.inner.generation) {
+        if let Some((value, fetched)) = *lock_ignoring_poison(&self.inner.generation) {
             if fetched.elapsed() < self.inner.refresh {
                 return Ok(value);
             }
@@ -268,7 +269,7 @@ impl RedisCache {
             .await
             .map_err(|error| self.unavailable(error))?;
         let value = fetched.unwrap_or(0);
-        *lock(&self.inner.generation) = Some((value, Instant::now()));
+        *lock_ignoring_poison(&self.inner.generation) = Some((value, Instant::now()));
         Ok(value)
     }
 
@@ -289,7 +290,7 @@ impl RedisCache {
     }
 
     fn warn(&self, error: impl std::fmt::Display) {
-        let mut last = lock(&self.inner.last_warn);
+        let mut last = lock_ignoring_poison(&self.inner.last_warn);
         if last.is_none_or(|at| at.elapsed() >= WARN_INTERVAL) {
             *last = Some(Instant::now());
             tracing::warn!(%error, "cache: redis command failed");
@@ -314,12 +315,6 @@ fn never_sent(error: &Error) -> bool {
 /// 带 9 字节头的缓存值不是整数串，`INCRBY` 回 `not an integer`；超出 i64 回 `would overflow`。
 fn not_a_counter(details: &str) -> bool {
     details.contains("not an integer") || details.contains("overflow")
-}
-
-fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
-    mutex
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
 #[cfg(test)]

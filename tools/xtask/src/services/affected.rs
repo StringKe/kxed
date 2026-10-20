@@ -83,6 +83,7 @@ pub(super) const TRIGGERS: &[(&str, &[&str])] = &[
             "plugins/cache/",
             "crates/core/src/crypto/webhook/",
             "crates/kxed/tests/integration/webhook_replay.rs",
+            "crates/kxed/tests/cli_exclusive_redis.rs",
             REDIS,
             FRED,
         ],

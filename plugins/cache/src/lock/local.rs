@@ -1,6 +1,7 @@
 //! 进程内后端的锁表：与有界的缓存值分开存放，容量淘汰、`time_to_idle`、`invalidate` 与 `invalidate_all` 都碰不到锁，
 //! 锁只按自己的 `ttl` 到期。表按到期时刻另建有序索引，取锁时只弹出已到期的条目，不扫描全表。
 
+use super::lock_ignoring_poison;
 use crate::{CacheError, CacheKey};
 use std::collections::{BTreeSet, HashMap};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -139,10 +140,4 @@ impl LocalLocks {
         let table = lock_ignoring_poison(&self.table);
         (table.held.len(), table.deadlines.len())
     }
-}
-
-fn lock_ignoring_poison<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
-    mutex
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
 }

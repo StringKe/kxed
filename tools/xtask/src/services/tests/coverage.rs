@@ -61,6 +61,24 @@ fn the_cache_round_runs_the_redis_webhook_replay_cases() {
     }
 }
 
+/// 命令单实例的两进程用例是 ignored 的独立 test binary，只能由 cache 轮次跑到。
+#[test]
+fn the_cache_round_runs_the_two_process_command_exclusion_case() {
+    for kv in [Kv::Redis, Kv::Valkey] {
+        let steps = steps("cache", Target::Kv(kv));
+        let exclusion = steps
+            .iter()
+            .find(|step| step.args.iter().any(|arg| arg == "cli_exclusive_redis"))
+            .unwrap_or_else(|| panic!("{steps:?}"));
+        for flag in ["-p", "kxed", "--ignored"] {
+            assert!(
+                exclusion.args.iter().any(|arg| arg == flag),
+                "{flag}: {exclusion:?}"
+            );
+        }
+    }
+}
+
 /// third_party/README.md 登记的 sqlx-core TLS 补丁回归用例只在 MySQL 上走 TLS，它们必须落在 MySQL 会运行的轮次里。
 #[test]
 fn the_sqlx_tls_regression_cases_run_in_the_mysql_blackhole_round() {

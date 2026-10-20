@@ -40,11 +40,11 @@ impl Record {
     }
 
     pub(super) fn submissions(&self) -> Vec<Submitted> {
-        lock(&self.submitted).clone()
+        lock_ignoring_poison(&self.submitted).clone()
     }
 
     pub(super) fn emitted<E: Event + DeserializeOwned>(&self) -> Vec<E> {
-        lock(&self.emitted)
+        lock_ignoring_poison(&self.emitted)
             .iter()
             .filter(|(name, _)| *name == E::NAME)
             .map(|(_, payload)| decoded(E::NAME, kxed_event::decode_payload::<E>(&payload[..])))
@@ -60,7 +60,7 @@ impl Record {
     }
 
     fn delivered_to<E: Event + DeserializeOwned>(&self, target: &Target) -> Vec<E> {
-        lock(&self.delivered)
+        lock_ignoring_poison(&self.delivered)
             .iter()
             .filter(|(to, name, _)| to == target && *name == E::NAME)
             .map(|(_, _, payload)| decoded(E::NAME, kxed_event::decode_payload::<E>(&payload[..])))
@@ -69,7 +69,7 @@ impl Record {
 
     /// 断言失败时按 JSON 列出 `name` 的记录，`E` 不必实现 `Debug`。
     pub(super) fn describe_emitted(&self, name: &str) -> String {
-        let emitted = lock(&self.emitted);
+        let emitted = lock_ignoring_poison(&self.emitted);
         listed(
             emitted
                 .iter()
@@ -87,7 +87,7 @@ impl Record {
     }
 
     fn describe_delivered(&self, target: &Target, name: &str) -> String {
-        let delivered = lock(&self.delivered);
+        let delivered = lock_ignoring_poison(&self.delivered);
         let payloads = delivered
             .iter()
             .filter(|(to, n, _)| to == target && *n == name)
@@ -96,12 +96,12 @@ impl Record {
     }
 
     pub(super) fn has_emitted(&self) -> bool {
-        !lock(&self.emitted).is_empty()
+        !lock_ignoring_poison(&self.emitted).is_empty()
     }
 
     /// 全部类型的发布，每行写出 Event 名，`assert_nothing_emitted` 失败时用。
     pub(super) fn describe_all_emitted(&self) -> String {
-        let emitted = lock(&self.emitted);
+        let emitted = lock_ignoring_poison(&self.emitted);
         lines(
             emitted
                 .iter()
@@ -110,20 +110,20 @@ impl Record {
     }
 
     pub(super) fn has_broadcast(&self) -> bool {
-        lock(&self.delivered)
+        lock_ignoring_poison(&self.delivered)
             .iter()
             .any(|(to, _, _)| matches!(to, Target::Topic(_)))
     }
 
     pub(super) fn has_pushed(&self) -> bool {
-        lock(&self.delivered)
+        lock_ignoring_poison(&self.delivered)
             .iter()
             .any(|(to, _, _)| matches!(to, Target::User(_)))
     }
 
     /// 全部 topic 或全部 uid 上的投递，每行写出目标与 Event 名。
     pub(super) fn describe_all_delivered(&self, topics: bool) -> String {
-        let delivered = lock(&self.delivered);
+        let delivered = lock_ignoring_poison(&self.delivered);
         let entries = delivered.iter().filter_map(|(to, name, payload)| {
             let target = match to {
                 Target::Topic(topic) if topics => format!("{topic:?}"),
@@ -181,7 +181,7 @@ fn deliver(entry: impl FnOnce() -> Delivered) {
         .unwrap_or_else(PoisonError::into_inner)
         .clone();
     if let Some(entries) = entries {
-        lock(&entries).push(entry());
+        lock_ignoring_poison(&entries).push(entry());
     }
 }
 
@@ -192,14 +192,14 @@ fn write_deliveries() -> std::sync::RwLockWriteGuard<'static, Option<Entries<Del
 fn recorder(entries: &Entries<(&'static str, Bytes)>) -> kxed_event::testing::EmissionRecorder {
     let entries = entries.clone();
     Arc::new(move |name: &'static str, payload: &Bytes| {
-        lock(&entries).push((name, payload.clone()));
+        lock_ignoring_poison(&entries).push((name, payload.clone()));
     })
 }
 
 fn submission_recorder(entries: &Entries<Submitted>) -> kxed_task::testing::SubmissionRecorder {
     let entries = entries.clone();
     Arc::new(move |submitted: &Submitted| {
-        lock(&entries).push(submitted.clone());
+        lock_ignoring_poison(&entries).push(submitted.clone());
     })
 }
 
@@ -207,6 +207,6 @@ pub(super) fn decoded<T>(name: &str, value: Option<T>) -> T {
     value.unwrap_or_else(|| panic!("a recorded {name} does not decode"))
 }
 
-fn lock<E>(entries: &Mutex<Vec<E>>) -> MutexGuard<'_, Vec<E>> {
+fn lock_ignoring_poison<E>(entries: &Mutex<Vec<E>>) -> MutexGuard<'_, Vec<E>> {
     entries.lock().unwrap_or_else(PoisonError::into_inner)
 }
