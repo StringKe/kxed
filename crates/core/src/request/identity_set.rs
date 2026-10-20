@@ -130,6 +130,27 @@ impl Display for IdentitySetError {
 
 impl std::error::Error for IdentitySetError {}
 
+/// 重复设置、同一 guard 两个身份或超出 guard 上限都是认证中间件的接线错误，与请求内容无关，重发得到同样结果。
+impl crate::CallFailure for IdentitySetError {
+    fn code(&self) -> &'static str {
+        "authentication_internal"
+    }
+
+    fn class(&self) -> crate::FailureClass {
+        crate::FailureClass::Settled
+    }
+}
+
+/// 自写认证中间件里 `ctx.set_identity(..)?` 直接按 500 返回，响应体固定为 `internal error`，原因只进日志。
+impl From<IdentitySetError> for crate::AppErr {
+    #[track_caller]
+    fn from(error: IdentitySetError) -> Self {
+        Self::internal(&error)
+            .with_code(crate::CallFailure::code(&error))
+            .with_failure(&error)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -163,6 +184,40 @@ mod tests {
             Err(IdentitySetError::TooManyGuards)
         );
         assert!(full.primary().is_none());
+    }
+
+    fn authenticate_twice(context: &super::super::RequestContext) -> Result<(), crate::AppErr> {
+        context.set_identity(identity("user", "7"))?;
+        context.set_identity(identity("user", "8"))?;
+        Ok(())
+    }
+
+    /// 自写认证中间件里 `set_identity(..)?` 可直接返回；三种接线错误都是 500，响应体不带原因。
+    #[test]
+    fn identity_set_errors_convert_to_internal_app_errors() {
+        let context =
+            super::super::RequestContext::new("request", crate::plugin::AppState::default());
+        let repeated = authenticate_twice(&context).unwrap_err();
+        assert_eq!(
+            repeated.internal_cause(),
+            Some("request identity is already set")
+        );
+        for error in [
+            IdentitySetError::AlreadySet,
+            IdentitySetError::DuplicateGuard(GuardName::new("user").unwrap()),
+            IdentitySetError::TooManyGuards,
+        ] {
+            let response = crate::AppErr::from(error.clone());
+            assert_eq!(response.status(), crate::StatusCode::INTERNAL_SERVER_ERROR);
+            assert_eq!(response.code(), Some("authentication_internal"));
+            assert_eq!(response.to_string(), "internal error");
+            assert_eq!(response.internal_cause(), Some(error.to_string().as_str()));
+            assert_eq!(
+                crate::CallFailure::class(&response),
+                crate::FailureClass::Settled
+            );
+            assert!(!crate::CallFailure::may_have_executed(&response));
+        }
     }
 
     #[test]

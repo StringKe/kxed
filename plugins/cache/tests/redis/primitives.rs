@@ -179,29 +179,6 @@ async fn a_lock_ignores_time_to_idle_and_invalidation() {
     second.shutdown().await.unwrap();
 }
 
-/// `work` 做完后连接断开、释放失败：结果照常返回，锁留到 `ttl` 结束。
-#[tokio::test]
-#[ignore = "requires KXED_TEST_CACHE_REDIS_URL pointing to a dedicated Redis or Valkey"]
-async fn a_failed_release_keeps_the_result_of_run_exclusive() {
-    let prefix = prefix("exclusive");
-    let (mut running, cache) =
-        boot(harness(&prefix).config_override("redis.command_timeout", "500ms")).await;
-    let pool = running.state::<RedisPool>().unwrap();
-    let outcome = cache
-        .run_exclusive("job", UNTESTED_LEASE, || async {
-            pool.quit().await.unwrap();
-            Ok::<_, CacheError>(7)
-        })
-        .await;
-    assert_eq!(outcome, Ok(Some(7)));
-    assert_eq!(
-        cache.try_lock("job", UNTESTED_LEASE).await.err(),
-        Some(CacheError::Unavailable),
-        "the connection is gone, so the release above failed too"
-    );
-    let _ = running.shutdown().await;
-}
-
 #[tokio::test]
 #[ignore = "requires KXED_TEST_CACHE_REDIS_URL pointing to a dedicated Redis or Valkey"]
 async fn increments_from_two_processes_add_up_and_keep_the_first_expiry() {

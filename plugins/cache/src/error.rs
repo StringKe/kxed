@@ -5,7 +5,7 @@ use std::fmt;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum CacheError {
-    /// 命令确定没有执行：后端不可达、读或幂等写失败；原因按限频写进 warn，不进入返回值。
+    /// 命令确定没有执行：后端不可达、读或幂等写失败，或进程内锁表已满时新 key 的取锁；原因写进 warn，不进入返回值。
     Unavailable,
     /// `increment` 或 `insert_if_absent` 已发出后超时或断连，服务端可能已经执行，原样重发会重复累加或误判租约。
     Indeterminate,

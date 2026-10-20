@@ -46,20 +46,20 @@ Plugin start 发布 `Cache`，handler 用 `AppCtxCache` 的 `ctx.cache()?` 取�
 
 | 变体 | 含义 | 分类 |
 | --- | --- | --- |
-| `Unavailable` | 命令确定没有执行：读、`insert`、`invalidate` 失败，或计数与条件写在发出前就被拒绝（连接已断、命令队列满） | `NotExecuted`，503，可原样重发 |
+| `Unavailable` | 命令确定没有执行：读、`insert`、`invalidate` 失败，或计数与条件写在发出前就被拒绝（连接已断、命令队列满）；进程内后端的锁表已满时新 key 的 `try_lock` 与 `run_exclusive` | `NotExecuted`，503，可原样重发 |
 | `Indeterminate` | `increment` 或 `insert_if_absent` 已发出后超时或断连，服务端可能已经执行 | `Indeterminate`，504，只有 `CallRetry::new(n).idempotent()` 重发 |
 | `ValueTooLarge` | 值超过后端上限 | `Settled`，413 |
 | `KeyTooLarge` | key 超过 `MAX_KEY_BYTES` = 1024 字节 | `Settled`，400 |
 | `NotACounter` | `increment` 的 key 上是普通值，或结果超出 `i64` | `Settled`，409 |
 
-Redis 失败的原因按进程每 10 秒至多写一条 `warn`，错误文本不回显 key 与值。`increment` 返回 `Indeterminate` 时计数可能已经加上，重发会多加一次；`insert_if_absent` 返回 `Indeterminate` 时租约可能已经写入，重发会得到 `false`，要按「可能持有」处理或等 `ttl` 结束。超限写入返回 `ValueTooLarge` 时同一 key 的旧值随之失效，调用方不会继续读到被替换前的数据；`insert_if_absent` 超限时不改动已有值。进程内后端的方法不会返回 `Unavailable` 与 `Indeterminate`。
+Redis 失败的原因按进程每 10 秒至多写一条 `warn`，错误文本不回显 key 与值。`increment` 返回 `Indeterminate` 时计数可能已经加上，重发会多加一次；`insert_if_absent` 返回 `Indeterminate` 时租约可能已经写入，重发会得到 `false`，要按「可能持有」处理或等 `ttl` 结束。超限写入返回 `ValueTooLarge` 时同一 key 的旧值随之失效，调用方不会继续读到被替换前的数据；`insert_if_absent` 超限时不改动已有值。进程内后端的方法不会返回 `Indeterminate`，`Unavailable` 只在锁表已满时由取锁返回。
 
 逐 key 的 `ttl` 截到 1ms 与 `MAX_TTL`（同 `cache.time_to_live` 上限）之间。两种后端的条件写、计数与 `get_or_compute` 语义相同，差别只在作用范围：Redis 后端全集群一致，进程内后端只在本进程内。
 
 - 计数与普通值共用 key 空间：`get` 对计数 key 返回 `None`，`insert` 会覆盖计数，`invalidate` 与 `invalidate_all` 同样清掉计数。读当前计数用 `increment(key, 0, ttl)`。计数不参与 `time_to_idle` 续期。Redis 后端在一个 `MULTI` 里执行 `SET key 0 NX PX` 与 `INCRBY`，期限只在创建时设一次，不会留下没有期限的计数。
 - `get_or_compute` 不做跨调用方的单飞：同一时刻未命中的调用方（同进程或不同进程）各自执行一次 `compute`，条件写落败的调用方读回并返回先写入的值；先写入的值在读回前已过期或被失效时，落败者返回自己算出的值，所以并发调用方不保证拿到同一个值。`compute` 出错时不写入，下次调用重新计算。计算昂贵且必须只算一次时，把计算与写入交给短期限的 `run_exclusive`，取到锁的调用方计算并写入，得到 `None` 的调用方退避后重读。
 - `get_or_compute` 不让缓存故障变成读路径故障：读、条件写或读回返回 `Unavailable` 或 `Indeterminate` 时，照常调用 `compute` 并返回算出的值，原因已由后端写进限频 `warn`。`KeyTooLarge` 与 `ValueTooLarge` 是确定结论，照常返回错误。`get_or_compute_json` 读到解不开的值（类型结构改过）时按未命中计算并用 `insert_with_ttl` 覆盖；值无法编码成 JSON 时返回它但不写入。
-- 跨进程互斥：`run_exclusive` 与 `try_lock` 适合命令单实例、防重复提交这类偶发重复可以接受的场合。Redis 后端全集群互斥，进程内后端只在本进程内，每个命令进程各有一份，启动档命令进程里第一次在进程内后端上取锁时写一条 `warn`，提示设 `cache.backend = "redis"`。锁与缓存值分开存放：只按自己的 `ttl` 到期，不受 `time_to_idle`、容量淘汰、`invalidate` 与 `invalidate_all` 影响，释放锁只有 `release`。`ttl` 只在进程崩溃、来不及释放时兜底。锁没有 fencing token：持有者停顿超过 `ttl` 后别人可以取得同一把锁，Redis 主节点故障切换或 `allkeys-*` 淘汰策略也可能丢失锁（见「Redis 后端」）。正确性依赖互斥的场合（扣库存、单 owner 状态）用 Resident 单 owner 串行，或数据库的唯一约束与行锁。
+- 跨进程互斥：`run_exclusive` 与 `try_lock` 适合命令单实例这类「同一时刻只跑一份」、偶发重复可以接受的场合。`run_exclusive` 在工作结束后立即释放锁，先后到达的两次重复提交会各执行一次，防重复提交因此按时间窗去重，写法见下文。Redis 后端全集群互斥，进程内后端只在本进程内，每个命令进程各有一份，启动档命令进程里第一次在进程内后端上取锁时写一条 `warn`，提示设 `cache.backend = "redis"`。锁与缓存值分开存放：只按自己的 `ttl` 到期，不受 `time_to_idle`、容量淘汰、`invalidate` 与 `invalidate_all` 影响，释放锁只有 `release`。`ttl` 只在进程崩溃、来不及释放时兜底。锁没有 fencing token：持有者停顿超过 `ttl` 后别人可以取得同一把锁，Redis 主节点故障切换或 `noeviction` 以外的淘汰策略也可能丢失锁（见 [Redis 后端](#redis-后端)）。正确性依赖互斥的场合（扣库存、单 owner 状态）用 Resident 单 owner 串行，或数据库的唯一约束与行锁。
 - 没有按标签批量失效（对应 Laravel 的 `Cache::tags(..)->flush()`），一组 key 要一起失效时把组的代次写进 key 前缀：读写前用 `increment("gen:account:7", 0, ttl)` 读出代次 `n`，组内 key 写成 `account:7:v{n}:plan`；整组失效时 `increment("gen:account:7", 1, ttl)`，旧代的 key 不再被读到，按各自的期限过期。代次计数的 `ttl` 不短于组内 key 的 `ttl`，否则计数过期后回到 0，旧代的值重新可见。清空整个 cache 用 `invalidate_all`。
 
 `CacheKey` 是 `Arc<str>`，`CacheValue` 是 `Arc<[u8]>`；进程内后端读取只增加引用计数，不复制 payload。
@@ -118,6 +118,24 @@ async fn reconcile_once(cache: &Cache) -> Result<u64, AppErr> {
 
 `ttl` 取这段工作的最长耗时；命令里返回 503 时以 69 退出，写法见 [运维命令教程](../../docs/guide/09-commands.md#写一条命令)。
 
+HTTP 防重复提交（双击、客户端重发同一表单）按时间窗去重：用 `insert_if_absent` 写一个不主动删除的标记，`window` 内同一个键的后续提交得到 `false`。键里带上调用方身份与表单令牌，不同用户、不同表单互不影响：
+
+```rust
+use kxed_core::{AppErr, StatusCode};
+use kxed_plugin_cache::Cache;
+use std::time::Duration;
+
+async fn admit_submission(cache: &Cache, user: &str, form_token: &str) -> Result<(), AppErr> {
+    let key = format!("submit:{user}:{form_token}");
+    if !cache.insert_if_absent(key, &b""[..], Duration::from_secs(10)).await? {
+        return Err(AppErr::new(StatusCode::CONFLICT, "duplicate submission").with_code("orders_submission_conflict"));
+    }
+    Ok(())
+}
+```
+
+标记在提交失败时也保留到 `window` 结束，失败后要允许立即重试时由调用方 `invalidate` 这个键。提交本身是 Task 时改用 Task 的幂等键，见 [幂等键请求头](../../docs/guide/02-http.md#幂等键请求头)。
+
 ## Config
 
 | key | default | contract |
@@ -139,7 +157,7 @@ async fn reconcile_once(cache: &Cache) -> Result<u64, AppErr> {
 
 每条记录在写入时定下绝对期限（`insert` 取 `cache.time_to_live`，带 `ttl` 的方法取 `ttl`），`time_to_idle` 在命中时续期且不越过这个期限，与 Redis 后端同一语义；期限经 Moka 的逐条 `Expiry` 计算，不设全局 TTL。
 
-`try_lock` 的锁不进 Moka，放在进程内一张单独的表里：不计入 `max_capacity_bytes`、`max_entries` 与 `local_usage()`，不会被容量准入或淘汰丢掉，每次取锁时顺带清掉已到期的锁。
+`try_lock` 的锁不进 Moka，放在进程内一张单独的表里：不计入 `max_capacity_bytes`、`max_entries` 与 `local_usage()`，不会被容量准入或淘汰丢掉。`release` 与 drop 当场删除；表按到期时刻另建有序索引，取锁时只弹出已到期的条目，不扫描全表。表至多 65536 把同时存活的锁，满时新 key 的 `try_lock` 与 `run_exclusive` 返回 `Unavailable`（503）并写一条 `warn`，已持有的 key 照常返回 `None`，有锁释放或到期后恢复。
 
 Moka 0.12 没有后台线程，maintenance 只由 cache 调用顺带触发；写日志满时 insert 等待 maintenance 发出的就绪事件，而这一通知可能在等待者注册前发出，所有写者都在等时就没有调用方再触发 maintenance。plugin 因此在 start 时登记受管任务 `cache-maintenance`，每 300ms（与 Moka 内部的日志同步间隔相同）执行一次 pending maintenance，insert 的等待最长一个间隔；任务随 plugin stop token 结束。
 
@@ -153,7 +171,7 @@ cache 的 Redis 连接、健康检查与关闭都由 `RedisPlugin` 负责。
 - 值 key 是 `kxed:cache:<prefix>:<generation>:<key>`，值前是 9 字节头：一字节标记（空值与未命中因此可以区分）加 8 字节绝对期限。读取用 `GETRANGE` 最多取头加上限再加一字节，超过本进程上限的值（别的进程按更大上限写入）按未命中处理，不整条读进内存。
 - 锁 key 是 `kxed:cache:<prefix>:lock:<key>`，不带 generation 与值头，值就是持有者令牌，`SET NX PX` 的 `PX` 只取锁的 `ttl`，不受 `time_to_idle` 截短；`invalidate` 与 `invalidate_all` 不碰锁 key。释放与 webhook 撤销标记用的比较后删除脚本按 SHA-1 发 `EVALSHA`，服务端没有缓存这段脚本（重启、`SCRIPT FLUSH`、Cluster 的另一个节点）时回 `NOSCRIPT`，改发一次 `EVAL`。
 - `invalidate_all` 对 `kxed:cache:<prefix>:gen` 执行 `INCR`，不 SCAN、不用 hash tag；旧代 key 靠过期自然消失。本进程立即采用新 generation，其他进程最迟在 `cache.redis.generation_refresh_interval` 之后读到。
-- 容量由 Redis 的 `maxmemory` 与淘汰策略承担，`max_capacity_bytes` 与 `max_entries` 不作用于 Redis 后端。依赖 `try_lock` 或 `run_exclusive` 互斥时把 `maxmemory-policy` 设为 `noeviction`：内存满时写入报错，已有的锁不会丢。锁 key 与缓存值都带 `PX`，`allkeys-*` 与 `volatile-*` 两类策略在内存满时都可能在 `ttl` 之前淘汰锁，另一个调用方随即取得同一把锁。
+- 容量由 Redis 的 `maxmemory` 与淘汰策略承担，`max_capacity_bytes` 与 `max_entries` 不作用于 Redis 后端。锁与缓存共用的 Redis 要求 `maxmemory-policy` 为 `noeviction`：内存满时新的写入报错，已有的锁、`insert_if_absent` 标记与 webhook 处理标记不会丢。锁 key 与缓存值都带 `PX`，`allkeys-*` 与 `volatile-*` 两类策略在内存满时都可能在 `ttl` 之前淘汰锁，另一个调用方随即取得同一把锁。
 - Redis Cluster 与 Sentinel 都可用（`redis.url` 写法见 `kxed-plugin-redis` README）。每条命令只涉及一个 key，`increment` 的 `MULTI` 也只有同一个 key，generation key 与值 key 落在不同 slot 不影响读写与 `invalidate_all`。
 - 主节点故障切换期间，调用在 `redis.command_timeout` 内返回 `Unavailable`（`increment` 与 `insert_if_absent` 可能是 `Indeterminate`），切换完成后不重启即恢复。Redis 主从复制是异步的，即使用 `WAIT` 也不保证已确认的写入在故障切换后保留（[Redis replication](https://redis.io/docs/latest/operate/oss_and_stack/management/replication/)）：切换前刚写入的值、计数、`insert_if_absent` 的占位与 `try_lock` 的锁可能丢失，另一个调用方随后能再次取得同一把锁，`invalidate_all` 的 generation 也可能回退到旧值，让旧代的值重新可见到它们过期为止。
 - 启动回滚与 shutdown 不删 Redis 里的数据：共享 key 属于整个集群，单个进程退出不能清空它。

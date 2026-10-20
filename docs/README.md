@@ -20,7 +20,7 @@ kxed 使用同一份 Rust 业务代码、同一个 binary 和同一套 API 运�
 | 选型前确认哪些能力内置、可选或不做 | [产品规格第 1.1 节](SPEC.md#11-能力边界) |
 | 阅读英文版 README、上手教程与运行模型 | [English](en/README.md) |
 | 查进程级缺省行为（日志、监听、panic 策略、入口与停机） | [配置参考的进程缺省行为](CONFIGURATION.md#进程缺省行为) |
-| 跨进程互斥：命令单实例与防重复提交用 Cache 的 `run_exclusive`，锁跨越闭包表达不了的流程时用底层原语 `try_lock` 与 `CacheLock`，同一件事的 Task 只跑一份用互斥键 | [运维命令的写一条命令](guide/09-commands.md#写一条命令)、[后台任务的去重与并发限制](guide/04-tasks.md#去重与并发限制)、[Cache 句柄](../plugins/cache/README.md#cache-句柄) |
+| 跨进程互斥：命令单实例用 Cache 的 `run_exclusive`，防重复提交用 `insert_if_absent` 按时间窗去重，锁跨越闭包表达不了的流程时用底层原语 `try_lock` 与 `CacheLock`，同一件事的 Task 只跑一份用互斥键 | [运维命令的写一条命令](guide/09-commands.md#写一条命令)、[后台任务的去重与并发限制](guide/04-tasks.md#去重与并发限制)、[Cache 句柄](../plugins/cache/README.md#cache-句柄) |
 
 ## 功能合同
 

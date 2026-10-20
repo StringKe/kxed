@@ -13,6 +13,7 @@ mod config;
 mod exclusive;
 mod limits;
 mod lock;
+mod lock_table;
 mod primitives;
 mod scope;
 

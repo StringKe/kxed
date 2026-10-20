@@ -3,6 +3,7 @@
 
 #![cfg(feature = "storage-redis")]
 
+mod exclusive;
 mod lifecycle;
 mod primitives;
 

@@ -8,10 +8,10 @@ use tracing::field::{Field, Visit};
 use tracing::span::{Attributes, Id, Record};
 use tracing::{Event, Level, Metadata, Subscriber};
 
-/// 只数提到 `cache.backend` 的 warn；`set_default` 只作用于当前线程，测试用单线程 runtime。
-struct BackendWarnings(Arc<AtomicUsize>);
+/// 只数文本含给定片段的 warn；`set_default` 只作用于当前线程，测试用单线程 runtime。
+pub(super) struct Warnings(pub(super) &'static str, pub(super) Arc<AtomicUsize>);
 
-impl Subscriber for BackendWarnings {
+impl Subscriber for Warnings {
     fn enabled(&self, _: &Metadata<'_>) -> bool {
         true
     }
@@ -27,8 +27,8 @@ impl Subscriber for BackendWarnings {
     fn event(&self, event: &Event<'_>) {
         let mut message = Message::default();
         event.record(&mut message);
-        if *event.metadata().level() == Level::WARN && message.0.contains("cache.backend") {
-            self.0.fetch_add(1, Ordering::SeqCst);
+        if *event.metadata().level() == Level::WARN && message.0.contains(self.0) {
+            self.1.fetch_add(1, Ordering::SeqCst);
         }
     }
 
@@ -50,7 +50,7 @@ impl Visit for Message {
 
 async fn warnings_after_two_locks(command_process: bool) -> usize {
     let count = Arc::new(AtomicUsize::new(0));
-    let _subscriber = tracing::subscriber::set_default(BackendWarnings(count.clone()));
+    let _subscriber = tracing::subscriber::set_default(Warnings("cache.backend", count.clone()));
     let mut manager = manager();
     if command_process {
         manager.provide_framework_state(CommandProcess).unwrap();

@@ -821,6 +821,7 @@
 - Fly `ResourceContract::icon()` 给 Panel 侧栏的列表条目设图标，缺省 `None`，桌面折叠后显示标题首字。见 [FLY 的 Resource 与页面](docs/FLY.md#resource-与页面)。
 - Livecell runtime 换页时记下离开那一页的滚动位置，站内导航或浏览器后退回到同一地址时恢复，Fly 从详情或编辑回到列表时停在原来那一行附近。见 [LIVECELL 页面和状态生命周期](docs/LIVECELL.md#7-页面和状态生命周期)。
 - `Cache::acquire(key, owner, ttl)`：以 `owner` 占住 key 的租约，`SET NX` 结局未知时读回比对 `owner` 给出确定结论；命令单实例互斥写成一行。见 [cache 的 Cache 句柄](plugins/cache/README.md#cache-句柄)。
+- `IdentitySetError` 实现 `CallFailure` 与到 `AppErr` 的转换（500 `authentication_internal`，`Settled`，响应体固定为 `internal error`），自写认证中间件里 `set_identity(..)?` 直接可用；SPEC 写明 `invalid_identity` 的 400 只归因调用方输入，值来自数据库或认证方时改写 `.map_err(AppErr::internal)?`。见 [SPEC 的 AppErr 与错误响应](docs/SPEC.md#apperr-与错误响应)。
 
 ### 变更
 
@@ -1012,6 +1013,8 @@
 - Fly 从详情进入编辑时地址带 `from=view`：取消回到带同一个 `return_to` 的详情，面包屑是「列表 / 详情 / 编辑」三段，删除成功仍回列表。见 [FLY 的 Resource 与页面](docs/FLY.md#resource-与页面)。
 - SDUI `NumberColumn::currency` 改收 `impl IntoClosure<String>`，与 `NumberEntry::currency` 同签名，多币种列表按行取币种。
 - 已读通知不再用 `opacity: 0.7` 弱化：标题与正文取次要文字色 `--kxed-muted`，色条换成边框色，对比度不低于 4.5:1。
+- Cache 进程内后端的锁表有界：每进程至多 65536 把同时存活的锁，满时新 key 的 `try_lock` 与 `run_exclusive` 返回 `CacheError::Unavailable`（503 `cache_unavailable`）并写一条 warn；到期的锁按到期顺序弹出，取锁不再在全局锁下扫描全表。见 [LIMITS](docs/LIMITS.md)。
+- Cache 文档的 Redis 淘汰策略统一为锁与缓存共用的 Redis 要求 `noeviction`，EC2 与 Kubernetes 部署文档不再把 `volatile-*` 列为可选项，并写出锁 key `kxed:cache:<prefix>:lock:<key>`；HTTP 防重复提交改为 `insert_if_absent` 按时间窗去重，`run_exclusive` 只用于同一时刻只跑一份。见 [cache README 的 Redis 后端](plugins/cache/README.md#redis-后端)。
 
 ### 修复
 

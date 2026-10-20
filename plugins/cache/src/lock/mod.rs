@@ -2,6 +2,8 @@ mod exclusive;
 mod local;
 
 pub(crate) use local::LocalLocks;
+#[cfg(test)]
+pub(crate) use local::MAX_LOCAL_LOCKS;
 
 use crate::handle::{check_key, clamp, Backend};
 use crate::{Cache, CacheError, CacheKey};
@@ -22,7 +24,7 @@ pub struct CacheLock {
 impl Cache {
     /// 不等待：key 上没有未到期的锁时以新令牌占住至多 `ttl` 并返回 `Some`，已被持有时返回 `None`。锁与缓存值分开存放，
     /// `invalidate`、`invalidate_all`、`time_to_idle` 与容量淘汰都不影响它。Redis 后端是锁 key 上的 `SET NX PX`，全集群
-    /// 只有一个持有者，结局是 `Indeterminate` 时读回比对令牌；进程内后端只在本进程内互斥。
+    /// 只有一个持有者，结局是 `Indeterminate` 时读回比对令牌；进程内后端只在本进程内互斥，锁表满时新 key 返回 `Unavailable`。
     pub async fn try_lock(
         &self,
         key: impl Into<CacheKey>,
@@ -32,7 +34,7 @@ impl Cache {
         check_key(&key)?;
         let owner = owner_token();
         let held = match self.backend() {
-            Backend::Local(local) => local.locks.lock(key.clone(), &owner, ttl),
+            Backend::Local(local) => local.locks.lock(key.clone(), &owner, ttl)?,
             #[cfg(feature = "storage-redis")]
             Backend::Redis(redis) => redis.lock(&key, &owner, ttl).await?,
         };

@@ -240,7 +240,7 @@ N>1 preset 显式写出的判死与接管旋钮，以及 `KXED__FABRIC__ALLOW_PR
 
 `app` 与 `split` 的 public workload 都是多副本同时对外服务 HTTP，进程内 session 在那里不成立，两份 manifest 因此只写 `KXED__FABRIC__ALLOW_PROCESS_LOCAL=cache`，`kxed-resources` 的 `redis.toml` 必须给出 `url`。`full-backend` component（`app` 与 `rollback/stage-app` 经它引入）与 `split` 的两个 Deployment 把 `KXED__SESSION__BACKEND`、`KXED__CACHE__BACKEND` 与 `KXED__SECURITY__RATE_LIMIT__BACKEND` 写成 `redis`，session、cache 与限流计数都在共享 Redis 里；`kustomize-contract` 要求 full-backend 的每个 Deployment 都写出这三项、`template` 一项都不写。`cache` 的承认只在换成进程内 cache 的自定义镜像上生效，代价是命中率。
 
-`split` 的 background workload 挂同一个 `kxed-resources` Secret，session 与限流同样落在这个 Redis 里，因此也只写 `cache`；这个取值依赖 Secret 里的 `redis.toml`，搬到没有 Redis 的环境时删掉三项 backend，与 Compose `split`、EC2 `kxed-background.env` 一样写 `cache,session,rate_limit`。cache 的键形如 `kxed:cache:default:<generation>:*` 并带 `PX` 过期，与 session 共用该 Redis 的 `maxmemory`：`noeviction` 下写满后两者的写入都报错，`volatile-*` 策略会连同会话一起淘汰，按业务能接受的一种设置。
+`split` 的 background workload 挂同一个 `kxed-resources` Secret，session 与限流同样落在这个 Redis 里，因此也只写 `cache`；这个取值依赖 Secret 里的 `redis.toml`，搬到没有 Redis 的环境时删掉三项 backend，与 Compose `split`、EC2 `kxed-background.env` 一样写 `cache,session,rate_limit`。缓存、锁与 session 共用该 Redis 的 `maxmemory`，`maxmemory-policy` 设为 `noeviction`，键形式与淘汰策略的影响见 [cache README 的 Redis 后端](../../plugins/cache/README.md#redis-后端)。
 
 `template` 同样是 3 副本、只写 `cache`，但它不带 full-backend 的 `redis.toml` 约定：自有应用注册了 `SecurityPlugin` 或 `SessionPlugin` 时，二选一的改法见 [改造清单](../README.md#改造清单) 的「进程内数据面」一行。
 

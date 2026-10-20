@@ -216,7 +216,7 @@ impl Command for ReconcileOrders {
 }
 ```
 
-另一个实例在跑时 `run_exclusive` 返回 `None`，不执行工作，命令以 503 对应的 69 退出。工作结束、返回错误或 panic 时锁都已释放，下一次运行立即可以取到；释放失败只写一条 warn，不改写工作的结果。`ttl` 只在进程崩溃、来不及释放时兜底，取命令的最长耗时。锁要跨进程可见，所以设 `cache.backend = "redis"`：进程内后端在每个命令进程里各有一份，两次运行互不排斥，命令进程第一次在进程内后端上取锁时写一条 warn 提示这一点。锁的语义见 [cache README 的 Cache 句柄](../../plugins/cache/README.md#cache-句柄)。
+另一个实例在跑时 `run_exclusive` 返回 `None`，不执行工作，命令以 503 对应的 69 退出。工作结束、返回错误或 panic 时锁都已释放，下一次运行立即可以取到；释放失败只写一条 warn，不改写工作的结果。`ttl` 只在进程崩溃、来不及释放时兜底，取命令的最长耗时。锁要跨进程可见，所以设 `cache.backend = "redis"`，该 Redis 的 `maxmemory-policy` 设为 `noeviction`（见 [cache README 的 Redis 后端](../../plugins/cache/README.md#redis-后端)）：进程内后端在每个命令进程里各有一份，两次运行互不排斥，第一次取锁时写一条 warn。锁的语义见 [cache README 的 Cache 句柄](../../plugins/cache/README.md#cache-句柄)。
 
 测试里用 `testing` feature 的 `App::call(["orders", "charge", "create", "7"])` 执行命令，得到退出码、stdout 与 stderr。
 

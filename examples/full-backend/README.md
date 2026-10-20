@@ -25,7 +25,7 @@
 
 `app.key` 是应用主密钥，标准 base64，解码后至少 64 字节；session cookie 的签名密钥按用途从它派生，不另外配置。`auth.jwt.secret` 是受保护路由的 HS256 签名密钥，标准 base64，解码后至少 32 字节。两者只有 `local` 环境带演示值，基础配置不带；其他环境缺少或为空时进程拒绝启动。它们分别由 `KXED__APP__KEY`、`KXED__AUTH__JWT__SECRET` 注入，或由配置目录里的 `app.toml`（`key = ".."`）、`auth.toml`（`[jwt] secret = ".."`）提供；显式写 `session.cookie.protection.key` 时 session 只用它。
 
-`RedisPlugin`、`SessionPlugin::new()`、`CachePlugin::new()` 与 `SecurityPlugin::new()` 总是注册，后端由配置显式选择：`session.backend`、`cache.backend` 与 `security.rate_limit.backend` 缺省是进程内实现 `memory`，external 环境 overlay 把三者都写成 `redis`，共用 `redis.url` 指向的同一个 Redis。cache key 形如 `kxed:cache:default:<gen>:*`，带 PX 过期，部署时要核对该 Redis 的 maxmemory 与淘汰策略。
+`RedisPlugin`、`SessionPlugin::new()`、`CachePlugin::new()` 与 `SecurityPlugin::new()` 总是注册，后端由配置显式选择：`session.backend`、`cache.backend` 与 `security.rate_limit.backend` 缺省是进程内实现 `memory`，external 环境 overlay 把三者都写成 `redis`，共用 `redis.url` 指向的同一个 Redis。cache key 形如 `kxed:cache:default:<gen>:*`，带 PX 过期，部署时按 cache 与 session 的总量设置该 Redis 的 `maxmemory`，`maxmemory-policy` 设为 `noeviction`，见 [cache README 的 Redis 后端](../../plugins/cache/README.md#redis-后端)。
 
 `config/fabric.toml` 设了 `allow_process_local = ["rate_limit"]`：没有 Redis 的集群里整体限流上限是配置值乘以进程数，示例承认这一点；session 与 cache 没有列入，集群里没有 Redis 时启动失败。`trusted_proxy.policy = "peer"` 只写在 `config/environments/local/security.toml`，本机按直连取连接对端作限流来源；local overlay 不进 image，每个部署清单按拓扑写这个键。
 
