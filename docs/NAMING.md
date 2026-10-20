@@ -78,7 +78,7 @@
 | 应用文案 | Livecell 的 `ctx.t`、`ClosureCtx::t`、`Text::resolve(page)` 与底层的自由函数 `app_text`；handler 参数的 `RequestLanguage::t` | 只查应用目录，沿目录的回退链，查不到时是 key |
 | 组件库内置文案 | `Builtin::text(page, key)`、`BuiltinMessage::text(page)`、按 page 延迟解析的 `Builtin::label(key)` 与底层的自由函数 `builtin_text` | 先查应用目录里 page locale 这一种语言的同名 key，再查内置目录 |
 
-`t` 与 `text` 是取一条文案的动词，`resolve` 只用于把已经声明好的文案值（`Text`、`NoticeCopy`）落到一种语言，`label` 只用于组件标签这种 render 时才解析的 `Closure<String>`；带插值参数的同名变体写 `<动词>_with`，见下一条。
+`t` 与 `text` 是取一条文案的动词，`resolve` 只用于把已经声明好的文案值（`Text`、`NoticeCopy`）落到一种语言，`label` 只用于组件标签这种 render 时才解析的 `Closure<String>`；带插值参数的同名变体写 `<动词>_with`，见下一条。Fly 声明里收 `&str` 的 `label` setter 一律是字面文案，参数是目录 key 时写 `label_key`（`TenantRole::label_key`）。
 
 ### 组件开关
 
@@ -158,7 +158,7 @@ HTTP 通用白名单：`not_found`、`unauthorized`、`forbidden`、`conflict`�
 
 账户白名单（auth 与 Fly 共用）：`username_taken`、`password_too_short`、`account_referenced`、`account_transaction_database_mismatch`。
 
-不带域前缀的无效输入码按 `invalid_<物>` 放行，不进白名单：HTTP 的 `invalid_json`、`invalid_form`、`invalid_query`、`invalid_path`、`invalid_body`、`invalid_multipart`、`invalid_page`，账户的 `invalid_credentials`、`invalid_username`、`invalid_password`、`invalid_login_challenge`、`invalid_two_factor`；对象属于某个域时写 `<域>_invalid_<物>`（`tenant_invalid_route`），对象就是域本身时写 `<域>_invalid`（`signature_invalid`）。`invalid_` 之后以域词开头的码由机械检查拒绝，账户表单字段 `invalid_password` 除外。
+不带域前缀的无效输入码按 `invalid_<物>` 放行，不进白名单：HTTP 的 `invalid_json`、`invalid_form`、`invalid_query`、`invalid_path`、`invalid_body`、`invalid_multipart`、`invalid_page`，账户的 `invalid_credentials`、`invalid_username`、`invalid_password`、`invalid_login_challenge`、`invalid_two_factor`，请求身份的 `invalid_identity`，审计的 `invalid_actor`；对象属于某个域时写 `<域>_invalid_<物>`（`tenant_invalid_route`），对象就是域本身时写 `<域>_invalid`（`signature_invalid`）。`invalid_` 之后以域词开头的码由机械检查拒绝，账户表单字段 `invalid_password` 除外。
 
 命令白名单：`usage`、`config`、`unavailable`、`error`、`interrupted`、`cancelled`、`panic`。
 
@@ -188,7 +188,8 @@ Livecell 的 WebSocket 回执与 HTTP 命令响应里的 `error.code`（`page_go
 | `kxed::config` | 配置加载报告 `configuration loaded` 与 `config.strict = false` 时的逐段 warn |
 | `kxed::plugin` | 启动回滚、停机收尾、命令进程的 Plugin 生命周期与 Plugin 托管任务 |
 | `kxed::runtime` | 监听启动、暴露策略与 TLS 证书重载，以及 Livecell 与 Fly 按来源计数时的代理部署提示 |
-| `kxed::livecell` | `plugins/livecell` 下 runtime、SDUI、Fly（含 SeaORM 数据服务与账户 service）与 host adapter 的全部日志，包括 mount、重挂、组件回收、命令超时、上传与跨节点转发；只有上面 `kxed::runtime` 那条代理部署提示例外 |
+| `kxed::livecell` | `plugins/livecell` 下 runtime、SDUI、Fly（含 SeaORM 数据服务与账户 service）与 host adapter 的全部日志，包括 mount、重挂、组件回收、命令超时、上传与跨节点转发；只有上面 `kxed::runtime` 那条代理部署提示与下一行的 `kxed::livecell::admin` 例外 |
+| `kxed::livecell::admin` | Fly 用户管理页、成员页与 `fly` 运维命令的高权限写入成功后各记一条的审计事件；属于 `kxed::livecell` 的子 target，按 `kxed::livecell` 过滤时一并收到 |
 | `kxed::mailbox` | mailbox 的 ask 无路由拒绝与入站 drain 超时 |
 | `kxed::webhook` | 配置了 `webhooks.<name>` 却没有登记来源的提示 |
 | `kxed::stat` | `stat` 命令读不到 `server.addr_file`、改用管理端口 |
@@ -313,7 +314,8 @@ placement 是跨 Fabric 与 Resident 的独立域：Resident 侧指标前缀 `kx
 | `tests/runtime` | 测试 target 按主题命名 | 仓库根 `tests/` 下的进程验证目录是已定布局 |
 | `crates/smoke/` | 命令末段是动作表里的词 | 只给进程测试用的夹具 binary，命令名是测试场景名（`smoke greet`、`probe ping`），不编进任何应用 |
 | 2026-10-12 及以前的验收记录文件名 | 验收记录命名 | 历史记录不改名，规则从 2026-10-13 起按日期生效 |
-| `erased_entry`、`ConfigCheckOutcome`、`HandlesAttribute`、`Handles::handle`、`Resident::Error`、`TaskSpec::Error`、`dispatch_local_until`、`dispatch_reply_bytes` | `#[doc(hidden)]` 与 `__private` 的名字不进用户能看到的输出 | rustc 在宏的 E0277 里附加的 `required by a bound in ..` 与 `the trait .. is not implemented for ..` 两行按定义处的路径写出它们，`on_unimplemented` 与 `#[diagnostic::do_not_recommend]` 改不了这两行；首行、标签与 note 由 `on_unimplemented` 给出，解读见 [macros README 的 E0277 报错](../crates/macros/README.md#e0277-报错) |
+| `Handles::handle`、`Resident::Error`、`TaskSpec::Error` | 无命名规则；登记供编译报错里查名字 | 用户实现的公开 trait 成员，不是隐藏名；rustc 的 E0277 附加行把它们写成定义处的路径，解读同下一行 |
+| `erased_entry`、`ConfigCheckOutcome`、`HandlesAttribute`、`dispatch_local_until`、`dispatch_reply_bytes` | 无命名规则；登记供编译报错里查名字 | 宏展开用的框架内部名，用户不会实现也不会调用；rustc 在宏的 E0277 里附加的 `required by a bound in ..` 与 `the trait .. is not implemented for ..` 两行按定义处的路径写出它们，`on_unimplemented` 与 `#[diagnostic::do_not_recommend]` 改不了这两行；首行、标签与 note 由 `on_unimplemented` 给出，解读见 [macros README 的 E0277 报错](../crates/macros/README.md#e0277-报错) |
 
 ## 12. 机械检查的出处
 

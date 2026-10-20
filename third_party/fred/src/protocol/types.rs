@@ -62,11 +62,10 @@ impl ProtocolFrame {
     matches!(*self, ProtocolFrame::Resp3(_))
   }
 
-  /// kxed patch: convert a reply read from a pipelined connection.
+  /// kxed patch: 转换从流水线连接读到的回复。
   ///
-  /// `Resp2Frame::into_resp3` turns every array shaped like `["message", ..]` into a pubsub push frame, at any
-  /// depth. That is only correct on a RESP2 connection that has subscribed; elsewhere such arrays are ordinary
-  /// replies (an `LRANGE` of a list holding those values, for example) and must keep their shape.
+  /// `Resp2Frame::into_resp3` 会把任意深度形如 `["message", ..]` 的数组都转成 pubsub 推送帧。
+  /// 这只对已订阅的 RESP2 连接成立；其他连接上这类数组是普通回复（例如 `LRANGE` 读到恰好是这些值的列表），必须保持原样。
   pub fn into_resp3_reply(self, subscribed: bool) -> Resp3Frame {
     match self {
       ProtocolFrame::Resp2(frame) if !subscribed => resp2_reply_into_resp3(frame),
@@ -75,7 +74,7 @@ impl ProtocolFrame {
   }
 }
 
-/// kxed patch: the non-pubsub branch of `Resp2Frame::into_resp3`, applied recursively.
+/// kxed patch: `Resp2Frame::into_resp3` 去掉 pubsub 分支后的递归转换。
 fn resp2_reply_into_resp3(frame: Resp2Frame) -> Resp3Frame {
   match frame {
     Resp2Frame::SimpleString(data) => Resp3Frame::SimpleString { data, attributes: None },

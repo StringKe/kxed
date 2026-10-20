@@ -387,9 +387,8 @@ pub fn prepare_command<C: ClientLike>(client: &C, command: &mut Command) -> Dura
     .unwrap_or_else(|| client.inner().default_command_timeout())
 }
 
-/// kxed patch: a caller that drops the request future (an outer `timeout`, `select!` or task abort) never reaches the
-/// `map_err` that marks the command as timed out, so a command still queued behind a reconnect would be written
-/// afterwards. Marking it when the future is dropped lets `write_command` and `retry_buffer` skip it.
+/// kxed patch: 调用方丢弃请求 future（外层 `timeout`、`select!` 或任务中止）时，标记命令超时的 `map_err` 不会执行，
+/// 排在重连之后的命令仍会被写出。future 被丢弃时就标记它，`write_command` 与 `retry_buffer` 因此会跳过。
 struct AbandonOnDrop(RefCount<AtomicBool>);
 
 impl Drop for AbandonOnDrop {

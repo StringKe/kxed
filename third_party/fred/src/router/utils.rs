@@ -256,7 +256,7 @@ pub async fn process_response(
 
   match result {
     Some(Ok(frame)) => {
-      // kxed patch: see `Connection::subscribed`.
+      // kxed patch: 见 `Connection::subscribed`。
       let subscribed = router.get_connection_mut(server).is_some_and(|conn| conn.subscribed);
       let frame = match responses::preprocess_frame(inner, server, frame, subscribed) {
         Ok(frame) => frame,

@@ -164,8 +164,7 @@ fn is_resp3_invalidation(_: &Resp3Frame) -> bool {
 ///
 /// If not then return it to the caller for further processing.
 ///
-/// kxed patch: `subscribed` is `Connection::subscribed`. Without a subscription only push frames are out-of-band;
-/// an array is the reply to the command at the front of the queue whatever its first element is.
+/// kxed patch: `subscribed` 即 `Connection::subscribed`。没有订阅时只有 push 帧是带外的；数组无论首元素是什么，都是队首命令的回复。
 pub fn check_pubsub_message(
   inner: &RefCount<ClientInner>,
   server: &Server,

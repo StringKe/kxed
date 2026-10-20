@@ -817,7 +817,7 @@ impl ClientInner {
             },
             _ => Err(c),
           };
-          // kxed patch: the caller incremented cmd_buffer_len before sending and only undoes it on Err.
+          // kxed patch: 调用方在发送前已递增 cmd_buffer_len，只在 Err 时回退。
           if result.is_ok() {
             self.counters.decr_cmd_buffer_len();
           }
@@ -856,7 +856,7 @@ impl ClientInner {
             },
             _ => Err(v),
           };
-          // kxed patch: the caller incremented cmd_buffer_len before sending and only undoes it on Err.
+          // kxed patch: 调用方在发送前已递增 cmd_buffer_len，只在 Err 时回退。
           if result.is_ok() {
             self.counters.decr_cmd_buffer_len();
           }

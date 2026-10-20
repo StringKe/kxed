@@ -415,10 +415,9 @@ impl ExclusiveConnection {
     self.transport.send(frame).await?;
 
     match self.transport.next().await {
-      // kxed patch: an exclusive connection never subscribes.
+      // kxed patch: 独占连接不会订阅。
       Some(result) => result.map(|f| f.into_resp3_reply(false)),
-      // kxed patch: the stream ends only on EOF (a RESP null arrives as `Some`), so a peer that closes during the
-      // handshake is an IO error that reconnects instead of a null reply misread as a protocol error.
+      // kxed patch: 流只在 EOF 时结束（RESP null 以 `Some` 到达），握手期间对端关闭因此是触发重连的 IO 错误，不会被当成 null 回复而误报协议错误。
       None => Err(Error::new(ErrorKind::IO, "Connection closed before reply.")),
     }
   }
@@ -745,8 +744,7 @@ pub struct Connection {
   pub counters:     Counters,
   pub last_write:   Option<Instant>,
   pub blocked:      bool,
-  /// kxed patch: whether a subscription command was written on this connection. Only then can an array reply be
-  /// an out-of-band pubsub frame; before that every frame answers the command at the front of `buffer`.
+  /// kxed patch: 本连接是否写出过订阅命令。只有写出之后数组回复才可能是带外的 pubsub 帧；此前每一帧都是 `buffer` 队首命令的回复。
   pub subscribed:   bool,
   #[cfg(feature = "replicas")]
   pub replica:      bool,
@@ -821,7 +819,7 @@ impl Connection {
 
   /// Put a command at the back of the in-flight command buffer.
   pub fn push_command(&mut self, mut cmd: Command) {
-    // kxed patch: see `Connection::subscribed`.
+    // kxed patch: 见 `Connection::subscribed`。
     if cmd.kind.is_pubsub() {
       self.subscribed = true;
     }
@@ -841,7 +839,7 @@ impl Connection {
   #[inline(always)]
   pub async fn read(&mut self) -> Result<Option<Resp3Frame>, Error> {
     match self.transport.next().await {
-      // kxed patch: see `Connection::subscribed`.
+      // kxed patch: 见 `Connection::subscribed`。
       Some(f) => f.map(|f| Some(f.into_resp3_reply(self.subscribed))),
       None => Ok(None),
     }
