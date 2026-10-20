@@ -169,7 +169,7 @@ pub const RULES: &[Rule] = &[
     },
     Rule {
         modules: &["fault_matrix.rs"],
-        text: "docs/FAULT-MATRIX.md cells are a PASS linking a docs/verification record and naming the revision it ran on, an UNKNOWN linking a docs/KNOWN-ISSUES.md row anchor, or 不适用",
+        text: "docs/FAULT-MATRIX.md cells are a PASS linking a docs/verification record and naming the revision it ran on, an UNKNOWN linking a docs/KNOWN-ISSUES.md row anchor, or 不适用, and a PASS fails once a case file named in its row's first column or in the cell changed after that revision",
     },
     Rule {
         modules: &["verification_unknowns.rs"],

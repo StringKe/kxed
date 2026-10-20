@@ -143,6 +143,8 @@ HTTP 阶段启动完整 `kxed::App`，通过同一条 keep-alive TCP connection 
 
 TCP EOF 后 session teardown 只作为 `INFO` 输出，不能替代 O4 的 membership death 证据。`received_delta` 必须来自本次命令前后的新差值，历史累计量不能通过 O2 或 O5。
 
+O4 与 O4b 是故障场景，本机放置即可判定，证据按可靠性登记在 [故障矩阵的进程与集群一节](FAULT-MATRIX.md#进程与集群)，不随性能批次的 AWS 复测。
+
 全部 harness 被测进程（含 late process）由 launcher 注入同一个 harness PSK（`kxed_bench::launch::FABRIC_PSK`），O1-O6 一律在带 PSK 的加密路径上运行；用 `ConfigLoader::testing()` 的 worker 不读进程环境变量，显式覆盖 `fabric.psk`。`KXED_BENCH_FABRIC_N=31` 的运行需要 32 个隔离实例位，未在满足该放置的环境上运行，状态为 UNKNOWN；单机共享 CPU 的运行不满足放置前提，结果不能判定 PASS 或 FAIL。
 
 ### 3.5 Resident 多进程门禁
@@ -227,6 +229,8 @@ E 系列与 saturate 的 Event 驱动经 `kxed_event::EventService::emit` 直接
 | E5 崩溃与重入 | N=2 中 SIGKILL 一个进程，存活进程处理 48 个事件，再启动替代进程 | 替代进程不重放离线期间的事件；成员和连接汇合后两个进程都处理新的 48 个事件 |
 | E6 排空与资源 | 第二个监听者积压 64 个已接纳事件后退出每个 App | 每个监听者都完成 64 个回调，inflight bytes 归零，所有进程退出并回收；报告退出耗时 |
 | E7 纯计算监听者 | N=1/2/4/8/10，单发布者窗口 32，预热 32 个事件后每轮发布 256 个，测 3 轮；每个进程的两个监听者各执行与 Task 相同的 4,000,000 次整数计算 | 每个监听者逐项验证结果与 sequence，checksum 和完成数准确，丢弃、重复、无效结果为 0；分别报告发布事件/s、完成计算/s、计算完成延迟、CPU 和 RSS |
+
+E4 至 E6 是故障场景，本机放置即可判定，证据按可靠性登记在 [故障矩阵的进程与集群一节](FAULT-MATRIX.md#进程与集群)；E5 只在 N=2 时运行，只取故障场景的证据时设 `KXED_BENCH_EVENT_NODES=2`，健康轮次照常在这一档运行。
 
 `EVENT_RESULT` 同时输出尝试、接纳、拒绝、完成回调、每个监听者计数、Event/s、callback/s、传播 p50/p95/p99、CPU 和 RSS。`publisher_p50_us` 按首个进程的监听样本统计，`remote_p50_us` 按其余进程统计；单发布者时分别对应发布端与远端，多发布者时仅表示观察进程分组。每个事件广播到 N 个进程会产生 `2 × N` 个回调；callback/s 增长不等同于发布吞吐增长。`EVENT_MEDIAN` 汇总 3 轮中位 callback/s，不预设广播吞吐随 N 线性增长的门槛。
 

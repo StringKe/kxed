@@ -1,14 +1,15 @@
 //! 故障矩阵是可靠性证据的索引：格子写成 PASS 却没有记录，或写 UNKNOWN 却找不到登记的缺口，读者会按错的结论上线。
-//! UNKNOWN 必须链到已知问题表格里用 `<a id>` 标出的具体行，只链节标题说明不了缺的是哪一项。PASS 写出实际运行的
-//! revision：一份记录里的场景可能跑在文件名之外的提交上，不写出来读者会把落后几百个提交的结果当成当前代码的证据。
+//! UNKNOWN 必须链到已知问题表格里用 `<a id>` 标出的具体行。PASS 写出实际运行的 revision，它之后首列点名的用例文件
+//! 又有提交改动时，那次运行跑的是旧用例体，证明不了当前用例，格子必须重跑改链或改成 UNKNOWN。
 
 use super::commits::is_hash;
-use super::markdown::{outline, Cell};
+use super::markdown::{outline, Cell, Row};
 use super::{read, Tracked};
 use anyhow::Result;
 use percent_encoding::percent_decode_str;
 use std::collections::BTreeSet;
 use std::path::Path;
+use std::process::Command;
 
 pub const MATRIX: &str = "docs/FAULT-MATRIX.md";
 pub const KNOWN_ISSUES: &str = "docs/KNOWN-ISSUES.md";
@@ -42,18 +43,35 @@ pub fn run(root: &Path, tracked: &Tracked) -> Result<Vec<String>> {
         return Ok(Vec::new());
     }
     let rows = row_anchors(&read(root, KNOWN_ISSUES)?);
-    let record = |path: &str| read(root, path).ok();
-    Ok(check(&read(root, MATRIX)?, tracked, &rows, &record))
+    let records = |path: &str| read(root, path).ok();
+    let changed = |revision: &str, paths: &[String]| changed_since(root, revision, paths);
+    let cases = |name: &str| defining_files(root, name);
+    let evidence = Evidence {
+        records: &records,
+        changed: &changed,
+        cases: &cases,
+    };
+    Ok(check(&read(root, MATRIX)?, tracked, &rows, &evidence))
 }
 
 /// 读取 `docs/verification/` 下记录正文的函数，缺失时返回 `None`。
 pub type Records<'a> = &'a dyn Fn(&str) -> Option<String>;
+/// 给定 revision 与用例文件，返回其中在该 revision 之后有提交改动的文件；revision 不是提交时返回错误。
+pub type Changed<'a> = &'a dyn Fn(&str, &[String]) -> Result<Vec<String>, String>;
+/// 返回定义了这个用例函数的已跟踪 Rust 文件。
+pub type Cases<'a> = &'a dyn Fn(&str) -> Result<Vec<String>, String>;
+
+pub struct Evidence<'a> {
+    pub records: Records<'a>,
+    pub changed: Changed<'a>,
+    pub cases: Cases<'a>,
+}
 
 pub fn check(
     source: &str,
     tracked: &Tracked,
     rows: &BTreeSet<String>,
-    records: Records,
+    evidence: &Evidence,
 ) -> Vec<String> {
     let mut failures = Vec::new();
     for table in outline(source).tables {
@@ -61,17 +79,19 @@ pub fn check(
         if heads.clone().any(|head| head == METHOD) {
             continue;
         }
-        let evidence: Vec<usize> = heads
+        let columns: Vec<usize> = heads
             .enumerate()
             .filter(|(_, head)| !LABELS.iter().any(|label| head.starts_with(label)))
             .map(|(index, _)| index)
             .collect();
         for row in &table.rows {
-            for index in &evidence {
+            for index in &columns {
                 let Some(cell) = row.cells.get(*index) else {
                     continue;
                 };
-                if let Some(problem) = verdict(cell, tracked, rows, records) {
+                let problem = verdict(cell, tracked, rows, evidence.records)
+                    .or_else(|| stale(row, cell, tracked, evidence));
+                if let Some(problem) = problem {
                     failures.push(format!("{MATRIX}:{}: {problem}", row.line));
                 }
             }
@@ -122,4 +142,86 @@ fn verdict(
     Some(format!(
         "a cell holds `{text}`; write a linked PASS, a linked UNKNOWN or {NOT_APPLICABLE}"
     ))
+}
+
+/// 已通过格式核对的 PASS 格：首列与本格点名的用例文件在括号里第一个 revision 之后有提交改动时报告。
+fn stale(row: &Row, cell: &Cell, tracked: &Tracked, evidence: &Evidence) -> Option<String> {
+    if !cell.text.trim().starts_with("PASS") {
+        return None;
+    }
+    let revision = cell.code.iter().find(|code| is_hash(code))?;
+    let mut files = BTreeSet::new();
+    let named = row.cells.first().into_iter().chain([cell]);
+    for code in named.flat_map(|named| &named.code) {
+        if tracked.is_file(code) {
+            files.insert(code.clone());
+        } else if is_case_name(code) {
+            match (evidence.cases)(code) {
+                Ok(found) => files.extend(found),
+                Err(error) => {
+                    return Some(format!(
+                        "could not find the file that defines `{code}`: {error}"
+                    ))
+                }
+            }
+        }
+    }
+    if files.is_empty() {
+        return None;
+    }
+    let files: Vec<String> = files.into_iter().collect();
+    match (evidence.changed)(revision, &files) {
+        Ok(changed) if changed.is_empty() => None,
+        Ok(changed) => Some(format!("a PASS cell names revision `{revision}`, but `{}` changed in a later commit, so that run tested an older case body; rerun the case and link the new record, or write a linked UNKNOWN until it is rerun", changed.join("`, `"))),
+        Err(error) => Some(format!("a PASS cell names revision `{revision}`, which cannot be compared with HEAD for the cases this row names: {error}")),
+    }
+}
+
+/// 至少含两个下划线的蛇形标识符才当作用例函数名；轮次名、步骤名与单个词不解析。
+fn is_case_name(code: &str) -> bool {
+    code.matches('_').count() >= 2
+        && !code.starts_with('_')
+        && !code.ends_with('_')
+        && code
+            .bytes()
+            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'_')
+}
+
+fn changed_since(root: &Path, revision: &str, paths: &[String]) -> Result<Vec<String>, String> {
+    let output = Command::new("git")
+        .current_dir(root)
+        .args(["diff", "--name-only", revision, "HEAD", "--"])
+        .args(paths)
+        .output()
+        .map_err(|error| format!("could not run git diff: {error}"))?;
+    if !output.status.success() {
+        return Err(String::from_utf8_lossy(&output.stderr).trim().to_owned());
+    }
+    let listed = String::from_utf8_lossy(&output.stdout);
+    Ok(listed.lines().map(str::to_owned).collect())
+}
+
+/// `git grep` 没有匹配时以 1 退出，这是「没有这个用例」，不是错误。
+fn defining_files(root: &Path, name: &str) -> Result<Vec<String>, String> {
+    let output = Command::new("git")
+        .current_dir(root)
+        .args([
+            "grep",
+            "-l",
+            "-w",
+            "-e",
+            &format!("fn {name}"),
+            "--",
+            "*.rs",
+        ])
+        .output()
+        .map_err(|error| format!("could not run git grep: {error}"))?;
+    match output.status.code() {
+        Some(0) => Ok(String::from_utf8_lossy(&output.stdout)
+            .lines()
+            .map(str::to_owned)
+            .collect()),
+        Some(1) => Ok(Vec::new()),
+        _ => Err(String::from_utf8_lossy(&output.stderr).trim().to_owned()),
+    }
 }

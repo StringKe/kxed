@@ -1,23 +1,54 @@
-use super::fault_matrix::{check, row_anchors};
+use super::fault_matrix::{check, row_anchors, Evidence};
 use super::Tracked;
 use std::collections::BTreeSet;
 
 const KNOWN_ISSUES: &str = "| 项目 | 状态 |\n|---|---|\n| <a id=\"tidb-clock\"></a>TiDB 时钟跳变 | UNKNOWN |\n\n### 缺少验证证据\n";
+const CASE_FILE: &str = "capabilities/task/tests/storage_sql/clock.rs";
+const EDITED_FILE: &str = "capabilities/task/tests/storage_sql/edited.rs";
 
 fn tracked() -> Tracked {
     Tracked::new([
         "docs/verification/2026-10-14-aaaa1111-r50.md".to_owned(),
         "docs/verification/README.md".to_owned(),
+        CASE_FILE.to_owned(),
+        EDITED_FILE.to_owned(),
     ])
 }
 
-fn found(cells: &str) -> Vec<String> {
-    let matrix = format!("| 故障 | 做法 |\n| --- | --- |\n| 停机 | `docker stop` |\n\n| 能力 | 故障 | PostgreSQL | TiDB |\n| --- | --- | --- | --- |\n| Task | 时钟跳变 | {cells} |\n");
-    let record = |path: &str| {
+/// `EDITED_FILE` 在 `bbbb2222` 之后有提交改动；`eeee5555` 不是提交。
+fn found_in_row(label: &str, cells: &str) -> Vec<String> {
+    let matrix = format!("| 故障 | 做法 |\n| --- | --- |\n| 停机 | `docker stop` |\n\n| 能力 | 故障 | PostgreSQL | TiDB |\n| --- | --- | --- | --- |\n| {label} | 时钟跳变 | {cells} |\n");
+    let records = |path: &str| {
         (path == "docs/verification/2026-10-14-aaaa1111-r50.md")
-            .then(|| "代码身份 `bbbb2222`，轮次运行在 `cccc3333` 上".to_owned())
+            .then(|| "代码身份 `bbbb2222`，轮次运行在 `cccc3333` 上，`eeee5555` 不可达".to_owned())
     };
-    check(&matrix, &tracked(), &row_anchors(KNOWN_ISSUES), &record)
+    let changed = |revision: &str, paths: &[String]| -> Result<Vec<String>, String> {
+        match revision {
+            "eeee5555" => Err("fatal: bad revision 'eeee5555'".to_owned()),
+            "bbbb2222" => Ok(paths
+                .iter()
+                .filter(|path| *path == EDITED_FILE)
+                .cloned()
+                .collect()),
+            _ => Ok(Vec::new()),
+        }
+    };
+    let cases = |name: &str| -> Result<Vec<String>, String> {
+        Ok(match name {
+            "a_jump_keeps_the_lease" => vec![EDITED_FILE.to_owned()],
+            _ => Vec::new(),
+        })
+    };
+    let evidence = Evidence {
+        records: &records,
+        changed: &changed,
+        cases: &cases,
+    };
+    check(&matrix, &tracked(), &row_anchors(KNOWN_ISSUES), &evidence)
+}
+
+fn found(cells: &str) -> Vec<String> {
+    found_in_row("Task", cells)
 }
 
 #[test]
@@ -93,6 +124,72 @@ fn an_unknown_must_link_a_row_anchor_not_a_section() {
             "{failures:?}"
         );
     }
+}
+
+const PASS_AT_B: &str = "[PASS](verification/2026-10-14-aaaa1111-r50.md#结果)（`bbbb2222`）";
+
+#[test]
+fn a_pass_whose_named_case_file_is_unchanged_since_its_revision_is_accepted() {
+    let label = format!("Task（`{CASE_FILE}`）");
+    assert_eq!(
+        found_in_row(&label, &format!("{PASS_AT_B} | 不适用")),
+        Vec::<String>::new()
+    );
+    let unresolved = "Task（`task-sql` 的 `paused_` 与 `an_unknown_case_name`）";
+    assert_eq!(
+        found_in_row(unresolved, &format!("{PASS_AT_B} | 不适用")),
+        Vec::<String>::new()
+    );
+}
+
+/// 用例改写之后那次运行跑的是旧用例体，PASS 不再证明当前用例。
+#[test]
+fn a_pass_whose_named_case_file_changed_after_its_revision_is_reported() {
+    for label in [
+        format!("Task（`{EDITED_FILE}`）"),
+        "Task（`a_jump_keeps_the_lease`）".to_owned(),
+    ] {
+        let failures = found_in_row(&label, &format!("{PASS_AT_B} | 不适用"));
+        assert_eq!(failures.len(), 1, "{label}: {failures:?}");
+        assert!(
+            failures[0].contains(&format!("`{EDITED_FILE}` changed in a later commit"))
+                && failures[0].contains("rerun the case"),
+            "{failures:?}"
+        );
+    }
+    let later = "[PASS](verification/2026-10-14-aaaa1111-r50.md#结果)（`cccc3333`）";
+    let label = format!("Task（`{EDITED_FILE}`）");
+    assert_eq!(
+        found_in_row(&label, &format!("{later} | 不适用")),
+        Vec::<String>::new()
+    );
+}
+
+#[test]
+fn a_case_file_named_inside_the_pass_cell_is_checked_too() {
+    let cell = format!(
+        "[PASS](verification/2026-10-14-aaaa1111-r50.md#结果)（`bbbb2222`，`{EDITED_FILE}`）"
+    );
+    let failures = found(&format!("{cell} | 不适用"));
+    assert_eq!(failures.len(), 1, "{failures:?}");
+    assert!(
+        failures[0].contains("changed in a later commit"),
+        "{failures:?}"
+    );
+}
+
+#[test]
+fn a_revision_that_cannot_be_compared_is_reported() {
+    let cell = "[PASS](verification/2026-10-14-aaaa1111-r50.md#结果)（`eeee5555`）";
+    let failures = found_in_row(
+        &format!("Task（`{CASE_FILE}`）"),
+        &format!("{cell} | 不适用"),
+    );
+    assert_eq!(failures.len(), 1, "{failures:?}");
+    assert!(
+        failures[0].contains("cannot be compared with HEAD"),
+        "{failures:?}"
+    );
 }
 
 #[test]

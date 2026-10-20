@@ -1,10 +1,9 @@
-//! 环境变量、span 与 xtask 命令名：测试与基准变量写 `KXED_TEST_<域或工具>_*`、`KXED_BENCH_<工具或域>_*`，`benchmark/` 下的单下划线变量
-//! 都是基准变量，整数时长的单位后缀只用 `_SECS`、`_MS`；span 名是点分小写的 `<域>.<动作>`；xtask 命令以实现模块名开头，入口函数叫 `run`。
+//! 环境变量名：测试与基准变量写 `KXED_TEST_<域或工具>_*`、`KXED_BENCH_<工具或域>_*`，`benchmark/` 下的单下划线变量
+//! 都是基准变量，整数时长的单位后缀只用 `_SECS`、`_MS`。
 
-use super::exceptions::{HISTORY_REGISTRIES, HOST_VARIABLES, XTASK_COMMANDS};
+use super::exceptions::{HISTORY_REGISTRIES, HOST_VARIABLES};
 use crate::docs_check::env_names::{is_tool_or_host, BOOTSTRAP};
 
-pub(super) const XTASK_MAIN: &str = "tools/xtask/src/main.rs";
 const PREFIX: &str = "KXED_";
 const ORDERED: &[&str] = &["TEST", "BENCH"];
 const BENCHMARK: &str = "benchmark/";
@@ -50,10 +49,6 @@ const TEST_ROOTS: &[&str] = &[
     "examples/",
     "tests/",
 ];
-/// span 宏与经 `kxed_core::trace::instrument(parent, name)` 交给 facade 的远端父 span。
-const SPAN_CALLS: &[&str] = &["span!(", "trace::instrument("];
-/// 名字前面的 `parent:`、`Level::INFO,` 最多占这么多行。
-pub(super) const SPAN_LINES: usize = 3;
 
 /// 单下划线的 `KXED_<X>_TEST_..` 与 `KXED_<X>_BENCH_..` 把域写在了前面，gate 按 `KXED_TEST_` 前缀清除变量时清不到。
 pub(super) fn env_failures(name: &str, lines: &[&str]) -> Vec<String> {
@@ -128,102 +123,4 @@ fn variables(line: &str) -> Vec<&str> {
         }
     }
     found
-}
-
-/// `info_span!("task.run")`、`span!(Level::INFO, "http.request")` 与 `trace::instrument(parent, "event.handle")` 的名字；`target:` 后的字面量不是名字。
-pub(super) fn span_failures(name: &str, lines: &[&str]) -> Vec<String> {
-    let mut failures = Vec::new();
-    for (index, line) in lines.iter().enumerate() {
-        if super::is_comment(line) {
-            continue;
-        }
-        let Some(rest) = SPAN_CALLS
-            .iter()
-            .find_map(|call| line.split_once(call).map(|(_, rest)| rest))
-        else {
-            continue;
-        };
-        let following = lines.iter().skip(index + 1).take(SPAN_LINES).copied();
-        let arguments: String = std::iter::once(rest).chain(following).collect();
-        let Some(span) = span_name(&arguments) else {
-            continue;
-        };
-        if !is_dotted(span) {
-            failures.push(format!(
-                "{name}:{}: span `{span}` is not a dotted lowercase `<domain>.<action>` name",
-                index + 1
-            ));
-        }
-    }
-    failures
-}
-
-pub(super) fn span_name(arguments: &str) -> Option<&str> {
-    let mut rest = arguments;
-    loop {
-        let (before, after) = rest.split_once('"')?;
-        let (literal, tail) = after.split_once('"')?;
-        if !before.trim_end().ends_with("target:") {
-            return Some(literal);
-        }
-        rest = tail;
-    }
-}
-
-fn is_dotted(span: &str) -> bool {
-    let mut parts = span.split('.');
-    let domain = parts.next().unwrap_or_default();
-    let actions: Vec<&str> = parts.collect();
-    !domain.is_empty()
-        && domain.bytes().all(|byte| byte.is_ascii_lowercase())
-        && !actions.is_empty()
-        && actions.iter().all(|action| {
-            !action.is_empty()
-                && action
-                    .bytes()
-                    .all(|byte| byte.is_ascii_lowercase() || byte == b'_')
-        })
-}
-
-/// `"code-shape" => code_shape::run(args)` 一类分支：命令名以模块名开头，入口函数叫 `run`。
-pub(super) fn xtask_command_failures(name: &str, lines: &[&str]) -> Vec<String> {
-    let mut failures = Vec::new();
-    for (index, line) in lines.iter().enumerate() {
-        let Some((command, rest)) = branch(line) else {
-            continue;
-        };
-        let Some(path) = rest
-            .split(|character: char| {
-                !(character.is_ascii_alphanumeric() || character == '_' || character == ':')
-            })
-            .find(|token| token.contains("::"))
-        else {
-            continue;
-        };
-        if XTASK_COMMANDS.contains(&(command, path)) {
-            continue;
-        }
-        let module = path
-            .split("::")
-            .next()
-            .unwrap_or_default()
-            .replace('_', "-");
-        let entry = path.rsplit("::").next().unwrap_or_default();
-        if !command.starts_with(&module) || entry != "run" {
-            failures.push(format!("{name}:{}: `{command}` dispatches to `{path}`; name the command after its module `{module}` and call the module's `run`", index + 1));
-        }
-    }
-    failures
-}
-
-/// `"<command>" => <rest>` 的命令名与箭头后的文本。
-fn branch(line: &str) -> Option<(&str, &str)> {
-    let rest = line.trim_start().strip_prefix('"')?;
-    let (command, rest) = rest.split_once('"')?;
-    let rest = rest.trim_start().strip_prefix("=>")?;
-    let kebab = !command.is_empty()
-        && command
-            .bytes()
-            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-');
-    kebab.then_some((command, rest))
 }

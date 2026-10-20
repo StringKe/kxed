@@ -128,6 +128,8 @@ async fn main() -> kxed::Result<()> {
 
 Declaring `#[event]` and `#[on]` registers them, so nothing is registered on `App`. Counters recorded with `kxed::metrics::counter!` appear in `/metrics` automatically, with no Prometheus text to assemble by hand.
 
+For the demo this page lets the client report its own `user` in the first frame, so any client can claim someone else's uid, receive the `push` meant for them and post under their name. A real application takes the uid only from the authenticated identity: `socket.bind(socket.require_identity().await?.uid())?`, a uid that carries the guard so revoking the credentials can close the connection; the `user` of `ChatPosted` comes from the same identity, not from a field the client sent. See the [authentication guide](13-auth.md) for signing in and the [security boundary of the full-backend example](../../../examples/full-backend/README.md#安全边界) for the complete approach.
+
 ## Verification
 
 ```bash exec

@@ -334,8 +334,9 @@ placement 是跨 Fabric 与 Resident 的独立域：Resident 侧指标前缀 `kx
 | SDUI、Fly 与 engine（`plugins/livecell/engine/src/elements/` 除外）里第一个参数收 `bool` 的公开 setter 以 `with_` 开头或登记在例外表，无参 setter 不以 `show_`、`hide_` 开头，无参的 `with_x()` 不以 `able` 结尾，有收闭包 `visible` 的 impl 同时有 `hidden_if` | `code-shape` | `tools/xtask/src/code_shape/naming/switches.rs` |
 | tracing 字段不叫 `detail`、`err`、`op`，时长不用 `?` 打印 | `code-shape` | `tools/xtask/src/code_shape/naming/fields.rs` |
 | 用例名前缀、`roundtrip`、两词以内只给 `_entry`、`shared_` 后面是 `database_` 或 `redis_` 且必须 `#[ignore]` | `code-shape` | `tools/xtask/src/code_shape/naming/cases.rs` |
-| 测试与基准变量的前缀顺序，测试代码、测试 shell 脚本与浏览器端到端用例读写的单下划线变量以 `KXED_TEST_` 开头，`benchmark/` 下的单下划线变量以 `KXED_BENCH_` 开头，整数时长的单位后缀只有 `_SECS`、`_MS`，span 名点分，xtask 命令与模块对应 | `code-shape` | `tools/xtask/src/code_shape/naming/vars.rs` |
-| 每个 `trace::instrument` 的名字在 `crates/kxed/src/telemetry/span.rs` 有一行同名的 span 字面量，每一行都有调用方 | `code-shape` | `tools/xtask/src/code_shape/naming/spans.rs` |
+| 测试与基准变量的前缀顺序，测试代码、测试 shell 脚本与浏览器端到端用例读写的单下划线变量以 `KXED_TEST_` 开头，`benchmark/` 下的单下划线变量以 `KXED_BENCH_` 开头，整数时长的单位后缀只有 `_SECS`、`_MS` | `code-shape` | `tools/xtask/src/code_shape/naming/vars.rs` |
+| span 名点分，每个 `trace::instrument` 的名字在 `crates/kxed/src/telemetry/span.rs` 有一行同名的 span 字面量，每一行都有调用方 | `code-shape` | `tools/xtask/src/code_shape/naming/spans.rs` |
+| xtask 命令名以实现模块名开头、入口函数叫 `run` | `code-shape` | `tools/xtask/src/code_shape/naming/xtask_commands.rs` |
 | Livecell 的 `active`、`busy`、`size`、`theme` 只写 `data-kxed-*` | `code-shape` | `tools/xtask/src/code_shape/naming/browser.rs` |
 | 例外表覆盖全部例外常量，「组件开关」的状态词清单与 `setters::STATES` 逐词相同 | `docs-check` | `tools/xtask/src/docs_check/naming_exceptions.rs` |
 | 独立文档、验收记录与脚本的文件名 | `docs-check` | `tools/xtask/src/docs_check/doc_names.rs` |

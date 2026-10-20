@@ -1,15 +1,46 @@
-//! capability 经 `kxed_core::trace::instrument(parent, name)` 交给 facade 的每个名字，在 `telemetry/span.rs` 里各有一行
-//! `"<name>" => tracing::info_span!("<name>")`：tracing 的 span 名必须是字面量，漏写这一行时那个名字不建 span。
+//! span 名：生产代码里 `span!` 一类宏与 `trace::instrument(parent, name)` 的名字是点分小写的 `<域>.<动作>`；经
+//! `trace::instrument` 交给 facade 的每个名字在 `telemetry/span.rs` 里各有一行 `"<name>" => tracing::info_span!("<name>")`，
+//! 因为 tracing 的 span 名必须是字面量，漏写这一行时那个名字不建 span。
 
-use super::vars::{span_name, SPAN_LINES};
 use super::{is_comment, is_production, is_test_path};
 use std::collections::BTreeMap;
 
 pub(super) const FACADE_SPANS: &str = "crates/kxed/src/telemetry/span.rs";
 const INSTRUMENT: &str = "trace::instrument(";
 const ARM: &str = "=> tracing::info_span!(";
+/// span 宏与经 `kxed_core::trace::instrument(parent, name)` 交给 facade 的远端父 span。
+const SPAN_CALLS: &[&str] = &["span!(", INSTRUMENT];
+/// 名字前面的 `parent:`、`Level::INFO,` 最多占这么多行。
+const SPAN_LINES: usize = 3;
 
-/// 读出生产代码里调用 `trace::instrument(` 的文件与 facade 的 span 表，再交给 [`failures`]。
+/// `info_span!("task.run")`、`span!(Level::INFO, "http.request")` 与 `trace::instrument(parent, "event.handle")` 的名字；`target:` 后的字面量不是名字。
+pub(super) fn name_failures(name: &str, lines: &[&str]) -> Vec<String> {
+    let mut failures = Vec::new();
+    for (index, line) in lines.iter().enumerate() {
+        if is_comment(line) {
+            continue;
+        }
+        let Some(rest) = SPAN_CALLS
+            .iter()
+            .find_map(|call| line.split_once(call).map(|(_, rest)| rest))
+        else {
+            continue;
+        };
+        let arguments = arguments(lines, index, rest);
+        let Some(span) = span_name(&arguments) else {
+            continue;
+        };
+        if !is_dotted(span) {
+            failures.push(format!(
+                "{name}:{}: span `{span}` is not a dotted lowercase `<domain>.<action>` name",
+                index + 1
+            ));
+        }
+    }
+    failures
+}
+
+/// 读出生产代码里调用 `trace::instrument(` 的文件与 facade 的 span 表，再交给 [`failures_in`]。
 pub(super) fn repository_failures(names: &[String]) -> Vec<String> {
     let root = crate::support::workspace_root();
     let mut sources = Vec::new();
@@ -59,9 +90,7 @@ pub(super) fn failures_in(sources: &[(&str, &str)]) -> Vec<String> {
             let Some((_, rest)) = line.split_once(INSTRUMENT) else {
                 continue;
             };
-            let following = lines.iter().skip(index + 1).take(SPAN_LINES).copied();
-            let arguments: String = std::iter::once(rest).chain(following).collect();
-            if let Some(span) = span_name(&arguments) {
+            if let Some(span) = span_name(&arguments(&lines, index, rest)) {
                 calls
                     .entry(span.to_owned())
                     .or_insert_with(|| format!("{name}:{}", index + 1));
@@ -79,6 +108,39 @@ pub(super) fn failures_in(sources: &[(&str, &str)]) -> Vec<String> {
         }
     }
     failures
+}
+
+/// 调用括号之后的文本，接上后面 [`SPAN_LINES`] 行，名字可能换到这几行里。
+fn arguments(lines: &[&str], index: usize, rest: &str) -> String {
+    let following = lines.iter().skip(index + 1).take(SPAN_LINES).copied();
+    std::iter::once(rest).chain(following).collect()
+}
+
+fn span_name(arguments: &str) -> Option<&str> {
+    let mut rest = arguments;
+    loop {
+        let (before, after) = rest.split_once('"')?;
+        let (literal, tail) = after.split_once('"')?;
+        if !before.trim_end().ends_with("target:") {
+            return Some(literal);
+        }
+        rest = tail;
+    }
+}
+
+fn is_dotted(span: &str) -> bool {
+    let mut parts = span.split('.');
+    let domain = parts.next().unwrap_or_default();
+    let actions: Vec<&str> = parts.collect();
+    !domain.is_empty()
+        && domain.bytes().all(|byte| byte.is_ascii_lowercase())
+        && !actions.is_empty()
+        && actions.iter().all(|action| {
+            !action.is_empty()
+                && action
+                    .bytes()
+                    .all(|byte| byte.is_ascii_lowercase() || byte == b'_')
+        })
 }
 
 /// `"event.handle" => tracing::info_span!("event.handle"),` 的键与 span 字面量。

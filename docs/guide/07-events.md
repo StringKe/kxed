@@ -128,6 +128,8 @@ async fn main() -> kxed::Result<()> {
 
 `#[event]` 与 `#[on]` 声明即登记，`App` 上不需要注册。`kxed::metrics::counter!` 记下的计数自动出现在 `/metrics`，不用自己拼 Prometheus 文本。
 
+本篇为了演示让客户端在第一帧自报 `user`，任何客户端都能借此冒领别人的 uid、收到发给他的 `push`，并以他的名字发言。真实应用只从认证身份取 uid：`socket.bind(socket.require_identity().await?.uid())?`，uid 带 guard，撤销凭据时框架能按它断开连接；`ChatPosted` 的 `user` 同样取这个身份，不取客户端发来的字段。认证写法见 [认证教程](13-auth.md)，完整做法见 [full-backend 示例的安全边界](../../examples/full-backend/README.md#安全边界)。
+
 ## 验证
 
 ```bash exec

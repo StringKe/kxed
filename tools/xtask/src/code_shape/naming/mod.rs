@@ -13,6 +13,7 @@ mod spans;
 mod switches;
 mod types;
 mod vars;
+mod xtask_commands;
 
 use std::path::Path;
 
@@ -36,8 +37,8 @@ pub fn file_failures(path: &Path, lines: &[&str]) -> Vec<String> {
         return failures;
     }
     failures.extend(cases::failures(name, lines));
-    if name == vars::XTASK_MAIN {
-        failures.extend(vars::xtask_command_failures(name, lines));
+    if name == xtask_commands::MAIN {
+        failures.extend(xtask_commands::failures(name, lines));
     }
     if is_test_path(name) {
         return failures;
@@ -48,7 +49,7 @@ pub fn file_failures(path: &Path, lines: &[&str]) -> Vec<String> {
         failures.extend(predicates::failures(name, lines));
         failures.extend(setters::failures(name, lines));
         failures.extend(fields::failures(name, lines));
-        failures.extend(vars::span_failures(name, lines));
+        failures.extend(spans::name_failures(name, lines));
         failures.extend(modules::concatenated(name, lines));
     } else if name.starts_with("examples/") {
         failures.extend(types::config_failures(name, lines));
@@ -107,3 +108,5 @@ mod switches_tests;
 mod types_tests;
 #[cfg(test)]
 mod vars_tests;
+#[cfg(test)]
+mod xtask_commands_tests;

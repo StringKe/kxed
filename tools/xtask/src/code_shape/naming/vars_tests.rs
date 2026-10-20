@@ -1,4 +1,4 @@
-use super::vars::{env_failures, span_failures, xtask_command_failures, XTASK_MAIN};
+use super::vars::env_failures;
 
 // 反例变量名拆成两段写，这个文件本身才不会被同一条规则拦下。
 const REORDERED: &str = concat!("KXED_SEAORM", "_TEST_DATABASE_URL");
@@ -90,52 +90,5 @@ fn shell_scripts_and_browser_suites_read_only_test_tool_or_host_variables() {
     assert_eq!(
         env_failures("plugins/livecell/engine/e2e/support.mjs", &suite),
         ["plugins/livecell/engine/e2e/support.mjs:3: `KXED_BROWSER_BASE_URL` is a test variable; name it `KXED_TEST_<domain>_*`, and a child-process handoff `KXED_TEST_<domain>_CHILD_*`"]
-    );
-}
-
-#[test]
-fn span_names_are_dotted_domain_actions() {
-    let good = [
-        "let span = tracing::info_span!(\"http.request\", method = %m);",
-        "let attempt = tracing::info_span!(",
-        "    parent: &run,",
-        "    \"task.attempt\",",
-        "let s = tracing::span!(target: \"kxed::task\", Level::INFO, \"task.run\");",
-        "// info_span!(\"legacy\")",
-        ".and_then(|parent| kxed_core::trace::instrument(parent, \"event.handle\"))",
-    ];
-    assert!(span_failures("capabilities/x/src/trace.rs", &good).is_empty());
-    let bad = [
-        "let span = info_span!(\"http_request\");",
-        "let span = debug_span!(\"connection\");",
-        ".and_then(|parent| kxed_core::trace::instrument(&parent, \"remote\"))",
-    ];
-    assert_eq!(
-        span_failures("crates/x/src/trace.rs", &bad),
-        [
-            "crates/x/src/trace.rs:1: span `http_request` is not a dotted lowercase `<domain>.<action>` name",
-            "crates/x/src/trace.rs:2: span `connection` is not a dotted lowercase `<domain>.<action>` name",
-            "crates/x/src/trace.rs:3: span `remote` is not a dotted lowercase `<domain>.<action>` name",
-        ]
-    );
-}
-
-#[test]
-fn xtask_commands_start_with_their_module_and_call_run() {
-    let main = [
-        "        \"code-shape\" => code_shape::run(args),",
-        "        \"compose-contract\" => no_arguments(&command, args, compose::run),",
-        "        \"kustomize-prepare\" => kustomize::prepare::run(&one_argument(&command, args)?),",
-        "        \"release\" => gate::release(args),",
-        "        \"help\" | \"--help\" | \"-h\" => {",
-        "        \"default-process-smoke\" => no_arguments(&command, args, default_smoke::run),",
-        "        \"protocol-smoke\" => protocol::run_cli(args),",
-    ];
-    assert_eq!(
-        xtask_command_failures(XTASK_MAIN, &main),
-        [
-            "tools/xtask/src/main.rs:6: `default-process-smoke` dispatches to `default_smoke::run`; name the command after its module `default-smoke` and call the module's `run`",
-            "tools/xtask/src/main.rs:7: `protocol-smoke` dispatches to `protocol::run_cli`; name the command after its module `protocol` and call the module's `run`",
-        ]
     );
 }
