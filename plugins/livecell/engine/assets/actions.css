@@ -31,6 +31,8 @@
   inset: 0;
   z-index: var(--kxed-z-overlay);
   display: grid;
+  /* 列宽取视口内宽，面板的 100% 才在窄屏上生效；auto 列按面板的 27.5rem 撑开，窄屏上面板越出视口。 */
+  grid-template-columns: minmax(0, 1fr);
   place-items: safe center;
   overflow: auto;
   overscroll-behavior: contain;

@@ -1029,6 +1029,7 @@
 
 ### 修复
 
+- 375px 宽的视口上 Modal 面板不再按 27.5rem 撑出视口：遮罩层的网格列改为视口内宽，面板按宽度阶梯与视口两者取小，Fly 用户页行内动作的确认弹窗在窄屏上完整显示。见 [SDUI 的浮层](docs/SDUI.md#浮层)。
 - SDUI 表格删掉末页唯一一行、批量删光整页或打开过期的页码深链接后，不再停在越界的空页上显示「暂无数据」：`TableState::load` 与 `ListState::load` 在页码模式下按总数退到最后一页再取一次，Fly 列表随后把地址改成这一页；游标模式不变。见 [SDUI 表格](docs/SDUI.md#表格)。
 - SDUI 与 Fly 无权标题统一为「无权访问」（Access denied），表格无权限行、`Result` 的 forbidden 状态与 Fly 的 `fly-access-denied` 不再分别写「无权限」「无访问权限」；记录 key 缺失或重复、分页方式不符这两类配置错误的表格文案改为「列表无法翻页 / 无法加载，请联系管理员处理」，原因写进 `kxed::livecell` 的 warn 日志。见 [SDUI 表格](docs/SDUI.md#表格)。
 - SDUI 表格工具条的筛选与列设置 summary、LightFilter 触发器与按钮同为字重 600、行高 1，按下同样深一级并下移 1px；Alert 关闭收拢改用 ease-in，与通知的收拢一致；浮层翻转后缩放原点仍按 `data-placement` 的限制登记在动效规则里。见 [SDUI 尺寸体系](docs/SDUI.md#尺寸体系) 与 [动效](docs/SDUI.md#动效)。

@@ -43,6 +43,21 @@ test('modal opens above the page and closes through its leave stage', async () =
   })
 })
 
+test('a modal on a 375px viewport fits inside it', async () => {
+  await within(await open(browser, '/', LIGHT), async (page) => {
+    await page.setViewportSize({ width: 375, height: 812 })
+    await page.getByRole('button', { name: 'Save', exact: true }).click()
+    const panel = page.locator('.kxed-modal-panel[aria-labelledby="kxed-modal-save-heading"]')
+    await panel.waitFor()
+    const box = await panel.evaluate(async (element) => {
+      await Promise.all(element.getAnimations().map((animation) => animation.finished))
+      const { left, right } = element.getBoundingClientRect()
+      return { left, right, viewport: document.documentElement.clientWidth }
+    })
+    assert.ok(box.left >= 0 && box.right <= box.viewport, `the modal spans ${box.left}..${box.right} in ${box.viewport}`)
+  })
+})
+
 test('action group menu opens above the page, keeps a confirming modal on top and closes through slide', async () => {
   await within(await open(browser, '/', LIGHT), async (page) => {
     const trigger = page.getByRole('button', { name: 'Record actions' })
