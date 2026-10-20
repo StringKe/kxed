@@ -1,5 +1,7 @@
 //! 按禁用或只读渲染的字段：页面上没有可编辑控件，绕过页面直接发来的写入同样不落地；服务端写入不受约束。
 
+mod without_ids;
+
 use super::*;
 use crate::store::rendered::{self, RenderedCollection, RenderedCollections};
 use std::collections::BTreeSet;

@@ -122,7 +122,7 @@ pub fn merge_schema(component_state: Value, field_store: &Value) -> Value {
 }
 
 /// store 数组里的引用绑不上时整份数组让位给组件 state，结果即 `base` 原样。
-fn overlay(base: Option<Value>, store: &Value) -> Option<Value> {
+pub(super) fn overlay(base: Option<Value>, store: &Value) -> Option<Value> {
     match store {
         Value::Object(fields) => Some(overlay_fields(base, fields)),
         Value::Array(items) => {
@@ -222,7 +222,7 @@ pub(crate) fn merged_array(base: &Value, store: &Value, path: &str) -> Option<Ve
     }
 }
 
-fn child<'a>(value: &'a Value, segment: &str) -> Option<&'a Value> {
+pub(super) fn child<'a>(value: &'a Value, segment: &str) -> Option<&'a Value> {
     match value {
         Value::Object(object) => object.get(segment),
         Value::Array(items) => items.get(index(segment)?),

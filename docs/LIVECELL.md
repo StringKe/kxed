@@ -668,10 +668,11 @@ field store 只记客户端写过的路径。下标写入与全部 `$field.*` �
 
 路径途中的数组下标越界时不补齐元素，过期的 remove、reorder、duplicate 不写 store，add 与 append 只新建末段数组；`select`、`next`、`prev`、`loadMore` 的名字里任一下标指向不存在的条目时整条丢弃（`FieldApply::Dropped`），Repeater 条目内控件发出的 `items.1.date` 这类名字因此不会补出空条目。
 
-字段按禁用或只读渲染时用 `store::rendered::locked(path)` 登记，全部锁定路径整组记在 `:locked` 一个键下的 `RenderedCollection::Locked(paths)` 里；SDUI 字段在外壳渲染时自动登记，Repeater 与 Builder 条目里随外层锁定的子字段由外层路径覆盖。条目里的路径按 `store::item_path` 的身份形态登记（`lines.@a.price`，见 7.2），应用时先把写入路径按此刻的合并视图换回同一形态再比对，所以同一条消息里先 `reorder` 或 `remove` 再按新位置写，仍落在原来锁定的条目上；没有唯一身份的条目，以及自定义组件按位置名登记的锁定，照旧按位置比对。浏览器发来的写入按最近一次渲染的登记判定，三种情况整条丢弃（`FieldApply::Dropped`），store 不变：
+字段按禁用或只读渲染时用 `store::rendered::locked(path)` 登记，全部锁定路径整组记在 `:locked` 一个键下的 `RenderedCollection::Locked(paths)` 里；SDUI 字段在外壳渲染时自动登记，Repeater 与 Builder 条目里随外层锁定的子字段由外层路径覆盖。条目里的路径按 `store::item_path` 的身份形态登记（`lines.@a.price`，见 7.2），应用时先把写入路径按此刻的合并视图换回同一形态再比对。没有 `id` 的对象条目按 7.2 现算身份，这个身份会随别的条目增删或改 `id` 移动，所以浏览器写入落在其下有锁定的数组上或下标穿过它时，先把补给条目的 id 写成 store 覆写再改。于是同一条消息里先 `remove`、`reorder`、`duplicate`、`append` 或改写别的条目，再按新位置写，集合参数带不带身份都仍落在原来锁定的条目上。比对时身份重复的条目都按该身份算，写一个重复的 `id` 不会让锁定条目退回按位置比对。渲染时就没有唯一身份的条目，以及自定义组件按位置名登记的锁定，照旧按位置比对。浏览器发来的写入按最近一次渲染的登记判定，四种情况整条丢弃（`FieldApply::Dropped`），store 不变：
 
 - 写入路径是锁定路径本身或在它之下，`field:`、`$field.select` 与 `$field.add`、`remove`、`reorder`、`duplicate`、`toggle` 都算。
 - `field:`、`$field.select`、`date`、`next`、`prev` 这类整值写入落在锁定路径的祖先上，例如锁定 `lines.@a.parts` 时写 `field:lines.0`（`a` 此刻在第 0 位）或 `field:lines`，整值会连锁定的子路径一起覆盖。
+- 写入落在其下有锁定的条目自己的 `id` 上或其下，例如锁定 `lines.@a.price` 时写 `field:lines.0.id`：改了 `id`，锁定登记就对不上这个条目。
 - 外层集合的 `$field.add`、`remove`、`reorder`、`duplicate` 只增删或挪动条目，不算覆盖，照常执行；锁定的子路径随所在条目一起移动或删除。
 
 路径里的数字段只认规范写法：`lines.00.price`、`lines.01` 这类带前导零的下标在身份解析与锁定判定之前整条丢弃，浏览器与 `EventCtx::write_field` 的写入同样如此，因此字段名与 store 键不能用带前导零的数字段。下一次渲染不再锁定时写入恢复。handler 经 `EventCtx::write_field` 发起的写入是服务端写入，不受锁定约束，只读的派生字段（合计、状态回显）由 handler 这样改写。
@@ -697,7 +698,7 @@ field store 只记客户端写过的路径。下标写入与全部 `$field.*` �
    | `select`、`field:` 更新 | 只写不读，按整组选项渲染的字段例外（见第 5 条） | - |
 
    - 条目身份只认服务端给的 `id`（字符串或整数），不认 `key` 这类页面上可改的字段。`store::item_identities(items)` 给出每个条目按钮应带的 `{"id": …}`；标量与其余条目没有身份，按钮只带位置。
-   - 没有 `id`（缺席或 null）的对象取服务端将要补给它的 id，即数组里数字 `id` 的最大值之后按出现顺序递增。`add` 与带 `{"id": …}` 身份的 `remove`、`reorder`、`duplicate` 应用前先把这些 id 写成 store 覆写，此后它们出现在合并视图与提交面里。FileUpload 的 `{"token": …}` 这类控件自带身份，不触发补 id。
+   - 没有 `id`（缺席或 null）的对象取服务端将要补给它的 id，即数组里数字 `id` 的最大值之后按出现顺序递增。`add` 与带 `{"id": …}` 身份的 `remove`、`reorder`、`duplicate` 应用前先把这些 id 写成 store 覆写，页面有锁定登记时其下有锁定的数组上的浏览器写入同样如此（见 7.1），此后它们出现在合并视图与提交面里。FileUpload 的 `{"token": …}` 这类控件自带身份，不触发补 id。
    - `store::item_keys(items)` 给出同一身份的文本（没有身份时是位置），用作 morph key 与复制登记键。
    - store 缺目标数组时先按 7.1 的渲染登记建立引用数组再改。
    - 下标参数只接受非负整数或纯数字串。解析不了的下标、不是整数的 `reorder` 方向、不是数组的 `append` 参数、不是标量的 `toggle` 值都在建立数组之前整条丢弃（`FieldApply::Dropped`），不按 0 处理。
@@ -890,7 +891,7 @@ session 之上没有按来源的在途上限，各模式只多出上文的准入
 | 单个数组下标 | `<= 4095` |
 | 按下标估算的全路径可新建元素总量 | `<= 4096` |
 
-判定只看路径本身、不查现有长度、不分配任何内存。`$field.*` 调用的首参是同一种字段路径，`$field.add`、`$field.append`、`$field.toggle`、`$field.remove`、`$field.reorder`、`$field.duplicate` 按 `.` 分段定位目标数组（例如嵌套 Repeater 发出的 `members.@2.phones`，身份段按 7.2 换成条目此刻的位置后再判定），受同样的路径上限约束。这道检查排在实际 `Vec`/`Map` 扩容之前，防止一个深下标路径在检查体积上限前就把单条 store 撑到数 GB。
+判定只看路径本身、不查现有长度、不分配任何内存。`$field.*` 调用的首参是同一种字段路径，`$field.add`、`$field.append`、`$field.toggle`、`$field.remove`、`$field.reorder`、`$field.duplicate` 按 `.` 分段定位目标数组（例如嵌套 Repeater 发出的 `members.@2.phones`，身份段按 7.2 换成条目此刻的位置后再判定），受同样的路径上限约束。段数先于身份解析、锁定比对与数组物化判定，这些逐段计算的成本因此有上界。这道检查排在实际 `Vec`/`Map` 扩容之前，防止一个深下标路径在检查体积上限前就把单条 store 撑到数 GB。
 
 每个 page 的 field store 另有字节上限 `max_field_store_bytes`，按序列化长度加上每条引用绑定条目的长度计账（见 7.1），`$field.add`、`$field.append`、`$field.toggle` 与 `$field.duplicate` 的目标数组最多 4096 项；会越过任一上限的写入在落地前整条拒绝，除写入前已物化、不改变渲染视图的数组外 store 保持原样；Event 的响应带 `resource_limit` command error，Remount 回放越过字节、路径结构或数组条目上限时只丢弃该条（见下文重挂流程）。
 

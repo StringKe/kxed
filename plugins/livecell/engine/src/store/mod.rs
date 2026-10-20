@@ -10,6 +10,7 @@ mod duplicate;
 mod identity;
 mod locked;
 mod merge;
+mod merged_ids;
 mod options;
 mod path;
 mod reference;
@@ -19,7 +20,7 @@ pub mod sensitive;
 mod tests;
 mod view;
 
-use crate::{ComponentEvent, ComponentOperation};
+use crate::{ComponentEvent, ComponentOperation, MAX_FIELD_PATH_SEGMENTS};
 pub use address::item_path;
 use budget::{index, Meter};
 pub(crate) use budget::{json_len, try_json_len, FieldLimit, EMPTY_STORE_BYTES};
@@ -145,15 +146,21 @@ fn apply(
     let Some((path, write)) = write_target(event) else {
         return Ok(FieldApply::Ignored);
     };
-    // 禁用与只读的字段没有可编辑控件，绕过页面直接发来的写入同样不落地。SDUI 按条目身份登记锁定，
-    // 位置换回身份再比对，同一条消息里先 reorder 再按新位置写仍命中原条目；按位置登记的锁定照旧按位置比对。
-    if let Some(paths) = base.locked() {
-        let whole_value = write != Write::Collection;
-        let named = address::identity_path(store, &path, base);
-        if locked::drops(paths, &path, whole_value) || locked::drops(paths, &named, whole_value) {
-            return Ok(FieldApply::Dropped);
-        }
+    // 段数先于一切按路径逐段的计算：`call` 的名字只受整条消息的字节上限约束。
+    if path.split('.').count() > MAX_FIELD_PATH_SEGMENTS {
+        return Err(FieldLimit::Path);
     }
+    // 禁用与只读的字段没有可编辑控件，绕过页面直接发来的写入同样不落地，判定见 `locked::check`。
+    let unpinned = match base.locked() {
+        Some(paths) => {
+            let collection = write == Write::Collection;
+            match locked::check(paths, store, &path, base, !collection, collection) {
+                Some(unpinned) => unpinned,
+                None => return Ok(FieldApply::Dropped),
+            }
+        }
+        None => Vec::new(),
+    };
     if let ComponentOperation::Call { params, .. } = &event.operation {
         if !collection::params_valid(&event.target, params) {
             return Ok(FieldApply::Dropped);
@@ -170,6 +177,9 @@ fn apply(
         if !merge::indices_exist(store, &segments) {
             return Ok(FieldApply::Dropped);
         }
+    }
+    for prefix in &unpinned {
+        collection::identify(store, prefix, base, meter)?;
     }
     match &event.operation {
         ComponentOperation::Update { value } => {

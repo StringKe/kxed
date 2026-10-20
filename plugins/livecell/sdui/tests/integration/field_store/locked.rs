@@ -3,7 +3,7 @@
 
 use super::support::{call, morph_html};
 use kxed_livecell_sdui::*;
-use kxed_livecell_sdui::{FIELD_ADD, FIELD_REORDER, FIELD_SELECT};
+use kxed_livecell_sdui::{FIELD_ADD, FIELD_REMOVE, FIELD_REORDER, FIELD_SELECT};
 use serde_json::json;
 
 struct LockedFields;
@@ -204,4 +204,68 @@ async fn row_locks_follow_the_item_through_a_reorder_and_reject_leading_zero_ind
         .unwrap_or_else(|| panic!("{html}"));
     assert!(b < a, "reorder 之后 b 行在前：{html}");
     assert!(!html.contains("forged"), "{html}");
+}
+
+/// 没有 `id` 的行：第 2 行单价只读，锁定按现算的身份登记。集合参数不带身份时，先按位置 remove 或 reorder
+/// 再按新位置写，同样不落地。
+struct UnkeyedLines;
+
+impl LiveComponent for UnkeyedLines {
+    async fn event(&mut self, event: ComponentEvent, _ctx: &mut EventCtx<'_>) -> LiveResult {
+        Err(LiveError::not_found(format!("unexpected {}", event.target)))
+    }
+
+    fn render(&self, ctx: kxed_livecell_sdui::RenderCtx<'_>) -> Html {
+        let price = TextInput::make("price")
+            .readonly_if(|ctx: &ClosureCtx<'_>| ctx.get("kind") == Some(&json!("fixed")));
+        ctx.render(Repeater::make("lines").schema(Schema::new().component(price)))
+    }
+
+    fn schema_state(&self) -> serde_json::Value {
+        json!({"lines": [
+            {"kind": "open", "price": "p1"},
+            {"kind": "fixed", "price": "p2"},
+            {"kind": "open", "price": "p3"},
+        ]})
+    }
+}
+
+#[tokio::test]
+async fn row_locks_without_ids_follow_the_item_through_a_positional_remove_or_reorder() {
+    for (collection, edited) in [
+        (vec![json!("lines"), json!(0)], "lines.1.price"),
+        (vec![json!("lines"), json!(0), json!(1)], "lines.1.price"),
+    ] {
+        let method = if collection.len() == 2 {
+            FIELD_REMOVE
+        } else {
+            FIELD_REORDER
+        };
+        let runtime = LivecellRuntime::default();
+        runtime.page("/unkeyed", || UnkeyedLines).unwrap();
+        let viewer = Viewer::anonymous();
+        let mounted = runtime
+            .mount("/unkeyed", None, viewer.clone())
+            .await
+            .unwrap();
+        let mut message = call(&mounted, "unkeyed-1", method, collection);
+        message.calls.extend(
+            [
+                vec![json!("lines.0.price"), json!("forged")],
+                vec![json!(edited), json!("edited")],
+            ]
+            .into_iter()
+            .map(|params| ComponentCall {
+                method: FIELD_SELECT.to_string(),
+                params,
+                metadata: json!({}),
+            }),
+        );
+        let reply = runtime.handle(message, &viewer).await.unwrap();
+        assert!(reply.error.is_none(), "{method}: {:?}", reply.error);
+        let html = morph_html(&reply);
+        assert!(!html.contains("forged"), "{method}: {html}");
+        assert!(html.contains("value=\"p2\""), "{method}: {html}");
+        assert!(html.contains("value=\"edited\""), "{method}: {html}");
+    }
 }
