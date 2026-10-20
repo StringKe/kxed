@@ -4,8 +4,8 @@ use super::roster::record;
 use super::tables::{membership, tenant, user};
 use super::{unavailable, SeaOrmAccountService};
 use crate::account::{
-    is_valid_account_name, is_valid_tenant_id, AccountError, AccountTenant, ManagerGuard,
-    MemberRecord,
+    is_valid_account_name, is_valid_tenant_id, AccountError, AccountTenant, LockedMembers,
+    ManagerGuard, MemberRecord,
 };
 use sea_orm::sea_query::Expr;
 use sea_orm::{
@@ -127,7 +127,7 @@ impl SeaOrmAccountService {
         self.guarded_change(user, tenant, None, guard).await
     }
 
-    /// `role` 为新角色，`None` 是移出。锁按同一顺序取：先按 user_id 锁至多两个管理员行，再锁目标行，并发的改动不互相死锁，
+    /// `role` 为新角色，`None` 是移出。锁按同一顺序取：先按 user_id 锁至多两个管理员行，再按 user_id 锁目标行与调用者行，并发的改动不互相死锁，
     /// 后到的一次读到前一次提交后的成员表。判定只要知道目标之外还有没有管理员，两行就够；SQLite 没有行锁，先用一条写语句取得库的写锁。
     async fn guarded_change(
         &self,
@@ -136,10 +136,7 @@ impl SeaOrmAccountService {
         role: Option<&str>,
         guard: ManagerGuard<'_>,
     ) -> Result<(), AccountError> {
-        let managers: &[&str] = match guard {
-            ManagerGuard::Keep(managers) => managers,
-            ManagerGuard::AllowNone => &[],
-        };
+        let managers = guard.managers();
         let row = Condition::all()
             .add(membership::Column::UserId.eq(user))
             .add(membership::Column::TenantId.eq(tenant));
@@ -170,19 +167,30 @@ impl SeaOrmAccountService {
                 .await
                 .map_err(unavailable)?,
         };
-        let target = membership::Entity::find()
-            .filter(row.clone())
+        let ids = [Some(user), guard.actor()].into_iter().flatten();
+        let locked = membership::Entity::find()
+            .filter(membership::Column::TenantId.eq(tenant))
+            .filter(membership::Column::UserId.is_in(ids))
+            .order_by_asc(membership::Column::UserId)
             .lock_exclusive()
-            .one(&txn)
+            .all(&txn)
             .await
-            .map_err(unavailable)?
-            .ok_or(AccountError::NotMember)?;
-        let manages = |role: &str| managers.contains(&role);
-        let others = holders.iter().any(|holder| *holder != user);
-        let stays = role.is_some_and(manages);
-        if manages(&target.role) && !others && !stays {
+            .map_err(unavailable)?;
+        let role_of = |id: i64| {
+            locked
+                .iter()
+                .find(|row| row.user_id == id)
+                .map(|row| row.role.as_str())
+        };
+        let target = role_of(user).ok_or(AccountError::NotMember)?;
+        let facts = LockedMembers {
+            target,
+            other_manager: holders.iter().any(|holder| *holder != user),
+            actor: guard.actor().and_then(role_of),
+        };
+        if let Err(error) = guard.check(user, role, facts) {
             txn.rollback().await.map_err(unavailable)?;
-            return Err(AccountError::LastManager);
+            return Err(error);
         }
         match role {
             Some(role) => membership::Entity::update_many()

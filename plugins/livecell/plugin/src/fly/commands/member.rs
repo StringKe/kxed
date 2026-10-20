@@ -1,7 +1,7 @@
 use super::{account_command, account_target, accounts, require_user};
 use crate::fly::account_error::{LAST_MANAGER_CODE, MEMBER_NOT_FOUND_CODE};
 use crate::fly::admin::{check_names, check_tenant_id};
-use crate::fly::FlyAccountPlugin;
+use crate::fly::{FlyAccountPlugin, FlyAccounts};
 use kxed_core::command::{
     assert_page_limits, empty_page, page_of, usage_error, Command, Output, Record, Table,
 };
@@ -34,17 +34,37 @@ account_command! {
     }
 }
 
+/// 登记了 `with_roles` 时 `--role` 只收登记的角色（运维租户另收运维角色）：写错大小写不会静默生成一个没有权限的角色。没有登记时不限。
+fn check_role(accounts: &FlyAccounts, tenant: &str, role: &str) -> Result<(), AppErr> {
+    let Some(allowed) = accounts.grantable_roles(tenant) else {
+        return Ok(());
+    };
+    if allowed.iter().any(|name| name == role) {
+        return Ok(());
+    }
+    Err(usage_error(format!(
+        "--role {role} is not a role registered for tenant {tenant}; choose one of: {}",
+        allowed.join(", ")
+    )))
+}
+
 impl Command for MemberAdd {
     async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
         check_tenant_id(&self.tenant)?;
         check_names(&[self.role.as_str()])?;
-        let user = require_user(ctx, self.username.as_deref(), self.id).await?;
         let accounts = accounts(ctx)?;
+        check_role(&accounts, &self.tenant, &self.role)?;
+        let user = require_user(ctx, self.username.as_deref(), self.id).await?;
         let admin = accounts.admin()?;
         admin.require_tenant(&self.tenant).await?;
         let before = admin.role(user.id, &self.tenant).await?;
-        if before.is_none() {
-            admin.add_member(user.id, &self.tenant, &self.role).await?;
+        let added = match before {
+            None => admin.add_member(user.id, &self.tenant, &self.role).await?,
+            Some(_) => false,
+        };
+        if added {
+            let (tenant, role) = (Some(self.tenant.as_str()), Some(self.role.as_str()));
+            super::record("member.add", Some(user.id), tenant, role);
         }
         // 输出回读到的角色：已有成员与并发的另一条命令都可能让它不是这次请求的那个。
         let role = admin
@@ -62,7 +82,7 @@ impl Command for MemberAdd {
             .field("user", user.id)
             .field("tenant", self.tenant)
             .field("role", role)
-            .field("added", before.is_none())
+            .field("added", added)
             .into())
     }
 }
@@ -77,17 +97,15 @@ async fn change(
     (overrides, allow_no_manager): (&[String], bool),
 ) -> Result<(), AppErr> {
     let accounts = accounts(ctx)?;
-    let managers: Option<Vec<&str>> = match (allow_no_manager, overrides.is_empty()) {
-        (true, _) => None,
-        (false, false) => Some(overrides.iter().map(String::as_str).collect()),
-        (false, true) => Some(accounts.manager_roles().ok_or_else(|| {
+    let managers: Vec<&str> = match (allow_no_manager, overrides.is_empty()) {
+        (true, _) => Vec::new(),
+        (false, false) => overrides.iter().map(String::as_str).collect(),
+        (false, true) => accounts.manager_roles().map(<[_]>::to_vec).ok_or_else(|| {
             usage_error("the application registers no TenantRoles (FlyAccountPlugin with_roles::<R>()); pass --manager-role <ROLE> or --allow-no-manager")
-        })?),
+        })?,
     };
-    let guard = match &managers {
-        Some(roles) => ManagerGuard::Keep(roles),
-        None => ManagerGuard::AllowNone,
-    };
+    // 登记的清单在预检与 start 里已确认非空，空清单只来自 `--allow-no-manager`。
+    let guard = ManagerGuard::keep(&managers).unwrap_or(ManagerGuard::ALLOW_NONE);
     let admin = accounts.admin()?;
     let changed = match role {
         Some(role) => admin.update_member(user.id, tenant, role, guard).await,
@@ -98,7 +116,7 @@ async fn change(
         Err(error) if error.code() == Some(LAST_MANAGER_CODE) => Err(AppErr::conflict(format!(
             "user {} is the last member of tenant {tenant} holding {}; nothing was changed, pass --allow-no-manager to leave the tenant without a manager",
             user.username,
-            managers.unwrap_or_default().join(" or ")
+            managers.join(" or ")
         ))
         .with_code(LAST_MANAGER_CODE)),
         Err(error) if error.code() == Some(MEMBER_NOT_FOUND_CODE) => {
@@ -113,14 +131,14 @@ account_command! {
     #[command(
         name = "fly member update",
         owners = [FlyAccountPlugin],
-        about = "Change the role of a tenant member; the new role applies at the account's next check, and a change that would leave the tenant without an administrator is refused"
+        about = "Change the role of a tenant member; the new role applies at the account's next check, and a change that would leave the tenant without a manager is refused"
     )]
     struct MemberUpdate {
         #[arg(help = "Tenant id")]
         tenant: String,
         #[arg(long, value_name = "ROLE", help = "New member role")]
         role: String,
-        #[arg(long = "manager-role", value_name = "ROLE", help = "A role that manages the tenant, repeated for each one; overrides the administrator roles of the registered TenantRoles")]
+        #[arg(long = "manager-role", value_name = "ROLE", help = "A role that manages the tenant, repeated for each one; overrides the manager roles of the registered TenantRoles")]
         manager_roles: Vec<String>,
         #[arg(conflicts_with = "manager_roles", help = "Apply the change even when it leaves the tenant without a manager")]
         allow_no_manager: bool,
@@ -130,8 +148,9 @@ account_command! {
 impl Command for MemberUpdate {
     async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
         check_names(&[self.role.as_str()])?;
-        let user = require_user(ctx, self.username.as_deref(), self.id).await?;
         let accounts = accounts(ctx)?;
+        check_role(&accounts, &self.tenant, &self.role)?;
+        let user = require_user(ctx, self.username.as_deref(), self.id).await?;
         let before = accounts
             .admin()?
             .role(user.id, &self.tenant)
@@ -142,7 +161,7 @@ impl Command for MemberUpdate {
             let role = Some(self.role.as_str());
             let guard = (self.manager_roles.as_slice(), self.allow_no_manager);
             change(ctx, &user, &self.tenant, role, guard).await?;
-            super::record("member.update", user.id, Some(&self.tenant), role);
+            super::record("member.update", Some(user.id), Some(&self.tenant), role);
         }
         Ok(Record::new()
             .field("user", user.id)
@@ -158,12 +177,12 @@ account_command! {
         name = "fly member remove",
         destructive,
         owners = [FlyAccountPlugin],
-        about = "Remove an account from a tenant; its sessions under that tenant end at their next check, and a removal that would leave the tenant without an administrator is refused"
+        about = "Remove an account from a tenant; its sessions under that tenant end at their next check, and a removal that would leave the tenant without a manager is refused"
     )]
     struct MemberRemove {
         #[arg(help = "Tenant id")]
         tenant: String,
-        #[arg(long = "manager-role", value_name = "ROLE", help = "A role that manages the tenant, repeated for each one; overrides the administrator roles of the registered TenantRoles")]
+        #[arg(long = "manager-role", value_name = "ROLE", help = "A role that manages the tenant, repeated for each one; overrides the manager roles of the registered TenantRoles")]
         manager_roles: Vec<String>,
         #[arg(conflicts_with = "manager_roles", help = "Remove the member even when it leaves the tenant without a manager")]
         allow_no_manager: bool,
@@ -189,7 +208,7 @@ impl Command for MemberRemove {
         // `check` 之后成员关系可能已被另一条命令移除：这时报不是成员，不报 `removed`。
         let guard = (self.manager_roles.as_slice(), self.allow_no_manager);
         change(ctx, &user, &self.tenant, None, guard).await?;
-        super::record("member.remove", user.id, Some(&self.tenant), None);
+        super::record("member.remove", Some(user.id), Some(&self.tenant), None);
         Ok(Record::new()
             .field("user", user.id)
             .field("tenant", self.tenant)

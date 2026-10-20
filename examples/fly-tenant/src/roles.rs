@@ -7,8 +7,8 @@ pub struct Roles;
 
 impl TenantRoles for Roles {
     const ROLES: &'static [TenantRole] = &[
-        TenantRole::manager("admin").label("role-admin"),
-        TenantRole::new("member").label("role-member"),
+        TenantRole::manager("admin").label_key("role-admin"),
+        TenantRole::new("member").label_key("role-member"),
     ];
 }
 

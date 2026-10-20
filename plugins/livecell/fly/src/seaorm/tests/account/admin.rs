@@ -30,13 +30,13 @@ pub(super) async fn through_the_shared_service(db: &DatabaseConnection) {
         admin.role(erin, "initech").await.unwrap().as_deref(),
         Some("admin")
     );
-    // 再加一次不改角色并返回 false，改角色只走 update_member：最后一个管理员不被降级也不被移出，`AllowNone` 时有意放行；改成原角色也算成功。
+    // 再加一次不改角色并返回 false，改角色只走 update_member：最后一个管理员不被降级也不被移出，`ALLOW_NONE` 时有意放行；改成原角色也算成功。
     assert_eq!(admin.add_member(erin, "initech", "member").await, Ok(false));
     assert_eq!(
         admin.role(erin, "initech").await.unwrap().as_deref(),
         Some("admin")
     );
-    let keep = ManagerGuard::Keep(&["admin"]);
+    let keep = ManagerGuard::keep(&["admin"]).unwrap();
     assert_eq!(
         admin.update_member(erin, "initech", "member", keep).await,
         Err(AccountError::LastManager)
@@ -50,7 +50,7 @@ pub(super) async fn through_the_shared_service(db: &DatabaseConnection) {
         Some("admin")
     );
     for role in ["member", "member"] {
-        let changed = admin.update_member(erin, "initech", role, ManagerGuard::AllowNone);
+        let changed = admin.update_member(erin, "initech", role, ManagerGuard::ALLOW_NONE);
         assert_eq!(changed.await, Ok(()));
         assert_eq!(
             admin.role(erin, "initech").await.unwrap().as_deref(),
@@ -59,7 +59,7 @@ pub(super) async fn through_the_shared_service(db: &DatabaseConnection) {
     }
     assert_eq!(
         admin
-            .update_member(erin, "globex", "admin", ManagerGuard::AllowNone)
+            .update_member(erin, "globex", "admin", ManagerGuard::ALLOW_NONE)
             .await,
         Err(AccountError::NotMember)
     );
@@ -78,7 +78,7 @@ pub(super) async fn through_the_shared_service(db: &DatabaseConnection) {
             admin.add_member(erin, "initech", rejected).await.map(drop),
             admin.add_member(erin, rejected, "member").await.map(drop),
             admin
-                .update_member(erin, "initech", rejected, ManagerGuard::AllowNone)
+                .update_member(erin, "initech", rejected, ManagerGuard::ALLOW_NONE)
                 .await,
             admin
                 .create_tenant_with_member("umbrella", "Umbrella", erin, rejected)
@@ -108,7 +108,7 @@ pub(super) async fn through_the_shared_service(db: &DatabaseConnection) {
         Some("member")
     );
     // 写错的租户与已经移出的成员都是不是成员，没有删掉任何行。
-    let remove = |tenant| admin.remove_member(erin, tenant, ManagerGuard::AllowNone);
+    let remove = |tenant| admin.remove_member(erin, tenant, ManagerGuard::ALLOW_NONE);
     assert_eq!(remove("initehc").await, Err(AccountError::NotMember));
     assert_eq!(remove("initech").await, Ok(()));
     assert_eq!(admin.role(erin, "initech").await.unwrap(), None);

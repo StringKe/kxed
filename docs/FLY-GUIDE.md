@@ -1030,11 +1030,12 @@ let accounts = FlyAccountPlugin::seaorm("/account", "/t/{tenant}/articles")?
     .with_roles::<Roles>()
     .with_operators(operators)
     .with_panels(move |ready| {
-        let store = store::Store::new(ready.connection(), ready.accounts());
+        let accounts = ready.accounts();
+        let store = store::Store::new(ready.connection(), accounts.clone());
         let articles = articles::Articles::new(store.clone());
-        let members = ready.accounts().members_resource::<Roles>()?;
-        let users = ready.accounts().users_resource::<Roles>()?;
-        Panel::new("newsroom", "/t/{tenant}", ready.accounts())
+        let members = accounts.members_resource::<Roles>()?;
+        let users = accounts.users_resource::<Roles>()?;
+        Panel::new("newsroom", "/t/{tenant}", accounts)
             .tenant_parameter("tenant")
             .brand(Brand::make("Newsroom"))
             .dashboard("/", move || home::Home::new(store.clone()))
@@ -1048,9 +1049,9 @@ let accounts = FlyAccountPlugin::seaorm("/account", "/t/{tenant}/articles")?
 
 侧栏多出「成员」与「用户」两项：
 
-- 成员页的列表、加入已有账户、改角色与移出都按调用者在当前租户的角色判定，角色从 `Roles` 里选，管理员授予不了高于自己的角色，租户里最后一个管理员不会被降级或移出。页面上的角色名就是 `admin` 与 `member`；接了应用文案目录（[4. 跑起来](#4-跑起来) 末尾的界面语言说明）之后写 `TenantRole::manager("admin").label("role-admin")`，目录里写 `role-admin = 管理员`，页面按语言显示显示名。
-- 用户管理页负责全站开户、开通租户、停用、重置密码与删除，只给运维租户 `ops` 里的 `operator`。运维租户与运维角色单独开设，不复用业务租户和它的 `admin`；运维角色与 `Roles` 里的角色同名时 `config check` 与启动都报错。
-- `with_roles` 也让 `fly member update` 与 `fly member remove` 知道哪些是管理员角色，命令不用再写 `--manager-role`。
+- 成员页的列表、加入已有账户、改角色与移出都按调用者在当前租户的角色判定，角色从 `Roles` 里选，管理员授予不了高于自己的角色，租户里最后一个管理员不会被降级或移出。页面上的角色名就是 `admin` 与 `member`；接了应用文案目录（[4. 跑起来](#4-跑起来) 末尾的界面语言说明）之后写 `TenantRole::manager("admin").label_key("role-admin")`，目录里写 `role-admin = 管理员`，页面按语言显示这个角色名。
+- 用户管理页（导航上的「用户」）负责全站开户、开通租户、停用、重置密码与删除，只给运维租户 `ops` 里的 `operator`。运维租户与运维角色单独开设，不复用业务租户和它的 `admin`；运维角色与 `Roles` 里的角色同名、或 `Roles` 里没有 `TenantRole::manager` 时 `config check` 与启动都报错。
+- `with_roles` 也让 `fly member update` 与 `fly member remove` 知道哪些是管理员角色，命令不用写 `--manager-role`；`fly member add` 与 `update` 的 `--role` 只收 `Roles` 里的角色（运维租户 `ops` 另收 `operator`），写错时以 64 退出并列出可选值。
 
 部署后用命令开设运维租户与运维账户，这个人登录后打开 `/t/ops/users`：
 
@@ -1100,7 +1101,7 @@ cargo run -- fly member add acme alice --role admin
 
 开完户删掉 `password.txt`。三条命令在部署后照样运行（`./newsroom fly ..`），新库上先运行 `./newsroom migrate up` 或先启动一次服务，命令进程不自动迁移。用户忘记密码时在终端里运行 `./newsroom fly user password alice`，确认后输入新密码，她原有的会话随之失效；丢了验证器用 `./newsroom fly totp reset alice`，停用账户用 `./newsroom fly user disable alice`。
 
-改角色对已是成员的账户执行，例如 `./newsroom fly user create bob < password.txt`、`./newsroom fly member add acme bob --role member` 之后 `./newsroom fly member update acme bob --role admin --manager-role admin`（`--manager-role` 写管成员的角色，登记了 `with_roles` 时可以不写；改动会让租户里不再有管理员时什么都不改、以 1 退出，所以对 acme 唯一的 admin alice 降级会被拒，有意清空时改写 `--allow-no-manager`），`./newsroom fly user list` 列出账户，`./newsroom fly member list acme` 列出租户成员与角色。
+改角色对已是成员的账户执行，例如 `./newsroom fly user create bob < password.txt`、`./newsroom fly member add acme bob --role member` 之后 `./newsroom fly member update acme bob --role admin`（按上面登记了 `with_roles` 的接线；没有登记时加 `--manager-role admin`，写出管成员的角色）。改动会让租户里不再有管理员时什么都不改、以 1 退出：bob 升为 admin 之前，alice 是 acme 唯一的 admin，这时 `./newsroom fly member update acme alice --role member` 会被拒，有意清空时改写 `--allow-no-manager`。`./newsroom fly user list` 列出账户，`./newsroom fly member list acme` 列出租户成员与角色。
 
 轮换 `app.key` 后、从 `app.previous_keys` 删掉旧 key 之前运行一次 `./newsroom fly totp rekey`，它输出 `unreadable 0` 后再删。密码提示读 stdin、写 stderr，不依赖控制终端；经 EC2 的 `kxed-command.sh` 执行时的表现没有在 systemd 主机上实测，见 [已知问题](KNOWN-ISSUES.md#deploy-runtime)。全部命令、脚本里的写法与报错见 [Fly 合同的账户运维命令](FLY.md#账户运维命令)。
 

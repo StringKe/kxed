@@ -59,8 +59,8 @@ async fn account_target(
     Ok(Some(format!("user {} {:?}", user.id, user.username)))
 }
 
-/// 高权限写入成功后记一条 info，target 与用户管理页的同一，字段表见 SECURITY.md 的「Fly 账户」；命令没有登录身份，`source` 是 `command`。
-fn record(action: &'static str, user: i64, tenant: Option<&str>, role: Option<&str>) {
+/// 授予或改变访问的写入成功后记一条 info，target 与用户管理页的同一，字段表见 SECURITY.md 的「Fly 账户」；命令没有登录身份，`source` 是 `command`。
+fn record(action: &'static str, user: Option<i64>, tenant: Option<&str>, role: Option<&str>) {
     tracing::info!(target: "kxed::livecell::admin", source = "command", action, user, tenant, role, "Fly account administration");
 }
 

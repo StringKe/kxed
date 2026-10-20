@@ -113,7 +113,7 @@ pub(super) async fn memberships(db: &DatabaseConnection) {
         .is_session_valid(&session, &principal.security_stamp)
         .await
         .unwrap());
-    let removed = accounts.remove_member(fixture.carol, "globex", ManagerGuard::AllowNone);
+    let removed = accounts.remove_member(fixture.carol, "globex", ManagerGuard::ALLOW_NONE);
     assert_eq!(removed.await, Ok(()));
     assert!(!accounts
         .is_session_valid(&session, &principal.security_stamp)
@@ -162,7 +162,7 @@ pub(super) async fn members_are_listed_per_tenant(db: &DatabaseConnection) {
         [(fixture.dave, "member".to_owned())]
     );
 
-    let removed = accounts.remove_member(fixture.bob, "acme", ManagerGuard::AllowNone);
+    let removed = accounts.remove_member(fixture.bob, "acme", ManagerGuard::ALLOW_NONE);
     assert_eq!(removed.await, Ok(()));
     accounts.set_disabled(fixture.dave, true).await.unwrap();
     let after = accounts.list_members("acme", None, 10).await.unwrap();

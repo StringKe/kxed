@@ -1,17 +1,17 @@
 //! 成员页与用户管理页的「谁能打开、能授予什么」：租户角色是类型上的常量，表单与动作弹窗是静态声明，选项要在编译期就确定。
 
-use crate::account::{is_valid_account_name, is_valid_tenant_id};
+use crate::account::{guard, is_valid_account_name, is_valid_tenant_id};
 use crate::i18n::text;
 use kxed_livecell_sdui::PageLanguage;
 use std::fmt;
 use std::sync::Arc;
 
-/// 租户里的一个成员角色。`name` 是存进成员表的标识，页面上显示 `label` 给出的应用文案，没给时显示 `name`。
+/// 租户里的一个成员角色。`name` 是存进成员表的标识，页面上显示 `label_key` 指向的应用文案，没给时显示 `name`。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct TenantRole {
     name: &'static str,
     manager: bool,
-    label: Option<&'static str>,
+    label_key: Option<&'static str>,
 }
 
 impl TenantRole {
@@ -20,7 +20,7 @@ impl TenantRole {
         Self {
             name,
             manager: false,
-            label: None,
+            label_key: None,
         }
     }
 
@@ -29,13 +29,14 @@ impl TenantRole {
         Self {
             name,
             manager: true,
-            label: None,
+            label_key: None,
         }
     }
 
-    /// 页面上的显示名取应用目录里的这个 key，按页面语言解析，与 `MESSAGES.label(key)` 同一份目录。
-    pub const fn label(mut self, key: &'static str) -> Self {
-        self.label = Some(key);
+    /// 页面上的角色名取应用目录里的这个 key，按页面语言解析，与 `MESSAGES.label(key)` 同一份目录。参数是 key 不是文案，
+    /// 所以带 `_key` 后缀：Fly 收 `&str` 的 `label` 一律是字面文案。
+    pub const fn label_key(mut self, key: &'static str) -> Self {
+        self.label_key = Some(key);
         self
     }
 
@@ -48,7 +49,7 @@ impl TenantRole {
     }
 }
 
-/// 应用的租户角色，按权限从高到低排列。管理员只能授予不高于自己的角色，也只能改动、移出角色不高于自己的成员；
+/// 应用的租户角色，按权限从高到低排列，至少有一个 [`TenantRole::manager`]。管理员只能授予不高于自己的角色，也只能改动、移出角色不高于自己的成员；
 /// 后台不会把租户里最后一个管理员降级或移出。运维角色不写进这里，与这里的角色同名时用户管理页构造失败。
 ///
 /// ```
@@ -58,8 +59,8 @@ impl TenantRole {
 ///
 /// impl TenantRoles for Roles {
 ///     const ROLES: &'static [TenantRole] = &[
-///         TenantRole::manager("admin").label("role-admin"),
-///         TenantRole::new("member").label("role-member"),
+///         TenantRole::manager("admin").label_key("role-admin"),
+///         TenantRole::new("member").label_key("role-member"),
 ///     ];
 /// }
 ///
@@ -68,7 +69,7 @@ impl TenantRole {
 pub trait TenantRoles: Send + Sync + 'static {
     const ROLES: &'static [TenantRole];
 
-    /// 管理员角色的名字，按 `ROLES` 的顺序；交给 `ManagerGuard::Keep` 保住租户里的管理员。
+    /// 管理员角色的名字，按 `ROLES` 的顺序；交给 `ManagerGuard::keep` 保住租户里的管理员。
     fn managers() -> Vec<&'static str>
     where
         Self: Sized,
@@ -81,27 +82,22 @@ pub trait TenantRoles: Send + Sync + 'static {
     }
 }
 
-/// 页面上的角色名：声明了 `label` 时按页面语言取应用文案，清单外的旧角色与没声明的显示存下的名字。
+/// 页面上的角色名：声明了 `label_key` 时按页面语言取应用文案，清单外的旧角色与没声明的显示存下的名字。
 pub(super) fn display<R: TenantRoles>(page: &impl PageLanguage, role: &str) -> String {
     let label = R::ROLES.iter().find(|known| known.name == role);
-    match label.and_then(|known| known.label) {
+    match label.and_then(|known| known.label_key) {
         Some(key) => text(page, key, &[]),
         None => role.to_owned(),
     }
 }
 
-/// 角色在 `R::ROLES` 里的位置，越小越高；不在清单里的旧角色排在最后，任何管理员都能改动它。
+/// 与事务里的 `ManagerGuard::check` 同一个排位。
 pub(super) fn rank<R: TenantRoles>(role: &str) -> usize {
-    R::ROLES
-        .iter()
-        .position(|known| known.name == role)
-        .unwrap_or(usize::MAX)
+    guard::rank(R::ROLES, role)
 }
 
 pub(super) fn is_manager<R: TenantRoles>(role: &str) -> bool {
-    R::ROLES
-        .iter()
-        .any(|known| known.manager && known.name == role)
+    guard::is_manager(R::ROLES, role)
 }
 
 /// 用户管理页的开放范围：当前租户是 `tenant`，且在其中的角色属于 `roles`。两项都是具名字段，写反或漏写编译不过；
@@ -200,12 +196,12 @@ mod tests {
 
     impl TenantRoles for Labeled {
         const ROLES: &'static [TenantRole] = &[
-            TenantRole::manager("admin").label("role-admin"),
+            TenantRole::manager("admin").label_key("role-admin"),
             TenantRole::new("member"),
         ];
     }
 
-    /// 声明了 label 的角色按页面语言取应用文案；没声明的与清单外的旧角色显示存下的名字。
+    /// 声明了 label_key 的角色按页面语言取应用文案；没声明的与清单外的旧角色显示存下的名字。
     #[test]
     fn roles_show_their_application_label() {
         let app = crate::i18n::catalog_builder()

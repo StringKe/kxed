@@ -54,13 +54,13 @@ impl FlyDatabaseAccountPlugin {
         self
     }
 
-    /// 同 [`FlyAccounts::with_roles`]：登记应用的租户角色，`fly member` 命令缺省保住其中的管理员。
+    /// 同 [`FlyAccounts::with_roles`]：登记应用的租户角色，`fly member` 命令缺省保住其中的管理员并只收其中的角色。
     pub fn with_roles<R: TenantRoles>(self) -> Self {
         self.with_accounts(FlyAccounts::with_roles::<R>)
     }
 
     /// 同 [`FlyAccounts::with_operators`]：登记用户管理页的开放范围，`config check` 与 start 用同一个判定核对。
-    pub fn with_operators(self, operators: Operators<'static>) -> Self {
+    pub fn with_operators(self, operators: Operators<'_>) -> Self {
         self.with_accounts(|accounts| accounts.with_operators(operators))
     }
 
@@ -186,7 +186,7 @@ impl Plugin for FlyDatabaseAccountPlugin {
     async fn start(&mut self, context: PluginRun) -> PluginResult {
         // 与预检同一个判定，在建 service 与启动内嵌 plugin 之前报出，不留下要回滚的半成品。
         self.accounts()
-            .check_operators()
+            .check_registration()
             .map_err(PluginError::config)?;
         if self.builds_service {
             seaorm::install_service(self.accounts(), &context).await?;

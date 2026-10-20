@@ -64,7 +64,7 @@ pub(super) async fn grant_role(
     tenant: &str,
     role: &str,
 ) {
-    let changed = accounts.update_member(user, tenant, role, ManagerGuard::AllowNone);
+    let changed = accounts.update_member(user, tenant, role, ManagerGuard::ALLOW_NONE);
     assert_eq!(changed.await, Ok(()));
 }
 

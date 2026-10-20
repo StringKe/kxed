@@ -162,7 +162,8 @@ async fn the_login_page_after_a_totp_change_or_a_sign_out_says_so_once() {
         .post("/account/totp-confirm", &setup.csrf(), &code)
         .await;
     assert_eq!(enabled.location.as_deref(), Some("/account/login"));
-    let notice = "Authenticator enabled. Sign in again with a code from your authenticator.";
+    let notice =
+        "Two-factor authentication enabled. Sign in again with a code from your authenticator.";
     says_once(&mut fixture.browser, notice).await;
 
     fixture.browser.login().await;
@@ -181,7 +182,7 @@ async fn the_login_page_after_a_totp_change_or_a_sign_out_says_so_once() {
     assert_eq!(disabled.location.as_deref(), Some("/account/login"));
     says_once(
         &mut fixture.browser,
-        "Authenticator disabled. Sign in again with your password.",
+        "Two-factor authentication disabled. Sign in again with your password.",
     )
     .await;
 

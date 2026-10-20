@@ -1,5 +1,5 @@
-//! `with_operators` 登记的用户管理页开放范围在 `config check` 与 start 里用同一个判定核对：不必执行 `with_panels` 回调，
-//! 空角色清单、不合规的名字、与租户角色同名和缺 `with_roles` 在两处给出同一条配置错误；能用的登记两处都放行。
+//! `with_roles` 与 `with_operators` 的登记在 `config check` 与 start 里用同一个判定核对：不必执行 `with_panels` 回调，
+//! 没有管理员角色的租户角色、空运维角色清单、不合规的名字、与租户角色同名和缺 `with_roles` 在两处给出同一条配置错误；能用的登记两处都放行。
 
 use super::service::Directory;
 use crate::{FlyAccountPlugin, FlyAccounts};
@@ -17,13 +17,31 @@ impl TenantRoles for Roles {
     const ROLES: &'static [TenantRole] = &[TenantRole::manager("admin"), TenantRole::new("member")];
 }
 
-fn accounts(operators: Operators<'static>, roles: bool) -> Arc<FlyAccounts> {
+struct Unmanaged;
+
+impl TenantRoles for Unmanaged {
+    const ROLES: &'static [TenantRole] = &[TenantRole::new("owner"), TenantRole::new("member")];
+}
+
+/// `roles` 选登记哪套租户角色。
+#[derive(Clone, Copy)]
+enum Registered {
+    Roles,
+    Unmanaged,
+    Nothing,
+}
+
+fn accounts(operators: Option<Operators<'static>>, roles: Registered) -> Arc<FlyAccounts> {
     let accounts = FlyAccounts::new("/account", "/admin", Directory::default()).unwrap();
     let accounts = match roles {
-        true => accounts.with_roles::<Roles>(),
-        false => accounts,
+        Registered::Roles => accounts.with_roles::<Roles>(),
+        Registered::Unmanaged => accounts.with_roles::<Unmanaged>(),
+        Registered::Nothing => accounts,
     };
-    Arc::new(accounts.with_operators(operators))
+    Arc::new(match operators {
+        Some(operators) => accounts.with_operators(operators),
+        None => accounts,
+    })
 }
 
 fn auth(accounts: Arc<FlyAccounts>) -> AuthPlugin {
@@ -73,43 +91,49 @@ async fn boot(accounts: Arc<FlyAccounts>) -> Result<(), String> {
 }
 
 #[tokio::test]
-async fn unusable_operators_fail_the_config_check_and_the_boot_alike() {
-    let cases: [(Operators<'static>, bool, &str); 4] = [
+async fn unusable_registrations_fail_the_config_check_and_the_boot_alike() {
+    let usable = Operators {
+        tenant: "ops",
+        roles: &["operator"],
+    };
+    let cases: [(Option<Operators<'static>>, Registered, &str); 5] = [
         (
-            Operators {
+            None,
+            Registered::Unmanaged,
+            "names no manager role among [owner, member]",
+        ),
+        (
+            Some(Operators {
                 tenant: "ops",
                 roles: &[],
-            },
-            true,
+            }),
+            Registered::Roles,
             "Operators.roles is empty",
         ),
         (
-            Operators {
+            Some(Operators {
                 tenant: "o/ps",
                 roles: &["operator"],
-            },
-            true,
+            }),
+            Registered::Roles,
             "`o/ps`",
         ),
         (
-            Operators {
+            Some(Operators {
                 tenant: "ops",
                 roles: &["admin"],
-            },
-            true,
+            }),
+            Registered::Roles,
             "operator role `admin` is also a TenantRoles role",
         ),
         (
-            Operators {
-                tenant: "ops",
-                roles: &["operator"],
-            },
-            false,
+            Some(usable),
+            Registered::Nothing,
             "with_operators needs with_roles",
         ),
     ];
     for (operators, roles, message) in cases {
-        let expected = accounts(operators, roles).check_operators().unwrap_err();
+        let expected = accounts(operators, roles).check_registration().unwrap_err();
         assert!(expected.contains(message), "{expected}");
         let checked =
             preflight(accounts(operators, roles)).expect_err("the config check rejects it");
@@ -119,12 +143,32 @@ async fn unusable_operators_fail_the_config_check_and_the_boot_alike() {
             .expect_err("the boot rejects it");
         assert!(booted.contains(&expected), "{booted}");
     }
-    let usable = Operators {
-        tenant: "ops",
-        roles: &["operator"],
-    };
-    preflight(accounts(usable, true)).expect("usable operators pass the config check");
-    boot(accounts(usable, true))
+    let registered = || accounts(Some(usable), Registered::Roles);
+    preflight(registered()).expect("a usable registration passes the config check");
+    boot(registered())
         .await
-        .expect("usable operators boot");
+        .expect("a usable registration boots");
+    let unregistered = || accounts(None, Registered::Nothing);
+    preflight(unregistered()).expect("registering nothing passes the config check");
+    boot(unregistered())
+        .await
+        .expect("registering nothing boots");
+}
+
+/// 运维范围可以取自运行期的值（例如配置节）：登记时复制一份，原来的字符串释放之后预检与启动照常核对。
+#[tokio::test]
+async fn operators_may_come_from_runtime_values() {
+    let configured = || {
+        let tenant = String::from("ops");
+        let names = [String::from("operator")];
+        let roles: Vec<&str> = names.iter().map(String::as_str).collect();
+        let accounts = FlyAccounts::new("/account", "/admin", Directory::default()).unwrap();
+        let operators = Operators {
+            tenant: &tenant,
+            roles: &roles,
+        };
+        Arc::new(accounts.with_roles::<Roles>().with_operators(operators))
+    };
+    preflight(configured()).expect("copied operators pass the config check");
+    boot(configured()).await.expect("copied operators boot");
 }

@@ -1,12 +1,12 @@
 //! `fly member remove` 的 `target` 把解析到的账户 id 写回 `--id`：确认提示停留期间同名账户被删掉重建，命令体仍按提示里的 id 执行，
 //! 不碰新账户的成员关系；`--id` 直接选中按用户名查不到的那一行，`add`、`update` 与 `show` 同样收它。
-//! `update` 与 `remove` 不让租户失去最后一个管理员：管理员角色缺省取 `with_roles` 登记的 `TenantRoles`，`--manager-role` 覆盖它，`--allow-no-manager` 才放行，没有登记也没写参数时是用法错误。
+//! `update` 与 `remove` 不让租户失去最后一个管理员：管理员角色缺省取 `with_roles` 登记的 `TenantRoles`，`--manager-role` 覆盖它，`--allow-no-manager` 才放行，没有登记也没写参数时是用法错误；登记之后 `add` 与 `update` 的 `--role` 只收登记的角色，没有登记时不限。
 
 use super::commands::{booted, booted_with, decl, run, scratch, PASSWORD};
 use crate::FlyAccounts;
-use kxed_core::command::ParsedArgs;
+use kxed_core::command::{ParsedArgs, USAGE_CODE};
 use kxed_core::StatusCode;
-use kxed_livecell_fly::account::{NewAccount, TenantRole, TenantRoles};
+use kxed_livecell_fly::account::{NewAccount, Operators, TenantRole, TenantRoles};
 
 struct Roles;
 
@@ -89,7 +89,7 @@ async fn removing_a_member_acts_on_the_account_shown_in_the_prompt() {
     // 没有 `with_roles` 登记，命令不知道哪些是管理员角色：不猜，以用法错误结束，也不改角色。
     let unguarded = run(&ctx, &["fly", "member", "update"], &member).await;
     let unguarded = unguarded.unwrap_err();
-    assert_eq!(unguarded.code(), Some(kxed_core::command::USAGE_CODE));
+    assert_eq!(unguarded.code(), Some(USAGE_CODE));
     assert!(
         unguarded.to_string().contains("--manager-role"),
         "{unguarded}"
@@ -106,6 +106,63 @@ async fn removing_a_member_acts_on_the_account_shown_in_the_prompt() {
     assert_eq!(updated.unwrap().to_json()["updated"], true);
     let shown = run(&ctx, &["fly", "member", "show"], &by_id).await.unwrap();
     assert_eq!(shown.to_json()["role"], "member");
+    let unregistered = accounts.manager_guard().unwrap_err();
+    assert_eq!(unregistered.status(), StatusCode::INTERNAL_SERVER_ERROR);
+    assert_eq!(unregistered.code(), Some("fly_roles_not_registered"));
+
+    running.shutdown().await.unwrap();
+    std::fs::remove_dir_all(directory).unwrap();
+}
+
+/// 登记了 `with_roles` 时 `add` 与 `update` 的 `--role` 只收登记的角色，运维租户另收运维角色：写错大小写或在业务租户里给运维角色时
+/// 以 64 结束并列出可选值，什么都不改。handler 经 `manager_guard` 取同一份管理员角色。
+#[tokio::test]
+async fn registered_roles_limit_the_role_option() {
+    let directory = scratch();
+    let operators = Operators {
+        tenant: "ops",
+        roles: &["operator"],
+    };
+    let registered = |plugin: crate::FlyDatabaseAccountPlugin| {
+        plugin.with_roles::<Roles>().with_operators(operators)
+    };
+    let mut running = booted_with(&directory, registered).await;
+    let ctx = running.app().clone();
+    let accounts = running.require_state::<FlyAccounts>().unwrap();
+    let admin = accounts.admin().unwrap();
+    admin.create_tenant("ops", "Operations").await.unwrap();
+    let bob = admin.create_user(account("bob")).await.unwrap();
+    let args = |tenant: &str, role: &str| {
+        let mut args = ParsedArgs::new();
+        args.push("tenant", tenant)
+            .push("username", "bob")
+            .push("role", role);
+        args
+    };
+    for verb in ["add", "update"] {
+        let path = ["fly", "member", verb];
+        let typo = run(&ctx, &path, &args("acme", "Admin")).await.unwrap_err();
+        assert_eq!(typo.code(), Some(USAGE_CODE), "fly member {verb}");
+        assert!(
+            typo.to_string().contains("choose one of: admin, member"),
+            "{typo}"
+        );
+        let elsewhere = run(&ctx, &path, &args("acme", "operator")).await;
+        assert_eq!(elsewhere.unwrap_err().code(), Some(USAGE_CODE));
+    }
+    assert_eq!(admin.role(bob, "acme").await.unwrap(), None);
+    let add = ["fly", "member", "add"];
+    let ops = run(&ctx, &add, &args("ops", "Operator")).await.unwrap_err();
+    let choices = "choose one of: admin, member, operator";
+    assert!(ops.to_string().contains(choices), "{ops}");
+    let ops = run(&ctx, &add, &args("ops", "operator")).await.unwrap();
+    assert_eq!(ops.to_json()["role"], "operator");
+    let added = run(&ctx, &add, &args("acme", "member")).await.unwrap();
+    assert_eq!(added.to_json()["added"], true);
+    let update = ["fly", "member", "update"];
+    let promoted = run(&ctx, &update, &args("acme", "admin")).await.unwrap();
+    assert_eq!(promoted.to_json()["updated"], true);
+    assert_eq!(accounts.manager_guard().unwrap().managers(), ["admin"]);
 
     running.shutdown().await.unwrap();
     std::fs::remove_dir_all(directory).unwrap();

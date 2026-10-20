@@ -41,6 +41,7 @@ impl Command for UserCreate {
             password: password.expose_secret(),
         };
         let id = admin.create_user(account).await?;
+        super::record("user.create", Some(id), None, None);
         // service 可能规整用户名（参考实现转小写、全角转半角），输出存下的写法。
         let stored = admin.find_by_username(&self.username).await?;
         let username = stored.map_or(self.username, |record| record.username);
@@ -76,7 +77,7 @@ impl Command for UserPassword {
         let admin = accounts.admin()?;
         let password = prompt_password(admin.min_password_chars()).await?;
         admin.set_password(user, password).await?;
-        super::record("user.password", user, None, None);
+        super::record("user.password", Some(user), None, None);
         Ok(Record::new()
             .field("user", user)
             .field("reset", true)
@@ -232,7 +233,7 @@ impl Command for UserDelete {
             .id;
         let accounts = accounts(ctx)?;
         accounts.admin()?.delete_user(user).await?;
-        super::record("user.delete", user, None, None);
+        super::record("user.delete", Some(user), None, None);
         // 账户行已删，validator 查不到账户照样让 session 失效；撤销只是立即清掉认证记录，失败记 warn 不改结论。
         let revoked = match accounts.installed() {
             Ok(installed) => installed
@@ -266,7 +267,7 @@ async fn set_disabled(
     } else {
         "user.enable"
     };
-    super::record(action, user, None, None);
+    super::record(action, Some(user), None, None);
     Ok(Record::new()
         .field("user", user)
         .field("disabled", disabled)

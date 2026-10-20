@@ -265,7 +265,7 @@ impl<R: TenantRoles> ResourceContract for UsersResource<R> {
     }
 
     async fn create(&self, viewer: &Viewer, data: &Value) -> Result<i64, ResourceError> {
-        self.require_operator(viewer, Read::Fresh).await?;
+        let operator = self.require_operator(viewer, Read::Fresh).await?;
         let username = cell_text(data.get("username")).trim().to_owned();
         let display_name = cell_text(data.get("display_name")).trim().to_owned();
         let password = cell_text(data.get("password"));
@@ -277,10 +277,12 @@ impl<R: TenantRoles> ResourceContract for UsersResource<R> {
             password: &password,
         };
         let created = self.accounts.admin()?.create_user(account).await;
-        created.map_err(|error| match error {
+        let user = created.map_err(|error| match error {
             AccountError::PasswordRejected => input_failure(error, "password"),
             other => input_failure(other, "username"),
-        })
+        })?;
+        admin_log::record(SOURCE, operator, "user.create", user, None, None);
+        Ok(user)
     }
 
     fn actions() -> Vec<ResourceAction> {
@@ -314,8 +316,8 @@ impl<R: TenantRoles> ResourceContract for UsersResource<R> {
         let id = match target {
             ActionTarget::Page if action == presentation::PROVISION => {
                 let (tenant, user) = provision::run::<R>(&self.accounts, data).await?;
-                let tenant = Some(tenant.as_str());
-                admin_log::record(SOURCE, operator, "tenant.provision", user, tenant, None);
+                let (tenant, role) = (Some(tenant.as_str()), provision::role::<R>());
+                admin_log::record(SOURCE, operator, "tenant.provision", user, tenant, role);
                 return Ok(());
             }
             ActionTarget::Record(id) => *id,

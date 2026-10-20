@@ -328,7 +328,7 @@ async fn totp_setup_is_pending_until_confirmation_and_disable_revokes_authentica
         .await;
     let viewer = fixture.viewer().await;
     let profile = fixture.browser.get("/account/profile").await;
-    assert!(profile.html.contains("Disable authenticator"));
+    assert!(profile.html.contains("Disable two-factor authentication"));
     fixture
         .browser
         .post(

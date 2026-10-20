@@ -1,4 +1,4 @@
-use super::{AccountError, AccountTenant};
+use super::{AccountError, AccountTenant, ManagerGuard};
 use std::future::Future;
 
 /// 用户名、显示名、租户 id、租户名与成员角色的字符数上限。
@@ -28,15 +28,6 @@ pub struct AccountRecord {
 pub struct MemberRecord {
     pub account: AccountRecord,
     pub role: String,
-}
-
-/// [`AccountAdmin::update_member`] 与 [`AccountAdmin::remove_member`] 怎样保住租户里的管理员，与 `fly member` 命令的缺省和 `--allow-no-manager` 一一对应。
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ManagerGuard<'a> {
-    /// 改动之后租户里至少还有一个成员的角色在这份清单里，否则返回 `LastManager`；应用的清单用 `TenantRoles::managers()` 得出。
-    Keep(&'a [&'a str]),
-    /// 有意允许租户里不再有管理员。
-    AllowNone,
 }
 
 /// [`AccountAdmin::rekey_totp`] 的结果：`unreadable` 为 0 时，库里已没有只靠旧密钥才解得开的密文。
@@ -153,8 +144,8 @@ pub trait AccountAdmin: Send + Sync + 'static {
         role: &str,
     ) -> impl Future<Output = Result<bool, AccountError>> + Send;
 
-    /// 改成员角色：在一个事务里锁住目标行与这个租户里角色属于 `guard` 清单的成员行，改动会让租户里不再有这种角色的成员时什么都不改，
-    /// 返回 `LastManager`；两个管理员同时互相降级时只有一次生效。新角色在该账户的下一次校验时生效。
+    /// 改成员角色：在一个事务里锁住这个租户里角色属于 `guard.managers()` 的成员行、目标行与 `guard.actor()` 的行，按 [`ManagerGuard::check`] 判定，
+    /// 不放行时什么都不改并返回它的 `LastManager` 或 `Denied`；两个管理员同时互相降级时只有一次生效。新角色在该账户的下一次校验时生效。
     /// 不是成员返回 `NotMember`，新角色不合 [`is_valid_account_name`] 返回 `InvalidName`。
     fn update_member(
         &self,
@@ -165,7 +156,7 @@ pub trait AccountAdmin: Send + Sync + 'static {
     ) -> impl Future<Output = Result<(), AccountError>> + Send;
 
     /// 移出租户，账户与它在其他租户的成员关系保留；它在这个租户下的 session 在下一次校验时失效。
-    /// 守卫、锁与 `LastManager` 同 [`Self::update_member`]，不是成员返回 `NotMember`。
+    /// 守卫、锁与被拒的结局同 [`Self::update_member`]，不是成员返回 `NotMember`。
     fn remove_member(
         &self,
         user: i64,

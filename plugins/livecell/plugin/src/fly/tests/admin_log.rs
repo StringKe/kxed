@@ -1,5 +1,5 @@
-//! 用户管理页、成员页与 `fly` 运维命令的高权限写入成功后各记一条 target 为 `kxed::livecell::admin` 的事件：
-//! 带来源、动作、对象账户与租户，页面另带操作者；被拒的写入不记，事件里没有密码。
+//! 用户管理页、成员页与 `fly` 运维命令授予或改变访问的写入成功后各记一条 target 为 `kxed::livecell::admin` 的事件：
+//! 带来源、动作、对象账户、租户与角色，页面另带操作者；被拒与没有写入的（已是成员、租户已存在）不记，事件里没有密码。
 
 use super::commands::{booted_with, run, scratch, signed_in, PASSWORD};
 use crate::FlyAccounts;
@@ -109,7 +109,7 @@ async fn privileged_writes_leave_one_event_each() {
     let erin: i64 = signed_in(&ctx, &accounts, "erin").await.parse().unwrap();
     let users = accounts.users_resource::<Roles>().unwrap();
     let members = accounts.members_resource::<Roles>().unwrap();
-    let unguarded = ManagerGuard::AllowNone;
+    let unguarded = ManagerGuard::ALLOW_NONE;
     admin
         .update_member(operator, "acme", "admin", unguarded)
         .await
@@ -143,6 +143,11 @@ async fn privileged_writes_leave_one_event_each() {
         .run_action(&tenant_admin, "change_role", &target, &promote)
         .await
         .unwrap();
+    let account = json!({"username": "frank", "display_name": "", "password": PASSWORD});
+    let frank = users.create(&viewer, &account).await.unwrap();
+    let join = json!({"username": "frank", "role": "member"});
+    members.create(&tenant_admin, &join).await.unwrap();
+    assert!(members.create(&tenant_admin, &join).await.is_err());
     let mut enable = ParsedArgs::new();
     enable.push("id", erin.to_string());
     run(&ctx, &["fly", "user", "enable"], &enable)
@@ -153,6 +158,20 @@ async fn privileged_writes_leave_one_event_each() {
     run(&ctx, &["fly", "member", "remove"], &remove)
         .await
         .unwrap();
+    let mut tenant = ParsedArgs::new();
+    tenant.push("tenant", "globex").push("name", "Globex");
+    run(&ctx, &["fly", "tenant", "create"], &tenant)
+        .await
+        .unwrap();
+    run(&ctx, &["fly", "tenant", "create"], &tenant)
+        .await
+        .unwrap();
+    let mut add = ParsedArgs::new();
+    add.push("tenant", "globex")
+        .push("id", frank.to_string())
+        .push("role", "member");
+    run(&ctx, &["fly", "member", "add"], &add).await.unwrap();
+    run(&ctx, &["fly", "member", "add"], &add).await.unwrap();
     drop(subscriber);
 
     assert_eq!(
@@ -161,15 +180,23 @@ async fn privileged_writes_leave_one_event_each() {
             row("users_page", "user.disable", erin, ""),
             row("users_page", "tenant.provision", erin, "initech"),
             row("members_page", "member.update", erin, "acme"),
+            row("users_page", "user.create", frank, ""),
+            row("members_page", "member.add", frank, "acme"),
             row("command", "user.enable", erin, ""),
             row("command", "member.remove", erin, "acme"),
+            ["command", "tenant.create", "", "globex"].map(str::to_owned),
+            row("command", "member.add", frank, "globex"),
         ]
     );
     {
         let recorded = events.0.lock().unwrap();
+        let role = |index: usize| recorded[index].get("role").map(String::as_str);
         assert_eq!(recorded[0].get("operator"), Some(&operator.to_string()));
-        assert_eq!(recorded[2].get("role").map(String::as_str), Some("admin"));
-        assert_eq!(recorded[3].get("operator"), None);
+        assert_eq!(role(1), Some("admin"));
+        assert_eq!(role(2), Some("admin"));
+        assert_eq!(role(4), Some("member"));
+        assert_eq!(role(8), Some("member"));
+        assert_eq!(recorded[5].get("operator"), None);
         let text: Vec<Value> = recorded.iter().map(|fields| json!(fields)).collect();
         assert!(!json!(text).to_string().contains(PASSWORD));
     }

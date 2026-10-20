@@ -1,4 +1,5 @@
-//! 列表页一次 mount 的查询次数不随行数增长，同时提交的成员改动不会让租户失去最后一个管理员，同一个人同时被加入两次只成功一次。
+//! 列表页一次 mount 的查询次数不随行数增长，同时提交的成员改动不会让租户失去最后一个管理员，同一个人同时被加入两次只成功一次，
+//! 成员页的授予上限在写入的事务里再判一次。
 
 use super::pages::{first_page, grant_role, member_of, members_page, operator, users_page, Roles};
 use super::{fixture, Fixture, PASSWORD, TOTP_KEY};
@@ -96,7 +97,7 @@ pub(super) async fn concurrent_changes_keep_a_manager(db: &DatabaseConnection) {
     } = fixture(db).await;
     grant_role(&accounts, bob, "acme", "admin").await;
     let managers = Roles::managers();
-    let guard = ManagerGuard::Keep(&managers);
+    let guard = ManagerGuard::keep(&managers).unwrap();
     let (demoted, removed) = tokio::join!(
         accounts.update_member(alice, "acme", "member", guard),
         accounts.remove_member(bob, "acme", guard),
@@ -120,4 +121,38 @@ pub(super) async fn concurrent_changes_keep_a_manager(db: &DatabaseConnection) {
     );
     let added = [first.unwrap(), second.unwrap()];
     assert_eq!(added.iter().filter(|added| **added).count(), 1, "{added:?}");
+}
+
+/// 带调用者的守卫在写入的事务里按锁住的行判定：新角色高于调用者、目标已高于调用者、调用者已被降级时都什么都不改。
+pub(super) async fn the_caller_is_rechecked_inside_the_write(db: &DatabaseConnection) {
+    let Fixture {
+        accounts,
+        alice,
+        bob,
+        dave,
+        ..
+    } = fixture(db).await;
+    grant_role(&accounts, dave, "acme", "admin").await;
+    let managers = Roles::managers();
+    let guard = ManagerGuard::keep(&managers).unwrap();
+    let guard = guard.acting_as(alice, Roles::ROLES);
+    let denied = Err(AccountError::Denied);
+    let above = accounts.update_member(bob, "acme", "owner", guard).await;
+    assert_eq!(above, denied);
+    grant_role(&accounts, bob, "acme", "owner").await;
+    assert_eq!(accounts.remove_member(bob, "acme", guard).await, denied);
+    assert_eq!(acme_role(&accounts, bob).await.as_deref(), Some("owner"));
+    grant_role(&accounts, bob, "acme", "member").await;
+    grant_role(&accounts, alice, "acme", "editor").await;
+    let demoted = accounts.update_member(bob, "acme", "editor", guard).await;
+    assert_eq!(demoted, denied);
+    assert_eq!(acme_role(&accounts, bob).await.as_deref(), Some("member"));
+    grant_role(&accounts, alice, "acme", "admin").await;
+    let allowed = accounts.update_member(bob, "acme", "editor", guard).await;
+    assert_eq!(allowed, Ok(()));
+    assert_eq!(acme_role(&accounts, bob).await.as_deref(), Some("editor"));
+}
+
+async fn acme_role(accounts: &SeaOrmAccountService, user: i64) -> Option<String> {
+    accounts.role(user, "acme").await.unwrap()
 }

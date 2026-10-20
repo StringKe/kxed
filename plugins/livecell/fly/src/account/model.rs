@@ -120,7 +120,7 @@ impl std::fmt::Display for AccountError {
             Self::NotFound => "The account does not exist; it may have been deleted",
             Self::NotMember => "The account is not a member of this tenant",
             Self::LastManager => {
-                "The tenant must keep at least one administrator; nothing was changed"
+                "The tenant must keep at least one manager; nothing was changed"
             }
             Self::CsrfRejected => "This page has expired; reload it and submit again",
             Self::Conflict => "Account has changed; reload and retry",
@@ -135,7 +135,7 @@ impl std::fmt::Display for AccountError {
             Self::Unavailable => "Account service unavailable",
             Self::Referenced => "Other records still reference this account; delete them first",
             Self::WrongDatabase => {
-                "The operation could not be completed because of a system configuration problem; contact your administrator"
+                "The operation could not be completed because of a system configuration problem; contact an operator"
             }
         })
     }

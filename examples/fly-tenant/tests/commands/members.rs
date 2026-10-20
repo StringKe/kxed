@@ -47,6 +47,9 @@ fn a_tenant_an_account_and_its_membership_are_created_from_the_command_line() {
     assert_eq!(added["role"], "admin", "{added}");
     assert_eq!(added["added"], true, "{added}");
     assert_eq!(json(&member("add", "initech", "admin"))["added"], false);
+    // 示例登记了 `with_roles`：写错大小写的角色以 64 结束并列出可选值。
+    let typo = member("add", "initech", "Admin");
+    refused(&typo, 64, "choose one of: admin, member");
     // 已有成员保留原角色：请求别的角色不报成功，报错给出改角色的命令。
     let differs = member("add", "initech", "member");
     let fix = format!(

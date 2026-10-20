@@ -165,7 +165,7 @@ impl FlyAdmin<'_> {
         added.map_err(|error| self.failure(error))
     }
 
-    /// 改成员角色，见 `AccountAdmin::update_member`。`guard` 通常是 `ManagerGuard::Keep(&R::managers())`：
+    /// 改成员角色，见 `AccountAdmin::update_member`。`guard` 通常是 `FlyAccounts::manager_guard()` 给出的登记的管理员角色：
     /// 改动会让租户里不再有管理员时什么都不改，返回带 code `fly_last_manager_conflict` 的 409；不是成员是带 code `fly_member_not_found` 的 404。
     pub async fn update_member(
         &self,

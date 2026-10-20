@@ -83,7 +83,7 @@ pub(super) async fn roles_come_from_the_declared_list_and_stop_at_the_callers_ow
     grant_role(&accounts, dave, "acme", "admin").await;
     let dave_admin = member_of(dave, "acme");
     let managers = Roles::managers();
-    let guard = ManagerGuard::Keep(&managers);
+    let guard = ManagerGuard::keep(&managers).unwrap();
     let changed = accounts.remove_member(bob, "acme", guard).await;
     assert_eq!(changed, Ok(()));
     let last = accounts.update_member(dave, "acme", "member", guard).await;

@@ -2,7 +2,7 @@ use super::{FlyAccountConfig, FlyAdmin};
 use kxed_core::{GuardName, GuardNameError};
 use kxed_livecell::{Viewer, ViewerProfile, ViewerTenant};
 use kxed_livecell_fly::{
-    account::{AccountError, AccountService, Operators, SharedAccountService, TenantRole},
+    account::{AccountError, AccountService, SharedAccountService},
     authorize_bounded,
     panel::MENU_TENANT_LIMIT,
     AccountLinks, PanelAccess,
@@ -34,8 +34,7 @@ pub struct FlyAccounts {
     base: Arc<str>,
     home: Arc<str>,
     guard: Option<GuardName>,
-    roles: Option<&'static [TenantRole]>,
-    operators: Option<Operators<'static>>,
+    registered: roles::Registration,
     /// `FlyAccountPlugin::seaorm` 到 start 才有连接，service 在那时填入；`new` 构造时立即填入。
     service: Arc<OnceLock<SharedAccountService>>,
     installed: Arc<RwLock<Option<Arc<Installed>>>>,
@@ -76,8 +75,7 @@ impl FlyAccounts {
             base: Arc::from(base),
             home: Arc::from(home),
             guard: None,
-            roles: None,
-            operators: None,
+            registered: roles::Registration::default(),
             service: Arc::new(OnceLock::new()),
             installed: Arc::new(RwLock::new(None)),
         })

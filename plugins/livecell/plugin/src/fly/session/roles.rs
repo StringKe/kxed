@@ -1,48 +1,106 @@
-//! 应用登记的租户角色与运维范围：`fly member` 命令据此保住租户里的管理员，`config check` 与 start 据此核对 `Operators`，
-//! 用户管理页读同一份登记。
+//! 应用登记的租户角色与运维范围：`fly member` 命令据此保住租户里的管理员并核对 `--role`，`config check` 与 start 据此核对登记，
+//! 成员页、用户管理页与 handler 的 `manager_guard` 读同一份登记。
 
 use super::FlyAccounts;
-use kxed_livecell_fly::account::{Operators, TenantRole, TenantRoles};
+use kxed_core::AppErr;
+use kxed_livecell_fly::account::{ManagerGuard, Operators, TenantRole, TenantRoles};
+use std::sync::Arc;
+
+/// 没有 `with_roles` 登记时 [`FlyAccounts::manager_guard`] 的 code。
+const ROLES_NOT_REGISTERED_CODE: &str = "fly_roles_not_registered";
+
+#[derive(Clone, Default)]
+pub(super) struct Registration {
+    roles: Option<&'static [TenantRole]>,
+    managers: Arc<[&'static str]>,
+    operators: Option<Arc<OwnedOperators>>,
+}
+
+struct OwnedOperators {
+    tenant: String,
+    roles: Vec<String>,
+}
 
 impl FlyAccounts {
-    /// 登记应用的租户角色。`fly member update` 与 `remove` 缺省保住其中的管理员角色，`--manager-role` 只在覆盖时写；
-    /// 成员页与用户管理页用同一个 `R`。
+    /// 登记应用的租户角色，其中至少要有一个 `TenantRole::manager`。`fly member update` 与 `remove` 缺省保住其中的管理员角色，
+    /// `fly member add` 与 `update` 的 `--role` 只收其中的角色；`members_resource` 与 `users_resource` 的 `R` 要是这一个。
     pub fn with_roles<R: TenantRoles>(mut self) -> Self {
-        self.roles = Some(R::ROLES);
+        self.registered.roles = Some(R::ROLES);
+        self.registered.managers = R::managers().into();
         self
     }
 
-    /// 登记用户管理页的开放范围，`users_resource` 读这一份。`config check` 与 start 按 `with_roles` 登记的角色用
-    /// `Operators::check` 核对，不能用时两处给出同一条配置错误。
-    pub fn with_operators(mut self, operators: Operators<'static>) -> Self {
-        self.operators = Some(operators);
+    /// 登记用户管理页的开放范围，`users_resource` 读这一份；登记时复制一份，运维租户与角色可以取自配置节。
+    /// `config check` 与 start 按 `with_roles` 登记的角色用 `Operators::check` 核对，不能用时两处给出同一条配置错误。
+    pub fn with_operators(mut self, operators: Operators<'_>) -> Self {
+        let roles = operators.roles.iter().map(|role| (*role).to_owned());
+        self.registered.operators = Some(Arc::new(OwnedOperators {
+            tenant: operators.tenant.to_owned(),
+            roles: roles.collect(),
+        }));
         self
+    }
+
+    /// handler 里改角色与移出用的守卫：保住 `with_roles` 登记的管理员角色，与 `fly member` 命令的缺省相同。
+    /// 没有登记是应用接线错误，500 `fly_roles_not_registered`。
+    pub fn manager_guard(&self) -> Result<ManagerGuard<'_>, AppErr> {
+        ManagerGuard::keep(&self.registered.managers).ok_or_else(|| {
+            AppErr::internal("the application registers no TenantRoles; call with_roles::<R>() on the Fly account plugin")
+                .with_code(ROLES_NOT_REGISTERED_CODE)
+        })
     }
 
     /// 登记的管理员角色；没有 `with_roles` 时为 `None`。
-    pub(in crate::fly) fn manager_roles(&self) -> Option<Vec<&'static str>> {
-        let roles = self.roles?.iter().filter(|role| role.is_manager());
-        Some(roles.map(TenantRole::name).collect())
+    pub(in crate::fly) fn manager_roles(&self) -> Option<&[&'static str]> {
+        self.registered.roles.map(|_| &*self.registered.managers)
     }
 
     pub(in crate::fly) fn registered_roles(&self) -> Option<&'static [TenantRole]> {
-        self.roles
+        self.registered.roles
     }
 
-    pub(in crate::fly) fn registered_operators(&self) -> Option<Operators<'static>> {
-        self.operators
+    /// 把登记的运维范围借给 `use_them`；没有 `with_operators` 时为 `None`。
+    pub(in crate::fly) fn lend_operators<T>(
+        &self,
+        use_them: impl FnOnce(Operators<'_>) -> T,
+    ) -> Option<T> {
+        let owned = self.registered.operators.as_deref()?;
+        let roles: Vec<&str> = owned.roles.iter().map(String::as_str).collect();
+        Some(use_them(Operators {
+            tenant: &owned.tenant,
+            roles: &roles,
+        }))
     }
 
-    /// 预检与 start 同一个判定；没有 `with_operators` 时不涉及用户管理页，什么都不查。
-    pub(in crate::fly) fn check_operators(&self) -> Result<(), String> {
-        let Some(operators) = self.operators else {
-            return Ok(());
-        };
-        let Some(roles) = self.roles else {
-            return Err("FlyAccounts::with_operators needs with_roles::<R>(): operator roles must not be tenant roles, and the check needs them".to_owned());
-        };
-        operators
-            .check(roles)
-            .map_err(|error| format!("Fly users page: {error}"))
+    /// `fly member add` 与 `update` 在租户 `tenant` 里能给的角色：登记的租户角色，运维租户里另加运维角色；没有 `with_roles` 时不限，为 `None`。
+    pub(in crate::fly) fn grantable_roles(&self, tenant: &str) -> Option<Vec<String>> {
+        let roles = self
+            .registered
+            .roles?
+            .iter()
+            .map(|role| role.name().to_owned());
+        let operators = self.registered.operators.as_deref();
+        let operators = operators.filter(|operators| operators.tenant == tenant);
+        let extra = operators.map(|operators| operators.roles.clone());
+        Some(roles.chain(extra.into_iter().flatten()).collect())
+    }
+
+    /// 预检与 start 同一个判定：登记的租户角色要有管理员角色；没有 `with_operators` 时不涉及用户管理页，不再往下查。
+    pub(in crate::fly) fn check_registration(&self) -> Result<(), String> {
+        if let Some(roles) = self.registered.roles {
+            if self.registered.managers.is_empty() {
+                let names: Vec<&str> = roles.iter().map(TenantRole::name).collect();
+                return Err(format!("FlyAccounts::with_roles::<R>() names no manager role among [{}]; declare the roles that manage members with TenantRole::manager", names.join(", ")));
+            }
+        }
+        let checked = self.lend_operators(|operators| {
+            let Some(roles) = self.registered.roles else {
+                return Err("FlyAccounts::with_operators needs with_roles::<R>(): operator roles must not be tenant roles, and the check needs them".to_owned());
+            };
+            operators
+                .check(roles)
+                .map_err(|error| format!("Fly users page: {error}"))
+        });
+        checked.unwrap_or(Ok(()))
     }
 }

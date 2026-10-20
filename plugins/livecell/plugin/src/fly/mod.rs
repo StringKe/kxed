@@ -28,7 +28,7 @@ pub use call_failure::into_resource_error;
 pub use config::FlyAccountConfig;
 #[cfg(feature = "fly-seaorm")]
 pub use database::FlyDatabaseAccountPlugin;
-pub use resources::UsersResourceError;
+pub use resources::AccountResourceError;
 #[cfg(feature = "fly-seaorm")]
 pub use seaorm::FlyPanels;
 pub use session::FlyAccounts;
@@ -104,16 +104,18 @@ impl Plugin for FlyAccountPlugin {
         config::check_session_cookie(probe)
     }
 
-    /// `with_operators` 的核对不读配置，与 start 同一个判定，`config check` 不必执行 `with_panels` 回调就能报出。
+    /// `with_roles` 与 `with_operators` 的核对不读配置，与 start 同一个判定，`config check` 不必执行 `with_panels` 回调就能报出。
     fn check_config(&self, probe: &ProcessLocalProbe) -> PluginResult {
         Self::check_type_config(probe)?;
         public_paths::check(&self.accounts, probe)?;
-        self.accounts.check_operators().map_err(PluginError::config)
+        self.accounts
+            .check_registration()
+            .map_err(PluginError::config)
     }
 
     async fn start(&mut self, context: PluginRun) -> PluginResult {
         self.accounts
-            .check_operators()
+            .check_registration()
             .map_err(PluginError::config)?;
         let config = context.config::<FlyAccountConfig>()?;
         let guards = context.require_state::<AuthGuards>()?;

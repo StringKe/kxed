@@ -19,6 +19,8 @@ use presentation::{value, CHANGE_ROLE, REMOVE};
 use serde_json::Value;
 use std::marker::PhantomData;
 
+const SOURCE: &str = "members_page";
+
 /// `R` 是应用的租户角色，见 [`TenantRoles`]；`R` 里的管理员角色能打开这一页。
 /// service 与 guard 用 `FlyAccounts::members_resource` 给出的那一份。
 pub struct MembersResource<R> {
@@ -125,6 +127,7 @@ impl<R: TenantRoles> MembersResource<R> {
     }
 
     /// 改角色（`role` 为新角色）或移出；改动会让租户里没有管理员时什么都不改，页面显示 `LastManager` 的文案。
+    /// 上面按读数判定的授予上限与可管范围，在写入的事务里按锁住的行再判一次，调用者与目标在其间被别人改了角色时不写。
     async fn change(
         &self,
         scope: &Scope,
@@ -132,20 +135,24 @@ impl<R: TenantRoles> MembersResource<R> {
         role: Option<&str>,
     ) -> Result<(), ResourceError> {
         let managers = R::managers();
-        let guard = ManagerGuard::Keep(&managers);
+        let guard = ManagerGuard::keep(&managers).ok_or_else(denied)?;
+        let guard = guard.acting_as(scope.caller, R::ROLES);
         let admin = self.accounts.admin()?;
         let changed = match role {
             Some(role) => admin.update_member(id, &scope.tenant, role, guard).await,
             None => admin.remove_member(id, &scope.tenant, guard).await,
         };
         self.members.forget(&(scope.tenant.clone(), id));
-        changed.map_err(|error| input_failure(error, "role"))?;
+        changed.map_err(|error| match error {
+            AccountError::Denied => denied(),
+            other => input_failure(other, "role"),
+        })?;
         let action = match role {
             Some(_) => "member.update",
             None => "member.remove",
         };
         let tenant = Some(scope.tenant.as_str());
-        admin_log::record("members_page", scope.caller, action, id, tenant, role);
+        admin_log::record(SOURCE, scope.caller, action, id, tenant, role);
         Ok(())
     }
 }
@@ -255,6 +262,8 @@ impl<R: TenantRoles> ResourceContract for MembersResource<R> {
         let added = admin.add_member(user, &scope.tenant, &role).await;
         self.members.forget(&(scope.tenant.clone(), user));
         if added.map_err(|error| input_failure(error, "role"))? {
+            let (tenant, role) = (Some(scope.tenant.as_str()), Some(role.as_str()));
+            admin_log::record(SOURCE, scope.caller, "member.add", user, tenant, role);
             return Ok(user);
         }
         let taken =

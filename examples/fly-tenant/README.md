@@ -76,7 +76,7 @@ target/debug/kxed-example-fly-tenant fly totp reset dave
 target/debug/kxed-example-fly-tenant fly user disable bob
 ```
 
-`src/main.rs` 在 plugin 上写了 `with_roles::<Roles>()`，`fly member update` 与 `fly member remove` 据此知道 `admin` 是管理员角色，改动会让租户里不再有 admin 时什么都不改、以 1 退出；上面 erin 是 initech 唯一的 admin，降成 member 是有意为之，所以写 `--allow-no-manager`。每次重置密码、清除两步验证、停用、启用、删除与改动成员都在日志里留一条 target 为 `kxed::livecell::admin` 的记录，字段见 [SECURITY.md 的 Fly 账户](../../SECURITY.md#fly-账户)。密码与 TOTP 密钥在终端上不回显地提示输入；脚本里从 stdin 传入（`fly user create erin < password.txt`），破坏性命令另带 `--force`。`fly user list` 的结果带 `next` 时把它传给 `--after` 取下一页。全部命令、输入约定与报错见 [Fly 合同的账户运维命令](../../docs/FLY.md#账户运维命令)。`migrate status`、`migrate up` 与 `migrate down` 管迁移，命令进程不自动迁移，规则见 [SeaORM plugin 的业务表迁移](../../plugins/seaorm/README.md#业务表迁移)。这些命令与服务进程读同一组 `KXED__` 变量。`tests/commands/` 用真实进程覆盖它们。
+`src/main.rs` 在 plugin 上写了 `with_roles::<Roles>()`，`fly member update` 与 `fly member remove` 据此知道 `admin` 是管理员角色，改动会让租户里不再有 admin 时什么都不改、以 1 退出；上面 erin 是 initech 唯一的 admin，降成 member 是有意为之，所以写 `--allow-no-manager`。`fly member add` 与 `update` 的 `--role` 只收 `admin` 与 `member`（运维租户 ops 另收 `operator`），写成 `Admin` 时以 64 退出并列出可选值。开户、建租户、加入成员与其余授予或改变访问的写入都在日志里留一条 target 为 `kxed::livecell::admin` 的记录，动作与字段见 [SECURITY.md 的 Fly 账户](../../SECURITY.md#fly-账户)。密码与 TOTP 密钥在终端上不回显地提示输入；脚本里从 stdin 传入（`fly user create erin < password.txt`），破坏性命令另带 `--force`。`fly user list` 的结果带 `next` 时把它传给 `--after` 取下一页。全部命令、输入约定与报错见 [Fly 合同的账户运维命令](../../docs/FLY.md#账户运维命令)。`migrate status`、`migrate up` 与 `migrate down` 管迁移，命令进程不自动迁移，规则见 [SeaORM plugin 的业务表迁移](../../plugins/seaorm/README.md#业务表迁移)。这些命令与服务进程读同一组 `KXED__` 变量。`tests/commands/` 用真实进程覆盖它们。
 
 ## 规则
 

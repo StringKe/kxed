@@ -1,9 +1,9 @@
 //! 经 `FlyAccounts::users_resource` 取得的用户管理页在删除提交后立即撤销被删账户的全部认证记录，与 `fly user delete` 相同；
-//! 撤销失败时删除照样成立，被删账户的认证记录在下一次校验时失效。页面读 `with_roles` 与 `with_operators` 的登记，
+//! 撤销失败时删除照样成立，被删账户的认证记录在下一次校验时失效。两页读 `with_roles` 与 `with_operators` 的登记，
 //! 没有登记、`R` 与登记的角色不同或运维角色与租户角色同名时页面建不出来，`with_panels` 回调以这个错误结束启动。
 
 use super::commands::{booted, scratch, signed_in, PASSWORD};
-use crate::{AppCtxLivecell, FlyAccounts, UsersResourceError};
+use crate::{AccountResourceError, AppCtxLivecell, FlyAccounts};
 use kxed_core::{ExposeSecret, SecretString};
 use kxed_livecell::Viewer;
 use kxed_livecell_fly::account::{NewAccount, Operators, OperatorsError, TenantRole, TenantRoles};
@@ -72,16 +72,22 @@ async fn deleting_from_the_users_page_revokes_the_sessions_at_once() {
     assert_eq!(admin.user_id("erin").await.unwrap(), None);
     assert_eq!(sessions.sessions(&olivia).await.unwrap().len(), 1);
 
-    let missing = accounts.users_resource::<Roles>().err();
+    let unregistered = accounts.users_resource::<Roles>().err();
     assert!(
-        matches!(missing, Some(UsersResourceError::NoOperators)),
-        "{missing:?}"
+        matches!(unregistered, Some(AccountResourceError::NoRoles)),
+        "{unregistered:?}"
+    );
+    let roles_only = FlyAccounts::clone(&accounts).with_roles::<Roles>();
+    let unopened = roles_only.users_resource::<Roles>();
+    assert!(
+        matches!(unopened.err(), Some(AccountResourceError::NoOperators)),
+        "the users page needs with_operators"
     );
     let other = registered(&accounts, OPERATORS)
         .users_resource::<Other>()
         .err();
     assert!(
-        matches!(other, Some(UsersResourceError::RolesMismatch)),
+        matches!(other, Some(AccountResourceError::RolesMismatch)),
         "{other:?}"
     );
     let shared = Operators {
@@ -93,9 +99,25 @@ async fn deleting_from_the_users_page_revokes_the_sessions_at_once() {
         .err();
     let expected = OperatorsError::TenantRole("admin".to_owned());
     assert!(
-        matches!(&refused, Some(UsersResourceError::Operators(error)) if *error == expected),
+        matches!(&refused, Some(AccountResourceError::Operators(error)) if *error == expected),
         "{refused:?}"
     );
+
+    // 成员页与命令按同一份清单判定管理员：没有登记或 `R` 不是登记的那一个时同样建不出来。
+    let members = accounts.members_resource::<Roles>().err();
+    assert!(
+        matches!(members, Some(AccountResourceError::NoRoles)),
+        "{members:?}"
+    );
+    let members = registered(&accounts, OPERATORS)
+        .members_resource::<Other>()
+        .err();
+    assert!(
+        matches!(members, Some(AccountResourceError::RolesMismatch)),
+        "{members:?}"
+    );
+    let registered_page = registered(&accounts, OPERATORS).members_resource::<Roles>();
+    assert!(registered_page.is_ok());
 
     running.shutdown().await.unwrap();
     std::fs::remove_dir_all(directory).unwrap();

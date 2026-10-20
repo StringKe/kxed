@@ -65,6 +65,7 @@ pub(super) async fn run(db: &DatabaseConnection) {
     page_rules::members_without_an_account_row_do_not_hide_later_pages(db).await;
     page_load::a_page_mount_reads_the_caller_once(db).await;
     page_load::concurrent_changes_keep_a_manager(db).await;
+    page_load::the_caller_is_rechecked_inside_the_write(db).await;
     administration::administration(db).await;
     admin::through_the_shared_service(db).await;
     roster::accounts_are_shown_and_listed_in_pages(db).await;
