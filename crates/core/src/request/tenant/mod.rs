@@ -66,7 +66,7 @@ impl Debug for TenantId {
 #[diagnostic::on_unimplemented(
     message = "`{Self}` is not a tenant source",
     label = "pass the tenant first, e.g. `&ctx`",
-    note = "entities with #[tenant] take the tenant before the connection: `Entity::find(&ctx)?`, `model.insert(&ctx, &db)`; Task code passes its `TaskIdentity` or `&TenantId::trusted(..)?`",
+    note = "entities with #[tenant] take the tenant before the connection: `Entity::find(&ctx)?`, `model.insert(&ctx, &db)`; Task code passes its `TaskIdentity` or `&TenantId::trusted(..)`",
     note = "tenant sources: `kxed::AppCtx`, `kxed::tenant::CurrentTenant`, `kxed::tenant::TenantId`, `kxed::net::Ws`, `kxed::net::ChannelCtx`, `kxed::identity::TaskIdentity` and `kxed::http::RequestContext`"
 )]
 pub trait TenantSource {

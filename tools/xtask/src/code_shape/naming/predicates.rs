@@ -1,4 +1,4 @@
-//! 返回 `bool` 的公开函数要么是谓词，要么是报告「是否生效」的动作：谓词以 `is_`、`has_`、`can_`、`should_`、`may_`
+//! 返回 `bool` 的公开函数与 `pub trait` 块内的方法要么是谓词，要么是报告「是否生效」的动作：谓词以 `is_`、`has_`、`can_`、`should_`、`may_`
 //! 开头或首词是第三人称动词（`accepts`、`matches`），动作以动词开头（`set_`、`begin_`、`insert_`）。规则见 `docs/NAMING.md` 第 3 节。
 
 use super::identifier;
@@ -17,6 +17,8 @@ const THIRD_PERSON: &[&str] = &[
 ];
 /// fuzz 入口返回「这份输入是否解码成功」，不是谓词；内联的 `mod fuzz_entry` 之后同样不看。
 const FUZZ: &str = "fuzz";
+/// rustfmt 的缩进宽度，`pub trait` 块内方法比 `trait` 行深这么多。
+const TRAIT_BODY_INDENT: usize = 4;
 /// 签名跨行时最多看这么多行。
 const SIGNATURE_LINES: usize = 8;
 
@@ -25,11 +27,34 @@ pub(super) fn failures(name: &str, lines: &[&str]) -> Vec<String> {
         return Vec::new();
     }
     let mut failures = Vec::new();
+    let mut trait_indent = None;
     for (index, line) in production(lines) {
         if line.contains("mod fuzz_entry") && line.trim_end().ends_with('{') {
             break;
         }
-        let Some(function) = public_function(line) else {
+        let function = match trait_indent {
+            Some(indent) => {
+                if line.trim() == "}" && indentation(line) == indent {
+                    trait_indent = None;
+                    continue;
+                }
+                if indentation(line) != indent + TRAIT_BODY_INDENT {
+                    continue;
+                }
+                declared_function(line.trim_start())
+            }
+            None => {
+                let trimmed = line.trim_start();
+                let opens =
+                    trimmed.starts_with("pub trait ") || trimmed.starts_with("pub unsafe trait ");
+                if opens && !trimmed.ends_with(['}', ';']) {
+                    trait_indent = Some(indentation(line));
+                    continue;
+                }
+                public_function(line)
+            }
+        };
+        let Some(function) = function else {
             continue;
         };
         if function.starts_with(FUZZ) || !returns_bool(&lines[index..]) || is_named(function) {
@@ -42,12 +67,21 @@ pub(super) fn failures(name: &str, lines: &[&str]) -> Vec<String> {
 
 /// `pub fn`、`pub const fn`、`pub async fn` 声明的函数名；`pub(crate)` 这类受限可见性不算公开。
 fn public_function(line: &str) -> Option<&str> {
-    let mut rest = line.trim_start().strip_prefix("pub ")?;
+    declared_function(line.trim_start().strip_prefix("pub ")?)
+}
+
+/// 去掉 `const`、`async`、`unsafe` 修饰后 `fn` 声明的函数名；`pub trait` 块内的方法没有 `pub`，同样按公开处理。
+fn declared_function(declaration: &str) -> Option<&str> {
+    let mut rest = declaration;
     for modifier in ["const ", "async ", "unsafe "] {
         rest = rest.strip_prefix(modifier).unwrap_or(rest);
     }
     let function = identifier(rest.strip_prefix("fn ")?);
     (!function.is_empty()).then_some(function)
+}
+
+fn indentation(line: &str) -> usize {
+    line.len() - line.trim_start().len()
 }
 
 /// 签名到 `{` 或 `;` 为止，去掉 `where` 子句后以 `-> bool` 结尾；参数里 `impl Fn(..) -> bool` 不算返回值。

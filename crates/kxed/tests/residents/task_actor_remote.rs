@@ -78,7 +78,7 @@ impl Handles<RoomCall> for ActorRoom {
 struct ReceiverOnly;
 
 impl TaskRouteAdapter for ReceiverOnly {
-    fn local_execution_allowed(&self) -> bool {
+    fn allows_local_execution(&self) -> bool {
         false
     }
 

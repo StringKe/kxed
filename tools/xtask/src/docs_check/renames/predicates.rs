@@ -39,4 +39,5 @@ pub(super) const RENAMES: &[(&str, &str, &str)] = &[
     ("verify_recovery_code", "matches_recovery_code", "pure-predicate-names"),
     ("TopicAuthorizer::authorize", "TopicAuthorizer::allows", "pure-predicate-names"),
     ("ObjectStoreUploads::verify", "ObjectStoreUploads::accepts", "pure-predicate-names"),
+    ("TaskRouteAdapter::local_execution_allowed", "TaskRouteAdapter::allows_local_execution", "trait-bool-guard-code"),
 ];

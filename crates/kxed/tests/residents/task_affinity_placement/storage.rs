@@ -29,7 +29,7 @@ struct ReceiverOnly;
 
 impl TaskRouteAdapter for ReceiverOnly {
     // 测试固定由 App 领取任务，两个远端只接收真实 Fabric 投递以验证亲和目标。
-    fn local_execution_allowed(&self) -> bool {
+    fn allows_local_execution(&self) -> bool {
         false
     }
     fn route(&self, _: Option<&TaskAffinity>) -> TaskRoute {

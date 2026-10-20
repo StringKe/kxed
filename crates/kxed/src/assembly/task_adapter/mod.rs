@@ -74,7 +74,7 @@ impl FabricTaskAdapter {
     /// 本机没有 execution 资格则不能退回本机，只能沿远端路径走。
     fn route_affine(&self, affinity: &TaskAffinity) -> TaskRoute {
         let owner = self.affine_owner(affinity, &[]);
-        if !self.local_execution_allowed() {
+        if !self.allows_local_execution() {
             return if owner.is_some() {
                 TaskRoute::Affine
             } else {
@@ -176,7 +176,7 @@ impl FabricTaskAdapter {
     /// 没有可达的 execution peer 时的结局：本机有 execution 资格才允许回落本机执行，
     /// 否则一个声明为 scheduling-only 的进程会照样跑业务 handler。
     fn no_target(&self) -> RemoteExecuteError {
-        if self.local_execution_allowed() {
+        if self.allows_local_execution() {
             RemoteExecuteError::NotAttempted
         } else {
             RemoteExecuteError::NoExecutor
@@ -191,7 +191,7 @@ impl TaskRouteAdapter for FabricTaskAdapter {
         }
         // execution 资格是进程能力声明而不是负载偏好：没有它就绝不本机执行，
         // 让 dispatch 走远端路径并在无候选时落成终态 NoExecutor。
-        if !self.local_execution_allowed() {
+        if !self.allows_local_execution() {
             return TaskRoute::Remote;
         }
         let local = self.fabric.local_id();
@@ -208,7 +208,7 @@ impl TaskRouteAdapter for FabricTaskAdapter {
         }
     }
 
-    fn local_execution_allowed(&self) -> bool {
+    fn allows_local_execution(&self) -> bool {
         self.fabric
             .capabilities()
             .contains(NodeCapabilities::TASK_EXECUTION)

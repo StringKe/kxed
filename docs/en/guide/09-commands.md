@@ -203,8 +203,8 @@ Every list command that pages takes `--limit` with a default of 64 and a maximum
 
 When only one run of a command may be in progress at a time (Laravel's `Isolatable`), hand the work of the command body to `run_exclusive`:
 
-<!-- not compiled: needs the cache-redis feature, CachePlugin and RedisPlugin; the same code compiles in the cache README -->
-```rust
+<!-- not compiled: shows the shape only; reconcile is defined by the application; mutual exclusion across processes needs cache.backend = "redis", see below; the same code compiles in the cache README -->
+```rust,ignore
 impl Command for ReconcileOrders {
     async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
         let ttl = Duration::from_secs(3_600);

@@ -115,6 +115,48 @@ fn registered_third_person_verbs_pass_and_plural_nouns_fail() {
 }
 
 #[test]
+fn methods_of_public_traits_are_checked_and_other_blocks_are_not() {
+    let source = [
+        "pub trait Adapter: Send + Sync {",
+        "    fn is_ready(&self) -> bool;",
+        "    fn allows_execution(&self) -> bool {",
+        "        true",
+        "    }",
+        "    fn execution_allowed(&self) -> bool {",
+        "        let nested = |value: u8| -> bool { value > 0 };",
+        "        true",
+        "    }",
+        "    async fn drained(",
+        "        &self,",
+        "    ) -> bool;",
+        "}",
+        "trait Private {",
+        "    fn flag(&self) -> bool;",
+        "}",
+        "impl Adapter for Local {",
+        "    fn execution_allowed(&self) -> bool {",
+        "        false",
+        "    }",
+        "}",
+        "pub trait Empty {}",
+        "pub unsafe trait Sealed",
+        "where",
+        "    Self: Sized,",
+        "{",
+        "    unsafe fn shared(&self) -> bool;",
+        "}",
+        "    fn after(&self) -> bool {",
+    ];
+    let found = check("plugins/x/src/lib.rs", &source);
+    let functions: Vec<&str> = found
+        .iter()
+        .map(|failure| failure.split('`').nth(1).unwrap_or_default())
+        .collect();
+    assert_eq!(functions, ["execution_allowed", "drained", "shared"]);
+    assert!(found[0].starts_with("plugins/x/src/lib.rs:6: `execution_allowed` returns bool;"));
+}
+
+#[test]
 fn fuzz_entry_files_are_not_checked() {
     let source = ["pub fn payload(wire: &[u8]) -> bool {"];
     assert!(check("capabilities/task/src/fuzz_entry/mod.rs", &source).is_empty());

@@ -123,7 +123,7 @@ impl RemoteAttempt {
 fn fallback(dispatch: &Dispatch, affine: bool, unreachable: bool) -> Option<RemoteAttempt> {
     if affine {
         Some(RemoteAttempt::affinity_unavailable(unreachable))
-    } else if dispatch.adapter.local_execution_allowed() {
+    } else if dispatch.adapter.allows_local_execution() {
         None
     } else {
         Some(RemoteAttempt::new(Dispatched::NoExecutor))

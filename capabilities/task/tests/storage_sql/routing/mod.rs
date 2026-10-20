@@ -48,7 +48,7 @@ impl TaskRouteAdapter for ReceiverOnly {
     fn route(&self, _: Option<&TaskAffinity>) -> TaskRoute {
         TaskRoute::Local
     }
-    fn local_execution_allowed(&self) -> bool {
+    fn allows_local_execution(&self) -> bool {
         false
     }
     fn execute_remote(

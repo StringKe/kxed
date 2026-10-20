@@ -42,7 +42,7 @@ impl TaskRouteAdapter for ReceiverOnly {
         TaskRoute::Local
     }
 
-    fn local_execution_allowed(&self) -> bool {
+    fn allows_local_execution(&self) -> bool {
         false
     }
 

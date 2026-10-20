@@ -170,7 +170,7 @@ pub trait TaskRouteAdapter: Send + Sync {
     /// 本进程是否有资格在同一 attempt 内回落本机执行 Normal handler。
     /// 返回 `false` 时远端确定未执行也不回落，落成终态 `NoExecutor`：
     /// scheduling-only 进程不能因为选路失败就把自己变成 executor。
-    fn local_execution_allowed(&self) -> bool {
+    fn allows_local_execution(&self) -> bool {
         true
     }
 }

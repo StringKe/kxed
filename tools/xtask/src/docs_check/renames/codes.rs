@@ -40,4 +40,5 @@ pub(super) const RENAMES: &[(&str, &str, &str)] = &[
     ("fly_admin_unavailable", "fly_admin_unsupported", "fly-admin-unsupported"),
     ("invalid_signature", "signature_invalid", "error-code-domain-objects"),
     ("invalid_tenant_route", "tenant_invalid_route", "error-code-domain-objects"),
+    ("invalid_guard_declaration", "authentication_invalid_guard", "trait-bool-guard-code"),
 ];

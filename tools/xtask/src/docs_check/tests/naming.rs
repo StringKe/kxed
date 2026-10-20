@@ -120,6 +120,7 @@ fn error_codes_carry_a_domain_and_end_with_a_situation_word() {
         "http_client_server_error",
         "http_client_timeout",
         "fly_role_mismatch",
+        "authentication_invalid_guard",
         "invalid_request_path",
         "invalid_password",
         "signature_invalid",

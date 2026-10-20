@@ -723,7 +723,7 @@ async fn every_tenant(db: &DatabaseConnection) -> Result<Vec<Model>, DbErr> {
 | `&ctx`（`ChannelCtx`） | 申请订阅的连接或请求的身份的租户 | `App::channel` 的频道规则 |
 | `&request`（`RequestContext`） | 准入时认证出的 primary guard 身份的租户 | tower 中间件与自定义 extractor |
 | `&self.who`（`TaskIdentity`） | Task payload 里发起方身份的租户 | 由 handler 用 `identity.for_task()` 交来身份的 Task |
-| `&TenantId::trusted(value)?` | 调用方给出的值 | Cron、运维命令这类没有任何身份的代码，`value` 必须来自服务端自己保存的数据 |
+| `&TenantId::trusted(value)?` | 应用给出的值 | Cron、运维命令这类没有任何身份的代码；`value` 取自命令参数时用 `?`（400），取自数据库或 Cron 读出的数据时写 `.map_err(AppErr::internal)?`（500），见 [SPEC](../../docs/SPEC.md) |
 
 取不到租户时在发出任何语句之前失败：没有身份 401 `unauthorized`，认证存储不可用 503 `authentication_unavailable`，身份不属于任何租户 403 `tenant_required`。身份的租户是字符串，按租户列类型转换，并且只认规范写法：`i64` 列接受 `7`，不接受 `007` 与 `+7`；`Uuid` 列只接受小写带连字符的写法；其余写法同样是 403 `tenant_required` 并写一条 `warn`。authz 与 Search 按字符串隔离租户，`007` 与 `7` 在那里是两个租户，这里不能把它们合并到同一个列值上。
 

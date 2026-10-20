@@ -45,7 +45,7 @@ impl Lane {
 /// 本进程消费的每个队列（配置过或声明过）一条 lane，未单独配置的 `default` 也是一条；图 root 共用最后一条。
 pub(super) fn lanes(shared: &RuntimeShared) -> Vec<Lane> {
     let settings = &shared.settings;
-    let normal = if shared.adapter.local_execution_allowed() {
+    let normal = if shared.adapter.allows_local_execution() {
         settings
             .concurrency
             .min(settings.ready_items)

@@ -69,7 +69,7 @@ impl TaskRouteAdapter for NoExecutorAdapter {
         Box::pin(async { Err(RemoteExecuteError::NotAttempted) })
     }
 
-    fn local_execution_allowed(&self) -> bool {
+    fn allows_local_execution(&self) -> bool {
         false
     }
 }

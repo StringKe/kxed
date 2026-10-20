@@ -112,7 +112,7 @@ let plugin = AuthPlugin::new()
 
 路径里带租户的路由组加 `tenant_route("tenant")`：`group("/tenants/{tenant}", |tenant| { tenant.layer(tenant_route("tenant")) .. })`。路径参数解码后与身份的租户按字节比较，不一致时 403 `tenant_mismatch`，在 handler 与请求体解析之前拒绝；模板里没有这个参数时回 500 `tenant_invalid_route`，不放行。它与 `require_role` 一样是 route layer，未匹配的请求不经过它。
 
-`TenantId` 没有 `From<&str>`，路径、查询串与请求体里的值不能直接当作租户。Task 没有请求身份：payload 带 `TaskIdentity` 字段时直接传 `&self.who`；Cron 与运维命令没有任何身份，用 `TenantId::trusted(value)?` 显式构造，`value` 取服务端保存的数据。按租户读写数据库的写法见 [SeaORM plugin](../plugins/seaorm/README.md#多租户作用域)。
+`TenantId` 没有 `From<&str>`，路径、查询串与请求体里的值不能直接当作租户。Task 没有请求身份：payload 带 `TaskIdentity` 字段时直接传 `&self.who`；Cron 与运维命令没有任何身份，用 `TenantId::trusted(value)` 显式构造：`value` 来自命令参数时直接 `?`（400 `invalid_identity`），来自数据库或 Cron 读出的数据时写 `.map_err(AppErr::internal)?`（500，响应体固定为 `internal error`）。按租户读写数据库的写法见 [SeaORM plugin](../plugins/seaorm/README.md#多租户作用域)。
 
 ## 角色与权限
 

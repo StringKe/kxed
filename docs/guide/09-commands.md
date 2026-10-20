@@ -203,8 +203,8 @@ order  7
 
 同一条命令同一时刻只允许跑一份时（对应 Laravel 的 `Isolatable`），把命令体的工作交给 `run_exclusive`：
 
-<!-- 不编译：需要 cache-redis feature、CachePlugin 与 RedisPlugin，可编译的同一写法见 cache README -->
-```rust
+<!-- 不编译：只示意写法，reconcile 由应用定义；跨进程互斥要 cache.backend = "redis"，见下文，可编译的同一写法见 cache README -->
+```rust,ignore
 impl Command for ReconcileOrders {
     async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
         let ttl = Duration::from_secs(3_600);

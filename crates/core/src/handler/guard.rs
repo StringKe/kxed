@@ -68,7 +68,7 @@ impl<G: Guard, S: Send + Sync> FromRequestParts<S> for Authenticated<G> {
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "invalid guard declaration",
             )
-            .with_code("invalid_guard_declaration")
+            .with_code("authentication_invalid_guard")
             .into_response());
         }
         match context.identity_of(G::NAME) {
