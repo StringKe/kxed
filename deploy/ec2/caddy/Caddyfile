@@ -2,7 +2,7 @@
 	grace_period 15s
 }
 
-{$KXED_SITE_ADDRESS:http://localhost} {
+{$CADDY_SITE_ADDRESS:http://localhost} {
 	# HTML 不压缩：页面同时含反射输入与 CSRF、会话文本时压缩长度会泄露密文（BREACH），与应用侧压缩默认关闭一致。
 	encode zstd gzip {
 		match {

@@ -18,7 +18,7 @@ pub(super) struct RuntimeCounters {
     pub(super) upload_in_flight_bytes: AtomicUsize,
     pub(super) upload_in_flight: AtomicUsize,
     upload_handler: [AtomicU64; 4],
-    upload_handler_micros: AtomicU64,
+    upload_handler_nanos: AtomicU64,
     upload_discard_ok: AtomicU64,
     upload_discard_failed: AtomicU64,
     pub(super) upload_cleanup_fallback: AtomicU64,
@@ -43,7 +43,7 @@ pub(super) struct RuntimeCounters {
 }
 
 impl RuntimeCounters {
-    pub(super) fn record_handler(&self, outcome: HandlerOutcome, micros: u64) {
+    pub(super) fn record_handler(&self, outcome: HandlerOutcome, nanos: u64) {
         let index = match outcome {
             HandlerOutcome::Ok => 0,
             HandlerOutcome::Failed => 1,
@@ -51,8 +51,8 @@ impl RuntimeCounters {
             HandlerOutcome::Unavailable => 3,
         };
         self.upload_handler[index].fetch_add(1, Ordering::Relaxed);
-        self.upload_handler_micros
-            .fetch_add(micros, Ordering::Relaxed);
+        self.upload_handler_nanos
+            .fetch_add(nanos, Ordering::Relaxed);
     }
 
     pub(super) fn record_discard(&self, succeeded: bool) {
@@ -72,7 +72,7 @@ impl RuntimeCounters {
         stats.upload_handler_failed = self.upload_handler[1].load(Ordering::Relaxed);
         stats.upload_handler_invalid = self.upload_handler[2].load(Ordering::Relaxed);
         stats.upload_handler_unavailable = self.upload_handler[3].load(Ordering::Relaxed);
-        stats.upload_handler_micros_total = self.upload_handler_micros.load(Ordering::Relaxed);
+        stats.upload_handler_nanos_total = self.upload_handler_nanos.load(Ordering::Relaxed);
         stats.upload_discard_ok = self.upload_discard_ok.load(Ordering::Relaxed);
         stats.upload_discard_failed = self.upload_discard_failed.load(Ordering::Relaxed);
         stats.upload_cleanup_fallback_total = self.upload_cleanup_fallback.load(Ordering::Relaxed);

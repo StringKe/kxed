@@ -290,6 +290,7 @@ impl From<std::io::Error> for AppErr {
     }
 }
 
+/// 配置在启动期一次装入、运行期不重载，重试读到同一份配置：与 [`AppErr::wiring`] 一样是未执行的 `Settled`。
 impl From<crate::ConfigError> for AppErr {
     #[track_caller]
     fn from(value: crate::ConfigError) -> Self {
@@ -297,7 +298,9 @@ impl From<crate::ConfigError> for AppErr {
         if let Some(suppressed) = CONFIG_ERRORS.admit(discriminant(&value), Instant::now()) {
             tracing::error!(error = %value, suppressed, "handler configuration error");
         }
-        Self::hidden(value.to_string()).with_command_exit(CommandExit::Config)
+        Self::hidden(value.to_string())
+            .settled(false)
+            .with_command_exit(CommandExit::Config)
     }
 }
 

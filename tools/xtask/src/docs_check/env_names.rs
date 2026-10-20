@@ -84,7 +84,7 @@ fn written_variables(line: &str) -> Vec<&str> {
     found
 }
 
-fn is_allowed_in_documents(name: &str) -> bool {
+pub fn is_allowed_in_documents(name: &str) -> bool {
     BOOTSTRAP.contains(&name)
         || BUILD_ARGS.contains(&name)
         || HOST_VARIABLES.contains(&name)

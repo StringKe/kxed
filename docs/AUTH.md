@@ -116,7 +116,7 @@ let plugin = AuthPlugin::new()
 
 ## 角色与权限
 
-应用为 guard 实现 `kxed::access::GuardAccess`，写 `async fn grants`，按身份返回 `Grants`，即该身份的角色与权限列表，对应 sa-token 的 `StpInterface`。`AuthPlugin::with_access(source)` 为默认 guard 注册来源，`AuthGuard::with_access(source)` 为其他 guard 注册；参数是实现了 `GuardAccess` 的值，同一个来源要注册到多个 guard 时传它的 `Arc`。AuthPlugin 把各 guard 的来源装箱成 `SharedGuardAccess`，发布为 `GuardAccessRegistry`，每个来源登记该 guard 的 `operation_timeout` 作为单次调用期限；自行发布注册表的认证实现在 `register` 时给出期限。没有注册来源的 guard 没有任何角色与权限，每个这样的 guard 第一次被检查时写一条 `guard has no GuardAccess source` 的 warn。`GuardAccessRegistry::grants` 失败时只返回 `AccessError`；`grants_detailed` 失败时返回 `AccessFailure`，另带是否超过期限的 `timed_out` 与耗时 `elapsed`，供日志区分慢依赖与故障依赖。
+应用为 guard 实现 `kxed::access::GuardAccess`，写 `async fn grants`，按身份返回 `Grants`，即该身份的角色与权限列表，对应 sa-token 的 `StpInterface`。`AuthPlugin::with_access(source)` 为默认 guard 注册来源，`AuthGuard::with_access(source)` 为其他 guard 注册；参数是实现了 `GuardAccess` 的值，同一个来源要注册到多个 guard 时传它的 `Arc`。AuthPlugin 把各 guard 的来源装箱成 `SharedGuardAccess`，发布为 `GuardAccessRegistry`，每个来源登记该 guard 的 `operation_timeout` 作为单次调用期限；自行发布注册表的认证实现在 `register` 时给出期限。没有注册来源的 guard 没有任何角色与权限，每个这样的 guard 第一次被检查时写一条 `guard has no GuardAccess source` 的 warn。`GuardAccessRegistry::grants` 失败时只返回 `AccessError`；`diagnose_grants` 失败时返回 `AccessDiagnosticError`，另带是否超过期限的 `timed_out` 与耗时 `elapsed`，供日志区分慢依赖与故障依赖。
 
 <!-- 不编译：AdminService 是应用自己的角色与权限来源 -->
 ```rust,ignore

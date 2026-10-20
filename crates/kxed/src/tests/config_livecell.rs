@@ -12,7 +12,7 @@ fn repository_with(overrides: &[(&str, serde_json::Value)]) -> ConfigRepository 
 
 #[cfg(feature = "livecell")]
 mod typed_section_contract {
-    use crate::plugins::livecell::{LivecellConfig, SwitchMode};
+    use crate::plugins::livecell::{LivecellConfig, LivecellSwitchMode};
     use kxed_core::ConfigError;
     use serde_json::json;
     use std::time::Duration;
@@ -28,9 +28,9 @@ mod typed_section_contract {
         let section = section(&[]).expect("section");
         let recovery = section.recovery();
         let forward = section.forward();
-        assert_eq!(recovery.enabled, SwitchMode::Auto);
+        assert_eq!(recovery.enabled, LivecellSwitchMode::Auto);
         assert_eq!(recovery.max_store_bytes, 256 * 1024);
-        assert_eq!(forward.enabled, SwitchMode::Auto);
+        assert_eq!(forward.enabled, LivecellSwitchMode::Auto);
         assert_eq!(forward.timeout, Duration::from_secs(5));
         assert_eq!(forward.gone_grace, Duration::from_secs(3));
         assert_eq!(forward.stream_window, 8);
@@ -46,7 +46,7 @@ mod typed_section_contract {
     #[test]
     fn livecell_section_accepts_scalar_and_object_recovery_forms() {
         let scalar = section(&[("livecell.recovery", json!(true))]).expect("scalar section");
-        assert_eq!(scalar.recovery().enabled, SwitchMode::On);
+        assert_eq!(scalar.recovery().enabled, LivecellSwitchMode::On);
         assert_eq!(scalar.recovery().max_store_bytes, 256 * 1024);
 
         let detailed = section(&[
@@ -54,7 +54,7 @@ mod typed_section_contract {
             ("livecell.recovery.max_store_bytes", json!(8192)),
         ])
         .expect("detailed section");
-        assert_eq!(detailed.recovery().enabled, SwitchMode::Off);
+        assert_eq!(detailed.recovery().enabled, LivecellSwitchMode::Off);
         assert_eq!(detailed.recovery().max_store_bytes, 8192);
     }
 
@@ -66,7 +66,7 @@ mod typed_section_contract {
             ("livecell.forward.stream_window", json!(16)),
         ])
         .expect("section");
-        assert_eq!(section.forward().enabled, SwitchMode::On);
+        assert_eq!(section.forward().enabled, LivecellSwitchMode::On);
         assert_eq!(section.forward().timeout, Duration::from_secs(1));
         assert_eq!(section.forward().stream_window, 16);
     }

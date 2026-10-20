@@ -68,9 +68,9 @@ impl From<GrantsError> for AccessError {
     }
 }
 
-/// [`GuardAccessRegistry::grants_detailed`] 的失败细节；对外响应仍只按 `error` 处理。
+/// [`GuardAccessRegistry::diagnose_grants`] 的失败细节；对外响应仍只按 `error` 处理。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct AccessFailure {
+pub struct AccessDiagnosticError {
     pub error: AccessError,
     /// 来源超过注册期限未返回，而不是自己返回了错误。
     pub timed_out: bool,
@@ -130,13 +130,16 @@ impl GuardAccessRegistry {
     /// 身份所属 guard 没有注册来源时没有任何角色与权限。
     /// 超过注册期限按 `Unavailable` 处理，所有授权入口因此共用同一个上限。
     pub async fn grants(&self, identity: &Identity) -> Result<Grants, AccessError> {
-        self.grants_detailed(identity)
+        self.diagnose_grants(identity)
             .await
             .map_err(|failure| failure.error)
     }
 
     /// 与 [`Self::grants`] 相同，失败时另给出是否超过注册期限与耗时，供日志区分慢依赖与故障依赖。
-    pub async fn grants_detailed(&self, identity: &Identity) -> Result<Grants, AccessFailure> {
+    pub async fn diagnose_grants(
+        &self,
+        identity: &Identity,
+    ) -> Result<Grants, AccessDiagnosticError> {
         let Some(access) = self.sources.get(identity.guard().as_str()) else {
             self.log_unsourced(identity.guard());
             return Ok(Grants::default());
@@ -152,7 +155,7 @@ impl GuardAccessRegistry {
             Ok(Err(error)) => (error, false),
             Err(_) => (AccessError::Unavailable, true),
         };
-        Err(AccessFailure {
+        Err(AccessDiagnosticError {
             error,
             timed_out,
             elapsed: started.elapsed(),
@@ -203,6 +206,18 @@ impl std::fmt::Display for AccessError {
 }
 
 impl std::error::Error for AccessError {}
+
+impl std::fmt::Display for AccessDiagnosticError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let elapsed = self.elapsed.as_millis();
+        match self.timed_out {
+            true => write!(formatter, "{} after timing out in {elapsed} ms", self.error),
+            false => write!(formatter, "{} after {elapsed} ms", self.error),
+        }
+    }
+}
+
+impl std::error::Error for AccessDiagnosticError {}
 
 impl CallFailure for AccessError {
     fn code(&self) -> &'static str {

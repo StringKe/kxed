@@ -92,3 +92,30 @@ fn shell_scripts_and_browser_suites_read_only_test_tool_or_host_variables() {
         ["plugins/livecell/engine/e2e/support.mjs:3: `KXED_BROWSER_BASE_URL` is a test variable; name it `KXED_TEST_<domain>_*`, and a child-process handoff `KXED_TEST_<domain>_CHILD_*`"]
     );
 }
+
+const SITE: &str = concat!("KXED_SITE", "_ADDRESS");
+
+/// systemd 环境文件与 Caddyfile 里的单下划线变量只能是 NAMING 第 5 节的几类，代理自己的值不带 `KXED_` 前缀。
+#[test]
+fn environment_files_and_caddyfiles_hold_only_listed_single_underscore_variables() {
+    let preset = [
+        "KXED_ENV=production",
+        "KXED_CONFIG_DIR=/etc/kxed/config",
+        "KXED__FABRIC__SEEDS=10.0.0.1:7946",
+        "KXED_SERVICES_REGISTRY=docker.io",
+        "CADDY_SITE_ADDRESS=http://localhost",
+    ];
+    assert!(env_failures("deploy/ec2/kxed-caddy.env", &preset).is_empty());
+    let site = format!("{SITE}=http://localhost");
+    let block = format!("{{${SITE}:http://localhost}} {{");
+    let reason = "is not a bootstrap, build, test, tool or host variable; name a proxy or shell value without the `KXED_` prefix and set config keys as `KXED__<NS>__<PATH>`";
+    assert_eq!(
+        env_failures("deploy/ec2/caddy/caddy.env", &[site.as_str()]),
+        [format!("deploy/ec2/caddy/caddy.env:1: `{SITE}` {reason}")]
+    );
+    assert_eq!(
+        env_failures("deploy/ec2/caddy/Caddyfile", &[block.as_str()]),
+        [format!("deploy/ec2/caddy/Caddyfile:1: `{SITE}` {reason}")]
+    );
+    assert!(env_failures("deploy/ec2/caddy/kxed.conf", &[site.as_str()]).is_empty());
+}

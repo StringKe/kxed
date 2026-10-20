@@ -7,7 +7,7 @@ mod assets;
 mod recovery;
 
 pub use assets::AssetConfig;
-pub use recovery::{RecoveryConfig, SwitchMode};
+pub use recovery::{LivecellSwitchMode, RecoveryConfig};
 
 const LIVECELL_SECTION_NAMESPACE: &str = "livecell";
 
@@ -47,7 +47,7 @@ const DEFAULT_STREAM_BUDGET_BYTES: usize = 64 * 1024 * 1024;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize)]
 pub struct ForwardConfig {
     #[serde(default)]
-    pub enabled: SwitchMode,
+    pub enabled: LivecellSwitchMode,
     #[serde(with = "humantime_serde")]
     pub timeout: Duration,
     #[serde(with = "humantime_serde")]
@@ -66,7 +66,7 @@ pub struct ForwardConfig {
 impl Default for ForwardConfig {
     fn default() -> Self {
         Self {
-            enabled: SwitchMode::Auto,
+            enabled: LivecellSwitchMode::Auto,
             timeout: Duration::from_secs(5),
             gone_grace: Duration::from_secs(3),
             stream_window: 8,

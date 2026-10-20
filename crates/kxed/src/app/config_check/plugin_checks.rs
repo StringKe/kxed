@@ -19,7 +19,7 @@ pub(super) fn errors(
     section
         .forward()
         .enabled
-        .forward_builds(public)
+        .should_build_forward(public)
         .err()
         .map(|error| error.to_string())
         .into_iter()

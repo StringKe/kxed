@@ -289,7 +289,7 @@ impl AppCtx {
             }
             return Ok(Grants::default());
         };
-        registry.grants_detailed(identity).await.map_err(|failure| {
+        registry.diagnose_grants(identity).await.map_err(|failure| {
             // 响应不带原因；只用 require_* 的应用靠这条日志看到是哪个 guard 的来源故障或数据不合规。
             let guard = identity.guard();
             if let Some(suppressed) = registry.admit_unavailable_log(guard.as_str()) {

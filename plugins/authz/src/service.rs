@@ -2,7 +2,7 @@ use crate::config::valid_request;
 use crate::engine::{compile, GuardPolicies, Request};
 use crate::unavailable_log::UnavailableLog;
 use crate::AuthorizationConfig;
-use kxed_core::access::{AccessError, AccessFailure, Grants, GuardAccessRegistry};
+use kxed_core::access::{AccessDiagnosticError, AccessError, Grants, GuardAccessRegistry};
 use kxed_core::plugin::PluginResult;
 use kxed_core::{canonical_path, GuardName, Identity, PathPrefixTable};
 use kxed_plugin_auth::{AuthGuards, TokenScope};
@@ -115,7 +115,7 @@ impl AuthorizationService {
             Some(auth) => {
                 let started = std::time::Instant::now();
                 auth.token_scope(identity).await.map_err(|_| {
-                    let failure = AccessFailure {
+                    let failure = AccessDiagnosticError {
                         error: AccessError::Unavailable,
                         timed_out: false,
                         elapsed: started.elapsed(),
@@ -135,7 +135,7 @@ impl AuthorizationService {
                 if policies.needs_grants() && access.contains(identity.guard().as_str()) =>
             {
                 access
-                    .grants_detailed(identity)
+                    .diagnose_grants(identity)
                     .await
                     .map_err(|failure| self.grants_failure(identity, failure))?
             }
@@ -152,7 +152,11 @@ impl AuthorizationService {
     }
 
     /// 响应不带原因，guard、故障类别与是否超时只进日志。
-    fn grants_failure(&self, identity: &Identity, failure: AccessFailure) -> AuthorizationError {
+    fn grants_failure(
+        &self,
+        identity: &Identity,
+        failure: AccessDiagnosticError,
+    ) -> AuthorizationError {
         let error = match failure.error {
             AccessError::InvalidGrants(_) => AuthorizationError::GrantsInvalid,
             _ => AuthorizationError::GrantsUnavailable,

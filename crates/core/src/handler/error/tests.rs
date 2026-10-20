@@ -292,6 +292,18 @@ fn the_error_code_travels_on_the_response_extensions() {
     assert!(plain.extensions().get::<super::AppErrCode>().is_none());
 }
 
+/// 配置不在运行期重载，重试读到同一份：`?` 转来的配置错误与接线错误同为未执行的 `Settled`，过 wire 也不变。
+#[test]
+fn configuration_errors_are_settled_and_not_executed() {
+    use crate::{CallFailure, FailureClass};
+    let class = |error: &AppErr| (error.class(), error.may_have_executed());
+    let config = AppErr::from(crate::ConfigError::Unavailable);
+    assert_eq!(class(&config), (FailureClass::Settled, false));
+    assert!(!config.class().can_retry(true));
+    let decoded: AppErr = serde_json::from_slice(&serde_json::to_vec(&config).unwrap()).unwrap();
+    assert_eq!(class(&decoded), (FailureClass::Settled, false));
+}
+
 /// 原文留给命令进程，不进响应体与 wire；相等比较不看它，配置错误另带退出类别。
 #[test]
 fn hidden_causes_stay_readable_for_the_command_process_only() {

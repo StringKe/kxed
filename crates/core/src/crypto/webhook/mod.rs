@@ -192,7 +192,7 @@ impl From<WebhookConfigError> for AppErr {
     #[track_caller]
     fn from(error: WebhookConfigError) -> Self {
         match error {
-            WebhookConfigError::Config(error) => AppErr::internal(error),
+            WebhookConfigError::Config(error) => AppErr::from(error),
             WebhookConfigError::Secret(error) => error.into(),
             missing @ WebhookConfigError::AppKeyMissing(_) => {
                 AppErr::wiring(missing).with_code("app_key_missing")
@@ -213,7 +213,7 @@ impl Webhook {
 
 pub(super) fn resolve<S: WebhookSource>(ctx: &AppCtx) -> Result<Webhook, AppErr> {
     registry::warn_unregistered::<S>(ctx);
-    let webhooks = ctx.config::<WebhooksConfig>().map_err(AppErr::internal)?;
+    let webhooks = ctx.config::<WebhooksConfig>()?;
     Ok(from_config::<S>(&webhooks, || ctx.config::<AppConfig>())?)
 }
 

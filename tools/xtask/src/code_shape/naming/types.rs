@@ -17,6 +17,8 @@ const SUFFIXES: &[(&str, &str)] = &[
     ("Context", "Ctx"),
 ];
 const BARE_KINDS: &[&str] = &["Kind", "EngineKind", "BackendKind"];
+/// 取值类型的裸 `Mode` 与 `Policy`；授权的 `Policy<R>` 是 trait，不在此列。
+const BARE_CHOICES: &[&str] = &["Mode", "Policy"];
 const CONFIG_SECTION: &str = "ConfigSection";
 const IMPLEMENTS: &str = "ConfigSection for ";
 /// 属性与文档注释最多回看这么多行。
@@ -44,10 +46,11 @@ pub(super) fn failures(name: &str, lines: &[&str]) -> Vec<String> {
         if let Some((suffix, current)) = suffix {
             failures.push(format!("{at}: `{type_name}` ends with `{suffix}`; this kind of public type ends with `{current}`"));
         }
-        if BARE_KINDS.contains(&type_name) {
+        let data = item.trim().trim_start_matches("pub ");
+        let choice = matches!(data, "enum" | "struct") && BARE_CHOICES.contains(&type_name);
+        if BARE_KINDS.contains(&type_name) || choice {
             failures.push(format!("{at}: `{type_name}` has no domain prefix; facade re-exports are flat, write `<Domain>{type_name}`"));
         }
-        let data = item.trim().trim_start_matches("pub ");
         if matches!(data, "enum" | "struct") && type_name.ends_with("Source") {
             failures.push(format!("{at}: {data} `{type_name}` ends with `Source`, which names a trait that provides a value; an enum telling where a value came from ends with `Origin`"));
         }

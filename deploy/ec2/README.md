@@ -178,7 +178,7 @@ NGINX stream 官方文档：
 
 ## Stock Caddy：HTTP 和 WebSocket
 
-Stock Caddy 的 `reverse_proxy` 原生支持 WebSocket，但不提供通用 TCP/UDP L4 proxy。本目录不依赖第三方 Caddy module。Caddy route 对公开 `/metrics` 返回 404，把 `/readyz` 转到 loopback `9090`，监控仍直接抓 loopback 运维端口。`KXED_SITE_ADDRESS` 默认是可本地验证的 `http://localhost`；生产设为真实 DNS 名，例如 `api.example.com`，Caddy 会自动申请和续期 HTTPS 证书。全部 preset 共用 `caddy.env`。安装 Caddyfile、环境文件和 systemd drop-in 后执行：
+Stock Caddy 的 `reverse_proxy` 原生支持 WebSocket，但不提供通用 TCP/UDP L4 proxy。本目录不依赖第三方 Caddy module。Caddy route 对公开 `/metrics` 返回 404，把 `/readyz` 转到 loopback `9090`，监控仍直接抓 loopback 运维端口。`CADDY_SITE_ADDRESS` 默认是可本地验证的 `http://localhost`；生产设为真实 DNS 名，例如 `api.example.com`，Caddy 会自动申请和续期 HTTPS 证书。全部 preset 共用 `caddy.env`。安装 Caddyfile、环境文件和 systemd drop-in 后执行：
 
 ```bash
 sudo install -o root -g caddy -m 0640 deploy/ec2/caddy/caddy.env /etc/caddy/kxed.env

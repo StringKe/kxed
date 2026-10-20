@@ -1,6 +1,6 @@
 //! `livecell.*` 的配置合同：默认值、source precedence、fail-closed 与错误脱敏。
 
-use super::{LivecellConfig, SwitchMode};
+use super::{LivecellConfig, LivecellSwitchMode};
 use kxed_core::{ConfigError, ConfigLoader};
 use serde_json::json;
 use std::path::Path;
@@ -106,12 +106,12 @@ fn switches_and_sizes_accept_their_environment_text() {
         ],
     )
     .expect("section");
-    assert_eq!(detailed.recovery().enabled, SwitchMode::Off);
+    assert_eq!(detailed.recovery().enabled, LivecellSwitchMode::Off);
     assert_eq!(detailed.recovery().max_store_bytes, 1_048_576);
-    assert_eq!(detailed.forward().enabled, SwitchMode::On);
+    assert_eq!(detailed.forward().enabled, LivecellSwitchMode::On);
 
     let scalar = section(&[], &[("livecell.recovery", json!("true"))]).expect("section");
-    assert_eq!(scalar.recovery().enabled, SwitchMode::On);
+    assert_eq!(scalar.recovery().enabled, LivecellSwitchMode::On);
 }
 
 #[test]
@@ -155,16 +155,20 @@ fn session_cookie_is_secure_unless_a_higher_source_turns_it_off() {
 
 #[test]
 fn forward_fails_closed_only_when_forced_on_without_public_connections() {
-    assert!(SwitchMode::Auto.forward_builds(true).expect("auto public"));
-    assert!(!SwitchMode::Auto
-        .forward_builds(false)
+    assert!(LivecellSwitchMode::Auto
+        .should_build_forward(true)
+        .expect("auto public"));
+    assert!(!LivecellSwitchMode::Auto
+        .should_build_forward(false)
         .expect("auto background"));
-    assert!(SwitchMode::On.forward_builds(true).expect("on public"));
-    assert!(!SwitchMode::Off
-        .forward_builds(false)
+    assert!(LivecellSwitchMode::On
+        .should_build_forward(true)
+        .expect("on public"));
+    assert!(!LivecellSwitchMode::Off
+        .should_build_forward(false)
         .expect("off background"));
-    let error = SwitchMode::On
-        .forward_builds(false)
+    let error = LivecellSwitchMode::On
+        .should_build_forward(false)
         .expect_err("forced forward without public connections")
         .to_string();
     assert!(error.contains("PUBLIC_CONNECTIONS"), "{error}");

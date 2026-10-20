@@ -292,7 +292,7 @@ pub(super) const RENAMES: &[(&str, &str, &str)] = &[
     ("fly_tenant_name_mismatch", "fly_tenant_name_conflict", "fly-accounts-actor"),
     ("Text::Plain(Cow::Borrowed(", "Text::literal(..)", "fly-accounts-actor"),
     ("LivecellMetricsSnapshot::upload_cleanup_fallback", "LivecellMetricsSnapshot::upload_cleanup_fallback_total", "livecell-snapshot-upload-fields"),
-    ("LivecellMetricsSnapshot::upload_handler_micros", "LivecellMetricsSnapshot::upload_handler_micros_total", "livecell-snapshot-upload-fields"),
+    ("LivecellMetricsSnapshot::upload_handler_micros", "LivecellMetricsSnapshot::upload_handler_nanos_total", "livecell-snapshot-upload-fields"),
     ("by_actor", "ManagerGuard::with_actor(actor, roles)", "fly-accounts-operator-scope"),
     ("with_operator_roles", "ManagerGuard::with_operators(&operators)", "fly-accounts-operator-scope"),
     ("MembersResource::with_operators", "FlyAccounts::members_resource::<R>(), which never manages roles outside R", "fly-accounts-operator-scope"),
@@ -302,4 +302,6 @@ pub(super) const RENAMES: &[(&str, &str, &str)] = &[
     ("accounts.role(", "accounts.find_role(..)", "fly-accounts-operator-scope"),
     ("admin.user_id(", "admin.find_user_id(..)", "fly-accounts-operator-scope"),
     ("admin.role(", "admin.find_role(..)", "fly-accounts-operator-scope"),
+    ("SwitchMode", "LivecellSwitchMode", "livecell-switch-mode"),
+    ("forward_builds", "LivecellSwitchMode::should_build_forward", "livecell-switch-mode"),
 ];

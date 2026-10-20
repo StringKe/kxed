@@ -105,7 +105,8 @@ mod warn_count;
 
 pub use app_ctx::{LivecellAppCtx, PageCallError};
 pub use config::{
-    AssetConfig, ForwardConfig, LivecellConfig, LivecellCookieConfig, RecoveryConfig, SwitchMode,
+    AssetConfig, ForwardConfig, LivecellConfig, LivecellCookieConfig, LivecellSwitchMode,
+    RecoveryConfig,
 };
 pub use ctx::{AppCtxLivecell, Livecell};
 pub use error_response::runtime_error_of;
@@ -198,8 +199,8 @@ impl Plugin for LivecellPlugin {
         validate_cross_limits(
             &section,
             &self.runtime.config(),
-            section.forward().enabled != SwitchMode::Off,
-            section.recovery().enabled != SwitchMode::Off,
+            section.forward().enabled != LivecellSwitchMode::Off,
+            section.recovery().enabled != LivecellSwitchMode::Off,
         )
     }
 
@@ -222,7 +223,7 @@ impl Plugin for LivecellPlugin {
         let mesh = installed_mesh(&ctx.app_state());
         guard_mesh_topology(&ctx.app_state(), mesh.as_ref())?;
         cluster::forward_mode(&section, &ctx.app_state())
-            .forward_builds(mesh.accepts_public_connections())
+            .should_build_forward(mesh.accepts_public_connections())
             .map_err(|error| error.to_string())?;
         let runtime = ctx.provide(self.runtime.clone())?;
         // WS 路由只能在 build 期挂上，而转发器到 start 期才存在：槽位在此

@@ -3,7 +3,7 @@
 //! 才接上归址、扇出与 recovery。激活前铸造的 page 不带 pinned tag，其他节点经 recovery 重挂。
 
 use crate::assembly::spawn_attach_reaper;
-use crate::config::{LivecellConfig, SwitchMode};
+use crate::config::{LivecellConfig, LivecellSwitchMode};
 use crate::forward::{LivecellForward, ViewerCheck};
 use crate::mesh::LivecellMesh;
 use crate::socket::ForwardSlot;
@@ -24,9 +24,9 @@ pub(crate) struct ClusterInputs<'a> {
 
 /// 命令进程不接公开连接、不加入集群，没有 page 会被转发进来：服务进程配置里显式的 `true` 在这里按 `false` 处理，
 /// 否则同一份部署配置下全部启动档命令都停在 fail-closed 上。
-pub(crate) fn forward_mode(section: &LivecellConfig, state: &AppState) -> SwitchMode {
+pub(crate) fn forward_mode(section: &LivecellConfig, state: &AppState) -> LivecellSwitchMode {
     if CommandProcess::is_active(state) {
-        SwitchMode::Off
+        LivecellSwitchMode::Off
     } else {
         section.forward().enabled
     }
@@ -45,9 +45,9 @@ pub(crate) fn assemble(ctx: &PluginRun, inputs: ClusterInputs<'_>) -> PluginResu
     let forward_mode = forward_mode(section, &ctx.app_state());
     let recovery_mode = section.recovery().enabled;
     runtime.set_recovery_enabled(recovery_mode.resolve(configured));
-    let recovery_pending = recovery_mode == SwitchMode::Auto && !configured;
+    let recovery_pending = recovery_mode == LivecellSwitchMode::Auto && !configured;
     let builds = forward_mode
-        .forward_builds(mesh.accepts_public_connections())
+        .should_build_forward(mesh.accepts_public_connections())
         .map_err(|error| error.to_string())?;
     if !builds {
         // 不接公开连接的进程不铸造 token，不建转发器是正确配置，不报这条错误。
@@ -89,7 +89,7 @@ pub(crate) fn assemble(ctx: &PluginRun, inputs: ClusterInputs<'_>) -> PluginResu
         forwarder.attachments(),
         settings.connection_idle_timeout,
     )?;
-    let immediate = forward_mode == SwitchMode::On || configured;
+    let immediate = forward_mode == LivecellSwitchMode::On || configured;
     let activation = Activation {
         runtime: runtime.clone(),
         forwarder,

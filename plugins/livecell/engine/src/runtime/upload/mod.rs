@@ -68,16 +68,16 @@ impl LivecellRuntime {
                 viewer: viewer.clone(),
             })
             .await;
-        let micros = u64::try_from(started.elapsed().as_micros()).unwrap_or(u64::MAX);
+        let nanos = u64::try_from(started.elapsed().as_nanos()).unwrap_or(u64::MAX);
         let counters = &self.inner.counters;
         let uploaded = match uploaded {
             Ok(uploaded) => uploaded,
             Err(failure) if failure.kind() != LiveErrorKind::Unavailable => {
-                counters.record_handler(HandlerOutcome::Failed, micros);
+                counters.record_handler(HandlerOutcome::Failed, nanos);
                 return Err(RuntimeError::Upload(failure));
             }
             Err(transient) => {
-                counters.record_handler(HandlerOutcome::Unavailable, micros);
+                counters.record_handler(HandlerOutcome::Unavailable, nanos);
                 if let Some(suppressed) = counters.upload_warnings.admit() {
                     tracing::warn!(
                         target: "kxed::livecell",
@@ -92,11 +92,11 @@ impl LivecellRuntime {
             }
         };
         if let Err(error) = validate_result(&uploaded) {
-            counters.record_handler(HandlerOutcome::Invalid, micros);
+            counters.record_handler(HandlerOutcome::Invalid, nanos);
             let _ = self.upload_discard(uploaded, viewer).await;
             return Err(error);
         }
-        counters.record_handler(HandlerOutcome::Ok, micros);
+        counters.record_handler(HandlerOutcome::Ok, nanos);
         Ok(uploaded)
     }
 

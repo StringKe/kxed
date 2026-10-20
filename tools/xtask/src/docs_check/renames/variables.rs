@@ -99,4 +99,5 @@ pub(super) const RENAMES: &[(&str, &str, &str)] = &[
     ("KXED_AWS_TRASH_DIR", "KXED_BENCH_AWS_TRASH_DIR", "bench-variable-names"),
     ("KXED_AWS_VALKEY_IMAGE", "KXED_BENCH_AWS_VALKEY_IMAGE", "bench-variable-names"),
     ("KXED_TEST_KEEP_DATABASE", "KXED_TEST_SEAORM_KEEP_DATABASE", "seaorm-keep-database-variable"),
+    ("KXED_SITE_ADDRESS", "CADDY_SITE_ADDRESS", "caddy-site-address"),
 ];

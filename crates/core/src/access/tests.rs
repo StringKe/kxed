@@ -258,7 +258,7 @@ async fn a_guard_without_a_source_is_denied_and_logged_once() {
 #[tokio::test]
 async fn invalid_grants_from_the_source_are_a_settled_500() {
     let failure = admin_registry()
-        .grants_detailed(&identity("admin", "bad"))
+        .diagnose_grants(&identity("admin", "bad"))
         .await
         .unwrap_err();
     assert_eq!(
@@ -290,14 +290,19 @@ async fn a_timed_out_source_is_logged_with_its_elapsed_time() {
     crate::testing::pin_callsite_interest();
     let registry = admin_registry();
     let failure = registry
-        .grants_detailed(&identity("admin", "hang"))
+        .diagnose_grants(&identity("admin", "hang"))
         .await
         .unwrap_err();
     assert_eq!(failure.error, AccessError::Unavailable);
     assert!(failure.timed_out);
     assert!(failure.elapsed >= TIMEOUT);
+    let shown = failure.to_string();
+    assert!(
+        shown.starts_with("authorization grants are unavailable after timing out"),
+        "{shown}"
+    );
     let failure = registry
-        .grants_detailed(&identity("admin", "2"))
+        .diagnose_grants(&identity("admin", "2"))
         .await
         .unwrap_err();
     assert!(!failure.timed_out);

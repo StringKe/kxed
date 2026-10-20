@@ -121,7 +121,7 @@ fn render(stats: &LivecellMetricsSnapshot) -> String {
     let _ = writeln!(
         out,
         "kxed_livecell_upload_handler_seconds_total {}",
-        seconds(stats.upload_handler_micros_total)
+        seconds(stats.upload_handler_nanos_total / 1_000)
     );
     header(
         &mut out,

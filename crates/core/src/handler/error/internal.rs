@@ -35,7 +35,7 @@ impl AppErr {
         Self::internal(detail).settled(true)
     }
 
-    fn settled(mut self, executed: bool) -> Self {
+    pub(super) fn settled(mut self, executed: bool) -> Self {
         self.failure = Some(Failure {
             class: FailureClass::Settled,
             executed,

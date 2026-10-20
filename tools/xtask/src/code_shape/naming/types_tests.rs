@@ -31,6 +31,18 @@ fn abbreviated_and_misused_suffixes_fail() {
 }
 
 #[test]
+fn bare_mode_and_policy_need_the_object_they_choose_for() {
+    let source = "pub enum Mode {}\npub struct Policy;\npub enum ThemeMode {}\npub struct RetryPolicy;\npub trait Policy<R> {}\n";
+    assert_eq!(
+        check(source),
+        [
+            "crates/x/src/lib.rs:1: `Mode` has no domain prefix; facade re-exports are flat, write `<Domain>Mode`",
+            "crates/x/src/lib.rs:2: `Policy` has no domain prefix; facade re-exports are flat, write `<Domain>Policy`",
+        ]
+    );
+}
+
+#[test]
 fn public_error_types_end_with_error() {
     let source = [
         "#[derive(Clone, Copy, Debug, thiserror::Error)]",

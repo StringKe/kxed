@@ -12,6 +12,7 @@ pub(crate) const TYPE_NAMES: &[&str] = &[
     "SchemaSource",
     "ChannelParams",
     "Reject",
+    "RemoteRejection",
     "TaskFailure",
     "SideEffectFailure",
     "ValidationRejection",

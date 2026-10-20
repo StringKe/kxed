@@ -357,7 +357,7 @@ QUERY、POST 和 WebSocket 共享同一个 versioned message、response decoder 
 | 删除回调与跨节点票据归还 | 登记为 `livecell-upload-cleanup` managed task，plugin drain 在 transport 关闭连接之后按剩余 shutdown 窗口等它们完成；窗口耗尽时中止并记录超时，未删除的文件交给存储回收策略 | 无 |
 | 收尾 task 的 `max_in_flight_uploads` 条名额用尽，或 task group 已停止接纳 | 收尾改为当前 tokio runtime 上的普通 task | `kxed_livecell_upload_cleanup_fallback_total`，快照字段 `LivecellMetricsSnapshot::upload_cleanup_fallback_total` |
 
-handler 的耗时以秒累计进 `kxed_livecell_upload_handler_seconds_total`，快照里的同一累计值是 `LivecellMetricsSnapshot::upload_handler_micros_total`（整数微秒）。
+handler 的耗时以秒累计进 `kxed_livecell_upload_handler_seconds_total`，快照里的同一累计值是 `LivecellMetricsSnapshot::upload_handler_nanos_total`（整数纳秒）。
 
 `UploadHandler::locality(UploadLocality::{Unspecified, ProcessLocal, Shared})` 声明存储作用域，`LivecellRuntime::upload_locality()` 读回：
 
@@ -774,7 +774,7 @@ field store 只记客户端写过的路径。下标写入与全部 `$field.*` �
 | `forward.enabled = false`，或 `auto` 且不接公开连接 | 不建转发器，不输出 `kxed_livecell_streams` 与 `kxed_livecell_stream_*` |
 | 命令进程（`./app <command>` 的启动档命令） | 不建转发器，`forward.enabled` 的取值不参与判定 |
 
-这几行由 `SwitchMode::forward_builds` 一处判定，build、start 与预检共用。命令进程读的是服务进程的部署配置，又总是不接公开连接、不加入集群：配置里显式的 `forward.enabled = true` 在命令进程里按 `false` 处理，同一份配置下 `config check` 与每条启动档命令的结论一致，不必为命令另备一份配置。split 拓扑的后台进程（`server.public.enabled = false`、带 `fabric.seeds`）保持缺省 `auto` 即可启动：它不铸造 token，没有 page 会被转发进来。
+这几行由 `LivecellSwitchMode::should_build_forward` 一处判定，build、start 与预检共用。命令进程读的是服务进程的部署配置，又总是不接公开连接、不加入集群：配置里显式的 `forward.enabled = true` 在命令进程里按 `false` 处理，同一份配置下 `config check` 与每条启动档命令的结论一致，不必为命令另备一份配置。split 拓扑的后台进程（`server.public.enabled = false`、带 `fabric.seeds`）保持缺省 `auto` 即可启动：它不铸造 token，没有 page 会被转发进来。
 
 激活前铸造的 page 不带 pinned tag，其他进程按本机 page 判定，找不到时经 recovery 重挂。`auto` 下的跨节点限额在 build 期按「可能开启」校验，运行期激活不会再因限额失败。`LivecellRuntime::is_recovery_enabled()` 读当前 recovery 是否已打开。
 

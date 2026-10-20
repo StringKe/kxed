@@ -15,7 +15,7 @@ pub use layer::{require_permission, require_role, RequireAccess, RequireAccessSe
 pub use policy::PolicyRegistry;
 pub use policy::{Decision, Policy};
 pub use registry::{
-    AccessError, AccessFailure, GuardAccess, GuardAccessRegistry, SharedGuardAccess,
+    AccessDiagnosticError, AccessError, GuardAccess, GuardAccessRegistry, SharedGuardAccess,
 };
 pub use revalidation::{IdentityRevalidation, Initiator};
 

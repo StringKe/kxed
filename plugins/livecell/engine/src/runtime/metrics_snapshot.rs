@@ -24,8 +24,8 @@ pub struct LivecellMetricsSnapshot {
     pub upload_handler_invalid: u64,
     /// handler 以 `LiveError::unavailable` 结束、按可重试 503 拒绝的次数。
     pub upload_handler_unavailable: u64,
-    /// 上传 handler 累计耗时（微秒），除以四种结局之和即平均耗时。
-    pub upload_handler_micros_total: u64,
+    /// 上传 handler 累计耗时（纳秒），除以四种结局之和即平均耗时。
+    pub upload_handler_nanos_total: u64,
     pub upload_discard_ok: u64,
     pub upload_discard_failed: u64,
     /// 清理任务没能登记进宿主 task group、改为直接 spawn 的次数。
