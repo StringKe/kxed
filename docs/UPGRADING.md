@@ -13201,7 +13201,7 @@ let role = service.find_role(bob, "acme").await?;
 
 ## access-diagnostic-error
 
-引入提交：Unreleased
+引入提交：`1ffd89c6`（2026-10-20）
 
 `GuardAccessRegistry` 带耗时诊断的查询入口与它的错误类型改名，按 NAMING 的错误类型以 `Error` 结尾，`_detailed` 后缀只留给错误构造器。新类型实现 `Display` 与 `std::error::Error`，字段 `error`、`timed_out`、`elapsed` 与判定不变。
 
@@ -13228,7 +13228,7 @@ let failure: AccessDiagnosticError = registry.diagnose_grants(&identity).await.u
 
 ## livecell-switch-mode
 
-引入提交：Unreleased
+引入提交：`1ffd89c6`（2026-10-20）
 
 `livecell.recovery.enabled` 与 `livecell.forward.enabled` 的取值类型经 `kxed::plugins::livecell` 平铺导出，原名不带域词，与应用或其他 plugin 的同名类型在 use 列表里分不清来源；它上面返回 `Result<bool, ConfigError>` 的判定首词也不是谓词。配置写法、取值与判定都不变。
 
@@ -13259,7 +13259,7 @@ let builds = section.forward().enabled.should_build_forward(true)?;
 
 ## livecell-snapshot-nanos
 
-引入提交：Unreleased
+引入提交：`1ffd89c6`（2026-10-20）
 
 快照里对应 `_seconds_total` 计数器的整数累计值全仓只用纳秒：`EventMetricsSnapshot::handler_nanos_total` 与 `ResidentMetricsSnapshot` 的五个 `_nanos_total` 本来就是纳秒，Livecell 上传 handler 的累计耗时原来按微秒记。`kxed_livecell_upload_handler_seconds_total` 的导出值不变。
 
@@ -13285,7 +13285,7 @@ let seconds = runtime.metrics_snapshot().upload_handler_nanos_total as f64 / 1e9
 
 ## caddy-site-address
 
-引入提交：Unreleased
+引入提交：`1ffd89c6`（2026-10-20）
 
 EC2 的 Caddy 站点地址由 Caddy 自己从 systemd 环境文件读取，不是 kxed 的变量；原名带 `KXED_` 前缀，看起来像只差一个下划线、会被配置加载器静默忽略的配置键。`code-shape` 现在核对 `.env` 环境文件与 Caddyfile 里的单下划线 `KXED_` 变量，只放行引导变量、构建参数、测试与基准变量、仓库工具变量与宿主专属项。
 
@@ -13311,7 +13311,7 @@ CADDY_SITE_ADDRESS=api.example.com
 
 ## config-error-settled
 
-引入提交：Unreleased
+引入提交：`1ffd89c6`（2026-10-20）
 
 [wiring-usage-errors](#wiring-usage-errors) 把接线与用法错误改成未执行的 `Settled` 之后，handler 里经 `?` 转来的 `ConfigError` 仍按 500 落在 `Indeterminate`，`CallRetry::idempotent()`（[failure-classes](#failure-classes)）、`at_least_once` 的 Task 与 durable 订阅会把必然再失败的调用一直重发。配置在启动期一次装入、运行期不重载，重试读到同一份配置，所以它与 `AppErr::wiring` 同一分类。
 
@@ -13342,7 +13342,7 @@ assert!(!error.may_have_executed());
 
 ## seaorm-tenant-write-builders
 
-引入提交：Unreleased
+引入提交：`dbe40b11`（2026-10-20）
 
 `#[tenant]` 实体的 `Entity::insert(&ctx, model)?`、`insert_many(&ctx, models)?` 与 `update_many(&ctx, ..)?` 原来返回 SeaORM 的 `Insert`、`InsertMany` 与 `UpdateMany`，返回之后还能追加 `on_conflict`、`col_expr` 与 `set`：主键全局唯一时，一个租户提交别的租户的主键做 upsert，DO UPDATE 会改写别的租户的行；返回后再给租户列赋值，会把当前租户的整批行移到别的租户。现在三者返回只有执行方法的包装类型，upsert 走带租户条件的 `on_conflict_update`。
 
@@ -13379,7 +13379,7 @@ order::Entity::insert(&ctx, draft)?
 
 ## signed-url-repeated-parameters
 
-引入提交：Unreleased
+引入提交：`b0d537f1`（2026-10-21）
 
 签名 URL 原来把解码后的 query 按（参数名, 值）整体排序再算 MAC，同名参数调换顺序后签名仍有效：签发 `/download?file=a&file=b` 的链接，持有者改成 `?file=b&file=a` 照样验过，读第一个值的 handler 拿到的是另一个文件。现在只按参数名做稳定排序，同名参数保留原地址里的相对顺序；不同名参数换序与代理重排照常验过。规则见 [crypto README 的格式](../crates/core/src/crypto/README.md#格式)。
 
@@ -13394,7 +13394,7 @@ rg -n 'sign_url\(|verify_url\(' -g '*.rs'
 
 ## fly-accounts-entry
 
-引入提交：Unreleased
+引入提交：`665b3d73`（2026-10-21）
 
 `admin_for(actor)` 的 `actor` 只说取自 `Viewer`，HTTP handler 要自己把 `subject` 解析成账户 id，也没人核对它属于账户所属的 guard。自己组合守卫要传 `&Operators`，`FlyAccounts` 却不公开登记的那一份，应用只能再存一份副本。守卫上的 `with_operators(&operators, tenant)` 与账户 plugin 上登记用的 `with_operators(operators)` 同名不同形，租户不符时原样返回，先前对运维租户挂上的运维范围留在守卫上。`admin_for` 越权的 403 沿用登录页的「sign in again」文案。
 
