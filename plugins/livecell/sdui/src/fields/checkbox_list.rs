@@ -2,7 +2,7 @@ use super::choice::{apply_grid, choice_style, GridDirection, OptionGrid, OptionT
 use crate::schema::{
     field::{Field, FieldChrome},
     field_api::field_builders,
-    Closure, ClosureCtx, ElementKind, IntoClosure,
+    ChoiceControlKind, Closure, ClosureCtx, ElementKind, IntoClosure,
 };
 use crate::{Html, HtmlDiv, HtmlInput, HtmlLabel, ToHtml};
 
@@ -122,7 +122,7 @@ impl CheckboxList {
             let label = option.label.get(&ctx);
             let description = option.description_text(&ctx);
             let mut input = HtmlInput::new()
-                .with_attributes(prepared.choice_control_attributes(true))
+                .with_attributes(prepared.choice_control_attributes(ChoiceControlKind::Checkbox))
                 .data("livecell-value", "array")
                 .id(&id)
                 .r#type("checkbox")

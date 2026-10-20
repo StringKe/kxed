@@ -3,10 +3,10 @@
 
 use crate::schema::ClosureCtx;
 use crate::{
-    Checkbox, CheckboxList, CheckboxOption, Chip, ChipGroup, ChipOption, Closure, ColorPicker,
-    ElementKind, Field, FieldChrome, Html, HtmlInput, Radio, RadioOption, RenderOperation,
-    SchemaComponent, SegmentedControl, SegmentedOption, Select, SelectOption, Slider, ToHtml,
-    Toggle, ToggleButtonOption, ToggleButtons, Viewer,
+    Checkbox, CheckboxList, CheckboxOption, Chip, ChipGroup, ChipOption, ChoiceControlKind,
+    Closure, ColorPicker, ElementKind, Field, FieldChrome, Html, HtmlInput, Radio, RadioOption,
+    RenderOperation, SchemaComponent, SegmentedControl, SegmentedOption, Select, SelectOption,
+    Slider, ToHtml, Toggle, ToggleButtonOption, ToggleButtons, Viewer,
 };
 use serde_json::json;
 use std::collections::BTreeMap;
@@ -118,12 +118,65 @@ impl SchemaComponent for PlanCard {
     fn render_schema(&self, ctx: &ClosureCtx<'_>) -> Html {
         let prepared = self.field.prepare(ctx);
         let control = HtmlInput::new()
-            .with_attributes(prepared.choice_control_attributes(false))
+            .with_attributes(prepared.choice_control_attributes(ChoiceControlKind::Radio))
             .r#type("radio")
             .name(&prepared.name)
             .value("a")
             .to_html();
         prepared.wrap(control, FieldChrome::Group, None)
+    }
+}
+
+/// 权限矩阵这类每行一个 checkbox 的自定义字段：每个子控件绑自己的 store key。
+struct PermissionMatrix {
+    field: Field,
+}
+
+impl PermissionMatrix {
+    fn new(readonly: bool) -> Self {
+        let mut field = Field::new("pick", ElementKind::new("acme-permissions"));
+        field.readonly = Closure::value(readonly);
+        Self { field }
+    }
+}
+
+impl SchemaComponent for PermissionMatrix {
+    fn render_schema(&self, ctx: &ClosureCtx<'_>) -> Html {
+        let prepared = self.field.prepare(ctx);
+        let rows: Vec<Html> = (0..2)
+            .map(|row| {
+                let target = format!("field:{}.{row}", prepared.name);
+                HtmlInput::new()
+                    .with_attributes(
+                        prepared.choice_control_attributes_for(target, ChoiceControlKind::Checkbox),
+                    )
+                    .r#type("checkbox")
+                    .name(&prepared.name)
+                    .to_html()
+            })
+            .collect();
+        prepared.wrap(Html::fragment(rows), FieldChrome::Group, None)
+    }
+}
+
+#[test]
+fn per_key_choice_controls_lock_when_readonly_and_bind_their_own_key_when_editable() {
+    let locked = render(PermissionMatrix::new(true));
+    let locked = controls(&locked);
+    assert_eq!(locked.len(), 2, "{locked:?}");
+    for tag in locked {
+        assert!(tag.contains(" disabled"), "{tag}");
+        assert!(tag.contains("data-kxed-readonly=\"true\""), "{tag}");
+        assert!(tag.contains("aria-readonly=\"true\""), "{tag}");
+        assert!(!tag.contains(" readonly"), "{tag}");
+        assert!(!tag.contains("data-livecell-bind"), "{tag}");
+    }
+    let editable = render(PermissionMatrix::new(false));
+    let editable = controls(&editable);
+    for (row, tag) in editable.iter().enumerate() {
+        assert!(!tag.contains(" disabled"), "{tag}");
+        let bind = format!("data-livecell-bind=\"field:pick.{row}\"");
+        assert!(tag.contains(&bind), "{tag}");
     }
 }
 

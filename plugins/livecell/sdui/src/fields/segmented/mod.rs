@@ -5,7 +5,7 @@
 use crate::schema::{
     field::{Field, FieldChrome},
     field_api::field_builders,
-    Closure, ClosureCtx, ElementKind, IntoClosure,
+    ChoiceControlKind, Closure, ClosureCtx, ElementKind, IntoClosure,
 };
 use crate::{Html, HtmlDiv, HtmlInput, HtmlLabel, HtmlSpan, Style, ToHtml};
 
@@ -105,7 +105,7 @@ impl SegmentedControl {
             let id = format!("{}-{index}", prepared.name);
             let opt_value = option.value.get(&ctx);
             let mut input = HtmlInput::new()
-                .with_attributes(prepared.choice_control_attributes(false))
+                .with_attributes(prepared.choice_control_attributes(ChoiceControlKind::Radio))
                 .class("kxed-sr-only")
                 .id(&id)
                 .r#type("radio")

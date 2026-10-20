@@ -55,8 +55,10 @@
   color: var(--kxed-text);
   font: inherit;
   font-size: var(--kxed-input-font-size);
+  font-weight: var(--kxed-font-weight-semibold);
+  line-height: 1;
   cursor: pointer;
-  transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out);
+  transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out), transform var(--kxed-duration-fast) var(--kxed-ease-out);
 }
 
 .kxed-light-filter-trigger:hover {
@@ -72,6 +74,16 @@
   background: var(--kxed-primary-light-hover);
 }
 
+/* 按下与按钮同一套下移 1px：未生效时按 subtle 按钮叠 12% 文字色，已生效时按 light 按钮叠 20%。 */
+.kxed-light-filter-trigger:active {
+  background: color-mix(in srgb, currentColor 12%, transparent);
+  transform: translateY(1px);
+}
+
+.kxed-light-filter-trigger[data-kxed-active="true"]:active {
+  background: color-mix(in srgb, currentColor 20%, transparent);
+}
+
 .kxed-light-filter-trigger:focus-visible,
 .kxed-light-filter-clear:focus-visible {
   outline: var(--kxed-focus-outline);
@@ -85,7 +97,6 @@
 .kxed-light-filter-value {
   max-width: 12rem;
   overflow: hidden;
-  font-weight: var(--kxed-font-weight-medium);
   text-overflow: ellipsis;
   white-space: nowrap;
 }

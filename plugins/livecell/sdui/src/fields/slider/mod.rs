@@ -4,7 +4,7 @@
 use crate::schema::{
     field::{Field, FieldChrome},
     field_api::field_builders,
-    Closure, ClosureCtx, ElementKind, IntoClosure,
+    ChoiceControlKind, Closure, ClosureCtx, ElementKind, IntoClosure,
 };
 use crate::{Html, HtmlDatalist, HtmlDiv, HtmlInput, HtmlOption, HtmlSpan, ToHtml};
 
@@ -127,7 +127,7 @@ impl Slider {
         let list_id = format!("{}-pips", prepared.name);
         let marks = self.marks(&ctx, &min, &max, &step);
         let mut input = HtmlInput::new()
-            .with_attributes(prepared.choice_control_attributes(true))
+            .with_attributes(prepared.choice_control_attributes(ChoiceControlKind::Slider))
             .id(&prepared.name)
             .r#type("range")
             .name(&prepared.name)

@@ -5,7 +5,7 @@
 use crate::schema::{
     field::{Field, FieldChrome},
     field_api::field_builders,
-    Closure, ClosureCtx, ElementKind, IntoClosure,
+    ChoiceControlKind, Closure, ClosureCtx, ElementKind, IntoClosure,
 };
 use crate::{Html, HtmlInput, Style, ToHtml};
 
@@ -50,7 +50,7 @@ impl Chip {
     pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
         let (prepared, checked) = self.field.bind_bool(&self.checked, ctx);
         let mut input = HtmlInput::new()
-            .with_attributes(prepared.choice_control_attributes(true))
+            .with_attributes(prepared.choice_control_attributes(ChoiceControlKind::Checkbox))
             .class("kxed-sr-only")
             .id(&prepared.name)
             .r#type("checkbox")

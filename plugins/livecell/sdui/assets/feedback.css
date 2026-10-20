@@ -217,7 +217,7 @@
 .kxed-alert-leave {
   overflow: hidden;
   interpolate-size: allow-keywords;
-  transition: opacity var(--kxed-duration-mid) var(--kxed-ease-out), height var(--kxed-duration-mid) var(--kxed-ease-out), padding var(--kxed-duration-mid) var(--kxed-ease-out);
+  transition: opacity var(--kxed-duration-mid) var(--kxed-ease-in), height var(--kxed-duration-mid) var(--kxed-ease-in), padding var(--kxed-duration-mid) var(--kxed-ease-in);
 }
 
 .kxed-alert-hidden {

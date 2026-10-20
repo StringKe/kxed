@@ -10,7 +10,7 @@ use super::choice::choice_style;
 use crate::schema::{
     field::{Field, FieldChrome},
     field_api::field_builders,
-    Closure, ClosureCtx, ElementKind, IntoClosure,
+    ChoiceControlKind, Closure, ClosureCtx, ElementKind, IntoClosure,
 };
 use crate::{Html, HtmlAttributes};
 
@@ -214,7 +214,7 @@ impl Select {
             &ctx,
             native::NativeState {
                 name: &prepared.name,
-                control: prepared.choice_control_attributes(true),
+                control: prepared.choice_control_attributes(ChoiceControlKind::Select),
                 placeholder: self.field.placeholder.as_ref().map(|text| text.get(&ctx)),
                 selected_values: &selected_values,
                 options: &options,

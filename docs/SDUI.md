@@ -81,7 +81,7 @@ action 外观由 `ActionChrome` 一次给全：label 与 `hidden_label`、`visib
 
 `ElementKind` 是主题槽位而不是字段类型，也不参与分派：它是一个 newtype，持有一串默认 CSS class 和「是否叠加输入基类」的标记。内置槽位是 `ElementKind::FIELD`、`ElementKind::TEXT_INPUT` 这类关联常量。应用与第三方 crate 用 `ElementKind::new(classes)` 声明容器与装饰槽位，用 `ElementKind::input_control(classes)` 声明输入控件槽位；后者让 `Field::new` 先写入 `ElementKind::INPUT` 的 kxed-input 再写入槽位自身的 class，因此自定义控件与内置 `TEXT_INPUT` 共用同一套输入外观。槽位取值用 `default_classes()` 和 `has_input_base()`。新增槽位不改 schema 层源码，主题只需为新 class 补样式。
 
-自定义字段是普通 Rust 类型，schema 层没有字段注册表。类型持有一个名为 `field` 的 `Field`，在构造函数里用 `Field::new(name, kind)` 拿到全部通用 chrome 状态；render 时用 `Field::bind`、`Field::bind_bool` 或 `Field::prepare` 得到 `PreparedField`，把 `control_attributes()` 套到真实控件元素上（checkbox、radio、select、range 与 color 不认 `readonly`，改套 `choice_control_attributes(announce)`，规则见[交互状态](#交互状态)），再交给 `PreparedField::wrap(control, chrome, extra_class)` 补上 wrapper、label、hint、helper、error 与 assets。
+自定义字段是普通 Rust 类型，schema 层没有字段注册表。类型持有一个名为 `field` 的 `Field`，在构造函数里用 `Field::new(name, kind)` 拿到全部通用 chrome 状态；render 时用 `Field::bind`、`Field::bind_bool` 或 `Field::prepare` 得到 `PreparedField`，把 `control_attributes()` 套到真实控件元素上（checkbox、radio、select、range 与 color 不认 `readonly`，改套 `choice_control_attributes(ChoiceControlKind)`，规则见[交互状态](#交互状态)），再交给 `PreparedField::wrap(control, chrome, extra_class)` 补上 wrapper、label、hint、helper、error 与 assets。
 
 `kxed_livecell_sdui::schema::field_api::field_builders!(MyField)` 一次生成与内置字段一致的链式 builder，覆盖 label、helper_text、hint、error、required、disabled、readonly、placeholder、prefix/suffix、live、debounce、visible、inline、alpine、class、extra_attribute、style、script、sensitive，以及校验（`rule`、`rules`、`validation_attribute`、`validation_message`、`mark_as_required`）、状态钩子（`format_state_using`、`after_state_hydrated`、`dehydrate_state_using`、`saved`、`trim`、`strip_characters`、`transform`）与排版（`autofocus`、`hidden`、`tooltip`、`column_span[_sm|_md|_lg]`、`copyable`、八个内容槽）。disabled、readonly 与不可见的字段缺省不进提交面，规则见[校验与提交面](#校验与提交面)。
 
@@ -152,6 +152,8 @@ SDUI 字段同样可以用 `on(DomEvent, EventAction)` 绑定原生事件动作�
 窄屏表格在独立区域内横向滚动，保留列关系和完整操作标签。该区域可用键盘聚焦；表格的 `caption` 同时作为区域的可访问名称，应用应提供能区分多张表的标题。弹窗只在打开时处理全局关闭事件，关闭后焦点返回对应触发按钮。
 
 表格状态是上一段状态归属规则的直接应用：搜索词、排序、页码、每页条数与筛选全部进 URL，`TableState` 不从进程内存恢复任何一维。三条入口都接同一份状态。全局与单列搜索词在写入 `TableQuery` 时截到 `MAX_SEARCH_CHARS`（256 个字符），每页条数夹在 `1..=MAX_PER_PAGE`；页码不设上限，越过总数的页由数据源直接返回空页。
+
+页码模式下数据源报了总数而当前页已越过最后一页时，`TableState::load` 把页码退到最后一页（总数为 0 时退到第 1 页）再取一次，与 `PaginationState::set_total` 一致：删掉末页唯一一行、批量删光整页或打开过期的深链接，看到的都是仍有数据的页。退页后 `matches_location()` 为假，产品在 event 里调用 `sync_url` 把地址改成这一页，Fly 列表的删除与动作已经这样做；mount 时退页只改查询与链接，地址留到下一次 event 再改。游标模式与不报总数的数据源没有最后一页可退，越界页照原样显示为空。
 
 <!-- 不编译：`LiveComponent` 的 `mount` 与 `event` 方法体，读写所在组件的 `self.table` -->
 ```rust,ignore
@@ -236,6 +238,8 @@ impl RecordSource for Users {
 `RecordError` 的文案原样显示给最终用户，表格不记录日志。组件库或应用的错误可以用 `with_builtin_message(builtin.message(key))` 带上一份 `Builtin` 目录的条目（`RecordError::translated(builtin.message(key))` 是可重试错误的简写，`message()` 取条目的英文），表格在 render 时按 page locale 显示 `localized_message(ctx)`，`message()` 仍是给日志用的原文；mount 与事件里同样传所在的 ctx，参数规则见[界面语言](#界面语言)。
 
 SDUI 自己产生的取数错误都带 `sdui-record-error-` 开头的条目：`MemoryRecords` 的游标失效、游标过长与记录 key 不唯一，`RecordSource::children` 的默认实现，以及数据源返回的分页方式与查询不一致。Fly 的 `ResourceError` 有同名同义的一组方法，两者互相转换时带着目录条目。数据源自己记录内部错误，再返回不含 SQL、连接串或堆栈的固定文案。`load` 遇到可重试错误时保留上一页记录并额外渲染一行 `role="alert"` 的错误。`RecordError::permanent` 包含权限拒绝，表格会清空记录、总数、分组、展开行数据和选中集合，即使启用了 `keep_selection_on_reload`。后续成功加载可以恢复记录，但只有新的选择事件才能恢复选中集合。`RecordError::forbidden` 是永久错误的一种，表格只渲染 `data-state="forbidden"` 的无权限行（`forbidden_heading` 加错误文案），不再显示空态或错误行。
+
+记录 key 缺失或重复、数据源返回的分页方式与查询不一致是开发配置问题，重试不会变好：错误行只写「列表无法翻页」「列表无法加载」加「请联系管理员处理」，不带重试按钮；具体原因由 `kxed::livecell` target 的 warn 日志记下，字段 `reason` 取 `missing_key`、`duplicate_key` 或 `pagination_mode_mismatch`。
 
 表体按状态区分四种行，都带 `data-state`：尚未取回任何一页时渲染 `skeleton_rows` 行骨架（`loading`，第一行带 `loading_label` 读屏提示），取数成功但没有记录时渲染空态（`empty`），读取失败渲染错误行（`error`），无权限渲染 `forbidden`，标题取 `forbidden_heading`，`forbidden_actions(..)` 放回到允许访问的上一级这类出路，空态动作不出现在无权行里。可重试错误的错误行带一个重试按钮，点击发出 `TableState::reload_action()`（`$table.<表>.$reload`），`apply_event` 见到它按原查询返回 `Reload`，按钮在往返期间由 runtime 写 `aria-busy`；永久错误重试只会得到同样结果，错误行只有文案。已有数据时重新取数不清空表体，只在滚动区上叠一层半透明遮罩，旧数据保持可读：浏览器在请求往返期间给触发控件（翻页、排序、导航时是页面根）写 `data-kxed-busy="true"`，服务端在 `Loading` 状态下带着上一页渲染时给外层写 `aria-busy="true"`，两者都触发遮罩，遮罩在 `--kxed-delay-busy` 之后才淡入，短往返看不到闪烁。
 
@@ -453,6 +457,8 @@ Widgets::make()
 以下组件与 Infolist 遵守同样的边界：render 同步，数据在 `mount`、event 或只读 `query` 里取好，组件自己不取数。
 
 `List` 是 ProList 形态的记录列表，数据来源复用表格的 `RecordSource`。`ListState::new(name, source)` 持有查询、记录与 `LoadStatus`，组件在 `mount` 与 event 里调用 `read_location(path, query)` 再 `load().await`，URL 参数与同名 Table 同形，Navigate 与 Remount 因此回到同一页。分页默认是上一页、下一页与 `aria-current` 页码；`load_more()` 改成「加载更多」，已展开的页数写进 `<name>_more` 查询参数，最多 `MAX_MORE_PAGES` 页，重挂时一次取回。每条记录由 `avatar`、`title` 与 `url`、`description`、`content`、`extra`、`actions` 组成，`grid` 与 `grid_sm|md|lg` 按断点铺成卡片网格，`bordered` 画分隔线。`bulk_actions` 打开多选：勾选集合写在 field store 的 `$list.<name>.selected`，选中非空时批量动作渲染在 `ActionBar` 里，handler 用 `selection(store)` 读取、`clear_selection` 清空，重新取数后只保留仍在当前页的 key。加载中、空、错误与权限拒绝是四个互斥状态（`data-list-state` 依次是 `loading`、`empty`、`error`、`forbidden`）：`forbid(message)` 由组件在权限检查失败时调用，`allow()` 撤销，错误态保留已取回的记录并在可重试时给出重试链接，文案全部经 `ListTexts` 可替换。
+
+页码越过最后一页时，`ListState::load` 按[表格](#表格)的同一规则退到最后一页再取一次，「加载更多」的进度随之收回到这一页；数据源返回的分页方式与查询不一致时，列表显示「列表无法加载，请联系管理员处理」，原因写进 `kxed::livecell` 的 warn 日志。
 
 `Timeline` 渲染成带 `aria-label` 的 `<ol>`。`TimelineItem` 有标题、正文、`time` 与机器可读的 `datetime`、语义色与自定义圆点，`side` 在交替布局里固定某一项的一侧；`mode(TimelineMode::Left | Right | Alternate)` 决定布局，`reverse` 倒序，`pending(text)` 在末尾加一条 `aria-busy` 的进行中条目。
 
@@ -1124,7 +1130,7 @@ SDUI、Fly 与第三方组件共用一套设计系统：颜色、阴影、圆角
 
 | 控件 | sm | md（缺省） | lg | 圆角 | 字号与行高 | 说明 |
 |---|---|---|---|---|---|---|
-| Button、ActionGroup 触发器、工具条按钮、筛选 summary、LightFilter 触发器 | 30 | 36 | 42 | `--kxed-radius` 4 | sm 12、md 14、lg 16，行高 1，字重 600 | 高度读 `--kxed-control-height-*`，左右内边距读 `--kxed-button-px-*`；xs 是 24。筛选 summary 与 LightFilter 触发器读所在工具条的 `--kxed-input-height` 与 `--kxed-button-px` |
+| Button、ActionGroup 触发器、工具条按钮、筛选 summary、LightFilter 触发器 | 30 | 36 | 42 | `--kxed-radius` 4 | sm 12、md 14、lg 16，行高 1，字重 600 | 高度读 `--kxed-control-height-*`，左右内边距读 `--kxed-button-px-*`；xs 是 24。筛选 summary 与 LightFilter 触发器读所在工具条的 `--kxed-input-height` 与 `--kxed-button-px`，按下与按钮一样深一级并下移 1px |
 | TextInput、Select、Textarea 最小高、DatePicker、NumberInput、TagsInput 外壳、TreeSelect、Autocomplete、Cascader、ColorInput、PinInput 方格、表格搜索、OptionsSearch、账户表单输入 | 30 | 36 | 42 | 4 | sm 12/20、md 14/22、lg 16/24 | `box-sizing: border-box`，高度读 `--kxed-input-height`（字段外壳或工具条的 `data-kxed-size` 给出），不靠 padding 凑，左右内边距读 `--kxed-input-px` |
 | DatePicker 月历的日期格子、月份与年份格子、标题与导航按钮 | 30 | 36 | 42 | 4 | 14 | 最小高读所在字段外壳的 `--kxed-input-height`，与触发框同档；xs 是 24 |
 | SegmentedControl（含主题切换） | 30 | 36 | 42 | 外壳与指示块 4 | 同输入 | 外壳内边距 4，选项高等于 control-height 减 8 |
@@ -1215,7 +1221,7 @@ URL 的 `<表>_density` 与密度下拉只认这三个取值。Table、List 与�
 | 窄屏侧栏 | 侧栏 mid 从所在边滑入，遮罩 mid 淡入 | 侧栏同档滑出，遮罩 mid 淡出 | 侧栏是 panel.css 的 `transform` 过渡；遮罩 `x-show` 加 `kxed-motion-fade-enter` 与 `kxed-motion-fade-leave` |
 | Tooltip | fast 淡入加缩放，开与关各延时 `--kxed-delay-hover-open/close` | fast 淡出加缩放，与进入对称 | `kxed-motion-zoom-*`，与 Popover 同一对，时长两头都是 fast |
 | 通知 | mid ease-out 从右侧滑入，40rem 以下自下而上 | 反向播放 `kxed-fade` 淡出（mid，屏幕上是 in 曲线），mid ease-in 收拢高度 | 进入用 `@starting-style`；morph 删除带 key 的通知前先写 `data-state="leaving"`，`animationend` 后再移除，时长为 0 时由 morph 直接移除 |
-| Alert 关闭 | - | mid 淡出并收拢高度 | `x-transition` 的 leave |
+| Alert 关闭 | - | mid ease-in 淡出并收拢高度，与通知的收拢同一条曲线 | `x-transition` 的 leave |
 | Spoiler 展开与收起 | mid 从折叠高度展开到内容高度 | 同档收回折叠高度 | `max-height` 在 `--kxed-spoiler-max` 与 `max-content` 之间过渡，`interpolate-size: allow-keywords` 渐进增强 |
 | Collapse、Accordion、Section、JsonView 展开，表格工具条的列设置与筛选面板 | mid 高度从 0 到 auto，箭头同步旋转 | 同档反向 | `::details-content` 加 `interpolate-size: allow-keywords` 渐进增强 |
 | Repeater 与 Builder 条目折叠 | mid ease-in-out 高度从 0 到 auto 并淡入 | 同档反向 | 条目体 `x-show` 加 collections.css 的 `kxed-item-body-enter`、`kxed-item-body-leave` 与 `kxed-item-body-hidden`，`interpolate-size: allow-keywords` 渐进增强，只在过渡中裁切 |
@@ -1228,6 +1234,8 @@ URL 的 `<表>_density` 与密度下拉只认这三个取值。Table、List 与�
 | 拖拽排序 | 被拖行透明度 0.5，落点画 2px 主色线 | drop 后立即消失 | `data-kxed-dragging` 与 `data-kxed-drop-position`，表格与树共用 |
 | 页面导航转场 | 不做 | - | Ant「高效」原则 |
 
+浮层的缩放原点与下拉的展开边按服务端写的 `data-placement` 固定。支持 anchor positioning 的浏览器在贴视口边时按 `position-try-fallbacks` 把面板翻到触发器另一侧，CSS 读不到实际选用的 fallback，翻转后开合动画仍从原侧的边展开；Popover、Popconfirm、HoverCard、Tooltip、下拉与菜单都受这条限制，位置本身正确，只是动画方向与触发器相反。
+
 进入与离开成对，进入取 ease-out 一族、离开取 ease-in 一族，离开与进入同档或快一档；方向说明来源，Drawer 从所在边进出，下拉从触发边展开；只动 opacity、transform 与受控高度，表格列宽的过渡保留。服务端直接删除的节点做不到 leaving 状态时保持直接移除，不做半截动画。系统开启减少动态效果时只靠 token 归零，组件不写 `animation: none !important`，旋转指示以 1.6s 慢转保留，加载态仍可辨认。
 
 ### 交互状态
@@ -1237,7 +1245,7 @@ URL 的 `<表>_density` 与密度下拉只认这三个取值。Table、List 与�
 | 状态 | 规则 |
 |---|---|
 | hover | default 与 outline 用 `--kxed-default-hover`，行用同值，`--kxed-duration-fast` |
-| active | 按钮下移 1px，底色深一级 |
+| active | 按钮、表格工具条的筛选与列设置 summary、LightFilter 触发器下移 1px，底色深一级 |
 | focus-visible | 见上文焦点规则 |
 | disabled | 只用 `--kxed-disabled`、`--kxed-disabled-color`、`--kxed-disabled-border` 与 `cursor: not-allowed`，不降透明度；颜色变体、选中与 hover 规则都不盖过禁用态，按钮的每种 variant 与颜色（含 `Color::Default`）禁用时都是 disabled 底、disabled 边框与 disabled 文字 |
 | readonly | 控件外框只换 `--kxed-readonly` 底色，文字色、边框与焦点环不变，控件仍可聚焦与选中复制；不出 hover 换色与可点光标。浏览器不认 checkbox、radio、select、range 与 color 的 `readonly`，Checkbox、CheckboxList、Toggle、Radio、ToggleButtons、原生 Select、Slider、SegmentedControl、Chip、ChipGroup 与 ColorPicker 只读时因此渲染为 `disabled` 加 `data-kxed-readonly="true"`（ARIA 属性见表下），不带 `data-livecell-bind` 与 `data-livecell-restore`，点击与键盘都改不了值，也不进 Tab 顺序，外观见表下。原生输入框读 `[readonly]`，Cascader 与 TreeSelect 的触发器读 `aria-readonly="true"`，RichText 的编辑区读 `aria-readonly="true"`（禁用时是 `aria-disabled="true"`）；RichText 与 Markdown 的工具栏按钮在只读与禁用时一样带 `disabled` |
@@ -1249,7 +1257,7 @@ URL 的 `<表>_density` 与密度下拉只认这三个取值。Table、List 与�
 
 只读的选择类控件保留勾选与选中态，未勾选的方框与选项、关闭的 Switch 轨道、Slider 未填充的轨道与 SegmentedControl 的底槽换 `--kxed-readonly` 底色，可搜索 Select 的选项按钮一律禁用。自定义字段的选择类控件用 `PreparedField::choice_control_attributes` 得到同样的属性。
 
-只读的选择类控件里，checkbox、switch、select 与 slider 另带 `aria-readonly="true"`；ARIA 不允许 radio 与 color 带它，这两种不带，自定义字段对应地给 `choice_control_attributes` 传 `true` 或 `false`。
+只读的选择类控件里，checkbox、switch、select 与 slider 另带 `aria-readonly="true"`；ARIA 不允许 radio 与 color 带它，这两种不带。自定义字段给 `choice_control_attributes` 传控件种类 `ChoiceControlKind`，带不带由框架按种类决定，对照表见 [LIVECELL-COMPONENT 3.4](LIVECELL-COMPONENT.md#34-控件属性与-wrap)。
 
 禁用的 SegmentedControl 底槽换 `--kxed-disabled`，选中项不再是凸起的指示块，改为 disabled 底加 `--kxed-disabled-border` 内描边；只禁用单个选项时底槽不变。可搜索 Select 的选中项在悬停时保持 primary-light 底，与 Cascader、TreeSelect 和日历一致。
 

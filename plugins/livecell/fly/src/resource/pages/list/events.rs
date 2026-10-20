@@ -11,6 +11,14 @@ use kxed_livecell_sdui::{
 use serde_json::Value;
 
 impl<R: ResourceContract> ListPage<R> {
+    /// 写入之后重新取数。删光末页时表格回到最后一页，地址随之改写，回退与重挂得到的是同一页。
+    async fn reload(&mut self, ctx: &mut EventCtx<'_>) {
+        self.table.load().await;
+        if !self.table.matches_location() {
+            self.table.sync_url(ctx);
+        }
+    }
+
     /// 删除一条记录，成功后重新取数。id 解析不出来时按未知事件报错，
     /// 因为那说明按钮参数与 `key_field` 已经对不上了。
     async fn delete(&mut self, params: &[Value], ctx: &mut EventCtx<'_>) -> bool {
@@ -36,7 +44,7 @@ impl<R: ResourceContract> ListPage<R> {
         };
         match outcome {
             Ok(()) => {
-                self.table.load().await;
+                self.reload(ctx).await;
                 let resource = R::localized_label(&*ctx).into();
                 let deleted = i18n::text(&*ctx, "fly-deleted", &[("resource", resource)]);
                 ctx.notify("success", deleted);
@@ -63,7 +71,7 @@ impl<R: ResourceContract> ListPage<R> {
             .await
         {
             if success {
-                self.table.load().await;
+                self.reload(ctx).await;
                 self.table.clear_selection();
             }
             return Ok(());

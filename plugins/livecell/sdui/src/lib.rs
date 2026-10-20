@@ -125,10 +125,10 @@ pub use resource::{page_message, render_form, Dashboard, FormState, ResourcePage
 pub use sanitize::sanitize_html;
 pub use schema::dehydrate::Value;
 pub use schema::{
-    AsField, Closure, ClosureCtx, Color, ColumnSpan, Dehydrate, Dehydrator, ElementKind, Field,
-    FieldChrome, FieldSlots, IconPosition, IntoClosure, IntoSchema, LiveBinding, PreparedField,
-    Rule, Schema, SchemaComponent, SchemaNode, SchemaSource, Size, StateAttributes, StateAttrs,
-    StateTrigger, TextTransform, ThemeMode, Validator, Variant,
+    AsField, ChoiceControlKind, Closure, ClosureCtx, Color, ColumnSpan, Dehydrate, Dehydrator,
+    ElementKind, Field, FieldChrome, FieldSlots, IconPosition, IntoClosure, IntoSchema,
+    LiveBinding, PreparedField, Rule, Schema, SchemaComponent, SchemaNode, SchemaSource, Size,
+    StateAttributes, StateAttrs, StateTrigger, TextTransform, ThemeMode, Validator, Variant,
 };
 pub use table::{
     column_style, filter_layout_style, record_loader, selected_keys, BadgeColumn, CheckboxColumn,

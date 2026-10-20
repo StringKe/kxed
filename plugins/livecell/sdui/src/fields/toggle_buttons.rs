@@ -5,7 +5,7 @@ use crate::overlay::tooltip_id;
 use crate::schema::{
     field::{Field, FieldChrome},
     field_api::field_builders,
-    Closure, ClosureCtx, Color, ElementKind, IntoClosure, SchemaComponent,
+    ChoiceControlKind, Closure, ClosureCtx, Color, ElementKind, IntoClosure, SchemaComponent,
 };
 use crate::{Html, HtmlDiv, HtmlInput, HtmlLabel, HtmlSpan, ToHtml, Tooltip};
 use std::collections::BTreeMap;
@@ -197,13 +197,18 @@ impl ToggleButtons {
         let prepared = prepared.with_state(selected.join(","));
         let ctx = prepared.ctx();
         let multiple = self.multiple.get(&ctx);
+        let kind = if multiple {
+            ChoiceControlKind::Checkbox
+        } else {
+            ChoiceControlKind::Radio
+        };
         let hidden_labels = self.hidden_button_labels.get(&ctx);
         let mut options = Vec::with_capacity(self.options.len());
         for (index, option) in self.options.iter().enumerate() {
             let value = option.value.get(&ctx);
             let id = format!("{}-{index}", prepared.name);
             let mut input = HtmlInput::new()
-                .with_attributes(prepared.choice_control_attributes(multiple))
+                .with_attributes(prepared.choice_control_attributes(kind))
                 .id(&id)
                 .r#type(if multiple { "checkbox" } else { "radio" })
                 .name(&prepared.name)

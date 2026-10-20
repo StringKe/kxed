@@ -7,6 +7,7 @@ mod derived;
 mod filter_custom;
 mod filter_layout;
 mod filter_standalone;
+mod last_page;
 mod layout;
 mod loading;
 mod query;

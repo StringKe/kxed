@@ -1,6 +1,15 @@
-use super::TableState;
+use super::{LoadStatus, TableState};
 
 impl TableState {
+    /// 页码模式下取回的总数说明当前页已越界时给出最后一页：删掉末页唯一一行或打开过期的深链接后，
+    /// 表格回到仍有数据的页，而不是停在空页上。游标模式没有页码，不回退。
+    pub(super) fn overflowed_last_page(&self) -> Option<u32> {
+        if self.query.uses_cursor() || !matches!(self.status, LoadStatus::Ready) {
+            return None;
+        }
+        self.total_pages().filter(|&last| self.query.page() > last)
+    }
+
     pub fn total_pages(&self) -> Option<u32> {
         if self.query.uses_cursor() {
             None

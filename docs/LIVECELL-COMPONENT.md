@@ -236,16 +236,29 @@ cargo run
 
 一个字段渲染多个子控件、每个子控件绑不同 store key 时用 `control_attributes_for(target)`，它把 `data-livecell-model`、`data-livecell-bind` 与 `data-livecell-restore` 改指给定路径。
 
-浏览器不认 checkbox、radio、select、range 与 color 控件的 `readonly`，只带 `readonly` 的只读字段在页面上照样能点改，服务端再把写入丢弃。这五种控件改用 `choice_control_attributes(announce)`：字段只读时它输出 `disabled` 加 `data-kxed-readonly="true"`，不出 `readonly`、`data-livecell-bind` 与 `data-livecell-restore`，点击与键盘都改不了值；其余属性与 `control_attributes()` 相同。`announce` 决定是否再加 `aria-readonly="true"`：checkbox、switch、select 与 slider 传 `true`，ARIA 不允许 radio 与 color 带它，传 `false`。内置控件的只读外观见 [SDUI 交互状态](SDUI.md#交互状态)，自定义控件的样式按 `[data-kxed-readonly="true"]` 写，未选中处取 `--kxed-readonly`，不套 `:disabled` 的禁用色。
+浏览器不认 checkbox、radio、select、range 与 color 控件的 `readonly`，只带 `readonly` 的只读字段在页面上照样能点改，服务端再把写入丢弃。这五种控件改用 `choice_control_attributes(kind)`：字段只读时它输出 `disabled` 加 `data-kxed-readonly="true"`，不出 `readonly`、`data-livecell-bind` 与 `data-livecell-restore`，点击与键盘都改不了值；其余属性与 `control_attributes()` 相同。`kind` 是控件种类 `ChoiceControlKind`，框架按它决定是否再加 `aria-readonly="true"`：
 
-带图片的 radio 卡片这类自定义选择类字段，每个选项这样装配：
+| `ChoiceControlKind` | 控件 | `aria-readonly` |
+| --- | --- | --- |
+| `Checkbox` | `type="checkbox"`，含多选的选项组 | 带 |
+| `Switch` | `role="switch"` 的 checkbox | 带 |
+| `Select` | 原生 `<select>` | 带 |
+| `Slider` | `type="range"` | 带 |
+| `Radio` | `type="radio"`，含单选的选项组 | 不带，ARIA 不允许 |
+| `Color` | `type="color"` | 不带，ARIA 不允许 |
 
-<!-- 不编译：选项所在的字段类型按第 3.1 节的形状由应用定义，这里只给单个选项的写法 -->
-```rust,ignore
+每个子控件绑不同 store key 的选择类字段（例如权限矩阵每行一个 checkbox）用 `choice_control_attributes_for(target, kind)`，绑定改指规则与 `control_attributes_for` 相同。内置控件的只读外观见 [SDUI 交互状态](SDUI.md#交互状态)，自定义控件的样式按 `[data-kxed-readonly="true"]` 写，未选中处取 `--kxed-readonly`，不套 `:disabled` 的禁用色。
+
+带图片的 radio 卡片这类自定义选择类字段，每个选项这样装配，选项所在的字段类型按第 3.1 节的形状定义。label 上的 `data-livecell-key` 让选项增减后 morph 仍按取值对齐节点，规则见本节末尾：
+
+```rust
+use kxed::plugins::livecell::sdui::elements::{HtmlInput, HtmlLabel, ToHtml};
+use kxed::plugins::livecell::sdui::{ChoiceControlKind, Html, PreparedField};
+
 fn plan_card(prepared: &PreparedField<'_>, value: &str, selected: &str) -> Html {
     let id = format!("{}-{value}", prepared.name);
     let mut input = HtmlInput::new()
-        .with_attributes(prepared.choice_control_attributes(false))
+        .with_attributes(prepared.choice_control_attributes(ChoiceControlKind::Radio))
         .id(&id)
         .r#type("radio")
         .name(&prepared.name)
@@ -256,6 +269,7 @@ fn plan_card(prepared: &PreparedField<'_>, value: &str, selected: &str) -> Html 
     HtmlLabel::new()
         .r#for(id)
         .class("acme-plan-card")
+        .data("livecell-key", format!("plan:{}:{value}", prepared.name))
         .child(input)
         .child(Html::text(value))
         .to_html()

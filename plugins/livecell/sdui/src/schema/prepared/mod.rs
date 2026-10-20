@@ -3,6 +3,8 @@
 mod attributes;
 mod chrome;
 
+pub use attributes::ChoiceControlKind;
+
 use super::field::{Field, FieldChrome};
 use super::{Closure, ClosureCtx, ElementKind, Size};
 use crate::{Html, HtmlAttributes, HtmlDiv, ToHtml};

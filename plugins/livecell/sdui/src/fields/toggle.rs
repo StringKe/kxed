@@ -2,7 +2,7 @@ use super::choice::choice_style;
 use crate::schema::{
     field::{Field, FieldChrome},
     field_api::field_builders,
-    Closure, ClosureCtx, Color, ElementKind, IntoClosure,
+    ChoiceControlKind, Closure, ClosureCtx, Color, ElementKind, IntoClosure,
 };
 use crate::{Html, HtmlInput, HtmlSpan, ToHtml};
 
@@ -65,7 +65,7 @@ impl Toggle {
         let (prepared, checked) = self.field.bind_bool(&self.checked, ctx);
         let ctx = prepared.ctx();
         let mut input = HtmlInput::new()
-            .with_attributes(prepared.choice_control_attributes(true))
+            .with_attributes(prepared.choice_control_attributes(ChoiceControlKind::Switch))
             .id(&prepared.name)
             .r#type("checkbox")
             .name(&prepared.name)

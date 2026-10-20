@@ -2579,6 +2579,7 @@ dependencies = [
  "pulldown-cmark",
  "regex",
  "serde_json",
+ "tracing",
  "unicase",
 ]
 

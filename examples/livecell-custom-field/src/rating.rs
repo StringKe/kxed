@@ -4,8 +4,8 @@
 use kxed::plugins::livecell::sdui::elements::{HtmlDiv, HtmlInput, HtmlLabel, ToHtml};
 use kxed::plugins::livecell::sdui::schema::field_api::field_builders;
 use kxed::plugins::livecell::sdui::{
-    Closure, ClosureCtx, ElementKind, Field, FieldChrome, Html, IntoClosure, PreparedField,
-    SchemaComponent,
+    ChoiceControlKind, Closure, ClosureCtx, ElementKind, Field, FieldChrome, Html, IntoClosure,
+    PreparedField, SchemaComponent,
 };
 use kxed::plugins::livecell::style;
 
@@ -63,7 +63,7 @@ fn star_option(prepared: &PreparedField<'_>, star: u8, selected: &str) -> Html {
     let value = star.to_string();
     let id = format!("{}-{star}", prepared.name);
     let mut input = HtmlInput::new()
-        .with_attributes(prepared.choice_control_attributes(false))
+        .with_attributes(prepared.choice_control_attributes(ChoiceControlKind::Radio))
         .id(&id)
         .r#type("radio")
         .name(&prepared.name)

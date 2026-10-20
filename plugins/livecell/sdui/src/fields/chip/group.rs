@@ -5,7 +5,7 @@ use super::{chip_style, CHIP_FIELD};
 use crate::schema::{
     field::{Field, FieldChrome},
     field_api::field_builders,
-    Closure, ClosureCtx, ElementKind, IntoClosure,
+    ChoiceControlKind, Closure, ClosureCtx, ElementKind, IntoClosure,
 };
 use crate::{Html, HtmlDiv, HtmlInput, HtmlLabel, HtmlSpan, ToHtml};
 
@@ -90,12 +90,17 @@ impl ChipGroup {
         let (prepared, selected) = self.field.bind_values(ctx, |ctx| self.declared_values(ctx));
         let ctx = prepared.ctx();
         let multiple = self.multiple.get(&ctx);
+        let kind = if multiple {
+            ChoiceControlKind::Checkbox
+        } else {
+            ChoiceControlKind::Radio
+        };
         let mut items = Vec::with_capacity(self.options.len());
         for (index, option) in self.options.iter().enumerate() {
             let id = format!("{}-{index}", prepared.name);
             let value = option.value.get(&ctx);
             let mut input = HtmlInput::new()
-                .with_attributes(prepared.choice_control_attributes(multiple))
+                .with_attributes(prepared.choice_control_attributes(kind))
                 .class("kxed-sr-only")
                 .id(&id)
                 .r#type(if multiple { "checkbox" } else { "radio" })

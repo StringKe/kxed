@@ -232,7 +232,7 @@ async fn cursor_errors_render_in_the_page_language() {
     let error = duplicated.load(&query()).await.unwrap_err();
     assert_eq!(
         error.localized_message(&zh),
-        "这张表的记录没有唯一标识，无法翻页"
+        "列表无法翻页，请联系管理员处理"
     );
     assert!(!error.is_retryable());
 }

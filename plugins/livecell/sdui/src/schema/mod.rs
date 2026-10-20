@@ -16,7 +16,7 @@ pub use closure::{Closure, ClosureCtx, IntoClosure};
 pub use dehydrate::{Dehydrate, Dehydrator, TextTransform};
 pub use field::{AsField, ColumnSpan, Field, FieldChrome, FieldSlots};
 pub use nodes::{IntoSchema, Schema, SchemaComponent, SchemaNode, SchemaSource};
-pub use prepared::PreparedField;
+pub use prepared::{ChoiceControlKind, PreparedField};
 pub use state_attrs::{
     StateAttributes, StateAttrs, StateTrigger, CLASS_ATTRIBUTE, DIRTY_ATTRIBUTE, LOADING_ATTRIBUTE,
     OFFLINE_ATTRIBUTE, TARGET_ATTRIBUTE,

@@ -19,14 +19,22 @@
   padding: 0 var(--kxed-button-px);
   font-size: var(--kxed-input-font-size);
   border-radius: var(--kxed-radius);
-  font-weight: var(--kxed-font-weight-medium);
+  font-weight: var(--kxed-font-weight-semibold);
+  line-height: 1;
   cursor: pointer;
-  transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out);
+  transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out), transform var(--kxed-duration-fast) var(--kxed-ease-out);
 }
 
 .kxed-table-column-toggle > summary:hover,
 .kxed-table-filter-panel > summary:hover {
   background: var(--kxed-default-hover);
+}
+
+/* 按下与 default 按钮同一套：hover 底上叠当前文字色并下移 1px。 */
+.kxed-table-column-toggle > summary:active,
+.kxed-table-filter-panel > summary:active {
+  background: color-mix(in srgb, var(--kxed-default-hover), currentColor 8%);
+  transform: translateY(1px);
 }
 
 .kxed-table-column-toggle > summary:focus-visible,

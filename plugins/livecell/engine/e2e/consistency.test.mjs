@@ -100,6 +100,34 @@ test('search, filter and settings entries and buttons in one table toolbar are e
   assert.ok(checked > 0, 'the foundation pages render at least one toolbar with two controls')
 })
 
+// 尺寸表里与按钮同一行的工具条入口（按钮、筛选与列设置 summary、LightFilter 触发器）字重 600、行高 1；
+// details 的字重在 summary 上，`line-height: 1` 的计算值是与字号相同的像素。
+test('buttons, filter and settings summaries and light filter triggers in a toolbar share weight 600 and line height 1', async () => {
+  let checked = 0
+  for (const path of ['/users', '/overlays', '/notes']) {
+    await within(await open(browser, path, LIGHT), async (page) => {
+      const entries = await page.evaluate(() =>
+        [...document.querySelectorAll('.kxed-table-toolbar')].flatMap((toolbar) =>
+          [...toolbar.querySelectorAll('details.kxed-table-column-toggle, details.kxed-table-filter-panel, .kxed-light-filter-trigger, .kxed-button:not([data-kxed-size])')]
+            .filter((element) => element.getClientRects().length > 0 && !element.parentElement.closest('details:not([open])'))
+            .map((element) => {
+              const text = element.matches('details') ? element.querySelector(':scope > summary') : element
+              const style = getComputedStyle(text)
+              return { name: element.className, weight: style.fontWeight, lineHeight: parseFloat(style.lineHeight), fontSize: parseFloat(style.fontSize) }
+            }),
+        ),
+      )
+      checked += entries.length
+      assert.deepEqual(
+        entries.filter(({ weight, lineHeight, fontSize }) => weight !== '600' || lineHeight !== fontSize),
+        [],
+        `${path}: toolbar entries off weight 600 or line height 1`,
+      )
+    })
+  }
+  assert.ok(checked > 0, 'the foundation pages render at least one toolbar entry')
+})
+
 // Drawer 的宽度档位是 data-kxed-overlay-size，不是控件档位：面板里的控件读到的 --kxed-input-height 与页面相同。
 test('a large drawer does not pass its width size to the controls inside it', async () => {
   await within(await open(browser, '/overlays', LIGHT), async (page) => {

@@ -35,6 +35,24 @@ async fn the_last_page_disables_next_as_a_focusable_button() {
 }
 
 #[tokio::test]
+async fn a_page_past_the_last_one_falls_back_to_the_last_page() {
+    let state = loaded(paged(), Some("people_page=9")).await;
+
+    assert_eq!(state.query().page(), 4);
+    assert_eq!(state.records().len(), 5);
+    assert_eq!(state.records()[0].key(), "31");
+
+    let load_more = loaded(paged().load_more(), Some("people_page=9&people_more=10")).await;
+    assert_eq!(load_more.query().page(), 4);
+    assert_eq!(load_more.records().len(), 5);
+    assert!(load_more.more_url().is_none());
+
+    let empty = loaded(ListState::new("people", people(0)), Some("people_page=3")).await;
+    assert_eq!(empty.query().page(), 1);
+    assert!(empty.records().is_empty());
+}
+
+#[tokio::test]
 async fn load_more_appends_pages_recorded_in_the_address() {
     let first = loaded(paged().load_more(), None).await;
     assert_eq!(first.records().len(), 10);

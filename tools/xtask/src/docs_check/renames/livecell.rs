@@ -278,4 +278,7 @@ pub(super) const RENAMES: &[(&str, &str, &str)] = &[
     ("LockedMembers", "MemberFacts", "fly-accounts-naming"),
     ("TenantRole::label_key(", "TenantRole::label(Text::msg(..))", "fly-accounts-naming"),
     (".label_key(\"role-", ".label(Text::msg(\"role-", "fly-accounts-naming"),
+    ("choice_control_attributes(announce)", "choice_control_attributes(ChoiceControlKind::..)", "sdui-readonly-choice"),
+    ("choice_control_attributes(true)", "choice_control_attributes(ChoiceControlKind::Checkbox), Switch, Select or Slider", "sdui-readonly-choice"),
+    ("choice_control_attributes(false)", "choice_control_attributes(ChoiceControlKind::Radio) or Color", "sdui-readonly-choice"),
 ];

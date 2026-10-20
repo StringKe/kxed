@@ -289,13 +289,22 @@ impl TableState {
     }
 
     /// 临时失败保留快照供重试；永久失败不能继续展示数据或恢复旧选择集。交给数据源的查询
-    /// 带着能力声明，数据源据此只在声明过的路径上筛选、搜索与排序。
+    /// 带着能力声明，数据源据此只在声明过的路径上筛选、搜索与排序。页码超出总页数时回到最后一页再取一次。
     pub async fn load(&mut self) {
+        self.fetch().await;
+        if let Some(last) = self.overflowed_last_page() {
+            self.query.set_page(last);
+            self.fetch().await;
+        }
+    }
+
+    async fn fetch(&mut self) {
         let source = self.source.clone();
         let query = self.source_query();
         self.status = LoadStatus::Loading;
         let loaded = source.load(&query).await.and_then(|page| {
             if query.uses_cursor() != page.cursors().is_some() {
+                tracing::warn!(target: "kxed::livecell", table = self.table(), reason = "pagination_mode_mismatch", cursor_requested = query.uses_cursor(), "the record source answered with a different pagination mode than the table query asked for; the list shows a contact-your-administrator message");
                 return Err(RecordError::builtin_permanent(
                     "sdui-record-error-pagination-mode",
                 ));

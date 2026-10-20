@@ -9,6 +9,12 @@ use std::{cmp::Ordering, collections::BTreeSet};
 
 const KEYS: &str = "sdui-record-error-cursor-keys";
 
+/// 记录 key 缺失或重复是数据源的配置问题：界面只给联系管理员的说明，原因写进日志给开发者排查。
+fn invalid_keys(key_field: &str, reason: &'static str) -> RecordError {
+    tracing::warn!(target: "kxed::livecell", key_field, reason, "MemoryRecords cursor pagination needs a unique string, number or bool key on every row");
+    RecordError::builtin_permanent(KEYS)
+}
+
 impl MemoryRecords {
     pub(super) fn select_cursor(&self, query: &TableQuery) -> Result<RecordPage, RecordError> {
         let columns = columns(query, &self.key_field);
@@ -37,9 +43,9 @@ impl MemoryRecords {
             let key = row
                 .get(&self.key_field)
                 .filter(|key| matches!(key, Value::String(_) | Value::Number(_) | Value::Bool(_)))
-                .ok_or_else(|| RecordError::builtin_permanent(KEYS))?;
+                .ok_or_else(|| invalid_keys(&self.key_field, "missing_key"))?;
             if !keys.insert(scalar_text(key)) {
-                return Err(RecordError::builtin_permanent(KEYS));
+                return Err(invalid_keys(&self.key_field, "duplicate_key"));
             }
         }
         rows.sort_by(|left, right| compare_rows(left, right, &columns, &self.key_field));

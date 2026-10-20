@@ -5,7 +5,7 @@ use super::choice::{
 use crate::schema::{
     field::{Field, FieldChrome},
     field_api::field_builders,
-    Closure, ClosureCtx, ElementKind, IntoClosure,
+    ChoiceControlKind, Closure, ClosureCtx, ElementKind, IntoClosure,
 };
 use crate::{Html, HtmlDiv, HtmlInput, HtmlLabel, ToHtml};
 
@@ -134,7 +134,7 @@ impl Radio {
             let label = option.label.get(&ctx);
             let description = option.description_text(&ctx);
             let mut input = HtmlInput::new()
-                .with_attributes(prepared.choice_control_attributes(false))
+                .with_attributes(prepared.choice_control_attributes(ChoiceControlKind::Radio))
                 .id(&id)
                 .r#type("radio")
                 .name(&prepared.name)

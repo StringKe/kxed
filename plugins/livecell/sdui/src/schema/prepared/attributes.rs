@@ -5,11 +5,40 @@ use super::{apply_attrs, resolved, PreparedField};
 use crate::schema::ClosureCtx;
 use crate::HtmlAttributes;
 
+/// 选择类控件的种类。浏览器不认这些控件的 `readonly`，只读时改出 `disabled`；
+/// ARIA 只允许 checkbox、switch、select 与 slider 带 `aria-readonly`，由种类决定带不带。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ChoiceControlKind {
+    Checkbox,
+    Switch,
+    Select,
+    Slider,
+    Radio,
+    Color,
+}
+
+impl ChoiceControlKind {
+    const fn allows_aria_readonly(self) -> bool {
+        matches!(
+            self,
+            Self::Checkbox | Self::Switch | Self::Select | Self::Slider
+        )
+    }
+}
+
 /// 字段只读时控件怎样表达：文本类原生控件认 HTML `readonly`，选择类控件不认，改用 `disabled`。
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Readonly {
     Attribute,
     Disabled { announce: bool },
+}
+
+impl From<ChoiceControlKind> for Readonly {
+    fn from(kind: ChoiceControlKind) -> Self {
+        Self::Disabled {
+            announce: kind.allows_aria_readonly(),
+        }
+    }
 }
 
 impl PreparedField<'_> {
@@ -20,21 +49,33 @@ impl PreparedField<'_> {
         self.control_attributes_at(self.wire_target(&self.name), Readonly::Attribute)
     }
 
-    /// 选择类原生控件（checkbox、radio、select、range、color）不认 `readonly`，自定义字段同样改用这个方法：只读时
-    /// 改为 `disabled` 加样式钩子 `data-kxed-readonly`，不出 bind 与 restore。`announce` 时再加 `aria-readonly`，
-    /// ARIA 只允许 checkbox、switch、select 与 slider 带它，radio 与 color 传 false。
-    pub fn choice_control_attributes(&self, announce: bool) -> HtmlAttributes {
-        let readonly = Readonly::Disabled { announce };
-        self.control_attributes_at(self.wire_target(&self.name), readonly)
+    /// 选择类原生控件（checkbox、radio、select、range、color）的属性：只读时改为 `disabled` 加样式钩子
+    /// `data-kxed-readonly`，不出 bind 与 restore，`aria-readonly` 按 `kind` 决定。
+    pub fn choice_control_attributes(&self, kind: ChoiceControlKind) -> HtmlAttributes {
+        self.control_attributes_at(self.wire_target(&self.name), kind.into())
     }
 
     /// `control_attributes` 的变体，把字段绑定与 restore 标记指向另一个 store key，
     /// 供 repeater 这类一个字段渲染多个子控件的组件使用。`field:` 目标同样按条目身份寻址。
     pub fn control_attributes_for(&self, target: impl Into<String>) -> HtmlAttributes {
-        let target: String = target.into();
+        let target = self.resolve_target(target.into());
+        self.control_attributes_at(target, Readonly::Attribute)
+    }
+
+    /// `choice_control_attributes` 指向另一个 store key 的变体，权限矩阵这类每个子控件绑不同 key 的选择类字段用它。
+    pub fn choice_control_attributes_for(
+        &self,
+        target: impl Into<String>,
+        kind: ChoiceControlKind,
+    ) -> HtmlAttributes {
+        let target = self.resolve_target(target.into());
+        self.control_attributes_at(target, kind.into())
+    }
+
+    fn resolve_target(&self, target: String) -> String {
         match target.strip_prefix("field:") {
-            Some(name) => self.control_attributes_at(self.wire_target(name), Readonly::Attribute),
-            None => self.control_attributes_at(target, Readonly::Attribute),
+            Some(name) => self.wire_target(name),
+            None => target,
         }
     }
 

@@ -3,7 +3,7 @@
 use crate::schema::{
     field::{Field, FieldChrome},
     field_api::field_builders,
-    Closure, ClosureCtx, ElementKind, IntoClosure,
+    ChoiceControlKind, Closure, ClosureCtx, ElementKind, IntoClosure,
 };
 use crate::{Html, HtmlInput, ToHtml};
 
@@ -32,7 +32,7 @@ impl ColorPicker {
     pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
         let (prepared, value) = self.field.bind(&self.value, ctx);
         let input = HtmlInput::new()
-            .with_attributes(prepared.choice_control_attributes(false))
+            .with_attributes(prepared.choice_control_attributes(ChoiceControlKind::Color))
             .id(&prepared.name)
             .r#type("color")
             .name(&prepared.name)

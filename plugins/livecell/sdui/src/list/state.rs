@@ -148,7 +148,24 @@ impl ListState {
     }
 
     /// 取数。被拒绝时不调用数据源；临时失败保留上一次成功的记录供重试，永久失败清空记录。
+    /// 页码超出总页数时回到最后一页再取一次，与 `TableState::load` 一致。
     pub async fn load(&mut self) {
+        self.fetch().await;
+        if let Some(last) = self.overflowed_last_page() {
+            self.query.set_page(last);
+            self.through = last;
+            self.fetch().await;
+        }
+    }
+
+    fn overflowed_last_page(&self) -> Option<u32> {
+        if !matches!(self.status, LoadStatus::Ready) {
+            return None;
+        }
+        self.total_pages().filter(|&last| self.query.page() > last)
+    }
+
+    async fn fetch(&mut self) {
         if self.forbidden.is_some() {
             return;
         }
@@ -170,9 +187,12 @@ impl ListState {
                 query.set_page(self.query.page() + offset);
             }
             let page = match source.load(&query).await {
-                Ok(page) if query.uses_cursor() != page.cursors().is_some() => Err(
-                    RecordError::builtin_permanent("sdui-record-error-pagination-mode"),
-                ),
+                Ok(page) if query.uses_cursor() != page.cursors().is_some() => {
+                    tracing::warn!(target: "kxed::livecell", list = self.name(), reason = "pagination_mode_mismatch", cursor_requested = query.uses_cursor(), "the record source answered with a different pagination mode than the list query asked for; the list shows a contact-your-administrator message");
+                    Err(RecordError::builtin_permanent(
+                        "sdui-record-error-pagination-mode",
+                    ))
+                }
                 other => other,
             };
             let page = match page {
