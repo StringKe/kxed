@@ -2,15 +2,19 @@
 //! 返回后不能再追加 SeaORM 的 `on_conflict`，否则 DO UPDATE 会改写别的租户的冲突行。
 
 use super::TenantScoped;
-use kxed_core::AppErr;
+use kxed_core::{AppErr, StatusCode};
 use sea_orm::sea_query::OnConflict;
 use sea_orm::{
-    ActiveModelTrait, Condition, ConnectionTrait, DbBackend, EntityTrait, IdenStatic, Insert,
-    InsertMany, InsertManyResult, InsertResult, IntoActiveModel, Iterable,
+    ActiveModelTrait, ColumnTrait, Condition, ConnectionTrait, DbBackend, DbErr, EntityTrait,
+    IdenStatic, Insert, InsertMany, InsertManyResult, InsertResult, IntoActiveModel, Iterable,
+    ModelTrait, Value,
 };
 
 type Column<A> = <<A as ActiveModelTrait>::Entity as EntityTrait>::Column;
 type ModelOf<A> = <<A as ActiveModelTrait>::Entity as EntityTrait>::Model;
+
+/// 与 core 把唯一约束冲突映射成的码相同：冲突处理跳过的写入与没有冲突处理时撞上唯一约束是同一个结论。
+const UNIQUE_VIOLATION: &str = "database_unique_violation";
 
 /// `Entity::insert(&ctx, model)?` 的返回值，租户列已写成当前租户。
 #[must_use = "the insert is not sent until one of the exec methods is awaited"]
@@ -31,8 +35,8 @@ where
     A: ActiveModelTrait,
     A::Entity: TenantScoped,
 {
-    pub(crate) fn new(insert: Insert<A>, tenant: Condition) -> Self {
-        let conflict = Conflict::new(tenant);
+    pub(crate) fn new(insert: Insert<A>, tenant: Value) -> Self {
+        let conflict = Conflict::new::<A::Entity>(tenant);
         Self { insert, conflict }
     }
 
@@ -52,17 +56,18 @@ where
     pub fn on_conflict_do_nothing(self) -> Self {
         let Self { insert, conflict } = self;
         let insert = insert.on_conflict(nothing::<A::Entity>());
-        let conflict = Conflict::new(conflict.tenant);
+        let conflict = conflict.nothing();
         Self { insert, conflict }
     }
 
+    /// 冲突处理跳过了这一行时是 409 `database_unique_violation`（`Settled`），与 SeaORM `TryInsert` 的 `Conflicted` 对应。
     pub async fn exec<'a, C>(self, db: &'a C) -> Result<InsertResult<A>, AppErr>
     where
         C: ConnectionTrait,
         A: 'a,
     {
         self.conflict.admit::<A::Entity>(db)?;
-        Ok(self.insert.exec(db).await?)
+        settled::<A::Entity, _>(self.insert.exec(db).await)
     }
 
     /// 返回写入的行数；`on_conflict_update` 的冲突行属于别的租户时是 0。
@@ -75,6 +80,7 @@ where
         Ok(self.insert.exec_without_returning(db).await?)
     }
 
+    /// 冲突处理跳过了这一行时同 [`Self::exec`]。
     pub async fn exec_with_returning<'a, C>(self, db: &'a C) -> Result<ModelOf<A>, AppErr>
     where
         ModelOf<A>: IntoActiveModel<A>,
@@ -82,7 +88,8 @@ where
         A: 'a,
     {
         self.conflict.admit::<A::Entity>(db)?;
-        Ok(self.insert.exec_with_returning(db).await?)
+        let returned = self.insert.exec_with_returning(db).await;
+        self.conflict.returned::<A::Entity>(returned)
     }
 }
 
@@ -91,8 +98,8 @@ where
     A: ActiveModelTrait,
     A::Entity: TenantScoped,
 {
-    pub(crate) fn new(insert: InsertMany<A>, tenant: Condition) -> Self {
-        let conflict = Conflict::new(tenant);
+    pub(crate) fn new(insert: InsertMany<A>, tenant: Value) -> Self {
+        let conflict = Conflict::new::<A::Entity>(tenant);
         Self { insert, conflict }
     }
 
@@ -111,16 +118,17 @@ where
     pub fn on_conflict_do_nothing(self) -> Self {
         let Self { insert, conflict } = self;
         let insert = insert.on_conflict(nothing::<A::Entity>());
-        let conflict = Conflict::new(conflict.tenant);
+        let conflict = conflict.nothing();
         Self { insert, conflict }
     }
 
+    /// 冲突处理跳过了全部行时同 [`TenantInsert::exec`]，写入了其中一部分时返回成功。
     pub async fn exec<C>(self, db: &C) -> Result<InsertManyResult<A>, AppErr>
     where
         C: ConnectionTrait,
     {
         self.conflict.admit::<A::Entity>(db)?;
-        Ok(self.insert.exec(db).await?)
+        settled::<A::Entity, _>(self.insert.exec(db).await)
     }
 
     pub async fn exec_without_returning<C>(self, db: &C) -> Result<u64, AppErr>
@@ -141,17 +149,34 @@ where
     }
 }
 
-/// 构造时取得的租户条件，以及语句里是否有只能在执行时按后端判定的 DO UPDATE。
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Clause {
+    Absent,
+    Nothing,
+    Update,
+}
+
+/// 构造时取得的租户，以及语句带了哪种冲突处理：DO UPDATE 只能在执行时按后端判定能否发出。
 struct Conflict {
+    value: Value,
     tenant: Condition,
-    updates: bool,
+    clause: Clause,
 }
 
 impl Conflict {
-    fn new(tenant: Condition) -> Self {
+    fn new<E: TenantScoped>(value: Value) -> Self {
+        let tenant = Condition::all().add(E::TENANT.eq(value.clone()));
         Self {
+            value,
             tenant,
-            updates: false,
+            clause: Clause::Absent,
+        }
+    }
+
+    fn nothing(self) -> Self {
+        Self {
+            clause: Clause::Nothing,
+            ..self
         }
     }
 
@@ -179,15 +204,15 @@ impl Conflict {
             .update_columns(columns)
             .action_cond_where(self.tenant.clone());
         let conflict = Self {
-            tenant: self.tenant,
-            updates: true,
+            clause: Clause::Update,
+            ..self
         };
         Ok((conflict, on_conflict))
     }
 
     /// MySQL 的 ON DUPLICATE KEY UPDATE 不能带 WHERE，sea-query 会静默丢掉租户条件，只能拒绝。
-    fn admit<E: EntityTrait>(self, db: &impl ConnectionTrait) -> Result<(), AppErr> {
-        if self.updates && db.get_database_backend() == DbBackend::MySql {
+    fn admit<E: EntityTrait>(&self, db: &impl ConnectionTrait) -> Result<(), AppErr> {
+        if self.clause == Clause::Update && db.get_database_backend() == DbBackend::MySql {
             return Err(AppErr::wiring(format!(
                 "on_conflict_update on {} is not available on MySQL and TiDB: ON DUPLICATE KEY UPDATE cannot carry the tenant condition",
                 E::default().table_name()
@@ -195,6 +220,39 @@ impl Conflict {
         }
         Ok(())
     }
+
+    /// RETURNING 拿到 0 行时 SeaORM 报「找不到写入的行」；没有 RETURNING 的 MySQL 按主键回读，冲突时读到的是已有的行，
+    /// 那一行属于别的租户时不能交给调用方。
+    fn returned<E: TenantScoped>(
+        &self,
+        returned: Result<E::Model, DbErr>,
+    ) -> Result<E::Model, AppErr> {
+        if self.clause == Clause::Absent {
+            return Ok(returned?);
+        }
+        match returned {
+            Err(DbErr::RecordNotFound(_)) => Err(conflicted::<E>()),
+            Ok(model) if model.get(E::TENANT) != self.value => Err(conflicted::<E>()),
+            returned => settled::<E, _>(returned),
+        }
+    }
+}
+
+/// `RecordNotInserted` 只出现在带冲突处理的语句上：没有冲突处理的插入要么写入，要么撞上唯一约束。
+fn settled<E: EntityTrait, T>(result: Result<T, DbErr>) -> Result<T, AppErr> {
+    match result {
+        Err(DbErr::RecordNotInserted) => Err(conflicted::<E>()),
+        result => Ok(result?),
+    }
+}
+
+fn conflicted<E: EntityTrait>() -> AppErr {
+    tracing::debug!(
+        table = E::default().table_name(),
+        "the conflict clause skipped the insert"
+    );
+    let message = "record conflicts with an existing record";
+    AppErr::new(StatusCode::CONFLICT, message).with_code(UNIQUE_VIOLATION)
 }
 
 fn nothing<E: EntityTrait>() -> OnConflict {

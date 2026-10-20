@@ -7,7 +7,7 @@ use kxed_plugin_seaorm::sea_orm::{
 };
 use kxed_plugin_seaorm::tenant::{delete_in, insert_in, update_in, update_many_in};
 
-async fn seed(db: &DatabaseConnection) {
+pub(crate) async fn seed(db: &DatabaseConnection) {
     for (id, owner) in [(1, "acme"), (2, "acme"), (3, "globex")] {
         insert_in(&tenant(owner), db, order::draft(id, "seed"))
             .await
@@ -16,7 +16,7 @@ async fn seed(db: &DatabaseConnection) {
 }
 
 /// 断言要看全部租户的行，按逃生口显式写 `EntityTrait::find`。
-async fn stored(db: &DatabaseConnection) -> Vec<(i64, String, String)> {
+pub(crate) async fn stored(db: &DatabaseConnection) -> Vec<(i64, String, String)> {
     let rows = <order::Entity as EntityTrait>::find()
         .order_by_asc(order::Column::Id)
         .all(db)
@@ -27,7 +27,7 @@ async fn stored(db: &DatabaseConnection) -> Vec<(i64, String, String)> {
         .collect()
 }
 
-fn row(id: i64, owner: &str, title: &str) -> (i64, String, String) {
+pub(crate) fn row(id: i64, owner: &str, title: &str) -> (i64, String, String) {
     (id, owner.to_owned(), title.to_owned())
 }
 

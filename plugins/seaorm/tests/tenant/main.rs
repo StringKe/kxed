@@ -2,6 +2,7 @@
 //! `KXED_TEST_SEAORM_DATABASE_URL` 指向的隔离测试库上依次运行同一组场景。
 #![cfg(any(feature = "sqlite", feature = "postgres", feature = "mysql"))]
 
+mod conflicts;
 mod entities;
 mod found;
 mod scope;
@@ -54,6 +55,8 @@ scenarios!(
     writes::bulk_updates_reject_tenant_column_assignments,
     writes::upserts_do_not_rewrite_rows_of_another_tenant,
     writes::upserts_reject_tenant_column_updates,
+    conflicts::skipped_inserts_are_settled_conflicts,
+    conflicts::cross_tenant_upserts_are_settled_conflicts,
     writes::delete_in_keeps_the_audit_refusal,
     writes::update_in_keeps_the_audit_stamp_rules,
     shadows::active_model_writes_take_the_tenant,

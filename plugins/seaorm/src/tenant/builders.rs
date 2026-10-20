@@ -38,9 +38,9 @@ where
     A: ActiveModelTrait,
     A::Entity: TenantScoped,
 {
-    let condition = <A::Entity as TenantScoped>::tenant_condition(tenant)?;
+    let value = tenant_value::<A::Entity>(tenant)?;
     let insert = <A::Entity as EntityTrait>::insert(stamped(tenant, model)?);
-    Ok(TenantInsert::new(insert, condition))
+    Ok(TenantInsert::new(insert, value))
 }
 
 pub fn insert_many<A>(
@@ -51,13 +51,13 @@ where
     A: ActiveModelTrait,
     A::Entity: TenantScoped,
 {
-    let condition = <A::Entity as TenantScoped>::tenant_condition(tenant)?;
+    let value = tenant_value::<A::Entity>(tenant)?;
     let models = models
         .into_iter()
         .map(|model| stamped(tenant, model))
         .collect::<Result<Vec<_>, _>>()?;
     let insert = <A::Entity as EntityTrait>::insert_many(models);
-    Ok(TenantInsertMany::new(insert, condition))
+    Ok(TenantInsertMany::new(insert, value))
 }
 
 pub fn update<A>(tenant: &impl TenantSource, model: A) -> Result<ValidatedUpdateOne<A>, AppErr>

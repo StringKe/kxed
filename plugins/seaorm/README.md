@@ -743,6 +743,7 @@ async fn every_tenant(db: &DatabaseConnection) -> Result<Vec<Model>, DbErr> {
 | `Entity::delete_many(&ctx)?`、`Entity::delete_by_id(&ctx, id)?` | 带租户条件的批量与按主键删除 |
 | `Entity::insert(&ctx, model)?`、`insert_many(&ctx, models)?` | 把租户列写成当前租户，返回 `TenantInsert`、`TenantInsertMany`，只有 `exec`、`exec_without_returning`、`exec_with_returning` 与下面两种冲突处理；与 SeaORM builder 一样不调用 `ActiveModelBehavior` |
 | `Entity::insert(&ctx, model)?.on_conflict_update([Column::Id], [Column::Title])?` | 租户版 upsert：DO UPDATE 带租户条件，冲突行属于别的租户时不写入，`exec_without_returning` 返回 0；更新列含租户列时回 500；MySQL 与 TiDB 的 ON DUPLICATE KEY UPDATE 带不了条件，执行时回 500，不发出语句。`on_conflict_do_nothing()` 在主键冲突时不写入，各后端都可用 |
+| 冲突处理跳过写入时的结果 | `exec_without_returning` 返回写入的行数；`exec` 与 `exec_with_returning` 是 409 `database_unique_violation`（`Settled`，`may_have_executed()` 为假），与没有冲突处理时撞上唯一约束的结果相同，对应 SeaORM `TryInsert` 的 `Conflicted`；`insert_many` 的 `exec` 只在全部行都被跳过时 409。MySQL 与 TiDB 的连接开着 `CLIENT_FOUND_ROWS`，冲突时报 1 行，`exec` 察觉不到冲突，返回成功；`exec_with_returning` 按主键回读到别的租户的行时同样 409 |
 | `Entity::update(&ctx, model)?`、`delete(&ctx, model)?` | SeaORM 同名 builder，更新的把租户列写成当前租户，两者都带租户条件；与 SeaORM builder 一样不调用 `ActiveModelBehavior` |
 | `Entity::tenant_condition(&ctx)?` | 带表名的租户条件 `Condition`，用于 join 查询与 `audit` 模块接受条件的函数 |
 | `model.update_checked(&ctx, db)` | 同时写了 `#[lock_version]` 的实体才有：乐观锁更新，WHERE 带租户与版本条件，SET 把租户列写回当前租户；行不在当前租户内与版本冲突都是 409 `database_version_conflict`，见[乐观锁](#乐观锁) |
