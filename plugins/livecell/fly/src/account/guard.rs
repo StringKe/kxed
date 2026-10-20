@@ -69,9 +69,12 @@ impl<'a> ManagerGuard<'a> {
         }
     }
 
-    /// 运维租户的守卫另挂上登记的 [`Operators`]，只在 `operators.tenant` 这个租户上挂：调用者的角色在 `operators.roles` 里时不受上限。
-    /// 不挂时没有人是运维，运维角色与其他不在 `roles` 里的角色一样谁都改不了。
-    pub fn with_operators(self, operators: &'a Operators) -> Self {
+    /// 守卫判定的租户 `tenant` 是 `operators.tenant` 时挂上登记的 [`Operators`]：调用者的角色在 `operators.roles` 里时不受上限。
+    /// 其他租户里同名的角色不是运维，守卫原样返回；没挂时运维角色与其他不在 `roles` 里的角色一样谁都改不了。
+    pub fn with_operators(self, operators: &'a Operators, tenant: &str) -> Self {
+        if operators.tenant != tenant {
+            return self;
+        }
         Self {
             operators: Some(operators),
             ..self
@@ -286,7 +289,7 @@ mod tests {
         let guard = ManagerGuard::keep(&["owner", "admin"])
             .unwrap()
             .with_actor(1, ROLES)
-            .with_operators(&operators);
+            .with_operators(&operators, "ops");
         let (admin, operator) = (Some("admin"), Some("operator"));
         let denied = Err(AccountError::Denied);
         assert_eq!(guard.check_grant("operator", admin), denied);
@@ -315,6 +318,27 @@ mod tests {
         );
         assert_eq!(
             guard.check(1, None, locked("operator", true, operator)),
+            denied
+        );
+    }
+
+    /// 业务租户里角色名恰好是运维角色的成员不是运维：守卫判定的租户不是 `operators.tenant` 时不挂运维范围。
+    #[test]
+    fn an_operator_role_name_outside_the_operator_tenant_is_not_an_operator() {
+        let operators = Operators::new("ops", ["operator"]);
+        let guard = ManagerGuard::keep(&["owner", "admin"])
+            .unwrap()
+            .with_actor(1, ROLES)
+            .with_operators(&operators, "acme");
+        let operator = Some("operator");
+        let denied = Err(AccountError::Denied);
+        assert_eq!(guard.check_grant("owner", operator), denied);
+        assert_eq!(
+            guard.check(2, None, locked("owner", true, operator)),
+            denied
+        );
+        assert_eq!(
+            guard.check(2, Some("member"), locked("legacy", true, operator)),
             denied
         );
     }

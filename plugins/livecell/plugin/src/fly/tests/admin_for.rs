@@ -2,9 +2,12 @@
 //! 开通租户与其余成员关系以外的写入只给 `with_operators` 登记的运维；越权一律 403，什么都不写。没有 `with_roles` 登记时取不到它。
 
 use super::commands::{booted, booted_with, scratch, PASSWORD};
-use crate::FlyAccounts;
-use kxed_core::StatusCode;
+use crate::{AppCtxLivecell, FlyAccounts};
+use kxed_core::{SecretString, StatusCode};
 use kxed_livecell_fly::account::{NewAccount, Operators, TenantRole, TenantRoles};
+use kxed_plugin_auth::LoginStep;
+use kxed_plugin_seaorm::sea_orm::TransactionTrait;
+use kxed_plugin_seaorm::AppCtxDatabase;
 
 struct Roles;
 
@@ -139,8 +142,8 @@ async fn only_an_operator_grants_or_revokes_an_operator_role() {
     std::fs::remove_dir_all(directory).unwrap();
 }
 
-/// 成员关系以外的写入与用户管理页同一个开放范围：业务租户的管理员开户、建租户、停用、改密码、删号与清两步验证都是 403
-/// `fly_account_denied`，什么都不写；运维照常写入，`admin()` 不判定。
+/// 成员关系以外的写入与用户管理页同一个开放范围：业务租户的管理员开户、建租户、停用、改密码、删号与两步验证的写入都是 403
+/// `fly_account_denied`，库里什么都不变，旧密码照常登录；运维照常写入，`admin()` 不判定。
 #[tokio::test]
 async fn account_writes_need_an_operator() {
     let directory = scratch();
@@ -174,18 +177,59 @@ async fn account_writes_need_an_operator() {
     );
     assert!(admin.find_tenant("initech").await.unwrap().is_none());
     denied(as_alice.set_disabled(bob, true).await.unwrap_err());
-    let password = kxed_core::SecretString::from("another long password");
+    let password = SecretString::from("another long password");
     denied(as_alice.set_password(bob, password).await.unwrap_err());
+    let ctx = running.app().clone();
+    let two_factor = ctx.fly_two_factor().unwrap();
+    let login = two_factor.login("bob", SecretString::from(PASSWORD), Some("acme"));
+    assert!(matches!(login.await, Ok(LoginStep::Authenticated(_))));
+    admin
+        .import_totp(bob, b"kxed-fly-admin-bob-1")
+        .await
+        .unwrap();
     denied(as_alice.reset_totp(bob).await.unwrap_err());
+    denied(
+        as_alice
+            .import_totp(alice, b"kxed-fly-admin-alice")
+            .await
+            .unwrap_err(),
+    );
+    denied(as_alice.rekey_totp().await.unwrap_err());
     denied(as_alice.delete_user(bob).await.unwrap_err());
+    let db = ctx.db().unwrap();
+    let txn = db.begin().await.unwrap();
+    denied(as_alice.delete_user_within(&txn, bob).await.unwrap_err());
+    txn.commit().await.unwrap();
     let bob_row = admin.find_by_id(bob).await.unwrap().unwrap();
-    assert!(!bob_row.disabled);
+    assert!(!bob_row.disabled && bob_row.totp_enabled);
+    let alice_row = admin.find_by_id(alice).await.unwrap().unwrap();
+    assert!(!alice_row.totp_enabled);
 
     let as_olivia = accounts.admin_for(olivia).unwrap();
     as_olivia.set_disabled(bob, true).await.unwrap();
     assert!(as_olivia.create_tenant("initech", "Initech").await.unwrap());
     as_olivia.delete_user(bob).await.unwrap();
     assert!(admin.find_by_id(bob).await.unwrap().is_none());
+
+    running.shutdown().await.unwrap();
+    std::fs::remove_dir_all(directory).unwrap();
+}
+
+/// 只登记 `with_roles` 而没有 `with_operators` 时谁都不是运维：租户的 owner 经 `admin_for` 开户也是 403，不退化成不判定。
+#[tokio::test]
+async fn account_writes_are_denied_without_registered_operators() {
+    let directory = scratch();
+    let registered = |plugin: crate::FlyDatabaseAccountPlugin| plugin.with_roles::<Roles>();
+    let mut running = booted_with(&directory, registered).await;
+    let accounts = running.require_state::<FlyAccounts>().unwrap();
+    let admin = accounts.admin().unwrap();
+    let alice = admin.create_user(account("alice")).await.unwrap();
+    admin.add_member(alice, "acme", "owner").await.unwrap();
+    let as_alice = accounts.admin_for(alice).unwrap();
+    let error = as_alice.create_user(account("erin")).await.unwrap_err();
+    assert_eq!(error.status(), StatusCode::FORBIDDEN);
+    assert_eq!(error.code(), Some("fly_account_denied"));
+    assert_eq!(admin.find_user_id("erin").await.unwrap(), None);
 
     running.shutdown().await.unwrap();
     std::fs::remove_dir_all(directory).unwrap();

@@ -41,13 +41,12 @@ impl<'a> FlyAdmin<'a> {
         let Some((actor, roles)) = self.actor.zip(roles) else {
             return Ok(guard);
         };
+        let guard = guard.with_actor(actor, roles);
         let operators = self
             .accounts
-            .and_then(|accounts| accounts.registered_operators())
-            .filter(|operators| operators.tenant == tenant);
-        let guard = guard.with_actor(actor, roles);
+            .and_then(|accounts| accounts.registered_operators());
         Ok(match operators {
-            Some(operators) => guard.with_operators(operators),
+            Some(operators) => guard.with_operators(operators, tenant),
             None => guard,
         })
     }

@@ -13154,7 +13154,7 @@ let fallback = runtime.metrics_snapshot().upload_cleanup_fallback_total;
 
 ## fly-accounts-operator-scope
 
-引入提交：`79c7087b`（2026-10-20）
+引入提交：`79c7087b`（2026-10-20）、Unreleased
 
 `FlyAccounts::admin_for(actor)` 原来只在加入、改角色、移出与开通租户上判定，同一个句柄上的开户、建租户、停用、改密码、删号与两步验证不判定，handler 只写了 `access` 时租户管理员能删掉任意账户。自己构造的 `ManagerGuard` 不挂运维角色时，把运维角色当成谁都能改的旧角色。守卫上同时有 `by_actor` 与 `with_operator_roles` 两种 setter 前缀，后者收 `&[String]`，与账户 plugin 上的 `with_operators(Operators)` 不同名。`AccountAdmin` 的 `user_id` 与 `role` 与同一 trait 里的 find 族、`FlyAdmin` 的 `find_user_id` 与 `find_role` 不同名。`admin_for` 越权的 403 与并发改动的 409 不带 code。
 
@@ -13162,7 +13162,7 @@ let fallback = runtime.metrics_snapshot().upload_cleanup_fallback_total;
 
 | 改动 | 迁移 |
 |---|---|
-| `ManagerGuard::by_actor(actor, roles)` 改名 `with_actor(actor, roles)`；`with_operator_roles(&operators.roles)` 改为 `with_operators(&operators)`，收账户 plugin 上登记的同一份 `Operators` | 改调新名字；`with_operators` 只在 `operators.tenant` 这个租户的守卫上挂 |
+| `ManagerGuard::by_actor(actor, roles)` 改名 `with_actor(actor, roles)`；`with_operator_roles(&operators.roles)` 改为 `with_operators(&operators, tenant)`，收账户 plugin 上登记的同一份 `Operators` 与守卫判定的租户，`tenant` 不是 `operators.tenant` 时不挂，业务租户里同名的角色不算运维 | 改调新名字，原来只在运维租户上挂的条件判断可以删掉，守卫自己比对租户 |
 | 带调用者的守卫对不在 `R` 里的角色返回 `Denied`：目标的现有角色、新角色与 `check_grant` 授予的角色都要在 `R` 里，调用者的角色在挂上的 `Operators::roles` 里时不受限；成员页不再给清单外旧角色的成员显示改角色与移出 | 清单外的旧角色经 `fly member update` 或 `fly member remove` 改走，或由运维经 `admin_for` 在运维租户里改；要让租户管理员继续管它，把它写进 `TenantRoles` |
 | `MembersResource::with_operators` 删除：成员页只给 `R` 里的管理员打开，运维角色不在 `R` 里，不归这一页管 | 删掉这一调用；`FlyAccounts::members_resource::<R>()` 不变 |
 | 经 `admin_for(actor)` 取得的 `FlyAdmin` 上，`create_tenant`、`create_user`、`set_disabled`、`set_password`、`delete_user`、`delete_user_within`、`import_totp`、`reset_totp` 与 `rekey_totp` 和 `provision_tenant` 一样要调用者是 `with_operators` 登记的运维，否则 403 | 代租户管理员开户、停用或删号的 handler 改为只给运维；命令与 Seeder 用 `admin()?`，不受影响 |
@@ -13178,17 +13178,20 @@ rg -n 'by_actor|with_operator_roles|MembersResource::<\w+>::new\(|fn (user_id|ro
 改前：
 
 ```rust
-let guard = accounts.manager_guard()?.by_actor(actor, Roles::ROLES).with_operator_roles(&operators.roles);
+let mut guard = accounts.manager_guard()?.by_actor(actor, Roles::ROLES);
+if tenant == operators.tenant {
+    guard = guard.with_operator_roles(&operators.roles);
+}
 let members = MembersResource::<Roles>::new(service.clone(), "web").with_operators(operators);
-let bob = service.user_id("bob").await?;
+let Some(bob) = service.user_id("bob").await? else { return Ok(None) };
 let role = service.role(bob, "acme").await?;
 ```
 
 改后：
 
 ```rust
-let guard = accounts.manager_guard()?.with_actor(actor, Roles::ROLES).with_operators(&operators);
+let guard = accounts.manager_guard()?.with_actor(actor, Roles::ROLES).with_operators(&operators, tenant);
 let members = MembersResource::<Roles>::new(service.clone(), "web");
-let bob = service.find_user_id("bob").await?;
+let Some(bob) = service.find_user_id("bob").await? else { return Ok(None) };
 let role = service.find_role(bob, "acme").await?;
 ```

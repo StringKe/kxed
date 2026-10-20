@@ -299,7 +299,7 @@ service 必须承担以下持久化与并发合同：
 | `ManagerGuard::keep(&managers)` | 在一个事务里锁住这个租户里角色属于 `managers` 的成员行（按账户 id 至多锁两行，判定只要知道目标之外还有没有一个）与目标行；这次改动会让清单里角色的最后一个成员失去这种角色时什么都不改，返回 `LastManager`。清单为空时 `keep` 返回 `None`，空清单什么都保不住 |
 | `ManagerGuard::ALLOW_NONE` | 不做这条判定，租户可以被清空管理员，只用于有意为之的运维操作 |
 | `.with_actor(actor, R::ROLES)` | 另锁住调用者 `actor` 的成员行：调用者此刻要是 `R` 里的管理员，不能改自己，目标的现有角色与新角色都要在 `R` 里且不高于他，否则什么都不改并返回 `Denied`。不在 `R` 里的角色（运维角色与清单外的旧角色）一律不放行，没挂下一行时谁都改不了它们，旧角色经 `fly member update`、`fly member remove` 或运维改走。内置成员页用它，页面上按读数做的同一组判定在写入的事务里再做一次 |
-| `.with_operators(&operators)` | 运维租户里另挂 `with_operators` 登记的那份 `Operators`，只在 `operators.tenant` 这个租户上挂：调用者此刻的角色在 `operators.roles` 里时不受上限，能授予、改走或移出运维角色与旧角色（仍不能改自己）；租户管理员照样动不了它们 |
+| `.with_operators(&operators, tenant)` | 挂上 `with_operators` 登记的那份 `Operators`，`tenant` 是守卫判定的租户，不是 `operators.tenant` 时原样返回，业务租户里同名的角色因此不算运维：调用者此刻的角色在 `operators.roles` 里时不受上限，能授予、改走或移出运维角色与旧角色（仍不能改自己）；租户管理员照样动不了它们 |
 | `.check_grant(role, actor_role)` | 加入成员前的同一个上限：读到的调用者角色要是管理员，`role` 在 `R` 里且不高于它（调用者是挂上的运维时不限），否则返回 `Denied`；加入不锁行，按读数判定，同时被降级的调用者可能仍加入一次 |
 
 锁总按 user_id 升序取（先管理员行，再目标行与调用者行），两个管理员同时互相降级或移出时不互相死锁，后到的一次读到前一次提交后的成员表，只有一次生效，另一次是 `LastManager`；管理员行经迁移 `m20261019_000002_fly_lookup_indexes` 建的 `(tenant_id, role)` 索引找到，不扫这个租户的全部成员。内置成员页、`FlyAdmin` 与 `fly member update`、`fly member remove` 都经它们写入。
@@ -309,7 +309,7 @@ handler 代登录者写入时用 `FlyAccounts::admin_for(actor)`，`actor` 是�
 | 方法 | 经 `admin_for(actor)` 时的判定 |
 | --- | --- |
 | `add_member` | 先按读到的调用者角色做 `check_grant` |
-| `update_member`、`remove_member` | 守卫是 `manager_guard()?.with_actor(actor, R::ROLES)`，在写入的事务里判定；运维租户里另接上 `with_operators(&operators)`，运维角色只有运维能授予或撤销，租户管理员授予、降级或移出运维都是 403，运维在这个租户里不受授予上限 |
+| `update_member`、`remove_member` | 守卫是 `manager_guard()?.with_actor(actor, R::ROLES)`，在写入的事务里判定；再接上 `with_operators(&operators, tenant)`，只在运维租户里生效，运维角色只有运维能授予或撤销，租户管理员授予、降级或移出运维都是 403，运维在这个租户里不受授予上限 |
 | `create_tenant`、`provision_tenant`、`create_user`、`set_disabled`、`set_password`、`delete_user`、`delete_user_within`、`import_totp`、`reset_totp`、`rekey_totp` | 调用者此刻要是 `with_operators` 登记的运维，与用户管理页的开放范围相同；没有这项登记时谁都不是运维 |
 
 审计日志的 `actor` 字段记为调用者。它不判定调用者能不能用这个 handler，那由 `access` 或 `require_role` 负责。没有 `with_roles` 登记时 `admin_for` 与改角色、移出都是 500 `fly_roles_not_registered`。`FlyAdmin` 把 `LastManager` 报成 409 `fly_last_manager_conflict`，handler 里直接 `?`：

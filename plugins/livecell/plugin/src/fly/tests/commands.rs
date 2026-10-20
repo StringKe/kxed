@@ -13,6 +13,7 @@ use kxed_plugin_seaorm::sea_orm::{ConnectionTrait, TransactionTrait};
 use kxed_plugin_seaorm::sea_orm_migration::{MigrationTrait, MigratorTrait};
 use kxed_plugin_seaorm::{AppCtxDatabase, MigrationLock, SeaOrmPlugin};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::UNIX_EPOCH;
 
 const TOTP_KEY: &str = "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f";
@@ -49,8 +50,13 @@ async fn target(ctx: &AppCtx, path: &[&str], args: &ParsedArgs) -> Option<String
 
 /// 命令拒绝进程内的内存库，用例在一个新建的临时目录里用 SQLite 文件，结束时整个目录删掉。
 pub(super) fn scratch() -> PathBuf {
+    static SEQUENCE: AtomicU64 = AtomicU64::new(0);
     let nanos = UNIX_EPOCH.elapsed().unwrap().as_nanos();
-    let name = format!("kxed-fly-commands-{}-{nanos}", std::process::id());
+    let sequence = SEQUENCE.fetch_add(1, Ordering::Relaxed);
+    let name = format!(
+        "kxed-fly-commands-{}-{nanos}-{sequence}",
+        std::process::id()
+    );
     let directory = std::env::temp_dir().join(name);
     std::fs::create_dir(&directory).unwrap();
     directory
