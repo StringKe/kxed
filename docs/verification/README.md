@@ -33,6 +33,7 @@
 
 | 日期 | 代码身份 | 覆盖范围 |
 | --- | --- | --- |
+| [2026-10-20 本机 afd7d902 verify-all](2026-10-20-afd7d902-verify-all-readme-consumer.md) | `afd7d902` | verify-all 局部运行（只含 readme-consumer，其余阶段 SKIP，不是完整 verify-all）：PASS 1，FAIL 0，UNKNOWN 0，SKIP 8 |
 | [2026-10-20 本机 b1c007df verify-all](2026-10-20-b1c007df-verify-all-readme-consumer.md) | `b1c007df` | verify-all 局部运行（只含 readme-consumer，其余阶段 SKIP，不是完整 verify-all）：PASS 1，FAIL 0，UNKNOWN 0，SKIP 8 |
 | [2026-10-20 本机 ccdea840 verify-all](2026-10-20-ccdea840-verify-all-readme-consumer.md) | `ccdea840` | verify-all 局部运行（只含 readme-consumer，其余阶段 SKIP，不是完整 verify-all）：PASS 1，FAIL 0，UNKNOWN 0，SKIP 8 |
 | [2026-10-20 本机 cfee9686 verify-all](2026-10-20-cfee9686-verify-all-readme-consumer.md) | `cfee9686` | verify-all 局部运行（只含 readme-consumer，其余阶段 SKIP，不是完整 verify-all）：PASS 1，FAIL 0，UNKNOWN 0，SKIP 8 |
@@ -55,7 +56,7 @@
 
 | 日期 | 代码身份 | 覆盖范围 |
 | --- | --- | --- |
-| [2026-10-20 本机命名统一第 ab 批 79c7087b 合入后完整 gate、release 定向步骤、真实库轮次、多进程场景与界面走查](2026-10-20-79c7087b-naming-ab.md) | 代码身份 `79c7087b`，工作区干净；含 B1、B3、B4、B5、B2 五组 | gate 全部步骤、release 四步、25 个真实库轮次与 mysql、tidb 的 fly 和 seaorm、valkey 的 cache、本机 Event 与 Fabric orchestrator、集群场景、fuzz 回放与 ego lite 走查 PASS；故障矩阵里改写后的命令单实例与 SeaORM 启动取消用例、Event 与 Fabric 两行有了当前证据；task-sql 轮次点名 2 个 LEAK，单独复跑为 0；readme-consumer、db-outage、其余后端轮次、release 其余步骤、upgrade-mix、性能与 fuzz 变异运行 UNKNOWN |
+| [2026-10-20 本机命名统一第 ab 批 79c7087b 合入后完整 gate、release 定向步骤、真实库轮次、多进程场景与界面走查](2026-10-20-79c7087b-naming-ab.md) | 代码身份 `79c7087b`，工作区干净；含 B1、B3、B4、B5、B2 五组 | gate 全部步骤、release 四步、25 个真实库轮次与 mysql、tidb 的 fly 和 seaorm、valkey 的 cache、本机 Event 与 Fabric orchestrator、集群场景、fuzz 回放与 ego lite 走查 PASS；故障矩阵里改写后的命令单实例与 SeaORM 启动取消用例、Event 与 Fabric 两行有了当前证据；task-sql 轮次点名 2 个 LEAK，单独复跑为 0；readme-consumer 推送后在 `afd7d902` 上 PASS；db-outage、其余后端轮次、release 其余步骤、upgrade-mix、性能与 fuzz 变异运行 UNKNOWN |
 | [2026-10-20 本机命名统一第 aa 批 0f3cd914 合入后完整 gate、release 定向步骤、真实库轮次与界面走查](2026-10-20-0f3cd914-naming-aa.md) | 代码身份 `0f3cd914`，工作区干净；含 A3、A1、A4、A5、A2 五组与一个走查修复提交 | gate 全部步骤、release 四步、25 个真实库轮次与 mysql、tidb 的 fly、redis 与 valkey 上含持锁进程被杀用例的 cache、集群场景、fuzz 回放与 ego lite 走查 PASS（含走查发现的 375 宽 Modal 面板越出视口的修复）；task-sql 与 event-durable 轮次点名 12 个 LEAK，单独复跑为 0；readme-consumer 推送后在 `b1c007df` 上 PASS；db-outage、其余后端轮次、release 其余步骤、upgrade-mix、性能与 fuzz 变异运行 UNKNOWN |
 | [2026-10-20 本机命名统一第 z 批 fa5981d9 合入后完整 gate、release 定向步骤、真实库轮次与界面走查](2026-10-20-fa5981d9-naming-z.md) | 代码身份 `fa5981d9`，工作区干净；含 Z1、Z5、Z2、Z4、Z3 五组 | gate 全部步骤、release 四步、25 个真实库轮次与 mysql、tidb 的 fly、redis 与 valkey 上含两进程互斥用例的 cache、集群场景、fuzz 回放与 ego lite 走查 PASS（含走查发现的 readonly 底色与暗色页面底同色、示例缺可编辑与禁用对照和无 id 行锁定 Repeater 的修复）；test 步与 event-durable 轮次点名 3 个 LEAK；readme-consumer 推送后在 `ccdea840` 上 PASS；db-outage、其余后端轮次、release 其余步骤、upgrade-mix、性能与 fuzz 变异运行 UNKNOWN |
 | [2026-10-20 本机命名统一第 y 批 f48c83e3 合入后完整 gate、release 定向步骤、真实库轮次与界面走查](2026-10-20-f48c83e3-naming-y.md) | 代码身份 `f48c83e3`，工作区干净；含 Y3、Y1、Y2、Y4 四组 | gate 全部步骤、release 四步、25 个真实库轮次与 mysql、tidb 的 fly、valkey 的 cache、集群场景、fuzz 回放与 ego lite 走查 PASS（含首跑 FAIL -> PASS 的 browser-check，走查发现的只读 select 透明度、示例缺只读 Slider 与 ColorPicker 的修复）；test 步点名 1 个 LEAK；readme-consumer 推送后在 `cfee9686` 上 PASS；db-outage、其余后端轮次、release 其余步骤、upgrade-mix、性能与 fuzz 变异运行 UNKNOWN |
