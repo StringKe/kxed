@@ -174,7 +174,7 @@ JSON 入口的失败按 `TWO_FACTOR_QUOTA` 计数，与网页挑战码的库内�
 
 登记的只是这九个路径本身，不是前缀，也不含它们的子路径：应用挂在 `{base}` 之下的其他路由（例如 `/account/export`）和挂在账户路由之下的路由（例如 `/account/profile/export`、`/account/tenant/members`）都仍按 `auth.default_policy` 要求登录。
 
-精确路径先于任何前缀规则生效，`auth.required_paths` 写 `{base}` 或其他更短的前缀只作用于应用路由，账户路由照常匿名可达；只有与某个账户路由同名的 `auth.required_paths` 条目能收紧它，这种配置启动失败。`FlyAccounts::new` 拒绝 `home` 等于 `base` 或落在 `base` 之下，`base` 留给账户路由。
+精确路径先于任何前缀规则生效，`auth.required_paths` 写 `{base}` 或其他更短的前缀只作用于应用路由，账户路由照常匿名可达；只有与某个账户路由同名的 `auth.required_paths` 条目能收紧它，这种配置启动失败。`FlyAccounts::new` 拒绝 `home` 等于 `base` 或落在 `base` 之下，`base` 留给账户路由；`base` 与 `home` 只收 ASCII，账户路由与跳转按原样写路径，浏览器请求的却是编码形式，非 ASCII 路径进不去。
 
 `auth.required_paths` 含某个账户路由，或者注册了 `AuthorizationPlugin` 却没把全部账户路由写进 `authorization.public_paths` 时，`FlyAccountPlugin` 的 `check_config` 让 `config check` 预检与 start 同样失败，报错列出缺的路径和要改的配置键；`FlyAccountPlugin::seaorm` 直接注册，预检有实例；入口在 `App::plugins_with` 的闭包里构造或只用 `declare_plugin` 声明类型时，预检没有实例，这两项由 start 判定。
 

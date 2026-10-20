@@ -1042,7 +1042,7 @@
 
 - 界面细节：分页页码、页签、日期触发器、日历格等下移 1px 的控件补上与 Button 同档的 transform 过渡，按下与松开都平滑；按钮忙碌旋转指示的边长随 `data-kxed-size` 取档；日历格内边距改读 `--kxed-space-half`，月历面板宽由七个日格定出，不再随整行宽的触发框把日格拉到两百多像素；Fly 资源页「请求无效」结果页的标题改为短状态名（新增文案 key `fly-invalid-request-title`），原来的整句建议只作说明。见 [SDUI 交互状态](docs/SDUI.md#交互状态)。
 - 375px 宽的视口上 Modal 面板不再按 27.5rem 撑出视口：遮罩层的网格列改为视口内宽，面板按宽度阶梯与视口两者取小，Fly 用户页行内动作的确认弹窗在窄屏上完整显示。见 [SDUI 的浮层](docs/SDUI.md#浮层)。
-- 登录页是 `/登录` 这类非 ASCII 路径或含字面 `%` 时，未登录跳转的 `Location` 不再写出原样的 UTF-8 字节或坏转义：`login_url` 按 path 编码登录页，`Location` 构造失败归为 `Settled` 的接线错误。见 [AUTH 的签发与使用](docs/AUTH.md#签发与使用)。
+- 登录页是 `/登录` 这类非 ASCII 路径或含字面 `%` 时，未登录跳转的 `Location` 不再写出原样的 UTF-8 字节或坏转义：`login_url` 按 path 编码登录页，`Location` 构造失败归为 `Settled` 的接线错误；Fly 的账户路由与跳转按原样写路径，`FlyAccounts::new` 对非 ASCII 的 base 或 home 返回说明原因的错误，不再构造出进不去的账户路由。见 [AUTH 的签发与使用](docs/AUTH.md#签发与使用)。
 - SDUI 表格删掉末页唯一一行、批量删光整页或打开过期的页码深链接后，不再停在越界的空页上显示「暂无数据」：`TableState::load` 与 `ListState::load` 在页码模式下按总数退到最后一页再取一次，Fly 列表随后把地址改成这一页；游标模式不变。见 [SDUI 表格](docs/SDUI.md#表格)。
 - SDUI 与 Fly 无权标题统一为「无权访问」（Access denied），表格无权限行、`Result` 的 forbidden 状态与 Fly 的 `fly-access-denied` 不再分别写「无权限」「无访问权限」；记录 key 缺失或重复、分页方式不符这两类配置错误的表格文案改为「列表无法翻页 / 无法加载，请联系管理员处理」，原因写进 `kxed::livecell` 的 warn 日志。见 [SDUI 表格](docs/SDUI.md#表格)。
 - SDUI 表格工具条的筛选与列设置 summary、LightFilter 触发器与按钮同为字重 600、行高 1，按下同样深一级并下移 1px；Alert 关闭收拢改用 ease-in，与通知的收拢一致；浮层翻转后缩放原点仍按 `data-placement` 的限制登记在动效规则里。见 [SDUI 尺寸体系](docs/SDUI.md#尺寸体系) 与 [动效](docs/SDUI.md#动效)。

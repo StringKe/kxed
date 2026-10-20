@@ -50,6 +50,11 @@ impl FlyAccounts {
     }
 
     pub(super) fn deferred(base: &str, home: &str) -> Result<Self, String> {
+        if !base.is_ascii() || !home.is_ascii() {
+            return Err(format!(
+                "Fly account paths must be ASCII, got base {base} and home {home}: account routes and redirects use the path as written, while browsers request its percent-encoded form"
+            ));
+        }
         if !safe_path(base)
             || base == "/"
             || base.contains(['{', '}'])

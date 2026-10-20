@@ -208,3 +208,18 @@ fn the_home_cannot_live_under_the_account_base() {
     }
     assert!(FlyAccounts::new("/account", "/accounts", Arc::new(Directory::default())).is_ok());
 }
+
+/// 账户路由按原样注册、跳转按原样写，浏览器请求的是编码形式，非 ASCII 的 base 或 home 永远进不去。
+#[test]
+fn account_paths_accept_only_ascii() {
+    for (base, home) in [
+        ("/账户", "/admin"),
+        ("/account", "/后台"),
+        ("/account", "/t/{tenant}/工作"),
+    ] {
+        let error = FlyAccounts::new(base, home, Arc::new(Directory::default()))
+            .err()
+            .unwrap_or_else(|| panic!("{base} {home} is not ASCII"));
+        assert!(error.contains("must be ASCII"), "{base} {home}: {error}");
+    }
+}
