@@ -207,7 +207,14 @@ pub fn collect(source: &str, shared: &Constants) -> BTreeSet<String> {
         if let Some(code) = rest.strip_prefix('"').and_then(literal) {
             found.insert(code.to_owned());
         } else {
-            found.extend(resolve(constant_name(rest)));
+            let path = rest
+                .split(|character: char| {
+                    !(character.is_ascii_alphanumeric() || character == '_' || character == ':')
+                })
+                .next()
+                .unwrap_or_default();
+            let last = path.rsplit("::").next().unwrap_or_default();
+            found.extend(resolve(constant_name(last)));
         }
     }
     for body in code_bodies(&production) {

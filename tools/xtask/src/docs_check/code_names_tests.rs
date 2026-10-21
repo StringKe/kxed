@@ -20,6 +20,19 @@ fn constants_defined_in_another_file_are_resolved() {
     );
 }
 
+/// `with_code(super::admin::CONST)` 按路径最后一段解析常量。
+#[test]
+fn a_path_qualified_constant_is_resolved() {
+    let shared = shared_constants([DEFINING]);
+    let using =
+        "fn gone() -> AppErr { AppErr::new(s, m).with_code(super::admin::TENANT_GONE_CODE) }\n";
+    let produced = collect(using, &shared);
+    assert_eq!(
+        produced,
+        BTreeSet::from(["fly_tenant_gone_error".to_owned()])
+    );
+}
+
 /// 不同文件的同名常量取值不同时，本文件没有定义就逐个检查全部取值。
 #[test]
 fn every_value_of_an_ambiguous_shared_constant_is_checked() {
