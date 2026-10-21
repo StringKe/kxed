@@ -13381,7 +13381,7 @@ order::Entity::insert(&ctx, draft)?
 
 ## database-backend-unsupported
 
-引入提交：`3f5e61c1`（2026-10-21）、Unreleased
+引入提交：`3f5e61c1`（2026-10-21）、`f4ef36e7`（2026-10-21）
 
 SeaORM 的 `DbErr::BackendNotSupported` 经 `?` 转成的 `AppErr` 原来与未归类的库错误共用 500 `database_failed`，前者是 `Settled`、后者是 `Indeterminate`，只看 code 分不出能不能重发。现在前者的 code 改为 `database_backend_unsupported`，状态 500 与 `Settled` 分类不变，`database_failed` 只剩 `Indeterminate` 一种。分类口径见 [SPEC 3.2](SPEC.md#32-官方插件和请求-pipeline)。
 
@@ -13411,7 +13411,7 @@ rg -n 'sign_url\(|verify_url\(' -g '*.rs'
 
 ## fly-accounts-entry
 
-引入提交：`665b3d73`（2026-10-21）、`5e80ac40`（2026-10-21）、`5e324177`（2026-10-21）、`e7bd1155`（2026-10-21）、Unreleased
+引入提交：`665b3d73`（2026-10-21）、`5e80ac40`（2026-10-21）、`5e324177`（2026-10-21）、`e7bd1155`（2026-10-21）、`14621205`（2026-10-21）
 
 `admin_for(actor)` 的 `actor` 只说取自 `Viewer`，`admin_for` 与 `ManagerGuard::with_actor` 收裸 `i64`，误传请求体里的 id 也能编译；`actor_of` 不看 token 的 abilities，收窄成 `orders:read` 的 token 也能代登录者加成员。HTTP handler 要自己把 `subject` 解析成账户 id，也没人核对它属于账户所属的 guard。自己组合守卫要传 `&Operators`，`FlyAccounts` 却不公开登记的那一份，应用只能再存一份副本。守卫上的 `with_operators(&operators, tenant)` 与账户 plugin 上登记用的 `with_operators(operators)` 同名不同形，租户不符时原样返回，先前对运维租户挂上的运维范围留在守卫上。`admin_for` 越权的 403 沿用登录页的「sign in again」文案。自己构造账户 service 时 guard 要在 `FlyAccounts` 与 `SeaOrmAccountService` 上各写一次，漏写 service 一侧时跨 guard 的核对不生效；`with_guard` 在 `FlyAccounts` 上是用户体系，在 `FlyAdmin` 上却是保住管理员的守卫。`member_role` 与 `is_session_valid` 返回 `AccountError`，HTTP handler 里不能与 `FlyAdmin` 一样直接 `?`；`account_id` 把 `007` 与 `+7` 也解析成账户 7。
 
@@ -13512,7 +13512,7 @@ let item = item.authorize_with(|viewer| async move { allowed(&viewer).await });
 
 ## sdui-select-placeholder
 
-引入提交：Unreleased
+引入提交：`a11dc5bf`（2026-10-21）
 
 选择控件的空值占位统一读文案键 `sdui-select-placeholder`（「未选择」/ "Not selected"），`sdui-select` 只作 List 勾选框可访问名的前缀「选择」。原生单选 `Select` 没写 `placeholder` 时也取这条占位，渲染成值为空串的首个 `<option>`；以前不渲染这一项，浏览器会默认选中第一个选项。多选与可搜索 `Select` 不变。
 
@@ -13528,7 +13528,7 @@ rg -n 'Select::make\(' -g '*.rs'
 
 ## sdui-size-token-md
 
-引入提交：Unreleased
+引入提交：`a11dc5bf`（2026-10-21）
 
 分档 token 一律带 `-sm`、`-md`、`-lg` 后缀，Card 头部最小高与 Timeline 圆点边长的 md 档补上 `-md`，与 `--kxed-control-height-md`、`--kxed-ring-size-md` 同形。取值不变：卡片头部 48px，时间线圆点 20px。
 
