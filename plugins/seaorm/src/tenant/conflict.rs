@@ -80,8 +80,9 @@ impl Conflict {
     }
 
     /// MySQL 的 ON DUPLICATE KEY UPDATE 不能带 WHERE，sea-query 会静默丢掉租户条件，那里换成逐列带条件的 `keyed`。
-    pub(super) fn keyed(&self, db: &impl ConnectionTrait) -> Option<OnConflict> {
-        match db.get_database_backend() {
+    /// 只看后端不看 `support_returning`：打开 `mariadb-use-returning` 的 MySql 连接同样丢条件。
+    pub(super) fn keyed(&self, backend: DbBackend) -> Option<OnConflict> {
+        match backend {
             DbBackend::MySql => self.keyed.clone(),
             _ => None,
         }

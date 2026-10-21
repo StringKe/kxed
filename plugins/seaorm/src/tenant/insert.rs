@@ -8,8 +8,8 @@ use super::TenantScoped;
 use crate::AsConnection;
 use kxed_core::AppErr;
 use sea_orm::{
-    ActiveModelTrait, ConnectionTrait, EntityTrait, Insert, InsertMany, InsertManyResult,
-    InsertResult, IntoActiveModel, Value,
+    ActiveModelTrait, ConnectionTrait, DbBackend, EntityTrait, Insert, InsertMany,
+    InsertManyResult, InsertResult, IntoActiveModel, Value,
 };
 
 type Column<A> = <<A as ActiveModelTrait>::Entity as EntityTrait>::Column;
@@ -68,7 +68,7 @@ where
         A: 'a,
     {
         let db = db.as_connection();
-        let insert = self.statement(db);
+        let (insert, _) = self.statement(db.get_database_backend());
         settled::<A::Entity, _>(insert.exec(db).await)
     }
 
@@ -79,7 +79,7 @@ where
         A: 'a,
     {
         let db = db.as_connection();
-        let insert = self.statement(db);
+        let (insert, _) = self.statement(db.get_database_backend());
         Ok(insert.exec_without_returning(db).await?)
     }
 
@@ -95,15 +95,17 @@ where
         if self.conflict.clause != Clause::Absent {
             returning::<A::Entity>(db, SINGLE_READ_BACK)?;
         }
-        let returned = self.insert.exec_with_returning(db).await;
-        self.conflict.returned::<A::Entity>(returned)
+        let (insert, conflict) = self.statement(db.get_database_backend());
+        let returned = insert.exec_with_returning(db).await;
+        conflict.returned::<A::Entity>(returned)
     }
 
-    fn statement(self, db: &impl ConnectionTrait) -> Insert<A> {
-        match self.conflict.keyed(db) {
+    pub(super) fn statement(self, backend: DbBackend) -> (Insert<A>, Conflict) {
+        let insert = match self.conflict.keyed(backend) {
             Some(keyed) => self.insert.on_conflict(keyed),
             None => self.insert,
-        }
+        };
+        (insert, self.conflict)
     }
 }
 
@@ -156,14 +158,14 @@ where
     /// 冲突处理跳过了全部行时同 [`TenantInsert::exec`]，写入了其中一部分时返回成功。
     pub async fn exec(self, db: &impl AsConnection) -> Result<InsertManyResult<A>, AppErr> {
         let db = db.as_connection();
-        let insert = self.statement(db);
+        let insert = self.statement(db.get_database_backend());
         settled::<A::Entity, _>(insert.exec(db).await)
     }
 
     /// 同 [`TenantInsert::exec_without_returning`]，各行的行数相加。
     pub async fn exec_without_returning(self, db: &impl AsConnection) -> Result<u64, AppErr> {
         let db = db.as_connection();
-        let insert = self.statement(db);
+        let insert = self.statement(db.get_database_backend());
         Ok(insert.exec_without_returning(db).await?)
     }
 
@@ -178,14 +180,15 @@ where
         let db = db.as_connection();
         returning::<A::Entity>(db, MANY_RETURNING)?;
         let skipped = !self.empty && self.conflict.clause != Clause::Absent;
-        match self.insert.exec_with_returning(db).await? {
+        let insert = self.statement(db.get_database_backend());
+        match insert.exec_with_returning(db).await? {
             rows if rows.is_empty() && skipped => Err(conflicted::<A::Entity>()),
             rows => Ok(rows),
         }
     }
 
-    fn statement(self, db: &impl ConnectionTrait) -> InsertMany<A> {
-        match self.conflict.keyed(db) {
+    pub(super) fn statement(self, backend: DbBackend) -> InsertMany<A> {
+        match self.conflict.keyed(backend) {
             Some(keyed) => self.insert.on_conflict(keyed),
             None => self.insert,
         }

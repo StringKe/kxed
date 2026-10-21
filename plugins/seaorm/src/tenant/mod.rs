@@ -3,6 +3,8 @@
 mod builders;
 mod conflict;
 mod insert;
+#[cfg(test)]
+mod insert_tests;
 mod write;
 
 pub use insert::{TenantInsert, TenantInsertMany};
