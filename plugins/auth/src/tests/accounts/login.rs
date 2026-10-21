@@ -146,7 +146,7 @@ async fn account_saturation(running: &RunningPluginHarness) {
             );
         }
     }
-    let before = AuthMetrics::login_limit_saturated();
+    let before = AuthMetrics::login_limit_saturation();
     let late = from(running, "198.51.100.200");
     let mut admitted = 0;
     let refusal = loop {
@@ -161,7 +161,7 @@ async fn account_saturation(running: &RunningPluginHarness) {
         );
     };
     assert_eq!(refusal, (429, "rate_limited".to_owned()));
-    assert!(AuthMetrics::login_limit_saturated() > before);
+    assert!(AuthMetrics::login_limit_saturation() > before);
     if let Err(error) = from(running, "198.51.100.201")
         .login(&frank, password())
         .await

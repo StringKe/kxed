@@ -9,12 +9,12 @@ use serde_json::{json, Value};
 use std::time::{Duration, SystemTime};
 
 pub async fn run(ctx: &AppCtx, path: &[&str], args: &ParsedArgs) -> Result<Output, AppErr> {
-    let decl = command_registrations()
+    let registration = command_registrations()
         .into_iter()
-        .find(|decl| decl.path == path)
+        .find(|registration| registration.path == path)
         .unwrap_or_else(|| panic!("{path:?} is declared"));
-    let parsed = (decl.parse)(args).unwrap();
-    (decl.run)(parsed, ctx.clone()).await
+    let parsed = (registration.parse)(args).unwrap();
+    (registration.run)(parsed, ctx.clone()).await
 }
 
 pub fn args(pairs: &[(&'static str, &str)]) -> ParsedArgs {

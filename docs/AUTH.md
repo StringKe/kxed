@@ -346,7 +346,7 @@ plugin 所有的后台任务每个 `cleanup_interval` 分批删除过期认证�
 
 | 业务池上的结果 | 处理 | 这次探测 | 指标或日志 |
 | --- | --- | --- | --- |
-| 在本次 `operation_timeout` 的一半内取不到连接或没有应答（池被占满或连接被慢语句占住） | 改用探测连接复查 | 复查成功计为成功 | `kxed_auth_store_pool_exhaustion_total` 加 1（`AuthMetrics::store_pool_exhausted()` 读取），写一条 `kind = "pool_exhausted"` 的 warn |
+| 在本次 `operation_timeout` 的一半内取不到连接或没有应答（池被占满或连接被慢语句占住） | 改用探测连接复查 | 复查成功计为成功 | `kxed_auth_store_pool_exhaustion_total` 加 1（`AuthMetrics::store_pool_exhaustion()` 读取），写一条 `kind = "pool_exhausted"` 的 warn |
 | 借出的连接在连接层快速失败（主备切换或代理重置后空闲死连接被 RST、读到 EOF，建连失败，TLS 或协议错乱） | 改用探测连接复查，这只说明那条连接已死 | 复查成功计为成功 | 不计 `kxed_auth_store_pool_exhaustion_total` |
 | 复查时数据库拒绝连接、无应答或表不可读 | 复查同样失败 | 计为失败，连续失败照常让 readiness 转红 | - |
 | 业务池已关闭，或语句错误（含服务端返回的数据库错误码） | 不经复查 | 直接计为失败 | - |

@@ -1,7 +1,7 @@
 //! `db seed` 与 `migrate refresh|fresh --seed`：seeder 按登记顺序在一个写事务里执行，失败不留数据，服务进程启动不执行。
 
 use super::reset::{count, execute};
-use super::{boot, call, database_url, decl, migrating, rows, tables, up, NOTES, TAGS};
+use super::{boot, call, database_url, migrating, registration, rows, tables, up, NOTES, TAGS};
 use kxed_core::command::{Output, ParsedArgs};
 use kxed_core::plugin::PluginManager;
 use kxed_core::{AppCtx, AppErr, StatusCode};
@@ -48,11 +48,11 @@ impl Seeder for FailingSeeder {
 async fn with_seed(manager: &PluginManager, path: &[&str]) -> Result<Output, AppErr> {
     let mut parsed = ParsedArgs::new();
     parsed.set_flag("seed");
-    let decl = decl(path);
-    let command = (decl.parse)(&parsed).expect("arguments parse");
+    let registration = registration(path);
+    let command = (registration.parse)(&parsed).expect("arguments parse");
     let ctx = AppCtx::new(manager.app_state());
-    (decl.check)(&*command, &ctx).await?;
-    (decl.run)(command, ctx).await
+    (registration.check)(&*command, &ctx).await?;
+    (registration.run)(command, ctx).await
 }
 
 fn step(action: &str, name: &str) -> Vec<String> {

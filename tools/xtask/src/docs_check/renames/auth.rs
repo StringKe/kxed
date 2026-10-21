@@ -83,4 +83,6 @@ pub(super) const RENAMES: &[(&str, &str, &str)] = &[
     ("kxed::plugins::livecell::into_resource_error", "kxed::plugins::livecell::fly::into_resource_error", "fly-resource-error-path"),
     ("AccessFailure", "AccessDiagnosticError", "access-diagnostic-error"),
     ("grants_detailed", "GuardAccessRegistry::diagnose_grants", "access-diagnostic-error"),
+    ("AuthMetrics::login_limit_saturated", "AuthMetrics::login_limit_saturation", "observability-vocabulary"),
+    ("AuthMetrics::store_pool_exhausted", "AuthMetrics::store_pool_exhaustion", "observability-vocabulary"),
 ];

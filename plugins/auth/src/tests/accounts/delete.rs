@@ -1,7 +1,7 @@
 //! 删除账户：旧 token 随即失效、恢复码一并删掉、同名可以重新注册；`auth user delete` 同样经 `delete_user` 写入，
 //! 外键引用时 409，`delete_user_within` 跟随调用方的事务，事务开在别的库上时 500。
 
-use super::commands::{declared, run, username};
+use super::commands::{registration, run, username};
 use super::confirm::signed_in;
 use super::{account_id, accounts, password, refused, unique};
 use crate::{
@@ -78,10 +78,10 @@ async fn confirmed_target(ctx: &AppCtx, accounts: &SeaOrmAccounts, database: &Da
     let name = unique("olga");
     let first = accounts.register(&name, password()).await.unwrap();
     let first_id: i64 = first.subject.parse().unwrap();
-    let decl = declared(&["auth", "user", "delete"]);
-    let mut parsed = (decl.parse)(&username(&name)).unwrap();
-    (decl.check)(&*parsed, ctx).await.unwrap();
-    let shown = (decl.target)(&mut *parsed, ctx).await.unwrap();
+    let registration = registration(&["auth", "user", "delete"]);
+    let mut parsed = (registration.parse)(&username(&name)).unwrap();
+    (registration.check)(&*parsed, ctx).await.unwrap();
+    let shown = (registration.target)(&mut *parsed, ctx).await.unwrap();
     assert_eq!(shown, Some(format!("user {first_id} {name:?}")));
     users::Entity::update_many()
         .col_expr(users::Column::Username, Expr::val(unique("olga-renamed")))
@@ -90,7 +90,7 @@ async fn confirmed_target(ctx: &AppCtx, accounts: &SeaOrmAccounts, database: &Da
         .await
         .unwrap();
     let second = accounts.register(&name, password()).await.unwrap();
-    let deleted = (decl.run)(parsed, ctx.clone()).await.unwrap();
+    let deleted = (registration.run)(parsed, ctx.clone()).await.unwrap();
     assert_eq!(
         deleted.to_json(),
         json!({ "user": first_id, "deleted": true })

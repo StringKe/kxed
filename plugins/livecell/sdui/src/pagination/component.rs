@@ -19,9 +19,9 @@ pub struct Pagination {
     pub(super) edges: bool,
     pub(super) controls: bool,
     pub(super) simple: bool,
-    pub(super) show_total: bool,
+    pub(super) total_count: bool,
     pub(super) size_changer: bool,
-    pub(super) hide_on_single_page: bool,
+    pub(super) hidden_on_single_page: bool,
     pub(super) size: Closure<Size>,
     pub(super) texts: PaginationTexts,
     pub(super) assets: Assets,
@@ -81,9 +81,9 @@ impl Pagination {
             edges: false,
             controls: true,
             simple: false,
-            show_total: false,
+            total_count: false,
             size_changer: true,
-            hide_on_single_page: false,
+            hidden_on_single_page: false,
             size: Closure::value(Size::Md),
             texts: PaginationTexts::default(),
             assets: Assets::default(),
@@ -124,7 +124,7 @@ impl Pagination {
 
     /// 显示总数文案，缺省形如「11-20 of 95」，经 `PaginationTexts::total` 替换。
     pub fn with_total_count(mut self) -> Self {
-        self.show_total = true;
+        self.total_count = true;
         self
     }
 
@@ -136,7 +136,7 @@ impl Pagination {
 
     /// 只有一页时整个组件不渲染。
     pub fn hidden_on_single_page(mut self) -> Self {
-        self.hide_on_single_page = true;
+        self.hidden_on_single_page = true;
         self
     }
 
@@ -160,7 +160,7 @@ impl Pagination {
 
     pub fn total_text(mut self, text: impl IntoClosure<String>) -> Self {
         self.texts.total = text.into_closure();
-        self.show_total = true;
+        self.total_count = true;
         self
     }
 

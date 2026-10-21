@@ -19,7 +19,7 @@ pub(crate) struct TableToolbar {
     pub extra: Option<SchemaSource>,
     pub filters: Vec<Box<dyn TableFilter>>,
     pub filters_layout: FiltersLayout,
-    pub filters_visible: usize,
+    pub visible_filter_count: usize,
     pub filter_texts: FilterTexts,
     pub columns_label: Closure<String>,
     pub per_page_options: Vec<u32>,
@@ -40,7 +40,7 @@ impl TableToolbar {
             extra: None,
             filters: Vec::new(),
             filters_layout: FiltersLayout::Panel,
-            filters_visible: DEFAULT_VISIBLE_FILTERS,
+            visible_filter_count: DEFAULT_VISIBLE_FILTERS,
             filter_texts: FilterTexts::default(),
             columns_label: crate::i18n::msg("sdui-table-columns"),
             per_page_options: Vec::new(),
@@ -126,7 +126,7 @@ impl Table {
 
     /// 查询表单折叠时显示前几个筛选项，其余收进「展开」。只对 `FiltersLayout::Query` 生效。
     pub fn visible_filter_count(mut self, count: usize) -> Self {
-        self.toolbar.filters_visible = count;
+        self.toolbar.visible_filter_count = count;
         self
     }
 

@@ -4,6 +4,7 @@
 use super::account_error::{account_error_of, DENIED_CODE, UNAVAILABLE_CODE};
 use super::admin::SERVICE_MISMATCH_CODE;
 use super::FlyAccounts;
+use crate::AppCtxLivecell;
 use kxed_core::{AppCtx, AppErr, ExposeSecret, GuardName, SecretString, StatusCode};
 use kxed_livecell_fly::account::{AccountError, AccountLogin, AccountPrincipal};
 use kxed_livecell_fly::seaorm::SeaOrmAccountService;
@@ -50,7 +51,7 @@ pub struct FlyTwoFactor {
 impl FlyTwoFactor {
     /// 账户 service 不是 `SeaOrmAccountService` 时 500 `fly_account_service_mismatch`：TOTP 与恢复码只按它的表读写。
     pub(crate) fn bind(ctx: &AppCtx) -> Result<Self, AppErr> {
-        let accounts = ctx.require_state::<FlyAccounts>()?;
+        let accounts = ctx.fly_accounts()?;
         let installed = accounts.installed().map_err(account_error_of)?;
         let two_factor = Self {
             ctx: ctx.clone(),

@@ -19,18 +19,18 @@ pub(super) const PASSWORD_CHILD: &str = "KXED_TEST_AUTH_CHILD_PASSWORD_USER";
 pub(super) const CREATE_CHILD: &str = "KXED_TEST_AUTH_CHILD_CREATE_USER";
 const RENEWED: &str = "staple battery horse correct";
 
-pub(super) fn declared(path: &[&str]) -> &'static CommandRegistration {
+pub(super) fn registration(path: &[&str]) -> &'static CommandRegistration {
     command_registrations()
         .into_iter()
-        .find(|decl| decl.path == path)
+        .find(|registration| registration.path == path)
         .unwrap_or_else(|| panic!("{path:?} is declared"))
 }
 
 pub(super) async fn run(ctx: &AppCtx, path: &[&str], args: &ParsedArgs) -> Result<Output, AppErr> {
-    let decl = declared(path);
-    let parsed = (decl.parse)(args).unwrap();
-    (decl.check)(&*parsed, ctx).await?;
-    (decl.run)(parsed, ctx.clone()).await
+    let registration = registration(path);
+    let parsed = (registration.parse)(args).unwrap();
+    (registration.check)(&*parsed, ctx).await?;
+    (registration.run)(parsed, ctx.clone()).await
 }
 
 pub(super) fn username(name: &str) -> ParsedArgs {

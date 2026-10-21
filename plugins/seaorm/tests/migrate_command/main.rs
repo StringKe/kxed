@@ -90,10 +90,10 @@ fn migrating() -> SeaOrmPlugin {
     SeaOrmPlugin::new().migrate::<Migrator>(MigrationLock::new("kxed.seaorm.command"))
 }
 
-fn decl(path: &[&str]) -> &'static CommandRegistration {
+fn registration(path: &[&str]) -> &'static CommandRegistration {
     command_registrations()
         .into_iter()
-        .find(|decl| decl.path == path)
+        .find(|registration| registration.path == path)
         .unwrap_or_else(|| panic!("command {path:?} is registered"))
 }
 
@@ -106,12 +106,12 @@ async fn call(
     for &(name, value) in args {
         parsed.push(name, value);
     }
-    let decl = decl(path);
-    let command = (decl.parse)(&parsed).expect("arguments parse");
+    let registration = registration(path);
+    let command = (registration.parse)(&parsed).expect("arguments parse");
     let ctx = AppCtx::new(manager.app_state());
     // 与分发器同一次序：`check` 通过后才执行命令体。
-    (decl.check)(&*command, &ctx).await?;
-    (decl.run)(command, ctx).await
+    (registration.check)(&*command, &ctx).await?;
+    (registration.run)(command, ctx).await
 }
 
 fn rows(output: Output) -> Vec<Vec<String>> {
@@ -169,11 +169,11 @@ fn the_commands_belong_to_the_seaorm_plugin_and_every_writer_but_up_is_destructi
         (["migrate", "fresh"], true),
         (["db", "seed"], true),
     ] {
-        let decl = decl(&path);
-        assert_eq!(decl.tier, CommandTier::Boot, "{path:?}");
-        assert_eq!(decl.destructive, destructive, "{path:?}");
-        assert!(decl.is_visible_to(&owner), "{path:?}");
-        assert!(!decl.is_visible_to(&[]), "{path:?}");
+        let registration = registration(&path);
+        assert_eq!(registration.tier, CommandTier::Boot, "{path:?}");
+        assert_eq!(registration.destructive, destructive, "{path:?}");
+        assert!(registration.is_visible_to(&owner), "{path:?}");
+        assert!(!registration.is_visible_to(&[]), "{path:?}");
     }
 }
 
@@ -233,7 +233,7 @@ async fn up_and_down_report_the_migrations_they_ran() {
     for path in [["migrate", "down"], ["migrate", "up"]] {
         let mut zero = ParsedArgs::new();
         zero.push("steps", "0");
-        let Err(refused) = (decl(&path).parse)(&zero) else {
+        let Err(refused) = (registration(&path).parse)(&zero) else {
             panic!("{path:?} accepted --steps 0");
         };
         assert_eq!(refused.arg, "steps", "{path:?}");

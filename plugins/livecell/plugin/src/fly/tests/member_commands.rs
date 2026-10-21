@@ -2,7 +2,7 @@
 //! 不碰新账户的成员关系；`--id` 直接选中按用户名查不到的那一行，`add`、`update` 与 `show` 同样收它。
 //! `update` 与 `remove` 不让租户失去最后一个管理员：管理员角色缺省取 `with_roles` 登记的 `TenantRoles`，`--manager-role` 覆盖它，`--allow-no-manager` 才放行，没有登记也没写参数时是用法错误；登记之后 `add` 与 `update` 的 `--role` 只收登记的角色，没有登记时不限。
 
-use super::commands::{booted, booted_with, decl, run, scratch, PASSWORD};
+use super::commands::{booted, booted_with, registration, run, scratch, PASSWORD};
 use crate::FlyAccounts;
 use kxed_core::command::{ParsedArgs, USAGE_CODE};
 use kxed_core::StatusCode;
@@ -35,22 +35,22 @@ async fn removing_a_member_acts_on_the_account_shown_in_the_prompt() {
     admin.create_user(account("zed")).await.unwrap();
 
     let path = ["fly", "member", "remove"];
-    let decl = decl(&path);
+    let registration = registration(&path);
     let mut by_name = ParsedArgs::new();
     by_name
         .push("tenant", "acme")
         .push("username", "alice")
         .push("manager_roles", "owner");
-    let mut parsed = (decl.parse)(&by_name).unwrap();
-    (decl.check)(&*parsed, &ctx).await.unwrap();
-    let shown = (decl.target)(&mut *parsed, &ctx).await.unwrap();
+    let mut parsed = (registration.parse)(&by_name).unwrap();
+    (registration.check)(&*parsed, &ctx).await.unwrap();
+    let shown = (registration.target)(&mut *parsed, &ctx).await.unwrap();
     assert_eq!(shown, Some(format!("user {first} \"alice\"")));
 
     admin.delete_user(first).await.unwrap();
     let second = admin.create_user(account("alice")).await.unwrap();
     assert_ne!(second, first);
     admin.add_member(second, "acme", "member").await.unwrap();
-    let gone = (decl.run)(parsed, ctx.clone()).await.unwrap_err();
+    let gone = (registration.run)(parsed, ctx.clone()).await.unwrap_err();
     assert_eq!(gone.status(), StatusCode::NOT_FOUND);
     assert!(gone.to_string().contains(&format!("id {first}")), "{gone}");
     let kept = admin.find_role(second, "acme").await.unwrap();
@@ -223,15 +223,19 @@ async fn members_are_listed_per_tenant_page_by_page() {
 #[test]
 fn the_member_role_is_a_named_option() {
     for verb in ["add", "update"] {
-        let decl = decl(&["fly", "member", verb]);
-        let positional: Vec<_> = decl
+        let registration = registration(&["fly", "member", verb]);
+        let positional: Vec<_> = registration
             .args
             .iter()
             .filter(|arg| arg.long.is_none())
             .map(|arg| arg.name)
             .collect();
         assert_eq!(positional, ["tenant", "username"], "fly member {verb}");
-        let role = decl.args.iter().find(|arg| arg.name == "role").unwrap();
+        let role = registration
+            .args
+            .iter()
+            .find(|arg| arg.name == "role")
+            .unwrap();
         assert_eq!(role.long, Some("role"), "fly member {verb}");
         assert!(role.required, "fly member {verb}");
 
@@ -240,7 +244,10 @@ fn the_member_role_is_a_named_option() {
             .push("tenant", "acme")
             .push("username", "alice")
             .set_flag("allow_no_manager");
-        assert!((decl.parse)(&without_role).is_err(), "fly member {verb}");
+        assert!(
+            (registration.parse)(&without_role).is_err(),
+            "fly member {verb}"
+        );
     }
 }
 
@@ -290,14 +297,20 @@ async fn registered_roles_guard_member_changes_by_default() {
 #[test]
 fn member_changes_name_the_manager_roles_or_opt_out() {
     for verb in ["update", "remove"] {
-        let decl = decl(&["fly", "member", verb]);
-        let roles = decl.args.iter().find(|arg| arg.name == "manager_roles");
+        let registration = registration(&["fly", "member", verb]);
+        let roles = registration
+            .args
+            .iter()
+            .find(|arg| arg.name == "manager_roles");
         assert_eq!(
             roles.unwrap().long,
             Some("manager-role"),
             "fly member {verb}"
         );
-        let opt_out = decl.args.iter().find(|arg| arg.name == "allow_no_manager");
+        let opt_out = registration
+            .args
+            .iter()
+            .find(|arg| arg.name == "allow_no_manager");
         assert_eq!(opt_out.unwrap().conflicts_with, ["manager_roles"]);
         let args = |given: Option<&str>| {
             let mut args = ParsedArgs::new();
@@ -314,7 +327,7 @@ fn member_changes_name_the_manager_roles_or_opt_out() {
         };
         for given in [None, Some("manager_roles"), Some("allow_no_manager")] {
             assert!(
-                (decl.parse)(&args(given)).is_ok(),
+                (registration.parse)(&args(given)).is_ok(),
                 "fly member {verb} {given:?}"
             );
         }

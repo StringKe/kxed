@@ -96,7 +96,7 @@ impl TableState {
     }
 
     /// 按当前查询重新取数的 wire 目标，读取失败行的重试按钮发它。查询没变，所以不能走
-    /// `same_data` 比较，`apply_event` 见到它直接返回 `Reload`。
+    /// `TableQuery::has_same_data` 比较，`apply_event` 见到它直接返回 `Reload`。
     pub fn reload_action(&self) -> String {
         format!("{}.{}", self.field_root(), RELOAD_SEGMENT)
     }

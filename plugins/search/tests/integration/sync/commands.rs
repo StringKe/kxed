@@ -15,12 +15,12 @@ use kxed_plugin_search::{Scope, Search, SearchPlugin, SearchRequest, Searchable}
 use serde_json::json;
 
 async fn run(ctx: &AppCtx, path: &[&str], args: &ParsedArgs) -> Result<Output, AppErr> {
-    let decl = command_registrations()
+    let registration = command_registrations()
         .into_iter()
-        .find(|decl| decl.path == path)
+        .find(|registration| registration.path == path)
         .unwrap_or_else(|| panic!("{path:?} is declared"));
-    let parsed = (decl.parse)(args).unwrap();
-    (decl.run)(parsed, ctx.clone()).await
+    let parsed = (registration.parse)(args).unwrap();
+    (registration.run)(parsed, ctx.clone()).await
 }
 
 fn index_args() -> ParsedArgs {

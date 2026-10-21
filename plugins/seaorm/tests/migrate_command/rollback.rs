@@ -1,6 +1,8 @@
 //! `migrate down` 的失败结局：没有 migrator 时 `check` 在确认提示之前拒绝，没有实现 `down` 的迁移按名字报出。
 
-use super::{boot, call, database_url, decl, down, state, status, tables, up, Create, NOTES, TAGS};
+use super::{
+    boot, call, database_url, down, registration, state, status, tables, up, Create, NOTES, TAGS,
+};
 use kxed_core::command::ParsedArgs;
 use kxed_core::{AppCtx, StatusCode};
 use kxed_plugin_seaorm::sea_orm::{ConnectionTrait, DbErr};
@@ -80,10 +82,10 @@ async fn down_without_a_migrator_fails_its_check() {
     let mut manager = boot(&database_url(&directory), SeaOrmPlugin::new(), true).await;
     let mut parsed = ParsedArgs::new();
     parsed.push("steps", "1");
-    let decl = decl(&["migrate", "down"]);
-    let command = (decl.parse)(&parsed).expect("arguments parse");
+    let registration = registration(&["migrate", "down"]);
+    let command = (registration.parse)(&parsed).expect("arguments parse");
     let ctx = AppCtx::new(manager.app_state());
-    let error = (decl.check)(&*command, &ctx).await.unwrap_err();
+    let error = (registration.check)(&*command, &ctx).await.unwrap_err();
     assert_eq!(error.status(), StatusCode::UNPROCESSABLE_ENTITY);
     assert_eq!(error.code(), Some("migration_not_registered"));
     let message = error.to_string();

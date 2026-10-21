@@ -27,25 +27,25 @@ impl MigratorTrait for Migrator {
     }
 }
 
-pub(super) fn decl(path: &[&str]) -> &'static CommandRegistration {
+pub(super) fn registration(path: &[&str]) -> &'static CommandRegistration {
     command_registrations()
         .into_iter()
-        .find(|decl| decl.path == path)
+        .find(|registration| registration.path == path)
         .unwrap_or_else(|| panic!("{path:?} is declared"))
 }
 
 pub(super) async fn run(ctx: &AppCtx, path: &[&str], args: &ParsedArgs) -> Result<Output, AppErr> {
-    let decl = decl(path);
-    let parsed = (decl.parse)(args).unwrap();
-    (decl.check)(&*parsed, ctx).await?;
-    (decl.run)(parsed, ctx.clone()).await
+    let registration = registration(path);
+    let parsed = (registration.parse)(args).unwrap();
+    (registration.check)(&*parsed, ctx).await?;
+    (registration.run)(parsed, ctx.clone()).await
 }
 
 /// 确认提示里写出的目标，分发器在 `check` 之后、提示之前求值。
 async fn target(ctx: &AppCtx, path: &[&str], args: &ParsedArgs) -> Option<String> {
-    let decl = decl(path);
-    let mut parsed = (decl.parse)(args).unwrap();
-    (decl.target)(&mut *parsed, ctx).await.unwrap()
+    let registration = registration(path);
+    let mut parsed = (registration.parse)(args).unwrap();
+    (registration.target)(&mut *parsed, ctx).await.unwrap()
 }
 
 /// 命令拒绝进程内的内存库，用例在一个新建的临时目录里用 SQLite 文件，结束时整个目录删掉。

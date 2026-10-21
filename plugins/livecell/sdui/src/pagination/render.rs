@@ -11,7 +11,7 @@ use serde_json::json;
 pub(super) fn render(pagination: &Pagination, ctx: &ClosureCtx<'_>) -> Html {
     let state = &pagination.state;
     let pages = state.total_pages();
-    if pagination.hide_on_single_page && pages <= 1 {
+    if pagination.hidden_on_single_page && pages <= 1 {
         return Html::default();
     }
     let mut nav = markup::nav(pagination.size.get(ctx), &pagination.texts.label.get(ctx))
@@ -22,7 +22,7 @@ pub(super) fn render(pagination: &Pagination, ctx: &ClosureCtx<'_>) -> Html {
     if state.is_disabled() {
         nav = nav.data("disabled", "");
     }
-    if pagination.show_total {
+    if pagination.total_count {
         nav = nav.child(total(pagination, ctx, pages));
     }
     nav = nav.child(list(pagination, ctx, pages));

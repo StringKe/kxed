@@ -8,12 +8,12 @@ use time::{Duration, OffsetDateTime};
 use tower_sessions::session::Id;
 
 async fn session_stat(ctx: &AppCtx) -> Result<Output, AppErr> {
-    let decl = command_registrations()
+    let registration = command_registrations()
         .into_iter()
-        .find(|decl| decl.path == ["session", "stat"])
+        .find(|registration| registration.path == ["session", "stat"])
         .expect("session stat is declared");
-    let parsed = (decl.parse)(&ParsedArgs::new()).unwrap();
-    (decl.run)(parsed, ctx.clone()).await
+    let parsed = (registration.parse)(&ParsedArgs::new()).unwrap();
+    (registration.run)(parsed, ctx.clone()).await
 }
 
 fn stored(class: SessionClass) -> StoredRecord {

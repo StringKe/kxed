@@ -142,11 +142,11 @@ impl AuthMetrics {
         let _ = writeln!(
             output,
             "{EXHAUSTED_FAMILY} {}",
-            Self::store_pool_exhausted()
+            Self::store_pool_exhaustion()
         );
         header(&mut output, SATURATED_FAMILY);
         for (limit, value) in [
-            ("account", Self::login_limit_saturated()),
+            ("account", Self::login_limit_saturation()),
             ("two_factor", Self::two_factor_limit_saturated()),
         ] {
             let _ = writeln!(output, "{SATURATED_FAMILY}{{limit=\"{limit}\"}} {value}");
@@ -155,7 +155,7 @@ impl AuthMetrics {
     }
 
     /// 进程内 `with_accounts()` 账户表登录撞上账户维度额度（`ACCOUNT_LOGIN_QUOTA`）的请求数，指标的 `limit="account"`。
-    pub fn login_limit_saturated() -> u64 {
+    pub fn login_limit_saturation() -> u64 {
         crate::saturation::ACCOUNT.count()
     }
 
@@ -170,7 +170,7 @@ impl AuthMetrics {
     }
 
     /// 进程内 `SqlAuthStore` 健康探测取不到业务池连接、由探测连接应答成功的次数。
-    pub fn store_pool_exhausted() -> u64 {
+    pub fn store_pool_exhaustion() -> u64 {
         crate::stateful::store::exhausted::count()
     }
 

@@ -82,23 +82,23 @@ impl AuthStore for Shared {
 
 /// 与分发器同一次序：`check` 通过后才执行命令体。
 async fn run(ctx: &AppCtx, path: &[&str], args: &ParsedArgs) -> Result<Output, AppErr> {
-    let decl = command_registrations()
+    let registration = command_registrations()
         .into_iter()
-        .find(|decl| decl.path == path)
+        .find(|registration| registration.path == path)
         .unwrap_or_else(|| panic!("{path:?} is declared"));
-    let parsed = (decl.parse)(args).unwrap();
-    (decl.check)(&*parsed, ctx).await?;
-    (decl.run)(parsed, ctx.clone()).await
+    let parsed = (registration.parse)(args).unwrap();
+    (registration.check)(&*parsed, ctx).await?;
+    (registration.run)(parsed, ctx.clone()).await
 }
 
 /// 只执行 `check`：分发器在确认提示之前看到的结局。
 async fn check(ctx: &AppCtx, path: &[&str], args: &ParsedArgs) -> Result<(), AppErr> {
-    let decl = command_registrations()
+    let registration = command_registrations()
         .into_iter()
-        .find(|decl| decl.path == path)
+        .find(|registration| registration.path == path)
         .unwrap_or_else(|| panic!("{path:?} is declared"));
-    let parsed = (decl.parse)(args).unwrap();
-    (decl.check)(&*parsed, ctx).await
+    let parsed = (registration.parse)(args).unwrap();
+    (registration.check)(&*parsed, ctx).await
 }
 
 fn subject(name: &str) -> ParsedArgs {
