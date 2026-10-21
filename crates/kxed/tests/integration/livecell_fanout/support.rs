@@ -103,7 +103,7 @@ pub(crate) async fn boot_peer(node: u128, handler: Arc<ScriptedPeer>) -> kxed_fa
             node_id: kxed_fabric::NodeId(node),
             generation: 1,
             cluster_id: crate::support::cluster_id(),
-            capabilities: kxed_fabric::NodeCapabilities::PUBLIC_CONNECTIONS,
+            capabilities: kxed_fabric::ProcessCapabilities::PUBLIC_CONNECTIONS,
             cluster_bind: addr,
             gossip_bind: addr,
             cluster_advertise: addr,

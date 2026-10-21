@@ -11,7 +11,7 @@ async fn duration_max_deadline_completes_instead_of_panicking() {
         &[live_peer(
             peer.local_id().0,
             peer.local_generation(),
-            NodeCapabilities::ALL,
+            ProcessCapabilities::ALL,
         )],
     );
 

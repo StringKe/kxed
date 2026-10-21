@@ -102,7 +102,7 @@ pub use transport::rule_outcome;
 pub use transport::{
     authorize_channel, catch_route_conflict, claims_reserved_http_path, is_reserved_http_path,
     ChannelAuthorizer, ChannelCtx, ChannelGate, ChannelParams, CloseReason, ConnectionControl,
-    ConnectionControlHandle, ConnectionId, ConnectionSink, HttpDrainSignal, ReadPumpExit, Ws,
+    ConnectionId, ConnectionSink, HttpDrainSignal, ReadPumpExit, SharedConnectionControl, Ws,
     WsFrame, WsGetFn, WsHandlerFn, WsRoute, WsRoutes, RESERVED_HTTP_PATHS,
 };
 #[doc(hidden)]

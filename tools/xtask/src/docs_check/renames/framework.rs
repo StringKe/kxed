@@ -112,4 +112,8 @@ pub(super) const RENAMES: &[(&str, &str, &str)] = &[
     ("`acting_as`、`with_token`", "client().with_token(token)", "borrowing-with-names"),
     ("ValidationRejection::localized", "ValidationRejection::new_localized", "validation-rejection-new-localized"),
     ("ResidentService::of", "ResidentService::resident", "resident-service-resident"),
+    ("local_online_count", "online_count_local", "online-local-shared-names"),
+    ("presence.local_online", "presence.online_local", "online-local-shared-names"),
+    ("NodeCapabilities", "ProcessCapabilities", "online-local-shared-names"),
+    ("ConnectionControlHandle", "SharedConnectionControl", "online-local-shared-names"),
 ];

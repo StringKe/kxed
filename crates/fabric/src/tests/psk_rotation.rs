@@ -1,7 +1,7 @@
 use crate::auth::{FabricKeyring, HandshakeRole, KeySlot};
 use crate::session::{exchange_hello, PeerHello};
 use crate::wire_shape::WireShapes;
-use crate::{FabricPsk, NodeCapabilities, NodeId, TaskAdmissionGates};
+use crate::{FabricPsk, NodeId, ProcessCapabilities, TaskAdmissionGates};
 use kxed_core::SecretString;
 use std::io::ErrorKind;
 use tokio::net::{TcpListener, TcpStream};
@@ -21,7 +21,7 @@ fn sample_hello(id: u128) -> PeerHello {
     PeerHello {
         node: NodeId(id),
         generation: 1,
-        capabilities: NodeCapabilities::ALL,
+        capabilities: ProcessCapabilities::ALL,
         task_gates: TaskAdmissionGates::OPEN,
     }
 }

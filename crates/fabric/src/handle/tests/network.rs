@@ -91,9 +91,9 @@ async fn member_generation_capabilities_and_presence_follow_membership_truth() {
     let executor = live_peer(
         10,
         7,
-        NodeCapabilities::TASK_EXECUTION | NodeCapabilities::TASK_SCHEDULING,
+        ProcessCapabilities::TASK_EXECUTION | ProcessCapabilities::TASK_SCHEDULING,
     );
-    let public = live_peer(11, 3, NodeCapabilities::PUBLIC_CONNECTIONS);
+    let public = live_peer(11, 3, ProcessCapabilities::PUBLIC_CONNECTIONS);
     update_test_members(&handle, &[executor.clone(), public.clone()]);
 
     assert!(peer_is_current_and_allowed(
@@ -119,7 +119,7 @@ async fn member_generation_capabilities_and_presence_follow_membership_truth() {
         PeerHello {
             node: executor.id,
             generation: 7,
-            capabilities: NodeCapabilities::TASK_EXECUTION,
+            capabilities: ProcessCapabilities::TASK_EXECUTION,
             task_gates: executor.task_gates,
         }
     ));
@@ -148,10 +148,13 @@ async fn member_generation_capabilities_and_presence_follow_membership_truth() {
 
 #[tokio::test]
 async fn exact_task_frames_are_rejected_before_an_ineligible_session() {
-    let sender = local_with_capabilities(NodeCapabilities::ALL, CountingHandler::new()).await;
+    let sender = local_with_capabilities(ProcessCapabilities::ALL, CountingHandler::new()).await;
     let public_handler = CountingHandler::new();
-    let public =
-        local_with_capabilities(NodeCapabilities::PUBLIC_CONNECTIONS, public_handler.clone()).await;
+    let public = local_with_capabilities(
+        ProcessCapabilities::PUBLIC_CONNECTIONS,
+        public_handler.clone(),
+    )
+    .await;
     connect_direct(&sender, &public)
         .await
         .expect("capability session");
@@ -202,16 +205,19 @@ async fn exact_task_frames_are_rejected_before_an_ineligible_session() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn scheduling_and_public_delivery_follow_independent_capability_bits() {
-    let sender = local_with_capabilities(NodeCapabilities::ALL, CountingHandler::new()).await;
+    let sender = local_with_capabilities(ProcessCapabilities::ALL, CountingHandler::new()).await;
     let background_handler = CountingHandler::new();
     let background = local_with_capabilities(
-        NodeCapabilities::TASK_EXECUTION | NodeCapabilities::TASK_SCHEDULING,
+        ProcessCapabilities::TASK_EXECUTION | ProcessCapabilities::TASK_SCHEDULING,
         background_handler.clone(),
     )
     .await;
     let public_handler = CountingHandler::new();
-    let public =
-        local_with_capabilities(NodeCapabilities::PUBLIC_CONNECTIONS, public_handler.clone()).await;
+    let public = local_with_capabilities(
+        ProcessCapabilities::PUBLIC_CONNECTIONS,
+        public_handler.clone(),
+    )
+    .await;
     connect_direct(&sender, &background).await.unwrap();
     connect_direct(&sender, &public).await.unwrap();
 
@@ -283,7 +289,7 @@ async fn over_capacity_degrades_placement_without_closing_admission() {
         .await
         .expect("fabric");
     let peers: Vec<_> = (1..=MAX_NODES)
-        .map(|id| live_peer(id as u128, 1, NodeCapabilities::ALL))
+        .map(|id| live_peer(id as u128, 1, ProcessCapabilities::ALL))
         .collect();
     let at_limit = &peers[..MAX_NODES - 1];
     update_test_members(&handle, at_limit);

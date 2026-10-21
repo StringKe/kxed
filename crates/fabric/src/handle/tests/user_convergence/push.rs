@@ -22,7 +22,7 @@ async fn source_with_peers(peers: &[&FabricHandle]) -> FabricHandle {
         members.push(live_peer(
             peer.local_id().0,
             peer.local_generation(),
-            NodeCapabilities::ALL,
+            ProcessCapabilities::ALL,
         ));
     }
     update_test_members(&source, &members);
@@ -139,7 +139,7 @@ async fn acked_quota_full_is_busy_not_no_route() {
 #[tokio::test]
 async fn members_without_a_delivery_candidate_are_busy() {
     let source = FabricHandle::local_only(CountingHandler::new()).await;
-    update_test_members(&source, &[live_peer(7, 1, NodeCapabilities::empty())]);
+    update_test_members(&source, &[live_peer(7, 1, ProcessCapabilities::empty())]);
     source
         .set_local_push(|_, _, _, _| Err(Reject::NoRoute))
         .unwrap();

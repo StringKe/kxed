@@ -3,7 +3,8 @@ use super::*;
 async fn scheduler_handle() -> FabricHandle {
     let mut config = FabricSettings::with_ephemeral_ports().expect("cron placement config");
     config.node_id = NodeId(0);
-    config.capabilities = NodeCapabilities::TASK_EXECUTION | NodeCapabilities::TASK_SCHEDULING;
+    config.capabilities =
+        ProcessCapabilities::TASK_EXECUTION | ProcessCapabilities::TASK_SCHEDULING;
     config.placement_quorum = 2;
     boot_inner(config, Arc::new(EchoHandler), false, Arc::new(|| true))
         .await
@@ -16,7 +17,7 @@ fn scheduling_peers(ids: std::ops::RangeInclusive<u128>) -> Vec<LivePeer> {
         ..live_peer(
             id,
             1,
-            NodeCapabilities::TASK_EXECUTION | NodeCapabilities::TASK_SCHEDULING,
+            ProcessCapabilities::TASK_EXECUTION | ProcessCapabilities::TASK_SCHEDULING,
         )
     })
     .collect()

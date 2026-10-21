@@ -10,7 +10,7 @@ use std::collections::BTreeSet;
 const SUMMED: [(&str, &str); 6] = [
     ("http_in_flight", "/http/in_flight"),
     ("conn_in_flight", "/connections/in_flight"),
-    ("online_local", "/presence/local_online"),
+    ("online_local", "/presence/online_local"),
     ("residents", "/resident/instances"),
     ("mailbox", "/resident/mailbox_depth"),
     ("task_queue", "/task/queue_depth"),

@@ -48,7 +48,7 @@ impl MailboxHandler for SegmentedHandler {
 #[tokio::test]
 async fn segmented_task_transport_has_local_and_remote_parity() {
     let local_handler = SegmentedHandler::new();
-    let local = local_with_capabilities(NodeCapabilities::ALL, local_handler.clone()).await;
+    let local = local_with_capabilities(ProcessCapabilities::ALL, local_handler.clone()).await;
     let local_reply = local
         .ask_segmented(
             Dest::Local,
@@ -62,9 +62,9 @@ async fn segmented_task_transport_has_local_and_remote_parity() {
     assert_eq!(local_reply.metadata().as_ref(), b"meta");
     assert_eq!(local_reply.payload().as_ref(), b"body");
 
-    let sender = local_with_capabilities(NodeCapabilities::ALL, SegmentedHandler::new()).await;
+    let sender = local_with_capabilities(ProcessCapabilities::ALL, SegmentedHandler::new()).await;
     let remote_handler = SegmentedHandler::new();
-    let receiver = local_with_capabilities(NodeCapabilities::ALL, remote_handler.clone()).await;
+    let receiver = local_with_capabilities(ProcessCapabilities::ALL, remote_handler.clone()).await;
     connect_direct(&sender, &receiver).await.unwrap();
     let reply = sender
         .ask_segmented(
@@ -107,7 +107,7 @@ async fn segmented_task_transport_has_local_and_remote_parity() {
 
 #[tokio::test]
 async fn segmented_tell_pre_send_rejects_are_counted_like_tell() {
-    let handle = local_with_capabilities(NodeCapabilities::ALL, SegmentedHandler::new()).await;
+    let handle = local_with_capabilities(ProcessCapabilities::ALL, SegmentedHandler::new()).await;
     assert_eq!(
         handle.tell_segmented(
             Dest::Node(NodeId(99)),
@@ -180,8 +180,8 @@ async fn acked_tell_pre_send_rejects_are_counted_like_tell() {
 
 #[tokio::test]
 async fn peer_task_gates_change_without_replacing_the_session() {
-    let sender = local_with_capabilities(NodeCapabilities::ALL, SegmentedHandler::new()).await;
-    let receiver = local_with_capabilities(NodeCapabilities::ALL, SegmentedHandler::new()).await;
+    let sender = local_with_capabilities(ProcessCapabilities::ALL, SegmentedHandler::new()).await;
+    let receiver = local_with_capabilities(ProcessCapabilities::ALL, SegmentedHandler::new()).await;
     connect_direct(&sender, &receiver).await.unwrap();
     let peer = receiver.local_id();
     let session = sender.inner.sessions.lock().get(&peer).cloned().unwrap();
@@ -234,10 +234,10 @@ async fn peer_task_gates_change_without_replacing_the_session() {
 /// 注入一条本机没有 TASK_EXECUTION 的 KIND_TASK_EXECUTE 帧不能进 mailbox。
 #[tokio::test]
 async fn a_process_without_task_execution_drops_an_injected_execute_frame() {
-    let sender = local_with_capabilities(NodeCapabilities::ALL, CountingHandler::new()).await;
+    let sender = local_with_capabilities(ProcessCapabilities::ALL, CountingHandler::new()).await;
     let handler = CountingHandler::new();
     let receiver =
-        local_with_capabilities(NodeCapabilities::PUBLIC_CONNECTIONS, handler.clone()).await;
+        local_with_capabilities(ProcessCapabilities::PUBLIC_CONNECTIONS, handler.clone()).await;
     connect_direct(&sender, &receiver).await.unwrap();
     wait_credit(&sender, receiver.local_id()).await;
     let session = sender
@@ -281,8 +281,11 @@ async fn a_process_without_task_execution_drops_an_injected_execute_frame() {
 
 #[tokio::test]
 async fn a_process_without_task_execution_rejects_local_execute_ask_like_tell() {
-    let handle =
-        local_with_capabilities(NodeCapabilities::TASK_SCHEDULING, SegmentedHandler::new()).await;
+    let handle = local_with_capabilities(
+        ProcessCapabilities::TASK_SCHEDULING,
+        SegmentedHandler::new(),
+    )
+    .await;
     for dest in [Dest::Local, Dest::Node(handle.local_id())] {
         assert_eq!(
             handle.tell_segmented(

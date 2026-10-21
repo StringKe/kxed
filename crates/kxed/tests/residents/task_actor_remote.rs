@@ -12,8 +12,8 @@ use kxed::task::storage::{SqlTaskStore, SqlTaskStoreConfig};
 use kxed::task::{AppCtxTasks, NormalTask, TaskAffinity, TaskCtx, TaskOutputError, TaskService};
 use kxed::{resident, task, App, AppCtx};
 use kxed_fabric::{
-    AskHandlerError, Envelope, FabricHandle, FabricSettings, MailboxHandler, NodeCapabilities,
-    NodeId, KIND_TASK_EXECUTE,
+    AskHandlerError, Envelope, FabricHandle, FabricSettings, MailboxHandler, NodeId,
+    ProcessCapabilities, KIND_TASK_EXECUTE,
 };
 use kxed_task::{RemoteExecuteError, RemoteExecuteFuture, TaskPlugin, TaskRoute, TaskRouteAdapter};
 use std::future::Future;
@@ -150,7 +150,7 @@ async fn start_executor(node: u128, store: Arc<SqlTaskStore>) -> Executor {
         node_id: NodeId(node),
         generation: 1,
         cluster_id: crate::support::cluster_id(),
-        capabilities: NodeCapabilities::TASK_EXECUTION,
+        capabilities: ProcessCapabilities::TASK_EXECUTION,
         cluster_bind: ephemeral,
         gossip_bind: ephemeral,
         cluster_advertise: ephemeral,

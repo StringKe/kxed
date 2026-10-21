@@ -244,7 +244,7 @@ pub(crate) const fn allows_tell_tag(kind: u16) -> bool {
     matches!(kind, KIND_BROADCAST_EVENT | KIND_CONNECTION_EVENT)
 }
 
-pub type NodeCapabilities = kxed_core::ProcessCapabilities;
+pub use kxed_core::ProcessCapabilities;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ConnId(pub u64);

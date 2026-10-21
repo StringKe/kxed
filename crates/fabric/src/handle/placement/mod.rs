@@ -7,7 +7,7 @@ mod silence;
 use super::{FabricHandle, MembershipProjection};
 use crate::membership::LivePeer;
 use crate::placement::{projection_digest, MemberFacts};
-use crate::types::{NodeCapabilities, NodeId, MAX_NODES};
+use crate::types::{NodeId, ProcessCapabilities, MAX_NODES};
 use crate::TaskAdmissionGates;
 use silence::PlacementExclusion;
 use std::sync::atomic::Ordering;
@@ -114,7 +114,9 @@ impl ResidentHosts {
 fn hosts_residents(peer: &LivePeer, excluded: &[NodeId]) -> bool {
     peer.accepting
         && peer.task_gates.contains(TaskAdmissionGates::EXTERNAL_ROOT)
-        && peer.capabilities.contains(NodeCapabilities::TASK_EXECUTION)
+        && peer
+            .capabilities
+            .contains(ProcessCapabilities::TASK_EXECUTION)
         && peer.resident_hosting
         && excluded.binary_search(&peer.id).is_err()
 }
@@ -123,7 +125,7 @@ fn hosts_residents(peer: &LivePeer, excluded: &[NodeId]) -> bool {
 fn masked(facts: MemberFacts, excluded: &PlacementExclusion) -> MemberFacts {
     let mut capabilities = facts.capabilities;
     if excluded.excludes_scheduling(facts.node) {
-        capabilities.remove(NodeCapabilities::TASK_SCHEDULING);
+        capabilities.remove(ProcessCapabilities::TASK_SCHEDULING);
     }
     MemberFacts {
         capabilities,
@@ -185,7 +187,7 @@ impl FabricHandle {
         let agreement = self.agreement_of(&members, &excluded);
         self.with_eligible_in(
             &members,
-            NodeCapabilities::TASK_SCHEDULING,
+            ProcessCapabilities::TASK_SCHEDULING,
             &excluded.scheduling,
             |nodes| {
                 let degraded = self.placement_degraded(nodes.len(), agreement);
@@ -257,7 +259,7 @@ impl FabricHandle {
             && self
                 .inner
                 .capabilities
-                .contains(NodeCapabilities::TASK_EXECUTION)
+                .contains(ProcessCapabilities::TASK_EXECUTION)
             && self.is_resident_hosting()
             && excluded_nodes.binary_search(&self.inner.local_id).is_err()
         {

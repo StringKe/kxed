@@ -1,5 +1,5 @@
 use crate::types::{
-    is_presence_control_kind, is_task_transport_kind, NodeCapabilities, KIND_BROADCAST,
+    is_presence_control_kind, is_task_transport_kind, ProcessCapabilities, KIND_BROADCAST,
     KIND_BROADCAST_EVENT, KIND_CONNECTION_EVENT, KIND_CONNECTION_PUSH, KIND_CRON_SEEN,
     KIND_JOB_DELAY_CANCEL, KIND_JOB_DELAY_SCHEDULE, KIND_JOB_STEAL, KIND_NODE_STAT,
     KIND_PLACEMENT_VIEW, KIND_PLUGIN_SESSION, KIND_RESIDENT_CALL, KIND_RESIDENT_NOTIFY,
@@ -9,7 +9,7 @@ use crate::types::{
 };
 use crate::TaskAdmissionGates;
 
-pub(super) fn required_capability(kind: u16) -> Option<NodeCapabilities> {
+pub(super) fn required_capability(kind: u16) -> Option<ProcessCapabilities> {
     match kind {
         KIND_JOB_STEAL
         | KIND_JOB_DELAY_SCHEDULE
@@ -17,22 +17,22 @@ pub(super) fn required_capability(kind: u16) -> Option<NodeCapabilities> {
         | KIND_TASK_EXECUTE
         | KIND_RESIDENT_CALL
         | KIND_RESIDENT_NOTIFY
-        | KIND_RESIDENT_RELEASE => Some(NodeCapabilities::TASK_EXECUTION),
+        | KIND_RESIDENT_RELEASE => Some(ProcessCapabilities::TASK_EXECUTION),
         KIND_CRON_SEEN
         | KIND_TASK_CHILD_ADMIT
         | KIND_TASK_TIMER_HANDOFF
         | KIND_TASK_CRON_ADMIT
-        | KIND_TASK_CRON_SEEN_HANDOFF => Some(NodeCapabilities::TASK_SCHEDULING),
+        | KIND_TASK_CRON_SEEN_HANDOFF => Some(ProcessCapabilities::TASK_SCHEDULING),
         KIND_BROADCAST
         | KIND_CONNECTION_PUSH
         | KIND_BROADCAST_EVENT
         | KIND_CONNECTION_EVENT
-        | KIND_PLUGIN_SESSION => Some(NodeCapabilities::PUBLIC_CONNECTIONS),
+        | KIND_PLUGIN_SESSION => Some(ProcessCapabilities::PUBLIC_CONNECTIONS),
         _ => None,
     }
 }
 
-pub(super) fn capabilities_allow_kind(capabilities: NodeCapabilities, kind: u16) -> bool {
+pub(super) fn capabilities_allow_kind(capabilities: ProcessCapabilities, kind: u16) -> bool {
     required_capability(kind).is_none_or(|required| capabilities.contains(required))
 }
 
@@ -85,7 +85,7 @@ mod tests {
     fn task_transport_kinds_have_exact_capability_policy() {
         assert_eq!(
             required_capability(KIND_TASK_EXECUTE),
-            Some(NodeCapabilities::TASK_EXECUTION)
+            Some(ProcessCapabilities::TASK_EXECUTION)
         );
         for kind in [
             KIND_TASK_CHILD_ADMIT,
@@ -95,7 +95,7 @@ mod tests {
         ] {
             assert_eq!(
                 required_capability(kind),
-                Some(NodeCapabilities::TASK_SCHEDULING)
+                Some(ProcessCapabilities::TASK_SCHEDULING)
             );
         }
         for kind in [
@@ -156,12 +156,12 @@ mod tests {
         ] {
             assert_eq!(
                 required_capability(kind),
-                Some(NodeCapabilities::TASK_EXECUTION)
+                Some(ProcessCapabilities::TASK_EXECUTION)
             );
         }
         assert_eq!(
             required_capability(KIND_PLUGIN_SESSION),
-            Some(NodeCapabilities::PUBLIC_CONNECTIONS)
+            Some(ProcessCapabilities::PUBLIC_CONNECTIONS)
         );
     }
 

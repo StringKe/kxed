@@ -3,7 +3,7 @@ use crate::budget::{Budgeted, ByteBudget, BytePermit};
 use crate::codec::WireFrame;
 use crate::inbound::InboundTracker;
 use crate::metrics::Metrics;
-use crate::types::{NodeCapabilities, NodeId};
+use crate::types::{NodeId, ProcessCapabilities};
 use crate::TaskAdmissionGates;
 use flume::Sender;
 use parking_lot::Mutex;
@@ -32,7 +32,7 @@ pub(crate) type SessionDepartureHook = Arc<dyn Fn(NodeId, u64) + Send + Sync>;
 pub struct PeerHello {
     pub node: NodeId,
     pub generation: u64,
-    pub capabilities: NodeCapabilities,
+    pub capabilities: ProcessCapabilities,
     pub task_gates: TaskAdmissionGates,
 }
 
@@ -76,7 +76,7 @@ impl Drop for SessionTask {
 pub struct PeerSession {
     pub peer: NodeId,
     pub generation: u64,
-    pub capabilities: NodeCapabilities,
+    pub capabilities: ProcessCapabilities,
     outbound_credit: AtomicU32,
     app_tx: Mutex<Option<Sender<Budgeted<WireFrame>>>>,
     reply_tx: Mutex<Option<Sender<QueuedReply>>>,

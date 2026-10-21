@@ -93,7 +93,7 @@ fn facts(id: u128, generation: u64, accepting: bool) -> MemberFacts {
         generation,
         accepting,
         task_gates: TaskAdmissionGates::OPEN,
-        capabilities: NodeCapabilities::ALL,
+        capabilities: ProcessCapabilities::ALL,
         resident_hosting: true,
     }
 }
@@ -115,7 +115,7 @@ fn projection_digest_changes_with_any_placement_relevant_fact() {
     let mut gates = base;
     gates[0].task_gates = TaskAdmissionGates::CLOSED;
     let mut capabilities = base;
-    capabilities[0].capabilities = NodeCapabilities::TASK_EXECUTION;
+    capabilities[0].capabilities = ProcessCapabilities::TASK_EXECUTION;
     let digests = [
         projection_digest(&base),
         projection_digest(&generation),

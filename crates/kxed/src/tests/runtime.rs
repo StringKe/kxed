@@ -32,7 +32,7 @@ fn ask_errors_map_to_transport_specific_http_statuses() {
 #[tokio::test(start_paused = true)]
 async fn child_shutdown_timeout_is_shared_across_all_tasks() {
     let mut config = InternalFabricConfig::with_ephemeral_ports().expect("config");
-    config.capabilities = NodeCapabilities::PUBLIC_CONNECTIONS;
+    config.capabilities = ProcessCapabilities::PUBLIC_CONNECTIONS;
     let runtime = boot_runtime(config, 1, Duration::from_secs(30), None)
         .await
         .expect("runtime");
@@ -61,7 +61,7 @@ async fn child_shutdown_timeout_is_shared_across_all_tasks() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn completed_child_tasks_remove_themselves_from_the_registry() {
     let mut config = InternalFabricConfig::with_ephemeral_ports().expect("config");
-    config.capabilities = NodeCapabilities::PUBLIC_CONNECTIONS;
+    config.capabilities = ProcessCapabilities::PUBLIC_CONNECTIONS;
     let runtime = boot_runtime(config, 1, Duration::from_secs(30), None)
         .await
         .expect("runtime");
@@ -85,7 +85,7 @@ async fn completed_child_tasks_remove_themselves_from_the_registry() {
 #[tokio::test]
 async fn saturated_admission_skips_registry_without_completion_hint() {
     let mut config = InternalFabricConfig::with_ephemeral_ports().expect("config");
-    config.capabilities = NodeCapabilities::PUBLIC_CONNECTIONS;
+    config.capabilities = ProcessCapabilities::PUBLIC_CONNECTIONS;
     let runtime = boot_runtime(config, 1, Duration::from_secs(30), None)
         .await
         .expect("runtime");
@@ -112,7 +112,7 @@ async fn saturated_admission_skips_registry_without_completion_hint() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn completion_hint_reaps_handle_before_retrying_admission() {
     let mut config = InternalFabricConfig::with_ephemeral_ports().expect("config");
-    config.capabilities = NodeCapabilities::PUBLIC_CONNECTIONS;
+    config.capabilities = ProcessCapabilities::PUBLIC_CONNECTIONS;
     let runtime = boot_runtime(config, 1, Duration::from_secs(30), None)
         .await
         .expect("runtime");
@@ -154,7 +154,7 @@ async fn completion_hint_reaps_handle_before_retrying_admission() {
 #[tokio::test]
 async fn ready_metric_uses_the_same_live_predicate_as_readyz() {
     let mut config = InternalFabricConfig::with_ephemeral_ports().expect("config");
-    config.capabilities = NodeCapabilities::PUBLIC_CONNECTIONS;
+    config.capabilities = ProcessCapabilities::PUBLIC_CONNECTIONS;
     let runtime = boot_runtime(config, 1, Duration::from_secs(30), None)
         .await
         .expect("runtime");
@@ -177,7 +177,7 @@ async fn ready_metric_uses_the_same_live_predicate_as_readyz() {
 #[tokio::test]
 async fn runtime_failure_lowers_readiness_and_is_returned_by_shutdown() {
     let mut config = InternalFabricConfig::with_ephemeral_ports().expect("config");
-    config.capabilities = NodeCapabilities::PUBLIC_CONNECTIONS;
+    config.capabilities = ProcessCapabilities::PUBLIC_CONNECTIONS;
     let runtime = boot_runtime(config, 1, Duration::from_secs(30), None)
         .await
         .expect("runtime");
@@ -279,7 +279,7 @@ async fn fabric_kernel_stops_after_plugin_shutdown() {
     let dropped = Arc::new(AtomicBool::new(false));
     let shutdown_polled = Arc::new(AtomicBool::new(false));
     let mut config = InternalFabricConfig::with_ephemeral_ports().expect("config");
-    config.capabilities = NodeCapabilities::PUBLIC_CONNECTIONS;
+    config.capabilities = ProcessCapabilities::PUBLIC_CONNECTIONS;
     let mut manager = PluginManager::new();
     let mut kernel = FabricKernel::boot(config, manager.readiness())
         .await

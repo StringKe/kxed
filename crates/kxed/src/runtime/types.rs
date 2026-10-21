@@ -14,7 +14,7 @@ use crate::topic::TopicFanout;
 use crate::AppErr;
 use kxed_core::{WsGetFn, WsHandlerFn};
 use kxed_event::EventService;
-use kxed_fabric::{FabricHandle, NodeCapabilities};
+use kxed_fabric::{FabricHandle, ProcessCapabilities};
 use kxed_presence::PresenceRuntime;
 use parking_lot::{Mutex, RwLock};
 use std::collections::HashMap;
@@ -256,7 +256,7 @@ pub(crate) struct Runtime {
     pub(crate) fabric: FabricHandle,
     pub(crate) dispatch_load: Arc<crate::mailbox::DispatchLoad>,
     pub(crate) placement_readiness: Arc<super::placement::PlacementReadiness>,
-    pub(crate) capabilities: NodeCapabilities,
+    pub(crate) capabilities: ProcessCapabilities,
     pub(crate) presence: Arc<PresenceRuntime>,
     pub(crate) ready: Arc<AtomicBool>,
     pub(super) operational: AtomicBool,

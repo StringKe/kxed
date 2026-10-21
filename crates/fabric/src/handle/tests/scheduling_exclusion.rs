@@ -1,10 +1,10 @@
 use super::*;
 
-fn scheduler() -> NodeCapabilities {
-    NodeCapabilities::TASK_EXECUTION | NodeCapabilities::TASK_SCHEDULING
+fn scheduler() -> ProcessCapabilities {
+    ProcessCapabilities::TASK_EXECUTION | ProcessCapabilities::TASK_SCHEDULING
 }
 
-async fn handle_with(capabilities: NodeCapabilities, hosting: bool) -> FabricHandle {
+async fn handle_with(capabilities: ProcessCapabilities, hosting: bool) -> FabricHandle {
     let mut config = FabricSettings::with_ephemeral_ports().expect("scheduling config");
     config.capabilities = capabilities;
     config.placement_quorum = 2;
@@ -95,9 +95,9 @@ async fn a_reported_local_scheduler_leaves_its_own_cron_candidates() {
 /// 两个角色各自截断：唯一的 scheduler 兼 hosting 被隔离时只退出 Resident 候选集，Cron 不被排空。
 #[tokio::test]
 async fn the_only_scheduler_is_excluded_from_hosting_alone() {
-    let handle = handle_with(NodeCapabilities::TASK_EXECUTION, true).await;
+    let handle = handle_with(ProcessCapabilities::TASK_EXECUTION, true).await;
     let isolated = live_peer(20, 1, scheduler());
-    let [first, second] = [30, 40].map(|id| live_peer(id, 1, NodeCapabilities::TASK_EXECUTION));
+    let [first, second] = [30, 40].map(|id| live_peer(id, 1, ProcessCapabilities::TASK_EXECUTION));
     update_test_members(
         &handle,
         &[
@@ -114,7 +114,7 @@ async fn the_only_scheduler_is_excluded_from_hosting_alone() {
 /// 三个 scheduler 互相报告时分辨不出被隔离者，一个都不排除。
 #[tokio::test]
 async fn a_symmetric_scheduler_report_graph_excludes_nobody() {
-    let handle = handle_with(NodeCapabilities::TASK_EXECUTION, false).await;
+    let handle = handle_with(ProcessCapabilities::TASK_EXECUTION, false).await;
     let [a, b, c] = [20, 30, 40].map(scheduling_peer);
     update_test_members(
         &handle,

@@ -8,7 +8,7 @@ use crate::plugins::livecell::mesh::{
 use bytes::Bytes;
 use kxed_core::Reject;
 use kxed_fabric::{
-    AskError, AskHandlerError, Dest, EnvelopeParts, FabricHandle, NodeCapabilities, NodeId,
+    AskError, AskHandlerError, Dest, EnvelopeParts, FabricHandle, NodeId, ProcessCapabilities,
     ReplyParts,
 };
 use std::sync::Arc;
@@ -86,7 +86,7 @@ impl LivecellMesh for FabricLivecellMesh {
     fn accepts_public_connections(&self) -> bool {
         self.fabric
             .capabilities()
-            .contains(NodeCapabilities::PUBLIC_CONNECTIONS)
+            .contains(ProcessCapabilities::PUBLIC_CONNECTIONS)
     }
 
     fn tell(&self, target: OwnerId, header: Bytes, payload: Bytes) -> Result<(), Reject> {

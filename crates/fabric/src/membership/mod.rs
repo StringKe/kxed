@@ -1,7 +1,7 @@
 use crate::auth::FabricKeyring;
 use crate::config::FabricSettings;
 use crate::placement::MemberFacts;
-use crate::types::{NodeCapabilities, NodeId, MAX_NODES};
+use crate::types::{NodeId, ProcessCapabilities, MAX_NODES};
 use crate::TaskAdmissionGates;
 use chitchat::{
     spawn_chitchat, Chitchat, ChitchatConfig, ChitchatHandle, ChitchatId, FailureDetectorConfig,
@@ -249,7 +249,7 @@ pub struct LivePeer {
     pub generation: u64,
     pub gossip_addr: SocketAddr,
     pub fabric_addr: SocketAddr,
-    pub capabilities: NodeCapabilities,
+    pub capabilities: ProcessCapabilities,
     pub accepting: bool,
     pub task_gates: TaskAdmissionGates,
     pub queue_depth: u32,

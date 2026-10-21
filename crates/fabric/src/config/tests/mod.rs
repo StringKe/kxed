@@ -95,7 +95,7 @@ fn repository_ignores_framework_capability_sections() {
         .load()
         .unwrap();
     let config = FabricSettings::from_repository(&repository).unwrap();
-    assert_eq!(config.capabilities, NodeCapabilities::ALL);
+    assert_eq!(config.capabilities, ProcessCapabilities::ALL);
 }
 
 #[test]

@@ -67,7 +67,7 @@ async fn a_local_admission_panic_is_contained_like_a_remote_one() {
 /// 已进入停机的节点不再回 ADMITTED：安装阶段一定会拒绝，对端装上的 session 只剩 EOF。
 #[tokio::test]
 async fn a_node_that_began_shutdown_refuses_admission() {
-    let handle = local_with_capabilities(NodeCapabilities::ALL, CountingHandler::new()).await;
+    let handle = local_with_capabilities(ProcessCapabilities::ALL, CountingHandler::new()).await;
     let peer = FabricHandle::local_only(CountingHandler::new()).await;
     update_test_members(&handle, &[member_of(&peer)]);
     let hello = local_hello(&peer.inner);

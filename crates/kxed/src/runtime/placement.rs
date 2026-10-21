@@ -156,11 +156,11 @@ mod tests {
 
     #[tokio::test]
     async fn a_placement_hosting_process_without_candidates_stops_declaring_readiness() {
-        use kxed_fabric::{FabricSettings as InternalFabricConfig, NodeCapabilities};
+        use kxed_fabric::{FabricSettings as InternalFabricConfig, ProcessCapabilities};
         use std::sync::atomic::Ordering as AtomicOrdering;
 
         let mut config = InternalFabricConfig::with_ephemeral_ports().expect("config");
-        config.capabilities = NodeCapabilities::PUBLIC_CONNECTIONS;
+        config.capabilities = ProcessCapabilities::PUBLIC_CONNECTIONS;
         let runtime = super::super::boot_runtime(config, 1, Duration::from_secs(30), None)
             .await
             .expect("runtime");
@@ -185,11 +185,11 @@ mod tests {
     /// 两次探针之间的恢复没有被 /readyz 看到，也必须重新开始窗口，否则多段短抖动会被累计成一次长 degraded。
     #[tokio::test]
     async fn a_recovery_between_probes_restarts_the_grace_window() {
-        use kxed_fabric::{FabricSettings as InternalFabricConfig, NodeCapabilities};
+        use kxed_fabric::{FabricSettings as InternalFabricConfig, ProcessCapabilities};
         use std::sync::atomic::Ordering as AtomicOrdering;
 
         let mut config = InternalFabricConfig::with_ephemeral_ports().expect("config");
-        config.capabilities = NodeCapabilities::PUBLIC_CONNECTIONS;
+        config.capabilities = ProcessCapabilities::PUBLIC_CONNECTIONS;
         let runtime = super::super::boot_runtime(config, 1, Duration::from_secs(30), None)
             .await
             .expect("runtime");

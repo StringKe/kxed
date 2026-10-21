@@ -2,7 +2,7 @@ use crate::config::{check_single_connection, PresenceConfig};
 use crate::types::SHUTDOWN_LIMIT;
 use crate::PresenceRuntime;
 use kxed_core::plugin::{Plugin, PluginResult, PluginRun, PluginStop};
-use kxed_core::{ConnectionControl, ConnectionControlHandle, ProcessTopology};
+use kxed_core::{ConnectionControl, ProcessTopology, SharedConnectionControl};
 use kxed_fabric::{FabricHandle, Uid};
 use std::sync::Arc;
 use std::time::Duration;
@@ -29,8 +29,8 @@ impl PresenceService {
         self.runtime.online_count()
     }
 
-    pub fn local_online_count(&self) -> usize {
-        self.runtime.local_online_count()
+    pub fn online_count_local(&self) -> usize {
+        self.runtime.online_count_local()
     }
 
     pub fn topic_presence(
@@ -67,7 +67,7 @@ impl Plugin for PresencePlugin {
         self.single_connection_configured = config.single_connection;
         let control: Arc<dyn ConnectionControl> = runtime.clone();
         let provided = ctx
-            .provide(ConnectionControlHandle::new(control))
+            .provide(SharedConnectionControl::new(control))
             .and_then(|_| {
                 ctx.provide(PresenceService {
                     runtime: runtime.clone(),

@@ -6,7 +6,7 @@ use kxed_core::plugin::PluginManager;
 use kxed_fabric::placement::{hrw_winner, key_digest};
 use kxed_fabric::{
     AskError, AskHandlerError, Dest, Envelope, FabricHandle, FabricSettings, MailboxHandler,
-    NodeCapabilities, NodeId, KIND_RESIDENT_CALL, KIND_RESIDENT_RELEASE,
+    NodeId, ProcessCapabilities, KIND_RESIDENT_CALL, KIND_RESIDENT_RELEASE,
 };
 use kxed_resident::{
     decode_bounded, dispatch_call, dispatch_release, encode_bounded, Resident, ResidentCallFrame,
@@ -109,7 +109,7 @@ fn node_config(seeds: Vec<String>) -> FabricSettings {
         node_id: NodeId(u128::from(NEXT.fetch_add(1, Ordering::Relaxed))),
         generation: 1,
         cluster_id: "kxed-resident-inbound-saturation".to_string(),
-        capabilities: NodeCapabilities::TASK_EXECUTION,
+        capabilities: ProcessCapabilities::TASK_EXECUTION,
         cluster_bind: any,
         gossip_bind: any,
         cluster_advertise: any,

@@ -3,7 +3,7 @@ use super::*;
 #[tokio::test]
 async fn process_without_job_executor_rejects_misrouted_work() {
     let mut config = InternalFabricConfig::with_ephemeral_ports().expect("config");
-    config.capabilities = NodeCapabilities::PUBLIC_CONNECTIONS;
+    config.capabilities = ProcessCapabilities::PUBLIC_CONNECTIONS;
     let runtime = boot_runtime(config, 1, Duration::from_secs(30), None)
         .await
         .expect("runtime");

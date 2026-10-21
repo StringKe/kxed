@@ -35,7 +35,7 @@ impl PresenceRuntime {
             .sum()
     }
 
-    pub fn local_online_count(&self) -> usize {
+    pub fn online_count_local(&self) -> usize {
         if self.closed.load(Ordering::Acquire) {
             return 0;
         }

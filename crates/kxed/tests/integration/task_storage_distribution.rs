@@ -6,8 +6,8 @@ use kxed::prelude::*;
 use kxed::task::storage::{SqlTaskStore, SqlTaskStoreConfig};
 use kxed::task::{TaskHandle, TaskOutcome, TaskResult, TaskService, TaskSpec, TaskStatus};
 use kxed_fabric::{
-    AskHandlerError, Envelope, FabricHandle, FabricSettings, MailboxHandler, NodeCapabilities,
-    NodeId,
+    AskHandlerError, Envelope, FabricHandle, FabricSettings, MailboxHandler, NodeId,
+    ProcessCapabilities,
 };
 use kxed_task::TaskSettings;
 use std::future::Future;
@@ -62,7 +62,7 @@ fn executor_fabric_config(seeds: Vec<String>) -> FabricSettings {
         node_id: unique_node_id(),
         generation: 1,
         cluster_id: crate::support::cluster_id(),
-        capabilities: NodeCapabilities::TASK_EXECUTION,
+        capabilities: ProcessCapabilities::TASK_EXECUTION,
         cluster_bind: cluster_addr,
         gossip_bind: gossip_addr,
         cluster_advertise: cluster_addr,

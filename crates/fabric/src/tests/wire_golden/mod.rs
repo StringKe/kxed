@@ -42,7 +42,7 @@ fn hello() -> (PeerHello, WireShapes) {
     let hello = PeerHello {
         node: NodeId(0x0102),
         generation: 3,
-        capabilities: NodeCapabilities::ALL,
+        capabilities: ProcessCapabilities::ALL,
         task_gates: TaskAdmissionGates::OPEN,
     };
     let shapes = WireShapes::new(vec![FabricWireShape {
@@ -157,7 +157,7 @@ fn gossip_values() -> Vec<(&'static str, String)> {
         ("keys", keys.join(",")),
         (
             "capabilities",
-            capability_gossip_value(NodeCapabilities::ALL),
+            capability_gossip_value(ProcessCapabilities::ALL),
         ),
         (
             "task gates",

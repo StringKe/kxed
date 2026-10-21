@@ -2,7 +2,8 @@ use super::*;
 
 async fn hosting_handle(quorum: u16) -> FabricHandle {
     let mut config = FabricSettings::with_ephemeral_ports().expect("silence config");
-    config.capabilities = NodeCapabilities::TASK_EXECUTION | NodeCapabilities::PUBLIC_CONNECTIONS;
+    config.capabilities =
+        ProcessCapabilities::TASK_EXECUTION | ProcessCapabilities::PUBLIC_CONNECTIONS;
     config.placement_quorum = quorum;
     let handle = boot_inner(config, Arc::new(EchoHandler), false, Arc::new(|| true))
         .await
@@ -32,8 +33,8 @@ fn candidates(handle: &FabricHandle) -> Vec<NodeId> {
 #[tokio::test]
 async fn a_silent_member_leaves_the_candidates_only_once_a_quorum_reports_it() {
     let handle = hosting_handle(2).await;
-    let heard = live_peer(20, 1, NodeCapabilities::TASK_EXECUTION);
-    let silent = live_peer(30, 1, NodeCapabilities::TASK_EXECUTION);
+    let heard = live_peer(20, 1, ProcessCapabilities::TASK_EXECUTION);
+    let silent = live_peer(30, 1, ProcessCapabilities::TASK_EXECUTION);
     update_test_members(&handle, &[heard.clone(), silent.clone()]);
     tokio::time::pause();
     handle.observe_placement_silence(&handle.inner.members.load());
@@ -72,7 +73,7 @@ async fn a_silent_member_leaves_the_candidates_only_once_a_quorum_reports_it() {
 #[tokio::test]
 async fn a_report_clears_only_after_a_ttl_of_continuous_probes() {
     let handle = hosting_handle(2).await;
-    let peer = live_peer(20, 1, NodeCapabilities::TASK_EXECUTION);
+    let peer = live_peer(20, 1, ProcessCapabilities::TASK_EXECUTION);
     update_test_members(&handle, std::slice::from_ref(&peer));
     tokio::time::pause();
     handle.observe_placement_silence(&handle.inner.members.load());
@@ -113,7 +114,7 @@ async fn a_report_clears_only_after_a_ttl_of_continuous_probes() {
 #[tokio::test]
 async fn sparse_probes_never_clear_a_report() {
     let handle = hosting_handle(2).await;
-    let peer = live_peer(20, 1, NodeCapabilities::TASK_EXECUTION);
+    let peer = live_peer(20, 1, ProcessCapabilities::TASK_EXECUTION);
     update_test_members(&handle, std::slice::from_ref(&peer));
     tokio::time::pause();
     handle.observe_placement_silence(&handle.inner.members.load());
@@ -142,7 +143,7 @@ async fn sparse_probes_never_clear_a_report() {
 #[tokio::test]
 async fn a_stalled_local_tick_does_not_blame_its_peers() {
     let handle = hosting_handle(2).await;
-    let peer = live_peer(20, 1, NodeCapabilities::TASK_EXECUTION);
+    let peer = live_peer(20, 1, ProcessCapabilities::TASK_EXECUTION);
     update_test_members(&handle, std::slice::from_ref(&peer));
     tokio::time::pause();
     handle.observe_placement_silence(&handle.inner.members.load());
@@ -172,8 +173,8 @@ async fn a_stalled_local_tick_does_not_blame_its_peers() {
 async fn only_current_members_count_as_reporters_and_subjects() {
     let handle = hosting_handle(2).await;
     let local = handle.local_id();
-    let first = live_peer(20, 1, NodeCapabilities::TASK_EXECUTION);
-    let second = live_peer(30, 1, NodeCapabilities::TASK_EXECUTION);
+    let first = live_peer(20, 1, ProcessCapabilities::TASK_EXECUTION);
+    let second = live_peer(30, 1, ProcessCapabilities::TASK_EXECUTION);
     let departed = NodeId(40);
     update_test_members(
         &handle,
@@ -203,8 +204,8 @@ async fn only_current_members_count_as_reporters_and_subjects() {
 async fn a_symmetric_report_graph_does_not_empty_the_candidates() {
     let handle = hosting_handle(2).await;
     let local = handle.local_id();
-    let flaky = live_peer(20, 1, NodeCapabilities::TASK_EXECUTION);
-    let isolated = live_peer(30, 1, NodeCapabilities::TASK_EXECUTION);
+    let flaky = live_peer(20, 1, ProcessCapabilities::TASK_EXECUTION);
+    let isolated = live_peer(30, 1, ProcessCapabilities::TASK_EXECUTION);
     update_test_members(&handle, &[flaky.clone(), isolated.clone()]);
     tokio::time::pause();
     handle.observe_placement_silence(&handle.inner.members.load());
@@ -258,7 +259,7 @@ async fn the_isolated_layer_is_peeled_before_its_votes_count() {
     let handle = hosting_handle(3).await;
     let local = handle.local_id();
     let [b, c, x, y] =
-        [20, 30, 40, 50].map(|id| live_peer(id, 1, NodeCapabilities::TASK_EXECUTION));
+        [20, 30, 40, 50].map(|id| live_peer(id, 1, ProcessCapabilities::TASK_EXECUTION));
     update_test_members(&handle, &[b.clone(), c.clone(), x.clone(), y.clone()]);
     tokio::time::pause();
     handle.observe_placement_silence(&handle.inner.members.load());
@@ -295,11 +296,11 @@ async fn the_isolated_layer_is_peeled_before_its_votes_count() {
 #[tokio::test]
 async fn non_hosting_members_and_a_single_vote_never_exclude() {
     let handle = hosting_handle(2).await;
-    let isolated = live_peer(20, 1, NodeCapabilities::TASK_EXECUTION);
-    let second = live_peer(30, 1, NodeCapabilities::TASK_EXECUTION);
+    let isolated = live_peer(20, 1, ProcessCapabilities::TASK_EXECUTION);
+    let second = live_peer(30, 1, ProcessCapabilities::TASK_EXECUTION);
     let gateway = LivePeer {
         resident_hosting: false,
-        ..live_peer(50, 1, NodeCapabilities::TASK_EXECUTION)
+        ..live_peer(50, 1, ProcessCapabilities::TASK_EXECUTION)
     };
     update_test_members(
         &handle,
@@ -308,7 +309,7 @@ async fn non_hosting_members_and_a_single_vote_never_exclude() {
             reporting(&second, &[isolated.id, gateway.id]),
             reporting(&gateway, &[isolated.id]),
             reporting(
-                &live_peer(40, 1, NodeCapabilities::TASK_EXECUTION),
+                &live_peer(40, 1, ProcessCapabilities::TASK_EXECUTION),
                 &[isolated.id, gateway.id],
             ),
         ],

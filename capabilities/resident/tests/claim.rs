@@ -4,7 +4,7 @@
 
 use kxed_core::plugin::PluginManager;
 use kxed_fabric::placement::{hrw_winner, key_digest};
-use kxed_fabric::{FabricHandle, FabricSettings, NodeCapabilities, NodeId, PLACEMENT_PROBE_TTL};
+use kxed_fabric::{FabricHandle, FabricSettings, NodeId, ProcessCapabilities, PLACEMENT_PROBE_TTL};
 use kxed_resident::{
     Resident, ResidentCtx, ResidentId, ResidentPlugin, ResidentRegistration,
     ResidentReleaseOutcome, ResidentService, ResidentSettings,
@@ -71,7 +71,7 @@ fn node_config(seeds: Vec<String>) -> FabricSettings {
         node_id: unique_node_id(),
         generation: 1,
         cluster_id: "kxed-resident-claim-tests".to_string(),
-        capabilities: NodeCapabilities::TASK_EXECUTION,
+        capabilities: ProcessCapabilities::TASK_EXECUTION,
         cluster_bind: cluster_addr,
         gossip_bind: gossip_addr,
         cluster_advertise: cluster_addr,

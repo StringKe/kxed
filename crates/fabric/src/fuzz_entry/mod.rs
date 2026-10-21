@@ -144,12 +144,12 @@ fn handshake_seed() -> Vec<u8> {
 
 fn hello_seed() -> Vec<u8> {
     use crate::session::PeerHello;
-    use crate::types::{NodeCapabilities, NodeId};
+    use crate::types::{NodeId, ProcessCapabilities};
     use crate::wire_shape::{FabricWireShape, WireShapes};
     let hello = PeerHello {
         node: NodeId(0x0123_4567_89ab_cdef),
         generation: 42,
-        capabilities: NodeCapabilities::ALL,
+        capabilities: ProcessCapabilities::ALL,
         task_gates: crate::TaskAdmissionGates::OPEN,
     };
     let shapes = WireShapes::from_ascending(vec![

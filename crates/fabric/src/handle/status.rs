@@ -1,7 +1,7 @@
 use super::{departed_in_view, FabricHandle};
 use crate::metrics::Metrics;
 use crate::session::PresenceTable;
-use crate::types::{NodeCapabilities, NodeId, Reject, Uid};
+use crate::types::{NodeId, ProcessCapabilities, Reject, Uid};
 use crate::TaskAdmissionGates;
 use bytes::Bytes;
 use std::net::SocketAddr;
@@ -21,7 +21,7 @@ impl FabricHandle {
         self.inner.generation
     }
 
-    pub fn capabilities(&self) -> NodeCapabilities {
+    pub fn capabilities(&self) -> ProcessCapabilities {
         self.inner.capabilities
     }
 

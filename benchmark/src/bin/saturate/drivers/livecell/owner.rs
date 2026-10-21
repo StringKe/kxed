@@ -3,7 +3,7 @@
 use kxed::serde_json::{json, Value};
 use kxed_fabric::{
     AskHandlerError, Envelope, EnvelopeParts, FabricHandle, FabricSettings, InboundMode,
-    MailboxHandler, NodeCapabilities, NodeId, Reject, ReplyParts,
+    MailboxHandler, NodeId, ProcessCapabilities, Reject, ReplyParts,
 };
 use std::future::Future;
 use std::net::SocketAddr;
@@ -94,7 +94,7 @@ pub(super) async fn boot(owner: Arc<Owner>) -> Result<FabricHandle, String> {
         node_id: NodeId(0xBEEF),
         generation: 1,
         cluster_id: "kxed".to_string(),
-        capabilities: NodeCapabilities::PUBLIC_CONNECTIONS,
+        capabilities: ProcessCapabilities::PUBLIC_CONNECTIONS,
         cluster_bind: cluster,
         gossip_bind: gossip,
         cluster_advertise: cluster,

@@ -1,4 +1,4 @@
-use crate::types::{NodeCapabilities, NodeId};
+use crate::types::{NodeId, ProcessCapabilities};
 use std::net::{IpAddr, SocketAddr};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use thiserror::Error;
@@ -42,7 +42,7 @@ pub struct FabricSettings {
     pub node_id: NodeId,
     pub generation: u64,
     pub cluster_id: String,
-    pub capabilities: NodeCapabilities,
+    pub capabilities: ProcessCapabilities,
     pub cluster_bind: SocketAddr,
     pub gossip_bind: SocketAddr,
     pub cluster_advertise: SocketAddr,
@@ -149,7 +149,7 @@ impl FabricSettings {
             node_id,
             generation,
             cluster_id: get("CLUSTER_ID")?.unwrap_or_else(|| "kxed".into()),
-            capabilities: NodeCapabilities::ALL,
+            capabilities: ProcessCapabilities::ALL,
             cluster_bind,
             gossip_bind,
             cluster_advertise,
@@ -222,7 +222,7 @@ impl FabricSettings {
             node_id,
             generation,
             cluster_id: settings.cluster.id.clone(),
-            capabilities: NodeCapabilities::ALL,
+            capabilities: ProcessCapabilities::ALL,
             cluster_bind,
             gossip_bind,
             cluster_advertise,

@@ -7,7 +7,7 @@ use bytes::Bytes;
 use kxed::{app::AppCtxAccess as _, app::Running, config::ConfigLoader, App};
 use kxed_fabric::{
     AskHandlerError, Envelope, EnvelopeParts, FabricHandle, FabricSettings, InboundMode,
-    MailboxHandler, NodeCapabilities, NodeId, ReplyParts,
+    MailboxHandler, NodeId, ProcessCapabilities, ReplyParts,
 };
 use std::future::Future;
 use std::net::SocketAddr;
@@ -264,7 +264,7 @@ pub(crate) async fn peer_fabric_with(node: u128, handler: Arc<dyn MailboxHandler
         node_id: NodeId(node),
         generation: 1,
         cluster_id: crate::support::cluster_id(),
-        capabilities: NodeCapabilities::PUBLIC_CONNECTIONS,
+        capabilities: ProcessCapabilities::PUBLIC_CONNECTIONS,
         cluster_bind: cluster_addr,
         gossip_bind: gossip_addr,
         cluster_advertise: cluster_addr,

@@ -8,7 +8,7 @@ fn base_state() -> (ChitchatId, NodeState) {
     state.set("fabric_addr", addr.to_string());
     state.set(
         "capabilities",
-        capability_gossip_value(NodeCapabilities::TASK_EXECUTION),
+        capability_gossip_value(ProcessCapabilities::TASK_EXECUTION),
     );
     state.set(
         "task_gates",

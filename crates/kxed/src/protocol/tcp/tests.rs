@@ -2,7 +2,7 @@ use super::*;
 use crate::protocol::connection::new_connection;
 use crate::protocol::support::EventCount;
 use crate::runtime::{boot_runtime, ConnectionProtocol, Runtime, TcpFn};
-use kxed_fabric::{FabricSettings as InternalFabricConfig, NodeCapabilities};
+use kxed_fabric::{FabricSettings as InternalFabricConfig, ProcessCapabilities};
 use std::io::ErrorKind;
 use std::pin::Pin;
 use std::sync::atomic::Ordering;
@@ -34,7 +34,7 @@ impl AsyncRead for EndingPeer {
 
 async fn test_runtime() -> Arc<Runtime> {
     let mut config = InternalFabricConfig::with_ephemeral_ports().expect("config");
-    config.capabilities = NodeCapabilities::PUBLIC_CONNECTIONS;
+    config.capabilities = ProcessCapabilities::PUBLIC_CONNECTIONS;
     boot_runtime(config, 1, Duration::from_millis(1), None)
         .await
         .expect("runtime")

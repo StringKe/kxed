@@ -6,7 +6,7 @@ static WS_PIPELINE_CALLS: std::sync::atomic::AtomicUsize = std::sync::atomic::At
 #[tokio::test]
 async fn shutdown_closes_http_request_admission() {
     let mut config = InternalFabricConfig::with_ephemeral_ports().expect("config");
-    config.capabilities = NodeCapabilities::PUBLIC_CONNECTIONS;
+    config.capabilities = ProcessCapabilities::PUBLIC_CONNECTIONS;
     let runtime = boot_runtime(config, 1, Duration::from_secs(30), None)
         .await
         .expect("runtime");
@@ -39,7 +39,7 @@ async fn shutdown_closes_http_request_admission() {
 #[tokio::test]
 async fn http_operations_admission_has_independent_capacity() {
     let mut config = InternalFabricConfig::with_ephemeral_ports().expect("config");
-    config.capabilities = NodeCapabilities::PUBLIC_CONNECTIONS;
+    config.capabilities = ProcessCapabilities::PUBLIC_CONNECTIONS;
     let runtime = boot_runtime(config, 1, Duration::from_secs(30), None)
         .await
         .expect("runtime");

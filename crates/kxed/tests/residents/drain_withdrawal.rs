@@ -9,8 +9,8 @@ use kxed::plugin::{PluginManager, PluginReadiness};
 use kxed::task::{AppCtxTasks, NormalTask, TaskAffinity, TaskCtx, TaskService};
 use kxed::{App, AppCtx, AppErr};
 use kxed_fabric::{
-    AskHandlerError, Envelope, FabricHandle, FabricSettings, InboundMode, MailboxHandler,
-    NodeCapabilities, NodeId, Reject, KIND_RESERVED, KIND_TASK_EXECUTE,
+    AskHandlerError, Envelope, FabricHandle, FabricSettings, InboundMode, MailboxHandler, NodeId,
+    ProcessCapabilities, Reject, KIND_RESERVED, KIND_TASK_EXECUTE,
 };
 use std::future::Future;
 use std::net::SocketAddr;
@@ -115,7 +115,7 @@ async fn start_peer(store: Arc<kxed::task::storage::SqlTaskStore>) -> Peer {
         node_id: NodeId(0xC1),
         generation: 1,
         cluster_id: crate::support::cluster_id(),
-        capabilities: NodeCapabilities::TASK_EXECUTION,
+        capabilities: ProcessCapabilities::TASK_EXECUTION,
         cluster_bind: ephemeral,
         gossip_bind: ephemeral,
         cluster_advertise: ephemeral,

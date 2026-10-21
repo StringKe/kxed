@@ -1,7 +1,7 @@
 use super::{Inner, NodeTargets};
 use crate::membership::LivePeer;
 use crate::session::PeerHello;
-use crate::types::{NodeCapabilities, NodeId, MAX_NODES};
+use crate::types::{NodeId, ProcessCapabilities, MAX_NODES};
 use crate::TaskAdmissionGates;
 use std::collections::HashMap;
 
@@ -22,12 +22,16 @@ impl MembershipProjection {
         for peer in peers.values().filter(|peer| {
             peer.accepting && peer.task_gates.contains(TaskAdmissionGates::EXTERNAL_ROOT)
         }) {
-            if peer.work_intake && peer.capabilities.contains(NodeCapabilities::TASK_EXECUTION) {
+            if peer.work_intake
+                && peer
+                    .capabilities
+                    .contains(ProcessCapabilities::TASK_EXECUTION)
+            {
                 task_executors.push(peer.id);
             }
             if peer
                 .capabilities
-                .contains(NodeCapabilities::TASK_SCHEDULING)
+                .contains(ProcessCapabilities::TASK_SCHEDULING)
             {
                 task_schedulers.push(peer.id);
             }
@@ -41,10 +45,10 @@ impl MembershipProjection {
         }
     }
 
-    pub(super) fn eligible(&self, required: NodeCapabilities) -> &[NodeId] {
-        if required == NodeCapabilities::TASK_EXECUTION {
+    pub(super) fn eligible(&self, required: ProcessCapabilities) -> &[NodeId] {
+        if required == ProcessCapabilities::TASK_EXECUTION {
             self.task_executors.as_slice()
-        } else if required == NodeCapabilities::TASK_SCHEDULING {
+        } else if required == ProcessCapabilities::TASK_SCHEDULING {
             self.task_schedulers.as_slice()
         } else {
             &[]

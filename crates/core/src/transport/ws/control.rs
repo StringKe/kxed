@@ -52,7 +52,7 @@ impl CloseReason {
 }
 
 /// 按 uid 断开全部连接的能力。kernel 只描述合同，实现由 Presence 提供并注入 `AppState`，
-/// 认证 plugin 撤销凭据后经 [`ConnectionControlHandle`] 调用它，不必依赖 facade。
+/// 认证 plugin 撤销凭据后经 [`SharedConnectionControl`] 调用它，不必依赖 facade。
 pub trait ConnectionControl: Send + Sync + 'static {
     /// 关闭本进程上绑定到 `uid` 的连接并通知其余进程关闭各自的连接，返回本进程关闭的条数。
     /// # Errors
@@ -62,9 +62,9 @@ pub trait ConnectionControl: Send + Sync + 'static {
 
 /// `AppState` 里的连接控制入口；没有 Presence 的上下文（离线命令、单元测试）里不存在。
 #[derive(Clone)]
-pub struct ConnectionControlHandle(Arc<dyn ConnectionControl>);
+pub struct SharedConnectionControl(Arc<dyn ConnectionControl>);
 
-impl ConnectionControlHandle {
+impl SharedConnectionControl {
     pub fn new(control: Arc<dyn ConnectionControl>) -> Self {
         Self(control)
     }

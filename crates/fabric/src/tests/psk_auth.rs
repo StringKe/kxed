@@ -1,7 +1,7 @@
 use crate::auth::{FabricKey, FabricKeyring, HandshakeRole};
 use crate::session::{exchange_hello, hello_version_mismatch, preamble, PeerHello, PREAMBLE_LEN};
 use crate::wire_shape::WireShapes;
-use crate::{NodeCapabilities, NodeId, TaskAdmissionGates, HELLO_VERSION};
+use crate::{NodeId, ProcessCapabilities, TaskAdmissionGates, HELLO_VERSION};
 use kxed_core::SecretString;
 use std::io::ErrorKind;
 use std::sync::Arc;
@@ -18,7 +18,7 @@ fn sample_hello(id: u128) -> PeerHello {
     PeerHello {
         node: NodeId(id),
         generation: 1,
-        capabilities: NodeCapabilities::ALL,
+        capabilities: ProcessCapabilities::ALL,
         task_gates: TaskAdmissionGates::OPEN,
     }
 }

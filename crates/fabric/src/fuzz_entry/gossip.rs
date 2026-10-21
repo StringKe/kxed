@@ -5,7 +5,7 @@ use crate::membership::{
     placement_silent_gossip_value, placement_view_gossip_value, task_gate_gossip_value, Dropped,
     GossipKeys, GossipSealer, ReplayWindow, GOSSIP_HEADER_LEN, GOSSIP_OVERHEAD, REPLAY_WINDOW,
 };
-use crate::types::{NodeCapabilities, NodeId};
+use crate::types::{NodeId, ProcessCapabilities};
 use chitchat::{ChitchatId, NodeState};
 use std::collections::{BTreeSet, HashMap};
 use std::net::SocketAddr;
@@ -169,7 +169,7 @@ pub(super) fn seeds() -> Vec<(&'static str, Vec<u8>)> {
         format!(
             "{}={}",
             key::CAPABILITIES,
-            capability_gossip_value(NodeCapabilities::ALL)
+            capability_gossip_value(ProcessCapabilities::ALL)
         ),
         format!(
             "{}={}",

@@ -2,7 +2,8 @@ use super::*;
 
 async fn hosting_handle_with_quorum(quorum: u16) -> FabricHandle {
     let mut config = FabricSettings::with_ephemeral_ports().expect("quorum config");
-    config.capabilities = NodeCapabilities::TASK_EXECUTION | NodeCapabilities::PUBLIC_CONNECTIONS;
+    config.capabilities =
+        ProcessCapabilities::TASK_EXECUTION | ProcessCapabilities::PUBLIC_CONNECTIONS;
     config.placement_quorum = quorum;
     let handle = boot_inner(config, Arc::new(EchoHandler), false, Arc::new(|| true))
         .await
@@ -39,8 +40,8 @@ async fn lone_process_is_degraded_below_quorum() {
 #[tokio::test]
 async fn peers_only_count_when_they_confirm_the_same_projection() {
     let handle = hosting_handle_with_quorum(2).await;
-    let stale = live_peer(20, 1, NodeCapabilities::TASK_EXECUTION);
-    let missing = live_peer(30, 1, NodeCapabilities::TASK_EXECUTION);
+    let stale = live_peer(20, 1, ProcessCapabilities::TASK_EXECUTION);
+    let missing = live_peer(30, 1, ProcessCapabilities::TASK_EXECUTION);
     update_test_members(&handle, &[stale.clone(), missing.clone()]);
     assert_eq!(
         handle.resident_hosts().degraded_reason(),
@@ -74,7 +75,7 @@ async fn peers_only_count_when_they_confirm_the_same_projection() {
 #[tokio::test]
 async fn a_stale_placement_view_stops_counting_toward_quorum() {
     let handle = hosting_handle_with_quorum(2).await;
-    let peer = live_peer(20, 1, NodeCapabilities::TASK_EXECUTION);
+    let peer = live_peer(20, 1, ProcessCapabilities::TASK_EXECUTION);
     update_test_members(&handle, std::slice::from_ref(&peer));
     confirm_local_view(&handle, std::slice::from_ref(&peer));
     assert!(!handle.resident_hosts().is_degraded());
@@ -98,7 +99,7 @@ async fn a_stale_placement_view_stops_counting_toward_quorum() {
 #[tokio::test]
 async fn projection_digest_ignores_load_but_tracks_placement_facts() {
     let handle = hosting_handle_with_quorum(2).await;
-    let peer = live_peer(40, 1, NodeCapabilities::TASK_EXECUTION);
+    let peer = live_peer(40, 1, ProcessCapabilities::TASK_EXECUTION);
     update_test_members(&handle, std::slice::from_ref(&peer));
     let before = handle.local_projection_digest();
     update_test_members(
@@ -185,7 +186,7 @@ async fn quorum_below_half_of_the_live_nodes_is_reported() {
     );
 
     let peers: Vec<LivePeer> = (20..24)
-        .map(|id| live_peer(id, 1, NodeCapabilities::TASK_EXECUTION))
+        .map(|id| live_peer(id, 1, ProcessCapabilities::TASK_EXECUTION))
         .collect();
     update_test_members(&handle, &peers);
     assert_eq!(handle.placement_quorum(), 1);
@@ -216,7 +217,7 @@ async fn quorum_below_half_of_the_live_nodes_is_reported() {
 async fn a_majority_quorum_is_never_reported_as_undersized() {
     let handle = hosting_handle_with_quorum(3).await;
     let peers: Vec<LivePeer> = (20..24)
-        .map(|id| live_peer(id, 1, NodeCapabilities::TASK_EXECUTION))
+        .map(|id| live_peer(id, 1, ProcessCapabilities::TASK_EXECUTION))
         .collect();
     update_test_members(&handle, &peers);
     assert!(!handle.is_placement_quorum_undersized());
@@ -232,7 +233,7 @@ async fn in_cluster_latches_once_a_remote_member_is_observed() {
 
     update_test_members(
         &handle,
-        &[live_peer(20, 1, NodeCapabilities::TASK_EXECUTION)],
+        &[live_peer(20, 1, ProcessCapabilities::TASK_EXECUTION)],
     );
     assert!(handle.is_in_cluster());
     assert!(!handle.is_clustered(), "seeds 仍为空");
@@ -263,7 +264,7 @@ async fn in_cluster_is_true_from_configuration_alone() {
 async fn a_persistently_undersized_quorum_fails_placement_closed() {
     let handle = hosting_handle_with_quorum(1).await;
     let peers: Vec<LivePeer> = (20..24)
-        .map(|id| live_peer(id, 1, NodeCapabilities::TASK_EXECUTION))
+        .map(|id| live_peer(id, 1, ProcessCapabilities::TASK_EXECUTION))
         .collect();
     update_test_members(&handle, &peers);
     assert!(handle.is_placement_quorum_undersized());
@@ -298,7 +299,8 @@ async fn accepting_participates_in_the_local_projection_digest() {
     let accepting = Arc::new(AtomicBool::new(true));
     let flag = accepting.clone();
     let mut config = FabricSettings::with_ephemeral_ports().expect("digest config");
-    config.capabilities = NodeCapabilities::TASK_EXECUTION | NodeCapabilities::PUBLIC_CONNECTIONS;
+    config.capabilities =
+        ProcessCapabilities::TASK_EXECUTION | ProcessCapabilities::PUBLIC_CONNECTIONS;
     let handle = boot_inner(
         config,
         Arc::new(EchoHandler),
@@ -322,7 +324,7 @@ async fn accepting_participates_in_the_local_projection_digest() {
 async fn a_transient_surge_never_closes_placement_for_good() {
     let handle = hosting_handle_with_quorum(2).await;
     let surge: Vec<LivePeer> = (20..25)
-        .map(|id| live_peer(id, 1, NodeCapabilities::TASK_EXECUTION))
+        .map(|id| live_peer(id, 1, ProcessCapabilities::TASK_EXECUTION))
         .collect();
     update_test_members(&handle, &surge);
     assert!(

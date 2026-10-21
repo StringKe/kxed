@@ -2,7 +2,7 @@ use super::MESH_TICK;
 use crate::membership::LivePeer;
 use crate::metrics::WarnWindow;
 use crate::session::hello_version_mismatch;
-use crate::types::{NodeCapabilities, NodeId};
+use crate::types::{NodeId, ProcessCapabilities};
 use parking_lot::Mutex;
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
@@ -32,7 +32,7 @@ impl WarnCause {
 
 struct PeerDial {
     generation: u64,
-    capabilities: NodeCapabilities,
+    capabilities: ProcessCapabilities,
     failures: u32,
     retry_at: Instant,
     cause: Option<WarnCause>,

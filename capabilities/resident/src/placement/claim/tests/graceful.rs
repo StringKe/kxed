@@ -12,7 +12,7 @@ use bytes::Bytes;
 use kxed_core::plugin::{AppState, PluginManager, PluginStopSignal};
 use kxed_fabric::placement::{hrw_winner, key_digest};
 use kxed_fabric::{
-    AskHandlerError, EchoHandler, Envelope, FabricSettings, MailboxHandler, NodeCapabilities,
+    AskHandlerError, EchoHandler, Envelope, FabricSettings, MailboxHandler, ProcessCapabilities,
     KIND_RESIDENT_CALL, KIND_RESIDENT_RELEASE,
 };
 use serde::{Deserialize, Serialize};
@@ -86,7 +86,7 @@ pub(super) fn node_config(seeds: Vec<String>) -> FabricSettings {
         node_id: NodeId(u128::from(NEXT.fetch_add(1, Ordering::Relaxed))),
         generation: 1,
         cluster_id: "kxed-resident-graceful-handover".to_string(),
-        capabilities: NodeCapabilities::TASK_EXECUTION,
+        capabilities: ProcessCapabilities::TASK_EXECUTION,
         cluster_bind: any,
         gossip_bind: any,
         cluster_advertise: any,

@@ -14,7 +14,7 @@ fn peak(handle: &FabricHandle) -> u64 {
 
 fn peers(ids: &[u128]) -> Vec<LivePeer> {
     ids.iter()
-        .map(|id| live_peer(*id, 1, NodeCapabilities::ALL))
+        .map(|id| live_peer(*id, 1, ProcessCapabilities::ALL))
         .collect()
 }
 

@@ -2,7 +2,7 @@
 //! 是丢弃整条 peer 还是退回默认值。
 
 use super::LivePeer;
-use crate::types::{NodeCapabilities, NodeId, MAX_NODES};
+use crate::types::{NodeId, ProcessCapabilities, MAX_NODES};
 use crate::TaskAdmissionGates;
 use chitchat::{ChitchatId, NodeState};
 use std::net::SocketAddr;
@@ -63,13 +63,13 @@ pub(crate) fn parse_placement_silent(value: &str) -> Option<Vec<NodeId>> {
     Some(nodes)
 }
 
-pub(crate) fn capability_gossip_value(capabilities: NodeCapabilities) -> String {
+pub(crate) fn capability_gossip_value(capabilities: ProcessCapabilities) -> String {
     format!("{:06x}", capabilities.bits())
 }
 
-pub(crate) fn parse_capabilities(value: &str) -> Option<NodeCapabilities> {
+pub(crate) fn parse_capabilities(value: &str) -> Option<ProcessCapabilities> {
     let [high, mid, low] = decode_lower_hex::<3>(value)?;
-    NodeCapabilities::from_bits(u32::from_be_bytes([0, high, mid, low]))
+    ProcessCapabilities::from_bits(u32::from_be_bytes([0, high, mid, low]))
 }
 
 pub(crate) fn task_gate_gossip_value(gates: TaskAdmissionGates) -> String {

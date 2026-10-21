@@ -1,10 +1,10 @@
 use super::*;
-use kxed_fabric::{EchoHandler, FabricSettings, NodeCapabilities};
+use kxed_fabric::{EchoHandler, FabricSettings, ProcessCapabilities};
 use std::sync::Arc;
 
 fn config(seeds: Vec<String>) -> FabricSettings {
     let mut config = FabricSettings::with_ephemeral_ports().expect("ephemeral config");
-    config.capabilities = NodeCapabilities::ALL;
+    config.capabilities = ProcessCapabilities::ALL;
     config.seeds = seeds;
     config.placement_quorum = 2;
     config

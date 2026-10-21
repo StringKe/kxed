@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 fn config(seeds: Vec<String>) -> FabricSettings {
     let mut config = FabricSettings::with_ephemeral_ports().expect("ephemeral config");
-    config.capabilities = NodeCapabilities::ALL;
+    config.capabilities = ProcessCapabilities::ALL;
     config.seeds = seeds;
     config.placement_quorum = 2;
     config.detector.gossip_interval = Duration::from_millis(100);

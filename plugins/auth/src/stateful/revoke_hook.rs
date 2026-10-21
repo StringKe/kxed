@@ -1,6 +1,6 @@
 use super::{AuthSessions, RevokeScope};
 use kxed_core::plugin::AppState;
-use kxed_core::{CloseReason, ConnectionControlHandle, GuardName, Uid};
+use kxed_core::{CloseReason, GuardName, SharedConnectionControl, Uid};
 
 impl AuthSessions {
     pub(crate) fn with_connections(mut self, state: AppState) -> Self {
@@ -26,7 +26,7 @@ impl RevokeHook {
         let Some((state, guard)) = &self.0 else {
             return;
         };
-        let Some(control) = state.get::<ConnectionControlHandle>() else {
+        let Some(control) = state.get::<SharedConnectionControl>() else {
             return;
         };
         match control.disconnect_user(Uid::of(guard, subject), CloseReason::Unauthorized) {
@@ -68,7 +68,7 @@ mod tests {
     fn hooked(name: &str) -> (RevokeHook, Arc<Recorder>) {
         let recorder = Arc::new(Recorder::default());
         let control: Arc<dyn ConnectionControl> = recorder.clone();
-        let state = AppState::with_framework_state(ConnectionControlHandle::new(control)).unwrap();
+        let state = AppState::with_framework_state(SharedConnectionControl::new(control)).unwrap();
         (RevokeHook::new(state, guard(name)), recorder)
     }
 

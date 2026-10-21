@@ -44,7 +44,7 @@ use dispatch_guard::ContainedDispatch;
 use dispatch_wire::DISPATCH_TIMEOUT_PAYLOAD;
 use kxed_event::EventService;
 use kxed_fabric::{
-    AskHandlerError, Dest, Envelope, FabricHandle, MailboxHandler, NodeCapabilities, Reject,
+    AskHandlerError, Dest, Envelope, FabricHandle, MailboxHandler, ProcessCapabilities, Reject,
     KIND_BROADCAST, KIND_BROADCAST_EVENT, KIND_CONNECTION_EVENT, KIND_CONNECTION_PUSH, KIND_EVENT,
     KIND_PRESENCE_EVICT, KIND_PRESENCE_PUT, KIND_PRESENCE_SYNC,
 };
@@ -57,7 +57,7 @@ pub(crate) struct AppMailbox {
     pub(crate) topics: TopicFanout,
     pub(crate) events: Arc<EventService>,
     pub(crate) fabric: FabricHandle,
-    pub(crate) capabilities: NodeCapabilities,
+    pub(crate) capabilities: ProcessCapabilities,
     pub(crate) dispatch_load: Arc<DispatchLoad>,
     pub(crate) connection_push_rejects: Arc<ReceiverRejectMetrics>,
     pub(crate) runtime: Weak<Runtime>,
@@ -215,7 +215,10 @@ impl MailboxHandler for AppMailbox {
     }
 
     fn on_ask(&self, envelope: Envelope) -> DispatchFuture {
-        if !self.capabilities.contains(NodeCapabilities::TASK_EXECUTION) {
+        if !self
+            .capabilities
+            .contains(ProcessCapabilities::TASK_EXECUTION)
+        {
             return refuse(b"node is not task eligible");
         }
         if envelope.kind == DISPATCH_KIND {

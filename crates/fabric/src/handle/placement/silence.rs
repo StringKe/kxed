@@ -4,7 +4,7 @@
 
 use super::probe::{PLACEMENT_PROBE_SILENCE, PLACEMENT_PROBE_TTL};
 use crate::handle::{FabricHandle, MembershipProjection};
-use crate::types::{NodeCapabilities, NodeId};
+use crate::types::{NodeId, ProcessCapabilities};
 use parking_lot::Mutex;
 use std::collections::HashMap;
 use std::sync::atomic::Ordering;
@@ -302,11 +302,11 @@ impl FabricHandle {
             (Role::Hosting, None) => self.is_resident_hosting(),
             (Role::Scheduling, Some(peer)) => peer
                 .capabilities
-                .contains(NodeCapabilities::TASK_SCHEDULING),
+                .contains(ProcessCapabilities::TASK_SCHEDULING),
             (Role::Scheduling, None) => self
                 .inner
                 .capabilities
-                .contains(NodeCapabilities::TASK_SCHEDULING),
+                .contains(ProcessCapabilities::TASK_SCHEDULING),
         }
     }
 

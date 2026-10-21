@@ -3,7 +3,7 @@ use super::*;
 #[tokio::test]
 async fn connection_count_tracks_stream_and_udp_mapping_lifecycle() {
     let mut config = InternalFabricConfig::with_ephemeral_ports().expect("config");
-    config.capabilities = NodeCapabilities::PUBLIC_CONNECTIONS;
+    config.capabilities = ProcessCapabilities::PUBLIC_CONNECTIONS;
     let runtime = boot_runtime(config, 1, Duration::from_millis(1), None)
         .await
         .expect("runtime");

@@ -5,7 +5,7 @@ fn sample() -> PeerHello {
     PeerHello {
         node: NodeId(9),
         generation: 42,
-        capabilities: NodeCapabilities::ALL,
+        capabilities: ProcessCapabilities::ALL,
         task_gates: TaskAdmissionGates::OPEN,
     }
 }
@@ -25,7 +25,8 @@ fn table(count: usize) -> WireShapes {
 #[test]
 fn hello_carries_generation_capabilities_task_gates_and_an_empty_shape_table() {
     let hello = PeerHello {
-        capabilities: NodeCapabilities::PUBLIC_CONNECTIONS | NodeCapabilities::TASK_SCHEDULING,
+        capabilities: ProcessCapabilities::PUBLIC_CONNECTIONS
+            | ProcessCapabilities::TASK_SCHEDULING,
         task_gates: TaskAdmissionGates::INTERNAL_WORK,
         ..sample()
     };
@@ -98,7 +99,8 @@ fn hello_rejects_unknown_capability_and_task_gate_bits() {
 
 #[test]
 fn capabilities_use_a_canonical_bounded_gossip_value() {
-    let capabilities = NodeCapabilities::PUBLIC_CONNECTIONS | NodeCapabilities::TASK_SCHEDULING;
+    let capabilities =
+        ProcessCapabilities::PUBLIC_CONNECTIONS | ProcessCapabilities::TASK_SCHEDULING;
     assert_eq!(
         crate::membership::capability_gossip_value(capabilities),
         "000005"
@@ -110,5 +112,5 @@ fn capabilities_use_a_canonical_bounded_gossip_value() {
     assert_eq!(crate::membership::parse_capabilities("00000A"), None);
     assert_eq!(crate::membership::parse_capabilities("5"), None);
     assert_eq!(crate::membership::parse_capabilities("000008"), None);
-    assert_eq!(NodeCapabilities::from_bits(1 << 23), None);
+    assert_eq!(ProcessCapabilities::from_bits(1 << 23), None);
 }

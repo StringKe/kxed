@@ -31,7 +31,7 @@ fn node(in_flight: u64, cluster_online: u64, live_nodes: u64) -> NodeStat {
             limit: 10,
         },
         presence: PresenceStat {
-            local_online: 1,
+            online_local: 1,
             cluster_online,
         },
         resident: None,

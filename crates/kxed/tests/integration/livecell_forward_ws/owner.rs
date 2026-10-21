@@ -4,7 +4,7 @@
 use super::support;
 use kxed_fabric::{
     AskHandlerError, EnvelopeParts, FabricHandle, FabricSettings, InboundMode, MailboxHandler,
-    NodeCapabilities, NodeId, ReplyParts,
+    NodeId, ProcessCapabilities, ReplyParts,
 };
 use serde_json::{json, Value};
 use std::future::Future;
@@ -166,7 +166,7 @@ pub(crate) async fn ws_peer_fabric(node: u128, owner: Arc<WsOwner>) -> FabricHan
         node_id: NodeId(node),
         generation: 1,
         cluster_id: crate::support::cluster_id(),
-        capabilities: NodeCapabilities::PUBLIC_CONNECTIONS,
+        capabilities: ProcessCapabilities::PUBLIC_CONNECTIONS,
         cluster_bind: cluster_addr,
         gossip_bind: gossip_addr,
         cluster_advertise: cluster_addr,

@@ -2,7 +2,7 @@ mod pool;
 
 use bytes::Bytes;
 use kxed_fabric::{
-    AskError, Dest, FabricHandle, NodeCapabilities, NodeId, HANDLER_PANIC_PAYLOAD,
+    AskError, Dest, FabricHandle, NodeId, ProcessCapabilities, HANDLER_PANIC_PAYLOAD,
     KIND_TASK_EXECUTE,
 };
 use kxed_task::{
@@ -211,7 +211,7 @@ impl TaskRouteAdapter for FabricTaskAdapter {
     fn allows_local_execution(&self) -> bool {
         self.fabric
             .capabilities()
-            .contains(NodeCapabilities::TASK_EXECUTION)
+            .contains(ProcessCapabilities::TASK_EXECUTION)
     }
 
     /// 亲和目标算不出来（放置面 degraded 或候选集为空）时退回负载选路，与

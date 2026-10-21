@@ -78,7 +78,7 @@ async fn tcp_eof_replaces_only_the_session_while_membership_stays_live() {
 fn directed_gossip_visits_every_peer_in_a_bounded_number_of_rounds() {
     let peers: HashMap<NodeId, LivePeer> = (20..24)
         .map(|id| {
-            let peer = live_peer(id, 1, NodeCapabilities::ALL);
+            let peer = live_peer(id, 1, ProcessCapabilities::ALL);
             (peer.id, peer)
         })
         .collect();
@@ -93,11 +93,11 @@ fn directed_gossip_visits_every_peer_in_a_bounded_number_of_rounds() {
 /// 指纹不一致也算收到探针：它说明 TCP 面是通的，视图分歧另由 agreement 表达。
 #[tokio::test]
 async fn members_without_a_recent_probe_are_reported_as_silent() {
-    let handle = local_with_capabilities(NodeCapabilities::ALL, CountingHandler::new()).await;
-    let heard = live_peer(20, 1, NodeCapabilities::ALL);
+    let handle = local_with_capabilities(ProcessCapabilities::ALL, CountingHandler::new()).await;
+    let heard = live_peer(20, 1, ProcessCapabilities::ALL);
     update_test_members(
         &handle,
-        &[heard.clone(), live_peer(30, 1, NodeCapabilities::ALL)],
+        &[heard.clone(), live_peer(30, 1, ProcessCapabilities::ALL)],
     );
     handle.record_test_placement_view(heard.id, handle.local_projection_digest() ^ 1);
     handle.record_silent_peers(&handle.inner.members.load());

@@ -25,8 +25,8 @@ async fn wait_until(what: &str, ready: impl Fn() -> bool) {
 
 #[tokio::test]
 async fn a_closed_work_intake_leaves_task_candidates_but_stays_a_resident_host() {
-    let sender = local_with_capabilities(NodeCapabilities::ALL, CountingHandler::new()).await;
-    let receiver = local_with_capabilities(NodeCapabilities::ALL, CountingHandler::new()).await;
+    let sender = local_with_capabilities(ProcessCapabilities::ALL, CountingHandler::new()).await;
+    let receiver = local_with_capabilities(ProcessCapabilities::ALL, CountingHandler::new()).await;
     connect_direct(&sender, &receiver).await.unwrap();
     sender.set_resident_hosting(true);
     let open = Arc::new(AtomicBool::new(true));
@@ -36,7 +36,7 @@ async fn a_closed_work_intake_leaves_task_candidates_but_stays_a_resident_host()
     let mut peer = live_peer(
         receiver.local_id().0,
         receiver.local_generation(),
-        NodeCapabilities::ALL,
+        ProcessCapabilities::ALL,
     );
     update_test_members(&sender, &[peer.clone()]);
     assert!(loads_contain(&sender, receiver.local_id()));

@@ -4,14 +4,14 @@ use crate::placement;
 
 async fn placement_capable_handle() -> FabricHandle {
     local_with_capabilities(
-        NodeCapabilities::TASK_EXECUTION | NodeCapabilities::PUBLIC_CONNECTIONS,
+        ProcessCapabilities::TASK_EXECUTION | ProcessCapabilities::PUBLIC_CONNECTIONS,
         Arc::new(EchoHandler),
     )
     .await
 }
 
 fn eligible_peer(id: u128) -> LivePeer {
-    live_peer(id, 1, NodeCapabilities::TASK_EXECUTION)
+    live_peer(id, 1, ProcessCapabilities::TASK_EXECUTION)
 }
 
 #[tokio::test]
@@ -45,7 +45,7 @@ async fn resident_hosts_filters_peers_by_full_eligibility_and_sorts_by_node_id()
         ..eligible_peer(300)
     };
     let no_execution_capability = LivePeer {
-        capabilities: NodeCapabilities::PUBLIC_CONNECTIONS,
+        capabilities: ProcessCapabilities::PUBLIC_CONNECTIONS,
         ..eligible_peer(400)
     };
     let not_hosting = LivePeer {

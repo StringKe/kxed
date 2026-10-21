@@ -1,5 +1,5 @@
 use crate::session::{PeerHello, HELLO_LEN};
-use crate::types::{NodeCapabilities, NodeId};
+use crate::types::{NodeId, ProcessCapabilities};
 use crate::wire_shape::{FabricWireShape, WireShapes, MAX_WIRE_SHAPES};
 use crate::TaskAdmissionGates;
 
@@ -33,8 +33,8 @@ pub(crate) fn decode_hello(bytes: &[u8]) -> std::io::Result<(PeerHello, WireShap
         return Err(invalid("truncated fabric hello"));
     }
     let bits = u32::from_le_bytes([bytes[0], bytes[1], bytes[2], 0]);
-    let capabilities =
-        NodeCapabilities::from_bits(bits).ok_or_else(|| invalid("invalid fabric capabilities"))?;
+    let capabilities = ProcessCapabilities::from_bits(bits)
+        .ok_or_else(|| invalid("invalid fabric capabilities"))?;
     let task_gates = TaskAdmissionGates::from_bits(bytes[27])
         .ok_or_else(|| invalid("invalid Task admission gates"))?;
     let mut node = [0u8; 16];

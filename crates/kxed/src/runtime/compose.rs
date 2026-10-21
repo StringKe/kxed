@@ -13,7 +13,7 @@ use crate::plugin::{AppState, PluginLifecycle, PluginReadiness};
 use crate::protocol::http::MetricsRenderer;
 use crate::topic::TopicFanout;
 use kxed_event::EventService;
-use kxed_fabric::{FabricHandle, NodeCapabilities};
+use kxed_fabric::{FabricHandle, ProcessCapabilities};
 use kxed_presence::PresenceRuntime;
 use parking_lot::Mutex;
 use std::collections::HashMap;
@@ -27,7 +27,7 @@ const HTTP_LOG_WINDOW: Duration = Duration::from_secs(10);
 
 pub(crate) struct RuntimeComponents {
     pub(crate) fabric: FabricHandle,
-    pub(crate) capabilities: NodeCapabilities,
+    pub(crate) capabilities: ProcessCapabilities,
     pub(crate) presence: Arc<PresenceRuntime>,
     pub(crate) topics: TopicFanout,
     pub(crate) events: Arc<EventService>,

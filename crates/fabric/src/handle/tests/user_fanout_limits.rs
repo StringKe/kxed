@@ -10,7 +10,7 @@ async fn source_with_owner_peer(handler: Arc<dyn MailboxHandler>) -> (FabricHand
         &[live_peer(
             owner.local_id().0,
             owner.local_generation(),
-            NodeCapabilities::ALL,
+            ProcessCapabilities::ALL,
         )],
     );
     source

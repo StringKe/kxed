@@ -17,7 +17,7 @@ async fn wait_until(label: &str, condition: impl Fn() -> bool) {
 #[test]
 fn consecutive_dial_failures_back_off_up_to_the_ceiling() {
     let backoff = DialBackoff::default();
-    let peer = live_peer(20, 1, NodeCapabilities::ALL);
+    let peer = live_peer(20, 1, ProcessCapabilities::ALL);
     let start = Instant::now();
     assert!(backoff.due(&peer, start));
 
@@ -44,7 +44,7 @@ fn consecutive_dial_failures_back_off_up_to_the_ceiling() {
 #[test]
 fn admission_refusals_retry_within_one_mesh_tick() {
     let backoff = DialBackoff::default();
-    let peer = live_peer(21, 1, NodeCapabilities::ALL);
+    let peer = live_peer(21, 1, ProcessCapabilities::ALL);
     let mut now = Instant::now();
     for _ in 0..10 {
         backoff.refused(&peer, now);
@@ -59,13 +59,13 @@ fn admission_refusals_retry_within_one_mesh_tick() {
 #[test]
 fn a_new_generation_or_an_installed_session_resets_the_backoff() {
     let backoff = DialBackoff::default();
-    let old = live_peer(20, 1, NodeCapabilities::ALL);
+    let old = live_peer(20, 1, ProcessCapabilities::ALL);
     let now = Instant::now();
     for _ in 0..5 {
         backoff.failed(&old, None, now);
     }
     assert!(!backoff.due(&old, now));
-    assert!(backoff.due(&live_peer(20, 2, NodeCapabilities::ALL), now));
+    assert!(backoff.due(&live_peer(20, 2, ProcessCapabilities::ALL), now));
 
     for _ in 0..5 {
         backoff.failed(&old, None, now);
@@ -79,7 +79,7 @@ fn a_new_generation_or_an_installed_session_resets_the_backoff() {
 #[test]
 fn repeated_handshake_failures_warn_once_per_cause_and_window() {
     let backoff = DialBackoff::default();
-    let peer = live_peer(20, 1, NodeCapabilities::ALL);
+    let peer = live_peer(20, 1, ProcessCapabilities::ALL);
     let now = Instant::now();
     assert_eq!(backoff.failed(&peer, Some(WarnCause::Auth), now), Some(0));
     for _ in 0..3 {
@@ -139,8 +139,8 @@ async fn a_departed_peer_is_not_redialed_while_membership_still_lists_it() {
 /// 握手期读到的 Departing 由安装时的 hook 补记，安装不得再把它当作「重连成功」抹掉。
 #[tokio::test]
 async fn a_departure_read_during_the_handshake_survives_install() {
-    let handle = local_with_capabilities(NodeCapabilities::ALL, CountingHandler::new()).await;
-    let peer = live_peer(20, 3, NodeCapabilities::ALL);
+    let handle = local_with_capabilities(ProcessCapabilities::ALL, CountingHandler::new()).await;
+    let peer = live_peer(20, 3, ProcessCapabilities::ALL);
     update_test_members(&handle, std::slice::from_ref(&peer));
     let (stream, _remote) = crate::session::secure_pair().await;
     let session = start_session(

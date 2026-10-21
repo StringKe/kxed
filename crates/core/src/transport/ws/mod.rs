@@ -9,7 +9,7 @@ mod tests;
 pub use channel::{
     authorize_channel, rule_outcome, ChannelAuthorizer, ChannelCtx, ChannelGate, ChannelParams,
 };
-pub use control::{CloseReason, ConnectionControl, ConnectionControlHandle, ConnectionId};
+pub use control::{CloseReason, ConnectionControl, ConnectionId, SharedConnectionControl};
 
 use crate::handler::{AppCtx, AppErr};
 use crate::plugin::AppState;

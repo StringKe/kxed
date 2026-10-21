@@ -145,7 +145,7 @@ async fn membership_watch_only_tracks_routing_identity_changes_and_closes() {
     let executor = live_peer(
         10,
         1,
-        NodeCapabilities::TASK_EXECUTION | NodeCapabilities::TASK_SCHEDULING,
+        ProcessCapabilities::TASK_EXECUTION | ProcessCapabilities::TASK_SCHEDULING,
     );
     update_test_members(&handle, std::slice::from_ref(&executor));
     changes.changed().await.unwrap();
@@ -161,7 +161,7 @@ async fn membership_watch_only_tracks_routing_identity_changes_and_closes() {
     let restarted = live_peer(
         10,
         2,
-        NodeCapabilities::TASK_EXECUTION | NodeCapabilities::TASK_SCHEDULING,
+        ProcessCapabilities::TASK_EXECUTION | ProcessCapabilities::TASK_SCHEDULING,
     );
     update_test_members(&handle, &[restarted]);
     changes.changed().await.unwrap();
@@ -176,7 +176,7 @@ async fn eligibility_projection_tracks_capabilities_acceptance_and_local_gate() 
     let local_accepting = Arc::new(AtomicBool::new(true));
     let mut config = FabricSettings::with_ephemeral_ports().expect("config");
     config.node_id = NodeId(20);
-    config.capabilities = NodeCapabilities::ALL;
+    config.capabilities = ProcessCapabilities::ALL;
     let gate = local_accepting.clone();
     let handle = boot_inner(
         config,
@@ -189,7 +189,7 @@ async fn eligibility_projection_tracks_capabilities_acceptance_and_local_gate() 
     let mut unavailable = live_peer(
         15,
         1,
-        NodeCapabilities::TASK_EXECUTION | NodeCapabilities::TASK_SCHEDULING,
+        ProcessCapabilities::TASK_EXECUTION | ProcessCapabilities::TASK_SCHEDULING,
     );
     unavailable.accepting = false;
     update_test_members(
@@ -198,15 +198,15 @@ async fn eligibility_projection_tracks_capabilities_acceptance_and_local_gate() 
             live_peer(
                 30,
                 1,
-                NodeCapabilities::TASK_EXECUTION | NodeCapabilities::TASK_SCHEDULING,
+                ProcessCapabilities::TASK_EXECUTION | ProcessCapabilities::TASK_SCHEDULING,
             ),
-            live_peer(5, 1, NodeCapabilities::PUBLIC_CONNECTIONS),
-            live_peer(10, 1, NodeCapabilities::ALL),
+            live_peer(5, 1, ProcessCapabilities::PUBLIC_CONNECTIONS),
+            live_peer(10, 1, ProcessCapabilities::ALL),
             unavailable,
             live_peer(
                 30,
                 2,
-                NodeCapabilities::TASK_EXECUTION | NodeCapabilities::TASK_SCHEDULING,
+                ProcessCapabilities::TASK_EXECUTION | ProcessCapabilities::TASK_SCHEDULING,
             ),
         ],
     );
@@ -229,14 +229,14 @@ async fn eligibility_projection_tracks_capabilities_acceptance_and_local_gate() 
     let mut stopped = live_peer(
         30,
         3,
-        NodeCapabilities::TASK_EXECUTION | NodeCapabilities::TASK_SCHEDULING,
+        ProcessCapabilities::TASK_EXECUTION | ProcessCapabilities::TASK_SCHEDULING,
     );
     stopped.accepting = false;
     update_test_members(
         &handle,
         &[
-            live_peer(10, 2, NodeCapabilities::TASK_EXECUTION),
-            live_peer(25, 9, NodeCapabilities::TASK_SCHEDULING),
+            live_peer(10, 2, ProcessCapabilities::TASK_EXECUTION),
+            live_peer(25, 9, ProcessCapabilities::TASK_SCHEDULING),
             stopped,
         ],
     );
@@ -250,14 +250,14 @@ async fn eligibility_projection_tracks_capabilities_acceptance_and_local_gate() 
 
 #[tokio::test]
 async fn task_load_routes_require_a_current_connected_session() {
-    let sender = local_with_capabilities(NodeCapabilities::ALL, CountingHandler::new()).await;
-    let receiver = local_with_capabilities(NodeCapabilities::ALL, CountingHandler::new()).await;
+    let sender = local_with_capabilities(ProcessCapabilities::ALL, CountingHandler::new()).await;
+    let receiver = local_with_capabilities(ProcessCapabilities::ALL, CountingHandler::new()).await;
     connect_direct(&sender, &receiver).await.unwrap();
     sender.set_queue_depth(7);
     let mut peer = live_peer(
         receiver.local_id().0,
         receiver.local_generation(),
-        NodeCapabilities::ALL,
+        ProcessCapabilities::ALL,
     );
     peer.queue_depth = 11;
     update_test_members(&sender, &[peer.clone()]);

@@ -6,7 +6,7 @@ use bytes::Bytes;
 use kxed_core::plugin::PluginManager;
 use kxed_fabric::placement::{hrw_winner, key_digest};
 use kxed_fabric::{
-    Envelope, FabricHandle, FabricSettings, MailboxHandler, NodeCapabilities, NodeId,
+    Envelope, FabricHandle, FabricSettings, MailboxHandler, NodeId, ProcessCapabilities,
     KIND_RESIDENT_NOTIFY,
 };
 use kxed_resident::{
@@ -96,7 +96,7 @@ fn node_config(seeds: Vec<String>) -> FabricSettings {
         node_id: unique_node_id(),
         generation: 1,
         cluster_id: "kxed-resident-notify-tests".to_string(),
-        capabilities: NodeCapabilities::TASK_EXECUTION,
+        capabilities: ProcessCapabilities::TASK_EXECUTION,
         cluster_bind: cluster_addr,
         gossip_bind: gossip_addr,
         cluster_advertise: cluster_addr,

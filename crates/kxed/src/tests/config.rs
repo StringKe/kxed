@@ -16,7 +16,7 @@ fn config_switches_derive_internal_node_capabilities() {
         .into_inner();
     assert_eq!(
         fabric.capabilities,
-        kxed_fabric::NodeCapabilities::TASK_EXECUTION
+        kxed_fabric::ProcessCapabilities::TASK_EXECUTION
     );
 }
 
@@ -26,7 +26,7 @@ fn zero_config_enables_every_backend_execution_surface() {
     let runtime = RuntimeConfig::from_repository(repository).unwrap();
     assert_eq!(
         runtime.clone().into_inner().capabilities,
-        kxed_fabric::NodeCapabilities::ALL
+        kxed_fabric::ProcessCapabilities::ALL
     );
     assert_eq!(runtime.into_parts().server.limits.http_max_in_flight, 4_096);
 }

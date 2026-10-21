@@ -13,7 +13,7 @@ async fn empty_presence_uses_each_live_peer_once_during_convergence() {
         &[live_peer(
             owner.local_id().0,
             owner.local_generation(),
-            NodeCapabilities::ALL,
+            ProcessCapabilities::ALL,
         )],
     );
 
@@ -121,14 +121,14 @@ async fn convergence_fallback_aggregates_busy_before_peer_dead() {
     let blocked = FabricHandle::local_only(CountingHandler::new()).await;
     connect_direct(&source, &blocked).await.unwrap();
     let blocked_id = blocked.local_id();
-    let missing = live_peer(u128::MAX, 1, NodeCapabilities::ALL);
+    let missing = live_peer(u128::MAX, 1, ProcessCapabilities::ALL);
     update_test_members(
         &source,
         &[
             live_peer(
                 blocked_id.0,
                 blocked.local_generation(),
-                NodeCapabilities::ALL,
+                ProcessCapabilities::ALL,
             ),
             missing.clone(),
         ],
@@ -224,12 +224,12 @@ async fn convergence_acked_owner_success_wins_over_non_owner_no_route() {
             live_peer(
                 owner.local_id().0,
                 owner.local_generation(),
-                NodeCapabilities::ALL,
+                ProcessCapabilities::ALL,
             ),
             live_peer(
                 stranger.local_id().0,
                 stranger.local_generation(),
-                NodeCapabilities::ALL,
+                ProcessCapabilities::ALL,
             ),
         ],
     );
@@ -270,7 +270,7 @@ async fn convergence_fallback_is_observable() {
         &[live_peer(
             owner.local_id().0,
             owner.local_generation(),
-            NodeCapabilities::ALL,
+            ProcessCapabilities::ALL,
         )],
     );
     let uid = Uid(Bytes::from_static(b"observable-convergence"));

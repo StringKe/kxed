@@ -41,7 +41,7 @@ pub(super) async fn connect_direct(
 }
 
 pub(super) async fn local_with_capabilities(
-    capabilities: NodeCapabilities,
+    capabilities: ProcessCapabilities,
     handler: Arc<dyn MailboxHandler>,
 ) -> FabricHandle {
     let mut config = FabricSettings::with_ephemeral_ports().expect("capabilities config");
@@ -51,7 +51,7 @@ pub(super) async fn local_with_capabilities(
         .expect("capability fabric")
 }
 
-pub(super) fn live_peer(id: u128, generation: u64, capabilities: NodeCapabilities) -> LivePeer {
+pub(super) fn live_peer(id: u128, generation: u64, capabilities: ProcessCapabilities) -> LivePeer {
     LivePeer {
         id: NodeId(id),
         generation,

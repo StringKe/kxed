@@ -36,6 +36,6 @@ pub use routes::{
 };
 pub use ws::{
     authorize_channel, rule_outcome, ChannelAuthorizer, ChannelCtx, ChannelGate, ChannelParams,
-    CloseReason, ConnectionControl, ConnectionControlHandle, ConnectionId, ReadPumpExit, Ws,
+    CloseReason, ConnectionControl, ConnectionId, ReadPumpExit, SharedConnectionControl, Ws,
     WsFrame,
 };

@@ -104,7 +104,7 @@ pub(super) async fn dispatch_runtime_with_capability(
     // seeds 非空的进程 quorum 必须 >= 2，boot 会复核；这里只验证 dispatch 选路。
     config.placement_quorum = if config.seeds.is_empty() { 1 } else { 2 };
     if !executor {
-        config.capabilities = NodeCapabilities::PUBLIC_CONNECTIONS;
+        config.capabilities = ProcessCapabilities::PUBLIC_CONNECTIONS;
     }
     boot_runtime(config, 1, Duration::from_secs(30), None)
         .await

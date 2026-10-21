@@ -7,8 +7,8 @@ use kxed::net::{Tcp, TcpService, Uid};
 use kxed::prelude::*;
 use kxed::presence::TopicMembersError;
 use kxed_fabric::{
-    AskHandlerError, Dest, Envelope, FabricHandle, FabricSettings, MailboxHandler,
-    NodeCapabilities, NodeId, KIND_PRESENCE_SYNC,
+    AskHandlerError, Dest, Envelope, FabricHandle, FabricSettings, MailboxHandler, NodeId,
+    ProcessCapabilities, KIND_PRESENCE_SYNC,
 };
 use std::future::Future;
 use std::pin::Pin;
@@ -44,7 +44,7 @@ async fn boot_peer() -> FabricHandle {
         node_id: NodeId(0x70C1),
         generation: 1,
         cluster_id: crate::support::cluster_id(),
-        capabilities: NodeCapabilities::PUBLIC_CONNECTIONS,
+        capabilities: ProcessCapabilities::PUBLIC_CONNECTIONS,
         cluster_bind: addr,
         gossip_bind: addr,
         cluster_advertise: addr,

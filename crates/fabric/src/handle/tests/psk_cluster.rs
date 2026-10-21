@@ -25,7 +25,7 @@ fn stranger_hello(node: u128) -> PeerHello {
     PeerHello {
         node: NodeId(node),
         generation: 1,
-        capabilities: NodeCapabilities::ALL,
+        capabilities: ProcessCapabilities::ALL,
         task_gates: TaskAdmissionGates::OPEN,
     }
 }
@@ -305,7 +305,7 @@ async fn an_outbound_handshake_without_the_psk_counts_an_auth_reject() {
         .await;
     });
 
-    let mut peer = live_peer(500, 1, NodeCapabilities::ALL);
+    let mut peer = live_peer(500, 1, ProcessCapabilities::ALL);
     peer.fabric_addr = other_addr;
     let result = dial_peer(&handle, peer).await;
     assert_eq!(

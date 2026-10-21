@@ -12,13 +12,13 @@ async fn local_bind_is_online_until_unbind() {
     assert!(presence.is_online(&uid));
     assert!(presence.is_online_local(&uid));
     assert_eq!(presence.online_count(), 1);
-    assert_eq!(presence.local_online_count(), 1);
+    assert_eq!(presence.online_count_local(), 1);
 
     presence.unbind_user(&uid, id).expect("unbind");
     assert!(!presence.is_online(&uid));
     assert!(!presence.is_online_local(&uid));
     assert_eq!(presence.online_count(), 0);
-    assert_eq!(presence.local_online_count(), 0);
+    assert_eq!(presence.online_count_local(), 0);
     presence.shutdown().await.unwrap();
     fabric.shutdown().await;
 }
@@ -37,7 +37,7 @@ async fn terminating_connection_is_not_online() {
     assert_eq!(fabric.presence().get(&uid).unwrap().node, fabric.local_id());
     assert!(!presence.is_online(&uid));
     assert!(!presence.is_online_local(&uid));
-    assert_eq!(presence.local_online_count(), 0);
+    assert_eq!(presence.online_count_local(), 0);
     assert_eq!(presence.online_count(), 1);
     presence.unbind_user(&uid, id).expect("unbind");
     presence.shutdown().await.unwrap();
@@ -72,7 +72,7 @@ async fn closed_runtime_reports_nobody_online() {
     assert!(!presence.is_online(&uid));
     assert!(!presence.is_online_local(&uid));
     assert_eq!(presence.online_count(), 0);
-    assert_eq!(presence.local_online_count(), 0);
+    assert_eq!(presence.online_count_local(), 0);
     presence.shutdown().await.unwrap();
     fabric.shutdown().await;
 }
@@ -96,7 +96,7 @@ async fn peer_sees_a_remote_bind_and_its_unbind() {
         .expect("peer never saw the remote bind");
     assert!(!b_presence.is_online_local(&uid));
     assert_eq!(b_presence.online_count(), 1);
-    assert_eq!(b_presence.local_online_count(), 0);
+    assert_eq!(b_presence.online_count_local(), 0);
 
     a_presence.unbind_user(&uid, id).expect("unbind");
     wait_until(|| !b_presence.is_online(&uid))

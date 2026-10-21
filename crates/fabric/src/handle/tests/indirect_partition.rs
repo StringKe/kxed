@@ -2,7 +2,8 @@ use super::*;
 
 async fn hosting_handle(quorum: u16) -> FabricHandle {
     let mut config = FabricSettings::with_ephemeral_ports().expect("indirect partition config");
-    config.capabilities = NodeCapabilities::TASK_EXECUTION | NodeCapabilities::PUBLIC_CONNECTIONS;
+    config.capabilities =
+        ProcessCapabilities::TASK_EXECUTION | ProcessCapabilities::PUBLIC_CONNECTIONS;
     config.placement_quorum = quorum;
     let handle = boot_inner(config, Arc::new(EchoHandler), false, Arc::new(|| true))
         .await
@@ -32,8 +33,8 @@ async fn tick_hearing(handle: &FabricHandle, heard: &[NodeId], duration: Duratio
 async fn an_indirectly_connected_pair_stays_placed_and_unexcluded() {
     let handle = hosting_handle(2).await;
     let local = handle.local_id();
-    let b = live_peer(20, 1, NodeCapabilities::TASK_EXECUTION);
-    let c = live_peer(30, 1, NodeCapabilities::TASK_EXECUTION);
+    let b = live_peer(20, 1, ProcessCapabilities::TASK_EXECUTION);
+    let c = live_peer(30, 1, ProcessCapabilities::TASK_EXECUTION);
     update_test_members(&handle, &[b.clone(), reporting(&c, &[local])]);
     tokio::time::pause();
     handle.observe_placement_silence(&handle.inner.members.load());

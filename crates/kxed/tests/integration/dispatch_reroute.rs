@@ -7,8 +7,8 @@ use kxed::app::AppCtxAccess as _;
 use kxed::config::ConfigLoader;
 use kxed::{dispatch, App, AppErr};
 use kxed_fabric::{
-    AskHandlerError, Envelope, FabricHandle, FabricSettings, MailboxHandler, NodeCapabilities,
-    NodeId, TaskAdmissionGates,
+    AskHandlerError, Envelope, FabricHandle, FabricSettings, MailboxHandler, NodeId,
+    ProcessCapabilities, TaskAdmissionGates,
 };
 use std::future::Future;
 use std::net::SocketAddr;
@@ -62,7 +62,7 @@ async fn executor(
         node_id: NodeId(node),
         generation: 1,
         cluster_id: crate::support::cluster_id(),
-        capabilities: NodeCapabilities::TASK_EXECUTION,
+        capabilities: ProcessCapabilities::TASK_EXECUTION,
         cluster_bind: ephemeral,
         gossip_bind: ephemeral,
         cluster_advertise: ephemeral,

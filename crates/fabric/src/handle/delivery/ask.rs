@@ -6,7 +6,7 @@ use crate::handle::{
 };
 use crate::session::PeerSession;
 use crate::types::{
-    AskError, Dest, Envelope, EnvelopeParts, InboundMode, NodeCapabilities, NodeId, Reject,
+    AskError, Dest, Envelope, EnvelopeParts, InboundMode, NodeId, ProcessCapabilities, Reject,
     ReplyParts, HANDLER_PANIC_PAYLOAD, MAX_NODES, TRACE_LEN,
 };
 use crate::TaskAdmissionGates;
@@ -156,7 +156,7 @@ impl FabricHandle {
 
     pub(in crate::handle) fn with_eligible<R>(
         &self,
-        required: NodeCapabilities,
+        required: ProcessCapabilities,
         select: impl FnOnce(&[NodeId]) -> R,
     ) -> R {
         self.with_eligible_in(&self.inner.members.load(), required, &[], select)
@@ -166,7 +166,7 @@ impl FabricHandle {
     pub(in crate::handle) fn with_eligible_in<R>(
         &self,
         members: &MembershipProjection,
-        required: NodeCapabilities,
+        required: ProcessCapabilities,
         excluded: &[NodeId],
         select: impl FnOnce(&[NodeId]) -> R,
     ) -> R {
@@ -176,7 +176,7 @@ impl FabricHandle {
                 .task_admission_gates()
                 .contains(TaskAdmissionGates::EXTERNAL_ROOT)
             && self.inner.capabilities.contains(required)
-            && (required != NodeCapabilities::TASK_EXECUTION || self.is_work_intake_open())
+            && (required != ProcessCapabilities::TASK_EXECUTION || self.is_work_intake_open())
             && excluded.binary_search(&local).is_err();
         let mut nodes = [NodeId(0); MAX_NODES];
         let mut len = 0;
@@ -198,7 +198,7 @@ impl FabricHandle {
         select(&nodes[..len])
     }
 
-    pub(in crate::handle) fn eligible_nodes(&self, required: NodeCapabilities) -> Vec<NodeId> {
+    pub(in crate::handle) fn eligible_nodes(&self, required: ProcessCapabilities) -> Vec<NodeId> {
         self.with_eligible(required, <[NodeId]>::to_vec)
     }
 }

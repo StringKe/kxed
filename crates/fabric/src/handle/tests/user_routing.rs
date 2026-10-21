@@ -122,14 +122,14 @@ async fn ack_table_overload_is_counted_as_busy_tell() {
 #[tokio::test]
 async fn a_restarted_member_keeps_routes_written_by_its_new_generation() {
     let handle = FabricHandle::local_only(CountingHandler::new()).await;
-    let old = live_peer(10, 1, NodeCapabilities::ALL);
+    let old = live_peer(10, 1, ProcessCapabilities::ALL);
     update_test_members(&handle, std::slice::from_ref(&old));
     let stale = Uid(Bytes::from_static(b"old-generation"));
     let fresh = Uid(Bytes::from_static(b"new-generation"));
     handle.presence().put(stale.clone(), old.id, 1, 5).unwrap();
     handle.presence().put(fresh.clone(), old.id, 2, 6).unwrap();
 
-    update_test_members(&handle, &[live_peer(10, 2, NodeCapabilities::ALL)]);
+    update_test_members(&handle, &[live_peer(10, 2, ProcessCapabilities::ALL)]);
     assert!(handle.presence().get(&stale).is_none());
     assert_eq!(handle.presence().get(&fresh).unwrap().node, old.id);
     assert_eq!(handle.presence().owner_count(old.id), 1);
@@ -150,7 +150,7 @@ async fn known_dead_owner_does_not_probe_a_live_non_owner() {
         &[live_peer(
             remote.local_id().0,
             remote.local_generation(),
-            NodeCapabilities::ALL,
+            ProcessCapabilities::ALL,
         )],
     );
     let local_attempts = Arc::new(AtomicU64::new(0));

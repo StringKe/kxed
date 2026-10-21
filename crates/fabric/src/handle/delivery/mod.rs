@@ -12,8 +12,8 @@ pub use user_push::UserPushError;
 use super::{boot_inner, FabricHandle};
 use crate::config::{FabricConfigError, FabricSettings};
 use crate::types::{
-    allows_tell_tag, AckError, AskError, Dest, Envelope, EnvelopeParts, MailboxHandler,
-    NodeCapabilities, NodeId, Reject, ReplyParts, TRACE_LEN,
+    allows_tell_tag, AckError, AskError, Dest, Envelope, EnvelopeParts, MailboxHandler, NodeId,
+    ProcessCapabilities, Reject, ReplyParts, TRACE_LEN,
 };
 use crate::{TaskAdmissionGates, TaskLoadSnapshot};
 use bytes::Bytes;
@@ -256,7 +256,7 @@ impl FabricHandle {
     }
 
     pub fn eligible_task_executors(&self) -> Vec<NodeId> {
-        self.eligible_nodes(NodeCapabilities::TASK_EXECUTION)
+        self.eligible_nodes(ProcessCapabilities::TASK_EXECUTION)
     }
 
     #[doc(hidden)]
@@ -278,7 +278,9 @@ impl FabricHandle {
             if peer.accepting
                 && peer.work_intake
                 && peer.task_gates.contains(TaskAdmissionGates::EXTERNAL_ROOT)
-                && peer.capabilities.contains(NodeCapabilities::TASK_EXECUTION)
+                && peer
+                    .capabilities
+                    .contains(ProcessCapabilities::TASK_EXECUTION)
                 && !session.is_closed()
                 && session.generation == peer.generation
                 && session.capabilities == peer.capabilities
@@ -309,15 +311,15 @@ impl FabricHandle {
             && self
                 .inner
                 .capabilities
-                .contains(NodeCapabilities::TASK_EXECUTION)
+                .contains(ProcessCapabilities::TASK_EXECUTION)
     }
 
     pub fn eligible_task_schedulers(&self) -> Vec<NodeId> {
-        self.eligible_nodes(NodeCapabilities::TASK_SCHEDULING)
+        self.eligible_nodes(ProcessCapabilities::TASK_SCHEDULING)
     }
 
     #[doc(hidden)]
     pub fn with_eligible_task_schedulers<R>(&self, select: impl FnOnce(&[NodeId]) -> R) -> R {
-        self.with_eligible(NodeCapabilities::TASK_SCHEDULING, select)
+        self.with_eligible(ProcessCapabilities::TASK_SCHEDULING, select)
     }
 }

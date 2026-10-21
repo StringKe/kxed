@@ -6,6 +6,7 @@
 
 ### 破坏性变化
 
+- 本进程限定词放在末尾、一个类型只有一个公开名字：Presence 的 `local_online_count()` 改名 `online_count_local()`，`/stat` 节点快照的 `presence.local_online` 改为 `presence.online_local`；`kxed-fabric` 删除别名 `NodeCapabilities`，改用 `ProcessCapabilities`；`kxed-core` 的 `ConnectionControlHandle` 改名 `SharedConnectionControl`，取值与注入方式不变。见 [online-local-shared-names](docs/UPGRADING.md#online-local-shared-names)。
 - SDUI 选择控件的空值占位统一读 `sdui-select-placeholder`：原生单选 `Select` 没写 `placeholder` 时也渲染值为空串的「未选择」/ "Not selected" 首项，浏览器不再默认选中第一个选项；覆盖过 `sdui-select` 来改 TreeSelect、Cascader 占位的应用改写成 `sdui-select-placeholder`。见 [sdui-select-placeholder](docs/UPGRADING.md#sdui-select-placeholder)。
 - 分档 token 的 md 档补上 `-md` 后缀：卡片头部最小高改名 `--kxed-card-header-height-md`，时间线圆点边长改名 `--kxed-timeline-bullet-size-md`，取值不变，与 `--kxed-control-height-md` 同形。见 [sdui-size-token-md](docs/UPGRADING.md#sdui-size-token-md)。
 - SDUI 导航条目的闭包变体按 NAMING 后缀规则改名：自定义激活判定 `NavigationItem::active_when` 改为 `active_with`，异步授权回调 `NavigationItem::visible_for` 改为 `authorize_with`，参数与行为不变。见 [sdui-navigation-closures](docs/UPGRADING.md#sdui-navigation-closures)。

@@ -4,7 +4,7 @@ use crate::inbound::{InboundLease, InboundTracker};
 use crate::membership::Membership;
 use crate::metrics::Metrics;
 use crate::session::{PeerSession, PresenceTable};
-use crate::types::{EnvelopeParts, MailboxHandler, NodeCapabilities, NodeId, Reject, Uid};
+use crate::types::{EnvelopeParts, MailboxHandler, NodeId, ProcessCapabilities, Reject, Uid};
 use crate::wire_shape::WireShapes;
 use arc_swap::ArcSwap;
 use bytes::Bytes;
@@ -94,7 +94,7 @@ impl Drop for FabricShutdownGuard<'_> {
 struct Inner {
     local_id: NodeId,
     generation: u64,
-    capabilities: NodeCapabilities,
+    capabilities: ProcessCapabilities,
     task_gates: AtomicU8,
     /// Resident 放置候选资格位，独立于 capability bit：滚动升级期间
     /// 旧进程不发这个 kv，握手与 membership 解析都不能因它失败而拒绝整条 peer。

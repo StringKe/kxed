@@ -3,7 +3,7 @@
 //! plugin 持有的会话状态不可重建，加入节点必须零扰动，用 Pinned。两者互不复用彼此的函数。
 
 use crate::task_gate::TaskAdmissionGates;
-use crate::types::{NodeCapabilities, NodeId};
+use crate::types::{NodeId, ProcessCapabilities};
 
 const KEY_DIGEST_CONTEXT: &str = "kxed.placement.key.v1";
 const PIN_TAG_CONTEXT: &str = "kxed.placement.pin.v1";
@@ -17,7 +17,7 @@ pub struct MemberFacts {
     pub generation: u64,
     pub accepting: bool,
     pub task_gates: TaskAdmissionGates,
-    pub capabilities: NodeCapabilities,
+    pub capabilities: ProcessCapabilities,
     pub resident_hosting: bool,
 }
 

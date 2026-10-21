@@ -151,7 +151,7 @@ fn writer_harness(max: usize) -> WriterHarness {
     let session = Arc::new(PeerSession {
         peer: NodeId(2),
         generation: 1,
-        capabilities: NodeCapabilities::ALL,
+        capabilities: ProcessCapabilities::ALL,
         outbound_credit: AtomicU32::new(INITIAL_CREDIT),
         app_tx: Mutex::new(Some(app_tx)),
         reply_tx: Mutex::new(Some(reply_tx)),
