@@ -6,7 +6,7 @@
 | fmt、check、改动包 clippy、xtask 测试、code-shape、advisory、docs-check | PASS |
 | 改动包 nextest、facade 整包 nextest、doctest、smoke-build、cluster-smokes、fuzz-check、release package | PASS |
 | 真实库轮次 | task-sql 在 pg 与 mysql 上、session-sql、session、resident-sql、event-durable、auth 在 pg 上 PASS；首跑 task-sql 一例在 400ms control timeout 下超时，修正用例后 PASS |
-| `verify-all --only readme-consumer` | UNKNOWN：本轮 HEAD 未推送，登记在 [KNOWN-ISSUES](../KNOWN-ISSUES.md#release-and-verify-all) |
+| `verify-all --only readme-consumer` | UNKNOWN -> PASS：本轮 HEAD 未推送；推送后在 `b136d6c6` 上 PASS，见 [readme-consumer 记录](2026-10-21-b136d6c6-verify-all-readme-consumer.md) |
 | 未运行 | 见「未运行」表 |
 
 ## 改动
@@ -51,7 +51,7 @@
 
 | 项 | 状态 | 原因 |
 | --- | --- | --- |
-| `cargo xtask verify-all --only readme-consumer` | UNKNOWN | 本轮 HEAD 未推送，登记在 [KNOWN-ISSUES](../KNOWN-ISSUES.md#release-and-verify-all) |
+| `cargo xtask verify-all --only readme-consumer` | UNKNOWN -> PASS | 本轮 HEAD 未推送；推送后在 `b136d6c6` 上 PASS，见 [readme-consumer 记录](2026-10-21-b136d6c6-verify-all-readme-consumer.md) |
 | `--affected 9ddd8fa5` 选出的其余轮次（task-sql-pause、task-sql-clock、task-sql-blackhole、seaorm、auth-sql-pause、auth-sql-blackhole、fly、search-db、search-sync、notify、redis、security-shared、plugin-stack、task-kv、cache、upload-s3、search-engines、redis-cluster、redis-sentinel） | UNKNOWN | 本批只改名，按本轮时间约束只跑直接改到计数与存储路径的六轮；登记在 [KNOWN-ISSUES](../KNOWN-ISSUES.md#first-backend-rounds) |
 | 完整 `cargo xtask gate`、release 其余步骤、verify-all 与 reliability | UNKNOWN | 按本轮约束只跑定向命令，登记在 [KNOWN-ISSUES](../KNOWN-ISSUES.md#release-and-verify-all) |
 | browser 步骤 | SKIP | 没有 CSS 与浏览器改动 |
