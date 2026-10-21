@@ -33,6 +33,7 @@
 
 | 日期 | 代码身份 | 覆盖范围 |
 | --- | --- | --- |
+| [2026-10-21 本机 a492ff4a verify-all](2026-10-21-a492ff4a-verify-all-readme-consumer.md) | `a492ff4a` | verify-all 局部运行（只含 readme-consumer，其余阶段 SKIP，不是完整 verify-all）：PASS 1，FAIL 0，UNKNOWN 0，SKIP 8 |
 | [2026-10-21 本机 2b4df4d9 verify-all](2026-10-21-2b4df4d9-verify-all-readme-consumer.md) | `2b4df4d9` | verify-all 局部运行（只含 readme-consumer，其余阶段 SKIP，不是完整 verify-all）：PASS 1，FAIL 0，UNKNOWN 0，SKIP 8 |
 | [2026-10-20 本机 afd7d902 verify-all](2026-10-20-afd7d902-verify-all-readme-consumer.md) | `afd7d902` | verify-all 局部运行（只含 readme-consumer，其余阶段 SKIP，不是完整 verify-all）：PASS 1，FAIL 0，UNKNOWN 0，SKIP 8 |
 | [2026-10-20 本机 b1c007df verify-all](2026-10-20-b1c007df-verify-all-readme-consumer.md) | `b1c007df` | verify-all 局部运行（只含 readme-consumer，其余阶段 SKIP，不是完整 verify-all）：PASS 1，FAIL 0，UNKNOWN 0，SKIP 8 |
@@ -57,7 +58,7 @@
 
 | 日期 | 代码身份 | 覆盖范围 |
 | --- | --- | --- |
-| [2026-10-21 本机命名统一第 ad 批推送前审查确认的 11 条问题修复后定向验证](2026-10-21-51a0c578-naming-ad-fixes.md) | 代码身份 `51a0c578`，工作区干净；含 9 个提交 | fmt、全量 check、受影响包 clippy 与定向测试、xtask 测试、code-shape、docs-check、`vp check`、`vp test`、bundle、browser-regression、pg、mysql、tidb 的 seaorm 与 `--affected 2f3d799f` 的 12 个轮次（含 pg 上的 fly）PASS（mysql 的 seaorm 首跑缺本机服务，起服务后复跑通过）；定向测试点名 3 个 LEAK，单独复跑为 0；readme-consumer、完整 gate、mysql 与 tidb 上的 fly 与其余后端轮次 UNKNOWN |
+| [2026-10-21 本机命名统一第 ad 批推送前审查确认的 11 条问题修复后定向验证](2026-10-21-51a0c578-naming-ad-fixes.md) | 代码身份 `51a0c578`，工作区干净；含 9 个提交 | fmt、全量 check、受影响包 clippy 与定向测试、xtask 测试、code-shape、docs-check、`vp check`、`vp test`、bundle、browser-regression、pg、mysql、tidb 的 seaorm 与 `--affected 2f3d799f` 的 12 个轮次（含 pg 上的 fly）PASS（mysql 的 seaorm 首跑缺本机服务，起服务后复跑通过）；定向测试点名 3 个 LEAK，单独复跑为 0；readme-consumer 推送后在 `a492ff4a` 上 PASS；完整 gate、mysql 与 tidb 上的 fly 与其余后端轮次 UNKNOWN |
 | [2026-10-21 本机命名统一第 ad 批 2f3d799f 合入后完整 gate、release 定向步骤、真实库轮次、多进程场景与界面走查](2026-10-21-2f3d799f-naming-ad.md) | 代码身份 `2f3d799f`，工作区干净；含 D3、D1、D2、D4 四组 | gate 全部步骤、release 四步、25 个真实库轮次与 mysql、tidb 的 seaorm 和 fly、集群场景、fly-tenant 两条新路由与 ego lite 走查 PASS（跨组收尾补了 invite 越租户与 signup 用户名校验断言）；event-durable 与 fly-tenant 复跑各点名 1 个 LEAK，单独复跑为 0；关联失败文案走查、readme-consumer、db-outage、fuzz、其余后端轮次、release 其余步骤、upgrade-mix 与性能 UNKNOWN |
 | [2026-10-21 本机命名统一第 ac 批推送前审查确认的 10 条问题修复后定向验证](2026-10-21-5e80ac40-naming-ac-fixes.md) | 代码身份 `5e80ac40`，工作区干净；含 10 个修复提交 | fmt、全量 check、受影响包 clippy 与定向测试、xtask 测试、code-shape、docs-check、browser-regression、pg 与 mysql 的 seaorm 和 fly、`--affected 274fd283` 的 12 个轮次 PASS（auth 首跑缺本机 redis 服务，起服务后复跑通过）；readme-consumer 推送后在 `2b4df4d9` 上 PASS；完整 gate、tidb 与其余后端轮次 UNKNOWN |
 | [2026-10-21 本机命名统一第 ac 批 274fd283 合入后完整 gate、release 定向步骤、真实库轮次、多进程场景与界面走查](2026-10-21-274fd283-naming-ac.md) | 代码身份 `274fd283`，工作区干净；含 C3、C1、C4、C5、C2 五组与依赖、部署 smoke 两个修复提交 | gate 全部步骤 PASS（advisory 与 test 首跑 FAIL，由依赖升级与 fly-tenant 修复解决）、release 五步与 ec2-proxy smoke、25 个真实库轮次与 mysql、tidb 的 seaorm 和 fly、集群场景、fuzz 回放与 `app_signed_token` 变异运行、ego lite 走查 PASS（含走查发现的月历面板拉宽的修复）；test 与 event-durable 各点名 1 个 LEAK，单独复跑为 0；「请求无效」结果页、readme-consumer、db-outage、其余后端轮次、release 其余步骤、upgrade-mix 与性能 UNKNOWN |
