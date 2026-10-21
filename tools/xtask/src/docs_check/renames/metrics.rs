@@ -119,4 +119,8 @@ pub(super) const RENAMES: &[(&str, &str, &str)] = &[
     ("kxed_livecell_i18n_missing_total", "kxed_livecell_i18n_miss_total", "miss-metric-names"),
     ("kxed_presence_missed_delivery_total", "kxed_presence_delivery_miss_total", "miss-metric-names"),
     ("Catalog::missing_total", "Catalog::miss_total", "miss-metric-names"),
+    ("LogGuard::dropped_lines", "LogGuard::line_drop_total", "counter-getter-names"),
+    ("LogDropCounter::dropped_lines", "LogDropCounter::line_drop_total", "counter-getter-names"),
+    ("log.dropped_lines", "log.line_drop_total", "counter-getter-names"),
+    ("KxedLogLinesDropped", "KxedLogLineDropped", "counter-getter-names"),
 ];

@@ -141,7 +141,7 @@ groups:
           summary: kxed observed a jump in the Task storage clock
           description: Between two samples the Task storage clock drifted by more than one second plus two round trips against this process's monotonic clock; the direction label says which way. Leases, due times and Cron occurrences use that clock, so a jump can expire leases early or fire schedules late. Check NTP on the database host and any failover that switched to a server with another clock.
 
-      - alert: KxedLogLinesDropped
+      - alert: KxedLogLineDropped
         expr: increase(kxed_log_line_drop_total[10m]) > 0
         for: 1m
         labels:

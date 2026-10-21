@@ -164,7 +164,7 @@ impl Logging {
         (self.filter, self.layers)
     }
 
-    /// 写 stdout，非阻塞，缓冲满时丢新行并计入 [`LogGuard::dropped_lines`]。
+    /// 写 stdout，非阻塞，缓冲满时丢新行并计入 [`LogGuard::line_drop_total`]。
     pub fn init(self) -> Result<LogGuard, LoggingError> {
         self.env_filter()?;
         let (writer, worker) = NonBlockingBuilder::default()
@@ -204,8 +204,8 @@ pub struct LogGuard {
 }
 
 impl LogGuard {
-    pub fn dropped_lines(&self) -> usize {
-        self.counter.dropped_lines()
+    pub fn line_drop_total(&self) -> u64 {
+        self.counter.line_drop_total()
     }
 
     /// 供 metrics 渲染等不持有 guard 的地方读取丢行数。
@@ -218,8 +218,8 @@ impl LogGuard {
 pub struct LogDropCounter(pub(crate) ErrorCounter);
 
 impl LogDropCounter {
-    pub fn dropped_lines(&self) -> usize {
-        self.0.dropped_lines()
+    pub fn line_drop_total(&self) -> u64 {
+        u64::try_from(self.0.dropped_lines()).unwrap_or(u64::MAX)
     }
 }
 

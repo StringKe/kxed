@@ -66,6 +66,58 @@ fn counter_getters_outside_metrics_impls_are_rejected() {
 }
 
 #[test]
+fn getters_delegating_to_a_total_getter_are_rejected() {
+    let source = [
+        "static WRITES: AtomicUsize = AtomicUsize::new(0);",
+        "impl LogGuard {",
+        "    pub fn dropped_lines(&self) -> u64 {",
+        "        self.counter.line_drop_total()",
+        "    }",
+        "    pub fn drops(&self) -> usize { self.inner.metrics.drop_total(reason) as usize }",
+        "    pub fn line_drop_total(&self) -> u64 {",
+        "        self.counter.line_drop_total()",
+        "    }",
+        "    pub fn writes(&self) -> usize {",
+        "        WRITES.load(Ordering::Relaxed)",
+        "    }",
+        "    fn record(&self) {",
+        "        WRITES.fetch_add(1, Ordering::Relaxed);",
+        "    }",
+        "}",
+    ];
+    let names: Vec<_> = failures("crates/x/src/logging.rs", &source)
+        .iter()
+        .map(|failure| failure.split('`').nth(1).unwrap().to_owned())
+        .collect();
+    assert_eq!(names, ["dropped_lines", "drops", "writes"]);
+}
+
+#[test]
+fn delegating_gauges_and_derived_values_pass() {
+    let source = [
+        "impl PresenceService {",
+        "    pub fn online_count(&self) -> usize {",
+        "        self.runtime.online_count()",
+        "    }",
+        "    pub fn backlog(&self) -> u64 {",
+        "        let total = self.counter.line_drop_total();",
+        "        total - self.seen",
+        "    }",
+        "    pub fn ratio(&self) -> u64 {",
+        "        self.reject_total().saturating_div(self.request_total())",
+        "    }",
+        "    pub fn label(&self) -> String {",
+        "        self.reject_total().to_string()",
+        "    }",
+        "}",
+    ];
+    assert_eq!(
+        failures("capabilities/x/src/plugin.rs", &source),
+        Vec::<String>::new()
+    );
+}
+
+#[test]
 fn gauges_versions_and_private_counters_outside_metrics_impls_pass() {
     let source = [
         "impl FabricHandle {",

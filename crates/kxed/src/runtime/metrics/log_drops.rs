@@ -10,7 +10,7 @@ pub(crate) fn render(output: &mut String, counter: Option<&LogDropCounter>) {
             NAME,
             "counter",
             "Log lines dropped because the non-blocking stdout writer installed by kxed::logging was full.",
-            counter.dropped_lines(),
+            counter.line_drop_total(),
         );
     }
 }
@@ -39,7 +39,7 @@ mod tests {
     }
 
     #[test]
-    fn dropped_lines_of_a_full_writer_are_exported_and_absent_without_kxed_logging() {
+    fn line_drops_of_a_full_writer_are_exported_and_absent_without_kxed_logging() {
         let mut output = String::new();
         render(&mut output, None);
         assert!(!output.contains(NAME), "{output}");
@@ -53,11 +53,11 @@ mod tests {
         for _ in 0..3 {
             writer.write_all(b"line\n").expect("lossy write");
         }
-        let dropped = counter.dropped_lines();
-        assert!(dropped >= 1, "dropped {dropped}");
+        let drops = counter.line_drop_total();
+        assert!(drops >= 1, "drops {drops}");
         render(&mut output, Some(&counter));
         assert!(
-            output.contains(&format!("# TYPE {NAME} counter\n{NAME} {dropped}\n")),
+            output.contains(&format!("# TYPE {NAME} counter\n{NAME} {drops}\n")),
             "{output}"
         );
         release.send(()).expect("release the writer");

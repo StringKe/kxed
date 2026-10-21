@@ -18,7 +18,7 @@ fn node(in_flight: u64, online_cluster: u64, live_nodes: u64) -> NodeStat {
             app_version: "1.0.0".to_owned(),
             kxed_version: "0.1.0".to_owned(),
             build_generation: 0,
-            uptime_s: 3,
+            uptime_secs: 3,
             environment: "production".to_owned(),
             capabilities: Vec::new(),
         },
@@ -41,7 +41,7 @@ fn node(in_flight: u64, online_cluster: u64, live_nodes: u64) -> NodeStat {
         },
         task: TaskStat { queue_depth: 4 },
         log: LogStat {
-            dropped_lines: None,
+            line_drop_total: None,
         },
         plugins: Default::default(),
     }

@@ -1242,7 +1242,7 @@ plugin 在 start 时把计数句柄（`SecurityMetrics`、`SessionMetrics`、`Au
 | `RUST_LOG` 未设置或为空 | 过滤取 `info` |
 | `KXED_LOG_FORMAT` 未设置或为空 | `text`；取 `json` 时输出 JSON 行 |
 | `RUST_LOG` 不合法、`KXED_LOG_FORMAT` 不是 `text` 或 `json`、变量不是 UTF-8、全局 subscriber 已安装 | `init` 分别返回 `LoggingError::InvalidFilter`、`InvalidFormat`、`NonUnicodeEnvironment`、`AlreadyInstalled`，不静默回退 |
-| 写入 | 非阻塞写 stdout，缓冲 8192 行，满了丢行；返回的 `LogGuard` 必须活到 main 结束，`dropped_lines()` 与 `drop_counter()` 给出丢行数，同一计数由 `/metrics` 的 `kxed_log_line_drop_total` 导出 |
+| 写入 | 非阻塞写 stdout，缓冲 8192 行，满了丢行；返回的 `LogGuard` 必须活到 main 结束，`line_drop_total()` 与 `drop_counter()` 给出丢行数，同一计数由 `/metrics` 的 `kxed_log_line_drop_total` 导出 |
 
 需要固定参数时用 `Logging` builder（`Logging::new()` 或 `from_env()`，再设 `filter`、`format`、`buffered_lines`，`otel` 构建另有 `telemetry(&ConfigRepository)`）；需要再加一层（Sentry、自写计数层）时用 `Logging::layer` 追加，需要完全不同的 subscriber 时调用 `without_logging()` 自行安装。`run()` 与 `supervise()` 为服务进程默认安装的日志用 App 的 loader 读取 `telemetry` 段，`App::config(loader)` 换了配置来源时 OTLP 跟着换；不经 App 的 `kxed::logging::init()` 按 `ConfigLoader::new()` 读取，见 [配置参考的 OpenTelemetry 一段](CONFIGURATION.md#可选-feature-的配置)。安装时 stdout 输出与追加的 Layer 都挂在 `Registry` 上，每层各带一份同样指令的 `EnvFilter`；`otel` 分支在同一组 Layer 后再接 OTel 导出层，导出层有自己的过滤器，因此不用全局过滤器。
 

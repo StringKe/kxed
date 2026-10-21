@@ -13545,14 +13545,15 @@ rg -n -e '--kxed-(card-header-height|timeline-bullet-size)([^-]|$)' -g '*.css' -
 
 ## online-local-shared-names
 
-引入提交：`a097d817`（2026-10-21）、`a7640a9f`（2026-10-21）
+引入提交：`a097d817`（2026-10-21）、`a7640a9f`（2026-10-21）、Unreleased
 
-几处名字不合 NAMING 的写法：[NAMING 第 4 节](NAMING.md#4-ctx-访问器与扩展-trait) 规定「只看本进程」的限定词写在末尾，与 `is_online_local`、`topic_member_count_local` 同形，Presence 的本进程在线数与 `TopicMemberSource` 的方法把它放在了开头，`/stat` 节点快照的两个在线键也因此与 `total` 的键不同名；`kxed-fabric` 给 `ProcessCapabilities` 另起了一个没有作用域含义的别名，[NAMING 第 2 节](NAMING.md#2-公开类型与-trait) 规定一个类型只有一个公开名字；装 `Arc<dyn Trait>` 的 type-erased 包装按同一节写 `Shared<Trait>`，连接控制、频道规则与表格数据源的包装没有这样写。取值、语义与注入方式都不变。
+几处名字不合 NAMING 的写法：[NAMING 第 4 节](NAMING.md#4-ctx-访问器与扩展-trait) 规定「只看本进程」的限定词写在末尾，与 `is_online_local`、`topic_member_count_local` 同形，Presence 的本进程在线数与 `TopicMemberSource` 的方法把它放在了开头，`/stat` 节点快照的两个在线键也因此与 `total` 的键不同名；`/stat` 的进程运行时长键以 `_s` 结尾，[NAMING 第 7 节](NAMING.md#7-指标告警日志与-span) 规定整数时长写 `_secs` 或 `_ms`；`kxed-fabric` 给 `ProcessCapabilities` 另起了一个没有作用域含义的别名，[NAMING 第 2 节](NAMING.md#2-公开类型与-trait) 规定一个类型只有一个公开名字；装 `Arc<dyn Trait>` 的 type-erased 包装按同一节写 `Shared<Trait>`，连接控制、频道规则与表格数据源的包装没有这样写。取值、语义与注入方式都不变。
 
 | 改动 | 迁移 |
 |---|---|
 | 原名 PresenceRuntime::local_online_count 与 PresenceService::local_online_count 改名 `online_count_local()` | 改调用处的方法名 |
 | `/stat` 与 `stat --remote --json` 节点快照的 presence 段：原键 presence.local_online 改为 `presence.online_local`，原键 presence.cluster_online 改为 `presence.online_cluster`，与 `total.online_local`、`total.online_cluster` 同名 | 读这两个键的脚本与 jq 表达式改用新键；滚动升级期间新版命令读到旧版进程的快照会把该节点显示为错误行，全部进程升级后恢复 |
+| `/stat` 与 `stat --remote --json` 节点快照的原键 process.uptime_s 改为 `process.uptime_secs`，`stat --remote` 的表格列同名改为 `uptime_secs`，取值仍是整数秒 | 读这个键或按列名取值的脚本改用新名；滚动升级期间的表现同上一行 |
 | `kxed-fabric` 的别名 NodeCapabilities 删除 | 改用 `kxed_fabric::ProcessCapabilities`（`kxed-core` 同一类型的再导出）或 `kxed_core::ProcessCapabilities` |
 | 原名 ConnectionControlHandle 改名 `SharedConnectionControl` | `AppState` 里取连接控制入口时写 `state.get::<SharedConnectionControl>()`，构造写 `SharedConnectionControl::new(control)` |
 | 原名 ChannelGate 改名 `SharedChannelAuthorizer` | 自己往 `AppState` 注入或读取频道规则入口时写 `SharedChannelAuthorizer::new(authorizer)` 与 `state.get::<SharedChannelAuthorizer>()` |
@@ -13560,7 +13561,7 @@ rg -n -e '--kxed-(card-header-height|timeline-bullet-size)([^-]|$)' -g '*.css' -
 | SDUI 表格数据源包装原名 Records 改名 `SharedRecordSource`，`record_loader` 与 `ResourceContract::records` 返回它 | 改 `use`、类型标注与 `SharedRecordSource::new(source)`；直接把数据源传给 `TableState::new` 的写法不变 |
 
 ```bash
-rg -n '\b(local_online_count|local_online|cluster_online|NodeCapabilities|ConnectionControlHandle|ChannelGate|local_topic_members)\b|\bRecords::new\b|-> Records\b|sdui::Records\b|sdui::\{[^}]*\bRecords\b' -g '*.rs' -g '*.sh' -g '*.json' -g '*.yaml' -g '*.yml'
+rg -n '\b(local_online_count|local_online|cluster_online|uptime_s|NodeCapabilities|ConnectionControlHandle|ChannelGate|local_topic_members)\b|\bRecords::new\b|-> Records\b|sdui::Records\b|sdui::\{[^}]*\bRecords\b' -g '*.rs' -g '*.sh' -g '*.json' -g '*.yaml' -g '*.yml'
 ```
 
 改前：
@@ -13577,9 +13578,9 @@ rg -n '\b(local_online_count|local_online|cluster_online|NodeCapabilities|Connec
 
 ## counter-getter-names
 
-引入提交：`e66fd513`（2026-10-21）、`220c7227`（2026-10-21）
+引入提交：`e66fd513`（2026-10-21）、`220c7227`（2026-10-21）、Unreleased
 
-读计数器的公开 getter 有三种写法：session 与 security 用复数名词（evictions、forwarded_header_ignores），auth 的满额计数用单数状态名词（login_limit_saturation），Fabric 保留 `_total`，按指标名推不出方法名。现在按 [NAMING 第 7 节](NAMING.md#7-指标告警日志与-span) 与快照字段同形：取指标名去掉 `kxed_<域>_` 后的词，保留 `_total`，按标签读单项时参数名与标签名相同；`code-shape` 拒绝 `impl <X>Metrics` 块里返回 `u64` 却不以 `_total` 结尾的 `pub fn`，其他固有 impl 里只读同文件中仅经 `fetch_add` 累加的原子、返回 `u64` 的 `pub fn` 同样要以 `_total` 结尾。返回值、计数口径与指标名都不变。
+读计数器的公开 getter 有三种写法：session 与 security 用复数名词（evictions、forwarded_header_ignores），auth 的满额计数用单数状态名词（login_limit_saturation），Fabric 保留 `_total`，按指标名推不出方法名。现在按 [NAMING 第 7 节](NAMING.md#7-指标告警日志与-span) 与快照字段同形：取指标名去掉 `kxed_<域>_` 后的词，保留 `_total`，按标签读单项时参数名与标签名相同；`code-shape` 拒绝 `impl <X>Metrics` 块里返回 `u64` 却不以 `_total` 结尾的 `pub fn`，任一固有 impl 里返回 `u64` 或 `usize`、只读同文件中仅经 `fetch_add` 累加的原子，或整个方法体只是调用另一个 `_total` getter 的 `pub fn` 同样要以 `_total` 结尾。日志丢行计数的指标已是 `kxed_log_line_drop_total`，读同一个值的 getter、`/stat` 键与告警仍用旧指标的词序，一并改名。除 `line_drop_total()` 由 `usize` 改为返回 `u64` 外，返回值、计数口径与指标名都不变。
 
 | 改动 | 迁移 |
 |---|---|
@@ -13591,9 +13592,13 @@ rg -n '\b(local_online_count|local_online|cluster_online|NodeCapabilities|Connec
 | `ConnMap` 的 wire_drops 改名 `wire_drop_total()` | 同上 |
 | `UnavailableCause` 的 count(self) 改名 `unavailable_total()` | 同上 |
 | Fabric `PresenceTable` 的 admission_rejects 改名 `admission_reject_total()` | 同上 |
+| `kxed::logging` 的 LogGuard::dropped_lines 与 LogDropCounter::dropped_lines 改名 `LogGuard::line_drop_total()` 与 `LogDropCounter::line_drop_total()`，返回 `u64` | 改调用处的方法名，原先按 `usize` 接收的改成 `u64` |
+| `/stat` 与 `stat --remote --json` 节点快照的 log 段：原键 log.dropped_lines 改为 `log.line_drop_total`，取值不变，应用自装 subscriber 时仍为 `null` | 读这个键的脚本与 jq 表达式改用新键；滚动升级期间新版命令读到旧版进程的快照会把该节点显示为错误行，全部进程升级后恢复 |
+| `deploy/observability/prometheus-service.yaml` 的告警原名 KxedLogLinesDropped 改名 `KxedLogLineDropped`，表达式不变 | 按告警名路由、静默或抑制的 Alertmanager 配置改用新名 |
 
 ```bash
-rg -n '\b(evictions|anonymous_evictions|record_write_rejects|record_load_rejects|sweep_failures|backend_errors|store_timeouts|login_limit_saturation|two_factor_limit_saturation|renew_failures|store_pool_exhaustion|forwarded_header_ignores|wire_drops|admission_rejects)\(|metrics\.(count|rejects)\(|UnavailableCause::\w+\.count\(' -g '*.rs'
+rg -n '\b(evictions|anonymous_evictions|record_write_rejects|record_load_rejects|sweep_failures|backend_errors|store_timeouts|login_limit_saturation|two_factor_limit_saturation|renew_failures|store_pool_exhaustion|forwarded_header_ignores|wire_drops|admission_rejects|dropped_lines)\(|metrics\.(count|rejects)\(|UnavailableCause::\w+\.count\(' -g '*.rs'
+rg -n 'dropped_lines|KxedLogLinesDropped' -g '*.sh' -g '*.json' -g '*.yaml' -g '*.yml'
 ```
 
 ## fly-manager-actor

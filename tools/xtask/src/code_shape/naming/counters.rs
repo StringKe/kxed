@@ -1,6 +1,6 @@
-//! 读一个计数器的公开 getter 与快照字段同形：取指标名去掉 `kxed_<域>_` 后的词并保留 `_total`（`docs/NAMING.md` 第 7 节）。
-//! `impl <X>Metrics` 块里返回 `u64` 的 `pub fn` 都读计数器；其他固有 impl 里返回 `u64`、方法体只读同文件里仅经 `fetch_add` 累加的原子的 `pub fn` 同样是计数 getter。
-//! gauge 返回 `usize` 或 `bool`，或经 `store`、`swap`、`fetch_sub` 改写；trait impl 不看。
+//! 读一个计数器的公开 getter 与快照字段同形，以 `_total` 结尾（`docs/NAMING.md` 第 7 节）；trait impl 不看。
+//! 计数 getter 是 `impl <X>Metrics` 里返回 `u64` 的 `pub fn`，以及任一固有 impl 里返回 `u64` 或 `usize`、方法体只读同文件里仅经
+//! `fetch_add` 累加的原子，或整个方法体是一个以 `_total(..)` 调用收尾的表达式的 `pub fn`；`Metrics` 块里的 `usize` 是 gauge。
 
 use super::identifier;
 use super::types::production;
@@ -46,10 +46,17 @@ pub(super) fn failures(name: &str, lines: &[&str]) -> Vec<String> {
             continue;
         };
         let function = identifier(rest);
-        if function.ends_with(GETTER_SUFFIX) || !returns_u64(&lines[index..]) {
+        let Some(returned) = counted_return(&lines[index..]) else {
+            continue;
+        };
+        if function.ends_with(GETTER_SUFFIX) {
             continue;
         }
-        if !metrics && !reads_counter(&body(lines, index), &counters) {
+        let body = body(lines, index);
+        let counter = (metrics && returned == "u64")
+            || reads_counter(&body, &counters)
+            || delegates_to_total(&body);
+        if !counter {
             continue;
         }
         failures.push(format!("{name}:{}: `{function}` reads a counter; name it after the metric without the `kxed_<domain>_` prefix and keep `_total`, like the snapshot fields (docs/NAMING.md section 7)", index + 1));
@@ -73,8 +80,8 @@ fn indentation(line: &str) -> usize {
     line.len() - line.trim_start().len()
 }
 
-/// 签名到 `{` 或 `;` 为止，去掉 `where` 子句后以 `-> u64` 结尾。
-fn returns_u64(lines: &[&str]) -> bool {
+/// 签名到 `{` 或 `;` 为止，去掉 `where` 子句后以 `-> u64` 或 `-> usize` 结尾时返回该类型。
+fn counted_return(lines: &[&str]) -> Option<&'static str> {
     let signature = lines
         .iter()
         .take(SIGNATURE_LINES)
@@ -83,8 +90,51 @@ fn returns_u64(lines: &[&str]) -> bool {
         .join(" ");
     let end = signature.find(['{', ';']).unwrap_or(signature.len());
     let head = &signature[..end];
-    let head = head.split(" where ").next().unwrap_or(head);
-    head.trim_end().ends_with("-> u64")
+    let head = head.split(" where ").next().unwrap_or(head).trim_end();
+    ["u64", "usize"]
+        .into_iter()
+        .find(|returned| head.ends_with(&format!("-> {returned}")))
+}
+
+/// 方法体只有一个表达式，去掉尾部的 `as u64` 或 `as usize` 后以对 `<x>_total(..)` 的调用收尾：读的是另一个计数 getter。
+fn delegates_to_total(body: &str) -> bool {
+    let (Some(open), Some(close)) = (body.find('{'), body.rfind('}')) else {
+        return false;
+    };
+    let Some(inner) = body.get(open + 1..close) else {
+        return false;
+    };
+    let inner = inner.trim();
+    let inner = inner
+        .strip_suffix(" as u64")
+        .or_else(|| inner.strip_suffix(" as usize"))
+        .unwrap_or(inner);
+    if inner.contains(';') || !inner.ends_with(')') {
+        return false;
+    }
+    let mut depth = 0usize;
+    for (position, character) in inner.char_indices().rev() {
+        match character {
+            ')' => depth += 1,
+            '(' => {
+                let Some(outer) = depth.checked_sub(1) else {
+                    return false;
+                };
+                depth = outer;
+                if depth == 0 {
+                    let callee = &inner[..position];
+                    let start = callee
+                        .rfind(|character: char| {
+                            !(character.is_ascii_alphanumeric() || character == '_')
+                        })
+                        .map_or(0, |at| at + 1);
+                    return callee[start..].ends_with(GETTER_SUFFIX);
+                }
+            }
+            _ => {}
+        }
+    }
+    false
 }
 
 /// 从签名行到与它同缩进的 `}`，逐行去掉缩进后拼接，跨行的链式调用因此连成一段。

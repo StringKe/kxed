@@ -322,10 +322,10 @@ tests:
         values: '3x10'
     alert_rule_test:
       - eval_time: 1m
-        alertname: KxedLogLinesDropped
+        alertname: KxedLogLineDropped
         exp_alerts: []
       - eval_time: 4m
-        alertname: KxedLogLinesDropped
+        alertname: KxedLogLineDropped
         exp_alerts:
           - exp_labels:
               job: kxed

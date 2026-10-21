@@ -34,7 +34,7 @@ pub(crate) struct ProcessStat {
     pub app_version: String,
     pub kxed_version: String,
     pub build_generation: u64,
-    pub uptime_s: u64,
+    pub uptime_secs: u64,
     pub environment: String,
     pub capabilities: Vec<String>,
 }
@@ -93,7 +93,7 @@ pub(crate) struct TaskStat {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct LogStat {
     /// 应用自装 subscriber 时框架看不到丢行，为 null 而不是 0。
-    pub dropped_lines: Option<u64>,
+    pub line_drop_total: Option<u64>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -127,7 +127,7 @@ pub(crate) fn node_stat(runtime: &Runtime, cluster_id: &str) -> NodeStat {
             app_version: runtime.app_version.to_string(),
             kxed_version: KXED_VERSION.to_owned(),
             build_generation: crate::app::build_generation(),
-            uptime_s: process_started().elapsed().as_secs(),
+            uptime_secs: process_started().elapsed().as_secs(),
             environment: state
                 .get::<ConfigRepository>()
                 .map(|repository| repository.environment().to_owned())
@@ -169,8 +169,8 @@ pub(crate) fn node_stat(runtime: &Runtime, cluster_id: &str) -> NodeStat {
                 .map_or(0, |service| count(service.queue_depth())),
         },
         log: LogStat {
-            dropped_lines: crate::logging::installed_drop_counter()
-                .map(|counter| count(counter.dropped_lines())),
+            line_drop_total: crate::logging::installed_drop_counter()
+                .map(|counter| counter.line_drop_total()),
         },
         plugins: state
             .get::<StatSections>()

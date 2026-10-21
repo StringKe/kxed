@@ -120,4 +120,5 @@ pub(super) const RENAMES: &[(&str, &str, &str)] = &[
     ("cluster_online", "online_cluster", "online-local-shared-names"),
     ("ChannelGate", "SharedChannelAuthorizer", "online-local-shared-names"),
     ("local_topic_members", "TopicMemberSource::topic_members_local", "online-local-shared-names"),
+    ("uptime_s", "process.uptime_secs", "online-local-shared-names"),
 ];

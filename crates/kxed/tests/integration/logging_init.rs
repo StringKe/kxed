@@ -4,8 +4,8 @@ use kxed::logging::{LogFormat, Logging, LoggingError};
 #[test]
 fn logging_installs_once_per_process() {
     let guard = Logging::new().filter("info").init().expect("first install");
-    assert_eq!(guard.dropped_lines(), 0);
-    assert_eq!(guard.drop_counter().dropped_lines(), 0);
+    assert_eq!(guard.line_drop_total(), 0);
+    assert_eq!(guard.drop_counter().line_drop_total(), 0);
     tracing::info!(target: "kxed::tests", "logging installed");
 
     let again = Logging::new().init();
