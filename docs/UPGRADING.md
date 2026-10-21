@@ -13447,7 +13447,7 @@ let accounts = FlyAccounts::new("/account", "/admin", service)?.with_guard("admi
 
 ## miss-metric-names
 
-引入提交：`1bae2720`（2026-10-21）、Unreleased
+引入提交：`1bae2720`（2026-10-21）、`e0f43e89`（2026-10-21）
 
 三个计数器的结局词不合 [NAMING 第 7 节](NAMING.md#7-指标告警日志与-span) 的写法：两个 i18n 缺 key 计数以分词 `missing` 收尾，Presence 漏投计数用过去分词 `missed` 修饰主语。现在结局词统一写名词 `miss`，标签与取值不变，`docs-check` 拒绝 `_total` 前以 `ing` 收尾的结局词。给两个 i18n 计数器供值的 `Catalog` 方法随之改名，同一个计数只有一种写法。
 
