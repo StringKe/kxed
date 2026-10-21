@@ -132,12 +132,12 @@ pub trait AccountService: Send + Sync + 'static {
     }
 
     /// 账户所属的 guard，`FlyAccounts` 在 start 其余步骤都成功后传入，应用只在 `FlyAccounts::with_guard` 写一次；已绑定别的 guard 时返回 `false`，start 报配置错误。
-    /// 缺省实现不核对 guard；按 viewer 读写账户的实现放一个 [`super::GuardBinding`]，这里写 `self.guard.set(guard)`，读写前核对 `accepts`。
+    /// 缺省实现不核对 guard；按 viewer 读写账户的实现放一个 [`super::GuardBinding`]，这里写 `self.guard.set(guard)`，每个按 viewer 读写的方法经 `self.guard.account_id_of(viewer)` 取账户 id。
     fn set_guard(&self, _guard: &str) -> bool {
         true
     }
 
-    /// 撤回一次成立的 `set_guard(guard)`，`FlyAccounts` 在停机与回滚时调用；用 [`super::GuardBinding`] 时写 `self.guard.clear(guard)`。
+    /// 撤回一次成立的 `set_guard(guard)`，`FlyAccounts` 在停机与回滚时调用；用 [`super::GuardBinding`] 时写 `self.guard.clear(guard)`，全部撤回后 `account_id_of` 一律返回 `Denied`。
     fn clear_guard(&self, _guard: &str) {}
 }
 

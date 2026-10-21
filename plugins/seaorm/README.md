@@ -805,7 +805,7 @@ MySQL 列的结局只看后端，不看连接是否支持 RETURNING：应用在 
 
 `CASE WHEN tenant_id = VALUES(tenant_id) ...` 用的 `VALUES(col)` 在 MySQL 8.0.20 起弃用，每条 upsert 产生警告 1287；本仓库 `compose.yaml` 的 `mysql:8.4.11` 上 `seaorm` 轮次照常执行。MySQL 8.0.19 起的行别名写法 `INSERT ... AS new ON DUPLICATE KEY UPDATE col = new.col` 在 TiDB v8.5 上是语法错误（[pingcap/tidb#51650](https://github.com/pingcap/tidb/issues/51650)），而 SeaORM 对 MySQL 与 TiDB 都用 `DbBackend::MySql`，生成语句时分不开两者，所以保留 `VALUES(col)`。MySQL 移除这个函数时，`on_conflict_update` 会在执行期报语法错误，不会改写别的租户的行。
 
-MySQL 与 TiDB 上的行数分不清写入与跳过：SQLx 建立 MySQL 连接时总是打开 `CLIENT_FOUND_ROWS`，值没变的冲突行也计 1 行。那里要知道这一行是否写入时，不加冲突处理直接执行并匹配 409，或在事务里先 `Entity::find_by_id(&ctx, id)?` 读出已有的行再 `model.update(&ctx, db)` 或 `model.insert(&ctx, db)`。
+MySQL 与 TiDB 上的行数分不清写入与跳过：SQLx 建立 MySQL 连接时总是打开 `CLIENT_FOUND_ROWS`，值没变的冲突行也计 1 行。那里要知道这一行是否写入时，不加冲突处理直接执行并匹配 409，或在 `ctx.transaction(3, |txn| ..)` 里先 `Entity::find_by_id(&ctx, id)?.one(&txn).await?` 读出已有的行，再 `model.update(&ctx, &txn)` 或 `model.insert(&ctx, &txn)`。
 
 `on_conflict_do_nothing` 的冲突目标只有主键。PostgreSQL 与 SQLite 上撞上别的唯一键（例如 `(tenant_id, slug)`）是 409；MySQL 与 TiDB 的 ON DUPLICATE KEY 对任一唯一键生效，那一行同样被跳过，`on_conflict_update` 在那里同样按任一唯一键冲突取值。要在各后端得到同一个结局，不加冲突处理直接执行：任一唯一键冲突在各后端都是 409，`model.insert(&ctx, &db)` 写入时返回写入的行。
 
