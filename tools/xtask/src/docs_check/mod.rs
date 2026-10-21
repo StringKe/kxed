@@ -141,6 +141,8 @@ mod upgrading_duplicates_tests;
 mod upgrading_links;
 #[cfg(test)]
 mod upgrading_links_tests;
+#[cfg(test)]
+mod upgrading_tests;
 mod verification_claims;
 #[cfg(test)]
 mod verification_claims_tests;

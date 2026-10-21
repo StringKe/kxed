@@ -1,7 +1,9 @@
-use super::code_identifiers::{check, identifiers, is_identifier, is_scanned, test_text};
+use super::code_identifiers::{
+    check, identifiers, is_identifier, is_path, is_scanned, names, test_text, SAME_SPELLING,
+};
 use super::removed_names::Matcher;
-use super::renames::INTERNAL;
-use super::rust_text::code_only;
+use super::renames::{renames, INTERNAL};
+use super::rust_text::{code_only, split};
 use std::collections::BTreeSet;
 
 const NAMES: &[(&str, &str)] = &[
@@ -67,11 +69,16 @@ fn comments_and_strings_of_tests_are_checked_against_the_whole_list() {
     let source = "// 跨进程身份 已改名\nfn case() {\n    let log = \"durable_skipped\";\n    let current = \"durable_skip\";\n}\n";
     let matcher = Matcher::new(NAMES).unwrap();
     let path = "capabilities/event/tests/naming.rs";
-    let failures = test_text(&matcher, path, source);
+    let failures = test_text(&matcher, path, &split(source));
     assert_eq!(failures.len(), 2, "{failures:?}");
     assert!(failures[0].starts_with(&format!("{path}:1:")));
     assert!(failures[1].starts_with(&format!("{path}:3:")));
-    assert!(test_text(&matcher, "capabilities/event/src/contract.rs", source).is_empty());
+    assert!(test_text(
+        &matcher,
+        "capabilities/event/src/contract.rs",
+        &split(source)
+    )
+    .is_empty());
 }
 
 #[test]
@@ -98,7 +105,7 @@ fn comments_and_strings_of_inline_test_modules_are_checked() {
     let source = "// 跨进程身份 由 removed_names 报\nfn live() {}\n#[cfg(test)]\nmod tests {\n    // 跨进程身份\n    const LOG: &str = \"durable_skipped\";\n}\n";
     let matcher = Matcher::new(NAMES).unwrap();
     let path = "capabilities/event/src/service/publish.rs";
-    let failures = test_text(&matcher, path, source);
+    let failures = test_text(&matcher, path, &split(source));
     assert_eq!(failures.len(), 2, "{failures:?}");
     assert!(failures[0].starts_with(&format!("{path}:5:")));
     assert!(failures[1].starts_with(&format!("{path}:6:")));
@@ -126,6 +133,63 @@ fn tests_are_scanned_but_upstream_copies_and_the_rename_tables_are_not() {
     ] {
         assert!(!is_scanned(path), "{path}");
     }
+}
+
+#[test]
+fn public_renames_are_scanned_as_identifiers_and_qualified_paths() {
+    let matcher = Matcher::new(&names()).unwrap();
+    let source = "pub type NodeCapabilities = ProcessCapabilities;\npub use crate::ProcessCapabilities as NodeCapabilities;\nfn local_online_count() -> usize { 0 }\nlet n = TaskStore::cancel_within(&store, id);\nlet field = self.key_field;\nlet records = Records::default();\n";
+    let path = "crates/fabric/src/lib.rs";
+    let failures = check(&matcher, path, &code_only(source));
+    let lines: Vec<&str> = failures
+        .iter()
+        .map(|failure| failure.split(": ").next().unwrap())
+        .collect();
+    assert_eq!(
+        lines,
+        [
+            "crates/fabric/src/lib.rs:1",
+            "crates/fabric/src/lib.rs:2",
+            "crates/fabric/src/lib.rs:3",
+            "crates/fabric/src/lib.rs:4",
+        ],
+        "{failures:?}"
+    );
+    assert!(failures[0].ends_with("write `ProcessCapabilities`"));
+    assert!(failures[3].ends_with("write `TaskStore::cancel_by`"));
+    for name in [
+        "AuthMetrics::login_limit_saturated",
+        "kxed_event::AppCtxEvents",
+    ] {
+        assert!(is_path(name), "{name}");
+    }
+    for name in [
+        "FabricConfig::",
+        "require_state::<FlyAccounts>",
+        "accounts()?.delete(",
+    ] {
+        assert!(!is_path(name), "{name}");
+    }
+}
+
+#[test]
+fn same_spelling_exceptions_are_public_old_names_that_current_code_reuses() {
+    let old: BTreeSet<&str> = renames().map(|(name, _, _)| *name).collect();
+    for name in SAME_SPELLING {
+        assert!(
+            old.contains(name),
+            "`{name}` is not an old name in the rename tables"
+        );
+        assert!(is_identifier(name), "`{name}` would not be scanned anyway");
+    }
+    let matcher = Matcher::new(&names()).unwrap();
+    let source = "let admission_deadline = Instant::now();\n";
+    assert!(check(
+        &matcher,
+        "capabilities/task/src/runtime/admission.rs",
+        &code_only(source)
+    )
+    .is_empty());
 }
 
 #[test]

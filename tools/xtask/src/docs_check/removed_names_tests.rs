@@ -1,5 +1,5 @@
-use super::removed_names::{after_blocks, check, is_production_rust, is_scanned};
-use super::renames::{renames, REMOVED};
+use super::removed_names::{after_blocks, chained, check, is_production_rust, is_scanned};
+use super::renames::{renames, INTERNAL, REMOVED};
 use super::rust_text::comments_and_strings;
 
 fn found(path: &str, source: &str) -> Vec<String> {
@@ -247,4 +247,35 @@ fn scripts_dashboards_and_configs_are_scanned_but_history_and_generated_files_ar
     ] {
         assert!(!is_scanned(path), "{path}");
     }
+}
+
+#[test]
+fn a_current_form_that_is_itself_renamed_is_reported() {
+    let entries = [
+        ("outbound_busy", "http_client_busy"),
+        ("http_client_busy", "http_client_capacity_exceeded"),
+        ("Metrics::evicted_total", "Metrics::evictions"),
+        ("old_getter", "Metrics::evicted_total"),
+        ("stale_method", "Store::stale_record"),
+        ("stale_record", "database_version_conflict"),
+        ("submit_at", "ctx.submit(task).at(..)"),
+    ];
+    let failures = chained(&entries);
+    let names: Vec<&str> = failures
+        .iter()
+        .map(|failure| failure.split('`').nth(1).unwrap())
+        .collect();
+    assert_eq!(names, ["outbound_busy", "old_getter", "stale_method"]);
+    assert!(failures[0].contains("lists `http_client_busy` as its current form"));
+}
+
+#[test]
+fn the_rename_tables_have_no_chained_entries() {
+    let entries: Vec<(&str, &str)> = REMOVED
+        .iter()
+        .copied()
+        .chain(renames().map(|(name, current, _)| (*name, *current)))
+        .chain(INTERNAL.iter().copied())
+        .collect();
+    assert_eq!(chained(&entries), Vec::<String>::new());
 }

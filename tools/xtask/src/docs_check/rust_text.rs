@@ -1,26 +1,23 @@
 //! Rust 源码按行拆成两份文本，行号不变：注释与字符串字面量是给人读的文字，其余是代码本身。
 //! 旧名在两边的查法不同，`removed_names` 扫生产源码的前一份，`code_identifiers` 扫后一份与测试源码的前一份。
 
-/// 只留注释与字符串字面量，代码换成空格；内联的 `#[cfg(test)] mod .. {` 之后是测试，置空。
-pub(super) fn comments_and_strings(source: &str) -> String {
-    prose_where(source, |testing| !testing)
+/// 一次扫描拆出的各份文本，行号都与源文件一致；内联的 `#[cfg(test)] mod .. {` 之后算测试。
+pub(super) struct RustText {
+    /// 生产部分的注释与字符串字面量，代码换成空格，内联测试模块置空。
+    pub(super) prose: String,
+    /// 只留内联测试模块里的注释与字符串，之前的生产部分置空。
+    pub(super) test_prose: String,
+    /// 全部注释与字符串，不区分内联测试模块。
+    pub(super) all_prose: String,
+    /// 只留代码，注释、字符串与字符字面量换成空格；测试代码照常保留。
+    pub(super) code: String,
 }
 
-/// [`comments_and_strings`] 的另一半：只留内联测试模块里的注释与字符串，之前的生产部分置空。
-pub(super) fn inline_test_comments_and_strings(source: &str) -> String {
-    prose_where(source, |testing| testing)
-}
-
-/// 全部注释与字符串，不区分内联测试模块。
-pub(super) fn all_comments_and_strings(source: &str) -> String {
-    prose_where(source, |_| true)
-}
-
-fn prose_where(source: &str, keep: impl Fn(bool) -> bool) -> String {
-    let mut kept = Vec::new();
+pub(super) fn split(source: &str) -> RustText {
     let mut state = Lexer::Code;
     let mut testing = false;
     let lines: Vec<&str> = source.lines().collect();
+    let mut parts: [Vec<String>; 4] = Default::default();
     for (index, line) in lines.iter().enumerate() {
         let next = lines.get(index + 1).map_or("", |next| next.trim_start());
         if line.trim() == "#[cfg(test)]"
@@ -29,20 +26,45 @@ fn prose_where(source: &str, keep: impl Fn(bool) -> bool) -> String {
         {
             testing = true;
         }
-        let (prose, _) = state.line(line);
-        kept.push(if keep(testing) { prose } else { String::new() });
+        let (prose, code) = state.line(line);
+        let (production, test) = match testing {
+            true => (String::new(), prose.clone()),
+            false => (prose.clone(), String::new()),
+        };
+        for (part, text) in parts.iter_mut().zip([production, test, prose, code]) {
+            part.push(text);
+        }
     }
-    kept.join("\n")
+    let [prose, test_prose, all_prose, code] = parts.map(|part| part.join("\n"));
+    RustText {
+        prose,
+        test_prose,
+        all_prose,
+        code,
+    }
 }
 
-/// 只留代码，注释、字符串与字符字面量换成空格；测试代码照常保留。
+/// [`RustText::prose`]。
+#[cfg(test)]
+pub(super) fn comments_and_strings(source: &str) -> String {
+    split(source).prose
+}
+
+/// [`RustText::test_prose`]。
+#[cfg(test)]
+pub(super) fn inline_test_comments_and_strings(source: &str) -> String {
+    split(source).test_prose
+}
+
+/// [`RustText::all_prose`]。
+#[cfg(test)]
+pub(super) fn all_comments_and_strings(source: &str) -> String {
+    split(source).all_prose
+}
+
+/// [`RustText::code`]。
 pub(super) fn code_only(source: &str) -> String {
-    let mut state = Lexer::Code;
-    source
-        .lines()
-        .map(|line| state.line(line).1)
-        .collect::<Vec<_>>()
-        .join("\n")
+    split(source).code
 }
 
 /// 跨行的状态：块注释与普通字符串可以跨行，原始字符串记下结尾 `#` 的个数。

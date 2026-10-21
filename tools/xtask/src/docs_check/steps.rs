@@ -30,8 +30,7 @@ const STEPS: &[Step] = &[
     Step::Present(LAYOUT, layout_tree),
     Step::Always(patch_tables),
     Step::Present(patch_markers::README, patch_markers::run),
-    Step::Always(removed_names_timed),
-    Step::Always(code_identifiers::run),
+    Step::Always(renamed_names),
     Step::Always(command_names::run),
     Step::Always(licenses::run),
     Step::Always(snippets::run),
@@ -109,17 +108,20 @@ fn patch_tables(root: &Path, tracked: &Tracked) -> Result<Vec<String>> {
     Ok(failures)
 }
 
-fn removed_names_timed(root: &Path, tracked: &Tracked) -> Result<Vec<String>> {
+/// `removed_names` 与 `code_identifiers` 扫同一批 Rust 文件，读取与拆分只做一次。
+fn renamed_names(root: &Path, tracked: &Tracked) -> Result<Vec<String>> {
     let scan = Instant::now();
-    let failures = removed_names::run(root, tracked)?;
+    let sources = removed_names::sources(root, tracked)?;
+    let mut failures = removed_names::run(root, tracked, &sources)?;
+    failures.extend(code_identifiers::run(&sources)?);
     eprintln!(
-        "docs check: removed-name scan {:.1}s",
+        "docs check: renamed-name scan {:.1}s",
         scan.elapsed().as_secs_f64()
     );
     Ok(failures)
 }
 
-/// UPGRADING 的 `Unreleased` 放行取决于 CHANGELOG 里链到它的条目，两者一起读。
+/// UPGRADING 的 `Unreleased` 放行取决于 CHANGELOG 里链到它的条目，两者一起读；用例里的临时仓库没有 git 历史，不核对引入提交是否追加。
 fn changelog_and_upgrading(root: &Path, tracked: &Tracked) -> Result<Vec<String>> {
     let mut failures = Vec::new();
     let mut unreleased = BTreeSet::new();
@@ -131,6 +133,9 @@ fn changelog_and_upgrading(root: &Path, tracked: &Tracked) -> Result<Vec<String>
     if tracked.is_file(upgrading::UPGRADING) {
         let source = read(root, upgrading::UPGRADING)?;
         failures.extend(upgrading::check(&source, &unreleased));
+        if root.join(".git").exists() {
+            failures.extend(upgrading::history(root, &source)?);
+        }
     }
     Ok(failures)
 }

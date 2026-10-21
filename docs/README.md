@@ -90,7 +90,7 @@ kxed 由单人维护。接手维护或做较大改动前，按下表取得上下
 | 链接、锚点、仓库路径与 feature 名 | `links.rs`、`slug.rs`、`code_paths.rs`、`features.rs` |
 | 跨文档的节号引用带标题锚点，纯文本节号对得上目标标题 | `section_refs.rs` |
 | 补丁表、补丁退役与编译期标记使用方、副本与 vendor 浏览器构建的许可证 | `patches.rs`、`patch_retirement.rs`、`patch_markers.rs`、`licenses.rs` |
-| 已删除 API 名、Rust 代码里改过名的内部标识符、升级指南到现行小节的链接与重复的迁移行 | `removed_names.rs`、`code_identifiers.rs`、`upgrading_links.rs`、`upgrading_duplicates.rs` |
+| 已删除 API 名、Rust 代码里的旧名（内部改名与公开改名表里的标识符、`Type::method` 旧路径）、改名表的链式条目、升级指南到现行小节的链接与重复的迁移行 | `removed_names.rs`、`code_identifiers.rs`、`upgrading_links.rs`、`upgrading_duplicates.rs` |
 | 运维命令名、教程命令表与破坏性命令清单 | `command_names.rs` |
 | Rust 代码块接入 doctest | `snippets.rs` |
 | 标「摘自」的不编译块与源文件一致 | `excerpts.rs` |
@@ -104,7 +104,7 @@ kxed 由单人维护。接手维护或做较大改动前，按下表取得上下
 | repo fixture 清单 | `fixtures.rs` |
 | 官方 plugin 索引 | `plugin_index.rs` |
 | `non_exhaustive` 清单 | `non_exhaustive.rs` |
-| SPEC 错误类型表与 DESIGN session 后端取值对照枚举、SPEC 的 prelude 表、SPEC 的根路径表与模块表、CHANGELOG 新增名字的出处、crate 根导出的类型在术语表里有条目 | `enum_tables.rs`、`prelude.rs`、`spec_modules.rs`、`changelog_names.rs`、`glossary_coverage.rs` |
+| SPEC 错误类型表与 DESIGN session 后端取值对照枚举、SPEC 的 prelude 表、SPEC 的根路径表与模块表、CHANGELOG 新增名字的出处、prelude、`kxed::plugins`、facade 与 kxed-core 的根（含内联主题模块）及 plugins、capabilities 各 crate 根导出的类型在术语表里有条目 | `enum_tables.rs`、`prelude.rs`、`spec_modules.rs`、`changelog_names.rs`、`glossary_coverage.rs` |
 | 段落重复、细节归属、段落上限、教程页结构 | `repetition.rs`、`ownership.rs`、`paragraph_length.rs`、`guide_pages.rs` |
 | 故障矩阵的证据格、验收记录里没有结论的行到已知问题的链接、验收记录索引与矩阵链到的记录、记录的代码身份与提交标题里的哈希可达、首跑失败的写法、已知问题的行锚点 | `fault_matrix.rs`、`verification_unknowns.rs`、`verification_index.rs`、`verification_claims.rs`、`known_issues.rs` |
 | 命名规范：例外表、开关状态词、文档与脚本文件名、环境变量、配置键、错误码、指标名、命令末段动词 | `naming_exceptions.rs`、`doc_names.rs`、`env_names.rs`、`config_names.rs`、`code_names.rs`、`metric_names.rs`、`command_verbs.rs` |

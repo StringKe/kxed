@@ -4,14 +4,17 @@
 
 use super::patch_retirement::HISTORY;
 use super::renames::{renames, CURRENT_SECTIONS, INTERNAL, REMOVED};
-use super::rust_text::comments_and_strings;
-use super::{markdown, read, tracked, upgrading_duplicates, upgrading_links, Tracked};
+use super::rust_text::{split, RustText};
+use super::{
+    code_identifiers, markdown, read, tracked, upgrading_duplicates, upgrading_links, Tracked,
+};
 use aho_corasick::AhoCorasick;
 use anyhow::Result;
 use std::collections::BTreeSet;
 use std::path::Path;
 
 const UPGRADING: &str = "docs/UPGRADING.md";
+const TABLES: &str = "tools/xtask/src/docs_check/renames";
 const AFTER: &str = "改后";
 /// 整份文本按现行写法检查的脚本、前端源码、看板与配置。
 const TEXT_EXTENSIONS: &[&str] = &[".sh", ".ts", ".mjs", ".json", ".toml", ".yaml", ".yml"];
@@ -46,40 +49,94 @@ impl<'a> Matcher<'a> {
     }
 }
 
-pub(super) fn run(root: &Path, tracked: &Tracked) -> Result<Vec<String>> {
-    let mut documents = Vec::new();
-    for path in tracked.files().filter(|path| is_scanned(path)) {
-        let source = read(root, path)?;
-        let text = match path.ends_with(".rs") {
-            true => comments_and_strings(&source),
-            false => source,
-        };
-        documents.push((path.to_owned(), text));
+/// 按路径读一次的文本，Rust 文件另带一次拆好的 [`RustText`]，供本规则与 `code_identifiers` 共用。
+pub(super) struct Source {
+    pub(super) path: String,
+    pub(super) text: String,
+    pub(super) rust: Option<RustText>,
+}
+
+/// 本规则与 `code_identifiers` 要扫的全部文件。
+pub(super) fn sources(root: &Path, tracked: &Tracked) -> Result<Vec<Source>> {
+    let mut sources = Vec::new();
+    for path in tracked
+        .files()
+        .filter(|path| is_scanned(path) || code_identifiers::is_scanned(path))
+    {
+        let text = read(root, path)?;
+        let rust = path.ends_with(".rs").then(|| split(&text));
+        sources.push(Source {
+            path: path.to_owned(),
+            text,
+            rust,
+        });
     }
+    Ok(sources)
+}
+
+pub(super) fn run(root: &Path, tracked: &Tracked, sources: &[Source]) -> Result<Vec<String>> {
     let removed: Vec<(&str, &str)> = REMOVED
         .iter()
         .copied()
         .chain(renames().map(|(name, current, _)| (*name, *current)))
         .collect();
-    let mut failures = Vec::new();
-    if tracked.is_file(UPGRADING) {
-        let source = read(root, UPGRADING)?;
-        documents.push((UPGRADING.to_owned(), after_blocks(&source)));
+    let scanned: Vec<(&str, &str)> = removed
+        .iter()
+        .copied()
+        .chain(INTERNAL.iter().copied())
+        .collect();
+    let mut failures = chained(&scanned);
+    let upgrading = match tracked.is_file(UPGRADING) {
+        true => Some(read(root, UPGRADING)?),
+        false => None,
+    };
+    if let Some(source) = &upgrading {
         let sections: Vec<(&str, &str)> = CURRENT_SECTIONS
             .iter()
             .copied()
             .chain(renames().map(|(name, _, section)| (*name, *section)))
             .collect();
         let matcher = Matcher::new(&removed)?;
-        failures.extend(upgrading_links::check(&source, &matcher, &sections));
-        failures.extend(upgrading_duplicates::check(&source, &matcher));
+        failures.extend(upgrading_links::check(source, &matcher, &sections));
+        failures.extend(upgrading_duplicates::check(source, &matcher));
     }
-    let scanned: Vec<(&str, &str)> = removed
-        .into_iter()
-        .chain(INTERNAL.iter().copied())
+    let after = upgrading.as_deref().map(after_blocks);
+    let documents: Vec<(&str, &str)> = sources
+        .iter()
+        .filter(|source| is_scanned(&source.path))
+        .map(|source| match &source.rust {
+            Some(rust) => (source.path.as_str(), rust.prose.as_str()),
+            None => (source.path.as_str(), source.text.as_str()),
+        })
+        .chain(after.as_deref().map(|after| (UPGRADING, after)))
         .collect();
     failures.extend(report(&Matcher::new(&scanned)?, &documents));
     Ok(failures)
+}
+
+/// 现行写法本身又被改名时，报告里的「write」会把读者引到另一个旧名；现行写法原样或去掉 `Type::` 前缀后都不能是任一条目的旧名。
+pub(super) fn chained(entries: &[(&str, &str)]) -> Vec<String> {
+    let names: BTreeSet<&str> = entries.iter().map(|(name, _)| *name).collect();
+    entries
+        .iter()
+        .filter(|(_, current)| names.contains(current) || names.contains(leaf(current)))
+        .map(|(name, current)| format!("{TABLES}: `{name}` lists `{current}` as its current form, but `{current}` is itself renamed; write the name it was renamed to"))
+        .collect()
+}
+
+/// `Type::method` 这类标识符路径的最后一段；不是标识符路径时原样返回。
+fn leaf(name: &str) -> &str {
+    let segments: Vec<&str> = name.split("::").collect();
+    let identifiers = segments.iter().all(|segment| {
+        segment.starts_with(|first: char| first.is_ascii_alphabetic() || first == '_')
+            && segment
+                .chars()
+                .all(|character| character.is_ascii_alphanumeric() || character == '_')
+    });
+    match identifiers {
+        true => segments[segments.len() - 1],
+        false => name,
+    }
 }
 
 /// 现行 Markdown、脚本与配置，以及生产 Rust 源码；历史记录、上游副本与生成文件不扫。
@@ -133,10 +190,14 @@ pub(super) fn check(
     removed: &[(&str, &str)],
     documents: &[(String, String)],
 ) -> Result<Vec<String>> {
-    Ok(report(&Matcher::new(removed)?, documents))
+    let documents: Vec<(&str, &str)> = documents
+        .iter()
+        .map(|(path, text)| (path.as_str(), text.as_str()))
+        .collect();
+    Ok(report(&Matcher::new(removed)?, &documents))
 }
 
-fn report(matcher: &Matcher, documents: &[(String, String)]) -> Vec<String> {
+fn report(matcher: &Matcher, documents: &[(&str, &str)]) -> Vec<String> {
     let mut failures = Vec::new();
     for (document, source) in documents {
         let lines = source.lines().enumerate();

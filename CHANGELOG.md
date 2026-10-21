@@ -1294,3 +1294,4 @@
 - 部署：full-stack Compose、Kubernetes `split` 与 EC2 多实例对外 preset 显式写 `KXED__SESSION__BACKEND`、`KXED__CACHE__BACKEND`、`KXED__SECURITY__RATE_LIMIT__BACKEND` 为 `redis`；full-backend 示例的 external overlay 同样显式写 `backend = "redis"`，plugin-stack 的 cache overlay 与 external 启动命令显式写 cache 与 session 的 `redis`。
 - 文档门禁：`docs-check` 要求 CHANGELOG 每个顶层条目与合同段落同一 600 字上限，故障矩阵的 PASS 格写出实际运行的 revision；故障矩阵补 Event 尽力投递、Fabric 成员与跨进程 dispatch 的进程故障行。fuzz 新增 target `local_return_path`，被接受的回跳地址按 WHATWG URL 规则解析后不离开本站。
 - 形状门禁：`code-shape` 的 CSS token 检查拦下 `font-size` 里字阶之外的字面量（rem、em、px、百分比与 calc 倍数）；浏览器回归新增同一工具条控件等高、大号 Drawer 不改面板内控件高度、桌面折叠侧栏、已读通知对比度与回列表恢复滚动位置的用例。
+- 文档门禁：`docs-check` 按 `git log -p` 核对 UPGRADING 的引入提交行，`a15f458b` 之后给小节加表格行的提交必须列进该小节；术语表覆盖扩到 facade 与 `kxed-core` 的根、facade 主题模块与 `kxed::plugins`，补齐其中公开名字的条目，配置类型清单逐项写出所在的配置键；`code_identifiers` 也拦公开改名表里的旧类型名与 `Type::method` 旧路径，改名表的现行写法不能本身又是旧名；`removed_names` 与 `code_identifiers` 共用一次文件读取与拆分。见 [文档维护](CONTRIBUTING.md#文档维护)。

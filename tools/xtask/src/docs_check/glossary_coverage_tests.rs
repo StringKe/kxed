@@ -45,6 +45,28 @@ fn same_line_attributes_and_comments_do_not_swallow_exports() {
 }
 
 #[test]
+fn inline_public_modules_export_but_hidden_private_and_nested_items_do_not() {
+    let source = "mod api;\npub use api::AppErr;\n/// 主题模块\npub mod http {\n    pub use crate::protocol::{MethodRoute, Router};\n    pub use axum::http::StatusCode;\n    pub mod extract {\n        pub use kxed_core::{\n            ClientIp,\n            IdempotencyKeyHeader,\n        };\n    }\n}\npub mod plugin;\n#[doc(hidden)]\npub mod internals {\n    pub use crate::Hidden;\n}\n#[doc(hidden)]\npub mod flagged;\npub use api::AfterFlag;\nmod tests {\n    pub use super::Private;\n}\nfn helper() {\n    pub use crate::InBody;\n}\npub use api::Last;\n";
+    assert_eq!(
+        names(source),
+        [
+            "AppErr",
+            "MethodRoute",
+            "Router",
+            "ClientIp",
+            "IdempotencyKeyHeader",
+            "AfterFlag",
+            "Last"
+        ]
+    );
+    let lines: Vec<usize> = exported_types(source)
+        .into_iter()
+        .map(|(line, _)| line)
+        .collect();
+    assert_eq!(lines, [2, 5, 5, 8, 8, 21, 28]);
+}
+
+#[test]
 fn a_type_missing_from_the_glossary_is_reported_once() {
     let glossary = "| 术语 | 定义 |\n| --- | --- |\n| Plugin | `CacheConfigs` 不是同一个名字 |\n| AppCtxCache | `ctx.cache()?` |\n";
     let sources = [
@@ -78,6 +100,11 @@ fn crate_roots_are_the_prelude_and_lib_files_next_to_a_manifest() {
             "capabilities/task/src/lib.rs",
             "crates/core/Cargo.toml",
             "crates/core/src/lib.rs",
+            "crates/fabric/Cargo.toml",
+            "crates/fabric/src/lib.rs",
+            "crates/kxed/Cargo.toml",
+            "crates/kxed/src/lib.rs",
+            "crates/kxed/src/plugins.rs",
             "crates/kxed/src/prelude.rs",
         ]
         .map(str::to_owned),
@@ -90,6 +117,9 @@ fn crate_roots_are_the_prelude_and_lib_files_next_to_a_manifest() {
         roots,
         [
             "capabilities/task/src/lib.rs",
+            "crates/core/src/lib.rs",
+            "crates/kxed/src/lib.rs",
+            "crates/kxed/src/plugins.rs",
             "crates/kxed/src/prelude.rs",
             "plugins/cache/src/lib.rs",
             "plugins/livecell/sdui/src/lib.rs"

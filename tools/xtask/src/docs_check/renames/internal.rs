@@ -1,5 +1,6 @@
-//! 内部字段、函数、测试辅助与源码注释措辞的改名：不属于公开 API，没有 UPGRADING 小节，不进 `upgrading_links` 的名单。
-//! `removed_names` 照常扫文档与生产源码的注释和字符串，`code_identifiers` 另扫 Rust 代码里标识符形态的旧名，以及测试文件与内联测试模块的注释和字符串。
+//! 内部字段、函数、测试辅助与源码注释措辞的改名，不进 `upgrading_links` 的名单；公开表的 `Type::method` 在代码里只按整条路径匹配，
+//! 要按裸方法名拦下 `.method()` 调用的公开 getter 因此也登记在这里。`removed_names` 照常扫文档与生产源码的注释和字符串，
+//! `code_identifiers` 另扫 Rust 代码里标识符形态的旧名，以及测试文件与内联测试模块的注释和字符串。
 
 /// （已改的名字, 现行写法）；匹配规则与 `REMOVED` 相同。
 #[rustfmt::skip]

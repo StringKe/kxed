@@ -6449,7 +6449,7 @@ use kxed_plugin_openapi::RouteDocs;
 
 ## login-verify-and-upgrade
 
-引入提交：`1bbfd2d9`（2026-10-15）
+引入提交：`1bbfd2d9`（2026-10-15）、`18dd34e4`（2026-10-15）
 
 登录只有一种写法：`PasswordVerifier::verify_or_placeholder` 不再公开，改用 `verify_and_upgrade`。两者的占位运算、名额与报错相同，后者在密码正确而存储哈希的参数过时时多返回一份新哈希；原来照教程写的登录在调整 `auth.password.hash_*` 之后从不升级旧哈希。Fly 的 `SeaOrmAccountService` 登录成功时自己写回新参数的哈希，应用不用改代码。
 
@@ -8007,7 +8007,7 @@ if error.code() == Some(VERSION_CONFLICT) || error.code() == Some("policy_not_re
 
 ## observability-vocabulary
 
-引入提交：`7952a1d6`（2026-10-16）
+引入提交：`7952a1d6`（2026-10-16）、`130df272`（2026-10-21）、`62abbc38`（2026-10-21）
 
 [observability-names](#observability-names) 之后仍有一批指标的结局写成过去分词（`_evicted_total`、`_retried_total`、`_started_total`），与 `_evict_total` 一类的原形并存；标签名有词表外的 `status`、`stage`、`cause`、`dest`、`plugin`、`listener`、`lifecycle`、`path`、`ring`、`kind`；告警名的结尾不在状态词表里（`KxedBuildSkew`、`KxedRuntimePanic`）。现在三者都按 [命名规范第 7 节](NAMING.md#7-指标告警日志与-span) 的词表书写，`docs-check` 拦截词表外的结尾。指标取值、标签取值与告警判据都不变，只有名字变化。
 
@@ -8511,7 +8511,7 @@ ALTER TABLE kxed_cron_schedules DROP CONSTRAINT kxed_cron_schedules_pkey, ADD CO
 
 ## sdui-component-markup
 
-引入提交：`6162a0ad`（2026-10-16）
+引入提交：`6162a0ad`（2026-10-16）、`9bde6d58`（2026-10-16）
 
 SDUI 的浮层、表格、分页、字段外壳、主题切换与 Fly 行操作改为同一套组件结构：Drawer 与 Modal 共用一个宽度阶梯，动作组、页头与表格行的「更多」都渲染 `Menu`，表格与列表的翻页都用 `Pagination`，字段尺寸统一写在 `.kxed-field` 外壳上。各组件原来自带的尺寸枚举、class 与主题槽位随之删除，覆盖它们的自定义 CSS 与主题不再生效。尺寸属性 `data-kxed-size` 本身见 [sdui-size-and-default-color](#sdui-size-and-default-color)。
 
@@ -8893,7 +8893,7 @@ let dashboard = Dashboard::make("Overview").data(totals).state(ViewState::Loadin
 
 ## sdui-fly-messages-inputs
 
-引入提交：`e4a34bb0`（2026-10-17）、`211273ad`（2026-10-17）
+引入提交：`e4a34bb0`（2026-10-17）、`211273ad`（2026-10-17）、`353a2191`（2026-10-17）
 
 Fly 的 `ResourceError` 与 SDUI 的 `RecordError` 都是「带目录条目的错误文案」，原来一边读 `message_key()`、一边读 `builtin_message()`，同名的 `localized_message` 一个收 `&Locale`、一个收 `&ClosureCtx`。现在两者用同一组方法：`with_builtin_message(message)` 带上条目，`builtin_message()` 读回，`localized_message(&Locale)` 在 render 之外取文案，`localized_message_in(&ClosureCtx)` 在 render 里取。两者后来收成一个 `localized_message`，见 [livecell-page-language](#livecell-page-language)。
 
@@ -9183,7 +9183,7 @@ KXED_TEST_SEAORM_KEEP_DATABASE=1 cargo test --locked -p orders
 
 ## sdui-link-button
 
-引入提交：`211273ad`（2026-10-17）
+引入提交：`211273ad`（2026-10-17）、`353a2191`（2026-10-17）
 
 Fly 的 `ADMIN_STYLE` 原来按位置改画链接：`.kxed-resource-page-actions` 下的直接子 `.kxed-link` 与 `.kxed-resource-form-actions` 里的 `.kxed-link` 被画成 default 或带颜色的按钮。这条规则只认这两个容器，别处按钮区里的 `Link` 仍是文字链，同一个组件在不同位置外观不同。现在外观由组件自己声明：`Link::button()` 输出与 `Button` 相同的 class，`ADMIN_STYLE` 删掉了按位置改画的规则，Fly 自带页面已改用 `.button()`。
 
@@ -9955,7 +9955,7 @@ rg -n '\b(instances_limit|quorum_agreeing|quorum_required|conn_open)\b|resident\
 
 ## livecell-builtin-copy-lookup
 
-引入提交：`6cecc2fb`（2026-10-18）
+引入提交：`6cecc2fb`（2026-10-18）、`7ec720c0`（2026-10-18）
 
 内置文案原来有两种查找顺序：`livecell-*` 先查应用目录，`sdui-*` 与 `fly-*` 先查内置目录，应用为 en 或 zh-CN 写的同名 key 在 `with_messages` 里报 `I18nError::Duplicate`；两个通知渲染器的关闭键只读内置目录，词序也不一致。现在三类 key 走同一种顺序：应用目录里 page locale 这一种语言的同名 key，再查内置目录，最后回到英文，实现是 `kxed_livecell::i18n::builtin_text`。窄屏断线时通知栈停在断线条上方，不再跳回顶部盖住顶栏。规则见 [LIVECELL 内置提示的文案](LIVECELL.md#内置提示的文案)与 [SDUI 界面语言](SDUI.md#界面语言)。下表 render 之外的取值方法后来收成一种参数，见 [livecell-page-language](#livecell-page-language)；`livecell.i18n.default_locale` 后来并入 `i18n.default_locale`，见 [request-language](#request-language)。
 
@@ -10580,7 +10580,7 @@ let invite: Invite = ctx.crypto()?.decrypt_json("invite", &sealed)?;
 
 ## connection-uid-guard
 
-引入提交：`75c05849`（2026-10-18）
+引入提交：`75c05849`（2026-10-18）、`b1d88d00`（2026-10-18）
 
 框架给登录用户的连接登记的 uid 原来只取 subject：多个 guard 的账户表 id 重叠时，推送、频道订阅、presence 成员与撤销断连会落到另一个 guard 的同名用户上。现在登录用户的 uid 带 guard，`Identity::uid()` 与 `Uid::of(guard, subject)` 给出同一个 `<guard>:<subject>`，两个 guard 的同名 subject 是两个 uid。
 
@@ -12903,7 +12903,7 @@ const ROLES: &'static [TenantRole] = &[TenantRole::manager("admin").label(Text::
 
 ## sdui-readonly-choice
 
-引入提交：`1454d86a`（2026-10-20）、`19697f69`（2026-10-20）
+引入提交：`1454d86a`（2026-10-20）、`118c1dcf`（2026-10-20）、`19697f69`（2026-10-20）
 
 浏览器不认 checkbox、radio、select、range 与 color 的 `readonly`：这些控件原来只带 `readonly` 属性，只读字段在页面上照样能点改，服务端按锁定把写入丢弃，界面与数据不一致。现在 Checkbox、CheckboxList、Toggle、Radio、ToggleButtons、原生 Select、Slider、SegmentedControl、Chip、ChipGroup 与 ColorPicker 只读时渲染为 `disabled` 加样式钩子 `data-kxed-readonly="true"`，checkbox、switch、select 与 slider 另带 `aria-readonly="true"`，不再输出 `readonly`，也不带 `data-livecell-bind` 与 `data-livecell-restore`；可搜索 Select 锁定时选项按钮一律禁用。自定义字段的选择类控件经公开的 `PreparedField::choice_control_attributes(kind)` 得到同样的属性，`kind` 是控件种类 `ChoiceControlKind`，带不带 `aria-readonly` 由框架按种类决定；每个子控件绑不同 store key 时用 `choice_control_attributes_for(target, kind)`。外观规则见 [SDUI 交互状态](SDUI.md#交互状态)。
 
@@ -13313,7 +13313,7 @@ CADDY_SITE_ADDRESS=api.example.com
 
 ## config-error-settled
 
-引入提交：`1ffd89c6`（2026-10-20）
+引入提交：`1ffd89c6`（2026-10-20）、`d72356b8`（2026-10-21）
 
 [wiring-usage-errors](#wiring-usage-errors) 把接线与用法错误改成未执行的 `Settled` 之后，handler 里经 `?` 转来的 `ConfigError` 仍按 500 落在 `Indeterminate`，`CallRetry::idempotent()`（[failure-classes](#failure-classes)）、`at_least_once` 的 Task 与 durable 订阅会把必然再失败的调用一直重发。配置在启动期一次装入、运行期不重载，重试读到同一份配置，所以它与 `AppErr::wiring` 同一分类。
 
@@ -13545,7 +13545,7 @@ rg -n -e '--kxed-(card-header-height|timeline-bullet-size)([^-]|$)' -g '*.css' -
 
 ## online-local-shared-names
 
-引入提交：`a097d817`（2026-10-21）
+引入提交：`a097d817`（2026-10-21）、`a7640a9f`（2026-10-21）
 
 几处名字不合 NAMING 的写法：[NAMING 第 4 节](NAMING.md#4-ctx-访问器与扩展-trait) 规定「只看本进程」的限定词写在末尾，与 `is_online_local`、`topic_member_count_local` 同形，Presence 的本进程在线数与 `TopicMemberSource` 的方法把它放在了开头，`/stat` 节点快照的两个在线键也因此与 `total` 的键不同名；`kxed-fabric` 给 `ProcessCapabilities` 另起了一个没有作用域含义的别名，[NAMING 第 2 节](NAMING.md#2-公开类型与-trait) 规定一个类型只有一个公开名字；装 `Arc<dyn Trait>` 的 type-erased 包装按同一节写 `Shared<Trait>`，连接控制、频道规则与表格数据源的包装没有这样写。取值、语义与注入方式都不变。
 
@@ -13560,7 +13560,7 @@ rg -n -e '--kxed-(card-header-height|timeline-bullet-size)([^-]|$)' -g '*.css' -
 | SDUI 表格数据源包装原名 Records 改名 `SharedRecordSource`，`record_loader` 与 `ResourceContract::records` 返回它 | 改 `use`、类型标注与 `SharedRecordSource::new(source)`；直接把数据源传给 `TableState::new` 的写法不变 |
 
 ```bash
-rg -n '\b(local_online_count|local_online|cluster_online|NodeCapabilities|ConnectionControlHandle|ChannelGate|local_topic_members|Records)\b' -g '*.rs' -g '*.sh' -g '*.json' -g '*.yaml' -g '*.yml'
+rg -n '\b(local_online_count|local_online|cluster_online|NodeCapabilities|ConnectionControlHandle|ChannelGate|local_topic_members)\b|\bRecords::new\b|-> Records\b|sdui::Records\b|sdui::\{[^}]*\bRecords\b' -g '*.rs' -g '*.sh' -g '*.json' -g '*.yaml' -g '*.yml'
 ```
 
 改前：

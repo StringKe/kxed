@@ -15,7 +15,7 @@ pub(super) const RENAMES: &[(&str, &str, &str)] = &[
     ("ForwardSettings", "ForwardConfig", "livecell-config-names"),
     ("AssetSettings", "AssetConfig", "livecell-config-names"),
     ("SessionCookieSettings", "LivecellCookieConfig", "livecell-config-names"),
-    ("I18nSettings", "LivecellI18nConfig", "livecell-config-names"),
+    ("I18nSettings", "I18nConfig", "livecell-config-names"),
     ("ObjectStoreUploadSettings", "ObjectStoreUploadConfig", "livecell-config-names"),
     ("livecell.recovery.mode", "livecell.recovery.enabled", "livecell-config-names"),
     ("KXED__LIVECELL__RECOVERY__MODE", "KXED__LIVECELL__RECOVERY__ENABLED", "livecell-config-names"),

@@ -29,11 +29,11 @@ pub const RULES: &[Rule] = &[
     },
     Rule {
         modules: &["removed_names.rs"],
-        text: "outside the history files, no document, script, dashboard, config file, or comment or string literal of production Rust mentions a removed API name or a renamed internal name",
+        text: "outside the history files, no document, script, dashboard, config file, or comment or string literal of production Rust mentions a removed API name or a renamed internal name, and no rename table entry names a renamed name as its current form",
     },
     Rule {
         modules: &["code_identifiers.rs"],
-        text: "Rust code outside comments and strings, tests included, uses no identifier-shaped internal name renamed in docs_check/renames/internal.rs, and no comment or string literal of test Rust mentions any name or wording renamed there",
+        text: "Rust code outside comments and strings, tests included, uses no identifier-shaped internal name renamed in docs_check/renames/internal.rs and no identifier-shaped old name or Type::method old path from the public rename tables, and no comment or string literal of test Rust mentions any name or wording renamed in internal.rs",
     },
     Rule {
         modules: &["upgrading_links.rs"],
@@ -69,7 +69,7 @@ pub const RULES: &[Rule] = &[
     },
     Rule {
         modules: &["alerts.rs", "changelog.rs", "upgrading.rs", "releasing.rs", "tools.rs", "metrics.rs", "codes.rs", "sources.rs"],
-        text: "alert counts, tests and Kxed<Domain><Subject><State> alert names, upgrade links from breaking changes and from other CHANGELOG entries that ask applications to change code, CHANGELOG entries within 600 characters with no list marker mid-line and none repeated or contained whole in another entry of the same section, upgrade-section commits, the publish order table, the prerequisite table, metric names, DESIGN metric labels and error codes match the code",
+        text: "alert counts, tests and Kxed<Domain><Subject><State> alert names, upgrade links from breaking changes and from other CHANGELOG entries that ask applications to change code, CHANGELOG entries within 600 characters with no list marker mid-line and none repeated or contained whole in another entry of the same section, upgrade-section commits, including every later commit that added table rows to the section, the publish order table, the prerequisite table, metric names, DESIGN metric labels and error codes match the code",
     },
     Rule {
         modules: &["naming_exceptions.rs"],
@@ -129,7 +129,7 @@ pub const RULES: &[Rule] = &[
     },
     Rule {
         modules: &["glossary_coverage.rs"],
-        text: "every type and trait name that kxed::prelude or the root lib.rs of a crate under plugins or capabilities exports with a top-level pub use appears in docs/GLOSSARY.md",
+        text: "every type and trait name that kxed::prelude, kxed::plugins, the kxed and kxed-core crate roots or the root lib.rs of a crate under plugins or capabilities exports with a pub use at the top level or in an inline pub mod appears in docs/GLOSSARY.md",
     },
     Rule {
         modules: &["round_commands.rs"],
