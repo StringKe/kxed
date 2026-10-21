@@ -124,11 +124,11 @@ impl SchemaComponent for RowActions {
             }
         }
         if !folded.is_empty() {
+            // 不设 size：触发按钮由表格行内样式压到 compact 档，菜单项与页头「更多」同为 md 档。
             let menu = Menu::make(crate::i18n::msg("fly-more"))
                 .key(format!("row-{id}"))
                 .color(Color::Default)
                 .ghost()
-                .size(Size::Sm)
                 .items(folded);
             parts.push(menu.render_schema(ctx));
         }

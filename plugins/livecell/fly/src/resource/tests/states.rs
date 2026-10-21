@@ -208,6 +208,10 @@ async fn rows_with_more_than_three_operations_fold_the_rest_into_a_menu() {
         !html.contains("data-livecell-key=\"action-group:"),
         "{html}"
     );
+    // 菜单项与页头「More」同为 md 档，面板不带尺寸。
+    let panel = &menu[menu.find("kxed-menu-panel").expect("row menu panel")..];
+    let panel = &panel[..panel.find('>').expect("panel tag")];
+    assert!(!panel.contains("data-kxed-size"), "{panel}");
 }
 
 #[tokio::test]
