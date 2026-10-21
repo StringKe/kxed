@@ -13388,7 +13388,7 @@ SeaORM 的 `DbErr::BackendNotSupported` 经 `?` 转成的 `AppErr` 原来与未�
 | 改动 | 迁移 |
 |---|---|
 | SeaORM 与 seaorm plugin 返回的 `DbErr::BackendNotSupported`（例如 `dialect`、`audit::add_columns`、串行迁移与 `migrate fresh` 遇到 PostgreSQL、MySQL、SQLite 以外的 backend）转成的 `AppErr`，code 由 `database_failed` 改为 `database_backend_unsupported` | 按 code 判断这类错误的告警、重试规则与测试断言改匹配新码；匹配 `database_failed` 的规则不再需要另外排除它 |
-| `#[tenant]` 实体在 MySQL 与 TiDB 上拒绝的 `exec_with_returning`（带冲突处理的 `TenantInsert`，以及 `TenantInsertMany`、`TenantUpdateMany`）原来是不带 code 的 500（`app_error`），现在是 `database_backend_unsupported`；带冲突处理的 `TenantInsert` 与 `TenantInsertMany::exec_with_returning` 在打开 `mariadb-use-returning` 的 MySql 连接上也拒绝，不发出语句 | 匹配 `app_error` 的断言与告警改匹配新码；MariaDB 上用过带冲突处理的 `exec_with_returning` 的调用改为 `exec` 后按主键回读，见 [seaorm 的冲突结局](../plugins/seaorm/README.md#冲突结局) |
+| `#[tenant]` 实体在 MySQL 与 TiDB 上拒绝的 `exec_with_returning`（带冲突处理的 `TenantInsert`，以及 `TenantInsertMany`、`TenantUpdateMany`）原来是不带 code 的 500（`app_error`），现在是 `database_backend_unsupported`；带冲突处理的 `TenantInsert` 与 `TenantInsertMany::exec_with_returning` 在打开 `mariadb-use-returning` 的 MySql 连接上也拒绝，不发出语句 | 匹配 `app_error` 的断言与告警改匹配新码；MariaDB 上用过带冲突处理的 `TenantInsert::exec_with_returning` 的调用改为不加冲突处理直接执行并匹配 409，或在事务里先 `find_by_id` 再 `update` 或 `insert`，用过 `TenantInsertMany::exec_with_returning` 的改为 `exec` 后用 `Entity::find(&ctx)?` 按条件读回，见 [seaorm 的冲突结局](../plugins/seaorm/README.md#冲突结局) |
 
 ```bash
 rg -n 'database_failed' -g '*.rs' -g '*.yaml' -g '*.toml'
