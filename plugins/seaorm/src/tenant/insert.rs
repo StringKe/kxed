@@ -2,12 +2,13 @@
 //! 返回后不能再追加 SeaORM 的 `on_conflict`，否则 DO UPDATE 会改写别的租户的冲突行。
 
 use super::TenantScoped;
+use crate::AsConnection;
 use kxed_core::{AppErr, StatusCode};
 use sea_orm::sea_query::OnConflict;
 use sea_orm::{
     ActiveModelTrait, ColumnTrait, Condition, ConnectionTrait, DbBackend, DbErr, EntityTrait,
     IdenStatic, Insert, InsertMany, InsertManyResult, InsertResult, IntoActiveModel, Iterable,
-    ModelTrait, Value,
+    Value,
 };
 
 type Column<A> = <<A as ActiveModelTrait>::Entity as EntityTrait>::Column;
@@ -28,6 +29,7 @@ pub struct TenantInsert<A: ActiveModelTrait> {
 pub struct TenantInsertMany<A: ActiveModelTrait> {
     insert: InsertMany<A>,
     conflict: Conflict,
+    empty: bool,
 }
 
 impl<A> TenantInsert<A>
@@ -61,33 +63,41 @@ where
     }
 
     /// 冲突处理跳过了这一行时是 409 `database_unique_violation`（`Settled`），与 SeaORM `TryInsert` 的 `Conflicted` 对应。
+    /// MySQL 与 TiDB 的连接开着 `CLIENT_FOUND_ROWS`，`on_conflict_do_nothing` 的冲突报 1 行，这里返回成功。
     pub async fn exec<'a, C>(self, db: &'a C) -> Result<InsertResult<A>, AppErr>
     where
-        C: ConnectionTrait,
+        C: AsConnection,
         A: 'a,
     {
+        let db = db.as_connection();
         self.conflict.admit::<A::Entity>(db)?;
         settled::<A::Entity, _>(self.insert.exec(db).await)
     }
 
-    /// 返回写入的行数；`on_conflict_update` 的冲突行属于别的租户时是 0。
+    /// 返回写入的行数；`on_conflict_update` 的冲突行属于别的租户时是 0，MySQL 与 TiDB 上 `on_conflict_do_nothing` 的冲突是 1。
     pub async fn exec_without_returning<'a, C>(self, db: &'a C) -> Result<u64, AppErr>
     where
-        C: ConnectionTrait,
+        C: AsConnection,
         A: 'a,
     {
+        let db = db.as_connection();
         self.conflict.admit::<A::Entity>(db)?;
         Ok(self.insert.exec_without_returning(db).await?)
     }
 
-    /// 冲突处理跳过了这一行时同 [`Self::exec`]。
+    /// 冲突处理跳过了这一行时同 [`Self::exec`]。没有 RETURNING 的 MySQL 与 TiDB 按主键回读，冲突时读到的是已有的行，
+    /// 分不清是不是这次写入的，所以带冲突处理时 500，不发出语句。
     pub async fn exec_with_returning<'a, C>(self, db: &'a C) -> Result<ModelOf<A>, AppErr>
     where
         ModelOf<A>: IntoActiveModel<A>,
-        C: ConnectionTrait,
+        C: AsConnection,
         A: 'a,
     {
+        let db = db.as_connection();
         self.conflict.admit::<A::Entity>(db)?;
+        if self.conflict.clause != Clause::Absent {
+            returning::<A::Entity>(db, SINGLE_READ_BACK)?;
+        }
         let returned = self.insert.exec_with_returning(db).await;
         self.conflict.returned::<A::Entity>(returned)
     }
@@ -98,9 +108,13 @@ where
     A: ActiveModelTrait,
     A::Entity: TenantScoped,
 {
-    pub(crate) fn new(insert: InsertMany<A>, tenant: Value) -> Self {
+    pub(crate) fn new(insert: InsertMany<A>, tenant: Value, empty: bool) -> Self {
         let conflict = Conflict::new::<A::Entity>(tenant);
-        Self { insert, conflict }
+        Self {
+            insert,
+            conflict,
+            empty,
+        }
     }
 
     /// 同 [`TenantInsert::on_conflict_update`]，对每一行生效。
@@ -111,41 +125,59 @@ where
     ) -> Result<Self, AppErr> {
         let (conflict, on_conflict) = self.conflict.update::<A::Entity>(target, columns)?;
         let insert = self.insert.on_conflict(on_conflict);
-        Ok(Self { insert, conflict })
+        let empty = self.empty;
+        Ok(Self {
+            insert,
+            conflict,
+            empty,
+        })
     }
 
     /// 同 [`TenantInsert::on_conflict_do_nothing`]，对每一行生效。
     pub fn on_conflict_do_nothing(self) -> Self {
-        let Self { insert, conflict } = self;
+        let Self {
+            insert,
+            conflict,
+            empty,
+        } = self;
         let insert = insert.on_conflict(nothing::<A::Entity>());
         let conflict = conflict.nothing();
-        Self { insert, conflict }
+        Self {
+            insert,
+            conflict,
+            empty,
+        }
     }
 
     /// 冲突处理跳过了全部行时同 [`TenantInsert::exec`]，写入了其中一部分时返回成功。
-    pub async fn exec<C>(self, db: &C) -> Result<InsertManyResult<A>, AppErr>
-    where
-        C: ConnectionTrait,
-    {
+    pub async fn exec(self, db: &impl AsConnection) -> Result<InsertManyResult<A>, AppErr> {
+        let db = db.as_connection();
         self.conflict.admit::<A::Entity>(db)?;
         settled::<A::Entity, _>(self.insert.exec(db).await)
     }
 
-    pub async fn exec_without_returning<C>(self, db: &C) -> Result<u64, AppErr>
-    where
-        C: ConnectionTrait,
-    {
+    pub async fn exec_without_returning(self, db: &impl AsConnection) -> Result<u64, AppErr> {
+        let db = db.as_connection();
         self.conflict.admit::<A::Entity>(db)?;
         Ok(self.insert.exec_without_returning(db).await?)
     }
 
-    pub async fn exec_with_returning<C>(self, db: &C) -> Result<Vec<ModelOf<A>>, AppErr>
+    /// 返回写入的行；冲突处理跳过了全部行时同 [`TenantInsert::exec`]。MySQL 与 TiDB 没有 RETURNING，500，不发出语句。
+    pub async fn exec_with_returning(
+        self,
+        db: &impl AsConnection,
+    ) -> Result<Vec<ModelOf<A>>, AppErr>
     where
         ModelOf<A>: IntoActiveModel<A>,
-        C: ConnectionTrait,
     {
+        let db = db.as_connection();
         self.conflict.admit::<A::Entity>(db)?;
-        Ok(self.insert.exec_with_returning(db).await?)
+        returning::<A::Entity>(db, MANY_RETURNING)?;
+        let skipped = !self.empty && self.conflict.clause != Clause::Absent;
+        match self.insert.exec_with_returning(db).await? {
+            rows if rows.is_empty() && skipped => Err(conflicted::<A::Entity>()),
+            rows => Ok(rows),
+        }
     }
 }
 
@@ -158,17 +190,14 @@ enum Clause {
 
 /// 构造时取得的租户，以及语句带了哪种冲突处理：DO UPDATE 只能在执行时按后端判定能否发出。
 struct Conflict {
-    value: Value,
     tenant: Condition,
     clause: Clause,
 }
 
 impl Conflict {
     fn new<E: TenantScoped>(value: Value) -> Self {
-        let tenant = Condition::all().add(E::TENANT.eq(value.clone()));
         Self {
-            value,
-            tenant,
+            tenant: Condition::all().add(E::TENANT.eq(value)),
             clause: Clause::Absent,
         }
     }
@@ -221,21 +250,37 @@ impl Conflict {
         Ok(())
     }
 
-    /// RETURNING 拿到 0 行时 SeaORM 报「找不到写入的行」；没有 RETURNING 的 MySQL 按主键回读，冲突时读到的是已有的行，
-    /// 那一行属于别的租户时不能交给调用方。
-    fn returned<E: TenantScoped>(
+    /// RETURNING 拿到 0 行时 SeaORM 报「找不到写入的行」，即冲突处理跳过了这一行。
+    fn returned<E: EntityTrait>(
         &self,
         returned: Result<E::Model, DbErr>,
     ) -> Result<E::Model, AppErr> {
-        if self.clause == Clause::Absent {
-            return Ok(returned?);
-        }
         match returned {
-            Err(DbErr::RecordNotFound(_)) => Err(conflicted::<E>()),
-            Ok(model) if model.get(E::TENANT) != self.value => Err(conflicted::<E>()),
+            Err(DbErr::RecordNotFound(_)) if self.clause != Clause::Absent => {
+                Err(conflicted::<E>())
+            }
             returned => settled::<E, _>(returned),
         }
     }
+}
+
+const SINGLE_READ_BACK: &str = "with a conflict clause the read-back by primary key cannot tell the inserted row from the existing one; read with find_by_id first, or call exec_without_returning";
+pub(super) const MANY_RETURNING: &str =
+    "a batch needs RETURNING; call exec and read the rows back with find";
+
+/// 没有 RETURNING 的后端（MySQL 与 TiDB）上拒绝，不发出语句；`hint` 是给开发者的改法。
+pub(super) fn returning<E: EntityTrait>(
+    db: &impl ConnectionTrait,
+    hint: &str,
+) -> Result<(), AppErr> {
+    if db.support_returning() {
+        return Ok(());
+    }
+    Err(AppErr::wiring(format!(
+        "exec_with_returning on {} is not available on {:?}: {hint}",
+        E::default().table_name(),
+        db.get_database_backend()
+    )))
 }
 
 /// `RecordNotInserted` 只出现在带冲突处理的语句上：没有冲突处理的插入要么写入，要么撞上唯一约束。

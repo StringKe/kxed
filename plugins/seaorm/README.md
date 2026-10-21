@@ -40,7 +40,7 @@ TiDB 须保持默认的悲观事务模式（`tidb_txn_mode = 'pessimistic'`）�
 
 另一个独立字段 `transient` 标出连接仍可用、稍后重试同一语句可能成功的数据库错误：PostgreSQL SQLSTATE `57014`（语句被取消，含 `database.statement_timeout` 触发）、`55P03`（`lock_timeout`）、`40001`（序列化冲突）、`40P01`（死锁）、`53100`（磁盘满）、`53200`（内存不足）、`53400`（超出配置限制），MySQL 与 TiDB 错误号 3024（`max_execution_time` 超时）、1205（锁等待超时）、1213（死锁）、1317（语句被中断）、1038（排序内存不足）、1041（服务端内存不足），TiDB 错误号 9003（TiKV 繁忙）、9004（解锁超时）、9007（写冲突）、8022（事务重试失败）、8028（执行中 schema 变更）、8175（超出 `tidb_mem_quota_query`）、8176（超出实例内存上限），SQLite 扩展码 5、261、517、773（`SQLITE_BUSY` 族）与 6、262（`SQLITE_LOCKED` 族）。SQLite 的 `code` 字段是十进制扩展码，只在错误确实来自 SQLite 时按这组扩展码判断。`transient` 不影响 `connection`，健康探测的复查池只看 `connection`；按超时判定的错误对同一条慢语句是确定性的，调用方把它当作可重试时要另有发现手段。
 
-handler 里对 SeaORM 的结果直接写 `?`，例如 `txn.commit().await?`：本 plugin 打开 `kxed-core` 的 `sea-orm` feature，`From<DbErr> for AppErr` 由 `kxed-core` 实现。分类口径：连接类 503 `database_unavailable`，锁与超时类 503 `database_busy`（两者 `class()` 为 `NotExecuted`），执行期断连 504 `database_connection_lost`（`Indeterminate`），唯一与外键冲突 409 `database_unique_violation`、`database_foreign_key_violation`，`RecordNotFound`、`RecordNotUpdated` 为 404 `not_found`（`Settled`，与 `AppErr::not_found()` 逐字节相同），其余 500 `database_failed`（`Indeterminate`，`may_have_executed()` 为真，只在幂等时重发）；响应文本固定，`DbErr` 原文不进响应与 Debug。
+handler 里对 SeaORM 的结果直接写 `?`，例如 `txn.commit().await?`：本 plugin 打开 `kxed-core` 的 `sea-orm` feature，`From<DbErr> for AppErr` 由 `kxed-core` 实现。分类口径：连接类 503 `database_unavailable`，锁与超时类 503 `database_busy`（两者 `class()` 为 `NotExecuted`），执行期断连 504 `database_connection_lost`（`Indeterminate`），唯一与外键冲突 409 `database_unique_violation`、`database_foreign_key_violation`，`RecordNotFound`、`RecordNotUpdated` 为 404 `not_found`（`Settled`，与 `AppErr::not_found()` 逐字节相同），其余 500 `database_failed`（`Indeterminate`，`may_have_executed()` 为真，只在幂等时重发），其中后端不支持的操作 `DbErr::BackendNotSupported` 没有发出语句，是 `Settled`、`may_have_executed()` 为假；响应文本固定，`DbErr` 原文不进响应与 Debug。
 
 | 失败阶段 | 重试 |
 |---|---|
@@ -162,7 +162,7 @@ async fn refresh_report(ctx: AppCtx) -> Result<&'static str, AppErr> {
 
 ## 连接句柄
 
-本 crate 收连接的公开入口都收 `&impl AsConnection`：`PaginateJson` 的三个方法、`#[tenant]` 与 `#[lock_version]` 生成的方法、`tenant::*_in`、`lock_version::update_checked`、`audit::soft_delete` 等三个批量函数与 `audit::add_columns`、`dialect`、`schema_current`、`lock_for_ddl`、`fence::FencedTable` 的 `claim` 与 `commit`，以及 `testing` 的 `FactoryBuilder::create` 与 `create_one`。`AsConnection` 由 `DatabaseConnection`、`DatabaseTransaction`、迁移里 `manager.get_connection()` 给出的连接与它们的 `Arc` 实现，`ctx.db()?`、`ctx.db_of(name)?` 返回的 `Arc` 与事务闭包里的 `txn` 直接写 `&db`、`&txn`。
+本 crate 收连接的公开入口都收 `&impl AsConnection`：`PaginateJson` 的三个方法、`#[tenant]` 与 `#[lock_version]` 生成的方法、`TenantInsert`、`TenantInsertMany` 与 `TenantUpdateMany` 的执行方法、`tenant::*_in`、`lock_version::update_checked`、`audit::soft_delete` 等三个批量函数与 `audit::add_columns`、`dialect`、`schema_current`、`lock_for_ddl`、`fence::FencedTable` 的 `claim` 与 `commit`，以及 `testing` 的 `FactoryBuilder::create` 与 `create_one`。`AsConnection` 由 `DatabaseConnection`、`DatabaseTransaction`、迁移里 `manager.get_connection()` 给出的连接与它们的 `Arc` 实现，`ctx.db()?`、`ctx.db_of(name)?` 返回的 `Arc` 与事务闭包里的 `txn` 直接写 `&db`、`&txn`。
 
 SeaORM 自己的 `.all`、`.one`、`.exec` 与 `ActiveModelTrait::insert` 对 `ConnectionTrait` 泛型，传 `Arc` 时写 `&*db` 取出连接。`transaction(&db, ..)`、`migrate_serialized(&db, ..)` 这类收 `&DatabaseConnection` 的函数靠自动解引用，同样写 `&db`。
 
@@ -739,11 +739,10 @@ async fn every_tenant(db: &DatabaseConnection) -> Result<Vec<Model>, DbErr> {
 | `model.update(&ctx, db)` | 按主键更新，WHERE 带租户条件，SET 把租户列写回当前租户；行不在当前租户内时 404 `not_found`，与主键不存在是同一个结果 |
 | `model.save(&ctx, db)` | 主键有未赋值的列时按 `insert` 新建，否则按 `update` 更新，返回写入后的 `ActiveModel` |
 | `model.delete(&ctx, db)` | `ActiveModel` 与 `Model` 上都有；按主键物理删除，WHERE 带租户条件，删不到时 404 `not_found` |
-| `Entity::update_many(&ctx, \|update\| update.col_expr(..))?` | 闭包里写 `col_expr`、`set` 与 `filter`，返回带租户条件的 `TenantUpdateMany`，只有 `exec` 与 `exec_with_returning`；给租户列赋值时回 500，不发出语句 |
+| `Entity::update_many(&ctx, \|update\| update.col_expr(..))?` | 闭包里写 `col_expr`、`set` 与 `filter`，返回带租户条件的 `TenantUpdateMany`，只有 `exec` 与 `exec_with_returning`；给租户列赋值时回 500，不发出语句；MySQL 与 TiDB 没有 RETURNING，`exec_with_returning` 回 500（`Settled`），不发出语句 |
 | `Entity::delete_many(&ctx)?`、`Entity::delete_by_id(&ctx, id)?` | 带租户条件的批量与按主键删除 |
 | `Entity::insert(&ctx, model)?`、`insert_many(&ctx, models)?` | 把租户列写成当前租户，返回 `TenantInsert`、`TenantInsertMany`，只有 `exec`、`exec_without_returning`、`exec_with_returning` 与下面两种冲突处理；与 SeaORM builder 一样不调用 `ActiveModelBehavior` |
-| `Entity::insert(&ctx, model)?.on_conflict_update([Column::Id], [Column::Title])?` | 租户版 upsert：DO UPDATE 带租户条件，冲突行属于别的租户时不写入，`exec_without_returning` 返回 0；更新列含租户列时回 500；MySQL 与 TiDB 的 ON DUPLICATE KEY UPDATE 带不了条件，执行时回 500，不发出语句。`on_conflict_do_nothing()` 在主键冲突时不写入，各后端都可用 |
-| 冲突处理跳过写入时的结果 | `exec_without_returning` 返回写入的行数；`exec` 与 `exec_with_returning` 是 409 `database_unique_violation`（`Settled`，`may_have_executed()` 为假），与没有冲突处理时撞上唯一约束的结果相同，对应 SeaORM `TryInsert` 的 `Conflicted`；`insert_many` 的 `exec` 只在全部行都被跳过时 409。MySQL 与 TiDB 的连接开着 `CLIENT_FOUND_ROWS`，冲突时报 1 行，`exec` 察觉不到冲突，返回成功；`exec_with_returning` 按主键回读到别的租户的行时同样 409 |
+| `Entity::insert(&ctx, model)?.on_conflict_update([Column::Id], [Column::Title])?` | 租户版 upsert：DO UPDATE 带租户条件，冲突行属于别的租户时不写入，`exec_without_returning` 返回 0；更新列含租户列时回 500；MySQL 与 TiDB 的 ON DUPLICATE KEY UPDATE 带不了条件，执行时回 500，不发出语句。`on_conflict_do_nothing()` 在主键冲突时不写入，各后端都能执行，冲突时的结局见[冲突结局](#冲突结局) |
 | `Entity::update(&ctx, model)?`、`delete(&ctx, model)?` | SeaORM 同名 builder，更新的把租户列写成当前租户，两者都带租户条件；与 SeaORM builder 一样不调用 `ActiveModelBehavior` |
 | `Entity::tenant_condition(&ctx)?` | 带表名的租户条件 `Condition`，用于 join 查询与 `audit` 模块接受条件的函数 |
 | `model.update_checked(&ctx, db)` | 同时写了 `#[lock_version]` 的实体才有：乐观锁更新，WHERE 带租户与版本条件，SET 把租户列写回当前租户；行不在当前租户内与版本冲突都是 409 `database_version_conflict`，见[乐观锁](#乐观锁) |
@@ -788,6 +787,21 @@ MySQL 与 TiDB 的默认排序规则不区分大小写，字符串租户列在�
 Fly 的 `DataScope::tenant(column, value)` 是同一条规则在 Panel Resource 上的实现，`kxed-livecell-fly` 不依赖本 package，两者各自生效。
 
 本地验证：`cargo test --locked -p kxed-plugin-seaorm --features sqlite --test tenant` 在 SQLite 上运行；PostgreSQL、MySQL 与 TiDB 把上一节 ignored 命令里的 `--test audit` 换成 `--test tenant`，测试会删除并重建 `kxed_tenant_orders`、`kxed_tenant_invoices`、`kxed_tenant_ledgers` 与 `kxed_tenant_documents`。具名连接、事务重放与乐观锁的 SQLite 用例是 `--test named_connections`、`--test transaction` 与 `--test lock_version`。
+
+### 冲突结局
+
+`Entity::insert(&ctx, model)?` 与 `insert_many(&ctx, models)?` 接了 `on_conflict_update` 或 `on_conflict_do_nothing` 之后，冲突行属于别的租户、或主键已被占用时，各执行方法在不同后端上的结果如下。409 是 `database_unique_violation`，与没有冲突处理时撞上唯一约束的结果相同，对应 SeaORM `TryInsert` 的 `Conflicted`；表里的 409 与 500 都是 `Settled`，`may_have_executed()` 为假。
+
+| 执行方法 | PostgreSQL 与 SQLite | MySQL 与 TiDB |
+|---|---|---|
+| `TenantInsert::exec` | 409 | `on_conflict_do_nothing`：连接开着 `CLIENT_FOUND_ROWS`，冲突报 1 行，返回成功；`on_conflict_update`：500，不发出语句 |
+| `TenantInsert::exec_without_returning` | 返回写入的行数，冲突时是 0 | `on_conflict_do_nothing`：冲突时同样是 1；`on_conflict_update`：500，不发出语句 |
+| `TenantInsert::exec_with_returning` | 409；写入时返回写入的行 | 500，不发出语句：没有 RETURNING，按主键回读分不清新写入的行与已有的行 |
+| `TenantInsertMany::exec` | 全部行被跳过时 409，写入了一部分时成功 | 同 `TenantInsert::exec` |
+| `TenantInsertMany::exec_without_returning` | 返回写入的行数 | 同 `TenantInsert::exec_without_returning` |
+| `TenantInsertMany::exec_with_returning` | 只返回写入的行，全部行被跳过时 409 | 500，不发出语句；没有冲突处理时同样如此 |
+
+`on_conflict_do_nothing` 的冲突目标只有主键。PostgreSQL 与 SQLite 上撞上别的唯一键（例如 `(tenant_id, slug)`）是 409；MySQL 与 TiDB 的 ON DUPLICATE KEY 对任一唯一键生效，那一行同样被跳过。要在各后端得到同一个结局，不加冲突处理直接执行：任一唯一键冲突在各后端都是 409，`model.insert(&ctx, &db)` 写入时返回写入的行。
 
 ## 慢语句与数据库指标
 

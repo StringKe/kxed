@@ -164,6 +164,15 @@ fn every_kind_maps_to_one_status_code_and_class() {
             "database_failed",
             FailureClass::Indeterminate,
         ),
+        (
+            DbErr::BackendNotSupported {
+                db: "MySql",
+                ctx: "INSERT RETURNING",
+            },
+            500,
+            "database_failed",
+            FailureClass::Settled,
+        ),
     ];
     for (error, status, code, class) in cases {
         let label = format!("{error:?}");

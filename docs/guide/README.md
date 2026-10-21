@@ -19,7 +19,7 @@
 13. [认证](13-auth.md)：登录、受保护路由、撤销、确认密码后才能改密与 TOTP 管理的入口、角色与权限、按 URL 授权、对象级授权与代发起人授权的 `TaskIdentity`
 14. [HTTP 扩展](14-http-extras.md)：SSE、上传、静态文件、多语言文案、模板、按账户限流、缓存与对象存储
 15. [TLS、HTTP/2 与 gRPC](15-tls-grpc.md)：HTTP/2、进程内 TLS、反向代理之后的客户端 IP 与 gRPC
-16. [关系数据库](16-database.md)：分页列表、增删改查、路由模型绑定、请求体校验、按角色保护写操作、按租户隔离、冲突重放事务、第二个数据库与乐观锁
+16. [关系数据库](16-database.md)：分页列表、增删改查、路由模型绑定、请求体校验、按角色保护写操作、按租户隔离与租户 upsert、审计列与软删除、冲突重放事务、第二个数据库与乐观锁
 17. [通知](17-notifications.md)：站内信随业务事务落库、在线推送、已读与死信重放
 18. [签名 URL、加密与 webhook](18-signing-webhooks.md)：`app.key`、签名链接、加密 cookie、入站 webhook 验签与重放去重
 19. [JSON API](19-api.md)：分页列表、`router.api` 生成 OpenAPI 文档、调用第三方 HTTP API 与用户注册登录

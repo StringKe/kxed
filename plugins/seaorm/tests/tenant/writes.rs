@@ -1,3 +1,4 @@
+use crate::conflicts::assert_refused;
 use crate::entities::{ledger, order, refusal, tenant, NOT_FOUND};
 use kxed_core::{CallFailure, FailureClass, StatusCode};
 use kxed_plugin_seaorm::sea_orm::sea_query::Expr;
@@ -6,6 +7,7 @@ use kxed_plugin_seaorm::sea_orm::{
     QueryFilter, QueryOrder, UpdateMany,
 };
 use kxed_plugin_seaorm::tenant::{delete_in, insert_in, update_in, update_many_in};
+use std::sync::Arc;
 
 pub(crate) async fn seed(db: &DatabaseConnection) {
     for (id, owner) in [(1, "acme"), (2, "acme"), (3, "globex")] {
@@ -124,6 +126,17 @@ pub async fn bulk_updates_and_deletes_stay_inside_the_tenant(db: &DatabaseConnec
         .await
         .unwrap();
     assert_eq!(renamed.rows_affected, 2);
+    let returned = order::Entity::update_many(&acme, rename)
+        .unwrap()
+        .exec_with_returning(&Arc::new(db.clone()))
+        .await;
+    if db.get_database_backend() == DbBackend::MySql {
+        assert_refused(returned.unwrap_err());
+    } else {
+        let mut ids: Vec<i64> = returned.unwrap().iter().map(|model| model.id).collect();
+        ids.sort_unstable();
+        assert_eq!(ids, [1, 2], "only rows of the tenant are returned");
+    }
     assert_eq!(
         stored(db).await,
         [

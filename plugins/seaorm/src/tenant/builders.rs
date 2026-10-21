@@ -56,8 +56,9 @@ where
         .into_iter()
         .map(|model| stamped(tenant, model))
         .collect::<Result<Vec<_>, _>>()?;
+    let empty = models.is_empty();
     let insert = <A::Entity as EntityTrait>::insert_many(models);
-    Ok(TenantInsertMany::new(insert, value))
+    Ok(TenantInsertMany::new(insert, value, empty))
 }
 
 pub fn update<A>(tenant: &impl TenantSource, model: A) -> Result<ValidatedUpdateOne<A>, AppErr>

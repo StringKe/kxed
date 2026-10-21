@@ -1,11 +1,12 @@
+use super::insert::{returning, MANY_RETURNING};
 use super::{tenant_value, TenantScoped};
 use crate::lock_version::LockVersion;
 use crate::AsConnection;
 use kxed_core::{AppErr, TenantSource};
 use sea_orm::{
-    ActiveModelBehavior, ActiveModelTrait, ColumnTrait, ConnectionTrait, DbErr, EntityName,
-    EntityTrait, IdenStatic, IntoActiveModel, Iterable, ModelTrait, PrimaryKeyToColumn,
-    QueryFilter, QueryTrait, UpdateMany, UpdateResult, Value,
+    ActiveModelBehavior, ActiveModelTrait, ColumnTrait, DbErr, EntityName, EntityTrait, IdenStatic,
+    IntoActiveModel, Iterable, ModelTrait, PrimaryKeyToColumn, QueryFilter, QueryTrait, UpdateMany,
+    UpdateResult, Value,
 };
 
 type ModelOf<A> = <<A as ActiveModelTrait>::Entity as EntityTrait>::Model;
@@ -154,14 +155,17 @@ pub struct TenantUpdateMany<E: EntityTrait> {
 }
 
 impl<E: EntityTrait> TenantUpdateMany<E> {
-    pub async fn exec<C: ConnectionTrait>(self, db: &C) -> Result<UpdateResult, AppErr> {
-        Ok(self.update.exec(db).await?)
+    pub async fn exec(self, db: &impl AsConnection) -> Result<UpdateResult, AppErr> {
+        Ok(self.update.exec(db.as_connection()).await?)
     }
 
-    pub async fn exec_with_returning<C: ConnectionTrait>(
+    /// 返回更新后的行；MySQL 与 TiDB 没有 RETURNING，500，不发出语句。
+    pub async fn exec_with_returning(
         self,
-        db: &C,
+        db: &impl AsConnection,
     ) -> Result<Vec<E::Model>, AppErr> {
+        let db = db.as_connection();
+        returning::<E>(db, MANY_RETURNING)?;
         Ok(self.update.exec_with_returning(db).await?)
     }
 }

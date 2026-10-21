@@ -331,6 +331,7 @@ Expected output:
 | API Resource | a `#[derive(Serialize)]` struct such as `NoteView` that outputs only the fields meant to be public |
 | `Route::prefix('admin')->middleware(..)->group(..)` | `group("/admin", \|admin\| { admin.layer(require_role("editor")) .. })` |
 | A global scope on `tenant_id` (such as a `BelongsToTenant` trait) | `#[kxed::tenant]` on the entity (the tenant column defaults to `tenant_id`); read with `Entity::find(&ctx)?`, write with `model.insert(&ctx, &db)`, `update`, `delete`; leaving out the tenant does not compile |
+| `upsert` and `insertOrIgnore` on a tenant table | `Entity::insert(&ctx, model)?.on_conflict_update([..], [..])?` and `.on_conflict_do_nothing()`; a conflicting row of another tenant is not written; see [Isolating data by tenant](#isolating-data-by-tenant) |
 | `DB::transaction(fn, 3)` | `ctx.transaction(3, \|txn\| async move { .. })`, replayed as a whole on conflict |
 | `DB::connection('analytics')` | `ctx.db_of("analytics")?` |
 | `SoftDeletes` and columns like `created_by` | `#[kxed::audit]` on the entity, see [Audit columns and soft delete](#audit-columns-and-soft-delete) |
@@ -369,6 +370,8 @@ The roles come from `Roles` in `src/auth.rs`: it implements `GuardAccess`, retur
 ## Isolating data by tenant
 
 When several tenants share the `notes` table, put `#[kxed::tenant]` on the entity (it takes the `tenant_id` column). From then on every query and write on it takes the tenant first: `note::Entity::find(&ctx)?`, `note::Entity::find_by_id(&ctx, id)?`, `model.insert(&ctx, &db)`, `model.update(&ctx, &db)`, `model.delete(&ctx, &db)`; forgetting it does not compile. The tenant comes from `Identity::tenant()` of the signed-in identity, so a `tenant_id` in the request body is overwritten; rows of another tenant are not found, and updating or deleting them is 404.
+
+`note::Entity::insert(&ctx, model)?`, `insert_many` and `update_many` return `TenantInsert`, `TenantInsertMany` and `TenantUpdateMany`, which can only be executed; SeaORM's `on_conflict` cannot follow them. An upsert is written `.on_conflict_update([note::Column::Id], [note::Column::Title])?`, and a conflicting row of another tenant is not rewritten; on MySQL and TiDB it answers 500 without sending the statement. The outcome of each exec method on each backend is in [冲突结局](../../../plugins/seaorm/README.md#冲突结局).
 
 A route group shaped like `/tenants/{tenant}/notes` also takes `tenant_route("tenant")`: a tenant in the path that differs from the identity is 403 `tenant_mismatch`. The list of calls that carry no tenant condition, and the usage inside a Task, are in the [SeaORM plugin](../../../plugins/seaorm/README.md#多租户作用域).
 

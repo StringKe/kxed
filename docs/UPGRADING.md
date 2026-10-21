@@ -13343,16 +13343,17 @@ assert!(!error.may_have_executed());
 
 ## seaorm-tenant-write-builders
 
-引入提交：`dbe40b11`（2026-10-20）
+引入提交：`dbe40b11`（2026-10-20）、`420f5216`（2026-10-21）、Unreleased
 
 `#[tenant]` 实体的 `Entity::insert(&ctx, model)?`、`insert_many(&ctx, models)?` 与 `update_many(&ctx, ..)?` 原来返回 SeaORM 的 `Insert`、`InsertMany` 与 `UpdateMany`，返回之后还能追加 `on_conflict`、`col_expr` 与 `set`：主键全局唯一时，一个租户提交别的租户的主键做 upsert，DO UPDATE 会改写别的租户的行；返回后再给租户列赋值，会把当前租户的整批行移到别的租户。现在三者返回只有执行方法的包装类型，upsert 走带租户条件的 `on_conflict_update`。
 
 | 改动 | 迁移 |
 |---|---|
 | `Entity::insert` 返回 `tenant::TenantInsert<ActiveModel>`，`insert_many` 返回 `TenantInsertMany<ActiveModel>`，`update_many` 与 `tenant::update_many_in` 返回 `TenantUpdateMany<Entity>`；只有 `exec`、`exec_without_returning`、`exec_with_returning`（批量更新是 `exec` 与 `exec_with_returning`），没有 `QueryTrait` | 赋值与条件写进 `update_many` 的闭包；需要 `build(..)` 看 SQL 或 `exec_with_returning_keys` 时改用 trait 路径并自己加 `tenant_condition` |
-| 这些执行方法的错误类型由 `DbErr` 改为 `AppErr` | handler 里的 `?` 不变；匹配 `DbErr` 变体的代码改为看 `AppErr` 的状态与 code |
+| 这些执行方法的错误类型由 `DbErr` 改为 `AppErr`，连接参数由 `ConnectionTrait` 泛型改为 `&impl AsConnection` | handler 里的 `?` 不变；匹配 `DbErr` 变体的代码改为看 `AppErr` 的状态与 code；`ctx.db()?` 返回的 `Arc` 直接写 `&db`，原来写的 `&*db` 仍可用；把连接写成 `C: ConnectionTrait` 泛型再传进来的代码改为 `C: AsConnection` |
+| 批量的 `exec_with_returning`（`TenantInsertMany` 与 `TenantUpdateMany`）在没有 RETURNING 的 MySQL 与 TiDB 上回 500（`Settled`），不发出语句 | 那里改调 `exec`，再按条件用 `Entity::find(&ctx)?` 读回写入的行 |
 | `.on_conflict(OnConflict::column(Column::Id).update_columns([Column::Title]).to_owned())` 改为 `.on_conflict_update([Column::Id], [Column::Title])?`：DO UPDATE 带租户条件，冲突行属于别的租户时不写入，`exec_without_returning` 返回 0；更新列含租户列或两组列有一组为空时 500 | 改调新方法；在 MySQL 与 TiDB 上它在执行时 500 不发出语句，ON DUPLICATE KEY UPDATE 带不了条件，那里改成先按 `Entity::find_by_id(&ctx, id)?` 读再 `model.update(&ctx, db)` 或 `model.insert(&ctx, db)` |
-| `.on_conflict_do_nothing()` 改为返回同一个包装类型，主键冲突时不写入，语句与 SeaORM 的相同；设置了冲突处理后，冲突跳过写入时 `exec` 与 `exec_with_returning` 是 409 `database_unique_violation`（`Settled`），`insert_many` 的 `exec` 在全部行被跳过时如此，跨租户的 `on_conflict_update` 冲突同样 | 原来经 `TryInsert` 读 `TryInsertResult::Conflicted` 的代码，在 PostgreSQL 与 SQLite 上改为匹配 `exec` 的 409 `database_unique_violation`，或按 `exec_without_returning` 的行数判断；MySQL 与 TiDB 的连接开着 `CLIENT_FOUND_ROWS`，冲突时同样报 1 行，那里先用 `Entity::find_by_id(&ctx, id)?` 判断主键是否已存在 |
+| `.on_conflict_do_nothing()` 改为返回同一个包装类型，主键冲突时不写入，语句与 SeaORM 的相同；设置了冲突处理后，PostgreSQL 与 SQLite 上冲突跳过写入时 `exec` 与 `exec_with_returning` 是 409 `database_unique_violation`（`Settled`），`insert_many` 的两者在全部行被跳过时如此，跨租户的 `on_conflict_update` 冲突同样；MySQL 与 TiDB 上带冲突处理的 `exec_with_returning` 回 500（`Settled`），不发出语句，按主键回读分不清新写入的行与已有的行。各执行方法在各后端的结局见 [seaorm 的冲突结局](../plugins/seaorm/README.md#冲突结局) | 原来经 `TryInsert` 读 `TryInsertResult::Conflicted` 的代码，在 PostgreSQL 与 SQLite 上改为匹配 `exec` 的 409 `database_unique_violation`，或按 `exec_without_returning` 的行数判断；MySQL 与 TiDB 的连接开着 `CLIENT_FOUND_ROWS`，`exec` 与 `exec_without_returning` 在冲突时同样报 1 行，那里先用 `Entity::find_by_id(&ctx, id)?` 判断主键是否已存在，或不加冲突处理直接插入、匹配 409 |
 
 ```bash
 rg -n '::(insert|insert_many|update_many)\(&|update_many_in\(' -g '*.rs'
