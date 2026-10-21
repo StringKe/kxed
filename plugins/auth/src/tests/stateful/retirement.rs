@@ -64,10 +64,10 @@ async fn a_cycle_after_shutdown_is_refused_as_unavailable_and_keeps_the_old_id()
     let old = fixture.session.id().unwrap();
     fixture.running.shutdown().await.unwrap();
 
-    let failures = UnavailableCause::CookieStore.count();
+    let failures = UnavailableCause::CookieStore.unavailable_total();
     let cycled = fixture.admin.cycle_session(&fixture.session).await;
     assert_eq!(cycled, Err(AuthError::Unavailable));
-    assert!(UnavailableCause::CookieStore.count() > failures);
+    assert!(UnavailableCause::CookieStore.unavailable_total() > failures);
     let records = SessionRecords::new(fixture.cookies.clone());
     assert!(records.load(&old).await.unwrap().is_some());
 }
@@ -89,9 +89,9 @@ async fn a_retirement_retry_abandoned_at_shutdown_counts_as_a_cookie_store_failu
     .await
     .expect("no retirement retry ran while the stores were down");
 
-    let failures = UnavailableCause::CookieStore.count();
+    let failures = UnavailableCause::CookieStore.unavailable_total();
     fixture.running.shutdown().await.unwrap();
-    assert!(UnavailableCause::CookieStore.count() > failures);
+    assert!(UnavailableCause::CookieStore.unavailable_total() > failures);
 }
 
 /// 旧 ID 重试里认证存储的超时计入 `path="background"`，不混进请求路径。
@@ -131,7 +131,7 @@ async fn a_retirement_retry_against_a_hung_delete_gives_up_within_the_window() {
     fixture.delete_down.store(false, Ordering::SeqCst);
     fixture.delete_held.store(true, Ordering::SeqCst);
 
-    let failures = UnavailableCause::CookieStore.count();
+    let failures = UnavailableCause::CookieStore.unavailable_total();
     tokio::time::timeout(PAST_RETRY_WINDOW, async {
         while fixture.admin.idle_retry_slots() < RETRY_LIMIT {
             tokio::time::sleep(Duration::from_millis(10)).await;
@@ -139,7 +139,7 @@ async fn a_retirement_retry_against_a_hung_delete_gives_up_within_the_window() {
     })
     .await
     .expect("the retry against a hung delete outlived the 60s window");
-    assert!(UnavailableCause::CookieStore.count() > failures);
+    assert!(UnavailableCause::CookieStore.unavailable_total() > failures);
     fixture.running.shutdown().await.unwrap();
 }
 

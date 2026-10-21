@@ -266,11 +266,11 @@ async fn retirement_retries_beyond_the_limit_are_not_scheduled_and_password_veri
 
     user_gate.down.store(true, Ordering::SeqCst);
     delete_down.store(true, Ordering::SeqCst);
-    let rejected = UnavailableCause::CookieStore.count();
+    let rejected = UnavailableCause::CookieStore.unavailable_total();
     for session in &sessions {
         admin.cycle_session(session).await.unwrap();
     }
-    assert!(UnavailableCause::CookieStore.count() - rejected >= excess as u64);
+    assert!(UnavailableCause::CookieStore.unavailable_total() - rejected >= excess as u64);
 
     let verifier = running.state::<PasswordVerifier>().unwrap();
     let hash = Argon2::default()

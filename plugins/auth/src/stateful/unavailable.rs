@@ -58,7 +58,7 @@ impl UnavailableCause {
     ];
 
     /// 进程内该类别产生 `Unavailable` 的累计次数，不受日志限流影响。
-    pub fn count(self) -> u64 {
+    pub fn unavailable_total(self) -> u64 {
         COUNTS[self as usize].load(Ordering::Relaxed)
     }
 

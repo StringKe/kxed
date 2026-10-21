@@ -211,7 +211,7 @@ async fn drive_bindings(
 
 async fn unbound_and_served(bindings: Arc<Bindings>) -> Result<(), String> {
     let presence = &bindings.presence;
-    if presence.fabric.presence().admission_rejects() == 0 {
+    if presence.fabric.presence().admission_reject_total() == 0 {
         return Err("the uid byte budget never rejected a route".into());
     }
     let live: Vec<Binding> = bindings

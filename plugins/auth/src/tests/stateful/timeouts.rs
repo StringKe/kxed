@@ -113,7 +113,7 @@ async fn a_hung_store_answers_503_within_the_operation_timeout() {
         .unwrap();
 
     store.hung.store(true, Ordering::SeqCst);
-    let timeouts = UnavailableCause::StoreTimeout.count();
+    let timeouts = UnavailableCause::StoreTimeout.unavailable_total();
     let started = Instant::now();
     let response = tokio::time::timeout(
         kxed_core::testing::EVENT_LIMIT,
@@ -131,7 +131,7 @@ async fn a_hung_store_answers_503_within_the_operation_timeout() {
         kxed_core::testing::EVENT_LIMIT,
     );
     assert!(elapsed < bound, "{elapsed:?}");
-    assert!(UnavailableCause::StoreTimeout.count() > timeouts);
+    assert!(UnavailableCause::StoreTimeout.unavailable_total() > timeouts);
     assert_eq!(metrics.decisions_total("user", AuthOutcome::Unavailable), 1);
     assert_eq!(metrics.store_timeout_total("user", "request"), 1);
     assert_eq!(metrics.store_timeout_total("user", "background"), 0);

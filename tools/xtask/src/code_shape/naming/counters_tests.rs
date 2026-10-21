@@ -32,6 +32,86 @@ fn counter_getters_named_after_the_metric_pass() {
 }
 
 #[test]
+fn counter_getters_outside_metrics_impls_are_rejected() {
+    let source = [
+        "static COUNTS: [AtomicU64; 2] = [const { AtomicU64::new(0) }; 2];",
+        "impl Cause {",
+        "    pub fn count(self) -> u64 {",
+        "        COUNTS[self as usize].load(Ordering::Relaxed)",
+        "    }",
+        "}",
+        "impl RouteTable {",
+        "    pub fn refusals(&self) -> u64 { self.refusals.load(Ordering::Relaxed) }",
+        "    pub fn refusal_total(&self) -> u64 {",
+        "        self.refusals.load(Ordering::Relaxed)",
+        "    }",
+        "    fn record(&self, cause: Cause) {",
+        "        COUNTS[cause as usize].fetch_add(1, Ordering::Relaxed);",
+        "        self.inner",
+        "            .refusals",
+        "            .fetch_add(1, Ordering::Relaxed);",
+        "    }",
+        "}",
+    ];
+    let failures = failures("crates/x/src/routes.rs", &source);
+    let names: Vec<_> = failures
+        .iter()
+        .map(|failure| failure.split('`').nth(1).unwrap())
+        .collect();
+    assert_eq!(names, ["count", "refusals"]);
+    assert!(
+        failures[0].starts_with("crates/x/src/routes.rs:3: "),
+        "{failures:?}"
+    );
+}
+
+#[test]
+fn gauges_versions_and_private_counters_outside_metrics_impls_pass() {
+    let source = [
+        "impl FabricHandle {",
+        "    pub fn connection_count(&self) -> u64 {",
+        "        self.inner.connection_count.load(Ordering::Relaxed)",
+        "    }",
+        "    pub fn set_connection_count(&self, count: u64) {",
+        "        self.inner.connection_count.store(count, Ordering::Relaxed);",
+        "    }",
+        "    pub fn chitchat_live(&self) -> u64 {",
+        "        self.inner.metrics.live_nodes.load(Ordering::Relaxed)",
+        "    }",
+        "    pub fn reset_peak(&self) -> u64 {",
+        "        let live = self.peak.load(Ordering::Relaxed);",
+        "        self.peak.store(live, Ordering::Release);",
+        "        live",
+        "    }",
+        "    pub fn in_flight(&self) -> u64 {",
+        "        self.in_flight.load(Ordering::Relaxed)",
+        "    }",
+        "    pub fn digest(&self) -> u64 {",
+        "        digest(&self.members.load())",
+        "    }",
+        "    pub(crate) fn sends(&self) -> u64 {",
+        "        self.sends.load(Ordering::Relaxed)",
+        "    }",
+        "    fn record(&self) {",
+        "        self.peak.fetch_add(1, Ordering::Relaxed);",
+        "        self.in_flight.fetch_add(1, Ordering::Relaxed);",
+        "        self.in_flight.fetch_sub(1, Ordering::Relaxed);",
+        "        self.sends.fetch_add(1, Ordering::Relaxed);",
+        "    }",
+        "}",
+        "impl Counted for FabricHandle {",
+        "    fn sends(&self) -> u64 {",
+        "        self.sends.load(Ordering::Relaxed)",
+        "    }",
+        "}",
+    ];
+    assert_eq!(
+        failures("crates/x/src/status.rs", &source),
+        Vec::<String>::new()
+    );
+}
+
+#[test]
 fn counter_getters_with_other_shapes_are_rejected() {
     let source = [
         "impl AuthMetrics {",

@@ -113,7 +113,7 @@ impl FabricHandle {
         rendered.push_str("# TYPE kxed_presence_admission_reject_total counter\n");
         rendered.push_str(&format!(
             "kxed_presence_admission_reject_total {}\n",
-            presence.admission_rejects()
+            presence.admission_reject_total()
         ));
         rendered
     }

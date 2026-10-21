@@ -167,12 +167,12 @@ async fn shared_database_corrupt_record_is_isolated() {
         .to_owned();
     database.execute(&query).await.unwrap();
 
-    let before = UnavailableCause::StoreCorrupt.count();
+    let before = UnavailableCause::StoreCorrupt.unavailable_total();
     let read = store
         .load(&broken.session.id, broken.session.last_seen_at, false)
         .await;
     assert!(matches!(read, Err(AuthError::Unavailable)));
-    assert!(UnavailableCause::StoreCorrupt.count() > before);
+    assert!(UnavailableCause::StoreCorrupt.unavailable_total() > before);
     store.health().await.unwrap();
     let identity = auth
         .authenticate_token(healthy.token.expose_secret())

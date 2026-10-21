@@ -124,7 +124,7 @@ async fn a_validator_timeout_answers_unavailable_and_logs_its_cause() {
 #[test]
 fn repeated_unavailable_errors_are_counted_but_logged_once_per_cause() {
     let capture = capture();
-    let before = UnavailableCause::Entropy.count();
+    let before = UnavailableCause::Entropy.unavailable_total();
     for _ in 0..100 {
         assert_eq!(
             AuthError::unavailable_detailed(UnavailableCause::Entropy, "getrandom"),
@@ -135,7 +135,7 @@ fn repeated_unavailable_errors_are_counted_but_logged_once_per_cause() {
         AuthError::unavailable(UnavailableCause::Clock),
         AuthError::Unavailable
     );
-    assert_eq!(UnavailableCause::Entropy.count() - before, 100);
+    assert_eq!(UnavailableCause::Entropy.unavailable_total() - before, 100);
     assert_eq!(
         capture.causes(),
         [
@@ -147,7 +147,7 @@ fn repeated_unavailable_errors_are_counted_but_logged_once_per_cause() {
     let rendered = metrics.render_metrics();
     let line = format!(
         "kxed_auth_unavailable_total{{reason=\"entropy\"}} {}\n",
-        UnavailableCause::Entropy.count()
+        UnavailableCause::Entropy.unavailable_total()
     );
     assert!(rendered.contains(&line), "{rendered}");
 }

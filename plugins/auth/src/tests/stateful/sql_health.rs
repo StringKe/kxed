@@ -102,12 +102,12 @@ async fn a_corrupt_record_does_not_fail_startup() {
         .await
         .expect("a corrupt record must not fail auth startup");
 
-    let before = UnavailableCause::StoreCorrupt.count();
+    let before = UnavailableCause::StoreCorrupt.unavailable_total();
     assert!(matches!(
         store.load(&id, issued_at, false).await,
         Err(AuthError::Unavailable)
     ));
-    assert!(UnavailableCause::StoreCorrupt.count() > before);
+    assert!(UnavailableCause::StoreCorrupt.unavailable_total() > before);
     running.shutdown().await.unwrap();
     database.close().await.unwrap();
 }

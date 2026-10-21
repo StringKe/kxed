@@ -49,6 +49,7 @@ pub(in crate::docs_check) const INTERNAL: &[(&str, &str)] = &[
     ("record_forwarded_ignored", "record_forwarded_header_ignore"),
     ("forwarded_headers_ignored", "SecurityMetrics::forwarded_header_ignore_total"),
     ("anonymous_evicted", "anonymous_evict_total"),
+    ("admission_rejects", "PresenceTable::admission_reject_total"),
     ("record_http_abandoned", "record_http_request_abandon"),
     ("http_abandoned", "http_request_abandons"),
     ("HttpAbandonedRequests", "HttpRequestAbandons"),

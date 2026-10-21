@@ -19,7 +19,7 @@ pub struct PresenceTable {
     hash: RandomState,
     route_slots: ByteBudget,
     uid_bytes: ByteBudget,
-    admission_rejects: AtomicU64,
+    admission_reject_total: AtomicU64,
     pending_sweeps: Mutex<HashMap<NodeId, u64>>,
     active_sweep: Mutex<Option<OwnerSweep>>,
     no_route: NoRouteConfirmations,
@@ -57,7 +57,7 @@ impl PresenceTable {
             hash: RandomState::new(),
             route_slots: ByteBudget::new(PRESENCE_ROUTE_CAPACITY),
             uid_bytes: ByteBudget::new(PRESENCE_UID_BYTES),
-            admission_rejects: AtomicU64::new(0),
+            admission_reject_total: AtomicU64::new(0),
             pending_sweeps: Mutex::new(HashMap::new()),
             active_sweep: Mutex::new(None),
             no_route: NoRouteConfirmations::default(),
@@ -95,8 +95,8 @@ impl PresenceTable {
         self.uid_bytes.used()
     }
 
-    pub fn admission_rejects(&self) -> u64 {
-        self.admission_rejects.load(Ordering::Relaxed)
+    pub fn admission_reject_total(&self) -> u64 {
+        self.admission_reject_total.load(Ordering::Relaxed)
     }
 
     /// `generation` 是写入这条 route 的 owner 进程代；同一 NodeId 换代时只按它驱逐旧一代。
@@ -316,11 +316,11 @@ impl PresenceTable {
 
     fn reserve_route(&self, uid: &crate::types::Uid) -> Result<(BytePermit, BytePermit), Reject> {
         let Some(slot) = self.route_slots.try_acquire(1) else {
-            self.admission_rejects.fetch_add(1, Ordering::Relaxed);
+            self.admission_reject_total.fetch_add(1, Ordering::Relaxed);
             return Err(Reject::Busy);
         };
         let Some(bytes) = self.uid_bytes.try_acquire(uid.0.len()) else {
-            self.admission_rejects.fetch_add(1, Ordering::Relaxed);
+            self.admission_reject_total.fetch_add(1, Ordering::Relaxed);
             return Err(Reject::Busy);
         };
         Ok((slot, bytes))

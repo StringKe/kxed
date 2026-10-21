@@ -123,7 +123,7 @@ impl AuthMetrics {
             let _ = writeln!(
                 output,
                 "{UNAVAILABLE_FAMILY}{{reason=\"{cause}\"}} {}",
-                cause.count()
+                cause.unavailable_total()
             );
         }
         header(&mut output, TIMEOUT_FAMILY);

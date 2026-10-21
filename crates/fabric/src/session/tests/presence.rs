@@ -172,7 +172,7 @@ fn presence_route_slots_admit_exactly_their_capacity_and_recover_after_eviction(
         table.put(overflow.clone(), NodeId(2), 1, 1),
         Err(Reject::Busy)
     );
-    assert_eq!(table.admission_rejects(), 1);
+    assert_eq!(table.admission_reject_total(), 1);
     assert!(table.get(&overflow).is_none());
 
     table.put(sized_uid(0, 8), NodeId(2), 1, 2).unwrap();
@@ -191,7 +191,7 @@ fn presence_route_slots_admit_exactly_their_capacity_and_recover_after_eviction(
         table.put(sized_uid(id, 8), NodeId(3), 1, 1).unwrap();
     }
     assert_eq!(table.len(), PRESENCE_ROUTE_CAPACITY);
-    assert_eq!(table.admission_rejects(), 2);
+    assert_eq!(table.admission_reject_total(), 2);
 }
 
 #[test]
@@ -209,7 +209,7 @@ fn presence_uid_bytes_admit_exactly_their_budget_and_return_on_eviction() {
         table.put(sized_uid(routes, 8), NodeId(1), 1, 1),
         Err(Reject::Busy)
     );
-    assert_eq!(table.admission_rejects(), 1);
+    assert_eq!(table.admission_reject_total(), 1);
 
     table.evict_node(NodeId(1));
     assert!(table.is_empty());

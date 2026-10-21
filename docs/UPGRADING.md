@@ -13354,8 +13354,8 @@ assert!(!error.may_have_executed());
 | `Entity::insert` 返回 `tenant::TenantInsert<ActiveModel>`，`insert_many` 返回 `TenantInsertMany<ActiveModel>`，`update_many` 与 `tenant::update_many_in` 返回 `TenantUpdateMany<Entity>`；只有 `exec`、`exec_without_returning`、`exec_with_returning`（批量更新是 `exec` 与 `exec_with_returning`），没有 `QueryTrait` | 赋值与条件写进 `update_many` 的闭包；需要 `build(..)` 看 SQL 或 `exec_with_returning_keys` 时改用 trait 路径并自己加 `tenant_condition` |
 | 这些执行方法的错误类型由 `DbErr` 改为 `AppErr`，连接参数由 `ConnectionTrait` 泛型改为 `&impl AsConnection` | handler 里的 `?` 不变；匹配 `DbErr` 变体的代码改为看 `AppErr` 的状态与 code；`ctx.db()?` 返回的 `Arc` 直接写 `&db`，原来写的 `&*db` 仍可用；把连接写成 `C: ConnectionTrait` 泛型再传进来的代码改为 `C: AsConnection` |
 | 批量的 `exec_with_returning`（`TenantInsertMany` 与 `TenantUpdateMany`）在没有 RETURNING 的 MySQL 与 TiDB 上回 500（`Settled`），不发出语句 | 那里改调 `exec`，再按条件用 `Entity::find(&ctx)?` 读回写入的行 |
-| `.on_conflict(OnConflict::column(Column::Id).update_columns([Column::Title]).to_owned())` 改为 `.on_conflict_update([Column::Id], [Column::Title])?`：冲突行属于别的租户时不写入，PostgreSQL 与 SQLite 上 DO UPDATE 带租户条件，`exec_without_returning` 返回 0；更新列含租户列或两组列有一组为空时 500 | 改调新方法；MySQL 与 TiDB 的 ON DUPLICATE KEY UPDATE 带不了 WHERE，那里每个更新列按冲突行的租户取新值或原值，跳过的行也报 1 行，要知道是否写入时先按 `Entity::find_by_id(&ctx, id)?` 读再 `model.update(&ctx, db)` 或 `model.insert(&ctx, db)` |
-| `.on_conflict_do_nothing()` 改为返回同一个包装类型，主键冲突时不写入，语句与 SeaORM 的相同；设置了冲突处理后，PostgreSQL 与 SQLite 上冲突跳过写入时 `exec` 与 `exec_with_returning` 是 409 `database_unique_violation`（`Settled`），`insert_many` 的两者在全部行被跳过时如此，跨租户的 `on_conflict_update` 冲突同样；MySQL 与 TiDB 上带冲突处理的 `exec_with_returning` 回 500（`Settled`），不发出语句，按主键回读分不清新写入的行与已有的行。各执行方法在各后端的结局见 [seaorm 的冲突结局](../plugins/seaorm/README.md#冲突结局) | 原来经 `TryInsert` 读 `TryInsertResult::Conflicted` 的代码，在 PostgreSQL 与 SQLite 上改为匹配 `exec` 的 409 `database_unique_violation`，或按 `exec_without_returning` 的行数判断；MySQL 与 TiDB 的连接开着 `CLIENT_FOUND_ROWS`，`exec` 与 `exec_without_returning` 在跳过时同样报 1 行（两种冲突处理都如此），那里先用 `Entity::find_by_id(&ctx, id)?` 判断主键是否已存在，或不加冲突处理直接插入、匹配 409 |
+| `.on_conflict(OnConflict::column(Column::Id).update_columns([Column::Title]).to_owned())` 改为 `.on_conflict_update([Column::Id], [Column::Title])?`：冲突行属于别的租户时不写入，PostgreSQL 与 SQLite 上 DO UPDATE 带租户条件，`exec_without_returning` 返回 0；更新列含租户列或两组列有一组为空时 500 | 改调新方法；MySQL 与 TiDB 的 ON DUPLICATE KEY UPDATE 带不了 WHERE，那里每个更新列按冲突行的租户取新值或原值，跳过的行也报 1 行，要知道是否写入时在事务里先 `Entity::find_by_id(&ctx, id)?.one(&txn).await?` 读出已有的行，再 `model.update(&ctx, &txn)` 或 `model.insert(&ctx, &txn)` |
+| `.on_conflict_do_nothing()` 改为返回同一个包装类型，主键冲突时不写入，语句与 SeaORM 的相同；设置了冲突处理后，PostgreSQL 与 SQLite 上冲突跳过写入时 `exec` 与 `exec_with_returning` 是 409 `database_unique_violation`（`Settled`），`insert_many` 的两者在全部行被跳过时如此，跨租户的 `on_conflict_update` 冲突同样；MySQL 与 TiDB 上带冲突处理的 `exec_with_returning` 回 500（`Settled`），不发出语句，按主键回读分不清新写入的行与已有的行。各执行方法在各后端的结局见 [seaorm 的冲突结局](../plugins/seaorm/README.md#冲突结局) | 原来经 `TryInsert` 读 `TryInsertResult::Conflicted` 的代码，在 PostgreSQL 与 SQLite 上改为匹配 `exec` 的 409 `database_unique_violation`，或按 `exec_without_returning` 的行数判断；MySQL 与 TiDB 的连接开着 `CLIENT_FOUND_ROWS`，`exec` 与 `exec_without_returning` 在跳过时同样报 1 行（两种冲突处理都如此），那里先用 `Entity::find_by_id(&ctx, id)?.one(&*db).await?` 判断主键是否已存在，或不加冲突处理直接插入、匹配 409 |
 
 ```bash
 rg -n '::(insert|insert_many|update_many)\(&|update_many_in\(' -g '*.rs'
@@ -13390,7 +13390,7 @@ SeaORM 的 `DbErr::BackendNotSupported` 经 `?` 转成的 `AppErr` 原来与未�
 | 改动 | 迁移 |
 |---|---|
 | SeaORM 与 seaorm plugin 返回的 `DbErr::BackendNotSupported`（例如 `dialect`、`audit::add_columns`、串行迁移与 `migrate fresh` 遇到 PostgreSQL、MySQL、SQLite 以外的 backend）转成的 `AppErr`，code 由 `database_failed` 改为 `database_backend_unsupported` | 按 code 判断这类错误的告警、重试规则与测试断言改匹配新码；匹配 `database_failed` 的规则不再需要另外排除它 |
-| `#[tenant]` 实体在 MySQL 与 TiDB 上拒绝的 `exec_with_returning`（带冲突处理的 `TenantInsert`，以及 `TenantInsertMany`、`TenantUpdateMany`）原来是不带 code 的 500（`app_error`），现在是 `database_backend_unsupported`；带冲突处理的 `TenantInsert` 与 `TenantInsertMany::exec_with_returning` 在打开 `mariadb-use-returning` 的 MySql 连接上也拒绝，不发出语句 | 匹配 `app_error` 的断言与告警改匹配新码；MariaDB 上用过带冲突处理的 `TenantInsert::exec_with_returning` 的调用改为不加冲突处理直接执行并匹配 409，或在事务里先 `find_by_id` 再 `update` 或 `insert`，用过 `TenantInsertMany::exec_with_returning` 的改为 `exec` 后用 `Entity::find(&ctx)?` 按条件读回，见 [seaorm 的冲突结局](../plugins/seaorm/README.md#冲突结局) |
+| `#[tenant]` 实体在 MySQL 与 TiDB 上拒绝的 `exec_with_returning`（带冲突处理的 `TenantInsert`，以及 `TenantInsertMany`、`TenantUpdateMany`）原来是不带 code 的 500（`app_error`），现在是 `database_backend_unsupported`；打开 `mariadb-use-returning` 的 MySql 连接上只拒绝带冲突处理的 `TenantInsert` 与 `TenantInsertMany` 的 `exec_with_returning`，不发出语句 | 匹配 `app_error` 的断言与告警改匹配新码；MariaDB 上用过带冲突处理的 `TenantInsert::exec_with_returning` 的调用改为不加冲突处理直接执行并匹配 409，或在事务里先 `find_by_id(..).one(&txn)` 再 `update` 或 `insert`，用过带冲突处理的 `TenantInsertMany::exec_with_returning` 的改为 `exec` 后用 `Entity::find(&ctx)?` 按条件读回，见 [seaorm 的冲突结局](../plugins/seaorm/README.md#冲突结局) |
 
 ```bash
 rg -n 'database_failed' -g '*.rs' -g '*.yaml' -g '*.toml'
@@ -13577,9 +13577,9 @@ rg -n '\b(local_online_count|local_online|cluster_online|NodeCapabilities|Connec
 
 ## counter-getter-names
 
-引入提交：`e66fd513`（2026-10-21）
+引入提交：`e66fd513`（2026-10-21）、Unreleased
 
-读计数器的公开 getter 有三种写法：session 与 security 用复数名词（evictions、forwarded_header_ignores），auth 的满额计数用单数状态名词（login_limit_saturation），Fabric 保留 `_total`，按指标名推不出方法名。现在按 [NAMING 第 7 节](NAMING.md#7-指标告警日志与-span) 与快照字段同形：取指标名去掉 `kxed_<域>_` 后的词，保留 `_total`，按标签读单项时参数名与标签名相同；`code-shape` 拒绝 `impl <X>Metrics` 块里返回 `u64` 却不以 `_total` 结尾的 `pub fn`。返回值、计数口径与指标名都不变。
+读计数器的公开 getter 有三种写法：session 与 security 用复数名词（evictions、forwarded_header_ignores），auth 的满额计数用单数状态名词（login_limit_saturation），Fabric 保留 `_total`，按指标名推不出方法名。现在按 [NAMING 第 7 节](NAMING.md#7-指标告警日志与-span) 与快照字段同形：取指标名去掉 `kxed_<域>_` 后的词，保留 `_total`，按标签读单项时参数名与标签名相同；`code-shape` 拒绝 `impl <X>Metrics` 块里返回 `u64` 却不以 `_total` 结尾的 `pub fn`，其他固有 impl 里只读同文件中仅经 `fetch_add` 累加的原子、返回 `u64` 的 `pub fn` 同样要以 `_total` 结尾。返回值、计数口径与指标名都不变。
 
 | 改动 | 迁移 |
 |---|---|
@@ -13589,9 +13589,11 @@ rg -n '\b(local_online_count|local_online|cluster_online|NodeCapabilities|Connec
 | `AuthorizationMetrics` 的 count(guard, outcome) 改名 `decisions_total(guard, outcome)` | 同上 |
 | `SecurityMetrics` 的 rejects(reason) 改名 `reject_total(reason)`，forwarded_header_ignores 改名 `forwarded_header_ignore_total()` | 同上 |
 | `ConnMap` 的 wire_drops 改名 `wire_drop_total()` | 同上 |
+| `UnavailableCause` 的 count(self) 改名 `unavailable_total()` | 同上 |
+| Fabric `PresenceTable` 的 admission_rejects 改名 `admission_reject_total()` | 同上 |
 
 ```bash
-rg -n '\b(evictions|anonymous_evictions|record_write_rejects|record_load_rejects|sweep_failures|backend_errors|store_timeouts|login_limit_saturation|two_factor_limit_saturation|renew_failures|store_pool_exhaustion|forwarded_header_ignores|wire_drops)\(|metrics\.(count|rejects)\(' -g '*.rs'
+rg -n '\b(evictions|anonymous_evictions|record_write_rejects|record_load_rejects|sweep_failures|backend_errors|store_timeouts|login_limit_saturation|two_factor_limit_saturation|renew_failures|store_pool_exhaustion|forwarded_header_ignores|wire_drops|admission_rejects)\(|metrics\.(count|rejects)\(|UnavailableCause::\w+\.count\(' -g '*.rs'
 ```
 
 ## fly-manager-actor
