@@ -33,7 +33,7 @@ pub const RULES: &[Rule] = &[
     },
     Rule {
         modules: &["code_identifiers.rs"],
-        text: "Rust code outside comments and strings, tests included, uses no identifier-shaped internal name renamed in docs_check/renames/internal.rs",
+        text: "Rust code outside comments and strings, tests included, uses no identifier-shaped internal name renamed in docs_check/renames/internal.rs, and no comment or string literal of test Rust mentions any name or wording renamed there",
     },
     Rule {
         modules: &["upgrading_links.rs"],

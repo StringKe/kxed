@@ -1,4 +1,4 @@
-use super::code_identifiers::{check, identifiers, is_identifier, is_scanned};
+use super::code_identifiers::{check, identifiers, is_identifier, is_scanned, test_text};
 use super::removed_names::Matcher;
 use super::renames::INTERNAL;
 use super::rust_text::code_only;
@@ -60,6 +60,18 @@ fn a_renamed_field_is_reported_in_code_but_not_in_comments_or_strings() {
             "{path}:2: uses the renamed identifier `durable_skipped`; write `durable_skip`"
         )]
     );
+}
+
+#[test]
+fn comments_and_strings_of_tests_are_checked_against_the_whole_list() {
+    let source = "// 跨进程身份 已改名\nfn case() {\n    let log = \"durable_skipped\";\n    let current = \"durable_skip\";\n}\n";
+    let matcher = Matcher::new(NAMES).unwrap();
+    let path = "capabilities/event/tests/naming.rs";
+    let failures = test_text(&matcher, path, source);
+    assert_eq!(failures.len(), 2, "{failures:?}");
+    assert!(failures[0].starts_with(&format!("{path}:1:")));
+    assert!(failures[1].starts_with(&format!("{path}:3:")));
+    assert!(test_text(&matcher, "capabilities/event/src/contract.rs", source).is_empty());
 }
 
 #[test]

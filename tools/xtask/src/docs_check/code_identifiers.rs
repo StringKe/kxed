@@ -1,9 +1,9 @@
 //! 内部字段、函数与测试辅助改名后，编译器拦不住留在别处的旧名：另一个同名的内部名字照样编译，测试里的辅助函数也一样。
-//! 按 `renames::INTERNAL` 里标识符形态的旧名扫 Rust 代码本身，生产代码与测试一起；注释与字符串由 `removed_names` 扫。
+//! 按 `renames::INTERNAL` 里标识符形态的旧名扫 Rust 代码本身，生产代码与测试一起；生产代码的注释与字符串由 `removed_names` 扫，测试的注释与字符串在这里按整张名单扫。
 
-use super::removed_names::Matcher;
+use super::removed_names::{is_production_rust, Matcher};
 use super::renames::INTERNAL;
-use super::rust_text::code_only;
+use super::rust_text::{code_only, comments_and_strings};
 use super::{read, tracked, Tracked};
 use anyhow::Result;
 use std::path::Path;
@@ -15,11 +15,32 @@ const MIN_LENGTH: usize = 6;
 pub(super) fn run(root: &Path, tracked: &Tracked) -> Result<Vec<String>> {
     let names = identifiers(INTERNAL);
     let matcher = Matcher::new(&names)?;
+    let wording = Matcher::new(INTERNAL)?;
     let mut failures = Vec::new();
     for path in tracked.files().filter(|path| is_scanned(path)) {
-        failures.extend(check(&matcher, path, &code_only(&read(root, path)?)));
+        let source = read(root, path)?;
+        failures.extend(check(&matcher, path, &code_only(&source)));
+        failures.extend(test_text(&wording, path, &source));
     }
     Ok(failures)
+}
+
+/// 测试源码的注释与字符串里出现的旧名与旧措辞；生产源码由 `removed_names` 查，这里不重复报。
+pub(super) fn test_text(matcher: &Matcher, path: &str, source: &str) -> Vec<String> {
+    if is_production_rust(path) {
+        return Vec::new();
+    }
+    let text = comments_and_strings(source);
+    let mut failures = Vec::new();
+    for (index, line) in text.lines().enumerate() {
+        for (name, current) in matcher.found(line) {
+            failures.push(format!(
+                "{path}:{}: a test comment or string mentions the renamed `{name}`; write `{current}`",
+                index + 1
+            ));
+        }
+    }
+    failures
 }
 
 /// 名单里按标识符匹配的旧名；短名与单个单词在代码里有太多无关的同名，只留在文档与注释里查。

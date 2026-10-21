@@ -122,7 +122,7 @@ impl PluginDeclaration {
 }
 
 /// 7 个 lifecycle hook、3 种上下文：注册期 `declare`，同步 `build`，`start`/`ready` 共用 [`PluginRun`]，
-/// `begin_drain`/`drain`/`shutdown` 共用 [`PluginStop`]；另有三个只读配置的判定方法与一个类型级的内嵌声明。future 必须是 `Send`。
+/// `begin_drain`/`drain`/`shutdown` 共用 [`PluginStop`]；另有三个只读配置的判定方法、离线 `routes` 与类型级 `embedded_plugins` 两个声明。future 必须是 `Send`。
 pub trait Plugin: Send + 'static {
     fn declare(&self, _declaration: &mut PluginDeclaration) {}
 

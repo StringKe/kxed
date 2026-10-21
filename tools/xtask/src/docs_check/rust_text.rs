@@ -1,5 +1,5 @@
 //! Rust 源码按行拆成两份文本，行号不变：注释与字符串字面量是给人读的文字，其余是代码本身。
-//! 旧名在两边的查法不同，`removed_names` 扫前一份，`code_identifiers` 扫后一份。
+//! 旧名在两边的查法不同，`removed_names` 扫生产源码的前一份，`code_identifiers` 扫后一份与测试源码的前一份。
 
 /// 只留注释与字符串字面量，代码换成空格；内联的 `#[cfg(test)] mod .. {` 之后是测试，置空。
 pub(super) fn comments_and_strings(source: &str) -> String {

@@ -14,7 +14,7 @@ pub const AFFINITY_ENVELOPE_OVERHEAD: usize =
 
 /// 业务声明的放置亲和 key：facade 用与 Resident 相同的 HRW 判据算出目标进程，
 /// 同一个 key 的 Task 与同名 Resident 实体因此落在同一进程，房间结算不必跨进程
-/// 回读状态。`namespace` 取 `Resident::NAMESPACE`，`key` 是实体 id 的字节。
+/// 回读状态。`namespace` 取 `Resident::NAME`，`key` 是实体 id 的字节。
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct TaskAffinity {
     namespace: Cow<'static, str>,
