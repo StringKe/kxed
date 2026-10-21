@@ -7,7 +7,7 @@
 | 受影响包的定向测试 | PASS |
 | mysql 上的 search-sync、search-db 与 seaorm | PASS |
 | `--affected 95eca5a0` 选出的 12 个轮次（pg） | PASS：首跑 search-engines 时本机没起 `search` profile，引擎用例连接失败，起服务后复跑通过 |
-| `verify-all --only readme-consumer` | UNKNOWN：本轮 HEAD 未推送，见 [KNOWN-ISSUES](../KNOWN-ISSUES.md#release-and-verify-all) |
+| `verify-all --only readme-consumer` | UNKNOWN -> PASS：本轮 HEAD 未推送；推送后在 `981ecfaa` 上 PASS，见 [readme-consumer 记录](2026-10-21-981ecfaa-verify-all-readme-consumer.md) |
 | 未运行 | 见「未运行」表 |
 
 ## 改动
@@ -52,7 +52,7 @@
 
 | 项 | 状态 | 原因 |
 | --- | --- | --- |
-| `cargo xtask verify-all --only readme-consumer` | UNKNOWN | 本轮 HEAD 未推送，见 [KNOWN-ISSUES](../KNOWN-ISSUES.md#release-and-verify-all) |
+| `cargo xtask verify-all --only readme-consumer` | UNKNOWN -> PASS | 本轮 HEAD 未推送；推送后在 `981ecfaa` 上 PASS，见 [readme-consumer 记录](2026-10-21-981ecfaa-verify-all-readme-consumer.md) |
 | 完整 `cargo xtask gate`、release、verify-all 与 reliability | UNKNOWN | 按本轮约束只跑定向命令，登记在 [KNOWN-ISSUES](../KNOWN-ISSUES.md#release-and-verify-all) |
 | tidb 上的 search-sync、search-db 与 seaorm | UNKNOWN | 本轮只按约束跑 mysql；TiDB 走同一条 MySQL 族路径，登记在 [KNOWN-ISSUES](../KNOWN-ISSUES.md#first-backend-rounds) |
 | 受影响轮次的 mysql、tidb 后端（search-sync、search-db 与 seaorm 之外） | UNKNOWN | 只跑了第一个后端，登记在 [KNOWN-ISSUES](../KNOWN-ISSUES.md#first-backend-rounds) |
