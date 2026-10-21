@@ -6,7 +6,7 @@ use crate::{
 };
 use kxed_livecell_sdui::infolist::Infolist;
 use kxed_livecell_sdui::schema::Schema;
-use kxed_livecell_sdui::table::{Records, Table, TableState};
+use kxed_livecell_sdui::table::{SharedRecordSource, Table, TableState};
 use kxed_livecell_sdui::{LivecellRuntime, Viewer};
 use serde_json::Value;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -74,7 +74,7 @@ impl<const N: usize> ResourceContract for Probe<N> {
         self.0.access(viewer, id).await
     }
 
-    fn records(&self, viewer: &Viewer) -> Records {
+    fn records(&self, viewer: &Viewer) -> SharedRecordSource {
         self.0.records(viewer)
     }
 

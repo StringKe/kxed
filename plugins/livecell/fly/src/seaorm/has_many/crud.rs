@@ -2,7 +2,7 @@ use super::HasMany;
 use crate::seaorm::error::commit;
 use crate::seaorm::{EntityKey, RecordKey, StoreResult};
 use crate::ResourceError;
-use kxed_livecell_sdui::{record_loader, RecordPage, Records, TableQuery, Viewer};
+use kxed_livecell_sdui::{record_loader, RecordPage, SharedRecordSource, TableQuery, Viewer};
 use sea_orm::{EntityTrait, IntoActiveModel, TryIntoModel};
 use serde::{de::DeserializeOwned, Serialize};
 use serde_json::Value;
@@ -96,7 +96,7 @@ where
         Ok(page)
     }
 
-    pub fn records(&self, viewer: &Viewer, owner: EntityKey<O>) -> Records
+    pub fn records(&self, viewer: &Viewer, owner: EntityKey<O>) -> SharedRecordSource
     where
         EntityKey<O>: Clone + Sync,
     {

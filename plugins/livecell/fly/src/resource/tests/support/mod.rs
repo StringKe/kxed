@@ -13,7 +13,7 @@ use crate::resource::{
 use kxed_livecell_sdui::infolist::{Infolist, TextEntry};
 use kxed_livecell_sdui::schema::{Rule, Schema};
 use kxed_livecell_sdui::table::{
-    record_loader, MemoryRecords, RecordSource, Records, Table, TableQuery, TableState,
+    record_loader, MemoryRecords, RecordSource, SharedRecordSource, Table, TableQuery, TableState,
 };
 use kxed_livecell_sdui::{cell_text, MountReason, PageLanguage, TextColumn, TextInput, Viewer};
 use serde_json::{json, Value};
@@ -218,7 +218,7 @@ impl ResourceContract for Notes {
             .unwrap_or(data.access))
     }
 
-    fn records(&self, viewer: &Viewer) -> Records {
+    fn records(&self, viewer: &Viewer) -> SharedRecordSource {
         let notes = self.clone();
         let viewer = viewer.clone();
         record_loader(move |query: TableQuery| {

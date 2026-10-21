@@ -1,11 +1,11 @@
-use kxed_livecell_fly::sdui::{LivecellRuntime, Records, TableQuery, TableUrl, Viewer};
+use kxed_livecell_fly::sdui::{LivecellRuntime, SharedRecordSource, TableQuery, TableUrl, Viewer};
 use kxed_livecell_fly::ResourceRoutes;
 
 pub async fn verify(
     runtime: &LivecellRuntime,
     path: &str,
     viewer: &Viewer,
-    records: Records,
+    records: SharedRecordSource,
     defaults: TableQuery,
     labels: [&str; 2],
 ) {

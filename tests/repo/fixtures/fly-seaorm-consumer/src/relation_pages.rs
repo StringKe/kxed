@@ -1,7 +1,7 @@
 use crate::{model, relations};
 use kxed_livecell_fly::sdui::{
     ClientKind, ClientMessage, ComponentCall, ComponentUpdate, Infolist, LivecellRuntime,
-    Records, Schema, Table, TableQuery, TableState, TextColumn, TextEntry, TextInput, Viewer,
+    Schema, SharedRecordSource, Table, TableQuery, TableState, TextColumn, TextEntry, TextInput, Viewer,
     PROTOCOL_VERSION,
 };
 use kxed_livecell_fly::seaorm::{record_key, HasMany, RecordKey, SeaOrmStore};
@@ -64,7 +64,7 @@ impl ResourceContract for Comments {
         }
         Ok(ResourceAccess::all())
     }
-    fn records(&self, viewer: &Viewer) -> Records {
+    fn records(&self, viewer: &Viewer) -> SharedRecordSource {
         self.relation.records(viewer, self.owner.0)
     }
     async fn find(&self, viewer: &Viewer, id: &Self::Id) -> Result<Self::Record, ResourceError> {

@@ -12,8 +12,8 @@ use kxed::plugins::livecell::fly::{
     ActionTarget, ResourceAccess, ResourceAction, ResourceContract, ResourceError, ResourceRoutes,
 };
 use kxed::plugins::livecell::sdui::{
-    cell_text, record_loader, MemoryRecords, PageLanguage, RecordSource, Records, Rule, Schema,
-    Table, TableQuery, TableState, TextColumn, TextInput, Textarea, Viewer,
+    cell_text, record_loader, MemoryRecords, PageLanguage, RecordSource, Rule, Schema,
+    SharedRecordSource, Table, TableQuery, TableState, TextColumn, TextInput, Textarea, Viewer,
 };
 use kxed::plugins::livecell::LivecellAppCtx;
 use kxed::serde_json::{json, Value};
@@ -162,7 +162,7 @@ impl ResourceContract for Notes {
         Ok(ResourceAccess::all())
     }
 
-    fn records(&self, _viewer: &Viewer) -> Records {
+    fn records(&self, _viewer: &Viewer) -> SharedRecordSource {
         let rows = self.rows.clone();
         record_loader(move |query: TableQuery| {
             let snapshot = rows.lock().expect("notes data").rows.clone();

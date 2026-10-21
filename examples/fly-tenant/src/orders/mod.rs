@@ -15,8 +15,8 @@ use kxed::plugins::livecell::fly::{
 };
 use kxed::plugins::livecell::sdui::{
     cell_text, record_loader, Infolist, NumberColumn, NumberEntry, PageLanguage, Record,
-    RecordError, RecordPage, Records, Schema, Table, TableQuery, TableState, TextColumn, TextEntry,
-    Viewer,
+    RecordError, RecordPage, Schema, SharedRecordSource, Table, TableQuery, TableState, TextColumn,
+    TextEntry, Viewer,
 };
 use kxed::plugins::livecell::FlyAccounts;
 use kxed::serde_json::{json, Value};
@@ -173,7 +173,7 @@ impl ResourceContract for Orders {
         }
     }
 
-    fn records(&self, viewer: &Viewer) -> Records {
+    fn records(&self, viewer: &Viewer) -> SharedRecordSource {
         let orders = self.clone();
         let viewer = viewer.clone();
         record_loader(move |query: TableQuery| {

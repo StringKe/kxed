@@ -60,6 +60,7 @@ fn public_error_types_end_with_error() {
         "impl fmt::Display for Outcome {}",
         "pub struct SchemaSource;",
         "pub struct InvoiceSource;",
+        "pub struct SharedRecordSource(Arc<dyn ErasedRecordSource>);",
     ];
     assert_eq!(
         failures("crates/x/src/lib.rs", &source),

@@ -1,6 +1,6 @@
 use kxed::plugins::livecell::fly::sdui::{
-    cell_text, FilterOption, MemoryRecords, PageLanguage, Records, Schema, SelectFilter, Table,
-    TableState, TextColumn, TextInput, Viewer,
+    cell_text, FilterOption, MemoryRecords, PageLanguage, Schema, SelectFilter, SharedRecordSource,
+    Table, TableState, TextColumn, TextInput, Viewer,
 };
 use kxed::plugins::livecell::fly::{
     PanelAccess, ResourceAccess, ResourceContract, ResourceError, ResourceRoutes,
@@ -25,7 +25,7 @@ impl PanelAccess for OpenPanel {
 /// 进程内只读订单表：数据源建一次后共享，每次事件只付排序、筛选、分页与渲染的成本，不付构表的成本。
 #[derive(Clone)]
 pub(super) struct Orders {
-    source: Records,
+    source: SharedRecordSource,
 }
 
 impl Orders {
@@ -41,7 +41,7 @@ impl Orders {
             })
         });
         Self {
-            source: Records::new(MemoryRecords::new(rows)),
+            source: SharedRecordSource::new(MemoryRecords::new(rows)),
         }
     }
 }
@@ -96,7 +96,7 @@ impl ResourceContract for Orders {
         Ok(ResourceAccess::all())
     }
 
-    fn records(&self, _viewer: &Viewer) -> Records {
+    fn records(&self, _viewer: &Viewer) -> SharedRecordSource {
         self.source.clone()
     }
 

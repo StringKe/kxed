@@ -85,4 +85,5 @@ pub(super) const RENAMES: &[(&str, &str, &str)] = &[
     ("grants_detailed", "GuardAccessRegistry::diagnose_grants", "access-diagnostic-error"),
     ("AuthMetrics::login_limit_saturated", "AuthMetrics::login_limit_saturation", "observability-vocabulary"),
     ("AuthMetrics::store_pool_exhausted", "AuthMetrics::store_pool_exhaustion", "observability-vocabulary"),
+    ("AuthMetrics::two_factor_limit_saturated", "AuthMetrics::two_factor_limit_saturation", "observability-vocabulary"),
 ];

@@ -1,4 +1,4 @@
-//! 表格数据源：一次 load 返回一页记录。实现方写 `async fn`，表格与列表持有装箱后的 `Records`；
+//! 表格数据源：一次 load 返回一页记录。实现方写 `async fn`，表格与列表持有装箱后的 `SharedRecordSource`；
 //! load 的借用活到 future 结束，实现里可以直接 await 外部查询。
 
 mod cursors;
@@ -78,7 +78,7 @@ impl<S: RecordSource> RecordSource for Arc<S> {
     }
 }
 
-/// 返回 `impl Future` 的 trait 不能做成 trait object，`Records` 经这一层装箱。
+/// 返回 `impl Future` 的 trait 不能做成 trait object，`SharedRecordSource` 经这一层装箱。
 trait ErasedRecordSource: Send + Sync + 'static {
     fn load<'a>(
         &'a self,
@@ -124,11 +124,11 @@ impl<S: RecordSource> ErasedRecordSource for S {
 }
 
 /// 可共享的数据源，`TableState`、`ListState` 与 `ResourceContract::records` 持有它。
-/// 用 `Records::new(source)` 包任何 `RecordSource`，已有异步查询函数时用 `record_loader`。
+/// 用 `SharedRecordSource::new(source)` 包任何 `RecordSource`，已有异步查询函数时用 `record_loader`。
 #[derive(Clone)]
-pub struct Records(Arc<dyn ErasedRecordSource>);
+pub struct SharedRecordSource(Arc<dyn ErasedRecordSource>);
 
-impl Records {
+impl SharedRecordSource {
     pub fn new(source: impl RecordSource) -> Self {
         Self(Arc::new(source))
     }
@@ -151,7 +151,7 @@ impl Records {
 }
 
 /// `TableState::new("users", MemoryRecords::new(rows))` 这类接收处直接传数据源，不必先包一层。
-impl<S: RecordSource> From<S> for Records {
+impl<S: RecordSource> From<S> for SharedRecordSource {
     fn from(source: S) -> Self {
         Self::new(source)
     }
@@ -187,10 +187,10 @@ where
 }
 
 /// 把异步取数闭包包成可共享的数据源，直接交给 `TableState::new`。
-pub fn record_loader<F, Fut>(load: F) -> Records
+pub fn record_loader<F, Fut>(load: F) -> SharedRecordSource
 where
     F: Fn(TableQuery) -> Fut + Send + Sync + 'static,
     Fut: Future<Output = Result<RecordPage, RecordError>> + Send + 'static,
 {
-    Records::new(RecordLoader::new(load))
+    SharedRecordSource::new(RecordLoader::new(load))
 }

@@ -81,7 +81,7 @@ fn socket(gate: bool, capacity: usize) -> (Ws, Arc<JoinSink>) {
     let state = AppState::default();
     if gate {
         state
-            .insert("test", ChannelGate::new(Arc::new(Rules)))
+            .insert("test", SharedChannelAuthorizer::new(Arc::new(Rules)))
             .unwrap();
     }
     let sink = Arc::new(JoinSink {

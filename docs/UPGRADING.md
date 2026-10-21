@@ -3546,7 +3546,7 @@ rg -n '::IDENTITY\b' -g '*.rs'
 
 引入提交：`3c5c0a52`（2026-10-11）
 
-Livecell、SDUI 与 Fly 里应用实现的异步 trait 统一写成 `async fn`：`LiveComponent`、`RecordSource`、`NavigationAccess`、`TreeLoader`、`GlobalSearchSource` 与 `AccountService`，与 `GuardAccess`（见 [guard-access-async](#guard-access-async)）、`PanelAccess`、`ResourceContract` 的写法一致。删除 `RecordFuture`、`DetailFuture`、`TreeFuture`、`SearchFuture`、`NavigationBatchFuture` 与 `AccountFuture`。这些 trait 不再是 trait object，需要装箱持有时用新增的 `Records`、`ComponentBox` 与 `SharedAccountService`，三者都由 `new(..)` 构造；`Records` 另有 `From<S: RecordSource>`。`ResourceContract::records` 返回 `Records`，表格与列表 state 收 `impl Into<Records>`。
+Livecell、SDUI 与 Fly 里应用实现的异步 trait 统一写成 `async fn`：`LiveComponent`、`RecordSource`、`NavigationAccess`、`TreeLoader`、`GlobalSearchSource` 与 `AccountService`，与 `GuardAccess`（见 [guard-access-async](#guard-access-async)）、`PanelAccess`、`ResourceContract` 的写法一致。删除 `RecordFuture`、`DetailFuture`、`TreeFuture`、`SearchFuture`、`NavigationBatchFuture` 与 `AccountFuture`。这些 trait 不再是 trait object，需要装箱持有时用新增的 `SharedRecordSource`、`ComponentBox` 与 `SharedAccountService`，三者都由 `new(..)` 构造；`SharedRecordSource` 另有 `From<S: RecordSource>`。`ResourceContract::records` 返回 `SharedRecordSource`，表格与列表 state 收 `impl Into<SharedRecordSource>`。`SharedRecordSource` 引入时名为 `Records`，改名见 [online-local-shared-names](#online-local-shared-names)。
 
 ```bash
 rg -n 'RecordFuture|DetailFuture|TreeFuture|SearchFuture|NavigationBatchFuture|ComponentFuture<|Box<dyn LiveComponent>|dyn (RecordSource|AccountService)' -g '*.rs'
@@ -3571,12 +3571,12 @@ async fn event(&mut self, event: ComponentEvent, ctx: &mut EventCtx<'_>) -> Live
     BODY
 }
 
-fn records(&self, viewer: &Viewer) -> Records {
-    Records::new(MemoryRecords::new(rows))
+fn records(&self, viewer: &Viewer) -> SharedRecordSource {
+    SharedRecordSource::new(MemoryRecords::new(rows))
 }
 ```
 
-迁移：`fn x<'a>(&'a self, ..) -> XFuture<'a> { Box::pin(async move { BODY }) }` 改为 `async fn x(&self, ..) -> Result<..> { BODY }`，删掉 Future 别名的 import；`Arc<dyn RecordSource>` 改为 `Records`，`Arc::new(source)` 改为 `Records::new(source)` 或 `source.into()`，`records.load(&query).await` 写法不变；`Box<dyn LiveComponent>` 改为 `ComponentBox::new(component)`；自己装箱持有 `AccountService` 的地方改为 `SharedAccountService::new(service)`，`FlyAccounts::new` 直接收实现类型。
+迁移：`fn x<'a>(&'a self, ..) -> XFuture<'a> { Box::pin(async move { BODY }) }` 改为 `async fn x(&self, ..) -> Result<..> { BODY }`，删掉 Future 别名的 import；`Arc<dyn RecordSource>` 改为 `SharedRecordSource`，`Arc::new(source)` 改为 `SharedRecordSource::new(source)` 或 `source.into()`，`records.load(&query).await` 写法不变；`Box<dyn LiveComponent>` 改为 `ComponentBox::new(component)`；自己装箱持有 `AccountService` 的地方改为 `SharedAccountService::new(service)`，`FlyAccounts::new` 直接收实现类型。
 
 ## guard-access-async
 
@@ -8017,7 +8017,7 @@ if error.code() == Some(VERSION_CONFLICT) || error.code() == Some("policy_not_re
 | 第二个代码块列出的标签改名，取值不变 | 规则里的 `by (..)`、`without (..)`、标签匹配、`$labels.<名>` 与看板图例按新标签名写 |
 | 日志字段随标签改名：`authentication unavailable` 的 `cause` 改为 `reason`，Task panic 的 ERROR 日志 `stage` 改为 `phase` | 按字段过滤日志的规则改名 |
 | 第三个代码块列出的 21 条告警改名，`KxedSearchSyncStatusStale` 也在其中 | 换用仓库 `deploy/observability/` 的新规则文件；Alertmanager 路由、inhibit 规则、silence 与值班手册里按告警名匹配的地方改名 |
-| `AuthMetrics::login_limit_saturated()` 与 `AuthMetrics::store_pool_exhausted()` 改名 `login_limit_saturation()` 与 `store_pool_exhaustion()` | 读这两个计数的测试与自检代码按新方法名改 |
+| `AuthMetrics::login_limit_saturated()`、`AuthMetrics::two_factor_limit_saturated()` 与 `AuthMetrics::store_pool_exhausted()` 改名 `login_limit_saturation()`、`two_factor_limit_saturation()` 与 `store_pool_exhaustion()` | 读这三个计数的测试与自检代码按新方法名改 |
 
 ```text
 kxed_auth_login_limit_saturated_total          -> kxed_auth_login_limit_saturation_total
@@ -13546,27 +13546,30 @@ rg -n -e '--kxed-(card-header-height|timeline-bullet-size)([^-]|$)' -g '*.css' -
 
 引入提交：`a097d817`（2026-10-21）
 
-三个名字不合 NAMING 的写法：Presence 的本进程在线数把限定词放在开头，[NAMING 第 4 节](NAMING.md#4-ctx-访问器与扩展-trait) 规定「只看本进程」写在末尾，与 `is_online_local`、`topic_member_count_local` 同形；`kxed-fabric` 给 `ProcessCapabilities` 另起了一个没有作用域含义的别名，[NAMING 第 2 节](NAMING.md#2-公开类型与-trait) 规定一个类型只有一个公开名字；`AppState` 里装 `Arc<dyn ConnectionControl>` 的包装用了表示已提交工作的 `Handle`，type-erased 包装按同一节写 `Shared<Trait>`。取值、语义与注入方式都不变。
+几处名字不合 NAMING 的写法：[NAMING 第 4 节](NAMING.md#4-ctx-访问器与扩展-trait) 规定「只看本进程」的限定词写在末尾，与 `is_online_local`、`topic_member_count_local` 同形，Presence 的本进程在线数与 `TopicMemberSource` 的方法把它放在了开头，`/stat` 节点快照的两个在线键也因此与 `total` 的键不同名；`kxed-fabric` 给 `ProcessCapabilities` 另起了一个没有作用域含义的别名，[NAMING 第 2 节](NAMING.md#2-公开类型与-trait) 规定一个类型只有一个公开名字；装 `Arc<dyn Trait>` 的 type-erased 包装按同一节写 `Shared<Trait>`，连接控制、频道规则与表格数据源的包装没有这样写。取值、语义与注入方式都不变。
 
 | 改动 | 迁移 |
 |---|---|
 | 原名 PresenceRuntime::local_online_count 与 PresenceService::local_online_count 改名 `online_count_local()` | 改调用处的方法名 |
-| `/stat` 与 `stat --remote --json` 节点快照的 presence 段：原键 presence.local_online 改为 `presence.online_local`，与 `total.online_local` 同名 | 读这个键的脚本与 jq 表达式改用新键；滚动升级期间新版命令读到旧版进程的快照会把该节点显示为错误行，全部进程升级后恢复 |
+| `/stat` 与 `stat --remote --json` 节点快照的 presence 段：原键 presence.local_online 改为 `presence.online_local`，原键 presence.cluster_online 改为 `presence.online_cluster`，与 `total.online_local`、`total.online_cluster` 同名 | 读这两个键的脚本与 jq 表达式改用新键；滚动升级期间新版命令读到旧版进程的快照会把该节点显示为错误行，全部进程升级后恢复 |
 | `kxed-fabric` 的别名 NodeCapabilities 删除 | 改用 `kxed_fabric::ProcessCapabilities`（`kxed-core` 同一类型的再导出）或 `kxed_core::ProcessCapabilities` |
 | 原名 ConnectionControlHandle 改名 `SharedConnectionControl` | `AppState` 里取连接控制入口时写 `state.get::<SharedConnectionControl>()`，构造写 `SharedConnectionControl::new(control)` |
+| 原名 ChannelGate 改名 `SharedChannelAuthorizer` | 自己往 `AppState` 注入或读取频道规则入口时写 `SharedChannelAuthorizer::new(authorizer)` 与 `state.get::<SharedChannelAuthorizer>()` |
+| 宿主 SPI 方法原名 TopicMemberSource::local_topic_members 改名 `topic_members_local` | 自写宿主实现这个 trait 时改方法名 |
+| SDUI 表格数据源包装原名 Records 改名 `SharedRecordSource`，`record_loader` 与 `ResourceContract::records` 返回它 | 改 `use`、类型标注与 `SharedRecordSource::new(source)`；直接把数据源传给 `TableState::new` 的写法不变 |
 
 ```bash
-rg -n '\b(local_online_count|local_online|NodeCapabilities|ConnectionControlHandle)\b' -g '*.rs' -g '*.sh' -g '*.json' -g '*.yaml' -g '*.yml'
+rg -n '\b(local_online_count|local_online|cluster_online|NodeCapabilities|ConnectionControlHandle|ChannelGate|local_topic_members|Records)\b' -g '*.rs' -g '*.sh' -g '*.json' -g '*.yaml' -g '*.yml'
 ```
 
 改前：
 
 ```bash
-./app stat --remote --json | jq '.nodes[].stat.presence.local_online'
+./app stat --remote --json | jq '.nodes[].stat.presence | [.local_online, .cluster_online]'
 ```
 
 改后：
 
 ```bash
-./app stat --remote --json | jq '.nodes[].stat.presence.online_local'
+./app stat --remote --json | jq '.nodes[].stat.presence | [.online_local, .online_cluster]'
 ```

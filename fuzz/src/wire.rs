@@ -181,7 +181,7 @@ pub(crate) fn seeds() -> Vec<(&'static str, Vec<u8>)> {
 }
 
 /// management `/stat` 的一份快照，带 Resident 段与一个 plugin 段落。
-const NODE_STAT: &str = r#"{"node":"000000000000000000000000000000aa","process":{"pid":7,"app_version":"1.0.0","kxed_version":"0.1.0","build_generation":0,"uptime_s":3,"environment":"production","capabilities":["public_connections"]},"http":{"in_flight":1,"responses_by_class":{"2xx":5}},"connections":{"in_flight":2,"limit":10},"presence":{"online_local":1,"cluster_online":1},"resident":{"instances":1,"instance_limit":4,"mailbox_depth":0,"mailbox_bytes":0,"placement":{"epoch":1,"candidates":1,"degraded":false,"quorum_agreeing_members":1,"quorum_size":1}},"fabric":{"cluster_id":"kxed","live_nodes":1},"task":{"queue_depth":4},"log":{"dropped_lines":null},"plugins":{"probe":{"ready":true}}}"#;
+const NODE_STAT: &str = r#"{"node":"000000000000000000000000000000aa","process":{"pid":7,"app_version":"1.0.0","kxed_version":"0.1.0","build_generation":0,"uptime_s":3,"environment":"production","capabilities":["public_connections"]},"http":{"in_flight":1,"responses_by_class":{"2xx":5}},"connections":{"in_flight":2,"limit":10},"presence":{"online_local":1,"online_cluster":1},"resident":{"instances":1,"instance_limit":4,"mailbox_depth":0,"mailbox_bytes":0,"placement":{"epoch":1,"candidates":1,"degraded":false,"quorum_agreeing_members":1,"quorum_size":1}},"fabric":{"cluster_id":"kxed","live_nodes":1},"task":{"queue_depth":4},"log":{"dropped_lines":null},"plugins":{"probe":{"ready":true}}}"#;
 
 fn postcard<T: Serialize>(value: &T) -> Bytes {
     encode_bounded(value, WIRE_MAX_PAYLOAD).expect("seed encodes")

@@ -2,7 +2,7 @@
 
 use crate::table::query::TableQuery;
 use crate::table::records::{
-    record_loader, MemoryRecords, Record, RecordPage, RecordSource, Records,
+    record_loader, MemoryRecords, Record, RecordPage, RecordSource, SharedRecordSource,
 };
 use crate::table::state::{LoadStatus, TableState};
 use serde_json::json;
@@ -16,7 +16,7 @@ fn rows(count: u64) -> Vec<serde_json::Value> {
 }
 
 /// 内存数据源外加取数计数，用来证明页码在范围内时只取一次。
-fn counted(count: u64, loads: &Arc<AtomicUsize>) -> Records {
+fn counted(count: u64, loads: &Arc<AtomicUsize>) -> SharedRecordSource {
     let loads = loads.clone();
     record_loader(move |query: TableQuery| {
         loads.fetch_add(1, Ordering::SeqCst);
@@ -25,7 +25,7 @@ fn counted(count: u64, loads: &Arc<AtomicUsize>) -> Records {
     })
 }
 
-fn users(source: Records) -> TableState {
+fn users(source: SharedRecordSource) -> TableState {
     TableState::new("users", source).with_defaults(TableQuery::new().with_per_page(2))
 }
 

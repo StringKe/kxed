@@ -7,7 +7,8 @@ mod pump;
 mod tests;
 
 pub use channel::{
-    authorize_channel, rule_outcome, ChannelAuthorizer, ChannelCtx, ChannelGate, ChannelParams,
+    authorize_channel, rule_outcome, ChannelAuthorizer, ChannelCtx, ChannelParams,
+    SharedChannelAuthorizer,
 };
 pub use control::{CloseReason, ConnectionControl, ConnectionId, SharedConnectionControl};
 

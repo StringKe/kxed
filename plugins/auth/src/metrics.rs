@@ -10,8 +10,8 @@ const FAMILY: &str = "kxed_auth_decisions_total";
 const UNAVAILABLE_FAMILY: &str = "kxed_auth_unavailable_total";
 const TIMEOUT_FAMILY: &str = "kxed_auth_store_timeout_total";
 const RENEW_FAMILY: &str = "kxed_auth_renew_failure_total";
-const EXHAUSTED_FAMILY: &str = "kxed_auth_store_pool_exhaustion_total";
-const SATURATED_FAMILY: &str = "kxed_auth_login_limit_saturation_total";
+const EXHAUSTION_FAMILY: &str = "kxed_auth_store_pool_exhaustion_total";
+const SATURATION_FAMILY: &str = "kxed_auth_login_limit_saturation_total";
 
 /// HTTP authentication stage 对一次请求给出的结果。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -138,18 +138,18 @@ impl AuthMetrics {
         }
         header(&mut output, RENEW_FAMILY);
         let _ = writeln!(output, "{RENEW_FAMILY} {}", Self::renew_failures());
-        header(&mut output, EXHAUSTED_FAMILY);
+        header(&mut output, EXHAUSTION_FAMILY);
         let _ = writeln!(
             output,
-            "{EXHAUSTED_FAMILY} {}",
+            "{EXHAUSTION_FAMILY} {}",
             Self::store_pool_exhaustion()
         );
-        header(&mut output, SATURATED_FAMILY);
+        header(&mut output, SATURATION_FAMILY);
         for (limit, value) in [
             ("account", Self::login_limit_saturation()),
-            ("two_factor", Self::two_factor_limit_saturated()),
+            ("two_factor", Self::two_factor_limit_saturation()),
         ] {
-            let _ = writeln!(output, "{SATURATED_FAMILY}{{limit=\"{limit}\"}} {value}");
+            let _ = writeln!(output, "{SATURATION_FAMILY}{{limit=\"{limit}\"}} {value}");
         }
         output
     }
@@ -160,7 +160,7 @@ impl AuthMetrics {
     }
 
     /// 进程内两步登录第二步与 TOTP 确认撞上 `TWO_FACTOR_QUOTA` 的请求数，指标的 `limit="two_factor"`。
-    pub fn two_factor_limit_saturated() -> u64 {
+    pub fn two_factor_limit_saturation() -> u64 {
         crate::saturation::TWO_FACTOR.count()
     }
 
@@ -182,8 +182,8 @@ impl AuthMetrics {
             UNAVAILABLE_FAMILY,
             TIMEOUT_FAMILY,
             RENEW_FAMILY,
-            EXHAUSTED_FAMILY,
-            SATURATED_FAMILY,
+            EXHAUSTION_FAMILY,
+            SATURATION_FAMILY,
         ] {
             header(&mut output, family);
         }
@@ -197,7 +197,7 @@ fn header(output: &mut String, family: &str) {
         UNAVAILABLE_FAMILY => "Authentication unavailable results by reason.",
         TIMEOUT_FAMILY => "Authentication store operations that exceeded their timeout.",
         RENEW_FAMILY => "Authentication record renewals that failed while the request still succeeded.",
-        SATURATED_FAMILY => "Sign-ins that hit the account-wide or two-factor failure limit, by limit.",
+        SATURATION_FAMILY => "Sign-ins that hit the account-wide or two-factor failure limit, by limit.",
         _ => "SqlAuthStore health probes answered by the probe connection because the pool was exhausted.",
     };
     let _ = writeln!(output, "# HELP {family} {help}");

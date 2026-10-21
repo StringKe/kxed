@@ -57,7 +57,7 @@ pub(crate) struct ConnectionsStat {
 pub(crate) struct PresenceStat {
     pub online_local: u64,
     /// 本进程看到的集群视图，各进程之间最终一致。
-    pub cluster_online: u64,
+    pub online_cluster: u64,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -154,7 +154,7 @@ pub(crate) fn node_stat(runtime: &Runtime, cluster_id: &str) -> NodeStat {
         },
         presence: PresenceStat {
             online_local: count(runtime.presence.online_count_local()),
-            cluster_online: count(runtime.presence.online_count()),
+            online_cluster: count(runtime.presence.online_count()),
         },
         resident: state
             .get::<kxed_resident::ResidentService>()

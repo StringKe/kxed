@@ -8,6 +8,7 @@ pub(in crate::docs_check) const INTERNAL: &[(&str, &str)] = &[
     ("hide_on_single_page", "hidden_on_single_page"),
     ("login_limit_saturated", "AuthMetrics::login_limit_saturation"),
     ("store_pool_exhausted", "AuthMetrics::store_pool_exhaustion"),
+    ("two_factor_limit_saturated", "AuthMetrics::two_factor_limit_saturation"),
     ("durable_skipped", "durable_skip"),
     ("record_durable_skipped", "record_durable_skip"),
     ("durable_skipped_by_name", "durable_skip_by_name"),

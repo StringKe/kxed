@@ -35,7 +35,7 @@ pub use routes::{
     is_reserved_http_path, WsGetFn, WsHandlerFn, WsRoute, WsRoutes, RESERVED_HTTP_PATHS,
 };
 pub use ws::{
-    authorize_channel, rule_outcome, ChannelAuthorizer, ChannelCtx, ChannelGate, ChannelParams,
-    CloseReason, ConnectionControl, ConnectionId, ReadPumpExit, SharedConnectionControl, Ws,
-    WsFrame,
+    authorize_channel, rule_outcome, ChannelAuthorizer, ChannelCtx, ChannelParams, CloseReason,
+    ConnectionControl, ConnectionId, ReadPumpExit, SharedChannelAuthorizer,
+    SharedConnectionControl, Ws, WsFrame,
 };

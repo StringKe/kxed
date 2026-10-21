@@ -10,7 +10,7 @@ use kxed_core::testing::UNTESTED_DEADLINE;
 use serde_json::json;
 use std::time::Duration;
 
-fn node(in_flight: u64, cluster_online: u64, live_nodes: u64) -> NodeStat {
+fn node(in_flight: u64, online_cluster: u64, live_nodes: u64) -> NodeStat {
     NodeStat {
         node: "0".repeat(32),
         process: ProcessStat {
@@ -32,7 +32,7 @@ fn node(in_flight: u64, cluster_online: u64, live_nodes: u64) -> NodeStat {
         },
         presence: PresenceStat {
             online_local: 1,
-            cluster_online,
+            online_cluster,
         },
         resident: None,
         fabric: FabricStat {

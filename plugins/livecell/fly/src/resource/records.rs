@@ -1,6 +1,8 @@
 use super::access::authorize;
 use super::{ResourceContract, ResourceOperation};
-use kxed_livecell_sdui::table::{RecordError, RecordPage, RecordSource, Records, TableQuery};
+use kxed_livecell_sdui::table::{
+    RecordError, RecordPage, RecordSource, SharedRecordSource, TableQuery,
+};
 use kxed_livecell_sdui::Viewer;
 use serde_json::Value;
 use std::sync::Arc;
@@ -13,8 +15,8 @@ pub(super) struct ScopedRecords<R> {
 }
 
 impl<R: ResourceContract> ScopedRecords<R> {
-    pub(super) fn source(resource: Arc<R>, viewer: Viewer) -> Records {
-        Records::new(Self { resource, viewer })
+    pub(super) fn source(resource: Arc<R>, viewer: Viewer) -> SharedRecordSource {
+        SharedRecordSource::new(Self { resource, viewer })
     }
 
     async fn authorize(&self) -> Result<(), RecordError> {

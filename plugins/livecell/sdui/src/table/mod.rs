@@ -32,7 +32,7 @@ pub use query::{
 };
 pub use records::{
     record_loader, tree_records, MemoryRecords, PageCursors, Record, RecordError, RecordGroup,
-    RecordLoader, RecordPage, RecordSource, Records,
+    RecordLoader, RecordPage, RecordSource, SharedRecordSource,
 };
 pub(crate) use render::table_view_style;
 pub use state::{

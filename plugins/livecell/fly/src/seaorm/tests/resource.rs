@@ -4,7 +4,7 @@
 use super::*;
 use crate::{ResourceAccess, ResourceContract, ResourceErrorKind};
 use kxed_livecell_sdui::schema::Schema;
-use kxed_livecell_sdui::table::{Records, TableQuery};
+use kxed_livecell_sdui::table::{SharedRecordSource, TableQuery};
 use kxed_livecell_sdui::TextInput;
 use serde_json::Value;
 
@@ -37,7 +37,7 @@ impl ResourceContract for Notes {
         }
     }
 
-    fn records(&self, viewer: &Viewer) -> Records {
+    fn records(&self, viewer: &Viewer) -> SharedRecordSource {
         self.0.records(viewer)
     }
 

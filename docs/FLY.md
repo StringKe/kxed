@@ -532,7 +532,9 @@ let accounts = FlyAccountPlugin::seaorm("/account", "/t/{tenant}/orders")?
 
 ## Resource 与页面
 
-`ResourceContract` 显式声明表单、表格、详情、校验、提交转换和记录投影。实现方提供 `access` 与 `find`，只读 Resource 的 `access` 不放行写入，不用实现 `create`、`update`、`delete`；`access` 放行了却没实现时，缺省实现返回 `Failed` 与内置文案「这项操作还没有开放」（`fly-operation-not-implemented`），不显示成无权，并写一条 warn 指出 Resource 与操作；`authorize_action` 放行了而 `run_action` 没实现时同样如此，warn 另写出动作 key。列表取数在 `list(viewer, query)` 与 `records(viewer)` 中二选一：`list` 返回一页 `RecordPage`，`records` 返回同时支持树形子行与展开行的数据源（`Records::new(source)` 或 `record_loader(..)` 得到的 `Records`），只写 `records` 时 `list` 默认转给它的 `load`，两者都不写时列表页报错。可以使用自己的 service。`access`、`list`、四个数据操作、`authorize_action`、`run_action` 与 `mount_form` 直接写成 `async fn`；trait 把它们声明为返回 `impl Future + Send`，页面的 mount 与 event future 因此可以跨线程。所有异步操作发生在 `mount` 或 event handler，`render` 保持同步。`record_value` 只应包含允许展示和编辑的字段。
+`ResourceContract` 显式声明表单、表格、详情、校验、提交转换和记录投影。实现方提供 `access` 与 `find`，只读 Resource 的 `access` 不放行写入，不用实现 `create`、`update`、`delete`；`access` 放行了却没实现时，缺省实现返回 `Failed` 与内置文案「这项操作还没有开放」（`fly-operation-not-implemented`），不显示成无权，并写一条 warn 指出 Resource 与操作；`authorize_action` 放行了而 `run_action` 没实现时同样如此，warn 另写出动作 key。列表取数在 `list(viewer, query)` 与 `records(viewer)` 中二选一：`list` 返回一页 `RecordPage`，`records` 返回同时支持树形子行与展开行的数据源（`SharedRecordSource::new(source)` 或 `record_loader(..)` 得到的 `SharedRecordSource`），只写 `records` 时 `list` 默认转给它的 `load`，两者都不写时列表页报错。可以使用自己的 service。
+
+`access`、`list`、四个数据操作、`authorize_action`、`run_action` 与 `mount_form` 直接写成 `async fn`；trait 把它们声明为返回 `impl Future + Send`，页面的 mount 与 event future 因此可以跨线程。所有异步操作发生在 `mount` 或 event handler，`render` 保持同步。`record_value` 只应包含允许展示和编辑的字段。
 
 能从已声明内容推出的方法有默认实现：
 

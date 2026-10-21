@@ -4,8 +4,8 @@
 
 use crate::layouts::{query, token};
 use crate::table::{
-    LoadStatus, PageCursors, Record, RecordError, RecordPage, Records, TableCapabilities,
-    TableQuery, TableUrl,
+    LoadStatus, PageCursors, Record, RecordError, RecordPage, SharedRecordSource,
+    TableCapabilities, TableQuery, TableUrl,
 };
 use crate::EventCtx;
 use serde_json::Value;
@@ -42,7 +42,7 @@ pub struct ListState {
     pub(super) cursors: Option<PageCursors>,
     pub(super) status: LoadStatus,
     pub(super) forbidden: Option<String>,
-    pub(super) source: Records,
+    pub(super) source: SharedRecordSource,
     pub(super) path: String,
     pub(super) location_query: String,
 }
@@ -50,7 +50,7 @@ pub struct ListState {
 impl ListState {
     /// 列表名同时是 URL 键前缀与 store 命名空间，规整成只含字母、数字、`-` 与 `_` 的标识符；
     /// 以数字开头时补 `_`，否则 store 会把 `$list` 建成数组。
-    pub fn new(name: impl Into<String>, source: impl Into<Records>) -> Self {
+    pub fn new(name: impl Into<String>, source: impl Into<SharedRecordSource>) -> Self {
         let mut name = token(&name.into(), "list");
         if name.starts_with(|character: char| character.is_ascii_digit()) {
             name.insert(0, '_');

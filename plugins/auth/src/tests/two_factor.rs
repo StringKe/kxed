@@ -214,10 +214,10 @@ async fn two_factor_failures_are_counted_per_account_and_cleared_on_success() {
         );
     }
     let fresh = user.challenge(&AuthPrincipal::new("7")).unwrap();
-    let saturated = crate::AuthMetrics::two_factor_limit_saturated();
+    let saturated = crate::AuthMetrics::two_factor_limit_saturation();
     let limited = code_of(submit(&user, &fresh, &accounts, "not-a-code").await);
     assert!(
-        crate::AuthMetrics::two_factor_limit_saturated() > saturated,
+        crate::AuthMetrics::two_factor_limit_saturation() > saturated,
         "a full two-factor quota is counted under limit=\"two_factor\""
     );
     assert_eq!(

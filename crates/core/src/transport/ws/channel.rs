@@ -72,9 +72,9 @@ pub trait ChannelAuthorizer: Send + Sync + 'static {
 
 /// `AppState` 里的频道规则入口；没有它时任何订阅都被拒。
 #[derive(Clone)]
-pub struct ChannelGate(Arc<dyn ChannelAuthorizer>);
+pub struct SharedChannelAuthorizer(Arc<dyn ChannelAuthorizer>);
 
-impl ChannelGate {
+impl SharedChannelAuthorizer {
     pub fn new(authorizer: Arc<dyn ChannelAuthorizer>) -> Self {
         Self(authorizer)
     }
@@ -84,7 +84,7 @@ impl ChannelGate {
 /// # Errors
 /// 没有匹配的规则或规则返回 `false` 是 403 `channel_denied`，身份失效 401，规则故障 503 `channel_unavailable`。
 pub async fn authorize_channel(ctx: &AppCtx, topic: &str) -> Result<(), AppErr> {
-    let Some(gate) = ctx.state::<ChannelGate>() else {
+    let Some(gate) = ctx.state::<SharedChannelAuthorizer>() else {
         return Err(denied());
     };
     gate.0.authorize(ChannelCtx::new(ctx.clone(), topic)).await

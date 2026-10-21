@@ -139,6 +139,15 @@ async fn remote_stat_aggregates_a_two_node_cluster_and_reports_an_unreachable_no
             .sum();
         assert_eq!(count(&total[key]), nodes, "{key}: {both}");
     }
+    let online_cluster: BTreeSet<u64> = stats(&both)
+        .iter()
+        .map(|stat| count(&stat["presence"]["online_cluster"]))
+        .collect();
+    assert_eq!(
+        total["online_cluster"],
+        kxed::serde_json::json!(online_cluster),
+        "{both}"
+    );
 
     // gossip 先于 TCP session 报出成员，session 建好之前对该成员的 ask 记 ERROR。
     until("--cluster reaches both members over Fabric", || {

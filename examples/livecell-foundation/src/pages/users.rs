@@ -6,8 +6,8 @@ use kxed::plugins::livecell::elements::{HtmlA, HtmlH1, HtmlSection, ToHtml};
 use kxed::plugins::livecell::sdui::{
     Button, ClosureCtx, ComponentEvent, ComponentOperation, DateColumn, EventCtx, FilterOption,
     Html, IconColumn, LiveComponent, LiveError, LiveResult, MemoryRecords, MountCtx, RecordSource,
-    Records, RenderCtx, SchemaRender, SelectFilter, Table, TableEvent, TableQuery, TableState,
-    TernaryFilter, TextColumn,
+    RenderCtx, SchemaRender, SelectFilter, SharedRecordSource, Table, TableEvent, TableQuery,
+    TableState, TernaryFilter, TextColumn,
 };
 use kxed::serde_json::{json, Value};
 use std::collections::BTreeMap;
@@ -52,7 +52,7 @@ impl Users {
     }
 
     /// 每次取数都从共享集合复制一份当前快照，归档之后的查询立刻反映新数据。
-    fn source(&self) -> Records {
+    fn source(&self) -> SharedRecordSource {
         let rows = self.0.clone();
         kxed::plugins::livecell::sdui::record_loader(move |query: TableQuery| {
             let snapshot = rows.lock().expect("users rows").clone();

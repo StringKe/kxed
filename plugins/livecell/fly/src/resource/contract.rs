@@ -6,7 +6,7 @@ use super::{
 use kxed_livecell_sdui::infolist::Infolist;
 use kxed_livecell_sdui::schema::{Dehydrator, Schema, Validator};
 use kxed_livecell_sdui::table::{
-    RecordError, RecordPage, RecordSource, Records, Table, TableQuery, TableState,
+    RecordError, RecordPage, RecordSource, SharedRecordSource, Table, TableQuery, TableState,
 };
 use kxed_livecell_sdui::{cell_text, Html, MountReason, PageLanguage, Viewer};
 use serde::Serialize;
@@ -154,8 +154,8 @@ pub trait ResourceContract: Send + Sync + 'static {
 
     /// 树形子行与展开行的数据源，条件要求同 `list`；实现了它而没实现 `list` 时，列表页也从它取数。
     /// 两者都不实现时列表页报错。
-    fn records(&self, _viewer: &Viewer) -> Records {
-        Records::new(Unimplemented(Self::label()))
+    fn records(&self, _viewer: &Viewer) -> SharedRecordSource {
+        SharedRecordSource::new(Unimplemented(Self::label()))
     }
 
     fn find(

@@ -7,7 +7,7 @@ const MIN_BATCH: usize = 64;
 
 /// uid 在查询时按连接表现取：连接加入 topic 后才 bind 或换绑 uid 时，成员随之变化；没有绑定 uid 的连接不计。
 impl kxed_presence::TopicMemberSource for Runtime {
-    fn local_topic_members(&self, topic: &str, limit: usize) -> Vec<Uid> {
+    fn topic_members_local(&self, topic: &str, limit: usize) -> Vec<Uid> {
         let snapshot = self.topics.snapshot(topic);
         let mut ids = snapshot.connections().keys();
         let mut seen = HashSet::new();

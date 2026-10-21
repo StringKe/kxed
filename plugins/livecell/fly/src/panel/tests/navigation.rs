@@ -2,7 +2,9 @@ use super::{Access, Counter, Flaky};
 use crate::panel::Panel;
 use crate::resource::tests::support::Notes;
 use crate::{ResourceAccess, ResourceContract, ResourceError, ResourceRoutes};
-use kxed_livecell_sdui::table::{record_loader, MemoryRecords, RecordSource, Records, TableQuery};
+use kxed_livecell_sdui::table::{
+    record_loader, MemoryRecords, RecordSource, SharedRecordSource, TableQuery,
+};
 use kxed_livecell_sdui::{Html, LiveErrorKind, LivecellRuntime, MountError, Schema, Viewer};
 use serde_json::Value;
 use std::sync::atomic::{AtomicBool, AtomicUsize};
@@ -150,7 +152,7 @@ impl ResourceContract for Widgets {
         Ok(ResourceAccess::all())
     }
 
-    fn records(&self, _viewer: &Viewer) -> Records {
+    fn records(&self, _viewer: &Viewer) -> SharedRecordSource {
         record_loader(|query: TableQuery| async move {
             MemoryRecords::new(Vec::new()).load(&query).await
         })

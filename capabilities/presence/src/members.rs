@@ -34,7 +34,7 @@ pub(crate) fn ask_window(peers: usize, available: usize) -> Option<usize> {
 /// 宿主提供本进程的 topic 成员：在 `topic` 里至少有一条连接的 uid，最多返回 `limit` 个。
 /// Presence 会再按本机连接表剔除 termination 窗口里的 uid。
 pub trait TopicMemberSource: Send + Sync + 'static {
-    fn local_topic_members(&self, topic: &str, limit: usize) -> Vec<Uid>;
+    fn topic_members_local(&self, topic: &str, limit: usize) -> Vec<Uid>;
 }
 
 /// 一次集群级成员查询的结果。`uids` 按字节序排列且去重。

@@ -71,7 +71,7 @@ TCP session 缺失或等待 Ack 时断线，不能视为远端路由已经清理
 
 topic membership 由上层 assembly 维护，每个进程只知道本机连接加入了哪些 topic。`PresenceRuntime::topic_members(topic, source, limit, deadline)` 把各进程的本机成员合并成集群级成员列表。kxed 应用的 handler 直接调用 `AppCtxPresence::topic_members(topic, limit)`，facade 已接好本机成员来源与 ask 路由，期限取 `TOPIC_MEMBERS_DEADLINE`：
 
-- 宿主实现 `TopicMemberSource::local_topic_members`，返回本进程在该 topic 里有连接的 uid。Presence 再按本机连接表剔除 termination 窗口里的 uid，与 `is_online_local` 同一口径。
+- 宿主实现 `TopicMemberSource::topic_members_local`，返回本进程在该 topic 里有连接的 uid。Presence 再按本机连接表剔除 termination 窗口里的 uid，与 `is_online_local` 同一口径。
 - 本机成员直接读取；其余 live 成员各收到一次 Fabric ask。ask 复用 `KIND_PRESENCE_SYNC`：Presence 控制帧只走 tell，ask 模式下这个 kind 只承载成员查询（常量 `TOPIC_MEMBERS_KIND`）。对端的 `MailboxHandler` 用 `PresenceHandler::wrap_with_topic_members` 或自行调用 `answer_topic_members` 作答。
 - 结果 `TopicMembers` 的 `uids` 去重并按字节序排列。同一 uid 在多个进程、多条连接上只出现一次。
 

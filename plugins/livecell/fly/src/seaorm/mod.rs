@@ -28,7 +28,7 @@ pub use sea_orm;
 
 use crate::ResourceError;
 use audit::Audit;
-use kxed_livecell_sdui::{record_loader, ComponentFuture, Records, TableQuery, Viewer};
+use kxed_livecell_sdui::{record_loader, ComponentFuture, SharedRecordSource, TableQuery, Viewer};
 use sea_orm::{
     ColumnTrait, DatabaseConnection, DatabaseTransaction, DbErr, EntityTrait, PrimaryKeyToColumn,
     PrimaryKeyTrait, TransactionTrait,
@@ -125,7 +125,7 @@ impl<E: EntityTrait> SeaOrmStore<E> {
         }
     }
 
-    pub fn records(&self, viewer: &Viewer) -> Records
+    pub fn records(&self, viewer: &Viewer) -> SharedRecordSource
     where
         E::Model: serde::de::DeserializeOwned
             + Serialize

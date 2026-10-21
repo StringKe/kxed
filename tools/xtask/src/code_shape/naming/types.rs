@@ -51,7 +51,8 @@ pub(super) fn failures(name: &str, lines: &[&str]) -> Vec<String> {
         if BARE_KINDS.contains(&type_name) || choice {
             failures.push(format!("{at}: `{type_name}` has no domain prefix; facade re-exports are flat, write `<Domain>{type_name}`"));
         }
-        if matches!(data, "enum" | "struct") && type_name.ends_with("Source") {
+        let shared_wrapper = data == "struct" && type_name.starts_with("Shared");
+        if matches!(data, "enum" | "struct") && type_name.ends_with("Source") && !shared_wrapper {
             failures.push(format!("{at}: {data} `{type_name}` ends with `Source`, which names a trait that provides a value; an enum telling where a value came from ends with `Origin`"));
         }
         let error = errors.contains(&type_name) || derives(lines, index, is_error_derive);

@@ -975,7 +975,7 @@ impl RecordSource for UserRecords {
 }
 ```
 
-这个 trait 只有「按查询取一页记录」这一个语义，没有查询构造器、关系与迁移概念。SQL、HTTP、缓存与内存集合都能实现它，实现方写 `async fn`。`TableState::new` 直接收实现了它的值；要交给多处或从 `ResourceContract::records` 返回时用 `Records::new(source)` 包成可 clone 的 `Records`。手里已有异步查询函数时用 `record_loader(closure)` 直接得到 `Records`，不必写 impl。
+这个 trait 只有「按查询取一页记录」这一个语义，没有查询构造器、关系与迁移概念。SQL、HTTP、缓存与内存集合都能实现它，实现方写 `async fn`。`TableState::new` 直接收实现了它的值；要交给多处或从 `ResourceContract::records` 返回时用 `SharedRecordSource::new(source)` 包成可 clone 的 `SharedRecordSource`。手里已有异步查询函数时用 `record_loader(closure)` 直接得到 `SharedRecordSource`，不必写 impl。
 
 `TableQuery` 交出搜索词、逐列搜索、排序、分组、筛选、列可见性、`page()`、`per_page()` 与 `offset()`。分页是 1-based 页码加 0-based offset，两者在 `TableQuery` 内部换算。总数未知的游标式数据源用 `RecordPage::with_more(true)` 代替 `with_total`。
 

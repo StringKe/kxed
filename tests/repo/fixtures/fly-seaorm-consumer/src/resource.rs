@@ -1,6 +1,6 @@
 use crate::model;
 use kxed_livecell_fly::sdui::{
-    Dehydrator, Infolist, Modal, Records, Rule, Schema, Table, TableQuery, TableState,
+    Dehydrator, Infolist, Modal, Rule, Schema, SharedRecordSource, Table, TableQuery, TableState,
     TextColumn, TextEntry, TextInput, Validator, Viewer,
 };
 use kxed_livecell_fly::seaorm::{RecordKey, SeaOrmStore, record_key};
@@ -54,7 +54,7 @@ impl ResourceContract for Notes {
         }
     }
 
-    fn records(&self, viewer: &Viewer) -> Records {
+    fn records(&self, viewer: &Viewer) -> SharedRecordSource {
         self.0.records(viewer)
     }
 

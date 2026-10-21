@@ -316,4 +316,6 @@ pub(super) const RENAMES: &[(&str, &str, &str)] = &[
     ("visible_for", "NavigationItem::authorize_with", "sdui-navigation-closures"),
     ("`--kxed-card-header-height`", "`--kxed-card-header-height-md`", "sdui-size-token-md"),
     ("`--kxed-timeline-bullet-size`", "`--kxed-timeline-bullet-size-md`", "sdui-size-token-md"),
+    ("`Records`", "`SharedRecordSource`", "online-local-shared-names"),
+    ("Records::new", "SharedRecordSource::new", "online-local-shared-names"),
 ];

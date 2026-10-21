@@ -1,7 +1,9 @@
 use super::ManyToMany;
 use crate::seaorm::{query::record_groups, EntityKey, StoreResult};
 use crate::{ResourceError, ResourceErrorKind};
-use kxed_livecell_sdui::{record_loader, Record, RecordPage, Records, TableQuery, Viewer};
+use kxed_livecell_sdui::{
+    record_loader, Record, RecordPage, SharedRecordSource, TableQuery, Viewer,
+};
 use sea_orm::{
     sea_query::{Expr, ExprTrait, JoinType, LockType},
     ColumnTrait, Condition, EntityTrait, IntoActiveModel, PaginatorTrait, QueryFilter, QuerySelect,
@@ -102,7 +104,7 @@ where
         Ok(page)
     }
 
-    pub fn records(&self, viewer: &Viewer, owner: EntityKey<O>) -> Records
+    pub fn records(&self, viewer: &Viewer, owner: EntityKey<O>) -> SharedRecordSource
     where
         EntityKey<O>: Clone + Sync,
     {

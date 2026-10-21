@@ -116,4 +116,8 @@ pub(super) const RENAMES: &[(&str, &str, &str)] = &[
     ("presence.local_online", "presence.online_local", "online-local-shared-names"),
     ("NodeCapabilities", "ProcessCapabilities", "online-local-shared-names"),
     ("ConnectionControlHandle", "SharedConnectionControl", "online-local-shared-names"),
+    ("presence.cluster_online", "presence.online_cluster", "online-local-shared-names"),
+    ("cluster_online", "online_cluster", "online-local-shared-names"),
+    ("ChannelGate", "SharedChannelAuthorizer", "online-local-shared-names"),
+    ("local_topic_members", "TopicMemberSource::topic_members_local", "online-local-shared-names"),
 ];

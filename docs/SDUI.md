@@ -183,7 +183,7 @@ fn users_table(state: &TableState) -> Table {
         .searchable()
 }
 
-# fn users_state(source: Records) -> TableState {
+# fn users_state(source: SharedRecordSource) -> TableState {
 let table = TableState::new("users", source);
 let capabilities = users_table(&table).capabilities();
 let table = table.declare(capabilities);
@@ -225,7 +225,7 @@ impl RecordSource for Users {
 }
 ```
 
-`TableState::new` 与 `ListState::new` 直接收实现了 `RecordSource` 的值，也收 `Records`；同一个数据源要交给多处时用 `Records::new(source)` 包一次再 clone。`record_loader(...)` 把产品手里已有的异步查询函数直接包成 `Records`，不必写 trait impl。`Record::keyed` 从指定字段取行身份，字段缺席时回落到行序号；行 key 进入 `data-livecell-key`，morph 因此能按行复用 DOM。`RecordPage::with_total` 给出总数才渲染页码条，只给 `with_more` 时退化成上一页/下一页。
+`TableState::new` 与 `ListState::new` 直接收实现了 `RecordSource` 的值，也收 `SharedRecordSource`；同一个数据源要交给多处时用 `SharedRecordSource::new(source)` 包一次再 clone。`record_loader(...)` 把产品手里已有的异步查询函数直接包成 `SharedRecordSource`，不必写 trait impl。`Record::keyed` 从指定字段取行身份，字段缺席时回落到行序号；行 key 进入 `data-livecell-key`，morph 因此能按行复用 DOM。`RecordPage::with_total` 给出总数才渲染页码条，只给 `with_more` 时退化成上一页/下一页。
 
 表格区自上而下是查询表单（`FiltersLayout::Query`）、工具条、已生效筛选条、批量操作条、表格与分页条，对应 Ant 列表页的布局。工具条起始侧（`kxed-table-toolbar-search`）放全局搜索与筛选入口，末尾侧（`kxed-table-toolbar-options`）依次放 `toolbar` 里的产品动作、分组、密度与列设置。分页条贴在表格下方末尾侧，`per_page_options` 的条数下拉排在页码之后；内容不足一页时不渲染分页条，声明了条数选项且有记录时仍保留，用户才能改回条数。页码条与独立 `Pagination` 共用 `page_items` 折叠：首尾各留一页、当前页两侧各留一页，总页数超过 7 时其余页码写成 `aria-hidden` 的省略号（`kxed-pagination-ellipsis`，与页码按钮等宽），省略号至少代表两页，翻页时按钮位置不移动。
 
@@ -304,7 +304,7 @@ SDUI 自己产生的取数错误都带 `sdui-record-error-` 开头的条目：`M
 # use kxed_livecell_sdui::*;
 # use std::sync::Arc;
 # fn status_filter() -> SelectFilter { SelectFilter::make("status") }
-# fn feed(source: Records) {
+# fn feed(source: SharedRecordSource) {
 let filters = FilterState::new("feed");
 let capabilities = QueryFilter::make(&filters).filter(status_filter()).capabilities();
 let filters = filters.declare(capabilities.clone());

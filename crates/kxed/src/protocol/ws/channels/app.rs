@@ -1,7 +1,7 @@
 use crate::plugin::{PluginError, PluginManager};
 use crate::topic::ChannelRules;
 use crate::{App, AppErr};
-use kxed_core::{ChannelAuthorizer, ChannelCtx, ChannelGate, ChannelParams};
+use kxed_core::{ChannelAuthorizer, ChannelCtx, ChannelParams, SharedChannelAuthorizer};
 use std::future::Future;
 use std::sync::Arc;
 
@@ -40,7 +40,7 @@ impl App {
                     None => {
                         let rules = plugins.provide(ChannelRules::default())?;
                         let authorizer: Arc<dyn ChannelAuthorizer> = rules.clone();
-                        plugins.provide(ChannelGate::new(authorizer))?;
+                        plugins.provide(SharedChannelAuthorizer::new(authorizer))?;
                         rules
                     }
                 };

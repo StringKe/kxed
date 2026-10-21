@@ -113,7 +113,7 @@ impl PresenceRuntime {
         source: &dyn TopicMemberSource,
         limit: usize,
     ) -> (Vec<Uid>, bool) {
-        let candidates = source.local_topic_members(topic, limit + 1);
+        let candidates = source.topic_members_local(topic, limit + 1);
         let mut truncated = candidates.len() > limit;
         let mut seen = HashSet::new();
         let mut live: Vec<Uid> = candidates

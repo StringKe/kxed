@@ -136,13 +136,13 @@ pub use table::{
     DateColumn, DateRangeFilter, FilterOption, FilterState, FilterTexts, FiltersLayout, IconColumn,
     ImageColumn, LightFilter, LoadStatus, MemoryRecords, NumberColumn, PageCursors, PreparedColumn,
     PreparedFilter, ProgressColumn, QueryFilter, RatingColumn, Record, RecordError, RecordGroup,
-    RecordLink, RecordLoader, RecordPage, RecordSource, Records, SelectColumn, SelectFilter,
-    SortDirection, Table, TableCapabilities, TableColumn, TableDensity, TableEdit, TableEvent,
-    TableFilter, TableGroup, TablePagination, TableQuery, TableReorder, TableSort, TableState,
-    TableUrl, TernaryFilter, TextColumn, TextInputColumn, ToggleColumn, DEFAULT_PER_PAGE,
-    DEFAULT_VISIBLE_FILTERS, DRAFT_PREFIX, FILTERS_SEGMENT, FILTER_RESET, FILTER_SUBMIT,
-    KEY_COLUMNS, KEY_FILTERS_OPEN, KEY_GROUP, KEY_GROUP_DIRECTION, MAX_PER_PAGE, MAX_SEARCH_CHARS,
-    REORDER_SEGMENT, SEARCH_PREFIX,
+    RecordLink, RecordLoader, RecordPage, RecordSource, SelectColumn, SelectFilter,
+    SharedRecordSource, SortDirection, Table, TableCapabilities, TableColumn, TableDensity,
+    TableEdit, TableEvent, TableFilter, TableGroup, TablePagination, TableQuery, TableReorder,
+    TableSort, TableState, TableUrl, TernaryFilter, TextColumn, TextInputColumn, ToggleColumn,
+    DEFAULT_PER_PAGE, DEFAULT_VISIBLE_FILTERS, DRAFT_PREFIX, FILTERS_SEGMENT, FILTER_RESET,
+    FILTER_SUBMIT, KEY_COLUMNS, KEY_FILTERS_OPEN, KEY_GROUP, KEY_GROUP_DIRECTION, MAX_PER_PAGE,
+    MAX_SEARCH_CHARS, REORDER_SEGMENT, SEARCH_PREFIX,
 };
 pub use timeline::{Timeline, TimelineItem, TimelineMode, TimelineSide};
 pub use tree::{

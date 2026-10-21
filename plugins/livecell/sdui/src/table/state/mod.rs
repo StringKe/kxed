@@ -16,7 +16,7 @@ pub use selection::RowCheckState;
 pub use status::LoadStatus;
 
 use super::query::{SortDirection, TableCapabilities, TableGroup, TableQuery, TableSort};
-use super::records::{Record, RecordError, RecordPage, Records};
+use super::records::{Record, RecordError, RecordPage, SharedRecordSource};
 use super::url::{
     TableUrl, FILTER_PREFIX, KEY_COLUMNS, KEY_DENSITY, KEY_GROUP, KEY_GROUP_DIRECTION, KEY_ORDER,
     SEARCH_PREFIX,
@@ -42,7 +42,7 @@ pub const REORDER_SEGMENT: &str = "$reorder";
 
 /// 一张表的完整状态。表名必须是 URL 与 field path 都安全的普通标识符（字母、数字、
 /// `_` 与 `-`），它同时是 URL 键前缀与 store 命名空间。`Table` 渲染前克隆一份状态，
-/// 数据源是共享的 `Records`，克隆只复制当前这一页记录。
+/// 数据源是共享的 `SharedRecordSource`，克隆只复制当前这一页记录。
 #[derive(Clone)]
 pub struct TableState {
     url: TableUrl,
@@ -50,7 +50,7 @@ pub struct TableState {
     query: TableQuery,
     snapshot: RecordPage,
     status: LoadStatus,
-    source: Records,
+    source: SharedRecordSource,
     path: String,
     location_query: String,
     deselect_on_reload: bool,
@@ -67,7 +67,7 @@ pub struct TableState {
 }
 
 impl TableState {
-    pub fn new(table: impl Into<String>, source: impl Into<Records>) -> Self {
+    pub fn new(table: impl Into<String>, source: impl Into<SharedRecordSource>) -> Self {
         Self {
             url: TableUrl::new(table),
             defaults: TableQuery::new(),
@@ -110,7 +110,7 @@ impl TableState {
     }
 
     /// 数据源切换可能改变可见范围，旧记录与选中集合不能继续展示或执行动作。
-    pub fn set_source(&mut self, source: impl Into<Records>) {
+    pub fn set_source(&mut self, source: impl Into<SharedRecordSource>) {
         self.source = source.into();
         self.snapshot = RecordPage::default();
         self.status = LoadStatus::Idle;

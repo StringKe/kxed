@@ -18,7 +18,7 @@ impl Rooms {
 }
 
 impl TopicMemberSource for Rooms {
-    fn local_topic_members(&self, topic: &str, limit: usize) -> Vec<Uid> {
+    fn topic_members_local(&self, topic: &str, limit: usize) -> Vec<Uid> {
         let rooms = self.0.lock();
         let members = rooms.get(topic).map(Vec::as_slice).unwrap_or_default();
         members.iter().take(limit).cloned().collect()

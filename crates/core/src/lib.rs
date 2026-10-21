@@ -101,9 +101,10 @@ pub use serde_json as __serde_json;
 pub use transport::rule_outcome;
 pub use transport::{
     authorize_channel, catch_route_conflict, claims_reserved_http_path, is_reserved_http_path,
-    ChannelAuthorizer, ChannelCtx, ChannelGate, ChannelParams, CloseReason, ConnectionControl,
-    ConnectionId, ConnectionSink, HttpDrainSignal, ReadPumpExit, SharedConnectionControl, Ws,
-    WsFrame, WsGetFn, WsHandlerFn, WsRoute, WsRoutes, RESERVED_HTTP_PATHS,
+    ChannelAuthorizer, ChannelCtx, ChannelParams, CloseReason, ConnectionControl, ConnectionId,
+    ConnectionSink, HttpDrainSignal, ReadPumpExit, SharedChannelAuthorizer,
+    SharedConnectionControl, Ws, WsFrame, WsGetFn, WsHandlerFn, WsRoute, WsRoutes,
+    RESERVED_HTTP_PATHS,
 };
 #[doc(hidden)]
 pub use transport::{
