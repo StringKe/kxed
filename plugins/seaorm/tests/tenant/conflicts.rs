@@ -72,7 +72,13 @@ pub async fn skipped_inserts_are_settled_conflicts(db: &DatabaseConnection) {
         let written = many(&[2, 6]).exec_with_returning(db).await.unwrap();
         let ids: Vec<i64> = written.iter().map(|model| model.id).collect();
         assert_eq!(ids, [6], "only the inserted row is returned");
+        return;
     }
+    // 新 id 不冲突，语句一旦发出就会写入；库里没有这两行才说明拒绝发生在发出语句之前。
+    let kept = stored(db).await;
+    assert_refused(skipped(6).exec_with_returning(db).await.unwrap_err());
+    assert_refused(many(&[7]).exec_with_returning(db).await.unwrap_err());
+    assert_eq!(stored(db).await, kept, "a refused call sends no statement");
 }
 
 /// 冲突行属于别的租户时 DO UPDATE 不改写它，`exec` 与 `exec_with_returning` 是同一个 409。

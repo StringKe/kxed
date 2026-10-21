@@ -132,6 +132,15 @@ pub async fn bulk_updates_and_deletes_stay_inside_the_tenant(db: &DatabaseConnec
         .await;
     if db.get_database_backend() == DbBackend::MySql {
         assert_refused(returned.unwrap_err());
+        // 赋一个不同的值：语句一旦发出就会改写这两行，下面的断言看到行没变才说明拒绝发生在发出语句之前。
+        let retitle = |update: UpdateMany<order::Entity>| {
+            update.col_expr(order::Column::Title, Expr::value("returned"))
+        };
+        let refused = order::Entity::update_many(&acme, retitle)
+            .unwrap()
+            .exec_with_returning(&Arc::new(db.clone()))
+            .await;
+        assert_refused(refused.unwrap_err());
     } else {
         let mut ids: Vec<i64> = returned.unwrap().iter().map(|model| model.id).collect();
         ids.sort_unstable();
