@@ -54,12 +54,12 @@ impl HttpResponseClasses {
 
 /// 响应产生前连接就被关闭的请求没有状态码可归类；依赖故障拖慢 handler、客户端或 LB 先放弃时，只有这里留痕。
 #[derive(Default)]
-pub(crate) struct HttpAbandonedRequests {
+pub(crate) struct HttpRequestAbandons {
     pub(crate) client_gone: AtomicU64,
     pub(crate) shutdown_abort: AtomicU64,
 }
 
-impl HttpAbandonedRequests {
+impl HttpRequestAbandons {
     pub(crate) fn render(&self, output: &mut String) {
         write_family(
             output,

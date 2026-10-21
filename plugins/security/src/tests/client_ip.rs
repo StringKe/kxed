@@ -77,7 +77,7 @@ async fn multi_hop_chains_skip_trusted_proxies_and_ignore_spoofed_entries() {
         call(&app.http, forwarded).await,
         (StatusCode::OK, "198.51.100.4".into())
     );
-    assert_eq!(ignored(&app), 0);
+    assert_eq!(forwarded_header_ignores(&app), 0);
     app.manager.shutdown().await.unwrap();
 }
 
@@ -95,16 +95,16 @@ async fn an_untrusted_peer_is_the_client_whatever_headers_it_sends() {
         call(&app.http, rotated).await.0,
         StatusCode::TOO_MANY_REQUESTS
     );
-    assert_eq!(ignored(&app), 2);
+    assert_eq!(forwarded_header_ignores(&app), 2);
     app.manager.shutdown().await.unwrap();
 }
 
-fn ignored(app: &TestApp) -> u64 {
+fn forwarded_header_ignores(app: &TestApp) -> u64 {
     let state = app.manager.app_state();
     state
         .require::<SecurityMetrics>()
         .unwrap()
-        .forwarded_headers_ignored()
+        .forwarded_header_ignores()
 }
 
 #[tokio::test]

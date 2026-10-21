@@ -8,7 +8,7 @@ use std::sync::mpsc::{sync_channel, Receiver, SyncSender};
 use std::sync::{Arc, LazyLock};
 use std::time::Instant;
 
-pub const DROPPED_METRIC: &str = "kxed_error_report_drop_total";
+pub const DROP_METRIC: &str = "kxed_error_report_drop_total";
 /// 上报线程跟不上时最多积压的事件数；事件只有分类与定位字段，满载约占几百 KiB。
 const QUEUE_CAPACITY: usize = 1024;
 
@@ -94,7 +94,7 @@ impl ErrorReporting {
             sender,
             dont_report: self.dont_report.clone().into_boxed_slice(),
             sample: self.sample,
-            dropped: AtomicU64::new(0),
+            drops: AtomicU64::new(0),
         })
     }
 }
@@ -102,7 +102,7 @@ impl ErrorReporting {
 /// 在已安装 metrics recorder 之后调用，让丢弃计数在第一次丢弃之前以 0 出现；没有 reporter 时不导出。
 pub fn register_metrics() {
     if ACTIVE.read().is_some() {
-        metrics::counter!(DROPPED_METRIC).increment(0);
+        metrics::counter!(DROP_METRIC).increment(0);
     }
 }
 
@@ -119,7 +119,7 @@ pub(super) struct Pipeline {
     sender: SyncSender<ErrorEvent>,
     dont_report: Box<[String]>,
     sample: f64,
-    dropped: AtomicU64,
+    drops: AtomicU64,
 }
 
 impl Pipeline {
@@ -132,8 +132,8 @@ impl Pipeline {
             return;
         }
         if self.sender.try_send(event).is_err() {
-            self.dropped.fetch_add(1, Ordering::Relaxed);
-            metrics::counter!(DROPPED_METRIC).increment(1);
+            self.drops.fetch_add(1, Ordering::Relaxed);
+            metrics::counter!(DROP_METRIC).increment(1);
         }
     }
 }
@@ -214,6 +214,6 @@ pub(super) fn submit_to(pipeline: &Pipeline, event: ErrorEvent) {
 }
 
 #[cfg(test)]
-pub(super) fn dropped(pipeline: &Pipeline) -> u64 {
-    pipeline.dropped.load(Ordering::Relaxed)
+pub(super) fn drops(pipeline: &Pipeline) -> u64 {
+    pipeline.drops.load(Ordering::Relaxed)
 }

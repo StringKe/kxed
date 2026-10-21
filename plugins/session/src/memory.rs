@@ -36,12 +36,12 @@ impl MemorySessionStore {
     }
 
     /// 已登录池因容量淘汰的 session 数，不含到期和显式删除；moka 在后续读写的维护步骤里才结算淘汰。
-    pub fn evicted(&self) -> u64 {
+    pub fn evictions(&self) -> u64 {
         self.counters.authenticated.load(Ordering::Relaxed)
     }
 
     /// 匿名池因容量淘汰的 session 数。
-    pub fn anonymous_evicted(&self) -> u64 {
+    pub fn anonymous_evictions(&self) -> u64 {
         self.counters.anonymous.load(Ordering::Relaxed)
     }
 
@@ -57,13 +57,13 @@ impl MemorySessionStore {
     }
 }
 
-fn pool(capacity: u64, evicted: Arc<AtomicU64>) -> Cache<SessionKey, Entry> {
+fn pool(capacity: u64, evictions: Arc<AtomicU64>) -> Cache<SessionKey, Entry> {
     Cache::builder()
         .eviction_policy(EvictionPolicy::lru())
         .expire_after(EntryExpiry)
         .eviction_listener(move |_, _, cause| {
             if cause == RemovalCause::Size {
-                evicted.fetch_add(1, Ordering::Relaxed);
+                evictions.fetch_add(1, Ordering::Relaxed);
             }
         })
         .max_capacity(capacity)

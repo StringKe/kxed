@@ -8018,6 +8018,7 @@ if error.code() == Some(VERSION_CONFLICT) || error.code() == Some("policy_not_re
 | 日志字段随标签改名：`authentication unavailable` 的 `cause` 改为 `reason`，Task panic 的 ERROR 日志 `stage` 改为 `phase` | 按字段过滤日志的规则改名 |
 | 第三个代码块列出的 21 条告警改名，`KxedSearchSyncStatusStale` 也在其中 | 换用仓库 `deploy/observability/` 的新规则文件；Alertmanager 路由、inhibit 规则、silence 与值班手册里按告警名匹配的地方改名 |
 | `AuthMetrics::login_limit_saturated()`、`AuthMetrics::two_factor_limit_saturated()` 与 `AuthMetrics::store_pool_exhausted()` 改名 `login_limit_saturation()`、`two_factor_limit_saturation()` 与 `store_pool_exhaustion()` | 读这三个计数的测试与自检代码按新方法名改 |
+| `SecurityMetrics::forwarded_headers_ignored()` 改名 `forwarded_header_ignores()`；`SessionMetrics` 与 `MemorySessionStore` 的 `evicted()`、`anonymous_evicted()` 改名 `evictions()`、`anonymous_evictions()` | 读这些计数的测试与自检代码按新方法名改 |
 
 ```text
 kxed_auth_login_limit_saturated_total          -> kxed_auth_login_limit_saturation_total

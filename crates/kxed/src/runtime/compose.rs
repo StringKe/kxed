@@ -90,7 +90,7 @@ pub(crate) fn compose_runtime(parts: RuntimeComponents, settings: RuntimeSetting
         http_request_slots: Arc::new(tokio::sync::Semaphore::new(limits.http_max_in_flight)),
         http_request_admission_rejects: HttpRequestAdmissionRejects::default(),
         http_responses: Default::default(),
-        http_abandoned: Default::default(),
+        http_request_abandons: Default::default(),
         http_handler_timeouts: Default::default(),
         http_latency: Default::default(),
         http_error_log: crate::log_window::KeyedLogWindow::new(HTTP_LOG_WINDOW),

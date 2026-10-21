@@ -33,7 +33,7 @@ static LINGER: LingerBudget = LingerBudget::new(LINGER_CAPACITY);
 struct LingerBudget {
     capacity: usize,
     slots: Semaphore,
-    skipped: AtomicU64,
+    skips: AtomicU64,
 }
 
 impl LingerBudget {
@@ -41,7 +41,7 @@ impl LingerBudget {
         Self {
             capacity,
             slots: Semaphore::const_new(capacity),
-            skipped: AtomicU64::new(0),
+            skips: AtomicU64::new(0),
         }
     }
 
@@ -49,7 +49,7 @@ impl LingerBudget {
         match self.slots.try_acquire() {
             Ok(permit) => Some(permit),
             Err(_) => {
-                self.skipped.fetch_add(1, Ordering::Relaxed);
+                self.skips.fetch_add(1, Ordering::Relaxed);
                 None
             }
         }
@@ -69,8 +69,8 @@ pub(crate) fn render_linger_metrics(output: &mut String) {
         "# HELP kxed_http_linger_skip_total Connections closed without lingering because the linger capacity was full."
     );
     let _ = writeln!(output, "# TYPE kxed_http_linger_skip_total counter");
-    let skipped = LINGER.skipped.load(Ordering::Relaxed);
-    let _ = writeln!(output, "kxed_http_linger_skip_total {skipped}");
+    let skips = LINGER.skips.load(Ordering::Relaxed);
+    let _ = writeln!(output, "kxed_http_linger_skip_total {skips}");
 }
 
 async fn linger(
@@ -111,9 +111,9 @@ mod tests {
         let _second = BUDGET.try_admit().expect("second slot");
         assert!(BUDGET.try_admit().is_none());
         assert!(BUDGET.try_admit().is_none());
-        assert_eq!(BUDGET.skipped.load(Ordering::Relaxed), 2);
+        assert_eq!(BUDGET.skips.load(Ordering::Relaxed), 2);
         drop(first);
         assert!(BUDGET.try_admit().is_some());
-        assert_eq!(BUDGET.skipped.load(Ordering::Relaxed), 2);
+        assert_eq!(BUDGET.skips.load(Ordering::Relaxed), 2);
     }
 }

@@ -101,7 +101,7 @@ impl CatalogBuilder {
         Catalog {
             bundles: self.bundles,
             fallback: Locale::en(),
-            missing: Mutex::new(BTreeMap::new()),
+            misses: Mutex::new(BTreeMap::new()),
             format_errors: Mutex::default(),
         }
     }
@@ -127,7 +127,7 @@ fn join<T: std::fmt::Display>(errors: impl Iterator<Item = T>) -> String {
 pub struct Catalog {
     bundles: HashMap<Locale, FluentBundle<FluentResource>>,
     fallback: Locale,
-    missing: Mutex<BTreeMap<Locale, u64>>,
+    misses: Mutex<BTreeMap<Locale, u64>>,
     format_errors: Mutex<FormatErrors>,
 }
 
@@ -177,7 +177,7 @@ impl Catalog {
     /// 查找顺序：请求的 locale、回退语言、`en`、key 本身。最后一步按请求的 locale 计入 [`Catalog::miss_total`]，调用方照常得到字符串。
     pub fn message_with(&self, locale: &Locale, key: &str, args: &[(&str, MessageArg)]) -> String {
         self.get(locale, key, args).unwrap_or_else(|| {
-            self.record_missing(locale, key);
+            self.record_miss(locale, key);
             key.to_string()
         })
     }
@@ -264,9 +264,9 @@ impl Catalog {
     }
 
     /// 每个 locale 只在第一次缺 key 时写 warn，之后只累计次数，缺 key 的请求再多也不会刷屏。
-    fn record_missing(&self, locale: &Locale, key: &str) {
-        let mut missing = self.missing.lock().expect("i18n missing counter");
-        let count = missing.entry(locale.clone()).or_default();
+    fn record_miss(&self, locale: &Locale, key: &str) {
+        let mut misses = self.misses.lock().expect("i18n miss counter");
+        let count = misses.entry(locale.clone()).or_default();
         *count += 1;
         if *count == 1 {
             tracing::warn!(target: "kxed::i18n", %locale, key, "message key is missing from the catalog");
@@ -275,9 +275,9 @@ impl Catalog {
 
     /// 按 locale 的缺 key 累计次数，宿主据此输出 metrics。
     pub fn miss_total(&self) -> Vec<(Locale, u64)> {
-        self.missing
+        self.misses
             .lock()
-            .expect("i18n missing counter")
+            .expect("i18n miss counter")
             .iter()
             .map(|(locale, count)| (locale.clone(), *count))
             .collect()

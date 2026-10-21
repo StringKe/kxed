@@ -171,7 +171,7 @@ impl PresenceRuntime {
                 // 回 NoRoute 而不是 Busy：同一 revision 的 End 重发必然再失败，不能被当成拥塞做帧级重试。
                 if !complete || !version.admits_snapshot(revision) {
                     drop(versions);
-                    self.sync_health.resync_requested();
+                    self.sync_health.record_resync_request();
                     return Err(Reject::NoRoute);
                 }
                 version.complete_snapshot(revision);

@@ -107,9 +107,9 @@ impl PresenceRuntime {
 #[derive(Default)]
 pub(super) struct SyncHealth {
     failures: [AtomicU64; SyncFailure::ALL.len()],
-    completed: AtomicU64,
+    completes: AtomicU64,
     resync_requests: AtomicU64,
-    sequence_ahead: AtomicU64,
+    sequence_ahead_rejects: AtomicU64,
     clock_rebases: AtomicU64,
     delivery_misses: AtomicU64,
     decode_rejects: [AtomicU64; PeerFrame::ALL.len()],
@@ -123,7 +123,7 @@ const MISSED_LOG_WINDOW: Duration = Duration::from_secs(10);
 impl SyncHealth {
     /// 记录一次广播漏掉 `count` 个对端（被拒时记 1）。Fabric 不可用时每次 bind、unbind
     /// 与 evict 都会漏投，逐条告警会淹没日志；放行时返回被压下的告警条数。
-    pub(super) fn delivery_missed(&self, count: u64) -> Option<u64> {
+    pub(super) fn record_delivery_miss(&self, count: u64) -> Option<u64> {
         self.delivery_misses.fetch_add(count, Ordering::Relaxed);
         let now = Instant::now();
         let mut window = self.missed_log.lock();
@@ -144,7 +144,7 @@ impl SyncHealth {
     }
 
     /// 失败的对端按自己的退避（上限 5s）重试，只在转入失败时告警，持续失败不逐次写日志。
-    pub(super) fn failed(&self, peer: NodeId, generation: u64, reason: SyncFailure) {
+    pub(super) fn record_failure(&self, peer: NodeId, generation: u64, reason: SyncFailure) {
         let first = self.failing.lock().insert(peer, generation).is_none();
         self.failures[reason as usize].fetch_add(1, Ordering::Relaxed);
         if first {
@@ -152,30 +152,30 @@ impl SyncHealth {
         }
     }
 
-    pub(super) fn completed(&self, peer: NodeId) {
-        self.completed.fetch_add(1, Ordering::Relaxed);
+    pub(super) fn record_complete(&self, peer: NodeId) {
+        self.completes.fetch_add(1, Ordering::Relaxed);
         if self.failing.lock().remove(&peer).is_some() {
             tracing::info!(peer = %peer, "presence snapshot sync to peer recovered");
         }
     }
 
     /// 解不开的帧来自格式不一致或异常的成员，与 source、generation 不符同样回 `NoRoute`，只能靠这个计数区分。
-    pub(super) fn decode_rejected(&self, frame: PeerFrame) {
+    pub(super) fn record_decode_reject(&self, frame: PeerFrame) {
         self.decode_rejects[frame as usize].fetch_add(1, Ordering::Relaxed);
     }
 
-    pub(super) fn resync_requested(&self) {
+    pub(super) fn record_resync_request(&self) {
         self.resync_requests.fetch_add(1, Ordering::Relaxed);
     }
 
     /// 被拒的对端会一直重发，只在本进程第一次拒收时告警，后续靠计数观察。
-    pub(super) fn sequence_ahead_rejected(&self, peer: NodeId) {
-        if self.sequence_ahead.fetch_add(1, Ordering::Relaxed) == 0 {
+    pub(super) fn record_sequence_ahead_reject(&self, peer: NodeId) {
+        if self.sequence_ahead_rejects.fetch_add(1, Ordering::Relaxed) == 0 {
             tracing::warn!(peer = %peer, "presence frame sequence runs too far ahead of the local wall clock; frames from this clock are refused");
         }
     }
 
-    pub(super) fn clock_rebased(&self) {
+    pub(super) fn record_clock_rebase(&self) {
         self.clock_rebases.fetch_add(1, Ordering::Relaxed);
         tracing::warn!("presence sequence ran beyond the admitted lead of the local wall clock; local routes are renumbered and a full snapshot is sent");
     }
@@ -208,7 +208,7 @@ impl SyncHealth {
         let _ = writeln!(
             output,
             "kxed_presence_sync_complete_total {}",
-            self.completed.load(Ordering::Relaxed)
+            self.completes.load(Ordering::Relaxed)
         );
         let _ = writeln!(
             output,
@@ -267,7 +267,7 @@ impl SyncHealth {
         let _ = writeln!(
             output,
             "kxed_presence_sequence_ahead_reject_total {}",
-            self.sequence_ahead.load(Ordering::Relaxed)
+            self.sequence_ahead_rejects.load(Ordering::Relaxed)
         );
         let _ = writeln!(
             output,

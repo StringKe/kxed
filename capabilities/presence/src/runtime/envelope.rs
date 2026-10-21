@@ -51,7 +51,7 @@ impl PresenceRuntime {
 
     fn decoded<T>(&self, frame: Option<T>, kind: PeerFrame) -> Result<T, Reject> {
         frame.ok_or_else(|| {
-            self.sync_health.decode_rejected(kind);
+            self.sync_health.record_decode_reject(kind);
             Reject::NoRoute
         })
     }
@@ -67,7 +67,8 @@ impl PresenceRuntime {
             return Err(Reject::NoRoute);
         }
         if !self.sequence_admissible(sequence) {
-            self.sync_health.sequence_ahead_rejected(NodeId(claimed));
+            self.sync_health
+                .record_sequence_ahead_reject(NodeId(claimed));
             return Err(Reject::NoRoute);
         }
         Ok(())

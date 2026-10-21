@@ -68,20 +68,20 @@ impl PresenceRuntime {
                 "presence route lost while renumbering a runaway clock"
             );
         }
-        self.sync_health.clock_rebased();
+        self.sync_health.record_clock_rebase();
         self.request_recovery();
         true
     }
 
     pub(super) fn request_recovery(&self) {
         self.recovery_revision.fetch_add(1, Ordering::Release);
-        self.sync_health.resync_requested();
+        self.sync_health.record_resync_request();
     }
 
     /// 只有漏投的对端缺这次 mutation，其余对端继续靠增量与周期全量，不必陪着重收整份快照。
     pub(super) fn request_peer_recovery(&self, peers: Vec<NodeId>) {
         self.recovery_peers.lock().extend(peers);
-        self.sync_health.resync_requested();
+        self.sync_health.record_resync_request();
     }
 
     /// 本进程持有的 canonical route 条数就是它快照声明的 count，超过接收端上限会让整份快照被拒；

@@ -146,7 +146,7 @@ impl PresenceRuntime {
         }
         for (peer, generation) in completed {
             backoff.succeeded(peer);
-            self.sync_health.completed(peer);
+            self.sync_health.record_complete(peer);
             if authoritative && !recovering.contains(&peer) {
                 synced.insert(
                     peer,

@@ -1,7 +1,7 @@
 use super::admission::{ConnectionAdmission, ConnectionAdmissionRejects};
 use super::config::TransportLimits;
 use super::metrics::http::{
-    HttpAbandonedRequests, HttpHandlerTimeouts, HttpRequestAdmissionRejects, HttpResponseClasses,
+    HttpHandlerTimeouts, HttpRequestAbandons, HttpRequestAdmissionRejects, HttpResponseClasses,
 };
 pub(crate) use super::metrics::receiver_rejects::ReceiverRejectMetrics;
 use super::udp::bindings::UdpBindingRegistry;
@@ -268,7 +268,7 @@ pub(crate) struct Runtime {
     pub(super) http_request_slots: Arc<tokio::sync::Semaphore>,
     pub(super) http_request_admission_rejects: HttpRequestAdmissionRejects,
     pub(super) http_responses: HttpResponseClasses,
-    pub(super) http_abandoned: HttpAbandonedRequests,
+    pub(super) http_request_abandons: HttpRequestAbandons,
     pub(crate) http_handler_timeouts: HttpHandlerTimeouts,
     pub(crate) http_latency: super::metrics::http_latency::HttpLatency,
     pub(crate) http_error_log: crate::log_window::KeyedLogWindow,

@@ -88,7 +88,7 @@ pub(super) async fn settle(
                         .await
                     {
                         followed.wake(signals);
-                        owned.shared.record_settled(&owned.entry, status);
+                        owned.shared.record_terminal(&owned.entry, status);
                         return Ok(Ran::Settled);
                     }
                     return Ok(Ran::Released);
@@ -152,7 +152,7 @@ pub(super) async fn settle(
                             .await
                         {
                             followed.wake(signals);
-                            owned.shared.record_settled(&owned.entry, status);
+                            owned.shared.record_terminal(&owned.entry, status);
                             return Ok(Ran::Settled);
                         }
                         return Ok(Ran::Released);

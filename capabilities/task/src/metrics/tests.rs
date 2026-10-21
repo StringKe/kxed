@@ -36,19 +36,19 @@ fn queue_wait_series_are_kept_apart_by_queue_and_name() {
 fn duration_series_carry_the_task_name() {
     let metrics = TaskMetrics::default();
     let elapsed = Duration::from_millis(30);
-    metrics.record_settled(
+    metrics.record_terminal(
         "orders.charge",
         TaskMode::Normal,
         TaskStatus::Succeeded,
         elapsed,
     );
-    metrics.record_settled(
+    metrics.record_terminal(
         "orders.refund",
         TaskMode::Normal,
         TaskStatus::Succeeded,
         elapsed,
     );
-    metrics.record_settled("orders.refund", TaskMode::Normal, TaskStatus::Dead, elapsed);
+    metrics.record_terminal("orders.refund", TaskMode::Normal, TaskStatus::Dead, elapsed);
     let text = metrics.render(Default::default());
     let count = |state: &str, name: &str| {
         let prefix = format!("kxed_task_duration_seconds_count{{mode=\"normal\",state=\"{state}\",name=\"{name}\"}} ");

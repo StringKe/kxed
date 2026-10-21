@@ -11,7 +11,7 @@ use std::net::IpAddr;
 use subtle::ConstantTimeEq;
 
 /// warn 按窗口合并，告警规则按这个计数判断满额是否持续。
-const SATURATED_METRIC: &str = "kxed_fly_login_limit_saturation_total";
+const SATURATION_METRIC: &str = "kxed_fly_login_limit_saturation_total";
 
 async fn reserved<C: ConnectionTrait>(
     db: &C,
@@ -154,7 +154,7 @@ impl SeaOrmAccountService {
     /// 账户额度已满：硬锁只落在已经对这个账户失败过的来源上，本窗口内第一次来的来源仍可尝试一次。
     /// 分散来源的攻击因此每个来源只剩一次猜测，却锁不住在别处输入正确密码的真实用户。
     async fn saturated(&self, account_bucket: &str, pair_bucket: &str) -> Result<(), AccountError> {
-        metrics::counter!(SATURATED_METRIC, "limit" => "account").increment(1);
+        metrics::counter!(SATURATION_METRIC, "limit" => "account").increment(1);
         if let Some(suppressed) = self.account_saturated_warnings.admit() {
             tracing::warn!(
                 target: "kxed::livecell",
@@ -198,7 +198,7 @@ impl SeaOrmAccountService {
             .await
             .map_err(unavailable)?
         {
-            metrics::counter!(SATURATED_METRIC, "limit" => "two_factor").increment(1);
+            metrics::counter!(SATURATION_METRIC, "limit" => "two_factor").increment(1);
             if let Some(suppressed) = self.challenge_saturated_warnings.admit() {
                 tracing::warn!(
                     target: "kxed::livecell",

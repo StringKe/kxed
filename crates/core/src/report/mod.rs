@@ -8,7 +8,7 @@ mod pipeline;
 pub use pipeline::ReportingError;
 /// App 组装与框架产生事件处用，应用经 `App::report_errors`、`dont_report`、`report_sample` 设置上报，经 `ctx.report` 上报。
 #[doc(hidden)]
-pub use pipeline::{register_metrics, report_error, ErrorReporting, DROPPED_METRIC};
+pub use pipeline::{register_metrics, report_error, ErrorReporting, DROP_METRIC};
 
 /// 接收框架上报的错误，例如转发给 Sentry 或告警系统；闭包 `Fn(&ErrorEvent)` 直接实现它。
 /// `report` 在专用线程上逐条串行调用，慢的实现只让队列积压到上限后丢弃新事件，不阻塞请求与 Task。

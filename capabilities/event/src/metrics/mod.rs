@@ -24,7 +24,7 @@ pub struct EventMetricsSnapshot {
 /// handler 调用的完成数、累计耗时与在途数；handler 没有执行时限，卡住只能从这三项看出来。
 #[derive(Default)]
 struct HandlerCounters {
-    completed: AtomicU64,
+    calls: AtomicU64,
     nanos: AtomicU64,
     in_flight: AtomicU64,
 }
@@ -35,7 +35,7 @@ impl HandlerCounters {
     }
 
     fn leave(&self, nanos: u64) {
-        self.completed.fetch_add(1, Ordering::Relaxed);
+        self.calls.fetch_add(1, Ordering::Relaxed);
         self.nanos.fetch_add(nanos, Ordering::Relaxed);
         self.in_flight.fetch_sub(1, Ordering::Relaxed);
     }
@@ -180,7 +180,7 @@ impl EventMetrics {
             panic_total: self.panic_total.load(Ordering::Relaxed),
             wire_reject_total: self.wire_reject_total.load(Ordering::Relaxed),
             durable_skip_total: self.durable_skip_total.load(Ordering::Relaxed),
-            handler_total: self.handlers.completed.load(Ordering::Relaxed),
+            handler_total: self.handlers.calls.load(Ordering::Relaxed),
             handler_nanos_total: self.handlers.nanos.load(Ordering::Relaxed),
             handler_in_flight: self.handlers.in_flight.load(Ordering::Relaxed),
         }

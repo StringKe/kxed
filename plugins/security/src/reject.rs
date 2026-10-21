@@ -77,7 +77,7 @@ impl SecurityMetrics {
 
     /// 按连接对端计 key 却带转发头的请求数；非零通常说明进程在反向代理之后却没设 `forwarded_headers`，
     /// 或 `trusted_proxy.cidrs` 漏写了某一层代理。
-    pub fn forwarded_headers_ignored(&self) -> u64 {
+    pub fn forwarded_header_ignores(&self) -> u64 {
         self.0.forwarded_header_ignores.load(Ordering::Relaxed)
     }
 
@@ -100,7 +100,7 @@ impl SecurityMetrics {
         render(
             |reason| self.rejects(reason),
             self.is_process_local_clustered(),
-            self.forwarded_headers_ignored(),
+            self.forwarded_header_ignores(),
         )
     }
 

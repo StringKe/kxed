@@ -20,7 +20,7 @@ impl Publication {
             Self::Delivered => {}
             Self::Missed { kind, missed } => {
                 let peers = missed.len() as u64;
-                if let Some(suppressed) = runtime.sync_health.delivery_missed(peers) {
+                if let Some(suppressed) = runtime.sync_health.record_delivery_miss(peers) {
                     tracing::warn!(
                         kind,
                         ?missed,
@@ -31,7 +31,7 @@ impl Publication {
                 runtime.request_peer_recovery(missed);
             }
             Self::Rejected { kind, reject } => {
-                if let Some(suppressed) = runtime.sync_health.delivery_missed(1) {
+                if let Some(suppressed) = runtime.sync_health.record_delivery_miss(1) {
                     tracing::warn!(
                         kind,
                         ?reject,

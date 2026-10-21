@@ -69,7 +69,7 @@ async fn peer_keyed_policies_count_requests_that_carry_forwarded_headers() {
             .app_state()
             .require::<SecurityMetrics>()
             .unwrap();
-        assert_eq!(metrics.forwarded_headers_ignored(), 3, "{policy}");
+        assert_eq!(metrics.forwarded_header_ignores(), 3, "{policy}");
         assert!(metrics
             .render_metrics()
             .contains(&format!("{FORWARDED_HEADER_IGNORE} 3\n")));
@@ -94,7 +94,7 @@ async fn forwarded_headers_policy_does_not_count_the_headers_it_trusts() {
         .app_state()
         .require::<SecurityMetrics>()
         .unwrap();
-    assert_eq!(metrics.forwarded_headers_ignored(), 0);
+    assert_eq!(metrics.forwarded_header_ignores(), 0);
     assert!(SecurityMetrics::idle_metrics().contains(&format!("{FORWARDED_HEADER_IGNORE} 0\n")));
     app.manager.shutdown().await.unwrap();
 }

@@ -116,11 +116,11 @@ impl Runtime {
     }
 
     /// 停机取消 HTTP 连接之后丢弃的请求归 shutdown_abort，其余都是对端先断开。
-    pub(crate) fn record_http_abandoned(&self) {
+    pub(crate) fn record_http_request_abandon(&self) {
         let counter = if self.http_connection_cancel.is_cancelled() {
-            &self.http_abandoned.shutdown_abort
+            &self.http_request_abandons.shutdown_abort
         } else {
-            &self.http_abandoned.client_gone
+            &self.http_request_abandons.client_gone
         };
         counter.fetch_add(1, Ordering::Relaxed);
     }

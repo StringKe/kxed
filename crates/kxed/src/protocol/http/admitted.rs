@@ -168,7 +168,7 @@ impl<F> Drop for AdmittedResponse<F> {
             ..
         } = self
         {
-            guard.runtime().record_http_abandoned();
+            guard.runtime().record_http_request_abandon();
             guard.drop_in_handler_scope(future.take(), "request");
         }
     }

@@ -1,4 +1,4 @@
-use super::pipeline::{dropped, submit_to};
+use super::pipeline::{drops, submit_to};
 use super::*;
 use crate::testing::EVENT_LIMIT;
 use std::sync::mpsc;
@@ -72,7 +72,7 @@ fn a_full_queue_drops_new_events_and_counts_them() {
         .expect("reporter holds the first event");
     submit_to(&pipeline, http(None));
     submit_to(&pipeline, http(None));
-    assert_eq!(dropped(&pipeline), 1);
+    assert_eq!(drops(&pipeline), 1);
     drop(release);
 }
 

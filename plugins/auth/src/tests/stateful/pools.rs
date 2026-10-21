@@ -41,12 +41,12 @@ async fn login_survives_an_anonymous_session_flood() {
     }
     let unknown = Id::default();
     let deadline = std::time::Instant::now() + kxed_core::testing::EVENT_LIMIT;
-    while cookies.anonymous_evicted() < 62 && std::time::Instant::now() < deadline {
+    while cookies.anonymous_evictions() < 62 && std::time::Instant::now() < deadline {
         tokio::time::sleep(std::time::Duration::from_millis(50)).await;
         records.load(&unknown).await.unwrap();
     }
-    assert_eq!(cookies.anonymous_evicted(), 62);
-    assert_eq!(cookies.evicted(), 0);
+    assert_eq!(cookies.anonymous_evictions(), 62);
+    assert_eq!(cookies.evictions(), 0);
     let request = Session::new(session.id(), records.clone(), None);
     let identity = auth.authenticate_session(&request).await.unwrap().unwrap();
     assert_eq!(identity.subject(), "alice");

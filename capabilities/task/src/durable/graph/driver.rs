@@ -63,7 +63,7 @@ pub(super) async fn run(root: Arc<GraphExecution>) -> Result<Ran, TaskStoreError
                         .await
                     {
                         followed.wake(&root.signals);
-                        root.shared.metrics.record_settled(
+                        root.shared.metrics.record_terminal(
                             root.target.name,
                             root.envelope.mode,
                             status,

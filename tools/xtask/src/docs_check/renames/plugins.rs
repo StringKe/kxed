@@ -88,4 +88,9 @@ pub(super) const RENAMES: &[(&str, &str, &str)] = &[
     ("KXED__LIVECELL__I18N__SUPPORTED", "KXED__I18N__SUPPORTED", "request-language"),
     ("KXED__LIVECELL__I18N__DEFAULT_LOCALE", "KXED__I18N__DEFAULT_LOCALE", "request-language"),
     ("Recipient::of", "Recipient::entity(kind, id)", "notify-recipient-entity"),
+    ("SecurityMetrics::forwarded_headers_ignored", "SecurityMetrics::forwarded_header_ignores", "observability-vocabulary"),
+    ("SessionMetrics::evicted", "SessionMetrics::evictions", "observability-vocabulary"),
+    ("SessionMetrics::anonymous_evicted", "SessionMetrics::anonymous_evictions", "observability-vocabulary"),
+    ("MemorySessionStore::evicted", "MemorySessionStore::evictions", "observability-vocabulary"),
+    ("MemorySessionStore::anonymous_evicted", "MemorySessionStore::anonymous_evictions", "observability-vocabulary"),
 ];

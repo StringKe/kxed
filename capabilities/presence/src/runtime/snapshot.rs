@@ -75,7 +75,7 @@ impl PresenceRuntime {
         while let Some((peer, generation, sent)) = sends.next().await {
             match sent {
                 Ok(()) => scratch.push((peer, generation)),
-                Err(Some(reason)) => self.sync_health.failed(peer, generation, reason),
+                Err(Some(reason)) => self.sync_health.record_failure(peer, generation, reason),
                 Err(None) => {}
             }
         }

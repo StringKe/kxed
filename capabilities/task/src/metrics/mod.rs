@@ -136,7 +136,7 @@ impl TaskMetrics {
     }
 
     /// 终态次数与耗时直方图同时更新。持久任务只在存储 finish 胜出时调用，存储直接提交的取消只进 `kxed_task_cancel_total`。
-    pub fn record_settled(
+    pub fn record_terminal(
         &self,
         name: &'static str,
         mode: TaskMode,

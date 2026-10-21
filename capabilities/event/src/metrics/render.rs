@@ -102,7 +102,7 @@ fn render_handlers(output: &mut String, handlers: &HashMap<&'static str, Handler
         "Event handler invocations completed, by Event name.",
     );
     for (name, counters) in handlers {
-        let value = counters.completed.load(Ordering::Relaxed);
+        let value = counters.calls.load(Ordering::Relaxed);
         let _ = writeln!(
             output,
             "kxed_event_handler_total{{name=\"{name}\"}} {value}"

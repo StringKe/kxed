@@ -13,7 +13,7 @@ pub(crate) struct EvictionCounters {
 /// `SessionPlugin` 的淘汰、record 超限与 backend 失败计数，plugin start 时发布到 `AppState`。
 #[derive(Clone, Debug, Default)]
 pub struct SessionMetrics {
-    evicted: EvictionCounters,
+    evictions: EvictionCounters,
     rejects: Arc<RecordRejects>,
     backend: Arc<[AtomicU64; 4]>,
 }
@@ -25,9 +25,9 @@ struct RecordRejects {
 }
 
 impl SessionMetrics {
-    pub(crate) fn new(evicted: EvictionCounters) -> Self {
+    pub(crate) fn new(evictions: EvictionCounters) -> Self {
         Self {
-            evicted,
+            evictions,
             ..Self::default()
         }
     }
@@ -54,13 +54,13 @@ impl SessionMetrics {
     }
 
     /// 内置 memory backend 的已登录池因容量淘汰的 session 数；其他 backend 恒为 0。
-    pub fn evicted(&self) -> u64 {
-        self.evicted.authenticated.load(Ordering::Relaxed)
+    pub fn evictions(&self) -> u64 {
+        self.evictions.authenticated.load(Ordering::Relaxed)
     }
 
     /// 内置 memory backend 的匿名池因容量淘汰的 session 数；其他 backend 恒为 0。
-    pub fn anonymous_evicted(&self) -> u64 {
-        self.evicted.anonymous.load(Ordering::Relaxed)
+    pub fn anonymous_evictions(&self) -> u64 {
+        self.evictions.anonymous.load(Ordering::Relaxed)
     }
 
     /// create 或 save 时 record 超过 `session.max_record_bytes` 被拒绝的次数。
@@ -81,8 +81,8 @@ impl SessionMetrics {
     pub fn render_metrics(&self) -> String {
         let backend = BackendOp::ALL.map(|op| self.backend[op as usize].load(Ordering::Relaxed));
         render(
-            self.evicted(),
-            self.anonymous_evicted(),
+            self.evictions(),
+            self.anonymous_evictions(),
             self.record_write_rejects(),
             self.record_load_rejects(),
             backend,
@@ -101,14 +101,14 @@ pub(crate) fn count_sweep_failure() {
     SWEEP_FAILURES.fetch_add(1, Ordering::Relaxed);
 }
 
-fn render(evicted: u64, anonymous: u64, write: u64, load: u64, backend: [u64; 4]) -> String {
+fn render(evictions: u64, anonymous: u64, write: u64, load: u64, backend: [u64; 4]) -> String {
     let mut output = String::new();
     family(
         &mut output,
         "kxed_session_evict_total",
         "Authenticated sessions evicted by the memory store capacity limit.",
     );
-    let _ = writeln!(output, "kxed_session_evict_total {evicted}");
+    let _ = writeln!(output, "kxed_session_evict_total {evictions}");
     family(
         &mut output,
         "kxed_session_anonymous_evict_total",

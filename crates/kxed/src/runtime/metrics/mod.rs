@@ -135,7 +135,7 @@ impl Runtime {
             "Business HTTP requests refused at admission, by reason.",
         );
         self.http_responses.render(&mut output);
-        self.http_abandoned.render(&mut output);
+        self.http_request_abandons.render(&mut output);
         self.http_handler_timeouts.render(&mut output);
         self.http_latency.render(&mut output);
         let operations_in_flight =
