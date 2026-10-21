@@ -13544,7 +13544,7 @@ rg -n -e '--kxed-(card-header-height|timeline-bullet-size)([^-]|$)' -g '*.css' -
 
 ## online-local-shared-names
 
-引入提交：Unreleased
+引入提交：`a097d817`（2026-10-21）
 
 三个名字不合 NAMING 的写法：Presence 的本进程在线数把限定词放在开头，[NAMING 第 4 节](NAMING.md#4-ctx-访问器与扩展-trait) 规定「只看本进程」写在末尾，与 `is_online_local`、`topic_member_count_local` 同形；`kxed-fabric` 给 `ProcessCapabilities` 另起了一个没有作用域含义的别名，[NAMING 第 2 节](NAMING.md#2-公开类型与-trait) 规定一个类型只有一个公开名字；`AppState` 里装 `Arc<dyn ConnectionControl>` 的包装用了表示已提交工作的 `Handle`，type-erased 包装按同一节写 `Shared<Trait>`。取值、语义与注入方式都不变。
 
