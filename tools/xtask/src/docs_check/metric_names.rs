@@ -1,5 +1,5 @@
 //! 生产代码产生的 `kxed_*` 指标名按 Prometheus 约定书写：在途数是 `_in_flight`，对象数以名词复数结尾，上限是 `_limit`，结局计数器用单数的
-//! 动词原形或名词（`_reject_total`、`_evict_total`），`_in_flight` 与 `_limit` 之前的主语用单数，同一个事件只有一种后缀。
+//! 动词原形或名词（`_reject_total`、`_miss_total`），不写 `ed` 或 `ing` 分词，`_in_flight` 与 `_limit` 之前的主语用单数，同一个事件只有一种后缀。
 
 use super::metrics::PREFIX;
 use super::{sources, Tracked};
@@ -7,8 +7,9 @@ use anyhow::Result;
 use std::collections::BTreeSet;
 use std::path::Path;
 
-/// `_total` 前最后一个词的（旧写法, 现行写法）；表外以 `ed` 结尾的词同样是过去分词。
+/// `_total` 前最后一个词的（旧写法, 现行写法）；表外以 `ed` 或 `ing` 结尾的词同样是分词。
 const OUTCOMES: &[(&str, &str)] = &[
+    ("missing", "miss"),
     ("rejected", "reject"),
     ("dropped", "drop"),
     ("errors", "error"),
@@ -135,9 +136,12 @@ fn outcome(metric: &str) -> Option<String> {
             "ends with `_{word}_total`; write `_{current}_total`"
         ));
     }
-    word.ends_with("ed").then(|| {
-        format!(
-            "ends with the past participle `{word}`; write the base verb or a noun before `_total`"
-        )
-    })
+    let form = match word {
+        _ if word.ends_with("ed") => "past participle",
+        _ if word.ends_with("ing") => "participle",
+        _ => return None,
+    };
+    Some(format!(
+        "ends with the {form} `{word}`; write the base verb or a noun before `_total`"
+    ))
 }

@@ -172,7 +172,7 @@ kxed 不是以下产品：
 
 i18n 一行里错误响应与校验文案的本地化，以及框架不做的日期与货币格式：
 
-- 日期、时间、数字与货币按语言格式化不内置，`kxed-i18n` 只协商语言、查 Fluent 文案。应用拿 `RequestLanguage::locale()` 协商出的语言标签，交给 ICU4X（`icu` crate）格式化，或用 `chrono` 按自己的格式表输出，再作为 Fluent 参数传入文案。
+- 日期、时间与货币按语言格式化不内置，`kxed-i18n` 协商语言、查 Fluent 文案，并注册 Fluent 内建函数 `NUMBER`：`type: "ordinal"` 的序数复数与 `minimumFractionDigits` 补齐小数位可用，其余格式选项（分组、`maximumFractionDigits`、`style: "currency"` 等）不生效，`DATETIME` 没有注册。应用拿 `RequestLanguage::locale()` 协商出的语言标签，交给 ICU4X（`icu` crate）格式化，或用 `chrono` 按自己的格式表输出，再作为 Fluent 参数传入文案。
 - 错误响应按顶层 `error` code（`validation_failed`、`invalid_json` 等稳定机器码）在客户端或 handler 里映射成本地化文案，不按 message 原文翻译。
 - 选入 `validate` 时 `Valid<..>` 的字段文案按同一协商逐语言依次查 Fluent key `validation-<rule>--<field>` 与 `validation-<rule>`（规则 code 的下划线换成连字符，例如 `validation-length-min`；字段路径的 `.` 换成 `-`、下标去掉，例如 `items[0].name` -> `items-name`），`$field` 与 `$other` 先查 `field-<field>` 显示名，约定见 [plugins/i18n 的校验文案](../plugins/i18n/README.md#校验文案)。
 
@@ -2232,7 +2232,7 @@ Put 和 Evict 是增量传播。新 peer、新 generation 或对该 peer 的明�
 
 快照期间到达的更新 Put/Evict 不作废本轮快照：Entry 按 LWW 合并，快照 revision 之后的 Evict 挡住同一快照里晚到的旧 Entry，End 只清扫 sequence 不大于快照 revision 的缺失 route；发送端只向本轮期间漏投的 peer 重发。
 
-增量广播漏投或被拒时，漏投对端数（被拒记 1）累计到 `kxed_presence_missed_delivery_total`，告警日志每 10 秒最多一条并带被压下的条数。不完整或过期的快照不能删除较新 route，旧 owner 的快照也不能覆盖更新的 canonical route。End 与 Empty 在 Ack 前只登记一次待清扫；该 owner 剩余 stale route 的实际删除由 Presence reconcile task 每 256 条一批推进，最长延迟一个 250ms tick，不在 Fabric session reader 内同步扫描全表。
+增量广播漏投或被拒时，漏投对端数（被拒记 1）累计到 `kxed_presence_delivery_miss_total`，告警日志每 10 秒最多一条并带被压下的条数。不完整或过期的快照不能删除较新 route，旧 owner 的快照也不能覆盖更新的 canonical route。End 与 Empty 在 Ack 前只登记一次待清扫；该 owner 剩余 stale route 的实际删除由 Presence reconcile task 每 256 条一批推进，最长延迟一个 250ms tick，不在 Fabric session reader 内同步扫描全表。
 
 `join(topic)` 只保存本机连接 membership。每条连接最多加入 256 个 topic，每个 Runtime 最多保留 `16 × server.connections.max` 个 connection-topic membership（默认 65536），全部 canonical topic key 合计最多 16MiB；重复 join 返回 Ok 且不重复占用额度。任一容量不足返回 Busy；leave 和 connection cleanup 精确归还额度。`kxed_topic_key_bytes` 输出当前 canonical key 原始字节，key 预算拒绝计入 `kxed_topic_admission_reject_total{scope="key_bytes"}`。
 
@@ -2526,7 +2526,7 @@ standalone `PresenceRuntime::new` 的 shutdown 等待自有 reconcile task。调
   - 握手与鉴权：`kxed_fabric_handshake_reject_total`、`kxed_fabric_auth_reject_total`、`kxed_fabric_gossip_auth_reject_total`、`kxed_fabric_accept_error_total`、`kxed_fabric_accept_handshake_failure_total`、`kxed_fabric_accept_peer_reject_total`、`kxed_fabric_hello_version_mismatch_total`、`kxed_fabric_wire_shape_mismatch_peers`（只做诊断，第 7.10 节），以及 PSK 轮换用的 `kxed_fabric_psk_accept_total{key="primary|accept"}`（入站握手认证通过）、`kxed_fabric_gossip_accept_total{key}`（本集群 gossip datagram 认证通过）与 gauge `kxed_fabric_psk_accept_configured`。
   - 放置成员：`kxed_fabric_placement_quorum_undersized`、`kxed_fabric_placement_silent_peers`、`kxed_fabric_placement_excluded_peers`、`kxed_fabric_seed_resolve_failure_total`（hostname seed 解析失败或 5 秒超时）。
   - `kxed_fabric_peak_live_nodes` 在对端优雅退出（Departing）时下降，crash 缩容后由 `Running::reset_fabric_peak_live_nodes()` 复位。
-- Presence：uid 数、远端 connection push reject、`kxed_connection_wire_drop_total`，以及快照同步的 `kxed_presence_sync_failure_total{reason}`、`kxed_presence_sync_complete_total`、`kxed_presence_sync_failing_peers`、`kxed_presence_resync_request_total`、`kxed_presence_missed_delivery_total`、`kxed_presence_peer_decode_reject_total{operation}`、`kxed_presence_sequence_ahead_reject_total` 和 `kxed_presence_clock_rebase_total`。
+- Presence：uid 数、远端 connection push reject、`kxed_connection_wire_drop_total`，以及快照同步的 `kxed_presence_sync_failure_total{reason}`、`kxed_presence_sync_complete_total`、`kxed_presence_sync_failing_peers`、`kxed_presence_resync_request_total`、`kxed_presence_delivery_miss_total`、`kxed_presence_peer_decode_reject_total{operation}`、`kxed_presence_sequence_ahead_reject_total` 和 `kxed_presence_clock_rebase_total`。
 - Resident 与放置：
   - 实体与邮箱：`kxed_resident_instances`、`kxed_resident_instance_limit`、`kxed_resident_mailbox_depth`、`kxed_resident_mailbox_bytes`、`kxed_resident_mailbox_reject_total{reason}`、`kxed_resident_mailbox_drop_total`。
   - 激活与停用：`kxed_resident_activate_total{outcome}`、`kxed_resident_activate_reject_total{reason}`、`kxed_resident_activate_in_flight`、`kxed_resident_activate_seconds_total`、`kxed_resident_deactivate_total{reason}`、`kxed_resident_deactivate_force_total`、`kxed_resident_deactivate_panic_total`、`kxed_resident_deactivate_in_flight`、`kxed_resident_deactivate_seconds_total`、`kxed_resident_supersede_total`。
@@ -2540,14 +2540,14 @@ standalone `PresenceRuntime::new` 的 shutdown 等待自有 reconcile task。调
   - 页面与会话：`kxed_livecell_pages`、`kxed_livecell_sessions`、`kxed_livecell_replay_bytes{name}`、`kxed_livecell_mount_capacity_reject_total`、`kxed_livecell_retiring_components`、`kxed_livecell_command_busy_reject_total`、`kxed_livecell_session_push_lag_total`。
   - 上传：`kxed_livecell_upload_in_flight_bytes`、`kxed_livecell_upload_budget_reject_total`、`kxed_livecell_upload_handler_total{outcome}`、`kxed_livecell_upload_handler_seconds_total`、`kxed_livecell_upload_store_degraded`、`kxed_livecell_upload_discard_total{outcome}`、`kxed_livecell_upload_cleanup_fallback_total`。
   - 分块流：`kxed_livecell_streams`、`kxed_livecell_stream_bytes_total`、`kxed_livecell_stream_reject_total`。
-  - i18n：`kxed_livecell_i18n_missing_total{locale}`，文案回退到 key 本身时计数，回退到默认语言或 `en` 不计。
+  - i18n：`kxed_livecell_i18n_miss_total{locale}`，文案回退到 key 本身时计数，回退到默认语言或 `en` 不计。
   - 三个 `*_seconds_total` 单位为秒（6 位小数）。
   - 接公开连接且 `livecell.forward.enabled` 不是 `false` 的进程（含 N=1 下的 `auto`）输出全部 forward family 与分块流的 `kxed_livecell_streams`、`kxed_livecell_stream_*`；`livecell.forward.enabled = false` 或不接公开连接的进程不输出这三个 family。
 - 官方 HTTP plugin（分别在启用 `security`、任一 session feature、`auth` 与 `authz` feature 时输出，plugin 未注册也以零值或 `# TYPE` 行占位），标签取值见 [DESIGN 18.2](DESIGN.md#182-metrics)：
   - security：`kxed_security_reject_total{reason}`，reason 只有 `body_limit`、`rate_limit`、`forwarded_header`、`websocket_origin`、`csrf`、`rate_backend` 六个；`kxed_security_forwarded_header_ignore_total` 统计按连接对端计 key 却带转发头的请求：`trusted_proxy.policy` 为 `unset` 或 `peer`，或连接对端不在非空的 `trusted_proxy.cidrs` 内。
   - session：`kxed_session_evict_total`、`kxed_session_anonymous_evict_total`、`kxed_session_record_reject_total{operation}`、`kxed_session_backend_error_total{operation}`、`kxed_session_sweep_failure_total`。
   - auth 与 authz：`kxed_auth_decisions_total{guard,outcome}`、`kxed_auth_unavailable_total{reason}`、`kxed_auth_store_timeout_total{guard,source}`、`kxed_auth_store_pool_exhaustion_total`、`kxed_auth_renew_failure_total`、`kxed_auth_login_limit_saturation_total{limit}` 和 `kxed_authz_decisions_total{guard,outcome}`。
-  - i18n：启用 `i18n` feature 时输出 `kxed_i18n_missing_total{locale}`，HTTP 文案回退到 key 本身时按请求语言计数，回退到默认语言或 `en` 不计；`kxed_i18n_format_error_total{locale}` 按定义文案的语言统计 Fluent 格式化出错（少传参数、未注册函数）。
+  - i18n：启用 `i18n` feature 时输出 `kxed_i18n_miss_total{locale}`，HTTP 文案回退到 key 本身时按请求语言计数，回退到默认语言或 `en` 不计；`kxed_i18n_format_error_total{locale}` 按定义文案的语言统计 Fluent 格式化出错（少传参数、未注册函数）。
 - 按进程分裂的存储：三个 0 或 1 的 gauge 标出按进程分裂的存储：`kxed_security_rate_limit_process_local_clustered`（启用 `security` 时始终输出）、`kxed_session_store_degraded`（任一 session feature）与 `kxed_cache_degraded`（`cache`），判据见第 3.2 节。
 - TLS（只在编入 `tls` 或 `tls-ring` 时输出）：`kxed_tls_certificate_expiry_timestamp_seconds`（叶子证书过期的 Unix 秒，未加载时为 0）、`kxed_tls_reload_total{outcome="ok|error|unchanged"}`、`kxed_tls_handshake_failure_total{protocol="http|websocket|tcp"}`（握手失败与超时都计入）。
 

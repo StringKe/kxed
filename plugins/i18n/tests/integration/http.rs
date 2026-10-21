@@ -197,7 +197,7 @@ async fn switch_cookie_writes_a_supported_locale_that_wins_the_next_request() {
 async fn missing_keys_are_counted_per_requested_locale_for_metrics() {
     assert_eq!(
         render_metrics(None),
-        "# HELP kxed_i18n_missing_total HTTP message keys answered as the key itself because no catalog defines them, by requested locale.\n# TYPE kxed_i18n_missing_total counter\n# HELP kxed_i18n_format_error_total HTTP messages that Fluent formatted with errors such as a missing argument or an unknown function, by the locale defining the message.\n# TYPE kxed_i18n_format_error_total counter\n"
+        "# HELP kxed_i18n_miss_total HTTP message keys answered as the key itself because no catalog defines them, by requested locale.\n# TYPE kxed_i18n_miss_total counter\n# HELP kxed_i18n_format_error_total HTTP messages that Fluent formatted with errors such as a missing argument or an unknown function, by the locale defining the message.\n# TYPE kxed_i18n_format_error_total counter\n"
     );
     let fixture = Fixture::standard();
     let mut running = fixture
@@ -214,7 +214,7 @@ async fn missing_keys_are_counted_per_requested_locale_for_metrics() {
     assert_eq!(i18n.t(&zh, "room-not-found"), "房间 {$room} 不存在");
     let rendered = render_metrics(Some(i18n.as_ref()));
     assert!(
-        rendered.contains("kxed_i18n_missing_total{locale=\"zh-CN\"} 2\n"),
+        rendered.contains("kxed_i18n_miss_total{locale=\"zh-CN\"} 2\n"),
         "{rendered}"
     );
     assert!(

@@ -11,6 +11,7 @@ use std::time::Duration;
 
 const REQUEST_ID: HeaderName = HeaderName::from_static("x-request-id");
 const TRACEPARENT: HeaderName = HeaderName::from_static("traceparent");
+const MAX_WORD_BYTES: usize = 15;
 
 /// 一次出站请求的写法：`ctx.http()?.post(url).json(&order).retry(3, backoff).receive_json::<Reply>().await?`。
 #[must_use = "an outbound request does nothing until it is sent"]
@@ -184,10 +185,14 @@ fn target_of(method: &Method, url: &reqwest::Url) -> String {
 }
 
 /// 保留小写词段、数字 id 与 `v1` 这类短段；令牌多是长串、大小写混合或带编码字符，只记长度。
+/// 英文路径词很少超过 15 个字母，连续 16 个以上小写字母按随机令牌处理。
 fn path_template(segment: &str) -> String {
     let bytes = segment.as_bytes();
     let word = |byte: &u8| byte.is_ascii_lowercase() || matches!(byte, b'-' | b'_' | b'.');
-    let plain = (bytes.len() <= 32 && bytes.iter().all(word))
+    let short_words = segment
+        .split(['-', '_', '.'])
+        .all(|part| part.len() <= MAX_WORD_BYTES);
+    let plain = (bytes.len() <= 32 && bytes.iter().all(word) && short_words)
         || (bytes.len() <= 20 && bytes.iter().all(u8::is_ascii_digit))
         || (bytes.len() <= 8 && bytes.iter().all(|byte| word(byte) || byte.is_ascii_digit()));
     if plain {
@@ -251,6 +256,14 @@ mod tests {
             (
                 "https://example.com/hooks/3f2a9c0d1e7b4a5f",
                 "POST example.com/hooks/{16 bytes}",
+            ),
+            (
+                "https://example.com/hooks/qwhzkfmrtpxbnlvd/notifications",
+                "POST example.com/hooks/{16 bytes}/notifications",
+            ),
+            (
+                "https://api.example.com/v1/payment_intents/checkout-sessions",
+                "POST api.example.com/v1/payment_intents/checkout-sessions",
             ),
             ("https://example.com/", "POST example.com/"),
         ];

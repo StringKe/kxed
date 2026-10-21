@@ -242,6 +242,18 @@ fn bad_source_config_fails_the_same_way_in_preflight_and_at_use_without_echoing_
         let preflight = (check.check)(&repository).unwrap_err();
         assert_eq!(direct.to_string(), preflight.to_string());
         assert!(!direct.to_string().contains("do_not_echo"), "{direct}");
+        let command = AppErr::from(Webhook::configured::<Billing>(&repository).unwrap_err());
+        assert_eq!(
+            command.command_exit(),
+            Some(crate::command::CommandExit::Config)
+        );
+        assert_eq!(
+            (
+                crate::CallFailure::class(&command),
+                crate::CallFailure::may_have_executed(&command)
+            ),
+            (crate::FailureClass::Settled, false)
+        );
         let error = context(repository).webhook::<Billing>().unwrap_err();
         assert_eq!(error.status(), StatusCode::INTERNAL_SERVER_ERROR);
     }

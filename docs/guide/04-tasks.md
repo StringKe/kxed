@@ -245,7 +245,7 @@ ctx.submit(ImportOrders { batch })
 | 客户端重发同一个请求时不重复提交 | `.key(k)` 幂等键，同键同内容拿回同一个 Task | 无内置对应 |
 | 同一件事只保留一条待执行，结束前再提交拿回它 | 声明 `#[task(unique = "order:{order_id}")]` 或提交处 `.unique(k)` | `ShouldBeUnique` |
 | 同上，但开始执行后就允许再排一条 | 声明再加 `unique_until = "started"`，或提交处 `.unique_until_started(k)` | `ShouldBeUniqueUntilProcessing` |
-| 同键不并发执行，后到的排队 | 声明 `#[task(exclusive = "account:{account_id}")]`，或提交处 `.exclusive(k)` | `WithoutOverlapping` |
+| 同键不并发执行，后到的排队 | 声明 `#[task(exclusive = "account:{account_id}")]`，或提交处 `.exclusive(k)`（处置沿用声明的 `exclusive_policy`，没声明时排队）或 `.exclusive_or_queue(k)` | `WithoutOverlapping` |
 | 同键不并发执行，后到的直接丢掉 | 声明再加 `exclusive_policy = "skip"`，或提交处 `.exclusive_or_skip(k)` | `WithoutOverlapping` 加 `dontRelease()` |
 | 全部进程合计限速、限同时执行数 | 声明 `rate = "60/1m"`、`global_concurrency = 2` | `RateLimited`、`Redis::funnel` |
 | 本进程一类 Task 的并发 | `#[task(queue = "reports")]` 加 `tasks.queues.<name>.concurrency`，运行中用 `./app task queue update <queue> --concurrency <n>` 或 `set_queue_concurrency` 改 | 队列 worker 数 |

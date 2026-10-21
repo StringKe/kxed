@@ -115,4 +115,7 @@ pub(super) const RENAMES: &[(&str, &str, &str)] = &[
     ("ResidentMetricsSnapshot::deactivate_panic", "ResidentMetricsSnapshot::deactivate_panic_total", "resident-deactivate-panic-total"),
     ("kxed_search_sync_ops_total", "kxed_search_sync_operations_total", "search-sync-operations-total"),
     ("LivecellMetricsSnapshot::upload_handler_micros_total", "LivecellMetricsSnapshot::upload_handler_nanos_total", "livecell-snapshot-nanos"),
+    ("kxed_i18n_missing_total", "kxed_i18n_miss_total", "miss-metric-names"),
+    ("kxed_livecell_i18n_missing_total", "kxed_livecell_i18n_miss_total", "miss-metric-names"),
+    ("kxed_presence_missed_delivery_total", "kxed_presence_delivery_miss_total", "miss-metric-names"),
 ];

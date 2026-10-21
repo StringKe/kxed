@@ -282,7 +282,7 @@ part 头带 `filename` 的是 `FormPart::File`，其余是 `FormPart::Text { nam
 
 handler 参数 `RequestLanguage` 按 `kxed_locale` cookie、`Accept-Language` 的顺序在 `i18n.supported`（默认 `["en"]`）里协商语言，`Accept-Language` 按 q 值从高到低尝试，都不在可协商集合里时回到 `i18n.default_locale`（默认 `en`）；账户里存了语言偏好时用 `prefer(Some(tag))` 重新协商，偏好排在 cookie 之后、请求头之前。`i18n.supported` 必须包含默认语言，其中每种语言都要有目录；Livecell 页面读同一份清单，同一个请求在页面与 API 上得到同一种语言。
 
-查不到的 key 依次查默认语言与 `en` 的目录，都没有时原样返回 key，并计入 `/metrics` 的 `kxed_i18n_missing_total`。错误响应的顶层 `error` code 不随语言变化，客户端按它判断，只有 `message` 换成本地化文案，规则见 [SPEC 第 1.1 节](../SPEC.md#11-能力边界) 的 i18n 一行。
+查不到的 key 依次查默认语言与 `en` 的目录，都没有时原样返回 key，并计入 `/metrics` 的 `kxed_i18n_miss_total`。错误响应的顶层 `error` code 不随语言变化，客户端按它判断，只有 `message` 换成本地化文案，规则见 [SPEC 第 1.1 节](../SPEC.md#11-能力边界) 的 i18n 一行。
 
 用户在界面上切换语言时用 `RequestLanguage::switch_cookie` 写 `kxed_locale` cookie，完整示例见 [examples/http-features](../../examples/http-features/README.md) 的 `POST /locale`，配置键见 [`plugins/i18n/README.md`](../../plugins/i18n/README.md)。
 

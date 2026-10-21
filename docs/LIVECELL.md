@@ -216,7 +216,7 @@ render 用 `RenderCtx::t(key)` 与 `t_with(key, args)` 同步取文案。page �
 
 三种字面写法得到的值相等，只是能写的位置不同。
 
-`ctx.t`、`Text::resolve` 与 `kxed_livecell::i18n::app_text` 只查应用目录，组件库内置 key 按下文[内置提示的文案](#内置提示的文案)的顺序取。查不到的 key 依次查 `i18n.default_locale` 与 `en` 的目录，都没有时原样返回 key，同时计入 `kxed_livecell_i18n_missing_total{locale}`，每种语言第一次缺 key 时写一条 target 为 `kxed::i18n` 的 warn；规则与普通 HTTP 相同，见 [kxed-i18n 的回退规则](../plugins/i18n/catalog/README.md#回退规则)。
+`ctx.t`、`Text::resolve` 与 `kxed_livecell::i18n::app_text` 只查应用目录，组件库内置 key 按下文[内置提示的文案](#内置提示的文案)的顺序取。查不到的 key 依次查 `i18n.default_locale` 与 `en` 的目录，都没有时原样返回 key，同时计入 `kxed_livecell_i18n_miss_total{locale}`，每种语言第一次缺 key 时写一条 target 为 `kxed::i18n` 的 warn；规则与普通 HTTP 相同，见 [kxed-i18n 的回退规则](../plugins/i18n/catalog/README.md#回退规则)。
 
 `POST {endpoint}/locale` 接收 `{"locale": "zh-CN"}`，只接受集合里的语言，否则回 422；请求体不是合法 JSON 时回 400 `invalid_json`，与 kxed 其他 `Json` 提取器同一形状；成功时写 `kxed_locale` cookie（`HttpOnly`、`SameSite=Lax`、一年有效，与 `kxed_livecell::i18n::locale_set_cookie` 同一写法），响应体的 `remount` 告诉浏览器原地重挂（recovery 开启）还是整页重新加载，`notices` 是新语言下[内置提示的文案](#内置提示的文案)（键为 `<组>-<项>`），原地重挂成功后浏览器把它写回 page root，与 `<html lang>` 一起换成新语言。浏览器侧入口是 `$kxed.setLocale(tag)`。SDUI 与 Fly 的内置文案与切换控件见 [SDUI 界面语言](SDUI.md#界面语言)。
 

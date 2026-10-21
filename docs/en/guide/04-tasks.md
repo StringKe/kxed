@@ -245,7 +245,7 @@ There are three ways to deduplicate, and the concurrency limits range from one p
 | A client resending the same request does not submit twice | `.key(k)` idempotency key; the same key with the same content returns the same Task | No built-in counterpart |
 | Keep a single pending Task for one piece of work; submitting again before it finishes returns it | Declare `#[task(unique = "order:{order_id}")]` or submit with `.unique(k)` | `ShouldBeUnique` |
 | The same, but allow another one once it starts running | Add `unique_until = "started"` to the declaration, or submit with `.unique_until_started(k)` | `ShouldBeUniqueUntilProcessing` |
-| Tasks with the same key never run at once; later ones wait | Declare `#[task(exclusive = "account:{account_id}")]`, or submit with `.exclusive(k)` | `WithoutOverlapping` |
+| Tasks with the same key never run at once; later ones wait | Declare `#[task(exclusive = "account:{account_id}")]`, or submit with `.exclusive(k)` (keeps the declared `exclusive_policy` and waits when none is declared) or `.exclusive_or_queue(k)` | `WithoutOverlapping` |
 | Tasks with the same key never run at once; later ones are dropped | Add `exclusive_policy = "skip"` to the declaration, or submit with `.exclusive_or_skip(k)` | `WithoutOverlapping` with `dontRelease()` |
 | A rate and a running limit summed over all processes | Declare `rate = "60/1m"`, `global_concurrency = 2` | `RateLimited`, `Redis::funnel` |
 | Concurrency of one kind of Task in this process | `#[task(queue = "reports")]` plus `tasks.queues.<name>.concurrency`; change it at run time with `./app task queue update <queue> --concurrency <n>` or `set_queue_concurrency` | Worker count of the queue |

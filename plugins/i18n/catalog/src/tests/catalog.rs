@@ -181,16 +181,46 @@ fn a_missing_argument_renders_its_placeholder_and_is_counted() {
     assert_eq!(catalog.format_error_total(), vec![(Locale::en(), 2)]);
 }
 
-/// 目录没有注册 `NUMBER` 这类函数，FTL 里写了也只得到占位文本与一次计数，不 panic。
+/// Fluent 内建的 `NUMBER` 可用：`type: "ordinal"` 按序数复数选变体，`minimumFractionDigits` 补齐小数位。
+#[test]
+fn the_builtin_number_function_selects_ordinals_and_pads_fraction_digits() {
+    let catalog = Catalog::builder()
+        .add_ftl(
+            "en",
+            "rank = { NUMBER($n, type: \"ordinal\") ->\n    [one] { $n }st\n    [two] { $n }nd\n    [few] { $n }rd\n   *[other] { $n }th\n}\nprice = Total { NUMBER($amount, minimumFractionDigits: 2) }",
+        )
+        .expect("catalog")
+        .build();
+    for (n, text) in [
+        (1_i64, "1st"),
+        (2, "2nd"),
+        (3, "3rd"),
+        (4, "4th"),
+        (11, "11th"),
+        (22, "22nd"),
+    ] {
+        let args = [("n", MessageArg::from(n))];
+        assert_eq!(catalog.message_with(&Locale::en(), "rank", &args), text);
+    }
+    let amount = [("amount", MessageArg::from(3.5))];
+    assert_eq!(
+        catalog.message_with(&Locale::en(), "price", &amount),
+        "Total 3.50"
+    );
+    assert!(catalog.format_error_total().is_empty());
+    assert!(catalog.missing_total().is_empty());
+}
+
+/// 目录没有注册的函数，FTL 里写了只得到占位文本与一次计数，不 panic。
 #[test]
 fn an_unregistered_function_is_counted_without_panicking() {
     let catalog = Catalog::builder()
-        .add_ftl("en", "price = Total { NUMBER($amount) }")
+        .add_ftl("en", "when = Sent { DATETIME($at) }")
         .expect("catalog")
         .build();
-    let amount = [("amount", MessageArg::from(3.5))];
-    let text = catalog.message_with(&Locale::en(), "price", &amount);
-    assert!(text.starts_with("Total "), "{text}");
+    let at = [("at", MessageArg::from(3.5))];
+    let text = catalog.message_with(&Locale::en(), "when", &at);
+    assert!(text.starts_with("Sent "), "{text}");
     assert_eq!(catalog.format_error_total(), vec![(Locale::en(), 1)]);
     assert!(catalog.missing_total().is_empty());
 }

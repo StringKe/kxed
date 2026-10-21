@@ -92,7 +92,7 @@ async fn repeated_missed_publications_warn_once_but_count_every_miss() {
 
     assert_eq!(warns.0.load(Ordering::Relaxed), 1);
     let rendered = presence.render_metrics();
-    assert!(rendered.contains("kxed_presence_missed_delivery_total 5\n"));
+    assert!(rendered.contains("kxed_presence_delivery_miss_total 5\n"));
     assert!(rendered.contains("kxed_presence_resync_request_total 5\n"));
     fabric.shutdown().await;
 }

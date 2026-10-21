@@ -76,6 +76,9 @@ impl CatalogBuilder {
             // 隔离符 U+2068/U+2069 会混进 JSON、HTML 属性与比较逻辑，服务端输出不需要它。
             bundle.set_use_isolating(false);
             bundle
+                .add_builtins()
+                .expect("a new bundle has no NUMBER function yet");
+            bundle
         })
     }
 

@@ -111,7 +111,7 @@ pub(super) struct SyncHealth {
     resync_requests: AtomicU64,
     sequence_ahead: AtomicU64,
     clock_rebases: AtomicU64,
-    missed_deliveries: AtomicU64,
+    delivery_misses: AtomicU64,
     decode_rejects: [AtomicU64; PeerFrame::ALL.len()],
     missed_log: Mutex<Option<(Instant, u64)>>,
     failing: Mutex<HashMap<NodeId, u64>>,
@@ -124,7 +124,7 @@ impl SyncHealth {
     /// 记录一次广播漏掉 `count` 个对端（被拒时记 1）。Fabric 不可用时每次 bind、unbind
     /// 与 evict 都会漏投，逐条告警会淹没日志；放行时返回被压下的告警条数。
     pub(super) fn delivery_missed(&self, count: u64) -> Option<u64> {
-        self.missed_deliveries.fetch_add(count, Ordering::Relaxed);
+        self.delivery_misses.fetch_add(count, Ordering::Relaxed);
         let now = Instant::now();
         let mut window = self.missed_log.lock();
         match window.as_mut() {
@@ -232,13 +232,13 @@ impl SyncHealth {
         );
         let _ = writeln!(
             output,
-            "# HELP kxed_presence_missed_delivery_total Peers that missed or rejected an incremental Presence broadcast."
+            "# HELP kxed_presence_delivery_miss_total Peers that missed or rejected an incremental Presence broadcast."
         );
-        let _ = writeln!(output, "# TYPE kxed_presence_missed_delivery_total counter");
+        let _ = writeln!(output, "# TYPE kxed_presence_delivery_miss_total counter");
         let _ = writeln!(
             output,
-            "kxed_presence_missed_delivery_total {}",
-            self.missed_deliveries.load(Ordering::Relaxed)
+            "kxed_presence_delivery_miss_total {}",
+            self.delivery_misses.load(Ordering::Relaxed)
         );
         let _ = writeln!(
             output,

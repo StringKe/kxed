@@ -12,7 +12,7 @@ pub fn runtime_metrics(runtime: Option<&LivecellRuntime>) -> String {
     let mut out = render(&stats);
     header(
         &mut out,
-        "kxed_livecell_i18n_missing_total",
+        "kxed_livecell_i18n_miss_total",
         "Livecell message keys rendered as the key itself because no catalog defines them, by page locale.",
         "counter",
     );
@@ -23,7 +23,7 @@ pub fn runtime_metrics(runtime: Option<&LivecellRuntime>) -> String {
     for (locale, count) in missing {
         let _ = writeln!(
             out,
-            "kxed_livecell_i18n_missing_total{{locale=\"{locale}\"}} {count}"
+            "kxed_livecell_i18n_miss_total{{locale=\"{locale}\"}} {count}"
         );
     }
     out
@@ -277,10 +277,10 @@ mod tests {
         runtime.catalog().unwrap().message(&en, "absent");
         let rendered = runtime_metrics(Some(&runtime));
         assert!(
-            rendered.contains("kxed_livecell_i18n_missing_total{locale=\"en\"} 1\n"),
+            rendered.contains("kxed_livecell_i18n_miss_total{locale=\"en\"} 1\n"),
             "{rendered}"
         );
-        assert!(runtime_metrics(None).contains("# TYPE kxed_livecell_i18n_missing_total counter"));
+        assert!(runtime_metrics(None).contains("# TYPE kxed_livecell_i18n_miss_total counter"));
     }
 
     #[test]

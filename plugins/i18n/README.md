@@ -66,7 +66,7 @@ greeting = 你好
 room-not-found = 房间 { $room } 不存在
 ```
 
-查找顺序是协商出的语言、默认语言、`en`、key 本身，规则见 [kxed-i18n 的回退规则](catalog/README.md#回退规则)。最后一步按请求的语言计入 `Catalog::missing_total`，每种语言第一次缺 key 时写一条 warn；`render_metrics(Some(&i18n))` 把它渲染成 `/metrics` 的 `kxed_i18n_missing_total` counter，标签是 `locale`；Fluent 格式化出错的 `Catalog::format_error_total` 同样渲染成 `kxed_i18n_format_error_total`。
+查找顺序是协商出的语言、默认语言、`en`、key 本身，规则见 [kxed-i18n 的回退规则](catalog/README.md#回退规则)。最后一步按请求的语言计入 `Catalog::missing_total`，每种语言第一次缺 key 时写一条 warn；`render_metrics(Some(&i18n))` 把它渲染成 `/metrics` 的 `kxed_i18n_miss_total` counter，标签是 `locale`；Fluent 格式化出错的 `Catalog::format_error_total` 同样渲染成 `kxed_i18n_format_error_total`。
 
 响应内容随 `Accept-Language` 与 cookie 变化，经过共享缓存时由应用在响应上加 `Vary: Accept-Language, Cookie`。
 
@@ -128,6 +128,6 @@ validation-required--items-name = 每个商品都要填写{ $field }
 
 ### 查找顺序
 
-查找按协商出的语言、默认语言、`en` 的顺序逐个语言进行，每种语言依次查应用目录的 `validation-<规则>--<字段>`、应用目录的 `validation-<规则>`、内置文案的 `validation-<规则>`，所以只在 `en` 下改写的 key 不会挡住中文请求的内置中文。显示名 `field-<字段>` 只在应用目录里按同一语言顺序查。都查不到时保留 garde 的英文原文，不计入 `kxed_i18n_missing_total`。自定义校验函数返回只含小写字母、数字、`-` 与 `_` 的 id 时才按 key 查找，返回英文句子时原样输出。
+查找按协商出的语言、默认语言、`en` 的顺序逐个语言进行，每种语言依次查应用目录的 `validation-<规则>--<字段>`、应用目录的 `validation-<规则>`、内置文案的 `validation-<规则>`，所以只在 `en` 下改写的 key 不会挡住中文请求的内置中文。显示名 `field-<字段>` 只在应用目录里按同一语言顺序查。都查不到时保留 garde 的英文原文，不计入 `kxed_i18n_miss_total`。自定义校验函数返回只含小写字母、数字、`-` 与 `_` 的 id 时才按 key 查找，返回英文句子时原样输出。
 
 完整示例见 [examples/http-features](../../examples/http-features/README.md) 的 `GET /greeting`、`POST /locale` 与 `POST /signup`。
