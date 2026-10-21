@@ -1,6 +1,6 @@
 use super::FaultStore;
-use crate::service_support::{until_async, Host, Probe};
-use crate::support::DatabaseFixture;
+use crate::service_support::{settings, until_async, Host, Probe, UNTESTED_LEASE};
+use crate::support::{DatabaseFixture, UNTESTED_DEADLINE};
 use kxed_task::storage::TaskStoreError;
 use kxed_task::{CronControlError, CronSchedule, CronScheduleId};
 use std::sync::atomic::Ordering;
@@ -51,7 +51,10 @@ fn counter(host: &Host, name: &str) -> String {
 async fn a_failed_reconciliation_reports_the_schedules_it_already_cancelled() {
     let fixture = DatabaseFixture::new().await;
     let store = FaultStore::new(fixture.store.clone());
-    let host = Host::new(store.clone(), 1).await;
+    let mut config = settings();
+    config.storage_lease_duration = UNTESTED_LEASE;
+    config.control_timeout = Some(UNTESTED_DEADLINE);
+    let host = Host::with_settings(store.clone(), 1, config).await;
     let declared = two_app_crons(&host).await;
     store
         .cron_cancels_before_failure
