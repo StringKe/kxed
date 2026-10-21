@@ -23,10 +23,9 @@ fn document(outcome: &CommandOutcome) -> Value {
     })
 }
 
-/// 绑定后立即释放的回环端口，连接会被拒绝。
+/// 端口 0 上不可能有监听者，连接立即失败；释放后的临时端口会被并行用例重新监听。
 fn closed_port() -> SocketAddr {
-    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
-    listener.local_addr().expect("local addr")
+    SocketAddr::from(([127, 0, 0, 1], 0))
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

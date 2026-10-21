@@ -8,9 +8,10 @@ use std::time::Duration;
 
 #[tokio::test]
 async fn closing_a_pool_abandons_the_min_connections_retry_against_a_refused_server() {
-    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let port = listener.local_addr().unwrap().port();
-    drop(listener);
+    // 只 bind 不 listen：端口一直占着、连接被拒；端口 0 在 macOS 上得 EADDRNOTAVAIL，维护任务不重试。
+    let refused = tokio::net::TcpSocket::new_v4().unwrap();
+    refused.bind("127.0.0.1:0".parse().unwrap()).unwrap();
+    let port = refused.local_addr().unwrap().port();
     let pool = PgPoolOptions::new()
         .min_connections(1)
         .idle_timeout(None)

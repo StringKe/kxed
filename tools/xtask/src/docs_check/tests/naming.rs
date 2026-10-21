@@ -209,15 +209,19 @@ fn metric_names_use_singular_outcomes_and_in_flight() {
         "kxed_http_responses_total",
         "kxed_i18n_miss_total",
         "kxed_presence_delivery_miss_total",
+        "kxed_auth_unavailable_total",
+        "kxed_fabric_tell_busy_total",
+        "kxed_fabric_ask_table_full_total",
         "kxed_core",
     ]);
     assert!(metric_names::check(&good).is_empty());
     assert_eq!(
-        metric_names::check(&set(&["kxed_fabric_ask_inflight", "kxed_http_requests_in_flight", "kxed_i18n_missing_total", "kxed_livecell_push_dropped_total", "kxed_session_evicted_total", "kxed_task_pending_total", "kxed_task_unexplained_total"])),
+        metric_names::check(&set(&["kxed_fabric_ask_inflight", "kxed_http_requests_in_flight", "kxed_i18n_missing_total", "kxed_livecell_navigation_unavailability_total", "kxed_livecell_push_dropped_total", "kxed_session_evicted_total", "kxed_task_pending_total", "kxed_task_unexplained_total"])),
         [
             "metric `kxed_fabric_ask_inflight` writes `inflight`; write `in_flight` (docs/NAMING.md section 7)",
             "metric `kxed_http_requests_in_flight` puts the plural `requests` before `_in_flight`; the subject is singular (docs/NAMING.md section 7)",
             "metric `kxed_i18n_missing_total` ends with `_missing_total`; write `_miss_total` (docs/NAMING.md section 7)",
+            "metric `kxed_livecell_navigation_unavailability_total` ends with `_unavailability_total`; write `_unavailable_total` (docs/NAMING.md section 7)",
             "metric `kxed_livecell_push_dropped_total` ends with `_dropped_total`; write `_drop_total` (docs/NAMING.md section 7)",
             "metric `kxed_session_evicted_total` ends with `_evicted_total`; write `_evict_total` (docs/NAMING.md section 7)",
             "metric `kxed_task_pending_total` ends with the participle `pending`; write the base verb or a noun before `_total` (docs/NAMING.md section 7)",

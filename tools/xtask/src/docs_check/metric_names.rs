@@ -1,5 +1,6 @@
 //! 生产代码产生的 `kxed_*` 指标名按 Prometheus 约定书写：在途数是 `_in_flight`，对象数以名词复数结尾，上限是 `_limit`，结局计数器用单数的
-//! 动词原形或名词（`_reject_total`、`_miss_total`），不写 `ed` 或 `ing` 分词，`_in_flight` 与 `_limit` 之前的主语用单数，同一个事件只有一种后缀。
+//! 动词原形或名词（`_reject_total`、`_miss_total`），不写 `ed` 或 `ing` 分词，状态形容词（`_unavailable_total`）原样写、不改名词形，
+//! `_in_flight` 与 `_limit` 之前的主语用单数，同一个事件只有一种后缀。
 
 use super::metrics::PREFIX;
 use super::{sources, Tracked};
@@ -39,6 +40,9 @@ const OUTCOMES: &[(&str, &str)] = &[
     ("exhausted", "exhaustion"),
     ("saturated", "saturation"),
     ("suppressed", "suppression"),
+    ("unavailability", "unavailable"),
+    ("busyness", "busy"),
+    ("fullness", "full"),
 ];
 const SINGULAR_BEFORE: &[&str] = &["_in_flight", "_limit"];
 /// 单位词本身以 s 结尾，不是复数主语。

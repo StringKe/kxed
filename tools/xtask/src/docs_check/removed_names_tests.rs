@@ -113,6 +113,26 @@ fn with_token_listed_as_a_test_app_method_is_caught_but_the_client_form_is_not()
 }
 
 #[test]
+fn the_fly_member_facts_rename_does_not_block_the_fabric_type() {
+    let renamed: Vec<(&str, &str)> = renames()
+        .map(|(name, current, _)| (*name, *current))
+        .collect();
+    let check_all = |path: &str, source: &str| {
+        check(&renamed, &[(path.to_owned(), source.to_owned())]).unwrap()
+    };
+    let fabric = "/// `MemberFacts` 与 `placement::MemberFacts`\n";
+    assert_eq!(
+        check_all("crates/fabric/src/placement/mod.rs", fabric),
+        Vec::<String>::new()
+    );
+    let stale = "`kxed_livecell_fly::account::MemberFacts`\n";
+    assert_eq!(
+        names(&check_all("docs/FLY.md", stale)),
+        ["account::MemberFacts"]
+    );
+}
+
+#[test]
 fn upgrading_checks_only_the_blocks_readers_copy() {
     let source = "## call-retry\n\n删除 `CallRetry::idempotent()`。\n\n改前：\n\n```rust\nlet retry = CallRetry::idempotent();\n```\n\n改后：\n\n```rust\nlet retry = CallRetry::new(3).idempotent();\nlet old = AxumRouter::new();\n```\n";
     let failures = found("docs/UPGRADING.md", &after_blocks(source));

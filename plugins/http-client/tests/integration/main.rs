@@ -62,12 +62,9 @@ pub async fn serve(router: Router) -> String {
     format!("http://{address}")
 }
 
-/// 刚释放的本机端口，连接会被拒绝。
+/// 端口 0 上不可能有监听者，连接立即失败；释放后的临时端口会被并行用例重新监听。
 pub async fn refused_url() -> String {
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let address = listener.local_addr().unwrap();
-    drop(listener);
-    format!("http://{address}/")
+    "http://127.0.0.1:0/".to_owned()
 }
 
 pub fn client(timeout: Duration) -> HttpClient {

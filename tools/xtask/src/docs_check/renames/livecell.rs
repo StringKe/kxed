@@ -277,7 +277,7 @@ pub(super) const RENAMES: &[(&str, &str, &str)] = &[
     ("create_tenant_with_member", "provision_tenant", "fly-accounts-naming"),
     ("ManagerGuard::acting_as", "ManagerGuard::with_actor", "fly-accounts-naming"),
     ("LockedMembers", "ManagerFacts", "fly-accounts-naming"),
-    ("MemberFacts", "ManagerFacts", "fly-accounts-entry"),
+    ("account::MemberFacts", "ManagerFacts", "fly-accounts-entry"),
     ("TenantRole::label_key(", "TenantRole::label(Text::msg(..))", "fly-accounts-naming"),
     (".label_key(\"role-", ".label(Text::msg(\"role-", "fly-accounts-naming"),
     ("choice_control_attributes(announce)", "choice_control_attributes(ChoiceControlKind::..)", "sdui-readonly-choice"),
