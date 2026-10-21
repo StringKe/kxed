@@ -170,13 +170,18 @@ impl Plugin for FlyAccountPlugin {
         result
     }
 
+    /// 卸载与撤回绑定各自执行，一步失败不跳过另一步；两步都失败时报卸载的错误。
     async fn shutdown(&mut self, _context: PluginStop) -> PluginResult {
-        if let Some(guard) = self.bound_guard.take() {
-            let service = self.accounts.service().map_err(|error| error.to_string())?;
-            service.clear_guard(&guard);
-        }
-        self.accounts
-            .uninstall()
+        let uninstalled = self.accounts.uninstall();
+        let released = match self.bound_guard.take() {
+            Some(guard) => self
+                .accounts
+                .service()
+                .map(|service| service.clear_guard(&guard)),
+            None => Ok(()),
+        };
+        uninstalled
+            .and(released)
             .map_err(|error| error.to_string().into())
     }
 }

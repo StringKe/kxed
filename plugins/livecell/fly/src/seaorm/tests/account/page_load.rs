@@ -3,7 +3,9 @@
 
 use super::pages::{first_page, grant_role, member_of, members_page, operator, users_page, Roles};
 use super::{fixture, Fixture, PASSWORD, TOTP_KEY};
-use crate::account::{AccountError, ManagerGuard, NewAccount, SharedAccountService, TenantRoles};
+use crate::account::{
+    AccountError, FlyActor, ManagerGuard, NewAccount, SharedAccountService, TenantRoles,
+};
 use crate::seaorm::account::{PasswordParams, SeaOrmAccountService, TotpKey};
 use crate::ResourceContract;
 use sea_orm::DatabaseConnection;
@@ -135,7 +137,7 @@ pub(super) async fn the_caller_is_rechecked_inside_the_write(db: &DatabaseConnec
     grant_role(&accounts, dave, "acme", "admin").await;
     let managers = Roles::managers();
     let guard = ManagerGuard::keep(&managers).unwrap();
-    let guard = guard.with_actor(alice, Roles::ROLES);
+    let guard = guard.with_actor(FlyActor::trusted(alice), Roles::ROLES);
     let denied = Err(AccountError::Denied);
     let above = accounts.update_member(bob, "acme", "owner", guard).await;
     assert_eq!(above, denied);

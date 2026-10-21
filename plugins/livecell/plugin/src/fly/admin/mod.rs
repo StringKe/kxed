@@ -11,8 +11,8 @@ use super::account_error::{account_error_of, PASSWORD_TOO_SHORT_CODE, TENANT_NOT
 use super::FlyAccounts;
 use kxed_core::{AppErr, ExposeSecret, SecretString, StatusCode};
 use kxed_livecell_fly::account::{
-    AccountAdminRef, AccountError, AccountRecord, AccountTenant, ManagerGuard, MemberRecord,
-    NewAccount, TotpRekey,
+    AccountAdminRef, AccountError, AccountRecord, AccountTenant, FlyActor, ManagerGuard,
+    MemberRecord, NewAccount, TotpRekey,
 };
 
 #[cfg(feature = "fly-seaorm")]
@@ -27,7 +27,7 @@ pub struct FlyAdmin<'a> {
     admin: AccountAdminRef<'a>,
     accounts: Option<&'a FlyAccounts>,
     source: &'static str,
-    actor: Option<i64>,
+    actor: Option<FlyActor>,
     manager_guard: Option<ManagerGuard<'a>>,
 }
 
@@ -62,7 +62,7 @@ impl<'a> FlyAdmin<'a> {
     }
 
     /// `FlyAccounts::admin_for` 的调用者：审计日志的 `actor` 记为他，成员写入按他的上限判定。
-    pub(in crate::fly) fn acting(self, actor: i64) -> Self {
+    pub(in crate::fly) fn acting(self, actor: FlyActor) -> Self {
         Self {
             actor: Some(actor),
             ..self

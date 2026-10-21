@@ -1,3 +1,4 @@
+mod actor;
 mod admin;
 mod admin_ref;
 mod guard;
@@ -7,6 +8,7 @@ mod resources;
 mod service;
 mod shared;
 
+pub use actor::FlyActor;
 pub use admin::{
     account_id, decode_totp_secret, is_valid_account_name, is_valid_tenant_id, AccountAdmin,
     AccountRecord, MemberRecord, NewAccount, TotpRekey, MAX_ACCOUNT_NAME_CHARS,

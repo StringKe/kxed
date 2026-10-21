@@ -16,8 +16,8 @@ use std::sync::{Arc, OnceLock, RwLock};
 mod paths;
 mod roles;
 
+pub use kxed_livecell_fly::account::FlyActor;
 use paths::safe_path;
-pub use roles::FlyActor;
 pub(super) use roles::ROLES_NOT_REGISTERED_CODE;
 
 pub(super) const PENDING_KEY: &str = "fly.challenge";

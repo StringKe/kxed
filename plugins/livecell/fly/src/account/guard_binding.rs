@@ -4,8 +4,8 @@
 use kxed_livecell_sdui::Viewer;
 use std::sync::{Mutex, PoisonError};
 
-/// 自己实现 `AccountService` 的 service 放一个这样的字段，`set_guard` 写 `self.guard.set(guard)`，`clear_guard` 写 `self.guard.clear(guard)`，
-/// 按 viewer 读写之前核对 [`Self::accepts`]。
+/// 自己实现 `AccountService` 的 service 放一个这样的字段，`set_guard` 写 `self.guard.set(guard)`，`clear_guard` 写 `self.guard.clear(guard)`；
+/// 它不替实现核对，每个按 viewer 读写的方法都要先经 [`Self::accepts`]，不通过时返回 `Denied`，可以像参考实现一样收进取账户 id 的那个私有函数。
 ///
 /// ```
 /// use kxed_livecell_fly::account::GuardBinding;
@@ -52,12 +52,13 @@ impl GuardBinding {
         }
     }
 
+    /// 此刻绑定的 guard；从未绑定或已全部撤回时为 `None`。
     pub fn guard(&self) -> Option<String> {
         let bound = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         bound.as_ref().map(|(name, _)| name.clone())
     }
 
-    /// 还没绑定时不区分 guard；绑定后只认这个 guard 的 viewer。
+    /// 绑定后只认这个 guard 的 viewer；从未绑定与全部撤回后都不区分 guard，停机或回滚之后不要再直接用 service 按 viewer 读写。
     pub fn accepts(&self, viewer: &Viewer) -> bool {
         let bound = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         bound

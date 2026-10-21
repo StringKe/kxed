@@ -6,7 +6,7 @@ mod presentation;
 use super::recent::Recent;
 use super::roles::{self, TenantRoles};
 use super::{admin_log, after, denied, id_cursor, input_failure, page, Accounts, Read};
-use crate::account::{AccountError, ManagerGuard, MemberRecord, SharedAccountService};
+use crate::account::{AccountError, FlyActor, ManagerGuard, MemberRecord, SharedAccountService};
 use crate::i18n::text;
 use crate::{
     ActionTarget, ResourceAccess, ResourceAction, ResourceContract, ResourceError,
@@ -137,7 +137,7 @@ impl<R: TenantRoles> MembersResource<R> {
     ) -> Result<(), ResourceError> {
         let managers = R::managers();
         let guard = ManagerGuard::keep(&managers).ok_or_else(denied)?;
-        let guard = guard.with_actor(scope.actor, R::ROLES);
+        let guard = guard.with_actor(FlyActor::trusted(scope.actor), R::ROLES);
         let admin = self.accounts.admin()?;
         let changed = match role {
             Some(role) => admin.update_member(id, &scope.tenant, role, guard).await,

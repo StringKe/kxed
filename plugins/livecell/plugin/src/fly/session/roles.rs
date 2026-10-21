@@ -7,29 +7,13 @@ use crate::fly::{account_error_of, FlyAdmin};
 use kxed_core::{AppErr, StatusCode};
 use kxed_livecell::Viewer;
 use kxed_livecell_fly::account::{
-    account_id, AccountError, ManagerGuard, Operators, TenantRole, TenantRoles,
+    account_id, AccountError, FlyActor, ManagerGuard, Operators, TenantRole, TenantRoles,
 };
 use kxed_plugin_auth::AuthKind;
 use std::sync::Arc;
 
 /// 没有 `with_roles` 登记时 [`FlyAccounts::manager_guard`] 的 code。
 pub(in crate::fly) const ROLES_NOT_REGISTERED_CODE: &str = "fly_roles_not_registered";
-
-/// [`FlyAccounts::actor_of`] 从可信 viewer 取得的调用者，只有它能构造，`admin_for` 因此收不到请求里传来的账户 id。
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct FlyActor(i64);
-
-impl FlyActor {
-    /// 调用者的账户 id，交给 `ManagerGuard::with_actor` 这类收 id 的入口。
-    pub fn id(self) -> i64 {
-        self.0
-    }
-
-    #[cfg(test)]
-    pub(in crate::fly) fn trusted(id: i64) -> Self {
-        Self(id)
-    }
-}
 
 fn denied(message: &'static str) -> AppErr {
     AppErr::new(StatusCode::FORBIDDEN, message).with_code(DENIED_CODE)
@@ -71,7 +55,7 @@ impl FlyAccounts {
     /// 越权是 403 `fly_account_denied`；不检查调用者能不能用这个 handler，那由 `access` 或 `require_role` 判定。没有 `with_roles` 登记时 500 `fly_roles_not_registered`。
     pub fn admin_for(&self, actor: FlyActor) -> Result<FlyAdmin<'_>, AppErr> {
         self.manager_guard()?;
-        Ok(self.admin()?.acting(actor.0))
+        Ok(self.admin()?.acting(actor))
     }
 
     /// 可信 `viewer`（Livecell 动作里的 viewer，HTTP handler 的参数 `RequestViewer`）对应的调用者，交给 [`Self::admin_for`]。
@@ -93,7 +77,7 @@ impl FlyAccounts {
         {
             return Err(denied("the token's abilities do not include `*`, and a narrowed token carries no tenant role; sign in with a session or issue a token with the default abilities"));
         }
-        Ok(FlyActor(actor))
+        Ok(FlyActor::trusted(actor))
     }
 
     /// 当前租户里这个 viewer 的成员角色，每次调用都重读成员表；没选租户、不是成员、viewer 不属于账户所属 guard、凭据是收窄的 token

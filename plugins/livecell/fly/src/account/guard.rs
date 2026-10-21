@@ -1,17 +1,18 @@
 //! 改角色与移出的守卫：保住租户里的管理员，内置成员页另带上调用者。规则写在 [`ManagerGuard::check`] 一处，
 //! 参考实现与自己实现 `AccountAdmin` 的 service 在同一个事务里锁住行之后都调它，结论不随实现而变。
 
-use super::{AccountError, Operators, TenantRole};
+use super::{AccountError, FlyActor, Operators, TenantRole};
 
 /// [`super::AccountAdmin::update_member`] 与 [`super::AccountAdmin::remove_member`] 怎样保住租户里的管理员，
 /// 与 `fly member` 命令的缺省、`--manager-role` 和 `--allow-no-manager` 一一对应；handler 里的 `FlyAdmin` 按登记的那一份自己构造它。
 ///
 /// ```
-/// use kxed_livecell_fly::account::{ManagerGuard, TenantRole};
+/// use kxed_livecell_fly::account::{FlyActor, ManagerGuard, TenantRole};
 ///
 /// assert!(ManagerGuard::keep(&[]).is_none());
 /// let roles = [TenantRole::manager("admin"), TenantRole::new("member")];
-/// let guard = ManagerGuard::keep(&["admin"]).unwrap().with_actor(7, &roles);
+/// let actor = FlyActor::trusted(7);
+/// let guard = ManagerGuard::keep(&["admin"]).unwrap().with_actor(actor, &roles);
 /// assert_eq!(guard.managers(), ["admin"]);
 /// assert_eq!(guard.actor(), Some(7));
 /// assert!(guard.check_grant("member", Some("admin")).is_ok());
@@ -60,11 +61,14 @@ impl<'a> ManagerGuard<'a> {
         })
     }
 
-    /// 带上调用者 `actor`（他的账户 id）与应用的租户角色 `roles`（按权限从高到低）：调用者此刻要是 `roles` 里的管理员，
+    /// 带上调用者 `actor`（`FlyAccounts::actor_of` 取得）与应用的租户角色 `roles`（按权限从高到低）：调用者此刻要是 `roles` 里的管理员，
     /// 不能改自己，目标的现有角色与新角色都要在 `roles` 里且不高于他，否则返回 `Denied`；不在 `roles` 里的角色（旧角色、运维角色）只有运维能动。
-    pub fn with_actor(self, actor: i64, roles: &'a [TenantRole]) -> Self {
+    pub fn with_actor(self, actor: FlyActor, roles: &'a [TenantRole]) -> Self {
         Self {
-            actor: Some(Actor { user: actor, roles }),
+            actor: Some(Actor {
+                user: actor.id(),
+                roles,
+            }),
             ..self
         }
     }
@@ -103,7 +107,7 @@ impl<'a> ManagerGuard<'a> {
         self.managers
     }
 
-    /// 带了调用者时是他的账户 id，实现方连同目标行一起锁住它的成员行。
+    /// 带了调用者时是他的账户 id（`FlyActor::id`），实现方连同目标行一起锁住它的成员行。
     pub fn actor(&self) -> Option<i64> {
         self.actor.map(|actor| actor.user)
     }
@@ -113,13 +117,13 @@ impl<'a> ManagerGuard<'a> {
         &self,
         user: i64,
         role: Option<&str>,
-        locked: ManagerFacts<'_>,
+        facts: ManagerFacts<'_>,
     ) -> Result<(), AccountError> {
         if let Some(actor) = self.actor {
             let allowed = actor.user != user
-                && (locked.actor.is_some_and(|own| self.is_operator(own))
-                    || actor.rank_of(locked.actor).is_some_and(|actor_rank| {
-                        actor.within(locked.target, actor_rank)
+                && (facts.actor.is_some_and(|own| self.is_operator(own))
+                    || actor.rank_of(facts.actor).is_some_and(|actor_rank| {
+                        actor.within(facts.target, actor_rank)
                             && role.is_none_or(|role| actor.within(role, actor_rank))
                     }));
             if !allowed {
@@ -127,7 +131,7 @@ impl<'a> ManagerGuard<'a> {
             }
         }
         let manages = |role: &str| self.managers.contains(&role);
-        if manages(locked.target) && !locked.other_manager && !role.is_some_and(manages) {
+        if manages(facts.target) && !facts.other_manager && !role.is_some_and(manages) {
             return Err(AccountError::LastManager);
         }
         Ok(())
@@ -172,7 +176,7 @@ mod tests {
         TenantRole::new("member"),
     ];
 
-    fn locked<'a>(target: &'a str, other: bool, actor: Option<&'a str>) -> ManagerFacts<'a> {
+    fn facts<'a>(target: &'a str, other: bool, actor: Option<&'a str>) -> ManagerFacts<'a> {
         ManagerFacts {
             target,
             other_manager: other,
@@ -183,16 +187,16 @@ mod tests {
     #[test]
     fn keeping_managers_refuses_only_the_last_one() {
         let keep = ManagerGuard::keep(&["owner", "admin"]).unwrap();
-        let last = locked("admin", false, None);
+        let last = facts("admin", false, None);
         assert_eq!(
             keep.check(2, Some("member"), last),
             Err(AccountError::LastManager)
         );
         assert_eq!(keep.check(2, None, last), Err(AccountError::LastManager));
         assert_eq!(keep.check(2, Some("owner"), last), Ok(()));
-        assert_eq!(keep.check(2, None, locked("admin", true, None)), Ok(()));
-        assert_eq!(keep.check(2, None, locked("member", false, None)), Ok(()));
-        assert_eq!(keep.check(2, None, locked("legacy", false, None)), Ok(()));
+        assert_eq!(keep.check(2, None, facts("admin", true, None)), Ok(()));
+        assert_eq!(keep.check(2, None, facts("member", false, None)), Ok(()));
+        assert_eq!(keep.check(2, None, facts("legacy", false, None)), Ok(()));
         let none = ManagerGuard::ALLOW_NONE;
         assert_eq!(none.check(2, None, last), Ok(()));
     }
@@ -208,29 +212,29 @@ mod tests {
     fn the_actor_is_checked_against_the_locked_rows() {
         let guard = ManagerGuard::keep(&["owner", "admin"])
             .unwrap()
-            .with_actor(1, ROLES);
+            .with_actor(FlyActor::trusted(1), ROLES);
         let admin = Some("admin");
         assert_eq!(
-            guard.check(2, Some("member"), locked("member", true, admin)),
+            guard.check(2, Some("member"), facts("member", true, admin)),
             Ok(())
         );
         assert_eq!(
-            guard.check(2, Some("admin"), locked("member", true, admin)),
+            guard.check(2, Some("admin"), facts("member", true, admin)),
             Ok(())
         );
         let denied = Err(AccountError::Denied);
         assert_eq!(
-            guard.check(2, None, locked("member", true, Some("member"))),
+            guard.check(2, None, facts("member", true, Some("member"))),
             denied
         );
-        assert_eq!(guard.check(2, None, locked("member", true, None)), denied);
-        assert_eq!(guard.check(2, None, locked("owner", true, admin)), denied);
+        assert_eq!(guard.check(2, None, facts("member", true, None)), denied);
+        assert_eq!(guard.check(2, None, facts("owner", true, admin)), denied);
         assert_eq!(
-            guard.check(2, Some("owner"), locked("member", true, admin)),
+            guard.check(2, Some("owner"), facts("member", true, admin)),
             denied
         );
         assert_eq!(
-            guard.check(1, Some("member"), locked("admin", true, admin)),
+            guard.check(1, Some("member"), facts("admin", true, admin)),
             denied
         );
     }
@@ -240,24 +244,21 @@ mod tests {
     fn an_unlisted_role_is_denied_without_operators() {
         let guard = ManagerGuard::keep(&["owner", "admin"])
             .unwrap()
-            .with_actor(1, ROLES);
+            .with_actor(FlyActor::trusted(1), ROLES);
         let owner = Some("owner");
         let denied = Err(AccountError::Denied);
         assert_eq!(
-            guard.check(2, Some("member"), locked("legacy", true, owner)),
+            guard.check(2, Some("member"), facts("legacy", true, owner)),
             denied
         );
+        assert_eq!(guard.check(2, None, facts("operator", true, owner)), denied);
         assert_eq!(
-            guard.check(2, None, locked("operator", true, owner)),
-            denied
-        );
-        assert_eq!(
-            guard.check(2, Some("legacy"), locked("member", true, owner)),
+            guard.check(2, Some("legacy"), facts("member", true, owner)),
             denied
         );
         assert_eq!(guard.check_grant("legacy", owner), denied);
         assert_eq!(
-            guard.check(2, Some("member"), locked("member", true, Some("legacy"))),
+            guard.check(2, Some("member"), facts("member", true, Some("legacy"))),
             denied
         );
     }
@@ -267,7 +268,7 @@ mod tests {
     fn a_grant_stays_within_the_actor_role() {
         let guard = ManagerGuard::keep(&["owner", "admin"])
             .unwrap()
-            .with_actor(1, ROLES);
+            .with_actor(FlyActor::trusted(1), ROLES);
         assert_eq!(guard.check_grant("member", Some("admin")), Ok(()));
         assert_eq!(guard.check_grant("admin", Some("admin")), Ok(()));
         assert_eq!(guard.check_grant("owner", Some("owner")), Ok(()));
@@ -285,36 +286,33 @@ mod tests {
         let operators = Operators::new("ops", ["operator"]);
         let guard = ManagerGuard::keep(&["owner", "admin"])
             .unwrap()
-            .with_actor(1, ROLES)
+            .with_actor(FlyActor::trusted(1), ROLES)
             .with_operators_in(Some(&operators), "ops");
         let (admin, operator) = (Some("admin"), Some("operator"));
         let denied = Err(AccountError::Denied);
         assert_eq!(guard.check_grant("operator", admin), denied);
         assert_eq!(guard.check_grant("operator", Some("owner")), denied);
         assert_eq!(
-            guard.check(2, Some("operator"), locked("member", true, admin)),
+            guard.check(2, Some("operator"), facts("member", true, admin)),
             denied
         );
         assert_eq!(
-            guard.check(2, Some("member"), locked("operator", true, admin)),
+            guard.check(2, Some("member"), facts("operator", true, admin)),
             denied
         );
-        assert_eq!(
-            guard.check(2, None, locked("operator", true, admin)),
-            denied
-        );
+        assert_eq!(guard.check(2, None, facts("operator", true, admin)), denied);
         assert_eq!(guard.check_grant("operator", operator), Ok(()));
         assert_eq!(guard.check_grant("owner", operator), Ok(()));
         assert_eq!(
-            guard.check(2, Some("member"), locked("operator", true, operator)),
+            guard.check(2, Some("member"), facts("operator", true, operator)),
             Ok(())
         );
         assert_eq!(
-            guard.check(2, None, locked("legacy", true, operator)),
+            guard.check(2, None, facts("legacy", true, operator)),
             Ok(())
         );
         assert_eq!(
-            guard.check(1, None, locked("operator", true, operator)),
+            guard.check(1, None, facts("operator", true, operator)),
             denied
         );
     }
@@ -325,19 +323,16 @@ mod tests {
         let operators = Operators::new("ops", ["operator"]);
         let scoped = ManagerGuard::keep(&["owner", "admin"])
             .unwrap()
-            .with_actor(1, ROLES)
+            .with_actor(FlyActor::trusted(1), ROLES)
             .with_operators_in(Some(&operators), "ops");
         let guard = scoped.with_operators_in(Some(&operators), "acme");
         let operator = Some("operator");
         let denied = Err(AccountError::Denied);
         assert_eq!(scoped.with_operators_in(None, "ops"), guard);
         assert_eq!(guard.check_grant("owner", operator), denied);
+        assert_eq!(guard.check(2, None, facts("owner", true, operator)), denied);
         assert_eq!(
-            guard.check(2, None, locked("owner", true, operator)),
-            denied
-        );
-        assert_eq!(
-            guard.check(2, Some("member"), locked("legacy", true, operator)),
+            guard.check(2, Some("member"), facts("legacy", true, operator)),
             denied
         );
     }

@@ -52,7 +52,7 @@ impl<'a> FlyAdmin<'a> {
         let Some(actor) = self.actor else {
             return Ok(());
         };
-        let actor_role = self.find_role(actor, tenant).await?;
+        let actor_role = self.find_role(actor.id(), tenant).await?;
         let checked = self
             .member_guard(tenant)?
             .check_grant(role, actor_role.as_deref());
@@ -69,7 +69,7 @@ impl<'a> FlyAdmin<'a> {
         let Some(operators) = operators else {
             return Err(self.failure(AccountError::Denied));
         };
-        let role = self.find_role(actor, &operators.tenant).await?;
+        let role = self.find_role(actor.id(), &operators.tenant).await?;
         match role {
             Some(role) if operators.roles.contains(&role) => Ok(()),
             _ => Err(self.failure(AccountError::Denied)),

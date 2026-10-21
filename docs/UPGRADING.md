@@ -12897,7 +12897,7 @@ admin.with_manager_guard(ManagerGuard::ALLOW_NONE).remove_member(user, "acme").a
 const ROLES: &'static [TenantRole] = &[TenantRole::manager("admin").label(Text::msg("role-admin"))];
 ```
 
-上面的改后写法按现行签名给出：`acting_as` 改名 `by_caller`、`LockedMembers` 改名 `MemberFacts`、`AccountResourceError` 改名 `FlyAccountResourceError`（`NoRoles` 改名 `RolesNotRegistered`）、`label_key` 并回 `label(Text)`、`Operators` 改为 owned，见 [fly-accounts-naming](#fly-accounts-naming)；`by_caller` 后来改名 `by_actor`，`FlyAdmin` 的改角色与移出不再收守卫，见 [fly-accounts-actor](#fly-accounts-actor)；`by_actor` 又改名 `with_actor`，见 [fly-accounts-operator-scope](#fly-accounts-operator-scope)。
+上面的改后写法按现行签名给出：`acting_as` 改名 `by_caller`、`LockedMembers` 改名 `MemberFacts`、`AccountResourceError` 改名 `FlyAccountResourceError`（`NoRoles` 改名 `RolesNotRegistered`）、`label_key` 并回 `label(Text)`、`Operators` 改为 owned，见 [fly-accounts-naming](#fly-accounts-naming)；`by_caller` 后来改名 `by_actor`，`FlyAdmin` 的改角色与移出不再收守卫，见 [fly-accounts-actor](#fly-accounts-actor)；`by_actor` 又改名 `with_actor`，见 [fly-accounts-operator-scope](#fly-accounts-operator-scope)；`MemberFacts` 又改名 `ManagerFacts`，`with_actor` 改收 `FlyActor`，见 [fly-accounts-entry](#fly-accounts-entry)。
 
 ## sdui-readonly-choice
 
@@ -12932,7 +12932,7 @@ Fly 账户的几处名字与它的错误码、审计动作和测试工具对不�
 |---|---|
 | `AccountResourceError` 改名 `FlyAccountResourceError`，变体 `NoRoles` 改名 `RolesNotRegistered`；`OperatorsError::NoRoles` 不变 | 改用新名字；`matches!(e, AccountResourceError::NoRoles)` 改写 `matches!(e, FlyAccountResourceError::RolesNotRegistered)` |
 | `AccountAdmin`、`AccountAdminRef`、`FlyAdmin` 与 `SeaOrmAccountService` 的 `create_tenant_with_member` 改名 `provision_tenant`，参数与返回值不变 | 改调新名字；自己实现 `AccountAdmin` 的 service 改方法名 |
-| `ManagerGuard::acting_as(caller, roles)` 改名 `by_caller`，`LockedMembers` 改名 `MemberFacts`，字段不变 | 改用新名字 |
+| `ManagerGuard::acting_as(caller, roles)` 改名 `by_caller`（现为 `with_actor(actor, roles)`），`LockedMembers` 改名 `MemberFacts`（现为 `ManagerFacts`），字段不变 | 改用现行名字 |
 | `TenantRole::label_key(key)` 删除，`TenantRole::label(Text)` 收与 `submit_label` 同一种值；`Text::msg` 改为 `const fn msg(key: &'static str)`，运行期拼出的 key 写 `Text::Message(key.into())`；`TenantRole` 不再是 `Copy` | `.label_key("role-admin")` 改写 `.label(Text::msg("role-admin"))`，`Text` 从 `kxed::plugins::livecell` 引入；向 `Text::msg` 传 `String` 的改写 `Text::Message(key.into())` |
 | `ListPage`、`CreatePage`、`EditPage` 与 `ViewPage` 的 `heading` 与 `subheading` 改收 `impl Into<Text>`，在每次 mount 时按页面语言解析 | 字面文案不用改；要按语言显示时传 `Text::msg(key)`，不必再在 mount 里存 `Language` |
 | `Operators` 改为 owned 的 `Operators { tenant: String, roles: Vec<String> }`，新增 `Operators::new(tenant, roles)`；`with_operators` 与 `UsersResource::new` 收 `Operators` | `Operators { tenant: "ops", roles: &["operator"] }` 改写 `Operators::new("ops", ["operator"])`；取自配置节时写 `Operators::new(&cfg.tenant, &cfg.roles)`，删掉转成 `Vec<&str>` 的那一行 |
@@ -12965,7 +12965,7 @@ admin.provision_tenant("acme", "Acme", user, "admin").await?;
 let guard = ManagerGuard::keep(&managers).unwrap().with_actor(actor, Roles::ROLES);
 ```
 
-上面的改后写法按现行签名给出：`by_caller` 后来改名 `by_actor`，见 [fly-accounts-actor](#fly-accounts-actor)；`by_actor` 又改名 `with_actor`，见 [fly-accounts-operator-scope](#fly-accounts-operator-scope)。
+上面的改后写法按现行签名给出：`by_caller` 后来改名 `by_actor`，见 [fly-accounts-actor](#fly-accounts-actor)；`by_actor` 又改名 `with_actor`，见 [fly-accounts-operator-scope](#fly-accounts-operator-scope)；`MemberFacts` 又改名 `ManagerFacts`，`with_actor` 的 `actor` 是 `actor_of` 取得的 `FlyActor`，见 [fly-accounts-entry](#fly-accounts-entry)。
 
 ## trait-bool-guard-code
 
@@ -13156,7 +13156,7 @@ let fallback = runtime.metrics_snapshot().upload_cleanup_fallback_total;
 
 引入提交：`79c7087b`（2026-10-20）、`377176cc`（2026-10-20）
 
-本节之后守卫上挂运维范围的 setter 改名 `with_operators_in`，运维范围从 `FlyAccounts::operators()` 读，见 [fly-accounts-entry](#fly-accounts-entry)；下面的改后写法已按现行签名给出。
+本节之后守卫上挂运维范围的 setter 改名 `with_operators_in`，运维范围从 `FlyAccounts::operators()` 读，`with_actor` 改收 `actor_of` 取得的 `FlyActor`，见 [fly-accounts-entry](#fly-accounts-entry)；下面的改后写法已按现行签名给出。
 
 `FlyAccounts::admin_for(actor)` 原来只在加入、改角色、移出与开通租户上判定，同一个句柄上的开户、建租户、停用、改密码、删号与两步验证不判定，handler 只写了 `access` 时租户管理员能删掉任意账户。自己构造的 `ManagerGuard` 不挂运维角色时，把运维角色当成谁都能改的旧角色。守卫上同时有 `by_actor` 与 `with_operator_roles` 两种 setter 前缀，后者收 `&[String]`，与账户 plugin 上的 `with_operators(Operators)` 不同名。`AccountAdmin` 的 `user_id` 与 `role` 与同一 trait 里的 find 族、`FlyAdmin` 的 `find_user_id` 与 `find_role` 不同名。`admin_for` 越权的 403 与并发改动的 409 不带 code。
 
@@ -13411,15 +13411,16 @@ rg -n 'sign_url\(|verify_url\(' -g '*.rs'
 
 ## fly-accounts-entry
 
-引入提交：`665b3d73`（2026-10-21）、`5e80ac40`（2026-10-21）、`5e324177`（2026-10-21）、`e7bd1155`（2026-10-21）
+引入提交：`665b3d73`（2026-10-21）、`5e80ac40`（2026-10-21）、`5e324177`（2026-10-21）、`e7bd1155`（2026-10-21）、Unreleased
 
-`admin_for(actor)` 的 `actor` 只说取自 `Viewer`，`admin_for` 收裸 `i64`，误传请求体里的 id 也能编译；`actor_of` 不看 token 的 abilities，收窄成 `orders:read` 的 token 也能代登录者加成员。HTTP handler 要自己把 `subject` 解析成账户 id，也没人核对它属于账户所属的 guard。自己组合守卫要传 `&Operators`，`FlyAccounts` 却不公开登记的那一份，应用只能再存一份副本。守卫上的 `with_operators(&operators, tenant)` 与账户 plugin 上登记用的 `with_operators(operators)` 同名不同形，租户不符时原样返回，先前对运维租户挂上的运维范围留在守卫上。`admin_for` 越权的 403 沿用登录页的「sign in again」文案。自己构造账户 service 时 guard 要在 `FlyAccounts` 与 `SeaOrmAccountService` 上各写一次，漏写 service 一侧时跨 guard 的核对不生效；`with_guard` 在 `FlyAccounts` 上是用户体系，在 `FlyAdmin` 上却是保住管理员的守卫。`member_role` 与 `is_session_valid` 返回 `AccountError`，HTTP handler 里不能与 `FlyAdmin` 一样直接 `?`；`account_id` 把 `007` 与 `+7` 也解析成账户 7。
+`admin_for(actor)` 的 `actor` 只说取自 `Viewer`，`admin_for` 与 `ManagerGuard::with_actor` 收裸 `i64`，误传请求体里的 id 也能编译；`actor_of` 不看 token 的 abilities，收窄成 `orders:read` 的 token 也能代登录者加成员。HTTP handler 要自己把 `subject` 解析成账户 id，也没人核对它属于账户所属的 guard。自己组合守卫要传 `&Operators`，`FlyAccounts` 却不公开登记的那一份，应用只能再存一份副本。守卫上的 `with_operators(&operators, tenant)` 与账户 plugin 上登记用的 `with_operators(operators)` 同名不同形，租户不符时原样返回，先前对运维租户挂上的运维范围留在守卫上。`admin_for` 越权的 403 沿用登录页的「sign in again」文案。自己构造账户 service 时 guard 要在 `FlyAccounts` 与 `SeaOrmAccountService` 上各写一次，漏写 service 一侧时跨 guard 的核对不生效；`with_guard` 在 `FlyAccounts` 上是用户体系，在 `FlyAdmin` 上却是保住管理员的守卫。`member_role` 与 `is_session_valid` 返回 `AccountError`，HTTP handler 里不能与 `FlyAdmin` 一样直接 `?`；`account_id` 把 `007` 与 `+7` 也解析成账户 7。
 
-现在 handler 写 `accounts.admin_for(accounts.actor_of(&viewer).await?)?`，`viewer` 是 Livecell 动作的 viewer 或 HTTP handler 参数 `RequestViewer`，`actor_of` 返回只有它能构造的 `FlyActor`，abilities 不含 `*` 的 token 是 403；守卫上的 setter 叫 `with_operators_in`，运维范围用 `FlyAccounts::operators()` 读。guard 只在 `FlyAccounts::with_guard` 写一次，start 时交给 service；`FlyAdmin` 换守卫叫 `with_manager_guard`；由 viewer 取值的两个方法都带 `_of`（`actor_of`、`member_role_of`）；`FlyAccounts` 在 handler 里调用的方法（`admin`、`admin_for`、`actor_of`、`manager_guard`、`member_role_of`、`is_session_valid`）都返回 `AppErr`，构造器 `new` 与 `with_guard` 不在其内。规则见 [FLY 的参考实现](FLY.md#参考实现-seaormaccountservice)。
+现在 handler 写 `accounts.admin_for(accounts.actor_of(&viewer).await?)?`，`viewer` 是 Livecell 动作的 viewer 或 HTTP handler 参数 `RequestViewer`，`actor_of` 返回 `FlyActor`，`admin_for` 与 `ManagerGuard::with_actor` 都收它，abilities 不含 `*` 的 token 是 403；守卫上的 setter 叫 `with_operators_in`，运维范围用 `FlyAccounts::operators()` 读。guard 只在 `FlyAccounts::with_guard` 写一次，start 时交给 service；`FlyAdmin` 换守卫叫 `with_manager_guard`；由 viewer 取值的两个方法都带 `_of`（`actor_of`、`member_role_of`）；`FlyAccounts` 在 handler 里调用的方法（`admin`、`admin_for`、`actor_of`、`manager_guard`、`member_role_of`、`is_session_valid`）都返回 `AppErr`，构造器 `new` 与 `with_guard` 不在其内。规则见 [FLY 的参考实现](FLY.md#参考实现-seaormaccountservice)。
 
 | 改动 | 迁移 |
 |---|---|
-| 新增 `FlyAccounts::actor_of(&viewer) -> Result<i64, AppErr>`：匿名 401 `unauthorized`，viewer 不属于账户所属 guard 或 subject 不是账户 id 时 403 `fly_account_denied` | handler 里手写的 `subject().parse::<i64>()` 改为 `accounts.actor_of(&viewer)?`，HTTP handler 加参数 `RequestViewer` |
+| 新增 `FlyAccounts::actor_of`，签名是 `async fn actor_of(&viewer) -> Result<FlyActor, AppErr>`：匿名 401 `unauthorized`，viewer 不属于账户所属 guard 或 subject 不是账户 id 时 403 `fly_account_denied`；`admin_for` 改收 `FlyActor`（`actor.id()` 读出账户 id）。本节早先的 `actor_of` 不是 async、返回 `i64` | handler 里手写的 `subject().parse::<i64>()` 改为 `accounts.actor_of(&viewer).await?`，HTTP handler 加参数 `RequestViewer`；按早先签名写的 `actor_of(&viewer)?` 改写 `actor_of(&viewer).await?`；测试里直接传账户 id 给 `admin_for` 的改为先经 `actor_of` 取得，或写 `FlyActor::trusted(id)` |
+| `ManagerGuard::with_actor` 改为 `with_actor(actor: FlyActor, roles)`；`FlyActor` 定义在 `kxed_livecell_fly::account`，`kxed::plugins::livecell::FlyActor` 仍可用，新增 `FlyActor::trusted(id)` 给 id 来自服务端数据的运维命令、Seeder 与测试 | `with_actor(actor.id(), roles)` 改写 `with_actor(actor, roles)`；手里只有账户 id 且已核对过 guard 时写 `with_actor(FlyActor::trusted(id), roles)` |
 | 新增 `FlyAccounts::operators() -> Option<&Operators>`，读回 `with_operators` 登记的那一份 | 删掉应用为组合守卫另存的 `Operators` 副本 |
 | `ManagerGuard::with_operators(&operators, tenant)` 改名 `with_operators_in(accounts.operators(), tenant)`，第一个参数是 `Option<&Operators>`；为 `None` 或 `tenant` 不是 `operators.tenant` 时去掉先前挂上的运维范围，不再原样返回 | 改调新名字，传 `FlyAccounts::operators()` 的返回值，按 `Some` 与 `None` 分开写的 `match` 删掉；账户 plugin 与 `FlyAccounts` 上登记用的 `with_operators(operators)` 不变 |
 | 经 `admin_for(actor)` 取得的 `FlyAdmin` 改角色与移出时，运维范围只取 `with_operators` 登记的那一份：`with_manager_guard` 换上的守卫自己挂的运维范围不再算数，没有登记时谁都不是运维 | 要让运维在成员写入里不受上限，在账户 plugin 或 `FlyAccounts` 上 `with_operators` 登记 |
@@ -13429,13 +13430,12 @@ rg -n 'sign_url\(|verify_url\(' -g '*.rs'
 | `FlyAdmin::with_guard(ManagerGuard)` 改名 `with_manager_guard`，与选用户体系的 `FlyAccounts::with_guard` 分开；`AccountAdmin` 与 `AccountAdminRef` 的 `update_member`、`remove_member` 收 `ManagerGuard` 的参数改叫 `manager_guard` | `admin.with_guard(ManagerGuard::..)` 改写 `admin.with_manager_guard(ManagerGuard::..)`；参数改名不影响调用 |
 | `FlyAccounts::member_role_of` 与 `is_session_valid` 的错误类型由 `AccountError` 改为 `AppErr`，与 `FlyAdmin` 同一张转换表 | HTTP handler 里删掉自己写的映射，直接 `?`；Store 里原来直接 `?` 转成 `ResourceError` 的改写 `.map_err(into_resource_error)?` |
 | `FlyAdmin` 与 `fly` 命令的 403 `fly_account_denied` 文案改为说明调用者无权做这项改动、什么都没改；code 与状态码不变，`FlyTwoFactor::login` 的 403 保留登录页文案 | 按文案匹配的脚本改认 code |
-| `FlyAccounts::actor_of` 改为 `async fn actor_of(&viewer) -> Result<FlyActor, AppErr>`，`admin_for` 改收 `FlyActor`（`actor.id()` 读出账户 id）；新增的 `FlyActor` 只有 `actor_of` 能构造 | `actor_of(&viewer)?` 改写 `actor_of(&viewer).await?`；交给 `ManagerGuard::with_actor` 等收 id 的入口时写 `actor.id()`；测试里直接传账户 id 给 `admin_for` 的改为先经 `actor_of` 取得 |
 | `kxed_livecell_fly::account::MemberFacts` 改名 `ManagerFacts`，字段不变：它是 `ManagerGuard::check` 的输入，与 Fabric 放置用的同名类型分开 | 改用新名字 |
 | `FlyAccountPlugin` 的 start 把 `set_guard` 移到最后一步，start 中途失败不再留下绑定；`AccountService` 新增缺省方法 `clear_guard(&self, guard: &str)`，start 成功后的停机与回滚经它撤回绑定；新增 `kxed_livecell_fly::account::GuardBinding`（`set`、`clear`、`guard`、`accepts`），`SeaOrmAccountService` 用它保存 guard | 自己实现 `AccountService` 时用 `OnceLock` 写的只绑一次换成 `GuardBinding` 字段，`set_guard` 写 `self.guard.set(guard)`，`clear_guard` 写 `self.guard.clear(guard)` |
 | `actor_of` 与 `member_role_of` 按 viewer 的认证记录核对 token 范围：abilities 不含 `*` 的 token 在 `actor_of` 是 403 `fly_account_denied`，`member_role_of` 返回 `None`；认证记录已失效时两者是 401 | 要让 API token 代登录者写入或按成员角色判定，签发时保留缺省 abilities `["*"]`；只读集成用的收窄 token 改走自己按 abilities 判定的接口 |
 
 ```bash
-rg -n 'with_operators\(&|subject\(\)\.and_then|parse::<i64>\(\)|member_role\(|with_guard\(ManagerGuard|admin\.with_guard\(|SeaOrmAccountService::new|actor_of\(|admin_for\(' -g '*.rs'
+rg -n 'with_operators\(&|subject\(\)\.and_then|parse::<i64>\(\)|member_role\(|with_guard\(ManagerGuard|admin\.with_guard\(|SeaOrmAccountService::new|actor_of\(|admin_for\(|with_actor\(' -g '*.rs'
 ```
 
 改前：
@@ -13456,7 +13456,7 @@ let accounts = FlyAccounts::new("/account", "/admin", service)?.with_guard("admi
 let accounts = ctx.fly_accounts()?;
 let actor = accounts.actor_of(&viewer).await?;
 let admin = accounts.admin_for(actor)?;
-let guard = accounts.manager_guard()?.with_actor(actor.id(), Roles::ROLES);
+let guard = accounts.manager_guard()?.with_actor(actor, Roles::ROLES);
 let guard = guard.with_operators_in(accounts.operators(), tenant);
 admin.with_manager_guard(ManagerGuard::ALLOW_NONE).remove_member(user, "acme").await?;
 let role = accounts.member_role_of(&viewer).await?;

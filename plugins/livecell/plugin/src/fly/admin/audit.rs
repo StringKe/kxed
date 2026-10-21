@@ -2,6 +2,7 @@
 //! 只记账户 id、动作、租户与角色，不记密码、令牌与两步验证密钥。字段表见 SECURITY.md 的「Fly 账户」。
 
 use super::FlyAdmin;
+use kxed_livecell_fly::account::FlyActor;
 
 pub(super) const HANDLER: &str = "handler";
 pub(super) const COMMAND: &str = "command";
@@ -15,7 +16,7 @@ impl FlyAdmin<'_> {
         tenant: Option<&str>,
         role: Option<&str>,
     ) {
-        let (source, actor) = (self.source, self.actor);
+        let (source, actor) = (self.source, self.actor.map(FlyActor::id));
         tracing::info!(target: "kxed::livecell::admin", source, actor, action, user, tenant, role, "Fly account administration");
     }
 }

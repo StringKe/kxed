@@ -122,9 +122,13 @@ async fn rollback_and_shutdown_after_fly_started_release_the_binding() {
     let mut running = harness(&url, second).boot().await.unwrap();
     assert!(!service.set_guard("admin"), "the second start bound `shop`");
     running.shutdown().await.unwrap();
-    let mut running = harness(&url, first).boot().await.unwrap();
+    let mut running = harness(&url, first.clone()).boot().await.unwrap();
     assert!(!service.set_guard("shop"), "the third start bound `admin`");
     running.shutdown().await.unwrap();
+    // 停机既卸载了同一个 FlyAccounts（否则再 start 报已安装），也撤回了绑定。
+    let mut running = harness(&url, first).boot().await.unwrap();
+    running.shutdown().await.unwrap();
+    assert!(service.set_guard("shop"), "shutdown released `admin`");
     std::fs::remove_dir_all(directory).unwrap();
 }
 
