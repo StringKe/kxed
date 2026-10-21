@@ -95,14 +95,14 @@ target/debug/kxed-example-fly-tenant fly user disable bob
 照上文 [手动运行](#手动运行) 启动服务后，在另一个终端调用这两个接口。signup 匿名调用；invite 先按登录页的表单登录、把 session cookie 存进 `cookies.txt`，带 cookie 的写请求要带同源 `Origin`，否则 SecurityPlugin 的同源检查以 403 拒绝（规则见 [Security 的 CSRF](../../plugins/security/README.md)）：
 
 ```bash
-SEED_PASSWORD='<运行 db seed 时给的种子密码>'
+: "${SEED_PASSWORD:?先 export SEED_PASSWORD=<运行 db seed 时 KXED__FLY_TENANT__SEED_PASSWORD 的值>}"
 curl --silent --write-out ' %{http_code}\n' -H 'Content-Type: application/json' --data '{"username": "erin", "password": "erin-signup-password"}' http://127.0.0.1:8080/api/signup
 CSRF=$(curl --silent --cookie cookies.txt --cookie-jar cookies.txt http://127.0.0.1:8080/account/login | sed -n 's/.*name="csrf" type="hidden" value="\([^"]*\)".*/\1/p')
 curl --silent --output /dev/null --cookie cookies.txt --cookie-jar cookies.txt -H 'Origin: http://127.0.0.1:8080' --data-urlencode "csrf=$CSRF" --data-urlencode username=alice --data-urlencode "password=$SEED_PASSWORD" http://127.0.0.1:8080/account/login
 curl --silent --output /dev/null --write-out '%{http_code}\n' --cookie cookies.txt -H 'Origin: http://127.0.0.1:8080' -H 'Content-Type: application/json' --data '{"username": "erin", "role": "member"}' http://127.0.0.1:8080/api/t/acme/invite
 ```
 
-第一行把种子密码换成运行 `db seed` 时 `KXED__FLY_TENANT__SEED_PASSWORD` 的值，alice 用它登录；signup 那一行输出账户 id 与 `201`，最后一行输出 `204`。`src/tests.rs` 经应用的真实 router、认证中间件与限流器覆盖这些结局：signup 的 201、409、422 与带 `Retry-After` 的 429，invite 未登录的 401、收窄 token 与别的租户的 403，以及 alice 的 204；`src/orders/tests/signup.rs` 确认新账户在 acme 没有角色、读不到 acme 的订单。
+先在这个终端 `export SEED_PASSWORD=` 运行 `db seed` 时 `KXED__FLY_TENANT__SEED_PASSWORD` 的值（没设时第一行报错提示，这时不要继续往下贴），alice 用它登录；signup 那一行输出账户 id 与 `201`，最后一行输出 `204`。`src/tests.rs` 经应用的真实 router、认证中间件与限流器覆盖这些结局：signup 的 201、409、422 与带 `Retry-After` 的 429，invite 未登录的 401、收窄 token 与别的租户的 403，以及 alice 的 204；`src/orders/tests/signup.rs` 确认新账户在 acme 没有角色、读不到 acme 的订单。
 
 订单是 SeaORM 实体 `fly_orders`（`src/orders/entity.rs`）。新建、修改与删除走 `SeaOrmStore`：新建的 `DataScope` 固定租户与创建者，改删的 `DataScope` 在租户条件上再 `restrict`「创建者本人或本租户 admin」，admin 判定是写语句里的 `EXISTS` 子查询。先查权限再写的中间窗口里即使成员关系被撤销，写入也不会越权落地。列表与详情用同一实体按租户过滤，并经 `find_also_related` 带出创建者的显示名。
 

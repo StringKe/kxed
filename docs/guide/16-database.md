@@ -373,7 +373,7 @@ handler 用 `ctx.db()?` 取连接，SeaORM 返回的 `DbErr` 直接用 `?` 转�
 
 `note::Entity::insert(&ctx, model)?`、`insert_many` 与 `update_many` 返回 `TenantInsert`、`TenantInsertMany` 与 `TenantUpdateMany`，只能执行，不能再接 SeaORM 的 `on_conflict`。upsert 写 `.on_conflict_update([note::Column::Id], [note::Column::Title])?`，冲突行属于别的租户时不改写。
 
-MySQL 与 TiDB 上 `exec` 与 `exec_without_returning` 分不清写入与跳过，带冲突处理的 `exec_with_returning` 是 500 `database_backend_unsupported`、不发出语句。要知道是否写入时，不加冲突处理直接执行并匹配 409，或在 `ctx.transaction(3, |txn| ..)` 里先 `note::Entity::find_by_id(&ctx, id)?` 读出已有的行，再 `model.update(&ctx, &txn)` 或 `model.insert(&ctx, &txn)`。各执行方法在各后端的结局见 [冲突结局](../../plugins/seaorm/README.md#冲突结局)。
+MySQL 与 TiDB 上 `exec` 与 `exec_without_returning` 分不清写入与跳过，带冲突处理的 `exec_with_returning` 是 500 `database_backend_unsupported`、不发出语句。要知道是否写入时，不加冲突处理直接执行并匹配 409，或在 `ctx.transaction(3, |txn| ..)` 里先 `note::Entity::find_by_id(&ctx, id)?.one(&txn).await?` 读出已有的行，再 `model.update(&ctx, &txn)` 或 `model.insert(&ctx, &txn)`。各执行方法在各后端的结局见 [冲突结局](../../plugins/seaorm/README.md#冲突结局)。
 
 路径形如 `/tenants/{tenant}/notes` 的路由组再加 `tenant_route("tenant")`，路径里的租户与身份不符时 403 `tenant_mismatch`。不带租户条件的写法清单与 Task 里的用法见 [SeaORM plugin](../../plugins/seaorm/README.md#多租户作用域)。
 

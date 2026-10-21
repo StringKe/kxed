@@ -1,4 +1,4 @@
-use super::FaultStore;
+use super::{untimed_host, FaultStore};
 use crate::cron_service::{future_once, wait_occurrences};
 use crate::service_support::{settings, settled, Host, Probe};
 use crate::support::DatabaseFixture;
@@ -177,7 +177,7 @@ async fn lost_occurrence_commit_reply_does_not_repeat_work_after_restart() {
     let fixture = DatabaseFixture::new().await;
     let store = FaultStore::new(fixture.store.clone());
     store.lose_cron_advance_reply.store(true, Ordering::Release);
-    let host = Host::new(store.clone(), 1).await;
+    let host = untimed_host(store.clone()).await;
     let schedule = host
         .service
         .schedule_cron(

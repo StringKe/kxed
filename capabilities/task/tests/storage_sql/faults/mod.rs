@@ -1,5 +1,5 @@
-use super::service_support::{until, Host, Probe};
-use super::support::DatabaseFixture;
+use super::service_support::{settings, until, Host, Probe, UNTESTED_LEASE};
+use super::support::{DatabaseFixture, UNTESTED_DEADLINE};
 use kxed_task::storage::{CronAdmission, CronAdvance, SqlTaskStore, TaskLease};
 use kxed_task::{TaskId, TaskOutcome, TaskStatus};
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, AtomicUsize};
@@ -107,6 +107,14 @@ pub(crate) struct FaultStore {
     fail_cron_cancels: AtomicUsize,
     /// 还能成功几次死信重放的写入，用完后返回 `Unavailable`。
     pub(crate) requeues_before_failure: AtomicUsize,
+}
+
+/// 用例不测期限时，把租约与 control timeout 放宽到不会被满载下的真实存储写入超过。
+pub(crate) async fn untimed_host(store: Arc<FaultStore>) -> Host {
+    let mut config = settings();
+    config.storage_lease_duration = UNTESTED_LEASE;
+    config.control_timeout = Some(UNTESTED_DEADLINE);
+    Host::with_settings(store, 1, config).await
 }
 
 impl FaultStore {
