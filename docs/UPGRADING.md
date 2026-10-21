@@ -13343,7 +13343,7 @@ assert!(!error.may_have_executed());
 
 ## seaorm-tenant-write-builders
 
-引入提交：`dbe40b11`（2026-10-20）、`420f5216`（2026-10-21）、`d994871e`（2026-10-21）、Unreleased
+引入提交：`dbe40b11`（2026-10-20）、`420f5216`（2026-10-21）、`d994871e`（2026-10-21）、`3f5e61c1`（2026-10-21）
 
 `#[tenant]` 实体的 `Entity::insert(&ctx, model)?`、`insert_many(&ctx, models)?` 与 `update_many(&ctx, ..)?` 原来返回 SeaORM 的 `Insert`、`InsertMany` 与 `UpdateMany`，返回之后还能追加 `on_conflict`、`col_expr` 与 `set`：主键全局唯一时，一个租户提交别的租户的主键做 upsert，DO UPDATE 会改写别的租户的行；返回后再给租户列赋值，会把当前租户的整批行移到别的租户。现在三者返回只有执行方法的包装类型，upsert 走带租户条件的 `on_conflict_update`。
 
@@ -13381,7 +13381,7 @@ order::Entity::insert(&ctx, draft)?
 
 ## database-backend-unsupported
 
-引入提交：Unreleased
+引入提交：`3f5e61c1`（2026-10-21）
 
 SeaORM 的 `DbErr::BackendNotSupported` 经 `?` 转成的 `AppErr` 原来与未归类的库错误共用 500 `database_failed`，前者是 `Settled`、后者是 `Indeterminate`，只看 code 分不出能不能重发。现在前者的 code 改为 `database_backend_unsupported`，状态 500 与 `Settled` 分类不变，`database_failed` 只剩 `Indeterminate` 一种。分类口径见 [SPEC 3.2](SPEC.md#32-官方插件和请求-pipeline)。
 
@@ -13410,7 +13410,7 @@ rg -n 'sign_url\(|verify_url\(' -g '*.rs'
 
 ## fly-accounts-entry
 
-引入提交：`665b3d73`（2026-10-21）、`5e80ac40`（2026-10-21）、`5e324177`（2026-10-21）、Unreleased
+引入提交：`665b3d73`（2026-10-21）、`5e80ac40`（2026-10-21）、`5e324177`（2026-10-21）、`e7bd1155`（2026-10-21）
 
 `admin_for(actor)` 的 `actor` 只说取自 `Viewer`，`admin_for` 收裸 `i64`，误传请求体里的 id 也能编译；`actor_of` 不看 token 的 abilities，收窄成 `orders:read` 的 token 也能代登录者加成员。HTTP handler 要自己把 `subject` 解析成账户 id，也没人核对它属于账户所属的 guard。自己组合守卫要传 `&Operators`，`FlyAccounts` 却不公开登记的那一份，应用只能再存一份副本。守卫上的 `with_operators(&operators, tenant)` 与账户 plugin 上登记用的 `with_operators(operators)` 同名不同形，租户不符时原样返回，先前对运维租户挂上的运维范围留在守卫上。`admin_for` 越权的 403 沿用登录页的「sign in again」文案。自己构造账户 service 时 guard 要在 `FlyAccounts` 与 `SeaOrmAccountService` 上各写一次，漏写 service 一侧时跨 guard 的核对不生效；`with_guard` 在 `FlyAccounts` 上是用户体系，在 `FlyAdmin` 上却是保住管理员的守卫。`member_role` 与 `is_session_valid` 返回 `AccountError`，HTTP handler 里不能与 `FlyAdmin` 一样直接 `?`；`account_id` 把 `007` 与 `+7` 也解析成账户 7。
 
@@ -13482,7 +13482,7 @@ rg -n 'i18n_missing_total|presence_missed_delivery_total|missing_total\(' -g '*.
 
 ## sdui-navigation-closures
 
-引入提交：Unreleased
+引入提交：`7924375d`（2026-10-21）
 
 导航条目上的两个闭包变体不合 [NAMING 第 3 节](NAMING.md#3-方法与函数) 的后缀规则：有裸名 `active` 的自定义激活判定写成了全仓唯一的 `_when` 后缀，收异步授权回调的方法借用了表示「指向某个目标」与限时变体的 `_for`。现在激活判定按「有裸名 `x` 时闭包变体写 `x_with`」改名 `active_with`；授权回调没有同名裸操作，按「没有裸名时多收一个回调」改名 `authorize_with`，与条目上的 `public()` 和 `needs_authorization()` 同一个词。参数、求值时机与结果都不变。
 
