@@ -1,6 +1,6 @@
 use super::sql::{begin, failed, DEAD_LETTER, OUTBOX, PROGRESS};
 use crate::SearchError;
-use kxed_plugin_seaorm::sea_orm::{ConnectionTrait, DatabaseConnection};
+use kxed_plugin_seaorm::sea_orm::{ConnectionTrait, DatabaseConnection, Statement};
 use kxed_plugin_seaorm::SqlDialect;
 
 const MYSQL_OPTIONS: &str = " ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin";
@@ -93,14 +93,15 @@ async fn create(db: &impl ConnectionTrait, dialect: SqlDialect) -> Result<(), Se
             .map_err(failed("search sync migration"))?;
     }
     add_previous_column(db, dialect).await?;
-    if mysql {
-        return Ok(());
-    }
     let separate = outbox_indexes
         .iter()
         .map(|index| (OUTBOX, index))
         .chain(dead_letter_indexes.iter().map(|index| (DEAD_LETTER, index)));
     for (table, (name, columns)) in separate {
+        if mysql {
+            add_mysql_index(db, table, name, columns).await?;
+            continue;
+        }
         db.execute_unprepared(&format!(
             "CREATE INDEX IF NOT EXISTS {name} ON {table} ({columns})"
         ))
@@ -108,6 +109,49 @@ async fn create(db: &impl ConnectionTrait, dialect: SqlDialect) -> Result<(), Se
         .map_err(failed("search sync migration"))?;
     }
     Ok(())
+}
+
+/// 表已存在时内联索引不生效，缺的索引单独补建。MySQL 没有 `CREATE INDEX IF NOT EXISTS`，
+/// 多进程同时补建时后到者报重复索引，再查一次确认索引已存在即可。
+async fn add_mysql_index(
+    db: &impl ConnectionTrait,
+    table: &str,
+    name: &str,
+    columns: &str,
+) -> Result<(), SearchError> {
+    if mysql_index_exists(db, table, name).await? {
+        return Ok(());
+    }
+    match db
+        .execute_unprepared(&format!("CREATE INDEX {name} ON {table} ({columns})"))
+        .await
+    {
+        Ok(_) => Ok(()),
+        Err(_) if mysql_index_exists(db, table, name).await? => Ok(()),
+        Err(error) => Err(failed("search sync migration")(error)),
+    }
+}
+
+async fn mysql_index_exists(
+    db: &impl ConnectionTrait,
+    table: &str,
+    name: &str,
+) -> Result<bool, SearchError> {
+    let sql = format!(
+        "SELECT COUNT(*) FROM information_schema.statistics \
+         WHERE table_schema = DATABASE() AND table_name = '{table}' AND index_name = '{name}'"
+    );
+    let row = db
+        .query_one_raw(Statement::from_string(db.get_database_backend(), sql))
+        .await
+        .map_err(failed("search sync migration check"))?;
+    let found = match row {
+        Some(row) => row
+            .try_get_by_index::<i64>(0)
+            .map_err(failed("search sync migration check"))?,
+        None => 0,
+    };
+    Ok(found > 0)
 }
 
 /// `ADD COLUMN IF NOT EXISTS` 与建索引一样无事可做也先拿表锁，`previous_index` 因此也在探测列里。

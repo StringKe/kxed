@@ -113,6 +113,7 @@ scenarios!(
     gap::a_rebuild_gap_keeps_double_writing,
     schema::migrate_skips_ddl_while_writers_hold_the_outbox,
     schema::blocked_migration_fails_closed,
+    schema::a_dropped_claim_index_is_rebuilt,
     rebuild::a_rejecting_rebuild_target_is_abandoned_without_failing_the_index,
     rebuild::abandon_rebuild_stops_double_writes_and_drops_the_target,
     rebuild::an_abandoned_preparing_target_is_dropped_after_the_caller_leaves,

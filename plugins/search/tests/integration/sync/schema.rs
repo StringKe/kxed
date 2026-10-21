@@ -17,6 +17,28 @@ pub async fn migrate_skips_ddl_while_writers_hold_the_outbox(fixture: &Fixture) 
     writer.rollback().await.unwrap();
 }
 
+/// 已有表上删掉的索引在下次迁移时补建，MySQL 族的内联索引只在建表时生效，也要补。
+pub async fn a_dropped_claim_index_is_rebuilt(fixture: &Fixture) {
+    let drop = match fixture.db.get_database_backend() {
+        DbBackend::MySql => "DROP INDEX kxed_search_outbox_claim ON kxed_search_outbox",
+        _ => "DROP INDEX kxed_search_outbox_claim",
+    };
+    fixture.db.execute_unprepared(drop).await.unwrap();
+    let missing = kxed_plugin_seaorm::schema_current(
+        &fixture.db,
+        &[] as &[&str],
+        &["kxed_search_outbox_claim"],
+    );
+    assert!(!missing.await.unwrap());
+    sync::migrate(&fixture.db).await.unwrap();
+    let restored = kxed_plugin_seaorm::schema_current(
+        &fixture.db,
+        &[] as &[&str],
+        &["kxed_search_outbox_claim"],
+    );
+    assert!(restored.await.unwrap());
+}
+
 /// PostgreSQL 上缺索引时迁移要执行 DDL；业务事务持有 outbox 锁时它在 `lock_timeout` 后失败，
 /// 而不是无限排队。锁释放后再次迁移补齐结构。
 pub async fn blocked_migration_fails_closed(fixture: &Fixture) {

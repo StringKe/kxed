@@ -1051,7 +1051,7 @@
 - 已读通知不再用 `opacity: 0.7` 弱化：标题与正文取次要文字色 `--kxed-muted`，色条换成边框色，对比度不低于 4.5:1。
 - Cache 进程内后端的锁表有界：每进程至多 65536 把同时存活的锁，满时新 key 的 `try_lock` 与 `run_exclusive` 返回 `CacheError::Unavailable`（503 `cache_unavailable`）并写一条 warn；到期的锁按到期顺序弹出，取锁不再在全局锁下扫描全表。见 [LIMITS](docs/LIMITS.md)。
 - Cache 文档的 Redis 淘汰策略统一为锁与缓存共用的 Redis 要求 `noeviction`，EC2 与 Kubernetes 部署文档不再把 `volatile-*` 列为可选项，并写出锁 key `kxed:cache:<prefix>:lock:<key>`；HTTP 防重复提交改为 `insert_if_absent` 按时间窗去重，`run_exclusive` 只用于同一时刻只跑一份。见 [cache README 的 Redis 后端](plugins/cache/README.md#redis-后端)。
-- notify 与 search 的 outbox 领取索引 `kxed_notify_outbox_claim`、`kxed_search_outbox_claim` 的列序由 `(lease_until, id)` 改为 `(id, lease_until)`：领取语句按 id 序取到期行，原列序下规划器可能取出全部到期行再排序，积压大时每轮成本随积压增长；现在沿索引过滤并在 LIMIT 处停下。已建出旧索引的库保留旧列序：search 的索引删掉后下次启动按新列序重建；notify 的建表迁移不会重跑，手动删掉旧索引后执行 `CREATE INDEX kxed_notify_outbox_claim ON kxed_notify_outbox (id, lease_until)`。
+- notify 与 search 的 outbox 领取索引 `kxed_notify_outbox_claim`、`kxed_search_outbox_claim` 的列序由 `(lease_until, id)` 改为 `(id, lease_until)`：领取语句按 id 序取到期行，原列序下规划器可能取出全部到期行再排序，积压大时每轮成本随积压增长；现在沿索引过滤并在 LIMIT 处停下。已建出旧索引的库保留旧列序：search 的索引删掉后下次启动按新列序重建，MySQL 与 TiDB 上同样补建；notify 的建表迁移不会重跑，手动删掉旧索引后执行 `CREATE INDEX kxed_notify_outbox_claim ON kxed_notify_outbox (id, lease_until)`。
 
 ### 修复
 
