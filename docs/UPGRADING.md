@@ -13313,7 +13313,7 @@ CADDY_SITE_ADDRESS=api.example.com
 
 ## config-error-settled
 
-引入提交：`1ffd89c6`（2026-10-20）、`d72356b8`（2026-10-21）
+引入提交：`1ffd89c6`（2026-10-20）
 
 [wiring-usage-errors](#wiring-usage-errors) 把接线与用法错误改成未执行的 `Settled` 之后，handler 里经 `?` 转来的 `ConfigError` 仍按 500 落在 `Indeterminate`，`CallRetry::idempotent()`（[failure-classes](#failure-classes)）、`at_least_once` 的 Task 与 durable 订阅会把必然再失败的调用一直重发。配置在启动期一次装入、运行期不重载，重试读到同一份配置，所以它与 `AppErr::wiring` 同一分类。
 
@@ -13577,7 +13577,7 @@ rg -n '\b(local_online_count|local_online|cluster_online|NodeCapabilities|Connec
 
 ## counter-getter-names
 
-引入提交：`e66fd513`（2026-10-21）、Unreleased
+引入提交：`e66fd513`（2026-10-21）、`220c7227`（2026-10-21）
 
 读计数器的公开 getter 有三种写法：session 与 security 用复数名词（evictions、forwarded_header_ignores），auth 的满额计数用单数状态名词（login_limit_saturation），Fabric 保留 `_total`，按指标名推不出方法名。现在按 [NAMING 第 7 节](NAMING.md#7-指标告警日志与-span) 与快照字段同形：取指标名去掉 `kxed_<域>_` 后的词，保留 `_total`，按标签读单项时参数名与标签名相同；`code-shape` 拒绝 `impl <X>Metrics` 块里返回 `u64` 却不以 `_total` 结尾的 `pub fn`，其他固有 impl 里只读同文件中仅经 `fetch_add` 累加的原子、返回 `u64` 的 `pub fn` 同样要以 `_total` 结尾。返回值、计数口径与指标名都不变。
 

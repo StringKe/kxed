@@ -8,8 +8,8 @@ use super::{
     known_issues, layout, licenses, metric_names, metrics, naming_exceptions, non_exhaustive,
     ownership, paragraph_length, patch_markers, patch_retirement, patches, plugin_index, prelude,
     process_local, read, releasing, removed_names, repetition, rule_tables, snippets, spec_modules,
-    table_columns, tools, translations, upgrading, verification_claims, verification_index,
-    verification_unknowns, Tracked,
+    table_columns, tools, translations, upgrading, upgrading_history, verification_claims,
+    verification_index, verification_unknowns, Tracked,
 };
 use crate::guide_check::catalog;
 use anyhow::Result;
@@ -134,7 +134,7 @@ fn changelog_and_upgrading(root: &Path, tracked: &Tracked) -> Result<Vec<String>
         let source = read(root, upgrading::UPGRADING)?;
         failures.extend(upgrading::check(&source, &unreleased));
         if root.join(".git").exists() {
-            failures.extend(upgrading::history(root, &source)?);
+            failures.extend(upgrading_history::history(root, &source)?);
         }
     }
     Ok(failures)

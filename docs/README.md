@@ -96,7 +96,7 @@ kxed 由单人维护。接手维护或做较大改动前，按下表取得上下
 | 标「摘自」的不编译块与源文件一致 | `excerpts.rs` |
 | 英文版与原文对应 | `translations.rs` |
 | full-backend 的 curl 带认证 | `curl.rs` |
-| 告警数、CHANGELOG 破坏性变化与迁移措辞条目到 UPGRADING 的链接、CHANGELOG 条目长度、引入提交、发布顺序、前置工具、指标与错误码 | `alerts.rs`、`changelog.rs`、`upgrading.rs`、`releasing.rs`、`tools.rs`、`metrics.rs`、`codes.rs`、`sources.rs` |
+| 告警数、CHANGELOG 破坏性变化与迁移措辞条目到 UPGRADING 的链接、CHANGELOG 条目长度、引入提交、发布顺序、前置工具、指标与错误码 | `alerts.rs`、`changelog.rs`、`upgrading.rs`、`upgrading_history.rs`、`releasing.rs`、`tools.rs`、`metrics.rs`、`codes.rs`、`sources.rs` |
 | 提交哈希可达 | `commits.rs` |
 | 集群一致键、散文里的配置键、跨键表与代码 `defaults()` 的缺省值、进程内数据面表 | `cluster_keys.rs`、`config_keys.rs`、`config_defaults.rs`、`process_local.rs` |
 | 轮次命令副本 | `round_commands.rs` |

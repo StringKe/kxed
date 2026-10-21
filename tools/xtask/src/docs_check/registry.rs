@@ -68,8 +68,8 @@ pub const RULES: &[Rule] = &[
         text: "full-backend curl examples carry authorization",
     },
     Rule {
-        modules: &["alerts.rs", "changelog.rs", "upgrading.rs", "releasing.rs", "tools.rs", "metrics.rs", "codes.rs", "sources.rs"],
-        text: "alert counts, tests and Kxed<Domain><Subject><State> alert names, upgrade links from breaking changes and from other CHANGELOG entries that ask applications to change code, CHANGELOG entries within 600 characters with no list marker mid-line and none repeated or contained whole in another entry of the same section, upgrade-section commits, including every later commit that added table rows to the section, the publish order table, the prerequisite table, metric names, DESIGN metric labels and error codes match the code",
+        modules: &["alerts.rs", "changelog.rs", "upgrading.rs", "upgrading_history.rs", "releasing.rs", "tools.rs", "metrics.rs", "codes.rs", "sources.rs"],
+        text: "alert counts, tests and Kxed<Domain><Subject><State> alert names, upgrade links from breaking changes and from other CHANGELOG entries that ask applications to change code, CHANGELOG entries within 600 characters with no list marker mid-line and none repeated or contained whole in another entry of the same section, upgrade-section commits, including every later commit that also changed files outside docs/ and CHANGELOG.md and added table rows to the section (followed across section renames), the publish order table, the prerequisite table, metric names, DESIGN metric labels and error codes match the code",
     },
     Rule {
         modules: &["naming_exceptions.rs"],

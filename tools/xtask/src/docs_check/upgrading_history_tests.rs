@@ -1,4 +1,4 @@
-use super::upgrading::{gains, parse_log, unlisted, Change, Hunk};
+use super::upgrading_history::{code_commits, gains, parse_log, unlisted, Change, Hunk};
 
 const HEAD: &str = "# 升级\n\n## a\n\n引入提交：`11111111`（2026-10-01）\n\n| 改前 | 改后 |\n|---|---|\n| x | y |\n| z | w |\n\n## b\n\n引入提交：Unreleased\n\n| 改前 | 改后 |\n|---|---|\n| p | q |\n| r | s |\n```text\n| 不是表格 |\n```\n";
 
@@ -6,6 +6,7 @@ fn change(commit: &str, start: usize, added: usize, removed: &[&str]) -> Change 
     Change {
         commit: commit.to_owned(),
         date: "2026-10-21".to_owned(),
+        code: true,
         hunks: vec![Hunk {
             start,
             added,
@@ -30,6 +31,49 @@ fn a_commit_that_adds_rows_must_be_listed_in_the_section() {
         "引入提交：`11111111`（2026-10-01）、`22222222`（2026-10-21）",
     );
     assert!(failures(&listed, &changes).is_empty());
+}
+
+#[test]
+fn a_docs_only_commit_that_adds_rows_is_not_an_introduction() {
+    let mut changes = [change("2222222222", 10, 1, &[])];
+    changes[0].code = false;
+    assert!(gains(HEAD, &changes).is_empty());
+    assert!(failures(HEAD, &changes).is_empty());
+}
+
+#[test]
+fn only_commits_touching_files_outside_docs_and_changelog_count_as_code() {
+    let log = "\u{1}aaaaaaaaaa\n\ndocs/UPGRADING.md\nCHANGELOG.md\ndocs/en/guide/16-database.md\n\u{1}bbbbbbbbbb\n\ndocs/UPGRADING.md\nplugins/auth/src/metrics.rs\n\u{1}cccccccccc\n\nCHANGELOG.md\ndocs/UPGRADING.md\ntools/xtask/src/main.rs\n";
+    let code: Vec<String> = code_commits(log).into_iter().collect();
+    assert_eq!(code, ["bbbbbbbbbb", "cccccccccc"]);
+}
+
+#[test]
+fn rows_gained_under_an_old_title_are_reported_under_the_renamed_section() {
+    let renamed = change("3333333333", 3, 1, &["## old-a"]);
+    let changes = [renamed, change("2222222222", 10, 1, &[])];
+    assert_eq!(
+        failures(HEAD, &changes),
+        ["docs/UPGRADING.md:5: section `a` gained table rows in commit `22222222`, which its 引入提交： paragraph does not list; append `22222222`（2026-10-21）"]
+    );
+    let listed = HEAD.replace(
+        "引入提交：`11111111`（2026-10-01）",
+        "引入提交：`11111111`（2026-10-01）、`22222222`（2026-10-21）",
+    );
+    assert!(failures(&listed, &changes).is_empty());
+}
+
+#[test]
+fn a_gain_whose_section_is_missing_from_the_source_is_reported() {
+    let gained = [(
+        "gone".to_owned(),
+        "4444444444".to_owned(),
+        "2026-10-21".to_owned(),
+    )];
+    let found = unlisted(HEAD, &gained);
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert!(found[0]
+        .starts_with("docs/UPGRADING.md: section `gone` gained table rows in commit `44444444`"));
 }
 
 #[test]
