@@ -1,6 +1,7 @@
 //! 多租户作用域：`#[tenant]` 声明租户列，本模块按可信租户给查询加条件，写入时盖章并回读校验。
 
 mod builders;
+mod conflict;
 mod insert;
 mod write;
 

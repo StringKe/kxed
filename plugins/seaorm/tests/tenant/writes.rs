@@ -1,4 +1,4 @@
-use crate::conflicts::assert_refused;
+use crate::conflicts::{assert_refused, is_mysql};
 use crate::entities::{ledger, order, refusal, tenant, NOT_FOUND};
 use kxed_core::{CallFailure, FailureClass, StatusCode};
 use kxed_plugin_seaorm::sea_orm::sea_query::Expr;
@@ -193,18 +193,20 @@ pub async fn bulk_updates_reject_tenant_column_assignments(db: &DatabaseConnecti
     assert_eq!(stored(db).await, before);
 }
 
-/// 主键全局唯一时，一个租户拿别的租户的主键做 upsert：DO UPDATE 带租户条件，别的租户的行不变。
-/// MySQL 与 TiDB 的 ON DUPLICATE KEY UPDATE 带不了条件，执行时拒绝。
+/// 主键全局唯一时，一个租户拿别的租户的主键做 upsert：别的租户的行不变。PostgreSQL 与 SQLite 的 DO UPDATE 带租户条件；
+/// MySQL 与 TiDB 每列按冲突行的租户写回原值，`CLIENT_FOUND_ROWS` 下跳过的行报 1 行，更新了冲突行报 2 行。
 pub async fn upserts_do_not_rewrite_rows_of_another_tenant(db: &DatabaseConnection) {
     seed(db).await;
     let before = stored(db).await;
     let acme = tenant("acme");
-    order::Entity::insert(&acme, order::draft(3, "taken"))
+    let mysql = is_mysql(db);
+    let skipped = order::Entity::insert(&acme, order::draft(3, "taken"))
         .unwrap()
         .on_conflict_do_nothing()
         .exec_without_returning(db)
         .await
         .unwrap();
+    assert_eq!(skipped, u64::from(mysql));
     assert_eq!(
         stored(db).await,
         before,
@@ -216,24 +218,17 @@ pub async fn upserts_do_not_rewrite_rows_of_another_tenant(db: &DatabaseConnecti
             .on_conflict_update([order::Column::Id], [order::Column::Title])
             .unwrap()
     };
-    if db.get_database_backend() == DbBackend::MySql {
-        let error = upsert(3, "taken")
-            .exec_without_returning(db)
-            .await
-            .unwrap_err();
-        assert_eq!(error.status(), StatusCode::INTERNAL_SERVER_ERROR);
-        assert_eq!(error.class(), FailureClass::Settled);
-        assert!(!error.may_have_executed());
-        assert_eq!(stored(db).await, before);
-        return;
-    }
-
     let written = upsert(3, "taken").exec_without_returning(db).await.unwrap();
-    assert_eq!(written, 0, "the conflicting row belongs to globex");
+    assert_eq!(
+        written,
+        u64::from(mysql),
+        "the conflicting row belongs to globex"
+    );
     assert_eq!(stored(db).await, before);
-    for (id, title) in [(1, "renamed"), (4, "new")] {
+    let updated = if mysql { 2 } else { 1 };
+    for (id, title, rows) in [(1, "renamed", updated), (4, "new", 1)] {
         let written = upsert(id, title).exec_without_returning(db).await.unwrap();
-        assert_eq!(written, 1, "{id}");
+        assert_eq!(written, rows, "{id}");
     }
     assert_eq!(
         stored(db).await,

@@ -17,12 +17,12 @@ pub(crate) fn assert_refused(error: AppErr) {
     assert!(!error.may_have_executed());
 }
 
-fn is_mysql(db: &DatabaseConnection) -> bool {
+pub(crate) fn is_mysql(db: &DatabaseConnection) -> bool {
     db.get_database_backend() == DbBackend::MySql
 }
 
 /// 主键冲突时 `on_conflict_do_nothing()` 跳过写入，`exec` 是 409 而不是 500。MySQL 与 TiDB 的连接开着 `CLIENT_FOUND_ROWS`，
-/// 冲突报 1 行，`exec` 察觉不到；那里没有 RETURNING，按主键回读分不清新行与已有行，`exec_with_returning` 不发出语句。
+/// 冲突报 1 行，`exec` 与 `exec_without_returning` 察觉不到；那里没有 RETURNING，`exec_with_returning` 不发出语句。
 pub async fn skipped_inserts_are_settled_conflicts(db: &DatabaseConnection) {
     seed(db).await;
     let before = stored(db).await;
@@ -34,6 +34,12 @@ pub async fn skipped_inserts_are_settled_conflicts(db: &DatabaseConnection) {
     };
     let shared = Arc::new(db.clone());
     let own = skipped(1).exec(&shared).await;
+    let counted = skipped(3).exec_without_returning(db).await.unwrap();
+    assert_eq!(
+        counted,
+        u64::from(is_mysql(db)),
+        "a skipped row counts 1 only under CLIENT_FOUND_ROWS"
+    );
     if is_mysql(db) {
         own.unwrap();
         for id in [2, 3] {
@@ -54,12 +60,15 @@ pub async fn skipped_inserts_are_settled_conflicts(db: &DatabaseConnection) {
     };
     let all = many(&[1, 2]).exec(db).await;
     let all_returned = many(&[1, 2]).exec_with_returning(db).await.unwrap_err();
+    let all_counted = many(&[1, 3]).exec_without_returning(db).await.unwrap();
     if is_mysql(db) {
         all.unwrap();
         assert_refused(all_returned);
+        assert_eq!(all_counted, 2, "each skipped row counts 1");
     } else {
         assert_conflict(all.unwrap_err());
         assert_conflict(all_returned);
+        assert_eq!(all_counted, 0);
     }
     assert_eq!(
         stored(db).await,
@@ -74,14 +83,17 @@ pub async fn skipped_inserts_are_settled_conflicts(db: &DatabaseConnection) {
         assert_eq!(ids, [6], "only the inserted row is returned");
         return;
     }
-    // 新 id 不冲突，语句一旦发出就会写入；库里没有这两行才说明拒绝发生在发出语句之前。
+    // 新 id 不冲突，语句一旦发出就会写入；库里没有这几行才说明拒绝发生在发出语句之前。
     let kept = stored(db).await;
     assert_refused(skipped(6).exec_with_returning(db).await.unwrap_err());
     assert_refused(many(&[7]).exec_with_returning(db).await.unwrap_err());
+    let plain = order::Entity::insert_many(&acme, [order::draft(8, "plain")]).unwrap();
+    assert_refused(plain.exec_with_returning(db).await.unwrap_err());
     assert_eq!(stored(db).await, kept, "a refused call sends no statement");
 }
 
-/// 冲突行属于别的租户时 DO UPDATE 不改写它，`exec` 与 `exec_with_returning` 是同一个 409。
+/// 冲突行属于别的租户时不改写它。PostgreSQL 与 SQLite 上 `exec` 与 `exec_with_returning` 是同一个 409；
+/// MySQL 与 TiDB 上每列按冲突行的租户写回原值，跳过的行也报 1 行，`exec` 返回成功，`exec_with_returning` 不发出语句。
 pub async fn cross_tenant_upserts_are_settled_conflicts(db: &DatabaseConnection) {
     seed(db).await;
     let before = stored(db).await;
@@ -92,23 +104,34 @@ pub async fn cross_tenant_upserts_are_settled_conflicts(db: &DatabaseConnection)
             .on_conflict_update([order::Column::Id], [order::Column::Title])
             .unwrap()
     };
-    if is_mysql(db) {
-        assert_refused(upsert(3).exec(db).await.unwrap_err());
-        assert_refused(upsert(3).exec_with_returning(db).await.unwrap_err());
-        assert_eq!(stored(db).await, before);
-        return;
-    }
-
-    assert_conflict(upsert(3).exec(db).await.unwrap_err());
-    assert_conflict(upsert(3).exec_with_returning(db).await.unwrap_err());
     let many = || {
         order::Entity::insert_many(&acme, [order::draft(3, "taken")])
             .unwrap()
             .on_conflict_update([order::Column::Id], [order::Column::Title])
             .unwrap()
     };
+    if is_mysql(db) {
+        upsert(3).exec(db).await.unwrap();
+        many().exec(db).await.unwrap();
+        assert_eq!(many().exec_without_returning(db).await.unwrap(), 1);
+        assert_refused(upsert(3).exec_with_returning(db).await.unwrap_err());
+        assert_refused(many().exec_with_returning(db).await.unwrap_err());
+        assert_eq!(
+            stored(db).await,
+            before,
+            "the row of globex keeps its title"
+        );
+        // 同一租户的冲突行照常更新：语句确实发出了，上面的行不变来自租户条件。
+        upsert(1).exec(db).await.unwrap();
+        assert_eq!(stored(db).await[0], row(1, "acme", "taken"));
+        return;
+    }
+
+    assert_conflict(upsert(3).exec(db).await.unwrap_err());
+    assert_conflict(upsert(3).exec_with_returning(db).await.unwrap_err());
     assert_conflict(many().exec(db).await.unwrap_err());
     assert_conflict(many().exec_with_returning(db).await.unwrap_err());
+    assert_eq!(many().exec_without_returning(db).await.unwrap(), 0);
     assert_eq!(stored(db).await, before);
     let renamed = upsert(1).exec_with_returning(db).await.unwrap();
     assert_eq!((renamed.id, renamed.title.as_str()), (1, "taken"));

@@ -1,4 +1,4 @@
-use super::insert::{returning, MANY_RETURNING};
+use super::conflict::{returning, MANY_RETURNING};
 use super::{tenant_value, TenantScoped};
 use crate::lock_version::LockVersion;
 use crate::AsConnection;

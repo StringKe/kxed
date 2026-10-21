@@ -117,6 +117,9 @@ impl CallFailure for Kind {
     }
 }
 
+/// 一个 code 只对应一种分类：`database_failed` 是 `Indeterminate`，后端不支持的操作另用这个 `Settled` 的码。
+const BACKEND_UNSUPPORTED: &str = "database_backend_unsupported";
+
 /// 未归类的库错误是 `AppErr::internal`：响应体不带原文，日志只写错误类别与数据库错误码，`DbErr` 原文可能带连接串与 SQL。
 /// `BackendNotSupported` 在发出语句之前返回，换后端之前重试结果不变，是 `Settled` 的 [`AppErr::wiring`]。
 impl From<DbErr> for AppErr {
@@ -124,7 +127,7 @@ impl From<DbErr> for AppErr {
     fn from(error: DbErr) -> Self {
         if let DbErr::BackendNotSupported { db, ctx } = error {
             return AppErr::wiring(format_args!("database backend {db} does not support {ctx}"))
-                .with_code(Kind::Other.code());
+                .with_code(BACKEND_UNSUPPORTED);
         }
         let kind = classify(&error);
         if kind == Kind::Other {

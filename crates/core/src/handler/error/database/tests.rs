@@ -170,7 +170,7 @@ fn every_kind_maps_to_one_status_code_and_class() {
                 ctx: "INSERT RETURNING",
             },
             500,
-            "database_failed",
+            "database_backend_unsupported",
             FailureClass::Settled,
         ),
     ];
