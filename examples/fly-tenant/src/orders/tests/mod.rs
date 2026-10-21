@@ -10,6 +10,7 @@ use kxed::serde_json::{json, Value};
 use std::future::Future;
 use std::sync::Arc;
 
+mod signup;
 mod summary;
 
 fn block_on<F: Future>(future: F) -> F::Output {

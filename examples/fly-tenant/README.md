@@ -90,6 +90,8 @@ target/debug/kxed-example-fly-tenant fly user disable bob
 
 页面之外另有一个 JSON 接口 `POST /api/t/{tenant}/invite`（`src/invite.rs`），请求体 `{"username": "carol", "role": "member"}`：handler 用参数 `RequestViewer` 取登录者，经 `actor_of` 与 `admin_for` 按成员页同一组上限加入成员。未登录 401，别的用户体系或不是这个租户的 admin 是 403 `fly_account_denied`，成功 204；`src/invite.rs` 的用例经 handler 主体 `add_member` 覆盖这几种结局。
 
+另一个 JSON 接口 `POST /api/signup`（`src/signup.rs`）是自助注册，请求体 `{"username": "erin", "password": "..."}`。它是示例里唯一由应用登记的匿名路由，写在 `config/auth.toml` 的 `anonymous_paths`。handler 用不带调用者的 `admin()` 只开户，不加入任何租户：把匿名访客加进 acme 这类承载业务数据的租户，等于把这个租户的订单开放给所有人。新账户登录后没有租户，打不开任何后台页，由租户管理员经上面的 invite 接口加入。按 `ClientIp` 限流，每个来源每分钟补 1 次、最多攒 3 次，多进程下按进程计数。成功 201 返回账户 id，用户名被占用 409 `username_taken`，密码太短 422 `password_too_short`，超限 429。注册只有开户一步写入，失败时不会留下半截的成员关系。`src/tests.rs` 经应用的真实 router 与认证中间件确认 signup 匿名可达、invite 未登录是 401；`src/orders/tests/signup.rs` 确认新账户在 acme 没有角色、读不到 acme 的订单。
+
 订单是 SeaORM 实体 `fly_orders`（`src/orders/entity.rs`）。新建、修改与删除走 `SeaOrmStore`：新建的 `DataScope` 固定租户与创建者，改删的 `DataScope` 在租户条件上再 `restrict`「创建者本人或本租户 admin」，admin 判定是写语句里的 `EXISTS` 子查询。先查权限再写的中间窗口里即使成员关系被撤销，写入也不会越权落地。列表与详情用同一实体按租户过滤，并经 `find_also_related` 带出创建者的显示名。
 
 `reference` 是业务幂等键。同一个人用同样内容重提一次，会拿回原来的 id，不会写第二行。用不同内容占用同一个 reference 返回冲突。换进程重挂后的重放、超时重试与 SIGSTOP 期间的重提都依赖这条规则。
@@ -134,7 +136,7 @@ SQLite 只适合同一台机器上的多个进程。跨机器部署时把 `seaor
 
 ## 关键代码
 
-- `src/main.rs`：Panel 文案目录、插件组装与 Panel 注册。全部 plugin 直接注册，`config check` 预检判定它们的实例级配置（上传上限、语言清单、CSP、TOTP 加密密钥）。`FlyAccountPlugin::seaorm` 同时承担 Session、Auth 与成员角色授权，审计 id 类型取 `audit.actor_id_type`；订单 Resource 要连上库才能构造，所以写在它的 `with_panels` 回调里，回调在 start 时拿到账户句柄与连接池，经 `LivecellRuntime` 句柄注册 Panel。`routes` 这类离线命令不执行 start，所以列出 `/account/*` 账户路由而不列出 Panel 页面。`auth.default_policy` 保持默认的要求登录，`/account` 下的账户路由由 `FlyAccountPlugin` 逐条登记为匿名路径，Panel 与新增路由（包括挂在 `/account` 下的）都要求登录。应用新增的 handler 里写 `ctx.require_role("admin").await?`，判的就是当前租户的成员角色。
+- `src/main.rs`：Panel 文案目录、插件组装与 Panel 注册。全部 plugin 直接注册，`config check` 预检判定它们的实例级配置（上传上限、语言清单、CSP、TOTP 加密密钥）。`FlyAccountPlugin::seaorm` 同时承担 Session、Auth 与成员角色授权，审计 id 类型取 `audit.actor_id_type`；订单 Resource 要连上库才能构造，所以写在它的 `with_panels` 回调里，回调在 start 时拿到账户句柄与连接池，经 `LivecellRuntime` 句柄注册 Panel。`routes` 这类离线命令不执行 start，所以列出 `/account/*` 账户路由而不列出 Panel 页面。`auth.default_policy` 保持默认的要求登录，`/account` 下的账户路由由 `FlyAccountPlugin` 逐条登记为匿名路径，`config/auth.toml` 只把自助注册 `/api/signup` 登记为匿名，Panel 与其余新增路由（包括挂在 `/account` 下的）都要求登录。应用新增的 handler 里写 `ctx.require_role("admin").await?`，判的就是当前租户的成员角色。
 - `src/home.rs`：首页的 `DashboardContract` 与一块 `DashboardWidget`，`load` 经 `Orders::summary` 按可信 viewer 取出类型化的读数（`Data` 是 `Summary` 加列表地址），`build` 用它同步组装 `StatWidget`。
 - `src/db/`：`Migrator` 与迁移锁，账户表在订单表之前。
 - `src/roles.rs`：业务租户的 `TenantRoles` 与运维角色名，成员页与用户管理页按它们判定。

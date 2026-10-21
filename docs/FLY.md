@@ -346,7 +346,7 @@ admin.remove_member(user, "acme").await?;
 
 事务开在账户表以外的库上时返回 `WrongDatabase`、什么都不删，映射为 500 `account_transaction_database_mismatch`；按 `fly_users` 表的[库身份](GLOSSARY.md#db-identity)判定，比法同 auth。TiDB 没有可查的集群标识，两个 TiDB 集群上的同名库无法区分，由部署保证业务事务与账户表连着同一个集群；经代理按连接分发到多台 MySQL 时随机被拒，要固定连到同一台主库。PostgreSQL 的连接角色被收回 `pg_control_system()` 的执行权限时取身份的查询报错，不按别的库拒绝：`SeaOrmAccountService::new` 返回 `Unavailable`，运行期 `delete_user_within` 同样返回 `Unavailable`，修法见 [排查表](guide/troubleshooting.md)。回滚时账户也不删；它不撤销认证记录，提交后会话在下一次校验时失效。
 
-`admin()` 不带调用者，不按谁在操作判定上限，只给命令、Seeder 与没有登录者的页面（如自助注册，写法见 [`examples/fly-tenant/src/signup.rs`](../examples/fly-tenant/src/signup.rs)：路径写进 `auth.anonymous_paths`，租户与角色是服务端常量，按来源限流）；代登录者写入一律用 `admin_for(actor)`，HTTP handler 的完整写法见 [`examples/fly-tenant/src/invite.rs`](../examples/fly-tenant/src/invite.rs)。两者都不判定调用者能不能用这个 handler，handler 先用 Fly 的 `access` 或 `require_role` 判定。
+`admin()` 不带调用者，不按谁在操作判定上限，只给命令、Seeder 与没有登录者的页面（如自助注册，写法见 [`examples/fly-tenant/src/signup.rs`](../examples/fly-tenant/src/signup.rs)：路径写进 `auth.anonymous_paths`，只开户不加入租户，按来源限流）；代登录者写入一律用 `admin_for(actor)`，HTTP handler 的完整写法见 [`examples/fly-tenant/src/invite.rs`](../examples/fly-tenant/src/invite.rs)。两者都不判定调用者能不能用这个 handler，handler 先用 Fly 的 `access` 或 `require_role` 判定。
 
 | 机制 | 规则 |
 | --- | --- |

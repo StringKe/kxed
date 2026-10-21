@@ -1,5 +1,5 @@
-//! 自助注册：没有登录者的 JSON 接口，用不带调用者的 `admin()` 开户并加入演示租户。`admin()` 不核对调用者，
-//! 能否注册、注册进哪个租户由这里决定：租户与角色是服务端常量，不从请求体读；按来源限流，路径登记在 `config/auth.toml` 的 `anonymous_paths`。
+//! 自助注册：没有登录者的 JSON 接口，用不带调用者的 `admin()` 只开户，不加入任何租户。匿名访客加进已有租户等于公开这个租户的数据，
+//! 新账户由租户管理员经 `invite` 接口加入；按来源限流，路径登记在 `config/auth.toml` 的 `anonymous_paths`。
 
 use kxed::plugins::livecell::fly::account::NewAccount;
 use kxed::plugins::livecell::{AppCtxLivecell, FlyAccounts};
@@ -7,8 +7,6 @@ use kxed::plugins::security::{AppCtxRateLimiter, RateLimiter, RateQuota};
 use kxed::prelude::*;
 
 pub const ROUTE: &str = "/api/signup";
-pub const TENANT: &str = "acme";
-pub const ROLE: &str = "member";
 
 /// 每个来源（IPv4 地址或 IPv6 /64）每分钟补 1 次、最多攒 3 次，用户名被占用与密码太短也计数。
 static SIGNUP_QUOTA: RateQuota = RateQuota::per_minute("fly-signup", 1, 3);
@@ -45,14 +43,12 @@ pub async fn register(
         display_name: &signup.username,
         password: &signup.password,
     };
-    let user = admin.create_user(account).await?;
-    admin.add_member(user, TENANT, ROLE).await?;
-    Ok(user)
+    admin.create_user(account).await
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{register, Signup, ROLE, TENANT};
+    use super::{register, Signup};
     use crate::db;
     use crate::roles::Roles;
     use kxed::plugins::livecell::{FlyAccountPlugin, FlyAccounts, Viewer};
@@ -71,7 +67,7 @@ mod tests {
     }
 
     #[test]
-    fn a_visitor_signs_up_into_the_demo_tenant_until_the_source_runs_out_of_quota() {
+    fn a_visitor_signs_up_without_joining_any_tenant_until_the_source_runs_out_of_quota() {
         let directory = tempfile::tempdir().unwrap();
         let url = format!(
             "sqlite://{}?mode=rwc",
@@ -91,15 +87,14 @@ mod tests {
             let mut running = harness.boot().await.unwrap();
             let accounts = running.require_state::<FlyAccounts>().unwrap();
             let admin = accounts.admin().unwrap();
-            admin.create_tenant(TENANT, "Acme Corp").await.unwrap();
+            admin.create_tenant("acme", "Acme Corp").await.unwrap();
             let limiter = RateLimiter::process_local();
 
             let erin = register(&accounts, &limiter, "203.0.113.7", &signup("erin")).await;
             let viewer = Viewer::authenticated(erin.unwrap().to_string())
                 .with_guard("user")
-                .with_tenant(TENANT);
-            let role = accounts.member_role_of(&viewer).await.unwrap();
-            assert_eq!(role.as_deref(), Some(ROLE));
+                .with_tenant("acme");
+            assert_eq!(accounts.member_role_of(&viewer).await.unwrap(), None);
             for _ in 0..2 {
                 let taken = register(&accounts, &limiter, "203.0.113.7", &signup("erin")).await;
                 assert_eq!(taken.unwrap_err().status(), StatusCode::CONFLICT);

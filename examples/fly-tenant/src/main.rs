@@ -9,6 +9,8 @@ mod orders;
 mod roles;
 mod seed;
 mod signup;
+#[cfg(test)]
+mod tests;
 
 use kxed::plugins::livecell::fly::account::Operators;
 use kxed::plugins::livecell::fly::Panel;
@@ -20,6 +22,13 @@ use kxed::prelude::*;
 
 #[kxed::main]
 async fn main() -> kxed::Result<()> {
+    // 配置根取编译期 crate 目录只为仓库内从任意目录启动，应用按工作目录或 KXED_CONFIG_DIR 读取。
+    build_app(ConfigLoader::new().root(env!("CARGO_MANIFEST_DIR")))?
+        .run()
+        .await
+}
+
+fn build_app(loader: ConfigLoader) -> kxed::Result<App> {
     // 可协商的语言写在 config/i18n.toml 的 `supported`，目录必须覆盖其中每一种。
     let livecell = LivecellPlugin::new().with_messages(&i18n::MESSAGES)?;
     let runtime = livecell.runtime();
@@ -47,9 +56,8 @@ async fn main() -> kxed::Result<()> {
                 .register(&runtime)?;
             Ok(())
         });
-    App::new()
-        // 配置根取编译期 crate 目录只为仓库内从任意目录启动，应用按工作目录或 KXED_CONFIG_DIR 读取。
-        .config(ConfigLoader::new().root(env!("CARGO_MANIFEST_DIR")))
+    let app = App::new()
+        .config(loader)
         .routes(|router| {
             router
                 .route(invite::ROUTE, post(invite::invite))
@@ -62,7 +70,6 @@ async fn main() -> kxed::Result<()> {
                 .migrate::<db::Migrator>(db::lock())
                 .seed::<seed::DemoSeeder>(),
         )
-        .plugin(accounts)
-        .run()
-        .await
+        .plugin(accounts);
+    Ok(app)
 }

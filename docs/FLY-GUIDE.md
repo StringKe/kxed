@@ -1069,17 +1069,16 @@ async fn invite(ctx: AppCtx, viewer: RequestViewer, Path(tenant): Path<String>, 
 
 未登录是 401 `unauthorized`；viewer 不属于账户所属 guard 时是 403 `fly_account_denied`，越权同为这个 code，文案说明权限不足、什么都没改。
 
-开放自助注册时同样写一个 handler，它没有登录者，用不带调用者的 `admin()?` 开户并加入租户。`admin()` 不核对调用者，注册进哪个租户、给什么角色写成服务端常量，不从请求体读；路径写进 `auth.anonymous_paths`（`auth.default_policy` 缺省 `required`，否则匿名请求是 401）；按来源用 `ctx.rate_limiter()?.check(&QUOTA, &source.bucket().to_string())` 限流，`source` 是参数 `ClientIp`。可编译、带用例的写法在 [fly-tenant 示例的 signup.rs](../examples/fly-tenant/src/signup.rs)，主体是：
+开放自助注册时同样写一个 handler，它没有登录者，用不带调用者的 `admin()?` 只开户，不加入任何租户。`admin()` 不核对调用者，把匿名注册者加进一个已有的共享租户，等于把这个租户的数据开放给所有人；新账户登录后没有租户，由租户管理员经上面的邀请接口加入。路径写进 `auth.anonymous_paths`（`auth.default_policy` 缺省 `required`，否则匿名请求是 401）；按来源用 `ctx.rate_limiter()?.check(&QUOTA, &source.bucket().to_string())` 限流，`source` 是参数 `ClientIp`。可编译、带用例的写法在 [fly-tenant 示例的 signup.rs](../examples/fly-tenant/src/signup.rs)，路由挂在 `/api/signup`，主体是：
 
-<!-- 不编译：handler 主体，SIGNUP_QUOTA 是 RateQuota 常量，TENANT 与 ROLE 是服务端常量；可编译版本见 examples/fly-tenant/src/signup.rs -->
+<!-- 不编译：handler 主体，SIGNUP_QUOTA 是 RateQuota 常量；可编译版本见 examples/fly-tenant/src/signup.rs -->
 ```rust,ignore
 limiter.check(&SIGNUP_QUOTA, source).await?;
 let admin = accounts.admin()?;
 let user = admin.create_user(NewAccount { username: &signup.username, display_name: &signup.username, password: &signup.password }).await?;
-admin.add_member(user, TENANT, ROLE).await?;
 ```
 
-用户名被占用是 409 `username_taken`，密码太短是 422 `password_too_short`，超限是 429 并带 `Retry-After`。
+成功是 201 并返回账户 id，用户名被占用是 409 `username_taken`，密码太短是 422 `password_too_short`，超限是 429 并带 `Retry-After`。
 
 部署后用命令开设运维租户与运维账户，这个人登录后打开 `/t/ops/users`：
 
