@@ -697,7 +697,7 @@ CSRF 有两层：SecurityPlugin 的无状态判定（上表）覆盖全部非安
 
 `TestWs` 有 `send_json`、`recv_json`、`assert_receive_json`、`assert_no_frame`。
 
-Fly 的 `AccountError` 不实现到 `AppErr` 的转换：`kxed-livecell-fly` 不依赖 `kxed-core`，两个 crate 之间写不出这个 `From`。host adapter 的 `FlyAccounts` 给出两种 `FlyAdmin`：handler 代登录者写入用 `ctx.fly_accounts()?.admin_for(actor)?`，`actor` 由 `actor_of(&viewer)?` 取得，按调用者的授予上限与运维范围判定，越权是 403；命令、Seeder 与没有登录者的页面用不带调用者的 `admin()?`。两者都不判定调用者能不能用这个入口，那由 Resource 的 `access` 或 `require_role` 先判定；`FlyAdmin` 的方法已经返回带状态码的 `AppErr`，状态码表见 [Fly 的账户运维命令](FLY.md#账户运维命令)。
+Fly 的 `AccountError` 不实现到 `AppErr` 的转换：`kxed-livecell-fly` 不依赖 `kxed-core`，两个 crate 之间写不出这个 `From`；host adapter 的 `FlyAccounts` 与 `FlyAdmin` 的方法因此直接返回 `AppErr`，用同一张表，Store 里写 `.map_err(into_resource_error)?`。host adapter 的 `FlyAccounts` 给出两种 `FlyAdmin`：handler 代登录者写入用 `ctx.fly_accounts()?.admin_for(actor)?`，`actor` 由 `actor_of(&viewer)?` 取得，按调用者的授予上限与运维范围判定，越权是 403；命令、Seeder 与没有登录者的页面用不带调用者的 `admin()?`。两者都不判定调用者能不能用这个入口，那由 Resource 的 `access` 或 `require_role` 先判定；`FlyAdmin` 的方法已经返回带状态码的 `AppErr`，状态码表见 [Fly 的账户运维命令](FLY.md#账户运维命令)。
 
 框架保留以下 HTTP 路径：
 

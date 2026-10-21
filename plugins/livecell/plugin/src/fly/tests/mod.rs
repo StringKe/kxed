@@ -31,6 +31,8 @@ mod revocation;
 #[cfg(feature = "fly-seaorm")]
 mod seaorm;
 mod service;
+#[cfg(feature = "fly-seaorm")]
+mod service_guard;
 mod source;
 mod states;
 mod support;

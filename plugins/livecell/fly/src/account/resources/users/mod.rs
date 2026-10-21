@@ -88,8 +88,8 @@ impl<R: TenantRoles> UsersResource<R> {
             return Ok(None);
         };
         let role = self.accounts.find_role(actor, tenant, read).await?;
-        let operator = role.is_some_and(|role| self.operators.roles.contains(&role));
-        Ok(operator.then_some(actor))
+        let is_operator = role.is_some_and(|role| self.operators.roles.contains(&role));
+        Ok(is_operator.then_some(actor))
     }
 
     async fn require_operator(&self, viewer: &Viewer, read: Read) -> Result<i64, ResourceError> {
@@ -115,12 +115,12 @@ impl<R: TenantRoles> UsersResource<R> {
     /// 停用只给启用中的账户，启用只给停用的账户，清除两步验证只给启用了它的账户；调用者自己的账户在个人账户页改，这里不给任何动作。
     async fn allows(
         &self,
-        operator: i64,
+        actor: i64,
         action: &str,
         id: i64,
         read: Read,
     ) -> Result<bool, ResourceError> {
-        if id == operator {
+        if id == actor {
             return Ok(false);
         }
         let account = self.account(id, read).await?;
@@ -234,7 +234,7 @@ impl<R: TenantRoles> ResourceContract for UsersResource<R> {
     /// 搜索框里的文字按用户名前缀筛选，与 `fly user list --prefix` 同一规则，按用户名翻页，游标是上一页最后一个用户名；
     /// 不搜索时按 id 翻页。列出的行记进近期读数。
     async fn list(&self, viewer: &Viewer, query: &TableQuery) -> Result<RecordPage, ResourceError> {
-        let operator = self.require_operator(viewer, Read::Recent).await?;
+        let actor = self.require_operator(viewer, Read::Recent).await?;
         let limit = u64::from(query.per_page()) + 1;
         let admin = self.accounts.admin()?;
         let prefix = query.search().trim();
@@ -251,7 +251,7 @@ impl<R: TenantRoles> ResourceContract for UsersResource<R> {
         let rows = rows
             .into_iter()
             .map(|account| {
-                let row = (account.id, value(&account, operator));
+                let row = (account.id, value(&account, actor));
                 self.rows.put(account.id, Some(account));
                 row
             })
@@ -260,12 +260,12 @@ impl<R: TenantRoles> ResourceContract for UsersResource<R> {
     }
 
     async fn find(&self, viewer: &Viewer, id: &i64) -> Result<Value, ResourceError> {
-        let operator = self.require_operator(viewer, Read::Recent).await?;
-        Ok(value(&self.account(*id, Read::Recent).await?, operator))
+        let actor = self.require_operator(viewer, Read::Recent).await?;
+        Ok(value(&self.account(*id, Read::Recent).await?, actor))
     }
 
     async fn create(&self, viewer: &Viewer, data: &Value) -> Result<i64, ResourceError> {
-        let operator = self.require_operator(viewer, Read::Fresh).await?;
+        let actor = self.require_operator(viewer, Read::Fresh).await?;
         let username = cell_text(data.get("username")).trim().to_owned();
         let display_name = cell_text(data.get("display_name")).trim().to_owned();
         let password = cell_text(data.get("password"));
@@ -281,7 +281,7 @@ impl<R: TenantRoles> ResourceContract for UsersResource<R> {
             AccountError::PasswordRejected => input_failure(error, "password"),
             other => input_failure(other, "username"),
         })?;
-        admin_log::record(SOURCE, operator, "user.create", user, None, None);
+        admin_log::record(SOURCE, actor, "user.create", user, None, None);
         Ok(user)
     }
 
@@ -295,11 +295,11 @@ impl<R: TenantRoles> ResourceContract for UsersResource<R> {
         action: &str,
         id: Option<&i64>,
     ) -> Result<bool, ResourceError> {
-        let Some(operator) = self.operator(viewer, Read::Recent).await? else {
+        let Some(actor) = self.operator(viewer, Read::Recent).await? else {
             return Ok(false);
         };
         match id {
-            Some(id) => self.allows(operator, action, *id, Read::Recent).await,
+            Some(id) => self.allows(actor, action, *id, Read::Recent).await,
             None => Ok(action == presentation::PROVISION && provision::role::<R>().is_some()),
         }
     }
@@ -312,18 +312,18 @@ impl<R: TenantRoles> ResourceContract for UsersResource<R> {
         target: &ActionTarget<i64>,
         data: &Value,
     ) -> Result<(), ResourceError> {
-        let operator = self.require_operator(viewer, Read::Fresh).await?;
+        let actor = self.require_operator(viewer, Read::Fresh).await?;
         let id = match target {
             ActionTarget::Page if action == presentation::PROVISION => {
                 let (tenant, user) = provision::run::<R>(&self.accounts, data).await?;
                 let (tenant, role) = (Some(tenant.as_str()), provision::role::<R>());
-                admin_log::record(SOURCE, operator, "tenant.provision", user, tenant, role);
+                admin_log::record(SOURCE, actor, "tenant.provision", user, tenant, role);
                 return Ok(());
             }
             ActionTarget::Record(id) => *id,
             _ => return Err(denied()),
         };
-        if !self.allows(operator, action, id, Read::Fresh).await? {
+        if !self.allows(actor, action, id, Read::Fresh).await? {
             return Err(denied());
         }
         if CONFIRMED.contains(&action) {
@@ -331,7 +331,7 @@ impl<R: TenantRoles> ResourceContract for UsersResource<R> {
         }
         let applied = self.apply(action, id, data).await;
         self.rows.forget(&id);
-        admin_log::record(SOURCE, operator, applied?, id, None, None);
+        admin_log::record(SOURCE, actor, applied?, id, None, None);
         Ok(())
     }
 }

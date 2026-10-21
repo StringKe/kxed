@@ -124,12 +124,12 @@ async fn start_builds_the_service_and_member_roles_become_grants() {
         .with_guard("user")
         .with_tenant("acme");
     assert_eq!(
-        accounts.member_role(&viewer).await.unwrap().as_deref(),
+        accounts.member_role_of(&viewer).await.unwrap().as_deref(),
         Some("admin")
     );
     // 另一套用户体系里同一个数字是另一个人：成员角色与参考实现的按 viewer 读写都不认它。
     let stranger = viewer.clone().with_guard("shop");
-    assert_eq!(accounts.member_role(&stranger).await.unwrap(), None);
+    assert_eq!(accounts.member_role_of(&stranger).await.unwrap(), None);
     let service = accounts.service().unwrap();
     assert_eq!(service.profile(&viewer).await.unwrap().username, "alice");
     assert_eq!(

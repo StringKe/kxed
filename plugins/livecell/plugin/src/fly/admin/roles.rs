@@ -24,14 +24,14 @@ impl<'a> FlyAdmin<'a> {
         .with_code(INVALID_ROLE_CODE))
     }
 
-    /// 改角色与移出用的守卫：`with_guard` 给的那一份，否则是登记的管理员角色；带了调用者时再接上他与登记的角色，
-    /// 运维范围只取登记的那一份，`with_guard` 上挂的不算：`tenant` 是运维租户时接上它，不在登记角色里的角色（运维角色与旧角色）只有运维能授予或撤销。
+    /// 改角色与移出用的守卫：`with_manager_guard` 给的那一份，否则是登记的管理员角色；带了调用者时再接上他与登记的角色，
+    /// 运维范围只取登记的那一份，`with_manager_guard` 上挂的不算：`tenant` 是运维租户时接上它，不在登记角色里的角色（运维角色与旧角色）只有运维能授予或撤销。
     pub(super) fn member_guard(&self, tenant: &str) -> Result<ManagerGuard<'a>, AppErr> {
-        let guard = match (self.guard, self.accounts) {
+        let guard = match (self.manager_guard, self.accounts) {
             (Some(guard), _) => guard,
             (None, Some(accounts)) => accounts.manager_guard()?,
             (None, None) => {
-                return Err(AppErr::wiring("FlyAdmin::from(AccountAdminRef) reads no registered TenantRoles; give the guard with with_guard(ManagerGuard::keep(&managers))")
+                return Err(AppErr::wiring("FlyAdmin::from(AccountAdminRef) reads no registered TenantRoles; give the guard with with_manager_guard(ManagerGuard::keep(&managers))")
                     .with_code(ROLES_NOT_REGISTERED_CODE));
             }
         };

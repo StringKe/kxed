@@ -306,4 +306,9 @@ pub(super) const RENAMES: &[(&str, &str, &str)] = &[
     ("forward_builds", "LivecellSwitchMode::should_build_forward", "livecell-switch-mode"),
     ("ManagerGuard::with_operators", "ManagerGuard::with_operators_in(accounts.operators(), tenant)", "fly-accounts-entry"),
     (".with_operators(&", ".with_operators_in(accounts.operators(), tenant)", "fly-accounts-entry"),
+    ("FlyAdmin::with_guard", "FlyAdmin::with_manager_guard", "fly-accounts-entry"),
+    ("admin.with_guard(", "admin.with_manager_guard(..)", "fly-accounts-entry"),
+    ("with_guard(ManagerGuard", "with_manager_guard(ManagerGuard::..)", "fly-accounts-entry"),
+    ("SeaOrmAccountService::with_guard", "FlyAccounts::with_guard alone; start hands the guard to the service through AccountService::set_guard", "fly-accounts-entry"),
+    ("member_role", "FlyAccounts::member_role_of(&viewer)", "fly-accounts-entry"),
 ];

@@ -1,0 +1,2 @@
+# 自助注册接口没有登录者；账户路由由 FlyAccountPlugin 自己登记为匿名，不写在这里。
+anonymous_paths = ["/api/signup"]

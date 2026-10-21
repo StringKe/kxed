@@ -109,12 +109,13 @@ impl SeaOrmAccountService {
         user: i64,
         tenant: &str,
         role: &str,
-        guard: ManagerGuard<'_>,
+        manager_guard: ManagerGuard<'_>,
     ) -> Result<(), AccountError> {
         if !is_valid_account_name(role) {
             return Err(AccountError::InvalidName);
         }
-        self.guarded_change(user, tenant, Some(role), guard).await
+        self.guarded_change(user, tenant, Some(role), manager_guard)
+            .await
     }
 
     /// 移出租户，守卫与结局见 `AccountAdmin::remove_member`。
@@ -122,9 +123,9 @@ impl SeaOrmAccountService {
         &self,
         user: i64,
         tenant: &str,
-        guard: ManagerGuard<'_>,
+        manager_guard: ManagerGuard<'_>,
     ) -> Result<(), AccountError> {
-        self.guarded_change(user, tenant, None, guard).await
+        self.guarded_change(user, tenant, None, manager_guard).await
     }
 
     /// `role` 为新角色，`None` 是移出。锁按同一顺序取：先按 user_id 锁至多两个管理员行，再按 user_id 锁目标行与调用者行，并发的改动不互相死锁，
@@ -134,9 +135,9 @@ impl SeaOrmAccountService {
         user: i64,
         tenant: &str,
         role: Option<&str>,
-        guard: ManagerGuard<'_>,
+        manager_guard: ManagerGuard<'_>,
     ) -> Result<(), AccountError> {
-        let managers = guard.managers();
+        let managers = manager_guard.managers();
         let row = Condition::all()
             .add(membership::Column::UserId.eq(user))
             .add(membership::Column::TenantId.eq(tenant));
@@ -167,7 +168,7 @@ impl SeaOrmAccountService {
                 .await
                 .map_err(unavailable)?,
         };
-        let ids = [Some(user), guard.actor()].into_iter().flatten();
+        let ids = [Some(user), manager_guard.actor()].into_iter().flatten();
         let locked = membership::Entity::find()
             .filter(membership::Column::TenantId.eq(tenant))
             .filter(membership::Column::UserId.is_in(ids))
@@ -186,9 +187,9 @@ impl SeaOrmAccountService {
         let facts = MemberFacts {
             target,
             other_manager: holders.iter().any(|holder| *holder != user),
-            actor: guard.actor().and_then(role_of),
+            actor: manager_guard.actor().and_then(role_of),
         };
-        if let Err(error) = guard.check(user, role, facts) {
+        if let Err(error) = manager_guard.check(user, role, facts) {
             txn.rollback().await.map_err(unavailable)?;
             return Err(error);
         }

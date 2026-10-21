@@ -54,7 +54,7 @@ let plugin = AuthPlugin::new()
 
 `AuthGuards` 发布到 `AppState`，`get(guard)` 返回该 guard 的 `AuthSessions`；handler 写 `ctx.auth_sessions_of(guard)?`，guard 未声明或没有认证记录存储时 500 `auth_store_not_registered`，`ctx.auth_sessions()?` 是缺省 guard 的同一句柄。两步登录与 TOTP 管理同样成对：`ctx.two_factor_login_of(guard)?` 与 `ctx.totp_setup_of(guard, accounts)?` 按这个 guard 区分 challenge、setup token 用途与失败计数，错误与 `auth_sessions_of` 相同；`with_accounts()` 的账户表只挂在缺省 guard 上。
 
-收 guard 名的公开入口都收 `impl AsRef<str>`，`"admin"`、`&GuardName`（如 `&ctx.default_guard()?`、`identity.guard()`）与 `String` 都直接传：这几个 `_of` 入口，`AuthGuards` 的 `get`、`is_declared`、`login_page`，`AuthGuard::new`、`AuthConfig::stateful_of`、`AuthMetrics` 的 `count` 与 `store_timeouts`，`TwoFactorLogin::new`、`TotpSetup::new`，`kxed-core` 的 `identity_of`、`require_identity_of`、`is_identity_unavailable_of`、`grants_of`，Fly 的 `FlyAccounts::with_guard`，以及构造寻址值的 `Uid::of(guard, id)` 与 `Recipient::user_of(guard, id)`。
+收 guard 名的公开入口都收 `impl AsRef<str>`，`"admin"`、`&GuardName`（如 `&ctx.default_guard()?`、`identity.guard()`）与 `String` 都直接传：这几个 `_of` 入口，`AuthGuards` 的 `get`、`is_declared`、`login_page`，`AuthGuard::new`、`AuthConfig::stateful_of`、`AuthMetrics` 的 `count` 与 `store_timeouts`，`TwoFactorLogin::new`、`TotpSetup::new`，`kxed-core` 的 `identity_of`、`require_identity_of`、`is_identity_unavailable_of`、`grants_of`，Fly 的 `FlyAccounts::with_guard`，以及构造寻址值的 `Uid::of(guard, id)` 与 `Recipient::user_of(guard, id)`。Fly 账户 service 不另收 guard 名：`FlyAccounts` 在 start 时把已校验的账户 guard 经 `AccountService::set_guard(&str)` 交给它，这个 trait 方法要能装箱成 trait object，所以收 `&str`。
 
 三类入口对不合规则的名字各自报错，都不会按离线或不存在静默返回：
 

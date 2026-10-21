@@ -132,6 +132,10 @@ impl Plugin for FlyAccountPlugin {
                 "Fly accounts require AuthPlugin session authentication on guard `{guard}`"
             )));
         };
+        let service = self.accounts.service().map_err(|error| error.to_string())?;
+        if !service.set_guard(guard.as_str()) {
+            return Err(PluginError::config(format!("the Fly account service is already bound to another guard than `{guard}`; FlyAccounts binds it at start, so give each FlyAccounts its own service")));
+        }
         proxy_notice::warn_if_login_source_is_undeclared(&context.app_state());
         let livecell = context.config::<crate::LivecellConfig>()?;
         let csp = crate::hardening::csp_layer(&livecell)?;

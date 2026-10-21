@@ -2,11 +2,13 @@ mod config;
 mod db;
 mod home;
 mod i18n;
+mod invite;
 #[cfg(test)]
 mod locales;
 mod orders;
 mod roles;
 mod seed;
+mod signup;
 
 use kxed::plugins::livecell::fly::account::Operators;
 use kxed::plugins::livecell::fly::Panel;
@@ -48,6 +50,11 @@ async fn main() -> kxed::Result<()> {
     App::new()
         // 配置根取编译期 crate 目录只为仓库内从任意目录启动，应用按工作目录或 KXED_CONFIG_DIR 读取。
         .config(ConfigLoader::new().root(env!("CARGO_MANIFEST_DIR")))
+        .routes(|router| {
+            router
+                .route(invite::ROUTE, post(invite::invite))
+                .route(signup::ROUTE, post(signup::signup));
+        })
         .plugin(SecurityPlugin::new())
         .plugin(livecell)
         .plugin(

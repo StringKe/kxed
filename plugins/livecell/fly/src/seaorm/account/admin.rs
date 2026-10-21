@@ -228,18 +228,18 @@ impl AccountAdmin for SeaOrmAccountService {
         user: i64,
         tenant: &str,
         role: &str,
-        guard: ManagerGuard<'_>,
+        manager_guard: ManagerGuard<'_>,
     ) -> Result<(), AccountError> {
-        Self::update_member(self, user, tenant, role, guard).await
+        Self::update_member(self, user, tenant, role, manager_guard).await
     }
 
     async fn remove_member(
         &self,
         user: i64,
         tenant: &str,
-        guard: ManagerGuard<'_>,
+        manager_guard: ManagerGuard<'_>,
     ) -> Result<(), AccountError> {
-        Self::remove_member(self, user, tenant, guard).await
+        Self::remove_member(self, user, tenant, manager_guard).await
     }
 
     async fn find_role(&self, user: i64, tenant: &str) -> Result<Option<String>, AccountError> {

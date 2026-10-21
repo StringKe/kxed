@@ -47,13 +47,13 @@ trait ErasedAccountAdmin: Send + Sync {
         user: i64,
         tenant: &'a str,
         role: &'a str,
-        guard: ManagerGuard<'a>,
+        manager_guard: ManagerGuard<'a>,
     ) -> AdminFuture<'a, ()>;
     fn remove_member<'a>(
         &'a self,
         user: i64,
         tenant: &'a str,
-        guard: ManagerGuard<'a>,
+        manager_guard: ManagerGuard<'a>,
     ) -> AdminFuture<'a, ()>;
     fn find_role<'a>(&'a self, user: i64, tenant: &'a str) -> AdminFuture<'a, Option<String>>;
     fn import_totp<'a>(&'a self, user: i64, secret: &'a [u8]) -> AdminFuture<'a, ()>;
@@ -154,18 +154,29 @@ impl<A: AccountAdmin> ErasedAccountAdmin for A {
         user: i64,
         tenant: &'a str,
         role: &'a str,
-        guard: ManagerGuard<'a>,
+        manager_guard: ManagerGuard<'a>,
     ) -> AdminFuture<'a, ()> {
-        Box::pin(AccountAdmin::update_member(self, user, tenant, role, guard))
+        Box::pin(AccountAdmin::update_member(
+            self,
+            user,
+            tenant,
+            role,
+            manager_guard,
+        ))
     }
 
     fn remove_member<'a>(
         &'a self,
         user: i64,
         tenant: &'a str,
-        guard: ManagerGuard<'a>,
+        manager_guard: ManagerGuard<'a>,
     ) -> AdminFuture<'a, ()> {
-        Box::pin(AccountAdmin::remove_member(self, user, tenant, guard))
+        Box::pin(AccountAdmin::remove_member(
+            self,
+            user,
+            tenant,
+            manager_guard,
+        ))
     }
 
     fn find_role<'a>(&'a self, user: i64, tenant: &'a str) -> AdminFuture<'a, Option<String>> {
@@ -297,9 +308,11 @@ impl<'a> AccountAdminRef<'a> {
         user: i64,
         tenant: &str,
         role: &str,
-        guard: ManagerGuard<'_>,
+        manager_guard: ManagerGuard<'_>,
     ) -> Result<(), AccountError> {
-        self.0.update_member(user, tenant, role, guard).await
+        self.0
+            .update_member(user, tenant, role, manager_guard)
+            .await
     }
 
     /// 会让租户里不再有管理员时返回 `LastManager`，见 [`AccountAdmin::remove_member`]。
@@ -307,9 +320,9 @@ impl<'a> AccountAdminRef<'a> {
         &self,
         user: i64,
         tenant: &str,
-        guard: ManagerGuard<'_>,
+        manager_guard: ManagerGuard<'_>,
     ) -> Result<(), AccountError> {
-        self.0.remove_member(user, tenant, guard).await
+        self.0.remove_member(user, tenant, manager_guard).await
     }
 
     pub async fn find_role(&self, user: i64, tenant: &str) -> Result<Option<String>, AccountError> {

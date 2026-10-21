@@ -99,7 +99,7 @@ async fn change(
     };
     // 登记的清单在预检与 start 里已确认非空，空清单只来自 `--allow-no-manager`。
     let guard = ManagerGuard::keep(&managers).unwrap_or(ManagerGuard::ALLOW_NONE);
-    let admin = accounts.command_admin()?.with_guard(guard);
+    let admin = accounts.command_admin()?.with_manager_guard(guard);
     let changed = match role {
         Some(role) => admin.update_member(user.id, tenant, role).await,
         None => admin.remove_member(user.id, tenant).await,

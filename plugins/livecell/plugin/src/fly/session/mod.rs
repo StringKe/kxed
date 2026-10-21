@@ -1,5 +1,5 @@
 use super::{FlyAccountConfig, FlyAdmin};
-use kxed_core::{GuardName, GuardNameError};
+use kxed_core::{AppErr, GuardName, GuardNameError};
 use kxed_livecell::{Viewer, ViewerProfile, ViewerTenant};
 use kxed_livecell_fly::{
     account::{AccountError, AccountService, SharedAccountService},
@@ -102,6 +102,7 @@ impl FlyAccounts {
     }
 
     /// 账户属于哪套用户体系；省略时为 `auth.default_guard`。名字与 `AuthGuard::new` 同一规则，不合规则时返回 `GuardNameError`。
+    /// start 时把同一个 guard 交给账户 service（`AccountService::set_guard`），service 一侧不再另写。
     pub fn with_guard(mut self, guard: impl AsRef<str>) -> Result<Self, GuardNameError> {
         self.guard = Some(GuardName::new(guard.as_ref())?);
         Ok(self)
@@ -150,29 +151,36 @@ impl FlyAccounts {
 
     /// 不带调用者的管理面句柄，给命令、Seeder 与没有登录者的页面（自助注册）；代登录者写入用 [`Self::admin_for`]，否则不按他的上限判定。
     /// 角色按本句柄上的 `with_roles` 登记核对。没有管理面的 service 是应用接线错误，500 `fly_admin_unsupported`，文案指向带管理面的参考实现。
-    pub fn admin(&self) -> Result<FlyAdmin<'_>, kxed_core::AppErr> {
+    pub fn admin(&self) -> Result<FlyAdmin<'_>, AppErr> {
         let service = self.service().map_err(super::account_error_of)?;
         let admin = service.admin_ref();
         admin.map(|admin| FlyAdmin::registered(admin, self)).ok_or_else(|| {
-            kxed_core::AppErr::wiring("the AccountService in use has no admin operations; FlyAccountPlugin::seaorm(..) provides them")
+            AppErr::wiring("the AccountService in use has no admin operations; FlyAccountPlugin::seaorm(..) provides them")
                 .with_code(super::admin::ADMIN_UNSUPPORTED_CODE)
         })
     }
 
     /// `fly` 运维命令开户与管理成员用的管理面，审计日志的 `source` 是 `command`。
-    pub(in crate::fly) fn command_admin(&self) -> Result<FlyAdmin<'_>, kxed_core::AppErr> {
+    pub(in crate::fly) fn command_admin(&self) -> Result<FlyAdmin<'_>, AppErr> {
         Ok(self.admin()?.in_command())
     }
 
     /// 当前租户里这个 viewer 的成员角色，每次调用都重读成员表；没选租户、不是成员、viewer 不属于账户所属 guard
     /// 或 service 没有管理面时为 `None`。业务 service 据此判定租户内的权限，`require_role` 用的 `Grants` 也来自这里。
-    pub async fn member_role(&self, viewer: &Viewer) -> Result<Option<String>, AccountError> {
+    /// 错误与 `FlyAdmin` 同一张表，handler 里直接 `?`，Store 里写 `.map_err(into_resource_error)?`。
+    pub async fn member_role_of(&self, viewer: &Viewer) -> Result<Option<String>, AppErr> {
+        self.viewer_role(viewer)
+            .await
+            .map_err(super::account_error_of)
+    }
+
+    async fn viewer_role(&self, viewer: &Viewer) -> Result<Option<String>, AccountError> {
         self.role_in(self.account_of(viewer)?, viewer.tenant())
             .await
     }
 
     /// `GuardAccess` 按 guard 挂载，传进来的身份已是账户所属 guard 的。
-    pub(super) async fn role_of(
+    pub(super) async fn role_of_subject(
         &self,
         subject: Option<&str>,
         tenant: Option<&str>,
@@ -206,7 +214,13 @@ impl FlyAccounts {
             .map(|identity| crate::assembly::viewer(Some(identity))))
     }
 
-    pub async fn is_session_valid(&self, viewer: &Viewer) -> Result<bool, AccountError> {
+    pub async fn is_session_valid(&self, viewer: &Viewer) -> Result<bool, AppErr> {
+        self.session_matches(viewer)
+            .await
+            .map_err(super::account_error_of)
+    }
+
+    async fn session_matches(&self, viewer: &Viewer) -> Result<bool, AccountError> {
         let Some(session) = viewer.auth_session() else {
             return Ok(false);
         };
@@ -255,7 +269,7 @@ pub(super) fn auth_error(error: AuthError) -> AccountError {
 impl PanelAccess for FlyAccounts {
     async fn allows(&self, panel: &str, viewer: &Viewer, path: &str) -> Result<bool, String> {
         if !self
-            .is_session_valid(viewer)
+            .session_matches(viewer)
             .await
             .map_err(|error| error.to_string())?
         {
@@ -275,7 +289,7 @@ impl PanelAccess for FlyAccounts {
         paths: &[String],
     ) -> Result<Vec<bool>, String> {
         if !self
-            .is_session_valid(viewer)
+            .session_matches(viewer)
             .await
             .map_err(|error| error.to_string())?
         {
@@ -294,7 +308,7 @@ impl PanelAccess for FlyAccounts {
         let (profile, mut tenants, role) = futures_util::try_join!(
             service.profile(viewer),
             service.tenants_capped(viewer, None, MENU_TENANT_LIMIT + 1),
-            self.member_role(viewer),
+            self.viewer_role(viewer),
         )
         .map_err(|error| error.to_string())?;
         if let Some(current) = viewer.tenant() {

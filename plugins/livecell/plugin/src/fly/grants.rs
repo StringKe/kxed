@@ -9,7 +9,7 @@ use kxed_core::Identity;
 impl GuardAccess for FlyAccounts {
     async fn grants(&self, identity: &Identity) -> Result<Grants, AccessError> {
         let role = self
-            .role_of(Some(identity.subject()), identity.tenant())
+            .role_of_subject(Some(identity.subject()), identity.tenant())
             .await
             .map_err(|_| AccessError::Unavailable)?;
         Ok(Grants::roles_only(role)?)

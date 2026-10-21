@@ -217,7 +217,7 @@ async fn account_writes_need_an_operator() {
 }
 
 /// 只登记 `with_roles` 而没有 `with_operators` 时谁都不是运维：租户的 owner 经 `admin_for` 开户也是 403，不退化成不判定，
-/// `with_guard` 上自己挂的运维范围同样不放行成员写入。
+/// `with_manager_guard` 上自己挂的运维范围同样不放行成员写入。
 #[tokio::test]
 async fn account_writes_are_denied_without_registered_operators() {
     let directory = scratch();
@@ -233,7 +233,7 @@ async fn account_writes_are_denied_without_registered_operators() {
     assert_eq!(error.code(), Some("fly_account_denied"));
     assert_eq!(admin.find_user_id("erin").await.unwrap(), None);
 
-    // 应用经 with_guard 自己挂的运维范围不算数：旧角色名恰好是 operator 的 alice 仍不是运维，改不了别人的角色。
+    // 应用经 with_manager_guard 自己挂的运维范围不算数：旧角色名恰好是 operator 的 alice 仍不是运维，改不了别人的角色。
     let raw = accounts.service().unwrap().admin_ref().unwrap();
     let bob = admin.create_user(account("bob")).await.unwrap();
     raw.add_member(alice, "ops", "operator").await.unwrap();
@@ -241,7 +241,7 @@ async fn account_writes_are_denied_without_registered_operators() {
     let operators = Operators::new("ops", ["operator"]);
     let scoped = accounts.manager_guard().unwrap();
     let scoped = scoped.with_operators_in(Some(&operators), "ops");
-    let as_alice = as_alice.with_guard(scoped);
+    let as_alice = as_alice.with_manager_guard(scoped);
     let error = as_alice
         .update_member(bob, "ops", "admin")
         .await

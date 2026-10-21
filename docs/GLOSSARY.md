@@ -2,7 +2,7 @@
 
 kxed 文档里反复出现的术语在这里各给一两句定义和主文档位置。定义只说明是什么，行为细节以主文档为准。
 
-`command`、`Denied` 与 `Forbidden`、`event`、`generation`、`kind`、`key`、`notify`、`Notification`、`policy`、`publish`、`routes`、`scheme`、`session`、`Table` 与 `Record`、`tenant`、`webhook`、`widget` 与「删除账户」各有几个含义或几种叫法，文末的[多义词](#多义词)逐条分开；`TotpRekey` 在 auth 与 Fly 各有一份同形的类型，`DeadLetter`、`DeadLetterReplay` 与 `RelayReport` 在 Task、notify、search 之间共有字段同名，`AccountProfile` 与 `ViewerProfile` 都描述 Fly 的当前账户（前者是账户页可编辑的记录，后者是只读的展示资料），`Identity` 与 `RequestViewer` 都是 handler 里的请求身份，`AppCtxLivecell` 与 `LivecellAppCtx` 名字只差语序，见[平行类型](#平行类型)；多义词一节另说明 `push`、`broadcast` 与 `notify` 怎么选，含 Livecell runtime 同名而寻址不同的 `push` 与 `broadcast`。
+`actor`、`command`、`Denied` 与 `Forbidden`、`event`、`generation`、`guard`、`kind`、`key`、`notify`、`Notification`、`policy`、`publish`、`routes`、`scheme`、`session`、`Table` 与 `Record`、`tenant`、`webhook`、`widget` 与「删除账户」各有几个含义或几种叫法，文末的[多义词](#多义词)逐条分开；`TotpRekey` 在 auth 与 Fly 各有一份同形的类型，`DeadLetter`、`DeadLetterReplay` 与 `RelayReport` 在 Task、notify、search 之间共有字段同名，`AccountProfile` 与 `ViewerProfile` 都描述 Fly 的当前账户（前者是账户页可编辑的记录，后者是只读的展示资料），`Identity` 与 `RequestViewer` 都是 handler 里的请求身份，`AppCtxLivecell` 与 `LivecellAppCtx` 名字只差语序，见[平行类型](#平行类型)；多义词一节另说明 `push`、`broadcast` 与 `notify` 怎么选，含 Livecell runtime 同名而寻址不同的 `push` 与 `broadcast`。
 
 术语按读者分三节：写业务代码的人读第一节；部署和值班的人再读第二节；第三节是框架内部机制，排查 Fabric 与放置问题或改框架时才需要。第一节又分两部分：只写 HTTP、WebSocket、Task、Event 与 Resident 的后端读「后端能力」，用 Livecell、SDUI 或 Fly 写页面时再读「Livecell、SDUI 与 Fly」。每张表里英文术语按字母序在前，中文术语按拼音序在后。
 
@@ -164,7 +164,7 @@ kxed 文档里反复出现的术语在这里各给一两句定义和主文档位
 | LivecellAppCtx、AppCtxLivecell | 方向相反、名字只差语序的两个类型。`AppCtxLivecell` 是 ctx 扩展 trait，`ctx.livecell()?` 取上一条的 `Livecell` 句柄；`LivecellAppCtx` 是页面一侧取 `AppCtx` 的槽位，页面组件与 Resource service 在 `App::run` 之前持有它，start 之后经 `call(\|app\| ..)` 调用 Task、Event 与 Resident | [LIVECELL 的页面动作调用 kxed 能力](LIVECELL.md#页面动作调用-kxed-能力)、[事件之外通知用户](LIVECELL.md#事件之外通知用户) |
 | LiveError | Livecell 组件错误类型，kind 为 `Invalid`、`Forbidden`、`NotFound`、`Conflict`、`Unconfirmed`、`Unavailable`、`Internal`，决定 wire code、HTTP 状态码与日志级别 | [LIVECELL 第 5 节](LIVECELL.md#组件错误) |
 | LiveTest | Livecell 的组件测试驱动：`runtime.test(path, viewer).await` mount 一张页面，经浏览器同一条 `$batch` 命令路径 `set` 字段、`call` 动作，再用 `assert_see`、`assert_redirect`、`assert_has_errors`、`assert_dispatched` 断言，对应 Livewire 的 `Livewire::test(..)`；只比较文本与 Effect，不做 DOM 选择器 | [LIVECELL 的组件测试驱动](LIVECELL.md#组件测试驱动) |
-| ManagerGuard、manager_guard（保住管理员） | 改成员角色与移出成员时的守卫：`ManagerGuard::keep(&managers)` 不让租户失去最后一个管理员（空清单返回 `None`），`ALLOW_NONE` 有意允许清空，`.with_actor(actor, R::ROLES)` 另按调用者的授予上限在写入事务里判定，不在 `R` 里的角色（运维角色与旧角色）一律不放行，再接 `.with_operators_in(accounts.operators(), tenant)` 时只在运维租户里生效，别的租户或没有登记时去掉运维范围，运维角色只有运维能授予或撤销，`check_grant` 是加入成员时的同一个上限。`FlyAccounts::manager_guard()` 是登记的那一份，`FlyAdmin` 改角色与移出缺省用它，经 `admin_for(actor)` 取得时自动接上调用者，`with_guard` 换一份；保不住时 409 `fly_last_manager_conflict`，没有 `with_roles` 登记时 500 `fly_roles_not_registered` | [FLY 的参考实现](FLY.md#参考实现-seaormaccountservice) |
+| ManagerGuard、manager_guard（保住管理员） | 改成员角色与移出成员时在写入事务里判定的守卫：`ManagerGuard::keep(&managers)` 不让租户失去最后一个管理员，`ALLOW_NONE` 有意允许清空，`with_actor` 与 `with_operators_in` 再接上调用者的授予上限与运维范围。`FlyAccounts::manager_guard()` 是 `with_roles` 登记的那一份，`FlyAdmin::with_manager_guard` 换一份；与认证 guard 无关，见[多义词](#guard) | 写法与判定表见 [FLY 的参考实现](FLY.md#参考实现-seaormaccountservice) |
 | MembersResource、UsersResource | Fly 内置的本租户成员页与全站用户管理页（`{panel}/members` 与 `{panel}/users`），对应 Filament 的用户 Resource：用 `FlyAccounts::members_resource::<Roles>()?` 与 `users_resource::<Roles>()?` 取得并交给 `Panel::resource`。成员页要账户 plugin 登记 `with_roles::<Roles>()`，用户管理页另要 `with_operators(..)`；成员页里不在 `Roles` 里的角色（运维租户里的运维角色）不归租户管理员管。成员页给租户管理员管本租户，用户管理页只给 operator（运维） | [FLY 的内置成员页与用户管理页](FLY.md#内置成员页与用户管理页) |
 | morph | Livecell 浏览器端按服务端返回的 HTML 就地更新 DOM 的方式 | [LIVECELL](LIVECELL.md) |
 | MountReason | `mount` 的进入原因：`Initial` 是业务首次进入，只在这里做一次性副作用；`Navigate` 是站内导航到本页；`Remount` 是换进程后按 store 快照重挂。后两种不重做一次性副作用 | [LIVECELL 第 7 节](LIVECELL.md#7-页面和状态生命周期) |
@@ -178,7 +178,7 @@ kxed 文档里反复出现的术语在这里各给一两句定义和主文档位
 | ResourceError、RecordError | Fly Resource 操作与 SDUI 表格取数各自的失败类型，可以互相转换：`ResourceErrorKind` 有 `NotFound`、`Denied`、`Invalid`、`Conflict`、`Unconfirmed`、`Failed`，`RecordError` 只分可重试、不可重试与无权。无权在 Fly 叫 `Denied`，在 runtime 与 SDUI 叫 `Forbidden`，见[多义词](#denied-与-forbidden) | [FLY 的界面语言](FLY.md#界面语言)、[SDUI 的表格](SDUI.md#表格) |
 | Schema、Field、Action | SDUI 声明页面的三类节点：`Schema` 是按顺序排列的组件树，render 时用 `ClosureCtx` 求值；`Field` 是读写 field store 的输入字段，带校验、提交面规则与错误外壳；`Action` 是按钮或菜单项触发的服务端动作，可带确认与 modal 表单 | [SDUI 的 Schema 与求值](SDUI.md#schema-与求值) |
 | Size、TableDensity（尺寸与密度） | `Size` 是全部 SDUI 组件共用的四档 `Xs`、`Sm`、`Md`、`Lg`，写成 `data-kxed-size`，`Md` 不写；`Xs` 只在控件高度上比 `Sm` 小，其余与 `Sm` 同档；Modal 与 Drawer 的宽度阶梯 `OverlaySize` 写成 `data-kxed-overlay-size`，不改容器里控件的档位；`TableDensity` 是表格行高的 `Large`、`Middle`、`Small` 三档，缺省 `Middle`，写进 URL 与 `data-density` | [SDUI 的尺寸体系](SDUI.md#尺寸体系) |
-| TenantRoles、TenantRole、Operators（租户角色与运维范围） | `TenantRoles` 是应用的租户角色清单，按权限从高到低排列，`TenantRole::manager` 是能管成员的管理员角色，`.label(Text::msg(key))` 给页面上按语言取的角色名，字面角色名写 `.label(Text::literal(".."))`（运行期的字符串写 `.into()`，分工见 [LIVECELL 的界面语言](LIVECELL.md#界面语言)）；`Operators::new(tenant, roles)` 是用户管理页的开放范围（运维租户与运维角色）。`with_roles::<R>()` 让成员页、`fly member` 命令与 `FlyAdmin` 按同一份清单判定管理员与可授予的角色，`with_operators` 登记运维范围，`FlyAccounts::operators()` 读回登记的那一份：它是用户管理页的开放范围，也让 `admin_for` 与 `fly member` 在运维租户里只许运维授予或撤销运维角色，`admin_for` 的开户、停用、改密码与删号同样只给运维 | [FLY 的内置成员页与用户管理页](FLY.md#内置成员页与用户管理页) |
+| TenantRoles、TenantRole、Operators（租户角色与运维范围） | `TenantRoles` 是应用的租户角色清单，按权限从高到低排列，`TenantRole::manager` 是能管成员的管理员角色，`.label(..)` 给页面上显示的角色名；`Operators::new(tenant, roles)` 是运维范围（运维租户与运维角色）。两者分别经账户 plugin 的 `with_roles::<R>()` 与 `with_operators(..)` 登记，成员页、用户管理页、`fly member` 命令与 `FlyAdmin` 读同一份，`FlyAccounts::operators()` 读回运维范围 | [FLY 的内置成员页与用户管理页](FLY.md#内置成员页与用户管理页)，代登录者写入的判定见 [FLY 的参考实现](FLY.md#参考实现-seaormaccountservice) |
 | TenantSwitcher | SDUI 的租户切换下拉，列出 `ViewerProfile` 里的成员租户、高亮当前租户。条目去向分导航式（只改地址）与提交式（`submit_to(TenantSubmit)`，POST 表单变更身份）；Fly 的切换器链到 `{base}/tenant` 的确认页，由账户 service 变更 `Viewer::tenant()`。它不建立数据隔离，隔离见[多义词](#tenant) | [SDUI 的页面文案与 Document](SDUI.md#页面文案与-document)、[FLY 的 Panel](FLY.md#panel) |
 | UploadHandler | `kxed_livecell::UploadHandler`：Livecell 文件上传的存储边界，应用经 `LivecellPlugin::with_upload_handler` 注入，把浏览器上传的原始字节写进本地磁盘或对象存储并返回 `UploadedFile`，`on_discard` 回收上传成功却没用上的文件；官方实现是 `ObjectStoreUploads::handler()`。N>1 部署要写全集群可读的共享存储 | [LIVECELL 的 Transport 合同](LIVECELL.md#4-transport-合同)，共享存储见 [LIVECELL 第 8 节](LIVECELL.md#8-多进程与部署) |
 | Viewer、RequestViewer | `Viewer` 是 Livecell 运行时交给组件与 service 的可信访问者身份，不能由表单或事件里的字段构造。页面之外的 JSON handler 写参数 `RequestViewer`，规则与首屏相同，`&viewer` 直接传给要 `&Viewer` 的 service。两者与 `Identity` 的分工见[平行类型](#平行类型) | [FLY](FLY.md#resource-与页面)、[LIVECELL 的页面之外的界面语言](LIVECELL.md#页面之外的界面语言) |
@@ -302,7 +302,14 @@ kxed 文档里反复出现的术语在这里各给一两句定义和主文档位
 
 ## 多义词
 
-`command`、`Denied` 与 `Forbidden`、`event`、`generation`、`kind`、`key`、`notify`、`Notification`、`policy`、`publish`、`routes`、`scheme`、`session`、`Table` 与 `Record`、`tenant`、`webhook`、`widget` 与「删除账户」各有几个互不相关的含义，或同一含义在不同层有两种叫法。下面每个词一小节，每个含义一条，写明它出现在哪里；遇到时先按出处认出是哪一个，再查上面表里的对应条目。
+`actor`、`command`、`Denied` 与 `Forbidden`、`event`、`generation`、`guard`、`kind`、`key`、`notify`、`Notification`、`policy`、`publish`、`routes`、`scheme`、`session`、`Table` 与 `Record`、`tenant`、`webhook`、`widget` 与「删除账户」各有几个互不相关的含义，或同一含义在不同层有两种叫法。下面每个词一小节，每个含义一条，写明它出现在哪里；遇到时先按出处认出是哪一个，再查上面表里的对应条目。
+
+### actor
+
+两者都指「这次操作是谁做的」，类型不同。
+
+- 审计操作者：`kxed_core::audit::Actor`，由 guard 加 subject 组成，`TaskCtx::actor()`、审计列与 `audit.actor_id_type` 指它。条目是「audit、#[audit]、Actor（审计列与软删除）」。
+- Fly 代登录者：`FlyAccounts::admin_for(actor)` 与 `ManagerGuard::with_actor(actor, roles)` 的 `actor` 是 `i64` 账户 id，由 `FlyAccounts::actor_of(&viewer)?` 从可信 viewer 取得，`kxed::livecell::admin` 日志的 `actor` 字段也是它。手里只有 `audit::Actor` 时先核对它的 guard 是账户所属 guard，再用 `kxed_livecell_fly::account::account_id(subject)` 取账户 id。条目是「AccountAdmin、AccountAdminRef、FlyAdmin（管理面）」。
 
 ### command
 
@@ -335,6 +342,13 @@ kxed 文档里反复出现的术语在这里各给一两句定义和主文档位
 - 进程身份的 generation：同一 `NodeId` 每次启动取得的编号，属于 Fabric。重启后变化，旧编号的帧与结算不再生效。业务开发不接触，条目在「框架内部机制」的 `generation`。
 - Cron 计划的 incarnation：一份计划取消后按同样内容重建，id 不变而取得的新编号。旧编号的取消与宣告只作用于自己。条目在「框架内部机制」的 `incarnation`。
 - `App::cron` 声明的代次：一次构建里全部 `App::cron` 声明共用的编号，缺省是构建时刻。三种里只有它能配置，键是 `tasks.cron.generation`，条目在「部署与运维」的同名一行。
+
+### guard
+
+认证 guard 是一套用户体系；`ManagerGuard` 是 Fly 改成员角色时保住管理员的守卫，两者无关。
+
+- 认证 guard：`AuthGuard::new(name)` 声明的用户体系，名字类型 `GuardName`。`FlyAccounts::with_guard(name)?` 选 Fly 账户属于哪一个，start 时经 `AccountService::set_guard` 交给账户 service；`Viewer::with_guard` 只给宿主构造的 viewer 记标签。条目是 guard 与 GuardNameError。
+- 成员守卫：`ManagerGuard` 与 `FlyAccounts::manager_guard()`，`FlyAdmin::with_manager_guard(..)` 换一份，`AccountAdmin::update_member` 与 `remove_member` 的参数 `manager_guard` 收它。条目是「ManagerGuard、manager_guard（保住管理员）」。
 
 ### kind
 

@@ -145,7 +145,7 @@ pub trait AccountAdmin: Send + Sync + 'static {
         role: &str,
     ) -> impl Future<Output = Result<bool, AccountError>> + Send;
 
-    /// 改成员角色：在一个事务里锁住这个租户里角色属于 `guard.managers()` 的成员行、目标行与 `guard.actor()` 的行，按 [`ManagerGuard::check`] 判定，
+    /// 改成员角色：在一个事务里锁住这个租户里角色属于 `manager_guard.managers()` 的成员行、目标行与 `manager_guard.actor()` 的行，按 [`ManagerGuard::check`] 判定，
     /// 不放行时什么都不改并返回它的 `LastManager` 或 `Denied`；两个管理员同时互相降级时只有一次生效。新角色在该账户的下一次校验时生效。
     /// 不是成员返回 `NotMember`，新角色不合 [`is_valid_account_name`] 返回 `InvalidName`。
     fn update_member(
@@ -153,7 +153,7 @@ pub trait AccountAdmin: Send + Sync + 'static {
         user: i64,
         tenant: &str,
         role: &str,
-        guard: ManagerGuard<'_>,
+        manager_guard: ManagerGuard<'_>,
     ) -> impl Future<Output = Result<(), AccountError>> + Send;
 
     /// 移出租户，账户与它在其他租户的成员关系保留；它在这个租户下的 session 在下一次校验时失效。
@@ -162,7 +162,7 @@ pub trait AccountAdmin: Send + Sync + 'static {
         &self,
         user: i64,
         tenant: &str,
-        guard: ManagerGuard<'_>,
+        manager_guard: ManagerGuard<'_>,
     ) -> impl Future<Output = Result<(), AccountError>> + Send;
 
     fn find_role(
@@ -196,9 +196,11 @@ pub fn is_valid_account_name(name: &str) -> bool {
         && !name.chars().any(|ch| ch.is_control() || invisible(ch))
 }
 
-/// 认证记录的 subject 对应的账户 id：参考实现、账户页面与 `FlyAccounts::actor_of` 都按这一条解析，不是十进制整数时不是账户。
+/// 认证记录的 subject 对应的账户 id：参考实现、账户页面与 `FlyAccounts::actor_of` 都按这一条解析。只认规范十进制写法，
+/// `007`、`+7` 与 `-0` 不是账户，与 `#[tenant]` 的租户值同一口径；只做解析，不核对 viewer 的 guard。
 pub fn account_id(subject: &str) -> Option<i64> {
-    subject.parse().ok()
+    let id: i64 = subject.parse().ok()?;
+    (id.to_string() == subject).then_some(id)
 }
 
 /// 租户 id 另要能作一个路径段：它替换账户 home 里的 `{tenant}`，含 `/` 或等于点段的 id 入库后没有可达的地址。
@@ -276,6 +278,25 @@ mod tests {
                 let expected = listed.iter().any(|range| range.contains(&code));
                 assert_eq!(invisible(ch), expected, "U+{code:04X}");
             }
+        }
+    }
+
+    #[test]
+    fn account_ids_accept_only_the_canonical_decimal_form() {
+        assert_eq!(account_id("7"), Some(7));
+        assert_eq!(account_id("-3"), Some(-3));
+        assert_eq!(account_id("0"), Some(0));
+        for subject in [
+            "007",
+            "+7",
+            "-0",
+            " 7",
+            "7 ",
+            "",
+            "seven",
+            "9223372036854775808",
+        ] {
+            assert_eq!(account_id(subject), None, "{subject:?}");
         }
     }
 

@@ -8,7 +8,7 @@ use crate::roles::Roles;
 use kxed::plugins::livecell::fly::account::{account_id, TenantRoles};
 use kxed::plugins::livecell::fly::seaorm::account::tables::{membership, user};
 use kxed::plugins::livecell::fly::seaorm::{ColumnRule, DataScope, SeaOrmStore, StoreError};
-use kxed::plugins::livecell::fly::{ResourceError, ResourceErrorKind};
+use kxed::plugins::livecell::fly::{into_resource_error, ResourceError, ResourceErrorKind};
 use kxed::plugins::livecell::{FlyAccounts, Viewer};
 use kxed::plugins::seaorm::sea_orm::sea_query::{Expr, Func, Query};
 use kxed::plugins::seaorm::sea_orm::{
@@ -47,8 +47,11 @@ pub async fn scope(
     viewer: &Viewer,
 ) -> Result<Option<Scope>, ResourceError> {
     // 只有业务租户的角色能碰订单：运维租户的 `operator` 不在 `Roles` 里，运维租户因此不承载业务数据。
-    // `member_role` 只认账户所属 guard 的 viewer，有角色时 subject 就是这套账户的 id。
-    let role = accounts.member_role(viewer).await?;
+    // `member_role_of` 只认账户所属 guard 的 viewer，有角色时 subject 就是这套账户的 id；`account_id` 只解析、不核对 guard。
+    let role = accounts
+        .member_role_of(viewer)
+        .await
+        .map_err(into_resource_error)?;
     let business = role.filter(|role| {
         Roles::ROLES
             .iter()

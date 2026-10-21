@@ -836,7 +836,7 @@ impl Seeder for DemoSeeder {
 `src/store.rs` 的完整内容是：
 
 ```rust
-use kxed::plugins::livecell::fly::ResourceError;
+use kxed::plugins::livecell::fly::{into_resource_error, ResourceError};
 use kxed::plugins::livecell::sdui::Viewer;
 use kxed::plugins::livecell::FlyAccounts;
 use kxed::plugins::seaorm::sea_orm::{
@@ -890,7 +890,7 @@ impl Store {
     }
 
     pub(crate) async fn tenant(&self, viewer: &Viewer) -> Result<Option<String>, ResourceError> {
-        let role = self.accounts.member_role(viewer).await?;
+        let role = self.accounts.member_role_of(viewer).await.map_err(into_resource_error)?;
         Ok(role.and(viewer.tenant()).map(str::to_owned))
     }
 
@@ -1012,7 +1012,7 @@ async fn main() -> kxed::Result<()> {
 
 `with_panels` 的回调在服务进程与每条启动档命令（`./app fly ..`、`migrate ..`、`task ..` 与应用自己的命令）的 start 里执行一次，离线命令（`config check`、`config show`、`routes`、`about` 等）不执行 start，也就不执行回调。回调里只构造与注册，不写数据：演示数据写成 `Seeder`、由 `db seed` 写入，所有环境都要有的初始行写进迁移，见[表与迁移](#表与迁移)。回调返回错误时启动失败，已启动的部分按回滚收尾。`./app routes` 列出 `/account/*` 这九条账户路由，不列出回调里注册的 Panel 页面。
 
-后台用户的角色就是当前租户的成员角色：入口缺省把成员角色接成账户 guard 的授权来源，handler 里写 `ctx.require_role("admin").await?` 判的是当前租户里的角色，每次检查都重读成员表；`Store` 里的 `FlyAccounts::member_role(&viewer)` 读的是同一份数据。要换成自己的角色与权限来源时写 `.with_access(roles)`（`roles` 实现 `GuardAccess`，写法见 [认证教程的角色与权限](guide/13-auth.md#角色与权限)）。
+后台用户的角色就是当前租户的成员角色：入口缺省把成员角色接成账户 guard 的授权来源，handler 里写 `ctx.require_role("admin").await?` 判的是当前租户里的角色，每次检查都重读成员表；`Store` 里的 `FlyAccounts::member_role_of(&viewer)` 读的是同一份数据。要换成自己的角色与权限来源时写 `.with_access(roles)`（`roles` 实现 `GuardAccess`，写法见 [认证教程的角色与权限](guide/13-auth.md#角色与权限)）。
 
 要让租户 admin 在后台管成员、让运维在后台开户，在上面的 `main` 里加三处：把租户角色按权限从高到低写成一个实现 `TenantRoles` 的类型，在账户 plugin 上登记角色与运维范围，在回调里取两个页面交给 `Panel::resource`：
 
@@ -1052,11 +1052,11 @@ let accounts = FlyAccountPlugin::seaorm("/account", "/t/{tenant}/articles")?
 
 - 成员页的列表、加入已有账户、改角色与移出都按调用者在当前租户的角色判定，角色从 `Roles` 里选，管理员授予不了高于自己的角色，租户里最后一个管理员不会被降级或移出。页面上的角色名就是 `admin` 与 `member`；接了应用文案目录（[4. 跑起来](#4-跑起来) 末尾的界面语言说明）之后写 `TenantRole::manager("admin").label(Text::msg("role-admin"))`（`Text` 从 `kxed::plugins::livecell` 引入，与按钮的 `submit_label(Text::msg(..))` 同一种值），目录里写 `role-admin = 管理员`，页面按语言显示这个角色名；不分语言的字面角色名写 `label(Text::literal("Owner"))`，`ROLES` 是 `const`，只能写这一种；几种写法的分工见 [LIVECELL 的界面语言](LIVECELL.md#界面语言)。
 - 用户管理页（导航上的「用户」）负责全站开户、开通租户、停用、重置密码与删除，只给运维租户 `ops` 里的 `operator`。运维租户与运维角色单独开设，不复用业务租户和它的 `admin`；运维角色与 `Roles` 里的角色同名、或 `Roles` 里没有 `TenantRole::manager` 时 `config check` 与启动都报错。
-- `with_roles` 也让 `fly member update` 与 `fly member remove` 知道哪些是管理员角色，命令不用写 `--manager-role`；`fly member add` 与 `update` 的 `--role` 只收 `Roles` 里的角色（运维租户 `ops` 另收 `operator`），写错时以 64 退出并列出可选值。自己写邀请接口时用 `admin_for(actor)?.add_member(..)`，`actor` 由 `accounts.actor_of(&viewer)?` 从登录者的 viewer 取得（写法见下面的 handler）：角色按同一份清单核对，写错是 422 `fly_invalid_role`；邀请者不是这个租户的管理员、或给的角色高于他自己，与成员页一样是 403 `fly_account_denied`；不在 `Roles` 里的角色经 `admin_for` 时只有运维在 `ops` 里能授予或撤销，`ops` 里的 `admin` 授予、降级或移出 `operator` 同样是 403，其他租户里谁都改不了，只能用 `fly member` 命令改。开户、停用、重置密码与删除这些成员关系以外的写入经 `admin_for` 时只给运维，与用户管理页相同。Seeder 不代某个登录者写入，用 `admin()?`，只核对角色清单。
+- `with_roles` 也让 `fly member update` 与 `fly member remove` 知道哪些是管理员角色，命令不用写 `--manager-role`；`fly member add` 与 `update` 的 `--role` 只收 `Roles` 里的角色（运维租户 `ops` 另收 `operator`），写错时以 64 退出并列出可选值。自己写邀请接口时用 `admin_for(actor)?.add_member(..)`，`actor` 由 `accounts.actor_of(&viewer)?` 从登录者的 viewer 取得（写法见下面的 handler），角色清单与授予上限和成员页相同，越权是 403 `fly_account_denied`，逐个写入方法的判定见 [Fly 合同的参考实现](FLY.md#参考实现-seaormaccountservice)。Seeder 不代某个登录者写入，用 `admin()?`，只核对角色清单。
 
-邀请接口是普通 HTTP handler，没有 Livecell 上下文，登录者的 viewer 取 handler 参数 `RequestViewer`，与页面同一个可信 viewer；被邀请的账户从请求体按用户名查，不收客户端传来的调用者 id：
+邀请接口是普通 HTTP handler，没有 Livecell 上下文，登录者的 viewer 取 handler 参数 `RequestViewer`，与页面同一个可信 viewer；被邀请的账户从请求体按用户名查，不收客户端传来的调用者 id。可编译、带用例的完整写法在 [fly-tenant 示例的 invite.rs](../examples/fly-tenant/src/invite.rs)，handler 的主体是：
 
-<!-- 不编译：handler 片段，Invite 是应用的请求体类型，路由挂在 /t/{tenant}/invite 上 -->
+<!-- 不编译：handler 片段，Invite 是应用的请求体类型，路由挂在 /api/t/{tenant}/invite 上；可编译版本见 examples/fly-tenant/src/invite.rs -->
 ```rust,ignore
 async fn invite(ctx: AppCtx, viewer: RequestViewer, Path(tenant): Path<String>, Json(invite): Json<Invite>) -> Result<StatusCode, AppErr> {
     let accounts = ctx.fly_accounts()?;
@@ -1068,6 +1068,18 @@ async fn invite(ctx: AppCtx, viewer: RequestViewer, Path(tenant): Path<String>, 
 ```
 
 未登录是 401 `unauthorized`；viewer 不属于账户所属 guard 时是 403 `fly_account_denied`，越权同为这个 code，文案说明权限不足、什么都没改。
+
+开放自助注册时同样写一个 handler，它没有登录者，用不带调用者的 `admin()?` 开户并加入租户。`admin()` 不核对调用者，注册进哪个租户、给什么角色写成服务端常量，不从请求体读；路径写进 `auth.anonymous_paths`（`auth.default_policy` 缺省 `required`，否则匿名请求是 401）；按来源用 `ctx.rate_limiter()?.check(&QUOTA, &source.bucket().to_string())` 限流，`source` 是参数 `ClientIp`。可编译、带用例的写法在 [fly-tenant 示例的 signup.rs](../examples/fly-tenant/src/signup.rs)，主体是：
+
+<!-- 不编译：handler 主体，SIGNUP_QUOTA 是 RateQuota 常量，TENANT 与 ROLE 是服务端常量；可编译版本见 examples/fly-tenant/src/signup.rs -->
+```rust,ignore
+limiter.check(&SIGNUP_QUOTA, source).await?;
+let admin = accounts.admin()?;
+let user = admin.create_user(NewAccount { username: &signup.username, display_name: &signup.username, password: &signup.password }).await?;
+admin.add_member(user, TENANT, ROLE).await?;
+```
+
+用户名被占用是 409 `username_taken`，密码太短是 422 `password_too_short`，超限是 429 并带 `Retry-After`。
 
 部署后用命令开设运维租户与运维账户，这个人登录后打开 `/t/ops/users`：
 

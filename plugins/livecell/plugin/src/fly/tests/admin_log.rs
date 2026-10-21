@@ -106,7 +106,7 @@ async fn privileged_writes_leave_one_event_each() {
     let erin: i64 = signed_in(&ctx, &accounts, "erin").await.parse().unwrap();
     let users = accounts.users_resource::<Roles>().unwrap();
     let members = accounts.members_resource::<Roles>().unwrap();
-    let unguarded = admin.with_guard(ManagerGuard::ALLOW_NONE);
+    let unguarded = admin.with_manager_guard(ManagerGuard::ALLOW_NONE);
     unguarded
         .update_member(operator, "acme", "admin")
         .await

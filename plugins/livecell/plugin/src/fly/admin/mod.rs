@@ -28,10 +28,10 @@ pub struct FlyAdmin<'a> {
     accounts: Option<&'a FlyAccounts>,
     source: &'static str,
     actor: Option<i64>,
-    guard: Option<ManagerGuard<'a>>,
+    manager_guard: Option<ManagerGuard<'a>>,
 }
 
-/// 直接持有 `AccountService` 时的入口：没有 `FlyAccounts` 的登记，角色不核对，改角色与移出前要先 [`FlyAdmin::with_guard`]。
+/// 直接持有 `AccountService` 时的入口：没有 `FlyAccounts` 的登记，角色不核对，改角色与移出前要先 [`FlyAdmin::with_manager_guard`]。
 impl<'a> From<AccountAdminRef<'a>> for FlyAdmin<'a> {
     fn from(admin: AccountAdminRef<'a>) -> Self {
         Self {
@@ -39,7 +39,7 @@ impl<'a> From<AccountAdminRef<'a>> for FlyAdmin<'a> {
             accounts: None,
             source: audit::HANDLER,
             actor: None,
-            guard: None,
+            manager_guard: None,
         }
     }
 }
@@ -69,9 +69,9 @@ impl<'a> FlyAdmin<'a> {
         }
     }
 
-    /// 改角色与移出不用登记的管理员角色，改用 `guard`：命令的 `--manager-role` 与 `--allow-no-manager`、
+    /// 改角色与移出不用登记的管理员角色，改用 `manager_guard`：命令的 `--manager-role` 与 `--allow-no-manager`、
     /// 有意清空管理员的 `ManagerGuard::ALLOW_NONE`；经 `admin_for` 取得时调用者的上限照样判定。
-    pub fn with_guard<'g>(self, guard: ManagerGuard<'g>) -> FlyAdmin<'g>
+    pub fn with_manager_guard<'g>(self, manager_guard: ManagerGuard<'g>) -> FlyAdmin<'g>
     where
         'a: 'g,
     {
@@ -80,7 +80,7 @@ impl<'a> FlyAdmin<'a> {
             accounts: self.accounts,
             source: self.source,
             actor: self.actor,
-            guard: Some(guard),
+            manager_guard: Some(manager_guard),
         }
     }
 }
@@ -260,7 +260,7 @@ impl FlyAdmin<'_> {
         Ok(added)
     }
 
-    /// 改成员角色，见 `AccountAdmin::update_member`；`role` 的核对同 [`Self::add_member`]。缺省保住 `with_roles` 登记的管理员角色（[`Self::with_guard`] 换一份），
+    /// 改成员角色，见 `AccountAdmin::update_member`；`role` 的核对同 [`Self::add_member`]。缺省保住 `with_roles` 登记的管理员角色（[`Self::with_manager_guard`] 换一份），
     /// 经 `admin_for(actor)` 取得时另按内置成员页的上限在写入的事务里判定，改成、改走或移出运维角色要调用者本身是运维，越权是 403。改动会让租户里不再有管理员时什么都不改，
     /// 返回带 code `fly_last_manager_conflict` 的 409；不是成员是带 code `fly_member_not_found` 的 404。
     pub async fn update_member(&self, user: i64, tenant: &str, role: &str) -> Result<(), AppErr> {

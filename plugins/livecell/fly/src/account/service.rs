@@ -130,6 +130,12 @@ pub trait AccountService: Send + Sync + 'static {
     fn admin_ref(&self) -> Option<AccountAdminRef<'_>> {
         None
     }
+
+    /// 账户所属的 guard，`FlyAccounts` 在 start 时传入，应用只在 `FlyAccounts::with_guard` 写一次；按 viewer 读写账户的实现据此只认这个 guard 的 viewer。
+    /// 已绑定别的 guard 时返回 `false`，start 报配置错误。不区分 guard 的 service 保持缺省。
+    fn set_guard(&self, _guard: &str) -> bool {
+        true
+    }
 }
 
 /// [`AccountService::tenants_capped`] 的缺省语义，自己覆写的 service 对已取到的成员租户套用同一规则。
@@ -275,5 +281,9 @@ impl<S: AccountService> AccountService for Arc<S> {
 
     fn admin_ref(&self) -> Option<AccountAdminRef<'_>> {
         S::admin_ref(self)
+    }
+
+    fn set_guard(&self, guard: &str) -> bool {
+        S::set_guard(self, guard)
     }
 }
