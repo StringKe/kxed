@@ -111,7 +111,14 @@ impl Action {
         }
         let body = Html::fragment([
             trigger.render_control(ctx),
-            modal.render_with_context(ctx, &key, &name, arguments, metadata),
+            modal.render_with_context(
+                ctx,
+                &key,
+                &name,
+                &self.chrome.label_text(ctx),
+                arguments,
+                metadata,
+            ),
         ]);
         let scope = Scope::new(Some(SCOPE_STATE.to_string()))
             .key(&key)

@@ -240,3 +240,56 @@ fn modal_heading_ids_do_not_collapse_distinct_record_keys() {
         .collect();
     assert_eq!(ids.len(), html.len());
 }
+
+/// 只写 `modal_schema` 的表单对话框以按钮文字作标题，纯确认框才用「执行这个操作？」，写了标题时总按写的。
+#[test]
+fn a_form_modal_without_a_heading_is_titled_by_the_action_label() {
+    let form = || Schema::new().component(TextInput::make("format"));
+    let heading = |action: Action, locale: &str| {
+        let locale = crate::i18n::Locale::parse(locale).unwrap();
+        let page = crate::RenderCtx::new("p", 0).with_locale(&locale, None);
+        let html = action
+            .render_with_context(&ClosureCtx::empty().with_page_language(page))
+            .into_string();
+        let title = html
+            .split("class=\"kxed-modal-heading\"")
+            .nth(1)
+            .unwrap_or_default();
+        title[title.find('>').map_or(0, |at| at + 1)..]
+            .split("</h2>")
+            .next()
+            .unwrap_or_default()
+            .to_owned()
+    };
+    let export = || Action::make("export").label("导出");
+    assert_eq!(heading(export().modal_schema(form()), "zh-CN"), "导出");
+    assert_eq!(
+        heading(
+            export().modal_description("CSV").modal_schema(form()),
+            "zh-CN"
+        ),
+        "导出"
+    );
+    assert_eq!(
+        heading(export().requires_confirmation(), "zh-CN"),
+        "执行这个操作？"
+    );
+    assert_eq!(
+        heading(export().requires_confirmation(), "en"),
+        "Proceed with this action?"
+    );
+    assert_eq!(
+        heading(
+            export().modal_schema(form()).modal_heading("导出订单"),
+            "zh-CN"
+        ),
+        "导出订单"
+    );
+    assert_eq!(
+        heading(
+            export().modal(Modal::make("导出订单").schema(form())),
+            "zh-CN"
+        ),
+        "导出订单"
+    );
+}

@@ -44,14 +44,15 @@
   border-start-end-radius: var(--kxed-radius-md);
 }
 
+/* 头部高度由 min-height 决定，上下内边距只留 2px：extra 里的 md 控件（36px）在 sm 档 40px 的头部里也放得下，各档带不带 extra 都是同一高度。 */
 .kxed-card-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--kxed-space-3);
-  min-height: var(--kxed-card-header-height);
+  min-height: var(--kxed-card-header-height-md);
   border-block-end: 1px solid var(--kxed-divider);
-  padding: var(--kxed-space-2) var(--kxed-card-pad);
+  padding: var(--kxed-space-half) var(--kxed-card-pad);
 }
 
 .kxed-card-title {

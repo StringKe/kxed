@@ -139,6 +139,35 @@ fn select_supports_local_and_remote_search_dynamic_options_and_pagination() {
 }
 
 #[test]
+fn single_select_shows_the_same_empty_placeholder_as_tree_select_unless_overridden() {
+    let options = || [SelectOption::new("team", "Team")];
+    let plain = Select::make("plan")
+        .options(options())
+        .render()
+        .into_string();
+    assert!(
+        plain.contains("<option value=\"\">Not selected</option>"),
+        "{plain}"
+    );
+    let custom = Select::make("plan")
+        .options(options())
+        .placeholder("Pick a plan")
+        .render()
+        .into_string();
+    assert!(
+        custom.contains("<option value=\"\">Pick a plan</option>"),
+        "{custom}"
+    );
+    assert!(!custom.contains("Not selected"), "{custom}");
+    let multiple = Select::make("plan")
+        .options(options())
+        .multiple()
+        .render()
+        .into_string();
+    assert!(!multiple.contains("<option value=\"\">"), "{multiple}");
+}
+
+#[test]
 fn key_value_uses_nested_structured_update_targets_and_action_calls() {
     let html = KeyValue::make("headers")
         .entries([KeyValueEntry::new("accept", "application/json")])

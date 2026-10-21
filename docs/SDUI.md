@@ -61,7 +61,7 @@ Action::make("deleteUser")
 # }
 ```
 
-`Action` 没有 modal 时直接 render 为结构化 call。modal 表单字段写在 `$modal:<action key>` 命名空间下，两个 modal 用同名字段不共用状态，handler 用 `modal_field(key, field)` 读取。面板带 `role="dialog"`、`aria-modal`、`aria-labelledby`、可选 `aria-describedby`、右上角带 `aria-label` 的关闭按钮，以及首尾相接的焦点陷阱；Escape、取消、关闭与 backdrop 都把焦点还给触发按钮。modal 的 open/close 由 runtime 的 `kxedDisclosure` 组件管理，字段仍是 server state；只有匹配该 action 的 `message.completed` hook（browser runtime 同时以 `kxed:message.completed` window event 派发）才关闭默认 modal，失败和 validation 不会被浏览器伪装成成功。默认 Modal 只是可替换产品 UI，第三方仍可用 hook、directive 和 `HtmlXXXX` 实现自己的 overlay。
+`Action` 没有 modal 时直接 render 为结构化 call。没写标题的 modal 按用途取缺省标题：`requires_confirmation()` 这类纯确认框是「执行这个操作？」（文案键 `sdui-modal-heading`），给了 `schema` 的表单对话框（`modal_schema` 或 `Modal::schema`）取 action 的按钮文字，例如「导出」；`modal_heading` 或 `Modal::make` 写了标题时总按写的。modal 表单字段写在 `$modal:<action key>` 命名空间下，两个 modal 用同名字段不共用状态，handler 用 `modal_field(key, field)` 读取。面板带 `role="dialog"`、`aria-modal`、`aria-labelledby`、可选 `aria-describedby`、右上角带 `aria-label` 的关闭按钮，以及首尾相接的焦点陷阱；Escape、取消、关闭与 backdrop 都把焦点还给触发按钮。modal 的 open/close 由 runtime 的 `kxedDisclosure` 组件管理，字段仍是 server state；只有匹配该 action 的 `message.completed` hook（browser runtime 同时以 `kxed:message.completed` window event 派发）才关闭默认 modal，失败和 validation 不会被浏览器伪装成成功。默认 Modal 只是可替换产品 UI，第三方仍可用 hook、directive 和 `HtmlXXXX` 实现自己的 overlay。
 
 action 外观由 `ActionChrome` 一次给全：label 与 `hidden_label`、`visible`、`authorize`、`icon` 与 `icon_position`、`tooltip`、`badge` 与 `badge_color`、`keybindings`、`color`、`size`、`variant`、`disabled`、附加 class 与属性、Alpine 指令与 assets。`keybindings` 渲染为触发按钮上的 `data-livecell-shortcut`（JSON 数组，`ActionChrome::shortcut_bindings()` 给出），由 runtime 匹配按键并点击按钮；`.kxed-action` 外壳只在有 modal 或快捷键提示时出现。`.alpine(directive, expression)` 与 `extra_attribute` 写入的表达式只能用 [Alpine CSP 子集](LIVECELL.md#alpine-csp-子集)。`Button`、`Link`、`Action` 与 `ActionGroup` 都持有它，因此外观与授权只有一套实现；`authorize` 求值为假时整个 action 不渲染，不是渲染成禁用。`<a>` 没有原生 `disabled`，`disabled()` 或 `disabled_if(..)` 成立的 `Link` 与被 scheme 白名单拒绝的 URL 走同一条路径：不写 `href` 与 `data-livecell-navigate`，写 `aria-disabled="true"`、`tabindex="-1"` 与 `data-kxed-disabled`；禁用外观按 `data-kxed-disabled` 选择，忙碌态写的 `aria-disabled` 不改变外观。
 
@@ -739,6 +739,8 @@ MarkdownEditor::make("readme").label("Readme").rows(16u16);
 
 `Transfer`、`Cascader`、`Mentions` 与 `Autocomplete` 的候选全部由服务端求值和过滤，浏览器只做键盘导航、浮层开合与把渲染时算好的新值写回。四者共用 `plugins/livecell/sdui/assets/pickers.css` 与 `.kxed-picker-root` 容器，外观只读 `--kxed-*` 主题变量；`size(Size)` 是全部字段共用的 builder，`data-kxed-size` 写在 `.kxed-field` 外壳上，不写在 `.kxed-picker-root` 上，`disabled` 与 `readonly` 下不渲染浮层也不挂浏览器插件属性。
 
+`Select`（原生单选）、`TreeSelect` 与 `Cascader` 没写 `placeholder` 时，空值显示同一条缺省占位，文案键 `sdui-select-placeholder`（「未选择」/ "Not selected"）。原生 `Select` 的占位是值为空串的首个 `<option>`，浏览器因此不会替用户默认选中第一个选项；多选与可搜索 `Select` 是平铺的选项列表，没有占位。
+
 | 字段 | 字段值 | 辅助 store 键 | 服务端校验 |
 | --- | --- | --- | --- |
 | `Transfer` | 目标侧 id 数组 | `{name}:search`、`{name}:page` | 只接受数据源里存在的 id；远程源用 `contains_with` |
@@ -1160,8 +1162,8 @@ SDUI、Fly 与第三方组件共用一套设计系统：颜色、阴影、圆角
 | 表格行内操作 | - | 22 | - | 4 | 14 | `--kxed-control-height-compact` 的 subtle 按钮（`Variant::Ghost`），不撑高行；空态与读取失败里的动作（如重试）在 `.kxed-table-state-actions` 里，按按钮自身档位显示 |
 | Wizard 步骤序号 | 24 | 32 | 40 | 50% | sm 12、md 14、lg 16 | `--kxed-step-icon`，xs 与 sm 同档 |
 | 折叠面板标题行 | 30 | 32 | 40 | 外框 md 8 | sm 12/20、md 14/22、lg 16/24 | md 读 `--kxed-row-height-dense`，sm 读 `--kxed-control-height-sm`，lg 读 `--kxed-row-height-default`，xs 与 sm 同档；额外操作区与标题行同高 |
-| Card 头部最小高 / 内边距 | 40 / 12 | 48 / 16 | 56 / 24 | md 8 | 标题 sm 14/22、md 16/24、lg 20/28 | 头部读 `--kxed-card-header-height-sm`、`--kxed-card-header-height`、`--kxed-card-header-height-lg`，内边距读 `--kxed-space-3/4/5`，xs 与 sm 同档；extra、正文、底部与分区里的控件不变档 |
-| Timeline 圆点 | 16 | 20 | 24 | 50% | sm 12/20、md 14/22、lg 16/24，时间标签 sm 与 md 12、lg 14 | 圆点读 `--kxed-timeline-bullet-size-sm`、`--kxed-timeline-bullet-size`、`--kxed-timeline-bullet-size-lg`，条目最小高读 `--kxed-row-height-dense/default/comfortable`，条目间距 16/24/32，xs 与 sm 同档 |
+| Card 头部最小高 / 内边距 | 40 / 12 | 48 / 16 | 56 / 24 | md 8 | 标题 sm 14/22、md 16/24、lg 20/28 | 头部读 `--kxed-card-header-height-sm/md/lg`，上下内边距 2，内边距读 `--kxed-space-3/4/5`，xs 与 sm 同档；extra、正文、底部与分区里的控件不变档，extra 里的 md 按钮（36）在 sm 头部里也放得下，各档带不带 extra 头部同高 |
+| Timeline 圆点 | 16 | 20 | 24 | 50% | sm 12/20、md 14/22、lg 16/24，时间标签 sm 与 md 12、lg 14 | 圆点读 `--kxed-timeline-bullet-size-sm/md/lg`，条目最小高读 `--kxed-row-height-dense/default/comfortable`，条目间距 16/24/32，xs 与 sm 同档 |
 | Modal | 380 | 440 | 620，xl 780 | md 8 | - | 内边距 24，shadow-xl，与 Drawer 共用宽度阶梯 |
 | Drawer | 380 | 440 | 620，xl 780，full | 0 | - | 头部最小高 60（`--kxed-drawer-header-height`） |
 
@@ -1187,7 +1189,7 @@ URL 的 `<表>_density` 与密度下拉只认这三个取值。Table、List 与�
 | 纵向相邻的字段 | `--kxed-space-4`（16） |
 | 行内选项之间 | `--kxed-space-3` 或 `--kxed-space-5` |
 | 按钮组、工具条里的控件之间 | `--kxed-space-2`（8） |
-| 卡片、Widget、列表卡片内边距 | `--kxed-space-4`，头部最小高 48（`--kxed-card-header-height`）；Card 的 sm 与 lg 档见尺寸表 |
+| 卡片、Widget、列表卡片内边距 | `--kxed-space-4`，头部最小高 48（`--kxed-card-header-height-md`）；Card 的 sm 与 lg 档见尺寸表 |
 | 表单 Section、Fieldset、查询区、Modal、Drawer 内边距 | `--kxed-space-5`（24） |
 | 区块之间、页头与页体、桌面页边距 | `--kxed-space-5`，窄屏页边距 `--kxed-space-4` |
 

@@ -9,7 +9,7 @@ use crate::{Html, HtmlOptgroup, HtmlOption, HtmlSelect, ToHtml};
 pub(super) struct NativeState<'a> {
     pub name: &'a str,
     pub control: HtmlAttributes,
-    pub placeholder: Option<String>,
+    pub placeholder: String,
     pub selected_values: &'a [String],
     pub options: &'a [SelectOption],
     pub multiple: bool,
@@ -17,15 +17,13 @@ pub(super) struct NativeState<'a> {
 
 pub(super) fn render(ctx: &ClosureCtx<'_>, state: NativeState<'_>) -> Html {
     let mut children = Vec::new();
-    if let Some(placeholder) = state.placeholder.as_deref() {
-        if !state.multiple {
-            children.push(
-                HtmlOption::new()
-                    .value("")
-                    .child(Html::text(placeholder))
-                    .to_html(),
-            );
-        }
+    if !state.multiple {
+        children.push(
+            HtmlOption::new()
+                .value("")
+                .child(Html::text(&state.placeholder))
+                .to_html(),
+        );
     }
     children.extend(grouped_options(ctx, &state));
     let NativeState {

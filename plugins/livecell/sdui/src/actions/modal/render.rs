@@ -22,6 +22,7 @@ pub(super) fn render(
     ctx: &ClosureCtx<'_>,
     key: &str,
     action: &str,
+    heading: &str,
     arguments: Vec<Value>,
     metadata: Value,
 ) -> Html {
@@ -42,7 +43,7 @@ pub(super) fn render(
     if description.is_some() {
         panel = panel.aria("describedby", format!("kxed-modal-{token}-description"));
     }
-    panel = panel.child(header(modal, ctx, &heading_id));
+    panel = panel.child(header(modal, ctx, &heading_id, heading));
     if let Some(error) = ctx.validation_error(&super::modal_scope(key)) {
         panel = panel.child(
             HtmlP::new()
@@ -65,7 +66,7 @@ pub(super) fn render(
     root(modal, ctx, action, panel)
 }
 
-fn header(modal: &Modal, ctx: &ClosureCtx<'_>, heading_id: &str) -> HtmlDiv {
+fn header(modal: &Modal, ctx: &ClosureCtx<'_>, heading_id: &str, heading: &str) -> HtmlDiv {
     let mut header = HtmlDiv::new().class(ElementKind::MODAL_HEADER.default_classes());
     if let Some(icon) = &modal.icon {
         header = header.child(
@@ -79,7 +80,7 @@ fn header(modal: &Modal, ctx: &ClosureCtx<'_>, heading_id: &str) -> HtmlDiv {
         HtmlH2::new()
             .id(heading_id)
             .class("kxed-modal-heading")
-            .child(Html::text(&modal.heading.get(ctx))),
+            .child(Html::text(heading)),
     );
     if modal.closable.get(ctx) {
         header = header.child(

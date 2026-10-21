@@ -314,4 +314,6 @@ pub(super) const RENAMES: &[(&str, &str, &str)] = &[
     ("member_role", "FlyAccounts::member_role_of(&viewer)", "fly-accounts-entry"),
     ("active_when", "NavigationItem::active_with", "sdui-navigation-closures"),
     ("visible_for", "NavigationItem::authorize_with", "sdui-navigation-closures"),
+    ("`--kxed-card-header-height`", "`--kxed-card-header-height-md`", "sdui-size-token-md"),
+    ("`--kxed-timeline-bullet-size`", "`--kxed-timeline-bullet-size-md`", "sdui-size-token-md"),
 ];

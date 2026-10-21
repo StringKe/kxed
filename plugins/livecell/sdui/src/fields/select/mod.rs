@@ -215,7 +215,10 @@ impl Select {
             native::NativeState {
                 name: &prepared.name,
                 control: prepared.choice_control_attributes(ChoiceControlKind::Select),
-                placeholder: self.field.placeholder.as_ref().map(|text| text.get(&ctx)),
+                placeholder: self.field.placeholder.as_ref().map_or_else(
+                    || ctx.sdui("sdui-select-placeholder"),
+                    |text| text.get(&ctx),
+                ),
                 selected_values: &selected_values,
                 options: &options,
                 multiple,

@@ -36,7 +36,8 @@ pub(crate) const CLOSE_EXPRESSION: &str = "dismiss()";
 
 #[derive(Clone)]
 pub struct Modal {
-    heading: Closure<String>,
+    heading: Option<Closure<String>>,
+    form: bool,
     description: Option<Closure<String>>,
     icon: Option<Closure<Html>>,
     schema: SchemaSource,
@@ -50,16 +51,12 @@ pub struct Modal {
     assets: Assets,
 }
 
+/// 没写标题时，纯确认框的标题是「执行这个操作？」，带 `schema` 的表单对话框取 action 的按钮文字。
 impl Default for Modal {
     fn default() -> Self {
-        Self::make(crate::i18n::msg("sdui-modal-heading"))
-    }
-}
-
-impl Modal {
-    pub fn make(heading: impl IntoClosure<String>) -> Self {
         Self {
-            heading: heading.into_closure(),
+            heading: None,
+            form: false,
             description: None,
             icon: None,
             schema: Schema::new().into_schema(),
@@ -73,11 +70,17 @@ impl Modal {
             assets: Assets::default(),
         }
     }
+}
+
+impl Modal {
+    pub fn make(heading: impl IntoClosure<String>) -> Self {
+        Self::default().heading(heading)
+    }
 
     component_asset_builders!(assets);
 
     pub fn heading(mut self, heading: impl IntoClosure<String>) -> Self {
-        self.heading = heading.into_closure();
+        self.heading = Some(heading.into_closure());
         self
     }
 
@@ -94,6 +97,7 @@ impl Modal {
 
     pub fn schema(mut self, schema: impl IntoSchema) -> Self {
         self.schema = schema.into_schema();
+        self.form = true;
         self
     }
 
@@ -151,9 +155,15 @@ impl Modal {
         ctx: &ClosureCtx<'_>,
         key: &str,
         action: &str,
+        label: &str,
         arguments: Vec<serde_json::Value>,
         metadata: serde_json::Value,
     ) -> Html {
-        render::render(self, ctx, key, action, arguments, metadata)
+        let heading = match &self.heading {
+            Some(heading) => heading.get(ctx),
+            None if self.form => label.to_owned(),
+            None => ctx.sdui("sdui-modal-heading"),
+        };
+        render::render(self, ctx, key, action, &heading, arguments, metadata)
     }
 }

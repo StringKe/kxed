@@ -30,6 +30,7 @@ const MEASURES = [
   ['descriptions', '.kxed-infolist', 'row-gap'],
   ['card', '.kxed-card-header', 'height'],
   ['card', '.kxed-card-body', 'padding-top'],
+  ['card-extra', '.kxed-card-header', 'height'],
   ['timeline', '.kxed-timeline-dot', 'width'],
 ]
 
@@ -77,6 +78,26 @@ test('card and timeline sizes do not reach the controls inside them', async () =
     assert.ok(heights.root, summary)
     assert.equal(heights.inner.card, heights.root, summary)
     assert.equal(heights.inner.timeline, heights.root, summary)
+  })
+})
+
+// extra 里的 md 按钮不撑高头部：同一档的 Card 带不带 extra 按钮，头部一样高。
+test('a md button in the card extra keeps the header at the height of its tier', async () => {
+  await within(await open(browser, '/sizes', LIGHT), async (page) => {
+    const heights = await page.evaluate(() =>
+      Object.fromEntries(
+        ['xs', 'sm', 'md', 'lg'].map((tier) => {
+          const header = (component) => document.querySelector(`[data-size-sample="${component}-${tier}"] .kxed-card-header`)?.getBoundingClientRect().height
+          const button = document.querySelector(`[data-size-sample="card-extra-${tier}"] .kxed-card-extra .kxed-button`)?.getBoundingClientRect().height
+          return [tier, { plain: header('card'), extra: header('card-extra'), button }]
+        }),
+      ),
+    )
+    const summary = JSON.stringify(heights)
+    for (const { plain, extra, button } of Object.values(heights)) {
+      assert.ok(button > 0, summary)
+      assert.equal(Math.round(extra), Math.round(plain), summary)
+    }
   })
 })
 

@@ -65,7 +65,7 @@ impl Navigation {
 
     /// 按权限裁剪出可见树，只能在 mount 或 event 里 await，结果存进组件状态供 render 读取。
     /// 整棵树需要裁决的目标交给一次 `allows_all`，放行后再并发求值 `authorize_with`；
-    /// 任一裁决或可见性求值失败，整次解析以 `Err` 结束，不返回半棵树。
+    /// 任一裁决或授权求值失败，整次解析以 `Err` 结束，不返回半棵树。
     pub async fn resolve(
         &self,
         access: &impl NavigationAccess,

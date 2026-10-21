@@ -6,6 +6,8 @@
 
 ### 破坏性变化
 
+- SDUI 选择控件的空值占位统一读 `sdui-select-placeholder`：原生单选 `Select` 没写 `placeholder` 时也渲染值为空串的「未选择」/ "Not selected" 首项，浏览器不再默认选中第一个选项；覆盖过 `sdui-select` 来改 TreeSelect、Cascader 占位的应用改写成 `sdui-select-placeholder`。见 [sdui-select-placeholder](docs/UPGRADING.md#sdui-select-placeholder)。
+- 分档 token 的 md 档补上 `-md` 后缀：卡片头部最小高改名 `--kxed-card-header-height-md`，时间线圆点边长改名 `--kxed-timeline-bullet-size-md`，取值不变，与 `--kxed-control-height-md` 同形。见 [sdui-size-token-md](docs/UPGRADING.md#sdui-size-token-md)。
 - SDUI 导航条目的闭包变体按 NAMING 后缀规则改名：自定义激活判定 `NavigationItem::active_when` 改为 `active_with`，异步授权回调 `NavigationItem::visible_for` 改为 `authorize_with`，参数与行为不变。见 [sdui-navigation-closures](docs/UPGRADING.md#sdui-navigation-closures)。
 - 结局词统一写名词 `miss`：`kxed_i18n_missing_total` 改名 `kxed_i18n_miss_total`，`kxed_livecell_i18n_missing_total` 改名 `kxed_livecell_i18n_miss_total`，`kxed_presence_missed_delivery_total` 改名 `kxed_presence_delivery_miss_total`，标签与取值不变，供值的 `Catalog::missing_total` 改名 `Catalog::miss_total`；`docs-check` 拒绝 `_total` 前以 `ing` 收尾的结局词。见 [miss-metric-names](docs/UPGRADING.md#miss-metric-names)。
 - 经 `?` 转成 `AppErr` 的 `ConfigError`（含 `WebhookConfigError::Config`）由 `Indeterminate` 改为未执行的 `Settled`，与 `AppErr::wiring` 同一分类：配置运行期不重载，幂等重试、Task 与 durable 订阅不再重发；状态码与响应体不变，`From<ConfigError>` 的退出码 78 不变；webhook 配置错误在命令进程里的退出码由 1 改为 78（`CommandExit::Config`），与其他配置错误一致。见 [config-error-settled](docs/UPGRADING.md#config-error-settled)。
@@ -855,6 +857,7 @@
 
 ### 变更
 
+- SDUI 没写标题的表单对话框（`modal_schema` 或 `Modal::schema`）以 action 的按钮文字作标题，例如「导出」；`requires_confirmation()` 这类纯确认框仍是「执行这个操作？」。见 [SDUI 的 Schema 与求值](docs/SDUI.md#schema-与求值)。
 - Fly 与 SDUI 的确认标题统一写「动词 + 这个 + 对象？」：启用用户是「启用这个用户？」/ "Enable this user?"，「可以重新登录」移进说明；`DeleteAction`、`ReplicateAction` 与未写标题的确认 Modal 缺省标题改为「删除这条记录？」「复制这条记录？」「执行这个操作？」。成员角色下拉与 TreeSelect、Cascader 的缺省占位改为「未选择」/ "Not selected"（新键 `sdui-select-placeholder`），`sdui-select` 只作 List 勾选框的可访问名前缀「选择」。见 [FLY-DESIGN 的动作、反馈和状态](docs/FLY-DESIGN.md#动作反馈和状态)。
 - 接线错误统一按 `Settled`、未执行分类：新增 `AppErr::wiring(detail)`（响应与日志同 `AppErr::internal`），`require_state` 的 `state_not_registered`、Fly 的 `fly_roles_not_registered`、`fly_admin_unsupported` 与 `fly_account_service_mismatch` 改用它，与 `IdentitySetError` 一致；带 `.idempotent()` 的 `CallRetry` 与 `retry = "at_least_once"` 的 Task 不再把这类错误重试到死信，Fly 页面不再提示「操作可能已经生效」。见 [SPEC 的 AppErr 与错误响应](docs/SPEC.md#apperr-与错误响应)。
 - Fly 内置文案统一叫法：租户管理员中文叫「管理员」、英文叫 manager（`fly-account-last-manager`、`fly-users-first-manager` 等不再写 administrator），开账户、修配置的运维中文叫「运维」、英文叫 operator（`fly-members-username-hint`、`fly-account-wrong-database`、`fly-error-pivot-ambiguous`）；成员页的「账户」改为「用户」，「显示名称」改为「显示名」；「两步验证」指功能，「验证器」只指 App（`fly-account-totp-*`）；`fly member` 命令帮助同用 manager。文案 key 不变，按旧文案断言的用例与覆写这些 key 的应用目录照新叫法改。
@@ -1056,6 +1059,7 @@
 ### 修复
 
 - `FlyAccountPlugin` 停机时卸载 `FlyAccounts` 与撤回 guard 绑定各自执行，取账户 service 失败不再跳过卸载，同一个 `FlyAccounts` 停机后可以再次 start。见 [FLY 的账户与会话](docs/FLY.md#账户与会话)。
+- SDUI Card 头部上下内边距由 8px 收为 2px：extra 里放 md 按钮时，sm 卡片头部不再被撑到与 md 同高，各档带不带 extra 都是 40/48/56px。见 [SDUI 尺寸体系](docs/SDUI.md#尺寸体系)。
 - `DbErr::BackendNotSupported` 转成的 `AppErr` 由 `Indeterminate` 改为 `Settled`、`may_have_executed()` 为假，状态仍是 500，code 见 [database-backend-unsupported](docs/UPGRADING.md#database-backend-unsupported)：SeaORM 在发出语句之前就返回这个错误，`CallRetry::idempotent()`、at_least_once 的 Task 与 durable 订阅不再重发必然失败的调用。见 [SPEC 3.2](docs/SPEC.md#32-官方插件和请求-pipeline)。
 - 界面细节：分页页码、页签、日期触发器、日历格等下移 1px 的控件补上与 Button 同档的 transform 过渡，按下与松开都平滑；按钮忙碌旋转指示的边长随 `data-kxed-size` 取档；日历格内边距改读 `--kxed-space-half`，月历面板宽由七个日格定出，不再随整行宽的触发框把日格拉到两百多像素；Fly 资源页「请求无效」结果页的标题改为短状态名（新增文案 key `fly-invalid-request-title`），原来的整句建议只作说明。见 [SDUI 交互状态](docs/SDUI.md#交互状态)。
 - 375px 宽的视口上 Modal 面板不再按 27.5rem 撑出视口：遮罩层的网格列改为视口内宽，面板按宽度阶梯与视口两者取小，Fly 用户页行内动作的确认弹窗在窄屏上完整显示。见 [SDUI 的浮层](docs/SDUI.md#浮层)。
@@ -1066,7 +1070,7 @@
 - SDUI 表格工具条的筛选与列设置 summary、LightFilter 触发器与按钮同为字重 600、行高 1，按下同样深一级并下移 1px；Alert 关闭收拢改用 ease-in，与通知的收拢一致；浮层翻转后缩放原点仍按 `data-placement` 的限制登记在动效规则里。见 [SDUI 尺寸体系](docs/SDUI.md#尺寸体系) 与 [动效](docs/SDUI.md#动效)。
 - Livecell 按行锁定的只读或禁用子字段不能再被绕过：锁定按条目身份登记（`lines.@a.price`），同一条消息里先 `reorder` 或 `remove` 再按新位置写，仍判定为写锁定行而丢弃；`lines.00.price` 这类带前导零的下标在身份解析之前整条丢弃，浏览器与 `EventCtx::write_field` 的写入都一样。见 [LIVECELL 7.1](docs/LIVECELL.md#71-field-store-与集合引用)。
 - SDUI 同一行的控件等高：Panel 顶栏的 `ThemeSwitch` 不再写死 sm 档，与折叠键、全局搜索、用户菜单和租户切换同为 md 36px；Chip 与 ChipGroup 的药丸高度改读 `--kxed-input-height`，由 26/32/38 改为与输入框相同的 30/36/42。见 [SDUI 的尺寸体系](docs/SDUI.md#尺寸体系)。
-- SDUI 顶栏里的全局搜索结果、用户菜单与租户切换条目的悬停换色与 Menu 条目一样有 fast 过渡；环形进度外框宽、卡片与抽屉头部最小高改读新增 token `--kxed-ring-size-sm/md/lg`、`--kxed-card-header-height` 与 `--kxed-drawer-header-height`，不再写字面量或借用间距 token。见 [Livecell 主题 token](docs/LIVECELL.md#主题-token)。
+- SDUI 顶栏里的全局搜索结果、用户菜单与租户切换条目的悬停换色与 Menu 条目一样有 fast 过渡；环形进度外框宽、卡片与抽屉头部最小高改读新增 token `--kxed-ring-size-sm/md/lg`、`--kxed-card-header-height-md` 与 `--kxed-drawer-header-height`，不再写字面量或借用间距 token。见 [Livecell 主题 token](docs/LIVECELL.md#主题-token)。
 - Fly 列表首次使用为空时新建键只留在空态里，页头不再同时放第二个相同的主色新建键；有记录或筛选为空时页头照常显示。见 [Fly 设计规范](docs/FLY-DESIGN.md)。
 - SDUI 的 `Size::Xs` 在 Badge、Avatar、Spin、Progress（线型、环形、仪表盘）、RingProgress 与 Descriptions 上不再落回 md 而比 sm 大，这几个组件的 xs 与 sm 同档；Badge 与 Tag 同读 `--kxed-pill-*`，Pagination 的 xs 间距与 sm 同档。`examples/livecell-foundation` 新增 `/sizes` 页，浏览器回归量出四档尺寸。见 [SDUI 的尺寸体系](docs/SDUI.md#尺寸体系)。
 - SDUI 的锁定外观只有两种：禁用的 MarkdownEditor 与 RichText 外框取三个 disabled token、工具栏按钮是禁用色与 `not-allowed` 光标，原来看起来仍可编辑；只读字段的外框统一取新增 token `--kxed-readonly`，原来只有 KeyValue 的输入框有只读底；RichText 只读时工具栏同样禁用，编辑区带 `aria-readonly`；Markdown 工具栏按钮随字段档位取高度。见 [SDUI 交互状态](docs/SDUI.md#交互状态)。

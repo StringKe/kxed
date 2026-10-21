@@ -1,7 +1,7 @@
 //! 导航条目：一条菜单的声明。授权在 `Navigation::resolve` 里异步裁剪，
 //! `visible` 是同步展示判定，两者分工固定，render 只求 `visible`。
 
-use super::access::NavigationVisibility;
+use super::access::NavigationAuthorization;
 use super::active::NavigationActive;
 use super::badge::NavigationBadge;
 use crate::schema::{Closure, IntoClosure};
@@ -19,7 +19,7 @@ pub struct NavigationItem {
     pub(crate) sort: i32,
     pub(crate) active: NavigationActive,
     pub(crate) visible: Closure<bool>,
-    pub(crate) authorization: Option<NavigationVisibility>,
+    pub(crate) authorization: Option<NavigationAuthorization>,
     pub(crate) authorized: bool,
     pub(crate) parent: Option<String>,
     pub(crate) children: Vec<NavigationItem>,
@@ -125,7 +125,7 @@ impl NavigationItem {
         F: Fn(Viewer) -> Fut + Send + Sync + 'static,
         Fut: Future<Output = Result<bool, String>> + Send + 'static,
     {
-        let check: NavigationVisibility = Arc::new(move |viewer| Box::pin(check(viewer)));
+        let check: NavigationAuthorization = Arc::new(move |viewer| Box::pin(check(viewer)));
         self.authorization = Some(check);
         self
     }
