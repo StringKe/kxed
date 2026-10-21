@@ -33,6 +33,7 @@
 
 | 日期 | 代码身份 | 覆盖范围 |
 | --- | --- | --- |
+| [2026-10-22 本机 46c474fc verify-all](2026-10-22-46c474fc-verify-all-readme-consumer.md) | `46c474fc` | verify-all 局部运行（只含 readme-consumer，其余阶段 SKIP，不是完整 verify-all）：PASS 1，FAIL 0，UNKNOWN 0，SKIP 8 |
 | [2026-10-21 本机 87dc4828 verify-all](2026-10-21-87dc4828-verify-all-readme-consumer.md) | `87dc4828` | verify-all 局部运行（只含 readme-consumer，其余阶段 SKIP，不是完整 verify-all）：PASS 1，FAIL 0，UNKNOWN 0，SKIP 8 |
 | [2026-10-21 本机 b136d6c6 verify-all](2026-10-21-b136d6c6-verify-all-readme-consumer.md) | `b136d6c6` | verify-all 局部运行（只含 readme-consumer，其余阶段 SKIP，不是完整 verify-all）：PASS 1，FAIL 0，UNKNOWN 0，SKIP 8 |
 | [2026-10-21 本机 2326c811 verify-all](2026-10-21-2326c811-verify-all-readme-consumer.md) | `2326c811` | verify-all 局部运行（只含 readme-consumer，其余阶段 SKIP，不是完整 verify-all）：PASS 1，FAIL 0，UNKNOWN 0，SKIP 8 |
@@ -62,6 +63,7 @@
 
 | 日期 | 代码身份 | 覆盖范围 |
 | --- | --- | --- |
+| [2026-10-22 本机命名统一第 93 轮审计确认的日志丢行命名与三条命名问题修复后定向验证](2026-10-22-46c474fc-naming-r93-fixes.md) | 代码身份 `46c474fc`，工作区干净；含 3 个修复提交 | check、改动包 clippy、xtask 测试、code-shape、advisory、docs-check、fuzz-check、改动包 nextest、deploy-static 告警测试 PASS；resident-sql 与 plugin-stack 在 pg 上 PASS；readme-consumer 在 `46c474fc` 上 PASS；完整 gate、verify-all 与 reliability UNKNOWN |
 | [2026-10-21 本机命名统一第 ah 批推送前审查确认的 6 条问题修复后定向验证](2026-10-21-87dc4828-naming-ah-fixes.md) | 代码身份 `87dc4828`，工作区干净；含 3 个修复提交 | check、改动包 clippy、xtask 测试、code-shape、advisory、docs-check、改动包 nextest PASS；auth 在 pg 上 PASS；readme-consumer 在 `87dc4828` 上 PASS；完整 gate、其余受影响轮次、verify-all 与 reliability UNKNOWN |
 | [2026-10-21 本机命名统一第 ah 批 ceba93cc 合入后完整 gate、release 定向步骤与真实库轮次](2026-10-21-ceba93cc-naming-ah.md) | 代码身份 `ceba93cc`，工作区干净；含 H4、H3、H2、H1 四组 | gate 全部步骤逐步运行 PASS（含 browser 五步），test 步点名的 3 个 LEAK 单独复跑为 0；release 的 deploy-static、license、package、rustdoc PASS；四个组提交单独检出的 docs-check 与 clippy PASS；`--affected c51f23fe2` 选出的 23 个轮次各用第一个后端 PASS，mysql 与 tidb 的 task-sql（tidb 起好服务后复跑通过）、valkey 的 cache PASS，故障矩阵 3 格改回 PASS；readme-consumer 推送后在 `87dc4828` 上 PASS；其余后端的触发轮次、upgrade-mix、release 其余步骤、verify-all、reliability 未运行，UNKNOWN |
 | [2026-10-21 本机命名统一第 ag 批推送前审查确认的 12 条问题修复后定向验证](2026-10-21-0fc9d13f-naming-ag-fixes.md) | 代码身份 `0fc9d13f`，工作区干净；含 5 个修复提交 | check、clippy、xtask 测试、code-shape、advisory、docs-check、改动包与 facade 整包 nextest、cluster-smokes、release package PASS；task-sql 在 pg 与 mysql 上 PASS（首跑一例 control timeout 抖动，修正用例后通过），session-sql、session、resident-sql、event-durable、auth 在 pg 上 PASS；readme-consumer 推送后在 `b136d6c6` 上 PASS；其余受影响轮次、完整 gate、verify-all 与 reliability UNKNOWN |
