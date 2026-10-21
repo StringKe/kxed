@@ -13343,7 +13343,7 @@ assert!(!error.may_have_executed());
 
 ## seaorm-tenant-write-builders
 
-引入提交：`dbe40b11`（2026-10-20）、`420f5216`（2026-10-21）、Unreleased
+引入提交：`dbe40b11`（2026-10-20）、`420f5216`（2026-10-21）、`d994871e`（2026-10-21）
 
 `#[tenant]` 实体的 `Entity::insert(&ctx, model)?`、`insert_many(&ctx, models)?` 与 `update_many(&ctx, ..)?` 原来返回 SeaORM 的 `Insert`、`InsertMany` 与 `UpdateMany`，返回之后还能追加 `on_conflict`、`col_expr` 与 `set`：主键全局唯一时，一个租户提交别的租户的主键做 upsert，DO UPDATE 会改写别的租户的行；返回后再给租户列赋值，会把当前租户的整批行移到别的租户。现在三者返回只有执行方法的包装类型，upsert 走带租户条件的 `on_conflict_update`。
 
@@ -13396,7 +13396,7 @@ rg -n 'sign_url\(|verify_url\(' -g '*.rs'
 
 ## fly-accounts-entry
 
-引入提交：`665b3d73`（2026-10-21）、`5e80ac40`（2026-10-21）、Unreleased
+引入提交：`665b3d73`（2026-10-21）、`5e80ac40`（2026-10-21）、`5e324177`（2026-10-21）
 
 `admin_for(actor)` 的 `actor` 只说取自 `Viewer`，HTTP handler 要自己把 `subject` 解析成账户 id，也没人核对它属于账户所属的 guard。自己组合守卫要传 `&Operators`，`FlyAccounts` 却不公开登记的那一份，应用只能再存一份副本。守卫上的 `with_operators(&operators, tenant)` 与账户 plugin 上登记用的 `with_operators(operators)` 同名不同形，租户不符时原样返回，先前对运维租户挂上的运维范围留在守卫上。`admin_for` 越权的 403 沿用登录页的「sign in again」文案。自己构造账户 service 时 guard 要在 `FlyAccounts` 与 `SeaOrmAccountService` 上各写一次，漏写 service 一侧时跨 guard 的核对不生效；`with_guard` 在 `FlyAccounts` 上是用户体系，在 `FlyAdmin` 上却是保住管理员的守卫。`member_role` 与 `is_session_valid` 返回 `AccountError`，HTTP handler 里不能与 `FlyAdmin` 一样直接 `?`；`account_id` 把 `007` 与 `+7` 也解析成账户 7。
 
@@ -13447,7 +13447,7 @@ let accounts = FlyAccounts::new("/account", "/admin", service)?.with_guard("admi
 
 ## miss-metric-names
 
-引入提交：Unreleased
+引入提交：`1bae2720`（2026-10-21）
 
 三个计数器的结局词不合 [NAMING 第 7 节](NAMING.md#7-指标告警日志与-span) 的写法：两个 i18n 缺 key 计数以分词 `missing` 收尾，Presence 漏投计数用过去分词 `missed` 修饰主语。现在结局词统一写名词 `miss`，标签与取值不变，`docs-check` 拒绝 `_total` 前以 `ing` 收尾的结局词。
 
