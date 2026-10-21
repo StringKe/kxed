@@ -264,7 +264,7 @@ impl Conflict {
     }
 }
 
-const SINGLE_READ_BACK: &str = "with a conflict clause the read-back by primary key cannot tell the inserted row from the existing one; read with find_by_id first, or call exec_without_returning";
+const SINGLE_READ_BACK: &str = "with a conflict clause the read-back by primary key cannot tell the inserted row from the existing one; check whether the primary key exists with find_by_id first, or insert without a conflict clause and match the 409";
 pub(super) const MANY_RETURNING: &str =
     "a batch needs RETURNING; call exec and read the rows back with find";
 
