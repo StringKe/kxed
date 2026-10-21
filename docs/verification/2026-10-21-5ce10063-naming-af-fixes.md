@@ -5,7 +5,7 @@
 | 2 条问题的修复提交 | 见「改动」，每条一个提交 |
 | `vp check`、`vp test`、browser-regression | PASS：`vp test` 首跑在 load average 30 下 overlay 一例超时，HEAD `3c19bbc5` 上同样复现，负载降到 8.8 后复跑通过 |
 | xtask 测试、code-shape、docs-check | PASS |
-| `verify-all --only readme-consumer` | UNKNOWN：本轮 HEAD 未推送，推送后由主会话补跑，见 [KNOWN-ISSUES](../KNOWN-ISSUES.md#release-and-verify-all) |
+| `verify-all --only readme-consumer` | UNKNOWN -> PASS：本轮 HEAD 未推送；推送后在 `2326c811` 上 PASS，见 [readme-consumer 记录](2026-10-21-2326c811-verify-all-readme-consumer.md) |
 | 未运行 | 见「未运行」表 |
 
 ## 改动
@@ -41,7 +41,7 @@
 
 | 项 | 状态 | 原因 |
 | --- | --- | --- |
-| `cargo xtask verify-all --only readme-consumer` | UNKNOWN | 本轮 HEAD 未推送，推送后由主会话补跑，见 [KNOWN-ISSUES](../KNOWN-ISSUES.md#release-and-verify-all) |
+| `cargo xtask verify-all --only readme-consumer` | UNKNOWN -> PASS | 本轮 HEAD 未推送；推送后在 `2326c811` 上 PASS，见 [readme-consumer 记录](2026-10-21-2326c811-verify-all-readme-consumer.md) |
 | 完整 `cargo xtask gate`、release、verify-all 与 reliability | UNKNOWN | 按本轮约束只跑定向命令，登记在 [KNOWN-ISSUES](../KNOWN-ISSUES.md#release-and-verify-all) |
 | 真实库轮次 | SKIP | 本轮没有改 Rust 代码，seaorm 的改动只在文档 |
 | ego lite 界面走查 | SKIP | 界面改动只有 Card 头部高度，已由 browser-regression 的 sizes 用例按 token 值逐档断言 |

@@ -33,6 +33,7 @@
 
 | 日期 | 代码身份 | 覆盖范围 |
 | --- | --- | --- |
+| [2026-10-21 本机 2326c811 verify-all](2026-10-21-2326c811-verify-all-readme-consumer.md) | `2326c811` | verify-all 局部运行（只含 readme-consumer，其余阶段 SKIP，不是完整 verify-all）：PASS 1，FAIL 0，UNKNOWN 0，SKIP 8 |
 | [2026-10-21 本机 981ecfaa verify-all](2026-10-21-981ecfaa-verify-all-readme-consumer.md) | `981ecfaa` | verify-all 局部运行（只含 readme-consumer，其余阶段 SKIP，不是完整 verify-all）：PASS 1，FAIL 0，UNKNOWN 0，SKIP 8 |
 | [2026-10-21 本机 a492ff4a verify-all](2026-10-21-a492ff4a-verify-all-readme-consumer.md) | `a492ff4a` | verify-all 局部运行（只含 readme-consumer，其余阶段 SKIP，不是完整 verify-all）：PASS 1，FAIL 0，UNKNOWN 0，SKIP 8 |
 | [2026-10-21 本机 2b4df4d9 verify-all](2026-10-21-2b4df4d9-verify-all-readme-consumer.md) | `2b4df4d9` | verify-all 局部运行（只含 readme-consumer，其余阶段 SKIP，不是完整 verify-all）：PASS 1，FAIL 0，UNKNOWN 0，SKIP 8 |
@@ -59,7 +60,7 @@
 
 | 日期 | 代码身份 | 覆盖范围 |
 | --- | --- | --- |
-| [2026-10-21 本机命名统一第 af 批推送前审查确认的 2 条 medium 修复后定向验证](2026-10-21-5ce10063-naming-af-fixes.md) | 代码身份 `5ce10063`，工作区干净；含 2 个修复提交 | `vp check`、`vp test`（首跑 overlay 一例在 load 30 下超时，HEAD 上同样复现，复跑通过）、browser-regression（`MORPH_RATIO 6.31`）、xtask 测试、code-shape、docs-check PASS；readme-consumer、完整 gate、release、verify-all 与 reliability UNKNOWN |
+| [2026-10-21 本机命名统一第 af 批推送前审查确认的 2 条 medium 修复后定向验证](2026-10-21-5ce10063-naming-af-fixes.md) | 代码身份 `5ce10063`，工作区干净；含 2 个修复提交 | `vp check`、`vp test`（首跑 overlay 一例在 load 30 下超时，HEAD 上同样复现，复跑通过）、browser-regression（`MORPH_RATIO 6.31`）、xtask 测试、code-shape、docs-check PASS；readme-consumer 推送后在 `2326c811` 上 PASS；完整 gate、release、verify-all 与 reliability UNKNOWN |
 | [2026-10-21 本机命名统一第 af 批 a11dc5bf 合入后完整 gate、release 定向步骤、真实库轮次与界面走查](2026-10-21-a11dc5bf-naming-af.md) | 代码身份 `a11dc5bf`，工作区干净；含 F4、F2、F1、F3 四组 | gate 全部步骤（test 步首跑 `pool_close` 一例失败，修复并入组提交后复跑通过）、release 四步、13 个真实库轮次与 mysql、tidb 的 seaorm、fly、auth、session-sql、search-db、search-sync、notify，`fly-cluster` host 与 partition、ego lite 走查 PASS；跨组收尾改了 GLOSSARY 的 `FlyActor` 来源；test 步点名的 LEAK 单独复跑为 0；不写标题的表单对话框走查、readme-consumer、其余后端轮次、release 其余步骤、upgrade-mix 与性能 UNKNOWN |
 | [2026-10-21 本机命名统一第 ae 批推送前审查确认的 4 条 medium 修复后定向验证](2026-10-21-6a64cf4c-naming-ae-fixes.md) | 代码身份 `6a64cf4c`，工作区干净；含 4 个修复提交 | fmt、受影响包 clippy 与定向测试、xtask 测试、code-shape、docs-check、mysql 的 search-sync、search-db 与 seaorm、`--affected 95eca5a0` 的 12 个轮次（pg）PASS（search-engines 首跑缺本机 `search` profile，起服务后复跑通过）；readme-consumer 推送后在 `981ecfaa` 上 PASS；完整 gate、tidb 与其余后端轮次 UNKNOWN |
 | [2026-10-21 本机命名统一第 ae 批 7924375d 合入后完整 gate、release 定向步骤、真实库轮次、多进程场景与界面走查](2026-10-21-7924375d-naming-ae.md) | 代码身份 `7924375d`，工作区干净；含 E3、E2、E1、E4 四组 | gate 全部步骤 PASS（browser-regression 首跑在高负载下 4 个用例超时，复跑通过）、release 四步、25 个真实库轮次与 mysql、tidb 的 seaorm、fly、notify、search-db、search-sync，PG 与 MySQL 上 notify 领取语句的 EXPLAIN、集群场景、fly-tenant README 的 curl 流程与 ego lite 走查 PASS；跨组收尾补了 guard 绑定在停机与回滚时撤回，走查发现并修了确认框说明在窄屏上不折行；定向运行点名的 LEAK 单独复跑为 0；SDUI 缺省确认标题走查、readme-consumer、db-outage、其余后端轮次、release 其余步骤、upgrade-mix 与性能 UNKNOWN |
