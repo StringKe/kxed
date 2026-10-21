@@ -211,6 +211,35 @@ fn the_builtin_number_function_selects_ordinals_and_pads_fraction_digits() {
     assert!(catalog.missing_total().is_empty());
 }
 
+/// `NUMBER` 只接受数字参数：文本参数即使写成数字也得到占位或默认变体，并计入格式化出错次数，同一次格式化只计一次。
+#[test]
+fn number_with_a_text_argument_renders_a_placeholder_and_is_counted() {
+    let catalog = Catalog::builder()
+        .add_ftl(
+            "en",
+            "plain = { NUMBER($count) } items\nplural = { NUMBER($count) ->\n    [one] one item\n   *[other] many items\n}",
+        )
+        .expect("catalog")
+        .build();
+    let text = [("count", MessageArg::from("1"))];
+    assert_eq!(
+        catalog.message_with(&Locale::en(), "plain", &text),
+        "NUMBER() items"
+    );
+    assert_eq!(catalog.format_error_total(), vec![(Locale::en(), 1)]);
+    assert_eq!(
+        catalog.message_with(&Locale::en(), "plural", &text),
+        "many items"
+    );
+    assert_eq!(catalog.format_error_total(), vec![(Locale::en(), 2)]);
+    let number = [("count", MessageArg::from(1.0))];
+    assert_eq!(
+        catalog.message_with(&Locale::en(), "plural", &number),
+        "one item"
+    );
+    assert_eq!(catalog.format_error_total(), vec![(Locale::en(), 2)]);
+}
+
 /// 目录没有注册的函数，FTL 里写了只得到占位文本与一次计数，不 panic。
 #[test]
 fn an_unregistered_function_is_counted_without_panicking() {

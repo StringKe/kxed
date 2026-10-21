@@ -2547,7 +2547,7 @@ standalone `PresenceRuntime::new` 的 shutdown 等待自有 reconcile task。调
   - security：`kxed_security_reject_total{reason}`，reason 只有 `body_limit`、`rate_limit`、`forwarded_header`、`websocket_origin`、`csrf`、`rate_backend` 六个；`kxed_security_forwarded_header_ignore_total` 统计按连接对端计 key 却带转发头的请求：`trusted_proxy.policy` 为 `unset` 或 `peer`，或连接对端不在非空的 `trusted_proxy.cidrs` 内。
   - session：`kxed_session_evict_total`、`kxed_session_anonymous_evict_total`、`kxed_session_record_reject_total{operation}`、`kxed_session_backend_error_total{operation}`、`kxed_session_sweep_failure_total`。
   - auth 与 authz：`kxed_auth_decisions_total{guard,outcome}`、`kxed_auth_unavailable_total{reason}`、`kxed_auth_store_timeout_total{guard,source}`、`kxed_auth_store_pool_exhaustion_total`、`kxed_auth_renew_failure_total`、`kxed_auth_login_limit_saturation_total{limit}` 和 `kxed_authz_decisions_total{guard,outcome}`。
-  - i18n：启用 `i18n` feature 时输出 `kxed_i18n_miss_total{locale}`，HTTP 文案回退到 key 本身时按请求语言计数，回退到默认语言或 `en` 不计；`kxed_i18n_format_error_total{locale}` 按定义文案的语言统计 Fluent 格式化出错（少传参数、未注册函数）。
+  - i18n：启用 `i18n` feature 时输出 `kxed_i18n_miss_total{locale}`，HTTP 文案回退到 key 本身时按请求语言计数，回退到默认语言或 `en` 不计；`kxed_i18n_format_error_total{locale}` 按定义文案的语言统计 Fluent 格式化出错（少传参数、未注册函数、`NUMBER` 收到文本参数）。
 - 按进程分裂的存储：三个 0 或 1 的 gauge 标出按进程分裂的存储：`kxed_security_rate_limit_process_local_clustered`（启用 `security` 时始终输出）、`kxed_session_store_degraded`（任一 session feature）与 `kxed_cache_degraded`（`cache`），判据见第 3.2 节。
 - TLS（只在编入 `tls` 或 `tls-ring` 时输出）：`kxed_tls_certificate_expiry_timestamp_seconds`（叶子证书过期的 Unix 秒，未加载时为 0）、`kxed_tls_reload_total{outcome="ok|error|unchanged"}`、`kxed_tls_handshake_failure_total{protocol="http|websocket|tcp"}`（握手失败与超时都计入）。
 

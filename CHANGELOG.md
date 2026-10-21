@@ -507,7 +507,7 @@
 
 ### 新增
 
-- `kxed-i18n` 的目录注册 Fluent 内建函数 `NUMBER`：`type: "ordinal"` 的序数复数与 `minimumFractionDigits` 补齐小数位可用，原来写了只得到占位文本并计入 `kxed_i18n_format_error_total`；`DATETIME` 仍不注册。见 [kxed-i18n 的回退规则](plugins/i18n/catalog/README.md#回退规则)。
+- `kxed-i18n` 的目录注册 Fluent 内建函数 `NUMBER`：`type: "ordinal"` 的序数复数与 `minimumFractionDigits` 补齐小数位可用，原来写了只得到占位文本并计入 `kxed_i18n_format_error_total`；`NUMBER` 只接受 `MessageArg::Number`，收到文本参数时得到占位或默认变体并同样计入，SDUI 内置文案的数字参数改按 `MessageArg::Number` 传；`DATETIME` 仍不注册。见 [kxed-i18n 的回退规则](plugins/i18n/catalog/README.md#回退规则)。
 - `AppErr::invariant(detail)`：服务端自己持有的数据违反不变量时的 500，响应与日志同 `AppErr::internal`，分类是 `Settled`、`may_have_executed()` 为真，重试读到同一份数据所以不再重发。见 [SPEC 的 AppErr 与错误响应](docs/SPEC.md#apperr-与错误响应)。
 - Fly 自定义动作可以写成功通知：`ResourceAction::success_notification(..)` 收目录 key 或字面文案，执行成功后弹出它，不写时仍是通用的「操作已完成」；内置成员页与用户管理页的停用、启用、重置密码、重置两步验证、删除、开通租户、修改角色与移出各自通知结果，如「已停用用户」。见 [Fly 的自定义动作](docs/FLY.md#自定义动作)。
 - `IdentityError` 与 `AuditError` 实现 `CallFailure` 与到 `AppErr` 的转换（400 `invalid_identity`、`invalid_actor`，`Settled`），handler、命令与 Task 里 `TenantId::trusted(value)?`、`Identity::new(..)?` 与 `Actor::new(..)?` 直接可用。见 [SPEC 的 AppErr 与错误响应](docs/SPEC.md#apperr-与错误响应)。

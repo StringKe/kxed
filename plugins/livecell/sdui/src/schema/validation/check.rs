@@ -2,7 +2,7 @@
 //! 文案里的 `:attribute` 由字段在最终输出前替换成 `validation_attribute` 或 label。
 
 use super::pattern;
-use super::{number_text, Rule, RuleKind, ALPHA_DASH_PATTERN, ALPHA_NUM_PATTERN, ALPHA_PATTERN};
+use super::{Rule, RuleKind, ALPHA_DASH_PATTERN, ALPHA_NUM_PATTERN, ALPHA_PATTERN};
 use crate::schema::ClosureCtx;
 use crate::value::{cell_text, is_truthy};
 use crate::MessageArg;
@@ -15,7 +15,7 @@ impl Rule {
         let rule = |passed: bool, key: &str, args: &[(&str, MessageArg)]| {
             ok_if(passed, || ctx.sdui_with(key, args))
         };
-        let number = |value: f64| MessageArg::Text(number_text(value));
+        let number = MessageArg::Number;
         match &self.kind {
             RuleKind::Required => rule(!super::is_empty_value(value), super::REQUIRED_MESSAGE, &[]),
             RuleKind::RequiredIf { .. } | RuleKind::RequiredUnless { .. } => {
@@ -160,7 +160,7 @@ impl Rule {
         size: usize,
         ctx: &ClosureCtx<'_>,
     ) -> Result<(), String> {
-        let size_arg = [("size", MessageArg::Text(size.to_string()))];
+        let size_arg = [("size", MessageArg::Number(size as f64))];
         if let Some(number) = numeric_value(value) {
             return ok_if(number == size as f64, || {
                 ctx.sdui_with("sdui-rule-size-value", &size_arg)

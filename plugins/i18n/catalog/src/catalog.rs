@@ -1,8 +1,23 @@
 use crate::{I18nError, Locale};
 use fluent_bundle::concurrent::FluentBundle;
-use fluent_bundle::{FluentArgs, FluentError, FluentResource, FluentValue};
+use fluent_bundle::{FluentArgs, FluentResource, FluentValue};
+use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Mutex;
+
+thread_local! {
+    /// 内建 NUMBER 收到非数字时 Fluent 只写占位、不报错；`format_pattern` 是同步调用，按线程记下这次格式化里有没有发生。
+    static NUMBER_REJECTED: Cell<bool> = const { Cell::new(false) };
+}
+
+#[allow(non_snake_case)]
+fn NUMBER<'a>(positional: &[FluentValue<'a>], named: &FluentArgs) -> FluentValue<'a> {
+    let value = fluent_bundle::builtins::NUMBER(positional, named);
+    if matches!(value, FluentValue::Error) {
+        NUMBER_REJECTED.set(true);
+    }
+    value
+}
 
 /// 文案插值参数。数字参数参与 Fluent 的复数规则选择。
 #[derive(Clone, Debug, PartialEq)]
@@ -76,7 +91,7 @@ impl CatalogBuilder {
             // 隔离符 U+2068/U+2069 会混进 JSON、HTML 属性与比较逻辑，服务端输出不需要它。
             bundle.set_use_isolating(false);
             bundle
-                .add_builtins()
+                .add_function("NUMBER", NUMBER)
                 .expect("a new bundle has no NUMBER function yet");
             bundle
         })
@@ -207,15 +222,25 @@ impl Catalog {
             fluent
         });
         let mut errors = Vec::new();
+        NUMBER_REJECTED.set(false);
         let text = bundle.format_pattern(pattern, fluent_args.as_ref(), &mut errors);
-        if !errors.is_empty() {
-            self.record_format_errors(locale, key, &errors);
+        let mut error = join(errors.iter());
+        if NUMBER_REJECTED.take() {
+            let rejected = "NUMBER() takes a MessageArg::Number argument";
+            error = if error.is_empty() {
+                rejected.to_owned()
+            } else {
+                format!("{error}; {rejected}")
+            };
+        }
+        if !error.is_empty() {
+            self.record_format_errors(locale, key, &error);
         }
         Some(text.into_owned())
     }
 
-    /// 少传参数或用了没注册的函数时 Fluent 照样给出带占位的文本；记在定义这条文案的 locale 上，每个 key 只在第一次写 warn。
-    fn record_format_errors(&self, locale: &Locale, key: &str, errors: &[FluentError]) {
+    /// 少传参数、用了没注册的函数或 NUMBER 收到非数字时 Fluent 照样给出带占位的文本；记在定义这条文案的 locale 上，每个 key 只在第一次写 warn。
+    fn record_format_errors(&self, locale: &Locale, key: &str, error: &str) {
         let mut failed = self
             .format_errors
             .lock()
@@ -223,7 +248,6 @@ impl Catalog {
         let first = failed.keys.insert((locale.clone(), key.to_string()));
         *failed.totals.entry(locale.clone()).or_default() += 1;
         if first {
-            let error = join(errors.iter());
             tracing::warn!(target: "kxed::i18n", %locale, key, %error, "message failed to format");
         }
     }

@@ -125,9 +125,17 @@ pub(crate) fn badge_name(label: &str, count: &str, page: &impl PageLanguage) -> 
         "sdui-navigation-badge",
         &[
             ("label", MessageArg::Text(label.to_string())),
-            ("count", MessageArg::Text(count.to_string())),
+            ("count", count_arg(count)),
         ],
     )
+}
+
+/// 徽章文本是数字时按数字传，覆盖文案里的 `NUMBER($count)` 与复数选择才生效；`99+` 这类文本原样传。
+fn count_arg(count: &str) -> MessageArg {
+    match count.parse::<f64>() {
+        Ok(number) if number.to_string() == count => MessageArg::Number(number),
+        _ => MessageArg::Text(count.to_string()),
+    }
 }
 
 /// 几何与配色复用 Badge 的 filled sm 档，`kxed-nav-badge` 只承担侧栏折叠与空壳隐藏。

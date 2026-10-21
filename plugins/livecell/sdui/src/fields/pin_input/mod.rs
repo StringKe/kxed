@@ -224,7 +224,7 @@ impl PinInput {
                 }
                 Err(ctx.sdui_with(
                     "sdui-rule-size-length",
-                    &[("size", length.to_string().into())],
+                    &[("size", MessageArg::Number(length as f64))],
                 ))
             }));
         let input_type = self.input_type;
