@@ -151,7 +151,7 @@ async fn oversized_redis_values_are_rejected_by_raw_length() {
     assert_eq!(body(response).await, "0");
     let exists: i64 = pool.exists(key.as_str()).await.unwrap();
     assert_eq!(exists, 0);
-    assert_eq!(metrics.record_load_rejects(), 1);
+    assert_eq!(metrics.record_load_reject_total(), 1);
     running.shutdown().await.unwrap();
 }
 
@@ -209,7 +209,7 @@ async fn redis_save_after_concurrent_delete_does_not_restore_the_session() {
     assert_eq!(body(raced).await, "1");
     let exists: i64 = pool.exists(key.as_str()).await.unwrap();
     assert_eq!(exists, 0);
-    assert_eq!(metrics.backend_errors("save"), 0);
+    assert_eq!(metrics.backend_error_total("save"), 0);
     running.shutdown().await.unwrap();
 }
 

@@ -10,7 +10,8 @@
 pub struct FlyActor(i64);
 
 impl FlyActor {
-    /// `id` 必须是已按账户所属 guard 核对过的账户 id：`actor_of`、按 viewer 判定的内置页面、运维命令、Seeder 与测试使用。
+    /// 不经 `actor_of` 的校验，把 `id` 当作调用者：`admin_for` 与守卫按它重读角色，传入管理员的 id 就是以他的身份写入。
+    /// 只用于 id 来自服务端数据的运维命令、Seeder 与测试；请求体、表单、路径与动作参数里的 id 不能交给它，handler 写 `actor_of(&viewer)`。
     pub fn trusted(id: i64) -> Self {
         Self(id)
     }

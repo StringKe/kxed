@@ -163,8 +163,8 @@ impl Cache {
         }
     }
 
-    /// 先跑完挂起的维护再读统计；Redis 后端的容量归服务端管，返回 `None`。
-    pub async fn local_usage(&self) -> Option<CacheUsage> {
+    /// `backend = "memory"` 时先跑完挂起的维护再读统计；Redis 后端的容量归服务端管，返回 `None`。
+    pub async fn memory_usage(&self) -> Option<CacheUsage> {
         match &self.backend {
             Backend::Local(local) => {
                 local.cache.run_pending_tasks().await;

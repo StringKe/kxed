@@ -206,7 +206,7 @@ CSRF 对非安全方法按顺序判定：
 
 另有 gauge `kxed_security_rate_limit_process_local_clustered`：进程内后端所在进程处于集群中时为 1，否则为 0（见「来源 key 与限流」）；counter `kxed_security_forwarded_header_ignore_total`：按连接对端计 key 却带转发头的请求数，即 `trusted_proxy.policy` 为 `unset` 或 `peer`，或连接对端不在非空的 `trusted_proxy.cidrs` 内。
 
-Plugin start 把 `SecurityMetrics` 发布到 `AppState`，`rejects(reason)` 读单个计数，`is_process_local_clustered()` 读 gauge，`forwarded_header_ignores()` 读转发头计数，`render_metrics()` 输出带 `# HELP` 的全部 reason 与 gauge，零值也输出。`SecurityRejectReason` 标为 `#[non_exhaustive]`，以后增加 reason 不破坏下游 match。启用 kxed facade 的 `security` feature 时固定 renderer 把它写进 `/metrics`；直接依赖本 package 的 host 自行把 `render_metrics()` 接到自己的 exporter。
+Plugin start 把 `SecurityMetrics` 发布到 `AppState`，`reject_total(reason)` 读单个计数，`is_process_local_clustered()` 读 gauge，`forwarded_header_ignore_total()` 读转发头计数，`render_metrics()` 输出带 `# HELP` 的全部 reason 与 gauge，零值也输出。`SecurityRejectReason` 标为 `#[non_exhaustive]`，以后增加 reason 不破坏下游 match。启用 kxed facade 的 `security` feature 时固定 renderer 把它写进 `/metrics`；直接依赖本 package 的 host 自行把 `render_metrics()` 接到自己的 exporter。
 
 operations graph 不经过该 transform。TLS termination 与 OIDC 不属于这个 package；按身份限流在 handler 内用 `RateLimiter`，见「handler 内按主体限流」。
 

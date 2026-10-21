@@ -134,7 +134,7 @@ async fn a_failed_expired_sweep_does_not_block_the_create() {
     let expired = fresh();
     let past = OffsetDateTime::now_utc() - Duration::minutes(1);
     assert!(store.create(expired, &record(b"old", past)).await.unwrap());
-    let before = SessionMetrics::sweep_failures();
+    let before = SessionMetrics::sweep_failure_total();
     database
         .execute_unprepared(
             "CREATE TRIGGER block_sweep BEFORE DELETE ON kxed_session_records BEGIN SELECT RAISE(ABORT, 'sweep blocked'); END",
@@ -143,7 +143,7 @@ async fn a_failed_expired_sweep_does_not_block_the_create() {
         .unwrap();
     let id = fresh();
     assert!(store.create(id, &live(b"new")).await.unwrap());
-    let after = SessionMetrics::sweep_failures();
+    let after = SessionMetrics::sweep_failure_total();
     assert!(after > before);
     assert!(SessionMetrics::idle_metrics()
         .contains(&format!("kxed_session_sweep_failure_total {after}\n")));

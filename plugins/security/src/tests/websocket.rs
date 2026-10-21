@@ -63,7 +63,7 @@ async fn status(address: SocketAddr, origin: Option<&str>) -> StatusCode {
 
 fn origin_rejects(app: &TestApp) -> u64 {
     let metrics = app.manager.app_state().get::<SecurityMetrics>().unwrap();
-    metrics.rejects(SecurityRejectReason::WebsocketOrigin)
+    metrics.reject_total(SecurityRejectReason::WebsocketOrigin)
 }
 
 #[tokio::test]

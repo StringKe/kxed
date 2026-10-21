@@ -41,14 +41,14 @@ async fn capacity_evictions_and_oversized_writes_are_counted() {
     // moka 在后续读写的维护步骤里才结算淘汰；只读请求推动维护，不再新建 session。
     let peek = format!("id={}", record(OffsetDateTime::now_utc()).id);
     let deadline = std::time::Instant::now() + EVENT_LIMIT;
-    while metrics.anonymous_evictions() < 60 && std::time::Instant::now() < deadline {
+    while metrics.anonymous_evict_total() < 60 && std::time::Instant::now() < deadline {
         tokio::time::sleep(std::time::Duration::from_millis(50)).await;
         let mut read = request(Some(&peek));
         *read.uri_mut() = "/peek".parse().unwrap();
         router.clone().oneshot(read).await.unwrap();
     }
-    assert_eq!(metrics.anonymous_evictions(), 60);
-    assert_eq!(metrics.evictions(), 0);
+    assert_eq!(metrics.anonymous_evict_total(), 60);
+    assert_eq!(metrics.evict_total(), 0);
 
     let oversized = axum::extract::Request::builder()
         .uri("/oversized")
@@ -56,8 +56,8 @@ async fn capacity_evictions_and_oversized_writes_are_counted() {
         .unwrap();
     let response = router.oneshot(oversized).await.unwrap();
     assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
-    assert_eq!(metrics.record_write_rejects(), 1);
-    assert_eq!(metrics.record_load_rejects(), 0);
+    assert_eq!(metrics.record_write_reject_total(), 1);
+    assert_eq!(metrics.record_load_reject_total(), 0);
     let text = metrics.render_metrics();
     for family in [
         "kxed_session_evict_total",
@@ -108,8 +108,8 @@ async fn oversized_backend_records_are_dropped_and_the_cookie_gets_a_fresh_sessi
     assert!(fresh.starts_with("id=") && fresh != stale, "{set_cookie}");
     assert_eq!(body(response.into_body()).await, "0");
     assert!(store.load(&oversized.id).await.unwrap().is_none());
-    assert_eq!(metrics.record_load_rejects(), 1);
-    assert_eq!(metrics.record_write_rejects(), 0);
-    assert_eq!(metrics.evictions(), 0);
+    assert_eq!(metrics.record_load_reject_total(), 1);
+    assert_eq!(metrics.record_write_reject_total(), 0);
+    assert_eq!(metrics.evict_total(), 0);
     running.shutdown().await.unwrap();
 }

@@ -167,9 +167,9 @@ async fn a_saturated_pool_keeps_readiness_while_the_probe_connection_answers() {
         .acquire()
         .await
         .unwrap();
-    let started = AuthMetrics::store_pool_exhaustion();
+    let started = AuthMetrics::store_pool_exhaustion_total();
     tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
-        while AuthMetrics::store_pool_exhaustion() < started + 2 {
+        while AuthMetrics::store_pool_exhaustion_total() < started + 2 {
             assert!(
                 running.status::<AuthPlugin>().unwrap().ready,
                 "a saturated business pool degraded readiness"

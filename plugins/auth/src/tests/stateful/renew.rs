@@ -26,7 +26,7 @@ async fn a_failed_renewal_after_a_valid_read_still_authenticates() {
     let issued_at = token.session.last_seen_at;
     database.execute_unprepared(REFUSE_RENEWAL).await.unwrap();
 
-    let before = AuthMetrics::renew_failures();
+    let before = AuthMetrics::renew_failure_total();
     let later = issued_at + 10;
     let record = store
         .load(&token.session.id, later, true)
@@ -34,16 +34,16 @@ async fn a_failed_renewal_after_a_valid_read_still_authenticates() {
         .expect("a refused renewal must not fail the read")
         .expect("the record is still valid");
     assert_eq!(record.info.last_seen_at, issued_at);
-    assert!(AuthMetrics::renew_failures() > before);
+    assert!(AuthMetrics::renew_failure_total() > before);
 
     tokio::time::sleep(Duration::from_millis(1_100)).await;
-    let before = AuthMetrics::renew_failures();
+    let before = AuthMetrics::renew_failure_total();
     let identity = auth
         .authenticate_token(token.token.expose_secret())
         .await
         .expect("a refused renewal must not fail authentication");
     assert_eq!(identity.subject(), "alice");
-    assert!(AuthMetrics::renew_failures() > before);
+    assert!(AuthMetrics::renew_failure_total() > before);
 
     database
         .execute_unprepared("DROP TRIGGER kxed_test_refuse_renewal")
@@ -148,13 +148,13 @@ async fn a_slow_read_shrinks_the_renewal_budget_to_the_operation_deadline() {
         held.rollback().await.unwrap();
     });
 
-    let before = AuthMetrics::renew_failures();
+    let before = AuthMetrics::renew_failure_total();
     let identity = auth
         .authenticate_token(token.token.expose_secret())
         .await
         .expect("a stalled renewal after a slow read must not exceed the operation timeout");
     assert_eq!(identity.subject(), "alice");
-    assert!(AuthMetrics::renew_failures() > before);
+    assert!(AuthMetrics::renew_failure_total() > before);
 
     holder.await.unwrap();
     writer.execute_unprepared("ROLLBACK").await.unwrap();

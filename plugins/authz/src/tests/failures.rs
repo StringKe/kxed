@@ -24,7 +24,10 @@ async fn hanging_guard_access_returns_unavailable_within_operation_timeout() {
         .expect("authorization must not wait on a hanging GuardAccess");
     assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
     assert_eq!(response.headers()["retry-after"], "1");
-    assert_eq!(metrics.count("admin", AuthorizationOutcome::Unavailable), 1);
+    assert_eq!(
+        metrics.decisions_total("admin", AuthorizationOutcome::Unavailable),
+        1
+    );
     harness.shutdown().await.unwrap();
 }
 
@@ -38,7 +41,10 @@ async fn oversized_object_and_missing_request_context_are_rejected_and_counted()
     let alice = Some(("alice", Some("tenant-a")));
     let response = send(harness.http(), request(Method::GET, &oversized, alice)).await;
     assert_eq!(response.status(), StatusCode::FORBIDDEN);
-    assert_eq!(metrics.count("user", AuthorizationOutcome::BadRequest), 1);
+    assert_eq!(
+        metrics.decisions_total("user", AuthorizationOutcome::BadRequest),
+        1
+    );
 
     let bare = Router::new()
         .route("/direct", get(|| async { "ok" }))
@@ -48,6 +54,9 @@ async fn oversized_object_and_missing_request_context_are_rejected_and_counted()
         });
     let response = send(Some(bare), request(Method::GET, "/direct", alice)).await;
     assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
-    assert_eq!(metrics.count("user", AuthorizationOutcome::Unavailable), 1);
+    assert_eq!(
+        metrics.decisions_total("user", AuthorizationOutcome::Unavailable),
+        1
+    );
     harness.shutdown().await.unwrap();
 }

@@ -69,7 +69,7 @@ async fn every_http_decision_is_counted_per_guard_and_outcome() {
         StatusCode::OK
     );
 
-    let count = |guard, outcome| metrics.count(guard, outcome);
+    let count = |guard, outcome| metrics.decisions_total(guard, outcome);
     assert_eq!(count("user", AuthorizationOutcome::Allow), 1);
     assert_eq!(count("user", AuthorizationOutcome::Deny), 1);
     assert_eq!(count("user", AuthorizationOutcome::Unauthorized), 1);

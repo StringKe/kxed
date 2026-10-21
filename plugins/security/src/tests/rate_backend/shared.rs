@@ -121,7 +121,7 @@ async fn shared_redis_backend_outage_fails_closed_and_recovers_without_restart()
     proxy.freeze(true);
     let (status, retry) = attempt(&running, &format!("{account}:right")).await;
     assert_eq!((status, retry), (StatusCode::SERVICE_UNAVAILABLE, Some(1)));
-    assert_eq!(metrics.rejects(SecurityRejectReason::RateBackend), 1);
+    assert_eq!(metrics.reject_total(SecurityRejectReason::RateBackend), 1);
     assert_eq!(
         limiter.peek(&super::LOGIN, &account).await,
         Err(RateLimitError::Unavailable)

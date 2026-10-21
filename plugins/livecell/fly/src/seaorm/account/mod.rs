@@ -29,8 +29,8 @@ pub use two_factor::EnrolledTotp;
 
 use super::error::log_cause;
 use crate::account::{
-    account_id, AccountAdminRef, AccountError, AccountLogin, AccountPrincipal, AccountProfile,
-    AccountService, AccountTenant, GuardBinding, PendingTotp,
+    AccountAdminRef, AccountError, AccountLogin, AccountPrincipal, AccountProfile, AccountService,
+    AccountTenant, GuardBinding, PendingTotp,
 };
 use kxed_livecell_sdui::{Viewer, WarnWindow};
 use password::Passwords;
@@ -151,13 +151,7 @@ fn schema_hint(code: Option<&str>) -> Option<&'static str> {
 impl SeaOrmAccountService {
     /// 两套账户表的 id 都是整数，别的 guard 下同一个数字是另一个人：绑定了 guard 时只认这个 guard 的 viewer。
     fn user_id(&self, viewer: &Viewer) -> Result<i64, AccountError> {
-        if !self.guard.accepts(viewer) {
-            return Err(AccountError::Denied);
-        }
-        viewer
-            .subject()
-            .and_then(account_id)
-            .ok_or(AccountError::Denied)
+        self.guard.account_id_of(viewer)
     }
 }
 

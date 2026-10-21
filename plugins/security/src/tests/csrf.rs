@@ -33,7 +33,7 @@ async fn status(app: &TestApp, request: Request<Body>) -> StatusCode {
 
 fn csrf_rejects(app: &TestApp) -> u64 {
     let metrics = app.manager.app_state().get::<SecurityMetrics>().unwrap();
-    metrics.rejects(SecurityRejectReason::Csrf)
+    metrics.reject_total(SecurityRejectReason::Csrf)
 }
 
 #[tokio::test]

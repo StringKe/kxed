@@ -82,11 +82,11 @@ impl AuthMetrics {
         self
     }
 
-    /// `path` 即指标的 `source` 标签，为 `request`（请求与管理 API）或 `background`（后台清理、存储健康探测与旧 cookie ID 重试）。
-    pub fn store_timeouts(&self, guard: impl AsRef<str>, path: &str) -> u64 {
+    /// `source` 为 `request`（请求与管理 API）或 `background`（后台清理、存储健康探测与旧 cookie ID 重试）。
+    pub fn store_timeout_total(&self, guard: impl AsRef<str>, source: &str) -> u64 {
         self.timeouts
             .get(guard.as_ref())
-            .map_or(0, |timeouts| timeouts.count(path))
+            .map_or(0, |timeouts| timeouts.count(source))
     }
 
     pub(crate) fn record(&self, guard: Option<&GuardName>, outcome: AuthOutcome) {
@@ -98,7 +98,7 @@ impl AuthMetrics {
         }
     }
 
-    pub fn count(&self, guard: impl AsRef<str>, outcome: AuthOutcome) -> u64 {
+    pub fn decisions_total(&self, guard: impl AsRef<str>, outcome: AuthOutcome) -> u64 {
         self.guards.get(guard.as_ref()).map_or(0, |counters| {
             counters[outcome.index()].load(Ordering::Relaxed)
         })
@@ -137,17 +137,17 @@ impl AuthMetrics {
             }
         }
         header(&mut output, RENEW_FAMILY);
-        let _ = writeln!(output, "{RENEW_FAMILY} {}", Self::renew_failures());
+        let _ = writeln!(output, "{RENEW_FAMILY} {}", Self::renew_failure_total());
         header(&mut output, EXHAUSTION_FAMILY);
         let _ = writeln!(
             output,
             "{EXHAUSTION_FAMILY} {}",
-            Self::store_pool_exhaustion()
+            Self::store_pool_exhaustion_total()
         );
         header(&mut output, SATURATION_FAMILY);
         for (limit, value) in [
-            ("account", Self::login_limit_saturation()),
-            ("two_factor", Self::two_factor_limit_saturation()),
+            ("account", Self::login_limit_saturation_total()),
+            ("two_factor", Self::two_factor_limit_saturation_total()),
         ] {
             let _ = writeln!(output, "{SATURATION_FAMILY}{{limit=\"{limit}\"}} {value}");
         }
@@ -155,22 +155,22 @@ impl AuthMetrics {
     }
 
     /// 进程内 `with_accounts()` 账户表登录撞上账户维度额度（`ACCOUNT_LOGIN_QUOTA`）的请求数，指标的 `limit="account"`。
-    pub fn login_limit_saturation() -> u64 {
+    pub fn login_limit_saturation_total() -> u64 {
         crate::saturation::ACCOUNT.count()
     }
 
     /// 进程内两步登录第二步与 TOTP 确认撞上 `TWO_FACTOR_QUOTA` 的请求数，指标的 `limit="two_factor"`。
-    pub fn two_factor_limit_saturation() -> u64 {
+    pub fn two_factor_limit_saturation_total() -> u64 {
         crate::saturation::TWO_FACTOR.count()
     }
 
     /// 进程内续期写入失败或超出预算、认证仍然成功的次数。
-    pub fn renew_failures() -> u64 {
+    pub fn renew_failure_total() -> u64 {
         crate::stateful::store::renew::failures()
     }
 
     /// 进程内 `SqlAuthStore` 健康探测取不到业务池连接、由探测连接应答成功的次数。
-    pub fn store_pool_exhaustion() -> u64 {
+    pub fn store_pool_exhaustion_total() -> u64 {
         crate::stateful::store::exhausted::count()
     }
 

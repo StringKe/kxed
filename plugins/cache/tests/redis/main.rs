@@ -95,7 +95,7 @@ async fn shared_redis_two_handles_share_values_and_invalidations() {
         b.get("big").await.unwrap().is_none(),
         "an oversized write drops the previous value"
     );
-    assert!(a.local_usage().await.is_none());
+    assert!(a.memory_usage().await.is_none());
 
     first.shutdown().await.unwrap();
     second.shutdown().await.unwrap();

@@ -87,8 +87,8 @@ async fn processes_share_one_rate_limit_counter_in_redis() {
     assert_eq!(send(&second, "/", login).await.0, StatusCode::OK);
 
     let metrics = second.require_state::<SecurityMetrics>().unwrap();
-    assert_eq!(metrics.rejects(SecurityRejectReason::RateLimit), 2);
-    assert_eq!(metrics.rejects(SecurityRejectReason::RateBackend), 0);
+    assert_eq!(metrics.reject_total(SecurityRejectReason::RateLimit), 2);
+    assert_eq!(metrics.reject_total(SecurityRejectReason::RateBackend), 0);
     first.shutdown().await.unwrap();
     second.shutdown().await.unwrap();
 }

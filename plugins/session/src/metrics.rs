@@ -36,11 +36,11 @@ impl SessionMetrics {
         self.backend[op as usize].fetch_add(1, Ordering::Relaxed);
     }
 
-    /// backend 调用返回错误的次数；`op` 为 `create`、`save`、`load` 或 `delete`，编码与大小拒绝不计入。
-    pub fn backend_errors(&self, op: &str) -> u64 {
+    /// backend 调用返回错误的次数；`operation` 为 `create`、`save`、`load` 或 `delete`，编码与大小拒绝不计入。
+    pub fn backend_error_total(&self, operation: &str) -> u64 {
         BackendOp::ALL
             .into_iter()
-            .find(|candidate| candidate.as_str() == op)
+            .find(|candidate| candidate.as_str() == operation)
             .map_or(0, |op| self.backend[op as usize].load(Ordering::Relaxed))
     }
 
@@ -54,37 +54,37 @@ impl SessionMetrics {
     }
 
     /// 内置 memory backend 的已登录池因容量淘汰的 session 数；其他 backend 恒为 0。
-    pub fn evictions(&self) -> u64 {
+    pub fn evict_total(&self) -> u64 {
         self.evictions.authenticated.load(Ordering::Relaxed)
     }
 
     /// 内置 memory backend 的匿名池因容量淘汰的 session 数；其他 backend 恒为 0。
-    pub fn anonymous_evictions(&self) -> u64 {
+    pub fn anonymous_evict_total(&self) -> u64 {
         self.evictions.anonymous.load(Ordering::Relaxed)
     }
 
-    /// create 或 save 时 record 超过 `session.max_record_bytes` 被拒绝的次数。
-    pub fn record_write_rejects(&self) -> u64 {
+    /// create 或 save 时 record 超过 `session.max_record_bytes` 被拒绝的次数，指标的 `operation="write"`。
+    pub fn record_write_reject_total(&self) -> u64 {
         self.rejects.write.load(Ordering::Relaxed)
     }
 
-    /// backend 按原始字节报告超限 record、被删除并按不存在处理的次数。
-    pub fn record_load_rejects(&self) -> u64 {
+    /// backend 按原始字节报告超限 record、被删除并按不存在处理的次数，指标的 `operation="load"`。
+    pub fn record_load_reject_total(&self) -> u64 {
         self.rejects.load.load(Ordering::Relaxed)
     }
 
     /// 进程内 `SqlSessionStore` 在 create 前清理过期行失败、新建照常写入的次数，含 plugin 内部构造的 store。
-    pub fn sweep_failures() -> u64 {
+    pub fn sweep_failure_total() -> u64 {
         SWEEP_FAILURES.load(Ordering::Relaxed)
     }
 
     pub fn render_metrics(&self) -> String {
         let backend = BackendOp::ALL.map(|op| self.backend[op as usize].load(Ordering::Relaxed));
         render(
-            self.evictions(),
-            self.anonymous_evictions(),
-            self.record_write_rejects(),
-            self.record_load_rejects(),
+            self.evict_total(),
+            self.anonymous_evict_total(),
+            self.record_write_reject_total(),
+            self.record_load_reject_total(),
             backend,
         )
     }
@@ -148,7 +148,7 @@ fn render(evictions: u64, anonymous: u64, write: u64, load: u64, backend: [u64; 
     let _ = writeln!(
         output,
         "{SWEEP_FAMILY} {}",
-        SessionMetrics::sweep_failures()
+        SessionMetrics::sweep_failure_total()
     );
     output
 }

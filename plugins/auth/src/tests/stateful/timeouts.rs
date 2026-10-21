@@ -132,13 +132,13 @@ async fn a_hung_store_answers_503_within_the_operation_timeout() {
     );
     assert!(elapsed < bound, "{elapsed:?}");
     assert!(UnavailableCause::StoreTimeout.count() > timeouts);
-    assert_eq!(metrics.count("user", AuthOutcome::Unavailable), 1);
-    assert_eq!(metrics.store_timeouts("user", "request"), 1);
-    assert_eq!(metrics.store_timeouts("user", "background"), 0);
+    assert_eq!(metrics.decisions_total("user", AuthOutcome::Unavailable), 1);
+    assert_eq!(metrics.store_timeout_total("user", "request"), 1);
+    assert_eq!(metrics.store_timeout_total("user", "background"), 0);
 
     assert!(auth.health().await.is_err());
-    assert_eq!(metrics.store_timeouts("user", "background"), 1);
-    assert_eq!(metrics.store_timeouts("user", "request"), 1);
+    assert_eq!(metrics.store_timeout_total("user", "background"), 1);
+    assert_eq!(metrics.store_timeout_total("user", "request"), 1);
     let text = metrics.render_metrics();
     for line in [
         "kxed_auth_store_timeout_total{guard=\"user\",source=\"request\"} 1\n",

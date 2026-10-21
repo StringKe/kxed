@@ -96,13 +96,13 @@ async fn a_hung_backend_answers_503_within_the_backend_timeout() {
         assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE, "{op}");
         assert!(response.headers().get(SET_COOKIE).is_none(), "{op}");
         assert!(elapsed < bound, "{op}: {elapsed:?}");
-        assert_eq!(metrics.backend_errors(op), 1, "{op}");
+        assert_eq!(metrics.backend_error_total(op), 1, "{op}");
     }
     let read = tokio::time::timeout(EVENT_LIMIT, handle.read(SessionKey::of(&id), "seen"))
         .await
         .expect("a hung backend must not hold a store handle read past its timeout");
     assert!(read.is_err());
-    assert_eq!(metrics.backend_errors("load"), 2);
+    assert_eq!(metrics.backend_error_total("load"), 2);
 
     hung.store(false, Ordering::SeqCst);
     let recovered = router.oneshot(request(Some(&cookie))).await.unwrap();

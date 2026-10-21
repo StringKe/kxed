@@ -29,7 +29,7 @@ impl ConnMap {
     }
 
     /// 同一 uid 上因该 wire 无法表示这一帧而被单独跳过的 sink 次数。
-    pub fn wire_drops(&self) -> u64 {
+    pub fn wire_drop_total(&self) -> u64 {
         self.wire_drops.load(Ordering::Relaxed)
     }
 

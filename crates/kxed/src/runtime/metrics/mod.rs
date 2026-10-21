@@ -95,7 +95,7 @@ impl Runtime {
             "kxed_connection_wire_drop_total",
             "counter",
             "Connection frames dropped because they could not be encoded for the wire.",
-            self.presence.conns.wire_drops(),
+            self.presence.conns.wire_drop_total(),
         );
         output.push_str(&self.presence.render_metrics());
         self.connection_admission_rejects.render(&mut output);

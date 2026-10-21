@@ -89,7 +89,7 @@ async fn extractors_follow_a_body_limit_above_the_axum_default() {
         .unwrap();
     assert_eq!(over.status(), StatusCode::PAYLOAD_TOO_LARGE);
     let metrics = app.manager.app_state().get::<SecurityMetrics>().unwrap();
-    assert_eq!(metrics.rejects(SecurityRejectReason::BodyLimit), 1);
+    assert_eq!(metrics.reject_total(SecurityRejectReason::BodyLimit), 1);
     app.manager.shutdown().await.unwrap();
 }
 

@@ -39,6 +39,7 @@ async fn online_queries_follow_bind_join_and_disconnect() {
     let user = Uid(Bytes::from_static(USER));
     assert!(!app.is_online(&user));
     assert_eq!(app.online_count(), 0);
+    assert_eq!(app.online_count_local(), 0);
 
     let mut client = tokio::net::TcpStream::connect(running.tcp_addr("main").unwrap())
         .await
@@ -52,6 +53,7 @@ async fn online_queries_follow_bind_join_and_disconnect() {
     assert!(app.is_online(name) && app.is_online(name.to_owned()));
     assert!(app.is_online_local(name));
     assert_eq!(app.online_count(), 1);
+    assert_eq!(app.online_count_local(), 1);
     assert_eq!(app.topic_member_count_local(ROOM), 1);
     assert_eq!(app.topic_member_count_local("another-room"), 0);
 
@@ -59,8 +61,10 @@ async fn online_queries_follow_bind_join_and_disconnect() {
     drop(client);
     until(|| !app.is_online(&user) && app.topic_member_count_local(ROOM) == 0).await;
     assert_eq!(app.online_count(), 0);
+    assert_eq!(app.online_count_local(), 0);
 
     running.shutdown().await.expect("shutdown");
     assert!(!app.is_online(&user));
     assert_eq!(app.online_count(), 0);
+    assert_eq!(app.online_count_local(), 0);
 }

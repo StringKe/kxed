@@ -93,7 +93,7 @@ async fn backend_outages_answer_503_and_are_counted_by_operation() {
     assert_eq!(unsaved.status(), StatusCode::SERVICE_UNAVAILABLE);
     assert_eq!(unsaved.headers()["retry-after"], "1");
     assert!(unsaved.headers().get(SET_COOKIE).is_none());
-    assert_eq!(metrics.backend_errors("create"), 1);
+    assert_eq!(metrics.backend_error_total("create"), 1);
 
     let unread = router
         .clone()
@@ -102,8 +102,8 @@ async fn backend_outages_answer_503_and_are_counted_by_operation() {
         .unwrap();
     assert_eq!(unread.status(), StatusCode::SERVICE_UNAVAILABLE);
     assert!(unread.headers().get(SET_COOKIE).is_none());
-    assert_eq!(metrics.backend_errors("load"), 1);
-    assert_eq!(metrics.backend_errors("save"), 0);
+    assert_eq!(metrics.backend_error_total("load"), 1);
+    assert_eq!(metrics.backend_error_total("save"), 0);
     let text = metrics.render_metrics();
     for line in [
         "kxed_session_backend_error_total{operation=\"create\"} 1\n",
@@ -116,7 +116,7 @@ async fn backend_outages_answer_503_and_are_counted_by_operation() {
     down.store(false, Ordering::SeqCst);
     let recovered = router.oneshot(request(Some(&cookie))).await.unwrap();
     assert_eq!(recovered.status(), StatusCode::OK);
-    assert_eq!(metrics.backend_errors("load"), 1);
+    assert_eq!(metrics.backend_error_total("load"), 1);
     running.shutdown().await.unwrap();
 }
 

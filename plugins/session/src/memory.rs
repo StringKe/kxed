@@ -36,12 +36,12 @@ impl MemorySessionStore {
     }
 
     /// 已登录池因容量淘汰的 session 数，不含到期和显式删除；moka 在后续读写的维护步骤里才结算淘汰。
-    pub fn evictions(&self) -> u64 {
+    pub fn evict_total(&self) -> u64 {
         self.counters.authenticated.load(Ordering::Relaxed)
     }
 
     /// 匿名池因容量淘汰的 session 数。
-    pub fn anonymous_evictions(&self) -> u64 {
+    pub fn anonymous_evict_total(&self) -> u64 {
         self.counters.anonymous.load(Ordering::Relaxed)
     }
 

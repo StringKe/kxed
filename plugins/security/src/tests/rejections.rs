@@ -19,7 +19,7 @@ fn metrics(app: &TestApp) -> std::sync::Arc<SecurityMetrics> {
 fn counts(metrics: &SecurityMetrics) -> BTreeMap<&'static str, u64> {
     SecurityRejectReason::ALL
         .into_iter()
-        .map(|reason| (reason.as_str(), metrics.rejects(reason)))
+        .map(|reason| (reason.as_str(), metrics.reject_total(reason)))
         .filter(|(_, count)| *count > 0)
         .collect()
 }

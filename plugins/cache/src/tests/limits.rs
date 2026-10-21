@@ -43,7 +43,7 @@ async fn exactly_the_entry_limit_is_kept_and_one_more_evicts_back_to_it() {
         cache.insert(format!("k{index}"), &b""[..]).await.unwrap();
     }
     assert_eq!(
-        cache.local_usage().await.unwrap(),
+        cache.memory_usage().await.unwrap(),
         CacheUsage {
             entries: 8,
             weighted_bytes: 64
@@ -52,7 +52,7 @@ async fn exactly_the_entry_limit_is_kept_and_one_more_evicts_back_to_it() {
 
     cache.insert("k8", &b""[..]).await.unwrap();
     assert_eq!(
-        cache.local_usage().await.unwrap(),
+        cache.memory_usage().await.unwrap(),
         CacheUsage {
             entries: 8,
             weighted_bytes: 64
@@ -66,7 +66,7 @@ async fn an_entry_of_exactly_the_byte_budget_is_kept_and_one_byte_more_is_reject
     let cache = handle(&config(64, 1).unwrap());
     cache.insert("k", vec![0_u8; 63]).await.unwrap();
     assert!(cache.get("k").await.unwrap().is_some());
-    assert_eq!(cache.local_usage().await.unwrap().weighted_bytes, 64);
+    assert_eq!(cache.memory_usage().await.unwrap().weighted_bytes, 64);
 
     assert_eq!(
         cache.insert("j", vec![0_u8; 64]).await,
@@ -88,7 +88,7 @@ async fn an_oversized_write_invalidates_the_previous_value_of_its_key() {
         Err(CacheError::ValueTooLarge)
     );
     assert!(cache.get("a").await.unwrap().is_none());
-    assert_eq!(cache.local_usage().await.unwrap().entries, 2);
+    assert_eq!(cache.memory_usage().await.unwrap().entries, 2);
 }
 
 #[tokio::test]

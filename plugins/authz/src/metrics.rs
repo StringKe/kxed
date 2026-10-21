@@ -80,7 +80,7 @@ impl AuthorizationMetrics {
         counters[outcome.index()].fetch_add(1, Ordering::Relaxed);
     }
 
-    pub fn count(&self, guard: &str, outcome: AuthorizationOutcome) -> u64 {
+    pub fn decisions_total(&self, guard: &str, outcome: AuthorizationOutcome) -> u64 {
         if let Some(counters) = self.known.get(guard) {
             return counters[outcome.index()].load(Ordering::Relaxed);
         }

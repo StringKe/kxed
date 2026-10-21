@@ -40,7 +40,7 @@ async fn once(
 
 async fn usage(cache: &Cache) -> Result<CacheUsage, String> {
     let usage = cache
-        .local_usage()
+        .memory_usage()
         .await
         .ok_or("the cache is not process-local")?;
     if usage.entries > ENTRIES || usage.weighted_bytes > CAPACITY_BYTES {

@@ -104,10 +104,10 @@ pub(crate) async fn memory_store(window: Duration) -> Result<Report, String> {
     let probe = {
         let (client, metrics) = (client.clone(), metrics.clone());
         async move {
-            if metrics.record_write_rejects() == 0 {
+            if metrics.record_write_reject_total() == 0 {
                 return Err("no oversized session record was rejected".into());
             }
-            if metrics.evictions() == 0 || metrics.anonymous_evictions() == 0 {
+            if metrics.evict_total() == 0 || metrics.anonymous_evict_total() == 0 {
                 return Err("a memory session pool never reached its capacity".into());
             }
             let created = client.send("GET", "/anonymous", &[], None).await?;

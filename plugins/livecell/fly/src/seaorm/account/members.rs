@@ -4,7 +4,7 @@ use super::roster::record;
 use super::tables::{membership, tenant, user};
 use super::{unavailable, SeaOrmAccountService};
 use crate::account::{
-    is_valid_account_name, is_valid_tenant_id, AccountError, AccountTenant, ManagerFacts,
+    is_valid_account_name, is_valid_tenant_id, AccountError, AccountTenant, FlyActor, ManagerFacts,
     ManagerGuard, MemberRecord,
 };
 use sea_orm::sea_query::Expr;
@@ -168,7 +168,8 @@ impl SeaOrmAccountService {
                 .await
                 .map_err(unavailable)?,
         };
-        let ids = [Some(user), manager_guard.actor()].into_iter().flatten();
+        let actor = manager_guard.actor().map(FlyActor::id);
+        let ids = [Some(user), actor].into_iter().flatten();
         let locked = membership::Entity::find()
             .filter(membership::Column::TenantId.eq(tenant))
             .filter(membership::Column::UserId.is_in(ids))
@@ -187,7 +188,7 @@ impl SeaOrmAccountService {
         let facts = ManagerFacts {
             target,
             other_manager: holders.iter().any(|holder| *holder != user),
-            actor: manager_guard.actor().and_then(role_of),
+            actor_role: actor.and_then(role_of),
         };
         if let Err(error) = manager_guard.check(user, role, facts) {
             txn.rollback().await.map_err(unavailable)?;

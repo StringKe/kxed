@@ -318,4 +318,5 @@ pub(super) const RENAMES: &[(&str, &str, &str)] = &[
     ("`--kxed-timeline-bullet-size`", "`--kxed-timeline-bullet-size-md`", "sdui-size-token-md"),
     ("`Records`", "`SharedRecordSource`", "online-local-shared-names"),
     ("Records::new", "SharedRecordSource::new", "online-local-shared-names"),
+    ("ManagerFacts::actor", "ManagerFacts::actor_role", "fly-manager-actor"),
 ];

@@ -14,7 +14,7 @@ use super::{AccountError, FlyActor, Operators, TenantRole};
 /// let actor = FlyActor::trusted(7);
 /// let guard = ManagerGuard::keep(&["admin"]).unwrap().with_actor(actor, &roles);
 /// assert_eq!(guard.managers(), ["admin"]);
-/// assert_eq!(guard.actor(), Some(7));
+/// assert_eq!(guard.actor(), Some(actor));
 /// assert!(guard.check_grant("member", Some("admin")).is_ok());
 /// assert!(guard.check_grant("legacy", Some("admin")).is_err());
 /// assert!(ManagerGuard::ALLOW_NONE.managers().is_empty());
@@ -28,7 +28,7 @@ pub struct ManagerGuard<'a> {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Actor<'a> {
-    user: i64,
+    user: FlyActor,
     roles: &'a [TenantRole],
 }
 
@@ -40,7 +40,7 @@ pub struct ManagerFacts<'a> {
     /// 目标之外还有角色在 [`ManagerGuard::managers`] 里的成员。
     pub other_manager: bool,
     /// [`ManagerGuard::actor`] 现在在这个租户里的角色，不是成员时为 `None`；守卫没带调用者时不读。
-    pub actor: Option<&'a str>,
+    pub actor_role: Option<&'a str>,
 }
 
 impl<'a> ManagerGuard<'a> {
@@ -65,10 +65,7 @@ impl<'a> ManagerGuard<'a> {
     /// 不能改自己，目标的现有角色与新角色都要在 `roles` 里且不高于他，否则返回 `Denied`；不在 `roles` 里的角色（旧角色、运维角色）只有运维能动。
     pub fn with_actor(self, actor: FlyActor, roles: &'a [TenantRole]) -> Self {
         Self {
-            actor: Some(Actor {
-                user: actor.id(),
-                roles,
-            }),
+            actor: Some(Actor { user: actor, roles }),
             ..self
         }
     }
@@ -107,8 +104,8 @@ impl<'a> ManagerGuard<'a> {
         self.managers
     }
 
-    /// 带了调用者时是他的账户 id（`FlyActor::id`），实现方连同目标行一起锁住它的成员行。
-    pub fn actor(&self) -> Option<i64> {
+    /// 带了调用者时是 [`Self::with_actor`] 收到的那一个，实现方按 `actor.id()` 连同目标行一起锁住它的成员行。
+    pub fn actor(&self) -> Option<FlyActor> {
         self.actor.map(|actor| actor.user)
     }
 
@@ -120,9 +117,9 @@ impl<'a> ManagerGuard<'a> {
         facts: ManagerFacts<'_>,
     ) -> Result<(), AccountError> {
         if let Some(actor) = self.actor {
-            let allowed = actor.user != user
-                && (facts.actor.is_some_and(|own| self.is_operator(own))
-                    || actor.rank_of(facts.actor).is_some_and(|actor_rank| {
+            let allowed = actor.user.id() != user
+                && (facts.actor_role.is_some_and(|own| self.is_operator(own))
+                    || actor.rank_of(facts.actor_role).is_some_and(|actor_rank| {
                         actor.within(facts.target, actor_rank)
                             && role.is_none_or(|role| actor.within(role, actor_rank))
                     }));
@@ -176,11 +173,11 @@ mod tests {
         TenantRole::new("member"),
     ];
 
-    fn facts<'a>(target: &'a str, other: bool, actor: Option<&'a str>) -> ManagerFacts<'a> {
+    fn facts<'a>(target: &'a str, other: bool, actor_role: Option<&'a str>) -> ManagerFacts<'a> {
         ManagerFacts {
             target,
             other_manager: other,
-            actor,
+            actor_role,
         }
     }
 

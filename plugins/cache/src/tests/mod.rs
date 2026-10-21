@@ -46,7 +46,7 @@ impl Plugin for FailAfterCache {
     async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         let cache = ctx.require_state::<Cache>()?;
         cache.insert("rollback", &b"value"[..]).await.unwrap();
-        assert_eq!(cache.local_usage().await.unwrap().entries, 1);
+        assert_eq!(cache.memory_usage().await.unwrap().entries, 1);
         *self.0.lock().unwrap() = Some(cache.as_ref().clone());
         Err(PluginError::message("dependent startup failed"))
     }
@@ -115,7 +115,7 @@ async fn lifecycle_publishes_zero_copy_values_and_clears_on_shutdown() {
     cache.insert("account:42", value.clone()).await.unwrap();
     let loaded = cache.get("account:42").await.unwrap().unwrap();
     assert!(Arc::ptr_eq(&value, &loaded));
-    assert_eq!(cache.local_usage().await.unwrap().entries, 1);
+    assert_eq!(cache.memory_usage().await.unwrap().entries, 1);
 
     manager.shutdown().await.unwrap();
     assert_eq!(
@@ -124,7 +124,7 @@ async fn lifecycle_publishes_zero_copy_values_and_clears_on_shutdown() {
         "entries stay readable through both drain rounds"
     );
     assert_eq!(
-        cache.local_usage().await.unwrap(),
+        cache.memory_usage().await.unwrap(),
         CacheUsage {
             entries: 0,
             weighted_bytes: 0
@@ -203,5 +203,5 @@ async fn a_cancelled_boot_rolls_back_the_started_cache() {
         .unwrap()
         .take()
         .expect("the dependent saw the cache");
-    assert_eq!(cache.local_usage().await.unwrap().entries, 0);
+    assert_eq!(cache.memory_usage().await.unwrap().entries, 0);
 }

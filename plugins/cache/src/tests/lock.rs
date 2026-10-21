@@ -75,7 +75,7 @@ async fn a_full_cache_does_not_evict_a_lock() {
             .await
             .unwrap();
     }
-    assert!(cache.local_usage().await.unwrap().entries <= 1);
+    assert!(cache.memory_usage().await.unwrap().entries <= 1);
     assert!(cache.try_lock("job", HELD).await.unwrap().is_none());
     assert!(held.release().await.unwrap());
 }
@@ -86,9 +86,9 @@ async fn time_to_idle_does_not_shorten_a_lock() {
     let cache = cache_with(&[("cache.time_to_idle", "1s")]);
     let held = cache.try_lock("job", HELD).await.unwrap().expect("free");
     cache.insert("witness", &b"v"[..]).await.unwrap();
-    assert_eq!(cache.local_usage().await.unwrap().entries, 1);
+    assert_eq!(cache.memory_usage().await.unwrap().entries, 1);
     until("the idle witness to expire", async || {
-        cache.local_usage().await.unwrap().entries == 0
+        cache.memory_usage().await.unwrap().entries == 0
     })
     .await;
     assert!(cache.try_lock("job", HELD).await.unwrap().is_none());

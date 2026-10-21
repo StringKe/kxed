@@ -96,7 +96,7 @@ async fn oversized_raw_bytes_are_rejected_before_decoding() {
     assert!(!set_cookie.contains(&stale.to_string()), "{set_cookie}");
     assert_eq!(body(response.into_body()).await, "0");
     assert!(!backend.contains(&stale));
-    assert_eq!(metrics.record_load_rejects(), 1);
+    assert_eq!(metrics.record_load_reject_total(), 1);
     assert!(backend
         .limits_seen
         .lock()

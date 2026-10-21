@@ -40,7 +40,7 @@ Plugin start 发布 `Cache`，handler 用 `AppCtxCache` 的 `ctx.cache()?` 取�
 | `get_or_compute_json(key, ttl, compute)` | 同上，值是实现 `Serialize` 与 `DeserializeOwned` 的类型，经 `serde_json` 编解码后返回该类型 |
 | `invalidate(key)` | 删除一个 key |
 | `invalidate_all()` | 清空本 cache；Redis 后端对其他进程的可见延迟见下文 |
-| `local_usage()` | 进程内后端跑完挂起的维护后返回条目数与加权字节；Redis 后端返回 `None` |
+| `memory_usage()` | `backend = "memory"` 时跑完挂起的维护后返回条目数与加权字节；Redis 后端返回 `None` |
 
 `CacheError` 有五种，HTTP 状态与错误码见 [SPEC 3.2 节的错误映射表](../../docs/SPEC.md#32-官方插件和请求-pipeline)：
 
@@ -157,7 +157,7 @@ async fn admit_submission(cache: &Cache, user: &str, form_token: &str) -> Result
 
 每条记录在写入时定下绝对期限（`insert` 取 `cache.time_to_live`，带 `ttl` 的方法取 `ttl`），`time_to_idle` 在命中时续期且不越过这个期限，与 Redis 后端同一语义；期限经 Moka 的逐条 `Expiry` 计算，不设全局 TTL。
 
-`try_lock` 的锁不进 Moka，放在进程内一张单独的表里：不计入 `max_capacity_bytes`、`max_entries` 与 `local_usage()`，不会被容量准入或淘汰丢掉。`release` 与 drop 当场删除；表按到期时刻另建有序索引，取锁时只弹出已到期的条目，不扫描全表。表至多 65536 把同时存活的锁，满时新 key 的 `try_lock` 与 `run_exclusive` 返回 `Unavailable`（503）并写一条 `warn`，已持有的 key 照常返回 `None`，有锁释放或到期后恢复。
+`try_lock` 的锁不进 Moka，放在进程内一张单独的表里：不计入 `max_capacity_bytes`、`max_entries` 与 `memory_usage()`，不会被容量准入或淘汰丢掉。`release` 与 drop 当场删除；表按到期时刻另建有序索引，取锁时只弹出已到期的条目，不扫描全表。表至多 65536 把同时存活的锁，满时新 key 的 `try_lock` 与 `run_exclusive` 返回 `Unavailable`（503）并写一条 `warn`，已持有的 key 照常返回 `None`，有锁释放或到期后恢复。
 
 Moka 0.12 没有后台线程，maintenance 只由 cache 调用顺带触发；写日志满时 insert 等待 maintenance 发出的就绪事件，而这一通知可能在等待者注册前发出，所有写者都在等时就没有调用方再触发 maintenance。plugin 因此在 start 时登记受管任务 `cache-maintenance`，每 300ms（与 Moka 内部的日志同步间隔相同）执行一次 pending maintenance，insert 的等待最长一个间隔；任务随 plugin stop token 结束。
 

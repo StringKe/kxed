@@ -229,14 +229,14 @@ async fn oversized_websocket_json_only_skips_the_websocket_sink_of_a_shared_uid(
         payload: "\"\\".repeat(20_000),
     };
     let encoded = kxed_event::payload_bytes(&event).expect("cbor");
-    let drops_before = runtime.presence.conns.wire_drops();
+    let drops_before = runtime.presence.conns.wire_drop_total();
     assert_eq!(
         runtime
             .presence
             .deliver_local(&uid, event_frame(&event).expect("portable Event frame")),
         Err(Reject::TooLarge)
     );
-    assert_eq!(runtime.presence.conns.wire_drops(), drops_before + 1);
+    assert_eq!(runtime.presence.conns.wire_drop_total(), drops_before + 1);
     let ClientFrame::Event { body, .. } = binary_receiver.try_recv().expect("binary uid frame")
     else {
         panic!("binary connection did not receive a typed Event");

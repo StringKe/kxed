@@ -3,6 +3,7 @@
 
 mod browser;
 mod cases;
+mod counters;
 pub(crate) mod exceptions;
 mod fields;
 mod methods;
@@ -49,6 +50,7 @@ pub fn file_failures(path: &Path, lines: &[&str]) -> Vec<String> {
         failures.extend(predicates::failures(name, lines));
         failures.extend(setters::failures(name, lines));
         failures.extend(fields::failures(name, lines));
+        failures.extend(counters::failures(name, lines));
         failures.extend(spans::name_failures(name, lines));
         failures.extend(modules::concatenated(name, lines));
     } else if name.starts_with("examples/") {
@@ -90,6 +92,8 @@ fn identifier(text: &str) -> &str {
 mod browser_tests;
 #[cfg(test)]
 mod cases_tests;
+#[cfg(test)]
+mod counters_tests;
 #[cfg(test)]
 mod fields_tests;
 #[cfg(test)]

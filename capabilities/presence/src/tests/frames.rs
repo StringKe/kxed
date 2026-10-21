@@ -50,7 +50,7 @@ fn per_connection_payload_limit_only_skips_the_connection_that_cannot_hold_the_f
         connections.send_all(&uid, frame.clone()),
         Err(Reject::TooLarge)
     );
-    assert_eq!(connections.wire_drops(), 1);
+    assert_eq!(connections.wire_drop_total(), 1);
     assert!(small_receiver.try_recv().is_err());
     assert_eq!(large_receiver.try_recv().unwrap(), frame);
 }

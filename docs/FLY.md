@@ -243,8 +243,8 @@ service 必须承担以下持久化与并发合同：
 - `challenge` 收 `AccountLogin::Challenge` 给出的 `AccountPrincipal`，验证它的安全戳，并在共享存储中原子消费 TOTP 时间步或恢复码。并发请求不得重复使用同一代码；挑战默认 300 秒到期。验证失败按账户在共享存储中原子计数，超过上限返回 `AccountError::RateLimited`（HTTP 429）。计数不能只记在单个挑战或 session 上：已知密码的一方每次重新登录都得到新挑战，同一挑战的并发请求在 session 写回前也会各自通过读取。
 - `begin_totp` 验证当前密码，保存有期限的待启用密钥与恢复码；过期后 `confirm_totp` 拒绝启用并清掉待启用状态。`confirm_totp` 校验成功之前不能启用。凡是校验 TOTP 码或恢复码的入口（`challenge`、`confirm_totp`、`disable_totp`）都计入同一份每账户失败计数，超过上限返回 `RateLimited`；`disable_totp` 的密码复核成功不能清零这份计数，否则已知密码的一方每次带上正确密码就能无限次猜 6 位码。TOTP 密钥加密后落库，数据库泄露时 TOTP 密钥不随之泄露。恢复码要有足够的熵（参考实现 80 bit），只保存逐条加盐的摘要，并且逐个只能使用一次。
 - `confirm_password(viewer, password)` 核对调用者自己的密码，用户管理页在停用、重置别人的密码、清除两步验证与删除之前调用它；参考实现与改密、启用两步验证共用同一份复核失败计数，密码不符返回 `InvalidCredentials`。缺省实现返回 `Denied`，没有覆写的 service 上这几个动作一律被拒。
-- `set_guard(guard)` 由 `FlyAccounts` 在 start 时调用，传入账户所属的 guard。两套用户体系的 subject 可能是同一个数字，按 viewer 读写账户的实现据此只认这个 guard 的 viewer；已绑定别的 guard 时返回 `false`，start 报配置错误。缺省实现返回 `true`，不核对 guard。自己实现时放一个 `kxed_livecell_fly::account::GuardBinding` 字段：`set_guard` 写 `self.guard.set(guard)`，同名重复绑定与冲突判定与参考实现相同。`GuardBinding` 只保存绑定，不替实现核对：每个按 viewer 读写账户的方法都要先用 `self.guard.accepts(viewer)` 核对，不通过时返回 `Denied`，参考实现把这一步与解析 subject 放在同一个私有函数里，各方法都经它取账户 id，漏写的方法在编译期与 start 时都发现不了。
-- `clear_guard(guard)` 由 `FlyAccounts` 在 start 成功后的 shutdown 里调用，撤回一次成立的 `set_guard`；缺省实现什么也不做。用 `GuardBinding` 时写 `self.guard.clear(guard)`，同名绑定几次就要撤回几次才回到未绑定。回到未绑定后 `accepts` 与从未绑定时一样不区分 guard，在 `FlyAccounts` 之外直接持有的 service 会接受任何 guard 的 viewer，所以停机或回滚之后不要再直接用这个 service 按 viewer 读写，下一次 start 会重新绑定。
+- `set_guard(guard)` 由 `FlyAccounts` 在 start 时调用，传入账户所属的 guard。两套用户体系的 subject 可能是同一个数字，按 viewer 读写账户的实现据此只认这个 guard 的 viewer；已绑定别的 guard 时返回 `false`，start 报配置错误。缺省实现返回 `true`，不核对 guard。自己实现时放一个 `kxed_livecell_fly::account::GuardBinding` 字段：`set_guard` 写 `self.guard.set(guard)`，同名重复绑定与冲突判定与参考实现相同。每个按 viewer 读写账户的方法都经 `self.guard.account_id_of(viewer)` 取账户 id：它先核对 guard，再按 `account_id` 解析 subject，任一步不通过都返回 `Denied`，与参考实现同一条路径；只用 `accepts(viewer)` 判定时要自己解析 subject，绕过这两个方法的读写在编译期与 start 时都发现不了。
+- `clear_guard(guard)` 由 `FlyAccounts` 在 start 成功后的 shutdown 里调用，撤回一次成立的 `set_guard`；缺省实现什么也不做。用 `GuardBinding` 时写 `self.guard.clear(guard)`，同名绑定几次就要撤回几次。全部撤回后 `accepts` 一律返回 `false`，`account_id_of` 一律是 `Denied`：停机或回滚之后仍在 `FlyAccounts` 之外持有这个 service 的组件按 viewer 读写都被拒，下一次 start 重新绑定后恢复。从未绑定过的 `GuardBinding` 不区分 guard，只用于不经 `FlyAccounts` 的单元测试与独立用法。
 - 每次资料、密码、TOTP 与租户写入都验证可信 Viewer 和当前权限。`tenants` 的展示结果不替代 `select_tenant` 的授权。
 - `tenants_capped(viewer, search, limit)` 按 `tenants` 的顺序至多取 `limit` 个，`search` 给出时只取 id 或名称含它（不区分大小写）的；`find_member_tenant(viewer, tenant)` 在 viewer 是成员时返回这个租户。两者都有取 `tenants` 再筛的缺省实现，成员租户多的 service 覆写成带上限与按主键的查询，SeaORM 参考实现把搜索词与上限都放进一条查询（id 或名称转小写后 `LIKE`，`%`、`_` 按字面匹配；SQLite 的 `LOWER` 只转 ASCII 字母，所以另有一路按原样输入匹配，照名称原样输入的非 ASCII 名称在 SQLite 上也搜得到，只改了非 ASCII 字母大小写的输入在 SQLite 上搜不到）；`cap_tenants` 是缺省实现用的同一条筛选规则。
 
@@ -308,13 +308,21 @@ service 必须承担以下持久化与并发合同：
 | --- | --- |
 | `ManagerGuard::keep(&managers)` | 在一个事务里锁住这个租户里角色属于 `managers` 的成员行（按账户 id 至多锁两行，判定只要知道目标之外还有没有一个）与目标行；这次改动会让清单里角色的最后一个成员失去这种角色时什么都不改，返回 `LastManager`。清单为空时 `keep` 返回 `None`，空清单什么都保不住 |
 | `ManagerGuard::ALLOW_NONE` | 不做这条判定，租户可以被清空管理员，只用于有意为之的运维操作 |
-| `.with_actor(actor, R::ROLES)` | 另锁住调用者 `actor`（`FlyActor`，实现方经 `ManagerGuard::actor()` 读到它的账户 id）的成员行：调用者此刻要是 `R` 里的管理员，不能改自己，目标的现有角色与新角色都要在 `R` 里且不高于他，否则什么都不改并返回 `Denied`。不在 `R` 里的角色（运维角色与清单外的旧角色）一律不放行，没挂下一行时谁都改不了它们，旧角色经 `fly member update`、`fly member remove` 或运维改走。内置成员页用它，页面上按读数做的同一组判定在写入的事务里再做一次 |
+| `.with_actor(actor, R::ROLES)` | 另锁住调用者 `actor`（`FlyActor`，实现方经 `ManagerGuard::actor()` 读回它，`actor.id()` 是账户 id）的成员行，读到的角色填进 `ManagerFacts::actor_role`：调用者此刻要是 `R` 里的管理员，不能改自己，目标的现有角色与新角色都要在 `R` 里且不高于他，否则什么都不改并返回 `Denied`。不在 `R` 里的角色（运维角色与清单外的旧角色）一律不放行，没挂下一行时谁都改不了它们，旧角色经 `fly member update`、`fly member remove` 或运维改走。内置成员页用它，页面上按读数做的同一组判定在写入的事务里再做一次 |
 | `.with_operators_in(accounts.operators(), tenant)` | 按守卫判定的租户 `tenant` 挂上运维范围：第一个参数是 `FlyAccounts::operators()` 读出的、`with_operators` 登记的那一份，与登记方法不同名是因为它多收租户，只在运维租户里生效；为 `None` 或 `tenant` 不是 `operators.tenant` 时去掉先前挂上的运维范围，业务租户里同名的角色因此不算运维。挂上后，调用者此刻的角色在 `operators.roles` 里时不受上限，能授予、改走或移出运维角色与旧角色（仍不能改自己）；租户管理员照样动不了它们 |
 | `.check_grant(role, actor_role)` | 加入成员前的同一个上限：读到的调用者角色要是管理员，`role` 在 `R` 里且不高于它（调用者是挂上的运维时不限），否则返回 `Denied`；加入不锁行，按读数判定，同时被降级的调用者可能仍加入一次 |
 
 锁总按 user_id 升序取（先管理员行，再目标行与调用者行），两个管理员同时互相降级或移出时不互相死锁，后到的一次读到前一次提交后的成员表，只有一次生效，另一次是 `LastManager`；管理员行经迁移 `m20261019_000002_fly_lookup_indexes` 建的 `(tenant_id, role)` 索引找到，不扫这个租户的全部成员。内置成员页、`FlyAdmin` 与 `fly member update`、`fly member remove` 都经它们写入。
 
-handler 代登录者写入时用 `FlyAccounts::admin_for(actor)`，`actor` 是 `accounts.actor_of(&viewer).await?` 取得的 `FlyActor`，自己组合守卫时同一个值交给 `ManagerGuard::with_actor`。`FlyActor` 没有 `From<i64>`，请求里传来的 id 不能直接交给这两处；另一个构造器 `FlyActor::trusted(id)` 只给 id 来自服务端数据的运维命令、Seeder 与测试。`actor.id()` 读出账户 id。`viewer` 在 Livecell 动作里是上下文给的 viewer，在 HTTP handler 里是参数 `RequestViewer`（见 [页面之外的界面语言](LIVECELL.md#页面之外的界面语言)）；匿名是 401 `unauthorized`，viewer 不属于账户所属 guard、subject 不是账户 id，或凭据是 abilities 不含 `*` 的 token 时是 403 `fly_account_denied`（收窄的 token 不带角色，见 [AUTH 的 token 范围](AUTH.md#签发与使用)）。`admin_for` 返回的 `FlyAdmin` 与内置页面按同一组上限判定，越权是 403 `fly_account_denied`，什么都不写，每个写入方法的判定如下；查询方法（`find_*`、`require_*`、`list_*`）不判定。
+handler 代登录者写入时用 `FlyAccounts::admin_for(actor)`，`actor` 是 `accounts.actor_of(&viewer).await?` 取得的 `FlyActor`，自己组合守卫时同一个值交给 `ManagerGuard::with_actor`。`FlyActor` 没有 `From<i64>`，请求里传来的 id 不能直接交给这两处。`actor.id()` 读出账户 id。
+
+另一个构造器 `FlyActor::trusted(id)` 不经 `actor_of` 的校验：
+
+- `admin_for` 与守卫只按这个 id 在事务里重读角色，不核对它是不是这次请求的登录者，传入一个管理员的 id 就能以他的身份改角色或移出成员。
+- 它只给 id 来自服务端数据的运维命令、Seeder 与测试，表单、路径、查询串与动作参数里的 id 一律先经 `actor_of`。
+- 防伪边界因此在构造 `FlyActor` 的那一步，代码审查时按 `FlyActor::trusted` 搜出每一处，核对 id 的来历。
+
+`viewer` 在 Livecell 动作里是上下文给的 viewer，在 HTTP handler 里是参数 `RequestViewer`（见 [页面之外的界面语言](LIVECELL.md#页面之外的界面语言)）；匿名是 401 `unauthorized`，viewer 不属于账户所属 guard、subject 不是账户 id，或凭据是 abilities 不含 `*` 的 token 时是 403 `fly_account_denied`（收窄的 token 不带角色，见 [AUTH 的 token 范围](AUTH.md#签发与使用)）。`admin_for` 返回的 `FlyAdmin` 与内置页面按同一组上限判定，越权是 403 `fly_account_denied`，什么都不写，每个写入方法的判定如下；查询方法（`find_*`、`require_*`、`list_*`）不判定。
 
 | 方法 | 经 `admin_for(actor)` 时的判定 |
 | --- | --- |

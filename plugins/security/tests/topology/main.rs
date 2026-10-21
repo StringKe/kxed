@@ -111,7 +111,7 @@ fn rejects(running: &RunningPluginHarness, reason: SecurityRejectReason) -> u64 
     running
         .require_state::<SecurityMetrics>()
         .unwrap()
-        .rejects(reason)
+        .reject_total(reason)
 }
 
 /// 一个来源打满全局档后另一个进程看到 429；另一个来源的 `/login` 同时扣全局档与分档两个 key，

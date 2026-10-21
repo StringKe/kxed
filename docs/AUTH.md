@@ -54,7 +54,7 @@ let plugin = AuthPlugin::new()
 
 `AuthGuards` 发布到 `AppState`，`get(guard)` 返回该 guard 的 `AuthSessions`；handler 写 `ctx.auth_sessions_of(guard)?`，guard 未声明或没有认证记录存储时 500 `auth_store_not_registered`，`ctx.auth_sessions()?` 是缺省 guard 的同一句柄。两步登录与 TOTP 管理同样成对：`ctx.two_factor_login_of(guard)?` 与 `ctx.totp_setup_of(guard, accounts)?` 按这个 guard 区分 challenge、setup token 用途与失败计数，错误与 `auth_sessions_of` 相同；`with_accounts()` 的账户表只挂在缺省 guard 上。
 
-收 guard 名的公开入口都收 `impl AsRef<str>`，`"admin"`、`&GuardName`（如 `&ctx.default_guard()?`、`identity.guard()`）与 `String` 都直接传：这几个 `_of` 入口，`AuthGuards` 的 `get`、`is_declared`、`login_page`，`AuthGuard::new`、`AuthConfig::stateful_of`、`AuthMetrics` 的 `count` 与 `store_timeouts`，`TwoFactorLogin::new`、`TotpSetup::new`，`kxed-core` 的 `identity_of`、`require_identity_of`、`is_identity_unavailable_of`、`grants_of`，Fly 的 `FlyAccounts::with_guard`，以及构造寻址值的 `Uid::of(guard, id)` 与 `Recipient::user_of(guard, id)`。Fly 账户 service 不另收 guard 名：`FlyAccounts` 在 start 时把已校验的账户 guard 经 `AccountService::set_guard(&str)` 交给它，这个 trait 方法要能装箱成 trait object，所以收 `&str`。
+收 guard 名的公开入口都收 `impl AsRef<str>`，`"admin"`、`&GuardName`（如 `&ctx.default_guard()?`、`identity.guard()`）与 `String` 都直接传：这几个 `_of` 入口，`AuthGuards` 的 `get`、`is_declared`、`login_page`，`AuthGuard::new`、`AuthConfig::stateful_of`、`AuthMetrics` 的 `decisions_total` 与 `store_timeout_total`，`TwoFactorLogin::new`、`TotpSetup::new`，`kxed-core` 的 `identity_of`、`require_identity_of`、`is_identity_unavailable_of`、`grants_of`，Fly 的 `FlyAccounts::with_guard`，以及构造寻址值的 `Uid::of(guard, id)` 与 `Recipient::user_of(guard, id)`。Fly 账户 service 不另收 guard 名：`FlyAccounts` 在 start 时把已校验的账户 guard 经 `AccountService::set_guard(&str)` 交给它，这个 trait 方法要能装箱成 trait object，所以收 `&str`。
 
 三类入口对不合规则的名字各自报错，都不会按离线或不存在静默返回：
 
@@ -283,7 +283,7 @@ device 是应用提供的管理标签，不是可信设备指纹。设备标签�
 
 认证记录与 cookie 数据分开保存。并发请求即使在登出之后把旧 cookie 数据写回，也不能重建已经撤销的认证记录。活动续期只更新现存且未过期的记录，不执行 upsert。退出结果成功返回之前必须完成存储撤销；存储故障返回错误。
 
-`SqlAuthStore` 的续期写入发生在读取已确认记录有效之后。续期预算取 500 ms 与本次存储调用 `operation_timeout` 剩余期限减 100 ms 中的较小者，剩余期限不足 100 ms 时跳过本次续期。这次 UPDATE 失败、超出预算或被跳过时，认证照常成功，只是本次活动时间没有写入：闲置期限仍按上一次成功续期计算，数据库写入持续失败时 session 会在闲置期限到达后失效。每次这样的失败让 `kxed_auth_renew_failure_total` 加 1（`AuthMetrics::renew_failures()` 读取），并按进程每 10 秒至多写一条 `authentication activity renewal failed` 的 warn，字段 `suppressed` 是其间省略的次数。续期在外层期限前至少 100 ms 放弃，写入变慢时，无论读取本身用掉多少期限，读取在期限内确认有效的请求都不会因为续期拖满操作期限而得到 503。续期 UPDATE 在独立 task 中执行到结束，每个 store 同时至多 4 条；名额用尽时跳过本次续期并按同样方式计数。超出预算的请求不再等待，但写入仍占着自己的连接，因此慢写时续期至多占住 4 个连接，其余连接留给认证读取。读取本身失败或超时仍返回 `Unavailable`。
+`SqlAuthStore` 的续期写入发生在读取已确认记录有效之后。续期预算取 500 ms 与本次存储调用 `operation_timeout` 剩余期限减 100 ms 中的较小者，剩余期限不足 100 ms 时跳过本次续期。这次 UPDATE 失败、超出预算或被跳过时，认证照常成功，只是本次活动时间没有写入：闲置期限仍按上一次成功续期计算，数据库写入持续失败时 session 会在闲置期限到达后失效。每次这样的失败让 `kxed_auth_renew_failure_total` 加 1（`AuthMetrics::renew_failure_total()` 读取），并按进程每 10 秒至多写一条 `authentication activity renewal failed` 的 warn，字段 `suppressed` 是其间省略的次数。续期在外层期限前至少 100 ms 放弃，写入变慢时，无论读取本身用掉多少期限，读取在期限内确认有效的请求都不会因为续期拖满操作期限而得到 503。续期 UPDATE 在独立 task 中执行到结束，每个 store 同时至多 4 条；名额用尽时跳过本次续期并按同样方式计数。超出预算的请求不再等待，但写入仍占着自己的连接，因此慢写时续期至多占住 4 个连接，其余连接留给认证读取。读取本身失败或超时仍返回 `Unavailable`。
 
 HTTP 每次认证刷新活动时间；活动时间精确到秒，同一秒内的重复认证只读不写存储。Livecell WebSocket 在接入、命令、推送和保活时复查；接入、客户端命令与保活逐次查认证存储，服务端推送（含 lag 回执）对同一连接至多每秒查一次存储，间隔内只检查凭据本地过期时刻，撤销最迟在下一个间隔或保活时生效。只有客户端命令记录活动，服务端推送和内部保活不延长闲置期限。
 
@@ -346,7 +346,7 @@ plugin 所有的后台任务每个 `cleanup_interval` 分批删除过期认证�
 
 | 业务池上的结果 | 处理 | 这次探测 | 指标或日志 |
 | --- | --- | --- | --- |
-| 在本次 `operation_timeout` 的一半内取不到连接或没有应答（池被占满或连接被慢语句占住） | 改用探测连接复查 | 复查成功计为成功 | `kxed_auth_store_pool_exhaustion_total` 加 1（`AuthMetrics::store_pool_exhaustion()` 读取），写一条 `kind = "pool_exhausted"` 的 warn |
+| 在本次 `operation_timeout` 的一半内取不到连接或没有应答（池被占满或连接被慢语句占住） | 改用探测连接复查 | 复查成功计为成功 | `kxed_auth_store_pool_exhaustion_total` 加 1（`AuthMetrics::store_pool_exhaustion_total()` 读取），写一条 `kind = "pool_exhausted"` 的 warn |
 | 借出的连接在连接层快速失败（主备切换或代理重置后空闲死连接被 RST、读到 EOF，建连失败，TLS 或协议错乱） | 改用探测连接复查，这只说明那条连接已死 | 复查成功计为成功 | 不计 `kxed_auth_store_pool_exhaustion_total` |
 | 复查时数据库拒绝连接、无应答或表不可读 | 复查同样失败 | 计为失败，连续失败照常让 readiness 转红 | - |
 | 业务池已关闭，或语句错误（含服务端返回的数据库错误码） | 不经复查 | 直接计为失败 | - |
@@ -367,7 +367,7 @@ plugin 所有的后台任务每个 `cleanup_interval` 分批删除过期认证�
 
 自行实现 `AuthStore` 或 `AuthSessionValidator` 时也经这两个构造函数返回 `Unavailable`。
 
-`store_timeout` 同时来自请求路径与后台任务，二者对运维的含义不同：请求路径的超时立即表现为 503；后台清理的超时不影响 readiness，健康探测的超时（复查也没有应答）才经 `health_check_failure_threshold` 影响 readiness，最长滞后一个 `cleanup_interval` 才被发现。`kxed_auth_store_timeout_total{guard,source}` 把每个带 AuthStore 的 guard 的超时按 `source="request"`（认证、签发、换租户、改绑、列出与撤销）和 `source="background"`（清理、`AuthStore::health` 与改绑失败后旧 cookie ID 重试里的读取与撤销）分开计数，`AuthMetrics::store_timeouts(guard, source)` 读取单项；存储变慢时按 `source="request"` 的增长定位故障 guard，不必等 readiness 转红。`deploy/observability/prometheus-overload.yaml` 的 `KxedAuthSessionStoreFailing` 在 `kxed_auth_unavailable_total`、`kxed_authz_decisions_total{outcome="unavailable"}` 或 `kxed_session_backend_error_total` 连续 5 分钟增长时告警，覆盖 readiness 仍为绿时的请求级 503。
+`store_timeout` 同时来自请求路径与后台任务，二者对运维的含义不同：请求路径的超时立即表现为 503；后台清理的超时不影响 readiness，健康探测的超时（复查也没有应答）才经 `health_check_failure_threshold` 影响 readiness，最长滞后一个 `cleanup_interval` 才被发现。`kxed_auth_store_timeout_total{guard,source}` 把每个带 AuthStore 的 guard 的超时按 `source="request"`（认证、签发、换租户、改绑、列出与撤销）和 `source="background"`（清理、`AuthStore::health` 与改绑失败后旧 cookie ID 重试里的读取与撤销）分开计数，`AuthMetrics::store_timeout_total(guard, source)` 读取单项；存储变慢时按 `source="request"` 的增长定位故障 guard，不必等 readiness 转红。`deploy/observability/prometheus-overload.yaml` 的 `KxedAuthSessionStoreFailing` 在 `kxed_auth_unavailable_total`、`kxed_authz_decisions_total{outcome="unavailable"}` 或 `kxed_session_backend_error_total` 连续 5 分钟增长时告警，覆盖 readiness 仍为绿时的请求级 503。
 
 | `reason` | 含义 |
 | --- | --- |

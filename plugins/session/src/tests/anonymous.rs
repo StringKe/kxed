@@ -61,15 +61,15 @@ async fn an_anonymous_flood_does_not_evict_authenticated_sessions() {
     }
     let unknown = format!("id={}", record(OffsetDateTime::now_utc()).id);
     let deadline = std::time::Instant::now() + EVENT_LIMIT;
-    while metrics.anonymous_evictions() < 60 && std::time::Instant::now() < deadline {
+    while metrics.anonymous_evict_total() < 60 && std::time::Instant::now() < deadline {
         tokio::time::sleep(std::time::Duration::from_millis(50)).await;
         http.clone()
             .oneshot(at("/whoami", Some(&unknown)))
             .await
             .unwrap();
     }
-    assert_eq!(metrics.anonymous_evictions(), 60);
-    assert_eq!(metrics.evictions(), 0);
+    assert_eq!(metrics.anonymous_evict_total(), 60);
+    assert_eq!(metrics.evict_total(), 0);
     let response = http.oneshot(at("/whoami", Some(&alice))).await.unwrap();
     assert_eq!(body(response.into_body()).await, "alice");
     assert!(metrics
@@ -134,15 +134,15 @@ async fn the_mark_moves_a_record_between_pools() {
     // 只读未知 id 推动 moka 维护，读目标 id 会刷新它的 LRU 位置。
     let unknown = record(OffsetDateTime::now_utc()).id;
     let deadline = std::time::Instant::now() + EVENT_LIMIT;
-    while backend.anonymous_evictions() < 17 && std::time::Instant::now() < deadline {
+    while backend.anonymous_evict_total() < 17 && std::time::Instant::now() < deadline {
         tokio::time::sleep(std::time::Duration::from_millis(50)).await;
         SessionStore::load(store.as_ref(), &unknown).await.unwrap();
     }
-    assert_eq!(backend.anonymous_evictions(), 17);
+    assert_eq!(backend.anonymous_evict_total(), 17);
     let id = session.id().unwrap();
     assert!(SessionStore::load(store.as_ref(), &id)
         .await
         .unwrap()
         .is_none());
-    assert_eq!(backend.evictions(), 0);
+    assert_eq!(backend.evict_total(), 0);
 }
