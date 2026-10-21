@@ -1,7 +1,6 @@
-use super::removed_names::{
-    after_blocks, check, comments_and_strings, is_production_rust, is_scanned,
-};
+use super::removed_names::{after_blocks, check, is_production_rust, is_scanned};
 use super::renames::{renames, REMOVED};
+use super::rust_text::comments_and_strings;
 
 fn found(path: &str, source: &str) -> Vec<String> {
     check(REMOVED, &[(path.to_owned(), source.to_owned())]).unwrap()

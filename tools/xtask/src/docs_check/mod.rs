@@ -6,6 +6,9 @@ mod changelog_names_tests;
 mod cluster_keys;
 #[cfg(test)]
 mod cluster_keys_tests;
+mod code_identifiers;
+#[cfg(test)]
+mod code_identifiers_tests;
 mod code_names;
 #[cfg(test)]
 mod code_names_tests;
@@ -44,6 +47,9 @@ mod features;
 mod fixtures;
 #[cfg(test)]
 mod fixtures_tests;
+mod glossary_coverage;
+#[cfg(test)]
+mod glossary_coverage_tests;
 mod guide_pages;
 #[cfg(test)]
 mod guide_pages_tests;
@@ -101,6 +107,9 @@ mod round_commands_tests;
 mod rule_tables;
 #[cfg(test)]
 mod rule_tables_tests;
+mod rust_text;
+#[cfg(test)]
+mod rust_text_tests;
 mod section_refs;
 #[cfg(test)]
 mod section_refs_tests;
@@ -126,6 +135,9 @@ mod translations;
 #[cfg(test)]
 mod translations_tests;
 mod upgrading;
+mod upgrading_duplicates;
+#[cfg(test)]
+mod upgrading_duplicates_tests;
 mod upgrading_links;
 #[cfg(test)]
 mod upgrading_links_tests;

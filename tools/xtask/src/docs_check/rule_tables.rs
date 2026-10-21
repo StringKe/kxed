@@ -22,6 +22,7 @@ const SHARED: &[&str] = &[
     "registry.rs",
     "steps.rs",
     "documents.rs",
+    "rust_text.rs",
 ];
 
 /// 目录下除入口、共用工具与用例之外的 `.rs` 文件。

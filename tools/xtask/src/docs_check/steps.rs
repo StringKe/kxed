@@ -2,14 +2,14 @@
 //! 只在某个文件或目录存在时运行的规则写成 `Present`，用例里的临时仓库因此不必铺齐全部文档。
 
 use super::{
-    alerts, changelog, changelog_names, cluster_keys, code_names, codes, command_names,
-    config_defaults, config_keys, config_names, doc_index, doc_names, documents, enum_tables,
-    env_names, excerpts, fault_matrix, fixtures, guide_pages, known_issues, layout, licenses,
-    metric_names, metrics, naming_exceptions, non_exhaustive, ownership, paragraph_length,
-    patch_markers, patch_retirement, patches, plugin_index, prelude, process_local, read,
-    releasing, removed_names, repetition, rule_tables, snippets, spec_modules, table_columns,
-    tools, translations, upgrading, verification_claims, verification_index, verification_unknowns,
-    Tracked,
+    alerts, changelog, changelog_names, cluster_keys, code_identifiers, code_names, codes,
+    command_names, config_defaults, config_keys, config_names, doc_index, doc_names, documents,
+    enum_tables, env_names, excerpts, fault_matrix, fixtures, glossary_coverage, guide_pages,
+    known_issues, layout, licenses, metric_names, metrics, naming_exceptions, non_exhaustive,
+    ownership, paragraph_length, patch_markers, patch_retirement, patches, plugin_index, prelude,
+    process_local, read, releasing, removed_names, repetition, rule_tables, snippets, spec_modules,
+    table_columns, tools, translations, upgrading, verification_claims, verification_index,
+    verification_unknowns, Tracked,
 };
 use crate::guide_check::catalog;
 use anyhow::Result;
@@ -31,6 +31,7 @@ const STEPS: &[Step] = &[
     Step::Always(patch_tables),
     Step::Present(patch_markers::README, patch_markers::run),
     Step::Always(removed_names_timed),
+    Step::Always(code_identifiers::run),
     Step::Always(command_names::run),
     Step::Always(licenses::run),
     Step::Always(snippets::run),
@@ -48,6 +49,7 @@ const STEPS: &[Step] = &[
     Step::Always(prelude_table),
     Step::Always(spec_module_tables),
     Step::Always(changelog_names::run),
+    Step::Present(changelog_names::GLOSSARY, glossary_coverage::run),
     Step::Always(config_keys::run),
     Step::Always(config_defaults::run),
     Step::Always(non_exhaustive::run),

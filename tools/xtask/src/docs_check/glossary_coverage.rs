@@ -1,0 +1,129 @@
+//! crate 根导出的类型与 trait 是读者在代码里第一次见到的名字，要能在术语表里查到；按 `kxed::prelude` 与 plugins、
+//! capabilities 各 crate 根 `lib.rs` 的顶层 `pub use` 逐名核对。`#[doc(hidden)]`、glob、外部 crate 的再导出与 `__` 开头的
+//! 名字不是 kxed 定义的公开名字，不查。
+
+use super::changelog_names::GLOSSARY;
+use super::prelude::{leaves, PRELUDE};
+use super::{read, Tracked};
+use anyhow::Result;
+use std::collections::BTreeSet;
+use std::path::Path;
+
+const ROOTS: &[&str] = &["plugins/", "capabilities/"];
+const LIB: &str = "/src/lib.rs";
+/// 路径开头是这些时导出的是本 crate 或 workspace 里的名字。
+const LOCAL: &[&str] = &["crate", "self", "super"];
+const WORKSPACE: &str = "kxed";
+
+pub(super) fn run(root: &Path, tracked: &Tracked) -> Result<Vec<String>> {
+    let mut sources = Vec::new();
+    for path in tracked.files().filter(|path| is_root(path, tracked)) {
+        sources.push((path.to_owned(), read(root, path)?));
+    }
+    Ok(check(&read(root, GLOSSARY)?, &sources))
+}
+
+/// `crates/kxed/src/prelude.rs`，以及 plugins、capabilities 下带 `Cargo.toml` 的 crate 的 `src/lib.rs`。
+pub(super) fn is_root(path: &str, tracked: &Tracked) -> bool {
+    if path == PRELUDE {
+        return true;
+    }
+    let Some(crate_dir) = path.strip_suffix(LIB) else {
+        return false;
+    };
+    ROOTS.iter().any(|root| path.starts_with(root))
+        && tracked.is_file(&format!("{crate_dir}/Cargo.toml"))
+}
+
+/// 每个缺条目的名字只报一次，报在第一个导出它的文件上。
+pub(super) fn check(glossary: &str, sources: &[(String, String)]) -> Vec<String> {
+    let words: BTreeSet<&str> = glossary
+        .split(|character: char| !(character.is_ascii_alphanumeric() || character == '_'))
+        .collect();
+    let mut reported = BTreeSet::new();
+    let mut failures = Vec::new();
+    for (path, source) in sources {
+        for (line, name) in exported_types(source) {
+            if !words.contains(name.as_str()) && reported.insert(name.clone()) {
+                failures.push(format!("{path}:{line}: exports `{name}`, which {GLOSSARY} does not mention; add a glossary entry for it"));
+            }
+        }
+    }
+    failures
+}
+
+/// 顶层 `pub use` 导出的类型与 trait 名（首字母大写且不全是大写）与语句所在行；`as _` 引入的 trait 取原名，别名取别名。
+pub(super) fn exported_types(source: &str) -> Vec<(usize, String)> {
+    let modules = modules(source);
+    let mut found = Vec::new();
+    let mut hidden = false;
+    let mut attribute = false;
+    let mut statement: Option<(usize, String)> = None;
+    for (index, raw) in source.lines().enumerate() {
+        let line = raw.trim();
+        if let Some((_, open)) = statement.as_mut() {
+            open.push(' ');
+            open.push_str(line);
+        } else if attribute || raw.starts_with("#[") {
+            hidden |= line.contains("doc(hidden)");
+            attribute = !line.ends_with(']');
+            continue;
+        } else if line.starts_with("//") {
+            continue;
+        } else if let Some(rest) = raw.strip_prefix("pub use ") {
+            statement = Some((index + 1, rest.to_owned()));
+        } else {
+            hidden = false;
+            continue;
+        }
+        let Some((at, complete)) = statement.take_if(|(_, text)| text.ends_with(';')) else {
+            continue;
+        };
+        if !std::mem::take(&mut hidden) {
+            let tree = complete.trim_end_matches(';');
+            found.extend(
+                leaves("", tree)
+                    .into_iter()
+                    .filter_map(|(path, _)| exported_name(&path, &modules))
+                    .map(|name| (at, name)),
+            );
+        }
+    }
+    found
+}
+
+/// 一个导出路径的名字；外部 crate、glob、函数、常量与 `__` 开头的名字返回 None。
+fn exported_name(path: &str, modules: &BTreeSet<&str>) -> Option<String> {
+    let (path, alias) = match path.split_once(" as ") {
+        Some((path, alias)) if alias.trim() != "_" => (path.trim(), Some(alias.trim())),
+        Some((path, _)) => (path.trim(), None),
+        None => (path.trim(), None),
+    };
+    let first = path.split("::").next().unwrap_or(path);
+    let local = LOCAL.contains(&first) || first.starts_with(WORKSPACE) || modules.contains(first);
+    let name = alias.unwrap_or_else(|| path.rsplit("::").next().unwrap_or(path));
+    let typed = name.starts_with(|first: char| first.is_ascii_uppercase())
+        && name.chars().any(|character| character.is_ascii_lowercase());
+    (local && typed).then(|| name.to_owned())
+}
+
+/// 文件里声明的子模块名：`pub use config::X` 的 `config` 是本 crate 的模块，不是外部 crate。
+fn modules(source: &str) -> BTreeSet<&str> {
+    source
+        .lines()
+        .filter_map(|line| {
+            let line = line.trim();
+            let line = line
+                .strip_prefix("pub(crate) ")
+                .or_else(|| line.strip_prefix("pub(super) "))
+                .or_else(|| line.strip_prefix("pub "))
+                .unwrap_or(line);
+            let rest = line.strip_prefix("mod ")?;
+            let end = rest
+                .find(|character: char| !(character.is_ascii_alphanumeric() || character == '_'))
+                .unwrap_or(rest.len());
+            Some(&rest[..end])
+        })
+        .filter(|name| !name.is_empty())
+        .collect()
+}

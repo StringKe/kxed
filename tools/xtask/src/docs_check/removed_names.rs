@@ -1,10 +1,11 @@
 //! 删除或改名的公开 API 散在教程、合同、README、告警、看板、脚本、配置与源码注释里，手工清零总会漏；按名单扫描现行
 //! Markdown、脚本与配置全文，以及生产 `.rs` 的注释与字符串字面量。历史记录（CHANGELOG、UPGRADING、verification）照旧保留原文，
-//! UPGRADING「改后」的代码块会被读者照抄，按现行写法检查，散文与「迁移」列提到旧名字时由 `upgrading_links` 核对。
+//! UPGRADING「改后」的代码块会被读者照抄，按现行写法检查，散文与「迁移」列由 `upgrading_links`、重复行由 `upgrading_duplicates` 核对。
 
 use super::patch_retirement::HISTORY;
-use super::renames::{renames, CURRENT_SECTIONS, REMOVED};
-use super::{markdown, read, tracked, upgrading_links, Tracked};
+use super::renames::{renames, CURRENT_SECTIONS, INTERNAL, REMOVED};
+use super::rust_text::comments_and_strings;
+use super::{markdown, read, tracked, upgrading_duplicates, upgrading_links, Tracked};
 use aho_corasick::AhoCorasick;
 use anyhow::Result;
 use std::collections::BTreeSet;
@@ -60,7 +61,6 @@ pub(super) fn run(root: &Path, tracked: &Tracked) -> Result<Vec<String>> {
         .copied()
         .chain(renames().map(|(name, current, _)| (*name, *current)))
         .collect();
-    let matcher = Matcher::new(&removed)?;
     let mut failures = Vec::new();
     if tracked.is_file(UPGRADING) {
         let source = read(root, UPGRADING)?;
@@ -70,9 +70,15 @@ pub(super) fn run(root: &Path, tracked: &Tracked) -> Result<Vec<String>> {
             .copied()
             .chain(renames().map(|(name, _, section)| (*name, *section)))
             .collect();
+        let matcher = Matcher::new(&removed)?;
         failures.extend(upgrading_links::check(&source, &matcher, &sections));
+        failures.extend(upgrading_duplicates::check(&source, &matcher));
     }
-    failures.extend(report(&matcher, &documents));
+    let scanned: Vec<(&str, &str)> = removed
+        .into_iter()
+        .chain(INTERNAL.iter().copied())
+        .collect();
+    failures.extend(report(&Matcher::new(&scanned)?, &documents));
     Ok(failures)
 }
 
@@ -156,140 +162,4 @@ fn bounded(line: &str, name: &str, start: usize, end: usize) -> bool {
 
 fn is_word(character: Option<char>) -> bool {
     character.is_some_and(|c| c.is_ascii_alphanumeric() || c == '_')
-}
-
-/// 只留 Rust 源码的注释与字符串字面量，代码换成空格，行号不变；内联的 `#[cfg(test)] mod .. {` 之后是测试，置空。
-pub(super) fn comments_and_strings(source: &str) -> String {
-    let mut kept = Vec::new();
-    let mut state = Lexer::Code;
-    let mut testing = false;
-    let lines: Vec<&str> = source.lines().collect();
-    for (index, line) in lines.iter().enumerate() {
-        let next = lines.get(index + 1).map_or("", |next| next.trim_start());
-        if line.trim() == "#[cfg(test)]"
-            && next.starts_with("mod ")
-            && next.trim_end().ends_with('{')
-        {
-            testing = true;
-        }
-        let text = state.line(line);
-        kept.push(if testing { String::new() } else { text });
-    }
-    kept.join("\n")
-}
-
-/// 跨行的状态：块注释与普通字符串可以跨行，原始字符串记下结尾 `#` 的个数。
-#[derive(Clone, Copy)]
-enum Lexer {
-    Code,
-    Block,
-    Text,
-    Raw(usize),
-}
-
-impl Lexer {
-    fn line(&mut self, line: &str) -> String {
-        let characters: Vec<char> = line.chars().collect();
-        let mut kept = String::new();
-        let mut at = 0;
-        while at < characters.len() {
-            let character = characters[at];
-            let next = characters.get(at + 1).copied();
-            match *self {
-                Lexer::Block if character == '*' && next == Some('/') => {
-                    *self = Lexer::Code;
-                    at += 1;
-                }
-                Lexer::Block => kept.push(character),
-                Lexer::Text if character == '\\' => {
-                    kept.extend(next);
-                    at += 1;
-                }
-                Lexer::Text if character == '"' => {
-                    *self = Lexer::Code;
-                    kept.push(' ');
-                }
-                Lexer::Text => kept.push(character),
-                Lexer::Raw(hashes) if character == '"' && closes(&characters[at + 1..], hashes) => {
-                    *self = Lexer::Code;
-                    kept.push(' ');
-                    at += hashes;
-                }
-                Lexer::Raw(_) => kept.push(character),
-                Lexer::Code => at = self.code(&characters, at, &mut kept),
-            }
-            at += 1;
-        }
-        if matches!(self, Lexer::Text | Lexer::Raw(_) | Lexer::Block) {
-            kept.push(' ');
-        }
-        kept
-    }
-
-    /// 代码里的一个字符：进入注释或字符串时切换状态；返回最后消耗的位置。
-    fn code(&mut self, characters: &[char], at: usize, kept: &mut String) -> usize {
-        let character = characters[at];
-        let next = characters.get(at + 1).copied();
-        match (character, next) {
-            ('/', Some('/')) => {
-                kept.extend(&characters[at..]);
-                characters.len()
-            }
-            ('/', Some('*')) => {
-                *self = Lexer::Block;
-                at + 1
-            }
-            ('"', _) => {
-                *self = Lexer::Text;
-                kept.push(' ');
-                at
-            }
-            ('r', Some('"' | '#')) if !continues_identifier(characters, at) => {
-                let hashes = characters[at + 1..]
-                    .iter()
-                    .take_while(|c| **c == '#')
-                    .count();
-                match characters.get(at + 1 + hashes) {
-                    Some('"') => {
-                        *self = Lexer::Raw(hashes);
-                        kept.push(' ');
-                        at + 1 + hashes
-                    }
-                    _ => at,
-                }
-            }
-            ('\'', _) => {
-                kept.push(' ');
-                char_literal_end(characters, at)
-            }
-            _ => {
-                kept.push(' ');
-                at
-            }
-        }
-    }
-}
-
-fn closes(rest: &[char], hashes: usize) -> bool {
-    rest.len() >= hashes && rest[..hashes].iter().all(|c| *c == '#')
-}
-
-fn continues_identifier(characters: &[char], at: usize) -> bool {
-    at > 0 && (characters[at - 1].is_alphanumeric() || characters[at - 1] == '_')
-}
-
-/// `'"'`、`'\''` 这类字符字面量跳到结尾的 `'`；生命周期 `'a` 原样跳过一个字符。
-fn char_literal_end(characters: &[char], at: usize) -> usize {
-    match (
-        characters.get(at + 1),
-        characters.get(at + 2),
-        characters.get(at + 3),
-    ) {
-        (Some('\\'), Some(_), _) => characters[at + 3..]
-            .iter()
-            .position(|c| *c == '\'')
-            .map_or(at, |offset| at + 3 + offset),
-        (Some(_), Some('\''), _) => at + 2,
-        _ => at,
-    }
 }

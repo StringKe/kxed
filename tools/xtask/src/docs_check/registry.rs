@@ -29,11 +29,19 @@ pub const RULES: &[Rule] = &[
     },
     Rule {
         modules: &["removed_names.rs"],
-        text: "outside the history files, no document, script, dashboard, config file, or comment or string literal of production Rust mentions a removed API name",
+        text: "outside the history files, no document, script, dashboard, config file, or comment or string literal of production Rust mentions a removed API name or a renamed internal name",
+    },
+    Rule {
+        modules: &["code_identifiers.rs"],
+        text: "Rust code outside comments and strings, tests included, uses no identifier-shaped internal name renamed in docs_check/renames/internal.rs",
     },
     Rule {
         modules: &["upgrading_links.rs"],
         text: "an UPGRADING section whose prose mentions a removed API name links the section with its current form, and only that section writes it in a migration column",
+    },
+    Rule {
+        modules: &["upgrading_duplicates.rs"],
+        text: "no UPGRADING section has two migration rows that change the same removed API name with the same migration cell",
     },
     Rule {
         modules: &["patch_markers.rs"],
@@ -118,6 +126,10 @@ pub const RULES: &[Rule] = &[
     Rule {
         modules: &["changelog_names.rs"],
         text: "facade type names and App:: methods in the CHANGELOG 新增 sections appear in docs/GLOSSARY.md or docs/SPEC.md",
+    },
+    Rule {
+        modules: &["glossary_coverage.rs"],
+        text: "every type and trait name that kxed::prelude or the root lib.rs of a crate under plugins or capabilities exports with a top-level pub use appears in docs/GLOSSARY.md",
     },
     Rule {
         modules: &["round_commands.rs"],
