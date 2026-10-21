@@ -1,6 +1,14 @@
+use super::conflict::{unavailable, unsupported, Clause, SINGLE_READ_BACK};
 use super::{TenantInsert, TenantInsertMany, TenantKey, TenantScoped};
+use kxed_core::StatusCode;
 use sea_orm::entity::prelude::*;
 use sea_orm::{ActiveValue::Set, DbBackend, QueryTrait};
+
+fn keyed_title(sql: &str) -> bool {
+    sql.contains("ON DUPLICATE KEY UPDATE `title` = (CASE WHEN (")
+        && sql.contains("`tenant_id` = VALUES(`tenant_id`)")
+        && sql.contains(") THEN VALUES(`title`) ELSE `title` END)")
+}
 
 #[derive(Clone, Debug, PartialEq, Eq, DeriveEntityModel)]
 #[sea_orm(table_name = "posts")]
@@ -37,10 +45,7 @@ fn mysql_upserts_keep_the_tenant_condition() {
         .unwrap();
     let (statement, _) = single.statement(DbBackend::MySql);
     let sql = statement.build(DbBackend::MySql).to_string();
-    assert!(
-        sql.contains("ON DUPLICATE KEY UPDATE") && sql.contains("CASE"),
-        "{sql}"
-    );
+    assert!(keyed_title(&sql), "{sql}");
 
     let many = TenantInsertMany::new(
         Entity::insert_many([draft(3), draft(4)]),
@@ -53,8 +58,20 @@ fn mysql_upserts_keep_the_tenant_condition() {
         .statement(DbBackend::MySql)
         .build(DbBackend::MySql)
         .to_string();
-    assert!(
-        sql.contains("ON DUPLICATE KEY UPDATE") && sql.contains("CASE"),
-        "{sql}"
-    );
+    assert!(keyed_title(&sql), "{sql}");
+}
+
+/// MySql 后端带冲突处理时不看连接是否支持 RETURNING 一律拒绝，与 SeaORM 的 `BackendNotSupported` 同码。
+#[test]
+fn mysql_returning_with_a_conflict_clause_is_unsupported() {
+    assert!(unavailable(DbBackend::MySql, true, Clause::Update));
+    assert!(unavailable(DbBackend::MySql, true, Clause::Nothing));
+    assert!(unavailable(DbBackend::MySql, false, Clause::Absent));
+    assert!(!unavailable(DbBackend::MySql, true, Clause::Absent));
+    assert!(!unavailable(DbBackend::Postgres, true, Clause::Update));
+    assert!(unavailable(DbBackend::Sqlite, false, Clause::Update));
+
+    let error = unsupported::<Entity>(DbBackend::MySql, SINGLE_READ_BACK);
+    assert_eq!(error.status(), StatusCode::INTERNAL_SERVER_ERROR);
+    assert_eq!(error.code(), Some("database_backend_unsupported"));
 }

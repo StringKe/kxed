@@ -13,6 +13,7 @@ fn assert_conflict(error: AppErr) {
 
 pub(crate) fn assert_refused(error: AppErr) {
     assert_eq!(error.status(), StatusCode::INTERNAL_SERVER_ERROR);
+    assert_eq!(error.code(), Some("database_backend_unsupported"));
     assert_eq!(error.class(), FailureClass::Settled);
     assert!(!error.may_have_executed());
 }

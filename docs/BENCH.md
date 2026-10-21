@@ -21,6 +21,8 @@
 
 没有专门性能面、只按复杂度约束的路径：Livecell 渲染时条目身份的换算。Repeater、Builder 与 KeyValue 每次渲染为每个数组建一次身份索引，条目里的字段查表换算：n 行 f 个字段的集合，身份计算是 O(n)，换算总量是 O(n × f)，不随行数平方增长。规则见 [LIVECELL 7.2](LIVECELL.md#72-字段值读写合同)；`plugins/livecell/engine/src/store/tests/address.rs` 里两个用例分别证明：200 行 × 10 字段用例 `an_item_index_names_every_field_exactly_like_item_path` 证明查表结果与逐字段现算逐字节相同；`an_item_index_reads_the_array_once_when_it_is_built` 证明索引在建立时取走声明值，渲染结束清掉登记之后结果不变。换算时不再扫视图里数组这一点没有用例直接证明。
 
+notify 与 search 的 outbox 领取同样只按复杂度约束，没有专门性能面：沿 claim 索引 `(id, lease_until)` 按 id 序取满一批到期行即停，每轮扫描量是这一批最后一条到期行之前的索引项数。到期行在 id 序前部时接近一批的行数；id 靠前的 k 行未到期时每轮多扫 k 项，每个进程各扫一遍。取舍与理由见 [notify 的投递](../plugins/notify/README.md#投递) 与 [search 的 relay](../plugins/search/SYNC.md#relay)；`plugins/notify/src/store/outbox.rs` 的 `claim_candidates_follow_id_order_instead_of_sorting_due_rows` 只证明到期行在 id 头部时查询计划不为 ORDER BY 排序，id 靠前一段未到期时的扫描量没有用例证明。
+
 Repeater、Builder 与 KeyValue 的集合目标在条目循环之前算一次，条目按钮共用它：`plugins/livecell/sdui/src/fields/key_value/tests.rs` 的 `a_large_nested_key_value_names_every_row_button_after_the_identity_target` 把 500 行的 KeyValue 嵌在 Repeater 条目里，证明共用的集合目标带外层条目的身份段，每行按钮首参都与 `store::item_path` 逐字相同；`row_inputs_bind_the_identity_paths_item_path_gives` 证明行内输入框查表得到的目标与 `store::item_path` 相同。只算一次这一点不改变输出，没有用例直接证明。
 
 Repeater 与 Builder 把声明条目按 key 建一次映射再查表，复杂度是 O(条目数 + 声明数)：`plugins/livecell/sdui/src/fields/repeater/tests/mod.rs` 的 `declared_items_are_matched_by_one_key_index` 与 `plugins/livecell/sdui/src/fields/builder/tests.rs` 的 `declared_blocks_are_matched_by_one_key_index` 各用 1000 条 store 条目对 1000 条声明，对声明 key 闭包计数，断言求值次数不超过条目数的 4 倍，逐条线性查找会超过 50 万次。大 Repeater 页面没有 release 基准，S24 的整页渲染是 Fly 列表页，不含 Repeater 与 Builder。

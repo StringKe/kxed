@@ -32,7 +32,7 @@ outbox 只记录 key，不记录内容与操作类型。relay 处理时回读当
 
 每一轮：
 
-1. 租约领取：选出 `lease_until <= now` 的行作为候选，排除同一 key 已有有效租约的行；再执行 `UPDATE ... SET lease_owner = token, lease_until = now + lease, attempts = attempts + 1 WHERE lease_until <= now AND id IN (...)`；最后按令牌读回。条件 UPDATE 在四种方言都逐行原子，不依赖 `SKIP LOCKED` 或 `NOWAIT`，两个 relay 抢同一行时只有一个的 UPDATE 生效。
+1. 租约领取：选出 `lease_until <= now` 的行作为候选，排除同一 key 已有有效租约的行；再执行 `UPDATE ... SET lease_owner = token, lease_until = now + lease, attempts = attempts + 1 WHERE lease_until <= now AND id IN (...)`；最后按令牌读回。条件 UPDATE 在四种方言都逐行原子，不依赖 `SKIP LOCKED` 或 `NOWAIT`，两个 relay 抢同一行时只有一个的 UPDATE 生效。候选按 id 序沿 claim 索引 `(id, lease_until)` 扫描，跳过未到期与被排除的项，取满 `search.sync.batch_size` 条即停，每轮扫描第 `batch_size` 条候选之前的索引项，其中包括 id 靠前、仍在重试退避中的行。两种列序的取舍与 notify 相同，见 [notify 的投递](../notify/README.md#投递)。
 2. 读取导入进度，得到每个索引的导入版本 `fence` 与进行中的重建目标。进度在领取之后读：领到的行都已提交，这一轮读不到的导入必然在这些行提交之后才开始扫描，读到的是它们的新状态。
 3. 按 `(index, key)` 合并，版本取该 key 本轮领到的最大序号，按索引分组。
 4. 序号不超过 `fence` 的 key 换发新序号：追加新行后删除旧行，本轮不写入。原因见「导入」。

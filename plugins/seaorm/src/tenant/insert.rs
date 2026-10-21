@@ -84,7 +84,7 @@ where
     }
 
     /// 冲突处理跳过了这一行时同 [`Self::exec`]。没有 RETURNING 的 MySQL 与 TiDB 按主键回读，冲突时读到的是已有的行，
-    /// 分不清是不是这次写入的，所以带冲突处理时 500，不发出语句。
+    /// 分不清是不是这次写入的，所以 MySql 后端带冲突处理时 500 `database_backend_unsupported`，不发出语句。
     pub async fn exec_with_returning<'a, C>(self, db: &'a C) -> Result<ModelOf<A>, AppErr>
     where
         ModelOf<A>: IntoActiveModel<A>,
@@ -93,7 +93,7 @@ where
     {
         let db = db.as_connection();
         if self.conflict.clause != Clause::Absent {
-            returning::<A::Entity>(db, SINGLE_READ_BACK)?;
+            returning::<A::Entity>(db, self.conflict.clause, SINGLE_READ_BACK)?;
         }
         let (insert, conflict) = self.statement(db.get_database_backend());
         let returned = insert.exec_with_returning(db).await;
@@ -169,7 +169,7 @@ where
         Ok(insert.exec_without_returning(db).await?)
     }
 
-    /// 返回写入的行；冲突处理跳过了全部行时同 [`TenantInsert::exec`]。MySQL 与 TiDB 没有 RETURNING，500，不发出语句。
+    /// 返回写入的行；冲突处理跳过了全部行时同 [`TenantInsert::exec`]。MySQL 与 TiDB 没有 RETURNING，500 `database_backend_unsupported`，不发出语句。
     pub async fn exec_with_returning(
         self,
         db: &impl AsConnection,
@@ -178,7 +178,7 @@ where
         ModelOf<A>: IntoActiveModel<A>,
     {
         let db = db.as_connection();
-        returning::<A::Entity>(db, MANY_RETURNING)?;
+        returning::<A::Entity>(db, self.conflict.clause, MANY_RETURNING)?;
         let skipped = !self.empty && self.conflict.clause != Clause::Absent;
         let insert = self.statement(db.get_database_backend());
         match insert.exec_with_returning(db).await? {

@@ -1,4 +1,4 @@
-use super::conflict::{returning, MANY_RETURNING};
+use super::conflict::{returning, Clause, MANY_RETURNING};
 use super::{tenant_value, TenantScoped};
 use crate::lock_version::LockVersion;
 use crate::AsConnection;
@@ -159,13 +159,13 @@ impl<E: EntityTrait> TenantUpdateMany<E> {
         Ok(self.update.exec(db.as_connection()).await?)
     }
 
-    /// 返回更新后的行；MySQL 与 TiDB 没有 RETURNING，500，不发出语句。
+    /// 返回更新后的行；MySQL 与 TiDB 没有 RETURNING，500 `database_backend_unsupported`，不发出语句。
     pub async fn exec_with_returning(
         self,
         db: &impl AsConnection,
     ) -> Result<Vec<E::Model>, AppErr> {
         let db = db.as_connection();
-        returning::<E>(db, MANY_RETURNING)?;
+        returning::<E>(db, Clause::Absent, MANY_RETURNING)?;
         Ok(self.update.exec_with_returning(db).await?)
     }
 }

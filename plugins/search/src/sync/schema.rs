@@ -9,7 +9,8 @@ const MYSQL_OPTIONS: &str = " ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8
 const TIDB_OPTIONS: &str =
     " ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin AUTO_ID_CACHE=1";
 
-/// 领取按 id 序取到期行，claim 索引以 id 打头：沿索引过滤 `lease_until`、在 LIMIT 处停下，不把全部到期行取出再排序。
+/// 领取按 id 序取到期行，claim 索引以 id 打头：沿索引跳过未到期项，取满 LIMIT 条到期行即停，不把全部到期行取出再排序；
+/// 代价是 id 靠前的未到期行每轮都被扫过一遍，见 SYNC.md「relay」。
 const OUTBOX_INDEXES: [(&str, &str); 3] = [
     ("kxed_search_outbox_claim", "id, lease_until"),
     ("kxed_search_outbox_key", "index_name, item_key, id"),

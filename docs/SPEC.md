@@ -896,7 +896,7 @@ handler 提交副作用之后再用 `?` 转出可重试的框架错误（例如 
 - 接线错误与开发期用法错误写 `AppErr::wiring(detail)`。重试同一份代码结果不变，响应同 `AppErr::internal`，分类是 `Settled` 且 `may_have_executed()` 为假。用到它的场景：
   - 应用接线：缺 plugin、缺登记、缺 `app.key`、缺 layer，模板名或模板语法写错，路由模板与提取器或 `tenant_route` 参数不符，命令输出无法序列化。
   - SeaORM 写法：`update_checked` 的模型缺版本值，`update_many_in` 给租户列赋值，`on_conflict_update` 更新租户列。
-  - 没有 RETURNING 的 MySQL 与 TiDB 上要回读写入行的调用，不发出语句：带冲突处理的 `TenantInsert::exec_with_returning`，以及 `TenantInsertMany::exec_with_returning` 与 `TenantUpdateMany::exec_with_returning`，见 [seaorm 的冲突结局](../plugins/seaorm/README.md#冲突结局)。
+  - 没有 RETURNING 的 MySQL 与 TiDB 上要回读写入行的调用，不发出语句：带冲突处理的 `TenantInsert::exec_with_returning`，以及 `TenantInsertMany::exec_with_returning` 与 `TenantUpdateMany::exec_with_returning`；带冲突处理的两个 `exec_with_returning` 在打开 RETURNING 的 MySql 连接上同样拒绝。三处的码都是 `database_backend_unsupported`，与 `DbErr::BackendNotSupported` 相同，见 [seaorm 的冲突结局](../plugins/seaorm/README.md#冲突结局)。
 
   框架里用它的码是 `state_not_registered`、`auth_store_not_registered`、`policy_not_registered`、`database_connection_missing`、`database_backend_unsupported`、`app_key_missing`、`cookies_unavailable`、`tenant_invalid_route`、`authentication_invalid_guard`、`auth_password_confirmation_unsupported`、500 的 `invalid_path`、`account_transaction_database_mismatch`、`fly_roles_not_registered`、`fly_admin_unsupported` 与 `fly_account_service_mismatch`，`IdentitySetError` 的 `authentication_internal` 同样如此。
 - 经 `?` 转来的 `ConfigError`（`From<ConfigError>`，含 `WebhookConfigError::Config`）也是未执行的 `Settled`：配置在启动期一次装入、运行期不重载，重试读到同一份配置；它不带 code，响应同 `AppErr::internal`，命令进程的退出码见 [CONFIGURATION](CONFIGURATION.md#配置预检)。

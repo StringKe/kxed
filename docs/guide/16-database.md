@@ -331,7 +331,7 @@ curl --silent --output /dev/null --write-out '%{http_code}\n' -X DELETE -H "auth
 | API Resource | `NoteView` 这类 `#[derive(Serialize)]` struct，只输出想公开的字段 |
 | `Route::prefix('admin')->middleware(..)->group(..)` | `group("/admin", \|admin\| { admin.layer(require_role("editor")) .. })` |
 | 全局 scope 加 `tenant_id`（如 `BelongsToTenant` trait） | 实体写 `#[kxed::tenant]`（租户列缺省 `tenant_id`），读 `Entity::find(&ctx)?`，写 `model.insert(&ctx, &db)`、`update`、`delete`；漏写租户编译不过 |
-| 租户表上的 `upsert`、`insertOrIgnore` | `Entity::insert(&ctx, model)?.on_conflict_update([..], [..])?` 与 `.on_conflict_do_nothing()`，冲突行属于别的租户时不写入；`on_conflict_do_nothing` 只忽略主键冲突，PostgreSQL 与 SQLite 上其他唯一键冲突是 409。要知道是否被跳过时，PostgreSQL 与 SQLite 上看 `exec` 的 409 或 `exec_without_returning` 的 0；MySQL 与 TiDB 上两种冲突处理都执行，但跳过的行也报 1 行，那里先 `find_by_id` 再 `update` 或 `insert`，见 [按租户隔离数据](#按租户隔离数据) 与 [冲突结局](../../plugins/seaorm/README.md#冲突结局) |
+| 租户表上的 `upsert`、`insertOrIgnore` | `Entity::insert(&ctx, model)?.on_conflict_update([..], [..])?` 与 `.on_conflict_do_nothing()`，冲突行属于别的租户时不写入；`on_conflict_do_nothing` 只忽略主键冲突，PostgreSQL 与 SQLite 上其他唯一键冲突是 409。要知道是否被跳过时，PostgreSQL 与 SQLite 上看 `exec` 的 409 或 `exec_without_returning` 的 0；MySQL 与 TiDB 上两种冲突处理都执行，但跳过的行也报 1 行，那里在事务里先 `find_by_id` 再 `update` 或 `insert`，见 [按租户隔离数据](#按租户隔离数据) 与 [冲突结局](../../plugins/seaorm/README.md#冲突结局) |
 | `DB::transaction(fn, 3)` | `ctx.transaction(3, \|txn\| async move { .. })`，冲突时整段重放 |
 | `DB::connection('analytics')` | `ctx.db_of("analytics")?` |
 | `SoftDeletes` 与 `created_by` 这类列 | 实体写 `#[kxed::audit]`，见 [审计列与软删除](#审计列与软删除) |
@@ -373,7 +373,7 @@ handler 用 `ctx.db()?` 取连接，SeaORM 返回的 `DbErr` 直接用 `?` 转�
 
 `note::Entity::insert(&ctx, model)?`、`insert_many` 与 `update_many` 返回 `TenantInsert`、`TenantInsertMany` 与 `TenantUpdateMany`，只能执行，不能再接 SeaORM 的 `on_conflict`。upsert 写 `.on_conflict_update([note::Column::Id], [note::Column::Title])?`，冲突行属于别的租户时不改写。
 
-MySQL 与 TiDB 上 `exec` 与 `exec_without_returning` 分不清写入与跳过，要知道是否写入时先 `note::Entity::find_by_id(&ctx, id)?` 读出已有的行，再 `model.update(&ctx, &db)` 或 `model.insert(&ctx, &db)`。各执行方法在各后端的结局见 [冲突结局](../../plugins/seaorm/README.md#冲突结局)。
+MySQL 与 TiDB 上 `exec` 与 `exec_without_returning` 分不清写入与跳过，带冲突处理的 `exec_with_returning` 是 500 `database_backend_unsupported`、不发出语句。要知道是否写入时，不加冲突处理直接执行并匹配 409，或在 `ctx.transaction(3, |txn| ..)` 里先 `note::Entity::find_by_id(&ctx, id)?` 读出已有的行，再 `model.update(&ctx, &txn)` 或 `model.insert(&ctx, &txn)`。各执行方法在各后端的结局见 [冲突结局](../../plugins/seaorm/README.md#冲突结局)。
 
 路径形如 `/tenants/{tenant}/notes` 的路由组再加 `tenant_route("tenant")`，路径里的租户与身份不符时 403 `tenant_mismatch`。不带租户条件的写法清单与 Task 里的用法见 [SeaORM plugin](../../plugins/seaorm/README.md#多租户作用域)。
 

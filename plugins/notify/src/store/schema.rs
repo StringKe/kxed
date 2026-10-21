@@ -9,7 +9,8 @@ use kxed_plugin_seaorm::SqlDialect;
 const MYSQL_OPTIONS: &str = " ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin";
 
 /// 应用按 `created_at` 删旧站内信；积压统计按通道计数并取最早一条；死信按通道分页、按移入时刻到期删除。
-/// outbox 领取按 id 序取到期行，claim 索引以 id 打头：沿索引过滤 `lease_until`、在 LIMIT 处停下，不把全部到期行取出再排序。
+/// outbox 领取按 id 序取到期行，claim 索引以 id 打头：沿索引跳过未到期项，取满 LIMIT 条到期行即停，不把全部到期行取出再排序；
+/// 代价是 id 靠前的未到期行每轮都被扫过一遍，见 README「投递」。
 const NOTIFICATION_INDEXES: [(&str, &str); 3] = [
     (
         "kxed_notifications_inbox",

@@ -10,6 +10,8 @@ use sea_orm::{
 
 /// 与 core 把唯一约束冲突映射成的码相同：冲突处理跳过的写入与没有冲突处理时撞上唯一约束是同一个结论。
 const UNIQUE_VIOLATION: &str = "database_unique_violation";
+/// 与 core 给 `DbErr::BackendNotSupported` 的码相同：按 code 写的告警不必区分是 SeaORM 还是这里拒绝的。
+const BACKEND_UNSUPPORTED: &str = "database_backend_unsupported";
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Clause {
@@ -103,6 +105,7 @@ impl Conflict {
 }
 
 /// 冲突行的租户列等于这次插入的租户时取新值，否则写回原值。租户列不在更新列里，逐列赋值时这个条件不变。
+/// 新值用 MySQL 8.0.20 起弃用的 `VALUES(col)` 取：TiDB v8.5 不支持行别名 `AS new`，两者共用 MySql 后端分不开。
 fn own_or_kept(tenant: impl IntoIden, column: impl IntoIden) -> Expr {
     let (tenant, column) = (tenant.into_iden(), column.into_iden());
     let inserted = |iden: sea_query::DynIden| Expr::from(Func::cust("VALUES").arg(Expr::col(iden)));
@@ -117,18 +120,29 @@ pub(super) const MANY_RETURNING: &str =
     "a batch needs RETURNING; call exec and read the rows back with find";
 
 /// 没有 RETURNING 的后端（MySQL 与 TiDB）上拒绝，不发出语句；`hint` 是给开发者的改法。
+/// MySql 后端带冲突处理时也拒绝：打开 `mariadb-use-returning` 的连接返回的冲突行可能是别的租户写回的原值。
 pub(super) fn returning<E: EntityTrait>(
     db: &impl ConnectionTrait,
+    clause: Clause,
     hint: &str,
 ) -> Result<(), AppErr> {
-    if db.support_returning() {
-        return Ok(());
+    let backend = db.get_database_backend();
+    if unavailable(backend, db.support_returning(), clause) {
+        return Err(unsupported::<E>(backend, hint));
     }
-    Err(AppErr::wiring(format!(
-        "exec_with_returning on {} is not available on {:?}: {hint}",
-        E::default().table_name(),
-        db.get_database_backend()
-    )))
+    Ok(())
+}
+
+pub(super) fn unavailable(backend: DbBackend, support_returning: bool, clause: Clause) -> bool {
+    !support_returning || (backend == DbBackend::MySql && clause != Clause::Absent)
+}
+
+pub(super) fn unsupported<E: EntityTrait>(backend: DbBackend, hint: &str) -> AppErr {
+    let table = E::default().table_name();
+    AppErr::wiring(format!(
+        "exec_with_returning on {table} is not available on {backend:?}: {hint}"
+    ))
+    .with_code(BACKEND_UNSUPPORTED)
 }
 
 /// `RecordNotInserted` 只出现在带冲突处理的语句上：没有冲突处理的插入要么写入，要么撞上唯一约束。

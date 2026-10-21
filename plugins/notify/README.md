@@ -169,6 +169,8 @@ fn database() -> SeaOrmPlugin {
 
 `push` 通道的行在业务事务里写进 `kxed_notify_outbox`。每个服务进程的 `NotifyPlugin` 托管一个 relay：用条件 UPDATE 按租约领取一批，逐条交给通道，再按结局统一结算。同一进程里不带 `.within` 的发送会在提交后叫醒 relay；带 `.within` 的发送和其他进程写入的行由轮询领取，最迟 `notify.poll_interval` 后开始投递。
 
+领取按 id 序取到期行，一批里同一收件人的行按写入顺序投递。候选沿 claim 索引 `(id, lease_until)` 扫描，跳过未到期的项，取满 `notify.batch_size` 条到期行即停：每轮扫描量是第 `batch_size` 条到期行之前的索引项数，不是全部到期行。id 靠前的行大量未到期时（重试退避中，或通道不可用时整批推后），每轮都要扫过这一段，扫描量与它的长度成正比，每个进程各扫一遍；列序 `(lease_until, id)` 在到期行多时要取出全部到期行再按 id 排序，两种列序各有不利的分布。
+
 | 推送结局 | 去向 |
 | --- | --- |
 | 已交给连接 | 删除，计 `delivered` |

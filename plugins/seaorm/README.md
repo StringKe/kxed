@@ -739,7 +739,7 @@ async fn every_tenant(db: &DatabaseConnection) -> Result<Vec<Model>, DbErr> {
 | `model.update(&ctx, db)` | 按主键更新，WHERE 带租户条件，SET 把租户列写回当前租户；行不在当前租户内时 404 `not_found`，与主键不存在是同一个结果 |
 | `model.save(&ctx, db)` | 主键有未赋值的列时按 `insert` 新建，否则按 `update` 更新，返回写入后的 `ActiveModel` |
 | `model.delete(&ctx, db)` | `ActiveModel` 与 `Model` 上都有；按主键物理删除，WHERE 带租户条件，删不到时 404 `not_found` |
-| `Entity::update_many(&ctx, \|update\| update.col_expr(..))?` | 闭包里写 `col_expr`、`set` 与 `filter`，返回带租户条件的 `TenantUpdateMany`，只有 `exec` 与 `exec_with_returning`；给租户列赋值时回 500，不发出语句；MySQL 与 TiDB 没有 RETURNING，`exec_with_returning` 回 500（`Settled`），不发出语句 |
+| `Entity::update_many(&ctx, \|update\| update.col_expr(..))?` | 闭包里写 `col_expr`、`set` 与 `filter`，返回带租户条件的 `TenantUpdateMany`，只有 `exec` 与 `exec_with_returning`；给租户列赋值时回 500，不发出语句；MySQL 与 TiDB 没有 RETURNING，`exec_with_returning` 回 500 `database_backend_unsupported`（`Settled`），不发出语句 |
 | `Entity::delete_many(&ctx)?`、`Entity::delete_by_id(&ctx, id)?` | 带租户条件的批量与按主键删除 |
 | `Entity::insert(&ctx, model)?`、`insert_many(&ctx, models)?` | 把租户列写成当前租户，返回 `TenantInsert`、`TenantInsertMany`，只有 `exec`、`exec_without_returning`、`exec_with_returning` 与下面两种冲突处理；与 SeaORM builder 一样不调用 `ActiveModelBehavior` |
 | `Entity::insert(&ctx, model)?.on_conflict_update([Column::Id], [Column::Title])?` | 租户版 upsert：冲突行属于别的租户时不写入；更新列含租户列时回 500，不发出语句。PostgreSQL 与 SQLite 上 DO UPDATE 带租户条件，跳过时 `exec_without_returning` 返回 0；MySQL 与 TiDB 的 ON DUPLICATE KEY UPDATE 带不了 WHERE，每个更新列写成 `CASE WHEN tenant_id = VALUES(tenant_id) THEN VALUES(col) ELSE col END`，冲突行属于别的租户时写回原值。`on_conflict_do_nothing()` 在主键冲突时不写入，各后端都能执行；两者冲突时的结局见[冲突结局](#冲突结局) |
@@ -790,7 +790,7 @@ Fly 的 `DataScope::tenant(column, value)` 是同一条规则在 Panel Resource 
 
 ### 冲突结局
 
-`Entity::insert(&ctx, model)?` 与 `insert_many(&ctx, models)?` 接了 `on_conflict_update` 或 `on_conflict_do_nothing` 之后，冲突行属于别的租户、或主键已被占用时，各执行方法在不同后端上的结果如下。409 是 `database_unique_violation`，与没有冲突处理时撞上唯一约束的结果相同，对应 SeaORM `TryInsert` 的 `Conflicted`；表里的 409 与 500 都是 `Settled`，`may_have_executed()` 为假。
+`Entity::insert(&ctx, model)?` 与 `insert_many(&ctx, models)?` 接了 `on_conflict_update` 或 `on_conflict_do_nothing` 之后，冲突行属于别的租户、或主键已被占用时，各执行方法在不同后端上的结果如下。409 是 `database_unique_violation`，与没有冲突处理时撞上唯一约束的结果相同，对应 SeaORM `TryInsert` 的 `Conflicted`；表里的 500 是 `database_backend_unsupported`，与 SeaORM 的 `DbErr::BackendNotSupported` 同码；409 与 500 都是 `Settled`，`may_have_executed()` 为假。
 
 | 执行方法 | PostgreSQL 与 SQLite | MySQL 与 TiDB |
 |---|---|---|
@@ -800,6 +800,10 @@ Fly 的 `DataScope::tenant(column, value)` 是同一条规则在 Panel Resource 
 | `TenantInsertMany::exec` | 全部行被跳过时 409，写入了一部分时成功 | 同 `TenantInsert::exec` |
 | `TenantInsertMany::exec_without_returning` | 返回写入的行数 | 各行按 `TenantInsert::exec_without_returning` 的计法相加 |
 | `TenantInsertMany::exec_with_returning` | 只返回写入的行，全部行被跳过时 409 | 500，不发出语句；没有冲突处理时同样如此 |
+
+MySQL 列的结局只看后端，不看连接是否支持 RETURNING：应用在 sea-orm 上打开 `mariadb-use-returning` 连接 MariaDB 时，带冲突处理的两个 `exec_with_returning` 同样 500、不发出语句，因为 ON DUPLICATE KEY UPDATE 把别的租户的冲突行写回原值后，RETURNING 可能把那一行当作写入的行返回。`TenantUpdateMany::exec_with_returning` 与没有冲突处理的 `TenantInsertMany::exec_with_returning` 只在连接没有 RETURNING 时拒绝，码相同。
+
+`CASE WHEN tenant_id = VALUES(tenant_id) ...` 用的 `VALUES(col)` 在 MySQL 8.0.20 起弃用，每条 upsert 产生警告 1287；本仓库 `compose.yaml` 的 `mysql:8.4.11` 上 `seaorm` 轮次照常执行。MySQL 8.0.19 起的行别名写法 `INSERT ... AS new ON DUPLICATE KEY UPDATE col = new.col` 在 TiDB v8.5 上是语法错误（[pingcap/tidb#51650](https://github.com/pingcap/tidb/issues/51650)），而 SeaORM 对 MySQL 与 TiDB 都用 `DbBackend::MySql`，生成语句时分不开两者，所以保留 `VALUES(col)`。MySQL 移除这个函数时，`on_conflict_update` 会在执行期报语法错误，不会改写别的租户的行。
 
 MySQL 与 TiDB 上的行数分不清写入与跳过：SQLx 建立 MySQL 连接时总是打开 `CLIENT_FOUND_ROWS`，值没变的冲突行也计 1 行。那里要知道这一行是否写入时，不加冲突处理直接执行并匹配 409，或在事务里先 `Entity::find_by_id(&ctx, id)?` 读出已有的行再 `model.update(&ctx, db)` 或 `model.insert(&ctx, db)`。
 
