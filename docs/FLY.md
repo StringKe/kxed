@@ -14,7 +14,7 @@ Panel 在挂载、事件和只读查询前重新授权。挂载与事件调用�
 
 `allows_paths` 的默认实现经 `authorize_bounded` 调用各路径的 `allows`，同时在途最多 `AUTHORIZE_CONCURRENCY`（8）个；裁决不保序执行，先完成的立即让出名额，一条慢裁决只占自己那一个，结果仍按输入顺序返回。实现可覆盖它，只校验一次会话再用同一个 helper 逐路径裁决，`FlyAccounts` 就这样避免每个导航条目重复读取同一会话记录。
 
-导航裁剪复用 SDUI 的 `Navigation::resolve`：Panel 把 `allows_paths` 接成 `NavigationAccess::allows_all`，把 Resource 列表可见性挂成条目的 `visible_for`，两者的失败都让 `resolve` 以错误结束。当前页被拒时导航条目一律按拒绝处理，不再求值 Resource 可见性。导航条目的 Resource 列表可见性裁决最多 `NAVIGATION_CONCURRENCY`（8）个在途，同样不保序执行、按条目顺序写回，字段输入触发的每个事件都不会一次发出与导航条目数相同的查询。
+导航裁剪复用 SDUI 的 `Navigation::resolve`：Panel 把 `allows_paths` 接成 `NavigationAccess::allows_all`，把 Resource 列表可见性挂成条目的 `authorize_with`，两者的失败都让 `resolve` 以错误结束。当前页被拒时导航条目一律按拒绝处理，不再求值 Resource 可见性。导航条目的 Resource 列表可见性裁决最多 `NAVIGATION_CONCURRENCY`（8）个在途，同样不保序执行、按条目顺序写回，字段输入触发的每个事件都不会一次发出与导航条目数相同的查询。
 
 导航裁决分两段计期限，每段缺省 `NAVIGATION_DECISION_TIMEOUT`（3 秒），`Panel::navigation_timeout(Duration)` 按 Panel 覆盖：当前页与导航条目的那一次 `allows_paths` 整批到期时与裁决失败一样按暂时故障处理，mount 回 503、事件以错误结束，不放行；各 Resource 条目的列表可见性从同一批开始计时，到期的条目按拒绝隐藏，其余条目与当前页照常出页。两种到期都写一条 `Fly panel navigation decision timed out` 的 warn，按时间窗口合并，带 `panel`、`path` 与 `timeout_ms`（生效期限）。`Panel::register` 按 runtime 的 `command_timeout` 收紧这些期限：每段导航取设定值与 `command_timeout` 的 15% 中较小的一个，仪表盘一轮取数取 `round_timeout()` 与 `command_timeout` 的一半中较小的一个，余下 20% 留给资料、渲染与 mount 判定。Livecell 缺省 `command_timeout`（20 秒）下正好是 3 秒与 10 秒；应用调小 `command_timeout` 时不必同步改 Fly 的期限，卡住的导航裁决与卡片取数都不会让页面等到命令期限，也不会让页面以 mount 超时结束。
 
@@ -37,7 +37,7 @@ Resource 的记录级与动作级权限仍由其 `access` 和 `authorize_action`
 | `Conflict`、`Unconfirmed` | `Conflict`、`Unconfirmed` | 409 |
 | `Failed` | `Unavailable`，原文只进日志 | 503，带 `Retry-After` |
 
-`ResourceError` 的 `field` 随任一 kind 原样带上。`PanelAccess`、`NavigationAccess` 与 `visible_for` 的闭包仍返回 `Result<T, String>`，`Err(String)` 在边界处视为 `Unavailable`。
+`ResourceError` 的 `field` 随任一 kind 原样带上。`PanelAccess`、`NavigationAccess` 与 `authorize_with` 的闭包仍返回 `Result<T, String>`，`Err(String)` 在边界处视为 `Unavailable`。
 
 导航只显示本次授权允许的入口，Resource 列表入口还要求 `ResourceAccess.list`。列表可见性调用的 `access` 返回 `Denied`、`NotFound`、`Invalid` 或 `Conflict` 时只隐藏该入口；返回 `Failed` 按权限暂时无法确认处理，本次挂载或事件以错误结束。导航隐藏不是授权。取数和导航裁剪在异步生命周期中完成，`render` 只消费已准备的数据。页面 factory 必须只构造组件和克隆句柄，不执行 SQL 或一次性副作用。
 

@@ -5,14 +5,14 @@ fn destructive_presets_ship_with_a_confirmation_step() {
     let delete = DeleteAction::make().render().into_string();
     assert!(delete.contains("data-livecell-key=\"action:delete\""));
     assert!(delete.contains("role=\"dialog\""));
-    assert!(delete.contains("Delete record"));
+    assert!(delete.contains("Delete this record?"));
     assert!(delete.contains("This cannot be undone."));
     assert!(delete.contains("kxed-color-danger"));
     assert!(delete.contains("data-livecell-click=\"delete\""));
 
     let replicate = ReplicateAction::named("copy-row").render().into_string();
     assert!(replicate.contains("role=\"dialog\""));
-    assert!(replicate.contains("Replicate record"));
+    assert!(replicate.contains("Replicate this record?"));
     assert!(replicate.contains("data-livecell-click=\"copy-row\""));
 }
 

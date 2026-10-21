@@ -242,7 +242,9 @@
   --kxed-stripe-size: 1.25rem;
   /* 组件的固定几何：面板顶栏、卡片与抽屉头部、加载环、环形进度、步骤序号、时间线圆点与空态插图，按档位取值的由组件按 data-kxed-size 选档。 */
   --kxed-topbar-height: 3.5rem;
+  --kxed-card-header-height-sm: 2.5rem;
   --kxed-card-header-height: 3rem;
+  --kxed-card-header-height-lg: 3.5rem;
   --kxed-drawer-header-height: 3.75rem;
   --kxed-ring-size-sm: 5rem;
   --kxed-ring-size-md: 7.5rem;
@@ -253,7 +255,9 @@
   --kxed-step-icon-sm: 1.5rem;
   --kxed-step-icon-md: 2rem;
   --kxed-step-icon-lg: 2.5rem;
+  --kxed-timeline-bullet-size-sm: 1rem;
   --kxed-timeline-bullet-size: 1.25rem;
+  --kxed-timeline-bullet-size-lg: 1.5rem;
   --kxed-empty-icon-sm: 2.5rem;
   --kxed-empty-icon-md: 4rem;
   /* 可滚动区域的高度上限：下拉列表、浮层面板与多行编辑器。 */

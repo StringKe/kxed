@@ -6,6 +6,7 @@
 
 ### 破坏性变化
 
+- SDUI 导航条目的闭包变体按 NAMING 后缀规则改名：自定义激活判定 `NavigationItem::active_when` 改为 `active_with`，异步授权回调 `NavigationItem::visible_for` 改为 `authorize_with`，参数与行为不变。见 [sdui-navigation-closures](docs/UPGRADING.md#sdui-navigation-closures)。
 - 结局词统一写名词 `miss`：`kxed_i18n_missing_total` 改名 `kxed_i18n_miss_total`，`kxed_livecell_i18n_missing_total` 改名 `kxed_livecell_i18n_miss_total`，`kxed_presence_missed_delivery_total` 改名 `kxed_presence_delivery_miss_total`，标签与取值不变，供值的 `Catalog::missing_total` 改名 `Catalog::miss_total`；`docs-check` 拒绝 `_total` 前以 `ing` 收尾的结局词。见 [miss-metric-names](docs/UPGRADING.md#miss-metric-names)。
 - 经 `?` 转成 `AppErr` 的 `ConfigError`（含 `WebhookConfigError::Config`）由 `Indeterminate` 改为未执行的 `Settled`，与 `AppErr::wiring` 同一分类：配置运行期不重载，幂等重试、Task 与 durable 订阅不再重发；状态码与响应体不变，`From<ConfigError>` 的退出码 78 不变；webhook 配置错误在命令进程里的退出码由 1 改为 78（`CommandExit::Config`），与其他配置错误一致。见 [config-error-settled](docs/UPGRADING.md#config-error-settled)。
 - EC2 的 Caddy 站点地址变量 `KXED_SITE_ADDRESS` 改名 `CADDY_SITE_ADDRESS`，`caddy.env` 与 Caddyfile 同改；`code-shape` 核对 `.env` 环境文件与 Caddyfile 里的单下划线 `KXED_` 变量，只放行 NAMING 第 5 节列出的几类。见 [caddy-site-address](docs/UPGRADING.md#caddy-site-address)。
@@ -311,7 +312,7 @@
 - 上下文与 WebSocket：`AppCtx` 与 `AppCtxAccess` 的 `require_identity`、`require_identity_for` 改为 async，删除 `Ws` 上的同名固有方法，WebSocket handler 经 `AppCtxAccess` 写 `socket.require_identity().await?`。HTTP 请求直接返回已认证身份；WebSocket 连接上（包括经 `ws.app()` 交给辅助函数的检查）这两个方法与 `grants`、`require_role`、`require_permission` 每次调用都按认证记录复查并记录活动，登出或撤销后返回 401，认证存储不可用返回 503。见 [ws-identity-revalidation](docs/UPGRADING.md#ws-identity-revalidation) 与 [require-identity-async](docs/UPGRADING.md#require-identity-async)。
 - auth：`AuthStore` 的方法改为 `async fn`，删除 `AuthFuture`；新增 `SharedAuthStore` 用于装箱传递，`Arc<dyn AuthStore>` 不再可用；`AuthSessions::new` 改收 `impl AuthStore`。见 [auth-store-async](docs/UPGRADING.md#auth-store-async)。
 - session：`SessionBackend` 的方法改为 `async fn`，不再需要 `#[async_trait]`；删除 `kxed_plugin_session::async_trait` 与 `kxed::plugins::session::async_trait` 再导出。见 [session-backend-async](docs/UPGRADING.md#session-backend-async)。
-- Livecell：`NavigationAuthorizer::authorize` 改为 `async fn`，`LivecellRuntime::navigation_authorizer` 改收 `impl NavigationAuthorizer`，删除 `NavigationDecisionFuture`；`NavigationItem::visible_for` 改收 `Fn(Viewer) -> impl Future` 的普通闭包，`NavigationVisibility`、`NavigationAccessFuture` 不再公开；不再公开 `AccountFuture`、`UploadFuture`、`UploadDiscardFuture`。见 [livecell-navigation-async](docs/UPGRADING.md#livecell-navigation-async)。
+- Livecell：`NavigationAuthorizer::authorize` 改为 `async fn`，`LivecellRuntime::navigation_authorizer` 改收 `impl NavigationAuthorizer`，删除 `NavigationDecisionFuture`；`NavigationItem::authorize_with` 改收 `Fn(Viewer) -> impl Future` 的普通闭包，`NavigationVisibility`、`NavigationAccessFuture` 不再公开；不再公开 `AccountFuture`、`UploadFuture`、`UploadDiscardFuture`。见 [livecell-navigation-async](docs/UPGRADING.md#livecell-navigation-async)。
 - 认证 SPI：`IdentityRevalidation::new` 的闭包与 `still_valid` 新增参数 `Initiator`（`Client` 记录活动，`Server` 只复查，不延长闲置期限）。见 [identity-revalidation-initiator](docs/UPGRADING.md#identity-revalidation-initiator)。
 - 应用 binary 自带运维命令：删除 `KXED_CONFIG_CHECK`，预检改为 `./app config check`；删除 `App::run_command`，命令改写 `#[derive(Command)]`；`#[kxed::main]` 只接受 `async fn main() -> kxed::Result<()>`，serve 启动时的配置错误退出 78；命令进程的日志写 stderr、缺省 `warn`。见 [commands](docs/UPGRADING.md#commands)。
 - prelude 与 `kxed::http` 的 `get`、`post` 等返回 `kxed::http::MethodRoute`，`Router::route` 只收 `MethodRoute`，交给原生 axum `Router` 时写 `.into_axum()` 或用 `kxed::axum::routing::*`。见 [method-route](docs/UPGRADING.md#method-route)。
@@ -512,6 +513,7 @@
 
 - `kxed_livecell_fly::account::GuardBinding`：自己实现 `AccountService` 时放一个这样的字段，`set_guard` 一行写 `self.guard.set(guard)`，新增的缺省方法 `AccountService::clear_guard` 写 `self.guard.clear(guard)`，按 viewer 读写前用 `accepts` 核对，冲突判定与 `SeaOrmAccountService` 相同；`FlyAccountPlugin` 的 start 把绑定放到最后一步，中途失败不留绑定，start 成功后的停机与回滚撤回绑定。见 [FLY 的账户与会话](docs/FLY.md#账户与会话)。
 - fly-tenant 示例新增两条 JSON 路由：`POST /api/t/{tenant}/invite` 由租户管理员代登录者加成员（参数 `RequestViewer`，经 `actor_of` 与 `admin_for` 按成员页同一组上限判定），`POST /api/signup` 是匿名自助注册（登记在 `auth.anonymous_paths`，用 `admin()` 只开户、不加入任何租户，按 `ClientIp` 限流）；两条都有经真实路由的用例。见 [Fly 教程的接线](docs/FLY-GUIDE.md#接线)。
+- SDUI `Card::size` 与 `Timeline::size`：Card 按四档调头部高度、标题字号与内边距，Timeline 调圆点边长、字号与条目间距，xs 与 sm 同档，信息密集的仪表盘与侧栏可取 sm；档位写在外壳上，里面的控件不跟着变档，新增 token `--kxed-card-header-height-sm/-lg` 与 `--kxed-timeline-bullet-size-sm/-lg`。见 [SDUI 尺寸体系](docs/SDUI.md#尺寸体系)。
 - `kxed-i18n` 的目录注册 Fluent 内建函数 `NUMBER`：`type: "ordinal"` 的序数复数与 `minimumFractionDigits` 补齐小数位可用，原来写了只得到占位文本并计入 `kxed_i18n_format_error_total`；`NUMBER` 只接受 `MessageArg::Number`，收到文本参数时得到占位或默认变体并同样计入，SDUI 内置文案的数字参数改按 `MessageArg::Number` 传；`DATETIME` 仍不注册。见 [kxed-i18n 的回退规则](plugins/i18n/catalog/README.md#回退规则)。
 - `AppErr::invariant(detail)`：服务端自己持有的数据违反不变量时的 500，响应与日志同 `AppErr::internal`，分类是 `Settled`、`may_have_executed()` 为真，重试读到同一份数据所以不再重发。见 [SPEC 的 AppErr 与错误响应](docs/SPEC.md#apperr-与错误响应)。
 - Fly 自定义动作可以写成功通知：`ResourceAction::success_notification(..)` 收目录 key 或字面文案，执行成功后弹出它，不写时仍是通用的「操作已完成」；内置成员页与用户管理页的停用、启用、重置密码、重置两步验证、删除、开通租户、修改角色与移出各自通知结果，如「已停用用户」。见 [Fly 的自定义动作](docs/FLY.md#自定义动作)。
@@ -853,6 +855,7 @@
 
 ### 变更
 
+- Fly 与 SDUI 的确认标题统一写「动词 + 这个 + 对象？」：启用用户是「启用这个用户？」/ "Enable this user?"，「可以重新登录」移进说明；`DeleteAction`、`ReplicateAction` 与未写标题的确认 Modal 缺省标题改为「删除这条记录？」「复制这条记录？」「执行这个操作？」。成员角色下拉与 TreeSelect、Cascader 的缺省占位改为「未选择」/ "Not selected"（新键 `sdui-select-placeholder`），`sdui-select` 只作 List 勾选框的可访问名前缀「选择」。见 [FLY-DESIGN 的动作、反馈和状态](docs/FLY-DESIGN.md#动作反馈和状态)。
 - 接线错误统一按 `Settled`、未执行分类：新增 `AppErr::wiring(detail)`（响应与日志同 `AppErr::internal`），`require_state` 的 `state_not_registered`、Fly 的 `fly_roles_not_registered`、`fly_admin_unsupported` 与 `fly_account_service_mismatch` 改用它，与 `IdentitySetError` 一致；带 `.idempotent()` 的 `CallRetry` 与 `retry = "at_least_once"` 的 Task 不再把这类错误重试到死信，Fly 页面不再提示「操作可能已经生效」。见 [SPEC 的 AppErr 与错误响应](docs/SPEC.md#apperr-与错误响应)。
 - Fly 内置文案统一叫法：租户管理员中文叫「管理员」、英文叫 manager（`fly-account-last-manager`、`fly-users-first-manager` 等不再写 administrator），开账户、修配置的运维中文叫「运维」、英文叫 operator（`fly-members-username-hint`、`fly-account-wrong-database`、`fly-error-pivot-ambiguous`）；成员页的「账户」改为「用户」，「显示名称」改为「显示名」；「两步验证」指功能，「验证器」只指 App（`fly-account-totp-*`）；`fly member` 命令帮助同用 manager。文案 key 不变，按旧文案断言的用例与覆写这些 key 的应用目录照新叫法改。
 - Fly 关联失败文案改用业务说法：中文把「所属记录」「数据范围」改为「上级记录」「租户或上级」，英文去掉 owner 与 scope，改写 parent record（`fly-error-owner-not-found`、`fly-error-owned-elsewhere`、`fly-error-relation-scope`、`fly-error-relation-not-nullable`、`fly-error-relation-owner-fixed`）。文案 key 不变。
@@ -1055,6 +1058,7 @@
 - `DbErr::BackendNotSupported` 转成的 `AppErr` 由 `Indeterminate` 改为 `Settled`、`may_have_executed()` 为假，状态仍是 500，code 见 [database-backend-unsupported](docs/UPGRADING.md#database-backend-unsupported)：SeaORM 在发出语句之前就返回这个错误，`CallRetry::idempotent()`、at_least_once 的 Task 与 durable 订阅不再重发必然失败的调用。见 [SPEC 3.2](docs/SPEC.md#32-官方插件和请求-pipeline)。
 - 界面细节：分页页码、页签、日期触发器、日历格等下移 1px 的控件补上与 Button 同档的 transform 过渡，按下与松开都平滑；按钮忙碌旋转指示的边长随 `data-kxed-size` 取档；日历格内边距改读 `--kxed-space-half`，月历面板宽由七个日格定出，不再随整行宽的触发框把日格拉到两百多像素；Fly 资源页「请求无效」结果页的标题改为短状态名（新增文案 key `fly-invalid-request-title`），原来的整句建议只作说明。见 [SDUI 交互状态](docs/SDUI.md#交互状态)。
 - 375px 宽的视口上 Modal 面板不再按 27.5rem 撑出视口：遮罩层的网格列改为视口内宽，面板按宽度阶梯与视口两者取小，Fly 用户页行内动作的确认弹窗在窄屏上完整显示。见 [SDUI 的浮层](docs/SDUI.md#浮层)。
+- 挂在表格行操作与按钮里的 Modal、Drawer、Popconfirm、Popover 与 Tooltip 不再继承外层的 `white-space: nowrap`：Fly 用户页「启用这个用户？」这类确认框的说明在窄屏上折行显示，不再越出面板。见 [SDUI 的浮层](docs/SDUI.md#浮层)。
 - 登录页是 `/登录` 这类非 ASCII 路径，或含字面 `%`、`\`、`|`、`^`、`[`、`]` 等 RFC 3986 path 不能直写的字符时，未登录跳转的 `Location` 不再写出原样的 UTF-8 字节、坏转义或被浏览器当成 `/` 的反斜杠：`login_url` 按 path 编码登录页，`Location` 构造失败归为 `Settled` 的接线错误；Fly 的账户路由与跳转按原样写路径，`FlyAccounts::new` 对非 ASCII 的 base 或 home 返回说明原因的错误，不再构造出进不去的账户路由。见 [AUTH 的签发与使用](docs/AUTH.md#签发与使用)。
 - SDUI 表格删掉末页唯一一行、批量删光整页或打开过期的页码深链接后，不再停在越界的空页上显示「暂无数据」：`TableState::load` 与 `ListState::load` 在页码模式下按总数退到最后一页再取一次，Fly 列表随后把地址改成这一页；游标模式不变。见 [SDUI 表格](docs/SDUI.md#表格)。
 - SDUI 与 Fly 无权标题统一为「无权访问」（Access denied），表格无权限行、`Result` 的 forbidden 状态与 Fly 的 `fly-access-denied` 不再分别写「无权限」「无访问权限」；记录 key 缺失或重复、分页方式不符这两类配置错误的表格文案改为「列表无法翻页 / 无法加载，请联系管理员处理」，原因写进 `kxed::livecell` 的 warn 日志。见 [SDUI 表格](docs/SDUI.md#表格)。
@@ -1075,7 +1079,7 @@
 - SDUI `Link` 新增 `disabled()` 与 `disabled_if(..)`：禁用的文字链、按钮外观的链接与 `MenuItem::link` 不再写 `href` 与 `data-livecell-navigate`，改写 `aria-disabled="true"`、`tabindex="-1"` 与 `data-kxed-disabled`，点击不导航，菜单方向键漫游跳过它，外观换成 `--kxed-disabled` 系列颜色与 `cursor: not-allowed`；被 scheme 白名单拒绝的 URL 并入同一条路径，不再写 `href="#"`。见 [SDUI 的 Schema 与求值](docs/SDUI.md#schema-与求值)。
 - SDUI DatePicker 月历的日期格子、标题与导航按钮随字段档位取高度，`size(Size::Sm)` 的日期字段弹出的面板不再比触发框高一档。见 [SDUI 的尺寸体系](docs/SDUI.md#尺寸体系)。
 - SDUI 自己产生的取数错误（`MemoryRecords` 的游标失效、游标过长与记录 key 不唯一，`RecordSource::children` 的默认实现，数据源返回的分页方式与查询不一致）改走内置目录的 `sdui-record-error-*` 条目，中文页面显示中文；`RecordError::message()` 是条目的英文，按原英文文本匹配的断言要更新。见 [SDUI 的表格](docs/SDUI.md#表格)。
-- Fly 的 `authorize_bounded`、SDUI `NavigationAccess::allows_all` 的缺省实现与导航条目的 `visible_for` 改为不保序限流：先完成的裁决立即让出名额，一条慢裁决不再让排在后面的裁决等它，结果仍按输入顺序返回，列表授权与导航裁剪的有效并发回到 8。见 [Fly 的 Panel](docs/FLY.md#panel)。
+- Fly 的 `authorize_bounded`、SDUI `NavigationAccess::allows_all` 的缺省实现与导航条目的 `authorize_with` 改为不保序限流：先完成的裁决立即让出名额，一条慢裁决不再让排在后面的裁决等它，结果仍按输入顺序返回，列表授权与导航裁剪的有效并发回到 8。见 [Fly 的 Panel](docs/FLY.md#panel)。
 - `examples/fly-tenant` 的订单表在 MySQL 与 TiDB 上建成 `utf8mb4_bin`，与 Fly 账户表一致；原来外键两侧排序规则不同，换成 MySQL 后 `migrate up` 在订单表迁移上以 HY000 失败。
 - Livecell 的菜单、Drawer、弹出层与窄屏侧栏打开时，等进场动效让面板可见后再移入焦点；原来在 `$nextTick` 里聚焦，页面刚加载就用键盘打开时面板还是 `display: none`，焦点留在触发按钮上，方向键不进菜单。
 - SDUI `Rating` 放在字段里不再被推到行尾，星形与清零字形不再进入可访问名，读屏读出的是「3 / 5」而不是「★ 3 / 5」；`Chip` 选中时的对勾同样不读出。widget 加载中的状态文字不再做透明度呼吸，呼吸低谷时辅助文字的对比度低于 4.5:1。

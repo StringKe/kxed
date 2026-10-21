@@ -1,11 +1,11 @@
-//! 尺寸页：Badge、Tag、Avatar、Spin、Progress（线型、环形、仪表盘）、RingProgress、Descriptions、Tabs、Collapse 与 Menu
+//! 尺寸页：Badge、Tag、Avatar、Spin、Progress（线型、环形、仪表盘）、RingProgress、Descriptions、Tabs、Collapse、Menu、Card 与 Timeline
 //! 各按 xs、sm、md、lg 四档渲染一遍，每个样本带 `data-size-sample="{组件}-{档位}"`，浏览器回归据此核对 xs 不大于 sm，sm、md、lg 逐档变大。
 
 use kxed::plugins::livecell::elements::{HtmlDiv, HtmlH1, HtmlH2, HtmlSection, ToHtml};
 use kxed::plugins::livecell::sdui::{
-    Avatar, Badge, Collapse, CollapsePanel, Color, Html, Infolist, Link, LiveComponent, Menu,
+    Avatar, Badge, Card, Collapse, CollapsePanel, Color, Html, Infolist, Link, LiveComponent, Menu,
     MenuItem, Progress, ProgressKind, RenderCtx, RingProgress, RingSection, SchemaRender, Size,
-    Spin, Tab, Tabs, Tag, TextEntry,
+    Spin, Tab, Tabs, Tag, TextEntry, Timeline, TimelineItem,
 };
 use kxed::serde_json::json;
 
@@ -82,6 +82,22 @@ impl LiveComponent for SizesPage {
                     Menu::make("More")
                         .key(format!("menu-{}", size.name()))
                         .item(MenuItem::link(Link::make("Users", "/users")))
+                        .size(size),
+                )
+            }))
+            .child(ladder("card", |size| {
+                ctx.render(
+                    Card::make()
+                        .title("Disk")
+                        .child(Html::text("72% used"))
+                        .size(size),
+                )
+            }))
+            .child(ladder("timeline", |size| {
+                ctx.render(
+                    Timeline::make()
+                        .label(format!("Deploys {}", size.name()))
+                        .items([TimelineItem::make("Build passed").time("09:00")])
                         .size(size),
                 )
             }))

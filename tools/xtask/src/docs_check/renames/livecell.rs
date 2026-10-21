@@ -312,4 +312,6 @@ pub(super) const RENAMES: &[(&str, &str, &str)] = &[
     ("with_guard(ManagerGuard", "with_manager_guard(ManagerGuard::..)", "fly-accounts-entry"),
     ("SeaOrmAccountService::with_guard", "FlyAccounts::with_guard alone; start hands the guard to the service through AccountService::set_guard", "fly-accounts-entry"),
     ("member_role", "FlyAccounts::member_role_of(&viewer)", "fly-accounts-entry"),
+    ("active_when", "NavigationItem::active_with", "sdui-navigation-closures"),
+    ("visible_for", "NavigationItem::authorize_with", "sdui-navigation-closures"),
 ];

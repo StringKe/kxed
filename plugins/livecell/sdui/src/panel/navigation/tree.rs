@@ -64,7 +64,7 @@ impl Navigation {
     }
 
     /// 按权限裁剪出可见树，只能在 mount 或 event 里 await，结果存进组件状态供 render 读取。
-    /// 整棵树需要裁决的目标交给一次 `allows_all`，放行后再并发求值 `visible_for`；
+    /// 整棵树需要裁决的目标交给一次 `allows_all`，放行后再并发求值 `authorize_with`；
     /// 任一裁决或可见性求值失败，整次解析以 `Err` 结束，不返回半棵树。
     pub async fn resolve(
         &self,
@@ -184,7 +184,7 @@ fn reach(
     }
 }
 
-/// 只对可达条目求值 `visible_for`，被拒子树里的可见性回调不会被调用。
+/// 只对可达条目求值 `authorize_with`，被拒子树里的授权回调不会被调用。
 /// 回调不保序执行，一条慢回调只占自己的名额，结果按条目序号写回。
 async fn visibility(
     flat: &[&NavigationItem],
@@ -193,8 +193,8 @@ async fn visibility(
 ) -> Result<Vec<bool>, String> {
     let mut checks = Vec::new();
     for (index, (item, reachable)) in flat.iter().zip(&reachable).enumerate() {
-        if let Some(visible) = item.visible_for.as_ref().filter(|_| *reachable) {
-            let check = visible(viewer.clone());
+        if let Some(authorize) = item.authorization.as_ref().filter(|_| *reachable) {
+            let check = authorize(viewer.clone());
             checks.push(async move { check.await.map(|shown| (index, shown)) });
         }
     }

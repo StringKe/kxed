@@ -26,6 +26,7 @@ sdui-remove = Remove
 sdui-remove-item = Remove { $item }
 sdui-clone = Clone
 sdui-select = Select
+sdui-select-placeholder = Not selected
 sdui-select-all = Select all
 sdui-clear-selection = Clear selection
 sdui-previous = Previous
@@ -52,12 +53,12 @@ sdui-action-create = Create
 sdui-action-edit = Edit
 sdui-action-view = View
 sdui-action-delete = Delete
-sdui-action-delete-heading = Delete record
+sdui-action-delete-heading = Delete this record?
 sdui-action-delete-description = This cannot be undone.
 sdui-action-replicate = Replicate
-sdui-action-replicate-heading = Replicate record
+sdui-action-replicate-heading = Replicate this record?
 sdui-action-replicate-description = A copy will be created.
-sdui-modal-heading = Confirm action
+sdui-modal-heading = Proceed with this action?
 sdui-popconfirm-title = Proceed with this action?
 
 ## List and pagination

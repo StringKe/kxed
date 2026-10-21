@@ -19,7 +19,7 @@ pub struct NavigationItem {
     pub(crate) sort: i32,
     pub(crate) active: NavigationActive,
     pub(crate) visible: Closure<bool>,
-    pub(crate) visible_for: Option<NavigationVisibility>,
+    pub(crate) authorization: Option<NavigationVisibility>,
     pub(crate) authorized: bool,
     pub(crate) parent: Option<String>,
     pub(crate) children: Vec<NavigationItem>,
@@ -41,7 +41,7 @@ impl NavigationItem {
             sort: 0,
             active: NavigationActive::default(),
             visible: Closure::value(true),
-            visible_for: None,
+            authorization: None,
             authorized: true,
             parent: None,
             children: Vec::new(),
@@ -97,7 +97,7 @@ impl NavigationItem {
     }
 
     /// 自定义激活判定，收到已规范化的当前路径。
-    pub fn active_when(self, predicate: impl Fn(&str) -> bool + Send + Sync + 'static) -> Self {
+    pub fn active_with(self, predicate: impl Fn(&str) -> bool + Send + Sync + 'static) -> Self {
         self.active(NavigationActive::custom(predicate))
     }
 
@@ -117,16 +117,16 @@ impl NavigationItem {
         self
     }
 
-    /// 异步可见性，例如 Resource 的列表权限：只在 `Navigation::resolve` 里、目标已被放行之后求值；
+    /// 按 viewer 的异步授权裁剪，例如 Resource 的列表权限：只在 `Navigation::resolve` 里、目标已被放行之后求值；
     /// `Ok(false)` 连同子树一起隐藏，`Err` 是裁决本身失败（authz 不可达、会话读取出错），让整次 `resolve`
     /// 以错误结束而不是静默隐藏。闭包收 viewer 的副本，可以 move 进 future；`resolve_public` 不求值它。
-    pub fn visible_for<F, Fut>(mut self, visible: F) -> Self
+    pub fn authorize_with<F, Fut>(mut self, check: F) -> Self
     where
         F: Fn(Viewer) -> Fut + Send + Sync + 'static,
         Fut: Future<Output = Result<bool, String>> + Send + 'static,
     {
-        let visible: NavigationVisibility = Arc::new(move |viewer| Box::pin(visible(viewer)));
-        self.visible_for = Some(visible);
+        let check: NavigationVisibility = Arc::new(move |viewer| Box::pin(check(viewer)));
+        self.authorization = Some(check);
         self
     }
 

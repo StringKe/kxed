@@ -1,7 +1,7 @@
 //! 时间线合同：有序列表语义、时间标签、左右与交替布局、pending 与倒序。
 
 use super::{Timeline, TimelineItem, TimelineMode, TimelineSide};
-use crate::{Color, Html};
+use crate::{Color, Html, Size};
 
 fn deploys() -> Timeline {
     Timeline::make().label("Deploys").items([
@@ -107,6 +107,26 @@ fn pending_is_a_busy_status_item_that_moves_first_when_reversed() {
         .find("kxed-timeline-pending")
         .expect("pending item");
     assert!(pending < reversed.find("Build passed").expect("first item"));
+}
+
+/// 档位只写在 `<ol>` 上，条目、圆点与内容不带属性；md 不写属性。
+#[test]
+fn size_marks_the_list_only() {
+    let small = deploys().size(Size::Sm).render().into_string();
+    let list = small
+        .split_once('>')
+        .map(|(tag, _)| tag)
+        .unwrap_or_default();
+    assert!(
+        list.starts_with("<ol class=\"kxed-timeline kxed-timeline-left\""),
+        "{small}"
+    );
+    assert!(list.contains("data-kxed-size=\"sm\""), "{small}");
+    assert_eq!(small.matches("data-kxed-size").count(), 1, "{small}");
+    let large = deploys().size(Size::Lg).render().into_string();
+    assert!(large.contains("data-kxed-size=\"lg\""), "{large}");
+    let md = deploys().size(Size::Md).render().into_string();
+    assert!(!md.contains("data-kxed-size"), "{md}");
 }
 
 #[test]

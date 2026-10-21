@@ -201,7 +201,7 @@ impl TreeSelect {
             .field
             .placeholder
             .as_ref()
-            .map_or_else(|| ctx.sdui("sdui-select"), |text| text.get(ctx));
+            .map_or_else(|| ctx.sdui("sdui-select-placeholder"), |text| text.get(ctx));
         trigger
             .child(
                 HtmlSpan::new()

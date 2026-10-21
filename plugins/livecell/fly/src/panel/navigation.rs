@@ -26,7 +26,7 @@ pub(super) fn bind(shared: &Shared, ctx: &MountCtx<'_>) -> Navigation {
             Some(match &entry.visible {
                 Some(visible) => {
                     let (visible, limit) = (visible.clone(), shared.deadlines.navigation);
-                    item.visible_for(move |viewer| visible(viewer, limit))
+                    item.authorize_with(move |viewer| visible(viewer, limit))
                 }
                 None => item,
             })

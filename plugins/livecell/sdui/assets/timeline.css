@@ -5,6 +5,9 @@
 .kxed-timeline {
   --kxed-timeline-bullet: var(--kxed-timeline-bullet-size);
   --kxed-timeline-line: var(--kxed-space-1);
+  --kxed-timeline-row: var(--kxed-row-height-default);
+  --kxed-timeline-gap: var(--kxed-space-5);
+  --kxed-timeline-label-size: var(--kxed-font-size-xs);
   display: grid;
   margin: 0;
   padding: 0;
@@ -13,12 +16,30 @@
   line-height: var(--kxed-line-height-sm);
 }
 
+/* 档位写在 <ol> 上，只改圆点、字号与条目间距，xs 与 sm 同档；livecell.css 在条目上把控件变量重置回 md。 */
+.kxed-timeline:is([data-kxed-size="xs"], [data-kxed-size="sm"]) {
+  --kxed-timeline-bullet: var(--kxed-timeline-bullet-size-sm);
+  --kxed-timeline-row: var(--kxed-row-height-dense);
+  --kxed-timeline-gap: var(--kxed-space-4);
+  font-size: var(--kxed-font-size-xs);
+  line-height: var(--kxed-line-height-xs);
+}
+
+.kxed-timeline[data-kxed-size="lg"] {
+  --kxed-timeline-bullet: var(--kxed-timeline-bullet-size-lg);
+  --kxed-timeline-row: var(--kxed-row-height-comfortable);
+  --kxed-timeline-gap: var(--kxed-space-6);
+  --kxed-timeline-label-size: var(--kxed-font-size-sm);
+  font-size: var(--kxed-font-size-md);
+  line-height: var(--kxed-line-height-md);
+}
+
 .kxed-timeline-item {
   display: grid;
   grid-template-areas: "label rail content";
   grid-template-columns: auto var(--kxed-timeline-bullet) minmax(0, 1fr);
   column-gap: var(--kxed-space-3);
-  min-height: var(--kxed-row-height-default);
+  min-height: var(--kxed-timeline-row);
 }
 
 .kxed-timeline-item-start {
@@ -41,8 +62,8 @@
 .kxed-timeline-label {
   grid-area: label;
   color: var(--kxed-muted);
-  font-size: var(--kxed-font-size-xs);
-  line-height: var(--kxed-line-height-sm);
+  font-size: var(--kxed-timeline-label-size);
+  line-height: inherit;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -102,7 +123,7 @@
   align-content: start;
   gap: var(--kxed-space-1);
   min-width: 0;
-  padding-block-end: var(--kxed-space-5);
+  padding-block-end: var(--kxed-timeline-gap);
   overflow-wrap: anywhere;
 }
 

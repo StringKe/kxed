@@ -32,10 +32,11 @@ body {
   outline-offset: var(--kxed-focus-offset);
 }
 
-/* 控件档位：字段外壳（或 SegmentedControl 这类独立控件）的 data-kxed-size 给内部控件同一组高度、
-   内边距与字号，md 不写属性。:root 给一份 md，不在字段外壳里的控件同样取默认档；勾选与开关档位在 components.css。 */
+/* 控件档位：字段外壳（或 SegmentedControl 这类独立控件）的 data-kxed-size 给内部控件同一组高度、内边距与字号，md 不写属性。
+   :root 给一份 md，不在字段外壳里的控件同样取默认档；Card 与 Timeline 的档位只管自身，直接子元素回到 md。勾选与开关档位在 components.css。 */
 :root,
-.kxed-field {
+.kxed-field,
+:is(.kxed-card, .kxed-timeline)[data-kxed-size] > * {
   --kxed-input-height: var(--kxed-control-height-md);
   --kxed-input-px: var(--kxed-input-px-md);
   --kxed-button-px: var(--kxed-button-px-md);

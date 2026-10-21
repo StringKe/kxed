@@ -7,14 +7,17 @@
   display: inline-block;
 }
 
+/* 锚点浮层常挂在不折行的表格行操作与按钮里，面板正文不继承 nowrap。 */
 .kxed-overlay-panel {
   position: absolute;
   z-index: var(--kxed-z-dropdown);
+  white-space: normal;
 }
 
 .kxed-tooltip-panel {
   position: absolute;
   z-index: var(--kxed-z-tooltip);
+  white-space: normal;
 }
 
 /* 说明包住整个下拉菜单或带对话框的 action：菜单或对话框打开后说明收起，不压在菜单与遮罩上。 */

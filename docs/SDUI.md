@@ -460,7 +460,7 @@ Widgets::make()
 
 页码越过最后一页时，`ListState::load` 按[表格](#表格)的同一规则退到最后一页再取一次，「加载更多」的进度随之收回到这一页；数据源返回的分页方式与查询不一致时，列表显示「列表无法加载，请联系管理员处理」，原因写进 `kxed::livecell` 的 warn 日志。
 
-`Timeline` 渲染成带 `aria-label` 的 `<ol>`。`TimelineItem` 有标题、正文、`time` 与机器可读的 `datetime`、语义色与自定义圆点，`side` 在交替布局里固定某一项的一侧；`mode(TimelineMode::Left | Right | Alternate)` 决定布局，`reverse` 倒序，`pending(text)` 在末尾加一条 `aria-busy` 的进行中条目。
+`Timeline` 渲染成带 `aria-label` 的 `<ol>`。`TimelineItem` 有标题、正文、`time` 与机器可读的 `datetime`、语义色与自定义圆点，`side` 在交替布局里固定某一项的一侧；`mode(TimelineMode::Left | Right | Alternate)` 决定布局，`reverse` 倒序，`pending(text)` 在末尾加一条 `aria-busy` 的进行中条目。`size(Size)` 调圆点边长、字号与条目间距，各档见[尺寸表](#尺寸体系)的时间线。
 
 `JsonView` 把任意 `Value` 渲染成只读树：对象与数组是嵌套的 `<details>`，`expand_depth` 以内默认展开；每个节点带 `data-json-path`（`$.user.tags[3]`、`$["a b"]` 形式），旁边默认有复制路径按钮，`without_copy_paths()` 关掉；复制键常显，平时是 `--kxed-muted` 文字，悬停所在节点或聚焦时换 `--kxed-primary-text`，触屏上同样看得见。截断在服务端完成，`max_depth`、`max_items`、`max_string` 与总节点预算 `max_nodes` 任一触发都会写出说明，浏览器不会收到整个大对象。`render_json` 是底层函数，`JsonEntry` 把它用作 Infolist entry，`JsonColumn` 用作表格列，表格列默认只展开根节点并使用更小的预算。
 
@@ -484,7 +484,7 @@ Widgets::make()
 
 ### Card
 
-`Card` 是内容卡片容器，对标 Ant Design Card 与 Mantine Card：标题、extra 操作区、封面图、正文子 schema、底部操作与加载骨架共用一套外壳。默认是 Mantine Card 的白底、描边、xs 阴影与 md 圆角，`bordered()` 去掉阴影只留描边，`hoverable()` 悬停时把阴影抬到 md。`loading(closure<bool>)` 为真时正文换成 `Skeleton`，标题、封面与 extra 不受影响。`CardSection` 对应 Mantine 的 `Card.Section`：默认用负外边距贴满卡片宽度，`inherit_padding()` 保留内边距，`bordered()` 在上下加分隔线。
+`Card` 是内容卡片容器，对标 Ant Design Card 与 Mantine Card：标题、extra 操作区、封面图、正文子 schema、底部操作与加载骨架共用一套外壳。默认是 Mantine Card 的白底、描边、xs 阴影与 md 圆角，`bordered()` 去掉阴影只留描边，`hoverable()` 悬停时把阴影抬到 md。`loading(closure<bool>)` 为真时正文换成 `Skeleton`，标题、封面与 extra 不受影响。`size(Size)` 调头部高度、标题字号与内边距，信息密集的仪表盘取 sm，各档见[尺寸表](#尺寸体系)的卡片。`CardSection` 对应 Mantine 的 `Card.Section`：默认用负外边距贴满卡片宽度，`inherit_padding()` 保留内边距，`bordered()` 在上下加分隔线。
 
 ```rust
 use kxed_livecell_sdui::{Card, CardSection, Schema, TextInput};
@@ -894,7 +894,7 @@ async fn mount(&mut self, ctx: &mut MountCtx<'_>) -> LiveResult {
 
 `Navigation` 只是声明：分组、条目、图标、徽标、排序、激活判定与可见性。`Navigation::resolve` 返回 `Result<ResolvedNavigation, String>`：按 parent 重新嵌套、按 sort 稳定排序，把整棵树里全部需要裁决的目标（`public()` 条目与空 url 容器除外）按先序交给一次 `NavigationAccess::allows_all`，再对放行条目求值异步可见性，最后标好激活分支并丢掉空分组。嵌套与声明先后无关，同级按声明顺序排列；parent 成环的条目留在顶层。父条目被拒时整棵子树消失，子项的裁决与父项同批发出，结果按祖先链合取。`render` 只读这棵已经算好的树。不裁权时用同步的 `resolve_public`，它不求值异步可见性。
 
-裁决分三种结果：`Ok(true)` 放行，`Ok(false)` 明确拒绝并隐藏该条目及其子树，`Err` 表示裁决本身失败，整次 `resolve` 以这个错误结束，不返回半棵树，调用方据此让本次 mount 或 event 失败而不是把失败当成拒绝。`allows_all` 的结果条数必须与输入相同，否则同样以错误结束；默认实现逐条调用 `allows`，同时在途最多 `NAVIGATION_CONCURRENCY`（8）个，不保序执行，先完成的裁决立即让出名额，结果按 `urls` 的顺序返回；宿主可以覆盖它，只校验一次会话再批量裁决。`NavigationItem::visible_for(|viewer| async move { .. })` 挂一条按 viewer 异步求值的可见性，闭包收 viewer 的副本，返回产出 `Result<bool, String>` 的 future；只对已放行的条目调用，同样最多 8 个在途；`Ok(false)` 隐藏条目及其子树，`Err` 让 `resolve` 失败。它与同步的 `visible` 分工不同：后者在 render 时求值，只决定展示。
+裁决分三种结果：`Ok(true)` 放行，`Ok(false)` 明确拒绝并隐藏该条目及其子树，`Err` 表示裁决本身失败，整次 `resolve` 以这个错误结束，不返回半棵树，调用方据此让本次 mount 或 event 失败而不是把失败当成拒绝。`allows_all` 的结果条数必须与输入相同，否则同样以错误结束；默认实现逐条调用 `allows`，同时在途最多 `NAVIGATION_CONCURRENCY`（8）个，不保序执行，先完成的裁决立即让出名额，结果按 `urls` 的顺序返回；宿主可以覆盖它，只校验一次会话再批量裁决。`NavigationItem::authorize_with(|viewer| async move { .. })` 挂一条按 viewer 异步求值的授权裁剪，闭包收 viewer 的副本，返回产出 `Result<bool, String>` 的 future；只对已放行的条目调用，同样最多 8 个在途；`Ok(false)` 隐藏条目及其子树，`Err` 让 `resolve` 失败。它与同步的 `visible` 分工不同：后者在 render 时求值，只决定展示。
 
 裁决入口是 `NavigationAccess`，实现方把 `allows` 写成 `async fn`，要批量裁决时再写 `async fn allows_all`；`resolve` 收任何实现了它的值的引用。`navigation_access(|url, viewer| async move { .. })` 是适配器，闭包收路径与 viewer 的副本，返回产出 `Result<bool, String>` 的 future，`AllowAllNavigation` 全放行。它与 engine 侧宿主注入的 `NavigationAuthorizer` 是两个接口：后者裁决 navigate 与 remount 的目标路径，前者裁决导航里显示哪些条目。宿主应当把两者接到同一个 authz 服务上，否则会出现「看得见但点不开」或者相反的情况。
 
@@ -1006,7 +1006,7 @@ Drawer 的开合是服务端状态，写在 field store 的 `$drawer.<key>` 下�
 
 默认 id 由说明文字导出，同一文字导出同一个 id；同一段说明在一页里出现多次时用 `key` 按行键或序号区分，否则 id 重复。组件库内置的重复调用点自带区分：表格单元格的说明按表、行键与列名导出 id，表头整页选择框按表导出，Infolist entry 按 entry 名导出，`ActionChrome::tooltip` 按说明、控件 markup 与 ctx 名字导出（表格行动作的 ctx 名字是本表命名空间加行键）。`AvatarGroup` 折叠徽标、日历标题与富文本、Markdown 工具栏按钮的说明仍按文字导出，同一页放两个说明相同的这类组件时 id 相同。`ActionChrome::tooltip` 也渲染成这个组件，规则见[反馈](#反馈)。
 
-`OverlayPlacement` 取 `Bottom`、`Top`、`Start`、`End`，写进 `data-placement`，定位全部由 CSS 完成，runtime 不做碰撞测量。支持 CSS anchor positioning（`anchor-scope` 与 `position-try-fallbacks`，Chrome 131、Safari 26、Firefox 147 起）的浏览器里，面板改为 `position: fixed` 并锚定所在的 `.kxed-overlay-anchor`，不再被祖先的 `overflow` 裁切；按给定方向放不下时先贴着触发器一端铺开，再翻到另一侧，四周与触发器和视口边各隔 `--kxed-space-2`。不支持的浏览器沿用绝对定位，不做视口避让。字段问号与表头整页选择框的 Tooltip 固定出在锚点的行尾一侧（`End`），它们常贴着页面起始边，居中出在上方会被视口裁掉一截。视口不超过 40rem 时 Popover、Popconfirm 与 HoverCard 的面板不再贴锚点，改为贴视口底部、左右各留 `--kxed-space-4` 展开，任何位置的触发按钮都不会让面板越出视口；Tooltip 不受影响。
+`OverlayPlacement` 取 `Bottom`、`Top`、`Start`、`End`，写进 `data-placement`，定位全部由 CSS 完成，runtime 不做碰撞测量。支持 CSS anchor positioning（`anchor-scope` 与 `position-try-fallbacks`，Chrome 131、Safari 26、Firefox 147 起）的浏览器里，面板改为 `position: fixed` 并锚定所在的 `.kxed-overlay-anchor`，不再被祖先的 `overflow` 裁切；按给定方向放不下时先贴着触发器一端铺开，再翻到另一侧，四周与触发器和视口边各隔 `--kxed-space-2`。不支持的浏览器沿用绝对定位，不做视口避让。字段问号与表头整页选择框的 Tooltip 固定出在锚点的行尾一侧（`End`），它们常贴着页面起始边，居中出在上方会被视口裁掉一截。视口不超过 40rem 时 Popover、Popconfirm 与 HoverCard 的面板不再贴锚点，改为贴视口底部、左右各留 `--kxed-space-4` 展开，任何位置的触发按钮都不会让面板越出视口；Tooltip 不受影响。浮层常挂在表格行操作与按钮这类不折行的容器里，Modal、Drawer、锚点浮层面板与 Tooltip 的根都把 `white-space` 设回 `normal`，标题与说明在面板宽度内折行。
 
 `Affix` 把内容钉在视口里：`StickyTop` 与 `StickyBottom` 是粘性吸附，`FixedEnd` 与 `FixedStart` 固定在视口下角，偏移量是写进 `--kxed-affix-offset` 的像素数，不监听滚动事件，容器 class 是 `kxed-affix-container`。Tooltip 与 HoverCard 默认开、关延时都是 100ms，用 `open_delay`、`close_delay` 覆盖。
 
@@ -1126,9 +1126,9 @@ SDUI、Fly 与第三方组件共用一套设计系统：颜色、阴影、圆角
 
 控件高度、文字字号（entry 与列的 `text_size(Size)`）与步骤条都取这一套档名；表格行的疏密是另一个维度，用下文的 `TableDensity`；只有像素宽高的参数不叫 `size`（`Image::dimensions(w, h)`、`SemiCircleProgress::width(px)`）。与 Mantine 的对照只写在这里：kxed `Sm` 是 Mantine `xs`，`Md` 是 Mantine 默认的 `sm`，`Lg` 是 Mantine `md`。同一行、同一工具条的控件取同一档；页签、折叠面板标题行与菜单项按下表的四档取高度，树节点这类其余非输入控件只取下表的一档高度，不另造。
 
-`data-kxed-size` 只写在控件与控件宿主上：字段外壳、表格工具条、分页条、SegmentedControl 与 Skeleton 写了它时，宿主里的输入框、筛选与列设置 summary、LightFilter 触发器和没有自身档位的按钮取同一档。Modal 与 Drawer 的宽度、Wizard 步骤条的档位都不传给容器里的控件，面板里的工具条仍按自己的档位与同一行的按钮等高。Tabs、Collapse 与 Menu 是容器，档位因此只写在页签条、标题行与额外操作区、菜单根面板上，不写在外壳上，面板正文里的控件不跟着变档。
+`data-kxed-size` 只写在控件与控件宿主上：字段外壳、表格工具条、分页条、SegmentedControl 与 Skeleton 写了它时，宿主里的输入框、筛选与列设置 summary、LightFilter 触发器和没有自身档位的按钮取同一档。Modal 与 Drawer 的宽度、Wizard 步骤条的档位都不传给容器里的控件，面板里的工具条仍按自己的档位与同一行的按钮等高。Tabs、Collapse 与 Menu 是容器，档位因此只写在页签条、标题行与额外操作区、菜单根面板上，不写在外壳上，面板正文里的控件不跟着变档。Card 与 Timeline 的档位改的是外壳自身的内边距与间距，所以写在外壳上；`livecell.css` 在它们的直接子元素上把控件变量重置回 md，正文、底部与条目内容里的控件同样不跟着变档。
 
-`Xs` 与 `Sm` 只差控件高度：读 `--kxed-input-height` 或按钮高度的控件（Button、输入框、SegmentedControl、Chip、DatePicker 日期格、Skeleton 占位、Pagination 与 Tabs 页签）在 xs 高 24，字段内的小按钮随之高 16；其余几何与字号，包括 Badge、Tag、Avatar、Spin、Progress、RingProgress、Descriptions、Rating、Wizard 步骤序号、折叠面板标题行、菜单项以及 Checkbox、Radio 与 Switch，xs 与 sm 同档。
+`Xs` 与 `Sm` 只差控件高度：读 `--kxed-input-height` 或按钮高度的控件（Button、输入框、SegmentedControl、Chip、DatePicker 日期格、Skeleton 占位、Pagination 与 Tabs 页签）在 xs 高 24，字段内的小按钮随之高 16；其余几何与字号，包括 Badge、Tag、Avatar、Spin、Progress、RingProgress、Descriptions、Rating、Wizard 步骤序号、折叠面板标题行、菜单项、Card、Timeline 以及 Checkbox、Radio 与 Switch，xs 与 sm 同档。
 
 | 控件 | sm | md（缺省） | lg | 圆角 | 字号与行高 | 说明 |
 |---|---|---|---|---|---|---|
@@ -1160,6 +1160,8 @@ SDUI、Fly 与第三方组件共用一套设计系统：颜色、阴影、圆角
 | 表格行内操作 | - | 22 | - | 4 | 14 | `--kxed-control-height-compact` 的 subtle 按钮（`Variant::Ghost`），不撑高行；空态与读取失败里的动作（如重试）在 `.kxed-table-state-actions` 里，按按钮自身档位显示 |
 | Wizard 步骤序号 | 24 | 32 | 40 | 50% | sm 12、md 14、lg 16 | `--kxed-step-icon`，xs 与 sm 同档 |
 | 折叠面板标题行 | 30 | 32 | 40 | 外框 md 8 | sm 12/20、md 14/22、lg 16/24 | md 读 `--kxed-row-height-dense`，sm 读 `--kxed-control-height-sm`，lg 读 `--kxed-row-height-default`，xs 与 sm 同档；额外操作区与标题行同高 |
+| Card 头部最小高 / 内边距 | 40 / 12 | 48 / 16 | 56 / 24 | md 8 | 标题 sm 14/22、md 16/24、lg 20/28 | 头部读 `--kxed-card-header-height-sm`、`--kxed-card-header-height`、`--kxed-card-header-height-lg`，内边距读 `--kxed-space-3/4/5`，xs 与 sm 同档；extra、正文、底部与分区里的控件不变档 |
+| Timeline 圆点 | 16 | 20 | 24 | 50% | sm 12/20、md 14/22、lg 16/24，时间标签 sm 与 md 12、lg 14 | 圆点读 `--kxed-timeline-bullet-size-sm`、`--kxed-timeline-bullet-size`、`--kxed-timeline-bullet-size-lg`，条目最小高读 `--kxed-row-height-dense/default/comfortable`，条目间距 16/24/32，xs 与 sm 同档 |
 | Modal | 380 | 440 | 620，xl 780 | md 8 | - | 内边距 24，shadow-xl，与 Drawer 共用宽度阶梯 |
 | Drawer | 380 | 440 | 620，xl 780，full | 0 | - | 头部最小高 60（`--kxed-drawer-header-height`） |
 
@@ -1185,7 +1187,7 @@ URL 的 `<表>_density` 与密度下拉只认这三个取值。Table、List 与�
 | 纵向相邻的字段 | `--kxed-space-4`（16） |
 | 行内选项之间 | `--kxed-space-3` 或 `--kxed-space-5` |
 | 按钮组、工具条里的控件之间 | `--kxed-space-2`（8） |
-| 卡片、Widget、列表卡片内边距 | `--kxed-space-4`，头部最小高 48（`--kxed-card-header-height`） |
+| 卡片、Widget、列表卡片内边距 | `--kxed-space-4`，头部最小高 48（`--kxed-card-header-height`）；Card 的 sm 与 lg 档见尺寸表 |
 | 表单 Section、Fieldset、查询区、Modal、Drawer 内边距 | `--kxed-space-5`（24） |
 | 区块之间、页头与页体、桌面页边距 | `--kxed-space-5`，窄屏页边距 `--kxed-space-4` |
 

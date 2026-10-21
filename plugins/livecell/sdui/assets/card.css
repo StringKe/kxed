@@ -11,6 +11,15 @@
   color: var(--kxed-text);
 }
 
+/* 档位写在卡片根上，只改头部高度、标题字号与内边距，xs 与 sm 同档；livecell.css 在根的直接子元素上把控件变量重置回 md。 */
+.kxed-card:is([data-kxed-size="xs"], [data-kxed-size="sm"]) {
+  --kxed-card-pad: var(--kxed-space-3);
+}
+
+.kxed-card[data-kxed-size="lg"] {
+  --kxed-card-pad: var(--kxed-space-5);
+}
+
 .kxed-card-bordered {
   box-shadow: none;
 }
@@ -51,6 +60,24 @@
   font-size: var(--kxed-font-size-md);
   font-weight: var(--kxed-font-weight-semibold);
   line-height: var(--kxed-line-height-md);
+}
+
+.kxed-card:is([data-kxed-size="xs"], [data-kxed-size="sm"]) > .kxed-card-header {
+  min-height: var(--kxed-card-header-height-sm);
+}
+
+.kxed-card[data-kxed-size="lg"] > .kxed-card-header {
+  min-height: var(--kxed-card-header-height-lg);
+}
+
+.kxed-card:is([data-kxed-size="xs"], [data-kxed-size="sm"]) > .kxed-card-header > .kxed-card-title {
+  font-size: var(--kxed-font-size-sm);
+  line-height: var(--kxed-line-height-sm);
+}
+
+.kxed-card[data-kxed-size="lg"] > .kxed-card-header > .kxed-card-title {
+  font-size: var(--kxed-font-size-lg);
+  line-height: var(--kxed-line-height-lg);
 }
 
 .kxed-card-extra {

@@ -14,7 +14,7 @@ afterAll(async () => {
   await browser?.close()
 })
 
-// 每个组件量哪个元素的哪一维：线型进度量轨道高度，Descriptions 量条目行距，菜单面板收起时量菜单项的计算 min-height，其余量自身盒子。
+// 每个组件量哪个元素的哪一维：线型进度量轨道高度，Descriptions 量条目行距，菜单面板收起时量菜单项的计算 min-height，Card 量头部高度与正文内边距，其余量自身盒子。
 const MEASURES = [
   ['tabs', '.kxed-tab', 'height'],
   ['collapse', '.kxed-collapse-header', 'height'],
@@ -28,6 +28,9 @@ const MEASURES = [
   ['progress-dashboard', '.kxed-progress', 'width'],
   ['ring', '.kxed-ring-progress', 'width'],
   ['descriptions', '.kxed-infolist', 'row-gap'],
+  ['card', '.kxed-card-header', 'height'],
+  ['card', '.kxed-card-body', 'padding-top'],
+  ['timeline', '.kxed-timeline-dot', 'width'],
 ]
 
 test('every sized display component keeps xs no larger than sm and grows from sm to md to lg', async () => {
@@ -43,6 +46,7 @@ test('every sized display component keeps xs no larger than sm and grows from sm
             for (const animation of element.getAnimations({ subtree: true })) animation.cancel()
             if (name === 'row-gap') return Number.parseFloat(getComputedStyle(element).rowGap)
             if (name === 'min-height') return Number.parseFloat(getComputedStyle(element).minHeight)
+            if (name === 'padding-top') return Number.parseFloat(getComputedStyle(element).paddingTop)
             return element.getBoundingClientRect()[name]
           }, dimension)
       }
@@ -52,6 +56,27 @@ test('every sized display component keeps xs no larger than sm and grows from sm
       assert.ok(tiers.sm < tiers.md, summary)
       assert.ok(tiers.md < tiers.lg, summary)
     }
+  })
+})
+
+// Card 与 Timeline 的档位只管自身：直接子元素里的控件变量回到 :root 的 md。
+test('card and timeline sizes do not reach the controls inside them', async () => {
+  await within(await open(browser, '/sizes', LIGHT), async (page) => {
+    const heights = await page.evaluate(() => {
+      const read = (element) => getComputedStyle(element).getPropertyValue('--kxed-input-height').trim()
+      const root = read(document.documentElement)
+      const inner = Object.fromEntries(
+        ['card', 'timeline'].map((component) => {
+          const child = document.querySelector(`[data-size-sample="${component}-sm"] .kxed-${component}[data-kxed-size="sm"] > *`)
+          return [component, child ? read(child) : null]
+        }),
+      )
+      return { root, inner }
+    })
+    const summary = JSON.stringify(heights)
+    assert.ok(heights.root, summary)
+    assert.equal(heights.inner.card, heights.root, summary)
+    assert.equal(heights.inner.timeline, heights.root, summary)
   })
 })
 

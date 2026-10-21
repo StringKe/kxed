@@ -25,7 +25,8 @@ sdui-move-down = 下移
 sdui-remove = 移除
 sdui-remove-item = 移除{ $item }
 sdui-clone = 复制
-sdui-select = 请选择
+sdui-select = 选择
+sdui-select-placeholder = 未选择
 sdui-select-all = 全选
 sdui-clear-selection = 清除选择
 sdui-previous = 上一页
@@ -52,12 +53,12 @@ sdui-action-create = 新建
 sdui-action-edit = 编辑
 sdui-action-view = 查看
 sdui-action-delete = 删除
-sdui-action-delete-heading = 删除记录
+sdui-action-delete-heading = 删除这条记录？
 sdui-action-delete-description = 删除后无法恢复。
 sdui-action-replicate = 复制
-sdui-action-replicate-heading = 复制记录
+sdui-action-replicate-heading = 复制这条记录？
 sdui-action-replicate-description = 将创建一份副本。
-sdui-modal-heading = 确认操作
+sdui-modal-heading = 执行这个操作？
 sdui-popconfirm-title = 执行这个操作？
 
 ## 列表与分页

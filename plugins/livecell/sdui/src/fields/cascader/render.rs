@@ -125,7 +125,7 @@ fn trigger(
                 .placeholder
                 .as_ref()
                 .map(|text| text.get(&view.ctx))
-                .unwrap_or_else(|| view.ctx.sdui("sdui-select"));
+                .unwrap_or_else(|| view.ctx.sdui("sdui-select-placeholder"));
             HtmlSpan::new()
                 .class(PLACEHOLDER.default_classes())
                 .child(Html::text(&placeholder))

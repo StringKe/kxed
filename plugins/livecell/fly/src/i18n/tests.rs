@@ -27,6 +27,39 @@ fn every_english_message_has_a_simplified_chinese_translation() {
     assert_covers("en", EN_FTL, &message_keys(ZH_CN_FTL));
 }
 
+/// FLY-DESIGN 的确认标题句式「动词 + 这个 + 对象？」，不加「确定」「吗」；占位不写「请选择」这类无信息提示。
+#[test]
+fn confirmation_headings_and_placeholders_follow_the_design_wording() {
+    let (en, zh) = (bare("en"), bare("zh-CN"));
+    let keys = message_keys(EN_FTL);
+    let confirmations: Vec<&String> = keys
+        .iter()
+        .filter(|key| text(&zh, key, &[]).ends_with('？'))
+        .collect();
+    assert!(confirmations.len() >= 5, "{confirmations:?}");
+    for key in confirmations {
+        let chinese = text(&zh, key, &[]);
+        assert!(chinese.contains('这'), "{key}: {chinese}");
+        for filler in ["确定", "吗", "让"] {
+            assert!(!chinese.contains(filler), "{key}: {chinese}");
+        }
+        let english = text(&en, key, &[]);
+        assert!(english.ends_with('?'), "{key}: {english}");
+        assert!(!english.starts_with("Are you sure"), "{key}: {english}");
+    }
+    for key in keys.iter().filter(|key| key.ends_with("-placeholder")) {
+        let chinese = text(&zh, key, &[]);
+        assert!(!chinese.starts_with('请'), "{key}: {chinese}");
+        let english = text(&en, key, &[]);
+        assert!(!english.starts_with("Choose"), "{key}: {english}");
+    }
+    assert_eq!(text(&zh, "fly-users-enable-heading", &[]), "启用这个用户？");
+    assert_eq!(
+        text(&en, "fly-users-enable-heading", &[]),
+        "Enable this user?"
+    );
+}
+
 #[test]
 fn notifications_follow_the_mounted_locale() {
     let zh = Locale::parse("zh-CN").unwrap();

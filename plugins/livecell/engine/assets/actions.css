@@ -7,6 +7,8 @@
 .kxed-modal,
 .kxed-drawer {
   --kxed-overlay-size: 27.5rem;
+  /* 对话框常挂在不折行的表格行操作与按钮里，正文不继承 nowrap。 */
+  white-space: normal;
 }
 
 :is(.kxed-modal, .kxed-drawer)[data-kxed-overlay-size="sm"] {

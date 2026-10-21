@@ -10,7 +10,7 @@ pub use item::{TimelineItem, TimelineSide};
 
 use crate::schema::{
     field_api::component_asset_builders, Closure, ClosureCtx, ElementKind, IntoClosure,
-    SchemaComponent,
+    SchemaComponent, Size,
 };
 use crate::{Assets, Html, HtmlDiv, HtmlLi, HtmlOl, HtmlSpan, ToHtml};
 
@@ -48,6 +48,7 @@ pub struct Timeline {
     label: Option<Closure<String>>,
     pending: Option<Closure<String>>,
     pending_dot: Option<Closure<Html>>,
+    size: Closure<Size>,
     assets: Assets,
 }
 
@@ -60,6 +61,7 @@ impl Timeline {
             label: None,
             pending: None,
             pending_dot: None,
+            size: Closure::value(Size::Md),
             assets: Assets::default(),
         }
     }
@@ -105,6 +107,12 @@ impl Timeline {
         self
     }
 
+    /// 圆点边长、字号与条目间距的档位，xs 与 sm 同档；内容里的控件不跟着变档。
+    pub fn size(mut self, size: impl IntoClosure<Size>) -> Self {
+        self.size = size.into_closure();
+        self
+    }
+
     pub fn render(&self) -> Html {
         self.render_with_context(&ClosureCtx::empty())
     }
@@ -126,6 +134,9 @@ impl Timeline {
         let mut list = HtmlOl::new()
             .class(TIMELINE.default_classes())
             .class(self.mode.class());
+        if let Some(size) = self.size.get(ctx).data_value() {
+            list = list.data(Size::DATA, size);
+        }
         if let Some(label) = &self.label {
             list = list.aria("label", label.get(ctx));
         }

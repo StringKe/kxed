@@ -73,6 +73,34 @@ fn card_bordered_and_hoverable_toggle_classes() {
     assert!(styled.contains("kxed-card-hoverable"), "{styled}");
 }
 
+/// 档位只写在卡片根上，头部与正文不带属性，正文里的字段不继承；md 不写属性。
+#[test]
+fn card_size_marks_the_root_only() {
+    let card = |size: crate::Size| {
+        Card::make()
+            .title("Disk")
+            .schema(Schema::new().component(TextInput::make("note")))
+            .size(size)
+            .render()
+            .into_string()
+    };
+    let small = card(crate::Size::Sm);
+    assert!(
+        small.starts_with("<div class=\"kxed-card\" data-kxed-size=\"sm\">"),
+        "{small}"
+    );
+    assert_eq!(small.matches("data-kxed-size").count(), 1, "{small}");
+    assert!(
+        small.contains("<div class=\"kxed-card-header\">"),
+        "{small}"
+    );
+    assert!(small.contains("<div class=\"kxed-card-body\">"), "{small}");
+    let large = card(crate::Size::Lg);
+    assert!(large.contains("data-kxed-size=\"lg\""), "{large}");
+    let md = card(crate::Size::Md);
+    assert!(!md.contains("data-kxed-size"), "{md}");
+}
+
 #[test]
 fn card_without_title_or_extra_skips_header() {
     let html = Card::make()

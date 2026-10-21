@@ -1,10 +1,10 @@
-//! `Card` 本体：标题、extra、封面、正文子 schema、底部操作、加载骨架与 bordered/hoverable
+//! `Card` 本体：标题、extra、封面、正文子 schema、底部操作、加载骨架、尺寸档与 bordered/hoverable
 //! 修饰共用一套外壳。加载态直接复用 `Skeleton`，不重复实现骨架屏。
 
 use super::card_style;
 use crate::schema::{
     Closure, ClosureCtx, ElementKind, IntoClosure, IntoSchema, Schema, SchemaComponent,
-    SchemaSource,
+    SchemaSource, Size,
 };
 use crate::{Html, HtmlDiv, HtmlH3, ToHtml};
 
@@ -26,6 +26,7 @@ pub struct Card {
     children: Vec<Html>,
     footer: Option<SchemaSource>,
     loading: Closure<bool>,
+    size: Closure<Size>,
     bordered: bool,
     hoverable: bool,
 }
@@ -46,6 +47,7 @@ impl Card {
             children: Vec::new(),
             footer: None,
             loading: Closure::value(false),
+            size: Closure::value(Size::Md),
             bordered: false,
             hoverable: false,
         }
@@ -95,6 +97,12 @@ impl Card {
         self
     }
 
+    /// 头部高度、标题字号与内边距的档位，xs 与 sm 同档；正文、底部与分区里的控件不跟着变档。
+    pub fn size(mut self, size: impl IntoClosure<Size>) -> Self {
+        self.size = size.into_closure();
+        self
+    }
+
     /// 描边形态，默认靠阴影区分卡片边界。
     pub fn bordered(mut self) -> Self {
         self.bordered = true;
@@ -113,6 +121,9 @@ impl Card {
 
     fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
         let mut root = HtmlDiv::new().class(CARD.default_classes());
+        if let Some(size) = self.size.get(ctx).data_value() {
+            root = root.data(Size::DATA, size);
+        }
         if self.bordered {
             root = root.class(CARD_BORDERED.default_classes());
         }

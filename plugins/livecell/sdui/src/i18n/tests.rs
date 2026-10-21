@@ -47,6 +47,32 @@ fn validation_messages_are_bare_sentences_in_both_languages() {
     }
 }
 
+/// 缺省确认标题写成「动词 + 这个 + 对象？」，缺省占位说明状态而不是催促用户。
+#[test]
+fn default_confirmation_headings_and_select_placeholder_state_the_situation() {
+    let zh = Locale::parse("zh-CN").unwrap();
+    let message = |locale: &Locale, key: &str| builtin().catalog().message(locale, key);
+    for key in [
+        "sdui-action-delete-heading",
+        "sdui-action-replicate-heading",
+        "sdui-modal-heading",
+        "sdui-popconfirm-title",
+    ] {
+        let chinese = message(&zh, key);
+        assert!(
+            chinese.ends_with('？') && chinese.contains('这'),
+            "{key}: {chinese}"
+        );
+        assert!(message(&Locale::en(), key).ends_with('?'), "{key}");
+    }
+    assert_eq!(message(&zh, "sdui-select-placeholder"), "未选择");
+    assert_eq!(message(&zh, "sdui-select"), "选择");
+    assert_eq!(
+        message(&Locale::en(), "sdui-select-placeholder"),
+        "Not selected"
+    );
+}
+
 #[test]
 fn builtin_messages_follow_the_page_locale_and_fall_back_to_english() {
     let zh = Locale::parse("zh-CN").unwrap();

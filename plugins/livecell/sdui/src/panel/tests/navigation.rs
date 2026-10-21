@@ -285,12 +285,12 @@ async fn async_visibility_runs_only_for_granted_items_and_its_errors_fail_resolv
     let navigation = |outcome| {
         Navigation::new().items([
             NavigationItem::make("Orders", "/orders")
-                .visible_for(visibility(calls.clone(), outcome)),
+                .authorize_with(visibility(calls.clone(), outcome)),
             NavigationItem::make("Users", "/admin/users")
-                .visible_for(visibility(calls.clone(), outcome)),
+                .authorize_with(visibility(calls.clone(), outcome)),
             NavigationItem::make("Roles", "/admin/users/roles")
                 .parent("/admin/users")
-                .visible_for(visibility(calls.clone(), outcome)),
+                .authorize_with(visibility(calls.clone(), outcome)),
             NavigationItem::make("Docs", "/docs"),
         ])
     };
@@ -324,4 +324,12 @@ async fn async_visibility_runs_only_for_granted_items_and_its_errors_fail_resolv
         ["Orders", "Users", "Docs"]
     );
     assert_eq!(calls.load(Ordering::SeqCst), 0);
+}
+
+#[test]
+fn active_with_replaces_the_prefix_match_with_the_given_predicate() {
+    let item = NavigationItem::make("Reports", "/reports")
+        .active_with(|path| path.starts_with("/insights"));
+    assert!(item.is_active("/insights/weekly"));
+    assert!(!item.is_active("/reports"));
 }

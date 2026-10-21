@@ -9,7 +9,7 @@ use std::sync::Arc;
 /// 单条裁决的在途上限：一棵大菜单不能一次把宿主的 authz 服务打满。
 pub const NAVIGATION_CONCURRENCY: usize = 8;
 
-/// 条目级异步可见性，`NavigationItem::visible_for` 收的闭包装箱后存在这里。
+/// 条目级异步可见性，`NavigationItem::authorize_with` 收的闭包装箱后存在这里。
 pub(crate) type NavigationVisibility =
     Arc<dyn Fn(Viewer) -> ComponentFuture<'static, Result<bool, String>> + Send + Sync>;
 
