@@ -277,7 +277,7 @@ wire 与存储按声明的 `name` 派生的 64 位键（`kxed_core::key_of`）�
 
 ### 4.2 `#[event]` 和 `#[on]`
 
-`#[event]` 为 struct 补充 serde，生成 `Event::NAME`（取 `#[event(name = "..")]`）和 CBOR 到 JSON 的 codec registration，发布走 facade 的 `AppCtxEvent::emit` builder。`NAME` 同时是跨进程投递的身份与 WebSocket 信封的 `kind`：早先两者是两个参数，改 Event 类型名时要同时固定两个名字，漏一个就在 WebSocket 或跨进程一侧静默改名；合成一个后改名只有一处。`EventPlugin` 在 build 期发现两个 Event 的 `NAME` 相同即拒绝启动。`#[on(EventType)]` 接受一个 Event type path，签名与编译期报错见 [SPEC 第 7.9 节](SPEC.md#79-event)。宏按名字生成 bounded subscriber 调用桥，bridge 返回 `Handled`、`Failed` 或 `DecodeRejected` 的结构化内部 outcome：`Err` 记为 `Failed`，普通订阅只计数；durable 订阅的错误类型必须实现 `CallFailure`，宏把 `class()` 带进 `Failed`，`Settled` 直接进死信，其余按退避重试。
+`#[event]` 为 struct 补充 serde，生成 `Event::NAME`（取 `#[event(name = "..")]`）和 CBOR 到 JSON 的 codec registration，发布走 facade 的 `AppCtxEvent::emit` builder。`NAME` 同时是跨进程投递的声明名与 WebSocket 信封的 `kind`：早先两者是两个参数，改 Event 类型名时要同时固定两个名字，漏一个就在 WebSocket 或跨进程一侧静默改名；合成一个后改名只有一处。`EventPlugin` 在 build 期发现两个 Event 的 `NAME` 相同即拒绝启动。`#[on(EventType)]` 接受一个 Event type path，签名与编译期报错见 [SPEC 第 7.9 节](SPEC.md#79-event)。宏按名字生成 bounded subscriber 调用桥，bridge 返回 `Handled`、`Failed` 或 `DecodeRejected` 的结构化内部 outcome：`Err` 记为 `Failed`，普通订阅只计数；durable 订阅的错误类型必须实现 `CallFailure`，宏把 `class()` 带进 `Failed`，`Settled` 直接进死信，其余按退避重试。
 
 缺省的 `#[on(E)]` 生成 `delivery: OnDelivery::Once`，只接收 emit 所在进程的本地派发；`#[on(E, every_process)]` 在每个活进程各执行一次。缺省取「执行一次」是因为多数业务订阅想要的就是一次：早先缺省是每进程一次，订阅里发邮件、写库在 N=1 时正确，扩到 N 个进程后变成 N 次，在里面提交 Task 又要到运行期才返回 500，属于部署后才暴露的陷阱。`EventRoute::once_only()` 为真（某事件没有 `every_process` 订阅）时 emit 不发跨进程帧。once 不用接收端 HRW 选进程，成员变化期间那样会出现 0 次或 2 次执行，也不经 Resident 路由，那样会引入 quorum 依赖。
 
@@ -606,7 +606,7 @@ server-side Event 也使用 Fabric topic 路由，但本进程 subscriber 已由
 
 下面的进程内 queue、ledger、owner 控制及 Seen handoff 描述执行缓存和显式内存服务。未安装 TaskStore 的独立 TaskPlugin 或 TaskService 使用该内存服务；其 Lost、result retention 与 timer 停机规则不替代持久存储的公开状态。
 
-`kxed-task::validate_registry()` 首次访问 inventory 时拒绝 reserved kind、重复的 kind 或名字、非法 mode、非法或重复 Cron declaration，并缓存 `kind -> TaskReg` 和名字索引；重名报错给出两处声明的位置与 `#[task(name = "..")]` 的改法。所有 public constructor 与 facade 共用该 fallible cache；remote decode 热路径只做 O(1) lookup。`TaskPlugin` 管理 ready/scheduled queue、runner、Cron owner、root coordinator、result ledger 和双 admission gate，通过 `TaskRouteAdapter` 接入 host 的执行路由。
+`kxed-task::validate_registry()` 首次访问 inventory 时拒绝 reserved kind、重复的 kind 或名字、非法 mode、非法或重复 Cron declaration，并缓存 `kind -> TaskRegistration` 和名字索引；重名报错给出两处声明的位置与 `#[task(name = "..")]` 的改法。所有 public constructor 与 facade 共用该 fallible cache；remote decode 热路径只做 O(1) lookup。`TaskPlugin` 管理 ready/scheduled queue、runner、Cron owner、root coordinator、result ledger 和双 admission gate，通过 `TaskRouteAdapter` 接入 host 的执行路由。
 
 TaskPlugin 在 start 登记 managed scheduler supervisor。它在首次 poll 检查 scheduler，之后每 50ms 复查 scheduler 与存储 dispatcher；非预期退出关闭 Task admission，并由 TaskGroup 记录 health failure。TaskService 显式关闭后，supervisor 保留到 plugin stop token 到达，不把已请求的关闭报成运行故障。scheduler 的 join 始终由 TaskService 完成。
 

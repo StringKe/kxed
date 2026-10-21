@@ -349,7 +349,7 @@ handler 里有两种读成员的写法：
 
 Event 发到 WebSocket 客户端时是一层固定信封：`{"kind":"<名字>","body":{<字段>}}`。`kind` 就是 Event 的 `name`：没写时取类型名，本例是 `ChatPosted`；写 `#[event(name = "chat.posted")]` 时取写的值。经 `broadcast` 送达的信封在末尾多一个 `"topic":"<topic>"`，`send` 与 `push` 的没有。
 
-同一个 `name` 也是 Event 跨进程投递的身份。给已上线的 Event 改类型名时写 `name` 固定旧值，规则见 [SPEC 的跨进程名字与改名](../SPEC.md#712-跨进程名字与改名)。
+同一个 `name` 也是 Event 跨进程投递的声明名。给已上线的 Event 改类型名时写 `name` 固定旧值，规则见 [SPEC 的跨进程名字与改名](../SPEC.md#712-跨进程名字与改名)。
 
 给 Event 加字段时写 `#[serde(default)]`，新旧进程在滚动升级期间互通，兼容规则见 [SPEC 的载荷编码与兼容](../SPEC.md#710-载荷编码与兼容)。
 

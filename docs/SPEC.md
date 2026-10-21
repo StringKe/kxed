@@ -2033,7 +2033,7 @@ Fabric 内部不再保留无调用方、无 cardinality 上限的 legacy dynamic
 
 payload 的有界编码区分容量耗尽和无法编码：只有输出超过 buffer 预算返回 `Reject::TooLarge`，业务 serializer 主动报错时返回 `Reject::Encode`，并写一条带 Event 名字与 `category=codec` 的 warn；WebSocket JSON 编码失败同样返回 `Reject::Encode`。server Event、客户端 Event body、带前缀编码和 UDP typed reply 使用相同分类。编码失败在投递前返回，不写入 subscriber 或连接 queue，不移除有效连接归属。HTTP handler 里以 `?` 传出时为 500。
 
-`Event::NAME` 取自 `#[event(name = "..")]`，缺省为类型名；它同时是跨进程身份、`#[on]` 订阅与客户端 codec 的选择键，以及 WebSocket JSON envelope 的 `kind`。`EventPlugin` 在 build 期检查整个 binary 的全部 Event 注册，两个 Event 的名字相同时拒绝启动，错误写出两处声明的路径，改法是给其中一个写 `#[event(name = "..")]`，见第 7.12 节。
+`Event::NAME` 取自 `#[event(name = "..")]`，缺省为类型名；它同时是跨进程声明名、`#[on]` 订阅与客户端 codec 的选择键，以及 WebSocket JSON envelope 的 `kind`。`EventPlugin` 在 build 期检查整个 binary 的全部 Event 注册，两个 Event 的名字相同时拒绝启动，错误写出两处声明的路径，改法是给其中一个写 `#[event(name = "..")]`，见第 7.12 节。
 
 `emit` 不向客户端连接写数据。客户端通知使用 `push` 或 `broadcast`。
 

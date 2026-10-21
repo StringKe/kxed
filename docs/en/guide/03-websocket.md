@@ -349,7 +349,7 @@ A business protocol authenticates before calling `bind`, after which this budget
 
 An Event sent to a WebSocket client arrives in a fixed envelope: `{"kind":"<name>","body":{<fields>}}`. `kind` is the Event's `name`: the type name when none is written, `ChatPosted` here, or the value given in `#[event(name = "chat.posted")]`. An envelope delivered by `broadcast` ends with an extra `"topic":"<topic>"`; those from `send` and `push` do not have it.
 
-The same `name` is also the Event's identity when it is delivered across processes. When renaming the type of an Event that is already in production, write `name` to pin the old value; the rules are in [SPEC's cross-process names and renames](../../SPEC.md#712-跨进程名字与改名).
+The same `name` is also the Event's cross-process name. When renaming the type of an Event that is already in production, write `name` to pin the old value; the rules are in [SPEC's cross-process names and renames](../../SPEC.md#712-跨进程名字与改名).
 
 When adding a field to an Event, write `#[serde(default)]` so old and new processes interoperate during a rolling upgrade; the compatibility rules are in [SPEC's payload encoding and compatibility](../../SPEC.md#710-载荷编码与兼容).
 

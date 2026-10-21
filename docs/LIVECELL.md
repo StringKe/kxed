@@ -86,7 +86,7 @@ browser toolchain 统一使用 `vp run bundle`、`vp test` 和 `vp check`。bund
 
 第三方用 `$kxed.use(plugin)` 幂等安装有名称的 plugin，并在 disposer 或 runtime drop 时释放资源；plugin 通过带 priority 的 `hook`、`directive` 和 `effect` 扩展文档行为，所有 core hook 永远先于 extension hook。核心 runtime 只负责通信、委托交互、loading、history 和通用 effect application；`notify`、realtime、broadcast 和具体 UI 由独立 server capability 或 `script!(file:)` 扩展接入，不能把产品 UI 分支写回核心 `applyEffect`。
 
-本地交互只使用 Alpine.js 的 CSP 构建，表达式子集与内置组件见下文「Alpine CSP 子集」。纯 UI 状态，例如菜单开合，保存在 Alpine；可分享、可回退、可粘贴的状态进 URL，包括筛选、排序、页码、tab 与 id；一次性且不可分享的状态留在 server component，包括表单未提交值、validation 与 wizard 步骤；身份来自经过认证的 request 或 WebSocket upgrade；realtime subscription 在 mount 建立，在显式 drop 或 resume TTL 过期时释放。
+本地交互只使用 Alpine.js 的 CSP 构建，表达式子集与内置组件见下文「Alpine CSP 子集」。纯 UI 状态，例如菜单开合，保存在 Alpine；可分享、可回退、可粘贴的状态进 URL，包括筛选、排序、页码、tab 与 id；一次性且不可分享的状态留在 server component，包括表单未提交值、validation 与 wizard 步骤；身份来自经过认证的 request 或 WebSocket upgrade；realtime subscription 在 mount 建立，在显式 drop 或 resume 闲置期限 `resume_idle_timeout` 到期时释放。
 
 浏览器不使用 WASM、React、Vue、Leptos hydration 或 Dioxus VDOM。Layout 集中注入 Alpine、CSS 和 Livecell runtime，component 不拥有独立 JS 工程。
 
@@ -618,7 +618,7 @@ WebSocket 断线重连采用 full jitter：第 n 次的等待在 0 到 min(30 s,
 
 有在途命令时不发探活帧：服务端在当前命令返回后才读下一帧，推送渲染等页锁期间同样不读帧，而 POST 与 QUERY 执行时持有页锁；在途命令由它自己的期限判定半开。
 
-`LivecellLimits` 对全局 page、每 session page、每 page topic、request/response/HTML、每批 operation、dedup/retired event、每 page 排队命令、命令与 mount 期限、`drop_component` 期限、待释放队列、进程在途上传字节与条数、每 page 上传票据、session notification、notification channel、session 推送字节、resume TTL、未连接 page 的 TTL、活跃连接存活窗口和 sweep 周期设置显式上限。`max_in_flight_upload_bytes` 不能小于 `max_upload_bytes`，否则一次满额上传永远无法获准。默认值：
+`LivecellLimits` 对全局 page、每 session page、每 page topic、request/response/HTML、每批 operation、dedup/retired event、每 page 排队命令、命令与 mount 期限、`drop_component` 期限、待释放队列、进程在途上传字节与条数、每 page 上传票据、session notification、notification channel、session 推送字节、resume 闲置期限 `resume_idle_timeout`、未连接 page 的闲置期限 `unconnected_idle_timeout`、活跃连接存活窗口和 sweep 周期设置显式上限。`max_in_flight_upload_bytes` 不能小于 `max_upload_bytes`，否则一次满额上传永远无法获准。默认值：
 
 | 字段 | 默认 |
 |---|---:|
@@ -995,7 +995,7 @@ page 与 Resident 实体是两套独立归属：page 归属由铸造进程的 pi
 
 `notify` 的记录和分发属于 session，但可见性绑定通知产生时已经打开的 page。新开的并行 page 不追溯继承旧通知；站内导航也不会把旧 page 已显示的 toast 迁移到 new page，old page 从可见集合移除后，无其他可见 page 的旧通知会被清理。handler 在同一个成功 navigation event 中产生的新通知由 server 挂到 new page，并随导航响应显示；其他当时已经打开的 page 同时收到各自的通知 morph。导航后的 new page 继续属于同一 session，仍会收到之后产生的通知。关闭和已读是结构化、经过验证的 call。
 
-page 在 mount 声明 topic subscription，底座在认证后授权。显式 page drop、page lease expiry 和 plugin shutdown 释放订阅，drain 期间仍在服务的 page 保留订阅并照常接收推送；瞬时 WebSocket 断线只在有界 resume TTL 内保留对应 server page。reconnect 必须重新验证同一 identity、CSRF、revision 和服务端保存的 topic，不能盲信 client 提交的 topic 集合。
+page 在 mount 声明 topic subscription，底座在认证后授权。显式 page drop、page lease expiry 和 plugin shutdown 释放订阅，drain 期间仍在服务的 page 保留订阅并照常接收推送；瞬时 WebSocket 断线只在有界的 resume 闲置期限 `resume_idle_timeout` 内保留对应 server page。reconnect 必须重新验证同一 identity、CSRF、revision 和服务端保存的 topic，不能盲信 client 提交的 topic 集合。
 
 session push channel 的容量是 `notification_channel_capacity` 条且 `max_session_push_bytes` 字节，消费落后或字节预算已满时 adapter 向该连接投递 `livecell:realtime-lagged` client event 而不是静默丢弃。推送只经 WebSocket 投递、不补发，断开期间的推送丢失。
 
