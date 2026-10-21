@@ -97,8 +97,8 @@ impl<R: Resident> ResidentRef<R> {
     /// 这个 key 现在是否归本机。纯查询，不走接管门控、不 reserve、不装 slot，
     /// 因此不会触发冷激活；视图不可用时返回 `Unavailable` 而不是 `false`，
     /// 「不知道」与「确定不是我」对账号类业务是完全不同的结论。
-    pub fn is_owned_locally(&self) -> Result<bool, ResidentError> {
-        self.target()?.is_owned_locally()
+    pub fn is_owned_local(&self) -> Result<bool, ResidentError> {
+        self.target()?.is_owned_local()
     }
 }
 

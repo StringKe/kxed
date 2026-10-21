@@ -8,7 +8,7 @@ use std::sync::Arc;
 pub trait AppCtxResidents {
     fn resident<R: Resident>(&self, id: impl Into<String>) -> ResidentRef<R>;
 
-    /// 放置观察与 `is_owned_locally` 要用的 [`ResidentService`]；没有任何 `#[resident]` 声明时 500 `state_not_registered`，
+    /// 放置观察与 `is_owned_local` 要用的 [`ResidentService`]；没有任何 `#[resident]` 声明时 500 `state_not_registered`，
     /// 运维命令的进程里 503 `resident_closed`。
     fn residents(&self) -> Result<Arc<ResidentService>, AppErr>;
 }

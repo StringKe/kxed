@@ -20,6 +20,9 @@ pub(super) fn failures(name: &str, lines: &[&str]) -> Vec<String> {
         if let Some(function) = suffixed_function(line, "_with_timeout") {
             failures.push(format!("{name}:{}: `{function}` is a time-limited variant; take a `Duration` as `<verb>_for(timeout)` or an `Instant` as `<verb>_by(deadline)`", index + 1));
         }
+        if let Some(function) = suffixed_function(line, "_locally") {
+            failures.push(format!("{name}:{}: `{function}` ends with `_locally`; the process-local qualifier is the trailing `_local`, like `is_online_local` (docs/NAMING.md section 4)", index + 1));
+        }
         failures.extend(error_mapping_failure(name, lines, index, line));
         for suffix in ["_of", "_in", "_for"] {
             let Some(function) = suffixed_function(line, suffix) else {

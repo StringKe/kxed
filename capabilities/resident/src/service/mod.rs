@@ -232,7 +232,7 @@ impl ResidentService {
     }
 
     /// 订阅放置视图变化。框架不保存实体清单，无法在获得归属时自动激活；业务用
-    /// 这个信号加 [`crate::ResidentRef::is_owned_locally`] 扫描自己的清单，对归本
+    /// 这个信号加 [`crate::ResidentRef::is_owned_local`] 扫描自己的清单，对归本
     /// 机且尚未激活的 key 发一次 `notify` 触发 `activate`。
     pub fn subscribe_placement(&self) -> PlacementWatch {
         PlacementWatch::new(self.placement.subscribe_epoch())

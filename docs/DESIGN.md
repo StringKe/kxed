@@ -847,7 +847,7 @@ facade 的 Fabric accepting closure 读取 PluginReadiness，全图 Active 提�
 
 入站 Resident call 与 notify 在业务解码和 route 之前检查本机声明的 call 字节上限。call 超限使用既有 `TooLarge` 应答；notify 超限使用既有 codec drop 指标，不冷激活、不入邮箱、不转发。调用方的声明或编码检查不能替代 owner 的容量边界。
 
-`route()` 是唯一冷激活入口，框架不保存实体清单，因此没有「获得归属即自动 activate」的因果链；`ResidentService::subscribe_placement()` 发布视图 epoch 变化，`ResidentRef::is_owned_locally()` 是不触发冷激活的纯归属查询，两者组合让业务在自己维护的清单上驱动重建，见 `docs/RESIDENT.md` 5.4 节。`ResidentCtx::ownership()` 提供归属失效信号（`OwnershipToken`），供业务的自驱读循环与 `deactivate` 之外的外部 IO 竞争，见 `docs/RESIDENT.md` 3.3 节；`fence()` 只保护外部存储 CAS，不覆盖这一层。
+`route()` 是唯一冷激活入口，框架不保存实体清单，因此没有「获得归属即自动 activate」的因果链；`ResidentService::subscribe_placement()` 发布视图 epoch 变化，`ResidentRef::is_owned_local()` 是不触发冷激活的纯归属查询，两者组合让业务在自己维护的清单上驱动重建，见 `docs/RESIDENT.md` 5.4 节。`ResidentCtx::ownership()` 提供归属失效信号（`OwnershipToken`），供业务的自驱读循环与 `deactivate` 之外的外部 IO 竞争，见 `docs/RESIDENT.md` 3.3 节；`fence()` 只保护外部存储 CAS，不覆盖这一层。
 
 冷激活在分片锁内提交 slot 前再次检查 closed、冷激活准入、视图 epoch 与租约代次。slot 提交完成并释放分片锁后才 spawn actor。actor 的 cleanup guard 在 spawn 前构造，覆盖尚未被 poll 就取消的路径；正常结束、panic、取消或 runtime 销毁都撤销归属，并按 fence 移除本次 slot、归还容量。最后一个 ResidentService 被 Drop 时同步关闭准入并广播归属撤销与 Shutdown，避免 actor 保留的 table 让 inbox 永远保持打开。同步 Drop 不等待 async deactivate。
 

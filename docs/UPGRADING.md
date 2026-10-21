@@ -8279,7 +8279,7 @@ let raw_sql = search.capabilities().raw_sql;
 
 引入提交：`2d4c4199`（2026-10-16）
 
-两个返回 `bool` 的公开方法没有谓词前缀：`ResidentRef::owned_locally()` 与 SeaORM 回滚错误的 `RollbackError::missing_down()`。改名 `is_owned_locally()` 与 `is_missing_down()`，返回值不变。
+两个返回 `bool` 的公开方法没有谓词前缀：`ResidentRef::owned_locally()` 与 SeaORM 回滚错误的 `RollbackError::missing_down()`。改名 `is_owned_locally()` 与 `is_missing_down()`，返回值不变；前者现名见 [online-local-shared-names](#online-local-shared-names)。
 
 ```bash
 rg -n '\.owned_locally\(|\.missing_down\(' -g '*.rs'
@@ -8295,7 +8295,7 @@ let unsupported = failure.missing_down();
 改后：
 
 ```rust
-let mine = reference.is_owned_locally()?;
+let mine = reference.is_owned_local()?;
 let unsupported = failure.is_missing_down();
 ```
 
@@ -13547,11 +13547,12 @@ rg -n -e '--kxed-(card-header-height|timeline-bullet-size)([^-]|$)' -g '*.css' -
 
 引入提交：`a097d817`（2026-10-21）、`a7640a9f`（2026-10-21）、Unreleased
 
-几处名字不合 NAMING 的写法：[NAMING 第 4 节](NAMING.md#4-ctx-访问器与扩展-trait) 规定「只看本进程」的限定词写在末尾，与 `is_online_local`、`topic_member_count_local` 同形，Presence 的本进程在线数与 `TopicMemberSource` 的方法把它放在了开头，`/stat` 节点快照的两个在线键也因此与 `total` 的键不同名；`/stat` 的进程运行时长键以 `_s` 结尾，[NAMING 第 7 节](NAMING.md#7-指标告警日志与-span) 规定整数时长写 `_secs` 或 `_ms`；`kxed-fabric` 给 `ProcessCapabilities` 另起了一个没有作用域含义的别名，[NAMING 第 2 节](NAMING.md#2-公开类型与-trait) 规定一个类型只有一个公开名字；装 `Arc<dyn Trait>` 的 type-erased 包装按同一节写 `Shared<Trait>`，连接控制、频道规则与表格数据源的包装没有这样写。取值、语义与注入方式都不变。
+几处名字不合 NAMING 的写法：[NAMING 第 4 节](NAMING.md#4-ctx-访问器与扩展-trait) 规定「只看本进程」的限定词写在末尾，与 `is_online_local`、`topic_member_count_local` 同形，Presence 的本进程在线数与 `TopicMemberSource` 的方法把它放在了开头，`/stat` 节点快照的两个在线键也因此与 `total` 的键不同名；Resident 的归属查询写成副词 `_locally`，`code-shape` 现在拒绝以 `_locally` 结尾的函数名；`/stat` 的进程运行时长键以 `_s` 结尾，[NAMING 第 7 节](NAMING.md#7-指标告警日志与-span) 规定整数时长写 `_secs` 或 `_ms`；`kxed-fabric` 给 `ProcessCapabilities` 另起了一个没有作用域含义的别名，[NAMING 第 2 节](NAMING.md#2-公开类型与-trait) 规定一个类型只有一个公开名字；装 `Arc<dyn Trait>` 的 type-erased 包装按同一节写 `Shared<Trait>`，连接控制、频道规则与表格数据源的包装没有这样写。取值、语义与注入方式都不变。
 
 | 改动 | 迁移 |
 |---|---|
 | 原名 PresenceRuntime::local_online_count 与 PresenceService::local_online_count 改名 `online_count_local()` | 改调用处的方法名 |
+| 原名 ResidentRef::is_owned_locally 改名 `ResidentRef::is_owned_local()`，返回值不变 | 改调用处的方法名 |
 | `/stat` 与 `stat --remote --json` 节点快照的 presence 段：原键 presence.local_online 改为 `presence.online_local`，原键 presence.cluster_online 改为 `presence.online_cluster`，与 `total.online_local`、`total.online_cluster` 同名 | 读这两个键的脚本与 jq 表达式改用新键；滚动升级期间新版命令读到旧版进程的快照会把该节点显示为错误行，全部进程升级后恢复 |
 | `/stat` 与 `stat --remote --json` 节点快照的原键 process.uptime_s 改为 `process.uptime_secs`，`stat --remote` 的表格列同名改为 `uptime_secs`，取值仍是整数秒 | 读这个键或按列名取值的脚本改用新名；滚动升级期间的表现同上一行 |
 | `kxed-fabric` 的别名 NodeCapabilities 删除 | 改用 `kxed_fabric::ProcessCapabilities`（`kxed-core` 同一类型的再导出）或 `kxed_core::ProcessCapabilities` |
@@ -13561,7 +13562,7 @@ rg -n -e '--kxed-(card-header-height|timeline-bullet-size)([^-]|$)' -g '*.css' -
 | SDUI 表格数据源包装原名 Records 改名 `SharedRecordSource`，`record_loader` 与 `ResourceContract::records` 返回它 | 改 `use`、类型标注与 `SharedRecordSource::new(source)`；直接把数据源传给 `TableState::new` 的写法不变 |
 
 ```bash
-rg -n '\b(local_online_count|local_online|cluster_online|uptime_s|NodeCapabilities|ConnectionControlHandle|ChannelGate|local_topic_members)\b|\bRecords::new\b|-> Records\b|sdui::Records\b|sdui::\{[^}]*\bRecords\b' -g '*.rs' -g '*.sh' -g '*.json' -g '*.yaml' -g '*.yml'
+rg -n '\b(local_online_count|local_online|cluster_online|is_owned_locally|uptime_s|NodeCapabilities|ConnectionControlHandle|ChannelGate|local_topic_members)\b|\bRecords::new\b|-> Records\b|sdui::Records\b|sdui::\{[^}]*\bRecords\b' -g '*.rs' -g '*.sh' -g '*.json' -g '*.yaml' -g '*.yml'
 ```
 
 改前：

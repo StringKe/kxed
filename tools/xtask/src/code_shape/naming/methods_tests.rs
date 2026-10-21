@@ -170,3 +170,18 @@ fn error_mappings_with_from_or_against_their_direction_fail() {
         ]
     );
 }
+
+#[test]
+fn process_local_qualifiers_written_as_locally_are_rejected() {
+    let source = [
+        "    pub fn is_owned_locally(&self) -> Result<bool, ResidentError> {",
+        "    pub(super) fn is_owned_local(&self) -> Result<bool, ResidentError> {",
+        "    fn runs_locally_first(&self) -> bool {",
+        "    pub fn is_online_local(&self, uid: &str) -> bool {",
+        "    let locally = self.is_owned_local();",
+    ];
+    assert_eq!(
+        check(&source),
+        ["plugins/x/src/lib.rs:1: `is_owned_locally` ends with `_locally`; the process-local qualifier is the trailing `_local`, like `is_online_local` (docs/NAMING.md section 4)"]
+    );
+}

@@ -66,7 +66,7 @@ pub(super) const RENAMES: &[(&str, &str, &str)] = &[
     ("upload_inflight_bytes", "LivecellMetricsSnapshot::upload_in_flight_bytes", "metrics-snapshot-names"),
     ("max_inflight_upload_bytes", "LivecellLimits::max_in_flight_upload_bytes", "metrics-snapshot-names"),
     ("max_inflight_uploads", "LivecellLimits::max_in_flight_uploads", "metrics-snapshot-names"),
-    ("owned_locally", "ResidentRef::is_owned_locally", "predicate-names"),
+    ("owned_locally", "ResidentRef::is_owned_local", "predicate-names"),
     ("missing_down", "RollbackError::is_missing_down", "predicate-names"),
     ("max_send_buf_size", "server.http.h2.max_send_buffer_bytes", "h2-send-buffer-bytes"),
     ("MAX_SEND_BUF_SIZE", "KXED__SERVER__HTTP__H2__MAX_SEND_BUFFER_BYTES", "h2-send-buffer-bytes"),
@@ -121,4 +121,5 @@ pub(super) const RENAMES: &[(&str, &str, &str)] = &[
     ("ChannelGate", "SharedChannelAuthorizer", "online-local-shared-names"),
     ("local_topic_members", "TopicMemberSource::topic_members_local", "online-local-shared-names"),
     ("uptime_s", "process.uptime_secs", "online-local-shared-names"),
+    ("is_owned_locally", "ResidentRef::is_owned_local", "online-local-shared-names"),
 ];

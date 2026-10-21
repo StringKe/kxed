@@ -167,7 +167,7 @@ async fn a_resident_reference_without_the_service_reports_closed_at_call_time() 
     let ctx = AppCtx::new(kxed::plugin::AppState::default());
     let reference: ResidentRef<CompileRoom> = ctx.resident("compile-room");
     assert!(matches!(
-        reference.is_owned_locally(),
+        reference.is_owned_local(),
         Err(ResidentError::Closed)
     ));
     assert!(matches!(
