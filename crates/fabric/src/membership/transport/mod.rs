@@ -29,7 +29,7 @@ pub(crate) use seal::{open, Dropped, GossipSealer, OVERHEAD};
 pub(crate) struct GossipAuthCounters {
     pub(crate) rejects: AtomicU64,
     pub(crate) version_mismatches: AtomicU64,
-    pub(crate) accepted: [AtomicU64; 2],
+    pub(crate) accepts: [AtomicU64; 2],
 }
 
 pub(super) struct GossipTransport {

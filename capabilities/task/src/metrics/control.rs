@@ -27,7 +27,7 @@ impl ControlMetrics {
 }
 
 impl TaskMetrics {
-    pub(crate) fn record_control_rejected(&self, reason: ControlRejection) {
+    pub(crate) fn record_control_reject(&self, reason: ControlRejection) {
         self.control.0[reason as usize].fetch_add(1, Ordering::Relaxed);
     }
 }

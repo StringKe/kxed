@@ -181,7 +181,7 @@ impl Socket for SealedSocket {
             };
             let payload_len = match open(self.sealer.keys(), &mut self.replay, &mut self.buf, len) {
                 Ok((payload_len, slot)) => {
-                    self.counters.accepted[slot as usize].fetch_add(1, Ordering::Relaxed);
+                    self.counters.accepts[slot as usize].fetch_add(1, Ordering::Relaxed);
                     payload_len
                 }
                 Err(Dropped::KeyMismatch) => {

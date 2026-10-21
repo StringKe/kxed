@@ -22,7 +22,7 @@ const UNTRUSTED_PEER: &str = "security: requests carry X-Forwarded-For, X-Real-I
 /// 策略按连接对端计 key 时带转发头的请求：放行但计数，反向代理之后漏配会让全站共用代理 IP 一个桶。
 pub(crate) async fn observe(metrics: SecurityMetrics, request: Request, next: Next) -> Response {
     if carries_forwarded(request.headers()) {
-        record_ignored(&metrics, PEER_POLICY);
+        ignore_forwarded_headers(&metrics, PEER_POLICY);
     }
     next.run(request).await
 }
@@ -35,11 +35,11 @@ pub(crate) fn carries_forwarded(headers: &HeaderMap) -> bool {
 
 /// `trusted_proxy.cidrs` 漏写了某一层代理时，经它进来的全部请求塌进一个限流桶，这里让运维看得到。
 pub(crate) fn record_untrusted_peer(metrics: &SecurityMetrics) {
-    record_ignored(metrics, UNTRUSTED_PEER);
+    ignore_forwarded_headers(metrics, UNTRUSTED_PEER);
 }
 
-fn record_ignored(metrics: &SecurityMetrics, message: &'static str) {
-    metrics.record_forwarded_ignored();
+fn ignore_forwarded_headers(metrics: &SecurityMetrics, message: &'static str) {
+    metrics.record_forwarded_header_ignore();
     warn_ignored(message);
 }
 

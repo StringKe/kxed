@@ -13,8 +13,8 @@ const REJECT_HELP: &str =
 const CLUSTERED_METRIC: &str = "kxed_security_rate_limit_process_local_clustered";
 const CLUSTERED_HELP: &str =
     "1 when the security plugin counts rate limits per process in a clustered process.";
-const FORWARDED_IGNORED_METRIC: &str = "kxed_security_forwarded_header_ignore_total";
-const FORWARDED_IGNORED_HELP: &str = "Requests carrying X-Forwarded-For, X-Real-IP or Forwarded that are keyed on the connecting peer: security.trusted_proxy.policy is unset or peer, or the peer is outside security.trusted_proxy.cidrs.";
+const FORWARDED_HEADER_IGNORE_METRIC: &str = "kxed_security_forwarded_header_ignore_total";
+const FORWARDED_HEADER_IGNORE_HELP: &str = "Requests carrying X-Forwarded-For, X-Real-IP or Forwarded that are keyed on the connecting peer: security.trusted_proxy.policy is unset or peer, or the peer is outside security.trusted_proxy.cidrs.";
 const RATE_LIMIT_AFTER: &str = "x-ratelimit-after";
 const REASONS: usize = 6;
 
@@ -61,7 +61,7 @@ pub struct SecurityMetrics(Arc<Counters>);
 struct Counters {
     rejects: [AtomicU64; REASONS],
     process_local_clustered: AtomicBool,
-    forwarded_ignored: AtomicU64,
+    forwarded_header_ignores: AtomicU64,
 }
 
 impl SecurityMetrics {
@@ -69,14 +69,16 @@ impl SecurityMetrics {
         self.0.rejects[reason as usize].fetch_add(1, Ordering::Relaxed);
     }
 
-    pub(crate) fn record_forwarded_ignored(&self) {
-        self.0.forwarded_ignored.fetch_add(1, Ordering::Relaxed);
+    pub(crate) fn record_forwarded_header_ignore(&self) {
+        self.0
+            .forwarded_header_ignores
+            .fetch_add(1, Ordering::Relaxed);
     }
 
     /// 按连接对端计 key 却带转发头的请求数；非零通常说明进程在反向代理之后却没设 `forwarded_headers`，
     /// 或 `trusted_proxy.cidrs` 漏写了某一层代理。
     pub fn forwarded_headers_ignored(&self) -> u64 {
-        self.0.forwarded_ignored.load(Ordering::Relaxed)
+        self.0.forwarded_header_ignores.load(Ordering::Relaxed)
     }
 
     pub(crate) fn mark_process_local_clustered(&self) {
@@ -151,7 +153,7 @@ fn too_many_requests(truncated_secs: u64, mut headers: HeaderMap) -> GovernorErr
 fn render(
     value: impl Fn(SecurityRejectReason) -> u64,
     process_local_clustered: bool,
-    forwarded_ignored: u64,
+    forwarded_header_ignores: u64,
 ) -> String {
     let mut output =
         format!("# HELP {REJECT_METRIC} {REJECT_HELP}\n# TYPE {REJECT_METRIC} counter\n");
@@ -170,7 +172,7 @@ fn render(
     );
     let _ = writeln!(
         output,
-        "# HELP {FORWARDED_IGNORED_METRIC} {FORWARDED_IGNORED_HELP}\n# TYPE {FORWARDED_IGNORED_METRIC} counter\n{FORWARDED_IGNORED_METRIC} {forwarded_ignored}"
+        "# HELP {FORWARDED_HEADER_IGNORE_METRIC} {FORWARDED_HEADER_IGNORE_HELP}\n# TYPE {FORWARDED_HEADER_IGNORE_METRIC} counter\n{FORWARDED_HEADER_IGNORE_METRIC} {forwarded_header_ignores}"
     );
     output
 }

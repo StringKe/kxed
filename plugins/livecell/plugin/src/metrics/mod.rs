@@ -21,10 +21,10 @@ pub(crate) struct LivecellMetrics {
     owner_micros: [AtomicU64; ForwardOp::ALL.len()],
     remount: [AtomicU64; RemountOutcome::ALL.len()],
     relay: [[AtomicU64; RELAY_OUTCOMES.len()]; RELAY_TARGETS.len()],
-    push_dropped: [AtomicU64; PushDrop::ALL.len()],
-    in_flight_rejected: AtomicU64,
-    rate_rejected: AtomicU64,
-    asset_dropped: AtomicU64,
+    push_drop: [AtomicU64; PushDrop::ALL.len()],
+    forward_in_flight_reject: AtomicU64,
+    forward_rate_reject: AtomicU64,
+    relay_asset_drop: AtomicU64,
 }
 
 impl LivecellMetrics {
@@ -42,10 +42,10 @@ impl LivecellMetrics {
             owner_micros: Default::default(),
             remount: Default::default(),
             relay: Default::default(),
-            push_dropped: Default::default(),
-            in_flight_rejected: AtomicU64::new(0),
-            rate_rejected: AtomicU64::new(0),
-            asset_dropped: AtomicU64::new(0),
+            push_drop: Default::default(),
+            forward_in_flight_reject: AtomicU64::new(0),
+            forward_rate_reject: AtomicU64::new(0),
+            relay_asset_drop: AtomicU64::new(0),
         }
     }
 
@@ -86,22 +86,23 @@ impl LivecellMetrics {
         self.relay[target_index][outcome_index].fetch_add(1, Ordering::Relaxed);
     }
 
-    pub(crate) fn record_push_dropped(&self, reason: PushDrop) {
-        self.push_dropped[reason.index()].fetch_add(1, Ordering::Relaxed);
+    pub(crate) fn record_push_drop(&self, reason: PushDrop) {
+        self.push_drop[reason.index()].fetch_add(1, Ordering::Relaxed);
     }
 
-    pub(crate) fn record_in_flight_rejected(&self) {
-        self.in_flight_rejected.fetch_add(1, Ordering::Relaxed);
+    pub(crate) fn record_forward_in_flight_reject(&self) {
+        self.forward_in_flight_reject
+            .fetch_add(1, Ordering::Relaxed);
     }
 
-    pub(crate) fn record_rate_rejected(&self) {
-        self.rate_rejected.fetch_add(1, Ordering::Relaxed);
+    pub(crate) fn record_forward_rate_reject(&self) {
+        self.forward_rate_reject.fetch_add(1, Ordering::Relaxed);
     }
 
     /// foreign relay 的资产在本机注册表缺失时只能丢弃，morph 仍会投递到一份缺样式的 DOM。
     /// 这条计数是判断「页面样式错乱」是否源于 relay 丢资产的唯一定量信号。
-    pub(crate) fn record_asset_dropped(&self) {
-        self.asset_dropped.fetch_add(1, Ordering::Relaxed);
+    pub(crate) fn record_relay_asset_drop(&self) {
+        self.relay_asset_drop.fetch_add(1, Ordering::Relaxed);
     }
 
     pub(crate) fn render(&self) -> String {
@@ -183,26 +184,26 @@ impl LivecellMetrics {
                 out,
                 "kxed_livecell_push_drop_total{{reason=\"{}\"}} {}",
                 reason.as_str(),
-                self.push_dropped[reason.index()].load(Ordering::Relaxed)
+                self.push_drop[reason.index()].load(Ordering::Relaxed)
             );
         }
         render_counter(
             &mut out,
             "kxed_livecell_forward_in_flight_reject_total",
             "Livecell forwards rejected because the in-flight limit was reached.",
-            &self.in_flight_rejected,
+            &self.forward_in_flight_reject,
         );
         render_counter(
             &mut out,
             "kxed_livecell_forward_rate_reject_total",
             "Livecell forwards rejected by the per-source rate limit.",
-            &self.rate_rejected,
+            &self.forward_rate_reject,
         );
         render_counter(
             &mut out,
             "kxed_livecell_relay_asset_drop_total",
             "Relayed Livecell assets dropped because the local registry lacks them.",
-            &self.asset_dropped,
+            &self.relay_asset_drop,
         );
         out
     }

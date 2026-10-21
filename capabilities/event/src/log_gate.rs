@@ -13,7 +13,7 @@ pub(crate) enum RejectLog {
     Frame,
     Decode,
     Failed,
-    DurableSkipped,
+    DurableSkip,
 }
 
 impl RejectLog {
@@ -22,7 +22,7 @@ impl RejectLog {
             Self::Frame => 0,
             Self::Decode => 1,
             Self::Failed => 2,
-            Self::DurableSkipped => 3,
+            Self::DurableSkip => 3,
         }
     }
 }

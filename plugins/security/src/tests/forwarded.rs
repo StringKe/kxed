@@ -9,7 +9,7 @@ use serde_json::json;
 use tower::ServiceExt;
 
 const CSP: &str = "content-security-policy";
-const IGNORED: &str = "kxed_security_forwarded_header_ignore_total";
+const FORWARDED_HEADER_IGNORE: &str = "kxed_security_forwarded_header_ignore_total";
 
 #[test]
 fn trusted_proxy_policy_defaults_to_unset_and_accepts_only_the_three_values() {
@@ -70,7 +70,9 @@ async fn peer_keyed_policies_count_requests_that_carry_forwarded_headers() {
             .require::<SecurityMetrics>()
             .unwrap();
         assert_eq!(metrics.forwarded_headers_ignored(), 3, "{policy}");
-        assert!(metrics.render_metrics().contains(&format!("{IGNORED} 3\n")));
+        assert!(metrics
+            .render_metrics()
+            .contains(&format!("{FORWARDED_HEADER_IGNORE} 3\n")));
         app.manager.shutdown().await.unwrap();
     }
 }
@@ -93,7 +95,7 @@ async fn forwarded_headers_policy_does_not_count_the_headers_it_trusts() {
         .require::<SecurityMetrics>()
         .unwrap();
     assert_eq!(metrics.forwarded_headers_ignored(), 0);
-    assert!(SecurityMetrics::idle_metrics().contains(&format!("{IGNORED} 0\n")));
+    assert!(SecurityMetrics::idle_metrics().contains(&format!("{FORWARDED_HEADER_IGNORE} 0\n")));
     app.manager.shutdown().await.unwrap();
 }
 

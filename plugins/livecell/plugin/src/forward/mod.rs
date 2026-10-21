@@ -284,8 +284,8 @@ impl LivecellForward {
     ) -> Result<Admission, AdmissionRejected> {
         if let Err(rejected) = &outcome {
             match rejected {
-                AdmissionRejected::Inflight => self.metrics.record_in_flight_rejected(),
-                AdmissionRejected::Rate => self.metrics.record_rate_rejected(),
+                AdmissionRejected::Inflight => self.metrics.record_forward_in_flight_reject(),
+                AdmissionRejected::Rate => self.metrics.record_forward_rate_reject(),
             }
         }
         outcome

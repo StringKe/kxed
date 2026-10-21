@@ -185,7 +185,7 @@ fn record_seed_failure(
     handle
         .inner
         .metrics
-        .seed_resolve_failed
+        .seed_resolve_failures
         .fetch_add(1, Ordering::Relaxed);
     if !failing.insert(seed.to_string()) {
         return;

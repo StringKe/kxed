@@ -21,11 +21,11 @@ pub(crate) use storage::{StorageOperation, StorageTimer};
 
 #[derive(Default)]
 pub(crate) struct TaskMetrics {
-    started: [AtomicU64; 12],
+    start: [AtomicU64; 12],
     terminal: [AtomicU64; labels::MODES.len() * labels::TERMINALS.len()],
     reject: [AtomicU64; 14],
     attempt: [AtomicU64; 8],
-    ignored: [AtomicU64; 3],
+    settlement_ignore: [AtomicU64; 3],
     route: [AtomicU64; 2],
     cancel: [AtomicU64; 2],
     read: [AtomicU64; 4],
@@ -132,7 +132,7 @@ impl TaskMetrics {
     }
 
     pub fn record_start(&self, mode: TaskMode, origin: &TaskOrigin) {
-        self.started[labels::started_index(mode, origin)].fetch_add(1, Ordering::Relaxed);
+        self.start[labels::start_index(mode, origin)].fetch_add(1, Ordering::Relaxed);
     }
 
     /// 终态次数与耗时直方图同时更新。持久任务只在存储 finish 胜出时调用，存储直接提交的取消只进 `kxed_task_cancel_total`。
@@ -163,8 +163,8 @@ impl TaskMetrics {
         self.reject[labels::reject_index(error)].fetch_add(1, Ordering::Relaxed);
     }
 
-    pub fn record_ignored(&self, reason: usize) {
-        if let Some(slot) = self.ignored.get(reason) {
+    pub fn record_settlement_ignore(&self, reason: usize) {
+        if let Some(slot) = self.settlement_ignore.get(reason) {
             slot.fetch_add(1, Ordering::Relaxed);
         }
     }

@@ -170,7 +170,7 @@ pub(in crate::service) async fn cancel_snapshot(
         .map_err(|error| {
             if error == TaskStoreError::Overloaded {
                 let metrics = &owner.runtime.metrics;
-                metrics.record_control_rejected(ControlRejection::StorageGate);
+                metrics.record_control_reject(ControlRejection::StorageGate);
             }
             TaskControlError::Storage(error)
         })?

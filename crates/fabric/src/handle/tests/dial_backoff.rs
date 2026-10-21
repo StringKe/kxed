@@ -118,7 +118,7 @@ async fn a_departed_peer_is_not_redialed_while_membership_still_lists_it() {
     })
     .await;
     let attempts = smaller.inner.dial_attempts.load(Ordering::Relaxed);
-    let failed = smaller.metrics().dial_failed.load(Ordering::Relaxed);
+    let failed = smaller.metrics().dial_failures.load(Ordering::Relaxed);
     tokio::time::sleep(MESH_TICK * 8).await;
     assert_eq!(
         smaller.live_nodes().len(),
@@ -130,7 +130,7 @@ async fn a_departed_peer_is_not_redialed_while_membership_still_lists_it() {
         attempts
     );
     assert_eq!(
-        smaller.metrics().dial_failed.load(Ordering::Relaxed),
+        smaller.metrics().dial_failures.load(Ordering::Relaxed),
         failed
     );
     smaller.shutdown().await;

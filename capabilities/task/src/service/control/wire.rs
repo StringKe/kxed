@@ -199,7 +199,7 @@ async fn result_reply(
                         match polls.clone().try_acquire_owned() {
                             Ok(acquired) => permit = Some(acquired),
                             Err(_) => {
-                                metrics.record_control_rejected(ControlRejection::ResultPolls);
+                                metrics.record_control_reject(ControlRejection::ResultPolls);
                                 return TaskResultReply::Pending;
                             }
                         }

@@ -35,7 +35,7 @@ fn rejects(transport: &GossipTransport) -> u64 {
 }
 
 fn accepted(transport: &GossipTransport, slot: KeySlot) -> u64 {
-    transport.counters.accepted[slot as usize].load(Ordering::Relaxed)
+    transport.counters.accepts[slot as usize].load(Ordering::Relaxed)
 }
 
 fn transport(secret: &str) -> GossipTransport {

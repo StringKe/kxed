@@ -108,7 +108,7 @@ impl PlacementMetrics {
 
     /// `locate_new`/`locate_existing` 因 `lease_deadline` 过期拒绝时的唯一自增点：进程被
     /// cgroup CPU throttling 或事件循环阻塞冻结的可观测信号。
-    pub(crate) fn record_lease_expired(&self) {
+    pub(crate) fn record_lease_expire(&self) {
         self.lease_expire_total.fetch_add(1, Ordering::Relaxed);
     }
 
@@ -120,7 +120,7 @@ impl PlacementMetrics {
 
     /// 窗口内的前任离开记录被挤掉的累计次数；非 0 表示接管握手可能漏掉过前
     /// 任，是 fail-open 的唯一可观测证据（见 `view.rs::mark_left`）。
-    pub(crate) fn set_left_at_evicted(&self, total: u64) {
+    pub(crate) fn set_left_at_evict(&self, total: u64) {
         self.left_at_evict_total.store(total, Ordering::Relaxed);
     }
 

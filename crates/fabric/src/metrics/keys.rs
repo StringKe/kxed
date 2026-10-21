@@ -6,19 +6,19 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 #[derive(Default)]
 pub(crate) struct KeyMetrics {
-    psk_accepted: [AtomicU64; 2],
-    gossip_accepted: [AtomicU64; 2],
+    psk_accepts: [AtomicU64; 2],
+    gossip_accepts: [AtomicU64; 2],
     accept_configured: AtomicU64,
 }
 
 impl KeyMetrics {
-    pub(crate) fn record_psk_accepted(&self, slot: KeySlot) {
-        self.psk_accepted[slot as usize].fetch_add(1, Ordering::Relaxed);
+    pub(crate) fn record_psk_accept(&self, slot: KeySlot) {
+        self.psk_accepts[slot as usize].fetch_add(1, Ordering::Relaxed);
     }
 
     /// gossip 计数在 socket 内累加，mesh tick 把累计值整体同步过来。
-    pub(crate) fn store_gossip_accepted(&self, accepted: [u64; 2]) {
-        for (counter, value) in self.gossip_accepted.iter().zip(accepted) {
+    pub(crate) fn store_gossip_accepts(&self, accepts: [u64; 2]) {
+        for (counter, value) in self.gossip_accepts.iter().zip(accepts) {
             counter.store(value, Ordering::Relaxed);
         }
     }
@@ -29,13 +29,13 @@ impl KeyMetrics {
     }
 
     #[cfg(test)]
-    pub(crate) fn psk_accepted(&self, slot: KeySlot) -> u64 {
-        self.psk_accepted[slot as usize].load(Ordering::Acquire)
+    pub(crate) fn psk_accepts(&self, slot: KeySlot) -> u64 {
+        self.psk_accepts[slot as usize].load(Ordering::Acquire)
     }
 
     #[cfg(test)]
-    pub(crate) fn gossip_accepted(&self, slot: KeySlot) -> u64 {
-        self.gossip_accepted[slot as usize].load(Ordering::Acquire)
+    pub(crate) fn gossip_accepts(&self, slot: KeySlot) -> u64 {
+        self.gossip_accepts[slot as usize].load(Ordering::Acquire)
     }
 
     pub(super) fn render(&self, out: &mut String) {
@@ -43,13 +43,13 @@ impl KeyMetrics {
             out,
             "kxed_fabric_psk_accept_total",
             "Inbound Fabric TCP handshakes authenticated, by the key that verified them.",
-            &self.psk_accepted,
+            &self.psk_accepts,
         );
         by_key(
             out,
             "kxed_fabric_gossip_accept_total",
             "Gossip datagrams for this cluster authenticated, by the key that verified them.",
-            &self.gossip_accepted,
+            &self.gossip_accepts,
         );
         let _ = writeln!(
             out,

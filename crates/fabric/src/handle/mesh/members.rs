@@ -31,7 +31,7 @@ pub(in crate::handle) fn update_members(handle: &FabricHandle, observed: &LivePe
         .inner
         .metrics
         .keys
-        .store_gossip_accepted(observed.gossip_accepted);
+        .store_gossip_accepts(observed.gossip_accepts);
     if !next.peers.is_empty() && !handle.inner.observed_peers.swap(true, Ordering::AcqRel) {
         warn_first_peer(&handle.inner);
     }

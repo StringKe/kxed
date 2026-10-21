@@ -235,7 +235,7 @@ impl PlacementState {
             if !self.primed.load(Ordering::Acquire) {
                 return Locate::Bootstrapping;
             }
-            self.metrics.record_lease_expired();
+            self.metrics.record_lease_expire();
             return Locate::LeaseExpired;
         }
         let view = self.view();
@@ -261,7 +261,7 @@ impl PlacementState {
             if !self.primed.load(Ordering::Acquire) {
                 return Locate::Bootstrapping;
             }
-            self.metrics.record_lease_expired();
+            self.metrics.record_lease_expire();
             return Locate::LeaseExpired;
         }
         let epoch = self.view_epoch.load(Ordering::Acquire);
@@ -286,7 +286,7 @@ impl PlacementState {
         self.metrics.set_epoch(epoch);
         self.metrics.set_candidates(next.nodes().len());
         self.metrics.set_degraded(next.is_degraded());
-        self.metrics.set_left_at_evicted(next.left_at_evicted());
+        self.metrics.set_left_at_evict(next.left_at_evicted());
         if next.hosts_local() {
             self.hosted.store(true, Ordering::Release);
         }

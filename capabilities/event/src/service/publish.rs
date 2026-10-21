@@ -99,7 +99,7 @@ impl EventService {
     fn durable_skip(&self, name: &str) {
         let metrics = self.fanout.metrics();
         metrics.record_durable_skip(name);
-        if let Some(suppressed) = metrics.admit_reject_log(name, RejectLog::DurableSkipped) {
+        if let Some(suppressed) = metrics.admit_reject_log(name, RejectLog::DurableSkip) {
             tracing::warn!(
                 category = "delivery",
                 status = "skipped",

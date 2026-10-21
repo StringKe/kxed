@@ -66,7 +66,7 @@ async fn failed_seed_lookups_are_counted() {
         while isolated
             .inner
             .metrics
-            .seed_resolve_failed
+            .seed_resolve_failures
             .load(Ordering::Relaxed)
             < 3
         {

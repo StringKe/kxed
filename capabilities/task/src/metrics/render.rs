@@ -1,6 +1,6 @@
 use super::labels::{
-    ATTEMPTS, CANCELS, HANDOFFS, IGNORED, MODES, OCCURRENCES, READS, REJECT_REASONS,
-    REMOTE_OUTCOMES, ROUTES, SEEN_TRANSFERS, TERMINALS, TRIGGERS,
+    ATTEMPTS, CANCELS, HANDOFFS, MODES, OCCURRENCES, READS, REJECT_REASONS, REMOTE_OUTCOMES,
+    ROUTES, SEEN_TRANSFERS, SETTLEMENT_IGNORES, TERMINALS, TRIGGERS,
 };
 use super::{TaskGaugeSnapshot, TaskMetrics};
 use std::fmt::Write as _;
@@ -96,7 +96,7 @@ impl TaskMetrics {
             ),
             ("mode", &MODES),
             ("trigger", &TRIGGERS),
-            &self.started,
+            &self.start,
         );
         write_labeled(
             output,
@@ -127,8 +127,8 @@ impl TaskMetrics {
                 "kxed_task_settlement_ignore_total",
                 "Late or fenced settlements ignored, by reason.",
                 "reason",
-                &IGNORED,
-                &self.ignored,
+                &SETTLEMENT_IGNORES,
+                &self.settlement_ignore,
             ),
             (
                 "kxed_task_route_total",

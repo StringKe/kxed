@@ -165,7 +165,7 @@ pub(crate) async fn push_pump(deps: PumpDeps) {
     let send = |response: &ServerMessage| {
         let sent = send_frames(&runtime, &mesh, epoch, target, channel, response);
         if let Err(reason) = sent {
-            metrics.record_push_dropped(reason);
+            metrics.record_push_drop(reason);
         }
         sent.is_ok()
     };
@@ -190,7 +190,7 @@ pub(crate) async fn push_pump(deps: PumpDeps) {
         // 回推面自带配额：逐帧 tell 会与 Task/Resident 抢同一份 per-peer 信用，
         // 拿不到配额就整条丢弃并记账，下一次成功时先补一条 lagged。
         let Ok(_permit) = budget.clone().try_acquire_owned() else {
-            metrics.record_push_dropped(PushDrop::Budget);
+            metrics.record_push_drop(PushDrop::Budget);
             skipped = true;
             continue;
         };

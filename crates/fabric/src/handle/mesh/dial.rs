@@ -15,7 +15,7 @@ use std::time::{Duration, Instant};
 use tokio::net::TcpStream;
 
 /// 较小 NodeId 一侧负责 dial。对端已宣告 Departing 的同一代不再重拨：它正在退出，
-/// 重拨只会在 phi 判死之前每 tick 累加 `dial_failed`。
+/// 重拨只会在 phi 判死之前每 tick 累加 `dial_failures`。
 pub(in crate::handle) fn dial_due_peers(handle: &FabricHandle, peers: &MembershipProjection) {
     let now = Instant::now();
     for peer in peers.values() {
@@ -46,7 +46,7 @@ pub(in crate::handle) fn dial_due_peers(handle: &FabricHandle, peers: &Membershi
                 dial_handle
                     .inner
                     .metrics
-                    .dial_failed
+                    .dial_failures
                     .fetch_add(1, Ordering::Relaxed);
                 let backoff = &dial_handle.inner.dial_backoff;
                 if is_admission_refused(&error) {

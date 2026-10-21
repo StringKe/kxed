@@ -95,11 +95,11 @@ pub struct Metrics {
     /// 活节点数越过 `MAX_NODES`：放置面 fail-closed，但连接面仍然接客。
     pub(crate) over_capacity: AtomicU64,
     /// mesh 主动 dial 失败次数：黑洞或不可达的 peer 只有这个计数器可见。
-    pub(crate) dial_failed: AtomicU64,
+    pub(crate) dial_failures: AtomicU64,
     /// seed 解析失败、超时或解析为空的次数：孤立节点定位 DNS 问题只有这个计数器可见。
-    pub(crate) seed_resolve_failed: AtomicU64,
+    pub(crate) seed_resolve_failures: AtomicU64,
     /// 入站握手 I/O 失败或 2 秒超时的次数，PSK 拒绝另计 `auth_reject`，接纳确认被拒另计 `accept_peer_reject`。
-    pub(crate) accept_handshake_failed: AtomicU64,
+    pub(crate) accept_handshake_failures: AtomicU64,
     /// 入站握手成功但接纳条件不成立的次数：本机拒绝对端（不在当前 membership、代数过期、本机停机、重复会话或容量已满），
     /// 或发起方在接纳确认里拒绝了本机。
     pub(crate) accept_peer_reject: AtomicU64,
@@ -167,9 +167,9 @@ impl Default for Metrics {
             placement_excluded_peers: AtomicU64::new(0),
             peak_live_nodes: AtomicU64::new(1),
             over_capacity: AtomicU64::new(0),
-            dial_failed: AtomicU64::new(0),
-            seed_resolve_failed: AtomicU64::new(0),
-            accept_handshake_failed: AtomicU64::new(0),
+            dial_failures: AtomicU64::new(0),
+            seed_resolve_failures: AtomicU64::new(0),
+            accept_handshake_failures: AtomicU64::new(0),
             accept_peer_reject: AtomicU64::new(0),
             hello_version_mismatch: AtomicU64::new(0),
             gossip_version_mismatch_seen: AtomicU64::new(0),

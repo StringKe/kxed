@@ -81,11 +81,11 @@ async fn a_three_stage_rolling_rotation_never_partitions_the_cluster() {
     }
     let accepted_by_accept_key: u64 = nodes
         .iter()
-        .map(|node| node.metrics().keys.psk_accepted(KeySlot::Accept))
+        .map(|node| node.metrics().keys.psk_accepts(KeySlot::Accept))
         .sum();
     assert_eq!(accepted_by_accept_key, 0, "stage C has no accept key");
     for node in &nodes {
-        assert!(node.metrics().keys.gossip_accepted(KeySlot::Primary) > 0);
+        assert!(node.metrics().keys.gossip_accepts(KeySlot::Primary) > 0);
         assert!(node
             .metrics()
             .render(&[])
@@ -109,14 +109,14 @@ async fn a_peer_on_the_previous_key_is_counted_on_the_accept_slot() {
     assert_full_mesh_without_rejects(&pair, "mixed").await;
     let metrics = pair[1].metrics();
     tokio::time::timeout(EVENT_LIMIT, async {
-        while metrics.keys.gossip_accepted(KeySlot::Accept) == 0 {
+        while metrics.keys.gossip_accepts(KeySlot::Accept) == 0 {
             tokio::time::sleep(Duration::from_millis(20)).await;
         }
     })
     .await
     .expect("gossip sealed with the previous key reached the accept slot");
-    let accepted = metrics.keys.psk_accepted(KeySlot::Accept)
-        + pair[0].metrics().keys.psk_accepted(KeySlot::Accept);
+    let accepted = metrics.keys.psk_accepts(KeySlot::Accept)
+        + pair[0].metrics().keys.psk_accepts(KeySlot::Accept);
     assert!(
         accepted >= 1,
         "the session responder authenticated the peer with the accept key"

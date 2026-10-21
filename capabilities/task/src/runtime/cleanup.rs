@@ -170,7 +170,7 @@ impl RuntimeShared {
 
     fn record_stale_generations(&self, count: usize) {
         for _ in 0..count {
-            self.metrics.record_ignored(2);
+            self.metrics.record_settlement_ignore(2);
         }
     }
 

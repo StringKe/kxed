@@ -214,7 +214,7 @@ impl LivecellChannels {
             }
         }
         for _ in 0..std::mem::take(&mut slot.dropped) {
-            self.metrics.record_push_dropped(PushDrop::Channel);
+            self.metrics.record_push_drop(PushDrop::Channel);
         }
     }
 }

@@ -143,7 +143,7 @@ async fn gossip_from_another_version_is_counted_as_a_hello_mismatch() {
                 observed_nodes: 1,
                 auth_rejects: 0,
                 version_mismatches: total,
-                gossip_accepted: [0; 2],
+                gossip_accepts: [0; 2],
             },
         );
     }

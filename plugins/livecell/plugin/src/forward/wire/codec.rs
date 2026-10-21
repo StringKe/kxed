@@ -107,7 +107,7 @@ fn report_dropped(
     source: &kxed_livecell::AssetDescriptorSource,
     metrics: &LivecellMetrics,
 ) {
-    metrics.record_asset_dropped();
+    metrics.record_relay_asset_drop();
     let logical = match source {
         kxed_livecell::AssetDescriptorSource::File { url } => url.as_str(),
         _ => "",

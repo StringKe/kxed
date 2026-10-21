@@ -289,7 +289,7 @@ impl RuntimeShared {
         self.clear_promoting(entry.id);
         let panicked = matches!(outcome, StoredOutcome::FailedPanic);
         let Some((status, wire)) = ResultLedger::prepare(&entry, status, outcome) else {
-            self.metrics.record_ignored(0);
+            self.metrics.record_settlement_ignore(0);
             return false;
         };
         // 持久结果在提交确认前占用本机容量，数据库 retention 从提交时开始。
@@ -304,7 +304,7 @@ impl RuntimeShared {
             .unwrap_or_else(|error| error.into_inner())
             .finish(entry.clone(), status, wire.clone(), ttl);
         let Some(retention) = retention else {
-            self.metrics.record_ignored(1);
+            self.metrics.record_settlement_ignore(1);
             return false;
         };
         if panicked {

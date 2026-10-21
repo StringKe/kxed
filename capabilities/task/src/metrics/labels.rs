@@ -41,7 +41,7 @@ pub(super) const ATTEMPTS: [&str; 8] = [
     "not_executed",
     "indeterminate",
 ];
-pub(super) const IGNORED: [&str; 3] = ["stale", "duplicate", "generation"];
+pub(super) const SETTLEMENT_IGNORES: [&str; 3] = ["stale", "duplicate", "generation"];
 pub(super) const ROUTES: [&str; 2] = ["local", "remote"];
 pub(super) const CANCELS: [&str; 2] = ["cancelled", "too_late"];
 pub(super) const READS: [&str; 4] = ["ok", "expired", "mismatch", "not_found"];
@@ -57,7 +57,7 @@ pub(super) const REMOTE_OUTCOMES: [&str; 6] = [
     "affinity_unavailable",
 ];
 
-pub(super) fn started_index(mode: TaskMode, origin: &TaskOrigin) -> usize {
+pub(super) fn start_index(mode: TaskMode, origin: &TaskOrigin) -> usize {
     mode_index(mode) * TRIGGERS.len() + origin_index(origin)
 }
 
