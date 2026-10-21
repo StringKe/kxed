@@ -174,7 +174,7 @@ impl Catalog {
         self.message_with(locale, key, &[])
     }
 
-    /// 查找顺序：请求的 locale、回退语言、`en`、key 本身。最后一步按请求的 locale 计入 [`Catalog::missing_total`]，调用方照常得到字符串。
+    /// 查找顺序：请求的 locale、回退语言、`en`、key 本身。最后一步按请求的 locale 计入 [`Catalog::miss_total`]，调用方照常得到字符串。
     pub fn message_with(&self, locale: &Locale, key: &str, args: &[(&str, MessageArg)]) -> String {
         self.get(locale, key, args).unwrap_or_else(|| {
             self.record_missing(locale, key);
@@ -252,7 +252,7 @@ impl Catalog {
         }
     }
 
-    /// 按 locale 的格式化出错累计次数，与 [`Catalog::missing_total`] 同形，宿主据此输出 metrics。
+    /// 按 locale 的格式化出错累计次数，与 [`Catalog::miss_total`] 同形，宿主据此输出 metrics。
     pub fn format_error_total(&self) -> Vec<(Locale, u64)> {
         self.format_errors
             .lock()
@@ -274,7 +274,7 @@ impl Catalog {
     }
 
     /// 按 locale 的缺 key 累计次数，宿主据此输出 metrics。
-    pub fn missing_total(&self) -> Vec<(Locale, u64)> {
+    pub fn miss_total(&self) -> Vec<(Locale, u64)> {
         self.missing
             .lock()
             .expect("i18n missing counter")

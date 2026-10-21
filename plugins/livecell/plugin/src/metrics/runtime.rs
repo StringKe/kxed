@@ -18,7 +18,7 @@ pub fn runtime_metrics(runtime: Option<&LivecellRuntime>) -> String {
     );
     let missing = runtime
         .and_then(LivecellRuntime::catalog)
-        .map(kxed_livecell::Catalog::missing_total)
+        .map(kxed_livecell::Catalog::miss_total)
         .unwrap_or_default();
     for (locale, count) in missing {
         let _ = writeln!(

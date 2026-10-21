@@ -72,7 +72,7 @@ async fn validation_messages_follow_the_negotiated_locale_and_keep_english_witho
 
     let i18n = running.require_state::<I18n>().unwrap();
     assert!(
-        i18n.catalog().missing_total().is_empty(),
+        i18n.catalog().miss_total().is_empty(),
         "validation keys are optional and never count as missing"
     );
     running.shutdown().await.unwrap();
@@ -128,7 +128,7 @@ async fn built_in_messages_cover_rules_the_application_does_not_translate() {
     );
 
     let i18n = running.require_state::<I18n>().unwrap();
-    assert!(i18n.catalog().missing_total().is_empty());
+    assert!(i18n.catalog().miss_total().is_empty());
     running.shutdown().await.unwrap();
 }
 
@@ -220,7 +220,7 @@ async fn field_labels_and_field_specific_messages_follow_the_negotiated_locale()
 
     let i18n = running.require_state::<I18n>().unwrap();
     assert!(
-        i18n.catalog().missing_total().is_empty(),
+        i18n.catalog().miss_total().is_empty(),
         "labels are optional keys and never count as missing"
     );
     running.shutdown().await.unwrap();

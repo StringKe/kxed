@@ -1,7 +1,7 @@
 use super::*;
 use crate::RenderCtx;
 
-/// 只装一种语言的目录：查不到的 key 没有英文可回退，必然计入 `missing_total`。
+/// 只装一种语言的目录：查不到的 key 没有英文可回退，必然计入 `miss_total`。
 fn assert_covers(locale: &str, source: &str, keys: &[String]) {
     let catalog = Catalog::builder()
         .add_ftl(locale, source)
@@ -14,9 +14,9 @@ fn assert_covers(locale: &str, source: &str, keys: &[String]) {
         .collect();
     assert!(missing.is_empty(), "{locale} lacks {missing:?}");
     assert!(
-        catalog.missing_total().is_empty(),
+        catalog.miss_total().is_empty(),
         "{locale}: {:?}",
-        catalog.missing_total()
+        catalog.miss_total()
     );
 }
 
@@ -86,7 +86,7 @@ fn application_keys_resolve_against_the_page_catalog_only() {
     let page = RenderCtx::new("p", 0).with_locale(&en, Some(&app));
     assert_eq!(builtin().text(&page, "greeting"), "Hello");
     assert_eq!(builtin().text(&page, "sdui-loading"), "Loading");
-    assert!(app.missing_total().is_empty());
+    assert!(app.miss_total().is_empty());
 }
 
 /// 与 `livecell-*` 同一查找顺序：应用为 en 写的 `sdui-*` 条目替换内置英文，中文页面与没写的项仍取内置文案。
@@ -120,7 +120,7 @@ fn an_application_entry_overrides_the_built_in_text_in_its_own_locale() {
         notification.contains("aria-label=\"Dismiss\""),
         "{notification}"
     );
-    assert!(app.missing_total().is_empty());
+    assert!(app.miss_total().is_empty());
 }
 
 #[test]

@@ -6,7 +6,7 @@
 
 ### 破坏性变化
 
-- 结局词统一写名词 `miss`：`kxed_i18n_missing_total` 改名 `kxed_i18n_miss_total`，`kxed_livecell_i18n_missing_total` 改名 `kxed_livecell_i18n_miss_total`，`kxed_presence_missed_delivery_total` 改名 `kxed_presence_delivery_miss_total`，标签与取值不变；`docs-check` 拒绝 `_total` 前以 `ing` 收尾的结局词。见 [miss-metric-names](docs/UPGRADING.md#miss-metric-names)。
+- 结局词统一写名词 `miss`：`kxed_i18n_missing_total` 改名 `kxed_i18n_miss_total`，`kxed_livecell_i18n_missing_total` 改名 `kxed_livecell_i18n_miss_total`，`kxed_presence_missed_delivery_total` 改名 `kxed_presence_delivery_miss_total`，标签与取值不变，供值的 `Catalog::missing_total` 改名 `Catalog::miss_total`；`docs-check` 拒绝 `_total` 前以 `ing` 收尾的结局词。见 [miss-metric-names](docs/UPGRADING.md#miss-metric-names)。
 - 经 `?` 转成 `AppErr` 的 `ConfigError`（含 `WebhookConfigError::Config`）由 `Indeterminate` 改为未执行的 `Settled`，与 `AppErr::wiring` 同一分类：配置运行期不重载，幂等重试、Task 与 durable 订阅不再重发；状态码与响应体不变，`From<ConfigError>` 的退出码 78 不变；webhook 配置错误在命令进程里的退出码由 1 改为 78（`CommandExit::Config`），与其他配置错误一致。见 [config-error-settled](docs/UPGRADING.md#config-error-settled)。
 - EC2 的 Caddy 站点地址变量 `KXED_SITE_ADDRESS` 改名 `CADDY_SITE_ADDRESS`，`caddy.env` 与 Caddyfile 同改；`code-shape` 核对 `.env` 环境文件与 Caddyfile 里的单下划线 `KXED_` 变量，只放行 NAMING 第 5 节列出的几类。见 [caddy-site-address](docs/UPGRADING.md#caddy-site-address)。
 - 快照里的整数累计耗时只用纳秒：`LivecellMetricsSnapshot::upload_handler_micros_total`（微秒）改为 `upload_handler_nanos_total`（纳秒），与 Event、Resident 的 `_nanos_total` 同一单位，`kxed_livecell_upload_handler_seconds_total` 不变。见 [livecell-snapshot-nanos](docs/UPGRADING.md#livecell-snapshot-nanos)。

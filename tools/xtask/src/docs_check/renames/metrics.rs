@@ -118,4 +118,5 @@ pub(super) const RENAMES: &[(&str, &str, &str)] = &[
     ("kxed_i18n_missing_total", "kxed_i18n_miss_total", "miss-metric-names"),
     ("kxed_livecell_i18n_missing_total", "kxed_livecell_i18n_miss_total", "miss-metric-names"),
     ("kxed_presence_missed_delivery_total", "kxed_presence_delivery_miss_total", "miss-metric-names"),
+    ("Catalog::missing_total", "Catalog::miss_total", "miss-metric-names"),
 ];

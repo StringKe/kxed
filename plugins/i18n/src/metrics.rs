@@ -11,7 +11,7 @@ pub fn render_metrics(i18n: Option<&I18n>) -> String {
         &mut out,
         MISS,
         "HTTP message keys answered as the key itself because no catalog defines them, by requested locale.",
-        i18n.map(|i18n| i18n.catalog().missing_total()),
+        i18n.map(|i18n| i18n.catalog().miss_total()),
     );
     family(
         &mut out,

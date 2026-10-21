@@ -11,14 +11,14 @@ fn missing_keys_fall_back_to_the_default_locale_then_to_the_key() {
     let one = [("count", MessageArg::from(1_i64))];
     assert_eq!(i18n.t_with(&Locale::en(), "items", &one), "One item");
     assert!(
-        i18n.catalog().missing_total().is_empty(),
+        i18n.catalog().miss_total().is_empty(),
         "a fallback that finds the key is not a missing key"
     );
     assert_eq!(i18n.t(&zh, "absent"), "absent");
     assert_eq!(i18n.t(&zh, "absent.too"), "absent.too");
     assert_eq!(i18n.t(&Locale::en(), "absent"), "absent");
     assert_eq!(
-        i18n.catalog().missing_total(),
+        i18n.catalog().miss_total(),
         vec![(Locale::en(), 1), (zh, 2)]
     );
 }
@@ -41,7 +41,7 @@ fn the_fallback_chain_is_the_default_locale_and_then_english() {
     assert_eq!(i18n.t(&fr, "only-zh"), "只有中文");
     assert_eq!(i18n.t(&fr, "only-en"), "English only");
     assert_eq!(i18n.t(&fr, "bonjour"), "Bonjour");
-    assert!(i18n.catalog().missing_total().is_empty());
+    assert!(i18n.catalog().miss_total().is_empty());
 }
 
 /// 没有装进 `I18n` 的目录回退到 `en`：组件库内置目录与测试直接用 `Catalog` 时是这条规则。
@@ -57,7 +57,7 @@ fn a_standalone_catalog_falls_back_to_english() {
     assert_eq!(catalog.message(&zh, "farewell"), "Bye");
     assert_eq!(catalog.message(&locale("fr"), "farewell"), "Bye");
     assert_eq!(catalog.message(&zh, "nowhere"), "nowhere");
-    assert_eq!(catalog.missing_total(), vec![(zh, 1)]);
+    assert_eq!(catalog.miss_total(), vec![(zh, 1)]);
     assert!(Catalog::empty().is_empty());
     assert_eq!(Catalog::empty().message(&Locale::en(), "key"), "key");
 }
@@ -132,7 +132,7 @@ fn get_follows_the_fallback_chain_without_counting_missing_keys() {
     assert_eq!(i18n.get(&zh, "items", &count).as_deref(), Some("2 items"));
     assert_eq!(i18n.get(&zh, "absent", &[]), None);
     assert_eq!(i18n.catalog().get(&Locale::en(), "absent", &[]), None);
-    assert!(i18n.catalog().missing_total().is_empty());
+    assert!(i18n.catalog().miss_total().is_empty());
 }
 
 /// 多层目录按语言交错查找时，上一层的回退语言不能抢在下一层的请求语言之前。
@@ -152,7 +152,7 @@ fn get_exact_checks_only_the_requested_locale() {
             .as_deref(),
         Some("2 items")
     );
-    assert!(i18n.catalog().missing_total().is_empty());
+    assert!(i18n.catalog().miss_total().is_empty());
 }
 
 /// 少传的参数渲染成 Fluent 占位符，而不是空串或 panic，漏传在页面上一眼可见，并按定义文案的 locale 计入格式化出错次数。
@@ -167,7 +167,7 @@ fn a_missing_argument_renders_its_placeholder_and_is_counted() {
         catalog.message_with(&Locale::en(), "welcome", &partial),
         "Welcome to lobby, {$name}"
     );
-    assert!(catalog.missing_total().is_empty());
+    assert!(catalog.miss_total().is_empty());
     assert_eq!(catalog.format_error_total(), vec![(Locale::en(), 1)]);
     let full = [
         ("room", MessageArg::from("lobby")),
@@ -208,7 +208,7 @@ fn the_builtin_number_function_selects_ordinals_and_pads_fraction_digits() {
         "Total 3.50"
     );
     assert!(catalog.format_error_total().is_empty());
-    assert!(catalog.missing_total().is_empty());
+    assert!(catalog.miss_total().is_empty());
 }
 
 /// `NUMBER` 只接受数字参数：文本参数即使写成数字也得到占位或默认变体，并计入格式化出错次数，同一次格式化只计一次。
@@ -251,7 +251,7 @@ fn an_unregistered_function_is_counted_without_panicking() {
     let text = catalog.message_with(&Locale::en(), "when", &at);
     assert!(text.starts_with("Sent "), "{text}");
     assert_eq!(catalog.format_error_total(), vec![(Locale::en(), 1)]);
-    assert!(catalog.missing_total().is_empty());
+    assert!(catalog.miss_total().is_empty());
 }
 
 /// 同一 key 在一个 locale 的两份文件里各定义一次也是重复，构建失败；不同 locale 各有一份不冲突。

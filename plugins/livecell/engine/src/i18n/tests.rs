@@ -108,7 +108,7 @@ fn the_installed_catalog_falls_back_to_the_default_locale_and_installs_once() {
     assert_eq!(installed.message(&Locale::en(), "only-zh"), "只有中文");
     assert_eq!(installed.message(&zh, "farewell"), "Bye");
     assert_eq!(installed.message(&zh, "nowhere"), "nowhere");
-    assert_eq!(installed.missing_total(), vec![(zh.clone(), 1)]);
+    assert_eq!(installed.miss_total(), vec![(zh.clone(), 1)]);
     let inputs = LocaleInputs {
         accept_language: Some("fr;q=0.9, en;q=0.4"),
         ..LocaleInputs::default()

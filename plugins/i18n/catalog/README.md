@@ -16,10 +16,10 @@
 1. 请求的语言。
 2. 回退语言：装进 `I18n`（Livecell 是 `LivecellRuntime::i18n`）时是默认语言，单独使用的 `Catalog` 是 `en`。
 3. `en`。
-4. key 本身。这一步按请求的语言计入 `Catalog::missing_total`；每个语言第一次缺 key 时写一条 target 为 `kxed::i18n` 的 warn，之后只计数。
+4. key 本身。这一步按请求的语言计入 `Catalog::miss_total`；每个语言第一次缺 key 时写一条 target 为 `kxed::i18n` 的 warn，之后只计数。
 
-回退到第 2、3 步不算缺 key。宿主把 `missing_total` 输出成指标：HTTP 是 `kxed_i18n_miss_total`，Livecell 是 `kxed_livecell_i18n_miss_total`。
+回退到第 2、3 步不算缺 key。宿主把 `miss_total` 输出成指标：HTTP 是 `kxed_i18n_miss_total`，Livecell 是 `kxed_livecell_i18n_miss_total`。
 
 每个语言的目录注册了 Fluent 内建函数 `NUMBER`：`type: "ordinal"` 按序数复数选变体，`minimumFractionDigits` 补齐小数位，其余格式选项不生效；`DATETIME` 没有注册。`NUMBER` 只接受 `MessageArg::Number`，`MessageArg::Text("3")` 这样写成数字的文本也不转换，内置文案的数字参数都按 `MessageArg::Number` 传。
 
-找到了 key 但格式化出错时（少传参数、FTL 里用了 `DATETIME()` 这类没注册的函数、`NUMBER` 收到文本参数），Fluent 仍给出文本，出错处换成 `{$name}`、`{DATETIME()}`、`NUMBER()` 这样的占位，选择表达式落到默认变体。这类错误按定义这条文案的语言计入 `Catalog::format_error_total`，与 `missing_total` 同形；每个（语言, key）第一次出错时写一条 target 为 `kxed::i18n` 的 warn，`error` 字段列出 Fluent 的错误，之后只计数。HTTP 宿主把它输出成 `kxed_i18n_format_error_total`。
+找到了 key 但格式化出错时（少传参数、FTL 里用了 `DATETIME()` 这类没注册的函数、`NUMBER` 收到文本参数），Fluent 仍给出文本，出错处换成 `{$name}`、`{DATETIME()}`、`NUMBER()` 这样的占位，选择表达式落到默认变体。这类错误按定义这条文案的语言计入 `Catalog::format_error_total`，与 `miss_total` 同形；每个（语言, key）第一次出错时写一条 target 为 `kxed::i18n` 的 warn，`error` 字段列出 Fluent 的错误，之后只计数。HTTP 宿主把它输出成 `kxed_i18n_format_error_total`。

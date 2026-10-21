@@ -7,7 +7,7 @@ fn bare(tag: &str) -> Language {
     Language::parse(tag).unwrap()
 }
 
-/// 只装一种语言的目录：查不到的 key 没有英文可回退，必然计入 `missing_total`。
+/// 只装一种语言的目录：查不到的 key 没有英文可回退，必然计入 `miss_total`。
 fn assert_covers(locale: &str, source: &str, keys: &[String]) {
     let catalog = Catalog::builder().add_ftl(locale, source).unwrap().build();
     let tag = Locale::parse(locale).unwrap();
@@ -16,7 +16,7 @@ fn assert_covers(locale: &str, source: &str, keys: &[String]) {
         .filter(|key| catalog.message(&tag, key) == **key)
         .collect();
     assert!(missing.is_empty(), "{locale} lacks {missing:?}");
-    assert!(catalog.missing_total().is_empty());
+    assert!(catalog.miss_total().is_empty());
 }
 
 #[test]

@@ -13447,16 +13447,17 @@ let accounts = FlyAccounts::new("/account", "/admin", service)?.with_guard("admi
 
 ## miss-metric-names
 
-引入提交：`1bae2720`（2026-10-21）
+引入提交：`1bae2720`（2026-10-21）、Unreleased
 
-三个计数器的结局词不合 [NAMING 第 7 节](NAMING.md#7-指标告警日志与-span) 的写法：两个 i18n 缺 key 计数以分词 `missing` 收尾，Presence 漏投计数用过去分词 `missed` 修饰主语。现在结局词统一写名词 `miss`，标签与取值不变，`docs-check` 拒绝 `_total` 前以 `ing` 收尾的结局词。
+三个计数器的结局词不合 [NAMING 第 7 节](NAMING.md#7-指标告警日志与-span) 的写法：两个 i18n 缺 key 计数以分词 `missing` 收尾，Presence 漏投计数用过去分词 `missed` 修饰主语。现在结局词统一写名词 `miss`，标签与取值不变，`docs-check` 拒绝 `_total` 前以 `ing` 收尾的结局词。给两个 i18n 计数器供值的 `Catalog` 方法随之改名，同一个计数只有一种写法。
 
 | 改动 | 迁移 |
 |---|---|
 | 原名 kxed_i18n_missing_total 改名 `kxed_i18n_miss_total{locale}` | 告警规则、看板与查询改用新名字 |
 | 原名 kxed_livecell_i18n_missing_total 改名 `kxed_livecell_i18n_miss_total{locale}` | 同上 |
 | 原名 kxed_presence_missed_delivery_total 改名 `kxed_presence_delivery_miss_total` | 同上 |
+| 原名 Catalog::missing_total 改名 `Catalog::miss_total` | 调用处改用新名字，返回值不变 |
 
 ```bash
-rg -n 'i18n_missing_total|presence_missed_delivery_total' -g '*.yaml' -g '*.yml' -g '*.json' -g '*.rs' -g '*.md'
+rg -n 'i18n_missing_total|presence_missed_delivery_total|missing_total\(' -g '*.yaml' -g '*.yml' -g '*.json' -g '*.rs' -g '*.md'
 ```
