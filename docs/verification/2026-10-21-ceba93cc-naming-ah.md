@@ -7,7 +7,7 @@
 | release `deploy-template` | SKIP：本批没有改 deploy、示例二进制名与 `Cargo.lock`，示例目录只改了 `examples/fly-tenant/README.md` |
 | 中间提交单独检出 | PASS：四个组提交各自的 docs-check 与 workspace 全 feature clippy 都通过，见「结果」 |
 | `--affected c51f23fe2` 选出的 23 个轮次（各用第一个后端），mysql 与 tidb 上的 task-sql，valkey 上的 cache | PASS：一次通过；tidb 首跑前 `tidb` 服务没有启动，用例连不上（`PoolTimedOut`），起好后复跑通过；mysql 的 task-sql 报 1 条 LEAK，单独运行 10 次为 0，见 [KNOWN-ISSUES](../KNOWN-ISSUES.md#nextest-leak) |
-| `verify-all --only readme-consumer` | UNKNOWN：本轮 HEAD 未推送，推送后由主会话补跑，见 [KNOWN-ISSUES](../KNOWN-ISSUES.md#release-and-verify-all) |
+| `verify-all --only readme-consumer` | UNKNOWN -> PASS：本轮 HEAD 未推送；推送后在 `87dc4828` 上 PASS，见 [readme-consumer 记录](2026-10-21-87dc4828-verify-all-readme-consumer.md) |
 | 未运行 | 见「未运行」表 |
 
 ## 改动
@@ -63,7 +63,7 @@
 
 | 项 | 状态 | 原因 |
 | --- | --- | --- |
-| `cargo xtask verify-all --only readme-consumer` | UNKNOWN | 本轮 HEAD 未推送，推送后由主会话补跑，见 [KNOWN-ISSUES](../KNOWN-ISSUES.md#release-and-verify-all) |
+| `cargo xtask verify-all --only readme-consumer` | UNKNOWN -> PASS | 本轮 HEAD 未推送；推送后在 `87dc4828` 上 PASS，见 [readme-consumer 记录](2026-10-21-87dc4828-verify-all-readme-consumer.md) |
 | `cargo xtask release --only deploy-template` | SKIP | 本批没有改 deploy、示例二进制名与 `Cargo.lock` |
 | mysql 与 tidb 上的 seaorm、auth、fly、session-sql、search-db、search-sync、notify、event-durable，mysql 上的 task-sql-pause、task-sql-clock、task-sql-blackhole、resident-sql、auth-sql-pause、auth-sql-blackhole，valkey 上的 task-kv | UNKNOWN | 只由测试用例、错误提示文案与计数 getter 改名触发，只跑了第一个后端，登记在 [KNOWN-ISSUES](../KNOWN-ISSUES.md#first-backend-rounds) |
 | tidb 上的 task-sql-pause、task-sql-clock、task-sql-blackhole、auth-sql-pause、auth-sql-blackhole、resident-sql | SKIP | 这些轮次只在 pg 与 mysql 上运行 |
