@@ -1,5 +1,5 @@
 //! 内部字段、函数、测试辅助与源码注释措辞的改名：不属于公开 API，没有 UPGRADING 小节，不进 `upgrading_links` 的名单。
-//! `removed_names` 照常扫文档与生产源码的注释和字符串，`code_identifiers` 另扫 Rust 代码里标识符形态的旧名与测试文件的注释和字符串，测试也扫。
+//! `removed_names` 照常扫文档与生产源码的注释和字符串，`code_identifiers` 另扫 Rust 代码里标识符形态的旧名，以及测试文件与内联测试模块的注释和字符串。
 
 /// （已改的名字, 现行写法）；匹配规则与 `REMOVED` 相同。
 #[rustfmt::skip]
@@ -28,5 +28,5 @@ pub(in crate::docs_check) const INTERNAL: &[(&str, &str)] = &[
     ("cross-process identity", "cross-process declaration name"),
     ("lease TTL", "lease_duration"),
     ("control deadline", "control timeout"),
-    ("lease tick", "residents.placement.lease_renew_interval"),
+    ("lease tick", "watch loop 续约（间隔是 residents.placement.lease_renew_interval）"),
 ];

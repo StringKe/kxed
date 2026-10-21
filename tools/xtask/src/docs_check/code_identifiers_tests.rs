@@ -94,6 +94,17 @@ fn inline_test_modules_are_scanned() {
 }
 
 #[test]
+fn comments_and_strings_of_inline_test_modules_are_checked() {
+    let source = "// 跨进程身份 由 removed_names 报\nfn live() {}\n#[cfg(test)]\nmod tests {\n    // 跨进程身份\n    const LOG: &str = \"durable_skipped\";\n}\n";
+    let matcher = Matcher::new(NAMES).unwrap();
+    let path = "capabilities/event/src/service/publish.rs";
+    let failures = test_text(&matcher, path, source);
+    assert_eq!(failures.len(), 2, "{failures:?}");
+    assert!(failures[0].starts_with(&format!("{path}:5:")));
+    assert!(failures[1].starts_with(&format!("{path}:6:")));
+}
+
+#[test]
 fn tests_are_scanned_but_upstream_copies_and_the_rename_tables_are_not() {
     for path in [
         "crates/fabric/src/handle/tests/ask_cancel.rs",

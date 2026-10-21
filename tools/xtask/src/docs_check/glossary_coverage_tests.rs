@@ -31,6 +31,20 @@ fn exported_types_follow_aliases_and_skip_hidden_external_and_glob_exports() {
 }
 
 #[test]
+fn same_line_attributes_and_comments_do_not_swallow_exports() {
+    let source = "mod a;\n#[cfg(feature = \"x\")] pub use a::Gated;\npub use a::Trailing; // 说明 ]\npub use a::{\n    First, // 组内说明\n    Second,\n};\n#[doc(hidden)] pub use a::Hidden;\npub use a::Last;\n";
+    assert_eq!(
+        names(source),
+        ["Gated", "Trailing", "First", "Second", "Last"]
+    );
+    let lines: Vec<usize> = exported_types(source)
+        .into_iter()
+        .map(|(line, _)| line)
+        .collect();
+    assert_eq!(lines, [2, 3, 4, 4, 9]);
+}
+
+#[test]
 fn a_type_missing_from_the_glossary_is_reported_once() {
     let glossary = "| 术语 | 定义 |\n| --- | --- |\n| Plugin | `CacheConfigs` 不是同一个名字 |\n| AppCtxCache | `ctx.cache()?` |\n";
     let sources = [

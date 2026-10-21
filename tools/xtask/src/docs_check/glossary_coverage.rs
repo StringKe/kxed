@@ -4,6 +4,7 @@
 
 use super::changelog_names::GLOSSARY;
 use super::prelude::{leaves, PRELUDE};
+use super::rust_text::code_only;
 use super::{read, Tracked};
 use anyhow::Result;
 use std::collections::BTreeSet;
@@ -55,30 +56,37 @@ pub(super) fn check(glossary: &str, sources: &[(String, String)]) -> Vec<String>
 /// 顶层 `pub use` 导出的类型与 trait 名（首字母大写且不全是大写）与语句所在行；`as _` 引入的 trait 取原名，别名取别名。
 pub(super) fn exported_types(source: &str) -> Vec<(usize, String)> {
     let modules = modules(source);
+    let code = code_only(source);
     let mut found = Vec::new();
     let mut hidden = false;
-    let mut attribute = false;
+    let mut depth = 0;
     let mut statement: Option<(usize, String)> = None;
-    for (index, raw) in source.lines().enumerate() {
-        let line = raw.trim();
+    for (index, (raw, code)) in source.lines().zip(code.lines()).enumerate() {
+        let mut rest = code;
         if let Some((_, open)) = statement.as_mut() {
             open.push(' ');
-            open.push_str(line);
-        } else if attribute || raw.starts_with("#[") {
-            hidden |= line.contains("doc(hidden)");
-            attribute = !line.ends_with(']');
+            open.push_str(code.trim());
+        } else if raw.trim_start().starts_with("//") {
             continue;
-        } else if line.starts_with("//") {
-            continue;
-        } else if let Some(rest) = raw.strip_prefix("pub use ") {
-            statement = Some((index + 1, rest.to_owned()));
         } else {
-            hidden = false;
-            continue;
+            if depth > 0 || code.starts_with("#[") {
+                hidden |= code.contains("doc(hidden)");
+                rest = after_attributes(code, &mut depth);
+                if depth > 0 || rest.is_empty() {
+                    continue;
+                }
+            }
+            let Some(head) = rest.strip_prefix("pub use ") else {
+                hidden = false;
+                continue;
+            };
+            statement = Some((index + 1, head.trim_end().to_owned()));
         }
-        let Some((at, complete)) = statement.take_if(|(_, text)| text.ends_with(';')) else {
+        let Some((at, complete)) = statement.take_if(|(_, text)| text.trim_end().ends_with(';'))
+        else {
             continue;
         };
+        let complete = complete.trim_end().to_owned();
         if !std::mem::take(&mut hidden) {
             let tree = complete.trim_end_matches(';');
             found.extend(
@@ -90,6 +98,37 @@ pub(super) fn exported_types(source: &str) -> Vec<(usize, String)> {
         }
     }
     found
+}
+
+/// 跳过行首的属性（可跨行，`depth` 记未闭合的 `[`），返回同一行属性之后的部分；属性未闭合时返回空。
+fn after_attributes<'a>(line: &'a str, depth: &mut usize) -> &'a str {
+    let mut rest = line;
+    loop {
+        if *depth == 0 {
+            rest = rest.trim_start();
+            if !rest.starts_with("#[") {
+                return rest;
+            }
+        }
+        let mut closed = None;
+        for (at, character) in rest.char_indices() {
+            match character {
+                '[' => *depth += 1,
+                ']' => {
+                    *depth = depth.saturating_sub(1);
+                    if *depth == 0 {
+                        closed = Some(at + 1);
+                        break;
+                    }
+                }
+                _ => {}
+            }
+        }
+        match closed {
+            Some(end) => rest = &rest[end..],
+            None => return "",
+        }
+    }
 }
 
 /// 一个导出路径的名字；外部 crate、glob、函数、常量与 `__` 开头的名字返回 None。

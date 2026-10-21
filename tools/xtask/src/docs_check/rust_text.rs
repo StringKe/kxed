@@ -3,6 +3,20 @@
 
 /// 只留注释与字符串字面量，代码换成空格；内联的 `#[cfg(test)] mod .. {` 之后是测试，置空。
 pub(super) fn comments_and_strings(source: &str) -> String {
+    prose_where(source, |testing| !testing)
+}
+
+/// [`comments_and_strings`] 的另一半：只留内联测试模块里的注释与字符串，之前的生产部分置空。
+pub(super) fn inline_test_comments_and_strings(source: &str) -> String {
+    prose_where(source, |testing| testing)
+}
+
+/// 全部注释与字符串，不区分内联测试模块。
+pub(super) fn all_comments_and_strings(source: &str) -> String {
+    prose_where(source, |_| true)
+}
+
+fn prose_where(source: &str, keep: impl Fn(bool) -> bool) -> String {
     let mut kept = Vec::new();
     let mut state = Lexer::Code;
     let mut testing = false;
@@ -16,7 +30,7 @@ pub(super) fn comments_and_strings(source: &str) -> String {
             testing = true;
         }
         let (prose, _) = state.line(line);
-        kept.push(if testing { String::new() } else { prose });
+        kept.push(if keep(testing) { prose } else { String::new() });
     }
     kept.join("\n")
 }
@@ -108,7 +122,7 @@ impl Lexer {
                 program.push(' ');
                 at
             }
-            ('r', Some('"' | '#')) if !continues_identifier(characters, at) => {
+            ('r', Some('"' | '#')) if starts_raw_literal(characters, at) => {
                 let hashes = characters[at + 1..]
                     .iter()
                     .take_while(|c| **c == '#')
@@ -142,6 +156,14 @@ impl Lexer {
 
 fn closes(rest: &[char], hashes: usize) -> bool {
     rest.len() >= hashes && rest[..hashes].iter().all(|c| *c == '#')
+}
+
+/// `r` 前面不接标识符，或只接字面量前缀 `b`、`c`（`br#".."#`、`cr".."`）。
+fn starts_raw_literal(characters: &[char], at: usize) -> bool {
+    match at.checked_sub(1).map(|before| characters[before]) {
+        Some('b' | 'c') => !continues_identifier(characters, at - 1),
+        _ => !continues_identifier(characters, at),
+    }
 }
 
 fn continues_identifier(characters: &[char], at: usize) -> bool {
