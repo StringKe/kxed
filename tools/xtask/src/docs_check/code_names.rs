@@ -1,5 +1,6 @@
 //! 错误码是 `<域>_<情形>`：调用方看前缀知道来源、看末尾知道类别，域词与情形词都来自 docs/NAMING.md 第 6 节，
-//! 不带域的只有 `invalid_<物>` 与那里的白名单。收集 `with_code` 的实参与 `code()`、`*_code()` 函数体里的字面量和同文件常量。
+//! 不带域的只有 `invalid_<物>` 与那里的白名单。收集 `with_code` 的实参与 `code()`、`*_code()` 函数体里的字面量和常量，
+//! 常量先找本文件，再找全部生产源文件，跨文件共享的错误码常量同样受检。
 
 use super::naming_exceptions::NAMING;
 use super::{codes, read, sources, Tracked};
@@ -58,10 +59,19 @@ const LINES: &[(&str, &[&str])] = &[
     ("命令白名单：", COMMAND),
 ];
 
+/// 常量名到取值；不同文件的同名常量取值不同时全部保留，每个取值都受检。
+pub type Constants = BTreeMap<String, BTreeSet<String>>;
+
 pub fn run(root: &Path, tracked: &Tracked) -> Result<Vec<String>> {
+    let files = tracked
+        .files()
+        .filter(|path| sources::is_production(path))
+        .map(|path| read(root, path))
+        .collect::<Result<Vec<String>>>()?;
+    let shared = shared_constants(files.iter().map(String::as_str));
     let mut produced = BTreeSet::new();
-    for path in tracked.files().filter(|path| sources::is_production(path)) {
-        produced.extend(collect(&read(root, path)?));
+    for source in &files {
+        produced.extend(collect(source, &shared));
     }
     let mut failures = check(&produced);
     if tracked.is_file(NAMING) {
@@ -98,7 +108,21 @@ pub fn listed(naming: &str) -> Vec<String> {
     failures
 }
 
-/// 同文件 `const NAME: &str = "value";` 的（名字, 值）。
+/// 这些源文件生产代码里的 `&str` 常量。
+pub fn shared_constants<'a>(sources: impl IntoIterator<Item = &'a str>) -> Constants {
+    let mut shared = Constants::new();
+    for source in sources {
+        for (name, value) in constants(&codes::production(source)) {
+            shared
+                .entry(name.to_owned())
+                .or_default()
+                .insert(value.to_owned());
+        }
+    }
+    shared
+}
+
+/// 一个文件里 `const NAME: &str = "value";` 的（名字, 值）。
 fn constants(source: &str) -> BTreeMap<&str, &str> {
     let mut constants = BTreeMap::new();
     for line in source.lines() {
@@ -164,17 +188,26 @@ fn constant_name(text: &str) -> &str {
     &text[..end]
 }
 
-/// 一个源文件里产生的 code。
-pub fn collect(source: &str) -> BTreeSet<String> {
+/// 一个源文件里产生的 code；常量先按本文件解析，本文件没有时取 `shared` 里的全部取值。
+pub fn collect(source: &str, shared: &Constants) -> BTreeSet<String> {
     let production = codes::production(source);
-    let constants = constants(&production);
+    let local = constants(&production);
+    let resolve = |name: &str| -> Vec<String> {
+        match local.get(name) {
+            Some(value) => vec![(*value).to_owned()],
+            None => shared
+                .get(name)
+                .map(|values| values.iter().cloned().collect())
+                .unwrap_or_default(),
+        }
+    };
     let mut found = BTreeSet::new();
     for rest in production.split("with_code(").skip(1) {
         let rest = rest.trim_start();
         if let Some(code) = rest.strip_prefix('"').and_then(literal) {
             found.insert(code.to_owned());
-        } else if let Some(value) = constants.get(constant_name(rest)) {
-            found.insert((*value).to_owned());
+        } else {
+            found.extend(resolve(constant_name(rest)));
         }
     }
     for body in code_bodies(&production) {
@@ -188,13 +221,12 @@ pub fn collect(source: &str) -> BTreeSet<String> {
                 })
                 .map(str::to_owned),
         );
-        for (name, value) in &constants {
-            if body
-                .split(|character: char| !(character.is_ascii_alphanumeric() || character == '_'))
-                .any(|word| word == *name)
-            {
-                found.insert((*value).to_owned());
-            }
+        let words: BTreeSet<&str> = body
+            .split(|character: char| !(character.is_ascii_alphanumeric() || character == '_'))
+            .filter(|word| !word.is_empty() && constant_name(word) == *word)
+            .collect();
+        for word in words {
+            found.extend(resolve(word));
         }
     }
     found

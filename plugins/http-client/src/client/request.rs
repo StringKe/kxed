@@ -12,6 +12,8 @@ use std::time::Duration;
 const REQUEST_ID: HeaderName = HeaderName::from_static("x-request-id");
 const TRACEPARENT: HeaderName = HeaderName::from_static("traceparent");
 const MAX_WORD_BYTES: usize = 15;
+/// 英文词里连续的辅音字母（`y` 计作元音）很少超过 4 个。
+const MAX_CONSONANT_RUN: usize = 4;
 
 /// 一次出站请求的写法：`ctx.http()?.post(url).json(&order).retry(3, backoff).receive_json::<Reply>().await?`。
 #[must_use = "an outbound request does nothing until it is sent"]
@@ -184,22 +186,48 @@ fn target_of(method: &Method, url: &reqwest::Url) -> String {
     format!("{method} {host}{port}{path}")
 }
 
-/// 保留小写词段、数字 id 与 `v1` 这类短段；令牌多是长串、大小写混合或带编码字符，只记长度。
-/// 英文路径词很少超过 15 个字母，连续 16 个以上小写字母按随机令牌处理。
+/// 保留像英文词的小写词段、数字 id 与 `v1`、`sha256` 这类短段；令牌多是长串、大小写混合、带编码字符或字母数字交错，只记长度。
 fn path_template(segment: &str) -> String {
     let bytes = segment.as_bytes();
-    let word = |byte: &u8| byte.is_ascii_lowercase() || matches!(byte, b'-' | b'_' | b'.');
-    let short_words = segment
-        .split(['-', '_', '.'])
-        .all(|part| part.len() <= MAX_WORD_BYTES);
-    let plain = (bytes.len() <= 32 && bytes.iter().all(word) && short_words)
-        || (bytes.len() <= 20 && bytes.iter().all(u8::is_ascii_digit))
-        || (bytes.len() <= 8 && bytes.iter().all(|byte| word(byte) || byte.is_ascii_digit()));
-    if plain {
+    let words = bytes.len() <= 32 && segment.split(['-', '_', '.']).all(looks_like_word);
+    let id = !bytes.is_empty() && bytes.len() <= 20 && bytes.iter().all(u8::is_ascii_digit);
+    let version = bytes.len() <= 8
+        && bytes.iter().any(u8::is_ascii_digit)
+        && bytes
+            .iter()
+            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit())
+        && alternations(bytes) <= 1
+        && segment
+            .split(|character: char| character.is_ascii_digit())
+            .all(looks_like_word);
+    if words || id || version {
         segment.to_owned()
     } else {
         format!("{{{} bytes}}", bytes.len())
     }
+}
+
+/// 全小写且不超过 15 个字母；5 个字母以上的还要至少五分之一是元音、连续辅音不超过 4 个，随机小写串多数过不了。
+fn looks_like_word(part: &str) -> bool {
+    let bytes = part.as_bytes();
+    if bytes.len() > MAX_WORD_BYTES || !bytes.iter().all(u8::is_ascii_lowercase) {
+        return false;
+    }
+    if bytes.len() < 5 {
+        return true;
+    }
+    let vowel = |byte: &u8| matches!(byte, b'a' | b'e' | b'i' | b'o' | b'u' | b'y');
+    let vowels = bytes.iter().filter(|&byte| vowel(byte)).count();
+    let longest = bytes.split(vowel).map(<[u8]>::len).max().unwrap_or(0);
+    vowels * 5 >= bytes.len() && longest <= MAX_CONSONANT_RUN
+}
+
+/// 字母与数字之间切换的次数：`sha256` 是 1，`3f2a9c0d` 是 7。
+fn alternations(bytes: &[u8]) -> usize {
+    bytes
+        .windows(2)
+        .filter(|pair| pair[0].is_ascii_digit() != pair[1].is_ascii_digit())
+        .count()
 }
 
 /// 调用方显式设置的同名 header 优先。
@@ -266,6 +294,18 @@ mod tests {
                 "POST api.example.com/v1/payment_intents/checkout-sessions",
             ),
             ("https://example.com/", "POST example.com/"),
+            (
+                "https://example.com/hooks/abcdefghijklmno-pqrstuvwxyzabcd",
+                "POST example.com/hooks/{31 bytes}",
+            ),
+            (
+                "https://example.com/hooks/3f2a9c0d/kqzvhtrw",
+                "POST example.com/hooks/{8 bytes}/{8 bytes}",
+            ),
+            (
+                "https://api.example.com/v2/oauth2/sha256/index.html",
+                "POST api.example.com/v2/oauth2/sha256/index.html",
+            ),
         ];
         for (url, target) in cases {
             let url = reqwest::Url::parse(url).unwrap();

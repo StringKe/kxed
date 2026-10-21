@@ -166,7 +166,7 @@ fn error_codes_carry_a_domain_and_end_with_a_situation_word() {
 fn error_codes_are_collected_from_with_code_and_code_functions() {
     let source = "const BUSY: &str = \"queue_busy\";\nconst LABEL: &str = \"queue_label\";\nfn kind(&self) -> &'static str { match self { A => \"value\" } }\nimpl CallFailure for E {\n    fn code(&self) -> &'static str {\n        match self {\n            Self::A => \"queue_closed\",\n            Self::B { .. } => BUSY,\n        }\n    }\n}\nfn reject() -> AppErr { AppErr::new(s, m).with_code(\"queue_full\") }\n#[cfg(test)]\nmod tests {\n    fn x() { y.with_code(\"test_only\"); }\n}\n";
     assert_eq!(
-        code_names::collect(source),
+        code_names::collect(source, &code_names::Constants::new()),
         set(&["queue_busy", "queue_closed", "queue_full"])
     );
 }

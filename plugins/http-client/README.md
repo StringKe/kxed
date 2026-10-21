@@ -95,7 +95,7 @@ async fn preview(ctx: AppCtx, url: &str) -> Result<String, AppErr> {
 
 ## 失败分类与状态码
 
-`HttpClientError` 实现 `CallFailure`，handler 里 `?` 转成 `AppErr` 时按下表给状态码与 code。响应体只有固定文案，上游地址只写进 `warn` 日志与 `Display`，日志里的地址只到 host 与路径模板，不含 query：32 字节以内、被 `-`、`_`、`.` 分开的每个词不超过 15 个字母的小写词段，20 位以内的数字 id 与 `v1` 这类短段原样保留，其余路径段（webhook 路径里的令牌多是长串或大小写混合）只记长度，`qwhzkfmrtpxbnlvd` 这类连续 16 个以上小写字母的段按令牌处理，`getUser` 这类驼峰段同样只记长度，例如 `POST hooks.slack.com/services/{9 bytes}/{9 bytes}/{24 bytes}`。
+`HttpClientError` 实现 `CallFailure`，handler 里 `?` 转成 `AppErr` 时按下表给状态码与 code。响应体只有固定文案，上游地址只写进 `warn` 日志与 `Display`，日志里的地址只到 host 与路径模板，不含 query：32 字节以内、被 `-`、`_`、`.` 分开的每个词都像英文词的小写词段（不超过 15 个字母，5 个字母以上的词至少五分之一是元音、连续辅音不超过 4 个，`y` 计作元音），20 位以内的数字 id，与 8 字节以内、字母与数字只切换一次的 `v1`、`sha256` 这类短段原样保留；其余路径段只记长度，例如 `POST hooks.slack.com/services/{9 bytes}/{9 bytes}/{24 bytes}`。webhook 路径里的令牌多是长串、大小写混合或字母数字交错，`qwhzkfmrtpxbnlvd`、`abcdefghijklmno-pqrstuvwxyzabcd` 与 8 位十六进制串都按令牌处理，`getUser` 这类驼峰段同样只记长度。这是按词形的判定，碰巧像英文词的全小写令牌段仍会原样进日志，上游允许时把令牌放在 header 或请求体里。
 
 | 结局 | 变体 | 分类 | 状态码 | code |
 | --- | --- | --- | --- | --- |

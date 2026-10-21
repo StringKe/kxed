@@ -194,7 +194,7 @@ impl Command for ChargeOrder {
 
 之后几行是 rustc 自动附加的信息，可以忽略：
 
-- `required by a bound in ..` 与 `the trait .. is not implemented for ..` 按定义处的路径写出内部名，`on_unimplemented` 与 `#[diagnostic::do_not_recommend]` 都改不了这两行，这些名字登记在 [NAMING 例外表](../../docs/NAMING.md#11-例外表)：`kxed_core::command::erased_entry`、`kxed_core::ConfigCheckOutcome`、`kxed_resident::HandlesAttribute`、`kxed_resident::Handles::handle`、`kxed_resident::Resident::Error`、`kxed_task::TaskSpec::Error`，以及 `#[dispatch]` 展开里的 `kxed::__private::dispatch_local_until` 与 `dispatch_reply_bytes`。
+- `required by a bound in ..` 与 `the trait .. is not implemented for ..` 按定义处的路径写出内部名，`on_unimplemented` 与 `#[diagnostic::do_not_recommend]` 都改不了这两行，这些名字登记在 [NAMING 例外表](../../docs/NAMING.md#11-例外表)：`kxed_core::command::erased_entry`（附带的源码片段里还有它的返回类型 `ErasedCommand`）、`kxed_core::ConfigCheckOutcome`、`kxed_resident::HandlesAttribute`、`kxed_resident::Handles::handle`、`kxed_resident::Resident::Error`、`kxed_task::TaskSpec::Error`，以及 `#[dispatch]` 展开里的 `kxed::__private::dispatch_local_until` 与 `dispatch_reply_bytes`。
 - `#[dispatch]` 的返回值不能跨进程时，首条 `DispatchReplyMustCrossProcesses` 报错之后，这两个函数上的 `Serialize` 与 `Deserialize<'de>` 约束各再报一次同一原因，首条的 note 已点名它们。`CallFailure` 报错还会列出依赖图里其他实现了它的类型。
 - help 与 note 行里的 `TaskErrorIsSerializable`、`TaskErrorMustBeSerializable`、`ResidentErrorCrossesProcesses`、`ResidentErrorMustCrossProcesses`、`DispatchReplyCrossesProcesses`、`DispatchReplyMustCrossProcesses`、`_::ConfigSectionIsDeserializable` 与 `_::ConfigSectionMustDeserialize` 是宏在展开处生成的私有标记 trait 与守卫 struct，只承载首行报错，同样登记在例外表，用户不用实现。
 

@@ -7,6 +7,8 @@ mod cluster_keys;
 #[cfg(test)]
 mod cluster_keys_tests;
 mod code_names;
+#[cfg(test)]
+mod code_names_tests;
 mod code_paths;
 mod codes;
 mod command_names;

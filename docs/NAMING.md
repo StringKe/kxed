@@ -131,7 +131,7 @@ SDUI 与 Fly 组件收 `IntoClosure<bool>` 的开关只有两种形状，同一�
 | --- | --- | --- | --- |
 | 错误码只用 `[a-z0-9_]`，格式为 `<域>_<情形>`，前缀取下面「域词」一行里产生它的那个域；不带域前缀的只有无效输入 `invalid_<物>`（`invalid_json`、`invalid_page`、`invalid_credentials`、`invalid_two_factor`）与下面三张白名单。（机械） | `task_not_found`、`http_client_timeout`、`unauthorized` | `payment_rejected` 出自 http-client，`credentials_conflict` 缺域 | 调用方按 code 分支处理，前缀说明错误来源 |
 | 情形词放在末尾，从「情形词」一行选；无效输入写 `[<域>_]invalid_<物>`，对象就是域本身时写 `<域>_invalid`；没有可用对象写 `<域>_no_<物>`；对象无法完成某个动作写 `<域>_<物>_un<动词>able`。（机械） | `state_not_registered`、`invalid_username`、`task_no_executor`、`task_unreadable` | `payment_error`、`coupon_differs`、`job_panicked`、`queue_full` | 看 code 的末尾就能判断类别 |
-| `violations` 数组里的字段规则 code、SDUI 文案键、Livecell 回执里的 `error.code` 与 WebSocket close frame 的原因（`unauthorized`、`policy_violation`，取 RFC 6455 close code 1008 的名字）是另外的命名空间 | `file_type`、`page_gone`、`policy_violation` | 把 SDUI 文案键当成 AppErr code 检查 | 机械检查只看 `with_code` 的实参与 `code()`、`*_code()` 函数体 |
+| `violations` 数组里的字段规则 code、SDUI 文案键、Livecell 回执里的 `error.code` 与 WebSocket close frame 的原因（`unauthorized`、`policy_violation`，取 RFC 6455 close code 1008 的名字）是另外的命名空间 | `file_type`、`page_gone`、`policy_violation` | 把 SDUI 文案键当成 AppErr code 检查 | 机械检查只看 `with_code` 的实参与 `code()`、`*_code()` 函数体，其中的 `&str` 常量先按本文件、再按全部生产源文件解析 |
 
 域词：`auth`、`authentication`、`authorization`、`cache`、`channel`、`command`、`component`、`cookies`、`csrf`、`database`、`dispatch`、`event`、`fly`、`http`、`http_client`、`livecell`、`maintenance`、`migration`、`notify`、`object_store`、`password`、`policy`、`presence`、`push`、`rate_limit`、`redis`、`resident`、`search`、`seeder`、`session`、`signature`、`task`、`tenant`、`topic`、`totp`、`webhook`。
 
@@ -194,7 +194,7 @@ Livecell 的 WebSocket 回执与 HTTP 命令响应里的 `error.code`（`page_go
 | `kxed::mailbox` | mailbox 的 ask 无路由拒绝与入站 drain 超时 |
 | `kxed::webhook` | 配置了 `webhooks.<name>` 却没有登记来源的提示 |
 | `kxed::stat` | `stat` 命令读不到 `server.addr_file`、改用管理端口 |
-| `kxed::i18n` | Fluent 目录缺少文案键 |
+| `kxed::i18n` | Fluent 目录缺少文案键，以及文案格式化出错（少传参数、未注册函数、`NUMBER` 收到文本参数） |
 
 标签名词表：
 
@@ -317,7 +317,7 @@ placement 是跨 Fabric 与 Resident 的独立域：Resident 侧指标前缀 `kx
 | `crates/smoke/` | 命令末段是动作表里的词 | 只给进程测试用的夹具 binary，命令名是测试场景名（`smoke greet`、`probe ping`），不编进任何应用 |
 | 2026-10-12 及以前的验收记录文件名 | 验收记录命名 | 历史记录不改名，规则从 2026-10-13 起按日期生效 |
 | `Handles::handle`、`Resident::Error`、`TaskSpec::Error` | 无命名规则；登记供编译报错里查名字 | 用户实现的公开 trait 成员，不是隐藏名；rustc 的 E0277 附加行把它们写成定义处的路径，解读同下一行 |
-| `erased_entry`、`ConfigCheckOutcome`、`HandlesAttribute`、`dispatch_local_until`、`dispatch_reply_bytes` | 无命名规则；登记供编译报错里查名字 | 宏展开用的框架内部名，用户不会实现也不会调用；rustc 在宏的 E0277 里附加的 `required by a bound in ..` 与 `the trait .. is not implemented for ..` 两行按定义处的路径写出它们，`on_unimplemented` 与 `#[diagnostic::do_not_recommend]` 改不了这两行；首行、标签与 note 由 `on_unimplemented` 给出，解读见 [macros README 的 E0277 报错](../crates/macros/README.md#e0277-报错) |
+| `erased_entry`、`ErasedCommand`、`ConfigCheckOutcome`、`HandlesAttribute`、`dispatch_local_until`、`dispatch_reply_bytes` | 无命名规则；登记供编译报错里查名字 | 宏展开用的框架内部名，用户不会实现也不会调用；rustc 在宏的 E0277 里附加的 `required by a bound in ..` 与 `the trait .. is not implemented for ..` 两行按定义处的路径写出它们，`on_unimplemented` 与 `#[diagnostic::do_not_recommend]` 改不了这两行；首行、标签与 note 由 `on_unimplemented` 给出，解读见 [macros README 的 E0277 报错](../crates/macros/README.md#e0277-报错) |
 | `TaskErrorIsSerializable`、`TaskErrorMustBeSerializable`、`ResidentErrorCrossesProcesses`、`ResidentErrorMustCrossProcesses`、`DispatchReplyCrossesProcesses`、`DispatchReplyMustCrossProcesses`、`ConfigSectionIsDeserializable`、`ConfigSectionMustDeserialize` | 无命名规则；登记供编译报错里查名字 | `#[task]`、`#[resident]`、`#[dispatch]` 与 `#[derive(ConfigSection)]` 在展开处生成的私有标记 trait 与守卫 struct，只用来承载 `on_unimplemented` 的首行报错；help 与 note 行会写出它们（`ConfigSection` 的两个带 `_::` 前缀），用户不用实现，按首行改法修正即可 |
 
 ## 12. 机械检查的出处

@@ -320,7 +320,7 @@ hash 按实际生效的内容算。覆盖生效后 `content_hash` 用磁盘那�
 | 无 subject，或策略拒绝 | 返回 `RuntimeError::Forbidden`（HTTP 403，WS 拒绝挂载）；组件自己在 mount 中拒绝时返回 `MountError::Component`，kind 为 `Forbidden` | - |
 | 目标路径无法唯一解码 | 直接拒绝 | - |
 | 目标路径属于另一个 guard | `NavigationDecision::Reload`：navigate 返回只含 `redirect` effect 的响应，旧 page 与 revision 不变，浏览器整页加载目标 URL，由首屏按目标路径重新取身份；event 中的 `navigate` 同样改为 `redirect` effect；remount 没有整页加载的出口，按拒绝处理 | - |
-| 授权后端出错 | `NavigationDecision::Unavailable`，不是拒绝：navigate 与 remount 以可重试的 Busy 结束（HTTP 为带 `Retry-After` 的 503） | 计入 `LivecellMetricsSnapshot::navigation_unavailable_total`，告警按窗口合并 |
+| 授权后端出错 | `NavigationDecision::Unavailable`，不是拒绝：navigate 与 remount 以可重试的 Busy 结束（HTTP 为带 `Retry-After` 的 503） | 计入 `kxed_livecell_navigation_unavailable_total`（快照字段同名），告警按窗口合并 |
 | 既未装载 `AuthPlugin` 也未装载 `AuthorizationPlugin` | 没有裁决入口，这些路径保持放行，与首屏在同等情况下的行为一致 | - |
 
 裁决按页面路径进行，覆盖不经过 HTTP router 的全部入口。`NavigationAuthorizeRequest.reason` 是 `#[non_exhaustive] AuthorizeReason`（engine 与 `kxed_plugin_livecell` 都导出），宿主据此区分裁决发生的位置：
@@ -500,7 +500,7 @@ handler 之后的上传复核、推送渲染与 page 摘除不设等锁期限：
 
 navigate 与事件内导航的目标 mount 以所在命令的截止时刻为期限，命令外层期限在此之上多留 100 ms，mount 超时因此总由 mount 自己判定：目标组件进入待释放队列，旧 page 保持原状，命令以 `MountError::Timeout` 失败。目标 mount 成功后，旧组件的 `drop_component` 同样只等到命令截止时刻，到期未完成的旧组件进入待释放队列，命令照常返回新 page，响应的 command error 记下这次收尾失败，新 page 不会因外层期限被丢弃。
 
-三类超时分别计入 `LivecellMetricsSnapshot::command_lock_timeout_total`、`command_timeout_total` 与 `mount_timeout_total`，告警按窗口合并。组件 mount、拒绝后的释放与摘除后的释放途中被取消（首屏 GET 断开、转发方撤回、命令期限）时，组件回到待释放队列，由 sweep 或 shutdown 执行 `drop_component`；摘除 page 的 page 表、topic 索引与 session 登记在释放之前同步完成。
+三类超时分别计入 `kxed_livecell_command_lock_timeout_total`、`kxed_livecell_command_timeout_total` 与 `kxed_livecell_mount_timeout_total`，`LivecellMetricsSnapshot` 的字段同名，告警按窗口合并。组件 mount、拒绝后的释放与摘除后的释放途中被取消（首屏 GET 断开、转发方撤回、命令期限）时，组件回到待释放队列，由 sweep 或 shutdown 执行 `drop_component`；摘除 page 的 page 表、topic 索引与 session 登记在释放之前同步完成。
 
 runtime 调用组件代码的每个入口都截住 panic，panic 不会穿出 runtime：
 
@@ -661,7 +661,7 @@ resume lease 按 page 记录最近有效请求时间和活动连接数，page �
 
 adapter 以 `livecell-page-sweep` managed task 按 `sweep_interval` 周期调用 `sweep_expired`，sweep 的睡眠与释放两段都响应 plugin stop，被打断的释放回到队列由 shutdown 收尾。runtime 只在 mount 遇到满载时全量清理过期 page 后再判定一次名额，常态 mount 不扫描 lease；connect 与 command handle 前只复核命令指向的 page（重放退役 page 时连同其后继 page），topic push 前只复核该 topic 的订阅 page；断线不能永久保留 component 或 topic membership。
 
-过期判定是不可取消的同步步骤：page 从 page 表、topic 索引与 session 登记摘除并标记退役，component 换出进入待释放队列，mount、connect、command 与 push 路径被取消时不会留下半摘除的 page。待释放队列里的 `drop_component` 只由周期 sweep 与 shutdown 执行，执行中途被取消的条目放回队列，下一轮 sweep 或 shutdown 继续释放；队列长度见 `kxed_livecell_retiring_components`。sweep 与 shutdown 中的每次 `drop_component` 都以 `drop_timeout` 为期限，超时的组件按释放失败放弃，不再阻塞 sweep 或 shutdown，计入 `LivecellMetricsSnapshot::drop_timeout_total`；shutdown 窗口另按子预算封顶（见 8.3 的优雅下线），窗口先到时剩余组件只汇总告警，不计入 `drop_timeout_total`；队列长度达到 `max_retiring_components` 时新摘除的组件不再排队，直接放弃并计入 `retiring_overflow_total`，告警按窗口合并。
+过期判定是不可取消的同步步骤：page 从 page 表、topic 索引与 session 登记摘除并标记退役，component 换出进入待释放队列，mount、connect、command 与 push 路径被取消时不会留下半摘除的 page。待释放队列里的 `drop_component` 只由周期 sweep 与 shutdown 执行，执行中途被取消的条目放回队列，下一轮 sweep 或 shutdown 继续释放；队列长度见 `kxed_livecell_retiring_components`。sweep 与 shutdown 中的每次 `drop_component` 都以 `drop_timeout` 为期限，超时的组件按释放失败放弃，不再阻塞 sweep 或 shutdown，计入 `kxed_livecell_drop_timeout_total`；shutdown 窗口另按子预算封顶（见 8.3 的优雅下线），窗口先到时剩余组件只汇总告警，不计入 `drop_timeout_total`；队列长度达到 `max_retiring_components` 时新摘除的组件不再排队，直接放弃并计入 `retiring_overflow_total`，告警按窗口合并。
 
 mount 在构造 component、调用 `component.mount()` 之前，在 page 表锁内按「已登记 page + 在途 mount」对照 `max_pages` 原子预留一个名额，登记完成或 mount 失败时归还；满载的 mount 不执行业务 mount 副作用，直接以容量拒绝结束，并发 mount 不会各自通过检查后一起越过上限。替换本进程仍在册旧 page 的重挂不占预留。
 

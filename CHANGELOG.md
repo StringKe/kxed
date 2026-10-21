@@ -844,6 +844,7 @@
 - Livecell runtime 换页时记下离开那一页的滚动位置，站内导航或浏览器后退回到同一地址时恢复，Fly 从详情或编辑回到列表时停在原来那一行附近。见 [LIVECELL 页面和状态生命周期](docs/LIVECELL.md#7-页面和状态生命周期)。
 - `Cache::acquire(key, owner, ttl)`：以 `owner` 占住 key 的租约，`SET NX` 结局未知时读回比对 `owner` 给出确定结论；命令单实例互斥写成一行。见 [cache 的 Cache 句柄](plugins/cache/README.md#cache-句柄)。
 - `IdentitySetError` 实现 `CallFailure` 与到 `AppErr` 的转换（500 `authentication_internal`，`Settled`，响应体固定为 `internal error`），自写认证中间件里 `set_identity(..)?` 直接可用；SPEC 写明 `invalid_identity` 的 400 只归因调用方输入，值来自数据库或认证方时改写 `.map_err(AppErr::internal)?`。见 [SPEC 的 AppErr 与错误响应](docs/SPEC.md#apperr-与错误响应)。
+- Livecell 的 `/metrics` 补六个计数器，与 `LivecellMetricsSnapshot` 的同名字段读同一个值：`kxed_livecell_command_timeout_total`、`kxed_livecell_command_lock_timeout_total`、`kxed_livecell_mount_timeout_total`、`kxed_livecell_navigation_unavailable_total`、`kxed_livecell_drop_timeout_total` 与 `kxed_livecell_retiring_overflow_total`。见 [LIVECELL 的组件错误](docs/LIVECELL.md#组件错误)。
 
 ### 变更
 
@@ -1042,6 +1043,7 @@
 - 已读通知不再用 `opacity: 0.7` 弱化：标题与正文取次要文字色 `--kxed-muted`，色条换成边框色，对比度不低于 4.5:1。
 - Cache 进程内后端的锁表有界：每进程至多 65536 把同时存活的锁，满时新 key 的 `try_lock` 与 `run_exclusive` 返回 `CacheError::Unavailable`（503 `cache_unavailable`）并写一条 warn；到期的锁按到期顺序弹出，取锁不再在全局锁下扫描全表。见 [LIMITS](docs/LIMITS.md)。
 - Cache 文档的 Redis 淘汰策略统一为锁与缓存共用的 Redis 要求 `noeviction`，EC2 与 Kubernetes 部署文档不再把 `volatile-*` 列为可选项，并写出锁 key `kxed:cache:<prefix>:lock:<key>`；HTTP 防重复提交改为 `insert_if_absent` 按时间窗去重，`run_exclusive` 只用于同一时刻只跑一份。见 [cache README 的 Redis 后端](plugins/cache/README.md#redis-后端)。
+- notify 与 search 的 outbox 领取索引 `kxed_notify_outbox_claim`、`kxed_search_outbox_claim` 的列序由 `(lease_until, id)` 改为 `(id, lease_until)`：领取语句按 id 序取到期行，原列序下规划器可能取出全部到期行再排序，积压大时每轮成本随积压增长；现在沿索引过滤并在 LIMIT 处停下。已建出旧索引的库保留旧列序：search 的索引删掉后下次启动按新列序重建；notify 的建表迁移不会重跑，手动删掉旧索引后执行 `CREATE INDEX kxed_notify_outbox_claim ON kxed_notify_outbox (id, lease_until)`。
 
 ### 修复
 
@@ -1168,6 +1170,7 @@
 - Fly 桌面折叠侧栏后原来只剩一列空白：条目没有图标也没有说明。现在没有图标的条目显示首字，悬停或聚焦给出名称 Tooltip。见 [SDUI 的布局与导航](docs/SDUI.md#布局与导航)。
 - 左右方向的 Popover、HoverCard 与 Tooltip 在从右到左书写时缩放原点仍指向触发器；Markdown 行内代码、`Code` 与 Rating 半星的字号改读字阶 token，主题改字阶后一起变化。
 - SDUI 与 Fly 的按下反馈覆盖全部可点控件：图标键、账户与租户触发器、分页、页签、分段选项、日历格与条目内小按钮下移 1px 并叠一层文字色底，菜单项、选项、树行与导航项只叠底色，读新 token `--kxed-press-shift` 与 `--kxed-press-tint`，禁用与只读的 ToggleButtons、Chip、分段选项与 Transfer 行没有按下反馈，禁用与只读的日期字段打不开日历；Slider 的已选段在从右到左书写时从右画；Menu 与 LightFilter 浮层的视口留白改读 `--kxed-space-4`；简体中文的「切换到」「移除」「包含未知条目」后不再加空格；英文删除确认的资源名写句中形式（`Delete this order?`），Fly 目录新增参数 `$resource_inline`，覆写 `fly-delete-confirm` 的应用不受影响。见 [SDUI 的尺寸表](docs/SDUI.md#尺寸体系)。
+- http-client 失败日志的路径脱敏收紧：小写词段的每个词在 5 个字母以上时要像英文词（至少五分之一是元音、连续辅音不超过 4 个），8 字节以内的字母数字段只在字母与数字切换一次时保留，`abcdefghijklmno-pqrstuvwxyzabcd` 与 8 位十六进制令牌不再原样进日志。见 [http-client README](plugins/http-client/README.md)。
 
 ### 仓库
 

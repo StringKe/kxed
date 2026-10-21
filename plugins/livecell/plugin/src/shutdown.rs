@@ -101,6 +101,11 @@ mod tests {
 
         assert!(spent >= drop_timeout && spent < WINDOW_FLOOR, "{spent:?}");
         assert_eq!(runtime.metrics_snapshot().drop_timeout_total, 1);
+        let rendered = crate::metrics::runtime_metrics(Some(&runtime));
+        assert!(
+            rendered.contains("\nkxed_livecell_drop_timeout_total 1\n"),
+            "{rendered}"
+        );
     }
 
     #[tokio::test(start_paused = true)]

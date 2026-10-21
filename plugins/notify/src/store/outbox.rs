@@ -74,11 +74,9 @@ pub(crate) async fn claim<C: ConnectionTrait>(
     limit: u32,
 ) -> Result<Vec<Delivery>, NotifyError> {
     let backend = db.get_database_backend();
-    let candidates =
-        format!("SELECT id FROM {OUTBOX_TABLE} WHERE lease_until <= ? ORDER BY id LIMIT ?");
     let values = vec![now.into(), i64::from(limit).into()];
     let rows = db
-        .query_all_raw(statement(backend, &candidates, values))
+        .query_all_raw(statement(backend, &candidates(), values))
         .await
         .map_err(failed("notify outbox claim"))?;
     let ids = rows
@@ -108,6 +106,11 @@ pub(crate) async fn claim<C: ConnectionTrait>(
     rows.iter()
         .map(|row| read_row(row, int(row, 0)?, 2, int32(row, 1)?))
         .collect()
+}
+
+/// 按 id 领取，一批里同一收件人的行按写入顺序逐条投递；按 `lease_until` 排序会让退避后的重试行排到新行后面。
+fn candidates() -> String {
+    format!("SELECT id FROM {OUTBOX_TABLE} WHERE lease_until <= ? ORDER BY id LIMIT ?")
 }
 
 /// 只删除仍由本令牌持有的行：租约过期后被他人接手的行交给接手者处理。
@@ -184,4 +187,50 @@ pub(crate) async fn surrender<C: ConnectionTrait>(
         .await
         .map_err(failed("notify outbox release"))?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::candidates;
+    use crate::store::schema::create_statements;
+    use crate::store::OUTBOX_TABLE;
+    use kxed_plugin_seaorm::sea_orm::{ConnectOptions, ConnectionTrait, Database, Statement};
+    use kxed_plugin_seaorm::SqlDialect;
+
+    /// 统计显示只有少数行到期时，领取仍沿 id 序在 LIMIT 处停下，查询计划里没有为 ORDER BY 建的临时 B 树。
+    /// 没有统计时 SQLite 本来就按 rowid 扫描，所以先写入租约各不相同的行再 ANALYZE。
+    #[tokio::test]
+    async fn claim_candidates_follow_id_order_instead_of_sorting_due_rows() {
+        let mut options = ConnectOptions::new("sqlite::memory:");
+        options.max_connections(1).min_connections(1);
+        let db = Database::connect(options).await.unwrap();
+        for statement in create_statements(SqlDialect::Sqlite) {
+            db.execute_unprepared(&statement).await.unwrap();
+        }
+        db.execute_unprepared(&format!(
+            "WITH RECURSIVE n(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM n WHERE x < 2000) \
+             INSERT INTO {OUTBOX_TABLE} (notification_id, channel, recipient_kind, recipient_id, \
+             name, body, created_at, lease_until) \
+             SELECT 'n', 'push', 'user', 'u', 'paid', '{{}}', x, x FROM n"
+        ))
+        .await
+        .unwrap();
+        db.execute_unprepared("ANALYZE").await.unwrap();
+        let sql = candidates().replacen('?', "5", 1).replacen('?', "100", 1);
+        let rows = db
+            .query_all_raw(Statement::from_string(
+                db.get_database_backend(),
+                format!("EXPLAIN QUERY PLAN {sql}"),
+            ))
+            .await
+            .unwrap();
+        let plan: Vec<String> = rows
+            .iter()
+            .map(|row| row.try_get_by_index::<String>(3).unwrap())
+            .collect();
+        assert!(
+            plan.iter().all(|step| !step.contains("TEMP B-TREE")),
+            "{plan:?}"
+        );
+    }
 }

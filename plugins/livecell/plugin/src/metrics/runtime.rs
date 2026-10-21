@@ -83,6 +83,16 @@ fn render(stats: &LivecellMetricsSnapshot) -> String {
         "Livecell session pushes replaced by a lag marker because the byte budget was full.",
         stats.session_push_lag_total,
     );
+    for (family, help, value) in [
+        ("kxed_livecell_retiring_overflow_total", "Retired Livecell components dropped without drop_component because the retiring queue was full.", stats.retiring_overflow_total),
+        ("kxed_livecell_drop_timeout_total", "Livecell drop_component calls abandoned after drop_timeout.", stats.drop_timeout_total),
+        ("kxed_livecell_command_timeout_total", "Livecell commands and read-only queries that exceeded command_timeout and retired their page.", stats.command_timeout_total),
+        ("kxed_livecell_command_lock_timeout_total", "Livecell waits for a page lock that exceeded command_timeout.", stats.command_lock_timeout_total),
+        ("kxed_livecell_mount_timeout_total", "Livecell component mounts that exceeded command_timeout.", stats.mount_timeout_total),
+        ("kxed_livecell_navigation_unavailable_total", "Livecell navigations rejected as busy because the authorization backend was unavailable.", stats.navigation_unavailable_total),
+    ] {
+        counter(&mut out, family, help, value);
+    }
     gauge(
         &mut out,
         "kxed_livecell_upload_in_flight_bytes",
@@ -206,6 +216,12 @@ mod tests {
             "kxed_livecell_retiring_components 0",
             "kxed_livecell_command_busy_reject_total 0",
             "kxed_livecell_session_push_lag_total 0",
+            "kxed_livecell_retiring_overflow_total 0",
+            "kxed_livecell_drop_timeout_total 0",
+            "kxed_livecell_command_timeout_total 0",
+            "kxed_livecell_command_lock_timeout_total 0",
+            "kxed_livecell_mount_timeout_total 0",
+            "kxed_livecell_navigation_unavailable_total 0",
             "kxed_livecell_upload_budget_reject_total 0",
             "kxed_livecell_upload_handler_total{outcome=\"invalid\"} 0",
             "kxed_livecell_upload_handler_total{outcome=\"unavailable\"} 0",
