@@ -1162,7 +1162,7 @@ SDUI、Fly 与第三方组件共用一套设计系统：颜色、阴影、圆角
 | 表格行内操作 | - | 22 | - | 4 | 14 | `--kxed-control-height-compact` 的 subtle 按钮（`Variant::Ghost`），不撑高行；空态与读取失败里的动作（如重试）在 `.kxed-table-state-actions` 里，按按钮自身档位显示 |
 | Wizard 步骤序号 | 24 | 32 | 40 | 50% | sm 12、md 14、lg 16 | `--kxed-step-icon`，xs 与 sm 同档 |
 | 折叠面板标题行 | 30 | 32 | 40 | 外框 md 8 | sm 12/20、md 14/22、lg 16/24 | md 读 `--kxed-row-height-dense`，sm 读 `--kxed-control-height-sm`，lg 读 `--kxed-row-height-default`，xs 与 sm 同档；额外操作区与标题行同高 |
-| Card 头部最小高 / 内边距 | 40 / 12 | 48 / 16 | 56 / 24 | md 8 | 标题 sm 14/22、md 16/24、lg 20/28 | 头部读 `--kxed-card-header-height-sm/md/lg`，上下内边距 2，内边距读 `--kxed-space-3/4/5`，xs 与 sm 同档；extra、正文、底部与分区里的控件不变档，extra 里的 md 按钮（36）在 sm 头部里也放得下，各档带不带 extra 头部同高 |
+| Card 头部最小高 / 内边距 | 40 / 12 | 48 / 16 | 56 / 24 | md 8 | 标题 sm 14/22、md 16/24、lg 20/28 | 头部按 border-box 读 `--kxed-card-header-height-sm/md/lg`，外框含 1px 底边正好是 40/48/56，上下内边距 0、内容垂直居中，左右内边距读 `--kxed-space-3/4/5`，xs 与 sm 同档；extra、正文、底部与分区里的控件不变档，extra 里的 md 按钮（36）在 sm 头部 39 的内容区里也放得下，各档带不带 extra 头部同高 |
 | Timeline 圆点 | 16 | 20 | 24 | 50% | sm 12/20、md 14/22、lg 16/24，时间标签 sm 与 md 12、lg 14 | 圆点读 `--kxed-timeline-bullet-size-sm/md/lg`，条目最小高读 `--kxed-row-height-dense/default/comfortable`，条目间距 16/24/32，xs 与 sm 同档 |
 | Modal | 380 | 440 | 620，xl 780 | md 8 | - | 内边距 24，shadow-xl，与 Drawer 共用宽度阶梯 |
 | Drawer | 380 | 440 | 620，xl 780，full | 0 | - | 头部最小高 60（`--kxed-drawer-header-height`） |

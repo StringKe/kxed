@@ -1059,7 +1059,7 @@
 ### 修复
 
 - `FlyAccountPlugin` 停机时卸载 `FlyAccounts` 与撤回 guard 绑定各自执行，取账户 service 失败不再跳过卸载，同一个 `FlyAccounts` 停机后可以再次 start。见 [FLY 的账户与会话](docs/FLY.md#账户与会话)。
-- SDUI Card 头部上下内边距由 8px 收为 2px：extra 里放 md 按钮时，sm 卡片头部不再被撑到与 md 同高，各档带不带 extra 都是 40/48/56px。见 [SDUI 尺寸体系](docs/SDUI.md#尺寸体系)。
+- SDUI Card 头部按 border-box 计算、上下内边距为 0，外框正好等于 `--kxed-card-header-height-sm/md/lg`（40/48/56px），不再比档位高出 8px 上下内边距与 1px 底边（原为 57/65/73px）；extra 里的 md 按钮（36px）在 sm 头部里放得下，各档带不带 extra 同高。见 [SDUI 尺寸体系](docs/SDUI.md#尺寸体系)。
 - `DbErr::BackendNotSupported` 转成的 `AppErr` 由 `Indeterminate` 改为 `Settled`、`may_have_executed()` 为假，状态仍是 500，code 见 [database-backend-unsupported](docs/UPGRADING.md#database-backend-unsupported)：SeaORM 在发出语句之前就返回这个错误，`CallRetry::idempotent()`、at_least_once 的 Task 与 durable 订阅不再重发必然失败的调用。见 [SPEC 3.2](docs/SPEC.md#32-官方插件和请求-pipeline)。
 - 界面细节：分页页码、页签、日期触发器、日历格等下移 1px 的控件补上与 Button 同档的 transform 过渡，按下与松开都平滑；按钮忙碌旋转指示的边长随 `data-kxed-size` 取档；日历格内边距改读 `--kxed-space-half`，月历面板宽由七个日格定出，不再随整行宽的触发框把日格拉到两百多像素；Fly 资源页「请求无效」结果页的标题改为短状态名（新增文案 key `fly-invalid-request-title`），原来的整句建议只作说明。见 [SDUI 交互状态](docs/SDUI.md#交互状态)。
 - 375px 宽的视口上 Modal 面板不再按 27.5rem 撑出视口：遮罩层的网格列改为视口内宽，面板按宽度阶梯与视口两者取小，Fly 用户页行内动作的确认弹窗在窄屏上完整显示。见 [SDUI 的浮层](docs/SDUI.md#浮层)。

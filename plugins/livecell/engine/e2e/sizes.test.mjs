@@ -81,21 +81,32 @@ test('card and timeline sizes do not reach the controls inside them', async () =
   })
 })
 
-// extra 里的 md 按钮不撑高头部：同一档的 Card 带不带 extra 按钮，头部一样高。
+// 头部外框等于所在档的 --kxed-card-header-height-*，extra 里的 md 按钮不撑高头部：同一档带不带 extra 按钮一样高。
 test('a md button in the card extra keeps the header at the height of its tier', async () => {
   await within(await open(browser, '/sizes', LIGHT), async (page) => {
-    const heights = await page.evaluate(() =>
-      Object.fromEntries(
-        ['xs', 'sm', 'md', 'lg'].map((tier) => {
+    const heights = await page.evaluate(() => {
+      const token = (name) => {
+        const probe = document.createElement('div')
+        probe.style.height = `var(${name})`
+        document.body.append(probe)
+        const height = probe.getBoundingClientRect().height
+        probe.remove()
+        return height
+      }
+      const tokens = { xs: 'sm', sm: 'sm', md: 'md', lg: 'lg' }
+      return Object.fromEntries(
+        Object.entries(tokens).map(([tier, step]) => {
           const header = (component) => document.querySelector(`[data-size-sample="${component}-${tier}"] .kxed-card-header`)?.getBoundingClientRect().height
           const button = document.querySelector(`[data-size-sample="card-extra-${tier}"] .kxed-card-extra .kxed-button`)?.getBoundingClientRect().height
-          return [tier, { plain: header('card'), extra: header('card-extra'), button }]
+          return [tier, { plain: header('card'), extra: header('card-extra'), button, token: token(`--kxed-card-header-height-${step}`) }]
         }),
-      ),
-    )
+      )
+    })
     const summary = JSON.stringify(heights)
-    for (const { plain, extra, button } of Object.values(heights)) {
+    for (const { plain, extra, button, token } of Object.values(heights)) {
       assert.ok(button > 0, summary)
+      assert.ok(token > 0, summary)
+      assert.equal(Math.round(plain), Math.round(token), summary)
       assert.equal(Math.round(extra), Math.round(plain), summary)
     }
   })
