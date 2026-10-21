@@ -15,7 +15,11 @@
   display: none;
 }
 
+/* 档位只写在页签条上，面板正文不继承：高度与同档按钮同读 --kxed-control-height-*，xs 与 sm 取 12 号字，lg 取 16 号字。 */
 .kxed-tab-list {
+  --kxed-tab-height: var(--kxed-control-height-md);
+  --kxed-tab-px: var(--kxed-space-4);
+  --kxed-tab-font-size: var(--kxed-font-size-sm);
   position: relative;
   display: flex;
   gap: 0;
@@ -24,21 +28,39 @@
   box-shadow: inset 0 -2px 0 var(--kxed-divider);
 }
 
+.kxed-tab-list[data-kxed-size="xs"] {
+  --kxed-tab-height: var(--kxed-control-height-xs);
+  --kxed-tab-px: var(--kxed-space-2);
+  --kxed-tab-font-size: var(--kxed-font-size-xs);
+}
+
+.kxed-tab-list[data-kxed-size="sm"] {
+  --kxed-tab-height: var(--kxed-control-height-sm);
+  --kxed-tab-px: var(--kxed-space-3);
+  --kxed-tab-font-size: var(--kxed-font-size-xs);
+}
+
+.kxed-tab-list[data-kxed-size="lg"] {
+  --kxed-tab-height: var(--kxed-control-height-lg);
+  --kxed-tab-px: var(--kxed-space-5);
+  --kxed-tab-font-size: var(--kxed-font-size-md);
+}
+
 .kxed-tab {
   box-sizing: border-box;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  height: var(--kxed-control-height-md);
+  height: var(--kxed-tab-height);
   border: 0;
   border-bottom: 2px solid transparent;
   border-start-start-radius: var(--kxed-radius);
   border-start-end-radius: var(--kxed-radius);
-  padding: 0 var(--kxed-space-4);
+  padding: 0 var(--kxed-tab-px);
   background: transparent;
   color: var(--kxed-text);
   font: inherit;
-  font-size: var(--kxed-font-size-sm);
+  font-size: var(--kxed-tab-font-size);
   font-weight: var(--kxed-font-weight-regular);
   line-height: 1;
   white-space: nowrap;

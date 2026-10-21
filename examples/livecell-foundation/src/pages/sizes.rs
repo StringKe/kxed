@@ -1,10 +1,11 @@
-//! 尺寸页：Badge、Tag、Avatar、Spin、Progress（线型、环形、仪表盘）、RingProgress 与 Descriptions 各按 xs、sm、md、lg 四档渲染一遍，
-//! 每个样本带 `data-size-sample="{组件}-{档位}"`，浏览器回归据此核对 xs 不大于 sm，sm、md、lg 逐档变大。
+//! 尺寸页：Badge、Tag、Avatar、Spin、Progress（线型、环形、仪表盘）、RingProgress、Descriptions、Tabs、Collapse 与 Menu
+//! 各按 xs、sm、md、lg 四档渲染一遍，每个样本带 `data-size-sample="{组件}-{档位}"`，浏览器回归据此核对 xs 不大于 sm，sm、md、lg 逐档变大。
 
 use kxed::plugins::livecell::elements::{HtmlDiv, HtmlH1, HtmlH2, HtmlSection, ToHtml};
 use kxed::plugins::livecell::sdui::{
-    Avatar, Badge, Color, Html, Infolist, LiveComponent, Progress, ProgressKind, RenderCtx,
-    RingProgress, RingSection, SchemaRender, Size, Spin, Tag, TextEntry,
+    Avatar, Badge, Collapse, CollapsePanel, Color, Html, Infolist, Link, LiveComponent, Menu,
+    MenuItem, Progress, ProgressKind, RenderCtx, RingProgress, RingSection, SchemaRender, Size,
+    Spin, Tab, Tabs, Tag, TextEntry,
 };
 use kxed::serde_json::json;
 
@@ -59,6 +60,28 @@ impl LiveComponent for SizesPage {
                     Infolist::make(json!({"name": "kxed", "plan": "pro"}))
                         .entry(TextEntry::make("name"))
                         .entry(TextEntry::make("plan"))
+                        .size(size),
+                )
+            }))
+            .child(ladder("tabs", |size| {
+                ctx.render(
+                    Tabs::make(format!("tabs-{}", size.name()))
+                        .tabs([Tab::make("Overview"), Tab::make("Activity")])
+                        .size(size),
+                )
+            }))
+            .child(ladder("collapse", |size| {
+                ctx.render(
+                    Collapse::make(format!("collapse-{}", size.name()))
+                        .panel(CollapsePanel::make("billing", "Billing"))
+                        .size(size),
+                )
+            }))
+            .child(ladder("menu", |size| {
+                ctx.render(
+                    Menu::make("More")
+                        .key(format!("menu-{}", size.name()))
+                        .item(MenuItem::link(Link::make("Users", "/users")))
                         .size(size),
                 )
             }))

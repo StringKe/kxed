@@ -184,6 +184,33 @@ fn generic_operation_errors_keep_their_kind_and_translate() {
     );
 }
 
+/// 关联失败会显示给运营人员，文案用「上级记录」「租户」这类业务说法，不出现服务内部的 scope 与 owner。
+#[test]
+fn relation_errors_use_business_wording() {
+    let (en, zh) = (bare("en"), bare("zh-CN"));
+    for key in [
+        "fly-error-owner-not-found",
+        "fly-error-owned-elsewhere",
+        "fly-error-relation-scope",
+        "fly-error-relation-not-nullable",
+        "fly-error-relation-owner-fixed",
+    ] {
+        let chinese = text(&zh, key, &[]);
+        assert_ne!(chinese, key);
+        for internal in ["数据范围", "所属记录", "所属关系"] {
+            assert!(!chinese.contains(internal), "{key}: {chinese}");
+        }
+        let english = text(&en, key, &[]).to_lowercase();
+        for internal in ["scope", "owner"] {
+            assert!(!english.contains(internal), "{key}: {english}");
+        }
+    }
+    assert_eq!(
+        text(&zh, "fly-error-owned-elsewhere", &[]),
+        "这条记录已挂在另一条上级记录下，请先在原上级记录里移除它"
+    );
+}
+
 #[test]
 fn the_seeded_builder_carries_sdui_and_fly_messages() {
     let catalog = catalog_builder().unwrap().build();

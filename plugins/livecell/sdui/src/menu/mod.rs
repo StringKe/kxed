@@ -10,7 +10,7 @@ pub use item::MenuItem;
 
 use crate::actions::chrome::ActionChrome;
 use crate::overlay::{state_key, DROPDOWN_TRANSITION};
-use crate::schema::{Closure, ClosureCtx, ElementKind, IntoClosure, SchemaComponent};
+use crate::schema::{Closure, ClosureCtx, ElementKind, IntoClosure, SchemaComponent, Size};
 use crate::{Action, Html, HtmlButton, HtmlDiv, Link, Popconfirm, ToHtml};
 
 const TRIGGER: ElementKind = ElementKind::new("kxed-menu-trigger");
@@ -158,6 +158,10 @@ impl Menu {
             .attr("x-ref", PANEL_REF)
             .attr("x-show", "open")
             .attr("x-cloak", "");
+        // 菜单项与触发按钮取同一档，子菜单继承根面板的档位。
+        if let Some(size) = self.chrome.size.get(ctx).data_value() {
+            panel = panel.data(Size::DATA, size);
+        }
         for (name, value) in DROPDOWN_TRANSITION {
             panel = panel.attr(name, value);
         }

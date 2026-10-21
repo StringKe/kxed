@@ -113,6 +113,49 @@ test('a tree select expands a node on the server and shows the chosen leaf in it
   })
 })
 
+// 收起时服务端不再渲染子层：扩展把它放回原处，inert 地反向播放 kxed-slide 并收拢高度，播完才离开 DOM；减少动态效果时直接移除。
+test('collapsing a tree node plays the child group out before it leaves the DOM', async () => {
+  const opened = await open(browser, PATH, LIGHT)
+  await within(opened, async (page) => {
+    const field = page.locator('[data-livecell-field="region_md"]')
+    const toggle = field.locator('[role="treeitem"]', { hasText: 'Asia' }).first().locator('.kxed-tree-toggle').first()
+    const group = field.locator('.kxed-tree-group')
+    const leaving = () =>
+      page.evaluate(
+        () =>
+          new Promise((resolve) => {
+            const observer = new MutationObserver(() => {
+              const node = document.querySelector('[data-livecell-field="region_md"] .kxed-tree-group[data-state="leaving"]')
+              if (!node) return
+              observer.disconnect()
+              resolve({ inert: node.inert, animation: getComputedStyle(node).animationName })
+            })
+            observer.observe(document.body, { subtree: true, childList: true, attributes: true })
+          }),
+      )
+    await page.locator('#region_md').click()
+    await toggle.click()
+    await group.first().waitFor({ state: 'visible' })
+    const seen = leaving()
+    await toggle.click()
+    assert.deepEqual(await seen, { inert: true, animation: 'kxed-slide' })
+    await group.first().waitFor({ state: 'detached' })
+
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await toggle.click()
+    await group.first().waitFor({ state: 'visible' })
+    await page.evaluate(() => {
+      window.__kxedTreeLeaving = false
+      new MutationObserver(() => {
+        if (document.querySelector('.kxed-tree-group[data-state="leaving"]')) window.__kxedTreeLeaving = true
+      }).observe(document.body, { subtree: true, childList: true, attributes: true })
+    })
+    await toggle.click()
+    await group.first().waitFor({ state: 'detached' })
+    assert.equal(await page.evaluate(() => window.__kxedTreeLeaving), false, 'reduced motion removes the group at once')
+  })
+})
+
 test('multiple tree select values share the tag pill: tier height and font, a focusable remove key and Backspace on the trigger', async () => {
   const opened = await open(browser, PATH, LIGHT)
   await within(opened, async (page) => {

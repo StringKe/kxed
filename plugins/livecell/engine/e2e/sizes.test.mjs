@@ -14,8 +14,11 @@ afterAll(async () => {
   await browser?.close()
 })
 
-// 每个组件量哪个元素的哪一维：线型进度量轨道高度，Descriptions 量条目行距，其余量自身盒子。
+// 每个组件量哪个元素的哪一维：线型进度量轨道高度，Descriptions 量条目行距，菜单面板收起时量菜单项的计算 min-height，其余量自身盒子。
 const MEASURES = [
+  ['tabs', '.kxed-tab', 'height'],
+  ['collapse', '.kxed-collapse-header', 'height'],
+  ['menu', '.kxed-menu-panel .kxed-menu-item', 'min-height'],
   ['badge', '.kxed-badge', 'height'],
   ['tag', '.kxed-tag', 'height'],
   ['avatar', '.kxed-avatar', 'width'],
@@ -39,6 +42,7 @@ test('every sized display component keeps xs no larger than sm and grows from sm
             // Spin 的点在旋转，外接盒随角度变化，先取消动画再量。
             for (const animation of element.getAnimations({ subtree: true })) animation.cancel()
             if (name === 'row-gap') return Number.parseFloat(getComputedStyle(element).rowGap)
+            if (name === 'min-height') return Number.parseFloat(getComputedStyle(element).minHeight)
             return element.getBoundingClientRect()[name]
           }, dimension)
       }

@@ -1,5 +1,5 @@
 use crate::layouts::{tab_url_key, Tab, TabPlacement, Tabs};
-use crate::{Html, Schema, TextInput};
+use crate::{Html, Schema, Size, TextInput};
 
 fn account_tabs() -> Tabs {
     Tabs::make("account tabs").tabs([
@@ -24,6 +24,22 @@ fn tabs_render_accessible_alpine_local_state_without_server_binding() {
     assert!(html.contains("x-on:click=\"active = 0\""));
     assert!(html.contains("x-cloak=\"\""));
     assert!(!html.contains("data-livecell-navigate"));
+}
+
+/// 档位只写在页签条上：面板正文里的字段不跟着变档，md 不写属性。
+#[test]
+fn tab_size_marks_only_the_tablist() {
+    for (size, value) in [(Size::Xs, "xs"), (Size::Sm, "sm"), (Size::Lg, "lg")] {
+        let html = account_tabs().size(size).render().into_string();
+        let attribute = format!("data-kxed-size=\"{value}\"");
+        assert_eq!(html.matches(&attribute).count(), 1, "{html}");
+        let at = html.find("role=\"tablist\"").unwrap();
+        let start = html[..at].rfind('<').unwrap();
+        let end = at + html[at..].find('>').unwrap();
+        assert!(html[start..end].contains(&attribute), "{html}");
+    }
+    let md = account_tabs().size(Size::Md).render().into_string();
+    assert!(!md.contains("data-kxed-size"), "{md}");
 }
 
 #[test]

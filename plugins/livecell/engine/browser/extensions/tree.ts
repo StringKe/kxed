@@ -1,5 +1,6 @@
 import type { KxedBrowser, KxedPlugin } from './hooks'
 import { dropPosition, treeKeyAction, type TreeItemInfo } from './tree-keys'
+import { holdCollapsedGroups, LEAVING_GROUP } from './tree-leaving'
 
 const ITEM = '[role="treeitem"]'
 const TREE = '[data-livecell-tree]'
@@ -11,12 +12,22 @@ interface Dragging {
 }
 
 // 树根是服务端渲染的 `data-livecell-tree="<动作前缀>"`。键盘在 treeitem 之间移动焦点，展开与折叠、
-// 选择、勾选和拖拽落点都经 livecell call 交给服务端，由它在应用时复核。
+// 选择、勾选和拖拽落点都经 livecell call 交给服务端，由它在应用时复核；收起的子层在 morph 后放回播放离场。
 export const treePlugin: KxedPlugin = {
   name: 'kxed:tree',
   setup(kxed) {
     const drag: { current: Dragging | null } = { current: null }
-    return kxed.directive('tree', ['keydown', 'dragstart', 'dragover', 'dragleave', 'drop', 'dragend'], (tree, event, prefix) => {
+    let restore: (() => void) | null = null
+    const disposeUpdating = kxed.hook('morph.updating', (detail) => {
+      const element = (detail as { element?: Element } | undefined)?.element
+      restore = element ? holdCollapsedGroups(element) : null
+    })
+    const disposeUpdated = kxed.hook('morph.updated', () => {
+      const pending = restore
+      restore = null
+      pending?.()
+    })
+    const disposeDirective = kxed.directive('tree', ['keydown', 'dragstart', 'dragover', 'dragleave', 'drop', 'dragend'], (tree, event, prefix) => {
       const item = ownItem(tree, event.target)
       if (event.type === 'keydown') return keydown(kxed, tree, item, event as KeyboardEvent, prefix)
       if (event.type === 'dragstart') return dragStart(tree, item, event as DragEvent, drag)
@@ -38,6 +49,11 @@ export const treePlugin: KxedPlugin = {
       clearDrag(tree, drag)
       void kxed.request.call(prefix + '.$move', [id, target, position]).catch(() => {})
     })
+    return () => {
+      disposeUpdating()
+      disposeUpdated()
+      disposeDirective()
+    }
   },
 }
 
@@ -48,8 +64,9 @@ function ownItem(tree: HTMLElement, target: EventTarget | null): HTMLElement | n
   return item && item.closest(TREE) === tree ? item : null
 }
 
+// 正在离场的子层已经收起，键盘漫游与拖拽落点都跳过它。
 function items(tree: HTMLElement): HTMLElement[] {
-  return Array.from(tree.querySelectorAll<HTMLElement>(ITEM)).filter((item) => item.closest(TREE) === tree)
+  return Array.from(tree.querySelectorAll<HTMLElement>(ITEM)).filter((item) => item.closest(TREE) === tree && !item.closest(LEAVING_GROUP))
 }
 
 function info(item: HTMLElement): TreeItemInfo {

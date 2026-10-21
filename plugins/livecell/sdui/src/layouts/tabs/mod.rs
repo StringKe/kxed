@@ -7,7 +7,7 @@ mod render;
 use super::span::token;
 use crate::schema::{
     field_api::component_asset_builders, Closure, ClosureCtx, ColumnSpan, IntoClosure, IntoSchema,
-    Schema, SchemaSource,
+    Schema, SchemaSource, Size,
 };
 use crate::{Assets, Html};
 
@@ -113,6 +113,7 @@ pub struct Tabs {
     query: String,
     kind: TabsType,
     placement: TabPlacement,
+    size: Closure<Size>,
     extra: Option<Closure<Html>>,
     close_action: Option<String>,
     close_label: Closure<String>,
@@ -133,6 +134,7 @@ impl Tabs {
             query: String::new(),
             kind: TabsType::Line,
             placement: TabPlacement::Top,
+            size: Closure::value(Size::Md),
             extra: None,
             close_action: None,
             close_label: crate::i18n::msg("sdui-close"),
@@ -207,6 +209,12 @@ impl Tabs {
 
     pub fn placement(mut self, placement: TabPlacement) -> Self {
         self.placement = placement;
+        self
+    }
+
+    /// 页签的高度、字号与内边距档位，高度与同档按钮相同；只作用于页签条，面板正文不受影响。
+    pub fn size(mut self, size: impl IntoClosure<Size>) -> Self {
+        self.size = size.into_closure();
         self
     }
 

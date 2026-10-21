@@ -5,7 +5,7 @@
 use super::span::{layouts_style, span_declarations, style_attribute, token};
 use crate::schema::{
     field_api::component_asset_builders, Closure, ClosureCtx, ColumnSpan, IntoClosure, IntoSchema,
-    Schema, SchemaSource,
+    Schema, SchemaSource, Size,
 };
 use crate::{
     Assets, ComponentEvent, ComponentOperation, Html, HtmlDetails, HtmlDiv, HtmlSpan, HtmlSummary,
@@ -102,6 +102,7 @@ pub struct Collapse {
     borderless: bool,
     live: bool,
     open: Closure<Vec<String>>,
+    size: Closure<Size>,
     span: ColumnSpan,
     assets: Assets,
 }
@@ -116,6 +117,7 @@ impl Collapse {
             borderless: false,
             live: false,
             open: Closure::value(Vec::new()),
+            size: Closure::value(Size::Md),
             span: ColumnSpan::default(),
             assets: Assets::default(),
         }
@@ -162,6 +164,12 @@ impl Collapse {
     /// store 里没有记录时默认展开哪些面板，通常来自产品保存的偏好。
     pub fn open(mut self, keys: impl IntoClosure<Vec<String>>) -> Self {
         self.open = keys.into_closure();
+        self
+    }
+
+    /// 标题行与额外操作区的高度和字号档位；面板正文不受影响。
+    pub fn size(mut self, size: impl IntoClosure<Size>) -> Self {
+        self.size = size.into_closure();
         self
     }
 
@@ -260,6 +268,7 @@ impl Collapse {
         if open {
             details = details.open();
         }
+        let size = self.size.get(ctx).data_value();
         let mut summary = HtmlSummary::new()
             .class("kxed-collapse-header")
             .child(
@@ -272,6 +281,9 @@ impl Collapse {
                     .class("kxed-collapse-title")
                     .child(Html::text(&panel.header.get(ctx))),
             );
+        if let Some(size) = size {
+            summary = summary.data(Size::DATA, size);
+        }
         if disabled {
             // summary 的激活行为无法用 disabled 关掉：拦下 click（键盘的 Enter 与 Space 也经由 click），
             // 同时移出 Tab 顺序并声明 aria-disabled。
@@ -296,11 +308,13 @@ impl Collapse {
             .class("kxed-collapse-item")
             .child(details.child(summary).child(body));
         if let Some(extra) = &panel.extra {
-            item = item.class("kxed-collapse-has-extra").child(
-                HtmlDiv::new()
-                    .class("kxed-collapse-extra")
-                    .child(extra.get(ctx)),
-            );
+            let mut area = HtmlDiv::new().class("kxed-collapse-extra");
+            if let Some(size) = size {
+                area = area.data(Size::DATA, size);
+            }
+            item = item
+                .class("kxed-collapse-has-extra")
+                .child(area.child(extra.get(ctx)));
         }
         item.to_html()
     }

@@ -564,9 +564,9 @@ ctx.render(Pagination::make(&self.pager).with_edges().with_total_count())
 
 ### 折叠、页签与步骤
 
-`Collapse::make(name)` 是一组 `<details>` 面板，每个 `CollapsePanel` 有标题、`schema` 或 `content`、标题行末端的 `extra` 与 `disabled`。展开状态写在 field store 的 `$collapse.<name>.<panel>`，因此随 page 状态保存与重挂；`open(keys)` 给出 store 里还没有记录时的默认值，应用把用户偏好存进自己的数据后从这里交回。`accordion()` 让同组面板互斥：浏览器用同名 `<details name>` 与切换脚本保证只开一个，服务端 `open_panels` 也只取第一个。`live()` 让每次开合回传组件，`change(event)` 把事件解析成 `CollapseChange`；`ghost()` 与 `borderless()` 是两种无外框外观，缺省外观见[尺寸表](#尺寸体系)的折叠面板标题行。禁用面板不读 store，标题带 `aria-disabled` 且不能切换。
+`Collapse::make(name)` 是一组 `<details>` 面板，每个 `CollapsePanel` 有标题、`schema` 或 `content`、标题行末端的 `extra` 与 `disabled`。展开状态写在 field store 的 `$collapse.<name>.<panel>`，因此随 page 状态保存与重挂；`open(keys)` 给出 store 里还没有记录时的默认值，应用把用户偏好存进自己的数据后从这里交回。`accordion()` 让同组面板互斥：浏览器用同名 `<details name>` 与切换脚本保证只开一个，服务端 `open_panels` 也只取第一个。`live()` 让每次开合回传组件，`change(event)` 把事件解析成 `CollapseChange`；`ghost()` 与 `borderless()` 是两种无外框外观；`size(Size)` 调标题行与额外操作区的档位，面板正文不变档，各档见[尺寸表](#尺寸体系)的折叠面板标题行。禁用面板不读 store，标题带 `aria-disabled` 且不能切换。
 
-`Tabs` 在原有 Alpine 局部状态与 `persist_tab` URL 状态之外，支持 `card()`、`editable_card(close_action)` 与 `add_action(action)`、`placement(TabPlacement::Top | Bottom | Start | End)` 与页签条另一端的 `extra`。页签条支持方向键、Home 与 End 移动焦点，纵向位置带 `aria-orientation="vertical"`；这些按键由 tablist 上的 `data-livecell-tabs` 委托处理，不写 Alpine 表达式。可编辑卡片的关闭按钮与页签是兄弟节点，tablist 只允许页签作子节点，关闭按钮因此带 `aria-hidden="true"` 且不进 Tab 顺序；点击或在带 `aria-keyshortcuts="Delete"` 的页签上按 Delete 发出 `close_action`，参数是页签 slug；页签集合由服务端持有，增删在组件的 `event` 里完成。外观对齐 Mantine Tabs：默认形态是 2px 底线，当前页签换成主色线；`card()` 对应 outline variant，选中页签三边描框并与下方内容相连。样式在 `plugins/livecell/sdui/assets/tabs.css`，任何形态都随组件交付。
+`Tabs` 在原有 Alpine 局部状态与 `persist_tab` URL 状态之外，支持 `card()`、`editable_card(close_action)` 与 `add_action(action)`、`placement(TabPlacement::Top | Bottom | Start | End)`、页签条另一端的 `extra` 与页签档位 `size(Size)`，档位只写在 tablist 上，面板正文不变档。页签条支持方向键、Home 与 End 移动焦点，纵向位置带 `aria-orientation="vertical"`；这些按键由 tablist 上的 `data-livecell-tabs` 委托处理，不写 Alpine 表达式。可编辑卡片的关闭按钮与页签是兄弟节点，tablist 只允许页签作子节点，关闭按钮因此带 `aria-hidden="true"` 且不进 Tab 顺序；点击或在带 `aria-keyshortcuts="Delete"` 的页签上按 Delete 发出 `close_action`，参数是页签 slug；页签集合由服务端持有，增删在组件的 `event` 里完成。外观对齐 Mantine Tabs：默认形态是 2px 底线，当前页签换成主色线；`card()` 对应 outline variant，选中页签三边描框并与下方内容相连。样式在 `plugins/livecell/sdui/assets/tabs.css`，任何形态都随组件交付。
 
 `Wizard` 的每一步带 `StepStatus`：当前步之前是 `Finish`，之后是 `Wait`，当前步是 `Process`，被校验拦下时是 `Error`；`Step::status` 可以覆盖，例如服务端判定某一步的异步处理失败。状态写成 `kxed-wizard-step-<status>` class，并附带一段读屏文字，文案由 `status_label` 替换。`vertical()` 把步骤条竖排在面板一侧，`size(Size)` 写在步骤条 `kxed-wizard-list` 的 `data-kxed-size` 上，xs 与 sm 收紧序号与字号、lg 放大，各步面板里的控件不跟着变，`variant(StepsVariant::Dot | Navigation)` 切换为点状或导航式外观；没有图标的步骤显示序号。步骤之间有连线，前一步完成后连线变为主色，竖排时连线位于序号下方；`Finish` 与 `Error` 的序号是实心主色与危险色，`Process` 是主色描边，`Wait` 是灰底。上一步按钮是 `Color::Default` 描边按钮，下一步是主色实心按钮。样式在 `plugins/livecell/sdui/assets/wizard.css`。
 
@@ -1030,7 +1030,7 @@ Popconfirm::make("deleteOrder").label("Delete").key(format!("delete-{id}")).argu
 
 ### Menu
 
-`Menu::make(label)` 是下拉菜单，对标 Ant Dropdown 加 Menu 与 Mantine Menu。触发按钮带 `aria-haspopup="menu"`、`aria-controls` 与随开合变化的 `aria-expanded`，面板是以触发按钮命名的 `role="menu"`。触发按钮沿用 `ActionChrome` 的全部 builder；`trigger(html)` 改用任意节点作触发器，例如头像，节点放进一个无按钮样式的 `<button>`，自身不能再含可交互元素，菜单文字改作 `aria-label`。`MenuPlacement` 取 `BottomStart`、`BottomEnd`（默认）、`TopStart`、`TopEnd`，写进 `data-placement`；支持 anchor positioning 的浏览器里顶层面板与锚点浮层一样 `position: fixed` 锚定 `.kxed-menu`，贴视口边时翻到触发器另一端或另一侧，子菜单仍贴父面板外侧，不支持时不做视口避让；视口不超过 40rem 时面板与子菜单改为贴视口底部、左右各留 `--kxed-space-4` 展开，子菜单盖在父面板上。默认 key 是触发按钮文字，决定面板 id 与 morph 身份，表格每行一个菜单时用 `key` 区分。
+`Menu::make(label)` 是下拉菜单，对标 Ant Dropdown 加 Menu 与 Mantine Menu。触发按钮带 `aria-haspopup="menu"`、`aria-controls` 与随开合变化的 `aria-expanded`，面板是以触发按钮命名的 `role="menu"`。触发按钮沿用 `ActionChrome` 的全部 builder；`trigger(html)` 改用任意节点作触发器，例如头像，节点放进一个无按钮样式的 `<button>`，自身不能再含可交互元素，菜单文字改作 `aria-label`。`MenuPlacement` 取 `BottomStart`、`BottomEnd`（默认）、`TopStart`、`TopEnd`，写进 `data-placement`；支持 anchor positioning 的浏览器里顶层面板与锚点浮层一样 `position: fixed` 锚定 `.kxed-menu`，贴视口边时翻到触发器另一端或另一侧，子菜单仍贴父面板外侧，不支持时不做视口避让；视口不超过 40rem 时面板与子菜单改为贴视口底部、左右各留 `--kxed-space-4` 展开，子菜单盖在父面板上。默认 key 是触发按钮文字，决定面板 id 与 morph 身份，表格每行一个菜单时用 `key` 区分。`size(Size)` 同时决定触发按钮与菜单项的档位，写在触发按钮与根面板的 `data-kxed-size` 上，子菜单随根面板。
 
 菜单项由 `MenuItem` 构造，`Menu` 上的同名方法是它们的简写：
 
@@ -1122,11 +1122,13 @@ SDUI、Fly 与第三方组件共用一套设计系统：颜色、阴影、圆角
 
 ### 尺寸体系
 
-`Size` 是全部组件共用的四档 `Xs`、`Sm`、`Md`、`Lg`，缺省 `Md`，档名与 `data-kxed-size` 的取值一一对应：写成 `data-kxed-size="xs"`、`"sm"` 或 `"lg"`，`Md` 不写属性。组件的 `size` 与同一组件的 `color` 一样收 `impl IntoClosure<Size>`（Modal 与 Drawer 收 `impl IntoClosure<OverlaySize>`），传档位值或按行数据求值的闭包都可以，例如 `Tag::make(..).size(|ctx: &ClosureCtx| ..)`。自定义组件用 `Size::apply(attributes)` 或 `Size::data_value()` 走同一条写入路径，CSS 按属性给组件层变量赋值，不用尺寸 class；Modal 与 Drawer 的宽度阶梯 `OverlaySize` 取其中 `Sm`、`Md`、`Lg` 三档，另加 `Xl` 与 `Full`，没有 `Xs`，取值方法同样叫 `data_value()`，写进 `data-kxed-overlay-size`（`OverlaySize::DATA`）。控件高度、文字字号（entry 与列的 `text_size(Size)`）与步骤条都取这一套档名；表格行的疏密是另一个维度，用下文的 `TableDensity`；只有像素宽高的参数不叫 `size`（`Image::dimensions(w, h)`、`SemiCircleProgress::width(px)`）。与 Mantine 的对照只写在这里：kxed `Sm` 是 Mantine `xs`，`Md` 是 Mantine 默认的 `sm`，`Lg` 是 Mantine `md`。同一行、同一工具条的控件取同一档；菜单项、树节点、页签这类非输入控件只取下表的高度，不另造。
+`Size` 是全部组件共用的四档 `Xs`、`Sm`、`Md`、`Lg`，缺省 `Md`，档名与 `data-kxed-size` 的取值一一对应：写成 `data-kxed-size="xs"`、`"sm"` 或 `"lg"`，`Md` 不写属性。组件的 `size` 与同一组件的 `color` 一样收 `impl IntoClosure<Size>`（Modal 与 Drawer 收 `impl IntoClosure<OverlaySize>`），传档位值或按行数据求值的闭包都可以，例如 `Tag::make(..).size(|ctx: &ClosureCtx| ..)`。自定义组件用 `Size::apply(attributes)` 或 `Size::data_value()` 走同一条写入路径，CSS 按属性给组件层变量赋值，不用尺寸 class；Modal 与 Drawer 的宽度阶梯 `OverlaySize` 取其中 `Sm`、`Md`、`Lg` 三档，另加 `Xl` 与 `Full`，没有 `Xs`，取值方法同样叫 `data_value()`，写进 `data-kxed-overlay-size`（`OverlaySize::DATA`）。
 
-`data-kxed-size` 只写在控件与控件宿主上：字段外壳、表格工具条、分页条、SegmentedControl 与 Skeleton 写了它时，宿主里的输入框、筛选与列设置 summary、LightFilter 触发器和没有自身档位的按钮取同一档。Modal 与 Drawer 的宽度、Wizard 步骤条的档位都不传给容器里的控件，面板里的工具条仍按自己的档位与同一行的按钮等高。
+控件高度、文字字号（entry 与列的 `text_size(Size)`）与步骤条都取这一套档名；表格行的疏密是另一个维度，用下文的 `TableDensity`；只有像素宽高的参数不叫 `size`（`Image::dimensions(w, h)`、`SemiCircleProgress::width(px)`）。与 Mantine 的对照只写在这里：kxed `Sm` 是 Mantine `xs`，`Md` 是 Mantine 默认的 `sm`，`Lg` 是 Mantine `md`。同一行、同一工具条的控件取同一档；页签、折叠面板标题行与菜单项按下表的四档取高度，树节点这类其余非输入控件只取下表的一档高度，不另造。
 
-`Xs` 与 `Sm` 只差控件高度：读 `--kxed-input-height` 或按钮高度的控件（Button、输入框、SegmentedControl、Chip、DatePicker 日期格、Skeleton 占位与 Pagination）在 xs 高 24，字段内的小按钮随之高 16；其余几何与字号，包括 Badge、Tag、Avatar、Spin、Progress、RingProgress、Descriptions、Rating、Wizard 步骤序号以及 Checkbox、Radio 与 Switch，xs 与 sm 同档。
+`data-kxed-size` 只写在控件与控件宿主上：字段外壳、表格工具条、分页条、SegmentedControl 与 Skeleton 写了它时，宿主里的输入框、筛选与列设置 summary、LightFilter 触发器和没有自身档位的按钮取同一档。Modal 与 Drawer 的宽度、Wizard 步骤条的档位都不传给容器里的控件，面板里的工具条仍按自己的档位与同一行的按钮等高。Tabs、Collapse 与 Menu 是容器，档位因此只写在页签条、标题行与额外操作区、菜单根面板上，不写在外壳上，面板正文里的控件不跟着变档。
+
+`Xs` 与 `Sm` 只差控件高度：读 `--kxed-input-height` 或按钮高度的控件（Button、输入框、SegmentedControl、Chip、DatePicker 日期格、Skeleton 占位、Pagination 与 Tabs 页签）在 xs 高 24，字段内的小按钮随之高 16；其余几何与字号，包括 Badge、Tag、Avatar、Spin、Progress、RingProgress、Descriptions、Rating、Wizard 步骤序号、折叠面板标题行、菜单项以及 Checkbox、Radio 与 Switch，xs 与 sm 同档。
 
 | 控件 | sm | md（缺省） | lg | 圆角 | 字号与行高 | 说明 |
 |---|---|---|---|---|---|---|
@@ -1149,14 +1151,15 @@ SDUI、Fly 与第三方组件共用一套设计系统：颜色、阴影、圆角
 | Pagination 页码 | 30 | 36 | 42 | 4 | 14 | 页码、每页条数下拉与跳页输入取同一档，xs 高 24、间距与 sm 同档；表格底栏统一 sm |
 | 图标按钮（关闭、页签关闭与新增、Tag 移除、清空） | 22 | 28 | - | 4（Tag 内 50%） | - | `--kxed-icon-button-*`；Tag 移除取 xs 18，页签关闭与清空取 sm，其余取 md，没有 lg 档 |
 | 字段内的小按钮：Repeater、KeyValue 与 Builder 的条目按钮，上传文件行的动作，PasswordInput 显示键 | 22 | 28 | 34 | 4 | 同输入，字重 600 | 高度是所在字段外壳的 `--kxed-input-height` 减 `--kxed-space-2`，字号读 `--kxed-input-font-size`，随字段的 `size` 变化；xs 是 16 |
-| Tabs 页签 | - | 36 | - | 顶部两角 4 | 14，行高 1 | 高读 `--kxed-control-height-md`，横向内边距 16，底线 2px，定义只在 `tabs.css` |
-| 下拉菜单项、Combobox 选项、Transfer 行 | - | 32 | - | 4 | 14/22，字重 400 | `--kxed-row-height-dense`，纵向内边距 5、横向 12 |
+| Tabs 页签 | 30 | 36 | 42 | 顶部两角 4 | sm 12、md 14、lg 16，行高 1 | 高读 `--kxed-control-height-*`，与同档按钮同高，xs 是 24；横向内边距 sm 12、md 16、lg 24，xs 8；底线 2px，定义只在 `tabs.css` |
+| 下拉菜单项 | 30 | 32 | 40 | 4 | sm 12/20、md 14/22、lg 16/24，字重 400 | md 读 `--kxed-row-height-dense`，sm 读 `--kxed-control-height-sm`，lg 读 `--kxed-row-height-default`，xs 与 sm 同档；纵向内边距是行高与文字行盒之差的一半，横向 12；分组标题固定 12/20，随行高取内边距 |
+| Combobox 选项、Transfer 行 | - | 32 | - | 4 | 14/22，字重 400 | `--kxed-row-height-dense`，纵向内边距 5、横向 12 |
 | 树行 | - | 32 | - | 4 | 14/22，字重 400 | `--kxed-row-height-dense`，横向内边距 8，缩进与展开键另算 |
 | Slider | 16 | 20 | 24 | 拇指 50%、轨道 pill | - | 拇指边长读 `--kxed-check-size`，随所在字段的 `data-kxed-size`，轨道高是拇指的 3/10；已选段渐变在 `dir="rtl"` 下从右画 |
 | 侧边导航项 | - | 40 | - | 4 | 14/22 | `--kxed-row-height-default` |
 | 表格行内操作 | - | 22 | - | 4 | 14 | `--kxed-control-height-compact` 的 subtle 按钮（`Variant::Ghost`），不撑高行；空态与读取失败里的动作（如重试）在 `.kxed-table-state-actions` 里，按按钮自身档位显示 |
 | Wizard 步骤序号 | 24 | 32 | 40 | 50% | sm 12、md 14、lg 16 | `--kxed-step-icon`，xs 与 sm 同档 |
-| 折叠面板标题行 | - | 32 | - | 外框 md 8 | 14/22 | `--kxed-row-height-dense`，额外操作区与标题行同高 |
+| 折叠面板标题行 | 30 | 32 | 40 | 外框 md 8 | sm 12/20、md 14/22、lg 16/24 | md 读 `--kxed-row-height-dense`，sm 读 `--kxed-control-height-sm`，lg 读 `--kxed-row-height-default`，xs 与 sm 同档；额外操作区与标题行同高 |
 | Modal | 380 | 440 | 620，xl 780 | md 8 | - | 内边距 24，shadow-xl，与 Drawer 共用宽度阶梯 |
 | Drawer | 380 | 440 | 620，xl 780，full | 0 | - | 头部最小高 60（`--kxed-drawer-header-height`） |
 
@@ -1229,7 +1232,7 @@ URL 的 `<表>_density` 与密度下拉只认这三个取值。Table、List 与�
 | Spoiler 展开与收起 | mid 从折叠高度展开到内容高度 | 同档收回折叠高度 | `max-height` 在 `--kxed-spoiler-max` 与 `max-content` 之间过渡，`interpolate-size: allow-keywords` 渐进增强 |
 | Collapse、Accordion、Section、JsonView 展开，表格工具条的列设置与筛选面板 | mid 高度从 0 到 auto，箭头同步旋转 | 同档反向 | `::details-content` 加 `interpolate-size: allow-keywords` 渐进增强 |
 | Repeater 与 Builder 条目折叠 | mid ease-in-out 高度从 0 到 auto 并淡入 | 同档反向 | 条目体 `x-show` 加 collections.css 的 `kxed-item-body-enter`、`kxed-item-body-leave` 与 `kxed-item-body-hidden`，`interpolate-size: allow-keywords` 渐进增强，只在过渡中裁切 |
-| Tree 展开与收起 | 新插入的子层用 `kxed-slide` 从 `--kxed-motion-scale-y-from` 纵向展开，mid ease-out-quint，箭头同步旋转 | 子层直接移除，箭头同档旋转回位 | 子层只在展开时由服务端渲染，收起后不在新 HTML 里，浏览器做不到 leaving 状态，按下文的直接移除规则处理 |
+| Tree 展开与收起 | 新插入的子层用 `kxed-slide` 从 `--kxed-motion-scale-y-from` 纵向展开，mid ease-out-quint，箭头同步旋转 | 子层 fast 反向播放 `kxed-slide` 并 ease-in 收拢高度，箭头同档旋转回位 | 子层只在展开时由服务端渲染；browser `tree` 扩展在 morph 前记下展开节点的子层，morph 后节点仍在且已收起时把子层放回原处，写 `data-state="leaving"` 与 `inert`，键盘漫游跳过它，`animationend` 后移除，时长为 0 时直接移除；离场中再次展开时 morph 复用这一层 |
 | Tabs | 指示条 slow 滑到新页签，面板 fast 淡入 | 旧面板直接隐藏 | 单独的指示条元素读 `--kxed-ink-left` 与 `--kxed-ink-width` |
 | 按钮 hover 与按下 | fast，ease-out | - | `transition` 含 background-color、border-color、color 与 transform |
 | 按钮忙碌 | 往返超过 `--kxed-delay-busy` 才显示旋转指示，边长随按钮尺寸：xs 与 sm 取 `--kxed-icon-size-sm`，md 取 `--kxed-icon-size-md`，lg 取 `--kxed-icon-size-lg` | 结束立即恢复 | runtime 写 `aria-busy`，见 [LIVECELL 委托属性](LIVECELL.md#alpine-csp-子集) |

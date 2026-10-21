@@ -51,7 +51,7 @@ data-livecell-page="<32 个十六进制字符>"
 | `/components` | `components::ComponentsPage` | Rating 的整星、半星、清零与只读展示，PinInput 的逐格读屏名称，DatePicker 月历与 TreeSelect 的三个档位、三个档位的多选已选项，Chip、ChipGroup 与 CheckboxList 的档位字号，可折叠的 Repeater 与 Builder，禁用与只读的集合字段、TextInput、MarkdownEditor 与 RichText，widget 卡片的加载中、暂无数据、读取失败、无权、不存在与过期读数 |
 | `/overlays` | `overlays::OverlaysPage` | Card 底部的动作菜单、带边框横排 Infolist 首行值上的 Tooltip、区域滚动表格的行内菜单与 Drawer 底部的建议浮层都伸出所在容器完整显示；lg Drawer 里带搜索与筛选的表格工具条与页面控件同高 |
 | `/plan` | `plan::PlanPage` | 树形表格的展开与父子联动勾选、行拖拽重排 |
-| `/sizes` | `sizes::SizesPage` | Badge、Tag、Avatar、Spin、Progress、RingProgress 与 Descriptions 的 xs、sm、md、lg 四档 |
+| `/sizes` | `sizes::SizesPage` | Badge、Tag、Avatar、Spin、Progress、RingProgress、Descriptions、Tabs、Collapse 与 Menu 的 xs、sm、md、lg 四档 |
 | `/notes`、`/notes/create`、`/notes/{id}`、`/notes/{id}/edit` | Fly `Panel` 与四种 CRUD 页面 | 管理应用主题、页面注册、导航和 Resource 四页契约 |
 
 ## 看什么
@@ -121,7 +121,7 @@ Release plan 由 `table::tree_records` 把平铺任务按 `parent` 嵌成树：�
 
 ### `/sizes` 展示组件的四档尺寸
 
-每个组件一行，依次是 xs、sm、md、lg。xs 与 sm 同大，md 与 lg 逐档变大：Badge 与 Tag 高 18、18、22、26px，Avatar 边长 26、26、38、56px，Spin 加载环 22、22、36、44px，线型进度条的轨道高 4、4、8、12px，环形、仪表盘与 RingProgress 宽 80、80、120、160px，Descriptions 的条目行距 8、8、16、24px。
+每个组件一行，依次是 xs、sm、md、lg。xs 与 sm 同大，md 与 lg 逐档变大：Badge 与 Tag 高 18、18、22、26px，Avatar 边长 26、26、38、56px，Spin 加载环 22、22、36、44px，线型进度条的轨道高 4、4、8、12px，环形、仪表盘与 RingProgress 宽 80、80、120、160px，Descriptions 的条目行距 8、8、16、24px。Tabs 页签与同档按钮同高，24、30、36、42px；Collapse 标题行与 Menu 菜单项高 30、30、32、40px，菜单面板收起时量菜单项的 min-height。
 
 ### `/private` topic 授权
 

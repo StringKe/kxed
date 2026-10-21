@@ -115,6 +115,7 @@ function mountTree() {
       handler = callback
       return () => {}
     },
+    hook: () => () => {},
     request: { call: (method, params) => (calls.push([method, params]), Promise.resolve({})) },
   }
   treePlugin.setup(kxed)

@@ -3,7 +3,7 @@
 use super::{Tab, Tabs, TabsType};
 use crate::layouts::query;
 use crate::layouts::span::{span_declarations, style_attribute, token};
-use crate::schema::{ClosureCtx, ElementKind};
+use crate::schema::{ClosureCtx, ElementKind, Size};
 use crate::{Html, HtmlA, HtmlButton, HtmlDiv, HtmlSpan, ToHtml};
 
 impl Tabs {
@@ -18,6 +18,9 @@ impl Tabs {
             .data("livecell-tabs", "");
         if self.placement.vertical() {
             list = list.aria("orientation", "vertical");
+        }
+        if let Some(size) = self.size.get(ctx).data_value() {
+            list = list.data(Size::DATA, size);
         }
         let mut panels = Vec::with_capacity(self.tabs.len());
         for (index, tab) in self.tabs.iter().enumerate() {

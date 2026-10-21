@@ -63,6 +63,18 @@ fn panels_render_as_details_with_their_own_store_path_and_extra_outside_the_summ
     );
 }
 
+/// 档位写在每个标题行与额外操作区上，面板正文不带档位；md 不写属性。
+#[test]
+fn collapse_size_marks_headers_and_extra_areas_only() {
+    let html = faq().size(crate::Size::Sm).render().into_string();
+    assert_eq!(html.matches("data-kxed-size=\"sm\"").count(), 4, "{html}");
+    assert!(html.contains("<summary class=\"kxed-collapse-header\" data-kxed-size=\"sm\">"));
+    assert!(html.contains("<div class=\"kxed-collapse-extra\" data-kxed-size=\"sm\">Edit</div>"));
+    assert!(html.contains("<div class=\"kxed-collapse-body\">"));
+    let md = faq().size(crate::Size::Md).render().into_string();
+    assert!(!md.contains("data-kxed-size"), "{md}");
+}
+
 #[test]
 fn open_state_round_trips_through_the_field_store() {
     let collapse = faq();

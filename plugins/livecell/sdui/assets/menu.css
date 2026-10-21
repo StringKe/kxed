@@ -130,8 +130,31 @@
   display: block;
 }
 
+/* 菜单项档位写在根面板的 data-kxed-size 上，子菜单继承：md 是 32 行高放 14/22 字阶，xs 与 sm 取 --kxed-control-height-sm
+   放 12/20，lg 取 --kxed-row-height-default 放 16/24。 */
+.kxed-menu-panel:not(.kxed-menu-submenu) {
+  --kxed-menu-row: var(--kxed-row-height-dense);
+  --kxed-menu-font-size: var(--kxed-font-size-sm);
+  --kxed-menu-line-height: var(--kxed-line-height-sm);
+  --kxed-menu-line-box: var(--kxed-line-box-sm);
+}
+
+.kxed-menu-panel:is([data-kxed-size="xs"], [data-kxed-size="sm"]) {
+  --kxed-menu-row: var(--kxed-control-height-sm);
+  --kxed-menu-font-size: var(--kxed-font-size-xs);
+  --kxed-menu-line-height: var(--kxed-line-height-xs);
+  --kxed-menu-line-box: var(--kxed-line-box-xs);
+}
+
+.kxed-menu-panel[data-kxed-size="lg"] {
+  --kxed-menu-row: var(--kxed-row-height-default);
+  --kxed-menu-font-size: var(--kxed-font-size-md);
+  --kxed-menu-line-height: var(--kxed-line-height-md);
+  --kxed-menu-line-box: var(--kxed-line-box-md);
+}
+
 /* 菜单项沿用 Button 与 Link 的元素与 class，两级选择器压过按钮尺寸、variant 与链接下划线。
-   行高 32 内放 22 的文字行，上下内边距由两者之差得出。 */
+   上下内边距是行高与文字行盒之差的一半。 */
 .kxed-menu-panel .kxed-menu-item {
   box-sizing: border-box;
   display: flex;
@@ -140,16 +163,16 @@
   gap: var(--kxed-space-2);
   width: 100%;
   height: auto;
-  min-height: var(--kxed-row-height-dense);
+  min-height: var(--kxed-menu-row);
   border: 0;
   border-radius: var(--kxed-radius);
-  padding: calc((var(--kxed-row-height-dense) - var(--kxed-line-box-sm)) / 2) var(--kxed-space-3);
+  padding: calc((var(--kxed-menu-row) - var(--kxed-menu-line-box)) / 2) var(--kxed-space-3);
   background: transparent;
   color: var(--kxed-text);
   font: inherit;
-  font-size: var(--kxed-font-size-sm);
+  font-size: var(--kxed-menu-font-size);
   font-weight: var(--kxed-font-weight-regular);
-  line-height: var(--kxed-line-height-sm);
+  line-height: var(--kxed-menu-line-height);
   text-align: start;
   text-decoration: none;
   cursor: pointer;
@@ -205,7 +228,7 @@
 }
 
 .kxed-menu-heading {
-  padding: calc((var(--kxed-row-height-dense) - var(--kxed-line-box-xs)) / 2) var(--kxed-space-3);
+  padding: calc((var(--kxed-menu-row) - var(--kxed-line-box-xs)) / 2) var(--kxed-space-3);
   color: var(--kxed-muted);
   font-size: var(--kxed-font-size-xs);
   line-height: var(--kxed-line-height-xs);

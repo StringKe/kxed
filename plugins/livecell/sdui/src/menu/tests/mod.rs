@@ -13,6 +13,25 @@ fn attribute<'a>(html: &'a str, name: &str) -> Option<&'a str> {
     html[start..].split('"').next()
 }
 
+/// 菜单项与触发按钮同档：`size` 同时写在触发按钮与根面板上，md 两处都不写。
+#[test]
+fn menu_size_reaches_the_trigger_and_the_root_panel() {
+    let html = Menu::make("More")
+        .size(crate::Size::Lg)
+        .link(Link::make("Open", "/orders/7"))
+        .render()
+        .into_string();
+    let panel = &html[html.find("class=\"kxed-menu-panel\"").unwrap()..];
+    assert_eq!(attribute(panel, "data-kxed-size"), Some("lg"), "{html}");
+    let trigger = &html[html.find("<button").unwrap()..];
+    assert_eq!(attribute(trigger, "data-kxed-size"), Some("lg"), "{html}");
+    let md = Menu::make("More")
+        .link(Link::make("Open", "/orders/7"))
+        .render()
+        .into_string();
+    assert!(!md.contains("data-kxed-size"), "{md}");
+}
+
 #[test]
 fn menu_links_trigger_and_panel_with_menu_button_semantics() {
     let html = Menu::make("Order actions")
