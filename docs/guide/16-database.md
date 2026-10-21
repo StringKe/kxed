@@ -331,7 +331,7 @@ curl --silent --output /dev/null --write-out '%{http_code}\n' -X DELETE -H "auth
 | API Resource | `NoteView` 这类 `#[derive(Serialize)]` struct，只输出想公开的字段 |
 | `Route::prefix('admin')->middleware(..)->group(..)` | `group("/admin", \|admin\| { admin.layer(require_role("editor")) .. })` |
 | 全局 scope 加 `tenant_id`（如 `BelongsToTenant` trait） | 实体写 `#[kxed::tenant]`（租户列缺省 `tenant_id`），读 `Entity::find(&ctx)?`，写 `model.insert(&ctx, &db)`、`update`、`delete`；漏写租户编译不过 |
-| 租户表上的 `upsert`、`insertOrIgnore` | `Entity::insert(&ctx, model)?.on_conflict_update([..], [..])?` 与 `.on_conflict_do_nothing()`，冲突行属于别的租户时不写入；见 [按租户隔离数据](#按租户隔离数据) |
+| 租户表上的 `upsert`、`insertOrIgnore` | `Entity::insert(&ctx, model)?.on_conflict_update([..], [..])?` 与 `.on_conflict_do_nothing()`，冲突行属于别的租户时不写入；`on_conflict_do_nothing` 只忽略主键冲突，PostgreSQL 与 SQLite 上其他唯一键冲突是 409，见 [按租户隔离数据](#按租户隔离数据) 与 [冲突结局](../../plugins/seaorm/README.md#冲突结局) |
 | `DB::transaction(fn, 3)` | `ctx.transaction(3, \|txn\| async move { .. })`，冲突时整段重放 |
 | `DB::connection('analytics')` | `ctx.db_of("analytics")?` |
 | `SoftDeletes` 与 `created_by` 这类列 | 实体写 `#[kxed::audit]`，见 [审计列与软删除](#审计列与软删除) |

@@ -331,7 +331,7 @@ Expected output:
 | API Resource | a `#[derive(Serialize)]` struct such as `NoteView` that outputs only the fields meant to be public |
 | `Route::prefix('admin')->middleware(..)->group(..)` | `group("/admin", \|admin\| { admin.layer(require_role("editor")) .. })` |
 | A global scope on `tenant_id` (such as a `BelongsToTenant` trait) | `#[kxed::tenant]` on the entity (the tenant column defaults to `tenant_id`); read with `Entity::find(&ctx)?`, write with `model.insert(&ctx, &db)`, `update`, `delete`; leaving out the tenant does not compile |
-| `upsert` and `insertOrIgnore` on a tenant table | `Entity::insert(&ctx, model)?.on_conflict_update([..], [..])?` and `.on_conflict_do_nothing()`; a conflicting row of another tenant is not written; see [Isolating data by tenant](#isolating-data-by-tenant) |
+| `upsert` and `insertOrIgnore` on a tenant table | `Entity::insert(&ctx, model)?.on_conflict_update([..], [..])?` and `.on_conflict_do_nothing()`; a conflicting row of another tenant is not written; `on_conflict_do_nothing` ignores only a primary key conflict, and on PostgreSQL and SQLite a conflict on any other unique key is 409, see [Isolating data by tenant](#isolating-data-by-tenant) and [conflict outcomes](../../../plugins/seaorm/README.md#冲突结局) |
 | `DB::transaction(fn, 3)` | `ctx.transaction(3, \|txn\| async move { .. })`, replayed as a whole on conflict |
 | `DB::connection('analytics')` | `ctx.db_of("analytics")?` |
 | `SoftDeletes` and columns like `created_by` | `#[kxed::audit]` on the entity, see [Audit columns and soft delete](#audit-columns-and-soft-delete) |
