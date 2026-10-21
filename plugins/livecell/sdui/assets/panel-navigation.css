@@ -47,7 +47,9 @@ a.kxed-brand:focus-visible {
   gap: var(--kxed-space-4);
 }
 
+/* 可折叠分组渲染成 button、不可折叠的是 div，border-box 让两者同高同宽。 */
 .kxed-nav-group-header {
+  box-sizing: border-box;
   display: flex;
   align-items: center;
   gap: var(--kxed-space-2);

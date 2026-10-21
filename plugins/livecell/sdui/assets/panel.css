@@ -66,8 +66,10 @@
   min-width: 0;
 }
 
+/* border-box 让外框正好等于 --kxed-topbar-height：扣掉上下 8px 与 1px 底边仍放得下 36px 的控件，窄屏换行时各行也保留这层内边距。 */
 .kxed-panel-topbar {
   display: flex;
+  box-sizing: border-box;
   align-items: center;
   justify-content: space-between;
   gap: var(--kxed-space-4);

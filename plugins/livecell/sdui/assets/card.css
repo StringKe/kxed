@@ -1,9 +1,11 @@
 /* Card：内容卡片容器，外观取 Mantine Card：白底、分隔线色描边、xs 阴影、md 圆角、16px 内边距。
    bordered 去掉阴影只留描边；加载态复用 Skeleton 自己的样式，这里只负责外壳、分区与 hover 抬升。 */
 
+/* 列宽下限取 0：单行截断的长标题不把卡片撑宽，卡片宽度只由所在容器决定。 */
 .kxed-card {
   --kxed-card-pad: var(--kxed-space-4);
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   border: 1px solid var(--kxed-divider);
   border-radius: var(--kxed-radius-md);
   background: var(--kxed-surface);
@@ -44,7 +46,8 @@
   border-start-end-radius: var(--kxed-radius-md);
 }
 
-/* border-box 让外框正好等于档位 token，块方向不留内边距、内容靠 align-items 居中：sm 档 40px 扣掉 1px 底边后，extra 里的 md 控件（36px）仍放得下。 */
+/* border-box 让外框正好等于档位 token，块方向不留内边距、内容靠 align-items 居中：sm 档 40px 扣掉 1px 底边后，extra 里的 md 控件（36px）仍放得下。
+   标题因此只能占一行，超长时截断，全文在 title 属性里。 */
 .kxed-card-header {
   display: flex;
   box-sizing: border-box;
@@ -57,7 +60,11 @@
 }
 
 .kxed-card-title {
+  min-width: 0;
   margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   color: var(--kxed-text);
   font-size: var(--kxed-font-size-md);
   font-weight: var(--kxed-font-weight-semibold);

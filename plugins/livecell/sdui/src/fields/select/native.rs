@@ -13,17 +13,13 @@ pub(super) struct NativeState<'a> {
     pub selected_values: &'a [String],
     pub options: &'a [SelectOption],
     pub multiple: bool,
+    pub required: bool,
 }
 
 pub(super) fn render(ctx: &ClosureCtx<'_>, state: NativeState<'_>) -> Html {
     let mut children = Vec::new();
     if !state.multiple {
-        children.push(
-            HtmlOption::new()
-                .value("")
-                .child(Html::text(&state.placeholder))
-                .to_html(),
-        );
+        children.push(placeholder(ctx, &state));
     }
     children.extend(grouped_options(ctx, &state));
     let NativeState {
@@ -40,6 +36,22 @@ pub(super) fn render(ctx: &ClosureCtx<'_>, state: NativeState<'_>) -> Html {
         select = select.multiple().data("livecell-value", "array");
     }
     select.children(children).to_html()
+}
+
+/// 必填时占位不能再被选回；当前值没有对应选项时显式 selected，否则浏览器会落到第一个可选项上。
+fn placeholder(ctx: &ClosureCtx<'_>, state: &NativeState<'_>) -> Html {
+    let mut option = HtmlOption::new().value("");
+    if state.required {
+        let matched = state
+            .options
+            .iter()
+            .any(|choice| state.selected_values.contains(&choice.value.get(ctx)));
+        option = option.disabled();
+        if !matched {
+            option = option.selected();
+        }
+    }
+    option.child(Html::text(&state.placeholder)).to_html()
 }
 
 /// 相邻同名的选项合成一个 `<optgroup>`，未分组的选项按原位输出。

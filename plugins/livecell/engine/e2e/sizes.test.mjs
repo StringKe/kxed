@@ -3,7 +3,7 @@ import { afterAll, beforeAll, test } from 'vite-plus/test'
 import { MODES, launch, open, within } from './support.mjs'
 
 // /sizes 上每个接受 Size 的展示组件按 xs、sm、md、lg 各渲染一遍：量出实际尺寸，xs 不大于 sm，sm、md、lg 逐档变大。
-const [LIGHT] = MODES
+const [LIGHT, , MOBILE] = MODES
 let browser
 
 beforeAll(async () => {
@@ -122,6 +122,91 @@ test('every control in the panel topbar row has the same height', async () => {
       JSON.stringify(heights),
     )
     assert.equal(new Set(values.map(Math.round)).size, 1, JSON.stringify(heights))
+  })
+})
+
+// 带块方向内边距与底边的头部按 border-box 计算：顶栏与侧栏分组标题的外框等于各自的几何 token。
+test('the panel topbar and the sidebar group headers are as tall as their tokens', async () => {
+  await within(await open(browser, '/panel', LIGHT), async (page) => {
+    const boxes = await page.evaluate(() => {
+      const token = (name) => {
+        const probe = document.body.appendChild(document.createElement('div'))
+        probe.style.height = `var(${name})`
+        const height = probe.getBoundingClientRect().height
+        probe.remove()
+        return height
+      }
+      const group = document.querySelector('.kxed-navigation .kxed-nav-group-header')
+      return {
+        topbar: document.querySelector('.kxed-panel-topbar')?.getBoundingClientRect().height,
+        topbarToken: token('--kxed-topbar-height'),
+        group: group?.getBoundingClientRect(),
+        sidebar: group?.closest('.kxed-panel-sidebar').getBoundingClientRect(),
+        groupToken: token('--kxed-row-height-dense'),
+      }
+    })
+    const summary = JSON.stringify(boxes)
+    assert.ok(boxes.topbarToken > 0 && boxes.groupToken > 0, summary)
+    assert.equal(Math.round(boxes.topbar), Math.round(boxes.topbarToken), summary)
+    assert.equal(Math.round(boxes.group.height), Math.round(boxes.groupToken), summary)
+    assert.ok(boxes.group.right <= boxes.sidebar.right, summary)
+  })
+})
+
+test('the drawer header is as tall as its token', async () => {
+  await within(await open(browser, '/overlays', LIGHT), async (page) => {
+    await page.getByRole('button', { name: 'Edit shipment' }).click()
+    const dialog = page.getByRole('dialog', { name: 'Edit shipment' })
+    await dialog.waitFor()
+    await page.waitForFunction(() => !document.querySelector('.kxed-drawer.kxed-drawer-enter'))
+    const boxes = await dialog.evaluate((panel) => {
+      const probe = document.body.appendChild(document.createElement('div'))
+      probe.style.height = 'var(--kxed-drawer-header-height)'
+      const token = probe.getBoundingClientRect().height
+      probe.remove()
+      return { header: panel.querySelector('.kxed-drawer-header')?.getBoundingClientRect().height, close: panel.querySelector('.kxed-drawer-close')?.getBoundingClientRect().height, token }
+    })
+    const summary = JSON.stringify(boxes)
+    assert.ok(boxes.token > 0 && boxes.close > 0, summary)
+    assert.equal(Math.round(boxes.header), Math.round(boxes.token), summary)
+  })
+})
+
+// Card 头部没有块方向内边距，标题只占一行：375 宽下超长标题截断成省略号，头部仍等于所在档的 token，全文留在 title 属性里。
+test('a long card title is cut to one line and keeps the header at the height of its tier', async () => {
+  await within(await open(browser, '/sizes', MOBILE), async (page) => {
+    const samples = await page.evaluate(() => {
+      const token = (name) => {
+        const probe = document.body.appendChild(document.createElement('div'))
+        probe.style.height = `var(${name})`
+        const height = probe.getBoundingClientRect().height
+        probe.remove()
+        return height
+      }
+      const tokens = { xs: 'sm', sm: 'sm', md: 'md', lg: 'lg' }
+      return Object.entries(tokens).flatMap(([tier, step]) =>
+        ['card', 'card-extra'].map((component) => {
+          const title = document.querySelector(`[data-size-sample="${component}-${tier}"] .kxed-card-title`)
+          const full = title?.textContent
+          const tooltip = title?.getAttribute('title')
+          if (title) title.textContent = `${full} `.repeat(40)
+          return {
+            sample: `${component}-${tier}`,
+            tooltip: tooltip === full,
+            cut: title ? title.scrollWidth > title.clientWidth : false,
+            header: title?.parentElement.getBoundingClientRect().height,
+            token: token(`--kxed-card-header-height-${step}`),
+          }
+        }),
+      )
+    })
+    const summary = JSON.stringify(samples)
+    for (const { tooltip, cut, header, token } of samples) {
+      assert.ok(token > 0, summary)
+      assert.ok(tooltip, summary)
+      assert.ok(cut, summary)
+      assert.equal(Math.round(header), Math.round(token), summary)
+    }
   })
 })
 

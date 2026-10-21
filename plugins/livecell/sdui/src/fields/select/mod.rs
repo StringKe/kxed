@@ -222,6 +222,7 @@ impl Select {
                 selected_values: &selected_values,
                 options: &options,
                 multiple,
+                required: self.field.is_required(&ctx),
             },
         );
         prepared.wrap(control, FieldChrome::Input, None)

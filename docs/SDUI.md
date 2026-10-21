@@ -739,7 +739,7 @@ MarkdownEditor::make("readme").label("Readme").rows(16u16);
 
 `Transfer`、`Cascader`、`Mentions` 与 `Autocomplete` 的候选全部由服务端求值和过滤，浏览器只做键盘导航、浮层开合与把渲染时算好的新值写回。四者共用 `plugins/livecell/sdui/assets/pickers.css` 与 `.kxed-picker-root` 容器，外观只读 `--kxed-*` 主题变量；`size(Size)` 是全部字段共用的 builder，`data-kxed-size` 写在 `.kxed-field` 外壳上，不写在 `.kxed-picker-root` 上，`disabled` 与 `readonly` 下不渲染浮层也不挂浏览器插件属性。
 
-`Select`（原生单选）、`TreeSelect` 与 `Cascader` 没写 `placeholder` 时，空值显示同一条缺省占位，文案键 `sdui-select-placeholder`（「未选择」/ "Not selected"）。原生 `Select` 的占位是值为空串的首个 `<option>`，浏览器因此不会替用户默认选中第一个选项；多选与可搜索 `Select` 是平铺的选项列表，没有占位。
+`Select`（原生单选）、`TreeSelect` 与 `Cascader` 没写 `placeholder` 时，空值显示同一条缺省占位，文案键 `sdui-select-placeholder`（「未选择」/ "Not selected"）。原生 `Select` 的占位是值为空串的首个 `<option>`，浏览器因此不会替用户默认选中第一个选项；字段必填（`required` 或隐含必填的规则）时占位带 `disabled`，选中某项后不能再选回空值，当前值没有对应选项时占位同时带 `selected`，与 Ant Select 选中后只能换选、不能回到占位一致；多选与可搜索 `Select` 是平铺的选项列表，没有占位。
 
 | 字段 | 字段值 | 辅助 store 键 | 服务端校验 |
 | --- | --- | --- | --- |
@@ -878,7 +878,7 @@ SDUI 提供面板的三段式布局、导航树与仪表盘组件，Fly 在其�
 
 `PanelLayout` 渲染 sidebar、topbar 与 content 三段。内容最大宽度是 `ContentWidth` newtype，内置 `Narrow`、`Normal`、`Wide`、`Full` 四档，`custom(name, max)` 可以再加。它输出一个 `--kxed-content-max` 变量加一个 `data-kxed-content` 档位属性，不引入 utility 刻度。
 
-sidebar 折叠态写在 `data-kxed-sidebar` 上。服务端先写默认值，runtime 的 `kxedSidebar` 组件接管后改同一个属性并写 `data-kxed-sidebar-ready`，首帧因此不闪；sdui 不再自带面板状态脚本。折叠偏好存 localStorage，键是 `PanelLayout::SIDEBAR_STORAGE_KEY`，不回传服务端。尺寸落在 8px 网格上：侧栏展开 256px、折叠 64px，顶栏 56px，内容边距与区块间距 24px（窄屏 16px）。桌面折叠只留图标列，条目文字改为仅读屏可见，链接的可访问名不丢；宽度切换与窄屏侧栏滑入都使用 `--kxed-duration-mid` 过渡，减少动效偏好下为零。`topbar_start`、`topbar_end`、`sidebar_header`、`sidebar_footer` 与 `header_action` 五个插槽收 `Closure<Html>`；顶栏右侧不收缩；48rem 以下顶栏换行，右侧控件放不进同一行时换到下一行靠右，面包屑不与它们重叠；右侧控件一行也放不下时在组内折行靠右，页面不出现横向滚动。
+sidebar 折叠态写在 `data-kxed-sidebar` 上。服务端先写默认值，runtime 的 `kxedSidebar` 组件接管后改同一个属性并写 `data-kxed-sidebar-ready`，首帧因此不闪；sdui 不再自带面板状态脚本。折叠偏好存 localStorage，键是 `PanelLayout::SIDEBAR_STORAGE_KEY`，不回传服务端。尺寸落在 8px 网格上：侧栏展开 256px、折叠 64px，顶栏 56px（border-box 读 `--kxed-topbar-height`，外框含上下 8px 内边距与 1px 底线），侧栏分组标题按 border-box 读 `--kxed-row-height-dense`，可折叠的 button 与不可折叠的 div 同高，内容边距与区块间距 24px（窄屏 16px）。桌面折叠只留图标列，条目文字改为仅读屏可见，链接的可访问名不丢；宽度切换与窄屏侧栏滑入都使用 `--kxed-duration-mid` 过渡，减少动效偏好下为零。`topbar_start`、`topbar_end`、`sidebar_header`、`sidebar_footer` 与 `header_action` 五个插槽收 `Closure<Html>`；顶栏右侧不收缩；48rem 以下顶栏换行，右侧控件放不进同一行时换到下一行靠右，面包屑不与它们重叠；右侧控件一行也放不下时在组内折行靠右，页面不出现横向滚动。
 
 可折叠侧栏在窄屏默认关闭。打开时提供遮罩、关闭按钮、Escape 与 Tab 焦点约束，内容区暂时 inert；关闭后焦点返回触发按钮。桌面折叠偏好独立保留，浏览器存储不可用时仍能操作。`fixed_sidebar` 和 `without_sidebar` 不启用这套折叠交互。
 
@@ -1162,10 +1162,10 @@ SDUI、Fly 与第三方组件共用一套设计系统：颜色、阴影、圆角
 | 表格行内操作 | - | 22 | - | 4 | 14 | `--kxed-control-height-compact` 的 subtle 按钮（`Variant::Ghost`），不撑高行；空态与读取失败里的动作（如重试）在 `.kxed-table-state-actions` 里，按按钮自身档位显示 |
 | Wizard 步骤序号 | 24 | 32 | 40 | 50% | sm 12、md 14、lg 16 | `--kxed-step-icon`，xs 与 sm 同档 |
 | 折叠面板标题行 | 30 | 32 | 40 | 外框 md 8 | sm 12/20、md 14/22、lg 16/24 | md 读 `--kxed-row-height-dense`，sm 读 `--kxed-control-height-sm`，lg 读 `--kxed-row-height-default`，xs 与 sm 同档；额外操作区与标题行同高 |
-| Card 头部最小高 / 内边距 | 40 / 12 | 48 / 16 | 56 / 24 | md 8 | 标题 sm 14/22、md 16/24、lg 20/28 | 头部按 border-box 读 `--kxed-card-header-height-sm/md/lg`，外框含 1px 底边正好是 40/48/56，上下内边距 0、内容垂直居中，左右内边距读 `--kxed-space-3/4/5`，xs 与 sm 同档；extra、正文、底部与分区里的控件不变档，extra 里的 md 按钮（36）在 sm 头部 39 的内容区里也放得下，各档带不带 extra 头部同高 |
+| Card 头部最小高 / 内边距 | 40 / 12 | 48 / 16 | 56 / 24 | md 8 | 标题 sm 14/22、md 16/24、lg 20/28 | 头部按 border-box 读 `--kxed-card-header-height-sm/md/lg`，外框含 1px 底边正好是 40/48/56，上下内边距 0、内容垂直居中，左右内边距读 `--kxed-space-3/4/5`，xs 与 sm 同档；extra、正文、底部与分区里的控件不变档，extra 里的 md 按钮（36）在 sm 头部 39 的内容区里也放得下，各档带不带 extra 头部同高；标题单行，超长时截断成省略号，全文写进 `title` 属性，卡片的列宽下限为 0，长标题不把卡片撑宽 |
 | Timeline 圆点 | 16 | 20 | 24 | 50% | sm 12/20、md 14/22、lg 16/24，时间标签 sm 与 md 12、lg 14 | 圆点读 `--kxed-timeline-bullet-size-sm/md/lg`，条目最小高读 `--kxed-row-height-dense/default/comfortable`，条目间距 16/24/32，xs 与 sm 同档 |
 | Modal | 380 | 440 | 620，xl 780 | md 8 | - | 内边距 24，shadow-xl，与 Drawer 共用宽度阶梯 |
-| Drawer | 380 | 440 | 620，xl 780，full | 0 | - | 头部最小高 60（`--kxed-drawer-header-height`） |
+| Drawer | 380 | 440 | 620，xl 780，full | 0 | - | 头部最小高 60（`--kxed-drawer-header-height`），按 border-box 计算，外框含上下 16px 内边距，28px 的关闭键正好放下 |
 
 按下反馈全库一致，读 `tokens.css` 的 `--kxed-press-shift` 与 `--kxed-press-tint`：Button、筛选 summary 与 LightFilter 触发器深一级并下移 1px；图标键（关闭、清空、折叠）、账户与租户触发器、分页页码、页签、SegmentedControl 选项、日期触发器与日历格、条目内的小按钮同样下移 1px 并叠一层文字色底；菜单项、选项、Transfer 行、树行、导航项与折叠面板标题这类条目行只叠底色，不位移。禁用、只读、`aria-disabled` 与当前页码、已选分段不响应：ToggleButtons、Chip、SegmentedControl 选项与 Transfer 行的禁用写在里面的 input 上，规则按 input 排除，ToggleButton 的叠底画在可见的按钮 span 上；禁用与只读的日期字段的日期触发器带 `disabled`，打不开日历。位移的过渡与 Button 同档（`--kxed-duration-fast`、`--kxed-ease-out`，减少动态效果时为 0），按下与松开都平滑；定义集中在 `buttons.css`。SegmentedControl 选项不取这组过渡：指示块的底色、文字色与阴影在选中和取消时都按 `--kxed-duration-mid` 与 `--kxed-ease-in-out` 过渡，位移的 fast ease-out 过渡追加在 `segmented.css` 的同一条 `transition` 里。
 

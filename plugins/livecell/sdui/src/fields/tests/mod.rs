@@ -168,6 +168,35 @@ fn single_select_shows_the_same_empty_placeholder_as_tree_select_unless_overridd
 }
 
 #[test]
+fn required_single_select_placeholder_cannot_be_chosen_again() {
+    let select = || {
+        Select::make("role")
+            .options([SelectOption::new("admin", "Admin")])
+            .placeholder("Pick a role")
+    };
+    let empty = select().rules([Rule::required()]).render().into_string();
+    assert!(
+        empty.contains("<option disabled selected value=\"\">Pick a role</option>"),
+        "{empty}"
+    );
+    let chosen = select().required().value("admin").render().into_string();
+    assert!(
+        chosen.contains("<option disabled value=\"\">Pick a role</option>"),
+        "{chosen}"
+    );
+    let stale = select().required().value("gone").render().into_string();
+    assert!(
+        stale.contains("<option disabled selected value=\"\">Pick a role</option>"),
+        "{stale}"
+    );
+    let optional = select().value("admin").render().into_string();
+    assert!(
+        optional.contains("<option value=\"\">Pick a role</option>"),
+        "{optional}"
+    );
+}
+
+#[test]
 fn key_value_uses_nested_structured_update_targets_and_action_calls() {
     let html = KeyValue::make("headers")
         .entries([KeyValueEntry::new("accept", "application/json")])

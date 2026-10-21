@@ -14,7 +14,7 @@ fn card_renders_header_body_and_footer() {
     assert!(html.starts_with("<div class=\"kxed-card\">"), "{html}");
     assert!(html.contains("<div class=\"kxed-card-header\">"), "{html}");
     assert!(
-        html.contains("<h3 class=\"kxed-card-title\">Order #42</h3>"),
+        html.contains("<h3 class=\"kxed-card-title\" title=\"Order #42\">Order #42</h3>"),
         "{html}"
     );
     assert!(

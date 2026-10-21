@@ -154,10 +154,12 @@ impl Card {
     fn header(&self, ctx: &ClosureCtx<'_>) -> Html {
         let mut header = HtmlDiv::new().class(CARD_HEADER.default_classes());
         if let Some(title) = &self.title {
+            let title = title.get(ctx);
             header = header.child(
                 HtmlH3::new()
                     .class(CARD_TITLE.default_classes())
-                    .child(Html::text(&title.get(ctx))),
+                    .title(&title)
+                    .child(Html::text(&title)),
             );
         }
         if let Some(extra) = &self.extra {

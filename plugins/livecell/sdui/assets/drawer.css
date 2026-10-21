@@ -97,8 +97,10 @@
   translate: 0 100%;
 }
 
-/* 滚动在整块面板上，正文区不裁切里面的下拉；标题栏与操作区吸在面板两端。 */
+/* 滚动在整块面板上，正文区不裁切里面的下拉；标题栏与操作区吸在面板两端。
+   border-box 让标题栏外框等于 --kxed-drawer-header-height，扣掉上下 16px 正好放下 28px 的关闭键。 */
 .kxed-drawer-header {
+  box-sizing: border-box;
   position: sticky;
   top: 0;
   z-index: var(--kxed-z-sticky);
