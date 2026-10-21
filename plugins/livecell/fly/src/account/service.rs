@@ -131,11 +131,14 @@ pub trait AccountService: Send + Sync + 'static {
         None
     }
 
-    /// 账户所属的 guard，`FlyAccounts` 在 start 时传入，应用只在 `FlyAccounts::with_guard` 写一次；按 viewer 读写账户的实现据此只认这个 guard 的 viewer。
-    /// 已绑定别的 guard 时返回 `false`，start 报配置错误。不区分 guard 的 service 保持缺省。
+    /// 账户所属的 guard，`FlyAccounts` 在 start 其余步骤都成功后传入，应用只在 `FlyAccounts::with_guard` 写一次；已绑定别的 guard 时返回 `false`，start 报配置错误。
+    /// 缺省实现不核对 guard；按 viewer 读写账户的实现放一个 [`super::GuardBinding`]，这里写 `self.guard.set(guard)`，读写前核对 `accepts`。
     fn set_guard(&self, _guard: &str) -> bool {
         true
     }
+
+    /// 撤回一次成立的 `set_guard(guard)`，`FlyAccounts` 在停机与回滚时调用；用 [`super::GuardBinding`] 时写 `self.guard.clear(guard)`。
+    fn clear_guard(&self, _guard: &str) {}
 }
 
 /// [`AccountService::tenants_capped`] 的缺省语义，自己覆写的 service 对已取到的成员租户套用同一规则。
@@ -285,5 +288,9 @@ impl<S: AccountService> AccountService for Arc<S> {
 
     fn set_guard(&self, guard: &str) -> bool {
         S::set_guard(self, guard)
+    }
+
+    fn clear_guard(&self, guard: &str) {
+        S::clear_guard(self, guard)
     }
 }

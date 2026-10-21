@@ -17,6 +17,7 @@ mod paths;
 mod roles;
 
 use paths::safe_path;
+pub use roles::FlyActor;
 pub(super) use roles::ROLES_NOT_REGISTERED_CODE;
 
 pub(super) const PENDING_KEY: &str = "fly.challenge";
@@ -149,7 +150,7 @@ impl FlyAccounts {
         Ok(())
     }
 
-    /// 不带调用者的管理面句柄，给命令、Seeder 与没有登录者的页面（自助注册）；代登录者写入用 [`Self::admin_for`]，否则不按他的上限判定。
+    /// 不带调用者的管理面句柄，给命令、Seeder 与没有登录者的 handler（自助注册）；代登录者写入用 [`Self::admin_for`]，否则不按他的上限判定。
     /// 角色按本句柄上的 `with_roles` 登记核对。没有管理面的 service 是应用接线错误，500 `fly_admin_unsupported`，文案指向带管理面的参考实现。
     pub fn admin(&self) -> Result<FlyAdmin<'_>, AppErr> {
         let service = self.service().map_err(super::account_error_of)?;
@@ -163,20 +164,6 @@ impl FlyAccounts {
     /// `fly` 运维命令开户与管理成员用的管理面，审计日志的 `source` 是 `command`。
     pub(in crate::fly) fn command_admin(&self) -> Result<FlyAdmin<'_>, AppErr> {
         Ok(self.admin()?.in_command())
-    }
-
-    /// 当前租户里这个 viewer 的成员角色，每次调用都重读成员表；没选租户、不是成员、viewer 不属于账户所属 guard
-    /// 或 service 没有管理面时为 `None`。业务 service 据此判定租户内的权限，`require_role` 用的 `Grants` 也来自这里。
-    /// 错误与 `FlyAdmin` 同一张表，handler 里直接 `?`，Store 里写 `.map_err(into_resource_error)?`。
-    pub async fn member_role_of(&self, viewer: &Viewer) -> Result<Option<String>, AppErr> {
-        self.viewer_role(viewer)
-            .await
-            .map_err(super::account_error_of)
-    }
-
-    async fn viewer_role(&self, viewer: &Viewer) -> Result<Option<String>, AccountError> {
-        self.role_in(self.account_of(viewer)?, viewer.tenant())
-            .await
     }
 
     /// `GuardAccess` 按 guard 挂载，传进来的身份已是账户所属 guard 的。
@@ -231,7 +218,7 @@ impl FlyAccounts {
         let Some(record) = auth.session(session).await.map_err(auth_error)? else {
             return Ok(false);
         };
-        // Viewer 表达不了 token 的 abilities 上限，Panel 只认浏览器 session 记录。
+        // Viewer 不带 token 的 abilities 上限，Panel 只认浏览器 session 记录；`actor_of` 与 `member_role_of` 另读记录核对。
         Ok(record.kind == AuthKind::Session
             && viewer.subject() == Some(record.subject.as_str())
             && viewer.tenant() == record.tenant.as_deref())
@@ -301,14 +288,15 @@ impl PanelAccess for FlyAccounts {
             .map_err(|error| error.to_string())
     }
 
-    /// 显示名（没填时用用户名）与租户名取自账户 service，角色是当前租户里的成员角色。租户只取顶栏要列的数量再多一个，
-    /// 多出的一个让切换器给出「查看全部」；当前租户不在其中时单独核对补上，每次 mount 的查询量不随成员租户数增长。
+    /// 显示名（没填时用用户名）与租户名取自账户 service，角色是当前租户里的成员角色；Panel 只认 session 记录，角色不必再按 token 范围核对。
+    /// 租户只取顶栏要列的数量再多一个，多出的一个让切换器给出「查看全部」；当前租户不在其中时单独核对补上，每次 mount 的查询量不随成员租户数增长。
     async fn profile(&self, viewer: &Viewer) -> Result<ViewerProfile, String> {
         let service = self.service().map_err(|error| error.to_string())?;
+        let user = self.account_of(viewer).map_err(|error| error.to_string())?;
         let (profile, mut tenants, role) = futures_util::try_join!(
             service.profile(viewer),
             service.tenants_capped(viewer, None, MENU_TENANT_LIMIT + 1),
-            self.viewer_role(viewer),
+            self.role_in(user, viewer.tenant()),
         )
         .map_err(|error| error.to_string())?;
         if let Some(current) = viewer.tenant() {

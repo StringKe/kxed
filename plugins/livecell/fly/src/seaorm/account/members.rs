@@ -4,8 +4,8 @@ use super::roster::record;
 use super::tables::{membership, tenant, user};
 use super::{unavailable, SeaOrmAccountService};
 use crate::account::{
-    is_valid_account_name, is_valid_tenant_id, AccountError, AccountTenant, ManagerGuard,
-    MemberFacts, MemberRecord,
+    is_valid_account_name, is_valid_tenant_id, AccountError, AccountTenant, ManagerFacts,
+    ManagerGuard, MemberRecord,
 };
 use sea_orm::sea_query::Expr;
 use sea_orm::{
@@ -184,7 +184,7 @@ impl SeaOrmAccountService {
                 .map(|row| row.role.as_str())
         };
         let target = role_of(user).ok_or(AccountError::NotMember)?;
-        let facts = MemberFacts {
+        let facts = ManagerFacts {
             target,
             other_manager: holders.iter().any(|holder| *holder != user),
             actor: manager_guard.actor().and_then(role_of),

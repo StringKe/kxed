@@ -73,6 +73,7 @@ trait ErasedAccountService: Send + Sync + 'static {
     ) -> AccountFuture<'a, ()>;
     fn admin_ref(&self) -> Option<AccountAdminRef<'_>>;
     fn set_guard(&self, guard: &str) -> bool;
+    fn clear_guard(&self, guard: &str);
 }
 
 impl<S: AccountService> ErasedAccountService for S {
@@ -189,6 +190,10 @@ impl<S: AccountService> ErasedAccountService for S {
 
     fn set_guard(&self, guard: &str) -> bool {
         AccountService::set_guard(self, guard)
+    }
+
+    fn clear_guard(&self, guard: &str) {
+        AccountService::clear_guard(self, guard)
     }
 }
 
@@ -312,5 +317,9 @@ impl SharedAccountService {
 
     pub fn set_guard(&self, guard: &str) -> bool {
         ErasedAccountService::set_guard(&*self.0, guard)
+    }
+
+    pub fn clear_guard(&self, guard: &str) {
+        ErasedAccountService::clear_guard(&*self.0, guard)
     }
 }

@@ -33,7 +33,7 @@ struct Actor<'a> {
 
 /// 实现方在事务里锁住行之后读到的事实，交给 [`ManagerGuard::check`]。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct MemberFacts<'a> {
+pub struct ManagerFacts<'a> {
     /// 目标成员现在的角色。
     pub target: &'a str,
     /// 目标之外还有角色在 [`ManagerGuard::managers`] 里的成员。
@@ -113,7 +113,7 @@ impl<'a> ManagerGuard<'a> {
         &self,
         user: i64,
         role: Option<&str>,
-        locked: MemberFacts<'_>,
+        locked: ManagerFacts<'_>,
     ) -> Result<(), AccountError> {
         if let Some(actor) = self.actor {
             let allowed = actor.user != user
@@ -172,8 +172,8 @@ mod tests {
         TenantRole::new("member"),
     ];
 
-    fn locked<'a>(target: &'a str, other: bool, actor: Option<&'a str>) -> MemberFacts<'a> {
-        MemberFacts {
+    fn locked<'a>(target: &'a str, other: bool, actor: Option<&'a str>) -> ManagerFacts<'a> {
+        ManagerFacts {
             target,
             other_manager: other,
             actor,

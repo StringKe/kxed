@@ -2,7 +2,7 @@
 //! 带来源、动作、对象账户、租户与角色，页面与经 `admin_for` 的 handler 另带 `actor`；被拒与没有写入的（已是成员、租户已存在）不记，事件里没有密码。
 
 use super::commands::{booted, booted_with, run, scratch, signed_in, PASSWORD};
-use crate::FlyAccounts;
+use crate::{FlyAccounts, FlyActor};
 use kxed_core::command::ParsedArgs;
 use kxed_livecell::Viewer;
 use kxed_livecell_fly::account::{ManagerGuard, Operators, TenantRole, TenantRoles};
@@ -169,7 +169,7 @@ async fn privileged_writes_leave_one_event_each() {
         .push("role", "member");
     run(&ctx, &["fly", "member", "add"], &add).await.unwrap();
     run(&ctx, &["fly", "member", "add"], &add).await.unwrap();
-    let handler = accounts.admin_for(operator).unwrap();
+    let handler = accounts.admin_for(FlyActor::trusted(operator)).unwrap();
     handler.set_disabled(frank, true).await.unwrap();
     assert!(handler.add_member(frank, "globex", "Admin").await.is_err());
     drop(subscriber);

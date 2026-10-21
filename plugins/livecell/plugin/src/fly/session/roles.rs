@@ -9,10 +9,31 @@ use kxed_livecell::Viewer;
 use kxed_livecell_fly::account::{
     account_id, AccountError, ManagerGuard, Operators, TenantRole, TenantRoles,
 };
+use kxed_plugin_auth::AuthKind;
 use std::sync::Arc;
 
 /// 没有 `with_roles` 登记时 [`FlyAccounts::manager_guard`] 的 code。
 pub(in crate::fly) const ROLES_NOT_REGISTERED_CODE: &str = "fly_roles_not_registered";
+
+/// [`FlyAccounts::actor_of`] 从可信 viewer 取得的调用者，只有它能构造，`admin_for` 因此收不到请求里传来的账户 id。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FlyActor(i64);
+
+impl FlyActor {
+    /// 调用者的账户 id，交给 `ManagerGuard::with_actor` 这类收 id 的入口。
+    pub fn id(self) -> i64 {
+        self.0
+    }
+
+    #[cfg(test)]
+    pub(in crate::fly) fn trusted(id: i64) -> Self {
+        Self(id)
+    }
+}
+
+fn denied(message: &'static str) -> AppErr {
+    AppErr::new(StatusCode::FORBIDDEN, message).with_code(DENIED_CODE)
+}
 
 #[derive(Clone, Default)]
 pub(super) struct Registration {
@@ -46,27 +67,61 @@ impl FlyAccounts {
         })
     }
 
-    /// 代登录者 `actor`（由 [`Self::actor_of`] 取得的账户 id）写入的管理面：审计日志带 `actor`，成员写入按内置成员页的上限判定，其余写入要他是运维，
+    /// 代登录者 `actor`（由 [`Self::actor_of`] 取得）写入的管理面：审计日志带 `actor`，成员写入按内置成员页的上限判定，其余写入要他是运维，
     /// 越权是 403 `fly_account_denied`；不检查调用者能不能用这个 handler，那由 `access` 或 `require_role` 判定。没有 `with_roles` 登记时 500 `fly_roles_not_registered`。
-    pub fn admin_for(&self, actor: i64) -> Result<FlyAdmin<'_>, AppErr> {
+    pub fn admin_for(&self, actor: FlyActor) -> Result<FlyAdmin<'_>, AppErr> {
         self.manager_guard()?;
-        Ok(self.admin()?.acting(actor))
+        Ok(self.admin()?.acting(actor.0))
     }
 
-    /// 可信 `viewer`（Livecell 动作里的 viewer，HTTP handler 的参数 `RequestViewer`）对应的账户 id，交给 [`Self::admin_for`]。
-    /// 匿名是 401 `unauthorized`；viewer 不属于账户所属 guard、或 subject 不是账户 id 时是 403 `fly_account_denied`。
-    pub fn actor_of(&self, viewer: &Viewer) -> Result<i64, AppErr> {
+    /// 可信 `viewer`（Livecell 动作里的 viewer，HTTP handler 的参数 `RequestViewer`）对应的调用者，交给 [`Self::admin_for`]。
+    /// 匿名是 401 `unauthorized`；viewer 不属于账户所属 guard、subject 不是账户 id，或凭据是 abilities 不含 `*` 的 token 时是 403 `fly_account_denied`。
+    pub async fn actor_of(&self, viewer: &Viewer) -> Result<FlyActor, AppErr> {
         if viewer.subject().is_none() {
             return Err(AppErr::unauthorized());
         }
         let actor = self.account_of(viewer).map_err(account_error_of)?;
-        actor.ok_or_else(|| {
-            AppErr::new(
-                StatusCode::FORBIDDEN,
+        let Some(actor) = actor else {
+            return Err(denied(
                 "the signed-in identity is not a Fly account of this guard",
-            )
-            .with_code(DENIED_CODE)
-        })
+            ));
+        };
+        if !self
+            .has_account_scope(viewer)
+            .await
+            .map_err(account_error_of)?
+        {
+            return Err(denied("the token's abilities do not include `*`, and a narrowed token carries no tenant role; sign in with a session or issue a token with the default abilities"));
+        }
+        Ok(FlyActor(actor))
+    }
+
+    /// 当前租户里这个 viewer 的成员角色，每次调用都重读成员表；没选租户、不是成员、viewer 不属于账户所属 guard、凭据是收窄的 token
+    /// 或 service 没有管理面时为 `None`。业务 service 据此判定租户内的权限，`require_role` 用的 `Grants` 也来自这里。
+    /// 错误与 `FlyAdmin` 同一张表，handler 里直接 `?`，Store 里写 `.map_err(into_resource_error)?`。
+    pub async fn member_role_of(&self, viewer: &Viewer) -> Result<Option<String>, AppErr> {
+        self.viewer_role(viewer).await.map_err(account_error_of)
+    }
+
+    async fn viewer_role(&self, viewer: &Viewer) -> Result<Option<String>, AccountError> {
+        let user = self.account_of(viewer)?;
+        if user.is_none() || !self.has_account_scope(viewer).await? {
+            return Ok(None);
+        }
+        self.role_in(user, viewer.tenant()).await
+    }
+
+    /// AUTH 的 token 范围：abilities 不含 `*` 的 token 只带被覆盖的权限、不带角色，成员角色与代登录者写入都不对它成立。
+    /// 没有认证记录的身份（JWT）是账户范围；记录已失效是 `SignedOut`。
+    async fn has_account_scope(&self, viewer: &Viewer) -> Result<bool, AccountError> {
+        let Some(session) = viewer.auth_session() else {
+            return Ok(true);
+        };
+        let auth = &self.installed()?.auth;
+        let record = auth.session(session).await.map_err(super::auth_error)?;
+        let record = record.ok_or(AccountError::SignedOut)?;
+        Ok(record.kind == AuthKind::Session
+            || record.abilities.iter().any(|ability| ability == "*"))
     }
 
     /// 两套账户表的 id 都是整数，别的 guard 下同一个数字是另一个人：只认账户所属 guard 的 viewer。

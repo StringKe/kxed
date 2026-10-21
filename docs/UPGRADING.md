@@ -13410,11 +13410,11 @@ rg -n 'sign_url\(|verify_url\(' -g '*.rs'
 
 ## fly-accounts-entry
 
-引入提交：`665b3d73`（2026-10-21）、`5e80ac40`（2026-10-21）、`5e324177`（2026-10-21）
+引入提交：`665b3d73`（2026-10-21）、`5e80ac40`（2026-10-21）、`5e324177`（2026-10-21）、Unreleased
 
-`admin_for(actor)` 的 `actor` 只说取自 `Viewer`，HTTP handler 要自己把 `subject` 解析成账户 id，也没人核对它属于账户所属的 guard。自己组合守卫要传 `&Operators`，`FlyAccounts` 却不公开登记的那一份，应用只能再存一份副本。守卫上的 `with_operators(&operators, tenant)` 与账户 plugin 上登记用的 `with_operators(operators)` 同名不同形，租户不符时原样返回，先前对运维租户挂上的运维范围留在守卫上。`admin_for` 越权的 403 沿用登录页的「sign in again」文案。自己构造账户 service 时 guard 要在 `FlyAccounts` 与 `SeaOrmAccountService` 上各写一次，漏写 service 一侧时跨 guard 的核对不生效；`with_guard` 在 `FlyAccounts` 上是用户体系，在 `FlyAdmin` 上却是保住管理员的守卫。`member_role` 与 `is_session_valid` 返回 `AccountError`，HTTP handler 里不能与 `FlyAdmin` 一样直接 `?`；`account_id` 把 `007` 与 `+7` 也解析成账户 7。
+`admin_for(actor)` 的 `actor` 只说取自 `Viewer`，`admin_for` 收裸 `i64`，误传请求体里的 id 也能编译；`actor_of` 不看 token 的 abilities，收窄成 `orders:read` 的 token 也能代登录者加成员。HTTP handler 要自己把 `subject` 解析成账户 id，也没人核对它属于账户所属的 guard。自己组合守卫要传 `&Operators`，`FlyAccounts` 却不公开登记的那一份，应用只能再存一份副本。守卫上的 `with_operators(&operators, tenant)` 与账户 plugin 上登记用的 `with_operators(operators)` 同名不同形，租户不符时原样返回，先前对运维租户挂上的运维范围留在守卫上。`admin_for` 越权的 403 沿用登录页的「sign in again」文案。自己构造账户 service 时 guard 要在 `FlyAccounts` 与 `SeaOrmAccountService` 上各写一次，漏写 service 一侧时跨 guard 的核对不生效；`with_guard` 在 `FlyAccounts` 上是用户体系，在 `FlyAdmin` 上却是保住管理员的守卫。`member_role` 与 `is_session_valid` 返回 `AccountError`，HTTP handler 里不能与 `FlyAdmin` 一样直接 `?`；`account_id` 把 `007` 与 `+7` 也解析成账户 7。
 
-现在 handler 写 `accounts.admin_for(accounts.actor_of(&viewer)?)?`，`viewer` 是 Livecell 动作的 viewer 或 HTTP handler 参数 `RequestViewer`；守卫上的 setter 叫 `with_operators_in`，运维范围用 `FlyAccounts::operators()` 读。guard 只在 `FlyAccounts::with_guard` 写一次，start 时交给 service；`FlyAdmin` 换守卫叫 `with_manager_guard`；由 viewer 取值的两个方法都带 `_of`（`actor_of`、`member_role_of`）；`FlyAccounts` 的方法都返回 `AppErr`。规则见 [FLY 的参考实现](FLY.md#参考实现-seaormaccountservice)。
+现在 handler 写 `accounts.admin_for(accounts.actor_of(&viewer).await?)?`，`viewer` 是 Livecell 动作的 viewer 或 HTTP handler 参数 `RequestViewer`，`actor_of` 返回只有它能构造的 `FlyActor`，abilities 不含 `*` 的 token 是 403；守卫上的 setter 叫 `with_operators_in`，运维范围用 `FlyAccounts::operators()` 读。guard 只在 `FlyAccounts::with_guard` 写一次，start 时交给 service；`FlyAdmin` 换守卫叫 `with_manager_guard`；由 viewer 取值的两个方法都带 `_of`（`actor_of`、`member_role_of`）；`FlyAccounts` 在 handler 里调用的方法（`admin`、`admin_for`、`actor_of`、`manager_guard`、`member_role_of`、`is_session_valid`）都返回 `AppErr`，构造器 `new` 与 `with_guard` 不在其内。规则见 [FLY 的参考实现](FLY.md#参考实现-seaormaccountservice)。
 
 | 改动 | 迁移 |
 |---|---|
@@ -13428,9 +13428,13 @@ rg -n 'sign_url\(|verify_url\(' -g '*.rs'
 | `FlyAdmin::with_guard(ManagerGuard)` 改名 `with_manager_guard`，与选用户体系的 `FlyAccounts::with_guard` 分开；`AccountAdmin` 与 `AccountAdminRef` 的 `update_member`、`remove_member` 收 `ManagerGuard` 的参数改叫 `manager_guard` | `admin.with_guard(ManagerGuard::..)` 改写 `admin.with_manager_guard(ManagerGuard::..)`；参数改名不影响调用 |
 | `FlyAccounts::member_role_of` 与 `is_session_valid` 的错误类型由 `AccountError` 改为 `AppErr`，与 `FlyAdmin` 同一张转换表 | HTTP handler 里删掉自己写的映射，直接 `?`；Store 里原来直接 `?` 转成 `ResourceError` 的改写 `.map_err(into_resource_error)?` |
 | `FlyAdmin` 与 `fly` 命令的 403 `fly_account_denied` 文案改为说明调用者无权做这项改动、什么都没改；code 与状态码不变，`FlyTwoFactor::login` 的 403 保留登录页文案 | 按文案匹配的脚本改认 code |
+| `FlyAccounts::actor_of` 改为 `async fn actor_of(&viewer) -> Result<FlyActor, AppErr>`，`admin_for` 改收 `FlyActor`（`actor.id()` 读出账户 id）；新增的 `FlyActor` 只有 `actor_of` 能构造 | `actor_of(&viewer)?` 改写 `actor_of(&viewer).await?`；交给 `ManagerGuard::with_actor` 等收 id 的入口时写 `actor.id()`；测试里直接传账户 id 给 `admin_for` 的改为先经 `actor_of` 取得 |
+| `kxed_livecell_fly::account::MemberFacts` 改名 `ManagerFacts`，字段不变：它是 `ManagerGuard::check` 的输入，与 Fabric 放置用的同名类型分开 | 改用新名字 |
+| `FlyAccountPlugin` 的 start 把 `set_guard` 移到最后一步，start 中途失败不再留下绑定；`AccountService` 新增缺省方法 `clear_guard(&self, guard: &str)`，start 成功后的停机与回滚经它撤回绑定；新增 `kxed_livecell_fly::account::GuardBinding`（`set`、`clear`、`guard`、`accepts`），`SeaOrmAccountService` 用它保存 guard | 自己实现 `AccountService` 时用 `OnceLock` 写的只绑一次换成 `GuardBinding` 字段，`set_guard` 写 `self.guard.set(guard)`，`clear_guard` 写 `self.guard.clear(guard)` |
+| `actor_of` 与 `member_role_of` 按 viewer 的认证记录核对 token 范围：abilities 不含 `*` 的 token 在 `actor_of` 是 403 `fly_account_denied`，`member_role_of` 返回 `None`；认证记录已失效时两者是 401 | 要让 API token 代登录者写入或按成员角色判定，签发时保留缺省 abilities `["*"]`；只读集成用的收窄 token 改走自己按 abilities 判定的接口 |
 
 ```bash
-rg -n 'with_operators\(&|subject\(\)\.and_then|parse::<i64>\(\)|member_role\(|with_guard\(ManagerGuard|admin\.with_guard\(|SeaOrmAccountService::new' -g '*.rs'
+rg -n 'with_operators\(&|subject\(\)\.and_then|parse::<i64>\(\)|member_role\(|with_guard\(ManagerGuard|admin\.with_guard\(|SeaOrmAccountService::new|actor_of\(|admin_for\(' -g '*.rs'
 ```
 
 改前：
@@ -13449,9 +13453,9 @@ let accounts = FlyAccounts::new("/account", "/admin", service)?.with_guard("admi
 
 ```rust
 let accounts = ctx.fly_accounts()?;
-let actor = accounts.actor_of(&viewer)?;
+let actor = accounts.actor_of(&viewer).await?;
 let admin = accounts.admin_for(actor)?;
-let guard = accounts.manager_guard()?.with_actor(actor, Roles::ROLES);
+let guard = accounts.manager_guard()?.with_actor(actor.id(), Roles::ROLES);
 let guard = guard.with_operators_in(accounts.operators(), tenant);
 admin.with_manager_guard(ManagerGuard::ALLOW_NONE).remove_member(user, "acme").await?;
 let role = accounts.member_role_of(&viewer).await?;

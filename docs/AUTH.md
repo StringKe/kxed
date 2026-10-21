@@ -237,6 +237,8 @@ App::new()
 | `Abilities(..)` | abilities 不含 `*` 的 token | `GuardAccess` 权限与 abilities 的交集（两侧各取被对方覆盖的更窄模式），不含任何角色 | 只有被 abilities 覆盖的 permission allow 生效，identity 与 role 的 allow 不生效，deny 照常；abilities 为空的 token 只能访问 public path |
 | `Revoked` | 认证记录不存在，或与身份的 guard、subject、tenant 不符 | 空 grants | 拒绝 |
 
+Fly 的成员角色同样受这个上限约束：`Viewer` 不带 abilities，`FlyAccounts::actor_of` 与 `member_role_of` 按 viewer 的认证记录另读一次范围。`Abilities(..)` 范围的 token 不带角色，`actor_of` 是 403 `fly_account_denied`，`admin_for` 因此拿不到管理面，`member_role_of` 返回 `None`；session、JWT 与 abilities 含 `*` 的 token 照常取得调用者，记录已失效时是 401。
+
 读取认证记录失败时返回 503，不按 `Account` 放行。上限只收窄、不放宽，abilities 不能替代业务行级、租户和操作权限。`AuthGuards::requires_identity(path)` 按 `auth.required_paths`、`auth.anonymous_paths`、经 `AnonymousPaths` 登记的前缀与精确路径以及 `auth.default_policy` 判定一个原始路径是否要求身份，不经过 HTTP router 的入口（Livecell 站内导航、重挂与页面命令）据此与首屏使用同一策略。`AuthConfig::requires_identity(path, registered)` 是同一判定，`registered` 是 `AnonymousRule::Prefix` 与 `AnonymousRule::Exact` 组成的切片，供其他 plugin 在预检里使用，不必等 `AuthPlugin` 启动。
 
 `AnonymousPaths` 是 `AuthPlugin` 在 build 期放进 `AppState` 的登记表：依赖 `AuthCapability` 的 plugin 在自己的 `Plugin::build` 里登记，路径要符合路径规则写法。`register(prefix)` 登记前缀，覆盖自身与段边界下的子路径，与 `auth.anonymous_paths` 同权，只用于整棵子树都公开的挂载点；`register_exact(path)` 只覆盖这一个路径，不含子路径与尾斜杠形式，挂在它之下的应用路由仍按路径规则与 `auth.default_policy` 判定。精确路径是它能有的最长命中，先于全部前缀规则生效。`AuthPlugin::start` 把登记的规则与 `auth.anonymous_paths` 合并后封存，之后再登记返回错误；登记的前缀或精确路径与 `auth.required_paths` 的某一条同名时启动失败，合计仍受 64 条上限约束。`FlyAccountPlugin` 用 `register_exact` 登记它的九个账户路由。

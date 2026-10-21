@@ -2,8 +2,8 @@
 //! 新账户由租户管理员经 `invite` 接口加入；按来源限流，路径登记在 `config/auth.toml` 的 `anonymous_paths`。
 
 use kxed::plugins::livecell::fly::account::NewAccount;
-use kxed::plugins::livecell::{AppCtxLivecell, FlyAccounts};
-use kxed::plugins::security::{AppCtxRateLimiter, RateLimiter, RateQuota};
+use kxed::plugins::livecell::FlyAccounts;
+use kxed::plugins::security::{RateLimiter, RateQuota};
 use kxed::prelude::*;
 
 pub const ROUTE: &str = "/api/signup";
@@ -33,10 +33,10 @@ pub async fn signup(
 pub async fn register(
     accounts: &FlyAccounts,
     limiter: &RateLimiter,
-    source: &str,
+    key: &str,
     signup: &Signup,
 ) -> Result<i64, AppErr> {
-    limiter.check(&SIGNUP_QUOTA, source).await?;
+    limiter.check(&SIGNUP_QUOTA, key).await?;
     let admin = accounts.admin()?;
     let account = NewAccount {
         username: &signup.username,

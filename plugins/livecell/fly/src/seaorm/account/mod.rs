@@ -30,7 +30,7 @@ pub use two_factor::EnrolledTotp;
 use super::error::log_cause;
 use crate::account::{
     account_id, AccountAdminRef, AccountError, AccountLogin, AccountPrincipal, AccountProfile,
-    AccountService, AccountTenant, PendingTotp,
+    AccountService, AccountTenant, GuardBinding, PendingTotp,
 };
 use kxed_livecell_sdui::{Viewer, WarnWindow};
 use password::Passwords;
@@ -54,8 +54,8 @@ pub struct SeaOrmAccountService {
     challenge_saturated_warnings: WarnWindow,
     /// `delete_user_within` 比对用的账户表身份。调用方事务可能占着池里唯一的连接（内存 SQLite）或池已占满，所以不在比对时另取连接。
     table: OnceLock<Option<String>>,
-    /// `FlyAccounts` 在 start 时经 `AccountService::set_guard` 绑定，只绑一次。
-    guard: OnceLock<String>,
+    /// `FlyAccounts` 在 start 时经 `AccountService::set_guard` 绑定，停机与回滚时经 `clear_guard` 撤回。
+    guard: GuardBinding,
 }
 
 impl SeaOrmAccountService {
@@ -73,7 +73,7 @@ impl SeaOrmAccountService {
             account_saturated_warnings: WarnWindow::default(),
             challenge_saturated_warnings: WarnWindow::default(),
             table: OnceLock::new(),
-            guard: OnceLock::new(),
+            guard: GuardBinding::default(),
         };
         service.table_identity().await?;
         Ok(service)
@@ -151,8 +151,7 @@ fn schema_hint(code: Option<&str>) -> Option<&'static str> {
 impl SeaOrmAccountService {
     /// 两套账户表的 id 都是整数，别的 guard 下同一个数字是另一个人：绑定了 guard 时只认这个 guard 的 viewer。
     fn user_id(&self, viewer: &Viewer) -> Result<i64, AccountError> {
-        let guard = self.guard.get().map(String::as_str);
-        if guard.is_some_and(|guard| viewer.guard() != Some(guard)) {
+        if !self.guard.accepts(viewer) {
             return Err(AccountError::Denied);
         }
         viewer
@@ -292,6 +291,10 @@ impl AccountService for SeaOrmAccountService {
 
     /// 按 viewer 读写账户的方法从此只认这个 guard 的 viewer，别的 guard 的 viewer 是 `Denied`。
     fn set_guard(&self, guard: &str) -> bool {
-        self.guard.get_or_init(|| guard.to_owned()) == guard
+        self.guard.set(guard)
+    }
+
+    fn clear_guard(&self, guard: &str) {
+        self.guard.clear(guard)
     }
 }

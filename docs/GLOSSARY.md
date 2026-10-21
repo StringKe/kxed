@@ -152,7 +152,7 @@ kxed 文档里反复出现的术语在这里各给一两句定义和主文档位
 
 | 术语 | 定义 | 主文档 |
 | --- | --- | --- |
-| AccountAdmin、AccountAdminRef、FlyAdmin（管理面） | 登录页之外的账户写入：`AccountAdmin` 是自写 `AccountService` 的实现方实现的 trait，`AccountAdminRef` 是框架经它调用实现的装箱句柄，`FlyAdmin` 是命令、Seeder 与 handler 用的一层，失败已是带状态码的 `AppErr`。命令、Seeder 与没有登录者的页面用 `FlyAccounts::admin()`；handler 代登录者写入用 `admin_for(actor)`，`actor` 由 `actor_of(&viewer)` 从可信 viewer 取得，审计日志记下 `actor`，成员写入按内置页面的上限判定，其余写入要调用者是运维，越权 403 `fly_account_denied`；查询方法 `find_user_id`、`find_role` 与 `AccountAdmin` 同名 | [FLY 的账户运维命令](FLY.md#账户运维命令) |
+| AccountAdmin、AccountAdminRef、FlyAdmin（管理面） | 登录页之外的账户写入：`AccountAdmin` 是自写 `AccountService` 的实现方实现的 trait，`AccountAdminRef` 是框架经它调用实现的装箱句柄，`FlyAdmin` 是命令、Seeder 与 handler 用的一层，失败已是带状态码的 `AppErr`。命令、Seeder 与没有登录者的 handler（自助注册）用 `FlyAccounts::admin()`；handler 代登录者写入用 `admin_for(actor)`，`actor` 由 `actor_of(&viewer).await` 从可信 viewer 取得，审计日志记下 `actor`，成员写入按内置页面的上限判定，其余写入要调用者是运维，越权 403 `fly_account_denied`；查询方法 `find_user_id`、`find_role` 与 `AccountAdmin` 同名 | [FLY 的账户运维命令](FLY.md#账户运维命令) |
 | Alpine CSP 子集 | Alpine CSP 构建能解析的表达式范围：单个表达式、字面量、成员访问、调用、运算与赋值，不含多语句、箭头函数、模板字符串与全局对象。服务端模板与 `.alpine()` builder 只能写这个子集 | [LIVECELL](LIVECELL.md#alpine-csp-子集) |
 | Builtin、BuiltinMessage | 编译进代码的一份 FTL 目录与指向其中一条文案的引用：SDUI 与 Fly 各带一份内置目录，应用把自己的文案编译进 `static MESSAGES: LazyLock<Builtin>` 并经 `LivecellPlugin::with_messages` 交给 runtime；取法与查找顺序以主文档为准 | [SDUI 界面语言](SDUI.md#界面语言)、[LIVECELL 的内置提示的文案](LIVECELL.md#内置提示的文案) |
 | Closure、IntoClosure、ClosureCtx | SDUI 组件取值方法的参数：`Closure<T>` 包着一个 `Fn(&ClosureCtx<'_>) -> T`，静态量也包成同一种值，render 时才求值；方法收 `impl IntoClosure<T>`，`T` 本身与闭包都能直接传。`ClosureCtx` 是求值时的上下文。与 Fly 导航的 `Label` 的区别见 Label 条目 | [SDUI 的 Schema 与求值](SDUI.md#schema-与求值) |
@@ -166,7 +166,7 @@ kxed 文档里反复出现的术语在这里各给一两句定义和主文档位
 | LivecellAppCtx、AppCtxLivecell | 方向相反、名字只差语序的两个类型。`AppCtxLivecell` 是 ctx 扩展 trait，`ctx.livecell()?` 取上一条的 `Livecell` 句柄；`LivecellAppCtx` 是页面一侧取 `AppCtx` 的槽位，页面组件与 Resource service 在 `App::run` 之前持有它，start 之后经 `call(\|app\| ..)` 调用 Task、Event 与 Resident | [LIVECELL 的页面动作调用 kxed 能力](LIVECELL.md#页面动作调用-kxed-能力)、[事件之外通知用户](LIVECELL.md#事件之外通知用户) |
 | LiveError | Livecell 组件错误类型，kind 为 `Invalid`、`Forbidden`、`NotFound`、`Conflict`、`Unconfirmed`、`Unavailable`、`Internal`，决定 wire code、HTTP 状态码与日志级别 | [LIVECELL 第 5 节](LIVECELL.md#组件错误) |
 | LiveTest | Livecell 的组件测试驱动：`runtime.test(path, viewer).await` mount 一张页面，经浏览器同一条 `$batch` 命令路径 `set` 字段、`call` 动作，再用 `assert_see`、`assert_redirect`、`assert_has_errors`、`assert_dispatched` 断言，对应 Livewire 的 `Livewire::test(..)`；只比较文本与 Effect，不做 DOM 选择器 | [LIVECELL 的组件测试驱动](LIVECELL.md#组件测试驱动) |
-| ManagerGuard、manager_guard（保住管理员） | 改成员角色与移出成员时在写入事务里判定的守卫：`ManagerGuard::keep(&managers)` 不让租户失去最后一个管理员，`ALLOW_NONE` 有意允许清空，`with_actor` 与 `with_operators_in` 再接上调用者的授予上限与运维范围。`FlyAccounts::manager_guard()` 是 `with_roles` 登记的那一份，`FlyAdmin::with_manager_guard` 换一份；与认证 guard 无关，见[多义词](#guard) | 写法与判定表见 [FLY 的参考实现](FLY.md#参考实现-seaormaccountservice) |
+| ManagerGuard、manager_guard（保住管理员） | 改成员角色与移出成员时在写入事务里判定的守卫：`ManagerGuard::keep(&managers)` 不让租户失去最后一个管理员，`ALLOW_NONE` 有意允许清空，`with_actor` 与 `with_operators_in` 再接上调用者的授予上限与运维范围。`FlyAccounts::manager_guard()` 是 `with_roles` 登记的那一份，`FlyAdmin::with_manager_guard` 换一份；自己实现 `AccountAdmin` 时在事务里锁住行，把读到的目标角色、是否另有管理员与调用者角色填进 `ManagerFacts` 交给 `check`；与认证 guard 无关，见[多义词](#guard) | 写法与判定表见 [FLY 的参考实现](FLY.md#参考实现-seaormaccountservice) |
 | MembersResource、UsersResource | Fly 内置的本租户成员页与全站用户管理页（`{panel}/members` 与 `{panel}/users`），对应 Filament 的用户 Resource：用 `FlyAccounts::members_resource::<Roles>()?` 与 `users_resource::<Roles>()?` 取得并交给 `Panel::resource`。成员页要账户 plugin 登记 `with_roles::<Roles>()`，用户管理页另要 `with_operators(..)`；成员页里不在 `Roles` 里的角色（运维租户里的运维角色）不归租户管理员管。成员页给租户管理员管本租户，用户管理页只给 operator（运维） | [FLY 的内置成员页与用户管理页](FLY.md#内置成员页与用户管理页) |
 | morph | Livecell 浏览器端按服务端返回的 HTML 就地更新 DOM 的方式 | [LIVECELL](LIVECELL.md) |
 | MountReason | `mount` 的进入原因：`Initial` 是业务首次进入，只在这里做一次性副作用；`Navigate` 是站内导航到本页；`Remount` 是换进程后按 store 快照重挂。后两种不重做一次性副作用 | [LIVECELL 第 7 节](LIVECELL.md#7-页面和状态生命周期) |
@@ -311,7 +311,7 @@ kxed 文档里反复出现的术语在这里各给一两句定义和主文档位
 两者都指「这次操作是谁做的」，类型不同。
 
 - 审计操作者：`kxed_core::audit::Actor`，由 guard 加 subject 组成，`TaskCtx::actor()`、审计列与 `audit.actor_id_type` 指它。条目是「audit、#[audit]、Actor（审计列与软删除）」。
-- Fly 代登录者：`FlyAccounts::admin_for(actor)` 与 `ManagerGuard::with_actor(actor, roles)` 的 `actor` 是 `i64` 账户 id，由 `FlyAccounts::actor_of(&viewer)?` 从可信 viewer 取得，`kxed::livecell::admin` 日志的 `actor` 字段也是它。手里只有 `audit::Actor` 时先核对它的 guard 是账户所属 guard，再用 `kxed_livecell_fly::account::account_id(subject)` 取账户 id。条目是「AccountAdmin、AccountAdminRef、FlyAdmin（管理面）」。
+- Fly 代登录者：`FlyAccounts::admin_for(actor)` 的 `actor` 是 `FlyActor`，只由 `FlyAccounts::actor_of(&viewer).await?` 从可信 viewer 取得，abilities 不含 `*` 的 token 取不到；`ManagerGuard::with_actor(actor, roles)` 与 `kxed::livecell::admin` 日志的 `actor` 是它的 `i64` 账户 id（`actor.id()`）。手里只有 `audit::Actor` 时先核对它的 guard 是账户所属 guard，再用 `kxed_livecell_fly::account::account_id(subject)` 取账户 id。条目是「AccountAdmin、AccountAdminRef、FlyAdmin（管理面）」。
 
 ### command
 

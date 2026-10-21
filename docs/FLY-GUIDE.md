@@ -1052,7 +1052,7 @@ let accounts = FlyAccountPlugin::seaorm("/account", "/t/{tenant}/articles")?
 
 - 成员页的列表、加入已有账户、改角色与移出都按调用者在当前租户的角色判定，角色从 `Roles` 里选，管理员授予不了高于自己的角色，租户里最后一个管理员不会被降级或移出。页面上的角色名就是 `admin` 与 `member`；接了应用文案目录（[4. 跑起来](#4-跑起来) 末尾的界面语言说明）之后写 `TenantRole::manager("admin").label(Text::msg("role-admin"))`（`Text` 从 `kxed::plugins::livecell` 引入，与按钮的 `submit_label(Text::msg(..))` 同一种值），目录里写 `role-admin = 管理员`，页面按语言显示这个角色名；不分语言的字面角色名写 `label(Text::literal("Owner"))`，`ROLES` 是 `const`，只能写这一种；几种写法的分工见 [LIVECELL 的界面语言](LIVECELL.md#界面语言)。
 - 用户管理页（导航上的「用户」）负责全站开户、开通租户、停用、重置密码与删除，只给运维租户 `ops` 里的 `operator`。运维租户与运维角色单独开设，不复用业务租户和它的 `admin`；运维角色与 `Roles` 里的角色同名、或 `Roles` 里没有 `TenantRole::manager` 时 `config check` 与启动都报错。
-- `with_roles` 也让 `fly member update` 与 `fly member remove` 知道哪些是管理员角色，命令不用写 `--manager-role`；`fly member add` 与 `update` 的 `--role` 只收 `Roles` 里的角色（运维租户 `ops` 另收 `operator`），写错时以 64 退出并列出可选值。自己写邀请接口时用 `admin_for(actor)?.add_member(..)`，`actor` 由 `accounts.actor_of(&viewer)?` 从登录者的 viewer 取得（写法见下面的 handler），角色清单与授予上限和成员页相同，越权是 403 `fly_account_denied`，逐个写入方法的判定见 [Fly 合同的参考实现](FLY.md#参考实现-seaormaccountservice)。Seeder 不代某个登录者写入，用 `admin()?`，只核对角色清单。
+- `with_roles` 也让 `fly member update` 与 `fly member remove` 知道哪些是管理员角色，命令不用写 `--manager-role`；`fly member add` 与 `update` 的 `--role` 只收 `Roles` 里的角色（运维租户 `ops` 另收 `operator`），写错时以 64 退出并列出可选值。自己写邀请接口时用 `admin_for(actor)?.add_member(..)`，`actor` 由 `accounts.actor_of(&viewer).await?` 从登录者的 viewer 取得（写法见下面的 handler），角色清单与授予上限和成员页相同，越权是 403 `fly_account_denied`，逐个写入方法的判定见 [Fly 合同的参考实现](FLY.md#参考实现-seaormaccountservice)。Seeder 不代某个登录者写入，用 `admin()?`，只核对角色清单。
 
 邀请接口是普通 HTTP handler，没有 Livecell 上下文，登录者的 viewer 取 handler 参数 `RequestViewer`，与页面同一个可信 viewer；被邀请的账户从请求体按用户名查，不收客户端传来的调用者 id。可编译、带用例的完整写法在 [fly-tenant 示例的 invite.rs](../examples/fly-tenant/src/invite.rs)，handler 的主体是：
 
@@ -1060,20 +1060,20 @@ let accounts = FlyAccountPlugin::seaorm("/account", "/t/{tenant}/articles")?
 ```rust,ignore
 async fn invite(ctx: AppCtx, viewer: RequestViewer, Path(tenant): Path<String>, Json(invite): Json<Invite>) -> Result<StatusCode, AppErr> {
     let accounts = ctx.fly_accounts()?;
-    let admin = accounts.admin_for(accounts.actor_of(&viewer)?)?;
+    let admin = accounts.admin_for(accounts.actor_of(&viewer).await?)?;
     let user = admin.require_user_id(&invite.username).await?;
     admin.add_member(user, &tenant, &invite.role).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 ```
 
-未登录是 401 `unauthorized`；viewer 不属于账户所属 guard 时是 403 `fly_account_denied`，越权同为这个 code，文案说明权限不足、什么都没改。
+未登录是 401 `unauthorized`；viewer 不属于账户所属 guard，或凭据是 abilities 不含 `*` 的 token（收窄的 token 不带租户角色）时是 403 `fly_account_denied`，越权同为这个 code，文案说明权限不足、什么都没改。
 
-开放自助注册时同样写一个 handler，它没有登录者，用不带调用者的 `admin()?` 只开户，不加入任何租户。`admin()` 不核对调用者，把匿名注册者加进一个已有的共享租户，等于把这个租户的数据开放给所有人；新账户登录后没有租户，由租户管理员经上面的邀请接口加入。路径写进 `auth.anonymous_paths`（`auth.default_policy` 缺省 `required`，否则匿名请求是 401）；按来源用 `ctx.rate_limiter()?.check(&QUOTA, &source.bucket().to_string())` 限流，`source` 是参数 `ClientIp`。可编译、带用例的写法在 [fly-tenant 示例的 signup.rs](../examples/fly-tenant/src/signup.rs)，路由挂在 `/api/signup`，主体是：
+开放自助注册时同样写一个 handler，它没有登录者，用不带调用者的 `admin()?` 只开户，不加入任何租户。`admin()` 不核对调用者，把匿名注册者加进一个已有的共享租户，等于把这个租户的数据开放给所有人；新账户登录后没有租户，由租户管理员经上面的邀请接口加入。路径写进 `auth.anonymous_paths`（`auth.default_policy` 缺省 `required`，否则匿名请求是 401）；按来源限流：handler 收参数 `source: ClientIp`，取 `let limiter = ctx.rate_limiter()?;` 与 `let key = source.bucket().to_string();`，再 `limiter.check(&SIGNUP_QUOTA, &key).await?`。`rate_limiter()` 来自 `kxed::prelude` 已引入的 `AppCtxRateLimiter`，额度常量的类型 `RateQuota` 从 `kxed::plugins::security` 引入。可编译、带用例的写法在 [fly-tenant 示例的 signup.rs](../examples/fly-tenant/src/signup.rs)，路由挂在 `/api/signup`，主体是：
 
-<!-- 不编译：handler 主体，SIGNUP_QUOTA 是 RateQuota 常量；可编译版本见 examples/fly-tenant/src/signup.rs -->
+<!-- 不编译：handler 主体，SIGNUP_QUOTA 是 RateQuota 常量，key 是 source.bucket().to_string()；可编译版本见 examples/fly-tenant/src/signup.rs -->
 ```rust,ignore
-limiter.check(&SIGNUP_QUOTA, source).await?;
+limiter.check(&SIGNUP_QUOTA, &key).await?;
 let admin = accounts.admin()?;
 let user = admin.create_user(NewAccount { username: &signup.username, display_name: &signup.username, password: &signup.password }).await?;
 ```

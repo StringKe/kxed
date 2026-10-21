@@ -31,7 +31,7 @@ pub use database::FlyDatabaseAccountPlugin;
 pub use resources::FlyAccountResourceError;
 #[cfg(feature = "fly-seaorm")]
 pub use seaorm::FlyPanels;
-pub use session::FlyAccounts;
+pub use session::{FlyAccounts, FlyActor};
 #[cfg(feature = "fly-seaorm")]
 pub use two_factor::FlyTwoFactor;
 
@@ -48,11 +48,15 @@ use std::sync::Arc;
 /// `AuthPlugin` 由应用另行注册，用于自选认证存储或 session 后端。
 pub struct FlyAccountPlugin {
     accounts: Arc<FlyAccounts>,
+    bound_guard: Option<String>,
 }
 
 impl FlyAccountPlugin {
     pub fn new(accounts: Arc<FlyAccounts>) -> Self {
-        Self { accounts }
+        Self {
+            accounts,
+            bound_guard: None,
+        }
     }
 
     /// 应用自己构造 `AccountService` 时的入口，其余与 [`FlyAccountPlugin::seaorm`] 相同：认证记录与 session 存进
@@ -133,9 +137,6 @@ impl Plugin for FlyAccountPlugin {
             )));
         };
         let service = self.accounts.service().map_err(|error| error.to_string())?;
-        if !service.set_guard(guard.as_str()) {
-            return Err(PluginError::config(format!("the Fly account service is already bound to another guard than `{guard}`; FlyAccounts binds it at start, so give each FlyAccounts its own service")));
-        }
         proxy_notice::warn_if_login_source_is_undeclared(&context.app_state());
         let livecell = context.config::<crate::LivecellConfig>()?;
         let csp = crate::hardening::csp_layer(&livecell)?;
@@ -149,18 +150,31 @@ impl Plugin for FlyAccountPlugin {
             return Err(error);
         }
         let router = http::router(self.accounts.clone(), config.max_form_bytes).layer(csp);
-        let result = context.http_transform(HttpStage::ApplicationHooks, move |graphs| {
-            graphs.merge_main(router)
-        });
-        if result.is_err() {
-            self.accounts
+        let result = context
+            .http_transform(HttpStage::ApplicationHooks, move |graphs| {
+                graphs.merge_main(router)
+            })
+            .and_then(|()| {
+                // 绑定放在最后，失败时这里不必撤回；只撤回自己成立的绑定，别的 FlyAccounts 占着的不动。
+                service.set_guard(guard.as_str()).then_some(()).ok_or_else(|| {
+                    PluginError::config(format!("the Fly account service is already bound to another guard than `{guard}`; FlyAccounts binds it at start, so give each FlyAccounts its own service"))
+                })
+            });
+        match result {
+            Ok(()) => self.bound_guard = Some(guard.to_string()),
+            Err(_) => self
+                .accounts
                 .uninstall()
-                .map_err(|error| error.to_string())?;
+                .map_err(|error| error.to_string())?,
         }
         result
     }
 
     async fn shutdown(&mut self, _context: PluginStop) -> PluginResult {
+        if let Some(guard) = self.bound_guard.take() {
+            let service = self.accounts.service().map_err(|error| error.to_string())?;
+            service.clear_guard(&guard);
+        }
         self.accounts
             .uninstall()
             .map_err(|error| error.to_string().into())

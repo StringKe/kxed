@@ -1,7 +1,7 @@
 //! 代登录者写入的 HTTP 接口：租户管理员把已有账户按用户名加进 `{tenant}`。调用者取自参数 `RequestViewer`，
 //! 不收请求里传来的调用者 id；`admin_for` 按成员页同一组上限判定，越权是 403 `fly_account_denied`，什么都不写。
 
-use kxed::plugins::livecell::{AppCtxLivecell, FlyAccounts, RequestViewer, Viewer};
+use kxed::plugins::livecell::{FlyAccounts, RequestViewer, Viewer};
 use kxed::prelude::*;
 
 pub const ROUTE: &str = "/api/t/{tenant}/invite";
@@ -12,7 +12,7 @@ pub struct Invite {
     pub role: String,
 }
 
-/// 未登录 401 `unauthorized`；viewer 不属于账户 guard、邀请者不是这个租户的管理员或给的角色高于他自己时 403 `fly_account_denied`；
+/// 未登录 401 `unauthorized`；viewer 不属于账户 guard、凭据是收窄了 abilities 的 token、邀请者不是这个租户的管理员或给的角色高于他自己时 403 `fly_account_denied`；
 /// 用户名不存在 404，角色不在 `Roles` 里 422 `fly_invalid_role`。
 pub async fn invite(
     ctx: AppCtx,
@@ -31,7 +31,7 @@ pub async fn add_member(
     tenant: &str,
     invite: &Invite,
 ) -> Result<(), AppErr> {
-    let admin = accounts.admin_for(accounts.actor_of(viewer)?)?;
+    let admin = accounts.admin_for(accounts.actor_of(viewer).await?)?;
     let user = admin.require_user_id(&invite.username).await?;
     admin.add_member(user, tenant, &invite.role).await?;
     Ok(())

@@ -1,6 +1,7 @@
 mod admin;
 mod admin_ref;
 mod guard;
+mod guard_binding;
 mod model;
 mod resources;
 mod service;
@@ -11,7 +12,8 @@ pub use admin::{
     AccountRecord, MemberRecord, NewAccount, TotpRekey, MAX_ACCOUNT_NAME_CHARS,
 };
 pub use admin_ref::AccountAdminRef;
-pub use guard::{ManagerGuard, MemberFacts};
+pub use guard::{ManagerFacts, ManagerGuard};
+pub use guard_binding::GuardBinding;
 pub use kxed_livecell_sdui::{AccountForm, AccountInput, AccountPage};
 pub use model::{
     AccountError, AccountLogin, AccountPrincipal, AccountProfile, AccountTenant, PendingTotp,

@@ -88,9 +88,20 @@ target/debug/kxed-example-fly-tenant fly user disable bob
 
 侧栏另有「成员」与「用户」两项。业务租户的角色写在 `src/roles.rs`：`admin` 管成员，`member` 不管，页面上按语言显示 `src/i18n` 目录里的「管理员」「成员」（英文 Administrator、Member）。alice 与 carol 是各自租户的 admin，在「成员」里列出本租户成员、按用户名加入已有账户、从这两个角色里选角色、改角色与移出，租户里最后一个 admin 不会被降级或移出；bob 与 dave 是 member，导航里看不到这一项，直接打开 `/t/acme/members` 得到无权页。「用户」（`/t/ops/users`）只给运维租户 ops 的 operator，也就是 olivia（她只属于 ops，登录后直接进入这个租户）：开户、开通租户并指定它的第一个 admin、按用户名开头搜索、停用与启用、重置密码、重置两步验证与删除，这些操作对账户的全部租户生效，所以 acme 与 globex 的 admin 都看不到它；停用、重置与删除要在弹窗里输入 olivia 自己的密码。`operator` 不在 `src/roles.rs` 的角色里，业务租户的 admin 在成员页授予不了它；写进去或同名时 `config check` 与启动都报错。运维租户不承载业务数据：订单只对 `src/roles.rs` 里的 `admin` 与 `member` 开放，olivia 登录后落在 `/t/ops/orders` 得到无权页，从侧栏进「用户」。谁都不能在这两页停用、重置、移出或降级自己。
 
-页面之外另有一个 JSON 接口 `POST /api/t/{tenant}/invite`（`src/invite.rs`），请求体 `{"username": "carol", "role": "member"}`：handler 用参数 `RequestViewer` 取登录者，经 `actor_of` 与 `admin_for` 按成员页同一组上限加入成员。未登录 401，别的用户体系或不是这个租户的 admin 是 403 `fly_account_denied`，成功 204；`src/invite.rs` 的用例经 handler 主体 `add_member` 覆盖这几种结局。
+页面之外另有一个 JSON 接口 `POST /api/t/{tenant}/invite`（`src/invite.rs`），请求体 `{"username": "carol", "role": "member"}`：handler 用参数 `RequestViewer` 取登录者，经 `actor_of` 与 `admin_for` 按成员页同一组上限加入成员。未登录 401；别的用户体系、不是这个租户的 admin，或凭据是 abilities 不含 `*` 的 token 时是 403 `fly_account_denied`；成功 204。
 
-另一个 JSON 接口 `POST /api/signup`（`src/signup.rs`）是自助注册，请求体 `{"username": "erin", "password": "..."}`。它是示例里唯一由应用登记的匿名路由，写在 `config/auth.toml` 的 `anonymous_paths`。handler 用不带调用者的 `admin()` 只开户，不加入任何租户：把匿名访客加进 acme 这类承载业务数据的租户，等于把这个租户的订单开放给所有人。新账户登录后没有租户，打不开任何后台页，由租户管理员经上面的 invite 接口加入。按 `ClientIp` 限流，每个来源每分钟补 1 次、最多攒 3 次，多进程下按进程计数。成功 201 返回账户 id，用户名被占用 409 `username_taken`，密码太短 422 `password_too_short`，超限 429。注册只有开户一步写入，失败时不会留下半截的成员关系。`src/tests.rs` 经应用的真实 router 与认证中间件确认 signup 匿名可达、invite 未登录是 401；`src/orders/tests/signup.rs` 确认新账户在 acme 没有角色、读不到 acme 的订单。
+另一个 JSON 接口 `POST /api/signup`（`src/signup.rs`）是自助注册，请求体 `{"username": "erin", "password": "..."}`。它是示例里唯一由应用登记的匿名路由，写在 `config/auth.toml` 的 `anonymous_paths`。handler 用不带调用者的 `admin()` 只开户，不加入任何租户：把匿名访客加进 acme 这类承载业务数据的租户，等于把这个租户的订单开放给所有人。新账户登录后没有租户，打不开任何后台页，由租户管理员经上面的 invite 接口加入。按 `ClientIp` 限流，每个来源每分钟补 1 次、最多攒 3 次；缺省的进程内后端按进程计数，`security.rate_limit.backend = "redis"` 时全集群共享同一份额度。成功 201 返回账户 id，用户名被占用 409 `username_taken`，密码太短 422 `password_too_short`，超限 429 并带 `Retry-After`。注册只有开户一步写入，失败时不会留下半截的成员关系。
+
+照上文 [手动运行](#手动运行) 启动服务后，在另一个终端调用这两个接口。signup 匿名调用；invite 先按登录页的表单登录、把 session cookie 存进 `cookies.txt`，带 cookie 的写请求要带同源 `Origin`，否则 SecurityPlugin 的同源检查以 403 拒绝（规则见 [Security 的 CSRF](../../plugins/security/README.md)）：
+
+```bash
+curl --silent --write-out ' %{http_code}\n' -H 'Content-Type: application/json' --data '{"username": "erin", "password": "erin-signup-password"}' http://127.0.0.1:8080/api/signup
+CSRF=$(curl --silent --cookie cookies.txt --cookie-jar cookies.txt http://127.0.0.1:8080/account/login | sed -n 's/.*name="csrf" type="hidden" value="\([^"]*\)".*/\1/p')
+curl --silent --output /dev/null --cookie cookies.txt --cookie-jar cookies.txt -H 'Origin: http://127.0.0.1:8080' --data-urlencode "csrf=$CSRF" --data-urlencode username=alice --data-urlencode "password=$SEED_PASSWORD" http://127.0.0.1:8080/account/login
+curl --silent --output /dev/null --write-out '%{http_code}\n' --cookie cookies.txt -H 'Origin: http://127.0.0.1:8080' -H 'Content-Type: application/json' --data '{"username": "erin", "role": "member"}' http://127.0.0.1:8080/api/t/acme/invite
+```
+
+第一条输出账户 id 与 `201`，最后一条输出 `204`；`SEED_PASSWORD` 是运行 `db seed` 时给的种子密码。`src/tests.rs` 经应用的真实 router、认证中间件与限流器覆盖这些结局：signup 的 201、409、422 与带 `Retry-After` 的 429，invite 未登录的 401、收窄 token 与别的租户的 403，以及 alice 的 204；`src/orders/tests/signup.rs` 确认新账户在 acme 没有角色、读不到 acme 的订单。
 
 订单是 SeaORM 实体 `fly_orders`（`src/orders/entity.rs`）。新建、修改与删除走 `SeaOrmStore`：新建的 `DataScope` 固定租户与创建者，改删的 `DataScope` 在租户条件上再 `restrict`「创建者本人或本租户 admin」，admin 判定是写语句里的 `EXISTS` 子查询。先查权限再写的中间窗口里即使成员关系被撤销，写入也不会越权落地。列表与详情用同一实体按租户过滤，并经 `find_also_related` 带出创建者的显示名。
 
