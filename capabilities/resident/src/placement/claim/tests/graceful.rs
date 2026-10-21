@@ -100,7 +100,7 @@ pub(super) fn node_config(seeds: Vec<String>) -> FabricSettings {
     }
 }
 
-/// `departed_hold` 为 5.05s；租约与 tick 取短值只为让首次激活的静默期不拖长用例。
+/// `departed_hold` 为 5.05s；`placement_lease_duration` 与 `placement_lease_renew_interval` 取短值只为让首次激活的静默期不拖长用例。
 pub(super) fn handover_settings() -> ResidentSettings {
     ResidentSettings {
         placement_lease_renew_interval: Duration::from_millis(50),
@@ -267,12 +267,12 @@ async fn a_gracefully_stopping_owner_hands_over_without_waiting_for_its_lease() 
     stopped.unwrap();
     let confirmed = confirmed.await.expect("departure watcher");
 
-    // 旧 owner 停止续约后，冻结视图最多再判定一个 lease TTL 的 Local：交接必须由应答完成，不能靠租约过期。
+    // 旧 owner 停止续约后，冻结视图最多再判定一个 `placement_lease_duration` 的 Local：交接必须由应答完成，不能靠租约过期。
     let ttl = settings.placement_lease_duration;
     let elapsed = activated.saturating_duration_since(confirmed);
     assert!(
         elapsed < ttl,
-        "handover took {elapsed:?} after the departure was confirmed, lease TTL is {ttl:?}, lease wait is {hold:?}"
+        "handover took {elapsed:?} after the departure was confirmed, placement_lease_duration is {ttl:?}, lease wait is {hold:?}"
     );
     assert_eq!(owner.metrics_snapshot().release_retained, retained);
     assert_eq!(

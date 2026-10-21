@@ -80,14 +80,18 @@ async fn dropping_remote_ask_drops_a_running_handler_and_releases_capacity() {
     wait_for(&receiver.inner.metrics.remote_ask_in_flight, 0).await;
     assert_eq!(receiver.inner.ask_handlers.available_permits(), ASK_SLOTS);
     assert_eq!(
-        sender.inner.metrics.ask_cancel_sent.load(Ordering::Acquire),
+        sender
+            .inner
+            .metrics
+            .ask_cancel_sends
+            .load(Ordering::Acquire),
         1
     );
     assert_eq!(
         receiver
             .inner
             .metrics
-            .ask_cancel_received
+            .ask_cancel_receives
             .load(Ordering::Acquire),
         1
     );
@@ -143,7 +147,11 @@ async fn completed_ask_does_not_send_cancel_and_unknown_cancel_is_counted() {
         .unwrap();
     assert_eq!(payload, Bytes::from_static(b"ok"));
     assert_eq!(
-        sender.inner.metrics.ask_cancel_sent.load(Ordering::Acquire),
+        sender
+            .inner
+            .metrics
+            .ask_cancel_sends
+            .load(Ordering::Acquire),
         0
     );
     sender
@@ -239,7 +247,11 @@ async fn an_ask_rejected_at_enqueue_is_never_delivered_and_sends_no_cancel() {
     assert_eq!(result, Err(AskError::Closed));
     assert!(result.unwrap_err().is_never_delivered());
     assert_eq!(
-        sender.inner.metrics.ask_cancel_sent.load(Ordering::Acquire),
+        sender
+            .inner
+            .metrics
+            .ask_cancel_sends
+            .load(Ordering::Acquire),
         0
     );
     assert_eq!(

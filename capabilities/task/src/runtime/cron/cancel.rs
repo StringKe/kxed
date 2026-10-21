@@ -211,7 +211,7 @@ fn dead_high_water(
 
 fn record_eviction(evicted: Option<TombstoneState>, metrics: &TaskMetrics) {
     if let Some(state) = evicted {
-        metrics.record_tombstone_evicted(state == TombstoneState::Pending);
+        metrics.record_tombstone_evict(state == TombstoneState::Pending);
     }
 }
 

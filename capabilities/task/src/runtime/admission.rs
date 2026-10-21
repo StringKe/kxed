@@ -143,7 +143,7 @@ async fn admit_root(
     );
     let commit = || -> Result<(), TaskSubmitError> {
         shared.register(&entry)?;
-        shared.metrics.record_started(entry.mode, &entry.origin);
+        shared.metrics.record_start(entry.mode, &entry.origin);
         if root.scheduled {
             shared.push_scheduled(root.due, entry.clone());
         } else {

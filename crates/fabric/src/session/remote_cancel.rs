@@ -128,7 +128,7 @@ impl RemoteAskRegistry {
                 .expect("full tombstone registry is non-empty");
             state.tombstones.remove(&evicted);
             self.metrics
-                .ask_cancel_tombstone_evicted
+                .ask_cancel_tombstone_evictions
                 .fetch_add(1, Ordering::Relaxed);
         }
         let order = state.next_tombstone;

@@ -171,7 +171,7 @@ async fn a_declared_exclusive_key_is_stored_and_the_submit_site_replaces_only_th
         let record = store.get(handle.id()).await.unwrap();
         record.unwrap().admission.exclusive
     };
-    let exclusive = |key: &str, mode| Some(Exclusive::new(key, mode).unwrap());
+    let exclusive = |key: &str, policy| Some(Exclusive::new(key, policy).unwrap());
     assert_eq!(
         stored(declared).await,
         exclusive("account:7", ExclusivePolicy::Skip)

@@ -10,7 +10,7 @@ use tokio::time::Instant;
 const ADOPTION_POLL: Duration = Duration::from_millis(20);
 
 /// 返回 false 表示预算内仍有对端没有采纳不含本机的视图，或采纳后的停留被截短。等待以 [`departed_hold`] 为上限：超过它接任者不再需要本机应答。
-/// 采纳之后再留两个 lease tick 加一个 `release_timeout`：接任者要先在下一次 tick 发布新视图，路由才会发起握手。
+/// 采纳之后再留两个 `placement_lease_renew_interval` 加一个 `release_timeout`：接任者要先在下一次 tick 发布新视图，路由才会发起握手。
 pub(crate) async fn await_successors(
     fabric: &FabricHandle,
     settings: &ResidentSettings,

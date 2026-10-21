@@ -55,7 +55,7 @@ impl FabricHandle {
             } else {
                 self.inner
                     .metrics
-                    .user_convergence_suppressed
+                    .user_convergence_suppressions
                     .fetch_add(1, Ordering::Relaxed);
                 acked_fanout = None;
                 let confirmed = self.inner.presence.no_route_confirmations().confirmed(uid);

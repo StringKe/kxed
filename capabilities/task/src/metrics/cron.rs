@@ -37,7 +37,7 @@ pub(crate) struct CronControlMetrics {
     fence: [AtomicU64; 4],
     tombstone: [AtomicU64; 2],
     corrupt: AtomicU64,
-    reconcile_retired: AtomicU64,
+    reconcile_retires: AtomicU64,
     reconcile_failure: AtomicU64,
 }
 
@@ -62,7 +62,7 @@ impl CronControlMetrics {
         self.fence[index].fetch_add(1, Ordering::Relaxed);
     }
 
-    pub fn record_tombstone_evicted(&self, pending: bool) {
+    pub fn record_tombstone_evict(&self, pending: bool) {
         self.tombstone[usize::from(!pending)].fetch_add(1, Ordering::Relaxed);
     }
 
@@ -70,8 +70,8 @@ impl CronControlMetrics {
         self.corrupt.fetch_add(1, Ordering::Relaxed);
     }
 
-    pub fn record_reconcile_retired(&self) {
-        self.reconcile_retired.fetch_add(1, Ordering::Relaxed);
+    pub fn record_reconcile_retire(&self) {
+        self.reconcile_retires.fetch_add(1, Ordering::Relaxed);
     }
 
     pub fn record_reconcile_failure(&self) {
@@ -89,7 +89,7 @@ impl CronControlMetrics {
             output,
             "kxed_task_cron_reconcile_retire_total",
             "App::cron schedules cancelled at start because this process no longer declares them.",
-            self.reconcile_retired.load(Ordering::Relaxed),
+            self.reconcile_retires.load(Ordering::Relaxed),
         );
         write_counter(
             output,

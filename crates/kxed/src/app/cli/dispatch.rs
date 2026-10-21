@@ -140,7 +140,7 @@ const REFUSED_IN_COMMAND_PROCESS: [&str; 3] = ["closed", "resident_closed", "dis
 /// 错误本身只说服务不可用，改法要另说：离线命令里用到要 plugin 的能力是去掉 `offline`；
 /// 启动档命令里的出站投递与调用被拒，是因为命令进程没有连接也不在集群里，改法是提交 Task 让服务进程去做。
 fn process_note(entry: Entry, error: &AppErr) -> Option<String> {
-    if !matches!(entry, Entry::Decl(_)) {
+    if !matches!(entry, Entry::Registration(_)) {
         return None;
     }
     if entry.tier() == CommandTier::Offline {
@@ -182,18 +182,18 @@ pub(super) async fn run(
     let app = with_environment(app, globals.env)?;
     let name = entry.name();
     kxed_core::install_handler_panic_hook();
-    let decl = match entry {
+    let registration = match entry {
         Entry::Builtin(builtin) => {
             if globals.json {
                 parsed.set_flag(JSON_OPTION);
             }
             return catch(&name, (builtin.run)(app, parsed)).await;
         }
-        Entry::Decl(decl) => decl,
+        Entry::Registration(registration) => registration,
     };
     // 参数先于确认校验：写错的命令行以 64 结束，不会先让运维对一条跑不了的命令答 y。
-    let command = (decl.parse)(&parsed).map_err(|error| usage_error(error.to_string()))?;
-    let confirming = decl.destructive && !force;
+    let command = (registration.parse)(&parsed).map_err(|error| usage_error(error.to_string()))?;
+    let confirming = registration.destructive && !force;
     if confirming {
         require_terminal(console, &name)?;
     }
@@ -202,16 +202,16 @@ pub(super) async fn run(
     // `Command::check` 先于确认：目标不存在这类错误在提示之前返回。确认先于命令体：答 n 时什么都没有改。
     let body = move |context: AppCtx| async move {
         let mut command = command;
-        (decl.check)(&*command, &context).await?;
+        (registration.check)(&*command, &context).await?;
         if confirming {
-            let target = (decl.target)(&mut *command, &context).await?;
+            let target = (registration.target)(&mut *command, &context).await?;
             let environment = || {
                 let repository = loader.load().map_err(exit::config_failure)?;
                 Ok(repository.environment().to_owned())
             };
             confirm(console, &prompted, &line, target, environment).await?;
         }
-        (decl.run)(command, context).await
+        (registration.run)(command, context).await
     };
     match entry.tier() {
         CommandTier::Offline => {

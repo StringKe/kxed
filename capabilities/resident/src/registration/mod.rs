@@ -56,11 +56,11 @@ static REGISTRY: LazyLock<Result<Registry, ResidentRegistrationError>> = LazyLoc
     crate::message::validate_handlers()?;
     Ok(inventory::iter::<ResidentRegistration>
         .into_iter()
-        .map(|decl| {
+        .map(|registration| {
             (
-                decl.key,
+                registration.key,
                 RegisteredResident {
-                    erased: (decl.erased)(),
+                    erased: (registration.erased)(),
                 },
             )
         })
@@ -83,23 +83,23 @@ pub(crate) fn lookup(key: u64) -> Option<&'static RegisteredResident> {
 }
 
 fn validate(
-    declarations: impl IntoIterator<Item = &'static ResidentRegistration>,
+    registrations: impl IntoIterator<Item = &'static ResidentRegistration>,
 ) -> Result<(), ResidentRegistrationError> {
     let mut by_key: HashMap<u64, DeclaredResident> = HashMap::new();
     let mut by_name: HashMap<&'static str, DeclaredResident> = HashMap::new();
-    for decl in declarations {
-        validate_one(decl)?;
-        let declared = decl.declared();
-        if let Some(first) = by_name.insert(decl.name, declared) {
+    for registration in registrations {
+        validate_one(registration)?;
+        let declared = registration.declared();
+        if let Some(first) = by_name.insert(registration.name, declared) {
             return Err(ResidentRegistrationError::DuplicateName {
-                name: decl.name,
+                name: registration.name,
                 first,
                 second: declared,
             });
         }
-        if let Some(first) = by_key.insert(decl.key, declared) {
+        if let Some(first) = by_key.insert(registration.key, declared) {
             return Err(ResidentRegistrationError::DuplicateKey {
-                key: decl.key,
+                key: registration.key,
                 first,
                 second: declared,
             });
@@ -108,24 +108,27 @@ fn validate(
     Ok(())
 }
 
-fn validate_one(decl: &ResidentRegistration) -> Result<(), ResidentRegistrationError> {
-    if !valid_name(decl.name) {
+fn validate_one(registration: &ResidentRegistration) -> Result<(), ResidentRegistrationError> {
+    if !valid_name(registration.name) {
         return Err(ResidentRegistrationError::InvalidName {
-            key: decl.key,
-            name: decl.name,
+            key: registration.key,
+            name: registration.name,
         });
     }
-    if decl.max_call_bytes == 0 || decl.max_call_bytes > MAX_RESIDENT_MESSAGE_BYTES {
+    if registration.max_call_bytes == 0 || registration.max_call_bytes > MAX_RESIDENT_MESSAGE_BYTES
+    {
         return Err(ResidentRegistrationError::CallBytes {
-            name: decl.name,
-            declared: decl.max_call_bytes,
+            name: registration.name,
+            declared: registration.max_call_bytes,
             limit: MAX_RESIDENT_MESSAGE_BYTES,
         });
     }
-    if decl.max_reply_bytes == 0 || decl.max_reply_bytes > MAX_RESIDENT_MESSAGE_BYTES {
+    if registration.max_reply_bytes == 0
+        || registration.max_reply_bytes > MAX_RESIDENT_MESSAGE_BYTES
+    {
         return Err(ResidentRegistrationError::ReplyBytes {
-            name: decl.name,
-            declared: decl.max_reply_bytes,
+            name: registration.name,
+            declared: registration.max_reply_bytes,
             limit: MAX_RESIDENT_MESSAGE_BYTES,
         });
     }

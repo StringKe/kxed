@@ -136,7 +136,7 @@ async fn a_silent_session_is_reaped_so_mesh_can_redial() {
     assert_eq!(
         sender
             .metrics()
-            .silent_session_reaped
+            .silent_session_reaps
             .load(Ordering::Relaxed),
         1
     );
@@ -145,7 +145,7 @@ async fn a_silent_session_is_reaped_so_mesh_can_redial() {
     assert_eq!(
         sender
             .metrics()
-            .silent_session_reaped
+            .silent_session_reaps
             .load(Ordering::Relaxed),
         1,
         "记录已随拆连接摘除，不得每 tick 重复判死"
@@ -176,7 +176,7 @@ async fn a_session_that_never_hears_a_probe_is_reaped_after_the_silence_window()
     assert_eq!(
         sender
             .metrics()
-            .silent_session_reaped
+            .silent_session_reaps
             .load(Ordering::Relaxed),
         1
     );

@@ -297,7 +297,7 @@ async fn failed_and_overdue_claims_are_logged_with_their_cause() {
         .max_result(128)
         .await
         .unwrap();
-    let overdue = "Task store claim exceeded the control deadline; its leases are released and the claim counts as Unavailable";
+    let overdue = "Task store claim exceeded the control timeout; its leases are released and the claim counts as Unavailable";
     until(|| logged(overdue).is_some()).await;
     store.slow_claim_millis.store(0, Ordering::Release);
     assert_eq!(host.service.shutdown().await, Ok(()));

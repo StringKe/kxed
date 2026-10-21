@@ -80,18 +80,18 @@ static BOOTED_DROP: CommandRegistration =
 
 /// 返回命令的结局、写到 stderr 的内容，以及这一次里 `check` 与命令体各执行了几次。
 async fn dropped(
-    decl: &'static CommandRegistration,
+    registration: &'static CommandRegistration,
     console: (Console, super::super::render::Captured),
     force: bool,
 ) -> Attempt {
     let (mut console, captured) = console;
     let (checked, ran) = (CHECKED.load(Ordering::SeqCst), RAN.load(Ordering::SeqCst));
     let invocation = Invocation {
-        entry: Entry::Decl(decl),
+        entry: Entry::Registration(registration),
         parsed: ParsedArgs::new(),
         globals: Globals::default(),
         force,
-        line: decl.path.join(" "),
+        line: registration.path.join(" "),
     };
     let app = App::new().without_logging().config(runtime_with(&[]));
     let outcome = run(app, invocation, &mut console).await.map(drop);
@@ -113,12 +113,12 @@ struct Attempt {
 /// 两档共用计数器，所以在一个用例里依次走：启动档每一步都真的启动并停掉全部 plugin。
 #[tokio::test]
 async fn check_runs_before_the_prompt_and_the_prompt_before_the_command() {
-    for decl in [&OFFLINE_DROP, &BOOTED_DROP] {
-        let name = decl.path.join(" ");
+    for registration in [&OFFLINE_DROP, &BOOTED_DROP] {
+        let name = registration.path.join(" ");
         // 目标不存在：答 y 也轮不到，提示没有写出。
         TARGET_EXISTS.store(false, Ordering::SeqCst);
         for force in [false, true] {
-            let missing = dropped(decl, Console::on_terminal("y\n"), force).await;
+            let missing = dropped(registration, Console::on_terminal("y\n"), force).await;
             let error = missing.outcome.expect_err("the target does not exist");
             assert_eq!(error.status(), axum::http::StatusCode::NOT_FOUND, "{error}");
             assert_eq!(
@@ -130,13 +130,13 @@ async fn check_runs_before_the_prompt_and_the_prompt_before_the_command() {
 
         // 目标存在：校验通过后才提示，答 n 时命令体不执行。
         TARGET_EXISTS.store(true, Ordering::SeqCst);
-        let declined = dropped(decl, Console::on_terminal("n\n"), false).await;
+        let declined = dropped(registration, Console::on_terminal("n\n"), false).await;
         let error = declined.outcome.expect_err("declined");
         assert_eq!(error.command_exit(), Some(CommandExit::Cancelled), "{name}");
         assert!(declined.prompt.contains("[y/N]"), "{}", declined.prompt);
         assert_eq!((declined.checked, declined.ran), (1, 0), "{name}");
 
-        let confirmed = dropped(decl, Console::on_terminal("y\n"), false).await;
+        let confirmed = dropped(registration, Console::on_terminal("y\n"), false).await;
         assert!(confirmed.outcome.is_ok(), "{name}");
         assert!(confirmed.prompt.contains(&name), "{}", confirmed.prompt);
         let resolved = format!("\"{name}\" (target 7 \"stored\") in environment");
@@ -148,7 +148,7 @@ async fn check_runs_before_the_prompt_and_the_prompt_before_the_command() {
             "{name}: run acts on the confirmed target"
         );
 
-        let forced = dropped(decl, Console::buffered(), true).await;
+        let forced = dropped(registration, Console::buffered(), true).await;
         assert!(forced.outcome.is_ok(), "{name}");
         assert_eq!(forced.prompt, "", "{name}: --force does not ask");
         assert_eq!((forced.checked, forced.ran), (1, 1), "{name}");
@@ -159,7 +159,7 @@ async fn check_runs_before_the_prompt_and_the_prompt_before_the_command() {
         );
 
         // 没有终端又缺 --force 是用法错误，在校验之前返回；启动档连 plugin 都没有启动。
-        let refused = dropped(decl, Console::buffered(), false).await;
+        let refused = dropped(registration, Console::buffered(), false).await;
         let error = refused.outcome.expect_err("--force is required");
         assert_eq!(exit::code_of(&error), exit::USAGE, "{name}");
         assert_eq!((refused.checked, refused.ran), (0, 0), "{name}");

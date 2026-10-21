@@ -12,7 +12,7 @@ pub fn task(attr: TokenStream, item: TokenStream) -> TokenStream {
     expand::task(attr, item)
 }
 
-/// 生成 `Event` 实现与注册；`name` 同时是跨进程身份与 WebSocket 信封的 kind，缺省取类型名。
+/// 生成 `Event` 实现与注册；`name` 同时是跨进程声明名与 WebSocket 信封的 kind，缺省取类型名。
 #[proc_macro_attribute]
 pub fn event(attr: TokenStream, item: TokenStream) -> TokenStream {
     expand::event(attr, item)

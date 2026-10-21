@@ -16,7 +16,7 @@ struct EventArgs {
     name: Option<LitStr>,
 }
 
-/// `name` 同时是跨进程身份与 WebSocket 信封的 kind。
+/// `name` 同时是跨进程声明名与 WebSocket 信封的 kind。
 pub(crate) fn expand_event(attr: TokenStream, item: TokenStream) -> TokenStream {
     let capability = match event_path() {
         Ok(path) => path,

@@ -45,7 +45,7 @@ pub(crate) fn claim_span(settings: &ResidentSettings) -> Duration {
 }
 
 /// 不经握手直接激活所需的最短稳定时长。探针新鲜度按前任自己的时钟回显记账，前任最迟在交集成员改换指纹后
-/// `PLACEMENT_PROBE_TTL` 失去 agreement，degraded 还要等下一次 lease tick 才发布进视图，而 `locate_new` 读的是
+/// `PLACEMENT_PROBE_TTL` 失去 agreement，degraded 还要等下一次 `placement_lease_renew_interval` 续约才发布进视图，而 `locate_new` 读的是
 /// 已发布视图；末尾的 [`FENCE_SECOND`] 保证两边的冷激活不共用同一个 fence 秒基数。
 fn no_handshake_floor(settings: &ResidentSettings) -> Duration {
     PLACEMENT_PROBE_TTL + settings.placement_lease_renew_interval + FENCE_SECOND

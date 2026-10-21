@@ -323,7 +323,7 @@ where
         return Box::pin(std::future::ready(Err(TaskSubmitError::Closed)));
     };
     let keys = key.map(IdempotencyKey::new).transpose().and_then(|key| {
-        let exclusive = exclusive.map(|(key, mode)| Exclusive::new(key, mode));
+        let exclusive = exclusive.map(|(key, policy)| Exclusive::new(key, policy));
         let unique = unique.map(|(key, policy)| Unique::new(key, policy));
         Ok((key, exclusive.transpose()?, unique.transpose()?))
     });

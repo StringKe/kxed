@@ -104,7 +104,7 @@ async fn claim_rounds(
             match outcome.try_recv() {
                 Ok(claimed) => claimed,
                 Err(_) => {
-                    tracing::warn!(timeout_ms = shared.settings.control_timeout().as_millis() as u64, "Task store claim exceeded the control deadline; its leases are released and the claim counts as Unavailable");
+                    tracing::warn!(timeout_ms = shared.settings.control_timeout().as_millis() as u64, "Task store claim exceeded the control timeout; its leases are released and the claim counts as Unavailable");
                     abandoned(shared, task).await
                 }
             }

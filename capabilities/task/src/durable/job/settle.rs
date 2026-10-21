@@ -193,7 +193,7 @@ async fn stopped(owned: &OwnedEntry) {
     };
     let deadline = owned.shared.settings.control_timeout();
     if tokio::time::timeout(deadline, terminal).await.is_err() {
-        tracing::warn!(task_id = %owned.entry.id, ?deadline, "durable Task handler did not stop within the control deadline; its attempt may overlap the next owner");
+        tracing::warn!(task_id = %owned.entry.id, ?deadline, "durable Task handler did not stop within the control timeout; its attempt may overlap the next owner");
     }
 }
 

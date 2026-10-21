@@ -161,7 +161,7 @@ impl FabricHandle {
             };
             self.inner
                 .metrics
-                .silent_session_reaped
+                .silent_session_reaps
                 .fetch_add(1, Ordering::Relaxed);
             tracing::warn!(
                 peer = %node,

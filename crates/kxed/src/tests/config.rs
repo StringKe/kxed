@@ -72,7 +72,7 @@ fn a_task_control_timeout_outside_the_clock_range_is_a_configuration_error() {
         .unwrap();
     let error = RuntimeConfig::from_repository(repository)
         .err()
-        .expect("an unrepresentable control deadline must not reach Task shutdown");
+        .expect("an unrepresentable control timeout must not reach Task shutdown");
     assert!(
         error
             .to_string()

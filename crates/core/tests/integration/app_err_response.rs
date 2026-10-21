@@ -28,9 +28,9 @@ async fn code_and_details_are_flattened_into_one_json_object() {
         StatusCode::GATEWAY_TIMEOUT,
         "task commit outcome is unknown",
     )
-    .with_code("commit_unknown")
+    .with_code("task_commit_unknown")
     .with_detail("task_id", "42");
-    assert_eq!(error.code(), Some("commit_unknown"));
+    assert_eq!(error.code(), Some("task_commit_unknown"));
     assert_eq!(error.detail("task_id"), Some("42"));
     let response = error.into_response();
     assert_eq!(response.status(), StatusCode::GATEWAY_TIMEOUT);
@@ -40,7 +40,7 @@ async fn code_and_details_are_flattened_into_one_json_object() {
     assert_eq!(
         value,
         serde_json::json!({
-            "error": "commit_unknown",
+            "error": "task_commit_unknown",
             "message": "task commit outcome is unknown",
             "task_id": "42"
         })

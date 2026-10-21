@@ -60,7 +60,7 @@ impl GraphExecution {
         drop(prepare);
         self.shared
             .metrics
-            .record_started(self.envelope.mode, &self.envelope.origin);
+            .record_start(self.envelope.mode, &self.envelope.origin);
         if graph.phase == GraphPhase::Mapping {
             if let Some(outcome) = self.map().await? {
                 return Ok(outcome);

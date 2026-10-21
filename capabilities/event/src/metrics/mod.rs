@@ -71,7 +71,7 @@ pub(crate) struct EventMetrics {
     // 按 name 标签的计数表的基数在进程启动时就被本机注册的 Event 名字集合钉死，
     // 远端发来的任意名字不会新增 series。
     drop_by_name: HashMap<&'static str, AtomicU64>,
-    durable_skipped_by_name: HashMap<&'static str, AtomicU64>,
+    durable_skip_by_name: HashMap<&'static str, AtomicU64>,
     handlers: HandlerCounters,
     handler_by_name: HashMap<&'static str, HandlerCounters>,
     reject_log: RejectLogGate,
@@ -100,7 +100,7 @@ impl EventMetrics {
 
     /// 有 durable 订阅者的 Event 才可能被普通 emit 跳过，series 只为它们预建。
     pub(crate) fn with_durable(mut self, names: impl Iterator<Item = &'static str>) -> Self {
-        self.durable_skipped_by_name = counters(&names.collect::<Vec<_>>());
+        self.durable_skip_by_name = counters(&names.collect::<Vec<_>>());
         self
     }
 
@@ -121,9 +121,9 @@ impl EventMetrics {
         }
     }
 
-    pub(crate) fn record_durable_skipped(&self, name: &str) {
+    pub(crate) fn record_durable_skip(&self, name: &str) {
         self.durable_skip_total.fetch_add(1, Ordering::Relaxed);
-        if let Some(counter) = self.durable_skipped_by_name.get(name) {
+        if let Some(counter) = self.durable_skip_by_name.get(name) {
             counter.fetch_add(1, Ordering::Relaxed);
         }
     }

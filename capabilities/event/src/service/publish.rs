@@ -55,7 +55,7 @@ impl EventService {
         let route = self.fanout.route(name);
         let local = route.as_ref().map_or(&[][..], EventRoute::local);
         if !durable_published && !crate::durable_subscribers(name).is_empty() {
-            self.durable_skipped(name);
+            self.durable_skip(name);
         }
         if self.command_process {
             // 服务进程收不到这次发布：有订阅者要执行时按投递面关闭拒绝，不在命令进程里执行后报成成功。
@@ -96,9 +96,9 @@ impl EventService {
     }
 
     /// service 级 emit 不执行 durable 订阅者，混合订阅时其余订阅者照常执行，所以必须单独留下信号。
-    fn durable_skipped(&self, name: &str) {
+    fn durable_skip(&self, name: &str) {
         let metrics = self.fanout.metrics();
-        metrics.record_durable_skipped(name);
+        metrics.record_durable_skip(name);
         if let Some(suppressed) = metrics.admit_reject_log(name, RejectLog::DurableSkipped) {
             tracing::warn!(
                 category = "delivery",

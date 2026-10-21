@@ -26,10 +26,10 @@ impl Command for ResidentList {
                 .or_default()
                 .push(handler.message.to_owned());
         }
-        let mut decls: Vec<&ResidentRegistration> = inventory::iter::<ResidentRegistration>
+        let mut registrations: Vec<&ResidentRegistration> = inventory::iter::<ResidentRegistration>
             .into_iter()
             .collect();
-        decls.sort_by_key(|decl| decl.name);
+        registrations.sort_by_key(|registration| registration.name);
         let mut table = Table::new([
             "name",
             "messages",
@@ -39,16 +39,16 @@ impl Command for ResidentList {
             "source",
         ])
         .empty("No residents are declared.");
-        for decl in decls {
-            let mut handled = messages.remove(decl.name).unwrap_or_default();
+        for registration in registrations {
+            let mut handled = messages.remove(registration.name).unwrap_or_default();
             handled.sort();
             table.push([
-                decl.name.into(),
+                registration.name.into(),
                 handled.into(),
-                idle(decl.idle_timeout),
-                decl.max_call_bytes.into(),
-                decl.max_reply_bytes.into(),
-                decl.type_path.into(),
+                idle(registration.idle_timeout),
+                registration.max_call_bytes.into(),
+                registration.max_reply_bytes.into(),
+                registration.type_path.into(),
             ]);
         }
         Ok(table.into())

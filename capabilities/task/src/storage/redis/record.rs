@@ -217,7 +217,7 @@ fn decode_parts(
             None => None,
         },
         exclusive: match &record.exclusive {
-            Some(key) => Some(Exclusive::new(key.clone(), mode(record)).map_err(corrupt)?),
+            Some(key) => Some(Exclusive::new(key.clone(), policy(record)).map_err(corrupt)?),
             None => None,
         },
         unique: None,
@@ -231,7 +231,7 @@ fn decode_parts(
     })
 }
 
-fn mode(record: &Record) -> ExclusivePolicy {
+fn policy(record: &Record) -> ExclusivePolicy {
     if record.exclusive_skip {
         ExclusivePolicy::Skip
     } else {

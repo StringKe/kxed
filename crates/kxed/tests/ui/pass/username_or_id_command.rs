@@ -34,17 +34,17 @@ impl Command for ShowCustomer {
     }
 }
 
-fn decl(path: &[&str]) -> &'static CommandRegistration {
+fn registration(path: &[&str]) -> &'static CommandRegistration {
     command_registrations()
         .into_iter()
-        .find(|decl| decl.path == path)
+        .find(|registration| registration.path == path)
         .expect("the macro registers the command")
 }
 
 /// facade 路径的 `username_or_id_command!`：前置位置参数排在用户名之前，用户名与 `--id` 二选一，位置参数的说明可以替换。
 #[kxed::tokio::test]
 async fn username_or_id_commands_take_leading_fields_and_help() {
-    let assign = decl(&["ui-customers", "assign"]);
+    let assign = registration(&["ui-customers", "assign"]);
     let shapes: Vec<_> = assign.args.iter().map(|arg| (arg.name, arg.kind)).collect();
     assert_eq!(
         shapes,
@@ -58,7 +58,7 @@ async fn username_or_id_commands_take_leading_fields_and_help() {
     assert_eq!(assign.args[1].required_unless, ["id"]);
     assert_eq!(assign.args[2].conflicts_with, ["username"]);
     assert_eq!(assign.args[2].help, "Customer id from ui-customers list");
-    let show = decl(&["ui-customers", "show"]);
+    let show = registration(&["ui-customers", "show"]);
     assert_eq!(show.args[0].help, "Login username");
     let parsed = (assign.parse)(ParsedArgs::new().push("queue", "vip").push("id", "7"))
         .expect("--id stands in for the username");

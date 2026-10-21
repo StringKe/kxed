@@ -64,7 +64,9 @@ fn cancel_tombstones_are_bounded_and_consumed_by_a_later_request() {
     );
     assert!(!registry.cancel(u128::MAX));
     assert_eq!(
-        metrics.ask_cancel_tombstone_evicted.load(Ordering::Acquire),
+        metrics
+            .ask_cancel_tombstone_evictions
+            .load(Ordering::Acquire),
         1
     );
     let evicted = {
@@ -97,7 +99,9 @@ fn late_cancel_for_a_finished_ask_leaves_no_tombstone() {
     }
     assert!(registry.state.lock().tombstones.is_empty());
     assert_eq!(
-        metrics.ask_cancel_tombstone_evicted.load(Ordering::Acquire),
+        metrics
+            .ask_cancel_tombstone_evictions
+            .load(Ordering::Acquire),
         0
     );
 }

@@ -19,7 +19,7 @@ pub type EventJsonResult = fn(&[u8]) -> Result<Bytes, EventJsonError>;
 
 #[doc(hidden)]
 pub struct EventCodecRegistration {
-    /// 跨进程身份与 WebSocket `kind`，缺省是类型名。
+    /// 跨进程声明名与 WebSocket `kind`，缺省是类型名。
     pub name: &'static str,
     /// name 由 `name = ".."` 显式写出；为 false 时随类型名变化。
     pub explicit: bool,

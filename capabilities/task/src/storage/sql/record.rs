@@ -193,12 +193,12 @@ fn exclusive(row: &QueryResult) -> Result<Option<Exclusive>, TaskStoreError> {
     else {
         return Ok(None);
     };
-    let mode = match row.try_get::<i64>("", "exclusive_mode").map_err(corrupt)? {
+    let policy = match row.try_get::<i64>("", "exclusive_mode").map_err(corrupt)? {
         0 => ExclusivePolicy::Queue,
         1 => ExclusivePolicy::Skip,
         _ => return Err(TaskStoreError::CorruptRecord),
     };
-    Exclusive::new(key, mode)
+    Exclusive::new(key, policy)
         .map(Some)
         .map_err(|_| TaskStoreError::CorruptRecord)
 }

@@ -62,11 +62,11 @@ pub struct Metrics {
     pub(crate) ask_timeout: AtomicU64,
     pub(crate) ask_in_flight: AtomicU64,
     pub(crate) remote_ask_in_flight: AtomicU64,
-    pub(crate) ask_cancel_sent: AtomicU64,
-    pub(crate) ask_cancel_received: AtomicU64,
+    pub(crate) ask_cancel_sends: AtomicU64,
+    pub(crate) ask_cancel_receives: AtomicU64,
     pub(crate) ask_cancel_unknown: AtomicU64,
     pub(crate) ask_cancel_queue_reject: AtomicU64,
-    pub(crate) ask_cancel_tombstone_evicted: AtomicU64,
+    pub(crate) ask_cancel_tombstone_evictions: AtomicU64,
     pub(crate) ack_in_flight: AtomicU64,
     /// ask 表满而被拒绝的 ask 数：in_flight gauge 停在上限时只有它能说明拒绝了多少。
     pub(crate) ask_table_full: AtomicU64,
@@ -110,13 +110,13 @@ pub struct Metrics {
     /// cluster listener accept 失败次数（EMFILE 等），每次失败后退避 1 秒。
     pub(crate) accept_error: AtomicU64,
     /// 长时间收不到放置探针而被主动拆掉的 session 数：静默黑洞的唯一信号。
-    pub(crate) silent_session_reaped: AtomicU64,
+    pub(crate) silent_session_reaps: AtomicU64,
     /// 本机 mesh tick 间隔超过 `PLACEMENT_PROBE_TTL` 的次数：对端把本机报成静默时，据此区分本机阻塞与链路故障。
     pub(crate) mesh_tick_stall: AtomicU64,
     /// `Dest::User` 没有 canonical route 时退化成向全部活成员扇出的次数。
     pub(crate) user_convergence_fanout: AtomicU64,
     /// 同一 uid 在窗口内超出扇出次数上限而被短路成 NoRoute 的推送数。
-    pub(crate) user_convergence_suppressed: AtomicU64,
+    pub(crate) user_convergence_suppressions: AtomicU64,
     /// acked 收敛扇出在途数已满而被拒绝的推送数。
     pub(crate) user_convergence_acked_full: AtomicU64,
     pub(crate) task_reject: AtomicU64,
@@ -142,11 +142,11 @@ impl Default for Metrics {
             ask_timeout: AtomicU64::new(0),
             ask_in_flight: AtomicU64::new(0),
             remote_ask_in_flight: AtomicU64::new(0),
-            ask_cancel_sent: AtomicU64::new(0),
-            ask_cancel_received: AtomicU64::new(0),
+            ask_cancel_sends: AtomicU64::new(0),
+            ask_cancel_receives: AtomicU64::new(0),
             ask_cancel_unknown: AtomicU64::new(0),
             ask_cancel_queue_reject: AtomicU64::new(0),
-            ask_cancel_tombstone_evicted: AtomicU64::new(0),
+            ask_cancel_tombstone_evictions: AtomicU64::new(0),
             ack_in_flight: AtomicU64::new(0),
             ask_table_full: AtomicU64::new(0),
             ack_table_full: AtomicU64::new(0),
@@ -174,10 +174,10 @@ impl Default for Metrics {
             hello_version_mismatch: AtomicU64::new(0),
             gossip_version_mismatch_seen: AtomicU64::new(0),
             accept_error: AtomicU64::new(0),
-            silent_session_reaped: AtomicU64::new(0),
+            silent_session_reaps: AtomicU64::new(0),
             mesh_tick_stall: AtomicU64::new(0),
             user_convergence_fanout: AtomicU64::new(0),
-            user_convergence_suppressed: AtomicU64::new(0),
+            user_convergence_suppressions: AtomicU64::new(0),
             user_convergence_acked_full: AtomicU64::new(0),
             task_reject: AtomicU64::new(0),
             task_failure: AtomicU64::new(0),
@@ -271,7 +271,7 @@ impl Metrics {
             .is_ok()
     }
 
-    pub(crate) fn record_session_closed(&self, reason: CloseReason) {
+    pub(crate) fn record_session_close(&self, reason: CloseReason) {
         self.session_closed_by_reason[reason as usize].fetch_add(1, Ordering::Relaxed);
     }
 

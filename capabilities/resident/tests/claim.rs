@@ -251,7 +251,7 @@ async fn claim_gate_backs_off_while_the_predecessor_retains_over_a_real_wire_pat
     cluster.shutdown().await;
 }
 
-/// 窗口（5s）盖住不经握手的下界（探针 TTL 3s + lease tick 0.05s + fence 秒 1s），
+/// 窗口（5s）盖住不经握手的下界（探针 TTL 3s + `placement_lease_renew_interval` 0.05s + fence 秒 1s），
 /// 视图稳定了一整个接管跨度，冷激活零 RTT 直接放行。
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn claim_gate_skips_the_handshake_once_the_view_is_stable_over_a_real_wire_path() {

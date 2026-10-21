@@ -38,7 +38,7 @@ async fn a_ready_graph_batch_is_claimed_within_the_default_control_timeout() {
         fixture.store.claim(request),
     )
     .await
-    .expect("ready graph claims exceeded the public control deadline")
+    .expect("ready graph claims exceeded the public control timeout")
     .unwrap();
     assert_eq!(records.len(), 8);
     let ids: std::collections::BTreeSet<_> =
@@ -95,7 +95,7 @@ async fn a_saturated_graph_does_not_delay_claims_of_later_ready_tasks() {
     )
     .await
     .expect(
-        "children held back by the in-flight quota delayed a ready task past the control deadline",
+        "children held back by the in-flight quota delayed a ready task past the control timeout",
     )
     .unwrap();
     assert_eq!(

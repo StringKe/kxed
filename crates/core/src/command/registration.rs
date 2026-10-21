@@ -55,14 +55,14 @@ impl CommandRegistration {
 
 /// 全部登记的命令，按路径排序；重名与「叶子又是组」由 facade 建树时判定，这里不去重。
 pub fn command_registrations() -> Vec<&'static CommandRegistration> {
-    let mut decls: Vec<&'static CommandRegistration> =
+    let mut registrations: Vec<&'static CommandRegistration> =
         inventory::iter::<CommandRegistration>.into_iter().collect();
-    decls.sort_by(|left, right| {
+    registrations.sort_by(|left, right| {
         left.path
             .cmp(right.path)
             .then(left.source.cmp(right.source))
     });
-    decls
+    registrations
 }
 
 /// 命令组在 `--help` 里的一行说明，由 [`command_group!`](crate::command_group) 登记；组下没有可见命令时整组不出现。

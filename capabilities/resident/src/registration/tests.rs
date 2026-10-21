@@ -6,11 +6,11 @@ fn dummy_erased() -> Arc<dyn ErasedResident> {
     unreachable!("declaration validate() tests never invoke the erased vtable")
 }
 
-fn decl(key: u64, name: &'static str) -> &'static mut ResidentRegistration {
+fn registration(key: u64, name: &'static str) -> &'static mut ResidentRegistration {
     Box::leak(Box::new(ResidentRegistration {
         key,
         name,
-        type_path: "kxed_resident::registration::tests::Decl",
+        type_path: "kxed_resident::registration::tests::Registration",
         max_call_bytes: 1_024,
         max_reply_bytes: 1_024,
         idle_timeout: Duration::from_secs(60),
@@ -20,15 +20,15 @@ fn decl(key: u64, name: &'static str) -> &'static mut ResidentRegistration {
 
 #[test]
 fn accepts_disjoint_keys_and_names() {
-    let a = decl(1_000, "tests.a");
-    let b = decl(1_001, "tests.b");
+    let a = registration(1_000, "tests.a");
+    let b = registration(1_001, "tests.b");
     assert_eq!(validate([&*a, &*b]), Ok(()));
 }
 
 #[test]
 fn rejects_duplicate_key_across_names() {
-    let first = decl(1_000, "tests.first");
-    let second = decl(1_000, "tests.second");
+    let first = registration(1_000, "tests.first");
+    let second = registration(1_000, "tests.second");
     assert_eq!(
         validate([&*first, &*second]),
         Err(ResidentRegistrationError::DuplicateKey {
@@ -41,8 +41,8 @@ fn rejects_duplicate_key_across_names() {
 
 #[test]
 fn a_duplicate_name_names_both_declarations_and_the_fix() {
-    let first = decl(1_000, "Room");
-    let second = decl(1_000, "Room");
+    let first = registration(1_000, "Room");
+    let second = registration(1_000, "Room");
     first.type_path = "chat::Room";
     second.type_path = "game::Room";
     let error = validate([&*first, &*second]).unwrap_err();
@@ -62,12 +62,12 @@ fn a_duplicate_name_names_both_declarations_and_the_fix() {
 
 #[test]
 fn rejects_invalid_name() {
-    let empty = decl(1_000, "");
+    let empty = registration(1_000, "");
     assert!(matches!(
         validate([&*empty]),
         Err(ResidentRegistrationError::InvalidName { .. })
     ));
-    let whitespace = decl(1_001, "has space");
+    let whitespace = registration(1_001, "has space");
     assert!(matches!(
         validate([&*whitespace]),
         Err(ResidentRegistrationError::InvalidName { .. })
@@ -76,7 +76,7 @@ fn rejects_invalid_name() {
 
 #[test]
 fn the_default_limit_is_the_largest_accepted_declaration() {
-    let widest = decl(1_000, "tests.widest");
+    let widest = registration(1_000, "tests.widest");
     widest.max_call_bytes = MAX_RESIDENT_MESSAGE_BYTES;
     widest.max_reply_bytes = MAX_RESIDENT_MESSAGE_BYTES;
     assert_eq!(validate([&*widest]), Ok(()));
@@ -85,13 +85,13 @@ fn the_default_limit_is_the_largest_accepted_declaration() {
 
 #[test]
 fn rejects_call_and_reply_bytes_out_of_bounds() {
-    let zero_call = decl(1_000, "tests.zero-call");
+    let zero_call = registration(1_000, "tests.zero-call");
     zero_call.max_call_bytes = 0;
     assert!(matches!(
         validate([&*zero_call]),
         Err(ResidentRegistrationError::CallBytes { .. })
     ));
-    let oversized_reply = decl(1_001, "tests.oversized-reply");
+    let oversized_reply = registration(1_001, "tests.oversized-reply");
     oversized_reply.max_reply_bytes = MAX_RESIDENT_MESSAGE_BYTES + 1;
     assert!(matches!(
         validate([&*oversized_reply]),

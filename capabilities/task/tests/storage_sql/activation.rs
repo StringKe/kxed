@@ -279,7 +279,7 @@ async fn start_past_the_control_timeout(fixture: &DatabaseFixture) {
     fixture.store.health().await.unwrap();
     assert!(
         started.elapsed() > settings.control_timeout() * 5,
-        "the health scan must outlast the control deadline"
+        "the health scan must outlast the control timeout"
     );
     let config = kxed_task::storage::SqlTaskStoreConfig {
         url: fixture.url.clone().into(),

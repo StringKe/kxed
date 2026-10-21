@@ -71,17 +71,17 @@ impl Command for CountOrders {
     }
 }
 
-fn decl(path: &[&str]) -> &'static CommandRegistration {
+fn registration(path: &[&str]) -> &'static CommandRegistration {
     command_registrations()
         .into_iter()
-        .find(|decl| decl.path == path)
+        .find(|registration| registration.path == path)
         .expect("the derive registers the command")
 }
 
 /// derive 登记路径、rustdoc、档位、owner 与参数形态；facade 只按这份声明建 clap 命令树。
 #[test]
 fn derive_registers_the_declaration() {
-    let replay = decl(&["ui-orders", "retry"]);
+    let replay = registration(&["ui-orders", "retry"]);
     assert_eq!(replay.about, "重放一张订单的死信。");
     assert_eq!(replay.long_about, "只处理已经进入死信的订单。");
     assert_eq!(replay.tier, CommandTier::Boot);
@@ -151,7 +151,7 @@ fn derive_registers_the_declaration() {
     let validate = replay.args[0].validate.expect("u64 is validated");
     assert!(validate("7").is_ok() && validate("x").is_err());
 
-    let list = decl(&["ui-orders", "list"]);
+    let list = registration(&["ui-orders", "list"]);
     assert_eq!((list.tier, list.destructive), (CommandTier::Offline, false));
     assert!(list.args.is_empty() && list.is_visible_to(&[]));
 }
@@ -159,7 +159,7 @@ fn derive_registers_the_declaration() {
 /// `about`、`long_about` 与 `help` 属性覆盖 rustdoc；`range` 进帮助文本，并在解析期拒绝范围外的值。
 #[kxed::tokio::test]
 async fn attributes_override_rustdoc_and_ranges_are_validated() {
-    let count = decl(&["ui-orders", "count"]);
+    let count = registration(&["ui-orders", "count"]);
     assert_eq!(count.about, "Count orders");
     assert_eq!(count.long_about, "Reads the configuration only.");
     assert_eq!(count.args[0].help, "Rows per page [range: 1..=100]");
@@ -189,7 +189,7 @@ async fn attributes_override_rustdoc_and_ranges_are_validated() {
 /// `parse` 按字段类型取回命令值，`run` 执行 `impl Command`；取值不合法时报出字段名。
 #[kxed::tokio::test]
 async fn parsed_arguments_build_and_run_the_command() {
-    let replay = decl(&["ui-orders", "retry"]);
+    let replay = registration(&["ui-orders", "retry"]);
     let mut args = ParsedArgs::new();
     args.push("order", "7")
         .push("limit", "64")
@@ -206,7 +206,7 @@ async fn parsed_arguments_build_and_run_the_command() {
     };
     assert_eq!(invalid.arg, "order");
 
-    let list = decl(&["ui-orders", "list"]);
+    let list = registration(&["ui-orders", "list"]);
     let parsed = (list.parse)(&ParsedArgs::new()).expect("no arguments");
     let output = (list.run)(parsed, ctx()).await.expect("the command runs");
     assert_eq!(output, Output::text("test"));
@@ -231,7 +231,7 @@ impl Command for WipeOrders {
 /// 「二选一必填」写在声明里：facade 交给 clap 判定，不经 clap 直接调用 `parse` 时同样拒绝两者都缺。
 #[test]
 fn either_or_arguments_are_declared_and_enforced() {
-    let wipe = decl(&["ui-orders", "wipe"]);
+    let wipe = registration(&["ui-orders", "wipe"]);
     assert_eq!(wipe.args[0].required_unless, ["all"]);
     assert!(!wipe.args[0].required && wipe.args[1].required_unless.is_empty());
     let Err(neither) = (wipe.parse)(&ParsedArgs::new()) else {

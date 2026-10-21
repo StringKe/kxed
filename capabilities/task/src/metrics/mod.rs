@@ -131,7 +131,7 @@ impl TaskMetrics {
         self.storage.time(operation)
     }
 
-    pub fn record_started(&self, mode: TaskMode, origin: &TaskOrigin) {
+    pub fn record_start(&self, mode: TaskMode, origin: &TaskOrigin) {
         self.started[labels::started_index(mode, origin)].fetch_add(1, Ordering::Relaxed);
     }
 
@@ -222,16 +222,16 @@ impl TaskMetrics {
         self.cron_control.record_fence(outcome);
     }
 
-    pub fn record_tombstone_evicted(&self, pending: bool) {
-        self.cron_control.record_tombstone_evicted(pending);
+    pub fn record_tombstone_evict(&self, pending: bool) {
+        self.cron_control.record_tombstone_evict(pending);
     }
 
     pub fn record_cron_corrupt(&self) {
         self.cron_control.record_corrupt();
     }
 
-    pub fn record_cron_reconcile_retired(&self) {
-        self.cron_control.record_reconcile_retired();
+    pub fn record_cron_reconcile_retire(&self) {
+        self.cron_control.record_reconcile_retire();
     }
 
     pub fn record_cron_reconcile_failure(&self) {

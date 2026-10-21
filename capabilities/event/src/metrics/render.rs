@@ -76,7 +76,7 @@ impl EventMetrics {
             &mut output,
             "kxed_event_durable_skip_total",
             "EventService::emit calls on an Event that has durable subscribers, which it skips; kxed's ctx.emit runs every subscriber, by Event name.",
-            &self.durable_skipped_by_name,
+            &self.durable_skip_by_name,
             |output, name, value| {
                 let _ = writeln!(
                     output,

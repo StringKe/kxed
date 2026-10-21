@@ -51,7 +51,9 @@ async fn an_offline_uid_cannot_fan_out_every_push() {
         u64::from(FANOUT_BURST)
     );
     assert_eq!(
-        metrics.user_convergence_suppressed.load(Ordering::Relaxed),
+        metrics
+            .user_convergence_suppressions
+            .load(Ordering::Relaxed),
         3
     );
     assert_eq!(
@@ -85,7 +87,9 @@ async fn a_single_process_push_to_an_offline_uid_is_always_no_route() {
     }
     let metrics = source.metrics();
     assert_eq!(
-        metrics.user_convergence_suppressed.load(Ordering::Relaxed),
+        metrics
+            .user_convergence_suppressions
+            .load(Ordering::Relaxed),
         0
     );
     source.shutdown().await;
@@ -133,7 +137,9 @@ async fn a_suppressed_push_after_a_confirmed_no_route_fanout_is_no_route() {
         u64::from(FANOUT_BURST)
     );
     assert_eq!(
-        metrics.user_convergence_suppressed.load(Ordering::Relaxed),
+        metrics
+            .user_convergence_suppressions
+            .load(Ordering::Relaxed),
         2
     );
     source.shutdown().await;

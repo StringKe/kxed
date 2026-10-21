@@ -88,7 +88,7 @@ fn retry_semantics_decide_unavailable_and_unknown() {
         StatusCode::GATEWAY_TIMEOUT,
         "task commit outcome is unknown",
     )
-    .with_code("commit_unknown")
+    .with_code("task_commit_unknown")
     .with_detail("task_id", "t-42");
     let unknown = status(unknown);
     assert_eq!(unknown.code(), Code::Unknown);

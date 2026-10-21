@@ -57,15 +57,15 @@ inventory::submit! {
 
 #[tokio::test]
 async fn resident_list_runs_offline_and_lists_every_declaration() {
-    let decl = command_registrations()
+    let registration = command_registrations()
         .into_iter()
-        .find(|decl| decl.path == ["resident", "list"])
+        .find(|registration| registration.path == ["resident", "list"])
         .expect("resident list is declared");
-    assert_eq!(decl.tier, CommandTier::Offline);
+    assert_eq!(registration.tier, CommandTier::Offline);
     let repository = ConfigLoader::testing().load().unwrap();
     let ctx = AppCtx::new(offline_state(repository).unwrap());
-    let parsed = (decl.parse)(&ParsedArgs::new()).unwrap();
-    let output = (decl.run)(parsed, ctx).await.unwrap();
+    let parsed = (registration.parse)(&ParsedArgs::new()).unwrap();
+    let output = (registration.run)(parsed, ctx).await.unwrap();
     assert_eq!(
         output.to_json(),
         json!([

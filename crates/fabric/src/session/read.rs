@@ -126,7 +126,7 @@ pub(super) async fn reader<R: tokio::io::AsyncRead + Unpin>(
             Ok(Frame::CancelAsk { corr }) => {
                 session
                     .metrics
-                    .ask_cancel_received
+                    .ask_cancel_receives
                     .fetch_add(1, Ordering::Relaxed);
                 if !session.remote_asks.cancel(corr) {
                     session

@@ -8,7 +8,7 @@ use std::sync::{Arc, OnceLock};
     note = "add `#[kxed::event]` to the struct declaration of `{Self}`"
 )]
 pub trait Event: Serialize + Send + Sync + 'static {
-    /// 跨进程身份，同时是 WebSocket 信封的 `kind`；缺省取类型名，`#[event(name = "..")]` 改写。
+    /// 跨进程声明名，同时是 WebSocket 信封的 `kind`；缺省取类型名，`#[event(name = "..")]` 改写。
     const NAME: &'static str;
 }
 

@@ -174,7 +174,9 @@ impl PeerSession {
             .and_then(|tx| tx.try_send(corr));
         match result {
             Ok(()) => {
-                self.metrics.ask_cancel_sent.fetch_add(1, Ordering::Relaxed);
+                self.metrics
+                    .ask_cancel_sends
+                    .fetch_add(1, Ordering::Relaxed);
                 self.control_notify.notify_one();
             }
             // 取消是尽力而为：丢一条 cancel 帧只让对端 handler 跑完，
@@ -198,7 +200,7 @@ impl PeerSession {
     pub(super) fn close_queues(&self, reason: CloseReason) {
         self.set_peer_accepting(false);
         if !self.closed.swap(true, Ordering::AcqRel) {
-            self.metrics.record_session_closed(reason);
+            self.metrics.record_session_close(reason);
             tracing::debug!(peer = %self.peer, reason = reason.label(), "fabric session closed");
             self.close_outbound();
             self.reply_slots.close();

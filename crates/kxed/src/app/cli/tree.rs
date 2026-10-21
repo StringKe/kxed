@@ -21,14 +21,14 @@ kxed_core::command_group!("config", "Check and show the configuration that serve
 #[derive(Clone, Copy)]
 pub(super) enum Entry {
     Builtin(&'static Builtin),
-    Decl(&'static CommandRegistration),
+    Registration(&'static CommandRegistration),
 }
 
 impl Entry {
     pub(super) fn path(self) -> &'static [&'static str] {
         match self {
             Self::Builtin(builtin) => builtin.path,
-            Self::Decl(decl) => decl.path,
+            Self::Registration(registration) => registration.path,
         }
     }
 
@@ -39,36 +39,36 @@ impl Entry {
     pub(super) fn args(self) -> &'static [ArgSpec] {
         match self {
             Self::Builtin(builtin) => builtin.args,
-            Self::Decl(decl) => decl.args,
+            Self::Registration(registration) => registration.args,
         }
     }
 
     pub(super) fn tier(self) -> CommandTier {
         match self {
             Self::Builtin(builtin) => builtin.tier,
-            Self::Decl(decl) => decl.tier,
+            Self::Registration(registration) => registration.tier,
         }
     }
 
     pub(super) fn destructive(self) -> bool {
-        matches!(self, Self::Decl(decl) if decl.destructive)
+        matches!(self, Self::Registration(registration) if registration.destructive)
     }
 
     fn source(self) -> &'static str {
         match self {
             Self::Builtin(_) => BUILTIN_SOURCE,
-            Self::Decl(decl) => decl.source,
+            Self::Registration(registration) => registration.source,
         }
     }
 
     fn command(self, segment: &'static str) -> Command {
         let (about, long_about) = match self {
             Self::Builtin(builtin) => (builtin.about, ""),
-            Self::Decl(decl) => (decl.about, decl.long_about),
+            Self::Registration(registration) => (registration.about, registration.long_about),
         };
         let optional_values = match self {
             Self::Builtin(builtin) => builtin.optional_values,
-            Self::Decl(_) => &[],
+            Self::Registration(_) => &[],
         };
         let args = self.args().iter().map(|spec| {
             let arg = clap_arg(spec);
@@ -112,8 +112,8 @@ impl Tree {
         all.extend(
             command_registrations()
                 .into_iter()
-                .filter(|decl| decl.is_visible_to(readers))
-                .map(Entry::Decl),
+                .filter(|registration| registration.is_visible_to(readers))
+                .map(Entry::Registration),
         );
         all.sort_by(|left, right| left.path().cmp(right.path()));
         let mut entries: Vec<Entry> = Vec::with_capacity(all.len());
@@ -240,24 +240,24 @@ impl Node {
 /// 编进 binary 却因 owner plugin 没注册而不出现的命令：clap 只会报未知子命令，这里给出原因。
 /// `words` 是命令行上的命令词，与声明的路径一方是另一方的前缀即算指向它。
 pub(super) fn unregistered(words: &[String], readers: &[PluginId]) -> Option<String> {
-    let decl = command_registrations().into_iter().find(|decl| {
-        !decl.is_visible_to(readers)
+    let registration = command_registrations().into_iter().find(|registration| {
+        !registration.is_visible_to(readers)
             && !words.is_empty()
-            && decl
+            && registration
                 .path
                 .iter()
                 .zip(words)
                 .all(|(segment, word)| segment == word)
     })?;
-    let shared = decl.path.len().min(words.len());
-    let owners: Vec<&str> = decl
+    let shared = registration.path.len().min(words.len());
+    let owners: Vec<&str> = registration
         .owners
         .iter()
         .map(|owner| super::builtin::short_type_name(owner().name()))
         .collect();
     Some(format!(
         "\"{}\" belongs to {}, which this app does not register",
-        decl.path[..shared].join(" "),
+        registration.path[..shared].join(" "),
         owners.join(" or ")
     ))
 }

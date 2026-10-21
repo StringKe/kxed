@@ -68,12 +68,15 @@ impl Follower {
     ) -> Result<TaskAdmission, TaskStoreError> {
         let exclusive = match &self.exclusive {
             Some((key, skip)) => {
-                let mode = if *skip {
+                let policy = if *skip {
                     ExclusivePolicy::Skip
                 } else {
                     ExclusivePolicy::Queue
                 };
-                Some(Exclusive::new(key.clone(), mode).map_err(|_| TaskStoreError::CorruptRecord)?)
+                Some(
+                    Exclusive::new(key.clone(), policy)
+                        .map_err(|_| TaskStoreError::CorruptRecord)?,
+                )
             }
             None => None,
         };

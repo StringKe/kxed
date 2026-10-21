@@ -63,7 +63,9 @@ async fn main() {
 
     let registered = resident_runtime::__inventory::iter::<ResidentRegistration>
         .into_iter()
-        .any(|decl| decl.key == <Room as Resident>::KEY && decl.name == "chat.room");
+        .any(|registration| {
+            registration.key == <Room as Resident>::KEY && registration.name == "chat.room"
+        });
     assert!(
         registered,
         "ResidentRegistration must be submitted to the inventory registry"

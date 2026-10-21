@@ -5,7 +5,7 @@ use kxed_task::{
 };
 use std::sync::Arc;
 use std::time::Duration;
-use support::cron::{service_with, tombstone_evicted, FixedPlacement, PeerPlacement};
+use support::cron::{service_with, tombstone_evictions, FixedPlacement, PeerPlacement};
 use support::{settle, EchoTask};
 
 /// tombstone 容量与 `cron_schedules` 同源：两条 schedule 的进程只记得住两条
@@ -60,18 +60,18 @@ async fn a_full_store_evicts_settled_tombstones_before_pending_ones() {
     placement.set_reachable(true);
     cancel_seed(&service, 2).await;
     settle().await;
-    assert_eq!(tombstone_evicted(&service.render_metrics(), "passive"), 0);
-    assert_eq!(tombstone_evicted(&service.render_metrics(), "pending"), 0);
+    assert_eq!(tombstone_evictions(&service.render_metrics(), "passive"), 0);
+    assert_eq!(tombstone_evictions(&service.render_metrics(), "pending"), 0);
 
     cancel_seed(&service, 3).await;
     settle().await;
     assert_eq!(
-        tombstone_evicted(&service.render_metrics(), "passive"),
+        tombstone_evictions(&service.render_metrics(), "passive"),
         1,
         "容量满时先逐出已经 settle 的那条"
     );
     assert_eq!(
-        tombstone_evicted(&service.render_metrics(), "pending"),
+        tombstone_evictions(&service.render_metrics(), "pending"),
         0,
         "还在重试的取消不得被容量压力抹掉"
     );
@@ -102,7 +102,7 @@ async fn an_evicted_tombstone_lets_the_same_generation_land_again() {
     cancel_seed(&service, 5).await;
     cancel_seed(&service, 6).await;
     settle().await;
-    assert!(tombstone_evicted(&service.render_metrics(), "passive") >= 1);
+    assert!(tombstone_evictions(&service.render_metrics(), "passive") >= 1);
 
     service.accept_cron_admit(template).await.unwrap();
     assert!(
