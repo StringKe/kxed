@@ -13577,7 +13577,7 @@ rg -n '\b(local_online_count|local_online|cluster_online|NodeCapabilities|Connec
 
 ## counter-getter-names
 
-引入提交：Unreleased
+引入提交：`e66fd513`（2026-10-21）
 
 读计数器的公开 getter 有三种写法：session 与 security 用复数名词（evictions、forwarded_header_ignores），auth 的满额计数用单数状态名词（login_limit_saturation），Fabric 保留 `_total`，按指标名推不出方法名。现在按 [NAMING 第 7 节](NAMING.md#7-指标告警日志与-span) 与快照字段同形：取指标名去掉 `kxed_<域>_` 后的词，保留 `_total`，按标签读单项时参数名与标签名相同；`code-shape` 拒绝 `impl <X>Metrics` 块里返回 `u64` 却不以 `_total` 结尾的 `pub fn`。返回值、计数口径与指标名都不变。
 
@@ -13596,7 +13596,7 @@ rg -n '\b(evictions|anonymous_evictions|record_write_rejects|record_load_rejects
 
 ## fly-manager-actor
 
-引入提交：Unreleased
+引入提交：`e66fd513`（2026-10-21）
 
 成员守卫上同一个词 `actor` 有三种含义：`with_actor` 收 `FlyActor`，`ManagerGuard::actor()` 返回账户 id，`ManagerFacts` 的 actor 字段装的却是调用者在租户里的角色，同一个值在 `check_grant` 上又叫 `actor_role`。现在 getter 与 setter 同一个类型，角色一律叫 `actor_role`。`GuardBinding` 全部撤回后原样放行任何 guard 的 viewer，停机或回滚之后仍被别处持有的 service 会把另一套用户体系里同号的账户当成自己的；现在撤回后 fail-closed，并新增 `account_id_of(&viewer)` 把 guard 核对与 subject 解析合成一步。
 
@@ -13628,7 +13628,7 @@ let facts = ManagerFacts { target, other_manager, actor_role: actor.and_then(rol
 
 ## cache-memory-usage
 
-引入提交：Unreleased
+引入提交：`e66fd513`（2026-10-21）
 
 `Cache` 读进程内用量的方法把后端写成了前置的 `local`：配置值是 `cache.backend = "memory"`，[NAMING 第 2 节](NAMING.md#2-公开类型与-trait) 规定后端用配置值的叫法，[NAMING 第 4 节](NAMING.md#4-ctx-访问器与扩展-trait) 的 `_local` 后置只表示「只看本进程」，这个方法回答的却是「memory 后端此刻装了多少」，Redis 后端返回 `None`。现在改名 `memory_usage()`，返回值与维护时机不变。
 
