@@ -33,9 +33,9 @@ function anchor(node: Element, kept: Set<string>, held: Set<Element>) {
   return null
 }
 
-// 动画时长为 0（减少动态效果时 token 归零）不保留，交给 morph 直接移除。服务端重新给出同一 key 时，
+// 动画时长为 0（减少动态效果时 token 归零）返回 false，由调用方直接移除。服务端重新给出同一节点时，
 // morph 用新属性覆盖 data-state，animationend 因此不移除它；子元素冒泡上来的 animationend 不算。
-function leave(node: HTMLElement) {
+export function startLeaving(node: HTMLElement) {
   if (node.dataset.state === 'leaving') return true
   node.style.height = node.offsetHeight + 'px'
   node.dataset.state = 'leaving'
@@ -48,8 +48,22 @@ function leave(node: HTMLElement) {
   return true
 }
 
-// 在 morph 之前调用，返回 morph 之后放回离场节点的函数。放回 DOM 会让 CSS 动画从头播放，
-// 已在离场的节点记下进度续上；第一次离场的节点放回后才把高度收到 0，height 才有起点可以过渡。
+/** morph 之前记下已在离场节点的动画进度，放回 DOM 会让 CSS 动画从头播放；还没离场时是 null。 */
+export function leavingProgress(node: HTMLElement): number | null {
+  return node.dataset.state === 'leaving' ? Number(node.getAnimations()[0]?.currentTime) || 0 : null
+}
+
+/** 放回之后调用：已在离场的节点续上进度；第一次离场的节点此时才把高度收到 0，height 才有起点可以过渡。 */
+export function resumeLeaving(node: HTMLElement, elapsed: number | null) {
+  if (elapsed !== null) {
+    for (const animation of node.getAnimations()) animation.currentTime = elapsed
+    return
+  }
+  void node.offsetHeight
+  node.style.height = '0px'
+}
+
+// 在 morph 之前调用，返回 morph 之后放回离场节点的函数。
 export function holdLeaving(target: string, element: Element, html: string): () => void {
   if (target !== NOTIFICATIONS) return () => {}
   const candidates = Array.from(element.querySelectorAll<HTMLElement>(LEAVING))
@@ -62,20 +76,15 @@ export function holdLeaving(target: string, element: Element, html: string): () 
     if (kept.has(node.getAttribute('data-livecell-key')) || !node.parentElement) continue
     const parent = node.parentElement
     const after = anchor(node, kept, holding)
-    const elapsed = node.dataset.state === 'leaving' ? Number(node.getAnimations()[0]?.currentTime) || 0 : null
-    if (!leave(node)) continue
+    const elapsed = leavingProgress(node)
+    if (!startLeaving(node)) continue
     holding.add(node)
     held.push({ node, parent, after, elapsed })
   }
   return () => {
     for (const { node, parent, after, elapsed } of held) {
       if (!node.isConnected && parent.isConnected) parent.insertBefore(node, after && after.parentElement === parent ? after.nextElementSibling : parent.firstElementChild)
-      if (elapsed !== null) {
-        for (const animation of node.getAnimations()) animation.currentTime = elapsed
-        continue
-      }
-      void node.offsetHeight
-      node.style.height = '0px'
+      resumeLeaving(node, elapsed)
     }
     const detached = owned.filter((node) => !node.isConnected)
     if (detached.length && element.isConnected) stackIn(element).append(...detached)
@@ -100,10 +109,9 @@ export function notificationStack(): Element | null {
 
 /** 收起 runtime 自建通知：与服务端删掉的通知同一段离场动画，时长为 0 时直接移除。 */
 export function dismissNotification(node: HTMLElement) {
-  if (!leave(node)) {
+  if (!startLeaving(node)) {
     node.remove()
     return
   }
-  void node.offsetHeight
-  node.style.height = '0px'
+  resumeLeaving(node, null)
 }

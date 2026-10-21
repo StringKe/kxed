@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test, vi } from 'vite-plus/test'
 import { holdCollapsedGroups } from '../extensions/tree-leaving.ts'
 
-// 只实现收起离场用到的 DOM 面：父子关系、属性、dataset、style、inert、animationend 监听与展开子层的查询。
+// 只实现收起离场用到的 DOM 面：父子关系、属性、dataset、style、inert、animationend 监听、动画进度与子层的查询。
 class FakeNode {
   constructor(attributes = {}, group = false) {
     this.attributes = attributes
@@ -14,6 +14,10 @@ class FakeNode {
     this.inert = false
     this.offsetHeight = 64
     this.listeners = new Set()
+    this.animation = { currentTime: 0 }
+  }
+  getAnimations() {
+    return [this.animation]
   }
   get isConnected() {
     let node = this
@@ -23,8 +27,10 @@ class FakeNode {
   getAttribute(name) {
     return this.attributes[name] ?? null
   }
+  // 放回 DOM 时 CSS 动画从头播放。
   append(node) {
     node.remove()
+    node.animation.currentTime = 0
     node.parentElement = this
     this.children.push(node)
     return node
@@ -44,8 +50,9 @@ class FakeNode {
     for (const handler of this.listeners) handler({ target })
   }
   querySelectorAll(selector) {
-    assert.equal(selector, '[role="treeitem"][aria-expanded="true"] > .kxed-tree-group')
-    return this.children.flatMap((child) => [...(child.group && child.parentElement.attributes['aria-expanded'] === 'true' ? [child] : []), ...child.querySelectorAll(selector)])
+    assert.equal(selector, '[role="treeitem"][aria-expanded="true"] > .kxed-tree-group, .kxed-tree-group[data-state="leaving"]')
+    const held = (child) => child.group && (child.parentElement.attributes['aria-expanded'] === 'true' || child.dataset.state === 'leaving')
+    return this.children.flatMap((child) => [...(held(child) ? [child] : []), ...child.querySelectorAll(selector)])
   }
 }
 
@@ -97,6 +104,22 @@ test('a group that stays open or a node that the morph replaced is left alone', 
   restore()
   assert.equal(replaced.group.isConnected, false)
   assert.equal(replaced.group.dataset.state, undefined)
+})
+
+test('another morph while leaving puts the group back and resumes its animation', () => {
+  const { root, item, group, collapse } = openTree('0.1s')
+  const restore = holdCollapsedGroups(root)
+  collapse()
+  restore()
+  group.animation.currentTime = 40
+  const again = holdCollapsedGroups(root)
+  group.remove()
+  again()
+  assert.equal(group.parentElement, item, 'the second morph does not cut the animation short')
+  assert.equal(group.dataset.state, 'leaving')
+  assert.equal(group.animation.currentTime, 40, 'the animation continues from where it was')
+  group.fire()
+  assert.equal(group.isConnected, false, 'removed once when its animation ends')
 })
 
 test('expanding again while leaving keeps the group the morph reused', () => {
