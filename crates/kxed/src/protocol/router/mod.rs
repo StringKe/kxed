@@ -1,6 +1,7 @@
 #[cfg(feature = "openapi")]
 mod api;
 mod group;
+mod resource;
 #[cfg(test)]
 mod tests;
 
@@ -12,6 +13,7 @@ use axum::handler::Handler;
 use axum::Router as AxumRouter;
 use group::GroupLayer;
 pub use group::{Grouped, RouteGroup, TopLevel};
+pub use resource::ResourceRoutes;
 use kxed_core::command::{RouteInfo, RouteNames};
 use kxed_core::{catch_route_conflict, is_reserved_http_path};
 use std::future::Future;

@@ -128,7 +128,7 @@ pub mod http {
     pub use crate::protocol::http::sse;
     pub use crate::protocol::{
         any, delete, get, head, on, options, patch, post, put, IntoMethodRoute, MethodRoute,
-        RouteGroup, Router,
+        ResourceRoutes, RouteGroup, Router,
     };
     /// [`Router`] 的作用域标记，只出现在类型里：应用写 `Router` 与 `RouteGroup` 两个名字即可。
     pub use crate::protocol::{Grouped, TopLevel};

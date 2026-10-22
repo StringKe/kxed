@@ -24,7 +24,7 @@
 18. [签名 URL、加密与 webhook](18-signing-webhooks.md)：`app.key`、签名链接、加密 cookie、入站 webhook 验签与重放去重
 19. [JSON API](19-api.md)：分页列表、`router.api` 生成 OpenAPI 文档、调用第三方 HTTP API 与用户注册登录
 20. [迁移与演示数据](20-migrations.md)：写迁移、`migrate` 命令回滚与重做、Seeder、Factory 与测试库
-21. [路由进阶](21-routing.md)：命名路由与按名字生成链接
+21. [路由进阶](21-routing.md)：命名路由与按名字生成链接、资源路由
 
 按现象查原因见 [排查](troubleshooting.md)，它不是独立工程，不编号。
 

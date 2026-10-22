@@ -144,7 +144,7 @@ curl --silent --output /dev/null --write-out '%{http_code}\n' \
 
 同一路径同一方法登记两次、同形路径的参数名不同（`/notes/{id}` 与 `/notes/{note}`）这类 axum 会 panic 的组合，不论用哪种写法都成为启动错误：`route`、`get`、`post` 等按路径登记的写法报 `conflicting HTTP route <path>: ..`，`map_axum`、`merge_axum`、`nest_axum`、`fallback` 与 `App::axum_router` 报 `conflicting axum router: ..`。`config check` 预检同样列出，检查项见 [配置手册](../CONFIGURATION.md#检查项)。
 
-中间件在全局、分组与单条路由上都写 `layer`，规则见 [路由分组与局部中间件](#路由分组与局部中间件)。`kxed::tower_http` 默认带 `trace`、`timeout`、`limit` 三组 layer。SSE、上传与静态文件见 [HTTP 扩展](14-http-extras.md)，TLS 与 HTTP/2 见 [TLS 与 gRPC](15-tls-grpc.md)，给路由起名、按名字生成链接见 [路由进阶](21-routing.md)。
+中间件在全局、分组与单条路由上都写 `layer`，规则见 [路由分组与局部中间件](#路由分组与局部中间件)。`kxed::tower_http` 默认带 `trace`、`timeout`、`limit` 三组 layer。SSE、上传与静态文件见 [HTTP 扩展](14-http-extras.md)，TLS 与 HTTP/2 见 [TLS 与 gRPC](15-tls-grpc.md)，给路由起名、按名字生成链接与资源路由见 [路由进阶](21-routing.md)。
 
 下面的写法把一组路由放到 `/admin` 下，并给全部业务路由的响应加 `Cache-Control: no-store`：
 

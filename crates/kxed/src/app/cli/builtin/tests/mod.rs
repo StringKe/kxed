@@ -15,6 +15,7 @@ use serde_json::{json, Value};
 use std::net::SocketAddr;
 
 mod group;
+mod resource;
 mod secret_paths;
 mod show;
 

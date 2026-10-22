@@ -2,7 +2,7 @@
 
 kxed 文档里反复出现的术语在这里各给一两句定义和主文档位置。定义只说明是什么，行为细节以主文档为准。
 
-`actor`、`command`、`Denied` 与 `Forbidden`、`event`、`generation`、`guard`、`kind`、`key`、`notify`、`Notification`、`policy`、`publish`、`routes`、`scheme`、`session`、`Table` 与 `Record`、`tenant`、`webhook`、`widget` 与「删除账户」各有几个含义或几种叫法，文末的[多义词](#多义词)逐条分开；`TotpRekey` 在 auth 与 Fly 各有一份同形的类型，`DeadLetter`、`DeadLetterReplay` 与 `RelayReport` 在 Task、notify、search 之间共有字段同名，`AccountProfile` 与 `ViewerProfile` 都描述 Fly 的当前账户（前者是账户页可编辑的记录，后者是只读的展示资料），`Identity` 与 `RequestViewer` 都是 handler 里的请求身份，`AppCtxLivecell` 与 `LivecellAppCtx` 名字只差语序，见[平行类型](#平行类型)；多义词一节另说明 `push`、`broadcast` 与 `notify` 怎么选，含 Livecell runtime 同名而寻址不同的 `push` 与 `broadcast`。
+`actor`、`command`、`Denied` 与 `Forbidden`、`event`、`generation`、`guard`、`kind`、`key`、`notify`、`Notification`、`policy`、`publish`、`resource`、`routes`、`scheme`、`session`、`Table` 与 `Record`、`tenant`、`webhook`、`widget` 与「删除账户」各有几个含义或几种叫法，文末的[多义词](#多义词)逐条分开；`TotpRekey` 在 auth 与 Fly 各有一份同形的类型，`DeadLetter`、`DeadLetterReplay` 与 `RelayReport` 在 Task、notify、search 之间共有字段同名，`AccountProfile` 与 `ViewerProfile` 都描述 Fly 的当前账户（前者是账户页可编辑的记录，后者是只读的展示资料），`Identity` 与 `RequestViewer` 都是 handler 里的请求身份，`AppCtxLivecell` 与 `LivecellAppCtx` 名字只差语序，见[平行类型](#平行类型)；多义词一节另说明 `push`、`broadcast` 与 `notify` 怎么选，含 Livecell runtime 同名而寻址不同的 `push` 与 `broadcast`。
 
 术语按读者分三节：写业务代码的人读第一节；部署和值班的人再读第二节；第三节是框架内部机制，排查 Fabric 与放置问题或改框架时才需要。第一节又分两部分：只写 HTTP、WebSocket、Task、Event 与 Resident 的后端读「后端能力」，用 Livecell、SDUI 或 Fly 写页面时再读「Livecell、SDUI 与 Fly」。每张表里英文术语按字母序在前，中文术语按拼音序在后。
 
@@ -108,6 +108,7 @@ kxed 文档里反复出现的术语在这里各给一两句定义和主文档位
 | RequestContext | `kxed::http::RequestContext`：一次请求的上下文，带认证 plugin 写入的 `IdentitySet`；`identity()` 返回 primary guard 的身份，`identity_of(guard)` 取指定 guard，`is_identity_unavailable_of(guard)` 区分身份缺席（认证存储不可用）与未登录 | [AUTH 的身份合同](AUTH.md#身份合同) |
 | Resident、ResidentCtx | 进程集合上的有状态长期实体：每个 `(NAME, ResidentId)` 至多在一个进程上激活，调用严格串行；每种消息写一个带 `#[handles]` 的 `impl Handles<M>`。`ResidentCtx` 给出本实体的 `id()` 与本次激活的 `fence()`，`stop()` 与 `supersede()` 结束这次激活，`ownership()` 给出归属失效信号 `OwnershipToken`，`deactivate` 收到停用原因 `DeactivateReason`。调用方用 `ctx.resident::<R>(id)`（`AppCtxResidents`）取 `ResidentRef<R>`，`call` 返回 `ResidentCallFuture`、`notify` 返回 `ResidentNotifyFuture`；取句柄本身不会失败，id 非法或没有安装 `ResidentPlugin` 时在调用时分别返回 `InvalidId`（id 校验原因是 `ResidentIdError`）与 `Closed` | [RESIDENT](RESIDENT.md)，写法见 [Resident 教程](guide/06-residents.md#写代码) |
 | ResidentService、ResidentPlugin（Resident 运行期） | 默认 assembly 注册的 `ResidentPlugin` 发布本机 Resident 运行期 `ResidentService`，测试可以直接持有它并用 `ResidentService::resident` 构造 `ResidentRef`；`ResidentCtx` 与本地 service 调用路径上的错误是 `ResidentError`，`PlacementWatch` 只暴露放置视图的 epoch，变了就该重新检查归属 | [RESIDENT 第 1 节](RESIDENT.md#1-公开面与边界)、[第 3.3 节](RESIDENT.md#33-归属失效信号) |
+| ResourceRoutes、Router::resource（资源路由） | `kxed::http::ResourceRoutes`：`router.resource("posts", ResourceRoutes::new().index(h).show(h)..)` 按约定一次登记一种资源的 CRUD 路由，对应 Laravel 的 `Route::resource`；动作是 `index`、`create`、`store`、`show`、`edit`、`update`（PUT 与 PATCH）、`destroy`，只登记给出的那些，路径参数名是 `id`，路由名是 `<资源名>.<动作>`。与 Fly 的 `ResourceRoutes` 同名不同义，见[多义词](#resource) | [路由进阶的资源路由](guide/21-routing.md#资源路由) |
 | Result dispatch、DispatchError | `#[dispatch]` 标注的一次请求响应函数，在具备执行资格的进程上执行并等待结果，不创建 TaskId。函数自己的 `Err(E)` 原样返回；选路、传输、编解码与超时这类框架失败是 `DispatchError`（`Unavailable`、`NoExecutor`、`Timeout` 等），`E` 要实现 `From<DispatchError>` | [SPEC 第 7.8 节](SPEC.md#78-result-dispatch)，错误写法见 [dispatch 教程](guide/11-dispatch.md) |
 | RouteGroup | `kxed::http::RouteGroup`：`router.group(prefix, \|group\| ..)` 的闭包拿到的路由表，登记路由的写法与顶层 `Router` 相同，路径接在前缀之后，`layer` 只包这一组；`map_axum`、`merge_axum` 与 `fallback` 只在顶层 | [上手教程的路由分组与局部中间件](guide/02-http.md#路由分组与局部中间件) |
 | Router | `kxed::http::Router`：`App::routes` 的闭包拿到的路由表，用 `get`、`post` 等登记 handler，`group` 开路径前缀与局部 `layer`，`axum_router` 挂入现成的 axum 路由。一条路径上按方法分派的 handler 是 `MethodRoute`（`get(list).post(create)`），它比 axum 的 `MethodRouter` 多记下注册了哪些方法，`routes` 命令据此列出 METHOD，`route` 的第二个参数收任何 `IntoMethodRoute`；类型参数 `TopLevel` 与 `Grouped` 只区分顶层与组内，组内的写法是 `RouteGroup` | [上手教程的路由分组与局部中间件](guide/02-http.md#路由分组与局部中间件) |
@@ -396,7 +397,7 @@ kxed 文档里反复出现的术语在这里各给一两句定义和主文档位
 
 ## 多义词
 
-`actor`、`command`、`Denied` 与 `Forbidden`、`event`、`generation`、`guard`、`kind`、`key`、`notify`、`Notification`、`policy`、`publish`、`routes`、`scheme`、`session`、`Table` 与 `Record`、`tenant`、`webhook`、`widget` 与「删除账户」各有几个互不相关的含义，或同一含义在不同层有两种叫法。下面每个词一小节，每个含义一条，写明它出现在哪里；遇到时先按出处认出是哪一个，再查上面表里的对应条目。
+`actor`、`command`、`Denied` 与 `Forbidden`、`event`、`generation`、`guard`、`kind`、`key`、`notify`、`Notification`、`policy`、`publish`、`resource`、`routes`、`scheme`、`session`、`Table` 与 `Record`、`tenant`、`webhook`、`widget` 与「删除账户」各有几个互不相关的含义，或同一含义在不同层有两种叫法。下面每个词一小节，每个含义一条，写明它出现在哪里；遇到时先按出处认出是哪一个，再查上面表里的对应条目。
 
 ### actor
 
@@ -493,6 +494,13 @@ kxed 文档里反复出现的术语在这里各给一两句定义和主文档位
 
 - plugin 声明期的 `publish`：`PluginDeclaration::publish(value)`，plugin 在 `declare` 里发布一个只凭构造参数就确定的值，其他 plugin 的 `check_config` 与 `start` 经 `ProcessLocalProbe::published::<T>()` 读到，`config check` 预检因此也能核对；例如自己挂载登录页的 plugin 发布 `LoginPageRegistration`。见 [PLUGIN 第 7 节](PLUGIN.md#7-声明依赖)。
 - Livecell 的 topic `publish`：`ctx.livecell()?.publish(topic, name, payload)`，给订阅这个 topic 的每个 page 发一条消息，page 在自己的页锁内执行 `LiveComponent::info` 再重渲染，不落库、不补发；`#[on]` 订阅把业务 Event 变成页面刷新时用它。见 [LIVECELL 第 10 节](LIVECELL.md#10-通知和-realtime)。
+
+### resource
+
+两者都对应 Laravel 里的 resource，分属后端路由与 Fly 页面，类型 `ResourceRoutes` 也同名，同时 glob 导入时按路径写。
+
+- 资源路由：`router.resource(name, ResourceRoutes::new()..)`，`kxed::http::ResourceRoutes` 是动作表，一次登记一种资源的 HTTP CRUD 路由，handler 由应用自己写。条目是「ResourceRoutes、Router::resource（资源路由）」。
+- Fly Resource：`ResourceContract` 实现的一种业务记录的 CRUD 契约，Panel 据此生成列表、新建、详情与编辑页面；Fly 的 `ResourceRoutes` 是这四个页面的地址表。条目是「Resource、ResourceContract」。
 
 ### routes
 
