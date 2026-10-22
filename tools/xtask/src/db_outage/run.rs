@@ -7,6 +7,7 @@ use anyhow::{bail, ensure, Result};
 use std::time::{Duration, Instant};
 
 pub const POLL: Duration = Duration::from_millis(250);
+const BASELINE_READY: Duration = Duration::from_secs(30);
 
 pub struct Task {
     pub id: String,
@@ -58,9 +59,14 @@ impl Run<'_> {
     }
 
     /// 首次访问取得 cookie，随后逐个进程访问：共享的 Redis session 让计数跨进程连续递增。
+    /// `/readyz` 转 200 之后机器负载高时首个 `/plugins` 仍可能是带 `Retry-After` 的 503，这是合同应答，在 `BASELINE_READY` 内重试。
     pub fn baseline(&mut self) -> Result<()> {
         let ports = self.ports();
-        let first = self.client.establish(ports[0].1)?;
+        let first = crate::protocol::retry("baseline /plugins", BASELINE_READY, || {
+            let probe = self.client.establish(ports[0].1)?;
+            ensure!(probe.status == Some(200), "{}", probe.describe());
+            Ok(probe)
+        })?;
         ensure!(
             first.body["backend"] == "shared" && first.body["redis"] == "ready",
             "full-backend does not run on the shared Redis: {}",
@@ -72,7 +78,11 @@ impl Run<'_> {
             first.describe()
         );
         for &(node, port) in &ports[1..] {
-            let probe = self.client.plugins(port);
+            let probe = crate::protocol::retry("baseline /plugins", BASELINE_READY, || {
+                let probe = self.client.plugins(port);
+                ensure!(probe.status == Some(200), "{}", probe.describe());
+                Ok(probe)
+            })?;
             ensure!(
                 self.visits.record(&probe, node)?,
                 "baseline /plugins on node {node}: {}",
