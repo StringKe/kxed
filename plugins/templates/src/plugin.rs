@@ -1,9 +1,12 @@
+use crate::error_pages::ErrorPages;
 use crate::render::EnvSetup;
 use crate::{Templates, TemplatesConfig};
+use axum::extract::Request;
+use axum::middleware::{from_fn, Next};
 #[cfg(feature = "autoreload")]
 use kxed_core::plugin::PluginStop;
 use kxed_core::plugin::{
-    Plugin, PluginCapability, PluginDeclaration, PluginError, PluginResult, PluginRun,
+    HttpStage, Plugin, PluginCapability, PluginDeclaration, PluginError, PluginResult, PluginRun,
     ProcessLocalProbe,
 };
 use minijinja::Environment;
@@ -18,6 +21,7 @@ impl PluginCapability for TemplatesCapability {}
 #[derive(Default)]
 pub struct TemplatesPlugin {
     setup: Option<EnvSetup>,
+    error_pages: Option<String>,
     #[cfg(feature = "autoreload")]
     watch: Option<Arc<crate::fingerprint::Watch>>,
 }
@@ -34,6 +38,14 @@ impl TemplatesPlugin {
         F: Fn(&mut Environment<'static>) + Send + Sync + 'static,
     {
         self.setup = Some(Arc::new(setup));
+        self
+    }
+
+    /// `Accept` 首选 `text/html` 的请求得到非 HTML 的 4xx、5xx 时，换成 `<dir>/<status>.html` 渲染的页面，没有时取 `<dir>/4xx.html` 或 `<dir>/5xx.html`；
+    /// 模板拿到 `status`、`code` 与 `request_id`，拿不到 `AppErr` 的 message。模板缺失或渲染失败时发出原响应，每个状态码写一次 warn。
+    #[must_use]
+    pub fn with_error_pages(mut self, dir: impl Into<String>) -> Self {
+        self.error_pages = Some(dir.into());
         self
     }
 }
@@ -62,6 +74,15 @@ impl Plugin for TemplatesPlugin {
             self.watch = templates.watch().cloned();
         }
         ctx.provide(templates)?;
+        if let Some(dir) = &self.error_pages {
+            let pages = Arc::new(ErrorPages::new(dir, ctx.require_state::<Templates>()?));
+            ctx.http_transform(HttpStage::ApplicationHooks, move |graphs| {
+                let layer = from_fn(move |request: Request, next: Next| {
+                    ErrorPages::layer(pages.clone(), request, next)
+                });
+                graphs.map_main(|router| router.layer(layer))
+            })?;
+        }
         Ok(())
     }
 

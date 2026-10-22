@@ -18,6 +18,7 @@
 
 mod config;
 mod ctx;
+mod error_pages;
 #[cfg(feature = "autoreload")]
 mod fingerprint;
 mod plugin;

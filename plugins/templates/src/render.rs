@@ -70,19 +70,26 @@ impl Templates {
     /// 模板缺失、语法或渲染错误都是 [`AppErr::wiring`] 的 500，响应体固定为 `internal error`，模板名与错误细节只写日志。
     #[track_caller]
     pub fn render<S: Serialize>(&self, name: &str, context: S) -> Result<Rendered, AppErr> {
-        let rendered = match &self.source {
-            Source::Fixed(env) => render_in(env, name, context),
-            #[cfg(feature = "autoreload")]
-            Source::Reloading { reloader, .. } => reloader
-                .acquire_env()
-                .and_then(|env| render_in(&env, name, context)),
-        };
-        match rendered {
+        match self.render_body(name, context) {
             Ok(body) => Ok(Rendered {
                 body,
                 format: Format::of(name),
             }),
             Err(error) => Err(AppErr::wiring(format_args!("template {name:?}: {error:#}"))),
+        }
+    }
+
+    pub(crate) fn render_body<S: Serialize>(
+        &self,
+        name: &str,
+        context: S,
+    ) -> Result<String, minijinja::Error> {
+        match &self.source {
+            Source::Fixed(env) => render_in(env, name, context),
+            #[cfg(feature = "autoreload")]
+            Source::Reloading { reloader, .. } => reloader
+                .acquire_env()
+                .and_then(|env| render_in(&env, name, context)),
         }
     }
 }

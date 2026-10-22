@@ -41,7 +41,24 @@ let plugin = TemplatesPlugin::new().with_env(|env| {
 
 ## 错误页
 
-框架不按模板渲染错误：`AppErr` 带 code 时是 JSON，不带时是纯文本。服务端渲染的站点要 HTML 错误页时分两处接：没有匹配的路由用 `router.fallback(handler)`，在 handler 里 `ctx.render_template("errors/404.html", ..)` 并返回 404；handler 返回的 4xx、5xx 在顶层 `router.layer(kxed::axum::middleware::from_fn(..))` 里处理，中间件参数可以直接取 `AppCtx`（写法见 `Router::layer` 的 rustdoc），先 `next.run(request)` 拿到响应，请求的 `Accept` 含 `text/html` 且状态码不低于 400 时，按状态码渲染 `errors/<status>.html` 并保留原状态码，其余响应原样返回。中间件只看得到状态码，看不到 `AppErr` 的 code，需要按 code 区分时由 handler 自己渲染页面。
+`AppErr` 带 code 时是 JSON，不带时是纯文本。服务端渲染的站点注册 `TemplatesPlugin::new().with_error_pages("errors")`，浏览器请求得到的错误响应就换成模板页面：
+
+| 条件 | 结果 |
+| --- | --- |
+| 请求 `Accept` 首选 `text/html`（q 值不低于其他任何具体类型，通配不算），响应是 4xx 或 5xx 且不是 `text/html` | 渲染 `errors/<status>.html`，没有时渲染同目录的 `4xx.html` 或 `5xx.html`；状态码与 `Set-Cookie`、`Retry-After`、`WWW-Authenticate` 等头保留，`Content-Type` 改为 `text/html; charset=utf-8` |
+| 只写 `*/*`、`application/json` 或没有 `Accept` 的请求（`fetch`、curl、API 客户端） | 原样返回 JSON 或纯文本 |
+| handler 自己返回的 HTML（如 `(StatusCode::NOT_FOUND, rendered)`） | 原样返回 |
+| 两级模板都不存在，或模板渲染失败 | 原样返回，每个状态码写一次 warn |
+
+模板拿到三个变量：`status`（数字状态码）、`code`（`AppErr` 的 code，没有时为 `none`）与 `request_id`（与响应头 `x-request-id` 相同）。`AppErr` 的 message 不进模板，5xx 的内部原文因此不会出现在页面上；要给用户看的说明写在模板里。
+
+```html
+<h1>{{ status }}</h1>
+{% if code == "not_found" %}<p>页面不存在。</p>{% endif %}
+<p>出错时请把编号 {{ request_id }} 发给我们。</p>
+```
+
+替换在 `ApplicationHooks` stage 进行，覆盖 handler 与 extractor 返回的错误、方法不符的 405 与没有匹配路由的 404。SecurityPlugin、认证与授权中间件在更外层拒绝的响应不经过它，仍是 JSON；`router.fallback(handler)` 自己返回 HTML 页面时同样原样发出。
 
 ## 表单校验失败后重渲染
 
