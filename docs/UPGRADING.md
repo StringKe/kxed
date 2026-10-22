@@ -8017,8 +8017,8 @@ if error.code() == Some(VERSION_CONFLICT) || error.code() == Some("policy_not_re
 | 第二个代码块列出的标签改名，取值不变 | 规则里的 `by (..)`、`without (..)`、标签匹配、`$labels.<名>` 与看板图例按新标签名写 |
 | 日志字段随标签改名：`authentication unavailable` 的 `cause` 改为 `reason`，Task panic 的 ERROR 日志 `stage` 改为 `phase` | 按字段过滤日志的规则改名 |
 | 第三个代码块列出的 21 条告警改名，`KxedSearchSyncStatusStale` 也在其中 | 换用仓库 `deploy/observability/` 的新规则文件；Alertmanager 路由、inhibit 规则、silence 与值班手册里按告警名匹配的地方改名 |
-| `AuthMetrics::login_limit_saturated()`、`AuthMetrics::two_factor_limit_saturated()` 与 `AuthMetrics::store_pool_exhausted()` 改名 `login_limit_saturation()`、`two_factor_limit_saturation()` 与 `store_pool_exhaustion()` | 读这三个计数的测试与自检代码按新方法名改（现名见 [counter-getter-names](#counter-getter-names)） |
-| `SecurityMetrics::forwarded_headers_ignored()` 改名 `forwarded_header_ignores()`；`SessionMetrics` 与 `MemorySessionStore` 的 `evicted()`、`anonymous_evicted()` 改名 `evictions()`、`anonymous_evictions()` | 读这些计数的测试与自检代码按新方法名改（现名见 [counter-getter-names](#counter-getter-names)） |
+| `AuthMetrics::login_limit_saturated()`、`AuthMetrics::two_factor_limit_saturated()` 与 `AuthMetrics::store_pool_exhausted()` 改名 `login_limit_saturation_total()`、`two_factor_limit_saturation_total()` 与 `store_pool_exhaustion_total()` | 读这三个计数的测试与自检代码按新方法名改 |
+| `SecurityMetrics::forwarded_headers_ignored()` 改名 `forwarded_header_ignore_total()`；`SessionMetrics` 与 `MemorySessionStore` 的 `evicted()`、`anonymous_evicted()` 改名 `evict_total()`、`anonymous_evict_total()` | 读这些计数的测试与自检代码按新方法名改 |
 
 ```text
 kxed_auth_login_limit_saturated_total          -> kxed_auth_login_limit_saturation_total
@@ -10250,14 +10250,14 @@ let id = store.admit_within(&txn, admission).await?;
 
 引入提交：`f9848c3a`（2026-10-18）
 
-登录页原来有两个名字：应用写 `AuthPlugin::redirect_guests_to(login)` 或 `AuthGuard::redirect_guests_to(login)`，plugin 写 `AnonymousPaths::register_login_page`；plugin 登记的登录页被 `auth.required_paths` 收紧时 `config check` 查不出来，只在启动时报错。不用 Fly 的 session 站点没有把 `return_to` 从 GET 登录页带到登录 POST 的写法，`AuthSessions::login` 又会清空 session，登录前存进去的原地址登录后读不到。首屏结果页的「Sign in to continue」不分 guard，装了 Fly 时一律链到 Fly 登录页，没装 Fly 时没有登录出口。Fly 账户页带搜索词时读全部成员租户再在内存里过滤，`ViewerProfile::tenants` 与 `AccountService::tenants` 同名却只带顶栏要列的几个。现在应用侧写 `with_login_page`，plugin 登记后在 `check_config` 里调 `AuthConfig::check_login_page`；`remember_intended` 与 `take_intended` 对应 Laravel 的 `redirect()->intended()`，登录保留这一个 key；结果页的登录出口按本页 guard 的登录页给出。规则见 [AUTH 的签发与使用](AUTH.md#签发与使用)、[auth README 的未登录跳转](../plugins/auth/README.md#服务端渲染页面的未登录跳转) 与 [FLY 的账户与会话](FLY.md#账户与会话)。plugin 登记登录页的现行写法见 [login-page-registration](#login-page-registration)，回原页的现行写法见 [login-page-auto-intended](#login-page-auto-intended)。
+登录页原来有两个名字：应用写 `AuthPlugin::redirect_guests_to(login)` 或 `AuthGuard::redirect_guests_to(login)`，plugin 写 `AnonymousPaths::register_login_page`；plugin 登记的登录页被 `auth.required_paths` 收紧时 `config check` 查不出来，只在启动时报错。不用 Fly 的 session 站点没有把 `return_to` 从 GET 登录页带到登录 POST 的写法，`AuthSessions::login` 又会清空 session，登录前存进去的原地址登录后读不到。首屏结果页的「Sign in to continue」不分 guard，装了 Fly 时一律链到 Fly 登录页，没装 Fly 时没有登录出口。Fly 账户页带搜索词时读全部成员租户再在内存里过滤，`ViewerProfile::tenants` 与 `AccountService::tenants` 同名却只带顶栏要列的几个。现在应用侧写 `with_login_page`，plugin 登记后在 `check_config` 里调 `AuthConfig::check_login_page`；登录后回原页对应 Laravel 的 `redirect()->intended()`，登录保留这一个 session key；结果页的登录出口按本页 guard 的登录页给出。规则见 [AUTH 的签发与使用](AUTH.md#签发与使用)、[auth README 的未登录跳转](../plugins/auth/README.md#服务端渲染页面的未登录跳转) 与 [FLY 的账户与会话](FLY.md#账户与会话)。plugin 登记登录页的现行写法见 [login-page-registration](#login-page-registration)，回原页的现行写法见 [login-page-auto-intended](#login-page-auto-intended)。
 
 | 改动 | 迁移 |
 |---|---|
 | `AuthPlugin::redirect_guests_to(login)` 与 `AuthGuard::redirect_guests_to(login)` 改名 `with_login_page(login)`；plugin 侧仍是 `AnonymousPaths::register_login_page(guard, login)` | `.redirect_guests_to(` 改为 `.with_login_page(` |
 | 新增 `AuthConfig::check_login_page(login)`：登录页不是 `is_path_rule` 接受的路径，或与 `auth.required_paths` 的某一条同名时返回配置错误；AuthPlugin 的预检与启动、Fly 的预检都用它 | 自写 plugin 的登录页改为在 `declare` 里发布，预检由 AuthPlugin 完成，见 login-page-registration 小节 |
 | kxed-core 新增 `PluginDeclaration::publish(value)` 与 `ProcessLocalProbe::published::<T>()`：`declare` 里发布的值在预检与启动的 probe 里都能读到；AuthPlugin 发布 `DeclaredGuards`，`FlyAccounts::with_guard` 写了未声明的 guard 时 `config check` 与启动报同一个配置错误 | 给某个 guard 登记登录页的自写 plugin 按 login-page-registration 小节改写；自建 host 构造预检 probe 时补 `.with_published(registry.published())` |
-| auth 的 `session` feature 新增 `remember_intended(&session, return_to)`、`take_intended(&session)` 与 `INTENDED_SESSION_KEY`（facade 在 `kxed::plugins::auth`，要开 `auth-session`），`AuthSessions::login` 清空 session 时保留这个 key；新增 `login_url(login, target)`，`AuthGuards::login_page(guard)` 改为公开 | 自写登录页用查询串或隐藏字段把 `return_to` 带到 POST 的，改为登录成功后取回原地址，写法见 [login-page-auto-intended](#login-page-auto-intended)；handler、表单隐藏字段与模板里还读 `next` 的一并改掉 |
+| auth 的 `session` feature 新增登录后回原页的 session 存取（要开 `auth-session`），`AuthSessions::login` 清空 session 时保留原地址这个 key；新增 `login_url(login, target)`，`AuthGuards::login_page(guard)` 改为公开 | 自写登录页用查询串或隐藏字段把 `return_to` 带到 POST 的，改为登录成功后取回原地址，现行写法见 [login-page-auto-intended](#login-page-auto-intended)；handler、表单隐藏字段与模板里还读 `next` 的一并改掉 |
 | 首屏结果页的「Sign in to continue」改链到本页 primary guard 登记的登录页，这个 guard 没有登录页时不给登录出口；只用 `with_login_page`、不装 Fly 的站点也得到这个出口 | 按结果页出口写的断言按本页 guard 调整 |
 | `ViewerProfile::tenants` 改名 `ViewerProfile::menu_tenants`，字段文档写明宿主可以只给出顶栏要列的一部分 | 构造与读取处改名；要全部成员租户时调 `AccountService::tenants` |
 | SeaORM 参考实现的 `tenants_capped` 带搜索词时在库里按 id 或名称过滤并截取；账户页的搜索框移到租户组标题下、列表之前，没有匹配时标题、当前租户与「Clear search」照常显示；目录 key `fly-account-tenant-search` 改名 `fly-account-tenant-name-or-id`，新增 `fly-account-clear-search` 与 `fly-account-password-changed`，改密成功后的登录页显示一次「密码已修改，请用新密码登录」 | 应用目录里改写过 `fly-account-tenant-search` 的改名，第三种语言补这三条 key；按搜索框在列表之后写的断言调整 |
@@ -10353,13 +10353,13 @@ let error = AuthError::unavailable_detailed(UnavailableCause::StoreQuery, error)
 
 引入提交：`81b2ac03`（2026-10-18）
 
-自己挂载登录页的 plugin 原来要在 `build` 里调 `AnonymousPaths::register_login_page`，再在 `check_config` 里手写两段预检：`AuthConfig::check_login_page` 判 `auth.required_paths`，遍历 `probe.published::<DeclaredGuards>()` 判 guard 是否已声明；漏写一段时 `config check` 通过、启动才失败，同一 guard 经 `None` 与显式名各登记一页也只在启动时报出。现在 plugin 只在 `declare` 里发布 `LoginPageRegistration`，AuthPlugin 的 `check_config` 与启动封存用同一个判定核对应用与 plugin 登记的全部登录页（路径规则、`auth.required_paths` 收紧、未声明的 guard、同一 guard 两个登录页），再把它们按精确路径登记为匿名。登录后回原页原来只有一个不分 guard 的 session key，取出时不再校验，也不排除登录页与退出这类账户路由：一个 guard 的登录页存下的地址会被另一个 guard 的登录取走，`?return_to=/logout` 登录后立即退出，Fly 登录页带不合格的 `return_to` 时留下上一次的地址。现在 `remember_intended` 与 `take_intended` 是 `AuthSessions` 的方法，按本 guard 存取，写入与取出都经新增的 `return_path(raw, account_routes)` 校验，回原页的现行写法见 [login-page-auto-intended](#login-page-auto-intended)。`Published`、`ProcessLocalProbe::with_published` 与 `PluginRegistry::published` 不再从 rustdoc 隐藏，自建 host 的预检写法见 [PLUGIN 的挂进应用](PLUGIN.md#12-挂进应用)。规则见 [AUTH 的签发与使用](AUTH.md#签发与使用) 与 [auth README 的未登录跳转](../plugins/auth/README.md#服务端渲染页面的未登录跳转)。
+自己挂载登录页的 plugin 原来要在 `build` 里调 `AnonymousPaths::register_login_page`，再在 `check_config` 里手写两段预检：`AuthConfig::check_login_page` 判 `auth.required_paths`，遍历 `probe.published::<DeclaredGuards>()` 判 guard 是否已声明；漏写一段时 `config check` 通过、启动才失败，同一 guard 经 `None` 与显式名各登记一页也只在启动时报出。现在 plugin 只在 `declare` 里发布 `LoginPageRegistration`，AuthPlugin 的 `check_config` 与启动封存用同一个判定核对应用与 plugin 登记的全部登录页（路径规则、`auth.required_paths` 收紧、未声明的 guard、同一 guard 两个登录页），再把它们按精确路径登记为匿名。登录后回原页原来只有一个不分 guard 的 session key，取出时不再校验，也不排除登录页与退出这类账户路由：一个 guard 的登录页存下的地址会被另一个 guard 的登录取走，`?return_to=/logout` 登录后立即退出，Fly 登录页带不合格的 `return_to` 时留下上一次的地址。现在原地址按本 guard 存取，写入与取出都经新增的 `return_path(raw, account_routes)` 校验，回原页的现行写法见 [login-page-auto-intended](#login-page-auto-intended)。`Published`、`ProcessLocalProbe::with_published` 与 `PluginRegistry::published` 不再从 rustdoc 隐藏，自建 host 的预检写法见 [PLUGIN 的挂进应用](PLUGIN.md#12-挂进应用)。规则见 [AUTH 的签发与使用](AUTH.md#签发与使用) 与 [auth README 的未登录跳转](../plugins/auth/README.md#服务端渲染页面的未登录跳转)。
 
 | 改动 | 迁移 |
 |---|---|
 | `AnonymousPaths::register_login_page(guard, login)` 删除，plugin 改为在 `declare` 里 `publish(LoginPageRegistration::new(guard, login))`；`AuthConfig::check_login_page` 与 `DeclaredGuards` 删除，AuthPlugin 不再发布 `DeclaredGuards` | 把 `build` 里的 `register_login_page` 移到 `declare` 的 `publish(LoginPageRegistration::new(..))`，删掉 `check_config` 里为登录页写的 `check_login_page` 与遍历 `DeclaredGuards` 的两段 |
 | 同一 guard 的两个登录页、不是路径规则的登录页由只在启动时报错改为 `config check` 同样报出，都是配置错误；`FlyAccountPlugin` 的 `{base}/login` 被 `auth.required_paths` 收紧时的报错改由 AuthPlugin 给出 | 按报错来源写的断言改为找 AuthPlugin 的那一条 |
-| 自由函数 `remember_intended(&session, return_to)` 与 `take_intended(&session)` 改为 `AuthSessions::remember_intended(&session, return_to: Option<&str>, account_routes)` 与 `AuthSessions::take_intended(&session, account_routes)`，原地址按 guard 存，`INTENDED_SESSION_KEY` 删除；新增 `return_path(raw, account_routes)`（facade 在 `kxed::plugins::auth`）；登录页 GET 不带 `return_to` 时也要调用，`None` 删掉上一次留下的值 | 登录页与登录 handler 改从 `ctx.auth_sessions()?` 调这两个方法并传入登录、退出等账户路由，`if let Some(..)` 包着的写入改为无条件调用；直接读写 `INTENDED_SESSION_KEY` 的代码改用这两个方法；升级前存下的原地址不再取出，登录后回到缺省页 |
+| 自由函数 `remember_intended` 与 `take_intended` 改为 `AuthSessions` 的方法，原地址按 guard 存，`INTENDED_SESSION_KEY` 删除；新增 `return_path(raw, account_routes)`（facade 在 `kxed::plugins::auth`）。这两个方法的签名随后又改过，现行写法见 [login-page-auto-intended](#login-page-auto-intended) | 按 login-page-auto-intended 改写登录页与登录 handler；直接读写 `INTENDED_SESSION_KEY` 的代码改用 `take_intended`；升级前存下的原地址不再取出，登录后回到缺省页 |
 | Fly 启用验证器、停用验证器与主动退出后转到的登录页和改密一样显示一次结果提示，目录新增 `fly-account-totp-enabled`、`fly-account-totp-disabled` 与 `fly-account-signed-out-by-you` | 应用目录有第三种语言的补这三条 key；按这几条路径登录页没有提示写的断言调整 |
 
 ```bash
@@ -13598,9 +13598,11 @@ rg -n '\b(local_online_count|local_online|cluster_online|is_owned_locally|uptime
 | `deploy/observability/prometheus-service.yaml` 的告警原名 KxedLogLinesDropped 改名 `KxedLogLineDropped`，表达式不变 | 按告警名路由、静默或抑制的 Alertmanager 配置改用新名 |
 
 ```bash
-rg -n '\b(evictions|anonymous_evictions|record_write_rejects|record_load_rejects|sweep_failures|backend_errors|store_timeouts|login_limit_saturation|two_factor_limit_saturation|renew_failures|store_pool_exhaustion|forwarded_header_ignores|wire_drops|admission_rejects|dropped_lines)\(|metrics\.(count|rejects)\(|UnavailableCause::\w+\.count\(' -g '*.rs'
+rg -n '\b(evictions|anonymous_evictions|record_write_rejects|record_load_rejects|sweep_failures|backend_errors|store_timeouts|login_limit_saturation|two_factor_limit_saturation|renew_failures|store_pool_exhaustion|forwarded_header_ignores|wire_drops|admission_rejects|dropped_lines)\(|\.(count|rejects)\(|UnavailableCause::\w+\.count\(' -g '*.rs'
 rg -n 'dropped_lines|KxedLogLinesDropped' -g '*.sh' -g '*.json' -g '*.yaml' -g '*.yml'
 ```
+
+`\.(count|rejects)\(` 按方法名搜，不看接收者变量名，会命中无关的同名方法（迭代器、`HashMap` 等），以改名后的编译错误为准。
 
 ## fly-manager-actor
 
@@ -13616,8 +13618,10 @@ rg -n 'dropped_lines|KxedLogLinesDropped' -g '*.sh' -g '*.json' -g '*.yaml' -g '
 | `FlyActor::trusted(id)` 的文档写明它不经 `actor_of` 的校验，签名不变 | 按 `FlyActor::trusted` 搜出每一处，确认 id 来自服务端数据，请求里的 id 改走 `actor_of(&viewer)` |
 
 ```bash
-rg -n 'ManagerFacts|\.actor\(\)|GuardBinding|\.accepts\(|FlyActor::trusted' -g '*.rs'
+rg -n 'ManagerFacts|manager_guard\.actor\(\)|GuardBinding|guard\.accepts\(|FlyActor::trusted' -g '*.rs'
 ```
+
+`manager_guard\.actor\(\)` 与 `guard\.accepts\(` 按接收者变量名搜，也会命中改后的写法，Task 上下文等无关的同名 `actor()` 不在其内；以改名后的编译错误为准。
 
 改前：
 
