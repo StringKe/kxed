@@ -59,6 +59,8 @@ kxed_core::config_section!(
     owners = [crate::ObjectStorePlugin],
     cluster_consistent = [
         "default",
+        "disks.*.mirror_to",
+        "disks.*.mirror_policy",
         "disks.*.s3.bucket",
         "disks.*.s3.region",
         "disks.*.s3.endpoint"

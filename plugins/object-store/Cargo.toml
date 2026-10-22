@@ -22,6 +22,7 @@ futures-util = { workspace = true, default-features = true }
 http-range-header.workspace = true
 humantime-serde = { workspace = true, default-features = true }
 kxed-core.workspace = true
+metrics = { workspace = true, default-features = true }
 object_store = { workspace = true, features = ["cloud-base", "fs"] }
 percent-encoding = { workspace = true, default-features = true }
 serde = { workspace = true, default-features = true, features = ["derive"] }

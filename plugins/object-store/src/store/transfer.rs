@@ -4,6 +4,7 @@
 
 use super::{ObjectStoreClient, ObjectStoreError};
 use bytes::Bytes;
+use object_store::path::Path;
 use object_store::{
     GetOptions, MultipartUpload, ObjectMeta, ObjectStore, PutResult, WriteMultipart,
 };
@@ -174,6 +175,7 @@ const WRITE_PEAK: u64 = ((PARTS_IN_FLIGHT + 1) * PART_SIZE) as u64;
 #[derive(Debug)]
 pub struct ObjectWriter {
     stores: ObjectStoreClient,
+    path: Path,
     upload: WriteMultipart,
     /// 第一次 `write` 一次取足的写缓冲额度，`finish`、`abort` 或丢弃时归还。
     held: Option<OwnedSemaphorePermit>,
@@ -185,11 +187,13 @@ pub struct ObjectWriter {
 impl ObjectWriter {
     pub(super) fn new(
         stores: ObjectStoreClient,
+        path: Path,
         upload: Box<dyn MultipartUpload>,
         bound: Option<u64>,
     ) -> Self {
         Self {
             stores,
+            path,
             upload: WriteMultipart::new_with_chunk_size(upload, PART_SIZE),
             held: None,
             bound,
@@ -226,8 +230,20 @@ impl ObjectWriter {
 
     /// 上传剩余分片并合并成对象。失败时底层已尝试清理分片；超时则可能留下未完成的分片上传，
     /// 由 bucket 的 `AbortIncompleteMultipartUpload` 生命周期规则回收。
+    /// 具名 disk 配了 `mirror_to` 时，主存储合并成功后再把整个对象复制到镜像，镜像失败按 `mirror_policy` 处理。
     pub async fn finish(self) -> Result<PutResult, ObjectStoreError> {
-        self.stores.bounded(self.upload.finish()).await
+        let Self {
+            stores,
+            path,
+            upload,
+            held,
+            ..
+        } = self;
+        let merged = stores.bounded(upload.finish()).await;
+        drop(held);
+        let merged = merged?;
+        stores.mirror_object(&path).await?;
+        Ok(merged)
     }
 
     /// 放弃这次上传并清理已上传的分片，对象不会出现。

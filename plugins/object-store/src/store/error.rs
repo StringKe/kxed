@@ -16,6 +16,12 @@ pub enum ObjectStoreError {
     /// 写入、删除、复制、改名或签写入 URL 落在 `object_store.disks.<name>.read_only = true` 的 disk 上，属于接线错误。
     #[error("this object store disk is read-only")]
     ReadOnly,
+    /// `disk` 的主存储已写入，写到它的 `mirror_to` 镜像失败，且 `mirror_policy = "fail"`；主存储不回滚。
+    #[error("object store mirror {disk:?} write failed: {source}")]
+    Mirror {
+        disk: String,
+        source: Box<ObjectStoreError>,
+    },
     #[error(transparent)]
     Store(object_store::Error),
 }
@@ -40,6 +46,8 @@ impl CallFailure for ObjectStoreError {
             "object_store_busy"
         } else if matches!(self, Self::ReadOnly) {
             "object_store_write_forbidden"
+        } else if matches!(self, Self::Mirror { .. }) {
+            "object_store_mirror_failed"
         } else if self.is_unavailable() {
             "object_store_unavailable"
         } else if self.is_not_found() {
@@ -136,6 +144,15 @@ mod tests {
                 ObjectStoreError::Unsigned,
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "object_store_failed",
+                FailureClass::Settled,
+            ),
+            (
+                ObjectStoreError::Mirror {
+                    disk: "archive".to_owned(),
+                    source: Box::new(ObjectStoreError::TimedOut),
+                },
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "object_store_mirror_failed",
                 FailureClass::Settled,
             ),
             (

@@ -6,6 +6,7 @@ mod handler;
 mod lifecycle;
 mod local_dir;
 mod local_dir_faults;
+mod mirror;
 mod paging;
 mod read_budget;
 mod topology;

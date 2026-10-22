@@ -5,6 +5,7 @@ mod budget;
 mod download;
 mod error;
 mod local_list;
+mod mirror;
 mod open;
 mod range;
 mod scope;
@@ -12,6 +13,7 @@ mod transfer;
 
 pub(crate) use budget::Buffers;
 pub use error::ObjectStoreError;
+pub use mirror::ObjectStoreMirrorPolicy;
 #[cfg(feature = "fuzz")]
 pub use range::fuzz_entry;
 pub use transfer::{ObjectReader, ObjectWriter};
@@ -45,6 +47,8 @@ pub struct ObjectStoreClient {
     sorted_listing: bool,
     /// 本机目录的绝对根目录：`list` 自己按 key 字典序遍历它，`LocalFileSystem` 的列举无序。
     local_root: Option<PathBuf>,
+    /// 具名 disk 配了 `mirror_to` 时，写入成功后同步写到镜像。
+    mirror: Option<Arc<mirror::Mirror>>,
     read_budget: BufferBudget,
     write_budget: BufferBudget,
 }
@@ -78,6 +82,7 @@ impl ObjectStoreClient {
             process_local: false,
             sorted_listing: false,
             local_root: None,
+            mirror: None,
             read_budget: BufferBudget::new(DEFAULT_BUFFER_BYTES),
             write_budget: BufferBudget::new(DEFAULT_BUFFER_BYTES),
         }
@@ -132,12 +137,16 @@ impl ObjectStoreClient {
         self.process_local
     }
 
+    /// 具名 disk 配了 `mirror_to` 时，主存储写成功后再写镜像，失败按 `mirror_policy` 处理，见 [`ObjectStoreMirrorPolicy`]；`delete`、`copy`、`rename`、`writer` 与 `writer_bounded` 同理。
     pub async fn put(
         &self,
         path: &Path,
         payload: impl Into<PutPayload>,
     ) -> Result<PutResult, ObjectStoreError> {
-        self.bounded(self.store.put(path, payload.into())).await
+        let payload = payload.into();
+        let written = self.bounded(self.store.put(path, payload.clone())).await?;
+        self.mirror_put(path, payload).await?;
+        Ok(written)
     }
 
     /// 整个对象读进内存，请求与读完 body 各受一次 `timeout`；大对象用 [`Self::reader`] 或 [`Self::signed_url`]。
@@ -159,7 +168,8 @@ impl ObjectStoreClient {
     }
 
     pub async fn delete(&self, path: &Path) -> Result<(), ObjectStoreError> {
-        self.bounded(self.store.delete(path)).await
+        self.bounded(self.store.delete(path)).await?;
+        self.mirror_delete(path).await
     }
 
     /// 对象不存在返回 `Ok(false)`；超时与存储错误照常返回 `Err`，不当作不存在。
@@ -214,13 +224,15 @@ impl ObjectStoreClient {
 
     /// 复制到 `to`，已有的 `to` 被覆盖；源不存在时返回 `is_not_found` 的错误。S3 单次复制的对象上限是 5 GiB。
     pub async fn copy(&self, from: &Path, to: &Path) -> Result<(), ObjectStoreError> {
-        self.bounded(self.store.copy(from, to)).await
+        self.bounded(self.store.copy(from, to)).await?;
+        self.mirror_object(to).await
     }
 
     /// 移到 `to`，已有的 `to` 被覆盖。本机目录是一次原子改名；S3 与内存存储先复制再删源，
     /// 中途失败或超时后源与目标可能都在。
     pub async fn rename(&self, from: &Path, to: &Path) -> Result<(), ObjectStoreError> {
-        self.bounded(self.store.rename(from, to)).await
+        self.bounded(self.store.rename(from, to)).await?;
+        self.mirror_rename(from, to).await
     }
 
     /// 分段读取：每段是一次带 `If-Match` 的 range 请求，单独受 `timeout` 约束；读进内存的段占本句柄的读缓冲额度（`object_store.read_buffer_bytes` 或 [`ObjectStorePlugin::with_read_buffer_bytes`](crate::ObjectStorePlugin::with_read_buffer_bytes)）。
@@ -232,7 +244,7 @@ impl ObjectStoreClient {
     /// 分片上传：内容按段并发上传，[`ObjectWriter::finish`] 之后对象才可见；第一次 `write` 按单个上传的峰值一次取足本句柄的写缓冲额度（`object_store.write_buffer_bytes` 或 [`ObjectStorePlugin::with_write_buffer_bytes`](crate::ObjectStorePlugin::with_write_buffer_bytes)）。
     pub async fn writer(&self, path: &Path) -> Result<ObjectWriter, ObjectStoreError> {
         let upload = self.bounded(self.store.put_multipart(path)).await?;
-        Ok(ObjectWriter::new(self.clone(), upload, None))
+        Ok(ObjectWriter::new(self.clone(), path.clone(), upload, None))
     }
 
     /// 同 [`Self::writer`]，调用方已知内容不超过 `max_bytes` 字节：准入额度按 `min(max_bytes, 40 MiB)` 取，10 MiB 的上传不占 40 MiB；
@@ -243,7 +255,12 @@ impl ObjectStoreClient {
         max_bytes: u64,
     ) -> Result<ObjectWriter, ObjectStoreError> {
         let upload = self.bounded(self.store.put_multipart(path)).await?;
-        Ok(ObjectWriter::new(self.clone(), upload, Some(max_bytes)))
+        Ok(ObjectWriter::new(
+            self.clone(),
+            path.clone(),
+            upload,
+            Some(max_bytes),
+        ))
     }
 
     /// 限时 URL：持有者在 `expires_in` 内直接向存储发 `method` 请求，不经过本进程，也不受 `timeout` 约束。

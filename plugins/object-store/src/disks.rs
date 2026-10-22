@@ -1,7 +1,9 @@
 //! `object_store.disks.<name>.*`：具名存储。每个 disk 与缺省存储同一组 `s3` 或 `local` 键，外加 `prefix` 与 `read_only`；
 //! section 校验管名字、键与取值，后端选择依赖构造器（`memory()` 时每个 disk 一份进程内存储），由预检与 start 共用 [`DiskConfig::source`]。
 
-use crate::{LocalStoreConfig, ObjectStoreClient, ObjectStoreConfig, S3Config};
+use crate::{
+    LocalStoreConfig, ObjectStoreClient, ObjectStoreConfig, ObjectStoreMirrorPolicy, S3Config,
+};
 use kxed_core::{ConfigError, ConfigSection};
 use object_store::path::Path;
 use serde::Deserialize;
@@ -16,6 +18,11 @@ pub(crate) struct DiskConfig {
     prefix: String,
     #[serde(default)]
     read_only: bool,
+    /// 写入成功后同步写到这个 disk，读只走本 disk；留空不镜像。
+    #[serde(default)]
+    mirror_to: String,
+    /// 镜像写失败的处理，只在写了 `mirror_to` 时有意义，缺省 `fail`。
+    mirror_policy: Option<ObjectStoreMirrorPolicy>,
     s3: Option<S3Config>,
     local: Option<LocalStoreConfig>,
 }
@@ -38,6 +45,7 @@ pub(crate) fn validate(
             )));
         }
         disk.validate(name)?;
+        disk.validate_mirror(name, disks)?;
     }
     if !default.is_empty() && !disks.contains_key(default) {
         return Err(invalid(format!(
@@ -68,6 +76,49 @@ impl DiskConfig {
                 .map_err(|error| nested(name, "local", error))?;
         }
         Ok(())
+    }
+
+    fn validate_mirror(
+        &self,
+        name: &str,
+        disks: &BTreeMap<String, DiskConfig>,
+    ) -> Result<(), ConfigError> {
+        if self.mirror_to.is_empty() {
+            if self.mirror_policy.is_some() {
+                return Err(invalid(format!(
+                    "disks.{name}.mirror_policy needs disks.{name}.mirror_to"
+                )));
+            }
+            return Ok(());
+        }
+        let target = &self.mirror_to;
+        let Some(other) = disks.get(target) else {
+            return Err(invalid(format!(
+                "disks.{name}.mirror_to names disk {target:?}, which object_store.disks does not configure"
+            )));
+        };
+        let refusal = if target == name {
+            "cannot mirror to itself"
+        } else if self.read_only {
+            "needs a writable disk: remove read_only"
+        } else if other.read_only {
+            "needs a writable target disk: the target is read_only"
+        } else if !other.mirror_to.is_empty() {
+            "cannot chain: the target disk mirrors to another disk"
+        } else {
+            return Ok(());
+        };
+        Err(invalid(format!("disks.{name}.mirror_to {refusal}")))
+    }
+
+    /// 配了 `mirror_to` 时的镜像目标名与失败策略。
+    pub(crate) fn mirror(&self) -> Option<(&str, ObjectStoreMirrorPolicy)> {
+        (!self.mirror_to.is_empty()).then(|| {
+            (
+                self.mirror_to.as_str(),
+                self.mirror_policy.unwrap_or_default(),
+            )
+        })
     }
 
     /// `memory` 为真时（`ObjectStorePlugin::memory()`）不读 `s3` 与 `local`，否则两者必须写一个。

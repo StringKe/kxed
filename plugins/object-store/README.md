@@ -124,6 +124,35 @@ async fn archived(ctx: AppCtx) -> Result<Vec<u8>, AppErr> {
 
 全部 disk 在 start 里与缺省存储一起打开，打开后才一起发布；任一个打不开（例如 `local.root` 是已有的普通文件）时启动以配置错误失败，已打开的都不发布。ready 时对每个 disk 各做一次根目录列举。名字不合规则、一个 disk 两段都写或都没写、`prefix` 含空段或 `.`、`..`、`object_store.default` 指向没有配置的 disk，预检与启动都报同一条配置错误。`ObjectStorePlugin::memory()` 不读 disk 的 `s3` 与 `local`，每个 disk 各用一份进程内存储，互相看不到对方的对象；`with_stores(stores)` 只替换缺省存储，disk 照样按配置打开，与 `object_store.default` 同用时失败。读写缓冲额度由缺省存储与全部 disk 共用一份。disk 的 `s3.access_key_id` 与 `s3.secret_access_key` 登记为 secret，`config show` 显示 `<redacted>`，与 `object_store.s3` 的凭据一样不进报错与 Debug 输出；其余键照常显示。
 
+### 镜像
+
+具名 disk 写 `mirror_to = "<other>"`，让写入同时落到另一个 disk，对应 Rails Active Storage 的 mirror。`put`、`delete`、`copy`、`rename`、`writer`、`writer_bounded` 与 `FilePart::store` 先写本 disk（主存储），成功后再同步写 `<other>`（镜像）；读（`get`、`head`、`list`、`reader`、`download`、`signed_url` 等）只走主存储，镜像里单独写的对象主存储看不到。`object_store.default` 指向带镜像的 disk 时，`ctx.object_store()?` 同样镜像。
+
+```toml
+[disks.media.s3]
+bucket = "media"
+
+[disks.media]
+mirror_to = "media_backup"
+mirror_policy = "fail"
+
+[disks.media_backup.s3]
+bucket = "media-backup"
+```
+
+镜像写的方式：`put` 把同一份内容再写一次；`copy` 与分片上传的 `finish` 在主存储完成后把主存储里的对象复制到镜像（8 MiB 以内整个读出再 `put`，更大的按段流式写，内存与普通分片上传相同），镜像不需要先有源 key；`rename` 在镜像里写入新 key 并删除旧 key；`delete` 在镜像里删除同名对象，镜像里本来就没有时按已删除处理。
+
+主存储失败时直接返回错误，不碰镜像。主存储成功而镜像失败时，主存储的写入保留、不回滚，按 `mirror_policy`：
+
+| `mirror_policy` | 调用方得到 | 镜像 |
+| --- | --- | --- |
+| `fail`（缺省） | `ObjectStoreError::Mirror { disk, source }`，响应 500 `object_store_mirror_failed`（`Settled`），`disk` 是配了 `mirror_to` 的 disk 名 | 缺这次写入 |
+| `warn` | 成功，只写一条 warn | 缺这次写入 |
+
+两种策略每次镜像失败都使 `kxed_object_store_mirror_failure_total{disk}` 加 1。plugin 不重试镜像写，也没有后台补写：一次镜像写受镜像 disk 自己的 `timeout` 约束与 S3 客户端自带的重试，失败后镜像与主存储不一致，直到下一次成功写入同一个 key。`fail` 下调用方对 `put`、`copy`、`delete` 整体重试是安全的（都幂等，重试时主存储再写一次、镜像再试一次）；`rename` 失败后主存储已经改名，重试同一次 `rename` 会因源不存在而失败，要补镜像就对新 key 再 `put`。`warn` 下镜像缺失只能靠计数发现，要补齐就重写对象或用存储服务自带的复制。
+
+`mirror_to` 的目标必须是已配置的另一个 disk，可写（不是 `read_only`），自己不再写 `mirror_to`，镜像不串联；带 `mirror_to` 的 disk 本身不能是 `read_only`。`mirror_policy` 只在写了 `mirror_to` 时可写。这些规则在预检与 start 报同一条配置错误。经 `store()` 或 `signer()` 直接写底层存储、客户端直传的签名 `PUT` URL 都不经过镜像；复制到镜像时用到的读、写缓冲额度与其他请求共用同一份。
+
 ### 签名 URL
 
 `signed_url(method, path, expires_in)` 签出限时 URL，浏览器或下游服务在有效期内直接向存储发请求，内容不经过本进程，也不受 `timeout` 约束。`Method::GET` 用于下载，`Method::PUT` 让客户端直传。`ObjectStorePlugin::new()` 建的 S3 句柄能签名；`ObjectStoreClient::new` 接入的自建存储没有签名器，除非再调用 `with_signer`，否则返回 `ObjectStoreError::Unsigned`（500 `object_store_failed`）。URL 本身就是授权，持有者在有效期内都能用，有效期按一次下载所需设短，S3 上限是 7 天。
@@ -240,7 +269,7 @@ root = "storage/app"
 
 本机目录与内存存储都是进程内数据面 `object_store`：别的进程读不到本进程写的对象。带 `fabric.seeds` 启动的进程里 build 与 `config check` 预检都失败，除非 `fabric.allow_process_local` 列出 `object_store`（例如 `root` 是全部进程挂载的同一个共享目录）；运行期才加入集群时写一次 warn。其他后端（GCS、Azure、自建存储）构造 `Arc<dyn ObjectStore>` 后经 `ObjectStoreClient::new` 交给 `ObjectStorePlugin::with_stores`。
 
-存储超时返回 `ObjectStoreError::TimedOut`，读缓冲额度占满或写缓冲额度等不到返回 `ObjectStoreError::Busy`，`is_unavailable()` 把超时、额度占满与存储 5xx 归为暂不可用，`is_not_found()` 判定对象不存在。`ObjectStoreError` 实现 `CallFailure` 与到 `AppErr` 的转换：额度占满 503 `object_store_busy`，其余暂不可用 503 `object_store_unavailable`（两者 `NotExecuted`），对象不存在 404 `object_store_not_found`，写到只读 disk 上 500 `object_store_write_forbidden`，其余 500 `object_store_failed`，响应文本固定，存储原文只进日志。ready 时 plugin 对每个存储做一次有界的根目录列举，失败则启动回滚。
+存储超时返回 `ObjectStoreError::TimedOut`，读缓冲额度占满或写缓冲额度等不到返回 `ObjectStoreError::Busy`，`is_unavailable()` 把超时、额度占满与存储 5xx 归为暂不可用，`is_not_found()` 判定对象不存在。`ObjectStoreError` 实现 `CallFailure` 与到 `AppErr` 的转换：额度占满 503 `object_store_busy`，其余暂不可用 503 `object_store_unavailable`（两者 `NotExecuted`），对象不存在 404 `object_store_not_found`，写到只读 disk 上 500 `object_store_write_forbidden`，主存储已写入而镜像写失败 500 `object_store_mirror_failed`（见[镜像](#镜像)），其余 500 `object_store_failed`，响应文本固定，存储原文只进日志。ready 时 plugin 对每个存储做一次有界的根目录列举，失败则启动回滚。
 
 ## Config
 
@@ -257,6 +286,8 @@ root = "storage/app"
 | `object_store.disks.<name>.s3.*`、`object_store.disks.<name>.local.root` | 无 | 具名存储，键与校验同 `object_store.s3.*` 与 `object_store.local.root`，两段只写一段，`memory()` 不读；名字只用 `a-z`、`0-9` 与 `_`，见[具名存储](#具名存储) |
 | `object_store.disks.<name>.prefix` | 空 | 这个 disk 的 key 都放在前缀之下，签名 URL 同样带前缀；含空段、`.` 或 `..` 时预检与 start 都失败 |
 | `object_store.disks.<name>.read_only` | `false` | 为 `true` 时写入返回 `ObjectStoreError::ReadOnly`，签名器只签 `GET` 与 `HEAD`，本机目录不在 start 时创建 |
+| `object_store.disks.<name>.mirror_to` | 空 | 写了另一个 disk 名时，写入先落本 disk、成功后同步写到那个 disk，读只走本 disk；目标必须存在、可写、不是自己、不再写 `mirror_to`，本 disk 不能是 `read_only`，否则预检与 start 都失败；集群内必须一致，见[镜像](#镜像) |
+| `object_store.disks.<name>.mirror_policy` | `fail` | `fail` 或 `warn`，镜像写失败时分别返回 `ObjectStoreError::Mirror` 与只写 warn，两者都计 `kxed_object_store_mirror_failure_total{disk}`；没写 `mirror_to` 时写它失败；各进程必须取同一值（见集群一致键） |
 | `object_store.default` | 空 | 写了 disk 名时 `ctx.object_store()` 取这个 disk，不再读 `object_store.s3` 与 `object_store.local`（同时写了时失败）；名字没有配置或与 `with_stores` 同用时预检与 start 都失败；集群内必须一致 |
 | `object_store.read_buffer_bytes` | `268435456` | 256 MiB，范围 `1048576`（1 MiB）..=`4294967296`（4 GiB），越界时预检与 start 都报 `read_buffer_bytes must be between`；plugin 发布的全部句柄上读进内存、还没被取走的段合计上限，`new()`、`with_stores(..)` 与 `memory()` 都用它，代码里的 `.with_read_buffer_bytes(bytes)` 覆盖它，见[分段读写](#分段读写) |
 | `object_store.write_buffer_bytes` | `268435456` | 256 MiB，范围同上，越界时预检与 start 都报 `write_buffer_bytes must be between`；plugin 发布的句柄上分片上传缓冲与在途的字节合计上限，每个上传第一次写入时按 `min(已知大小上限, 40 MiB)` 准入，大小未知时同时进行的上传数为它 ÷ 40 MiB，三个构造器都用它，代码里的 `.with_write_buffer_bytes(bytes)` 覆盖它，见[分段读写](#分段读写) |
@@ -265,7 +296,7 @@ root = "storage/app"
 
 ## 多进程
 
-S3 后端下每个进程各自连接同一个存储，对象存在存储里，不在进程内。多进程部署里 `bucket`、`region`、`endpoint`、每个具名 disk 的 `s3.bucket`、`s3.region`、`s3.endpoint` 与 `object_store.default` 必须一致，`config check` 报告逐个 disk 给出这些键的指纹，对比方法见[集群一致键](../../docs/CONFIGURATION.md#集群一致键)；disk 没写的键按 null 计指纹，各进程对同一个键要么都写、要么都不写。写了 `local.root` 的 disk 与 `object_store.local.root` 一样是进程内数据面。需要全集群可读的上传、导出文件放在这里；`object_store.local.root` 只有在它是全部进程共享的挂载目录时才能用于多进程，并要在 `fabric.allow_process_local` 里承认。
+S3 后端下每个进程各自连接同一个存储，对象存在存储里，不在进程内。多进程部署里 `bucket`、`region`、`endpoint`、每个具名 disk 的 `s3.bucket`、`s3.region`、`s3.endpoint`、`mirror_to`、`mirror_policy` 与 `object_store.default` 必须一致，`config check` 报告逐个 disk 给出这些键的指纹，对比方法见[集群一致键](../../docs/CONFIGURATION.md#集群一致键)；disk 没写的键按 null 计指纹，各进程对同一个键要么都写、要么都不写。写了 `local.root` 的 disk 与 `object_store.local.root` 一样是进程内数据面。需要全集群可读的上传、导出文件放在这里；`object_store.local.root` 只有在它是全部进程共享的挂载目录时才能用于多进程，并要在 `fabric.allow_process_local` 里承认。
 
 `FilePart::store` 不在进程里留状态：进行中的上传只存在于接收该请求的进程，读到的内容直接进存储，写好的对象任何进程都能读。同一个 key 被两个进程同时写时后完成的一方生效，要避免覆盖就让 key 带上请求独有的部分。进程在上传途中被杀时没有其他进程接手，客户端重传；留下的分片由 bucket 生命周期规则回收。
 

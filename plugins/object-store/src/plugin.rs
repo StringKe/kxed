@@ -173,10 +173,20 @@ impl ObjectStorePlugin {
             )?),
             (None, _) => Some(connect_s3(ctx)?),
         };
+        let mut opened = BTreeMap::new();
+        for (name, disk) in &settings.disks {
+            opened.insert(
+                name.clone(),
+                disk.open(name, self.memory)?.with_buffers(&buffers),
+            );
+        }
         let mut disks = BTreeMap::new();
         for (name, disk) in &settings.disks {
-            let opened = disk.open(name, self.memory)?.with_buffers(&buffers);
-            disks.insert(name.clone(), Arc::new(opened));
+            let mut client = opened[name].clone();
+            if let Some((target, policy)) = disk.mirror() {
+                client = client.with_mirror(name, opened[target].clone(), policy);
+            }
+            disks.insert(name.clone(), Arc::new(client));
         }
         let stores = match top {
             Some(top) => top.with_buffers(&buffers),

@@ -3690,6 +3690,7 @@ dependencies = [
  "http-range-header",
  "humantime-serde",
  "kxed-core",
+ "metrics",
  "object_store",
  "percent-encoding",
  "serde",

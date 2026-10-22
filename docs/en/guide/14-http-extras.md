@@ -378,7 +378,7 @@ The connection is configured under `object_store.s3.*`, and `bucket` is required
 
 `get` and `put` hold the whole object in memory; large objects use signed URLs or ranged reads and writes. `list(prefix, after, limit)` returns one page `ObjectPage { objects, next }` in key order, and `next` becomes the `after` of the next page; `copy` and `rename` overwrite an existing target. Public and private objects are told apart by key prefix: authorize before serving a private object, or hand out a `signed_url`. The complete usage is in the [object-store README](../../../plugins/object-store/README.md).
 
-Another bucket or directory becomes a named disk under `object_store.disks.<name>.*`; a handler reaches it with `ctx.object_store_of("archive")?`, and a disk with `read_only = true` refuses writes, see [named disks](../../../plugins/object-store/README.md#具名存储).
+Another bucket or directory becomes a named disk under `object_store.disks.<name>.*`; a handler reaches it with `ctx.object_store_of("archive")?`, a disk with `read_only = true` refuses writes, and `mirror_to` also writes every change to another disk, see [named disks](../../../plugins/object-store/README.md#具名存储) and [mirroring](../../../plugins/object-store/README.md#镜像).
 
 ## Content negotiation
 

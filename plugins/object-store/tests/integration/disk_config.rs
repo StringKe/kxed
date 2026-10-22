@@ -313,6 +313,10 @@ fn disk_credentials_are_secret_and_disk_endpoints_are_cluster_consistent() {
         keys,
         [
             "object_store.default",
+            "object_store.disks.exports.mirror_to",
+            "object_store.disks.media.mirror_to",
+            "object_store.disks.exports.mirror_policy",
+            "object_store.disks.media.mirror_policy",
             "object_store.disks.exports.s3.bucket",
             "object_store.disks.media.s3.bucket",
             "object_store.disks.exports.s3.region",
