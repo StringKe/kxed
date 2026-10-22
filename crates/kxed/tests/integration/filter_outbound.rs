@@ -119,10 +119,18 @@ async fn filter_outbound_rewrites_drops_and_survives_a_panic() {
 
     assert_eq!(next_text(&mut filtered).await, "room: redacted");
     let public: Value = serde_json::from_str(&next_text(&mut filtered).await).expect("JSON");
-    assert_eq!(public, envelope("public"), "the dropped and panicked frames never arrive");
+    assert_eq!(
+        public,
+        envelope("public"),
+        "the dropped and panicked frames never arrive"
+    );
     for text in sent {
         let original: Value = serde_json::from_str(&next_text(&mut plain).await).expect("JSON");
-        assert_eq!(original, envelope(text), "another member sees the original frames");
+        assert_eq!(
+            original,
+            envelope(text),
+            "another member sees the original frames"
+        );
     }
     assert_eq!(panics(&running).await, baseline + 1);
     running.shutdown().await.expect("shutdown");

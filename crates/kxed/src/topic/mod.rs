@@ -17,9 +17,9 @@ mod subscription;
 
 pub(crate) use channels::ChannelRules;
 pub(crate) use filtered::{send_filtered, FilteredSend};
+use state::{TopicPublished, TopicState};
 pub(crate) use subscription::subscribe;
 pub use subscription::{TopicMessage, TopicSubscription};
-use state::{TopicPublished, TopicState};
 
 const TOPIC_SHARDS: usize = 64;
 pub(crate) const TOPICS_PER_CONNECTION_CAPACITY: usize = 256;

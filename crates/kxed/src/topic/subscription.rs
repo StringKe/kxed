@@ -66,10 +66,7 @@ impl Drop for TopicSubscription {
     }
 }
 
-pub(crate) fn subscribe(
-    runtime: &Arc<Runtime>,
-    topic: &str,
-) -> Result<TopicSubscription, Reject> {
+pub(crate) fn subscribe(runtime: &Arc<Runtime>, topic: &str) -> Result<TopicSubscription, Reject> {
     let (connection, frames) = create_connection(runtime, ConnectionWire::Binary, None);
     connection.join(topic)?;
     let termination = connection.inner.termination.subscribe();

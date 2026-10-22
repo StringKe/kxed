@@ -42,7 +42,10 @@ async fn dropped(running: &Running) -> u64 {
 async fn subscribe_topic_receives_broadcasts() {
     let running = app().start().await.expect("start");
     let mut orders = running.app().subscribe_topic("orders").expect("subscribe");
-    let mut other = running.app().subscribe_topic("invoices").expect("subscribe");
+    let mut other = running
+        .app()
+        .subscribe_topic("invoices")
+        .expect("subscribe");
     running
         .app()
         .broadcast("orders", Shipped { order: 42 })
@@ -56,7 +59,11 @@ async fn subscribe_topic_receives_broadcasts() {
     assert_eq!(message.topic, "orders");
     assert!(message.is("Shipped"));
     assert_eq!(message.decode::<Shipped>().expect("decode").order, 42);
-    assert_eq!(other.next().now_or_never(), None, "another topic stays silent");
+    assert_eq!(
+        other.next().now_or_never(),
+        None,
+        "another topic stays silent"
+    );
 
     drop(orders);
     tokio::time::timeout(EVENT_LIMIT, async {

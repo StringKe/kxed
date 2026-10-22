@@ -3,9 +3,9 @@ use axum::extract::ws::Utf8Bytes;
 use bytes::Bytes;
 use futures_util::future::BoxFuture;
 use kxed_core::{ConnectionSink, RequestContext, WsFrame};
-use std::sync::Arc;
 use kxed_fabric::{Reject, Uid};
 use kxed_presence::ClientFrame;
+use std::sync::Arc;
 
 /// kernel 只认识 `ConnectionSink`：facade 在真实连接上实现它，只依赖 kxed-core 的
 /// plugin 因此能在 `Ws` 上完成写入、绑定与关闭，而不必认识 facade 的连接类型。
