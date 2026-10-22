@@ -5,9 +5,9 @@
 mod tests;
 
 pub use kxed_i18n::{
-    check_setup, cookie_locale, locale_set_cookie, negotiate, Catalog, CatalogBuilder, I18nError,
-    Language, Locale, LocaleInputs, MessageArg, PageLanguage, LOCALE_COOKIE, LOCALE_COOKIE_MAX_AGE,
-    MAX_ACCEPT_LANGUAGE_BYTES, MAX_LOCALE_BYTES,
+    check_setup, cookie_locale, locale_set_cookie, negotiate, Catalog, CatalogBuilder, DateLength,
+    I18n, I18nError, Language, Locale, LocaleInputs, MessageArg, PageLanguage, LOCALE_COOKIE,
+    LOCALE_COOKIE_MAX_AGE, MAX_ACCEPT_LANGUAGE_BYTES, MAX_LOCALE_BYTES,
 };
 
 pub(crate) use kxed_i18n::I18n as I18nSetup;

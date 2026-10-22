@@ -244,7 +244,7 @@ fn number_with_a_text_argument_renders_a_placeholder_and_is_counted() {
 #[test]
 fn an_unregistered_function_is_counted_without_panicking() {
     let catalog = Catalog::builder()
-        .add_ftl("en", "when = Sent { DATETIME($at) }")
+        .add_ftl("en", "when = Sent { RELATIVETIME($at) }")
         .expect("catalog")
         .build();
     let at = [("at", MessageArg::from(3.5))];

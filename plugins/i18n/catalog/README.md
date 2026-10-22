@@ -20,6 +20,23 @@
 
 回退到第 2、3 步不算缺 key。宿主把 `miss_total` 输出成指标：HTTP 是 `kxed_i18n_miss_total`，Livecell 是 `kxed_livecell_i18n_miss_total`。
 
-每个语言的目录注册了 Fluent 内建函数 `NUMBER`：`type: "ordinal"` 按序数复数选变体，`minimumFractionDigits` 补齐小数位，其余格式选项不生效；`DATETIME` 没有注册。`NUMBER` 只接受 `MessageArg::Number`，`MessageArg::Text("3")` 这样写成数字的文本也不转换，内置文案的数字参数都按 `MessageArg::Number` 传。
+找到了 key 但格式化出错时（少传参数、FTL 里用了没注册的函数、`NUMBER` 或 `DATETIME` 收到不接受的参数），Fluent 仍给出文本，出错处换成 `{$name}`、`{RELATIVETIME()}`、`NUMBER()` 这样的占位，选择表达式落到默认变体。这类错误按定义这条文案的语言计入 `Catalog::format_error_total`，与 `miss_total` 同形；每个（语言, key）第一次出错时写一条 target 为 `kxed::i18n` 的 warn，`error` 字段列出 Fluent 的错误，之后只计数。HTTP 宿主把它输出成 `kxed_i18n_format_error_total`。
 
-找到了 key 但格式化出错时（少传参数、FTL 里用了 `DATETIME()` 这类没注册的函数、`NUMBER` 收到文本参数），Fluent 仍给出文本，出错处换成 `{$name}`、`{DATETIME()}`、`NUMBER()` 这样的占位，选择表达式落到默认变体。这类错误按定义这条文案的语言计入 `Catalog::format_error_total`，与 `miss_total` 同形；每个（语言, key）第一次出错时写一条 target 为 `kxed::i18n` 的 warn，`error` 字段列出 Fluent 的错误，之后只计数。HTTP 宿主把它输出成 `kxed_i18n_format_error_total`。
+## 数字、金额与日期
+
+格式数据来自 [ICU4X](https://icu4x.unicode.org/) 编译进二进制的 CLDR，不读系统 locale。ICU4X 没有数据的语言按 `en` 输出；不做时区换算，也不做「3 分钟前」这类相对时间。
+
+| 入口 | 输入 | en | zh-CN |
+| --- | --- | --- | --- |
+| `I18n::format_number(locale, value, fraction_digits)` | `1234567.891`、`Some(2)` | `1,234,567.89` | `1,234,567.89` |
+| `I18n::format_currency(locale, amount, currency_code)` | `1234.5`、`"USD"` | `$1,234.50` | `US$1,234.50` |
+| `I18n::format_date(locale, datetime, DateLength::Medium)` | `"2026-10-22"` | `Oct 22, 2026` | `2026年10月22日` |
+
+- `format_number` 的 `fraction_digits` 为 `None` 时保留取值的最短十进制写法，`Some(n)` 时四舍五入并补零到 n 位。
+- `format_currency` 的币种是 ISO 4217 三字母代码，大小写不限，小数位取币种的标准位数（`JPY` 零位）；不是三个 ASCII 字母时返回 `I18nError::InvalidCurrency`。
+- `format_date` 收 RFC 3339 或 ISO 8601 的日期或日期时间，带时刻时连同时分秒输出；时差与时区标注只校验不换算，`2026-10-22T09:05:07+08:00` 显示 09:05:07。`DateLength` 有 `Short`、`Medium`、`Long`，无法解析时返回 `I18nError::InvalidDateTime`。
+
+每个语言的目录注册 Fluent 函数 `NUMBER` 与 `DATETIME`，按这条文案所属的语言输出：
+
+- 数字参数直接写 `{ $count }` 也按语言分组（en `12,345`）；`NUMBER` 的 `useGrouping: "false"` 关闭分组，`minimumFractionDigits` 与 `maximumFractionDigits` 定小数位，`style: "currency"` 加 `currency: "USD"` 输出金额，`type: "ordinal"` 按序数复数选变体。`NUMBER` 只接受 `MessageArg::Number`，`MessageArg::Text("3")` 这样写成数字的文本也不转换；`style: "currency"` 缺币种或币种不是三字母代码时按普通数字输出并计入格式化出错。
+- `DATETIME($at)` 的参数是 `MessageArg::Text` 形式的 RFC 3339 或 ISO 8601 文本，与 `format_date` 同一规则；`dateStyle` 取 `short`、`medium`（缺省）、`long`，`full` 按 `long`。数字参数与无法解析的文本计入格式化出错。

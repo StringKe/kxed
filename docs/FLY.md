@@ -97,7 +97,7 @@ impl DashboardWidget for TenantOrders {
 }
 ```
 
-`Stat::number` 的取值收 `impl Into<StatNumber>`，`u64` 计数与 `f64` 金额都直接传。
+`Stat::number` 的取值收 `impl Into<StatNumber>`，`u64` 计数与 `f64` 金额都直接传。卡片、Resource 表格的 `NumberColumn` 与详情的 `NumberEntry` 默认写固定格式；调用 `viewer_locale()` 后按页面语言分组，`currency("USD")` 这样给 ISO 4217 代码时按语言的货币格式输出（zh-CN 写 `US$1,234.50`），规则见 [SDUI 界面语言](SDUI.md#界面语言)。
 
 | `load` 的结果 | 卡片 |
 | --- | --- |

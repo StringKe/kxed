@@ -20,6 +20,7 @@
 mod catalog;
 mod cookie;
 mod dir;
+mod format;
 mod language;
 mod locale;
 mod negotiate;
@@ -29,6 +30,7 @@ mod tests;
 pub use catalog::{Catalog, CatalogBuilder, MessageArg};
 pub use cookie::{cookie_locale, locale_set_cookie, LOCALE_COOKIE, LOCALE_COOKIE_MAX_AGE};
 pub use dir::load_dir;
+pub use format::DateLength;
 pub use language::{Language, PageLanguage};
 pub use locale::{Locale, MAX_LOCALE_BYTES};
 pub use negotiate::{negotiate, LocaleInputs, MAX_ACCEPT_LANGUAGE_BYTES};
@@ -52,6 +54,10 @@ pub enum I18nError {
     Io { path: String, message: String },
     #[error("the i18n setup is already installed")]
     AlreadyInstalled,
+    #[error("`{0}` is not an ISO 4217 currency code")]
+    InvalidCurrency(String),
+    #[error("`{0}` is not an RFC 3339 or ISO 8601 date or date-time")]
+    InvalidDateTime(String),
 }
 
 /// [`I18n::new`] 的同一判定，不消耗目录：宿主的预检与启动都调它，两处结论一致。

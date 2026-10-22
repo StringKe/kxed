@@ -129,6 +129,13 @@ impl Stat {
         self
     }
 
+    /// 按页面语言格式化 `Stat::number` 的取值，与 `NumberColumn::viewer_locale` 相同，
+    /// 例如 `Stat::number("Revenue", total).currency("USD").viewer_locale()` 在 zh-CN 页面显示 `US$1,234.50`。
+    pub fn viewer_locale(mut self) -> Self {
+        self.format.viewer_locale = true;
+        self
+    }
+
     /// 趋势方向。没有显式 `color` 时上升取成功色、下降取危险色。
     pub fn trend(mut self, trend: impl IntoClosure<StatTrend>) -> Self {
         self.trend = Some(trend.into_closure());

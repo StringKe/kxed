@@ -26,8 +26,8 @@ pub use config::I18nConfig;
 pub use ctx::AppCtxI18n;
 pub use kxed_i18n::{
     check_setup, cookie_locale, load_dir, locale_set_cookie, negotiate, Catalog, CatalogBuilder,
-    I18n, I18nError, Language, Locale, LocaleInputs, MessageArg, PageLanguage, LOCALE_COOKIE,
-    LOCALE_COOKIE_MAX_AGE, MAX_ACCEPT_LANGUAGE_BYTES, MAX_LOCALE_BYTES,
+    DateLength, I18n, I18nError, Language, Locale, LocaleInputs, MessageArg, PageLanguage,
+    LOCALE_COOKIE, LOCALE_COOKIE_MAX_AGE, MAX_ACCEPT_LANGUAGE_BYTES, MAX_LOCALE_BYTES,
 };
 pub use metrics::render_metrics;
 pub use plugin::{I18nCapability, I18nPlugin};

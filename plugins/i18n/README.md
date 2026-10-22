@@ -68,6 +68,8 @@ room-not-found = 房间 { $room } 不存在
 
 查找顺序是协商出的语言、默认语言、`en`、key 本身，规则见 [kxed-i18n 的回退规则](catalog/README.md#回退规则)。最后一步按请求的语言计入 `Catalog::miss_total`，每种语言第一次缺 key 时写一条 warn；`render_metrics(Some(&i18n))` 把它渲染成 `/metrics` 的 `kxed_i18n_miss_total` counter，标签是 `locale`；Fluent 格式化出错的 `Catalog::format_error_total` 同样渲染成 `kxed_i18n_format_error_total`。
 
+数字、金额与日期按协商出的语言格式化：FTL 里写 `{ NUMBER($total, style: "currency", currency: "USD") }` 或 `{ DATETIME($at, dateStyle: "long") }`，handler 里直接要字符串时调 `I18n::format_number`、`I18n::format_currency` 与 `I18n::format_date`，语言取 `RequestLanguage::locale()`。规则与 en、zh-CN 的输出见 [kxed-i18n 的数字、金额与日期](catalog/README.md#数字金额与日期)。
+
 响应内容随 `Accept-Language` 与 cookie 变化，经过共享缓存时由应用在响应上加 `Vary: Accept-Language, Cookie`。
 
 `I18nPlugin` 与 `LivecellPlugin` 都没有注册时，`RequestLanguage` 返回 500，code 是 `state_not_registered`。

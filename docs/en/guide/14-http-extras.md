@@ -286,6 +286,8 @@ A missing key falls back to the default language and then to `en`; when none has
 
 When the user switches languages in the interface, write the `kxed_locale` cookie with `RequestLanguage::switch_cookie`; the complete example is `POST /locale` in [examples/http-features](../../../examples/http-features/README.md), and the configuration keys are in [`plugins/i18n/README.md`](../../../plugins/i18n/README.md).
 
+Numbers, amounts and dates follow the negotiated language as well: number arguments in FTL are grouped by language, `NUMBER($total, style: "currency", currency: "USD")` prints `$1,234.50` in en and `US$1,234.50` in zh-CN, and `DATETIME($at)` takes RFC 3339 text; when a handler needs the string itself it calls `I18n::format_number`, `format_currency` and `format_date` with `RequestLanguage::locale()`. The framework does no time zone conversion, see [numbers, amounts and dates in kxed-i18n](../../../plugins/i18n/catalog/README.md#数字金额与日期).
+
 With `validate` also enabled, the field errors of `Valid<..>` are rendered in the negotiated language: the field-specific `validation-<rule>--<field>` is tried first, then `validation-<rule>` (the underscores of the rule code become hyphens, for example `validation-length-min`); `$field` first looks up the display name `field-<field>`, for example `field-email = Email`. See [HTTP routes](02-http.md#routes-and-errors) and [validation messages](../../../plugins/i18n/README.md#校验文案). Livecell pages use the same negotiation and fallback rules, see [`LIVECELL.md`](../../LIVECELL.md#界面语言).
 
 ## Server-side templates

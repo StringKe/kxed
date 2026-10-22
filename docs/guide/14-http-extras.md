@@ -286,6 +286,8 @@ handler 参数 `RequestLanguage` 按 `kxed_locale` cookie、`Accept-Language` �
 
 用户在界面上切换语言时用 `RequestLanguage::switch_cookie` 写 `kxed_locale` cookie，完整示例见 [examples/http-features](../../examples/http-features/README.md) 的 `POST /locale`，配置键见 [`plugins/i18n/README.md`](../../plugins/i18n/README.md)。
 
+数字、金额与日期同样按协商出的语言输出：FTL 里的数字参数按语言分组，`NUMBER($total, style: "currency", currency: "USD")` 写成 en 的 `$1,234.50` 或 zh-CN 的 `US$1,234.50`，`DATETIME($at)` 收 RFC 3339 文本；handler 里直接要字符串时调 `I18n::format_number`、`format_currency` 与 `format_date`，传 `RequestLanguage::locale()`。框架不做时区换算，见 [kxed-i18n 的数字、金额与日期](../../plugins/i18n/catalog/README.md#数字金额与日期)。
+
 同时打开 `validate` 时，`Valid<..>` 的字段错误也按协商出的语言渲染：先查字段级 `validation-<rule>--<field>`，再查 `validation-<rule>`（规则 code 的下划线换成连字符，例如 `validation-length-min`）；`$field` 先查 `field-<field>` 显示名，例如 `field-email = 邮箱`。见 [HTTP 路由](02-http.md#路由与错误写法)与 [校验文案](../../plugins/i18n/README.md#校验文案)。Livecell 页面用同一套协商与回退规则，见 [`LIVECELL.md`](../LIVECELL.md#界面语言)。
 
 ## 服务端模板

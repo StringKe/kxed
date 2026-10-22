@@ -55,3 +55,40 @@ fn currency_puts_the_minus_sign_before_the_symbol() {
         );
     }
 }
+
+/// `Stat` 与数值 entry 打开 `viewer_locale` 后按页面语言格式化，未打开时输出不变。
+#[test]
+fn viewer_locale_stats_and_entries_format_in_the_page_language() {
+    use crate::i18n::Locale;
+    use crate::{ClosureCtx, Infolist, NumberEntry, SchemaComponent, Stat};
+    let zh = Locale::parse("zh-CN").unwrap();
+    for (locale, usd) in [(Locale::en(), "-$1,234.50"), (zh, "-US$1,234.50")] {
+        let ctx = ClosureCtx::empty().with_language(&locale, None);
+        let stat = |stat: Stat| stat.render(&ctx).into_string();
+        let revenue = stat(
+            Stat::number("Revenue", -1234.5)
+                .currency("USD")
+                .viewer_locale(),
+        );
+        assert!(revenue.contains(&format!(">{usd}</span>")), "{revenue}");
+        let count = stat(
+            Stat::number("Orders", 1_234_567.891)
+                .precision(2)
+                .viewer_locale(),
+        );
+        assert!(count.contains(">1,234,567.89</span>"), "{count}");
+        let plain = stat(Stat::number("Refund", -1234.5).currency("USD "));
+        assert!(plain.contains(">-USD 1,234.50</span>"), "{plain}");
+
+        let entry = Infolist::make(serde_json::json!({"amount": -1234.5}))
+            .entry(
+                NumberEntry::make("amount")
+                    .currency("USD")
+                    .suffix(" net")
+                    .viewer_locale(),
+            )
+            .render_schema(&ctx)
+            .into_string();
+        assert!(entry.contains(&format!(">{usd} net<")), "{entry}");
+    }
+}

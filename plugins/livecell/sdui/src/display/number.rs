@@ -2,6 +2,7 @@
 //! 不接触浏览器 locale，同一取值在各处显示一致；非有限数写成占位横线。
 
 use super::display_style;
+use crate::i18n::{I18n, Locale};
 use crate::schema::{Closure, ClosureCtx, IntoClosure, SchemaComponent};
 use crate::{Html, HtmlSpan, ToHtml};
 
@@ -125,6 +126,25 @@ pub fn format_number(
         text.push_str(fraction);
     }
     text
+}
+
+/// `viewer_locale()` 打开后的数值文本：数字按页面语言分组并写小数点；币种是 ISO 4217 代码时整段按该语言的货币格式输出，
+/// 小数位取币种的标准位数，不是代码（如 `¥`）时把它按 `currency_text` 拼在本地化数字前。非有限数写成 `-`。
+pub(crate) fn viewer_locale_text(
+    locale: &Locale,
+    value: f64,
+    precision: Option<u8>,
+    currency: Option<&str>,
+) -> String {
+    if !value.is_finite() {
+        return "-".to_string();
+    }
+    let number = || I18n::format_number(locale, value, precision);
+    match currency {
+        Some(currency) => I18n::format_currency(locale, value, currency)
+            .unwrap_or_else(|_| currency_text(&number(), currency)),
+        None => number(),
+    }
 }
 
 /// 给 `format_number` 的结果加货币符号：负号在符号前（`-¥345.00`、`-USD 12.50`），与 zh-CN、en-US 的

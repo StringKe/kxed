@@ -196,7 +196,7 @@ Livecell 的 WebSocket 回执与 HTTP 命令响应里的 `error.code`（`page_go
 | `kxed::mailbox` | mailbox 的 ask 无路由拒绝与入站 drain 超时 |
 | `kxed::webhook` | 配置了 `webhooks.<name>` 却没有登记来源的提示 |
 | `kxed::stat` | `stat` 命令读不到 `server.addr_file`、改用管理端口 |
-| `kxed::i18n` | Fluent 目录缺少文案键，以及文案格式化出错（少传参数、未注册函数、`NUMBER` 收到文本参数） |
+| `kxed::i18n` | Fluent 目录缺少文案键，以及文案格式化出错（少传参数、未注册函数、`NUMBER` 或 `DATETIME` 收到不接受的参数） |
 
 标签名词表：
 

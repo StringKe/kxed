@@ -341,7 +341,7 @@ QueryFilter::make(&filters).filter(status_filter()).visible_filter_count(2);
 列的展示按 Ant 数据格式规范：
 
 - 空值（缺失、`null`、空串）显示列的 `placeholder`，缺省是 `-`；要留空时写 `placeholder("")`。
-- `NumberColumn` 默认右对齐（表头同侧）、等宽数字、整格不折行，服务端用 `format_number` 写千分位，`precision`、`group_separator`、`decimal_separator` 可调；`currency("¥")` 或 `currency("CNY ")` 固定两位小数并把货币符号写在数字前，负号在符号前（`-¥345.00`、`-CNY 345.00`），与 zh-CN、en-US 的 `Intl.NumberFormat` 货币格式一致，舍入成零的负数不带负号；`currency`、`prefix` 与 `suffix` 收 `impl IntoClosure<String>`，与 `NumberEntry` 同签名，多币种时按行取币种。计量单位写进列标题。取值不是有限数时原样显示。
+- `NumberColumn` 默认右对齐（表头同侧）、等宽数字、整格不折行，服务端用 `format_number` 写千分位，`precision`、`group_separator`、`decimal_separator` 可调；`currency("¥")` 或 `currency("CNY ")` 固定两位小数并把货币符号写在数字前，负号在符号前（`-¥345.00`、`-CNY 345.00`），与 zh-CN、en-US 的 `Intl.NumberFormat` 货币格式一致，舍入成零的负数不带负号；`currency`、`prefix` 与 `suffix` 收 `impl IntoClosure<String>`，与 `NumberEntry` 同签名，多币种时按行取币种。计量单位写进列标题。取值不是有限数时原样显示。`viewer_locale()` 改按页面语言格式化，规则见 [界面语言](#界面语言)。
 - `DateColumn` 不设 `format_state_using` 时把 ISO 8601 日期时间写成 `YYYY-MM-DD HH:mm:ss`：`T` 换成空格、去掉小数秒，不换算时区，时区标记跟在后面（`Z` 写成 `UTC`）；`datetime` 属性保留原文，`datetime(..)` 与 `TimelineItem::datetime` 同签名，改写这个机器读值。`viewer_time_zone()` 按查看者的时区显示：服务端照常写上面的 UTC 文本，`<time>` 带 `data-livecell-local-time`（`date_only` 时取值 `date`，否则 `datetime`），browser runtime 在首屏与每次 morph 之后用 `Intl.DateTimeFormat` 按浏览器时区把它改写成同形的本地时间，后跟时区简称（`2026-09-05 19:22:33 GMT+8`），`date_only` 只写本地日期；`datetime` 不带 `Z` 或时差、JS 未执行时保留 UTC 文本，前后缀留在 `<time>` 外。`TimelineItem::viewer_time_zone()` 对时间标签做同样的换算。相对时间与其他格式由产品在 `format_state_using` 里给出，这时不做换算。
 - 时间、状态药丸与行操作不折行。行内操作超过 3 个时，用 `ActionGroup::overflow(2)` 露出两个，其余收进「更多」菜单。
 
@@ -1098,13 +1098,26 @@ SDUI 自带 `en` 与 `zh-CN` 两份 FTL 目录（`kxed_livecell_sdui::i18n::SOUR
 
 应用文案编译进一份 `static MESSAGES: LazyLock<Builtin>`（`Builtin::new(&[(locale, FTL), ..])`），只接一处：`LivecellPlugin::with_messages(&MESSAGES)` 在预装 SDUI 文案的目录（`kxed_livecell_sdui::i18n::catalog_builder()`，开了 Fly 时含 Fly 文案）上用 `override_sources` 加入 `MESSAGES.sources()` 并交给 runtime，同名 key 由应用条目替换；源表之间重复定义同一个 key 时 `Builtin::new` 返回 `I18nError::Duplicate`。之后应用文案都从 `MESSAGES` 取：组件标签用 `MESSAGES.label(key)`，错误用 `MESSAGES.message(key)` 带上目录条目，直接要字符串时用 `MESSAGES.text(page, key)`，`page` 的写法见本节末段；runtime 目录里已有同一份源表，render 里的 `ctx.t(key)`、schema 闭包里的 `ClosureCtx::t(key)` 与 `Text::msg(key)` 取到的是同一条文案。
 
-只用组件库内置文案时不需要接线：开了 `sdui` 的 `LivecellPlugin::new()` 缺省装 SDUI（开了 Fly 时含 Fly）内置的 `en` 与 `zh-CN`，`i18n.supported` 写这两种语言即可；`supported` 里有内置目录没有的语言时启动失败，报错写明用 `with_messages` 补这种语言的 FTL。`LivecellPlugin::with_catalog(catalog)` 整份换掉 runtime 目录、不再预装内置文案，只给不开 `sdui` 或要自己组装目录的应用。数字在服务端按 `NumberFormatter` 的设置格式化，不依赖浏览器 locale。运行时的协商顺序、`i18n.default_locale` 与 `i18n.supported` 配置与切换端点见 [Livecell 界面语言](LIVECELL.md#界面语言)。
+只用组件库内置文案时不需要接线：开了 `sdui` 的 `LivecellPlugin::new()` 缺省装 SDUI（开了 Fly 时含 Fly）内置的 `en` 与 `zh-CN`，`i18n.supported` 写这两种语言即可；`supported` 里有内置目录没有的语言时启动失败，报错写明用 `with_messages` 补这种语言的 FTL。`LivecellPlugin::with_catalog(catalog)` 整份换掉 runtime 目录、不再预装内置文案，只给不开 `sdui` 或要自己组装目录的应用。运行时的协商顺序、`i18n.default_locale` 与 `i18n.supported` 配置与切换端点见 [Livecell 界面语言](LIVECELL.md#界面语言)。
 
 浏览器 runtime 自建的五个提示（page 失效、离开确认、提交超限、命令失败与仍在等待）的 key 是 `livecell-<组>-<项>`，不在 `sdui-*` 目录里，由首次 mount 按同一顺序从 runtime 目录与 engine 内置目录取出、写到 page root，只用 SDUI 的页面不需要接线（`MESSAGES.text` 不负责这组 key）；原地切换语言后文案随 `POST {endpoint}/locale` 的响应一起换。要特化某一处时在更近的祖先上写同名 `data-livecell-*` 属性，规则见 [Livecell 内置提示的文案](LIVECELL.md#内置提示的文案)。
 
 通知关闭键的可访问名是 `sdui-notification-close`（`en` 为 `Close notification`，`zh-CN` 为 `关闭通知`）：`NotificationTheme::renderer()` 收到通知所在 page 的 `Language`，按上面的顺序取，应用目录里写了这一项就用应用的文案；`NotificationTheme::close_label(label)` 设定后对所有 locale 生效。脱离 runtime 直接渲染时，`NotificationTheme::render(records)` 固定取英文，`render_localized(records, page)` 收 `&impl PageLanguage`。只用 runtime 层时 engine 自带的默认渲染器取 `livecell-notification-close`，规则相同。开了 `sdui` 的 `LivecellPlugin` 缺省装 `notification_renderer()`；改主题时把 `NotificationTheme` 设定后的 `renderer()` 交给 `LivecellPlugin::with_notification_renderer`，自定义渲染器用 `NotificationRenderer::new_localized` 取得 `Language`。
 
 取文案的方法只收一种参数 `&impl PageLanguage`：`Builtin::text(page, key)`、`text_with(page, key, args)`、`BuiltinMessage::text(page)`、`RecordError::localized_message(page)`、`Validator::run_localized(state, viewer, operation, page)` 与 `Text::resolve(page)`。`RenderCtx`、`ClosureCtx`、`MountCtx`、`EventCtx` 与 `QueryCtx` 都带着 page 的 locale 与应用目录，`PageLanguage` 对 `&T` 与 `&mut T` 同样成立，所以 render 的值、mount、事件与 query 的 `&mut` 与 schema 闭包收到的引用都写 `MESSAGES.text(&ctx, key)`。ctx 之外只有 `Language` 一种值：`title`、`heading` 这类没有 ctx 的同步方法，组件在 mount 里存一份 `MountCtx::language()`；API handler、Task 与命令的写法见 [Livecell 页面之外的界面语言](LIVECELL.md#页面之外的界面语言)；不需要应用目录时写 `Language::from(locale)`，`Language::default()` 是英文。
+
+数字在服务端格式化，不依赖浏览器 locale。缺省按组件自己的 `precision`、`group_separator` 与 `decimal_separator` 写成固定格式，任何语言下都是同一个字符串。`NumberColumn`、`NumberEntry` 与 `Stat` 调用 `viewer_locale()` 后改按 page 的 locale 格式化，数据来自 `kxed-i18n` 的 ICU4X：
+
+- 数字经 `I18n::format_number(locale, value, precision)` 按语言分组并写小数点，`group_separator` 与 `decimal_separator` 不再生效。
+- `currency` 的取值是 ISO 4217 代码（`"USD"`，前后空白忽略）时经 `I18n::format_currency` 按语言的货币格式输出，小数位取币种的标准位数：en 写 `$1,234.50`，zh-CN 写 `US$1,234.50`。取值不是代码（`"¥"`）时把它拼在本地化数字前，负号在符号前。
+- `prefix` 与 `suffix` 照常拼接；ICU4X 没有数据的语言按 `en` 输出，规则见 [kxed-i18n 的数字、金额与日期](../plugins/i18n/catalog/README.md#数字金额与日期)。
+
+```rust
+use kxed_livecell_sdui::{NumberColumn, Stat};
+
+let revenue = Stat::number("Revenue", 1234.5).currency("USD").viewer_locale();
+let amount = NumberColumn::make("amount").currency("USD").viewer_locale();
+```
 
 `Builtin::text` 与 `Text::resolve` 的查找顺序不同。`Builtin::text` 对本目录定义的 key 按上面的内置文案顺序取（`kxed_livecell::i18n::builtin_text`），其余 key 交给应用目录。`Text::resolve(page)` 与 `ctx.t(key)` 只取应用目录（`kxed_livecell::i18n::app_text`），沿应用目录的回退链（page locale、默认语言、`en`）查找，查不到时返回 key；要让 `Text::msg` 认 SDUI 内置 key，在 schema 闭包里用 `ClosureCtx::text(&text)`。事件期校验同样按页面语言：`FormState::submit` 与 `Validator::report` 从 `EventCtx` 取语言与应用目录，应用为某种语言改写的 `sdui-rule-*` 进入提交后的字段错误；只有 `Validator::run` 与 `run_as` 不带语言，失败文案固定取 `en`，service 里拿不到页面语言时用它们。
 

@@ -6,7 +6,7 @@ use super::chrome::{Column, ColumnAlign};
 use super::decorate::column_style;
 use super::prepared::PreparedColumn;
 use super::TableColumn;
-use crate::display::{currency_text, format_number, CURRENCY_PRECISION};
+use crate::display::{currency_text, format_number, viewer_locale_text, CURRENCY_PRECISION};
 use crate::schema::{Closure, ElementKind, IntoClosure};
 use crate::{Assets, Html};
 
@@ -17,6 +17,7 @@ pub struct NumberColumn {
     group_separator: String,
     decimal_separator: String,
     currency: Option<Closure<String>>,
+    viewer_locale: bool,
 }
 
 impl NumberColumn {
@@ -33,6 +34,7 @@ impl NumberColumn {
             group_separator: ",".to_string(),
             decimal_separator: ".".to_string(),
             currency: None,
+            viewer_locale: false,
         }
     }
 
@@ -58,6 +60,13 @@ impl NumberColumn {
         self.currency = Some(symbol.into_closure());
         self
     }
+
+    /// 按页面语言格式化：分组与小数点经 `I18n::format_number`，`currency` 给 ISO 4217 代码时经 `I18n::format_currency`；
+    /// `group_separator` 与 `decimal_separator` 不再生效。
+    pub fn viewer_locale(mut self) -> Self {
+        self.viewer_locale = true;
+        self
+    }
 }
 
 impl TableColumn for NumberColumn {
@@ -69,6 +78,16 @@ impl TableColumn for NumberColumn {
         let Some(value) = cell.number() else {
             return cell.decorated(Html::text(&cell.display_text()));
         };
+        if self.viewer_locale {
+            let currency = self.currency.as_ref().map(|symbol| symbol.get(cell.ctx()));
+            let text = viewer_locale_text(
+                cell.ctx().locale(),
+                value,
+                self.precision,
+                currency.as_deref(),
+            );
+            return cell.decorated(Html::text(&cell.decorated_text(&text)));
+        }
         let mut text = format_number(
             value,
             self.precision,

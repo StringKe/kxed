@@ -4,7 +4,7 @@
 use super::builders::entry_builders;
 use super::chrome::{Entry, PreparedEntry};
 use super::InfolistEntry;
-use crate::display::{currency_text, format_number, CURRENCY_PRECISION};
+use crate::display::{currency_text, format_number, viewer_locale_text, CURRENCY_PRECISION};
 use crate::schema::{Closure, ElementKind, IntoClosure};
 use crate::Html;
 use serde_json::Value;
@@ -18,6 +18,7 @@ pub struct NumberEntry {
     prefix: Option<Closure<String>>,
     suffix: Option<Closure<String>>,
     currency: Option<Closure<String>>,
+    viewer_locale: bool,
 }
 
 impl NumberEntry {
@@ -30,6 +31,7 @@ impl NumberEntry {
             prefix: None,
             suffix: None,
             currency: None,
+            viewer_locale: false,
         }
     }
 
@@ -66,6 +68,12 @@ impl NumberEntry {
         self.currency = Some(symbol.into_closure());
         self
     }
+
+    /// 按页面语言格式化，与 `NumberColumn::viewer_locale` 相同；前缀与后缀照常拼接。
+    pub fn viewer_locale(mut self) -> Self {
+        self.viewer_locale = true;
+        self
+    }
 }
 
 fn number(value: &Value) -> Option<f64> {
@@ -86,15 +94,29 @@ impl InfolistEntry for NumberEntry {
         let Some(value) = prepared.resolved().as_deref().and_then(number) else {
             return prepared.text_or_placeholder(&prepared.state());
         };
-        let mut text = format_number(
-            value,
-            self.precision,
-            &self.group_separator,
-            &self.decimal_separator,
-        );
-        if let Some(symbol) = &self.currency {
-            text = currency_text(&text, &symbol.get(prepared.ctx()));
-        }
+        let currency = self
+            .currency
+            .as_ref()
+            .map(|symbol| symbol.get(prepared.ctx()));
+        let mut text = if self.viewer_locale {
+            viewer_locale_text(
+                prepared.ctx().locale(),
+                value,
+                self.precision,
+                currency.as_deref(),
+            )
+        } else {
+            let number = format_number(
+                value,
+                self.precision,
+                &self.group_separator,
+                &self.decimal_separator,
+            );
+            match &currency {
+                Some(symbol) => currency_text(&number, symbol),
+                None => number,
+            }
+        };
         if let Some(prefix) = &self.prefix {
             text.insert_str(0, &prefix.get(prepared.ctx()));
         }

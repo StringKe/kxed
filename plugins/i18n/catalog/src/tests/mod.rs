@@ -1,4 +1,5 @@
 mod catalog;
+mod format;
 mod negotiate;
 
 use super::*;

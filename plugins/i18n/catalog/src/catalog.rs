@@ -1,23 +1,9 @@
+use crate::format::fluent::{format_value, take_rejection, DATETIME, NUMBER};
 use crate::{I18nError, Locale};
 use fluent_bundle::concurrent::FluentBundle;
 use fluent_bundle::{FluentArgs, FluentResource, FluentValue};
-use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Mutex;
-
-thread_local! {
-    /// 内建 NUMBER 收到非数字时 Fluent 只写占位、不报错；`format_pattern` 是同步调用，按线程记下这次格式化里有没有发生。
-    static NUMBER_REJECTED: Cell<bool> = const { Cell::new(false) };
-}
-
-#[allow(non_snake_case)]
-fn NUMBER<'a>(positional: &[FluentValue<'a>], named: &FluentArgs) -> FluentValue<'a> {
-    let value = fluent_bundle::builtins::NUMBER(positional, named);
-    if matches!(value, FluentValue::Error) {
-        NUMBER_REJECTED.set(true);
-    }
-    value
-}
 
 /// 文案插值参数。数字参数参与 Fluent 的复数规则选择。
 #[derive(Clone, Debug, PartialEq)]
@@ -90,9 +76,13 @@ impl CatalogBuilder {
             let mut bundle = FluentBundle::new_concurrent(vec![locale.id()]);
             // 隔离符 U+2068/U+2069 会混进 JSON、HTML 属性与比较逻辑，服务端输出不需要它。
             bundle.set_use_isolating(false);
+            bundle.set_formatter(Some(format_value));
             bundle
                 .add_function("NUMBER", NUMBER)
                 .expect("a new bundle has no NUMBER function yet");
+            bundle
+                .add_function("DATETIME", DATETIME)
+                .expect("a new bundle has no DATETIME function yet");
             bundle
         })
     }
@@ -222,11 +212,10 @@ impl Catalog {
             fluent
         });
         let mut errors = Vec::new();
-        NUMBER_REJECTED.set(false);
+        take_rejection();
         let text = bundle.format_pattern(pattern, fluent_args.as_ref(), &mut errors);
         let mut error = join(errors.iter());
-        if NUMBER_REJECTED.take() {
-            let rejected = "NUMBER() takes a MessageArg::Number argument";
+        if let Some(rejected) = take_rejection() {
             error = if error.is_empty() {
                 rejected.to_owned()
             } else {

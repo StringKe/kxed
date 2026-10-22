@@ -1,7 +1,7 @@
 //! 统计数字的取值与格式化：文本、带精度与千分位的数字，以及趋势方向。
 //! 数字在服务端按固定规则写成文本，不依赖浏览器的 locale，同一取值在各处显示一致。
 
-use crate::display::format_number;
+use crate::display::{format_number, viewer_locale_text};
 use crate::schema::{Closure, ClosureCtx, Color, IntoClosure};
 
 /// 趋势方向。颜色默认按「上升是好事」映射，`Stat::trend_inverse` 用于成本、延迟这类反向指标。
@@ -56,6 +56,7 @@ pub(super) struct NumberFormat {
     pub group_separator: String,
     pub decimal_separator: String,
     pub currency: Option<Closure<String>>,
+    pub viewer_locale: bool,
 }
 
 impl Default for NumberFormat {
@@ -65,12 +66,17 @@ impl Default for NumberFormat {
             group_separator: ",".to_string(),
             decimal_separator: ".".to_string(),
             currency: None,
+            viewer_locale: false,
         }
     }
 }
 
 impl NumberFormat {
     pub fn format(&self, value: f64, ctx: &ClosureCtx<'_>) -> String {
+        if self.viewer_locale {
+            let currency = self.currency.as_ref().map(|symbol| symbol.get(ctx));
+            return viewer_locale_text(ctx.locale(), value, self.precision, currency.as_deref());
+        }
         let mut text = format_number(
             value,
             self.precision,

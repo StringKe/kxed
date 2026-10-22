@@ -91,6 +91,30 @@ async fn number_columns_take_the_currency_from_each_row_like_number_entries() {
     assert!(html.contains(">EUR 7.50</td>"), "{html}");
 }
 
+/// `viewer_locale` 按页面语言格式化：币种代码换成该语言的货币写法，非代码的符号拼在本地化数字前。
+#[tokio::test]
+async fn viewer_locale_number_columns_format_amounts_in_the_page_language() {
+    let rows = vec![json!({"id": 1, "amount": 1234.5, "count": 12000})];
+    let mut state = TableState::new("orders", Arc::new(MemoryRecords::new(rows)));
+    state.load().await;
+    let zh = crate::i18n::Locale::parse("zh-CN").unwrap();
+    for (locale, usd) in [
+        (crate::i18n::Locale::en(), "$1,234.50"),
+        (zh, "US$1,234.50"),
+    ] {
+        let context = Render::empty();
+        let html = Table::make(&state)
+            .column(NumberColumn::make("amount").currency("USD").viewer_locale())
+            .column(NumberColumn::make("amount").currency("¥").viewer_locale())
+            .column(NumberColumn::make("count").precision(1).viewer_locale())
+            .render_schema(&context.ctx().with_language(&locale, None))
+            .into_string();
+        assert!(html.contains(&format!(">{usd}</td>")), "{html}");
+        assert!(html.contains(">¥1,234.50</td>"), "{html}");
+        assert!(html.contains(">12,000.0</td>"), "{html}");
+    }
+}
+
 #[tokio::test]
 async fn cells_link_only_to_addresses_that_pass_the_scheme_allowlist() {
     let safe =
