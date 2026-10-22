@@ -1,4 +1,4 @@
-//! `livecell.uploads.*`：上传在共享对象存储里的 key 前缀、单次请求上限与 token 签名密钥。连接参数归
+//! `livecell.uploads.*`：上传在共享对象存储里的 key 前缀、单次请求上限、直传字节上限与 token 签名密钥。连接参数归
 //! `object_store.s3.*`；`LivecellPlugin::with_object_store_uploads` 打开后前缀非法或密钥缺失让预检与 build 同样失败。
 
 use base64::engine::general_purpose::STANDARD;
@@ -21,6 +21,8 @@ pub struct ObjectStoreUploadConfig {
     /// 单次存储请求的上限，超时按存储暂不可用回 503。
     #[serde(with = "humantime_serde")]
     pub timeout: Duration,
+    /// `FileUpload::direct()` 单个文件的字节上限，签进直传 URL 的 `Content-Length`。
+    pub direct_max_bytes: u64,
     /// 签发上传 token 的 secret，按 `app.key` 的写法解码后至少 32 字节。不写时从 `app.key` 派生并随
     /// `app.previous_keys` 轮换；写了就只用它，轮换前的旧值写进 `previous_token_keys`。
     pub token_key: Option<SecretString>,
@@ -43,6 +45,7 @@ impl ConfigSection for ObjectStoreUploadConfig {
         json!({
             "prefix": "uploads",
             "timeout": "10s",
+            "direct_max_bytes": super::DIRECT_MAX_BYTES,
             "previous_token_keys": []
         })
     }
@@ -55,6 +58,11 @@ impl ConfigSection for ObjectStoreUploadConfig {
         }
         for secret in self.token_key.iter().chain(&self.previous_token_keys) {
             explicit_key(secret)?;
+        }
+        if !(1..=super::DIRECT_MAX_BYTES_LIMIT).contains(&self.direct_max_bytes) {
+            return Err(invalid(
+                "direct_max_bytes must be between 1 and 5368709120 (the S3 single PUT limit)",
+            ));
         }
         if self.token_key.is_none() && !self.previous_token_keys.is_empty() {
             return Err(invalid("previous_token_keys requires token_key; keys derived from app.key rotate with app.previous_keys"));

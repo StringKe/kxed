@@ -3,6 +3,7 @@
 //! 读取、签名与删除只接受本前缀下、为当前 viewer 的租户签发的 token。
 
 mod config;
+pub(crate) mod direct;
 #[cfg(test)]
 mod tests;
 
@@ -25,6 +26,10 @@ use std::time::Duration;
 /// 清洗后文件名的上限：对象 key 总长受存储限制，原名只用于辨认。
 const MAX_NAME_CHARS: usize = 100;
 const DEFAULT_TIMEOUT: Duration = Duration::from_secs(10);
+/// `livecell.uploads.direct_max_bytes` 的缺省值 100 MiB。
+pub(crate) const DIRECT_MAX_BYTES: u64 = 100 * 1024 * 1024;
+/// S3 单次 PUT 的上限 5 GiB，更大的文件要走分片上传，直传不支持。
+pub(crate) const DIRECT_MAX_BYTES_LIMIT: u64 = 5 * 1024 * 1024 * 1024;
 
 #[derive(Clone)]
 pub struct ObjectStoreUploads {
@@ -33,6 +38,7 @@ pub struct ObjectStoreUploads {
     prefix: Path,
     timeout: Duration,
     token_key: UploadTokenKey,
+    direct_max_bytes: u64,
 }
 
 impl std::fmt::Debug for ObjectStoreUploads {
@@ -59,6 +65,7 @@ pub(crate) fn install(ctx: &PluginRun, runtime: &kxed_livecell::LivecellRuntime)
     let stores = ctx.require_state::<kxed_plugin_object_store::ObjectStoreClient>()?;
     let mut uploads = ObjectStoreUploads::new(stores.store().clone(), &settings.prefix, key)?
         .with_timeout(settings.timeout);
+    uploads.direct_max_bytes = settings.direct_max_bytes;
     if let Some(signer) = stores.signer() {
         uploads = uploads.with_signer(signer.clone());
     }
@@ -89,6 +96,7 @@ impl ObjectStoreUploads {
             prefix: prefix_path(prefix)?,
             timeout: DEFAULT_TIMEOUT,
             token_key,
+            direct_max_bytes: DIRECT_MAX_BYTES,
         })
     }
 
@@ -187,16 +195,16 @@ impl ObjectStoreUploads {
     /// token 来自浏览器与业务存储：MAC 必须是本 key 为 viewer 租户签发的，对象 key 必须能按
     /// 路径规则解析（拒绝 `.`、`..` 与空段）且落在本前缀下，否则一律当作不存在。
     fn locate(&self, token: &str, viewer: &Viewer) -> LiveResult<Path> {
-        let outside = || LiveError::not_found("upload not found");
-        let reference = self.token_key.open(token, viewer).ok_or_else(outside)?;
-        let path = Path::parse(reference).map_err(|_| outside())?;
-        if path
-            .prefix_match(&self.prefix)
-            .is_none_or(|mut rest| rest.next().is_none())
-        {
-            return Err(outside());
-        }
-        Ok(path)
+        self.token_key
+            .open(token, viewer)
+            .and_then(|reference| self.contained(reference))
+            .ok_or_else(|| LiveError::not_found("upload not found"))
+    }
+
+    fn contained(&self, reference: &str) -> Option<Path> {
+        let path = Path::parse(reference).ok()?;
+        path.prefix_match(&self.prefix)?.next()?;
+        Some(path)
     }
 
     async fn bounded<T>(

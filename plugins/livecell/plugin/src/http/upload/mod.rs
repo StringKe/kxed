@@ -1,6 +1,8 @@
 //! 上传端点：申报大小与归址先于读 body，凭据校验与字节预算先于把字节留在内存里。
 
 mod cleanup;
+#[cfg(feature = "object-store")]
+pub(super) mod direct;
 mod handler;
 pub(crate) mod headers;
 

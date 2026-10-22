@@ -55,6 +55,8 @@ export interface KxedUploadOptions {
   multiple?: boolean
   // 结果经 `$field.append` 接到字段已有列表之后，而不是整体替换；目标必须是 `field:` 路径。
   append?: boolean
+  // 字节直接 PUT 到服务端签发的对象存储 URL，不经过 Livecell 上传端点；字段由 `FileUpload::direct()` 声明。
+  direct?: boolean
   signal?: AbortSignal
 }
 

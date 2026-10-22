@@ -57,11 +57,19 @@ export class UploadTransport {
     private readonly jitter: () => number = Math.random,
   ) {}
 
-  async upload(field: string, file: File, signal: AbortSignal | undefined, progress: (detail: UploadProgress) => void): Promise<KxedUploadedFile> {
+  // direct 时字节直接 PUT 到服务端签发的存储 URL：先申请授权，传完再回报 token，换回与中转上传同形的描述。
+  async upload(field: string, file: File, signal: AbortSignal | undefined, progress: (detail: UploadProgress) => void, direct = false): Promise<KxedUploadedFile> {
+    if (!direct) return decodeUploadedFile(await this.retrying(signal, () => this.attempt('/upload', field, file, {}, signal, progress)))
+    const grant = decodeDirectGrant(await this.retrying(signal, () => this.attempt('/upload/direct', field, file, { 'X-Kxed-Upload-Size': String(file.size) }, signal)))
+    await this.put(grant, field, file, signal, progress)
+    return decodeUploadedFile(await this.retrying(signal, () => this.attempt('/upload/direct/complete', field, file, { 'X-Kxed-Upload-Token': grant.token }, signal)))
+  }
+
+  private async retrying(signal: AbortSignal | undefined, send: () => Promise<string>): Promise<string> {
     let waited = 0
     for (let attempt = 0; ; attempt += 1) {
       try {
-        return await this.attempt(field, file, signal, progress)
+        return await send()
       } catch (failure) {
         if (!(failure instanceof UploadRefusal)) throw failure
         const wait = this.retryDelay(failure, attempt, waited)
@@ -106,7 +114,8 @@ export class UploadTransport {
     })
   }
 
-  private attempt(field: string, file: File, signal: AbortSignal | undefined, progress: (detail: UploadProgress) => void): Promise<KxedUploadedFile> {
+  // 带 progress 时请求体是文件本身；直传的授权与回报没有请求体，只带凭据与 extra 头。
+  private attempt(path: string, field: string, file: File, extra: Record<string, string>, signal: AbortSignal | undefined, progress?: (detail: UploadProgress) => void): Promise<string> {
     return new Promise((resolve, reject) => {
       const root = document.querySelector<HTMLElement>('[data-livecell-page]')
       if (!root) return reject(new Error('Missing Livecell page root'))
@@ -129,7 +138,7 @@ export class UploadTransport {
         }, ms)
       }
       this.active.add(request)
-      request.open('POST', endpoint + '/upload')
+      request.open('POST', endpoint + path)
       request.withCredentials = true
       request.setRequestHeader('Content-Type', 'application/octet-stream')
       request.setRequestHeader('X-Kxed-Page', page)
@@ -140,23 +149,15 @@ export class UploadTransport {
       request.setRequestHeader('X-Kxed-Upload-Field', encodeURIComponent(field))
       request.setRequestHeader('X-Kxed-Upload-Name', encodeURIComponent(file.name))
       request.setRequestHeader('X-Kxed-Upload-Type', encodeURIComponent(file.type))
-      request.upload.addEventListener('load', () => arm(this.deadlines().responseMs))
-      request.upload.addEventListener('progress', (event) => {
-        arm(this.deadlines().idleMs)
-        const total = event.lengthComputable ? event.total : file.size
-        progress({ field, file, loaded: event.loaded, total, percent: total > 0 ? Math.min(100, Math.round((event.loaded / total) * 100)) : 0 })
-      })
+      for (const [name, value] of Object.entries(extra)) request.setRequestHeader(name, value)
+      if (progress) this.track(request, field, file, progress, arm)
       request.addEventListener('load', () => {
         cleanup()
         if ((request.status === 200 || request.status === 404) && uploadGoneSignal(request)) return reject(new LivecellUploadGoneError())
         const retryAfter = request.status === 429 || request.status === 503 ? request.getResponseHeader('Retry-After') : null
         if (request.status === 429 || retryAfter !== null) return reject(new UploadRefusal(responseError(request), retryAfterMs(retryAfter)))
         if (request.status < 200 || request.status >= 300) return reject(responseError(request))
-        try {
-          resolve(decodeUploadedFile(request.responseText))
-        } catch (error) {
-          reject(error)
-        }
+        resolve(request.responseText)
       })
       request.addEventListener('error', () => {
         cleanup()
@@ -178,10 +179,78 @@ export class UploadTransport {
         return reject(new Error('Livecell upload aborted'))
       }
       signal?.addEventListener('abort', abort, { once: true })
+      arm(progress ? this.deadlines().idleMs : this.deadlines().responseMs)
+      request.send(progress ? file : null)
+    })
+  }
+
+  // 发送期两次进度之间不超过 idleMs，字节交完后等响应不超过 responseMs。
+  private track(request: XMLHttpRequest, field: string, file: File, progress: (detail: UploadProgress) => void, arm: (ms: number) => void) {
+    request.upload.addEventListener('load', () => arm(this.deadlines().responseMs))
+    request.upload.addEventListener('progress', (event) => {
+      arm(this.deadlines().idleMs)
+      const total = event.lengthComputable ? event.total : file.size
+      progress({ field, file, loaded: event.loaded, total, percent: total > 0 ? Math.min(100, Math.round((event.loaded / total) * 100)) : 0 })
+    })
+  }
+
+  // 存储是另一个源：不带 cookie，Content-Type 必须与签进 URL 的一致；存储拒绝时不重试，授权只能用一次。
+  private put(grant: DirectGrant, field: string, file: File, signal: AbortSignal | undefined, progress: (detail: UploadProgress) => void): Promise<void> {
+    return new Promise((resolve, reject) => {
+      const request = new XMLHttpRequest()
+      const abort = () => request.abort()
+      let timer: ReturnType<typeof setTimeout> | undefined
+      let timedOut = false
+      const arm = (ms: number) => {
+        clearTimeout(timer)
+        timer = setTimeout(() => {
+          timedOut = true
+          request.abort()
+        }, ms)
+      }
+      const cleanup = () => {
+        clearTimeout(timer)
+        this.active.delete(request)
+        signal?.removeEventListener('abort', abort)
+      }
+      if (signal?.aborted) return reject(new Error('Livecell upload aborted'))
+      this.active.add(request)
+      request.open('PUT', grant.url)
+      request.setRequestHeader('Content-Type', grant.content_type)
+      this.track(request, field, file, progress, arm)
+      request.addEventListener('load', () => {
+        cleanup()
+        if (request.status < 200 || request.status >= 300) return reject(new Error('Livecell direct upload failed with HTTP ' + request.status))
+        resolve()
+      })
+      request.addEventListener('error', () => {
+        cleanup()
+        reject(new Error('Livecell direct upload failed'))
+      })
+      request.addEventListener('abort', () => {
+        cleanup()
+        if (timedOut) return reject(new Error('Livecell upload timed out'))
+        reject(this.replaced.has(request) ? new LivecellUploadGoneError() : new Error('Livecell upload aborted'))
+      })
+      signal?.addEventListener('abort', abort, { once: true })
       arm(this.deadlines().idleMs)
       request.send(file)
     })
   }
+}
+
+// 直传授权：url 与 content_type 由服务端签发，token 在传完后原样回报。
+interface DirectGrant {
+  url: string
+  content_type: string
+  token: string
+}
+
+function decodeDirectGrant(source: string): DirectGrant {
+  const value: unknown = JSON.parse(source)
+  const grant = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>
+  if (typeof grant.url !== 'string' || !/^https?:\/\//.test(grant.url) || typeof grant.content_type !== 'string' || typeof grant.token !== 'string' || !grant.token) throw new Error('Invalid Livecell direct upload grant')
+  return { url: grant.url, content_type: grant.content_type, token: grant.token }
 }
 
 function decodeUploadedFile(source: string): KxedUploadedFile {

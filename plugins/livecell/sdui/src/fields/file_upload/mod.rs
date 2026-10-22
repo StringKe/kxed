@@ -129,6 +129,7 @@ pub struct FileUpload {
     accept: Option<Closure<String>>,
     multiple: Closure<bool>,
     append: Closure<bool>,
+    direct: bool,
     limits: Limits,
     view: View,
 }
@@ -140,6 +141,7 @@ impl FileUpload {
             accept: None,
             multiple: Closure::value(false),
             append: Closure::value(false),
+            direct: false,
             limits: Limits::default(),
             view: View::new(),
         }
@@ -225,6 +227,9 @@ impl FileUpload {
             .name(&prepared.name);
         if let Some(accept) = self.accept_attribute(ctx, policy) {
             input = input.attr("accept", accept);
+        }
+        if self.direct {
+            input = input.data("livecell-upload-direct", "");
         }
         if multiple {
             input = input.multiple();

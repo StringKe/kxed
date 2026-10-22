@@ -308,6 +308,8 @@ hash 按实际生效的内容算。覆盖生效后 `content_hash` 用磁盘那�
 | `QUERY /_livecell` | 带 request content 的只读 component query，不允许 update、action、副作用或 revision 增长；`kind` 不是 `query` 的消息返回 400，N=1 与 N>1 一致 |
 | `POST /_livecell` | HTTP event、update、navigation、drop 和 render response |
 | `POST /_livecell/upload` | 原始文件字节上传；成功后的 descriptor 通过普通 update 进入组件状态 |
+| `POST /_livecell/upload/direct` | `FileUpload::direct()` 申请直传授权，返回签名 PUT URL、要带的 `Content-Type` 与授权 token；没有请求体，见[直传对象存储](#直传对象存储) |
+| `POST /_livecell/upload/direct/complete` | 浏览器 PUT 完成后回报授权 token，返回与 `/upload` 同形的 descriptor |
 | `GET /_livecell` with WebSocket Upgrade | 默认双向 event、patch、notify、navigation 和 realtime transport |
 
 页面首屏使用业务 URL 的 GET route，不把所有页面伪装成 `/_livecell`。首屏 HTML 在本机渲染与跨节点转发两条路径上都携带 `Cache-Control: no-store`，登出后浏览器历史导航不会从缓存重放登录身份下的业务数据。WebSocket 是默认 mutation transport，未连接时同一个 logical message 可以走 POST fallback。GET 不执行 component handler。QUERY 使用独立 `QueryCtx` 和不可变 component receiver，协议拒绝 `updates`，响应不自动 morph，也不增加 revision。
@@ -338,7 +340,7 @@ hash 按实际生效的内容算。覆盖生效后 `content_hash` 用磁盘那�
 
 QUERY、POST 和 WebSocket 共享同一个 versioned message、response decoder 和 effect pipeline，但各 adapter 保留自己的 method、连接和副作用约束，不形成第二套 DOM 模型。browser API 中，`$kxed.request.get()` 发现 capability，`query(...)` 强制只读 QUERY，`post(...)` 强制 HTTP mutation，`websocket(...)` 强制已连接的 WebSocket mutation，连接未 ready 时该命令立即以 `Livecell WebSocket is unavailable` 拒绝；`call/update/batch` 的默认 `auto` 策略优先使用 WebSocket，连接不可用时以同一个 event id 和同一份 wire message 走 POST。
 
-文件字节不编码进 JSON 或 WebSocket frame。`FileUpload` 输出 `data-livecell-upload`，官方 `kxed:upload` extension 通过 `$kxed.request.upload` 上传原始 bytes 并提供 `upload.started/progress/completed/failed` hook；上传成功得到 `UploadedFile { token, name, content_type, size }` 后，通过现有 `$kxed.request.update` 写入字段并触发正常 validation、revision 和 morph；`keep_existing_files()` 的字段另带 `data-livecell-upload-mode="append"`，结果改经 `$field.append` 由服务端接在已有列表之后（见 7.2）。
+文件字节不编码进 JSON 或 WebSocket frame。`FileUpload` 输出 `data-livecell-upload`，官方 `kxed:upload` extension 通过 `$kxed.request.upload` 上传原始 bytes 并提供 `upload.started/progress/completed/failed` hook；上传成功得到 `UploadedFile { token, name, content_type, size }` 后，通过现有 `$kxed.request.update` 写入字段并触发正常 validation、revision 和 morph；`keep_existing_files()` 的字段另带 `data-livecell-upload-mode="append"`，结果改经 `$field.append` 由服务端接在已有列表之后（见 7.2）；`direct()` 的字段带 `data-livecell-upload-direct`，`request.upload` 的 `direct` 选项改走[直传对象存储](#直传对象存储)。
 
 `FileUpload` 的描述符结构检查与 `image()`、`max_size`、`min_size`、`token_prefix`、`verify_token` 同时登记为字段规则（key `file_upload`），被拒描述符除了渲染成被拒说明，也让 `Validator` 报带 `:attribute` 的字段错误（例如 `The :attribute file is larger than allowed`），handler 据此阻止它进入提交面；`size` 与 `content_type` 是客户端写回的值，真实类型与体积边界必须由 `UploadHandler` 或 `verify_token` 按实际字节判定。
 
@@ -377,6 +379,16 @@ N>1 下 handler 必须写全集群可读的共享存储，否则 owner 之外的
 forward 开启时上传在读 body 之前先经接入节点与命令共用的准入闸（见 8.2），名额只持有到下文的字节预留成功：此后读 body、handler 与 commit 只受 `max_in_flight_uploads` 与字节预算约束，挂在慢存储上的上传不占命令的准入名额，`forward.max_in_flight` 不必大于 `max_in_flight_uploads`。
 
 上传在读 body 之前按申报的 `Content-Length` 从进程级字节预算 `max_in_flight_upload_bytes` 预留，同时占一个进程级在途名额 `max_in_flight_uploads`；每条上传至少按 4096 字节（不超过 `max_upload_bytes`）计入预算，`Content-Length: 0` 也不例外。预留与名额一直保留到 handler 结束并删完请求已放弃时写下的文件，请求先断开时 handler 手里的字节仍然计入；存储挂起时卡住的 handler 因此至多占 `max_in_flight_uploads` 个 plugin task，加上收尾名额也只占 plugin task group 1024 个名额的一半以内，命令始终有名额可用，`max_in_flight_uploads` 大于 256 时 plugin build 失败。预算或名额不足时回带 `Retry-After` 的 503，不读 body，计入 `kxed_livecell_upload_budget_reject_total`，当前占用见 `kxed_livecell_upload_in_flight_bytes`。预留发生在票据或 owner 凭据校验之后，凭据不符的请求不占预算。上传前后都重新校验 page、connection、CSRF、revision 和 viewer，页面已关闭或 revision 已变化时 fail closed；请求头 `X-Kxed-Guard` 回显页面 guard，作用与消息的 `guard` 字段相同。
+
+### 直传对象存储
+
+`FileUpload::direct()` 的文件选择框带 `data-livecell-upload-direct`，`kxed:upload` extension 改用直传：字节从浏览器直接 PUT 进对象存储，不经过本进程，不占 `max_in_flight_upload_bytes` 与 `max_upload_bytes`。需要 facade feature `livecell-object-store`，并且 AppState 里有能签名的 `ObjectStoreUploads`（`with_object_store_uploads()` 接 S3 时自带签名器）；没有它时两个端点回 500，签名器缺失同样回 500。三步都发生在一次 `$kxed.request.upload` 里，`upload.started/progress/completed/failed` 与中转上传相同，进度来自 PUT：
+
+1. `POST /_livecell/upload/direct` 带与 `/upload` 相同的凭据头，另带 `X-Kxed-Upload-Size`。page、connection、CSRF、revision 与 viewer 按 `/upload` 的授权段校验（外来 page 经 owner 的同一张票据校验，票据随即归还），申报大小为 0 或超过 `livecell.uploads.direct_max_bytes`（缺省 100 MiB）时回 413。通过后本机生成对象 key `<prefix>/<page>/<uuid>-<清洗后的文件名>`，签一个 10 分钟有效的 PUT URL，申报类型只保留 `type/subtype`（不合形状时用 `application/octet-stream`）并签进 URL 的 `Content-Type`。返回 `{url, content_type, token}`；`token` 是 `<对象 key>/<申报大小>/<MAC>`，MAC 由 `UploadTokenKey` 计算，覆盖对象 key、大小、page、字段与 viewer 的租户，与上传 token 分属两个域，互相顶替不了。
+2. 浏览器不带 cookie，按 `content_type` 设 `Content-Type` 后 PUT 到 `url`。发送期与等响应的期限同中转上传；存储拒绝时不重试，授权按失败处理。
+3. `POST /_livecell/upload/direct/complete` 带凭据头与 `X-Kxed-Upload-Token`。服务端只核对授权 token 与存储里的对象，不读 page 状态，任何节点都能处理：MAC 不是本 key 为请求里的 page、字段与当前 viewer 租户签发的，或对象不在前缀下、还没写入，一律回 404；对象大小与授权不符时删除对象并回 422。通过后按对象前 8 KiB 判定类型，返回 `UploadedFile`，`token` 是绑定租户的普通上传 token，浏览器再按中转上传的方式写进字段，字段的 `verify_token(uploads.verifier())` 照常校验它。
+
+预签名 PUT 限制不了请求体长度（`object_store` 的签名器不接受签 `Content-Length`），大小上限在签发时按申报值检查，写进存储的实际大小在回报时核对。拿到授权却没有回报的对象（浏览器中途关闭、超大或类型不符）不会进入任何字段，bucket 对 `livecell.uploads.prefix` 配置生命周期规则回收它们。浏览器直连存储的域名要加进页面 CSP 的 `connect-src`（`livecell.content_security_policy`），bucket 的 CORS 放行应用源的 `PUT` 与 `Content-Type` 请求头。
 
 ## 5. Wire protocol
 

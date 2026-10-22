@@ -1,4 +1,4 @@
-//! 真实 S3 兼容存储上的 `ObjectStoreUploads`：`ObjectStorePlugin` 建连接，经 UploadHandler 写入、读回、签名下载与删除。
+//! 真实 S3 兼容存储上的 `ObjectStoreUploads`：经 UploadHandler 写入、读回、签名下载与删除，以及浏览器直传的往返。
 //! 需要 `KXED_TEST_S3_ENDPOINT`、`KXED_TEST_S3_BUCKET`、`KXED_TEST_S3_ACCESS_KEY_ID` 与
 //! `KXED_TEST_S3_SECRET_ACCESS_KEY`，bucket 须已存在；缺任何一个直接失败。
 
@@ -6,7 +6,8 @@
 
 use kxed_core::testing::PluginHarness;
 use kxed_plugin_livecell::{
-    LiveErrorKind, LivecellPlugin, ObjectStoreUploads, UploadCredentials, UploadedFile,
+    ComponentEvent, EventCtx, Html, LiveComponent, LiveErrorKind, LiveResult, LivecellPlugin,
+    MountedPage, ObjectStoreUploads, RenderCtx, UploadCredentials, UploadedFile, Viewer,
 };
 use kxed_plugin_object_store::ObjectStorePlugin;
 use std::time::Duration;
@@ -21,26 +22,7 @@ async fn upload_s3_round_trips_signs_and_discards() {
     let endpoint = required("KXED_TEST_S3_ENDPOINT");
     let livecell = LivecellPlugin::new().with_object_store_uploads();
     let runtime = livecell.runtime();
-    let mut running = PluginHarness::new()
-        .config_override("object_store.s3.endpoint", endpoint.as_str())
-        .config_override("object_store.s3.bucket", required("KXED_TEST_S3_BUCKET"))
-        .config_override(
-            "object_store.s3.access_key_id",
-            required("KXED_TEST_S3_ACCESS_KEY_ID"),
-        )
-        .config_override(
-            "object_store.s3.secret_access_key",
-            required("KXED_TEST_S3_SECRET_ACCESS_KEY"),
-        )
-        .config_override(
-            "object_store.s3.allow_http",
-            endpoint.starts_with("http://"),
-        )
-        .config_override("livecell.uploads.prefix", "kxed-test")
-        .config_override(
-            "livecell.uploads.token_key",
-            "a2tra2tra2tra2tra2tra2tra2tra2tra2tra2tra2s=",
-        )
+    let mut running = s3_harness(&endpoint)
         .plugin(ObjectStorePlugin::new())
         .plugin(livecell)
         .boot()
@@ -77,6 +59,169 @@ async fn upload_s3_round_trips_signs_and_discards() {
     let gone = uploads.get(&stored.token, &viewer).await.unwrap_err();
     assert_eq!(gone.kind(), LiveErrorKind::NotFound);
     running.shutdown().await.unwrap();
+}
+
+struct Probe;
+
+impl LiveComponent for Probe {
+    async fn event(&mut self, _event: ComponentEvent, _ctx: &mut EventCtx<'_>) -> LiveResult {
+        Ok(())
+    }
+
+    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
+        Html::text("direct-upload-probe")
+    }
+}
+
+/// 浏览器直传的完整往返：签发授权、按签名 URL 直接 PUT 进存储、回报后读回；类型签进了 URL，换类型的 PUT 被存储拒绝。
+#[tokio::test]
+#[ignore = "needs an S3-compatible endpoint: set KXED_TEST_S3_ENDPOINT and its credentials"]
+async fn direct_upload_puts_to_s3_and_completes_into_a_token() {
+    let endpoint = required("KXED_TEST_S3_ENDPOINT");
+    let livecell = LivecellPlugin::new()
+        .with_object_store_uploads()
+        .page("/probe", || Probe)
+        .unwrap();
+    let runtime = livecell.runtime();
+    let mut running = s3_harness(&endpoint)
+        .plugin(ObjectStorePlugin::new())
+        .plugin(livecell)
+        .boot_http(axum::Router::new(), None)
+        .await
+        .expect("boot against the S3 endpoint");
+    let router = running.http().expect("http router");
+    let viewer = Viewer::anonymous();
+    let page = runtime.mount("/probe", None, viewer.clone()).await.unwrap();
+    let body = b"kxed direct upload";
+    let grant = post(
+        &router,
+        direct(
+            &page,
+            "/_livecell/upload/direct",
+            ("x-kxed-upload-size", &body.len().to_string()),
+        ),
+    )
+    .await;
+    let url = grant["url"].as_str().unwrap().to_owned();
+    assert_eq!(grant["content_type"], "text/plain");
+    assert_eq!(
+        put(&url, "application/octet-stream", body).await,
+        403,
+        "the content type is signed"
+    );
+    assert_eq!(put(&url, "text/plain", body).await, 200);
+    let token = grant["token"].as_str().unwrap();
+    let file = post(
+        &router,
+        direct(
+            &page,
+            "/_livecell/upload/direct/complete",
+            ("x-kxed-upload-token", token),
+        ),
+    )
+    .await;
+    assert_eq!(file["size"], body.len());
+    let uploads = running.state::<ObjectStoreUploads>().unwrap();
+    let stored = file["token"].as_str().unwrap();
+    assert_eq!(uploads.get(stored, &viewer).await.unwrap().as_ref(), body);
+    let written = UploadedFile {
+        token: stored.to_owned(),
+        name: "direct.txt".to_owned(),
+        content_type: "text/plain".to_owned(),
+        size: body.len() as u64,
+    };
+    discard(&runtime, written).await;
+    running.shutdown().await.unwrap();
+}
+
+fn s3_harness(endpoint: &str) -> PluginHarness {
+    PluginHarness::new()
+        .config_override("object_store.s3.endpoint", endpoint)
+        .config_override("object_store.s3.bucket", required("KXED_TEST_S3_BUCKET"))
+        .config_override(
+            "object_store.s3.access_key_id",
+            required("KXED_TEST_S3_ACCESS_KEY_ID"),
+        )
+        .config_override(
+            "object_store.s3.secret_access_key",
+            required("KXED_TEST_S3_SECRET_ACCESS_KEY"),
+        )
+        .config_override(
+            "object_store.s3.allow_http",
+            endpoint.starts_with("http://"),
+        )
+        .config_override("livecell.uploads.prefix", "kxed-test")
+        .config_override(
+            "livecell.uploads.token_key",
+            "a2tra2tra2tra2tra2tra2tra2tra2tra2tra2tra2s=",
+        )
+}
+
+fn direct(
+    page: &MountedPage,
+    path: &str,
+    extra: (&str, &str),
+) -> axum::http::Request<axum::body::Body> {
+    axum::http::Request::post(path)
+        .header("x-kxed-page", &page.page)
+        .header("x-kxed-connection", &page.connection)
+        .header("x-kxed-csrf", &page.csrf)
+        .header("x-kxed-revision", page.revision.to_string())
+        .header("x-kxed-upload-field", "field%3Aattachment")
+        .header("x-kxed-upload-name", "direct.txt")
+        .header("x-kxed-upload-type", "text%2Fplain")
+        .header(extra.0, extra.1)
+        .body(axum::body::Body::empty())
+        .unwrap()
+}
+
+async fn post(
+    router: &axum::Router,
+    request: axum::http::Request<axum::body::Body>,
+) -> serde_json::Value {
+    use tower::ServiceExt;
+    let response = router.clone().oneshot(request).await.unwrap();
+    let status = response.status();
+    let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    assert_eq!(
+        status,
+        axum::http::StatusCode::OK,
+        "{}",
+        String::from_utf8_lossy(&body)
+    );
+    serde_json::from_slice(&body).unwrap()
+}
+
+/// 浏览器那一步：只按签名 URL 发一次 PUT，不带任何存储凭据。轮次的存储是 `http://` 端点。
+async fn put(url: &str, content_type: &str, body: &[u8]) -> u16 {
+    let url = kxed_plugin_object_store::object_store::signer::Url::parse(url).unwrap();
+    let host = url.host_str().unwrap().to_owned();
+    let port = url.port_or_known_default().unwrap();
+    let target = format!("{}?{}", url.path(), url.query().unwrap_or_default());
+    let authority = match url.port() {
+        Some(port) => format!("{host}:{port}"),
+        None => host.clone(),
+    };
+    let length = body.len();
+    let head = format!("PUT {target} HTTP/1.1\r\nHost: {authority}\r\nContent-Type: {content_type}\r\nContent-Length: {length}\r\nConnection: close\r\n\r\n");
+    let body = body.to_vec();
+    tokio::task::spawn_blocking(move || {
+        use std::io::{Read, Write};
+        let mut stream = std::net::TcpStream::connect((host.as_str(), port)).unwrap();
+        stream.write_all(head.as_bytes()).unwrap();
+        stream.write_all(&body).unwrap();
+        let mut response = String::new();
+        let _ = stream.read_to_string(&mut response);
+        response
+            .split(' ')
+            .nth(1)
+            .and_then(|code| code.parse().ok())
+            .unwrap_or(0)
+    })
+    .await
+    .unwrap()
 }
 
 async fn discard(runtime: &kxed_plugin_livecell::LivecellRuntime, file: UploadedFile) {

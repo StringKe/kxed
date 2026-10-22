@@ -43,32 +43,66 @@ impl UploadTokenKey {
     pub fn sign(&self, reference: &str, viewer: &Viewer) -> String {
         format!(
             "{reference}/{}",
-            mac(&self.current, reference, viewer).to_hex()
+            mac(&self.current, None, reference, viewer).to_hex()
         )
     }
 
     /// 验签通过时返回签发时的对象引用；不是当前或旧 key 为这个租户签发的一律 `None`。
     pub fn open<'a>(&self, token: &'a str, viewer: &Viewer) -> Option<&'a str> {
-        let (reference, mac_hex) = token.rsplit_once('/')?;
-        let lower_hex = |byte: u8| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte);
-        if reference.is_empty() || mac_hex.len() != MAC_HEX_LEN || !mac_hex.bytes().all(lower_hex) {
-            return None;
-        }
-        let presented = blake3::Hash::from_hex(mac_hex).ok()?;
+        let (reference, presented) = split(token)?;
         std::iter::once(&self.current)
             .chain(&self.previous)
-            .any(|key| presented == mac(key, reference, viewer))
+            .any(|key| presented == mac(key, None, reference, viewer))
             .then_some(reference)
     }
+
+    /// 直传授权 token：MAC 另覆盖 `scope`（host 传 page 与字段），与 `sign` 的输入分属两个域，互相顶替不了。
+    #[doc(hidden)]
+    pub fn sign_scoped(&self, reference: &str, scope: &[&str], viewer: &Viewer) -> String {
+        let mac = mac(&self.current, Some(scope), reference, viewer);
+        format!("{reference}/{}", mac.to_hex())
+    }
+
+    #[doc(hidden)]
+    pub fn open_scoped<'a>(
+        &self,
+        token: &'a str,
+        scope: &[&str],
+        viewer: &Viewer,
+    ) -> Option<&'a str> {
+        let (reference, presented) = split(token)?;
+        std::iter::once(&self.current)
+            .chain(&self.previous)
+            .any(|key| presented == mac(key, Some(scope), reference, viewer))
+            .then_some(reference)
+    }
+}
+
+fn split(token: &str) -> Option<(&str, blake3::Hash)> {
+    let (reference, mac_hex) = token.rsplit_once('/')?;
+    let lower_hex = |byte: u8| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte);
+    if reference.is_empty() || mac_hex.len() != MAC_HEX_LEN || !mac_hex.bytes().all(lower_hex) {
+        return None;
+    }
+    Some((reference, blake3::Hash::from_hex(mac_hex).ok()?))
 }
 
 fn derive(secret: &[u8]) -> Option<Key> {
     (secret.len() >= MIN_SECRET_BYTES).then(|| blake3::derive_key(CONTEXT, secret))
 }
 
-/// 租户带长度前缀写入，`a` + `b/c` 与 `ab` + `/c` 不会得到同一段输入。
-fn mac(key: &Key, reference: &str, viewer: &Viewer) -> blake3::Hash {
+/// 租户与 scope 各段带长度前缀写入，`a` + `b/c` 与 `ab` + `/c` 不会得到同一段输入；
+/// scope 以标记 2 开头，与只覆盖租户的 0、1 两种开头区分。
+fn mac(key: &Key, scope: Option<&[&str]>, reference: &str, viewer: &Viewer) -> blake3::Hash {
     let mut hasher = blake3::Hasher::new_keyed(key);
+    if let Some(scope) = scope {
+        hasher.update(&[2]);
+        hasher.update(&(scope.len() as u64).to_le_bytes());
+        for part in scope {
+            hasher.update(&(part.len() as u64).to_le_bytes());
+            hasher.update(part.as_bytes());
+        }
+    }
     match viewer.tenant() {
         Some(tenant) => {
             hasher.update(&[1]);
@@ -149,5 +183,37 @@ mod tests {
         }
         assert!(UploadTokenKey::from_secret(&[0; 31]).is_none());
         assert_eq!(format!("{:?}", key(1)), "UploadTokenKey([REDACTED])");
+    }
+
+    #[test]
+    fn a_scoped_token_opens_only_for_its_scope_and_never_as_a_plain_token() {
+        let viewer = Viewer::authenticated("alice").with_tenant("7");
+        let scope = ["page-1", "field:attachment"];
+        let grant = key(1).sign_scoped("uploads/page-1/file.pdf/42", &scope, &viewer);
+        assert_eq!(
+            key(1).open_scoped(&grant, &scope, &viewer),
+            Some("uploads/page-1/file.pdf/42")
+        );
+        let rotated = key(2).with_previous(&key(1));
+        assert!(rotated.open_scoped(&grant, &scope, &viewer).is_some());
+        assert_eq!(key(1).open(&grant, &viewer), None);
+        let plain = key(1).sign("uploads/page-1/file.pdf/42", &viewer);
+        assert_eq!(key(1).open_scoped(&plain, &scope, &viewer), None);
+        let other_tenant = Viewer::authenticated("alice").with_tenant("9");
+        assert_eq!(key(1).open_scoped(&grant, &scope, &other_tenant), None);
+        for other in [
+            ["page-2", "field:attachment"].as_slice(),
+            &["page-1", "field:avatar"],
+            &["page-1field:", "attachment"],
+            &["page-1"],
+        ] {
+            assert_eq!(
+                key(1).open_scoped(&grant, other, &viewer),
+                None,
+                "{other:?}"
+            );
+        }
+        let resized = grant.replacen("/42/", "/43/", 1);
+        assert_eq!(key(1).open_scoped(&resized, &scope, &viewer), None);
     }
 }

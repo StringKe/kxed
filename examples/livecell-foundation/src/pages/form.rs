@@ -35,6 +35,13 @@ pub fn page_a(ctx: RenderCtx<'_>, name: &str) -> Html {
                 .accept("image/*")
                 .unverified_tokens(),
         ),
+        // 字节直接 PUT 进存储，不经过 Livecell 上传端点；回报换来的 token 按租户验签。
+        ctx.render(
+            FileUpload::make("attachment")
+                .label("Attachment")
+                .direct()
+                .verify_token(crate::direct_storage::accepts),
+        ),
         ctx.render(
             Repeater::make("members")
                 .label("Members")

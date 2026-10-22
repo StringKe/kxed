@@ -1,9 +1,13 @@
 mod admin;
 mod clock;
+mod direct_storage;
 mod notes;
 mod pages;
 mod upload;
 
+use kxed::axum::body::Bytes;
+use kxed::axum::extract::Path as RoutePath;
+use kxed::axum::http::HeaderMap;
 use kxed::plugins::livecell::LivecellPlugin;
 use kxed::plugins::security::SecurityPlugin;
 use kxed::prelude::*;
@@ -39,11 +43,16 @@ async fn main() -> kxed::Result<()> {
     let notes = notes::Notes::seed().with_app(plugin.app_ctx());
     admin::register(&plugin.runtime(), notes.clone())?;
     let clock = clock::ClockPlugin::new(plugin.runtime());
+    let storage = direct_storage::DemoStorage::default();
+    let uploads = storage.uploads()?;
+    let bucket = storage.clone();
     App::new()
         // 配置根取编译期 crate 目录只为仓库内从任意目录启动，应用不调用 `config`，按工作目录读取。
         .config(ConfigLoader::new().root(env!("CARGO_MANIFEST_DIR")))
         .provide(notes)
-        .routes(|router| {
+        // 直传端点从 AppState 取 `ObjectStoreUploads`；它不是 UploadHandler，Avatar 的中转上传不受影响。
+        .provide(uploads)
+        .routes(move |router| {
             router.route(
                 widgets::BROKEN_IMAGE,
                 get(|| async {
@@ -53,10 +62,21 @@ async fn main() -> kxed::Result<()> {
                     )
                 }),
             );
+            let bucket = bucket.clone();
+            router.route(
+                direct_storage::ROUTE,
+                put(
+                    move |RoutePath(key): RoutePath<String>, headers: HeaderMap, body: Bytes| {
+                        let bucket = bucket.clone();
+                        async move { bucket.put(key, headers, body).await }
+                    },
+                ),
+            );
         })
         .plugin(SecurityPlugin::new())
         .plugin(plugin)
         .plugin(clock)
+        .plugin(direct_storage::DemoStoragePlugin(storage))
         .run()
         .await
 }

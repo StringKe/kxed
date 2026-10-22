@@ -123,6 +123,11 @@ impl LivecellPlugin {
             RouteInfo::http([Method::GET], format!("{endpoint}/style.css")),
             RouteInfo::http([Method::GET], format!("{endpoint}/assets/{{*asset}}")),
         ];
+        #[cfg(feature = "object-store")]
+        routes.extend([
+            RouteInfo::http([Method::POST], format!("{endpoint}/upload/direct")),
+            RouteInfo::http([Method::POST], format!("{endpoint}/upload/direct/complete")),
+        ]);
         routes.extend(
             self.runtime
                 .paths()

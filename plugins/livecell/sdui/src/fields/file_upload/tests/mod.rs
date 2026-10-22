@@ -236,6 +236,15 @@ fn append_mode_hands_the_merge_to_the_server_instead_of_reading_get() {
 }
 
 #[test]
+fn direct_mode_marks_the_picker_and_keeps_the_same_field_target() {
+    let direct = render(json!({}), FileUpload::make("docs").multiple().direct());
+    let relayed = render(json!({}), FileUpload::make("docs").multiple());
+    assert!(direct.contains("data-livecell-upload=\"field:docs\""));
+    assert!(direct.contains("data-livecell-upload-direct"));
+    assert!(!relayed.contains("data-livecell-upload-direct"));
+}
+
+#[test]
 fn list_actions_can_be_turned_off() {
     let html = render(
         json!({"docs": [file("t/a.png", "a.png", "image/png", 1024)]}),

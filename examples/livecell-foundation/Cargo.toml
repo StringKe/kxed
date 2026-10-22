@@ -6,10 +6,10 @@ rust-version.workspace = true
 publish = false
 
 [dependencies]
-kxed = { workspace = true, features = ["livecell-fly", "security"] }
+kxed = { workspace = true, features = ["livecell-fly", "livecell-object-store", "security"] }
 
 [dev-dependencies]
-kxed = { workspace = true, features = ["livecell-fly", "security", "testing"] }
+kxed = { workspace = true, features = ["livecell-fly", "livecell-object-store", "security", "testing"] }
 
 [lints]
 workspace = true

@@ -33,6 +33,13 @@ impl FileUpload {
         self
     }
 
+    /// 浏览器把字节直接 PUT 进对象存储，不经过本进程：需要 host 提供能签名的 `ObjectStoreUploads`。
+    /// 回报的对象经服务端核对后换成普通上传 token，字段照常挂 `verify_token` 校验它。
+    pub fn direct(mut self) -> Self {
+        self.direct = true;
+        self
+    }
+
     /// 单文件体积上限，单位 KB。超限的描述符渲染成被拒说明，字段校验同时报错。
     /// 判定依据是描述符里客户端可写的 `size`，真实字节上限由 UploadHandler 执行。
     pub fn max_size(mut self, kilobytes: impl IntoClosure<u64>) -> Self {

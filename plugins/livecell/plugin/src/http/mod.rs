@@ -67,6 +67,10 @@ pub(super) fn router(
     });
     let mut router = Router::new().route(endpoint, methods);
     let upload_tasks = upload::UploadTasks::new(tasks, runtime.config().max_in_flight_uploads);
+    #[cfg(feature = "object-store")]
+    {
+        router = direct_routes(router, endpoint, &runtime, &slot, &upload_tasks);
+    }
     router = router.route(
         &format!("{endpoint}/upload"),
         post(move |ctx: AppCtx, request: Request| {
@@ -102,4 +106,38 @@ pub(super) fn router(
         );
     }
     router
+}
+
+/// 直传端点只读 AppState 里的 `ObjectStoreUploads`，没有它时回 `UploadUnavailable`。
+#[cfg(feature = "object-store")]
+fn direct_routes(
+    router: Router,
+    endpoint: &str,
+    runtime: &Arc<LivecellRuntime>,
+    slot: &Arc<ForwardSlot>,
+    tasks: &upload::UploadTasks,
+) -> Router {
+    let grant_runtime = runtime.clone();
+    let grant_slot = slot.clone();
+    let complete_slot = slot.clone();
+    let tasks = tasks.clone();
+    router
+        .route(
+            &format!("{endpoint}/upload/direct"),
+            post(move |ctx: AppCtx, request: Request| {
+                let runtime = grant_runtime.clone();
+                let forward = grant_slot.get();
+                let tasks = tasks.clone();
+                async move {
+                    upload::direct::grant(runtime.as_ref(), forward, &tasks, ctx, request).await
+                }
+            }),
+        )
+        .route(
+            &format!("{endpoint}/upload/direct/complete"),
+            post(move |ctx: AppCtx, request: Request| {
+                let forward = complete_slot.get();
+                async move { upload::direct::complete(forward, ctx, request).await }
+            }),
+        )
 }

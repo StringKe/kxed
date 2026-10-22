@@ -76,6 +76,8 @@ Count 按钮每次点击加一并弹一条 toast。通知由 SDUI 的 `notificat
 
 Avatar 字段的 `UploadHandler`（`src/upload.rs`）按文件头判定类型，只接受 PNG、JPEG、GIF 与 WebP，单个文件最多 5 MiB。客户端声明的 content type 与 `accept="image/*"` 都不参与判定，响应里的 content type 取自文件头。字节存进进程内存，token 是 `memory:<page>/<field>`：同一 page 字段再次上传会替换旧文件，全部上传合计超过 64 MiB 或 4096 条时淘汰最早的条目，匿名页面反复上传不会让内存无界增长。上传成功后页面出现 `Uploaded <文件名>`，非图片文件被 handler 拒绝。
 
+Attachment 字段是 `FileUpload::direct()`：浏览器先向 `/_livecell/upload/direct` 申请授权，再把字节 PUT 到签名 URL，最后向 `/_livecell/upload/direct/complete` 回报，文件出现在字段的列表里。示例没有 S3，`src/direct_storage.rs` 用进程内对象存储加一个把签名 URL 指回本进程 `/demo-storage/<key>` 的签名器，每个 URL 只能用一次，Content-Type 必须与签名时一致；它以 `App::provide` 放进 AppState，不替换 Avatar 的 `UploadHandler`。演示路由同样受 `server.http.max_body_bytes`（缺省 2 MiB）约束，接 S3 时字节不经过本进程，没有这个限制。
+
 ### `/users` 表格
 
 23 行内存数据，每页 5 行。搜索框搜 `name` 与 `email`，`name`、`email`、`team.name`、`role`、`joined_at` 五列可排序，`email` 与 `joined_at` 可显隐、`team.name` 默认隐藏，`role` 可按值筛选并可分组，`active` 是三态筛选。`joined_at` 列按查看者的时区显示加入日期：服务端写 UTC 的日期，加入时刻是 UTC 20:30，东八区的浏览器里显示成第二天。汇总行由数据源在筛选后的整个结果集上算一次，翻页不改变它。
