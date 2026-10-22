@@ -232,7 +232,7 @@ impl SqlTaskStore {
             return record::snapshot(&row).map(Inspection::Found);
         }
         Ok(Inspection::Expired {
-            expired_at_unix_millis: expires,
+            expired_at_unix_ms: expires,
         })
     }
 

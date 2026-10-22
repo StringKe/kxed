@@ -14,7 +14,7 @@ fn probe(wait: bool) -> Probe {
 
 async fn cursor(fixture: &DatabaseFixture, id: CronScheduleId) -> Option<i64> {
     let stored = fixture.store.get_cron(id).await.unwrap();
-    stored.expect("schedule is retained").next_due_unix_millis
+    stored.expect("schedule is retained").next_due_unix_ms
 }
 
 async fn fired(handle: &CronHandle<Probe>) -> Vec<i64> {
@@ -23,7 +23,7 @@ async fn fired(handle: &CronHandle<Probe>) -> Vec<i64> {
             Ok(records) => {
                 return records
                     .iter()
-                    .map(|record| record.occurrence_id().scheduled_unix_millis())
+                    .map(|record| record.occurrence_id().scheduled_unix_ms())
                     .collect()
             }
             Err(CronReadError::Storage(
@@ -53,7 +53,7 @@ async fn a_latest_misfire_fires_only_the_newest_missed_occurrence() {
         .unwrap();
     let first = cursor(&fixture, handle.id()).await.unwrap();
     original.service.shutdown().await.unwrap();
-    until_async(async || fixture.store.clock_unix_millis().await.unwrap() >= first + 2_100).await;
+    until_async(async || fixture.store.clock_unix_ms().await.unwrap() >= first + 2_100).await;
     let restarted = Host::new(Arc::new(fixture.reconnect().await), 2).await;
     let recovered = restarted
         .service
@@ -62,7 +62,7 @@ async fn a_latest_misfire_fires_only_the_newest_missed_occurrence() {
         .unwrap();
     let records = wait_occurrences(&recovered, 1).await;
     recovered.cancel().await.unwrap();
-    let earliest = records[0].occurrence_id().scheduled_unix_millis();
+    let earliest = records[0].occurrence_id().scheduled_unix_ms();
     assert!(
         earliest >= first + 2_000,
         "missed occurrences {first} and {} must merge into the newest one, fired {earliest}",
@@ -90,7 +90,7 @@ async fn a_skip_misfire_drops_an_occurrence_later_than_the_grace() {
     assert_ne!(skipping.id(), catching_up.id());
     let due = cursor(&fixture, skipping.id()).await.unwrap();
     original.service.shutdown().await.unwrap();
-    until_async(async || fixture.store.clock_unix_millis().await.unwrap() >= due + 1_500).await;
+    until_async(async || fixture.store.clock_unix_ms().await.unwrap() >= due + 1_500).await;
     let mut late = settings();
     late.cron_misfire_grace = Duration::from_millis(500);
     let restarted = Host::with_settings(Arc::new(fixture.reconnect().await), 2, late).await;
@@ -100,7 +100,7 @@ async fn a_skip_misfire_drops_an_occurrence_later_than_the_grace() {
         .await
         .unwrap();
     let records = wait_occurrences(&caught_up, 1).await;
-    assert_eq!(records[0].occurrence_id().scheduled_unix_millis(), due);
+    assert_eq!(records[0].occurrence_id().scheduled_unix_ms(), due);
     until_async(async || cursor(&fixture, skipping.id()).await.is_none()).await;
     let skipped = restarted
         .service
@@ -133,10 +133,10 @@ async fn overlap_skip_and_queue_hold_back_occurrences_while_the_previous_one_run
     };
     let skip_first = wait_occurrences(skip, 1).await[0]
         .occurrence_id()
-        .scheduled_unix_millis();
+        .scheduled_unix_ms();
     let queue_first = wait_occurrences(queue, 1).await[0]
         .occurrence_id()
-        .scheduled_unix_millis();
+        .scheduled_unix_ms();
 
     until_async(async || {
         cursor(&fixture, skip.id())
@@ -163,7 +163,7 @@ async fn overlap_skip_and_queue_hold_back_occurrences_while_the_previous_one_run
     host.state.gate.add_permits(4_096);
     let queued = wait_occurrences(queue, 2).await;
     assert_eq!(
-        queued[1].occurrence_id().scheduled_unix_millis(),
+        queued[1].occurrence_id().scheduled_unix_ms(),
         queue_first + 1_000
     );
     for handle in &handles {

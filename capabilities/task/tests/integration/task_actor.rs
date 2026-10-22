@@ -181,13 +181,13 @@ async fn a_frame_without_an_actor_runs_as_system() {
         task_id: TaskId::from_bytes([6; 16]),
         attempt: 0,
         origin: TaskOrigin::Instance(InstanceTrigger::Now),
-        context_deadline_unix_millis: None,
+        context_deadline_unix_ms: None,
         idempotency_key: None,
         result_limit: 1_024,
         payload: support::payload(&WhoRuns),
         affinity: None,
         actor: None,
-        attempt_deadline_unix_millis: None,
+        attempt_deadline_unix_ms: None,
         trace: None,
     };
     let frame = Bytes::from(postcard::to_allocvec(&request).unwrap());

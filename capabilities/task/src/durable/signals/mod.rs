@@ -69,8 +69,8 @@ impl Signals {
     }
 
     /// 未到期的任务此刻领取不到，唤醒只会多一次空领取；到期后由存储轮询领取。
-    pub fn admitted_due(&self, mode: TaskMode, due_unix_millis: i64) {
-        if super::envelope::unix_millis(SystemTime::now()).is_ok_and(|now| due_unix_millis <= now) {
+    pub fn admitted_due(&self, mode: TaskMode, due_unix_ms: i64) {
+        if super::envelope::unix_ms(SystemTime::now()).is_ok_and(|now| due_unix_ms <= now) {
             self.admitted(mode);
         }
     }

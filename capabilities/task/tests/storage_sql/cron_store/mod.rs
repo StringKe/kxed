@@ -13,7 +13,7 @@ fn schedule(first: i64) -> CronAdmission {
         task_type: declaration(),
         input: Bytes::from_static(b"cron template"),
         fingerprint: *blake3::hash(b"cron template").as_bytes(),
-        first_due_unix_millis: first,
+        first_due_unix_ms: first,
         actor: Actor::system(),
     }
 }
@@ -22,8 +22,8 @@ fn advance(record: &StoredCronSchedule, next: Option<i64>) -> CronAdvance {
     CronAdvance {
         id: record.admission.id,
         incarnation: record.incarnation,
-        scheduled_unix_millis: record.next_due_unix_millis.unwrap(),
-        next_due_unix_millis: next,
+        scheduled_unix_ms: record.next_due_unix_ms.unwrap(),
+        next_due_unix_ms: next,
         task: admission(),
         retention: Duration::from_secs(60),
         admit: true,

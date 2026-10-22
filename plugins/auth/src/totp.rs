@@ -143,12 +143,12 @@ impl TotpSecret {
 
     /// 前后各容忍一步时钟漂移，只接受晚于 `last_step`（上次成功的 step）的码，返回命中的 step；
     /// 调用方按「已存 step 早于它」条件写回，同一个码在窗口内不能用第二次。
-    pub fn verify(&self, code: &str, unix_seconds: i64, last_step: Option<i64>) -> Option<i64> {
+    pub fn verify(&self, code: &str, unix_secs: i64, last_step: Option<i64>) -> Option<i64> {
         let code = code.trim();
         if !is_totp_code(code) {
             return None;
         }
-        let current = unix_seconds.div_euclid(TOTP_STEP_SECONDS);
+        let current = unix_secs.div_euclid(TOTP_STEP_SECONDS);
         (current - 1..=current + 1)
             .filter(|step| last_step.is_none_or(|last| *step > last))
             .find(|step| bool::from(self.code(*step).as_bytes().ct_eq(code.as_bytes())))

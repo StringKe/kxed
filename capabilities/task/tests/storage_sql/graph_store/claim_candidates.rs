@@ -83,7 +83,7 @@ async fn a_saturated_graph_does_not_delay_claims_of_later_ready_tasks() {
     request.limit = 2;
     assert_eq!(fixture.store.claim(request.clone()).await.unwrap().len(), 2);
     let mut ready = super::super::support::admission();
-    ready.due_unix_millis = 1;
+    ready.due_unix_ms = 1;
     fixture.store.admit(ready.clone()).await.unwrap();
     request
         .declarations

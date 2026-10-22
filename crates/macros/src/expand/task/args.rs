@@ -26,7 +26,7 @@ pub(super) struct Arguments {
 /// `rate = "60/1m"`：每个窗口的条数与窗口毫秒数。
 pub(super) struct Rate {
     pub limit: u32,
-    pub window_millis: u64,
+    pub window_ms: u64,
 }
 
 /// 键模板与它引用的 Task 字段，互斥键与唯一键共用；没有引用字段时 `key` 就是整个键。

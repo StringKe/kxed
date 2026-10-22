@@ -103,7 +103,7 @@ impl AuthSessions {
         Ok(AuthAudit {
             now: now()?,
             by: actor.stamp(self.actor_id).map_err(|_| AuthError::Invalid)?,
-            retention_seconds: self.config.revoked_retention.as_secs(),
+            retention_secs: self.config.revoked_retention.as_secs(),
         })
     }
 

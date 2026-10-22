@@ -11,7 +11,7 @@ fn progress(
 ) -> TaskCheckpoint {
     TaskCheckpoint {
         input: Bytes::from_static(input),
-        due_unix_millis: 0,
+        due_unix_ms: 0,
         status,
         attempt,
         sequence,

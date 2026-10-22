@@ -14,7 +14,7 @@ async fn retained_occurrences_are_paginated_and_all_storage_cleanup_shares_one_b
     let fixture = DatabaseFixture::new().await;
     let mut record = fixture.store.register_cron(schedule(0)).await.unwrap();
     for due in [0, 1_000] {
-        record.next_due_unix_millis = Some(due);
+        record.next_due_unix_ms = Some(due);
         assert!(fixture
             .store
             .advance_cron(advance(&record, Some(due + 1_000)))

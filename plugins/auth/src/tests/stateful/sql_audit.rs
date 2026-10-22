@@ -19,7 +19,7 @@ pub(super) async fn soft_deletion(database: &DatabaseConnection, namespace: &str
     };
     let auth = super::sessions(store.clone(), config);
     let short = LoginOptions {
-        lifetime_seconds: Some(10),
+        lifetime_secs: Some(10),
         ..LoginOptions::default()
     };
     let token = auth

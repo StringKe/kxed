@@ -147,8 +147,8 @@ pub struct LoginOptions {
     pub device: String,
     /// 缺省 `["*"]`，token 带账户的全部角色与权限；要收窄时列出可用的权限，写空表则什么都不放行。
     pub abilities: Vec<String>,
-    pub lifetime_seconds: Option<u64>,
-    pub idle_seconds: Option<u64>,
+    pub lifetime_secs: Option<u64>,
+    pub idle_secs: Option<u64>,
     pub policy: LoginPolicy,
     /// cookie 登录的「记住我」：期限取 `remember_lifetime`、不闲置过期，session cookie 跨浏览器重启保留；token 签发不接受。
     pub remember: bool,
@@ -159,8 +159,8 @@ impl Default for LoginOptions {
         Self {
             device: String::new(),
             abilities: vec!["*".to_owned()],
-            lifetime_seconds: None,
-            idle_seconds: None,
+            lifetime_secs: None,
+            idle_secs: None,
             policy: LoginPolicy::default(),
             remember: false,
         }
@@ -179,7 +179,7 @@ pub struct AuthSessionInfo {
     pub created_at: i64,
     pub expires_at: i64,
     pub last_seen_at: i64,
-    pub idle_seconds: u64,
+    pub idle_secs: u64,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -194,11 +194,11 @@ pub struct StoredAuthSession {
 impl StoredAuthSession {
     pub fn is_active(&self, now: i64) -> bool {
         self.info.expires_at > now
-            && (self.info.idle_seconds == 0
+            && (self.info.idle_secs == 0
                 || self
                     .info
                     .last_seen_at
-                    .saturating_add(self.info.idle_seconds as i64)
+                    .saturating_add(self.info.idle_secs as i64)
                     > now)
     }
 
@@ -222,12 +222,12 @@ impl StoredAuthSession {
     }
 }
 
-/// 一次写入的时刻、操作者与撤销后的保留期；`retention_seconds` 为 0 时撤销直接删除记录。
+/// 一次写入的时刻、操作者与撤销后的保留期；`retention_secs` 为 0 时撤销直接删除记录。
 #[derive(Clone, Debug)]
 pub struct AuthAudit {
     pub now: i64,
     pub by: Stamp,
-    pub retention_seconds: u64,
+    pub retention_secs: u64,
 }
 
 pub struct IssuedToken {

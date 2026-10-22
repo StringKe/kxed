@@ -86,8 +86,8 @@ impl TaskService {
             .namesakes(T::NAME, T::VERSION, name)
             .iter()
             .filter_map(|record| record.label.as_ref())
-            .map(|label| label.declared_unix_millis.saturating_add(1))
-            .fold(now_unix_millis(), u64::max);
+            .map(|label| label.declared_unix_ms.saturating_add(1))
+            .fold(now_unix_ms(), u64::max);
         let inserted = self
             .insert_cron_template(CronTemplateInput {
                 kind: T::KEY,
@@ -101,7 +101,7 @@ impl TaskService {
                 incarnation: None,
                 label: Some(CronLabel {
                     name: name.to_owned(),
-                    declared_unix_millis: declared,
+                    declared_unix_ms: declared,
                 }),
             })
             .await?;
@@ -139,10 +139,7 @@ impl TaskService {
         };
         let namesakes = self.namesakes(record.task, record.version, &label.name);
         let newest = namesakes.iter().max_by_key(|candidate| {
-            let declared = candidate
-                .label
-                .as_ref()
-                .map(|label| label.declared_unix_millis);
+            let declared = candidate.label.as_ref().map(|label| label.declared_unix_ms);
             (declared, candidate.id)
         });
         let Some(newest) = newest.cloned() else {
@@ -166,7 +163,7 @@ impl TaskService {
     }
 }
 
-fn now_unix_millis() -> u64 {
+fn now_unix_ms() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |elapsed| {

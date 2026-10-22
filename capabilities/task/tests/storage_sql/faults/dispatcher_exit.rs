@@ -25,7 +25,7 @@ async fn an_aborted_dispatcher_releases_its_leases_before_shutdown_returns() {
         .await
         .unwrap();
     until(|| !host.state.attempts.lock().unwrap().is_empty()).await;
-    store.slow_release_millis.store(200, Ordering::Release);
+    store.slow_release_ms.store(200, Ordering::Release);
     assert!(host
         .service
         .shutdown_for(Duration::from_millis(50))

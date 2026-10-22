@@ -19,7 +19,7 @@ pub(in crate::storage::sql) async fn ensure(
             kind BIGINT NOT NULL,
             name VARCHAR(128) NOT NULL,
             state BIGINT NOT NULL,
-            until_unix_millis BIGINT NOT NULL,
+            until_unix_ms BIGINT NOT NULL,
             payload VARCHAR(2048) NOT NULL,
             PRIMARY KEY (namespace, kind, name)
         ){options}"

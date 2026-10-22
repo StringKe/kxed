@@ -10,7 +10,7 @@ const JUMP_TOLERANCE: Duration = Duration::from_secs(1);
 
 #[derive(Clone, Copy)]
 struct Sample {
-    store_millis: i64,
+    store_ms: i64,
     at: Instant,
     round_trip: Duration,
 }
@@ -35,16 +35,16 @@ pub(super) async fn watch(
         }
         let sent = Instant::now();
         let sampled = tokio::time::timeout(deadline, store.clock()).await;
-        let Ok(Ok(store_millis)) = sampled else {
+        let Ok(Ok(store_ms)) = sampled else {
             metrics.record_storage_error(StorageOperation::Health);
             continue;
         };
         let sample = Sample {
-            store_millis,
+            store_ms,
             at: Instant::now(),
             round_trip: sent.elapsed(),
         };
-        metrics.set_clock_offset(store_millis.saturating_sub(wall_millis()));
+        metrics.set_clock_offset(store_ms.saturating_sub(wall_ms()));
         if let Some(previous) = previous {
             observe(&metrics, previous, sample);
         }
@@ -55,8 +55,8 @@ pub(super) async fn watch(
 fn observe(metrics: &TaskMetrics, previous: Sample, current: Sample) {
     let elapsed = millis(current.at.saturating_duration_since(previous.at));
     let drift = current
-        .store_millis
-        .saturating_sub(previous.store_millis.saturating_add(elapsed));
+        .store_ms
+        .saturating_sub(previous.store_ms.saturating_add(elapsed));
     let tolerance = millis(JUMP_TOLERANCE + previous.round_trip + current.round_trip);
     if drift.abs() <= tolerance {
         return;
@@ -74,7 +74,7 @@ fn millis(duration: Duration) -> i64 {
     i64::try_from(duration.as_millis()).unwrap_or(i64::MAX)
 }
 
-fn wall_millis() -> i64 {
+fn wall_ms() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, millis)

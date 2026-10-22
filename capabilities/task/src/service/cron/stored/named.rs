@@ -91,10 +91,10 @@ impl TaskService {
                             .with_policy_of(&template)
                     })
                     .filter(|stored| template.is_same_plan(stored))
-                    .and(record.next_due_unix_millis);
-                previous = Some((record.incarnation, record.next_due_unix_millis));
+                    .and(record.next_due_unix_ms);
+                previous = Some((record.incarnation, record.next_due_unix_ms));
             }
-            let now = tokio::time::timeout_at(deadline, durable.store.clock_unix_millis())
+            let now = tokio::time::timeout_at(deadline, durable.store.clock_unix_ms())
                 .await
                 .map_err(unavailable)?
                 .map_err(CronScheduleError::Storage)?;
@@ -110,7 +110,7 @@ impl TaskService {
                 task_type: task_type.clone(),
                 input: input.clone(),
                 fingerprint,
-                first_due_unix_millis: first,
+                first_due_unix_ms: first,
                 actor: kxed_core::audit::current_actor(),
             };
             let record = match previous {

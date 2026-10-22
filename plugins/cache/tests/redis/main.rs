@@ -111,7 +111,7 @@ fn lock_key(prefix: &str, key: &str) -> String {
     format!("kxed:cache:{prefix}:lock:{key}")
 }
 
-async fn remaining_millis(pool: &RedisPool, key: &str) -> i64 {
+async fn remaining_ms(pool: &RedisPool, key: &str) -> i64 {
     pool.pttl(key).await.unwrap()
 }
 
@@ -135,7 +135,7 @@ async fn expiry_follows_time_to_live_or_time_to_idle() {
         boot(harness(&live).config_override("cache.time_to_live", "1s")).await;
     let pool = running.state::<RedisPool>().unwrap();
     cache.insert("k", &b"v"[..]).await.unwrap();
-    let ttl = remaining_millis(&pool, &value_key(&live, "k")).await;
+    let ttl = remaining_ms(&pool, &value_key(&live, "k")).await;
     // -2 表示负载下 key 已经到期，-1 才说明写入没有带期限。
     assert!(
         ttl != -1 && ttl <= 1_000,
@@ -158,9 +158,9 @@ async fn expiry_follows_time_to_live_or_time_to_idle() {
     let key = value_key(&idle, "k");
     cache.insert("k", &b"v"[..]).await.unwrap();
     let _: i64 = pool.pexpire(key.as_str(), 5_000, None).await.unwrap();
-    assert!(remaining_millis(&pool, &key).await <= 5_000);
+    assert!(remaining_ms(&pool, &key).await <= 5_000);
     assert!(cache.get("k").await.unwrap().is_some());
-    let extended = remaining_millis(&pool, &key).await;
+    let extended = remaining_ms(&pool, &key).await;
     assert!(
         extended > 30_000,
         "a hit resets the idle deadline to time_to_idle: {extended}"
@@ -185,7 +185,7 @@ async fn expiry_follows_time_to_live_or_time_to_idle() {
     let pool = running.state::<RedisPool>().unwrap();
     cache.insert("k", &b"v"[..]).await.unwrap();
     assert!(cache.get("k").await.unwrap().is_some());
-    let clamped = remaining_millis(&pool, &value_key(&both, "k")).await;
+    let clamped = remaining_ms(&pool, &value_key(&both, "k")).await;
     assert!(
         clamped != -1 && clamped <= 2_000,
         "hits never extend past time_to_live: {clamped}"

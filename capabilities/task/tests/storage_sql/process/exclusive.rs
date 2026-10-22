@@ -32,7 +32,7 @@ async fn three_processes_run_one_task_per_exclusive_key_and_a_killed_holder_rele
     let mut tasks = Vec::new();
     for _ in 0..3 {
         let task = producer
-            .submit(ProcessTask { delay_millis: 600 })
+            .submit(ProcessTask { delay_ms: 600 })
             .max_result(128)
             .exclusive("ledger")
             .after(Duration::from_millis(300))

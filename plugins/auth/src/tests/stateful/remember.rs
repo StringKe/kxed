@@ -44,7 +44,7 @@ async fn a_remembered_login_outlives_the_session_lifetime_until_revoked_or_resta
 
     let info = auth.login(&session, alice(0), remembered()).await.unwrap();
     assert_eq!(info.expires_at - info.created_at, 30 * DAY);
-    assert_eq!(info.idle_seconds, 0, "a remembered login never idles out");
+    assert_eq!(info.idle_secs, 0, "a remembered login never idles out");
     let Some(Expiry::AtDateTime(until)) = session.expiry() else {
         panic!("a remembered login gives the cookie a persistent expiry");
     };
@@ -100,7 +100,7 @@ async fn plain_logins_keep_the_session_lifetime_and_tokens_refuse_remember() {
         .await
         .unwrap();
     assert_eq!(info.expires_at - info.created_at, DAY);
-    assert_eq!(info.idle_seconds, 1_800);
+    assert_eq!(info.idle_secs, 1_800);
     let reopened = Session::new(session.id(), records.clone(), None);
     assert_eq!(reopened.get::<i64>(PERSIST_UNTIL_KEY).await.unwrap(), None);
 
@@ -120,7 +120,7 @@ async fn plain_logins_keep_the_session_lifetime_and_tokens_refuse_remember() {
         .await
         .unwrap();
     assert!(switched.expires_at - switched.created_at > DAY);
-    assert_eq!(switched.idle_seconds, 0);
+    assert_eq!(switched.idle_secs, 0);
     running.shutdown().await.unwrap();
 }
 

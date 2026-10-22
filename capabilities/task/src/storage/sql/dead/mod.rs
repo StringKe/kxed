@@ -49,10 +49,10 @@ impl SqlTaskStore {
     ) -> Result<Vec<StoredDeadLetter>, TaskStoreError> {
         scan.validate()?;
         let mut query = Query::select()
-            .columns(["id", "kind", "name", "version", "dead_unix_millis"])
+            .columns(["id", "kind", "name", "version", "dead_unix_ms"])
             .from(TABLE)
             .cond_where(self.dead())
-            .order_by("dead_unix_millis", Order::Asc)
+            .order_by("dead_unix_ms", Order::Asc)
             .order_by("id", Order::Asc)
             .to_owned();
         if let Some(name) = scan.name {
@@ -60,10 +60,10 @@ impl SqlTaskStore {
         }
         if let Some(after) = scan.after {
             query
-                .and_where(Expr::col("dead_unix_millis").gte(after.dead_unix_millis))
+                .and_where(Expr::col("dead_unix_ms").gte(after.dead_unix_ms))
                 .cond_where(
                     Cond::any()
-                        .add(Expr::col("dead_unix_millis").gt(after.dead_unix_millis))
+                        .add(Expr::col("dead_unix_ms").gt(after.dead_unix_ms))
                         .add(Expr::col("id").gt(after.id.to_string())),
                 );
         }
@@ -126,6 +126,6 @@ fn dead_letter(row: &QueryResult) -> Result<StoredDeadLetter, TaskStoreError> {
     Ok(StoredDeadLetter {
         id: record::task_id(row)?,
         task_type: task_type(row)?,
-        dead_unix_millis: row.try_get("", "dead_unix_millis").map_err(corrupt)?,
+        dead_unix_ms: row.try_get("", "dead_unix_ms").map_err(corrupt)?,
     })
 }

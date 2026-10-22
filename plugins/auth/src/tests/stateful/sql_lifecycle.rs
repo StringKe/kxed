@@ -63,7 +63,7 @@ async fn shared_database_tokens_are_issued_revoked_and_expired_across_connection
     assert!(first.sessions("alice").await.unwrap().is_empty());
 
     let short = LoginOptions {
-        lifetime_seconds: Some(2),
+        lifetime_secs: Some(2),
         ..LoginOptions::default()
     };
     let expiring = first

@@ -25,7 +25,7 @@ fn keyed(key: &str) -> TaskAdmission {
         id: TaskId::from_bytes(*uuid::Uuid::new_v4().as_bytes()),
         task_type: task_type(),
         input: Bytes::from_static(b"input"),
-        due_unix_millis: 0,
+        due_unix_ms: 0,
         scheduled: false,
         idempotency: None,
         fingerprint: *blake3::hash(b"input").as_bytes(),

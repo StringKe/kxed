@@ -137,7 +137,7 @@ impl<A: TotpAccounts> TotpSetup<A> {
         let secret = TotpSecret::from_base32(&setup.secret)?;
         let limit_key = format!("{}:{subject}", self.guard);
         admit_two_factor(&self.limiter, &limit_key).await?;
-        let Some(step) = secret.verify(code, unix_seconds()?, None) else {
+        let Some(step) = secret.verify(code, unix_secs()?, None) else {
             return Err(code_invalid());
         };
         let (codes, hashes) = fresh_recovery_codes()?;
@@ -226,7 +226,7 @@ fn code_invalid() -> AppErr {
         .with_code("totp_invalid_code")
 }
 
-fn unix_seconds() -> Result<i64, AuthError> {
+fn unix_secs() -> Result<i64, AuthError> {
     kxed_core::clock::now()
         .duration_since(UNIX_EPOCH)
         .ok()

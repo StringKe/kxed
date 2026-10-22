@@ -6,8 +6,8 @@ use std::time::Duration;
 
 const WIDE_TASK_TABLE: [&str; 5] = [
     "DROP TABLE kxed_task_records",
-    "CREATE TABLE kxed_task_records (namespace VARCHAR(128) NOT NULL, id VARCHAR(32) NOT NULL, incarnation VARCHAR(32) NOT NULL, format_version BIGINT NOT NULL, kind BIGINT NOT NULL, name VARCHAR(512) NOT NULL, version BIGINT NOT NULL, input BLOB NOT NULL, due_unix_millis BIGINT NOT NULL, scheduled BIGINT NOT NULL, state BIGINT NOT NULL, idempotency VARCHAR(64), fingerprint VARCHAR(64) NOT NULL, generation BIGINT NOT NULL, owner VARCHAR(32), lease_until BIGINT NOT NULL, result BLOB, expires BIGINT NOT NULL, PRIMARY KEY (namespace, id), UNIQUE (namespace, idempotency))",
-    "CREATE INDEX kxed_task_due ON kxed_task_records (namespace, state, due_unix_millis, id)",
+    "CREATE TABLE kxed_task_records (namespace VARCHAR(128) NOT NULL, id VARCHAR(32) NOT NULL, incarnation VARCHAR(32) NOT NULL, format_version BIGINT NOT NULL, kind BIGINT NOT NULL, name VARCHAR(512) NOT NULL, version BIGINT NOT NULL, input BLOB NOT NULL, due_unix_ms BIGINT NOT NULL, scheduled BIGINT NOT NULL, state BIGINT NOT NULL, idempotency VARCHAR(64), fingerprint VARCHAR(64) NOT NULL, generation BIGINT NOT NULL, owner VARCHAR(32), lease_until BIGINT NOT NULL, result BLOB, expires BIGINT NOT NULL, PRIMARY KEY (namespace, id), UNIQUE (namespace, idempotency))",
+    "CREATE INDEX kxed_task_due ON kxed_task_records (namespace, state, due_unix_ms, id)",
     "CREATE INDEX kxed_task_lease ON kxed_task_records (namespace, state, lease_until, id)",
     "CREATE INDEX kxed_task_expiry ON kxed_task_records (namespace, state, expires, id)",
 ];
@@ -76,7 +76,7 @@ async fn only_the_format_scan_uses_the_format_index_and_tables_missing_added_ind
     );
     let claim = plan(
         &database,
-        "SELECT id FROM kxed_task_records WHERE namespace = 'tasks' AND format_version = 1 AND state = 0 AND due_unix_millis <= 1 AND state < 6 ORDER BY due_unix_millis, id LIMIT 64",
+        "SELECT id FROM kxed_task_records WHERE namespace = 'tasks' AND format_version = 1 AND state = 0 AND due_unix_ms <= 1 AND state < 6 ORDER BY due_unix_ms, id LIMIT 64",
     )
     .await;
     assert!(!claim.contains("kxed_task_other_format"), "{claim}");

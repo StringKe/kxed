@@ -15,7 +15,7 @@ async fn checkpoint_and_settlement_record_the_submitter_as_updater() {
     let key = task.id.to_string();
     let progress = TaskCheckpoint {
         input: Bytes::from_static(b"attempt=1"),
-        due_unix_millis: 0,
+        due_unix_ms: 0,
         status: TaskStatus::Running,
         attempt: 1,
         sequence: 1,

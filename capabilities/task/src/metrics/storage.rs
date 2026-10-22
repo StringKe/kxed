@@ -48,7 +48,7 @@ pub(super) struct StorageMetrics {
     nanos: [AtomicU64; OPERATIONS.len()],
     unexplained: [AtomicU64; 3],
     clock_jumps: [AtomicU64; 2],
-    clock_offset_millis: AtomicI64,
+    clock_offset_ms: AtomicI64,
 }
 
 impl super::TaskMetrics {
@@ -68,7 +68,7 @@ impl super::TaskMetrics {
 
     pub(crate) fn set_clock_offset(&self, millis: i64) {
         self.storage
-            .clock_offset_millis
+            .clock_offset_ms
             .store(millis, Ordering::Relaxed);
     }
 }
@@ -132,7 +132,7 @@ impl StorageMetrics {
             "gauge",
             "Storage clock minus the local wall clock at the last sample.",
         );
-        let offset = self.clock_offset_millis.load(Ordering::Relaxed) as f64 / 1e3;
+        let offset = self.clock_offset_ms.load(Ordering::Relaxed) as f64 / 1e3;
         let _ = writeln!(output, "kxed_task_storage_clock_offset_seconds {offset}");
         write_header(
             output,

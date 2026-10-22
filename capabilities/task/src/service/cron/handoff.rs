@@ -38,7 +38,7 @@ impl TaskService {
                 Some(record) => record.apply_seen_handoff(
                     request.incarnation,
                     request.revision,
-                    request.cursor_unix_millis,
+                    request.cursor_unix_ms,
                     &request.seen,
                 ),
             }
@@ -90,7 +90,7 @@ mod tests {
         let request = SeenHandoffRequest {
             schedule_id: CronScheduleId::from_bytes([9; 16]),
             revision: 1,
-            cursor_unix_millis: 0,
+            cursor_unix_ms: 0,
             seen: Vec::new(),
             incarnation: 0,
         };
@@ -110,7 +110,7 @@ mod tests {
         let request = SeenHandoffRequest {
             schedule_id,
             revision: 1,
-            cursor_unix_millis: 0,
+            cursor_unix_ms: 0,
             seen: (0..(SEEN_LIMIT as i64 + 1))
                 .map(|offset| CronOccurrenceId::new(schedule_id, offset))
                 .collect(),

@@ -79,9 +79,9 @@ pub async fn name_census_counts_unfinished_records_per_declaration(store: Store,
 
 /// 按状态的普查把延迟提交、立即提交与已领取的记录分开计数；终态记录不计入，另一条连接读到同一结论。
 pub async fn status_census_counts_unfinished_records_per_status(store: Store, other: Store) {
-    let now = store.clock_unix_millis().await.unwrap();
+    let now = store.clock_unix_ms().await.unwrap();
     let mut delayed = admission();
-    delayed.due_unix_millis = now + SKEW_MILLIS;
+    delayed.due_unix_ms = now + SKEW_MILLIS;
     delayed.scheduled = true;
     store.admit(delayed).await.unwrap();
     for _ in 0..2 {
@@ -159,22 +159,22 @@ pub async fn immediate_admission_is_claimable_under_a_lagging_store_clock(
     store: Store,
     other: Store,
 ) {
-    let now = store.clock_unix_millis().await.unwrap();
+    let now = store.clock_unix_ms().await.unwrap();
     let mut scheduled = admission();
-    scheduled.due_unix_millis = now + SKEW_MILLIS;
+    scheduled.due_unix_ms = now + SKEW_MILLIS;
     scheduled.scheduled = true;
     store.admit(scheduled.clone()).await.unwrap();
     let mut immediate = admission();
-    immediate.due_unix_millis = now + SKEW_MILLIS;
+    immediate.due_unix_ms = now + SKEW_MILLIS;
     store.admit(immediate.clone()).await.unwrap();
     let claimed = other.claim(claim(2)).await.unwrap();
     assert_eq!(claimed.len(), 1);
     assert_eq!(claimed[0].admission.id, immediate.id);
-    let later = other.clock_unix_millis().await.unwrap();
-    assert!(claimed[0].admission.due_unix_millis <= later);
+    let later = other.clock_unix_ms().await.unwrap();
+    assert!(claimed[0].admission.due_unix_ms <= later);
     let kept = other.get(scheduled.id).await.unwrap().unwrap();
     assert_eq!(kept.status, TaskStatus::Scheduled);
-    assert_eq!(kept.admission.due_unix_millis, now + SKEW_MILLIS);
+    assert_eq!(kept.admission.due_unix_ms, now + SKEW_MILLIS);
 }
 
 /// 存储时钟领先时保留本机 due，执行端按本机时钟换算不会把立即任务当成未来任务。
@@ -182,14 +182,14 @@ pub async fn immediate_admission_keeps_its_due_under_a_leading_store_clock(
     store: Store,
     other: Store,
 ) {
-    let now = store.clock_unix_millis().await.unwrap();
+    let now = store.clock_unix_ms().await.unwrap();
     let mut immediate = admission();
-    immediate.due_unix_millis = now - SKEW_MILLIS;
+    immediate.due_unix_ms = now - SKEW_MILLIS;
     store.admit(immediate.clone()).await.unwrap();
     let stored = other.get(immediate.id).await.unwrap().unwrap();
     assert_eq!(stored.status, TaskStatus::Queued);
-    assert_eq!(stored.admission.due_unix_millis, now - SKEW_MILLIS);
+    assert_eq!(stored.admission.due_unix_ms, now - SKEW_MILLIS);
     let claimed = other.claim(claim(2)).await.unwrap();
     assert_eq!(claimed.len(), 1);
-    assert_eq!(claimed[0].admission.due_unix_millis, now - SKEW_MILLIS);
+    assert_eq!(claimed[0].admission.due_unix_ms, now - SKEW_MILLIS);
 }

@@ -31,13 +31,13 @@ fn request<T: TaskSpec>(task: &T, payload_padding: usize) -> Bytes {
         task_id: TaskId::from_bytes([3; 16]),
         attempt: 0,
         origin: TaskOrigin::Instance(InstanceTrigger::Now),
-        context_deadline_unix_millis: None,
+        context_deadline_unix_ms: None,
         idempotency_key: None,
         result_limit: 256,
         payload: Bytes::from(payload),
         affinity: None,
         actor: None,
-        attempt_deadline_unix_millis: None,
+        attempt_deadline_unix_ms: None,
         trace: None,
     };
     Bytes::from(postcard::to_allocvec(&request).unwrap())
@@ -169,7 +169,7 @@ struct ControlRequest {
     kind: u64,
     name: String,
     version: u32,
-    wait_millis: u32,
+    wait_ms: u32,
 }
 
 /// 未终态 Task 的 Result long poll 有并发上限：超出的请求立即得到 `Pending`，不占满 session 的 ask 槽。
@@ -193,7 +193,7 @@ async fn result_long_polls_beyond_the_limit_return_pending_immediately() {
             kind: GateTask::KEY,
             name: GateTask::NAME.to_owned(),
             version: GateTask::VERSION,
-            wait_millis: 5_000,
+            wait_ms: 5_000,
         })
         .unwrap(),
     );
@@ -306,13 +306,13 @@ async fn an_unregistered_kind_is_rejected_without_a_handler() {
         task_id: TaskId::from_bytes([1; 16]),
         attempt: 0,
         origin: TaskOrigin::Instance(InstanceTrigger::Now),
-        context_deadline_unix_millis: None,
+        context_deadline_unix_ms: None,
         idempotency_key: None,
         result_limit: 64,
         payload: Bytes::new(),
         affinity: None,
         actor: None,
-        attempt_deadline_unix_millis: None,
+        attempt_deadline_unix_ms: None,
         trace: None,
     };
 

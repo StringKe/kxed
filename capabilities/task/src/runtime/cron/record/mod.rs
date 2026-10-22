@@ -12,7 +12,7 @@ mod schedule;
 mod transfer;
 
 pub(crate) use schedule::initial_occurrence;
-pub(super) use schedule::{system_time_from_millis, unix_millis};
+pub(super) use schedule::{system_time_from_millis, unix_ms};
 
 /// 归属不可得或容量不足时的退避步长：既要让被隔离的进程立刻停止空转，
 /// 又要在 quorum 或容量恢复后的一个心跳内重新参与调度。
@@ -63,7 +63,7 @@ impl CronRecord {
         let payload = template.payload.clone();
         let runner = template.runner.clone();
         let options = template.options.clone();
-        let millis = unix_millis(scheduled)?;
+        let millis = unix_ms(scheduled)?;
         state.admitting = true;
         Some(CronPending {
             record: self.clone(),
@@ -158,7 +158,7 @@ impl CronRecord {
             return None;
         }
         let scheduled = state.next_system?;
-        let millis = unix_millis(scheduled)?;
+        let millis = unix_ms(scheduled)?;
         let occurrence_id = CronOccurrenceId::new(self.id, millis);
         Some((
             scheduled,

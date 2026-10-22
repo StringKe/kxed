@@ -1,6 +1,6 @@
 //! 逐 key 期限、条件写、锁、计数与 get_or_compute 在共享 Redis 上的全集群语义：两个句柄代表两个进程。
 
-use super::{boot, harness, lock_key, prefix, remaining_millis, until_async, value_key};
+use super::{boot, harness, lock_key, prefix, remaining_ms, until_async, value_key};
 use kxed_core::testing::UNTESTED_LEASE;
 use kxed_plugin_cache::CacheError;
 use kxed_plugin_redis::fred::interfaces::{ClientLike, KeysInterface};
@@ -50,7 +50,7 @@ async fn a_per_key_ttl_sets_the_server_expiry() {
         .insert_with_ttl("long", &b"v"[..], Duration::from_secs(3_600))
         .await
         .unwrap();
-    let long = remaining_millis(&pool, &value_key(&prefix, "long")).await;
+    let long = remaining_ms(&pool, &value_key(&prefix, "long")).await;
     assert!(
         long > 60_000,
         "the per-key ttl replaces time_to_live: {long}"
@@ -78,7 +78,7 @@ async fn insert_if_absent_admits_one_process_until_the_lease_expires() {
     assert!(a.insert_if_absent("lock", &b"a"[..], lease).await.unwrap());
     assert!(!b.insert_if_absent("lock", &b"b"[..], lease).await.unwrap());
     assert_eq!(b.get("lock").await.unwrap().as_deref(), Some(&b"a"[..]));
-    let ttl = remaining_millis(&pool, &value_key(&prefix, "lock")).await;
+    let ttl = remaining_ms(&pool, &value_key(&prefix, "lock")).await;
     assert!(
         ttl > 0 && ttl <= 60_000,
         "the lease carries its own PX: {ttl}"
@@ -162,7 +162,7 @@ async fn a_lock_ignores_time_to_idle_and_invalidation() {
         .await
         .unwrap()
         .expect("free");
-    let remaining = remaining_millis(&pool, &lock_key(&prefix, "job")).await;
+    let remaining = remaining_ms(&pool, &lock_key(&prefix, "job")).await;
     assert!(
         remaining > 60_000,
         "the lock keeps its own ttl: {remaining}"
@@ -198,7 +198,7 @@ async fn increments_from_two_processes_add_up_and_keep_the_first_expiry() {
     let key = value_key(&prefix, "hits");
     let _: i64 = pool.pexpire(key.as_str(), 5_000, None).await.unwrap();
     assert_eq!(b.increment("hits", 1, window).await, Ok(33));
-    let kept = remaining_millis(&pool, &key).await;
+    let kept = remaining_ms(&pool, &key).await;
     assert!(
         kept > 0 && kept <= 5_000,
         "later increments keep the expiry: {kept}"

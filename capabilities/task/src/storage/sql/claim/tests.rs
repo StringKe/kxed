@@ -71,7 +71,7 @@ fn admission() -> TaskAdmission {
         id: TaskId::from_bytes(*uuid::Uuid::new_v4().as_bytes()),
         task_type: task_type(),
         input: Bytes::from_static(b"input"),
-        due_unix_millis: 0,
+        due_unix_ms: 0,
         scheduled: false,
         idempotency: None,
         fingerprint: *blake3::hash(b"input").as_bytes(),
@@ -128,10 +128,10 @@ async fn the_window_cursor_pages_through_priority_arms_in_claim_order() {
         let task = TaskAdmission {
             priority,
             scheduled: index % 2 == 0,
-            due_unix_millis: 1 + (index % 7) as i64,
+            due_unix_ms: 1 + (index % 7) as i64,
             ..admission()
         };
-        let rank = (priority.code(), task.due_unix_millis, task.id.to_string());
+        let rank = (priority.code(), task.due_unix_ms, task.id.to_string());
         store.admit(task.clone()).await.unwrap();
         remaining.push((rank, task.id));
     }

@@ -12,7 +12,7 @@ async fn checkpoints_preserve_fencing_and_snapshot_reads_match_durable_progress(
     let lease = record.lease.unwrap();
     let progress = TaskCheckpoint {
         input: Bytes::from_static(b"attempt=1"),
-        due_unix_millis: i64::MAX,
+        due_unix_ms: i64::MAX,
         status: TaskStatus::Scheduled,
         attempt: 1,
         sequence: 1,
@@ -39,7 +39,7 @@ async fn checkpoints_preserve_fencing_and_snapshot_reads_match_durable_progress(
     let saved = fixture.store.get(input.id).await.unwrap().unwrap();
     assert_eq!(saved.admission.input, progress.input);
     assert_eq!(saved.admission.fingerprint, input.fingerprint);
-    assert_eq!(saved.admission.due_unix_millis, i64::MAX);
+    assert_eq!(saved.admission.due_unix_ms, i64::MAX);
     assert!(fixture.store.release(lease).await.unwrap());
     let released = fixture
         .store
@@ -64,14 +64,14 @@ async fn invalid_and_cancelled_checkpoints_cannot_change_saved_input() {
     for progress in [
         TaskCheckpoint {
             input: Bytes::new(),
-            due_unix_millis: 0,
+            due_unix_ms: 0,
             status: TaskStatus::Succeeded,
             attempt: 0,
             sequence: 0,
         },
         TaskCheckpoint {
             input: Bytes::from(vec![0; MAX_STORED_TASK_BYTES + 1]),
-            due_unix_millis: 0,
+            due_unix_ms: 0,
             status: TaskStatus::Running,
             attempt: 0,
             sequence: 0,
@@ -98,7 +98,7 @@ async fn invalid_and_cancelled_checkpoints_cannot_change_saved_input() {
             lease,
             TaskCheckpoint {
                 input: Bytes::new(),
-                due_unix_millis: 0,
+                due_unix_ms: 0,
                 status: TaskStatus::Running,
                 attempt: 0,
                 sequence: 0,

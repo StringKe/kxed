@@ -59,8 +59,8 @@ fn occurrence_ids_are_text_in_json_and_keep_their_binary_bytes() {
     cbor_bytes.extend(b"schedule_id");
     cbor_bytes.push(0x90);
     cbor_bytes.extend([0x01; 16]);
-    cbor_bytes.push(0x75);
-    cbor_bytes.extend(b"scheduled_unix_millis");
+    cbor_bytes.push(0x71);
+    cbor_bytes.extend(b"scheduled_unix_ms");
     cbor_bytes.extend([0x05, 0x68]);
     cbor_bytes.extend(b"sequence");
     cbor_bytes.push(0x00);

@@ -12,7 +12,7 @@ use std::panic::AssertUnwindSafe;
 use std::sync::Arc;
 use std::time::Duration;
 
-fn unix_now_millis() -> i64 {
+fn unix_now_ms() -> i64 {
     let since_epoch = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap();
@@ -56,7 +56,7 @@ async fn recovery_waits_for_activation_and_readiness_failure_does_not_claim_work
         .await
         .unwrap()
         .unwrap()
-        .next_due_unix_millis
+        .next_due_unix_ms
         .unwrap();
     let task = original
         .service
@@ -68,7 +68,7 @@ async fn recovery_waits_for_activation_and_readiness_failure_does_not_claim_work
         .after(Duration::from_millis(300))
         .await
         .unwrap();
-    let task_due = unix_now_millis() + 300;
+    let task_due = unix_now_ms() + 300;
     original.service.shutdown().await.unwrap();
     let mut manager = PluginManager::new();
     let state = manager.provide(ProbeState::new(2)).unwrap();
@@ -84,7 +84,7 @@ async fn recovery_waits_for_activation_and_readiness_failure_does_not_claim_work
     // 存储时钟越过两条记录的到期时刻、再过几个领取轮询间隔，未就绪的进程仍不得领取；随后就绪的进程领到同样两条记录。
     let poll = i64::try_from(settings().storage_poll_interval().as_millis()).unwrap();
     let claimable_at = Ord::max(first_due, task_due) + 5 * poll;
-    until_async(async || fixture.store.clock_unix_millis().await.unwrap() >= claimable_at).await;
+    until_async(async || fixture.store.clock_unix_ms().await.unwrap() >= claimable_at).await;
     assert_eq!(
         fixture
             .store
@@ -92,7 +92,7 @@ async fn recovery_waits_for_activation_and_readiness_failure_does_not_claim_work
             .await
             .unwrap()
             .unwrap()
-            .next_due_unix_millis,
+            .next_due_unix_ms,
         Some(first_due)
     );
     assert!(plan

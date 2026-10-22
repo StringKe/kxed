@@ -74,7 +74,7 @@ async fn lock_row(fixture: &DatabaseFixture, id: TaskId) -> DatabaseTransaction 
 fn checkpoint() -> TaskCheckpoint {
     TaskCheckpoint {
         input: Bytes::from_static(b"checkpoint"),
-        due_unix_millis: 0,
+        due_unix_ms: 0,
         status: TaskStatus::Running,
         attempt: 1,
         sequence: 1,

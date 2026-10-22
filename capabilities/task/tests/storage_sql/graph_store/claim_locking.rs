@@ -80,7 +80,7 @@ async fn children_of_a_root_locked_elsewhere_do_not_delay_later_ready_tasks() {
         );
     }
     let mut ready = admission();
-    ready.due_unix_millis = 1;
+    ready.due_unix_ms = 1;
     fixture.store.admit(ready.clone()).await.unwrap();
     let blocker = lock_graph(&fixture, root).await;
     let mut request = child_claim(2);
@@ -115,7 +115,7 @@ async fn one_claim_fills_its_limit_after_committing_children_of_a_root_it_locked
     for _ in 0..2 {
         let mut task = admission();
         task.task_type = definition(TaskMode::Map).child_type;
-        task.due_unix_millis = 1;
+        task.due_unix_ms = 1;
         ready.push(task.id);
         fixture.store.admit(task).await.unwrap();
     }
@@ -151,7 +151,7 @@ async fn a_claim_resumed_after_committing_several_graphs_keeps_each_in_flight_bu
     for _ in 0..4 {
         let mut task = admission();
         task.task_type = definition(TaskMode::Map).child_type;
-        task.due_unix_millis = 1;
+        task.due_unix_ms = 1;
         ready.insert(task.id);
         fixture.store.admit(task).await.unwrap();
     }

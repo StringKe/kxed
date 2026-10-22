@@ -70,7 +70,7 @@ async fn foreign_formats_follow_the_latest_input_and_read_legacy_records() {
         };
         let checkpoint = TaskCheckpoint {
             input: Bytes::from_static(input),
-            due_unix_millis: 0,
+            due_unix_ms: 0,
             status: TaskStatus::Running,
             attempt: 0,
             sequence: 1,

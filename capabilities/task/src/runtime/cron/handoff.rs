@@ -15,7 +15,7 @@ const HANDOFF_PAYLOAD_LIMIT: usize = 4_096;
 pub(crate) struct SeenHandoffRequest {
     pub schedule_id: CronScheduleId,
     pub revision: u64,
-    pub cursor_unix_millis: i64,
+    pub cursor_unix_ms: i64,
     pub seen: Vec<CronOccurrenceId>,
     /// 交接只在同一代次之间有意义：同内容重建复用同一个 id，没有代次的话
     /// 上一代的 seen window 会把新一代的第一次触发直接抹掉。
@@ -38,7 +38,7 @@ pub(crate) enum SeenHandoffReply {
 pub(crate) struct HandoffIntent {
     pub schedule_id: CronScheduleId,
     pub revision: u64,
-    pub cursor_unix_millis: i64,
+    pub cursor_unix_ms: i64,
     pub seen: Vec<CronOccurrenceId>,
     pub incarnation: u64,
 }
@@ -80,7 +80,7 @@ pub(crate) async fn deliver_handoff(shared: &RuntimeShared, intent: HandoffInten
     let request = SeenHandoffRequest {
         schedule_id,
         revision: intent.revision,
-        cursor_unix_millis: intent.cursor_unix_millis,
+        cursor_unix_ms: intent.cursor_unix_ms,
         seen: intent.seen,
         incarnation: intent.incarnation,
     };
@@ -121,7 +121,7 @@ mod tests {
         let request = SeenHandoffRequest {
             schedule_id: CronScheduleId::from_bytes([7; 16]),
             revision: 42,
-            cursor_unix_millis: 1_700_000_000_000,
+            cursor_unix_ms: 1_700_000_000_000,
             seen: vec![CronOccurrenceId::new(
                 CronScheduleId::from_bytes([7; 16]),
                 1_700_000_000_000,
@@ -132,7 +132,7 @@ mod tests {
         let decoded: SeenHandoffRequest = crate::codec::decode_bounded(&encoded).unwrap();
         assert_eq!(decoded.schedule_id, request.schedule_id);
         assert_eq!(decoded.revision, request.revision);
-        assert_eq!(decoded.cursor_unix_millis, request.cursor_unix_millis);
+        assert_eq!(decoded.cursor_unix_ms, request.cursor_unix_ms);
         assert_eq!(decoded.seen, request.seen);
         assert_eq!(decoded.incarnation, request.incarnation);
     }

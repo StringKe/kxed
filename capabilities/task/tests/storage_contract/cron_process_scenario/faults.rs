@@ -33,7 +33,7 @@ pub async fn stopped_scheduler_is_replaced(backend: &impl Backend) {
     let plan = schedule(&store, expression, 10).await;
     let mut first = CronWorker::start(backend, directory.path(), 1).await;
     backend.pause(&mut first).await;
-    until_async(async || store.clock_unix_millis().await.unwrap() >= due + 50).await;
+    until_async(async || store.clock_unix_ms().await.unwrap() >= due + 50).await;
     let mut second = CronWorker::start(backend, directory.path(), 2).await;
     let occurrences = wait_occurrences(&plan, 1).await;
     let task = occurrences[0].handle();

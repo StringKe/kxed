@@ -113,7 +113,7 @@ async fn a_corrupt_row_is_skipped_and_the_next_row_is_claimed() {
     let fixture = DatabaseFixture::new().await;
     let corrupt = admission();
     let mut valid = admission();
-    valid.due_unix_millis = 1;
+    valid.due_unix_ms = 1;
     fixture.store.admit(corrupt.clone()).await.unwrap();
     fixture.store.admit(valid.clone()).await.unwrap();
     let damage = Query::update()

@@ -65,7 +65,7 @@ async fn root_checkpoint_and_renewal_do_not_wait_for_a_claimer_holding_the_graph
     let writer = fixture.reconnect().await;
     let progress = TaskCheckpoint {
         input: Bytes::from_static(b"map-progress"),
-        due_unix_millis: i64::MAX,
+        due_unix_ms: i64::MAX,
         status,
         attempt: 1,
         sequence: 1,

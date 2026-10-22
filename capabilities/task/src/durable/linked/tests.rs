@@ -35,7 +35,7 @@ async fn a_request_still_queued_at_shutdown_is_answered_as_closed() {
         },
         fingerprint: *blake3::hash(&input).as_bytes(),
         input,
-        due_unix_millis: 0,
+        due_unix_ms: 0,
         scheduled: false,
         idempotency: None,
         actor: Actor::system(),

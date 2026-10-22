@@ -13,7 +13,7 @@ fn schedule() -> CronAdmission {
         task_type: declaration(),
         input: "schedule-input".into(),
         fingerprint: [3; 32],
-        first_due_unix_millis: 0,
+        first_due_unix_ms: 0,
         actor: Actor::system(),
     }
 }
@@ -22,8 +22,8 @@ fn advance(record: &StoredCronSchedule, next: Option<i64>) -> CronAdvance {
     CronAdvance {
         id: record.admission.id,
         incarnation: record.incarnation,
-        scheduled_unix_millis: record.next_due_unix_millis.unwrap(),
-        next_due_unix_millis: next,
+        scheduled_unix_ms: record.next_due_unix_ms.unwrap(),
+        next_due_unix_ms: next,
         task: admission(),
         retention: Duration::from_secs(2),
         admit: true,
@@ -47,7 +47,7 @@ async fn cron_cancel_reregister_fences_old_generation_and_retains_history() {
         .await
         .unwrap()
         .unwrap()
-        .next_due_unix_millis
+        .next_due_unix_ms
         .is_none());
     assert!(fixture
         .store
@@ -246,7 +246,7 @@ async fn cron_cursor_skips_expired_occurrences_without_scanning_unbounded_lua() 
     assert_eq!(
         first
             .iter()
-            .map(|item| item.id.scheduled_unix_millis())
+            .map(|item| item.id.scheduled_unix_ms())
             .collect::<Vec<_>>(),
         (140..147).collect::<Vec<_>>()
     );
@@ -258,7 +258,7 @@ async fn cron_cursor_skips_expired_occurrences_without_scanning_unbounded_lua() 
         })
         .await
         .unwrap();
-    assert_eq!(second[0].id.scheduled_unix_millis(), 147);
+    assert_eq!(second[0].id.scheduled_unix_ms(), 147);
     while fixture.store.prune(64, Duration::ZERO).await.unwrap() != 0 {}
     assert_eq!(fixture.store.cron_occurrences(query).await.unwrap(), first);
     fixture.close().await;

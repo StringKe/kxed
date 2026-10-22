@@ -64,12 +64,12 @@ impl TaskClaim {
         for limit in &self.limits {
             limit.validate()?;
         }
-        lease_millis(self.lease_for).map(drop)
+        lease_ms(self.lease_for).map(drop)
     }
 }
 
 /// `claim` 与 `renew` 的租期规则：1ms..=24h，按毫秒取整；自定义 `TaskStore` 用它保持与内置后端一致。
-pub fn lease_millis(duration: Duration) -> Result<i64, TaskStoreError> {
+pub fn lease_ms(duration: Duration) -> Result<i64, TaskStoreError> {
     let millis = i64::try_from(duration.as_millis()).map_err(|_| TaskStoreError::InvalidRecord)?;
     if !(1..=86_400_000).contains(&millis) {
         return Err(TaskStoreError::InvalidRecord);

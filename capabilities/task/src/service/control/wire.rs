@@ -29,7 +29,7 @@ pub(crate) struct TaskControlRequest {
     pub name: String,
     pub version: u32,
     /// 调用方允许 owner 阻塞等待的毫秒数，owner 再按本机 `control_timeout` 取小。
-    pub wait_millis: u32,
+    pub wait_ms: u32,
 }
 
 /// 声明名只回传是否匹配，控制面错误应答无需重复携带它。
@@ -95,7 +95,7 @@ pub(crate) fn encode_request<T: TaskSpec>(id: TaskId, deadline: Duration) -> Opt
         kind: T::KEY,
         name: T::NAME.to_owned(),
         version: T::VERSION,
-        wait_millis: u32::try_from(wait).unwrap_or(u32::MAX),
+        wait_ms: u32::try_from(wait).unwrap_or(u32::MAX),
     };
     crate::codec::encode_bounded(&request, MAX_REMOTE_ENCODED_BYTES).ok()
 }
@@ -126,7 +126,7 @@ impl TaskService {
     /// 调用方的预算只能缩短本机等待，不能延长：一个恶意或跑飞的 peer 不该把
     /// owner 的 handler 钉在这里超过本机 `control_timeout`。
     fn owner_budget(&self, request: &TaskControlRequest) -> Duration {
-        let asked = Duration::from_millis(u64::from(request.wait_millis));
+        let asked = Duration::from_millis(u64::from(request.wait_ms));
         asked.min(self.inner.settings.control_timeout())
     }
 

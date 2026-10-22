@@ -31,9 +31,9 @@ async fn start(engine: Engine) -> (FakeClockDatabase, DatabaseFixture, SqlTaskSt
 }
 
 /// 跳变经存储时钟可见之后才断言，偏移文件的写入与服务器读取之间没有顺序保证。
-async fn jump(server: &FakeClockDatabase, store: &SqlTaskStore, offset_seconds: i64) {
+async fn jump(server: &FakeClockDatabase, store: &SqlTaskStore, offset_secs: i64) {
     let before = store.clock().await.unwrap();
-    let moved = server.jump_to(offset_seconds) * 1_000 / 2;
+    let moved = server.jump_to(offset_secs) * 1_000 / 2;
     until_async(async || {
         let now = store
             .clock()
@@ -77,7 +77,7 @@ async fn a_forward_jump_past_the_lease_hands_over_exactly_once(engine: Engine) {
 /// 服务器墙钟后跳：仍在租期内的记录不会被提前接管，已推进的 Cron 游标不会再触发同一次 occurrence。
 async fn a_backward_jump_neither_takes_over_early_nor_repeats_cron(engine: Engine) {
     let (server, fixture, other) = start(engine).await;
-    let now = fixture.store.clock_unix_millis().await.unwrap();
+    let now = fixture.store.clock_unix_ms().await.unwrap();
     let record = fixture.store.register_cron(schedule(now)).await.unwrap();
     let next = Some(now + LEASE.as_millis() as i64);
     assert!(fixture

@@ -12,7 +12,7 @@ use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 impl CronStore for RedisTaskStore {
-    fn clock_unix_millis(&self) -> TaskFuture<'_, Result<i64, TaskStoreError>> {
+    fn clock_unix_ms(&self) -> TaskFuture<'_, Result<i64, TaskStoreError>> {
         Box::pin(async move {
             self.eval(&scripts::CLOCK, "clock", json!({}), &[])
                 .await?
@@ -79,7 +79,7 @@ impl CronStore for RedisTaskStore {
                     &[],
                 )
                 .await?;
-            let (now_unix_millis, records, reported): (i64, Vec<Value>, Vec<(String, String)>) =
+            let (now_unix_ms, records, reported): (i64, Vec<Value>, Vec<(String, String)>) =
                 value.convert().map_err(record::corrupt)?;
             let mut corrupt = reported
                 .iter()
@@ -94,7 +94,7 @@ impl CronStore for RedisTaskStore {
                     Err(error) => return Err(error),
                 }
             }
-            Ok(CronDue::new(now_unix_millis, schedules).with_corrupt(corrupt))
+            Ok(CronDue::new(now_unix_ms, schedules).with_corrupt(corrupt))
         })
     }
 
@@ -103,8 +103,8 @@ impl CronStore for RedisTaskStore {
             advance.validate()?;
             let request = json!({
                 "id": advance.id.to_string(), "incarnation": const_hex::encode(advance.incarnation),
-                "scheduled": advance.scheduled_unix_millis.to_string(), "next_due": advance.next_due_unix_millis.map(|due| due.to_string()).unwrap_or_default(),
-                "occurrence": format!("{:020}", advance.scheduled_unix_millis), "task": record::Record::new(&advance.task, self.inner.actor_id)?, "retention": retention(advance.retention)?,
+                "scheduled": advance.scheduled_unix_ms.to_string(), "next_due": advance.next_due_unix_ms.map(|due| due.to_string()).unwrap_or_default(),
+                "occurrence": format!("{:020}", advance.scheduled_unix_ms), "task": record::Record::new(&advance.task, self.inner.actor_id)?, "retention": retention(advance.retention)?,
                 "by": self.by(&Actor::cron())?, "admit": advance.admit,
             });
             self.cron_flag("advance", advance.id, request, &[advance.task.input])
@@ -128,11 +128,11 @@ impl CronStore for RedisTaskStore {
         &self,
         schedule: CronAdmission,
         incarnation: [u8; 16],
-        next_due_unix_millis: Option<i64>,
+        next_due_unix_ms: Option<i64>,
     ) -> TaskFuture<'_, Result<Option<StoredCronSchedule>, TaskStoreError>> {
         Box::pin(async move {
             schedule.validate()?;
-            let cursor = next_due_unix_millis
+            let cursor = next_due_unix_ms
                 .map(|due| due.to_string())
                 .unwrap_or_default();
             let request = json!({"id": schedule.id.to_string(), "incarnation": const_hex::encode(incarnation), "cursor": cursor, "record": cron_record::CronRecord::new(&schedule), "by": self.by(&schedule.actor)?});
@@ -155,7 +155,7 @@ impl CronStore for RedisTaskStore {
             query.validate()?;
             let mut after = query
                 .after
-                .map(|after| format!("{:020}", after.scheduled_unix_millis()));
+                .map(|after| format!("{:020}", after.scheduled_unix_ms()));
             let mut occurrences = Vec::with_capacity(query.limit);
             while occurrences.len() < query.limit {
                 let value = self.eval(&scripts::CRON, "occurrences", json!({

@@ -70,7 +70,7 @@ impl SqlTaskStore {
             };
             children.sort_by_key(|(_, candidate)| {
                 let admission = &candidate.record.admission;
-                (admission.due_unix_millis, admission.id)
+                (admission.due_unix_ms, admission.id)
             });
             for (ordinal, candidate) in children {
                 if state.active >= state.graph.definition.max_in_flight

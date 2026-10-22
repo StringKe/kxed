@@ -1,5 +1,5 @@
 use crate::durable::cron::template::Template;
-use crate::durable::envelope::{unix_millis, Envelope};
+use crate::durable::envelope::{unix_ms, Envelope};
 use crate::idempotency::Fingerprint;
 use crate::runtime::InflightGuard;
 use crate::service::TaskService;
@@ -100,8 +100,7 @@ impl TaskService {
             input: envelope
                 .encode()
                 .map_err(|error| submit(TaskSubmitError::Storage(error)))?,
-            due_unix_millis: unix_millis(now)
-                .map_err(|error| submit(TaskSubmitError::Storage(error)))?,
+            due_unix_ms: unix_ms(now).map_err(|error| submit(TaskSubmitError::Storage(error)))?,
             scheduled: false,
             idempotency: None,
             fingerprint: blake3::derive_key("kxed.task.storage.admission.v1", &fingerprint),

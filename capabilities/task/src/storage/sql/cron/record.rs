@@ -57,7 +57,7 @@ pub(super) fn decode(row: QueryResult, audit: Audit) -> Result<StoredCronSchedul
             row.try_get::<String>("", "fingerprint").map_err(corrupt)?,
         )
         .map_err(|_| TaskStoreError::CorruptRecord)?,
-        first_due_unix_millis: row.try_get("", "first_due").map_err(corrupt)?,
+        first_due_unix_ms: row.try_get("", "first_due").map_err(corrupt)?,
         actor: audit.creator(&row)?,
     };
     admission
@@ -65,14 +65,14 @@ pub(super) fn decode(row: QueryResult, audit: Audit) -> Result<StoredCronSchedul
         .map_err(|_| TaskStoreError::CorruptRecord)?;
     if !matches!(state, 0..=2)
         || (state == 0) != next_due.is_some()
-        || next_due.is_some_and(|next| next < admission.first_due_unix_millis)
+        || next_due.is_some_and(|next| next < admission.first_due_unix_ms)
     {
         return Err(TaskStoreError::CorruptRecord);
     }
     Ok(StoredCronSchedule {
         admission,
         incarnation: super::super::record::incarnation(&row)?,
-        next_due_unix_millis: next_due,
+        next_due_unix_ms: next_due,
         cancelled: state == 1,
     })
 }

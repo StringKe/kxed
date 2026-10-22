@@ -19,8 +19,8 @@ impl AuthSessions {
             (AuthKind::Session, false) => self.config.session_lifetime.as_secs(),
             (AuthKind::Session, true) => self.config.remember_lifetime.as_secs(),
         };
-        let lifetime = options.lifetime_seconds.unwrap_or(max_lifetime);
-        let idle = options.idle_seconds.unwrap_or(match kind {
+        let lifetime = options.lifetime_secs.unwrap_or(max_lifetime);
+        let idle = options.idle_secs.unwrap_or(match kind {
             AuthKind::Session if !options.remember => {
                 self.config.session_idle_timeout.as_secs().min(lifetime)
             }
@@ -57,7 +57,7 @@ impl AuthSessions {
                 created_at: now,
                 expires_at: now + lifetime as i64,
                 last_seen_at: now,
-                idle_seconds: idle,
+                idle_secs: idle,
             },
             principal,
             token_hash: None,

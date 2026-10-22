@@ -26,7 +26,7 @@ pub(super) const RECORD_COLUMNS: [&str; 7] = [
     "cp_attempt",
     "cp_sequence",
     "unexplained",
-    "dead_unix_millis",
+    "dead_unix_ms",
     "priority",
     "exclusive_mode",
 ];

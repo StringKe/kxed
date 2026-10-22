@@ -72,7 +72,7 @@ async fn a_claim_committed_after_its_deadline_releases_the_leases_it_took() {
     let store = FaultStore::new(fixture.store.clone());
     let mut config = settings();
     config.storage_lease_duration = Duration::from_secs(30);
-    store.delay_claim_reply_millis.store(
+    store.delay_claim_reply_ms.store(
         config.control_timeout().as_millis() as u64 * 2,
         Ordering::Release,
     );
@@ -92,7 +92,7 @@ async fn a_claim_committed_after_its_deadline_releases_the_leases_it_took() {
         .expect("超时领取拿到的租约必须释放，不能等 30 秒租期结束")
         .unwrap();
     assert_eq!(outcome.as_ref(), &TaskOutcome::Succeeded((1, 0)));
-    assert_eq!(store.delay_claim_reply_millis.load(Ordering::Acquire), 0);
+    assert_eq!(store.delay_claim_reply_ms.load(Ordering::Acquire), 0);
     let metrics = host.service.render_metrics();
     assert!(metrics.contains("kxed_task_storage_error_total{operation=\"claim\"}"));
     assert!(!metrics.contains("kxed_task_storage_error_total{operation=\"claim\"} 0\n"));
@@ -106,7 +106,7 @@ async fn a_lane_waits_for_its_timed_out_claim_before_claiming_again() {
     let config = settings();
     let deadline = config.control_timeout();
     store
-        .slow_claim_millis
+        .slow_claim_ms
         .store(deadline.as_millis() as u64 * 3, Ordering::Release);
     let host = Host::with_settings(store.clone(), 1, config).await;
     tokio::time::sleep(deadline * 7).await;
@@ -114,7 +114,7 @@ async fn a_lane_waits_for_its_timed_out_claim_before_claiming_again() {
     assert!(metrics.contains("kxed_task_storage_error_total{operation=\"claim\"}"));
     assert!(!metrics.contains("kxed_task_storage_error_total{operation=\"claim\"} 0\n"));
     assert_eq!(store.max_claims_in_flight.load(Ordering::Acquire), 1);
-    store.slow_claim_millis.store(0, Ordering::Release);
+    store.slow_claim_ms.store(0, Ordering::Release);
     let task = host
         .service
         .submit(Probe {
@@ -140,10 +140,10 @@ async fn a_claim_that_never_returns_stops_its_lane_for_at_most_one_lease() {
     let store = FaultStore::new(fixture.store.clone());
     let config = settings();
     let lease = config.storage_lease_duration;
-    store.slow_claim_millis.store(3_600_000, Ordering::Release);
+    store.slow_claim_ms.store(3_600_000, Ordering::Release);
     let host = Host::with_settings(store.clone(), 1, config).await;
     until(|| store.claims_in_flight.load(Ordering::Acquire) > 0).await;
-    store.slow_claim_millis.store(0, Ordering::Release);
+    store.slow_claim_ms.store(0, Ordering::Release);
     let task = host
         .service
         .submit(Probe {
@@ -172,7 +172,7 @@ async fn a_hung_claim_does_not_outlast_a_drain_window_shorter_than_the_lease() {
     let mut config = settings();
     config.storage_lease_duration = Duration::from_secs(30);
     let window = config.control_timeout() * 5;
-    store.slow_claim_millis.store(3_600_000, Ordering::Release);
+    store.slow_claim_ms.store(3_600_000, Ordering::Release);
     let host = Host::with_settings(store.clone(), 1, config).await;
     until(|| store.claims_in_flight.load(Ordering::Acquire) > 0).await;
     host.service

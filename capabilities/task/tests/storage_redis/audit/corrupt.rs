@@ -58,7 +58,7 @@ async fn corrupt_task_audit_rejects_every_task_write_and_keeps_the_record() {
         let before = raw(&fixture, &key).await;
         let checkpoint = TaskCheckpoint {
             input: "next".into(),
-            due_unix_millis: 0,
+            due_unix_ms: 0,
             status: TaskStatus::Running,
             attempt: 0,
             sequence: 1,
@@ -188,12 +188,12 @@ async fn corrupt_cron_audit_fails_reads_and_writes_and_keeps_the_schedule() {
     assert_eq!(registered.err(), Some(CORRUPT));
     let mut task = admission();
     task.actor = Actor::cron();
-    let due = first.next_due_unix_millis.unwrap();
+    let due = first.next_due_unix_ms.unwrap();
     let advance = CronAdvance {
         id: input.id,
         incarnation: first.incarnation,
-        scheduled_unix_millis: due,
-        next_due_unix_millis: Some(due + 60_000),
+        scheduled_unix_ms: due,
+        next_due_unix_ms: Some(due + 60_000),
         task: task.clone(),
         retention,
         admit: true,

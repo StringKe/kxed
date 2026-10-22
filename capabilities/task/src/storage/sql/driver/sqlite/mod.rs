@@ -84,7 +84,7 @@ impl Driver for Sqlite {
                 .select()
                 .and_where(Expr::col((TABLE, "id")).is_in(keys.iter().map(|key| key.id.clone())))
                 .order_by((TABLE, "priority"), Order::Asc)
-                .order_by((TABLE, "due_unix_millis"), Order::Asc)
+                .order_by((TABLE, "due_unix_ms"), Order::Asc)
                 .order_by((TABLE, "id"), Order::Asc)
                 .to_owned();
             decode_rows(

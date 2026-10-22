@@ -185,7 +185,7 @@ async fn relays_forward_the_lane_hint_without_waking_local_claims() {
 #[tokio::test]
 async fn admissions_due_later_do_not_wake_claims() {
     let (signals, mut outbound) = Signals::new();
-    let now = crate::durable::envelope::unix_millis(std::time::SystemTime::now()).unwrap();
+    let now = crate::durable::envelope::unix_ms(std::time::SystemTime::now()).unwrap();
     signals.admitted_due(TaskMode::Normal, now + 60_000);
     assert!(!woken(&signals.admitted[lane(TaskMode::Normal)]).await);
     assert!(outbound.try_recv().is_err());

@@ -190,9 +190,9 @@ fn active(now: i64) -> Cond {
 
 fn live(now: i64) -> Cond {
     Cond::all().add(Expr::col("expires_at").gt(now)).add(
-        Cond::any().add(Expr::col("idle_seconds").eq(0_i64)).add(
+        Cond::any().add(Expr::col("idle_secs").eq(0_i64)).add(
             Expr::col("last_seen_at")
-                .add(Expr::col("idle_seconds"))
+                .add(Expr::col("idle_secs"))
                 .gt(now),
         ),
     )
@@ -200,12 +200,12 @@ fn live(now: i64) -> Cond {
 
 /// `expires_at` 列保存绝对到期与闲置到期中较早者，清理沿 `(namespace, expires_at)` 索引范围扫描；绝对到期以 body 为准。
 fn inactive_at(info: &AuthSessionInfo, last_seen_at: i64) -> i64 {
-    if info.idle_seconds == 0 {
+    if info.idle_secs == 0 {
         info.expires_at
     } else {
         Ord::min(
             info.expires_at,
-            last_seen_at.saturating_add(info.idle_seconds as i64),
+            last_seen_at.saturating_add(info.idle_secs as i64),
         )
     }
 }

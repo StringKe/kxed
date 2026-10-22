@@ -43,7 +43,7 @@ async fn login(remember: bool, totp: bool) -> (i64, u64) {
         .next()
         .expect("one browser session");
     fixture.running.shutdown().await.unwrap();
-    (info.expires_at - info.created_at, info.idle_seconds)
+    (info.expires_at - info.created_at, info.idle_secs)
 }
 
 #[tokio::test]

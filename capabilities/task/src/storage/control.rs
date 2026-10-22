@@ -49,7 +49,7 @@ pub struct ControlRow {
     pub state: i64,
     pub payload: String,
     /// 存储时钟的到期时刻，0 表示不过期；写入时由 `put_control` 的 `expires_in` 决定，这里的值被忽略。
-    pub until_unix_millis: i64,
+    pub until_unix_ms: i64,
 }
 
 impl ControlRow {
@@ -59,7 +59,7 @@ impl ControlRow {
             name: name.into(),
             state: 0,
             payload: String::new(),
-            until_unix_millis: 0,
+            until_unix_ms: 0,
         }
     }
 
@@ -91,7 +91,7 @@ pub(crate) fn valid_name(name: &str) -> bool {
 }
 
 /// `put_control` 的期限换算成毫秒：`None` 为 0（不过期），其余须在 1ms..=[`MAX_CONTROL_EXPIRY`]。
-pub fn expiry_millis(expires_in: Option<Duration>) -> Result<i64, TaskStoreError> {
+pub fn expiry_ms(expires_in: Option<Duration>) -> Result<i64, TaskStoreError> {
     let Some(expires_in) = expires_in else {
         return Ok(0);
     };
@@ -135,13 +135,10 @@ mod tests {
         for row in invalid {
             assert_eq!(row.validate(), Err(TaskStoreError::InvalidRecord));
         }
-        assert_eq!(expiry_millis(None), Ok(0));
-        assert_eq!(expiry_millis(Some(Duration::from_millis(1))), Ok(1));
+        assert_eq!(expiry_ms(None), Ok(0));
+        assert_eq!(expiry_ms(Some(Duration::from_millis(1))), Ok(1));
         for invalid in [Duration::ZERO, MAX_CONTROL_EXPIRY + Duration::from_secs(1)] {
-            assert_eq!(
-                expiry_millis(Some(invalid)),
-                Err(TaskStoreError::InvalidRecord)
-            );
+            assert_eq!(expiry_ms(Some(invalid)), Err(TaskStoreError::InvalidRecord));
         }
     }
 }

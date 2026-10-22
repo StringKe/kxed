@@ -48,8 +48,7 @@ async fn a_claim_whose_reply_is_lost_reports_commit_unknown_and_a_retry_returns_
     assert_eq!(retried.id(), id);
     let record = fixture.store.get_cron(id).await.unwrap().unwrap();
     assert_eq!(record.incarnation, committed.incarnation);
-    let next =
-        chrono::DateTime::from_timestamp_millis(record.next_due_unix_millis.unwrap()).unwrap();
+    let next = chrono::DateTime::from_timestamp_millis(record.next_due_unix_ms.unwrap()).unwrap();
     assert!(next.weekday().number_from_monday() <= 5);
     host.service.shutdown().await.unwrap();
 }
@@ -66,7 +65,7 @@ async fn a_claim_losing_the_rebuild_to_a_rival_spelling_reports_the_conflict() {
     let rival = CronAdmission {
         fingerprint: blake3::derive_key("kxed.task.cron.template.v1", &input),
         input: input.into(),
-        first_due_unix_millis: legacy.next_due_unix_millis.unwrap(),
+        first_due_unix_ms: legacy.next_due_unix_ms.unwrap(),
         actor: Actor::system(),
         ..legacy.admission.clone()
     };
@@ -97,7 +96,7 @@ async fn a_claim_losing_to_a_rival_of_the_same_spelling_keeps_the_legacy_backlog
     let store = FaultStore::new(fixture.store.clone());
     let host = host(store.clone()).await;
     let expression = "0 0 9 * * 1-5 *";
-    let backlog = fixture.store.clock_unix_millis().await.unwrap() - 3 * 86_400_000;
+    let backlog = fixture.store.clock_unix_ms().await.unwrap() - 3 * 86_400_000;
     let legacy = replant(&fixture, &host, expression, Some(backlog), |input| {
         assert_eq!(input[0], 4);
         input[0] = 2;
@@ -108,7 +107,7 @@ async fn a_claim_losing_to_a_rival_of_the_same_spelling_keeps_the_legacy_backlog
     let rival = CronAdmission {
         fingerprint: blake3::derive_key("kxed.task.cron.template.v1", &input),
         input: input.into(),
-        first_due_unix_millis: backlog,
+        first_due_unix_ms: backlog,
         actor: Actor::system(),
         ..legacy.admission.clone()
     };
@@ -120,7 +119,7 @@ async fn a_claim_losing_to_a_rival_of_the_same_spelling_keeps_the_legacy_backlog
     assert!(!record.cancelled);
     assert_ne!(record.incarnation, legacy.incarnation);
     assert_eq!(record.admission.input, rival.input);
-    assert_eq!(record.next_due_unix_millis, Some(backlog));
+    assert_eq!(record.next_due_unix_ms, Some(backlog));
     host.service.shutdown().await.unwrap();
 }
 
@@ -132,7 +131,7 @@ async fn a_claim_racing_an_advance_of_the_legacy_cursor_does_not_refire_it() {
     let store = FaultStore::new(fixture.store.clone());
     let host = host(store.clone()).await;
     let expression = "0 0 9 * * 1-5 *";
-    let backlog = fixture.store.clock_unix_millis().await.unwrap() - 3 * 86_400_000;
+    let backlog = fixture.store.clock_unix_ms().await.unwrap() - 3 * 86_400_000;
     let legacy = replant(&fixture, &host, expression, Some(backlog), |input| {
         assert_eq!(input[0], 4);
         input[0] = 2;
@@ -141,8 +140,8 @@ async fn a_claim_racing_an_advance_of_the_legacy_cursor_does_not_refire_it() {
     *store.advance_before_cron_replace.lock().unwrap() = Some(CronAdvance {
         id: legacy.admission.id,
         incarnation: legacy.incarnation,
-        scheduled_unix_millis: backlog,
-        next_due_unix_millis: Some(backlog + 1),
+        scheduled_unix_ms: backlog,
+        next_due_unix_ms: Some(backlog + 1),
         task: TaskAdmission {
             task_type: legacy.admission.task_type.clone(),
             ..admission()
@@ -165,7 +164,7 @@ async fn a_claim_racing_an_advance_of_the_legacy_cursor_does_not_refire_it() {
     assert!(old.is_empty(), "竞争触发的 occurrence 已过保留期");
     let record = fixture.store.get_cron(claimed.id()).await.unwrap().unwrap();
     assert_ne!(record.incarnation, legacy.incarnation);
-    assert!(record.next_due_unix_millis.unwrap() > backlog);
+    assert!(record.next_due_unix_ms.unwrap() > backlog);
     host.service.shutdown().await.unwrap();
 }
 

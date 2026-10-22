@@ -2,7 +2,7 @@ use super::graph::blocked::BlockedChildren;
 use super::graph::candidates::Placements;
 use super::graph::links::{GraphKey, TaskKey};
 use super::{SqlTaskStore, StoredTask, TaskClaim, TaskStoreError};
-use crate::storage::{lease_millis, ClaimedTasks, RESUME_BUDGET};
+use crate::storage::{lease_ms, ClaimedTasks, RESUME_BUDGET};
 use sea_orm::sea_query::Cond;
 use sea_orm::DatabaseTransaction;
 use std::collections::{BTreeMap, HashSet};
@@ -74,7 +74,7 @@ impl SqlTaskStore {
         request: TaskClaim,
     ) -> Result<ClaimedTasks, TaskStoreError> {
         request.validate()?;
-        let duration = lease_millis(request.lease_for)?;
+        let duration = lease_ms(request.lease_for)?;
         let declarations = self.unexcluded(self.without_quarantined(
             super::condition::declared(request.declarations),
             request.lease_for,
@@ -99,7 +99,7 @@ impl SqlTaskStore {
             let admission = &record.admission;
             (
                 std::cmp::Reverse(admission.priority),
-                admission.due_unix_millis,
+                admission.due_unix_ms,
                 admission.id,
             )
         });

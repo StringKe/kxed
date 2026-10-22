@@ -12,7 +12,7 @@ pub use census::{DeadCount, NameCount, StatusCount};
 
 mod control;
 pub use control::{
-    expiry_millis, ControlKind, ControlRow, MAINTENANCE_ROW, MAX_CONTROL_EXPIRY,
+    expiry_ms, ControlKind, ControlRow, MAINTENANCE_ROW, MAX_CONTROL_EXPIRY,
     MAX_CONTROL_NAME_BYTES, MAX_CONTROL_PAYLOAD_BYTES,
 };
 
@@ -23,7 +23,7 @@ mod foreign;
 pub use foreign::{ForeignFormatRecord, MAX_FOREIGN_FORMAT_PAGE};
 
 mod claim;
-pub use claim::{lease_millis, ClaimedTasks, TaskClaim};
+pub use claim::{lease_ms, ClaimedTasks, TaskClaim};
 mod limits;
 pub use limits::{ClaimLimit, TaskRate, MAX_GLOBAL_CONCURRENCY};
 mod unique;
@@ -39,9 +39,8 @@ pub use scope::{TaskStoreLocality, TaskStoreScope};
 
 mod cron;
 pub use cron::{
-    retention_millis, CronAdmission, CronAdvance, CronCatalog, CronDue, CronList,
-    CronOccurrenceQuery, CronScan, CronStore, StoredCronOccurrence, StoredCronSchedule,
-    MAX_CRON_SCAN_EXCLUDED,
+    retention_ms, CronAdmission, CronAdvance, CronCatalog, CronDue, CronList, CronOccurrenceQuery,
+    CronScan, CronStore, StoredCronOccurrence, StoredCronSchedule, MAX_CRON_SCAN_EXCLUDED,
 };
 
 mod dead;
@@ -115,12 +114,12 @@ pub struct TaskAdmission {
     pub task_type: StoredTaskType,
     pub input: Bytes,
     /// `scheduled` 为 false 时存储写入它与存储时钟的较小者：接纳方按本机时钟唤醒领取，领取按存储时钟判断到期。
-    pub due_unix_millis: i64,
+    pub due_unix_ms: i64,
     pub scheduled: bool,
     pub idempotency: Option<[u8; 32]>,
     pub fingerprint: [u8; 32],
     pub actor: Actor,
-    /// 领取顺序：同一批声明里高优先级先于低优先级，同级按 `due_unix_millis` 与 id。
+    /// 领取顺序：同一批声明里高优先级先于低优先级，同级按 `due_unix_ms` 与 id。
     pub priority: crate::TaskPriority,
     /// 提交时的 trace 上下文；执行端以它为 `task.run` 的父节点，提交与执行在同一条 trace 里。
     pub trace: Option<kxed_core::TraceContext>,
@@ -282,7 +281,7 @@ pub trait TaskStore: CronStore + GraphStore + DeadLetterStore {
         &self,
         lease: TaskLease,
     ) -> TaskFuture<'_, Result<Option<u32>, TaskStoreError>>;
-    /// 存储时钟（unix 毫秒），只供时钟跳变观测；与 `CronStore::clock_unix_millis` 分开，观测不占 Cron 的调用与故障注入。
+    /// 存储时钟（unix 毫秒），只供时钟跳变观测；与 `CronStore::clock_unix_ms` 分开，观测不占 Cron 的调用与故障注入。
     fn clock(&self) -> TaskFuture<'_, Result<i64, TaskStoreError>>;
     /// 本 namespace 内未结束记录按 (key, name, version) 分组的条数，只含条数大于 0 的组。
     fn name_census(&self) -> TaskFuture<'_, Result<Vec<NameCount>, TaskStoreError>>;

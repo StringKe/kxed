@@ -7,7 +7,7 @@ pub(super) async fn concurrent_writers(one: Arc<SqlAuthStore>, two: Arc<SqlAuthS
     let first = super::sessions(one, StatefulAuthConfig::default());
     let second = super::sessions(two, StatefulAuthConfig::default());
     let short = LoginOptions {
-        lifetime_seconds: Some(1),
+        lifetime_secs: Some(1),
         ..LoginOptions::default()
     };
     for index in 0..8 {

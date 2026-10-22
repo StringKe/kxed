@@ -203,7 +203,7 @@ impl PresenceRuntime {
             .unwrap_or_default()
             .as_millis() as u64;
         #[cfg(test)]
-        let millis = millis.saturating_add(self.wall_offset_millis.load(Ordering::Acquire));
+        let millis = millis.saturating_add(self.wall_offset_ms.load(Ordering::Acquire));
         millis << 16
     }
 }

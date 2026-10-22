@@ -99,7 +99,7 @@ fn interpret(registry: &Registry, record: &StoredTask) -> Result<Interpreted, Ta
     }
     Ok(Interpreted {
         options: envelope.options()?.with_priority(admission.priority),
-        due: due_instant(admission.due_unix_millis)?,
+        due: due_instant(admission.due_unix_ms)?,
         deadline: envelope.deadline.map(system_instant).transpose()?,
         target,
         envelope,
@@ -140,7 +140,7 @@ impl Job {
             deadline,
         } = interpreted;
         let trace =
-            crate::runtime::RunTrace::claimed(admission.trace, &token, admission.due_unix_millis)
+            crate::runtime::RunTrace::claimed(admission.trace, &token, admission.due_unix_ms)
                 .with_request_id(envelope.request_id.clone());
         // 上一个 owner 开始了用户代码却没结算（进程崩溃或租约丢失）：接管重跑记为新 attempt。
         // 本地信封记成未开始的新 attempt，本机没有运行就交还时存储仍保留 started，由下一个 owner 计这次接管。

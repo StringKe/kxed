@@ -119,8 +119,8 @@ struct RemoteExecution {
 /// `remote_execute_timeout`。缺了兜底，coordinator 失联后 handler 会 detach 并长期占住三份额度。
 fn remote_budget(request: &RemoteExecuteRequest, default: Duration) -> Duration {
     let Some(deadline) = [
-        request.context_deadline_unix_millis,
-        request.attempt_deadline_unix_millis,
+        request.context_deadline_unix_ms,
+        request.attempt_deadline_unix_ms,
     ]
     .into_iter()
     .flatten()
@@ -212,7 +212,7 @@ fn remote_context(
     app: kxed_core::AppCtx,
 ) -> TaskCtx {
     let deadline = request
-        .context_deadline_unix_millis
+        .context_deadline_unix_ms
         .and_then(system_time_from_millis);
     TaskCtx {
         id: request.task_id,

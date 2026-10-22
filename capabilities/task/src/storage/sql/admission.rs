@@ -220,10 +220,10 @@ impl SqlTaskStore {
     /// 数据库超前时保留本机值，执行端不会按本机时钟把它当成未来任务再等一次。
     fn admitted_due(&self, task: &TaskAdmission) -> Expr {
         if task.scheduled {
-            return Expr::val(task.due_unix_millis);
+            return Expr::val(task.due_unix_ms);
         }
-        Expr::case(self.now().lt(task.due_unix_millis), self.now())
-            .finally(task.due_unix_millis)
+        Expr::case(self.now().lt(task.due_unix_ms), self.now())
+            .finally(task.due_unix_ms)
             .into()
     }
 

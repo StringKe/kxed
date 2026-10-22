@@ -14,7 +14,7 @@ pub(super) fn schedule(actor: Actor) -> CronAdmission {
         task_type: declaration(),
         input: Bytes::from_static(b"audited cron"),
         fingerprint: *blake3::hash(b"audited cron").as_bytes(),
-        first_due_unix_millis: 0,
+        first_due_unix_ms: 0,
         actor,
     }
 }
@@ -91,8 +91,8 @@ async fn advancing_records_cron_on_the_schedule_and_as_the_occurrence_creator() 
     let advance = CronAdvance {
         id: record.admission.id,
         incarnation: record.incarnation,
-        scheduled_unix_millis: record.next_due_unix_millis.unwrap(),
-        next_due_unix_millis: Some(1_000),
+        scheduled_unix_ms: record.next_due_unix_ms.unwrap(),
+        next_due_unix_ms: Some(1_000),
         task: task.clone(),
         retention: Duration::from_secs(60),
         admit: true,

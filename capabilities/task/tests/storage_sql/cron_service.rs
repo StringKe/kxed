@@ -18,7 +18,7 @@ pub(super) fn every_second() -> CronSchedule {
 }
 
 pub(super) async fn future_once(fixture: &DatabaseFixture) -> CronSchedule {
-    let now = fixture.store.clock_unix_millis().await.unwrap();
+    let now = fixture.store.clock_unix_ms().await.unwrap();
     let at = chrono::DateTime::from_timestamp_millis((now / 1_000 + 2) * 1_000).unwrap();
     CronSchedule::parse(format!(
         "{} {} {} {} {} * {}",
@@ -76,10 +76,10 @@ async fn restarted_service_recovers_missed_occurrences_with_bounded_catch_up() {
         .await
         .unwrap()
         .unwrap()
-        .next_due_unix_millis
+        .next_due_unix_ms
         .unwrap();
     original.service.shutdown().await.unwrap();
-    until_async(async || fixture.store.clock_unix_millis().await.unwrap() >= first + 2_100).await;
+    until_async(async || fixture.store.clock_unix_ms().await.unwrap() >= first + 2_100).await;
     assert!(original.state.attempts.lock().unwrap().is_empty());
     let mut recovery = settings();
     recovery.cron_catch_up_limit = 1;
@@ -96,7 +96,7 @@ async fn restarted_service_recovers_missed_occurrences_with_bounded_catch_up() {
         records
             .iter()
             .take(3)
-            .map(|item| item.occurrence_id().scheduled_unix_millis())
+            .map(|item| item.occurrence_id().scheduled_unix_ms())
             .collect::<Vec<_>>(),
         vec![first, first + 1_000, first + 2_000]
     );
@@ -254,7 +254,7 @@ async fn cron_retry_derives_its_idempotency_key_and_exhausted_schedules_remain_q
         .await
         .unwrap()
         .unwrap();
-    assert_eq!(stored.next_due_unix_millis, None);
+    assert_eq!(stored.next_due_unix_ms, None);
     assert!(!stored.cancelled);
     let repeated = host
         .service

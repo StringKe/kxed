@@ -34,7 +34,7 @@ enum Arm {
 }
 
 impl SqlTaskStore {
-    /// 按 (priority, due_unix_millis, id) 归并各分支，只保留前 `size` 个键；优先级码越小越先领取。
+    /// 按 (priority, due_unix_ms, id) 归并各分支，只保留前 `size` 个键；优先级码越小越先领取。
     /// 读取量取决于窗口大小，不随积压量增长；`after` 从上一窗口的最后一个键之后继续。
     pub(super) async fn candidate_window<C: ConnectionTrait>(
         &self,
@@ -80,7 +80,7 @@ impl SqlTaskStore {
                     id: row.try_get("", "id").map_err(corrupt)?,
                     incarnation: row.try_get("", "incarnation").map_err(corrupt)?,
                     priority: row.try_get("", "priority").map_err(corrupt)?,
-                    due: row.try_get("", "due_unix_millis").map_err(corrupt)?,
+                    due: row.try_get("", "due_unix_ms").map_err(corrupt)?,
                 })
             })
             .collect()
@@ -97,12 +97,12 @@ impl SqlTaskStore {
             Arm::Mixed(state) => state,
         };
         let mut select = Query::select()
-            .columns(["id", "incarnation", "priority", "due_unix_millis"])
+            .columns(["id", "incarnation", "priority", "due_unix_ms"])
             .from(TABLE)
             .cond_where(self.scope())
             .and_where(Expr::col("state").eq(state))
             .and_where(Expr::cust(PENDING))
-            .and_where(Expr::col("due_unix_millis").lte(self.now()))
+            .and_where(Expr::col("due_unix_ms").lte(self.now()))
             .and_where(Expr::col("lease_until").lte(self.now()))
             .cond_where(declarations.clone())
             .to_owned();
@@ -116,13 +116,11 @@ impl SqlTaskStore {
             return select;
         };
         // 下界单独写成 `>=`，三种数据库都能把它用作索引范围；同一前缀内再排除已读过的键。
-        let later = Cond::all()
-            .add(Expr::col("due_unix_millis").gte(key.due))
-            .add(
-                Cond::any()
-                    .add(Expr::col("due_unix_millis").gt(key.due))
-                    .add(Expr::col("id").gt(key.id.clone())),
-            );
+        let later = Cond::all().add(Expr::col("due_unix_ms").gte(key.due)).add(
+            Cond::any()
+                .add(Expr::col("due_unix_ms").gt(key.due))
+                .add(Expr::col("id").gt(key.id.clone())),
+        );
         match arm {
             Arm::Scheduled(code) if code > key.priority => {}
             Arm::Scheduled(_) => {
@@ -145,7 +143,7 @@ impl SqlTaskStore {
 fn ordered(query: &mut SelectStatement) {
     query
         .order_by("priority", Order::Asc)
-        .order_by("due_unix_millis", Order::Asc)
+        .order_by("due_unix_ms", Order::Asc)
         .order_by("id", Order::Asc);
 }
 

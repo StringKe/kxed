@@ -83,7 +83,7 @@ pub fn admission() -> TaskAdmission {
         id: TaskId::from_bytes(*uuid::Uuid::new_v4().as_bytes()),
         task_type: declaration(),
         input: Bytes::from_static(b"payload\0\xff"),
-        due_unix_millis: 0,
+        due_unix_ms: 0,
         scheduled: false,
         idempotency: None,
         fingerprint: *blake3::hash(b"payload\0\xff").as_bytes(),

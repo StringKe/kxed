@@ -121,7 +121,7 @@ fn request(full: bool) -> RemoteExecuteRequest {
         task_id: TaskId::from_bytes([5; 16]),
         attempt: 1,
         origin: TaskOrigin::Instance(InstanceTrigger::Now),
-        context_deadline_unix_millis: full.then_some(1_700_000_000_000),
+        context_deadline_unix_ms: full.then_some(1_700_000_000_000),
         idempotency_key: full.then(|| IdempotencyKey::new("k").unwrap()),
         result_limit: 4096,
         payload: if full {
@@ -131,7 +131,7 @@ fn request(full: bool) -> RemoteExecuteRequest {
         },
         affinity: full.then(|| TaskAffinity::new("room", &b"r1"[..]).unwrap()),
         actor: full.then(|| Actor::new("user", "7").unwrap()),
-        attempt_deadline_unix_millis: full.then_some(1_700_000_005_000),
+        attempt_deadline_unix_ms: full.then_some(1_700_000_005_000),
         trace: full.then_some([3; kxed_core::trace::TRACE_CONTEXT_LEN]),
     }
 }

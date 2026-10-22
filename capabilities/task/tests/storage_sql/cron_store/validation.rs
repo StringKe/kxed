@@ -8,7 +8,7 @@ use std::time::Duration;
 #[tokio::test]
 async fn database_clock_due_filter_and_declaration_filter_bound_the_scan() {
     let fixture = DatabaseFixture::new().await;
-    let now = fixture.store.clock_unix_millis().await.unwrap();
+    let now = fixture.store.clock_unix_ms().await.unwrap();
     assert!(now > 0);
     let future = fixture
         .store
@@ -33,7 +33,7 @@ async fn database_clock_due_filter_and_declaration_filter_bound_the_scan() {
         })
         .await
         .unwrap();
-    assert!(batch.now_unix_millis >= now);
+    assert!(batch.now_unix_ms >= now);
     assert_eq!(batch.schedules.len(), 1);
     assert_eq!(batch.schedules[0].admission.id, eligible.admission.id);
     let mut wrong = advance(&eligible, Some(1_000));
@@ -46,7 +46,7 @@ async fn database_clock_due_filter_and_declaration_filter_bound_the_scan() {
             .await
             .unwrap()
             .unwrap()
-            .next_due_unix_millis,
+            .next_due_unix_ms,
         Some(1)
     );
 }
@@ -122,7 +122,7 @@ async fn invalid_requests_and_unknown_formats_fail_closed() {
         fixture.store.advance_cron(invalid.clone()).await,
         Err(TaskStoreError::InvalidRecord)
     );
-    invalid.next_due_unix_millis = Some(1_000);
+    invalid.next_due_unix_ms = Some(1_000);
     invalid.task.idempotency = Some([1; 32]);
     assert_eq!(
         fixture.store.advance_cron(invalid).await,

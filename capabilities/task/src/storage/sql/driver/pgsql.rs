@@ -131,7 +131,7 @@ impl Driver for Postgres {
                 .cond_where(eligible)
                 .cond_where(window_keys(keys))
                 .order_by((TABLE, "priority"), Order::Asc)
-                .order_by((TABLE, "due_unix_millis"), Order::Asc)
+                .order_by((TABLE, "due_unix_ms"), Order::Asc)
                 .order_by((TABLE, "id"), Order::Asc)
                 .limit(limit as u64)
                 .lock_with_behavior(LockType::Update, LockBehavior::SkipLocked)

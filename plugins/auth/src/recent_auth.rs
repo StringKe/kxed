@@ -108,7 +108,7 @@ impl RecentAuth {
             guard: identity.guard().as_str().to_owned(),
             subject: identity.subject().to_owned(),
             credential,
-            confirmed_at: unix_seconds(),
+            confirmed_at: unix_secs(),
         };
         Ok(self
             .signer
@@ -139,7 +139,7 @@ fn check(
     let owned = confirmation.guard == identity.guard().as_str()
         && confirmation.subject == identity.subject()
         && Credential::of(identity).is_some_and(|credential| credential == confirmation.credential);
-    let fresh = confirmation.confirmed_at.saturating_add(max_age.as_secs()) > unix_seconds();
+    let fresh = confirmation.confirmed_at.saturating_add(max_age.as_secs()) > unix_secs();
     if owned && fresh {
         Ok(())
     } else {
@@ -271,7 +271,7 @@ fn unbound() -> AppErr {
         .with_code("auth_password_confirmation_unsupported")
 }
 
-fn unix_seconds() -> u64 {
+fn unix_secs() -> u64 {
     kxed_core::clock::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |elapsed| elapsed.as_secs())

@@ -19,7 +19,7 @@ pub(super) struct HostState {
 
 #[derive(Clone, Serialize, Deserialize)]
 pub struct ProcessTask {
-    pub delay_millis: u64,
+    pub delay_ms: u64,
 }
 
 impl TaskSpec for ProcessTask {
@@ -37,7 +37,7 @@ impl NormalTask for ProcessTask {
     async fn run(self, ctx: &TaskCtx) -> Result<u32, String> {
         let state = ctx.app().state::<HostState>().unwrap();
         append(&state.log, &format!("started:{}", ctx.id()));
-        tokio::time::sleep(Duration::from_millis(self.delay_millis)).await;
+        tokio::time::sleep(Duration::from_millis(self.delay_ms)).await;
         append(&state.log, &format!("finished:{}", ctx.id()));
         Ok(state.host)
     }

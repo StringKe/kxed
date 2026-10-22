@@ -1,4 +1,4 @@
-use super::{system_time_from_millis, unix_millis};
+use super::{system_time_from_millis, unix_ms};
 use crate::cron::CronOccurrenceId;
 use crate::runtime::cron::{
     CronRecord, CronTemplateSnapshot, HandoffIntent, SeenHandoffReply, SEEN_LIMIT,
@@ -29,11 +29,11 @@ impl CronRecord {
     pub(in crate::runtime::cron) fn handoff_snapshot(&self) -> Option<HandoffIntent> {
         let state = self.lock();
         let cursor = state.next_system?;
-        let cursor_unix_millis = unix_millis(cursor)?;
+        let cursor_unix_ms = unix_ms(cursor)?;
         Some(HandoffIntent {
             schedule_id: self.id,
             revision: state.revision,
-            cursor_unix_millis,
+            cursor_unix_ms,
             seen: state.seen.iter().copied().collect(),
             incarnation: self.incarnation(),
         })
@@ -46,7 +46,7 @@ impl CronRecord {
         &self,
         incarnation: u64,
         revision: u64,
-        cursor_unix_millis: i64,
+        cursor_unix_ms: i64,
         seen: &[CronOccurrenceId],
     ) -> SeenHandoffReply {
         let mut state = self.lock();
@@ -70,9 +70,7 @@ impl CronRecord {
         }
         // 本地正在 admit 的 occurrence 以 `next_system == scheduled` 为 commit 前提，
         // 此时移动 cursor 会让该次 commit 静默失败；seen 与 revision 照常合并，cursor 等下一轮。
-        if let Some(cursor) =
-            system_time_from_millis(cursor_unix_millis).filter(|_| !state.admitting)
-        {
+        if let Some(cursor) = system_time_from_millis(cursor_unix_ms).filter(|_| !state.admitting) {
             if state.next_system.is_none_or(|local| cursor > local) {
                 let due = match cursor.duration_since(SystemTime::now()) {
                     Ok(delay) => Instant::now().checked_add(delay),

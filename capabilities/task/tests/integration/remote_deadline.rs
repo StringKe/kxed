@@ -33,7 +33,7 @@ impl TaskRouteAdapter for CapturingAdapter {
             .captured
             .lock()
             .unwrap_or_else(|error| error.into_inner()) =
-            Some((deadline, request.attempt_deadline_unix_millis));
+            Some((deadline, request.attempt_deadline_unix_ms));
         let reply = RemoteExecuteReply::Success(Bytes::from_static(b"ok"));
         Box::pin(async move { Ok(Bytes::from(postcard::to_allocvec(&reply).unwrap())) })
     }
@@ -51,7 +51,7 @@ async fn attempt_timeout_becomes_the_remote_deadline() {
     .unwrap();
     service.register_normal::<EchoTask>().unwrap();
     let retry = RetryPolicy::none().with_attempt_timeout(Duration::from_millis(100));
-    let before = unix_millis(SystemTime::now());
+    let before = unix_ms(SystemTime::now());
     let handle = service
         .submit(EchoTask(vec![1]))
         .max_result(128)
@@ -59,7 +59,7 @@ async fn attempt_timeout_becomes_the_remote_deadline() {
         .await
         .unwrap();
     wait_for(&handle, TaskStatus::Succeeded).await;
-    let after = unix_millis(SystemTime::now());
+    let after = unix_ms(SystemTime::now());
     let (deadline, attempt_deadline) = captured
         .lock()
         .unwrap_or_else(|error| error.into_inner())
@@ -98,15 +98,15 @@ async fn undeclared_timeout_falls_back_to_settings_default() {
     service.shutdown().await.unwrap();
 }
 
-fn unix_millis(time: SystemTime) -> u64 {
+fn unix_ms(time: SystemTime) -> u64 {
     time.duration_since(UNIX_EPOCH).unwrap().as_millis() as u64
 }
 
 /// 直接构造入站请求：这几条用例断言的是接收侧的寿命与预算，不需要 coordinator。
 fn execute_request(
     id: u64,
-    deadline_unix_millis: Option<u64>,
-    attempt_deadline_unix_millis: Option<u64>,
+    deadline_unix_ms: Option<u64>,
+    attempt_deadline_unix_ms: Option<u64>,
 ) -> Bytes {
     let task = GateTask {
         id,
@@ -120,13 +120,13 @@ fn execute_request(
         task_id: TaskId::from_bytes([9; 16]),
         attempt: 0,
         origin: TaskOrigin::Instance(InstanceTrigger::Now),
-        context_deadline_unix_millis: deadline_unix_millis,
+        context_deadline_unix_ms: deadline_unix_ms,
         idempotency_key: None,
         result_limit: 128,
         payload: crate::support::payload(&task),
         affinity: None,
         actor: None,
-        attempt_deadline_unix_millis,
+        attempt_deadline_unix_ms,
         trace: None,
     };
     Bytes::from(postcard::to_allocvec(&request).unwrap())
@@ -190,7 +190,7 @@ async fn an_inbound_attempt_deadline_replaces_the_settings_budget() {
     bounded.remote_execute_timeout = Duration::from_millis(100);
     let service = Arc::new(TaskService::new(bounded).unwrap());
     service.register_normal::<GateTask>().unwrap();
-    let attempt = unix_millis(SystemTime::now() + Duration::from_secs(5));
+    let attempt = unix_ms(SystemTime::now() + Duration::from_secs(5));
     let executor = service.clone();
     let running = tokio::spawn(async move {
         executor
@@ -214,8 +214,8 @@ async fn the_earlier_of_context_and_attempt_deadline_bounds_the_handler() {
     let service = TaskService::new(TaskSettings::default()).unwrap();
     service.register_normal::<GateTask>().unwrap();
     let now = SystemTime::now();
-    let context = unix_millis(now + Duration::from_millis(100));
-    let attempt = unix_millis(now + Duration::from_secs(30));
+    let context = unix_ms(now + Duration::from_millis(100));
+    let attempt = unix_ms(now + Duration::from_secs(30));
 
     let reply = service
         .accept_remote_execution(execute_request(9_404, Some(context), Some(attempt)))

@@ -131,8 +131,8 @@ fn render(
         let variant = syn::Ident::new(until.variant(), proc_macro2::Span::call_site());
         quote!(const UNIQUE_POLICY: #private::UniquePolicy = #private::UniquePolicy::#variant;)
     });
-    let rate = arguments.rate.as_ref().map(|args::Rate { limit, window_millis }| {
-        quote!(const RATE: ::core::option::Option<#private::TaskRate> = ::core::option::Option::Some(#private::TaskRate::new(#limit, ::core::time::Duration::from_millis(#window_millis)));)
+    let rate = arguments.rate.as_ref().map(|args::Rate { limit, window_ms }| {
+        quote!(const RATE: ::core::option::Option<#private::TaskRate> = ::core::option::Option::Some(#private::TaskRate::new(#limit, ::core::time::Duration::from_millis(#window_ms)));)
     });
     let global_concurrency = arguments.global_concurrency.map(|slots| {
         quote!(const GLOBAL_CONCURRENCY: ::core::option::Option<u32> = ::core::option::Option::Some(#slots);)

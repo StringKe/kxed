@@ -20,7 +20,7 @@ fn wire(id: u64, wait: bool, deadline: SystemTime) -> Bytes {
             task_id: TaskId::from_bytes([7; 16]),
             attempt: 0,
             origin: TaskOrigin::Instance(InstanceTrigger::Now),
-            context_deadline_unix_millis: Some(
+            context_deadline_unix_ms: Some(
                 deadline.duration_since(UNIX_EPOCH).unwrap().as_millis() as u64,
             ),
             idempotency_key: None,
@@ -32,7 +32,7 @@ fn wire(id: u64, wait: bool, deadline: SystemTime) -> Bytes {
             }),
             affinity: None,
             actor: None,
-            attempt_deadline_unix_millis: None,
+            attempt_deadline_unix_ms: None,
             trace: None,
         })
         .unwrap(),

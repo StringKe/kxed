@@ -223,7 +223,7 @@ async fn a_table_without_the_later_columns_and_their_index_is_completed_at_start
         format!("DROP INDEX {}", DEAD_INDEX.name),
         format!("DROP INDEX {}", DECLARED_INDEX.name),
         "DROP INDEX kxed_task_due".to_owned(),
-        format!("CREATE INDEX kxed_task_due ON {TABLE} (namespace, state, due_unix_millis, id) WHERE state < 6"),
+        format!("CREATE INDEX kxed_task_due ON {TABLE} (namespace, state, due_unix_ms, id) WHERE state < 6"),
     ] {
         legacy.database.execute_unprepared(&statement).await.unwrap();
     }

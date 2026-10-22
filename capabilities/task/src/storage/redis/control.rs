@@ -1,5 +1,5 @@
 use super::{record, scripts, RedisTaskStore};
-use crate::storage::{expiry_millis, ControlKind, ControlRow, TaskStoreError};
+use crate::storage::{expiry_ms, ControlKind, ControlRow, TaskStoreError};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::time::Duration;
@@ -12,7 +12,7 @@ struct Stored {
     state: String,
     payload: String,
     #[serde(default)]
-    until_unix_millis: String,
+    until_unix_ms: String,
 }
 
 fn field(kind: ControlKind, name: &str) -> String {
@@ -30,7 +30,7 @@ fn decode(raw: &str) -> Result<Option<ControlRow>, TaskStoreError> {
         name: stored.name,
         state: stored.state.parse().map_err(record::corrupt)?,
         payload: stored.payload,
-        until_unix_millis: stored.until_unix_millis.parse().map_err(record::corrupt)?,
+        until_unix_ms: stored.until_unix_ms.parse().map_err(record::corrupt)?,
     }))
 }
 
@@ -54,12 +54,12 @@ impl RedisTaskStore {
         expires_in: Option<Duration>,
     ) -> Result<(), TaskStoreError> {
         row.validate()?;
-        let expires_in = expiry_millis(expires_in)?.to_string();
+        let expires_in = expiry_ms(expires_in)?.to_string();
         let stored = Stored {
             kind: row.kind.code(),
             state: row.state.to_string(),
             payload: row.payload,
-            until_unix_millis: String::new(),
+            until_unix_ms: String::new(),
             name: row.name,
         };
         let request = json!({
@@ -88,12 +88,12 @@ mod tests {
 
     #[test]
     fn stored_rows_round_trip_and_unknown_kinds_are_left_alone() {
-        let raw = r#"{"kind":1,"name":"reports","state":"1","payload":"","until_unix_millis":"1700000000000"}"#;
+        let raw = r#"{"kind":1,"name":"reports","state":"1","payload":"","until_unix_ms":"1700000000000"}"#;
         let row = decode(raw).unwrap().unwrap();
         assert_eq!(row.kind, ControlKind::QueuePause);
         assert_eq!((row.name.as_str(), row.state), ("reports", 1));
-        assert_eq!(row.until_unix_millis, 1_700_000_000_000);
-        let later = r#"{"kind":9,"name":"x","state":"0","payload":"","until_unix_millis":"0"}"#;
+        assert_eq!(row.until_unix_ms, 1_700_000_000_000);
+        let later = r#"{"kind":9,"name":"x","state":"0","payload":"","until_unix_ms":"0"}"#;
         assert_eq!(decode(later), Ok(None));
         assert_eq!(decode("{}"), Err(TaskStoreError::CorruptRecord));
         assert_eq!(field(ControlKind::QueueConcurrency, "mail"), "2:mail");

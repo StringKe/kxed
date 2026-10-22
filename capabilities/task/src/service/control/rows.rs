@@ -59,7 +59,7 @@ impl LocalRows {
     fn put(&self, mut row: ControlRow, expires_in: Option<Duration>) {
         let wall = expires_in.and_then(|expires_in| SystemTime::now().checked_add(expires_in));
         let millis = wall.and_then(|at| at.duration_since(UNIX_EPOCH).ok());
-        row.until_unix_millis = millis.map_or(0, |millis| millis.as_millis() as i64);
+        row.until_unix_ms = millis.map_or(0, |millis| millis.as_millis() as i64);
         let until = expires_in.map(|expires_in| Instant::now() + expires_in);
         self.delete(row.kind, &row.name);
         self.lock().push((row, until));

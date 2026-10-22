@@ -45,7 +45,7 @@ impl SqlAuthStore {
         audit: &AuthAudit,
     ) -> Result<u64, AuthError> {
         let condition = condition.add(Expr::col("deleted_at").is_null());
-        let result = if audit.retention_seconds == 0 {
+        let result = if audit.retention_secs == 0 {
             let query = Query::delete()
                 .from_table(TABLE)
                 .cond_where(condition)
@@ -54,7 +54,7 @@ impl SqlAuthStore {
         } else {
             let keep = audit
                 .now
-                .saturating_add(i64::try_from(audit.retention_seconds).unwrap_or(i64::MAX));
+                .saturating_add(i64::try_from(audit.retention_secs).unwrap_or(i64::MAX));
             let id = self.actor_id(&audit.by.id);
             let kind = audit.by.actor_type.to_string();
             let query = Query::update()

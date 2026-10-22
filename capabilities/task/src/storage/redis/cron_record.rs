@@ -42,8 +42,8 @@ impl CronRecord {
             type_hash: declaration(&schedule.task_type),
             fingerprint: const_hex::encode(schedule.fingerprint),
             incarnation: uuid::Uuid::new_v4().simple().to_string(),
-            first_due: schedule.first_due_unix_millis.to_string(),
-            next_due: schedule.first_due_unix_millis.to_string(),
+            first_due: schedule.first_due_unix_ms.to_string(),
+            next_due: schedule.first_due_unix_ms.to_string(),
             state: 0,
             expires: "0".into(),
         }
@@ -92,11 +92,11 @@ pub(super) fn decode(value: Value) -> Result<StoredCronSchedule, TaskStoreError>
         task_type,
         input,
         fingerprint: hex(&record.fingerprint)?,
-        first_due_unix_millis: i64::try_from(decimal(&record.first_due)?).map_err(corrupt)?,
+        first_due_unix_ms: i64::try_from(decimal(&record.first_due)?).map_err(corrupt)?,
         actor: audit::stored(creator.as_ref())?,
     };
     admission.validate().map_err(corrupt)?;
-    let next_due_unix_millis = if record.next_due.is_empty() {
+    let next_due_unix_ms = if record.next_due.is_empty() {
         None
     } else {
         Some(i64::try_from(decimal(&record.next_due)?).map_err(corrupt)?)
@@ -104,7 +104,7 @@ pub(super) fn decode(value: Value) -> Result<StoredCronSchedule, TaskStoreError>
     if record.format != 1
         || record.type_hash != declaration(&admission.task_type)
         || record.state > 2
-        || (record.state == 0) != next_due_unix_millis.is_some()
+        || (record.state == 0) != next_due_unix_ms.is_some()
         || admission.input.len() > MAX_STORED_TASK_BYTES
     {
         return Err(TaskStoreError::CorruptRecord);
@@ -113,7 +113,7 @@ pub(super) fn decode(value: Value) -> Result<StoredCronSchedule, TaskStoreError>
     Ok(StoredCronSchedule {
         admission,
         incarnation: hex(&record.incarnation)?,
-        next_due_unix_millis,
+        next_due_unix_ms,
         cancelled: record.state == 1,
     })
 }

@@ -56,7 +56,7 @@ pub(crate) async fn replant(
     let admission = CronAdmission {
         fingerprint: blake3::derive_key("kxed.task.cron.template.v1", &input),
         input: input.into(),
-        first_due_unix_millis: first_due.unwrap_or(record.next_due_unix_millis.unwrap()),
+        first_due_unix_ms: first_due.unwrap_or(record.next_due_unix_ms.unwrap()),
         actor: Actor::system(),
         ..record.admission
     };
@@ -91,7 +91,7 @@ async fn string_compared_format_three_and_four_records_keep_firing_and_accept_bo
         let crontab = format!("0 {hour} * * {weekdays}");
         let expanded = format!("0 0 {hour} * * {weekdays} *");
         let written = if format == 3 { &crontab } else { &expanded };
-        let now = fixture.store.clock_unix_millis().await.unwrap();
+        let now = fixture.store.clock_unix_ms().await.unwrap();
         let planted = replant(&fixture, &host, &expanded, Some(now), |input| {
             assert_eq!(input[0], 2);
             input[0] = format;
@@ -147,8 +147,7 @@ async fn a_five_field_call_migrates_its_pre_conversion_record_in_place() {
     let after = stored(&fixture, upgraded.id()).await;
     assert!(!after.cancelled);
     assert_ne!(after.incarnation, legacy.incarnation);
-    let next =
-        chrono::DateTime::from_timestamp_millis(after.next_due_unix_millis.unwrap()).unwrap();
+    let next = chrono::DateTime::from_timestamp_millis(after.next_due_unix_ms.unwrap()).unwrap();
     assert!(next.weekday().number_from_monday() <= 5);
     assert_eq!((next.hour(), next.minute(), next.second()), (9, 0, 0));
     assert_eq!(old.cancel().await.unwrap(), CronCancelOutcome::Superseded);
@@ -228,7 +227,7 @@ async fn a_seven_field_claim_keeps_the_backlog_cursor() {
     let fixture = DatabaseFixture::new().await;
     let host = host(&fixture).await;
     let expression = "0 0 9 * * 1-5 *";
-    let backlog = fixture.store.clock_unix_millis().await.unwrap() - 3 * 3_600_000;
+    let backlog = fixture.store.clock_unix_ms().await.unwrap() - 3 * 3_600_000;
     let legacy = replant(&fixture, &host, expression, Some(backlog), |input| {
         assert_eq!(input[0], 4);
         input[0] = 2;
@@ -237,7 +236,7 @@ async fn a_seven_field_claim_keeps_the_backlog_cursor() {
     let claimed = schedule(&host, expression).await.unwrap();
     let after = stored(&fixture, claimed.id()).await;
     assert_ne!(after.incarnation, legacy.incarnation);
-    assert_eq!(after.next_due_unix_millis, Some(backlog));
+    assert_eq!(after.next_due_unix_ms, Some(backlog));
     assert_eq!(
         claimed.cancel().await.unwrap(),
         CronCancelOutcome::Cancelled
@@ -252,7 +251,7 @@ async fn uninterpretable_schedules_filling_a_scan_page_do_not_starve_healthy_one
     let host = host(&fixture).await;
     let mut scanning = settings();
     scanning.cron_scan_limit = 4;
-    let now = fixture.store.clock_unix_millis().await.unwrap();
+    let now = fixture.store.clock_unix_ms().await.unwrap();
     for hour in 0..=scanning.cron_scan_limit {
         let expression = format!("0 0 {hour} * * * *");
         replant(&fixture, &host, &expression, Some(now - 60_000), |input| {
@@ -301,8 +300,7 @@ async fn a_seven_field_call_claims_its_pre_conversion_record() {
     assert_ne!(after.incarnation, legacy.incarnation);
     assert_eq!(old.cancel().await.unwrap(), CronCancelOutcome::Superseded);
     assert!(!stored(&fixture, claimed.id()).await.cancelled);
-    let next =
-        chrono::DateTime::from_timestamp_millis(after.next_due_unix_millis.unwrap()).unwrap();
+    let next = chrono::DateTime::from_timestamp_millis(after.next_due_unix_ms.unwrap()).unwrap();
     assert!(next.weekday().number_from_sunday() <= 5);
     assert!(conflicts(&schedule(&host, "0 9 * * 1-5").await));
     assert_eq!(

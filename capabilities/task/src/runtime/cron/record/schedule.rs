@@ -46,12 +46,12 @@ pub(crate) fn initial_occurrence(schedule: &CompiledCron) -> Option<(SystemTime,
     Some((next, Instant::now().checked_add(delay)?))
 }
 
-pub(in crate::runtime::cron) fn unix_millis(time: SystemTime) -> Option<i64> {
+pub(in crate::runtime::cron) fn unix_ms(time: SystemTime) -> Option<i64> {
     let millis = time.duration_since(UNIX_EPOCH).ok()?.as_millis();
     i64::try_from(millis).ok()
 }
 
-/// `unix_millis` 的反函数，供 `apply_seen_handoff` 把 wire 上的 cursor 还原
+/// `unix_ms` 的反函数，供 `apply_seen_handoff` 把 wire 上的 cursor 还原
 /// 成本地可比较的 `SystemTime`；负数（理论上不该出现）视为不可用。
 pub(in crate::runtime::cron) fn system_time_from_millis(millis: i64) -> Option<SystemTime> {
     let millis = u64::try_from(millis).ok()?;

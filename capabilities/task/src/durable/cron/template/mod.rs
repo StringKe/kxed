@@ -273,7 +273,7 @@ impl Template {
             task_type: schedule.admission.task_type.clone(),
             fingerprint: blake3::derive_key("kxed.task.cron.persisted-admission.v1", &input),
             input,
-            due_unix_millis: due,
+            due_unix_ms: due,
             scheduled: true,
             idempotency: None,
             actor: kxed_core::audit::Actor::cron(),

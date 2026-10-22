@@ -162,13 +162,13 @@ fn wire<T: TaskSpec>(task: &T, id: u8) -> Bytes {
         task_id: TaskId::from_bytes([id; 16]),
         attempt: 0,
         origin: TaskOrigin::Instance(InstanceTrigger::Now),
-        context_deadline_unix_millis: None,
+        context_deadline_unix_ms: None,
         idempotency_key: None,
         result_limit: 128,
         payload: payload(task),
         affinity: None,
         actor: None,
-        attempt_deadline_unix_millis: None,
+        attempt_deadline_unix_ms: None,
         trace: None,
     };
     Bytes::from(postcard::to_allocvec(&request).unwrap())

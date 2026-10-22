@@ -104,13 +104,13 @@ fn samples() -> Vec<(String, String)> {
         probe: true,
         label: Some(CronLabel {
             name: "n".to_owned(),
-            declared_unix_millis: 7,
+            declared_unix_ms: 7,
         }),
     };
     let handoff = SeenHandoffRequest {
         schedule_id,
         revision: 3,
-        cursor_unix_millis: 1_700_000_000_000,
+        cursor_unix_ms: 1_700_000_000_000,
         seen: vec![CronOccurrenceId::new(schedule_id, 1_700_000_000_000)],
         incarnation: 7,
     };

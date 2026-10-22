@@ -11,8 +11,8 @@ use kxed_task::{CronScheduleId, TaskFuture, TaskId};
 use std::time::Duration;
 
 impl CronStore for LossyStore {
-    fn clock_unix_millis(&self) -> TaskFuture<'_, Result<i64, TaskStoreError>> {
-        self.inner.clock_unix_millis()
+    fn clock_unix_ms(&self) -> TaskFuture<'_, Result<i64, TaskStoreError>> {
+        self.inner.clock_unix_ms()
     }
     fn register_cron(
         &self,
@@ -45,10 +45,10 @@ impl CronStore for LossyStore {
         &self,
         schedule: CronAdmission,
         incarnation: [u8; 16],
-        next_due_unix_millis: Option<i64>,
+        next_due_unix_ms: Option<i64>,
     ) -> TaskFuture<'_, Result<Option<StoredCronSchedule>, TaskStoreError>> {
         self.inner
-            .replace_cron(schedule, incarnation, next_due_unix_millis)
+            .replace_cron(schedule, incarnation, next_due_unix_ms)
     }
     fn cron_occurrences(
         &self,

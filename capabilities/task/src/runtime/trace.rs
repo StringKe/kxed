@@ -18,7 +18,7 @@ pub(crate) struct RunTrace {
 #[derive(Clone, Copy)]
 enum Ready {
     Local(Instant),
-    Stored { unix_millis: i64 },
+    Stored { unix_ms: i64 },
 }
 
 impl RunTrace {
@@ -40,7 +40,7 @@ impl RunTrace {
     pub(crate) fn claimed(
         parent: Option<TraceContext>,
         lease: &TaskLease,
-        due_unix_millis: i64,
+        due_unix_ms: i64,
     ) -> Self {
         let claim = tracing::info_span!(
             "task.claim",
@@ -51,7 +51,7 @@ impl RunTrace {
             parent,
             claim: Some(claim),
             ready: Some(Ready::Stored {
-                unix_millis: due_unix_millis,
+                unix_ms: due_unix_ms,
             }),
             request_id: None,
         }
@@ -74,8 +74,8 @@ impl RunTrace {
     pub(crate) fn queue_wait(&self) -> Option<Duration> {
         Some(match self.ready? {
             Ready::Local(due) => Instant::now().saturating_duration_since(due),
-            Ready::Stored { unix_millis } => {
-                let millis = Duration::from_millis(u64::try_from(unix_millis).unwrap_or(0));
+            Ready::Stored { unix_ms } => {
+                let millis = Duration::from_millis(u64::try_from(unix_ms).unwrap_or(0));
                 let now = SystemTime::now();
                 UNIX_EPOCH
                     .checked_add(millis)
@@ -122,7 +122,7 @@ mod tests {
         let millis = ahead.duration_since(UNIX_EPOCH).unwrap().as_millis();
         let trace = RunTrace {
             ready: Some(Ready::Stored {
-                unix_millis: i64::try_from(millis).unwrap(),
+                unix_ms: i64::try_from(millis).unwrap(),
             }),
             ..RunTrace::default()
         };
@@ -135,7 +135,7 @@ mod tests {
         let millis = behind.duration_since(UNIX_EPOCH).unwrap().as_millis();
         let trace = RunTrace {
             ready: Some(Ready::Stored {
-                unix_millis: i64::try_from(millis).unwrap(),
+                unix_ms: i64::try_from(millis).unwrap(),
             }),
             ..RunTrace::default()
         };

@@ -100,7 +100,7 @@ impl Record {
             generation: "0".into(),
             owner: String::new(),
             lease_until: 0,
-            due: admission.due_unix_millis.to_string(),
+            due: admission.due_unix_ms.to_string(),
             state: if admission.scheduled { 0 } else { 1 },
             expires: "0".into(),
             scheduled: admission.scheduled,
@@ -201,7 +201,7 @@ fn decode_parts(
         id: record.id.parse().map_err(corrupt)?,
         task_type,
         input,
-        due_unix_millis: record.due.parse().map_err(corrupt)?,
+        due_unix_ms: record.due.parse().map_err(corrupt)?,
         scheduled: record.scheduled,
         idempotency: if record.idempotency.is_empty() {
             None

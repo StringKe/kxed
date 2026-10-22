@@ -76,13 +76,13 @@ impl TaskService {
                         TaskStoreError::IdempotencyConflict,
                     ));
                 }
-                claimed = Some((record.incarnation, record.next_due_unix_millis));
+                claimed = Some((record.incarnation, record.next_due_unix_ms));
                 // 触发集合不变的认领沿用旧游标，停机期间的积压照常补跑；改为 crontab 语义的认领从现在重新起算。
                 resume = record
-                    .next_due_unix_millis
+                    .next_due_unix_ms
                     .filter(|_| template.fires_like_legacy());
             }
-            let now = tokio::time::timeout_at(deadline, durable.store.clock_unix_millis())
+            let now = tokio::time::timeout_at(deadline, durable.store.clock_unix_ms())
                 .await
                 .map_err(|_| CronScheduleError::Storage(TaskStoreError::Unavailable))?
                 .map_err(CronScheduleError::Storage)?;
@@ -98,7 +98,7 @@ impl TaskService {
                 task_type: task_type.clone(),
                 input: input.clone(),
                 fingerprint,
-                first_due_unix_millis: first,
+                first_due_unix_ms: first,
                 actor: kxed_core::audit::current_actor(),
             };
             // 星期换算前落库的 format 2 记录由升级后首个同 id 调用认领：以读到的代次和游标为条件原子换成带格式标记的新模板。

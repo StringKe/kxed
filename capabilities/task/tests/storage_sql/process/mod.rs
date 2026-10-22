@@ -26,7 +26,7 @@ async fn fault_recovery(signal: &str) {
     .unwrap();
     producer.register_normal::<ProcessTask>().unwrap();
     let task = producer
-        .submit(ProcessTask { delay_millis: 500 })
+        .submit(ProcessTask { delay_ms: 500 })
         .max_result(128)
         .after(Duration::from_millis(300))
         .await
@@ -84,7 +84,7 @@ async fn extra_processes_claim_pending_work_without_changing_the_task_api() {
     for _ in 0..12 {
         tasks.push(
             producer
-                .submit(ProcessTask { delay_millis: 200 })
+                .submit(ProcessTask { delay_ms: 200 })
                 .max_result(128)
                 .after(Duration::from_secs(2))
                 .await

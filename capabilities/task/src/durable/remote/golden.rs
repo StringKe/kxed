@@ -21,13 +21,13 @@ fn request() -> RemoteExecuteRequest {
         task_id: TaskId::from_bytes([5; 16]),
         attempt: 1,
         origin: TaskOrigin::Instance(InstanceTrigger::Now),
-        context_deadline_unix_millis: None,
+        context_deadline_unix_ms: None,
         idempotency_key: None,
         result_limit: 4096,
         payload: Bytes::new(),
         affinity: None,
         actor: None,
-        attempt_deadline_unix_millis: None,
+        attempt_deadline_unix_ms: None,
         trace: None,
     }
 }

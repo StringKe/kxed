@@ -34,7 +34,7 @@ fn probes() -> [String; 2] {
     [
         format!("SELECT namespace, account, {audit} FROM kxed_auth_subjects WHERE 1 = 0"),
         format!(
-            "SELECT namespace, id, account, device, expires_at, idle_seconds, last_seen_at, \
+            "SELECT namespace, id, account, device, expires_at, idle_secs, last_seen_at, \
              cookie_id, body, {audit} FROM kxed_auth_records WHERE 1 = 0"
         ),
     ]
@@ -71,7 +71,7 @@ async fn create(
         .execute_unprepared(&format!(
             "CREATE TABLE IF NOT EXISTS kxed_auth_records (
     namespace VARCHAR(64) NOT NULL, id VARCHAR(32) NOT NULL, account VARCHAR(64) NOT NULL,
-    device VARCHAR(128) NOT NULL, expires_at BIGINT NOT NULL, idle_seconds BIGINT NOT NULL,
+    device VARCHAR(128) NOT NULL, expires_at BIGINT NOT NULL, idle_secs BIGINT NOT NULL,
     last_seen_at BIGINT NOT NULL, cookie_id VARCHAR(256) NULL, body TEXT NOT NULL,
     {audit},
     PRIMARY KEY (namespace, id){indexes}

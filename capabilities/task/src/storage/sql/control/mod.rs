@@ -8,7 +8,7 @@ pub(super) mod schema;
 pub(super) mod unique;
 
 use super::{SqlTaskStore, TaskStoreError};
-use crate::storage::{expiry_millis, ControlKind, ControlRow};
+use crate::storage::{expiry_ms, ControlKind, ControlRow};
 use sea_orm::sea_query::{Cond, Expr, ExprTrait, OnConflict, Query};
 use sea_orm::ConnectionTrait;
 use std::time::Duration;
@@ -19,7 +19,7 @@ const COLUMNS: [&str; 6] = [
     "kind",
     "name",
     "state",
-    "until_unix_millis",
+    "until_unix_ms",
     "payload",
 ];
 const KEY: [&str; 3] = ["namespace", "kind", "name"];
@@ -35,10 +35,10 @@ impl SqlTaskStore {
     /// 到期判断与读取在同一条语句里按数据库时钟完成；本版本不认识的 kind 留给写入它的版本。
     pub(super) async fn read_control(&self) -> Result<Vec<ControlRow>, TaskStoreError> {
         let live = Cond::any()
-            .add(Expr::col("until_unix_millis").eq(0_i64))
-            .add(Expr::col("until_unix_millis").gt(self.now()));
+            .add(Expr::col("until_unix_ms").eq(0_i64))
+            .add(Expr::col("until_unix_ms").gt(self.now()));
         let query = Query::select()
-            .columns(["kind", "name", "state", "until_unix_millis", "payload"])
+            .columns(["kind", "name", "state", "until_unix_ms", "payload"])
             .from(CONTROL)
             .and_where(Expr::col("namespace").eq(self.namespace.clone()))
             .and_where(Expr::col("kind").lt(exclusive::EXCLUSIVE))
@@ -60,7 +60,7 @@ impl SqlTaskStore {
                 kind,
                 name: row.try_get("", "name").map_err(corrupt)?,
                 state: row.try_get("", "state").map_err(corrupt)?,
-                until_unix_millis: row.try_get("", "until_unix_millis").map_err(corrupt)?,
+                until_unix_ms: row.try_get("", "until_unix_ms").map_err(corrupt)?,
                 payload: row.try_get("", "payload").map_err(corrupt)?,
             });
         }
@@ -74,7 +74,7 @@ impl SqlTaskStore {
         expires_in: Option<Duration>,
     ) -> Result<(), TaskStoreError> {
         row.validate()?;
-        let millis = expiry_millis(expires_in)?;
+        let millis = expiry_ms(expires_in)?;
         let until = || match millis {
             0 => Expr::val(0_i64),
             millis => self.now().add(millis),
@@ -101,7 +101,7 @@ impl SqlTaskStore {
         let update = Query::update()
             .table(CONTROL)
             .value("state", row.state)
-            .value("until_unix_millis", until())
+            .value("until_unix_ms", until())
             .value("payload", row.payload)
             .cond_where(self.control_row(kind, &row.name))
             .to_owned();
@@ -133,8 +133,8 @@ impl SqlTaskStore {
         let delete = Query::delete()
             .from_table(CONTROL)
             .and_where(Expr::col("namespace").eq(self.namespace.clone()))
-            .and_where(Expr::col("until_unix_millis").gt(0_i64))
-            .and_where(Expr::col("until_unix_millis").lte(self.now()))
+            .and_where(Expr::col("until_unix_ms").gt(0_i64))
+            .and_where(Expr::col("until_unix_ms").lte(self.now()))
             .to_owned();
         if let Err(error) = self.execute_write(&delete).await {
             let _ = self.acquire_or_unavailable(error);

@@ -172,7 +172,7 @@ async fn a_saturated_occurrence_slot_defers_instead_of_dropping_or_freezing() {
         1,
         "第一次触发必须拿到唯一的 occurrence 槽位并挂在 handler 里"
     );
-    let held_millis = admitted[0].occurrence_id().scheduled_unix_millis() + 1_000;
+    let held_ms = admitted[0].occurrence_id().scheduled_unix_ms() + 1_000;
 
     let before = occurrence_total(&service.render_metrics(), "deferred");
     for _ in 0..2 {
@@ -207,7 +207,7 @@ async fn a_saturated_occurrence_slot_defers_instead_of_dropping_or_freezing() {
             .await
             .unwrap()
             .into_iter()
-            .find(|occurrence| occurrence.occurrence_id().scheduled_unix_millis() >= held_millis);
+            .find(|occurrence| occurrence.occurrence_id().scheduled_unix_ms() >= held_ms);
         if resumed.is_some() {
             break;
         }

@@ -105,7 +105,7 @@ pub(super) fn audit(now: i64) -> AuthAudit {
     AuthAudit {
         now,
         by: Actor::system().stamp(TEXT_IDS).unwrap(),
-        retention_seconds: 0,
+        retention_secs: 0,
     }
 }
 

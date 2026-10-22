@@ -123,7 +123,7 @@ pub(super) fn limits(limits: &[ClaimLimit]) -> serde_json::Value {
         entry.insert("group".into(), limit.name().into());
         if let Some((rate, window)) = limit
             .rate
-            .and_then(|rate| rate.window_millis().map(|window| (rate.limit(), window)))
+            .and_then(|rate| rate.window_ms().map(|window| (rate.limit(), window)))
         {
             entry.insert("rate".into(), rate.into());
             entry.insert("window".into(), window.into());
@@ -182,7 +182,7 @@ mod tests {
                 version: 1,
             },
             input: input.clone(),
-            due_unix_millis: 0,
+            due_unix_ms: 0,
             scheduled: false,
             idempotency: None,
             fingerprint: *blake3::hash(&input).as_bytes(),

@@ -49,7 +49,7 @@ pub async fn control_rows_are_shared_overwritten_and_deleted(store: Store, other
     }
     assert_eq!(rows(&store).await, [limited(2), maintenance]);
     let unexpiring = other.control_rows().await.unwrap();
-    assert!(unexpiring.iter().all(|row| row.until_unix_millis == 0));
+    assert!(unexpiring.iter().all(|row| row.until_unix_ms == 0));
 }
 
 /// 带期限的行按存储时钟到期后不再读到，没有期限的行留着；到期的行可以重新写入。
@@ -60,14 +60,14 @@ pub async fn an_expiring_control_row_ends_on_the_store_clock(store: Store, other
     let now = other.clock().await.unwrap();
     let listed = other.control_rows().await.unwrap();
     let reports = listed.iter().find(|row| row.name == "reports").unwrap();
-    assert!(reports.until_unix_millis > now, "{reports:?} at {now}");
+    assert!(reports.until_unix_ms > now, "{reports:?} at {now}");
     let shortest = Some(Duration::from_millis(1));
     store.put_control(pause("reports"), shortest).await.unwrap();
     until_async(async || names(&other).await == ["mail"]).await;
     other.put_control(pause("reports"), None).await.unwrap();
     assert_eq!(names(&store).await, ["mail", "reports"]);
     let listed = store.control_rows().await.unwrap();
-    assert!(listed.iter().all(|row| row.until_unix_millis == 0));
+    assert!(listed.iter().all(|row| row.until_unix_ms == 0));
 }
 
 /// 名字、状态或期限不合规的行在写入之前被拒绝。

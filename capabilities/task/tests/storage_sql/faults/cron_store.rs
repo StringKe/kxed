@@ -10,12 +10,12 @@ use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 impl CronStore for FaultStore {
-    fn clock_unix_millis(&self) -> TaskFuture<'_, Result<i64, TaskStoreError>> {
+    fn clock_unix_ms(&self) -> TaskFuture<'_, Result<i64, TaskStoreError>> {
         if self.fail_cron_clock.swap(false, Ordering::AcqRel) {
             return Box::pin(async { Err(TaskStoreError::Unavailable) });
         }
-        let lag = self.lag_cron_clock_millis.load(Ordering::Acquire);
-        Box::pin(async move { Ok(self.inner.clock_unix_millis().await? - lag) })
+        let lag = self.lag_cron_clock_ms.load(Ordering::Acquire);
+        Box::pin(async move { Ok(self.inner.clock_unix_ms().await? - lag) })
     }
     fn register_cron(
         &self,
@@ -100,7 +100,7 @@ impl CronStore for FaultStore {
         &self,
         schedule: CronAdmission,
         incarnation: [u8; 16],
-        next_due_unix_millis: Option<i64>,
+        next_due_unix_ms: Option<i64>,
     ) -> TaskFuture<'_, Result<Option<StoredCronSchedule>, TaskStoreError>> {
         Box::pin(async move {
             let rival = self.advance_before_cron_replace.lock().unwrap().take();
@@ -118,14 +118,14 @@ impl CronStore for FaultStore {
             if let Some(rival) = rival {
                 let replaced = self
                     .inner
-                    .replace_cron(rival, incarnation, next_due_unix_millis)
+                    .replace_cron(rival, incarnation, next_due_unix_ms)
                     .await?;
                 assert!(replaced.is_some());
             }
             let id = schedule.id;
             let replaced = self
                 .inner
-                .replace_cron(schedule, incarnation, next_due_unix_millis)
+                .replace_cron(schedule, incarnation, next_due_unix_ms)
                 .await?;
             if self
                 .fail_clock_after_cron_replace

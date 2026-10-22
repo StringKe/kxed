@@ -117,7 +117,7 @@ async fn a_paused_remote_executor_cannot_resume_an_expired_coordinator_lease() {
     let service = coordinator.require_state::<TaskService>().unwrap();
     service.register_normal::<ProcessTask>().unwrap();
     let task = service
-        .submit(ProcessTask { delay_millis: 700 })
+        .submit(ProcessTask { delay_ms: 700 })
         .max_result(128)
         .affinity(TaskAffinity::new("room", &b"one"[..]).unwrap())
         .await

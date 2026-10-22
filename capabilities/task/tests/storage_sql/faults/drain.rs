@@ -158,7 +158,7 @@ async fn a_graph_root_claimed_across_the_drain_start_is_handed_back() {
     let fixture = DatabaseFixture::new().await;
     let store = FaultStore::new(fixture.store.clone());
     // 答复延迟短于 control_timeout：领取照常交给 dispatcher，而不是按超时放弃。
-    store.delay_claim_reply_millis.store(250, Ordering::Release);
+    store.delay_claim_reply_ms.store(250, Ordering::Release);
     let mut config = settings();
     config.storage_lease_duration = Duration::from_millis(4500);
     config.control_timeout = Some(Duration::from_millis(1500));

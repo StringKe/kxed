@@ -1,7 +1,7 @@
 //! `run_exclusive` 在 Redis 后端上的释放路径：`work` panic 或被取消时由 drop 补发释放，释放失败时锁留在 Redis 里到 `ttl` 结束。
 //! 锁的期限取 `UNTESTED_LEASE`，补发的释放没有生效时另一个进程在 `STORAGE_SETTLE` 内取不到锁，用例失败。
 
-use super::{boot, harness, lock_key, prefix, remaining_millis, until_async};
+use super::{boot, harness, lock_key, prefix, remaining_ms, until_async};
 use kxed_core::testing::UNTESTED_LEASE;
 use kxed_plugin_cache::{Cache, CacheError};
 use kxed_plugin_redis::fred::interfaces::{ClientLike, KeysInterface};
@@ -100,7 +100,7 @@ async fn a_failed_release_keeps_the_result_and_the_lock_until_its_ttl() {
         .is_none());
     let observer = second.state::<RedisPool>().unwrap();
     let key = lock_key(&prefix, "job");
-    let remaining = remaining_millis(&observer, &key).await;
+    let remaining = remaining_ms(&observer, &key).await;
     assert!(remaining > 0, "the lock stays until its ttl: {remaining}");
     let _: i64 = observer.del(key.as_str()).await.unwrap();
     let _ = first.shutdown().await;

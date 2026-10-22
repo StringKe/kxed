@@ -1,4 +1,4 @@
-use kxed_task::storage::{lease_millis, retention_millis, CronOccurrenceQuery, TaskStoreError};
+use kxed_task::storage::{lease_ms, retention_ms, CronOccurrenceQuery, TaskStoreError};
 use kxed_task::{CronOccurrenceId, CronScheduleId};
 use std::time::Duration;
 
@@ -16,21 +16,18 @@ fn a_custom_store_builds_ids_and_duration_rules_from_the_public_api() {
     };
     assert_eq!(query.validate(), Ok(()));
 
-    assert_eq!(lease_millis(Duration::from_millis(1)), Ok(1));
-    assert_eq!(
-        lease_millis(Duration::from_secs(24 * 60 * 60)),
-        Ok(86_400_000)
-    );
+    assert_eq!(lease_ms(Duration::from_millis(1)), Ok(1));
+    assert_eq!(lease_ms(Duration::from_secs(24 * 60 * 60)), Ok(86_400_000));
     for rejected in [
         Duration::ZERO,
         Duration::from_micros(999),
         Duration::from_secs(24 * 60 * 60 + 1),
     ] {
-        assert_eq!(lease_millis(rejected), Err(TaskStoreError::InvalidRecord));
+        assert_eq!(lease_ms(rejected), Err(TaskStoreError::InvalidRecord));
     }
-    assert_eq!(retention_millis(Duration::from_millis(1)), Ok(1));
+    assert_eq!(retention_ms(Duration::from_millis(1)), Ok(1));
     assert_eq!(
-        retention_millis(Duration::from_micros(999)),
+        retention_ms(Duration::from_micros(999)),
         Err(TaskStoreError::InvalidRecord)
     );
 }

@@ -131,7 +131,7 @@ async fn a_snapshot_refused_for_clock_lead_is_not_reported_as_incomplete() {
     let (a_fabric, a_presence, _) =
         boot_network_presence(FabricSettings::with_isolated_ephemeral_ports().unwrap()).await;
     a_presence
-        .wall_offset_millis
+        .wall_offset_ms
         .store(48 * 60 * 60 * 1_000, Ordering::Release);
     let mut config = FabricSettings::with_isolated_ephemeral_ports().unwrap();
     config.seeds = vec![a_fabric.gossip_advertise().unwrap().to_string()];

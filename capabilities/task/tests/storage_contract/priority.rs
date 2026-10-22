@@ -2,11 +2,11 @@ use super::{admission, claim, Store};
 use kxed_task::storage::{StoredTaskType, TaskAdmission, TaskClaim};
 use kxed_task::{TaskId, TaskPriority};
 
-fn task(priority: TaskPriority, due_unix_millis: i64) -> TaskAdmission {
+fn task(priority: TaskPriority, due_unix_ms: i64) -> TaskAdmission {
     TaskAdmission {
         priority,
-        due_unix_millis,
-        scheduled: due_unix_millis > 0,
+        due_unix_ms,
+        scheduled: due_unix_ms > 0,
         ..admission()
     }
 }

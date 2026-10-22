@@ -35,13 +35,13 @@ fn request() -> RemoteExecuteRequest {
         task_id: TaskId::from_bytes([5; 16]),
         attempt: 1,
         origin: TaskOrigin::Instance(InstanceTrigger::Now),
-        context_deadline_unix_millis: Some(1_700_000_000_000),
+        context_deadline_unix_ms: Some(1_700_000_000_000),
         idempotency_key: Some(IdempotencyKey::new("order-42").expect("seed key")),
         result_limit: 4096,
         payload: Bytes::from_static(b"payload"),
         affinity: None,
         actor: None,
-        attempt_deadline_unix_millis: Some(1_700_000_005_000),
+        attempt_deadline_unix_ms: Some(1_700_000_005_000),
         trace: Some([3; kxed_core::trace::TRACE_CONTEXT_LEN]),
     }
 }
@@ -76,7 +76,7 @@ pub fn seeds() -> Vec<(&'static str, Vec<u8>)> {
         kind: 7,
         name: "orders.settle".to_string(),
         version: 2,
-        wait_millis: 500,
+        wait_ms: 500,
     };
     let admit = CronAdmitRequest {
         kind: 7,
@@ -96,7 +96,7 @@ pub fn seeds() -> Vec<(&'static str, Vec<u8>)> {
     let labelled = CronAdmitRequest {
         label: Some(CronLabel {
             name: "nightly".to_string(),
-            declared_unix_millis: 1_700_000_000_000,
+            declared_unix_ms: 1_700_000_000_000,
         }),
         ..admit.clone()
     };
@@ -107,7 +107,7 @@ pub fn seeds() -> Vec<(&'static str, Vec<u8>)> {
     let handoff = SeenHandoffRequest {
         schedule_id: cancel.schedule_id,
         revision: 4,
-        cursor_unix_millis: 1_700_000_000_000,
+        cursor_unix_ms: 1_700_000_000_000,
         seen: Vec::new(),
         incarnation: 1,
     };

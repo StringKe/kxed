@@ -101,7 +101,7 @@ impl Explorer {
             wait: false,
             failures: 1_000 + self.plans,
         };
-        let origin = self.inner.clock_unix_millis().await.unwrap();
+        let origin = self.inner.clock_unix_ms().await.unwrap();
         let expression = CronSchedule::parse_normalized(SEVEN).unwrap();
         let current = self.hosts[0]
             .service
@@ -119,7 +119,7 @@ impl Explorer {
         let admission = CronAdmission {
             fingerprint: blake3::derive_key("kxed.task.cron.template.v1", &input),
             input: input.into(),
-            first_due_unix_millis: origin - BACKLOG_MILLIS,
+            first_due_unix_ms: origin - BACKLOG_MILLIS,
             actor: Actor::system(),
             ..record.admission
         };

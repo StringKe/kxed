@@ -57,7 +57,7 @@ async fn a_stopped_dispatcher_releases_the_leases_of_its_running_tasks_concurren
     use kxed_task::storage::TaskStore;
     let fixture = DatabaseFixture::new().await;
     let store = FaultStore::new(fixture.store.clone());
-    store.slow_release_millis.store(200, Ordering::Release);
+    store.slow_release_ms.store(200, Ordering::Release);
     let mut config = settings();
     config.storage_lease_duration = Duration::from_secs(30);
     // 每次交还受 control_timeout 约束：400ms 减去人为的 200ms 延迟，在并行负载下的真实库上会超时而留下租约。
@@ -288,7 +288,7 @@ async fn failed_and_overdue_claims_are_logged_with_their_cause() {
         logged(failed).unwrap()["error"],
         "task storage is unavailable"
     );
-    store.slow_claim_millis.store(
+    store.slow_claim_ms.store(
         config.control_timeout().as_millis() as u64 * 3,
         Ordering::Release,
     );
@@ -299,7 +299,7 @@ async fn failed_and_overdue_claims_are_logged_with_their_cause() {
         .unwrap();
     let overdue = "Task store claim exceeded the control timeout; its leases are released and the claim counts as Unavailable";
     until(|| logged(overdue).is_some()).await;
-    store.slow_claim_millis.store(0, Ordering::Release);
+    store.slow_claim_ms.store(0, Ordering::Release);
     assert_eq!(host.service.shutdown().await, Ok(()));
 }
 

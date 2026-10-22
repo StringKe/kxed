@@ -24,11 +24,11 @@ end
 
 if op == 'control_put' then
     local row = request.row
-    row.until_unix_millis = '0'
+    row.until_unix_ms = '0'
     redis.call('ZREM', expiring, request.field)
     if request.expires_in ~= '0' then
-        row.until_unix_millis = add(now_text, request.expires_in)
-        redis.call('ZADD', expiring, tonumber(row.until_unix_millis), request.field)
+        row.until_unix_ms = add(now_text, request.expires_in)
+        redis.call('ZADD', expiring, tonumber(row.until_unix_ms), request.field)
     end
     redis.call('HSET', control, request.field, cjson.encode(row))
     return 1

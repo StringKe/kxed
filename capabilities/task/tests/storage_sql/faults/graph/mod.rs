@@ -46,7 +46,7 @@ impl GraphStore for FaultStore {
                     transaction.rollback().await.unwrap();
                 });
             }
-            let hold = self.hold_child_reply_millis.swap(0, Ordering::AcqRel);
+            let hold = self.hold_child_reply_ms.swap(0, Ordering::AcqRel);
             tokio::time::sleep(Duration::from_millis(hold)).await;
             if self.lose_child_reply.swap(false, Ordering::AcqRel) {
                 return Err(TaskStoreError::CommitUnknown(id));

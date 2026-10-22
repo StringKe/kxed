@@ -2,7 +2,7 @@ use super::audit::UpdatedBy;
 use super::schema::RETAINED;
 use super::transaction::SqlTransaction;
 use super::{record, SqlTaskStore, TaskId, TaskLease, TaskStatus, TaskStoreError, FORMAT, TABLE};
-use crate::storage::{retention_millis, MAX_STORED_TASK_BYTES, MAX_STORE_CLAIM_BATCH};
+use crate::storage::{retention_ms, MAX_STORED_TASK_BYTES, MAX_STORE_CLAIM_BATCH};
 use bytes::Bytes;
 use kxed_core::audit::{Actor, Stamp};
 use sea_orm::sea_query::{Expr, ExprTrait, Order, Query, UpdateStatement};
@@ -27,7 +27,7 @@ impl SqlTaskStore {
         retention: Duration,
         by: UpdatedBy<'_>,
     ) -> Result<UpdateStatement, TaskStoreError> {
-        let retention = retention_millis(retention)?;
+        let retention = retention_ms(retention)?;
         if !status.is_terminal() || result.len() > MAX_STORED_TASK_BYTES {
             return Err(TaskStoreError::InvalidRecord);
         }
@@ -41,7 +41,7 @@ impl SqlTaskStore {
             .values(self.audit.updated(by))
             .to_owned();
         if status == TaskStatus::Dead {
-            statement.value("dead_unix_millis", self.now());
+            statement.value("dead_unix_ms", self.now());
         }
         Ok(statement)
     }

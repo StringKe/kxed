@@ -52,7 +52,7 @@ impl Cell {
             Self::Uint(value) => Value::from(*value),
             Self::Float(value) => Value::from(*value),
             Self::Bool(value) => Value::Bool(*value),
-            Self::Time(Some(at)) => Value::from(unix_millis(*at)),
+            Self::Time(Some(at)) => Value::from(unix_ms(*at)),
             Self::List(items) => Value::from(items.clone()),
         }
     }
@@ -66,7 +66,7 @@ impl Cell {
     }
 }
 
-fn unix_millis(at: SystemTime) -> u64 {
+fn unix_ms(at: SystemTime) -> u64 {
     at.duration_since(UNIX_EPOCH).map_or(0, |since| {
         u64::try_from(since.as_millis()).unwrap_or(u64::MAX)
     })

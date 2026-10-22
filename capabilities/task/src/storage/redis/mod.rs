@@ -65,5 +65,5 @@ fn commit(error: TaskStoreError, id: crate::TaskId) -> TaskStoreError {
 }
 
 fn retention(duration: Duration) -> Result<String, TaskStoreError> {
-    super::cron::retention_millis(duration).map(|millis| millis.to_string())
+    super::cron::retention_ms(duration).map(|millis| millis.to_string())
 }

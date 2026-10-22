@@ -1,4 +1,4 @@
-use super::envelope::{unix_millis, Envelope};
+use super::envelope::{unix_ms, Envelope};
 use super::signals::Signals;
 use crate::codec::encode_payload;
 use crate::storage::{
@@ -88,7 +88,7 @@ impl Follower {
                 version: self.version,
             },
             input: self.input.clone(),
-            due_unix_millis: unix_millis(SystemTime::now())?,
+            due_unix_ms: unix_ms(SystemTime::now())?,
             scheduled: false,
             idempotency: None,
             fingerprint: self.fingerprint,
@@ -144,7 +144,7 @@ impl Hook {
             id: crate::service::next_id(),
             task_type: self.task_type.clone(),
             input: envelope.encode()?,
-            due_unix_millis: unix_millis(SystemTime::now())?,
+            due_unix_ms: unix_ms(SystemTime::now())?,
             scheduled: false,
             idempotency: None,
             fingerprint: blake3::derive_key(

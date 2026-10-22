@@ -52,12 +52,12 @@ impl DeadLetterStore for Lagging {
         mut scan: DeadLetterScan,
     ) -> TaskFuture<'_, Result<Vec<StoredDeadLetter>, TaskStoreError>> {
         if let Some(after) = &mut scan.after {
-            after.dead_unix_millis += self.1;
+            after.dead_unix_ms += self.1;
         }
         Box::pin(async move {
             let mut letters = self.0.list_dead(scan).await?;
             for letter in &mut letters {
-                letter.dead_unix_millis -= self.1;
+                letter.dead_unix_ms -= self.1;
             }
             Ok(letters)
         })
@@ -67,13 +67,13 @@ impl DeadLetterStore for Lagging {
 }
 
 impl CronStore for Lagging {
-    forward!(clock_unix_millis() -> i64);
+    forward!(clock_unix_ms() -> i64);
     forward!(register_cron(schedule: CronAdmission) -> StoredCronSchedule);
     forward!(get_cron(id: CronScheduleId) -> Option<StoredCronSchedule>);
     forward!(scan_cron(request: CronScan) -> CronDue);
     forward!(advance_cron(advance: CronAdvance) -> bool);
     forward!(cancel_cron(id: CronScheduleId, incarnation: [u8; 16], retention: Duration, actor: Actor) -> bool);
-    forward!(replace_cron(schedule: CronAdmission, incarnation: [u8; 16], next_due_unix_millis: Option<i64>) -> Option<StoredCronSchedule>);
+    forward!(replace_cron(schedule: CronAdmission, incarnation: [u8; 16], next_due_unix_ms: Option<i64>) -> Option<StoredCronSchedule>);
     forward!(cron_occurrences(query: CronOccurrenceQuery) -> Vec<StoredCronOccurrence>);
     forward!(list_cron(request: CronList) -> Vec<StoredCronSchedule>);
     forward!(cron_catalog(request: CronCatalog) -> Vec<StoredCronSchedule>);

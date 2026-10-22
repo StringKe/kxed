@@ -69,9 +69,9 @@ pub async fn catch_up_interrupted_by_drain(backend: &impl Backend) {
         .with_overlap(CronOverlap::Queue);
     let plan = schedule(&store, expression, CATCH_UP_MILLIS).await;
     let stored = store.get_cron(plan.id()).await.unwrap().unwrap();
-    let first_due = stored.next_due_unix_millis.unwrap();
+    let first_due = stored.next_due_unix_ms.unwrap();
     let last_due = first_due + (CATCH_UP_COUNT - 1) * 1_000;
-    until_async(async || store.clock_unix_millis().await.unwrap() >= last_due + 100).await;
+    until_async(async || store.clock_unix_ms().await.unwrap() >= last_due + 100).await;
     let mut first = CronWorker::start(backend, directory.path(), 1).await;
     until(|| first.log().matches("started:").count() >= 2).await;
     first.drain();
@@ -103,7 +103,7 @@ pub async fn catch_up_interrupted_by_drain(backend: &impl Backend) {
         .unwrap();
     let mut scheduled: Vec<i64> = records
         .iter()
-        .map(|record| record.occurrence_id().scheduled_unix_millis())
+        .map(|record| record.occurrence_id().scheduled_unix_ms())
         .collect();
     scheduled.sort_unstable();
     let expected: Vec<i64> = (0..CATCH_UP_COUNT)

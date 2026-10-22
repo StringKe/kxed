@@ -39,8 +39,8 @@ async fn bury(store: &Store, tasks: Vec<TaskAdmission>, retention: Duration) -> 
         assert!(finish.await.unwrap());
         ids.push(task.id);
         // 死信时刻按存储时钟的毫秒记录，等存储时钟走过这一毫秒再结算下一条，翻页顺序才可预期。
-        let buried = store.clock_unix_millis().await.unwrap();
-        until_async(async || store.clock_unix_millis().await.unwrap() > buried).await;
+        let buried = store.clock_unix_ms().await.unwrap();
+        until_async(async || store.clock_unix_ms().await.unwrap() > buried).await;
     }
     ids
 }

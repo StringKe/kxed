@@ -49,8 +49,8 @@ impl SqlTaskStore {
             i64::from(schedule.task_type.version).into(),
             schedule.input.to_vec().into(),
             const_hex::encode(schedule.fingerprint).into(),
-            schedule.first_due_unix_millis.into(),
-            schedule.first_due_unix_millis.into(),
+            schedule.first_due_unix_ms.into(),
+            schedule.first_due_unix_ms.into(),
             0_i64.into(),
             0_i64.into(),
         ];
@@ -91,8 +91,8 @@ impl SqlTaskStore {
                 .value("incarnation", const_hex::encode(incarnation))
                 .value("input", schedule.input.to_vec())
                 .value("fingerprint", const_hex::encode(schedule.fingerprint))
-                .value("first_due", schedule.first_due_unix_millis)
-                .value("next_due", schedule.first_due_unix_millis)
+                .value("first_due", schedule.first_due_unix_ms)
+                .value("next_due", schedule.first_due_unix_ms)
                 .value("state", 0_i64)
                 .value("expires", 0_i64)
                 .values(self.audit.updated(UpdatedBy::Actor(by)))
@@ -116,7 +116,7 @@ impl SqlTaskStore {
                 ..schedule.clone()
             };
             record.incarnation = incarnation;
-            record.next_due_unix_millis = Some(schedule.first_due_unix_millis);
+            record.next_due_unix_ms = Some(schedule.first_due_unix_ms);
             record.cancelled = false;
         }
         Ok(record)
@@ -136,8 +136,8 @@ impl SqlTaskStore {
             .value("incarnation", const_hex::encode(incarnation))
             .value("input", schedule.input.to_vec())
             .value("fingerprint", const_hex::encode(schedule.fingerprint))
-            .value("first_due", schedule.first_due_unix_millis)
-            .value("next_due", schedule.first_due_unix_millis)
+            .value("first_due", schedule.first_due_unix_ms)
+            .value("next_due", schedule.first_due_unix_ms)
             .value("state", 0_i64)
             .value("expires", 0_i64)
             .values(self.audit.updated(UpdatedBy::Actor(&by)))

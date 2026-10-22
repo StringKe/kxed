@@ -42,7 +42,7 @@ pub(crate) fn takeover_settled(state: &AppState) -> Option<bool> {
 
 pub(crate) struct PlacementReadiness {
     origin: Instant,
-    grace_millis: AtomicU64,
+    grace_ms: AtomicU64,
     degraded_since: AtomicU64,
     converged: AtomicBool,
     takeover_seen: AtomicBool,
@@ -52,7 +52,7 @@ impl PlacementReadiness {
     pub(crate) fn new() -> Self {
         Self {
             origin: Instant::now(),
-            grace_millis: AtomicU64::new(millis(PLACEMENT_DEGRADED_GRACE)),
+            grace_ms: AtomicU64::new(millis(PLACEMENT_DEGRADED_GRACE)),
             degraded_since: AtomicU64::new(0),
             converged: AtomicBool::new(false),
             takeover_seen: AtomicBool::new(false),
@@ -107,7 +107,7 @@ impl PlacementReadiness {
             Ok(_) => stamp,
             Err(existing) => existing,
         };
-        stamp.saturating_sub(first) < self.grace_millis.load(Ordering::Acquire)
+        stamp.saturating_sub(first) < self.grace_ms.load(Ordering::Acquire)
     }
 
     fn stamp(&self, now: Instant) -> u64 {
@@ -118,7 +118,7 @@ impl PlacementReadiness {
 
     #[cfg(test)]
     pub(crate) fn set_grace(&self, grace: Duration) {
-        self.grace_millis.store(millis(grace), Ordering::Release);
+        self.grace_ms.store(millis(grace), Ordering::Release);
     }
 }
 

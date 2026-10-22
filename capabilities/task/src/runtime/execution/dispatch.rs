@@ -140,16 +140,16 @@ async fn remote(dispatch: &Dispatch, affine: bool) -> Option<RemoteAttempt> {
         task_id: context.id(),
         attempt: context.attempt(),
         origin: context.origin().clone(),
-        context_deadline_unix_millis: context.deadline().and_then(unix_millis),
+        context_deadline_unix_ms: context.deadline().and_then(unix_ms),
         idempotency_key: context.idempotency_key().cloned(),
         result_limit: dispatch.result_limit.min(u32::MAX as usize) as u32,
         payload: dispatch.payload.clone(),
         affinity: dispatch.affinity.clone(),
         actor: Some(context.actor().clone()),
-        attempt_deadline_unix_millis: dispatch
+        attempt_deadline_unix_ms: dispatch
             .attempt_timeout
             .and_then(|timeout| SystemTime::now().checked_add(timeout))
-            .and_then(unix_millis),
+            .and_then(unix_ms),
         trace: kxed_core::trace::current().map(kxed_core::TraceContext::to_bytes),
     };
     let Ok(wire) = crate::durable::remote::encode(&request, dispatch.lease) else {
@@ -197,6 +197,6 @@ async fn remote(dispatch: &Dispatch, affine: bool) -> Option<RemoteAttempt> {
     }))
 }
 
-fn unix_millis(time: SystemTime) -> Option<u64> {
+fn unix_ms(time: SystemTime) -> Option<u64> {
     u64::try_from(time.duration_since(UNIX_EPOCH).ok()?.as_millis()).ok()
 }

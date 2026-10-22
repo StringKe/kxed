@@ -1,5 +1,5 @@
 //! 声明级限额：全局并发的每个名额是一行 `SLOT` 占用，与互斥占用同一套续期与交还；
-//! 限速是每个声明一行 `RATE` 计数，`state` 是本窗口已开始的条数，`until_unix_millis` 是窗口结束时刻。
+//! 限速是每个声明一行 `RATE` 计数，`state` 是本窗口已开始的条数，`until_unix_ms` 是窗口结束时刻。
 
 use super::exclusive::SLOT;
 use super::{COLUMNS, CONTROL, KEY};
@@ -103,7 +103,7 @@ impl SqlTaskStore {
             let admission = &record.admission;
             (
                 std::cmp::Reverse(admission.priority),
-                admission.due_unix_millis,
+                admission.due_unix_ms,
                 admission.id,
             )
         });
@@ -132,7 +132,7 @@ impl SqlTaskStore {
             .and_where(Expr::col("namespace").eq(self.namespace.clone()))
             .and_where(Expr::col("kind").eq(SLOT))
             .and_where(Expr::col("name").like(LikeExpr::new(format!("{}#%", limit.name()))))
-            .and_where(Expr::col("until_unix_millis").gt(self.now()))
+            .and_where(Expr::col("until_unix_ms").gt(self.now()))
             .to_owned();
         let rows = self
             .database
@@ -152,7 +152,7 @@ impl SqlTaskStore {
             .column("state")
             .from(CONTROL)
             .cond_where(self.control_row(RATE, &limit.name()))
-            .and_where(Expr::col("until_unix_millis").gt(self.now()))
+            .and_where(Expr::col("until_unix_ms").gt(self.now()))
             .to_owned();
         let row = self
             .database
@@ -223,21 +223,21 @@ impl SqlTaskStore {
     }
 
     /// 窗口已结束时从 1 重新计数并开新窗口，否则在未满时加一；一条 UPDATE 完成判定，不依赖事务隔离级别。
-    /// MySQL 按书写顺序赋值，`state` 写在前面，两个 CASE 读到的都是旧的 `until_unix_millis`。
+    /// MySQL 按书写顺序赋值，`state` 写在前面，两个 CASE 读到的都是旧的 `until_unix_ms`。
     async fn take_rate(&self, limit: &ClaimLimit, rate: TaskRate) -> Result<bool, TaskStoreError> {
-        let window = rate.window_millis().ok_or(TaskStoreError::InvalidRecord)?;
+        let window = rate.window_ms().ok_or(TaskStoreError::InvalidRecord)?;
         let name = limit.name();
-        let ended = || Expr::col("until_unix_millis").lte(self.now());
+        let ended = || Expr::col("until_unix_ms").lte(self.now());
         let count: Expr = Expr::case(ended(), 1_i64)
             .finally(Expr::col("state").add(1_i64))
             .into();
         let until: Expr = Expr::case(ended(), self.now().add(window))
-            .finally(Expr::col("until_unix_millis"))
+            .finally(Expr::col("until_unix_ms"))
             .into();
         let take = Query::update()
             .table(CONTROL)
             .value("state", count)
-            .value("until_unix_millis", until)
+            .value("until_unix_ms", until)
             .cond_where(self.control_row(RATE, &name))
             .cond_where(
                 Cond::any()

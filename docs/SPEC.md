@@ -2572,7 +2572,7 @@ Task 的计数按执行与终态分开统计，对全部实例求和即为集群
 
 - attempt：Task attempt 计数覆盖 Normal 和子任务的每次执行，包括重试前的失败。
 - panic：Task panic 按 `phase="normal|map|reduce"` 统计协调者观测到的异常，子任务使用 `normal`；Mapper 和 Reducer 不计为 Normal attempt。远端 panic 在协调者收到结果后计数，存储接管后的新执行独立计数。
-- 耗时：`kxed_task_duration_seconds{mode,state,name}` 是每个 Task 从接纳到终态的墙钟时间直方图，与 `kxed_task_terminal_total` 同时更新，`name` 是声明名 `T::NAME`；`kxed_task_queue_wait_seconds{queue,name}` 是 Normal 模式 Task 每次 attempt 从可以执行到开始执行的等待，在执行进程上记录。立即提交从接纳时刻算起，`.after`/`.at` 与重试从到期时刻算起；持久任务按存储记下的 `due_unix_millis` 与本机墙钟计算，因此别的进程领取时也计入，两边时钟偏差算出的负值截为零。Map/MapReduce 的 root 与 child 不计等待。两个直方图的桶边界都是 0.005、0.01、0.025、0.05、0.1、0.25、0.5、1、2.5、5、10、30、60、300、900、3600 秒与 `+Inf`，另有 `_sum` 与 `_count`，只输出 count 大于 0 的组合。
+- 耗时：`kxed_task_duration_seconds{mode,state,name}` 是每个 Task 从接纳到终态的墙钟时间直方图，与 `kxed_task_terminal_total` 同时更新，`name` 是声明名 `T::NAME`；`kxed_task_queue_wait_seconds{queue,name}` 是 Normal 模式 Task 每次 attempt 从可以执行到开始执行的等待，在执行进程上记录。立即提交从接纳时刻算起，`.after`/`.at` 与重试从到期时刻算起；持久任务按存储记下的 `due_unix_ms` 与本机墙钟计算，因此别的进程领取时也计入，两边时钟偏差算出的负值截为零。Map/MapReduce 的 root 与 child 不计等待。两个直方图的桶边界都是 0.005、0.01、0.025、0.05、0.1、0.25、0.5、1、2.5、5、10、30、60、300、900、3600 秒与 `+Inf`，另有 `_sum` 与 `_count`，只输出 count 大于 0 的组合。
 
 `kxed_task_terminal_total` 在协调者提交终态时计一次，Normal 与图任务、内存与持久模式按同一口径可比：
 

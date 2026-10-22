@@ -23,7 +23,7 @@ pub(super) fn view(record: &StoredCronSchedule, origin: i64) -> View {
         3 => Sem::Five,
         format => panic!("unexpected template format {format}"),
     };
-    let cursor = record.next_due_unix_millis.map(|due| {
+    let cursor = record.next_due_unix_ms.map(|due| {
         if due > origin {
             return Cursor::Fresh;
         }
@@ -120,17 +120,17 @@ impl Process {
 
     /// 与调度器相同：以扫描读到的代次和游标推进一格，Task 到期时间放在一天后，测试期间不被执行。
     fn advance(&self, record: &StoredCronSchedule) -> CronAdvance {
-        let scheduled = record.next_due_unix_millis.unwrap();
+        let scheduled = record.next_due_unix_ms.unwrap();
         CronAdvance {
             id: self.id,
             incarnation: record.incarnation,
-            scheduled_unix_millis: scheduled,
-            next_due_unix_millis: Some(scheduled + 1),
+            scheduled_unix_ms: scheduled,
+            next_due_unix_ms: Some(scheduled + 1),
             task: TaskAdmission {
                 id: TaskId::from_bytes(*uuid::Uuid::new_v4().as_bytes()),
                 task_type: record.admission.task_type.clone(),
                 input: Bytes::from_static(b"cron-model"),
-                due_unix_millis: self.origin + 86_400_000,
+                due_unix_ms: self.origin + 86_400_000,
                 scheduled: true,
                 idempotency: None,
                 fingerprint: [7; 32],

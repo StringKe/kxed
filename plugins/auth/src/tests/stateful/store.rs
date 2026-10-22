@@ -12,8 +12,8 @@ pub(super) async fn contract(first: impl AuthStore + Clone, second: impl AuthSto
         .issue_token(
             AuthPrincipal::new("idle-user"),
             LoginOptions {
-                lifetime_seconds: Some(10),
-                idle_seconds: Some(4),
+                lifetime_secs: Some(10),
+                idle_secs: Some(4),
                 ..LoginOptions::default()
             },
         )
@@ -31,7 +31,7 @@ pub(super) async fn contract(first: impl AuthStore + Clone, second: impl AuthSto
         .issue_token(
             AuthPrincipal::new("expires-user"),
             LoginOptions {
-                lifetime_seconds: Some(2),
+                lifetime_secs: Some(2),
                 ..LoginOptions::default()
             },
         )
@@ -266,7 +266,7 @@ pub(super) fn record(id: char, subject: &str, now: i64, lifetime: i64) -> Stored
             created_at: now,
             expires_at: now + lifetime,
             last_seen_at: now,
-            idle_seconds: 0,
+            idle_secs: 0,
         },
         principal: AuthPrincipal::new(subject),
         token_hash: None,

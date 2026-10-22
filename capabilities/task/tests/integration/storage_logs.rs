@@ -19,7 +19,7 @@ fn admission() -> TaskAdmission {
             version: 1,
         },
         input: Bytes::from_static(b"payload"),
-        due_unix_millis: 0,
+        due_unix_ms: 0,
         scheduled: false,
         idempotency: None,
         fingerprint: *blake3::hash(b"payload").as_bytes(),

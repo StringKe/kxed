@@ -249,13 +249,13 @@ async fn a_dead_scheduler_closes_remote_execution_admission() {
         task_id: kxed_task::TaskId::from_bytes([4; 16]),
         attempt: 0,
         origin: kxed_task::TaskOrigin::Instance(InstanceTrigger::Now),
-        context_deadline_unix_millis: None,
+        context_deadline_unix_ms: None,
         idempotency_key: None,
         result_limit: 128,
         payload: crate::support::payload(&EchoTask(vec![4])),
         affinity: None,
         actor: None,
-        attempt_deadline_unix_millis: None,
+        attempt_deadline_unix_ms: None,
         trace: None,
     };
     let wire = service

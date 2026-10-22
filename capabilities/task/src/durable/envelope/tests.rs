@@ -89,7 +89,7 @@ fn followers_survive_the_stored_envelope() {
             version: 1,
         },
         input: next.encode().unwrap(),
-        due_unix_millis: 0,
+        due_unix_ms: 0,
         scheduled: false,
         idempotency: None,
         fingerprint: [3; 32],
@@ -164,7 +164,7 @@ proptest::proptest! {
     fn stored_envelopes_reencode_to_the_same_record(
         mode in proptest::sample::select(vec![TaskMode::Normal, TaskMode::Map, TaskMode::MapReduce]),
         payload in proptest::collection::vec(proptest::prelude::any::<u8>(), 0..2048),
-        deadline_millis in proptest::option::of(proptest::prelude::any::<u32>()),
+        deadline_ms in proptest::option::of(proptest::prelude::any::<u32>()),
         result_limit in crate::MIN_ENCODED_RESULT_BYTES..65_536,
         key in proptest::option::of("[A-Za-z0-9-]{1,32}"),
         attempt in 0..MAX_TAKEOVERS,
@@ -174,7 +174,7 @@ proptest::proptest! {
         if let Some(key) = key {
             options = options.with_idempotency_key(IdempotencyKey::new(key).unwrap());
         }
-        let deadline = deadline_millis.map(|millis| UNIX_EPOCH + Duration::from_millis(u64::from(millis)));
+        let deadline = deadline_ms.map(|millis| UNIX_EPOCH + Duration::from_millis(u64::from(millis)));
         let mut envelope = Envelope::new(mode, Bytes::from(payload), TaskOrigin::Instance(crate::InstanceTrigger::Now), deadline, &options);
         envelope.attempt = attempt;
         envelope.handoffs = handoffs;

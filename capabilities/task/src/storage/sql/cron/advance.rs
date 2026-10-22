@@ -1,6 +1,6 @@
 use super::super::audit::UpdatedBy;
 use super::{CronAdvance, SqlTaskStore, TaskStoreError, FORMAT, OCCURRENCES, SCHEDULES};
-use crate::storage::cron::retention_millis;
+use crate::storage::cron::retention_ms;
 use crate::CronScheduleId;
 use kxed_core::audit::{Actor, Stamp};
 use sea_orm::sea_query::{Expr, ExprTrait, Query};
@@ -57,17 +57,17 @@ impl SqlTaskStore {
         task: &Stamp,
     ) -> Result<bool, TaskStoreError> {
         let cron = self.audit.stamp(&Actor::cron())?;
-        let expires = if advance.next_due_unix_millis.is_none() {
-            self.now().add(retention_millis(advance.retention)?)
+        let expires = if advance.next_due_unix_ms.is_none() {
+            self.now().add(retention_ms(advance.retention)?)
         } else {
             Expr::val(0_i64)
         };
         let statement = Query::update()
             .table(SCHEDULES)
-            .value("next_due", advance.next_due_unix_millis)
+            .value("next_due", advance.next_due_unix_ms)
             .value(
                 "state",
-                if advance.next_due_unix_millis.is_some() {
+                if advance.next_due_unix_ms.is_some() {
                     0_i64
                 } else {
                     2_i64
@@ -86,7 +86,7 @@ impl SqlTaskStore {
             )
             .and_where(Expr::col("name").eq(advance.task.task_type.name.clone()))
             .and_where(Expr::col("version").eq(i64::from(advance.task.task_type.version)))
-            .and_where(Expr::col("next_due").eq(advance.scheduled_unix_millis))
+            .and_where(Expr::col("next_due").eq(advance.scheduled_unix_ms))
             .and_where(Expr::col("next_due").lte(self.now()))
             .to_owned();
         if transaction
@@ -125,7 +125,7 @@ impl SqlTaskStore {
             advance.id.to_string().into(),
             const_hex::encode(advance.incarnation).into(),
             FORMAT.into(),
-            advance.scheduled_unix_millis.into(),
+            advance.scheduled_unix_ms.into(),
             advance.task.id.to_string().into(),
             const_hex::encode(incarnation).into(),
         ];
@@ -148,7 +148,7 @@ impl SqlTaskStore {
         retention: Duration,
         actor: Actor,
     ) -> Result<bool, TaskStoreError> {
-        let retention = retention_millis(retention)?;
+        let retention = retention_ms(retention)?;
         let by = self.audit.stamp(&actor)?;
         let statement = Query::update()
             .table(SCHEDULES)

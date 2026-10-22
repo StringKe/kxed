@@ -81,7 +81,7 @@ impl TaskService {
         let Some(DeadPage {
             durable,
             letters,
-            before_unix_millis,
+            before_unix_ms,
             next,
             first,
         }) = self.dead_page(query).await?
@@ -89,7 +89,7 @@ impl TaskService {
             return Ok(DeadLetterReplay::default());
         };
         if first {
-            self.clock_past(durable, before_unix_millis).await?;
+            self.clock_past(durable, before_unix_ms).await?;
         }
         let budget = Instant::now() + self.inner.settings.control_timeout();
         let mut replay = DeadLetterReplay {
@@ -118,7 +118,7 @@ impl TaskService {
                 }
             }
             processed = Some(DeadLetterCursor {
-                before_unix_millis,
+                before_unix_ms,
                 position: letter.position(),
             });
         }
@@ -129,10 +129,10 @@ impl TaskService {
     async fn clock_past(
         &self,
         durable: &DurableRuntime,
-        before_unix_millis: i64,
+        before_unix_ms: i64,
     ) -> Result<(), TaskControlError> {
         let passed = async {
-            while durable.store.clock().await? < before_unix_millis {
+            while durable.store.clock().await? < before_unix_ms {
                 tokio::time::sleep(Duration::from_millis(1)).await;
             }
             Ok::<(), TaskStoreError>(())

@@ -63,7 +63,7 @@ pub struct ParseCronScheduleIdError;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct CronOccurrenceId {
     schedule_id: CronScheduleId,
-    scheduled_unix_millis: i64,
+    scheduled_unix_ms: i64,
     sequence: u32,
 }
 
@@ -71,7 +71,7 @@ pub struct CronOccurrenceId {
 #[serde(rename = "CronOccurrenceId")]
 struct RawCronOccurrenceId {
     schedule_id: CronScheduleId,
-    scheduled_unix_millis: i64,
+    scheduled_unix_ms: i64,
     sequence: u32,
 }
 
@@ -79,7 +79,7 @@ impl From<CronOccurrenceId> for RawCronOccurrenceId {
     fn from(id: CronOccurrenceId) -> Self {
         Self {
             schedule_id: id.schedule_id,
-            scheduled_unix_millis: id.scheduled_unix_millis,
+            scheduled_unix_ms: id.scheduled_unix_ms,
             sequence: id.sequence,
         }
     }
@@ -89,7 +89,7 @@ impl From<RawCronOccurrenceId> for CronOccurrenceId {
     fn from(raw: RawCronOccurrenceId) -> Self {
         Self {
             schedule_id: raw.schedule_id,
-            scheduled_unix_millis: raw.scheduled_unix_millis,
+            scheduled_unix_ms: raw.scheduled_unix_ms,
             sequence: raw.sequence,
         }
     }
@@ -99,10 +99,10 @@ readable_as_text!(CronOccurrenceId, RawCronOccurrenceId);
 
 impl CronOccurrenceId {
     /// 存储层记录的 occurrence 以 schedule 与到期时刻定位，`sequence` 固定为 0。
-    pub const fn new(schedule_id: CronScheduleId, scheduled_unix_millis: i64) -> Self {
+    pub const fn new(schedule_id: CronScheduleId, scheduled_unix_ms: i64) -> Self {
         Self {
             schedule_id,
-            scheduled_unix_millis,
+            scheduled_unix_ms,
             sequence: 0,
         }
     }
@@ -111,8 +111,8 @@ impl CronOccurrenceId {
         self.schedule_id
     }
 
-    pub const fn scheduled_unix_millis(self) -> i64 {
-        self.scheduled_unix_millis
+    pub const fn scheduled_unix_ms(self) -> i64 {
+        self.scheduled_unix_ms
     }
 
     pub const fn sequence(self) -> u32 {
@@ -125,7 +125,7 @@ impl Display for CronOccurrenceId {
         write!(
             formatter,
             "{}:{}:{}",
-            self.schedule_id, self.scheduled_unix_millis, self.sequence
+            self.schedule_id, self.scheduled_unix_ms, self.sequence
         )
     }
 }
@@ -140,7 +140,7 @@ impl FromStr for CronOccurrenceId {
             .ok_or(ParseCronOccurrenceIdError)?
             .parse()
             .map_err(|_| ParseCronOccurrenceIdError)?;
-        let scheduled_unix_millis = parts
+        let scheduled_unix_ms = parts
             .next()
             .ok_or(ParseCronOccurrenceIdError)?
             .parse()
@@ -155,7 +155,7 @@ impl FromStr for CronOccurrenceId {
         }
         Ok(Self {
             schedule_id,
-            scheduled_unix_millis,
+            scheduled_unix_ms,
             sequence,
         })
     }

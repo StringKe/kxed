@@ -22,9 +22,7 @@ impl RedisTaskStore {
     pub(super) async fn inspection(&self, id: TaskId) -> Result<Inspection, TaskStoreError> {
         Ok(match self.lookup("inspect", id).await? {
             Tagged::Found(value) => Inspection::Found(record::snapshot(value)?),
-            Tagged::Expired(expired_at_unix_millis) => Inspection::Expired {
-                expired_at_unix_millis,
-            },
+            Tagged::Expired(expired_at_unix_ms) => Inspection::Expired { expired_at_unix_ms },
             Tagged::Absent => Inspection::Absent,
         })
     }

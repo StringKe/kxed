@@ -70,9 +70,9 @@ pub async fn an_unreachable_index_backs_off_on_its_own_count(fixture: &Fixture) 
         let id = i64::from(round);
         fixture.insert(id, "item").await;
         poison::insert(fixture, id, Some("fine")).await;
-        let before = now_millis();
+        let before = now_ms();
         let report = relay.run_once().await.unwrap();
-        let after = now_millis();
+        let after = now_ms();
         assert_eq!(report.applied, 1, "round {round}");
         // 退避从本轮提交时刻起算，所以只能夹在 run_once 前后两个时刻之间；剩余时长会被慢库的轮次耗时吃掉。
         let retry_at = newest_lease_until(fixture, Item::INDEX).await;
@@ -88,7 +88,7 @@ pub async fn an_unreachable_index_backs_off_on_its_own_count(fixture: &Fixture) 
     );
 }
 
-fn now_millis() -> i64 {
+fn now_ms() -> i64 {
     let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
     i64::try_from(now.as_millis()).unwrap()
 }

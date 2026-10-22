@@ -64,7 +64,7 @@ impl MapReduceTask for ProcessFold {
         for child in 0..self.children {
             ctx.emit_child(
                 ChildKey::new(child.to_string()).unwrap(),
-                ProcessTask { delay_millis: 200 },
+                ProcessTask { delay_ms: 200 },
             )
             .await
             .map_err(|error| error.to_string())?;

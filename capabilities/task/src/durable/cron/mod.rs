@@ -69,7 +69,7 @@ pub(super) async fn tick(
             &registry,
             &signals,
             schedule,
-            due.now_unix_millis,
+            due.now_unix_ms,
         )
         .await
         {
@@ -124,7 +124,7 @@ async fn occurrences(
     registry: &Registry,
     signals: &super::signals::Signals,
     mut schedule: StoredCronSchedule,
-    now_unix_millis: i64,
+    now_unix_ms: i64,
 ) -> Result<Progress, TaskStoreError> {
     let timeout = shared.settings.control_timeout();
     let template = template::Template::decode(&schedule.admission.input)?;
@@ -140,7 +140,7 @@ async fn occurrences(
         return Err(TaskStoreError::CorruptRecord);
     }
     let clock = policy::Clock {
-        now: now_unix_millis,
+        now: now_unix_ms,
         timeout,
         grace: shared.settings.cron_misfire_grace,
     };
@@ -151,8 +151,8 @@ async fn occurrences(
             return Ok(Progress::Advanced);
         }
         let Some(cursor) = schedule
-            .next_due_unix_millis
-            .filter(|next| *next <= now_unix_millis)
+            .next_due_unix_ms
+            .filter(|next| *next <= now_unix_ms)
         else {
             break;
         };
@@ -165,7 +165,7 @@ async fn occurrences(
                     if !commit(store, shared, &template, &schedule, skipped, priority).await? {
                         break;
                     }
-                    schedule.next_due_unix_millis = Some(at);
+                    schedule.next_due_unix_ms = Some(at);
                     (at, template.next_after(at)?, true)
                 }
                 policy::Step::Fire(at) => (at, template.next_after(at)?, true),
@@ -185,7 +185,7 @@ async fn occurrences(
         if admit {
             signals.admitted(template.mode);
         }
-        schedule.next_due_unix_millis = next;
+        schedule.next_due_unix_ms = next;
     }
     Ok(Progress::Advanced)
 }
@@ -202,8 +202,8 @@ async fn commit(
     let advance = CronAdvance {
         id: schedule.admission.id,
         incarnation: schedule.incarnation,
-        scheduled_unix_millis: scheduled,
-        next_due_unix_millis: next,
+        scheduled_unix_ms: scheduled,
+        next_due_unix_ms: next,
         task: template.task(schedule, scheduled, priority)?,
         retention: shared.settings.result_ttl,
         admit,

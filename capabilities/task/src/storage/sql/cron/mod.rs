@@ -83,7 +83,7 @@ impl SqlTaskStore {
 }
 
 impl CronStore for SqlTaskStore {
-    fn clock_unix_millis(&self) -> TaskFuture<'_, Result<i64, TaskStoreError>> {
+    fn clock_unix_ms(&self) -> TaskFuture<'_, Result<i64, TaskStoreError>> {
         self.background(|store| async move { store.database_clock().await })
     }
 
@@ -123,9 +123,9 @@ impl CronStore for SqlTaskStore {
         &self,
         schedule: CronAdmission,
         incarnation: [u8; 16],
-        next_due_unix_millis: Option<i64>,
+        next_due_unix_ms: Option<i64>,
     ) -> TaskFuture<'_, Result<Option<StoredCronSchedule>, TaskStoreError>> {
-        Box::pin(self.replace_cron_record(schedule, incarnation, next_due_unix_millis))
+        Box::pin(self.replace_cron_record(schedule, incarnation, next_due_unix_ms))
     }
 
     fn cron_occurrences(

@@ -80,7 +80,7 @@ fn samples() -> Vec<(String, String)> {
         kind: 300,
         name: "t".to_owned(),
         version: 2,
-        wait_millis: 750,
+        wait_ms: 750,
     };
     let mut samples = vec![("TaskControlRequest".to_owned(), hex(&request))];
     for (name, status) in STATUSES {

@@ -1,7 +1,7 @@
 use super::admission::timing::Timing;
 use super::control::stored::{inspect, StoredControl};
 use super::{TaskService, TaskServiceError};
-use crate::durable::envelope::{unix_millis, Envelope};
+use crate::durable::envelope::{unix_ms, Envelope};
 use crate::durable::DurableRuntime;
 use crate::idempotency::Fingerprint;
 use crate::runtime::InflightGuard;
@@ -61,7 +61,7 @@ impl TaskService {
                 .submit_stored_linked::<T>(durable, admission, token.clone())
                 .await;
         }
-        let due = admission.due_unix_millis;
+        let due = admission.due_unix_ms;
         let inflight = {
             let _admission = self
                 .inner
@@ -143,7 +143,7 @@ impl TaskService {
                 version: T::VERSION,
             },
             input: envelope.encode().map_err(TaskSubmitError::Storage)?,
-            due_unix_millis: unix_millis(timing.system_due).map_err(TaskSubmitError::Storage)?,
+            due_unix_ms: unix_ms(timing.system_due).map_err(TaskSubmitError::Storage)?,
             scheduled: timing.scheduled,
             idempotency,
             fingerprint: blake3::derive_key("kxed.task.storage.admission.v1", &fingerprint),

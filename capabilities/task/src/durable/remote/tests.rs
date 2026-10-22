@@ -14,7 +14,7 @@ fn request() -> RemoteExecuteRequest {
                 .parse()
                 .unwrap(),
         ),
-        context_deadline_unix_millis: Some(u64::MAX),
+        context_deadline_unix_ms: Some(u64::MAX),
         idempotency_key: Some(
             IdempotencyKey::new("x".repeat(crate::MAX_IDEMPOTENCY_KEY_BYTES)).unwrap(),
         ),
@@ -37,7 +37,7 @@ fn request() -> RemoteExecuteRequest {
             )
             .unwrap(),
         ),
-        attempt_deadline_unix_millis: Some(u64::MAX),
+        attempt_deadline_unix_ms: Some(u64::MAX),
         trace: Some([255; kxed_core::trace::TRACE_CONTEXT_LEN]),
     }
 }
@@ -65,8 +65,8 @@ fn maximum_request_and_lease_fit_the_same_frame_as_the_declared_input() {
     assert_eq!(decoded.idempotency_key, request.idempotency_key);
     assert_eq!(decoded.actor, request.actor);
     assert_eq!(
-        decoded.attempt_deadline_unix_millis,
-        request.attempt_deadline_unix_millis
+        decoded.attempt_deadline_unix_ms,
+        request.attempt_deadline_unix_ms
     );
     assert_eq!(decoded.trace, request.trace);
 }
@@ -116,7 +116,7 @@ fn an_older_fenced_frame_version_is_rejected() {
 fn the_actor_tail_keeps_its_wire_bytes() {
     let mut request = request();
     request.payload = Bytes::new();
-    request.attempt_deadline_unix_millis = None;
+    request.attempt_deadline_unix_ms = None;
     request.trace = None;
     let cases: [(Option<Actor>, &[u8]); 3] = [
         (
@@ -142,7 +142,7 @@ fn an_unfenced_frame_rejects_a_truncated_or_invalid_actor() {
     let mut request = request();
     request.payload = Bytes::new();
     request.actor = None;
-    request.attempt_deadline_unix_millis = None;
+    request.attempt_deadline_unix_ms = None;
     request.trace = None;
     let wire = encode(&request, None).unwrap();
     let without_actor = &wire[..wire.len() - 3];
@@ -201,13 +201,13 @@ fn arbitrary_request() -> impl proptest::strategy::Strategy<Value = RemoteExecut
         |(
             (name, kind, version, task_id, attempt, origin),
             (
-                context_deadline_unix_millis,
+                context_deadline_unix_ms,
                 idempotency_key,
                 result_limit,
                 payload,
                 affinity,
                 actor,
-                attempt_deadline_unix_millis,
+                attempt_deadline_unix_ms,
                 trace,
             ),
         )| RemoteExecuteRequest {
@@ -217,13 +217,13 @@ fn arbitrary_request() -> impl proptest::strategy::Strategy<Value = RemoteExecut
             task_id: TaskId::from_bytes(task_id),
             attempt,
             origin,
-            context_deadline_unix_millis,
+            context_deadline_unix_ms,
             idempotency_key,
             result_limit,
             payload: payload.into(),
             affinity,
             actor,
-            attempt_deadline_unix_millis,
+            attempt_deadline_unix_ms,
             trace,
         },
     )

@@ -112,7 +112,7 @@ impl Envelope {
     ) -> Result<TaskCheckpoint, TaskStoreError> {
         Ok(TaskCheckpoint {
             input: self.encode()?,
-            due_unix_millis: unix_millis(due)?,
+            due_unix_ms: unix_ms(due)?,
             status,
             attempt: self.attempt,
             sequence,
@@ -168,7 +168,7 @@ impl Envelope {
     }
 }
 
-pub(crate) fn unix_millis(time: SystemTime) -> Result<i64, TaskStoreError> {
+pub(crate) fn unix_ms(time: SystemTime) -> Result<i64, TaskStoreError> {
     let duration = time
         .duration_since(UNIX_EPOCH)
         .map_err(|_| TaskStoreError::InvalidRecord)?;

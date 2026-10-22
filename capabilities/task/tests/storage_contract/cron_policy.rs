@@ -21,7 +21,7 @@ pub async fn a_skipping_advance_moves_only_the_cursor(store: Store, other: Store
         None
     );
     let moved = other.get_cron(id).await.unwrap().unwrap();
-    assert_eq!(moved.next_due_unix_millis, Some(5_000));
+    assert_eq!(moved.next_due_unix_ms, Some(5_000));
     assert!(!store.advance_cron(skip).await.unwrap());
 
     let fire = advance(&moved, Some(9_000));
@@ -35,7 +35,7 @@ pub async fn a_skipping_advance_moves_only_the_cursor(store: Store, other: Store
     assert!(other.advance_cron(end.clone()).await.unwrap());
     assert!(store.get(end.task.id).await.unwrap().is_none());
     let exhausted = store.get_cron(id).await.unwrap().unwrap();
-    assert_eq!(exhausted.next_due_unix_millis, None);
+    assert_eq!(exhausted.next_due_unix_ms, None);
     assert!(!exhausted.cancelled);
     let recorded = other.cron_occurrences(occurrences(&record)).await.unwrap();
     assert_eq!(recorded.len(), 1);
@@ -61,7 +61,7 @@ pub async fn the_latest_occurrence_is_the_most_recently_scheduled(store: Store, 
             .unwrap()
             .unwrap();
         assert_eq!(latest.task_id, fired[2]);
-        assert_eq!(latest.id.scheduled_unix_millis(), 2_000);
+        assert_eq!(latest.id.scheduled_unix_ms(), 2_000);
     }
     assert_eq!(
         other.latest_cron_occurrence(id, [0; 16]).await.unwrap(),

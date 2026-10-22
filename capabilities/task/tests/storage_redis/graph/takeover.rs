@@ -9,7 +9,7 @@ async fn a_reopened_graph_root_returns_from_running_to_its_phase() {
     let root = root(&fixture).await;
     let running = TaskCheckpoint {
         input: Bytes::from_static(b"input"),
-        due_unix_millis: 0,
+        due_unix_ms: 0,
         status: TaskStatus::Running,
         attempt: 0,
         sequence: 1,
@@ -37,7 +37,7 @@ async fn releasing_a_task_waiting_for_retry_keeps_it_scheduled() {
         .unwrap();
     let retry = TaskCheckpoint {
         input: Bytes::from_static(b"attempt=1"),
-        due_unix_millis: i64::MAX,
+        due_unix_ms: i64::MAX,
         status: TaskStatus::Scheduled,
         attempt: 1,
         sequence: 1,

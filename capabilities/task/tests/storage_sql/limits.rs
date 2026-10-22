@@ -30,7 +30,7 @@ fn schedule(task_type: StoredTaskType) -> CronAdmission {
         task_type,
         input: Bytes::from_static(b"cron template"),
         fingerprint: *blake3::hash(b"cron template").as_bytes(),
-        first_due_unix_millis: 0,
+        first_due_unix_ms: 0,
         actor: Actor::system(),
     }
 }

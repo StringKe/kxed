@@ -45,7 +45,7 @@ pub struct PresenceRuntime {
     #[cfg(test)]
     pub(crate) after_local_bind: Mutex<Option<Box<dyn FnOnce() + Send>>>,
     #[cfg(test)]
-    pub(crate) wall_offset_millis: AtomicU64,
+    pub(crate) wall_offset_ms: AtomicU64,
 }
 
 impl PresenceRuntime {
@@ -107,7 +107,7 @@ impl PresenceRuntime {
             #[cfg(test)]
             after_local_bind: Mutex::new(None),
             #[cfg(test)]
-            wall_offset_millis: AtomicU64::new(0),
+            wall_offset_ms: AtomicU64::new(0),
         });
         target
             .set(Arc::downgrade(&this))

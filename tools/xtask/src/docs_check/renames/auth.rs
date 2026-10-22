@@ -93,4 +93,7 @@ pub(super) const RENAMES: &[(&str, &str, &str)] = &[
     ("AuthMetrics::renew_failures", "AuthMetrics::renew_failure_total", "counter-getter-names"),
     ("AuthMetrics::store_pool_exhaustion", "AuthMetrics::store_pool_exhaustion_total", "counter-getter-names"),
     ("UnavailableCause::count", "UnavailableCause::unavailable_total", "counter-getter-names"),
+    ("lifetime_seconds", "lifetime_secs", "duration-suffixes"),
+    ("idle_seconds", "idle_secs", "duration-suffixes"),
+    ("retention_seconds", "retention_secs", "duration-suffixes"),
 ];

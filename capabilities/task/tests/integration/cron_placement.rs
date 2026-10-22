@@ -201,7 +201,7 @@ async fn owner_merges_a_backlog_into_the_latest_occurrence() {
             .unwrap();
         assert_eq!(occurrences.len(), 1, "落后 {backlog} 秒只触发一次");
         let scheduled = std::time::UNIX_EPOCH
-            + Duration::from_millis(occurrences[0].occurrence_id().scheduled_unix_millis() as u64);
+            + Duration::from_millis(occurrences[0].occurrence_id().scheduled_unix_ms() as u64);
         assert!(
             scheduled >= registered_at + Duration::from_secs(backlog - 1),
             "触发的必须是积压里最后一个 occurrence"

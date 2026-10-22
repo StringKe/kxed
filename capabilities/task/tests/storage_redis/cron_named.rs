@@ -131,7 +131,7 @@ fn schedule() -> CronAdmission {
         task_type: declaration(),
         input: "schedule-input".into(),
         fingerprint: [3; 32],
-        first_due_unix_millis: 0,
+        first_due_unix_ms: 0,
         actor: Actor::system(),
     }
 }

@@ -75,7 +75,7 @@ impl TaskStore for FaultStore {
             self.max_claims_in_flight
                 .fetch_max(in_flight, Ordering::AcqRel);
             let counted = ClaimInFlight(&self.claims_in_flight);
-            let slow = self.slow_claim_millis.load(Ordering::Acquire);
+            let slow = self.slow_claim_ms.load(Ordering::Acquire);
             tokio::time::sleep(Duration::from_millis(slow)).await;
             let claimed = self.inner.claim_rounds(request).await;
             drop(counted);
@@ -94,7 +94,7 @@ impl TaskStore for FaultStore {
                     .lock()
                     .unwrap()
                     .push(tokio::time::Instant::now());
-                let delay = self.delay_claim_reply_millis.swap(0, Ordering::AcqRel);
+                let delay = self.delay_claim_reply_ms.swap(0, Ordering::AcqRel);
                 tokio::time::sleep(Duration::from_millis(delay)).await;
             }
             // 领到部分租约后的续领失败：已领到的照常返回，并带出打断它的错误。
@@ -203,7 +203,7 @@ impl TaskStore for FaultStore {
             self.max_releases_in_flight
                 .fetch_max(in_flight, Ordering::AcqRel);
             let counted = ClaimInFlight(&self.releases_in_flight);
-            let slow = self.slow_release_millis.load(Ordering::Acquire);
+            let slow = self.slow_release_ms.load(Ordering::Acquire);
             tokio::time::sleep(Duration::from_millis(slow)).await;
             drop(counted);
             self.inner.release(lease).await
@@ -227,7 +227,7 @@ impl TaskStore for FaultStore {
     /// 注入的偏移叠加在真实存储时钟上，模拟数据库主机的时钟被调整。
     fn clock(&self) -> TaskFuture<'_, Result<i64, TaskStoreError>> {
         Box::pin(async move {
-            let offset = self.clock_offset_millis.load(Ordering::Acquire);
+            let offset = self.clock_offset_ms.load(Ordering::Acquire);
             Ok(self.inner.clock().await? + offset)
         })
     }

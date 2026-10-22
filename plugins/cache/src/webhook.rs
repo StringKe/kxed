@@ -58,7 +58,7 @@ impl Cache {
     /// 键上是超过 [`WEBHOOK_PROCESSING_TTL`] 的处理中标记时按崩溃残留比较后删除再占一次；残留只在应用时钟前移（`TestClock`）时比后端期限先到。
     async fn claim(&self, key: &str) -> Result<Option<String>, CacheError> {
         for _ in 0..2 {
-            let marker = format!("{PROCESSING}{}", now_millis());
+            let marker = format!("{PROCESSING}{}", now_ms());
             if self
                 .insert_if_absent(key, marker.as_bytes(), WEBHOOK_PROCESSING_TTL)
                 .await?
@@ -79,7 +79,7 @@ impl Cache {
     }
 }
 
-fn now_millis() -> u128 {
+fn now_ms() -> u128 {
     kxed_core::clock::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |elapsed| elapsed.as_millis())
@@ -89,7 +89,7 @@ fn now_millis() -> u128 {
 fn abandoned(value: &[u8]) -> Option<&str> {
     let text = std::str::from_utf8(value).ok()?;
     let started = text.strip_prefix(PROCESSING)?.parse::<u128>().ok()?;
-    (now_millis().saturating_sub(started) > WEBHOOK_PROCESSING_TTL.as_millis()).then_some(text)
+    (now_ms().saturating_sub(started) > WEBHOOK_PROCESSING_TTL.as_millis()).then_some(text)
 }
 
 /// 只撤销自己写的标记：处理超过 [`WEBHOOK_PROCESSING_TTL`] 后失败时，键可能已是后来者的标记或已处理记录。

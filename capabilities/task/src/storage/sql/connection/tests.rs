@@ -150,7 +150,7 @@ async fn a_cancel_that_expires_in_the_control_queue_is_not_applied() {
         },
         fingerprint: *blake3::hash(&input).as_bytes(),
         input,
-        due_unix_millis: 0,
+        due_unix_ms: 0,
         scheduled: false,
         idempotency: None,
         actor: kxed_core::audit::Actor::system(),

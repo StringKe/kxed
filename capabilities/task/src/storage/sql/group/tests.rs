@@ -37,7 +37,7 @@ fn admission(bytes: usize) -> TaskAdmission {
         },
         fingerprint: *blake3::hash(&input).as_bytes(),
         input,
-        due_unix_millis: 0,
+        due_unix_ms: 0,
         scheduled: false,
         idempotency: None,
         actor: Actor::system(),
@@ -194,7 +194,7 @@ async fn server_batches_lock_rows_in_one_order() {
         let (reply, _) = tokio::sync::oneshot::channel();
         let checkpoint = crate::storage::TaskCheckpoint {
             input: Bytes::new(),
-            due_unix_millis: 0,
+            due_unix_ms: 0,
             status: TaskStatus::Running,
             attempt: 1,
             sequence: 1,

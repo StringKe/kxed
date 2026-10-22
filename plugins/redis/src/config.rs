@@ -250,8 +250,8 @@ impl RedisConfig {
             })
             .set_policy(ReconnectPolicy::new_exponential(
                 self.reconnect_max_attempts,
-                whole_millis(self.reconnect_initial_backoff),
-                whole_millis(self.reconnect_max_backoff),
+                whole_ms(self.reconnect_initial_backoff),
+                whole_ms(self.reconnect_max_backoff),
                 self.reconnect_backoff_base,
             ));
         builder
@@ -259,7 +259,7 @@ impl RedisConfig {
 }
 
 /// fred 的重连策略按 u32 毫秒计；校验已把取值限制在 300s 以内。
-fn whole_millis(duration: Duration) -> u32 {
+fn whole_ms(duration: Duration) -> u32 {
     u32::try_from(duration.as_millis()).unwrap_or(u32::MAX)
 }
 

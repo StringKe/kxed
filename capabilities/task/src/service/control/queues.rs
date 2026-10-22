@@ -3,7 +3,7 @@
 
 use super::super::{ServiceInner, TaskService};
 use super::rows::ControlFault;
-use crate::storage::{expiry_millis, ControlKind, ControlRow, TaskStoreError};
+use crate::storage::{expiry_ms, ControlKind, ControlRow, TaskStoreError};
 use crate::TaskControlError;
 use crate::{DEFAULT_TASK_QUEUE, MAX_TASK_QUEUE_NAME_BYTES};
 use kxed_core::{AppErr, CallFailure, FailureClass, StatusCode};
@@ -106,7 +106,7 @@ impl TaskService {
 
     async fn pause(&self, name: &str, duration: Option<Duration>) -> Result<(), QueueControlError> {
         self.known_queue(name)?;
-        expiry_millis(duration).map_err(|_| QueueControlError::InvalidDuration)?;
+        expiry_ms(duration).map_err(|_| QueueControlError::InvalidDuration)?;
         let row = ControlRow::new(ControlKind::QueuePause, name).with_state(1);
         Ok(self.put_control(row, duration).await?)
     }
@@ -143,7 +143,7 @@ impl TaskService {
         let until = |name: &str| {
             let paused =
                 |row: &&ControlRow| row.kind == ControlKind::QueuePause && row.name == name;
-            let millis = rows.iter().find(paused)?.until_unix_millis;
+            let millis = rows.iter().find(paused)?.until_unix_ms;
             let millis = u64::try_from(millis).ok().filter(|millis| *millis > 0)?;
             UNIX_EPOCH.checked_add(Duration::from_millis(millis))
         };

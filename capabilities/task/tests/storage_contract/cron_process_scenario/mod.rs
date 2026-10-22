@@ -39,7 +39,7 @@ pub trait Backend {
 
 #[derive(Clone, Serialize, Deserialize)]
 pub struct CronProcessTask {
-    pub delay_millis: u64,
+    pub delay_ms: u64,
 }
 
 impl TaskSpec for CronProcessTask {
@@ -57,7 +57,7 @@ impl NormalTask for CronProcessTask {
     async fn run(self, ctx: &TaskCtx) -> Result<u32, String> {
         let state = ctx.app().state::<CronHost>().unwrap();
         append(&state.log, &format!("started:{}", ctx.id()));
-        tokio::time::sleep(Duration::from_millis(self.delay_millis)).await;
+        tokio::time::sleep(Duration::from_millis(self.delay_ms)).await;
         append(&state.log, &format!("finished:{}", ctx.id()));
         Ok(state.host)
     }
@@ -66,7 +66,7 @@ impl NormalTask for CronProcessTask {
 /// 从存储时钟三秒后起每秒一次、共 `count` 次的计划，与首次到期时刻；区间跨分钟时整体移到下一分钟开头。
 /// 登记在慢库上可能耗时一秒以上，余量不足时首个时刻在登记前就已过去，计划被拒为没有未来时刻。
 async fn window(store: &dyn TaskStore, count: i64) -> (CronSchedule, i64) {
-    let now = store.clock_unix_millis().await.unwrap();
+    let now = store.clock_unix_ms().await.unwrap();
     let mut start = now / 1_000 + 3;
     if start % 60 + count > 60 {
         start = (start / 60 + 1) * 60;
@@ -92,11 +92,9 @@ async fn window(store: &dyn TaskStore, count: i64) -> (CronSchedule, i64) {
 async fn schedule(
     store: &Arc<dyn TaskStore>,
     expression: CronSchedule,
-    delay_millis: u64,
+    delay_ms: u64,
 ) -> CronHandle<CronProcessTask> {
-    schedule_all(store, expression, [delay_millis])
-        .await
-        .remove(0)
+    schedule_all(store, expression, [delay_ms]).await.remove(0)
 }
 
 /// 不调度的生产者登记计划后立即停止，occurrence 只能由子进程触发；输入不同的同一表达式是不同的计划。
@@ -112,8 +110,8 @@ async fn schedule_all(
         .unwrap();
     producer.register_normal::<CronProcessTask>().unwrap();
     let mut plans = Vec::new();
-    for delay_millis in delays {
-        let task = CronProcessTask { delay_millis };
+    for delay_ms in delays {
+        let task = CronProcessTask { delay_ms };
         plans.push(
             producer
                 .schedule_cron(expression.clone(), task)
@@ -158,5 +156,5 @@ async fn advanced_once(store: &Arc<dyn TaskStore>, plan: &CronHandle<CronProcess
 
 async fn exhausted(store: &Arc<dyn TaskStore>, plan: &CronHandle<CronProcessTask>) {
     let stored = store.get_cron(plan.id()).await.unwrap().unwrap();
-    assert_eq!(stored.next_due_unix_millis, None);
+    assert_eq!(stored.next_due_unix_ms, None);
 }

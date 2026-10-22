@@ -176,7 +176,7 @@ impl SqlTaskStore {
             .order_by("scheduled_at", Order::Asc)
             .to_owned();
         if let Some(after) = request.after {
-            query.and_where(Expr::col("scheduled_at").gt(after.scheduled_unix_millis()));
+            query.and_where(Expr::col("scheduled_at").gt(after.scheduled_unix_ms()));
         }
         self.database
             .query_all_raw(self.limited(&query, request.limit as u64))

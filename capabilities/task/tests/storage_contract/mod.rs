@@ -125,7 +125,7 @@ pub fn admission() -> TaskAdmission {
         id: TaskId::from_bytes(*uuid::Uuid::new_v4().as_bytes()),
         task_type: declaration(),
         input: Bytes::from_static(b"contract-input"),
-        due_unix_millis: 0,
+        due_unix_ms: 0,
         scheduled: false,
         idempotency: None,
         fingerprint: *blake3::hash(b"contract-input").as_bytes(),
@@ -150,13 +150,13 @@ pub fn claim(owner: u8) -> TaskClaim {
 
 pub const RETENTION: Duration = Duration::from_secs(60);
 
-pub fn schedule(first_due_unix_millis: i64) -> CronAdmission {
+pub fn schedule(first_due_unix_ms: i64) -> CronAdmission {
     CronAdmission {
         id: uuid::Uuid::new_v4().simple().to_string().parse().unwrap(),
         task_type: declaration(),
         input: Bytes::from_static(b"cron-template"),
         fingerprint: *blake3::hash(b"cron-template").as_bytes(),
-        first_due_unix_millis,
+        first_due_unix_ms,
         actor: Actor::system(),
     }
 }
@@ -173,8 +173,8 @@ pub fn advance(record: &StoredCronSchedule, next: Option<i64>) -> CronAdvance {
     CronAdvance {
         id: record.admission.id,
         incarnation: record.incarnation,
-        scheduled_unix_millis: record.next_due_unix_millis.unwrap(),
-        next_due_unix_millis: next,
+        scheduled_unix_ms: record.next_due_unix_ms.unwrap(),
+        next_due_unix_ms: next,
         task: admission(),
         retention: RETENTION,
         admit: true,

@@ -4,7 +4,7 @@
 use std::time::{SystemTime, UNIX_EPOCH};
 
 /// 时刻距 Unix 纪元的毫秒数，纪元之前为负，超出 `i64` 的部分饱和。
-pub(super) fn unix_millis(time: SystemTime) -> i64 {
+pub(super) fn unix_ms(time: SystemTime) -> i64 {
     let saturate = |millis: u128| i64::try_from(millis).unwrap_or(i64::MAX);
     match time.duration_since(UNIX_EPOCH) {
         Ok(since) => saturate(since.as_millis()),
@@ -28,7 +28,7 @@ pub(super) fn minute_utc(time: SystemTime) -> (String, String) {
 
 /// UTC 的 `YYYY-MM-DD` 与 `HH:mm:ss`。
 fn civil_utc(time: SystemTime) -> (String, String) {
-    let seconds = unix_millis(time).div_euclid(1000);
+    let seconds = unix_ms(time).div_euclid(1000);
     let days = seconds.div_euclid(86_400);
     let clock = seconds.rem_euclid(86_400);
     let (year, month, day) = civil_from_days(days);

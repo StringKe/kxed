@@ -39,7 +39,7 @@ const FORMAT_INDEX: Index = Index {
 /// 死信列表按死信时刻翻页；部分索引只收录死信行，不支持部分索引的数据库靠前导 `state` 列定位。
 const DEAD_INDEX: Index = Index {
     only: Some(DEAD),
-    ..Index::new("kxed_task_dead", "namespace, state, dead_unix_millis, id")
+    ..Index::new("kxed_task_dead", "namespace, state, dead_unix_ms, id")
 };
 
 /// 字面量须与死信状态码相同；死信查询带上这条字面谓词才能使用死信索引。
@@ -163,7 +163,7 @@ async fn migrate(
             only: Some(PENDING),
             ..Index::new(
                 "kxed_task_due",
-                "namespace, state, priority, due_unix_millis, id",
+                "namespace, state, priority, due_unix_ms, id",
             )
         },
         Index {
@@ -188,7 +188,7 @@ async fn migrate(
             name VARCHAR(512) NOT NULL,
             version BIGINT NOT NULL,
             input {binary} NOT NULL,
-            due_unix_millis BIGINT NOT NULL,
+            due_unix_ms BIGINT NOT NULL,
             scheduled BIGINT NOT NULL,
             state BIGINT NOT NULL,
             idempotency VARCHAR(64),
@@ -202,7 +202,7 @@ async fn migrate(
             cp_attempt BIGINT NOT NULL DEFAULT 0,
             cp_sequence BIGINT NOT NULL DEFAULT 0,
             unexplained BIGINT NOT NULL DEFAULT 0,
-            dead_unix_millis BIGINT NOT NULL DEFAULT 0,
+            dead_unix_ms BIGINT NOT NULL DEFAULT 0,
             priority BIGINT NOT NULL DEFAULT 0,
             trace_parent {trace} NULL,
             exclusive_key VARCHAR(128) NULL,

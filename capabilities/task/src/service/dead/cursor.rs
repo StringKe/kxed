@@ -7,7 +7,7 @@ use std::str::FromStr;
 /// 它带着第一页定下的这一轮边界，文本形式不透明；`Serialize`、`Deserialize` 都用这段文本，能直接进出 `Query` 与 `Json`。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DeadLetterCursor {
-    pub(super) before_unix_millis: i64,
+    pub(super) before_unix_ms: i64,
     pub(super) position: DeadLetterPosition,
 }
 
@@ -16,7 +16,7 @@ impl Display for DeadLetterCursor {
         write!(
             formatter,
             "{}.{}.{}",
-            self.before_unix_millis, self.position.dead_unix_millis, self.position.id
+            self.before_unix_ms, self.position.dead_unix_ms, self.position.id
         )
     }
 }
@@ -27,18 +27,15 @@ impl FromStr for DeadLetterCursor {
     fn from_str(value: &str) -> Result<Self, Self::Err> {
         let mut parts = value.split('.');
         let mut next = || parts.next().ok_or(ParseDeadLetterCursorError);
-        let before_unix_millis = next()?.parse().map_err(|_| ParseDeadLetterCursorError)?;
-        let dead_unix_millis = next()?.parse().map_err(|_| ParseDeadLetterCursorError)?;
+        let before_unix_ms = next()?.parse().map_err(|_| ParseDeadLetterCursorError)?;
+        let dead_unix_ms = next()?.parse().map_err(|_| ParseDeadLetterCursorError)?;
         let id = next()?.parse().map_err(|_| ParseDeadLetterCursorError)?;
         if parts.next().is_some() {
             return Err(ParseDeadLetterCursorError);
         }
         Ok(Self {
-            before_unix_millis,
-            position: DeadLetterPosition {
-                dead_unix_millis,
-                id,
-            },
+            before_unix_ms,
+            position: DeadLetterPosition { dead_unix_ms, id },
         })
     }
 }
@@ -68,9 +65,9 @@ mod tests {
     #[test]
     fn the_cursor_text_round_trips_through_query_and_json() {
         let cursor = DeadLetterCursor {
-            before_unix_millis: 1_700_000_000_001,
+            before_unix_ms: 1_700_000_000_001,
             position: DeadLetterPosition {
-                dead_unix_millis: 1_699_999_999_000,
+                dead_unix_ms: 1_699_999_999_000,
                 id: TaskId::from_bytes([0x5a; 16]),
             },
         };

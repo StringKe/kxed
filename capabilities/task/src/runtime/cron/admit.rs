@@ -29,7 +29,7 @@ pub(crate) struct CronTemplateSnapshot {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct CronLabel {
     pub name: String,
-    pub declared_unix_millis: u64,
+    pub declared_unix_ms: u64,
 }
 
 impl CronRuntime {

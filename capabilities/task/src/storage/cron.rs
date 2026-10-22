@@ -16,7 +16,7 @@ pub struct CronAdmission {
     pub task_type: StoredTaskType,
     pub input: Bytes,
     pub fingerprint: [u8; 32],
-    pub first_due_unix_millis: i64,
+    pub first_due_unix_ms: i64,
     pub actor: Actor,
 }
 
@@ -24,7 +24,7 @@ impl CronAdmission {
     pub fn validate(&self) -> Result<(), TaskStoreError> {
         if !self.task_type.is_valid()
             || self.input.len() > MAX_STORED_TASK_BYTES
-            || self.first_due_unix_millis < 0
+            || self.first_due_unix_ms < 0
         {
             return Err(TaskStoreError::InvalidRecord);
         }
@@ -36,7 +36,7 @@ impl CronAdmission {
 pub struct StoredCronSchedule {
     pub admission: CronAdmission,
     pub incarnation: [u8; 16],
-    pub next_due_unix_millis: Option<i64>,
+    pub next_due_unix_ms: Option<i64>,
     pub cancelled: bool,
 }
 
@@ -69,16 +69,16 @@ impl CronScan {
 
 #[non_exhaustive]
 pub struct CronDue {
-    pub now_unix_millis: i64,
+    pub now_unix_ms: i64,
     pub schedules: Vec<StoredCronSchedule>,
     /// 到期但内容无法解码、只读得出 `(id, incarnation)` 的行；runtime 把它们并入排除表，单行损坏不拖停整个 namespace。
     pub corrupt: Vec<(CronScheduleId, [u8; 16])>,
 }
 
 impl CronDue {
-    pub fn new(now_unix_millis: i64, schedules: Vec<StoredCronSchedule>) -> Self {
+    pub fn new(now_unix_ms: i64, schedules: Vec<StoredCronSchedule>) -> Self {
         Self {
-            now_unix_millis,
+            now_unix_ms,
             schedules,
             corrupt: Vec::new(),
         }
@@ -95,11 +95,11 @@ impl CronDue {
 pub struct CronAdvance {
     pub id: CronScheduleId,
     pub incarnation: [u8; 16],
-    pub scheduled_unix_millis: i64,
-    pub next_due_unix_millis: Option<i64>,
+    pub scheduled_unix_ms: i64,
+    pub next_due_unix_ms: Option<i64>,
     pub task: TaskAdmission,
     pub retention: Duration,
-    /// `false` 时只把游标从 `scheduled_unix_millis` 移到 `next_due_unix_millis`，跳过其间的 occurrence：
+    /// `false` 时只把游标从 `scheduled_unix_ms` 移到 `next_due_unix_ms`，跳过其间的 occurrence：
     /// 不写 occurrence、不接纳 `task`，`task` 只用来比对声明。
     pub admit: bool,
 }
@@ -107,15 +107,15 @@ pub struct CronAdvance {
 impl CronAdvance {
     pub fn validate(&self) -> Result<(), TaskStoreError> {
         self.task.validate()?;
-        if self.scheduled_unix_millis < 0
+        if self.scheduled_unix_ms < 0
             || self
-                .next_due_unix_millis
-                .is_some_and(|next| next <= self.scheduled_unix_millis)
+                .next_due_unix_ms
+                .is_some_and(|next| next <= self.scheduled_unix_ms)
             || self.task.idempotency.is_some()
         {
             return Err(TaskStoreError::InvalidRecord);
         }
-        retention_millis(self.retention).map(drop)
+        retention_ms(self.retention).map(drop)
     }
 }
 
@@ -186,7 +186,7 @@ impl CronCatalog {
 }
 
 /// `finish`、`cancel`、`cancel_cron` 与 Cron advance 的保留期规则：至少 1ms，按毫秒取整。
-pub fn retention_millis(duration: Duration) -> Result<i64, TaskStoreError> {
+pub fn retention_ms(duration: Duration) -> Result<i64, TaskStoreError> {
     let millis = i64::try_from(duration.as_millis()).map_err(|_| TaskStoreError::InvalidRecord)?;
     if millis <= 0 {
         return Err(TaskStoreError::InvalidRecord);
@@ -196,7 +196,7 @@ pub fn retention_millis(duration: Duration) -> Result<i64, TaskStoreError> {
 
 /// 游标推进、occurrence 和 Task 接纳必须在同一事务提交，旧代次不能产生新任务。
 pub trait CronStore: Send + Sync + 'static {
-    fn clock_unix_millis(&self) -> TaskFuture<'_, Result<i64, TaskStoreError>>;
+    fn clock_unix_ms(&self) -> TaskFuture<'_, Result<i64, TaskStoreError>>;
     fn register_cron(
         &self,
         schedule: CronAdmission,
@@ -215,13 +215,13 @@ pub trait CronStore: Send + Sync + 'static {
         retention: Duration,
         actor: Actor,
     ) -> TaskFuture<'_, Result<bool, TaskStoreError>>;
-    /// `incarnation` 代次未取消且游标仍等于读到的 `next_due_unix_millis` 时，原子地换成 `schedule` 的新代次，与 advance 的游标比较互斥。
+    /// `incarnation` 代次未取消且游标仍等于读到的 `next_due_unix_ms` 时，原子地换成 `schedule` 的新代次，与 advance 的游标比较互斥。
     /// 没有已取消的中间态，并发认领方重读即看到新代次；被推进、取消或已被替换时返回 None 且不写入。
     fn replace_cron(
         &self,
         schedule: CronAdmission,
         incarnation: [u8; 16],
-        next_due_unix_millis: Option<i64>,
+        next_due_unix_ms: Option<i64>,
     ) -> TaskFuture<'_, Result<Option<StoredCronSchedule>, TaskStoreError>>;
     fn cron_occurrences(
         &self,

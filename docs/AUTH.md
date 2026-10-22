@@ -416,14 +416,14 @@ plugin 所有的后台任务每个 `cleanup_interval` 分批删除过期认证�
 
 签发 options 可以缩短有效期，闲置超时不得大于本次有效期。密码验证、JWT 和路径策略配置见 [Auth README](../plugins/auth/README.md)。
 
-`LoginOptions::remember = true` 的 cookie 登录对应登录页的「记住我」：记录期限上限取 `remember_lifetime`、`idle_seconds` 为 0，session 经 `persist_until` 带同一到期时刻的持久 `Max-Age`，之后修改或 `always_save` 的保存不把它缩回 `session.expiry`。它与普通 session 一样经 `logout`、`revoke`、安全戳与 validator 立即失效，`RevokeScope::All` 让全部设备的「记住我」失效（相当于 Laravel 轮换 `remember_token`）；每次登录都换 session ID。token 签发带 `remember` 返回 `AuthError::Invalid`。`change_session_tenant` 在剩余期限超过 `session_lifetime` 时按 `remember_lifetime` 上限校验。
+`LoginOptions::remember = true` 的 cookie 登录对应登录页的「记住我」：记录期限上限取 `remember_lifetime`、`idle_secs` 为 0，session 经 `persist_until` 带同一到期时刻的持久 `Max-Age`，之后修改或 `always_save` 的保存不把它缩回 `session.expiry`。它与普通 session 一样经 `logout`、`revoke`、安全戳与 validator 立即失效，`RevokeScope::All` 让全部设备的「记住我」失效（相当于 Laravel 轮换 `remember_token`）；每次登录都换 session ID。token 签发带 `remember` 返回 `AuthError::Invalid`。`change_session_tenant` 在剩余期限超过 `session_lifetime` 时按 `remember_lifetime` 上限校验。
 
 几个默认值的取舍：
 
 | 默认 | 理由 |
 | --- | --- |
 | `auth.default_policy = "required"` | 新增路由默认要求身份，忘记声明的路由不会公开；登录、健康页等公开入口写进 `auth.anonymous_paths`。`/healthz`、`/readyz`、`/metrics` 不经过认证层，不需要列出。同时装了 `AuthorizationPlugin` 时，公开路径还要写进 `authorization.public_paths`，两份列表互不推导。plugin 可以在自己的 build 里经 `AnonymousPaths` 登记必须匿名可达的前缀或精确路径，`FlyAccountPlugin` 据此按精确路径逐条登记它挂载的账户路由，账户前缀下与账户路由之下应用自己的路由仍要求身份；`authorization.public_paths` 仍要手写，它是前缀规则，覆盖全部账户路由时也覆盖它们的子路径 |
-| token 有效期 7 天（`token_lifetime`） | token 是可撤销的服务端记录，每次认证都经 validator 复查账户；7 天限制泄露 token 的可用时长，需要更长有效期的 CI 或集成 token 显式调大该值。签发时可用 `LoginOptions::lifetime_seconds` 缩短 |
+| token 有效期 7 天（`token_lifetime`） | token 是可撤销的服务端记录，每次认证都经 validator 复查账户；7 天限制泄露 token 的可用时长，需要更长有效期的 CI 或集成 token 显式调大该值。签发时可用 `LoginOptions::lifetime_secs` 缩短 |
 | HMAC JWT key 在配置加载时解码 | HS256、HS384、HS512 的 decoded key 分别至少 32、48、64 bytes（RFC 7518 第 3.2 节），不足时拒绝启动，错误只写算法与下限 |
 | `with_store` 必须同时给出 `AuthSessionValidator` | 没有 validator 时停用或删除账户不会让已签发的 token 与 session 失效；放到参数里，遗漏在编译期暴露，而不是上线后靠日志发现 |
 

@@ -87,7 +87,7 @@ pub(crate) fn stored_occurrence_task_id(id: CronOccurrenceId, incarnation: [u8; 
 fn occurrence_bytes(id: CronOccurrenceId) -> [u8; 28] {
     let mut input = [0_u8; 28];
     input[..16].copy_from_slice(id.schedule_id().as_bytes());
-    input[16..24].copy_from_slice(&id.scheduled_unix_millis().to_be_bytes());
+    input[16..24].copy_from_slice(&id.scheduled_unix_ms().to_be_bytes());
     input[24..].copy_from_slice(&id.sequence().to_be_bytes());
     input
 }

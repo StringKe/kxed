@@ -208,13 +208,13 @@ fn a_remote_request_round_trips_its_affinity() {
         task_id: TaskId::from_bytes([5; 16]),
         attempt: 1,
         origin: TaskOrigin::Instance(InstanceTrigger::Now),
-        context_deadline_unix_millis: Some(1_700_000_000_000),
+        context_deadline_unix_ms: Some(1_700_000_000_000),
         idempotency_key: Some(IdempotencyKey::new("affinity-wire").unwrap()),
         result_limit: 128,
         payload: Bytes::from_static(b"payload"),
         affinity: Some(room_affinity()),
         actor: None,
-        attempt_deadline_unix_millis: None,
+        attempt_deadline_unix_ms: None,
         trace: None,
     };
 

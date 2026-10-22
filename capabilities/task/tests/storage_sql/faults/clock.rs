@@ -12,7 +12,7 @@ fn metric(metrics: &str, series: &str) -> f64 {
         .unwrap()
 }
 
-async fn watched(offset_millis: i64) -> (Host, std::sync::Arc<FaultStore>, DatabaseFixture) {
+async fn watched(offset_ms: i64) -> (Host, std::sync::Arc<FaultStore>, DatabaseFixture) {
     let fixture = DatabaseFixture::new().await;
     let store = FaultStore::new(fixture.store.clone());
     let mut settings = settings();
@@ -21,9 +21,7 @@ async fn watched(offset_millis: i64) -> (Host, std::sync::Arc<FaultStore>, Datab
     let host = Host::with_settings(store.clone(), 1, settings).await;
     // 先让 watch 取到未偏移的基准样本，再注入偏移模拟数据库主机的时钟被调整。
     tokio::time::sleep(Duration::from_millis(150)).await;
-    store
-        .clock_offset_millis
-        .store(offset_millis, Ordering::Release);
+    store.clock_offset_ms.store(offset_ms, Ordering::Release);
     (host, store, fixture)
 }
 

@@ -16,7 +16,7 @@ impl DeadLetterStore for RedisTaskStore {
             scan.validate()?;
             let after = scan
                 .after
-                .map(|after| json!({"score": after.dead_unix_millis, "id": after.id.to_string()}));
+                .map(|after| json!({"score": after.dead_unix_ms, "id": after.id.to_string()}));
             // cjson 把 null 解成真值 `cjson.null`，可选字段没有值时不写进请求。
             let mut request = json!({"limit": scan.limit});
             if let Some(name) = scan.name {
@@ -31,7 +31,7 @@ impl DeadLetterStore for RedisTaskStore {
                 .convert()
                 .map_err(record::corrupt)?;
             rows.into_iter()
-                .map(|(id, kind, name, version, dead_unix_millis)| {
+                .map(|(id, kind, name, version, dead_unix_ms)| {
                     Ok(StoredDeadLetter {
                         id: id.parse().map_err(record::corrupt)?,
                         task_type: StoredTaskType {
@@ -39,7 +39,7 @@ impl DeadLetterStore for RedisTaskStore {
                             name,
                             version,
                         },
-                        dead_unix_millis,
+                        dead_unix_ms,
                     })
                 })
                 .collect()

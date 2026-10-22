@@ -110,7 +110,7 @@ async fn server_pushed_events_do_not_extend_the_idle_deadline() {
     let guards = running.require_state::<AuthGuards>().unwrap();
     let sessions = guards.get("user").expect("default guard").clone();
     let options = LoginOptions {
-        idle_seconds: Some(2),
+        idle_secs: Some(2),
         ..LoginOptions::default()
     };
     let issued = sessions

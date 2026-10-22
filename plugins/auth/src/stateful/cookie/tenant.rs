@@ -26,8 +26,8 @@ impl AuthSessions {
         let options = LoginOptions {
             device: record.info.device,
             abilities: record.info.abilities,
-            lifetime_seconds: Some(lifetime),
-            idle_seconds: Some(record.info.idle_seconds.min(lifetime)),
+            lifetime_secs: Some(lifetime),
+            idle_secs: Some(record.info.idle_secs.min(lifetime)),
             // 剩余期限超过 `session_lifetime` 只可能来自「记住我」登录，换租户沿用它的上限；cookie 的持久期限留在 session 里不变。
             remember: lifetime > self.config.session_lifetime.as_secs(),
             ..LoginOptions::default()

@@ -1,9 +1,9 @@
 //! 互斥键与全局并发名额的占用：控制表里 `(namespace, kind, key)` 一行，`payload` 是持有者 TaskId，`state` 是它的租约 generation，
-//! `until_unix_millis` 随租约续期。占用只靠这一行上的单条 UPDATE 判定，不依赖事务隔离级别。
+//! `until_unix_ms` 随租约续期。占用只靠这一行上的单条 UPDATE 判定，不依赖事务隔离级别。
 
 use super::{COLUMNS, CONTROL, KEY};
 use crate::storage::sql::{SqlTaskStore, TABLE};
-use crate::storage::{lease_millis, ClaimedTasks, TaskLease, TaskStoreError};
+use crate::storage::{lease_ms, ClaimedTasks, TaskLease, TaskStoreError};
 use crate::TaskId;
 use sea_orm::sea_query::{Cond, Expr, ExprTrait, OnConflict, Query};
 use sea_orm::ConnectionTrait;
@@ -27,7 +27,7 @@ struct Hold {
 }
 
 /// 本进程持有的占用。租约 token 不带互斥键与名额，续租与交还靠它找到要更新的占用行；
-/// 它只是索引，进程崩溃后占用按 `until_unix_millis` 到期让出。
+/// 它只是索引，进程崩溃后占用按 `until_unix_ms` 到期让出。
 #[derive(Clone, Default)]
 pub(in crate::storage::sql) struct Held(Arc<Mutex<HashMap<TaskId, Hold>>>);
 
@@ -97,7 +97,7 @@ impl SqlTaskStore {
             .and_where(Expr::col((CONTROL, "kind")).eq(EXCLUSIVE))
             .and_where(Expr::col((CONTROL, "name")).equals((TABLE, "exclusive_key")))
             .and_where(Expr::col((CONTROL, "payload")).not_equals((TABLE, "id")))
-            .and_where(Expr::col((CONTROL, "until_unix_millis")).gt(self.now()))
+            .and_where(Expr::col((CONTROL, "until_unix_ms")).gt(self.now()))
             .to_owned();
         let free = Cond::any()
             .add(Expr::col((TABLE, "exclusive_mode")).eq(1_i64))
@@ -148,19 +148,19 @@ impl SqlTaskStore {
         lease: TaskLease,
         lease_for: Duration,
     ) -> Result<bool, TaskStoreError> {
-        let millis = lease_millis(lease_for)?;
+        let millis = lease_ms(lease_for)?;
         let id = lease.id.to_string();
         let generation =
             i64::try_from(lease.generation).map_err(|_| TaskStoreError::InvalidRecord)?;
         let row = self.control_row(kind, key);
         let free = Cond::any()
-            .add(Expr::col("until_unix_millis").lte(self.now()))
+            .add(Expr::col("until_unix_ms").lte(self.now()))
             .add(Expr::col("payload").eq(id.clone()));
         let take = Query::update()
             .table(CONTROL)
             .value("payload", id.clone())
             .value("state", generation)
-            .value("until_unix_millis", self.now().add(millis))
+            .value("until_unix_ms", self.now().add(millis))
             .cond_where(row.clone())
             .cond_where(free)
             .to_owned();
@@ -243,12 +243,12 @@ impl SqlTaskStore {
         let Some((rows, generation)) = self.exclusive.renewed(lease, lease_for) else {
             return Ok(true);
         };
-        let millis = lease_millis(lease_for)?;
+        let millis = lease_ms(lease_for)?;
         for (kind, key) in rows {
             let held = self.held_row(kind, &key, lease, generation);
             let renew = Query::update()
                 .table(CONTROL)
-                .value("until_unix_millis", self.now().add(millis))
+                .value("until_unix_ms", self.now().add(millis))
                 .cond_where(held.clone())
                 .to_owned();
             let updated = self

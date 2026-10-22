@@ -62,7 +62,7 @@ fn millis(duration: Duration) -> u64 {
     u64::try_from(duration.as_millis()).unwrap_or(u64::MAX)
 }
 
-fn now_millis() -> u64 {
+fn now_ms() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, millis)
@@ -110,7 +110,7 @@ impl RedisCache {
         };
         let mut deadline = [0_u8; 8];
         deadline.copy_from_slice(&bytes[1..HEADER]);
-        let remaining = u64::from_be_bytes(deadline).saturating_sub(now_millis());
+        let remaining = u64::from_be_bytes(deadline).saturating_sub(now_ms());
         if remaining == 0 {
             return Ok(None);
         }
@@ -177,7 +177,7 @@ impl RedisCache {
         }
         let mut stored = Vec::with_capacity(value.len() + HEADER);
         stored.push(MARKER);
-        stored.extend_from_slice(&expire.deadline(now_millis()).to_be_bytes());
+        stored.extend_from_slice(&expire.deadline(now_ms()).to_be_bytes());
         stored.extend_from_slice(value);
         let expiration = Some(Expiration::PX(px(expire.initial())));
         let reply: Option<String> = self

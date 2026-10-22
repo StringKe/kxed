@@ -26,12 +26,12 @@ pub async fn registration_is_idempotent_and_keeps_the_cursor(store: Store, other
         .await
         .unwrap());
     let repeated = CronAdmission {
-        first_due_unix_millis: 50_000,
+        first_due_unix_ms: 50_000,
         ..input.clone()
     };
     let again = other.register_cron(repeated).await.unwrap();
     assert_eq!(again.incarnation, left.incarnation);
-    assert_eq!(again.next_due_unix_millis, Some(1_000));
+    assert_eq!(again.next_due_unix_ms, Some(1_000));
     assert!(matches!(
         other
             .register_cron(template(&input, b"different template"))
@@ -43,10 +43,10 @@ pub async fn registration_is_idempotent_and_keeps_the_cursor(store: Store, other
 pub async fn advance_commits_exactly_one_occurrence_and_task(store: Store, other: Store) {
     let record = store.register_cron(schedule(0)).await.unwrap();
     let due = other.scan_cron(scan(Vec::new())).await.unwrap();
-    assert!(due.now_unix_millis > 0);
+    assert!(due.now_unix_ms > 0);
     assert_eq!(due.schedules.len(), 1);
     assert_eq!(due.schedules[0].admission.id, record.admission.id);
-    let next = Some(due.now_unix_millis + 600_000);
+    let next = Some(due.now_unix_ms + 600_000);
     let (first, second) = (advance(&record, next), advance(&record, next));
     let (won_first, won_second) = tokio::join!(
         store.advance_cron(first.clone()),
@@ -65,10 +65,10 @@ pub async fn advance_commits_exactly_one_occurrence_and_task(store: Store, other
     let recorded = other.cron_occurrences(occurrences(&record)).await.unwrap();
     assert_eq!(recorded.len(), 1);
     assert_eq!(recorded[0].task_id, winner.id);
-    assert_eq!(recorded[0].id.scheduled_unix_millis(), 0);
+    assert_eq!(recorded[0].id.scheduled_unix_ms(), 0);
     assert!(!store.advance_cron(first).await.unwrap());
     let current = other.get_cron(record.admission.id).await.unwrap().unwrap();
-    assert_eq!(current.next_due_unix_millis, next);
+    assert_eq!(current.next_due_unix_ms, next);
     assert!(store
         .scan_cron(scan(Vec::new()))
         .await
@@ -79,7 +79,7 @@ pub async fn advance_commits_exactly_one_occurrence_and_task(store: Store, other
 
 /// 未到期的游标不能被推进：到期判断属于存储时钟，调用方传入的计划时刻不能提前触发。
 pub async fn advance_waits_for_the_store_clock(store: Store, other: Store) {
-    let now = store.clock_unix_millis().await.unwrap();
+    let now = store.clock_unix_ms().await.unwrap();
     assert!(now > 0);
     let record = store.register_cron(schedule(now + 600_000)).await.unwrap();
     assert!(!other.advance_cron(advance(&record, None)).await.unwrap());
@@ -95,7 +95,7 @@ pub async fn advance_waits_for_the_store_clock(store: Store, other: Store) {
         .unwrap()
         .is_empty());
     let kept = store.get_cron(record.admission.id).await.unwrap().unwrap();
-    assert_eq!(kept.next_due_unix_millis, Some(now + 600_000));
+    assert_eq!(kept.next_due_unix_ms, Some(now + 600_000));
 }
 
 /// occurrence 的 task id 已被占用是确定的身份冲突：整次推进不落地，占用者原样保留，换一个 id 后同一游标仍可推进。
@@ -112,7 +112,7 @@ pub async fn advance_rejects_an_occupied_task_id_without_writing(store: Store, o
     );
     let kept = store.get_cron(record.admission.id).await.unwrap().unwrap();
     assert_eq!(kept.incarnation, record.incarnation);
-    assert_eq!(kept.next_due_unix_millis, Some(0));
+    assert_eq!(kept.next_due_unix_ms, Some(0));
     assert!(other
         .cron_occurrences(occurrences(&record))
         .await
@@ -182,7 +182,7 @@ pub async fn replace_is_conditioned_on_the_cursor(store: Store, other: Store) {
         .await
         .unwrap());
     let replacement = CronAdmission {
-        first_due_unix_millis: 1_000,
+        first_due_unix_ms: 1_000,
         ..template(&record.admission, b"replacement template")
     };
     assert!(store
@@ -200,7 +200,7 @@ pub async fn replace_is_conditioned_on_the_cursor(store: Store, other: Store) {
         .unwrap();
     assert_ne!(current.incarnation, incarnation);
     assert!(!current.cancelled);
-    assert_eq!(current.next_due_unix_millis, Some(1_000));
+    assert_eq!(current.next_due_unix_ms, Some(1_000));
     let stored = other.get_cron(id).await.unwrap().unwrap();
     assert_eq!(stored.incarnation, current.incarnation);
     assert_eq!(stored.admission.input, replacement.input);
@@ -280,7 +280,7 @@ pub async fn occurrence_pages_follow_the_scheduled_cursor(store: Store, other: S
         query.after = Some(last.id);
         seen.extend(
             page.iter()
-                .map(|item| (item.id.scheduled_unix_millis(), item.task_id)),
+                .map(|item| (item.id.scheduled_unix_ms(), item.task_id)),
         );
     }
     assert_eq!(seen, (0..5).zip(tasks).collect::<Vec<_>>());

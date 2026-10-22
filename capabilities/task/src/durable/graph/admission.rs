@@ -137,7 +137,7 @@ impl GraphExecution {
             task_type: definition.child_type.clone(),
             fingerprint: blake3::derive_key("kxed.task.graph.child-admission.v1", &input),
             input,
-            due_unix_millis: 0,
+            due_unix_ms: 0,
             scheduled: false,
             idempotency: None,
             actor: self.actor.clone(),

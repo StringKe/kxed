@@ -176,11 +176,11 @@ async fn token_options_are_bounded_and_concurrent_admission_obeys_capacity() {
     );
     for options in [
         LoginOptions {
-            lifetime_seconds: Some(0),
+            lifetime_secs: Some(0),
             ..LoginOptions::default()
         },
         LoginOptions {
-            idle_seconds: Some(u64::MAX),
+            idle_secs: Some(u64::MAX),
             ..LoginOptions::default()
         },
         LoginOptions {

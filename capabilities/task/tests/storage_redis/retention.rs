@@ -31,7 +31,7 @@ async fn a_forward_clock_jump_past_retention_reads_as_expired_not_absent() {
     let inspection = fixture.store.inspect(task.id).await.unwrap();
     assert!(matches!(
         inspection,
-        Inspection::Expired { expired_at_unix_millis } if expired_at_unix_millis == past
+        Inspection::Expired { expired_at_unix_ms } if expired_at_unix_ms == past
     ));
     assert!(fixture.store.get(task.id).await.unwrap().is_none());
     assert_eq!(

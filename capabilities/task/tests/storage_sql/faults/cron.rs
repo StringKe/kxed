@@ -121,9 +121,7 @@ async fn occurrence_timeout_is_not_shortened_by_a_lagging_database_clock() {
         )
         .await
         .unwrap();
-    store
-        .lag_cron_clock_millis
-        .store(3_600_000, Ordering::Release);
+    store.lag_cron_clock_ms.store(3_600_000, Ordering::Release);
     let records = wait_occurrences(&schedule, 1).await;
     assert_eq!(
         tokio::time::timeout(
@@ -214,7 +212,7 @@ async fn lost_occurrence_commit_reply_does_not_repeat_work_after_restart() {
         .await
         .unwrap();
     let record = fixture.store.get_cron(queried.id()).await.unwrap().unwrap();
-    assert_eq!(record.next_due_unix_millis, None);
+    assert_eq!(record.next_due_unix_ms, None);
     assert_eq!(
         queried
             .occurrences(CronOccurrenceCursor::Start, 32)

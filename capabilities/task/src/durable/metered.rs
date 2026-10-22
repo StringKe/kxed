@@ -121,13 +121,13 @@ impl TaskStore for MeteredStore {
 }
 
 impl CronStore for MeteredStore {
-    metered!(Cron, clock_unix_millis() -> i64);
+    metered!(Cron, clock_unix_ms() -> i64);
     metered!(Cron, register_cron(schedule: CronAdmission) -> StoredCronSchedule);
     metered!(Cron, get_cron(id: CronScheduleId) -> Option<StoredCronSchedule>);
     metered!(Cron, scan_cron(request: CronScan) -> CronDue);
     metered!(Cron, advance_cron(advance: CronAdvance) -> bool);
     metered!(Cron, cancel_cron(id: CronScheduleId, incarnation: [u8; 16], retention: Duration, actor: Actor) -> bool);
-    metered!(Cron, replace_cron(schedule: CronAdmission, incarnation: [u8; 16], next_due_unix_millis: Option<i64>) -> Option<StoredCronSchedule>);
+    metered!(Cron, replace_cron(schedule: CronAdmission, incarnation: [u8; 16], next_due_unix_ms: Option<i64>) -> Option<StoredCronSchedule>);
     metered!(Cron, cron_occurrences(query: CronOccurrenceQuery) -> Vec<StoredCronOccurrence>);
     metered!(Cron, list_cron(request: CronList) -> Vec<StoredCronSchedule>);
     metered!(Cron, cron_catalog(request: CronCatalog) -> Vec<StoredCronSchedule>);

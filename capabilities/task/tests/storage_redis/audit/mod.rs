@@ -68,7 +68,7 @@ fn schedule(actor: Actor) -> CronAdmission {
         task_type: declaration(),
         input: "cron-input".into(),
         fingerprint: [5; 32],
-        first_due_unix_millis: 0,
+        first_due_unix_ms: 0,
         actor,
     }
 }
@@ -97,9 +97,9 @@ async fn task_audit_records_submitter_scheduler_and_creator_copies() {
     let mut task = admission();
     task.actor = submitter.clone();
     let key = task_key(&fixture, task.id);
-    let before = fixture.store.clock_unix_millis().await.unwrap();
+    let before = fixture.store.clock_unix_ms().await.unwrap();
     fixture.store.admit(task.clone()).await.unwrap();
-    let after = fixture.store.clock_unix_millis().await.unwrap();
+    let after = fixture.store.clock_unix_ms().await.unwrap();
     assert_eq!(creator(&fixture, &key).await, json!(["42", "admin"]));
     let admitted = audit(&fixture, &key).await;
     let created = micros(&admitted["ca"]);
@@ -122,7 +122,7 @@ async fn task_audit_records_submitter_scheduler_and_creator_copies() {
     assert_eq!(audit(&fixture, &key).await, leased);
     let checkpoint = TaskCheckpoint {
         input: task.input.clone(),
-        due_unix_millis: 0,
+        due_unix_ms: 0,
         status: TaskStatus::Running,
         attempt: 0,
         sequence: 1,
@@ -166,8 +166,8 @@ async fn cron_audit_records_registrant_occurrence_soft_delete_and_restore() {
     let advance = CronAdvance {
         id: input.id,
         incarnation: first.incarnation,
-        scheduled_unix_millis: first.next_due_unix_millis.unwrap(),
-        next_due_unix_millis: Some(first.next_due_unix_millis.unwrap() + 60_000),
+        scheduled_unix_ms: first.next_due_unix_ms.unwrap(),
+        next_due_unix_ms: Some(first.next_due_unix_ms.unwrap() + 60_000),
         task: task.clone(),
         retention: Duration::from_secs(5),
         admit: true,

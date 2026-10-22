@@ -204,7 +204,7 @@ fn info_of(record: StoredCronSchedule) -> Result<CronScheduleInfo, CronReadError
         id: record.admission.id,
         name: template.name().map(str::to_owned),
         expression: template.schedule.normalized().to_owned(),
-        next_due: record.next_due_unix_millis.and_then(|due| {
+        next_due: record.next_due_unix_ms.and_then(|due| {
             u64::try_from(due)
                 .ok()
                 .map(|millis| UNIX_EPOCH + Duration::from_millis(millis))

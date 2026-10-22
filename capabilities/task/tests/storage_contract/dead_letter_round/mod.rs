@@ -95,7 +95,7 @@ async fn bury_corrupt(store: &dyn TaskStore) -> TaskId {
             id,
             task_type: task_type.clone(),
             input: Bytes::from_static(b"not an envelope"),
-            due_unix_millis: 0,
+            due_unix_ms: 0,
             scheduled: false,
             idempotency: None,
             fingerprint: *blake3::hash(b"not an envelope").as_bytes(),

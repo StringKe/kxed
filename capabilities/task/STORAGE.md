@@ -2,9 +2,9 @@
 
 `kxed_task::storage::TaskStore` 拥有持久任务记录的接纳、幂等、租约、终态和回收协议，并继承 `CronStore` 的计划协议与 `GraphStore` 的 Map/MapReduce 图协议。三者使用同一个原子存储。`SqlTaskStore` 使用 SeaORM，支持 SQLite、PostgreSQL、MySQL 和 TiDB（自建；TiDB Cloud 已实现，真实环境验证 UNKNOWN，见 [已知问题](../../docs/KNOWN-ISSUES.md#tidb-cloud)）；`RedisTaskStore` 使用 Fred，支持 Redis 和 Valkey。数据源选择与进程数量无关；共享工作的进程连接同一个数据库并使用同一个 namespace。
 
-自定义实现使用与内置后端相同的公开构件：`CronScheduleId::from_bytes` 与 `CronOccurrenceId::new` 还原存储的 id，请求类型的 `validate` 校验输入，`storage::lease_millis`（`claim`、`renew`，1ms..=24h）与 `storage::retention_millis`（`finish`、`cancel`、Cron 保留期，至少 1ms）换算时长，越界返回 `InvalidRecord`。框架不对外发布一致性测试套件；SQLite、PostgreSQL、MySQL 与 Redis 后端共用 `tests/storage_contract/` 中由 `contract_cases!` 列出的接纳、检查点、无法解释计数、保留期、结算时接纳后继、Cron 与 Graph 合同用例，它们是自定义实现的行为参照。自定义实现还要提供 `hold_unexplained`（在有效租约下递增并返回计数，租约失效返回 `None`）、`clock`（存储时钟，unix 毫秒）与 `DeadLetterStore`（见[死信](#死信)），并按[优先级与队列](#优先级与队列)的顺序返回领取结果；死信与优先级的合同用例同样在这张清单里，死信按页重放的一轮边界（满页、坏记录、存储时钟落后应用主机）在 `tests/storage_contract/dead_letter_round/` 中，SQL 与 Redis 后端共用；`tests/storage_contract/` 收两个后端共用的全部场景，`storage_sql` 与 `storage_redis` 两个 target 各用一行 `#[path]` 引入它。
+自定义实现使用与内置后端相同的公开构件：`CronScheduleId::from_bytes` 与 `CronOccurrenceId::new` 还原存储的 id，请求类型的 `validate` 校验输入，`storage::lease_ms`（`claim`、`renew`，1ms..=24h）与 `storage::retention_ms`（`finish`、`cancel`、Cron 保留期，至少 1ms）换算时长，越界返回 `InvalidRecord`。框架不对外发布一致性测试套件；SQLite、PostgreSQL、MySQL 与 Redis 后端共用 `tests/storage_contract/` 中由 `contract_cases!` 列出的接纳、检查点、无法解释计数、保留期、结算时接纳后继、Cron 与 Graph 合同用例，它们是自定义实现的行为参照。自定义实现还要提供 `hold_unexplained`（在有效租约下递增并返回计数，租约失效返回 `None`）、`clock`（存储时钟，unix 毫秒）与 `DeadLetterStore`（见[死信](#死信)），并按[优先级与队列](#优先级与队列)的顺序返回领取结果；死信与优先级的合同用例同样在这张清单里，死信按页重放的一轮边界（满页、坏记录、存储时钟落后应用主机）在 `tests/storage_contract/dead_letter_round/` 中，SQL 与 Redis 后端共用；`tests/storage_contract/` 收两个后端共用的全部场景，`storage_sql` 与 `storage_redis` 两个 target 各用一行 `#[path]` 引入它。
 
-逻辑过期与物理删除分开。`inspect` 返回三种结论：`Inspection::Found`、`Inspection::Expired { expired_at_unix_millis }`（终态记录已过 `expires`、尚未删除）和 `Inspection::Absent`（从未存在或已被回收）；`get` 只对可见记录返回 `Some`。`prune(limit, grace)` 只删除 `expires + grace` 已到的终态记录，持久 runtime 传入 `result_ttl`，所以终态记录在过期后仍以 `Expired` 读出一个 `result_ttl`，物理留存最长约为 2×`result_ttl`。服务层把 `Expired` 报成 `TaskLookupError::Expired`、`TaskStatusError::Expired` 与 `ResultReadError::ResultExpired`，HTTP 映射为 410 `task_result_expired`，结果读取计入 `kxed_task_result_read_total{outcome="expired"}`；已过期记录没有可比对的快照，`lookup_task` 不做类型校验。取消遇到已过期记录返回 `TaskControlError::NotFound`。404 `task_not_found` 只表示记录不存在或类型不符，宽限期内出现的 404 因此说明记录从未写入或存储丢失了它。
+逻辑过期与物理删除分开。`inspect` 返回三种结论：`Inspection::Found`、`Inspection::Expired { expired_at_unix_ms }`（终态记录已过 `expires`、尚未删除）和 `Inspection::Absent`（从未存在或已被回收）；`get` 只对可见记录返回 `Some`。`prune(limit, grace)` 只删除 `expires + grace` 已到的终态记录，持久 runtime 传入 `result_ttl`，所以终态记录在过期后仍以 `Expired` 读出一个 `result_ttl`，物理留存最长约为 2×`result_ttl`。服务层把 `Expired` 报成 `TaskLookupError::Expired`、`TaskStatusError::Expired` 与 `ResultReadError::ResultExpired`，HTTP 映射为 410 `task_result_expired`，结果读取计入 `kxed_task_result_read_total{outcome="expired"}`；已过期记录没有可比对的快照，`lookup_task` 不做类型校验。取消遇到已过期记录返回 `TaskControlError::NotFound`。404 `task_not_found` 只表示记录不存在或类型不符，宽限期内出现的 404 因此说明记录从未写入或存储丢失了它。
 
 facade 的默认 assembly 为 `Normal`、`Map`、`MapReduce` 安装持久执行。`submit`（含 `.at`、`.after` 与 `.within` builder）、`lookup_task` 和 `TaskHandle` 使用相同 API。具备 execution 资格的进程按本机并发容量自动领取 Normal 任务；具备 scheduling 资格的进程扫描 Cron 和领取图根。共享相同数据库与 namespace 的新进程自动参与执行。
 
@@ -170,16 +170,16 @@ Mapper 完成后，父图在首次查询进度前订阅已接纳子任务的完�
 
 SQL 领取在一个事务内完成选取、图配额核对和租约写入。候选来自一个有界窗口，读取量取决于窗口大小，不随积压量增长：
 
-- 窗口由 8 个分支归并：Scheduled（状态码 0）按三个优先级各一个分支，`due_unix_millis <= now` 在每个分支内都是 `(namespace, state, priority, due_unix_millis, id)` 索引上的连续区间，未到期的高优先级积压不进入扫描；Queued（状态码 1）与四个执行中状态（2 到 5）各一个分支，分支内按 `(priority, due_unix_millis, id)` 有序读取。各分支再按 `priority, due_unix_millis, id` 归并，`priority` 列的码越小越先领取（High -1、Normal 0、Low 1）。
+- 窗口由 8 个分支归并：Scheduled（状态码 0）按三个优先级各一个分支，`due_unix_ms <= now` 在每个分支内都是 `(namespace, state, priority, due_unix_ms, id)` 索引上的连续区间，未到期的高优先级积压不进入扫描；Queued（状态码 1）与四个执行中状态（2 到 5）各一个分支，分支内按 `(priority, due_unix_ms, id)` 有序读取。各分支再按 `priority, due_unix_ms, id` 归并，`priority` 列的码越小越先领取（High -1、Normal 0、Low 1）。
 - 首页窗口大小是领取上限的 4 倍。
-- 窗口内的候选被图配额或其他领取者挡住时，按 `(priority, due_unix_millis, id)` keyset 读取下一页：Scheduled 分支跳过码小于游标的优先级，等于游标的按 `(due_unix_millis, id)` 续读；混合分支用完整三元组续读。领满或某页不足窗口大小时停止。
+- 窗口内的候选被图配额或其他领取者挡住时，按 `(priority, due_unix_ms, id)` keyset 读取下一页：Scheduled 分支跳过码小于游标的优先级，等于游标的按 `(due_unix_ms, id)` 续读；混合分支用完整三元组续读。领满或某页不足窗口大小时停止。
 - SQLite 与 PostgreSQL 用一条语句对整页候选取行，后续页窗口逐页翻倍，最多 64 或首页大小中的较大者。每页窗口读取的成本基本固定；并发领取者从队头开始扫描时，被其他进行中的领取事务锁住的行会挡住小窗口，固定大小时穿过它们的页数随行数线性增长。MySQL 每页最多分 4 批加锁，窗口保持首页大小。
 - 图 child 的到期时间都是 0，TaskId 与 ordinal 无关，同一张图的候选在窗口中随机分布。预过滤确认某张图在途已满时，整张图的 child 都不可领；否则最早未完成 ordinal 加 `reorder_window` 之后的 child 不可领。同一次领取的后续页用 `(id, incarnation) NOT IN` 子查询在数据库内排除这些范围；子查询只按 child 表主键前缀 `(namespace, root_id, root_incarnation, ordinal)` 读取，不与外层关联。不排除时，每页只剩少量可领 child，图满时领取要翻完整张图的未完成 child，排在其后的 Normal 任务也要等翻页结束。单次领取最多排除 64 张图，其余图仍在进程内逐页过滤。
 
 空轮询只在事务外做一次大小为 1 的无锁窗口读取，没有候选时不开启事务。窗口读出后，先按下文的图配额预过滤，再由各后端取回剩余候选：
 
 - SQLite 的领取并入 group commit 的 IMMEDIATE 写事务，读取候选与写入租约之间没有其他写者。窗口是一条复合查询，顶层 `ORDER BY` 带字面 LIMIT，SQLite 归并各状态分段并在读满后停止。随后按主键取回候选整行。
-- PostgreSQL 的每个状态分段各带 `ORDER BY ... LIMIT`，以走索引有序扫描。随后在候选键集合内执行 `ORDER BY priority, due_unix_millis, id LIMIT n FOR UPDATE SKIP LOCKED`。锁在满足 LIMIT 后停止，被其他事务持有的行直接跳过。
+- PostgreSQL 的每个状态分段各带 `ORDER BY ... LIMIT`，以走索引有序扫描。随后在候选键集合内执行 `ORDER BY priority, due_unix_ms, id LIMIT n FOR UPDATE SKIP LOCKED`。锁在满足 LIMIT 后停止，被其他事务持有的行直接跳过。
 - MySQL 的窗口分段与 PostgreSQL 相同。MySQL 的排序加锁会锁住 filesort 读到的全部行，因此按候选主键分批 `FOR UPDATE SKIP LOCKED`，最多 4 批。
 - TiDB 接受 `SKIP LOCKED` 语法，但会等待被持有的行而不是跳过。TiDB 的批次与 MySQL 相同，每批先整批 `FOR UPDATE NOWAIT`。遇到错误 3572（锁已被持有）时，TiDB 只回滚这一条语句，事务和已取得的锁都保留，随后逐个主键重试 `NOWAIT`，跳过仍返回 3572 的行。图行锁用同样的方式跳过被持有的图。
 
@@ -271,7 +271,7 @@ token 是提交进程内的信号，进程退出后无法继续观察它，也�
 
 数据库时钟决定首次触发和到期扫描。具备 `scheduling_enabled` 的进程在 Plugin 图激活后自动扫描已注册声明的计划。每轮最多扫描 `cron_scan_limit` 条计划，每条最多推进 `cron_catch_up_limit` 步；尚未处理的积压保留在游标中，按模板的 misfire 策略补跑（`CatchUp`）、合并成最后一次（`Latest`）或跳过（`Skip`），见 SPEC 7.5。进程全部停止后再启动，也从最后一次已提交的游标继续；唯一例外是 5 field 调用认领 format 2 旧记录时改用 crontab 语义重新起算，见 SPEC 7.5。每个 occurrence 的相对执行时限在本次持久接纳时冻结，不从错过的 scheduled instant 扣除超时。
 
-`advance_cron` 原子检查计划代次与预期游标，推进游标、写 occurrence 关联并接纳 Task。SQL 使用事务并在失败时回滚；Redis/Valkey 使用 Lua，在第一次写入前检查代次、游标和冲突。多个调度进程竞争同一游标只有一个成功。调度事务不依赖 HRW、节点选主或长期计划租约；生成的 Task 按普通持久任务的租约协议执行。唯一 occurrence 不等于 handler 副作用只执行一次。`CronAdvance.admit` 为 `false` 时是一次跳过：条件与推进相同，只把游标从 `scheduled_unix_millis` 移到 `next_due_unix_millis`，不写 occurrence、不接纳 `task`，也不检查 `task.id` 是否已被占用；`task` 只用于比对声明。
+`advance_cron` 原子检查计划代次与预期游标，推进游标、写 occurrence 关联并接纳 Task。SQL 使用事务并在失败时回滚；Redis/Valkey 使用 Lua，在第一次写入前检查代次、游标和冲突。多个调度进程竞争同一游标只有一个成功。调度事务不依赖 HRW、节点选主或长期计划租约；生成的 Task 按普通持久任务的租约协议执行。唯一 occurrence 不等于 handler 副作用只执行一次。`CronAdvance.admit` 为 `false` 时是一次跳过：条件与推进相同，只把游标从 `scheduled_unix_ms` 移到 `next_due_unix_ms`，不写 occurrence、不接纳 `task`，也不检查 `task.id` 是否已被占用；`task` 只用于比对声明。
 
 `latest_cron_occurrence(id, incarnation)` 返回这一代次计划时刻最晚的 occurrence，不按任务保留期过滤，`CronOverlap` 据此经 `settled_among` 判断上一次是否结束。SQL 是一条 `ORDER BY scheduled_at DESC LIMIT 1` 查询；Redis/Valkey 对 `:occurrences:<id>:<incarnation>` 做一次 `ZREVRANGEBYLEX ... LIMIT 0 1`。自定义存储不实现时，默认实现按 `cron_occurrences` 逐页翻到最后一页，代价与保留期内的 occurrence 数成正比。
 
@@ -337,7 +337,7 @@ SQLite 把 LIMIT 写成字面量，因为绑定的 LIMIT 参数每次换值都�
 
 声明过滤与 Cron 扫描的排除条件按平衡树组合，表达式深度随条数对数增长，1024 个声明或 1024 条排除都在 SQLite 的 `SQLITE_MAX_EXPR_DEPTH`（1000）以内。领取窗口的 8 个分支各绑定一次全部声明，声明上限 `MAX_STORE_DECLARATIONS`（1024）让单条语句约 2.5 万个绑定参数，低于 SQLite 3.32 起的 32766 与 PostgreSQL、MySQL 的 65535；声明之外的命名空间、游标与 child 排除条件另有余量，编译期断言保证分支数乘声明上限不超过 SQLite 上限减 4096。
 
-`SqlTaskStore::migrate(&database, actor_id).await` 建立 `kxed_task_records`、`kxed_cron_schedules`、`kxed_cron_occurrences`、`kxed_task_graphs`、`kxed_task_graph_children` 及其索引，每张表带九个审计列。`kxed_task_records` 与 `kxed_cron_schedules` 的 `name VARCHAR(512)` 存 Task 的声明名 `T::NAME`，`kxed_task_graphs` 的 `child_name` 存子 Task 的声明名，与 `kind`、`version` 一起确定一类声明。`kxed_task_records` 另有 `cp_generation`、`cp_attempt`、`cp_sequence`、`unexplained`、`dead_unix_millis`、`priority` 与 `exclusive_mode` 七个 `BIGINT NOT NULL DEFAULT 0` 列，分别保存最近一次检查点的租约代次、attempt、写序号、无法解释的领取次数、进入死信的数据库时刻、优先级码（0 即 Normal）与互斥处置方式（0 是 `Queue`，1 是 `Skip`），以及可空列 `exclusive_key VARCHAR(128)`（互斥键）。`migrate` 还建立共享控制表 `kxed_task_control`，见「队列控制与互斥键」一节。
+`SqlTaskStore::migrate(&database, actor_id).await` 建立 `kxed_task_records`、`kxed_cron_schedules`、`kxed_cron_occurrences`、`kxed_task_graphs`、`kxed_task_graph_children` 及其索引，每张表带九个审计列。`kxed_task_records` 与 `kxed_cron_schedules` 的 `name VARCHAR(512)` 存 Task 的声明名 `T::NAME`，`kxed_task_graphs` 的 `child_name` 存子 Task 的声明名，与 `kind`、`version` 一起确定一类声明。`kxed_task_records` 另有 `cp_generation`、`cp_attempt`、`cp_sequence`、`unexplained`、`dead_unix_ms`、`priority` 与 `exclusive_mode` 七个 `BIGINT NOT NULL DEFAULT 0` 列，分别保存最近一次检查点的租约代次、attempt、写序号、无法解释的领取次数、进入死信的数据库时刻、优先级码（0 即 Normal）与互斥处置方式（0 是 `Queue`，1 是 `Skip`），以及可空列 `exclusive_key VARCHAR(128)`（互斥键）。`migrate` 还建立共享控制表 `kxed_task_control`，见「队列控制与互斥键」一节。
 
 默认 assembly 通过 `connect` 完成初始化，支持多个进程同时首次启动。使用应用管理连接时，由应用在注入前调用 `migrate`。
 
@@ -345,8 +345,8 @@ SQLite 把 LIMIT 写成字面量，因为绑定的 LIMIT 参数每次换值都�
 
 `kxed_task_records` 在主键 `(id, namespace)` 之外有以下索引，格式索引只在 SQLite 与 PostgreSQL 上建：
 
-- `(namespace, state, priority, due_unix_millis, id)` 供领取窗口的 Scheduled 与 Queued 分段使用。
-- 死信索引 `(namespace, state, dead_unix_millis, id)` 只收录 `state = 11` 的记录，死信列表按死信时刻翻页；MySQL 与 TiDB 上是以同样列开头的全索引。
+- `(namespace, state, priority, due_unix_ms, id)` 供领取窗口的 Scheduled 与 Queued 分段使用。
+- 死信索引 `(namespace, state, dead_unix_ms, id)` 只收录 `state = 11` 的记录，死信列表按死信时刻翻页；MySQL 与 TiDB 上是以同样列开头的全索引。
 - 租约索引 `(namespace, state, lease_until, id)` 只收录 `lease_until > 0` 的记录，供领取窗口的执行中分段接管过期租约。
 - 唯一索引 `(namespace, idempotency)` 只收录带幂等键的记录。
 - 保留索引 `(namespace, expires, id)` 只收录 `expires > 0` 的终态记录，回收按到期时间有序读取。
@@ -358,7 +358,7 @@ SQLite 把 LIMIT 写成字面量，因为绑定的 LIMIT 参数每次换值都�
 
 MySQL 与 TiDB 不支持部分索引，不建格式索引。那里幂等、due、租约、保留索引都收录全部记录并以 namespace 开头，格式扫描只读本 namespace，耗时随本 namespace 的记录数线性增长，不读其他 namespace 的行。改以 `format_version` 开头的 `(format_version, namespace)` 全索引同样会被领取的两个等值条件命中，且新 namespace 下 index dive 与 TiDB 统计对它和 due 索引给出的行数估计相同，不能排除它被选中。
 
-Running、Mapping、WaitingChildren 与 Reducing 只由领取写入，行上一直带着领取时写下的正 `lease_until`，直到释放或结束才清零。领取窗口在这四个分段带上字面谓词 `lease_until > 0`，按租约索引只读租约已过期的行。只走 due 索引时，这些分段的每一行都满足 `due_unix_millis <= now`，数据库要逐行回表检查 `lease_until`，读取量随集群内执行中的任务数增长。
+Running、Mapping、WaitingChildren 与 Reducing 只由领取写入，行上一直带着领取时写下的正 `lease_until`，直到释放或结束才清零。领取窗口在这四个分段带上字面谓词 `lease_until > 0`，按租约索引只读租约已过期的行。只走 due 索引时，这些分段的每一行都满足 `due_unix_ms <= now`，数据库要逐行回表检查 `lease_until`，读取量随集群内执行中的任务数增长。
 
 SQLite 和 PostgreSQL 把租约、幂等和保留索引建成部分索引，格式索引只收录旧格式记录，因此无幂等键的接纳只写记录、主键和 due 索引。同步提交每多改一棵 B-tree 就多写一页。MySQL 不支持部分索引，这三个索引收录全部记录。
 
@@ -443,7 +443,7 @@ SQL 存储依赖仓库内 `third_party/sqlx-core` 的补丁副本：回池时硬
 
 主从切换后旧主会进入只读，DNS 改指新主之前建立的连接仍连着旧主。sqlx 默认的连接寿命是 30 分钟，这段时间里写入会一直得到只读错误，并被折叠为 `Unavailable`。为此，SQL 存储在遇到只读错误时记下时刻：MySQL 认 1290 与 1836，PostgreSQL 认 SQLSTATE 25006。`connect` 创建的 PostgreSQL 与 MySQL 连接池在回池时直接关闭早于这一时刻建立的连接，下一次取连接会重新解析地址。因此旧连接最晚在下一次回池时重建，不需要缩短连接寿命。这个时刻由进程内的所有连接池共用，其他池因此多出的代价只是一次重连。DNS 仍指向只读节点期间，每次写入失败后，回池的连接都会被关闭并重建。注入的连接池不安装回池探测，需要应用自行设置连接寿命。
 
-`connect` 创建的 SQL 连接池带一道控制面闸门，下列操作同时最多占 `max_connections - max(1, max_connections / 2)` 条连接，至少 1 条：`get`、`inspect`、`settled_among` 与 `cancel`（status、result 读取与取消），以及后台读 `observe_lease`、`graph_progress`、`graph_children`、`clock_unix_millis`、`get_cron`、`scan_cron` 与 `cron_occurrences`。续租、领取与结算不经闸门。高频轮询排队等闸门，等待计入调用方的控制期限。
+`connect` 创建的 SQL 连接池带一道控制面闸门，下列操作同时最多占 `max_connections - max(1, max_connections / 2)` 条连接，至少 1 条：`get`、`inspect`、`settled_among` 与 `cancel`（status、result 读取与取消），以及后台读 `observe_lease`、`graph_progress`、`graph_children`、`clock_unix_ms`、`get_cron`、`scan_cron` 与 `cron_occurrences`。续租、领取与结算不经闸门。高频轮询排队等闸门，等待计入调用方的控制期限。
 
 | 条件 | 闸门与许可分配 |
 | --- | --- |
@@ -559,7 +559,7 @@ schema 的记录格式为 `format_version = 1`。未知版本、非法声明、�
 
 | 方法 | 合同 |
 |------|------|
-| `list_dead(scan)` | 只返回本 namespace 中未过保留期的死信，按 `(dead_unix_millis, id)` 升序，从 `after` 之后开始，最多 `limit`（1..=256）条；`name` 有值时只列这一声明 |
+| `list_dead(scan)` | 只返回本 namespace 中未过保留期的死信，按 `(dead_unix_ms, id)` 升序，从 `after` 之后开始，最多 `limit`（1..=256）条；`name` 有值时只列这一声明 |
 | `requeue_dead(id, replacement)` | 在一次原子写入里删除仍是死信的 `id` 并接纳 `replacement`，死信上的幂等键随之指向新记录；`id` 已不是死信时返回 `false`，不写入。并发重投同一死信只有一次返回 `true` |
 | `purge_dead(ids, actor)` | 把仍是死信的记录的 `expires` 改为当前时刻并记更新者，返回作用条数；之后由 `prune` 按终态记录回收，宽限期内读作 `Expired` |
 
@@ -567,15 +567,15 @@ schema 的记录格式为 `format_version = 1`。未知版本、非法声明、�
 
 `TaskStore::foreign_format_records(readable, limit)` 返回本 namespace 内未结束、输入非空且首字节不在 `readable` 里的记录（`ForeignFormatRecord`：id、声明、状态与格式号），至多 `limit` 条，runtime 不调用它。SQL 用 `SUBSTR(input, 1, 1)` 按字节比较并按 id 排序；Redis/Valkey 与状态普查一样按 ready 集合分页，逐条读记录元数据里写入输入时记下的格式号，凑满即停，见 [REDIS.md](REDIS.md#原子操作与恢复)。缺省实现返回 `UnsupportedBackend`，包装存储要转发给内层。`TaskService::foreign_format_records` 以本 binary 读得懂的格式调用它，供 `task list --foreign-format` 与 `task cancel --foreign-format` 使用；批量取消逐页重取，取消后的记录不再列出。
 
-`TaskService::requeue_dead` 先读死信，新记录沿用声明、输入、幂等键、指纹与优先级，attempt 从 0 开始，不带原截止时刻，审计创建者是调用方的当前操作者；旧 TaskId 此后读作 `Absent`。SQL 的死信行写入 `dead_unix_millis` 并由死信索引列出，Redis/Valkey 的键见 [REDIS.md](REDIS.md)。
+`TaskService::requeue_dead` 先读死信，新记录沿用声明、输入、幂等键、指纹与优先级，attempt 从 0 开始，不带原截止时刻，审计创建者是调用方的当前操作者；旧 TaskId 此后读作 `Absent`。SQL 的死信行写入 `dead_unix_ms` 并由死信索引列出，Redis/Valkey 的键见 [REDIS.md](REDIS.md)。
 
 ## 优先级与队列
 
-`TaskAdmission::priority` 随记录持久化，`claim` 在同一批声明内先返回高优先级，同级按 `due_unix_millis` 与 TaskId。自定义实现须保持这一顺序，否则 dispatcher 会先执行低优先级任务。队列分组只在进程内生效：dispatcher 为本进程消费的每个队列各发一次 `claim`，声明列表只含这个队列的类型，存储不保存队列名。
+`TaskAdmission::priority` 随记录持久化，`claim` 在同一批声明内先返回高优先级，同级按 `due_unix_ms` 与 TaskId。自定义实现须保持这一顺序，否则 dispatcher 会先执行低优先级任务。队列分组只在进程内生效：dispatcher 为本进程消费的每个队列各发一次 `claim`，声明列表只含这个队列的类型，存储不保存队列名。
 
 ## 队列控制与互斥键
 
-队列暂停、并发覆盖与应用维护状态是共享控制行，主键是 namespace 加 `(kind, name)`，经 `TaskStore::control_rows`、`put_control` 与 `delete_control` 读写。SQL 存在 `kxed_task_control`（`namespace`、`kind`、`name`、`state`、`until_unix_millis`、`payload`）；Redis/Valkey 的键见 [REDIS.md](REDIS.md)。`until_unix_millis` 按存储时钟写入，0 表示不过期，读取只返回未到期的行；到期的 SQL 行随 `prune` 删除，Redis 行在读取时删除。缺省实现没有共享控制面：`control_rows` 返回空，写入返回 `UnsupportedBackend`，包装存储要转发这三个方法。
+队列暂停、并发覆盖与应用维护状态是共享控制行，主键是 namespace 加 `(kind, name)`，经 `TaskStore::control_rows`、`put_control` 与 `delete_control` 读写。SQL 存在 `kxed_task_control`（`namespace`、`kind`、`name`、`state`、`until_unix_ms`、`payload`）；Redis/Valkey 的键见 [REDIS.md](REDIS.md)。`until_unix_ms` 按存储时钟写入，0 表示不过期，读取只返回未到期的行；到期的 SQL 行随 `prune` 删除，Redis 行在读取时删除。缺省实现没有共享控制面：`control_rows` 返回空，写入返回 `UnsupportedBackend`，包装存储要转发这三个方法。
 
 | kind | name | state | payload |
 | --- | --- | --- | --- |
@@ -589,7 +589,7 @@ schema 的记录格式为 `format_version = 1`。未知版本、非法声明、�
 
 | 后端 | 占用的落点 | 领取时的判定 |
 | --- | --- | --- |
-| SQL | `kxed_task_control` 里 kind 4、name 为键的一行，`payload` 是持有者 TaskId，`state` 是它的租约 generation，`until_unix_millis` 随租约续期 | 领取条件排除键被别的记录占用的候选；领到租约后逐条用一条条件 UPDATE（或首次 INSERT 后读回）取占用，没取到的 `Queue` 记录立即交还租约，`Skip` 记录放进 `ClaimedTasks::skipped` |
+| SQL | `kxed_task_control` 里 kind 4、name 为键的一行，`payload` 是持有者 TaskId，`state` 是它的租约 generation，`until_unix_ms` 随租约续期 | 领取条件排除键被别的记录占用的候选；领到租约后逐条用一条条件 UPDATE（或首次 INSERT 后读回）取占用，没取到的 `Queue` 记录立即交还租约，`Skip` 记录放进 `ClaimedTasks::skipped` |
 | Redis/Valkey | `:exclusive` Hash，field 是键，值记持有者与它的租约到期时刻 | 领取脚本在同一次执行里判定并写入占用，被占用的 `Queue` 候选留在 ready 集合里，`Skip` 候选写租约后放进 `skipped` |
 
 占用随结算与交还删除，随续租延长；持有者崩溃或停止续租时占用在它的租约到期后让出，到期的占用 SQL 随终态记录的清理删除，Redis/Valkey 在读取控制行时删除。续租时占用已归别的记录（上一次续占用失败、占用先于租约到期后被同键记录取走）的，`renew` 返回 `false`，执行方按租约失效撤销。`claim` 不带 `skipped`，被跳过的记录在那里交还租约；dispatcher 用 `claim_rounds`，持 `skipped` 的租约把它们结算为 `Cancelled`，handler 不运行。SQL 的 `exclusive_key` 列没有索引：领取条件按控制表主键查占用，不按记录表的键查找。
@@ -600,7 +600,7 @@ schema 的记录格式为 `format_version = 1`。未知版本、非法声明、�
 
 | 后端 | 落点 | 判定 |
 | --- | --- | --- |
-| SQL | `kxed_task_control` 里 kind 5、name 为摘要十六进制的一行，`payload` 是最近接纳的持有者，`until_unix_millis` 为 0 | 带唯一键的接纳总在自己的事务里、不进 group commit：先 `INSERT .. ON CONFLICT DO NOTHING`，读回持有者，持有者仍挡住时返回它；否则以 `payload = 旧持有者` 为条件改指自己，再写记录，至多 4 轮。并发接纳在主键上排队，后到者读到先到者提交的持有者。持有者已结束或已回收的行随 `prune` 删除：终态记录清完积压的那一轮，沿主键顺序看至多 `limit` 行唯一键，删掉其中持有者不再挡住的，下一轮从上次停下的位置接着看，翻到末尾后从头再来；游标在进程内存里，重启后从头开始 |
+| SQL | `kxed_task_control` 里 kind 5、name 为摘要十六进制的一行，`payload` 是最近接纳的持有者，`until_unix_ms` 为 0 | 带唯一键的接纳总在自己的事务里、不进 group commit：先 `INSERT .. ON CONFLICT DO NOTHING`，读回持有者，持有者仍挡住时返回它；否则以 `payload = 旧持有者` 为条件改指自己，再写记录，至多 4 轮。并发接纳在主键上排队，后到者读到先到者提交的持有者。持有者已结束或已回收的行随 `prune` 删除：终态记录清完积压的那一轮，沿主键顺序看至多 `limit` 行唯一键，删掉其中持有者不再挡住的，下一轮从上次停下的位置接着看，翻到末尾后从头再来；游标在进程内存里，重启后从头开始 |
 | Redis/Valkey | `:unique` Hash，field 是摘要，值是持有者 TaskId | `admit` 脚本在同一次执行里读持有者记录并判定，写入新记录时改指它；`delete_task` 删除仍指向被回收记录的条目 |
 
 `TaskService` 拿到与这次 `TaskAdmission::id` 不同的 TaskId 时就是同键的已有记录，`.await` 返回它的 handle。
@@ -611,7 +611,7 @@ schema 的记录格式为 `format_version = 1`。未知版本、非法声明、�
 
 | 后端 | 落点 | 判定 |
 | --- | --- | --- |
-| SQL | `kxed_task_control` 里 kind 6、name 为 `<group>#<序号>` 的名额行（与互斥占用同一套续期与交还），kind 7、name 为 `<group>` 的计数行（`state` 是本窗口已开始的条数，`until_unix_millis` 是窗口结束时刻） | 先用一条无锁读确认带限额的声明有候选，没有时这一轮不读名额行与计数行，空闲轮询的读次数与限额数无关；有候选时读余量（空闲名额与本窗口剩余次数的较小者），余量为 0 的声明这一轮不领，其余声明按各自余量单独领取；领到后逐条取名额，再以一条条件 UPDATE 计数，没取到的交还租约与已取的名额。取名额时已占序号放进哈希集合，挑空位是 O(名额数) 的内存比较，正常只写一行，只有并发领取者抢先时才再试下一个空位。到期的名额行与计数行随 `prune` 删除 |
+| SQL | `kxed_task_control` 里 kind 6、name 为 `<group>#<序号>` 的名额行（与互斥占用同一套续期与交还），kind 7、name 为 `<group>` 的计数行（`state` 是本窗口已开始的条数，`until_unix_ms` 是窗口结束时刻） | 先用一条无锁读确认带限额的声明有候选，没有时这一轮不读名额行与计数行，空闲轮询的读次数与限额数无关；有候选时读余量（空闲名额与本窗口剩余次数的较小者），余量为 0 的声明这一轮不领，其余声明按各自余量单独领取；领到后逐条取名额，再以一条条件 UPDATE 计数，没取到的交还租约与已取的名额。取名额时已占序号放进哈希集合，挑空位是 O(名额数) 的内存比较，正常只写一行，只有并发领取者抢先时才再试下一个空位。到期的名额行与计数行随 `prune` 删除 |
 | Redis/Valkey | `:slots:<group>` ZSET 以租约到期时刻为分数记持有者，`:rate:<group>` Hash 记 `until` 与 `count` 并随窗口结束过期 | 领取脚本扫一个声明的 ready 集合前先删掉到期名额、算出余量，余量为 0 时跳过这个声明；领到的记录在同一次脚本里登记名额与计数，记录的 `slots` 字段指回名额集合，续租时更新分数，结算与交还时删除 |
 
 自定义存储不处理 `limits` 时限额不生效；包装存储转发 `TaskClaim` 原样即可。
@@ -705,7 +705,7 @@ MySQL 调用方事务默认 REPEATABLE READ，按不存在的键清理会取间�
 
 ## 降级与回退
 
-新版本在已有表上追加的四个整数列有默认值，旧 binary 不读也不写它们：旧进程写检查点时不更新 `cp_*`，新进程按代次比较，换租约后重新计，混跑期间旧进程的检查点不受倒退保护，`unexplained` 计数也只由新进程累加。结果信封新增的 `FailedNotExecuted`、`FailedIndeterminate` 与 `FailedUnreadable` 变体追加在尾部，旧 binary 读到这三种结果时解码失败，按 `ResultReadError::Codec` 返回；回退前应等这类终态过了 `result_ttl`。`dead_unix_millis` 与 `priority` 两列同样有默认值；旧 binary 领取时不看 `priority`，读到状态码 11 的死信记录按 `CorruptRecord` 处理，回退前应清理死信（`purge_dead` 后等宽限期回收）。`exclusive_key` 与 `exclusive_mode` 两列和 `kxed_task_control` 表只由新 binary 读写：混跑期间旧进程照常领取带互斥键的记录，不查也不取占用，同键的记录可能在旧进程上与新进程并行执行，队列暂停与并发覆盖也只在新进程上生效；依赖互斥的提交等全部进程升级后再用。回退时旧 binary 不认识这两列与控制表，记录照常领取，控制表留着无害。记录格式 `format_version` 没有变化；将来升级格式时，旧 binary 的健康检查对新格式返回 `CorruptRecord` 并拒绝启动，回退窗口以新格式记录全部回收为界。
+新版本在已有表上追加的四个整数列有默认值，旧 binary 不读也不写它们：旧进程写检查点时不更新 `cp_*`，新进程按代次比较，换租约后重新计，混跑期间旧进程的检查点不受倒退保护，`unexplained` 计数也只由新进程累加。结果信封新增的 `FailedNotExecuted`、`FailedIndeterminate` 与 `FailedUnreadable` 变体追加在尾部，旧 binary 读到这三种结果时解码失败，按 `ResultReadError::Codec` 返回；回退前应等这类终态过了 `result_ttl`。`dead_unix_ms` 与 `priority` 两列同样有默认值；旧 binary 领取时不看 `priority`，读到状态码 11 的死信记录按 `CorruptRecord` 处理，回退前应清理死信（`purge_dead` 后等宽限期回收）。`exclusive_key` 与 `exclusive_mode` 两列和 `kxed_task_control` 表只由新 binary 读写：混跑期间旧进程照常领取带互斥键的记录，不查也不取占用，同键的记录可能在旧进程上与新进程并行执行，队列暂停与并发覆盖也只在新进程上生效；依赖互斥的提交等全部进程升级后再用。回退时旧 binary 不认识这两列与控制表，记录照常领取，控制表留着无害。记录格式 `format_version` 没有变化；将来升级格式时，旧 binary 的健康检查对新格式返回 `CorruptRecord` 并拒绝启动，回退窗口以新格式记录全部回收为界。
 
 ## 备份与恢复
 

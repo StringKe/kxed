@@ -72,7 +72,7 @@ pub struct RemoteExecuteRequest {
     pub task_id: TaskId,
     pub attempt: u32,
     pub origin: TaskOrigin,
-    pub context_deadline_unix_millis: Option<u64>,
+    pub context_deadline_unix_ms: Option<u64>,
     pub idempotency_key: Option<IdempotencyKey>,
     pub result_limit: u32,
     pub payload: Bytes,
@@ -82,7 +82,7 @@ pub struct RemoteExecuteRequest {
     #[serde(with = "kxed_core::audit::actor_wire")]
     pub actor: Option<kxed_core::audit::Actor>,
     /// 本次 attempt 的绝对期限（unix millis）。接收端预算取它与 context deadline 中较早的一个。
-    pub attempt_deadline_unix_millis: Option<u64>,
+    pub attempt_deadline_unix_ms: Option<u64>,
     /// coordinator 上 `task.run` 的 trace 上下文（`TraceContext::to_bytes`），接收端以它为父节点建 span。
     pub trace: Option<[u8; kxed_core::trace::TRACE_CONTEXT_LEN]>,
 }

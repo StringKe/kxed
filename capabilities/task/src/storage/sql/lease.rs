@@ -1,6 +1,6 @@
 use super::audit::UpdatedBy;
 use super::{record, SqlTaskStore, TaskLease, TaskStoreError, FORMAT, TABLE};
-use crate::storage::{lease_millis, TaskCheckpoint, TaskLeaseSnapshot, MAX_STORED_TASK_BYTES};
+use crate::storage::{lease_ms, TaskCheckpoint, TaskLeaseSnapshot, MAX_STORED_TASK_BYTES};
 use kxed_core::audit::Actor;
 use sea_orm::sea_query::{Cond, Expr, ExprTrait, Query};
 use sea_orm::ConnectionTrait;
@@ -12,14 +12,7 @@ impl SqlTaskStore {
         lease: TaskLease,
     ) -> Result<Option<TaskLeaseSnapshot>, TaskStoreError> {
         let query = Query::select()
-            .columns([
-                "input",
-                "due_unix_millis",
-                "state",
-                "kind",
-                "name",
-                "version",
-            ])
+            .columns(["input", "due_unix_ms", "state", "kind", "name", "version"])
             .expr_as(Expr::col("lease_until").sub(self.now()), "remaining")
             .from(TABLE)
             .cond_where(self.live_lease(lease)?)
@@ -53,7 +46,7 @@ impl SqlTaskStore {
             },
             checkpoint: TaskCheckpoint {
                 input: input.into(),
-                due_unix_millis: row.try_get("", "due_unix_millis").map_err(corrupt)?,
+                due_unix_ms: row.try_get("", "due_unix_ms").map_err(corrupt)?,
                 status: record::status(row.try_get("", "state").map_err(corrupt)?)?,
                 attempt: 0,
                 sequence: 0,
@@ -64,7 +57,7 @@ impl SqlTaskStore {
     pub(super) fn claimable(&self) -> Cond {
         Cond::all()
             .add(Expr::col("state").is_in(0_i64..6))
-            .add(Expr::col("due_unix_millis").lte(self.now()))
+            .add(Expr::col("due_unix_ms").lte(self.now()))
             .add(Expr::col("lease_until").lte(self.now()))
     }
 
@@ -86,7 +79,7 @@ impl SqlTaskStore {
         lease: TaskLease,
         duration: Duration,
     ) -> Result<bool, TaskStoreError> {
-        let duration = lease_millis(duration)?;
+        let duration = lease_ms(duration)?;
         let condition = self.live_lease(lease)?;
         let statement = Query::update()
             .table(TABLE)

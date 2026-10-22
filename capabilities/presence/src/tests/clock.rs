@@ -110,7 +110,7 @@ async fn eventually(what: &str, mut ready: impl FnMut() -> bool) {
 
 /// A 的墙钟偏移在 B 加入之前设好，B 一出现在视图里 A 的首轮快照就带着这个时钟。
 async fn pair(
-    a_wall_offset_millis: u64,
+    a_wall_offset_ms: u64,
 ) -> (
     FabricHandle,
     Arc<PresenceRuntime>,
@@ -120,8 +120,8 @@ async fn pair(
     let (a_fabric, a_presence, _) =
         boot_network_presence(FabricSettings::with_isolated_ephemeral_ports().unwrap()).await;
     a_presence
-        .wall_offset_millis
-        .store(a_wall_offset_millis, Ordering::Release);
+        .wall_offset_ms
+        .store(a_wall_offset_ms, Ordering::Release);
     let mut config = FabricSettings::with_isolated_ephemeral_ports().unwrap();
     config.seeds = vec![a_fabric.gossip_advertise().unwrap().to_string()];
     config.placement_quorum = 2;
@@ -148,7 +148,7 @@ async fn a_corrected_wall_clock_recovers_without_a_restart() {
     .await;
     assert!(b_fabric.presence().get_owner(&uid, a).is_none());
 
-    a_presence.wall_offset_millis.store(0, Ordering::Release);
+    a_presence.wall_offset_ms.store(0, Ordering::Release);
     eventually(
         "the route bound under the runaway clock never reached the peer",
         || b_fabric.presence().get_owner(&uid, a).is_some(),

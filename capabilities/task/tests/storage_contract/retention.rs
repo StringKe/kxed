@@ -24,12 +24,10 @@ pub async fn an_expired_record_stays_distinguishable_from_absent_until_the_grace
     let lease = store.claim(claim(1)).await.unwrap()[0].lease.unwrap();
     let finish = store.finish(lease, TaskStatus::Succeeded, "done".into(), RETENTION);
     assert!(finish.await.unwrap());
-    let settled = store.clock_unix_millis().await.unwrap();
+    let settled = store.clock_unix_ms().await.unwrap();
     until_expired(&other, task.id).await;
     let expired = |inspection| match inspection {
-        Inspection::Expired {
-            expired_at_unix_millis,
-        } => expired_at_unix_millis,
+        Inspection::Expired { expired_at_unix_ms } => expired_at_unix_ms,
         Inspection::Found(_) => panic!("record past its retention is still visible"),
         Inspection::Absent => panic!("record past its retention reads as absent"),
     };

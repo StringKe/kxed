@@ -49,9 +49,9 @@ fn apply_seen_handoff_rejects_a_revision_that_is_not_higher_than_applied() {
     let scheduled = SystemTime::now();
     let record = idle_record(scheduled, Instant::now(), &[]);
     record.state.lock().unwrap().applied_revision = 5;
-    let far_future_millis = millis_of(scheduled + std::time::Duration::from_secs(3_600));
+    let far_future_ms = millis_of(scheduled + std::time::Duration::from_secs(3_600));
 
-    let reply = record.apply_seen_handoff(0, 5, far_future_millis, &[]);
+    let reply = record.apply_seen_handoff(0, 5, far_future_ms, &[]);
 
     assert_eq!(reply, SeenHandoffReply::Stale);
     let state = record.state.lock().unwrap();
@@ -65,9 +65,9 @@ fn apply_seen_handoff_rejects_a_revision_that_is_not_higher_than_applied() {
 fn apply_seen_handoff_never_moves_the_cursor_backward() {
     let scheduled = SystemTime::now() + std::time::Duration::from_secs(3_600);
     let record = idle_record(scheduled, Instant::now(), &[]);
-    let earlier_millis = millis_of(scheduled - std::time::Duration::from_secs(60));
+    let earlier_ms = millis_of(scheduled - std::time::Duration::from_secs(60));
 
-    let reply = record.apply_seen_handoff(0, 1, earlier_millis, &[]);
+    let reply = record.apply_seen_handoff(0, 1, earlier_ms, &[]);
 
     assert_eq!(reply, SeenHandoffReply::Applied);
     let state = record.state.lock().unwrap();

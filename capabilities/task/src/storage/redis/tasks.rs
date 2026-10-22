@@ -1,7 +1,7 @@
 use super::claim::{quarantined, ClaimRounds};
 use super::{commit, lease, record, retention, scripts, RedisTaskStore};
 use crate::storage::{
-    lease_millis, ClaimedTasks, ControlKind, ControlRow, Inspection, StoredTask, TaskAdmission,
+    lease_ms, ClaimedTasks, ControlKind, ControlRow, Inspection, StoredTask, TaskAdmission,
     TaskCheckpoint, TaskClaim, TaskLease, TaskLeaseSnapshot, TaskStore, TaskStoreError,
     MAX_STORED_TASK_BYTES, MAX_STORE_CLAIM_BATCH,
 };
@@ -66,7 +66,7 @@ impl TaskStore for RedisTaskStore {
                 task_type: task.admission.task_type,
                 checkpoint: TaskCheckpoint {
                     input: task.admission.input,
-                    due_unix_millis: task.admission.due_unix_millis,
+                    due_unix_ms: task.admission.due_unix_ms,
                     status: task.status,
                     attempt: 0,
                     sequence: 0,
@@ -103,7 +103,7 @@ impl TaskStore for RedisTaskStore {
             let turn = self.inner.turn.fetch_add(1, Ordering::Relaxed) % declarations.len();
             declarations.rotate_left(turn);
             let by = self.by(&Actor::scheduler())?;
-            let duration = lease_millis(request.lease_for)?;
+            let duration = lease_ms(request.lease_for)?;
             let limits = super::claim::limits(&request.limits);
             let mut rounds = ClaimRounds::new(request.limit);
             while let Some((level, index, offset, limit)) = rounds.next() {
@@ -136,7 +136,7 @@ impl TaskStore for RedisTaskStore {
             self.task_flag(
                 "renew",
                 token,
-                json!({"lease": lease(token), "duration": lease_millis(duration)?}),
+                json!({"lease": lease(token), "duration": lease_ms(duration)?}),
                 &[],
             )
             .await
@@ -152,7 +152,7 @@ impl TaskStore for RedisTaskStore {
             if checkpoint.status.is_terminal() || checkpoint.input.len() > MAX_STORED_TASK_BYTES {
                 return Err(TaskStoreError::InvalidRecord);
             }
-            self.task_flag("checkpoint", token, json!({"lease": lease(token), "due": checkpoint.due_unix_millis.to_string(), "state": record::code(checkpoint.status), "attempt": checkpoint.attempt, "sequence": checkpoint.sequence}), &[checkpoint.input]).await
+            self.task_flag("checkpoint", token, json!({"lease": lease(token), "due": checkpoint.due_unix_ms.to_string(), "state": record::code(checkpoint.status), "attempt": checkpoint.attempt, "sequence": checkpoint.sequence}), &[checkpoint.input]).await
         })
     }
 

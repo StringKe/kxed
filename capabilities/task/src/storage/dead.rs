@@ -9,7 +9,7 @@ pub const MAX_DEAD_LETTER_PAGE: usize = 256;
 /// 死信列表的翻页位置：上一页最后一条的死信时刻与 id，列表按这一对升序。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DeadLetterPosition {
-    pub dead_unix_millis: i64,
+    pub dead_unix_ms: i64,
     pub id: TaskId,
 }
 
@@ -34,13 +34,13 @@ impl DeadLetterScan {
 pub struct StoredDeadLetter {
     pub id: TaskId,
     pub task_type: StoredTaskType,
-    pub dead_unix_millis: i64,
+    pub dead_unix_ms: i64,
 }
 
 impl StoredDeadLetter {
     pub fn position(&self) -> DeadLetterPosition {
         DeadLetterPosition {
-            dead_unix_millis: self.dead_unix_millis,
+            dead_unix_ms: self.dead_unix_ms,
             id: self.id,
         }
     }
@@ -48,7 +48,7 @@ impl StoredDeadLetter {
 
 /// 死信只能由终态结算写入（`TaskStore::finish` 的 `TaskStatus::Dead`），这里只读、重投与清理。
 pub trait DeadLetterStore {
-    /// 只返回本 namespace 中未过保留期的死信，按 `(dead_unix_millis, id)` 升序，从 `after` 之后开始。
+    /// 只返回本 namespace 中未过保留期的死信，按 `(dead_unix_ms, id)` 升序，从 `after` 之后开始。
     fn list_dead(
         &self,
         scan: DeadLetterScan,

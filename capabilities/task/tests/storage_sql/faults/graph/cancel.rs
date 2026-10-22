@@ -51,7 +51,7 @@ impl MapTask for Hasty {
 async fn an_emit_dropped_after_its_append_committed_keeps_the_mapper_consistent() {
     let fixture = DatabaseFixture::new().await;
     let store = FaultStore::new(fixture.store.clone());
-    store.hold_child_reply_millis.store(300, Ordering::Release);
+    store.hold_child_reply_ms.store(300, Ordering::Release);
     let host = Host::new(store.clone(), 1, single_slot()).await;
     host.service.register_map::<Hasty>().unwrap();
     let task = host.service.submit(Hasty).max_result(512).await.unwrap();

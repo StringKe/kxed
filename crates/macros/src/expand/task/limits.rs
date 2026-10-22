@@ -23,14 +23,11 @@ pub(super) fn parse_rate(value: LitStr) -> syn::Result<Rate> {
         format!("1{window}")
     };
     let duration = humantime::parse_duration(&window).map_err(|_| invalid())?;
-    let window_millis = u64::try_from(duration.as_millis()).map_err(|_| invalid())?;
-    if duration.subsec_nanos() % 1_000_000 != 0 || !(1..=86_400_000).contains(&window_millis) {
+    let window_ms = u64::try_from(duration.as_millis()).map_err(|_| invalid())?;
+    if duration.subsec_nanos() % 1_000_000 != 0 || !(1..=86_400_000).contains(&window_ms) {
         return Err(invalid());
     }
-    Ok(Rate {
-        limit,
-        window_millis,
-    })
+    Ok(Rate { limit, window_ms })
 }
 
 pub(super) fn parse_global_concurrency(value: LitInt) -> syn::Result<u32> {
@@ -47,7 +44,7 @@ mod tests {
 
     fn rate(text: &str) -> syn::Result<(u32, u64)> {
         let literal = LitStr::new(text, proc_macro2::Span::call_site());
-        parse_rate(literal).map(|rate| (rate.limit, rate.window_millis))
+        parse_rate(literal).map(|rate| (rate.limit, rate.window_ms))
     }
 
     #[test]

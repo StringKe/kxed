@@ -157,7 +157,7 @@ pub async fn a_limited_claim_without_due_work_takes_no_slot(store: Store, other:
     assert!(store.claim(both(1)).await.unwrap().is_empty());
     let now = store.clock().await.unwrap();
     let later = TaskAdmission {
-        due_unix_millis: now + 3_600_000,
+        due_unix_ms: now + 3_600_000,
         scheduled: true,
         ..admission()
     };

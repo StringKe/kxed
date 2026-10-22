@@ -11,7 +11,7 @@ use std::time::Duration;
 async fn plugin_shutdown_releases_a_retry_due_after_the_drain_window_without_a_timeout() {
     let fixture = DatabaseFixture::new().await;
     let store = FaultStore::new(fixture.reconnect().await);
-    store.slow_release_millis.store(100, Ordering::Release);
+    store.slow_release_ms.store(100, Ordering::Release);
     let mut settings = settings();
     settings.storage_lease_duration = Duration::from_secs(30);
     let mut manager = PluginManager::new();

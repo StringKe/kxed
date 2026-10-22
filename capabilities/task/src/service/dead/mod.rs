@@ -9,7 +9,7 @@ pub use census::DeadCensus;
 pub(in crate::service) use failure::describe;
 
 use super::TaskService;
-use crate::durable::envelope::{unix_millis, Envelope};
+use crate::durable::envelope::{unix_ms, Envelope};
 use crate::durable::DurableRuntime;
 use crate::storage::{
     DeadLetterScan, StoredDeadLetter, TaskAdmission, TaskStoreError, MAX_DEAD_LETTER_PAGE,
@@ -25,7 +25,7 @@ use std::time::{Duration, SystemTime};
 struct DeadPage<'a> {
     durable: &'a DurableRuntime,
     letters: Vec<StoredDeadLetter>,
-    before_unix_millis: i64,
+    before_unix_ms: i64,
     next: Option<DeadLetterCursor>,
     first: bool,
 }
@@ -126,7 +126,7 @@ impl TaskService {
                 id: letter.id,
                 name: letter.task_type.name,
                 failed_at: SystemTime::UNIX_EPOCH
-                    + Duration::from_millis(u64::try_from(letter.dead_unix_millis).unwrap_or(0)),
+                    + Duration::from_millis(u64::try_from(letter.dead_unix_ms).unwrap_or(0)),
                 failure,
             })
             .collect();
@@ -153,7 +153,7 @@ impl TaskService {
         let replacement = TaskAdmission {
             id: super::next_id(),
             input: envelope.encode().map_err(TaskControlError::Storage)?,
-            due_unix_millis: unix_millis(SystemTime::now()).map_err(TaskControlError::Storage)?,
+            due_unix_ms: unix_ms(SystemTime::now()).map_err(TaskControlError::Storage)?,
             scheduled: false,
             actor: kxed_core::audit::current_actor(),
             ..stored.admission
@@ -203,8 +203,8 @@ impl TaskService {
             return Ok(None);
         };
         let first = query.after.is_none();
-        let (before_unix_millis, after) = match query.after {
-            Some(cursor) => (cursor.before_unix_millis, Some(cursor.position)),
+        let (before_unix_ms, after) = match query.after {
+            Some(cursor) => (cursor.before_unix_ms, Some(cursor.position)),
             None => {
                 let now = self.controlled(durable.store.clock()).await?;
                 (now.saturating_add(1), None)
@@ -219,7 +219,7 @@ impl TaskService {
         let mut full = letters.len() == query.limit;
         if let Some(cut) = letters
             .iter()
-            .position(|letter| letter.dead_unix_millis >= before_unix_millis)
+            .position(|letter| letter.dead_unix_ms >= before_unix_ms)
         {
             letters.truncate(cut);
             full = false;
@@ -234,19 +234,19 @@ impl TaskService {
             let rest = self.controlled(durable.store.list_dead(probe)).await?;
             full = rest
                 .first()
-                .is_some_and(|letter| letter.dead_unix_millis < before_unix_millis);
+                .is_some_and(|letter| letter.dead_unix_ms < before_unix_ms);
         }
         let next = full
             .then(|| letters.last())
             .flatten()
             .map(|letter| DeadLetterCursor {
-                before_unix_millis,
+                before_unix_ms,
                 position: letter.position(),
             });
         Ok(Some(DeadPage {
             durable,
             letters,
-            before_unix_millis,
+            before_unix_ms,
             next,
             first,
         }))

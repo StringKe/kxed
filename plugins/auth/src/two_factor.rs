@@ -206,10 +206,7 @@ impl PendingLogin {
         let code = code.trim();
         let accepted = if is_totp_code(code) {
             match accounts.totp(&self.subject).await? {
-                Some(stored) => match stored
-                    .secret
-                    .verify(code, unix_seconds()?, stored.last_step)
-                {
+                Some(stored) => match stored.secret.verify(code, unix_secs()?, stored.last_step) {
                     Some(step) => accounts.advance_totp(&self.subject, step).await?,
                     None => false,
                 },
@@ -268,7 +265,7 @@ fn challenge_invalid() -> AppErr {
     .with_code("invalid_login_challenge")
 }
 
-fn unix_seconds() -> Result<i64, AuthError> {
+fn unix_secs() -> Result<i64, AuthError> {
     kxed_core::clock::now()
         .duration_since(UNIX_EPOCH)
         .ok()

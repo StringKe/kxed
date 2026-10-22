@@ -62,7 +62,7 @@ async fn lease_takeover_fences_every_write_and_preserves_checkpoint() {
         .unwrap();
     let checkpoint = TaskCheckpoint {
         input: Bytes::from_static(b"checkpoint"),
-        due_unix_millis: 0,
+        due_unix_ms: 0,
         status: TaskStatus::Mapping,
         attempt: 0,
         sequence: 1,
@@ -143,7 +143,7 @@ async fn declarations_due_time_and_competing_claimers_have_no_duplicates() {
     let fixture = Fixture::new().await;
     let other = fixture.reconnect().await;
     let mut delayed = admission();
-    delayed.due_unix_millis = fixture.store.clock_unix_millis().await.unwrap() + 60_000;
+    delayed.due_unix_ms = fixture.store.clock_unix_ms().await.unwrap() + 60_000;
     delayed.scheduled = true;
     fixture.store.admit(delayed.clone()).await.unwrap();
     let mut unknown = admission();

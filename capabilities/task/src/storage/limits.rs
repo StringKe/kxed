@@ -25,14 +25,14 @@ impl TaskRate {
         self.window
     }
 
-    pub fn window_millis(&self) -> Option<i64> {
+    pub fn window_ms(&self) -> Option<i64> {
         let millis = i64::try_from(self.window.as_millis()).ok()?;
         let whole = self.window.subsec_nanos().is_multiple_of(1_000_000);
         (whole && (1..=86_400_000).contains(&millis)).then_some(millis)
     }
 
     pub fn is_valid(&self) -> bool {
-        self.limit > 0 && self.window_millis().is_some()
+        self.limit > 0 && self.window_ms().is_some()
     }
 }
 

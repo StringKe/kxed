@@ -8,7 +8,7 @@ use std::time::Duration;
 #[derive(Clone)]
 pub enum Inspection {
     Found(TaskSnapshot),
-    Expired { expired_at_unix_millis: i64 },
+    Expired { expired_at_unix_ms: i64 },
     Absent,
 }
 
@@ -24,7 +24,7 @@ impl Inspection {
 #[derive(Clone)]
 pub struct TaskCheckpoint {
     pub input: Bytes,
-    pub due_unix_millis: i64,
+    pub due_unix_ms: i64,
     pub status: TaskStatus,
     /// 写入方的 attempt。迟到的旧写入可能在更新的检查点之后才到达存储，内置后端在同一租约内拒绝 attempt 倒退的写入；
     /// 读回的快照不还原它，为 0，attempt 以 `input` 为准。
