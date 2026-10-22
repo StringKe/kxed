@@ -11,11 +11,11 @@ use crate::account::{
     is_valid_account_name, is_valid_tenant_id, AccountAdmin, AccountError, AccountPrincipal,
     AccountRecord, AccountTenant, ManagerGuard, MemberRecord, NewAccount, TotpRekey,
 };
-use std::net::IpAddr;
 use sea_orm::sea_query::Table;
 use sea_orm::{
     ColumnTrait, ConnectionTrait, DbBackend, DbErr, EntityTrait, QueryFilter, Schema, Set, SqlErr,
 };
+use std::net::IpAddr;
 
 /// MySQL 不支持 `CREATE INDEX IF NOT EXISTS`，索引随建表语句内联；其他后端单独建索引。
 /// MySQL 与 TiDB 上表建成 `utf8mb4_bin`：用户名只按规整后的字节比较，缺省排序规则会让重音变体命中别人的账户。

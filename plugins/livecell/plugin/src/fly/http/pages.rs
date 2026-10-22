@@ -76,7 +76,10 @@ fn login_form(
     );
     // 登录页 GET 时认证层已存下原地址，注册完成后同样取出，链接不必再带 `return_to`。
     if accounts.signup_open() {
-        page.child(link(accounts.path("register"), &t("fly-account-register-link")))
+        page.child(link(
+            accounts.path("register"),
+            &t("fly-account-register-link"),
+        ))
     } else {
         page
     }

@@ -72,7 +72,12 @@ async fn register_signs_in_on_a_rotated_session_without_joining_a_tenant() {
     let again = erin.get("/account/register").await;
     assert_eq!(again.location.as_deref(), Some("/account/profile"));
 
-    let id = accounts.admin().unwrap().find_user_id("erin").await.unwrap();
+    let id = accounts
+        .admin()
+        .unwrap()
+        .find_user_id("erin")
+        .await
+        .unwrap();
     let in_acme = Viewer::authenticated(id.expect("erin exists").to_string())
         .with_guard("user")
         .with_tenant("acme");
@@ -81,7 +86,11 @@ async fn register_signs_in_on_a_rotated_session_without_joining_a_tenant() {
     // 带 `return_to` 打开时随表单带回，注册后回到那里；不是成员的租户页照原地址打开。
     let mut frank = browser(&running);
     let page = frank.get("/account/register?return_to=/t/acme/admin").await;
-    assert!(page.html.contains("value=\"/t/acme/admin\""), "{}", page.html);
+    assert!(
+        page.html.contains("value=\"/t/acme/admin\""),
+        "{}",
+        page.html
+    );
     let fields = [
         ("username", "frank"),
         ("password", PASSWORD),
@@ -106,10 +115,17 @@ async fn register_failures_keep_the_form_and_share_the_login_source_quota() {
     let taken = submit(&mut visitor, &csrf, "erin", PASSWORD).await;
     assert_eq!(taken.status, StatusCode::CONFLICT, "{}", taken.html);
     assert!(taken.html.contains("Username is already taken"));
-    assert!(taken.html.contains("value=\"erin\""), "the username is kept");
+    assert!(
+        taken.html.contains("value=\"erin\""),
+        "the username is kept"
+    );
     let short = submit(&mut visitor, &csrf, "zoe", "short").await;
     assert_eq!(short.status, StatusCode::UNPROCESSABLE_ENTITY);
-    assert!(short.html.contains("at least 12 characters"), "{}", short.html);
+    assert!(
+        short.html.contains("at least 12 characters"),
+        "{}",
+        short.html
+    );
     let fields = [
         ("username", "zoe"),
         ("password", PASSWORD),
@@ -129,11 +145,20 @@ async fn register_failures_keep_the_form_and_share_the_login_source_quota() {
     assert_eq!(limited.retry_after.as_deref(), Some("30"));
     let accounts = running.require_state::<FlyAccounts>().unwrap();
     let yara = accounts.admin().unwrap().find_user_id("yara").await;
-    assert_eq!(yara.unwrap(), None, "a limited registration creates nothing");
+    assert_eq!(
+        yara.unwrap(),
+        None,
+        "a limited registration creates nothing"
+    );
     let csrf = visitor.get("/account/login").await.csrf();
     let credentials = [("username", "erin"), ("password", PASSWORD)];
     let login = visitor.post("/account/login", &csrf, &credentials).await;
-    assert_eq!(login.status, StatusCode::TOO_MANY_REQUESTS, "{}", login.html);
+    assert_eq!(
+        login.status,
+        StatusCode::TOO_MANY_REQUESTS,
+        "{}",
+        login.html
+    );
     running.shutdown().await.unwrap();
 }
 
@@ -146,7 +171,12 @@ async fn register_is_not_routed_unless_opened() {
         display_name: "Frank",
         password: PASSWORD,
     };
-    accounts.admin().unwrap().create_user(account).await.unwrap();
+    accounts
+        .admin()
+        .unwrap()
+        .create_user(account)
+        .await
+        .unwrap();
     let mut frank = browser(&running);
     let page = frank.get("/account/login").await;
     assert!(!page.html.contains("/account/register"), "{}", page.html);

@@ -54,7 +54,15 @@ pub(in crate::fly::http) async fn submit(
     };
     let username = fields.username.as_deref().unwrap_or("");
     let return_to = return_to.as_deref();
-    form(&accounts, &words, &session, username, return_to, Some(feedback)).await
+    form(
+        &accounts,
+        &words,
+        &session,
+        username,
+        return_to,
+        Some(feedback),
+    )
+    .await
 }
 
 /// 缺失、超长与两次密码不一致是输入问题，就近报在字段旁，不占来源额度。

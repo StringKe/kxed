@@ -3,9 +3,7 @@
 use crate::{build_app, invite, login, seed, signup};
 use kxed::config::SecretString;
 use kxed::plugins::auth::{LoginOptions, LoginStep};
-use kxed::plugins::livecell::fly::seaorm::account::{
-    totp_code, MAX_SOURCE_FAILURES, STEP_SECONDS,
-};
+use kxed::plugins::livecell::fly::seaorm::account::{totp_code, MAX_SOURCE_FAILURES, STEP_SECONDS};
 use kxed::plugins::livecell::Viewer;
 use kxed::prelude::*;
 use kxed::serde_json::{json, Value};
@@ -62,7 +60,11 @@ fn signup_is_anonymous_signs_in_and_rate_limited_and_invite_needs_a_full_sign_in
         let erin: i64 = created.text().parse().unwrap();
         visitor.get("/account/profile").await.assert_status(200);
         let stranger = app.session_client().get("/account/profile").await;
-        assert_ne!(stranger.status(), 200, "only the signed-up session is signed in");
+        assert_ne!(
+            stranger.status(),
+            200,
+            "only the signed-up session is signed in"
+        );
         app.post_json(signup::ROUTE, &account)
             .await
             .assert_status(409)

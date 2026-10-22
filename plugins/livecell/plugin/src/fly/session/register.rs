@@ -3,8 +3,8 @@
 
 use super::FlyAccounts;
 use crate::fly::account_error::PASSWORD_TOO_SHORT_CODE;
-use crate::fly::admin::SERVICE_MISMATCH_CODE;
 use crate::fly::account_error_of;
+use crate::fly::admin::SERVICE_MISMATCH_CODE;
 use kxed_core::AppErr;
 use kxed_livecell_fly::account::{AccountError, NewAccount};
 use kxed_livecell_fly::seaorm::account::MIN_PASSWORD_CHARS;
@@ -58,7 +58,10 @@ impl FlyAccounts {
             password,
         };
         let principal = service.register(account, source).await?;
-        let id = principal.subject.parse().map_err(|_| AccountError::Unavailable)?;
+        let id = principal
+            .subject
+            .parse()
+            .map_err(|_| AccountError::Unavailable)?;
         self.establish(session, principal, false).await?;
         Ok(id)
     }
