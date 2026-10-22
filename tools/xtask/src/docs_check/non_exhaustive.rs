@@ -22,6 +22,7 @@ pub const EXEMPT: &[&str] = &[
     "ErrorOrigin",
     "LiveErrorKind",
     "LogFormat",
+    "LogRotation",
     "MountReason",
     "Output",
     "RelayTarget",

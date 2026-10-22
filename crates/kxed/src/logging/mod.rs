@@ -1,12 +1,17 @@
 //! 进程日志的默认安装入口。框架只写 `tracing` 事件，没有 subscriber 时 warn 与 error 全部丢失；
 //! 应用也可以不调用这里，自行安装 subscriber。
 
+mod error;
+mod file;
 mod layers;
 
+pub use error::LoggingError;
+pub use file::LogRotation;
+use file::{FileOutput, DEFAULT_MAX_FILES};
 pub(crate) use layers::{filtered_layers, install_layers, parse_filter, BoxedLayer};
+use std::path::PathBuf;
 use std::str::FromStr;
-use tracing_appender::non_blocking::{ErrorCounter, NonBlockingBuilder, WorkerGuard};
-use tracing_subscriber::filter::ParseError;
+use tracing_appender::non_blocking::{ErrorCounter, NonBlocking, NonBlockingBuilder, WorkerGuard};
 use tracing_subscriber::{EnvFilter, Layer, Registry};
 
 /// [`Logging::layer`] 接受 `Layer<Registry>`；自写 Layer 时从这里取 trait 与 `Context`，不必另加依赖。
@@ -49,6 +54,8 @@ pub struct Logging {
     filter: String,
     format: LogFormat,
     buffered_lines: usize,
+    file: Option<FileOutput>,
+    max_files: usize,
     layers: Vec<BoxedLayer>,
     #[cfg(feature = "otel")]
     telemetry: Option<crate::telemetry::TelemetrySettings>,
@@ -60,6 +67,8 @@ impl Default for Logging {
             filter: DEFAULT_FILTER.to_owned(),
             format: LogFormat::Text,
             buffered_lines: DEFAULT_BUFFERED_LINES,
+            file: None,
+            max_files: DEFAULT_MAX_FILES,
             layers: Vec::new(),
             #[cfg(feature = "otel")]
             telemetry: None,
@@ -74,6 +83,8 @@ impl std::fmt::Debug for Logging {
             .field("filter", &self.filter)
             .field("format", &self.format)
             .field("buffered_lines", &self.buffered_lines)
+            .field("file", &self.file)
+            .field("max_files", &self.max_files)
             .field("layers", &self.layers.len());
         #[cfg(feature = "otel")]
         debug.field("otlp", &self.telemetry.is_some());
@@ -150,6 +161,21 @@ impl Logging {
         self
     }
 
+    /// 日志改写到 `directory` 下按 `rotation` 滚动的文件，不再写 stdout；目录不存在时创建，建不出或写不进时 [`Logging::init`] 返回错误。
+    pub fn file(mut self, directory: impl Into<PathBuf>, rotation: LogRotation) -> Self {
+        self.file = Some(FileOutput {
+            directory: directory.into(),
+            rotation,
+        });
+        self
+    }
+
+    /// [`Logging::file`] 保留的文件份数（含正在写的一份），缺省 7，更早的在启动与滚动时删除；为 0 时 [`Logging::init`] 返回错误。
+    pub fn max_files(mut self, files: usize) -> Self {
+        self.max_files = files;
+        self
+    }
+
     /// 在 stdout 输出之外追加一层，例如 `sentry_tracing::layer()` 或自写的计数 Layer；可多次调用。
     /// 追加的 Layer 与 stdout 用同一个过滤器，丢行计数与 OTel 导出照常。
     pub fn layer<L>(mut self, layer: L) -> Self
@@ -164,13 +190,21 @@ impl Logging {
         (self.filter, self.layers)
     }
 
-    /// 写 stdout，非阻塞，缓冲满时丢新行并计入 [`LogGuard::line_drop_total`]。
+    /// 文件与 stdout 共用同一个 lossy 写入线程，丢行计数口径不变。
+    fn writer(&self) -> Result<(NonBlocking, WorkerGuard), LoggingError> {
+        let builder = NonBlockingBuilder::default()
+            .lossy(true)
+            .buffered_lines_limit(self.buffered_lines);
+        Ok(match &self.file {
+            None => builder.finish(std::io::stdout()),
+            Some(file) => builder.finish(file.appender(self.max_files)?),
+        })
+    }
+
+    /// 写 stdout 或 [`Logging::file`] 给的文件，非阻塞，缓冲满时丢新行并计入 [`LogGuard::line_drop_total`]。
     pub fn init(self) -> Result<LogGuard, LoggingError> {
         self.env_filter()?;
-        let (writer, worker) = NonBlockingBuilder::default()
-            .lossy(true)
-            .buffered_lines_limit(self.buffered_lines)
-            .finish(std::io::stdout());
+        let (writer, worker) = self.writer()?;
         let counter = LogDropCounter(writer.error_counter());
         let layers = filtered_layers(&self.filter, self.format, writer, self.layers)?;
         #[cfg(feature = "otel")]
@@ -230,54 +264,9 @@ pub(crate) fn record_installed(counter: LogDropCounter) {
     *INSTALLED.write() = Some(counter);
 }
 
-/// 本进程经 [`Logging::init`] 安装的 stdout writer 的丢行计数；应用自装 subscriber 时为 `None`。
+/// 本进程经 [`Logging::init`] 安装的 stdout 或文件 writer 的丢行计数；应用自装 subscriber 时为 `None`。
 pub(crate) fn installed_drop_counter() -> Option<LogDropCounter> {
     INSTALLED.read().clone()
-}
-#[non_exhaustive]
-#[derive(Debug)]
-pub enum LoggingError {
-    InvalidFilter {
-        source: ParseError,
-    },
-    InvalidFormat(String),
-    NonUnicodeEnvironment(&'static str),
-    AlreadyInstalled,
-    /// `telemetry` 配置段无法加载或校验失败。
-    Config(kxed_core::ConfigError),
-    /// OTLP exporter 无法构建。
-    Exporter(String),
-}
-
-impl std::fmt::Display for LoggingError {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::InvalidFilter { source } => write!(formatter, "log filter is invalid: {source}"),
-            Self::InvalidFormat(format) => write!(
-                formatter,
-                "{FORMAT_VARIABLE} {format:?} is invalid; expected \"text\" or \"json\""
-            ),
-            Self::NonUnicodeEnvironment(name) => write!(
-                formatter,
-                "environment variable {name} must contain valid UTF-8"
-            ),
-            Self::AlreadyInstalled => {
-                formatter.write_str("a global tracing subscriber is already installed")
-            }
-            Self::Config(error) => write!(formatter, "telemetry configuration is invalid: {error}"),
-            Self::Exporter(error) => formatter.write_str(error),
-        }
-    }
-}
-
-impl std::error::Error for LoggingError {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
-        match self {
-            Self::InvalidFilter { source } => Some(source),
-            Self::Config(error) => Some(error),
-            _ => None,
-        }
-    }
 }
 
 fn variable(name: &'static str) -> Result<Option<String>, LoggingError> {

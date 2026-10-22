@@ -310,6 +310,7 @@ kxed 文档里反复出现的术语在这里各给一两句定义和主文档位
 | expected_nodes | `fabric.placement.expected_nodes`，部署声明的集群规模。没有显式 quorum 时 quorum 取 `expected_nodes / 2 + 1`；seeds 非空而两项都没给时启动失败 | [RESIDENT 第 5.2 节](RESIDENT.md#52-视图一致性-quorum) |
 | Hello version | Fabric 连接最先交换的 wire 版本号（`kxed_fabric::HELLO_VERSION`）。版本不同的进程互相丢弃 gossip、建不成 session，组不成集群；跨越它的升级与回退都整批替换，不能滚动 | [deploy 的回退到上一版 binary](../deploy/README.md#回退到上一版-binary)，握手见 [FABRIC-TRANSPORT](FABRIC-TRANSPORT.md) |
 | lease | 租约。Resident 放置的进程租约按 `residents.placement.lease_duration` 过期，冻结的进程据此自然失去资格；持久 Task 的领取也由存储租约保护 | [RESIDENT 第 5.3 节](RESIDENT.md#53-租约与-degraded) |
+| Logging::file、Logging::max_files、LogRotation | 服务进程的日志改写到目录下按 `LogRotation::Daily` 每天 UTC 零点滚动的文件，`max_files` 是保留份数（含当天，缺省 7）；与 stdout 二选一，丢行同样计入 `kxed_log_line_drop_total`，目录不可写时 `run()` 启动前返回 `LoggingError::File` | [配置参考的日志一段](CONFIGURATION.md)、[SPEC 第 1 节](SPEC.md#1-产品定义) |
 | primed | 进程已经算出过第一份放置视图。未 primed 的进程处于 bootstrapping | [RESIDENT 第 9 节](RESIDENT.md#9-指标) |
 | PSK | `fabric.psk`，全集群共享的预共享密钥，至少 32 字节；Fabric TCP 的 Noise 握手与 record 层、gossip 的 AEAD 封装都由它派生密钥，端点不全在回环时必须配置。集群只有组 PSK，没有单节点身份 | [FABRIC-TRANSPORT](FABRIC-TRANSPORT.md#fabricpsk-提供什么) |
 | psk_accept | `fabric.psk_accept`，只用于接收的第二把钥。PSK 按三阶段滚动轮换时用它让新旧两组进程互通，发送一律用 `fabric.psk` | [FABRIC-TRANSPORT](FABRIC-TRANSPORT.md#密钥轮换) |
