@@ -158,7 +158,7 @@ impl Fixture {
 }
 
 fn refused(result: Result<Session, AppErr>) -> (u16, String) {
-    let error = result.err().expect("impersonation is refused");
+    let error = result.expect_err("impersonation is refused");
     (
         error.status().as_u16(),
         error.code().unwrap_or_default().to_owned(),
