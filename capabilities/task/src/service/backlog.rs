@@ -74,6 +74,42 @@ impl TaskService {
         .map_err(|_| TaskControlError::Timeout)?
         .map_err(TaskControlError::Storage)
     }
+
+    /// 共享存储里 `T` 主名与别名下未结束记录的输入，至多 `limit` 条，第二项为是否凑满了 `limit`；供启动扫描，运行时不调用。
+    /// 读不懂信封或输入的记录跳过。内存模式返回空列表；受 `storage_startup_timeout` 约束。
+    #[doc(hidden)]
+    pub async fn unfinished_inputs<T: crate::TaskSpec>(
+        &self,
+        limit: usize,
+    ) -> Result<(Vec<T>, bool), TaskControlError> {
+        let Some(durable) = self.inner.durable.get() else {
+            return Ok((Vec::new(), false));
+        };
+        let read = async {
+            let mut records = Vec::new();
+            for name in std::iter::once(T::NAME).chain(T::ALIASES.iter().copied()) {
+                let left = limit - records.len();
+                records.extend(durable.store.unfinished_named(name.to_owned(), left).await?);
+                if records.len() >= limit {
+                    break;
+                }
+            }
+            Ok(records)
+        };
+        let records = tokio::time::timeout(self.inner.settings.storage_startup_timeout, read)
+            .await
+            .map_err(|_| TaskControlError::Timeout)?
+            .map_err(TaskControlError::Storage)?;
+        let full = records.len() >= limit;
+        let inputs = records
+            .iter()
+            .filter_map(|record| {
+                let envelope = crate::durable::envelope::Envelope::decode(&record.admission.input);
+                crate::codec::decode_payload::<T>(&envelope.ok()?.payload).ok()
+            })
+            .collect();
+        Ok((inputs, full))
+    }
 }
 
 fn aggregate(counts: Vec<StatusCount>) -> Vec<TaskBacklog> {

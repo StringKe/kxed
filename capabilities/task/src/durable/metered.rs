@@ -83,6 +83,13 @@ impl TaskStore for MeteredStore {
     ) -> TaskFuture<'_, Result<Vec<crate::storage::ForeignFormatRecord>, TaskStoreError>> {
         self.inner.foreign_format_records(readable, limit)
     }
+    fn unfinished_named(
+        &self,
+        name: String,
+        limit: usize,
+    ) -> TaskFuture<'_, Result<Vec<StoredTask>, TaskStoreError>> {
+        self.inner.unfinished_named(name, limit)
+    }
     fn control_rows(
         &self,
     ) -> TaskFuture<'_, Result<Vec<crate::storage::ControlRow>, TaskStoreError>> {

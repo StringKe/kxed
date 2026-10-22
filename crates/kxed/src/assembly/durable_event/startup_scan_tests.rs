@@ -1,7 +1,7 @@
-//! 启动扫描只报告本 binary 找不回订阅者的死信，并按（订阅者, Event）分组计数。
+//! 启动扫描只报告本 binary 找不回订阅者的死信与在途记录，并按（订阅者, Event）分组计数。
 
-use super::startup_scan::{candidate, scan, unresolvable};
-use super::task::{DurableDeliveryError, DurableEventDelivery, DURABLE_EVENT_NAME};
+use super::startup_scan::{candidate, in_flight, scan, unresolvable};
+use super::task::{DurableDeliveryError, DurableEventDelivery, AFTER_COMMIT, DURABLE_EVENT_NAME};
 use super::tests::keyed::runtime;
 use crate::{event, on, App, AppCtx, AppErr};
 use kxed_core::testing::EVENT_LIMIT;
@@ -136,6 +136,63 @@ async fn dead_letters_of_undeclared_subscribers_are_grouped() {
                 1
             ),
         ]
+    );
+    running.shutdown().await.expect("shutdown");
+}
+
+/// 提交后派发的保留值与本 binary 认得的订阅者都不算；改名后找不回的与改听了别的 Event 的才算。
+#[test]
+fn in_flight_deliveries_count_only_when_no_subscriber_takes_them() {
+    let delivery = |handler: &str, event: &str| DurableEventDelivery {
+        event: event.to_owned(),
+        handler: handler.to_owned(),
+        payload: kxed_event::payload_bytes(&Scanned { n: 1 }).expect("encode"),
+    };
+    assert_eq!(in_flight(&delivery(AFTER_COMMIT, Scanned::NAME)), None);
+    assert_eq!(in_flight(&delivery("scan.on_scanned", Scanned::NAME)), None);
+    assert_eq!(
+        in_flight(&delivery("app::gone", Scanned::NAME)),
+        group("app::gone", Scanned::NAME)
+    );
+    assert_eq!(
+        in_flight(&delivery("scan.on_scanned", "OtherEvent")),
+        group("scan.on_scanned", "OtherEvent")
+    );
+}
+
+/// 还没到期的在途记录也按（订阅者, Event）分组，与死信合计。
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn in_flight_records_of_undeclared_subscribers_are_grouped() {
+    let directory = tempfile::tempdir().expect("tempdir");
+    let running = App::new()
+        .config(runtime(&directory.path().join("tasks.sqlite")))
+        .start()
+        .await
+        .expect("start");
+    let app: &AppCtx = running.as_ref();
+    for handler in [
+        "app::renamed::on_scanned",
+        "app::renamed::on_scanned",
+        "scan.on_scanned",
+        AFTER_COMMIT,
+    ] {
+        app.submit(record(handler))
+            .after(Duration::from_secs(3_600))
+            .await
+            .expect("admit");
+    }
+    let service = app.state::<TaskService>().expect("task service");
+    let unresolved = scan(&service).await.expect("scan");
+    assert!(!unresolved.truncated);
+    assert_eq!(
+        unresolved.groups.into_iter().collect::<Vec<_>>(),
+        [(
+            (
+                "app::renamed::on_scanned".to_owned(),
+                Scanned::NAME.to_owned()
+            ),
+            2
+        )]
     );
     running.shutdown().await.expect("shutdown");
 }

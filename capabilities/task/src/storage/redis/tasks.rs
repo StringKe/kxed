@@ -285,6 +285,14 @@ impl TaskStore for RedisTaskStore {
         Box::pin(self.foreign_records(readable, limit))
     }
 
+    fn unfinished_named(
+        &self,
+        name: String,
+        limit: usize,
+    ) -> TaskFuture<'_, Result<Vec<crate::storage::StoredTask>, TaskStoreError>> {
+        Box::pin(self.unfinished_records(name, limit))
+    }
+
     fn control_rows(&self) -> TaskFuture<'_, Result<Vec<ControlRow>, TaskStoreError>> {
         Box::pin(self.read_control())
     }

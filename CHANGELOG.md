@@ -947,6 +947,7 @@
 
 ### 变更
 
+- 服务进程启动扫描从 `kxed.event.durable` 死信扩到在途记录：未结束的投递记录指名的订阅者本 binary 找不回（改名漏写 `name` 或 `aliases`）或改听了另一个 Event 时，启动时就按（订阅者, Event）分组告警并计入 `kxed_event_durable_handler_missing_records`，不必等到投递。Task 存储为此新增内部的按名字列举未结束记录，SQL 与 Redis/Valkey 存储都实现；已知问题 durable-handler-missing-at-startup 随之解除。见 [SPEC 的持久订阅](docs/SPEC.md#79-event)。
 - Fly 仪表盘首屏不再等全部卡片取完：进入页面时卡片先显示加载中，各卡片经 `MountCtx::load_async` 在后台取数，取完一块填入一块，并发上限与期限不变；刷新与重试仍在事件里取完再回执，重挂时在 mount 里取完再出页。已知问题 fly-dashboard-first-screen 随之解除。见 [Fly 的仪表盘](docs/FLY.md#仪表盘)。
 - SDUI 没写标题的表单对话框（`modal_schema` 或 `Modal::schema`）以 action 的按钮文字作标题，例如「导出」；`requires_confirmation()` 这类纯确认框仍是「执行这个操作？」。见 [SDUI 的 Schema 与求值](docs/SDUI.md#schema-与求值)。
 - Fly 与 SDUI 的确认标题统一写「动词 + 这个 + 对象？」：启用用户是「启用这个用户？」/ "Enable this user?"，「可以重新登录」移进说明；`DeleteAction`、`ReplicateAction` 与未写标题的确认 Modal 缺省标题改为「删除这条记录？」「复制这条记录？」「执行这个操作？」。成员角色下拉与 TreeSelect、Cascader 的缺省占位改为「未选择」/ "Not selected"（新键 `sdui-select-placeholder`），`sdui-select` 只作 List 勾选框的可访问名前缀「选择」。见 [FLY-DESIGN 的动作、反馈和状态](docs/FLY-DESIGN.md#动作反馈和状态)。
@@ -1298,6 +1299,7 @@
 - browser-regression 的尺寸阶梯加量 Button、输入框、`Pagination` 页码、Wizard 步骤序号、`Skeleton` 输入占位、`SegmentedControl` 与 `Rating` 星号的 xs、sm、md、lg 四档，量得的像素与 [SDUI 尺寸表](docs/SDUI.md#尺寸体系) 逐档相等。
 - `kxed-task-orchestrator --datasource-partition` 在 Redis 与 Valkey 上对数据源开 `MONITOR`，并把被切断进程的 `tasks.storage.connect_timeout` 设为 30s：切断期间写进连接的 `finish` 必须在恢复后送达服务器、带旧租约，终态仍是接管方的值，判据见 [RELIABILITY 的 T-DS](docs/RELIABILITY.md#t-ds-task-数据源分区) 第 9 条，运行见 [记录](docs/verification/2026-10-22-b635a41f-datasource-late-settle.md)。
 - `kxed-dispatch-orchestrator` 新增 `--faults`：两个真实进程里唯一的执行进程在调用途中被 SIGKILL 或 SIGSTOP，在途调用必须在 `dispatch.timeout` 内以 `Indeterminate` 结束，之后的调用分别收敛到 `NotExecuted` 与恢复执行，判据见 [RELIABILITY 的 D-F](docs/RELIABILITY.md#d-f-dispatch-执行进程故障)，运行见 [记录](docs/verification/2026-10-22-b635a41f-dispatch-faults.md)。
+- 默认门禁新增两条 Task 派发用例：`ClaimedTasks::contended` 报告持锁跳过而空手的领取时，dispatcher 按存储退避重领、不等 idle poll（`crates/kxed/tests/integration/durable_event/lossy_store/contended.rs`）；Task 存储合同新增按名字列举未结束记录一条，SQL 与 Redis 两个 target 共用。
 - `services rounds` 的 `task-sql-pause`、`task-sql-clock`、`task-sql-blackhole`、`resident-sql`、`auth-sql-pause`、`auth-sql-blackhole` 与 `event-durable` 的 `outage_` 一步加 TiDB 目标，`db-outage` 的 tidb 格子加 fly-tenant 一段；`compose.tools.yaml` 新增 `tidb-faketime` 镜像（改 vDSO 符号名加 seccomp 注入 `CLOCK_REALTIME` 偏移，机制见 [Task 存储合同](capabilities/task/STORAGE.md)），TiDB 下续租期限的下限写入同一文件；`activation` 用例记录领取计数并放大到期余量；sqlx-core 补丁的回归判据已在原版上验证，见 [记录](docs/verification/2026-10-22-359ed484-sql-backend-rounds.md)。
 - 对象存储本机目录加三条故障用例（`plugins/object-store/tests/integration/local_dir_faults.rs`）：运行中目录改成只读、2 MiB 磁盘镜像写满（macOS `hdiutil`，不需要 root）与上传途中请求体出错，断言 503 `object_store_unavailable`、不等满 `timeout` 且目录里不留对象与暂存文件。见 [故障矩阵](docs/FAULT-MATRIX.md#对象存储上传)。
 - `cargo xtask code-shape` 通过时另列出 340 到 350 行的代码文件，只作提示，不改退出码，见 [仓库规则](CONTRIBUTING.md#仓库规则)。

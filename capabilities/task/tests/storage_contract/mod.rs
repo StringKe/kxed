@@ -36,6 +36,7 @@ pub mod priority;
 pub mod retention;
 pub mod service_support;
 pub mod snooze;
+pub mod unfinished;
 pub mod unique;
 
 /// 同一命名空间的两个独立连接；第二个连接证明状态经存储可见，而不是停留在某个连接的进程内状态。
@@ -113,6 +114,7 @@ macro_rules! contract_cases {
             batch::batch_progress_counts_children_by_outcome,
             pending::cancel_pending_leaves_running_roots_and_graph_children_alone,
             pending::cancel_pending_pages_and_closes_a_queued_graph_root,
+            unfinished::unfinished_named_lists_unfinished_records_with_their_input,
         );
     };
 }

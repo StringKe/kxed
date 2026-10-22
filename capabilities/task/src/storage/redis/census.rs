@@ -1,9 +1,10 @@
 use super::record::{corrupt, key_text};
 use super::{scripts, RedisTaskStore};
 use crate::storage::{
-    DeadCount, ForeignFormatRecord, NameCount, StatusCount, StoredTaskType, TaskStoreError,
+    DeadCount, ForeignFormatRecord, NameCount, StatusCount, StoredTask, StoredTaskType, TaskStore,
+    TaskStoreError,
 };
-use crate::TaskStatus;
+use crate::{TaskId, TaskStatus};
 use serde::Deserialize;
 use std::collections::BTreeMap;
 
@@ -168,6 +169,46 @@ impl RedisTaskStore {
         }
         found.truncate(limit);
         Ok(found)
+    }
+
+    /// 名为 `name` 的各版本声明逐页读 ready 集合里未结束的 id，再逐条读回记录，凑满 `limit` 条即停；同样是近似快照。
+    pub(super) async fn unfinished_records(
+        &self,
+        name: String,
+        limit: usize,
+    ) -> Result<Vec<StoredTask>, TaskStoreError> {
+        let mut ids = Vec::new();
+        for (declared, _, hash) in self.declarations().await? {
+            if declared.name != name {
+                continue;
+            }
+            for priority in PRIORITIES {
+                let mut start = 0;
+                while ids.len() < limit {
+                    let request = serde_json::json!({ "declaration": hash, "priority": priority, "start": start, "count": STATUS_PAGE });
+                    let (page, read): (Vec<String>, u64) = self
+                        .eval(&scripts::TASKS, "unfinished", request, &[])
+                        .await?
+                        .convert()
+                        .map_err(corrupt)?;
+                    for id in page {
+                        ids.push(id.parse::<TaskId>().map_err(corrupt)?);
+                    }
+                    if read < STATUS_PAGE {
+                        break;
+                    }
+                    start += STATUS_PAGE;
+                }
+            }
+        }
+        ids.truncate(limit);
+        let mut records = Vec::with_capacity(ids.len());
+        for id in ids {
+            if let Some(record) = TaskStore::get(self, id).await? {
+                records.push(record);
+            }
+        }
+        Ok(records)
     }
 
     /// 有未结束记录的声明：声明本身、ready 集合的总条数与 ready 键用的声明哈希。

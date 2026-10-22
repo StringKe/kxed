@@ -1,5 +1,5 @@
 use super::{record, schema, SqlTaskStore, TaskStoreError, TABLE};
-use crate::storage::{ForeignFormatRecord, StoredTaskType};
+use crate::storage::{ForeignFormatRecord, StoredTask, StoredTaskType};
 use sea_orm::sea_query::{Expr, ExprTrait, Order, Query, SelectStatement};
 use sea_orm::{ConnectionTrait, QueryResult};
 
@@ -31,6 +31,26 @@ impl SqlTaskStore {
             .map_err(|error| self.acquire_or_unavailable(error))?
             .iter()
             .map(foreign)
+            .collect()
+    }
+
+    pub(super) async fn unfinished_records(
+        &self,
+        name: String,
+        limit: usize,
+    ) -> Result<Vec<StoredTask>, TaskStoreError> {
+        let query = self
+            .select()
+            .and_where(Expr::col((TABLE, "name")).eq(name))
+            .and_where(Expr::col((TABLE, "state")).lt(record::UNFINISHED_STATES.end))
+            .order_by((TABLE, "id"), Order::Asc)
+            .to_owned();
+        self.database
+            .query_all_raw(self.limited(&query, limit as u64))
+            .await
+            .map_err(|error| self.acquire_or_unavailable(error))?
+            .into_iter()
+            .map(|row| record::decode(row, self.audit))
             .collect()
     }
 }

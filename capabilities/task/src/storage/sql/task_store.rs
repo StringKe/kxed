@@ -217,6 +217,14 @@ impl TaskStore for SqlTaskStore {
         self.background(move |store| async move { store.foreign_records(readable, limit).await })
     }
 
+    fn unfinished_named(
+        &self,
+        name: String,
+        limit: usize,
+    ) -> TaskFuture<'_, Result<Vec<StoredTask>, TaskStoreError>> {
+        self.background(move |store| async move { store.unfinished_records(name, limit).await })
+    }
+
     fn control_rows(&self) -> TaskFuture<'_, Result<Vec<ControlRow>, TaskStoreError>> {
         self.background(|store| async move { store.read_control().await })
     }

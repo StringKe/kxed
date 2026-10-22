@@ -122,6 +122,18 @@ if op == 'foreign_formats' then
     return {found, #ids}
 end
 
+-- 与 census_states 同样按排名分页，列出未结束记录的 id，供启动扫描逐条读回输入。
+if op == 'unfinished' then
+    local found = {}
+    local key = base .. ':ready:' .. request.declaration .. ':' .. tostring(request.priority)
+    local ids = redis.call('ZRANGE', key, request.start, request.start + request.count - 1)
+    for _, id in ipairs(ids) do
+        local record = load(task_key(id))
+        if record and record.state < 6 then table.insert(found, id) end
+    end
+    return {found, #ids}
+end
+
 local record = leased(request.lease)
 if not record then return false end
 

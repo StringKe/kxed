@@ -31,6 +31,9 @@ pub use unique::{Unique, UniqueKey, UniquePolicy, MAX_UNIQUE_KEY_BYTES};
 mod progress;
 pub use progress::BatchProgress;
 
+mod record;
+use record::valid_name;
+pub use record::{StoredTask, StoredTaskType, TaskAdmission, TaskLease, TaskSnapshot};
 mod snapshot;
 pub use snapshot::{Inspection, TaskCheckpoint, TaskLeaseSnapshot};
 
@@ -85,82 +88,6 @@ pub const MAX_STORE_DECLARATIONS: usize = 1024;
 /// 已领到租约且累计超过这个预算就交回调用方，dispatcher 拿到非空结果会立即再领。
 #[cfg(any(feature = "storage-sql", feature = "storage-redis"))]
 pub(crate) const RESUME_BUDGET: Duration = Duration::from_millis(250);
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct StoredTaskType {
-    pub kind: u64,
-    pub name: String,
-    pub version: u32,
-}
-
-impl StoredTaskType {
-    fn is_valid(&self) -> bool {
-        self.kind > 31 && self.version > 0 && valid_name(&self.name)
-    }
-}
-
-fn valid_name(name: &str) -> bool {
-    !name.is_empty()
-        && name.len() <= 256
-        && name.is_ascii()
-        && !name
-            .bytes()
-            .any(|byte| byte == 0 || byte.is_ascii_whitespace())
-}
-
-#[derive(Clone)]
-pub struct TaskAdmission {
-    pub id: TaskId,
-    pub task_type: StoredTaskType,
-    pub input: Bytes,
-    /// `scheduled` 为 false 时存储写入它与存储时钟的较小者：接纳方按本机时钟唤醒领取，领取按存储时钟判断到期。
-    pub due_unix_ms: i64,
-    pub scheduled: bool,
-    pub idempotency: Option<[u8; 32]>,
-    pub fingerprint: [u8; 32],
-    pub actor: Actor,
-    /// 领取顺序：同一批声明里高优先级先于低优先级，同级按 `due_unix_ms` 与 id。
-    pub priority: crate::TaskPriority,
-    /// 提交时的 trace 上下文；执行端以它为 `task.run` 的父节点，提交与执行在同一条 trace 里。
-    pub trace: Option<kxed_core::TraceContext>,
-    /// 互斥键：同键的记录同一时刻至多一条持有租约在执行，见 `ClaimedTasks::skipped`。
-    pub exclusive: Option<Exclusive>,
-    /// 唯一键：同键记录仍在挡住新提交的阶段时，接纳返回那一条的 id 而不写入；只在接纳时生效，读回的记录不带它。
-    pub unique: Option<UniqueKey>,
-}
-
-impl TaskAdmission {
-    pub fn validate(&self) -> Result<(), TaskStoreError> {
-        if !self.task_type.is_valid() || self.input.len() > MAX_STORED_TASK_BYTES {
-            return Err(TaskStoreError::InvalidRecord);
-        }
-        Ok(())
-    }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub struct TaskLease {
-    pub id: TaskId,
-    pub incarnation: [u8; 16],
-    pub owner: [u8; 16],
-    pub generation: u64,
-}
-
-#[derive(Clone)]
-pub struct StoredTask {
-    pub admission: TaskAdmission,
-    pub status: TaskStatus,
-    pub result: Option<Bytes>,
-    pub lease: Option<TaskLease>,
-}
-
-#[derive(Clone)]
-pub struct TaskSnapshot {
-    pub task_type: StoredTaskType,
-    pub status: TaskStatus,
-    pub result: Option<Bytes>,
-    pub lease: Option<TaskLease>,
-}
 
 /// 实现方必须在存储端原子比较租约，失效 owner 不得延长租约或提交结果。
 /// 审计操作者只取 `TaskAdmission.actor` 与方法参数：领取与批量提交在 spawn 中执行，读不到提交方的 `current_actor()`。
@@ -298,6 +225,16 @@ pub trait TaskStore: CronStore + GraphStore + DeadLetterStore {
         _readable: &'static [u8],
         _limit: usize,
     ) -> TaskFuture<'_, Result<Vec<ForeignFormatRecord>, TaskStoreError>> {
+        control::unsupported()
+    }
+    /// 本 namespace 内声明名为 `name` 的未结束记录（含输入），至多 `limit` 条；供启动扫描找出本 binary 认不出的在途记录，
+    /// 运行时不调用它。缺省实现返回 `UnsupportedBackend`。
+    #[doc(hidden)]
+    fn unfinished_named(
+        &self,
+        _name: String,
+        _limit: usize,
+    ) -> TaskFuture<'_, Result<Vec<StoredTask>, TaskStoreError>> {
         control::unsupported()
     }
     /// 取消至多 `limit`（1 到 `MAX_STORE_CLAIM_BATCH`）条属于 `targets` 声明、状态为 Scheduled 或 Queued 且不是图 child 的记录，

@@ -1,7 +1,7 @@
-//! 启动后扫一遍 `kxed.event.durable` 的死信，本 binary 找不回订阅者的记录按（订阅者, Event）分组告警，
+//! 启动后扫一遍 `kxed.event.durable` 的死信与在途记录，本 binary 找不回订阅者的记录按（订阅者, Event）分组告警，
 //! 改名漏写 `name` 或 `aliases` 在发布时就能看到，不必等投递路径每 10 秒一条的 warn。
 
-use super::task::{DurableDeliveryError, DurableEventDelivery, DURABLE_EVENT_NAME};
+use super::task::{DurableDeliveryError, DurableEventDelivery, AFTER_COMMIT, DURABLE_EVENT_NAME};
 use crate::plugin::{PluginResult, PluginStopToken};
 use futures_util::stream::{self, StreamExt};
 use kxed_core::CallFailure;
@@ -17,6 +17,8 @@ use std::time::Duration;
 pub(crate) const MISSING_METRIC: &str = "kxed_event_durable_handler_missing_records";
 /// 一次启动至多读 16 页死信；更多时告警注明只扫了前一部分，其余仍由投递路径的 warn 暴露。
 const MAX_PAGES: usize = 16;
+/// 在途记录至多读 512 条（各带输入）；更多时同样注明只扫了前一部分。
+const MAX_IN_FLIGHT: usize = 512;
 const MAX_LOGGED_GROUPS: usize = 32;
 const READ_LIMIT: Duration = Duration::from_secs(5);
 /// 每个进程启动时都扫一遍：逐条回读只给按 code 可能找不回订阅者的死信，并发也有上限。
@@ -30,6 +32,41 @@ pub(crate) struct Unresolved {
 
 pub(crate) async fn scan(service: &TaskService) -> Result<Unresolved, TaskControlError> {
     let mut unresolved = Unresolved::default();
+    dead_letters(service, &mut unresolved).await?;
+    // 第三方存储可以不支持按名字列举；死信的结论照常报告，在途部分记为未扫完。
+    match service
+        .unfinished_inputs::<DurableEventDelivery>(MAX_IN_FLIGHT)
+        .await
+    {
+        Ok((deliveries, full)) => {
+            unresolved.truncated |= full;
+            for group in deliveries.iter().filter_map(in_flight) {
+                *unresolved.groups.entry(group).or_default() += 1;
+            }
+        }
+        Err(error) => {
+            unresolved.truncated = true;
+            tracing::warn!(%error, "in-flight durable deliveries were not scanned at startup; they still warn when they meet a missing subscriber");
+        }
+    }
+    Ok(unresolved)
+}
+
+/// 在途记录还没失败过：指名的订阅者本 binary 找不回，或它改听了另一个 Event，投递时就会按 `HandlerMissing` 或 `EventMismatch` 失败。
+pub(crate) fn in_flight(delivery: &DurableEventDelivery) -> Option<(String, String)> {
+    if delivery.handler == AFTER_COMMIT {
+        return None;
+    }
+    unresolvable(&DurableDeliveryError::HandlerMissing {
+        handler: delivery.handler.clone(),
+        event: delivery.event.clone(),
+    })
+}
+
+async fn dead_letters(
+    service: &TaskService,
+    unresolved: &mut Unresolved,
+) -> Result<(), TaskControlError> {
     let mut query = DeadLetterQuery {
         name: Some(DURABLE_EVENT_NAME.to_owned()),
         after: None,
@@ -52,12 +89,12 @@ pub(crate) async fn scan(service: &TaskService) -> Result<Unresolved, TaskContro
             }
         }
         let Some(next) = page.next else {
-            return Ok(unresolved);
+            return Ok(());
         };
         query.after = Some(next);
     }
     unresolved.truncated = true;
-    Ok(unresolved)
+    Ok(())
 }
 
 /// 列表里的 code 已经排除了业务失败的死信；读不出 code（结果已回收或读页超时）的仍逐条回读。
@@ -114,7 +151,7 @@ pub(crate) fn report(unresolved: &Unresolved) {
             event = %event,
             count,
             truncated = unresolved.truncated,
-            "durable dead letters name a subscriber this binary does not declare; if it was renamed or moved, add aliases = [\"{handler}\"] to its #[on(.., durable, name = \"..\")] and requeue them with TaskService::requeue_dead_letters"
+            "durable dead letters or in-flight deliveries name a subscriber this binary does not declare; if it was renamed or moved, add aliases = [\"{handler}\"] to its #[on(.., durable, name = \"..\")], then in-flight deliveries run and dead letters can be requeued with TaskService::requeue_dead_letters"
         );
     }
     if unresolved.groups.len() > MAX_LOGGED_GROUPS {
