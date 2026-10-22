@@ -13606,15 +13606,16 @@ rg -n 'dropped_lines|KxedLogLinesDropped' -g '*.sh' -g '*.json' -g '*.yaml' -g '
 
 ## fly-manager-actor
 
-引入提交：`e66fd513`（2026-10-21）
+引入提交：`e66fd513`（2026-10-21）、Unreleased
 
-成员守卫上同一个词 `actor` 有三种含义：`with_actor` 收 `FlyActor`，`ManagerGuard::actor()` 返回账户 id，`ManagerFacts` 的 actor 字段装的却是调用者在租户里的角色，同一个值在 `check_grant` 上又叫 `actor_role`。现在 getter 与 setter 同一个类型，角色一律叫 `actor_role`。`GuardBinding` 全部撤回后原样放行任何 guard 的 viewer，停机或回滚之后仍被别处持有的 service 会把另一套用户体系里同号的账户当成自己的；现在撤回后 fail-closed，并新增 `account_id_of(&viewer)` 把 guard 核对与 subject 解析合成一步。
+成员守卫上同一个词 `actor` 有三种含义：`with_actor` 收 `FlyActor`，`ManagerGuard::actor()` 返回账户 id，`ManagerFacts` 的 actor 字段装的却是调用者在租户里的角色，同一个值在 `check_grant` 上又叫 `actor_role`。现在 getter 与 setter 同一个类型，角色一律叫 `actor_role`。`GuardBinding` 全部撤回后原样放行任何 guard 的 viewer，停机或回滚之后仍被别处持有的 service 会把另一套用户体系里同号的账户当成自己的；现在撤回后 fail-closed，并新增 `account_id_of(&viewer)` 把 guard 核对与 subject 解析合成一步。撤回后的拒绝起初也是 `Denied`（403），把 service 已停用说成调用者无权，现在改为 `Unavailable`（503）。
 
 | 改动 | 迁移 |
 |---|---|
 | `ManagerGuard::actor()` 由 `Option<i64>` 改为返回 `Option<FlyActor>`，与 `with_actor` 收到的同一个值 | 自己实现 `AccountAdmin` 时锁行处写 `manager_guard.actor().map(FlyActor::id)` |
 | `ManagerFacts` 的字段 actor 改名 `actor_role`，类型不变 | 构造 `ManagerFacts` 处改字段名 |
 | `GuardBinding` 绑定后全部撤回时 `accepts` 返回 `false`；从未绑定时仍不区分 guard。新增 `GuardBinding::account_id_of(&viewer) -> Result<i64, AccountError>`：先核对 guard 再解析 subject，不通过是 `Denied` | 自写 service 里先 `accepts` 再 `account_id(subject)` 的私有函数改为 `self.guard.account_id_of(viewer)`；停机或回滚之后还要直接用 service 按 viewer 读写的代码改为重新 start，或换一个未绑定的 service |
+| 全部撤回后 `GuardBinding::account_id_of` 返回 `AccountError::Unavailable`，经 `FlyAdmin` 与 `FlyAccounts` 是 503 `fly_account_unavailable`；绑定着别的 guard 时仍是 `Denied` | 按 `Denied` 判断「service 已停止」的代码改判 `Unavailable` |
 | 不经 `actor_of` 校验的构造器写明这一点，现名 `FlyActor::trusted_unchecked(id)`，见 [fly-actor-trusted-unchecked](#fly-actor-trusted-unchecked) | 按 `trusted_unchecked` 搜出每一处，确认 id 来自服务端数据，请求里的 id 改走 `actor_of(&viewer)` |
 
 ```bash

@@ -15,7 +15,7 @@ use std::sync::{Mutex, PoisonError};
 /// let admin = Viewer::authenticated("7").with_guard("admin");
 /// let user = Viewer::authenticated("7").with_guard("user");
 /// let binding = GuardBinding::default();
-/// assert!(binding.accepts(&user));
+/// assert_eq!(binding.account_id_of(&user), Ok(7));
 /// assert!(binding.set("admin"));
 /// assert!(binding.set("admin"));
 /// assert!(!binding.set("user"));
@@ -25,9 +25,9 @@ use std::sync::{Mutex, PoisonError};
 /// binding.clear("admin");
 /// assert_eq!(binding.guard().as_deref(), Some("admin"));
 /// binding.clear("admin");
-/// assert!(!binding.accepts(&admin));
+/// assert_eq!(binding.account_id_of(&admin), Err(AccountError::Unavailable));
 /// assert!(binding.set("user"));
-/// assert!(binding.accepts(&user));
+/// assert_eq!(binding.account_id_of(&user), Ok(7));
 /// ```
 #[derive(Debug, Default)]
 pub struct GuardBinding(Mutex<Binding>);
@@ -82,14 +82,43 @@ impl GuardBinding {
         }
     }
 
-    /// `viewer` 的账户 id：先按 [`Self::accepts`] 核对 guard，再按 [`account_id`] 解析 subject，任一步不通过都是 `Denied`。
+    /// `viewer` 的账户 id：全部撤回后是 `Unavailable`（service 已随停机或回滚停用，不是无权），
+    /// 绑定了别的 guard 或 subject 不是账户 id 时是 `Denied`。
     pub fn account_id_of(&self, viewer: &Viewer) -> Result<i64, AccountError> {
-        if !self.accepts(viewer) {
-            return Err(AccountError::Denied);
+        match &*self.0.lock().unwrap_or_else(PoisonError::into_inner) {
+            Binding::Released => return Err(AccountError::Unavailable),
+            Binding::Bound(name, _) if viewer.guard() != Some(name.as_str()) => {
+                return Err(AccountError::Denied)
+            }
+            Binding::Never | Binding::Bound(..) => {}
         }
         viewer
             .subject()
             .and_then(account_id)
             .ok_or(AccountError::Denied)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 撤回后的 service 是暂停服务而不是拒绝这个人：调用方据 503 稍后重试，据 403 才提示无权。
+    #[test]
+    fn a_released_guard_binding_is_unavailable_and_a_foreign_guard_is_denied() {
+        let admin = Viewer::authenticated("7").with_guard("admin");
+        let shop = Viewer::authenticated("7").with_guard("shop");
+        let binding = GuardBinding::default();
+        assert!(binding.set("admin"));
+        assert_eq!(binding.account_id_of(&shop), Err(AccountError::Denied));
+        let stranger = Viewer::authenticated("007").with_guard("admin");
+        assert_eq!(binding.account_id_of(&stranger), Err(AccountError::Denied));
+        binding.clear("admin");
+        for viewer in [&admin, &shop] {
+            assert_eq!(
+                binding.account_id_of(viewer),
+                Err(AccountError::Unavailable)
+            );
+        }
     }
 }

@@ -128,10 +128,13 @@ async fn rollback_and_shutdown_after_fly_started_release_the_binding() {
     // 停机既卸载了同一个 FlyAccounts（否则再 start 报已安装），也撤回了绑定。
     let mut running = harness(&url, first).boot().await.unwrap();
     running.shutdown().await.unwrap();
-    // 撤回后仍被别处持有的 service 不再按 viewer 读写，原来的 guard 也是 Denied。
+    // 撤回后仍被别处持有的 service 不再按 viewer 读写，原来的 guard 也是 503 的 Unavailable，不说成无权。
     let viewer = Viewer::authenticated("1").with_guard("admin");
     let refused = service.profile(&viewer).await.err();
-    assert!(matches!(refused, Some(AccountError::Denied)), "{refused:?}");
+    assert!(
+        matches!(refused, Some(AccountError::Unavailable)),
+        "{refused:?}"
+    );
     assert!(service.set_guard("shop"), "shutdown released `admin`");
     std::fs::remove_dir_all(directory).unwrap();
 }

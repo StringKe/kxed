@@ -137,7 +137,7 @@ pub trait AccountService: Send + Sync + 'static {
         true
     }
 
-    /// 撤回一次成立的 `set_guard(guard)`，`FlyAccounts` 在停机与回滚时调用；用 [`super::GuardBinding`] 时写 `self.guard.clear(guard)`，全部撤回后 `account_id_of` 一律返回 `Denied`。
+    /// 撤回一次成立的 `set_guard(guard)`，`FlyAccounts` 在停机与回滚时调用；用 [`super::GuardBinding`] 时写 `self.guard.clear(guard)`，全部撤回后 `account_id_of` 一律返回 `Unavailable`。
     fn clear_guard(&self, _guard: &str) {}
 }
 
