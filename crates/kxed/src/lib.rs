@@ -199,6 +199,7 @@ pub mod dispatch {
 pub mod presence {
     pub use crate::context::Broadcast;
     pub use crate::ctx::{AppCtxPresence, AppCtxPush};
+    pub use crate::topic::{TopicMessage, TopicSubscription};
     pub use kxed_core::PushError;
     pub use kxed_presence::{
         BroadcastError, PresenceMember, TopicMembers, TopicMembersError, TopicPresence,

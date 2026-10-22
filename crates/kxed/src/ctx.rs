@@ -3,10 +3,11 @@
 use crate::assembly::Emit;
 use crate::context::{delivering_runtime, presence_runtime, Broadcast};
 use crate::events::push_with_runtime;
+use crate::topic::TopicSubscription;
 use crate::AppCtx;
 use kxed_core::{CloseReason, PushError};
 use kxed_event::Event;
-use kxed_fabric::Uid;
+use kxed_fabric::{Reject, Uid};
 use kxed_presence::{TopicMembers, TopicMembersError, TopicPresence};
 use std::future::Future;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -26,6 +27,11 @@ pub trait AppCtxPush {
     /// # Errors
     /// 只有没有任何目标接纳时返回 `BroadcastError::Rejected`；部分目标被拒时返回 `Ok`，被拒部分计入指标并写 warn。运维命令的进程里总是 `Rejected(Closed)`。
     fn broadcast<E: Event>(&self, topic: &str, event: E) -> Broadcast<E>;
+
+    /// 服务端代码订阅 `topic` 的广播，不经频道规则，本进程与其他进程的 `broadcast` 都以 [`TopicMessage`](crate::presence::TopicMessage) 送达；
+    /// 缓冲 64 条，满时丢新消息并计 `kxed_topic_subscription_drop_total`，丢弃返回值即退订。runtime 不在运行（含运维命令进程）
+    /// 是 `Closed`，topic 超过 65535 字节是 `TooLarge`，本进程 topic 成员数达到上限是 `Busy`。
+    fn subscribe_topic(&self, topic: &str) -> Result<TopicSubscription, Reject>;
 }
 
 impl<C: AsRef<AppCtx> + ?Sized> AppCtxPush for C {
@@ -47,6 +53,13 @@ impl<C: AsRef<AppCtx> + ?Sized> AppCtxPush for C {
 
     fn broadcast<E: Event>(&self, topic: &str, event: E) -> Broadcast<E> {
         Broadcast::new(delivering_runtime(self.as_ref()), topic, event)
+    }
+
+    fn subscribe_topic(&self, topic: &str) -> Result<TopicSubscription, Reject> {
+        if topic.len() > u16::MAX as usize {
+            return Err(Reject::TooLarge);
+        }
+        crate::topic::subscribe(&delivering_runtime(self.as_ref())?, topic)
     }
 }
 

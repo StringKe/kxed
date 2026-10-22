@@ -216,6 +216,12 @@ Notifications that must be confirmed need a client receipt, or a durable Task or
 
 In automated tests, `TestApp`'s `assert_broadcast::<E>(topic, |event| ..)` and `assert_pushed::<E>(uid, |event| ..)`, their `_times` counterparts and `assert_nothing_broadcast()`, `assert_nothing_pushed()` assert which `push` and `broadcast` calls were made, with no WebSocket needed, and `broadcasts::<E>(topic)`, `pushes::<E>(uid)` return the records; to assert the frames a client receives, use `app.ws(path)`, see [broadcast and push assertions in the testing README](../../../crates/kxed/src/testing/README.md#eventbroadcast-与-push-断言).
 
+## Subscribing to a topic on the server
+
+Server code receives topic broadcasts with `ctx.subscribe_topic("rooms.7")?`, for example a background loop that writes the messages of a room into a search index. The returned `TopicSubscription` is a `Stream<Item = TopicMessage>`: read it with `StreamExt::next`, check the Event name with `message.is(name)` and get the value with `message.decode::<E>()?`.
+
+It does not go through the channel rules, and Events `broadcast` to the topic on this process and on other processes are all delivered; it buffers 64 messages in the process, and when it is read too slowly new messages are dropped and counted in `kxed_topic_subscription_drop_total` without affecting the broadcaster; dropping it unsubscribes, and the stream ends after the runtime stops. broadcast is best effort, so work that must be handled reliably is also published by the sender with `ctx.emit(event)` and subscribed with `#[on(E, durable)]`.
+
 ## Channels and the browser client
 
 The browser asks to subscribe to a topic itself, and the server decides with the `App::channel` rules whether to let it in. Once admitted, Events `broadcast` to the topic are delivered as usual:

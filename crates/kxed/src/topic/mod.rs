@@ -12,8 +12,11 @@ use std::sync::{Arc, LazyLock};
 mod channels;
 mod members;
 mod state;
+mod subscription;
 
 pub(crate) use channels::ChannelRules;
+pub(crate) use subscription::subscribe;
+pub use subscription::{TopicMessage, TopicSubscription};
 use state::{TopicPublished, TopicState};
 
 const TOPIC_SHARDS: usize = 64;
@@ -74,6 +77,7 @@ struct TopicRegistry {
     process_rejects: std::sync::atomic::AtomicU64,
     key_rejects: std::sync::atomic::AtomicU64,
     wire_drops: std::sync::atomic::AtomicU64,
+    subscription_drops: std::sync::atomic::AtomicU64,
 }
 
 impl TopicFanout {
@@ -91,6 +95,7 @@ impl TopicFanout {
                 process_rejects: std::sync::atomic::AtomicU64::new(0),
                 key_rejects: std::sync::atomic::AtomicU64::new(0),
                 wire_drops: std::sync::atomic::AtomicU64::new(0),
+                subscription_drops: std::sync::atomic::AtomicU64::new(0),
             }),
         }
     }
@@ -109,6 +114,12 @@ impl TopicFanout {
     /// 某条 sink 的 wire 无法表示这一帧而被单独跳过的次数。
     pub(crate) fn record_wire_drop(&self) {
         self.inner.wire_drops.fetch_add(1, Ordering::Relaxed);
+    }
+
+    pub(crate) fn record_subscription_drop(&self) {
+        self.inner
+            .subscription_drops
+            .fetch_add(1, Ordering::Relaxed);
     }
 
     pub(crate) fn record_connection_reject(&self) {
@@ -243,6 +254,17 @@ impl TopicFanout {
             output,
             "kxed_topic_wire_drop_total {}",
             self.inner.wire_drops.load(Ordering::Relaxed)
+        );
+        help(
+            output,
+            "kxed_topic_subscription_drop_total",
+            "Topic messages dropped because a server-side subscription queue was full.",
+        );
+        let _ = writeln!(output, "# TYPE kxed_topic_subscription_drop_total counter");
+        let _ = writeln!(
+            output,
+            "kxed_topic_subscription_drop_total {}",
+            self.inner.subscription_drops.load(Ordering::Relaxed)
         );
     }
 }

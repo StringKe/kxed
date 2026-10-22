@@ -39,7 +39,7 @@ facade 再导出 `kxed::tracing`、`kxed::serde_json`、`kxed::tokio` 与 `kxed:
 | Event | [`event::AppCtxEvent`]（`ctx.emit(event).await`）、[`event::Emit`]、[`event::EmitError`] |
 | Resident | [`resident::ResidentRef`]、[`resident::ResidentCallError`] |
 | 跨进程调用与失败分类 | `#[dispatch]` 与 [`dispatch::DispatchError`]；[`error::FailureClass`]，业务错误枚举用 `#[derive(CallFailure)]` 声明 code 与分类 |
-| 推送与 topic | [`presence::AppCtxPush`]、[`presence::AppCtxPresence`]、[`presence::TopicMembers`]、[`presence::BroadcastError`] |
+| 推送与 topic | [`presence::AppCtxPush`]、[`presence::AppCtxPresence`]、[`presence::TopicMembers`]、[`presence::BroadcastError`]、服务端订阅 topic 的 [`presence::TopicSubscription`] |
 | 运维命令 | `command::Command`（trait 与同名 derive）、[`command::Output`]、[`command::Record`]、[`command::Table`]、[`command::usage_error`]、`command_group!`，测试用 `App::call` |
 | 配置、密钥与身份 | [`config::ConfigLoader`]、`config::ConfigSection`（trait 与同名 derive）、[`config::Secret`]、[`identity::Identity`] |
 | Plugin、官方插件与测试 | `kxed::plugin`、`kxed::plugins`；测试工具 `kxed::testing` 要打开 facade 的 `testing` feature |

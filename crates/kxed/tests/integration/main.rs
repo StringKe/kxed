@@ -169,6 +169,7 @@ mod sse_revalidation;
 mod startup_log;
 #[cfg(feature = "testing")]
 mod stat_remote;
+mod subscribe_topic;
 #[cfg(feature = "static-files")]
 mod static_files_mounts;
 // livecell 与 livecell_fanout::support 共用同一份裸 HTTP/WS harness，

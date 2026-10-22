@@ -2,7 +2,7 @@
 
 kxed 文档里反复出现的术语在这里各给一两句定义和主文档位置。定义只说明是什么，签名、状态码与流程以主文档为准；每个表格行连链接不超过 600 字符，名字清单类条目按域分成多行。
 
-`actor`、`command`、`Denied` 与 `Forbidden`、`event`、`generation`、`guard`、`kind`、`key`、`notify`、`Notification`、`policy`、`publish`、`resource`、`routes`、`scheme`、`session`、`Table` 与 `Record`、`tenant`、`webhook`、`widget` 与「删除账户」各有几个含义或几种叫法，文末的[多义词](#多义词)逐条分开；`TotpRekey` 在 auth 与 Fly 各有一份同形的类型，`DeadLetter`、`DeadLetterReplay` 与 `RelayReport` 在 Task、notify、search 之间共有字段同名，`AccountProfile` 与 `ViewerProfile` 都描述 Fly 的当前账户（前者是账户页可编辑的记录，后者是只读的展示资料），`Identity` 与 `RequestViewer` 都是 handler 里的请求身份，`AppCtxLivecell` 与 `LivecellAppCtx` 名字只差语序，见[平行类型](#平行类型)；多义词一节另说明 `push`、`broadcast` 与 `notify` 怎么选，含 Livecell runtime 同名而寻址不同的 `push` 与 `broadcast`。
+`actor`、`command`、`Denied` 与 `Forbidden`、`event`、`generation`、`guard`、`kind`、`key`、`notify`、`Notification`、`policy`、`publish`、`resource`、`routes`、`scheme`、`session`、`Table` 与 `Record`、`tenant`、`webhook`、`widget` 与「删除账户」各有几个含义或几种叫法，文末的[多义词](#多义词)逐条分开；`TotpRekey` 在 auth 与 Fly 各有一份同形的类型，`DeadLetter`、`DeadLetterReplay` 与 `RelayReport` 在 Task、notify、search 之间共有字段同名，`AccountProfile` 与 `ViewerProfile` 都描述 Fly 的当前账户（前者是账户页可编辑的记录，后者是只读的展示资料），`Identity` 与 `RequestViewer` 都是 handler 里的请求身份，`AppCtxLivecell` 与 `LivecellAppCtx` 名字只差语序，`TopicMessage` 在 facade 与 Livecell 各有一份、共有字段同名，见[平行类型](#平行类型)；多义词一节另说明 `push`、`broadcast` 与 `notify` 怎么选，含 Livecell runtime 同名而寻址不同的 `push` 与 `broadcast`。
 
 术语按读者分三节：写业务代码的人读第一节；部署和值班的人再读第二节；第三节是框架内部机制，排查 Fabric 与放置问题或改框架时才需要。第一节又分两部分：只写 HTTP、WebSocket、Task、Event 与 Resident 的后端读「后端能力」，用 Livecell、SDUI 或 Fly 写页面时再读「Livecell、SDUI 与 Fly」。每张表里英文术语按字母序在前，中文术语按拼音序在后。
 
@@ -175,6 +175,7 @@ kxed 文档里反复出现的术语在这里各给一两句定义和主文档位
 | TestTcp、TestUdp、TestWs、TestWsError（测试 socket 客户端） | `TestApp` 的业务 TCP、UDP 与 WebSocket 客户端：`TestTcp` 按默认的 `u32le` 长度前缀分帧收发，`TestUdp` 已连到监听地址，`TestWs` 是已握手的 WebSocket 客户端，接收都有 5 秒上限；握手被拒、超时、对端关闭、意外帧与传输错误是 `TestWsError` | [testing README](../crates/kxed/src/testing/README.md#websocket) |
 | TokenScope | 有状态 token 的授权范围：`Account`、`Abilities` 或 `Revoked`，受限 token 的权限是账户权限与 abilities 的交集 | [AUTH](AUTH.md#签发与使用) |
 | topic | `Ws::join(topic)` 加入的命名连接组，成员只登记在连接所在进程；`broadcast(topic, event)` 投递到全部进程上加入了该 topic 的连接，尽力投递、不保证顺序。`ctx.topic_members(topic, limit).await` 返回集群级成员 `TopicMembers`（uid 去重、按字节序），越界或名额不足时返回 `TopicMembersError`；`ctx.topic_connection_count_local(topic)` 数本进程加入该 topic 的连接，同一 uid 的两条连接计 2，不是成员数；本进程的成员由宿主实现的 `TopicMemberSource` 提供。`ctx.broadcast(..)` 返回 `kxed::presence::Broadcast`，`.await` 时才投递、不等客户端确认，`.except(ws.connection_id())` 在发起进程的本机扇出里跳过发送者 | [SPEC 第 8 节](SPEC.md#8-presencepush-和-broadcast)，成员查询见 [kxed-presence 的 topic 成员查询](../capabilities/presence/README.md#topic-成员查询) |
+| TopicSubscription、TopicMessage（服务端订阅 topic） | `ctx.subscribe_topic(topic)?` 返回的 `kxed::presence::TopicSubscription` 是 `Stream<Item = TopicMessage>`：本进程与其他进程 `broadcast` 到这个 topic 的 Event 以 `TopicMessage`（`topic`、Event 名 `name`、JSON `payload`）送达，不经频道规则；缓冲 64 条，满时丢新消息并计 `kxed_topic_subscription_drop_total`，丢弃即退订。与 Livecell 的 `TopicMessage` 是平行类型，见[平行类型](#平行类型) | [WebSocket 教程的服务端订阅 topic](guide/03-websocket.md#服务端订阅-topic) |
 | totp_setup、totp_setup_of、TotpAccounts（TOTP 管理） | `auth` feature 里用户自己管理 TOTP，对应 Laravel Fortify 的两步验证启用、停用与恢复码端点：`with_accounts()` 的账户表用 `ctx.accounts()?.totp_setup()`，自己的账户表实现 `TotpAccounts` 后用 `ctx.totp_setup(accounts)?`，路由挂在 `require_recent_auth` 之后；`TotpSetup::begin` 的结果 `TotpEnrollment` 整体作为 JSON 返回，`uri` 生成二维码，`secret` 供手动输入 | [auth README 的 JSON 应用的 TOTP 管理](../plugins/auth/README.md#json-应用的-totp-管理) |
 | two_factor_login、two_factor_login_of、TwoFactorLogin、TotpSecret | `auth` feature 的 JSON 两步登录，对应 Laravel Fortify 的 two-factor challenge。`with_accounts()` 的账户表与 Fly 账户（`FlyTwoFactor`）写 `ctx.accounts()?.login(..)` 得到 `LoginStep`，启用了 TOTP 时是 `Challenge`，再用 `verify(challenge, code)` 完成；自管账户表实现 `TwoFactorAccounts`（`totp(subject)` 交回已存的 `StoredTotp`：解密后的密钥与最近一次成功的 step），用 `ctx.two_factor_login()?` 的 `TwoFactorLogin`，`TotpSecret` 是应用交回的密钥，已过密码、待做两步验证的登录是 `PendingLogin`；密钥不是合法 base32 或取不到随机数时返回 `TotpError` | [auth README 的 JSON 两步登录](../plugins/auth/README.md#json-两步登录) |
 | Uid | `kxed::net::Uid(Bytes)`：业务自定的用户标识，`Ws::bind` 绑定、`push` 寻址，`&str` 与 `String` 可直接传入；同一 uid 可以同时绑定多条连接。登录用户的 uid 是 `Identity::uid()`，即 `<guard>:<subject>`，自定 uid 不写成这种形状，否则 `push` 返回 `PushError::InvalidGuard` | [SPEC 第 8 节](SPEC.md#8-presencepush-和-broadcast) |
@@ -441,6 +442,12 @@ Fly 的 `kxed::plugins::livecell::fly::ops` 另有 `DeadLetter` 与 `DeadLetterP
 | --- | --- | --- | --- |
 | `Identity` | `kxed::identity`，认证 plugin 提供，`ctx.require_identity().await?` 或 `ctx.identity()` 取 | primary guard 上认证出的身份 | kxed 后端：`ctx.authorize`、`CurrentTenant`、`Identity::uid()` 寻址，交给 Task 时转成 `TaskIdentity` |
 | `RequestViewer` | `kxed::plugins::livecell`，`LivecellPlugin` 提供，handler 参数 | 与 Livecell 首屏同一规则，按 `auth.guard_paths` 取路径所属 guard 的身份 | 收 `&Viewer` 的 Fly 与 Livecell service，例如 `ResourceError::validate_localized(.., viewer)`；解引用到 `Viewer` |
+
+`TopicMessage` 在 facade 与 Livecell 各有一份：Livecell engine 不依赖 kxed-core，同一条 topic 消息只能各写一个类型。共有字段 `topic`、`name`、`payload` 同名同义，都有 `is(name)` 与 `decode::<T>()`，`decode` 的错误随所在一侧不同。
+
+| 名字 | facade（`kxed::presence`） | Livecell（`kxed::plugins::livecell`） |
+| --- | --- | --- |
+| `TopicMessage` | `ctx.subscribe_topic(topic)` 的流送出的一条 `broadcast`，`name` 是 Event 名；`decode` 失败是 500 的 `AppErr` | `LivecellRuntime::publish` 交给订阅页 `info` 的消息，`name` 由发布方给出；`decode` 失败是 `LiveError` |
 
 下面两个名字只差语序，方向相反：`AppCtxLivecell` 是 kxed 上下文取 Livecell 的 ctx 扩展 trait（`ctx.livecell()?`），`LivecellAppCtx` 是 Livecell 页面与 Resource service 取 `AppCtx` 的槽位（`LivecellPlugin::app_ctx()` 发放）。条目是「LivecellAppCtx、AppCtxLivecell」。
 

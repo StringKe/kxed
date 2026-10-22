@@ -368,9 +368,9 @@ crates/kxed/src/
   telemetry/               `telemetry` 配置段与 `otel` feature 下的 OTLP traces、HTTP semconv 指标导出
   testing/                 PluginHarness 再导出与在临时端口启动整个应用的 TestApp：HTTP（http.rs 的匿名请求、client.rs 的 TestClient 与 TestRequest、response.rs 的 TestResponse 断言、auth.rs 的 acting_as）、WebSocket（ws.rs 的 JSON 收发与断言）、TCP 客户端，Task 提交、Event 发布与 broadcast、push 记录（record.rs），提交断言、tasks()、drain_tasks()、perform()（tasks.rs），Event、broadcast 与 push 断言（events.rs），clock()
   tests/                   facade 行为测试
-  topic/                   connection topic membership 与 fanout snapshot；`channels.rs` 是 `App::channel` 的频道规则表
+  topic/                   connection topic membership 与 fanout snapshot；`channels.rs` 是 `App::channel` 的频道规则表，`subscription.rs` 是服务端订阅 `subscribe_topic` 的消息流
   api.rs                   framework Result 与 kxed-core AppErr re-export
-  ctx.rs                   facade 的扩展 trait：AppCtxPush（push、broadcast）、AppCtxPresence（在线查询与 disconnect_user）、AppCtxEvent（emit）
+  ctx.rs                   facade 的扩展 trait：AppCtxPush（push、broadcast、subscribe_topic）、AppCtxPresence（在线查询与 disconnect_user）、AppCtxEvent（emit）
   events.rs                Event websocket frame、push 与 broadcast 适配
   fuzz_entry.rs            `fuzz` feature 下转调入站 request id、traceparent 与 channels 控制帧等解码
   jobs.rs                  Task、Dispatch 与 Resident kind 注册校验

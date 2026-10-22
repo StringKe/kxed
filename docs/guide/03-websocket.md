@@ -216,6 +216,12 @@ ctx.push("alice", ChatPosted { .. }).await?;
 
 自动化测试里用 `TestApp` 的 `assert_broadcast::<E>(topic, |event| ..)`、`assert_pushed::<E>(uid, |event| ..)`、对应的 `_times` 次数断言与 `assert_nothing_broadcast()`、`assert_nothing_pushed()` 断言发出了哪些 `push` 与 `broadcast`，`broadcasts::<E>(topic)` 与 `pushes::<E>(uid)` 取出记录，不必先建 WebSocket；要断言客户端收到的帧时用 `app.ws(path)`，见 [testing README 的 broadcast 与 push 断言](../../crates/kxed/src/testing/README.md#eventbroadcast-与-push-断言)。
 
+## 服务端订阅 topic
+
+服务端代码收 topic 广播用 `ctx.subscribe_topic("rooms.7")?`，例如把房间消息写进搜索索引的后台循环。返回的 `TopicSubscription` 是 `Stream<Item = TopicMessage>`，用 `StreamExt::next` 逐条读，`message.is(name)` 判断 Event 名，`message.decode::<E>()?` 取值。
+
+它不经频道规则，本进程与其他进程 `broadcast` 到这个 topic 的 Event 都送达；进程内缓冲 64 条，读得慢时丢新消息并计 `kxed_topic_subscription_drop_total`，广播方不受影响；丢弃即退订，runtime 停止后流结束。broadcast 尽力投递，要可靠处理的事由发布方另外 `ctx.emit(event)`，用 `#[on(E, durable)]` 订阅。
+
 ## 频道与浏览器客户端
 
 浏览器自己申请订阅 topic，服务端按 `App::channel` 的规则判定是否放行。放行后，`broadcast` 到这个 topic 的 Event 照常送达：
