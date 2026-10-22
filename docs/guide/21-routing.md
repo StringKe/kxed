@@ -137,7 +137,14 @@ Task、Cron 与 Resident 的上下文没有 `route_url` 方法，先用 `ctx.app
 
 `sunset` 早于 `deprecated`、时刻在 1970 年之前，或组里有 WebSocket 路由、没有路由，都是启动错误，`config check` 同样列出。
 
+## 同一 session 的请求串行
+
+同一个浏览器并发提交时，每个请求各自读 session、各自保存，后保存的会覆盖先保存的。开了 `session` 的应用在这类路由上挂 `session_block(lease_duration, wait)`（对应 Laravel 的 `Route::block`），例如 `post(add_to_cart).layer(session_block(Duration::from_secs(10), Duration::from_secs(5)))`：同一 session 的请求排队执行，后一个读到前一个保存的值；等 `wait` 仍轮不到时返回 429 `session_busy`。
+
+`lease_duration` 是一个请求最长占用的时长，到期自动放开，要大于这条路由最长的处理时间。memory、redis、database 三个后端都支持，自定义 session 后端没实现租约时启动失败，细节见 [Session README 的会话锁](../../plugins/session/README.md#会话锁)。
+
 ## 参考
 
 - [SPEC 第 1.1 节](../SPEC.md#11-能力边界)：命名路由、资源路由与 API 弃用响应头的合同
 - [HTTP 路由](02-http.md)：`Router`、`MethodRoute` 与路由分组
+- [Session README 的会话锁](../../plugins/session/README.md#会话锁)：`session_block` 的租约、错误与后端合同

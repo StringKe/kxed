@@ -9,6 +9,7 @@ use std::time::Instant;
 use time::OffsetDateTime;
 use tower_sessions::session_store::{self, Error};
 
+mod lease;
 mod schema;
 
 const TABLE: &str = "kxed_session_records";
@@ -65,17 +66,24 @@ impl SqlSessionStore {
         self.database.get_database_backend()
     }
 
-    async fn sweep(&self, now: i64) -> session_store::Result<()> {
-        let expired = Expr::col("expires_at").lte(now);
+    /// 过期的 record 与租约各删一批；租约行只在持有者没来得及释放时留下。
+    async fn sweep(&self) -> session_store::Result<()> {
+        self.sweep_table(TABLE, "expires_at", now()).await?;
+        self.sweep_table(lease::LEASE_TABLE, "expires_unix_ms", lease::now_unix_ms())
+            .await
+    }
+
+    async fn sweep_table(&self, table: &str, column: &str, now: i64) -> session_store::Result<()> {
+        let expired = Expr::col(column.to_owned()).lte(now);
         let mut delete = Query::delete();
-        delete.from_table(TABLE);
+        delete.from_table(table.to_owned());
         if self.backend() == DbBackend::MySql {
             // MySQL 不支持在 IN 子查询里用 LIMIT，也不能在 DELETE 里读同一张表；它直接支持 DELETE ... LIMIT。
             delete.and_where(expired).limit(EXPIRED_SWEEP_BATCH);
         } else {
             let batch = Query::select()
                 .column("id")
-                .from(TABLE)
+                .from(table.to_owned())
                 .and_where(expired)
                 .limit(EXPIRED_SWEEP_BATCH)
                 .to_owned();
@@ -138,7 +146,7 @@ fn sweep_failed() {
 impl SessionBackend for SqlSessionStore {
     async fn create(&self, key: SessionKey, record: &StoredRecord) -> session_store::Result<bool> {
         // 清理只是顺带的维护，锁等待或语句失败不能让登录与新访客跟着失败。
-        if self.sweep(now()).await.is_err() {
+        if self.sweep().await.is_err() {
             sweep_failed();
         }
         let values = [
@@ -241,5 +249,23 @@ impl SessionBackend for SqlSessionStore {
             None => 0,
         };
         Ok(Some(u64::try_from(live).unwrap_or_default()))
+    }
+
+    fn supports_lease(&self) -> bool {
+        true
+    }
+
+    /// 租约在 `kxed_session_leases` 表，`migrate` 与 record 表一起建。
+    async fn try_lease(
+        &self,
+        key: SessionKey,
+        owner: u128,
+        lease_duration: std::time::Duration,
+    ) -> session_store::Result<bool> {
+        self.insert_lease(key, owner, lease_duration).await
+    }
+
+    async fn release_lease(&self, key: SessionKey, owner: u128) -> session_store::Result<()> {
+        self.delete_lease(key, owner).await
     }
 }

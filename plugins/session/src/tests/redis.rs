@@ -255,3 +255,21 @@ async fn redis_count_scans_every_page() {
     }
     running.shutdown().await.unwrap();
 }
+
+/// 租约键 `kxed:session_lease:*` 用 `SET NX PX` 占用、比对 owner 后删除；只写本用例新建的键，键随租约到期。
+#[tokio::test]
+#[ignore = "requires KXED_TEST_SESSION_REDIS_URL pointing to a dedicated Redis or Valkey"]
+async fn redis_store_session_block_lease_contract() {
+    let url = std::env::var("KXED_TEST_SESSION_REDIS_URL")
+        .expect("set KXED_TEST_SESSION_REDIS_URL to a dedicated Redis or Valkey");
+    let mut running = PluginHarness::new()
+        .config_override("redis.url", url)
+        .plugin(RedisPlugin::new())
+        .boot()
+        .await
+        .unwrap();
+    let pool = running.state::<RedisPool>().unwrap();
+    let store = crate::RedisSessionStore::new(pool.as_ref().clone());
+    super::lease::lease_contract(&store).await;
+    running.shutdown().await.unwrap();
+}

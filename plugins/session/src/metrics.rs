@@ -9,10 +9,23 @@ pub enum SessionBackendOperation {
     Save,
     Load,
     Delete,
+    /// `session_block` 取租约。
+    Lease,
+    /// `session_block` 释放租约。
+    Release,
 }
 
+const OPERATIONS: usize = 6;
+
 impl SessionBackendOperation {
-    pub const ALL: [Self; 4] = [Self::Create, Self::Save, Self::Load, Self::Delete];
+    pub const ALL: [Self; OPERATIONS] = [
+        Self::Create,
+        Self::Save,
+        Self::Load,
+        Self::Delete,
+        Self::Lease,
+        Self::Release,
+    ];
 
     pub fn as_str(self) -> &'static str {
         match self {
@@ -20,6 +33,8 @@ impl SessionBackendOperation {
             Self::Save => "save",
             Self::Load => "load",
             Self::Delete => "delete",
+            Self::Lease => "lease",
+            Self::Release => "release",
         }
     }
 }
@@ -36,7 +51,7 @@ pub(crate) struct EvictionCounters {
 pub struct SessionMetrics {
     evictions: EvictionCounters,
     rejects: Arc<RecordRejects>,
-    backend: Arc<[AtomicU64; 4]>,
+    backend: Arc<[AtomicU64; OPERATIONS]>,
 }
 
 #[derive(Debug, Default)]
@@ -109,7 +124,7 @@ impl SessionMetrics {
     }
 
     pub fn idle_metrics() -> String {
-        render(0, 0, 0, 0, [0; 4])
+        render(0, 0, 0, 0, [0; OPERATIONS])
     }
 }
 
@@ -120,7 +135,13 @@ pub(crate) fn count_sweep_failure() {
     SWEEP_FAILURES.fetch_add(1, Ordering::Relaxed);
 }
 
-fn render(evictions: u64, anonymous: u64, write: u64, load: u64, backend: [u64; 4]) -> String {
+fn render(
+    evictions: u64,
+    anonymous: u64,
+    write: u64,
+    load: u64,
+    backend: [u64; OPERATIONS],
+) -> String {
     let mut output = String::new();
     family(
         &mut output,

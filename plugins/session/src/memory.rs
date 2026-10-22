@@ -4,8 +4,9 @@ use moka::future::Cache;
 use moka::notification::RemovalCause;
 use moka::policy::EvictionPolicy;
 use moka::Expiry;
+use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 use time::OffsetDateTime;
 use tower_sessions::session_store;
@@ -17,7 +18,17 @@ pub struct MemorySessionStore {
     authenticated: Cache<SessionKey, Entry>,
     anonymous: Cache<SessionKey, Entry>,
     counters: EvictionCounters,
+    leases: Arc<Mutex<HashMap<SessionKey, Lease>>>,
 }
+
+#[derive(Debug)]
+struct Lease {
+    owner: u128,
+    until: Instant,
+}
+
+/// 租约只在请求执行期间存在，正常释放后即删除；表大于它时取租约顺带清掉已到期的，未释放的租约不会累积。
+const LEASE_PRUNE_ABOVE: usize = 1_024;
 
 #[derive(Clone, Debug)]
 struct Entry {
@@ -32,6 +43,7 @@ impl MemorySessionStore {
             authenticated: pool(authenticated_capacity, counters.authenticated.clone()),
             anonymous: pool(anonymous_capacity, counters.anonymous.clone()),
             counters,
+            leases: Arc::default(),
         }
     }
 
@@ -120,6 +132,37 @@ impl SessionBackend for MemorySessionStore {
         Ok(Some(
             self.authenticated.entry_count() + self.anonymous.entry_count(),
         ))
+    }
+
+    fn supports_lease(&self) -> bool {
+        true
+    }
+
+    async fn try_lease(
+        &self,
+        key: SessionKey,
+        owner: u128,
+        lease_duration: Duration,
+    ) -> session_store::Result<bool> {
+        let now = Instant::now();
+        let mut leases = self.leases.lock().unwrap_or_else(PoisonError::into_inner);
+        if leases.len() > LEASE_PRUNE_ABOVE {
+            leases.retain(|_, lease| lease.until > now);
+        }
+        if leases.get(&key).is_some_and(|lease| lease.until > now) {
+            return Ok(false);
+        }
+        let until = now + lease_duration;
+        leases.insert(key, Lease { owner, until });
+        Ok(true)
+    }
+
+    async fn release_lease(&self, key: SessionKey, owner: u128) -> session_store::Result<()> {
+        let mut leases = self.leases.lock().unwrap_or_else(PoisonError::into_inner);
+        if leases.get(&key).is_some_and(|lease| lease.owner == owner) {
+            leases.remove(&key);
+        }
+        Ok(())
     }
 }
 

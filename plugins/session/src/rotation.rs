@@ -20,6 +20,7 @@ use tower_sessions::session::Id;
 use tower_sessions::Expiry;
 
 use crate::cookie_keys::{Reissue, Reissued, Reissuer};
+use crate::lock::Leases;
 use crate::{Session, SessionError};
 
 tokio::task_local! {
@@ -134,6 +135,7 @@ pub(crate) fn around<L>(
     session: L,
     cookie: RotatedCookie,
     reissuer: Option<Arc<Reissuer>>,
+    leases: Option<Leases>,
 ) -> PublicHttpGraphs
 where
     L: Layer<Delivery<Route>> + Clone + Send + Sync + 'static,
@@ -145,6 +147,7 @@ where
         session,
         cookie: Arc::new(cookie),
         reissuer,
+        leases,
     })
 }
 
@@ -155,6 +158,7 @@ struct SessionStack<L> {
     session: L,
     cookie: Arc<RotatedCookie>,
     reissuer: Option<Arc<Reissuer>>,
+    leases: Option<Leases>,
 }
 
 impl<L, S> Layer<S> for SessionStack<L>
@@ -167,6 +171,7 @@ where
         let guarded = crate::failure::BackendGuard::new(self.session.layer(Delivery {
             inner,
             cookie: Arc::clone(&self.cookie),
+            leases: self.leases.clone(),
         }));
         Reissue::new(guarded, self.reissuer.clone())
     }
@@ -178,6 +183,7 @@ where
 pub(crate) struct Delivery<S> {
     inner: S,
     cookie: Arc<RotatedCookie>,
+    leases: Option<Leases>,
 }
 
 impl<S> Service<Request> for Delivery<S>
@@ -193,7 +199,10 @@ where
         self.inner.poll_ready(context)
     }
 
-    fn call(&mut self, request: Request) -> Self::Future {
+    fn call(&mut self, mut request: Request) -> Self::Future {
+        if let Some(leases) = &self.leases {
+            request.extensions_mut().insert(leases.clone());
+        }
         let Some(session) = request
             .extensions()
             .get::<tower_sessions::Session>()

@@ -161,6 +161,29 @@ impl SessionRecords {
     pub(crate) fn backend_kind(&self) -> &'static str {
         self.backend.kind()
     }
+
+    pub(crate) fn supports_lease(&self) -> bool {
+        self.backend.supports_lease()
+    }
+
+    pub(crate) async fn try_lease(
+        &self,
+        key: SessionKey,
+        owner: u128,
+        lease_duration: std::time::Duration,
+    ) -> session_store::Result<bool> {
+        let leased = self.backend.try_lease(key, owner, lease_duration);
+        self.call(SessionBackendOperation::Lease, leased).await
+    }
+
+    pub(crate) async fn release_lease(
+        &self,
+        key: SessionKey,
+        owner: u128,
+    ) -> session_store::Result<()> {
+        let released = self.backend.release_lease(key, owner);
+        self.call(SessionBackendOperation::Release, released).await
+    }
 }
 
 #[async_trait::async_trait]

@@ -3,12 +3,17 @@ use futures_util::stream::{BoxStream, StreamExt};
 use kxed_plugin_redis::fred::prelude::{ClientLike, Expiration, KeysInterface, SetOptions};
 use kxed_plugin_redis::fred::types::config::Options;
 use kxed_plugin_redis::fred::types::scan::Scanner;
+use kxed_plugin_redis::fred::types::{ClusterHash, CustomCommand};
 use kxed_plugin_redis::RedisPool;
+use std::time::Duration;
 use tower_sessions::session_store::{self, Error};
 
 const KEY_PREFIX: &str = "kxed:session:";
 const SCAN_PATTERN: &str = "kxed:session:*";
 const SCAN_PAGE: u32 = 1_000;
+/// 不落在 `SCAN_PATTERN` 里，`session stat` 不把租约数成 session。
+const LEASE_PREFIX: &str = "kxed:session_lease:";
+const RELEASE: &str = r#"if redis.call("GET", KEYS[1]) == ARGV[1] then return redis.call("DEL", KEYS[1]) end return 0"#;
 
 /// 经官方 Redis pool 保存 session record。读取用 `GETRANGE` 最多取 `max_bytes + 1` 字节，
 /// 超限记录不会整条进入进程内存；record 按 `EXAT` 到期，不按容量淘汰。
@@ -124,4 +129,61 @@ impl SessionBackend for RedisSessionStore {
         }
         Ok(Some(total))
     }
+
+    fn supports_lease(&self) -> bool {
+        true
+    }
+
+    /// `SET NX PX` 只发一次：重发的 NX 会撞上自己刚写的值而误判为已被占用，断连按不可用返回。
+    async fn try_lease(
+        &self,
+        session: SessionKey,
+        owner: u128,
+        lease_duration: Duration,
+    ) -> session_store::Result<bool> {
+        let once = Options {
+            max_attempts: Some(1),
+            ..Options::default()
+        };
+        let lease_ms = i64::try_from(lease_duration.as_millis())
+            .unwrap_or(i64::MAX)
+            .max(1);
+        let reply = self
+            .pool
+            .with_options(&once)
+            .set::<Option<String>, _, _>(
+                lease_key(session),
+                owner_text(owner),
+                Some(Expiration::PX(lease_ms)),
+                Some(SetOptions::NX),
+                false,
+            )
+            .await
+            .map_err(backend_error)?;
+        Ok(reply.is_some())
+    }
+
+    /// 比对 owner 再删要原子执行，用 `EVAL`；按第 3 个参数（键名）选 Cluster 槽位。
+    async fn release_lease(&self, session: SessionKey, owner: u128) -> session_store::Result<()> {
+        let eval = CustomCommand::new_static("EVAL", ClusterHash::Offset(2), false);
+        let args = vec![
+            RELEASE.to_owned(),
+            "1".to_owned(),
+            lease_key(session),
+            owner_text(owner),
+        ];
+        self.pool
+            .custom::<i64, _>(eval, args)
+            .await
+            .map(|_| ())
+            .map_err(backend_error)
+    }
+}
+
+fn lease_key(session: SessionKey) -> String {
+    format!("{LEASE_PREFIX}{session}")
+}
+
+fn owner_text(owner: u128) -> String {
+    format!("{owner:032x}")
 }

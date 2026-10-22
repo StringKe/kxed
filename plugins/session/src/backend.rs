@@ -2,6 +2,7 @@ use crate::SessionKey;
 use std::fmt::Debug;
 use std::future::Future;
 use std::pin::Pin;
+use std::time::Duration;
 use time::OffsetDateTime;
 use tower_sessions::session_store;
 
@@ -59,6 +60,37 @@ pub trait SessionBackend: Debug + Send + Sync + 'static {
     fn count(&self) -> impl Future<Output = session_store::Result<Option<u64>>> + Send {
         async { Ok(None) }
     }
+
+    /// 是否实现了 `try_lease` 与 `release_lease`；路由挂了 `session_block` 而它为 `false` 时 plugin start 失败。
+    fn supports_lease(&self) -> bool {
+        false
+    }
+
+    /// `key` 上没有未到期的租约时以 `owner` 占用 `lease_duration` 并返回 `true`，已被占用返回 `false`。
+    /// 租约到期后自动失效，持有者崩溃或没来得及释放时别的请求最多等一个 `lease_duration`。
+    fn try_lease(
+        &self,
+        key: SessionKey,
+        owner: u128,
+        lease_duration: Duration,
+    ) -> impl Future<Output = session_store::Result<bool>> + Send {
+        let _ = (key, owner, lease_duration);
+        async { Err(lease_unsupported()) }
+    }
+
+    /// 只删除 `owner` 自己持有的租约；租约已到期或已被别人占用时什么也不做。
+    fn release_lease(
+        &self,
+        key: SessionKey,
+        owner: u128,
+    ) -> impl Future<Output = session_store::Result<()>> + Send {
+        let _ = (key, owner);
+        async { Err(lease_unsupported()) }
+    }
+}
+
+fn lease_unsupported() -> session_store::Error {
+    session_store::Error::Backend("this session backend does not implement leases".to_owned())
 }
 
 type Boxed<'a, T> = Pin<Box<dyn Future<Output = session_store::Result<T>> + Send + 'a>>;
@@ -70,6 +102,9 @@ pub(crate) trait ErasedBackend: Debug + Send + Sync + 'static {
     fn load(&self, key: SessionKey, max_bytes: usize) -> Boxed<'_, LoadedRecord>;
     fn delete(&self, key: SessionKey) -> Boxed<'_, ()>;
     fn count(&self) -> Boxed<'_, Option<u64>>;
+    fn supports_lease(&self) -> bool;
+    fn try_lease(&self, key: SessionKey, owner: u128, lease_duration: Duration) -> Boxed<'_, bool>;
+    fn release_lease(&self, key: SessionKey, owner: u128) -> Boxed<'_, ()>;
     /// 实现类型的短名，`session stat` 的 backend 列。
     fn kind(&self) -> &'static str;
 }
@@ -93,6 +128,18 @@ impl<B: SessionBackend> ErasedBackend for B {
 
     fn count(&self) -> Boxed<'_, Option<u64>> {
         Box::pin(SessionBackend::count(self))
+    }
+
+    fn supports_lease(&self) -> bool {
+        SessionBackend::supports_lease(self)
+    }
+
+    fn try_lease(&self, key: SessionKey, owner: u128, lease_duration: Duration) -> Boxed<'_, bool> {
+        Box::pin(SessionBackend::try_lease(self, key, owner, lease_duration))
+    }
+
+    fn release_lease(&self, key: SessionKey, owner: u128) -> Boxed<'_, ()> {
+        Box::pin(SessionBackend::release_lease(self, key, owner))
     }
 
     fn kind(&self) -> &'static str {

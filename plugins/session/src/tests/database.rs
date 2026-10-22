@@ -143,3 +143,15 @@ async fn the_embedded_database_accepts_the_default_or_the_database_value() {
         );
     }
 }
+
+/// 租约表随 record 表在 start 时建好，SQLite 上的租约满足与其他内置后端相同的合同。
+#[tokio::test]
+async fn the_database_store_session_block_lease_contract() {
+    let mut running = harness().boot().await.unwrap();
+    let database = running.require_state::<DatabaseConnection>().unwrap();
+    let store = crate::SqlSessionStore::new((*database).clone())
+        .await
+        .unwrap();
+    super::lease::lease_contract(&store).await;
+    running.shutdown().await.unwrap();
+}

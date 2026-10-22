@@ -34,11 +34,11 @@ async fn sessions(database: sea_orm::DatabaseConnection) -> Result<SessionPlugin
 }
 ```
 
-`migrate` 建 `kxed_session_records` 表与 `expires_at` 索引，可以和业务迁移放进同一个事务。表与索引都已存在时它只读目录、不执行 DDL；缺结构时 PostgreSQL 在带 5s `lock_timeout` 的事务里建，写事务持锁超过上限时启动失败，不排在锁队列里阻塞后续 session 写入。create 前顺带清理至多 64 条过期行，每次 create 因此多一次 DELETE 往返；清理失败计入 `kxed_session_sweep_failure_total`，warn 按进程每 10 秒至多一条，字段 `suppressed` 是其间省略的次数，这次 create 照常写入。save 只改写未过期的行，logout 之后晚到的保存不会让 session 复活。共享数据库按 `Shared` 处理；内存 SQLite 按 `ProcessLocal` 处理（`is_process_local()` 为真，`session.backend = "database"` 按 `database.url` 判定），集群中未在 `fabric.allow_process_local` 列出 `session` 时启动失败。
+`migrate` 建 `kxed_session_records` 表与 `expires_at` 索引、[会话锁](#会话锁)的 `kxed_session_leases` 表与 `expires_unix_ms` 索引，可以和业务迁移放进同一个事务。表与索引都已存在时它只读目录、不执行 DDL；缺结构时 PostgreSQL 在带 5s `lock_timeout` 的事务里建，写事务持锁超过上限时启动失败，不排在锁队列里阻塞后续 session 写入。create 前顺带清理两张表各至多 64 条过期行，每次 create 因此多两次 DELETE 往返；清理失败计入 `kxed_session_sweep_failure_total`，warn 按进程每 10 秒至多一条，字段 `suppressed` 是其间省略的次数，这次 create 照常写入。save 只改写未过期的行，logout 之后晚到的保存不会让 session 复活。共享数据库按 `Shared` 处理；内存 SQLite 按 `ProcessLocal` 处理（`is_process_local()` 为真，`session.backend = "database"` 按 `database.url` 判定），集群中未在 `fabric.allow_process_local` 列出 `session` 时启动失败。
 
-`SessionBackend` 是字节级接口：`create` 只在键不存在时写入并返回是否成功，`save` 覆盖，`load(key, max_bytes)` 返回 `Missing`、`Oversized` 或原始字节 `Encoded`，`delete` 删除。写入参数 `StoredRecord` 带编码后的字节、到期时间与 `SessionClass`。record 的 JSON 编码、解码和大小门禁都在 `SessionRecords` 里完成，backend 不接触 `Record`。
+`SessionBackend` 是字节级接口：`create` 只在键不存在时写入并返回是否成功，`save` 覆盖，`load(key, max_bytes)` 返回 `Missing`、`Oversized` 或原始字节 `Encoded`，`delete` 删除；`supports_lease`、`try_lease` 与 `release_lease` 是[会话锁](#会话锁)的可选租约原语，缺省不支持。写入参数 `StoredRecord` 带编码后的字节、到期时间与 `SessionClass`。record 的 JSON 编码、解码和大小门禁都在 `SessionRecords` 里完成，backend 不接触 `Record`。
 
-backend 收到的键是 `SessionKey`：cookie 里 session id 的 SHA-256 摘要，文本形式是 64 位小写十六进制，与 token 只存摘要同一口径。`SessionRecords` 在调用 backend 前算出它，编码后的字节里 `id` 固定写 0，读出时填回 cookie 带来的 id。SQL 表的 `id` 列、Redis 键名和自定义 backend 因此都只见到摘要，读库或备份外流时拼不出可用的 cookie，`plaintext` 模式也一样。`SessionRecords` 实现 Tower Sessions 的 `SessionStore`，`SessionRecords::new(backend)` 使用默认上限，可直接交给 `Session::new` 在 handler 之外读写同一个 backend。`SessionBackend` 的四个方法写成 `async fn`。
+backend 收到的键是 `SessionKey`：cookie 里 session id 的 SHA-256 摘要，文本形式是 64 位小写十六进制，与 token 只存摘要同一口径。`SessionRecords` 在调用 backend 前算出它，编码后的字节里 `id` 固定写 0，读出时填回 cookie 带来的 id。SQL 表的 `id` 列、Redis 键名和自定义 backend 因此都只见到摘要，读库或备份外流时拼不出可用的 cookie，`plaintext` 模式也一样。`SessionRecords` 实现 Tower Sessions 的 `SessionStore`，`SessionRecords::new(backend)` 使用默认上限，可直接交给 `Session::new` 在 handler 之外读写同一个 backend。`SessionBackend` 的四个必需方法与可选的租约方法都写成 `async fn`（`supports_lease` 除外）。
 
 `kxed::plugins::session` 只是同一 package 的便利 re-export。
 
@@ -118,6 +118,38 @@ async fn signup_page(session: Session) -> Result<String, AppErr> {
 }
 ```
 
+## 会话锁
+
+同一个 session 的并发请求各自载入 record、各自保存，后保存的覆盖先保存的。需要串行的路由挂 `session_block(lease_duration, wait)`（对应 Laravel 的 `Route::block`）：带 session cookie 的请求先在 backend 上以这个 session 的 `SessionKey` 取租约，取到才进入 handler，没有 cookie 的请求拿到新 id，不与任何请求共享 record，直接放行。租约在 session 层保存 record 之后才释放，下一个请求读到的是上一个请求保存后的 record；外层（例如认证）在取到租约之前已经载入过 record、本次还没改动时，取到租约后重新载入一次。
+
+| 情形 | 结果 |
+|---|---|
+| `wait` 内没取到租约 | 429，code `session_busy`，`Retry-After: 1`，handler 不执行 |
+| 取或放租约时 backend 出错或超过 `session.backend_timeout` | 取租约失败为 503 `session_unavailable`；释放失败只记 `kxed_session_backend_error_total{operation="release"}` 与限频 warn，租约到期后自动失效 |
+| handler 运行超过 `lease_duration` | 租约到期失效，同一 session 的下一个请求不再等它；租约不续期，`lease_duration` 要大于该路由最长的处理时间 |
+| 请求被 `server.http.handler_timeout` 取消、handler panic 或响应阶段保存失败 | 另起任务释放租约，不必等到期 |
+| 路由上有 `session_block` 而 backend 不支持租约 | plugin start 失败，错误写出 backend 类型 |
+| `lease_duration` 为 0 或任一时长超过 1 小时 | `session_block` panic；写在 `App::routes` 闭包里时成为启动错误 |
+
+等待按 10ms 起、倍增到 200ms 的间隔轮询，不占连接。三个内置后端都支持租约：`MemorySessionStore` 存在进程内（memory 后端本来就只在单进程内共享 session）；`RedisSessionStore` 用键 `kxed:session_lease:<SessionKey>`，`SET NX PX` 只发一次，释放用比对 owner 再删除的 `EVAL`，这些键不在 `session stat` 的 `kxed:session:*` 扫描范围内；`SqlSessionStore` 用 `kxed_session_leases` 表（`id`、`owner`、`expires_unix_ms`），按应用时钟判定到期，过期行随 create 前的清理分批删除。自定义 `SessionBackend` 要支持时实现 `supports_lease`（返回 `true`）、`try_lease(key, owner, lease_duration)` 与 `release_lease(key, owner)`：`try_lease` 只在没有未到期租约时占用并返回 `true`，`release_lease` 只删 `owner` 自己的租约。
+
+```rust
+use kxed_core::AppErr;
+use kxed_plugin_session::{session_block, Session};
+use std::time::Duration;
+
+async fn add_to_cart(session: Session) -> Result<String, AppErr> {
+    let count = session.get::<u64>("cart_items").await?.unwrap_or(0) + 1;
+    session.insert("cart_items", count).await?;
+    Ok(count.to_string())
+}
+
+let router = axum::Router::<()>::new().route(
+    "/cart",
+    axum::routing::post(add_to_cart).layer(session_block(Duration::from_secs(10), Duration::from_secs(5))),
+);
+```
+
 ## Record 与 memory 边界
 
 所有内置或 custom backend 都经过 `SessionRecords`。create 与 save 把 record 编码成 JSON，写入缓冲超过 `session.max_record_bytes` 时立即停止，返回 store encode error，Tower Sessions 将请求转换为 `500` 且不发送 session cookie；写入 backend 的字节就是被计量的字节。load 把上限交给 backend，backend 只按原始字节长度判断超限，超限时返回 `Oversized` 而不返回内容；`Encoded` 结果超过上限同样按超限处理，超限记录从不进入解码。adapter 从 backend 删除超限记录并按 session 不存在处理，Tower Sessions 随后为该请求换发新 session id；删除失败时返回 store error。这样收紧 `session.max_record_bytes` 或滚动升级期间上限不一致时，受影响用户丢失旧 session 数据但可以重新登录，不会在 record 到期前持续失败。JSON 解码失败的记录（存储损坏或格式不兼容）同样按 session 不存在处理：adapter 先删除该记录，再记一条不含记录内容的 `warn` 日志，请求获得新 session id；删除失败时返回 store error。
@@ -185,7 +217,7 @@ Plugin start 发布 `SessionMetrics`。`render_metrics()` 输出下表四个 fam
 | `kxed_session_evict_total` | 进程内 `MemorySessionStore` 已登录池因容量淘汰 session | 不含到期与显式删除；直接使用 `MemorySessionStore` 时读 `MemorySessionStore::evict_total()` |
 | `kxed_session_anonymous_evict_total` | 同一 `MemorySessionStore` 的匿名池因容量淘汰 session | 不含到期与显式删除；直接使用 `MemorySessionStore` 时读 `MemorySessionStore::anonymous_evict_total()` |
 | `kxed_session_record_reject_total{operation}` | `SessionRecords` 的拒绝：`operation="write"` 是 create 或 save 超过 `session.max_record_bytes`；`operation="load"` 是 backend 按原始字节报告超限 record 并被删除 | `record_write_reject_total()` 与 `record_load_reject_total()` 分别读取 |
-| `kxed_session_backend_error_total{operation}` | backend 调用返回的错误与超过 `session.backend_timeout` 的调用，`operation` 为 `create`、`save`、`load` 或 `delete`；经 `SessionReader` 的读取同样计入 `load` | 编码失败与大小拒绝不计入；`backend_error_total(SessionBackendOperation::Load)` 这样按枚举读取单项 |
+| `kxed_session_backend_error_total{operation}` | backend 调用返回的错误与超过 `session.backend_timeout` 的调用，`operation` 为 `create`、`save`、`load`、`delete`，或 `session_block` 取租约的 `lease` 与释放租约的 `release`；经 `SessionReader` 的读取同样计入 `load` | 编码失败与大小拒绝不计入；`backend_error_total(SessionBackendOperation::Load)` 这样按枚举读取单项 |
 | `kxed_session_sweep_failure_total` | 进程内任一 `SqlSessionStore`（含 `session.backend = "database"` 与 `FlyAccountPlugin::database` 内部构造的）在 create 前清理过期行失败，这次 create 照常写入 | 不随 store 区分；`SessionMetrics::sweep_failure_total()` 读取 |
 
 Moka 在后续读写的维护步骤里结算淘汰，两个淘汰计数随之推进。Redis、SQL 与自定义后端的淘汰由各自 backend 负责，这两个计数保持 0。

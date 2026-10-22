@@ -9,6 +9,7 @@ mod database;
 mod flash;
 mod http;
 mod keys;
+mod lease;
 mod limits;
 mod metrics;
 #[cfg(feature = "storage-redis")]

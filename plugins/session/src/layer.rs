@@ -24,6 +24,15 @@ pub(crate) fn build_transform(
     let metrics = SessionMetrics::new(evicted);
     let store = SessionRecords::configured(backend, config.record_limits(), metrics.clone());
     let handle = crate::SessionReader::new(store.clone());
+    if crate::lock::requested() && !store.supports_lease() {
+        return Err(PluginError::message(format!(
+            "session_block needs a session backend with leases, but {} does not implement SessionBackend::try_lease; use the memory, redis or database backend or implement the lease methods",
+            store.backend_kind()
+        )));
+    }
+    let leases = store
+        .supports_lease()
+        .then(|| crate::lock::Leases(store.clone()));
     let mut layer = SessionManagerLayer::new(store)
         .with_name(config.cookie.name.clone())
         .with_path(config.cookie.path.clone())
@@ -45,21 +54,21 @@ pub(crate) fn build_transform(
     let transform: HttpTransform = match keys {
         None => {
             let cookie = rotated(Protection::Plaintext);
-            Box::new(move |graphs| rotation::around(graphs, layer, cookie, None))
+            Box::new(move |graphs| rotation::around(graphs, layer, cookie, None, leases))
         }
         Some(keys) if keys.private => {
             let key = keys.current.clone();
             let cookie = rotated(Protection::Private(key.clone()));
             let layer = layer.with_private(key);
             let reissuer = Reissuer::new(&config.cookie.name, keys);
-            Box::new(move |graphs| rotation::around(graphs, layer, cookie, reissuer))
+            Box::new(move |graphs| rotation::around(graphs, layer, cookie, reissuer, leases))
         }
         Some(keys) => {
             let key = keys.current.clone();
             let cookie = rotated(Protection::Signed(key.clone()));
             let layer = layer.with_signed(key);
             let reissuer = Reissuer::new(&config.cookie.name, keys);
-            Box::new(move |graphs| rotation::around(graphs, layer, cookie, reissuer))
+            Box::new(move |graphs| rotation::around(graphs, layer, cookie, reissuer, leases))
         }
     };
     Ok(InstalledStore {

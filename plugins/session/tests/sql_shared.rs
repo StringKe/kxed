@@ -6,7 +6,9 @@ use axum::http::Request;
 use axum::routing::get;
 use axum::Router;
 use http_body_util::BodyExt;
-use kxed_core::testing::{PluginHarness, RunningPluginHarness, EVENT_LIMIT};
+use kxed_core::testing::{
+    PluginHarness, RunningPluginHarness, EVENT_LIMIT, STORAGE_SETTLE, UNTESTED_LEASE,
+};
 use kxed_core::ProcessTopology;
 use kxed_plugin_seaorm::SeaOrmPlugin;
 use kxed_plugin_session::tower_sessions::session::Id;
@@ -95,6 +97,55 @@ async fn shared_database_session_contract() {
     assert!(two.create(created, &record(b"new", later)).await.unwrap());
     assert!(!exists(&first, expired).await);
     one.delete(created).await.unwrap();
+    first.close().await.unwrap();
+    second.close().await.unwrap();
+}
+
+async fn until_async(what: &str, mut ready: impl AsyncFnMut() -> bool) {
+    tokio::time::timeout(STORAGE_SETTLE, async {
+        while !ready().await {
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .unwrap_or_else(|_| panic!("{what} did not settle within STORAGE_SETTLE"));
+}
+
+/// 两个连接池上的 `session_block` 租约：同一 key 只有一个持有者，只有持有者能释放，1ms 租约到期后另一边接手。
+#[tokio::test]
+#[ignore = "requires KXED_TEST_SESSION_DATABASE_URL pointing to an isolated PostgreSQL, MySQL or TiDB test database"]
+async fn shared_database_session_block_leases() {
+    let url = std::env::var("KXED_TEST_SESSION_DATABASE_URL")
+        .expect("set KXED_TEST_SESSION_DATABASE_URL to an isolated test database");
+    let _schema = SCHEMA.read().await;
+    let first = Database::connect(&url).await.unwrap();
+    let second = Database::connect(&url).await.unwrap();
+    SqlSessionStore::migrate(&first).await.unwrap();
+    let one = SqlSessionStore::new(first.clone()).await.unwrap();
+    let two = SqlSessionStore::new(second.clone()).await.unwrap();
+    assert!(one.supports_lease());
+
+    let key = fresh();
+    assert!(one.try_lease(key, 1, UNTESTED_LEASE).await.unwrap());
+    assert!(!two.try_lease(key, 2, UNTESTED_LEASE).await.unwrap());
+    two.release_lease(key, 2).await.unwrap();
+    assert!(!two.try_lease(key, 2, UNTESTED_LEASE).await.unwrap());
+    one.release_lease(key, 1).await.unwrap();
+    assert!(two.try_lease(key, 2, UNTESTED_LEASE).await.unwrap());
+    two.release_lease(key, 2).await.unwrap();
+
+    let expiring = fresh();
+    let held = fresh();
+    let short = std::time::Duration::from_millis(1);
+    assert!(one.try_lease(expiring, 1, short).await.unwrap());
+    assert!(one.try_lease(held, 1, UNTESTED_LEASE).await.unwrap());
+    until_async("an expired lease", async || {
+        two.try_lease(expiring, 2, UNTESTED_LEASE).await.unwrap()
+    })
+    .await;
+    assert!(!two.try_lease(held, 2, UNTESTED_LEASE).await.unwrap());
+    two.release_lease(expiring, 2).await.unwrap();
+    one.release_lease(held, 1).await.unwrap();
     first.close().await.unwrap();
     second.close().await.unwrap();
 }

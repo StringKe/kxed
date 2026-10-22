@@ -69,8 +69,8 @@ pub(crate) fn kind(error: &Error) -> &'static str {
     }
 }
 
-/// 位于 session 层外侧：先还原内层为下发新 ID 暂报成 200 的 5xx，再在本次请求的 backend 调用失败且结果是 500 时改为 503，
-/// 客户端据此区分存储暂时不可用与请求本身的错误。
+/// 位于 session 层外侧：record 已保存，先释放 `session_block` 的租约，再还原内层为下发新 ID 暂报成 200 的 5xx，
+/// 最后在本次请求的 backend 调用失败且结果是 500 时改为 503，客户端据此区分存储暂时不可用与请求本身的错误。
 #[derive(Clone)]
 pub(crate) struct BackendGuard<S> {
     inner: S,
@@ -106,6 +106,9 @@ where
                 })
                 .await;
             let Ok(mut response) = response;
+            if let Some(held) = response.extensions_mut().remove::<crate::lock::HeldLease>() {
+                held.release().await;
+            }
             crate::rotation::restore_status(&mut response);
             if failed && response.status() == StatusCode::INTERNAL_SERVER_ERROR {
                 *response.status_mut() = StatusCode::SERVICE_UNAVAILABLE;

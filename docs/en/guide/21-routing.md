@@ -137,7 +137,14 @@ Put an API version that is going away into a group: `deprecated(since)` makes it
 
 A `sunset` earlier than `deprecated`, a time before 1970, or a group with WebSocket routes or no routes is a startup error, and `config check` lists it too.
 
+## Serializing requests of one session
+
+When one browser submits concurrently, each request reads the session and saves it on its own, and the later save overwrites the earlier one. With `session` enabled, put `session_block(lease_duration, wait)` (Laravel's `Route::block`) on such routes, for example `post(add_to_cart).layer(session_block(Duration::from_secs(10), Duration::from_secs(5)))`: requests of the same session run one after another, and the later one reads what the earlier one saved; a request that still has no turn after `wait` gets 429 `session_busy`.
+
+`lease_duration` is the longest time one request holds the session; the lease expires on its own after it, so make it longer than the slowest handling of the route. The memory, redis and database backends all support it, and a custom session backend without leases fails startup; see [the session lock in the Session README](../../../plugins/session/README.md#会话锁).
+
 ## Reference
 
 - [SPEC section 1.1](../../SPEC.md#11-能力边界): the named route, resource route and API deprecation header contracts
 - [HTTP routes](02-http.md): `Router`, `MethodRoute` and route groups
+- [The session lock in the Session README](../../../plugins/session/README.md#会话锁): the leases, errors and backend contract of `session_block`
