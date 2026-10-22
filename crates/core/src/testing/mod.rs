@@ -153,6 +153,7 @@ impl PluginHarness {
         manager.provide_framework_state(self.topology)?;
         manager.provide_framework_state(WsRoutes::default())?;
         manager.provide_framework_state(crate::command::StatSections::default())?;
+        manager.provide_framework_state(crate::ManagementRoutes::default())?;
         for provide in self.initial_state {
             provide(&mut manager)?;
         }

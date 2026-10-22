@@ -2,7 +2,7 @@
 
 本文写 kxed 的一次版本发布从准备到核对的全部步骤。门禁命令的含义见 [贡献指南](../CONTRIBUTING.md#本地门禁)，变更记录的写法见 [CHANGELOG](../CHANGELOG.md)。
 
-workspace 里没有 `publish = false` 的 28 个 crate 一起发版，共用根 `Cargo.toml` 的 `[workspace.package] version`。
+workspace 里没有 `publish = false` 的 29 个 crate 一起发版，共用根 `Cargo.toml` 的 `[workspace.package] version`。
 
 当前 kxed 不发布到 crates.io，也不打版本 tag：应用按 [README 快速开始](../README.md#快速开始) 从 git 仓库依赖，用 `Cargo.lock` 或 `rev` 固定 commit。一次推送前的发布检查只做下文第 1、4、5、6 步：第 2、3 步会把 `## [Unreleased]` 定成版本号并提升 workspace 版本，与「破坏性变化留在 Unreleased、不打版本」的约定冲突，它们与第 7 至 11 步、「发布后核对」只在决定发布到 crates.io 时才执行。
 
@@ -38,7 +38,7 @@ workspace 里没有 `publish = false` 的 28 个 crate 一起发版，共用根 
 | 0 | `kxed-chitchat`、`kxed-fred`（在 `third_party/chitchat`、`third_party/fred` 目录运行 `cargo publish`：副本不属于根 workspace，没有根锁可以 `--locked`；已改回上游版本时跳过） |
 | 1 | `kxed-macros`、`kxed-plugin-seaorm-macros`、`kxed-i18n` |
 | 2 | `kxed-core` |
-| 3 | `kxed-fabric`、`kxed-task`、`kxed-plugin-redis`、`kxed-plugin-seaorm`、`kxed-plugin-object-store`、`kxed-plugin-http-client`、`kxed-plugin-openapi`、`kxed-plugin-templates`、`kxed-plugin-i18n`、`kxed-livecell` |
+| 3 | `kxed-fabric`、`kxed-task`、`kxed-plugin-redis`、`kxed-plugin-seaorm`、`kxed-plugin-object-store`、`kxed-plugin-http-client`、`kxed-plugin-openapi`、`kxed-plugin-inspect`、`kxed-plugin-templates`、`kxed-plugin-i18n`、`kxed-livecell` |
 | 4 | `kxed-event`、`kxed-presence`、`kxed-resident`、`kxed-plugin-cache`、`kxed-plugin-security`、`kxed-plugin-session`、`kxed-plugin-search`、`kxed-plugin-notify`、`kxed-livecell-sdui` |
 | 5 | `kxed-plugin-auth`、`kxed-livecell-fly` |
 | 6 | `kxed-plugin-authz` |

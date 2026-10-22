@@ -594,7 +594,7 @@ App::new().policy::<AuthPrincipal>(Impersonation(staff));
 
 ## 队列页与死信页
 
-Fly 带两个运维 Resource，对应 Laravel Horizon 的队列页与失败任务页：`ops::QueuesResource`（导航与标题是「队列」，地址 `{panel}/queues`）与 `ops::DeadLettersResource`（「死信」，地址 `{panel}/dead-letters`）。Fly 不依赖 kxed-task，两页的数据经 trait `ops::QueueAdmin` 取得：facade 在 `livecell-fly` feature 下用 `TaskService` 实现它，由一个在 Task 之后、应用 plugin 之前启动的私有 plugin 以 `Arc<dyn QueueAdmin>` 放进 AppState；不经 kxed 使用 Fly 的宿主自己实现这个 trait。
+Fly 带两个 Task 运维 Resource，对应 Laravel Horizon 的队列页与失败任务页（另一个运维页是下一节的请求记录页）：`ops::QueuesResource`（导航与标题是「队列」，地址 `{panel}/queues`）与 `ops::DeadLettersResource`（「死信」，地址 `{panel}/dead-letters`）。Fly 不依赖 kxed-task，两页的数据经 trait `ops::QueueAdmin` 取得：facade 在 `livecell-fly` feature 下用 `TaskService` 实现它，由一个在 Task 之后、应用 plugin 之前启动的私有 plugin 以 `Arc<dyn QueueAdmin>` 放进 AppState；不经 kxed 使用 Fly 的宿主自己实现这个 trait。
 
 两个类型都用 `new(admin, operators, role_of)` 构造：`operators` 是运维范围 `Operators`，`role_of` 是一个异步闭包，给出 viewer 在当前租户里的角色。`operators` 的 `roles` 为空或名字不合账户名规则时返回 `OperatorsError`。`with_panels` 回调拿不到 AppState，所以两页在应用自己的 plugin 里取得并交给一个 `Panel`，账户句柄与 runtime 同样从 AppState 取：
 
@@ -652,6 +652,33 @@ impl Plugin for OpsPanel {
 - 每次写入成功写一条 target 为 `kxed::livecell` 的 info 日志 `Fly ops page write`，字段 `action`（`queue.pause`、`queue.resume`、`dead_letter.replay`、`dead_letter.purge`）、`guard`、`subject` 与 `targets`（队列名或任务 ID）。批量重放的 `targets` 只列这次实际重放的任务；中途失败时停下之前已重放的部分照样记一条，再报错。
 
 不做吞吐图表与实时刷新：读数在进入页面、翻页与每次操作后重取，趋势看 `/metrics` 接入的 Prometheus 与仓库自带的 Grafana 面板，见 [observability](../deploy/observability/README.md)。页面结构不合用时照这两个类型自己实现 `ResourceContract`，数据同样经 `QueueAdmin`。
+
+## 请求记录页
+
+`ops::InspectResource` 是只读的运维 Resource，对应 Laravel Telescope 的请求页：导航与标题是「请求记录」，地址 `{panel}/requests`。数据来自 [kxed-plugin-inspect](../plugins/inspect/README.md) 的进程内缓冲。Fly 不依赖这个 plugin，经 trait `ops::RequestLog` 取数：facade 在 `livecell-fly` 与 `inspect` 两个 feature 都开启、`InspectPlugin` 正在记录时，由一个在应用 plugin 之前启动的私有 plugin 以 `Arc<dyn RequestLog>` 放进 AppState；应用没注册 `InspectPlugin` 或记录关闭（release 构建没写 `inspect.enabled = true`）时 AppState 里没有它，应用的 plugin 据此不挂这一页。不经 kxed 使用 Fly 的宿主自己实现这个 trait。
+
+构造与队列页相同：`InspectResource::new(log, operators, role_of)`，取得方式接在上面的 `OpsPanel` 里：
+
+<!-- 不编译：接在上文 OpsPanel 的 start 里，accounts、operators、role_of 与 runtime 同上 -->
+```rust,ignore
+use kxed::plugins::livecell::fly::ops::{InspectResource, RequestLog};
+
+let mut panel = Panel::new("ops", "/ops", accounts);
+if let Some(log) = ctx.app_state().get::<Arc<dyn RequestLog>>() {
+    let requests = InspectResource::new((*log).clone(), operators.clone(), role_of.clone());
+    panel = panel.resource(requests.map_err(|error| error.to_string())?);
+}
+```
+
+| 视图 | 内容 |
+| --- | --- |
+| 列表 | 新的在前，按游标向后翻页：收到时间（按查看者的时区显示）、方法、路由模板、状态码（2xx 绿、3xx 蓝、4xx 黄、5xx 红）、耗时毫秒、SQL 语句数、SQL 耗时毫秒与可复制的请求 ID |
+| 详情 | 请求 ID、方法、路由、状态码与两项耗时，按形状合并的 SQL 语句（语句、次数、耗时、失败次数），请求处理期间的告警与错误（级别、来源、内容）与未保留的告警条数 |
+
+- `access` 只放运维，判定与队列页同一个：调用者当前租户是 `Operators::tenant`，且 `role_of` 给出的角色属于 `Operators::roles`。列表与详情各在每次 mount 时重判，其他人在导航里看不到这一项，直接打开列表或详情地址得到 403 结果页；没有新建、编辑、删除与动作。
+- 还没有业务请求时列表显示空态；读取面返回错误时表格显示读取失败与重试，不显示成空表。详情的记录已被环形缓冲淘汰时是找不到。
+- 记录只在持有进程的内存里：N>1 部署每个页面连接看到的是渲染它的那个进程处理过的请求，不是全集群；进程重启后清空。要看全集群的请求链路时开 `otel` feature，在 OpenTelemetry Collector 里按 trace 查。
+- 页面只显示路由模板、方法、状态码与 `x-request-id`，不显示 query string、请求头与请求体；SQL 只有语句形状，没有绑定参数。字段与上限见 [inspect README 的记录什么](../plugins/inspect/README.md#记录什么)。
 
 ## Resource 与页面
 

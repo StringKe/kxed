@@ -83,6 +83,7 @@ impl TransportPlugin {
         }));
         let separate_ws = ws_listener.is_some();
         let separate_mgmt = management_listener.is_some();
+        let plugin_operations = plugin_management_routes(&runtime, separate_mgmt)?;
         // 公开连接关闭时 HTTP listener 本身就是 operations HTTP，此时即使另有管理端口也没有业务面需要隔离。
         let public_health = if separate_mgmt && self.public_enabled {
             AxumRouter::new()
@@ -123,8 +124,13 @@ impl TransportPlugin {
             public_options,
         );
         if let Some((mgmt_listener, _)) = management_listener {
+            let operations = super::super::node_stat::router(&runtime)?;
+            let operations =
+                catch_route_conflict(|| operations.merge(plugin_operations)).map_err(|panic| {
+                    PluginError::message(format!("management routes conflict: {panic}"))
+                })?;
             let router = track_http_requests(
-                health.merge(bound_operations(super::super::node_stat::router(&runtime)?)),
+                health.merge(bound_operations(operations)),
                 runtime.clone(),
                 self.grpc.clone(),
                 HttpListener::Operations,
@@ -199,6 +205,18 @@ fn spawn_http(
     let shutdown = runtime.shutdown_tx.subscribe();
     let served = http_serve(listener, router, shutdown, scope, limit, options);
     runtime.tasks.lock().push(RuntimeTask::Http(served));
+}
+
+/// plugin 经 `ManagementRoutes` 登记的端点只挂在分离的运维端口；没有运维端口时不挂到业务端口，写一条 warn 说明它们不可达。
+fn plugin_management_routes(runtime: &Runtime, separate: bool) -> PluginResult<AxumRouter> {
+    let Some(routes) = runtime.plugin_state.get::<kxed_core::ManagementRoutes>() else {
+        return Ok(AxumRouter::new());
+    };
+    let (router, count) = routes.seal()?;
+    if count > 0 && !separate {
+        tracing::warn!(target: "kxed::runtime", count, "plugin management routes are not served because server.management.bind is not set; they are never mounted on the business port");
+    }
+    Ok(router)
 }
 
 fn bound_operations(router: AxumRouter) -> AxumRouter {

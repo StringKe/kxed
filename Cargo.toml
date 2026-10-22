@@ -20,6 +20,7 @@ members = [
     "plugins/authz",
     "plugins/i18n",
     "plugins/i18n/catalog",
+    "plugins/inspect",
     "plugins/object-store",
     "plugins/redis",
     "plugins/seaorm",
@@ -70,6 +71,7 @@ default-members = [
     "plugins/authz",
     "plugins/i18n",
     "plugins/i18n/catalog",
+    "plugins/inspect",
     "plugins/object-store",
     "plugins/redis",
     "plugins/seaorm",
@@ -132,6 +134,7 @@ kxed-plugin-authz = { version = "0.1.0", path = "plugins/authz" }
 kxed-plugin-cache = { version = "0.1.0", path = "plugins/cache" }
 kxed-plugin-http-client = { version = "0.1.0", path = "plugins/http-client" }
 kxed-plugin-i18n = { version = "0.1.0", path = "plugins/i18n" }
+kxed-plugin-inspect = { version = "0.1.0", path = "plugins/inspect" }
 kxed-plugin-livecell = { version = "0.1.0", path = "plugins/livecell/plugin" }
 kxed-plugin-notify = { version = "0.1.0", path = "plugins/notify" }
 kxed-plugin-object-store = { version = "0.1.0", path = "plugins/object-store" }

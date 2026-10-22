@@ -201,12 +201,17 @@ impl Logging {
         })
     }
 
-    /// 写 stdout 或 [`Logging::file`] 给的文件，非阻塞，缓冲满时丢新行并计入 [`LogGuard::line_drop_total`]。
+    /// 写 stdout 或 [`Logging::file`] 给的文件，非阻塞，缓冲满时丢新行并计入 [`LogGuard::line_drop_total`]；
+    /// `inspect` feature 下同时装上 `kxed::plugins::inspect::layer()`。
     pub fn init(self) -> Result<LogGuard, LoggingError> {
         self.env_filter()?;
         let (writer, worker) = self.writer()?;
         let counter = LogDropCounter(writer.error_counter());
-        let layers = filtered_layers(&self.filter, self.format, writer, self.layers)?;
+        #[cfg_attr(not(feature = "inspect"), allow(unused_mut))]
+        let mut layers = filtered_layers(&self.filter, self.format, writer, self.layers)?;
+        // 请求记录层带自己的过滤器，不受上面的日志过滤器约束；没有 `InspectPlugin` 在记录时它挡下全部事件。
+        #[cfg(feature = "inspect")]
+        layers.push(Box::new(kxed_plugin_inspect::layer()));
         #[cfg(feature = "otel")]
         if let Some(settings) = &self.telemetry {
             let telemetry = crate::telemetry::install(settings, &self.filter, layers)?;

@@ -20,6 +20,18 @@ fn record(info: &Info<'_>) {
         "outcome" => outcome
     )
     .record(info.elapsed.as_secs_f64());
+    statement_executed(info);
+}
+
+/// 在执行语句的请求 span 内写一条 TRACE，进程内请求记录（`kxed-plugin-inspect`）据此统计每个请求的语句；
+/// 只带占位符形式的 SQL 文本与耗时，绑定参数 `statement.values` 不进日志。
+fn statement_executed(info: &Info<'_>) {
+    tracing::trace!(
+        sql = info.statement.sql.as_str(),
+        elapsed_ms = info.elapsed.as_secs_f64() * 1000.0,
+        failed = info.failed,
+        "SQL statement executed"
+    );
 }
 
 /// label 只取语句的首个关键字并归到固定集合：SQL 文本与绑定参数不进指标，序列数不随业务语句增长。

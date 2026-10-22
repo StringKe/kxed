@@ -103,6 +103,7 @@ impl App {
         plugins.provide_framework_state(repository)?;
         plugins.provide_framework_state(kxed_core::WsRoutes::default())?;
         plugins.provide_framework_state(kxed_core::command::StatSections::default())?;
+        plugins.provide_framework_state(kxed_core::ManagementRoutes::default())?;
         plugins.provide_framework_state(kxed_core::HttpDrainSignal::default())?;
         let webhook_sources = self.webhook_sources.iter().copied();
         plugins.provide_framework_state(WebhookSources::new(webhook_sources))?;

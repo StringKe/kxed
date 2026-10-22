@@ -97,6 +97,7 @@ plugins/                   optional facade feature 选入的官方 integration p
     locales/               内置的 en 与 zh-CN 校验文案，应用目录同名 key 覆盖
     src/                   I18nPlugin、i18n 配置段与 handler 参数 RequestLanguage
     tests/                 配置、HTTP 协商与 lifecycle 的集成测试
+  inspect/                 进程内请求调试记录：tracing Layer、有界环形缓冲与运维端口的 `/inspect/requests`
   notify/                  站内信、在线推送的 outbox relay、死信与运维命令
   object-store/            S3 兼容对象存储连接、typed config 与 lifecycle
   openapi/                 utoipa OpenAPI 文档生成、`routes!` 登记、文档 JSON 与 API 参考页
@@ -193,7 +194,7 @@ crates/core/src/
   report/                  ErrorReporter 与 ErrorEvent 错误上报合同、ctx.report 业务上报入口、有界队列与上报线程
   request/                 sealed pipeline、RequestContext、GuardName、Identity、IdentitySet、hooks、转发头解析与 ClientIp extractor、navigation.rs 的页面导航 HTML 判定 accepts_html 与站内回跳校验 local_return_path，以及 tenant/ 的 TenantId、CurrentTenant 与 tenant_route layer
   testing/                 feature-gated Plugin、request 与 WebSocket 路由 harness，共享测试期限常量（limits.rs）、TestClock（clock.rs）与恶意回跳样本 HOSTILE_RETURN_PATHS（return_paths.rs）
-  transport/               ConnectionSink 写入面 SPI、Ws/WsFrame handler 句柄与 WsRoutes 路由表
+  transport/               ConnectionSink 写入面 SPI、Ws/WsFrame handler 句柄、WsRoutes 路由表与运维端口的 ManagementRoutes
   capability.rs            ProcessCapabilities 进程 capability 开关
   clock.rs                 应用读到的当前时间 now() 与 instant()，测试的 TestClock 在进程内前移或冻结它
   ctx.rs                   kernel 的扩展 trait：全部上下文共用的 AppCtxAccess 与取 Crypto、Signer、Webhook 的 AppCtxCrypto
@@ -220,6 +221,7 @@ crates/core/src/
 - handler 用 `AppCtx` 取 typed state、config 与 identity，用 `AppErr` 返回 HTTP 状态，两者都不需要 facade；`Ws` 等其他上下文经 `AppCtxAccess` 用同一组方法；
 - `#[derive(ConfigSection)]` 由 core 从 `kxed-macros` 再导出，展开到 core 根路径的 `ConfigSection`、`ConfigError` 与登记宏；
 - WebSocket 路由从 framework state 里的 `WsRoutes` 注册，handler 签名是 `Fn(Ws) -> Future<Output = Result<(), AppErr>>`，路由表在全部 `start` 之后、第一个 `ready` 之前 seal 一次，`/healthz`、`/readyz`、`/metrics` 与重复路径被拒；
+- 运维端口的 plugin 端点从 framework state 里的 `ManagementRoutes`（`crates/core/src/transport/management.rs`）登记，facade 在 transport 的 `ready` 里 seal 一次并只合进分离的运维端口，`/healthz`、`/readyz`、`/metrics`、`/stat` 与重复路径被拒；
 - `Ws` 的写入面是 object-safe 的 `ConnectionSink`，实现由 host runtime 提供，core 因此不认识任何具体连接类型；
 - core 不拥有 listener、连接实现、成员身份、Task queue、Event fan-out 或 Presence route。
 
@@ -406,6 +408,7 @@ HTTP、WebSocket、TCP 和 UDP 不各自成为独立 package。`protocol/http/`�
 | `plugins/cache` | `cache`、`cache-redis` | `kxed::plugins::cache` | Moka；可选 `kxed-plugin-redis` |
 | `plugins/http-client` | `http-client` | `kxed::plugins::http_client` | `kxed-plugin-http-client`：`HttpClientPlugin` 共享连接池、`AppCtxHttp`、`HttpClientError` 失败分类与幂等重试；`testing` feature 提供 `HttpFake` |
 | `plugins/i18n` | `i18n` | `kxed::plugins::i18n` | `kxed-plugin-i18n`：`I18nPlugin`、应用唯一一份语言清单的 `i18n` typed config、handler 参数 `RequestLanguage` 与它读的 `LanguageSetup`；依赖 `kxed-i18n`（`plugins/i18n/catalog`，Fluent 目录与语言协商，不依赖 `kxed-core`） |
+| `plugins/inspect` | `inspect` | `kxed::plugins::inspect` | `kxed-plugin-inspect`：`InspectPlugin`、`InspectConfig`、进程内环形缓冲 `InspectedRequests` 与带自己过滤器的 tracing Layer `layer()`；`src/layer/` 从 facade 的 `http.request` span、业务响应事件与 `kxed-plugin-seaorm` 的语句事件累积每个请求的摘要，`src/shape.rs` 把 SQL 规整成语句形状，`src/http.rs` 是经 `kxed-core` 的 `ManagementRoutes` 挂在运维端口的 `GET /inspect/requests`；facade 的 `inspect` feature 让 `Logging::init` 装上 Layer |
 | `plugins/notify` | `notify`，驱动由 `seaorm-*` 选择 | `kxed::plugins::notify` | `kxed-plugin-notify`：`Notification`、`Channels`、`Recipient`，站内信表、outbox relay 与死信，`AppCtxNotify`；在线推送经 kxed-core `push_spi`，由 facade `assembly/notify_push/` 注入 |
 | `plugins/object-store` | `object-store` | `kxed::plugins::object_store` | `kxed-plugin-object-store`：S3 兼容对象存储连接与本机目录后端、`AppCtxObjectStore`、签名 URL、分段读写与句柄的读写缓冲额度（`object_store.read_buffer_bytes`、`object_store.write_buffer_bytes`）、分页列举、带单段 `Range` 的附件下载与内联显示、上传文件写入（`FilePartStore`，feature `multipart`）；`src/store/range.rs` 的 `fuzz_entry` 只在 `fuzz` feature 下编译，供 target `object_range_header` 使用 |
 | `plugins/openapi` | `openapi` | `kxed::plugins::openapi` | `kxed-plugin-openapi`：utoipa 6 与 utoipa-axum，`OpenApiPlugin`、`routes!`，以及只在 crate 路径导出、facade 不再导出的 `RouteDocs`；facade `Router::api` 用它把登记的路由文档交给 plugin，`kxed-core` 的 `openapi` feature 给分页类型与 `AppErr` 提供 schema |
@@ -434,11 +437,11 @@ Fly 账户命令在 `plugins/livecell/plugin/src/fly/commands/`（`mod.rs` 放�
 
 内置成员页与用户管理页在 `plugins/livecell/fly/src/account/resources/`：`mod.rs` 放两页共用的调用者判定、密码确认与列，`roles.rs` 放 `TenantRoles`、`TenantRole`、`Operators` 与核对 `OperatorsError`，`recent.rs` 放 mount 内复用读数的缓存，`admin_log.rs` 写两页授予或改变访问的写入日志，`members/` 与 `users/` 各有 `mod.rs`（合同与操作）与 `presentation.rs`（表格、表单、详情与动作声明），开通租户在 `plugins/livecell/fly/src/account/resources/users/provision.rs`；host 侧取得入口是 `plugins/livecell/plugin/src/fly/resources.rs` 的 `FlyAccounts::members_resource` 与 `users_resource`，`with_roles` 与 `with_operators` 的登记与预检在 `plugins/livecell/plugin/src/fly/session/roles.rs`。
 
-内置队列页与死信页在 `plugins/livecell/fly/src/ops/`：`admin.rs` 是数据面 trait `QueueAdmin` 与它交出的 `QueueStatus`、`DeadLetter`、`DeadLetterPage`，`gate.rs` 是运维页面共用的开放判定（`Operators` 加应用给出的角色），`queues.rs` 与 `dead_letters.rs` 各是一页的合同、呈现与动作；`QueueAdmin` 的 `TaskService` 实现与发布它的私有 plugin 在 `crates/kxed/src/assembly/fly_queue_admin/mod.rs`，由默认 assembly 在 `livecell-fly` 下注册在 Task 之后、应用 plugin 之前。
+内置队列页与死信页在 `plugins/livecell/fly/src/ops/`：`admin.rs` 是数据面 trait `QueueAdmin` 与它交出的 `QueueStatus`、`DeadLetter`、`DeadLetterPage`，`gate.rs` 是运维页面共用的开放判定（`Operators` 加应用给出的角色），`queues.rs` 与 `dead_letters.rs` 各是一页的合同、呈现与动作；`QueueAdmin` 的 `TaskService` 实现与发布它的私有 plugin 在 `crates/kxed/src/assembly/fly_queue_admin/mod.rs`，由默认 assembly 在 `livecell-fly` 下注册在 Task 之后、应用 plugin 之前。请求记录页 `inspect.rs` 读 `requests.rs` 的数据面 trait `RequestLog` 与它交出的 `InspectedRequest`、`InspectedStatement`、`InspectedLog`；包装 `kxed-plugin-inspect` 缓冲的实现与发布它的私有 plugin 在 `crates/kxed/src/assembly/fly_inspect/mod.rs`，由默认 assembly 在 `livecell-fly` 与 `inspect` 下注册在应用 plugin 之前。
 
 `plugins/seaorm/src/audit/` 拥有业务实体审计：`stamp.rs` 盖章与删除拒绝，`batch.rs` 批量写入、软删除与可见性查询，`schema.rs` 建表列，`registry.rs` 启动时的 id 类型族检查；`plugins/seaorm/macros/` 只做字段注入与 trait 生成。开启任一 `seaorm-*` feature 时 facade 的 `kxed::audit` 指向该模块与宏，否则指向 `kxed_core::audit`。
 
-`plugins/seaorm/src/tenant/` 拥有 `TenantScoped` 与按租户的读写：`mod.rs` 把可信租户转成租户列的值并给出查询条件，`write.rs` 是 `insert_in`、`update_in`、`save_in`、`delete_in`、`update_many_in`、`update_checked_in` 的盖章与回读校验，`builders.rs` 是 `#[tenant]` 生成的同名固有方法背后的带租户 builder，`insert.rs` 是 `TenantInsert` 与 `TenantInsertMany`，`conflict.rs` 是两者共用的带租户条件的冲突处理（PostgreSQL 与 SQLite 的 DO UPDATE WHERE、MySQL 与 TiDB 逐列按租户取值的 ON DUPLICATE KEY UPDATE）与冲突结局映射，`write.rs` 另有 `TenantUpdateMany`。`kxed::tenant` 在开启任一 `seaorm-*` feature 时指向该模块与宏，否则只再导出 `kxed_core` 的 `TenantId`、`CurrentTenant` 与 `tenant_route`。`query_metrics.rs` 拥有 `kxed_database_query_duration_seconds`，池 gauge 在 `health.rs` 的健康探测里导出。
+`plugins/seaorm/src/tenant/` 拥有 `TenantScoped` 与按租户的读写：`mod.rs` 把可信租户转成租户列的值并给出查询条件，`write.rs` 是 `insert_in`、`update_in`、`save_in`、`delete_in`、`update_many_in`、`update_checked_in` 的盖章与回读校验，`builders.rs` 是 `#[tenant]` 生成的同名固有方法背后的带租户 builder，`insert.rs` 是 `TenantInsert` 与 `TenantInsertMany`，`conflict.rs` 是两者共用的带租户条件的冲突处理（PostgreSQL 与 SQLite 的 DO UPDATE WHERE、MySQL 与 TiDB 逐列按租户取值的 ON DUPLICATE KEY UPDATE）与冲突结局映射，`write.rs` 另有 `TenantUpdateMany`。`kxed::tenant` 在开启任一 `seaorm-*` feature 时指向该模块与宏，否则只再导出 `kxed_core` 的 `TenantId`、`CurrentTenant` 与 `tenant_route`。`query_metrics.rs` 拥有 `kxed_database_query_duration_seconds` 与每条语句在请求 span 内的 TRACE 事件（`kxed-plugin-inspect` 据此统计），池 gauge 在 `health.rs` 的健康探测里导出。
 
 `plugins/seaorm/src/config/` 拥有 `DatabaseConfig` 与 `database.connections.<name>`，其中 `named.rs` 负责具名连接的配置继承与校验；`plugins/seaorm/src/named.rs` 拥有具名连接池的建池、ready 检查、周期探测与关池，以及 `NamedConnections` state；`transaction.rs` 拥有冲突重放事务；`lock_version.rs` 拥有 `LockVersion` 与 `update_checked`；`capability.rs` 拥有 `DatabaseCapability`。`plugins/seaorm/macros/src/column.rs` 是 `#[tenant]` 与 `#[lock_version]` 共用的字符串参数解析，`lock.rs` 是 `#[lock_version]` 的展开，含生成的 `update_checked` 固有方法，`binding.rs` 生成 `#[tenant]` 与 `#[audit]` 实体的 `RouteBinding`；`stack.rs` 让 `#[audit]`、`#[tenant]` 与 `#[lock_version]` 里先展开的一个取走另外两个一起展开，由它决定 `update_checked` 带不带租户参数、`RouteBinding` 是否带租户条件与排除软删除行。
 

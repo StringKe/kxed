@@ -11,6 +11,7 @@
 | [kxed-plugin-cache](cache/README.md) | `cache`、`cache-redis` | `Cache` 句柄；`cache.backend` 选择 Moka 有界本地 cache 或经 Redis 全集群共享 |
 | [kxed-plugin-http-client](http-client/README.md) | `http-client` | 出站 HTTP 客户端：start 时建共享连接池，handler、Task 与 durable 订阅经 `AppCtxHttp` 用 `ctx.http()?` 调第三方 API；`HttpClientError` 按失败分类转状态码，只重发可重发的结局，每次尝试受 handler 或 Task 剩余期限约束；`testing` feature 带测试替身 `HttpFake` |
 | [kxed-plugin-i18n](i18n/README.md) | `i18n` | HTTP/JSON handler 的多语言文案与唯一一份语言清单 `i18n.*`：`I18nPlugin` 加载 `i18n.dir` 下的 Fluent 目录，handler 参数 `RequestLanguage` 协商语言并取文案，Livecell 读同一份清单；目录与协商在不依赖 kxed runtime 的 [kxed-i18n](i18n/catalog/README.md)，Livecell 共用它 |
+| [kxed-plugin-inspect](inspect/README.md) | `inspect` | 请求调试记录：tracing Layer 把最近 `inspect.max_entries` 个业务请求的摘要（路由模板、状态码、耗时、`x-request-id`、SQL 语句形状与耗时、WARN 以上日志）存进进程内环形缓冲，运维端口提供 `GET /inspect/requests`，开了 `livecell-fly` 时可挂 Fly 请求记录页；release 构建要写 `inspect.enabled = true` 才记录 |
 | [kxed-plugin-notify](notify/README.md) | `notify`，驱动由 `seaorm-*` 选择 | 通知：站内信随业务事务落库，在线推送经 outbox relay 按租约投递，带死信与运维命令 |
 | [kxed-plugin-object-store](object-store/README.md)（`object-store/`） | `object-store` | 对象存储：`object_store.s3.*` 连接 S3 兼容存储，`object_store.local.root` 改用本机目录，start 时把 `ObjectStoreClient` 放进 AppState，handler 经 `AppCtxObjectStore` 取用，大对象走签名 URL 或分段读写；`livecell-object-store` 以它承载上传 |
 | [kxed-plugin-openapi](openapi/README.md) | `openapi` | OpenAPI 文档：handler 上写 `#[utoipa::path]`，`router.api(routes!(..))` 同时登记路由与文档，文档挂在 `openapi.path`，可选 API 参考页 |

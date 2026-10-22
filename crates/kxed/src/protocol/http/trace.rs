@@ -150,6 +150,19 @@ pub(crate) fn access(finished: &Finished<'_>, client_ip: Option<IpAddr>) {
     );
 }
 
+/// 业务请求产生响应头时在请求 span 内写一条 TRACE，进程内请求记录（`kxed-plugin-inspect` 的 Layer）由它得到状态码与耗时；
+/// 没有 subscriber 关心这一级时不进入 span。耗时取带小数的毫秒，亚毫秒的请求也有读数。
+pub(crate) fn response(span: &tracing::Span, status: StatusCode, elapsed: Duration) {
+    if tracing::enabled!(tracing::Level::TRACE) {
+        let _entered = span.enter();
+        tracing::trace!(
+            status = status.as_u16(),
+            elapsed_ms = elapsed.as_secs_f64() * 1000.0,
+            "HTTP response produced"
+        );
+    }
+}
+
 #[cold]
 #[inline(never)]
 pub(crate) fn slow_request(finished: &Finished<'_>, ended: Instant) {

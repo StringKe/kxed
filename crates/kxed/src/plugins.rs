@@ -91,6 +91,15 @@ pub mod i18n {
     };
 }
 
+#[cfg(feature = "inspect")]
+#[cfg_attr(docsrs, doc(cfg(feature = "inspect")))]
+pub mod inspect {
+    pub use kxed_plugin_inspect::{
+        layer, InspectConfig, InspectPlugin, InspectedLog, InspectedRequest, InspectedRequests,
+        InspectedStatement, MAX_ENTRIES,
+    };
+}
+
 #[cfg(feature = "livecell")]
 #[cfg_attr(docsrs, doc(cfg(feature = "livecell")))]
 pub mod livecell {

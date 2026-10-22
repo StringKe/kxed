@@ -128,6 +128,7 @@ impl HttpRequestGuard {
             self.server_error(response, ended);
         }
         if self.labels.business {
+            crate::protocol::http::trace::response(&self.span, status, elapsed);
             let limits = &self.runtime.limits;
             let slow = limits.http_slow_request_threshold;
             let slow = !slow.is_zero() && elapsed > slow;

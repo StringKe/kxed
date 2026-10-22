@@ -15,6 +15,7 @@ mod log;
 mod prune;
 mod slow_statement;
 mod sqlite;
+mod statement_trace;
 
 #[cfg(feature = "postgres")]
 pub(crate) const CONFIGURED_URL: &str = "postgres://alice:secret@localhost/example";

@@ -3073,6 +3073,7 @@ dependencies = [
  "kxed-plugin-cache",
  "kxed-plugin-http-client",
  "kxed-plugin-i18n",
+ "kxed-plugin-inspect",
  "kxed-plugin-livecell",
  "kxed-plugin-notify",
  "kxed-plugin-object-store",
@@ -3625,6 +3626,23 @@ dependencies = [
  "tempfile",
  "tokio",
  "tower",
+]
+
+[[package]]
+name = "kxed-plugin-inspect"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "form_urlencoded",
+ "http-body-util",
+ "kxed-core",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tower",
+ "tracing",
+ "tracing-subscriber",
 ]
 
 [[package]]

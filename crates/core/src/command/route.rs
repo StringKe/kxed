@@ -11,10 +11,12 @@ pub enum RouteKind {
     Mount,
     /// 一个 gRPC service 下的全部方法，路径是 `/<package.Service>/*`。
     Grpc,
+    /// plugin 经 `ManagementRoutes` 挂在运维端口上的 HTTP 路由。
+    Management,
 }
 
 /// `routes` 命令的一行，plugin 经 [`Plugin::routes`](crate::plugin::Plugin::routes) 给出。`methods` 为空表示不限方法，显示为 `*`。
-/// `name` 是应用经 `MethodRoute::name` 登记的路由名，`AppCtx::route_url` 按它反查路径。跨 crate 用 `http`、`ws`、`mount` 与 `grpc` 构造。
+/// `name` 是应用经 `MethodRoute::name` 登记的路由名，`AppCtx::route_url` 按它反查路径。跨 crate 用 `http`、`ws`、`mount`、`grpc` 与 `management` 构造。
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct RouteInfo {
@@ -48,6 +50,16 @@ impl RouteInfo {
             methods: Vec::new(),
             path: prefix.into(),
             kind: RouteKind::Mount,
+            name: None,
+        }
+    }
+
+    /// 只在运维端口（`server.management.bind`）提供的路由，`routes` 命令在没有配置运维端口时不列出它。
+    pub fn management(methods: impl IntoIterator<Item = Method>, path: impl Into<String>) -> Self {
+        Self {
+            methods: methods.into_iter().collect(),
+            path: path.into(),
+            kind: RouteKind::Management,
             name: None,
         }
     }

@@ -182,11 +182,12 @@ fn provided_type<T: 'static>() -> ProvidedType {
 }
 
 /// 与 `start` 里 `provide_framework_state` 注入的、应用能写出类型的 state 保持一致。
-fn framework_states() -> [ProvidedType; 7] {
+fn framework_states() -> [ProvidedType; 8] {
     [
         provided_type::<ConfigRepository>(),
         provided_type::<kxed_core::WsRoutes>(),
         provided_type::<kxed_core::command::StatSections>(),
+        provided_type::<kxed_core::ManagementRoutes>(),
         provided_type::<kxed_core::HttpDrainSignal>(),
         provided_type::<WebhookSources>(),
         provided_type::<kxed_core::HttpBodyLimit>(),

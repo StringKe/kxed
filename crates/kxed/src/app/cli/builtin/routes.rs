@@ -57,6 +57,7 @@ fn routes(app: &App, args: &ParsedArgs) -> Result<Output, AppErr> {
     let management = app.management_addr.or(parts.server.management).is_some();
     let listener_of = |kind: RouteKind| match kind {
         RouteKind::Ws => ws_listener,
+        RouteKind::Management => "management",
         _ => "http",
     };
     let mut rows: Vec<Row> = app
@@ -79,6 +80,9 @@ fn routes(app: &App, args: &ParsedArgs) -> Result<Output, AppErr> {
         instances.push(plugin);
         let source = short_type_name(plugin.name()).to_owned();
         for info in routes.map_err(config_error)? {
+            if info.kind == RouteKind::Management && !management {
+                continue;
+            }
             rows.push(Row {
                 listener: listener_of(info.kind),
                 info,
@@ -177,7 +181,7 @@ fn methods(methods: &[Method]) -> Vec<String> {
 
 fn kind_name(kind: RouteKind) -> &'static str {
     match kind {
-        RouteKind::Http => "http",
+        RouteKind::Http | RouteKind::Management => "http",
         RouteKind::Ws => "ws",
         RouteKind::Mount => "mount",
         RouteKind::Grpc => "grpc",

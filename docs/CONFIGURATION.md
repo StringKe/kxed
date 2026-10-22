@@ -418,7 +418,7 @@ KXED_CREDENTIALS_KEY="$OLD_KEY" ./app --env production credentials show | KXED_C
 | `server.connections.max` | `KXED__SERVER__CONNECTIONS__MAX` | `4096`，范围 1..=262144；WebSocket、业务 TCP、SSE 与流式 gRPC 共用的全进程连接上限，满时 upgrade 与 SSE 返回 503、流式 gRPC 返回 `grpc-status: 14`，见 `kxed_connection_limit` 与 `kxed_connection_in_flight`。它不调整 Presence 的单进程 route 上限 `presence.max_owner_routes`，调大连接数时按需一并调大。topic membership 的进程总上限是它的 16 倍（默认 65536，与 [LIMITS 第 1 节](LIMITS.md#1-有界资源) 一致；每条连接另有 256 个上限），超限时订阅返回 `Reject::Busy` |
 | `server.connections.max_per_source` | `KXED__SERVER__CONNECTIONS__MAX_PER_SOURCE` | 未设置时取 `min(256, connections.max)`；显式设置时范围 1..=`connections.max`。IPv4 按单个地址、IPv6 按 /64 计数；超额时 WebSocket upgrade 与 SSE 返回 429（code `source_busy`），流式 gRPC 返回 RESOURCE_EXHAUSTED（`grpc-status: 8`），业务 TCP 直接关闭连接，计入 `kxed_connection_admission_reject_total{reason="source_busy"}` |
 | `server.connections.exempt_sources` | `KXED__SERVER__CONNECTIONS__EXEMPT_SOURCES` | `["127.0.0.0/8", "::1/128"]`；IP 或 CIDR 列表，来自这些网段的连接不受按来源配额约束。WebSocket、SSE 与流式 gRPC 按请求的 `ClientIp`（SecurityPlugin 按 `security.trusted_proxy` 还原，否则为连接对端）判定，业务 TCP 按连接对端判定；来源是连接对端时，经反向代理或 L4 负载均衡接入的连接都来自代理地址，必须把代理网段写进来；错误只报键名与下标，不回显取值 |
-| `server.management.bind` | `KXED__SERVER__MANAGEMENT__BIND` | 空，配置时独立绑定运维端口，`/healthz`、`/readyz`、`/metrics` 只在这里应答，业务端口对它们返回 404，`stat --remote` 读的 `GET /stat` 也只挂在这里；公开连接进程的 HTTP 或 WebSocket 绑定不是回环地址时必填，缺失时启动失败，没有承认键。运维端口不带认证，绑到明确的公网地址时启动写一条 `category=security` 的 warn，通配与私网地址不写。参考部署的取值见 [运维端口](../deploy/README.md#运维端口) |
+| `server.management.bind` | `KXED__SERVER__MANAGEMENT__BIND` | 空，配置时独立绑定运维端口，`/healthz`、`/readyz`、`/metrics` 只在这里应答，业务端口对它们返回 404，`stat --remote` 读的 `GET /stat` 与 plugin 经 `ManagementRoutes` 登记的端点（如 `GET /inspect/requests`）也只挂在这里，不配置时这些端点不对外提供；公开连接进程的 HTTP 或 WebSocket 绑定不是回环地址时必填，缺失时启动失败，没有承认键。运维端口不带认证，绑到明确的公网地址时启动写一条 `category=security` 的 warn，通配与私网地址不写。参考部署的取值见 [运维端口](../deploy/README.md#运维端口) |
 | `dispatch.timeout` | `KXED__DISPATCH__TIMEOUT` | `5s`，范围 `100ms`..=`10m`；`#[dispatch]` 调用方的期限，执行侧按本机同一配置截断，所以集群内各进程必须一致；收到解不开或名字、version 与本机不符的调用时按 schema mismatch 返回 503（确定未执行），计入 `kxed_dispatch_schema_mismatch_total{reason="decode"\|"name"\|"version"}` |
 | `health_checks.interval` | `KXED__HEALTH_CHECKS__INTERVAL` | `10s`，范围 `100ms`..=`1h`；`App::health_check` 登记的每项检查的调用间隔，没有登记检查时不使用 |
 | `health_checks.timeout` | `KXED__HEALTH_CHECKS__TIMEOUT` | `5s`，范围 `10ms` 到 `interval`；单次检查的上限，超时按失败计 |
@@ -670,6 +670,13 @@ OpenAPI 文档（facade feature `openapi`），namespace `openapi`，由 `OpenAp
 | `openapi.docs_path` | 不设时不挂 API 参考页；设了另占 `<docs_path>/init.js` 与 `<docs_path>/scalar.js`，写法要求同 `path` 且不能等于它 |
 | `openapi.title` | `API`；文档 `info.title`，不能为空 |
 | `openapi.version` | `1.0.0`；文档 `info.version`，是接口版本，不能为空 |
+
+请求调试记录（facade feature `inspect`），namespace `inspect`，由 `InspectPlugin` 读取。写法见 [`plugins/inspect/README.md`](../plugins/inspect/README.md)：
+
+| Config key | 默认值或合同 |
+|---|---|
+| `inspect.enabled` | 不设时 debug 构建记录、release 构建不记录，release 构建要记录必须写 `true`；关闭时不提供缓冲、不挂运维端口的 `/inspect/requests` |
+| `inspect.max_entries` | `1000`，范围 1..=10000；进程内环形缓冲保留的业务请求条数，满了淘汰最旧的一条；越界在预检与 start 报同一条错误，不回显取值 |
 
 请求语言的协商设置（facade feature `i18n`，`livecell` 隐含它），namespace `i18n`，owner 是 `I18nPlugin` 与 `LivecellPlugin`，`dir` 只归 `I18nPlugin`。这一段只在编入 `i18n` 时登记，三个键都是集群一致键；只注册其中一个 plugin 即算有读者，两个都没注册时写了这一段，`config.strict` 下预检与 start 都以 `ConfigError::UnregisteredOwners` 失败（`i18n (I18nPlugin or LivecellPlugin)`）。只注册 `LivecellPlugin` 时写了 `i18n.dir`，这个键没有读者，预检与 start 都以配置错误失败，与 `config.strict` 无关：注册 `I18nPlugin`，或删掉 `i18n.dir`、页面文案经 `LivecellPlugin::with_messages` 交入。写法见 [`plugins/i18n/README.md`](../plugins/i18n/README.md)：
 

@@ -62,6 +62,8 @@ mod fanout_budget;
 mod http_access_log;
 mod http_admission;
 mod http_connections;
+#[cfg(feature = "inspect")]
+mod http_inspect;
 mod http_request_abandon;
 mod http_request_log;
 mod http_shutdown;
