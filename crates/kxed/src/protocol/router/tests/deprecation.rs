@@ -91,7 +91,8 @@ async fn deprecated_headers_keep_the_handler_and_inner_group_values() {
 
 #[test]
 fn deprecated_group_rejects_bad_times_websocket_routes_and_empty_groups() {
-    let cases: [(&str, fn(&mut crate::http::RouteGroup)); 4] = [
+    type Configure = fn(&mut crate::http::RouteGroup);
+    let cases: [(&str, Configure); 4] = [
         ("sunset must not be earlier than deprecated", |group| {
             group
                 .deprecated(at(SUNSET))
