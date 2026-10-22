@@ -4,6 +4,7 @@ use super::negotiate::{sniff_h2c, Protocol};
 use crate::protocol::tls::TlsHandshake;
 use crate::runtime::{wait_for_watch, H2Settings, HttpConnectionLimit, HttpConnectionPermit};
 use axum::extract::ConnectInfo;
+use axum::http::uri::Scheme;
 use axum::response::IntoResponse;
 use axum::Extension;
 use axum::Router as AxumRouter;
@@ -64,6 +65,12 @@ async fn accept_loop(
 ) -> std::io::Result<()> {
     // 未经 with_state 的 handler 在每个请求里重新转换成 Route，并重放全部 layer 闭包。
     let router = router.with_state(());
+    // 进程内终止 TLS 的 listener 给每个请求写 `Scheme::HTTPS`，SecurityPlugin 的 HTTPS 跳转据此放行。
+    let router = if options.tls.is_some() {
+        router.layer(Extension(Scheme::HTTPS))
+    } else {
+        router
+    };
     let probe_router = probe_only(router.clone(), limit.busy_counter());
     // 连接只等这一个收口 token：drain 的 goaway 是它的父 token；本循环只在停机时退出，
     // 退出或被 abort 时 guard 取消它。

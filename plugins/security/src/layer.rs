@@ -45,7 +45,7 @@ pub(crate) enum RateStage {
 }
 
 /// 由内到外：body limit、分档限流、全局限流、客户端地址或转发头计数、413 计数、CSRF、CORS、WebSocket Origin、
-/// Host 白名单、响应头。被拒绝的请求不消耗限流 token，400、403 与 429 仍带安全响应头。
+/// HTTPS 跳转、Host 白名单、响应头。被拒绝的请求不消耗限流 token，308、400、403 与 429 仍带安全响应头。
 pub(crate) fn build_transform(
     config: &SecurityConfig,
     rate: RateStage,
@@ -55,6 +55,10 @@ pub(crate) fn build_transform(
     let rate = rate_layers(config, &prepared, rate, metrics.clone())?;
     let forwarded_client = (!prepared.forwarded_ignored)
         .then(|| crate::client_ip::ForwardedClient::new(&config.trusted_proxy));
+    let https_redirect = config
+        .https_redirect
+        .enabled
+        .then(|| crate::https_redirect::HttpsRedirect::new(&config.trusted_proxy));
     Ok(move |mut graphs: PublicHttpGraphs| {
         graphs = graphs.layer_all(from_fn(body_limit::observe));
         graphs = graphs.layer_all(RequestBodyLimitLayer::new(prepared.body_limit));
@@ -88,6 +92,11 @@ pub(crate) fn build_transform(
         }
         if let Some(allowed) = prepared.websocket_origins {
             graphs = origin::enforce(graphs, allowed, metrics.clone());
+        }
+        if let Some(redirect) = https_redirect {
+            graphs = graphs.layer_all(from_fn(move |request: Request, next: Next| {
+                crate::https_redirect::guard(redirect.clone(), request, next)
+            }));
         }
         if let Some(hosts) = prepared.trusted_hosts {
             graphs = graphs.layer_all(from_fn(move |request: Request, next: Next| {

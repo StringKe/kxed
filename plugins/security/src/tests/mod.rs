@@ -6,6 +6,7 @@ mod csrf;
 mod forwarded;
 mod host;
 mod http;
+mod https_redirect;
 mod limits;
 mod preflight;
 mod rate_backend;

@@ -40,6 +40,15 @@ impl ForwardedClient {
         forwarded_client_through(headers, |address| self.trusts(address))
     }
 
+    /// 连接对端是否是可信代理：没有列出网段时对端就是那一层代理；列出网段时对端要落在其中。
+    pub(crate) fn trusts_peer<T>(&self, request: &axum::http::Request<T>) -> bool {
+        self.proxies.is_empty()
+            || request
+                .extensions()
+                .get::<ConnectInfo<SocketAddr>>()
+                .is_some_and(|ConnectInfo(peer)| self.trusts(peer.ip()))
+    }
+
     fn ignores_peer<T>(&self, request: &axum::http::Request<T>) -> bool {
         let peer = request.extensions().get::<ConnectInfo<SocketAddr>>();
         !self.proxies.is_empty() && peer.is_some_and(|ConnectInfo(peer)| !self.trusts(peer.ip()))

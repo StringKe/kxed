@@ -12,6 +12,7 @@ mod forwarded;
 #[doc(hidden)]
 pub mod fuzz_entry;
 mod host;
+mod https_redirect;
 mod keyed_counter;
 mod layer;
 mod origin;
@@ -26,8 +27,9 @@ mod same_origin;
 mod shared_rate;
 
 pub use config::{
-    CorsConfig, CsrfConfig, RateLimitBackendKind, RateLimitConfig, RouteRateLimitConfig,
-    SecurityConfig, SecurityHeadersConfig, TrustedProxyConfig, TrustedProxyPolicy,
+    CorsConfig, CsrfConfig, HttpsRedirectConfig, RateLimitBackendKind, RateLimitConfig,
+    RouteRateLimitConfig, SecurityConfig, SecurityHeadersConfig, TrustedProxyConfig,
+    TrustedProxyPolicy,
 };
 pub use ctx::AppCtxRateLimiter;
 pub use plugin::{SecurityCapability, SecurityPlugin};

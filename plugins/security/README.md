@@ -1,6 +1,6 @@
 # kxed-plugin-security
 
-`kxed-plugin-security` 使用 Tower HTTP 组件提供 Host 白名单、body limit、有界 rate limit 与按路径分档的限流、handler 内按主体限流的 `RateLimiter`、CORS、WebSocket Origin 校验、CSRF 拒绝、sensitive header 与 security response header，并同时覆盖 HTTP 和独立 WebSocket graph。
+`kxed-plugin-security` 使用 Tower HTTP 组件提供 Host 白名单、HTTPS 跳转、body limit、有界 rate limit 与按路径分档的限流、handler 内按主体限流的 `RateLimiter`、CORS、WebSocket Origin 校验、CSRF 拒绝、sensitive header 与 security response header，并同时覆盖 HTTP 和独立 WebSocket graph。
 
 ```toml
 [dependencies]
@@ -38,6 +38,7 @@ kxed 还没有发布到 crates.io，依赖写成 git 依赖，写法见[仓库 R
 | `security.trusted_proxy.rate_key_buckets` | `4096` | `1..=65536`，进程内全局限流的来源 bucket 数；分档限流与 Redis 后端不用它 |
 | `security.trusted_proxy.cidrs` | `[]` | 可信代理的 IP 或 CIDR，最多 64 项，只能与 `forwarded_headers` 同时写；见下文「来源 key 与限流」 |
 | `security.trusted_hosts` | `[]` | 业务端口接受的主机名，最多 64 项，空表不检查；每项是精确主机名、IP 字面量（IPv6 写 `::1` 或 `[::1]`）或 `*.example.com`，不收 scheme、端口、路径、正则与其他位置的 `*`，非法条目在预检与启动时报 `trusted_hosts[<下标>]`，不回显条目；见 [Host 白名单](#host-白名单) |
+| `security.https_redirect.enabled` | `false` | 明文请求的 GET 与 HEAD 308 到 `https://`，其余方法 400；见 [HTTPS 跳转](#https-跳转) |
 
 配置项写错时启动失败，错误写出完整键名，例如 `rate_limit.routes[1].path_prefix`。
 
@@ -168,7 +169,7 @@ Redis Cluster 与 Sentinel 上的用例在 `tests/topology/`，由 `cargo xtask 
 
 ## HTTP graph
 
-Plugin 在 singleton `HttpStage::Security` 注册一次 transform，同时覆盖公开 HTTP 和独立 WebSocket upgrade graph。全部 layer 都在 startup 构建，请求热路径不扫描 plugin registry。由内到外依次是 body limit、分档限流、全局限流、`body_limit` 计数、CSRF、CORS、WebSocket Origin、Host 白名单、响应头与 sensitive header marking：被 Host 白名单、CSRF 或 Origin 拒绝的请求不消耗限流 token，400、403、413 与 429 都带安全响应头。
+Plugin 在 singleton `HttpStage::Security` 注册一次 transform，同时覆盖公开 HTTP 和独立 WebSocket upgrade graph。全部 layer 都在 startup 构建，请求热路径不扫描 plugin registry。由内到外依次是 body limit、分档限流、全局限流、`body_limit` 计数、CSRF、CORS、WebSocket Origin、HTTPS 跳转、Host 白名单、响应头与 sensitive header marking：被 Host 白名单、HTTPS 跳转、CSRF 或 Origin 拦下的请求不消耗限流 token，308、400、403、413 与 429 都带安全响应头。
 
 `security.max_body_bytes` 同时装成 `axum::extract::DefaultBodyLimit`，`Bytes`、`Json` 等 extractor 的上限跟随它；路由自己设置的 `DefaultBodyLimit` 在内层，仍然优先。kxed host 的 `server.http.max_body_bytes`（默认 2 MiB）在外层对全部请求按字节计数，生效上限取两者较小值，调大本值超过 2 MiB 时要同时调大 host 的值。整条 handler 的执行期限由 kxed host 的 `server.http.handler_timeout` 约束，不属于本 package。
 
@@ -186,6 +187,19 @@ Plugin 在 singleton `HttpStage::Security` 注册一次 transform，同时覆盖
 | 范围 | 公开 HTTP 与独立 WebSocket graph；`/healthz`、`/readyz`、`/metrics` 与 management 端口不经过 Security，负载均衡按 IP 探活不受影响 |
 
 同源判定与 CSRF 拿 `Origin` 和 `Host` 比较，白名单让带伪造 `Host` 的请求在到达这两道门禁之前就被拒绝；入口代理仍要转发原始 `Host`。
+
+## HTTPS 跳转
+
+`security.https_redirect.enabled = true` 时，Security 在 Host 白名单之后、其余判定之前看请求是否已经是 HTTPS：
+
+| 情况 | 判定依据 |
+|---|---|
+| `trusted_proxy.policy = "forwarded_headers"`，连接对端是可信代理（`cidrs` 为空时对端就是那一层代理，非空时对端在其中） | `X-Forwarded-Proto` 的第一个非空值，不区分大小写等于 `https` 即是 HTTPS；没有这个头时看连接本身 |
+| 其余策略，或连接对端不在 `cidrs` 里 | 连接本身：kxed host 在进程内终止 TLS 的 listener 给请求写入扩展 `axum::http::uri::Scheme::HTTPS`，有它即是 HTTPS；客户端在 URI 里写的 scheme 不算 |
+
+不是 HTTPS 的 GET 与 HEAD 返回 308，`Location` 是 `https://<主机名><路径与查询串>`：主机名与 Host 白名单同一套规整（小写、去掉端口），HTTPS 走默认的 443。其余方法、取不到主机名或主机名含主机名之外字符的请求返回 400，code `http_https_required`：308 会让浏览器原样重发方法与请求体，明文里已经发出的写请求不再自动重发。这两种结局不计入 `kxed_security_reject_total`。
+
+跳转覆盖公开 HTTP 与独立 WebSocket graph，明文的 `ws://` upgrade 同样得到 308；`/healthz`、`/readyz`、`/metrics` 与 management 端口不跳转。白名单打开时它在跳转外层，`Location` 只会指向白名单里的主机名。代理终止 TLS 的部署要同时写 `forwarded_headers` 与代理网段，并让代理覆盖写 `X-Forwarded-Proto`，否则每个请求都会被跳转。自建 host 直接用本 package 时，在 TLS listener 上给请求写同一个 `Scheme::HTTPS` 扩展。
 
 ## WebSocket Origin 与 CSRF
 

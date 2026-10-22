@@ -28,6 +28,13 @@ pub struct SecurityConfig {
     pub trusted_proxy: TrustedProxyConfig,
     /// 业务端口接受的主机名：精确主机名、IP 字面量或 `*.后缀`；空表不检查。
     pub trusted_hosts: Vec<String>,
+    pub https_redirect: HttpsRedirectConfig,
+}
+
+/// 明文请求的 GET 与 HEAD 308 到 `https://` 同路径，其余方法 400；可信代理的 `X-Forwarded-Proto` 决定请求是否已是 HTTPS。
+#[derive(Clone, Deserialize)]
+pub struct HttpsRedirectConfig {
+    pub enabled: bool,
 }
 
 /// 非安全方法的跨站拒绝：先看 `Sec-Fetch-Site`，再看 `Origin` 与 `Host`，两者都缺时只放行不带 `Cookie` 的请求。
@@ -71,7 +78,10 @@ impl ConfigSection for SecurityConfig {
                 "rate_key_buckets": 4096,
                 "cidrs": []
             },
-            "trusted_hosts": []
+            "trusted_hosts": [],
+            "https_redirect": {
+                "enabled": false
+            }
         })
     }
 

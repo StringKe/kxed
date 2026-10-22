@@ -11,6 +11,7 @@ use std::time::{Duration, Instant};
 /// 与 `kxed_core::forwarded_client` 读取的头一致。
 const X_FORWARDED_FOR: HeaderName = HeaderName::from_static("x-forwarded-for");
 const X_REAL_IP: HeaderName = HeaderName::from_static("x-real-ip");
+const X_FORWARDED_PROTO: HeaderName = HeaderName::from_static("x-forwarded-proto");
 const WARN_EVERY: Duration = Duration::from_secs(60);
 
 static ANCHOR: OnceLock<Instant> = OnceLock::new();
@@ -31,6 +32,22 @@ pub(crate) fn carries_forwarded(headers: &HeaderMap) -> bool {
     [FORWARDED, X_FORWARDED_FOR, X_REAL_IP]
         .iter()
         .any(|name| headers.contains_key(name))
+}
+
+/// 终止 TLS 的那一层代理写在最左，多个同名头按出现顺序拼成一个列表；取第一个非空值，不是文本时为 `None`。
+pub(crate) fn forwarded_proto(headers: &HeaderMap) -> Option<&str> {
+    for value in headers.get_all(X_FORWARDED_PROTO) {
+        let first = value
+            .to_str()
+            .ok()?
+            .split(',')
+            .map(str::trim)
+            .find(|proto| !proto.is_empty());
+        if first.is_some() {
+            return first;
+        }
+    }
+    None
 }
 
 /// `trusted_proxy.cidrs` 漏写了某一层代理时，经它进来的全部请求塌进一个限流桶，这里让运维看得到。

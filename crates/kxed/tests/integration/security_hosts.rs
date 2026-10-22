@@ -1,4 +1,5 @@
-//! `security.trusted_hosts` 只管业务路由：同一端口上的 `/healthz`、`/readyz` 与 `/metrics` 不经过 Security stage。
+//! `security.trusted_hosts` 与 `security.https_redirect` 只管业务路由：同一端口上的 `/healthz`、`/readyz` 与
+//! `/metrics` 不经过 Security stage；进程内终止 TLS 的请求不再跳转。
 
 use super::transport_limits::{split_response, transport_config};
 use kxed::plugins::security::SecurityPlugin;
@@ -48,4 +49,63 @@ async fn an_unlisted_host_reaches_operations_but_not_business_routes() {
         "{metrics}"
     );
     running.shutdown().await.expect("shutdown");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn https_redirect_moves_business_routes_and_leaves_operations_alone() {
+    let running = App::new()
+        .config(transport_config(&[(
+            "security.https_redirect.enabled",
+            json!(true),
+        )]))
+        .plugin(SecurityPlugin::new())
+        .routes(|router| {
+            router.get("/hello", || async { "hello" });
+        })
+        .start()
+        .await
+        .expect("start");
+    let addr = running.http_addr();
+    let moved = get_with_host(addr, "/hello?x=1", "app.example.com:8080").await;
+    assert_eq!(split_response(&moved).0, 308, "{moved}");
+    assert!(
+        moved
+            .to_ascii_lowercase()
+            .contains("location: https://app.example.com/hello?x=1\r\n"),
+        "{moved}"
+    );
+    for path in ["/healthz", "/readyz", "/metrics"] {
+        let response = get_with_host(addr, path, "app.example.com").await;
+        assert_eq!(split_response(&response).0, 200, "{path}: {response}");
+    }
+    running.shutdown().await.expect("shutdown");
+}
+
+#[cfg(feature = "tls")]
+#[tokio::test]
+async fn https_redirect_serves_requests_that_arrive_over_in_process_tls() {
+    use super::tls_support::{https_client, identity, tls_config, CertFiles};
+    let id = identity();
+    let files = CertFiles::new(&id);
+    let running = App::new()
+        .config(tls_config(
+            &files,
+            &[("security.https_redirect.enabled", "true")],
+        ))
+        .plugin(SecurityPlugin::new())
+        .routes(|router| {
+            router.get("/hello", || async { "world" });
+        })
+        .start()
+        .await
+        .expect("start");
+    let url = format!("https://localhost:{}/hello", running.http_addr().port());
+    let response = https_client(&[&id], &[b"http/1.1"])
+        .get(url)
+        .send()
+        .await
+        .expect("HTTPS request");
+    let status = response.status();
+    running.shutdown().await.expect("shutdown");
+    assert_eq!(status, 200);
 }
