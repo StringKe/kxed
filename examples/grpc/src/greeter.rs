@@ -4,7 +4,7 @@ use crate::proto::{
     ArchiveReply, ArchiveRequest, CountdownReply, CountdownRequest, HelloReply, HelloRequest,
 };
 use futures_util::{stream, Stream};
-use kxed::grpc::status;
+use kxed::grpc::{status, GrpcRoutes};
 use kxed::prelude::*;
 use std::pin::Pin;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -17,9 +17,9 @@ const COUNTDOWN_MAX: u32 = 100;
 #[derive(Default)]
 pub(crate) struct Greeted(AtomicU64);
 
-/// 生成的 server 经 tonic `Routes` 转成 axum router 再挂进公网 graph，请求照常经过框架的准入与 gRPC 消息上限。
-pub(crate) fn router() -> kxed::axum::Router {
-    tonic::service::Routes::new(GreeterServer::new(GreeterService)).into_axum_router()
+/// 生成的 server 经 `GrpcRoutes` 挂进公网 graph，请求照常经过框架的准入与 gRPC 消息上限，`./app routes` 列出这个 service。
+pub(crate) fn routes() -> GrpcRoutes {
+    GrpcRoutes::new(GreeterServer::new(GreeterService))
 }
 
 struct GreeterService;

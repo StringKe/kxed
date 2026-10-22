@@ -147,8 +147,9 @@ impl App {
         self
     }
 
-    pub fn axum_router(mut self, router: axum::Router) -> Self {
-        self.router.merge_axum(router);
+    /// 现成的 `kxed::axum::Router` 在 `routes` 命令里是一行 `*` 挂载；`kxed::grpc::GrpcRoutes` 按 service 逐行列出。
+    pub fn axum_router(mut self, router: impl crate::protocol::AxumMount) -> Self {
+        router.mount(&mut self.router);
         self
     }
 

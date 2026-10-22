@@ -2,6 +2,7 @@
 mod api;
 mod deprecation;
 mod group;
+mod mount;
 mod resource;
 #[cfg(test)]
 mod tests;
@@ -15,6 +16,7 @@ use axum::Router as AxumRouter;
 use deprecation::Deprecation;
 use group::GroupLayer;
 pub use group::{Grouped, RouteGroup, TopLevel};
+pub(crate) use mount::AxumMount;
 pub use resource::ResourceRoutes;
 use kxed_core::command::{RouteInfo, RouteNames};
 use kxed_core::{catch_route_conflict, is_reserved_http_path};
@@ -128,7 +130,7 @@ impl<Scope> Router<Scope> {
             info.name = Some(name.to_owned());
         }
         let current = self.inner.clone();
-        self.graft(&format!("HTTP route {path}"), info, || {
+        self.graft(&format!("HTTP route {path}"), [info], || {
             current.route(&path, route.into_axum())
         })
     }
@@ -138,13 +140,13 @@ impl<Scope> Router<Scope> {
     fn graft(
         &mut self,
         entry: &str,
-        info: RouteInfo,
+        rows: impl IntoIterator<Item = RouteInfo>,
         build: impl FnOnce() -> AxumRouter,
     ) -> &mut Self {
         match catch_route_conflict(build) {
             Ok(router) => {
                 self.inner = router;
-                self.table.push(info);
+                self.table.extend(rows);
             }
             Err(reason) => self
                 .startup_errors
@@ -159,7 +161,7 @@ impl<Scope> Router<Scope> {
             return self;
         };
         let current = self.inner.clone();
-        self.graft("axum router", RouteInfo::mount(path.as_str()), || {
+        self.graft("axum router", [RouteInfo::mount(path.as_str())], || {
             current.nest(&path, router)
         })
     }
@@ -295,7 +297,7 @@ impl Router {
     /// 合入的路由在 `routes` 命令里只显示为一行 `*` 挂载；要逐条列出的一组路由用 [`Router::group`]。
     pub fn map_axum(&mut self, configure: impl FnOnce(AxumRouter) -> AxumRouter) -> &mut Self {
         let current = self.inner.clone();
-        self.graft("axum router", RouteInfo::mount("*"), move || {
+        self.graft("axum router", [RouteInfo::mount("*")], move || {
             configure(current)
         })
     }

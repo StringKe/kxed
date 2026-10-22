@@ -120,7 +120,7 @@ order  7
 |---|---|
 | `serve` | 启动服务，与不带子命令相同 |
 | `about` | 版本、编入的 feature、已注册的 plugin、Task 存储后端（存储不会打开时是 `not opened`）与监听地址 |
-| `routes [--path <prefix>]` | 应用、已有实例的 plugin 与 kxed 的 HTTP 和 WebSocket 路由，以及各自所在的监听；name 列是 `MethodRoute::name` 登记的路由名；`Router::group` 里的路由逐条列出，kind 为 `mount` 的行是一个 axum Router 或静态目录，其下的路由不展开，path 为 `*` 的 mount 来自 `map_axum`、`merge_axum`、`fallback` 或 `App::axum_router`；`--path` 同时保留可能包含该路径的 mount 行。没展开的 mount 列在表后的 note 与 `--json` 的 `unexpanded_mounts` 里，`App::plugins_with` 构造的 plugin 没有实例，名字列在 note 与 `unlisted_plugins` 里 |
+| `routes [--path <prefix>]` | 应用、已有实例的 plugin 与 kxed 的 HTTP 和 WebSocket 路由，以及各自所在的监听；name 列是 `MethodRoute::name` 登记的路由名，`kxed::grpc::GrpcRoutes` 挂入的每个 gRPC service 是一行 kind 为 `grpc` 的 `/<package.Service>/*`；`Router::group` 里的路由逐条列出，kind 为 `mount` 的行是一个 axum Router 或静态目录，其下的路由不展开，path 为 `*` 的 mount 来自 `map_axum`、`merge_axum`、`fallback` 或 `App::axum_router`；`--path` 同时保留可能包含该路径的 mount 行。没展开的 mount 列在表后的 note 与 `--json` 的 `unexpanded_mounts` 里，`App::plugins_with` 构造的 plugin 没有实例，名字列在 note 与 `unlisted_plugins` 里 |
 | `config check` | 按 serve 会用的配置预检，通过退出 0、失败退出 78，见 [配置预检](../CONFIGURATION.md#配置预检) |
 | `config show [<namespace>] [--all]` | 生效的配置值，参数可以是 namespace 或键前缀，secret 显示为 `<redacted>` |
 | `event list` | 声明的事件与订阅者，以及各订阅的投递方式 |

@@ -16,6 +16,7 @@ mod ws;
 pub use methods::{
     any, delete, get, head, on, options, patch, post, put, IntoMethodRoute, MethodRoute,
 };
+pub(crate) use router::AxumMount;
 pub use router::{Grouped, ResourceRoutes, RouteGroup, Router, TopLevel};
 pub use tcp::{Tcp, TcpService, MAX_TCP_PAYLOAD};
 pub use udp::{Udp, UdpService, MAX_UDP_PAYLOAD};

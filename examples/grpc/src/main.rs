@@ -29,5 +29,5 @@ pub(crate) fn app(loader: ConfigLoader) -> kxed::Result<App> {
         .routes(|router| {
             router.route("/", get(|| async { "grpc example\n" }));
         })
-        .axum_router(greeter::router()))
+        .axum_router(greeter::routes()))
 }

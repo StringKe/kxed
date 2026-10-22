@@ -144,7 +144,7 @@ fn routes(app: &App, args: &ParsedArgs) -> Result<Output, AppErr> {
     }
     if !mounts.is_empty() {
         table = table.note(format!(
-            "routes under the mount rows ({}) are not listed: a mount is an axum Router or a static directory, and * is an axum graph from map_axum, merge_axum, fallback or App::axum_router; routes registered with Router::group are listed one by one",
+            "routes under the mount rows ({}) are not listed: a mount is an axum Router or a static directory, and * is an axum graph from map_axum, merge_axum, fallback or App::axum_router; routes registered with Router::group and gRPC services passed as kxed::grpc::GrpcRoutes are listed one by one",
             mounts.join(", ")
         ));
     }
@@ -152,10 +152,12 @@ fn routes(app: &App, args: &ParsedArgs) -> Result<Output, AppErr> {
 }
 
 /// mount 行只有前缀：它在 `prefix` 之下，或 `prefix` 落在它之下（其下的路由没有展开，可能正是要找的那条）时都保留；`*` 可能含任何路径。
+/// gRPC 行同理，`/<package.Service>/*` 含这个 service 的全部方法。
 fn serves(info: &RouteInfo, prefix: &str) -> bool {
     info.path.starts_with(prefix)
         || (info.kind == RouteKind::Mount
             && (info.path == "*" || prefix.starts_with(info.path.as_str())))
+        || (info.kind == RouteKind::Grpc && prefix.starts_with(info.path.trim_end_matches('*')))
 }
 
 fn kxed_row(path: &str, listener: &'static str) -> Row {
@@ -178,6 +180,7 @@ fn kind_name(kind: RouteKind) -> &'static str {
         RouteKind::Http => "http",
         RouteKind::Ws => "ws",
         RouteKind::Mount => "mount",
+        RouteKind::Grpc => "grpc",
         _ => "other",
     }
 }

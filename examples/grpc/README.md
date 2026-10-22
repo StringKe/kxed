@@ -27,23 +27,23 @@ grpcurl -plaintext -import-path examples/grpc/proto -proto greeter.proto \
 
 `proto/greeter.proto` 声明 `Greeter` service：一元调用 `SayHello`，服务端流 `Countdown`。`build.rs` 用 [protox](https://crates.io/crates/protox) 把 `.proto` 编成 `FileDescriptorSet`，再交给 `tonic_prost_build::compile_fds` 生成消息与 server、client 代码。protox 是纯 Rust 实现，构建不需要本机安装 `protoc`；已经装了 `protoc` 的项目也可以直接用 `tonic_prost_build::compile_protos`。`src/main.rs` 用 `tonic::include_proto!("kxed.example.greeter")` 引入生成的模块。
 
-kxed 依赖开 facade feature `grpc`（隐含 `http2`，并提供 `kxed::grpc::status`）；进程内 TLS 再加 `tls`。tonic 版本与 kxed 锁定的一致：`tonic` 0.14 开 `codegen` 与 `router`，消息编解码用 `tonic-prost` 与 `prost` 0.14。本仓库的版本统一登记在根 `Cargo.toml` 的 `[workspace.dependencies]`。
+kxed 依赖开 facade feature `grpc`（隐含 `http2`，并提供 `kxed::grpc::GrpcRoutes` 与 `kxed::grpc::status`）；进程内 TLS 再加 `tls`。tonic 版本与 kxed 锁定的一致：`tonic` 0.14 开 `codegen`，消息编解码用 `tonic-prost` 与 `prost` 0.14。本仓库的版本统一登记在根 `Cargo.toml` 的 `[workspace.dependencies]`。
 
 ```toml
 kxed = { git = "https://github.com/StringKe/kxed.git", features = ["grpc"] }
-tonic = { version = "0.14", default-features = false, features = ["codegen", "router"] }
+tonic = { version = "0.14", default-features = false, features = ["codegen"] }
 ```
 
 ### 2. 挂进 kxed
 
-生成的 `GreeterServer` 经 tonic `Routes::into_axum_router()` 转成 axum router，再交给 `App::axum_router`，与 `routes` 注册的业务路由合并到同一张 graph：
+生成的 `GreeterServer` 包进 `kxed::grpc::GrpcRoutes`，再交给 `App::axum_router`，与 `routes` 注册的业务路由合并到同一张 graph：
 
 <!-- 不编译：摘自 src/greeter.rs，完整代码由 examples 门禁编译 -->
 ```rust,ignore
-tonic::service::Routes::new(GreeterServer::new(GreeterService)).into_axum_router()
+GrpcRoutes::new(GreeterServer::new(GreeterService))
 ```
 
-多个 service 用 `Routes::add_service` 依次加入，或各自转成 router 后多次调用 `axum_router`。
+多个 service 用 `GrpcRoutes::add_service` 依次加入，写法与 tonic `Routes` 相同。`GrpcRoutes` 记下每个 service 的名字，`cargo run --locked -p kxed-example-grpc -- routes` 在 `/` 之外列出一行 kind 为 `grpc` 的 `/kxed.example.greeter.Greeter/*`；未登记的 service 回 HTTP 404，tonic 客户端收到 `UNIMPLEMENTED`。
 
 ### 3. 在 service 里取 AppCtx
 
@@ -74,4 +74,4 @@ let ctx = kxed::grpc::ctx(&request)?;
 cargo test --locked -p kxed-example-grpc
 ```
 
-`src/tests.rs` 启动应用，用生成的 `GreeterClient` 经真实 TCP 连接调用：两次 `SayHello` 拿到递增的 `greeted` 与不同的 `request_id`，空名字回 `INVALID_ARGUMENT` 且不计数；`Countdown` 按顺序回 3、2、1，超过 100 回 `INVALID_ARGUMENT`；`Archive` 提交的 Task 执行完后名字出现在 `Archived` 里，200 字节的名字回 `RESOURCE_EXHAUSTED` 与 `kxed-error: task_too_large` 且不执行。
+`src/tests.rs` 启动应用，用生成的 `GreeterClient` 经真实 TCP 连接调用：两次 `SayHello` 拿到递增的 `greeted` 与不同的 `request_id`，空名字回 `INVALID_ARGUMENT` 且不计数；`Countdown` 按顺序回 3、2、1，超过 100 回 `INVALID_ARGUMENT`；`Archive` 提交的 Task 执行完后名字出现在 `Archived` 里，200 字节的名字回 `RESOURCE_EXHAUSTED` 与 `kxed-error: task_too_large` 且不执行。`tests/routes.rs` 运行编译出的 binary 的 `routes --json`，`Greeter` service 是一行 method 为 `POST`、kind 为 `grpc` 的 `/kxed.example.greeter.Greeter/*`。

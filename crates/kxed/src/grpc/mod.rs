@@ -1,5 +1,9 @@
-//! tonic service 的错误出口：把 `AppErr` 与能力错误转成 `tonic::Status`，保留重发语义与机器码。
+//! tonic service 的接入：`GrpcRoutes` 挂进应用路由表，`ctx` 取 `AppCtx`，`status` 把 `AppErr` 与能力错误转成 `tonic::Status`。
 //! 映射表与元数据键见 `docs/guide/15-tls-grpc.md`。
+
+mod routes;
+
+pub use routes::GrpcRoutes;
 
 use crate::{AppCtx, AppErr, CallFailure};
 use axum::http::StatusCode;

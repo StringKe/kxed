@@ -9,7 +9,7 @@ publish = false
 futures-util.workspace = true
 kxed = { workspace = true, features = ["grpc"] }
 prost = { workspace = true, features = ["std", "derive"] }
-tonic = { workspace = true, features = ["codegen", "router"] }
+tonic = { workspace = true, features = ["codegen"] }
 tonic-prost.workspace = true
 
 [build-dependencies]

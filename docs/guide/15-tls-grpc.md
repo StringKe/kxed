@@ -119,15 +119,16 @@ cidrs = ["10.0.0.0/16", "172.16.0.0/12"]
 
 gRPC 服务挂在同一个公网 HTTP 端口上，与业务路由共用准入、连接名额与停机收尾，前提是打开 HTTP/2：明文部署设 `server.http.h2.enabled` 与 `server.http.h2.h2c`，TLS 部署按上一节开 `tls`。可编译、带测试的完整工程在 [grpc 示例](../../examples/grpc/README.md)，下面说明接入的四步。
 
-第一步，依赖与代码生成。kxed 依赖开 facade feature `grpc`。示例的 build script 用纯 Rust 的 protox 编译 `.proto`，再交给 `tonic_prost_build::compile_fds` 生成消息与 server、client，构建不需要本机装 protoc；依赖是 `tonic` 0.14（开 `codegen` 与 `router`）、`tonic-prost`、`prost` 0.14，build 依赖是 `protox` 与 `tonic-prost-build`。
+第一步，依赖与代码生成。kxed 依赖开 facade feature `grpc`。示例的 build script 用纯 Rust 的 protox 编译 `.proto`，再交给 `tonic_prost_build::compile_fds` 生成消息与 server、client，构建不需要本机装 protoc；依赖是 `tonic` 0.14（开 `codegen`）、`tonic-prost`、`prost` 0.14，build 依赖是 `protox` 与 `tonic-prost-build`。
 
-第二步，把生成的 server 转成 axum router，经 `App::axum_router` 挂进应用：
+第二步，把生成的 server 包进 `kxed::grpc::GrpcRoutes`，经 `App::axum_router` 挂进应用：
 
 <!-- 不编译：GreeterServer 与 GreeterService 由 grpc 示例的 .proto 生成和定义 -->
 ```rust,ignore
-let grpc = tonic::service::Routes::new(GreeterServer::new(GreeterService)).into_axum_router();
-let app = App::new().axum_router(grpc);
+let app = App::new().axum_router(kxed::grpc::GrpcRoutes::new(GreeterServer::new(GreeterService)));
 ```
+
+`GrpcRoutes` 的写法与 tonic `Routes` 相同，多个 service 用 `add_service` 依次加入；它记下每个 service 的名字，`./app routes` 为每个 service 列出一行 kind 为 `grpc` 的 `/<package.Service>/*`。未登记的 service 回 HTTP 404，tonic 客户端收到 `UNIMPLEMENTED`。
 
 第三步，在 service 方法里用 `kxed::grpc::ctx(&request)?` 取 `AppCtx`。生成的 trait 方法只收到 `tonic::Request<T>`，没有 axum extractor；它的错误已经是 `tonic::Status`，直接 `?`：
 

@@ -9,6 +9,8 @@ pub enum RouteKind {
     Ws,
     /// 整棵子路由（axum 合入或静态目录），只给出前缀。
     Mount,
+    /// 一个 gRPC service 下的全部方法，路径是 `/<package.Service>/*`。
+    Grpc,
 }
 
 /// `routes` 命令的一行，plugin 经 [`Plugin::routes`](crate::plugin::Plugin::routes) 给出。`methods` 为空表示不限方法，显示为 `*`。

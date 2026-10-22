@@ -119,15 +119,16 @@ The edge proxy must overwrite or remove the forwarded headers it does not genera
 
 gRPC services are mounted on the same public HTTP port and share admission, connection slots and shutdown with the business routes, provided HTTP/2 is on: cleartext deployments set `server.http.h2.enabled` and `server.http.h2.h2c`, and TLS deployments enable `tls` as in the previous section. The compilable, tested project is the [grpc example](../../../examples/grpc/README.md); the four steps to wire it up follow.
 
-Step one, dependencies and code generation. The kxed dependency enables the facade feature `grpc`. The example's build script compiles the `.proto` with the pure-Rust protox and hands it to `tonic_prost_build::compile_fds` to generate the messages, server and client, so the build needs no local protoc; the dependencies are `tonic` 0.14 (with `codegen` and `router`), `tonic-prost` and `prost` 0.14, and the build dependencies are `protox` and `tonic-prost-build`.
+Step one, dependencies and code generation. The kxed dependency enables the facade feature `grpc`. The example's build script compiles the `.proto` with the pure-Rust protox and hands it to `tonic_prost_build::compile_fds` to generate the messages, server and client, so the build needs no local protoc; the dependencies are `tonic` 0.14 (with `codegen`), `tonic-prost` and `prost` 0.14, and the build dependencies are `protox` and `tonic-prost-build`.
 
-Step two, turn the generated server into an axum router and mount it with `App::axum_router`:
+Step two, wrap the generated server in `kxed::grpc::GrpcRoutes` and mount it with `App::axum_router`:
 
 <!-- not compiled: GreeterServer and GreeterService are generated from and defined by the grpc example -->
 ```rust,ignore
-let grpc = tonic::service::Routes::new(GreeterServer::new(GreeterService)).into_axum_router();
-let app = App::new().axum_router(grpc);
+let app = App::new().axum_router(kxed::grpc::GrpcRoutes::new(GreeterServer::new(GreeterService)));
 ```
+
+`GrpcRoutes` is written like tonic's `Routes`, with `add_service` for each further service; it records each service's name, so `./app routes` lists one row `/<package.Service>/*` of kind `grpc` per service. An unregistered service answers HTTP 404, which a tonic client receives as `UNIMPLEMENTED`.
 
 Step three, get the `AppCtx` in a service method with `kxed::grpc::ctx(&request)?`. The generated trait methods only receive a `tonic::Request<T>` and have no axum extractors; its error is already a `tonic::Status`, so just use `?`:
 
