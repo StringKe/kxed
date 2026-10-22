@@ -2,8 +2,8 @@
 
 use crate::support::Fixture;
 use axum::body::Body;
-use axum::http::header::{ACCEPT, CONTENT_TYPE};
-use axum::http::{Request, StatusCode};
+use axum::http::header::{HeaderName, ACCEPT, CONTENT_TYPE, VARY};
+use axum::http::{HeaderValue, Request, StatusCode};
 use axum::routing::get;
 use axum::Router;
 use http_body_util::BodyExt;
@@ -66,6 +66,7 @@ async fn boot() -> (Fixture, RunningPluginHarness) {
 struct Seen {
     status: StatusCode,
     content_type: String,
+    vary: String,
     body: String,
 }
 
@@ -76,15 +77,19 @@ async fn fetch(running: &RunningPluginHarness, path: &str, accept: &str) -> Seen
         .unwrap();
     let response = running.http().unwrap().oneshot(request).await.unwrap();
     let status = response.status();
-    let content_type = response
-        .headers()
-        .get(CONTENT_TYPE)
-        .map(|value| value.to_str().unwrap().to_owned())
-        .unwrap_or_default();
+    let header = |name: HeaderName| {
+        response
+            .headers()
+            .get(name)
+            .map(|value: &HeaderValue| value.to_str().unwrap().to_owned())
+            .unwrap_or_default()
+    };
+    let (content_type, vary) = (header(CONTENT_TYPE), header(VARY));
     let body = response.into_body().collect().await.unwrap().to_bytes();
     Seen {
         status,
         content_type,
+        vary,
         body: String::from_utf8(body.to_vec()).unwrap(),
     }
 }
@@ -100,6 +105,7 @@ async fn error_pages_render_the_status_page_or_the_class_page_for_a_browser() {
 
     assert_eq!(missing.status, StatusCode::NOT_FOUND);
     assert_eq!(missing.content_type, "text/html; charset=utf-8");
+    assert_eq!(missing.vary, "accept");
     assert!(
         missing
             .body
@@ -134,10 +140,12 @@ async fn error_pages_leave_json_requests_and_handler_html_unchanged() {
     for seen in [&json, &any] {
         assert_eq!(seen.status, StatusCode::NOT_FOUND);
         assert_eq!(seen.content_type, "application/json");
+        assert_eq!(seen.vary, "accept");
         assert!(seen.body.contains("\"not_found\""), "{}", seen.body);
     }
     assert_eq!(own.status, StatusCode::NOT_FOUND);
     assert_eq!(own.body, "<p>own</p>");
+    assert_eq!(own.vary, "");
 }
 
 #[tokio::test]

@@ -4,9 +4,8 @@ use axum::body::{Body, HttpBody};
 use axum::http::StatusCode;
 use axum::response::Response;
 use bytes::Bytes;
-use futures_util::future::BoxFuture;
 use futures_util::FutureExt;
-use kxed_core::AfterResponse;
+use kxed_core::{AfterResponse, AfterWork};
 use std::panic::AssertUnwindSafe;
 use std::pin::Pin;
 use std::sync::Arc;
@@ -52,7 +51,7 @@ impl AfterResponseSlot {
 
 /// 已登记、等响应写完再执行的任务。
 pub(super) struct Deferred {
-    work: Vec<BoxFuture<'static, ()>>,
+    work: Vec<AfterWork>,
     runtime: Arc<Runtime>,
     request_id: Arc<str>,
 }
@@ -86,9 +85,14 @@ impl Deferred {
         });
     }
 
+    /// 每个任务的期限从它开始执行时起算，预算与 handler 相同。
     async fn run(self) {
+        let budget = self.runtime.limits.http_timeouts.handler;
         for work in self.work {
-            let work = kxed_core::within_handler_future("http", work);
+            let deadline = std::time::Instant::now().checked_add(budget);
+            let work = kxed_core::within_handler_future("http", async move {
+                work(deadline).await;
+            });
             if AssertUnwindSafe(work).catch_unwind().await.is_err() {
                 self.runtime
                     .handler_panicked("http", "after_response", Some(&self.request_id));

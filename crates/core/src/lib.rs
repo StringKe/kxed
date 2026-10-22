@@ -61,8 +61,6 @@ pub use garde;
 #[cfg(feature = "sea-orm")]
 #[cfg_attr(docsrs, doc(cfg(feature = "sea-orm")))]
 pub use handler::database;
-#[doc(hidden)]
-pub use handler::AfterResponse;
 pub use handler::{
     call_failure_error_of, call_failure_status, validation_message_key, Accepts, AfterSideEffect,
     AppCtx, AppCtxAccess, AppErr, AppErrCode, AppErrOrigin, Authenticated, CallFailure, CallRetry,
@@ -75,6 +73,8 @@ pub use handler::{detect_mime, FilePart, FileRule, FormPart, Multipart};
 #[cfg(feature = "validate")]
 #[cfg_attr(docsrs, doc(cfg(feature = "validate")))]
 pub use handler::{validation_error, Valid, ValidationRejection};
+#[doc(hidden)]
+pub use handler::{AfterResponse, AfterWork};
 pub use handler::{
     Collection, Cursor, CursorQuery, PageLinks, PageMeta, PageQuery, DEFAULT_PER_PAGE,
     INVALID_PAGE, MAX_CURSOR_BYTES, MAX_PER_PAGE,

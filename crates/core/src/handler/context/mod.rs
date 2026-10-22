@@ -5,7 +5,7 @@ mod route_url;
 mod tests;
 
 pub use crate::ctx::AppCtxAccess;
-pub use after_response::AfterResponse;
+pub use after_response::{AfterResponse, AfterWork};
 
 use crate::access::{Grants, GuardAccessRegistry, IdentityRevalidation, Initiator};
 use crate::handler::AppErr;

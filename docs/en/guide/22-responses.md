@@ -38,9 +38,8 @@ async fn price(Path(sku): Path<String>) -> Etagged<Price> {
 }
 
 async fn order(ctx: AppCtx) -> Result<&'static str, AppErr> {
-    let receipts = ctx.require_state::<Receipts>()?;
-    ctx.after_response(async move {
-        receipts.0.fetch_add(1, Ordering::Relaxed);
+    ctx.after_response(|ctx| async move {
+        ctx.require_state::<Receipts>()?.0.fetch_add(1, Ordering::Relaxed);
         Ok(())
     })?;
     Ok("accepted\n")
@@ -65,7 +64,7 @@ async fn main() -> kxed::Result<()> {
 }
 ```
 
-`Etagged(value)` serializes the value to JSON like `Json(value)` does, and also writes a weak ETag computed from the serialized body into the response headers. The future registered with `ctx.after_response(..)` runs only after `accepted` has been sent, and the client does not wait for it.
+`Etagged(value)` serializes the value to JSON like `Json(value)` does, and also writes a weak ETag computed from the serialized body into the response headers. The closure registered with `ctx.after_response(..)` runs only after `accepted` has been sent, and the client does not wait for it.
 
 ## Verification
 
@@ -103,7 +102,9 @@ The handler still runs and serializes every time; a 304 saves the transfer and t
 
 ## Work after the response
 
-`ctx.after_response(future)?` is Laravel's `defer`: after the response body has been written (or the client has disconnected), this process runs the futures the request registered, in registration order. When a future returns `Err` the framework writes a warn log with the status and code but not the message; a panic counts as a handler panic.
+`ctx.after_response(|ctx| async move { .. })?` is Laravel's `defer`: after the response body has been written (or the client has disconnected), this process calls the closures the request registered, in registration order. When a closure returns `Err` the framework writes a warn log with the status and code but not the message; a panic counts as a handler panic.
+
+The closure receives a new `ctx` with the same request id, signed-in identity and client IP as the request. The request has ended once the response is written and the handler's `ctx` is cancelled with it, so database queries and outbound calls inside the closure use this new `ctx`: it is not cancelled with the request, and its deadline is the moment this work starts plus `server.http.handler_timeout`.
 
 When the response is a 5xx, or the handler timed out or panicked, the registered futures are dropped without running; a 4xx runs them as usual. A request may register at most 16; the 17th returns 500 `http_after_response_exceeded`. Only an HTTP handler can register: contexts in Tasks, Cron, Event subscribers and WebSocket connections, and calls made after the response was produced, return 500 `http_after_response_unsupported`.
 

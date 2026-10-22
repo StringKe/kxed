@@ -1,7 +1,7 @@
 use crate::Templates;
 use axum::body::Body;
 use axum::extract::Request;
-use axum::http::header::{ACCEPT, CONTENT_LENGTH, CONTENT_TYPE};
+use axum::http::header::{ACCEPT, CONTENT_LENGTH, CONTENT_TYPE, VARY};
 use axum::http::{HeaderMap, HeaderValue, StatusCode};
 use axum::middleware::Next;
 use axum::response::Response;
@@ -35,10 +35,17 @@ impl ErrorPages {
                 .get::<RequestContext>()
                 .map(|context| context.request_id().to_owned())
         });
-        let response = next.run(request).await;
+        let mut response = next.run(request).await;
+        if !replaceable(&response) {
+            return response;
+        }
+        // 同一个错误按 Accept 给出 HTML 或原响应，两种表示都要告诉缓存按 Accept 区分。
+        response
+            .headers_mut()
+            .append(VARY, HeaderValue::from_static("accept"));
         match request_id {
-            Some(request_id) if replaceable(&response) => pages.replace(response, request_id),
-            _ => response,
+            Some(request_id) => pages.replace(response, request_id),
+            None => response,
         }
     }
 

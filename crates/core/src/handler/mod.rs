@@ -19,7 +19,7 @@ mod validate;
 mod violation;
 
 pub use call_failure::{call_failure_error_of, call_failure_status, CallFailure, FailureClass};
-pub use context::{AfterResponse, AppCtx, AppCtxAccess};
+pub use context::{AfterResponse, AfterWork, AppCtx, AppCtxAccess};
 #[cfg(feature = "sea-orm")]
 pub use error::database;
 pub use error::{

@@ -6,8 +6,12 @@ use kxed_core::testing::EVENT_LIMIT;
 use std::future::Future;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tokio::sync::Semaphore;
+
+/// 放行之后任务再晚这么久才算完成：任务没有计入 drain 时，停机在这段时间里先走到 plugin shutdown，用例因此失败；
+/// 计入 drain 时停机等它，结论与这段时长无关。
+const DRAIN_HEAD_START: Duration = Duration::from_millis(50);
 
 #[derive(Clone)]
 struct Probe {
@@ -43,8 +47,7 @@ impl Probe {
         async move {
             probe.started.store(true, Ordering::Release);
             let _permit = probe.gate.acquire().await.expect("gate");
-            // 未纳入 drain 时，这段间隔足够让停机先于它走完。
-            tokio::time::sleep(Duration::from_millis(50)).await;
+            tokio::time::sleep(DRAIN_HEAD_START).await;
             probe.ran.fetch_add(1, Ordering::AcqRel);
             Ok(())
         }
@@ -60,13 +63,27 @@ impl Probe {
         }
     }
 
+    /// 请求已结束：任务的 ctx 不能是已取消的请求 context，期限也不能是 handler 的期限，带期限的调用才能成功。
+    async fn bounded(self, ctx: AppCtx, handler_deadline: Instant) -> Result<(), AppErr> {
+        let deadline = ctx.deadline().expect("the work has a deadline");
+        let cancelled = ctx
+            .request_context()
+            .and_then(|request| request.cancellation())
+            .is_some_and(|token| token.is_cancelled());
+        let call = tokio::time::timeout_at(deadline.into(), tokio::task::yield_now()).await;
+        if deadline > handler_deadline && !cancelled && call.is_ok() {
+            self.ran.fetch_add(1, Ordering::AcqRel);
+        }
+        Ok(())
+    }
+
     fn ran(&self) -> usize {
         self.ran.load(Ordering::Acquire)
     }
 }
 
 fn app(probe: &Probe) -> App {
-    let (gated, ok, failed, missing, many) = (
+    let (gated, bounded, failed, missing, many) = (
         probe.clone(),
         probe.clone(),
         probe.clone(),
@@ -79,28 +96,29 @@ fn app(probe: &Probe) -> App {
             router.get("/gated", move |ctx: AppCtx| {
                 let work = gated.gated();
                 async move {
-                    ctx.after_response(work)?;
+                    ctx.after_response(move |_ctx| work)?;
                     Ok::<_, AppErr>("accepted")
                 }
             });
-            router.get("/ok", move |ctx: AppCtx| {
-                let work = ok.counted();
+            router.get("/bounded", move |ctx: AppCtx| {
+                let probe = bounded.clone();
                 async move {
-                    ctx.after_response(work)?;
-                    Ok::<_, AppErr>("ok")
+                    let handler_deadline = ctx.deadline().expect("handler deadline");
+                    ctx.after_response(move |ctx| probe.bounded(ctx, handler_deadline))?;
+                    Ok::<_, AppErr>("bounded")
                 }
             });
             router.get("/failed", move |ctx: AppCtx| {
                 let work = failed.counted();
                 async move {
-                    ctx.after_response(work)?;
+                    ctx.after_response(move |_ctx| work)?;
                     Err::<&str, _>(AppErr::internal("the order could not be stored"))
                 }
             });
             router.get("/missing", move |ctx: AppCtx| {
                 let work = missing.counted();
                 async move {
-                    ctx.after_response(work)?;
+                    ctx.after_response(move |_ctx| work)?;
                     Err::<&str, _>(AppErr::not_found())
                 }
             });
@@ -108,9 +126,11 @@ fn app(probe: &Probe) -> App {
                 let probe = many.clone();
                 async move {
                     for _ in 0..16 {
-                        ctx.after_response(probe.counted())?;
+                        let work = probe.counted();
+                        ctx.after_response(move |_ctx| work)?;
                     }
-                    let rejected = ctx.after_response(probe.counted()).expect_err("17th");
+                    let work = probe.counted();
+                    let rejected = ctx.after_response(move |_ctx| work).expect_err("17th");
                     Ok::<_, AppErr>(rejected.code().unwrap_or_default().to_owned())
                 }
             });
@@ -159,6 +179,18 @@ async fn after_response_runs_once_the_response_is_sent() {
         "the response did not wait for the work"
     );
     assert_eq!(missing.0, 404);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn after_response_work_makes_a_deadline_bound_call_after_the_request_ended() {
+    let probe = Probe::default();
+    let running = app(&probe).start().await.expect("start");
+
+    let answered = get(running.http_addr(), "/bounded").await;
+    until("the bounded work", || probe.ran() == 1).await;
+    running.shutdown().await.expect("shutdown");
+
+    assert_eq!(answered, (200, "bounded".to_owned()));
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

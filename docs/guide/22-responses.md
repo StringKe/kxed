@@ -38,9 +38,8 @@ async fn price(Path(sku): Path<String>) -> Etagged<Price> {
 }
 
 async fn order(ctx: AppCtx) -> Result<&'static str, AppErr> {
-    let receipts = ctx.require_state::<Receipts>()?;
-    ctx.after_response(async move {
-        receipts.0.fetch_add(1, Ordering::Relaxed);
+    ctx.after_response(|ctx| async move {
+        ctx.require_state::<Receipts>()?.0.fetch_add(1, Ordering::Relaxed);
         Ok(())
     })?;
     Ok("accepted\n")
@@ -65,7 +64,7 @@ async fn main() -> kxed::Result<()> {
 }
 ```
 
-`Etagged(value)` 与 `Json(value)` 一样把值序列化成 JSON，另外按序列化后的 body 算出弱 ETag 写进响应头。`ctx.after_response(..)` 登记的 future 等 `accepted` 发给客户端之后才执行，客户端不等它。
+`Etagged(value)` 与 `Json(value)` 一样把值序列化成 JSON，另外按序列化后的 body 算出弱 ETag 写进响应头。`ctx.after_response(..)` 登记的闭包等 `accepted` 发给客户端之后才执行，客户端不等它。
 
 ## 验证
 
@@ -103,7 +102,9 @@ handler 仍然每次执行并序列化，304 省的是传输与客户端解析�
 
 ## 响应后执行
 
-`ctx.after_response(future)?` 对应 Laravel 的 `defer`：响应 body 写完（或客户端断开）之后，本进程按登记顺序执行这个请求登记的 future。future 返回 `Err` 时框架写一条 warn 日志，带 status 与 code，不带 message；panic 计入 handler panic。
+`ctx.after_response(|ctx| async move { .. })?` 对应 Laravel 的 `defer`：响应 body 写完（或客户端断开）之后，本进程按登记顺序调用这个请求登记的闭包。闭包返回 `Err` 时框架写一条 warn 日志，带 status 与 code，不带 message；panic 计入 handler panic。
+
+闭包收到一个新的 `ctx`，request id、登录身份与客户端 IP 与本请求相同。请求在响应写完时已经结束，handler 的 `ctx` 随之取消，所以闭包里的查库与出站调用要用这个新 `ctx`：它不随请求取消，期限是这个任务开始执行的时刻加 `server.http.handler_timeout`。
 
 响应是 5xx、handler 超时或 panic 时，登记的 future 被丢弃，不执行；4xx 照常执行。每个请求至多登记 16 个，第 17 个返回 500 `http_after_response_exceeded`。只有 HTTP handler 能登记：Task、Cron、Event 订阅与 WebSocket 连接上的上下文，以及响应已经产生之后的调用，返回 500 `http_after_response_unsupported`。
 
