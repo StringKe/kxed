@@ -74,6 +74,13 @@ pub(crate) fn register_rendered(ctx: &ClosureCtx<'_>, name: &str, collection: Re
     }
 }
 
+/// 上传目标 `target` 渲染成可用的直传选择框，host 只为它签发直传授权。收集渲染不登记，理由同上。
+pub(crate) fn register_direct_upload(ctx: &ClosureCtx<'_>, target: &str) {
+    if !collecting(ctx) {
+        crate::store::rendered::direct_upload(target);
+    }
+}
+
 /// 字段 `name` 按禁用或只读渲染：runtime 丢弃浏览器发来的、落在这条路径上或其下的写入。收集渲染不登记，理由同上。
 pub(crate) fn register_locked(ctx: &ClosureCtx<'_>, name: &str) {
     if !collecting(ctx) {

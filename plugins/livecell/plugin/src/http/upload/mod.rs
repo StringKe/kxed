@@ -123,6 +123,7 @@ async fn forwarded_upload(
         credentials: LcUploadCredentials::from(&body.credentials),
         size: body.declared,
         nonce: nonce.clone(),
+        direct: false,
     }) {
         Ok(payload) => payload,
         Err(_) => return retry_after(StatusCode::SERVICE_UNAVAILABLE),

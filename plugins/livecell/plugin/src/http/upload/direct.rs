@@ -33,7 +33,7 @@ async fn prelude(
     forward: Option<&Arc<LivecellForward>>,
     ctx: &AppCtx,
     request: Request,
-) -> Result<Prelude, Response> {
+) -> Result<Prelude, Box<Response>> {
     let client = proxied_client(request.extensions());
     let peer = peer_addr(request.extensions());
     let headers = request.headers();
@@ -44,7 +44,9 @@ async fn prelude(
         .and_then(|value| value.to_str().ok());
     let viewer = guard_viewer(ctx.request_context(), guard).map_err(IntoResponse::into_response)?;
     let Ok(uploads) = ctx.require_state::<ObjectStoreUploads>() else {
-        return Err(runtime_error_response(RuntimeError::UploadUnavailable));
+        return Err(Box::new(runtime_error_response(
+            RuntimeError::UploadUnavailable,
+        )));
     };
     let size = declared_size(headers);
     let token = headers
@@ -86,7 +88,7 @@ pub(crate) async fn grant(
 ) -> Response {
     let prelude = match prelude(forward.as_ref(), &ctx, request).await {
         Ok(prelude) => prelude,
-        Err(response) => return response,
+        Err(response) => return *response,
     };
     let limit = prelude.uploads.direct_max_bytes();
     let size = match prelude.size {
@@ -102,14 +104,13 @@ pub(crate) async fn grant(
     let viewer = prelude.viewer.clone();
     as_viewer(&viewer, async {
         if let Err(response) = authorized(runtime, forward.as_ref(), tasks, &prelude).await {
-            return response;
+            return *response;
         }
         let credentials = &prelude.credentials;
         let direct = DirectRequest {
             page: &credentials.page,
             field: &credentials.field,
             name: &credentials.name,
-            content_type: &credentials.content_type,
             size,
             viewer: &prelude.viewer,
         };
@@ -128,7 +129,7 @@ pub(crate) async fn complete(
 ) -> Response {
     let prelude = match prelude(forward.as_ref(), &ctx, request).await {
         Ok(prelude) => prelude,
-        Err(response) => return response,
+        Err(response) => return *response,
     };
     let credentials = &prelude.credentials;
     let (Some(token), true) = (prelude.token.as_deref(), valid_name(&credentials.name)) else {
@@ -150,25 +151,28 @@ pub(crate) async fn complete(
     }
 }
 
-/// 与中转上传的授权段同一校验：page、连接、CSRF、revision 与 viewer。票据只用来复用这段校验，拿到即归还。
+/// 与中转上传的授权段同一校验：page、连接、CSRF、revision 与 viewer，另要求字段声明了 `direct()`。
+/// 票据只用来复用这段校验，拿到即归还。
 async fn authorized(
     runtime: &LivecellRuntime,
     forward: Option<&Arc<LivecellForward>>,
     tasks: &UploadTasks,
     prelude: &Prelude,
-) -> Result<(), Response> {
+) -> Result<(), Box<Response>> {
     let credentials = &prelude.credentials;
     let node = match forward.map(|forward| forward.locate(&credentials.page)) {
         None | Some(Locality::Local) => {
             let ticket = runtime
-                .upload_authorize(credentials, &prelude.viewer, 0)
+                .upload_authorize_direct(credentials, &prelude.viewer, None)
                 .await
                 .map_err(runtime_error_response)?;
             runtime.upload_release(ticket);
             return Ok(());
         }
-        Some(Locality::Gone) => return Err(gone_signal(StatusCode::OK)),
-        Some(Locality::Unsettled) => return Err(retry_after(StatusCode::SERVICE_UNAVAILABLE)),
+        Some(Locality::Gone) => return Err(Box::new(gone_signal(StatusCode::OK))),
+        Some(Locality::Unsettled) => {
+            return Err(Box::new(retry_after(StatusCode::SERVICE_UNAVAILABLE)))
+        }
         Some(Locality::Foreign(node)) => node,
     };
     let forward = forward.expect("a foreign page implies an active forward");
@@ -179,6 +183,7 @@ async fn authorized(
         credentials: LcUploadCredentials::from(credentials),
         size: 0,
         nonce: nonce.clone(),
+        direct: true,
     })
     .map_err(|_| retry_after(StatusCode::SERVICE_UNAVAILABLE))?;
     // owner 签下的票据由 cleanup 在返回时按 nonce 归还，回复丢失时同样如此。
@@ -198,7 +203,7 @@ async fn authorized(
     if let Ok((reply, _)) = &reply {
         forward.record_reply(LcOp::UploadAuth, reply);
     }
-    match reply {
+    let verdict = match reply {
         Ok((
             LcReply::Inline {
                 http_status: 200, ..
@@ -215,7 +220,8 @@ async fn authorized(
         }
         Ok(_) => Err(retry_after(StatusCode::SERVICE_UNAVAILABLE)),
         Err(failure) => Err(failure_response(forward, LcOp::UploadAuth, &failure)),
-    }
+    };
+    verdict.map_err(Box::new)
 }
 
 fn declared_size(headers: &HeaderMap) -> Option<u64> {

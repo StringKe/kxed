@@ -25,7 +25,9 @@ impl LiveComponent for Probe {
         Ok(())
     }
 
+    /// 与 `FileUpload::make("report").direct()` 渲染时的登记相同；`field:notes` 是普通上传字段。
     fn render(&self, _ctx: RenderCtx<'_>) -> Html {
+        kxed_plugin_livecell::store::rendered::direct_upload("field:report");
         Html::text("direct-upload-probe")
     }
 }
@@ -107,6 +109,16 @@ async fn a_direct_grant_needs_page_credentials_and_completes_only_for_its_own_ob
     )
     .await;
     assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE);
+    let mut relayed = request("/_livecell/upload/direct", &page, &page.csrf, &sized);
+    relayed
+        .headers_mut()
+        .insert("x-kxed-upload-field", "field%3Anotes".parse().unwrap());
+    let (status, _) = send(&router, relayed).await;
+    assert_eq!(
+        status,
+        StatusCode::FORBIDDEN,
+        "a field without direct() gets no grant"
+    );
 
     let (status, grant) = send(
         &router,
@@ -119,11 +131,14 @@ async fn a_direct_grant_needs_page_credentials_and_completes_only_for_its_own_ob
         url.contains("X-Amz-SignedHeaders=content-type%3Bhost"),
         "{url}"
     );
-    assert_eq!(grant["content_type"], "application/pdf");
+    assert_eq!(grant["content_type"], "application/octet-stream");
     let token = grant["token"].as_str().unwrap().to_owned();
     let (reference, mac) = token.rsplit_once('/').unwrap();
     let (key, _) = reference.rsplit_once('/').unwrap();
-    assert!(key.starts_with(&format!("uploads/{}/", page.page)), "{key}");
+    assert!(
+        key.starts_with(&format!("uploads/_staging/{}/", page.page)),
+        "{key}"
+    );
 
     let complete = |token: &str, field: &str| {
         let mut request = request(

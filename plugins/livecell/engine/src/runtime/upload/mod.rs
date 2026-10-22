@@ -1,5 +1,6 @@
 use super::counters::HandlerOutcome;
 use super::{opaque_token, LivecellRuntime, PageCell, PageState, RuntimeError};
+use crate::store::rendered::allows_direct_upload;
 use crate::{LiveErrorKind, UploadRequest, UploadedFile, Viewer};
 use std::sync::Arc;
 
@@ -34,7 +35,8 @@ impl LivecellRuntime {
             .get(&credentials.page)
             .cloned()
             .ok_or(RuntimeError::PageNotFound)?;
-        self.verify_bounded(&page, &credentials, viewer).await?;
+        self.verify_bounded(&page, &credentials, viewer, false)
+            .await?;
         let uploaded = self.run_handler(&credentials, bytes, viewer).await?;
         if let Err(error) = self.recheck(&page, &credentials, viewer).await {
             let _ = self.upload_discard(uploaded, viewer).await;
@@ -149,16 +151,21 @@ impl LivecellRuntime {
 
     /// handler 之前的凭据与页面路径授权校验：不符的不排进慢 page 的锁队列，等页锁超过
     /// `command_timeout` 回 Busy，宿主据此回带 `Retry-After` 的 503。不占每 page 的命令排队名额。
+    /// `direct` 另要求最近一次渲染把这个字段登记为直传，未声明 `direct()` 的字段拿不到直传授权。
     async fn verify_bounded(
         &self,
         page: &PageCell,
         credentials: &UploadCredentials,
         viewer: &Viewer,
+        direct: bool,
     ) -> Result<(), RuntimeError> {
         page.authorize(&credentials.connection, &credentials.csrf, viewer)?;
         self.authorize_page(page, viewer).await?;
         let state = self.lock_bounded(page, &credentials.page).await?;
         verify(&state, credentials, viewer)?;
+        if direct && !allows_direct_upload(&state.collections, &credentials.field) {
+            return Err(RuntimeError::Forbidden);
+        }
         self.inner.touch_page(&state.session, &credentials.page)
     }
 
@@ -212,7 +219,20 @@ impl LivecellRuntime {
         viewer: &Viewer,
         size: usize,
     ) -> Result<u64, RuntimeError> {
-        self.authorize_ticket(credentials, viewer, size, None).await
+        self.authorize_ticket(credentials, viewer, size, None, false)
+            .await
+    }
+
+    /// 直传授权的凭据校验：与 `upload_authorize` 相同，另要求字段声明了 `FileUpload::direct()`。
+    /// 字节不经过本进程，票据只承载这段校验，`nonce` 用法同 `upload_authorize_with_nonce`。
+    pub async fn upload_authorize_direct(
+        &self,
+        credentials: &UploadCredentials,
+        viewer: &Viewer,
+        nonce: Option<String>,
+    ) -> Result<u64, RuntimeError> {
+        self.authorize_ticket(credentials, viewer, 0, nonce, true)
+            .await
     }
 
     /// 转发上传的第一段：票据另以接入节点的 nonce 登记，回复在途丢失时接入节点按
@@ -224,7 +244,7 @@ impl LivecellRuntime {
         size: usize,
         nonce: String,
     ) -> Result<u64, RuntimeError> {
-        self.authorize_ticket(credentials, viewer, size, Some(nonce))
+        self.authorize_ticket(credentials, viewer, size, Some(nonce), false)
             .await
     }
 
@@ -247,6 +267,7 @@ impl LivecellRuntime {
         viewer: &Viewer,
         size: usize,
         nonce: Option<String>,
+        direct: bool,
     ) -> Result<u64, RuntimeError> {
         validate_upload(credentials, size, self.inner.config.max_upload_bytes)?;
         let page = self
@@ -257,7 +278,8 @@ impl LivecellRuntime {
             .get(&credentials.page)
             .cloned()
             .ok_or(RuntimeError::PageNotFound)?;
-        self.verify_bounded(&page, credentials, viewer).await?;
+        self.verify_bounded(&page, credentials, viewer, direct)
+            .await?;
         self.inner
             .pending_uploads
             .lock()

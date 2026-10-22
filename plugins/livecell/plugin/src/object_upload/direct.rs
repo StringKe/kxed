@@ -1,11 +1,12 @@
-//! `FileUpload::direct()` 的浏览器直传：字节从浏览器直接 PUT 进对象存储，不经过本进程。
-//! 授权 token 的 MAC 绑定 page、字段、租户、服务端生成的对象 key 与申报的字节数；
-//! 浏览器传完回报这个 token，核对对象确实存在且大小一致后才换成普通上传 token 写进字段。
+//! `FileUpload::direct()` 的浏览器直传：字节从浏览器直接 PUT 进暂存前缀，不经过本进程。
+//! 签名 PUT 限制不了长度、有效期内可以反复写，所以暂存对象不进任何字段：回报时先复制到
+//! 服务端新生成的最终 key，再按最终对象核对大小与上限，浏览器之后改不到它。
 
-use super::ObjectStoreUploads;
+use super::{sanitize, ObjectStoreUploads};
 use axum::http::header::CONTENT_TYPE;
 use axum::http::{HeaderValue, Method};
 use kxed_livecell::{LiveError, LiveResult, UploadedFile, Viewer};
+use object_store::path::Path;
 use object_store::signer::SignedUrlOptions;
 use object_store::ObjectStoreExt;
 use serde::Serialize;
@@ -13,24 +14,26 @@ use std::time::Duration;
 
 /// 签名 URL 的有效期只覆盖发起 PUT：S3 在请求到达时核对签名，传输本身不受它约束。
 pub(crate) const DIRECT_URL_TTL: Duration = Duration::from_secs(600);
+/// 暂存对象落在 `<prefix>/_staging/` 下；page 段是十六进制 token，不会与它同名。
+pub(crate) const STAGING_SEGMENT: &str = "_staging";
 /// 与 `Multipart::next_part` 和服务端中转上传相同，按内容前 8 KiB 判定类型。
 const SNIFF_BYTES: u64 = 8 * 1024;
-const FALLBACK_TYPE: &str = "application/octet-stream";
+/// 存储按 PUT 的类型回放对象：固定为 octet-stream，浏览器申报的 `text/html` 与 SVG 进不了存储域。
+pub(crate) const DIRECT_CONTENT_TYPE: &str = "application/octet-stream";
 
-/// 浏览器 PUT 时必须原样带上 `content_type`，它与字节数一起签进了 URL。
+/// 浏览器 PUT 时必须原样带上 `content_type`，它签进了 URL。
 #[derive(Debug, Serialize)]
 pub(crate) struct DirectGrant {
     pub(crate) url: String,
-    pub(crate) content_type: String,
+    pub(crate) content_type: &'static str,
     pub(crate) token: String,
 }
 
-/// 页面凭据已由 host 校验过的一次直传申请。
+/// 页面凭据与字段的 `direct()` 声明已由 host 校验过的一次直传申请。
 pub(crate) struct DirectRequest<'a> {
     pub(crate) page: &'a str,
     pub(crate) field: &'a str,
     pub(crate) name: &'a str,
-    pub(crate) content_type: &'a str,
     pub(crate) size: u64,
     pub(crate) viewer: &'a Viewer,
 }
@@ -40,8 +43,7 @@ impl ObjectStoreUploads {
         self.direct_max_bytes
     }
 
-    /// key 由本机生成，`Content-Type` 签进 URL。预签名 PUT 限制不了请求体长度（签名器不接受签
-    /// `Content-Length`），字节数记进授权 token，回报时按存储里的实际大小核对。
+    /// 暂存 key 由本机生成，字节数记进授权 token，回报时按复制后的最终对象核对。
     pub(crate) async fn grant(&self, request: &DirectRequest<'_>) -> LiveResult<DirectGrant> {
         if request.size == 0 || request.size > self.direct_max_bytes {
             return Err(LiveError::invalid("direct upload size is out of range"));
@@ -49,19 +51,20 @@ impl ObjectStoreUploads {
         let Some(signer) = &self.signer else {
             return Err(LiveError::internal("this object store cannot sign URLs"));
         };
-        let path = self.key(request.page, request.name);
-        let content_type = media_type(request.content_type);
-        let options = SignedUrlOptions::default().with_signed_header(
-            CONTENT_TYPE,
-            HeaderValue::from_str(content_type).map_err(LiveError::internal)?,
-        );
+        let path = self.staging().join(sanitize(request.page)).join(format!(
+            "{}-{}",
+            uuid::Uuid::new_v4(),
+            sanitize(request.name)
+        ));
+        let options = SignedUrlOptions::default()
+            .with_signed_header(CONTENT_TYPE, HeaderValue::from_static(DIRECT_CONTENT_TYPE));
         let url = self
             .bounded(signer.signed_url_opts(Method::PUT, &path, DIRECT_URL_TTL, &options))
             .await?;
         let reference = format!("{}/{}", path.as_ref(), request.size);
         Ok(DirectGrant {
             url: url.to_string(),
-            content_type: content_type.to_string(),
+            content_type: DIRECT_CONTENT_TYPE,
             token: self.token_key.sign_scoped(
                 &reference,
                 &[request.page, request.field],
@@ -70,8 +73,8 @@ impl ObjectStoreUploads {
         })
     }
 
-    /// 授权 token 不是本 key 为这个 page、字段与租户签发的一律 404；对象大小与授权不符时删掉对象并拒绝。
-    /// 返回的描述符与中转上传同形：token 绑定租户，类型按对象前 8 KiB 判定。
+    /// 授权 token 不是本 key 为这个 page、字段与租户签发的，或暂存对象不在，一律 404。
+    /// 暂存对象复制到新的最终 key 后删除；最终对象的大小与授权不符或超过当前上限时删掉并拒绝。
     pub(crate) async fn complete(
         &self,
         token: &str,
@@ -87,9 +90,16 @@ impl ObjectStoreUploads {
             .ok_or_else(not_found)?;
         let (key, size) = reference.rsplit_once('/').ok_or_else(not_found)?;
         let size: u64 = size.parse().map_err(|_| not_found())?;
-        let path = self.contained(key).ok_or_else(not_found)?;
+        let staged = Path::parse(key).map_err(|_| not_found())?;
+        staged
+            .prefix_match(&self.staging())
+            .and_then(|mut rest| rest.next())
+            .ok_or_else(not_found)?;
+        let path = self.key(page, name);
+        self.bounded(self.store.copy(&staged, &path)).await?;
+        let _ = self.bounded(self.store.delete(&staged)).await;
         let stored = self.bounded(self.store.head(&path)).await?;
-        if stored.size != size {
+        if stored.size != size || stored.size > self.direct_max_bytes {
             let _ = self.bounded(self.store.delete(&path)).await;
             return Err(LiveError::invalid(
                 "uploaded object does not match the granted size",
@@ -105,44 +115,8 @@ impl ObjectStoreUploads {
             size,
         })
     }
-}
 
-/// 只保留 `type/subtype` 且两段都是 RFC 9110 token 字符，参数与不合形状的申报一律换成 octet-stream。
-fn media_type(declared: &str) -> &str {
-    let token = |part: &str| {
-        !part.is_empty()
-            && part
-                .bytes()
-                .all(|byte| byte.is_ascii_alphanumeric() || b"!#$%&'*+-.^_`|~".contains(&byte))
-    };
-    match declared.split_once('/') {
-        Some((kind, subtype)) if declared.len() <= 127 && token(kind) && token(subtype) => declared,
-        _ => FALLBACK_TYPE,
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::media_type;
-
-    #[test]
-    fn declared_types_keep_only_a_bare_media_type() {
-        assert_eq!(media_type("application/pdf"), "application/pdf");
-        assert_eq!(media_type("image/svg+xml"), "image/svg+xml");
-        for declared in [
-            "",
-            "pdf",
-            "text/html; charset=utf-8",
-            "a/b/c",
-            "/x",
-            "x/",
-            "text/ht\nml",
-        ] {
-            assert_eq!(
-                media_type(declared),
-                "application/octet-stream",
-                "{declared:?}"
-            );
-        }
+    fn staging(&self) -> Path {
+        self.prefix.clone().join(STAGING_SEGMENT)
     }
 }

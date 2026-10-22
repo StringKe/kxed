@@ -17,7 +17,7 @@ use list::{FileLabels, FileList};
 use crate::schema::{
     field::{Field, FieldChrome},
     field_api::field_builders,
-    nested::register_rendered,
+    nested::{register_direct_upload, register_rendered},
     validation::{is_empty_value, Rule},
     Closure, ClosureCtx, ElementKind, IntoClosure, PreparedField,
 };
@@ -187,6 +187,9 @@ impl FileUpload {
         }
         let interactive = self.field.is_interactive(&ctx);
         let target = prepared.wire_target(&prepared.name);
+        if self.direct && interactive && visible {
+            register_direct_upload(parent_ctx, &target);
+        }
         let list = self
             .view
             .list(&ctx, &prepared.name, multiple && array, interactive);

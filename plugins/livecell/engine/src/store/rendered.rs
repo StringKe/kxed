@@ -24,6 +24,9 @@ pub enum RenderedCollection {
     /// 这次按禁用或只读渲染的全部字段路径（`item_path` 的身份形态），整组登记在 `:locked` 一个键下；
     /// 浏览器发来的写入落在其中一条路径上、其下，或整值写到它的祖先时都不落地。
     Locked(BTreeSet<String>),
+    /// 这次渲染出可用直传选择框的全部上传目标（浏览器在 `X-Kxed-Upload-Field` 里回传的原文），
+    /// 整组登记在 `:direct_uploads` 一个键下；直传授权只签给其中的目标。
+    DirectUploads(BTreeSet<String>),
 }
 
 /// `Copies` 登记所在的路径后缀。
@@ -32,6 +35,8 @@ pub(crate) const COPIES_SUFFIX: &str = ":copy";
 pub(crate) const OPTIONS_SUFFIX: &str = ":options";
 /// `Locked` 登记所在的键。
 pub(crate) const LOCKED_KEY: &str = ":locked";
+/// `DirectUploads` 登记所在的键。
+pub(crate) const DIRECT_UPLOADS_KEY: &str = ":direct_uploads";
 
 pub type RenderedCollections = BTreeMap<String, RenderedCollection>;
 
@@ -111,6 +116,22 @@ pub fn locked(path: &str) {
     );
 }
 
+/// 上传目标 `target` 渲染成可用的直传选择框，host 只为它签发直传授权。
+pub fn direct_upload(target: &str) {
+    register(
+        DIRECT_UPLOADS_KEY,
+        RenderedCollection::DirectUploads(BTreeSet::from([target.to_string()])),
+    );
+}
+
+/// 最近一次渲染是否为 `target` 登记过直传。
+pub(crate) fn allows_direct_upload(collections: &RenderedCollections, target: &str) -> bool {
+    matches!(
+        collections.get(DIRECT_UPLOADS_KEY),
+        Some(RenderedCollection::DirectUploads(targets)) if targets.contains(target)
+    )
+}
+
 /// 本次渲染里已按声明值登记在 `path` 的集合。
 pub(super) fn declared(path: &str) -> Option<Vec<Value>> {
     RENDERED.with(|cell| match cell.borrow().as_ref()?.get(path)? {
@@ -119,18 +140,23 @@ pub(super) fn declared(path: &str) -> Option<Vec<Value>> {
     })
 }
 
-/// 同一个键再次登记时覆盖，`Locked` 例外：整组路径共用一个键，后到的路径并进已有的集合。
+/// 同一个键再次登记时覆盖，`Locked` 与 `DirectUploads` 例外：整组共用一个键，后到的并进已有的集合。
 pub fn register(path: &str, collection: RenderedCollection) {
     RENDERED.with(|cell| {
         let mut cell = cell.borrow_mut();
         let Some(rendered) = cell.as_mut() else {
             return;
         };
-        if let (Some(RenderedCollection::Locked(paths)), RenderedCollection::Locked(more)) =
-            (rendered.get_mut(path), &collection)
-        {
-            paths.extend(more.iter().cloned());
-            return;
+        match (rendered.get_mut(path), &collection) {
+            (Some(RenderedCollection::Locked(paths)), RenderedCollection::Locked(more))
+            | (
+                Some(RenderedCollection::DirectUploads(paths)),
+                RenderedCollection::DirectUploads(more),
+            ) => {
+                paths.extend(more.iter().cloned());
+                return;
+            }
+            _ => {}
         }
         rendered.insert(path.to_string(), collection);
     });
@@ -169,6 +195,19 @@ mod tests {
         let ((), empty) = collect(|| ());
         assert!(empty.is_empty());
         assert_eq!(shape("members.12.phones"), "members.*.phones");
+    }
+
+    #[test]
+    fn direct_upload_targets_accumulate_under_one_key() {
+        let ((), rendered) = collect(|| {
+            direct_upload("field:report");
+            locked("notes");
+            direct_upload("field:lines.0.scan");
+        });
+        assert!(allows_direct_upload(&rendered, "field:report"));
+        assert!(allows_direct_upload(&rendered, "field:lines.0.scan"));
+        assert!(!allows_direct_upload(&rendered, "field:notes"));
+        assert!(!allows_direct_upload(&BTreeMap::new(), "field:report"));
     }
 
     #[test]

@@ -153,6 +153,9 @@ pub(crate) struct LcUploadAuth {
     pub size: usize,
     /// 接入节点生成的票据键：没收到票据号的接入节点也能按它归还。
     pub nonce: String,
+    /// 直传授权：owner 另核对字段声明了 `FileUpload::direct()`。
+    #[serde(default)]
+    pub direct: bool,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

@@ -18,10 +18,15 @@ impl LivecellInbound {
             serde_json::from_slice(payload).map_err(|_| InboundFailure::Payload)?;
         let viewer = header.viewer();
         let credentials = UploadCredentials::from(request.credentials);
-        let ticket = self
-            .runtime
-            .upload_authorize_with_nonce(&credentials, &viewer, request.size, request.nonce)
-            .await?;
+        let ticket = if request.direct {
+            self.runtime
+                .upload_authorize_direct(&credentials, &viewer, Some(request.nonce))
+                .await?
+        } else {
+            self.runtime
+                .upload_authorize_with_nonce(&credentials, &viewer, request.size, request.nonce)
+                .await?
+        };
         let body = serde_json::to_vec(&serde_json::json!({ "ticket": ticket }))
             .map_err(|_| InboundFailure::Payload)?;
         Ok((

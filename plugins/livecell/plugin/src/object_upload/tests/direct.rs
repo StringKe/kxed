@@ -9,6 +9,7 @@ use object_store::memory::InMemory;
 use object_store::path::Path;
 use object_store::{ObjectStore, ObjectStoreExt, PutPayload};
 use std::sync::Arc;
+use std::time::Duration;
 
 const PAGE: &str = "0123456789abcdef0123456789abcdef";
 const FIELD: &str = "field:attachment";
@@ -34,20 +35,24 @@ fn request<'a>(size: u64, viewer: &'a Viewer) -> DirectRequest<'a> {
         page: PAGE,
         field: FIELD,
         name: "Q3 report.pdf",
-        content_type: "application/pdf",
         size,
         viewer,
     }
 }
 
-fn object_of(token: &str) -> Path {
+fn staged_of(token: &str) -> Path {
     let (reference, _) = token.rsplit_once('/').unwrap();
     let (key, _) = reference.rsplit_once('/').unwrap();
     Path::from(key)
 }
 
+fn final_of(token: &str) -> Path {
+    Path::from(token.rsplit_once('/').unwrap().0)
+}
+
+/// 浏览器只能写暂存前缀：回报复制出服务端新生成的最终对象并删掉暂存，之后再写暂存 key 改不到已提交的文件。
 #[tokio::test]
-async fn a_direct_upload_signs_size_and_type_and_completes_into_a_tenant_token() {
+async fn a_direct_upload_lands_in_staging_and_completes_into_a_fresh_final_object() {
     let store: Arc<dyn ObjectStore> = Arc::new(InMemory::new());
     let uploads = signing(store.clone());
     let viewer = Viewer::authenticated("alice").with_tenant("7");
@@ -55,7 +60,7 @@ async fn a_direct_upload_signs_size_and_type_and_completes_into_a_tenant_token()
         .grant(&request(PDF.len() as u64, &viewer))
         .await
         .unwrap();
-    assert_eq!(grant.content_type, "application/pdf");
+    assert_eq!(grant.content_type, "application/octet-stream");
     assert!(
         grant
             .url
@@ -70,13 +75,15 @@ async fn a_direct_upload_signs_size_and_type_and_completes_into_a_tenant_token()
         "{}",
         grant.url
     );
-    let object = object_of(&grant.token);
+    let staged = staged_of(&grant.token);
     assert!(
-        object.as_ref().starts_with(&format!("uploads/{PAGE}/")),
-        "{object}"
+        staged
+            .as_ref()
+            .starts_with(&format!("uploads/_staging/{PAGE}/")),
+        "{staged}"
     );
-    assert!(object.as_ref().ends_with("-Q3_report.pdf"), "{object}");
-    assert!(grant.url.contains(object.as_ref()), "{}", grant.url);
+    assert!(staged.as_ref().ends_with("-Q3_report.pdf"), "{staged}");
+    assert!(grant.url.contains(staged.as_ref()), "{}", grant.url);
     let missing = uploads
         .complete(&grant.token, PAGE, FIELD, "Q3 report.pdf", &viewer)
         .await
@@ -84,10 +91,10 @@ async fn a_direct_upload_signs_size_and_type_and_completes_into_a_tenant_token()
     assert_eq!(
         missing.kind(),
         LiveErrorKind::NotFound,
-        "nothing was uploaded yet"
+        "nothing was put yet"
     );
     store
-        .put(&object, PutPayload::from_static(PDF))
+        .put(&staged, PutPayload::from_static(PDF))
         .await
         .unwrap();
     let colleague = Viewer::authenticated("bob").with_tenant("7");
@@ -96,16 +103,32 @@ async fn a_direct_upload_signs_size_and_type_and_completes_into_a_tenant_token()
         .await
         .unwrap();
     assert_eq!(file.size, PDF.len() as u64);
-    assert_eq!(file.name, "Q3 report.pdf");
     assert_eq!(file.content_type, "application/pdf");
-    assert!(uploads.accepts(&file.token, &viewer));
+    let committed = final_of(&file.token);
     assert!(
-        !uploads.accepts(&grant.token, &viewer),
-        "a grant is not a stored-file token"
+        committed.as_ref().starts_with(&format!("uploads/{PAGE}/")),
+        "{committed}"
     );
+    assert!(store.head(&staged).await.is_err(), "staging is deleted");
+    assert!(uploads.accepts(&file.token, &viewer));
+    assert!(!uploads.accepts(&grant.token, &viewer));
+
+    store
+        .put(&staged, PutPayload::from_static(b"<html>swapped"))
+        .await
+        .unwrap();
     assert_eq!(
         uploads.get(&file.token, &viewer).await.unwrap().as_ref(),
-        PDF
+        PDF,
+        "a later PUT to the still valid staging URL does not reach the committed file"
+    );
+    let url = uploads
+        .signed_url(&file.token, &viewer, Duration::from_secs(60))
+        .await
+        .unwrap();
+    assert!(
+        url.contains("response-content-disposition=attachment"),
+        "{url}"
     );
 }
 
@@ -120,13 +143,13 @@ async fn tampered_or_cross_tenant_grants_are_not_found() {
         .await
         .unwrap();
     store
-        .put(&object_of(&grant.token), PutPayload::from_static(PDF))
+        .put(&staged_of(&grant.token), PutPayload::from_static(PDF))
         .await
         .unwrap();
     let (reference, mac) = grant.token.rsplit_once('/').unwrap();
     let (key, size) = reference.rsplit_once('/').unwrap();
     let resized = format!("{key}/{}/{mac}", size.parse::<u64>().unwrap() + 1);
-    let moved = format!("uploads/{PAGE}/other.pdf/{size}/{mac}");
+    let moved = format!("uploads/_staging/{PAGE}/other.pdf/{size}/{mac}");
     let bare = format!("{key}/{mac}");
     let plain = uploads.token_key.sign(reference, &viewer);
     let other_tenant = Viewer::authenticated("alice").with_tenant("9");
@@ -158,24 +181,30 @@ async fn tampered_or_cross_tenant_grants_are_not_found() {
             "{token} {page} {field}"
         );
     }
-    let rotated = ObjectStoreUploads::new(store, "uploads", token_key(2)).unwrap();
+    let rotated = ObjectStoreUploads::new(store.clone(), "uploads", token_key(2)).unwrap();
     let error = rotated
         .complete(&grant.token, PAGE, FIELD, "a.pdf", &viewer)
         .await
         .unwrap_err();
     assert_eq!(error.kind(), LiveErrorKind::NotFound);
-    let outside = uploads
-        .token_key
-        .sign_scoped("elsewhere/x.pdf/3", &[PAGE, FIELD], &viewer);
-    let error = uploads
-        .complete(&outside, PAGE, FIELD, "a.pdf", &viewer)
+    let committed = format!("uploads/{PAGE}/x.pdf");
+    store
+        .put(
+            &Path::from(committed.as_str()),
+            PutPayload::from_static(PDF),
+        )
         .await
-        .unwrap_err();
-    assert_eq!(
-        error.kind(),
-        LiveErrorKind::NotFound,
-        "a grant outside the prefix"
-    );
+        .unwrap();
+    for reference in [format!("{committed}/15"), "elsewhere/x.pdf/3".to_string()] {
+        let outside = uploads
+            .token_key
+            .sign_scoped(&reference, &[PAGE, FIELD], &viewer);
+        let error = uploads
+            .complete(&outside, PAGE, FIELD, "a.pdf", &viewer)
+            .await
+            .unwrap_err();
+        assert_eq!(error.kind(), LiveErrorKind::NotFound, "{reference}");
+    }
 }
 
 #[tokio::test]
@@ -184,9 +213,9 @@ async fn an_object_of_another_size_is_deleted_and_rejected() {
     let uploads = signing(store.clone());
     let viewer = Viewer::anonymous();
     let grant = uploads.grant(&request(4, &viewer)).await.unwrap();
-    let object = object_of(&grant.token);
+    let staged = staged_of(&grant.token);
     store
-        .put(&object, PutPayload::from_static(PDF))
+        .put(&staged, PutPayload::from_static(PDF))
         .await
         .unwrap();
     let error = uploads
@@ -194,10 +223,10 @@ async fn an_object_of_another_size_is_deleted_and_rejected() {
         .await
         .unwrap_err();
     assert_eq!(error.kind(), LiveErrorKind::Invalid);
-    assert!(
-        store.head(&object).await.is_err(),
-        "the mismatched object is deleted"
-    );
+    assert!(store.head(&staged).await.is_err(), "staging is deleted");
+    let prefix = Path::from(format!("uploads/{PAGE}"));
+    let left = store.list_with_delimiter(Some(&prefix)).await.unwrap();
+    assert!(left.objects.is_empty(), "the mismatched copy is deleted");
 }
 
 #[tokio::test]
@@ -210,8 +239,4 @@ async fn grants_need_a_signer_and_a_size_within_the_limit() {
         let error = uploads.grant(&request(size, &viewer)).await.unwrap_err();
         assert_eq!(error.kind(), LiveErrorKind::Invalid, "{size}");
     }
-    let mut odd = request(4, &viewer);
-    odd.content_type = "text/html; charset=utf-8";
-    let grant = uploads.grant(&odd).await.unwrap();
-    assert_eq!(grant.content_type, "application/octet-stream");
 }

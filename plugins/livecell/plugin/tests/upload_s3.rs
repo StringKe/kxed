@@ -69,11 +69,13 @@ impl LiveComponent for Probe {
     }
 
     fn render(&self, _ctx: RenderCtx<'_>) -> Html {
+        kxed_plugin_livecell::store::rendered::direct_upload("field:attachment");
         Html::text("direct-upload-probe")
     }
 }
 
-/// 浏览器直传的完整往返：签发授权、按签名 URL 直接 PUT 进存储、回报后读回；类型签进了 URL，换类型的 PUT 被存储拒绝。
+/// 浏览器直传的完整往返：签发授权、按签名 URL 直接 PUT 进暂存前缀、回报后读回最终对象；
+/// 类型固定签成 octet-stream，换类型的 PUT 被存储拒绝；签名下载带 attachment。
 #[tokio::test]
 #[ignore = "needs an S3-compatible endpoint: set KXED_TEST_S3_ENDPOINT and its credentials"]
 async fn direct_upload_puts_to_s3_and_completes_into_a_token() {
@@ -103,13 +105,13 @@ async fn direct_upload_puts_to_s3_and_completes_into_a_token() {
     )
     .await;
     let url = grant["url"].as_str().unwrap().to_owned();
-    assert_eq!(grant["content_type"], "text/plain");
+    assert_eq!(grant["content_type"], "application/octet-stream");
     assert_eq!(
-        put(&url, "application/octet-stream", body).await,
+        put(&url, "text/html", body).await,
         403,
         "the content type is signed"
     );
-    assert_eq!(put(&url, "text/plain", body).await, 200);
+    assert_eq!(put(&url, "application/octet-stream", body).await, 200);
     let token = grant["token"].as_str().unwrap();
     let file = post(
         &router,
@@ -124,6 +126,14 @@ async fn direct_upload_puts_to_s3_and_completes_into_a_token() {
     let uploads = running.state::<ObjectStoreUploads>().unwrap();
     let stored = file["token"].as_str().unwrap();
     assert_eq!(uploads.get(stored, &viewer).await.unwrap().as_ref(), body);
+    let download = uploads
+        .signed_url(stored, &viewer, Duration::from_secs(60))
+        .await
+        .unwrap();
+    assert!(
+        download.contains("response-content-disposition=attachment"),
+        "{download}"
+    );
     let written = UploadedFile {
         token: stored.to_owned(),
         name: "direct.txt".to_owned(),

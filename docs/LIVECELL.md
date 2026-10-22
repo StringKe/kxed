@@ -308,7 +308,7 @@ hash 按实际生效的内容算。覆盖生效后 `content_hash` 用磁盘那�
 | `QUERY /_livecell` | 带 request content 的只读 component query，不允许 update、action、副作用或 revision 增长；`kind` 不是 `query` 的消息返回 400，N=1 与 N>1 一致 |
 | `POST /_livecell` | HTTP event、update、navigation、drop 和 render response |
 | `POST /_livecell/upload` | 原始文件字节上传；成功后的 descriptor 通过普通 update 进入组件状态 |
-| `POST /_livecell/upload/direct` | `FileUpload::direct()` 申请直传授权，返回签名 PUT URL、要带的 `Content-Type` 与授权 token；没有请求体，见[直传对象存储](#直传对象存储) |
+| `POST /_livecell/upload/direct` | `FileUpload::direct()` 申请直传授权，只签给页面渲染时登记为直传的字段，返回暂存前缀的签名 PUT URL、要带的 `Content-Type` 与授权 token；没有请求体，见[直传对象存储](#直传对象存储) |
 | `POST /_livecell/upload/direct/complete` | 浏览器 PUT 完成后回报授权 token，返回与 `/upload` 同形的 descriptor |
 | `GET /_livecell` with WebSocket Upgrade | 默认双向 event、patch、notify、navigation 和 realtime transport |
 
@@ -384,11 +384,11 @@ forward 开启时上传在读 body 之前先经接入节点与命令共用的准
 
 `FileUpload::direct()` 的文件选择框带 `data-livecell-upload-direct`，`kxed:upload` extension 改用直传：字节从浏览器直接 PUT 进对象存储，不经过本进程，不占 `max_in_flight_upload_bytes` 与 `max_upload_bytes`。需要 facade feature `livecell-object-store`，并且 AppState 里有能签名的 `ObjectStoreUploads`（`with_object_store_uploads()` 接 S3 时自带签名器）；没有它时两个端点回 500，签名器缺失同样回 500。三步都发生在一次 `$kxed.request.upload` 里，`upload.started/progress/completed/failed` 与中转上传相同，进度来自 PUT：
 
-1. `POST /_livecell/upload/direct` 带与 `/upload` 相同的凭据头，另带 `X-Kxed-Upload-Size`。page、connection、CSRF、revision 与 viewer 按 `/upload` 的授权段校验（外来 page 经 owner 的同一张票据校验，票据随即归还），申报大小为 0 或超过 `livecell.uploads.direct_max_bytes`（缺省 100 MiB）时回 413。通过后本机生成对象 key `<prefix>/<page>/<uuid>-<清洗后的文件名>`，签一个 10 分钟有效的 PUT URL，申报类型只保留 `type/subtype`（不合形状时用 `application/octet-stream`）并签进 URL 的 `Content-Type`。返回 `{url, content_type, token}`；`token` 是 `<对象 key>/<申报大小>/<MAC>`，MAC 由 `UploadTokenKey` 计算，覆盖对象 key、大小、page、字段与 viewer 的租户，与上传 token 分属两个域，互相顶替不了。
+1. `POST /_livecell/upload/direct` 带与 `/upload` 相同的凭据头，另带 `X-Kxed-Upload-Size`。page、connection、CSRF、revision 与 viewer 按 `/upload` 的授权段校验（外来 page 经 owner 的同一张票据校验，票据随即归还），另要求页面最近一次渲染把 `X-Kxed-Upload-Field` 登记为直传：只有渲染成可用选择框（未禁用、未只读、可见）的 `direct()` 字段才登记，其余字段回 403，普通上传字段因此不能借直传绕过 `max_upload_bytes`。申报大小为 0 或超过 `livecell.uploads.direct_max_bytes`（缺省 100 MiB）时回 413。通过后本机生成暂存 key `<prefix>/_staging/<page>/<uuid>-<清洗后的文件名>`，签一个 10 分钟有效的 PUT URL，`Content-Type` 固定为 `application/octet-stream` 并签进 URL，浏览器申报的类型不进存储。返回 `{url, content_type, token}`；`token` 是 `<暂存 key>/<申报大小>/<MAC>`，MAC 由 `UploadTokenKey` 计算，覆盖暂存 key、大小、page、字段与 viewer 的租户，与上传 token 分属两个域，互相顶替不了。
 2. 浏览器不带 cookie，按 `content_type` 设 `Content-Type` 后 PUT 到 `url`。发送期与等响应的期限同中转上传；存储拒绝时不重试，授权按失败处理。
-3. `POST /_livecell/upload/direct/complete` 带凭据头与 `X-Kxed-Upload-Token`。服务端只核对授权 token 与存储里的对象，不读 page 状态，任何节点都能处理：MAC 不是本 key 为请求里的 page、字段与当前 viewer 租户签发的，或对象不在前缀下、还没写入，一律回 404；对象大小与授权不符时删除对象并回 422。通过后按对象前 8 KiB 判定类型，返回 `UploadedFile`，`token` 是绑定租户的普通上传 token，浏览器再按中转上传的方式写进字段，字段的 `verify_token(uploads.verifier())` 照常校验它。
+3. `POST /_livecell/upload/direct/complete` 带凭据头与 `X-Kxed-Upload-Token`。服务端只核对授权 token 与存储里的对象，不读 page 状态，任何节点都能处理：MAC 不是本 key 为请求里的 page、字段与当前 viewer 租户签发的，key 不在暂存前缀下，或暂存对象还没写入，一律回 404。通过后把暂存对象复制到新生成的最终 key `<prefix>/<page>/<uuid>-<清洗后的文件名>` 并删除暂存对象，再按最终对象核对：大小与授权不符或超过当前的 `direct_max_bytes` 时删除它并回 422。最后按最终对象前 8 KiB 判定类型，返回 `UploadedFile`，`token` 是绑定租户、指向最终对象的普通上传 token，浏览器再按中转上传的方式写进字段，字段的 `verify_token(uploads.verifier())` 照常校验它。
 
-预签名 PUT 限制不了请求体长度（`object_store` 的签名器不接受签 `Content-Length`），大小上限在签发时按申报值检查，写进存储的实际大小在回报时核对。拿到授权却没有回报的对象（浏览器中途关闭、超大或类型不符）不会进入任何字段，bucket 对 `livecell.uploads.prefix` 配置生命周期规则回收它们。浏览器直连存储的域名要加进页面 CSP 的 `connect-src`（`livecell.content_security_policy`），bucket 的 CORS 放行应用源的 `PUT` 与 `Content-Type` 请求头。
+预签名 PUT 限制不了请求体长度（`object_store` 的签名器不接受签 `Content-Length`），有效期内也能反复写同一个 URL，所以浏览器只写得到暂存前缀：大小在签发时按申报值检查，在回报时按复制出的最终对象核对，最终对象只有服务端写，回报之后再 PUT 暂存 URL 改不到已提交的文件。拿到授权却没有回报的暂存对象（浏览器中途关闭、超大）不会进入任何字段，bucket 只对暂存前缀 `<prefix>/_staging/` 配置生命周期规则回收它们，规则不能覆盖整个 `<prefix>/`，否则已提交的文件会被删掉。浏览器直连存储的域名要加进页面 CSP 的 `connect-src`（`livecell.content_security_policy`），bucket 的 CORS 放行应用源的 `PUT` 与 `Content-Type` 请求头。
 
 ## 5. Wire protocol
 
@@ -1014,7 +1014,7 @@ page 与 Resident 实体是两套独立归属：page 归属由铸造进程的 pi
 
    密钥必须全集群一致且跨重启不变。签发只用当前密钥，校验依次尝试当前与旧密钥（`UploadTokenKey::with_previous`）：派生密钥的旧值来自 `app.previous_keys`，显式值的旧值写 `livecell.uploads.previous_token_keys`；旧 key 删掉后它签发的 token 按 404 处理。token 存在业务记录里，框架找不到也改不了它们，所以只要还有记录引用旧 key 签发的文件，就把旧 key 留在列表里。
 
-   框架不提供上传文件的下载路由；`get` 只返回字节，存下的 `content_type` 是 host 按内容前 8 KiB 判定的类型（`kxed_core::detect_mime`，与 `Multipart::next_part` 同一判定），不是浏览器申报的 `X-Kxed-Upload-Type`，判定结果可以是 `text/html`。应用自建同源下载 handler 时必须带 `Content-Disposition: attachment`，Content-Type 取服务端按实际字节判定的白名单类型或 `application/octet-stream`（不回放存下的 `content_type`），并带 `X-Content-Type-Options: nosniff`；否则用户上传的 `text/html` 或 SVG 会在应用源下渲染，没有注册 SecurityPlugin 的部署（缺全站 CSP 与 nosniff）上就是存储型 XSS。需要浏览器内联预览时改用 `signed_url`，让浏览器从独立的存储域名读取。
+   框架不提供上传文件的下载路由；`get` 只返回字节，存下的 `content_type` 是 host 按内容前 8 KiB 判定的类型（`kxed_core::detect_mime`，与 `Multipart::next_part` 同一判定），不是浏览器申报的 `X-Kxed-Upload-Type`，判定结果可以是 `text/html`。应用自建同源下载 handler 时必须带 `Content-Disposition: attachment`，Content-Type 取服务端按实际字节判定的白名单类型或 `application/octet-stream`（不回放存下的 `content_type`），并带 `X-Content-Type-Options: nosniff`；否则用户上传的 `text/html` 或 SVG 会在应用源下渲染，没有注册 SecurityPlugin 的部署（缺全站 CSP 与 nosniff）上就是存储型 XSS。需要浏览器内联预览时改用 `signed_url`，让浏览器从独立的存储域名读取：它签进 `response-content-disposition=attachment`，直接打开 URL 时下载而不在存储域名下渲染，`<img>` 这类子资源照常加载；签名器因此要支持 `signed_url_opts` 的附加查询参数，S3 支持，只实现 `signed_url` 的自建签名器返回 500。
 
    开了 `livecell-object-store` 时不必手写这些响应头：上传对象与 `ctx.object_store()?` 在同一个存储里。handler 用 `ctx.livecell_uploads()?` 取到 `ObjectStoreUploads` 实例，先用 `accepts(token, viewer)` 核对 token 属于这个 viewer 的租户，再取 token 最后一个 `/` 之前的部分作对象 key，交给 `download(&ObjectPath::from(key), filename, &headers)` 作附件下发，或交给 `inline(&ObjectPath::from(key), &file.content_type, &headers)` 只对白名单类型内联显示；两者自带 `attachment`、`nosniff`、CSP `sandbox` 与单段 `Range`，见 [object-store README 的下载与内联显示](../plugins/object-store/README.md#下载与内联显示)。只用自定义 `UploadHandler` 时按上一段自建 handler。
 

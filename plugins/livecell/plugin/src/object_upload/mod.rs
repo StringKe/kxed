@@ -17,7 +17,7 @@ use kxed_livecell::{
     UploadedFile, Viewer,
 };
 use object_store::path::Path;
-use object_store::signer::Signer;
+use object_store::signer::{SignedUrlOptions, Signer};
 use object_store::{ObjectStore, ObjectStoreExt, PutMode, PutOptions, PutPayload};
 use std::future::Future;
 use std::sync::Arc;
@@ -133,7 +133,8 @@ impl ObjectStoreUploads {
         self.bounded(result.bytes()).await
     }
 
-    /// 让浏览器直接从存储下载的限时 URL，token 校验同 `get`。
+    /// 让浏览器直接从存储下载的限时 URL，token 校验同 `get`。URL 签进 `attachment`：直接打开时下载，
+    /// 存下的类型即使是 `text/html` 也不会在存储域名下渲染；`<img>` 等子资源照常加载。
     pub async fn signed_url(
         &self,
         token: &str,
@@ -144,8 +145,10 @@ impl ObjectStoreUploads {
         let Some(signer) = &self.signer else {
             return Err(LiveError::internal("this object store cannot sign URLs"));
         };
+        let options = SignedUrlOptions::default()
+            .with_query([("response-content-disposition", "attachment")]);
         let url = self
-            .bounded(signer.signed_url(axum::http::Method::GET, &path, expires_in))
+            .bounded(signer.signed_url_opts(axum::http::Method::GET, &path, expires_in, &options))
             .await?;
         Ok(url.to_string())
     }
