@@ -1,3 +1,4 @@
+use super::verification_counts::{check as counts_check, expected};
 use super::verification_index::{
     long_rows, misplaced_consumer_runs, missing, stale, unindexed, INDEX, ROW_LIMIT,
 };
@@ -113,4 +114,52 @@ fn readme_consumer_runs_belong_to_their_own_section() {
         misplaced_consumer_runs(&index),
         [format!("{INDEX}:6: lists the readme-consumer run `{consumer}` under `verify-all 运行`; move it to the section whose title names readme-consumer")]
     );
+}
+
+fn counted_index(section: &str, cell: &str) -> String {
+    format!("## {section}\n\n| 日期 | 代码身份 | 结果计数 |\n| --- | --- | --- |\n| [甲]({FIRST}) | `aaaa1111` | {cell} |\n")
+}
+
+fn counted_records(record: &str) -> BTreeMap<String, String> {
+    BTreeMap::from([(FIRST.to_owned(), record.to_owned())])
+}
+
+#[test]
+fn the_count_cell_equals_the_statuses_counted_in_the_record() {
+    let record = "## gate\n\n| 步骤 | 结论 |\n| --- | --- |\n| fmt | PASS |\n| test | FAIL -> PASS：首跑 |\n| a | UNKNOWN |\n| b | UNKNOWN -> PASS |\n| c | SKIP |\n| d | **FAIL** |\n";
+    assert_eq!(expected(record), "PASS 3，FAIL 1，UNKNOWN 1");
+    let records = counted_records(record);
+    assert!(counts_check(
+        &counted_index("收口", "PASS 3，FAIL 1，UNKNOWN 1"),
+        &records
+    )
+    .is_empty());
+    let found = counts_check(
+        &counted_index("收口", "PASS 4，FAIL 1，UNKNOWN 1"),
+        &records,
+    );
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert!(found[0].ends_with("write exactly `PASS 3，FAIL 1，UNKNOWN 1`, counted from the status in the second column of the tables in that record"), "{found:?}");
+    let prose = counts_check(&counted_index("收口", "gate 全部 PASS"), &records);
+    assert_eq!(prose.len(), 1, "{prose:?}");
+}
+
+#[test]
+fn only_runs_with_a_gate_or_release_stage_belong_under_verify_all() {
+    let staged = "## release\n\n| 步骤 | 结论 |\n| --- | --- |\n| a | PASS |\n";
+    let unstaged = "## deploy\n\n| 步骤 | 结论 |\n| --- | --- |\n| a | PASS |\n";
+    let cell = "PASS 1，FAIL 0，UNKNOWN 0";
+    let index = counted_index("verify-all 运行", cell);
+    assert!(counts_check(&index, &counted_records(staged)).is_empty());
+    let found = counts_check(&index, &counted_records(unstaged));
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert!(
+        found[0].contains("has no gate or release stage"),
+        "{found:?}"
+    );
+    assert!(counts_check(
+        &counted_index("其他 verify-all 局部运行", cell),
+        &counted_records(unstaged)
+    )
+    .is_empty());
 }

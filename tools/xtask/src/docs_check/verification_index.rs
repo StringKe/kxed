@@ -6,6 +6,7 @@ use super::commits::is_hash;
 use super::fault_matrix::{LABELS, MATRIX};
 use super::links::outline;
 use super::markdown::{self, Cell};
+use super::verification_counts;
 use super::verification_unknowns::DIRECTORY;
 use super::{read, Tracked};
 use anyhow::Result;
@@ -24,8 +25,8 @@ const PASS: &str = "PASS";
 const KNOWN_ISSUES: &str = "KNOWN-ISSUES.md#";
 /// 首列写 LEAK 的行是对个别用例的复跑，不是整个步骤的运行。
 const LEAK: &str = "LEAK";
-/// 索引一行各单元的文字（含行内代码，不含链接地址）合计的上限。
-pub const ROW_LIMIT: usize = 700;
+/// 索引一行各单元的文字（含行内代码，不含链接地址）合计的上限；计数写法由 verification_counts 核对。
+pub const ROW_LIMIT: usize = 400;
 /// readme-consumer 局部运行的记录文件名后缀，及其所在小节标题里的词。
 const CONSUMER_SUFFIX: &str = "-readme-consumer.md";
 const CONSUMER_SECTION: &str = "readme-consumer";
@@ -36,6 +37,10 @@ pub fn run(root: &Path, tracked: &Tracked) -> Result<Vec<String>> {
         .into_iter()
         .filter(|name| name.ends_with(".md") && name != README)
         .collect();
+    let texts = records
+        .iter()
+        .map(|name| Ok((name.clone(), read(root, &format!("{DIRECTORY}/{name}"))?)))
+        .collect::<Result<BTreeMap<_, _>>>()?;
     let mut failures = Vec::new();
     let mut index = String::new();
     if tracked.is_file(INDEX) {
@@ -43,14 +48,11 @@ pub fn run(root: &Path, tracked: &Tracked) -> Result<Vec<String>> {
         failures.extend(unindexed(&index, &records));
         failures.extend(long_rows(&index));
         failures.extend(misplaced_consumer_runs(&index));
+        failures.extend(verification_counts::check(&index, &texts));
     }
     if tracked.is_file(MATRIX) {
         let matrix = read(root, MATRIX)?;
         failures.extend(missing(&matrix, &records));
-        let texts = records
-            .iter()
-            .map(|name| Ok((name.clone(), read(root, &format!("{DIRECTORY}/{name}"))?)))
-            .collect::<Result<BTreeMap<_, _>>>()?;
         failures.extend(stale(&matrix, &index, &texts));
     }
     Ok(failures)
@@ -236,7 +238,7 @@ pub fn missing(matrix: &str, records: &BTreeSet<String>) -> Vec<String> {
 }
 
 /// 链接目标去掉锚点、`./` 与百分号编码后的路径。
-fn file_of(target: &str) -> String {
+pub fn file_of(target: &str) -> String {
     let path = target.trim().split('#').next().unwrap_or_default();
     let path = path.strip_prefix("./").unwrap_or(path);
     percent_decode_str(path).decode_utf8_lossy().into_owned()

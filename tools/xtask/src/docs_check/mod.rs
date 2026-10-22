@@ -149,6 +149,7 @@ mod upgrading_trace;
 mod verification_claims;
 #[cfg(test)]
 mod verification_claims_tests;
+mod verification_counts;
 mod verification_index;
 #[cfg(test)]
 mod verification_index_tests;

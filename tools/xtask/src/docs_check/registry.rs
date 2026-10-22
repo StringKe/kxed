@@ -188,7 +188,7 @@ pub const RULES: &[Rule] = &[
         text: "in verification records dated 2026-10-13 or later the 未运行 table has a 状态 column, and every table row with an UNKNOWN, LEAK or 来源未定 cell links a docs/KNOWN-ISSUES.md row anchor, an unfixed FAIL row a row anchor or the record that fixed it, a FAIL -> PASS row names the fixing commit or links a later record or a row anchor, and an UNKNOWN -> PASS row links the record that reran it or a 复跑 or 补跑 section of its own; a record linked as that evidence is dated no earlier than the linking one",
     },
     Rule {
-        modules: &["verification_index.rs"],
+        modules: &["verification_index.rs", "verification_counts.rs"],
         text: "every record under docs/verification is linked from docs/verification/README.md, and every docs/FAULT-MATRIX.md link into docs/verification names a record that exists; no newer record passes a step named in the row's first column, unless a per-backend cell writes the linked run's revision and links a docs/KNOWN-ISSUES.md row",
     },
     Rule {
