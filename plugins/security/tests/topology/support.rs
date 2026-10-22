@@ -99,6 +99,71 @@ pub fn docker(args: &[&str]) {
     assert!(status.success(), "docker {args:?} failed: {status}");
 }
 
+fn docker_output(args: &[&str]) -> String {
+    let output = Command::new("docker")
+        .args(args)
+        .output()
+        .expect("docker CLI must be on PATH");
+    assert!(
+        output.status.success(),
+        "docker {args:?} failed: {output:?}"
+    );
+    String::from_utf8(output.stdout).unwrap().trim().to_owned()
+}
+
+/// 拓扑的节点共享 `<prefix>net` 容器的网络命名空间，端口经它发布：把它从 compose 网络断开，
+/// 测试进程与整个拓扑分区，节点之间经回环照常复制与投票，不触发故障转移。
+pub struct Partition {
+    container: String,
+    network: String,
+    password: Option<String>,
+    healed: bool,
+}
+
+impl Partition {
+    pub fn start(prefix: &str, password: Option<String>) -> Self {
+        let container = format!("{prefix}net");
+        let network = docker_output(&[
+            "inspect",
+            "-f",
+            "{{range $name, $_ := .NetworkSettings.Networks}}{{$name}}{{end}}",
+            &container,
+        ]);
+        docker(&["network", "disconnect", &network, &container]);
+        Self {
+            container,
+            network,
+            password,
+            healed: false,
+        }
+    }
+
+    /// 重连后端口转发约一秒后才接受新连接；等每个发布端口都能 PING，下一个用例新建的连接才不会被拒。
+    pub async fn heal(mut self) {
+        docker(&["network", "connect", &self.network, &self.container]);
+        self.healed = true;
+        let published = docker_output(&["port", &self.container]);
+        for line in published.lines() {
+            let port = line.rsplit(':').next().unwrap().parse().unwrap();
+            node(port, self.password.clone())
+                .await
+                .quit()
+                .await
+                .unwrap();
+        }
+    }
+}
+
+impl Drop for Partition {
+    fn drop(&mut self) {
+        if !self.healed {
+            let _ = Command::new("docker")
+                .args(["network", "connect", &self.network, &self.container])
+                .status();
+        }
+    }
+}
+
 /// 集群 client 缓存的 slot 表里拥有 `key` 的主节点。
 pub fn owner(pool: &RedisPool, key: &str) -> Server {
     let routing = pool

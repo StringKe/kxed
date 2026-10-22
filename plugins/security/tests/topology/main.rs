@@ -45,6 +45,8 @@ async fn process(url: &str, limits: Limits) -> RunningPluginHarness {
         .route("/login", get(|| async { "login" }));
     PluginHarness::new()
         .config_override("redis.url", url)
+        // 分区期间发出的命令卡在已断的连接上，unresponsive 检查按这个期限换连接；默认 5s 时随后 shutdown 的 QUIT 会排在它们后面超时。
+        .config_override("redis.command_timeout", "500ms")
         .config_override("redis.reconnect_initial_backoff", "10ms")
         .config_override("redis.reconnect_max_backoff", "50ms")
         .config_override("security.rate_limit.backend", "redis")
@@ -161,40 +163,48 @@ async fn shares_handler_counters(first: &RateLimiter, second: &RateLimiter, acco
     }
 }
 
-/// 主节点被 kill 后，每个请求要么放行，要么在 `backend_timeout` 量级内得到带 `Retry-After: 1` 的 503；
-/// 故障切换完成后两个进程都回到放行。新主节点没有缓存脚本，恢复本身证明 `NOSCRIPT` 后的重发落到了 key 所在节点。
-async fn rides_out_failover(
+/// 一次请求只能放行或在 `backend_timeout` 量级内得到带 `Retry-After: 1` 的 503；返回是否放行。
+async fn bounded(running: &RunningPluginHarness, peer: Ipv4Addr) -> bool {
+    let bound = geometric_midpoint(BACKEND_TIMEOUT, EVENT_LIMIT);
+    let sent = Instant::now();
+    let (status, retry) = send(running, "/", peer).await;
+    let took = sent.elapsed();
+    match status {
+        StatusCode::OK => true,
+        StatusCode::SERVICE_UNAVAILABLE => {
+            assert_eq!(
+                retry.as_deref(),
+                Some("1"),
+                "a backend 503 carries Retry-After: 1"
+            );
+            assert!(
+                took <= bound,
+                "a backend 503 took {took:?}, above {bound:?}"
+            );
+            false
+        }
+        other => {
+            panic!("only 200 or 503 are expected while Redis is failing, got {other} {retry:?}")
+        }
+    }
+}
+
+/// 反复请求直到两个进程都放行且累计见过 503（`unavailable` 是此前已见的数目），累计数与 `rate_backend` 计数核对。
+async fn recovers(
     first: &RunningPluginHarness,
     second: &RunningPluginHarness,
     peer: Ipv4Addr,
+    mut unavailable: u32,
 ) {
-    let bound = geometric_midpoint(BACKEND_TIMEOUT, EVENT_LIMIT);
     let started = Instant::now();
-    let mut unavailable = 0_u32;
     let recovered = tokio::time::timeout(EVENT_LIMIT, async {
         loop {
             let mut passed = 0;
             for running in [first, second] {
-                let sent = Instant::now();
-                let (status, retry) = send(running, "/", peer).await;
-                let took = sent.elapsed();
-                match status {
-                    StatusCode::OK => passed += 1,
-                    StatusCode::SERVICE_UNAVAILABLE => {
-                        assert_eq!(
-                            retry.as_deref(),
-                            Some("1"),
-                            "a backend 503 carries Retry-After: 1"
-                        );
-                        assert!(
-                            took <= bound,
-                            "a backend 503 took {took:?}, above {bound:?}"
-                        );
-                        unavailable += 1;
-                    }
-                    other => panic!(
-                        "only 200 or 503 are expected during failover, got {other} {retry:?}"
-                    ),
+                if bounded(running, peer).await {
+                    passed += 1;
+                } else {
+                    unavailable += 1;
                 }
             }
             if passed == 2 && unavailable > 0 {
@@ -215,11 +225,50 @@ async fn rides_out_failover(
     let backend = rejects(first, SecurityRejectReason::RateBackend)
         + rejects(second, SecurityRejectReason::RateBackend);
     assert_eq!(backend, u64::from(unavailable));
+}
 
+/// 两个进程与整个拓扑分区期间每个请求都是有界的 503，分区解除后不重启即回到放行，分档计数照常跨进程。
+async fn rides_out_partition(
+    first: &RunningPluginHarness,
+    second: &RunningPluginHarness,
+    peer: Ipv4Addr,
+    partition: support::Partition,
+) {
+    let mut unavailable = 0;
+    for _ in 0..3 {
+        for running in [first, second] {
+            assert!(
+                !bounded(running, peer).await,
+                "a partitioned backend must not pass requests"
+            );
+            unavailable += 1;
+        }
+    }
+    partition.heal().await;
+    recovers(first, second, peer, unavailable).await;
+    route_tier_counts_across_processes(first, second, peer).await;
+}
+
+/// 主节点被 kill 后，每个请求要么放行，要么是有界的 503；故障切换完成后两个进程都回到放行。
+/// 新主节点没有缓存脚本，恢复本身证明 `NOSCRIPT` 后的重发落到了 key 所在节点。
+async fn rides_out_failover(
+    first: &RunningPluginHarness,
+    second: &RunningPluginHarness,
+    peer: Ipv4Addr,
+) {
+    recovers(first, second, peer, 0).await;
+    route_tier_counts_across_processes(first, second, peer).await;
+}
+
+async fn route_tier_counts_across_processes(
+    first: &RunningPluginHarness,
+    second: &RunningPluginHarness,
+    peer: Ipv4Addr,
+) {
     assert_eq!(send(first, "/login", peer).await.0, StatusCode::OK);
     assert_eq!(
         send(second, "/login", peer).await.0,
         StatusCode::TOO_MANY_REQUESTS,
-        "the route tier keeps counting across processes on the promoted node"
+        "the route tier keeps counting across processes after recovery"
     );
 }

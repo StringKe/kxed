@@ -96,12 +96,37 @@ async fn shares_values_and_invalidations(a: &Cache, b: &Cache, key: &str) {
     assert_eq!(a.get(key).await.unwrap().as_deref(), Some(&b"bob"[..]));
 }
 
+/// 两个进程与整个拓扑分区期间，写入与读取都在 `command_timeout` 量级内返回 `Unavailable`；
+/// 分区解除后不重启，一个进程写入、另一个进程读回。
+async fn rides_out_partition(a: &Cache, b: &Cache, key: &str, partition: support::Partition) {
+    let bound = geometric_midpoint(COMMAND_TIMEOUT, EVENT_LIMIT);
+    for _ in 0..3 {
+        let sent = Instant::now();
+        assert_eq!(
+            a.insert(key, &b"during"[..]).await,
+            Err(CacheError::Unavailable)
+        );
+        assert_eq!(b.get(key).await, Err(CacheError::Unavailable));
+        let took = sent.elapsed();
+        assert!(
+            took <= bound,
+            "a cache call pair took {took:?}, above {bound:?}"
+        );
+    }
+    partition.heal().await;
+    recovers(a, b, key, 3).await;
+}
+
 /// 主节点被 kill 后，每次调用要么成功，要么在 `command_timeout` 量级内返回 `Unavailable`；
 /// 故障切换完成后一个进程写入、另一个进程读回。主从复制是异步的，切换前的写入不作断言。
 async fn rides_out_failover(a: &Cache, b: &Cache, key: &str) {
+    recovers(a, b, key, 0).await;
+}
+
+/// 反复写入与读回，直到累计见过 `Unavailable` 且另一个进程读回本轮写入的值。
+async fn recovers(a: &Cache, b: &Cache, key: &str, mut unavailable: u32) {
     let bound = geometric_midpoint(COMMAND_TIMEOUT, EVENT_LIMIT);
     let started = Instant::now();
-    let mut unavailable = 0_u32;
     let recovered = tokio::time::timeout(EVENT_LIMIT, async {
         for round in 0_u64.. {
             let value = format!("after-{round}");

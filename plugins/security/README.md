@@ -159,13 +159,14 @@ Redis 后端把全局与分档的计数放进 `RedisPlugin` 的 Redis，集群�
 |---|---|
 | 算法 | GCRA，与进程内 governor 相同：按配置的速率换算成同一个发放间隔（每秒、每分钟或每小时的次数），最多 `burst` 个同时到达 |
 | 原子性 | 一个 Lua 脚本同时检查全局与命中的分档，任一档超限时都不扣，返回需要等待的时间 |
-| 时钟 | 取 Redis 服务器的 `TIME`，各进程时钟偏差不影响计数 |
+| 时钟 | 取 Redis 服务器的 `TIME`，各进程时钟偏差不影响计数。服务器墙钟前跳时已存的理论到达时刻落在过去，计数按回满处理；后跳时理论到达时刻可能领先当前时刻远超 `burst` 个发放间隔，脚本把领先超过 `burst` 个间隔的值当场改写为刚用满，key 最多再锁一个发放间隔，不会锁到后跳的幅度。handler `RateLimiter` 的脚本同样处理 |
+| 计数值损坏 | key 上的值读不出有限数字（误写的文本、`inf`、`nan`、其他类型）时按空 key 计数，放行时覆盖写回，不返回脚本错误，也就不会因此持续 503；handler `RateLimiter` 的脚本同样处理 |
 | key | `kxed:security:rate:{<来源 IP>}:<档>`，全局档写 `*`，分档写 `path_prefix`；来源 IP 是 hash tag，Redis Cluster 下同一请求的各档在同一个 slot；IPv6 写 /64 前缀的地址文本（如 `2001:db8:1:2::`）。key 按来源原文区分，全局档也不像进程内那样先 hash 到 `rate_key_buckets` 个 bucket，计数回满（理论到达时刻）后约 1 毫秒过期。Lua 脚本在 key 所在节点执行；节点没有缓存脚本（Cluster 的其他主节点、故障切换后的新主节点）返回 `NOSCRIPT` 时以 `EVAL` 重发，脚本没有执行过，不会重复扣减 |
 | Redis 出错或超过 `backend_timeout` | 返回带 `Retry-After: 1` 的 503，计 `rate_backend`。放行会让每个进程各自不受限，因此拒绝；Redis 故障期间公开路由全部 503，Redis 要按业务依赖对待；`deploy/observability/prometheus-overload.yaml` 的 `KxedSecurityRateBackendFailing` 在它持续 5 分钟时告警 |
 
 每个请求多一次 Redis 往返（`EVALSHA`），延迟随 Redis 距离增加。
 
-Redis Cluster 与 Sentinel 上的用例在 `tests/topology/`，由 `cargo xtask services rounds --sql pg --only redis-cluster` 与 `--only redis-sentinel` 运行，覆盖每个主节点上的全局档与分档、handler `RateLimiter`，以及 kill 主节点后带 `Retry-After: 1` 的有界 503 和恢复。
+Redis Cluster 与 Sentinel 上的用例在 `tests/topology/`，由 `cargo xtask services rounds --sql pg --only redis-cluster` 与 `--only redis-sentinel` 运行，覆盖每个主节点上的全局档与分档、handler `RateLimiter`，kill 主节点后带 `Retry-After: 1` 的有界 503 和恢复，以及两个进程与整个拓扑网络分区期间同样有界的 503、分区解除后不重启恢复。
 
 ## HTTP graph
 

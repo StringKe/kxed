@@ -6,9 +6,20 @@ local now = tonumber(time[1]) * 1000000 + tonumber(time[2])
 local emission = tonumber(ARGV[1])
 local tolerance = emission * tonumber(ARGV[2])
 local cost = tonumber(ARGV[3])
-local arrival = tonumber(redis.call('GET', KEYS[1]) or now)
-if arrival < now then
+
+local function store(arrival)
+  local ttl = math.ceil((arrival - now) / 1000) + 1
+  redis.call('SET', KEYS[1], string.format('%d', arrival), 'PX', ttl)
+end
+
+-- 与 gcra.lua 相同：读不出有限数字的值按空 key 处理，领先 now 超过 tolerance 的值当场改写为刚用满。
+local stored = redis.pcall('GET', KEYS[1])
+local arrival = type(stored) == 'string' and tonumber(stored) or nil
+if arrival == nil or arrival ~= arrival or arrival == math.huge or arrival < now then
   arrival = now
+elseif arrival > now + tolerance then
+  arrival = now + tolerance
+  store(arrival)
 end
 if cost < 0 then
   arrival = arrival + emission * cost
@@ -25,6 +36,5 @@ elseif cost > 0 then
 else
   return {0, arrival - now}
 end
-local ttl = math.ceil((arrival - now) / 1000) + 1
-redis.call('SET', KEYS[1], string.format('%d', arrival), 'PX', ttl)
+store(arrival)
 return {0, arrival - now}

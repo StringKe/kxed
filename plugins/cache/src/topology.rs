@@ -1,7 +1,10 @@
 use kxed_core::{ProcessLocalSurface, ProcessLocalUse, ProcessTopology};
 use std::fmt::Write as _;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Arc;
 
 const DEGRADED_GAUGE: &str = "kxed_cache_degraded";
+const UNKNOWN_FORMAT_COUNTER: &str = "kxed_cache_value_format_unknown_total";
 
 /// 由 `cache.backend` 选出的后端决定：memory 是进程内 Moka，redis 全集群共享。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -17,6 +20,7 @@ pub enum CacheLocality {
 pub struct CacheScope {
     locality: CacheLocality,
     topology: ProcessTopology,
+    unknown_format: Arc<AtomicU64>,
 }
 
 impl CacheScope {
@@ -48,6 +52,7 @@ impl CacheScope {
         let scope = Self {
             locality,
             topology: topology.clone(),
+            unknown_format: Arc::default(),
         };
         if scope.degrades_in_cluster() && !topology.is_clustered() {
             topology.when_clustered(warn_degraded);
@@ -55,21 +60,32 @@ impl CacheScope {
         scope
     }
 
-    /// `kxed_cache_degraded`：运行期才进入集群的未承认进程内 cache 为 1。
+    /// Redis 后端读到别的版本写入的值格式时累加，进程内后端始终为 0。
+    pub(crate) fn unknown_format(&self) -> Arc<AtomicU64> {
+        self.unknown_format.clone()
+    }
+
+    /// `kxed_cache_degraded`：运行期才进入集群的未承认进程内 cache 为 1；`kxed_cache_value_format_unknown_total`：按未命中处理的未知格式值。
     pub fn render_metrics(&self) -> String {
-        render(self.is_degraded())
+        render(
+            self.is_degraded(),
+            self.unknown_format.load(Ordering::Relaxed),
+        )
     }
 
     pub fn idle_metrics() -> String {
-        render(false)
+        render(false, 0)
     }
 }
 
-fn render(degraded: bool) -> String {
+fn render(degraded: bool, unknown_format: u64) -> String {
     let mut output = String::new();
     let _ = writeln!(output, "# HELP {DEGRADED_GAUGE} 1 when this process joined a cluster after start while the cache is process-local and unacknowledged.");
     let _ = writeln!(output, "# TYPE {DEGRADED_GAUGE} gauge");
     let _ = writeln!(output, "{DEGRADED_GAUGE} {}", u8::from(degraded));
+    let _ = writeln!(output, "# HELP {UNKNOWN_FORMAT_COUNTER} Redis cache values whose format marker this version does not know, each read as a miss.");
+    let _ = writeln!(output, "# TYPE {UNKNOWN_FORMAT_COUNTER} counter");
+    let _ = writeln!(output, "{UNKNOWN_FORMAT_COUNTER} {unknown_format}");
     output
 }
 

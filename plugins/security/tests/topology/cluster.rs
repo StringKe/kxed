@@ -1,7 +1,7 @@
-use super::support::{docker, env, owner, password, rejoin_cluster};
+use super::support::{docker, env, owner, password, rejoin_cluster, Partition};
 use super::{
-    global_key, peers, process, rejects, rides_out_failover, send, shares_global_and_route_tiers,
-    shares_handler_counters, Limits,
+    global_key, peers, process, rejects, rides_out_failover, rides_out_partition, send,
+    shares_global_and_route_tiers, shares_handler_counters, Limits,
 };
 use axum::http::StatusCode;
 use kxed_plugin_redis::fred::prelude::Server;
@@ -64,6 +64,21 @@ async fn handler_rate_limiters_share_counters_on_every_primary() {
     let mut second = process(&url, Limits::Loose).await;
     let limiters = [&first, &second].map(|running| running.require_state::<RateLimiter>().unwrap());
     shares_handler_counters(&limiters[0], &limiters[1], 64).await;
+    first.shutdown().await.unwrap();
+    second.shutdown().await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "needs KXED_TEST_REDIS_CLUSTER_URL, KXED_TEST_REDIS_CLUSTER_CONTAINER_PREFIX and the redis-cluster compose profile"]
+async fn a_partition_from_the_cluster_fails_closed_then_recovers() {
+    let url = env(URL);
+    let mut first = process(&url, Limits::Loose).await;
+    let mut second = process(&url, Limits::Loose).await;
+    let peer = peers()[1];
+    assert_eq!(send(&first, "/", peer).await.0, StatusCode::OK);
+    assert_eq!(send(&second, "/", peer).await.0, StatusCode::OK);
+    let partition = Partition::start(&env(CONTAINER_PREFIX), password(&url));
+    rides_out_partition(&first, &second, peer, partition).await;
     first.shutdown().await.unwrap();
     second.shutdown().await.unwrap();
 }

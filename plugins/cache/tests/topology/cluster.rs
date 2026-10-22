@@ -1,6 +1,7 @@
-use super::support::{docker, env, owner, password, rejoin_cluster};
+use super::support::{docker, env, owner, password, rejoin_cluster, Partition};
 use super::{
-    generation_key, prefix, process, rides_out_failover, shares_values_and_invalidations, value_key,
+    generation_key, prefix, process, rides_out_failover, rides_out_partition,
+    shares_values_and_invalidations, value_key,
 };
 use kxed_plugin_redis::fred::prelude::KeysInterface;
 use kxed_plugin_redis::RedisPool;
@@ -33,6 +34,23 @@ async fn generation_and_value_keys_on_different_primaries_share_reads_and_invali
         Some(1),
         "invalidate_all increments the generation once"
     );
+    first.shutdown().await.unwrap();
+    second.shutdown().await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "needs KXED_TEST_REDIS_CLUSTER_URL, KXED_TEST_REDIS_CLUSTER_CONTAINER_PREFIX and the redis-cluster compose profile"]
+async fn a_partition_from_the_cluster_keeps_cache_calls_bounded_then_recovers() {
+    let url = env(URL);
+    let prefix = prefix("cluster-partition");
+    let (mut first, a) = process(&url, &prefix).await;
+    let (mut second, b) = process(&url, &prefix).await;
+    let pool = first.require_state::<RedisPool>().unwrap();
+    let key = key_off_the_generation_primary(&pool, &prefix);
+    a.insert(key.as_str(), &b"before"[..]).await.unwrap();
+    assert!(b.get(&key).await.unwrap().is_some());
+    let partition = Partition::start(&env(CONTAINER_PREFIX), password(&url));
+    rides_out_partition(&a, &b, &key, partition).await;
     first.shutdown().await.unwrap();
     second.shutdown().await.unwrap();
 }

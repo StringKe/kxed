@@ -549,6 +549,7 @@
 
 ### 新增
 
+- Redis cache 读到格式标记不是当前版本（`1`）的值时按未命中处理，并计入 counter `kxed_cache_value_format_unknown_total`（经 `CacheScope::render_metrics()` 进 `/metrics`）；`increment` 的计数不算未知格式。新旧版本混跑时的命中率变化见 [Cache 的 Redis 后端](plugins/cache/README.md#redis-后端)。
 - 对象存储镜像：具名 disk 写 `object_store.disks.<name>.mirror_to = "<other>"`，`put`、`delete`、`copy`、`rename`、`writer` 与 `FilePart::store` 先写主存储、成功后同步写镜像 disk，读只走主存储；`mirror_policy` 为 `fail`（缺省）时镜像失败返回 `ObjectStoreError::Mirror`（500 `object_store_mirror_failed`），为 `warn` 时只写 warn，两者都计入 `kxed_object_store_mirror_failure_total{disk}`，主存储不回滚也不后台补写。两个键进集群一致键。见 [object-store README](plugins/object-store/README.md#镜像)。
 - 加密配置文件：`<config-dir>/credentials/<environment>.toml.enc` 是一份用 `KXED_CREDENTIALS_KEY`（或 `ConfigLoader::credentials_key`）以 AES-256-GCM 加密的配置 TOML，优先级在 TOML 文件之上、`.env` 与进程环境变量之下；密钥缺失、密钥不对、内容被改或文件属于别的环境时以 `ConfigError::Credentials` 拒绝启动，报错不带明文与密钥，`config check` 给出同一结论。`credentials show` 解密输出，`credentials update` 从 stdin 读整份 TOML 加密替换，不写明文临时文件；`config show` 把文件写出的键一律显示为 `<redacted>`，启动日志与 `ConfigSources::credentials` 记下读入的文件。见 [加密配置文件](docs/CONFIGURATION.md#加密配置文件)。
 - 请求调试记录：新官方 plugin `kxed-plugin-inspect`（facade feature `inspect`）。`InspectPlugin` 的 tracing Layer 把最近 `inspect.max_entries`（缺省 1000，上限 10000）个业务请求的摘要存进进程内环形缓冲：路由模板、状态码、耗时、`x-request-id`、按语句形状合并的 SQL（不记绑定参数）与 WARN 以上日志，不记 query string、请求头、cookie 与请求体；只在运维端口提供 `GET /inspect/requests`；release 构建要写 `inspect.enabled = true` 才记录。`Logging::init` 自动装上 Layer。见 [inspect README](plugins/inspect/README.md)。
@@ -1154,6 +1155,7 @@
 
 ### 修复
 
+- Security 共享限流的 Redis GCRA 不再被计数服务器的墙钟后跳锁住：理论到达时刻领先 Redis `TIME` 超过 `burst` 个发放间隔的 key 当场改写为刚用满，最多再锁一个发放间隔，此前要等满后跳的幅度；key 上读不出有限数字的值（误写的文本、`inf`、`nan`、其他类型）按空 key 计数并在放行时覆盖写回，此前脚本报错，该来源一直 503 到 key 过期。HTTP 分档与 handler `RateLimiter` 的两段脚本同样处理，见 [Security 集群共享限流](plugins/security/README.md#集群共享限流)。
 - Fly 列表挂在根路径时，无权行与结果页的「Return to your account」出口改为整页跳转：账户页是 host 的 HTTP 页面，原来带 `data-livecell-navigate` 的站内导航找不到它，点击后停在原页。见 [FLY 的 Resource 与页面](docs/FLY.md#resource-与页面)。
 - SDUI `Card` 只写 `extra` 不写标题时，extra 不再落在头部左侧：`.kxed-card-extra` 带 `margin-inline-start: auto`，贴头部行尾的内边距，从右到左书写时贴左端。见 [SDUI 的 Card](docs/SDUI.md#card)。
 - 「记住我」cookie 的持久期限从认证记录推出：记录新增 `AuthSessionInfo::remember`（旧记录读回为 false），`login`、`cycle_session` 与 `change_session_tenant` 轮换 cookie ID 时按这个 cookie 上带标记的记录重写持久期限。同一 cookie 上另一个 guard 已「记住我」登录时普通登录不再把 cookie 缩回 `session.expiry`，`server.http.handler_timeout` 到期时提前下发的新 ID cookie 带着持久 `Max-Age`，`change_session_tenant` 不再按剩余期限推断「记住我」；升级前签发的「记住我」记录剩余期限超过 `session_lifetime` 时换租户返回 400，重新登录一次即可，见 [认证合同](docs/AUTH.md#配置)。
@@ -1293,6 +1295,7 @@
 
 ### 仓库
 
+- `redis-cluster` 与 `redis-sentinel` 轮次加 Security 限流与 Cache 的网络分区用例：把拓扑共享网络命名空间的 `*-net` 容器从 compose 网络断开，两个进程期间得到有界的 503 与 `Unavailable`，重连后不重启即恢复；`security-shared` 轮次加 faketime Valkey 上的墙钟前跳与后跳、计数值损坏用例，`security-shared` 与 `redis` 轮次加 valkey 目标，`redis` 轮次加真实服务端前的连接黑洞用例。见 [故障矩阵](docs/FAULT-MATRIX.md)。
 - `db-outage` 每个格子加维护状态一步（`down` 后业务路径 503、故障中保持、恢复后 `up` 跟上，Task 存储与业务库承载各一格），postgres 与 mysql 格子加 notify outbox 一步（full-backend 新增 `POST /notify/{subject}`），postgres 的 stop 格子用持有 `kxed_task_records` 排他锁构造确定性的 504 `task_commit_unknown` 并按原键重提，`landed` 与 `replaced` 都为 0 时整体记 UNKNOWN；基线首个 `/plugins` 遇 503 时重试到就绪
 - fly-tenant 加订单明细：新迁移 `m20261022_000001_order_lines` 建 `fly_order_lines` 表，`/t/<tenant>/orders/<id>/lines` 是 `RelationPages` 加 `HasMany` 的关联页；browser-regression 在 1440 与 375 宽下先加一条明细，再在新建页打开后把订单删进回收站，断言提交显示「Parent record not found; it may have been deleted, so reload and try again」。
 - fly-tenant 在根路径 `/` 注册运维 Panel，唯一一项是只给 ops 的 operator 的租户目录；browser-regression 在 1440 与 375 宽下断言 bob 打开 `/` 得到 403、没有「Up one level」、出口「Return to your account」整页跳到 `/account/profile`，olivia 看到三个租户。

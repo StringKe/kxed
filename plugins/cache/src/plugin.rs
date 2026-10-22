@@ -115,7 +115,7 @@ impl Plugin for CachePlugin {
             #[cfg(feature = "storage-redis")]
             Choice::Redis => {
                 let pool = ctx.require_state::<kxed_plugin_redis::RedisPool>()?;
-                Backend::Redis(redis_backend(pool.as_ref().clone(), &config))
+                Backend::Redis(redis_backend(pool.as_ref().clone(), &config, &scope))
             }
             #[cfg(not(feature = "storage-redis"))]
             Choice::Redis => return Err(redis_missing()),
@@ -173,6 +173,7 @@ fn pool_provided(_: &ProcessLocalProbe) -> PluginResult<bool> {
 fn redis_backend(
     pool: kxed_plugin_redis::RedisPool,
     config: &CacheConfig,
+    scope: &CacheScope,
 ) -> crate::redis::RedisCache {
     use crate::redis::{Expire, RedisCache};
     let expire = Expire {
@@ -186,5 +187,6 @@ fn redis_backend(
         expire,
         redis.max_value_bytes,
         redis.generation_refresh_interval,
+        scope.unknown_format(),
     )
 }

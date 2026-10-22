@@ -1,23 +1,22 @@
 //! Redis 存储格式见 README「Redis 后端」：值 key 带 generation，`invalidate_all` 只 `INCR` generation，
 //! 旧代 key 靠过期自然消失，不 SCAN、不用 hash tag；锁 key 不带 generation，见 `lock`。
 
+mod format;
 mod lock;
 pub(crate) mod script;
 mod touch;
 
 use crate::lock::lock_ignoring_poison;
 use crate::{CacheError, CacheValue};
+use format::{Stored, HEADER};
 use kxed_plugin_redis::fred::prelude::{
     Error, ErrorKind, Expiration, KeysInterface, SetOptions, TransactionInterface, Value,
 };
 use kxed_plugin_redis::RedisPool;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-/// 值前的 9 字节头：一字节标记让空值与未命中可区分（`GETRANGE` 对不存在的 key 回空串），
-/// 其后是 `time_to_live` 的绝对期限（Unix 毫秒，大端），空闲续期不越过它。
-const MARKER: u8 = 1;
-const HEADER: usize = 9;
 const WARN_INTERVAL: Duration = Duration::from_secs(10);
 
 #[derive(Clone)]
@@ -33,6 +32,7 @@ struct Inner {
     refresh: Duration,
     generation: Mutex<Option<(i64, Instant)>>,
     last_warn: Mutex<Option<Instant>>,
+    unknown_format: Arc<AtomicU64>,
 }
 
 /// 共享 Redis 上不允许无界写入，两项至少有一项；构造方保证。
@@ -80,6 +80,7 @@ impl RedisCache {
         expire: Expire,
         max_value_bytes: u64,
         refresh: Duration,
+        unknown_format: Arc<AtomicU64>,
     ) -> Self {
         Self {
             inner: Arc::new(Inner {
@@ -90,6 +91,7 @@ impl RedisCache {
                 refresh,
                 generation: Mutex::new(None),
                 last_warn: Mutex::new(None),
+                unknown_format,
             }),
         }
     }
@@ -104,14 +106,18 @@ impl RedisCache {
             .getrange(key.as_str(), 0, limit)
             .await
             .map_err(|error| self.unavailable(error))?;
-        let Some(bytes) = bytes
-            .filter(|bytes| bytes.len() >= HEADER && bytes.len() <= limit && bytes[0] == MARKER)
-        else {
+        let Some(bytes) = bytes.filter(|bytes| bytes.len() <= limit) else {
             return Ok(None);
         };
-        let mut deadline = [0_u8; 8];
-        deadline.copy_from_slice(&bytes[1..HEADER]);
-        let remaining = u64::from_be_bytes(deadline).saturating_sub(now_ms());
+        let (deadline, value) = match format::decode(&bytes) {
+            Stored::Value { deadline, value } => (deadline, value),
+            Stored::Absent => return Ok(None),
+            Stored::Unknown => {
+                inner.unknown_format.fetch_add(1, Ordering::Relaxed);
+                return Ok(None);
+            }
+        };
+        let remaining = deadline.saturating_sub(now_ms());
         if remaining == 0 {
             return Ok(None);
         }
@@ -123,7 +129,7 @@ impl RedisCache {
                 .await
                 .map_err(|error| self.unavailable(error))?;
         }
-        Ok(Some(CacheValue::from(&bytes[HEADER..])))
+        Ok(Some(CacheValue::from(value)))
     }
 
     /// `ttl` 替代 `time_to_live` 作为本条的绝对期限，`time_to_idle` 照常生效。
@@ -176,10 +182,7 @@ impl RedisCache {
         if ttl.is_some() {
             expire.live = ttl;
         }
-        let mut stored = Vec::with_capacity(value.len() + HEADER);
-        stored.push(MARKER);
-        stored.extend_from_slice(&expire.deadline(now_ms()).to_be_bytes());
-        stored.extend_from_slice(value);
+        let stored = format::encode(expire.deadline(now_ms()), value);
         let expiration = Some(Expiration::PX(px(expire.initial())));
         let reply: Option<String> = self
             .inner

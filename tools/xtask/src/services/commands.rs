@@ -210,6 +210,7 @@ pub(super) fn required_images(name: &str, target: Target) -> &'static [&'static 
         ("task-kv", _) => &[NETFILTER_IMAGE, FAKETIME_IMAGE],
         ("task-sql-blackhole", _) => &[NETFILTER_IMAGE],
         ("redis", _) => &[NETFILTER_IMAGE],
+        ("security-shared", _) => &[FAKETIME_IMAGE],
         ("resident-sql", _) => &[NETFILTER_IMAGE],
         ("auth-sql-blackhole", _) => &[NETFILTER_IMAGE],
         ("task-sql-clock", Target::Sql(Sql::Pg)) => &[PG_FAKETIME_IMAGE],
