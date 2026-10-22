@@ -18,6 +18,7 @@ order-amount-hint = 必填，0 到 1000000 之间的整数
 
 order-amount-invalid = 请输入 0 到 1000000 之间的整数金额
 order-not-found = 订单不存在，可能已被删除，请回到列表
+order-id-invalid = 链接里的订单 ID 从 1 开始，请检查链接或回到列表
 order-tenant-required = 订单只对业务租户的成员开放；请在账户页切换到你所属的业务租户
 order-creator-only = 只有创建人或本租户管理员可以修改这张订单
 order-reference-taken = 这个订单编号已被使用，请换一个编号

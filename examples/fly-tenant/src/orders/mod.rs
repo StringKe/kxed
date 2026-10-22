@@ -189,6 +189,10 @@ impl ResourceContract for Orders {
                 .allow(ResourceOperation::Create)
                 .allow(ResourceOperation::Restore));
         };
+        // 订单 ID 由自增主键从 1 起分配：0 与负数不是写错了哪张单，而是链接本身无效，结果页说「请求无效」而不是「不存在」。
+        if *id < 1 {
+            return Err(failure(ResourceErrorKind::Invalid, "order-id-invalid"));
+        }
         match self.store.row(&scope, *id).await? {
             Some(row) => Ok(row_access(&scope, row.creator)),
             None => Err(not_found()),

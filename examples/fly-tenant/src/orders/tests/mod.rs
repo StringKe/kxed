@@ -10,6 +10,7 @@ use kxed::serde_json::{json, Value};
 use std::future::Future;
 use std::sync::Arc;
 
+mod links;
 mod signup;
 mod summary;
 mod trash;

@@ -87,6 +87,7 @@ target/debug/kxed-example-fly-tenant fly user disable bob
 - 成员可以新建订单，只能改删自己创建的订单。
 - admin 可以改删本租户的全部订单。
 - 任何人都看不到别的租户的行。按 id 访问别的租户的订单时返回 `Record not found`，与订单不存在的结果相同。
+- 订单 ID 由自增主键从 1 起分配。`/t/acme/orders/0` 这类 ID 为 0 或负数的地址不指向任何订单，详情与编辑页出「请求无效」结果页（en `Invalid request`），说明是「链接里的订单 ID 从 1 开始，请检查链接或回到列表」，出口回到订单列表。
 
 侧栏另有「成员」与「用户」两项。业务租户的角色写在 `src/roles.rs`：`admin` 管成员，`member` 不管，页面上按语言显示 `src/i18n` 目录里的「管理员」「成员」（英文 Administrator、Member）。alice 与 carol 是各自租户的 admin，在「成员」里列出本租户成员、按用户名加入已有账户、从这两个角色里选角色、改角色与移出，租户里最后一个 admin 不会被降级或移出；bob 与 dave 是 member，导航里看不到这一项，直接打开 `/t/acme/members` 得到无权页。「用户」（`/t/ops/users`）只给运维租户 ops 的 operator，也就是 olivia（她只属于 ops，登录后直接进入这个租户）：开户、开通租户并指定它的第一个 admin、按用户名开头搜索、停用与启用、重置密码、重置两步验证与删除，这些操作对账户的全部租户生效，所以 acme 与 globex 的 admin 都看不到它；停用、重置与删除要在弹窗里输入 olivia 自己的密码。`operator` 不在 `src/roles.rs` 的角色里，业务租户的 admin 在成员页授予不了它；写进去或同名时 `config check` 与启动都报错。运维租户不承载业务数据：订单只对 `src/roles.rs` 里的 `admin` 与 `member` 开放，olivia 登录后落在 `/t/ops/orders` 得到无权页，从侧栏进「用户」。谁都不能在这两页停用、重置、移出或降级自己。
 
