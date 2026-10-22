@@ -10,8 +10,8 @@ use kxed_core::testing::{PluginHarness, RunningPluginHarness, STORAGE_SETTLE};
 use kxed_plugin_seaorm::SeaOrmPlugin;
 use sea_orm::{ConnectionTrait, DatabaseConnection, Statement};
 
-pub(super) async fn audited(url: &str) -> RunningPluginHarness {
-    let running = PluginHarness::new()
+fn harness(url: &str) -> PluginHarness {
+    PluginHarness::new()
         .config_override("database.url", url)
         .config_override("app.key", STANDARD.encode([KEY; MIN_APP_KEY_BYTES]))
         .config_override("auth.password.hash_memory_kib", 8)
@@ -19,12 +19,24 @@ pub(super) async fn audited(url: &str) -> RunningPluginHarness {
         .config_override("auth.password.hash_parallelism", 1)
         .plugin(SeaOrmPlugin::new())
         .plugin(AuthPlugin::new().with_accounts().with_audit_log())
-        .boot()
-        .await
-        .unwrap();
-    let database = running.require_state::<DatabaseConnection>().unwrap();
-    database.execute_unprepared(AUDIT_LOG_TABLE).await.unwrap();
-    running
+}
+
+/// 表在启动之前由应用迁移建好，这里在同一个 SQLite 文件上先建。
+pub(super) async fn audited(url: &str) -> RunningPluginHarness {
+    let migrated = sea_orm::Database::connect(url).await.unwrap();
+    migrated.execute_unprepared(AUDIT_LOG_TABLE).await.unwrap();
+    migrated.close().await.unwrap();
+    harness(url).boot().await.unwrap()
+}
+
+/// 没有建表时启动失败并说明要加的迁移，而不是之后每次登录写一条 warn。
+#[tokio::test]
+async fn sqlite_a_missing_audit_log_table_fails_start() {
+    let path = std::env::temp_dir().join(format!("kxed-{}.sqlite", unique("no-audit-log")));
+    let url = format!("sqlite://{}?mode=rwc", path.display());
+    let error = harness(&url).boot().await.err().expect("start fails");
+    assert!(error.to_string().contains("history_migrations"), "{error}");
+    std::fs::remove_file(path).unwrap();
 }
 
 /// SQLite 上 `audit::history_migrations()` 建出的同一张表；auth 的测试不带 seaorm 的 `migration` feature。

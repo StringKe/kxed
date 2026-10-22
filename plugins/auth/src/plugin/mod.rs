@@ -129,7 +129,7 @@ impl Plugin for AuthPlugin {
             .filter_map(|(name, guard)| Some((name.clone(), guard.access.clone()?)))
             .collect();
         let login_pages = self.resolve_login_pages(&config, &names, &probe)?;
-        let observers = self.observers(&ctx)?;
+        let observers = self.observers(&ctx).await?;
         let (events, queue) = crate::observer::channel(&observers);
         if let Some(queue) = queue {
             let dispatch = crate::observer::dispatch(observers, queue, ctx.stop_token());

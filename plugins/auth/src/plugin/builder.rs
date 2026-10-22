@@ -79,15 +79,15 @@ impl AuthPlugin {
         self
     }
 
-    /// 应用登记的观察者，`with_audit_log()` 时末尾加上写 `kxed_audit_log` 的那个。
-    pub(super) fn observers(
+    /// 应用登记的观察者，`with_audit_log()` 时末尾加上写 `kxed_audit_log` 的那个；表读不到时启动失败，不在每次登录时写 warn。
+    pub(super) async fn observers(
         &self,
         ctx: &kxed_core::plugin::PluginRun,
     ) -> PluginResult<Vec<crate::observer::SharedObserver>> {
         #[cfg(feature = "storage-sql")]
         if self.audit_log {
             let database = ctx.require_state::<sea_orm::DatabaseConnection>()?;
-            let log = crate::audit_log::AuditLog((*database).clone());
+            let log = crate::audit_log::AuditLog::checked((*database).clone()).await?;
             return Ok(self
                 .observers
                 .iter()

@@ -333,7 +333,7 @@ cookie 本身的 SessionStore expiry 仍是独立上限。HTTP cookie 认证用�
 
 事件进一个容量 1024 的有界队列后立即返回，签发与撤销不等观察者；plugin 受管的一个 task 逐个取出交给观察者，观察者在事件的 `actor` 作用域里运行，它写的审计列与 `current_actor()` 是事件发生时的操作者。队列满时丢弃新事件并计入 `kxed_auth_observer_drop_total`（`AuthMetrics::observer_drop_total()` 读取）。观察者返回错误只写一条 `auth observer failed` 的 warn，不重试；停机时队列里剩下的事件丢弃，所以事件流不是逐条不丢的审计来源，认证记录本身的审计列见下文。
 
-`AuthPlugin::with_audit_log()` 是现成的观察者：把事件写进 `SeaOrmPlugin` 连接的库里 `#[audit(history)]` 同一张 `kxed_audit_log`，`kind` 为 `auth`，`subject` 是 guard 名，`subject_id` 是账户 id，`action` 是 `action()`，`changes` 记 `remember`、`device` 或撤销条数，见 [AUDIT 的变更历史](AUDIT.md#变更历史)。表由应用 Migrator 里的 `audit::history_migrations()` 建，没有注册 `SeaOrmPlugin` 时预检与启动报错。
+`AuthPlugin::with_audit_log()` 是现成的观察者：把事件写进 `SeaOrmPlugin` 连接的库里 `#[audit(history)]` 同一张 `kxed_audit_log`，`kind` 为 `auth`，`subject` 是 guard 名，`subject_id` 是账户 id，`action` 是 `action()`，`changes` 记 `remember`、`device` 或撤销条数，见 [AUDIT 的变更历史](AUDIT.md#变更历史)。表由应用 Migrator 里的 `audit::history_migrations()` 建，没有注册 `SeaOrmPlugin` 时预检与启动报错，表读不到时启动失败。
 
 ## 存储与生命周期
 
