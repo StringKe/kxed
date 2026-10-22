@@ -1,5 +1,7 @@
-//! handler 侧的在线查询读同一张 Presence 表：bind 与 join 之后可见，连接离开后归零，停机后按无人在线返回。
+//! handler 侧的在线查询读同一张 Presence 表：bind 与 join 之后可见，连接离开后归零，停机后按无人在线返回；
+//! topic 连接数按连接计，同一 uid 的两条连接计 2。
 
+use kxed::app::Running;
 use kxed::net::{Tcp, TcpService, Uid};
 use kxed::prelude::*;
 use std::time::Duration;
@@ -26,6 +28,18 @@ async fn until(mut done: impl FnMut() -> bool) {
     .expect("presence query converges");
 }
 
+/// 连上并读到 handler 的 ready 帧，此时 bind 与 join 都已完成。
+async fn connect(running: &Running) -> tokio::net::TcpStream {
+    let mut client = tokio::net::TcpStream::connect(running.tcp_addr("main").unwrap())
+        .await
+        .expect("connect");
+    let mut length = [0_u8; 4];
+    client.read_exact(&mut length).await.expect("ready frame");
+    let mut body = vec![0_u8; u32::from_le_bytes(length) as usize];
+    client.read_exact(&mut body).await.expect("ready body");
+    client
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn online_queries_follow_bind_join_and_disconnect() {
     let running = App::new()
@@ -41,25 +55,27 @@ async fn online_queries_follow_bind_join_and_disconnect() {
     assert_eq!(app.online_count(), 0);
     assert_eq!(app.online_count_local(), 0);
 
-    let mut client = tokio::net::TcpStream::connect(running.tcp_addr("main").unwrap())
-        .await
-        .expect("connect");
-    let mut length = [0_u8; 4];
-    client.read_exact(&mut length).await.expect("ready frame");
-    let mut body = vec![0_u8; u32::from_le_bytes(length) as usize];
-    client.read_exact(&mut body).await.expect("ready body");
+    let client = connect(&running).await;
     assert!(app.is_online(&user) && app.is_online_local(&user));
     let name = std::str::from_utf8(USER).expect("utf-8 uid");
     assert!(app.is_online(name) && app.is_online(name.to_owned()));
     assert!(app.is_online_local(name));
     assert_eq!(app.online_count(), 1);
     assert_eq!(app.online_count_local(), 1);
-    assert_eq!(app.topic_member_count_local(ROOM), 1);
-    assert_eq!(app.topic_member_count_local("another-room"), 0);
+    assert_eq!(app.topic_connection_count_local(ROOM), 1);
+    assert_eq!(app.topic_connection_count_local("another-room"), 0);
 
-    client.shutdown().await.expect("shutdown client");
-    drop(client);
-    until(|| !app.is_online(&user) && app.topic_member_count_local(ROOM) == 0).await;
+    // 同一 uid 的第二条连接：连接数是 2，在线 uid 与 topic 成员仍是 1。
+    let second = connect(&running).await;
+    assert_eq!(app.topic_connection_count_local(ROOM), 2);
+    assert_eq!(app.online_count_local(), 1);
+    let members = app.topic_members(ROOM, 16).await.expect("member query");
+    assert_eq!(members.uids, std::slice::from_ref(&user));
+
+    for mut client in [client, second] {
+        client.shutdown().await.expect("shutdown client");
+    }
+    until(|| !app.is_online(&user) && app.topic_connection_count_local(ROOM) == 0).await;
     assert_eq!(app.online_count(), 0);
     assert_eq!(app.online_count_local(), 0);
 

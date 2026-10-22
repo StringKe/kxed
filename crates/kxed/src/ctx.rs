@@ -58,8 +58,8 @@ pub trait AppCtxPresence {
     fn online_count(&self) -> usize;
     /// 本进程持有未关闭连接的 uid 数，与 `/stat` 的 `presence.online_local` 同一个值。
     fn online_count_local(&self) -> usize;
-    /// 只有本进程视图，按连接计数；集群级成员列表用 [`Self::topic_members`]。
-    fn topic_member_count_local(&self, topic: &str) -> usize;
+    /// 本进程加入 `topic` 的连接数，同一 uid 的两条连接计 2；集群级去重的成员 uid 用 [`Self::topic_members`]。
+    fn topic_connection_count_local(&self, topic: &str) -> usize;
     /// 集群级 topic 成员 uid（去重、按字节序，至多 `limit` 个，`limit` 取 1..=1024）。本进程部分强一致，
     /// 远端是各 live 成员应答那一刻的视图；2 秒内没应答的成员计入 `unreachable`。runtime 不可用时返回空结果。
     fn topic_members(
@@ -100,7 +100,7 @@ impl<C: AsRef<AppCtx> + ?Sized> AppCtxPresence for C {
         presence_runtime(self.as_ref()).map_or(0, |runtime| runtime.presence.online_count_local())
     }
 
-    fn topic_member_count_local(&self, topic: &str) -> usize {
+    fn topic_connection_count_local(&self, topic: &str) -> usize {
         presence_runtime(self.as_ref()).map_or(0, |runtime| {
             runtime.topics.snapshot(topic).connections().len()
         })

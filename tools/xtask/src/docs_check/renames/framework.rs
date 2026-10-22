@@ -11,7 +11,7 @@ pub(super) const RENAMES: &[(&str, &str, &str)] = &[
     ("conn_id", "Ws::connection_id", "core-method-names"),
     ("with_conn_id", "Ws::with_connection_id", "core-method-names"),
     ("Udp::src", "Udp::peer_addr", "core-method-names"),
-    ("local_topic_member_count", "topic_member_count_local", "core-method-names"),
+    ("local_topic_member_count", "topic_connection_count_local", "core-method-names"),
     ("ErrorSource", "ErrorOrigin", "core-method-names"),
     ("EnvironmentSource", "EnvironmentOrigin", "core-method-names"),
     ("kxed_event::AppCtxEvents", "kxed_event::AppCtxEventFanout::emit_fanout", "event-fanout-names"),
@@ -122,4 +122,5 @@ pub(super) const RENAMES: &[(&str, &str, &str)] = &[
     ("local_topic_members", "TopicMemberSource::topic_members_local", "online-local-shared-names"),
     ("uptime_s", "process.uptime_secs", "online-local-shared-names"),
     ("is_owned_locally", "ResidentRef::is_owned_local", "online-local-shared-names"),
+    ("topic_member_count_local", "AppCtxPresence::topic_connection_count_local", "topic-connection-count"),
 ];

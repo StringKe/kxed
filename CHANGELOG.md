@@ -6,6 +6,7 @@
 
 ### 破坏性变化
 
+- `AppCtxPresence::topic_member_count_local(topic)` 改名 `topic_connection_count_local(topic)`：它数的是本进程加入该 topic 的连接，同一 uid 的两条连接计 2，与列去重 uid 的 `topic_members` 不是同一种东西，返回值不变。见 [topic-connection-count](docs/UPGRADING.md#topic-connection-count)。
 - 日志丢行计数跟随指标名 `kxed_log_line_drop_total`：`LogGuard::dropped_lines()` 与 `LogDropCounter::dropped_lines()` 改名 `line_drop_total()` 并返回 `u64`，`/stat` 的 `log.dropped_lines` 改为 `log.line_drop_total`，告警 `KxedLogLinesDropped` 改名 `KxedLogLineDropped`；`code-shape` 的计数 getter 检查扩到返回 `usize` 的原子计数与整个方法体只调用另一个 `_total` getter 的委托。见 [counter-getter-names](docs/UPGRADING.md#counter-getter-names)。
 - `/stat` 与 `stat --remote` 的进程运行时长 `process.uptime_s` 改为 `process.uptime_secs`，表格列同名改，取值仍是整数秒。见 [online-local-shared-names](docs/UPGRADING.md#online-local-shared-names)。
 - 本进程限定词放在末尾写 `_local`：`ResidentRef::is_owned_locally()` 改名 `is_owned_local()`，返回值不变。见 [online-local-shared-names](docs/UPGRADING.md#online-local-shared-names)。
@@ -526,6 +527,7 @@
 - Livecell `MountCtx::load_async(key, future)`：mount 期异步加载，首屏不等慢数据，future 完成后结果以 `name` 等于 key 的 `TopicMessage` 交给本页 `info`，在页锁内执行并重渲染；页面摘除时取消，同 key 只采用最后一次，只在 `MountReason::Initial` 与 `Navigate` 生效；首屏 WebSocket 握手之前完成的结果随 connect 回执送达。见 [LIVECELL 的 mount 期异步加载](docs/LIVECELL.md#mount-期异步加载)。
 - 对象存储具名 disk：`object_store.disks.<name>.*` 与缺省存储同一组 `s3` 或 `local` 键，外加 `prefix` 与 `read_only`，handler 用 `AppCtxObjectStore::object_store_of(name)` 取，没有这个名字时 500 `state_not_registered`；`object_store.default` 让 `ctx.object_store()` 改取某个 disk；只读 disk 的写入返回新变体 `ObjectStoreError::ReadOnly`（500 `object_store_write_forbidden`）；全部 disk 打开后才与缺省存储一起发布，任一个打不开时启动回滚，读写缓冲额度由全部句柄共用，`memory()` 下每个 disk 各用一份进程内存储。见 [具名存储](plugins/object-store/README.md#具名存储)。
 - `AppCtxPresence::online_count_local()`：handler 读本进程持有未关闭连接的 uid 数，与 `/stat` 的 `presence.online_local` 同一个值，runtime 不可用时返回 0，与 `is_online_local`、`topic_member_count_local` 一组。
+- `AppCtxPresence::online_count_local()`：handler 读本进程持有未关闭连接的 uid 数，与 `/stat` 的 `presence.online_local` 同一个值，runtime 不可用时返回 0，与 `is_online_local`、`topic_connection_count_local` 一组。
 - `kxed_livecell_fly::account::GuardBinding`：自己实现 `AccountService` 时放一个这样的字段，`set_guard` 一行写 `self.guard.set(guard)`，新增的缺省方法 `AccountService::clear_guard` 写 `self.guard.clear(guard)`，按 viewer 读写时经 `account_id_of(&viewer)` 取账户 id，冲突判定与 `SeaOrmAccountService` 相同；`FlyAccountPlugin` 的 start 把绑定放到最后一步，中途失败不留绑定，start 成功后的停机与回滚撤回绑定。见 [FLY 的账户与会话](docs/FLY.md#账户与会话)。
 - fly-tenant 示例新增两条 JSON 路由：`POST /api/t/{tenant}/invite` 由租户管理员代登录者加成员（参数 `RequestViewer`，经 `actor_of` 与 `admin_for` 按成员页同一组上限判定），`POST /api/signup` 是匿名自助注册（登记在 `auth.anonymous_paths`，用 `admin()` 只开户、不加入任何租户，按 `ClientIp` 限流）；两条都有经真实路由的用例。见 [Fly 教程的接线](docs/FLY-GUIDE.md#接线)。
 - SDUI `Card::size` 与 `Timeline::size`：Card 按四档调头部高度、标题字号与内边距，Timeline 调圆点边长、字号与条目间距，xs 与 sm 同档，信息密集的仪表盘与侧栏可取 sm；档位写在外壳上，里面的控件不跟着变档，新增 token `--kxed-card-header-height-sm/-lg` 与 `--kxed-timeline-bullet-size-sm/-lg`。见 [SDUI 尺寸体系](docs/SDUI.md#尺寸体系)。
