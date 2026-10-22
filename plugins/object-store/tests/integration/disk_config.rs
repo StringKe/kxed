@@ -60,7 +60,8 @@ async fn invalid_disk_settings_fail_the_config_check_and_the_start_alike() {
     let (media, media_root) = local("media");
     let media = (media.as_str(), media_root);
     let (bad, bad_root) = local("media-2");
-    let cases: Vec<(fn() -> ObjectStorePlugin, Vec<(&str, Value)>, &str)> = vec![
+    type Case<'a> = (fn() -> ObjectStorePlugin, Vec<(&'a str, Value)>, &'a str);
+    let cases: Vec<Case<'_>> = vec![
         (
             ObjectStorePlugin::new,
             vec![(bad.as_str(), bad_root)],
