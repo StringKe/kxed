@@ -121,6 +121,7 @@ The override order from lowest to highest (the second-to-last line is the `KXED_
 ConfigLoader::with_default
 -> config/**/*.toml
 -> config/environments/<KXED_ENV>/**/*.toml
+-> config/credentials/<KXED_ENV>.toml.enc
 -> .env
 -> .env.<KXED_ENV>
 -> 进程环境里的 KXED__* 变量
@@ -130,6 +131,8 @@ ConfigLoader::with_default
 The file path is the namespace: `config/plugins/mail.toml` is `plugins.mail`. Environment variables use double underscores for nesting, so `KXED__SERVER__HTTP__BIND` maps to `server.http.bind`. `KXED_ENV` selects the environment and defaults to `local`.
 
 `.env` and `.env.<KXED_ENV>` carry only `KXED__*` configuration and the two selectors `KXED_ENV` and `KXED_CONFIG_DIR`: `RUST_LOG`, `KXED_LOG_FORMAT` and variables the application reads with `std::env::var` have no effect there, and their key names are listed in `dotenv_ignored` on the `configuration loaded` startup log line. Set the log level in the process environment, and write the application's own settings as a typed section like the one above, then put them in `.env` as `KXED__<NAMESPACE>__<KEY>`. How to write lists, lists of objects and environment directories is in [the configuration reference's sources and precedence](../../CONFIGURATION.md#来源与优先级).
+
+`config/credentials/<KXED_ENV>.toml.enc` is an encrypted configuration file, so secrets such as database passwords can be committed with the code: the process environment variable `KXED_CREDENTIALS_KEY` holds the key (generate it with `openssl rand 64 | base64 | tr -d '\n'`), `cargo run -- credentials update` encrypts a TOML document read from stdin into the file, and `cargo run -- credentials show` prints it decrypted. Startup fails when the file exists and the key is not set, the key is wrong, or the content was modified; the format and the failure conditions are in [encrypted configuration files](../../CONFIGURATION.md#加密配置文件).
 
 To use another configuration directory or override keys in tests, hand your own loader to `App::new().config(ConfigLoader::new()..)`. `App::config` only sets the configuration source; a section is always read with `config::<T>()`, as `ctx.config::<T>()` in a handler and as `config.config::<T>()` on the argument of a `provide_with` closure.
 

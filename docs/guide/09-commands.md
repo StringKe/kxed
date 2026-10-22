@@ -122,7 +122,9 @@ order  7
 | `about` | 版本、编入的 feature、已注册的 plugin、Task 存储后端（存储不会打开时是 `not opened`）与监听地址 |
 | `routes [--path <prefix>]` | 应用、已有实例的 plugin 与 kxed 的 HTTP 和 WebSocket 路由，以及各自所在的监听；name 列是 `MethodRoute::name` 登记的路由名，`kxed::grpc::GrpcRoutes` 挂入的每个 gRPC service 是一行 kind 为 `grpc` 的 `/<package.Service>/*`；`Router::group` 里的路由逐条列出，kind 为 `mount` 的行是一个 axum Router 或静态目录，其下的路由不展开，path 为 `*` 的 mount 来自 `map_axum`、`merge_axum`、`fallback` 或 `App::axum_router`；`--path` 同时保留可能包含该路径的 mount 行。没展开的 mount 列在表后的 note 与 `--json` 的 `unexpanded_mounts` 里，`App::plugins_with` 构造的 plugin 没有实例，名字列在 note 与 `unlisted_plugins` 里 |
 | `config check` | 按 serve 会用的配置预检，通过退出 0、失败退出 78，见 [配置预检](../CONFIGURATION.md#配置预检) |
-| `config show [<namespace>] [--all]` | 生效的配置值，参数可以是 namespace 或键前缀，secret 显示为 `<redacted>` |
+| `config show [<namespace>] [--all]` | 生效的配置值，参数可以是 namespace 或键前缀，secret 与加密配置文件写出的键显示为 `<redacted>` |
+| `credentials show` | 用 `KXED_CREDENTIALS_KEY` 解密当前环境的 `config/credentials/<env>.toml.enc`，把明文 TOML 写到 stdout，输出含 secret；文件不存在或解不开时按配置错误退出，见 [加密配置文件](../CONFIGURATION.md#加密配置文件) |
+| `credentials update` | 从 stdin 读整份 TOML，校验后加密替换当前环境的加密配置文件，不写明文临时文件；stdin 是终端或为空时按用法错误拒绝，不是 TOML 时按配置错误拒绝、原文件不变 |
 | `event list` | 声明的事件与订阅者，以及各订阅的投递方式 |
 | `resident list` | 声明的 Resident、各自处理的消息与容量参数 |
 | `task list [--name <task>]` | 按声明汇总共享存储里的积压；存储里有、binary 里没有声明的名字标为 `undeclared` |

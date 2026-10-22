@@ -1,8 +1,9 @@
-//! 要拿到 `App` 本身的内建命令：读 App 的登记与配置（about、routes、config），或自己决定是否启动（stat）。
+//! 要拿到 `App` 本身的内建命令：读 App 的登记与配置（about、routes、config、credentials），或自己决定是否启动（stat）。
 //! 不需要 `App` 的内建命令（`event list`）与 capability、plugin 的命令一样写 `#[derive(Command)]`。
 
 mod about;
 mod config;
+mod credentials;
 mod events;
 mod maintenance;
 mod redact;
@@ -74,6 +75,8 @@ pub(crate) const BUILTINS: &[Builtin] = &[
     routes::ROUTES,
     config::CHECK,
     config::SHOW,
+    credentials::SHOW,
+    credentials::UPDATE,
     super::stat::STAT,
 ];
 

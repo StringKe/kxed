@@ -1,4 +1,4 @@
-use super::redact::{cell, flatten, is_under, overlay, Leaf};
+use super::redact::{cell, flatten, is_under, overlay, Leaf, REDACTED};
 use super::{config_error, flag, load, optional, ready, Builtin, BuiltinOutcome, CONFIG_CHECK};
 use crate::app::cli::exit::CONFIG as EX_CONFIG;
 use crate::app::App;
@@ -71,6 +71,7 @@ fn show(app: &App, args: &ParsedArgs) -> Result<Table, AppErr> {
     let repository = load(app)?;
     // `get` 会把读过的路径记成已认领，未认领清单要在读取之前取。
     let unclaimed = repository.unclaimed_namespaces();
+    let sources = repository.sources();
     let readers = app.command_readers();
     let checks = kxed_core::section_checks();
     let namespaces: Vec<&str> = checks.iter().map(|check| check.namespace).collect();
@@ -124,7 +125,13 @@ fn show(app: &App, args: &ParsedArgs) -> Result<Table, AppErr> {
         };
         for leaf in flatten(check.namespace, &value) {
             if !nested(&leaf) && selected(&leaf, check.namespace) {
-                table.push([Cell::from(leaf.key.clone()), cell(&leaf, check.secret_keys)]);
+                // 写进加密配置文件的值不论键名都按 secret 处理，那是运维表明它保密的方式。
+                let value = if sources.is_credential(&path(check.namespace, &leaf)) {
+                    Cell::from(REDACTED)
+                } else {
+                    cell(&leaf, check.secret_keys)
+                };
+                table.push([Cell::from(leaf.key.clone()), value]);
             }
         }
     }

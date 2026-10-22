@@ -236,11 +236,14 @@ plugin 配置错误按能否脱离实例判定分三处：
 ConfigLoader::with_default
 -> <config-dir>/**/*.toml
 -> <config-dir>/environments/<environment>/**/*.toml
+-> <config-dir>/credentials/<environment>.toml.enc
 -> <root>/.env
 -> <root>/.env.<environment>
 -> process KXED__* environment
 -> ConfigLoader::with_override
 ```
+
+`credentials/<environment>.toml.enc` 是加密配置文件，见下文 [加密配置文件](#加密配置文件)。
 
 测试里还有一层：`testing` feature 下的 `ConfigLoader::with_section_default(path, value)` 替换 `ConfigSection::defaults()` 里的值，位于 section 默认值这一层，任何来源写了同一个键都覆盖它，`ConfigRepository::contains` 看不到它，所以不算写出；`kxed::testing::config()` 用它把 `tasks.storage.url` 的缺省值换成内存 SQLite。
 
@@ -252,7 +255,7 @@ ConfigLoader::with_default
 |---|---|
 | 默认的 `config` 目录不存在 | 视为没有配置文件 |
 | `config_dir` 或 `KXED_CONFIG_DIR` 显式选择的目录不存在或不是目录 | `ConfigError::MissingConfigDir`，启动失败 |
-| environment 由 builder、进程 `KXED_ENV` 或 `.env` 的 `KXED_ENV` 显式选择，config-dir 存在，但 `environments/<environment>` 目录与 `<root>/.env.<environment>` 文件都不存在 | `ConfigError::MissingEnvironment`（`config environment "<env>" selected but <path> does not exist`），拼错的 `KXED_ENV` 因此在启动时暴露 |
+| environment 由 builder、进程 `KXED_ENV` 或 `.env` 的 `KXED_ENV` 显式选择，config-dir 存在，但 `environments/<environment>` 目录、`credentials/<environment>.toml.enc` 与 `<root>/.env.<environment>` 文件都不存在 | `ConfigError::MissingEnvironment`（`config environment "<env>" selected but <path> does not exist`），拼错的 `KXED_ENV` 因此在启动时暴露 |
 | 默认的 `local`，或 `ConfigLoader::testing()` 固定的 `test` | 不检查对应目录是否存在 |
 | config-dir 整个不存在 | environment 只作为标签，不检查 |
 | dotenv 文件里不以 `KXED__` 开头的键（如 `RUST_LOG`、`DATABASE_URL`），选择器 `KXED_ENV`、`KXED_CONFIG_DIR` 除外 | 不读取、不报错，键名列入启动日志的 `dotenv_ignored` |
@@ -267,6 +270,54 @@ ConfigLoader::with_default
 - `config.strict = false`（`KXED__CONFIG__STRICT=false`）时改为每个 namespace 写一条 `target: "kxed::config"` 的 warn，不拒绝启动。
 - 这项检查不覆盖已认领 namespace 内部的 unknown field，那条路径仍按[校验与错误](#校验与错误)fail closed，不受 `config.strict` 影响。
 
+## 加密配置文件
+
+`<config-dir>/credentials/<environment>.toml.enc` 让数据库密码、第三方 API key 这类 secret 加密后随代码入库，部署时只注入一个密钥，对应 Rails credentials 与 Laravel `env:encrypt`。明文是一份完整的配置 TOML，顶层表就是 namespace，不按文件路径加前缀：
+
+```toml
+[app]
+key = "base64 of 64 random bytes"
+
+[database]
+url = "postgres://app:secret@db/app"
+```
+
+密钥来自进程环境变量 `KXED_CREDENTIALS_KEY`，空值按没设处理；`ConfigLoader::credentials_key(key)` 给出的值优先于它。写法与 `app.key` 相同，用 `openssl rand 64 | base64 | tr -d '\n'` 生成，至少 64 字节。它不从 `.env` 读，写在 `.env` 里时只列进启动日志的 `dotenv_ignored`；密钥不进仓库，也不能写进加密文件本身。各环境的文件可以用不同的密钥，N>1 时共用一个环境的进程取同一个密钥和同一份文件，文件随 release 产物分发。
+
+文件内容是一行 base64url：AES-256-GCM 加密，格式与 `Crypto` 相同（版本、密钥编号、随机 nonce、密文与认证标签），用途串带环境名，所以 `production.toml.enc` 改名成 `staging.toml.enc` 后解不开。明文至多 49119 字节。只在读文件开启时读取，`ConfigLoader::testing()` 缺省不读。
+
+| 条件 | 行为 |
+|---|---|
+| 文件不存在 | 跳过，不需要密钥 |
+| 文件存在而没有密钥 | `ConfigError::Credentials`（`KXED_CREDENTIALS_KEY is not set`），启动失败 |
+| 密钥不是标准 base64 或解码后不足 64 字节 | `ConfigError::Credentials`，不回显密钥 |
+| 密文被改、密钥不对，或文件是别的环境的 | `ConfigError::Credentials`（`cannot be decrypted`），三种情形同一句话，不区分 |
+| 解密后不是 UTF-8 或不是 TOML | `ConfigError::Credentials`，只给行列，不回显内容 |
+| 读文件的 io 错误（不存在除外） | `ConfigError::Read` |
+
+这些都在加载时判定，`config check` 与启动读同一份文件、给出同一结论。显式选中的环境只有加密文件、没有 `environments/<environment>` 目录与 `.env.<environment>` 时照常加载，不报 `MissingEnvironment`。
+
+`config show` 把加密文件写出的键与其下的值一律显示为 `<redacted>`，不论键名像不像 secret；同一份信息经 `ConfigSources::credentials` 读到文件路径，启动日志的 `credentials` 字段写这个文件。
+
+两条离线命令读写当前环境（`--env` 选择）的文件，明文只经 stdout 与 stdin 进出：
+
+| 命令 | 行为 |
+|---|---|
+| `credentials show` | 解密后把明文 TOML 写到 stdout，输出含 secret；文件不存在或解不开时以 78 退出 |
+| `credentials update` | 从 stdin 读整份 TOML，按 TOML 解析通过后用当前密钥加密，先写同目录的隐藏临时文件再改名替换，`credentials/` 目录不存在时创建；临时文件里只有密文。stdin 是终端时以 64 拒绝（直接输入的明文会显示在屏幕上），stdin 为空时以 64 拒绝而不清空文件，不是 TOML 时以 78 拒绝、原文件不变；输出文件路径与环境 |
+
+`credentials update` 整份替换，不合并，也不校验写进去的键属于哪个 section，写完运行 `config check`。命令本身不写明文临时文件；先把 `credentials show` 的输出存成文件再编辑时，那个文件由自己负责删除。追加一段 secret 时在管道里拼接（`printf` 是 shell 内建命令，值不进进程的 argv）：
+
+```bash
+{ ./app --env production credentials show; printf '\n[stripe]\nsecret_key = "%s"\n' "$STRIPE_SECRET_KEY"; } | ./app --env production credentials update
+```
+
+换密钥时用旧密钥解密、新密钥加密，再把新文件与新密钥一起发布：
+
+```bash
+KXED_CREDENTIALS_KEY="$OLD_KEY" ./app --env production credentials show | KXED_CREDENTIALS_KEY="$NEW_KEY" ./app --env production credentials update
+```
+
 ## 启动日志
 
 `App` 启动时写一行 `target: "kxed::config"` 的 info `configuration loaded`。配置没有生效时先看这一行，它只列来源，不列值。
@@ -279,6 +330,7 @@ ConfigLoader::with_default
 | `files` | 实际读入的 TOML 文件，相对 `config_dir`，按合并顺序 |
 | `dotenv` | 实际读入的 `.env` 与 `.env.<environment>` 文件路径 |
 | `dotenv_ignored` | dotenv 里被忽略的非 `KXED__` 键名，只列键名 |
+| `credentials` | 读入的加密配置文件，相对 `config_dir`；没有时为 `none` |
 
 同样的信息经 `ConfigRepository::sources() -> &ConfigSources` 读取。
 

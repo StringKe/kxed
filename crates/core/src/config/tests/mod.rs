@@ -6,6 +6,7 @@ use std::fs;
 use std::sync::Arc;
 
 mod cache;
+mod credentials;
 mod env;
 mod environment;
 mod list;

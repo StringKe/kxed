@@ -14,6 +14,7 @@ use kxed_core::command::{Output, ParsedArgs};
 use serde_json::{json, Value};
 use std::net::SocketAddr;
 
+mod credentials;
 mod group;
 #[cfg(feature = "grpc")]
 mod grpc;

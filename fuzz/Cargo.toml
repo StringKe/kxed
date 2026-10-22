@@ -4,6 +4,7 @@ bin = [
     { name = "app_signed_token", path = "fuzz_targets/app_signed_token.rs", test = false, doc = false, bench = false },
     { name = "canonical_path", path = "fuzz_targets/canonical_path.rs", test = false, doc = false, bench = false },
     { name = "channel_request", path = "fuzz_targets/channel_request.rs", test = false, doc = false, bench = false },
+    { name = "config_credentials", path = "fuzz_targets/config_credentials.rs", test = false, doc = false, bench = false },
     { name = "config_values", path = "fuzz_targets/config_values.rs", test = false, doc = false, bench = false },
     { name = "dispatch_envelope", path = "fuzz_targets/dispatch_envelope.rs", test = false, doc = false, bench = false },
     { name = "event_frame", path = "fuzz_targets/event_frame.rs", test = false, doc = false, bench = false },
@@ -71,6 +72,7 @@ cargo-fuzz = true
 # 每个 target 的 libFuzzer `-max_len`；未列出的 target 用 4096。
 [package.metadata.kxed-fuzz.max-len]
 app_signed_token = 70000
+config_credentials = 70000
 dispatch_envelope = 70000
 event_frame = 70000
 fabric_frame = 70000

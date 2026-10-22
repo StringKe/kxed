@@ -47,6 +47,11 @@ pub use transport::slow_poll::{
 
 #[doc(hidden)]
 pub use config::ConfigCheckOutcome;
+#[cfg(feature = "fuzz")]
+#[doc(hidden)]
+pub use config::credentials_fuzz_entry;
+#[doc(hidden)]
+pub use config::{CredentialsFile, MAX_CREDENTIALS_BYTES};
 pub use config::{
     check_registered_sections, check_sections, config_schema_error, section_checks,
     unregistered_owner_sections, ConfigError, ConfigLoader, ConfigRepository, ConfigSection,

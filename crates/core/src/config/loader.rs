@@ -1,7 +1,9 @@
+use super::credentials::{self, CredentialsFile};
 use super::dotenv::DotenvFile;
 use super::selector::{self, os_string, validate_environment};
 use super::source::{add_config_files, LayerReport};
 use super::{ConfigError, ConfigRepository, ConfigSources, EnvironmentOrigin};
+use crate::SecretString;
 use config::{Config, Environment};
 use serde::Serialize;
 use std::path::PathBuf;
@@ -18,6 +20,7 @@ pub struct ConfigLoader {
     files: bool,
     dotenv: bool,
     process_environment: bool,
+    credentials_key: Option<SecretString>,
 }
 
 impl ConfigLoader {
@@ -33,6 +36,7 @@ impl ConfigLoader {
             files: true,
             dotenv: true,
             process_environment: true,
+            credentials_key: None,
         }
     }
 
@@ -80,6 +84,33 @@ impl ConfigLoader {
         Ok(self)
     }
 
+    /// 解开 `<config-dir>/credentials/<environment>.toml.enc` 的密钥，优先于进程环境变量 `KXED_CREDENTIALS_KEY`；
+    /// 写法与 `app.key` 相同（标准 base64，至少 64 字节）。
+    pub fn credentials_key(mut self, key: impl Into<SecretString>) -> Self {
+        self.credentials_key = Some(key.into());
+        self
+    }
+
+    /// 按 `load` 的同一规则解析出当前环境的加密配置文件与密钥，供 `credentials show` 与 `credentials update` 使用。
+    #[doc(hidden)]
+    pub fn credentials_file(&self) -> Result<CredentialsFile, ConfigError> {
+        let root_dotenv = self.dotenv_file(".env".into())?;
+        let (environment, _) = selector::environment(
+            self.environment.clone(),
+            self.default_environment.clone(),
+            self.process_environment,
+            root_dotenv.as_ref(),
+        )?;
+        let (config_dir, _) = selector::config_dir(
+            &self.root,
+            self.config_dir.clone(),
+            self.process_environment,
+            root_dotenv.as_ref(),
+        )?;
+        let key = self.resolved_key()?;
+        Ok(CredentialsFile::new(&config_dir, environment, key))
+    }
+
     pub fn with_default<T>(mut self, path: &str, value: T) -> Result<Self, ConfigError>
     where
         T: Serialize,
@@ -108,37 +139,38 @@ impl ConfigLoader {
         Ok(self)
     }
 
-    pub fn load(self) -> Result<ConfigRepository, ConfigError> {
-        let dotenv_file = |name: String| {
-            if self.dotenv {
-                DotenvFile::read(self.root.join(name))
-            } else {
-                Ok(None)
-            }
-        };
-        let root_dotenv = dotenv_file(".env".into())?;
+    pub fn load(mut self) -> Result<ConfigRepository, ConfigError> {
+        let root_dotenv = self.dotenv_file(".env".into())?;
         let (environment, environment_source) = selector::environment(
-            self.environment,
-            self.default_environment,
+            self.environment.take(),
+            self.default_environment.take(),
             self.process_environment,
             root_dotenv.as_ref(),
         )?;
         let (config_dir, dir_selected) = selector::config_dir(
             &self.root,
-            self.config_dir,
+            self.config_dir.take(),
             self.process_environment,
             root_dotenv.as_ref(),
         )?;
-        let mut builder = Config::builder().add_source(self.defaults);
+        let mut builder = Config::builder().add_source(std::mem::take(&mut self.defaults));
         let mut layers = LayerReport::default();
+        let mut credentials = None;
         if self.files {
             (builder, layers) = add_config_files(builder, &config_dir, dir_selected, &environment)?;
+            let file = CredentialsFile::new(&config_dir, environment.clone(), self.resolved_key()?);
+            if let Some(loaded) = file.load()? {
+                builder = builder.add_source(loaded.layer);
+                credentials = Some((file.path().to_path_buf(), loaded.keys));
+            }
         }
-        let environment_dotenv = dotenv_file(format!(".env.{environment}"))?;
+        let environment_dotenv = self.dotenv_file(format!(".env.{environment}"))?;
         if let Some(file) = &environment_dotenv {
             file.reject_selectors()?;
         }
-        let environment_overlay = layers.environment_found || environment_dotenv.is_some();
+        // 只有加密配置文件、没有 `environments/<env>` 目录的部署同样算显式选中的环境存在。
+        let environment_overlay =
+            layers.environment_found || environment_dotenv.is_some() || credentials.is_some();
         if environment_source != EnvironmentOrigin::Default
             && layers.config_dir.is_some()
             && !environment_overlay
@@ -164,6 +196,7 @@ impl ConfigLoader {
             .map_err(|error| ConfigError::Sources {
                 message: super::error::sanitized(&error),
             })?;
+        let (credentials, credential_keys) = credentials.unzip();
         let sources = ConfigSources {
             environment,
             environment_source,
@@ -173,12 +206,29 @@ impl ConfigLoader {
             dotenv,
             dotenv_ignored,
             process_environment: self.process_environment,
+            credentials,
+            credential_keys: credential_keys.unwrap_or_default(),
         };
         Ok(ConfigRepository::new(
             values,
             sources,
             self.section_defaults,
         ))
+    }
+
+    fn dotenv_file(&self, name: String) -> Result<Option<DotenvFile>, ConfigError> {
+        if self.dotenv {
+            DotenvFile::read(self.root.join(name))
+        } else {
+            Ok(None)
+        }
+    }
+
+    fn resolved_key(&self) -> Result<Option<SecretString>, ConfigError> {
+        match &self.credentials_key {
+            Some(key) => Ok(Some(key.clone())),
+            None => credentials::process_key(self.process_environment),
+        }
     }
 }
 

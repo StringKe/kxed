@@ -16,6 +16,9 @@ pub struct ConfigSources {
     /// dotenv 文件里既不是 `KXED__` 配置也不是环境选择器的键名，框架不读取它们。
     pub dotenv_ignored: Vec<String>,
     pub process_environment: bool,
+    /// 读入的加密配置文件 `<config-dir>/credentials/<environment>.toml.enc`。
+    pub credentials: Option<PathBuf>,
+    pub(super) credential_keys: Vec<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -31,6 +34,16 @@ impl ConfigSources {
     /// 没有显式选环境却读到了环境 overlay：自行打包的部署漏设 `KXED_ENV` 时，开发用的 local overlay 会静默生效。
     pub fn has_implicit_environment_overlay(&self) -> bool {
         self.environment_source == EnvironmentOrigin::Default && self.environment_overlay
+    }
+
+    /// `path`（点分、不带数组下标）由加密配置文件写出或在它写出的键下面；`config show` 把这些值按 secret 隐藏。
+    #[doc(hidden)]
+    pub fn is_credential(&self, path: &str) -> bool {
+        self.credential_keys.iter().any(|key| {
+            path.get(..key.len())
+                .is_some_and(|head| head.eq_ignore_ascii_case(key))
+                && matches!(path.as_bytes().get(key.len()), None | Some(b'.' | b'['))
+        })
     }
 }
 

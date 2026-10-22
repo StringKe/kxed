@@ -37,6 +37,9 @@ pub enum ConfigError {
     ConfigFile { path: PathBuf, message: String },
     #[error("dotenv file {path} is invalid")]
     Dotenv { path: PathBuf },
+    /// 加密配置文件读不出来：密钥缺失或格式不对、密文被改或密钥不对、明文不是 TOML；不带明文与密钥。
+    #[error("credentials file {path}: {message}")]
+    Credentials { path: PathBuf, message: String },
     #[error("configuration sources are invalid: {message}")]
     Sources { message: String },
     #[error("environment variable {0} must contain valid UTF-8")]

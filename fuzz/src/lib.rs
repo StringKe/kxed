@@ -19,6 +19,10 @@ pub const TARGETS: &[(&str, Entry)] = &[
     ("app_signed_token", kxed_core::crypto::fuzz_entry::signed_token),
     ("canonical_path", edge::canonical_path),
     ("channel_request", kxed::fuzz_entry::channel_request),
+    (
+        "config_credentials",
+        kxed_core::credentials_fuzz_entry::credentials,
+    ),
     ("config_values", text::config_values),
     ("dispatch_envelope", kxed::fuzz_entry::dispatch_envelope),
     ("event_frame", wire::event_frame),
@@ -138,6 +142,11 @@ pub fn seeds() -> Vec<(&'static str, Vec<u8>)> {
         kxed_core::crypto::fuzz_entry::seeds()
             .into_iter()
             .map(|seed| ("app_signed_token", seed)),
+    );
+    seeds.extend(
+        kxed_core::credentials_fuzz_entry::seeds()
+            .into_iter()
+            .map(|seed| ("config_credentials", seed)),
     );
     seeds.extend(
         kxed_core::crypto::fuzz_entry::webhook_seeds()
