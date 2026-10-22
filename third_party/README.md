@@ -2,10 +2,11 @@
 
 这里是打过补丁的上游 crate 副本。chitchat 与 fred 改名为 `kxed-chitchat`、`kxed-fred`，由根 `Cargo.toml` 的 `[workspace.dependencies]` 作为 path 依赖引用，`Cargo.toml` 的 `[package.metadata.kxed] upstream` 记录上游名；sqlx-core 是 sea-orm 的传递依赖，只能由根 `Cargo.toml` 的 `[patch.crates-io]` 替换。副本取上游发布包的内容，统一删掉打包元数据 `.cargo_vcs_info.json`、`Cargo.toml.orig` 与 `Cargo.lock`（发布包里有哪几件就删哪几件），其余只在标注 `kxed patch` 的位置修改；`cargo xtask code-shape` 不审计本目录。
 
-`src/lib.rs` 的 `kxed patch`：
+`src/lib.rs` 与 `rustfmt.toml` 的 `kxed patch`：
 
 | 改动 | 作用 |
 |---|---|
+| 副本根目录的 `rustfmt.toml`（`disable_all_formatting = true`） | 只在 fred 与 chitchat 副本中（fred 上游原有的 nightly 格式选项已删去）。副本经 path 依赖进入 `cargo fmt --all` 的范围，这个设置让 rustfmt 不改写也不报告上游源码的差异 |
 | `#![forbid(unsafe_code)]` | 只在 fred 与 chitchat 副本中；sqlx-core 0.9.0 发布包的 `src/lib.rs` 原本就有这一行，不是补丁。副本不在 workspace 内，不受 workspace 的 `unsafe_code` lint 约束；在 crate 根禁止 unsafe。fred 上游唯一的 unsafe（`utils.rs` 的 `from_inner_unchecked`）换成了 bytes-utils 的安全 const 构造器 |
 | `pub const REQUIRES_KXED_PATCH_CRATES_IO_IN_ROOT_CARGO_TOML: () = ();` | 只在 sqlx-core 副本中。上游原版没有这个常量。依赖副本的 kxed crate 以 `const _: () = sqlx_core::REQUIRES_KXED_PATCH_CRATES_IO_IN_ROOT_CARGO_TOML;` 在编译期引用它，应用的根 `Cargo.toml` 漏掉 `[patch.crates-io]` 时解析到上游原版，编译直接失败 |
 
