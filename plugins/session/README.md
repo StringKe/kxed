@@ -128,7 +128,7 @@ async fn signup_page(session: Session) -> Result<String, AppErr> {
 | 取或放租约时 backend 出错或超过 `session.backend_timeout` | 取租约失败为 503 `session_unavailable`；释放失败只记 `kxed_session_backend_error_total{operation="release"}` 与限频 warn，租约到期后自动失效 |
 | handler 运行超过 `lease_duration` | 租约到期失效，同一 session 的下一个请求不再等它；租约不续期，`lease_duration` 要大于该路由最长的处理时间 |
 | 请求被 `server.http.handler_timeout` 取消、handler panic 或响应阶段保存失败 | 另起任务释放租约，不必等到期 |
-| 路由上有 `session_block` 而 backend 不支持租约 | plugin start 失败，错误写出 backend 类型 |
+| 路由上有 `session_block` 而 backend 不支持租约 | plugin start 失败，错误写出 backend 类型；判定按本进程里仍存活的 `session_block` layer，`cargo test` 把多个 App 跑在一个进程里时，用不支持租约的自定义 backend 的测试要放进单独的测试 binary |
 | `lease_duration` 为 0 或任一时长超过 1 小时 | `session_block` panic；写在 `App::routes` 闭包里时成为启动错误 |
 
 等待按 10ms 起、倍增到 200ms 的间隔轮询，不占连接。三个内置后端都支持租约：`MemorySessionStore` 存在进程内（memory 后端本来就只在单进程内共享 session）；`RedisSessionStore` 用键 `kxed:session_lease:<SessionKey>`，`SET NX PX` 只发一次，释放用比对 owner 再删除的 `EVAL`，这些键不在 `session stat` 的 `kxed:session:*` 扫描范围内；`SqlSessionStore` 用 `kxed_session_leases` 表（`id`、`owner`、`expires_unix_ms`），按应用时钟判定到期，过期行随 create 前的清理分批删除。自定义 `SessionBackend` 要支持时实现 `supports_lease`（返回 `true`）、`try_lease(key, owner, lease_duration)` 与 `release_lease(key, owner)`：`try_lease` 只在没有未到期租约时占用并返回 `true`，`release_lease` 只删 `owner` 自己的租约。
