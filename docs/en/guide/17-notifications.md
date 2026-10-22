@@ -148,7 +148,7 @@ async fn main() -> kxed::Result<()> {
 
 This page has no authentication, so the guard of recipients and connections is a name the application picks itself, `user`, and `Uid::of` takes that string directly; a name that breaks the guard rules (such as `"User"`) makes `ctx.push` return 500 `push_invalid_guard` and notify return 400 instead of looking like an offline user. An application with [authentication](13-auth.md) does not write `account`: a handler takes the recipient as the signed-in identity's uid (`identity.uid()`), and a Task, Cron or command that only has an account id writes `Uid::of(&ctx.default_guard()?, id)`, which reads `auth.default_guard` (`user` by default); when the application changes its default guard, inbox entries and connection uids follow together.
 
-The same uid value goes directly to `ctx.notify`, `ctx.push` and, for Livecell pages, `ctx.livecell()?.notify`; `Recipient::user_of(&guard, id)` takes its arguments in the same order as `Uid::of` and gives the same recipient. Recipients other than users (teams, stores) need no guard; write `Recipient::entity(kind, id)`, see [channels and transactions](#channels-and-transactions) below.
+The same uid value goes directly to `ctx.notify`, `ctx.push` and, for Livecell pages, `ctx.livecell()?.notify` (the several `notify` names are told apart in the [glossary](../../GLOSSARY.md#notify)); `Recipient::user_of(&guard, id)` takes its arguments in the same order as `Uid::of` and gives the same recipient. Recipients other than users (teams, stores) need no guard; write `Recipient::entity(kind, id)`, see [channels and transactions](#channels-and-transactions) below.
 
 ## Verification
 

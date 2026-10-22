@@ -148,7 +148,7 @@ async fn main() -> kxed::Result<()> {
 
 本篇不接认证，所以收件人与连接的 guard 是应用自己起的名字 `user`，`Uid::of` 直接收这个字符串；名字不合 guard 规则（如写成 `"User"`）时 `ctx.push` 返回 500 `push_invalid_guard`，notify 返回 400，不会当成用户离线。接入[认证](13-auth.md)的应用不写 `account`：handler 里收件人是登录身份的 uid（`identity.uid()`），Task、Cron 与命令里只有账户 id 时写 `Uid::of(&ctx.default_guard()?, id)`，它读 `auth.default_guard`（缺省 `user`），应用改了缺省 guard 时站内信与连接的 uid 一起跟着变。
 
-同一个 uid 值直接交给 `ctx.notify`、`ctx.push` 与 Livecell 页面的 `ctx.livecell()?.notify`；`Recipient::user_of(&guard, id)` 与 `Uid::of` 参数顺序相同，得到同一个收件人。用户之外的收件人（团队、门店）不需要 guard，写 `Recipient::entity(kind, id)`，见下文的[通道与事务](#通道与事务)。
+同一个 uid 值直接交给 `ctx.notify`、`ctx.push` 与 Livecell 页面的 `ctx.livecell()?.notify`（几个同名 `notify` 的区别见[术语表](../GLOSSARY.md#notify)）；`Recipient::user_of(&guard, id)` 与 `Uid::of` 参数顺序相同，得到同一个收件人。用户之外的收件人（团队、门店）不需要 guard，写 `Recipient::entity(kind, id)`，见下文的[通道与事务](#通道与事务)。
 
 ## 验证
 
