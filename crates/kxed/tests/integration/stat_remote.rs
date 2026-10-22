@@ -4,6 +4,7 @@ use kxed::config::ConfigLoader;
 use kxed::prelude::*;
 use kxed::serde_json::{self, Value};
 use kxed::testing::CommandOutcome;
+use socket2::{Domain, Socket, Type};
 use std::net::SocketAddr;
 
 async fn stat(argv: &[&str]) -> CommandOutcome {
@@ -23,9 +24,19 @@ fn document(outcome: &CommandOutcome) -> Value {
     })
 }
 
-/// 端口 0 上不可能有监听者，连接立即失败；释放后的临时端口会被并行用例重新监听。
-fn closed_port() -> SocketAddr {
-    SocketAddr::from(([127, 0, 0, 1], 0))
+/// 只 bind 不 listen 的回环端口：连接立即被拒绝，端口在 socket 存活期间一直被占着，并行用例拿不到它。
+/// 调用方持有返回的 socket 到断言结束；释放后的临时端口会被并行用例重新监听。
+fn refusing_port() -> (Socket, SocketAddr) {
+    let socket = Socket::new(Domain::IPV4, Type::STREAM, None).expect("socket");
+    socket
+        .bind(&SocketAddr::from(([127, 0, 0, 1], 0)).into())
+        .expect("bind a loopback port");
+    let addr = socket
+        .local_addr()
+        .ok()
+        .and_then(|addr| addr.as_socket())
+        .expect("bound address");
+    (socket, addr)
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -83,7 +94,8 @@ async fn stat_remote_reads_the_snapshot_of_a_running_process() {
         "{cluster}"
     );
 
-    let unreachable = closed_port().to_string();
+    let (_held, unreachable) = refusing_port();
+    let unreachable = unreachable.to_string();
     let mixed = stat(&[
         "--remote",
         management.as_str(),
@@ -104,7 +116,8 @@ async fn stat_remote_reads_the_snapshot_of_a_running_process() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn stat_remote_exits_unavailable_when_no_node_answers() {
-    let unreachable = closed_port().to_string();
+    let (_held, unreachable) = refusing_port();
+    let unreachable = unreachable.to_string();
     for argv in [
         &["--remote", unreachable.as_str(), "--json"][..],
         &["--remote", unreachable.as_str(), "--cluster", "--json"][..],
