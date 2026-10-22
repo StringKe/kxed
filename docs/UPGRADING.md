@@ -13882,14 +13882,14 @@ RouteInfo::http([Method::GET], "/mail/health")
 
 引入提交：Unreleased
 
-Livecell 新增列表差量 effect，它们的 wire kind 归框架所有：`Effect::custom(kind, payload)` 用 `stream_insert` 或 `stream_delete` 作 kind 时返回 `ProtocolError::ReservedEffectKind`，直接构造的同名 `Effect::Custom` 在出站校验时以 `RuntimeError::InvalidResponse` 拒绝。浏览器把这两个 kind 按列表差量解码，不再交给 `$kxed.effect(kind, handler)`。
+Livecell 新增事件中途追加片段与列表差量的 effect，它们的 wire kind 归框架所有：`Effect::custom(kind, payload)` 用 `append`、`stream_insert` 或 `stream_delete` 作 kind 时返回 `ProtocolError::ReservedEffectKind`，直接构造的同名 `Effect::Custom` 在出站校验时以 `RuntimeError::InvalidResponse` 拒绝。浏览器按框架 effect 解码这三个 kind，不再交给 `$kxed.effect(kind, handler)`。
 
 | 改动 | 迁移 |
 |---|---|
-| `stream_insert`、`stream_delete` 成为保留 kind | 自定义 effect 改用带前缀的 kind，例如 `app:stream_insert`，浏览器侧的 `$kxed.effect` 注册同步改名 |
-| N>1 滚动升级期间，旧版本节点收到这两种 relay 帧时按无法解码整帧拒绝，计入 `kxed_livecell_relay_total{outcome="rejected"}` | 全部节点升级完之前，旧节点上的订阅页收不到经 `broadcast` 推送的列表差量，重连或刷新后按 render 输出恢复 |
+| `append`、`stream_insert`、`stream_delete` 成为保留 kind | 自定义 effect 改用带前缀的 kind，例如 `app:append`，浏览器侧的 `$kxed.effect` 注册同步改名 |
+| N>1 滚动升级期间，旧版本节点收到这三种 relay 帧时按无法解码整帧拒绝，计入 `kxed_livecell_relay_total{outcome="rejected"}` | 全部节点升级完之前，旧节点上的订阅页收不到经 `broadcast` 推送的这几种 effect，重连或刷新后按 render 输出恢复 |
 
 ```bash
-rg -n 'custom\(\s*"stream_(insert|delete)"|kind:\s*"stream_(insert|delete)"' -g '*.rs'
-rg -n "effect\(\s*'stream_(insert|delete)'" -g '*.js' -g '*.ts'
+rg -n 'custom\(\s*"(append|stream_insert|stream_delete)"|kind:\s*"(append|stream_insert|stream_delete)"' -g '*.rs'
+rg -n "effect\(\s*'(append|stream_insert|stream_delete)'" -g '*.js' -g '*.ts'
 ```

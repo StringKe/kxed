@@ -18,7 +18,7 @@ export interface WireCommandError {
 }
 
 export type WireEffect =
-  | { kind: 'morph'; target: string; html: string }
+  | { kind: 'morph' | 'append'; target: string; html: string }
   | { kind: 'redirect'; url: string }
   | { kind: 'navigate'; url: string }
   | { kind: 'validation'; errors: unknown }
@@ -122,7 +122,7 @@ function decodeEffects(value: unknown) {
 function decodeEffect(value: unknown, path: string): WireEffect {
   const candidate = readRecord(value, path, EFFECT_KEYS, ['kind'])
   const kind = readString(candidate.kind, `${path}.kind`, MAX_EFFECT_KIND_BYTES)
-  if (kind === 'morph') {
+  if (kind === 'morph' || kind === 'append') {
     const effect = readRecord(value, path, ['kind', 'target', 'html'])
     return { kind, target: readString(effect.target, `${path}.target`, MAX_WIRE_FIELD_BYTES), html: readString(effect.html, `${path}.html`, MAX_HTML_BYTES, true) }
   }

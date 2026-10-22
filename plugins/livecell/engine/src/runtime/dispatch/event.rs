@@ -1,9 +1,9 @@
 use super::failure::{
     add_field_error, field_limit_error, runtime_command_error, WrittenFieldFailure,
 };
-use super::{remember_processed, Handled};
+use super::{remember_processed, write_fields, Handled};
 use crate::runtime::navigation::{navigation_response, NavigationPayload};
-use crate::runtime::{render_page, LivecellRuntime, PageState, RuntimeError};
+use crate::runtime::{render_page, FrameSink, LivecellRuntime, PageState, RuntimeError};
 use crate::{
     CommandError, ComponentEvent, ComponentOperation, DecodedMessage, Effect, EventCtx, RenderCtx,
     ServerMessage, Viewer, PROTOCOL_VERSION,
@@ -16,12 +16,14 @@ impl LivecellRuntime {
         state: &mut PageState,
         viewer: &Viewer,
         deadline: tokio::time::Instant,
+        frames: Option<FrameSink>,
     ) -> Result<Handled, RuntimeError> {
         if super::notification::is_notification_command(&message) {
             return self.handle_notification(message, state).await;
         }
-        let mut ctx =
-            EventCtx::new(viewer).with_language(self.inner.language(state.locale.clone()));
+        let mut ctx = EventCtx::new(viewer)
+            .with_language(self.inner.language(state.locale.clone()))
+            .with_frames(frames);
         let mut operations = Vec::with_capacity(message.updates.len() + message.calls.len());
         for update in &message.updates {
             operations.push(ComponentEvent {
@@ -291,6 +293,7 @@ impl LivecellRuntime {
                 },
             );
         }
+        effects.splice(0..0, output.appended);
         let asset_descriptors = assets.descriptors();
         let response = self.inner.finalize_command_response(
             ServerMessage {
@@ -318,32 +321,4 @@ impl LivecellRuntime {
         let config = &self.inner.config;
         Ok(remember_processed(state, message, response, config))
     }
-}
-
-/// `EventCtx::write_field` 的写入按 `field:` 更新落地；绑不上的写入整条丢弃，与客户端写入同一规则，只是不受只读锁定约束。
-pub(in crate::runtime) fn write_fields(
-    page: &mut PageState,
-    writes: Vec<(String, serde_json::Value)>,
-    limit: usize,
-) -> Result<(), crate::store::FieldLimit> {
-    for (path, value) in writes {
-        let mut event = ComponentEvent {
-            target: format!("field:{path}"),
-            payload: serde_json::json!({"value": value}),
-            operation: ComponentOperation::Update { value },
-        };
-        let component = &page.component;
-        let load = || component.schema_state();
-        let base = crate::store::CollectionBase::lazy(&load)
-            .with_collections(&page.collections)
-            .trusted();
-        crate::store::apply_field_operation_capped(
-            std::sync::Arc::make_mut(&mut page.field_store),
-            &mut page.store_bytes,
-            limit,
-            &mut event,
-            &base,
-        )?;
-    }
-    Ok(())
 }

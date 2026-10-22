@@ -51,10 +51,12 @@ test('response decoder validates the remount effect and rejects malformed reason
   for (const value of invalid) assert.throws(() => decodeWireResponse(value), /Invalid Livecell response/)
 })
 
-test('response decoder validates stream effects and rejects malformed placements', () => {
+test('response decoder validates stream and append effects and rejects malformed placements', () => {
   const insert = { kind: 'stream_insert', name: 'messages', key: 'm1', html: '<li>hi</li>', at: 'start', limit: 50 }
   const remove = { kind: 'stream_delete', name: 'messages', key: 'm1' }
-  assert.deepEqual(decodeWireResponse(response({ effects: [insert, remove] })).effects, [insert, remove])
+  const append = { kind: 'append', target: 'log', html: '<li>token</li>' }
+  assert.deepEqual(decodeWireResponse(response({ effects: [insert, remove, append] })).effects, [insert, remove, append])
+  assert.throws(() => decodeWireResponse(response({ effects: [{ ...append, payload: null }] })), /Invalid Livecell response/)
   const unlimited = { ...insert, at: 'end' }
   delete unlimited.limit
   assert.deepEqual(decodeWireResponse(response({ effects: [unlimited] })).effects, [unlimited])

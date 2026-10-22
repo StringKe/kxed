@@ -43,13 +43,24 @@ pub(crate) async fn handle_detached(
     message: DecodedMessage,
     viewer: &Viewer,
 ) -> Result<EncodedResponse, RuntimeError> {
+    handle_detached_with_frames(runtime, commands, message, viewer, None).await
+}
+
+/// `frames` 收 `EventCtx::append_html` 在事件中途送出的帧，见 `LivecellRuntime::handle_decoded_with_frames`。
+pub(crate) async fn handle_detached_with_frames(
+    runtime: &LivecellRuntime,
+    commands: &CommandTasks,
+    message: DecodedMessage,
+    viewer: &Viewer,
+    frames: Option<Frames>,
+) -> Result<EncodedResponse, RuntimeError> {
     // 只读 QUERY 没有要保全的副作用：调用方断开时一起取消，不再占着慢 page 的锁队列。
     // 未装入 task group 只发生在 start 之前直接构造的转发器上，此时没有可登记的宿主。
     let response = match (message.kind, commands.tasks.get()) {
         (ClientKind::Query, _) | (_, None) => {
-            as_viewer(viewer, runtime.handle_decoded(message, viewer)).await
+            as_viewer(viewer, handle(runtime, message, viewer, frames)).await
         }
-        (_, Some(tasks)) => run_tracked(runtime, tasks, message, viewer).await,
+        (_, Some(tasks)) => run_tracked(runtime, tasks, message, viewer, frames).await,
     };
     if let Ok(EncodedResponse { response, .. }) = &response {
         if let Some(error) = &response.error {
@@ -88,11 +99,30 @@ pub(crate) async fn remount_detached(
     .await
 }
 
+type Frames = tokio::sync::mpsc::UnboundedSender<EncodedResponse>;
+
+async fn handle(
+    runtime: &LivecellRuntime,
+    message: DecodedMessage,
+    viewer: &Viewer,
+    frames: Option<Frames>,
+) -> Result<EncodedResponse, RuntimeError> {
+    match frames {
+        Some(frames) => {
+            runtime
+                .handle_decoded_with_frames(message, viewer, frames)
+                .await
+        }
+        None => runtime.handle_decoded(message, viewer).await,
+    }
+}
+
 async fn run_tracked(
     runtime: &LivecellRuntime,
     tasks: &PluginTasks,
     message: DecodedMessage,
     viewer: &Viewer,
+    frames: Option<Frames>,
 ) -> Result<EncodedResponse, RuntimeError> {
     let busy = runtime;
     let runtime = runtime.clone();
@@ -100,7 +130,9 @@ async fn run_tracked(
     spawn_tracked(
         busy,
         tasks,
-        Box::pin(async move { as_viewer(&viewer, runtime.handle_decoded(message, &viewer)).await }),
+        Box::pin(
+            async move { as_viewer(&viewer, handle(&runtime, message, &viewer, frames)).await },
+        ),
     )
     .await
 }

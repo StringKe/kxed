@@ -1,15 +1,19 @@
 mod event;
 mod failure;
+mod field_writes;
 mod notification;
 mod query;
 
-use super::{unwind, LivecellLimits, LivecellRuntime, PageState, ProcessedOutcome, RuntimeError};
+use super::{
+    unwind, FrameSink, LivecellLimits, LivecellRuntime, PageState, ProcessedOutcome, RuntimeError,
+};
 use crate::{ClientKind, ClientMessage, DecodedMessage, ServerMessage, Viewer, PROTOCOL_VERSION};
-pub(super) use event::write_fields;
 pub(super) use failure::WrittenFieldFailure;
+pub(super) use field_writes::write_fields;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::Duration;
+use tokio::sync::mpsc::UnboundedSender;
 use tokio::time::Instant;
 
 /// 命令内的导航 mount 以命令截止时刻为期限，超时后的收尾是同步的；外层期限多留这一段，
@@ -45,7 +49,7 @@ impl LivecellRuntime {
         viewer: &Viewer,
     ) -> Result<ServerMessage, RuntimeError> {
         let message = self.checked(message)?;
-        let handled = self.handle_command(message, viewer).await?;
+        let handled = self.handle_command(message, viewer, None).await?;
         Ok(Arc::unwrap_or_clone(handled.response))
     }
 
@@ -65,7 +69,28 @@ impl LivecellRuntime {
         message: DecodedMessage,
         viewer: &Viewer,
     ) -> Result<EncodedResponse, RuntimeError> {
-        let Handled { response, encoded } = self.handle_command(message, viewer).await?;
+        self.handle_command_encoded(message, viewer, None).await
+    }
+
+    /// 与 `handle_decoded` 相同，另把事件中途 `EventCtx::append_html` 的帧写进 `frames`。宿主在命令执行期间
+    /// 把收到的帧写给浏览器，命令返回后先写完 `frames` 里剩下的帧再写回执；不传时这些片段随回执送达。
+    pub async fn handle_decoded_with_frames(
+        &self,
+        message: DecodedMessage,
+        viewer: &Viewer,
+        frames: UnboundedSender<EncodedResponse>,
+    ) -> Result<EncodedResponse, RuntimeError> {
+        self.handle_command_encoded(message, viewer, Some(frames))
+            .await
+    }
+
+    async fn handle_command_encoded(
+        &self,
+        message: DecodedMessage,
+        viewer: &Viewer,
+        frames: Option<UnboundedSender<EncodedResponse>>,
+    ) -> Result<EncodedResponse, RuntimeError> {
+        let Handled { response, encoded } = self.handle_command(message, viewer, frames).await?;
         let bytes = match encoded {
             Some(bytes) => bytes,
             None => super::outbound::encode_response(&response, &self.inner.config)?,
@@ -82,6 +107,7 @@ impl LivecellRuntime {
         &self,
         message: DecodedMessage,
         viewer: &Viewer,
+        frames: Option<UnboundedSender<EncodedResponse>>,
     ) -> Result<Handled, RuntimeError> {
         self.expire_page_if_stale(&message.page);
         if let Some(response) = self.replay_retired(&message, viewer).await {
@@ -139,7 +165,7 @@ impl LivecellRuntime {
         // 在仍持有页锁时收口 panic：排队的同一 event_id 拿到锁时只能看到已摘除的 page。
         let outcome = tokio::time::timeout_at(
             deadline + MOUNT_VERDICT_GRACE,
-            unwind::guarded(self.dispatch_live(message, &mut state, viewer, deadline)),
+            unwind::guarded(self.dispatch_live(message, &mut state, viewer, deadline, frames)),
         )
         .await;
         let result = match outcome {
@@ -161,6 +187,7 @@ impl LivecellRuntime {
         state: &mut PageState,
         viewer: &Viewer,
         deadline: Instant,
+        frames: Option<UnboundedSender<EncodedResponse>>,
     ) -> Result<Handled, RuntimeError> {
         if message.kind == ClientKind::Query {
             state
@@ -227,7 +254,17 @@ impl LivecellRuntime {
             return self.handle_query(message, state, viewer).await;
         }
         if message.kind == ClientKind::Event {
-            return self.handle_event(message, state, viewer, deadline).await;
+            let frames = frames.map(|sender| {
+                FrameSink::new(
+                    sender,
+                    self.inner.clone(),
+                    message.page.clone(),
+                    state.revision,
+                )
+            });
+            return self
+                .handle_event(message, state, viewer, deadline, frames)
+                .await;
         }
         Err(RuntimeError::UnsupportedKind)
     }

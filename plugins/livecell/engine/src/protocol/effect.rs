@@ -62,6 +62,11 @@ pub enum Effect {
         kind: String,
         payload: Value,
     },
+    /// 把 html 接到 `lc-{target}` 元素末尾，不替换已有内容；`EventCtx::append_html` 在事件中途送出它。
+    Append {
+        target: String,
+        html: String,
+    },
     /// 在 `data-kxed-stream="{name}"` 容器里按 key 插入一项；同 key 已存在时原位替换。
     StreamInsert {
         name: String,
@@ -76,13 +81,14 @@ pub enum Effect {
 }
 
 /// 框架 effect 的 wire kind，`Effect::custom` 不能占用。
-pub(crate) const RESERVED_EFFECT_KINDS: [&str; 8] = [
+pub(crate) const RESERVED_EFFECT_KINDS: [&str; 9] = [
     "morph",
     "redirect",
     "navigate",
     "validation",
     "event",
     "remount",
+    "append",
     "stream_insert",
     "stream_delete",
 ];
@@ -117,7 +123,10 @@ impl Serialize for Effect {
     {
         let fields = match self {
             Self::StreamInsert { at, .. } => 5 + usize::from(at.max_items().is_some()),
-            Self::Morph { .. } | Self::Event { .. } | Self::StreamDelete { .. } => 3,
+            Self::Morph { .. }
+            | Self::Event { .. }
+            | Self::Append { .. }
+            | Self::StreamDelete { .. } => 3,
             Self::Redirect { .. }
             | Self::Navigate { .. }
             | Self::Validation { .. }
@@ -155,6 +164,11 @@ impl Serialize for Effect {
             Self::Custom { kind, payload } => {
                 map.serialize_entry("kind", kind)?;
                 map.serialize_entry("payload", payload)?;
+            }
+            Self::Append { target, html } => {
+                map.serialize_entry("kind", "append")?;
+                map.serialize_entry("target", target)?;
+                map.serialize_entry("html", html)?;
             }
             Self::StreamInsert {
                 name,

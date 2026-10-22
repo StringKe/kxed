@@ -94,9 +94,13 @@ fn relay_effects_keep_large_exponent_floats_across_nodes() {
 }
 
 #[test]
-fn stream_effects_round_trip_through_the_relay_codec() {
+fn stream_and_append_html_effects_round_trip_through_the_relay_codec() {
     use kxed_livecell::{Effect, StreamAt};
     let effects = [
+        Effect::Append {
+            target: "log".to_string(),
+            html: "<li>token</li>".to_string(),
+        },
         Effect::StreamInsert {
             name: "messages".to_string(),
             key: "m1".to_string(),
@@ -123,6 +127,7 @@ fn stream_effects_round_trip_through_the_relay_codec() {
         serde_json::json!({"kind": "stream_insert", "name": "m", "key": "k", "html": "", "at": "end", "limit": 0}),
         serde_json::json!({"kind": "stream_insert", "name": "m", "key": 7, "html": "", "at": "end"}),
         serde_json::json!({"kind": "stream_delete", "name": "m"}),
+        serde_json::json!({"kind": "append", "target": "log"}),
     ] {
         assert!(super::effect_from_value(broken).is_err());
     }

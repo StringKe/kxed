@@ -452,7 +452,7 @@ mount、query、`authorize_query`、导航与上传 handler 共用这张表。ru
 
 服务端持有 Rust component，因此不把完整组件状态序列化到浏览器，也不复制 PHP Livewire 的客户端 snapshot。`page`、`connection` 和 `revision` 共同定位并校验服务端状态。
 
-核心 effect 集合是 `morph`、`redirect`、`navigate`、`validation`、`event`，以及列表差量的 `stream_insert`（`name`、`key`、`html`、`at` 为 `start` 或 `end`，可选正整数 `limit`）与 `stream_delete`（`name`、`key`），后两种见第 6 节的[列表差量](#列表差量)；`remount` 只由框架合成。这些 kind 都不能用作 `Effect::custom` 的 kind。其他 `kind` 在服务端表示为 `Effect::Custom`，浏览器先交给 `$kxed.effect(kind, handler)`；没有 handler 时派发 `kxed:effect`，核心不猜测第三方 UI。未知 version、request kind、target 或超限 payload 必须 fail closed。
+核心 effect 集合是 `morph`、`redirect`、`navigate`、`validation`、`event`，事件中途追加片段的 `append`（`target`、`html`，见第 6 节的[事件中途追加片段](#事件中途追加片段)），以及列表差量的 `stream_insert`（`name`、`key`、`html`、`at` 为 `start` 或 `end`，可选正整数 `limit`）与 `stream_delete`（`name`、`key`），后两种见第 6 节的[列表差量](#列表差量)；`remount` 只由框架合成。这些 kind 都不能用作 `Effect::custom` 的 kind。其他 `kind` 在服务端表示为 `Effect::Custom`，浏览器先交给 `$kxed.effect(kind, handler)`；没有 handler 时派发 `kxed:effect`，核心不猜测第三方 UI。未知 version、request kind、target 或超限 payload 必须 fail closed。
 
 响应中的 `assets` 是结构化 Style/Script descriptor。浏览器必须在任何 morph 前按 Style、BeforeAlpine、Alpine、Application 顺序安装并按稳定 key 去重；动态页面不能补装错过启动时机的 Alpine 前置脚本。外部 File 与 Remote 资产 10 s 内既无 load 也无 error 时按加载失败处理：移除该标签、拒绝这条响应，key 不记为已安装，后续响应可以重新安装。单个 WebSocket 文本帧仍受 kxed 的 64 KiB 上限，大响应由 Livecell transport 切成有界 chunk frame，浏览器重组为同一个 `ServerMessage`，不改变 effect 或 DOM 模型。每帧形如 `{"$kxed":"chunk","id","index","total","encoding":"base64","data"}`：原始 JSON 按 24 KiB 切块，每块独立做标准 base64（RFC 4648 字母表、带 `=` 填充），编码后 32 KiB；浏览器拒绝 `encoding` 不是 `base64`、字母表或填充不合法的帧，重组字符数上限按 16 MiB response 换算为 `ceil(16 MiB / 3) × 4`。
 
@@ -573,9 +573,23 @@ render 输出容器 `<ul data-kxed-stream="messages">`，容器的直接子元�
 
 整页 morph（事件默认的 page render、`patch`、publish 后的重渲染）不进入容器的子节点：已插入的项保留，render 输出里带 `data-kxed-stream-key` 的项按 key 并入，已有的原位更新，没有的接到末尾，不带 key 的子元素不并入。首屏要显示的初始几项因此直接在 render 里输出并带上 key，之后的同 key 插入只替换不重复。站内导航与重挂换成新 page id，page region 整块替换，列表只剩新 page render 输出的项；需要跨重挂保留的行由组件在 `mount` 里重新取出并渲染。
 
-同一回执里 effect 按顺序应用：page region morph 在前，`stream_insert` 与 `stream_delete` 随后，`validation`、`event` 等不改 DOM 的 effect 最后。handler 登记了列表差量后又返回 error 或校验失败时，权威整页渲染照常进行，列表差量与它所需的资产不随部分 morph 一起撤销。列表项 HTML 受单段 HTML 上限（默认 8 MiB）约束，`name` 与 `key` 是 1 到 256 字节的 wire 字段。
+同一回执里 effect 按顺序应用：随回执送达的 `append` 片段与 page region morph 在前，`stream_insert` 与 `stream_delete` 随后，`validation`、`event` 等不改 DOM 的 effect 最后。handler 登记了列表差量后又返回 error 或校验失败时，权威整页渲染照常进行，列表差量与它所需的资产不随部分 morph 一起撤销。列表项 HTML 受单段 HTML 上限（默认 8 MiB）约束，`name` 与 `key` 是 1 到 256 字节的 wire 字段。
 
 事件之外直接构造 `Effect::StreamInsert` 或 `Effect::StreamDelete`，经 `LivecellRuntime::broadcast(topic, effect)` 或 `ctx.livecell()?.broadcast(..)` 推给订阅页；在 `info` 里调用 `stream_insert` 时通常先 `skip_render()`。N>1 下这两种 effect 随 Relay 扇出到其他节点，接收节点按本机限额复核，`html` 与 morph 一样过可执行标记的结构检查（见[第 9 节](#9-安全合同)）；旧版本节点不认识它们，按无法解码拒绝整帧。
+
+### 事件中途追加片段
+
+耗时的事件（逐段生成的回答、长任务的进度行）可以在 handler 返回之前把结果一段段推给本页：`EventCtx::append_html(target, html)` 把 `html` 接到 `lc-{target}` 元素末尾，wire 上是一条只含 `append` effect、不带 `event_id` 的推送帧。
+
+| 页面连接 | 片段到达方式 |
+|---|---|
+| 本机 WebSocket | 每次调用立即成帧，host adapter 在命令执行期间写出；命令返回后先写完剩下的帧，再写事件回执，帧总早于回执到达 |
+| 超过 256 帧之后 | 一个事件（同一条消息里的全部操作）至多单独送出 256 帧，在途帧合计不超过 `max_response_bytes`；之后的片段改随回执送达 |
+| POST、经 mesh 代理的 WebSocket、`info` | 片段按 target 合并成一个 `append` effect，排在回执或推送的 page region morph 之前 |
+
+片段只在浏览器里，不进组件状态，也不进 store 快照与重挂回放。事件结束时默认的 page region render 会替换 `target` 所在区域：handler 要么把最终结果写进组件状态，让这次 render 输出完整内容，要么在流式输出前调用 `skip_render()` 或用 `patch` 只更新别的区域。浏览器找不到 `lc-{target}` 时与 morph 目标缺失同样处理。`html` 受单段 HTML 上限约束，`target` 是 1 到 256 字节的 wire 字段。
+
+这里没有 Livewire 的 `wire:poll` 与 `wire:stream`：页面不轮询，SDUI 组件同样不轮询，事件之外的更新经 `publish`、`broadcast` 与 `realtime` 推送（第 10 节）。直接构造的 `Effect::Append` 也可以经 `broadcast` 推给订阅页，N>1 下随 Relay 扇出，`html` 过与 morph 相同的结构检查。
 
 ## 7. 页面和状态生命周期
 
@@ -1013,7 +1027,7 @@ page 与 Resident 实体是两套独立归属：page 归属由铸造进程的 pi
 - POST event 验证 CSRF；WebSocket handshake 绑定同一 session 和 CSRF proof，重连重新验证。connection 与 csrf 用 `subtle` 做常量时间比较，两项都比完再合并结果，耗时不随公共前缀长度变化。
 - navigate、remount、event、query 与上传按页面路径重新裁决授权，规则见第 4 节。
 - N>1 时 owner 对转发来的已认证 viewer 按本机 `AuthGuards` 复核 guard、subject、tenant 与认证记录 ID，首屏渲染、WebSocket 接入、命令、上传授权与上传提交在执行前检查，不符回 `Unauthorized`，认证存储故障回 `Busy`。只接受 JWT 的 guard 没有记录可查，这时依赖 Fabric 准入保证转发头来自经 PSK Noise 握手的 mesh 成员。
-- 入站 relay 帧按不可信输入准入：来源必须是存活的非本机成员；effect 只限服务端主动推送的 morph、event、custom、redirect、navigate 与列表差量的两种，并按本机限额复核；携带的资产 descriptor 必须与本机注册的同 key 源逐字节一致。morph 与 stream_insert 的 HTML 还要通过结构检查：含 `script`、`base`、`meta`、`link`、`iframe`、`object`、`embed` 元素，`on*` 内联事件属性，`srcdoc`，`href`、`src`、`action`、`formaction`、`xlink:href`、`data` 里的 `javascript:` 或 `vbscript:` URL，`attributeName` 指向 `href`、`xlink:href`、事件属性或含 `&` 的 `animate`/`set`，Alpine 的 `:href`、`x-bind:on*` 等绑定到脚本属性的写法、不带目标的 `x-bind` 与 `x-html`，以及注释、声明、未闭合标签和 raw text 元素内的 `<` 都会被拒绝，因此 N>1 下 relay 的 morph 不能带 iframe、object、embed、link 与 meta。任一不符时整帧拒绝，计入 `kxed_livecell_relay_total{target,outcome="rejected"}`。持有集群 PSK 的成员因此不能借 relay 向别的进程的页面注入脚本资产或任意 effect。
+- 入站 relay 帧按不可信输入准入：来源必须是存活的非本机成员；effect 只限服务端主动推送的 morph、event、custom、redirect、navigate、append 与列表差量的两种，并按本机限额复核；携带的资产 descriptor 必须与本机注册的同 key 源逐字节一致。morph、append 与 stream_insert 的 HTML 还要通过结构检查：含 `script`、`base`、`meta`、`link`、`iframe`、`object`、`embed` 元素，`on*` 内联事件属性，`srcdoc`，`href`、`src`、`action`、`formaction`、`xlink:href`、`data` 里的 `javascript:` 或 `vbscript:` URL，`attributeName` 指向 `href`、`xlink:href`、事件属性或含 `&` 的 `animate`/`set`，Alpine 的 `:href`、`x-bind:on*` 等绑定到脚本属性的写法、不带目标的 `x-bind` 与 `x-html`，以及注释、声明、未闭合标签和 raw text 元素内的 `<` 都会被拒绝，因此 N>1 下 relay 的 morph 不能带 iframe、object、embed、link 与 meta。任一不符时整帧拒绝，计入 `kxed_livecell_relay_total{target,outcome="rejected"}`。持有集群 PSK 的成员因此不能借 relay 向别的进程的页面注入脚本资产或任意 effect。
 - 页面 CSP 的 `script-src` 只需 `'self'`：Alpine 是 CSP 构建，不求值字符串，页面没有内联脚本，`Document::to_html` 不注入任何内联脚本。模板表达式限于 Alpine CSP 子集，防线仍是服务端类型化 HTML 统一转义属性与文本。
 - event payload、component id、page id、revision、URL、redirect 和 notification action 全部不可信。
 - upload field、文件名、浏览器申报的 content type、字节长度、字段值里的 token 和存储 handler 返回值全部不可信；host 交给 `UploadHandler` 的 `UploadRequest::content_type` 已按内容前 8 KiB 判定（`kxed_core::detect_mime`），`accept` 只是浏览器提示，业务允许类型由 `UploadHandler` 按这个判定值检查。字段值里的 token 由浏览器写回，handler 要签发可验证的 token，读取前按当前 viewer 验证，见第 8 节「共享存储」与 `UploadTokenKey`。

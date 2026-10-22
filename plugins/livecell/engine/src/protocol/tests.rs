@@ -136,7 +136,7 @@ fn custom_effect_serializes_with_its_registered_kind() {
 }
 
 #[test]
-fn stream_effects_serialize_with_their_kind_tags_and_reserve_them() {
+fn stream_and_append_html_effects_serialize_with_their_kind_tags_and_reserve_them() {
     let insert = |at| Effect::StreamInsert {
         name: "messages".to_string(),
         key: "m7".to_string(),
@@ -160,7 +160,15 @@ fn stream_effects_serialize_with_their_kind_tags_and_reserve_them() {
         .unwrap(),
         serde_json::json!({"kind": "stream_delete", "name": "messages", "key": "m7"})
     );
-    for kind in ["stream_insert", "stream_delete"] {
+    assert_eq!(
+        serde_json::to_value(Effect::Append {
+            target: "log".to_string(),
+            html: "<li>token</li>".to_string(),
+        })
+        .unwrap(),
+        serde_json::json!({"kind": "append", "target": "log", "html": "<li>token</li>"})
+    );
+    for kind in ["append", "stream_insert", "stream_delete"] {
         assert!(matches!(
             Effect::custom(kind, Value::Null),
             Err(ProtocolError::ReservedEffectKind)

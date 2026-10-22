@@ -65,3 +65,24 @@ test('a page morph keeps streamed items and merges rendered ones by key without 
     assert.deepEqual(await keys(page, 'messages'), ['seed:Seed v2', 'live:Live', 'next:Next'], 'the insert after the morph lands on the merged list once')
   })
 })
+
+test('append_html frames append in order and the receipt morph that follows replaces them', async () => {
+  const region = (lines) => `<section id="lc-page" data-livecell-id="page"><ol id="lc-log" data-livecell-id="log">${lines}</ol></section>`
+  const lines = (page) => page.evaluate(() => Array.from(document.querySelectorAll('#lc-log li'), (line) => line.textContent))
+  const append = (text) => ({ kind: 'append', target: 'log', html: `<li>${text}</li>` })
+  await within(region('<li>start</li>'), async (page) => {
+    for (const token of ['a', 'b', 'c']) await apply(page, [append(token)])
+    assert.deepEqual(await lines(page), ['start', 'a', 'b', 'c'])
+
+    await apply(page, [append('d'), { kind: 'morph', target: 'page', html: region('<li>start</li><li>abcd</li>') }])
+    assert.deepEqual(await lines(page), ['start', 'abcd'], 'fragments carried on the receipt land before its page morph')
+
+    const missing = await page.evaluate(() =>
+      window.kxedApplyEffects([{ kind: 'append', target: 'absent', html: '<p>x</p>' }]).then(
+        () => 'applied',
+        (error) => error.message,
+      ),
+    )
+    assert.equal(missing, 'Missing append target absent')
+  })
+})

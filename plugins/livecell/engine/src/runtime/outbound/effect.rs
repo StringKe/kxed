@@ -13,7 +13,7 @@ pub(super) fn effect_fields(
     budget.node(2)?;
     budget.node(3)?;
     match effect {
-        Effect::Morph { target, html } => {
+        Effect::Morph { target, html } | Effect::Append { target, html } => {
             budget.field(
                 target,
                 3,

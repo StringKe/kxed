@@ -43,6 +43,7 @@ impl super::LivecellRuntime {
             | Effect::Custom { .. }
             | Effect::Redirect { .. }
             | Effect::Navigate { .. }
+            | Effect::Append { .. }
             | Effect::StreamInsert { .. }
             | Effect::StreamDelete { .. } => {}
             Effect::Validation { .. } | Effect::Remount { .. } => {

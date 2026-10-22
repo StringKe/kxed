@@ -10,10 +10,12 @@ use kxed_livecell::{
     ClientKind, ClientMessage, ConnectOutcome, ConnectedPage, Effect, LivecellRuntime,
     RuntimeError, Viewer,
 };
+use std::ops::ControlFlow;
 use std::sync::Arc;
 
 mod absence;
 mod access;
+mod appended;
 mod channels;
 mod chunks;
 mod forward_slot;
@@ -199,7 +201,11 @@ async fn connected_loop(
                     .touch_connection(&session, &page)
                     .map_err(runtime_app_error)?;
                 let kind = message.kind;
-                let encoded = match crate::handle_detached(runtime.as_ref(), commands, message, &viewer).await {
+                let handled = appended::handle_with_frames(&socket, runtime.as_ref(), commands, message, &viewer).await?;
+                let ControlFlow::Continue(handled) = handled else {
+                    return Ok(());
+                };
+                let encoded = match handled {
                     Ok(encoded) => encoded,
                     Err(error) => match echo.rejection(kind, &error) {
                         Some(body) => {

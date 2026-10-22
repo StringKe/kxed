@@ -6,7 +6,7 @@
 
 ### 破坏性变化
 
-- Livecell 的框架 effect kind 加入列表差量的 `stream_insert` 与 `stream_delete`：`Effect::custom` 用这两个 kind 时返回 `ProtocolError::ReservedEffectKind`；N>1 滚动升级期间旧版本节点按无法解码拒绝这两种 relay 帧。见 [livecell-reserved-effect-kinds](docs/UPGRADING.md#livecell-reserved-effect-kinds)。
+- Livecell 的框架 effect kind 加入事件中途追加片段的 `append` 与列表差量的 `stream_insert`、`stream_delete`：`Effect::custom` 用这三个 kind 时返回 `ProtocolError::ReservedEffectKind`；N>1 滚动升级期间旧版本节点按无法解码拒绝这三种 relay 帧。见 [livecell-reserved-effect-kinds](docs/UPGRADING.md#livecell-reserved-effect-kinds)。
 - Livecell 的空 topic 只留给 `MountCtx::load_async` 交给本页的结果：`publish` 与 `publish_relayed` 发往空 topic 时返回 `RuntimeError::InvalidMessage`，Fly Panel 据此对这些结果不再逐条重跑导航裁决。见 [livecell-empty-topic](docs/UPGRADING.md#livecell-empty-topic)。
 - `RouteInfo` 多了路由名字段 `name` 并加 `#[non_exhaustive]`：plugin 用结构体字面量构造 `routes` 命令的行时编译失败，改用 `RouteInfo::http`、`ws`、`mount` 或新增的 `RouteInfo::grpc`。见 [route-info-non-exhaustive](docs/UPGRADING.md#route-info-non-exhaustive)。
 - `AppCtxPresence::topic_member_count_local(topic)` 改名 `topic_connection_count_local(topic)`：它数的是本进程加入该 topic 的连接，同一 uid 的两条连接计 2，与列去重 uid 的 `topic_members` 不是同一种东西，返回值不变。见 [topic-connection-count](docs/UPGRADING.md#topic-connection-count)。
@@ -534,6 +534,7 @@
 ### 新增
 
 - Fly 队列页与死信页：`kxed_livecell_fly::ops::QueuesResource` 列每个队列的暂停状态与积压细分，行内暂停与恢复；`DeadLettersResource` 分页列死信与最后一次失败，单条与批量重放、清除；两页的 `access` 只放 `Operators` 登记的运维，角色由应用给出的 `role_of` 取得。数据经新 trait `QueueAdmin`，facade 在 `livecell-fly` 下用 `TaskService` 实现，start 后以 `Arc<dyn QueueAdmin>` 放进 AppState。不做吞吐图表与实时刷新。见 [FLY 的队列页与死信页](docs/FLY.md#队列页与死信页)。
+- Livecell `EventCtx::append_html(target, html)`：事件处理中途把片段推给本页并接到 `lc-{target}` 末尾，本机 WebSocket 上每次调用即成帧（`Effect::Append`），帧早于事件回执到达，每个事件至多单独送出 256 帧；POST、经 mesh 代理的连接与 `info` 里片段按 target 合并后随回执或推送送达，排在 page region morph 之前。宿主侧入口是 `LivecellRuntime::handle_decoded_with_frames`。见 [LIVECELL 的事件中途追加片段](docs/LIVECELL.md#事件中途追加片段)。
 - Livecell 列表差量：`EventCtx::stream_insert(name, key, html, StreamAt)` 与 `stream_delete(name, key)` 产生 `Effect::StreamInsert` 与 `Effect::StreamDelete`，浏览器在 `data-kxed-stream` 容器里按 `data-kxed-stream-key` 插入、原位替换与删除，`StreamAt::start()`、`end()` 接 `.limit(n)` 时在浏览器端裁到 n 项；整页 morph 保留已插入的项、按 key 并入 render 输出的项，可经 `broadcast` 推给订阅页并随 Relay 扇出。见 [LIVECELL 的列表差量](docs/LIVECELL.md#列表差量)。
 - `Accepts`：handler 参数读 `Accept` 头，`accepts.negotiate(&["application/json", "text/csv"])` 按 q 值与通配选响应类型，缺头取第一项，都不接受时返回 406 `not_acceptable`，见 [HTTP 教程的内容协商](docs/guide/14-http-extras.md#内容协商)。
 - `Valid<..>` 识别请求头 `Precognition: true`：校验通过返回 204 与 `Precognition-Success: true`，handler 不执行，校验失败仍是 422，两者都带 `Precognition: true` 与 `Vary: Precognition`，多个 `Valid` 参数全部校验过才回 204；不支持 `Precognition-Validate-Only`，见 [HTTP 教程的提前校验](docs/guide/14-http-extras.md#提前校验)。

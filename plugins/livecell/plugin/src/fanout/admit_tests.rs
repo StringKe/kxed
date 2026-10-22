@@ -253,6 +253,26 @@ async fn relayed_stream_effects_are_delivered_and_their_markup_is_checked() {
 }
 
 #[tokio::test]
+async fn a_relayed_append_html_effect_has_its_markup_checked() {
+    let forward = forward();
+    let append = |html: &str| json!({"kind": "append", "target": "log", "html": html});
+    deliver(
+        &forward,
+        PEER,
+        frame(append("<li>token</li>"), Vec::new(), 1),
+    )
+    .await;
+    deliver(
+        &forward,
+        PEER,
+        frame(append("<img src=x onerror=alert(1)>"), Vec::new(), 2),
+    )
+    .await;
+    assert_eq!(relay_count(&forward, "delivered"), 1);
+    assert_eq!(relay_count(&forward, "rejected"), 1);
+}
+
+#[tokio::test]
 async fn a_well_formed_morph_from_a_live_peer_is_delivered() {
     let forward = forward();
     let assets = Assets::livecell().descriptors();

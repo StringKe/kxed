@@ -2,6 +2,7 @@ use super::*;
 use crate::LiveComponent;
 
 mod address;
+mod append;
 mod authorize;
 mod batch;
 mod busy;

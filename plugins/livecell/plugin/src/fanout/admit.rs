@@ -37,7 +37,10 @@ pub(super) fn admit_relay(
     runtime
         .check_relayed(&effect, &relay.delivery.assets)
         .map_err(|_| Refusal::Effect)?;
-    if let Effect::Morph { html, .. } | Effect::StreamInsert { html, .. } = &effect {
+    if let Effect::Morph { html, .. }
+    | Effect::Append { html, .. }
+    | Effect::StreamInsert { html, .. } = &effect
+    {
         check_markup(html).map_err(Refusal::Markup)?;
     }
     Ok(effect)

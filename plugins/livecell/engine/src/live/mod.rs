@@ -8,11 +8,13 @@ use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
 
+mod append;
 mod boxed;
 mod chrome;
 mod error;
 mod language;
 mod mount;
+mod query;
 mod stream;
 #[cfg(test)]
 mod tests;
@@ -22,6 +24,7 @@ pub use chrome::PageChrome;
 pub use error::{LiveError, LiveErrorKind, LiveResult, LiveResultExt};
 pub(crate) use mount::AsyncLoad;
 pub use mount::{MountCtx, MountReason};
+pub use query::QueryCtx;
 pub use viewer::{TopicAuthorizer, Viewer, ViewerProfile, ViewerTenant};
 
 pub type ComponentFuture<'a, T = LiveResult> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
@@ -44,6 +47,9 @@ pub struct EventCtx<'a> {
     effects: Vec<Effect>,
     assets: Assets,
     retained_assets: Assets,
+    frames: Option<crate::runtime::FrameSink>,
+    /// 没能单独送出的 `append_html` 片段，按 target 合并后随回执送达。
+    appended: Vec<(String, String)>,
     errors: BTreeMap<String, Vec<String>>,
     notifications: Vec<NotificationDraft>,
     dispatches: Vec<Dispatch>,
@@ -70,41 +76,15 @@ pub(crate) struct NotificationDraft {
 pub(crate) struct EventOutput {
     pub effects: Vec<Effect>,
     pub assets: Assets,
-    /// 权威整页渲染也不撤销的 effect（列表差量）所需的资产。
+    /// 权威整页渲染也不撤销的 effect（列表差量与追加片段）所需的资产。
     pub retained_assets: Assets,
+    /// 随回执送达的追加片段，排在 page region morph 之前。
+    pub appended: Vec<Effect>,
     pub validation_errors: BTreeMap<String, Vec<String>>,
     pub notifications: Vec<NotificationDraft>,
     pub dispatches: Vec<Dispatch>,
     pub navigation: Option<DeferredNavigation>,
     pub render_page: bool,
-}
-
-pub struct QueryCtx<'a> {
-    viewer: &'a Viewer,
-    return_value: Option<Value>,
-    language: crate::Language,
-}
-
-impl<'a> QueryCtx<'a> {
-    pub(crate) fn new(viewer: &'a Viewer, language: crate::Language) -> Self {
-        Self {
-            viewer,
-            return_value: None,
-            language,
-        }
-    }
-
-    pub fn viewer(&self) -> &Viewer {
-        self.viewer
-    }
-
-    pub fn return_value(&mut self, value: impl Into<Value>) {
-        self.return_value = Some(value.into());
-    }
-
-    pub(crate) fn take_return_value(&mut self) -> Option<Value> {
-        self.return_value.take()
-    }
 }
 
 impl<'a> EventCtx<'a> {
@@ -114,6 +94,8 @@ impl<'a> EventCtx<'a> {
             effects: Vec::new(),
             assets: Assets::default(),
             retained_assets: Assets::default(),
+            frames: None,
+            appended: Vec::new(),
             errors: BTreeMap::new(),
             notifications: Vec::new(),
             dispatches: Vec::new(),
@@ -256,6 +238,11 @@ impl<'a> EventCtx<'a> {
             effects: self.effects,
             assets: self.assets,
             retained_assets: self.retained_assets,
+            appended: self
+                .appended
+                .into_iter()
+                .map(|(target, html)| Effect::Append { target, html })
+                .collect(),
             validation_errors,
             notifications: self.notifications,
             dispatches: self.dispatches,

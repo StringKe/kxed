@@ -16,6 +16,7 @@ mod counters;
 mod credentials;
 mod delivery;
 mod dispatch;
+mod frames;
 mod i18n;
 mod lifecycle;
 mod limits;
@@ -45,6 +46,7 @@ pub use authorize::{
 };
 pub use delivery::EffectDelivery;
 pub use dispatch::EncodedResponse;
+pub(crate) use frames::FrameSink;
 pub use limits::LivecellLimits;
 pub use metrics_snapshot::LivecellMetricsSnapshot;
 use model::navigation_target;

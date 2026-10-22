@@ -171,7 +171,12 @@ impl LivecellRuntime {
         ) {
             tracing::warn!(target: "kxed::livecell", page = %page, error = %error, "livecell info notifications were not recorded");
         }
-        let mut deliveries = Vec::with_capacity(effects.len() + 1);
+        let mut deliveries = Vec::with_capacity(output.appended.len() + effects.len() + 1);
+        deliveries.extend(output.appended.into_iter().map(|effect| {
+            let mut delivery = EffectDelivery::new(effect);
+            delivery.assets.extend(&assets);
+            (delivery, None)
+        }));
         if output.render_page {
             deliveries.push((self.render_published(page, state), Some(state.revision)));
         }

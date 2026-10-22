@@ -49,6 +49,10 @@ pub(crate) fn effect_from_value(
             reason: serde_json::from_value(field("reason")?)
                 .map_err(|_| ForwardWireError::Payload)?,
         },
+        "append" => Effect::Append {
+            target: text(&field("target")?)?,
+            html: text(&field("html")?)?,
+        },
         "stream_insert" => Effect::StreamInsert {
             name: text(&field("name")?)?,
             key: text(&field("key")?)?,
