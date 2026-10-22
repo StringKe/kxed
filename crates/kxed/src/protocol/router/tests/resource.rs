@@ -37,7 +37,13 @@ fn table(router: &Router) -> Vec<(Vec<Method>, &str, Option<&str>)> {
     router
         .route_table()
         .iter()
-        .map(|info| (info.methods.clone(), info.path.as_str(), info.name.as_deref()))
+        .map(|info| {
+            (
+                info.methods.clone(),
+                info.path.as_str(),
+                info.name.as_deref(),
+            )
+        })
         .collect()
 }
 
@@ -45,7 +51,11 @@ fn table(router: &Router) -> Vec<(Vec<Method>, &str, Option<&str>)> {
 async fn resource_routes_register_seven_conventional_paths_and_names() {
     let mut router = Router::new();
     router.resource("posts", every_action());
-    assert!(router.startup_errors.is_empty(), "{:?}", router.startup_errors);
+    assert!(
+        router.startup_errors.is_empty(),
+        "{:?}",
+        router.startup_errors
+    );
     assert_eq!(
         table(&router),
         [
@@ -54,7 +64,11 @@ async fn resource_routes_register_seven_conventional_paths_and_names() {
             (vec![Method::POST], "/posts", Some("posts.store")),
             (vec![Method::GET], "/posts/{id}", Some("posts.show")),
             (vec![Method::GET], "/posts/{id}/edit", Some("posts.edit")),
-            (vec![Method::PUT, Method::PATCH], "/posts/{id}", Some("posts.update")),
+            (
+                vec![Method::PUT, Method::PATCH],
+                "/posts/{id}",
+                Some("posts.update")
+            ),
             (vec![Method::DELETE], "/posts/{id}", Some("posts.destroy")),
         ]
     );
@@ -98,7 +112,11 @@ async fn resource_routes_skip_actions_that_were_not_given() {
         (Method::DELETE, "/posts/7", StatusCode::METHOD_NOT_ALLOWED),
         (Method::GET, "/posts/7/edit", StatusCode::NOT_FOUND),
     ] {
-        assert_eq!(call(&router, method.clone(), path).await.0, status, "{method} {path}");
+        assert_eq!(
+            call(&router, method.clone(), path).await.0,
+            status,
+            "{method} {path}"
+        );
     }
 }
 

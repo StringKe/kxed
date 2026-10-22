@@ -99,7 +99,11 @@ async fn call(app: &App, method: Method, path: &str) -> (StatusCode, String) {
 #[tokio::test]
 async fn grpc_routes_serve_their_services_and_leave_other_paths_404() {
     let app = app();
-    assert!(app.router.startup_errors.is_empty(), "{:?}", app.router.startup_errors);
+    assert!(
+        app.router.startup_errors.is_empty(),
+        "{:?}",
+        app.router.startup_errors
+    );
     assert_eq!(
         call(&app, Method::POST, "/kxed.test.Archive/Store").await,
         (StatusCode::OK, "kxed.test.Archive".to_owned())
@@ -109,5 +113,8 @@ async fn grpc_routes_serve_their_services_and_leave_other_paths_404() {
         call(&app, Method::POST, "/kxed.test.Missing/Call").await.0,
         StatusCode::NOT_FOUND
     );
-    assert_eq!(call(&app, Method::GET, "/missing").await.0, StatusCode::NOT_FOUND);
+    assert_eq!(
+        call(&app, Method::GET, "/missing").await.0,
+        StatusCode::NOT_FOUND
+    );
 }

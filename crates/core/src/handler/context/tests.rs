@@ -271,7 +271,11 @@ fn route_name_errors_are_500_http_route_not_found() {
     ] {
         let error = ctx.route_url(name, params).unwrap_err();
         assert_eq!(error.status(), StatusCode::INTERNAL_SERVER_ERROR);
-        assert_eq!(error.code(), Some("http_route_not_found"), "{name} {params:?}");
+        assert_eq!(
+            error.code(),
+            Some("http_route_not_found"),
+            "{name} {params:?}"
+        );
     }
     let bare = AppCtx::new(AppState::default());
     let error = bare.route_url("orders.show", &[("id", "1")]).unwrap_err();

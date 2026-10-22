@@ -331,6 +331,6 @@ async fn routes_keeps_the_mount_that_may_serve_a_path_and_says_it_is_not_expande
     assert_eq!(document["unexpanded_mounts"], json!([]));
     assert_eq!(
         document["items"],
-        json!([{"method": ["GET"], "path": "/admin/users", "kind": "http", "source": "app", "listener": "http"}])
+        json!([{"method": ["GET"], "path": "/admin/users", "name": null, "kind": "http", "source": "app", "listener": "http"}])
     );
 }

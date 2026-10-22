@@ -14,9 +14,9 @@ use kxed_core::command::{Output, ParsedArgs};
 use serde_json::{json, Value};
 use std::net::SocketAddr;
 
+mod group;
 #[cfg(feature = "grpc")]
 mod grpc;
-mod group;
 mod resource;
 mod secret_paths;
 mod show;
@@ -94,7 +94,10 @@ async fn routes_lists_methods_kinds_and_listeners() {
         .routes(|router| {
             router
                 .get("/a", || async { "a" })
-                .route("/b", get(|| async { "b" }).post(|| async { "b" }).name("b.index"))
+                .route(
+                    "/b",
+                    get(|| async { "b" }).post(|| async { "b" }).name("b.index"),
+                )
                 .nest_axum(
                     "/admin",
                     axum::Router::new().route("/users", axum::routing::get(|| async { "users" })),
@@ -105,7 +108,10 @@ async fn routes_lists_methods_kinds_and_listeners() {
     assert_eq!(rows_at(&table, "/a")[0]["method"], json!(["GET"]));
     assert_eq!(rows_at(&table, "/b")[0]["method"], json!(["GET", "POST"]));
     assert_eq!(
-        (&rows_at(&table, "/a")[0]["name"], &rows_at(&table, "/b")[0]["name"]),
+        (
+            &rows_at(&table, "/a")[0]["name"],
+            &rows_at(&table, "/b")[0]["name"]
+        ),
         (&Value::Null, &json!("b.index"))
     );
     assert_eq!(rows_at(&table, "/admin")[0]["kind"], "mount");

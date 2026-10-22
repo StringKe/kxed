@@ -23,7 +23,11 @@ fn route_name_is_recorded_with_the_full_path_of_its_group() {
         .group("/admin", |admin| {
             admin.route("/users/{id}", get(|| async {}).name("admin.users.show"));
         });
-    assert!(router.startup_errors.is_empty(), "{:?}", router.startup_errors);
+    assert!(
+        router.startup_errors.is_empty(),
+        "{:?}",
+        router.startup_errors
+    );
     assert_eq!(
         names(&router),
         [
@@ -46,9 +50,15 @@ fn route_name_duplicates_and_empty_names_are_startup_errors() {
         .group("/v2", |v2| {
             v2.route("/orders", get(|| async {}).name("orders"));
         });
-    assert_eq!(router.startup_errors.len(), 3, "{:?}", router.startup_errors);
+    assert_eq!(
+        router.startup_errors.len(),
+        3,
+        "{:?}",
+        router.startup_errors
+    );
     assert!(
-        router.startup_errors[0].contains("duplicate route name \"orders\": /orders/all and /orders"),
+        router.startup_errors[0]
+            .contains("duplicate route name \"orders\": /orders/all and /orders"),
         "{:?}",
         router.startup_errors
     );
@@ -65,17 +75,18 @@ async fn route_name_duplicate_fails_start() {
                 .route("/a", get(|| async {}).name("same"))
                 .route("/b", get(|| async {}).name("same"));
         });
-    let error = app.start().await.err().expect("a duplicate route name fails start");
+    let error = app
+        .start()
+        .await
+        .err()
+        .expect("a duplicate route name fails start");
     assert!(
         error.to_string().contains("duplicate route name \"same\""),
         "{error}"
     );
 }
 
-async fn link(
-    ctx: AppCtx,
-    Query(query): Query<HashMap<String, String>>,
-) -> Result<String, AppErr> {
+async fn link(ctx: AppCtx, Query(query): Query<HashMap<String, String>>) -> Result<String, AppErr> {
     let name = query.get("name").map(String::as_str).unwrap_or_default();
     let params: Vec<(&str, &str)> = query
         .iter()
@@ -91,11 +102,9 @@ async fn route_name_resolves_through_the_running_app() {
     let running = App::new()
         .config(RuntimeConfig::ephemeral().expect("ephemeral config"))
         .routes(|router| {
-            router
-                .route("/link", get(link))
-                .group("/shop", |shop| {
-                    shop.route("/orders/{id}", get(|| async {}).name("orders.show"));
-                });
+            router.route("/link", get(link)).group("/shop", |shop| {
+                shop.route("/orders/{id}", get(|| async {}).name("orders.show"));
+            });
         })
         .start()
         .await
@@ -106,9 +115,14 @@ async fn route_name_resolves_through_the_running_app() {
             .get(format!("http://{}/link?{query}", running.http_addr()))
             .send()
     };
-    let resolved = link("name=orders.show&id=a%2Fb%201").await.expect("request");
+    let resolved = link("name=orders.show&id=a%2Fb%201")
+        .await
+        .expect("request");
     assert_eq!(resolved.status(), 200);
-    assert_eq!(resolved.text().await.expect("body"), "/shop/orders/a%2Fb%201");
+    assert_eq!(
+        resolved.text().await.expect("body"),
+        "/shop/orders/a%2Fb%201"
+    );
 
     for query in ["name=orders.missing&id=1", "name=orders.show"] {
         let failed = link(query).await.expect("request");

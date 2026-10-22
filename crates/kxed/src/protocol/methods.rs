@@ -93,7 +93,11 @@ where
     H: Handler<T, ()>,
     T: 'static,
 {
-    MethodRoute::new(axum::routing::on(filter, handler), methods_of(filter), false)
+    MethodRoute::new(
+        axum::routing::on(filter, handler),
+        methods_of(filter),
+        false,
+    )
 }
 
 /// `MethodFilter` 不公开它含哪些方法；并上某个方法后不变，说明已经含它。

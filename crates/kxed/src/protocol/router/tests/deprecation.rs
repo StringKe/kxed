@@ -47,10 +47,15 @@ fn versioned() -> Router {
                     }),
                 )
                 .group("/beta", |beta| {
-                    beta.deprecated(at(SUNSET)).route("/x", get(|| async { "x" }));
+                    beta.deprecated(at(SUNSET))
+                        .route("/x", get(|| async { "x" }));
                 });
         });
-    assert!(router.startup_errors.is_empty(), "{:?}", router.startup_errors);
+    assert!(
+        router.startup_errors.is_empty(),
+        "{:?}",
+        router.startup_errors
+    );
     router
 }
 
@@ -78,7 +83,10 @@ async fn deprecated_headers_keep_the_handler_and_inner_group_values() {
     let router = versioned();
     let (_, own) = headers_of(&router, "/v1/own").await;
     assert_eq!(header(&own, "deprecation"), Some("@1"));
-    assert_eq!(header(&own, "sunset"), Some("Fri, 01 Jan 2027 00:00:00 GMT"));
+    assert_eq!(
+        header(&own, "sunset"),
+        Some("Fri, 01 Jan 2027 00:00:00 GMT")
+    );
 
     let (_, inner) = headers_of(&router, "/v1/beta/x").await;
     assert_eq!(header(&inner, "deprecation"), Some("@1798761600"));
@@ -116,7 +124,12 @@ fn deprecated_group_rejects_bad_times_websocket_routes_and_empty_groups() {
     for (expected, configure) in cases {
         let mut router = Router::new();
         router.group("/v1", configure);
-        assert_eq!(router.startup_errors.len(), 1, "{expected}: {:?}", router.startup_errors);
+        assert_eq!(
+            router.startup_errors.len(),
+            1,
+            "{expected}: {:?}",
+            router.startup_errors
+        );
         assert!(
             router.startup_errors[0].contains(expected),
             "{expected}: {:?}",
