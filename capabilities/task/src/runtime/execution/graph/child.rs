@@ -3,6 +3,7 @@ use crate::entry::StoredOutcome;
 use crate::graph::{store_child_result, ChildFailureClass, ChildResultInput, ChildWork, GraphRoot};
 use crate::metrics::{AttemptOutcome, PanicStage};
 use crate::runtime::execution::dispatch::{Dispatch, Dispatched};
+use crate::runtime::execution::worker::slow;
 use crate::runtime::{Execution, RuntimeShared};
 use crate::{TaskCtx, TaskFuture, TaskMode, TaskRouteAdapter, TaskStatus};
 use kxed_core::{CaughtPanic, FailureClass};
@@ -36,8 +37,9 @@ pub(in crate::runtime) fn run_child(
         let affinity = root.affinity.clone();
         let result_limit = work.result_limit;
         let attempt_timeout = root.retry.attempt_timeout();
+        let started = Instant::now();
         let remote_deadline = crate::runtime::execution::dispatch::remote_deadline(
-            Instant::now(),
+            started,
             root.deadline,
             attempt_timeout,
             default_remote_deadline,
@@ -76,7 +78,7 @@ pub(in crate::runtime) fn run_child(
             StageResult::NotExecuted => StageResult::NotExecuted,
             StageResult::Indeterminate => StageResult::Indeterminate,
         };
-        GraphWorkerDone::Child(root, Box::new(work), result)
+        GraphWorkerDone::Child(root, Box::new(work), result, started.elapsed())
     })
 }
 
@@ -85,9 +87,21 @@ pub(super) fn finish_child(
     root: Arc<GraphRoot>,
     work: Box<ChildWork>,
     result: StageResult<Execution>,
+    elapsed: Duration,
 ) {
     if let Some(outcome) = attempt_outcome(&result) {
         shared.metrics.record_attempt(outcome);
+        let ran = slow::RanAttempt {
+            task: work.runner.name(),
+            task_id: work.id.context_id(),
+            attempt: work.attempt,
+            elapsed,
+        };
+        slow::observe(
+            shared.settings.slow_threshold,
+            work.runner.slow_threshold(),
+            &ran,
+        );
     }
     if let StageResult::Panic(panic) = &result {
         shared.metrics.record_panic(

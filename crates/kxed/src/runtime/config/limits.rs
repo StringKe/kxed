@@ -47,6 +47,8 @@ pub(crate) struct TransportLimits {
     pub(crate) grpc: super::server::GrpcLimits,
     /// `server.slow_poll_threshold`；零表示不统计。
     pub(crate) slow_poll_threshold: Duration,
+    /// `server.http.slow_request_threshold`；零表示不记录慢请求。
+    pub(crate) http_slow_request_threshold: Duration,
 }
 
 impl Default for TransportLimits {
@@ -71,6 +73,7 @@ impl Default for TransportLimits {
             dispatch_expected_nodes: 0,
             grpc: super::server::GrpcLimits::default(),
             slow_poll_threshold: kxed_core::DEFAULT_SLOW_POLL_THRESHOLD,
+            http_slow_request_threshold: Duration::ZERO,
         }
     }
 }

@@ -1,7 +1,13 @@
-use axum::http::{HeaderMap, HeaderName};
-use std::sync::Arc;
+use crate::log_window::KeyedLogWindow;
+use axum::http::{HeaderMap, HeaderName, Method, StatusCode};
+use std::sync::{Arc, LazyLock};
+use std::time::{Duration, Instant};
 
 const MAX_INBOUND_REQUEST_ID_BYTES: usize = 128;
+/// 与 5xx 日志同一窗口：持续变慢的路由每 10 秒一条，不挤掉其他路由的记录。
+const SLOW_REQUEST_LOG_WINDOW: Duration = Duration::from_secs(10);
+static SLOW_REQUEST_LOG: LazyLock<KeyedLogWindow> =
+    LazyLock::new(|| KeyedLogWindow::new(SLOW_REQUEST_LOG_WINDOW));
 /// 预先构造的头名：按 `&str` 查找每次都要重新解析一遍名字。
 pub(crate) const X_REQUEST_ID: HeaderName = HeaderName::from_static("x-request-id");
 const TRACEPARENT: HeaderName = HeaderName::from_static("traceparent");
@@ -110,6 +116,38 @@ fn record_trace_parent(span: &tracing::Span, trace: Option<TraceParent>) {
     if let Some(trace) = trace {
         span.record("trace_id", const_hex::encode(trace.trace_id).as_str());
         span.record("parent_id", const_hex::encode(trace.parent_id).as_str());
+    }
+}
+
+/// 一个业务请求到响应头的耗时，访问日志与慢请求日志共用。
+pub(crate) struct Finished<'a> {
+    pub(crate) method: &'a Method,
+    pub(crate) route: &'a str,
+    pub(crate) status: StatusCode,
+    pub(crate) elapsed: Duration,
+    pub(crate) request_id: &'a str,
+}
+
+impl Finished<'_> {
+    fn elapsed_ms(&self) -> u64 {
+        u64::try_from(self.elapsed.as_millis()).unwrap_or(u64::MAX)
+    }
+}
+
+#[cold]
+#[inline(never)]
+pub(crate) fn slow_request(finished: &Finished<'_>, ended: Instant) {
+    if let Some(suppressed) = SLOW_REQUEST_LOG.admit(finished.route, ended) {
+        tracing::warn!(
+            category = "http",
+            method = %finished.method,
+            route = finished.route,
+            status = finished.status.as_u16(),
+            elapsed_ms = finished.elapsed_ms(),
+            request_id = finished.request_id,
+            suppressed,
+            "HTTP request exceeded server.http.slow_request_threshold"
+        );
     }
 }
 

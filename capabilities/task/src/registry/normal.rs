@@ -30,6 +30,10 @@ impl<T: NormalTask> ErasedRunner for NormalRunner<T> {
         Some(T::QUEUE)
     }
 
+    fn slow_threshold(&self) -> Option<std::time::Duration> {
+        T::SLOW_THRESHOLD
+    }
+
     /// 解不开的业务错误不能凭猜测判成已定，按结果未知交给 `RetryPolicy` 的档位决定。
     fn business_class(&self, error: &[u8]) -> FailureClass {
         decode_payload::<T::Error>(error).map_or(FailureClass::Indeterminate, |error| {

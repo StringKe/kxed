@@ -18,6 +18,8 @@ pub use kxed_core::AppCtx;
 pub(crate) struct HttpRequestLabels {
     pub(crate) method: axum::http::Method,
     pub(crate) route: Option<axum::extract::MatchedPath>,
+    /// 业务端口上的非运维请求；探针、抓取与管理端口的请求不写慢请求日志。
+    pub(crate) business: bool,
 }
 
 impl HttpRequestLabels {
@@ -122,6 +124,28 @@ impl HttpRequestGuard {
         }
         if status.is_server_error() {
             self.server_error(response, ended);
+        }
+        if self.labels.business {
+            let slow = self.runtime.limits.http_slow_request_threshold;
+            if !slow.is_zero() && elapsed > slow {
+                let _entered = self.span.enter();
+                let finished = self.finished(status, elapsed);
+                crate::protocol::http::trace::slow_request(&finished, ended);
+            }
+        }
+    }
+
+    fn finished(
+        &self,
+        status: axum::http::StatusCode,
+        elapsed: std::time::Duration,
+    ) -> crate::protocol::http::trace::Finished<'_> {
+        crate::protocol::http::trace::Finished {
+            method: &self.labels.method,
+            route: self.labels.route(),
+            status,
+            elapsed,
+            request_id: self.request_id(),
         }
     }
 

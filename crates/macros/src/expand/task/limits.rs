@@ -4,6 +4,7 @@ use syn::{LitInt, LitStr};
 const RATE_FORM: &str = "task rate must be a count of at least 1 per window of 1ms..=24h in whole milliseconds; write rate = \"60/1m\", \"10/s\" or \"500/30s\"";
 const CONCURRENCY_FORM: &str =
     "task global_concurrency must be 1..=1024; write global_concurrency = 2";
+const SLOW_FORM: &str = "task slow must be 0s to turn the slow attempt log off for this task, or 1ms..=24h in whole milliseconds; write slow = \"5s\"";
 
 /// 窗口只写单位时按 1 个单位算，`"10/s"` 与 `"10/1s"` 相同；时长由 `humantime` 解析，展开成毫秒常量。
 pub(super) fn parse_rate(value: LitStr) -> syn::Result<Rate> {
@@ -38,6 +39,19 @@ pub(super) fn parse_global_concurrency(value: LitInt) -> syn::Result<u32> {
         .ok_or_else(|| syn::Error::new_spanned(&value, CONCURRENCY_FORM))
 }
 
+/// 与 `tasks.slow_threshold` 同一范围；展开成毫秒常量。
+pub(super) fn parse_slow(value: LitStr) -> syn::Result<u64> {
+    let invalid = || syn::Error::new_spanned(&value, SLOW_FORM);
+    let duration = humantime::parse_duration(value.value().trim()).map_err(|_| invalid())?;
+    let millis = u64::try_from(duration.as_millis()).map_err(|_| invalid())?;
+    let whole = duration.subsec_nanos() % 1_000_000 == 0;
+    if whole && (millis == 0 || (1..=86_400_000).contains(&millis)) {
+        Ok(millis)
+    } else {
+        Err(invalid())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -56,6 +70,19 @@ mod tests {
         for invalid in ["60", "0/1m", "-1/1m", "60/", "60/1us", "60/25h", "60/1x"] {
             let error = rate(invalid).unwrap_err().to_string();
             assert!(error.contains("rate = \"60/1m\""), "{invalid}: {error}");
+        }
+    }
+
+    #[test]
+    fn slow_threshold_is_zero_or_whole_milliseconds_up_to_a_day() {
+        let slow = |text: &str| parse_slow(LitStr::new(text, proc_macro2::Span::call_site()));
+        assert_eq!(slow("5s").unwrap(), 5_000);
+        assert_eq!(slow("0s").unwrap(), 0);
+        assert_eq!(slow("1ms").unwrap(), 1);
+        assert_eq!(slow("24h").unwrap(), 86_400_000);
+        for invalid in ["", "5", "500us", "1500us", "25h", "soon"] {
+            let error = slow(invalid).unwrap_err().to_string();
+            assert!(error.contains("slow = \"5s\""), "{invalid}: {error}");
         }
     }
 

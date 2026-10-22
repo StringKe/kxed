@@ -69,6 +69,8 @@ pub struct TaskSettings {
     pub queues: Vec<QueueSettings>,
     /// 声明了但没在 `queues` 里配置的队列（`default` 除外）的并发；`None` 跟随 `concurrency`，与未配置的 `default` 相同。
     pub queues_default_concurrency: Option<usize>,
+    /// 单次 Normal attempt 超过它时写一条 warn，每个声明名 10 秒至多一条；零关闭，`#[task(slow = "..")]` 逐声明覆盖。
+    pub slow_threshold: Duration,
 }
 
 impl Default for TaskSettings {
@@ -113,6 +115,7 @@ impl Default for TaskSettings {
             storage_startup_timeout: Duration::from_secs(10),
             queues: Vec::new(),
             queues_default_concurrency: None,
+            slow_threshold: Duration::ZERO,
         }
     }
 }

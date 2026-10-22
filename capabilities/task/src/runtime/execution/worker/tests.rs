@@ -3,7 +3,7 @@ use crate::codec::encode_payload;
 use crate::runtime::{admit_encoded_root, EncodedRoot};
 use crate::{
     InstalledTaskAdapter, InstanceTrigger, LocalCronPlacement, RetryPolicy, TaskOptions,
-    TaskOrigin, TaskSettings, TaskSpec as _,
+    TaskOrigin, TaskSettings,
 };
 use bytes::Bytes;
 use kxed_core::CallFailure;
@@ -11,8 +11,12 @@ use std::any::TypeId;
 use std::sync::atomic::Ordering;
 
 fn shared() -> Arc<RuntimeShared> {
+    shared_with(TaskSettings::default())
+}
+
+pub(super) fn shared_with(settings: TaskSettings) -> Arc<RuntimeShared> {
     RuntimeShared::new(
-        Arc::new(TaskSettings::default()),
+        Arc::new(settings),
         InstalledTaskAdapter::local().inner(),
         Arc::new(LocalCronPlacement),
         Default::default(),
@@ -20,15 +24,22 @@ fn shared() -> Arc<RuntimeShared> {
 }
 
 async fn admitted(shared: &Arc<RuntimeShared>, retry: RetryPolicy) -> (Arc<Entry>, WorkItem) {
+    admitted_as::<RetryProbe>(shared, retry).await
+}
+
+pub(super) async fn admitted_as<T: crate::NormalTask>(
+    shared: &Arc<RuntimeShared>,
+    retry: RetryPolicy,
+) -> (Arc<Entry>, WorkItem) {
     let registry = crate::registry::Registry::default();
-    registry.register_normal::<RetryProbe>().unwrap();
-    let runner = registry.runner::<RetryProbe>().unwrap();
+    registry.register_normal::<T>().unwrap();
+    let runner = registry.runner::<T>().unwrap();
     let root = EncodedRoot {
         fixed_id: None,
-        kind: RetryProbe::KEY,
-        name: RetryProbe::NAME,
-        version: RetryProbe::VERSION,
-        type_id: TypeId::of::<RetryProbe>(),
+        kind: T::KEY,
+        name: T::NAME,
+        version: T::VERSION,
+        type_id: TypeId::of::<T>(),
         payload: Bytes::new(),
         runner,
         origin: TaskOrigin::Instance(InstanceTrigger::Now),
@@ -67,6 +78,7 @@ fn finish(shared: &RuntimeShared, entry: &Arc<Entry>, work: WorkItem, result: Wo
             entry: entry.clone(),
             work,
             result,
+            ran: None,
         },
     );
 }

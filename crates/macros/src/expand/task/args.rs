@@ -1,4 +1,4 @@
-use super::limits::{parse_global_concurrency, parse_rate};
+use super::limits::{parse_global_concurrency, parse_rate, parse_slow};
 use super::signature::Mode;
 use crate::support::wire::{is_removed_argument, parse_aliases, parse_name, removed_argument};
 use crate::support::{parse_integer, set_flag_once, set_once};
@@ -21,6 +21,8 @@ pub(super) struct Arguments {
     pub unique_until: Option<UniqueUntil>,
     pub rate: Option<Rate>,
     pub global_concurrency: Option<u32>,
+    /// `slow = "5s"` 的毫秒数，0 对本声明关闭慢 attempt 日志。
+    pub slow_ms: Option<u64>,
 }
 
 /// `rate = "60/1m"`：每个窗口的条数与窗口毫秒数。
@@ -145,6 +147,9 @@ pub(super) fn parse_arguments(attr: TokenStream) -> syn::Result<Arguments> {
         } else if meta.path.is_ident("global_concurrency") {
             let value = parse_global_concurrency(meta.value()?.parse()?)?;
             set_once("task", &mut arguments.global_concurrency, value, &meta)
+        } else if meta.path.is_ident("slow") {
+            let value = parse_slow(meta.value()?.parse()?)?;
+            set_once("task", &mut arguments.slow_ms, value, &meta)
         } else if ["mode", "output", "error", "child"]
             .iter()
             .any(|name| meta.path.is_ident(name))
@@ -158,7 +163,7 @@ pub(super) fn parse_arguments(attr: TokenStream) -> syn::Result<Arguments> {
         } else if is_removed_argument(&meta) {
             Err(removed_argument("task", &meta))
         } else {
-            Err(meta.error("unsupported #[task] argument; expected name, aliases, max_input, max_result, dead_letter, priority, queue, retry, exclusive, exclusive_policy, unique, unique_until, rate or global_concurrency"))
+            Err(meta.error("unsupported #[task] argument; expected name, aliases, max_input, max_result, dead_letter, priority, queue, retry, exclusive, exclusive_policy, unique, unique_until, rate, global_concurrency or slow"))
         }
     });
     syn::parse::Parser::parse(parser, attr)?;
@@ -309,6 +314,9 @@ pub(super) fn validate_arguments(arguments: &Arguments, mode: Mode) -> syn::Resu
     }
     if arguments.rate.is_some() || arguments.global_concurrency.is_some() {
         return forbidden("#[task] rate and global_concurrency apply to NormalTask only; the graph root runs once, so put them on the child task or remove them");
+    }
+    if arguments.slow_ms.is_some() {
+        return forbidden("#[task] slow applies to NormalTask attempts only; put it on the child task or remove it");
     }
     Ok(())
 }

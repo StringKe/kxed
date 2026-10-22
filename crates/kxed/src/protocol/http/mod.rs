@@ -20,7 +20,7 @@ mod signals;
 pub mod sse;
 pub(crate) mod stat;
 pub(crate) mod static_files;
-mod trace;
+pub(crate) mod trace;
 mod write_deadline;
 
 pub(crate) use admission::track_http_requests;

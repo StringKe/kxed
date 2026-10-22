@@ -100,7 +100,7 @@ curl --fail -H 'content-type: application/json' -d '{"text":"one two three"}' ht
 
 ## 声明参数与改名
 
-`#[task]` 的参数（`name`、`aliases`、`dead_letter`、`priority`、`queue`、`retry`、`exclusive`、`exclusive_policy`、`unique`、`unique_until`、`rate`、`global_concurrency`、上限）全部可以省略，取值与缺省见 [SPEC 的封闭类型和声明](../SPEC.md#71-封闭类型和声明)。输入与结果上限缺省取协议上限，只在要收紧时才写。
+`#[task]` 的参数（`name`、`aliases`、`dead_letter`、`priority`、`queue`、`retry`、`exclusive`、`exclusive_policy`、`unique`、`unique_until`、`rate`、`global_concurrency`、`slow`、上限）全部可以省略，取值与缺省见 [SPEC 的封闭类型和声明](../SPEC.md#71-封闭类型和声明)。输入与结果上限缺省取协议上限，只在要收紧时才写。
 
 持久记录按声明的 `name` 找回 handler，缺省是类型名。改已上线 Task 的类型名时写 `#[task(name = "WordCount")]` 固定旧名；也可以保留新名，把旧名写进 `aliases`。规则与预检报告见 [SPEC 的跨进程名字与改名](../SPEC.md#712-跨进程名字与改名)。
 
@@ -295,7 +295,7 @@ impl NormalTask for ExportReport {
 
 代码里写 `ctx.tasks()?.pause_queue("reports").await?`、`pause_queue_for`（对应 `--for`）、`resume_queue`、`set_queue_concurrency("reports", Some(2))`（`None` 对应 `--reset-concurrency`）。互斥键与全局限额见上一节[去重与并发限制](#去重与并发限制)。
 
-声明了重试却没写 `dead_letter` 的 Task，最后一次失败只在 `tasks.results.ttl` 内可查；重试策略不是 `idempotent()` 档的，结局不明的失败不再重试。这两种声明在 `config check` 与启动时各写一条 warn 列出名字。
+声明了重试却没写 `dead_letter` 的 Task，最后一次失败只在 `tasks.results.ttl` 内可查；重试策略不是 `idempotent()` 档的，结局不明的失败不再重试。这两种声明在 `config check` 与启动时各写一条 warn 列出名字。运行中变慢的 Task 用 `tasks.slow_threshold` 找出：单次 attempt 超过它就写一条 WARN；本来就慢的声明写 `#[task(slow = "5m")]` 单独放宽，`slow = "0s"` 关闭，见[配置参考](../CONFIGURATION.md)。
 
 ## 发送事务邮件
 

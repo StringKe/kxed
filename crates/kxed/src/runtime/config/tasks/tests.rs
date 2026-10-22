@@ -134,6 +134,42 @@ fn dead_letter_retention_follows_source_precedence_and_fails_closed() {
     }
 }
 
+/// 慢 attempt 阈值按默认值、`config/tasks.toml`、`KXED__` 环境变量的顺序覆盖；`0s` 关闭，越界按公开键 fail-closed 且不回显取值。
+#[test]
+fn slow_threshold_follows_source_precedence_and_fails_closed() {
+    let root = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(root.path().join("config")).unwrap();
+    std::fs::write(
+        root.path().join("config/tasks.toml"),
+        "slow_threshold = '30s'\n",
+    )
+    .unwrap();
+    std::fs::write(root.path().join(".env"), "KXED__TASKS__SLOW_THRESHOLD=2m\n").unwrap();
+    for (files, dotenv, expected) in [(false, false, 0), (true, false, 30), (true, true, 120)] {
+        let repository = ConfigLoader::testing()
+            .root(root.path())
+            .read_files(files)
+            .read_dotenv(dotenv)
+            .load()
+            .unwrap();
+        let settings = RuntimeConfig::from_repository(repository)
+            .unwrap()
+            .into_parts()
+            .task;
+        assert_eq!(settings.slow_threshold, Duration::from_secs(expected));
+    }
+    for invalid in ["500us", "25h"] {
+        let rejected = rejection(section(|value| {
+            value["slow_threshold"] = serde_json::json!(invalid);
+        }));
+        assert!(
+            rejected.contains("slow_threshold must be 0s or in 1ms..=24h"),
+            "{rejected}"
+        );
+        assert!(!rejected.contains(invalid), "{rejected}");
+    }
+}
+
 /// 只调短租期时控制期限与轮询间隔的缺省值随租期收窄；显式值仍原样生效并照常校验。
 #[test]
 fn control_timeout_and_poll_interval_default_to_a_third_of_the_lease() {

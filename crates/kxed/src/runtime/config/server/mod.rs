@@ -16,7 +16,7 @@ pub(crate) use tls::TlsSettings;
 pub(crate) use values::validate_udp_idle_timeout;
 use values::{
     bounded_count, bounded_duration, config_addr, exempt_sources, optional_config_addr,
-    slow_poll_threshold,
+    slow_threshold,
 };
 
 use super::limits::{
@@ -226,7 +226,11 @@ impl TryFrom<&ServerConfig> for ServerBindings {
             dispatch_timeout: DEFAULT_DISPATCH_TIMEOUT,
             dispatch_expected_nodes: 0,
             grpc,
-            slow_poll_threshold: slow_poll_threshold(config.slow_poll_threshold)?,
+            slow_poll_threshold: slow_threshold("slow_poll_threshold", config.slow_poll_threshold)?,
+            http_slow_request_threshold: slow_threshold(
+                "http.slow_request_threshold",
+                config.http.slow_request_threshold,
+            )?,
         };
         Ok(Self {
             http: config_addr("server.http.bind", &config.http.bind)?,

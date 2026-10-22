@@ -137,6 +137,9 @@ fn render(
     let global_concurrency = arguments.global_concurrency.map(|slots| {
         quote!(const GLOBAL_CONCURRENCY: ::core::option::Option<u32> = ::core::option::Option::Some(#slots);)
     });
+    let slow = arguments.slow_ms.map(|millis| {
+        quote!(const SLOW_THRESHOLD: ::core::option::Option<::core::time::Duration> = ::core::option::Option::Some(::core::time::Duration::from_millis(#millis));)
+    });
     let failed_hook = shape.failed_hook.then(|| {
         quote!(
             const FAILED_HOOK: bool = true;
@@ -194,6 +197,7 @@ fn render(
             #unique_policy
             #rate
             #global_concurrency
+            #slow
             #failed_hook
             #call_failure
         }

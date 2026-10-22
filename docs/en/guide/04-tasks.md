@@ -100,7 +100,7 @@ Expected output:
 
 ## Declaration parameters and renames
 
-Every parameter of `#[task]` (`name`, `aliases`, `dead_letter`, `priority`, `queue`, `retry`, `exclusive`, `exclusive_policy`, `unique`, `unique_until`, `rate`, `global_concurrency`, the limits) can be omitted; values and defaults are in [SPEC's closed types and declarations](../../SPEC.md#71-封闭类型和声明). The input and result limits default to the protocol limits, so write them only to tighten them.
+Every parameter of `#[task]` (`name`, `aliases`, `dead_letter`, `priority`, `queue`, `retry`, `exclusive`, `exclusive_policy`, `unique`, `unique_until`, `rate`, `global_concurrency`, `slow`, the limits) can be omitted; values and defaults are in [SPEC's closed types and declarations](../../SPEC.md#71-封闭类型和声明). The input and result limits default to the protocol limits, so write them only to tighten them.
 
 Durable records find their handler by the declared `name`, which defaults to the type name. When renaming the type of a Task already in production, write `#[task(name = "WordCount")]` to pin the old name; or keep the new name and put the old one in `aliases`. The rules and the check report are in [SPEC's cross-process names and renames](../../SPEC.md#712-跨进程名字与改名).
 
@@ -295,7 +295,7 @@ A queue can be paused and resized while running: `./app task queue pause reports
 
 In code, write `ctx.tasks()?.pause_queue("reports").await?`, `pause_queue_for` (the `--for` of the command), `resume_queue` and `set_queue_concurrency("reports", Some(2))` (`None` is `--reset-concurrency`). Exclusive keys and cluster-wide limits are in the previous section, [Deduplication and concurrency limits](#deduplication-and-concurrency-limits).
 
-A Task that declares retries without `dead_letter` keeps its last failure only for `tasks.results.ttl`; one whose retry policy is not `idempotent()` stops at a failure with an unknown outcome instead of retrying. `config check` and startup each write a warn naming such declarations.
+A Task that declares retries without `dead_letter` keeps its last failure only for `tasks.results.ttl`; one whose retry policy is not `idempotent()` stops at a failure with an unknown outcome instead of retrying. `config check` and startup each write a warn naming such declarations. To find Tasks that got slow while running, set `tasks.slow_threshold`: each attempt that runs longer writes one WARN; a declaration that is slow by nature writes `#[task(slow = "5m")]` to get its own threshold, and `slow = "0s"` turns it off, see the [configuration reference](../../CONFIGURATION.md).
 
 ## Sending transactional mail
 

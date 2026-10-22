@@ -49,16 +49,19 @@ pub(super) async fn http_shutdown_runtime() -> Arc<Runtime> {
 }
 
 pub(super) async fn serve_probe_http(runtime: &Arc<Runtime>, router: AxumRouter) -> SocketAddr {
+    serve_http_as(runtime, router, crate::runtime::HttpListener::Operations).await
+}
+
+pub(super) async fn serve_http_as(
+    runtime: &Arc<Runtime>,
+    router: AxumRouter,
+    kind: crate::runtime::HttpListener,
+) -> SocketAddr {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
         .await
         .expect("bind probe listener");
     let addr = listener.local_addr().expect("probe listener address");
-    let router = track_http_requests(
-        router,
-        runtime.clone(),
-        Default::default(),
-        crate::runtime::HttpListener::Operations,
-    );
+    let router = track_http_requests(router, runtime.clone(), Default::default(), kind);
     runtime.tasks.lock().push(RuntimeTask::Http(http_serve(
         listener,
         router,
@@ -68,7 +71,7 @@ pub(super) async fn serve_probe_http(runtime: &Arc<Runtime>, router: AxumRouter)
             lingers: runtime.http_lingers.clone(),
             cancel: runtime.http_connection_cancel.clone(),
         },
-        runtime.http_connection_limit(crate::runtime::HttpListener::Operations),
+        runtime.http_connection_limit(kind),
         crate::protocol::http::ServeOptions::default(),
     )));
     addr

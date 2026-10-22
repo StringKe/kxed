@@ -49,6 +49,11 @@ pub(crate) trait ErasedRunner: Send + Sync {
         None
     }
 
+    /// 声明的 `TaskSpec::SLOW_THRESHOLD`；`None` 时 attempt 按 `tasks.slow_threshold` 判定。
+    fn slow_threshold(&self) -> Option<std::time::Duration> {
+        None
+    }
+
     /// 远端执行回来的业务错误也由 coordinator 本地同键的声明分类，wire 不带分类。
     fn business_class(&self, _error: &[u8]) -> FailureClass {
         FailureClass::Indeterminate

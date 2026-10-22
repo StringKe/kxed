@@ -1,0 +1,19 @@
+error: #[task] slow applies to NormalTask attempts only; put it on the child task or remove it
+  --> tests/ui/fail/task_slow.rs:17:1
+   |
+17 | #[task(slow = "5s")]
+   | ^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: this error originates in the attribute macro `task` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error: task slow must be 0s to turn the slow attempt log off for this task, or 1ms..=24h in whole milliseconds; write slow = "5s"
+  --> tests/ui/fail/task_slow.rs:29:15
+   |
+29 | #[task(slow = "25h")]
+   |               ^^^^^
+
+error: task slow must be 0s to turn the slow attempt log off for this task, or 1ms..=24h in whole milliseconds; write slow = "5s"
+  --> tests/ui/fail/task_slow.rs:39:15
+   |
+39 | #[task(slow = "500us")]
+   |               ^^^^^^^

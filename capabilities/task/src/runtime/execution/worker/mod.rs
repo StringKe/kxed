@@ -11,12 +11,15 @@ use tokio::time::Instant;
 use tracing::Instrument;
 
 mod retry;
+pub(in crate::runtime) mod slow;
 use retry::{finish_attempt_timeout, finish_business, finish_retryable};
 
 pub(in crate::runtime) struct WorkerDone {
     entry: Arc<Entry>,
     work: WorkItem,
     result: WorkerResult,
+    /// 这次 attempt 运行了多久；没有进入执行（取消、交还）时为 `None`。
+    ran: Option<Duration>,
 }
 
 enum WorkerResult {
@@ -51,6 +54,7 @@ pub(in crate::runtime) fn run_worker(
                     entry,
                     work,
                     result: WorkerResult::Cancelled,
+                    ran: None,
                 };
             }
         }
@@ -142,6 +146,7 @@ pub(in crate::runtime) fn run_worker(
             _ = entry.cancellation.cancelled() => WorkerResult::Cancelled,
             result = execution => result,
         };
+        let elapsed = now.elapsed();
         if let WorkerResult::Handoff { started } = result {
             // 同一 attempt 写回未开始并推迟一小段：释放后立刻重领只会再撞同一个停机中的目标。
             result = WorkerResult::Cancelled;
@@ -155,9 +160,11 @@ pub(in crate::runtime) fn run_worker(
                 }
             }
         }
-        if let Some(outcome) = attempt_outcome(&result) {
+        let outcome = attempt_outcome(&result);
+        if let Some(outcome) = outcome {
             observer.record_attempt(outcome);
         }
+        let ran = outcome.map(|_| elapsed);
         if let WorkerResult::Panic(panic) = &result {
             observer.record_panic(
                 PanicStage::Normal,
@@ -187,6 +194,7 @@ pub(in crate::runtime) fn run_worker(
             entry,
             work,
             result,
+            ran,
         }
     })
 }
@@ -222,6 +230,16 @@ fn effective_timeout(
 
 pub(in crate::runtime) fn finish_worker(shared: &RuntimeShared, done: WorkerDone) {
     shared.stop_running(done.entry.id);
+    if let Some(elapsed) = done.ran {
+        let ran = slow::RanAttempt {
+            task: done.entry.name,
+            task_id: done.entry.id,
+            attempt: done.work.attempt,
+            elapsed,
+        };
+        let declared = done.work.runner.slow_threshold();
+        slow::observe(shared.settings.slow_threshold, declared, &ran);
+    }
     if done.entry.cancellation.is_cancelled() {
         shared.finish(done.entry, TaskStatus::Cancelled, StoredOutcome::Cancelled);
         return;
@@ -313,6 +331,8 @@ fn finish_failed(shared: &RuntimeShared, entry: Arc<Entry>, outcome: StoredOutco
     shared.finish(entry, TaskStatus::Failed, outcome);
 }
 
+#[cfg(test)]
+mod slow_tests;
 #[cfg(test)]
 mod tests;
 

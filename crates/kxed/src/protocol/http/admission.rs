@@ -124,6 +124,7 @@ where
         let labels = HttpRequestLabels {
             method: request.method().clone(),
             route: request.extensions().get::<MatchedPath>().cloned(),
+            business: !operations && !shared.operations_listener,
         };
         let span = http_span(
             &request_id,

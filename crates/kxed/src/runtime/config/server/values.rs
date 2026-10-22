@@ -71,13 +71,13 @@ pub(super) fn optional_config_addr(
         .transpose()
 }
 
-/// 零关闭统计；非零时不低于 1ms、不超过 60s，过小的阈值会把每次正常 poll 都记成慢。
-pub(super) fn slow_poll_threshold(value: Duration) -> Result<Duration, ConfigError> {
+/// 零关闭；非零时不低于 1ms、不超过 60s，过小的阈值会把每次正常的 poll 或请求都记成慢。
+pub(super) fn slow_threshold(key: &str, value: Duration) -> Result<Duration, ConfigError> {
     if value.is_zero() {
         return Ok(value);
     }
     bounded_duration(
-        "slow_poll_threshold",
+        key,
         value,
         Duration::from_millis(1),
         Duration::from_secs(60),

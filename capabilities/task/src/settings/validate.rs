@@ -113,6 +113,14 @@ impl TaskSettings {
                 return Err(TaskSettingsError::bound(field, text));
             }
         }
+        if !self.slow_threshold.is_zero()
+            && !(Duration::from_millis(1)..=DAY).contains(&self.slow_threshold)
+        {
+            return Err(TaskSettingsError::bound(
+                "slow_threshold",
+                "must be 0s or in 1ms..=24h",
+            ));
+        }
         if !(Duration::from_secs(60)..=DAY * 365).contains(&self.dead_letter_retention) {
             return Err(TaskSettingsError::bound(
                 "dead_letter_retention",

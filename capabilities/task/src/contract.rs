@@ -45,6 +45,9 @@ pub trait TaskSpec: Serialize + DeserializeOwned + Send + Sync + 'static {
     const RATE: Option<crate::TaskRate> = None;
     /// 只对持久存储下的 Normal Task 生效：共用存储的全部进程合计至多同时执行这么多条，`#[task(global_concurrency = 2)]` 设置它。
     const GLOBAL_CONCURRENCY: Option<u32> = None;
+    /// `#[task(slow = "5s")]` 设置它，覆盖 `tasks.slow_threshold`；`Some(Duration::ZERO)` 对本声明关闭，`None` 沿用全局值。
+    #[doc(hidden)]
+    const SLOW_THRESHOLD: Option<std::time::Duration> = None;
     /// `#[task(unique = ..)]` 与 `#[task(exclusive = ..)]` 置为 true，显式内存模式据此在注册时拒绝；手写 `TaskSpec` 时自己设置。
     #[doc(hidden)]
     const UNIQUE: bool = false;

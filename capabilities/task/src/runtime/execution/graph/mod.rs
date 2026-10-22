@@ -13,7 +13,13 @@ pub(in crate::runtime) use child::run_child;
 
 pub(in crate::runtime) enum GraphWorkerDone {
     Mapper(Arc<GraphRoot>, StageResult<MapperExecution>),
-    Child(Arc<GraphRoot>, Box<ChildWork>, StageResult<Execution>),
+    /// 最后一项是这次 child attempt 运行的时长，供慢阈值判定。
+    Child(
+        Arc<GraphRoot>,
+        Box<ChildWork>,
+        StageResult<Execution>,
+        std::time::Duration,
+    ),
     Reducer(Arc<GraphRoot>, StageResult<Execution>),
 }
 
@@ -97,7 +103,9 @@ async fn run_stage<T>(
 pub(in crate::runtime) fn finish_graph_worker(shared: &RuntimeShared, done: GraphWorkerDone) {
     match done {
         GraphWorkerDone::Mapper(root, result) => finish_mapper(shared, root, result),
-        GraphWorkerDone::Child(root, work, result) => finish_child(shared, root, work, result),
+        GraphWorkerDone::Child(root, work, result, elapsed) => {
+            finish_child(shared, root, work, result, elapsed)
+        }
         GraphWorkerDone::Reducer(root, result) => finish_reducer(shared, root, result),
     }
 }

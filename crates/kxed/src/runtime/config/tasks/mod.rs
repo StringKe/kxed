@@ -39,6 +39,8 @@ pub(crate) struct TasksConfig {
     control_timeout: Option<Duration>,
     #[serde(with = "humantime_serde")]
     remote_execute_timeout: Duration,
+    #[serde(with = "humantime_serde")]
+    slow_threshold: Duration,
 }
 
 #[derive(serde::Deserialize)]
@@ -158,6 +160,7 @@ impl TasksConfig {
         settings.admission_timeout = self.admission_timeout;
         settings.control_timeout = self.control_timeout;
         settings.remote_execute_timeout = self.remote_execute_timeout;
+        settings.slow_threshold = self.slow_threshold;
         settings.storage_lease_duration = self.storage.lease_duration;
         settings.storage_poll_interval = self.storage.poll_interval();
         settings.storage_startup_timeout = self.storage.startup_timeout;
@@ -255,6 +258,7 @@ impl ConfigSection for TasksConfig {
             "admission_timeout": "1s",
             "control_timeout": null,
             "remote_execute_timeout": "5s",
+            "slow_threshold": "0s",
             "queues": {},
             "storage": storage::defaults()
         })

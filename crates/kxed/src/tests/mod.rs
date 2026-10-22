@@ -62,6 +62,7 @@ mod fanout_budget;
 mod http_admission;
 mod http_connections;
 mod http_request_abandon;
+mod http_request_log;
 mod http_shutdown;
 mod http_shutdown_upgrade;
 mod http_trace;
