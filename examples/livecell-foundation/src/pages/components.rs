@@ -1,13 +1,14 @@
 //! 组件页：Rating、PinInput、DatePicker 月历与 TreeSelect 的三个档位、失败态与多选已选项，Chip、ChipGroup 与 CheckboxList 的档位字号，
-//! 可折叠 Repeater 与 Builder，禁用、只读与 lg 档的字段（见 `locked` module），以及一组非就绪的 widget 卡片（加载中、暂无数据、读取失败、无权、不存在与过期读数），浏览器回归据此核对外观与状态。
+//! 可折叠 Repeater 与 Builder，禁用、只读与 lg 档的字段（见 `locked` module），一组非就绪的 widget 卡片（加载中、暂无数据、读取失败、无权、不存在与过期读数），
+//! 以及带总数、能翻页的独立 Pagination，浏览器回归据此核对外观与状态。
 
-use kxed::plugins::livecell::elements::{HtmlH1, HtmlH2, HtmlSection, ToHtml};
+use kxed::plugins::livecell::elements::{HtmlH1, HtmlH2, HtmlLi, HtmlSection, HtmlUl, ToHtml};
 use kxed::plugins::livecell::sdui::{
     render_json, Builder, BuilderBlock, BuilderType, CheckboxList, CheckboxOption, Chip, ChipGroup,
     ChipOption, ComponentEvent, DatePicker, EventCtx, Html, JsonView, LiveComponent, LiveError,
-    LiveResult, PinInput, Rating, RenderCtx, Repeater, RepeaterItem, Schema, SchemaRender, Select,
-    SelectOption, Size, Stat, StatWidget, TextInput, TreeNode, TreeSelect, TreeState, ViewState,
-    Widgets,
+    LiveResult, Pagination, PaginationState, PinInput, Rating, RenderCtx, Repeater, RepeaterItem,
+    Schema, SchemaRender, Select, SelectOption, Size, Stat, StatWidget, TextInput, TreeNode,
+    TreeSelect, TreeState, ViewState, Widgets,
 };
 use kxed::serde_json::{json, Value};
 use std::time::{Duration, UNIX_EPOCH};
@@ -32,11 +33,15 @@ const PICKED: [(&str, &str, Size); 3] = [
     ("picked_lg", "Visited (large)", Size::Lg),
 ];
 
+/// 独立分页的发票条数：每页 10 张时 10 页，总数文案与翻页后的区间都可预测。
+const INVOICES: u64 = 95;
+
 /// 字段的服务端镜像，写进 `#component-state` 供浏览器回归核对回传的取值；树的展开与选择由各自的 `TreeState` 持有。
 pub struct ComponentsPage {
     form: Value,
     regions: Vec<TreeState>,
     picked: Vec<TreeState>,
+    invoices: PaginationState,
 }
 
 impl Default for ComponentsPage {
@@ -50,6 +55,10 @@ impl Default for ComponentsPage {
             form: json!({}),
             regions: region_trees,
             picked,
+            invoices: PaginationState::new("invoices")
+                .with_per_page(10)
+                .per_page_options([10, 20, 50])
+                .with_total(INVOICES),
         }
     }
 }
@@ -64,6 +73,9 @@ impl LiveComponent for ComponentsPage {
     }
 
     async fn event(&mut self, event: ComponentEvent, ctx: &mut EventCtx<'_>) -> LiveResult {
+        if self.invoices.handle(&event, ctx).is_applied() {
+            return Ok(());
+        }
         for (index, state) in self.regions.iter_mut().enumerate() {
             let select = region(index, state);
             if select.handle(state, &event, ctx).await.is_applied() {
@@ -142,6 +154,9 @@ impl LiveComponent for ComponentsPage {
             .child(ctx.render(super::locked::collections()))
             .child(heading("Widget states"))
             .child(ctx.render(states()))
+            .child(heading("Invoices"))
+            .child(invoices(&self.invoices))
+            .child(ctx.render(Pagination::make(&self.invoices).with_total_count()))
             .child(heading("JSON view"))
             .child(render_json(
                 &json!({"id": 42, "tags": ["new", "vip"]}),
@@ -154,6 +169,19 @@ impl LiveComponent for ComponentsPage {
 
 fn heading(text: &str) -> Html {
     HtmlH2::new().child(Html::text(text)).to_html()
+}
+
+/// 当前页的发票编号，按分页状态的区间算出。
+fn invoices(pager: &PaginationState) -> Html {
+    let (start, end) = pager.range();
+    HtmlUl::new()
+        .id("invoice-list")
+        .children((start..=end).map(|number| {
+            HtmlLi::new()
+                .child(Html::text(&format!("Invoice {number:03}")))
+                .to_html()
+        }))
+        .to_html()
 }
 
 /// 服务端月历的三个档位：月历的标题、导航按钮与日期格子随字段档位取高度。

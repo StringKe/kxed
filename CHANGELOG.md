@@ -1287,6 +1287,7 @@
 
 ### 仓库
 
+- livecell-foundation 的 `/components` 加一个带总数、能翻页的独立 `Pagination`（95 张发票，每页 10 张），browser-regression 在 1440 与 375 宽下断言总数文案「1-10 of 95」、翻到第 2 页后的「11-20 of 95」与列表区间，窄屏不横向溢出。
 - browser-regression 断言 `Rating` 的悬停预览：悬停第 3 颗星时前三颗取填充色，后两颗取空色。
 - browser-regression 的尺寸阶梯加量 Button、输入框、`Pagination` 页码、Wizard 步骤序号、`Skeleton` 输入占位、`SegmentedControl` 与 `Rating` 星号的 xs、sm、md、lg 四档，量得的像素与 [SDUI 尺寸表](docs/SDUI.md#尺寸体系) 逐档相等。
 - `services rounds` 的 `task-sql-pause`、`task-sql-clock`、`task-sql-blackhole`、`resident-sql`、`auth-sql-pause`、`auth-sql-blackhole` 与 `event-durable` 的 `outage_` 一步加 TiDB 目标，`db-outage` 的 tidb 格子加 fly-tenant 一段；`compose.tools.yaml` 新增 `tidb-faketime` 镜像（改 vDSO 符号名加 seccomp 注入 `CLOCK_REALTIME` 偏移，机制见 [Task 存储合同](capabilities/task/STORAGE.md)），TiDB 下续租期限的下限写入同一文件；`activation` 用例记录领取计数并放大到期余量；sqlx-core 补丁的回归判据已在原版上验证，见 [记录](docs/verification/2026-10-22-359ed484-sql-backend-rounds.md)。

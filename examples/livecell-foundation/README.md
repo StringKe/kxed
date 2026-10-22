@@ -48,7 +48,7 @@ data-livecell-page="<32 个十六进制字符>"
 | `/events` | `events::EventsPage` | input/change/focus/blur/Enter、debounce、throttle、原生动作与参数 |
 | `/panel` | `panel::PanelPage` | 独立 SDUI `PanelLayout`、导航树与面包屑，顶栏用户菜单与导航式租户切换器（选中整页打开 `/panel?tenant=<id>`，示例没有身份体系，租户只写在查询串里） |
 | `/widgets` | `widgets::WidgetsPage` | 自动消失的通知、快捷键、可关闭页签、Spoiler、倒计时、全局搜索、live 折叠面板、复制按钮、图片与头像失败占位 |
-| `/components` | `components::ComponentsPage` | Rating 的整星、半星、清零与只读展示，PinInput 的逐格读屏名称，DatePicker 月历与 TreeSelect 的三个档位、三个档位的多选已选项，Chip、ChipGroup 与 CheckboxList 的档位字号，可折叠的 Repeater 与 Builder，禁用与只读的集合字段、TextInput、MarkdownEditor 与 RichText，widget 卡片的加载中、暂无数据、读取失败、无权、不存在与过期读数 |
+| `/components` | `components::ComponentsPage` | Rating 的整星、半星、清零与只读展示，PinInput 的逐格读屏名称，DatePicker 月历与 TreeSelect 的三个档位、三个档位的多选已选项，Chip、ChipGroup 与 CheckboxList 的档位字号，可折叠的 Repeater 与 Builder，禁用与只读的集合字段、TextInput、MarkdownEditor 与 RichText，widget 卡片的加载中、暂无数据、读取失败、无权、不存在与过期读数，带总数、能翻页的独立 Pagination |
 | `/overlays` | `overlays::OverlaysPage` | Card 底部的动作菜单、带边框横排 Infolist 首行值上的 Tooltip、区域滚动表格的行内菜单与 Drawer 底部的建议浮层都伸出所在容器完整显示；lg Drawer 里带搜索与筛选的表格工具条与页面控件同高 |
 | `/plan` | `plan::PlanPage` | 树形表格的展开与父子联动勾选、行拖拽重排 |
 | `/sizes` | `sizes::SizesPage` | Badge、Tag、Avatar、Spin、Progress、RingProgress、Descriptions、Tabs、Collapse、Menu、Card、Timeline，以及 Button、TextInput、Pagination、Wizard、Skeleton、SegmentedControl 与 Rating 的 xs、sm、md、lg 四档 |
@@ -115,7 +115,7 @@ Tree select sizes 是三个档位的 TreeSelect 与一个带校验错误的 Tree
 
 Locked and large fields 里禁用的 Shipped lines、只读的 Frozen metadata 与 Frozen sections 没有新增、删除与排序按钮，条目里的子字段跟着锁定；Locked attachments 预置了 contract.pdf，这一行只有下载链接，文件选择框禁用。Order code、Release notes 与 Announcement 是只读的 TextInput、MarkdownEditor 与 RichText，外框同为浅灰的只读底；Archived 开头的三个是禁用态，同为禁用底与禁用文字色；两个编辑器的工具栏按钮都不可点。浏览器直接发来的写入对这些字段都不落地。
 
-Widget states 一块卡片一种状态：加载中带 `aria-busy`，暂无数据与真实的 0 区分，读取失败是 `role="alert"` 的说明，无权与不存在各一句，最后一块显示读数并在页脚说明数据可能已过期，页脚的取数时刻固定为 2026-10-19 10:42 UTC，浏览器按查看者的时区改写。JSON view 是一棵带复制路径键的只读 JSON 树，复制键常显，聚焦时换主色。`#component-state` 是服务端收到的字段值。
+Widget states 一块卡片一种状态：加载中带 `aria-busy`，暂无数据与真实的 0 区分，读取失败是 `role="alert"` 的说明，无权与不存在各一句，最后一块显示读数并在页脚说明数据可能已过期，页脚的取数时刻固定为 2026-10-19 10:42 UTC，浏览器按查看者的时区改写。Invoices 是 95 张发票的编号列表，下面是事件模式的独立 Pagination：每页 10 张，总数文案「1-10 of 95」，点 Page 2 后列表换成 Invoice 011 到 020，文案随之变成「11-20 of 95」，375 宽下总数、页码与每页条数下拉换行显示。JSON view 是一棵带复制路径键的只读 JSON 树，复制键常显，聚焦时换主色。`#component-state` 是服务端收到的字段值。
 
 ### `/plan` 树形与可重排表格
 
@@ -147,7 +147,7 @@ Release plan 由 `table::tree_records` 把平铺任务按 `parent` 嵌成树：�
 - [src/pages/editors.rs](src/pages/editors.rs)：三个编辑器字段，包含 RichText 不配 `.live()` 的使用约束。
 - [src/pages/panel.rs](src/pages/panel.rs)：使用 SDUI 组合页面外壳，异步裁剪导航后交给同步 render。
 - [src/pages/widgets/mod.rs](src/pages/widgets/mod.rs) 与 [parts.rs](src/pages/widgets/parts.rs)：交互组件的声明与事件处理，render 与 event 读同一份声明。
-- [src/pages/components.rs](src/pages/components.rs)：Rating、PinInput、三个档位的 DatePicker 月历与 TreeSelect、Chip 与勾选项的档位字号、可折叠的 Repeater 与 Builder，以及一组非就绪 widget，浏览器回归核对可访问名、计算样式、过渡与卡片状态。
+- [src/pages/components.rs](src/pages/components.rs)：Rating、PinInput、三个档位的 DatePicker 月历与 TreeSelect、Chip 与勾选项的档位字号、可折叠的 Repeater 与 Builder、一组非就绪 widget 与带总数的独立 Pagination，浏览器回归核对可访问名、计算样式、过渡、卡片状态与翻页后的区间。
 - [src/pages/locked.rs](src/pages/locked.rs)：组件页的禁用与只读字段，含带已有文件的锁定上传，浏览器回归核对锁定外观与没有可点的集合按钮。
 - [src/pages/overlays.rs](src/pages/overlays.rs)：放在 Card、带边框 Infolist、区域滚动表格与 Drawer 里的浮层，浏览器回归核对它们不被容器裁切。
 - [src/pages/plan.rs](src/pages/plan.rs)：一次取回的树形数据源与按 key 顺序持久化的重排。

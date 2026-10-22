@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { afterAll, beforeAll, test } from 'vite-plus/test'
 import { MODES, axe, computed, horizontalOverflow, launch, open, tokenColor, within } from './support.mjs'
 
-// /components 上的 Rating、PinInput、TreeSelect（含多选已选项）、Chip、JsonView 与非就绪 widget：三种模式下无失败信号、无横向溢出、无 axe 违规，
+// /components 上的 Rating、PinInput、TreeSelect（含多选已选项）、Chip、JsonView、非就绪 widget 与独立 Pagination：三种模式下无失败信号、无横向溢出、无 axe 违规，
 // 再按可访问名、计算样式与过渡核对每个控件与每块卡片；锁定字段见 locked-fields.test.mjs。
 const [LIGHT] = MODES
 const PATH = '/components'
@@ -239,6 +239,30 @@ for (const [kind, name] of [
       await field.locator(`.kxed-${kind}-toggle`).first().click()
       await transitioning()
       await body.waitFor({ state: 'visible' })
+    })
+  })
+}
+
+// 独立 Pagination 在桌面 1440 宽与手机 375 宽下：总数文案与列表同步翻页，导航不横向溢出、文案与页码不重叠。
+for (const viewport of [
+  { width: 1440, height: 900 },
+  { width: 375, height: 812 },
+]) {
+  test(`a standalone pagination at ${viewport.width}px states the total and pages through the invoices`, async () => {
+    await within(await open(browser, PATH, { ...LIGHT, viewport }), async (page) => {
+      const nav = page.locator('nav.kxed-pagination', { has: page.locator('.kxed-pagination-total') })
+      const total = nav.locator('.kxed-pagination-total')
+      assert.equal(await total.textContent(), '1-10 of 95')
+      assert.equal(await page.locator('#invoice-list li').first().textContent(), 'Invoice 001')
+      await nav.getByRole('button', { name: 'Page 2', exact: true }).click()
+      await page.waitForFunction(() => document.querySelector('.kxed-pagination-total')?.textContent === '11-20 of 95')
+      assert.equal(await page.locator('#invoice-list li').first().textContent(), 'Invoice 011')
+      assert.equal(await nav.getByRole('button', { name: 'Page 2', exact: true }).getAttribute('aria-current'), 'page')
+      const boxes = await nav.evaluate((element) => ({ nav: element.getBoundingClientRect().right, total: element.querySelector('.kxed-pagination-total').getBoundingClientRect(), list: element.querySelector('.kxed-pagination-list').getBoundingClientRect() }))
+      const summary = JSON.stringify(boxes)
+      assert.ok(boxes.list.right <= viewport.width && boxes.nav <= viewport.width, summary)
+      assert.ok(boxes.total.bottom <= boxes.list.top || boxes.total.right <= boxes.list.left, summary)
+      assert.ok((await horizontalOverflow(page)) <= 0)
     })
   })
 }
