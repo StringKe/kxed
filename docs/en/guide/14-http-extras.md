@@ -390,6 +390,8 @@ The argument is ordered by server preference: each type takes the q value of the
 
 To validate a form before it is submitted, the front end sends the request to the same route with the header `Precognition: true`. A handler whose parameter is `Valid<..>` needs no change: a validation failure still returns 422 with `violations`; a pass returns 204 with `Precognition-Success: true` and the handler does not run, so there are no side effects; a body or query string that fails to parse is still the usual 400 or 415. `Precognition-Validate-Only` field filtering is not supported; the front end picks the errors to show from the `fields` of the 422 by field name.
 
+Both the 204 and the 422 carry `Precognition: true` and `Vary: Precognition`, so a shared cache does not treat the 204 as an ordinary GET result. When a `Valid<Query>` and a body `Valid` are combined, a request with a body is answered 204 by the body one, so the body parameter must be a `Valid` too and both are checked before the 204. A parameter written as `Result<Valid<..>, ValidationRejection>` lets the handler run, so that form does not support early validation unless the rejection is returned as is.
+
 ## Reference
 
 - [SPEC section 5.1](../../SPEC.md#51-http): the contract of SSE, uploads and static files

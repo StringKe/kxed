@@ -192,7 +192,7 @@ fn installed_messages_rewrite_every_violation_once_per_request() {
     let signup = Signup {
         username: "al".to_owned(),
     };
-    let rejection = check(&signup, Some(localizer), false).unwrap_err();
+    let rejection = check(&signup, Some(localizer), false, false).unwrap_err();
     assert_eq!(rejection.violations()[0].message(), "zh-CN:length_min");
     assert_eq!(rejection.app_err().field_errors()[0].1, "zh-CN:length_min");
 }

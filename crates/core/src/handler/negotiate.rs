@@ -42,7 +42,7 @@ impl Range<'_> {
     }
 
     fn specificity(&self, offered: &str) -> Option<u8> {
-        let (kind, subtype) = offered.split_once('/')?;
+        let (kind, subtype) = offered.split(';').next()?.trim().split_once('/')?;
         match (self.kind, self.subtype) {
             ("*", "*") => Some(0),
             (range, "*") if range.eq_ignore_ascii_case(kind) => Some(1),

@@ -390,6 +390,8 @@ let app = App::new().plugin(ObjectStorePlugin::new()).routes(|router| {
 
 前端想在提交之前先校验表单时，请求带 `Precognition: true` 头发到同一条路由。参数写 `Valid<..>` 的 handler 不用改：校验失败照常返回 422 与 `violations`；校验通过返回 204 与 `Precognition-Success: true`，handler 不执行，没有副作用；请求体或查询串解析失败仍是原来的 400 或 415。不支持 `Precognition-Validate-Only` 按字段过滤，前端从 422 的 `fields` 里按字段名取要显示的错误。
 
+204 与 422 都带 `Precognition: true` 和 `Vary: Precognition`，共享缓存不会把 204 当成普通 GET 的结果。Query 与请求体的 `Valid` 并用时，带请求体的请求由请求体那个 `Valid` 回 204，所以请求体参数也要写 `Valid`，两个都校验过才回 204。参数写成 `Result<Valid<..>, ValidationRejection>` 时 handler 照常执行，这种写法不支持提前校验，要原样返回拒绝才是 204。
+
 ## 参考
 
 - [SPEC 第 5.1 节](../SPEC.md#51-http)：SSE、上传与静态文件的合同

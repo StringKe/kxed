@@ -92,3 +92,77 @@ async fn requests_without_precognition_run_the_handler() {
     }
     assert_eq!(calls.load(Ordering::SeqCst), 2);
 }
+
+#[tokio::test]
+async fn precognitive_responses_carry_precognition_and_vary_headers() {
+    let calls = Arc::new(AtomicUsize::new(0));
+    let router = router(&calls);
+    let passed = send(&router, "/signup", Some("true"), r#"{"username":"alice"}"#).await;
+    let failed = send(&router, "/signup", Some("true"), r#"{"username":"ab"}"#).await;
+    for response in [passed, failed] {
+        assert_eq!(response.headers()["precognition"], "true");
+        assert_eq!(response.headers()["vary"], "Precognition");
+    }
+    let plain = send(&router, "/signup", None, r#"{"username":"ab"}"#).await;
+    assert!(plain.headers().get("precognition").is_none());
+}
+
+#[tokio::test]
+async fn every_valid_parameter_is_checked_before_the_204() {
+    let calls = Arc::new(AtomicUsize::new(0));
+    let both_calls = calls.clone();
+    let router = Router::new().route(
+        "/both",
+        post(
+            move |Valid(Query(query)): Valid<Query<Signup>>,
+                  Valid(Json(body)): Valid<Json<Signup>>| async move {
+                both_calls.fetch_add(1, Ordering::SeqCst);
+                format!("{}{}", query.username, body.username)
+            },
+        ),
+    );
+    let invalid_body = send(
+        &router,
+        "/both?username=alice",
+        Some("true"),
+        r#"{"username":"ab"}"#,
+    )
+    .await;
+    assert_eq!(invalid_body.status(), StatusCode::UNPROCESSABLE_ENTITY);
+    let invalid_query = send(
+        &router,
+        "/both?username=ab",
+        Some("true"),
+        r#"{"username":"alice"}"#,
+    )
+    .await;
+    assert_eq!(invalid_query.status(), StatusCode::UNPROCESSABLE_ENTITY);
+    let passed = send(
+        &router,
+        "/both?username=alice",
+        Some("true"),
+        r#"{"username":"alice"}"#,
+    )
+    .await;
+    assert_eq!(passed.status(), StatusCode::NO_CONTENT);
+    assert_eq!(passed.headers()["precognition-success"], "true");
+    assert_eq!(calls.load(Ordering::SeqCst), 0);
+}
+
+#[tokio::test]
+async fn a_result_parameter_runs_the_handler_and_the_rejection_still_answers_204() {
+    let router = Router::new().route(
+        "/signup",
+        post(
+            |valid: Result<Valid<Json<Signup>>, ValidationRejection>| async move {
+                match valid {
+                    Ok(_) => StatusCode::OK.into_response(),
+                    Err(rejection) => rejection.into_response(),
+                }
+            },
+        ),
+    );
+    let response = send(&router, "/signup", Some("true"), r#"{"username":"alice"}"#).await;
+    assert_eq!(response.status(), StatusCode::NO_CONTENT);
+    assert_eq!(response.headers()["precognition-success"], "true");
+}

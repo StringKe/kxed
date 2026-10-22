@@ -9,8 +9,9 @@ use crate::handler::violation::{validation_failed, Localizer};
 use crate::handler::{AppErr, FieldViolation, Form, Json, Query, ValidationMessages};
 use crate::AppCtx;
 use axum::extract::{FromRequest, FromRequestParts, Request};
+use axum::http::header::{CONTENT_LENGTH, CONTENT_TYPE, TRANSFER_ENCODING, VARY};
 use axum::http::request::Parts;
-use axum::http::{HeaderMap, HeaderName, StatusCode};
+use axum::http::{HeaderMap, HeaderName, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use serde::de::DeserializeOwned;
 
@@ -21,6 +22,15 @@ fn precognitive(headers: &HeaderMap) -> bool {
     headers
         .get(PRECOGNITION)
         .is_some_and(|value| value.as_bytes().eq_ignore_ascii_case(b"true"))
+}
+
+// 带请求体的请求把短路留给请求体里的 `Valid`，Query 与请求体并用时两者都要校验过才回 204。
+fn has_body(headers: &HeaderMap) -> bool {
+    headers.contains_key(CONTENT_TYPE)
+        || headers.contains_key(TRANSFER_ENCODING)
+        || headers
+            .get(CONTENT_LENGTH)
+            .is_some_and(|length| length.as_bytes() != b"0")
 }
 
 /// 解析并校验通过的请求数据。
@@ -50,12 +60,12 @@ pub fn validation_error(report: &garde::Report) -> AppErr {
     validation_failed(violations)
 }
 
-/// 请求带 `Precognition: true` 时校验通过也以拒绝返回：204 加 `Precognition-Success: true`，handler 不执行；校验失败仍是 422。
 /// `Valid<..>` 的拒绝：解析失败只带 [`AppErr`]；校验失败另带逐条 [`FieldViolation`]，响应体多一个 `violations` 数组。
-/// `?` 经 `From` 转成 `AppErr` 时两者都保留。
+/// `Precognition: true` 请求校验通过时也以它返回 204，见 HTTP 扩展教程「提前校验」。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ValidationRejection {
     error: Box<AppErr>,
+    precognitive: bool,
     precognition_passed: bool,
 }
 
@@ -64,6 +74,7 @@ impl ValidationRejection {
     pub fn new(violations: impl IntoIterator<Item = FieldViolation>) -> Self {
         Self {
             error: Box::new(validation_failed(violations.into_iter().collect())),
+            precognitive: false,
             precognition_passed: false,
         }
     }
@@ -103,6 +114,7 @@ impl ValidationRejection {
     fn precognition_passed() -> Self {
         Self {
             error: Box::new(AppErr::new(StatusCode::NO_CONTENT, "")),
+            precognitive: true,
             precognition_passed: true,
         }
     }
@@ -112,6 +124,7 @@ impl From<AppErr> for ValidationRejection {
     fn from(error: AppErr) -> Self {
         Self {
             error: Box::new(error),
+            precognitive: false,
             precognition_passed: false,
         }
     }
@@ -133,10 +146,21 @@ impl std::error::Error for ValidationRejection {}
 
 impl IntoResponse for ValidationRejection {
     fn into_response(self) -> Response {
-        if self.precognition_passed {
-            return (StatusCode::NO_CONTENT, [(PRECOGNITION_SUCCESS, "true")]).into_response();
+        let mut response = if self.precognition_passed {
+            let mut response = StatusCode::NO_CONTENT.into_response();
+            response
+                .headers_mut()
+                .insert(PRECOGNITION_SUCCESS, HeaderValue::from_static("true"));
+            response
+        } else {
+            (*self.error).into_response()
+        };
+        if self.precognitive {
+            let headers = response.headers_mut();
+            headers.insert(PRECOGNITION, HeaderValue::from_static("true"));
+            headers.append(VARY, HeaderValue::from_static("Precognition"));
         }
-        (*self.error).into_response()
+        response
     }
 }
 
@@ -144,6 +168,7 @@ fn check<T>(
     value: &T,
     localizer: Option<Localizer>,
     precognitive: bool,
+    defer: bool,
 ) -> Result<(), ValidationRejection>
 where
     T: garde::Validate,
@@ -154,10 +179,13 @@ where
             if let Some(localizer) = localizer {
                 localizer.rewrite(&mut violations);
             }
-            ValidationRejection::new(violations)
+            ValidationRejection {
+                precognitive,
+                ..ValidationRejection::new(violations)
+            }
         })
         .and_then(|()| {
-            if precognitive {
+            if precognitive && !defer {
                 Err(ValidationRejection::precognition_passed())
             } else {
                 Ok(())
@@ -177,7 +205,7 @@ where
         let localizer = Localizer::of(request.extensions(), request.headers());
         let precognitive = precognitive(request.headers());
         let Json(value) = Json::<T>::from_request(request, state).await?;
-        check(&value, localizer, precognitive)?;
+        check(&value, localizer, precognitive, false)?;
         Ok(Self(Json(value)))
     }
 }
@@ -194,7 +222,7 @@ where
         let localizer = Localizer::of(request.extensions(), request.headers());
         let precognitive = precognitive(request.headers());
         let Form(value) = Form::<T>::from_request(request, state).await?;
-        check(&value, localizer, precognitive)?;
+        check(&value, localizer, precognitive, false)?;
         Ok(Self(Form(value)))
     }
 }
@@ -213,6 +241,7 @@ where
             &value,
             Localizer::of(&parts.extensions, &parts.headers),
             precognitive(&parts.headers),
+            has_body(&parts.headers),
         )?;
         Ok(Self(Query(value)))
     }

@@ -84,3 +84,20 @@ async fn extractor_joins_repeated_accept_headers() {
     let accepts = Accepts::from_request_parts(&mut parts, &()).await.unwrap();
     assert_eq!(accepts.negotiate(&OFFERED).unwrap(), "application/json");
 }
+
+#[test]
+fn offered_parameters_are_ignored_when_matching() {
+    let accepts = Accepts::new(Some("text/html"));
+    assert_eq!(
+        accepts
+            .negotiate(&["application/json", "text/html; charset=utf-8"])
+            .unwrap(),
+        "text/html; charset=utf-8"
+    );
+    assert_eq!(
+        Accepts::new(Some("text/*;q=0.5, application/json;q=0.1"))
+            .negotiate(&["application/json", "text/html;charset=utf-8"])
+            .unwrap(),
+        "text/html;charset=utf-8"
+    );
+}
