@@ -89,8 +89,10 @@
   line-height: var(--kxed-line-height-lg);
 }
 
+/* 只写 extra 不写标题时头部只有它一个子元素，自动外边距把它推到行尾（RTL 下是左端），与带标题时同一位置。 */
 .kxed-card-extra {
   flex: none;
+  margin-inline-start: auto;
   color: var(--kxed-muted);
   font-size: var(--kxed-font-size-sm);
 }

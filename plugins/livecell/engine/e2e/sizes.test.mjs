@@ -112,6 +112,35 @@ test('a md button in the card extra keeps the header at the height of its tier',
   })
 })
 
+// 没有标题时 extra 是头部唯一的子元素，仍贴头部行尾的内边距；卡片改成从右到左书写时贴左端。正文比按钮宽，卡片宽度不等于 extra 宽度。
+test('an extra without a title sits at the end of the card header in both writing directions', async () => {
+  await within(await open(browser, '/sizes', LIGHT), async (page) => {
+    const edges = await page.evaluate(() =>
+      ['xs', 'sm', 'md', 'lg'].flatMap((tier) => {
+        const card = document.querySelector(`[data-size-sample="card-extra-only-${tier}"] .kxed-card`)
+        const measure = (direction) => {
+          card.dir = direction
+          const header = card.querySelector('.kxed-card-header')
+          const style = getComputedStyle(header)
+          const box = header.getBoundingClientRect()
+          const extra = card.querySelector('.kxed-card-extra').getBoundingClientRect()
+          const gap = direction === 'rtl' ? extra.left - (box.left + Number.parseFloat(style.paddingLeft)) : box.right - Number.parseFloat(style.paddingRight) - extra.right
+          const content = box.width - Number.parseFloat(style.paddingLeft) - Number.parseFloat(style.paddingRight)
+          return { tier, direction, gap: Math.round(gap), spare: Math.round(content - extra.width) }
+        }
+        const measured = [measure('ltr'), measure('rtl')]
+        card.removeAttribute('dir')
+        return measured
+      }),
+    )
+    const summary = JSON.stringify(edges)
+    for (const { gap, spare } of edges) {
+      assert.equal(gap, 0, summary)
+      assert.ok(spare > 0, summary)
+    }
+  })
+})
+
 // Panel 顶栏同一行的控件取同一档：折叠键、租户切换、用户菜单与主题切换的外框等高。
 test('every control in the panel topbar row has the same height', async () => {
   await within(await open(browser, '/panel', LIGHT), async (page) => {

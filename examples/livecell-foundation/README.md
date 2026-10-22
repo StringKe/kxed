@@ -123,7 +123,7 @@ Release plan 由 `table::tree_records` 把平铺任务按 `parent` 嵌成树：�
 
 ### `/sizes` 展示组件的四档尺寸
 
-每个组件一行，依次是 xs、sm、md、lg。xs 与 sm 同大，md 与 lg 逐档变大：Badge 与 Tag 高 18、18、22、26px，Avatar 边长 26、26、38、56px，Spin 加载环 22、22、36、44px，线型进度条的轨道高 4、4、8、12px，环形、仪表盘与 RingProgress 宽 80、80、120、160px，Descriptions 的条目行距 8、8、16、24px。Tabs 页签与同档按钮同高，24、30、36、42px；Collapse 标题行与 Menu 菜单项高 30、30、32、40px，菜单面板收起时量菜单项的 min-height。
+每个组件一行，依次是 xs、sm、md、lg。xs 与 sm 同大，md 与 lg 逐档变大：Badge 与 Tag 高 18、18、22、26px，Avatar 边长 26、26、38、56px，Spin 加载环 22、22、36、44px，线型进度条的轨道高 4、4、8、12px，环形、仪表盘与 RingProgress 宽 80、80、120、160px，Descriptions 的条目行距 8、8、16、24px。Tabs 页签与同档按钮同高，24、30、36、42px；Collapse 标题行与 Menu 菜单项高 30、30、32、40px，菜单面板收起时量菜单项的 min-height。只写 extra 不写标题的 Card 一行里，Refresh 按钮贴头部右端的内边距。
 
 ### `/private` topic 授权
 

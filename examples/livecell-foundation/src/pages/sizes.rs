@@ -1,4 +1,4 @@
-//! 尺寸页：Badge、Tag、Avatar、Spin、Progress（线型、环形、仪表盘）、RingProgress、Descriptions、Tabs、Collapse、Menu、Card（另有一组 extra 放 md 按钮）与 Timeline
+//! 尺寸页：Badge、Tag、Avatar、Spin、Progress（线型、环形、仪表盘）、RingProgress、Descriptions、Tabs、Collapse、Menu、Card（另有一组 extra 放 md 按钮、一组只有 extra 没有标题）与 Timeline
 //! 各按 xs、sm、md、lg 四档渲染一遍，每个样本带 `data-size-sample="{组件}-{档位}"`，浏览器回归据此核对 xs 不大于 sm，sm、md、lg 逐档变大。
 
 use kxed::plugins::livecell::elements::{HtmlDiv, HtmlH1, HtmlH2, HtmlSection, ToHtml};
@@ -99,6 +99,14 @@ impl LiveComponent for SizesPage {
                         .title("Disk")
                         .extra(Button::make("Refresh").render())
                         .child(Html::text("72% used"))
+                        .size(size),
+                )
+            }))
+            .child(ladder("card-extra-only", |size| {
+                ctx.render(
+                    Card::make()
+                        .extra(Button::make("Refresh").render())
+                        .child(Html::text("Disk usage across all volumes: 72% used"))
                         .size(size),
                 )
             }))

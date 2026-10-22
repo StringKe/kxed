@@ -1149,6 +1149,7 @@
 
 ### 修复
 
+- SDUI `Card` 只写 `extra` 不写标题时，extra 不再落在头部左侧：`.kxed-card-extra` 带 `margin-inline-start: auto`，贴头部行尾的内边距，从右到左书写时贴左端。见 [SDUI 的 Card](docs/SDUI.md#card)。
 - 「记住我」cookie 的持久期限从认证记录推出：记录新增 `AuthSessionInfo::remember`（旧记录读回为 false），`login`、`cycle_session` 与 `change_session_tenant` 轮换 cookie ID 时按这个 cookie 上带标记的记录重写持久期限。同一 cookie 上另一个 guard 已「记住我」登录时普通登录不再把 cookie 缩回 `session.expiry`，`server.http.handler_timeout` 到期时提前下发的新 ID cookie 带着持久 `Max-Age`，`change_session_tenant` 不再按剩余期限推断「记住我」；升级前签发的「记住我」记录剩余期限超过 `session_lifetime` 时换租户返回 400，重新登录一次即可，见 [认证合同](docs/AUTH.md#配置)。
 
 - `down --secret-stdin` 的输出不再回写操作者给的口令：`bypass` 字段只在 `--secret` 生成口令时给出放行路径，自选口令不进 stdout、`--json` 文档与 CI 日志。见 [维护模式](crates/kxed/src/protocol/http/maintenance/README.md)。

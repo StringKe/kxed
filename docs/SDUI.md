@@ -484,7 +484,7 @@ Widgets::make()
 
 ### Card
 
-`Card` 是内容卡片容器，对标 Ant Design Card 与 Mantine Card：标题、extra 操作区、封面图、正文子 schema、底部操作与加载骨架共用一套外壳。默认是 Mantine Card 的白底、描边、xs 阴影与 md 圆角，`bordered()` 去掉阴影只留描边，`hoverable()` 悬停时把阴影抬到 md。`loading(closure<bool>)` 为真时正文换成 `Skeleton`，标题、封面与 extra 不受影响。`size(Size)` 调头部高度、标题字号与内边距，信息密集的仪表盘取 sm，各档见[尺寸表](#尺寸体系)的卡片。`CardSection` 对应 Mantine 的 `Card.Section`：默认用负外边距贴满卡片宽度，`inherit_padding()` 保留内边距，`bordered()` 在上下加分隔线。
+`Card` 是内容卡片容器，对标 Ant Design Card 与 Mantine Card：标题、extra 操作区、封面图、正文子 schema、底部操作与加载骨架共用一套外壳。默认是 Mantine Card 的白底、描边、xs 阴影与 md 圆角，`bordered()` 去掉阴影只留描边，`hoverable()` 悬停时把阴影抬到 md。`loading(closure<bool>)` 为真时正文换成 `Skeleton`，标题、封面与 extra 不受影响。extra 总在头部行尾，只写 `extra` 不写标题时同样贴头部右端的内边距，从右到左书写时贴左端。`size(Size)` 调头部高度、标题字号与内边距，信息密集的仪表盘取 sm，各档见[尺寸表](#尺寸体系)的卡片。`CardSection` 对应 Mantine 的 `Card.Section`：默认用负外边距贴满卡片宽度，`inherit_padding()` 保留内边距，`bordered()` 在上下加分隔线。
 
 ```rust
 use kxed_livecell_sdui::{Card, CardSection, Schema, TextInput};
