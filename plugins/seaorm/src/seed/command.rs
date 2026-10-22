@@ -6,7 +6,7 @@ use kxed_core::command::{Cell, Command, Output, Table};
 use kxed_core::{AppCtx, AppErr};
 use std::sync::Arc;
 
-kxed_core::command_group!("db", "Seed the database");
+kxed_core::command_group!("db", "Seed the database and re-encrypt encrypted columns");
 
 #[derive(Command)]
 #[command(

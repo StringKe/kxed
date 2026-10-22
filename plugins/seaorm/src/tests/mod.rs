@@ -6,6 +6,7 @@ use kxed_core::ConfigLoader;
 use std::time::Duration;
 
 mod backend;
+mod encrypted;
 mod error;
 mod history;
 mod journal;

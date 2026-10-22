@@ -16,6 +16,7 @@ mod connect;
 mod connection;
 mod ctx;
 mod dialect;
+mod encrypted;
 pub mod fence;
 mod found;
 mod health;
@@ -44,6 +45,7 @@ pub use config::{DatabaseConfig, NamedConnection, SlowStatementLevel, SqliteJour
 pub use connection::AsConnection;
 pub use ctx::AppCtxDatabase;
 pub use dialect::dialect;
+pub use encrypted::Encrypted;
 pub use found::{Found, FoundWithTrashed, RouteBinding};
 pub use kxed_core::audit::SqlDialect;
 pub use kxed_plugin_seaorm_macros::audit;

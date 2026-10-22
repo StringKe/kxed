@@ -48,7 +48,7 @@ MAC 输入的每个字段带 8 字节长度前缀，并以用途域名开头（`
 签发与加密只用 `app.key`；验签按 `app.key`、`app.previous_keys` 顺序逐把尝试，解密按密文里的密钥编号选密钥。轮换步骤：
 
 1. 新 key 写进 `app.key`，旧 key 移进 `app.previous_keys`，全部进程滚动重启。
-2. 等旧 token、旧签名 URL 与旧 cookie 过期，或把需要长期保存的密文用新 key 重新加密。
+2. 等旧 token、旧签名 URL 与旧 cookie 过期，或把需要长期保存的密文用新 key 重新加密：SeaORM 的 `Encrypted<T>` 列逐列运行 `db rekey <entity> <column>`，都输出 `unreadable 0` 后再进行下一步。
 3. 从 `app.previous_keys` 删掉旧 key。删掉之后它签发与加密的内容一律验不过、解不开。
 
 从 `app.key` 派生子密钥的组件随同一组键轮换：session cookie 用旧 key 验过后在同一响应里按新 key 重签下发，登录态不中断；Fly 账户的 TOTP 密钥在本人下一次通过两步验证时按新 key 重新加密写回，第 3 步之前由运维运行 `fly totp rekey` 把其余账户一并重新加密，输出 `unreadable 0` 后再删旧 key；`AuthPlugin::with_accounts()` 账户表的 TOTP 密钥直接用 `app.key` 这组键加密，同样在本人通过两步验证时写回，删旧 key 前运行 `auth totp rekey`，输出 `unreadable 0` 后再删；Livecell 上传 token 存在业务记录里，旧 key 签发的 token 在旧 key 删掉后按 404 处理，还有记录引用它们时保留旧 key。

@@ -155,6 +155,7 @@ order  7
 |---|---|---|
 | `migrate status`、`migrate up`、`migrate down`、`migrate reset`、`migrate refresh`、`migrate fresh` | `SeaOrmPlugin`，另需 `seaorm-migration` feature | 列出迁移与状态，应用待执行的迁移，回滚最近应用的迁移，回滚全部，回滚全部后重新应用，删掉业务表后重新应用；后四条是破坏性命令，`down`、`reset` 与 `refresh` 只回滚实现了 `down` 的迁移，`fresh` 不动 `kxed_` 前缀的框架表，`refresh` 与 `fresh` 带 `--seed` 时接着执行 seeder |
 | `db seed` | `SeaOrmPlugin` | 按登记顺序执行 `SeaOrmPlugin::seed` 登记的 seeder，`--class <NAME>` 只执行一个；破坏性命令，任一 seeder 失败时这次运行写的数据回滚 |
+| `db rekey` | `SeaOrmPlugin` | 轮换 `app.key` 后把 `<ENTITY>` 表 `<COLUMN>` 列里只有旧密钥解得开的 `Encrypted` 值按当前密钥重新加密，`--purpose` 缺省 `<ENTITY>.<COLUMN>`，`--key` 是分页用的主键列、缺省 `id`；破坏性命令，输出 `rekeyed` 与 `unreadable`，重跑不再改写，`unreadable 0` 之后才删旧 key |
 | `search status` | `SearchPlugin` | 各索引的同步积压、死信与最近一次导入 |
 | `search dead list`、`search dead retry` | `SearchPlugin` | 按 id 分页列出一个索引里自动重试已放弃的变更（`--json` 是 `{items, next}`）；`search dead retry <index> <id>...` 或 `search dead retry <index> --all [--after <id>]` 把它们放回 outbox 重新同步，输出 `{index, retried, next}`；`--all` 一次至多 10000 条，结果的 `next` 非空时用 `--all --after <next>` 续接 |
 | `search relay run` | `SearchPlugin` | 领取并处理一批 outbox 变更 |

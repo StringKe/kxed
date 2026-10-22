@@ -658,6 +658,46 @@ impl MigratorTrait for Migrator {
 - `--lib` 带上归还检查、探测、启动取消、语句期限与并发迁移的真实库用例；`testing` feature 带上 `src/testing/` 里 `TestDatabase` 的隔离与删除、独立库上的 keyset 翻页与 `fresh`，这时 URL 的用户要有建库权限。
 - 设置 `KXED_TEST_SEAORM_DIALECT`（`Postgres`、`MySql` 或 `TiDb`）时测试先断言 `dialect` 检测结果与之相同。测试会删除并重建 `kxed_audit_posts`、`kxed_audit_tickets`、`kxed_audit_notes`、`kxed_audit_legacy`、`kxed_history_docs` 与 `kxed_audit_log`。
 
+## 加密列
+
+手机号、证件号这类要在数据库里加密存放的列用字段类型 `Encrypted<T>`：列是 TEXT，内容是 `ctx.crypto()?` 输出的 base64url 密文，明文按 JSON 序列化。加解密由调用方显式写，不挂自动 hook。
+
+```rust
+use kxed_core::crypto::AppCtxCrypto;
+use kxed_core::{AppCtx, AppErr};
+use kxed_plugin_seaorm::sea_orm::{self, entity::prelude::*};
+use kxed_plugin_seaorm::Encrypted;
+
+#[derive(Clone, Debug, PartialEq, DeriveEntityModel)]
+#[sea_orm(table_name = "customers")]
+pub struct Model {
+    #[sea_orm(primary_key)]
+    pub id: i64,
+    #[sea_orm(column_type = "Text")]
+    pub phone: Encrypted<String>,
+}
+
+#[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]
+pub enum Relation {}
+
+impl ActiveModelBehavior for ActiveModel {}
+
+fn phone_of(ctx: &AppCtx, customer: &Model) -> Result<String, AppErr> {
+    Ok(customer.phone.open(&ctx.crypto()?, "customers.phone")?)
+}
+
+fn sealed_phone(ctx: &AppCtx, phone: &str) -> Result<Encrypted<String>, AppErr> {
+    Ok(Encrypted::seal(&ctx.crypto()?, "customers.phone", &phone.to_owned())?)
+}
+# fn main() {}
+```
+
+- `purpose` 由调用方按列取名，写成 `<表>.<列>` 时 `db rekey` 不用另传 `--purpose`。它进认证数据，一列的密文贴到另一列解不开。
+- 加密只用当前 `app.key`，解密也认 `app.previous_keys` 里的旧 key。没有一把 key 解得开、内容被改或 `purpose` 不对时 `open` 返回 `CryptoError::Invalid`，`?` 成 `AppErr` 是 400 `decrypt_failed`，不 panic；库里的值解不开通常是删早了旧 key。
+- 字段要写 `#[sea_orm(column_type = "Text")]`；可空列写 `Option<Encrypted<T>>`。密文不能用于等值查询、排序或唯一索引，同一明文每次加密结果都不同。
+
+轮换 `app.key` 时，新 key 写进 `app.key`、旧 key 移进 `app.previous_keys` 并滚动重启全部进程之后，对每个加密列运行一次破坏性命令 `./app db rekey <entity> <column>`（`<entity>` 是表名）。它按 `--key` 指定的主键列（缺省 `id`，支持整数、UUID 与字符串主键）每页 500 行游标分页，只有旧 key 解得开的值按当前 key 重新加密，以库里仍是读到的那份密文为条件写回，输出 `rekeyed` 与 `unreadable`；重跑不再改写。每个加密列都输出 `unreadable 0` 之后再从 `app.previous_keys` 删掉旧 key。
+
 ## 多租户作用域
 
 多个租户共用一张表、靠租户列区分时，用 `#[kxed_plugin_seaorm::tenant]` 声明租户列，列名缺省 `tenant_id`，别的列名写 `#[kxed_plugin_seaorm::tenant(column = "team_id")]`。实体上与 SeaORM 同名的默认写法从此都要先给租户：`Entity::find(&ctx)?`、`draft.insert(&ctx, db)`，不带租户的 `Entity::find()` 编译失败。开启任一 `seaorm-*` facade feature 时也可以写 `#[kxed::tenant]`，泛型代码用的 `insert_in`、`update_in`、`delete_in` 写 `use kxed::tenant::{delete_in, insert_in, update_in};`，`E::scoped` 所在的 `TenantScoped` 随 `kxed::prelude::*` 引入。
