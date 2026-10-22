@@ -37,7 +37,7 @@ fn sealed(environment: &str, key: &str) -> (tempfile::TempDir, PathBuf) {
 }
 
 fn load_error(loader: ConfigLoader) -> String {
-    let error = loader.load().err().expect("credentials must fail closed");
+    let error = loader.load().expect_err("credentials must fail closed");
     assert!(
         matches!(error, ConfigError::Credentials { .. }),
         "{error:?}"
