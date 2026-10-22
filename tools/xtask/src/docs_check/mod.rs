@@ -139,12 +139,12 @@ mod upgrading_duplicates;
 #[cfg(test)]
 mod upgrading_duplicates_tests;
 mod upgrading_history;
-mod upgrading_trace;
 #[cfg(test)]
 mod upgrading_history_tests;
 mod upgrading_links;
 #[cfg(test)]
 mod upgrading_links_tests;
+mod upgrading_trace;
 mod verification_claims;
 #[cfg(test)]
 mod verification_claims_tests;

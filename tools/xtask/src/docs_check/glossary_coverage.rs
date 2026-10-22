@@ -58,7 +58,11 @@ pub(super) fn declared_files(path: &str, source: &str, tracked: &Tracked) -> Vec
         if let Some(name) = name.filter(|name| !hidden && !name.starts_with("__")) {
             let flat = format!("{dir}/{name}.rs");
             let nested = format!("{dir}/{name}/mod.rs");
-            files.extend([flat, nested].into_iter().find(|file| tracked.is_file(file)));
+            files.extend(
+                [flat, nested]
+                    .into_iter()
+                    .find(|file| tracked.is_file(file)),
+            );
         }
         if !line.trim().is_empty() && !line.trim_start().starts_with("//") {
             hidden = false;
