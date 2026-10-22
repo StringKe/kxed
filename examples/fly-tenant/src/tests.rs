@@ -1,41 +1,48 @@
-//! 经应用的真实 router、认证中间件与限流器：`auth.toml` 只放行自助注册，邀请接口要求登录，收窄了 abilities 的 token 不能代登录者写入。
+//! 经应用的真实 router、认证中间件与限流器：`auth.toml` 只放行自助注册与 JSON 登录，邀请接口要求登录，收窄了 abilities 的 token 不能代登录者写入。
 
-use crate::{build_app, invite, seed, signup};
+use crate::{build_app, invite, login, seed, signup};
 use kxed::config::SecretString;
 use kxed::plugins::auth::{LoginOptions, LoginStep};
+use kxed::plugins::livecell::fly::seaorm::account::{totp_code, STEP_SECONDS};
 use kxed::plugins::livecell::Viewer;
 use kxed::prelude::*;
-use kxed::serde_json::json;
+use kxed::serde_json::{json, Value};
 use kxed::testing::TestApp;
+use std::path::Path;
 
 const TOTP_KEY: &str = "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f";
 const PASSWORD: &str = "fly-tenant-route-password";
 
-#[test]
-fn signup_is_anonymous_and_rate_limited_and_invite_needs_a_full_sign_in() {
-    let directory = tempfile::tempdir().unwrap();
-    let sqlite = |name: &str| {
-        format!(
-            "sqlite://{}?mode=rwc",
-            directory.path().join(name).display()
-        )
-    };
+fn loader(directory: &Path) -> ConfigLoader {
+    let url = format!(
+        "sqlite://{}?mode=rwc",
+        directory.join("fly.sqlite").display()
+    );
     let loader = ConfigLoader::new()
         .root(env!("CARGO_MANIFEST_DIR"))
         .environment("local")
         .unwrap()
         .read_dotenv(false)
         .read_process_environment(false);
-    let loader = kxed::testing::ephemeral(loader)
-        .with_override("database.url", sqlite("fly.sqlite"))
+    kxed::testing::ephemeral(loader)
+        .with_override("database.url", url)
         .unwrap()
         .with_override("fly.accounts.totp_key", TOTP_KEY)
-        .unwrap();
-    let runtime = kxed::tokio::runtime::Builder::new_multi_thread()
+        .unwrap()
+}
+
+fn runtime() -> kxed::tokio::runtime::Runtime {
+    kxed::tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()
-        .unwrap();
-    runtime.block_on(async {
+        .unwrap()
+}
+
+#[test]
+fn signup_is_anonymous_and_rate_limited_and_invite_needs_a_full_sign_in() {
+    let directory = tempfile::tempdir().unwrap();
+    let loader = loader(directory.path());
+    runtime().block_on(async {
         let app = TestApp::start(build_app(loader).unwrap()).await.unwrap();
         let ctx = AsRef::<AppCtx>::as_ref(&*app).clone();
         let accounts = ctx.fly_accounts().unwrap();
@@ -102,6 +109,57 @@ fn signup_is_anonymous_and_rate_limited_and_invite_needs_a_full_sign_in() {
         manager.post_json(&acme, &body).await.assert_status(204);
         let role = accounts.member_role_of(&erin_in_acme).await.unwrap();
         assert_eq!(role.as_deref(), Some("member"));
+        app.shutdown().await.unwrap();
+    });
+}
+
+/// 没启用 TOTP 的 alice 在密码一步就拿到 token，启用了的 dave 先拿 challenge、再用 TOTP 码换 token；凭据不符 401。
+/// 签出的是完整范围的 token，alice 带着它调邀请接口照常写入。
+#[test]
+fn json_login_issues_a_token_directly_or_after_the_totp_step() {
+    let directory = tempfile::tempdir().unwrap();
+    let loader = loader(directory.path());
+    runtime().block_on(async {
+        let app = TestApp::start(build_app(loader).unwrap()).await.unwrap();
+        let ctx = AsRef::<AppCtx>::as_ref(&*app).clone();
+        let accounts = ctx.fly_accounts().unwrap();
+        seed::demo_accounts(accounts.admin().unwrap(), PASSWORD)
+            .await
+            .unwrap();
+        let credentials = |username: &str, password: &str| {
+            json!({"username": username, "password": password, "tenant": "acme"})
+        };
+
+        app.post_json(login::ROUTE, &credentials("alice", "not-the-password"))
+            .await
+            .assert_status(401)
+            .assert_error_code("invalid_credentials");
+        let alice = app.post_json(login::ROUTE, &credentials("alice", PASSWORD)).await;
+        alice.assert_status(200);
+        let token = alice.json::<Value>()["token"].as_str().unwrap().to_owned();
+        let acme = invite::ROUTE.replace("{tenant}", "acme");
+        let bob = json!({"username": "bob", "role": "member"});
+        let manager = app.client().with_token(&token);
+        manager.post_json(&acme, &bob).await.assert_status(204);
+
+        let dave = app.post_json(login::ROUTE, &credentials("dave", PASSWORD)).await;
+        dave.assert_status(200);
+        let step: Value = dave.json();
+        assert!(step.get("token").is_none(), "{step}");
+        let challenge = step["two_factor"].as_str().unwrap().to_owned();
+        let wrong = json!({"challenge": challenge, "code": "not-a-code"});
+        app.post_json(login::TWO_FACTOR_ROUTE, &wrong)
+            .await
+            .assert_status(401)
+            .assert_error_code("invalid_two_factor");
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap();
+        let code = totp_code(seed::DAVE_TOTP_SECRET, now.as_secs() as i64 / STEP_SECONDS);
+        let right = json!({"challenge": challenge, "code": code});
+        let verified = app.post_json(login::TWO_FACTOR_ROUTE, &right).await;
+        verified.assert_status(200);
+        assert!(verified.json::<Value>()["token"].is_string());
         app.shutdown().await.unwrap();
     });
 }

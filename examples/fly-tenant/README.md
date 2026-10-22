@@ -90,9 +90,11 @@ target/debug/kxed-example-fly-tenant fly user disable bob
 
 页面之外另有一个 JSON 接口 `POST /api/t/{tenant}/invite`（`src/invite.rs`），请求体 `{"username": "carol", "role": "member"}`：handler 用参数 `RequestViewer` 取登录者，经 `admin_of`（`actor_of` 取调用者再交给 `admin_for`）按成员页同一组上限加入成员。未登录 401；别的用户体系、不是这个租户的 admin，或凭据是 abilities 不含 `*` 的 token 时是 403 `fly_account_denied`；成功 204。
 
-另一个 JSON 接口 `POST /api/signup`（`src/signup.rs`）是自助注册，请求体 `{"username": "erin", "password": "..."}`。它是示例里唯一由应用登记的匿名路由，写在 `config/auth.toml` 的 `anonymous_paths`。handler 用不带调用者的 `admin()` 只开户，不加入任何租户：把匿名访客加进 acme 这类承载业务数据的租户，等于把这个租户的订单开放给所有人。新账户登录后没有租户，打不开任何后台页，由租户管理员经上面的 invite 接口加入。按 `ClientIp` 限流，每个来源每分钟补 1 次、最多攒 3 次；缺省的进程内后端按进程计数，`security.rate_limit.backend = "redis"` 时全集群共享同一份额度。成功 201 返回账户 id，用户名被占用 409 `username_taken`，密码太短 422 `password_too_short`，超限 429 并带 `Retry-After`。注册只有开户一步写入，失败时不会留下半截的成员关系。
+另一个 JSON 接口 `POST /api/signup`（`src/signup.rs`）是自助注册，请求体 `{"username": "erin", "password": "..."}`，与下面的 JSON 登录一起写在 `config/auth.toml` 的 `anonymous_paths`。handler 用不带调用者的 `admin()` 只开户，不加入任何租户：把匿名访客加进 acme 这类承载业务数据的租户，等于把这个租户的订单开放给所有人。新账户登录后没有租户，打不开任何后台页，由租户管理员经上面的 invite 接口加入。按 `ClientIp` 限流，每个来源每分钟补 1 次、最多攒 3 次；缺省的进程内后端按进程计数，`security.rate_limit.backend = "redis"` 时全集群共享同一份额度。成功 201 返回账户 id，用户名被占用 409 `username_taken`，密码太短 422 `password_too_short`，超限 429 并带 `Retry-After`。注册只有开户一步写入，失败时不会留下半截的成员关系。
 
-照上文 [手动运行](#手动运行) 启动服务后，在另一个终端调用这两个接口。signup 匿名调用；invite 先按登录页的表单登录、把 session cookie 存进 `cookies.txt`，带 cookie 的写请求要带同源 `Origin`，否则 SecurityPlugin 的同源检查以 403 拒绝（规则见 [Security 的 CSRF](../../plugins/security/README.md)）：
+给 SPA 与移动端的 JSON 登录是 `POST /api/login` 与 `POST /api/login/two-factor`（`src/login.rs`），用 `ctx.fly_two_factor()?` 的 `login` 与 `verify` 完成密码一步与 TOTP 一步，验过签发 bearer token，写法见 [Fly 合同的账户与会话](../../docs/FLY.md#账户与会话)。密码一步的请求体是 `{"username": "alice", "password": "...", "tenant": "acme"}`：没启用 TOTP 的 alice 直接得到 `{"token": ".."}`，启用了 TOTP 的 dave 得到 `{"two_factor": "<challenge>"}`，再把 `{"challenge": "..", "code": ".."}` 交给第二步换 token。凭据不符 401 `invalid_credentials`，码不符 401 `invalid_two_factor`；第二步的失败与登录页的两步验证共用账户库里的同一份计数。
+
+照上文 [手动运行](#手动运行) 启动服务后，在另一个终端调用这些接口。signup 与 JSON 登录匿名调用；invite 先按登录页的表单登录、把 session cookie 存进 `cookies.txt`，带 cookie 的写请求要带同源 `Origin`，否则 SecurityPlugin 的同源检查以 403 拒绝（规则见 [Security 的 CSRF](../../plugins/security/README.md)）：
 
 ```bash
 : "${SEED_PASSWORD:?先 export SEED_PASSWORD=<运行 db seed 时 KXED__FLY_TENANT__SEED_PASSWORD 的值>}"
@@ -100,9 +102,16 @@ curl --silent --write-out ' %{http_code}\n' -H 'Content-Type: application/json' 
 CSRF=$(curl --silent --cookie cookies.txt --cookie-jar cookies.txt http://127.0.0.1:8080/account/login | sed -n 's/.*name="csrf" type="hidden" value="\([^"]*\)".*/\1/p')
 curl --silent --output /dev/null --cookie cookies.txt --cookie-jar cookies.txt -H 'Origin: http://127.0.0.1:8080' --data-urlencode "csrf=$CSRF" --data-urlencode username=alice --data-urlencode "password=$SEED_PASSWORD" http://127.0.0.1:8080/account/login
 curl --silent --output /dev/null --write-out '%{http_code}\n' --cookie cookies.txt -H 'Origin: http://127.0.0.1:8080' -H 'Content-Type: application/json' --data '{"username": "erin", "role": "member"}' http://127.0.0.1:8080/api/t/acme/invite
+curl --silent -H 'Content-Type: application/json' --data "{\"username\": \"alice\", \"password\": \"$SEED_PASSWORD\", \"tenant\": \"acme\"}" http://127.0.0.1:8080/api/login
+CHALLENGE=$(curl --silent -H 'Content-Type: application/json' --data "{\"username\": \"dave\", \"password\": \"$SEED_PASSWORD\", \"tenant\": \"acme\"}" http://127.0.0.1:8080/api/login | sed -n 's/.*"two_factor":"\([^"]*\)".*/\1/p')
+curl --silent -H 'Content-Type: application/json' --data "{\"challenge\": \"$CHALLENGE\", \"code\": \"$(oathtool --totp -b NN4GKZBNMZWHSLLUMVXGC3TUFVSGC5TF)\"}" http://127.0.0.1:8080/api/login/two-factor
 ```
 
-先在这个终端 `export SEED_PASSWORD=` 运行 `db seed` 时 `KXED__FLY_TENANT__SEED_PASSWORD` 的值（没设时第一行报错提示，这时不要继续往下贴），alice 用它登录；signup 那一行输出账户 id 与 `201`，最后一行输出 `204`。`src/tests.rs` 经应用的真实 router、认证中间件与限流器覆盖这些结局：signup 的 201、409、422 与带 `Retry-After` 的 429，invite 未登录的 401、收窄 token 与别的租户的 403，以及 alice 的 204；`src/orders/tests/signup.rs` 确认新账户在 acme 没有角色、读不到 acme 的订单。
+先在这个终端 `export SEED_PASSWORD=` 运行 `db seed` 时 `KXED__FLY_TENANT__SEED_PASSWORD` 的值（没设时第一行报错提示，这时不要继续往下贴），alice 与 dave 用它登录；signup 那一行输出账户 id 与 `201`，invite 那一行输出 `204`，alice 的 JSON 登录输出 `{"token":"..."}`，最后一行用 dave 的 TOTP 码换出 token。
+
+`NN4GKZBNMZWHSLLUMVXGC3TUFVSGC5TF` 是 `src/seed.rs` 里 `DAVE_TOTP_SECRET` 的 base32 写法，没有 `oathtool` 时把它加进验证器 App，用 App 显示的 6 位码替换那一段。
+
+`src/tests.rs` 经应用的真实 router、认证中间件与限流器覆盖这些结局：signup 的 201、409、422 与带 `Retry-After` 的 429，invite 未登录的 401、收窄 token 与别的租户的 403，以及 alice 的 204；JSON 登录的 alice 直接得到 token、dave 先得到 challenge 再换 token、错误凭据 401；`src/orders/tests/signup.rs` 确认新账户在 acme 没有角色、读不到 acme 的订单。
 
 订单是 SeaORM 实体 `fly_orders`（`src/orders/entity.rs`）。新建、修改与删除走 `SeaOrmStore`：新建的 `DataScope` 固定租户与创建者，改删的 `DataScope` 在租户条件上再 `restrict`「创建者本人或本租户 admin」，admin 判定是写语句里的 `EXISTS` 子查询。先查权限再写的中间窗口里即使成员关系被撤销，写入也不会越权落地。列表与详情用同一实体按租户过滤，并经 `find_also_related` 带出创建者的显示名。
 
@@ -149,6 +158,7 @@ SQLite 只适合同一台机器上的多个进程。跨机器部署时把 `seaor
 ## 关键代码
 
 - `src/main.rs`：Panel 文案目录、插件组装与 Panel 注册。全部 plugin 直接注册，`config check` 预检判定它们的实例级配置（上传上限、语言清单、CSP、TOTP 加密密钥）。`FlyAccountPlugin::seaorm` 同时承担 Session、Auth 与成员角色授权，审计 id 类型取 `audit.actor_id_type`；订单 Resource 要连上库才能构造，所以写在它的 `with_panels` 回调里，回调在 start 时拿到账户句柄与连接池，经 `LivecellRuntime` 句柄注册 Panel。`routes` 这类离线命令不执行 start，所以列出 `/account/*` 账户路由而不列出 Panel 页面。`auth.default_policy` 保持默认的要求登录，`/account` 下的账户路由由 `FlyAccountPlugin` 逐条登记为匿名路径，`config/auth.toml` 只把自助注册 `/api/signup` 登记为匿名，Panel 与其余新增路由（包括挂在 `/account` 下的）都要求登录。应用新增的 handler 里写 `ctx.require_role("admin").await?`，判的就是当前租户的成员角色。
+- `src/login.rs`：JSON 两步登录的两条路由，经 `ctx.fly_two_factor()?` 做密码一步与 TOTP 一步，验过签发 bearer token。
 - `src/home.rs`：首页的 `DashboardContract` 与一块 `DashboardWidget`，`load` 经 `Orders::summary` 按可信 viewer 取出类型化的读数（`Data` 是 `Summary` 加列表地址），`build` 用它同步组装 `StatWidget`。
 - `src/db/`：`Migrator` 与迁移锁，账户表在订单表之前。
 - `src/roles.rs`：业务租户的 `TenantRoles` 与运维角色名，成员页与用户管理页按它们判定。
