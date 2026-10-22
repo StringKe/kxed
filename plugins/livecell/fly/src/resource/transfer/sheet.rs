@@ -9,10 +9,12 @@ pub const MAX_IMPORT_BYTES: usize = 2 * 1024 * 1024;
 pub const MAX_IMPORT_ROWS: usize = 1000;
 const BOM: &[u8] = b"\xEF\xBB\xBF";
 
-/// 一份已解析的导入文件：列名行之后的每一行带着它在文件里的起始行号（列名行是第 1 行）。
+/// 一份已解析的导入文件：列名行与之后的每一行都带着它在文件里的起始行号（文件第一行是第 1 行，`\r\n`、`\n`、`\r` 都算换行），
+/// 带换行的引号单元格按起始行计，所以数据行号严格递增但不一定逐行加 1。
 #[derive(Debug)]
 pub(crate) struct Sheet {
     pub header: Vec<String>,
+    pub header_line: u64,
     pub rows: Vec<SheetRow>,
 }
 
@@ -47,53 +49,83 @@ pub(crate) fn parse(bytes: &[u8]) -> Result<Sheet, SheetError> {
         Some(record) => record.map_err(classify)?,
         None => return Err(SheetError::NoHeader),
     };
-    let mut quotes = Quotes::new(bytes, &header);
+    let mut scan = Scan::new(bytes);
+    let header_line = scan.start(&header);
     let header = columns(&header)?;
     let mut rows = Vec::new();
     for record in records {
         let record = record.map_err(classify)?;
-        quotes.next(&record)?;
+        let line = scan.next(&record)?;
         if rows.len() == MAX_IMPORT_ROWS {
             return Err(SheetError::TooManyRows);
         }
-        let line = record.position().map_or(0, csv::Position::line);
         let cells = record.iter().map(str::to_owned).collect();
         rows.push(SheetRow { line, cells });
     }
-    quotes.finish()?;
-    Ok(Sheet { header, rows })
+    scan.finish()?;
+    Ok(Sheet {
+        header,
+        header_line,
+        rows,
+    })
 }
 
-/// csv 读到文件末尾仍在引号里时不报错，未闭合的引号会把之后的行并进一个单元格；合法的一行里 `"` 总是成对出现，
-/// 所以逐行按原始字节数引号，奇数就按引号不配对拒绝整个文件。
-struct Quotes<'a> {
+/// 行号与引号配对都按原始字节自己数：csv 把 `\r\n` 的 `\n` 记到下一条记录里，`\r\n` 文件的数据行号会少 1；
+/// csv 读到文件末尾仍在引号里时也不报错，未闭合的引号会把之后的行并进一个单元格。合法的一条记录里 `"` 总是成对出现，
+/// 所以逐条数引号，奇数就按引号不配对拒绝整个文件。
+struct Scan<'a> {
     bytes: &'a [u8],
+    counted: usize,
+    lines: u64,
     start: usize,
     line: u64,
 }
 
-impl<'a> Quotes<'a> {
-    fn new(bytes: &'a [u8], first: &StringRecord) -> Self {
-        let position = first.position();
+impl<'a> Scan<'a> {
+    fn new(bytes: &'a [u8]) -> Self {
         Self {
             bytes,
-            start: position.map_or(0, |at| at.byte() as usize),
-            line: position.map_or(1, csv::Position::line),
+            counted: 0,
+            lines: 1,
+            start: 0,
+            line: 1,
         }
     }
 
-    fn next(&mut self, record: &StringRecord) -> Result<(), SheetError> {
-        let Some(position) = record.position() else {
-            return Ok(());
-        };
-        self.check(position.byte() as usize)?;
-        self.start = position.byte() as usize;
-        self.line = position.line();
-        Ok(())
+    /// 记录的起始行：从 csv 给的字节位置跳过前一条留下的换行与被跳过的空行，再数到这里为止的换行。
+    fn start(&mut self, record: &StringRecord) -> u64 {
+        let mut at = record.position().map_or(0, |at| at.byte() as usize);
+        while matches!(self.bytes.get(at), Some(b'\r' | b'\n')) {
+            at += 1;
+        }
+        self.count_to(at);
+        self.start = at;
+        self.line = self.lines;
+        self.line
+    }
+
+    fn next(&mut self, record: &StringRecord) -> Result<u64, SheetError> {
+        let end = record
+            .position()
+            .map_or(self.start, |at| at.byte() as usize);
+        self.check(end)?;
+        Ok(self.start(record))
     }
 
     fn finish(&self) -> Result<(), SheetError> {
         self.check(self.bytes.len())
+    }
+
+    fn count_to(&mut self, end: usize) {
+        let end = end.min(self.bytes.len()).max(self.counted);
+        for index in self.counted..end {
+            let byte = self.bytes[index];
+            let crlf = byte == b'\r' && self.bytes.get(index + 1) == Some(&b'\n');
+            if byte == b'\n' || (byte == b'\r' && !crlf) {
+                self.lines += 1;
+            }
+        }
+        self.counted = end;
     }
 
     fn check(&self, end: usize) -> Result<(), SheetError> {

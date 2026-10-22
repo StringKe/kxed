@@ -15,11 +15,19 @@ pub fn import_csv(data: &[u8]) -> bool {
         .header
         .iter()
         .all(|name| !name.trim().is_empty() && name.trim() == name));
-    let mut previous = 1;
+    assert!(sheet.header_line >= 1);
+    let lines = 1
+        + data.iter().filter(|byte| **byte == b'\n').count() as u64
+        + data
+            .windows(2)
+            .filter(|pair| pair[0] == b'\r' && pair[1] != b'\n')
+            .count() as u64
+        + u64::from(data.last() == Some(&b'\r'));
+    let mut previous = sheet.header_line;
     for row in &sheet.rows {
         assert!(
-            row.line > previous,
-            "data rows start after the header and keep file order"
+            row.line > previous && row.line <= lines,
+            "data rows start after the header, keep file order and stay inside the file"
         );
         previous = row.line;
     }

@@ -9,7 +9,7 @@ use crate::resource::{ResourceContract, ResourceError, ResourceRoutes};
 use kxed_livecell_sdui::{Language, MessageArg, RenderOperation, ResultStatus};
 use serde_json::{Map, Value};
 
-/// 一行的失败：行号是文件里的行（列名行是第 1 行），文案按请求语言。
+/// 一行的失败：行号是这一行在文件里的起始行，文案按请求语言。
 struct Failure {
     line: u64,
     message: String,

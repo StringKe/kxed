@@ -55,7 +55,7 @@
 - `sdui_notification_payload` 断言没有标记键的 message 整串当标题，结构化载荷的 color 与 class 只剩合法 token，重编码与 `strip_unsealed_html` 都不改变解码结果；`reseal_peer_html` 全部放行时拒绝数为 0，按谓词过滤时结果里的图标与动作都满足谓词，标题、正文、时长与 class 不变。
 - `task_cron_and_ids` 断言接受的 Cron 表达式的规范化形式与持久形式再解析后触发时刻不变，取下一次 occurrence 不 panic 且严格晚于起点；接受的 `TaskId`、`CronScheduleId`、`CronOccurrenceId` 与 `DeadLetterCursor` 文本按 Display 写回再解析得到同值，`DeadLetterCursor` 经 serde 字符串解码的结论与 `FromStr` 相同。
 - `sdui_table_cursor` 用 `MemoryRecords` 解码任意 token，只能得到一页或错误，得到的一页给出的上一页与下一页游标必须被接受。
-- `fly_import_csv` 走 `ImportAction` 导入路由同一个解析器：去掉 BOM 后按 `csv` crate 读出列名行与数据行，超过 2 MiB、超过 1000 行、列名为空或重复、非 UTF-8 与引号不配对都是文件级错误；解析成功时列名去掉首尾空白后唯一，数据行行号严格递增且在列名行之后。
+- `fly_import_csv` 走 `ImportAction` 导入路由同一个解析器：去掉 BOM 后按 `csv` crate 读出列名行与数据行，超过 2 MiB、超过 1000 行、列名为空或重复、非 UTF-8 与引号不配对都是文件级错误；解析成功时列名去掉首尾空白后唯一，数据行行号严格递增、大于列名行的行号且不超过文件的行数（`\r\n`、`\n` 与单独的 `\r` 各算一次换行）。
 - `fly_table_cursor` 走 Fly SeaORM 数据源与 `cursor_rows` 相同的组装：`CursorPlan::new` 解码 token，边界值按整数、可空文本、时间与主键列转换类型后写进 SQL 条件，并按 PostgreSQL、MySQL、SQLite 生成语句，不连接数据库；任意 token 只能得到计划或错误，计划按原边界签发的游标必须再被接受。
 - `object_range_header` 的前 8 字节是对象大小，其余字节是 `Range` 请求头，走 `download` 与 `inline` 判定区间的同一条路径：得到 206 时区间非空且落在对象之内。
 - `search_filter_literal` 按第一个 `0` 字节分成过滤值与一段原始 SQL：过滤值经 Meilisearch 的双引号转义、Lake 的单引号字面量反转义后得回原值，引号不提前闭合；Typesense 一律包进反引号，含反引号时拒绝；Lake 的 `?` 绑定只替换引号与注释之外的占位符，绑定结果后接一个 `?` 仍能再绑定，原始 SQL 能否绑定与参数值无关。

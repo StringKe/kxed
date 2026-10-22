@@ -97,6 +97,25 @@ async fn export_leaves_out_the_columns_hidden_from_this_viewer_even_when_the_url
 }
 
 #[test]
+fn row_lines_count_every_line_break_style_and_skipped_blank_lines() {
+    let lines = |bytes: &[u8]| {
+        let sheet = parse(bytes).unwrap();
+        let rows: Vec<u64> = sheet.rows.iter().map(|row| row.line).collect();
+        (sheet.header_line, rows)
+    };
+    assert_eq!(lines(b"title\r\nA\r\nB\r\n"), (1, vec![2, 3]));
+    assert_eq!(lines(b"title\rA\rB"), (1, vec![2, 3]));
+    assert_eq!(
+        lines(b"\n\ntitle\n\nA\r\n\"two\r\nlines\"\nC\n"),
+        (3, vec![5, 6, 8])
+    );
+    assert_eq!(
+        parse(b"title\r\nok\r\n\"open\r\nmore\r\n").unwrap_err(),
+        SheetError::Malformed(3)
+    );
+}
+
+#[test]
 fn an_unclosed_or_stray_quote_rejects_the_whole_file_at_its_line() {
     let unclosed = parse(b"title,note\nFirst,ok\n\"Second,never closed\nThird,x\n").unwrap_err();
     assert_eq!(unclosed, SheetError::Malformed(3));
