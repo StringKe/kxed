@@ -207,6 +207,7 @@ mod undispatched_command;
 mod validate;
 #[cfg(all(feature = "cache", feature = "testing"))]
 mod webhook_replay;
+mod whisper;
 #[cfg(all(feature = "seaorm-sqlite", feature = "testing"))]
 mod within_memory_business_database;
 #[cfg(feature = "security")]

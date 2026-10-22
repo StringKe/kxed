@@ -256,6 +256,7 @@ App::new()
 | --- | --- |
 | 客户端 -> 服务端 | `{"type":"subscribe","topic":"orders.42"}`，重连后加 `"resume":true` |
 | 客户端 -> 服务端 | `{"type":"unsubscribe","topic":"orders.42"}` |
+| 客户端 -> 服务端 | `{"type":"whisper","topic":"chat.1","event":"typing","data":{..}}`，同 topic 的其他连接收到 `{"kind":"kxed.whisper","body":{"event":"typing","data":{..}},"topic":"chat.1"}` |
 | 服务端 -> 客户端 | `{"type":"subscribed","topic":"orders.42"}` |
 | 服务端 -> 客户端 | `{"type":"resumed","topic":"orders.42","lagged":true}` |
 | 服务端 -> 客户端 | `{"type":"denied","topic":"orders.7","status":403,"error":"channel_denied"}` |
@@ -283,6 +284,8 @@ topic 广播没有回放缓冲，断线期间的事件已经丢失，所以 `res
 - 断线后按 full jitter 重连：等待时间在 0 到 `min(30s, 0.5s × 2^n)` 之间均匀取值。重连后带 `resume: true` 重新订阅，每次都重新授权。
 - close code 4001（凭据失效）与 1008（策略断开）不重连，交给 `onClosed`。
 - 订阅返回 503 时按同一退避重试这个订阅，每个 topic 各自计次，订阅成功后归零；其余拒绝交给 `onDenied`。
+
+「正在输入」这类不必经过业务逻辑的客户端事件（Laravel Echo 的 whisper）用 `channels.whisper("chat.1", "typing", { name })` 发出，服务端转给同 topic 的其他连接，不回给自己；对方用 `channels.onWhisper("typing", (data, { topic }) => ..)` 接收。只对订阅成功的 topic 生效，否则 `onDenied` 收到 403 `channel_not_subscribed`；每条连接每秒至多 10 帧，超出的收到 429 `rate_limited`，这两种拒绝的第四个参数是事件名，不影响订阅。要校验或落库的输入仍走自己的 handler。
 
 带登录身份的 channels 连接由框架按 primary guard 身份的 `identity.uid()` 登记，不用自己 `bind`。uid 的文本是 `<guard>:<subject>`，两个 guard 的同名 subject 是两个人：`ctx.push(identity.uid(), ..)` 或 `ctx.push(Uid::of(&guard, id), ..)` 能送达它，撤销该用户在这个 guard 上的全部凭据或 `disconnect_user` 会立即关闭它，`onClosed` 收到 4001。
 

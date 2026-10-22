@@ -2,9 +2,12 @@
 
 use kxed_core::WsFrame;
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 /// 与成员查询共用的 topic 名上限，超长的订阅不进规则回调。
 pub(super) const MAX_TOPIC_BYTES: usize = kxed_presence::MAX_TOPIC_NAME_BYTES;
+/// whisper 的事件名与 Event 名同一上限。
+pub(super) const MAX_WHISPER_EVENT_BYTES: usize = 256;
 
 #[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
@@ -17,6 +20,13 @@ pub(super) enum Request {
     },
     Unsubscribe {
         topic: String,
+    },
+    /// 转发给同 topic 的其他连接；成功时没有应答。
+    Whisper {
+        topic: String,
+        event: String,
+        #[serde(default)]
+        data: Value,
     },
 }
 
@@ -31,10 +41,13 @@ pub(super) enum Reply {
         topic: String,
         lagged: bool,
     },
+    /// 被拒的 whisper 带 `event`，客户端据此与订阅被拒分开，不退订。
     Denied {
         topic: String,
         status: u16,
         error: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        event: Option<String>,
     },
     Unsubscribed {
         topic: String,
@@ -55,6 +68,12 @@ impl Request {
         };
         let topic = match &request {
             Self::Subscribe { topic, .. } | Self::Unsubscribe { topic } => topic,
+            Self::Whisper { topic, event, .. } => {
+                if event.is_empty() || event.len() > MAX_WHISPER_EVENT_BYTES {
+                    return None;
+                }
+                topic
+            }
         };
         (!topic.is_empty() && topic.len() <= MAX_TOPIC_BYTES).then_some(request)
     }
@@ -112,6 +131,38 @@ mod tests {
     }
 
     #[test]
+    fn whisper_requests_carry_an_event_and_any_json_data() {
+        assert_eq!(
+            parse(r#"{"type":"whisper","topic":"chat.1","event":"typing","data":{"name":"ada"}}"#),
+            Some(Request::Whisper {
+                topic: "chat.1".to_owned(),
+                event: "typing".to_owned(),
+                data: serde_json::json!({"name": "ada"}),
+            })
+        );
+        assert_eq!(
+            parse(r#"{"type":"whisper","topic":"chat.1","event":"stopped"}"#),
+            Some(Request::Whisper {
+                topic: "chat.1".to_owned(),
+                event: "stopped".to_owned(),
+                data: Value::Null,
+            })
+        );
+        assert_eq!(parse(r#"{"type":"whisper","topic":"chat.1"}"#), None);
+        assert_eq!(
+            parse(r#"{"type":"whisper","topic":"chat.1","event":""}"#),
+            None
+        );
+        let long = "e".repeat(MAX_WHISPER_EVENT_BYTES + 1);
+        assert_eq!(
+            parse(&format!(
+                r#"{{"type":"whisper","topic":"chat.1","event":"{long}"}}"#
+            )),
+            None
+        );
+    }
+
+    #[test]
     fn malformed_empty_and_oversized_topics_are_rejected() {
         assert_eq!(parse("not json"), None);
         assert_eq!(parse(r#"{"type":"publish","topic":"news"}"#), None);
@@ -130,10 +181,21 @@ mod tests {
             topic: "orders.7".to_owned(),
             status: 403,
             error: "channel_denied".to_owned(),
+            event: None,
         };
         assert_eq!(
             denied.text(),
             r#"{"type":"denied","topic":"orders.7","status":403,"error":"channel_denied"}"#
+        );
+        let whisper = Reply::Denied {
+            topic: "chat.1".to_owned(),
+            status: 429,
+            error: "rate_limited".to_owned(),
+            event: Some("typing".to_owned()),
+        };
+        assert_eq!(
+            whisper.text(),
+            r#"{"type":"denied","topic":"chat.1","status":429,"error":"rate_limited","event":"typing"}"#
         );
         let resumed = Reply::Resumed {
             topic: "news".to_owned(),

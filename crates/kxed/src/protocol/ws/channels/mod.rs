@@ -1,9 +1,11 @@
 //! 客户端订阅协议：浏览器发 `subscribe`、`unsubscribe` 控制帧，服务端按 `App::channel` 的规则判定后加入 topic，
-//! 之后 `broadcast` 到这个 topic 的 Event 以 `{"kind","body","topic"}` 送达。帧格式与 JS 客户端见同目录 README。
+//! 之后 `broadcast` 到这个 topic 的 Event 以 `{"kind","body","topic"}` 送达；`whisper` 转给同 topic 的其他连接。
+//! 帧格式与 JS 客户端见同目录 README。
 
 mod app;
 mod frames;
 mod presence;
+mod whisper;
 
 pub(crate) use presence::PresenceFrames;
 
@@ -18,11 +20,12 @@ use frames::{Reply, Request};
 use futures_util::future::BoxFuture;
 use kxed_core::{Reject, Ws};
 use std::collections::HashSet;
+use whisper::WhisperRate;
 
 const CLIENT_SCRIPT: &str = include_str!("client.js");
 
 /// channels 协议的 WebSocket handler：`App::new().ws("/ws", kxed::net::channels())`。
-/// 连接只做订阅与退订，业务上行消息走普通 `Ws` handler 或 HTTP。
+/// 连接只做订阅、退订与 whisper 转发，业务上行消息走普通 `Ws` handler 或 HTTP。
 pub fn channels(
 ) -> impl Fn(Ws) -> BoxFuture<'static, Result<(), AppErr>> + Clone + Send + Sync + 'static {
     |ws| Box::pin(serve(ws))
@@ -48,6 +51,7 @@ async fn serve(mut ws: Ws) -> Result<(), AppErr> {
     let mut credential = Credential::of(AsRef::<AppCtx>::as_ref(&ws));
     let mut idle = idle_ticks(credential.as_ref());
     let mut topics = HashSet::new();
+    let mut whispers = WhisperRate::default();
     loop {
         tokio::select! {
             frame = ws.recv() => {
@@ -55,10 +59,13 @@ async fn serve(mut ws: Ws) -> Result<(), AppErr> {
                     return Ok(());
                 };
                 let reply = match Request::parse(&frame) {
-                    Some(request) => handle(&ws, &mut topics, request).await,
-                    None => Reply::Error {
+                    Some(request) => handle(&ws, &mut topics, &mut whispers, request).await,
+                    None => Some(Reply::Error {
                         error: "bad_frame".to_owned(),
-                    },
+                    }),
+                };
+                let Some(reply) = reply else {
+                    continue;
                 };
                 // 应答排不进出站队列时连接已经跟不上，关闭后客户端重连并重新订阅。
                 match ws.send_text_wait(reply.text()).await {
@@ -92,8 +99,14 @@ async fn farewell(ws: &Ws, topics: &HashSet<String>, error: &AppErr) -> Result<(
     Ok(())
 }
 
-async fn handle(ws: &Ws, topics: &mut HashSet<String>, request: Request) -> Reply {
-    match request {
+/// whisper 成功时没有应答，返回 `None`。
+async fn handle(
+    ws: &Ws,
+    topics: &mut HashSet<String>,
+    whispers: &mut WhisperRate,
+    request: Request,
+) -> Option<Reply> {
+    Some(match request {
         Request::Subscribe { topic, resume } => match presence::subscribe(ws, &topic).await {
             Ok(()) => {
                 topics.insert(topic.clone());
@@ -110,6 +123,7 @@ async fn handle(ws: &Ws, topics: &mut HashSet<String>, request: Request) -> Repl
                 status: error.status().as_u16(),
                 error: error.code().unwrap_or("channel_denied").to_owned(),
                 topic,
+                event: None,
             },
         },
         Request::Unsubscribe { topic } => {
@@ -117,5 +131,8 @@ async fn handle(ws: &Ws, topics: &mut HashSet<String>, request: Request) -> Repl
             topics.remove(&topic);
             Reply::Unsubscribed { topic }
         }
-    }
+        Request::Whisper { topic, event, data } => {
+            return whisper::forward(ws, topics, whispers, topic, event, data).await;
+        }
+    })
 }

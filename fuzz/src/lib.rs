@@ -124,6 +124,11 @@ pub fn seeds() -> Vec<(&'static str, Vec<u8>)> {
     seeds.extend(sdui::seeds());
     seeds.extend(auth::seeds());
     seeds.extend(navigation::seeds());
+    seeds.push((
+        "channel_request",
+        br#"{"type":"whisper","topic":"chat.1","event":"typing","data":{"at":[1,2.5,null]}}"#
+            .to_vec(),
+    ));
     seeds.extend(
         kxed_core::crypto::fuzz_entry::seeds()
             .into_iter()

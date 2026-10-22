@@ -140,7 +140,7 @@ kxed 不是以下产品：
 | MCP server（laravel/mcp） | 不做 | 用 rmcp 的 Streamable HTTP 服务建 axum `Router`，经 `App::axum_router` 挂到同一端口，与业务路由共用 Security 与 Auth 层 |
 | 迁移基线（Laravel `schema:dump`） | 不做 | 迁移链过长时，把已在全部环境执行过的迁移合并成一条基线迁移（内容取 `pg_dump --schema-only` 或 `mysqldump --no-data` 的输出），已有环境手工补登基线的迁移记录 |
 | 编译期检查 SQL（sqlx `query!`） | 不做集成 | 应用直接依赖与 `Cargo.lock` 同版本的 `sqlx`，`ctx.db()?.get_postgres_connection_pool()`（MySQL、SQLite 同名方法）取连接池；构建环境连不上库时先 `cargo sqlx prepare` 生成 `.sqlx/`，构建时设 `SQLX_OFFLINE=true` |
-| 客户端事件转发（Laravel Echo `whisper`） | 不做。浏览器发来的帧只进 WebSocket handler 自己的接收循环 | 在自己的 WebSocket handler 里收到输入后校验发送者能否写这个 topic，再 `ctx.broadcast(topic, event)` 转发 |
+| 客户端事件转发（Laravel Echo `whisper`） | 内置：`kxed::net::channels()` 的上行 `whisper` 帧转给同 topic 的其他连接，`KxedChannels` 用 `whisper(topic, event, data)` 发、`onWhisper(event, listener)` 收 | 只对这条连接经 channels 订阅成功的 topic 生效，未订阅回 403 `channel_not_subscribed`；每条连接每秒至多 10 帧，超出回 429 `rate_limited`，连接不断开；服务端不解读内容，要校验内容或落库的输入仍走自己的 WebSocket handler 或 HTTP，再 `ctx.broadcast(topic, event)`。帧格式见 5.2 节「频道规则」 |
 | 命令单实例互斥（Laravel `Isolatable`） | 不做 `#[command(isolated)]` | 命令体写 `let Some(orders) = ctx.cache()?.run_exclusive(key, ttl, \|\| reconcile(ctx)).await? else { return Err(AppErr::new(StatusCode::SERVICE_UNAVAILABLE, "already running").with_code("orders_reconcile_busy")); };`，工作结束（含出错、panic）后锁已释放，释放失败只写 warn，不改写工作的结果；另一个实例在跑时返回 503，命令以 69 退出，跑完释放后下一次运行立即取得到。`ttl` 取命令最长耗时，只在进程崩溃时兜底；取锁在 `SET NX` 结局未知时读回比对令牌，调用方不用处理 `Indeterminate`。要设 `cache.backend = "redis"`，进程内后端在各命令进程之间不互斥，命令进程里第一次在进程内后端上取锁时写一条 warn，完整写法见 [写一条命令](guide/09-commands.md#写一条命令) |
 | SQLite 存储在线备份 | 不做内建命令 | 运行中的 SQLite 文件（缺省 Task 存储 `kxed-tasks.sqlite`）直接复制可能缺 WAL 里的写入，用 `sqlite3 tasks.sqlite ".backup /backup/tasks.sqlite"` 或 `VACUUM INTO '/backup/tasks.sqlite'` 得到一致快照 |
 | Mock 数据库（SeaORM `MockDatabase`） | 不开 | 测试用 `seaorm-sqlite` 的 `sqlite::memory:` 加迁移；PostgreSQL、MySQL、TiDB 上每个测试一个独立库用 `testing` feature 的 `TestDatabase`；查询都走真实 SQL |
@@ -1202,16 +1202,20 @@ typed Event 在 WebSocket 上编码为 JSON text，`kind` 是 Event 的 `name`�
 | 规则返回 5xx | 503 `channel_unavailable`，不放行 |
 | 规则放行但连接已加入 256 个 topic | 429 `topic_limit_exceeded` |
 
-`kxed::net::channels()` 是只做订阅与退订的 WebSocket handler，帧都是 JSON text，`kxed::net::channels_script` 提供浏览器客户端 `KxedChannels`：
+`kxed::net::channels()` 是只做订阅、退订与 whisper 转发的 WebSocket handler，帧都是 JSON text，`kxed::net::channels_script` 提供浏览器客户端 `KxedChannels`：
 
 | 方向 | 帧 |
 |---|---|
 | 客户端 -> 服务端 | `{"type":"subscribe","topic":..}`，重连后加 `"resume":true`；`{"type":"unsubscribe","topic":..}` |
-| 服务端 -> 客户端 | `subscribed`、`unsubscribed`（带 `topic`）；`resumed`（带 `topic` 与 `lagged`）；`denied`（带 `topic`、`status`、`error`） |
+| 客户端 -> 服务端 | `{"type":"whisper","topic":..,"event":..,"data":..}`：`event` 1 到 256 字节，`data` 是任意 JSON，缺省 `null`；成功时没有应答 |
+| 服务端 -> 客户端 | `subscribed`、`unsubscribed`（带 `topic`）；`resumed`（带 `topic` 与 `lagged`）；`denied`（带 `topic`、`status`、`error`，whisper 被拒时另带 `event`） |
+| 服务端 -> 客户端 | 同 topic 其他连接的 whisper：`{"kind":"kxed.whisper","body":{"event":..,"data":..},"topic":..}` |
 | 服务端 -> 客户端 | 解析失败回 `{"type":"error","error":"bad_frame"}`，连接保持打开 |
 | 服务端 -> 客户端 | 已订阅 topic 上的 Event 是上文带 `topic` 的 `{"kind","body","topic"}` 信封 |
 
 连接带 primary guard 身份时，handler 在读第一帧之前按 `Identity::uid()`（`<guard>:<subject>`）`bind`，登记失败（uid 表满或超长）就结束连接：这个 handler 不做身份检查，撤销全部凭据与 `disconnect_user` 靠 uid 才能关掉它，两个 guard 的同名 subject 是两个 uid。presence 成员的 `id` 同样是这个 uid。`Sse::from_topic` 的连接同样按它登记，因 `Unauthorized` 被断开时先发 `kxed.unauthorized` 再结束流。
+
+whisper 只转发这条连接经 channels 订阅成功、尚未退订的 topic，否则回 403 `channel_not_subscribed`；每条连接按滑动的 1 秒窗口至多转发 10 帧，超出的帧回 429 `rate_limited`，连接保持打开。转发是排除发送者的 `broadcast`，信封的 `kind` 是保留的 Event 名 `kxed.whisper`，N>1 时与普通广播同样经 Fabric 送到其他进程上的成员，`Ws::filter_outbound` 与 `subscribe_topic` 也看得到它；广播被拒时回 `denied`，`status` 与 `error` 取自 `BroadcastError`。滚动升级期间不认识这个 Event 的旧版本进程跳过它，其上的连接收不到 whisper。
 
 topic 广播没有回放缓冲，`resumed` 的 `lagged` 恒为 `true`。应答排不进出站队列（`send_text_wait` 返回 `Busy`）时 handler 以错误结束连接，客户端重连后重新订阅。客户端控制帧的解码登记为 fuzz target `channel_request`。
 

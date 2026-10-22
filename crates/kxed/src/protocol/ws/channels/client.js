@@ -1,4 +1,4 @@
-// kxed channels 浏览器客户端：订阅 topic、按 Event kind 分发、维护 presence channel 成员表、断线后 full-jitter 重连并带 resume 重新订阅。
+// kxed channels 浏览器客户端：订阅 topic、按 Event kind 分发、whisper 收发、维护 presence channel 成员表、断线后 full-jitter 重连并带 resume 重新订阅。
 // 4001（凭据失效）与 1008（策略断开）不重连，重连只会被同样拒绝。
 (() => {
   "use strict";
@@ -7,6 +7,7 @@
   const BASE_DELAY_MS = 500;
   const MAX_DELAY_MS = 30000;
   const PRESENCE_FRAMES = new Set(["presence_state", "presence_diff"]);
+  const WHISPER_KIND = "kxed.whisper";
 
   // presence channel 的成员表：here 在每次订阅成功与服务端改发全量时给出全量，joining、leaving 只在成员第一次出现与最后一次消失时触发。
   // 全量到达之前的 diff 先缓存，全量之后按序重放，重复的加入与离开在这里被吸收。
@@ -90,6 +91,7 @@
       this.topics = new Map();
       this.presence = new Map();
       this.listeners = new Map();
+      this.whispers = new Map();
       this.retries = new Map();
       this.socket = null;
       this.attempt = 0;
@@ -135,6 +137,21 @@
       return () => this.listeners.get(kind)?.delete(listener);
     }
 
+    // 服务端转给同 topic 的其他连接，不回给自己；只对已订阅成功的 topic 生效，每秒至多 10 帧，超出时 onDenied 收到 429。
+    whisper(topic, event, data) {
+      this.send({ type: "whisper", topic, event, data });
+      return this;
+    }
+
+    // listener(data, message)：message.topic 是 whisper 所在的 topic，message.event 是事件名。
+    onWhisper(event, listener) {
+      if (!this.whispers.has(event)) {
+        this.whispers.set(event, new Set());
+      }
+      this.whispers.get(event).add(listener);
+      return () => this.whispers.get(event)?.delete(listener);
+    }
+
     subscribed(topic) {
       return this.topics.get(topic) === "subscribed";
     }
@@ -172,6 +189,11 @@
       }
       if (typeof message.type === "string") {
         this.control(message);
+      } else if (message.kind === WHISPER_KIND) {
+        const { event, data } = message.body ?? {};
+        for (const listener of this.whispers.get(event) ?? []) {
+          listener(data, { topic: message.topic, event });
+        }
       } else if (typeof message.kind === "string") {
         for (const listener of this.listeners.get(message.kind) ?? []) {
           listener(message.body, message);
@@ -191,6 +213,8 @@
         if (type === "resumed") {
           this.options.onResumed?.(topic, message.lagged);
         }
+      } else if (type === "denied" && typeof message.event === "string") {
+        this.options.onDenied?.(topic, message.status, message.error, message.event);
       } else if (type === "denied") {
         this.denied(topic, message.status, message.error);
       } else if (type === "error") {
