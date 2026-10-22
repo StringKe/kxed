@@ -161,7 +161,10 @@ fn scroll_region(frame: &Frame<'_>) -> Html {
 
 /// 这一次渲染要出现哪些列：先看列自己的 `visible`，再看列显隐开关，最后按列设置的顺序排列，
 /// 起始侧固定列排到最前、末尾侧固定列排到最后。`visible` 的求值上下文是表级而不是行级。
-fn visible_columns<'a>(table: &'a Table, ctx: &ClosureCtx<'_>) -> Vec<&'a dyn TableColumn> {
+pub(super) fn visible_columns<'a>(
+    table: &'a Table,
+    ctx: &ClosureCtx<'_>,
+) -> Vec<&'a dyn TableColumn> {
     let mut columns: Vec<&'a dyn TableColumn> = table
         .columns
         .iter()

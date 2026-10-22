@@ -20,7 +20,9 @@ use super::wire::TableEdit;
 use crate::schema::{
     field_api::component_asset_builders, Closure, ClosureCtx, IntoClosure, SchemaComponent,
 };
-use crate::{Assets, ComponentEvent, Html};
+use crate::{Assets, ComponentEvent, Html, RenderOperation, Viewer};
+use serde_json::Value;
+use std::collections::BTreeMap;
 
 /// 一张表格。取数发生在组件的 `mount` 与 `event` 里，渲染只读已经取回的一页记录；
 /// 排序与分页渲染成链接，是可分享、可回退、可粘贴的状态，换进程重挂时
@@ -123,6 +125,18 @@ impl Table {
                 column.accepts_edit(&cell, &edit.value)
             });
         accepted.then_some(edit)
+    }
+
+    /// 这张表对 `viewer` 显示的列名，与渲染同一个判定与顺序：列的 `visible` 按表级上下文求值，再看列显隐与列顺序。
+    /// 不经渲染的出口（例如导出）据此取列，URL 里的列选择因此选不出对这个 viewer 隐藏的列。
+    pub fn visible_column_names(&self, viewer: &Viewer) -> Vec<String> {
+        let errors = BTreeMap::new();
+        let state = Value::Object(serde_json::Map::new());
+        let ctx = ClosureCtx::for_render(&errors, &state, viewer, RenderOperation::Direct, false);
+        super::render::visible_columns(self, &ctx)
+            .into_iter()
+            .map(|column| column.column().name.clone())
+            .collect()
     }
 
     pub fn render(&self) -> Html {

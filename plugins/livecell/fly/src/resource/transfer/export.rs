@@ -10,9 +10,7 @@ use crate::resource::{
 };
 use futures_util::stream::{self, BoxStream, StreamExt};
 use futures_util::FutureExt;
-use kxed_livecell_sdui::table::{
-    MemoryRecords, RecordPage, TableCapabilities, TableQuery, TableState, MAX_PER_PAGE,
-};
+use kxed_livecell_sdui::table::{MemoryRecords, RecordPage, TableQuery, TableState, MAX_PER_PAGE};
 use kxed_livecell_sdui::{cell_text, Viewer};
 use serde_json::Value;
 use std::sync::Arc;
@@ -37,15 +35,16 @@ pub(super) async fn run<R: ResourceContract>(
     let state =
         TableState::new(routes.key(), Arc::new(MemoryRecords::new([]))).with_defaults(defaults);
     let capabilities = R::table(&state).capabilities();
-    let mut state = state.declare(capabilities.clone());
+    let mut state = state.declare(capabilities);
     state.read_location(&routes.index(), request.query.as_deref());
+    // 列与列表页同一个判定：按这个 viewer 求值每列的 `visible`，URL 的列选择只能在可见列里挑。
+    let columns = Arc::new(R::table(&state).visible_column_names(&request.viewer));
     let mut query = state.query().clone();
     query.set_per_page(MAX_PER_PAGE);
     match query.uses_cursor() {
         true => query.set_cursor(None),
         false => query.set_page(1),
     }
-    let columns = Arc::new(columns(&capabilities, &query));
     let first = load(resource.as_ref(), &request.viewer, &query).await?;
     if first.total().is_some_and(|total| total > MAX_EXPORT_ROWS) {
         return Err(ResourceError::builtin(
@@ -69,21 +68,6 @@ pub(super) async fn run<R: ResourceContract>(
         filename: format!("{}.csv", routes.key()),
         body,
     })
-}
-
-/// 表格声明的列；URL 里选过显隐或顺序时按那份选择，导出的就是用户此刻看到的列。
-fn columns(capabilities: &TableCapabilities, query: &TableQuery) -> Vec<String> {
-    let ordered = match query.column_order() {
-        Some(order) => capabilities.order_columns(order),
-        None => capabilities.declared_columns().to_vec(),
-    };
-    match query.visible_columns() {
-        Some(visible) => ordered
-            .into_iter()
-            .filter(|name| visible.contains(name))
-            .collect(),
-        None => ordered,
-    }
 }
 
 /// 每一页都重新检查列表权限：下载跨越多次取数，中途被撤销权限的 viewer 拿不到后面的行。

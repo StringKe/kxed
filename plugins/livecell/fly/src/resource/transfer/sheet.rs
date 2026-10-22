@@ -47,10 +47,12 @@ pub(crate) fn parse(bytes: &[u8]) -> Result<Sheet, SheetError> {
         Some(record) => record.map_err(classify)?,
         None => return Err(SheetError::NoHeader),
     };
+    let mut quotes = Quotes::new(bytes, &header);
     let header = columns(&header)?;
     let mut rows = Vec::new();
     for record in records {
         let record = record.map_err(classify)?;
+        quotes.next(&record)?;
         if rows.len() == MAX_IMPORT_ROWS {
             return Err(SheetError::TooManyRows);
         }
@@ -58,7 +60,49 @@ pub(crate) fn parse(bytes: &[u8]) -> Result<Sheet, SheetError> {
         let cells = record.iter().map(str::to_owned).collect();
         rows.push(SheetRow { line, cells });
     }
+    quotes.finish()?;
     Ok(Sheet { header, rows })
+}
+
+/// csv 读到文件末尾仍在引号里时不报错，未闭合的引号会把之后的行并进一个单元格；合法的一行里 `"` 总是成对出现，
+/// 所以逐行按原始字节数引号，奇数就按引号不配对拒绝整个文件。
+struct Quotes<'a> {
+    bytes: &'a [u8],
+    start: usize,
+    line: u64,
+}
+
+impl<'a> Quotes<'a> {
+    fn new(bytes: &'a [u8], first: &StringRecord) -> Self {
+        let position = first.position();
+        Self {
+            bytes,
+            start: position.map_or(0, |at| at.byte() as usize),
+            line: position.map_or(1, csv::Position::line),
+        }
+    }
+
+    fn next(&mut self, record: &StringRecord) -> Result<(), SheetError> {
+        let Some(position) = record.position() else {
+            return Ok(());
+        };
+        self.check(position.byte() as usize)?;
+        self.start = position.byte() as usize;
+        self.line = position.line();
+        Ok(())
+    }
+
+    fn finish(&self) -> Result<(), SheetError> {
+        self.check(self.bytes.len())
+    }
+
+    fn check(&self, end: usize) -> Result<(), SheetError> {
+        let raw = self.bytes.get(self.start..end).unwrap_or_default();
+        match raw.iter().filter(|byte| **byte == b'"').count() % 2 {
+            0 => Ok(()),
+            _ => Err(SheetError::Malformed(self.line)),
+        }
+    }
 }
 
 fn columns(header: &StringRecord) -> Result<Vec<String>, SheetError> {
