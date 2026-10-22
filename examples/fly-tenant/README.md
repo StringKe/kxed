@@ -51,19 +51,21 @@ test -f /tmp/kxed-fly-tenant.app-key || openssl rand 64 | base64 | tr -d '\n' > 
 本机用明文 HTTP 访问，`config/environments/local/session.toml` 因此关掉 session cookie 的 `Secure` 标记。部署时设 `KXED_ENV`（例如 `production`），进程就不读 local 目录，保持默认值 `true`；没设 `KXED_ENV` 时缺省环境就是 `local`，读到这个目录的进程绑在回环之外时拒绝启动：
 
 ```bash
+export SEED_PASSWORD='<至少 12 个字符的本地密码>'
 cargo build --locked -p kxed-example-fly-tenant
 export KXED__DATABASE__URL='sqlite:///tmp/kxed-fly-tenant.sqlite?mode=rwc'
 export KXED__APP__KEY="$(cat /tmp/kxed-fly-tenant.app-key)"
 target/debug/kxed-example-fly-tenant migrate up
-KXED__FLY_TENANT__SEED_PASSWORD='<至少 12 个字符的本地密码>' target/debug/kxed-example-fly-tenant db seed
-target/debug/kxed-example-fly-tenant
+: "${SEED_PASSWORD:?先 export SEED_PASSWORD=<至少 12 个字符的本地密码>}"
+KXED__FLY_TENANT__SEED_PASSWORD="$SEED_PASSWORD" target/debug/kxed-example-fly-tenant db seed
+target/debug/kxed-example-fly-tenant &
 ```
 
-`migrate up` 建表，`db seed` 确认后写入种子账户，两条只在新库上需要运行一次，种子密码只给 `db seed`；最后一条启动服务。配置的来源与多进程写法见下文 [配置](#配置)。
+密码只在第一行输入一次，存进本终端的 `SEED_PASSWORD`；漏了第一行时 `db seed` 前的那一行报错提示，这时不要继续往下贴。`migrate up` 建表，`db seed` 确认后写入种子账户，两条只在新库上需要运行一次，种子密码只经 `KXED__FLY_TENANT__SEED_PASSWORD` 交给 `db seed`；最后一条在后台启动服务，下文的 curl 在同一个终端继续用 `SEED_PASSWORD` 登录，用完 `kill %1` 停止服务。配置的来源与多进程写法见下文 [配置](#配置)。
 
 ## 运维命令
 
-注册了 `FlyAccountPlugin`，binary 就带 `fly` 命令，真实后台用它们开户，不需要自己写 seeder。下面的命令在另一个终端运行，先照上一节构建 binary 并 `export` 同样的 `KXED__DATABASE__URL` 与 `KXED__APP__KEY`。`fly tenant create` 遇到已存在且名字相同的租户时输出 `created: false`；名字不同以 1 退出，不改名：
+注册了 `FlyAccountPlugin`，binary 就带 `fly` 命令，真实后台用它们开户，不需要自己写 seeder。下面的命令在上一节的终端运行，它已经 `export` 了 `KXED__DATABASE__URL` 与 `KXED__APP__KEY`；换一个终端时先 `export` 同样的这两个变量。`fly tenant create` 遇到已存在且名字相同的租户时输出 `created: false`；名字不同以 1 退出，不改名：
 
 ```bash
 target/debug/kxed-example-fly-tenant fly tenant create initech "Initech"
@@ -94,10 +96,9 @@ target/debug/kxed-example-fly-tenant fly user disable bob
 
 给 SPA 与移动端的 JSON 登录是 `POST /api/login` 与 `POST /api/login/two-factor`（`src/login.rs`），用 `ctx.fly_two_factor()?` 的 `login` 与 `verify` 完成密码一步与 TOTP 一步，验过签发 bearer token，写法见 [Fly 合同的账户与会话](../../docs/FLY.md#账户与会话)。密码一步的请求体是 `{"username": "alice", "password": "...", "tenant": "acme"}`：没启用 TOTP 的 alice 直接得到 `{"token": ".."}`，启用了 TOTP 的 dave 得到 `{"two_factor": "<challenge>"}`，再把 `{"challenge": "..", "code": ".."}` 交给第二步换 token。凭据不符 401 `invalid_credentials`，码不符 401 `invalid_two_factor`；第二步的失败与登录页的两步验证共用账户库里的同一份计数。
 
-照上文 [手动运行](#手动运行) 启动服务后，在另一个终端调用这些接口。signup 与 JSON 登录匿名调用；invite 先按登录页的表单登录、把 session cookie 存进 `cookies.txt`，带 cookie 的写请求要带同源 `Origin`，否则 SecurityPlugin 的同源检查以 403 拒绝（规则见 [Security 的 CSRF](../../plugins/security/README.md)）：
+照上文 [手动运行](#手动运行) 在后台启动服务后，在同一个终端调用这些接口。signup 与 JSON 登录匿名调用；invite 先按登录页的表单登录、把 session cookie 存进 `cookies.txt`，带 cookie 的写请求要带同源 `Origin`，否则 SecurityPlugin 的同源检查以 403 拒绝（规则见 [Security 的 CSRF](../../plugins/security/README.md)）：
 
 ```bash
-: "${SEED_PASSWORD:?先 export SEED_PASSWORD=<运行 db seed 时 KXED__FLY_TENANT__SEED_PASSWORD 的值>}"
 curl --silent --write-out ' %{http_code}\n' -H 'Content-Type: application/json' --data '{"username": "erin", "password": "erin-signup-password"}' http://127.0.0.1:8080/api/signup
 CSRF=$(curl --silent --cookie cookies.txt --cookie-jar cookies.txt http://127.0.0.1:8080/account/login | sed -n 's/.*name="csrf" type="hidden" value="\([^"]*\)".*/\1/p')
 curl --silent --output /dev/null --cookie cookies.txt --cookie-jar cookies.txt -H 'Origin: http://127.0.0.1:8080' --data-urlencode "csrf=$CSRF" --data-urlencode username=alice --data-urlencode "password=$SEED_PASSWORD" http://127.0.0.1:8080/account/login
@@ -107,7 +108,7 @@ CHALLENGE=$(curl --silent -H 'Content-Type: application/json' --data "{\"usernam
 curl --silent -H 'Content-Type: application/json' --data "{\"challenge\": \"$CHALLENGE\", \"code\": \"$(oathtool --totp -b NN4GKZBNMZWHSLLUMVXGC3TUFVSGC5TF)\"}" http://127.0.0.1:8080/api/login/two-factor
 ```
 
-先在这个终端 `export SEED_PASSWORD=` 运行 `db seed` 时 `KXED__FLY_TENANT__SEED_PASSWORD` 的值（没设时第一行报错提示，这时不要继续往下贴），alice 与 dave 用它登录；signup 那一行输出账户 id 与 `201`，invite 那一行输出 `204`，alice 的 JSON 登录输出 `{"token":"..."}`，最后一行用 dave 的 TOTP 码换出 token。
+alice 与 dave 用手动运行第一行存下的 `SEED_PASSWORD` 登录，不再输入密码；signup 那一行输出账户 id 与 `201`，invite 那一行输出 `204`，alice 的 JSON 登录输出 `{"token":"..."}`，最后一行用 dave 的 TOTP 码换出 token。
 
 `NN4GKZBNMZWHSLLUMVXGC3TUFVSGC5TF` 是 `src/seed.rs` 里 `DAVE_TOTP_SECRET` 的 base32 写法，没有 `oathtool` 时把它加进验证器 App，用 App 显示的 6 位码替换那一段。
 
