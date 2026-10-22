@@ -1,9 +1,13 @@
 use super::access::record_decision_timeout;
-use super::{routes, Entry, Panel, Visibility};
+use super::{routes, Entry, Panel, Shared, Visibility};
+use crate::resource::transfer::{self, PanelGate, ResourceTransfer, TransferRoute};
+use crate::resource::ActionKind;
 use crate::{
-    CreatePage, EditPage, ListPage, ResourceContract, ResourceOperation, ResourceRoutes, ViewPage,
+    CreatePage, EditPage, ListPage, ResourceAction, ResourceContract, ResourceOperation,
+    ResourceRoutes, ViewPage,
 };
-use kxed_livecell_sdui::{Closure, ComponentBox, LiveError, MountCtx};
+use kxed_livecell_sdui::{Closure, ComponentBox, LiveError, MountCtx, Viewer};
+use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::time::{timeout_at, Instant};
@@ -91,8 +95,49 @@ impl Panel {
                 }),
             });
         }
+        let kinds: Vec<ActionKind> = R::actions().iter().map(ResourceAction::kind).collect();
+        let (export, import) = (
+            kinds.contains(&ActionKind::Export),
+            kinds.contains(&ActionKind::Import),
+        );
+        if export || import {
+            let factory: Arc<dyn Fn() -> R + Send + Sync> = factory;
+            self.transfers.push(Box::new(move |gate| {
+                let list = routes.index_pattern();
+                let handler = ResourceTransfer::new(factory, routes, gate);
+                TransferRoute::new(list, export, import, Arc::new(handler))
+            }));
+        }
         self
     }
+}
+
+/// host 不在收集时没有 `{list}/export` 与 `{list}/import` 路由，页头的导出与导入会落到 404，启动时说出来。
+pub(super) fn offer_transfers(shared: &Arc<Shared>, transfers: Vec<super::PendingTransfer>) {
+    for pending in transfers {
+        let route = pending(gate(shared.clone()));
+        let list = route.list_pattern().to_owned();
+        if !transfer::offer(route) {
+            tracing::warn!(target: "kxed::livecell", panel = %shared.id, list, "ExportAction and ImportAction need the Panel registered inside FlyAccountPlugin::with_panels; this Resource has no export or import route");
+        }
+    }
+}
+
+/// 与 Panel 页面同一个准入：路径里的租户必须是 viewer 的租户，再交给 `PanelAccess` 裁决列表地址。
+fn gate(shared: Arc<Shared>) -> PanelGate {
+    Arc::new(
+        move |viewer: Viewer, path: String, params: BTreeMap<String, String>| {
+            let shared = shared.clone();
+            Box::pin(async move {
+                if let Some(name) = &shared.tenant_parameter {
+                    if params.get(name).map(String::as_str) != viewer.tenant() {
+                        return Ok(false);
+                    }
+                }
+                shared.access.allows(&shared.id, &viewer, &path).await
+            })
+        },
+    )
 }
 
 /// 从详情进入的编辑页在面包屑里补上详情一段，地址带着同一个列表 `return_to`。

@@ -8,9 +8,12 @@ mod records;
 mod routes;
 #[cfg(test)]
 pub(crate) mod tests;
+#[doc(hidden)]
+pub mod transfer;
 
 pub use access::{authorize_bounded, ResourceAccess, ResourceOperation, AUTHORIZE_CONCURRENCY};
-pub use actions::{ActionScope, ActionTarget, ResourceAction};
+pub(crate) use actions::ActionKind;
+pub use actions::{ActionScope, ActionTarget, ExportAction, ImportAction, ResourceAction};
 pub use contract::ResourceContract;
 pub use error::{ResourceError, ResourceErrorKind};
 pub(crate) use pages::view_return;

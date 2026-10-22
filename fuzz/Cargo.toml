@@ -14,6 +14,7 @@ bin = [
     { name = "fabric_hello", path = "fuzz_targets/fabric_hello.rs", test = false, doc = false, bench = false },
     { name = "fabric_record", path = "fuzz_targets/fabric_record.rs", test = false, doc = false, bench = false },
     { name = "fly_account_form", path = "fuzz_targets/fly_account_form.rs", test = false, doc = false, bench = false },
+    { name = "fly_import_csv", path = "fuzz_targets/fly_import_csv.rs", test = false, doc = false, bench = false },
     { name = "fly_record_key", path = "fuzz_targets/fly_record_key.rs", test = false, doc = false, bench = false },
     { name = "fly_return_to", path = "fuzz_targets/fly_return_to.rs", test = false, doc = false, bench = false },
     { name = "fly_table_cursor", path = "fuzz_targets/fly_table_cursor.rs", test = false, doc = false, bench = false },
@@ -74,6 +75,7 @@ dispatch_envelope = 70000
 event_frame = 70000
 fabric_frame = 70000
 fabric_record = 70000
+fly_import_csv = 70000
 fly_table_cursor = 20000
 grpc_message_limit = 70000
 http_multipart = 20000

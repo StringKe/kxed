@@ -14,6 +14,8 @@ mod commands;
 mod database;
 #[cfg(feature = "fly-seaorm")]
 mod database_lifecycle;
+#[cfg(feature = "fly-seaorm")]
+mod export;
 mod failures;
 mod flows;
 mod guards;

@@ -55,6 +55,39 @@ fly-load-failed = Unable to load
 fly-dashboard-timeout = Loading timed out
 fly-panel-denied = Panel access denied
 
+## Export and import
+
+fly-export = Export
+fly-import = Import
+fly-export-too-many = Export is limited to 10,000 rows; narrow the filters and export again
+fly-transfer-failed = Export or import not completed
+fly-transfer-back = Back to the list
+fly-import-heading = Import { $resource }
+fly-import-help = Upload a UTF-8 CSV file whose first row names the columns: { $fields }. At most { $rows } rows and 2 MiB. Each row is created on its own, so a failed row does not stop the others.
+fly-import-file = CSV file
+fly-import-submit = Import
+fly-import-again = Import another file
+fly-import-created = { $count ->
+    [one] 1 { $resource } imported
+   *[other] { $count } records imported
+}
+fly-import-failed-rows = { $count ->
+    [one] 1 row was not imported
+   *[other] { $count } rows were not imported
+}
+fly-import-row-failed = Row { $line }: { $message }
+fly-import-stopped = Import stopped at row { $line } because the service is unavailable; rows after it were not tried. Import them again later.
+fly-import-ignored-columns = These columns are not form fields and were ignored: { $columns }
+fly-import-row-width = This row has a different number of columns from the header row
+fly-import-no-columns = No column matches a form field; name the columns after the fields: { $fields }
+fly-import-too-large = The file is larger than 2 MiB; split it into smaller files
+fly-import-too-many-rows = The file has more than { $rows } rows; split it into smaller files
+fly-import-no-header = The file is empty; the first row must name the columns
+fly-import-blank-column = A column in the header row has no name
+fly-import-duplicate-column = The column { $column } appears twice in the header row
+fly-import-encoding = Row { $line } is not UTF-8 text; save the file as UTF-8 CSV
+fly-import-malformed = Row { $line } is not valid CSV; check its quotes
+
 ## Built-in data failures: Resource access checks and the SeaORM service
 
 fly-error-created-out-of-scope = The new record is outside the scope you can manage; check the fields that decide its owner and submit again

@@ -52,6 +52,33 @@ fly-load-failed = 加载失败
 fly-dashboard-timeout = 加载超时
 fly-panel-denied = 无权访问此后台
 
+## 导出与导入
+
+fly-export = 导出
+fly-import = 导入
+fly-export-too-many = 一次最多导出 10,000 行，请缩小筛选范围后再导出
+fly-transfer-failed = 导出或导入没有完成
+fly-transfer-back = 返回列表
+fly-import-heading = 导入{ $resource }
+fly-import-help = 上传 UTF-8 编码的 CSV 文件，第一行写列名：{ $fields }。至多 { $rows } 行、2 MiB。每行单独新建，失败的行不影响其他行。
+fly-import-file = CSV 文件
+fly-import-submit = 导入
+fly-import-again = 再导入一个文件
+fly-import-created = 已导入 { $count } 条{ $resource }
+fly-import-failed-rows = { $count } 行没有导入
+fly-import-row-failed = 第 { $line } 行：{ $message }
+fly-import-stopped = 服务暂时不可用，导入停在第 { $line } 行，之后的行没有尝试，请稍后再导入这些行。
+fly-import-ignored-columns = 以下列不是表单字段，已忽略：{ $columns }
+fly-import-row-width = 这一行的列数与列名行不一致
+fly-import-no-columns = 没有一列对应表单字段，列名请写成字段名：{ $fields }
+fly-import-too-large = 文件超过 2 MiB，请拆成几个较小的文件
+fly-import-too-many-rows = 文件超过 { $rows } 行，请拆成几个较小的文件
+fly-import-no-header = 文件是空的，第一行要写列名
+fly-import-blank-column = 列名行里有一列没有名字
+fly-import-duplicate-column = 列名 { $column } 在列名行里出现了两次
+fly-import-encoding = 第 { $line } 行不是 UTF-8 文本，请把文件另存为 UTF-8 CSV
+fly-import-malformed = 第 { $line } 行不是合法的 CSV，请检查引号
+
 ## 内置数据失败：Resource 权限检查与 SeaORM service
 
 fly-error-created-out-of-scope = 新建的记录不在你可管理的范围内，请检查决定归属的字段后重新提交

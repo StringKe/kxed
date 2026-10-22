@@ -200,7 +200,10 @@ impl Plugin for FlyDatabaseAccountPlugin {
         self.auth.start(context.clone()).await?;
         self.routes.start(context.clone()).await?;
         match self.panels.take() {
-            Some(panels) => seaorm::register_panels(panels, self.accounts(), &context),
+            Some(panels) => {
+                let transfers = self.routes.transfer_slot();
+                seaorm::register_panels(panels, self.accounts(), &context, &transfers)
+            }
             None => Ok(()),
         }
     }

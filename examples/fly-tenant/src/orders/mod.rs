@@ -12,7 +12,8 @@ use crate::db::Db;
 use crate::i18n::MESSAGES;
 use form::draft;
 use kxed::plugins::livecell::fly::{
-    ResourceAccess, ResourceContract, ResourceError, ResourceErrorKind, ResourceOperation,
+    ExportAction, ImportAction, ResourceAccess, ResourceAction, ResourceContract, ResourceError,
+    ResourceErrorKind, ResourceOperation,
 };
 use kxed::plugins::livecell::sdui::{
     cell_text, record_loader, Infolist, NumberColumn, NumberEntry, PageLanguage, Record,
@@ -260,5 +261,20 @@ impl ResourceContract for Orders {
             Ok(()) => Ok(()),
             Err(error) => Err(self.refusal(&scope, *id, false, error).await),
         }
+    }
+
+    fn actions() -> Vec<ResourceAction> {
+        vec![ExportAction::make(), ImportAction::make()]
+    }
+
+    /// 业务租户的成员都能导出本租户的订单，也能逐行导入成自己创建的订单；导入的每一行仍经 `create` 的同一组规则。
+    async fn authorize_action(
+        &self,
+        viewer: &Viewer,
+        action: &str,
+        id: Option<&i64>,
+    ) -> Result<bool, ResourceError> {
+        let member = store::scope(&self.accounts, viewer).await?.is_some();
+        Ok(member && id.is_none() && matches!(action, "export" | "import"))
     }
 }

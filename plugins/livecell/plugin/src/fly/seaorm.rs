@@ -96,11 +96,14 @@ pub(super) fn register_panels(
     panels: Panels,
     accounts: &Arc<FlyAccounts>,
     context: &PluginRun,
+    transfers: &super::export::TransferSlot,
 ) -> PluginResult {
     let connection = context.require_state::<DatabaseConnection>()?;
     let ready = FlyPanels {
         accounts: accounts.clone(),
         connection: (*connection).clone(),
     };
-    panels(ready).map_err(|error| PluginError::message(format!("Fly panels: {error}")))
+    super::export::collect(context, transfers, || {
+        panels(ready).map_err(|error| PluginError::message(format!("Fly panels: {error}")))
+    })
 }

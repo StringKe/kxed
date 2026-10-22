@@ -598,6 +598,7 @@ Back to Articles
 - `table_defaults` 与 `tree_parent` 只有 `ListPage` 读取：前者给初始分页、排序与筛选（键登记了 `TableFilter` 的默认筛选用户可以改写或清掉，结果为空时列表留在表格里给出清除筛选；没登记的是固定的列表范围），后者返回父字段名时列表按 parent_id 渲染成树形表格。关联页面里的列表同样采用它们。
 - `list` 与 `records` 不是由页面直接调用，而是经 `ListPage` 内部的数据源包装，每次都先按当前 viewer 重新检查列表权限：取一页调 `list`（默认转给 `records` 数据源的 `load`），树形子行与展开行的 `detail` 每次用当前 viewer 重新取一次 `records` 数据源。
 - `record_id` 在四个页面骨架里都不被读取，创建后的跳转直接用 `create` 返回的 `Id`。
+- 导出与导入：`actions()` 里放 `ExportAction::make()` 与 `ImportAction::make()`，`authorize_action` 对 `"export"`、`"import"` 返回 `true` 时列表页头出现这两个按钮；导出用列表此刻的筛选、排序与搜索下载 CSV，导入按列名对应 `form()` 的字段逐行调用 `create`。两条下载与上传路由只为在 `FlyAccountPlugin::with_panels` 里注册的 Panel 挂载，合同见 [Fly 合同的导出与导入](FLY.md#导出与导入)。
 - 回收站：实体启用了审计（`SeaOrmStore::with_audit`）时删除是软删除，`list_deleted` 与 `restore` 分别转给 `SeaOrmStore::list_deleted` 与 `restore`，`access(viewer, None)` 再放行 `ResourceOperation::Restore`，列表页头就有「回收站」；`access(viewer, Some(id))` 要对已删除的 id 也作答并放行 `Restore`，回收站里这一行才有恢复按钮。完整合同见 [Fly 合同的回收站](FLY.md#回收站)。
 
 `Panel::resource` 注册全部四页。需要自定义页面组合时可以使用 `Panel::page` 与 `Panel::hidden_page` 分别注册导航入口和隐藏页面。`page` 的名字可以是固定文案，也可以是 `Label::new(|page| ..)`：闭包收页面语言，与本节 `Home` 的 `localized_label(page)` 同形，每次进入页面时求值。侧栏图标与 Resource、仪表盘契约上的 `icon()` 是同一个槽位，在 `Label` 上接 `.icon(html)` 设置，例如 `Label::new(|_page| "Dashboard").icon(Html::text("D"))`，`Label` 与 `Html` 分别从 `kxed::plugins::livecell::fly` 与 `kxed::plugins::livecell::sdui` 引入。

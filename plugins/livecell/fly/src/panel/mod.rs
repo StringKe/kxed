@@ -70,11 +70,19 @@ struct Shared {
     deadlines: Deadlines,
 }
 
+/// 带导出或导入动作的 Resource 等到 register 拿到 Panel 准入后才能交给 host。
+type PendingTransfer = Box<
+    dyn FnOnce(crate::resource::transfer::PanelGate) -> crate::resource::transfer::TransferRoute
+        + Send
+        + Sync,
+>;
+
 /// Panel 统一注册和保护页面，Resource 仍负责记录级与操作级权限。
 pub struct Panel {
     base: String,
     navigation_timeout: Duration,
     shared: Shared,
+    transfers: Vec<PendingTransfer>,
 }
 
 impl Panel {
@@ -101,6 +109,7 @@ impl Panel {
                     round: crate::WIDGET_ROUND_TIMEOUT,
                 },
             },
+            transfers: Vec::new(),
         }
     }
 
@@ -194,6 +203,7 @@ impl Panel {
                 page::PanelPage::new(shared.clone(), factory.clone(), crumb.clone())
             })?;
         }
+        resource::offer_transfers(&shared, self.transfers);
         Ok(())
     }
 }

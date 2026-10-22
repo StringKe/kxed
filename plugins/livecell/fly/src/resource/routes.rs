@@ -14,6 +14,9 @@ const PATH_ESCAPE: &AsciiSet = &NON_ALPHANUMERIC
 
 const CREATE_SEGMENT: &str = "create";
 const EDIT_SEGMENT: &str = "edit";
+/// host 在列表地址下挂的导出与导入路由，与 `create` 一样是静态段。
+pub(crate) const EXPORT_SEGMENT: &str = "export";
+pub(crate) const IMPORT_SEGMENT: &str = "import";
 
 /// 详情、编辑与新建页地址上记着的列表地址，与登录、账户页回原页同一个参数名。
 const RETURN_TO: &str = "return_to";
@@ -90,11 +93,21 @@ impl ResourceRoutes {
         format!("{}/{CREATE_SEGMENT}", self.base)
     }
 
-    /// 与静态段 `create` 同名的 id 原样输出会命中新建页；转义首字母后只匹配 `{id}`，
+    pub(crate) fn export(&self) -> String {
+        format!("{}/{EXPORT_SEGMENT}", self.base)
+    }
+
+    pub(crate) fn import(&self) -> String {
+        format!("{}/{IMPORT_SEGMENT}", self.base)
+    }
+
+    /// 与静态段 `create`、`export`、`import` 同名的 id 原样输出会命中那条路由；转义首字母后只匹配 `{id}`，
     /// runtime 按 percent 解码取回原值。
     pub fn view(&self, id: &str) -> String {
         let segment = match id {
-            CREATE_SEGMENT => format!("%{:02X}{}", id.as_bytes()[0], &id[1..]),
+            CREATE_SEGMENT | EXPORT_SEGMENT | IMPORT_SEGMENT => {
+                format!("%{:02X}{}", id.as_bytes()[0], &id[1..])
+            }
             _ => encode(id),
         };
         format!("{}/{segment}", self.base)
@@ -155,6 +168,11 @@ impl ResourceRoutes {
     }
 
     pub(crate) fn bind(&self, ctx: &MountCtx<'_>) -> Option<Self> {
+        self.bind_with(|name| ctx.param(name))
+    }
+
+    /// 路由参数来自页面 mount 或 host 的 HTTP 路由，两者都已 percent 解码。
+    pub(crate) fn bind_with<'a>(&self, param: impl Fn(&str) -> Option<&'a str>) -> Option<Self> {
         let segments = self
             .base
             .split('/')
@@ -163,7 +181,7 @@ impl ResourceRoutes {
                     .strip_prefix('{')
                     .and_then(|name| name.strip_suffix('}'))
                 {
-                    ctx.param(name).map(encode)
+                    param(name).map(encode)
                 } else {
                     Some(segment.to_string())
                 }

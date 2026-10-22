@@ -737,6 +737,30 @@ service 仍须显式接受字段，在写入时检查租户、归属和业务条
 
 列表放行 `Restore` 时，列表行、详情页与编辑页的删除确认说明由「删除后无法恢复。」换成「删除后可以在回收站恢复。」（`fly-delete-recoverable`），详情与编辑页按这条记录的 `access` 判定。
 
+## 导出与导入
+
+`ExportAction::make()` 与 `ImportAction::make()` 返回名为 `export` 与 `import` 的 `ActionScope::Page` 动作，放进 `ResourceContract::actions()`。它们只出现在列表页头（回收站里没有），可见与执行照常经 `authorize_action(viewer, "export" | "import", None)`；导出另要列表级 `List`，导入另要 `Create`。点击后列表页重新裁决，再整页跳到 host 挂的两条 HTTP 路由，文件字节不经过 Livecell 连接。
+
+| 路由 | 行为 |
+| --- | --- |
+| `GET {list}/export?<列表查询串>` | 用 `R::table` 的声明解出与列表页相同的筛选、排序、搜索与列显隐，按 100 条一页逐页调 `list`，每页先重查列表级 `access`，每行按 `access(viewer, Some(id))` 要求 `View`，不放行的行不写出；列是表格声明的列，URL 选过显隐与顺序时按那份选择，单元格取记录值的文本（对象与数组写 JSON，以 `=`、`+`、`-`、`@` 开头的非数值文本前补 `'`）。响应是 `text/csv; charset=utf-8`、UTF-8 BOM 开头、`attachment; filename="<表格 key>.csv"`，边取数边发送，不落对象存储 |
+| `GET {list}/import` | 单任务的导入页：说明列名要写的字段（`form()` 的顶层字段）、上限与逐行写入，表单是原生 multipart，带 session CSRF 令牌 |
+| `POST {list}/import` | 核对 CSRF 后读文件，至多读到 2 MiB 加一个字节；解析、逐行写入后返回结果页 |
+
+| 条件 | 结果 |
+| --- | --- |
+| Panel 准入不放行、路径里的租户不是 viewer 的租户、列表级 `access` 不放行 `List`（导入是 `Create`）或 `authorize_action` 返回 `false` | 403 结果页，出口回到列表 |
+| `access` 或 Panel 裁决返回可重试的 `Failed` | 503 结果页 |
+| 页码分页的总数超过 10000 | 列表页就地通知「一次最多导出 10,000 行，请缩小筛选范围后再导出」，不发起下载；直接请求导出地址得到 422 结果页 |
+| 游标分页没有总数，写到第 10000 行后仍有下一页，或中途取数失败 | 已发出的部分之后中断连接，浏览器把下载标成失败，不会得到一个看似完整的文件 |
+| 文件超过 2 MiB、超过 1000 行、没有列名行、列名为空或重复、不是 UTF-8、引号不配对，或没有一列对应表单字段 | 整个文件不导入，422 结果页说明原因与出错的行号，出口是再导入一个文件 |
+| 某行列数与列名行不同、字段规则不通过（`R::validator()`，与新建页同一组规则，按请求语言出文案）或 `create` 返回不可重试的错误 | 这一行记入失败清单，其余行照常写入 |
+| `create` 返回可重试的 `Failed` | 停在这一行，之后的行不再尝试，结果页说明从哪一行起没有尝试 |
+
+导入逐行独立：每行一次 `create`，不包成一个事务，已写入的行不随后面的失败回滚。单元格按文本交给 `R::validator()`，再经 `R::dehydrator()` 去掉表单外与不可写的字段，与新建页的提交面相同；`Number` 这类字段要能接受文本，service 的二次校验照常执行。列名行之外的行号是文件里的行号，列名行是第 1 行，带换行的引号单元格按起始行计。结果页标题写成功条数，失败时副标题写失败行数，下面逐条列出「第 N 行：原因」与被忽略的非表单列；出口是回到列表与再导入一个文件。
+
+这两条路由由 `FlyAccountPlugin::seaorm(..)` 或 `database(..)` 的 `with_panels` 回调收集：回调里 `Panel::register` 的 Resource 声明了这两个动作时，host 在 start 时把路由并入主 router，`AuthPlugin` 与 `AuthorizationPlugin` 的路径规则照常裁决它们。不在这个回调里注册的 Panel 没有这两条路由，启动日志写一条 warn。`{list}/export` 与 `{list}/import` 是静态段，`ResourceRoutes::view` 把恰为 `export`、`import` 的记录 ID 首字母转义，详情地址因此不会落到这两条路由。请求体还受 `server.http.max_body_bytes`（缺省 2 MiB）约束，要导入接近 2 MiB 的文件时把它调大。
+
 ## 关联 CRUD 页面
 
 `RelationPages::new(routes, owner_param, factory).register(&runtime)` 注册父记录下的列表、新建、详情和编辑页。`routes` 的 base 包含父参数，例如 `ResourceRoutes::new("/projects/{project}/notes")`，`owner_param` 为 `"project"`。factory 接收实现 `FromStr` 的父 ID，返回绑定该父记录的 `ResourceContract`；可使用自定义 service，或在契约方法里调用 `HasMany`、`ManyToMany`。

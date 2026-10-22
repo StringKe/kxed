@@ -62,6 +62,9 @@ impl<R: ResourceContract> ListPage<R> {
         if self.trash {
             return self.trash_event(event, ctx).await;
         }
+        if let Some(kind) = self.transfer_kind(event) {
+            return self.transfer(kind, ctx).await;
+        }
         let selection = self.table.selection(ctx.field_store());
         if let Some(success) = self
             .actions

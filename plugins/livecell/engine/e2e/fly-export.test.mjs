@@ -1,0 +1,100 @@
+import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
+import { afterAll, beforeAll, describe, test } from 'vite-plus/test'
+import { launch } from './support.mjs'
+
+// 订单的导出与导入挂在 examples/fly-tenant 上：`cargo xtask browser-regression` 迁移、写种子并启动它后注入这两个变量；缺变量时失败，不跳过。
+// 引用号带时间戳，重复运行不撞唯一约束。
+const BASE = process.env.KXED_TEST_FLY_BASE_URL?.replace(/\/$/, '')
+const PASSWORD = process.env.KXED_TEST_FLY_SEED_PASSWORD
+let browser
+
+async function signIn(username, tenant = 'acme') {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, locale: 'en', acceptDownloads: true })
+  const page = await context.newPage()
+  await page.goto(`${BASE}/account/login`)
+  await page.locator('input[name="username"]').fill(username)
+  await page.locator('input[name="password"]').fill(PASSWORD)
+  await Promise.all([page.waitForURL(`**/t/${tenant}/**`), page.locator('form button[type="submit"]').click()])
+  return { page, context, close: () => context.close() }
+}
+
+async function upload(page, name, text) {
+  await page.goto(`${BASE}/t/acme/orders/import`)
+  await page.getByRole('heading', { name: 'Import Orders' }).waitFor()
+  await page.locator('input[type="file"][name="file"]').setInputFiles({ name, mimeType: 'text/csv', buffer: Buffer.from(text) })
+  await Promise.all([page.waitForURL('**/t/acme/orders/import'), page.getByRole('button', { name: 'Import', exact: true }).click()])
+}
+
+describe('fly-tenant order export and import', () => {
+  beforeAll(async () => {
+    if (!BASE || !PASSWORD) throw new Error('KXED_TEST_FLY_BASE_URL and KXED_TEST_FLY_SEED_PASSWORD are not set; run cargo xtask browser-regression')
+    browser = await launch()
+  })
+
+  afterAll(async () => {
+    await browser?.close()
+  })
+
+  test('an import reports the created rows and every failed row by its line number', async () => {
+    const { page, close } = await signIn('alice')
+    try {
+      const stamp = Date.now()
+      const csv = ['reference,title,amount,notes', `IMP-${stamp}-1,Imported one,10,ignored`, `IMP-${stamp}-2,,20,x`, `IMP-${stamp}-3,Imported three,abc,x`, `IMP-${stamp}-4,Imported four,40,x`].join('\n')
+      await upload(page, 'orders.csv', csv)
+      await page.getByText('2 records imported').waitFor()
+      await page.getByText('2 rows were not imported').waitFor()
+      await page.getByText(/^Row 3: /).waitFor()
+      await page.getByText(/^Row 4: /).waitFor()
+      await page.getByText('These columns are not form fields and were ignored: notes').waitFor()
+      await Promise.all([page.waitForURL(/\/t\/acme\/orders$/), page.getByRole('link', { name: 'Back to Orders' }).click()])
+      await page.getByRole('row').filter({ hasText: `IMP-${stamp}-1` }).waitFor()
+      await page.getByRole('row').filter({ hasText: `IMP-${stamp}-4` }).waitFor()
+      assert.equal(await page.getByRole('row').filter({ hasText: `IMP-${stamp}-2` }).count(), 0)
+    } finally {
+      await close()
+    }
+  })
+
+  test('a file over the row limit is rejected as a whole', async () => {
+    const { page, close } = await signIn('alice')
+    try {
+      const stamp = Date.now()
+      const rows = Array.from({ length: 1001 }, (_, index) => `OVER-${stamp}-${index},Row ${index},1`)
+      await upload(page, 'too-many.csv', ['reference,title,amount', ...rows].join('\n'))
+      await page.getByText('The file has more than 1,000 rows; split it into smaller files').waitFor()
+      await page.goto(`${BASE}/t/acme/orders`)
+      assert.equal(await page.getByRole('row').filter({ hasText: `OVER-${stamp}-0` }).count(), 0)
+    } finally {
+      await close()
+    }
+  })
+
+  test('export downloads the visible columns of the current list as CSV', async () => {
+    const { page, close } = await signIn('alice')
+    try {
+      // 页头已有新建与回收站两个平铺入口，导出与导入按溢出规则收进「More」菜单。
+      await page.goto(`${BASE}/t/acme/orders`)
+      await page.getByRole('button', { name: 'More', exact: true }).first().click()
+      const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('menuitem', { name: 'Export', exact: true }).click()])
+      const text = await readFile(await download.path(), 'utf8')
+      assert.ok(text.startsWith('﻿'), 'the file starts with a UTF-8 BOM so spreadsheets open it as UTF-8')
+      assert.equal(text.slice(1).split(/\r?\n/)[0], 'reference,title,amount,owner')
+      assert.ok(download.suggestedFilename().endsWith('.csv'))
+    } finally {
+      await close()
+    }
+  })
+
+  test('another tenant cannot reach the export or import of this tenant', async () => {
+    const { page, close } = await signIn('carol', 'globex')
+    try {
+      const exported = await page.request.get(`${BASE}/t/acme/orders/export`, { maxRedirects: 0 })
+      assert.equal(exported.status(), 403)
+      const response = await page.goto(`${BASE}/t/acme/orders/import`)
+      assert.equal(response.status(), 403)
+    } finally {
+      await close()
+    }
+  })
+})

@@ -35,6 +35,10 @@ pub const TARGETS: &[(&str, Entry)] = &[
         "fly_account_form",
         kxed_plugin_livecell::fuzz_entry::account_form,
     ),
+    (
+        "fly_import_csv",
+        kxed_livecell_fly::resource::transfer::fuzz_entry::import_csv,
+    ),
     ("fly_record_key", text::fly_record_key),
     ("fly_return_to", navigation::fly_return_to),
     (
@@ -114,6 +118,7 @@ pub fn seeds() -> Vec<(&'static str, Vec<u8>)> {
     seeds.extend(kxed_presence::fuzz_entry::seeds());
     seeds.extend(kxed_plugin_livecell::fuzz_entry::seeds());
     seeds.extend(kxed_livecell_fly::seaorm::fuzz_entry::seeds());
+    seeds.extend(kxed_livecell_fly::resource::transfer::fuzz_entry::seeds());
     seeds.extend(kxed_livecell_sdui::fuzz_entry::seeds());
     seeds.extend(kxed_plugin_seaorm::fuzz_entry::seeds());
     seeds.extend(wire::seeds());

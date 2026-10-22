@@ -2,10 +2,12 @@ mod execute;
 mod header;
 mod presentation;
 mod state;
+pub(crate) mod transfer;
 
 pub(crate) use header::PageHeader;
 pub(crate) use presentation::RowDelete;
 pub(crate) use state::ActionState;
+pub use transfer::{ExportAction, ImportAction};
 
 use crate::i18n;
 use kxed_livecell_sdui::{
@@ -27,10 +29,19 @@ pub enum ActionTarget<I> {
     Bulk(Vec<I>),
 }
 
+/// 内置导出与导入不经 `run_action`：列表页把它们转成去 host 下载与导入路由的整页跳转。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ActionKind {
+    Custom,
+    Export,
+    Import,
+}
+
 #[derive(Clone)]
 pub struct ResourceAction {
     name: String,
     scope: ActionScope,
+    kind: ActionKind,
     action: Action,
     validator: Option<Validator>,
     dehydrator: Option<Dehydrator>,
@@ -52,6 +63,7 @@ impl ResourceAction {
             action: Action::make(format!("$resource.action.{name}")).color(Color::Default),
             name,
             scope,
+            kind: ActionKind::Custom,
             validator: None,
             dehydrator: None,
             success: None,
@@ -115,6 +127,10 @@ impl ResourceAction {
 
     pub const fn scope(&self) -> ActionScope {
         self.scope
+    }
+
+    pub(crate) const fn kind(&self) -> ActionKind {
+        self.kind
     }
 
     pub fn method(&self) -> String {

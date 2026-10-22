@@ -6,6 +6,8 @@ mod commands;
 mod config;
 #[cfg(feature = "fly-seaorm")]
 mod database;
+#[cfg(feature = "fly-seaorm")]
+mod export;
 mod grants;
 pub(crate) mod http;
 mod proxy_notice;
@@ -49,6 +51,8 @@ use std::sync::Arc;
 pub struct FlyAccountPlugin {
     accounts: Arc<FlyAccounts>,
     bound_guard: Option<String>,
+    /// `with_panels` 回调交出的导出与导入路由，随账户路由的 transform 一起并入主 router。
+    transfers: Arc<std::sync::Mutex<Option<axum::Router>>>,
 }
 
 impl FlyAccountPlugin {
@@ -56,7 +60,13 @@ impl FlyAccountPlugin {
         Self {
             accounts,
             bound_guard: None,
+            transfers: Arc::default(),
         }
+    }
+
+    #[cfg(feature = "fly-seaorm")]
+    pub(super) fn transfer_slot(&self) -> Arc<std::sync::Mutex<Option<axum::Router>>> {
+        self.transfers.clone()
     }
 
     /// 应用自己构造 `AccountService` 时的入口，其余与 [`FlyAccountPlugin::seaorm`] 相同：认证记录与 session 存进
@@ -160,9 +170,14 @@ impl Plugin for FlyAccountPlugin {
             return Err(error);
         }
         let router = http::router(self.accounts.clone(), config.max_form_bytes).layer(csp);
+        let transfers = self.transfers.clone();
         let result = context
             .http_transform(HttpStage::ApplicationHooks, move |graphs| {
-                graphs.merge_main(router)
+                let taken = transfers.lock().ok().and_then(|mut slot| slot.take());
+                match taken {
+                    Some(extra) => graphs.merge_main(router.merge(extra)),
+                    None => graphs.merge_main(router),
+                }
             })
             .and_then(|()| {
                 // 绑定放在最后，失败时这里不必撤回；只撤回自己成立的绑定，别的 FlyAccounts 占着的不动。

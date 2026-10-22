@@ -20,6 +20,7 @@ storage-sqlite = ["seaorm", "sea-orm/sqlx-sqlite", "sea-orm/sqlite-use-returning
 aes-gcm = { version = "0.10.3", default-features = false, features = ["aes", "alloc"], optional = true }
 argon2 = { workspace = true, default-features = true, optional = true }
 const-hex = { workspace = true, default-features = true, optional = true }
+csv = "1.4"
 data-encoding = "2"
 getrandom = { version = "0.4", optional = true }
 hmac = { version = "0.13", optional = true }

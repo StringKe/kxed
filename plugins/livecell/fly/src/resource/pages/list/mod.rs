@@ -3,6 +3,7 @@
 
 mod events;
 mod presentation;
+mod transfer;
 mod trash;
 
 use presentation::tree_defaults;
@@ -10,8 +11,8 @@ use presentation::tree_defaults;
 use crate::resource::access::{authorize, authorize_bounded, settle_row};
 use crate::resource::feedback::notify_error;
 use crate::resource::{
-    actions::ActionState, records::ScopedRecords, ResourceAccess, ResourceContract, ResourceError,
-    ResourceOperation, ResourcePage, ResourceRoutes,
+    actions::ActionState, records::ScopedRecords, ActionKind, ResourceAccess, ResourceContract,
+    ResourceError, ResourceOperation, ResourcePage, ResourceRoutes,
 };
 use futures_util::FutureExt;
 use kxed_livecell_sdui::table::{MemoryRecords, SortDirection, TableEvent, TableQuery, TableState};
@@ -80,7 +81,7 @@ impl<R: ResourceContract> ListPage<R> {
             create_link: true,
             access: ResourceAccess::none(),
             row_access: BTreeMap::new(),
-            actions: ActionState::new(R::actions()),
+            actions: ActionState::for_list(R::actions()),
             error: None,
             account_url: None,
             language: Language::default(),
@@ -211,6 +212,9 @@ impl<R: ResourceContract> ListPage<R> {
             self.actions
                 .refresh_rows(self.resource.as_ref(), viewer, row_access.keys().cloned())
                 .await?;
+            if !self.access.allows(ResourceOperation::Create) {
+                self.actions.withhold(ActionKind::Import);
+            }
         }
         self.row_access = row_access;
         Ok(())

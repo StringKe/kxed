@@ -1,0 +1,208 @@
+//! Fly 列表的导出与导入路由：`with_panels` 回调里 `Panel::register` 交出带 `ExportAction` 或 `ImportAction` 的 Resource，
+//! 这里把它们挂成 `{list}/export`（GET，流式 CSV）与 `{list}/import`（GET 表单、POST multipart）。路由在主 router 上，
+//! `AuthPlugin` 与 `AuthorizationPlugin` 的路径规则照常裁决；权限、Panel 准入与租户核对在 Fly 里，这里只取身份、语言与请求体。
+
+use crate::{guard_viewer, page_guard};
+use axum::body::Body;
+use axum::extract::{OriginalUri, Path};
+use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
+use axum::response::{Html, IntoResponse, Response};
+use axum::routing::get;
+use axum::Router;
+use kxed_core::plugin::{PluginResult, PluginRun};
+use kxed_core::{AppCtx, FileRule, FormPart, Multipart};
+use kxed_livecell::LivecellRuntime;
+use kxed_livecell_fly::resource::transfer::{
+    sheet::MAX_IMPORT_BYTES, TransferFailure, TransferRequest, TransferRoute,
+};
+use kxed_plugin_session::Session;
+use std::collections::BTreeMap;
+use std::sync::{Arc, Mutex};
+
+/// 账户路由的 transform 在全部 plugin start 之后才执行，导出与导入路由放进 `slot` 随它并入主 router；
+/// 一个 plugin 在同一 stage 只能登记一次 transform。回调失败时不挂任何路由。
+pub(super) fn collect<T>(
+    context: &PluginRun,
+    slot: &TransferSlot,
+    register: impl FnOnce() -> PluginResult<T>,
+) -> PluginResult<T> {
+    let (result, routes) = kxed_livecell_fly::resource::transfer::collect(register);
+    let value = result?;
+    if routes.is_empty() {
+        return Ok(value);
+    }
+    let runtime = context
+        .app_state()
+        .get::<LivecellRuntime>()
+        .ok_or("Fly export and import need LivecellPlugin registered before FlyAccountPlugin")?;
+    let csp = crate::hardening::csp_layer(&*context.config::<crate::LivecellConfig>()?)?;
+    let router = routes
+        .into_iter()
+        .fold(Router::new(), |router, route| {
+            mount(router, route, runtime.clone())
+        })
+        .layer(csp);
+    *slot
+        .lock()
+        .map_err(|_| "the Fly export route slot is poisoned")? = Some(router);
+    Ok(value)
+}
+
+pub(super) type TransferSlot = Arc<Mutex<Option<Router>>>;
+
+type Params = Option<Path<BTreeMap<String, String>>>;
+
+fn mount(mut router: Router, route: TransferRoute, runtime: Arc<LivecellRuntime>) -> Router {
+    let route = Arc::new(route);
+    if let Some(pattern) = route.export_pattern() {
+        let (route, runtime) = (route.clone(), runtime.clone());
+        router = router.route(
+            &pattern,
+            get(
+                move |ctx: AppCtx, uri: OriginalUri, headers: HeaderMap, params: Params| async move {
+                    let request =
+                        match request(&ctx, &runtime, &uri, &headers, None, params).await {
+                            Ok(request) => request,
+                            Err(response) => return response,
+                        };
+                    match route.export(request).await {
+                        Ok(download) => csv(download),
+                        Err(failure) => failed(failure),
+                    }
+                },
+            ),
+        );
+    }
+    if let Some(pattern) = route.import_pattern() {
+        let form = {
+            let (route, runtime) = (route.clone(), runtime.clone());
+            move |ctx: AppCtx,
+                  uri: OriginalUri,
+                  headers: HeaderMap,
+                  session: Session,
+                  params: Params| async move {
+                let request =
+                    match request(&ctx, &runtime, &uri, &headers, Some(&session), params).await {
+                        Ok(request) => request,
+                        Err(response) => return response,
+                    };
+                page(route.import_page(request).await)
+            }
+        };
+        let submit = move |ctx: AppCtx,
+                           uri: OriginalUri,
+                           headers: HeaderMap,
+                           session: Session,
+                           params: Params,
+                           body: Multipart| async move {
+            let request =
+                match request(&ctx, &runtime, &uri, &headers, Some(&session), params).await {
+                    Ok(request) => request,
+                    Err(response) => return response,
+                };
+            let bytes = match upload(body, &session).await {
+                Ok(bytes) => bytes,
+                Err(status) => return status.into_response(),
+            };
+            page(route.import(request, bytes).await)
+        };
+        router = router.route(&pattern, get(form).post(submit));
+    }
+    router
+}
+
+/// 只有导入的两条路由带 session：导入表单要 CSRF 令牌，下载不写 session。
+async fn request(
+    ctx: &AppCtx,
+    runtime: &LivecellRuntime,
+    uri: &OriginalUri,
+    headers: &HeaderMap,
+    session: Option<&Session>,
+    params: Params,
+) -> Result<TransferRequest, Response> {
+    let guard = page_guard(&ctx.app_state(), uri.path()).map_err(IntoResponse::into_response)?;
+    let viewer = guard_viewer(ctx.request_context(), guard.as_deref())
+        .map_err(IntoResponse::into_response)?;
+    let csrf = match session {
+        Some(session) => kxed_plugin_session::csrf_token(session)
+            .await
+            .map_err(|_| StatusCode::SERVICE_UNAVAILABLE.into_response())?,
+        None => String::new(),
+    };
+    Ok(TransferRequest {
+        viewer,
+        params: params.map(|Path(params)| params).unwrap_or_default(),
+        query: uri.query().map(str::to_owned),
+        language: runtime.language(crate::locale::negotiate(runtime, headers)),
+        csrf,
+    })
+}
+
+/// 读到文件之前先核对表单里排在前面的 session CSRF 令牌。文件最多读到上限多一个字节就停，
+/// 超限由 Fly 按同一个上限判定并给出结果页，剩下的请求体不再读。
+async fn upload(mut form: Multipart, session: &Session) -> Result<Vec<u8>, StatusCode> {
+    let rule = FileRule::new()
+        .max_fields(4)
+        .field("csrf", FileRule::new().max_bytes(256));
+    let mut verified = false;
+    while let Some(part) = form
+        .next_part(&rule)
+        .await
+        .map_err(|error| error.status())?
+    {
+        match part {
+            FormPart::Text { name, value } if name == "csrf" => {
+                kxed_plugin_session::verify_csrf(session, &value)
+                    .await
+                    .map_err(|_| StatusCode::FORBIDDEN)?;
+                verified = true;
+            }
+            FormPart::File(_) if !verified => return Err(StatusCode::FORBIDDEN),
+            FormPart::File(mut file) if file.name() == "file" => {
+                let mut bytes = Vec::new();
+                while let Some(chunk) = file.chunk().await.map_err(|error| error.status())? {
+                    bytes.extend_from_slice(&chunk);
+                    if bytes.len() > MAX_IMPORT_BYTES {
+                        bytes.truncate(MAX_IMPORT_BYTES + 1);
+                        break;
+                    }
+                }
+                return Ok(bytes);
+            }
+            _ => {}
+        }
+    }
+    Err(StatusCode::BAD_REQUEST)
+}
+
+fn csv(download: kxed_livecell_fly::resource::transfer::CsvDownload) -> Response {
+    let disposition = format!("attachment; filename=\"{}\"", download.filename);
+    let mut response = Response::new(Body::from_stream(download.body));
+    let headers = response.headers_mut();
+    headers.insert(
+        header::CONTENT_TYPE,
+        HeaderValue::from_static("text/csv; charset=utf-8"),
+    );
+    headers.insert(
+        header::X_CONTENT_TYPE_OPTIONS,
+        HeaderValue::from_static("nosniff"),
+    );
+    if let Ok(value) = HeaderValue::from_str(&disposition) {
+        headers.insert(header::CONTENT_DISPOSITION, value);
+    }
+    super::http::protected(response)
+}
+
+fn page(result: Result<String, TransferFailure>) -> Response {
+    match result {
+        Ok(document) => super::http::protected(Html(document).into_response()),
+        Err(failure) => failed(failure),
+    }
+}
+
+fn failed(failure: TransferFailure) -> Response {
+    let status = StatusCode::from_u16(failure.status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
+    let mut response = super::http::protected(Html(failure.document).into_response());
+    *response.status_mut() = status;
+    response
+}

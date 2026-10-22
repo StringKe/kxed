@@ -1,4 +1,4 @@
-use super::{ActionScope, ResourceAction};
+use super::{ActionKind, ActionScope, ResourceAction};
 use crate::resource::access::{authorize_bounded, settle_row};
 use crate::{ResourceContract, ResourceError, ResourceErrorKind};
 use futures_util::FutureExt;
@@ -14,7 +14,16 @@ pub(crate) struct ActionState {
 }
 
 impl ActionState {
+    /// 新建、详情与编辑页：导出与导入只属于列表页，这里不出现也不裁决。
     pub fn new(actions: Vec<ResourceAction>) -> Self {
+        let custom = actions
+            .into_iter()
+            .filter(|action| action.kind == ActionKind::Custom)
+            .collect();
+        Self::for_list(custom)
+    }
+
+    pub fn for_list(actions: Vec<ResourceAction>) -> Self {
         Self {
             actions,
             allowed: BTreeMap::new(),
@@ -123,6 +132,20 @@ impl ActionState {
 
     pub fn apply(&mut self, event: &ComponentEvent) -> bool {
         self.forms.values_mut().any(|form| form.apply(event))
+    }
+
+    /// `actions()` 声明的内置动作；放行与否在执行时重新裁决，不读这里的缓存。
+    pub(crate) fn declared(&self, kind: ActionKind) -> Option<&ResourceAction> {
+        self.actions.iter().find(|action| action.kind == kind)
+    }
+
+    /// 页面级权限不够时收回一个已放行的 Page 动作，例如没有 `Create` 时的导入。
+    pub(crate) fn withhold(&mut self, kind: ActionKind) {
+        for action in self.actions.iter().filter(|action| action.kind == kind) {
+            if let Some(keys) = self.allowed.get_mut(&action.name) {
+                keys.clear();
+            }
+        }
     }
 
     pub fn clear(&mut self) {
