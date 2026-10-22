@@ -38,6 +38,9 @@ Plugin start 发布 `Cache`，handler 用 `AppCtxCache` 的 `ctx.cache()?` 取�
 | `increment(key, delta, ttl)` | 原子加 `delta` 并返回新值（`i64`）；key 不存在时从 0 开始并按 `ttl` 设期限，之后的累加不续期 |
 | `get_or_compute(key, ttl, compute)` | 命中直接返回；未命中时调用 `compute`，经 `insert_if_absent` 写入并返回先写入者的值；`compute` 的错误类型要实现 `From<CacheError>`，`AppErr` 已实现 |
 | `get_or_compute_json(key, ttl, compute)` | 同上，值是实现 `Serialize` 与 `DeserializeOwned` 的类型，经 `serde_json` 编解码后返回该类型 |
+| `get_or_compute_stale(key, fresh, stale, compute)` | 值按 JSON 编解码；写入后 `fresh` 内直接返回；`fresh` 到 `stale` 之间返回旧值，并在 plugin 的受管任务里后台重算一次；超过 `stale` 或未命中时同步重算。`stale` 是从写入起算的总期限，`compute` 要 `Send + 'static`，错误类型要实现 `From<CacheError>` 与 `Display` |
+| `touch(key, ttl)` | 把已有值的绝对期限改为从现在起 `ttl`（可以比原期限长）并返回 `true`；key 不存在、已到期或是计数时返回 `false`，已到期的值不会被救活；`time_to_idle` 照常生效 |
+| `tags(&[tag, ..])` | 返回 `TaggedCache`，按标签读写与批量失效，见下文 |
 | `invalidate(key)` | 删除一个 key |
 | `invalidate_all()` | 清空本 cache；Redis 后端对其他进程的可见延迟见下文 |
 | `memory_usage()` | `backend = "memory"` 时跑完挂起的维护后返回条目数与加权字节；Redis 后端返回 `None` |
@@ -60,7 +63,8 @@ Redis 失败的原因按进程每 10 秒至多写一条 `warn`，错误文本不
 - `get_or_compute` 不做跨调用方的单飞：同一时刻未命中的调用方（同进程或不同进程）各自执行一次 `compute`，条件写落败的调用方读回并返回先写入的值；先写入的值在读回前已过期或被失效时，落败者返回自己算出的值，所以并发调用方不保证拿到同一个值。`compute` 出错时不写入，下次调用重新计算。计算昂贵且必须只算一次时，把计算与写入交给短期限的 `run_exclusive`，取到锁的调用方计算并写入，得到 `None` 的调用方退避后重读。
 - `get_or_compute` 不让缓存故障变成读路径故障：读、条件写或读回返回 `Unavailable` 或 `Indeterminate` 时，照常调用 `compute` 并返回算出的值，原因已由后端写进限频 `warn`。`KeyTooLarge` 与 `ValueTooLarge` 是确定结论，照常返回错误。`get_or_compute_json` 读到解不开的值（类型结构改过）时按未命中计算并用 `insert_with_ttl` 覆盖；值无法编码成 JSON 时返回它但不写入。
 - 跨进程互斥：`run_exclusive` 与 `try_lock` 适合命令单实例这类「同一时刻只跑一份」、偶发重复可以接受的场合。`run_exclusive` 在工作结束后立即释放锁，先后到达的两次重复提交会各执行一次，防重复提交因此按时间窗去重，写法见下文。Redis 后端全集群互斥，进程内后端只在本进程内，每个命令进程各有一份，启动档命令进程里第一次在进程内后端上取锁时写一条 `warn`，提示设 `cache.backend = "redis"`。锁与缓存值分开存放：只按自己的 `ttl` 到期，不受 `time_to_idle`、容量淘汰、`invalidate` 与 `invalidate_all` 影响，释放锁只有 `release`。`ttl` 只在进程崩溃、来不及释放时兜底。锁没有 fencing token：持有者停顿超过 `ttl` 后别人可以取得同一把锁，Redis 主节点故障切换或 `noeviction` 以外的淘汰策略也可能丢失锁（见 [Redis 后端](#redis-后端)）。正确性依赖互斥的场合（扣库存、单 owner 状态）用 Resident 单 owner 串行，或数据库的唯一约束与行锁。
-- 没有按标签批量失效（对应 Laravel 的 `Cache::tags(..)->flush()`），一组 key 要一起失效时把组的代次写进 key 前缀：读写前用 `increment("gen:account:7", 0, ttl)` 读出代次 `n`，组内 key 写成 `account:7:v{n}:plan`；整组失效时 `increment("gen:account:7", 1, ttl)`，旧代的 key 不再被读到，按各自的期限过期。代次计数的 `ttl` 不短于组内 key 的 `ttl`，否则计数过期后回到 0，旧代的值重新可见。清空整个 cache 用 `invalidate_all`。
+- 按标签批量失效（对应 Laravel 的 `Cache::tags(..)->flush()`）：`cache.tags(&["user:7"])` 返回 `TaggedCache`，有 `get`、`insert`、`insert_with_ttl` 与 `get_or_compute_json`，`invalidate()` 一次失效这些标签下的全部值。每个标签在 cache 里存一份随机代次，读写的 key 内嵌所有标签的当前代次；`invalidate()` 给每个标签写一份新代次，旧代的 key 不再被读到，按各自的期限过期。标签的顺序与重复不影响结果；带标签与不带标签的 key 互不可见。代次的期限是 `TAG_GENERATION_TTL`（7 天），每次读写不续期；代次丢失（过期、容量淘汰、`time_to_idle`、`invalidate_all`）时重新生成，旧 key 随之不可见，只损失命中率，不会让已失效的值重新可见。因此标签下条目的期限超过 7 天时，命中率以 7 天为界。两种后端结论一致，Redis 后端对所有进程立即生效；每次读写要先读各标签的代次，标签越少越省。`invalidate()` 部分标签失败时返回错误，重试是幂等的；代次读不到时 `get_or_compute_json` 照常计算。清空整个 cache 用 `invalidate_all`。
+- 过期后先返回旧值并后台刷新（对应 Laravel 的 `Cache::flexible`）用 `get_or_compute_stale`：值前带 8 字节新鲜期限，后端期限取 `stale`。读到旧值时，由 plugin 的受管任务组重算一次，drain 时等待它结束；同一个 key 同一时刻只有一份刷新，靠刷新锁 `stale:<key>`（`try_lock`，上限 60 秒，刷新结束立即释放，Redis 后端全集群一份）。刷新失败或 `compute` panic 只写 `warn` 并释放锁，不影响 plugin 健康，下一次读取重试；任务组不再接收任务时不刷新，旧值照常返回。不做请求内 memo。
 
 `CacheKey` 是 `Arc<str>`，`CacheValue` 是 `Arc<[u8]>`；进程内后端读取只增加引用计数，不复制 payload。
 
@@ -171,6 +175,7 @@ cache 的 Redis 连接、健康检查与关闭都由 `RedisPlugin` 负责。
 - 值 key 是 `kxed:cache:<prefix>:<generation>:<key>`，值前是 9 字节头：一字节标记（空值与未命中因此可以区分）加 8 字节绝对期限。读取用 `GETRANGE` 最多取头加上限再加一字节，超过本进程上限的值（别的进程按更大上限写入）按未命中处理，不整条读进内存。
 - 锁 key 是 `kxed:cache:<prefix>:lock:<key>`，不带 generation 与值头，值就是持有者令牌，`SET NX PX` 的 `PX` 只取锁的 `ttl`，不受 `time_to_idle` 截短；`invalidate` 与 `invalidate_all` 不碰锁 key。释放与 webhook 撤销标记用的比较后删除脚本按 SHA-1 发 `EVALSHA`，服务端没有缓存这段脚本（重启、`SCRIPT FLUSH`、Cluster 的另一个节点）时回 `NOSCRIPT`，改发一次 `EVAL`。
 - `invalidate_all` 对 `kxed:cache:<prefix>:gen` 执行 `INCR`，不 SCAN、不用 hash tag；旧代 key 靠过期自然消失。本进程立即采用新 generation，其他进程最迟在 `cache.redis.generation_refresh_interval` 之后读到。
+- `touch` 是一段按 SHA-1 发送的 Lua 脚本，只涉及值 key：读头、判断未到期、改头里的绝对期限与 `PEXPIRE` 在服务端一步完成；标签代次与刷新锁也是单 key 命令，不需要 hash tag。
 - 容量由 Redis 的 `maxmemory` 与淘汰策略承担，`max_capacity_bytes` 与 `max_entries` 不作用于 Redis 后端。锁与缓存共用的 Redis 要求 `maxmemory-policy` 为 `noeviction`：内存满时新的写入报错，已有的锁、`insert_if_absent` 标记与 webhook 处理标记不会丢。锁 key 与缓存值都带 `PX`，`allkeys-*` 与 `volatile-*` 两类策略在内存满时都可能在 `ttl` 之前淘汰锁，另一个调用方随即取得同一把锁。
 - Redis Cluster 与 Sentinel 都可用（`redis.url` 写法见 `kxed-plugin-redis` README）。每条命令只涉及一个 key，`increment` 的 `MULTI` 也只有同一个 key，generation key 与值 key 落在不同 slot 不影响读写与 `invalidate_all`。
 - 主节点故障切换期间，调用在 `redis.command_timeout` 内返回 `Unavailable`（`increment` 与 `insert_if_absent` 可能是 `Indeterminate`），切换完成后不重启即恢复。Redis 主从复制是异步的，即使用 `WAIT` 也不保证已确认的写入在故障切换后保留（[Redis replication](https://redis.io/docs/latest/operate/oss_and_stack/management/replication/)）：切换前刚写入的值、计数、`insert_if_absent` 的占位与 `try_lock` 的锁可能丢失，另一个调用方随后能再次取得同一把锁，`invalidate_all` 的 generation 也可能回退到旧值，让旧代的值重新可见到它们过期为止。

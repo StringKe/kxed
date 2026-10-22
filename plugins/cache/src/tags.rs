@@ -2,7 +2,6 @@
 //! 代次丢失（容量淘汰、`time_to_idle`、`invalidate_all`）时重新生成，旧 key 随之不可见，只损失命中率。
 
 use crate::compute::tolerate;
-use crate::handle::MAX_TTL;
 use crate::lock::owner_token;
 use crate::{Cache, CacheError, CacheValue};
 use serde::de::DeserializeOwned;
@@ -10,6 +9,9 @@ use serde::Serialize;
 use std::future::Future;
 use std::sync::Arc;
 use std::time::Duration;
+
+/// 共享 Redis 在 `noeviction` 下不能留下永不过期的 key；代次过期只损失命中率，已失效的值不会重新可见。
+pub const TAG_GENERATION_TTL: Duration = Duration::from_secs(7 * 24 * 3_600);
 
 impl Cache {
     /// 返回绑定这组标签的句柄；标签的顺序与重复不影响结果。
@@ -86,7 +88,11 @@ impl TaggedCache {
     pub async fn invalidate(&self) -> Result<(), CacheError> {
         for tag in self.tags.iter() {
             self.cache
-                .insert_with_ttl(generation_key(tag), owner_token().into_bytes(), MAX_TTL)
+                .insert_with_ttl(
+                    generation_key(tag),
+                    owner_token().into_bytes(),
+                    TAG_GENERATION_TTL,
+                )
                 .await?;
         }
         Ok(())
@@ -111,7 +117,7 @@ impl TaggedCache {
         let fresh = owner_token();
         if self
             .cache
-            .insert_if_absent(key.as_str(), fresh.as_bytes(), MAX_TTL)
+            .insert_if_absent(key.as_str(), fresh.as_bytes(), TAG_GENERATION_TTL)
             .await?
         {
             return Ok(fresh);

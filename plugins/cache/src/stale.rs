@@ -2,6 +2,7 @@
 
 use crate::compute::tolerate;
 use crate::{Cache, CacheError, CacheKey, CacheValue};
+use kxed_core::catch_handler_panic;
 use serde::de::DeserializeOwned;
 use serde::Serialize;
 use std::fmt::Display;
@@ -110,15 +111,18 @@ impl Cache {
         };
         let cache = self.clone();
         let refresh = async move {
-            match compute().await {
-                Ok(value) => {
+            match catch_handler_panic("cache", async { compute().await }).await {
+                Err(panic) => {
+                    tracing::warn!(location = ?panic.location, "cache: stale refresh panicked, serving the old value");
+                }
+                Ok(Ok(value)) => {
                     if let Some(stored) = encode(&value, fresh, stale) {
                         if let Err(error) = cache.insert_with_ttl(&*key, stored, stale).await {
                             tracing::warn!(%error, "cache: stale refresh could not write the value");
                         }
                     }
                 }
-                Err(error) => {
+                Ok(Err(error)) => {
                     tracing::warn!(%error, "cache: stale refresh failed, serving the old value")
                 }
             }

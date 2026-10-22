@@ -25,7 +25,7 @@ pub use error::CacheError;
 pub use handle::{Cache, CacheUsage, MAX_KEY_BYTES, MAX_TTL};
 pub use lock::CacheLock;
 pub use plugin::{CacheCapability, CachePlugin};
-pub use tags::TaggedCache;
+pub use tags::{TaggedCache, TAG_GENERATION_TTL};
 pub use topology::{CacheLocality, CacheScope};
 pub use webhook::WEBHOOK_PROCESSING_TTL;
 

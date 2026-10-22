@@ -20,7 +20,7 @@ async fn two_processes_refresh_a_stale_value_only_once() {
     let (mut first, a) = boot(harness(&prefix)).await;
     let (mut second, b) = boot(harness(&prefix)).await;
     let calls = Arc::new(AtomicUsize::new(0));
-    let (fresh, stale) = (Duration::from_millis(100), UNTESTED_LEASE);
+    let (fresh, stale) = (Duration::ZERO, UNTESTED_LEASE);
     let seeded = a
         .get_or_compute_stale("rates", fresh, stale, {
             let calls = calls.clone();
@@ -29,7 +29,6 @@ async fn two_processes_refresh_a_stale_value_only_once() {
         .await
         .unwrap();
     assert_eq!(seeded, 1);
-    tokio::time::sleep(fresh * 2).await;
 
     let mut readers = Vec::new();
     for cache in [a.clone(), b.clone(), a.clone(), b.clone()] {
@@ -44,12 +43,11 @@ async fn two_processes_refresh_a_stale_value_only_once() {
     for reader in readers {
         assert_eq!(reader.await.unwrap(), 1, "the stale value is served");
     }
-    until_async("the background refresh to land", async || {
-        let calls = calls.clone();
-        a.get_or_compute_stale("rates", fresh, stale, move || rates(calls))
-            .await
-            .unwrap()
-            == 2
+    until_async("the background refresh to finish", async || {
+        match a.try_lock("stale:rates", UNTESTED_LEASE).await.unwrap() {
+            Some(lock) => lock.release().await.unwrap(),
+            None => false,
+        }
     })
     .await;
     assert_eq!(
