@@ -109,7 +109,7 @@ async fn error_pages_render_the_status_page_or_the_class_page_for_a_browser() {
     );
     assert_eq!(unmatched.status, StatusCode::NOT_FOUND);
     assert!(
-        unmatched.body.starts_with("<h1>404 page</h1><p>none</p>"),
+        unmatched.body.starts_with("<h1>404 page</h1><p></p>"),
         "{}",
         unmatched.body
     );

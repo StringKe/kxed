@@ -50,7 +50,7 @@ let plugin = TemplatesPlugin::new().with_env(|env| {
 | handler 自己返回的 HTML（如 `(StatusCode::NOT_FOUND, rendered)`） | 原样返回 |
 | 两级模板都不存在，或模板渲染失败 | 原样返回，每个状态码写一次 warn |
 
-模板拿到三个变量：`status`（数字状态码）、`code`（`AppErr` 的 code，没有时为 `none`）与 `request_id`（与响应头 `x-request-id` 相同）。`AppErr` 的 message 不进模板，5xx 的内部原文因此不会出现在页面上；要给用户看的说明写在模板里。
+模板拿到三个变量：`status`（数字状态码）、`code`（`AppErr` 的 code）与 `request_id`（与响应头 `x-request-id` 相同）；没有 code 的响应（如未匹配路由的 404）不定义 `code`，打印为空，`{% if code %}` 为假。`AppErr` 的 message 不进模板，5xx 的内部原文因此不会出现在页面上；要给用户看的说明写在模板里。
 
 ```html
 <h1>{{ status }}</h1>

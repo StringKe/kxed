@@ -80,14 +80,22 @@ impl AppCtx {
     }
 }
 
+#[track_caller]
+fn unsupported(reason: &str) -> AppErr {
+    AppErr::wiring(format_args!(
+        "ctx.after_response is unavailable: {reason}; register it in the HTTP handler before returning, or submit a Task"
+    ))
+    .with_code("http_after_response_unsupported")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::plugin::AppState;
     use crate::RequestContext;
 
-    fn work() -> impl Future<Output = Result<(), AppErr>> + Send + 'static {
-        async { Ok(()) }
+    async fn work() -> Result<(), AppErr> {
+        Ok(())
     }
 
     fn code(result: Result<(), AppErr>) -> Option<String> {
@@ -125,12 +133,4 @@ mod tests {
             Some("http_after_response_unsupported")
         );
     }
-}
-
-#[track_caller]
-fn unsupported(reason: &str) -> AppErr {
-    AppErr::wiring(format_args!(
-        "ctx.after_response is unavailable: {reason}; register it in the HTTP handler before returning, or submit a Task"
-    ))
-    .with_code("http_after_response_unsupported")
 }

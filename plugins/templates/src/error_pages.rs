@@ -49,11 +49,16 @@ impl ErrorPages {
             .extensions()
             .get::<AppErrCode>()
             .map(AppErrCode::as_str);
-        let context = serde_json::json!({
-            "status": status.as_u16(),
-            "code": code,
-            "request_id": request_id,
-        });
+        // 没有的值不放进上下文：未定义变量打印为空、`{% if code %}` 为假，null 会被打印成 `None`。
+        let mut context = serde_json::Map::new();
+        context.insert("status".to_owned(), status.as_u16().into());
+        if let Some(code) = code {
+            context.insert("code".to_owned(), code.into());
+        }
+        if let Some(request_id) = request_id {
+            context.insert("request_id".to_owned(), request_id.into());
+        }
+        let context = serde_json::Value::Object(context);
         let page = match self.render(status, &context) {
             Ok(page) => page,
             Err(reason) => {
