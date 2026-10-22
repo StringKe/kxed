@@ -141,6 +141,10 @@ impl Run<'_> {
             .filter(|id| !receiver.has(std::slice::from_ref(id)))
             .count();
         sent.extend(batch);
+        ensure!(
+            pending > 0,
+            "{scene}: every notification was delivered before the fault, so nothing was in the outbox when it hit"
+        );
         let failures = self.failures();
         fault.inject(store)?;
         let injected = Instant::now();

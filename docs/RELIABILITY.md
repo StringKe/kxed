@@ -112,8 +112,8 @@ C4 数据源断连与恢复由 `cargo xtask db-outage` 运行，对象是 `KXED_
 2. 对故障主体依次注入 `docker stop -t 0`、`docker pause` 与黑洞。注入前提交 6 个持久 `SleepTask`，时长 0.5s 到 10s，短的在故障前结束，长的跨越故障；首个进程再发一次带 `Idempotency-Key` 的 `POST /audit`（动作文本与 key 相同）。故障中发两轮探测，每轮里每个进程的 `/plugins` 与 Task 提交同时发出，上一轮全部结束后才发下一轮，随后等 `/readyz` 转为 503；转 503 后每个进程同时再各发一次带新 key 的 `/audit`。
 3. `docker start`、`docker unpause` 或撤销黑洞规则，等容器内客户端经 TCP 探测成功后开始计时：全部进程 ready、`/plugins` 逐个成功、每个进程都能提交新 Task，再等全部 Task 终态。全部 Task 终态后，按原 key 把每次 `/audit` 重发到 200。
 4. SQL 格子另外对 Redis 执行 `docker stop -t 0`，按同样流程恢复。external overlay 配了 `redis.url` 并写了 `security.rate_limit.backend = "redis"`，限流因此在 Redis 里共享，Redis 故障时公开路由按 `rate_backend` 返回 503，所以故障中的 Task 提交与 `/plugins` 同样必须有界 503；故障前提交的 Task 存在 SQL 里，照常恰好成功一次。
-5. 每个格子在故障主体恢复之后再注入同一种故障一次，跑维护状态一步：命令进程（只带数据源连接串与密钥，不带集群键）执行 `down --force`，输出的 scope 是 `shared`，全部进程在 `database.health_check_interval`（1s）加一次读取期限（`tasks.storage.connect_timeout` 5s）与 5s 余量内对业务路径回 503 `maintenance`；注入故障后维护状态保持：业务路径仍回 503 `maintenance` 且不超过 12s，`/healthz` 回 200，持续 3s 让控制行读取至少失败一轮再核对一次；故障撤销、`/readyz` 回 200 后执行 `up`，全部进程在同一上限内业务路径回 200。
-6. postgres 与 mysql 格子再对故障主体注入同一种故障，跑 notify 一步，判据见下。postgres 格子在 stop 下再跑确定性的提交未知一步：后台持有 `kxed_task_records` 的排他锁 5s，每个进程同时发几条带新键的提交，写入语句已在服务端排队，接纳期限（`tasks.admission_timeout = 2s`）到期得到带候选 TaskId 的 504 `task_commit_unknown`，锁释放后按原键重提并对账；一轮最多重试 3 次直到出现 504。
+5. 每个格子在故障主体恢复之后再注入同一种故障一次，跑维护状态一步：命令进程（只带数据源连接串与密钥，不带集群键）执行 `down --force`，输出的 scope 是 `shared`，全部进程在 `database.health_check_interval`（1s）加一次读取期限（上一步故障刚恢复时再加恢复上限，进程里的连接池可能还在换连接）（`tasks.storage.connect_timeout` 5s）与 5s 余量内对业务路径回 503 `maintenance`；注入故障后维护状态保持：业务路径仍回 503 `maintenance` 且不超过 12s，`/healthz` 回 200，持续 12s（两轮读取间隔加连接期限），让控制行读取至少失败两轮再核对一次；故障撤销、`/readyz` 回 200 后执行 `up`，全部进程在同一上限内业务路径回 200。
+6. postgres 与 mysql 格子再对故障主体注入同一种故障，跑 notify 一步，判据见下。postgres 格子再跑确定性的提交未知一步，最多重试 3 次直到出现 504：stop 下后台持有 `kxed_task_records` 的排他锁 5s，写入在服务端排队，接纳期限（`tasks.admission_timeout = 2s`）到期时事务回滚，得到带候选 TaskId 的 504 `task_commit_unknown` 而原写入没有落盘，按原键重提后候选查不到（replaced）；黑洞下改为丢弃数据源发出的含 COMMIT 的报文（iptables string 匹配），COMMIT 已执行而应答到不了进程，原写入落盘，重提返回候选 id（landed）。
 7. 全部进程以 SIGTERM 在 20s 内以 0 退出。
 
 postgres、mysql 与 tidb 三个格子在 full-backend 之后再跑 fly-tenant：N=1 与 N=3 的 `examples/fly-tenant` 进程以 `KXED_ENV=production` 连本轮新建的同种库，业务库同时承载账户、cookie session、认证记录与订单，三种故障各跑一次，判据如下。
@@ -139,8 +139,8 @@ Fred 连接（Redis plugin、session 与 Redis/Valkey Task 存储）在 Linux �
 - session 计数不回退，成功应答的计数等于上次加一。5xx 应答不保存 session，但 hang 场景里写入可能在命令超时后才生效，所以每次失败给下一次成功留一个跳号额度，跳号数以 `session_skipped` 报告。
 - 恢复后 45s 内各进程 `kxed_task_cron_occurrence_total{outcome="accepted"}` 的总和超过数据源恢复时的值，`GET /cron/{id}/runs` 的行数超过故障前（45s 是 tick 每秒到期后留给多轮扫描与租约接手的余量）；账本按 TaskId 去重，同一 occurrence 出现第二个 TaskId 即判失败。两组数以 `cron_accepted`、`cron_runs` 报告。
 - 维护状态：`down` 之后，全部进程的业务路径回 503 `maintenance`，故障期间状态保持（读取控制行失败时沿用上一次的结论），`/healthz` 回 200；`up` 之后不重启即回到 200。Task 存储承载（full-backend 的 SQL 与 Redis、Valkey 格子）与 `database.url` 业务库承载（fly-tenant 格子）各跑一格，输出 `maintenance PASS entered=.. lifted=..`。
-- notify：收件人的 WebSocket 连在第一个进程上，故障前发 3 条带 `.within` 的在线推送并等它们送达，再发 6 条后立即注入故障（输出的 `pending_at_fault` 是此刻还没收到的条数）。故障中新的发送在上限内回 5xx（503、语句发出后连接丢失的 504，或失效连接上的 500），不回 200，relay 的 `kxed_notify_relay_round_failure_total` 在恢复前增长；恢复后发出的每条通知都送达，按 `body.id` 去重后不缺。得到 504 的那次发送写入是否生效未知，晚到的那条以 `unconfirmed_extra` 报告。投递至少一次，推送之后、结算之前遇到数据库故障的行会重推，重复条数以 `duplicates` 报告，不判失败。
-- 504 `task_commit_unknown` 的判据以 `landed` 与 `replaced` 之和为准：整轮两者都为 0 时 `cargo xtask db-outage` 把这条判据记 UNKNOWN，不计 PASS。
+- notify：收件人的 WebSocket 连在第一个进程上，故障前发 3 条带 `.within` 的在线推送并等它们送达，再发 6 条后立即注入故障（输出的 `pending_at_fault` 是此刻还没收到的条数）。故障前最后一批通知发出后立即注入故障，故障时 outbox 里必须还有未投递的行（`pending_at_fault` 大于 0）。故障中新的发送在上限内回 5xx（503、语句发出后连接丢失的 504，或失效连接上的 500），不回 200，relay 的 `kxed_notify_relay_round_failure_total` 在恢复前增长；恢复后发出的每条通知都送达，按 `body.id` 去重后不缺。得到 504 的那次发送写入是否生效未知，晚到的那条以 `unconfirmed_extra` 报告。投递至少一次，推送之后、结算之前遇到数据库故障的行会重推，重复条数以 `duplicates` 报告，不判失败。
+- 504 `task_commit_unknown` 的判据以 `landed` 与 `replaced` 之和为准：整轮含 postgres 格子而两者都为 0 时 `cargo xtask db-outage` 非零退出并报 UNKNOWN，不计 PASS；只跑其他格子时不要求这条判据。
 - 故障中带 key 的 `/audit` 只得到 12s 内的 503 或 504（504 包括 `task_commit_unknown`、`PartiallyAdmitted` 与 handler timeout）。
 - 按原 key 重发后，`GET /audit/{key}` 里 `ledger` 与 `archive` 两个 durable 订阅者各恰好 1 行；任一超过 1 即同一投递被接纳两次，判失败。核对的 key 数以 `audit_keys` 报告。
 

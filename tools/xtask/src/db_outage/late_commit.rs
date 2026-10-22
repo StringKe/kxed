@@ -1,6 +1,5 @@
-//! 确定性的 `task_commit_unknown`：Task 记录表被排他锁住时，提交的写入语句已在服务端排队，接纳期限（full-backend 为 2s）
-//! 到期得到带候选 TaskId 的 504；锁释放后原写入照常落盘。恢复后按原键重提，候选 id 要么就是重提接纳的 Task（landed），
-//! 要么查不到（replaced），两者之和为 0 说明这条判据没有走到。
+//! 确定性的 `task_commit_unknown`，对账结局之和为 0 说明判据没有走到。表锁：写入在服务端排队，接纳期限到期时事务回滚，原写入没落盘，重提后候选查不到（replaced）。
+//! 丢应答：数据源发出的含 COMMIT 的报文被丢弃，原写入已落盘，重提返回候选 id（landed）。
 
 use super::bounds;
 use super::client::sleep_path;
@@ -8,7 +7,7 @@ use super::docker::Container;
 use super::outage::PROBE_MS;
 use super::run::Run;
 use crate::support::idempotent::{classify, Submitted, Tally, Unconfirmed};
-use anyhow::{anyhow, Result};
+use anyhow::{anyhow, ensure, Result};
 use std::time::{Duration, Instant};
 
 /// 长于接纳期限，504 返回之后锁仍在。
@@ -18,22 +17,44 @@ const PER_NODE: usize = 4;
 
 impl Run<'_> {
     pub fn late_commit(&mut self, sql: &Container) -> Result<Tally> {
-        let mut tally = Tally::default();
         let scene = format!("C4 {} late-commit-{}", self.label, sql.kind.name());
-        for _ in 0..ATTEMPTS {
+        self.until_unconfirmed(sql, &scene, |run| {
             let lock = sql.hold_task_lock(HOLD)?;
-            let held = Instant::now();
-            let unconfirmed = self.submit_while_locked();
+            let unconfirmed = run.submit_while_locked();
             lock.release()?;
-            let unconfirmed = unconfirmed?;
+            unconfirmed
+        })
+    }
+
+    pub fn reply_loss(&mut self, sql: &Container, image: &str) -> Result<Tally> {
+        let scene = format!("C4 {} reply-loss-{}", self.label, sql.kind.name());
+        self.until_unconfirmed(sql, &scene, |run| {
+            sql.drop_commit_replies(image)?;
+            let unconfirmed = run.submit_while_locked();
+            sql.restore_commit_replies(image)?;
+            unconfirmed
+        })
+    }
+
+    fn until_unconfirmed(
+        &mut self,
+        sql: &Container,
+        scene: &str,
+        mut inject: impl FnMut(&Self) -> Result<Vec<Unconfirmed>>,
+    ) -> Result<Tally> {
+        let mut tally = Tally::default();
+        for _ in 0..ATTEMPTS {
+            let held = Instant::now();
+            let unconfirmed = inject(self)?;
             if unconfirmed.is_empty() {
+                println!("{scene} attempt without a task_commit_unknown");
                 continue;
             }
             let recovery = bounds::recovery(sql.kind);
             let mut tasks = Vec::new();
             let resubmitted = self.resubmit_unconfirmed(&unconfirmed, recovery, &mut tasks)?;
             self.settle(&tasks, Instant::now(), bounds::tasks(sql.kind))
-                .map_err(|error| error.context(scene.clone()))?;
+                .map_err(|error| error.context(scene.to_owned()))?;
             let batch = self.resolve_candidates(&unconfirmed, &resubmitted, recovery)?;
             tally.landed += batch.landed;
             tally.replaced += batch.replaced;
@@ -45,6 +66,10 @@ impl Run<'_> {
             );
             break;
         }
+        ensure!(
+            tally.landed + tally.replaced > 0,
+            "{scene}: no submission ended as task_commit_unknown in {ATTEMPTS} attempts"
+        );
         Ok(tally)
     }
 

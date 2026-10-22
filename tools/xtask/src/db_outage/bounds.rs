@@ -115,3 +115,9 @@ pub fn notify(kind: Kind) -> Duration {
 }
 
 pub const NOTIFY_QUIET: Duration = Duration::from_secs(4);
+
+/// 维护状态每 `HEALTH_INTERVAL` 读一次控制行，冻结与黑洞下一次读取最长等 `TASK_CONNECT_TIMEOUT`：
+/// 故障要持续到至少两轮读取都失败，「读取失败时保持上一次的结论」才算测到。
+pub fn maintenance_hold() -> Duration {
+    (HEALTH_INTERVAL + TASK_CONNECT_TIMEOUT) * 2
+}

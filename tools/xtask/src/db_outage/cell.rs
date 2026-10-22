@@ -123,8 +123,13 @@ fn scenario(
     if cell.tasks_on_sql && matches!(stores.sql.kind, Kind::Postgres | Kind::Mysql) {
         run.notify_outage(stores.sql, fault, &signer.user(SUBJECT)?)?;
     }
-    if cell.tasks_on_sql && stores.sql.kind == Kind::Postgres && matches!(fault, Fault::Stop) {
-        let late = run.late_commit(stores.sql)?;
+    if cell.tasks_on_sql && stores.sql.kind == Kind::Postgres {
+        let late = match fault {
+            Fault::Stop => Some(run.late_commit(stores.sql)?),
+            Fault::Blackhole(image) => Some(run.reply_loss(stores.sql, image)?),
+            Fault::Pause => None,
+        };
+        let late = late.unwrap_or_default();
         tally.landed += late.landed;
         tally.replaced += late.replaced;
     }

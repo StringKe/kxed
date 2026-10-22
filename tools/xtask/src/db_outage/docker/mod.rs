@@ -14,6 +14,7 @@ use std::net::SocketAddrV4;
 use std::process::{Command, Output};
 
 const PREFIX: &str = "kxed-c4-";
+const COMMIT_REPLY: [&str; 6] = ["-m", "string", "--string", "COMMIT", "--algo", "bm"];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
@@ -176,9 +177,29 @@ impl Container {
     /// 辅助容器共享本容器的网络命名空间并持 NET_ADMIN 改规则，数据源容器自身不获得这项权限；
     /// 规则随命名空间一起消失，删除容器即清理。
     fn netfilter(&self, image: &str, action: &str) -> Result<()> {
+        self.rule(image, action, "INPUT", "--dport", &[])
+    }
+
+    /// 只丢弃含 COMMIT 的应答（PostgreSQL 的 CommandComplete）：事务已提交而进程收不到确认，得到确定的提交未知。
+    pub fn drop_commit_replies(&self, image: &str) -> Result<()> {
+        self.rule(image, "-I", "OUTPUT", "--sport", &COMMIT_REPLY)
+    }
+
+    pub fn restore_commit_replies(&self, image: &str) -> Result<()> {
+        self.rule(image, "-D", "OUTPUT", "--sport", &COMMIT_REPLY)
+    }
+
+    fn rule(
+        &self,
+        image: &str,
+        action: &str,
+        chain: &str,
+        side: &str,
+        matching: &[&str],
+    ) -> Result<()> {
         let network = format!("container:{}", self.name);
         let port = self.kind.container_port().to_string();
-        self.docker(&[
+        let mut args = vec![
             "run",
             "--rm",
             "--pull",
@@ -190,14 +211,15 @@ impl Container {
             image,
             "iptables",
             action,
-            "INPUT",
+            chain,
             "-p",
             "tcp",
-            "--dport",
+            side,
             port.as_str(),
-            "-j",
-            "DROP",
-        ])
+        ];
+        args.extend_from_slice(matching);
+        args.extend(["-j", "DROP"]);
+        self.docker(&args)
     }
 
     /// 连同匿名数据卷一起删除；先尝试恢复暂停，冻结中的容器也能删掉。

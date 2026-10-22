@@ -12,8 +12,6 @@ use std::process::Command;
 use std::time::{Duration, Instant};
 
 const POLL: Duration = Duration::from_millis(100);
-/// 故障持续到维护读取循环至少读失败一轮，状态才算在读取失败时保持。
-const HOLD: Duration = Duration::from_secs(3);
 
 pub struct Control {
     pub binary: PathBuf,
@@ -154,13 +152,13 @@ impl Step<'_> {
         let entered = self.all(
             |reply| reply.status == Some(503) && reply.maintenance,
             Instant::now(),
-            follow,
+            follow + bounds::recovery(store.kind),
             "maintenance",
         )?;
         fault.inject(store)?;
         let injected = Instant::now();
         let held = self.held().and_then(|()| {
-            std::thread::sleep(HOLD);
+            std::thread::sleep(bounds::maintenance_hold());
             self.held()
         });
         let down = injected.elapsed();

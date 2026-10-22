@@ -86,12 +86,15 @@ const CELLS: [Cell; 5] = [
 /// 不带参数时跑全部格子；带格子名时只跑这些，用于单独复现某个后端。
 pub fn run(names: &[String]) -> Result<()> {
     match evidence(names)? {
-        Evidence::Pass => println!("PASS: db-outage"),
-        Evidence::Unknown(reason) => println!("PASS: db-outage; UNKNOWN: {reason}"),
+        Evidence::Pass => {
+            println!("PASS: db-outage");
+            Ok(())
+        }
+        Evidence::Unknown(reason) => bail!("UNKNOWN: db-outage ran without a failure but {reason}"),
     }
-    Ok(())
 }
 
+/// 只有 postgres 格子构造 504 判据，其他格子单跑时不要求它。
 /// 黑洞缺镜像，或 504 `task_commit_unknown` 按原键重提的判据一次也没有走到（landed 与 replaced 都为 0）时返回 Unknown：整体结论不能算 PASS。
 pub fn evidence(names: &[String]) -> Result<Evidence> {
     if !cfg!(unix) {
@@ -128,6 +131,9 @@ pub fn evidence(names: &[String]) -> Result<Evidence> {
     }
     let placement = Placement::from_env()?;
     println!("C4 data sources via {}", placement.describe());
+    let commit_unknown_runs = selected
+        .iter()
+        .any(|cell| cell.tasks_on_sql && cell.sql == Kind::Postgres);
     let mut tally = Tally::default();
     for cell in selected {
         let counted = run_counts(&binary, cell, netfilter.as_deref(), &placement)?;
@@ -140,7 +146,7 @@ pub fn evidence(names: &[String]) -> Result<Evidence> {
     println!("C4 {tally}");
     Ok(match (netfilter, tally.landed + tally.replaced) {
         (None, _) => Evidence::Unknown(format!("blackhole needs {NETFILTER_IMAGE}")),
-        (Some(_), 0) => Evidence::Unknown(
+        (Some(_), 0) if commit_unknown_runs => Evidence::Unknown(
             "task_commit_unknown was never triggered (landed=0 replaced=0), so resubmitting under the original key was not exercised".to_owned(),
         ),
         (Some(_), _) => Evidence::Pass,
