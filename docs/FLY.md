@@ -538,6 +538,67 @@ let accounts = FlyAccountPlugin::seaorm("/account", "/t/{tenant}/orders")?
 
 忘记密码的自助重置不做，运维仍可用 `fly user password`。页面结构不合用时照这两个类型的写法自己实现 `ResourceContract`：列表经 `admin()?` 的 `list_members`、`list_users` 等查询方法取得，写入经 `ctx.fly_accounts()?.admin_of(&viewer).await?`，与内置页面按同一组上限判定；自己组合守卫时运维范围用 `FlyAccounts::operators()` 读出的那一份。
 
+## 队列页与死信页
+
+Fly 带两个运维 Resource，对应 Laravel Horizon 的队列页与失败任务页：`ops::QueuesResource`（导航与标题是「队列」，地址 `{panel}/queues`）与 `ops::DeadLettersResource`（「死信」，地址 `{panel}/dead-letters`）。Fly 不依赖 kxed-task，两页的数据经 trait `ops::QueueAdmin` 取得：facade 在 `livecell-fly` feature 下用 `TaskService` 实现它，由一个在 Task 之后、应用 plugin 之前启动的私有 plugin 以 `Arc<dyn QueueAdmin>` 放进 AppState；不经 kxed 使用 Fly 的宿主自己实现这个 trait。
+
+两个类型都用 `new(admin, operators, role_of)` 构造：`operators` 是运维范围 `Operators`，`role_of` 是一个异步闭包，给出 viewer 在当前租户里的角色。`operators` 的 `roles` 为空或名字不合账户名规则时返回 `OperatorsError`。`with_panels` 回调拿不到 AppState，所以两页在应用自己的 plugin 里取得并交给一个 `Panel`，账户句柄与 runtime 同样从 AppState 取：
+
+<!-- 不编译：示意一个应用 plugin，注册在账户 plugin 之后；完整的账户接线见上文与 examples/fly-tenant -->
+```rust,ignore
+use kxed::plugin::{Plugin, PluginDeclaration, PluginResult, PluginRun};
+use kxed::plugins::livecell::fly::ops::{DeadLettersResource, QueueAdmin, QueuesResource};
+use kxed::plugins::livecell::fly::{into_resource_error, Panel};
+use kxed::plugins::livecell::{AppCtxLivecell, FlyDatabaseAccountPlugin, LivecellRuntime, Viewer};
+use kxed::AppCtx;
+use std::sync::Arc;
+
+struct OpsPanel;
+
+impl Plugin for OpsPanel {
+    fn declare(&self, dependencies: &mut PluginDeclaration) {
+        dependencies.require::<FlyDatabaseAccountPlugin>();
+    }
+
+    async fn start(&mut self, ctx: PluginRun) -> PluginResult {
+        let admin: Arc<dyn QueueAdmin> = (*ctx.require_state::<Arc<dyn QueueAdmin>>()?).clone();
+        let accounts = AppCtx::new(ctx.app_state()).fly_accounts().map_err(|error| error.to_string())?;
+        let runtime = ctx.require_state::<LivecellRuntime>()?;
+        let operators = accounts.operators().cloned().ok_or("call with_operators on the account plugin")?;
+        let roles = accounts.clone();
+        let role_of = move |viewer: Viewer| {
+            let accounts = roles.clone();
+            async move { accounts.member_role_of(&viewer).await.map_err(into_resource_error) }
+        };
+        let queues = QueuesResource::new(admin.clone(), operators.clone(), role_of.clone());
+        let dead_letters = DeadLettersResource::new(admin, operators, role_of);
+        Panel::new("ops", "/ops", accounts)
+            .resource(queues.map_err(|error| error.to_string())?)
+            .resource(dead_letters.map_err(|error| error.to_string())?)
+            .register(&runtime)
+            .map_err(|error| error.to_string())?;
+        Ok(())
+    }
+}
+```
+
+用 `FlyAccountPlugin::new` 自行接线时，`declare` 改为依赖 `FlyAccountPlugin`。
+
+| Resource | 列表 | 动作 |
+| --- | --- | --- |
+| `QueuesResource` | 每个声明或配置过的队列一行，一页列完：队列名、状态（运行中或已暂停）、带期限的暂停自动恢复的时间（没有期限的暂停写「手动恢复后」），以及积压细分：定时待领取、排队中、执行中、等待子任务（Map 与 MapReduce 在等子任务或归并）与未完成 | 行内「暂停」只给运行中的队列，先确认；「恢复」只给已暂停的队列。与 `task queue pause` 和 `task queue resume` 相同，各进程在一个存储轮询间隔内生效，执行中的 Task 照常完成。带期限的暂停与改并发用命令 `task queue pause --for` 与 `task queue update` |
+| `DeadLettersResource` | 按 `TaskService::dead_letters` 的顺序用游标向后翻页：任务名、失败时间（按查看者的时区显示）、错误码、最后一次错误（结果已回收或读不出时写「无法读取」）与可复制的任务 ID | 行内「重放」「清除」与选中后的批量「重放」「清除」，都先确认。重放是 `requeue_dead`：按原输入从第一次尝试重新提交，死信随之删除；清除是 `purge_dead`，删除后不能再重放 |
+
+判定都在服务端：
+
+- 两页的 `access` 只放运维：调用者当前租户是 `Operators::tenant`，且 `role_of` 给出的角色属于 `Operators::roles`。其他人在导航里看不到这两项，直接打开地址得到 403 结果页，不是空表；动作在执行前同样重判，不靠按钮是否出现。`role_of` 返回错误时按权限暂时无法确认处理。一次 mount 里按行判定的结论在 1 秒内复用，写入前一律重读调用者的角色。
+- 积压来自 `TaskService::backlog()`，按声明所在的队列合计共享存储里的记录，各进程读到同一结论，执行中是全集群的数目；没有声明认领的名字（改名或下线的声明）不归任何队列，用 `task list` 查看。显式内存模式没有持久记录，积压都是 0，死信页为空，暂停只作用于本进程。
+- 死信的翻页沿用 Task 死信的一轮边界：第一页之后才进死信的记录（包括刚重放后再次失败的）不在后续页里，回到第一页才看到。单条重放或清除的目标已被别人处理时是找不到；批量重放逐条执行并跳过已处理的，中途存储失败时停下并在弹窗里报错，已重放的不会回到死信，再执行一次完成其余；批量清除忽略已不在的。批量一次至多 100 条。
+- 首次使用为空的死信页显示空态，没有新建入口；存储不可用或超时在表格里显示读取失败与重试，原文只进 `kxed::livecell` 的 warn 日志，只记错误码并按时间窗口合并。
+- 每次写入成功写一条 target 为 `kxed::livecell` 的 info 日志 `Fly ops page write`，字段 `action`（`queue.pause`、`queue.resume`、`dead_letter.replay`、`dead_letter.purge`）、`guard`、`subject` 与 `targets`（队列名或任务 ID）。
+
+不做吞吐图表与实时刷新：读数在进入页面、翻页与每次操作后重取，趋势看 `/metrics` 接入的 Prometheus 与仓库自带的 Grafana 面板，见 [observability](../deploy/observability/README.md)。页面结构不合用时照这两个类型自己实现 `ResourceContract`，数据同样经 `QueueAdmin`。
+
 ## Resource 与页面
 
 `ResourceContract` 显式声明表单、表格、详情、校验、提交转换和记录投影。实现方提供 `access` 与 `find`，只读 Resource 的 `access` 不放行写入，不用实现 `create`、`update`、`delete`；`access` 放行了却没实现时，缺省实现返回 `Failed` 与内置文案「这项操作还没有开放」（`fly-operation-not-implemented`），不显示成无权，并写一条 warn 指出 Resource 与操作；`authorize_action` 放行了而 `run_action` 没实现时同样如此，warn 另写出动作 key。列表取数在 `list(viewer, query)` 与 `records(viewer)` 中二选一：`list` 返回一页 `RecordPage`，`records` 返回同时支持树形子行与展开行的数据源（`SharedRecordSource::new(source)` 或 `record_loader(..)` 得到的 `SharedRecordSource`），只写 `records` 时 `list` 默认转给它的 `load`，两者都不写时列表页报错。可以使用自己的 service。

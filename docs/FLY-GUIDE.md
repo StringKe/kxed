@@ -1090,6 +1090,8 @@ let user = admin.create_user(NewAccount { username: &signup.username, display_na
 
 两页的规则见 [Fly 合同的内置成员页与用户管理页](FLY.md#内置成员页与用户管理页)，接线示例是 [`examples/fly-tenant/src/main.rs`](../examples/fly-tenant/src/main.rs)。
 
+运维还要在后台看 Task 积压、暂停与恢复队列、重放与清除死信时，再写一个应用 plugin，在 `main` 里排在 `.plugin(accounts)` 之后注册：它在 start 里从 AppState 取 `Arc<dyn QueueAdmin>`、`FlyAccounts` 与 `LivecellRuntime`，用 `FlyAccounts::operators()` 读出的运维范围与 `member_role_of` 构造 `QueuesResource` 与 `DeadLettersResource`，交给 `Panel::new("ops", "/ops", accounts)`。回调 `with_panels` 拿不到 AppState，所以这两页不写在回调里。olivia 当前租户是 `ops` 时打开 `/ops/queues` 与 `/ops/dead-letters`，其他人打开得到 403 结果页。plugin 的完整写法与两页的规则见 [Fly 合同的队列页与死信页](FLY.md#队列页与死信页)。
+
 另有面向 API 的 JWT guard 时再加 `.guard(AuthGuard::new("api")?)` 并设 `auth.jwt.guard = "api"`，两个 builder 与 `AuthPlugin` 的同名方法一致，只在 `seaorm` 与 `database` 返回的 `FlyDatabaseAccountPlugin` 上存在，写在 `FlyAccountPlugin::new` 上编译失败。要自己构造账户 service，或自己选认证存储与 session 后端时，见 [Fly 合同的账户与会话](FLY.md#账户与会话)。
 
 `config check` 预检不连库也不迁移，全部 plugin 都有实例，实例级判定都在预检里：`server.http.max_body_bytes` 与 `security.max_body_bytes` 不小于上传上限，`i18n.supported` 的每种语言都在目录里，CSP 与转发限额合法，`SeaOrmPlugin` 读取校验 `database` 与审计实体（缺 `database.url` 时报错），账户入口要求 `app.key` 或显式的 `fly.accounts.totp_key` 至少配了一项且格式合法、session cookie 是 HTTP-only 且 `path=/`，`with_operators` 登记的运维范围按 `with_roles` 登记的角色核对。`with_panels` 回调里的构造（`Store`、`Panel` 与两个账户页面）只在 start 时执行，预检不覆盖，清单见 [CONFIGURATION 的不在预检范围的项](CONFIGURATION.md#不在预检范围的项)。
@@ -1228,6 +1230,7 @@ policy = "forwarded_headers"
 | 登录态、可撤销 token、session 与 JWT 的边界，撤销合同 | [`AUTH.md`](AUTH.md) |
 | Resource、Panel、账户 service 的完整合同 | [`FLY.md`](FLY.md) |
 | 首页仪表盘：每块卡片各自取数，读取失败、无权与过期按卡片显示 | [`FLY.md` 的仪表盘](FLY.md#仪表盘) |
+| 给运维的队列页与死信页：看积压、暂停与恢复队列、重放与清除死信 | [`FLY.md` 的队列页与死信页](FLY.md#队列页与死信页) |
 | N>1 时页面归址、转发与重挂 | [`LIVECELL.md` 第 8.2 节](LIVECELL.md#82-跨节点透明代理与集群扇出) |
 | 字段、表格、动作与面板组件 | [`SDUI.md`](SDUI.md) |
 | 不开浏览器给页面写测试：挂载组件、触发事件、断言渲染与跳转 | [`LIVECELL.md` 的组件测试驱动](LIVECELL.md#组件测试驱动)（`LiveTest`） |

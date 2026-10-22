@@ -10,6 +10,7 @@ pub mod account;
 mod audit;
 pub mod dashboard;
 pub mod i18n;
+pub mod ops;
 pub mod panel;
 pub mod relation;
 pub mod resource;

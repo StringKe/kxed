@@ -261,6 +261,7 @@ kxed 文档里反复出现的术语在这里各给一两句定义和主文档位
 | PageLanguage、Language | 取界面文案的唯一参数：page 协商出的 locale 加上应用装进 runtime 的目录。各种 ctx 实现 trait `PageLanguage`，ctx 之外的值类型是 `Language`；handler 参数 `RequestLanguage` 是包着 `Language` 的另一个类型 | [LIVECELL 的界面语言](LIVECELL.md#界面语言)、[SDUI 界面语言](SDUI.md#界面语言) |
 | Pagination、PaginationState（分页） | SDUI 的分页组件：`PaginationState` 持有页码、每页条数与总数，`Pagination` 按它渲染页码序列（每一项是 `PageItem`），浏览器事件对分页的含义是 `PaginationEvent`，文案整组在 `PaginationTexts` | [SDUI 的分页](SDUI.md#分页) |
 | Panel | Fly 的后台单元：一个路径前缀下注册页面与 Resource，生成侧栏导航与面包屑，在挂载、事件与只读查询前经 `PanelAccess` 重新授权，并带后台主题；文案目录经 `LivecellPlugin::with_messages` 接入，不属于 Panel | [FLY 的 Panel](FLY.md#panel) |
+| QueueAdmin、QueuesResource、DeadLettersResource（队列页与死信页） | Fly 内置的运维页（`kxed_livecell_fly::ops`），对应 Laravel Horizon 的队列与失败任务页：`QueuesResource` 列队列的暂停状态与积压细分（`QueueStatus`），行内暂停与恢复；`DeadLettersResource` 分页列死信（`DeadLetter`、`DeadLetterPage`），单条与批量重放、清除。数据经 `QueueAdmin` 取得，facade 在 `livecell-fly` 下用 `TaskService` 实现并以 `Arc<dyn QueueAdmin>` 放进 AppState；两页只对 `Operators` 登记的运维开放 | [FLY 的队列页与死信页](FLY.md#队列页与死信页) |
 | RecordAudit、AuditStamp、FlyRecordAudit（Fly 审计） | Fly 写入时的操作者：Fly 不认识认证实现与 actor id 类型，宿主实现 `RecordAudit` 把可信 viewer 换算成 `AuditStamp`（操作者类型与 `AuditActorId`），换算失败时本次写入失败、不回落为 system；`FlyRecordAudit` 是 host adapter 的实现，viewer 带 guard 与 subject 时以它为准 | [FLY 的审计与软删除](FLY.md#审计与软删除) |
 | Remount | Livecell owner 丢失 page 后，浏览器带 store 快照与表单脏值在新进程重新挂载页面 | [LIVECELL 第 8.3 节](LIVECELL.md#83-状态恢复) |
 | Resource、ResourceContract | Fly 里一种业务记录的 CRUD 契约：应用实现 `ResourceContract`，显式给出列表、表单、详情、权限与 service 调用，Panel 据此生成列表、新建、详情与编辑四个页面。表单与表格不从模型元数据推断。`access` 返回 `ResourceAccess`（按 `ResourceOperation` 的 `List`、`Create`、`View`、`Update`、`Delete` 放行，默认什么都不放行），地址表是 `ResourceRoutes`（`base` 是列表页，其余三条由它派生）；自定义动作是 `ResourceAction`，作用范围 `ActionScope` 是页面、单条记录或批量，执行时的目标 `ActionTarget` 由页面核对记录范围后构造。父记录下的列表、新建、详情与编辑页由 `RelationPages` 注册 | [FLY 的 Resource 与页面](FLY.md#resource-与页面)、[自定义动作](FLY.md#自定义动作)、[关联 CRUD 页面](FLY.md#关联-crud-页面) |
@@ -400,6 +401,8 @@ kxed 文档里反复出现的术语在这里各给一两句定义和主文档位
 | `RelayReport` | `claimed`、`retried`、`dead_lettered`、`unavailable` | 没有 relay | `delivered`、`offline`、`unconfirmed`、`released` | `keys`、`applied`、`ignored`、`reissued`、`abandoned`、`written` |
 
 三条 retry 命令的 `--json` 都带重投成功的条数 `retried` 与续接用的 `next`：`task dead retry` 另有逐行的 `items`（`old_id`、`new_id`、`error`），`search dead retry` 另有 `index`。
+
+Fly 的 `kxed::plugins::livecell::fly::ops` 另有 `DeadLetter` 与 `DeadLetterPage`，是 Task 同名类型交给死信页的副本：Fly 不依赖 kxed-task，`id` 与下一页游标 `next` 写成文本，最后一次失败拆成 `failure_code` 与 `failure` 两个字段，由 facade 的 `QueueAdmin` 实现从 Task 的类型换算。
 
 下面两个类型都描述 Fly 的当前账户，用途不同，不要互相代替。
 

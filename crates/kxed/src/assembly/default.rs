@@ -160,6 +160,8 @@ impl DefaultAssembly {
             transport,
             Arc::from(app_version),
         ))?;
+        #[cfg(feature = "livecell-fly")]
+        plugins.register(super::FlyQueueAdminPlugin)?;
         // custom plugin 的 start 里 ctx.require_state::<RuntimeViewState>() 必须已可用，这条边不能靠注册下标
         // 在拓扑排序里打破平局来表达。
         let framework_plugins = plugins.registered_ids()?;

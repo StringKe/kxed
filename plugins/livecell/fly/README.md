@@ -17,6 +17,8 @@ kxed 还没有发布到 crates.io，依赖写成 git 依赖，见[仓库 README 
 
 账户流程通过 `account::AccountService` 连接应用的账户存储，支持用户名和密码、可选 TOTP、资料、密码修改与租户选择。kxed host 使用 `FlyAccountPlugin` 和 SessionPlugin 接入 HTTP、会话与身份；直接使用 Fly 的其他 host 可以实现自己的接线。`seaorm` feature 带有参考实现 `seaorm::SeaOrmAccountService`：argon2 密码哈希、三维登录限流、加密落库的 TOTP 与加盐恢复码，应用也可以自己实现这个 trait。登录页之外的账户写入（开户、重置密码、成员管理与 TOTP 迁入）走 `account::AccountAdmin`：它与 `AccountService` 一样把方法写成 `async fn`，service 的 `admin()` 返回 `Some(AccountAdminRef::new(self))` 交出管理面。kxed host 把它接成 `fly` 运维命令，见 [账户运维命令](../../../docs/FLY.md#账户运维命令)。
 
+`ops` 模块带给运维的队列页 `QueuesResource` 与死信页 `DeadLettersResource`，数据经 trait `ops::QueueAdmin` 取得，本 crate 不依赖 kxed-task：kxed facade 在 `livecell-fly` 下用 `TaskService` 实现它，其他 host 自己实现，见 [队列页与死信页](../../../docs/FLY.md#队列页与死信页)。
+
 应用文案编进一份 `Builtin`，经 `LivecellPlugin::with_messages(&MESSAGES)` 与 SDUI、Fly 内置的 en 与 zh-CN 文案一起装入 runtime。可协商的语言与默认语言只在 `i18n.default_locale` 与 `i18n.supported` 声明，见 [Fly 界面语言](../../../docs/FLY.md#界面语言)。
 
 可选 SeaORM 服务支持标准 CRUD、一对多和多对多关联，以及审计列与软删除。独立 crate 选择 `storage-postgres`、`storage-mysql`（MySQL 与 TiDB）或 `storage-sqlite`；facade 选择 `livecell-fly-seaorm` 和对应的 `seaorm-*`，后者同时打开本 crate 的同名 `storage-<db>`。连接由应用提供，也可以全程使用自定义 service。
@@ -24,7 +26,7 @@ kxed 还没有发布到 crates.io，依赖写成 git 依赖，见[仓库 README 
 ## 文档与示例
 
 - [Fly 教程](../../../docs/FLY-GUIDE.md)：完整 CRUD 应用。
-- [Fly 合同](../../../docs/FLY.md)：Panel、仪表盘、账户与会话、Resource、权限、动作、关联与 SeaORM。
+- [Fly 合同](../../../docs/FLY.md)：Panel、仪表盘、账户与会话、队列页与死信页、Resource、权限、动作、关联与 SeaORM。
 - [Fly 设计规范](../../../docs/FLY-DESIGN.md)：基于 Ant Design 的后台布局、页面模式、交互、视觉和状态要求。
 - [SDUI](../sdui/README.md)：表单、标准与游标分页、布局和主题。
 - [livecell-foundation](../../../examples/livecell-foundation/README.md)：可运行的自定义 service。

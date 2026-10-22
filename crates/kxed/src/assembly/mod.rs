@@ -1,6 +1,8 @@
 mod cron_placement;
 mod default;
 mod durable_event;
+#[cfg(feature = "livecell-fly")]
+mod fly_queue_admin;
 #[cfg(feature = "livecell")]
 mod livecell_mesh;
 mod mailbox;
@@ -21,6 +23,8 @@ pub(crate) use kxed_presence::PresencePlugin;
 pub(crate) use cron_placement::FabricCronPlacement;
 pub(crate) use default::AssemblySettings;
 pub use durable_event::{Emit, EmitError};
+#[cfg(feature = "livecell-fly")]
+pub(crate) use fly_queue_admin::FlyQueueAdminPlugin;
 #[cfg(feature = "livecell")]
 pub(crate) use livecell_mesh::installed_livecell_mesh;
 #[cfg(test)]
