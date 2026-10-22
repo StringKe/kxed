@@ -207,6 +207,8 @@ async fn a_list_at_the_root_sends_a_denied_viewer_to_the_account_page() {
     assert!(html.contains("data-status=\"403\""), "{html}");
     let extra = from_marker(&html, "kxed-result-extra");
     assert!(extra.contains("href=\"/account/profile\""), "{html}");
+    // 账户页不是 Livecell page：出口整页跳转，不带站内导航标记。
+    assert!(!extra.contains("data-livecell-navigate"), "{html}");
 
     let html = mount_root(&notes, None).await;
     let extra = from_marker(&html, "kxed-result-extra");

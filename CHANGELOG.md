@@ -1149,6 +1149,7 @@
 
 ### 修复
 
+- Fly 列表挂在根路径时，无权行与结果页的「Return to your account」出口改为整页跳转：账户页是 host 的 HTTP 页面，原来带 `data-livecell-navigate` 的站内导航找不到它，点击后停在原页。见 [FLY 的 Resource 与页面](docs/FLY.md#resource-与页面)。
 - SDUI `Card` 只写 `extra` 不写标题时，extra 不再落在头部左侧：`.kxed-card-extra` 带 `margin-inline-start: auto`，贴头部行尾的内边距，从右到左书写时贴左端。见 [SDUI 的 Card](docs/SDUI.md#card)。
 - 「记住我」cookie 的持久期限从认证记录推出：记录新增 `AuthSessionInfo::remember`（旧记录读回为 false），`login`、`cycle_session` 与 `change_session_tenant` 轮换 cookie ID 时按这个 cookie 上带标记的记录重写持久期限。同一 cookie 上另一个 guard 已「记住我」登录时普通登录不再把 cookie 缩回 `session.expiry`，`server.http.handler_timeout` 到期时提前下发的新 ID cookie 带着持久 `Max-Age`，`change_session_tenant` 不再按剩余期限推断「记住我」；升级前签发的「记住我」记录剩余期限超过 `session_lifetime` 时换租户返回 400，重新登录一次即可，见 [认证合同](docs/AUTH.md#配置)。
 
@@ -1287,6 +1288,7 @@
 
 ### 仓库
 
+- fly-tenant 在根路径 `/` 注册运维 Panel，唯一一项是只给 ops 的 operator 的租户目录；browser-regression 在 1440 与 375 宽下断言 bob 打开 `/` 得到 403、没有「Up one level」、出口「Return to your account」整页跳到 `/account/profile`，olivia 看到三个租户。
 - fly-tenant 的订单详情与编辑页把 0 与负数的订单 ID 当作无效链接，`access` 返回 `Invalid`，页面出「请求无效」结果页；browser-regression 新增 `fly-results.test.mjs`，在 1440 与 375 宽下打开 `/t/acme/orders/0` 断言标题、说明与回到订单列表的出口。
 - livecell-foundation 的 `/overlays` 加一张 Dispatch 卡片，放不写标题的 `DeleteAction` 与只写 `modal_schema` 的表单对话框，browser-regression 在 1440 与 375 宽下断言两个对话框的标题分别是缺省的「Delete this record?」与按钮文字，确认后动作发到服务端。
 - livecell-foundation 的 `/components` 加一个带总数、能翻页的独立 `Pagination`（95 张发票，每页 10 张），browser-regression 在 1440 与 375 宽下断言总数文案「1-10 of 95」、翻到第 2 页后的「11-20 of 95」与列表区间，窄屏不横向溢出。

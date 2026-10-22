@@ -91,6 +91,8 @@ target/debug/kxed-example-fly-tenant fly user disable bob
 
 侧栏另有「成员」与「用户」两项。业务租户的角色写在 `src/roles.rs`：`admin` 管成员，`member` 不管，页面上按语言显示 `src/i18n` 目录里的「管理员」「成员」（英文 Administrator、Member）。alice 与 carol 是各自租户的 admin，在「成员」里列出本租户成员、按用户名加入已有账户、从这两个角色里选角色、改角色与移出，租户里最后一个 admin 不会被降级或移出；bob 与 dave 是 member，导航里看不到这一项，直接打开 `/t/acme/members` 得到无权页。「用户」（`/t/ops/users`）只给运维租户 ops 的 operator，也就是 olivia（她只属于 ops，登录后直接进入这个租户）：开户、开通租户并指定它的第一个 admin、按用户名开头搜索、停用与启用、重置密码、重置两步验证与删除，这些操作对账户的全部租户生效，所以 acme 与 globex 的 admin 都看不到它；停用、重置与删除要在弹窗里输入 olivia 自己的密码。`operator` 不在 `src/roles.rs` 的角色里，业务租户的 admin 在成员页授予不了它；写进去或同名时 `config check` 与启动都报错。运维租户不承载业务数据：订单只对 `src/roles.rs` 里的 `admin` 与 `member` 开放，olivia 登录后落在 `/t/ops/orders` 得到无权页，从侧栏进「用户」。谁都不能在这两页停用、重置、移出或降级自己。
 
+根路径 `/` 是另一个 Panel「运维」（`src/tenants.rs`），它只有一项「租户」：全部租户的 ID 与名称，只读，只给当前租户是 ops 的 operator。olivia 打开 `/` 看到 acme、globex 与 ops 三行；业务租户的账户打开 `/` 得到 403 无权页，这张列表就在根路径，没有「返回上一级」，结果页的出口是「返回账户页」（en `Return to your account`），整页跳到 `/account/profile`。
+
 页面之外另有一个 JSON 接口 `POST /api/t/{tenant}/invite`（`src/invite.rs`），请求体 `{"username": "carol", "role": "member"}`：handler 用参数 `RequestViewer` 取登录者，经 `admin_of`（`actor_of` 取调用者再交给 `admin_for`）按成员页同一组上限加入成员。未登录 401；别的用户体系、不是这个租户的 admin，或凭据是 abilities 不含 `*` 的 token 时是 403 `fly_account_denied`；成功 204。
 
 自助注册有两个入口，都只开户、不加入任何租户：把匿名访客加进 acme 这类承载业务数据的租户，等于把这个租户的订单开放给所有人。新账户登录后没有租户，落在账户页，打不开任何后台页，由租户管理员经上面的 invite 接口加入。
@@ -171,6 +173,7 @@ SQLite 只适合同一台机器上的多个进程。跨机器部署时把 `seaor
 - `src/home.rs`：首页的 `DashboardContract` 与一块 `DashboardWidget`，`load` 经 `Orders::summary` 按可信 viewer 取出类型化的读数（`Data` 是 `Summary` 加列表地址），`build` 用它同步组装 `StatWidget`。
 - `src/db/`：`Migrator` 与迁移锁，账户表在订单表之前。
 - `src/roles.rs`：业务租户的 `TenantRoles` 与运维角色名，成员页与用户管理页按它们判定。
+- `src/tenants.rs`：根路径运维 Panel 的租户目录，`routes()` 返回 `ResourceRoutes::new("/")`，`access` 每次经 `FlyAccounts::member_role_of` 重读角色，只有 ops 的 operator 放行列表。
 - `src/seed.rs`：`DemoSeeder`，写入种子租户、账户与成员关系；`ctx.fly_accounts()?.admin()?` 取得 `FlyAdmin`，它的方法直接返回带状态码的 `AppErr`，应用自己的账户命令照这个写法逐步 `?`。
 - `tests/commands/`：`migrate`（含 `migrate down`）、`db seed` 与 `fly` 命令的进程级用例，包括内存库上的拒绝、没有种子密码与没带 `--force` 时的 `db seed`。
 - `src/orders/`：订单 `ResourceContract`，数据操作写成 `async fn`，校验与提交面由 `form()` 派生。

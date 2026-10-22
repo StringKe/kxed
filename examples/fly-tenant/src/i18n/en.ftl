@@ -27,6 +27,14 @@ order-reference-changed = The reference changed at the same time; reload and sav
 ## Brand
 
 order-brand = Order admin
+ops-brand = Operations
+
+## Tenant directory on the operations panel
+
+tenant-label = Tenant
+tenant-plural-label = Tenants
+tenant-id = Tenant ID
+tenant-name = Name
 
 ## Admin home
 

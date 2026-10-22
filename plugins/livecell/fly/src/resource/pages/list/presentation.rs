@@ -50,10 +50,13 @@ impl<R: ResourceContract> ListPage<R> {
     }
 
     /// 无权与终局失败的出口：上一级；列表就在根路径时去账户页，措辞与账户结论页的出口相同。
+    /// 账户页是 host 的 HTTP 页面，不是 Livecell page，站内导航找不到它，所以整页跳转。
     fn back_link(&self) -> Option<Link> {
         match (self.routes.parent(), &self.account_url) {
             (Some(parent), _) => Some(Link::make(msg("fly-back-up"), parent)),
-            (None, Some(url)) => Some(Link::make(msg("fly-account-return"), url.clone())),
+            (None, Some(url)) => {
+                Some(Link::make(msg("fly-account-return"), url.clone()).external())
+            }
             (None, None) => None,
         }
     }

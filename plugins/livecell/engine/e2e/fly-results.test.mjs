@@ -54,5 +54,30 @@ describe('fly-tenant result pages', () => {
         await close()
       }
     })
+
+    // 运维 Panel 的租户目录挂在根路径：业务租户的成员无权，列表没有上一级，403 结果页只给回账户页的出口；operator 看到列表。
+    test(`the tenant directory at the root sends a member without access to the account page at ${viewport.width}px`, async () => {
+      const member = await signIn('bob', viewport)
+      try {
+        await member.page.goto(`${BASE}/`)
+        const view = await result(member.page)
+        assert.equal(await member.page.locator('[data-status="403"]').count(), 1)
+        assert.equal(await view.getByRole('link', { name: 'Up one level' }).count(), 0)
+        const exit = view.getByRole('link', { name: 'Return to your account', exact: true })
+        assert.equal(await exit.getAttribute('href'), '/account/profile')
+        await Promise.all([member.page.waitForURL('**/account/profile'), exit.click()])
+      } finally {
+        await member.close()
+      }
+      const operator = await signIn('olivia', viewport)
+      try {
+        await operator.page.goto(`${BASE}/`)
+        await operator.page.getByRole('heading', { name: 'Tenants', exact: true }).waitFor()
+        for (const tenant of ['acme', 'globex', 'ops']) await operator.page.getByRole('row').filter({ hasText: tenant }).first().waitFor()
+        assert.ok((await horizontalOverflow(operator.page)) <= 0)
+      } finally {
+        await operator.close()
+      }
+    })
   }
 })

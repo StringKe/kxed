@@ -27,6 +27,14 @@ order-reference-changed = 订单编号同时被修改，请刷新后重新保存
 ## 品牌
 
 order-brand = 订单后台
+ops-brand = 运维
+
+## 运维 Panel 的租户目录
+
+tenant-label = 租户
+tenant-plural-label = 租户
+tenant-id = 租户 ID
+tenant-name = 名称
 
 ## 后台首页
 
