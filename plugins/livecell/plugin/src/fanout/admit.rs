@@ -1,5 +1,5 @@
 //! 入站 Relay 的准入。组 PSK 只证明对端是集群成员，不证明它送来的 effect 安全：来源必须是存活的非本机成员，
-//! effect 只限服务端主动推送的五种，按本机限额复核大小与 URL，morph HTML 再过一遍可执行标记的结构检查。
+//! effect 只限服务端主动推送的几种，按本机限额复核大小与 URL，携带 HTML 的 effect 再过一遍可执行标记的结构检查。
 //! 资产重建在准入之后，帧在占用投递顺序锁与序号之前就被拒绝。
 
 use super::markup::check_markup;
@@ -37,7 +37,7 @@ pub(super) fn admit_relay(
     runtime
         .check_relayed(&effect, &relay.delivery.assets)
         .map_err(|_| Refusal::Effect)?;
-    if let Effect::Morph { html, .. } = &effect {
+    if let Effect::Morph { html, .. } | Effect::StreamInsert { html, .. } = &effect {
         check_markup(html).map_err(Refusal::Markup)?;
     }
     Ok(effect)

@@ -13,6 +13,7 @@ mod chrome;
 mod error;
 mod language;
 mod mount;
+mod stream;
 #[cfg(test)]
 mod tests;
 mod viewer;
@@ -42,6 +43,7 @@ pub struct EventCtx<'a> {
     viewer: &'a Viewer,
     effects: Vec<Effect>,
     assets: Assets,
+    retained_assets: Assets,
     errors: BTreeMap<String, Vec<String>>,
     notifications: Vec<NotificationDraft>,
     dispatches: Vec<Dispatch>,
@@ -68,6 +70,8 @@ pub(crate) struct NotificationDraft {
 pub(crate) struct EventOutput {
     pub effects: Vec<Effect>,
     pub assets: Assets,
+    /// 权威整页渲染也不撤销的 effect（列表差量）所需的资产。
+    pub retained_assets: Assets,
     pub validation_errors: BTreeMap<String, Vec<String>>,
     pub notifications: Vec<NotificationDraft>,
     pub dispatches: Vec<Dispatch>,
@@ -109,6 +113,7 @@ impl<'a> EventCtx<'a> {
             viewer,
             effects: Vec::new(),
             assets: Assets::default(),
+            retained_assets: Assets::default(),
             errors: BTreeMap::new(),
             notifications: Vec::new(),
             dispatches: Vec::new(),
@@ -250,6 +255,7 @@ impl<'a> EventCtx<'a> {
         EventOutput {
             effects: self.effects,
             assets: self.assets,
+            retained_assets: self.retained_assets,
             validation_errors,
             notifications: self.notifications,
             dispatches: self.dispatches,

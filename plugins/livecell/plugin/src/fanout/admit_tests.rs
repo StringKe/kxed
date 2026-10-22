@@ -221,6 +221,38 @@ async fn the_rendered_notification_list_is_delivered() {
 }
 
 #[tokio::test]
+async fn relayed_stream_effects_are_delivered_and_their_markup_is_checked() {
+    let forward = forward();
+    let insert = |html: &str, at: &str, limit: Value| json!({"kind": "stream_insert", "name": "messages", "key": "m1", "html": html, "at": at, "limit": limit});
+    let delete = json!({"kind": "stream_delete", "name": "messages", "key": "m1"});
+    deliver(
+        &forward,
+        PEER,
+        frame(insert("<li>hi</li>", "end", json!(50)), Vec::new(), 1),
+    )
+    .await;
+    deliver(&forward, PEER, frame(delete, Vec::new(), 2)).await;
+    assert_eq!(relay_count(&forward, "delivered"), 2);
+    assert_eq!(relay_count(&forward, "rejected"), 0);
+
+    let refused = [
+        insert(
+            "<li><script>fetch('/steal')</script></li>",
+            "start",
+            json!(5),
+        ),
+        insert("<li>hi</li>", "middle", json!(5)),
+        insert("<li>hi</li>", "end", json!(0)),
+        json!({"kind": "stream_delete", "name": "", "key": "m1"}),
+    ];
+    for (seq, effect) in (3..).zip(refused) {
+        deliver(&forward, PEER, frame(effect, Vec::new(), seq)).await;
+    }
+    assert_eq!(relay_count(&forward, "rejected"), 4);
+    assert_eq!(relay_count(&forward, "delivered"), 2);
+}
+
+#[tokio::test]
 async fn a_well_formed_morph_from_a_live_peer_is_delivered() {
     let forward = forward();
     let assets = Assets::livecell().descriptors();

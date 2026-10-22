@@ -174,6 +174,7 @@ fn merge(merged: Option<EventOutput>, next: EventOutput) -> EventOutput {
     };
     merged.effects.extend(next.effects);
     merged.assets.extend(&next.assets);
+    merged.retained_assets.extend(&next.retained_assets);
     merged.notifications.extend(next.notifications);
     merged.render_page |= next.render_page;
     merged

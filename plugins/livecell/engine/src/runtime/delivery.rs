@@ -30,7 +30,7 @@ impl EffectDelivery {
 }
 
 impl super::LivecellRuntime {
-    /// 对端经 Relay 送来的投递在本机落地前的形状准入：只放行服务端主动推送会产生的五种 effect，
+    /// 对端经 Relay 送来的投递在本机落地前的形状准入：只放行服务端主动推送会产生的 effect，
     /// 再按本机限额复核大小与 URL。Validation 只属于命令回执，Remount 是框架控制信号，对端不能代发。
     pub fn check_relayed(
         &self,
@@ -42,7 +42,9 @@ impl super::LivecellRuntime {
             | Effect::Event { .. }
             | Effect::Custom { .. }
             | Effect::Redirect { .. }
-            | Effect::Navigate { .. } => {}
+            | Effect::Navigate { .. }
+            | Effect::StreamInsert { .. }
+            | Effect::StreamDelete { .. } => {}
             Effect::Validation { .. } | Effect::Remount { .. } => {
                 return Err(RuntimeError::InvalidResponse("relayed effect kind"));
             }

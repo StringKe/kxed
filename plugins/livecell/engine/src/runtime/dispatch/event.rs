@@ -257,6 +257,7 @@ impl LivecellRuntime {
         } else {
             assets.extend(&output.assets);
         }
+        assets.extend(&output.retained_assets);
         if force_full_render || output.render_page {
             let mut known_sensitive = std::mem::take(&mut state.sensitive);
             let mut collections = Default::default();

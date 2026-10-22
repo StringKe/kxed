@@ -17,7 +17,7 @@ pub use kxed_livecell::{
     LiveResult, LiveResultExt, LiveTest, LivecellLimits, LivecellMetricsSnapshot, LivecellRuntime,
     LocalAddressing, MountCtx, MountError, MountReason, MountedPage, NoticeCopy,
     NotificationRecord, NotificationRenderer, PageAddressing, PageChrome, QueryCtx, RenderCtx,
-    RenderOperation, RuntimeError, Script, ScriptOrder, ServerMessage, Slot, Style,
+    RenderOperation, RuntimeError, Script, ScriptOrder, ServerMessage, Slot, StreamAt, Style,
     TopicAuthorizer, TopicMessage, UploadCredentials, UploadHandler, UploadLocality, UploadRequest,
     UploadTokenKey, UploadedFile, Viewer, ViewerProfile, ViewerTenant, ALPINE_VERSION,
     ASSET_VERSION, FIELD_ADD, FIELD_APPEND, FIELD_DATE, FIELD_DUPLICATE, FIELD_LOAD_MORE,

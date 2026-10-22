@@ -160,6 +160,7 @@ impl LivecellRuntime {
             .filter(|effect| !matches!(effect, Effect::Validation { .. } | Effect::Remount { .. }))
             .collect();
         let mut assets = std::mem::take(&mut output.assets);
+        assets.extend(&output.retained_assets);
         let notifications = std::mem::take(&mut output.notifications);
         if let Err(error) = self.inner.record_notifications(
             &state.session,

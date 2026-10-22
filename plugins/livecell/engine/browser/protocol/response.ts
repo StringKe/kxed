@@ -1,5 +1,5 @@
 import { auditJsonFrame, hasOwn, LivecellResponseError, readArray, readBoolean, readRecord, readSafeInteger, readString, validateJsonPayload } from './json'
-import { MAX_ASSETS, MAX_ASSET_KEY_BYTES, MAX_DISPATCHES, MAX_DISPATCH_PARAMS, MAX_EFFECTS, MAX_EFFECT_KIND_BYTES, MAX_HTML_BYTES, MAX_JSON_STRING_BYTES, MAX_RETURN_VALUES, MAX_URL_BYTES, MAX_WIRE_FIELD_BYTES } from './limits'
+import { MAX_ASSETS, MAX_ASSET_KEY_BYTES, MAX_DISPATCHES, MAX_DISPATCH_PARAMS, MAX_EFFECTS, MAX_EFFECT_KIND_BYTES, MAX_HTML_BYTES, MAX_JSON_STRING_BYTES, MAX_RETURN_VALUES, MAX_STREAM_LIMIT, MAX_URL_BYTES, MAX_WIRE_FIELD_BYTES } from './limits'
 import type { WireAsset, WireAssetSource } from './wire'
 
 export interface WireDispatch {
@@ -24,7 +24,18 @@ export type WireEffect =
   | { kind: 'validation'; errors: unknown }
   | { kind: 'event'; name: string; payload: unknown }
   | { kind: 'remount'; reason: 'gone' | 'unavailable' }
+  | WireStreamInsert
+  | { kind: 'stream_delete'; name: string; key: string }
   | { kind: string; payload: unknown }
+
+export interface WireStreamInsert {
+  kind: 'stream_insert'
+  name: string
+  key: string
+  html: string
+  at: 'start' | 'end'
+  limit?: number
+}
 
 export interface WireResponse {
   version: 1
@@ -41,7 +52,7 @@ export interface WireResponse {
 }
 
 const RESPONSE_KEYS = ['version', 'page', 'connection', 'csrf', 'event_id', 'revision', 'returns', 'dispatches', 'error', 'assets', 'effects'] as const
-const EFFECT_KEYS = ['kind', 'target', 'html', 'url', 'errors', 'name', 'payload', 'reason'] as const
+const EFFECT_KEYS = ['kind', 'target', 'html', 'url', 'errors', 'name', 'payload', 'reason', 'key', 'at', 'limit'] as const
 const REMOUNT_REASONS = new Set(['gone', 'unavailable'])
 
 export function decodeWireResponse(value: unknown): WireResponse {
@@ -137,8 +148,32 @@ function decodeEffect(value: unknown, path: string): WireEffect {
     if (!REMOUNT_REASONS.has(reason)) invalid(`${path}.reason`, 'must be gone or unavailable')
     return { kind, reason: reason as 'gone' | 'unavailable' }
   }
+  if (kind === 'stream_insert') return decodeStreamInsert(value, path)
+  if (kind === 'stream_delete') {
+    const effect = readRecord(value, path, ['kind', 'name', 'key'])
+    return { kind, name: readString(effect.name, `${path}.name`, MAX_WIRE_FIELD_BYTES), key: readString(effect.key, `${path}.key`, MAX_WIRE_FIELD_BYTES) }
+  }
   const effect = readRecord(value, path, ['kind', 'payload'])
   return { kind, payload: validateJsonPayload(effect.payload, `${path}.payload`) }
+}
+
+function decodeStreamInsert(value: unknown, path: string): WireStreamInsert {
+  const effect = readRecord(value, path, ['kind', 'name', 'key', 'html', 'at', 'limit'], ['kind', 'name', 'key', 'html', 'at'])
+  const at = readString(effect.at, `${path}.at`, MAX_WIRE_FIELD_BYTES)
+  if (at !== 'start' && at !== 'end') invalid(`${path}.at`, 'must be start or end')
+  const decoded: WireStreamInsert = {
+    kind: 'stream_insert',
+    name: readString(effect.name, `${path}.name`, MAX_WIRE_FIELD_BYTES),
+    key: readString(effect.key, `${path}.key`, MAX_WIRE_FIELD_BYTES),
+    html: readString(effect.html, `${path}.html`, MAX_HTML_BYTES, true),
+    at,
+  }
+  if (hasOwn(effect, 'limit')) {
+    const limit = readSafeInteger(effect.limit, `${path}.limit`, MAX_STREAM_LIMIT)
+    if (limit < 1) invalid(`${path}.limit`, 'must be positive')
+    decoded.limit = limit
+  }
+  return decoded
 }
 
 function decodeAssets(value: unknown) {

@@ -94,6 +94,41 @@ fn relay_effects_keep_large_exponent_floats_across_nodes() {
 }
 
 #[test]
+fn stream_effects_round_trip_through_the_relay_codec() {
+    use kxed_livecell::{Effect, StreamAt};
+    let effects = [
+        Effect::StreamInsert {
+            name: "messages".to_string(),
+            key: "m1".to_string(),
+            html: "<li>hi</li>".to_string(),
+            at: StreamAt::start().limit(30),
+        },
+        Effect::StreamInsert {
+            name: "messages".to_string(),
+            key: "m2".to_string(),
+            html: String::new(),
+            at: StreamAt::end(),
+        },
+        Effect::StreamDelete {
+            name: "messages".to_string(),
+            key: "m1".to_string(),
+        },
+    ];
+    for effect in effects {
+        let value = super::effect_to_value(&effect).unwrap();
+        assert_eq!(super::effect_from_value(value).unwrap(), effect);
+    }
+    for broken in [
+        serde_json::json!({"kind": "stream_insert", "name": "m", "key": "k", "html": "", "at": "middle"}),
+        serde_json::json!({"kind": "stream_insert", "name": "m", "key": "k", "html": "", "at": "end", "limit": 0}),
+        serde_json::json!({"kind": "stream_insert", "name": "m", "key": 7, "html": "", "at": "end"}),
+        serde_json::json!({"kind": "stream_delete", "name": "m"}),
+    ] {
+        assert!(super::effect_from_value(broken).is_err());
+    }
+}
+
+#[test]
 fn mesh_round_trip_preserves_authenticated_session_without_debug_disclosure() {
     let viewer = Viewer::authenticated("alice")
         .with_tenant("alpha")

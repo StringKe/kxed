@@ -3,6 +3,7 @@ import { keepsClientValue } from '../dom/deferred-fields'
 import type { KxedThemeControl } from '../dom/theme'
 import type { KxedRequestBrowser, KxedResult } from '../protocol'
 import { holdLeaving } from './leaving'
+import { isStreamPair, mergeStreamChildren } from './stream'
 
 // 第三方脚本注册插件时收到的对象。它描述 runtime 对插件承诺的调用面，
 // 因此与插件合同同层；KxedClient 是它的唯一实现。
@@ -179,6 +180,7 @@ export class KxedHooks {
   morph(target: string, element: Element, html: string) {
     this.emit('morph.updating', { target, element, html })
     const restore = holdLeaving(target, element, html)
+    const streams: Array<[Element, Element]> = []
     let updated = element
     window.Alpine.morph(element, html, {
       // 新旧根的 key 不同（如换页）时 Morph 用新根的克隆整个替换元素，监听器要拿到文档里的这个新根。
@@ -187,12 +189,16 @@ export class KxedHooks {
       },
       key: (candidate) => candidate.getAttribute('data-livecell-key') || candidate.getAttribute('data-livecell-id') || candidate.id || null,
       lookahead: true,
-      // <trix-editor> 服务端总渲染成空元素，内容只在浏览器里。
+      // <trix-editor> 服务端总渲染成空元素，内容只在浏览器里；列表差量容器的项同样只在浏览器里，morph 后按 key 并入。
       updating: (from, to, _childrenOnly, _skip, skipChildren) => {
         if (from.nodeName === 'TRIX-EDITOR') skipChildren()
-        else if (keepsClientValue(from)) (to as Element).setAttribute('value', from.value)
+        else if (isStreamPair(from, to)) {
+          skipChildren()
+          streams.push([from as Element, to as Element])
+        } else if (keepsClientValue(from)) (to as Element).setAttribute('value', from.value)
       },
     })
+    for (const [from, to] of streams) mergeStreamChildren(from, to)
     restore()
     this.emit('morph.updated', { target, element: updated })
   }

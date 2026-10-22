@@ -1,6 +1,9 @@
 import { reportError } from '../client/errors'
 import { KxedHooks } from './hooks'
 import type { KxedDispose } from './hooks'
+import { streamDelete, streamInsert } from './stream'
+
+const DOM_EFFECTS = new Set(['stream_insert', 'stream_delete'])
 
 export class KxedEffects {
   private readonly handlers = new Map<string, (effect: Record<string, unknown>) => void>()
@@ -28,11 +31,26 @@ export class KxedEffects {
     this.resolveCommits()
   }
 
+  // 改 DOM 的列表差量按 effect 顺序与 morph 交错提交，其余 effect 在全部 morph 之后应用。
   async applyAll(effects: any[]) {
-    const morphs = effects.filter((effect) => effect.kind === 'morph')
-    for (const effect of morphs) this.morphs.set(effect.target, effect.html)
-    if (morphs.length > 0) await this.commitMorphs()
-    for (const effect of effects) if (effect.kind !== 'morph') this.apply(effect)
+    let pending = false
+    for (const effect of effects) {
+      if (effect.kind === 'morph') {
+        this.morphs.set(effect.target, effect.html)
+        pending = true
+      } else if (DOM_EFFECTS.has(effect.kind)) {
+        if (pending) await this.commitMorphs()
+        pending = false
+        this.applyDom(effect)
+      }
+    }
+    if (pending) await this.commitMorphs()
+    for (const effect of effects) if (effect.kind !== 'morph' && !DOM_EFFECTS.has(effect.kind)) this.apply(effect)
+  }
+
+  private applyDom(effect: any) {
+    if (effect.kind === 'stream_insert') streamInsert(effect)
+    else if (effect.kind === 'stream_delete') streamDelete(effect.name, effect.key)
   }
 
   private apply(effect: any) {

@@ -38,6 +38,7 @@ mod resource;
 mod route;
 mod session;
 mod store;
+mod stream;
 mod support;
 mod upload;
 mod upload_budget;

@@ -3,9 +3,11 @@ mod client;
 mod effect;
 mod error;
 mod limits;
+mod stream;
 
 pub use ack::{command_ack_frame, is_command_ack_requested, probe_frame_id};
 pub use client::{ClientKind, ClientMessage, ComponentCall, ComponentUpdate, DecodedMessage};
+pub(crate) use effect::RESERVED_EFFECT_KINDS;
 pub use effect::{Dispatch, Effect, RemountReason, ServerMessage};
 pub use error::CommandError;
 pub use limits::{
@@ -19,6 +21,7 @@ pub use limits::{
     MAX_CLIENT_MESSAGE_BYTES, MAX_FIELD_INDEX, MAX_FIELD_PATH_GROWTH, MAX_FIELD_PATH_SEGMENTS,
     MAX_REMOUNT_TARGET_BYTES, PROTOCOL_VERSION,
 };
+pub use stream::StreamAt;
 
 use std::fmt::{Display, Formatter};
 

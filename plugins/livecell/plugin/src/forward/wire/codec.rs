@@ -49,11 +49,48 @@ pub(crate) fn effect_from_value(
             reason: serde_json::from_value(field("reason")?)
                 .map_err(|_| ForwardWireError::Payload)?,
         },
+        "stream_insert" => Effect::StreamInsert {
+            name: text(&field("name")?)?,
+            key: text(&field("key")?)?,
+            html: text(&field("html")?)?,
+            at: stream_at(&object)?,
+        },
+        "stream_delete" => Effect::StreamDelete {
+            name: text(&field("name")?)?,
+            key: text(&field("key")?)?,
+        },
         _ => Effect::Custom {
             kind,
             payload: field("payload")?,
         },
     })
+}
+
+fn text(value: &serde_json::Value) -> Result<String, ForwardWireError> {
+    value
+        .as_str()
+        .map(str::to_owned)
+        .ok_or(ForwardWireError::Payload)
+}
+
+/// `at` 只认两种落点；`limit` 缺省表示不裁剪，出现时必须是 u32 范围内的正整数。
+fn stream_at(
+    object: &serde_json::Map<String, serde_json::Value>,
+) -> Result<kxed_livecell::StreamAt, ForwardWireError> {
+    let at = match object.get("at").and_then(serde_json::Value::as_str) {
+        Some("start") => kxed_livecell::StreamAt::start(),
+        Some("end") => kxed_livecell::StreamAt::end(),
+        _ => return Err(ForwardWireError::Payload),
+    };
+    match object.get("limit") {
+        None => Ok(at),
+        Some(limit) => limit
+            .as_u64()
+            .and_then(|limit| u32::try_from(limit).ok())
+            .filter(|limit| *limit > 0)
+            .map(|limit| at.limit(limit))
+            .ok_or(ForwardWireError::Payload),
+    }
 }
 
 /// 资产描述符与本机注册表对不上：整帧拒绝，不投递一份 key 与内容不一致的资产。

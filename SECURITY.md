@@ -183,9 +183,9 @@ default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src
 
 `connect-src` 收窄到 `'self'`，CSP Level 3 下它覆盖同源的 `ws:` 与 `wss:`，页面只能连回本站。运维写更宽的 `connect-src` 不会被拒绝。与 SecurityPlugin 同装时只保留一项交叉校验：`security.max_body_bytes` 不小于 Livecell 的 `max_upload_bytes`，见 [Livecell 合同](docs/LIVECELL.md#9-安全合同)。
 
-N>1 时接入节点把请求转发给 page 所在的 owner。入站 Relay（owner 推给接入节点的帧）只接受存活成员表中的非本机来源；effect 只限 morph、event、custom、redirect、navigate；大小与 URL 按接收节点的 `LivecellLimits` 复核，`javascript:` 与 `data:` 链接被拒；资产描述符的 key 必须等于本机源的写法，`remote:` URL 必须在本机渲染过或经 `style!`、`script!` 声明过。
+N>1 时接入节点把请求转发给 page 所在的 owner。入站 Relay（owner 推给接入节点的帧）只接受存活成员表中的非本机来源；effect 只限 morph、event、custom、redirect、navigate、stream_insert、stream_delete；大小与 URL 按接收节点的 `LivecellLimits` 复核，`javascript:` 与 `data:` 链接被拒；资产描述符的 key 必须等于本机源的写法，`remote:` URL 必须在本机渲染过或经 `style!`、`script!` 声明过。
 
-morph HTML 再过一遍结构检查：出现 `script`、`base`、`meta`、`link`、`iframe`、`object`、`embed` 元素，`on` 开头的事件属性，`srcdoc`，`href`、`src`、`action`、`formaction`、`xlink:href`、`data` 里的 `javascript:` 或 `vbscript:` scheme（scheme 段含字符引用也算），SVG `animate`/`set` 改写 `href` 或事件属性，Alpine 绑定（`:*`、`x-bind:*`）以事件属性、`srcdoc` 或上述 URL 属性为目标，不带目标的 `x-bind`，`x-html`，注释与 `<!`、`<?` 声明，`</` 后不跟字母的结束标签，NUL，未闭合的标签，以及 `style`、`textarea`、`title` 等 raw text 元素里的 `<` 时拒绝。不符的整帧拒绝，计入 `kxed_livecell_relay_total{outcome="rejected"}`。
+morph 与 stream_insert 的 HTML 再过一遍结构检查：出现 `script`、`base`、`meta`、`link`、`iframe`、`object`、`embed` 元素，`on` 开头的事件属性，`srcdoc`，`href`、`src`、`action`、`formaction`、`xlink:href`、`data` 里的 `javascript:` 或 `vbscript:` scheme（scheme 段含字符引用也算），SVG `animate`/`set` 改写 `href` 或事件属性，Alpine 绑定（`:*`、`x-bind:*`）以事件属性、`srcdoc` 或上述 URL 属性为目标，不带目标的 `x-bind`，`x-html`，注释与 `<!`、`<?` 声明，`</` 后不跟字母的结束标签，NUL，未闭合的标签，以及 `style`、`textarea`、`title` 等 raw text 元素里的 `<` 时拒绝。不符的整帧拒绝，计入 `kxed_livecell_relay_total{outcome="rejected"}`。
 
 组 PSK 没有单节点身份，接收方无法确认帧由哪个成员渲染：结构检查之外的惰性 HTML，包括 Alpine 指令（`x-data`、`x-on:*`、`@*` 与其余 `:*` 绑定）与 `data-livecell-*` 动作属性，仍按原样投递，失陷的成员能改写集群内任意页面的内容与动作目标，但不能借 relay 注入可执行脚本；这与持 PSK 的成员能伪造其他 Fabric 帧是同一类风险。Relay 的 page 作废帧（Retire）只在本机 page 登记于帧里的 session 时生效，伪造者必须同时持有该 session cookie。
 

@@ -53,7 +53,7 @@ pub use page::{
 pub use protocol::{
     command_ack_frame, is_command_ack_requested, probe_frame_id, ClientKind, ClientMessage,
     CommandError, ComponentCall, ComponentUpdate, DecodedMessage, Dispatch, Effect, ProtocolError,
-    RemountReason, ServerMessage, DEFAULT_MAX_HTML_BYTES, DEFAULT_MAX_OPERATIONS,
+    RemountReason, ServerMessage, StreamAt, DEFAULT_MAX_HTML_BYTES, DEFAULT_MAX_OPERATIONS,
     DEFAULT_MAX_RESPONSE_BYTES, MAX_BROWSER_ASSETS, MAX_BROWSER_ASSET_KEY_BYTES,
     MAX_BROWSER_DISPATCHES, MAX_BROWSER_DISPATCH_PARAMS, MAX_BROWSER_EFFECTS,
     MAX_BROWSER_EFFECT_KIND_BYTES, MAX_BROWSER_HTML_BYTES, MAX_BROWSER_JSON_ARRAY_ITEMS,

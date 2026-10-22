@@ -10,17 +10,23 @@ const ENGINE = fileURLToPath(new URL('../../../', import.meta.url))
 const ORIGIN = 'http://kxed.test'
 export const PAGE_CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
 
-let runtime = null
+const bundles = new Map()
 
-function runtimeBundle() {
-  runtime ??= build({
-    configFile: false,
-    logLevel: 'silent',
-    root: ENGINE,
-    build: { write: false, minify: false, target: 'es2017', rollupOptions: { input: ENGINE + 'browser/index.ts', output: { format: 'iife' } } },
-  }).then((result) => (Array.isArray(result) ? result[0] : result).output.find((chunk) => chunk.type === 'chunk').code)
-  return runtime
+// entry 是相对 engine 目录的路径，同一 entry 在一个测试文件里只打包一次。
+export function bundle(entry) {
+  if (!bundles.has(entry)) {
+    const built = build({
+      configFile: false,
+      logLevel: 'silent',
+      root: ENGINE,
+      build: { write: false, minify: false, target: 'es2017', rollupOptions: { input: ENGINE + entry, output: { format: 'iife' } } },
+    }).then((result) => (Array.isArray(result) ? result[0] : result).output.find((chunk) => chunk.type === 'chunk').code)
+    bundles.set(entry, built)
+  }
+  return bundles.get(entry)
 }
+
+const runtimeBundle = () => bundle('browser/index.ts')
 
 const vendor = (name) => readFileSync(ENGINE + 'assets/vendor/' + name, 'utf8')
 

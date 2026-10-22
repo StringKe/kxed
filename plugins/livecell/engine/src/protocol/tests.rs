@@ -136,6 +136,39 @@ fn custom_effect_serializes_with_its_registered_kind() {
 }
 
 #[test]
+fn stream_effects_serialize_with_their_kind_tags_and_reserve_them() {
+    let insert = |at| Effect::StreamInsert {
+        name: "messages".to_string(),
+        key: "m7".to_string(),
+        html: "<li>hi</li>".to_string(),
+        at,
+    };
+    assert_eq!(
+        serde_json::to_value(insert(StreamAt::end())).unwrap(),
+        serde_json::json!({"kind": "stream_insert", "name": "messages", "key": "m7", "html": "<li>hi</li>", "at": "end"})
+    );
+    assert_eq!(
+        serde_json::to_value(insert(StreamAt::start().limit(50))).unwrap(),
+        serde_json::json!({"kind": "stream_insert", "name": "messages", "key": "m7", "html": "<li>hi</li>", "at": "start", "limit": 50})
+    );
+    assert_eq!(StreamAt::end().limit(0).max_items(), Some(1));
+    assert_eq!(
+        serde_json::to_value(Effect::StreamDelete {
+            name: "messages".to_string(),
+            key: "m7".to_string(),
+        })
+        .unwrap(),
+        serde_json::json!({"kind": "stream_delete", "name": "messages", "key": "m7"})
+    );
+    for kind in ["stream_insert", "stream_delete"] {
+        assert!(matches!(
+            Effect::custom(kind, Value::Null),
+            Err(ProtocolError::ReservedEffectKind)
+        ));
+    }
+}
+
+#[test]
 fn remount_effect_serializes_as_a_two_field_control_signal() {
     assert_eq!(
         serde_json::to_value(Effect::Remount {

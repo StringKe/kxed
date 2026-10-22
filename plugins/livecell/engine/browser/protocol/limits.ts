@@ -13,6 +13,8 @@ export const MAX_DISPATCHES = 256
 export const MAX_DISPATCH_PARAMS = 128
 export const MAX_WIRE_FIELD_BYTES = 256
 export const MAX_EFFECT_KIND_BYTES = 64
+// 与服务端 `StreamAt::limit` 的 u32 同界。
+export const MAX_STREAM_LIMIT = 4_294_967_295
 export const MAX_URL_BYTES = 16 * 1024
 export const MAX_ASSET_KEY_BYTES = 1024
 export const MAX_FIELD_PATH_SEGMENTS = 32

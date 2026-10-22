@@ -1,5 +1,5 @@
 use super::limits::MAX_BROWSER_EFFECT_KIND_BYTES;
-use super::ProtocolError;
+use super::{ProtocolError, StreamAt};
 use serde::ser::SerializeMap;
 use serde::{Deserialize, Serialize, Serializer};
 use serde_json::Value;
@@ -62,7 +62,30 @@ pub enum Effect {
         kind: String,
         payload: Value,
     },
+    /// 在 `data-kxed-stream="{name}"` 容器里按 key 插入一项；同 key 已存在时原位替换。
+    StreamInsert {
+        name: String,
+        key: String,
+        html: String,
+        at: StreamAt,
+    },
+    StreamDelete {
+        name: String,
+        key: String,
+    },
 }
+
+/// 框架 effect 的 wire kind，`Effect::custom` 不能占用。
+pub(crate) const RESERVED_EFFECT_KINDS: [&str; 8] = [
+    "morph",
+    "redirect",
+    "navigate",
+    "validation",
+    "event",
+    "remount",
+    "stream_insert",
+    "stream_delete",
+];
 
 /// 触发重挂的宿主侧证据。Gone 表示 owner incarnation 确认消失，Unavailable 表示
 /// 宿主暂时无法继续服务当前 page（drain、远端附件失效等）。
@@ -80,16 +103,7 @@ impl Effect {
         if kind.is_empty() || kind.len() > MAX_BROWSER_EFFECT_KIND_BYTES {
             return Err(ProtocolError::InvalidEffectKind);
         }
-        if [
-            "morph",
-            "redirect",
-            "navigate",
-            "validation",
-            "event",
-            "remount",
-        ]
-        .contains(&kind.as_str())
-        {
+        if RESERVED_EFFECT_KINDS.contains(&kind.as_str()) {
             return Err(ProtocolError::ReservedEffectKind);
         }
         Ok(Self::Custom { kind, payload })
@@ -102,7 +116,8 @@ impl Serialize for Effect {
         S: Serializer,
     {
         let fields = match self {
-            Self::Morph { .. } | Self::Event { .. } => 3,
+            Self::StreamInsert { at, .. } => 5 + usize::from(at.max_items().is_some()),
+            Self::Morph { .. } | Self::Event { .. } | Self::StreamDelete { .. } => 3,
             Self::Redirect { .. }
             | Self::Navigate { .. }
             | Self::Validation { .. }
@@ -140,6 +155,26 @@ impl Serialize for Effect {
             Self::Custom { kind, payload } => {
                 map.serialize_entry("kind", kind)?;
                 map.serialize_entry("payload", payload)?;
+            }
+            Self::StreamInsert {
+                name,
+                key,
+                html,
+                at,
+            } => {
+                map.serialize_entry("kind", "stream_insert")?;
+                map.serialize_entry("name", name)?;
+                map.serialize_entry("key", key)?;
+                map.serialize_entry("html", html)?;
+                map.serialize_entry("at", at.wire_position())?;
+                if let Some(limit) = at.max_items() {
+                    map.serialize_entry("limit", &limit)?;
+                }
+            }
+            Self::StreamDelete { name, key } => {
+                map.serialize_entry("kind", "stream_delete")?;
+                map.serialize_entry("name", name)?;
+                map.serialize_entry("key", key)?;
             }
         }
         map.end()

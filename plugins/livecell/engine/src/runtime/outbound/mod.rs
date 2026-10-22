@@ -2,15 +2,16 @@ use super::{navigation_target, LivecellLimits, RuntimeError};
 use crate::{
     AssetDescriptor, AssetDescriptorSource, Dispatch, Effect, ServerMessage, MAX_BROWSER_ASSETS,
     MAX_BROWSER_ASSET_KEY_BYTES, MAX_BROWSER_DISPATCHES, MAX_BROWSER_DISPATCH_PARAMS,
-    MAX_BROWSER_EFFECTS, MAX_BROWSER_EFFECT_KIND_BYTES, MAX_BROWSER_HTML_BYTES,
-    MAX_BROWSER_JSON_STRING_BYTES, MAX_BROWSER_RESPONSE_BYTES, MAX_BROWSER_RETURNS,
-    MAX_BROWSER_SAFE_INTEGER, MAX_BROWSER_URL_BYTES, MAX_BROWSER_WIRE_FIELD_BYTES,
-    PROTOCOL_VERSION,
+    MAX_BROWSER_EFFECTS, MAX_BROWSER_JSON_STRING_BYTES, MAX_BROWSER_RESPONSE_BYTES,
+    MAX_BROWSER_RETURNS, MAX_BROWSER_SAFE_INTEGER, MAX_BROWSER_URL_BYTES,
+    MAX_BROWSER_WIRE_FIELD_BYTES, PROTOCOL_VERSION,
 };
 
+mod effect;
 mod json;
 use crate::url::{is_content_addressed_asset, is_safe_href};
-use json::{check_len, check_text, invalid, serialized_len, JsonBudget};
+use effect::effect_fields;
+use json::{check_len, invalid, serialized_len, JsonBudget};
 
 pub(super) const RESPONSE_RESERVE_BYTES: usize = 4096;
 
@@ -223,66 +224,6 @@ fn dispatch_fields(dispatch: &Dispatch, budget: &mut JsonBudget) -> Result<(), R
         budget.json(param, 4)?;
     }
     budget.node(3)
-}
-
-fn effect_fields(
-    effect: &Effect,
-    budget: &mut JsonBudget,
-    config: &LivecellLimits,
-) -> Result<(), RuntimeError> {
-    budget.node(2)?;
-    budget.node(3)?;
-    match effect {
-        Effect::Morph { target, html } => {
-            budget.field(
-                target,
-                3,
-                MAX_BROWSER_WIRE_FIELD_BYTES,
-                false,
-                "effect target",
-            )?;
-            budget.field(
-                html,
-                3,
-                config.max_html_bytes.min(MAX_BROWSER_HTML_BYTES),
-                true,
-                "html bytes",
-            )
-        }
-        Effect::Redirect { url } => {
-            budget.field(url, 3, MAX_BROWSER_URL_BYTES, false, "effect url")?;
-            validate_http_url(url, "redirect url")
-        }
-        Effect::Navigate { url } => {
-            budget.field(url, 3, MAX_BROWSER_URL_BYTES, false, "effect url")?;
-            navigation_target(url)
-                .map(|_| ())
-                .map_err(|_| RuntimeError::InvalidResponse("navigate url"))
-        }
-        Effect::Validation { errors } => budget.json(errors, 3),
-        Effect::Event { name, payload } => {
-            budget.field(name, 3, MAX_BROWSER_WIRE_FIELD_BYTES, false, "effect name")?;
-            budget.json(payload, 3)
-        }
-        // Remount 只由框架合成，reason 是两值枚举，序列化体积固定为两字段。
-        Effect::Remount { .. } => Ok(()),
-        Effect::Custom { kind, payload } => {
-            check_text(kind, MAX_BROWSER_EFFECT_KIND_BYTES, false, "effect kind")?;
-            if [
-                "morph",
-                "redirect",
-                "navigate",
-                "validation",
-                "event",
-                "remount",
-            ]
-            .contains(&kind.as_str())
-            {
-                return invalid("custom effect kind");
-            }
-            budget.json(payload, 3)
-        }
-    }
 }
 
 fn asset_fields(asset: &AssetDescriptor, budget: &mut JsonBudget) -> Result<(), RuntimeError> {

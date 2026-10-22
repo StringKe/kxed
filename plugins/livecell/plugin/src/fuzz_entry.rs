@@ -165,7 +165,7 @@ pub fn seeds() -> Vec<(&'static str, Vec<u8>)> {
         .with_guard("admin")
         .with_auth_session("session");
     let header = LcHeader::from_viewer([1; 8], LcOp::Connect, &viewer);
-    let samples: [(u8, Vec<u8>); 6] = [
+    let samples: [(u8, Vec<u8>); 7] = [
         (0, header.encode().expect("seed header").to_vec()),
         (
             1,
@@ -175,6 +175,10 @@ pub fn seeds() -> Vec<(&'static str, Vec<u8>)> {
         (
             2,
             br#"{"inline":{"target":{"topic":"orders"},"delivery":{"effect":{"kind":"morph","target":"main","html":"<p>x</p>"},"assets":[]},"seq":3}}"#.to_vec(),
+        ),
+        (
+            2,
+            br#"{"inline":{"target":{"topic":"room"},"delivery":{"effect":{"kind":"stream_insert","name":"messages","key":"m1","html":"<li>hi</li>","at":"start","limit":50},"assets":[]},"seq":4}}"#.to_vec(),
         ),
         (
             2,
