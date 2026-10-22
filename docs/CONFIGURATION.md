@@ -294,7 +294,12 @@ ConfigLoader::with_default
 
 `run()` 与 `supervise()` 启动服务前安装进程日志：按 `RUST_LOG`（默认 `info`）过滤，按 `KXED_LOG_FORMAT`（`text` 或 `json`，默认 `text`）选择格式，非阻塞写 stdout，缓冲 8192 行，写不过来时丢弃新行并计数，计数由 `/metrics` 的 `kxed_log_line_drop_total` 导出。两个变量取值非法时 `run()` 返回错误。执行命令的进程（`./app <command>`）把日志同步写 stderr，stdout 只放命令结果：缺省级别 `warn`，设了 `RUST_LOG` 时以它为准，`-v` 与 `-vv` 提到 info 与 debug 并优先于 `RUST_LOG`；`App::logging(..)` 只沿用其中的过滤器与追加的 Layer，不导出 OTLP。进程已经装了全局 `tracing` subscriber 时沿用它。要换过滤条件或格式时写 `.logging(kxed::logging::Logging::new().filter("info,kxed_task=debug"))`；自己安装 subscriber 时写 `.without_logging()`。过滤指令里的 target 是 crate 的模块路径（package 名的 `-` 换成 `_`，如 `kxed_task`、`kxed_fabric`、`kxed_plugin_auth`），框架入口另有显式 target（如 `kxed::config`、`kxed::access`），清单见 [NAMING 第 7 节](NAMING.md#7-指标告警日志与-span)。应用自己的日志写 `kxed::tracing::info!(..)`，facade 再导出了 tracing，不必另外依赖它。
 
-直接跑在主机上、没有日志收集的服务进程可以把日志写进文件：`.logging(Logging::from_env()?.file("/var/log/orders", LogRotation::Daily).max_files(14))` 写到该目录下的 `<可执行文件名>.<YYYY-MM-DD>.log`，每天 UTC 零点换文件，启动与换文件时只留最近 14 份（含当天，缺省 7），不再写 stdout；写入线程、缓冲与丢行计数与 stdout 相同。目录建不出或写不进、`max_files(0)` 时 `run()` 在启动前返回 `LoggingError::File`。命令进程照旧写 stderr；按大小滚动与压缩不做。
+直接跑在主机上、没有日志收集的服务进程可以把日志写进文件：`.logging(Logging::from_env()?.file("/var/log/orders", LogRotation::Daily).max_files(14))` 写到该目录下的 `<可执行文件名>.<YYYY-MM-DD>.log`，每天 UTC 零点换文件，启动与换文件时只留最近 14 份（含当天，缺省 7），不再写 stdout；写入线程、缓冲与丢行计数与 stdout 相同。
+
+- 裁剪只删名字恰为 `<可执行文件名>.<YYYY-MM-DD>.log` 的文件，同一目录里其他 binary（如 `orders-worker`）与其他文件不动。
+- 新文件的权限按进程的 umask 创建，日志含请求路径与 id 时，用 umask 或目录权限限制读取者。
+- 目录建不出或写不进、`max_files(0)` 时 `run()` 在启动前返回 `LoggingError::File`。
+- 命令进程照旧写 stderr；按大小滚动与压缩不做。
 
 要在 stdout 之外追加 Layer（如 `sentry_tracing::layer()` 或自写的计数层）时写 `.logging(Logging::from_env()?.layer(my_layer))`。追加的 Layer 与 stdout 用同一个过滤器，丢行计数与 OTLP 导出照常，命令进程同样装上这些 Layer；自写 Layer 从 `kxed::logging::tracing_subscriber` 取 trait。
 
@@ -587,7 +592,7 @@ OpenTelemetry（facade feature `otel`），namespace `telemetry`：
 | `telemetry.traces.enabled` | `true` |
 | `telemetry.traces.sample_ratio` | `1.0`，范围 0..=1，按 `ParentBased(TraceIdRatioBased)` 采样 |
 | `telemetry.metrics.enabled` | `true`；经 OTLP `/v1/metrics` 导出两项 HTTP semconv 指标与 management 端口 `/metrics` 上的全部指标（`kxed_*` 与应用 `metrics::` 埋点，名字与标签不变），`/metrics` 照旧应答 |
-| `telemetry.metrics.interval` | `60s`，范围 `5s`..=`1h`；两类指标都按它推送；`LogGuard` 析构时 App 还没停机则再推送一次 |
+| `telemetry.metrics.interval` | `60s`，范围 `5s`..=`1h`；两类指标都按它推送；`LogGuard` 析构时 App 还没停机则再推送一次，这次推送最多让退出多等一个 `telemetry.otlp.timeout` |
 | `telemetry.logs.enabled` | `false`；经 OTLP `/v1/logs` 导出日志，exporter、hyper、h2、reqwest 与 tower 自身的日志不导出。`traces`、`metrics`、`logs` 至少开一项，只开 logs 也合法 |
 | `telemetry.logs.level` | `info`，取 `trace`、`debug`、`info`、`warn`、`error`；非法值即使导出关闭也启动失败 |
 

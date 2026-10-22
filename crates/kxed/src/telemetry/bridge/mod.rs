@@ -30,7 +30,7 @@ pub(crate) fn publish(runtime: &Arc<Runtime>) {
     SOURCE.store(Some(Arc::new(Source(Arc::downgrade(runtime)))));
 }
 
-/// 导出线程；drop 时再导出一次再退出，随 `Providers` 活到 `main` 结束。
+/// 导出线程；drop 时再导出一次再退出，最多阻塞一个 `telemetry.otlp.timeout`，随 `Providers` 活到 `main` 结束。
 pub(crate) struct MetricsBridge {
     stop: Option<mpsc::Sender<()>>,
     thread: Option<JoinHandle<()>>,

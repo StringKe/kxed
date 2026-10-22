@@ -19,8 +19,8 @@ pub(super) struct FileOutput {
 }
 
 impl FileOutput {
-    /// 建出 appender 时先按 `max_files` 删掉最旧的同名前缀文件，再打开当前周期的文件。
-    pub(super) fn appender(&self, max_files: usize) -> Result<RollingFileAppender, LoggingError> {
+    /// 打开当前周期的文件后按 `max_files` 删掉本 binary 最旧的日志，之后每跨一个 UTC 日再删一次。
+    pub(super) fn appender(&self, max_files: usize) -> Result<PrunedAppender, LoggingError> {
         if max_files == 0 {
             return Err(LoggingError::File(
                 "Logging::max_files must be at least 1".to_owned(),
@@ -29,22 +29,100 @@ impl FileOutput {
         let rotation = match self.rotation {
             LogRotation::Daily => Rotation::DAILY,
         };
-        RollingFileAppender::builder()
+        let stem = file_prefix();
+        let inner = RollingFileAppender::builder()
             .rotation(rotation)
-            .filename_prefix(file_prefix())
+            .filename_prefix(&stem)
             .filename_suffix("log")
-            .max_log_files(max_files)
             .build(&self.directory)
             .map_err(|error| {
                 LoggingError::File(format!(
                     "log directory {} cannot be written: {error}",
                     self.directory.display()
                 ))
-            })
+            })?;
+        let mut appender = PrunedAppender {
+            inner,
+            directory: self.directory.clone(),
+            stem,
+            max_files,
+            day: utc_day(),
+        };
+        appender.prune();
+        Ok(appender)
     }
 }
 
-/// 前缀取可执行文件名：同一目录里不同 binary 的日志按前缀各自裁剪，互不删除。
+/// tracing-appender 的裁剪按 `starts_with(prefix)` 匹配，binary `app` 会删掉 `app-worker` 的日志；
+/// 这里只认 `<stem>.<YYYY-MM-DD>.log`。
+pub(super) struct PrunedAppender {
+    inner: RollingFileAppender,
+    directory: PathBuf,
+    stem: String,
+    max_files: usize,
+    day: u64,
+}
+
+impl PrunedAppender {
+    fn prune(&mut self) {
+        let entries = match std::fs::read_dir(&self.directory) {
+            Ok(entries) => entries,
+            Err(error) => return eprintln!("kxed cannot list the log directory: {error}"),
+        };
+        let mut owned: Vec<_> = entries
+            .filter_map(|entry| entry.ok()?.file_name().into_string().ok())
+            .filter(|name| is_own_log(name, &self.stem))
+            .collect();
+        owned.sort();
+        let excess = owned.len().saturating_sub(self.max_files);
+        for name in &owned[..excess] {
+            if let Err(error) = std::fs::remove_file(self.directory.join(name)) {
+                eprintln!("kxed cannot remove the old log file {name}: {error}");
+            }
+        }
+    }
+}
+
+impl std::io::Write for PrunedAppender {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        let written = self.inner.write(bytes)?;
+        let today = utc_day();
+        if today != self.day {
+            self.day = today;
+            self.prune();
+        }
+        Ok(written)
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        self.inner.flush()
+    }
+}
+
+fn is_own_log(name: &str, stem: &str) -> bool {
+    let date = name
+        .strip_prefix(stem)
+        .and_then(|rest| rest.strip_prefix('.'))
+        .and_then(|rest| rest.strip_suffix(".log"));
+    date.is_some_and(|date| {
+        date.len() == 10
+            && date.bytes().enumerate().all(|(at, byte)| {
+                if at == 4 || at == 7 {
+                    byte == b'-'
+                } else {
+                    byte.is_ascii_digit()
+                }
+            })
+    })
+}
+
+fn utc_day() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |elapsed| elapsed.as_secs() / 86_400)
+}
+
+/// 前缀取可执行文件名：同一目录里不同 binary 的日志各自裁剪，互不删除。
 fn file_prefix() -> String {
     std::env::current_exe()
         .ok()
@@ -92,15 +170,50 @@ mod tests {
         for day in ["2026-01-01", "2026-01-02", "2026-01-03", "2026-01-04"] {
             std::fs::write(directory.path().join(format!("{prefix}.{day}.log")), day).unwrap();
         }
-        let other = directory.path().join("other.2026-01-01.log");
-        std::fs::write(&other, "kept").unwrap();
+        let others = [
+            directory.path().join("other.2026-01-01.log"),
+            directory
+                .path()
+                .join(format!("{prefix}-worker.2026-01-01.log")),
+            directory.path().join(format!("{prefix}.notes.log")),
+        ];
+        for other in &others {
+            std::fs::write(other, "kept").unwrap();
+        }
         let logging = Logging::new()
             .file(directory.path(), LogRotation::Daily)
             .max_files(2);
         let (_writer, worker) = logging.writer().unwrap();
         drop(worker);
-        assert_eq!(log_files(directory.path()).len(), 2);
-        assert!(other.exists(), "files of another binary are not pruned");
+        let kept = log_files(directory.path());
+        let newest = format!("{prefix}.2026-01-04.log");
+        assert_eq!(
+            kept.len(),
+            3,
+            "two dated files and the notes file: {kept:?}"
+        );
+        assert!(kept.contains(&newest), "{kept:?}");
+        for other in &others {
+            assert!(
+                other.exists(),
+                "{} belongs to another binary or is not a log",
+                other.display()
+            );
+        }
+    }
+
+    #[test]
+    fn log_file_names_match_only_this_binary_and_a_date() {
+        assert!(is_own_log("app.2026-01-04.log", "app"));
+        for name in [
+            "app-worker.2026-01-04.log",
+            "app.notes.log",
+            "app.2026-1-04.log",
+            "app.2026-01-04.txt",
+            "apps.2026-01-04.log",
+        ] {
+            assert!(!is_own_log(name, "app"), "{name}");
+        }
     }
 
     #[test]
