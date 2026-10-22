@@ -56,7 +56,7 @@ struct Invoice {
     number: u32,
 }
 
-#[task(retry = "at_least_once")]
+#[task(retry = "at_least_once", name = "middleware.Invoice")]
 impl NormalTask for Invoice {
     async fn run(self, ctx: &TaskCtx) -> Result<u32, AppErr> {
         record(format!("handler {}", ctx.attempt()));
