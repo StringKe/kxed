@@ -285,7 +285,9 @@ topic 广播没有回放缓冲，断线期间的事件已经丢失，所以 `res
 - close code 4001（凭据失效）与 1008（策略断开）不重连，交给 `onClosed`。
 - 订阅返回 503 时按同一退避重试这个订阅，每个 topic 各自计次，订阅成功后归零；其余拒绝交给 `onDenied`。
 
-「正在输入」这类不必经过业务逻辑的客户端事件（Laravel Echo 的 whisper）用 `channels.whisper("chat.1", "typing", { name })` 发出，服务端转给同 topic 的其他连接，不回给自己；对方用 `channels.onWhisper("typing", (data, { topic }) => ..)` 接收。只对订阅成功的 topic 生效，否则 `onDenied` 收到 403 `channel_not_subscribed`；每条连接每秒至多 10 帧，超出的收到 429 `rate_limited`，这两种拒绝的第四个参数是事件名，不影响订阅。要校验或落库的输入仍走自己的 handler。
+「正在输入」这类不必经过业务逻辑的客户端事件（Laravel Echo 的 whisper）缺省关闭，服务端写 `.allow_whisper("chat.{id}")` 按 topic 模式打开。浏览器用 `channels.whisper("chat.1", "typing", { name })` 发出，服务端转给同 topic 的其他连接，不回给自己；对方用 `channels.onWhisper("typing", (data, { topic }) => ..)` 接收。
+
+未订阅、没有打开、`data` 超过 4 KiB 或超出速率（每条连接每秒 10 帧、每个 topic 每秒 50 帧）时 `onDenied` 收到拒绝，第四个参数是事件名，不影响订阅，原因码见 [SPEC 的频道规则](../SPEC.md#频道规则)。要校验或落库的输入仍走自己的 handler。
 
 带登录身份的 channels 连接由框架按 primary guard 身份的 `identity.uid()` 登记，不用自己 `bind`。uid 的文本是 `<guard>:<subject>`，两个 guard 的同名 subject 是两个人：`ctx.push(identity.uid(), ..)` 或 `ctx.push(Uid::of(&guard, id), ..)` 能送达它，撤销该用户在这个 guard 上的全部凭据或 `disconnect_user` 会立即关闭它，`onClosed` 收到 4001。
 

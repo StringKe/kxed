@@ -1,4 +1,5 @@
-//! channels 的 whisper 帧：只转给同 topic 的其他连接，未订阅时被拒，每条连接每秒至多 10 帧，超出回 `denied` 而不断开。
+//! channels 的 whisper 帧：只在 `App::allow_whisper` 放行的 topic 上转给同 topic 的其他连接，未订阅、`data` 过大
+//! 与超出速率时回 `denied` 而不断开。
 
 use futures_util::{SinkExt, StreamExt};
 use kxed::app::Running;
@@ -26,6 +27,7 @@ fn app() -> App {
         .config(crate::ephemeral::config())
         .channel("room", |_, _| async { Ok(true) })
         .channel("news", |_, _| async { Ok(true) })
+        .allow_whisper("room")
         .ws("/ws", channels())
 }
 
@@ -93,6 +95,37 @@ async fn whisper_reaches_the_other_subscribers_only() {
         next_json(&mut outsider).await,
         json!({"type": "denied", "topic": "room", "status": 403, "error": "channel_not_subscribed", "event": "typing"})
     );
+    running.shutdown().await.expect("shutdown");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn whisper_is_off_unless_allowed_and_large_data_is_denied() {
+    let running = app().start().await.expect("start");
+    let mut sender = connect(&running).await;
+    let mut listener = connect(&running).await;
+    for topic in ["room", "news"] {
+        subscribed(&mut sender, topic).await;
+        subscribed(&mut listener, topic).await;
+    }
+
+    send(
+        &mut sender,
+        json!({"type": "whisper", "topic": "news", "event": "typing"}),
+    )
+    .await;
+    assert_eq!(
+        next_json(&mut sender).await,
+        json!({"type": "denied", "topic": "news", "status": 403, "error": "topic_whisper_denied", "event": "typing"})
+    );
+    let large = json!({"type": "whisper", "topic": "room", "event": "typing", "data": "x".repeat(5 * 1024)});
+    send(&mut sender, large).await;
+    assert_eq!(
+        next_json(&mut sender).await,
+        json!({"type": "denied", "topic": "room", "status": 413, "error": "topic_whisper_too_large", "event": "typing"})
+    );
+    // 前两帧若被转发，监听方先读到的就不是这一帧。
+    send(&mut sender, whisper(3)).await;
+    assert_eq!(next_json(&mut listener).await, whispered(3));
     running.shutdown().await.expect("shutdown");
 }
 

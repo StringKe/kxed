@@ -1,3 +1,4 @@
+use super::whisper::WhisperTopicRate;
 use crate::plugin::{PluginError, PluginManager};
 use crate::topic::ChannelRules;
 use crate::{App, AppErr};
@@ -35,19 +36,43 @@ impl App {
         let pattern = pattern.to_owned();
         self.provided
             .push(Box::new(move |plugins: &mut PluginManager| {
-                let rules = match plugins.app_state().get::<ChannelRules>() {
-                    Some(rules) => rules,
-                    None => {
-                        let rules = plugins.provide(ChannelRules::default())?;
-                        let authorizer: Arc<dyn ChannelAuthorizer> = rules.clone();
-                        plugins.provide(SharedChannelAuthorizer::new(authorizer))?;
-                        rules
-                    }
-                };
-                rules
+                channel_rules(plugins)?
                     .insert(&pattern, rule)
                     .map_err(|error| PluginError::config(format!("App::channel: {error}")))
             }));
         self
     }
+
+    /// 允许匹配 `pattern` 的 topic 上的 whisper（`kxed::net::channels()` 的客户端事件转发），缺省一律不允许。
+    /// 订阅仍由 `App::channel` 的规则判定；`data` 序列化后至多 4 KiB，每条连接每秒至多 10 帧，每个 topic 在本进程每秒至多 50 帧。
+    /// 模式写法同 `App::channel`，非法或重复登记时 `start` 失败。
+    pub fn allow_whisper(mut self, pattern: &str) -> Self {
+        if let Err(error) = ChannelRules::check_pattern(pattern) {
+            self.startup_errors
+                .push(format!("App::allow_whisper: {error}"));
+            return self;
+        }
+        let pattern = pattern.to_owned();
+        self.provided
+            .push(Box::new(move |plugins: &mut PluginManager| {
+                if plugins.app_state().get::<WhisperTopicRate>().is_none() {
+                    plugins.provide(WhisperTopicRate::default())?;
+                }
+                channel_rules(plugins)?
+                    .allow_whisper(&pattern)
+                    .map_err(|error| PluginError::config(format!("App::allow_whisper: {error}")))
+            }));
+        self
+    }
+}
+
+/// `App::channel` 与 `App::allow_whisper` 谁先登记都共用同一张规则表。
+fn channel_rules(plugins: &mut PluginManager) -> Result<Arc<ChannelRules>, PluginError> {
+    if let Some(rules) = plugins.app_state().get::<ChannelRules>() {
+        return Ok(rules);
+    }
+    let rules = plugins.provide(ChannelRules::default())?;
+    let authorizer: Arc<dyn ChannelAuthorizer> = rules.clone();
+    plugins.provide(SharedChannelAuthorizer::new(authorizer))?;
+    Ok(rules)
 }

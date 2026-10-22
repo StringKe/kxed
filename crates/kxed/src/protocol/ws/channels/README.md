@@ -4,8 +4,8 @@
 
 - `mod.rs`：`kxed::net::channels()` handler 与 `channels_script`。
 - `frames.rs`：控制帧的解析与编码，fuzz target `channel_request` 经它进入。
-- `app.rs`：`App::channel` 登记规则，规则表在 `crates/kxed/src/topic/channels.rs`。
-- `whisper.rs`：上行 `whisper` 帧的转发。只转发本连接经 channels 订阅成功的 topic，按滑动的 1 秒窗口每条连接至多 10 帧，转发是排除发送者的 `broadcast`，信封 `kind` 是保留 Event 名 `kxed.whisper`。
+- `app.rs`：`App::channel` 登记规则、`App::allow_whisper` 登记 whisper 模式，两者同在 `crates/kxed/src/topic/channels.rs` 的规则表。
+- `whisper.rs`：上行 `whisper` 帧的转发。只转发本连接经 channels 订阅成功、且匹配 `App::allow_whisper` 模式的 topic（模式与规则同在 `ChannelRules`），`data` 至多 4 KiB，按连接（滑动 1 秒 10 帧）与按 topic（本进程固定 1 秒 50 帧）限速，转发是排除发送者的 `broadcast`，信封 `kind` 是保留 Event 名 `kxed.whisper`。
 - `presence/`：presence channel。第一段是 `presence` 的 topic 订阅成功后，带身份的连接按 `Identity::uid()` 登记为成员（`App::presence_info` 给出成员 `info`），`PresenceFrames` 把 Presence 的成员变化投给本机订阅者；`text.rs` 生成帧文本，`resync.rs` 给收不下 diff 的连接改发全量。
 - `client.js`：浏览器客户端 `KxedChannels`，由 `channels_script` 原样提供；`join(topic)` 返回带 `here`、`joining`、`leaving` 的成员表，`whisper(topic, event, data)` 与 `onWhisper(event, listener)` 收发 whisper。
 

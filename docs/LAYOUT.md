@@ -385,7 +385,7 @@ crates/kxed/src/
 
 HTTP、WebSocket、TCP 和 UDP 不各自成为独立 package。`protocol/http/`、`protocol/ws/`、`protocol/tcp/` 和 `protocol/udp/` 分别拥有协议入口与运行循环，`crates/kxed/src/protocol/connection.rs` 提供 TCP 与 WebSocket 共用的连接接纳和 drain 处理。
 
-`protocol/ws/channels/` 拥有 channels 订阅协议：`App::channel` 登记（`app.rs`）、`kxed::net::channels()` handler 与 `channels_script`（`mod.rs`）、控制帧编解码（`frames.rs`）、whisper 转发（`whisper.rs`）与浏览器客户端 `client.js`。规则表在 `crates/kxed/src/topic/channels.rs`，判定 SPI `ChannelAuthorizer`、`SharedChannelAuthorizer` 与连接控制 SPI `ConnectionControl` 在 `crates/core/src/transport/ws/`，按 uid 断开的跨进程实现在 `capabilities/presence/src/runtime/disconnect.rs`，撤销后断开的钩子在 `plugins/auth/src/stateful/revoke_hook.rs`。
+`protocol/ws/channels/` 拥有 channels 订阅协议：`App::channel` 与 `App::allow_whisper` 登记（`app.rs`）、`kxed::net::channels()` handler 与 `channels_script`（`mod.rs`）、控制帧编解码（`frames.rs`）、whisper 转发（`whisper.rs`）与浏览器客户端 `client.js`。规则表在 `crates/kxed/src/topic/channels.rs`，判定 SPI `ChannelAuthorizer`、`SharedChannelAuthorizer` 与连接控制 SPI `ConnectionControl` 在 `crates/core/src/transport/ws/`，按 uid 断开的跨进程实现在 `capabilities/presence/src/runtime/disconnect.rs`，撤销后断开的钩子在 `plugins/auth/src/stateful/revoke_hook.rs`。
 
 `protocol/tls/` 负责进程内 TLS：`mod.rs` 是 listener 级握手入口与指标，`reload.rs` 是证书加载与按内容热加载，`tcp_io.rs` 是业务 TCP 的明文与 TLS 读写半边。`protocol/http/` 下 `drive.rs` 驱动 HTTP/1 与 HTTP/2 连接，`negotiate.rs` 做 h2c 前言探测与 h2 builder，`executor.rs` 是 h2 stream 的 tracker executor 与空闲判定，`compression.rs` 与 `static_files.rs` 是响应压缩与静态挂载的接入点，`etag.rs` 是 `Etagged` 与准入层上 GET、HEAD 的 304 判定，`after_response.rs` 在响应 body 析构后执行 `ctx.after_response` 登记的任务，`maintenance/` 是维护模式的 HTTP stage 与放行 cookie。
 

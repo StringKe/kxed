@@ -14,6 +14,7 @@ type Rule = Arc<
 #[derive(Default)]
 pub(crate) struct ChannelRules {
     router: RwLock<matchit::Router<Rule>>,
+    whispers: RwLock<matchit::Router<()>>,
 }
 
 impl ChannelRules {
@@ -42,11 +43,20 @@ impl ChannelRules {
             .map_err(|error| format!("channel pattern {pattern:?} cannot be registered: {error}"))
     }
 
+    /// `App::allow_whisper` 登记的模式；同一模式登记两次按冲突报错。
+    pub(crate) fn allow_whisper(&self, pattern: &str) -> Result<(), String> {
+        self.whispers
+            .write()
+            .insert(route_of(pattern)?, ())
+            .map_err(|error| format!("whisper pattern {pattern:?} cannot be registered: {error}"))
+    }
+
+    pub(crate) fn whisper_allowed(&self, topic: &str) -> bool {
+        path_of(topic).is_some_and(|path| self.whispers.read().at(&path).is_ok())
+    }
+
     fn lookup(&self, topic: &str) -> Option<(Rule, ChannelParams)> {
-        if topic.is_empty() || topic.contains('/') {
-            return None;
-        }
-        let path = format!("/{}", topic.replace('.', "/"));
+        let path = path_of(topic)?;
         let router = self.router.read();
         let matched = router.at(&path).ok()?;
         let params = matched
@@ -65,6 +75,13 @@ impl ChannelAuthorizer for ChannelRules {
         };
         Box::pin(async move { rule_outcome(&topic, rule(ctx, params).await) })
     }
+}
+
+fn path_of(topic: &str) -> Option<String> {
+    if topic.is_empty() || topic.contains('/') {
+        return None;
+    }
+    Some(format!("/{}", topic.replace('.', "/")))
 }
 
 /// 模式里出现 `/` 会与 `.` 分段混淆，直接拒绝。
@@ -135,6 +152,18 @@ mod tests {
         assert_eq!(check(&rules, "invoices.1").await, Err(403));
         assert_eq!(check(&rules, "orders/42").await, Err(403));
         assert_eq!(check(&rules, "").await, Err(403));
+    }
+
+    #[test]
+    fn whisper_is_allowed_only_on_registered_patterns() {
+        let rules = rules();
+        assert!(!rules.whisper_allowed("rooms.lobby.chat"));
+        rules.allow_whisper("rooms.{room}.chat").unwrap();
+        assert!(rules.whisper_allowed("rooms.lobby.chat"));
+        assert!(!rules.whisper_allowed("rooms.lobby.typing"));
+        assert!(!rules.whisper_allowed("orders.42"));
+        assert!(!rules.whisper_allowed("rooms/lobby/chat"));
+        assert!(rules.allow_whisper("rooms.{room}.chat").is_err());
     }
 
     #[test]

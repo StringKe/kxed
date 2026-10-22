@@ -137,7 +137,7 @@
       return () => this.listeners.get(kind)?.delete(listener);
     }
 
-    // 服务端转给同 topic 的其他连接，不回给自己；只对已订阅成功的 topic 生效，每秒至多 10 帧，超出时 onDenied 收到 429。
+    // 服务端转给同 topic 的其他连接，不回给自己；只对已订阅成功且服务端用 allow_whisper 打开的 topic 生效，被拒时 onDenied 收到原因。
     whisper(topic, event, data) {
       this.send({ type: "whisper", topic, event, data });
       return this;
