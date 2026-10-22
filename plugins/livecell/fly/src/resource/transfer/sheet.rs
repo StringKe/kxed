@@ -14,6 +14,7 @@ const BOM: &[u8] = b"\xEF\xBB\xBF";
 #[derive(Debug)]
 pub(crate) struct Sheet {
     pub header: Vec<String>,
+    #[cfg(any(test, feature = "fuzz"))]
     pub header_line: u64,
     pub rows: Vec<SheetRow>,
 }
@@ -63,8 +64,11 @@ pub(crate) fn parse(bytes: &[u8]) -> Result<Sheet, SheetError> {
         rows.push(SheetRow { line, cells });
     }
     scan.finish()?;
+    #[cfg(not(any(test, feature = "fuzz")))]
+    let _ = header_line;
     Ok(Sheet {
         header,
+        #[cfg(any(test, feature = "fuzz"))]
         header_line,
         rows,
     })
