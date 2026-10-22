@@ -89,6 +89,8 @@ Plugin start 同时发布 `SessionReader`，handler 与长连接用 `AppCtxSessi
 
 表单校验失败后先重定向再显示（Laravel 的 `back()->withErrors()->withInput()`）用 `session.flash_input(&input, &error)`：`input` 是表单原输入，`error` 是带字段错误的 `AppErr`，通常是 `validation_error(&report)` 的返回值。重定向到的页面用 `session.take_input::<T>()` 取回 `Option<FlashedInput<T>>`，`input` 是原输入，`errors` 是字段名到错误文案列表的 map，与 422 响应体的 `fields` 同形，两者交给模板回填输入框与列出错误。它也是闪存，规则同上；闪存名 `kxed.input` 归它使用，`kxed.` 开头的闪存名保留给框架。
 
+密码不进 session（对应 Laravel 的 `$dontFlash`）：名字含 `password` 的字段（不分大小写，嵌套对象与数组里的同样处理，例如 `password`、`password_confirmation`、`current_password`、`newPassword`）在写入前排除，原值不会以明文落进 Redis 或 SQL，也不会被回填到页面。其他敏感字段用 `session.flash_input_except(&input, &error, &["card_number"])` 一并排除，密码类字段仍然排除。排除的字符串字段存成空串，`take_input::<T>()` 用同一个 `T` 仍能读回，模板里对应输入框为空；数字、布尔等其他类型的排除字段直接去掉，`T` 里对应字段要写 `#[serde(default)]`。字段错误照常保留。
+
 ```rust
 use axum::response::Redirect;
 use kxed_core::{AppErr, Form, StatusCode};
@@ -129,6 +131,8 @@ async fn signup_page(session: Session) -> Result<String, AppErr> {
 | handler 运行超过 `lease_duration` | 租约到期失效，同一 session 的下一个请求不再等它；租约不续期，`lease_duration` 要大于该路由最长的处理时间 |
 | 请求被 `server.http.handler_timeout` 取消、handler panic 或响应阶段保存失败 | 另起任务释放租约，不必等到期 |
 | 路由上有 `session_block` 而 backend 不支持租约 | plugin start 失败，错误写出 backend 类型；判定按本进程里仍存活的 `session_block` layer，`cargo test` 把多个 App 跑在一个进程里时，用不支持租约的自定义 backend 的测试要放进单独的测试 binary |
+| 组与路由各挂一层，同一请求经过两层 `session_block` | 内层认出外层已为本请求持有同一 session 的租约，直接放行，不重复取 |
+| handler 用同一个 session cookie 再发 HTTP 请求给本应用（子请求）且目标路由也挂了 `session_block` | 子请求是另一个请求，要等外层请求释放租约，外层又在等子请求返回：子请求等满它的 `wait` 后 429 `session_busy`。这类调用改为直接调用函数，或让目标路由不挂 `session_block` |
 | `lease_duration` 为 0 或任一时长超过 1 小时 | `session_block` panic；写在 `App::routes` 闭包里时成为启动错误 |
 
 等待按 10ms 起、倍增到 200ms 的间隔轮询，不占连接。三个内置后端都支持租约：`MemorySessionStore` 存在进程内（memory 后端本来就只在单进程内共享 session）；`RedisSessionStore` 用键 `kxed:session_lease:<SessionKey>`，`SET NX PX` 只发一次，释放用比对 owner 再删除的 `EVAL`，这些键不在 `session stat` 的 `kxed:session:*` 扫描范围内；`SqlSessionStore` 用 `kxed_session_leases` 表（`id`、`owner`、`expires_unix_ms`），按应用时钟判定到期，过期行随 create 前的清理分批删除。自定义 `SessionBackend` 要支持时实现 `supports_lease`（返回 `true`）、`try_lease(key, owner, lease_duration)` 与 `release_lease(key, owner)`：`try_lease` 只在没有未到期租约时占用并返回 `true`，`release_lease` 只删 `owner` 自己的租约。

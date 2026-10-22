@@ -1,5 +1,5 @@
 use super::support::{body, counter};
-use crate::{FlashedInput, Session, SessionMetrics, SessionPlugin};
+use crate::{FlashedInput, Session, SessionKey, SessionMetrics, SessionPlugin, SessionReader};
 use axum::extract::Request;
 use axum::http::header::{COOKIE, SET_COOKIE};
 use axum::http::StatusCode;
@@ -142,5 +142,73 @@ async fn flashed_input_returns_the_input_and_field_errors_once() {
         })
     );
     assert_eq!(visit(&running, "/old", Some(&cookie)).await.1, "null");
+    running.shutdown().await.unwrap();
+}
+
+#[derive(serde::Serialize, serde::Deserialize)]
+struct Signup {
+    username: String,
+    password: String,
+    password_confirmation: String,
+    card_number: String,
+    profile: Value,
+}
+
+const SECRET: &str = "s3cret-value";
+
+async fn rejected_with_secrets(session: Session) -> &'static str {
+    let input = Signup {
+        username: "ab".to_owned(),
+        password: SECRET.to_owned(),
+        password_confirmation: SECRET.to_owned(),
+        card_number: SECRET.to_owned(),
+        profile: json!({ "currentPassword": SECRET, "attempts": [{ "OldPassword": 7 }] }),
+    };
+    let error = AppErr::new(StatusCode::UNPROCESSABLE_ENTITY, "invalid input")
+        .with_field_error("password", "too short");
+    session
+        .flash_input_except(&input, &error, &["card_number"])
+        .await
+        .unwrap();
+    "redirected"
+}
+
+async fn old_signup(session: Session) -> String {
+    let flashed: FlashedInput<Signup> = session.take_input().await.unwrap().unwrap();
+    serde_json::to_string(&flashed.input).unwrap()
+}
+
+/// 密码类字段与调用方列出的字段不落进 session：存储里读不到原值，同一个类型仍能读回，字符串字段为空串。
+#[tokio::test]
+async fn flashed_input_never_stores_passwords_or_excluded_fields() {
+    let router = Router::new()
+        .route("/rejected", get(rejected_with_secrets))
+        .route("/old", get(old_signup));
+    let mut running = PluginHarness::new()
+        .plugin(SessionPlugin::new())
+        .boot_http(router, None)
+        .await
+        .unwrap();
+    let cookie = flashed_cookie(&running, "/rejected").await;
+    let id: tower_sessions::session::Id = cookie.split_once('=').unwrap().1.parse().unwrap();
+    let reader = running.require_state::<SessionReader>().unwrap();
+    let stored = reader
+        .read(SessionKey::of(&id), "kxed.session.flash_aged")
+        .await
+        .unwrap()
+        .expect("the flashed input is stored");
+    assert!(!stored.to_string().contains(SECRET), "{stored}");
+    let (status, old, _) = visit(&running, "/old", Some(&cookie)).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        serde_json::from_str::<Value>(&old).unwrap(),
+        json!({
+            "username": "ab",
+            "password": "",
+            "password_confirmation": "",
+            "card_number": "",
+            "profile": { "currentPassword": "", "attempts": [{}] },
+        })
+    );
     running.shutdown().await.unwrap();
 }

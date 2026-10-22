@@ -72,6 +72,12 @@ async fn boot(tags: &[&'static str]) -> Fixture {
             get(counter).layer(session_block(LEASE, Duration::from_millis(20))),
         )
         .route(
+            "/nested",
+            get(counter)
+                .layer(session_block(LEASE, Duration::from_millis(20)))
+                .layer(session_block(LEASE, EVENT_LIMIT)),
+        )
+        .route(
             "/hold",
             get(move |session: Session, headers: HeaderMap| {
                 hold(Arc::clone(&holding), session, headers)
@@ -250,4 +256,16 @@ async fn session_block_fails_start_on_a_backend_without_leases() {
         "{error}"
     );
     assert!(error.contains("WithoutLeases"), "{error}");
+}
+
+/// 组与路由各挂一层时内层认出外层已为本请求持有的租约，不与自己竞争到 429。
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn nested_session_block_layers_reuse_the_held_lease() {
+    let fixture = boot(&[]).await;
+    let mine = fixture.cookie().await;
+    let nested = fixture.send("/nested", Some(&mine), "nested").await;
+    assert_eq!(nested.status(), StatusCode::OK);
+    assert_eq!(text(nested).await, "1");
+    let mut fixture = fixture;
+    fixture.running.shutdown().await.unwrap();
 }

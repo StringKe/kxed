@@ -53,11 +53,26 @@ impl Session {
     }
 
     /// 校验失败后重定向前调用：闪存表单原输入与 `error` 的逐字段错误（`validation_error(&report)` 的返回值）。
+    /// 名字含 `password` 的字段（不分大小写，含嵌套对象）不落进 session，见 [`Session::flash_input_except`]。
     pub async fn flash_input(
         &self,
         input: &impl Serialize,
         error: &AppErr,
     ) -> Result<(), SessionError> {
+        self.flash_input_except(input, error, &[]).await
+    }
+
+    /// 同 [`Session::flash_input`]，另外不闪存 `except` 里列出的字段名（如 `card_number`）；密码类字段总是排除。
+    /// 排除的字符串字段存成空串，同一个 `T` 仍能读回；其余类型的排除字段直接去掉。
+    pub async fn flash_input_except(
+        &self,
+        input: &impl Serialize,
+        error: &AppErr,
+        except: &[&str],
+    ) -> Result<(), SessionError> {
+        let mut input =
+            serde_json::to_value(input).map_err(tower_sessions::session::Error::from)?;
+        redact(&mut input, except);
         let mut errors: BTreeMap<String, Vec<String>> = BTreeMap::new();
         for (field, message) in error.field_errors() {
             errors
@@ -81,6 +96,28 @@ impl Session {
             Some(Value::Object(flashes)) => flashes,
             _ => Map::new(),
         })
+    }
+}
+
+/// 密码会随 session 明文落进 Redis 或 SQL，回填页面时还会出现在 HTML 里，与 Laravel 的 `$dontFlash` 同样缺省排除。
+fn excluded(field: &str, except: &[&str]) -> bool {
+    field.to_ascii_lowercase().contains("password") || except.contains(&field)
+}
+
+fn redact(value: &mut Value, except: &[&str]) {
+    match value {
+        Value::Object(fields) => {
+            fields.retain(|field, nested| !excluded(field, except) || nested.is_string());
+            for (field, nested) in fields.iter_mut() {
+                if excluded(field, except) {
+                    *nested = Value::String(String::new());
+                } else {
+                    redact(nested, except);
+                }
+            }
+        }
+        Value::Array(items) => items.iter_mut().for_each(|item| redact(item, except)),
+        _ => {}
     }
 }
 

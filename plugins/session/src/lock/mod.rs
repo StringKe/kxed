@@ -49,6 +49,10 @@ impl Drop for Registration {
     }
 }
 
+/// 本请求已持有租约的 session。
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Holding(SessionKey);
+
 /// session 层放进请求扩展的租约入口，只在 backend 支持租约时存在。
 #[derive(Clone)]
 pub(crate) struct Leases(pub(crate) SessionRecords);
@@ -114,7 +118,7 @@ where
         self.inner.poll_ready(context)
     }
 
-    fn call(&mut self, request: Request) -> Self::Future {
+    fn call(&mut self, mut request: Request) -> Self::Future {
         let clone = self.inner.clone();
         let mut ready = std::mem::replace(&mut self.inner, clone);
         let (lease_duration, wait) = (self.block.lease_duration, self.block.wait);
@@ -131,10 +135,16 @@ where
             let Some(id) = session.id() else {
                 return ready.call(request).await;
             };
-            let held = match acquire(leases, SessionKey::of(&id), lease_duration, wait).await {
+            let key = SessionKey::of(&id);
+            // 组与路由各挂一层时，外层已为本请求持有同一个租约，内层再取只会等自己到超时。
+            if request.extensions().get::<Holding>() == Some(&Holding(key)) {
+                return ready.call(request).await;
+            }
+            let held = match acquire(leases, key, lease_duration, wait).await {
                 Ok(held) => held,
                 Err(error) => return Ok(error.into_response()),
             };
+            request.extensions_mut().insert(Holding(key));
             // 外层（如认证）在拿到租约之前读过的 record 可能已被上一个持有者改写，重新载入。
             if crate::store::loaded() && !session.is_modified() {
                 if let Err(error) = session.load().await {
