@@ -54,6 +54,7 @@ async fn a_request_keeps_its_route_status_statements_and_warnings() {
         ]
     );
     assert_eq!(recording.requests.get(1).as_ref(), Some(order));
+    recording.finish().await;
 }
 
 /// 探针、运维端口上的请求与没等到响应头就被取消的请求都没有响应事件，不进缓冲；请求 span 之外的告警也不记。
@@ -63,6 +64,7 @@ async fn spans_without_a_business_response_are_not_recorded() {
     request("/healthz", None, || tracing::warn!("inside a probe"));
     tracing::warn!("outside any request");
     assert!(recording.requests.is_empty());
+    recording.finish().await;
 }
 
 #[tokio::test]
@@ -83,6 +85,7 @@ async fn the_ring_keeps_the_newest_max_entries_requests() {
     let older = recording.requests.page(Some(3), 10);
     assert_eq!(older.len(), 1);
     assert_eq!(older[0].id, 2);
+    recording.finish().await;
 }
 
 /// 一个请求里的语句形状至多 32 种、日志至多 16 条，总数与总耗时仍按全部语句计。
@@ -121,6 +124,7 @@ async fn one_request_cannot_grow_its_summary_without_bound() {
         huge.statements[0].sql.len()
     );
     assert!(huge.statements[0].sql.ends_with(" ..."));
+    recording.finish().await;
 }
 
 /// 停机后 Layer 不再写进这份缓冲。

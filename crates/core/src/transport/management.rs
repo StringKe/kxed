@@ -1,6 +1,6 @@
 use super::catch_route_conflict;
+use super::reserved::reserved_methods;
 use crate::plugin::{PluginError, PluginResult};
-use axum::routing::any;
 use axum::Router;
 use parking_lot::Mutex;
 use std::sync::Arc;
@@ -58,18 +58,19 @@ impl ManagementRoutes {
     }
 }
 
+/// `any` 只登记 fallback，与具体方法 merge 不冲突；逐个占住全部方法，任何方法的同路径登记才会被拒。
 fn framework_paths() -> Router {
     MANAGEMENT_PATHS
         .into_iter()
         .fold(Router::new(), |router, path| {
-            router.route(path, any(|| async {}))
+            router.route(path, reserved_methods())
         })
 }
 
 #[cfg(test)]
 mod tests {
     use super::ManagementRoutes;
-    use axum::routing::get;
+    use axum::routing::{get, post};
     use axum::Router;
 
     #[test]
@@ -79,8 +80,11 @@ mod tests {
         routes.merge(inspect()).unwrap();
         let duplicate = routes.merge(inspect()).unwrap_err().to_string();
         assert!(duplicate.contains("conflict"), "{duplicate}");
-        for path in ["/stat", "/metrics"] {
-            let taken = routes.merge(Router::new().route(path, get(|| async { "" })));
+        for (path, method) in [
+            ("/stat", get(|| async { "" })),
+            ("/metrics", post(|| async { "" })),
+        ] {
+            let taken = routes.merge(Router::new().route(path, method));
             let error = taken.unwrap_err().to_string();
             assert!(error.contains("reserved"), "{path}: {error}");
         }

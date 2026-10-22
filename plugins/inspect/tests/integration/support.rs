@@ -22,6 +22,13 @@ pub(crate) struct Recording {
     _serial: MutexGuard<'static, ()>,
 }
 
+impl Recording {
+    /// 用例读完记录后显式停机，harness 不在析构里替用例收尾。
+    pub(crate) async fn finish(mut self) {
+        self.running.shutdown().await.unwrap();
+    }
+}
+
 /// 当前线程装上只有请求记录层的 subscriber，再启动一个开启记录、保留 `max_entries` 条的 `InspectPlugin`。
 pub(crate) async fn recording(max_entries: usize) -> Recording {
     let serial = serial().await;

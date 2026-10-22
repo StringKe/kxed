@@ -30,7 +30,7 @@ pub fn claims_reserved_http_path(router: &Router) -> bool {
 
 async fn reserved_probe() {}
 
-fn reserved_methods() -> MethodRouter {
+pub(super) fn reserved_methods() -> MethodRouter {
     any(reserved_probe)
         .connect(reserved_probe)
         .delete(reserved_probe)

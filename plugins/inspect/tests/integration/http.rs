@@ -83,6 +83,7 @@ async fn the_management_endpoint_lists_newest_first_and_filters() {
         assert_eq!(status, StatusCode::OK, "{query}");
         assert_eq!(routes(&listed), expected, "{query}");
     }
+    recording.finish().await;
 }
 
 #[tokio::test]
@@ -109,4 +110,5 @@ async fn malformed_filters_are_rejected_with_the_accepted_form() {
         let message = body["message"].as_str().unwrap();
         assert!(message.contains(hint), "{query}: {message}");
     }
+    recording.finish().await;
 }
