@@ -1,4 +1,4 @@
-use super::admitted::{attach_request_guard, handler_panicked, AdmittedResponse};
+use super::admitted::{attach_request_guard, handler_panicked, AdmittedResponse, RunningRequest};
 use super::after_response::AfterResponseSlot;
 use super::client_source::Sources;
 use super::deadline::{BodyFaultCell, DeadlineBody};
@@ -25,7 +25,7 @@ use tower_layer::Layer;
 use tower_service::Service;
 
 /// 准入、request context 与 panic 收口直接写成 tower service：`from_fn` 每个请求都要克隆并装箱
-/// 下游 service、再装箱两层 future，这里只为下游 future 装箱一次。
+/// 下游 service、再装箱两层 future，这里只装箱下游 future 与在途状态各一次。
 /// `DefaultBodyLimit` 由准入层写入，SecurityPlugin 与路由在内层覆盖它；准入层字节计数对全部路由生效，取较小值。
 pub(crate) fn track_http_requests(
     router: AxumRouter,
@@ -179,7 +179,7 @@ where
             guard.within_request(|| kxed_core::within_handler(|| inner.call(request)))
         }));
         match called {
-            Ok(future) => AdmittedResponse::Running {
+            Ok(future) => AdmittedResponse::Running(Box::new(RunningRequest {
                 future: Some(Box::pin(future)),
                 guard: Some(guard),
                 body_fault,
@@ -188,7 +188,7 @@ where
                 event_stream,
                 if_none_match,
                 after_response,
-            },
+            })),
             Err(_) => AdmittedResponse::finished(handler_panicked(guard)),
         }
     }

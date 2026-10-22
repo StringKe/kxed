@@ -18,16 +18,19 @@ use tokio::time::Instant;
 
 pub(super) enum AdmittedResponse<F> {
     Finished(Option<Response>),
-    Running {
-        future: Option<Pin<Box<F>>>,
-        guard: Option<HttpRequestGuard>,
-        body_fault: Option<Arc<BodyFaultCell>>,
-        deadline: HandlerDeadline,
-        grpc: Option<GrpcStream>,
-        event_stream: Option<EventStreamGate>,
-        if_none_match: Option<IfNoneMatch>,
-        after_response: Option<AfterResponseSlot>,
-    },
+    /// 在途请求的状态远大于已结束的响应，装箱后两种变体大小相近。
+    Running(Box<RunningRequest<F>>),
+}
+
+pub(super) struct RunningRequest<F> {
+    pub(super) future: Option<Pin<Box<F>>>,
+    pub(super) guard: Option<HttpRequestGuard>,
+    pub(super) body_fault: Option<Arc<BodyFaultCell>>,
+    pub(super) deadline: HandlerDeadline,
+    pub(super) grpc: Option<GrpcStream>,
+    pub(super) event_stream: Option<EventStreamGate>,
+    pub(super) if_none_match: Option<IfNoneMatch>,
+    pub(super) after_response: Option<AfterResponseSlot>,
 }
 
 impl<F> AdmittedResponse<F> {
@@ -48,7 +51,10 @@ where
             let response = response.take();
             return Poll::Ready(Ok(response.expect("HTTP response polled after completion")));
         }
-        let Self::Running {
+        let Self::Running(request) = this else {
+            unreachable!("a finished response returned above")
+        };
+        let RunningRequest {
             future,
             guard,
             body_fault,
@@ -57,10 +63,7 @@ where
             event_stream,
             if_none_match,
             after_response,
-        } = this
-        else {
-            unreachable!("a finished response returned above")
-        };
+        } = &mut **request;
         let active = guard
             .as_ref()
             .expect("HTTP response polled after completion");
@@ -206,12 +209,15 @@ fn body_faulted(guard: &HttpRequestGuard, response: Response, fault: BodyFault) 
 /// 与 task-local scope 的 future 一致：handler future 也在请求操作者作用域内析构。
 impl<F> Drop for AdmittedResponse<F> {
     fn drop(&mut self) {
-        if let Self::Running {
+        let Self::Running(request) = self else {
+            return;
+        };
+        if let RunningRequest {
             future,
             guard: Some(guard),
             after_response,
             ..
-        } = self
+        } = &mut **request
         {
             guard.runtime().record_http_request_abandon();
             guard.drop_in_handler_scope(future.take(), "request");
