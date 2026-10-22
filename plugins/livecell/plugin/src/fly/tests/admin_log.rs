@@ -169,7 +169,9 @@ async fn privileged_writes_leave_one_event_each() {
         .push("role", "member");
     run(&ctx, &["fly", "member", "add"], &add).await.unwrap();
     run(&ctx, &["fly", "member", "add"], &add).await.unwrap();
-    let handler = accounts.admin_for(FlyActor::trusted(operator)).unwrap();
+    let handler = accounts
+        .admin_for(FlyActor::trusted_unchecked(operator))
+        .unwrap();
     handler.set_disabled(frank, true).await.unwrap();
     assert!(handler.add_member(frank, "globex", "Admin").await.is_err());
     drop(subscriber);

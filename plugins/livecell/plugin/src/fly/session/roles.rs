@@ -77,7 +77,7 @@ impl FlyAccounts {
         {
             return Err(denied("the token's abilities do not include `*`, and a narrowed token carries no tenant role; sign in with a session or issue a token with the default abilities"));
         }
-        Ok(FlyActor::trusted(actor))
+        Ok(FlyActor::trusted_unchecked(actor))
     }
 
     /// 当前租户里这个 viewer 的成员角色，每次调用都重读成员表；没选租户、不是成员、viewer 不属于账户所属 guard、凭据是收窄的 token

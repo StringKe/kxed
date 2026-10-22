@@ -316,11 +316,11 @@ service 必须承担以下持久化与并发合同：
 
 handler 代登录者写入时用 `FlyAccounts::admin_for(actor)`，`actor` 是 `accounts.actor_of(&viewer).await?` 取得的 `FlyActor`，自己组合守卫时同一个值交给 `ManagerGuard::with_actor`。`FlyActor` 没有 `From<i64>`，请求里传来的 id 不能直接交给这两处。`actor.id()` 读出账户 id。
 
-另一个构造器 `FlyActor::trusted(id)` 不经 `actor_of` 的校验：
+另一个构造器 `FlyActor::trusted_unchecked(id)` 不做任何校验，名字按 [NAMING 第 3 节](NAMING.md#3-方法与函数) 的 `_unchecked` 后缀写明这一点：
 
 - `admin_for` 与守卫只按这个 id 在事务里重读角色，不核对它是不是这次请求的登录者，传入一个管理员的 id 就能以他的身份改角色或移出成员。
 - 它只给 id 来自服务端数据的运维命令、Seeder 与测试，表单、路径、查询串与动作参数里的 id 一律先经 `actor_of`。
-- 防伪边界因此在构造 `FlyActor` 的那一步，代码审查时按 `FlyActor::trusted` 搜出每一处，核对 id 的来历。
+- 防伪边界因此在构造 `FlyActor` 的那一步，代码审查时按 `trusted_unchecked` 搜出每一处，核对 id 的来历；handler 里出现它就是问题。
 
 `viewer` 在 Livecell 动作里是上下文给的 viewer，在 HTTP handler 里是参数 `RequestViewer`（见 [页面之外的界面语言](LIVECELL.md#页面之外的界面语言)）；匿名是 401 `unauthorized`，viewer 不属于账户所属 guard、subject 不是账户 id，或凭据是 abilities 不含 `*` 的 token 时是 403 `fly_account_denied`（收窄的 token 不带角色，见 [AUTH 的 token 范围](AUTH.md#签发与使用)）。`admin_for` 返回的 `FlyAdmin` 与内置页面按同一组上限判定，越权是 403 `fly_account_denied`，什么都不写，每个写入方法的判定如下；查询方法（`find_*`、`require_*`、`list_*`）不判定。
 

@@ -11,7 +11,7 @@ use super::{AccountError, FlyActor, Operators, TenantRole};
 ///
 /// assert!(ManagerGuard::keep(&[]).is_none());
 /// let roles = [TenantRole::manager("admin"), TenantRole::new("member")];
-/// let actor = FlyActor::trusted(7);
+/// let actor = FlyActor::trusted_unchecked(7);
 /// let guard = ManagerGuard::keep(&["admin"]).unwrap().with_actor(actor, &roles);
 /// assert_eq!(guard.managers(), ["admin"]);
 /// assert_eq!(guard.actor(), Some(actor));
@@ -209,7 +209,7 @@ mod tests {
     fn the_actor_is_checked_against_the_locked_rows() {
         let guard = ManagerGuard::keep(&["owner", "admin"])
             .unwrap()
-            .with_actor(FlyActor::trusted(1), ROLES);
+            .with_actor(FlyActor::trusted_unchecked(1), ROLES);
         let admin = Some("admin");
         assert_eq!(
             guard.check(2, Some("member"), facts("member", true, admin)),
@@ -241,7 +241,7 @@ mod tests {
     fn an_unlisted_role_is_denied_without_operators() {
         let guard = ManagerGuard::keep(&["owner", "admin"])
             .unwrap()
-            .with_actor(FlyActor::trusted(1), ROLES);
+            .with_actor(FlyActor::trusted_unchecked(1), ROLES);
         let owner = Some("owner");
         let denied = Err(AccountError::Denied);
         assert_eq!(
@@ -265,7 +265,7 @@ mod tests {
     fn a_grant_stays_within_the_actor_role() {
         let guard = ManagerGuard::keep(&["owner", "admin"])
             .unwrap()
-            .with_actor(FlyActor::trusted(1), ROLES);
+            .with_actor(FlyActor::trusted_unchecked(1), ROLES);
         assert_eq!(guard.check_grant("member", Some("admin")), Ok(()));
         assert_eq!(guard.check_grant("admin", Some("admin")), Ok(()));
         assert_eq!(guard.check_grant("owner", Some("owner")), Ok(()));
@@ -283,7 +283,7 @@ mod tests {
         let operators = Operators::new("ops", ["operator"]);
         let guard = ManagerGuard::keep(&["owner", "admin"])
             .unwrap()
-            .with_actor(FlyActor::trusted(1), ROLES)
+            .with_actor(FlyActor::trusted_unchecked(1), ROLES)
             .with_operators_in(Some(&operators), "ops");
         let (admin, operator) = (Some("admin"), Some("operator"));
         let denied = Err(AccountError::Denied);
@@ -320,7 +320,7 @@ mod tests {
         let operators = Operators::new("ops", ["operator"]);
         let scoped = ManagerGuard::keep(&["owner", "admin"])
             .unwrap()
-            .with_actor(FlyActor::trusted(1), ROLES)
+            .with_actor(FlyActor::trusted_unchecked(1), ROLES)
             .with_operators_in(Some(&operators), "ops");
         let guard = scoped.with_operators_in(Some(&operators), "acme");
         let operator = Some("operator");

@@ -406,7 +406,7 @@ kxed 文档里反复出现的术语在这里各给一两句定义和主文档位
 两者都指「这次操作是谁做的」，类型不同。
 
 - 审计操作者：`kxed_core::audit::Actor`，由 guard 加 subject 组成，`TaskCtx::actor()`、审计列与 `audit.actor_id_type` 指它。条目是「audit、#[audit]、Actor（审计列与软删除）」。
-- Fly 代登录者：`FlyAccounts::admin_for(actor)` 的 `actor` 是 `FlyActor`，handler 里由 `FlyAccounts::actor_of(&viewer).await?` 从可信 viewer 取得，abilities 不含 `*` 的 token 取不到，没有 `From<i64>`；id 来自服务端数据的运维命令、Seeder 与测试用 `FlyActor::trusted(id)`，它不经 `actor_of` 的校验；`ManagerGuard::with_actor(actor, roles)` 同样收 `FlyActor`，`ManagerGuard::actor()` 返回这个 `FlyActor`，调用者在租户里的角色字段叫 `actor_role`；`kxed::livecell::admin` 日志的 `actor` 字段是它的 `i64` 账户 id（`actor.id()`）。手里只有 `audit::Actor` 时先核对它的 guard 是账户所属 guard，再用 `kxed_livecell_fly::account::account_id(subject)` 取账户 id。条目是「AccountAdmin、AccountAdminRef、FlyAdmin（管理面）」。
+- Fly 代登录者：`FlyAccounts::admin_for(actor)` 的 `actor` 是 `FlyActor`，handler 里由 `FlyAccounts::actor_of(&viewer).await?` 从可信 viewer 取得，abilities 不含 `*` 的 token 取不到，没有 `From<i64>`；id 来自服务端数据的运维命令、Seeder 与测试用 `FlyActor::trusted_unchecked(id)`，它不做任何校验；`ManagerGuard::with_actor(actor, roles)` 同样收 `FlyActor`，`ManagerGuard::actor()` 返回这个 `FlyActor`，调用者在租户里的角色字段叫 `actor_role`；`kxed::livecell::admin` 日志的 `actor` 字段是它的 `i64` 账户 id（`actor.id()`）。手里只有 `audit::Actor` 时先核对它的 guard 是账户所属 guard，再用 `kxed_livecell_fly::account::account_id(subject)` 取账户 id。条目是「AccountAdmin、AccountAdminRef、FlyAdmin（管理面）」。
 
 ### command
 

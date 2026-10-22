@@ -13,6 +13,7 @@ pub(crate) mod setters;
 mod spans;
 mod switches;
 mod types;
+mod unchecked;
 mod vars;
 mod xtask_commands;
 
@@ -47,6 +48,7 @@ pub fn file_failures(path: &Path, lines: &[&str]) -> Vec<String> {
     if is_production(name) {
         failures.extend(types::failures(name, lines));
         failures.extend(methods::failures(name, lines));
+        failures.extend(unchecked::failures(name, lines));
         failures.extend(predicates::failures(name, lines));
         failures.extend(setters::failures(name, lines));
         failures.extend(fields::failures(name, lines));
@@ -110,6 +112,8 @@ mod spans_tests;
 mod switches_tests;
 #[cfg(test)]
 mod types_tests;
+#[cfg(test)]
+mod unchecked_tests;
 #[cfg(test)]
 mod vars_tests;
 #[cfg(test)]

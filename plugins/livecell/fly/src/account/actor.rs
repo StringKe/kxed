@@ -4,15 +4,15 @@
 /// ```
 /// use kxed_livecell_fly::account::FlyActor;
 ///
-/// assert_eq!(FlyActor::trusted(7).id(), 7);
+/// assert_eq!(FlyActor::trusted_unchecked(7).id(), 7);
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct FlyActor(i64);
 
 impl FlyActor {
-    /// 不经 `actor_of` 的校验，把 `id` 当作调用者：`admin_for` 与守卫按它重读角色，传入管理员的 id 就是以他的身份写入。
-    /// 只用于 id 来自服务端数据的运维命令、Seeder 与测试；请求体、表单、路径与动作参数里的 id 不能交给它，handler 写 `actor_of(&viewer)`。
-    pub fn trusted(id: i64) -> Self {
+    /// 不做任何校验，把 `id` 当作调用者，只给 id 来自服务端数据的运维命令、Seeder 与测试；`admin_for` 与守卫按它重读角色，传入管理员的 id 就是以他的身份写入。
+    /// 请求体、表单、路径与动作参数里的 id 不能交给它，handler 写 `actor_of(&viewer)`。
+    pub fn trusted_unchecked(id: i64) -> Self {
         Self(id)
     }
 
