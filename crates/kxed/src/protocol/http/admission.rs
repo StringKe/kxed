@@ -1,6 +1,7 @@
 use super::admitted::{attach_request_guard, handler_panicked, AdmittedResponse};
 use super::client_source::Sources;
 use super::deadline::{BodyFaultCell, DeadlineBody};
+use super::etag::IfNoneMatch;
 use super::grpc_stream::{admission_rejected_response, GrpcDrain, MessageLimit};
 use super::handler_deadline::{HandlerClock, HandlerDeadline};
 use super::long_response::EventStreamGate;
@@ -169,6 +170,7 @@ where
         let event_stream =
             (streaming.is_none() && !operations).then(|| EventStreamGate::new(source));
         let grpc = streaming.map(|admission| shared.grpc.stream(body_fault.clone(), admission));
+        let if_none_match = IfNoneMatch::of(&request);
         let inner = &mut self.inner;
         let called = std::panic::catch_unwind(AssertUnwindSafe(|| {
             guard.within_request(|| kxed_core::within_handler(|| inner.call(request)))
@@ -181,6 +183,7 @@ where
                 deadline,
                 grpc,
                 event_stream,
+                if_none_match,
             },
             Err(_) => AdmittedResponse::finished(handler_panicked(guard)),
         }

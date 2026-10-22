@@ -1,4 +1,5 @@
 use super::deadline::{BodyFault, BodyFaultCell, BODY_BUDGET_EXHAUSTED};
+use super::etag::IfNoneMatch;
 use super::grpc_stream::{cancelled_response, resource_exhausted_response, GrpcStream};
 use super::handler_deadline::HandlerDeadline;
 use super::long_response::EventStreamGate;
@@ -23,6 +24,7 @@ pub(super) enum AdmittedResponse<F> {
         deadline: HandlerDeadline,
         grpc: Option<GrpcStream>,
         event_stream: Option<EventStreamGate>,
+        if_none_match: Option<IfNoneMatch>,
     },
 }
 
@@ -39,7 +41,9 @@ where
     type Output = Result<Response, Infallible>;
 
     fn poll(self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<Self::Output> {
-        let (future, guard, body_fault, deadline, grpc, event_stream) = match self.get_mut() {
+        let (future, guard, body_fault, deadline, grpc, event_stream, if_none_match) = match self
+            .get_mut()
+        {
             Self::Finished(response) => {
                 return Poll::Ready(Ok(response
                     .take()
@@ -52,7 +56,16 @@ where
                 deadline,
                 grpc,
                 event_stream,
-            } => (future, guard, body_fault, deadline, grpc, event_stream),
+                if_none_match,
+            } => (
+                future,
+                guard,
+                body_fault,
+                deadline,
+                grpc,
+                event_stream,
+                if_none_match,
+            ),
         };
         let active = guard
             .as_ref()
@@ -89,7 +102,10 @@ where
         let response = match (response, body_fault.as_ref().and_then(|fault| fault.get())) {
             (Some(response), None) => Some(match grpc.take() {
                 Some(grpc) => grpc.wrap(response),
-                None => admit_event_stream(active, event_stream.take(), response),
+                None => {
+                    let response = revalidate(active, if_none_match.take(), response);
+                    admit_event_stream(active, event_stream.take(), response)
+                }
             }),
             (Some(response), Some(fault)) => Some(body_faulted(active, response, fault)),
             (None, _) => None,
@@ -102,6 +118,21 @@ where
             None => handler_panicked(guard),
         }))
     }
+}
+
+fn revalidate(
+    guard: &HttpRequestGuard,
+    if_none_match: Option<IfNoneMatch>,
+    response: Response,
+) -> Response {
+    let Some(if_none_match) = if_none_match else {
+        return response;
+    };
+    let (response, unsent) = if_none_match.revalidate(response);
+    if let Some(unsent) = unsent {
+        guard.drop_in_handler_scope(unsent, "request");
+    }
+    response
 }
 
 fn admit_event_stream(

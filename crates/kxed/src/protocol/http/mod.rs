@@ -6,6 +6,7 @@ pub(crate) mod compression;
 mod deadline;
 mod drive;
 pub(crate) mod error_report;
+mod etag;
 #[cfg(feature = "http2")]
 mod executor;
 pub(crate) mod grpc_stream;
@@ -25,6 +26,7 @@ mod write_deadline;
 
 pub(crate) use admission::track_http_requests;
 pub(crate) use body_budget::BodyBudget;
+pub use etag::Etagged;
 pub(crate) use server::{serve, ConnectionScope, ServeOptions};
 #[cfg(feature = "otel")]
 pub(crate) use trace::TraceParent;

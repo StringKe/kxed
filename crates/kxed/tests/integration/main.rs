@@ -39,6 +39,7 @@ mod drain_semantics;
 mod durable_event;
 mod ephemeral;
 mod error_report;
+mod etag;
 mod event_identity;
 mod event_lifecycle_boundary;
 mod event_on_default;

@@ -25,6 +25,7 @@ The guide is split into pages by topic; each page is a standalone project that g
 19. [JSON API](19-api.md): paginated lists, OpenAPI documents from `router.api`, calling third-party HTTP APIs and user registration and sign-in
 20. [Migrations and demo data](20-migrations.md): writing migrations, rolling back and reapplying with the `migrate` commands, seeders, factories and test databases
 21. [Advanced routing](21-routing.md): named routes and building links from a name, resource routes, API deprecation headers
+22. [Advanced responses](22-responses.md): ETag and 304 for JSON responses
 
 To go from symptom to cause, see [Troubleshooting](troubleshooting.md); it is not a standalone project and carries no number.
 

@@ -126,6 +126,7 @@ pub use kxed_core::{command_group, username_or_id_command};
 /// HTTP 路由、请求上下文、SSE 与 handler 常用 extractor。
 pub mod http {
     pub use crate::protocol::http::sse;
+    pub use crate::protocol::http::Etagged;
     pub use crate::protocol::{
         any, delete, get, head, on, options, patch, post, put, IntoMethodRoute, MethodRoute,
         ResourceRoutes, RouteGroup, Router,
