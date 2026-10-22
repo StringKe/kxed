@@ -226,9 +226,6 @@ fn merge_public_routes(
     };
     let (user_router, separate) = catch_route_conflict(|| {
         let mut user_router = router.inner;
-        if runtime.limits.http_access_log && user_router.has_routes() {
-            user_router = crate::protocol::http::trace::carry_client_ip(user_router);
-        }
         if public_enabled && !separate_ws {
             user_router = mount_ws_routes(user_router, &router.ws, runtime.clone());
         }

@@ -121,10 +121,12 @@ where
         let admitted = tokio::time::Instant::now();
         let request_id =
             inbound_request_id(request.headers()).unwrap_or_else(|| runtime.next_request_id());
+        let source = (!operations).then(|| shared.sources.of(&request)).flatten();
         let labels = HttpRequestLabels {
             method: request.method().clone(),
             route: request.extensions().get::<MatchedPath>().cloned(),
             business: !operations && !shared.operations_listener,
+            client_ip: source,
         };
         let span = http_span(
             &request_id,
@@ -147,7 +149,6 @@ where
                 return AdmittedResponse::finished(attach_request_guard(response, guard));
             }
         }
-        let source = (!operations).then(|| shared.sources.of(&request)).flatten();
         let streaming = match bounds.message_limit {
             None => None,
             Some(_) => match runtime.try_admit_connection(ConnectionProtocol::GrpcStream, source) {

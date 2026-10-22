@@ -3075,7 +3075,6 @@ dependencies = [
  "opentelemetry-proto",
  "opentelemetry_sdk",
  "parking_lot",
- "pin-project-lite",
  "postcard",
  "prost",
  "rcgen",

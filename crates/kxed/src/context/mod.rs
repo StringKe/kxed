@@ -20,6 +20,8 @@ pub(crate) struct HttpRequestLabels {
     pub(crate) route: Option<axum::extract::MatchedPath>,
     /// 业务端口上的非运维请求；探针、抓取与管理端口的请求不写访问日志与慢请求日志。
     pub(crate) business: bool,
+    /// 准入时按 `trusted_proxy` 还原的来源，访问日志用；运维请求不算。
+    pub(crate) client_ip: Option<std::net::IpAddr>,
 }
 
 impl HttpRequestLabels {
@@ -133,8 +135,7 @@ impl HttpRequestGuard {
                 let _entered = self.span.enter();
                 let finished = self.finished(status, elapsed);
                 if limits.http_access_log {
-                    let client_ip = response.extensions().get::<kxed_core::ClientIp>();
-                    crate::protocol::http::trace::access(&finished, client_ip.map(|ip| ip.0));
+                    crate::protocol::http::trace::access(&finished, self.labels.client_ip);
                 }
                 if slow {
                     crate::protocol::http::trace::slow_request(&finished, ended);

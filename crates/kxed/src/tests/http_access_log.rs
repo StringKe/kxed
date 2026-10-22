@@ -9,8 +9,6 @@ use crate::runtime::HttpListener;
 use parking_lot::Mutex;
 use tracing_subscriber::layer::SubscriberExt as _;
 
-const PROXIED_CLIENT: &str = "203.0.113.7";
-
 fn access_log(repository: ConfigRepository) -> bool {
     RuntimeConfig::from_repository(repository)
         .unwrap()
@@ -101,18 +99,9 @@ async fn requests_logged(directives: &str, access_log: bool) -> Vec<serde_json::
     .await;
     let orders =
         || AxumRouter::new().route("/orders/{id}", axum::routing::get(|| async { "order" }));
-    let proxied = crate::protocol::http::trace::carry_client_ip(orders()).layer(
-        axum::middleware::map_request(|mut request: axum::extract::Request| async move {
-            let client: std::net::IpAddr = PROXIED_CLIENT.parse().unwrap();
-            request.extensions_mut().insert(kxed_core::ClientIp(client));
-            request
-        }),
-    );
-    let secured = serve_http_as(&runtime, proxied, HttpListener::Business).await;
-    let peer = crate::protocol::http::trace::carry_client_ip(orders());
-    let plain = serve_http_as(&runtime, peer, HttpListener::Business).await;
+    let business = serve_http_as(&runtime, orders(), HttpListener::Business).await;
     let operations = serve_http_as(&runtime, orders(), HttpListener::Operations).await;
-    for addr in [secured, plain, operations] {
+    for addr in [business, business, operations] {
         assert!(get(addr, "/orders/7").await.starts_with("HTTP/1.1 200"));
     }
     runtime.shutdown().await.expect("shutdown");
@@ -125,7 +114,7 @@ async fn access_log_writes_one_info_line_per_business_request() {
     assert_eq!(
         lines.len(),
         2,
-        "two business ports, none for operations: {lines:?}"
+        "two business requests, none for operations: {lines:?}"
     );
     for line in &lines {
         assert_eq!(line["level"], "INFO");
@@ -140,7 +129,11 @@ async fn access_log_writes_one_info_line_per_business_request() {
         .iter()
         .map(|line| line["fields"]["client_ip"].as_str())
         .collect();
-    assert_eq!(client_ips, [Some(PROXIED_CLIENT), Some("127.0.0.1")]);
+    assert_eq!(
+        client_ips,
+        [Some("127.0.0.1"), Some("127.0.0.1")],
+        "without Security the peer is the client"
+    );
 }
 
 #[tokio::test]
