@@ -129,7 +129,7 @@ impl LivecellRuntime {
             }
             None => None,
         };
-        let Some(page_state) = page_state else {
+        let Some(mut page_state) = page_state else {
             // recovery 关闭时死 page 返回 PageNotFound，不产生 Remount 帧；
             // 开启时死 page 转成一条可回显的 Remount 帧，浏览器带表单态原地重挂。
             if self.inner.is_recovery_enabled() {
@@ -159,6 +159,11 @@ impl LivecellRuntime {
         {
             return Err(RuntimeError::Unauthorized);
         }
+        // 首屏之后、本页还没有推送接收方时完成的 mount 期加载：整页渲染随 connect 回执补发。
+        let loaded = page_state
+            .loads
+            .is_unsent()
+            .then(|| self.render_published(&message.page, &mut page_state));
         let (lane, channel) = self.inner.session_lane(&page_state.session)?;
         let notifications = lane.lock().expect("Livecell session notifications");
         let notification = if notifications
@@ -173,13 +178,13 @@ impl LivecellRuntime {
                 &page_state.locale,
             )?)
         };
-        let (effects, assets) = match &notification {
-            Some(delivery) => (
-                vec![delivery.effect.clone()],
-                self.inner.check_delivery(delivery)?,
-            ),
-            None => (Vec::new(), Vec::new()),
-        };
+        let deliveries: Vec<_> = loaded.into_iter().chain(notification).collect();
+        let mut effects = Vec::with_capacity(deliveries.len());
+        let mut assets = Vec::new();
+        for delivery in &deliveries {
+            effects.push(delivery.effect.clone());
+            assets.extend(self.inner.check_delivery(delivery)?);
+        }
         let response = ServerMessage {
             version: PROTOCOL_VERSION,
             page: message.page.clone(),
@@ -202,7 +207,7 @@ impl LivecellRuntime {
             .pages
             .get_mut(&message.page)
             .ok_or(RuntimeError::PageNotFound)?;
-        if let Some(delivery) = &notification {
+        for delivery in &deliveries {
             self.inner.register_delivery(delivery);
         }
         let receiver = channel.sender.subscribe();
@@ -211,6 +216,7 @@ impl LivecellRuntime {
         lease.connection_seen = Instant::now();
         lease.active_connections = lease.active_connections.saturating_add(1);
         lease.claimed = true;
+        page_state.loads.mark_sent();
         Ok(ConnectOutcome::Attached(ConnectedPage {
             page: message.page.clone(),
             session: page_state.session.clone(),

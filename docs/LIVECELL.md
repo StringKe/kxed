@@ -1037,6 +1037,38 @@ N>1 时 `publish` 在本机分发之后，经 relay tell 把消息本身发给�
 
 在 N>1 集群下，`broadcast`、`broadcast_all` 与 `notify` 经 Fabric relay tell 扇出到全部存活节点并在各节点本地内存遍历投递；`notification_action` 按 session token 的 pinned tag 单跳 `ask` 归属节点，不广播，session 判 Gone/Unsettled 时直接返回 `SessionNotFound`。
 
+### mount 期异步加载
+
+慢数据不拖住首屏时，在 `mount` 里写 `ctx.load_async(key, future)`，首屏按加载态渲染，future 在后台执行。future 的输出要实现 `Serialize`；完成后 runtime 把它序列化成 `TopicMessage { topic: "", name: key, payload }`，与 `publish` 走同一条路径交给本页的 `info`：
+
+<!-- 不编译：组件方法片段，orders 是应用的 service -->
+```rust,ignore
+async fn mount(&mut self, ctx: &mut MountCtx<'_>) -> LiveResult {
+    let orders = self.orders.clone();
+    let viewer = ctx.viewer().clone();
+    ctx.load_async("summary", async move { orders.summary(&viewer).await.ok() });
+    Ok(())
+}
+
+async fn info(&mut self, message: &TopicMessage, _ctx: &mut EventCtx<'_>) -> LiveResult {
+    if message.is("summary") {
+        self.summary = Some(message.decode()?);
+    }
+    Ok(())
+}
+```
+
+| 规则 | 行为 |
+| --- | --- |
+| 首屏 | 不等 future，`mount` 返回后照常渲染、登记 page；future 在 page 登记之后才开始执行 |
+| 交付 | 只投给登记它的那一页，不经 topic 索引、不扇出到其余节点；`info` 的排队上限、期限、授权复查、错误与输出规则同 `publish` 的表 |
+| 失败 | future 的结果由应用自己表达，取数失败写进输出类型（如 `Result` 或 `Option`）；输出序列化失败或 future panic 时记日志，页面保持原状 |
+| 同一个 key | 只采用最后一次登记，先登记的 future 在登记被替换时丢弃，不会执行 |
+| 取消 | 页面摘除（`drop`、闲置到期、导航离开、shutdown）时尚未完成的 future 被丢弃 |
+| `MountReason` | 只在 `Initial` 与 `Navigate` 生效；`Remount` 下不登记，future 直接丢弃，重挂需要数据时在 `mount` 里按 `ctx.reason()` 直接 `await` |
+| 完成时这一页没有 WebSocket 连接（首屏还没握手，或断线重连中） | 渲染结果随这一页下一次 `connect` 的回执作为 morph 送达，不随断线丢失；有连接时走推送 |
+| revision | 与 `publish` 相同，不推进 page revision |
+
 ### 在 handler 与 Task 里投递
 
 handler、Task、`#[on]` 订阅与命令里的 `ctx.livecell()?` 返回句柄 `Livecell`，只有下表的方法，错误都已是 `AppErr`，直接 `?`。按用户投递收 `Uid`、按 topic 投递收 topic，与 `ctx.push(uid, event)`、`ctx.broadcast(topic, event)` 的寻址一致，把 uid 当 topic 传错时编译不过，不会投给 0 个页面。句柄不解引用到 `LivecellRuntime`；组件与 plugin 要用返回 `RuntimeError` 的完整面（`realtime`、`notification_action`、`notify_viewer`）时取 `ctx.require_state::<LivecellRuntime>()?`，错误写 `.map_err(runtime_error_of)?`。`LivecellRuntime` 上同名的 `broadcast`、`broadcast_all`、`publish` 与 `language` 寻址、参数和同步异步都与句柄相同，错误是 `RuntimeError` 而不是 `AppErr`；runtime 上按 viewer 投通知的方法叫 `notify_viewer(&viewer, notice)`，收 `Viewer` 而不是 `Uid`。

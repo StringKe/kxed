@@ -118,7 +118,7 @@ impl LivecellRuntime {
             self.inner.discard_rejected(&page, component, path).await;
             return Err(MountError::Component(error));
         }
-        let topics = ctx.into_topics();
+        let (topics, loads) = ctx.into_parts();
         if topics.len() > self.inner.config.max_topics_per_page {
             self.inner.discard_rejected(&page, component, path).await;
             return Err(MountError::TooManyTopics);
@@ -194,6 +194,7 @@ impl LivecellRuntime {
             processed: Default::default(),
             retired: false,
             written_failure: None,
+            loads: Default::default(),
         });
         let registration = {
             let mut pages = self.inner.pages.lock().expect("Livecell pages");
@@ -214,6 +215,7 @@ impl LivecellRuntime {
                     Ok((session, queued_commands)) => {
                         let mut page_state = state.take().expect("unregistered page state");
                         page_state.session = session.clone();
+                        page_state.loads = self.start_loads(&page, loads);
                         let route = (path.to_string(), query.map(str::to_string));
                         let cell = PageCell::new(page_state, route, queued_commands);
                         pages.insert(page.clone(), Arc::new(cell));

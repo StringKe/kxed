@@ -13,10 +13,13 @@ mod chrome;
 mod error;
 mod language;
 mod mount;
+#[cfg(test)]
+mod tests;
 mod viewer;
 pub use boxed::ComponentBox;
 pub use chrome::PageChrome;
 pub use error::{LiveError, LiveErrorKind, LiveResult, LiveResultExt};
+pub(crate) use mount::AsyncLoad;
 pub use mount::{MountCtx, MountReason};
 pub use viewer::{TopicAuthorizer, Viewer, ViewerProfile, ViewerTenant};
 

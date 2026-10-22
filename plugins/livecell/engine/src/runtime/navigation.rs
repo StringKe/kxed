@@ -234,6 +234,7 @@ impl LivecellRuntime {
     ) -> Result<Vec<String>, RuntimeError> {
         self.inner.forget_page(page);
         state.retired = true;
+        state.loads.abort();
         self.retire_processed(page, state);
         self.inner.remove_page(&state.session, page);
         let topics = std::mem::take(&mut state.topics);

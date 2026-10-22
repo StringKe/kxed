@@ -140,6 +140,7 @@ struct PageState {
     retired: bool,
     /// 本条命令待输出的告警，命令释放页锁后才写日志，慢日志端不拖住同页排队者。
     written_failure: Option<dispatch::WrittenFieldFailure>,
+    loads: publish::PageLoads,
 }
 
 impl PageState {

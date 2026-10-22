@@ -1,0 +1,142 @@
+//! `MountCtx::load_async`：首屏不等慢加载，结果经 `info` 推送或随 connect 回执补发，页面摘除时取消，同 key 只采用最后一次。
+
+use super::{connect, loader_runtime, morphs, next_morph, until};
+use crate::{MountCtx, MountReason, Viewer};
+use kxed_core::testing::EVENT_LIMIT;
+use std::collections::BTreeMap;
+use std::sync::{Arc, Mutex};
+use tokio::sync::oneshot;
+
+/// 把一次性的值交给每次 mount 都会调用的 `Fn` 闭包。
+fn once<T>(value: T) -> Mutex<Option<T>> {
+    Mutex::new(Some(value))
+}
+
+#[tokio::test]
+async fn load_async_does_not_hold_the_first_screen() {
+    let (release, gate) = oneshot::channel::<String>();
+    let gate = once(gate);
+    let (runtime, _) = loader_runtime(move |ctx| {
+        let gate = gate.lock().unwrap().take().expect("mounted once");
+        ctx.load_async("total", async move { gate.await.unwrap_or_default() });
+    });
+    let viewer = Viewer::authenticated("alice");
+    let mounted = runtime.mount("/load", None, viewer.clone()).await.unwrap();
+    assert!(
+        mounted.html.rendered().contains("loading"),
+        "the first screen renders before the load finishes"
+    );
+    let mut connected = connect(&runtime, &mounted, &viewer).await;
+    assert!(
+        morphs(&connected.response).is_empty(),
+        "nothing has loaded yet"
+    );
+    release.send("42".to_string()).unwrap();
+    let html = next_morph(&mut connected).await;
+    assert!(html.contains("total=42"), "{html}");
+}
+
+#[tokio::test]
+async fn load_async_finished_before_connect_arrives_with_the_connect_reply() {
+    let (runtime, log) = loader_runtime(|ctx| {
+        ctx.load_async("total", async { "7".to_string() });
+    });
+    let viewer = Viewer::authenticated("alice");
+    let mounted = runtime.mount("/load", None, viewer.clone()).await.unwrap();
+    until(|| !log.lock().unwrap().is_empty()).await;
+    let connected = connect(&runtime, &mounted, &viewer).await;
+    let morphs = morphs(&connected.response);
+    assert_eq!(
+        morphs.len(),
+        1,
+        "the connect reply carries the page rendered after the load"
+    );
+    assert!(morphs[0].contains("total=7"), "{}", morphs[0]);
+    assert_eq!(
+        connected.response.revision, mounted.revision,
+        "a load does not advance the revision"
+    );
+}
+
+#[tokio::test]
+async fn load_async_is_cancelled_when_the_page_is_dropped() {
+    let (alive, cancelled) = oneshot::channel::<()>();
+    let (started, running) = oneshot::channel::<()>();
+    let held = once((alive, started));
+    let (runtime, log) = loader_runtime(move |ctx| {
+        let (alive, started) = held.lock().unwrap().take().expect("mounted once");
+        ctx.load_async("total", async move {
+            let _alive = alive;
+            let _ = started.send(());
+            std::future::pending::<()>().await;
+            "late".to_string()
+        });
+    });
+    let mounted = runtime
+        .mount("/load", None, Viewer::authenticated("alice"))
+        .await
+        .unwrap();
+    tokio::time::timeout(EVENT_LIMIT, running)
+        .await
+        .expect("the load starts before the deadline")
+        .unwrap();
+    runtime.drop_page(&mounted.page).await.unwrap();
+    let outcome = tokio::time::timeout(EVENT_LIMIT, cancelled)
+        .await
+        .expect("the pending load is dropped before the deadline");
+    assert!(
+        outcome.is_err(),
+        "the load future was dropped, not completed"
+    );
+    assert!(log.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn load_async_keeps_only_the_last_load_for_a_key() {
+    let (alive, replaced) = oneshot::channel::<()>();
+    let held = once(alive);
+    let (runtime, log) = loader_runtime(move |ctx| {
+        let alive = held.lock().unwrap().take().expect("mounted once");
+        ctx.load_async("total", async move {
+            let _alive = alive;
+            "first".to_string()
+        });
+        ctx.load_async("total", async { "second".to_string() });
+        ctx.load_async("count", async { "3".to_string() });
+    });
+    let mounted = runtime
+        .mount("/load", None, Viewer::authenticated("alice"))
+        .await
+        .unwrap();
+    let outcome = tokio::time::timeout(EVENT_LIMIT, replaced)
+        .await
+        .expect("the replaced load is dropped before the deadline");
+    assert!(outcome.is_err(), "the replaced load never runs");
+    until(|| log.lock().unwrap().len() == 2).await;
+    let mut seen = log.lock().unwrap().clone();
+    seen.sort();
+    assert_eq!(seen, ["count=3", "total=second"]);
+    runtime.drop_page(&mounted.page).await.unwrap();
+}
+
+#[test]
+fn load_async_is_not_registered_on_remount() {
+    let viewer = Viewer::authenticated("alice");
+    for (reason, registered) in [
+        (MountReason::Initial, 1),
+        (MountReason::Navigate, 1),
+        (MountReason::Remount, 0),
+    ] {
+        let mut ctx = MountCtx::new(
+            "/load",
+            Arc::from("/load"),
+            BTreeMap::new(),
+            None,
+            &viewer,
+            reason,
+        );
+        ctx.load_async("total", async { 1 });
+        let (_, loads) = ctx.into_parts();
+        assert_eq!(loads.len(), registered, "{reason:?}");
+    }
+}

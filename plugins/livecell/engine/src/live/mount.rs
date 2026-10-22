@@ -1,6 +1,15 @@
 use super::{Viewer, ViewerProfile};
+use serde::Serialize;
 use std::collections::BTreeMap;
+use std::future::Future;
+use std::pin::Pin;
 use std::sync::Arc;
+
+/// `MountCtx::load_async` 登记的一个后台加载：结果在 future 里就序列化好，runtime 只搬运 JSON。
+pub(crate) struct AsyncLoad {
+    pub(crate) key: String,
+    pub(crate) future: Pin<Box<dyn Future<Output = serde_json::Result<serde_json::Value>> + Send>>,
+}
 
 /// 本次 mount 的触发来源。业务据此在 Remount 时抑制 mount() 的一次性副作用
 /// （写草稿行、占号、审计），因为重挂不等于业务首次初始化。
@@ -19,6 +28,7 @@ pub struct MountCtx<'a> {
     query: Option<String>,
     viewer: &'a Viewer,
     topics: Vec<String>,
+    loads: Vec<AsyncLoad>,
     reason: MountReason,
     language: crate::Language,
     profile: ViewerProfile,
@@ -40,6 +50,7 @@ impl<'a> MountCtx<'a> {
             query: query.map(str::to_string),
             viewer,
             topics: Vec::new(),
+            loads: Vec::new(),
             reason,
             language: crate::Language::default(),
             profile: ViewerProfile::default(),
@@ -111,8 +122,25 @@ impl<'a> MountCtx<'a> {
         }
     }
 
-    pub(crate) fn into_topics(self) -> Vec<String> {
-        self.topics
+    /// 首屏不等这个 future：页面登记成功后它在后台执行，完成时结果以 `name` 等于 `key`、`topic` 为空串的
+    /// `TopicMessage` 交给本页 `info`，在页锁内执行并按 `info` 的结论重渲染。同一个 key 只采用最后一次登记；
+    /// 页面卸载时尚未完成的 future 被取消；`MountReason::Remount` 下不登记，future 直接丢弃。
+    pub fn load_async<T: Serialize>(
+        &mut self,
+        key: impl Into<String>,
+        future: impl Future<Output = T> + Send + 'static,
+    ) {
+        if self.reason == MountReason::Remount {
+            return;
+        }
+        let key = key.into();
+        self.loads.retain(|load| load.key != key);
+        let future = Box::pin(async move { serde_json::to_value(future.await) });
+        self.loads.push(AsyncLoad { key, future });
+    }
+
+    pub(crate) fn into_parts(self) -> (Vec<String>, Vec<AsyncLoad>) {
+        (self.topics, self.loads)
     }
 }
 

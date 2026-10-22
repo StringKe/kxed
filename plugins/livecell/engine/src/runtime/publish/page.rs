@@ -5,7 +5,7 @@ use super::super::dispatch::write_fields;
 use super::super::{
     render_page, unwind, LivecellRuntime, PageCell, PageState, RuntimeError, Snapshot,
 };
-use super::{TopicMessage, Turn};
+use super::{Origin, TopicMessage, Turn};
 use crate::live::EventOutput;
 use crate::{Assets, Effect, EventCtx, LiveError, LiveErrorKind, RenderCtx, RenderOperation};
 use std::sync::atomic::Ordering;
@@ -19,6 +19,7 @@ impl LivecellRuntime {
         cell: Arc<PageCell>,
         turn: Turn,
         message: Arc<TopicMessage>,
+        origin: Origin,
     ) {
         let limits = self.inner.config;
         let Ok(_queued) = cell.enqueue(
@@ -80,6 +81,9 @@ impl LivecellRuntime {
         }
         if write_fields(&mut state, writes, limits.max_field_store_bytes).is_err() {
             tracing::warn!(target: "kxed::livecell", page = %page, topic = %message.topic, "livecell info field writes exceed the field store limit and were not all applied");
+        }
+        if origin == Origin::Load {
+            self.inner.note_unsent_load(&page, &mut state);
         }
         self.send_info_output(&page, &mut state, ctx.into_output());
     }

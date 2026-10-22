@@ -77,6 +77,7 @@ impl RuntimeInner {
             }
             if self.forget_page(&page) {
                 state.retired = true;
+                state.loads.abort();
                 dropped += 1;
                 let component = std::mem::replace(&mut state.component, Tombstone::boxed());
                 self.queue_retiring(page, component);

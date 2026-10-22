@@ -1,12 +1,14 @@
 //! 服务端事件驱动的组件重渲染：`publish` 把消息交给订阅页的 `LiveComponent::info`，
 //! 每页在自己的页锁内按自己的 viewer 执行并渲染，结果经 session 推送通道送达浏览器。
 
+mod load;
 mod message;
 mod page;
 #[cfg(test)]
 mod tests;
 mod turn;
 
+pub(super) use load::PageLoads;
 pub use message::{TopicMessage, MAX_TOPIC_MESSAGE_BYTES};
 
 use super::{LivecellRuntime, PageCell, RuntimeError};
@@ -14,6 +16,13 @@ use serde::Serialize;
 use std::sync::Arc;
 use std::time::Instant;
 use turn::Turn;
+
+/// `info` 收到的消息从哪来：`publish` 的推送随断线丢失，mount 期加载的结果要在 connect 时补上。
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Origin {
+    Publish,
+    Load,
+}
 
 impl LivecellRuntime {
     /// 返回值是本进程内排进处理队列的订阅 page 数；`info` 在后台按页执行，不等它完成。
@@ -81,7 +90,11 @@ impl LivecellRuntime {
             let turn = Turn::queue(&cell);
             let runtime = self.clone();
             let message = Arc::clone(&message);
-            tokio::spawn(async move { runtime.deliver_info(page, cell, turn, message).await });
+            tokio::spawn(async move {
+                runtime
+                    .deliver_info(page, cell, turn, message, Origin::Publish)
+                    .await
+            });
         }
         queued
     }

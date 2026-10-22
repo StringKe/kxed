@@ -90,6 +90,7 @@ async fn retire(
         return (page, Ok(()));
     }
     state.retired = true;
+    state.loads.abort();
     let result = inner.release(&mut state.component).await;
     (page, result)
 }
