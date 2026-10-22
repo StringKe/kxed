@@ -13672,6 +13672,20 @@ rg -n '\blocal_usage\(' -g '*.rs'
 
 ```bash
 rg -n '\btopic_member_count_local\b' -g '*.rs'
+```
+
+改前：
+
+```rust
+let connections = ctx.topic_member_count_local(&topic);
+```
+
+改后：
+
+```rust
+let connections = ctx.topic_connection_count_local(&topic);
+```
+
 ## stat-total-keys
 
 引入提交：Unreleased
@@ -13689,16 +13703,14 @@ rg -n 'total\.(nodes|residents|mailbox|task_queue|conn_in_flight|fabric_live)\b|
 
 改前：
 
-```rust
-let connections = ctx.topic_member_count_local(&topic);
 ```bash
 ./app stat --remote --json | jq '.total.residents, .total.nodes'
 ```
 
 改后：
 
-```rust
-let connections = ctx.topic_connection_count_local(&topic);
+```bash
+./app stat --remote --json | jq '.total.resident_instances, .total.node_count'
 ```
 
 ## fluent-number-grouping
@@ -13715,6 +13727,8 @@ Fluent 目录原来按 Rust 的默认写法输出数字：`{ $count }` 收到 `M
 ```bash
 rg -n 'MessageArg::(Number|from)\(' -g '*.rs'
 rg -n 'DATETIME\(|NUMBER\(' -g '*.ftl'
+```
+
 ## fly-two-factor-shared-count
 
 引入提交：Unreleased
@@ -13782,8 +13796,6 @@ let accounts = FlyAccounts::new("/account", "/admin", service).map_err(PluginErr
 
 ```rust
 let accounts = FlyAccounts::new("/account", "/admin", service)?;
-```bash
-./app stat --remote --json | jq '.total.resident_instances, .total.node_count'
 ```
 
 ## duration-suffixes
