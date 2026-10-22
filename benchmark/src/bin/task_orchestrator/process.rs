@@ -19,6 +19,7 @@ pub struct Spec<'a> {
     pub seed: &'a str,
     pub scheduling_enabled: bool,
     pub ledger: bool,
+    pub connect_timeout_ms: Option<u64>,
 }
 
 pub struct Node {
@@ -52,6 +53,12 @@ impl Node {
             )
             .env("KXED_BENCH_TASK_EMIT", super::worker::emit_mode()?)
             .env(super::datasource::LEDGER_ENV, spec.ledger.to_string())
+            .env(
+                super::datasource::CONNECT_TIMEOUT_ENV,
+                spec.connect_timeout_ms
+                    .map(|millis| format!("{millis}ms"))
+                    .unwrap_or_default(),
+            )
             .env(HOST_ENV, launcher.host(index)?.to_string())
             .stdio(Stdio::piped(), Stdio::piped(), Stdio::inherit())
             .spawn()?;

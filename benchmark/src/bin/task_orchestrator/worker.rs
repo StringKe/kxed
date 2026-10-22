@@ -1,6 +1,6 @@
 use super::datasource::events::{self, Event};
 use super::datasource::handler::{self, Settled};
-use super::datasource::{ledger, LEASE_MS, LEDGER_ENV};
+use super::datasource::{ledger, CONNECT_TIMEOUT_ENV, LEASE_MS, LEDGER_ENV};
 use super::sustained::run::WindowSample;
 use super::sustained::{self, Sustained, Window};
 use super::{resources, workload};
@@ -95,6 +95,12 @@ pub async fn run() -> Result<(), String> {
             .map_err(|error| error.to_string())?
     } else {
         loader
+    };
+    let loader = match std::env::var(CONNECT_TIMEOUT_ENV) {
+        Ok(timeout) if !timeout.is_empty() => loader
+            .with_override("tasks.storage.connect_timeout", timeout)
+            .map_err(|error| error.to_string())?,
+        _ => loader,
     };
     let running = App::new()
         .config(loader)

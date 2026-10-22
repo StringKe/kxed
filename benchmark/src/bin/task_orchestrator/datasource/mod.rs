@@ -6,6 +6,7 @@ mod endpoint;
 pub mod events;
 pub mod handler;
 pub mod ledger;
+mod monitor;
 mod verdict;
 
 use super::exercise::{self, Case};
@@ -20,6 +21,10 @@ use std::time::Duration;
 
 pub const LABEL: &str = "TASK_DATASOURCE_PARTITION";
 pub const LEDGER_ENV: &str = "KXED_BENCH_TASK_LEDGER";
+pub const CONNECT_TIMEOUT_ENV: &str = "KXED_BENCH_TASK_CONNECT_TIMEOUT";
+/// Redis/Valkey 客户端在 Linux 上把 `TCP_USER_TIMEOUT` 设为 `connect_timeout`；进程 2 取得长于切断，
+/// 切断期间写进连接的结算由内核在恢复后重传送达，而不是随连接中止被丢弃。
+const STRETCHED_CONNECT_MS: u64 = 30_000;
 pub const NODES: usize = 3;
 pub const LEASE_MS: u64 = 3_000;
 const ISOLATED: usize = 2;
@@ -28,12 +33,19 @@ const HOLD_MS: u64 = 2 * LEASE_MS;
 /// 不写账本的那批只持有半个租期：在切断生效之后、租约失效之前返回，终态提交卡在断开的连接上。
 const LATE_HOLD_MS: u64 = LEASE_MS / 2;
 const TASKS: u64 = 8;
+/// 切断约 9s，重传退避在 6.2s 后翻到 12.6s 与 25.4s；留到第二次之后。
+const DELIVERY_LIMIT: Duration = Duration::from_secs(40);
 
 pub fn unsupported(launcher: &Launcher) -> Option<String> {
     if launcher.kind() != "docker" {
         return Some("datasource partition compares handler wall clocks across instances and needs the docker launcher, whose containers share one kernel clock".into());
     }
     launcher.partition_unsupported()
+}
+
+pub fn connect_timeout_ms(url: &str, index: usize) -> Option<u64> {
+    (index == ISOLATED && matches!(crate::fixture::backend(url), "redis" | "valkey"))
+        .then_some(STRETCHED_CONNECT_MS)
 }
 
 pub fn endpoint(url: &str) -> Result<SocketAddr, String> {
@@ -50,6 +62,7 @@ pub struct Scenario<'a> {
 
 impl Scenario<'_> {
     pub async fn run(&self, nodes: &mut Vec<Node>, case: Case) -> Result<(), String> {
+        let monitor = monitor::Monitor::start(self.url, self.endpoint).await?;
         let pids = exercise::launch(self.launcher, self.url, self.fixture, nodes, case).await?;
         let ids = nodes[ISOLATED].ledger_submit(TASKS, HOLD_MS, true).await?;
         let late_ids = nodes[ISOLATED]
@@ -71,6 +84,7 @@ impl Scenario<'_> {
             },
             Err(error) => Err(format!("cut datasource: {error}")),
         };
+        let heal_requested = events::now_micros();
         let healed = self.launcher.isolate_endpoint(ISOLATED, None);
         let healed_at = events::now_micros();
         let (outcomes, late_outcomes) = outcomes?;
@@ -103,8 +117,18 @@ impl Scenario<'_> {
             &none,
         )
         .map_err(|error| format!("isolated instance after heal: {error}"))?;
-        // 切断期间写进连接的旧续租、检查点或结算可能在恢复后才到达存储，留一个租期让它们落地后再读终态与账本。
-        tokio::time::sleep(Duration::from_millis(LEASE_MS)).await;
+        // 切断期间写进连接的旧续租、检查点或结算在恢复后才到达存储：Redis/Valkey 等 MONITOR 看到结算送达，
+        // SQL 后端看不到送达，留一个租期让它们落地后再读终态与账本。
+        let delivered = match &monitor {
+            Some(monitor) => {
+                let client = self.launcher.host(ISOLATED)?;
+                Some(late_delivery(monitor, client, &late_ids, heal_requested).await?)
+            }
+            None => {
+                tokio::time::sleep(Duration::from_millis(LEASE_MS)).await;
+                None
+            }
+        };
         if nodes[0].ledger_outcomes(&ids).await? != outcomes
             || nodes[0].ledger_outcomes(&late_ids).await? != late_outcomes
         {
@@ -145,6 +169,8 @@ impl Scenario<'_> {
                 "max_revoke_after_cut_micros": summary.max_revoke_after_cut_micros,
                 "min_handover_gap_micros": summary.min_handover_gap_micros,
                 "isolated_storage_errors": errors,
+                "late_finish_deliveries": delivered.as_ref().map(|(count, _)| count),
+                "first_late_finish": delivered.map(|(_, first)| first),
             })
         );
         exercise::wait_cluster(nodes, NODES).await?;
@@ -172,6 +198,33 @@ async fn held(node: &mut Node) -> Result<(), String> {
     .map_err(|_| {
         "isolated instance did not start any of its own ledger Tasks within one lease".to_string()
     })?
+}
+
+/// 等进程 2 在切断期间发出的结算在恢复后送达服务器；TCP 重传退避使送达晚于恢复数秒。
+async fn late_delivery(
+    monitor: &monitor::Monitor,
+    client: std::net::IpAddr,
+    late_ids: &[String],
+    heal_requested: u64,
+) -> Result<(usize, kxed::serde_json::Value), String> {
+    let waited = tokio::time::timeout(DELIVERY_LIMIT, async {
+        loop {
+            let found = monitor.deliveries(client, "finish", late_ids, heal_requested);
+            if let Some(first) = found.first() {
+                return (found.len(), first.clone());
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+    })
+    .await;
+    let (count, first) = waited.map_err(|_| {
+        format!("harness: no finish the isolated instance sent during the cut reached the datasource within {DELIVERY_LIMIT:?} after the heal")
+    })?;
+    let line: String = first.line.chars().take(400).collect();
+    Ok((
+        count,
+        kxed::serde_json::json!({"after_heal_micros": first.at_micros.saturating_sub(heal_requested), "client": first.client.to_string(), "command": line}),
+    ))
 }
 
 /// 场景前提而非框架判据：切断生效时进程 2 的 handler 还没走到副作用，否则账本里会有切断前合法写下的一行。

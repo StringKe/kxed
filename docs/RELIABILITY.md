@@ -195,9 +195,12 @@ C6 全能力混合负载由 `cargo xtask mixed-cluster` 运行，对象与 C2 �
 5. 进程 2 的 `kxed_task_storage_error_total{operation="renew"}` 大于 0，证明切断确实落到了它的 Task 存储。
 6. 恢复后进程 2 不重启，再提交并读回 32 个 Task；过一个租期后重读终态，结果不变，迟到的续租、检查点与结算没有改写结果。
 7. Fabric 重新汇合。
-8. 不写账本的那批里，凡是切断期间在进程 2 上返回的 Task，终态都来自接管方（另一个 pid、更大的 attempt），恢复后进程 2 上不再有它们的活动。至少有一个这样的 Task 是场景前提，与第 1 条同类，不成立时判 harness 失败，不是框架判据。切断期间发出的终态提交在恢复后是否送达存储，客户端看不到，这一条只以终态作证据，缺口见[已知问题](KNOWN-ISSUES.md#datasource-partition-late-settle)。
+8. 不写账本的那批里，凡是切断期间在进程 2 上返回的 Task，终态都来自接管方（另一个 pid、更大的 attempt），恢复后进程 2 上不再有它们的活动。至少有一个这样的 Task 是场景前提，与第 1 条同类，不成立时判 harness 失败，不是框架判据。切断期间发出的终态提交在恢复后是否送达存储，客户端看不到，这一条只以终态作证据，送达由第 9 条在服务器侧核对。
+9. Redis 与 Valkey 上，第 8 条那批 Task 里进程 2 在切断期间写进连接的 `finish` 脚本调用，必须在恢复后 40s 内出现在控制进程对数据源开的 `MONITOR` 里，来源是进程 2 的地址、参数带它的旧租约；之后重读的终态与恢复前相同，即租约条件挡下了这次迟到的结算。没有看到送达判 harness 失败。
 
-通过时输出 `TASK_DATASOURCE_PARTITION PASS`，`TASK_DATASOURCE_PARTITION {...}` 行记录切断生效耗时、撤销滞后与最小接管间隔。PostgreSQL、MySQL、TiDB、Redis 与 Valkey 各运行一次。`cargo xtask reliability --only task-partition` 依次运行 `--partition` 与 `--datasource-partition`。
+第 9 条要让写进连接的命令活过切断：Linux 上 Fred 连接的 `TCP_USER_TIMEOUT` 取 `tasks.storage.connect_timeout`，默认 5s 短于约 9s 的切断，内核会中止连接、丢掉未确认的数据，所以 Redis 与 Valkey 上进程 2 的 `connect_timeout` 设为 30s，其余进程保持默认。SQL 后端的终态提交是事务，BEGIN 往返之后才发 UPDATE，切断期间的结算停在开事务处，调用方放弃后 UPDATE 不再发出；[第 49 轮 R 段记录](verification/2026-10-14-d74d980b-r49-wave-r.md#复跑结果)在 PostgreSQL 上开 `log_statement = 'mod'` 核对过恢复后没有这样的 UPDATE 送达，第 9 条只在 Redis 与 Valkey 上判定。
+
+通过时输出 `TASK_DATASOURCE_PARTITION PASS`，`TASK_DATASOURCE_PARTITION {...}` 行记录切断生效耗时、撤销滞后与最小接管间隔，Redis 与 Valkey 上另记送达的迟到结算数（`late_finish_deliveries`）与第一条送达的命令。PostgreSQL、MySQL、TiDB、Redis 与 Valkey 各运行一次。`cargo xtask reliability --only task-partition` 依次运行 `--partition` 与 `--datasource-partition`。
 
 ## D-F dispatch 执行进程故障
 

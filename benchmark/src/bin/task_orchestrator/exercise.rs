@@ -74,6 +74,10 @@ pub async fn launch(
             seed,
             scheduling_enabled: case.scheduler.is_none_or(|scheduler| scheduler == index),
             ledger: case.ledger,
+            connect_timeout_ms: case
+                .ledger
+                .then(|| super::datasource::connect_timeout_ms(url, index))
+                .flatten(),
         };
         nodes.push(Node::spawn(launcher, index, &spec)?);
     }
