@@ -2,6 +2,7 @@ use super::*;
 use crate::{Html, LiveError};
 use serde_json::json;
 use std::collections::HashSet;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 struct Inbox;
@@ -86,6 +87,50 @@ async fn topic_auth_rechecks_the_store_on_every_reconnect() {
         runtime.mount("/inbox", None, alice).await,
         Err(MountError::PrivateTopicUnauthorized)
     ));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn topic_auth_on_reconnect_runs_outside_the_page_lock() {
+    let entered = Arc::new(tokio::sync::Notify::new());
+    let release = Arc::new(tokio::sync::Notify::new());
+    let reconnecting = Arc::new(AtomicBool::new(false));
+    let runtime = LivecellRuntime::default();
+    let (signal, gate, armed) = (entered.clone(), release.clone(), reconnecting.clone());
+    runtime.set_topic_authorizer(crate::TopicAuthorizer::new(move |_, _| {
+        let (signal, gate, armed) = (signal.clone(), gate.clone(), armed.clone());
+        async move {
+            if armed.load(Ordering::Acquire) {
+                signal.notify_one();
+                gate.notified().await;
+            }
+            Ok(true)
+        }
+    }));
+    runtime.page("/inbox", || Inbox).unwrap();
+    let alice = Viewer::authenticated("alice");
+    let mounted = runtime.mount("/inbox", None, alice.clone()).await.unwrap();
+
+    reconnecting.store(true, Ordering::Release);
+    let connecting = {
+        let (runtime, message) = (runtime.clone(), connect_message(&mounted));
+        tokio::spawn(async move { runtime.connect(message, &alice).await })
+    };
+    entered.notified().await;
+    let cell = runtime
+        .inner
+        .pages
+        .lock()
+        .unwrap()
+        .get(&mounted.page)
+        .cloned()
+        .expect("the page is registered");
+    let shared = cell.shared();
+    assert!(
+        shared.try_lock().is_ok(),
+        "the page lock is free while the authorizer awaits"
+    );
+    release.notify_one();
+    assert!(connecting.await.unwrap().is_ok());
 }
 
 #[tokio::test]

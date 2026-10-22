@@ -66,6 +66,11 @@ impl TopicIndex {
         }
     }
 
+    /// mount 时登记的 topic；page 已摘除时为空，connect 随后在页锁内按退役处理。
+    pub(super) fn topics_of(&self, page: &str) -> Vec<String> {
+        self.by_page.get(page).cloned().unwrap_or_default()
+    }
+
     pub(super) fn clear(&mut self) {
         self.subscribers.clear();
         self.by_page.clear();

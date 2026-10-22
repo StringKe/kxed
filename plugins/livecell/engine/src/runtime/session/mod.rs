@@ -122,9 +122,26 @@ impl LivecellRuntime {
             .get(&message.page)
             .cloned();
         // 与命令同样先比对不可变凭据再限期等页锁；connect 不占每 page 的排队名额。
+        // topic 在 mount 后不变，从 topic 索引读出后在页锁外鉴权，回调查库期间同页命令照常执行。
+        let topics = self
+            .inner
+            .topics
+            .lock()
+            .expect("Livecell topics")
+            .topics_of(&message.page);
         let page_state = match &page {
             Some(page) => {
                 page.authorize(&message.connection, &message.csrf, viewer)?;
+                let authorizer = self
+                    .inner
+                    .topic_authorizer
+                    .lock()
+                    .expect("Livecell topic authorizer")
+                    .clone();
+                let deadline = tokio::time::Instant::now() + self.inner.config.command_timeout;
+                if !topics_allowed(&authorizer, viewer, &topics, deadline).await {
+                    return Err(RuntimeError::Unauthorized);
+                }
                 let state = self.lock_bounded(page, &message.page).await?;
                 Some(state).filter(|state| !state.retired)
             }
@@ -140,22 +157,16 @@ impl LivecellRuntime {
             }
             return Err(RuntimeError::PageNotFound);
         };
+        // 页锁外鉴权的是索引里的 topic，与页内保存的不一致说明索引已失效，按拒绝处理。
+        if page_state.topics != topics {
+            return Err(RuntimeError::Unauthorized);
+        }
         // 凭据相符而 revision 分叉不是越权：浏览器据此重挂成与服务端一致的新 page。
         if page_state.revision != message.revision {
             return Err(RuntimeError::Revision {
                 expected: page_state.revision,
                 actual: message.revision,
             });
-        }
-        let authorizer = self
-            .inner
-            .topic_authorizer
-            .lock()
-            .expect("Livecell topic authorizer")
-            .clone();
-        let deadline = tokio::time::Instant::now() + self.inner.config.command_timeout;
-        if !topics_allowed(&authorizer, viewer, &page_state.topics, deadline).await {
-            return Err(RuntimeError::Unauthorized);
         }
         // 首屏之后、本页还没有推送接收方时完成的 mount 期加载：整页渲染随 connect 回执补发。
         let loaded = page_state

@@ -1056,7 +1056,7 @@ page 在 mount 声明 topic subscription，底座在认证后授权。显式 pag
 
 ### topic 授权
 
-page 的 topic 由 `TopicAuthorizer` 判定。它收 async 闭包 `|viewer: Viewer, topic: String| async move { Ok::<bool, LiveError>(..) }`，可以查库；mount 时与每次 WebSocket connect（含断线后的重连）都 await 它，page 的全部 topic 放行才算通过。回调返回 `Err`、panic，或超过期限（mount 是 mount 的期限，connect 是 `command_timeout`）都按拒绝处理，mount 回 403，connect 回 `Unauthorized`。
+page 的 topic 由 `TopicAuthorizer` 判定。它收 async 闭包 `|viewer: Viewer, topic: String| async move { Ok::<bool, LiveError>(..) }`，可以查库；mount 时与每次 WebSocket connect（含断线后的重连）都 await 它，page 的全部 topic 放行才算通过。connect 在比对 connection 与 CSRF 之后、取页锁之前 await 它，回调查库期间同一 page 的命令照常执行。回调返回 `Err`、panic，或超过期限（mount 是 mount 的期限，connect 是 `command_timeout`）都按拒绝处理，mount 回 403，connect 回 `Unauthorized`。
 
 | 应用的装配 | 判定规则 |
 | --- | --- |
