@@ -64,6 +64,11 @@ impl FlyDatabaseAccountPlugin {
         self.with_accounts(|accounts| accounts.with_operators(operators))
     }
 
+    /// 同 [`FlyAccountPlugin::with_registration`]：打开 `{base}/register` 自助注册页。
+    pub fn with_registration(self) -> Self {
+        self.with_accounts(FlyAccounts::open_registration)
+    }
+
     /// 账户句柄已交给内嵌的 `AuthPlugin` 作 validator，改动后按 `assemble` 重建，两边拿到同一份。
     fn with_accounts(mut self, change: impl FnOnce(FlyAccounts) -> FlyAccounts) -> Self {
         let accounts = Arc::make_mut(&mut self.routes.accounts);

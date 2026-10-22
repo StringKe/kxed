@@ -16,7 +16,12 @@ impl FlyAccounts {
     }
 
     pub(in crate::fly) fn route_paths(&self) -> impl Iterator<Item = String> + '_ {
-        crate::fly::http::routes().map(|action| self.path(action))
+        crate::fly::http::routes(self).map(|action| self.path(action))
+    }
+
+    /// `with_registration` 打开了 `{base}/register`。
+    pub(in crate::fly) fn signup_open(&self) -> bool {
+        self.self_signup
     }
 
     pub(crate) fn home(&self, tenant: Option<&str>) -> String {

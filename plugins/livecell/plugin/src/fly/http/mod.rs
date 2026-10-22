@@ -35,9 +35,17 @@ const SESSION_ACTIONS: [&str; 7] = [
     "totp-disable",
 ];
 
+/// `with_registration` 打开的自助注册页，同样匿名可达。
+const REGISTER: &str = "register";
+
 /// 账户路由的唯一清单：路由表与匿名登记都从这里取，按精确路径登记，账户路由之下与前缀下应用自己挂的路由不随之放开。
-pub(super) fn routes() -> impl Iterator<Item = &'static str> {
-    ENTRY_PAGES.into_iter().chain(SESSION_ACTIONS)
+pub(super) fn routes(accounts: &FlyAccounts) -> impl Iterator<Item = &'static str> {
+    entry_pages(accounts).chain(SESSION_ACTIONS)
+}
+
+fn entry_pages(accounts: &FlyAccounts) -> impl Iterator<Item = &'static str> {
+    let register = accounts.signup_open().then_some(REGISTER);
+    ENTRY_PAGES.into_iter().chain(register)
 }
 
 /// 登录后才有意义、带 GET 页面的账户路由；`logout` 与 `tenant` 的 GET 是 Panel 顶栏菜单链到的确认页。
@@ -45,7 +53,7 @@ const SESSION_PAGES: [&str; 3] = ["profile", "logout", "tenant"];
 
 /// `routes` 命令列出的账户路由，方法与 [`router`] 挂载的一致：页面 GET 加表单 POST，其余动作只有 POST。
 pub(super) fn route_table(accounts: &FlyAccounts) -> Vec<RouteInfo> {
-    let pages = ENTRY_PAGES.into_iter().chain(SESSION_PAGES);
+    let pages = entry_pages(accounts).chain(SESSION_PAGES);
     let actions = SESSION_ACTIONS
         .into_iter()
         .filter(|action| !SESSION_PAGES.contains(action));
@@ -68,6 +76,11 @@ pub(super) fn router(accounts: Arc<FlyAccounts>, limit: usize) -> Router {
         .route(&accounts.path("profile"), get(pages::profile))
         .route(&accounts.path("logout"), get(pages::logout))
         .route(&accounts.path("tenant"), get(switch::confirm));
+    #[cfg(feature = "fly-seaorm")]
+    if accounts.signup_open() {
+        let page = get(actions::register::page).post(actions::register::submit);
+        router = router.route(&accounts.path(REGISTER), page);
+    }
     for action in SESSION_ACTIONS {
         router = router.route(
             &accounts.path(action),
@@ -246,9 +259,9 @@ async fn recover(
     }
 }
 
-/// 登录与两步验证页各自有 GET 页面，其余动作的表单都在账户页上。
+/// 登录、两步验证与注册页各自有 GET 页面，其余动作的表单都在账户页上。
 fn form_page(accounts: &FlyAccounts, path: &str) -> String {
-    ["login", "challenge"]
+    ["login", "challenge", REGISTER]
         .into_iter()
         .map(|page| accounts.path(page))
         .find(|page| page == path)

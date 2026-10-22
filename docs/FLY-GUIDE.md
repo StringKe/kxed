@@ -1069,16 +1069,17 @@ async fn invite(ctx: AppCtx, viewer: RequestViewer, Path(tenant): Path<String>, 
 
 未登录是 401 `unauthorized`；viewer 不属于账户所属 guard，或凭据是 abilities 不含 `*` 的 token（收窄的 token 不带租户角色）时是 403 `fly_account_denied`，越权同为这个 code，文案说明权限不足、什么都没改。
 
-开放自助注册时同样写一个 handler，它没有登录者，用不带调用者的 `admin()?` 只开户，不加入任何租户。`admin()` 不核对调用者，把匿名注册者加进一个已有的共享租户，等于把这个租户的数据开放给所有人；新账户登录后没有租户，由租户管理员经上面的邀请接口加入。路径写进 `auth.anonymous_paths`（`auth.default_policy` 缺省 `required`，否则匿名请求是 401）；按来源限流：handler 收参数 `source: ClientIp`，取 `let limiter = ctx.rate_limiter()?;` 与 `let key = source.bucket().to_string();`，再 `limiter.check(&SIGNUP_QUOTA, &key).await?`。`rate_limiter()` 来自 `kxed::prelude` 已引入的 `AppCtxRateLimiter`，额度常量的类型 `RateQuota` 从 `kxed::plugins::security` 引入。可编译、带用例的写法在 [fly-tenant 示例的 signup.rs](../examples/fly-tenant/src/signup.rs)，路由挂在 `/api/signup`，主体是：
+开放自助注册时在账户 plugin 上加一行 `.with_registration()`（写在 `FlyAccountPlugin::seaorm(..)?` 之后），`/account/register` 页面随之匿名可达，登录页出现「Create an account」链接；不加这一行就没有这条路由。注册页收用户名、密码与确认密码，与登录占同一份来源额度，开户后直接登录并轮换 session ID。新账户不加入任何租户：把匿名注册者加进一个已有的共享租户，等于把这个租户的数据开放给所有人；新账户登录后落到账户页，由租户管理员经上面的邀请接口加入。规则全文见 [FLY 的自助注册](FLY.md#自助注册)。
 
-<!-- 不编译：handler 主体，SIGNUP_QUOTA 是 RateQuota 常量，key 是 source.bucket().to_string()；可编译版本见 examples/fly-tenant/src/signup.rs -->
+SPA 或移动端要 JSON 注册时写一个匿名 handler，调同一个入口 `FlyAccounts::register`，它在一处完成来源限流、开户与 cookie 登录。路径写进 `auth.anonymous_paths`（`auth.default_policy` 缺省 `required`，否则匿名请求是 401），handler 再收一个 `session: Session` 参数（`kxed::plugins::session::Session`）。可编译、带用例的写法在 [fly-tenant 示例的 signup.rs](../examples/fly-tenant/src/signup.rs)，路由挂在 `/api/signup`，主体是：
+
+<!-- 不编译：handler 主体，session 是 handler 参数，signup 是请求体；可编译版本见 examples/fly-tenant/src/signup.rs -->
 ```rust,ignore
-limiter.check(&SIGNUP_QUOTA, &key).await?;
-let admin = accounts.admin()?;
-let user = admin.create_user(NewAccount { username: &signup.username, display_name: &signup.username, password: &signup.password }).await?;
+let accounts = ctx.fly_accounts()?;
+let id = accounts.register(&session, ctx.client_ip(), &signup.username, &signup.password).await?;
 ```
 
-成功是 201 并返回账户 id，用户名被占用是 409 `username_taken`，密码太短是 422 `password_too_short`，超限是 429 并带 `Retry-After`。
+成功是 201 并返回账户 id，这个 session 随即已登录；用户名被占用是 409 `username_taken`，密码太短是 422 `password_too_short`，超限是 429 并带 `Retry-After`。
 
 部署后用命令开设运维租户与运维账户，这个人登录后打开 `/t/ops/users`：
 

@@ -433,7 +433,7 @@ JWT 的签名与验签使用 ring，与 TLS 共用同一份密码学库，featur
 
 ## 不提供的能力
 
-认证不提供密码重置、邮箱验证与邮件 MFA（以邮件验证码做两步验证）。框架不发送邮件，不保存重置令牌或验证码，不定义对应的路由、表单与存储。Fly 账户流程只覆盖登录、已登录用户用当前密码修改密码、TOTP 与租户切换，见 [Fly](FLY.md#账户与会话)。账户恢复不经邮件，由运维按账户来源用命令完成：
+认证不提供密码重置、邮箱验证与邮件 MFA（以邮件验证码做两步验证）。框架不发送邮件，不保存重置令牌或验证码，不定义对应的路由、表单与存储。Fly 账户流程只覆盖登录、可选的自助注册（用户名与密码，不收邮箱，见 [Fly 的自助注册](FLY.md#自助注册)）、已登录用户用当前密码修改密码、TOTP 与租户切换，见 [Fly](FLY.md#账户与会话)。账户恢复不经邮件，由运维按账户来源用命令完成：
 
 | 账户来源 | 忘记密码 | 丢了验证器又用完恢复码 | 收回账户 | 查账户 id（`auth session list` 与 `auth session revoke` 的 subject） |
 | --- | --- | --- | --- | --- |
@@ -456,7 +456,7 @@ JWT 的签名与验签使用 ring，与 TLS 共用同一份密码学库，featur
 
 cookie 登录要求 `HttpOnly` 和 path `/`，生产环境启用 `Secure`。使用 cookie 的修改操作必须有 CSRF 验证：注册 `SecurityPlugin` 时它默认对非安全方法做无状态 CSRF 判定（Fetch Metadata 加 Origin，见 [`SPEC.md` 第 3.2 节](SPEC.md#32-官方插件和请求-pipeline)）；不注册它或要支持不发 `Origin` 的旧浏览器时，用 `SessionPlugin` 的同步器令牌（`CsrfToken`、`RequireCsrfHeader`、`verify_csrf`，见 [Session README](../plugins/session/README.md#csrf-token)），`login` 轮换 session 后 token 作废。同步器令牌不覆盖 WebSocket 升级：不注册 `SecurityPlugin` 时 cookie 认证的 WebSocket 路由没有 Origin 校验，有这类路由的应用要注册它；部署时设 `server.http.allow_without_security` 也不会补上这两项，见 [SECURITY.md](../SECURITY.md#http-与-websocket-默认防线)。AuthSessions 只提供身份 API，不从任意自定义路由推断 CSRF 策略。Fly 原生账户表单与 Livecell 协议另有自己的 CSRF token。
 
-凭据验证、来源及账户限流、持久化 TOTP 与恢复码原子消费由业务和入口安全层负责；凡是校验 TOTP 码或恢复码的入口（登录的两步验证、启用确认、停用）都要计入同一份每账户失败计数，密码复核成功不能清零它。密码登录的账户维度计数不能做成整账户硬锁：外人从分散来源连错就能触发它，硬锁只落在出过错的来源或已通过密码的两步验证上。Fly 参考实现的口径与剩余风险见 [Fly 账户合同](FLY.md#账户与会话)。
+凭据验证、来源及账户限流、持久化 TOTP 与恢复码原子消费由业务和入口安全层负责；开放自助注册的入口要与登录共用同一份来源额度，否则同一来源能用注册的 409 无限次探测用户名，Fly 的注册页与 `FlyAccounts::register` 按这个口径计数；凡是校验 TOTP 码或恢复码的入口（登录的两步验证、启用确认、停用）都要计入同一份每账户失败计数，密码复核成功不能清零它。密码登录的账户维度计数不能做成整账户硬锁：外人从分散来源连错就能触发它，硬锁只落在出过错的来源或已通过密码的两步验证上。Fly 参考实现的口径与剩余风险见 [Fly 账户合同](FLY.md#账户与会话)。
 
 `with_accounts()` 账户表的 `login` 按 Fly 的（用户名, 来源）、来源、账户三维做法自带计数，与两步登录用同一个限流器；每次登录在查库之前原子地占一次来源额度 `SOURCE_QUOTA`，同一来源 60 秒内没成功的尝试满 20 次后查库之前就 429，并发请求也越不过这个数，成功的登录退回占的这一次。硬性额度是 `LOGIN_QUOTA`，按 guard、规整后的用户名与 `ClientIp` 来源（IPv6 按 /64）计，每分钟补 5 次、最多连续 5 次，满额 429 `rate_limited`；账户维度的 `ACCOUNT_LOGIN_QUOTA`（300 秒 50 次）满额后每个来源每 300 秒仍放行一次，并计入 `kxed_auth_login_limit_saturation_total{limit="account"}`；成功清零这两份计数。不存在的用户名只计入来源共用的一份 5 次额度。来源与路径的分档仍由应用在 `security.rate_limit.routes` 给登录与注册入口配，键的构成与剩余风险见 [auth README 的 SeaORM 账户表](../plugins/auth/README.md#seaorm-账户表)。
 

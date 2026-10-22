@@ -67,6 +67,16 @@ impl FlyAccountPlugin {
         FlyDatabaseAccountPlugin::new(Self::new(accounts), false)
     }
 
+    /// 打开 `{base}/register` 自助注册页，缺省关闭（没有这条路由）：用户名、密码与确认密码，提交经 [`FlyAccounts::register`] 占登录同一份来源额度、开户并登录，
+    /// 新账户不加入任何租户。账户 service 要是 `SeaOrmAccountService`，否则预检与 start 报配置错误。
+    #[cfg(feature = "fly-seaorm")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "fly-seaorm")))]
+    pub fn with_registration(mut self) -> Self {
+        let accounts = Arc::make_mut(&mut self.accounts);
+        *accounts = accounts.clone().open_registration();
+        self
+    }
+
     /// start 时合入主路由的账户路由；前缀来自构造参数 `FlyAccounts`，供 `routes` 命令列出。
     pub(crate) fn route_table(&self) -> Vec<RouteInfo> {
         http::route_table(&self.accounts)

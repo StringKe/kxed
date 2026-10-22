@@ -2,14 +2,16 @@
 //! 换密钥后的重新加密在 `rekey`。
 //! 登录页之外的账户来源（初始化、从旧系统迁移、后台开户）都经管理面写入，密码哈希与密钥加密和登录路径用同一套实现。
 
+use super::limits::{self, MAX_SOURCE_FAILURES};
 use super::password::MIN_PASSWORD_CHARS;
 use super::tables::{login_limit, membership, recovery_code, tenant, user};
 use super::username::normalized;
 use super::{new_stamp, unavailable, SeaOrmAccountService};
 use crate::account::{
-    is_valid_account_name, is_valid_tenant_id, AccountAdmin, AccountError, AccountRecord,
-    AccountTenant, ManagerGuard, MemberRecord, NewAccount, TotpRekey,
+    is_valid_account_name, is_valid_tenant_id, AccountAdmin, AccountError, AccountPrincipal,
+    AccountRecord, AccountTenant, ManagerGuard, MemberRecord, NewAccount, TotpRekey,
 };
+use std::net::IpAddr;
 use sea_orm::sea_query::Table;
 use sea_orm::{
     ColumnTrait, ConnectionTrait, DbBackend, DbErr, EntityTrait, QueryFilter, Schema, Set, SqlErr,
@@ -101,6 +103,29 @@ impl SeaOrmAccountService {
     /// 返回新账户的 id，它就是 `Viewer::subject`。`password` 至少 `MIN_PASSWORD_CHARS` 个字符，否则返回 `PasswordRejected`；
     /// 用户名先 NFKC、转小写、去首尾空白再存，规整后已被占用返回 `UsernameTaken`，用户名或显示名不合 [`is_valid_account_name`] 返回 `InvalidName`。
     pub async fn create_user(&self, account: NewAccount<'_>) -> Result<i64, AccountError> {
+        Ok(self.insert_user(account).await?.0)
+    }
+
+    /// 自助注册：先占登录同一份来源额度 [`MAX_SOURCE_FAILURES`]，满额是 `RateLimited`，再按 `create_user` 开户，返回建立登录用的 principal。
+    /// 成功与失败都不退这一次：用户名被占用的 409 也计数，同一来源探测用户名与批量开户都受这一份上限约束。
+    pub async fn register(
+        &self,
+        account: NewAccount<'_>,
+        source: Option<IpAddr>,
+    ) -> Result<AccountPrincipal, AccountError> {
+        let bucket = limits::source_bucket(source);
+        let admitted = limits::reserve(&self.db, &bucket, MAX_SOURCE_FAILURES).await;
+        if !admitted.map_err(unavailable)? {
+            return Err(AccountError::RateLimited);
+        }
+        let (id, stamp) = self.insert_user(account).await?;
+        Ok(AccountPrincipal {
+            subject: id.to_string(),
+            security_stamp: stamp,
+        })
+    }
+
+    async fn insert_user(&self, account: NewAccount<'_>) -> Result<(i64, String), AccountError> {
         let username = normalized(account.username);
         if !is_valid_account_name(&username) || !is_valid_account_name(account.display_name) {
             return Err(AccountError::InvalidName);
@@ -111,7 +136,7 @@ impl SeaOrmAccountService {
             username: Set(username),
             display_name: Set(account.display_name.to_owned()),
             password_hash: Set(hash),
-            stamp: Set(stamp),
+            stamp: Set(stamp.clone()),
             disabled: Set(false),
             challenge_failures: Set(0),
             challenge_window: Set(0),
@@ -125,7 +150,7 @@ impl SeaOrmAccountService {
             .exec(&self.db)
             .await
             .map_err(taken_or_unavailable)?;
-        Ok(inserted.last_insert_id)
+        Ok((inserted.last_insert_id, stamp))
     }
 
     /// 按规整后的用户名查找，全角半角、大小写与首尾空白不影响结果。

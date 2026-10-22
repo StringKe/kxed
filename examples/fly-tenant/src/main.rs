@@ -40,6 +40,7 @@ fn build_app(loader: ConfigLoader) -> kxed::Result<App> {
     let accounts = FlyAccountPlugin::seaorm("/account", "/t/{tenant}/orders")?
         .with_roles::<roles::Roles>()
         .with_operators(operators)
+        .with_registration()
         .with_panels(move |ready| {
             let accounts = ready.accounts();
             let orders = orders::Orders::new(ready.connection(), accounts.clone())?;

@@ -92,7 +92,12 @@ target/debug/kxed-example-fly-tenant fly user disable bob
 
 页面之外另有一个 JSON 接口 `POST /api/t/{tenant}/invite`（`src/invite.rs`），请求体 `{"username": "carol", "role": "member"}`：handler 用参数 `RequestViewer` 取登录者，经 `admin_of`（`actor_of` 取调用者再交给 `admin_for`）按成员页同一组上限加入成员。未登录 401；别的用户体系、不是这个租户的 admin，或凭据是 abilities 不含 `*` 的 token 时是 403 `fly_account_denied`；成功 204。
 
-另一个 JSON 接口 `POST /api/signup`（`src/signup.rs`）是自助注册，请求体 `{"username": "erin", "password": "..."}`，与下面的 JSON 登录一起写在 `config/auth.toml` 的 `anonymous_paths`。handler 用不带调用者的 `admin()` 只开户，不加入任何租户：把匿名访客加进 acme 这类承载业务数据的租户，等于把这个租户的订单开放给所有人。新账户登录后没有租户，打不开任何后台页，由租户管理员经上面的 invite 接口加入。按 `ClientIp` 限流，每个来源每分钟补 1 次、最多攒 3 次；缺省的进程内后端按进程计数，`security.rate_limit.backend = "redis"` 时全集群共享同一份额度。成功 201 返回账户 id，用户名被占用 409 `username_taken`，密码太短 422 `password_too_short`，超限 429 并带 `Retry-After`。注册只有开户一步写入，失败时不会留下半截的成员关系。
+自助注册有两个入口，都只开户、不加入任何租户：把匿名访客加进 acme 这类承载业务数据的租户，等于把这个租户的订单开放给所有人。新账户登录后没有租户，落在账户页，打不开任何后台页，由租户管理员经上面的 invite 接口加入。
+
+- 页面：`src/main.rs` 在账户 plugin 上写了 `.with_registration()`，登录页下方的「Create an account」链到 `/account/register`，填用户名、密码与确认密码后直接登录。
+- JSON 接口 `POST /api/signup`（`src/signup.rs`），请求体 `{"username": "erin", "password": "..."}`，与下面的 JSON 登录一起写在 `config/auth.toml` 的 `anonymous_paths`。handler 调与页面同一个入口 `FlyAccounts::register`，成功 201 返回账户 id，这个 session 随即已登录。
+
+两个入口与登录页、JSON 登录共用账户库里同一份按来源的额度：同一来源 300 秒内的注册与失败登录合计 20 次，用户名被占用与密码太短也计数，满额后注册与登录都是 429 并带 `Retry-After`；额度存在账户库里，多进程共享。用户名被占用 409 `username_taken`，密码太短 422 `password_too_short`。注册只有开户一步写入，失败时不会留下半截的成员关系。
 
 给 SPA 与移动端的 JSON 登录是 `POST /api/login` 与 `POST /api/login/two-factor`（`src/login.rs`），用 `ctx.fly_two_factor()?` 的 `login` 与 `verify` 完成密码一步与 TOTP 一步，验过签发 bearer token，写法见 [Fly 合同的账户与会话](../../docs/FLY.md#账户与会话)。密码一步的请求体是 `{"username": "alice", "password": "...", "tenant": "acme"}`：没启用 TOTP 的 alice 直接得到 `{"token": ".."}`，启用了 TOTP 的 dave 得到 `{"two_factor": "<challenge>"}`，再把 `{"challenge": "..", "code": ".."}` 交给第二步换 token。凭据不符 401 `invalid_credentials`，码不符 401 `invalid_two_factor`；第二步的失败与登录页的两步验证共用账户库里的同一份计数。
 
@@ -112,7 +117,7 @@ alice 与 dave 用手动运行第一行存下的 `SEED_PASSWORD` 登录，不再
 
 `NN4GKZBNMZWHSLLUMVXGC3TUFVSGC5TF` 是 `src/seed.rs` 里 `DAVE_TOTP_SECRET` 的 base32 写法，没有 `oathtool` 时把它加进验证器 App，用 App 显示的 6 位码替换那一段。
 
-`src/tests.rs` 经应用的真实 router、认证中间件与限流器覆盖这些结局：signup 的 201、409、422 与带 `Retry-After` 的 429，invite 未登录的 401、收窄 token 与别的租户的 403，以及 alice 的 204；JSON 登录的 alice 直接得到 token、dave 先得到 challenge 再换 token、错误凭据 401；`src/orders/tests/signup.rs` 确认新账户在 acme 没有角色、读不到 acme 的订单。
+`src/tests.rs` 经应用的真实 router、认证中间件与限流器覆盖这些结局：signup 的 201（同一个 session 随即能打开账户页）、409、422 与带 `Retry-After` 的 429，invite 未登录的 401、收窄 token 与别的租户的 403，以及 alice 的 204；JSON 登录的 alice 直接得到 token、dave 先得到 challenge 再换 token、错误凭据 401；`src/orders/tests/signup.rs` 确认新账户在 acme 没有角色、读不到 acme 的订单。
 
 订单是 SeaORM 实体 `fly_orders`（`src/orders/entity.rs`）。新建、修改与删除走 `SeaOrmStore`：新建的 `DataScope` 固定租户与创建者，改删的 `DataScope` 在租户条件上再 `restrict`「创建者本人或本租户 admin」，admin 判定是写语句里的 `EXISTS` 子查询。先查权限再写的中间窗口里即使成员关系被撤销，写入也不会越权落地。列表与详情用同一实体按租户过滤，并经 `find_also_related` 带出创建者的显示名。
 

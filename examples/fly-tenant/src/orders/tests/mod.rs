@@ -34,6 +34,7 @@ async fn fixture() -> (Orders, People) {
         .await
         .unwrap()
         .with_password_params(params);
+    let accounts = Arc::new(accounts);
     for (id, name) in crate::seed::TENANTS {
         accounts.create_tenant(id, name).await.unwrap();
     }
@@ -59,6 +60,7 @@ async fn fixture() -> (Orders, People) {
         bob,
         carol,
         erin,
+        service: accounts.clone(),
     };
     let accounts = FlyAccounts::new("/account", "/t/{tenant}/orders", accounts)
         .unwrap()
@@ -72,6 +74,8 @@ struct People {
     bob: String,
     carol: String,
     erin: String,
+    /// `FlyAccounts` 背后的同一个 service，自助注册的用例直接调它的 `register`。
+    service: Arc<SeaOrmAccountService>,
 }
 
 fn viewer(subject: &str, tenant: &str) -> Viewer {

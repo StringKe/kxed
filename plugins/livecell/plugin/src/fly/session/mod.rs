@@ -14,7 +14,10 @@ use kxed_plugin_auth::{
 use kxed_plugin_session::Session;
 use std::sync::{Arc, OnceLock, RwLock};
 
+mod login;
 mod paths;
+#[cfg(feature = "fly-seaorm")]
+mod register;
 mod roles;
 
 pub use kxed_livecell_fly::account::FlyActor;
@@ -38,6 +41,7 @@ pub struct FlyAccounts {
     home: Arc<str>,
     guard: Option<GuardName>,
     registered: roles::Registration,
+    self_signup: bool,
     /// `FlyAccountPlugin::seaorm` 到 start 才有连接，service 在那时填入；`new` 构造时立即填入。
     service: Arc<OnceLock<SharedAccountService>>,
     installed: Arc<RwLock<Option<Arc<Installed>>>>,
@@ -90,6 +94,7 @@ impl FlyAccounts {
             home: Arc::from(home),
             guard: None,
             registered: roles::Registration::default(),
+            self_signup: false,
             service: Arc::new(OnceLock::new()),
             installed: Arc::new(RwLock::new(None)),
         })
@@ -157,7 +162,7 @@ impl FlyAccounts {
         Ok(())
     }
 
-    /// 不带调用者的管理面句柄，给命令、Seeder 与没有登录者的 handler（自助注册）；代登录者写入用 [`Self::admin_for`]，否则不按他的上限判定。
+    /// 不带调用者的管理面句柄，给命令、Seeder 与没有登录者的 handler（自助注册另有 `register`）；代登录者写入用 [`Self::admin_for`]，否则不按他的上限判定。
     /// 角色按本句柄上的 `with_roles` 登记核对。没有管理面的 service 是应用接线错误，500 `fly_admin_unsupported`，文案指向带管理面的参考实现。
     pub fn admin(&self) -> Result<FlyAdmin<'_>, AppErr> {
         let service = self.service().map_err(super::account_error_of)?;

@@ -59,7 +59,7 @@ fn login_form(
     remember: bool,
 ) -> AccountPage {
     let t = |key: &str| words.t(key);
-    page.form(
+    let page = page.form(
         AccountForm::new(accounts.path("login"), t("fly-account-sign-in"))
             .primary()
             .input(
@@ -73,7 +73,21 @@ fn login_form(
                 t("fly-account-remember"),
                 remember,
             )),
-    )
+    );
+    // 登录页 GET 时认证层已存下原地址，注册完成后同样取出，链接不必再带 `return_to`。
+    if accounts.signup_open() {
+        page.child(link(accounts.path("register"), &t("fly-account-register-link")))
+    } else {
+        page
+    }
+}
+
+pub(super) fn link(href: String, label: &str) -> Content {
+    HtmlA::new()
+        .class("kxed-link")
+        .href(href)
+        .child(Content::text(label))
+        .to_html()
 }
 
 pub(super) async fn challenge(
@@ -127,7 +141,7 @@ pub(super) async fn challenge_response(
 
 #[derive(Deserialize)]
 pub(super) struct Back {
-    return_to: Option<String>,
+    pub(super) return_to: Option<String>,
 }
 
 /// 后台顶栏菜单的退出入口：Livecell 页面拿不到账户表单的 CSRF token，GET 只给确认表单，退出仍由 POST 完成。
@@ -166,11 +180,7 @@ pub(super) fn back_link(
     let href = return_to
         .and_then(|path| accounts.return_path(path))
         .unwrap_or_else(|| accounts.home(viewer.tenant()));
-    HtmlA::new()
-        .class("kxed-link")
-        .href(href)
-        .child(Content::text(&words.t("fly-account-back-to-panel")))
-        .to_html()
+    link(href, &words.t("fly-account-back-to-panel"))
 }
 
 pub(super) async fn render(page: AccountPage, session: &Session) -> Result<Response, Failure> {

@@ -1,10 +1,9 @@
 //! 自助注册只开户：新账户在 acme 没有角色，列表、详情与首页汇总都读不到 acme 的订单。
 
 use super::{block_on, fixture, order, viewer};
-use crate::signup::{register, Signup};
+use kxed::plugins::livecell::fly::account::NewAccount;
 use kxed::plugins::livecell::fly::{ResourceContract, ResourceErrorKind};
 use kxed::plugins::livecell::sdui::TableQuery;
-use kxed::plugins::security::RateLimiter;
 
 #[test]
 fn a_signed_up_account_reads_no_orders_of_an_existing_tenant() {
@@ -15,16 +14,15 @@ fn a_signed_up_account_reads_no_orders_of_an_existing_tenant() {
             .create(&alice, &order("A-1", "Acme order", 10))
             .await
             .unwrap();
-        let signup = Signup {
-            username: "frank".to_owned(),
-            password: "signup-test-password".to_owned(),
+        let account = NewAccount {
+            username: "frank",
+            display_name: "frank",
+            password: "signup-test-password",
         };
-        let limiter = RateLimiter::process_local();
-        let frank = register(&orders.accounts, &limiter, "203.0.113.7", &signup)
-            .await
-            .unwrap();
+        let source = "203.0.113.7".parse().ok();
+        let frank = people.service.register(account, source).await.unwrap();
 
-        let frank = viewer(&frank.to_string(), "acme");
+        let frank = viewer(&frank.subject, "acme");
         assert_eq!(orders.accounts.member_role_of(&frank).await.unwrap(), None);
         let listed = orders.records(&frank).load(&TableQuery::new()).await;
         assert!(listed.unwrap_err().is_forbidden());

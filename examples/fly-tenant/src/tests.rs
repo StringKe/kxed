@@ -3,7 +3,9 @@
 use crate::{build_app, invite, login, seed, signup};
 use kxed::config::SecretString;
 use kxed::plugins::auth::{LoginOptions, LoginStep};
-use kxed::plugins::livecell::fly::seaorm::account::{totp_code, STEP_SECONDS};
+use kxed::plugins::livecell::fly::seaorm::account::{
+    totp_code, MAX_SOURCE_FAILURES, STEP_SECONDS,
+};
 use kxed::plugins::livecell::Viewer;
 use kxed::prelude::*;
 use kxed::serde_json::{json, Value};
@@ -41,7 +43,7 @@ fn runtime() -> kxed::tokio::runtime::Runtime {
 }
 
 #[test]
-fn signup_is_anonymous_and_rate_limited_and_invite_needs_a_full_sign_in() {
+fn signup_is_anonymous_signs_in_and_rate_limited_and_invite_needs_a_full_sign_in() {
     let directory = tempfile::tempdir().unwrap();
     let loader = loader(directory.path());
     runtime().block_on(async {
@@ -52,11 +54,15 @@ fn signup_is_anonymous_and_rate_limited_and_invite_needs_a_full_sign_in() {
             .await
             .unwrap();
 
-        // 每个来源最多攒 3 次，占用的用户名与太短的密码也计数，第 4 次是 429。
+        // 注册成功后这个 session 已登录；注册与登录占同一份来源额度，成功、占用的用户名、太短的密码与不合规的用户名都计数，满额是 429。
+        let visitor = app.session_client();
         let account = json!({"username": "erin", "password": "signup-test-password"});
-        let created = app.post_json(signup::ROUTE, &account).await;
+        let created = visitor.post_json(signup::ROUTE, &account).await;
         created.assert_status(201);
         let erin: i64 = created.text().parse().unwrap();
+        visitor.get("/account/profile").await.assert_status(200);
+        let stranger = app.session_client().get("/account/profile").await;
+        assert_ne!(stranger.status(), 200, "only the signed-up session is signed in");
         app.post_json(signup::ROUTE, &account)
             .await
             .assert_status(409)
@@ -66,6 +72,13 @@ fn signup_is_anonymous_and_rate_limited_and_invite_needs_a_full_sign_in() {
             .await
             .assert_status(422)
             .assert_error_code("password_too_short");
+        let invalid = json!({"username": "bell\u{7}", "password": "signup-test-password"});
+        for _ in 3..MAX_SOURCE_FAILURES {
+            app.post_json(signup::ROUTE, &invalid)
+                .await
+                .assert_status(422)
+                .assert_error_code("fly_invalid_name");
+        }
         let frank = json!({"username": "frank", "password": "signup-test-password"});
         let limited = app.post_json(signup::ROUTE, &frank).await;
         limited.assert_status(429).assert_error_code("rate_limited");

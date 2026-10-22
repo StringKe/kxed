@@ -30,6 +30,8 @@ mod panel_access;
 #[cfg(feature = "fly-seaorm")]
 mod prompted_commands;
 mod public_paths;
+#[cfg(feature = "fly-seaorm")]
+mod register;
 mod remember;
 mod revocation;
 #[cfg(feature = "fly-seaorm")]

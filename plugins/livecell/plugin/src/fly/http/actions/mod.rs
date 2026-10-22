@@ -8,13 +8,14 @@ use axum::{
 };
 use forms::PostedForm;
 use kxed_livecell_fly::account::{AccountError, AccountLogin, AccountPrincipal};
-use kxed_plugin_auth::{AuthError, AuthPrincipal, LoginOptions};
 use kxed_plugin_session::Session;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
 mod landing;
 mod mutations;
+#[cfg(feature = "fly-seaorm")]
+pub(super) mod register;
 mod totp;
 
 pub(super) use mutations::account_action;
@@ -128,25 +129,25 @@ pub(super) async fn login(
     };
     match login {
         AccountLogin::Authenticated(principal) => {
-            match establish(&accounts, &session, principal, remember).await {
+            match accounts.establish(&session, principal, remember).await {
                 Ok(()) => {
                     let intended = landing::take_intended(&accounts, &session).await?;
                     Ok(redirect(
                         &landing::landing(&accounts, &session, intended).await?,
                     ))
                 }
-                Err(Failure(AccountError::InvalidCredentials)) => {
+                Err(AccountError::InvalidCredentials) => {
                     let username = fields.username.as_deref().unwrap_or("");
                     let error = Some(AccountError::InvalidCredentials);
                     pages::login_response(&accounts, &words, &session, username, remember, error)
                         .await
                 }
-                Err(failure) => Err(failure),
+                Err(error) => Err(Failure(error)),
             }
         }
         AccountLogin::Challenge(principal) => {
+            accounts.check_principal(&principal)?;
             let auth = &accounts.installed()?.auth;
-            validate_principal(&principal, auth.guard())?;
             // 挑战前的退出会清空 session，原地址改随挑战保存。
             let return_to = landing::take_intended(&accounts, &session).await?;
             auth.logout(&session).await?;
@@ -212,11 +213,14 @@ pub(super) async fn challenge(
             }
         }
     };
-    let established = establish(&accounts, &session, principal.clone(), pending.remember).await;
-    if let Err(Failure(AccountError::InvalidCredentials)) = established {
+    let established = accounts
+        .establish(&session, principal.clone(), pending.remember)
+        .await;
+    if let Err(AccountError::InvalidCredentials) = established {
         return Err(discard_pending(&session).await);
     }
-    if let Err(failure) = established {
+    if let Err(error) = established {
+        let failure = Failure(error);
         // 代码已被 service 消费；认证记录没写成时保留已通过的挑战，重试不再消耗新的代码。
         let verified = Pending {
             subject: principal.subject,
@@ -242,46 +246,6 @@ pub(super) async fn challenge(
     Ok(redirect(
         &landing::landing(&accounts, &session, return_to).await?,
     ))
-}
-
-/// 签发前 auth 经账户 validator 再核对一次 principal。service 接受凭据之后账户才被停用、删除或换了安全戳时是 `Unauthorized`：
-/// 这次输入的凭据已不再成立，与停用账户登录同为 `InvalidCredentials`，不是「登录已结束」；挑战页据此作废挑战。
-async fn establish(
-    accounts: &FlyAccounts,
-    session: &Session,
-    principal: AccountPrincipal,
-    remember: bool,
-) -> Result<(), Failure> {
-    let auth = &accounts.installed()?.auth;
-    validate_principal(&principal, auth.guard())?;
-    auth.login(
-        session,
-        AuthPrincipal::new(principal.subject).with_security_stamp(principal.security_stamp),
-        LoginOptions {
-            device: "browser".to_owned(),
-            remember,
-            ..LoginOptions::default()
-        },
-    )
-    .await
-    .map_err(|error| match error {
-        AuthError::Unauthorized => Failure(AccountError::InvalidCredentials),
-        error => Failure::from(error),
-    })?;
-    Ok(())
-}
-
-fn validate_principal(
-    principal: &AccountPrincipal,
-    guard: &kxed_core::GuardName,
-) -> Result<(), Failure> {
-    if kxed_core::Identity::new(guard.clone(), principal.subject.as_str(), "session").is_err()
-        || principal.security_stamp.is_empty()
-        || principal.security_stamp.len() > 256
-    {
-        return Err(Failure(AccountError::Unavailable));
-    }
-    Ok(())
 }
 
 fn redirect(path: &str) -> Response {
