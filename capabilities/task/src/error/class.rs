@@ -125,6 +125,7 @@ impl CallFailure for TaskControlError {
             Self::InvalidId(_) => "task_invalid_id",
             Self::TooLarge { .. } => "task_too_large",
             Self::LeaseLost => "task_lease_lost",
+            Self::SnoozeTooLong { .. } => "task_invalid_snooze",
             Self::Unsupported | Self::Codec => INTERNAL,
         }
     }
@@ -138,6 +139,7 @@ impl CallFailure for TaskControlError {
             | Self::InvalidLimit
             | Self::InvalidId(_)
             | Self::TooLarge { .. }
+            | Self::SnoozeTooLong { .. }
             | Self::Unsupported
             | Self::Codec => FailureClass::Settled,
         }

@@ -4,7 +4,7 @@ use crate::metrics::PanicStage;
 use crate::runtime::{run_before_deadline, Execution, RuntimeShared};
 use crate::{TaskCtx, TaskFuture, TaskMode, TaskRouteAdapter, TaskStatus};
 use kxed_core::{catch_handler_panic, CaughtPanic, FailureClass};
-use outcome::{attempt_class, attempt_outcome, attempt_progress, effective_timeout};
+use outcome::{attempt_class, attempt_control, attempt_outcome, effective_timeout};
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::time::Instant;
@@ -13,7 +13,7 @@ use tracing::Instrument;
 mod outcome;
 mod retry;
 pub(in crate::runtime) mod slow;
-use retry::{finish_attempt_timeout, finish_business, finish_retryable};
+use retry::{finish_attempt_timeout, finish_business, finish_retryable, snooze};
 
 pub(in crate::runtime) struct WorkerDone {
     entry: Arc<Entry>,
@@ -42,6 +42,14 @@ enum WorkerResult {
         class: FailureClass,
         ran: bool,
     },
+    /// 显式内存模式下 handler 调了 `snooze_for` 后返回 `Ok`。
+    Snoozed(Duration),
+}
+
+impl WorkerResult {
+    fn succeeded(&self) -> bool {
+        matches!(self, Self::Execution(Execution::Success(_)))
+    }
 }
 
 pub(in crate::runtime) struct WorkerHost {
@@ -81,7 +89,7 @@ pub(in crate::runtime) fn run_worker(
         let waited = waited.unwrap_or_else(|| entry.admitted_at.elapsed());
         let queue = entry.queue.unwrap_or(crate::DEFAULT_TASK_QUEUE);
         metrics.record_queue_wait(queue, entry.name, waited);
-        let progress = attempt_progress(&work);
+        let control = attempt_control(&work);
         let context = TaskCtx {
             id: entry.id,
             attempt: work.attempt,
@@ -92,7 +100,7 @@ pub(in crate::runtime) fn run_worker(
             idempotency_key: work.idempotency_key.clone(),
             app: crate::context::deadline::app_until(&app, work.context_deadline),
             actor: work.actor.clone(),
-            progress: Some(progress.clone()),
+            attempt_control: Some(control.clone()),
         };
         let runner = work.runner.clone();
         let payload = work.payload.clone();
@@ -163,7 +171,7 @@ pub(in crate::runtime) fn run_worker(
         };
         let elapsed = now.elapsed();
         if work.durable.is_none() {
-            work.progress = progress.saved();
+            work.progress = control.saved();
         }
         if let WorkerResult::Handoff { started } = result {
             // 同一 attempt 写回未开始并推迟一小段：释放后立刻重领只会再撞同一个停机中的目标。
@@ -177,6 +185,16 @@ pub(in crate::runtime) fn run_worker(
                     };
                 }
             }
+        }
+        if let Some(delay) = control.snoozed().filter(|_| result.succeeded()) {
+            result = match &work.durable {
+                // 写回失败时租约已撤销，交还前按登记的推迟检查点补写。
+                Some(lease) => {
+                    lease.retry(work.attempt, delay).await;
+                    WorkerResult::Cancelled
+                }
+                None => WorkerResult::Snoozed(delay),
+            };
         }
         let outcome = attempt_outcome(&result);
         if let Some(outcome) = outcome {
@@ -239,6 +257,7 @@ pub(in crate::runtime) fn finish_worker(shared: &RuntimeShared, done: WorkerDone
             shared.finish(done.entry, TaskStatus::Cancelled, StoredOutcome::Cancelled);
         }
         WorkerResult::AbsoluteDeadline => finish_deadline(shared, done.entry),
+        WorkerResult::Snoozed(delay) => snooze(shared, done.entry, done.work, delay),
         WorkerResult::AttemptTimeout => finish_attempt_timeout(shared, done.entry, done.work),
         WorkerResult::NotExecuted => finish_retryable(
             shared,

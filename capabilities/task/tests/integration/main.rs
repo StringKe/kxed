@@ -59,4 +59,5 @@ mod task_actor;
 mod task_affinity;
 mod task_checkpoint;
 mod task_output;
+mod task_snooze;
 mod task_telemetry;

@@ -14015,13 +14015,13 @@ rg -n 'SessionBackendOperation::|impl SessionBackend for|SqlSessionStore::migrat
 
 引入提交：Unreleased
 
-新增 `TaskCtx::checkpoint(&state)` 与 `TaskCtx::last_checkpoint::<S>()`：业务进度随执行信封写进 Task 记录，重试与接管后的 attempt 读回。执行信封格式由 6 升到 7，末尾多一项进度；SQL 的表结构、Redis 的键与字段布局不变，不需要迁移语句，启动时也不补列。前一个格式 6 照常读出，写回时升到格式 7；格式 5 的记录不再直接读出，按读不懂的格式处理。`TaskControlError` 新增 `TooLarge`、`LeaseLost`、`Unsupported` 与 `Codec` 四个变体，新 code `task_lease_lost`（503）。
+新增 `TaskCtx::checkpoint(&state)` 与 `TaskCtx::last_checkpoint::<S>()`：业务进度随执行信封写进 Task 记录，重试与接管后的 attempt 读回。执行信封格式由 6 升到 7，末尾多一项进度；SQL 的表结构、Redis 的键与字段布局不变，不需要迁移语句，启动时也不补列。前一个格式 6 照常读出，写回时升到格式 7；格式 5 的记录不再直接读出，按读不懂的格式处理。`TaskControlError` 新增检查点与推迟用的 `TooLarge`、`LeaseLost`、`Unsupported`、`Codec` 与 `SnoozeTooLong` 变体，新 code `task_lease_lost`（503）与 `task_invalid_snooze`（400）。
 
 | 改动 | 迁移 |
 |---|---|
 | 执行信封格式 6 -> 7：上一版 binary 读到格式 7 的记录不执行、不结算，租约到期交给其他进程 | 按顺序升级：先让待执行与重试中的 Task 跑完，停掉全部旧进程，再启动新版本，整批替换，不做逐台滚动；回退前同样先让在途 Task 跑完，否则写过检查点的记录在旧版本上停在领取 |
 | 格式 5 的残留记录（两个版本之前的 binary 写入）不再执行 | 升级前确认没有格式 5 的未结束记录；升级后用 `./app task list --foreign-format` 列出、`./app task cancel --foreign-format --force` 结束，需要时重新提交 |
-| `TaskControlError` 多了变体；它是 `#[non_exhaustive]`，带通配分支的 `match` 不受影响 | 按 code 分类处理错误的代码把 `task_lease_lost` 当作 503 确定未执行 |
+| `TaskControlError` 多了变体；它是 `#[non_exhaustive]`，带通配分支的 `match` 不受影响 | 按 code 分类处理错误的代码把 `task_lease_lost` 当作 503 确定未执行，`task_invalid_snooze` 当作 400 |
 
 ```bash
 rg -n 'ENVELOPE_FORMAT|TaskControlError::' -g '*.rs'

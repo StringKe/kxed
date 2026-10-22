@@ -5,17 +5,17 @@ use std::fmt::{Debug, Formatter};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Arc;
 use std::time::SystemTime;
+mod attempt;
 mod cancellation;
 pub(crate) mod deadline;
 mod origin;
-mod progress;
 #[cfg(test)]
 mod tests;
 
+pub(crate) use attempt::AttemptControl;
 pub(crate) use cancellation::Cancellation;
 pub use cancellation::CancellationToken;
 pub use origin::TaskOrigin;
-pub(crate) use progress::Progress;
 
 /// state、config 与 `app()` 取自实际执行进程（经 `AppCtxAccess`），不携带提交方的 request scope 或 HTTP identity。
 #[derive(Clone)]
@@ -30,7 +30,7 @@ pub struct TaskCtx {
     pub(crate) app: kxed_core::AppCtx,
     pub(crate) actor: kxed_core::audit::Actor,
     /// 只有领取记录的进程里执行的 Normal Task attempt 才有；其余上下文的检查点与推迟返回 `Unsupported`。
-    pub(crate) progress: Option<Arc<Progress>>,
+    pub(crate) attempt_control: Option<Arc<AttemptControl>>,
 }
 
 impl TaskCtx {
@@ -95,7 +95,7 @@ impl TaskCtx {
             idempotency_key: None,
             app: kxed_core::AppCtx::new(Default::default()),
             actor: kxed_core::audit::Actor::system(),
-            progress: None,
+            attempt_control: None,
         }
     }
 }

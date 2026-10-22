@@ -1,5 +1,5 @@
 use super::WorkerResult;
-use crate::context::Progress;
+use crate::context::AttemptControl;
 use crate::entry::WorkItem;
 use crate::metrics::AttemptOutcome;
 use crate::middleware::Verdict;
@@ -11,13 +11,13 @@ use kxed_core::{CallFailure, CaughtPanic, FailureClass};
 use tokio::time::Instant;
 
 /// 持久模式从信封读回进度并经租约写入，显式内存模式沿用随重试带来的进度。
-pub(super) fn attempt_progress(work: &WorkItem) -> std::sync::Arc<Progress> {
+pub(super) fn attempt_control(work: &WorkItem) -> std::sync::Arc<AttemptControl> {
     let saved = match &work.durable {
         Some(lease) => lease.progress(),
         None => work.progress.clone(),
     };
     let limit = work.runner.max_input_bytes();
-    Progress::new(work.attempt, limit, work.durable.clone(), saved)
+    AttemptControl::new(work.attempt, limit, work.durable.clone(), saved)
 }
 
 pub(super) fn dispatched(
@@ -101,6 +101,8 @@ pub(super) fn attempt_outcome(result: &WorkerResult) -> Option<AttemptOutcome> {
             AttemptOutcome::Indeterminate
         }
         WorkerResult::NoExecutor => AttemptOutcome::Lost,
-        WorkerResult::Cancelled | WorkerResult::Handoff { .. } => return None,
+        WorkerResult::Cancelled | WorkerResult::Handoff { .. } | WorkerResult::Snoozed(_) => {
+            return None
+        }
     })
 }

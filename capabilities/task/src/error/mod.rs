@@ -153,6 +153,9 @@ pub enum TaskControlError {
     /// 读回的进度解不成调用方给的类型。
     #[error("Task checkpoint could not be decoded")]
     Codec,
+    /// `TaskCtx::snooze_for` 的时长超过 `limit`（30 天）。
+    #[error("Task snooze exceeds {limit:?}")]
+    SnoozeTooLong { limit: std::time::Duration },
 }
 
 #[non_exhaustive]

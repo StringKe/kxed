@@ -190,7 +190,7 @@ A Task declaring `retry = "at_least_once"` requires its error type to implement 
 
 The idempotent tier means the handler's side effects on external systems may happen more than once. Deduplicate with `ctx.delivery_key()`: every attempt of the same record gets the same key, which is the `.key(..)` of the submission when one was given.
 
-When a Task works through a large batch, write `ctx.checkpoint(&offset).await?` after each chunk; after a retry or a takeover by another process, `ctx.last_checkpoint::<u64>()?` reads back the last progress written and the work continues from there, see [kxed-task's business checkpoints](../../../capabilities/task/README.md#业务检查点).
+When a Task works through a large batch, write `ctx.checkpoint(&offset).await?` after each chunk; after a retry or a takeover by another process, `ctx.last_checkpoint::<u64>()?` reads back the last progress written and the work continues from there, see [kxed-task's business checkpoints](../../../capabilities/task/README.md#业务检查点). When an outside condition is not met yet (the upstream invoice is not out), write `ctx.snooze_for(Duration::from_secs(600))?` and return `Ok`: this run does not settle, the same attempt runs again 10 minutes later without spending a retry, and a snooze is at most 30 days.
 
 ## Task middleware
 

@@ -170,7 +170,7 @@ async fn reindex_batch(_from: u64) -> Result<(), AppErr> {
 # fn main() {}
 ```
 
-一段做完到写下检查点之间崩溃时这一段会再做一次，段内的外部副作用仍用 `delivery_key()` 去重。进度编码后受声明的 `max_input` 约束，持久存储下随执行信封写进记录（信封格式 7）；可用的上下文、错误与内存模式的行为见 [SPEC 第 7.4 节](../../docs/SPEC.md#74-deadlineretry-和幂等)。
+一段做完到写下检查点之间崩溃时这一段会再做一次，段内的外部副作用仍用 `delivery_key()` 去重。条件还不满足时 `ctx.snooze_for(delay)?` 后返回 `Ok`，记录回到 `Scheduled`，`delay` 后以同一 attempt 再运行，不计重试，检查点照旧读回。进度编码后受声明的 `max_input` 约束，持久存储下随执行信封写进记录（信封格式 7）；可用的上下文、错误与内存模式的行为见 [SPEC 第 7.4 节](../../docs/SPEC.md#74-deadlineretry-和幂等)。
 
 提交、读取与控制错误的分类只有 `CallFailure` 一份实现（prelude 已匿名引入），错误类型上没有同名的 inherent 方法：`class()` 给出分类，只有确定没生效、稍后原样重试可能成功的错误（含存储 `Overloaded`）是 `NotExecuted`。`TaskSubmitError` 的 `may_have_executed()` 只对存储确认丢失（`CommitUnknown`）为 true，此时 `commit_unknown_id()` 给出 TaskId，应按它查询或用同一幂等键重提，而不是当作失败重做。在 `#[on(E, every_process)]` 订阅里提交得到的 `ForbiddenOrigin` 是写法问题，code 为 `task_origin_forbidden`（500，`Settled`），由这类订阅里 emit 触发的订阅沿用发布方来源，同样得到它；改法是改用缺省的 `#[on(E)]`、`#[on(E, durable)]`，或在发出 Event 的一侧提交。这些错误都实现 `From<_> for kxed_core::AppErr`：确定未执行的容量与关闭类为 503，确认丢失为 504 并带 `task_id`，请求本身非法为 4xx，存储内部错误为响应体固定 `internal error` 的 500，原文只写日志。
 

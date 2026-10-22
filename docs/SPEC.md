@@ -117,7 +117,7 @@ kxed 不是以下产品：
 | 服务端代码订阅 topic（Phoenix `PubSub.subscribe`） | 不做。topic 的 broadcast 只投递给 WebSocket 连接与 `Sse::from_topic` 的事件流 | 服务端要对同一件事做出反应时，发布方在 broadcast 之外 `ctx.emit(event)`，由 `#[on(E)]` 订阅者处理，需要可靠处理时写 `durable` |
 | 加密列与 Task 输入加密（Laravel encrypted cast、`ShouldBeEncrypted`） | 加密列内置：SeaORM 字段类型 `Encrypted<T>` 存 TEXT，内容是 `Crypto` 的 base64url 密文，`Encrypted::seal(&crypto, purpose, &value)?` 生成、`encrypted.open(&crypto, purpose)?` 解出，不挂自动加解密 hook；错误 key 或篡改返回 `decrypt_failed`；轮换 `app.key` 后破坏性命令 `db rekey <entity> <column>` 把旧密文按当前 key 重写。Task 输入不加密，按 CBOR 明文落库 | 用途按列取名（`"users.phone"`），一列的密文贴到另一列解不开，见 [加密列](../plugins/seaorm/README.md#加密列)；Task 的敏感字段先加密成 `String` 字段再提交，见 [加密与签名](#加密与签名) |
 | 读写分离（Laravel 的 `read`/`write` 连接与 `sticky`） | 内置读连接，不做查询自动分流：`database.read_connection` 指向一个具名连接，`ctx.read_db()?` 配了时返回它、否则返回主库；同一 HTTP 请求里调用过 `ctx.db()`（含 `ctx.transaction`）之后 `read_db` 回到主库，sticky 只在请求内，Task、命令与 WebSocket 连接任务里不回 | 只读副本配成 `database.connections.<name>`，只读查询写 `ctx.read_db()?`，写入与写后立即要读到结果的查询用 `ctx.db()?`，见 [读写分离](../plugins/seaorm/README.md#读写分离) |
-| Task 推迟自己（Oban `snooze`） | 不做 | `run` 里条件还不满足时先 `ctx.submit(self.clone()).after(delay).await?` 再返回 `Ok`，新记录从第一次 attempt 计数；声明了唯一键的 Task 要写 `unique_until = "started"`，带幂等键提交的换一个键，否则新提交被原记录去重 |
+| Task 推迟自己（Oban `snooze`） | 内置：`ctx.snooze_for(delay)?` 后返回 `Ok` 时这次执行不结算，记录回到 `Scheduled`，`delay` 后以同一 attempt 再运行，不计重试，唯一键与互斥键照旧；`delay` 至多 30 天（第 7.4 节） | `run` 里条件还不满足时 `ctx.snooze_for(delay)?` 再返回 `Ok`；要从头计数或换输入时仍用 `ctx.submit(..).after(delay)` 提交一条新记录 |
 | 批量提交 Task（Rails `perform_all_later`） | 不做 `submit_all` | 要全成或全不成时在 SQL 存储所在的库上开一个事务，逐条 `ctx.submit(task).within(&txn).await?` 后提交；不要求原子时逐条 `ctx.submit(task).await?` |
 | Task 业务检查点续跑（Rails `ActiveJob::Continuable`） | 内置：`ctx.checkpoint(&state).await?` 在租约下把可序列化的进度写进这条记录（编码后不超过声明的 `max_input`），`ctx.last_checkpoint::<S>()?` 在重试或接管后读回（第 7.4 节）；不做自动按段拆分 | 每做完一段写一次检查点，`run` 开头从读回的位置继续；能拆成独立分片的工作用 Map Task |
 | 逐次退避表与 Cron 便捷构造（Laravel `$backoff` 数组、`dailyAt`） | 内置：`RetryPolicy::steps(max_attempts, &[..])` 第 n 次重试前等表的第 n 项，表用完后一直取最后一项，表 1 到 16 项、每项不超过 1 小时，越界在提交时报 `TaskOptionsError`；`CronSchedule::hourly_at(minute)`、`daily_at(hour, minute)`、`weekly_at(weekday, hour, minute)` 生成与手写六段表达式相同的计划（星期按 ISO 8601，1 是周一，7 是周日，按 UTC 解释），越界返回 `TriggerError::CronSyntax` | `RetryPolicy::steps(5, &[Duration::from_secs(1), Duration::from_secs(5), Duration::from_secs(30)])`，每天 9:30 是 `CronSchedule::daily_at(9, 30)?`；按时区触发与其他节奏写表达式，见 [Cron 教程](guide/05-cron.md#表达式) |
@@ -1571,6 +1571,8 @@ TaskId 和 child key 在 retry 间稳定，attempt 严格递增；每次重试�
 
 检查点不做自动按段拆分：handler 决定在哪里写、写什么，进度编码后要放得进 `max_input`。成功的 attempt 不清除进度，结算后随记录一起回收。
 
+推迟：`ctx.snooze_for(delay)?` 标记这次执行推迟，handler 随后返回 `Ok` 时不结算，输出丢弃；返回 `Err` 或 panic 时标记作废，按上表处理。持久模式经同一租约把记录写回 `Scheduled`、未开始的同一 attempt，due 推后 `delay`，再交还租约，`delay` 后由任一进程领取；不计重试也不计接管，唯一键与互斥键随记录保留，`UntilFinished` 的唯一键在推迟期间继续挡住同键提交，互斥键只在执行时占用；业务检查点照旧读回。显式内存模式在本进程以同一 attempt 排进重试队列。`delay` 超过 30 天返回 `TaskControlError::SnoozeTooLong`（400 `task_invalid_snooze`），推迟后的 due 晚于执行期限时按期限到期结算。可用的上下文与业务检查点相同，其余上下文返回 `Unsupported`。推迟次数不设上限，条件长期不满足的 Task 由业务自己计数后返回错误。
+
 经 `IdempotencyKeyHeader` 提取的键按调用方加作用域：primary guard 已认证的请求为 `<guard>:<subject 字节数>:<subject>:<客户端键>`，匿名请求（含只在其他 guard 上登录的请求）为 `-:<客户端键>`；guard 名以小写字母开头，两类键不相交，匿名请求拼不出任何用户的键。键按用户隔离、不按租户隔离。全部匿名请求共享 `-:` 作用域：两个匿名客户端发出相同的键命中同一条记录，内容相同时拿回对方的 handle，内容不同时得到 `IdempotencyConflict`，所以匿名接口的客户端键要用 UUID v4 这类不可猜的随机值，需要隔离时先建立身份。handler 自己拼键时用 `IdempotencyKeyHeader::scope(ctx.request_context(), key)?`，与 extractor 同一格式。空值在提取时返回 400 `task_invalid_idempotency_key`，加前缀后的总长受 `MAX_IDEMPOTENCY_KEY_BYTES` 约束；primary guard 的认证存储不可用时提取与 `scope` 都返回 503 `authentication_unavailable`，不退化成匿名作用域。
 
 `TaskOrigin::Instance(InstanceTrigger)`、`TaskOrigin::Cron(CronOccurrenceId)` 以及失败钩子的 `TaskOrigin::Failed(TaskId)` 保留调度来源，但不暴露 owner、NodeId 或 Fabric route。`.key(..)` 只在客户端会重发同一请求时需要；非空 key 以 `(声明名字, key)` 为 scope，长度上限 `kxed::limits::MAX_IDEMPOTENCY_KEY_BYTES`，非法时 `.await` 返回 400 `task_invalid_idempotency_key`；retention内相同key、相同payload digest和等价frozen options返回已有typed handle，不创建第二个Task，内容不同返回`IdempotencyConflict`。fingerprint 对 cancellation 只区分 linked 或 detached，不包含 token identity；fresh admission 的首个 linked token 是 canonical linkage，重复提交不替换或合并 token。已经 cancelled 的 token 在payload encode和dedupe lookup前同步拒绝。
@@ -1835,7 +1837,7 @@ Task 的公开错误（`TaskSubmitError`、`TaskControlError`、`ResultReadError
 | 控制超时，操作可能已生效 | 504 | `task_timeout` |
 | 写检查点时这次 attempt 已失去存储租约（`TaskControlError::LeaseLost`） | 503 | `task_lease_lost` |
 | 输入或结果超出声明上限 | 413 | `task_too_large` |
-| 请求给出的 trigger、分页参数、key、幂等键、亲和 key、互斥键、截止时刻或 id 文本非法 | 400 | `task_invalid_trigger`、`task_invalid_page`、`task_invalid_key`、`task_invalid_idempotency_key`、`task_invalid_affinity_key`、`task_invalid_exclusive_key`、`task_invalid_unique_key`、`task_invalid_deadline`、`task_invalid_id` |
+| 请求给出的 trigger、分页参数、key、幂等键、亲和 key、互斥键、截止时刻、推迟时长或 id 文本非法 | 400 | `task_invalid_trigger`、`task_invalid_snooze`、`task_invalid_page`、`task_invalid_key`、`task_invalid_idempotency_key`、`task_invalid_affinity_key`、`task_invalid_exclusive_key`、`task_invalid_unique_key`、`task_invalid_deadline`、`task_invalid_id` |
 | 队列控制的队列名、并发或暂停时长不合规（第 7.11 节） | 400 | `task_invalid_queue_control` |
 | 维护口令不合规或维护文案放不进控制行（第 7.11 节） | 400 | `maintenance_invalid` |
 | 没有打开 Task 存储时维护文件读写失败（第 7.11 节） | 503 | `maintenance_unavailable` |

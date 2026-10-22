@@ -128,9 +128,9 @@ impl From<TaskControlError> for AppErr {
             TaskControlError::Storage(store) => return storage(&error, store),
             TaskControlError::Timeout => StatusCode::GATEWAY_TIMEOUT,
             TaskControlError::NotFound => StatusCode::NOT_FOUND,
-            TaskControlError::InvalidLimit | TaskControlError::InvalidId(_) => {
-                StatusCode::BAD_REQUEST
-            }
+            TaskControlError::InvalidLimit
+            | TaskControlError::InvalidId(_)
+            | TaskControlError::SnoozeTooLong { .. } => StatusCode::BAD_REQUEST,
             TaskControlError::TooLarge { .. } => StatusCode::PAYLOAD_TOO_LARGE,
             TaskControlError::OwnerUnavailable
             | TaskControlError::Closed

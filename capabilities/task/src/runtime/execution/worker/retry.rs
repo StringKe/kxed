@@ -58,6 +58,28 @@ pub(super) fn finish_attempt_timeout(shared: &RuntimeShared, entry: Arc<Entry>, 
     }
 }
 
+/// 显式内存模式的推迟：同一 attempt 进 retry 队列，不计重试次数；停机中不再排队，按取消结束。
+pub(super) fn snooze(
+    shared: &RuntimeShared,
+    entry: Arc<Entry>,
+    mut work: WorkItem,
+    delay: std::time::Duration,
+) {
+    if shared.stopping.load(Ordering::Acquire) {
+        shared.finish(entry, TaskStatus::Cancelled, StoredOutcome::Cancelled);
+        return;
+    }
+    let due = Instant::now() + delay;
+    if work.deadline.is_some_and(|deadline| due >= deadline) {
+        finish_deadline(shared, entry);
+        return;
+    }
+    work.trace.retry_at(due);
+    if entry.put_retry(work) {
+        shared.push_retry(due, entry);
+    }
+}
+
 fn retry(
     shared: &RuntimeShared,
     entry: Arc<Entry>,

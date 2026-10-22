@@ -35,6 +35,7 @@ pub mod pending;
 pub mod priority;
 pub mod retention;
 pub mod service_support;
+pub mod snooze;
 pub mod unique;
 
 /// 同一命名空间的两个独立连接；第二个连接证明状态经存储可见，而不是停留在某个连接的进程内状态。
@@ -64,6 +65,7 @@ macro_rules! contract_cases {
             checkpoint::a_late_begin_cannot_overwrite_an_interrupt_of_the_same_attempt,
             checkpoint::unexplained_claims_count_only_under_a_live_lease,
             checkpoint::a_progress_checkpoint_grows_the_input_for_the_next_owner,
+            snooze::a_snoozed_record_waits_for_its_due_and_keeps_its_keys,
             cron::registration_is_idempotent_and_keeps_the_cursor,
             cron::advance_commits_exactly_one_occurrence_and_task,
             cron::advance_waits_for_the_store_clock,

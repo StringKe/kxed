@@ -110,3 +110,57 @@ async fn invalid_and_cancelled_checkpoints_cannot_change_saved_input() {
     assert_eq!(saved.admission.input, input.input);
     assert_eq!(saved.status, TaskStatus::Cancelled);
 }
+
+static RUNS: std::sync::Mutex<Vec<(u32, Option<u32>)>> = std::sync::Mutex::new(Vec::new());
+
+/// 第一次运行写检查点并推迟自己，第二次运行读回检查点后成功。
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+struct Settle;
+
+impl kxed_task::TaskSpec for Settle {
+    type Output = u32;
+    type Error = String;
+    const KEY: u64 = 44_320;
+    const NAME: &'static str = "test.sql-snooze-settle";
+    const MODE: kxed_task::TaskMode = kxed_task::TaskMode::Normal;
+    const MAX_ENCODED_INPUT_BYTES: usize = 64;
+    const MAX_ENCODED_RESULT_BYTES: usize = 128;
+}
+
+impl kxed_task::NormalTask for Settle {
+    async fn run(self, ctx: &kxed_task::TaskCtx) -> Result<u32, String> {
+        let last = ctx
+            .last_checkpoint::<u32>()
+            .map_err(|error| error.to_string())?;
+        RUNS.lock().unwrap().push((ctx.attempt(), last));
+        if let Some(done) = last {
+            return Ok(done);
+        }
+        ctx.checkpoint(&7_u32)
+            .await
+            .map_err(|error| error.to_string())?;
+        ctx.snooze_for(std::time::Duration::from_millis(200))
+            .map_err(|error| error.to_string())?;
+        Ok(0)
+    }
+}
+
+/// 持久模式下推迟写回同一 attempt：记录交还后由存储按 due 再领取，第二次运行仍是 attempt 0，读回推迟前写下的检查点。
+#[tokio::test]
+async fn a_snoozed_durable_attempt_reruns_with_the_same_attempt_and_its_checkpoint() {
+    use crate::service_support::{settings, settled};
+    let fixture = DatabaseFixture::new().await;
+    let store = std::sync::Arc::new(fixture.store.clone());
+    let service = kxed_task::TaskService::with_storage(settings(), Default::default(), store)
+        .await
+        .unwrap();
+    service.register_normal::<Settle>().unwrap();
+    let handle = service.submit(Settle).max_result(128).await.unwrap();
+    let outcome = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, settled(&handle))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(outcome.as_ref(), &kxed_task::TaskOutcome::Succeeded(7));
+    assert_eq!(*RUNS.lock().unwrap(), [(0, None), (0, Some(7))]);
+    service.shutdown().await.unwrap();
+}
