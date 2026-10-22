@@ -355,7 +355,7 @@ fn routes(&self, _config: &ConfigRepository) -> PluginResult<Vec<RouteInfo>> {
 }
 ```
 
-`RouteInfo` 在 `kxed_core::command`，facade 下是 `kxed::plugin::RouteInfo`。
+`RouteInfo` 在 `kxed_core::command`，facade 下是 `kxed::plugin::RouteInfo`；它是 `#[non_exhaustive]`，用 `RouteInfo::http`、`ws`、`mount` 或 `grpc` 构造。
 
 ## 6. 注册 WebSocket handler
 

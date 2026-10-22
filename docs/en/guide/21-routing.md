@@ -107,9 +107,9 @@ sunset: Fri, 01 Jan 2027 00:00:00 GMT
 
 ## Named routes
 
-`ctx.route_url` returns a relative path with each parameter value percent-encoded as one path segment: a space becomes `%20` and `/` becomes `%2F`; a `{*rest}` wildcard keeps the `/` in its value. For an absolute address prepend `app.url`, and for a signed link hand the path to `ctx.signer()?.sign_url(..)`, see [Signed URLs](18-signing-webhooks.md).
+`ctx.route_url` returns a relative path with each parameter value percent-encoded as one path segment: a space becomes `%20`, `/` becomes `%2F`, and a value that is exactly `.` or `..` becomes `%2E`; a `{*rest}` wildcard keeps the `/` in its value but refuses empty and dot segments, so it never builds an off-site address such as `//evil.com`. For an absolute address prepend `app.url`, and for a signed link hand the path to `ctx.signer()?.sign_url(..)`, see [Signed URLs](18-signing-webhooks.md).
 
-A name is unique across the application's route table, and a group's prefix is not part of the name. Two routes with the same name are a startup error, and `config check` lists it too. An unknown name, a missing parameter, an empty parameter or a parameter that is not in the path returns 500 `http_route_not_found`; all of these are wiring errors. The name column of `./app routes` shows the route name.
+A name is unique across the application's route table, and a group's prefix is not part of the name. Two routes with the same name are a startup error, and `config check` lists it too. An unknown name, a missing parameter, an empty parameter, a wildcard value with an empty or dot segment, or a parameter that is not in the path returns 500 `http_route_not_found`; all of these are wiring errors. The name column of `./app routes` shows the route name.
 
 Task, Cron and Resident contexts have no `route_url` method; take the `AppCtx` with `ctx.app()` first and call it there, for example to build a link in a notification email.
 
@@ -133,7 +133,7 @@ The resource name is one path segment of letters, digits, `_` and `-`; anything 
 
 ## API deprecation headers
 
-Put an API version that is going away into a group: `deprecated(since)` makes its responses carry RFC 9745 `Deprecation: @<unix seconds>`, and `sunset(at)` carries RFC 8594 `Sunset: <HTTP-date>`, so clients and gateways can prompt a migration. Both apply only to that group and the groups nested in it; an inner group's times win, a header the handler wrote itself is kept, and responses refused by the group's middleware carry them too.
+Put an API version that is going away into a group: `deprecated(since)` makes its responses carry RFC 9745 `Deprecation: @<unix seconds>`, and `sunset(at)` carries RFC 8594 `Sunset: <HTTP-date>`, so clients and gateways can prompt a migration. Both apply only to that group and the groups nested in it; an inner group's times win, a header the handler wrote itself is kept, and responses refused by the group's middleware and a 405 for a wrong method carry them too; a 404 for a path that matches no route does not belong to the group and carries neither header.
 
 A `sunset` earlier than `deprecated`, a time before 1970, or a group with WebSocket routes or no routes is a startup error, and `config check` lists it too.
 

@@ -260,6 +260,44 @@ fn route_name_fills_and_encodes_each_parameter_as_one_segment() {
     );
 }
 
+/// 整段的 `.` 与 `..` 会被客户端解析成当前或上一级路径，生成时写成 `%2E`；含点的普通值不变。
+#[test]
+fn route_name_encodes_dot_segments_of_a_parameter() {
+    let ctx = named(&[("orders.show", "/orders/{id}/items")]);
+    for (value, url) in [
+        ("..", "/orders/%2E%2E/items"),
+        (".", "/orders/%2E/items"),
+        ("...", "/orders/.../items"),
+        ("v1.2", "/orders/v1.2/items"),
+    ] {
+        assert_eq!(ctx.route_url("orders.show", &[("id", value)]).unwrap(), url);
+    }
+}
+
+/// 通配值的空段会生成 `//evil.com/x` 这类协议相对地址，dot 段会回到上一级，都拒绝。
+#[test]
+fn route_name_rejects_empty_and_dot_segments_in_a_wildcard() {
+    let ctx = named(&[("go", "/{*rest}"), ("files", "/files/{*path}")]);
+    for (name, value) in [
+        ("go", "/evil.com/x"),
+        ("files", "a//b"),
+        ("files", "a/"),
+        ("files", "../secret"),
+        ("files", "a/./b"),
+    ] {
+        let error = ctx.route_url(name, &[(if name == "go" { "rest" } else { "path" }, value)]);
+        assert_eq!(
+            error.unwrap_err().code(),
+            Some("http_route_not_found"),
+            "{name} {value:?}"
+        );
+    }
+    assert_eq!(
+        ctx.route_url("go", &[("rest", "evil.com/x")]).unwrap(),
+        "/evil.com/x"
+    );
+}
+
 #[test]
 fn route_name_errors_are_500_http_route_not_found() {
     let ctx = named(&[("orders.show", "/orders/{id}")]);

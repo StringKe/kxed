@@ -8,11 +8,12 @@ use tonic::service::Routes;
 use tower_service::Service;
 
 /// tonic 生成的 server，交给 `App::axum_router`：`App::new().axum_router(GrpcRoutes::new(GreeterServer::new(service)))`。
-/// 写法与 `tonic::service::Routes` 相同，另记下每个 service 的 `NamedService::NAME`，`./app routes` 为每个 service 列出一行
-/// `/<package.Service>/*`，kind 为 `grpc`；没有登记的 service 回 HTTP 404，tonic 客户端收到 `UNIMPLEMENTED`。
+/// 写法与 `tonic::service::Routes` 相同，另记下每个 service 的 `NamedService::NAME`，`./app routes` 为每个 service 列出一行 `/<package.Service>/*`，kind 为 `grpc`；
+/// 没有登记的 service 回 HTTP 404，tonic 客户端收到 `UNIMPLEMENTED`；同一个 service 加入两次是启动错误，`config check` 同样列出。
 pub struct GrpcRoutes {
     routes: Routes,
     services: Vec<&'static str>,
+    duplicates: Vec<&'static str>,
 }
 
 impl GrpcRoutes {
@@ -31,6 +32,7 @@ impl GrpcRoutes {
         let empty = Self {
             routes: Routes::from(axum::Router::new()),
             services: Vec::new(),
+            duplicates: Vec::new(),
         };
         empty.add_service(service)
     }
@@ -47,12 +49,22 @@ impl GrpcRoutes {
         S::Response: IntoResponse,
         S::Future: Send + 'static,
     {
+        // tonic 对同一路径登记两次会 panic，panic 发生在应用自己的代码里，拦不成启动错误，所以先在这里挡下。
+        if self.services.contains(&S::NAME) {
+            self.duplicates.push(S::NAME);
+            return self;
+        }
         self.routes = self.routes.add_service(service);
         self.services.push(S::NAME);
         self
     }
 
-    pub(crate) fn into_parts(self) -> (axum::Router, Vec<&'static str>) {
-        (self.routes.into_axum_router(), self.services)
+    /// （合入的 axum Router, 已登记的 service 名, 重复加入的 service 名）。
+    pub(crate) fn into_parts(self) -> (axum::Router, Vec<&'static str>, Vec<&'static str>) {
+        (
+            self.routes.into_axum_router(),
+            self.services,
+            self.duplicates,
+        )
     }
 }

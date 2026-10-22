@@ -3,7 +3,7 @@
 use crate::protocol::{get, Router, Ws};
 use crate::AppErr;
 use axum::body::Body;
-use axum::http::{HeaderMap, HeaderValue, StatusCode};
+use axum::http::{HeaderMap, HeaderValue, Method, StatusCode};
 use axum::response::IntoResponse;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -16,7 +16,13 @@ const SINCE: u64 = 1_767_225_600;
 const SUNSET: u64 = 1_798_761_600;
 
 async fn headers_of(router: &Router, path: &str) -> (StatusCode, HeaderMap) {
-    let request = axum::http::Request::get(path)
+    headers_for(router, Method::GET, path).await
+}
+
+async fn headers_for(router: &Router, method: Method, path: &str) -> (StatusCode, HeaderMap) {
+    let request = axum::http::Request::builder()
+        .method(method)
+        .uri(path)
         .body(Body::empty())
         .expect("request");
     let mut service = router.inner.clone();
@@ -76,6 +82,13 @@ async fn deprecated_group_stamps_rfc_headers_on_its_responses_only() {
     let (status, unmatched) = headers_of(&router, "/v1/missing").await;
     assert_eq!(status, StatusCode::NOT_FOUND);
     assert_eq!(header(&unmatched, "deprecation"), None);
+    let (status, wrong_method) = headers_for(&router, Method::DELETE, "/v1/orders").await;
+    assert_eq!(status, StatusCode::METHOD_NOT_ALLOWED);
+    assert_eq!(
+        header(&wrong_method, "deprecation"),
+        Some("@1767225600"),
+        "a 405 on a path of the group is still a response of the group"
+    );
 }
 
 #[tokio::test]

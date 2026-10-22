@@ -118,3 +118,30 @@ async fn grpc_routes_serve_their_services_and_leave_other_paths_404() {
         StatusCode::NOT_FOUND
     );
 }
+
+/// tonic 对同一路径登记两次会 panic；`GrpcRoutes` 在构造时挡下第二次，交给应用后成为启动错误。
+#[tokio::test]
+async fn grpc_routes_report_a_service_added_twice_as_a_startup_error() {
+    let app = App::new().config(runtime_with(&[])).axum_router(
+        GrpcRoutes::new(Greeter)
+            .add_service(Archive)
+            .add_service(Greeter),
+    );
+    assert_eq!(
+        app.router.startup_errors.len(),
+        1,
+        "{:?}",
+        app.router.startup_errors
+    );
+    assert!(
+        app.router.startup_errors[0].contains("gRPC service kxed.test.Greeter more than once"),
+        "{:?}",
+        app.router.startup_errors
+    );
+    let error = app
+        .start()
+        .await
+        .err()
+        .expect("a duplicate gRPC service fails start");
+    assert!(error.to_string().contains("more than once"), "{error}");
+}

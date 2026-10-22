@@ -20,7 +20,7 @@ pub(super) struct Deprecation {
 }
 
 impl Router<Grouped> {
-    /// 组内响应带 RFC 9745 的 `Deprecation: @<unix 秒>`，告诉客户端这组 API 自 `since` 起弃用，下线时刻用 [`sunset`](Self::sunset) 给出。
+    /// 组内路径上的响应（含方法不符的 405 与组内中间件拒绝的）带 RFC 9745 的 `Deprecation: @<unix 秒>`，未匹配任何路由的 404 不带；下线时刻用 [`sunset`](Self::sunset) 给出。
     /// 只作用于这一组与其中嵌套的组，内层组的时刻优先，handler 自己写的同名头不覆盖；组里有 WebSocket 路由或没有路由时启动失败。
     /// ```
     /// use kxed::http::get;

@@ -14,8 +14,9 @@ pub enum RouteKind {
 }
 
 /// `routes` 命令的一行，plugin 经 [`Plugin::routes`](crate::plugin::Plugin::routes) 给出。`methods` 为空表示不限方法，显示为 `*`。
-/// `name` 是应用经 `MethodRoute::name` 登记的路由名，`AppCtx::route_url` 按它反查路径。
+/// `name` 是应用经 `MethodRoute::name` 登记的路由名，`AppCtx::route_url` 按它反查路径。跨 crate 用 `http`、`ws`、`mount` 与 `grpc` 构造。
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct RouteInfo {
     pub methods: Vec<Method>,
     pub path: String,
@@ -47,6 +48,16 @@ impl RouteInfo {
             methods: Vec::new(),
             path: prefix.into(),
             kind: RouteKind::Mount,
+            name: None,
+        }
+    }
+
+    /// 一个 gRPC service 的全部方法：路径 `/<service>/*`，方法 `POST`；`service` 是 `NamedService::NAME`，如 `pkg.Greeter`。
+    pub fn grpc(service: &str) -> Self {
+        Self {
+            methods: vec![Method::POST],
+            path: format!("/{service}/*"),
+            kind: RouteKind::Grpc,
             name: None,
         }
     }

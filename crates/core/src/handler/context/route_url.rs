@@ -15,8 +15,8 @@ const SEGMENT: &AsciiSet = &NON_ALPHANUMERIC
 
 impl AppCtx {
     /// `MethodRoute::name` 登记的路由的相对路径：`ctx.route_url("orders.show", &[("id", "42")])?` 得到 `/orders/42`，
-    /// 绝对地址另拼 `app.url`。参数值按路径段编码，`{*rest}` 通配段保留值里的 `/`；
-    /// 名字不存在、缺参数、参数为空或给了路径里没有的参数时返回 500 `http_route_not_found`。
+    /// 绝对地址另拼 `app.url`。参数值按路径段编码，`.` 与 `..` 写成 `%2E`，`{*rest}` 通配段保留值里的 `/`、拒绝空段与 dot 段；
+    /// 名字不存在、缺参数、参数为空、通配值有空段或 dot 段、给了路径里没有的参数时返回 500 `http_route_not_found`。
     /// ```
     /// use kxed_core::{AppCtx, AppErr};
     ///
@@ -64,13 +64,17 @@ fn fill(template: &str, params: &[(&str, &str)]) -> Result<String, String> {
             return Err(format!("parameter {key:?} is empty"));
         }
         if wildcard {
-            let segments: Vec<String> = value
-                .split('/')
-                .map(|segment| utf8_percent_encode(segment, SEGMENT).to_string())
-                .collect();
-            url.push_str(&segments.join("/"));
+            // 空段与 dot 段会让路径变成 `//host` 或回到上一级，生成的地址用作 Location 时可被引向站外。
+            let segments = value.split('/');
+            if segments.clone().any(|part| matches!(part, "" | "." | "..")) {
+                return Err(format!(
+                    "wildcard parameter {key:?} has an empty, . or .. segment"
+                ));
+            }
+            let encoded: Vec<String> = segments.map(segment).collect();
+            url.push_str(&encoded.join("/"));
         } else {
-            url.extend(utf8_percent_encode(value, SEGMENT));
+            url.push_str(&segment(value));
         }
         rest = &after[close + 1..];
     }
@@ -81,5 +85,14 @@ fn fill(template: &str, params: &[(&str, &str)]) -> Result<String, String> {
             params[index].0
         )),
         None => Ok(url),
+    }
+}
+
+/// `.` 是 unreserved 字符不编码，但整段为 `.` 或 `..` 时客户端会按 dot 段解析成当前或上一级路径。
+fn segment(value: &str) -> String {
+    if matches!(value, "." | "..") {
+        value.replace('.', "%2E")
+    } else {
+        utf8_percent_encode(value, SEGMENT).to_string()
     }
 }

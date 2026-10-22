@@ -22,16 +22,17 @@ impl AxumMount for AxumRouter {
 #[cfg(feature = "grpc")]
 impl AxumMount for crate::grpc::GrpcRoutes {
     fn mount(self, router: &mut Router) {
-        use axum::http::Method;
-        use kxed_core::command::{RouteInfo, RouteKind};
+        use kxed_core::command::RouteInfo;
 
-        let (routes, services) = self.into_parts();
-        let rows = services.into_iter().map(|service| RouteInfo {
-            methods: vec![Method::POST],
-            path: format!("/{service}/*"),
-            kind: RouteKind::Grpc,
-            name: None,
-        });
+        let (routes, services, duplicates) = self.into_parts();
+        if !duplicates.is_empty() {
+            router.startup_errors.push(format!(
+                "GrpcRoutes adds the gRPC service {} more than once; add each service once",
+                duplicates.join(", ")
+            ));
+            return;
+        }
+        let rows = services.into_iter().map(RouteInfo::grpc);
         let current = router.inner.clone();
         router.graft("axum router", rows, move || current.merge(routes));
     }

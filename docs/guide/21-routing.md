@@ -107,9 +107,9 @@ sunset: Fri, 01 Jan 2027 00:00:00 GMT
 
 ## 命名路由
 
-`ctx.route_url` 返回相对路径，每个参数值按一个路径段 percent-encode：空格写成 `%20`，`/` 写成 `%2F`；`{*rest}` 通配段保留值里的 `/`。要绝对地址时在前面拼 `app.url`，要签名的链接把路径交给 `ctx.signer()?.sign_url(..)`，见 [签名 URL](18-signing-webhooks.md)。
+`ctx.route_url` 返回相对路径，每个参数值按一个路径段 percent-encode：空格写成 `%20`，`/` 写成 `%2F`，整段为 `.` 或 `..` 的值写成 `%2E`；`{*rest}` 通配段保留值里的 `/`，但拒绝空段与 dot 段，以免生成 `//evil.com` 这类站外地址。要绝对地址时在前面拼 `app.url`，要签名的链接把路径交给 `ctx.signer()?.sign_url(..)`，见 [签名 URL](18-signing-webhooks.md)。
 
-名字在整张应用路由表里唯一，组的前缀不进名字。两条路由同名是启动错误，`config check` 同样列出。名字不存在、缺参数、参数为空或给了路径里没有的参数时返回 500 `http_route_not_found`，这些都是接线错误。`./app routes` 的 name 列显示路由名。
+名字在整张应用路由表里唯一，组的前缀不进名字。两条路由同名是启动错误，`config check` 同样列出。名字不存在、缺参数、参数为空、通配值有空段或 dot 段、给了路径里没有的参数时返回 500 `http_route_not_found`，这些都是接线错误。`./app routes` 的 name 列显示路由名。
 
 Task、Cron 与 Resident 的上下文没有 `route_url` 方法，先用 `ctx.app()` 取到 `AppCtx` 再调用，例如在通知邮件里拼链接。
 
@@ -133,7 +133,7 @@ Task、Cron 与 Resident 的上下文没有 `route_url` 方法，先用 `ctx.app
 
 ## API 弃用响应头
 
-要下线的 API 版本放进一个组：`deprecated(since)` 让组内响应带 RFC 9745 的 `Deprecation: @<unix 秒>`，`sunset(at)` 带 RFC 8594 的 `Sunset: <HTTP-date>`，客户端与网关据此提示迁移。两者只作用于这一组与其中嵌套的组，内层组的时刻优先，handler 自己写的同名头不覆盖，组内中间件拒绝的响应同样带上。
+要下线的 API 版本放进一个组：`deprecated(since)` 让组内响应带 RFC 9745 的 `Deprecation: @<unix 秒>`，`sunset(at)` 带 RFC 8594 的 `Sunset: <HTTP-date>`，客户端与网关据此提示迁移。两者只作用于这一组与其中嵌套的组，内层组的时刻优先，handler 自己写的同名头不覆盖，组内中间件拒绝的响应与方法不符的 405 同样带上；未匹配任何路由的 404 不属于这一组，不带这两个头。
 
 `sunset` 早于 `deprecated`、时刻在 1970 年之前，或组里有 WebSocket 路由、没有路由，都是启动错误，`config check` 同样列出。
 
