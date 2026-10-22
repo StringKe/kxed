@@ -67,11 +67,12 @@ pub(crate) fn request(route: &str, status: Option<u16>, work: impl FnOnce()) {
     }
 }
 
-/// 照 `kxed-plugin-seaorm` 的写法记一条语句。
+/// 照 `kxed-plugin-seaorm` 的写法记一条 PostgreSQL 语句。
 pub(crate) fn statement(sql: &str, elapsed: Duration, failed: bool) {
     tracing::trace!(
         target: "kxed_plugin_seaorm::query_metrics",
         sql,
+        backend = "postgres",
         elapsed_ms = elapsed.as_secs_f64() * 1000.0,
         failed,
         "SQL statement executed"

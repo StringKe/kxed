@@ -1,5 +1,7 @@
 use super::{mount, operator, operators, role_of, viewer};
-use crate::ops::{InspectResource, InspectedLog, InspectedRequest, InspectedStatement, RequestLog};
+use crate::ops::{
+    InspectedLog, InspectedRequest, InspectedStatement, RequestLog, RequestsResource,
+};
 use crate::{ResourceContract, ResourceError, ResourceErrorKind, ResourceOperation, ViewPage};
 use kxed_livecell_sdui::{cell_text, ComponentFuture, LivecellRuntime, TableQuery, Viewer};
 use serde_json::Value;
@@ -76,8 +78,8 @@ fn request(id: u64, status: u16) -> InspectedRequest {
     }
 }
 
-fn page(log: &FakeLog) -> InspectResource {
-    InspectResource::new(Arc::new(log.clone()), operators(), role_of).unwrap()
+fn page(log: &FakeLog) -> RequestsResource {
+    RequestsResource::new(Arc::new(log.clone()), operators(), role_of).unwrap()
 }
 
 fn seeded(count: u64) -> FakeLog {
@@ -86,14 +88,14 @@ fn seeded(count: u64) -> FakeLog {
     log
 }
 
-async fn view(page: &InspectResource, id: &str, viewer: Viewer) -> String {
+async fn view(page: &RequestsResource, id: &str, viewer: Viewer) -> String {
     let runtime = LivecellRuntime::default();
     let resource = page.clone();
-    let pattern = InspectResource::routes().view_pattern().to_owned();
+    let pattern = RequestsResource::routes().view_pattern().to_owned();
     runtime
         .page(pattern, move || ViewPage::make(resource.clone()))
         .expect("view route");
-    let path = InspectResource::routes().view(id);
+    let path = RequestsResource::routes().view(id);
     let mounted = runtime
         .mount(&path, None, viewer)
         .await
@@ -162,7 +164,7 @@ async fn people_other_than_operators_are_denied_the_list_and_the_detail() {
         let one = page.access(&outsider, Some(&"1".to_owned())).await.unwrap();
         assert!(!one.allows(ResourceOperation::View));
         let listed = page
-            .list(&outsider, &InspectResource::table_defaults())
+            .list(&outsider, &RequestsResource::table_defaults())
             .await;
         assert_eq!(listed.unwrap_err().kind(), ResourceErrorKind::Denied);
         let found = page.find(&outsider, &"1".to_owned()).await;
@@ -180,7 +182,7 @@ async fn people_other_than_operators_are_denied_the_list_and_the_detail() {
 async fn an_empty_log_shows_the_empty_state_and_a_failing_one_an_error() {
     let empty = page(&FakeLog::default());
     let listed = empty
-        .list(&operator(), &InspectResource::table_defaults())
+        .list(&operator(), &RequestsResource::table_defaults())
         .await
         .unwrap();
     assert!(listed.records().is_empty());
@@ -193,7 +195,7 @@ async fn an_empty_log_shows_the_empty_state_and_a_failing_one_an_error() {
         ..FakeLog::default()
     });
     let listed = failing
-        .list(&operator(), &InspectResource::table_defaults())
+        .list(&operator(), &RequestsResource::table_defaults())
         .await;
     assert_eq!(listed.unwrap_err().kind(), ResourceErrorKind::Failed);
     let html = mount(&failing, operator()).await;

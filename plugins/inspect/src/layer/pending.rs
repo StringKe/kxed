@@ -1,7 +1,7 @@
 //! 一个请求 span 存活期间累积的摘要，span 关闭时变成一条 `InspectedRequest`。
 
 use super::{RESPONSE_TARGET, STATEMENT_TARGET};
-use crate::shape::statement_shape;
+use crate::shape::{statement_shape, Dialect};
 use crate::store::{InspectedLog, InspectedRequest, InspectedStatement};
 use std::fmt::{Debug, Write as _};
 use std::time::{Duration, SystemTime};
@@ -65,7 +65,7 @@ impl Pending {
     fn statement(&mut self, statement: Statement) {
         self.request.statement_count += 1;
         self.request.statement_elapsed += statement.elapsed;
-        let sql = statement_shape(&statement.sql);
+        let sql = statement_shape(&statement.sql, statement.dialect);
         let shapes = &mut self.request.statements;
         let at = match shapes.iter().position(|shape| shape.sql == sql) {
             Some(at) => at,
@@ -139,17 +139,30 @@ impl Visit for Response {
     fn record_debug(&mut self, _: &Field, _: &dyn Debug) {}
 }
 
-#[derive(Default)]
 struct Statement {
     sql: String,
+    dialect: Dialect,
     elapsed: Duration,
     failed: bool,
 }
 
+impl Default for Statement {
+    fn default() -> Self {
+        Self {
+            sql: String::new(),
+            dialect: Dialect::Unknown,
+            elapsed: Duration::ZERO,
+            failed: false,
+        }
+    }
+}
+
 impl Visit for Statement {
     fn record_str(&mut self, field: &Field, value: &str) {
-        if field.name() == "sql" {
-            value.clone_into(&mut self.sql);
+        match field.name() {
+            "sql" => value.clone_into(&mut self.sql),
+            "backend" => self.dialect = Dialect::of(value),
+            _ => {}
         }
     }
 

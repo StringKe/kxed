@@ -4,17 +4,17 @@
 mod admin;
 mod dead_letters;
 mod gate;
-mod inspect;
 mod queues;
+mod request_log;
 mod requests;
 #[cfg(test)]
 mod tests;
 
 pub use admin::{DeadLetter, DeadLetterPage, QueueAdmin, QueueStatus};
 pub use dead_letters::DeadLettersResource;
-pub use inspect::InspectResource;
 pub use queues::QueuesResource;
-pub use requests::{InspectedLog, InspectedRequest, InspectedStatement, RequestLog};
+pub use request_log::{InspectedLog, InspectedRequest, InspectedStatement, RequestLog};
+pub use requests::RequestsResource;
 
 use kxed_livecell_sdui::Viewer;
 

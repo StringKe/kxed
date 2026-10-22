@@ -1,9 +1,9 @@
 //! 运维页面经公开的 `ResourceContract` 方法与真实列表页驱动，数据来自进程内的 `QueueAdmin` 替身。
 
 mod dead_letters;
-mod inspect;
 mod logs;
 mod queues;
+mod requests;
 
 use super::{DeadLetter, DeadLetterPage, QueueAdmin, QueueStatus};
 use crate::account::Operators;

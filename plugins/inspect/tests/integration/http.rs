@@ -78,6 +78,7 @@ async fn the_management_endpoint_lists_newest_first_and_filters() {
             vec![("/payments", 502), ("/orders/{id}", 404)],
         ),
         ("min_elapsed_ms=2", vec![]),
+        ("limit=200&status=404", vec![("/orders/{id}", 404)]),
     ] {
         let (status, listed) = get(&router, &format!("/inspect/requests?{query}")).await;
         assert_eq!(status, StatusCode::OK, "{query}");
@@ -88,7 +89,7 @@ async fn the_management_endpoint_lists_newest_first_and_filters() {
 
 #[tokio::test]
 async fn malformed_filters_are_rejected_with_the_accepted_form() {
-    let recording = recording(10).await;
+    let recording = recording(kxed_plugin_inspect::MAX_ENTRIES).await;
     let router = recording
         .running
         .state::<ManagementRoutes>()
@@ -99,8 +100,8 @@ async fn malformed_filters_are_rejected_with_the_accepted_form() {
     for (query, hint) in [
         ("status=6xx", "status must be"),
         ("status=abc", "status must be"),
-        ("limit=0", "limit must be between 1 and 10"),
-        ("limit=11", "limit must be between 1 and 10"),
+        ("limit=0", "limit must be between 1 and 200"),
+        ("limit=201", "limit must be between 1 and 200"),
         ("min_elapsed_ms=-1", "min_elapsed_ms"),
         ("path=/orders", "unknown parameter"),
     ] {

@@ -88,6 +88,7 @@ async fn every_statement_is_traced_with_its_sql_text_but_not_its_parameters() {
         .expect("the insert is traced");
     assert_eq!(insert["sql"], "INSERT INTO notes (id, body) VALUES (?, ?)");
     assert_eq!(insert["failed"], "false");
+    assert_eq!(insert["backend"], "sqlite");
     assert!(insert["elapsed_ms"].parse::<f64>().is_ok(), "{insert:?}");
     let missing = traced
         .iter()

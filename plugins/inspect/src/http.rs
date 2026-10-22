@@ -12,6 +12,8 @@ use std::time::{Duration, UNIX_EPOCH};
 
 pub(crate) const REQUESTS_PATH: &str = "/inspect/requests";
 const DEFAULT_LIMIT: usize = 50;
+/// 每条记录至多约 40 KiB，一次响应至多约 8 MiB，与 `inspect.max_entries` 无关。
+const MAX_LIMIT: usize = 200;
 
 pub(crate) fn router(requests: Arc<InspectedRequests>) -> Router {
     Router::new()
@@ -37,7 +39,7 @@ async fn list(
     State(requests): State<Arc<InspectedRequests>>,
     RawQuery(query): RawQuery,
 ) -> Response {
-    let selection = match parse(query.as_deref().unwrap_or_default(), requests.capacity()) {
+    let selection = match parse(query.as_deref().unwrap_or_default()) {
         Ok(selection) => selection,
         Err(message) => {
             let body = json!({ "error": "invalid_query", "message": message });
@@ -54,7 +56,7 @@ async fn list(
     Json(body).into_response()
 }
 
-fn parse(query: &str, capacity: usize) -> Result<Selection, String> {
+fn parse(query: &str) -> Result<Selection, String> {
     let mut selection = Selection::default();
     for (key, value) in form_urlencoded::parse(query.as_bytes()) {
         match key.as_ref() {
@@ -66,8 +68,8 @@ fn parse(query: &str, capacity: usize) -> Result<Selection, String> {
                 selection.min_elapsed = Duration::from_millis(ms);
             }
             "limit" => {
-                let limit = value.parse::<usize>().ok().filter(|limit| (1..=capacity).contains(limit));
-                selection.limit = Some(limit.ok_or_else(|| format!("limit must be between 1 and {capacity}"))?);
+                let limit = value.parse::<usize>().ok().filter(|limit| (1..=MAX_LIMIT).contains(limit));
+                selection.limit = Some(limit.ok_or_else(|| format!("limit must be between 1 and {MAX_LIMIT}"))?);
             }
             other => return Err(format!("unknown parameter {other:?}; use route, status, request_id, min_elapsed_ms or limit")),
         }

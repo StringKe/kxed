@@ -34,6 +34,7 @@ async fn order(body: String) -> &'static str {
     tracing::trace!(
         target: "kxed_plugin_seaorm::query_metrics",
         sql = "SELECT * FROM orders WHERE id = $1 AND note = 'secret-literal'",
+        backend = "postgres",
         elapsed_ms = 0.25,
         failed = false,
         "SQL statement executed"

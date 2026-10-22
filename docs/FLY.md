@@ -655,17 +655,17 @@ impl Plugin for OpsPanel {
 
 ## 请求记录页
 
-`ops::InspectResource` 是只读的运维 Resource，对应 Laravel Telescope 的请求页：导航与标题是「请求记录」，地址 `{panel}/requests`。数据来自 [kxed-plugin-inspect](../plugins/inspect/README.md) 的进程内缓冲。Fly 不依赖这个 plugin，经 trait `ops::RequestLog` 取数：facade 在 `livecell-fly` 与 `inspect` 两个 feature 都开启、`InspectPlugin` 正在记录时，由一个在应用 plugin 之前启动的私有 plugin 以 `Arc<dyn RequestLog>` 放进 AppState；应用没注册 `InspectPlugin` 或记录关闭（release 构建没写 `inspect.enabled = true`）时 AppState 里没有它，应用的 plugin 据此不挂这一页。不经 kxed 使用 Fly 的宿主自己实现这个 trait。
+`ops::RequestsResource` 是只读的运维 Resource，对应 Laravel Telescope 的请求页：导航与标题是「请求记录」，地址 `{panel}/requests`。数据来自 [kxed-plugin-inspect](../plugins/inspect/README.md) 的进程内缓冲。Fly 不依赖这个 plugin，经 trait `ops::RequestLog` 取数：facade 在 `livecell-fly` 与 `inspect` 两个 feature 都开启、`InspectPlugin` 正在记录时，由一个在应用 plugin 之前启动的私有 plugin 以 `Arc<dyn RequestLog>` 放进 AppState；应用没注册 `InspectPlugin` 或记录关闭（release 构建没写 `inspect.enabled = true`）时 AppState 里没有它，应用的 plugin 据此不挂这一页。不经 kxed 使用 Fly 的宿主自己实现这个 trait。
 
-构造与队列页相同：`InspectResource::new(log, operators, role_of)`，取得方式接在上面的 `OpsPanel` 里：
+构造与队列页相同：`RequestsResource::new(log, operators, role_of)`，取得方式接在上面的 `OpsPanel` 里：
 
 <!-- 不编译：接在上文 OpsPanel 的 start 里，accounts、operators、role_of 与 runtime 同上 -->
 ```rust,ignore
-use kxed::plugins::livecell::fly::ops::{InspectResource, RequestLog};
+use kxed::plugins::livecell::fly::ops::{RequestsResource, RequestLog};
 
 let mut panel = Panel::new("ops", "/ops", accounts);
 if let Some(log) = ctx.app_state().get::<Arc<dyn RequestLog>>() {
-    let requests = InspectResource::new((*log).clone(), operators.clone(), role_of.clone());
+    let requests = RequestsResource::new((*log).clone(), operators.clone(), role_of.clone());
     panel = panel.resource(requests.map_err(|error| error.to_string())?);
 }
 ```
