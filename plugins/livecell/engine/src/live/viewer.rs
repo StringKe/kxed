@@ -11,6 +11,7 @@ pub struct Viewer {
     subject: Option<Arc<str>>,
     tenant: Option<Arc<str>>,
     auth_session: Option<Arc<str>>,
+    impersonator: Option<Arc<str>>,
 }
 
 type TopicDecision = Pin<Box<dyn Future<Output = LiveResult<bool>> + Send>>;
@@ -58,6 +59,7 @@ impl Viewer {
             subject: Some(subject.into()),
             tenant: None,
             auth_session: None,
+            impersonator: None,
         }
     }
 
@@ -93,6 +95,16 @@ impl Viewer {
         self.auth_session.as_deref()
     }
 
+    /// 模拟登录时真实操作者在同一 guard 下的 subject；页面写入的审计操作者取它，页头据此提示正在以别人的身份操作。
+    pub fn with_impersonator(mut self, subject: impl Into<Arc<str>>) -> Self {
+        self.impersonator = Some(subject.into());
+        self
+    }
+
+    pub fn impersonator(&self) -> Option<&str> {
+        self.impersonator.as_deref()
+    }
+
     pub fn is_authenticated(&self) -> bool {
         self.subject.is_some()
     }
@@ -109,6 +121,7 @@ impl std::fmt::Debug for Viewer {
                 "auth_session",
                 &self.auth_session.as_ref().map(|_| "[REDACTED]"),
             )
+            .field("impersonator", &self.impersonator)
             .finish()
     }
 }

@@ -65,6 +65,7 @@ async fn verify_record(
     if info.guard.as_str() != guard
         || info.subject != subject
         || info.tenant.as_deref() != viewer.tenant()
+        || info.impersonator.as_deref() != viewer.impersonator()
     {
         return Err(unauthorized());
     }

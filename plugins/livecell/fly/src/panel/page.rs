@@ -263,6 +263,19 @@ impl LiveComponent for PanelPage {
             }
             breadcrumb = breadcrumb.text(current);
         }
+        let topbar = ctx.viewer().map(|viewer| TopbarCtx {
+            viewer,
+            profile: &self.profile,
+            return_to: &self.return_to,
+            links: self.shared.account_links.as_ref(),
+        });
+        let content = match topbar
+            .as_ref()
+            .and_then(|topbar| topbar.impersonation_banner(&ctx))
+        {
+            Some(banner) => HtmlDiv::new().child(banner).child(content).to_html(),
+            None => content,
+        };
         let mut layout = PanelLayout::make()
             .brand(self.shared.brand.clone())
             .navigation(self.navigation.clone())
@@ -271,13 +284,7 @@ impl LiveComponent for PanelPage {
         if breadcrumb.len() > 1 {
             layout = layout.breadcrumb(breadcrumb);
         }
-        if let Some(viewer) = ctx.viewer() {
-            let topbar = TopbarCtx {
-                viewer,
-                profile: &self.profile,
-                return_to: &self.return_to,
-                links: self.shared.account_links.as_ref(),
-            };
+        if let Some(topbar) = topbar {
             for item in &self.shared.topbar_items {
                 layout = layout.topbar_end(item(&ctx, &topbar));
             }

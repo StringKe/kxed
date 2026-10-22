@@ -44,6 +44,8 @@ pub struct AccountLinks {
     pub logout: String,
     /// GET 加 `?tenant=<id>&return_to=<当前页>` 是切换确认页，确认表单 POST 才经账户 service 变更可信身份。
     pub tenant: String,
+    /// 模拟登录期间页头横幅的「退出模拟」：GET 是确认页，确认表单 POST 才换回真实操作者的登录。
+    pub stop_impersonating: String,
 }
 
 /// 入口、事件和只读查询都重新裁决，导航是否显示不构成授权。实现方把这些方法写成 `async fn`。

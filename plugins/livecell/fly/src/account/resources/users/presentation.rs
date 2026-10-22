@@ -7,8 +7,8 @@ use crate::account::{AccountRecord, MAX_ACCOUNT_NAME_CHARS};
 use crate::i18n::{builtin, msg};
 use crate::{ActionScope, ResourceAction};
 use kxed_livecell_sdui::{
-    BadgeColumn, ClosureCtx, Color, Infolist, Modal, Rule, Schema, Table, TableState, Text,
-    TextColumn, TextEntry, TextInput,
+    cell_text, BadgeColumn, ClosureCtx, Color, Infolist, Link, Modal, Rule, Schema, Table,
+    TableState, Text, TextColumn, TextEntry, TextInput,
 };
 use serde_json::{json, Value};
 
@@ -23,7 +23,11 @@ pub(super) const PROVISION: &str = "provision_tenant";
 pub(super) const CONFIRMED: [&str; 4] = [DISABLE, RESET_PASSWORD, RESET_TWO_FACTOR, DELETE];
 
 /// 记录投影只有页面要显示的字段；密码哈希、安全戳与密钥不在 `AccountRecord` 里，也就进不了 store。`you` 标出调用者自己那一行。
-pub(super) fn value(account: &AccountRecord, actor: i64) -> Value {
+/// `impersonate` 是模拟登录确认页的地址，只给别人且启用中的账户；最终准入在确认页提交时由 Policy 判定。
+pub(super) fn value(account: &AccountRecord, actor: i64, impersonate: Option<&str>) -> Value {
+    let impersonate = impersonate
+        .filter(|_| account.id != actor && !account.disabled)
+        .map(|path| format!("{path}?user={}", account.id));
     json!({
         "id": account.id,
         "username": account.username,
@@ -31,7 +35,16 @@ pub(super) fn value(account: &AccountRecord, actor: i64) -> Value {
         "disabled": account.disabled,
         "totp_enabled": account.totp_enabled,
         "you": account.id == actor,
+        "impersonate_url": impersonate,
     })
+}
+
+fn impersonate_url(ctx: &ClosureCtx<'_>) -> String {
+    cell_text(ctx.get("impersonate_url"))
+}
+
+fn can_impersonate(ctx: &ClosureCtx<'_>) -> bool {
+    matches!(ctx.get("impersonate_url"), Some(Value::String(_)))
 }
 
 fn two_factor_text(ctx: &ClosureCtx<'_>) -> String {
@@ -67,11 +80,15 @@ pub(super) fn table(state: &TableState) -> Table {
         .label(msg("fly-users-two-factor"))
         .format_state_using(two_factor_text)
         .color_for("true", Color::Success);
+    let impersonate = Link::make(msg("fly-users-impersonate"), impersonate_url)
+        .visible(can_impersonate)
+        .ghost();
     Table::make(state)
         .column(username_column())
         .column(TextColumn::make("display_name").label(msg("fly-users-display-name")))
         .column(status_column())
         .column(two_factor)
+        .row_action(impersonate)
         .searchable()
         .search_placeholder(msg("fly-users-search"))
 }

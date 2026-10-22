@@ -241,7 +241,7 @@ Fly 的成员角色同样受这个上限约束：`Viewer` 不带 abilities，`Fl
 
 读取认证记录失败时返回 503，不按 `Account` 放行。上限只收窄、不放宽，abilities 不能替代业务行级、租户和操作权限。`AuthGuards::requires_identity(path)` 按 `auth.required_paths`、`auth.anonymous_paths`、经 `AnonymousPaths` 登记的前缀与精确路径以及 `auth.default_policy` 判定一个原始路径是否要求身份，不经过 HTTP router 的入口（Livecell 站内导航、重挂与页面命令）据此与首屏使用同一策略。`AuthConfig::requires_identity(path, registered)` 是同一判定，`registered` 是 `AnonymousRule::Prefix` 与 `AnonymousRule::Exact` 组成的切片，供其他 plugin 在预检里使用，不必等 `AuthPlugin` 启动。
 
-`AnonymousPaths` 是 `AuthPlugin` 在 build 期放进 `AppState` 的登记表：依赖 `AuthCapability` 的 plugin 在自己的 `Plugin::build` 里登记，路径要符合路径规则写法。`register(prefix)` 登记前缀，覆盖自身与段边界下的子路径，与 `auth.anonymous_paths` 同权，只用于整棵子树都公开的挂载点；`register_exact(path)` 只覆盖这一个路径，不含子路径与尾斜杠形式，挂在它之下的应用路由仍按路径规则与 `auth.default_policy` 判定。精确路径是它能有的最长命中，先于全部前缀规则生效。`AuthPlugin::start` 把登记的规则与 `auth.anonymous_paths` 合并后封存，之后再登记返回错误；登记的前缀或精确路径与 `auth.required_paths` 的某一条同名时启动失败，合计仍受 64 条上限约束。`FlyAccountPlugin` 用 `register_exact` 登记它的九个账户路由。
+`AnonymousPaths` 是 `AuthPlugin` 在 build 期放进 `AppState` 的登记表：依赖 `AuthCapability` 的 plugin 在自己的 `Plugin::build` 里登记，路径要符合路径规则写法。`register(prefix)` 登记前缀，覆盖自身与段边界下的子路径，与 `auth.anonymous_paths` 同权，只用于整棵子树都公开的挂载点；`register_exact(path)` 只覆盖这一个路径，不含子路径与尾斜杠形式，挂在它之下的应用路由仍按路径规则与 `auth.default_policy` 判定。精确路径是它能有的最长命中，先于全部前缀规则生效。`AuthPlugin::start` 把登记的规则与 `auth.anonymous_paths` 合并后封存，之后再登记返回错误；登记的前缀或精确路径与 `auth.required_paths` 的某一条同名时启动失败，合计仍受 64 条上限约束。`FlyAccountPlugin` 用 `register_exact` 登记它的十一个账户路由。
 
 未登录跳转按 guard 登记登录页，应用写 `AuthPlugin::with_login_page(login)`（`auth.default_guard`）或 `AuthGuard::with_login_page(login)`，自己挂载登录页的 plugin 在 `declare` 里发布 `LoginPageRegistration::new(guard, login)`（`guard` 为 `None` 时是 `auth.default_guard`），三者同一语义：某个路径的 primary guard 登记了登录页、路径要求身份、请求是未登录的页面导航（`Accept` 含 `text/html` 的 GET 或 HEAD，不带 bearer token）时，认证层 302 到 `login?return_to=<原路径与查询串>`（`login` 按解码形式登记，写进地址时按 path 编码，应用用 `with_login_page` 登记、按编码形式挂载路由的 `/登录` 这类非 ASCII 路径同样可用；Fly 的账户 base 与 home 只收 ASCII，`FlyAccounts::new` 对非 ASCII 路径返回错误，因为它的账户路由与跳转按原样写路径）；接口请求、表单提交与带 bearer 的请求（含另一个 guard 的有效 token）仍是 401 `unauthorized`，认证存储不可用仍是 503，primary guard 没有登录页的路径也是 401，不会被送到别的 guard 的登录页。
 
@@ -314,7 +314,7 @@ cookie 本身的 SessionStore expiry 仍是独立上限。HTTP cookie 认证用�
 | 目标或操作者改密、停用或换安全戳，目标被 `revoke` | validator 对目标与操作者各验一次，模拟会话在下一次认证时失效 |
 | `stop_impersonating` 时操作者已不成立 | 本 guard 退出并返回 `Unauthorized`，要重新登录 |
 
-模拟期间 `Identity::impersonator()` 返回操作者，授权按目标账户判定；`Actor::from_identity` 取操作者，所以审计列、认证事件的 `actor` 与 `current_actor()` 记的都是真实操作者。`for_task()` 不带模拟者，Task 的提交者已记成操作者。
+模拟期间 `Identity::impersonator()` 返回操作者，授权按目标账户判定；`Actor::from_identity` 取操作者，所以审计列、认证事件的 `actor` 与 `current_actor()` 记的都是真实操作者。`for_task()` 不带模拟者，Task 的提交者已记成操作者。Fly 用户管理页的「以此用户身份」见 [Fly 的模拟登录](FLY.md#模拟登录)。
 
 ## 认证事件
 

@@ -100,6 +100,9 @@ pub(crate) fn viewer(identity: Option<&Identity>) -> Viewer {
             if let Some(session) = identity.auth_session() {
                 viewer = viewer.with_auth_session(session);
             }
+            if let Some(operator) = identity.impersonator() {
+                viewer = viewer.with_impersonator(operator.subject());
+            }
             match identity.tenant() {
                 Some(tenant) => viewer.with_tenant(tenant),
                 None => viewer,
@@ -157,12 +160,12 @@ pub(crate) fn page_guard(
 }
 
 /// 组件回调以页面 viewer 作为审计操作者：跨节点转发与服务端推送没有 HTTP 请求作用域，
-/// 本地 WebSocket 的升级请求 primary guard 也不一定是页面的 guard。
+/// 本地 WebSocket 的升级请求 primary guard 也不一定是页面的 guard。模拟登录时记真实操作者。
 pub(crate) fn as_viewer<F: std::future::Future>(
     viewer: &Viewer,
     future: F,
 ) -> impl std::future::Future<Output = F::Output> {
-    let actor = match (viewer.guard(), viewer.subject()) {
+    let actor = match (viewer.guard(), viewer.impersonator().or(viewer.subject())) {
         (Some(guard), Some(subject)) => {
             Actor::new(guard, subject).unwrap_or_else(|_| Actor::system())
         }

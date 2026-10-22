@@ -344,6 +344,7 @@ impl PanelAccess for FlyAccounts {
             profile: self.path("profile"),
             logout: self.path("logout"),
             tenant: self.path("tenant"),
+            stop_impersonating: self.path("stop-impersonating"),
         })
     }
 }

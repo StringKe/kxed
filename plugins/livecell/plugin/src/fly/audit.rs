@@ -2,7 +2,7 @@ use crate::Viewer;
 use kxed_core::audit::{current_actor, Actor, ActorIdKind, ActorIdValue};
 use kxed_livecell_fly::{AuditActorId, AuditStamp, RecordAudit, ResourceError};
 
-/// 把页面 viewer 换算成审计操作者。viewer 带 guard 与 subject 时以它为准，
+/// 把页面 viewer 换算成审计操作者。viewer 带 guard 与 subject 时以它为准（模拟登录时取真实操作者），
 /// 匿名页面沿用当前调用链的操作者；换算失败时本次写入失败，不回落为 system。
 #[derive(Clone, Copy, Debug)]
 pub struct FlyRecordAudit {
@@ -17,7 +17,7 @@ impl FlyRecordAudit {
 
 impl RecordAudit for FlyRecordAudit {
     fn stamp(&self, viewer: &Viewer) -> Result<AuditStamp, ResourceError> {
-        let stamp = match (viewer.guard(), viewer.subject()) {
+        let stamp = match (viewer.guard(), viewer.impersonator().or(viewer.subject())) {
             (Some(guard), Some(subject)) => Actor::new(guard, subject)
                 .and_then(|actor| actor.stamp(self.kind))
                 .map_err(|error| error.to_string()),

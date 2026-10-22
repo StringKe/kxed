@@ -150,6 +150,10 @@ fn mesh_round_trip_carries_the_guard_for_signed_in_and_anonymous_viewers() {
         Viewer::authenticated("root")
             .with_guard("admin")
             .with_auth_session("admin-session"),
+        Viewer::authenticated("alice")
+            .with_guard("admin")
+            .with_auth_session("acting-session")
+            .with_impersonator("root"),
         Viewer::anonymous().with_guard("admin"),
         Viewer::anonymous(),
     ] {

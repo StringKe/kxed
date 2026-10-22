@@ -539,7 +539,7 @@ HTML text、attribute、URL 和 JSON script context 分别 escape，不能共用
 
 `MountError` 是 `#[non_exhaustive]`，应用按变体 `match` 时要带通配臂。`mount` 返回 `LiveError` 时 runtime 清理组件并以 `MountError::Component` 结束，状态码按上文「组件错误」的表映射，`MountCtx` 上没有单独的拒绝或不可用开关：`LiveError::forbidden` 拒绝挂载（HTTP 403）；组件取数或授权依赖暂时故障时返回 `LiveError::unavailable`，HTTP 为带 `Retry-After` 的 503，mesh 转发为 `LcReply::Busy`，浏览器按暂时故障重试；`LiveError::internal` 表示组件缺陷（HTTP 500）。`Unavailable` 与 `Internal` 的原始错误只进宿主日志。`LiveComponent::authorize_query` 在调用只读 query 或重放查询缓存前异步检查权限，返回 `LiveError::forbidden` 时不会构造业务 query future。这些钩子用于组合层的入口授权，具体记录和写入条件仍由业务 handler 或 service 检查。
 
-`Viewer::auth_session()` 是宿主提供的登录 session 绑定，不来自客户端字段或 metadata。身份相等判定包含该绑定，登录轮换后的请求不能继续使用旧页面。`Viewer::guard()` 是页面所属的用户体系：首屏按 `auth.guard_paths` 确定，未登录时同样保留，写入 page root 的 `data-livecell-guard`；同一浏览器里其他 guard 的身份不能操作该页。adapter 转发头的版本为 3，包含 guard 与此绑定；集群必须使用一致版本，未知版本直接拒绝。Fly 的共享 session 复核见 [账户合同](FLY.md#账户与会话)。
+`Viewer::auth_session()` 是宿主提供的登录 session 绑定，不来自客户端字段或 metadata。身份相等判定包含该绑定，登录轮换后的请求不能继续使用旧页面。`Viewer::guard()` 是页面所属的用户体系：首屏按 `auth.guard_paths` 确定，未登录时同样保留，写入 page root 的 `data-livecell-guard`；同一浏览器里其他 guard 的身份不能操作该页。`Viewer::impersonator()` 是模拟登录时真实操作者的 subject，组件回调与 Fly 资源写入的审计操作者取它，见 [AUTH 的模拟登录](AUTH.md#模拟登录)。adapter 转发头的版本为 6，包含 guard、此绑定与模拟者（没有模拟者时不写出该字段）；集群必须使用一致版本，未知版本直接拒绝。Fly 的共享 session 复核见 [账户合同](FLY.md#账户与会话)。
 
 本文的 page root 只指带 `data-livecell-page` 的 `<main>`（Layout 名为 `main` 的 slot），它在整个页面会话里不换，连接凭据、guard 与内置提示文案都写在它上面；page region 指 page root 里 `id="lc-{page}"` 的那块，是组件 render 的产物，站内导航时随 page id 整块替换。
 

@@ -1,5 +1,6 @@
 mod actions;
 pub(crate) mod forms;
+mod impersonate;
 mod pages;
 mod profile;
 mod source;
@@ -38,9 +39,14 @@ const SESSION_ACTIONS: [&str; 7] = [
 /// `with_registration` 打开的自助注册页，同样匿名可达。
 const REGISTER: &str = "register";
 
+/// 模拟登录与退出模拟，GET 是确认页，POST 才换 cookie 上的登录。
+const IMPERSONATION: [&str; 2] = ["impersonate", "stop-impersonating"];
+
 /// 账户路由的唯一清单：路由表与匿名登记都从这里取，按精确路径登记，账户路由之下与前缀下应用自己挂的路由不随之放开。
 pub(super) fn routes(accounts: &FlyAccounts) -> impl Iterator<Item = &'static str> {
-    entry_pages(accounts).chain(SESSION_ACTIONS)
+    entry_pages(accounts)
+        .chain(SESSION_ACTIONS)
+        .chain(IMPERSONATION)
 }
 
 fn entry_pages(accounts: &FlyAccounts) -> impl Iterator<Item = &'static str> {
@@ -53,7 +59,9 @@ const SESSION_PAGES: [&str; 3] = ["profile", "logout", "tenant"];
 
 /// `routes` 命令列出的账户路由，方法与 [`router`] 挂载的一致：页面 GET 加表单 POST，其余动作只有 POST。
 pub(super) fn route_table(accounts: &FlyAccounts) -> Vec<RouteInfo> {
-    let pages = entry_pages(accounts).chain(SESSION_PAGES);
+    let pages = entry_pages(accounts)
+        .chain(SESSION_PAGES)
+        .chain(IMPERSONATION);
     let actions = SESSION_ACTIONS
         .into_iter()
         .filter(|action| !SESSION_PAGES.contains(action));
@@ -75,7 +83,15 @@ pub(super) fn router(accounts: Arc<FlyAccounts>, limit: usize) -> Router {
         )
         .route(&accounts.path("profile"), get(pages::profile))
         .route(&accounts.path("logout"), get(pages::logout))
-        .route(&accounts.path("tenant"), get(switch::confirm));
+        .route(&accounts.path("tenant"), get(switch::confirm))
+        .route(
+            &accounts.path("impersonate"),
+            get(impersonate::confirm).post(impersonate::submit),
+        )
+        .route(
+            &accounts.path("stop-impersonating"),
+            get(impersonate::confirm_stop).post(impersonate::stop),
+        );
     #[cfg(feature = "fly-seaorm")]
     if accounts.signup_open() {
         let page = get(actions::register::page).post(actions::register::submit);

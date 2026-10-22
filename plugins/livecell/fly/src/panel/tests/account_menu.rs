@@ -47,6 +47,7 @@ impl PanelAccess for Accounts {
             profile: "/account/profile".to_string(),
             logout: "/account/logout".to_string(),
             tenant: "/account/tenant".to_string(),
+            stop_impersonating: "/account/stop-impersonating".to_string(),
         })
     }
 }
@@ -166,4 +167,15 @@ async fn topbar_items_sit_before_the_account_menu_and_can_rebuild_it_with_the_re
 async fn an_anonymous_viewer_gets_no_account_menu() {
     let html = open(2, |panel| panel, Viewer::anonymous()).await;
     assert!(!html.contains("kxed-user-menu"), "{html}");
+}
+
+/// 模拟登录期间内容区最上方有横幅，写出被模拟的账户并带「退出模拟」链到确认页；平常没有。
+#[tokio::test]
+async fn an_impersonated_viewer_sees_the_banner_with_the_way_back() {
+    let acting = Viewer::authenticated("ada").with_impersonator("root");
+    let html = open(2, |panel| panel, acting).await;
+    assert!(html.contains("You are acting as Ada Lovelace"), "{html}");
+    link_tag(&html, &format!("/account/stop-impersonating?{BACK}"));
+    let plain = open(2, |panel| panel, Viewer::authenticated("ada")).await;
+    assert!(!plain.contains("You are acting as"), "{plain}");
 }

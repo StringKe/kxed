@@ -1,0 +1,61 @@
+use super::{LcHeader, LcOp, LC_VERSION};
+use kxed_livecell::Viewer;
+
+impl LcHeader {
+    pub(crate) fn from_viewer(epoch: [u8; 8], op: LcOp, viewer: &Viewer) -> Self {
+        Self {
+            version: LC_VERSION,
+            epoch,
+            op,
+            channel: 0,
+            guard: viewer.guard().map(str::to_string),
+            subject: viewer.subject().map(str::to_string),
+            tenant: viewer.tenant().map(str::to_string),
+            auth_session: viewer.auth_session().map(str::to_string),
+            impersonator: viewer.impersonator().map(str::to_string),
+        }
+    }
+
+    pub(crate) fn viewer(&self) -> Viewer {
+        let mut viewer = match &self.subject {
+            Some(subject) => {
+                let mut viewer = Viewer::authenticated(subject.clone());
+                if let Some(session) = &self.auth_session {
+                    viewer = viewer.with_auth_session(session.clone());
+                }
+                if let Some(operator) = &self.impersonator {
+                    viewer = viewer.with_impersonator(operator.clone());
+                }
+                match &self.tenant {
+                    Some(tenant) => viewer.with_tenant(tenant.clone()),
+                    None => viewer,
+                }
+            }
+            None => Viewer::anonymous(),
+        };
+        if let Some(guard) = &self.guard {
+            viewer = viewer.with_guard(guard.clone());
+        }
+        viewer
+    }
+}
+
+impl std::fmt::Debug for LcHeader {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("LcHeader")
+            .field("version", &self.version)
+            .field("epoch", &self.epoch)
+            .field("op", &self.op)
+            .field("channel", &self.channel)
+            .field("guard", &self.guard)
+            .field("subject", &self.subject)
+            .field("tenant", &self.tenant)
+            .field(
+                "auth_session",
+                &self.auth_session.as_ref().map(|_| "[REDACTED]"),
+            )
+            .field("impersonator", &self.impersonator)
+            .finish()
+    }
+}

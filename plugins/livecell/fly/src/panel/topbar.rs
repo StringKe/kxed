@@ -3,8 +3,8 @@
 
 use super::AccountLinks;
 use kxed_livecell_sdui::{
-    Html, Link, RenderCtx, SchemaRender, TenantChoice, TenantSwitcher, UserMenu, Viewer,
-    ViewerProfile, ViewerTenant,
+    Alert, Html, Link, MessageArg, RenderCtx, SchemaRender, TenantChoice, TenantSwitcher, UserMenu,
+    Viewer, ViewerProfile, ViewerTenant,
 };
 use percent_encoding::{utf8_percent_encode, AsciiSet, NON_ALPHANUMERIC};
 
@@ -53,6 +53,25 @@ impl<'a> TopbarCtx<'a> {
             }
             _ => Vec::new(),
         }
+    }
+
+    /// 模拟登录期间放在内容区最上方的横幅：写出正在以谁的身份操作，带「退出模拟」链到确认页；不在模拟或没有账户地址时为 `None`。
+    pub(super) fn impersonation_banner(&self, ctx: &RenderCtx<'_>) -> Option<Html> {
+        let links = self
+            .links
+            .filter(|_| self.viewer.impersonator().is_some())?;
+        let name = self
+            .profile
+            .display_name
+            .clone()
+            .or_else(|| self.viewer.subject().map(str::to_owned))
+            .unwrap_or_default();
+        let back = utf8_percent_encode(self.return_to, QUERY_VALUE);
+        let stop = format!("{}?return_to={back}", links.stop_impersonating);
+        let args = vec![("user", MessageArg::from(name))];
+        let title = crate::i18n::msg_with("fly-panel-impersonating", args);
+        let exit = link("fly-account-stop-impersonating-title", stop).button();
+        Some(ctx.render(Alert::warning(title).banner().actions([exit])))
     }
 }
 

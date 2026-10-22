@@ -91,7 +91,11 @@ impl FlyAccounts {
         };
         let operators = self.operators().cloned();
         let operators = operators.ok_or(FlyAccountResourceError::OperatorsNotRegistered)?;
-        Ok(UsersResource::<R>::new(service, guard, operators, revoke)?)
+        let users = UsersResource::<R>::new(service, guard, operators, revoke)?;
+        // 模拟登录要从 Fly 的 SeaORM 账户表读目标的安全戳，没有这张表时不给这个动作。
+        #[cfg(feature = "fly-seaorm")]
+        let users = users.with_impersonation(self.path("impersonate"));
+        Ok(users)
     }
 
     /// 页面与 `fly member` 命令按同一份清单判定管理员。

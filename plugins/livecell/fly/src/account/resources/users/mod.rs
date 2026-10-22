@@ -41,6 +41,7 @@ pub struct UsersResource<R> {
     operators: Arc<Operators>,
     rows: Recent<i64, Option<AccountRecord>>,
     revoke: Revoker,
+    impersonate: Option<Arc<str>>,
     roles: PhantomData<fn() -> R>,
 }
 
@@ -51,6 +52,7 @@ impl<R> Clone for UsersResource<R> {
             operators: self.operators.clone(),
             rows: self.rows.clone(),
             revoke: self.revoke.clone(),
+            impersonate: self.impersonate.clone(),
             roles: PhantomData,
         }
     }
@@ -76,8 +78,19 @@ impl<R: TenantRoles> UsersResource<R> {
             revoke: Arc::new(move |user| -> ComponentFuture<'static, ()> {
                 Box::pin(revoke_sessions(user))
             }),
+            impersonate: None,
             roles: PhantomData,
         })
+    }
+
+    /// 每行加「以此用户身份」，链到 `path?user=<id>` 的确认页；调用者自己与停用的账户没有这个动作。确认页由宿主挂载并经 Policy 准入。
+    pub fn with_impersonation(mut self, path: impl Into<Arc<str>>) -> Self {
+        self.impersonate = Some(path.into());
+        self
+    }
+
+    fn value(&self, account: &AccountRecord, actor: i64) -> Value {
+        value(account, actor, self.impersonate.as_deref())
     }
 
     /// 返回调用者的账户 id；角色被撤销后，最迟在近期读数过期后页面不再显示，写入则立即被拒。
@@ -251,7 +264,7 @@ impl<R: TenantRoles> ResourceContract for UsersResource<R> {
         let rows = rows
             .into_iter()
             .map(|account| {
-                let row = (account.id, value(&account, actor));
+                let row = (account.id, self.value(&account, actor));
                 self.rows.put(account.id, Some(account));
                 row
             })
@@ -261,7 +274,7 @@ impl<R: TenantRoles> ResourceContract for UsersResource<R> {
 
     async fn find(&self, viewer: &Viewer, id: &i64) -> Result<Value, ResourceError> {
         let actor = self.require_operator(viewer, Read::Recent).await?;
-        Ok(value(&self.account(*id, Read::Recent).await?, actor))
+        Ok(self.value(&self.account(*id, Read::Recent).await?, actor))
     }
 
     async fn create(&self, viewer: &Viewer, data: &Value) -> Result<i64, ResourceError> {

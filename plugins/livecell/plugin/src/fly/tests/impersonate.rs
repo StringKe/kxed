@@ -1,0 +1,170 @@
+//! 用户管理页的「以此用户身份」：确认页与提交都经应用的 `Policy<AuthPrincipal>`，无权 403；模拟期间请求的审计操作者是真实操作者，
+//! 「退出模拟」换回操作者自己的登录。
+
+use super::seaorm::{database, plugin, PASSWORD, TOTP_KEY};
+use super::support::Browser;
+use crate::FlyAccounts;
+use axum::extract::Extension;
+use axum::http::StatusCode;
+use axum::routing::get;
+use axum::{Json, Router};
+use kxed_core::access::{Decision, Grants, Policy, PolicyRegistry};
+use kxed_core::audit::{current_actor, within_request};
+use kxed_core::plugin::{Plugin, PluginDeclaration, PluginResult, PluginRun};
+use kxed_core::testing::RunningPluginHarness;
+use kxed_core::{Identity, RequestContext};
+use kxed_livecell_fly::account::NewAccount;
+use kxed_plugin_auth::AuthPrincipal;
+use serde_json::{json, Value};
+use std::sync::{Arc, Mutex};
+
+/// 只放行 `operator` 里记下的那个账户。
+struct Operators(Arc<Mutex<String>>);
+
+impl Policy<AuthPrincipal> for Operators {
+    async fn check(&self, who: &Identity, _: &Grants, action: &str, _: &AuthPrincipal) -> Decision {
+        (action == "impersonate" && who.subject() == *self.0.lock().unwrap()).into()
+    }
+}
+
+struct Policies(Arc<Mutex<String>>);
+
+impl Plugin for Policies {
+    fn declare(&self, _: &mut PluginDeclaration) {}
+
+    async fn start(&mut self, ctx: PluginRun) -> PluginResult {
+        let mut registry = PolicyRegistry::new();
+        assert!(registry.register::<AuthPrincipal>(Operators(self.0.clone())));
+        ctx.provide(registry)?;
+        Ok(())
+    }
+}
+
+/// 这个请求的身份与 handler 里 `current_actor()` 记下的审计操作者。
+async fn acting(Extension(request): Extension<RequestContext>) -> Json<Value> {
+    let actor = within_request(request.clone(), async { current_actor() }).await;
+    let identity = request.identity();
+    Json(json!({
+        "subject": identity.as_ref().map(|identity| identity.subject().to_owned()),
+        "actor": actor.id(),
+    }))
+}
+
+struct Fixture {
+    running: RunningPluginHarness,
+    root: i64,
+    alice: i64,
+}
+
+impl Fixture {
+    async fn boot() -> Self {
+        let operator = Arc::new(Mutex::new(String::new()));
+        let running = database()
+            .config_override("fly.accounts.totp_key", TOTP_KEY)
+            .plugin(plugin())
+            .plugin(Policies(operator.clone()))
+            .boot_http(Router::new().route("/acting", get(acting)), None)
+            .await
+            .unwrap();
+        let accounts = running.require_state::<FlyAccounts>().unwrap();
+        let admin = accounts.admin().unwrap();
+        let mut ids = Vec::new();
+        for username in ["root", "alice", "mallory"] {
+            let account = NewAccount {
+                username,
+                display_name: username,
+                password: PASSWORD,
+            };
+            ids.push(admin.create_user(account).await.unwrap());
+        }
+        *operator.lock().unwrap() = ids[0].to_string();
+        Self {
+            running,
+            root: ids[0],
+            alice: ids[1],
+        }
+    }
+
+    async fn signed_in(&self, username: &str) -> Browser {
+        let mut browser = Browser {
+            router: self.running.http().unwrap(),
+            cookie: None,
+        };
+        let page = browser.get("/account/login").await;
+        let credentials = [("username", username), ("password", PASSWORD)];
+        let signed_in = browser
+            .post("/account/login", &page.csrf(), &credentials)
+            .await;
+        assert!(signed_in.location.is_some(), "{}", signed_in.html);
+        browser
+    }
+}
+
+async fn acting_as(browser: &mut Browser) -> (Option<String>, Option<String>) {
+    let reply = browser.get("/acting").await;
+    let value: Value = serde_json::from_str(&reply.html).unwrap();
+    let text = |key: &str| value[key].as_str().map(str::to_owned);
+    (text("subject"), text("actor"))
+}
+
+#[tokio::test]
+async fn an_operator_acts_as_the_user_and_writes_are_recorded_as_the_operator() {
+    let mut fixture = Fixture::boot().await;
+    let mut browser = fixture.signed_in("root").await;
+    let (root, alice) = (fixture.root.to_string(), fixture.alice.to_string());
+    let confirm = browser
+        .get(&format!("/account/impersonate?user={alice}"))
+        .await;
+    assert_eq!(confirm.status, StatusCode::OK, "{}", confirm.html);
+    assert!(confirm.html.contains("Act as alice"), "{}", confirm.html);
+
+    let fields = [("user", alice.as_str())];
+    let entered = browser
+        .post("/account/impersonate", &confirm.csrf(), &fields)
+        .await;
+    assert!(entered.location.is_some(), "{}", entered.html);
+    let acting = acting_as(&mut browser).await;
+    assert_eq!(acting, (Some(alice.clone()), Some(root.clone())));
+
+    let again = browser
+        .get(&format!("/account/impersonate?user={root}"))
+        .await;
+    assert_eq!(
+        again.status,
+        StatusCode::FORBIDDEN,
+        "an impersonated session cannot impersonate"
+    );
+
+    let stop = browser.get("/account/stop-impersonating").await;
+    assert_eq!(stop.status, StatusCode::OK, "{}", stop.html);
+    let back = browser
+        .post("/account/stop-impersonating", &stop.csrf(), &[])
+        .await;
+    assert!(back.location.is_some(), "{}", back.html);
+    assert_eq!(
+        acting_as(&mut browser).await,
+        (Some(root.clone()), Some(root))
+    );
+    fixture.running.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn a_user_the_policy_refuses_gets_403_and_stays_themselves() {
+    let mut fixture = Fixture::boot().await;
+    let mut browser = fixture.signed_in("mallory").await;
+    let alice = fixture.alice.to_string();
+    let confirm = browser
+        .get(&format!("/account/impersonate?user={alice}"))
+        .await;
+    assert_eq!(confirm.status, StatusCode::FORBIDDEN, "{}", confirm.html);
+    let profile = browser.get("/account/profile").await;
+    let fields = [("user", alice.as_str())];
+    let refused = browser
+        .post("/account/impersonate", &profile.csrf(), &fields)
+        .await;
+    assert_eq!(refused.status, StatusCode::FORBIDDEN, "{}", refused.html);
+    let (subject, actor) = acting_as(&mut browser).await;
+    assert_ne!(subject, Some(alice));
+    assert_eq!(subject, actor);
+    fixture.running.shutdown().await.unwrap();
+}

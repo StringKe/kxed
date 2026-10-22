@@ -15,6 +15,7 @@ async fn fly_accounts_point_the_panel_account_menu_at_their_own_routes() {
             profile: "/account/profile".to_string(),
             logout: "/account/logout".to_string(),
             tenant: "/account/tenant".to_string(),
+            stop_impersonating: "/account/stop-impersonating".to_string(),
         })
     );
     fixture.running.shutdown().await.unwrap();

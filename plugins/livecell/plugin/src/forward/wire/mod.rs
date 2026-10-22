@@ -4,6 +4,7 @@ mod body;
 mod codec;
 #[cfg(test)]
 mod tests;
+mod viewer;
 
 pub(crate) use body::{
     command_error_body, entropy_epoch, expired_response_body, gone_response_body, lagged_push_body,
@@ -13,7 +14,6 @@ pub(crate) use codec::{assets_from_descriptors, effect_from_value, effect_to_val
 
 use crate::mesh::MAX_MESH_HEADER;
 use bytes::Bytes;
-use kxed_livecell::Viewer;
 use serde::{Deserialize, Serialize};
 
 /// owner 产出的 WebSocket chunk frame 由接入节点原样转给浏览器，frame 编码随版本走，
@@ -59,6 +59,9 @@ pub(crate) struct LcHeader {
     pub subject: Option<String>,
     pub tenant: Option<String>,
     pub auth_session: Option<String>,
+    /// 模拟登录的真实操作者；没有时不写出，非模拟会话的头与旧版本逐字节相同，旧节点读到它时忽略。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub impersonator: Option<String>,
 }
 
 impl LcHeader {
@@ -68,6 +71,7 @@ impl LcHeader {
             self.subject.as_deref(),
             self.tenant.as_deref(),
             self.auth_session.as_deref(),
+            self.impersonator.as_deref(),
         ]
         .into_iter()
         .flatten()
@@ -111,58 +115,6 @@ impl LcHeader {
             return Err(ForwardWireError::HeaderTooLarge);
         }
         Ok(header)
-    }
-
-    pub(crate) fn from_viewer(epoch: [u8; 8], op: LcOp, viewer: &Viewer) -> Self {
-        Self {
-            version: LC_VERSION,
-            epoch,
-            op,
-            channel: 0,
-            guard: viewer.guard().map(str::to_string),
-            subject: viewer.subject().map(str::to_string),
-            tenant: viewer.tenant().map(str::to_string),
-            auth_session: viewer.auth_session().map(str::to_string),
-        }
-    }
-
-    pub(crate) fn viewer(&self) -> Viewer {
-        let mut viewer = match &self.subject {
-            Some(subject) => {
-                let mut viewer = Viewer::authenticated(subject.clone());
-                if let Some(session) = &self.auth_session {
-                    viewer = viewer.with_auth_session(session.clone());
-                }
-                match &self.tenant {
-                    Some(tenant) => viewer.with_tenant(tenant.clone()),
-                    None => viewer,
-                }
-            }
-            None => Viewer::anonymous(),
-        };
-        if let Some(guard) = &self.guard {
-            viewer = viewer.with_guard(guard.clone());
-        }
-        viewer
-    }
-}
-
-impl std::fmt::Debug for LcHeader {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter
-            .debug_struct("LcHeader")
-            .field("version", &self.version)
-            .field("epoch", &self.epoch)
-            .field("op", &self.op)
-            .field("channel", &self.channel)
-            .field("guard", &self.guard)
-            .field("subject", &self.subject)
-            .field("tenant", &self.tenant)
-            .field(
-                "auth_session",
-                &self.auth_session.as_ref().map(|_| "[REDACTED]"),
-            )
-            .finish()
     }
 }
 

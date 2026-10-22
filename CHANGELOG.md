@@ -6,6 +6,8 @@
 
 ### 破坏性变化
 
+- Fly 的 `AccountLinks` 新增字段 `stop_impersonating`（模拟登录横幅「退出模拟」的确认页地址），自己实现 `PanelAccess::account_links` 并写结构体字面量的应用补上这个字段。见 [fly-account-links-stop-impersonating](docs/UPGRADING.md#fly-account-links-stop-impersonating)。
+
 - 认证记录追加字段：`AuthPrincipal` 新增 `impersonator`，`AuthSessionInfo` 新增 `remember` 与 `impersonator`，`IdentityError` 新增 `NestedImpersonation`；不带 `..` 的结构体字面量不再编译，旧记录读回为 `None` 与 false，不改表；滚动升级期间旧进程把模拟会话当成目标账户的普通登录，全部升级后再开放模拟入口。见 [auth-record-fields](docs/UPGRADING.md#auth-record-fields)。
 - session 存储为会话锁加了租约：`SqlSessionStore::migrate` 另建 `kxed_session_leases` 表，自己调用 `migrate` 的 `SessionPlugin::sql` 应用升级后要再执行一次；`SessionBackendOperation` 新增 `Lease` 与 `Release`，穷尽 `match` 要补分支。见 [session-block-leases](docs/UPGRADING.md#session-block-leases)。
 - Task 执行信封格式由 6 升到 7，用来记下 `TaskCtx::checkpoint` 的业务进度：上一版 binary 读不懂新记录，升级与回退都要先让在途 Task 跑完、停掉全部旧进程再整批替换；前一个格式 6 照常读出，格式 5 的残留记录按读不懂的格式处理；SQL 表结构与 Redis 布局不变。见 [task-checkpoint-progress](docs/UPGRADING.md#task-checkpoint-progress)。
@@ -543,6 +545,8 @@
 - Fly 代登录者写入的入口补齐：新增 `FlyAccounts::actor_of(&viewer)` 与 `operators()`，handler 写 `admin_for(accounts.actor_of(&viewer).await?)`；`ManagerGuard::with_operators` 改名 `with_operators_in`；`FlyAccounts::member_role` 改名 `member_role_of`，它与 `is_session_valid` 改为返回 `AppErr`；guard 只在 `FlyAccounts::with_guard` 写一次，start 时经新增的 `AccountService::set_guard` 交给 service，`SeaOrmAccountService::with_guard` 删除；`FlyAdmin::with_guard(ManagerGuard)` 改名 `with_manager_guard`；`account::account_id` 只认规范十进制写法。见 [fly-accounts-entry](docs/UPGRADING.md#fly-accounts-entry)。
 
 ### 新增
+
+- Fly 用户管理页的「以此用户身份」：`fly-seaorm` 下 `FlyAccounts::users_resource` 每行链到 `{base}/impersonate?user=<id>` 确认页，提交经 `AuthSessions::impersonate` 与应用的 `Policy<AuthPrincipal>`，无权 403；模拟期间 Panel 页面顶部有横幅，「退出模拟」经 `{base}/stop-impersonating` 换回操作者。`Viewer::impersonator()` 让 Livecell 页面写入与跨节点转发记真实操作者，`UsersResource::with_impersonation(path)` 给自己构造的用户页接上这个动作。见 [Fly 的模拟登录](docs/FLY.md#模拟登录)。
 
 - 模拟登录：`AuthSessions::impersonate(&ctx, &session, target)` 在当前 cookie 上换成目标账户并记下真实操作者，准入经应用登记的 `Policy<AuthPrincipal>` 对 `"impersonate"` 判定，无权与模拟会话再模拟都是 403 `auth_impersonation_denied`；`stop_impersonating(&session)` 换回操作者；`Identity::impersonator()` 返回操作者，审计列与认证事件记它；目标或操作者改密、停用、撤销后模拟会话失效。见 [AUTH 模拟登录](docs/AUTH.md#模拟登录)。
 

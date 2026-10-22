@@ -178,7 +178,7 @@ start 时在 `SeaOrmPlugin` 的库上建认证记录（`kxed_auth_subjects`、`k
 
 `FlyAccounts` 同时实现 `AuthSessionValidator`、`PanelAccess` 与 `GuardAccess`。
 
-`auth.default_policy` 默认 `required`，账户路由自己校验会话，登录与两步验证要匿名可达：`FlyAccountPlugin` 在 build 期经 `kxed_plugin_auth::AnonymousPaths` 把它自己挂载的九个账户路由（`{base}/login`、`challenge`、`profile`、`logout`、`password`、`tenant`、`totp-start`、`totp-confirm`、`totp-disable`，打开 `with_registration` 时另有 `register`）用 `register_exact` 逐条登记为精确匿名路径，应用不在 `auth.anonymous_paths` 里重复写它们；登录页在 `declare` 里发布为 `LoginPageRegistration`，成为账户所属 guard（`FlyAccounts::with_guard`，省略时为 `auth.default_guard`）的未登录页面导航去处，其他 guard 的路径不会被送到这里，落点规则见下文。`AuthPlugin` 在预检与启动里用同一个判定核对它：`{base}/login` 被 `auth.required_paths` 收紧，或 `with_guard` 写了 `AuthPlugin` 没有声明的 guard 时，`config check` 与启动报同一个配置错误；其余账户路由被 `auth.required_paths` 收紧时由 Fly 的预检报出；`FlyAccountPlugin::database` 自己声明账户 guard。
+`auth.default_policy` 默认 `required`，账户路由自己校验会话，登录与两步验证要匿名可达：`FlyAccountPlugin` 在 build 期经 `kxed_plugin_auth::AnonymousPaths` 把它自己挂载的十一个账户路由（`{base}/login`、`challenge`、`profile`、`logout`、`password`、`tenant`、三个 `totp-*`、`impersonate`、`stop-impersonating`，打开 `with_registration` 时另有 `register`）用 `register_exact` 逐条登记为精确匿名路径，应用不在 `auth.anonymous_paths` 里重复写它们；登录页在 `declare` 里发布为 `LoginPageRegistration`，成为账户所属 guard（`FlyAccounts::with_guard`，省略时为 `auth.default_guard`）的未登录页面导航去处，其他 guard 的路径不会被送到这里，落点规则见下文。`AuthPlugin` 在预检与启动里用同一个判定核对它：`{base}/login` 被 `auth.required_paths` 收紧，或 `with_guard` 写了 `AuthPlugin` 没有声明的 guard 时，`config check` 与启动报同一个配置错误；其余账户路由被 `auth.required_paths` 收紧时由 Fly 的预检报出；`FlyAccountPlugin::database` 自己声明账户 guard。
 
 登记的只是这些路径本身，不是前缀，也不含它们的子路径：应用挂在 `{base}` 之下的其他路由（例如 `/account/export`）和挂在账户路由之下的路由（例如 `/account/profile/export`、`/account/tenant/members`）都仍按 `auth.default_policy` 要求登录。
 
@@ -210,6 +210,8 @@ cookie 必须为 `HttpOnly` 且 path 为 `/`；Secure、SameSite 与 expiry 使�
 | `/totp-confirm` | POST | 验证代码后启用 TOTP，撤销全部 token 与 session |
 | `/totp-disable` | POST | 验证密码和代码后关闭 TOTP，撤销全部 token 与 session |
 | `/logout` | GET、POST | GET `?return_to=<站内地址>` 是退出确认页（未登录时转到带 `return_to` 的登录页），「Back to panel」回到 `return_to`，供后台顶栏菜单链接；POST 先撤销当前认证记录，再删除 cookie session，返回登录页 |
+| `/impersonate` | GET、POST | GET `?user=<账户 id>` 是「以此用户身份」的确认页，用户管理页的行动作链到这里；POST 经 `AuthSessions::impersonate` 换成目标账户，见[模拟登录](#模拟登录) |
+| `/stop-impersonating` | GET、POST | GET `?return_to=<站内地址>` 是退出模拟的确认页，页头横幅链到这里，不在模拟时回到后台；POST 经 `stop_impersonating` 换回操作者的登录与租户 |
 
 改密与启停 TOTP 由 service 提交并原子更新安全戳，旧 session 从这一刻起验证失败（见 [Auth](AUTH.md) 的撤销合同）；之后的撤销与登出只是清理，认证存储失败时记 warn，页面仍按成功转到登录页。转到的登录页按变更显示一次结果提示，经退出后的 session 带过去，读出即删：改密是「密码已修改，请用新密码登录」（`fly-account-password-changed`），启用两步验证是「两步验证已启用，请重新登录并输入验证器中的验证码」（`fly-account-totp-enabled`），停用两步验证是「两步验证已停用，请重新登录」（`fly-account-totp-disabled`），主动退出是「已退出登录」（`fly-account-signed-out-by-you`）。重新生成恢复码只有运维命令，账户页没有这一项。
 
@@ -554,6 +556,33 @@ let accounts = FlyAccountPlugin::seaorm("/account", "/t/{tenant}/orders")?
 | 删除 | 删除提交后立即撤销这个账户的全部认证记录，与 `fly user delete` 相同，打开的连接随即断开。`FlyAccounts::users_resource` 已接好撤销；自己用 `UsersResource::new` 构造时撤销是必传参数，两条路径的结局相同 |
 
 忘记密码的自助重置不做，运维仍可用 `fly user password`。页面结构不合用时照这两个类型的写法自己实现 `ResourceContract`：列表经 `admin()?` 的 `list_members`、`list_users` 等查询方法取得，写入经 `ctx.fly_accounts()?.admin_of(&viewer).await?`，与内置页面按同一组上限判定；自己组合守卫时运维范围用 `FlyAccounts::operators()` 读出的那一份。
+
+### 模拟登录
+
+用户管理页每行有「以此用户身份」（英文 Act as this user），只给调用者自己以外、启用中的账户，链到 `{base}/impersonate?user=<id>` 的确认页；`FlyAccounts::users_resource` 在 `fly-seaorm` 下接好它，自己构造时写 `UsersResource::with_impersonation(path)`。目标的安全戳从 Fly 的 SeaORM 账户表读出，没有这张表的宿主不给这个动作，确认页与提交都是 403。准入不看按钮：确认页与提交都经应用登记的 `Policy<AuthPrincipal>` 对 `"impersonate"` 判定，没有登记时 500 `policy_not_registered`：
+
+<!-- 不编译：片段在 main 里，App 的其余装配与 Operators 的取法见上文 -->
+```rust,ignore
+struct Impersonation;
+
+impl Policy<AuthPrincipal> for Impersonation {
+    async fn check(&self, who: &Identity, grants: &Grants, action: &str, _: &AuthPrincipal) -> Decision {
+        (action == "impersonate" && who.tenant() == Some("ops") && grants.has_role("operator")).into()
+    }
+}
+
+App::new().policy::<AuthPrincipal>(Impersonation);
+```
+
+| 条件 | 结局 |
+| --- | --- |
+| Policy 放行 | 提交后换成目标账户，回到不带租户的后台首页，目标从这里选自己的租户 |
+| Policy 拒绝、当前已在模拟、目标是自己 | 403 结论页，登录不变 |
+| 目标不存在或已停用 | 404 |
+| 模拟期间 | 每个 Panel 页面内容区最上方有警示横幅「你正以 {名字} 的身份操作，修改记在你自己的账户名下」，带「退出模拟」链到 `{base}/stop-impersonating` 的确认页；`AccountLinks::stop_impersonating` 是它的地址 |
+| 退出模拟 | 换回操作者的登录与原来所在的租户；操作者在模拟期间被停用或改密时这次登录结束，要重新登录 |
+
+模拟期间授权按目标账户判定。审计列、认证事件与 Fly 资源写入记的操作者是真实操作者：HTTP 请求经 `Identity::impersonator()`，Livecell 页面经 `Viewer::impersonator()`，跨节点转发随头部带过去。成员页写的 `kxed::livecell::admin` 日志按页面上的调用者记，模拟期间是被模拟的账户。目标或操作者改密、停用、被撤销后模拟会话在下一次检查时结束，合同见 [AUTH 的模拟登录](AUTH.md#模拟登录)。
 
 ## 队列页与死信页
 

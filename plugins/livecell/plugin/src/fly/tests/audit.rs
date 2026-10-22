@@ -41,6 +41,18 @@ fn guard_and_subject_convert_to_the_configured_actor_id() {
     );
 }
 
+/// 模拟登录的页面写入记真实操作者，组件回调的 `current_actor()` 与 Fly 资源的审计列同一结论。
+#[tokio::test]
+async fn an_impersonated_viewer_is_recorded_as_the_operator() {
+    let acting = admin("42").with_impersonator("7");
+    assert_eq!(
+        stamp(ActorIdKind::BigInt, &acting),
+        stamped("admin", AuditActorId::Int(7))
+    );
+    let actor = crate::assembly::as_viewer(&acting, async { kxed_core::audit::current_actor() });
+    assert_eq!(actor.await, Actor::new("admin", "7").unwrap());
+}
+
 #[tokio::test]
 async fn anonymous_viewers_use_the_current_actor() {
     let anonymous = Viewer::anonymous().with_guard("admin");
