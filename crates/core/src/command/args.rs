@@ -57,6 +57,7 @@ pub trait CommandArg: Sized {
     fn parse_arg(value: &str) -> Result<Self, String>;
 }
 
+#[diagnostic::do_not_recommend]
 impl<T> CommandArg for T
 where
     T: FromStr,

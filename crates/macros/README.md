@@ -177,7 +177,7 @@ impl Command for ChargeOrder {
 
 ## `#[dispatch]`
 
-函数的首参必须是上下文 `ctx: &AppCtx`（参数名任意，函数体不读它时写 `_`；类型路径末段必须是 `AppCtx`，类型别名不被接受）。首参写错时报错按写法给出改法：按值或 `&mut` 提示改成 `&AppCtx`，引用到单段的非标准类型名（可能是别名）时提示类型路径末段必须是 `AppCtx`，其他类型提示首参是上下文、其余参数放在它之后。生成的公开函数首参是 `&impl AsRef<AppCtx>`，`AppCtx`、`Running`、`Ws`、`ChannelCtx`、`Tcp`、`Udp`、`TaskCtx`、`MapCtx`、`ReduceCtx`、`ResidentCtx` 都可以直接传，调用写 `f(&ctx, a, b)`。调用方传入的上下文决定选路与 deadline，函数体内的首参是执行进程的上下文，它不进入 wire payload。函数的错误类型需要 `From<kxed::dispatch::DispatchError>`。
+函数的首参必须是上下文 `ctx: &AppCtx`（参数名任意，函数体不读它时写 `_`；类型路径末段必须是 `AppCtx`，类型别名不被接受）。首参写错时报错按写法给出改法：按值或 `&mut` 提示改成 `&AppCtx`，引用到单段的非标准类型名（可能是别名）时提示类型路径末段必须是 `AppCtx`，其他类型提示首参是上下文、其余参数放在它之后。生成的公开函数首参是 `&impl AsRef<AppCtx>`，`AppCtx`、`Running`、`Ws`、`ChannelCtx`、`Tcp`、`Udp`、`TaskCtx`、`MapCtx`、`ReduceCtx`、`ResidentCtx` 都可以直接传，调用写 `f(&ctx, a, b)`。调用方传入的上下文决定选路与 deadline，函数体内的首参是执行进程的上下文，它不进入 wire payload。返回类型必须写出，是 `Result<T, E>`（或单参数别名），省略时宏直接报错；函数的错误类型需要 `From<kxed::dispatch::DispatchError>`。`T` 或 `E` 不能序列化时只报一条 E0277，首行是 `` `Result<u32, ChargeError>` cannot be a #[dispatch] return type: the reply crosses processes, so the value and the error must be Serialize + Deserialize ``，展开处按返回类型选路，函数体里的 serde 约束不再对同一原因连报。
 
 生成的公开入口只保留 `doc`、`deprecated`、`must_use` 与 lint 属性，其余属性作用于执行函数体。`#[tracing::instrument]` 未写 `name` 时，span 名补为原函数名。远端已执行、应答却解不开时返回 502，code `dispatch_reply_undecodable`：handler 已经执行，调用方不应盲目重试。
 
@@ -192,16 +192,18 @@ impl Command for ChargeOrder {
 - Resident 错误类型时其后 `Clone`、`Deserialize<'de>` 与 `Serialize` 三条。
 - `handle` 的返回类型不符（应答类型或错误类型不同，包括写了 `kxed::Result<T>` 或展开后错误类型不同的别名）时首行是 `` `handle` returns `Result<Charged, OrderError>`, the Resident requires `Result<Charged, LedgerError>` ``，其后 rustc 的 E0271 一条。
 
-之后几行是 rustc 自动附加的信息，可以忽略：
+`#[dispatch]` 的返回值不能跨进程时只有守卫这一条，见 [`#[dispatch]`](#dispatch)。
 
-- `required by a bound in ..` 与 `the trait .. is not implemented for ..` 按定义处的路径写出内部名，`on_unimplemented` 与 `#[diagnostic::do_not_recommend]` 都改不了这两行，这些名字登记在 [NAMING 例外表](../../docs/NAMING.md#11-例外表)：`kxed_core::command::erased_entry`（附带的源码片段里还有它的返回类型 `ErasedCommand`）、`kxed_core::ConfigCheckOutcome`、`kxed_resident::HandlesAttribute`、`kxed_resident::Handles::handle`、`kxed_resident::Resident::Error`、`kxed_task::TaskSpec::Error`，以及 `#[dispatch]` 展开里的 `kxed::__private::dispatch_local_until` 与 `dispatch_reply_bytes`。
-- `#[dispatch]` 的返回值不能跨进程时，首条 `DispatchReplyMustCrossProcesses` 报错之后，这两个函数上的 `Serialize` 与 `Deserialize<'de>` 约束各再报一次同一原因，首条的 note 已点名它们。`CallFailure` 报错还会列出依赖图里其他实现了它的类型。
+之后几行是 rustc 自动附加的信息，写的是框架内部名，以首条报错为准：
+
+- `required by a bound in ..` 与 `the trait .. is not implemented for ..` 按定义处的路径写出内部名，`on_unimplemented` 与 `#[diagnostic::do_not_recommend]` 都改不了这两行，这些名字登记在 [NAMING 例外表](../../docs/NAMING.md#11-例外表)：`kxed_core::command::erased_entry`（附带的源码片段里还有它的返回类型 `ErasedCommand`）、`kxed_core::command::CommandArg`、`kxed_core::ConfigCheckOutcome`、`kxed_resident::HandlesAttribute`、`kxed_resident::Handles::handle`（E0271 里写成 `Handles::handle::{anon_assoc#0}`，`{anon_assoc#0}` 是 rustc 给 `handle` 返回的 future 起的名字）、`kxed_resident::Resident::Error`、`kxed_task::TaskSpec::Error`，以及错误类型缺 `From<DispatchError>` 时 `#[dispatch]` 展开里的 `kxed::__private::dispatch_local_until` 与 `dispatch_reply_bytes`。
+- `CallFailure` 报错还会列出依赖图里其他实现了它的类型。
 - help 与 note 行里的 `TaskErrorIsSerializable`、`TaskErrorMustBeSerializable`、`ResidentErrorCrossesProcesses`、`ResidentErrorMustCrossProcesses`、`DispatchReplyCrossesProcesses`、`DispatchReplyMustCrossProcesses`、`_::ConfigSectionIsDeserializable` 与 `_::ConfigSectionMustDeserialize` 是宏在展开处生成的私有标记 trait 与守卫 struct，只承载首行报错，同样登记在例外表，用户不用实现。
 
 任何 rustc 报错（含 E0599、E0308）都把 facade 再导出的类型按定义处 crate 路径打印，而代码里写的是 facade 路径。对照：`kxed_core::X` 只有 `AppCtx`、`AppErr`、`CallFailure` 等少数几个在 `kxed::X`，其余按主题在 `kxed::config`、`kxed::http`、`kxed::identity`、`kxed::command` 等模块里，或经 `kxed::prelude` 引入（例如 `kxed_core::ConfigSection` 写 `kxed::config::ConfigSection`），模块表见 [SPEC 的公开名字与 prelude](../../docs/SPEC.md#公开名字与-prelude)；`kxed_task::X` 对应 `kxed::task::X`，`kxed_resident::X` 对应 `kxed::resident::X`（例如 `kxed_resident::ResidentCtx` 就是 `kxed::resident::ResidentCtx`），`kxed_event::X` 对应 `kxed::event::X`，`kxed_presence::X` 对应 `kxed::presence::X`。应用不需要依赖这些 crate。
 
 `check` 函数返回 `Result<(), E>` 而 `E` 没有实现 `Display`（例如 `Result<(), ()>`）时，`Result` 上的泛型实现标了 `#[diagnostic::do_not_recommend]`，首行与写 `bool` 时同一句式，是 `` #[derive(ConfigSection)] `check = ..` requires `fn(&Self) -> Result<(), E>` with `E: Display` ``，句尾写出实际的返回类型，改法是把 `E` 换成 `String` 或 `AppErr`。`#[derive(ConfigSection)]` 还有一类 E0277 由 rustc 直接给出：`#[config(default = ..)]` 的值与字段类型对不上时报 `From<..>` 约束，首行形如 ``the trait bound `std::net::SocketAddr: From<&str>` is not satisfied``，随后列出的是这个类型已有的 `From` 实现，可以忽略，改法是写字段类型的字面量。数字、`bool` 与 `String` 字段配错字面量（例如 `usize` 字段写 `default = "many"`）时宏直接报错，首行是 `` `usize` field takes a number literal; write default = 50 without quotes ``。
 
-`#[derive(Command)]` 的两类 E0277 同样由 `on_unimplemented` 给出首行与改法：漏写 `impl Command` 时首行是 `` `ReplayOrder` derives Command but does not implement it ``，字段类型不能从命令行文本解析时首行是 `` `T` cannot be a command argument ``。其后的 help 与 note 写出 `kxed_core::command::Command` 与内部登记函数 `kxed_core::command::erased_entry`，原因同上，可以忽略。
+`#[derive(Command)]` 的两类 E0277 同样由 `on_unimplemented` 给出首行与改法：漏写 `impl Command` 时首行是 `` `ReplayOrder` derives Command but does not implement it ``，字段类型不能从命令行文本解析时首行是 `` `T` cannot be a command argument ``，note 写出改法，不列 `FromStr` 的实现清单。其后的 help 与 note 写出 `kxed_core::command::Command`、`CommandArg` 与内部登记函数 `kxed_core::command::erased_entry`，原因同上，以首行为准。
 
 API 文档在本地用 `cargo doc --locked -p kxed-macros --open` 生成。
