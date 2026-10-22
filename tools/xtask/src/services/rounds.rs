@@ -72,7 +72,7 @@ pub(super) const ROUNDS: &[Spec] = &[
     spec("search-sync", SQL, true),
     spec("notify", SQL, true),
     spec("session", PG, true),
-    spec("redis", PG, true),
+    spec("redis", PG_VALKEY, true),
     spec("security-shared", PG_VALKEY, true),
     spec("plugin-stack", PG, true),
     spec("task-kv", KV, true),

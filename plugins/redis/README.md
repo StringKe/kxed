@@ -91,7 +91,7 @@ async fn visits(ctx: AppCtx) -> Result<String, AppErr> {
 
 ## 测试
 
-默认测试连接仓库内的仿造服务端。真实服务端用例 `a_real_server_serves_commands_through_the_plugin_pool` 读 `KXED_TEST_REDIS_URL`，运行 `cargo test --locked -p kxed-plugin-redis --all-features --test real_server -- --ignored`。
+默认测试连接仓库内的仿造服务端。真实服务端用例 `a_real_server_serves_commands_through_the_plugin_pool` 读 `KXED_TEST_REDIS_URL`，运行 `cargo test --locked -p kxed-plugin-redis --all-features --test real_server -- --ignored`。同一 binary 的 `blackholed_connections_to_a_real_server_are_replaced_and_readiness_recovers` 在 `KXED_TEST_TASK_REDIS_CONTAINER` 的网络命名空间里用 `KXED_TEST_NETFILTER_IMAGE` 丢弃发往服务端口的包：命令在 `command_timeout` 量级内返回错误，unresponsive 检查断开全部业务连接，readiness 转红；规则解除后 plugin 不重启即恢复 ready，命令落在服务端新分配的连接上。`cargo xtask services rounds --sql pg --only redis` 与 `--kv valkey --only redis` 分别在 Redis 与 Valkey 上运行它们。
 
 cluster 与 sentinel 拓扑由仓库根 `compose.yaml` 的 `redis-cluster`（3 主 3 从）与 `redis-sentinel`（1 主 1 从、3 个 sentinel）profile 提供，用例在 `tests/topology/`，由 `cargo xtask services rounds --only redis-cluster` 与 `--only redis-sentinel` 两个轮次重建拓扑后运行，变量是 `KXED_TEST_REDIS_CLUSTER_URL`、`KXED_TEST_REDIS_SENTINEL_URL` 与对应的 `_CONTAINER_PREFIX`。cluster 轮次覆盖跨三个主节点的 pipeline 读写、同 slot 多 key 命令与 `CROSSSLOT`、首个 seed 不可达时启动、slot 迁移中的 `ASK` 与迁移完成后的 `MOVED`，以及 kill 一个主节点后 pool 读到已复制的 key、恢复写入、readiness 恢复，旧主节点重启后以从节点身份回到集群；sentinel 轮次覆盖 pool 连到 sentinel 报告的主节点、pipeline 读写，以及 kill 主节点后的同一组恢复检查。故障转移用例打印从 `docker kill` 到 pool 读到已复制 key 与恢复写入的耗时。同两轮还运行 kxed-plugin-cache 与 kxed-plugin-security 的 `tests/topology/`。
 

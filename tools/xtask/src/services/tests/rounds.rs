@@ -106,6 +106,7 @@ fn a_kv_backend_selects_the_kv_rounds() {
     assert_eq!(
         planned(&["--kv", "valkey"]).unwrap(),
         [
+            ("redis", "valkey"),
             ("security-shared", "valkey"),
             ("task-kv", "valkey"),
             ("cache", "valkey"),

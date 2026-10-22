@@ -148,7 +148,11 @@ pub(super) fn steps(name: &str, target: Target) -> Vec<Step> {
             event_durable("test(/^durable_event::backends::redis::outage_/)"),
         ],
         ("session", _) => vec![cargo("test --locked -p kxed-plugin-session --features storage-redis -- --ignored")],
-        ("redis", _) => vec![cargo("test --locked -p kxed-plugin-redis --all-features --test real_server -- --ignored")],
+        // 黑洞用例在 task-redis 或 task-valkey 前丢包，不碰其他轮次共用的 `redis`。
+        ("redis", _) => vec![
+            step("docker", TASK_KV_UP),
+            cargo("test --locked -p kxed-plugin-redis --all-features --test real_server -- --ignored"),
+        ],
         ("security-shared", Target::Kv(_)) => vec![step("docker", TASK_KV_UP), cargo(SECURITY_SHARED_TEST)],
         ("security-shared", _) => vec![cargo(SECURITY_SHARED_TEST)],
         ("plugin-stack", _) => vec![cargo("test --locked -p kxed-example-plugin-stack --test integration notes_schema -- --include-ignored")],
@@ -205,6 +209,7 @@ pub(super) fn required_images(name: &str, target: Target) -> &'static [&'static 
     match (name, target) {
         ("task-kv", _) => &[NETFILTER_IMAGE, FAKETIME_IMAGE],
         ("task-sql-blackhole", _) => &[NETFILTER_IMAGE],
+        ("redis", _) => &[NETFILTER_IMAGE],
         ("resident-sql", _) => &[NETFILTER_IMAGE],
         ("auth-sql-blackhole", _) => &[NETFILTER_IMAGE],
         ("task-sql-clock", Target::Sql(Sql::Pg)) => &[PG_FAKETIME_IMAGE],
