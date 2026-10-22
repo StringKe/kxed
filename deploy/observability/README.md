@@ -194,6 +194,6 @@ service:
 
 ## Dashboard
 
-[`grafana-kxed.json`](grafana-kxed.json) 是 Grafana dashboard JSON model，按七个分区排列：Build（每个进程的 `kxed_build_info`）、Readiness（`kxed_ready` 与 `kxed_plugin_ready`）、HTTP（按 class 的请求速率、5xx 与放弃比例、admission 拒绝与 handler 超时、在途请求、按 route 的 p50/p95/p99）、Task（存储错误、队列、按 mode 与 state 的 p95 耗时、按队列的 p95 等待）、Fabric（活节点与 session、按目的地的 Busy 比、inbound drop、HELLO 版本与 wire 形状）、Placement 与 Resident（degraded 原因、放置 readiness、调用重试比）和 Event 与 topic（按 Event 名字的丢弃、topic 部分投递）。告警里的比例面板与对应规则用同一个表达式。
+[`grafana-kxed.json`](grafana-kxed.json) 是 Grafana dashboard JSON model，按八个分区排列：Build（每个进程的 `kxed_build_info`）、Readiness（`kxed_ready` 与 `kxed_plugin_ready`）、HTTP（按 class 的请求速率、5xx 与放弃比例、admission 拒绝与 handler 超时、在途请求、按 route 的 p50/p95/p99）、Task（存储错误、队列、按 mode 与 state 的 p95 耗时、按队列的 p95 等待、按声明名的 p95 耗时与 p95 等待）、Database（按 `operation` 的 SQL 语句 p95，取 `kxed_database_query_duration_seconds` 这个 summary 各进程 `quantile="0.95"` 的最大值；按 `state` 的连接池占用与 `database.max_connections` 上限）、Fabric（活节点与 session、按目的地的 Busy 比、inbound drop、HELLO 版本与 wire 形状）、Placement 与 Resident（degraded 原因、放置 readiness、调用重试比）和 Event 与 topic（按 Event 名字的丢弃、topic 部分投递）。告警里的比例面板与对应规则用同一个表达式。
 
 导入：Grafana 的 Dashboards -> New -> Import 上传该文件，在 `DS_PROMETHEUS` 输入里选抓取 kxed 的 Prometheus 数据源。两个模板变量 `job` 与 `instance` 从 `kxed_ready` 的标签取值，默认全选；抓取配置按上文保留唯一 `instance` 与共享 `job` 时变量才有意义。dashboard 只引用框架的 `kxed_*` 指标，plugin 自己的指标（session、search、livecell 等）按需另建面板。`tests/deploy/container-smoke.sh` 对真实进程抓取 `/metrics`，断言 dashboard 与 `prometheus-service.yaml` 引用的每个框架指标都有 `# TYPE` 行，指标改名时该检查失败。
