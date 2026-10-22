@@ -1,6 +1,7 @@
 mod admission;
 mod admitted;
 mod body_budget;
+mod client_source;
 pub(crate) mod compression;
 mod deadline;
 mod drive;

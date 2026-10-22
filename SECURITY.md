@@ -41,7 +41,7 @@ Security 在 `security.trusted_proxy.policy = "forwarded_headers"` 时用它算�
 - 非空时连接对端不在其中的请求忽略全部转发头、按连接对端计，带转发头的计入 `kxed_security_forwarded_header_ignore_total` 并每进程每 60 秒至多一条 warn，漏写某一层代理的网段由此可见；对端在其中时从右向左跳过网段内的地址，ALB 加 nginx、CDN 加负载均衡这类多跳部署把各层代理的网段都写进来。
 - 只能与 `forwarded_headers` 同时写，其他取值下写了 `cidrs` 预检与启动都失败；条目既不是 IP 也不是 CIDR 时报出下标，不回显原值。
 
-取不到来源时 Security 的限流返回 503，handler 的 `ClientIp` 回落到连接对端。`security.trusted_proxy` 是唯一的可信代理配置，`ClientIp` 是唯一的客户端地址：Security 的限流 key 读外层写入的同一个扩展，同一请求只解析一次转发头；Livecell 的转发准入与本机首屏闸、Fly 的登录限流来源、WebSocket 的按来源连接配额与 `ws.client_ip()` 都读它。没有 Security 写入的地址时，Livecell 依次回落到 viewer 身份与连接对端，Fly 与 WebSocket 回落到连接对端，转发头一概不读。SSE、流式 gRPC 与业务 TCP 的按来源配额在 Security 之前判定，按连接对端计。
+取不到来源时 Security 的限流返回 503，handler 的 `ClientIp` 回落到连接对端。`security.trusted_proxy` 是唯一的可信代理配置，`ClientIp` 是唯一的客户端地址：Security 的限流 key 读外层写入的同一个扩展，同一请求只解析一次转发头；Livecell 的转发准入与本机首屏闸、Fly 的登录限流来源、WebSocket 的按来源连接配额与 `ws.client_ip()` 都读它。SSE 与流式 gRPC 的按来源配额由 host 准入层在 Security 之前判定，准入层按 Security 生效的 `security.trusted_proxy` 用同一规则还原来源，结论与 `ClientIp` 相同。没有 Security 写入的地址时，Livecell 依次回落到 viewer 身份与连接对端，Fly、WebSocket、SSE 与流式 gRPC 回落到连接对端，转发头一概不读。业务 TCP 没有 HTTP 头，按来源配额按连接对端计。
 
 `policy` 取 `unset`（默认）、`peer` 或 `forwarded_headers`，写 `disabled` 启动失败。只在 `SecurityPlugin` 注册时生效，配置里残留的 `security` 段不参与判定。选 `forwarded_headers` 的前提是入口代理覆盖写入或删除它不生成的转发头：只写 `Forwarded` 的代理要删掉客户端带来的 `X-Forwarded-For` 与 `X-Real-IP`，只写 `X-Real-IP` 的代理要删掉另外两种头，否则客户端写的那一种会被当作来源。`cidrs` 只解决多跳链路里跳过哪几层代理，不能替代入口代理清理转发头。
 
@@ -143,9 +143,9 @@ Security 在 `security.trusted_proxy.policy = "forwarded_headers"` 时用它算�
 
 业务 WebSocket 与 TCP 连接按来源限额：同一 IPv4 地址或同一 IPv6 /64 最多 `server.connections.max_per_source` 条（默认 `min(256, server.connections.max)`），超额时 WebSocket upgrade 返回 429、TCP 直接关闭；TCP 另有首帧与读空闲期限，WebSocket 有读空闲期限与固定节奏 Ping，慢速连接占不住连接槽。
 
-WebSocket 的来源是握手请求的 `ClientIp`，Security 按 `forwarded_headers` 还原出客户端时代理后的每个客户端各占一份配额。TCP、SSE 与流式 gRPC 的来源是连接对端：经反向代理或 L4 负载均衡接入时，全部连接的来源都是代理地址，必须把代理网段写进 `server.connections.exempt_sources`，否则代理后的全部客户端共享一份配额。`exempt_sources` 默认是 `["127.0.0.0/8", "::1/128"]`：同机反向代理默认不受来源配额约束，框架层对代理后的单个客户端没有连接数上限，单客户端可以占满 `server.connections.max`，单客户端上限必须在代理上配置（NGINX `limit_conn`）；同机 Caddy 没有按客户端的连接数上限，要另加入口限流。参考部署的 Compose、EC2 与 Kubernetes 代理拓扑都已豁免代理网段，并在 NGINX 与 ingress-nginx 上按客户端限制 256 条并发连接；Caddy 与 Envoy Gateway 没有按客户端的连接数上限，取值与缺口见 [deploy 的来源地址与限流](deploy/README.md#来源地址与限流)。
+WebSocket、SSE 与流式 gRPC 的来源与请求的 `ClientIp` 相同，Security 按 `forwarded_headers` 还原出客户端时代理后的每个客户端各占一份配额。业务 TCP 的来源是连接对端，没有注册 SecurityPlugin 或策略不是 `forwarded_headers` 时 WebSocket、SSE 与流式 gRPC 也是：经反向代理或 L4 负载均衡接入时，这些连接的来源都是代理地址，必须把代理网段写进 `server.connections.exempt_sources`，否则代理后的全部客户端共享一份配额。`exempt_sources` 默认是 `["127.0.0.0/8", "::1/128"]`：同机反向代理默认不受来源配额约束，框架层对代理后的单个客户端没有连接数上限，单客户端可以占满 `server.connections.max`，单客户端上限必须在代理上配置（NGINX `limit_conn`）；同机 Caddy 没有按客户端的连接数上限，要另加入口限流。参考部署的 Compose、EC2 与 Kubernetes 代理拓扑都已豁免代理网段，并在 NGINX 与 ingress-nginx 上按客户端限制 256 条并发连接；Caddy 与 Envoy Gateway 没有按客户端的连接数上限，取值与缺口见 [deploy 的来源地址与限流](deploy/README.md#来源地址与限流)。
 
-SSE 与流式 gRPC 不受 `handler_timeout` 约束，request permit 一直持有到流结束，因此与 WebSocket 共用同一份来源配额和 `server.connections.max`：同一来源超额的 SSE 返回 429（code `source_busy`），流式 gRPC 返回 RESOURCE_EXHAUSTED。单个来源至多持有 `max_per_source` 条长响应，靠不断开流占不满 `server.http.max_in_flight`，其余客户端的请求照常准入。豁免网段不计来源配额，代理后的长响应只受全局名额约束，单客户端的限制要在代理上做。普通 HTTP 请求不按来源计数，由 `max_in_flight`、SecurityPlugin 限流与 handler、请求体、写出期限约束。
+SSE 与流式 gRPC 不受 `handler_timeout` 约束，request permit 一直持有到流结束，因此与 WebSocket 共用同一份来源配额和 `server.connections.max`：同一来源超额的 SSE 返回 429（code `source_busy`），流式 gRPC 返回 RESOURCE_EXHAUSTED。单个来源至多持有 `max_per_source` 条长响应，靠不断开流占不满 `server.http.max_in_flight`，其余客户端的请求照常准入。豁免网段不计来源配额：来源仍是代理地址时，代理后的长响应只受全局名额约束，单客户端的限制要在代理上做；Security 还原出客户端时，按还原后的地址判定豁免与配额。普通 HTTP 请求不按来源计数，由 `max_in_flight`、SecurityPlugin 限流与 handler、请求体、写出期限约束。
 
 已读入的请求体合计受 `server.http.max_in_flight_body_bytes` 约束（默认 `max(64MiB, max_body_bytes, grpc.max_message_bytes)`），满额时带请求体的新请求返回 503（code `http_request_body_budget_exhausted`）。并发上传大请求体的客户端因此不能让请求体占用的内存超出这项预算，代价是预算耗尽期间其他带请求体的请求也被拒绝，需要按来源区分时在 SecurityPlugin 或代理上限流。
 

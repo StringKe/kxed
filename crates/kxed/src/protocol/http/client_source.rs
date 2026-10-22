@@ -1,4 +1,4 @@
-//! 放行入口的来源地址。维护 stage 在 Security 外侧，请求里还没有 SecurityPlugin 写入的 `ClientIp`，
+//! host 准入层与维护 stage 的来源地址。两者在 Security 外侧，请求里还没有 SecurityPlugin 写入的 `ClientIp`，
 //! 这里按它生效的 `security.trusted_proxy` 同一规则还原一次，按来源计数与 handler 读到的来源一致。
 
 use crate::plugin::AppState;

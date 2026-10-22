@@ -1,8 +1,9 @@
 use super::admitted::{attach_request_guard, handler_panicked, AdmittedResponse};
+use super::client_source::Sources;
 use super::deadline::{BodyFaultCell, DeadlineBody};
 use super::grpc_stream::{admission_rejected_response, GrpcDrain, MessageLimit};
 use super::handler_deadline::{HandlerClock, HandlerDeadline};
-use super::long_response::{source_of, EventStreamGate};
+use super::long_response::EventStreamGate;
 use super::trace::{http_span, inbound_request_id};
 use crate::context::{HttpRequestGuard, HttpRequestLabels};
 use crate::protocol::ws::{is_websocket_upgrade, websocket_admission_rejection};
@@ -35,9 +36,11 @@ pub(crate) fn track_http_requests(
         .limits
         .http_max_body_bytes
         .max(runtime.limits.grpc.max_message_bytes);
+    let sources = Sources::new(&runtime.plugin_state);
     router
         .layer(kxed_core::crypto::CookieLayer)
         .layer(HttpAdmissionLayer(Arc::new(Admission {
+            sources,
             runtime,
             grpc,
             isolate_operations: matches!(listener, HttpListener::Business),
@@ -70,6 +73,8 @@ struct HttpAdmission<S> {
 
 struct Admission {
     runtime: Arc<Runtime>,
+    /// SSE 与流式 gRPC 的来源配额在 Security 之前判定，来源按 Security 生效的可信代理规则还原。
+    sources: Sources,
     grpc: GrpcDrain,
     /// 只承载业务路由的端口在准入之前对 operations 路径回 404：慢读的 GET /metrics 不能耗尽与
     /// management 端口共享的 operations 信号量，让那边的 /readyz 直接 503。
@@ -141,7 +146,7 @@ where
                 return AdmittedResponse::finished(attach_request_guard(response, guard));
             }
         }
-        let source = (!operations).then(|| source_of(&request)).flatten();
+        let source = (!operations).then(|| shared.sources.of(&request)).flatten();
         let streaming = match bounds.message_limit {
             None => None,
             Some(_) => match runtime.try_admit_connection(ConnectionProtocol::GrpcStream, source) {

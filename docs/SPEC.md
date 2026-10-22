@@ -1152,7 +1152,7 @@ Presence unbind、topic leave、Runtime connection removal、`kxed_connection_re
 | 同一来源（IPv4 单个地址、IPv6 的 /64）已占 `server.connections.max_per_source` 条（未配置时取 `min(256, server.connections.max)`） | upgrade 返回 429 | 立即关闭 socket | `kxed_connection_admission_reject_total{reason="source_busy"}` |
 | 来源落在 `server.connections.exempt_sources`（默认 `127.0.0.0/8` 与 `::1/128`） | 不受按来源配额约束 | 同左 | 无 |
 
-WebSocket 的来源是握手请求的 `ClientIp`（SecurityPlugin 按 `security.trusted_proxy` 还原，否则为连接对端），业务 TCP 的来源是连接对端。代理后接入时 `exempt_sources` 的写法与缺口见 [SECURITY 的连接与 UDP](../SECURITY.md#连接与-udp)。
+WebSocket、SSE 与流式 gRPC 的来源与请求的 `ClientIp` 相同（SecurityPlugin 按 `security.trusted_proxy` 还原，否则为连接对端）：SSE 与流式 gRPC 由 host 准入层在 Security 之前按同一规则还原，业务 TCP 的来源是连接对端。代理后接入时 `exempt_sources` 的写法与缺口见 [SECURITY 的连接与 UDP](../SECURITY.md#连接与-udp)。
 
 带 `Upgrade: websocket` 的请求在最外层取得 request permit 后、进入 custom middleware 与 Session/Auth 之前先看 slot 余量，余量为 0 时直接返回同一个 503 并计入 `kxed_connection_admission_reject_total{protocol="websocket",reason="busy"}`，不为注定被拒的 upgrade 跑认证存储往返；余量非零时仍以 upgrade response 前的 `try_acquire` 为准。
 

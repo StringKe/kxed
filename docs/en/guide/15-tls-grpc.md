@@ -113,7 +113,7 @@ The framework walks `X-Forwarded-For` from the rightmost entry to the left, skip
 
 The edge proxy must overwrite or remove the forwarded headers it does not generate; for example a proxy that only writes `Forwarded` must drop any `X-Forwarded-For` the client sent. `cidrs` only decides which hops of a multi-hop chain are skipped and does not stop a spoofed header the edge proxy passes through. The rules and the deployment requirements for several proxy hops are in [SECURITY.md](../../../SECURITY.md).
 
-`security.trusted_proxy` is the only proxy configuration to write. Security rate limits, the source count of failed Fly sign-ins, Livecell forward admission and the per-source WebSocket connection quota all read the same `ClientIp`; the deployment steps for a Fly admin are in [Deploying behind a reverse proxy in the Fly tutorial](../../FLY-GUIDE.md#部署到反向代理之后). The per-source connection quota of SSE, streaming gRPC and business TCP is decided before Security runs and still counts the connection peer, so behind a proxy add the proxy networks to `server.connections.exempt_sources`.
+`security.trusted_proxy` is the only proxy configuration to write. Security rate limits, the source count of failed Fly sign-ins, Livecell forward admission and the per-source connection quota of WebSocket, SSE and streaming gRPC all count the same `ClientIp`; the deployment steps for a Fly admin are in [Deploying behind a reverse proxy in the Fly tutorial](../../FLY-GUIDE.md#部署到反向代理之后). The per-source connection quota of business TCP counts the connection peer, so behind a proxy add the proxy networks to `server.connections.exempt_sources`.
 
 ## gRPC
 

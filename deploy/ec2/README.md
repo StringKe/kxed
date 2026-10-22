@@ -142,7 +142,7 @@ printf 'url = "%s"\n' "$REDIS_URL" \
 
 字段与连接池见 [external 示例](../../examples/full-backend/config/environments/external/redis.toml)。cache 与 session 写进同一个 Redis：缓存值的键形如 `kxed:cache:default:<generation>:*`，`try_lock` 与 `run_exclusive` 的锁 key 形如 `kxed:cache:default:lock:<key>`，都带 `PX` 过期，按两者的总量设置该 Redis 的 `maxmemory`。`maxmemory-policy` 设为 `noeviction`：内存写满后 cache 与 session 的新写入报错，已有的锁与会话保留到各自的期限；其他淘汰策略会提前删掉锁与会话，见 [cache README 的 Redis 后端](../../plugins/cache/README.md#redis-后端)。不对外服务 HTTP 的 `kxed-background.env` 写 `cache,session,rate_limit`，不需要 Redis。N=1 preset 不加这个键。
 
-对外服务 HTTP 的 NGINX 与 Caddy preset 都写 `KXED__SECURITY__TRUSTED_PROXY__POLICY=forwarded_headers`：同机代理覆盖 `X-Forwarded-For`，限流按客户端地址分桶。`kxed-background.env` 关闭了公开连接，不需要这个键。取值原则见 [来源地址与限流](../README.md#来源地址与限流)。代理经 loopback 转发，连接准入看到的来源在 `server.connections.exempt_sources` 默认的 `127.0.0.0/8` 里，不需要另写；单客户端的长连接上限由 `nginx/nginx.conf` 的 `limit_conn`（HTTP 与 stream 各 256）承担，Caddy 没有按客户端的连接数上限。
+对外服务 HTTP 的 NGINX 与 Caddy preset 都写 `KXED__SECURITY__TRUSTED_PROXY__POLICY=forwarded_headers`：同机代理覆盖 `X-Forwarded-For`，限流按客户端地址分桶。`kxed-background.env` 关闭了公开连接，不需要这个键。取值原则见 [来源地址与限流](../README.md#来源地址与限流)。WebSocket、SSE 与流式 gRPC 的连接准入按 Security 还原的客户端地址计来源；业务 TCP 经 loopback 转发，连接准入看到的来源在 `server.connections.exempt_sources` 默认的 `127.0.0.0/8` 里，不需要另写；单客户端的长连接上限由 `nginx/nginx.conf` 的 `limit_conn`（HTTP 与 stream 各 256）承担，Caddy 没有按客户端的连接数上限。
 
 ## NGINX：HTTP、WebSocket、TCP 和 UDP
 

@@ -2,7 +2,6 @@
 //! 状态来自 `TaskService::maintenance_updates`：队列控制的刷新循环读控制行时一并发布，这里只订阅，不再单独轮询；运维端点不经过这里。
 
 mod bypass;
-mod source;
 #[cfg(test)]
 mod tests;
 
@@ -10,6 +9,7 @@ mod tests;
 pub(crate) use bypass::fuzz_bypass;
 pub(crate) use bypass::BYPASS_PREFIX;
 
+use super::client_source::Sources;
 use crate::plugin::AppState;
 use crate::{App, AppErr};
 use axum::extract::{Request, State};
@@ -22,7 +22,6 @@ use bypass::{Bypass, Open};
 use kxed_core::crypto::AppConfig;
 use kxed_core::ConfigRepository;
 use kxed_task::{Maintenance, MaintenanceSnapshot, TaskService};
-use source::Sources;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::watch;

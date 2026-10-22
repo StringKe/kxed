@@ -113,7 +113,7 @@ cidrs = ["10.0.0.0/16", "172.16.0.0/12"]
 
 入口代理必须覆盖写入或删除它不生成的转发头，例如只写 `Forwarded` 的代理要删掉客户端带来的 `X-Forwarded-For`；`cidrs` 只决定多跳链路里跳过哪几层，挡不住入口代理透传的伪造头。规则与多层代理的部署要求见 [SECURITY.md](../../SECURITY.md)。
 
-`security.trusted_proxy` 是唯一要写的代理配置。Security 的限流、Fly 登录失败的来源计数、Livecell 的转发准入和 WebSocket 的按来源连接配额都读同一个 `ClientIp`，Fly 后台的部署步骤见 [Fly 教程的部署到反向代理之后](../FLY-GUIDE.md#部署到反向代理之后)。SSE、流式 gRPC 与业务 TCP 的按来源连接配额在 Security 之前判定，仍按连接对端计，经代理接入时把代理网段写进 `server.connections.exempt_sources`。
+`security.trusted_proxy` 是唯一要写的代理配置。Security 的限流、Fly 登录失败的来源计数、Livecell 的转发准入和 WebSocket、SSE、流式 gRPC 的按来源连接配额都按同一个 `ClientIp` 计，Fly 后台的部署步骤见 [Fly 教程的部署到反向代理之后](../FLY-GUIDE.md#部署到反向代理之后)。业务 TCP 的按来源连接配额按连接对端计，经代理接入时把代理网段写进 `server.connections.exempt_sources`。
 
 ## gRPC
 

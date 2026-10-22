@@ -64,7 +64,7 @@ policy = "forwarded_headers"
 cidrs = ["10.0.0.0/16", "172.16.0.0/12"]
 ```
 
-handler 写 `ClientIp` 参数（或调用返回 `Option<IpAddr>` 的 `ctx.client_ip()`）取客户端 IP，与限流用的来源相同，不自己解析转发头；完整规则见 [SECURITY.md](../../SECURITY.md)。Livecell 准入、Fly 登录来源与 WebSocket 来源配额读同一个 `ClientIp`，这里是唯一要写的代理配置。
+handler 写 `ClientIp` 参数（或调用返回 `Option<IpAddr>` 的 `ctx.client_ip()`）取客户端 IP，与限流用的来源相同，不自己解析转发头；完整规则见 [SECURITY.md](../../SECURITY.md)。Livecell 准入、Fly 登录来源与 WebSocket、SSE、流式 gRPC 的来源配额都按同一个 `ClientIp` 计，这里是唯一要写的代理配置。
 
 应用可以用 `SecurityPlugin::new().with_rate_limit_key(|headers| ...)` 换掉来源 IP：闭包读请求 header，返回 `Some(key)` 时全局与分档限流都按这个 key 计数，返回 `None` 时仍按上表取来源；返回 `Some` 的请求不再读来源 header，`forwarded_headers` 下 header 失效也不返回 503。进程内后端对 key 的计数方式与来源 IP 相同（全局 hash 到 bucket，分档按 64 位 hash）；Redis 后端把 key 换成定长摘要，所有进程按同一个 key 共用计数。Security 在 pipeline 最外层、认证之前运行，key 应取自本层就能确认的值，例如入口网关校验凭据后写入、并删除客户端同名 header 的主体标识，或在闭包里验过签名的 token 主体；客户端能任意填写的 header 每换一个值就得到一份新额度，不能当作 key。下例读入口网关写入的 `x-authenticated-client`：
 

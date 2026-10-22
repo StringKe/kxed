@@ -84,7 +84,7 @@ kubectl -n kxed create secret generic kxed-resources \
 
 controller 前面还有一层 L4 负载均衡时，要让它保留客户端地址（`externalTrafficPolicy: Local` 或 PROXY protocol），否则最右一项是负载均衡节点。`background` 不对外服务 HTTP，保持 `peer`。
 
-同一个 component 把 `KXED__SERVER__CONNECTIONS__EXEMPT_SOURCES` 写成 kind 的 Pod 网段 `10.244.0.0/16`：WebSocket、SSE 与流式 gRPC 的连接准入按连接对端计来源，经 controller 进入的连接对端都是 controller Pod。部署到其他集群时在自己的 overlay 里改成集群的 Pod 网段，controller 用 `hostNetwork` 时改成节点网段。豁免后单客户端的连接上限由 Ingress 的 `nginx.ingress.kubernetes.io/limit-connections: "256"` 承担；Envoy Gateway 的 `ClientTrafficPolicy.connection.connectionLimit` 只限 listener 的连接总数，没有按客户端的上限，见 [来源地址与限流](../README.md#来源地址与限流)。
+同一个 component 把 `KXED__SERVER__CONNECTIONS__EXEMPT_SOURCES` 写成 kind 的 Pod 网段 `10.244.0.0/16`：业务 TCP 的连接准入按连接对端计来源，WebSocket、SSE 与流式 gRPC 在 `trusted_proxy.policy` 不是 `forwarded_headers` 时也是，经 controller 进入的连接对端都是 controller Pod。部署到其他集群时在自己的 overlay 里改成集群的 Pod 网段，controller 用 `hostNetwork` 时改成节点网段。豁免后单客户端的连接上限由 Ingress 的 `nginx.ingress.kubernetes.io/limit-connections: "256"` 承担；Envoy Gateway 的 `ClientTrafficPolicy.connection.connectionLimit` 只限 listener 的连接总数，没有按客户端的上限，见 [来源地址与限流](../README.md#来源地址与限流)。
 
 最右一项只有在请求确实经过 controller 时才可信：能直连 Pod `8080` 的来源可以自己写这一项，伪造任意客户端地址，绕过限流与 Fly 登录失败计数。因此 `forwarded-headers` component 同时收窄 `kxed-ingress` NetworkPolicy，`8080` 只接受带 `kxed.io/http-ingress=true` 标签的 namespace。部署前给转发 HTTP 的 Pod 所在 namespace 打标签，ingress-nginx 是 controller 所在 namespace，Envoy Gateway 是 Envoy proxy Pod 所在的 namespace（默认 `envoy-gateway-system`，不是 Gateway 资源所在的 `kxed`）：`kubectl label namespace <ingress-namespace> kxed.io/http-ingress=true`。不打标签时经 controller 的 HTTP 请求全部超时。
 

@@ -1,27 +1,19 @@
 //! SSE 与流式 gRPC 的 request permit 一直占到流结束，`server.http.max_in_flight` 又是全站共享，
-//! 所以它们另按来源取 `server.connections.*` 的名额，单个来源占不满全站的请求容量。
+//! 所以它们另按来源取 `server.connections.*` 的名额，单个来源占不满全站的请求容量。来源与 `ClientIp` 同一结论。
 
 use crate::runtime::{ConnectionAdmission, ConnectionProtocol, ConnectionReject, Runtime};
 use crate::AppErr;
 use axum::body::{Body, HttpBody};
-use axum::extract::{ConnectInfo, Request};
 use axum::http::{header, StatusCode};
 use axum::response::{IntoResponse, Response};
 use bytes::Bytes;
 use http_body::{Frame, SizeHint};
-use std::net::{IpAddr, SocketAddr};
+use std::net::IpAddr;
 use std::pin::Pin;
 use std::task::{Context, Poll};
 use std::time::Duration;
 
 const EVENT_STREAM: &str = "text/event-stream";
-
-pub(super) fn source_of(request: &Request) -> Option<IpAddr> {
-    request
-        .extensions()
-        .get::<ConnectInfo<SocketAddr>>()
-        .map(|ConnectInfo(peer)| peer.ip())
-}
 
 /// handler 返回之后才知道响应是不是事件流，准入所需的来源先留在这里。
 pub(super) struct EventStreamGate {

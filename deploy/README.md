@@ -137,7 +137,7 @@ full-backend 对外服务 HTTP 的清单都显式写 `KXED__SECURITY__TRUSTED_PR
 
 EC2 代理前面还有 ALB 时，代理看到的对端是 ALB 节点，要在代理上配置 ALB 网段的真实来源还原，否则同一 ALB 节点后的客户端共用一个桶。`peer` 拓扑在入口之后时，`security.rate_limit` 实际是整个进程公开 HTTP 与 WebSocket upgrade 的合并上限（默认 100 rps、burst 200），按容量把它调到与 `server.http.max_in_flight` 相称的值；进程收到却不采信的转发头计入 `kxed_security_forwarded_header_ignore_total`。
 
-WebSocket、SSE、流式 gRPC 与业务 TCP 的连接准入按连接对端计来源，不读转发头。经代理接入时全部连接的对端都是代理，所以代理网段要写进 `KXED__SERVER__CONNECTIONS__EXEMPT_SOURCES`，单个客户端的长连接上限改由代理承担；不豁免时全体客户端共用 `max_per_source`（默认 256）一份配额，把它调到 `connections.max` 又让一个客户端能占满整个进程。
+业务 TCP 的连接准入按连接对端计来源，不读转发头；WebSocket、SSE 与流式 gRPC 的来源与 Security 还原的 `ClientIp` 相同，`trusted_proxy.policy = "forwarded_headers"` 时代理后的每个客户端各占一份 `max_per_source`，其余策略下同样是连接对端。来源是连接对端时，经代理接入的全部连接的对端都是代理，所以代理网段要写进 `KXED__SERVER__CONNECTIONS__EXEMPT_SOURCES`，单个客户端的长连接上限改由代理承担；不豁免时全体客户端共用 `max_per_source`（默认 256）一份配额，把它调到 `connections.max` 又让一个客户端能占满整个进程。
 
 | 拓扑 | 豁免网段 | 单客户端上限 |
 |---|---|---|

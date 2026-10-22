@@ -211,7 +211,7 @@ Security、Auth 和 Authorization transform 同时覆盖 HTTP 与 WebSocket upgr
 - 来源 key 由 `trusted_proxy.policy` 决定：
   - `unset`（默认）或 `peer` 时取连接对端 IP（host 注入的 `ConnectInfo`）。
   - 计数：进程内全局限流把来源 hash 到 `rate_key_buckets` 个 bucket，分档限流用 `keyed_counter`（governor），handler 内 `RateLimiter` 用 `plugins/security/src/rate_limiter/process.rs` 自存理论到达时刻的表（governor 不提供只读查询与按 key 删除，`peek`、`clear` 依赖这两项），两者都按 64 位 hash 计数，每张表最多 65536 个 key，满表回收规则相同；分档限流的主表满后新来源按 IPv6 /48 或 IPv4 /24 进同额度的溢出表，让持有一个 /48 的来源填满主表后只共用一份网段额度，溢出表也满或 key 来自 `with_rate_limit_key`（没有网段可聚合）时 fail closed，handler 内 `RateLimiter` 的 key 是任意字符串，满表直接 fail closed。
-  - `forwarded_headers` 由 `kxed_core::forwarded_client_through` 从 `X-Forwarded-For` 右侧跳过 `trusted_proxy.cidrs` 内的地址，取第一个不可信地址，没有时取 `Forwarded` 的 `for=`，再没有才取 `X-Real-IP`（它只有一项，无法跳过可信代理，排在最后才不会盖过代理写的头）；左侧各项客户端可以伪造，所以不从左往右找。`cidrs` 为空时退化为单层（`forwarded_client`）；非空时先要求连接对端在 `cidrs` 内，否则转发头可能由直连客户端写入，按连接对端计。限流层之外的 `client_ip::attach` 解析一次，结论写进请求扩展 `ClientIp`，全局与分档限流读这个扩展，Livecell 准入、Fly 登录来源、WebSocket 来源配额与 handler 也只读它，同一请求不会得出两个来源，也不重复解析转发头。SSE、流式 gRPC 的来源配额在 host 的准入层判定，那时 Security 还没运行，所以按连接对端计。
+  - `forwarded_headers` 由 `kxed_core::forwarded_client_through` 从 `X-Forwarded-For` 右侧跳过 `trusted_proxy.cidrs` 内的地址，取第一个不可信地址，没有时取 `Forwarded` 的 `for=`，再没有才取 `X-Real-IP`（它只有一项，无法跳过可信代理，排在最后才不会盖过代理写的头）；左侧各项客户端可以伪造，所以不从左往右找。`cidrs` 为空时退化为单层（`forwarded_client`）；非空时先要求连接对端在 `cidrs` 内，否则转发头可能由直连客户端写入，按连接对端计。限流层之外的 `client_ip::attach` 解析一次，结论写进请求扩展 `ClientIp`，全局与分档限流读这个扩展，Livecell 准入、Fly 登录来源、WebSocket 来源配额与 handler 也只读它，同一请求不会得出两个来源，也不重复解析转发头。SSE、流式 gRPC 的来源配额在 host 的准入层判定，那时 Security 还没运行；准入层读 Security 发布到 `AppState` 的生效配置，按同一组 `cidrs` 与同一个 `forwarded_client_through` 还原一次，结论与 `ClientIp` 相同（`crates/kxed/src/protocol/http/client_source.rs`，维护 stage 的放行入口共用它）。
   - 取到的地址经 `kxed_core::source_prefix` 归一（IPv4 单个地址、IPv6 /64、IPv4-mapped 按 IPv4），Security 限流与 Livecell 转发准入共用它；Fly 不依赖 `kxed-core`，按同一口径自带实现。取不到来源时 fail closed 返回 503，不回落到连接对端。
   - 默认值 `unset` 与 `peer` 行为相同，区别只在部署是否表态：业务端口绑在回环之外时，Transport 在启动检查里要求注册了 SecurityPlugin 的进程显式选 `peer` 或 `forwarded_headers`。原因是两种错配都静默：代理后选 `peer` 会让全部请求共用代理 IP 一个 key，直连选 `forwarded_headers` 会让客户端伪造来源；`unset` 下带转发头的请求计入 `kxed_security_forwarded_header_ignore_total`，运维能看到入口其实是代理。
 - 分档限流：`security.rate_limit.routes` 按最长路径前缀叠加在全局限流之上，与全局共用来源 key。进程内后端在进程内计数，N 个副本时部署上限是 N 倍，启动时已在集群中而 `fabric.allow_process_local` 没有列出 `rate_limit` 时 start 失败；Redis 后端全集群共用一个计数。
@@ -1382,7 +1382,7 @@ EC2 的 PSK 采用是 fail-open 的：`kxed.service` 是全部 preset 共用的�
 
 NGINX UDP association timeout 为 60 秒并允许持续响应，严格覆盖默认 30 秒 UDP Presence 活动期。应用 upstream 使用 19443/19444，public stream listener 使用 9443/9444，避免同机 bind 冲突。NGINX 和 Caddy 对 public `/metrics` 返回 404，主机 agent 从 `127.0.0.1:8080` 抓取。
 
-应用与 Caddy unit 的文件描述符上限为 65536；NGINX 同时设置 65536 的 worker rlimit 和每 worker 16384 connections。client 与 upstream 各占 fd，proxy 不能在框架每 Runtime 的 WS/TCP 连接上限（`server.connections.max`，默认 4096）之前成为隐含瓶颈。经代理接入时全部连接的来源都是代理地址，代理网段要写进 `server.connections.exempt_sources`，按客户端的连接数上限改由代理执行（NGINX 的 `limit_conn`、ingress-nginx 的 `limit-connections`），不调大 `max_per_source`：调大后单个客户端经代理可以占满整个 Runtime 的连接配额。
+应用与 Caddy unit 的文件描述符上限为 65536；NGINX 同时设置 65536 的 worker rlimit 和每 worker 16384 connections。client 与 upstream 各占 fd，proxy 不能在框架每 Runtime 的 WS/TCP 连接上限（`server.connections.max`，默认 4096）之前成为隐含瓶颈。经代理接入、来源按连接对端计（业务 TCP，或 Security 没有还原客户端地址）时全部连接的来源都是代理地址，代理网段要写进 `server.connections.exempt_sources`，按客户端的连接数上限改由代理执行（NGINX 的 `limit_conn`、ingress-nginx 的 `limit-connections`），不调大 `max_per_source`：调大后单个客户端经代理可以占满整个 Runtime 的连接配额。
 
 ### 21.3 Kubernetes
 

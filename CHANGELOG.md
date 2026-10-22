@@ -7,6 +7,7 @@
 ### 破坏性变化
 
 - Livecell 的框架 effect kind 加入事件中途追加片段的 `append` 与列表差量的 `stream_insert`、`stream_delete`：`Effect::custom` 用这三个 kind 时返回 `ProtocolError::ReservedEffectKind`；N>1 滚动升级期间旧版本节点按无法解码拒绝这三种 relay 帧。见 [livecell-reserved-effect-kinds](docs/UPGRADING.md#livecell-reserved-effect-kinds)。
+- SSE 与流式 gRPC 的按来源连接配额改按与 `ClientIp` 相同的地址计：`security.trusted_proxy.policy = "forwarded_headers"` 时 host 准入层按同一组可信代理网段还原客户端，代理后的每个客户端各占一份 `max_per_source`，`exempt_sources` 按还原后的地址判定。见 [long-response-client-ip](docs/UPGRADING.md#long-response-client-ip)。
 - Livecell 的空 topic 只留给 `MountCtx::load_async` 交给本页的结果：`publish` 与 `publish_relayed` 发往空 topic 时返回 `RuntimeError::InvalidMessage`，Fly Panel 据此对这些结果不再逐条重跑导航裁决。见 [livecell-empty-topic](docs/UPGRADING.md#livecell-empty-topic)。
 - `RouteInfo` 多了路由名字段 `name` 并加 `#[non_exhaustive]`：plugin 用结构体字面量构造 `routes` 命令的行时编译失败，改用 `RouteInfo::http`、`ws`、`mount` 或新增的 `RouteInfo::grpc`。见 [route-info-non-exhaustive](docs/UPGRADING.md#route-info-non-exhaustive)。
 - `AppCtxPresence::topic_member_count_local(topic)` 改名 `topic_connection_count_local(topic)`：它数的是本进程加入该 topic 的连接，同一 uid 的两条连接计 2，与列去重 uid 的 `topic_members` 不是同一种东西，返回值不变。见 [topic-connection-count](docs/UPGRADING.md#topic-connection-count)。
