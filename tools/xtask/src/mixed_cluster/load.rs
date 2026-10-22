@@ -1,3 +1,4 @@
+use super::audit::{self, Emissions, Emitted};
 use crate::rooms_cluster::client::Client;
 use crate::support::idempotent::{classify, Keys, Submitted, Unconfirmed};
 use anyhow::Result;
@@ -55,8 +56,8 @@ impl Stats {
         self.unexpected.lock().expect("stats lock").clone()
     }
 
-    /// 200 计成功；503、连接失败与确认未知的 504 是故障窗口内允许的「暂不可用」；`ctx.push` 返回
-    /// `Ok(false)` 时 full-backend 的 `/push/{uid}` 回 404 `no_route`，计为离线；候选被冻结时 504
+    /// 200 计成功；503、连接失败与 Task 提交确认未知的 504 是故障窗口内允许的「暂不可用」；发射的 504 计为确认未知；
+    /// `ctx.push` 返回 `Ok(false)` 时 `/push/{uid}` 回 404 `no_route`，计为离线；候选被冻结时 504
     /// `push_unconfirmed` 计为确认未知（`PushError::Unconfirmed`）；其余状态都是缺陷线索。
     fn record(
         &self,
@@ -85,6 +86,10 @@ impl Stats {
                 None
             }
             Ok((504, body)) if label == "push" && has_code(&body, "push_unconfirmed") => {
+                self.unconfirmed.fetch_add(1, Ordering::Relaxed);
+                None
+            }
+            Ok((504, body)) if label == "audit emit" && audit::is_unconfirmed(&body) => {
                 self.unconfirmed.fetch_add(1, Ordering::Relaxed);
                 None
             }
@@ -127,20 +132,25 @@ pub struct Load {
     pub audit: Arc<Stats>,
     pub push: Arc<Stats>,
     pub accepted: Arc<Accepted>,
+    pub emissions: Arc<Emissions>,
 }
 
 const PAUSE: Duration = Duration::from_millis(20);
+/// 每次发射都要在检查点逐条对账，间隔放宽让单次检查有界。
+const AUDIT_PAUSE: Duration = Duration::from_millis(100);
 
 impl Load {
     /// 每类负载两个线程，按轮转挑选存活进程：持久 Task 提交、Event 发射、跨进程 push 与 Topic 广播。
-    /// 每次 Task 提交带本轮唯一的 `Idempotency-Key`。
+    /// 每次 Task 提交与 Event 发射带本轮唯一的 `Idempotency-Key`，发射的 action 就是这个键。
     pub fn start(operator: &str, serving: &Serving, push_uids: Vec<String>) -> Result<Self> {
         let stop = Arc::new(AtomicBool::new(false));
         let tasks = Arc::new(Stats::default());
         let audit = Arc::new(Stats::default());
         let push = Arc::new(Stats::default());
         let accepted = Arc::new(Accepted::default());
+        let emissions = Arc::new(Emissions::default());
         let keys = Arc::new(Keys::new("mixed-cluster")?);
+        let audit_keys = Arc::new(Keys::new("mixed-audit")?);
         let mut threads = Vec::new();
         for lane in 0..2 {
             let context = Lane {
@@ -150,7 +160,7 @@ impl Load {
                 lane,
             };
             let (stats, accepted, keys) = (tasks.clone(), accepted.clone(), keys.clone());
-            threads.push(context.clone_lane().spawn(move |lane, port, turn| {
+            threads.push(context.clone_lane().spawn(PAUSE, move |lane, port, turn| {
                 let path = format!("/tasks/sleep?ms={}", 20 + turn % 60);
                 let key = keys.next();
                 let started = Instant::now();
@@ -178,15 +188,27 @@ impl Load {
                     }
                 }
             }));
-            let stats = audit.clone();
-            threads.push(context.clone_lane().spawn(move |lane, port, turn| {
-                let body = format!(r#"{{"text":"mixed-{turn}"}}"#);
+            let (stats, emissions, keys) = (audit.clone(), emissions.clone(), audit_keys.clone());
+            threads.push(context.clone_lane().spawn(AUDIT_PAUSE, move |lane, port, _| {
+                if !emissions.begin() {
+                    return;
+                }
+                let key = keys.next();
                 let started = Instant::now();
-                let outcome = lane.call(port, "POST", "/audit", Some(body.as_bytes()));
+                let outcome = lane
+                    .client
+                    .post_json_keyed(port, "/audit", &key, audit::body(&key).as_bytes())
+                    .map(|response| (response.status, response.body));
+                let emitted = audit::classify(&outcome).map(|outcome| Emitted {
+                    action: key.clone(),
+                    key,
+                    outcome,
+                });
                 stats.record("audit emit", port, started, outcome);
+                emissions.finish(emitted);
             }));
             let (stats, uids) = (push.clone(), push_uids.clone());
-            threads.push(context.clone_lane().spawn(move |lane, port, turn| {
+            threads.push(context.clone_lane().spawn(PAUSE, move |lane, port, turn| {
                 let body = format!(r#"{{"text":"mixed-{turn}"}}"#);
                 let path = if turn % 2 == 0 && !uids.is_empty() {
                     format!("/push/{}", uids[turn / 2 % uids.len()])
@@ -205,6 +227,7 @@ impl Load {
             audit,
             push,
             accepted,
+            emissions,
         })
     }
 
@@ -252,7 +275,11 @@ impl Lane {
             .map(|response| (response.status, response.body))
     }
 
-    fn spawn(self, step: impl Fn(&Lane, u16, usize) + Send + 'static) -> JoinHandle<()> {
+    fn spawn(
+        self,
+        pause: Duration,
+        step: impl Fn(&Lane, u16, usize) + Send + 'static,
+    ) -> JoinHandle<()> {
         std::thread::spawn(move || {
             let mut turn = self.lane;
             while !self.stop.load(Ordering::Relaxed) {
@@ -260,7 +287,7 @@ impl Lane {
                     step(&self, port, turn);
                 }
                 turn += 1;
-                std::thread::sleep(PAUSE);
+                std::thread::sleep(pause);
             }
         })
     }
@@ -283,7 +310,7 @@ pub(super) fn is_no_route(body: &[u8]) -> bool {
     has_code(body, "no_route")
 }
 
-fn has_code(body: &[u8], code: &str) -> bool {
+pub(super) fn has_code(body: &[u8], code: &str) -> bool {
     serde_json::from_slice::<serde_json::Value>(body).is_ok_and(|value| value["error"] == code)
 }
 

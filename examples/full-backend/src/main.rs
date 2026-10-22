@@ -56,6 +56,11 @@ async fn record_audit(_event: AuditEvent) {
     kxed::metrics::counter!("full_backend_audit_events_total").increment(1);
 }
 
+#[on(AuditEvent, every_process)]
+async fn count_audit_in_every_process(_event: AuditEvent) {
+    kxed::metrics::counter!("full_backend_audit_every_process_total").increment(1);
+}
+
 #[kxed::main]
 async fn main() -> kxed::Result<()> {
     build_app(resources::config_loader())?.run().await

@@ -13,6 +13,8 @@ mod app_slot;
     feature = "testing"
 ))]
 mod auth_outage;
+#[cfg(feature = "auth")]
+mod auth_outage_streams;
 mod channels;
 #[cfg(feature = "auth")]
 mod channels_guards;
@@ -80,6 +82,7 @@ mod i18n_owners;
 #[cfg(unix)]
 mod listener_backoff;
 mod listener_bind_error;
+mod listener_rollback;
 #[cfg(feature = "livecell-sdui")]
 mod livecell;
 #[cfg(feature = "livecell")]
@@ -214,5 +217,6 @@ mod whisper;
 mod within_memory_business_database;
 #[cfg(feature = "security")]
 mod ws_client_ip;
+mod ws_oversize;
 #[cfg(feature = "auth")]
 mod ws_revalidation;

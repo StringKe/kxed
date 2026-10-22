@@ -1,7 +1,9 @@
 //! C6 全能力混合负载：真实 full-backend 进程上持续提交持久 Task、发射 Event、跨进程 push 与广播、
 //! 房间计分和每秒 Cron，同时逐个进程 SIGSTOP 与 SIGKILL。每次恢复后检查 WebSocket push、TCP、UDP、
-//! Cron 单点触发、已接纳 Task 全部成功、504 按原键重提只落一个 Task、房间不重复入账。
+//! Cron 单点触发、已接纳 Task 全部成功、504 按原键重提只落一个 Task、durable 账本恰好一次、房间不重复入账。
 
+mod audit;
+mod idle;
 mod load;
 pub(crate) mod probes;
 mod reconcile;
@@ -18,7 +20,7 @@ use crate::support::{self, jwt::Signer};
 use anyhow::{bail, ensure, Result};
 use load::{Load, Serving};
 use std::process::Command;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 struct Run<'a> {
     client: Client,
@@ -50,7 +52,17 @@ pub fn run() -> Result<()> {
             .prefix("kxed-mixed-cluster-")
             .tempdir()?;
         let (signer, key) = Signer::random()?;
+        // 业务库与 Task 存储同一个 SQLite 文件：durable 账本跨进程可查，冻结时避开写锁也只需看这一个文件。
+        let database = format!(
+            "sqlite://{}?mode=rwc",
+            temporary.path().join("tasks.sqlite").display()
+        );
         let env = vec![
+            ("KXED__DATABASE__URL".to_owned(), database),
+            (
+                "KXED__SERVER__WEBSOCKET__READ_IDLE_TIMEOUT".to_owned(),
+                idle::READ_IDLE_SETTING.to_owned(),
+            ),
             ("KXED__AUTH__JWT__SECRET".to_owned(), key),
             (
                 "KXED__SESSION__COOKIE__PROTECTION__KEY".to_owned(),
@@ -121,22 +133,24 @@ impl Run<'_> {
         Ok(())
     }
 
-    /// 冻结期间只要存活进程还够 quorum，房间就要被接管并继续落账；N=1 时冻结只持续 2s。
+    /// 冻结期间只要存活进程还够 quorum，房间就要被接管并继续落账；冻结至少跨过一个 WebSocket 读空闲期限。
     fn freeze(&mut self, index: usize, count: usize) -> Result<()> {
         let mut carried = self.score(4)?;
         let pid = self.cluster.nodes[index].pid().expect("node runs");
         self.cluster.nodes[index].frozen = true;
         self.publish();
+        let node = &self.cluster.nodes[index];
+        let mut sockets = idle::Sockets::open(&self.client, self.signer, node, self.round)?;
         stop_outside_write_lock(pid, &self.cluster.database())?;
         let stopped = Instant::now();
-        if count == 1 {
-            std::thread::sleep(Duration::from_secs(2));
-        } else {
+        sockets.talk_while_frozen()?;
+        if count > 1 {
             let window = self.score(5)?;
             self.settle(std::mem::take(&mut carried), window)?;
         }
-        std::thread::sleep(Duration::from_secs(3).saturating_sub(stopped.elapsed()));
+        std::thread::sleep(idle::FREEZE_AT_LEAST.saturating_sub(stopped.elapsed()));
         signal(pid, "-CONT")?;
+        sockets.after_resume(&self.client, Instant::now())?;
         self.cluster.nodes[index].frozen = false;
         self.rejoin(count)?;
         if count == 1 {
@@ -215,6 +229,8 @@ impl Run<'_> {
         accepted.extend(resubmitted.iter().cloned());
         probes::tasks_succeeded(&self.client, &self.cluster, &accepted)?;
         let tally = reconcile::resolve(&self.client, &self.cluster, &unconfirmed, &resubmitted)?;
+        let ledger = audit::reconcile(&self.client, &self.cluster, load.emissions.drain())?;
+        let every = audit::every_process(&self.client, &self.cluster, &load.emissions, &round)?;
         let unexpected = load.unexpected();
         ensure!(
             unexpected.is_empty(),
@@ -223,8 +239,8 @@ impl Run<'_> {
         );
         let (tasks, audit, push) = (load.tasks.counts(), load.audit.counts(), load.push.counts());
         println!(
-            "C6 N={count} {phase}: tasks ok={} unavailable={} slowest={}ms succeeded={} {tally}; audit ok={} unavailable={} slowest={}ms; push ok={} unavailable={} offline={} unconfirmed={} slowest={}ms; cron 6s={ticks}; rooms settled unknown={}",
-            tasks.ok, tasks.unavailable, tasks.slowest_ms, accepted.len(), audit.ok, audit.unavailable, audit.slowest_ms, push.ok, push.unavailable, push.offline, push.unconfirmed, push.slowest_ms, std::mem::take(&mut self.unknown),
+            "C6 N={count} {phase}: tasks ok={} unavailable={} slowest={}ms succeeded={} {tally}; audit ok={} unavailable={} unconfirmed={} slowest={}ms ledger once={} resent={} rejected_empty={} every_process={every}/process; push ok={} unavailable={} offline={} unconfirmed={} slowest={}ms; cron 6s={ticks}; rooms settled unknown={}",
+            tasks.ok, tasks.unavailable, tasks.slowest_ms, accepted.len(), audit.ok, audit.unavailable, audit.unconfirmed, audit.slowest_ms, ledger.delivered, ledger.resent, ledger.rejected, push.ok, push.unavailable, push.offline, push.unconfirmed, push.slowest_ms, std::mem::take(&mut self.unknown),
         );
         Ok(())
     }

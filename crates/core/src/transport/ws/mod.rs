@@ -321,6 +321,14 @@ fn peer_departed(error: &axum::Error) -> bool {
     }
 }
 
+/// 入站 message 或 frame 超过升级时设的上限：host 据此以 1009 关闭连接，对端知道是消息过大而不是网络故障。
+#[doc(hidden)]
+pub fn is_message_too_big(error: &axum::Error) -> bool {
+    std::error::Error::source(error)
+        .and_then(|source| source.downcast_ref::<tungstenite::Error>())
+        .is_some_and(|error| matches!(error, tungstenite::Error::Capacity(_)))
+}
+
 /// 超限、协议违规与非法 UTF-8 是对端的错误，与 HTTP 的 4xx 同类；只有本端 I/O 故障才是 500。
 fn receive_status(error: &axum::Error) -> StatusCode {
     use tungstenite::Error;

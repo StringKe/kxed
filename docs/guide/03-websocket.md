@@ -125,7 +125,7 @@ joined lobby
 
 | `Ws` 方法 | 说明 |
 |---|---|
-| `recv().await -> Result<Option<WsFrame>, AppErr>` | 读下一帧；`None` 表示对端已离开，坏帧返回 400 的 `Err`，细节见表后 |
+| `recv().await -> Result<Option<WsFrame>, AppErr>` | 读下一帧；`None` 表示对端已离开，坏帧返回 400 的 `Err`，超限消息以 1009 关闭连接，细节见表后 |
 | `WsFrame::json::<T>() -> Result<T, AppErr>` | 文本帧与二进制帧都按 JSON 解，失败是 400 |
 | `send_text(impl Into<Utf8Bytes>) -> Result<(), Reject>` | 非阻塞试探，队列满返回 `Reject::Busy`；`String`、`&str` 与 Axum 的 `Utf8Bytes` 都可直接传入，不再重复 UTF-8 校验 |
 | `send_bytes(Bytes) -> Result<(), Reject>` | 同上，二进制帧 |
@@ -167,7 +167,8 @@ while let Some(frame) = socket.recv().await? {
 - 进程关停时 handler 直接被停止，不保证先看到 `None`。
 - 断电或断网而没有发 FIN 的客户端按下文的连接存活上限断开，之后 `recv` 结束。
 - Ping 与 Pong 由框架在后台应答并吞掉，handler 不在 `recv` 时也照常应答。前提是没有未取走的预读数据帧：收到数据帧后不再 `recv` 的 handler 不会应答其后的 Ping。
-- 超限、协议违规与非法 UTF-8 返回 400 的 `Err`。handler 用 `?` 传出时框架只记 DEBUG 日志，5xx 才记 ERROR，分级表见 [SPEC 第 14 节](../SPEC.md#14-可观测性)。
+- 超过 64 KiB 的消息（分片按重组后的总长计）不会交给 handler，连接以 close code 1009（reason `message_too_big`）关闭，`recv` 不再返回这条消息；同进程的其他连接不受影响。
+- 协议违规与非法 UTF-8 返回 400 的 `Err`。handler 用 `?` 传出时框架只记 DEBUG 日志，5xx 才记 ERROR，分级表见 [SPEC 第 14 节](../SPEC.md#14-可观测性)。
 
 handler 返回 `Err` 即关闭连接：框架发出不带关闭码与原因的 close 帧，错误只进日志，客户端看到的与正常关闭相同。单条坏消息不该断开连接时，自己 `match` 解析结果并回报，不用 `?` 传出：
 

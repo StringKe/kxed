@@ -73,9 +73,9 @@ pub(super) async fn ws_writer<S: Sink<Message> + Unpin>(
             return;
         }
     }
-    let close = termination.close_reason().map(|reason| CloseFrame {
-        code: reason.code(),
-        reason: reason.reason().into(),
+    let close = termination.close_frame().map(|(code, reason)| CloseFrame {
+        code,
+        reason: reason.into(),
     });
     let _ = write_before_deadline(sink.send(Message::Close(close)), "websocket").await;
 }

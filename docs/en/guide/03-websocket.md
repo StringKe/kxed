@@ -125,7 +125,7 @@ Without `server.websocket.bind`, WebSocket upgrades on the HTTP port; once it is
 
 | `Ws` method | Notes |
 |---|---|
-| `recv().await -> Result<Option<WsFrame>, AppErr>` | Reads the next frame; `None` means the peer has left and a bad frame returns a 400 `Err`; details follow the table |
+| `recv().await -> Result<Option<WsFrame>, AppErr>` | Reads the next frame; `None` means the peer has left, a bad frame returns a 400 `Err` and an oversized message closes the connection with 1009; details follow the table |
 | `WsFrame::json::<T>() -> Result<T, AppErr>` | Text and binary frames are both decoded as JSON; failure is 400 |
 | `send_text(impl Into<Utf8Bytes>) -> Result<(), Reject>` | Non-blocking attempt; a full queue returns `Reject::Busy`; `String`, `&str` and Axum's `Utf8Bytes` can be passed directly without another UTF-8 check |
 | `send_bytes(Bytes) -> Result<(), Reject>` | Same as above for binary frames |
@@ -167,7 +167,8 @@ How `recv` ends and fails:
 - At process shutdown the handler is stopped directly, without a guarantee of seeing `None` first.
 - A client that loses power or network without sending FIN is disconnected by the liveness limits listed below, after which `recv` ends.
 - Ping and Pong are answered and swallowed in the background even while the handler is not in `recv`, provided there is no unread prefetched data frame: a handler that stops calling `recv` after receiving a data frame does not answer later Pings.
-- Oversized frames, protocol violations and invalid UTF-8 return a 400 `Err`. When the handler passes it out with `?`, the framework logs it only at DEBUG, while 5xx is logged at ERROR; the level table is in [SPEC section 14](../../SPEC.md#14-可观测性).
+- A message over 64 KiB (a fragmented one counts its reassembled length) never reaches the handler: the connection closes with close code 1009 (reason `message_too_big`) and `recv` does not return that message; other connections in the process are unaffected.
+- Protocol violations and invalid UTF-8 return a 400 `Err`. When the handler passes it out with `?`, the framework logs it only at DEBUG, while 5xx is logged at ERROR; the level table is in [SPEC section 14](../../SPEC.md#14-可观测性).
 
 Returning `Err` from the handler closes the connection: the framework sends a close frame without a close code or reason, the error goes only to the log, and the client sees the same as a normal close. When one bad message should not drop the connection, `match` the parse result yourself and report it instead of passing it out with `?`:
 

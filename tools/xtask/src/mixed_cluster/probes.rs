@@ -45,45 +45,50 @@ pub fn websocket_push(
             socket.recv()?.bytes() == b"bound to uid and joined lobby",
             "node {index} WebSocket bind"
         );
-        socket.set_read_timeout(Duration::from_millis(500))?;
         let via = ports[(turn + 1) % ports.len()].1;
-        let text = format!("probe-{round}-{index}");
-        let body = format!(r#"{{"text":"{text}"}}"#);
-        let deadline = Instant::now() + Duration::from_secs(30);
-        'deliver: loop {
-            ensure!(
-                Instant::now() < deadline,
-                "push to node {index} via {via} was not delivered within 30s"
-            );
-            let response =
-                client.request(via, "POST", &format!("/push/{uid}"), Some(body.as_bytes()))?;
-            // 新绑定的 uid 经 presence 同步传到转发进程之前，`ctx.push` 返回 `Ok(false)`，full-backend 的 `/push/{uid}` 回 no_route 的 404，在期限内重试。
-            ensure!(
-                matches!(response.status, 200 | 503)
-                    || (response.status == 404 && is_no_route(&response.body)),
-                "push via {via} returned {}: {}",
-                response.status,
-                String::from_utf8_lossy(&response.body)
-            );
-            let window = Instant::now() + Duration::from_secs(1);
-            while Instant::now() < window {
-                match socket.recv() {
-                    Ok(frame) => {
-                        let event: serde_json::Value =
-                            serde_json::from_slice(frame.bytes()).unwrap_or_default();
-                        if event["body"]["message_type"] == "http.push"
-                            && event["body"]["text"] == text.as_str()
-                        {
-                            break 'deliver;
-                        }
-                    }
-                    Err(_) => break,
-                }
-            }
-        }
+        deliver(client, &mut socket, via, &uid, &format!("probe-{round}-{index}"))
+            .with_context(|| format!("push to node {index}"))?;
         let _ = socket.close_normally();
     }
     Ok(())
+}
+
+/// 经 `via` 反复 push 到 `uid`，直到 `socket` 读到这条 push；读窗口里 tungstenite 顺带回 Pong，连接不会因读空闲被关。
+pub fn deliver(
+    client: &Client,
+    socket: &mut WsClient,
+    via: u16,
+    uid: &str,
+    text: &str,
+) -> Result<()> {
+    socket.set_read_timeout(Duration::from_millis(500))?;
+    let body = format!(r#"{{"text":"{text}"}}"#);
+    let deadline = Instant::now() + Duration::from_secs(30);
+    loop {
+        ensure!(
+            Instant::now() < deadline,
+            "push via {via} was not delivered within 30s"
+        );
+        let response =
+            client.request(via, "POST", &format!("/push/{uid}"), Some(body.as_bytes()))?;
+        // 新绑定的 uid 经 presence 同步传到转发进程之前，`ctx.push` 返回 `Ok(false)`，full-backend 的 `/push/{uid}` 回 no_route 的 404，在期限内重试。
+        ensure!(
+            matches!(response.status, 200 | 503)
+                || (response.status == 404 && is_no_route(&response.body)),
+            "push via {via} returned {}: {}",
+            response.status,
+            String::from_utf8_lossy(&response.body)
+        );
+        let window = Instant::now() + Duration::from_secs(1);
+        while Instant::now() < window {
+            let Ok(frame) = socket.recv() else { break };
+            let event: serde_json::Value =
+                serde_json::from_slice(frame.bytes()).unwrap_or_default();
+            if event["body"]["message_type"] == "http.push" && event["body"]["text"] == text {
+                return Ok(());
+            }
+        }
+    }
 }
 
 pub fn tcp_and_udp_echo(cluster: &Cluster) -> Result<()> {

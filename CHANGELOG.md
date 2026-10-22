@@ -962,6 +962,7 @@
 ### 变更
 
 - 放置相关配置登记为集群一致键：`residents.placement.*` 的六个键、`residents.call_timeout`、`residents.capacity.instances` 与 `fabric.placement.quorum`、`fabric.placement.expected_nodes`，`config check` 的 `cluster_consistent` 行与 `--json` 列出它们的指纹。`fabric.placement.*` 两键缺省为 null，各进程要么都写 `quorum`，要么都只写 `expected_nodes`。见 [集群一致键](docs/CONFIGURATION.md#集群一致键)。
+- WebSocket 入站消息超过 64 KiB（分片按重组后的总长计）时，连接以 close code 1009（reason `message_too_big`）关闭，此前发的是不带 code 的 Close；handler 收不到这条消息，`recv` 可能随连接结束被取消而拿不到 400 的 `Err`。同进程其他连接照常收发，由 `crates/kxed/tests/integration/ws_oversize.rs` 证明。见 [SPEC 第 5.2 节](docs/SPEC.md#52-websocket) 与 [WebSocket 教程](docs/guide/03-websocket.md)。
 - 服务进程启动扫描从 `kxed.event.durable` 死信扩到在途记录：未结束的投递记录指名的订阅者本 binary 找不回（改名漏写 `name` 或 `aliases`）或改听了另一个 Event 时，启动时就按（订阅者, Event）分组告警并计入 `kxed_event_durable_handler_missing_records`，不必等到投递。Task 存储为此新增内部的按名字列举未结束记录，SQL 与 Redis/Valkey 存储都实现；已知问题 durable-handler-missing-at-startup 随之解除。见 [SPEC 的持久订阅](docs/SPEC.md#79-event)。
 - Fly 仪表盘首屏不再等全部卡片取完：进入页面时卡片先显示加载中，各卡片经 `MountCtx::load_async` 在后台取数，取完一块填入一块，并发上限与期限不变；刷新与重试仍在事件里取完再回执，重挂时在 mount 里取完再出页。已知问题 fly-dashboard-first-screen 随之解除。见 [Fly 的仪表盘](docs/FLY.md#仪表盘)。
 - SDUI 没写标题的表单对话框（`modal_schema` 或 `Modal::schema`）以 action 的按钮文字作标题，例如「导出」；`requires_confirmation()` 这类纯确认框仍是「执行这个操作？」。见 [SDUI 的 Schema 与求值](docs/SDUI.md#schema-与求值)。
@@ -1307,6 +1308,7 @@
 ### 仓库
 
 - `cargo xtask disk-full` 接受后端名 `sqlite`、`pg`、`mysql`、`redis`、`valkey`，不带参数时依次跑全部：容器后端与 `db-outage` 同一种 `kxed-c4-*` 专用容器，数据目录挂限容量 tmpfs，在容器里以 root 填满与释放，主机不需要 root。MySQL 关闭 binlog、Redis 与 Valkey 用 `appendfsync everysec`，取立即报错的写满路径；TiDB unistore 与开 binlog 的 MySQL 登记在已知问题 tidb-mysql-binlog-disk-full，原 non-sqlite-disk-full 行删除。见 [RELIABILITY 的 C5b](docs/RELIABILITY.md#c5b-磁盘写满)。
+- `cargo xtask mixed-cluster`（C6）把 `server.websocket.read_idle_timeout` 设为 5s、冻结至少 6s，冻结前在被冻结进程上建两条 WebSocket，断言冻结期间发过帧的那条继续收 push、静默的那条按读空闲关闭；`AuditEvent` 发射带唯一 action 与 `Idempotency-Key`，durable 订阅按发射对账恰好一次，full-backend 新增 `every_process` 订阅计数 `full_backend_audit_every_process_total`，每个存活进程各一次。新增集成用例 `auth_outage_streams.rs`（认证存储中断下 topic SSE 与 channels WebSocket 结论一致）与 `listener_rollback.rs`（固定端口上 plugin 拒绝启动三次后同一组端口启动成功）。见 [RELIABILITY 的 C6](docs/RELIABILITY.md#c6-全能力混合负载)。
 - `redis-cluster` 轮次加 Session 一步（`plugins/session/tests/topology/`）：Redis Cluster 上的 session 读写、服务端到期、`flush` 与 `SessionReader::delete` 撤销，`session stat` 逐主节点计数的增量等于写入数，kill 持有记录的主节点后同一个 cookie 继续读写；`session` 轮次改为 `--skip cluster::`。见 [Session README](plugins/session/README.md)。
 - `redis-cluster` 与 `redis-sentinel` 轮次加 Security 限流与 Cache 的网络分区用例：把拓扑共享网络命名空间的 `*-net` 容器从 compose 网络断开，两个进程期间得到有界的 503 与 `Unavailable`，重连后不重启即恢复；`security-shared` 轮次加 faketime Valkey 上的墙钟前跳与后跳、计数值损坏用例，`security-shared` 与 `redis` 轮次加 valkey 目标，`redis` 轮次加真实服务端前的连接黑洞用例。见 [故障矩阵](docs/FAULT-MATRIX.md)。
 - `db-outage` 每个格子加维护状态一步（`down` 后业务路径 503、故障中保持、恢复后 `up` 跟上，Task 存储与业务库承载各一格），postgres 与 mysql 格子加 notify outbox 一步（full-backend 新增 `POST /notify/{subject}`），postgres 的 stop 格子用持有 `kxed_task_records` 排他锁构造确定性的 504 `task_commit_unknown` 并按原键重提，`landed` 与 `replaced` 都为 0 时整体记 UNKNOWN；基线首个 `/plugins` 遇 503 时重试到就绪

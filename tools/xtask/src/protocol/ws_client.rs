@@ -144,6 +144,28 @@ impl WsClient {
         Ok(())
     }
 
+    /// 读到服务端结束连接为止：Close 帧、对端关闭或 reset 都算结束，数据帧丢弃；读超时说明连接仍开着，返回错误。
+    pub(crate) fn await_end(&mut self) -> Result<()> {
+        loop {
+            match self.socket.read() {
+                Ok(Message::Close(_)) => {
+                    while self.socket.read().is_ok() {}
+                    return Ok(());
+                }
+                Ok(_) => continue,
+                Err(tungstenite::Error::Io(error))
+                    if matches!(
+                        error.kind(),
+                        std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
+                    ) =>
+                {
+                    bail!("WebSocket was still open when the read timed out: {error}")
+                }
+                Err(_) => return Ok(()),
+            }
+        }
+    }
+
     pub(crate) fn close_normally(&mut self) -> Result<()> {
         self.socket.close(Some(CloseFrame {
             code: CloseCode::Normal,

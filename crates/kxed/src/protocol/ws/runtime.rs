@@ -101,6 +101,15 @@ pub(crate) fn mount_ws_routes(
                                     );
                                     tokio::pin!(writer);
                                     let socket_sink: Arc<dyn ConnectionSink> = ctx.inner.clone();
+                                    let termination = ctx.inner.termination.clone();
+                                    let stream = stream.inspect(move |message| {
+                                        if message
+                                            .as_ref()
+                                            .is_err_and(kxed_core::is_message_too_big)
+                                        {
+                                            termination.request_message_too_big();
+                                        }
+                                    });
                                     let (ws, read_pump) = Ws::with_read_pump(
                                         stream,
                                         socket_sink,
