@@ -3,6 +3,8 @@
 
 mod members;
 mod migrate;
+#[cfg(unix)]
+mod prompt;
 mod totp;
 
 use kxed::serde_json::Value;
@@ -20,15 +22,21 @@ fn app(directory: &Path, args: &[&str], stdin: &str) -> Output {
     spawn(directory, args, stdin, &[])
 }
 
-fn spawn(directory: &Path, args: &[&str], stdin: &str, extra: &[(&str, &str)]) -> Output {
+fn command(directory: &Path, args: &[&str]) -> Command {
     let sqlite = |name: &str| format!("sqlite://{}/{name}?mode=rwc", directory.display());
-    let mut child = Command::new(env!("CARGO_BIN_EXE_kxed-example-fly-tenant"))
+    let mut command = Command::new(env!("CARGO_BIN_EXE_kxed-example-fly-tenant"));
+    command
         .args(args)
         .current_dir(directory)
         .env("KXED__DATABASE__URL", sqlite("fly.sqlite"))
         .env("KXED__TASKS__STORAGE__URL", sqlite("tasks.sqlite"))
         .env("KXED__FLY__ACCOUNTS__TOTP_KEY", TOTP_KEY)
-        .env_remove(SEED_PASSWORD.0)
+        .env_remove(SEED_PASSWORD.0);
+    command
+}
+
+fn spawn(directory: &Path, args: &[&str], stdin: &str, extra: &[(&str, &str)]) -> Output {
+    let mut child = command(directory, args)
         .envs(extra.iter().copied())
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())

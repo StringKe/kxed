@@ -3245,6 +3245,7 @@ name = "kxed-example-fly-tenant"
 version = "0.1.0"
 dependencies = [
  "kxed",
+ "nix 0.31.3",
  "tempfile",
 ]
 
