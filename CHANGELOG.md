@@ -539,6 +539,8 @@
 
 ### 新增
 
+- Cache：`Cache::tags(&["user:7"])` 返回 `TaggedCache`，有 `get`、`insert`、`insert_with_ttl`、`get_or_compute_json`，`TaggedCache::invalidate()` 一次失效这些标签下的全部值；key 内嵌各标签的随机代次，memory 与 redis 结论一致，Redis 后端对所有进程立即生效。
+- Cache：`Cache::get_or_compute_stale(key, fresh, stale, compute)` 在 fresh 与 stale 之间先返回旧值并由 plugin 受管任务后台重算一次（同 key 同时只一份，Redis 后端全集群一份），超过 stale 同步重算；`Cache::touch(key, ttl)` 延长已有值的期限，Redis 后端是一段 Lua 脚本。
 - Fly 队列页与死信页：`kxed_livecell_fly::ops::QueuesResource` 列每个队列的暂停状态与积压细分，行内暂停与恢复；`DeadLettersResource` 分页列死信与最后一次失败，单条与批量重放、清除；两页的 `access` 只放 `Operators` 登记的运维，角色由应用给出的 `role_of` 取得。数据经新 trait `QueueAdmin`，facade 在 `livecell-fly` 下用 `TaskService` 实现，start 后以 `Arc<dyn QueueAdmin>` 放进 AppState。不做吞吐图表与实时刷新。见 [FLY 的队列页与死信页](docs/FLY.md#队列页与死信页)。
 - Livecell `EventCtx::append_html(target, html)`：事件处理中途把片段推给本页并接到 `lc-{target}` 末尾，本机 WebSocket 上每次调用即成帧（`Effect::Append`），帧早于事件回执到达，每个事件至多单独送出 256 帧；POST、经 mesh 代理的连接与 `info` 里片段按 target 合并后随回执或推送送达，排在 page region morph 之前。宿主侧入口是 `LivecellRuntime::handle_decoded_with_frames`。见 [LIVECELL 的事件中途追加片段](docs/LIVECELL.md#事件中途追加片段)。
 - Livecell 列表差量：`EventCtx::stream_insert(name, key, html, StreamAt)` 与 `stream_delete(name, key)` 产生 `Effect::StreamInsert` 与 `Effect::StreamDelete`，浏览器在 `data-kxed-stream` 容器里按 `data-kxed-stream-key` 插入、原位替换与删除，`StreamAt::start()`、`end()` 接 `.limit(n)` 时在浏览器端裁到 n 项；整页 morph 保留已插入的项、按 key 并入 render 输出的项，可经 `broadcast` 推给订阅页并随 Relay 扇出。见 [LIVECELL 的列表差量](docs/LIVECELL.md#列表差量)。

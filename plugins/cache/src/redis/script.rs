@@ -21,6 +21,13 @@ pub(crate) const UNLOCK: Script = Script {
     sha1: "bb69021340f0876bd55888dfc77dd19b7caf5a78",
 };
 
+/// 值 key 存在且未到期时，把头里的绝对期限改为 ARGV[2]（Unix 毫秒）并 `PEXPIRE` ARGV[3]，返回 1；
+/// ARGV[1] 是当前 Unix 毫秒，头里的期限不晚于它视为已到期。非值 key（计数、缺失）返回 0。读头、改头与续期在一次执行里完成。
+pub(crate) const TOUCH: Script = Script {
+    lua: r#"local h = redis.call("GETRANGE", KEYS[1], 0, 8) if #h < 9 or string.byte(h, 1) ~= 1 then return 0 end local old = 0 for i = 2, 9 do old = old * 256 + string.byte(h, i) end if old <= tonumber(ARGV[1]) then return 0 end local d = tonumber(ARGV[2]) local b = {} for i = 8, 1, -1 do b[i] = string.char(d % 256) d = math.floor(d / 256) end redis.call("SETRANGE", KEYS[1], 1, table.concat(b)) redis.call("PEXPIRE", KEYS[1], ARGV[3]) return 1"#,
+    sha1: "a0d5981e290ec6b405a75b2e26e79dd04d228781",
+};
+
 impl Script {
     /// 删除了返回 `true`。
     pub(crate) async fn delete_if_equal(
@@ -29,16 +36,23 @@ impl Script {
         key: String,
         expected: &str,
     ) -> Result<bool, Error> {
-        let args = vec![expected.to_owned()];
-        let removed: i64 = match pool
+        Ok(self.run(pool, key, vec![expected.to_owned()]).await? == 1)
+    }
+
+    pub(crate) async fn run(
+        &self,
+        pool: &RedisPool,
+        key: String,
+        args: Vec<String>,
+    ) -> Result<i64, Error> {
+        match pool
             .evalsha(self.sha1, vec![key.clone()], args.clone())
             .await
         {
             Err(error) if error.details().starts_with("NOSCRIPT") => {
-                pool.eval(self.lua, vec![key], args).await?
+                pool.eval(self.lua, vec![key], args).await
             }
-            sent => sent?,
-        };
-        Ok(removed == 1)
+            sent => sent,
+        }
     }
 }

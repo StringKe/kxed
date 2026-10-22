@@ -1,5 +1,6 @@
 use crate::local::LocalBackend;
 use crate::{CacheError, CacheKey, CacheValue};
+use kxed_core::plugin::PluginTasks;
 use std::time::Duration;
 
 /// 两种后端共用的 key 上限：Redis key 带前缀与 generation，Local key 计入字节预算。
@@ -13,6 +14,7 @@ pub const MAX_TTL: Duration = crate::config::MAX_EXPIRATION;
 #[derive(Clone)]
 pub struct Cache {
     backend: Backend,
+    tasks: Option<PluginTasks>,
 }
 
 #[derive(Clone)]
@@ -31,12 +33,26 @@ pub struct CacheUsage {
 
 impl Cache {
     pub(crate) fn new(backend: Backend) -> Self {
-        Self { backend }
+        Self {
+            backend,
+            tasks: None,
+        }
+    }
+
+    /// 后台刷新交给 plugin 的受管任务组，drain 时等待它们结束。
+    pub(crate) fn with_tasks(mut self, tasks: PluginTasks) -> Self {
+        self.tasks = Some(tasks);
+        self
+    }
+
+    pub(crate) fn tasks(&self) -> Option<&PluginTasks> {
+        self.tasks.as_ref()
     }
 
     pub(crate) fn backend(&self) -> &Backend {
         &self.backend
     }
+
     pub async fn get(&self, key: &str) -> Result<Option<CacheValue>, CacheError> {
         check_key(key)?;
         match &self.backend {
@@ -122,6 +138,18 @@ impl Cache {
             Backend::Local(local) => local.increment(key, delta, ttl).await,
             #[cfg(feature = "storage-redis")]
             Backend::Redis(redis) => redis.increment(&key, delta, ttl).await,
+        }
+    }
+
+    /// 把 key 的绝对期限改为从现在起 `ttl`（可以比原期限长）并返回 `true`；key 不存在、已到期或是计数时返回 `false`。
+    /// `time_to_idle` 仍然生效。Redis 后端是一段 Lua 脚本，读头、改头与续期是一步。
+    pub async fn touch(&self, key: &str, ttl: Duration) -> Result<bool, CacheError> {
+        check_key(key)?;
+        let ttl = clamp(ttl);
+        match &self.backend {
+            Backend::Local(local) => Ok(local.touch(key, ttl).await),
+            #[cfg(feature = "storage-redis")]
+            Backend::Redis(redis) => redis.touch(key, ttl).await,
         }
     }
 

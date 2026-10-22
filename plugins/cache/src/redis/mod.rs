@@ -3,6 +3,7 @@
 
 mod lock;
 pub(crate) mod script;
+mod touch;
 
 use crate::lock::lock_ignoring_poison;
 use crate::{CacheError, CacheValue};

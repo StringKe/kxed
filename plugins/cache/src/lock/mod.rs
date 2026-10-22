@@ -106,7 +106,7 @@ fn release_later(cache: Cache, key: CacheKey, owner: String) {
 }
 
 /// 令牌跨进程也不重复：`RandomState` 每个进程的种子不同，再混入进程号、当前时刻与进程内序号。
-fn owner_token() -> String {
+pub(crate) fn owner_token() -> String {
     static SEQUENCE: AtomicU64 = AtomicU64::new(0);
     let sequence = SEQUENCE.fetch_add(1, Ordering::Relaxed);
     let nanos = SystemTime::now()

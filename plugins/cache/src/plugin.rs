@@ -120,7 +120,7 @@ impl Plugin for CachePlugin {
             #[cfg(not(feature = "storage-redis"))]
             Choice::Redis => return Err(redis_missing()),
         };
-        ctx.provide(Cache::new(backend))?;
+        ctx.provide(Cache::new(backend).with_tasks(ctx.tasks()?))?;
         ctx.provide(scope)?;
         Ok(())
     }

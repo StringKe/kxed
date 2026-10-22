@@ -341,9 +341,7 @@ async fn export_notes(ctx: AppCtx) -> Result<StatusCode, AppErr> {
 use kxed::plugins::cache::CachePlugin;
 
 async fn plan(ctx: AppCtx, Path(account): Path<String>) -> Result<Json<Plan>, AppErr> {
-    let cache = ctx.cache()?;
-    let key = format!("plan:{account}");
-    let plan = cache.get_or_compute_json(key, std::time::Duration::from_secs(300), || load_plan(&account)).await?;
+    let plan = ctx.cache()?.get_or_compute_json(format!("plan:{account}"), std::time::Duration::from_secs(300), || load_plan(&account)).await?;
     Ok(Json(plan))
 }
 
@@ -353,6 +351,8 @@ let app = App::new().plugin(CachePlugin::new()).routes(|router| {
 ```
 
 `cache.backend` 缺省为 `memory`，是进程内 cache；写成 `redis` 并编入 `cache-redis`（或 `cluster-backends`）feature、注册配了 `redis.url` 的 `RedisPlugin` 后全集群共享，缺任何一项时预检与启动失败。计数、条件写与错误分类见 [cache README](../../plugins/cache/README.md#cache-句柄)。
+
+一组 key 要一起失效时挂标签：`cache.tags(&["user:7"]).insert(..)` 写入，`.invalidate()` 后这个标签下的值全部读不到，Redis 后端对所有进程立即生效。过期后先返回旧值并后台刷新用 `get_or_compute_stale(key, fresh, stale, compute)`，延长已有值的期限用 `touch(key, ttl)`。
 
 ## 对象存储
 

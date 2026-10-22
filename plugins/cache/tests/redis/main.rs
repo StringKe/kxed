@@ -6,6 +6,8 @@
 mod exclusive;
 mod lifecycle;
 mod primitives;
+mod stale;
+mod tags;
 
 use kxed_core::testing::{PluginHarness, RunningPluginHarness, EVENT_LIMIT, STORAGE_SETTLE};
 use kxed_core::ProcessTopology;

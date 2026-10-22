@@ -199,6 +199,28 @@ impl LocalBackend {
         outcome
     }
 
+    /// 值存在且未到期时把绝对期限改为 `ttl`；计数与缺失的 key 不动。
+    pub(crate) async fn touch(&self, key: &str, ttl: Duration) -> bool {
+        let result = self
+            .cache
+            .entry(CacheKey::from(key))
+            .and_compute_with(|current| {
+                let op = match current.map(moka::Entry::into_value) {
+                    Some(Entry {
+                        slot: slot @ Slot::Value(_),
+                        ..
+                    }) => Op::Put(Entry {
+                        slot,
+                        deadline: deadline(Some(ttl)),
+                    }),
+                    _ => Op::Nop,
+                };
+                std::future::ready(op)
+            })
+            .await;
+        matches!(result, CompResult::ReplacedWith(_))
+    }
+
     pub(crate) async fn invalidate(&self, key: &str) {
         self.cache.invalidate(key).await;
     }

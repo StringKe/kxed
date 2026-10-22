@@ -341,9 +341,7 @@ Turn on the facade feature `cache` (`cache-redis` for the Redis backend) and reg
 use kxed::plugins::cache::CachePlugin;
 
 async fn plan(ctx: AppCtx, Path(account): Path<String>) -> Result<Json<Plan>, AppErr> {
-    let cache = ctx.cache()?;
-    let key = format!("plan:{account}");
-    let plan = cache.get_or_compute_json(key, std::time::Duration::from_secs(300), || load_plan(&account)).await?;
+    let plan = ctx.cache()?.get_or_compute_json(format!("plan:{account}"), std::time::Duration::from_secs(300), || load_plan(&account)).await?;
     Ok(Json(plan))
 }
 
@@ -353,6 +351,8 @@ let app = App::new().plugin(CachePlugin::new()).routes(|router| {
 ```
 
 `cache.backend` defaults to `memory`, an in-process cache; set it to `redis`, build in the `cache-redis` (or `cluster-backends`) feature and register `RedisPlugin` with `redis.url` to share the cache across the cluster; a missing piece fails the preflight check and startup. Counters, conditional writes and the error classes are in the [cache README](../../../plugins/cache/README.md#cache-句柄).
+
+When a group of keys must go together, tag them: write with `cache.tags(&["user:7"]).insert(..)`, and after `.invalidate()` every value under that tag is gone, at once for every process on the Redis backend. Serve the old value after expiry while refreshing in the background with `get_or_compute_stale(key, fresh, stale, compute)`; extend an existing value with `touch(key, ttl)`.
 
 ## Object storage
 

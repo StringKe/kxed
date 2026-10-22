@@ -16,6 +16,8 @@ mod lock;
 mod lock_table;
 mod primitives;
 mod scope;
+mod stale;
+mod tags;
 
 fn local(cache: &Cache) -> Arc<LocalCache> {
     match cache.backend() {

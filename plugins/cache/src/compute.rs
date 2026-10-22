@@ -124,7 +124,7 @@ impl Cache {
 }
 
 /// 缓存故障不变成读路径故障，后端已按限频写过 warn；key 或值超限是确定结论，照常返回。
-fn tolerate<E: From<CacheError>>(error: CacheError) -> Result<(), E> {
+pub(crate) fn tolerate<E: From<CacheError>>(error: CacheError) -> Result<(), E> {
     match error {
         CacheError::Unavailable | CacheError::Indeterminate => Ok(()),
         error => Err(error.into()),
