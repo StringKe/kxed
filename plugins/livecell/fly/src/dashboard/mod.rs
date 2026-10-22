@@ -1,9 +1,10 @@
 //! Panel 仪表盘页：每块卡片在进入页面、刷新与重试时各自取数，结果按卡片落成就绪、无数据、读取失败、无权、
 //! 不存在或过期，一块卡片失败或超时时其余卡片照常显示读数；render 只用取好的数据同步组装 SDUI widget。
 
+mod fetch;
 mod page;
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 pub use page::{
     DashboardPage, ACTION_REFRESH, ACTION_RETRY, WIDGET_LOAD_CONCURRENCY, WIDGET_LOAD_TIMEOUT,

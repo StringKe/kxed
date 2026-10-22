@@ -1,6 +1,7 @@
 //! 仪表盘页经真实 runtime 走 mount、刷新与重试事件：每块卡片各自落下取数结论，相邻卡片不受影响，
 //! 刷新遇到暂时故障保留上一次读数并标过期，撤权后读数撤下，超时与失败的卡片可以单独重取。
 
+mod first_screen;
 mod loading;
 mod outcomes;
 
@@ -8,8 +9,8 @@ use super::{DashboardContract, DashboardWidget, DashboardWidgets, WidgetData};
 use crate::panel::{Panel, PanelAccess};
 use crate::ResourceError;
 use kxed_livecell_sdui::{
-    Effect, Html, LiveComponent, LivecellRuntime, PageLanguage, RenderCtx, ServerMessage, Stat,
-    StatWidget, Viewer,
+    ClientKind, ConnectOutcome, ConnectedPage, Effect, Html, LiveComponent, LivecellRuntime,
+    MountedPage, PageLanguage, RenderCtx, ServerMessage, Stat, StatWidget, Viewer,
 };
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -144,6 +145,59 @@ fn morphed(reply: &ServerMessage) -> String {
             _ => None,
         })
         .collect()
+}
+
+/// 像浏览器那样连上刚进入的页面：握手前取完的卡片随回执的 morph 到达，之后取完的经推送到达。
+async fn connected(
+    runtime: &LivecellRuntime,
+    page: &MountedPage,
+    viewer: &Viewer,
+) -> (String, ConnectedPage) {
+    let mut handshake =
+        crate::resource::tests::message(page, "connect", page.revision, vec![], vec![]);
+    handshake.kind = ClientKind::Connect;
+    handshake.target = "connect".to_string();
+    let ConnectOutcome::Attached(connected) = runtime.connect(handshake, viewer).await.unwrap()
+    else {
+        panic!("expected an attached page");
+    };
+    let html = match morphed(&connected.response) {
+        html if html.is_empty() => page.html.__rendered().to_string(),
+        html => html,
+    };
+    (html, connected)
+}
+
+/// 下一次整页推送的 HTML。
+async fn pushed(connected: &mut ConnectedPage) -> String {
+    loop {
+        let push = connected.receiver.recv().await.unwrap();
+        if let (true, Some(Effect::Morph { html, .. })) =
+            (push.applies_to(&connected.page), push.effect())
+        {
+            return html;
+        }
+    }
+}
+
+/// 进入页面后各卡片在后台取数：连上页面，等到没有加载中的卡片，返回那一刻的整页 HTML。
+pub(crate) async fn settled(
+    runtime: &LivecellRuntime,
+    page: &MountedPage,
+    viewer: &Viewer,
+) -> String {
+    let (mut html, mut connected) = connected(runtime, page, viewer).await;
+    while html.contains("data-state=\"loading\"") {
+        html = pushed(&mut connected).await;
+    }
+    html
+}
+
+/// alice 进入 `/admin`，全部卡片取完后的整页 HTML。
+async fn opened(runtime: &LivecellRuntime) -> String {
+    let viewer = Viewer::authenticated("alice");
+    let page = runtime.mount("/admin", None, viewer.clone()).await.unwrap();
+    settled(runtime, &page, &viewer).await
 }
 
 #[tokio::test]

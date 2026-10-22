@@ -1,4 +1,4 @@
-use super::{at, card, morphed, open, reading, runtime};
+use super::{at, card, morphed, open, opened, reading, runtime, settled};
 use crate::dashboard::{WidgetData, ACTION_REFRESH, ACTION_RETRY};
 use crate::resource::tests::{call, message};
 use crate::ResourceError;
@@ -34,11 +34,7 @@ async fn each_card_states_its_own_outcome_without_affecting_its_neighbours() {
         ),
     ];
     let runtime = runtime(cards, open());
-    let mounted = runtime
-        .mount("/admin", None, Viewer::authenticated("alice"))
-        .await
-        .unwrap();
-    let html = mounted.html.__rendered();
+    let html = &opened(&runtime).await;
 
     assert!(html.contains(">Overview<"), "{html}");
     assert!(html.contains(ACTION_REFRESH), "{html}");
@@ -104,6 +100,8 @@ async fn refresh_keeps_the_last_reading_on_a_transient_failure_and_drops_it_when
     let runtime = runtime(vec![revenue.clone()], open());
     let viewer = Viewer::authenticated("alice");
     let page = runtime.mount("/admin", None, viewer.clone()).await.unwrap();
+    let html = settled(&runtime, &page, &viewer).await;
+    assert!(card(&html, "Revenue").contains(">¥10.00<"), "{html}");
     let refresh = |id: &str, revision: u64| {
         message(
             &page,

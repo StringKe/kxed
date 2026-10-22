@@ -2,6 +2,7 @@
 //! 期限在 register 时按 runtime 的 `command_timeout` 收紧；暂停的时钟在运行时空闲时直接拨到期限。
 
 use super::{Access, Counter};
+use crate::dashboard::tests::settled;
 use crate::dashboard::{DashboardContract, DashboardWidget, DashboardWidgets, WidgetData};
 use crate::panel::{Panel, PanelAccess};
 use crate::{ResourceAccess, ResourceContract, ResourceError, ResourceRoutes};
@@ -137,7 +138,7 @@ fn limited(command_timeout: Duration) -> LivecellRuntime {
     .unwrap()
 }
 
-/// Resource 可见性与全部卡片同时卡住时首页照常出页：Resource 条目隐藏，卡片显示加载超时，不计 mount 超时。
+/// Resource 可见性与全部卡片同时卡住时首页照常出页：Resource 条目隐藏，卡片先显示加载中、到期后显示加载超时，不计 mount 超时。
 async fn assert_stuck_home_opens(runtime: LivecellRuntime) {
     Panel::new("admin", "/admin", open())
         .dashboard("/", || Stuck)
@@ -145,11 +146,15 @@ async fn assert_stuck_home_opens(runtime: LivecellRuntime) {
         .resource(Delayed(None))
         .register(&runtime)
         .unwrap();
-    let page = runtime
-        .mount("/admin", None, Viewer::authenticated("alice"))
-        .await
-        .unwrap();
-    let html = page.html.__rendered();
+    let viewer = Viewer::authenticated("alice");
+    let page = runtime.mount("/admin", None, viewer.clone()).await.unwrap();
+    let first = page.html.__rendered();
+    assert_eq!(
+        first.matches("data-state=\"loading\"").count(),
+        HUNG_CARDS,
+        "{first}"
+    );
+    let html = settled(&runtime, &page, &viewer).await;
     assert_eq!(
         html.matches("Loading timed out").count(),
         HUNG_CARDS,

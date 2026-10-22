@@ -869,6 +869,7 @@
 
 ### 变更
 
+- Fly 仪表盘首屏不再等全部卡片取完：进入页面时卡片先显示加载中，各卡片经 `MountCtx::load_async` 在后台取数，取完一块填入一块，并发上限与期限不变；刷新与重试仍在事件里取完再回执，重挂时在 mount 里取完再出页。已知问题 fly-dashboard-first-screen 随之解除。见 [Fly 的仪表盘](docs/FLY.md#仪表盘)。
 - SDUI 没写标题的表单对话框（`modal_schema` 或 `Modal::schema`）以 action 的按钮文字作标题，例如「导出」；`requires_confirmation()` 这类纯确认框仍是「执行这个操作？」。见 [SDUI 的 Schema 与求值](docs/SDUI.md#schema-与求值)。
 - Fly 与 SDUI 的确认标题统一写「动词 + 这个 + 对象？」：启用用户是「启用这个用户？」/ "Enable this user?"，「可以重新登录」移进说明；`DeleteAction`、`ReplicateAction` 与未写标题的确认 Modal 缺省标题改为「删除这条记录？」「复制这条记录？」「执行这个操作？」。成员角色下拉与 TreeSelect、Cascader 的缺省占位改为「未选择」/ "Not selected"（新键 `sdui-select-placeholder`），`sdui-select` 只作 List 勾选框的可访问名前缀「选择」。见 [FLY-DESIGN 的动作、反馈和状态](docs/FLY-DESIGN.md#动作反馈和状态)。
 - 接线错误统一按 `Settled`、未执行分类：新增 `AppErr::wiring(detail)`（响应与日志同 `AppErr::internal`），`require_state` 的 `state_not_registered`、Fly 的 `fly_roles_not_registered`、`fly_admin_unsupported` 与 `fly_account_service_mismatch` 改用它，与 `IdentitySetError` 一致；带 `.idempotent()` 的 `CallRetry` 与 `retry = "at_least_once"` 的 Task 不再把这类错误重试到死信，Fly 页面不再提示「操作可能已经生效」。见 [SPEC 的 AppErr 与错误响应](docs/SPEC.md#apperr-与错误响应)。

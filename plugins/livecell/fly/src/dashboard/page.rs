@@ -1,16 +1,17 @@
+use super::fetch::{self, Arrivals, Loaded};
 use super::{DashboardContract, ErasedWidget, Reading, WidgetData};
 use crate::{i18n, ResourceError, ResourceErrorKind};
 use futures_util::stream::{self, StreamExt};
 use kxed_livecell_sdui::{
     Action, ClosureCtx, ComponentEvent, ComponentOperation, Dashboard, EventCtx, Html, Language,
-    LiveComponent, LiveError, LiveResult, MountCtx, RenderCtx, ResourcePage, Style, ViewState,
-    Viewer, WarnWindow, Widget, WidgetChrome, WidgetStatus,
+    LiveComponent, LiveError, LiveResult, MountCtx, MountReason, RenderCtx, ResourcePage, Style,
+    TopicMessage, ViewState, Viewer, WarnWindow, Widget, WidgetChrome, WidgetStatus,
 };
 use serde_json::{json, Value};
 use std::marker::PhantomData;
-use std::sync::LazyLock;
+use std::sync::{Arc, LazyLock};
 use std::time::Duration;
-use tokio::time::{timeout_at, Instant};
+use tokio::time::Instant;
 
 /// 页头刷新按钮发出的动作：全部卡片按同一个 viewer 重新取数。
 pub const ACTION_REFRESH: &str = "$dashboard.refresh";
@@ -25,22 +26,18 @@ pub const WIDGET_LOAD_CONCURRENCY: usize = 4;
 pub const WIDGET_LOAD_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// 一轮取数（mount、刷新或重试）从开始算起的缺省期限，到期时在途与还没开始的卡片一律显示加载超时。
-/// `Panel::dashboard` 注册的页面另以 Livecell `command_timeout` 的一半为上限，页面因此照常出页。
+/// `Panel::dashboard` 注册的页面另以 Livecell `command_timeout` 的一半为上限，刷新与重试因此在命令期限之内回执。
 pub const WIDGET_ROUND_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// 数据源故障时每次进入页面都会走到这里，逐条 warn 会让日志量随页面打开速率增长。
 static LOAD_FAILURES: LazyLock<WarnWindow> = LazyLock::new(WarnWindow::default);
 
 struct Slot {
-    widget: Box<dyn ErasedWidget>,
+    widget: Arc<dyn ErasedWidget>,
     data: Option<Reading>,
     status: WidgetStatus,
-}
-
-/// 一块卡片一次取数的结局：`load` 的结果，或在期限内没有返回。
-enum Loaded {
-    Done(Result<WidgetData<Reading>, ResourceError>),
-    TimedOut,
+    /// 进入页面时排了后台取数、结果还没写入；刷新或重试先写入时，晚到的后台结果作废。
+    awaiting: bool,
 }
 
 impl Slot {
@@ -152,9 +149,11 @@ impl Widget for Hosted {
     }
 }
 
-/// `Panel::dashboard` 注册的页面组件。取数只发生在 mount、刷新与重试事件里，render 是同步的。
+/// `Panel::dashboard` 注册的页面组件。进入页面时首屏先出加载态，各卡片在后台取数、取完逐卡写入；
+/// 刷新与重试在事件里取数，render 是同步的。
 pub struct DashboardPage<D> {
     slots: Vec<Slot>,
+    arrivals: Arrivals,
     /// `title` 与 `heading` 没有 ctx，名字按 mount 存下的语言取。
     language: Language,
     /// Panel 按 `command_timeout` 给出的一轮取数上限，与 `D::round_timeout()` 取较小的一个。
@@ -169,13 +168,15 @@ impl<D: DashboardContract> DashboardPage<D> {
             .0
             .into_iter()
             .map(|widget| Slot {
-                widget,
+                widget: Arc::from(widget),
                 data: None,
                 status: WidgetStatus::new(ViewState::Loading),
+                awaiting: false,
             })
             .collect();
         Self {
             slots,
+            arrivals: Arrivals::default(),
             language: Language::default(),
             round_cap: Duration::MAX,
             contract: PhantomData,
@@ -187,29 +188,25 @@ impl<D: DashboardContract> DashboardPage<D> {
         self
     }
 
-    /// 选中的卡片按 `D::load_concurrency()` 限流、不保序地取数：先取完的卡片立即让出名额，卡住的卡片只占自己那一个；
-    /// 每块卡片从开始取数起各有 `D::load_timeout()`，整轮以 `D::round_timeout()` 与 Panel 上限中较小的一个为界，
-    /// 结果按卡片序号写回，一块卡片的失败或超时不会让整页出错。
+    /// 一轮取数的整体期限：`D::round_timeout()` 与 Panel 上限中较小的一个。
+    fn round(&self) -> Instant {
+        Instant::now() + D::round_timeout().min(self.round_cap)
+    }
+
+    /// 选中的卡片按 `D::load_concurrency()` 限流、不保序地取数，每块卡片从开始取数起各有 `D::load_timeout()`，
+    /// 整轮以 `round` 为界，结果按卡片序号写回，一块卡片的失败或超时不会让整页出错。
     async fn load(&mut self, viewer: &Viewer, picked: Vec<usize>) {
-        let limit = D::load_timeout();
-        let round = Instant::now() + D::round_timeout().min(self.round_cap);
-        // 先收成 Vec 再进 stream：stream 里留着借用参数的闭包时，mount 的 future 证明不了 Send。
-        // 期限写在 async 块里，从这块卡片被 stream 取出执行时才开始算；整轮到期后取出的卡片不再调用 load。
+        let (limit, round) = (D::load_timeout(), self.round());
+        for &index in &picked {
+            self.slots[index].awaiting = false;
+        }
+        // 先收成 Vec 再进 stream：stream 里留着借用参数的闭包时，组件的 future 证明不了 Send。
+        let slots = &self.slots;
         let loads: Vec<_> = picked
             .into_iter()
             .map(|index| {
-                let load = self.slots[index].widget.load(viewer);
-                async move {
-                    let started = Instant::now();
-                    if started >= round {
-                        return (index, Loaded::TimedOut);
-                    }
-                    let loaded = match timeout_at((started + limit).min(round), load).await {
-                        Ok(result) => Loaded::Done(result),
-                        Err(_) => Loaded::TimedOut,
-                    };
-                    (index, loaded)
-                }
+                let widget = &*slots[index].widget;
+                async move { (index, fetch::fetch(widget, viewer, limit, round).await) }
             })
             .collect();
         let outcomes: Vec<_> = stream::iter(loads)
@@ -227,10 +224,52 @@ impl<D: DashboardContract> DashboardPage<D> {
 }
 
 impl<D: DashboardContract> LiveComponent for DashboardPage<D> {
+    /// 重挂时浏览器上已有页面，`load_async` 也不在重挂里登记，读数在 mount 里取完再出页。
     async fn mount(&mut self, ctx: &mut MountCtx<'_>) -> LiveResult {
         self.language = ctx.language();
-        let viewer = ctx.viewer().clone();
-        self.load(&viewer, self.all()).await;
+        if ctx.reason() == MountReason::Remount {
+            let viewer = ctx.viewer().clone();
+            self.load(&viewer, self.all()).await;
+            return Ok(());
+        }
+        let widgets = self
+            .slots
+            .iter_mut()
+            .enumerate()
+            .map(|(index, slot)| {
+                slot.awaiting = true;
+                (index, Arc::clone(&slot.widget))
+            })
+            .collect();
+        let (concurrency, limit) = (D::load_concurrency(), D::load_timeout());
+        fetch::schedule(
+            ctx,
+            widgets,
+            &self.arrivals,
+            concurrency,
+            limit,
+            self.round(),
+        );
+        Ok(())
+    }
+
+    /// 后台取数的结果逐卡写入；不是本页排下的、或已被刷新与重试取代的结果不重渲染。
+    async fn info(&mut self, message: &TopicMessage, ctx: &mut EventCtx<'_>) -> LiveResult {
+        let arrival = fetch::arrived(message).and_then(|index| {
+            let loaded = self
+                .arrivals
+                .lock()
+                .expect("Fly dashboard arrivals")
+                .remove(&index)?;
+            Some((index, loaded))
+        });
+        match arrival {
+            Some((index, loaded)) if self.slots.get(index).is_some_and(|slot| slot.awaiting) => {
+                self.slots[index].awaiting = false;
+                self.slots[index].settle(loaded, &self.language, index);
+            }
+            _ => ctx.skip_render(),
+        }
         Ok(())
     }
 

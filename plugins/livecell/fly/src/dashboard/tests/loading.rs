@@ -1,4 +1,4 @@
-use super::{card, morphed, open, reading, runtime, runtime_with, Reading};
+use super::{card, morphed, open, opened, reading, runtime, runtime_with, settled, Reading};
 use crate::dashboard::{
     DashboardContract, DashboardWidget, DashboardWidgets, WidgetData, ACTION_RETRY,
     WIDGET_LOAD_CONCURRENCY, WIDGET_LOAD_TIMEOUT, WIDGET_ROUND_TIMEOUT,
@@ -18,7 +18,7 @@ async fn a_failed_card_retries_on_its_own_without_reloading_its_neighbours() {
     let runtime = runtime(vec![revenue.clone(), payouts.clone()], open());
     let viewer = Viewer::authenticated("alice");
     let page = runtime.mount("/admin", None, viewer.clone()).await.unwrap();
-    let html = page.html.__rendered();
+    let html = &settled(&runtime, &page, &viewer).await;
     let failed = card(html, "Payouts");
     assert!(failed.contains("Unable to load"), "{failed}");
     assert!(
@@ -119,11 +119,7 @@ async fn a_card_past_the_load_deadline_shows_a_timeout_and_the_page_still_opens(
     let revenue = reading("Revenue", Ok(WidgetData::new(10.0)));
     let card_source = revenue.clone();
     let runtime = runtime_with(move || SlowBoard(card_source.clone()), open());
-    let page = runtime
-        .mount("/admin", None, Viewer::authenticated("alice"))
-        .await
-        .unwrap();
-    let html = page.html.__rendered();
+    let html = &opened(&runtime).await;
     let slow = card(html, "Slow");
     assert!(slow.contains("data-state=\"error\""), "{slow}");
     assert!(slow.contains("Loading timed out"), "{slow}");
@@ -152,11 +148,7 @@ impl DashboardContract for Queue {
 #[tokio::test(start_paused = true)]
 async fn a_stuck_card_does_not_hold_back_the_cards_queued_behind_it() {
     let runtime = runtime_with(|| Queue, open());
-    let page = runtime
-        .mount("/admin", None, Viewer::authenticated("alice"))
-        .await
-        .unwrap();
-    let html = page.html.__rendered();
+    let html = &opened(&runtime).await;
     assert!(card(html, "Slow").contains("Loading timed out"), "{html}");
     for n in 1..=WIDGET_LOAD_CONCURRENCY + 1 {
         let ready = card(html, &format!("Card {n}"));
@@ -185,11 +177,8 @@ impl DashboardContract for Patient {
 #[tokio::test(start_paused = true)]
 async fn a_dashboard_can_give_its_cards_a_longer_load_timeout() {
     let runtime = runtime_with(|| Patient, open());
-    let page = runtime
-        .mount("/admin", None, Viewer::authenticated("alice"))
-        .await
-        .unwrap();
-    let monthly = card(page.html.__rendered(), "Monthly");
+    let html = opened(&runtime).await;
+    let monthly = card(&html, "Monthly");
     assert!(!monthly.contains("data-state="), "{monthly}");
     assert!(monthly.contains(">7<"), "{monthly}");
 }
@@ -226,7 +215,7 @@ impl DashboardContract for Frozen {
     }
 }
 
-/// 整轮到期时还没开始的卡片不再取数，mount 在 `command_timeout` 之前出页，全部卡片显示加载超时；
+/// 整轮到期时还没开始的卡片不再取数，全部卡片显示加载超时；
 /// 只有整轮期限之内开始的两波（缺省 10 秒 ÷ 5 秒）调用过 `load`。
 #[tokio::test(start_paused = true)]
 async fn a_round_of_stuck_cards_ends_at_the_round_timeout_and_the_page_still_opens() {
@@ -234,11 +223,7 @@ async fn a_round_of_stuck_cards_ends_at_the_round_timeout_and_the_page_still_ope
     let started = Arc::new(AtomicUsize::new(0));
     let source = started.clone();
     let runtime = runtime_with(move || Frozen(source.clone()), open());
-    let page = runtime
-        .mount("/admin", None, Viewer::authenticated("alice"))
-        .await
-        .unwrap();
-    let html = page.html.__rendered();
+    let html = opened(&runtime).await;
     assert_eq!(
         html.matches("Loading timed out").count(),
         WIDGET_LOAD_CONCURRENCY * 5,
@@ -317,8 +302,7 @@ async fn card_loads_stay_within_the_concurrency_limit() {
     let crowd = Gauge::default();
     let source = crowd.clone();
     let runtime = runtime_with(move || Crowd(source.clone()), open());
-    let viewer = Viewer::authenticated("alice");
-    runtime.mount("/admin", None, viewer.clone()).await.unwrap();
+    opened(&runtime).await;
     assert_eq!(
         crowd.done.load(Ordering::SeqCst),
         WIDGET_LOAD_CONCURRENCY * 3
@@ -328,7 +312,7 @@ async fn card_loads_stay_within_the_concurrency_limit() {
     let single = Gauge::default();
     let source = single.clone();
     let runtime = runtime_with(move || SingleFile(source.clone()), open());
-    runtime.mount("/admin", None, viewer).await.unwrap();
+    opened(&runtime).await;
     assert_eq!(
         single.done.load(Ordering::SeqCst),
         WIDGET_LOAD_CONCURRENCY * 3
