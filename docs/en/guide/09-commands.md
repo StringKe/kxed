@@ -126,6 +126,7 @@ Once the service process has put that charge into the dead letters, `cargo run -
 | `event list` | Declared events, their subscribers and each subscription's delivery |
 | `resident list` | Declared Residents, the messages each one handles and its limits |
 | `task list [--name <task>]` | Backlog in the shared storage per declaration; names stored but not declared in the binary are marked `undeclared` |
+| `task list --name <task> --max <COUNT>` | Backlog threshold check: prints this one declaration's backlog as usual and exits 1 when `unfinished` is above COUNT, 0 otherwise, so a cron job or monitor can alert on the exit code |
 | `task show <task>`, `task cancel <task>` | Look up and cancel a Task by its Task id |
 | `task list --foreign-format`, `task cancel --foreign-format` | List and cancel in bulk the unfinished records whose envelope format this binary cannot read; no process of this version runs them, see [SPEC section 7.7](../../SPEC.md#77-n1n1fabric-adapter-和-durability) |
 | `task dead list [--name <task>] [--limit <n>] [--after <cursor>] [--all]` | Lists dead letters; `--all` reads at most 10000 rows at a time, the result carries `next` when more remain, and `--all --after <next>` continues |

@@ -126,6 +126,7 @@ order  7
 | `event list` | 声明的事件与订阅者，以及各订阅的投递方式 |
 | `resident list` | 声明的 Resident、各自处理的消息与容量参数 |
 | `task list [--name <task>]` | 按声明汇总共享存储里的积压；存储里有、binary 里没有声明的名字标为 `undeclared` |
+| `task list --name <task> --max <COUNT>` | 积压阈值检查：照常输出这一个声明的积压，`unfinished` 大于 COUNT 时以 1 退出，否则 0，交给定时任务或监控脚本按退出码告警 |
 | `task show <task>`、`task cancel <task>` | 按 Task id 查看与取消 Task |
 | `task list --foreign-format`、`task cancel --foreign-format` | 列出与批量取消本 binary 读不懂信封格式的未结束记录，没有本版本的进程会执行它们，见 [SPEC 第 7.7 节](../SPEC.md#77-n1n1fabric-adapter-和-durability) |
 | `task dead list [--name <task>] [--limit <n>] [--after <cursor>] [--all]` | 列出死信；`--all` 一次至多读 10000 行，没读完时结果带 `next`，用 `--all --after <next>` 续读 |

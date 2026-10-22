@@ -12,11 +12,18 @@ use kxed_core::{AppCtx, AppErr};
     name = "task list",
     owners = [TaskPlugin],
     about = "Summarize the unfinished Tasks in the shared storage by declaration",
-    long_about = "A name with stored records that no declaration or alias claims is listed with mode undeclared; those records are never claimed again. With --foreign-format the command instead lists up to 512 unfinished records whose envelope format this binary cannot read: no process of this version runs them, and task cancel --foreign-format ends them."
+    long_about = "A name with stored records that no declaration or alias claims is listed with mode undeclared; those records are never claimed again. With --max the table is printed as usual and the command exits 1 when the declaration has more unfinished Tasks than COUNT, so a cron job or monitor can alert on the exit code. With --foreign-format the command instead lists up to 512 unfinished records whose envelope format this binary cannot read: no process of this version runs them, and task cancel --foreign-format ends them."
 )]
 struct TaskList {
     #[arg(long, help = "Only list this declaration (name or alias)")]
     name: Option<String>,
+    #[arg(
+        long,
+        requires = "name",
+        value_name = "COUNT",
+        help = "With --name, exit 1 when the declaration has more than COUNT unfinished Tasks"
+    )]
+    max: Option<u64>,
     #[arg(
         conflicts_with = "name",
         help = "List the unfinished records in an envelope format this binary cannot read"
@@ -33,16 +40,28 @@ impl Command for TaskList {
         let declared: Vec<&'static TaskRegistration> = crate::validate_registry()
             .map(|tasks| tasks.iter().collect())
             .unwrap_or_default();
-        Ok(backlog_table(&declared, backlog, self.name.as_deref())?.into())
+        let (table, unfinished) = backlog_table(&declared, backlog, self.name.as_deref())?;
+        Ok(above_max(table, unfinished, self.max))
     }
 }
 
-/// 别名名下的记录仍由当前声明领取，计入当前声明那一行。
+/// 超过阈值时表格照常输出，以 1 退出；`--json` 的文档不变，原因写在 stderr 的 note。
+pub(super) fn above_max(table: Table, unfinished: u64, max: Option<u64>) -> Output {
+    match max.filter(|max| unfinished > *max) {
+        Some(max) => Output::from(table.note(format!(
+            "{unfinished} unfinished Tasks, more than --max {max}"
+        )))
+        .failed(),
+        None => table.into(),
+    }
+}
+
+/// 别名名下的记录仍由当前声明领取，计入当前声明那一行。另返回所列各行 `unfinished` 之和，`--max` 按它判断。
 pub(super) fn backlog_table(
     declared: &[&'static TaskRegistration],
     backlog: Vec<TaskBacklog>,
     only: Option<&str>,
-) -> Result<Table, AppErr> {
+) -> Result<(Table, u64), AppErr> {
     let mut rows: Vec<(Option<&'static TaskRegistration>, TaskBacklog)> = declared
         .iter()
         .map(|declaration| {
@@ -77,6 +96,7 @@ pub(super) fn backlog_table(
         "unfinished",
     ])
     .empty("No Task declarations.");
+    let mut unfinished = 0;
     for (declaration, counts) in rows {
         let selected = only.is_none_or(|only| match declaration {
             Some(declaration) => declaration.names().any(|(_, name)| name == only),
@@ -86,6 +106,7 @@ pub(super) fn backlog_table(
             continue;
         }
         let waiting = counts.mapping + counts.waiting_children + counts.reducing;
+        unfinished += counts.unfinished;
         table.push((
             counts.name,
             declaration.map_or("undeclared", |declaration| mode(declaration.mode)),
@@ -102,7 +123,7 @@ pub(super) fn backlog_table(
         let declared = declared.iter().map(|declaration| declaration.name);
         return Err(unknown_task(only, declared));
     }
-    Ok(table)
+    Ok((table, unfinished))
 }
 
 fn add(total: &mut TaskBacklog, counts: &TaskBacklog) {

@@ -1,11 +1,11 @@
 use super::cron::{listed, named_as, no_task_named, pick, scope};
-use super::task::backlog_table;
+use super::task::{above_max, backlog_table};
 use super::{command_service, dead_name_known, maintenance_service, process_local, NOT_OPEN};
 use crate::{
     CronScheduleId, CronScheduleInfo, CronSchedulePage, CronScheduleRow, DeadCensus, TaskBacklog,
     TaskMode, TaskRegisterError, TaskRegistration, TaskService, TaskSettings,
 };
-use kxed_core::command::{CommandExit, USAGE_CODE};
+use kxed_core::command::{CommandExit, Output, USAGE_CODE};
 use kxed_core::plugin::AppState;
 use kxed_core::{AppCtx, StatusCode};
 use serde_json::json;
@@ -70,7 +70,8 @@ fn task_list_folds_alias_records_into_the_declaration_and_flags_unclaimed_names(
         backlog("Report", 0, 3),
         backlog("Removed", 4, 0),
     ];
-    let table = backlog_table(&declared, counts.clone(), None).unwrap();
+    let (table, unfinished) = backlog_table(&declared, counts.clone(), None).unwrap();
+    assert_eq!(unfinished, 10);
     assert_eq!(
         table.to_json(),
         json!([
@@ -79,11 +80,41 @@ fn task_list_folds_alias_records_into_the_declaration_and_flags_unclaimed_names(
             {"name": "Removed", "mode": "undeclared", "queue": null, "version": null, "scheduled": 0, "queued": 4, "running": 0, "waiting": 0, "unfinished": 4},
         ])
     );
-    let by_alias = backlog_table(&declared, Vec::new(), Some("ChargeCard")).unwrap();
+    let (by_alias, _) = backlog_table(&declared, Vec::new(), Some("ChargeCard")).unwrap();
     assert_eq!(by_alias.rows().len(), 1);
     assert_eq!(by_alias.rows()[0][0].text(), "Charge");
-    let undeclared = backlog_table(&declared, counts, Some("Removed")).unwrap();
+    let (undeclared, _) = backlog_table(&declared, counts, Some("Removed")).unwrap();
     assert_eq!(undeclared.rows()[0][1].text(), "undeclared");
+}
+
+/// `--max` 只看所选声明折叠别名后的 `unfinished`：超过时表照常给出、以 1 退出，等于或低于阈值照常成功，JSON 文档不变。
+#[test]
+fn task_list_max_fails_only_when_the_declaration_is_above_it() {
+    let counts = vec![backlog("Charge", 2, 0), backlog("ChargeCard", 1, 0)];
+    let (table, unfinished) = backlog_table(&[&CHARGE], counts, Some("Charge")).unwrap();
+    assert_eq!(unfinished, 3);
+    let document = table.to_json();
+    for (max, failed) in [
+        (None, false),
+        (Some(3), false),
+        (Some(4), false),
+        (Some(2), true),
+    ] {
+        let output = above_max(table.clone(), unfinished, max);
+        assert_eq!(output.is_failed(), failed, "{max:?}");
+        assert_eq!(output.to_json(), document, "{max:?}");
+    }
+    let Output::Failed(over) = above_max(table, unfinished, Some(0)) else {
+        panic!("above the threshold is a failed output");
+    };
+    let Output::Table(over) = *over else {
+        panic!("the table is kept");
+    };
+    assert!(
+        over.notes()[0].contains("more than --max 0"),
+        "{:?}",
+        over.notes()
+    );
 }
 
 /// 写错的名字是用法错误并列出声明，不是一张空表。
