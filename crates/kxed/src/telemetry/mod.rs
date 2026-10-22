@@ -1,5 +1,7 @@
 //! OpenTelemetry 导出：`telemetry` 配置段始终认领，导出实现只在 `otel` feature 下编译。
 
+#[cfg(feature = "otel")]
+mod bridge;
 mod config;
 #[cfg(feature = "otel")]
 mod export;
@@ -10,6 +12,8 @@ mod span;
 #[cfg(feature = "otel")]
 mod subscriber;
 
+#[cfg(feature = "otel")]
+pub(crate) use bridge::publish as publish_metrics;
 #[cfg(all(test, feature = "otel"))]
 pub(crate) use config::OtlpProtocol;
 pub(crate) use config::TelemetryConfig;

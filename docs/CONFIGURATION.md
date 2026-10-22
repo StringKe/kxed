@@ -586,8 +586,8 @@ OpenTelemetry（facade feature `otel`），namespace `telemetry`：
 | `telemetry.otlp.headers` | 空 map；值按 `SecretString` 处理，错误不回显 |
 | `telemetry.traces.enabled` | `true` |
 | `telemetry.traces.sample_ratio` | `1.0`，范围 0..=1，按 `ParentBased(TraceIdRatioBased)` 采样 |
-| `telemetry.metrics.enabled` | `true` |
-| `telemetry.metrics.interval` | `60s`，范围 `5s`..=`1h` |
+| `telemetry.metrics.enabled` | `true`；经 OTLP `/v1/metrics` 导出两项 HTTP semconv 指标与 management 端口 `/metrics` 上的全部指标（`kxed_*` 与应用 `metrics::` 埋点，名字与标签不变），`/metrics` 照旧应答 |
+| `telemetry.metrics.interval` | `60s`，范围 `5s`..=`1h`；两类指标都按它推送；`LogGuard` 析构时 App 还没停机则再推送一次 |
 | `telemetry.logs.enabled` | `false`；经 OTLP `/v1/logs` 导出日志，exporter、hyper、h2、reqwest 与 tower 自身的日志不导出。`traces`、`metrics`、`logs` 至少开一项，只开 logs 也合法 |
 | `telemetry.logs.level` | `info`，取 `trace`、`debug`、`info`、`warn`、`error`；非法值即使导出关闭也启动失败 |
 

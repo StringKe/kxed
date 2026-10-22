@@ -10,7 +10,7 @@ readme = "README.md"
 
 [features]
 default = []
-testing = ["kxed-core/testing", "kxed-task/testing", "kxed-event/testing", "dep:reqwest", "dep:tokio-tungstenite", "dep:tempfile", "dep:libc", "kxed-plugin-http-client?/testing", "kxed-plugin-seaorm?/testing"]
+testing = ["kxed-core/testing", "kxed-task/testing", "kxed-event/testing", "dep:reqwest", "reqwest/cookies", "reqwest/form", "reqwest/query", "dep:tokio-tungstenite", "dep:tempfile", "dep:libc", "kxed-plugin-http-client?/testing", "kxed-plugin-seaorm?/testing"]
 fuzz = []
 tls = ["dep:rustls", "dep:tokio-rustls", "dep:x509-parser", "rustls/aws_lc_rs", "tokio-rustls/aws_lc_rs"]
 tls-ring = ["dep:rustls", "dep:tokio-rustls", "dep:x509-parser", "rustls/ring", "tokio-rustls/ring"]
@@ -20,7 +20,7 @@ compression = ["tower-http/compression-gzip", "tower-http/compression-br", "towe
 static-files = ["tower-http/fs", "tower-http/set-header"]
 multipart = ["kxed-core/multipart", "kxed-plugin-object-store?/multipart"]
 validate = ["kxed-core/validate"]
-otel = ["dep:opentelemetry", "dep:opentelemetry_sdk", "dep:opentelemetry-otlp", "dep:opentelemetry-appender-tracing", "dep:tracing-opentelemetry", "tracing-subscriber/registry"]
+otel = ["dep:opentelemetry", "dep:opentelemetry_sdk", "dep:opentelemetry-otlp", "dep:opentelemetry-proto", "dep:prost", "dep:reqwest", "reqwest/blocking", "dep:opentelemetry-appender-tracing", "dep:tracing-opentelemetry", "tracing-subscriber/registry"]
 task-postgres = ["kxed-task/storage-postgres"]
 task-mysql = ["kxed-task/storage-mysql"]
 task-redis = ["kxed-task/storage-redis"]
@@ -119,10 +119,12 @@ opentelemetry = { version = "0.33", default-features = false, features = ["trace
 opentelemetry-appender-tracing = { version = "0.33", default-features = false, optional = true }
 opentelemetry_sdk = { version = "0.33", default-features = false, features = ["trace", "metrics", "logs"], optional = true }
 opentelemetry-otlp = { version = "0.33", default-features = false, features = ["http-proto", "http-json", "reqwest-blocking-client", "trace", "metrics", "logs"], optional = true }
+opentelemetry-proto = { version = "0.33", default-features = false, features = ["gen-tonic-messages", "metrics", "with-serde"], optional = true }
 parking_lot = { workspace = true, default-features = true }
 pin-project-lite = "0.2"
 postcard.workspace = true
-reqwest = { workspace = true, optional = true, features = ["cookies", "form", "query"] }
+prost = { workspace = true, optional = true }
+reqwest = { workspace = true, optional = true }
 rustls = { version = "0.23", default-features = false, features = ["std", "tls12", "logging"], optional = true }
 sea-orm.workspace = true
 serde = { workspace = true, default-features = true, features = ["derive"] }

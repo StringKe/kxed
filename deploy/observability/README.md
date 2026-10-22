@@ -169,28 +169,21 @@ PSK 轮换窗口内成立的是 `KxedFabricGossipAuthRejected`、`KxedFabricLive
 
 ## 经 OpenTelemetry Collector 汇入
 
-`otel` 构建经 OTLP/HTTP 只导出 traces、logs 与 `http.server.request.duration`、`http.server.active_requests` 两项 HTTP 指标；Task、Event、WebSocket 等 `kxed_*` 指标与应用 `metrics::` 埋点只在 management 端口的 `/metrics` 上。指标后端只接 OTLP 时，在 Collector 里加 prometheus receiver 抓这个端口，与 OTLP receiver 汇入同一条 metrics pipeline：
+`otel` 构建打开 `telemetry.metrics.enabled`（缺省）时，每个 `telemetry.metrics.interval` 把 management 端口 `/metrics` 的同一份内容经 OTLP/HTTP 推到 `/v1/metrics`：全部 `kxed_*` 指标与应用 `metrics::` 埋点，名字与标签不变，counter 是单调的 cumulative Sum，gauge 是 Gauge，histogram 保留桶界，summary 保留分位数；另有 `http.server.request.duration`、`http.server.active_requests` 两项 semconv 指标。指标后端只接 OTLP 时，Collector 只需要 OTLP receiver：
 
 ```yaml
 receivers:
   otlp:
     protocols:
       http: {}
-  prometheus:
-    config:
-      scrape_configs:
-        - job_name: kxed
-          scrape_interval: 15s
-          static_configs:
-            - targets: ["kxed:9090"]
 service:
   pipelines:
     metrics:
-      receivers: [otlp, prometheus]
+      receivers: [otlp]
       exporters: [otlp]
 ```
 
-`targets` 按 `server.management.bind` 填写；Kubernetes 上改用 `kubernetes_sd_configs` 并按上文的 Pod 注解保留 target。上面的告警规则与 dashboard 用的是 Prometheus 指标名，经 Collector 转存到别的后端时按该后端的命名规则核对。
+同一批进程不要再用 prometheus receiver 抓 `/metrics` 汇入同一个后端，否则每条序列都有两份。上面的告警规则与 dashboard 用的是 Prometheus 指标名，经 Collector 转存到别的后端时按该后端的命名规则核对。
 
 ## Dashboard
 

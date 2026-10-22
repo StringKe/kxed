@@ -154,6 +154,8 @@ impl App {
             Ok(parts) => parts,
             Err(error) => return Err(abandon_with(owner, error).await),
         };
+        #[cfg(feature = "otel")]
+        crate::telemetry::publish_metrics(&runtime);
         let crons = std::mem::take(&mut self.crons);
         let service = owner.plugins().app_state().get::<TaskService>();
         let scheduled = tokio::select! {

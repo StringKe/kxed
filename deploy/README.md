@@ -228,7 +228,7 @@ PSK 的轮换分三阶段滚动重启，流程见 [Fabric 密钥轮换](../docs/
 
 1. 构建 image 时给 facade 打开 `otel` feature。未编入时设 `telemetry.otlp.enabled = true` 启动失败。
 2. 设 `KXED__TELEMETRY__SERVICE_NAME`、`KXED__TELEMETRY__OTLP__ENABLED=true` 与 `KXED__TELEMETRY__OTLP__ENDPOINT`（collector 的 http/https 基地址，默认 `http://127.0.0.1:4318`）；collector 要求认证头时把 `telemetry.otlp.headers` 放进只有部署账号可读的配置文件或 secret，值按 secret 处理，错误不回显。
-3. OTLP 导出 traces、`http.server.request.duration` 与 `http.server.active_requests` 两项指标，`telemetry.logs.enabled = true` 时另经 `/v1/logs` 导出日志。trace context 随 Event 跨进程帧、Resident 调用与 Task 持久记录和远端执行帧传递，对端的 `event.handle`、`resident.handle`、`task.run` span 与入站请求同属一个 trace。`kxed_*` 与应用指标仍要由 collector 的 prometheus receiver 抓 management 端口的 `/metrics`。
+3. OTLP 导出 traces、`http.server.request.duration` 与 `http.server.active_requests` 两项指标，以及 management 端口 `/metrics` 上的全部 `kxed_*` 与应用指标（名字与标签不变），`telemetry.logs.enabled = true` 时另经 `/v1/logs` 导出日志。trace context 随 Event 跨进程帧、Resident 调用与 Task 持久记录和远端执行帧传递，对端的 `event.handle`、`resident.handle`、`task.run` span 与入站请求同属一个 trace。collector 只需 OTLP receiver，不必再用 prometheus receiver 抓 `/metrics`。
 4. Kubernetes 的 `kxed-egress` NetworkPolicy 在 overlay 里放行 collector 端口。
 
 键的完整取值见 [配置参考](../docs/CONFIGURATION.md)。

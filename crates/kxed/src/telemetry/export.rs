@@ -16,11 +16,13 @@ const INSTRUMENTATION_SCOPE: &str = "kxed";
 pub(crate) struct Providers {
     tracer: Option<SdkTracerProvider>,
     meter: Option<SdkMeterProvider>,
+    bridge: Option<super::bridge::MetricsBridge>,
     pub(super) logger: Option<SdkLoggerProvider>,
 }
 
 impl Drop for Providers {
     fn drop(&mut self) {
+        drop(self.bridge.take());
         super::http_metrics::uninstall();
         if let Some(tracer) = self.tracer.take() {
             let _ = tracer.shutdown_with_timeout(SHUTDOWN_TIMEOUT);
@@ -108,6 +110,10 @@ pub(crate) fn build(
         use opentelemetry::metrics::MeterProvider as _;
         super::http_metrics::install(&meter.meter(INSTRUMENTATION_SCOPE));
     }
+    let bridge = settings
+        .metrics
+        .map(|interval| super::bridge::MetricsBridge::start(settings, interval))
+        .transpose()?;
     let tracer = tracer_provider
         .as_ref()
         .map(|provider| provider.tracer(INSTRUMENTATION_SCOPE));
@@ -115,6 +121,7 @@ pub(crate) fn build(
         Providers {
             tracer: tracer_provider,
             meter: meter_provider,
+            bridge,
             logger: logger_provider(settings, &resource)?,
         },
         tracer,

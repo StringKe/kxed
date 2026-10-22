@@ -180,6 +180,66 @@ async fn a_request_without_traceparent_logs_the_exported_trace_id() {
     );
 }
 
+/// `/metrics` 的同一份文本经 OTLP 导出：HTTP semconv 两项之外的 `kxed_*` 与应用 `metrics::` 埋点都在，counter 是单调 Sum，
+/// histogram 带桶界。guard 在停机前析构，导出线程退出前的最后一轮还能读到 runtime。
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn otlp_exports_every_metric_family_of_the_metrics_endpoint() {
+    let (collector, received) = collector().await;
+    let guard = install(collector, "http/json");
+    let running = App::new()
+        .config(transport_config(&[]))
+        .routes(|router| {
+            router.get("/orders/{id}", || async {
+                kxed::metrics::counter!("orders_viewed_total").increment(1);
+                "order"
+            });
+        })
+        .start()
+        .await
+        .expect("start");
+    http_get(running.http_addr(), "/orders/10", "").await;
+    flush(guard).await;
+    running.shutdown().await.expect("shutdown");
+    let metrics: Vec<Value> = received
+        .bodies("/v1/metrics")
+        .iter()
+        .flat_map(|(_, body)| {
+            let export: Value = kxed::serde_json::from_slice(body).expect("OTLP JSON");
+            let mut metrics = Vec::new();
+            for resource in export["resourceMetrics"]
+                .as_array()
+                .cloned()
+                .unwrap_or_default()
+            {
+                for scope in resource["scopeMetrics"]
+                    .as_array()
+                    .cloned()
+                    .unwrap_or_default()
+                {
+                    metrics.extend(scope["metrics"].as_array().cloned().unwrap_or_default());
+                }
+            }
+            metrics
+        })
+        .collect();
+    let named = |name: &str| {
+        metrics
+            .iter()
+            .find(|metric| metric["name"] == name)
+            .unwrap_or_else(|| panic!("{name} was not exported: {metrics:?}"))
+            .clone()
+    };
+    assert!(named("kxed_ready")["gauge"]["dataPoints"].is_array());
+    let viewed = named("orders_viewed_total");
+    assert_eq!(viewed["sum"]["isMonotonic"], json!(true), "{viewed}");
+    let latency = named("kxed_http_request_duration_seconds");
+    let bounds = &latency["histogram"]["dataPoints"][0]["explicitBounds"];
+    assert!(
+        bounds.as_array().is_some_and(|bounds| !bounds.is_empty()),
+        "{latency}"
+    );
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn the_protobuf_protocol_posts_binary_payloads() {
     let (collector, received) = collector().await;
