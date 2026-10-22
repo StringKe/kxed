@@ -86,13 +86,13 @@ kxed 的业务表与框架内部表使用同一组审计列，记录每行由谁
 
 ## 定期清理软删除行
 
-软删除的业务行一直留在表里，框架不带 Laravel `model:prune` 那样的自动清理。应用写一个 Task，用 `App::cron` 每天触发，在 `run` 里按保留期物理删除：
+软删除的业务行一直留在表里，`audit::prune_deleted::<E>(db, older_than, batch_size)` 按保留期物理删除它们（对应 Laravel 的 `model:prune`）。应用写一个 Task，用 `App::cron` 每天触发：
 
 <!-- 不编译：note 是业务实体，需要 seaorm-* feature 与 #[audit] 实体 -->
 ```rust,ignore
 use kxed::plugins::seaorm::audit;
-use kxed::plugins::seaorm::sea_orm::ColumnTrait;
 use kxed::prelude::*;
+use std::time::Duration;
 
 #[derive(Serialize, Deserialize)]
 struct PruneNotes;
@@ -100,8 +100,9 @@ struct PruneNotes;
 #[task]
 impl NormalTask for PruneNotes {
     async fn run(self, ctx: &TaskCtx) -> Result<(), AppErr> {
-        let cutoff = audit::now() - chrono::Duration::days(30);
-        audit::force_delete::<note::Entity>(&ctx.db()?, note::Column::DeletedAt.lt(cutoff)).await?;
+        let retention = Duration::from_secs(30 * 86_400);
+        let pruned = audit::prune_deleted::<note::Entity>(&ctx.db()?, retention, 1000).await?;
+        tracing::info!(pruned, "pruned soft-deleted notes");
         Ok(())
     }
 }
@@ -109,4 +110,6 @@ impl NormalTask for PruneNotes {
 App::new().cron("0 0 3 * * *", PruneNotes);
 ```
 
-条件里的 `deleted_at < 截止时刻` 只命中已软删除的行，未删除的行 `deleted_at` 为 `NULL`。积压很多时按主键分批：先用 `audit::find_deleted::<E>()` 加同一条件取至多 1000 个 id，再按 `id IN (..)` 删除，循环到取不到为止，单个语句不长时间持锁。Cron 的写法与补跑策略见 [Cron 教程](guide/05-cron.md)。
+它只命中 `deleted_at` 早于 `audit::now() - older_than` 的行，未删除的行（`deleted_at` 为 `NULL`）与保留期内删除的行都留下。删除按主键升序分批，每批至多 `batch_size` 行、一个事务，单个语句不长时间持锁；删除语句再带一次截止条件，取出主键之后被 `restore` 的行不会被删。返回值是删除总数，某一批失败时之前的批次已提交，重跑接着清。
+
+清理不加租户条件，`#[tenant]` 实体的全部租户一起清理，与 `audit::force_delete` 同一口径；只清理一个租户时用 `force_delete` 并在条件里写 `Entity::tenant_condition(&ctx)?`。没有内置的 `db prune` 命令，需要手工触发时写一条调用它的应用命令，见 [写一条命令](guide/09-commands.md#写一条命令)。Cron 的写法与补跑策略见 [Cron 教程](guide/05-cron.md)。

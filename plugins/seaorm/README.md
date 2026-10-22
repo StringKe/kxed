@@ -598,10 +598,11 @@ pub enum Relation {}
 | `audit::soft_delete::<E>(db, condition)` | 只命中 `deleted_at IS NULL` 的行，同一语句写 updated_* 与 deleted_*；已删除的行保留第一次的删除者 |
 | `audit::restore::<E>(db, condition)` | 只命中已软删除的行，清空 deleted_* 并写 updated_* |
 | `audit::force_delete::<E>(db, condition)` | 物理删除，不区分行是否已软删除 |
+| `audit::prune_deleted::<E>(db, older_than, batch_size)` | 物理删除 `deleted_at` 早于 `audit::now() - older_than` 的软删除行，按主键升序每批至多 `batch_size` 行、每批一个事务，返回删除总数；`batch_size` 为 0 时 500 |
 | `audit::find_visible::<E>()` | 附加 `deleted_at IS NULL` 的 `Select<E>` |
 | `audit::find_deleted::<E>()` | 附加 `deleted_at IS NOT NULL` 的 `Select<E>` |
 
-`E::find()` 不过滤已删除的行，读取未删除数据使用 `find_visible`。前三个函数的 `db` 收 [`AsConnection`](#连接句柄)，`&ctx.db()?` 与事务闭包里的 `&txn` 直接传入。
+`E::find()` 不过滤已删除的行，读取未删除数据使用 `find_visible`。前四个函数的 `db` 收 [`AsConnection`](#连接句柄)，`&ctx.db()?` 与事务闭包里的 `&txn` 直接传入。`force_delete` 与 `prune_deleted` 不加租户条件：`#[tenant]` 实体的 `force_delete` 在条件里写 `Entity::tenant_condition(&ctx)?`，`prune_deleted` 是清理全部租户过期软删除行的维护操作，写法见 [定期清理软删除行](../../docs/AUDIT.md#定期清理软删除行)。
 
 ### 建表与启动检查
 

@@ -1,11 +1,15 @@
-use super::stamp::Stamped;
+use super::stamp::{now, Stamped};
 use super::Audited;
 use crate::AsConnection;
+use kxed_core::AppErr;
+use sea_orm::sea_query::value::prelude::chrono::TimeDelta;
 use sea_orm::sea_query::{Expr, IntoCondition};
 use sea_orm::{
-    ActiveModelTrait, ColumnTrait, DbErr, DeleteResult, EntityTrait, IdenStatic, InsertMany,
-    QueryFilter, QueryTrait, Select, UpdateMany, UpdateResult, Value,
+    ActiveModelTrait, ColumnTrait, Condition, DbErr, DeleteResult, EntityTrait, IdenStatic,
+    InsertMany, Iterable, ModelTrait, PrimaryKeyToColumn, QueryFilter, QueryOrder, QuerySelect,
+    QueryTrait, Select, TransactionSession, TransactionTrait, UpdateMany, UpdateResult, Value,
 };
+use std::time::Duration;
 
 /// `insert_many` 不经过 `ActiveModelBehavior`，逐个按 insert 规则盖章后再交给 SeaORM。
 pub fn insert_many_stamped<A, I>(models: I) -> Result<InsertMany<A>, DbErr>
@@ -89,6 +93,66 @@ pub async fn force_delete<E: Audited>(
         .filter(condition)
         .exec(db.as_connection())
         .await
+}
+
+/// 物理删除 `deleted_at` 早于 `now - older_than` 的软删除行，按主键升序每批至多 `batch_size` 行、每批一个事务，返回删除总数。
+/// 与 [`force_delete`] 一样不加租户条件，是跨租户的维护操作；删除语句再带一次截止条件，两条语句之间被 `restore` 的行不受影响。
+pub async fn prune_deleted<E: Audited>(
+    db: &impl AsConnection<Connection: TransactionTrait>,
+    older_than: Duration,
+    batch_size: u64,
+) -> Result<u64, AppErr> {
+    if batch_size == 0 {
+        return Err(AppErr::wiring(
+            "audit::prune_deleted needs a batch_size of at least 1",
+        ));
+    }
+    let cutoff = TimeDelta::from_std(older_than)
+        .ok()
+        .and_then(|age| now().checked_sub_signed(age));
+    let Some(cutoff) = cutoff else {
+        return Ok(0);
+    };
+    let expired = E::COLUMNS.deleted_at.lt(cutoff);
+    let keys: Vec<E::Column> = E::PrimaryKey::iter().map(|key| key.into_column()).collect();
+    let mut removed = 0;
+    loop {
+        let transaction = db.as_connection().begin().await?;
+        let ordered = keys
+            .iter()
+            .fold(E::find(), |select, key| select.order_by_asc(*key));
+        let rows = ordered
+            .filter(expired.clone())
+            .limit(batch_size)
+            .all(&transaction)
+            .await?;
+        let fetched = rows.len() as u64;
+        if fetched > 0 {
+            removed += E::delete_many()
+                .filter(primary_keys::<E>(&keys, &rows))
+                .filter(expired.clone())
+                .exec(&transaction)
+                .await?
+                .rows_affected;
+        }
+        transaction.commit().await?;
+        if fetched < batch_size {
+            return Ok(removed);
+        }
+    }
+}
+
+/// 单列主键写成 `IN`，复合主键逐行写成各列相等的析取。
+fn primary_keys<E: EntityTrait>(keys: &[E::Column], rows: &[E::Model]) -> Condition {
+    if let [key] = keys {
+        return Condition::all().add(key.is_in(rows.iter().map(|row| row.get(*key))));
+    }
+    rows.iter().fold(Condition::any(), |any, row| {
+        let row = keys
+            .iter()
+            .fold(Condition::all(), |all, key| all.add(key.eq(row.get(*key))));
+        any.add(row)
+    })
 }
 
 pub fn find_visible<E: Audited>() -> Select<E> {

@@ -10,6 +10,7 @@ mod error;
 mod journal;
 mod limit;
 mod log;
+mod prune;
 mod slow_statement;
 mod sqlite;
 
@@ -295,54 +296,4 @@ async fn a_missing_database_section_fails_before_start_as_a_configuration_error(
         "{error}"
     );
     assert!(error.is_configuration(), "{error}");
-}
-
-#[test]
-#[cfg(any(feature = "postgres", feature = "mysql", feature = "sqlite"))]
-fn health_check_failure_threshold_defaults_and_takes_the_override_without_echoing_secrets() {
-    let repository = ConfigLoader::testing()
-        .with_override("database.url", CONFIGURED_URL)
-        .unwrap()
-        .load()
-        .unwrap();
-    assert_eq!(
-        repository
-            .config::<DatabaseConfig>()
-            .unwrap()
-            .health_check_failure_threshold,
-        3
-    );
-
-    let overridden = ConfigLoader::testing()
-        .with_override("database.url", CONFIGURED_URL)
-        .unwrap()
-        .with_override("database.health_check_failure_threshold", 5)
-        .unwrap()
-        .load()
-        .unwrap();
-    assert_eq!(
-        overridden
-            .config::<DatabaseConfig>()
-            .unwrap()
-            .health_check_failure_threshold,
-        5
-    );
-
-    let rejected = ConfigLoader::testing()
-        .with_override("database.url", CONFIGURED_URL)
-        .unwrap()
-        .with_override("database.health_check_failure_threshold", 101)
-        .unwrap()
-        .load()
-        .unwrap();
-    let message = rejected
-        .config::<DatabaseConfig>()
-        .err()
-        .expect("out of range threshold must fail")
-        .to_string();
-    assert!(
-        message.contains("health_check_failure_threshold"),
-        "{message}"
-    );
-    assert!(!message.contains("secret"), "{message}");
 }

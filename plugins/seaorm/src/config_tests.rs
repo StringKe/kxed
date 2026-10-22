@@ -56,3 +56,32 @@ fn resource_amplifying_configuration_is_rejected() {
         assert!(!message.contains("secret"), "{message}");
     }
 }
+
+#[test]
+fn health_check_failure_threshold_defaults_and_takes_the_override_without_echoing_secrets() {
+    let threshold = |overrides: &[(&str, serde_json::Value)]| {
+        let loader = ConfigLoader::testing()
+            .with_override("database.url", CONFIGURED_URL)
+            .unwrap();
+        let loader = overrides.iter().fold(loader, |loader, (path, value)| {
+            loader.with_override(path, value.clone()).unwrap()
+        });
+        loader
+            .load()
+            .unwrap()
+            .config::<DatabaseConfig>()
+            .unwrap()
+            .health_check_failure_threshold
+    };
+    assert_eq!(threshold(&[]), 3);
+    assert_eq!(
+        threshold(&[("database.health_check_failure_threshold", 5.into())]),
+        5
+    );
+    let message = rejected("database.health_check_failure_threshold", 101.into());
+    assert!(
+        message.contains("health_check_failure_threshold"),
+        "{message}"
+    );
+    assert!(!message.contains("secret"), "{message}");
+}

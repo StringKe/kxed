@@ -6,8 +6,8 @@ mod schema;
 mod stamp;
 
 pub use batch::{
-    find_deleted, find_visible, force_delete, insert_many_stamped, restore, soft_delete,
-    update_many_stamped,
+    find_deleted, find_visible, force_delete, insert_many_stamped, prune_deleted, restore,
+    soft_delete, update_many_stamped,
 };
 pub use kxed_core::audit::*;
 pub(crate) use registry::check_entities;
