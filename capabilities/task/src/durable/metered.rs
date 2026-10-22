@@ -114,6 +114,7 @@ impl TaskStore for MeteredStore {
     metered!(Finish, finish_with(lease: TaskLease, status: TaskStatus, result: Bytes, retention: Duration, followers: Vec<TaskAdmission>) -> bool);
     metered!(Cancel, cancel(id: TaskId, result: Bytes, retention: Duration, actor: Actor) -> Option<TaskStatus>);
     metered!(Cancel, cancel_by(id: TaskId, result: Bytes, retention: Duration, actor: Actor, deadline: tokio::time::Instant) -> Option<TaskStatus>);
+    metered!(Cancel, cancel_pending(targets: Vec<(crate::storage::StoredTaskType, Bytes)>, limit: usize, retention: Duration, actor: Actor) -> (Vec<TaskId>, bool));
     metered!(Release, release(lease: TaskLease) -> bool);
     metered!(Prune, prune(limit: usize, grace: Duration) -> u64);
     metered!(Checkpoint, hold_unexplained(lease: TaskLease) -> Option<u32>);

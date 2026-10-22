@@ -2,7 +2,7 @@ use super::{
     Inspection, SqlTaskStore, StoredTask, TaskAdmission, TaskCheckpoint, TaskClaim, TaskLease,
     TaskStore, TaskStoreError,
 };
-use crate::storage::{ControlKind, ControlRow};
+use crate::storage::{ControlKind, ControlRow, StoredTaskType};
 use crate::{TaskFuture, TaskId, TaskStatus};
 use bytes::Bytes;
 use kxed_core::audit::Actor;
@@ -131,7 +131,8 @@ impl TaskStore for SqlTaskStore {
         retention: Duration,
         actor: Actor,
     ) -> TaskFuture<'_, Result<Option<TaskStatus>, TaskStoreError>> {
-        Box::pin(self.cancel_record(id, result, retention, actor, None))
+        let states = super::record::UNFINISHED_STATES;
+        Box::pin(self.cancel_record(id, result, retention, actor, None, states))
     }
 
     fn cancel_by(
@@ -142,7 +143,18 @@ impl TaskStore for SqlTaskStore {
         actor: Actor,
         deadline: tokio::time::Instant,
     ) -> TaskFuture<'_, Result<Option<TaskStatus>, TaskStoreError>> {
-        Box::pin(self.cancel_record(id, result, retention, actor, Some(deadline)))
+        let states = super::record::UNFINISHED_STATES;
+        Box::pin(self.cancel_record(id, result, retention, actor, Some(deadline), states))
+    }
+
+    fn cancel_pending(
+        &self,
+        targets: Vec<(StoredTaskType, Bytes)>,
+        limit: usize,
+        retention: Duration,
+        actor: Actor,
+    ) -> TaskFuture<'_, Result<(Vec<TaskId>, bool), TaskStoreError>> {
+        Box::pin(self.cancel_pending_records(targets, limit, retention, actor))
     }
 
     fn release(&self, lease: TaskLease) -> TaskFuture<'_, Result<bool, TaskStoreError>> {

@@ -231,6 +231,9 @@ pub(super) fn incarnation(row: &QueryResult) -> Result<[u8; 16], TaskStoreError>
 
 /// 终态的状态码区间，含死信 11。
 pub(super) const TERMINAL_STATES: std::ops::Range<i64> = 6..12;
+pub(super) const UNFINISHED_STATES: std::ops::Range<i64> = 0..6;
+/// Scheduled 与 Queued：还没被领取、没有开始执行。
+pub(super) const PENDING_STATES: std::ops::Range<i64> = 0..2;
 
 pub(super) fn code(status: TaskStatus) -> i64 {
     match status {

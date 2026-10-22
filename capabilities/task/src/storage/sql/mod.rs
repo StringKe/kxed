@@ -29,6 +29,7 @@ mod group;
 mod lease;
 mod locality;
 mod outbox;
+mod pending;
 mod record;
 mod schema;
 mod settlement;

@@ -106,3 +106,48 @@ async fn task_list_max_exits_one_above_the_threshold_and_needs_a_name() {
     assert_eq!(unnamed.code, 64, "{}", unnamed.stderr);
     assert!(unnamed.stdout.is_empty(), "{}", unnamed.stdout);
 }
+
+/// `task cancel --all` 是破坏性命令：写错的名字与队列在确认之前以 64 退出，什么都不取消；带 `--force` 时输出 `{cancelled, more}`。
+#[kxed::tokio::test(flavor = "multi_thread")]
+async fn task_cancel_all_cancels_pending_tasks_and_rejects_unknown_filters() {
+    let directory = tempfile::tempdir().unwrap();
+    let seeded = call(directory.path(), &["seed", "parked", "3"]).await;
+    assert_eq!(seeded.code, 0, "{}", seeded.stderr);
+
+    for filter in [["--name", "cli.parkd"], ["--queue", "nightly"]] {
+        let mut argv = vec!["task", "cancel", "--all", "--force"];
+        argv.extend(filter);
+        let refused = call(directory.path(), &argv).await;
+        assert_eq!(refused.code, 64, "{filter:?}: {}", refused.stderr);
+        assert!(refused.stderr.contains(filter[1]), "{}", refused.stderr);
+    }
+    let unconfirmed = call(directory.path(), &["task", "cancel", "--all"]).await;
+    assert_eq!(unconfirmed.code, 64, "{}", unconfirmed.stderr);
+    let listed = call(
+        directory.path(),
+        &["task", "list", "--name", "cli.parked", "--json"],
+    )
+    .await;
+    assert_eq!(json(&listed)[0]["unfinished"], 3, "{}", listed.stdout);
+
+    let argv = [
+        "task",
+        "cancel",
+        "--all",
+        "--name",
+        "cli.parked",
+        "--queue",
+        "default",
+    ];
+    let mut forced = argv.to_vec();
+    forced.extend(["--force", "--json"]);
+    let cancelled = call(directory.path(), &forced).await;
+    assert_eq!(cancelled.code, 0, "{}", cancelled.stderr);
+    let outcome = json(&cancelled);
+    assert_eq!(
+        (outcome["cancelled"].clone(), outcome["more"].clone()),
+        (3.into(), false.into())
+    );
+    let again = call(directory.path(), &forced).await;
+    assert_eq!(json(&again)["cancelled"], 0, "{}", again.stdout);
+}

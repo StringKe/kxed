@@ -300,6 +300,17 @@ pub trait TaskStore: CronStore + GraphStore + DeadLetterStore {
     ) -> TaskFuture<'_, Result<Vec<ForeignFormatRecord>, TaskStoreError>> {
         control::unsupported()
     }
+    /// 取消至多 `limit`（1 到 `MAX_STORE_CLAIM_BATCH`）条属于 `targets` 声明、状态为 Scheduled 或 Queued 且不是图 child 的记录，
+    /// 写入与声明成对的结果；状态在写入时重新核对，已被领取的不动。返回取消的 id 与是否还有。缺省实现返回 `UnsupportedBackend`。
+    fn cancel_pending(
+        &self,
+        _targets: Vec<(StoredTaskType, Bytes)>,
+        _limit: usize,
+        _retention: Duration,
+        _actor: Actor,
+    ) -> TaskFuture<'_, Result<(Vec<TaskId>, bool), TaskStoreError>> {
+        control::unsupported()
+    }
     /// 队列暂停、并发覆盖与维护状态的共享控制行，只返回未到期的；缺省实现没有共享控制面，返回空。
     fn control_rows(&self) -> TaskFuture<'_, Result<Vec<ControlRow>, TaskStoreError>> {
         Box::pin(std::future::ready(Ok(Vec::new())))

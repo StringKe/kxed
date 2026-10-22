@@ -567,6 +567,8 @@ schema 的记录格式为 `format_version = 1`。未知版本、非法声明、�
 
 `TaskStore::foreign_format_records(readable, limit)` 返回本 namespace 内未结束、输入非空且首字节不在 `readable` 里的记录（`ForeignFormatRecord`：id、声明、状态与格式号），至多 `limit` 条，runtime 不调用它。SQL 用 `SUBSTR(input, 1, 1)` 按字节比较并按 id 排序；Redis/Valkey 与状态普查一样按 ready 集合分页，逐条读记录元数据里写入输入时记下的格式号，凑满即停，见 [REDIS.md](REDIS.md#原子操作与恢复)。缺省实现返回 `UnsupportedBackend`，包装存储要转发给内层。`TaskService::foreign_format_records` 以本 binary 读得懂的格式调用它，供 `task list --foreign-format` 与 `task cancel --foreign-format` 使用；批量取消逐页重取，取消后的记录不再列出。
 
+`TaskStore::cancel_pending(targets, limit, retention, actor)` 取消至多 `limit`（1..=64）条属于 `targets` 声明、状态为 `Scheduled` 或 `Queued` 且不是图 child 的记录，每条写入与它的声明成对的取消结果，返回取消的 id 与上界之外是否还有，runtime 不调用它。状态在写入时重新核对：读出候选之后被领取的记录不动，图 child 由 root 的结算关闭；`Queued` 的图 root（交还租约后回到队列）照常取消，连带关闭它的 child。SQL 先无锁读出 `limit + 1` 个候选（排除 `kxed_task_graph_children` 里登记的 child），再逐条执行带 `state IN (0, 1)` 条件的取消；Redis/Valkey 与状态普查一样按 ready 集合分页挑候选，逐条在取消脚本里核对状态与 `parent`。缺省实现返回 `UnsupportedBackend`，包装存储要转发给内层。`TaskService::cancel_pending` 把名字与队列解析成声明后按页调用它，供 `task cancel --all` 使用。
+
 `TaskService::requeue_dead` 先读死信，新记录沿用声明、输入、幂等键、指纹与优先级，attempt 从 0 开始，不带原截止时刻，审计创建者是调用方的当前操作者；旧 TaskId 此后读作 `Absent`。SQL 的死信行写入 `dead_unix_ms` 并由死信索引列出，Redis/Valkey 的键见 [REDIS.md](REDIS.md)。
 
 ## 优先级与队列

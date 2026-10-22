@@ -6,6 +6,7 @@ mod maintenance_file;
 mod maintenance_file_tests;
 #[cfg(test)]
 mod maintenance_tests;
+pub(super) mod pending;
 pub(super) mod queues;
 mod remote;
 pub(super) mod rows;

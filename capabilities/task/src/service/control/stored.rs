@@ -3,7 +3,7 @@ use crate::entry::{StoredOutcome, StoredResult};
 use crate::handle::{TaskControl, TaskResult};
 use crate::metrics::{ControlRejection, ResultReadOutcome};
 use crate::service::ServiceInner;
-use crate::storage::{Inspection, TaskSnapshot, TaskStore, TaskStoreError};
+use crate::storage::{Inspection, StoredTaskType, TaskSnapshot, TaskStore, TaskStoreError};
 use crate::{
     CancelOutcome, ResultReadError, TaskControlError, TaskFuture, TaskId, TaskLookupError,
     TaskSpec, TaskStatus, TaskStatusError,
@@ -149,13 +149,7 @@ pub(in crate::service) async fn cancel_snapshot(
     if snapshot.status.is_terminal() {
         return Ok(cancel_outcome(snapshot.status));
     }
-    let result = StoredResult {
-        kind: snapshot.task_type.kind,
-        version: snapshot.task_type.version,
-        outcome: StoredOutcome::Cancelled,
-    };
-    let wire = crate::codec::encode_bounded(&result, crate::MIN_ENCODED_RESULT_BYTES)
-        .map_err(|_| TaskControlError::Storage(TaskStoreError::InvalidRecord))?;
+    let wire = cancelled_result(&snapshot.task_type)?;
     let deadline = crate::runtime::deadline_after(owner.settings.control_timeout());
     let status = durable
         .store
@@ -182,6 +176,19 @@ pub(in crate::service) async fn cancel_snapshot(
     }
     durable.signals.settled(id);
     Ok(cancel_outcome(status))
+}
+
+/// 取消写入的结果按记录的声明编码，读结果的 handle 据此核对类型。
+pub(in crate::service) fn cancelled_result(
+    task_type: &StoredTaskType,
+) -> Result<bytes::Bytes, TaskControlError> {
+    let result = StoredResult {
+        kind: task_type.kind,
+        version: task_type.version,
+        outcome: StoredOutcome::Cancelled,
+    };
+    crate::codec::encode_bounded(&result, crate::MIN_ENCODED_RESULT_BYTES)
+        .map_err(|_| TaskControlError::Storage(TaskStoreError::InvalidRecord))
 }
 
 fn cancel_outcome(status: TaskStatus) -> CancelOutcome {

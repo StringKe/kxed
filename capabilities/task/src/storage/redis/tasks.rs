@@ -1,9 +1,9 @@
-use super::claim::{quarantined, ClaimRounds};
+use super::claim::ClaimRounds;
 use super::{commit, lease, record, retention, scripts, RedisTaskStore};
 use crate::storage::{
-    lease_ms, ClaimedTasks, ControlKind, ControlRow, Inspection, StoredTask, TaskAdmission,
-    TaskCheckpoint, TaskClaim, TaskLease, TaskLeaseSnapshot, TaskStore, TaskStoreError,
-    MAX_STORED_TASK_BYTES, MAX_STORE_CLAIM_BATCH,
+    lease_ms, ClaimedTasks, ControlKind, ControlRow, Inspection, StoredTask, StoredTaskType,
+    TaskAdmission, TaskCheckpoint, TaskClaim, TaskLease, TaskLeaseSnapshot, TaskStore,
+    TaskStoreError, MAX_STORED_TASK_BYTES, MAX_STORE_CLAIM_BATCH,
 };
 use crate::{TaskFuture, TaskId, TaskStatus};
 use bytes::Bytes;
@@ -190,21 +190,20 @@ impl TaskStore for RedisTaskStore {
         actor: Actor,
     ) -> TaskFuture<'_, Result<Option<TaskStatus>, TaskStoreError>> {
         Box::pin(async move {
-            if result.len() > MAX_STORED_TASK_BYTES {
-                return Err(TaskStoreError::InvalidRecord);
-            }
-            let request = json!({"id": id.to_string(), "retention": retention(duration)?, "by": self.by(&actor)?});
-            let value = self
-                .eval(&scripts::TASKS, "cancel", request, &[result])
+            let by = self.by(&actor)?;
+            self.cancel_record(id, result, &retention(duration)?, &by, false)
                 .await
-                .map_err(|error| commit(error, id))?;
-            if value.is_null() {
-                return Ok(None);
-            }
-            let (code, woken): (u8, Vec<String>) = value.convert().map_err(record::corrupt)?;
-            quarantined(&woken);
-            record::status(code).map(Some)
         })
+    }
+
+    fn cancel_pending(
+        &self,
+        targets: Vec<(StoredTaskType, Bytes)>,
+        limit: usize,
+        duration: Duration,
+        actor: Actor,
+    ) -> TaskFuture<'_, Result<(Vec<TaskId>, bool), TaskStoreError>> {
+        Box::pin(self.cancel_pending_records(targets, limit, duration, actor))
     }
 
     fn release(&self, token: TaskLease) -> TaskFuture<'_, Result<bool, TaskStoreError>> {

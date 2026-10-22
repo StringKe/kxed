@@ -97,7 +97,7 @@ fn task_show_and_cancel_work_by_id_and_reject_a_malformed_id() {
     assert_eq!(shown["name"], TASK, "{shown}");
     assert_eq!(shown["status"], "scheduled", "{shown}");
 
-    let cancelled = cli(&work, &["task", "cancel", &id, "--json"]);
+    let cancelled = cli(&work, &["task", "cancel", &id, "--force", "--json"]);
     cancelled.expect_code(0);
     let outcome = cancelled.json();
     assert_eq!(outcome["id"], id.as_str(), "{cancelled}");
@@ -106,7 +106,7 @@ fn task_show_and_cancel_work_by_id_and_reject_a_malformed_id() {
     let shown = cli(&work, &["task", "show", &id, "--json"]);
     shown.expect_code(0);
     assert_eq!(shown.json()["status"], "cancelled", "{shown}");
-    let again = cli(&work, &["task", "cancel", &id]);
+    let again = cli(&work, &["task", "cancel", &id, "--force"]);
     again.expect_code(0);
     assert!(again.stdout.contains("cancelled"), "{again}");
 

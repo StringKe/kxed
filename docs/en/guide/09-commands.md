@@ -127,7 +127,8 @@ Once the service process has put that charge into the dead letters, `cargo run -
 | `resident list` | Declared Residents, the messages each one handles and its limits |
 | `task list [--name <task>]` | Backlog in the shared storage per declaration; names stored but not declared in the binary are marked `undeclared` |
 | `task list --name <task> --max <COUNT>` | Backlog threshold check: prints this one declaration's backlog as usual and exits 1 when `unfinished` is above COUNT, 0 otherwise, so a cron job or monitor can alert on the exit code |
-| `task show <task>`, `task cancel <task>` | Look up and cancel a Task by its Task id |
+| `task show <task>`, `task cancel <task>` | Look up and cancel a Task by its Task id; `task cancel` is destructive |
+| `task cancel --all [--name <task>] [--queue <queue>]` | Cancels the Tasks that have not started (`scheduled` and `queued`), instead of an id; `--name` takes a declaration name, an alias or a legacy name in storage, `--queue` takes the queue's declarations, and both together intersect; running Tasks and the children of Map and MapReduce are left alone; at most 10000 per run, the output has `cancelled` and `more`, and when `more` is `true` the same command cancels the next batch |
 | `task list --foreign-format`, `task cancel --foreign-format` | List and cancel in bulk the unfinished records whose envelope format this binary cannot read; no process of this version runs them, see [SPEC section 7.7](../../SPEC.md#77-n1n1fabric-adapter-和-durability) |
 | `task dead list [--name <task>] [--limit <n>] [--after <cursor>] [--all]` | Lists dead letters; `--all` reads at most 10000 rows at a time, the result carries `next` when more remain, and `--all --after <next>` continues |
 | `task dead retry <id>…`, `task dead retry --all [--name <task>] [--after <cursor>]` | Replays dead letters, by ids or with `--all`; prints `old_id`, `new_id` and `error` with the number requeued as `retried`, and `--json` is `{items, next, retried}`; `--all` handles at most 10000 rows at a time, the result carries `next` when more remain, and `--all --after <next>` continues; when one row cannot be replayed the replayed rows are still listed and the command exits 1; when a storage error interrupts it, the replayed rows are printed first, then the error, and the command exits by that error (69 for unavailable storage) |
@@ -184,7 +185,7 @@ The global options apply to every command: `--json` prints the result as one JSO
 
 `--env`, `-v` and `-vv` apply to `serve` as well, and `-v` overrides `RUST_LOG`; `--json` and `--color` apply only to a command's result, and `serve` exits 64 when given either.
 
-A mistyped filter (`task list --name`, `task dead list/retry/purge --name`, the queue name of `task queue pause/resume/update`, `cron list --task`, `config show`, `auth session list/revoke/prune --guard`) exits 64 and lists the available names instead of printing an empty table; a removed declaration's name that still has records in storage is not a typo.
+A mistyped filter (`task list --name`, `--name` and `--queue` of `task cancel --all`, `task dead list/retry/purge --name`, the queue name of `task queue pause/resume/update`, `cron list --task`, `config show`, `auth session list/revoke/prune --guard`) exits 64 and lists the available names instead of printing an empty table; a removed declaration's name that still has records in storage is not a typo.
 
 Every list command that pages takes `--limit` with a default of 64 and a maximum of 256; pass `next` to `--after` when the result carries it, and a result without `next` is the last page.
 

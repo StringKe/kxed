@@ -31,6 +31,8 @@ mod tests;
 pub use backlog::TaskBacklog;
 pub(crate) use control::decode_typed;
 pub use control::maintenance::{Maintenance, MaintenanceError, MaintenanceSnapshot};
+pub use control::pending::PendingCancelReport;
+pub(crate) use control::pending::MAX_PENDING_CANCEL;
 pub use control::queues::{QueueControlError, QueueState};
 use control::LocalControl;
 #[cfg(feature = "fuzz")]

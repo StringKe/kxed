@@ -31,6 +31,7 @@ pub mod graph_service_support;
 pub mod limits;
 pub mod names;
 pub mod pause_scenario;
+pub mod pending;
 pub mod priority;
 pub mod retention;
 pub mod service_support;
@@ -107,6 +108,8 @@ macro_rules! contract_cases {
             limits::a_rate_window_moves_on_with_the_store_clock,
             limits::a_limited_claim_without_due_work_takes_no_slot,
             batch::batch_progress_counts_children_by_outcome,
+            pending::cancel_pending_leaves_running_roots_and_graph_children_alone,
+            pending::cancel_pending_pages_and_closes_a_queued_graph_root,
         );
     };
 }

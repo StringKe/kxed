@@ -137,7 +137,7 @@ impl SqlTaskStore {
             == 1)
     }
 
-    /// 取消由调用者写 updated_by_*，连带关闭的图子任务同样记为调用者。
+    /// 取消由调用者写 updated_by_*，连带关闭的图子任务同样记为调用者；只有状态码在 `states` 里的记录被取消。
     /// 在控制闸门排队、等池连接或等 BEGIN 时到期，取消语句还没发出，确定未写入；语句发出后的到期才是提交未知。
     pub(super) async fn cancel_record(
         &self,
@@ -146,6 +146,7 @@ impl SqlTaskStore {
         retention: Duration,
         actor: Actor,
         deadline: Option<Instant>,
+        states: std::ops::Range<i64>,
     ) -> Result<Option<TaskStatus>, TaskStoreError> {
         let by = self.audit.stamp(&actor)?;
         let permit = match (&self.control_gate, deadline) {
@@ -165,7 +166,7 @@ impl SqlTaskStore {
         let cancel = self.detach_until(
             async move {
                 store
-                    .cancel_within(transaction, id, result, retention, &by)
+                    .cancel_within(transaction, id, result, retention, &by, states)
                     .await
             },
             cutoff,
@@ -185,6 +186,7 @@ impl SqlTaskStore {
         result: Bytes,
         retention: Duration,
         by: &Stamp,
+        states: std::ops::Range<i64>,
     ) -> Result<Option<TaskStatus>, TaskStoreError> {
         let statement = self
             .terminal(
@@ -195,7 +197,7 @@ impl SqlTaskStore {
             )?
             .cond_where(self.by_id(id))
             .and_where(Expr::col("format_version").eq(FORMAT))
-            .and_where(Expr::col("state").is_in(0_i64..6))
+            .and_where(Expr::col("state").is_in(states))
             .to_owned();
         let updated = transaction
             .execute(&statement)

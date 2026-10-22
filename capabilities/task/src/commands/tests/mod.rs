@@ -12,6 +12,8 @@ use serde_json::json;
 
 #[cfg(feature = "storage-sqlite")]
 mod foreign;
+#[cfg(feature = "storage-sqlite")]
+mod pending;
 
 fn no_op(_: &TaskService) -> Result<(), TaskRegisterError> {
     Ok(())

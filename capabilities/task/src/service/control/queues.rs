@@ -180,7 +180,7 @@ impl TaskService {
     }
 
     /// 已注册、已配置或声明过的队列名，`default` 总在其中；写错的名字在写入控制行之前被拒绝。
-    fn known_queue(&self, name: &str) -> Result<(), QueueControlError> {
+    pub(crate) fn known_queue(&self, name: &str) -> Result<(), QueueControlError> {
         let mut known: BTreeSet<String> = self
             .inner
             .runtime

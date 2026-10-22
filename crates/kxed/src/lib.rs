@@ -234,9 +234,9 @@ pub mod task {
     pub use kxed_task::{
         CancelOutcome, DeadCensus, DeadLetter, DeadLetterCursor, DeadLetterFailure, DeadLetterPage,
         DeadLetterQuery, DeadLetterReplay, ParseDeadLetterCursorError, ParseTaskIdError,
-        ResultReadError, Submit, TaskBacklog, TaskControlError, TaskFailure, TaskHandle, TaskId,
-        TaskInfo, TaskKeyError, TaskLookupError, TaskOutcome, TaskOutputError, TaskResult,
-        TaskService, TaskStatus, TaskStatusError, TaskSubmitError,
+        PendingCancelReport, ResultReadError, Submit, TaskBacklog, TaskControlError, TaskFailure,
+        TaskHandle, TaskId, TaskInfo, TaskKeyError, TaskLookupError, TaskOutcome, TaskOutputError,
+        TaskResult, TaskService, TaskStatus, TaskStatusError, TaskSubmitError,
     };
     pub use kxed_task::{
         CronCancelOutcome, CronControlError, CronHandle, CronLookupError, CronMisfire,

@@ -8,8 +8,8 @@ use serde::Deserialize;
 use std::collections::BTreeMap;
 
 /// ready 集合按 (声明, 优先级) 分开，优先级取值见 `common.lua` 的 `ready_key`。
-const PRIORITIES: [i8; 3] = [-1, 0, 1];
-const STATUS_PAGE: u64 = 512;
+pub(super) const PRIORITIES: [i8; 3] = [-1, 0, 1];
+pub(super) const STATUS_PAGE: u64 = 512;
 const DEAD_PAGE: u64 = 512;
 /// 下标与 `common.lua` 的状态码一致：0 到 5 是未结束的状态。
 const UNFINISHED: [TaskStatus; 6] = [
@@ -22,11 +22,11 @@ const UNFINISHED: [TaskStatus; 6] = [
 ];
 
 #[derive(Deserialize)]
-struct Declared {
+pub(super) struct Declared {
     #[serde(with = "key_text")]
-    kind: u64,
-    name: String,
-    version: u32,
+    pub(super) kind: u64,
+    pub(super) name: String,
+    pub(super) version: u32,
 }
 
 impl RedisTaskStore {
@@ -171,7 +171,9 @@ impl RedisTaskStore {
     }
 
     /// 有未结束记录的声明：声明本身、ready 集合的总条数与 ready 键用的声明哈希。
-    async fn declarations(&self) -> Result<Vec<(Declared, u64, String)>, TaskStoreError> {
+    pub(super) async fn declarations(
+        &self,
+    ) -> Result<Vec<(Declared, u64, String)>, TaskStoreError> {
         let rows: Vec<(String, u64, String)> = self
             .eval(&scripts::TASKS, "census", serde_json::json!({}), &[])
             .await?

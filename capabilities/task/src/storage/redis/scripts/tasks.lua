@@ -58,6 +58,8 @@ if op == 'cancel' then
     if not record or not visible(record) then return false end
     effective(record)
     if record.state >= 6 then return {record.state, woken_corrupt} end
+    -- 批量取消只动还没被领取的记录；图 child 由 root 的结算关闭。
+    if request.pending and (record.state > 1 or record.parent) then return {record.state, woken_corrupt} end
     local expires = add(now_text, request.retention)
     local graph, graph_audit = graph_closure(record, 8, expires, request.by)
     settle(record, 8, ARGV[3], expires, stamp(task_key(record.id), request.by))
@@ -88,6 +90,18 @@ if op == 'census_states' then
         if record and record.state < 6 then counts[record.state + 1] = counts[record.state + 1] + 1 end
     end
     return {counts, #ids}
+end
+
+-- 与 census_states 同样按排名分页，列出 Scheduled 与 Queued、不是图 child 的记录 id，供批量取消挑候选。
+if op == 'pending' then
+    local found = {}
+    local key = base .. ':ready:' .. request.declaration .. ':' .. tostring(request.priority)
+    local ids = redis.call('ZRANGE', key, request.start, request.start + request.count - 1)
+    for _, id in ipairs(ids) do
+        local record = load(task_key(id))
+        if record and record.state < 2 and not record.parent then table.insert(found, id) end
+    end
+    return {found, #ids}
 end
 
 -- 与 census_states 同样按排名分页，列出输入首字节不在 readable 里的未结束记录：{id, 状态码, 格式号}。
