@@ -559,19 +559,27 @@ let accounts = FlyAccountPlugin::seaorm("/account", "/t/{tenant}/orders")?
 
 ### 模拟登录
 
-用户管理页每行有「以此用户身份」（英文 Act as this user），只给调用者自己以外、启用中的账户，链到 `{base}/impersonate?user=<id>` 的确认页；`FlyAccounts::users_resource` 在 `fly-seaorm` 下接好它，自己构造时写 `UsersResource::with_impersonation(path)`。目标的安全戳从 Fly 的 SeaORM 账户表读出，没有这张表的宿主不给这个动作，确认页与提交都是 403。准入不看按钮：确认页与提交都经应用登记的 `Policy<AuthPrincipal>` 对 `"impersonate"` 判定，没有登记时 500 `policy_not_registered`：
+用户管理页每行有「以此用户身份」（英文 Act as this user），只给调用者自己以外、启用中、不在 `Operators` 登记的运维角色里的账户，链到 `{base}/impersonate?user=<id>` 的确认页；开了它的列表与详情每次另读一次运维租户的成员。`FlyAccounts::users_resource` 在 `fly-seaorm` 下接好它，自己构造时写 `UsersResource::with_impersonation(path)`。目标的安全戳从 Fly 的 SeaORM 账户表读出，没有这张表的宿主不给这个动作，确认页与提交都是 403。
 
-<!-- 不编译：片段在 main 里，App 的其余装配与 Operators 的取法见上文 -->
+准入不看按钮：确认页与提交都经应用登记的 `Policy<AuthPrincipal>` 对 `"impersonate"` 判定，没有登记时 500 `policy_not_registered`。Policy 要同时约束操作者与目标：运维角色彼此平级，只判操作者时任何一个运维都能模拟另一个运维或租户所有者，等于取得对方的全部权限：
+
+<!-- 不编译：片段在 main 里，Staff 是应用自己的账户角色查询，is_privileged 回答目标是否运维或角色不低于操作者 -->
 ```rust,ignore
-struct Impersonation;
+struct Impersonation(Staff);
 
 impl Policy<AuthPrincipal> for Impersonation {
-    async fn check(&self, who: &Identity, grants: &Grants, action: &str, _: &AuthPrincipal) -> Decision {
-        (action == "impersonate" && who.tenant() == Some("ops") && grants.has_role("operator")).into()
+    async fn check(&self, who: &Identity, grants: &Grants, action: &str, target: &AuthPrincipal) -> Decision {
+        if action != "impersonate" || who.tenant() != Some("ops") || !grants.has_role("operator") {
+            return Decision::Deny;
+        }
+        match self.0.is_privileged(&target.subject).await {
+            Ok(privileged) => (!privileged).into(),
+            Err(_) => Decision::Unavailable,
+        }
     }
 }
 
-App::new().policy::<AuthPrincipal>(Impersonation);
+App::new().policy::<AuthPrincipal>(Impersonation(staff));
 ```
 
 | 条件 | 结局 |
@@ -580,9 +588,9 @@ App::new().policy::<AuthPrincipal>(Impersonation);
 | Policy 拒绝、当前已在模拟、目标是自己 | 403 结论页，登录不变 |
 | 目标不存在或已停用 | 404 |
 | 模拟期间 | 每个 Panel 页面内容区最上方有警示横幅「你正以 {名字} 的身份操作，修改记在你自己的账户名下」，带「退出模拟」链到 `{base}/stop-impersonating` 的确认页；`AccountLinks::stop_impersonating` 是它的地址 |
-| 退出模拟 | 换回操作者的登录与原来所在的租户；操作者在模拟期间被停用或改密时这次登录结束，要重新登录 |
+| 退出模拟 | 撤销模拟记录，把进入模拟前操作者自己的那条认证记录绑回这个 cookie，租户、到期时刻、「记住我」与 abilities 都不变，不签发新记录；那条记录已被撤销、过期，或操作者被停用、改密时这次登录结束，要重新登录 |
 
-模拟期间授权按目标账户判定。审计列、认证事件与 Fly 资源写入记的操作者是真实操作者：HTTP 请求经 `Identity::impersonator()`，Livecell 页面经 `Viewer::impersonator()`，跨节点转发随头部带过去。成员页写的 `kxed::livecell::admin` 日志按页面上的调用者记，模拟期间是被模拟的账户。目标或操作者改密、停用、被撤销后模拟会话在下一次检查时结束，合同见 [AUTH 的模拟登录](AUTH.md#模拟登录)。
+模拟期间授权按目标账户判定。审计列、认证事件与 Fly 资源写入记的操作者是真实操作者：HTTP 请求经 `Identity::impersonator()`，Livecell 页面经 `Viewer::impersonator()`，跨节点转发随头部带过去。成员页写的 `kxed::livecell::admin` 日志按页面上的调用者记，模拟期间是被模拟的账户。目标或操作者改密、停用，目标被撤销，或操作者被 `revoke`（含 `fly user delete` 的撤销）后，模拟会话在下一次检查时结束，合同见 [AUTH 的模拟登录](AUTH.md#模拟登录)。
 
 ## 队列页与死信页
 

@@ -14060,13 +14060,13 @@ rg -n 'ResourceOperation::Delete\s*=>|match .*operation' -g '*.rs'
 
 引入提交：Unreleased
 
-认证记录为「记住我」与模拟登录追加了字段：`AuthPrincipal` 新增公开字段 `impersonator: Option<Box<AuthPrincipal>>`，`AuthSessionInfo` 新增 `impersonator: Option<String>` 与 `remember: bool`，`IdentityError` 新增变体 `NestedImpersonation`。记录 body 是 JSON，旧记录缺这几个字段时读回为 `None` 与 false，`kxed_auth_records` 不改列，不需要迁移语句。
+认证记录为「记住我」与模拟登录追加了字段：`AuthPrincipal` 新增 crate 内可见的模拟者字段（JSON 键 `impersonation`，读取用 `AuthPrincipal::impersonator()`），`AuthSessionInfo` 新增 `impersonator: Option<String>` 与 `remember: bool`，`IdentityError` 新增变体 `NestedImpersonation`。记录 body 是 JSON，旧记录缺这几个字段时读回为 `None` 与 false，`kxed_auth_records` 不改列，不需要迁移语句。
 
 | 改动 | 迁移 |
 |---|---|
-| 其他 crate 里不带 `..` 的 `AuthPrincipal { .. }`、`AuthSessionInfo { .. }` 结构体字面量不再编译 | `AuthPrincipal` 改用 `AuthPrincipal::new(subject)` 加 `with_tenant`、`with_security_stamp`；`AuthSessionInfo` 的字面量补 `remember: false, impersonator: None` |
+| 其他 crate 里的 `AuthPrincipal { .. }` 结构体字面量（含 `..` 补齐）与不带 `..` 的 `AuthSessionInfo { .. }` 字面量不再编译 | `AuthPrincipal` 改用 `AuthPrincipal::new(subject)` 加 `with_tenant`、`with_security_stamp`；`AuthSessionInfo` 的字面量补 `remember: false, impersonator: None` |
 | 自己实现 `AuthStore` 并按字段重建记录的存储，要保存并原样交回新字段 | 整体序列化 `StoredAuthSession` 的实现不用改；逐字段写列的实现加两列或改为保存 JSON body |
-| 滚动升级时旧版本进程读到模拟会话的记录，忽略 `impersonator`，把它当成目标账户的普通登录 | 先让全部进程升级到新版本，再开放模拟登录入口；回退前用 `auth session revoke` 撤销 `sessions(subject)` 里带 `impersonator` 的记录 |
+| 滚动升级时旧版本进程读到模拟会话的记录，忽略 `impersonation`，把它当成目标账户的普通登录 | 先让全部进程升级到新版本，再开放模拟登录入口；回退前用 `auth session revoke` 撤销 `sessions(subject)` 里带 `impersonator` 的记录 |
 | `match` `IdentityError` 时没写通配臂 | 它是 `#[non_exhaustive]`，跨 crate 的 `match` 已经带通配臂，不用改 |
 
 ```bash

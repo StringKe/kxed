@@ -259,7 +259,7 @@ impl PendingLogin {
             subject: self.subject,
             tenant: self.tenant,
             security_stamp: self.security_stamp,
-            impersonator: None,
+            impersonation: None,
         })
     }
 }

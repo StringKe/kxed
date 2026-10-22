@@ -303,16 +303,19 @@ cookie 本身的 SessionStore expiry 仍是独立上限。HTTP cookie 认证用�
 
 ## 模拟登录
 
-运维以另一个账户的身份进入（对应 Laravel 社区的 impersonate）：`AuthSessions::impersonate(&ctx, &session, target)` 在当前 cookie 上把本 guard 的登录换成 `target`，新记录的 `AuthPrincipal::impersonator` 存当前登录者的 principal，`AuthSessionInfo::impersonator` 存其账户 id；`stop_impersonating(&session)` 换回操作者的登录。两者都按 `login` 的顺序撤销旧记录、轮换 cookie ID 并发 `AuthEvent::LoggedIn`。
+运维以另一个账户的身份进入（对应 Laravel 社区的 impersonate）：`AuthSessions::impersonate(&ctx, &session, target)` 在当前 cookie 上签发目标账户的记录并轮换 cookie ID，操作者自己的记录不撤销而是搁置：它不再绑定任何 cookie，模拟记录里记着它的 id 与操作者的 principal（`AuthPrincipal::impersonator()` 读出，`AuthSessionInfo::impersonator` 是操作者的账户 id）。`stop_impersonating(&session)` 撤销模拟记录，把搁置的记录原样绑回这个 cookie。两者都发 `AuthEvent::LoggedIn`，退出另发目标的 `LoggedOut`。
 
 | 条件 | 结局 |
 | --- | --- |
-| 应用登记的 `Policy<AuthPrincipal>` 对动作 `"impersonate"` 给出 `Allow` | 换成目标账户；新记录不带「记住我」，期限取 `session_lifetime` 与当前登录剩余期限的较小者 |
+| 应用登记的 `Policy<AuthPrincipal>` 对动作 `"impersonate"` 给出 `Allow` | 换成目标账户；新记录不带「记住我」，期限取 `session_lifetime` 与操作者记录剩余期限的较小者 |
 | `Deny`、当前身份已是模拟会话、目标就是自己 | 403 `auth_impersonation_denied`，cookie 不变 |
 | `NotFound`、`Unavailable`、没有登记 `Policy<AuthPrincipal>` | 404 `not_found`、503 `authorization_unavailable`、500 `policy_not_registered` |
 | `ctx` 的身份不是这个 cookie 上本 guard 的登录 | 400 `auth_invalid_request` |
-| 目标或操作者改密、停用或换安全戳，目标被 `revoke` | validator 对目标与操作者各验一次，模拟会话在下一次认证时失效 |
-| `stop_impersonating` 时操作者已不成立 | 本 guard 退出并返回 `Unauthorized`，要重新登录 |
+| 目标改密、停用、换安全戳或被 `revoke` | 模拟记录在下一次认证时失效 |
+| 操作者改密、停用、换安全戳，或被 `revoke`（含 `RevokeScope::All` 与按搁置记录的 id、设备撤销） | 每次认证模拟记录时同时读搁置的记录并交给 validator，它失效或不存在时模拟会话随之失效 |
+| `stop_impersonating` | 不签发新记录：到期时刻、「记住我」、abilities 与租户都是进入模拟前的值；搁置的记录已不成立时本 guard 退出并返回 `Unauthorized` |
+
+搁置的记录在模拟期间随模拟会话的活动续期，不会因闲置期限先于模拟会话失效；它仍计入操作者的 `max_sessions_per_subject`。`login` 与 `issue_token` 拒绝带模拟者的 principal（`AuthError::Invalid`），模拟者只能经 `impersonate` 写入，伪造不出审计操作者。
 
 模拟期间 `Identity::impersonator()` 返回操作者，授权按目标账户判定；`Actor::from_identity` 取操作者，所以审计列、认证事件的 `actor` 与 `current_actor()` 记的都是真实操作者。`for_task()` 不带模拟者，Task 的提交者已记成操作者。Fly 用户管理页的「以此用户身份」见 [Fly 的模拟登录](FLY.md#模拟登录)。
 

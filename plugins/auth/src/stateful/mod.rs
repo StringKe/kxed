@@ -266,21 +266,48 @@ impl AuthSessions {
     }
 
     async fn is_principal_valid(&self, record: &StoredAuthSession) -> Result<bool, AuthError> {
-        let operator = record.as_impersonator();
-        let check = async {
-            let valid = ErasedValidator::is_valid(&*self.validator, record).await?;
-            match &operator {
-                Some(operator) if valid => {
-                    ErasedValidator::is_valid(&*self.validator, operator).await
-                }
-                _ => Ok(valid),
-            }
-        };
-        tokio::time::timeout(self.config.operation_timeout, check)
+        let check = ErasedValidator::is_valid(&*self.validator, record);
+        let valid = tokio::time::timeout(self.config.operation_timeout, check)
             .await
             .map_err(|_| {
                 AuthError::unavailable_detailed(UnavailableCause::ValidatorTimeout, &self.guard)
-            })?
+            })??;
+        match &record.principal.impersonation {
+            Some(impersonation) if valid => {
+                let operator = self.parked(impersonation).await?;
+                Ok(operator.is_some())
+            }
+            _ => Ok(valid),
+        }
+    }
+
+    /// 模拟会话搁置的操作者记录：撤销、过期或操作者被停用、换戳之后为 `None`，模拟会话随之失效。
+    /// 读的同时续期，操作者在模拟期间的活动也算他自己那条记录的活动，不因闲置期限提前失效。
+    pub(crate) async fn parked(
+        &self,
+        impersonation: &Impersonation,
+    ) -> Result<Option<StoredAuthSession>, AuthError> {
+        if !token::is_valid_id(&impersonation.session) {
+            return Ok(None);
+        }
+        let loaded = self.store.load(&impersonation.session, now()?, true);
+        let Some(record) = loaded.await? else {
+            return Ok(None);
+        };
+        let owned = record.info.guard == self.guard
+            && record.info.kind == AuthKind::Session
+            && record.principal.impersonation.is_none()
+            && record.principal.subject == impersonation.operator.subject;
+        if !owned {
+            return Ok(None);
+        }
+        let check = ErasedValidator::is_valid(&*self.validator, &record);
+        let valid = tokio::time::timeout(self.config.operation_timeout, check)
+            .await
+            .map_err(|_| {
+                AuthError::unavailable_detailed(UnavailableCause::ValidatorTimeout, &self.guard)
+            })??;
+        Ok(valid.then_some(record))
     }
 
     /// 调用方已用 `is_principal_valid` 校验过 record；这里不再调用验证器，避免一次签发触发两次账户查询。

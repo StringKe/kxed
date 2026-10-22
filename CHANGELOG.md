@@ -8,7 +8,7 @@
 
 - Fly 的 `AccountLinks` 新增字段 `stop_impersonating`（模拟登录横幅「退出模拟」的确认页地址），自己实现 `PanelAccess::account_links` 并写结构体字面量的应用补上这个字段。见 [fly-account-links-stop-impersonating](docs/UPGRADING.md#fly-account-links-stop-impersonating)。
 
-- 认证记录追加字段：`AuthPrincipal` 新增 `impersonator`，`AuthSessionInfo` 新增 `remember` 与 `impersonator`，`IdentityError` 新增 `NestedImpersonation`；不带 `..` 的结构体字面量不再编译，旧记录读回为 `None` 与 false，不改表；滚动升级期间旧进程把模拟会话当成目标账户的普通登录，全部升级后再开放模拟入口。见 [auth-record-fields](docs/UPGRADING.md#auth-record-fields)。
+- 认证记录追加字段：`AuthPrincipal` 新增 crate 内可见的模拟者字段（`impersonator()` 读取），`AuthSessionInfo` 新增 `remember` 与 `impersonator`，`IdentityError` 新增 `NestedImpersonation`；不带 `..` 的结构体字面量不再编译，旧记录读回为 `None` 与 false，不改表；滚动升级期间旧进程把模拟会话当成目标账户的普通登录，全部升级后再开放模拟入口。见 [auth-record-fields](docs/UPGRADING.md#auth-record-fields)。
 - session 存储为会话锁加了租约：`SqlSessionStore::migrate` 另建 `kxed_session_leases` 表，自己调用 `migrate` 的 `SessionPlugin::sql` 应用升级后要再执行一次；`SessionBackendOperation` 新增 `Lease` 与 `Release`，穷尽 `match` 要补分支。见 [session-block-leases](docs/UPGRADING.md#session-block-leases)。
 - Task 执行信封的最高格式由 6 升到 7，用来记下 `TaskCtx::checkpoint` 的业务进度：只有写过检查点的记录写格式 7，上一版 binary 读不懂它们，同一次发布就调用 `ctx.checkpoint` 时升级与回退都要先让在途 Task 跑完、停掉全部旧进程再整批替换；没有进度的记录仍写格式 6；前一个格式 6 照常读出，格式 5 的残留记录按读不懂的格式处理；SQL 表结构与 Redis 布局不变。见 [task-checkpoint-progress](docs/UPGRADING.md#task-checkpoint-progress)。
 - Livecell 的 `TopicAuthorizer::new` 改收 async 闭包，回调可以查库；mount 与每次 WebSocket 重连都 await 它，返回 `Err`、panic 或超时按拒绝处理，`allows` 改为 async。应用没有给 authorizer 而登记了 `App::channel` 规则时，页面 topic 按同一张规则表判定，与 `Ws::subscribe` 结论一致。见 [livecell-topic-authorizer-async](docs/UPGRADING.md#livecell-topic-authorizer-async)。
@@ -549,7 +549,7 @@
 
 - Fly 用户管理页的「以此用户身份」：`fly-seaorm` 下 `FlyAccounts::users_resource` 每行链到 `{base}/impersonate?user=<id>` 确认页，提交经 `AuthSessions::impersonate` 与应用的 `Policy<AuthPrincipal>`，无权 403；模拟期间 Panel 页面顶部有横幅，「退出模拟」经 `{base}/stop-impersonating` 换回操作者。`Viewer::impersonator()` 让 Livecell 页面写入与跨节点转发记真实操作者，`UsersResource::with_impersonation(path)` 给自己构造的用户页接上这个动作。见 [Fly 的模拟登录](docs/FLY.md#模拟登录)。
 
-- 模拟登录：`AuthSessions::impersonate(&ctx, &session, target)` 在当前 cookie 上换成目标账户并记下真实操作者，准入经应用登记的 `Policy<AuthPrincipal>` 对 `"impersonate"` 判定，无权与模拟会话再模拟都是 403 `auth_impersonation_denied`；`stop_impersonating(&session)` 换回操作者；`Identity::impersonator()` 返回操作者，审计列与认证事件记它；目标或操作者改密、停用、撤销后模拟会话失效。见 [AUTH 模拟登录](docs/AUTH.md#模拟登录)。
+- 模拟登录：`AuthSessions::impersonate(&ctx, &session, target)` 在当前 cookie 上换成目标账户并记下真实操作者，准入经应用登记的 `Policy<AuthPrincipal>` 对 `"impersonate"` 判定，无权与模拟会话再模拟都是 403 `auth_impersonation_denied`；`stop_impersonating(&session)` 把操作者进入模拟前那条认证记录原样绑回，不签发新记录；`Identity::impersonator()` 返回操作者，审计列与认证事件记它；目标或操作者改密、停用、被撤销后模拟会话失效。见 [AUTH 模拟登录](docs/AUTH.md#模拟登录)。
 
 - 认证事件：`AuthPlugin::with_observer(observer)` 登记 `AuthObserver`，`AuthEvent` 有 `LoggedIn`、`TokenIssued`、`LoginFailed`、`LoggedOut`、`Revoked` 与 `LoginRateLimited`，带 guard、账户 id 与发生时的操作者，不含密码、token 与 TOTP 码；事件进容量 1024 的有界队列由 plugin 受管 task 异步交给观察者，队列满时丢弃并计入 `kxed_auth_observer_drop_total`；`with_audit_log()` 把事件写进 `kxed_audit_log`（`kind = "auth"`）。见 [AUTH 认证事件](docs/AUTH.md#认证事件)。
 - Cache：`Cache::tags(&["user:7"])` 返回 `TaggedCache`，有 `get`、`insert`、`insert_with_ttl`、`get_or_compute_json`，`TaggedCache::invalidate()` 一次失效这些标签下的全部值；key 内嵌各标签的随机代次，memory 与 redis 结论一致，Redis 后端对所有进程立即生效。

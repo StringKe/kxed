@@ -60,8 +60,7 @@ impl AuthSessions {
                 idle_secs: idle,
                 remember: options.remember,
                 impersonator: principal
-                    .impersonator
-                    .as_ref()
+                    .impersonator()
                     .map(|operator| operator.subject.clone()),
             },
             principal,

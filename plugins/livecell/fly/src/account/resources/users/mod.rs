@@ -1,6 +1,7 @@
 //! 全站用户管理页：列表、按用户名开头搜索、开户、开通租户、停用与启用、重置密码、清除两步验证和删除。这些操作对账户所在的全部租户
 //! 都生效，所以只对运维租户里持有运维角色的调用者开放，租户管理员管自己的成员用 [`super::MembersResource`]。
 
+mod impersonation;
 mod presentation;
 mod provision;
 
@@ -19,7 +20,7 @@ use kxed_livecell_sdui::{
     cell_text, ComponentFuture, Infolist, PageLanguage, RecordPage, Schema, Table, TableQuery,
     TableState, Viewer,
 };
-use presentation::{value, CONFIRMED, DELETE, DISABLE, ENABLE, RESET_PASSWORD, RESET_TWO_FACTOR};
+use presentation::{CONFIRMED, DELETE, DISABLE, ENABLE, RESET_PASSWORD, RESET_TWO_FACTOR};
 use serde_json::Value;
 use std::future::Future;
 use std::marker::PhantomData;
@@ -81,16 +82,6 @@ impl<R: TenantRoles> UsersResource<R> {
             impersonate: None,
             roles: PhantomData,
         })
-    }
-
-    /// 每行加「以此用户身份」，链到 `path?user=<id>` 的确认页；调用者自己与停用的账户没有这个动作。确认页由宿主挂载并经 Policy 准入。
-    pub fn with_impersonation(mut self, path: impl Into<Arc<str>>) -> Self {
-        self.impersonate = Some(path.into());
-        self
-    }
-
-    fn value(&self, account: &AccountRecord, actor: i64) -> Value {
-        value(account, actor, self.impersonate.as_deref())
     }
 
     /// 返回调用者的账户 id；角色被撤销后，最迟在近期读数过期后页面不再显示，写入则立即被拒。
@@ -261,10 +252,11 @@ impl<R: TenantRoles> ResourceContract for UsersResource<R> {
                 (rows.await?, username_cursor as Cursor)
             }
         };
+        let operators = self.operator_ids().await?;
         let rows = rows
             .into_iter()
             .map(|account| {
-                let row = (account.id, self.value(&account, actor));
+                let row = (account.id, self.value(&account, actor, &operators));
                 self.rows.put(account.id, Some(account));
                 row
             })
@@ -274,7 +266,9 @@ impl<R: TenantRoles> ResourceContract for UsersResource<R> {
 
     async fn find(&self, viewer: &Viewer, id: &i64) -> Result<Value, ResourceError> {
         let actor = self.require_operator(viewer, Read::Recent).await?;
-        Ok(self.value(&self.account(*id, Read::Recent).await?, actor))
+        let operators = self.operator_ids().await?;
+        let account = self.account(*id, Read::Recent).await?;
+        Ok(self.value(&account, actor, &operators))
     }
 
     async fn create(&self, viewer: &Viewer, data: &Value) -> Result<i64, ResourceError> {

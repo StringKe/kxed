@@ -3,7 +3,7 @@
 
 use kxed_core::audit::{current_actor, within_actor, Actor};
 use kxed_core::plugin::{PluginResult, PluginStopToken};
-use kxed_core::{AppErr, GuardName, StatusCode};
+use kxed_core::{catch_handler_panic, AppErr, GuardName, StatusCode};
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -208,10 +208,25 @@ pub(crate) async fn dispatch(
         };
         for observer in &observers {
             let observed = within_actor(event.actor().clone(), observer.observe(&event));
+            // 应用观察者的 panic 不能结束这个受管 task，否则 plugin 被判不健康、admission 随之关闭。
+            let observed = catch_handler_panic("callback", observed);
             let result = tokio::select! {
                 biased;
                 _ = stop.cancelled() => return Ok(()),
                 result = observed => result,
+            };
+            let result = match result {
+                Ok(result) => result,
+                Err(panic) => {
+                    tracing::warn!(
+                        target: "kxed::auth",
+                        action = event.action(),
+                        guard = %event.guard(),
+                        location = panic.location.as_deref().unwrap_or_default(),
+                        "auth observer panicked"
+                    );
+                    continue;
+                }
             };
             if let Err(error) = result {
                 tracing::warn!(

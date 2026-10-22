@@ -86,13 +86,29 @@ impl AuthSessions {
         principal: AuthPrincipal,
         options: LoginOptions,
     ) -> Result<AuthSessionInfo, AuthError> {
+        if principal.impersonation.is_some() {
+            return Err(AuthError::Invalid);
+        }
+        self.establish(session, principal, options, false).await
+    }
+
+    /// `park` 时 cookie 上原来的记录不撤销，留给模拟会话退出时绑回；否则与登录一样先撤销它。
+    pub(super) async fn establish(
+        &self,
+        session: &Session,
+        principal: AuthPrincipal,
+        options: LoginOptions,
+        park: bool,
+    ) -> Result<AuthSessionInfo, AuthError> {
         self.binding()?;
         let mut record = self.prepare(principal, AuthKind::Session, &options)?;
         if !self.is_principal_valid(&record).await? {
             self.login_failed(Some(&record.principal.subject));
             return Err(AuthError::Unauthorized);
         }
-        self.revoke_cookie_record(session).await?;
+        if !park {
+            self.revoke_cookie_record(session).await?;
+        }
         self.reset(session).await?;
         let mut issuance = Issuance::new(self, &record).with_cookie(session);
         let result = async {

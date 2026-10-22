@@ -2,7 +2,7 @@
 
 use crate::{
     AuthError, AuthEvent, AuthObserver, AuthPlugin, AuthPrincipal, AuthSessionValidator,
-    AuthSessions, LoginOptions, MemoryAuthStore, RevokeScope, StoredAuthSession,
+    AuthSessions, AuthStore, LoginOptions, MemoryAuthStore, RevokeScope, StoredAuthSession,
 };
 use kxed_core::access::{Decision, Grants, Policy, PolicyRegistry};
 use kxed_core::audit::{current_actor, within_request, Actor};
@@ -13,6 +13,8 @@ use kxed_plugin_session::{MemorySessionStore, Session, SessionPlugin, SessionRec
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use tokio::sync::mpsc;
+
+mod revocation;
 
 /// 只有 `root` 能模拟别人。
 struct OnlyRoot;
@@ -82,6 +84,10 @@ struct Fixture {
 
 impl Fixture {
     async fn new() -> Self {
+        Self::with_store(MemoryAuthStore::new(64).unwrap()).await
+    }
+
+    async fn with_store(store: impl AuthStore) -> Self {
         let stamps = Arc::new(Stamps::default());
         let cookies = MemorySessionStore::new(64, 64);
         let (sender, events) = mpsc::unbounded_channel();
@@ -91,7 +97,7 @@ impl Fixture {
             .plugin(SessionPlugin::backend(cookies.clone()))
             .plugin(
                 AuthPlugin::new()
-                    .with_store(MemoryAuthStore::new(64).unwrap(), stamps.clone())
+                    .with_store(store, stamps.clone())
                     .with_sessions()
                     .with_observer(Events(sender)),
             )
@@ -111,12 +117,13 @@ impl Fixture {
     }
 
     async fn signed_in(&self, subject: &str) -> Session {
+        self.signed_in_with(subject, LoginOptions::default()).await
+    }
+
+    async fn signed_in_with(&self, subject: &str, options: LoginOptions) -> Session {
         let session = Session::new(None, self.records.clone(), None);
         let principal = self.stamps.principal(subject);
-        self.auth
-            .login(&session, principal, LoginOptions::default())
-            .await
-            .unwrap();
+        self.auth.login(&session, principal, options).await.unwrap();
         self.next_request(&session)
     }
 
@@ -168,7 +175,11 @@ fn refused(result: Result<Session, AppErr>) -> (u16, String) {
 #[tokio::test]
 async fn impersonating_switches_the_cookie_and_records_the_real_operator() {
     let mut fixture = Fixture::new().await;
-    let root = fixture.signed_in("root").await;
+    let remembered = LoginOptions {
+        remember: true,
+        ..LoginOptions::default()
+    };
+    let root = fixture.signed_in_with("root", remembered).await;
     assert_eq!(fixture.logged_in().await.subject(), Some("root"));
     let acting = fixture.impersonate(&root, "alice").await.unwrap();
     let identity = fixture.identity(&acting).await.unwrap();
@@ -176,7 +187,12 @@ async fn impersonating_switches_the_cookie_and_records_the_real_operator() {
     assert_eq!(identity.impersonator().map(Identity::subject), Some("root"));
     let sessions = fixture.auth.sessions("alice").await.unwrap();
     assert_eq!(sessions[0].impersonator.as_deref(), Some("root"));
-    assert!(fixture.auth.sessions("root").await.unwrap().is_empty());
+    let parked = fixture.auth.sessions("root").await.unwrap();
+    assert_eq!(
+        parked.len(),
+        1,
+        "the operator's own record is parked, not revoked"
+    );
 
     let operator = Actor::new("user", "root").unwrap();
     let event = fixture.logged_in().await;
@@ -189,7 +205,13 @@ async fn impersonating_switches_the_cookie_and_records_the_real_operator() {
     let back = within_request(request, stop).await.unwrap();
     let event = fixture.logged_in().await;
     assert_eq!((event.subject(), event.actor()), (Some("root"), &operator));
-    assert_eq!((back.subject.as_str(), back.impersonator), ("root", None));
+    // 活动续期只动 last_seen_at；记录、期限与「记住我」都是进入模拟之前那一条。
+    let kept = |info: &crate::AuthSessionInfo| (info.id.clone(), info.expires_at, info.remember);
+    assert_eq!(
+        kept(&back),
+        kept(&parked[0]),
+        "stopping rebinds the parked record"
+    );
     let restored = fixture.next_request(&acting);
     let identity = fixture.identity(&restored).await.unwrap();
     assert_eq!(
@@ -197,6 +219,11 @@ async fn impersonating_switches_the_cookie_and_records_the_real_operator() {
         ("root", None)
     );
     assert!(fixture.auth.sessions("alice").await.unwrap().is_empty());
+    let after = fixture.auth.sessions("root").await.unwrap();
+    assert_eq!(
+        after.iter().map(kept).collect::<Vec<_>>(),
+        [kept(&parked[0])]
+    );
     let stopped = fixture.auth.stop_impersonating(&restored).await;
     assert_eq!(stopped.map(|_| ()), Err(AuthError::Invalid));
     fixture.running.shutdown().await.unwrap();
@@ -244,37 +271,4 @@ async fn a_restamped_or_revoked_target_or_operator_ends_the_impersonation() {
     let stopped = fixture.auth.stop_impersonating(&acting).await;
     assert_eq!(stopped.map(|_| ()), Err(AuthError::Unauthorized));
     fixture.running.shutdown().await.unwrap();
-}
-
-/// 升级前写入的记录没有 `remember` 与 `impersonator`，读回为 false 与 `None`。
-#[test]
-fn a_record_written_before_impersonation_reads_back() {
-    let record = StoredAuthSession {
-        info: crate::AuthSessionInfo {
-            id: "a".repeat(32),
-            guard: kxed_core::GuardName::new("user").unwrap(),
-            subject: "alice".into(),
-            tenant: None,
-            kind: crate::AuthKind::Session,
-            device: String::new(),
-            abilities: vec!["*".into()],
-            created_at: 1_000,
-            expires_at: 1_060,
-            last_seen_at: 1_000,
-            idle_secs: 0,
-            remember: false,
-            impersonator: None,
-        },
-        principal: AuthPrincipal::new("alice"),
-        token_hash: None,
-        cookie_id: None,
-    };
-    let mut json = serde_json::to_value(&record).unwrap();
-    let info = json["info"].as_object_mut().unwrap();
-    info.remove("remember");
-    info.remove("impersonator");
-    assert!(json["principal"].get("impersonator").is_none());
-    let read: StoredAuthSession = serde_json::from_value(json).unwrap();
-    assert_eq!((read.info.remember, read.info.impersonator), (false, None));
-    assert!(read.principal.impersonator.is_none());
 }

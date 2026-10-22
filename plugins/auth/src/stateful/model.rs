@@ -9,10 +9,17 @@ pub struct AuthPrincipal {
     pub subject: String,
     pub tenant: Option<String>,
     pub security_stamp: Option<String>,
-    /// 模拟登录的真实操作者，只由 `AuthSessions::impersonate` 写入；validator 对它与 `subject` 各验一次，
-    /// 任一方改密、停用或换戳都让模拟会话失效。升级前的记录读回为 `None`。
+    /// 只由 `AuthSessions::impersonate` 写入，`login` 与 `issue_token` 拒绝带它的 principal，应用伪造不出模拟者。
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub impersonator: Option<Box<AuthPrincipal>>,
+    pub(crate) impersonation: Option<Impersonation>,
+}
+
+/// 模拟会话记下的真实操作者与他被搁置的那条认证记录：撤销操作者让这条记录消失，模拟会话随之失效；
+/// 退出模拟把它原样绑回 cookie，期限、「记住我」与 abilities 都不变。
+#[derive(Clone, Serialize, Deserialize)]
+pub(crate) struct Impersonation {
+    pub(crate) operator: Box<AuthPrincipal>,
+    pub(crate) session: String,
 }
 
 impl AuthPrincipal {
@@ -21,8 +28,15 @@ impl AuthPrincipal {
             subject: subject.into(),
             tenant: None,
             security_stamp: None,
-            impersonator: None,
+            impersonation: None,
         }
+    }
+
+    /// 模拟会话的真实操作者；普通登录为 `None`。
+    pub fn impersonator(&self) -> Option<&AuthPrincipal> {
+        self.impersonation
+            .as_ref()
+            .map(|impersonation| &*impersonation.operator)
     }
 
     pub fn with_tenant(mut self, tenant: impl Into<String>) -> Self {
@@ -52,9 +66,9 @@ impl AuthPrincipal {
         {
             return Err(AuthError::Invalid);
         }
-        match &self.impersonator {
+        match self.impersonator() {
             Some(operator)
-                if operator.impersonator.is_some() || operator.subject == self.subject =>
+                if operator.impersonation.is_some() || operator.subject == self.subject =>
             {
                 Err(AuthError::Invalid)
             }
@@ -73,7 +87,7 @@ impl fmt::Debug for AuthPrincipal {
                 "security_stamp",
                 &self.security_stamp.as_ref().map(|_| "[REDACTED]"),
             )
-            .field("impersonator", &self.impersonator)
+            .field("impersonator", &self.impersonator())
             .finish()
     }
 }
@@ -182,7 +196,7 @@ impl StoredAuthSession {
         if let Some(tenant) = &self.principal.tenant {
             identity = identity.with_tenant(tenant.as_str()).map_err(corrupt)?;
         }
-        if let Some(operator) = &self.principal.impersonator {
+        if let Some(operator) = self.principal.impersonator() {
             let mut real = Identity::new(
                 self.info.guard.clone(),
                 operator.subject.as_str(),
@@ -197,17 +211,6 @@ impl StoredAuthSession {
         identity
             .with_auth_session(self.info.id.as_str())
             .map_err(corrupt)
-    }
-
-    /// 以操作者的账户状态交给 validator 的同一条记录：模拟期间操作者被停用或换戳，模拟会话随之失效。
-    pub(super) fn as_impersonator(&self) -> Option<Self> {
-        let operator = self.principal.impersonator.as_deref()?;
-        let mut record = self.clone();
-        record.info.subject = operator.subject.clone();
-        record.info.tenant = operator.tenant.clone();
-        record.info.impersonator = None;
-        record.principal = operator.clone();
-        Some(record)
     }
 }
 

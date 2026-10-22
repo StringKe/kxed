@@ -24,6 +24,9 @@ impl AuthSessions {
         principal: AuthPrincipal,
         options: LoginOptions,
     ) -> Result<IssuedToken, AuthError> {
+        if principal.impersonation.is_some() {
+            return Err(AuthError::Invalid);
+        }
         let mut record = self.prepare(principal, AuthKind::Token, &options)?;
         if !self.is_principal_valid(&record).await? {
             self.login_failed(Some(&record.principal.subject));

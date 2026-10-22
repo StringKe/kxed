@@ -196,6 +196,44 @@ async fn a_slow_observer_does_not_hold_up_sign_in_and_a_full_queue_drops() {
     fixture.running.shutdown().await.unwrap();
 }
 
+/// 观察者 panic 只写 warn：分发 task 不退出，后面的事件照常送达，plugin 仍然就绪。
+#[tokio::test]
+async fn a_panicking_observer_does_not_stop_the_dispatch() {
+    struct Fragile(mpsc::UnboundedSender<String>);
+    impl AuthObserver for Fragile {
+        async fn observe(&self, event: &AuthEvent) -> Result<(), AppErr> {
+            let subject = event.subject().unwrap_or_default().to_owned();
+            assert_ne!(subject, "mallory", "observer bug");
+            let _ = self.0.send(subject);
+            Ok(())
+        }
+    }
+    let (sender, mut seen) = mpsc::unbounded_channel();
+    let mut running = PluginHarness::new()
+        .config_override("audit.actor_id_type", "varchar")
+        .plugin(
+            AuthPlugin::new()
+                .with_store(MemoryAuthStore::new(4).unwrap(), accepting())
+                .with_observer(Fragile(sender)),
+        )
+        .boot()
+        .await
+        .unwrap();
+    let auth = running.state::<AuthSessions>().unwrap();
+    for subject in ["mallory", "alice"] {
+        let principal = AuthPrincipal::new(subject);
+        auth.issue_token(principal, LoginOptions::default())
+            .await
+            .unwrap();
+    }
+    let delivered = tokio::time::timeout(EVENT_LIMIT, seen.recv())
+        .await
+        .unwrap();
+    assert_eq!(delivered.as_deref(), Some("alice"));
+    assert!(running.readiness().is_ready(), "the plugin stays healthy");
+    running.shutdown().await.unwrap();
+}
+
 /// 观察者以事件的操作者运行：登录成功的事件里，它看到的 `current_actor()` 是登录的账户。
 #[tokio::test]
 async fn the_observer_runs_as_the_event_actor() {

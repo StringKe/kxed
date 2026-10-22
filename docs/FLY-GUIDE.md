@@ -1094,7 +1094,7 @@ let id = accounts.register(&session, ctx.client_ip(), &signup.username, &signup.
 
 两页的规则见 [Fly 合同的内置成员页与用户管理页](FLY.md#内置成员页与用户管理页)，接线示例是 [`examples/fly-tenant/src/main.rs`](../examples/fly-tenant/src/main.rs)。
 
-用户管理页每行另有「以此用户身份」，运维排查某个用户看到的页面时用它。它只在应用登记了 `Policy<AuthPrincipal>` 并对 `"impersonate"` 放行时生效：在 `App::new()` 上加 `.policy::<AuthPrincipal>(..)`，规则写「当前租户是 `ops` 且角色是 `operator`」，写法见 [Fly 合同的模拟登录](FLY.md#模拟登录)。没有登记时点进去是 500 `policy_not_registered`。模拟期间每个后台页面顶部有横幅，「退出模拟」回到运维自己的账户，期间的修改在审计列里记在运维名下。
+用户管理页每行另有「以此用户身份」，运维排查某个用户看到的页面时用它。它只在应用登记了 `Policy<AuthPrincipal>` 并对 `"impersonate"` 放行时生效：在 `App::new()` 上加 `.policy::<AuthPrincipal>(..)`，规则同时约束两头：操作者当前租户是 `ops` 且角色是 `operator`，目标不是运维也不是角色更高的账户，否则任何一个运维都能借它取得别的运维的全部权限；运维账户那一行不出这个动作。写法见 [Fly 合同的模拟登录](FLY.md#模拟登录)。没有登记时点进去是 500 `policy_not_registered`。模拟期间每个后台页面顶部有横幅，「退出模拟」回到运维自己的账户，期间的修改在审计列里记在运维名下。
 
 运维还要在后台看 Task 积压、暂停与恢复队列、重放与清除死信时，再写一个应用 plugin，在 `main` 里排在 `.plugin(accounts)` 之后注册：它在 start 里从 AppState 取 `Arc<dyn QueueAdmin>`、`FlyAccounts` 与 `LivecellRuntime`，用 `FlyAccounts::operators()` 读出的运维范围与 `member_role_of` 构造 `QueuesResource` 与 `DeadLettersResource`，交给 `Panel::new("ops", "/ops", accounts)`。回调 `with_panels` 拿不到 AppState，所以这两页不写在回调里。olivia 当前租户是 `ops` 时打开 `/ops/queues` 与 `/ops/dead-letters`，其他人打开得到 403 结果页。plugin 的完整写法与两页的规则见 [Fly 合同的队列页与死信页](FLY.md#队列页与死信页)。
 
