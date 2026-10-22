@@ -26,6 +26,7 @@ impl AuthSessions {
     ) -> Result<IssuedToken, AuthError> {
         let mut record = self.prepare(principal, AuthKind::Token, &options)?;
         if !self.is_principal_valid(&record).await? {
+            self.login_failed(Some(&record.principal.subject));
             return Err(AuthError::Unauthorized);
         }
         let mut secret = [0_u8; 32];
@@ -44,6 +45,13 @@ impl AuthSessions {
         let result = self.persist(record, options.policy).await;
         issuance.settle(&result).await;
         result?;
+        self.events.emit(|actor| crate::AuthEvent::TokenIssued {
+            guard: self.guard.clone(),
+            subject: session.subject.clone(),
+            tenant: session.tenant.clone(),
+            device: session.device.clone(),
+            actor: self.issuer(actor, &session.subject),
+        });
         Ok(IssuedToken {
             token: token.into(),
             session,

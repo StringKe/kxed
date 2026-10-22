@@ -90,7 +90,7 @@ kxed 的业务表与框架内部表使用同一组审计列，记录每行由谁
 
 | 列 | 内容 |
 | --- | --- |
-| `kind` | `entity` 是实体变更；`auth` 留给认证事件，两类记录按它区分 |
+| `kind` | `entity` 是实体变更；`auth` 是 `AuthPlugin::with_audit_log()` 写入的认证事件，两类记录按它区分 |
 | `subject`、`subject_id` | 实体的表名与主键文本：单列主键是它的文本，复合主键是各列文本的 JSON 数组；`subject_id` 是 `VARCHAR(255)`，主键文本更长时写日志失败，整次写入回滚 |
 | `tenant_id` | 带 `#[tenant]` 的实体是行的租户列文本，其余实体为空串，读回为 `None` |
 | `action` | `update`、`delete`（软删除）、`restore`、`force_delete` |
@@ -105,6 +105,8 @@ kxed 的业务表与框架内部表使用同一组审计列，记录每行由谁
 不写历史的写法：`update_many_stamped`、`tenant::update_many_in`、`prune_deleted`，以及 `Entity::update(am).exec(db)`、`Entity::update(&ctx, am)?.exec(db)` 这类 SeaORM builder，它们不经过 `ActiveModelBehavior`。写成 `ActiveModelTrait::update(model, db)` 绕开了固有方法，仍写日志，但在连接池上各条语句分别提交。
 
 建表经迁移：`audit::history_migrations()` 并进应用 `Migrator::migrations()` 的最前面，与业务表在同一把迁移锁下执行，见 [SeaORM 插件的变更历史](../plugins/seaorm/README.md#变更历史)。
+
+认证事件的行由 `AuthPlugin::with_audit_log()` 写入：`subject` 是 guard 名，`subject_id` 是账户 id（用户名不存在的失败登录为空串），`tenant_id` 是登录或签发时的租户，`action` 是 `login`、`token_issued`、`login_failed`、`login_rate_limited`、`logout` 或 `revoke`，`changes` 记 `remember`、`device` 或撤销条数，`actor_type` 与 `actor_id` 是事件发生时的操作者；它们经异步队列写入，与认证记录的写入不在同一个事务里，见 [AUTH 认证事件](AUTH.md#认证事件)。
 
 ## 定期清理软删除行
 

@@ -12,6 +12,7 @@ const TIMEOUT_FAMILY: &str = "kxed_auth_store_timeout_total";
 const RENEW_FAMILY: &str = "kxed_auth_renew_failure_total";
 const EXHAUSTION_FAMILY: &str = "kxed_auth_store_pool_exhaustion_total";
 const SATURATION_FAMILY: &str = "kxed_auth_login_limit_saturation_total";
+const OBSERVER_DROP_FAMILY: &str = "kxed_auth_observer_drop_total";
 
 /// HTTP authentication stage 对一次请求给出的结果。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -172,7 +173,18 @@ impl AuthMetrics {
         ] {
             let _ = writeln!(output, "{SATURATION_FAMILY}{{limit=\"{limit}\"}} {value}");
         }
+        header(&mut output, OBSERVER_DROP_FAMILY);
+        let _ = writeln!(
+            output,
+            "{OBSERVER_DROP_FAMILY} {}",
+            Self::observer_drop_total()
+        );
         output
+    }
+
+    /// 进程内认证事件队列已满、没交给观察者就丢弃的事件数。
+    pub fn observer_drop_total() -> u64 {
+        crate::observer::drop_total()
     }
 
     /// 进程内 `with_accounts()` 账户表登录撞上账户维度额度（`ACCOUNT_LOGIN_QUOTA`）的请求数，指标的 `limit="account"`。
@@ -205,6 +217,7 @@ impl AuthMetrics {
             RENEW_FAMILY,
             EXHAUSTION_FAMILY,
             SATURATION_FAMILY,
+            OBSERVER_DROP_FAMILY,
         ] {
             header(&mut output, family);
         }
@@ -219,6 +232,7 @@ fn header(output: &mut String, family: &str) {
         TIMEOUT_FAMILY => "Authentication store operations that exceeded their timeout.",
         RENEW_FAMILY => "Authentication record renewals that failed while the request still succeeded.",
         SATURATION_FAMILY => "Sign-ins that hit the account-wide or two-factor failure limit, by limit.",
+        OBSERVER_DROP_FAMILY => "Authentication events dropped because the observer queue was full.",
         _ => "SqlAuthStore health probes answered by the probe connection because the pool was exhausted.",
     };
     let _ = writeln!(output, "# HELP {family} {help}");

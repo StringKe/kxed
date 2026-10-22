@@ -2,6 +2,7 @@ mod config;
 #[cfg(feature = "session")]
 mod cookie;
 mod error;
+mod events;
 mod issuance;
 mod model;
 mod prepare;
@@ -41,6 +42,7 @@ pub struct AuthSessions {
     validator: SharedValidator,
     connections: revoke_hook::RevokeHook,
     server_checks: Arc<server_checks::ServerChecks>,
+    pub(crate) events: crate::observer::AuthEvents,
     #[cfg(feature = "session")]
     cookie: Option<cookie::CookieBinding>,
     /// 回原页排除的账户路由，含本 guard 的登录页；AuthPlugin 启动时按登记的登录页填入。
@@ -84,6 +86,7 @@ impl AuthSessions {
             validator,
             connections: revoke_hook::RevokeHook::default(),
             server_checks: Arc::default(),
+            events: Default::default(),
             #[cfg(feature = "session")]
             cookie: None,
             #[cfg(feature = "session")]
@@ -192,25 +195,6 @@ impl AuthSessions {
             .valid_record(id, false)
             .await?
             .map(|record| record.info))
-    }
-
-    pub async fn revoke(&self, subject: &str, scope: RevokeScope) -> Result<u64, AuthError> {
-        let audit = self.audit(None)?;
-        let revoked = self.store.revoke(subject, scope.clone(), &audit).await?;
-        self.connections.after_revoke(subject, &scope);
-        Ok(revoked)
-    }
-
-    pub async fn revoke_current(&self, identity: impl AsRef<Identity>) -> Result<bool, AuthError> {
-        let identity = identity.as_ref();
-        let id = identity.auth_session().ok_or(AuthError::Invalid)?;
-        if identity.guard() != &self.guard {
-            return Err(AuthError::Invalid);
-        }
-        Ok(self
-            .revoke(identity.subject(), RevokeScope::Session(id.to_owned()))
-            .await?
-            != 0)
     }
 
     pub async fn prune(&self, limit: usize) -> Result<u64, AuthError> {

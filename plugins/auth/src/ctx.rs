@@ -146,11 +146,10 @@ impl<C: AsRef<AppCtx> + ?Sized> AppCtxAuth for C {
 
 #[track_caller]
 fn two_factor_login_on(ctx: &AppCtx, sessions: &AuthSessions) -> Result<TwoFactorLogin, AppErr> {
-    Ok(TwoFactorLogin::bound(
-        ctx.signer()?,
-        sessions.guard(),
-        limiter(ctx)?,
-    ))
+    Ok(
+        TwoFactorLogin::bound(ctx.signer()?, sessions.guard(), limiter(ctx)?)
+            .observed(&sessions.events),
+    )
 }
 
 #[track_caller]

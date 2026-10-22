@@ -393,7 +393,7 @@ Livecell 页面写 `self.app.authorize(viewer, "update", &post).await?`，Fly Re
 ## 参考
 
 - [签名 URL、加密与 webhook](18-signing-webhooks.md)：`app.key`、签名链接、加密 cookie 与入站 webhook 验签
-- [`AUTH.md`](../AUTH.md)：浏览器 cookie 登录、JWT 与有状态 token 的边界、撤销合同
+- [`AUTH.md`](../AUTH.md)：浏览器 cookie 登录、JWT 与有状态 token 的边界、撤销合同；记录登录、失败、登出与撤销用 [认证事件](../AUTH.md#认证事件)：`AuthPlugin::with_observer` 登记观察者，`with_audit_log()` 写进 `kxed_audit_log`
 - [auth README 的未登录跳转](../../plugins/auth/README.md#服务端渲染页面的未登录跳转)：服务端渲染的 session 站点写 `AuthPlugin::with_login_page("/login")`，`required` 页面上未登录的浏览器导航 302 去登录页并带 `return_to`，JSON 请求仍是 401；未登录的浏览器打开登录页时认证层存下校验过的回跳地址，登录成功后 `take_intended` 取回，对应 Laravel 的 `redirect()->intended()`
 - [auth README 的 JSON 两步登录](../../plugins/auth/README.md#json-两步登录)：SPA 与移动端的密码加 TOTP 或恢复码登录，challenge 绑定安全戳，第二步按账户限次；账户在 Fly 时用 `ctx.fly_two_factor()?`，密码一步的两个分支与租户的取法见 [Fly 的账户与会话](../FLY.md#账户与会话)
 - [审计字段](../AUDIT.md)：操作者 id 与 `audit.actor_id_type`

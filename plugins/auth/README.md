@@ -546,6 +546,10 @@ TiDB 没有可查的集群标识，两个 TiDB 集群上的同名库按同样迁
 
 账户只挂在缺省 guard 上。运维用 `auth user` 与 `auth totp` 命令建、查看、停用、删除与恢复账户，见 [运维命令](#运维命令)。`migrate fresh` 只删业务表，`kxed_users` 是 `kxed_` 前缀的框架表，不随它清空：注册账户的 seeder 要先 `find_by_username` 再 `register`，写法见 [迁移与演示数据](../../docs/guide/20-migrations.md#演示数据)。测试里用 `kxed::testing` 的 `TestApp::create_account(username, password)` 造账户，它返回带安全戳的 principal，直接交给 `acting_as`；不带安全戳的 `AuthPrincipal::new(..)` 会被账户表拒绝。
 
+### 认证事件
+
+`AuthPlugin::with_observer(observer)` 登记实现 `AuthObserver` 的观察者，登录、签发、失败、登出、撤销与限流各发一个 `AuthEvent`，经有界队列异步交给它；`with_audit_log()` 是写 `kxed_audit_log` 的现成观察者，要求注册 `SeaOrmPlugin`。时机、字段与丢弃计数见 [AUTH 认证事件](../../docs/AUTH.md#认证事件)。
+
 ## HTTP authentication
 
 middleware 接受可撤销 bearer token、已登录 cookie session 和显式开启的 JWT。JWT 使用固定 issuer、audience、algorithm 与 verification key 校验，再将 claims 编译为 `Identity`。JWT 保持无状态，`logout` 不撤销 JWT。HTTP 与 WebSocket upgrade 使用同一 path policy。最长匹配规则获胜，`/api` 只匹配 `/api` 与 `/api/...`，不匹配 `/apix`。
@@ -573,6 +577,7 @@ start 发布 `AuthMetrics`，把 HTTP authentication stage 的每个请求计为
 | `kxed_auth_store_timeout_total{guard,source}` | 每个带 AuthStore 的 guard，按 `source="request"` 与 `source="background"` 区分 |
 | `kxed_auth_renew_failure_total` | 续期写入失败但认证仍成功 |
 | `kxed_auth_store_pool_exhaustion_total` | `SqlAuthStore` 健康探测取不到业务池连接、由探测连接应答 |
+| `kxed_auth_observer_drop_total` | 认证事件队列已满，事件没交给 `with_observer` 登记的观察者就丢弃 |
 | `kxed_auth_login_limit_saturation_total{limit}` | `limit="account"`：`with_accounts()` 账户表登录撞上账户维度额度 `ACCOUNT_LOGIN_QUOTA`；`limit="two_factor"`：两步登录第二步或 TOTP 确认撞上 `TWO_FACTOR_QUOTA`，同时写 `two-factor failures reached the limit` warn（带 `user`、`limit` 与 `suppressed`，每进程每 60 秒至多一条）。每个请求计 1 |
 
 请求热路径借用 `RequestContext`，并用 `has_identity()` 检查身份存在性，不 clone context 或 identity。JWT payload 大小先受 `max_bearer_bytes` 限制；claim 字符串随后受 framework `Identity` 的 subject、tenant 与 metadata 上限约束。

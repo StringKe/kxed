@@ -1191,7 +1191,7 @@ N=1 不等待其他节点出现。业务 handler 的返回错误或已被隔离�
 | Cache | `kxed_cache_degraded` |
 | I18n | `kxed_i18n_miss_total{locale}`、`kxed_i18n_format_error_total{locale}` |
 | TLS | `kxed_tls_certificate_expiry_timestamp_seconds`、`kxed_tls_reload_total{outcome}`、`kxed_tls_handshake_failure_total{protocol}` |
-| Auth | `kxed_auth_decisions_total{guard,outcome}`、`kxed_auth_unavailable_total{reason}`、`kxed_auth_store_timeout_total{guard,source}`（`source` 为 `request` 或 `background`）、`kxed_auth_store_pool_exhaustion_total`（业务池取不到连接、探测连接复查成功）、`kxed_auth_renew_failure_total`、`kxed_auth_login_limit_saturation_total{limit}`（`limit` 为 `account` 或 `two_factor`，`with_accounts()` 账户表登录撞上账户维度额度、两步登录第二步或 TOTP 确认撞上 `TWO_FACTOR_QUOTA` 时每个请求计 1） |
+| Auth | `kxed_auth_decisions_total{guard,outcome}`、`kxed_auth_unavailable_total{reason}`、`kxed_auth_store_timeout_total{guard,source}`（`source` 为 `request` 或 `background`）、`kxed_auth_store_pool_exhaustion_total`（业务池取不到连接、探测连接复查成功）、`kxed_auth_renew_failure_total`、`kxed_auth_login_limit_saturation_total{limit}`（`limit` 为 `account` 或 `two_factor`，`with_accounts()` 账户表登录撞上账户维度额度、两步登录第二步或 TOTP 确认撞上 `TWO_FACTOR_QUOTA` 时每个请求计 1）、`kxed_auth_observer_drop_total`（认证事件队列已满而丢弃的事件） |
 | Authz | `kxed_authz_decisions_total{guard,outcome}` |
 | Fly 账户 | `kxed_fly_login_limit_saturation_total{limit}`（`limit` 为 `account` 或 `two_factor`，`SeaOrmAccountService` 在账户维度登录额度或两步验证额度满额时每次请求计 1） |
 | Database | `kxed_database_pool_exhaustion_total`、`kxed_database_release_close_total{reason}`、`kxed_database_query_duration_seconds{operation,outcome}`（histogram，`operation` 为 `select`、`insert`、`update`、`delete`、`other`）、`kxed_database_pool_connections{state}`（`state` 为 `in_use` 或 `idle`）、`kxed_database_pool_connection_limit` |

@@ -3,6 +3,7 @@ use super::{
     now, AuthError, AuthKind, AuthPrincipal, AuthSessionInfo, AuthSessions, AuthStore,
     LoginOptions, RevokeScope, SharedAuthStore, StoredAuthSession, UnavailableCause,
 };
+use crate::AuthEvent;
 use kxed_core::plugin::PluginTasks;
 use kxed_core::Identity;
 use kxed_plugin_session::{
@@ -87,6 +88,7 @@ impl AuthSessions {
         self.binding()?;
         let mut record = self.prepare(principal, AuthKind::Session, &options)?;
         if !self.is_principal_valid(&record).await? {
+            self.login_failed(Some(&record.principal.subject));
             return Err(AuthError::Unauthorized);
         }
         self.revoke_cookie_record(session).await?;
@@ -102,7 +104,15 @@ impl AuthSessions {
         }
         .await;
         issuance.settle(&result).await;
-        result
+        let info = result?;
+        self.events.emit(|actor| AuthEvent::LoggedIn {
+            guard: self.guard.clone(),
+            subject: info.subject.clone(),
+            tenant: info.tenant.clone(),
+            remember: info.remember,
+            actor: self.issuer(actor, &info.subject),
+        });
+        Ok(info)
     }
 
     /// 登录后的 session 只带各 guard 的认证 key 与本 guard 登录页存下的原地址：匿名阶段的 CSRF token 等数据不跨越登录，
@@ -209,29 +219,37 @@ impl AuthSessions {
     }
 
     /// 只退出本 guard；其他 guard 仍登录时保留 cookie session，最后一个 guard 退出时清空整个 session。
+    /// 撤销了 cookie 上的记录时发 `AuthEvent::LoggedOut`。
     pub async fn logout(&self, session: &Session) -> Result<(), AuthError> {
-        self.revoke_cookie_record(session).await?;
+        if let Some(subject) = self.revoke_cookie_record(session).await? {
+            self.logged_out(&subject);
+        }
         // 先撤销身份，再删除 cookie 数据；并发请求晚到的 session save 不能恢复登录态。
         self.clear(session).await
     }
 
-    async fn revoke_cookie_record(&self, session: &Session) -> Result<(), AuthError> {
+    /// 返回被撤销记录的 subject。
+    async fn revoke_cookie_record(&self, session: &Session) -> Result<Option<String>, AuthError> {
         let binding = self.binding()?;
-        if let Some(id) = session
+        let Some(id) = session
             .get::<String>(&binding.key)
             .await
             .map_err(cookie_store_failed)?
+        else {
+            return Ok(None);
+        };
+        let Some(record) = self.store.load(&id, now()?, false).await? else {
+            return Ok(None);
+        };
+        if record.info.kind != AuthKind::Session || record.cookie_id != session.id().map(cookie_key)
         {
-            if let Some(record) = self.store.load(&id, now()?, false).await? {
-                if record.info.kind == AuthKind::Session
-                    && record.cookie_id == session.id().map(cookie_key)
-                {
-                    self.revoke(&record.principal.subject, RevokeScope::Session(id))
-                        .await?;
-                }
-            }
+            return Ok(None);
         }
-        Ok(())
+        let subject = record.principal.subject;
+        let revoked = self
+            .revoke_records(&subject, RevokeScope::Session(id))
+            .await?;
+        Ok((revoked != 0).then_some(subject))
     }
 
     pub(super) async fn clear(&self, session: &Session) -> Result<(), AuthError> {

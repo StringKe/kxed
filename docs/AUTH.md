@@ -301,6 +301,25 @@ cookie 本身的 SessionStore expiry 仍是独立上限。HTTP cookie 认证用�
 
 撤销保证下一次认证检查拒绝，不能撤回已经进入业务 service 的操作。密码或 TOTP 变更应在业务事务中同时更新安全戳，再撤销该 subject 的认证记录；即使撤销清理暂时失败，旧安全戳也必须使验证失败。应用需要同步各实例时钟，有效期比较使用 UTC Unix seconds。
 
+## 认证事件
+
+`AuthPlugin::with_observer(observer)` 登记实现 `AuthObserver` 的观察者，写 `async fn observe(&self, event: &AuthEvent) -> Result<(), AppErr>`，全部 guard 的事件都交给它，可登记多个，按登记顺序逐个调用：
+
+| `AuthEvent` | 发出时机 | `actor` |
+| --- | --- | --- |
+| `LoggedIn` | `login` 写入认证记录并绑定 cookie 之后，带 `remember` | 当前操作者；没有登录用户时是登录的账户 |
+| `TokenIssued` | `issue_token` 写入认证记录之后，带 `device` | 同上 |
+| `LoginFailed` | `login`、`issue_token` 被账户 validator 拒绝；`with_accounts()` 账户表的 `login` 返回 401；`PendingLogin::verify` 返回 401 | 当前操作者 |
+| `LoginRateLimited` | 账户表的 `login` 或 `PendingLogin::verify` 返回 429 | 当前操作者 |
+| `LoggedOut` | `logout` 或 `revoke_current` 撤销了当前记录 | 当前操作者 |
+| `Revoked` | `revoke(subject, scope)` 撤销了至少一条记录，带条数；运维命令 `auth session revoke` 与账户删除也经它 | 当前操作者 |
+
+事件带 guard、subject（账户 id，用户名不存在的失败与限流里为 `None`）与发生时的 `current_actor()`，`action()` 给出写日志用的动作名，不含密码、token 原文、TOTP 码、恢复码与认证记录 id。存储故障、校验输入不合法这类不是认证结论的错误不发事件。
+
+事件进一个容量 1024 的有界队列后立即返回，签发与撤销不等观察者；plugin 受管的一个 task 逐个取出交给观察者，观察者在事件的 `actor` 作用域里运行，它写的审计列与 `current_actor()` 是事件发生时的操作者。队列满时丢弃新事件并计入 `kxed_auth_observer_drop_total`（`AuthMetrics::observer_drop_total()` 读取）。观察者返回错误只写一条 `auth observer failed` 的 warn，不重试；停机时队列里剩下的事件丢弃，所以事件流不是逐条不丢的审计来源，认证记录本身的审计列见下文。
+
+`AuthPlugin::with_audit_log()` 是现成的观察者：把事件写进 `SeaOrmPlugin` 连接的库里 `#[audit(history)]` 同一张 `kxed_audit_log`，`kind` 为 `auth`，`subject` 是 guard 名，`subject_id` 是账户 id，`action` 是 `action()`，`changes` 记 `remember`、`device` 或撤销条数，见 [AUDIT 的变更历史](AUDIT.md#变更历史)。表由应用 Migrator 里的 `audit::history_migrations()` 建，没有注册 `SeaOrmPlugin` 时预检与启动报错。
+
 ## 存储与生命周期
 
 `MemoryAuthStore::new(capacity)` 提供有界进程内存储，重启丢失记录。N>1 下进程内记录让别的进程认不出本进程签发的 token，撤销也只在本进程生效：`MemoryAuthStore` 与连到内存 SQLite 的 `SqlAuthStore` 在启动时已在集群里（配置了 `fabric.seeds`）而 `fabric.allow_process_local` 没有列出 `auth` 时，`AuthPlugin` start 失败；运行期才被加入集群的进程只写 warn。自定义 `AuthStore` 通过 `is_process_local()` 声明作用域，默认 `false` 不把关。判定规则见 [SCALING](SCALING.md#进程内数据的判定)。

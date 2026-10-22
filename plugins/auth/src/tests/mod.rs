@@ -7,6 +7,8 @@ mod http;
 mod issuers;
 mod login_page;
 mod metrics;
+#[cfg(feature = "session")]
+mod observer;
 mod password;
 mod password_upgrade;
 mod policy;

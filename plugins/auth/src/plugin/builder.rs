@@ -1,10 +1,11 @@
 use super::login_pages::{self, LoginPage, LoginPageRegistration};
 use super::AuthPlugin;
-use crate::{AuthConfig, AuthGuard, AuthSessionValidator, AuthStore};
+use crate::{AuthConfig, AuthGuard, AuthObserver, AuthSessionValidator, AuthStore};
 use kxed_core::access::GuardAccess;
 use kxed_core::plugin::{PluginResult, ProcessLocalProbe};
 use kxed_core::GuardName;
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 impl AuthPlugin {
     pub fn new() -> Self {
@@ -58,9 +59,44 @@ impl AuthPlugin {
         self
     }
 
+    /// 登记认证事件的观察者，全部 guard 的事件都交给它；可登记多个，按登记顺序逐个调用。见 [`AuthObserver`]。
+    pub fn with_observer(mut self, observer: impl AuthObserver) -> Self {
+        self.observers.push(Arc::new(observer));
+        self
+    }
+
+    /// 把全部 guard 的认证事件写进 `SeaOrmPlugin` 连接的库里的 `kxed_audit_log`（`kind = "auth"`），与 `#[audit(history)]` 同表；
+    /// 表由应用 Migrator 里的 `audit::history_migrations()` 建，要求注册 `SeaOrmPlugin`。
+    #[cfg(feature = "storage-sql")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "storage-sql")))]
+    pub fn with_audit_log(mut self) -> Self {
+        self.audit_log = true;
+        self
+    }
+
     pub fn guard(mut self, guard: AuthGuard) -> Self {
         self.guards.push(guard);
         self
+    }
+
+    /// 应用登记的观察者，`with_audit_log()` 时末尾加上写 `kxed_audit_log` 的那个。
+    pub(super) fn observers(
+        &self,
+        ctx: &kxed_core::plugin::PluginRun,
+    ) -> PluginResult<Vec<crate::observer::SharedObserver>> {
+        #[cfg(feature = "storage-sql")]
+        if self.audit_log {
+            let database = ctx.require_state::<sea_orm::DatabaseConnection>()?;
+            let log = crate::audit_log::AuditLog((*database).clone());
+            return Ok(self
+                .observers
+                .iter()
+                .cloned()
+                .chain([Arc::new(log) as _])
+                .collect());
+        }
+        let _ = ctx;
+        Ok(self.observers.clone())
     }
 
     pub(super) fn uses_sessions(&self) -> bool {
@@ -74,6 +110,11 @@ impl AuthPlugin {
 
     #[cfg(feature = "storage-sql")]
     pub(super) fn uses_database(&self) -> bool {
+        self.audit_log || self.uses_database_records()
+    }
+
+    #[cfg(feature = "storage-sql")]
+    pub(super) fn uses_database_records(&self) -> bool {
         std::iter::once(&self.default)
             .chain(&self.guards)
             .any(AuthGuard::uses_database)

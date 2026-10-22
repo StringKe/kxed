@@ -65,10 +65,26 @@ impl SeaOrmAccounts {
 
     /// 校验密码前先计额度，来源是 `ctx.accounts()` 时请求的 `ClientIp`（IPv6 按 /64）：查库之前先占一次 [`SOURCE_QUOTA`](super::SOURCE_QUOTA)，这个来源 60 秒内没成功的尝试已满 20 次时 429，登录成功退回这一次；
     /// 已存在的用户名按 [`LOGIN_QUOTA`] 与 [`ACCOUNT_LOGIN_QUOTA`] 计，不存在的只计这个来源共用的额度。用户名不存在、密码不符与账户停用都是 401 `invalid_credentials`，
-    /// 照样做一次同成本的 Argon2id 运算；哈希参数过时时以旧哈希为条件写回新哈希，写回失败只记 warn。启用了 TOTP 的账户得到 `LoginStep::Challenge`，第二步交给 [`Self::verify`]。
+    /// 照样做一次同成本的 Argon2id 运算；哈希参数过时时以旧哈希为条件写回新哈希，写回失败只记 warn。启用了 TOTP 的账户得到 `LoginStep::Challenge`，第二步交给 [`Self::verify`]。401 与 429 各发一个 `AuthEvent`。
     pub async fn login(&self, username: &str, password: SecretString) -> Result<LoginStep, AppErr> {
+        let mut subject = None;
+        let result = self.attempt(username, password, &mut subject).await;
+        if let Err(error) = &result {
+            let events = &self.sessions.events;
+            events.rejected(self.sessions.guard(), error, subject.as_deref());
+        }
+        result
+    }
+
+    async fn attempt(
+        &self,
+        username: &str,
+        password: SecretString,
+        subject: &mut Option<String>,
+    ) -> Result<LoginStep, AppErr> {
         let source = self.admit_source().await?;
         let found = self.find_by_username(username).await?;
+        *subject = found.as_ref().map(|user| user.id.to_string());
         let (name, account) = match &found {
             Some(user) => (
                 self.admit_name(&user.username).await?,
@@ -136,6 +152,7 @@ impl SeaOrmAccounts {
             self.sessions.guard(),
             self.limiter.clone(),
         )
+        .observed(&self.sessions.events)
     }
 
     /// 当前登录者改密：换哈希的同时换安全戳，这个账户签出的全部 token 与 session 随即失效，返回带新戳的 principal 供重新签发。

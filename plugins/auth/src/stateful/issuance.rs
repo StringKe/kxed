@@ -87,7 +87,7 @@ impl Withdrawal {
         if let Some((subject, id)) = self.revoke {
             let _ = self
                 .sessions
-                .revoke(&subject, RevokeScope::Session(id))
+                .revoke_records(&subject, RevokeScope::Session(id))
                 .await;
         }
         #[cfg(feature = "session")]

@@ -543,6 +543,7 @@
 
 ### 新增
 
+- 认证事件：`AuthPlugin::with_observer(observer)` 登记 `AuthObserver`，`AuthEvent` 有 `LoggedIn`、`TokenIssued`、`LoginFailed`、`LoggedOut`、`Revoked` 与 `LoginRateLimited`，带 guard、账户 id 与发生时的操作者，不含密码、token 与 TOTP 码；事件进容量 1024 的有界队列由 plugin 受管 task 异步交给观察者，队列满时丢弃并计入 `kxed_auth_observer_drop_total`；`with_audit_log()` 把事件写进 `kxed_audit_log`（`kind = "auth"`）。见 [AUTH 认证事件](docs/AUTH.md#认证事件)。
 - Cache：`Cache::tags(&["user:7"])` 返回 `TaggedCache`，有 `get`、`insert`、`insert_with_ttl`、`get_or_compute_json`，`TaggedCache::invalidate()` 一次失效这些标签下的全部值；key 内嵌各标签的随机代次，memory 与 redis 结论一致，Redis 后端对所有进程立即生效。
 - Cache：`Cache::get_or_compute_stale(key, fresh, stale, compute)` 在 fresh 与 stale 之间先返回旧值并由 plugin 受管任务后台重算一次（同 key 同时只一份，Redis 后端全集群一份），超过 stale 同步重算；`Cache::touch(key, ttl)` 延长已有值的期限，Redis 后端是一段 Lua 脚本。
 - Livecell 表单直传对象存储：`FileUpload::direct()` 的字段由浏览器把字节直接 PUT 进对象存储，不经过本进程。新端点 `POST /_livecell/upload/direct` 按 page 凭据签发授权（服务端生成对象 key，`Content-Type` 签进 10 分钟有效的 URL，大小上限 `livecell.uploads.direct_max_bytes`，缺省 100 MiB），`POST /_livecell/upload/direct/complete` 核对 MAC 绑定 page、字段与租户的授权 token 和存储里的对象后返回普通上传描述符；篡改、跨租户或对象不存在回 404，大小不符删除对象回 422。需要 `livecell-object-store` 与能签名的 `ObjectStoreUploads`，页面 CSP 的 `connect-src` 与 bucket CORS 放行存储域名。见 [LIVECELL 的直传对象存储](docs/LIVECELL.md#直传对象存储)。

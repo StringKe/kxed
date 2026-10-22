@@ -8,6 +8,8 @@ const _: () = sqlx_core::REQUIRES_KXED_PATCH_CRATES_IO_IN_ROOT_CARGO_TOML; // ä¸
 #[cfg(feature = "storage-sql")]
 mod accounts;
 mod anonymous;
+#[cfg(feature = "storage-sql")]
+mod audit_log;
 mod cleanup;
 mod commands;
 mod config;
@@ -22,6 +24,7 @@ mod jwt;
 mod layer;
 mod login_page;
 mod metrics;
+mod observer;
 mod password;
 mod password_upgrade;
 mod plugin;
@@ -48,6 +51,7 @@ pub use jwt::crypto::{install_crypto_provider, jsonwebtoken, RING_PROVIDER};
 pub use jwt::{IdentityClaimConfig, JwtAlgorithm, JwtConfig, JwtKeyConfig, JwtKeyMaterial};
 pub use login_page::{login_url, return_path};
 pub use metrics::{AuthMetrics, AuthOutcome, AuthStoreOrigin};
+pub use observer::{AuthEvent, AuthObserver};
 pub use password::{PasswordVerifier, PasswordVerifyError};
 pub use password_upgrade::PasswordCheck;
 pub use plugin::{AuthCapability, AuthPlugin, LoginPageRegistration};

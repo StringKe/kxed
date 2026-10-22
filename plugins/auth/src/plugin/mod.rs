@@ -29,6 +29,9 @@ pub struct AuthPlugin {
     password: Option<Arc<PasswordVerifier>>,
     pub(crate) default: AuthGuard,
     guards: Vec<AuthGuard>,
+    observers: Vec<crate::observer::SharedObserver>,
+    #[cfg(feature = "storage-sql")]
+    audit_log: bool,
 }
 
 impl Plugin for AuthPlugin {
@@ -61,9 +64,11 @@ impl Plugin for AuthPlugin {
     fn check_config(&self, probe: &ProcessLocalProbe) -> PluginResult {
         #[cfg(feature = "storage-sql")]
         if self.uses_database() && !probe.is_registered::<kxed_plugin_seaorm::SeaOrmPlugin>() {
-            return Err(PluginError::message(
-                "AuthPlugin::with_database or with_accounts requires SeaOrmPlugin: register SeaOrmPlugin and set database.url; through kxed this needs any `seaorm-*` feature, because `auth-sqlite`, `auth-postgres` and `auth-mysql` alone do not export kxed::plugins::seaorm",
-            ));
+            return Err(PluginError::message(if self.uses_database_records() {
+                "AuthPlugin::with_database or with_accounts requires SeaOrmPlugin: register SeaOrmPlugin and set database.url; through kxed this needs any `seaorm-*` feature, because `auth-sqlite`, `auth-postgres` and `auth-mysql` alone do not export kxed::plugins::seaorm"
+            } else {
+                "AuthPlugin::with_audit_log requires SeaOrmPlugin: register SeaOrmPlugin and set database.url; through kxed this needs any `seaorm-*` feature, because `auth-sqlite`, `auth-postgres` and `auth-mysql` alone do not export kxed::plugins::seaorm"
+            }));
         }
         #[cfg(feature = "storage-sql")]
         crate::accounts::require_app_key(&self.default, probe)?;
@@ -124,6 +129,12 @@ impl Plugin for AuthPlugin {
             .filter_map(|(name, guard)| Some((name.clone(), guard.access.clone()?)))
             .collect();
         let login_pages = self.resolve_login_pages(&config, &names, &probe)?;
+        let observers = self.observers(&ctx)?;
+        let (events, queue) = crate::observer::channel(&observers);
+        if let Some(queue) = queue {
+            let dispatch = crate::observer::dispatch(observers, queue, ctx.stop_token());
+            ctx.spawn("auth-observer", dispatch)?;
+        }
         let mut built = BTreeMap::new();
         for (name, guard) in declared {
             let Some((store, validator)) = &guard.store else {
@@ -142,6 +153,7 @@ impl Plugin for AuthPlugin {
             )
             .map_err(|error| error.to_string())?;
             sessions = sessions.with_connections(ctx.app_state());
+            sessions.events = events.clone();
             #[cfg(feature = "session")]
             if let Some(page) = login_pages.get(&name) {
                 sessions = sessions.with_account_routes(page.excluded());

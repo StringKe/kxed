@@ -17,7 +17,7 @@ pub mod auth {
         LOGIN_CHALLENGE_LIFETIME, TOTP_STEP_SECONDS, TWO_FACTOR_QUOTA,
     };
     pub use kxed_plugin_auth::{
-        require_recent_auth, PasswordCheck, RecentAuth, RequireRecentAuth,
+        require_recent_auth, AuthEvent, AuthObserver, PasswordCheck, RecentAuth, RequireRecentAuth,
         RequireRecentAuthService, TotpAccounts, TotpEnrollment, TotpSetup,
         PASSWORD_CONFIRMATION_QUOTA, RECENT_AUTH_HEADER, RECENT_AUTH_LIFETIME,
         RECENT_AUTH_SESSION_KEY, RECOVERY_CODE_COUNT, TOTP_SETUP_LIFETIME,

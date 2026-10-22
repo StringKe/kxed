@@ -10,6 +10,7 @@ const OPENING: &str = "公开错误类型统一是 `#[non_exhaustive]`";
 /// 带属性但不是错误的公开枚举，封闭性由各自合同说明，不进 DESIGN 清单；每个名字都要在源码里真实存在。
 pub const EXEMPT: &[&str] = &[
     "ArgKind",
+    "AuthEvent",
     "AuthorizeReason",
     "Cell",
     "ClientKind",

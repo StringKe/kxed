@@ -1,6 +1,7 @@
 //! JSON 两步登录：密码通过后给出短期 challenge，第二步提交 TOTP 码或恢复码，验过才由应用签发正式 token。
 //! challenge 是 `app.key` 签名的 token，不进认证存储，bearer 认证不认它，拿着它访问不了任何要求身份的路由。
 
+use crate::observer::AuthEvents;
 use crate::totp::{is_totp_code, TotpSecret};
 use crate::{AuthError, AuthPrincipal, UnavailableCause};
 use kxed_core::crypto::Signer;
@@ -108,9 +109,10 @@ struct Challenge {
 #[derive(Clone)]
 pub struct TwoFactorLogin {
     signer: Signer,
-    guard: String,
+    guard: GuardName,
     purpose: String,
     limiter: RateLimiter,
+    events: AuthEvents,
 }
 
 impl TwoFactorLogin {
@@ -131,10 +133,17 @@ impl TwoFactorLogin {
     pub(crate) fn bound(signer: Signer, guard: &GuardName, limiter: RateLimiter) -> Self {
         Self {
             signer,
-            guard: guard.as_str().to_owned(),
+            guard: guard.clone(),
             purpose: format!("auth two-factor {guard}"),
             limiter,
+            events: AuthEvents::default(),
         }
+    }
+
+    /// 第二步的失败与限流交给这个 guard 的观察者。
+    pub(crate) fn observed(mut self, events: &AuthEvents) -> Self {
+        self.events = events.clone();
+        self
     }
 
     /// 密码已验过、账户启用了两步验证时调用；challenge 带 principal 的安全戳，第二步与账户当前的戳比对。
@@ -161,6 +170,8 @@ impl TwoFactorLogin {
             tenant: challenge.tenant,
             security_stamp: challenge.security_stamp,
             limiter: self.limiter.clone(),
+            guard: self.guard.clone(),
+            events: self.events.clone(),
         })
     }
 }
@@ -173,6 +184,8 @@ pub struct PendingLogin {
     security_stamp: Option<String>,
     limit_key: String,
     limiter: RateLimiter,
+    guard: GuardName,
+    events: AuthEvents,
 }
 
 impl PendingLogin {
@@ -192,8 +205,25 @@ impl PendingLogin {
 
     /// 验过才交出要签发的 principal，带 challenge 里签过的安全戳；先比对戳，改过密码、停用或删除的账户 401
     /// `invalid_login_challenge` 且不消费码。再按 [`TWO_FACTOR_QUOTA`] 计一次额度（满额 429 `rate_limited`），
-    /// 6 位数字按 TOTP 校验并推进 step，其他按恢复码消费；不符、重放或没启用 TOTP 都是 401 `invalid_two_factor`。
+    /// 6 位数字按 TOTP 校验并推进 step，其他按恢复码消费；不符、重放或没启用 TOTP 都是 401 `invalid_two_factor`；401 与 429 各发一个 `AuthEvent`。
     pub async fn verify(
+        self,
+        accounts: &impl TwoFactorAccounts,
+        code: &str,
+    ) -> Result<AuthPrincipal, AppErr> {
+        let (events, guard, subject) = (
+            self.events.clone(),
+            self.guard.clone(),
+            self.subject.clone(),
+        );
+        let verified = self.check(accounts, code).await;
+        if let Err(error) = &verified {
+            events.rejected(&guard, error, Some(&subject));
+        }
+        verified
+    }
+
+    async fn check(
         self,
         accounts: &impl TwoFactorAccounts,
         code: &str,

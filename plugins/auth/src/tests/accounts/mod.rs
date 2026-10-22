@@ -1,6 +1,8 @@
 //! `AuthPlugin::with_accounts()` 的账户表：经 `SeaOrmPlugin` 启动、注册、登录、改密、停用、two-factor 持久化与运维命令。
 //! 同一份合同在 SQLite 与 `KXED_TEST_AUTH_DATABASE_URL` 指向的 PostgreSQL、MySQL、TiDB 上运行。
 
+#[cfg(feature = "storage-sqlite")]
+mod audit_log;
 mod commands;
 mod confirm;
 mod delete;
