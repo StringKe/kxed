@@ -70,6 +70,50 @@ fn the_same_cluster_id_yields_the_same_fingerprint() {
     assert_ne!(fingerprint("blue"), fingerprint("green"));
 }
 
+fn placement_fingerprints(overrides: &[(&str, serde_json::Value)]) -> Vec<(String, String)> {
+    App::new()
+        .config(config(overrides))
+        .check_config()
+        .cluster_consistent
+        .into_iter()
+        .filter(|(path, _)| {
+            path.starts_with("residents.") || path.starts_with("fabric.placement.")
+        })
+        .collect()
+}
+
+/// 放置相关的键逐个列出；省略与显式写出缺省值的进程指纹相同，改了其中一个键才不同。
+#[test]
+fn placement_keys_are_cluster_consistent_and_defaults_fingerprint_alike() {
+    let omitted = placement_fingerprints(&[]);
+    let keys: Vec<&str> = omitted.iter().map(|(path, _)| path.as_str()).collect();
+    for key in [
+        "residents.placement.lease_renew_interval",
+        "residents.placement.lease_duration",
+        "residents.placement.claim_grace",
+        "residents.placement.release_timeout",
+        "residents.placement.max_redirects",
+        "residents.placement.claim_concurrency",
+        "residents.call_timeout",
+        "residents.capacity.instances",
+        "fabric.placement.quorum",
+        "fabric.placement.expected_nodes",
+    ] {
+        assert!(keys.contains(&key), "{key} missing from {keys:?}");
+    }
+    let explicit = placement_fingerprints(&[
+        ("residents.placement.lease_duration", serde_json::json!("3s")),
+        ("residents.call_timeout", serde_json::json!("5s")),
+        ("residents.capacity.instances", serde_json::json!(16384)),
+    ]);
+    assert_eq!(omitted, explicit);
+    let changed = placement_fingerprints(&[(
+        "residents.placement.lease_duration",
+        serde_json::json!("4s"),
+    )]);
+    assert_ne!(omitted, changed);
+}
+
 #[derive(Serialize, Deserialize)]
 struct ConfigCheckDerived;
 
@@ -185,6 +229,15 @@ async fn config_check_exits_zero_or_ex_config_without_starting() {
         let report: serde_json::Value =
             serde_json::from_str(&json.stdout).expect("one JSON report");
         assert_eq!(report["status"], status, "{report}");
+        let listed = |key: &str| {
+            report["cluster_consistent"]
+                .as_array()
+                .is_some_and(|entries| entries.iter().any(|entry| entry["key"] == key))
+        };
+        assert!(
+            listed("residents.placement.lease_duration") && listed("fabric.placement.quorum"),
+            "{report}"
+        );
     }
     assert!(
         std::fs::read_dir(directory.path())

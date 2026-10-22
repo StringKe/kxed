@@ -181,7 +181,21 @@ fn public_key(field: &'static str) -> &'static str {
     }
 }
 
-kxed_core::config_section!(ResidentsConfig);
+// 接管门控按本机取值推算前任的租约、degraded 发布延迟与停用时限；`deactivate_timeout` 缺省由推导得出，
+// 省略与显式写出缺省值的指纹不同，不登记。
+kxed_core::config_section!(
+    ResidentsConfig,
+    cluster_consistent = [
+        "placement.lease_renew_interval",
+        "placement.lease_duration",
+        "placement.claim_grace",
+        "placement.release_timeout",
+        "placement.max_redirects",
+        "placement.claim_concurrency",
+        "call_timeout",
+        "capacity.instances",
+    ]
+);
 
 impl ConfigSection for ResidentsConfig {
     const NAMESPACE: &'static str = "residents";

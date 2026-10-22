@@ -127,7 +127,7 @@ impl Scalar {
 
 kxed_core::config_section!(
     FabricConfig,
-    cluster_consistent = ["cluster.id"],
+    cluster_consistent = ["cluster.id", "placement.quorum", "placement.expected_nodes"],
     secret_keys = ["psk", "psk_accept"]
 );
 

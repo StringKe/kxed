@@ -182,6 +182,8 @@ plugin 配置错误按能否脱离实例判定分三处：
 | 键 | 不一致的后果 |
 |---|---|
 | `fabric.cluster.id` | 进程互不入网 |
+| `fabric.placement.quorum`、`fabric.placement.expected_nodes` | 各进程按不同的多数派判定放置视图，对称分区两侧可以同时成立 agreement。两键缺省都是 null：一台只写 `expected_nodes`、另一台写出推导结果相同的 `quorum` 时指纹也不同，各进程要么都写 `quorum`，要么都只写 `expected_nodes`；扩缩容滚动期间新旧 `expected_nodes` 并存，指纹不同属预期 |
+| `residents.placement.lease_renew_interval`、`residents.placement.lease_duration`、`residents.placement.claim_grace`、`residents.placement.release_timeout`、`residents.placement.max_redirects`、`residents.placement.claim_concurrency`、`residents.call_timeout`、`residents.capacity.instances` | 接管门控按本机取值推算前任的租约、发布 degraded 的延迟与停用时限，取值不同时跳过握手的推理不成立，同一实体可能有两个 owner，见 [RESIDENT 第 6 节](RESIDENT.md#6-接管门控)。`residents.deactivate_timeout` 缺省由推导得出，省略与显式写出推导值的指纹不同，没有登记，各进程同样要配同一个值 |
 | `app.key`、`app.previous_keys`、`app.url` | 一台进程签发的 token、签名 URL、加密值与 cookie 在另一台验不过、解不开 |
 | `tasks.storage.namespace` | 进程各自看不到对方提交的 Task |
 | `tasks.cron.misfire_grace` | `CronMisfire::Skip` 的计划由哪个进程推进，就按哪个进程的宽限期决定落后的 occurrence 是否触发 |
