@@ -14,7 +14,7 @@ use tokio::time::Instant;
 
 /// 一次 `info` 的结局：产出待送达的输出、组件拒绝（page 保持原状），或 page 已被摘除。
 pub(super) enum InfoRun {
-    Output(EventOutput),
+    Output(Box<EventOutput>),
     Rejected,
     Retired,
 }
@@ -60,7 +60,7 @@ impl LivecellRuntime {
         }
         if let InfoRun::Output(output) = self.run_info(&page, &mut state, &message, deadline).await
         {
-            self.send_info_output(&page, &mut state, output);
+            self.send_info_output(&page, &mut state, *output);
         }
     }
 
@@ -107,7 +107,7 @@ impl LivecellRuntime {
         if write_fields(state, writes, self.inner.config.max_field_store_bytes).is_err() {
             tracing::warn!(target: "kxed::livecell", page = %page, topic = %message.topic, "livecell info field writes exceed the field store limit and were not all applied");
         }
-        InfoRun::Output(ctx.into_output())
+        InfoRun::Output(Box::new(ctx.into_output()))
     }
 
     /// 整页重渲染。push 送达前若有命令推进过 revision，`push_response` 按当时状态再调一次。

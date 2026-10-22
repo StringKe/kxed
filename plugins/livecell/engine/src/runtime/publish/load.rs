@@ -155,7 +155,7 @@ impl LivecellRuntime {
         for message in &messages {
             let deadline = Instant::now() + self.inner.config.command_timeout;
             match self.run_info(page, &mut state, message, deadline).await {
-                InfoRun::Output(output) => merged = Some(merge(merged, output)),
+                InfoRun::Output(output) => merged = Some(merge(merged, *output)),
                 InfoRun::Rejected => {}
                 InfoRun::Retired => return,
             }
