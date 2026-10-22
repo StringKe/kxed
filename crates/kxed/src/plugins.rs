@@ -8,13 +8,13 @@ pub mod auth {
         matches_recovery_code, recovery_codes, return_path, AnonymousPaths, AnonymousRule,
         AppCtxAuth, AuthAudit, AuthCapability, AuthConfig, AuthError, AuthGuard, AuthGuardConfig,
         AuthGuards, AuthKind, AuthMetrics, AuthOutcome, AuthPlugin, AuthPolicy, AuthPrincipal,
-        AuthSessionInfo, AuthSessionValidator, AuthSessions, AuthStore, GuardPathConfig,
-        IdentityClaimConfig, IssuedToken, JwtAlgorithm, JwtConfig, JwtKeyConfig, JwtKeyMaterial,
-        LoginOptions, LoginPageRegistration, LoginPolicy, LoginStep, MemoryAuthStore,
-        PasswordConfig, PasswordVerifier, PasswordVerifyError, PendingLogin, RevokeScope,
-        SharedAuthStore, StatefulAuthConfig, StoredAuthSession, StoredTotp, TokenScope, TotpError,
-        TotpSecret, TwoFactorAccounts, TwoFactorLogin, UnavailableCause, LOGIN_CHALLENGE_LIFETIME,
-        TOTP_STEP_SECONDS, TWO_FACTOR_QUOTA,
+        AuthSessionInfo, AuthSessionValidator, AuthSessions, AuthStore, AuthStoreOrigin,
+        GuardPathConfig, IdentityClaimConfig, IssuedToken, JwtAlgorithm, JwtConfig, JwtKeyConfig,
+        JwtKeyMaterial, LoginOptions, LoginPageRegistration, LoginPolicy, LoginStep,
+        MemoryAuthStore, PasswordConfig, PasswordVerifier, PasswordVerifyError, PendingLogin,
+        RevokeScope, SharedAuthStore, StatefulAuthConfig, StoredAuthSession, StoredTotp,
+        TokenScope, TotpError, TotpSecret, TwoFactorAccounts, TwoFactorLogin, UnavailableCause,
+        LOGIN_CHALLENGE_LIFETIME, TOTP_STEP_SECONDS, TWO_FACTOR_QUOTA,
     };
     pub use kxed_plugin_auth::{
         require_recent_auth, PasswordCheck, RecentAuth, RequireRecentAuth,
@@ -267,11 +267,11 @@ pub mod session {
         persist_until, tower_sessions, verify_csrf, AppCtxSession, CookieProtection, CsrfError,
         CsrfToken, Expiry, LoadedRecord, MemorySessionStore, ParseSessionKeyError,
         RequireCsrfHeader, SameSiteConfig, Session, SessionAnonymousConfig, SessionBackend,
-        SessionBackendKind, SessionCapability, SessionClass, SessionConfig, SessionCookieConfig,
-        SessionError, SessionExpiry, SessionKey, SessionMemoryConfig, SessionMetrics,
-        SessionPlugin, SessionReader, SessionRecords, SessionStore, SessionStoreLocality,
-        SessionStoreScope, StoredRecord, AUTHENTICATED_KEY, CSRF_HEADER, CSRF_SESSION_KEY,
-        PERSIST_UNTIL_KEY,
+        SessionBackendKind, SessionBackendOperation, SessionCapability, SessionClass,
+        SessionConfig, SessionCookieConfig, SessionError, SessionExpiry, SessionKey,
+        SessionMemoryConfig, SessionMetrics, SessionPlugin, SessionReader, SessionRecords,
+        SessionStore, SessionStoreLocality, SessionStoreScope, StoredRecord, AUTHENTICATED_KEY,
+        CSRF_HEADER, CSRF_SESSION_KEY, PERSIST_UNTIL_KEY,
     };
 }
 

@@ -1,3 +1,4 @@
+use crate::metrics::SessionBackendOperation;
 use axum::extract::Request;
 use axum::http::header::RETRY_AFTER;
 use axum::http::{HeaderValue, StatusCode};
@@ -34,30 +35,9 @@ static ANCHOR: OnceLock<Instant> = OnceLock::new();
 static NEXT_LOG: AtomicU64 = AtomicU64::new(0);
 static SUPPRESSED: AtomicU64 = AtomicU64::new(0);
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum BackendOp {
-    Create,
-    Save,
-    Load,
-    Delete,
-}
-
-impl BackendOp {
-    pub(crate) const ALL: [Self; 4] = [Self::Create, Self::Save, Self::Load, Self::Delete];
-
-    pub(crate) fn as_str(self) -> &'static str {
-        match self {
-            Self::Create => "create",
-            Self::Save => "save",
-            Self::Load => "load",
-            Self::Delete => "delete",
-        }
-    }
-}
-
 /// 存储故障期间每个请求都会失败，逐条日志没有增量信息：进程内每 10 秒至多一条，`suppressed` 是其间省略的次数。
 /// 错误文本可能带 backend 地址，日志只写类别。
-pub(crate) fn note(op: BackendOp, kind: &'static str) {
+pub(crate) fn note(operation: SessionBackendOperation, kind: &'static str) {
     let _ = FAILED.try_with(|failed| failed.set(true));
     // 单调时钟：墙钟回拨时按墙钟计的窗口会把故障日志压住回拨的时长。
     let now = ANCHOR.get_or_init(Instant::now).elapsed().as_secs();
@@ -70,7 +50,7 @@ pub(crate) fn note(op: BackendOp, kind: &'static str) {
             let suppressed = SUPPRESSED.swap(0, Ordering::AcqRel);
             NEXT_LOG.store(now + LOG_EVERY_SECS, Ordering::Release);
             tracing::warn!(
-                operation = op.as_str(),
+                operation = operation.as_str(),
                 kind,
                 suppressed,
                 "session backend call failed"

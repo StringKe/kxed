@@ -50,7 +50,7 @@ pub use error::SessionError;
 pub use handle::Session;
 pub use key::{ParseSessionKeyError, SessionKey};
 pub use memory::MemorySessionStore;
-pub use metrics::SessionMetrics;
+pub use metrics::{SessionBackendOperation, SessionMetrics};
 pub use plugin::{SessionCapability, SessionPlugin};
 pub use reader::SessionReader;
 pub use rotation::cycle_id_keep_old;

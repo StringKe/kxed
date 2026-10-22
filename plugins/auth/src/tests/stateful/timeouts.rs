@@ -1,7 +1,7 @@
 use crate::{
     AuthAudit, AuthError, AuthMetrics, AuthOutcome, AuthPlugin, AuthPrincipal, AuthSessions,
-    AuthStore, LoginOptions, LoginPolicy, MemoryAuthStore, RevokeScope, StoredAuthSession,
-    UnavailableCause,
+    AuthStore, AuthStoreOrigin, LoginOptions, LoginPolicy, MemoryAuthStore, RevokeScope,
+    StoredAuthSession, UnavailableCause,
 };
 use axum::{
     body::Body,
@@ -133,12 +133,24 @@ async fn a_hung_store_answers_503_within_the_operation_timeout() {
     assert!(elapsed < bound, "{elapsed:?}");
     assert!(UnavailableCause::StoreTimeout.unavailable_total() > timeouts);
     assert_eq!(metrics.decisions_total("user", AuthOutcome::Unavailable), 1);
-    assert_eq!(metrics.store_timeout_total("user", "request"), 1);
-    assert_eq!(metrics.store_timeout_total("user", "background"), 0);
+    assert_eq!(
+        metrics.store_timeout_total("user", AuthStoreOrigin::Request),
+        1
+    );
+    assert_eq!(
+        metrics.store_timeout_total("user", AuthStoreOrigin::Background),
+        0
+    );
 
     assert!(auth.health().await.is_err());
-    assert_eq!(metrics.store_timeout_total("user", "background"), 1);
-    assert_eq!(metrics.store_timeout_total("user", "request"), 1);
+    assert_eq!(
+        metrics.store_timeout_total("user", AuthStoreOrigin::Background),
+        1
+    );
+    assert_eq!(
+        metrics.store_timeout_total("user", AuthStoreOrigin::Request),
+        1
+    );
     let text = metrics.render_metrics();
     for line in [
         "kxed_auth_store_timeout_total{guard=\"user\",source=\"request\"} 1\n",

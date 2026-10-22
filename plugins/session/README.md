@@ -150,7 +150,7 @@ Plugin start 发布 `SessionMetrics`。`render_metrics()` 输出下表四个 fam
 | `kxed_session_evict_total` | 进程内 `MemorySessionStore` 已登录池因容量淘汰 session | 不含到期与显式删除；直接使用 `MemorySessionStore` 时读 `MemorySessionStore::evict_total()` |
 | `kxed_session_anonymous_evict_total` | 同一 `MemorySessionStore` 的匿名池因容量淘汰 session | 不含到期与显式删除；直接使用 `MemorySessionStore` 时读 `MemorySessionStore::anonymous_evict_total()` |
 | `kxed_session_record_reject_total{operation}` | `SessionRecords` 的拒绝：`operation="write"` 是 create 或 save 超过 `session.max_record_bytes`；`operation="load"` 是 backend 按原始字节报告超限 record 并被删除 | `record_write_reject_total()` 与 `record_load_reject_total()` 分别读取 |
-| `kxed_session_backend_error_total{operation}` | backend 调用返回的错误与超过 `session.backend_timeout` 的调用，`operation` 为 `create`、`save`、`load` 或 `delete`；经 `SessionReader` 的读取同样计入 `load` | 编码失败与大小拒绝不计入；`backend_error_total(operation)` 读取单项 |
+| `kxed_session_backend_error_total{operation}` | backend 调用返回的错误与超过 `session.backend_timeout` 的调用，`operation` 为 `create`、`save`、`load` 或 `delete`；经 `SessionReader` 的读取同样计入 `load` | 编码失败与大小拒绝不计入；`backend_error_total(SessionBackendOperation::Load)` 这样按枚举读取单项 |
 | `kxed_session_sweep_failure_total` | 进程内任一 `SqlSessionStore`（含 `session.backend = "database"` 与 `FlyAccountPlugin::database` 内部构造的）在 create 前清理过期行失败，这次 create 照常写入 | 不随 store 区分；`SessionMetrics::sweep_failure_total()` 读取 |
 
 Moka 在后续读写的维护步骤里结算淘汰，两个淘汰计数随之推进。Redis、SQL 与自定义后端的淘汰由各自 backend 负责，这两个计数保持 0。

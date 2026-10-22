@@ -50,6 +50,26 @@ impl AuthOutcome {
     }
 }
 
+/// 认证记录存储调用的来源，即 `kxed_auth_store_timeout_total` 的 `source` 标签。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AuthStoreOrigin {
+    /// 请求与管理 API 的调用，超时直接变成 503。
+    Request,
+    /// 后台清理、存储健康探测与旧 cookie ID 重试，超时不直接影响请求。
+    Background,
+}
+
+impl AuthStoreOrigin {
+    pub const ALL: [Self; 2] = [Self::Request, Self::Background];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Request => "request",
+            Self::Background => "background",
+        }
+    }
+}
+
 type Counters = [AtomicU64; 6];
 
 /// `kxed_auth_decisions_total{guard,outcome}`；guard 是请求路径的 primary guard，集合在启动时固定。
@@ -82,10 +102,10 @@ impl AuthMetrics {
         self
     }
 
-    /// `source` 为 `request`（请求与管理 API）或 `background`（后台清理、存储健康探测与旧 cookie ID 重试）。
-    pub fn store_timeout_total(&self, guard: impl AsRef<str>, source: &str) -> u64 {
+    /// 没有认证记录存储或未声明的 guard 读到 0。
+    pub fn store_timeout_total(&self, guard: &str, source: AuthStoreOrigin) -> u64 {
         self.timeouts
-            .get(guard.as_ref())
+            .get(guard)
             .map_or(0, |timeouts| timeouts.count(source))
     }
 
@@ -98,8 +118,8 @@ impl AuthMetrics {
         }
     }
 
-    pub fn decisions_total(&self, guard: impl AsRef<str>, outcome: AuthOutcome) -> u64 {
-        self.guards.get(guard.as_ref()).map_or(0, |counters| {
+    pub fn decisions_total(&self, guard: &str, outcome: AuthOutcome) -> u64 {
+        self.guards.get(guard).map_or(0, |counters| {
             counters[outcome.index()].load(Ordering::Relaxed)
         })
     }
@@ -128,11 +148,12 @@ impl AuthMetrics {
         }
         header(&mut output, TIMEOUT_FAMILY);
         for (guard, timeouts) in &self.timeouts {
-            for path in StoreTimeouts::PATHS {
-                let value = timeouts.count(path);
+            for source in AuthStoreOrigin::ALL {
+                let value = timeouts.count(source);
                 let _ = writeln!(
                     output,
-                    "{TIMEOUT_FAMILY}{{guard=\"{guard}\",source=\"{path}\"}} {value}"
+                    "{TIMEOUT_FAMILY}{{guard=\"{guard}\",source=\"{}\"}} {value}",
+                    source.as_str()
                 );
             }
         }

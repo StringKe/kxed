@@ -13580,9 +13580,11 @@ rg -n '\b(local_online_count|local_online|cluster_online|is_owned_locally|uptime
 
 ## counter-getter-names
 
-引入提交：`e66fd513`（2026-10-21）、`220c7227`（2026-10-21）、`4fba95b7`（2026-10-22）
+引入提交：`e66fd513`（2026-10-21）、`220c7227`（2026-10-21）、`4fba95b7`（2026-10-22）、Unreleased
 
 读计数器的公开 getter 有三种写法：session 与 security 用复数名词（evictions、forwarded_header_ignores），auth 的满额计数用单数状态名词（login_limit_saturation），Fabric 保留 `_total`，按指标名推不出方法名。现在按 [NAMING 第 7 节](NAMING.md#7-指标告警日志与-span) 与快照字段同形：取指标名去掉 `kxed_<域>_` 后的词，保留 `_total`，按标签读单项时参数名与标签名相同；`code-shape` 拒绝 `impl <X>Metrics` 块里返回 `u64` 却不以 `_total` 结尾的 `pub fn`，任一固有 impl 里返回 `u64` 或 `usize`、只读同文件中仅经 `fetch_add` 累加的原子，或整个方法体只是调用另一个 `_total` getter 的 `pub fn` 同样要以 `_total` 结尾。日志丢行计数的指标已是 `kxed_log_line_drop_total`，读同一个值的 getter、`/stat` 键与告警仍用旧指标的词序，一并改名。除 `line_drop_total()` 由 `usize` 改为返回 `u64` 外，返回值、计数口径与指标名都不变。
+
+按标签读单项的 getter 原先有枚举、`&str` 与 `impl AsRef<str>` 三种参数，标签值写错时编译通过、静默读到 0。现在取值由 kxed 定死的标签收公开枚举，应用命名的 guard 收 `&str`；`code-shape` 拒绝 `_total` getter 收 `impl AsRef<str>`、`impl Into<String>`，以及 `operation`、`source`、`reason`、`outcome` 参数收 `&str` 或 `String`。
 
 | 改动 | 迁移 |
 |---|---|
@@ -13597,10 +13599,13 @@ rg -n '\b(local_online_count|local_online|cluster_online|is_owned_locally|uptime
 | `kxed::logging` 的 LogGuard::dropped_lines 与 LogDropCounter::dropped_lines 改名 `LogGuard::line_drop_total()` 与 `LogDropCounter::line_drop_total()`，返回 `u64` | 改调用处的方法名，原先按 `usize` 接收的改成 `u64` |
 | `/stat` 与 `stat --remote --json` 节点快照的 log 段：原键 log.dropped_lines 改为 `log.line_drop_total`，取值不变，应用自装 subscriber 时仍为 `null` | 读这个键的脚本与 jq 表达式改用新键；滚动升级期间新版命令读到旧版进程的快照会把该节点显示为错误行，全部进程升级后恢复 |
 | `deploy/observability/prometheus-service.yaml` 的告警原名 KxedLogLinesDropped 改名 `KxedLogLineDropped`，表达式不变 | 按告警名路由、静默或抑制的 Alertmanager 配置改用新名 |
+| `SessionMetrics::backend_error_total` 的参数由 `&str` 改为新增的公开枚举 `SessionBackendOperation`（`Create`、`Save`、`Load`、`Delete`，`as_str()` 给出标签值） | `backend_error_total("load")` 改写 `backend_error_total(SessionBackendOperation::Load)` |
+| `AuthMetrics::store_timeout_total` 改为 `(guard: &str, source: AuthStoreOrigin)`，新增的公开枚举 `AuthStoreOrigin` 有 `Request`、`Background` 两个取值；`AuthMetrics::decisions_total` 的 guard 由 `impl AsRef<str>` 改为 `&str` | `store_timeout_total("user", "request")` 改写 `store_timeout_total("user", AuthStoreOrigin::Request)`；传 `&GuardName` 或 `String` 的写 `guard.as_str()` |
 
 ```bash
 rg -n '\b(evictions|anonymous_evictions|record_write_rejects|record_load_rejects|sweep_failures|backend_errors|store_timeouts|login_limit_saturation|two_factor_limit_saturation|renew_failures|store_pool_exhaustion|forwarded_header_ignores|wire_drops|admission_rejects|dropped_lines)\(|\.(count|rejects)\(|UnavailableCause::\w+\.count\(' -g '*.rs'
 rg -n 'dropped_lines|KxedLogLinesDropped' -g '*.sh' -g '*.json' -g '*.yaml' -g '*.yml'
+rg -n 'backend_error_total\("|store_timeout_total\(|decisions_total\(' -g '*.rs'
 ```
 
 `\.(count|rejects)\(` 按方法名搜，不看接收者变量名，会命中无关的同名方法（迭代器、`HashMap` 等），以改名后的编译错误为准。

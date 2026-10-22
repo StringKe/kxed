@@ -47,7 +47,7 @@ pub use guards::{AuthGuard, AuthGuards};
 pub use jwt::crypto::{install_crypto_provider, jsonwebtoken, RING_PROVIDER};
 pub use jwt::{IdentityClaimConfig, JwtAlgorithm, JwtConfig, JwtKeyConfig, JwtKeyMaterial};
 pub use login_page::{login_url, return_path};
-pub use metrics::{AuthMetrics, AuthOutcome};
+pub use metrics::{AuthMetrics, AuthOutcome, AuthStoreOrigin};
 pub use password::{PasswordVerifier, PasswordVerifyError};
 pub use password_upgrade::PasswordCheck;
 pub use plugin::{AuthCapability, AuthPlugin, LoginPageRegistration};

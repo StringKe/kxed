@@ -1,5 +1,8 @@
 use super::{AuthStore, SharedAuthStore};
-use crate::{AuthAudit, AuthError, LoginPolicy, RevokeScope, StoredAuthSession, UnavailableCause};
+use crate::{
+    AuthAudit, AuthError, AuthStoreOrigin, LoginPolicy, RevokeScope, StoredAuthSession,
+    UnavailableCause,
+};
 use std::future::Future;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::{sync::Arc, time::Duration};
@@ -12,13 +15,10 @@ pub(crate) struct StoreTimeouts {
 }
 
 impl StoreTimeouts {
-    pub(crate) const PATHS: [&'static str; 2] = ["request", "background"];
-
-    pub(crate) fn count(&self, path: &str) -> u64 {
-        match path {
-            "request" => self.request.load(Ordering::Relaxed),
-            "background" => self.background.load(Ordering::Relaxed),
-            _ => 0,
+    pub(crate) fn count(&self, source: AuthStoreOrigin) -> u64 {
+        match source {
+            AuthStoreOrigin::Request => self.request.load(Ordering::Relaxed),
+            AuthStoreOrigin::Background => self.background.load(Ordering::Relaxed),
         }
     }
 }

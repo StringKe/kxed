@@ -5,13 +5,14 @@ fn counter_getters_named_after_the_metric_pass() {
     let source = [
         "impl SessionMetrics {",
         "    pub fn evict_total(&self) -> u64 {",
-        "    pub fn backend_error_total(&self, operation: &str) -> u64 {",
+        "    pub fn backend_error_total(&self, operation: SessionBackendOperation) -> u64 {",
         "    pub fn sweep_failure_total() -> u64 {",
         "    pub fn store_timeout_total(",
         "        &self,",
-        "        guard: impl AsRef<str>,",
-        "        source: &str,",
+        "        guard: &str,",
+        "        source: AuthStoreOrigin,",
         "    ) -> u64 {",
+        "    pub fn decisions_total(&self, guard: &str, outcome: AuthOutcome) -> u64 {",
         "    pub fn render_metrics(&self) -> String {",
         "    pub fn sessions(&self) -> usize {",
         "    pub fn is_process_local_clustered(&self) -> bool {",
@@ -28,6 +29,44 @@ fn counter_getters_named_after_the_metric_pass() {
     assert_eq!(
         failures("plugins/x/src/metrics.rs", &source),
         Vec::<String>::new()
+    );
+}
+
+#[test]
+fn label_parameters_that_accept_any_text_are_rejected() {
+    let source = [
+        "impl AuthMetrics {",
+        "    pub fn store_timeout_total(&self, guard: impl AsRef<str>, source: &str) -> u64 {",
+        "    pub fn decisions_total(&self, guard: impl AsRef<str>, outcome: AuthOutcome) -> u64 {",
+        "}",
+        "impl SessionMetrics {",
+        "    pub fn backend_error_total(",
+        "        &self,",
+        "        operation: impl Into<String>,",
+        "    ) -> u64 {",
+        "    pub fn reject_total(&self, reason: String, map: HashMap<String, u64>) -> u64 {",
+        "    pub fn queue_total(&self, queue: &str, phase: Phase) -> u64 {",
+        "    pub fn with_total(mut self, total: u64) -> Self {",
+        "}",
+    ];
+    let found: Vec<_> = failures("plugins/x/src/metrics.rs", &source)
+        .iter()
+        .map(|failure| {
+            let mut quoted = failure.split('`').skip(1).step_by(2);
+            let function = quoted.next().unwrap().to_owned();
+            (function, quoted.next().unwrap().to_owned())
+        })
+        .collect();
+    let expected = [
+        ("store_timeout_total", "guard"),
+        ("store_timeout_total", "source"),
+        ("decisions_total", "guard"),
+        ("backend_error_total", "operation"),
+        ("reject_total", "reason"),
+    ];
+    assert_eq!(
+        found,
+        expected.map(|(function, label)| (function.to_owned(), label.to_owned()))
     );
 }
 

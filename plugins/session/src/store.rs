@@ -2,8 +2,10 @@ use crate::backend::ErasedBackend;
 use crate::config::{
     lifetime, DEFAULT_ANONYMOUS_TTL, DEFAULT_BACKEND_TIMEOUT, DEFAULT_MAX_RECORD_BYTES,
 };
-use crate::failure::BackendOp;
-use crate::{LoadedRecord, SessionBackend, SessionClass, SessionKey, SessionMetrics, StoredRecord};
+use crate::{
+    LoadedRecord, SessionBackend, SessionBackendOperation, SessionClass, SessionKey,
+    SessionMetrics, StoredRecord,
+};
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::HashMap;
@@ -91,23 +93,23 @@ impl SessionRecords {
     /// 超时同样是 backend 不可用，请求因此得到 503 而不是一直挂起。
     async fn call<T>(
         &self,
-        op: BackendOp,
+        operation: SessionBackendOperation,
         call: impl Future<Output = session_store::Result<T>>,
     ) -> session_store::Result<T> {
         let result = match tokio::time::timeout(self.limits.backend_timeout, call).await {
             Ok(result) => result,
             Err(_) => {
-                self.metrics.backend_error(op);
-                crate::failure::note(op, "timeout");
+                self.metrics.backend_error(operation);
+                crate::failure::note(operation, "timeout");
                 return Err(Error::Backend(format!(
                     "session backend {} timed out",
-                    op.as_str()
+                    operation.as_str()
                 )));
             }
         };
         if let Err(error) = &result {
-            self.metrics.backend_error(op);
-            crate::failure::note(op, crate::failure::kind(error));
+            self.metrics.backend_error(operation);
+            crate::failure::note(operation, crate::failure::kind(error));
         }
         result
     }
@@ -119,14 +121,14 @@ impl SessionRecords {
 
     async fn remove_key(&self, key: SessionKey) -> session_store::Result<()> {
         let deleted = ErasedBackend::delete(&*self.backend, key);
-        self.call(BackendOp::Delete, deleted).await
+        self.call(SessionBackendOperation::Delete, deleted).await
     }
 
     /// 按键读出并解码；超限或无法解码的记录删除后按不存在处理。返回的 record 不带 id，由调用方填写。
     pub(crate) async fn load_key(&self, key: SessionKey) -> session_store::Result<Option<Record>> {
         let max_bytes = self.limits.max_record_bytes;
         let loaded = ErasedBackend::load(&*self.backend, key, max_bytes);
-        let bytes = match self.call(BackendOp::Load, loaded).await? {
+        let bytes = match self.call(SessionBackendOperation::Load, loaded).await? {
             LoadedRecord::Missing => return Ok(None),
             LoadedRecord::Encoded(bytes) if bytes.len() <= max_bytes => bytes,
             LoadedRecord::Oversized | LoadedRecord::Encoded(_) => {
@@ -167,7 +169,7 @@ impl SessionStore for SessionRecords {
             let stored = self.encode(record)?;
             let created =
                 ErasedBackend::create(&*self.backend, SessionKey::of(&record.id), &stored);
-            if self.call(BackendOp::Create, created).await? {
+            if self.call(SessionBackendOperation::Create, created).await? {
                 return Ok(());
             }
             record.id = Id::default();
@@ -177,7 +179,7 @@ impl SessionStore for SessionRecords {
     async fn save(&self, record: &Record) -> session_store::Result<()> {
         let stored = self.encode(record)?;
         let saved = ErasedBackend::save(&*self.backend, SessionKey::of(&record.id), &stored);
-        self.call(BackendOp::Save, saved).await
+        self.call(SessionBackendOperation::Save, saved).await
     }
 
     /// 读取或清理失败都记为本次请求里该 id 的 load 失败，其余 guard 不再重读重删。

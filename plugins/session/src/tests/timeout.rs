@@ -1,7 +1,7 @@
 use super::support::request;
 use crate::{
-    LoadedRecord, MemorySessionStore, Session, SessionBackend, SessionConfig, SessionKey,
-    SessionMetrics, SessionPlugin, SessionReader, StoredRecord,
+    LoadedRecord, MemorySessionStore, Session, SessionBackend, SessionBackendOperation,
+    SessionConfig, SessionKey, SessionMetrics, SessionPlugin, SessionReader, StoredRecord,
 };
 use axum::http::header::SET_COOKIE;
 use axum::http::StatusCode;
@@ -85,7 +85,10 @@ async fn a_hung_backend_answers_503_within_the_backend_timeout() {
     hung.store(true, Ordering::SeqCst);
     // 快侧是 100ms 的 backend_timeout，慢侧是卡住的 backend 一直不返回，由 EVENT_LIMIT 兜底。
     let bound = geometric_midpoint(Duration::from_millis(100), EVENT_LIMIT);
-    for (cookie, op) in [(None, "create"), (Some(cookie.as_str()), "load")] {
+    for (cookie, operation) in [
+        (None, SessionBackendOperation::Create),
+        (Some(cookie.as_str()), SessionBackendOperation::Load),
+    ] {
         let started = Instant::now();
         let pending = router.clone().oneshot(request(cookie));
         let response = tokio::time::timeout(EVENT_LIMIT, pending)
@@ -93,16 +96,26 @@ async fn a_hung_backend_answers_503_within_the_backend_timeout() {
             .expect("a hung backend must not hold the request past its timeout")
             .unwrap();
         let elapsed = started.elapsed();
-        assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE, "{op}");
-        assert!(response.headers().get(SET_COOKIE).is_none(), "{op}");
-        assert!(elapsed < bound, "{op}: {elapsed:?}");
-        assert_eq!(metrics.backend_error_total(op), 1, "{op}");
+        assert_eq!(
+            response.status(),
+            StatusCode::SERVICE_UNAVAILABLE,
+            "{operation:?}"
+        );
+        assert!(
+            response.headers().get(SET_COOKIE).is_none(),
+            "{operation:?}"
+        );
+        assert!(elapsed < bound, "{operation:?}: {elapsed:?}");
+        assert_eq!(metrics.backend_error_total(operation), 1, "{operation:?}");
     }
     let read = tokio::time::timeout(EVENT_LIMIT, handle.read(SessionKey::of(&id), "seen"))
         .await
         .expect("a hung backend must not hold a store handle read past its timeout");
     assert!(read.is_err());
-    assert_eq!(metrics.backend_error_total("load"), 2);
+    assert_eq!(
+        metrics.backend_error_total(SessionBackendOperation::Load),
+        2
+    );
 
     hung.store(false, Ordering::SeqCst);
     let recovered = router.oneshot(request(Some(&cookie))).await.unwrap();

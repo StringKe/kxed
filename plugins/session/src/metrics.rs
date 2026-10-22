@@ -1,7 +1,28 @@
-use crate::failure::BackendOp;
 use std::fmt::Write as _;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
+
+/// session backend 调用的种类，即 `kxed_session_backend_error_total` 的 `operation` 标签。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SessionBackendOperation {
+    Create,
+    Save,
+    Load,
+    Delete,
+}
+
+impl SessionBackendOperation {
+    pub const ALL: [Self; 4] = [Self::Create, Self::Save, Self::Load, Self::Delete];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Create => "create",
+            Self::Save => "save",
+            Self::Load => "load",
+            Self::Delete => "delete",
+        }
+    }
+}
 
 /// 内置 memory backend 两个池的容量淘汰计数；其他 backend 保持为 0。
 #[derive(Clone, Debug, Default)]
@@ -32,16 +53,13 @@ impl SessionMetrics {
         }
     }
 
-    pub(crate) fn backend_error(&self, op: BackendOp) {
-        self.backend[op as usize].fetch_add(1, Ordering::Relaxed);
+    pub(crate) fn backend_error(&self, operation: SessionBackendOperation) {
+        self.backend[operation as usize].fetch_add(1, Ordering::Relaxed);
     }
 
-    /// backend 调用返回错误的次数；`operation` 为 `create`、`save`、`load` 或 `delete`，编码与大小拒绝不计入。
-    pub fn backend_error_total(&self, operation: &str) -> u64 {
-        BackendOp::ALL
-            .into_iter()
-            .find(|candidate| candidate.as_str() == operation)
-            .map_or(0, |op| self.backend[op as usize].load(Ordering::Relaxed))
+    /// backend 调用返回错误或超时的次数；编码与大小拒绝不计入。
+    pub fn backend_error_total(&self, operation: SessionBackendOperation) -> u64 {
+        self.backend[operation as usize].load(Ordering::Relaxed)
     }
 
     pub(crate) fn record_reject(&self, loading: bool) {
@@ -79,7 +97,8 @@ impl SessionMetrics {
     }
 
     pub fn render_metrics(&self) -> String {
-        let backend = BackendOp::ALL.map(|op| self.backend[op as usize].load(Ordering::Relaxed));
+        let backend =
+            SessionBackendOperation::ALL.map(|operation| self.backend_error_total(operation));
         render(
             self.evict_total(),
             self.anonymous_evict_total(),
@@ -133,11 +152,11 @@ fn render(evictions: u64, anonymous: u64, write: u64, load: u64, backend: [u64; 
         "kxed_session_backend_error_total",
         "Session store backend calls that returned an error, by operation.",
     );
-    for (op, value) in BackendOp::ALL.into_iter().zip(backend) {
+    for (operation, value) in SessionBackendOperation::ALL.into_iter().zip(backend) {
         let _ = writeln!(
             output,
             "kxed_session_backend_error_total{{operation=\"{}\"}} {value}",
-            op.as_str()
+            operation.as_str()
         );
     }
     family(

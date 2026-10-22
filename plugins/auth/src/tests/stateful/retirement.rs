@@ -1,6 +1,6 @@
 use super::rebind_fixtures::two_guards;
 use crate::stateful::RETRY_LIMIT;
-use crate::{AuthError, AuthMetrics, AuthStore, UnavailableCause};
+use crate::{AuthError, AuthMetrics, AuthStore, AuthStoreOrigin, UnavailableCause};
 use kxed_plugin_session::{SessionKey, SessionRecords, SessionStore};
 use std::sync::atomic::Ordering;
 use std::time::Duration;
@@ -106,13 +106,16 @@ async fn a_store_timeout_inside_the_retirement_retry_counts_as_background() {
     }
     fixture.admin.cycle_session(&fixture.session).await.unwrap();
     tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
-        while metrics.store_timeout_total("user", "background") == 0 {
+        while metrics.store_timeout_total("user", AuthStoreOrigin::Background) == 0 {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
     })
     .await
     .expect("the hung revoke inside the retry was not counted as a background timeout");
-    assert_eq!(metrics.store_timeout_total("user", "request"), 0);
+    assert_eq!(
+        metrics.store_timeout_total("user", AuthStoreOrigin::Request),
+        0
+    );
     fixture.running.shutdown().await.unwrap();
 }
 

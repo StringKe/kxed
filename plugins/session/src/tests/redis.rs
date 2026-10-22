@@ -1,4 +1,6 @@
-use crate::{Session, SessionKey, SessionMetrics, SessionPlugin, SessionReader};
+use crate::{
+    Session, SessionBackendOperation, SessionKey, SessionMetrics, SessionPlugin, SessionReader,
+};
 use axum::body::Body;
 use axum::extract::Request;
 use axum::http::header::{COOKIE, SET_COOKIE};
@@ -209,7 +211,10 @@ async fn redis_save_after_concurrent_delete_does_not_restore_the_session() {
     assert_eq!(body(raced).await, "1");
     let exists: i64 = pool.exists(key.as_str()).await.unwrap();
     assert_eq!(exists, 0);
-    assert_eq!(metrics.backend_error_total("save"), 0);
+    assert_eq!(
+        metrics.backend_error_total(SessionBackendOperation::Save),
+        0
+    );
     running.shutdown().await.unwrap();
 }
 

@@ -13,6 +13,11 @@ const BODY_INDENT: usize = 4;
 /// 签名跨行时最多看这么多行。
 const SIGNATURE_LINES: usize = 8;
 const INCREMENT: &str = ".fetch_add(";
+/// 取值由 kxed 定死的标签（`docs/NAMING.md` 第 7 节的标签词表）。
+const CLOSED_LABELS: &[&str] = &["operation", "source", "reason", "outcome"];
+const TEXT: &[&str] = &["&str", "&'static str", "String", "&String"];
+/// 收什么都能编译的转换参数，写错标签值也只读到 0。
+const CONVERTING: &[&str] = &["impl AsRef<str>", "impl Into<String>"];
 /// 原子上除累加以外的写入；被这样写过的是 gauge、高水位或版本号，不是计数器。
 const OVERWRITES: &[&str] = &[
     ".store(",
@@ -26,7 +31,7 @@ const OVERWRITES: &[&str] = &[
 
 pub(super) fn failures(name: &str, lines: &[&str]) -> Vec<String> {
     let counters = counters(lines);
-    let mut failures = Vec::new();
+    let mut failures = label_failures(name, lines);
     let mut block = None;
     for (index, line) in production(lines) {
         let Some((indent, metrics)) = block else {
@@ -62,6 +67,70 @@ pub(super) fn failures(name: &str, lines: &[&str]) -> Vec<String> {
         failures.push(format!("{name}:{}: `{function}` reads a counter; name it after the metric without the `kxed_<domain>_` prefix and keep `_total`, like the snapshot fields (docs/NAMING.md section 7)", index + 1));
     }
     failures
+}
+
+/// `pub fn <x>_total(..)` 的标签参数：封闭取值的标签收公开枚举，应用命名的 guard 收 `&str`，写错的值在编译期报错，不会静默读到 0。
+fn label_failures(name: &str, lines: &[&str]) -> Vec<String> {
+    let mut failures = Vec::new();
+    for (index, line) in production(lines) {
+        let Some(rest) = line.trim_start().strip_prefix("pub fn ") else {
+            continue;
+        };
+        let function = identifier(rest);
+        if !function.ends_with(GETTER_SUFFIX) {
+            continue;
+        }
+        let signature = joined(&lines[index..(index + SIGNATURE_LINES).min(lines.len())]);
+        let Some(parameters) = parameters(&signature) else {
+            continue;
+        };
+        for (parameter, kind) in parameters {
+            let generic = CONVERTING.contains(&kind);
+            let closed = CLOSED_LABELS.contains(&parameter) && TEXT.contains(&kind);
+            if generic || closed {
+                failures.push(format!("{name}:{}: `{function}` takes label `{parameter}` as `{kind}`; closed labels take the public label enum, an application-named guard takes `&str` (docs/NAMING.md section 7)", index + 1));
+            }
+        }
+    }
+    failures
+}
+
+/// 签名里第一对圆括号中的 `名字: 类型` 参数，`self` 不算；括号没闭合时返回 `None`。
+fn parameters(signature: &str) -> Option<Vec<(&str, &str)>> {
+    let open = signature.find('(')?;
+    let mut depth = 0usize;
+    let mut close = None;
+    for (position, character) in signature[open..].char_indices() {
+        match character {
+            '(' => depth += 1,
+            ')' => {
+                depth -= 1;
+                if depth == 0 {
+                    close = Some(open + position);
+                    break;
+                }
+            }
+            _ => {}
+        }
+    }
+    let inner = &signature[open + 1..close?];
+    let mut found = Vec::new();
+    let mut start = 0;
+    let mut depth = 0usize;
+    for (position, character) in inner.char_indices().chain([(inner.len(), ',')]) {
+        match character {
+            '<' | '(' => depth += 1,
+            '>' | ')' => depth = depth.saturating_sub(1),
+            ',' if depth == 0 => {
+                if let Some((parameter, kind)) = inner[start..position].split_once(':') {
+                    found.push((parameter.trim(), kind.trim()));
+                }
+                start = position + 1;
+            }
+            _ => {}
+        }
+    }
+    Some(found)
 }
 
 /// `impl Foo {` 或 `impl<T> Foo<T> {` 这样的固有 impl 的类型名；`impl Trait for Foo` 不算。
