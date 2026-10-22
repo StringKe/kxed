@@ -36,6 +36,10 @@ impl ConnectionTermination {
         self.request();
     }
 
+    pub(crate) fn is_message_too_big(&self) -> bool {
+        *self.close.lock() == Some(Close::MessageTooBig)
+    }
+
     pub(crate) fn close_reason(&self) -> Option<kxed_core::CloseReason> {
         match *self.close.lock() {
             Some(Close::Reason(reason)) => Some(reason),

@@ -90,6 +90,7 @@ pub(crate) fn mount_ws_routes(
                                 );
                                 let shutdown = runtime.shutdown_tx.subscribe();
                                 let mut task_shutdown = shutdown.clone();
+                                let oversized_request = request_id.clone();
                                 let task = async move {
                                     let _owner = ConnectionOwnerGuard(ctx.inner.clone());
                                     let mut connection_close = ctx.inner.termination.subscribe();
@@ -102,11 +103,22 @@ pub(crate) fn mount_ws_routes(
                                     tokio::pin!(writer);
                                     let socket_sink: Arc<dyn ConnectionSink> = ctx.inner.clone();
                                     let termination = ctx.inner.termination.clone();
+                                    // 超限即终止连接、handler 随之被取消，拿不到 400 的 `Err`；连接结束日志在这里按对端错误记一次。
                                     let stream = stream.inspect(move |message| {
-                                        if message
-                                            .as_ref()
-                                            .is_err_and(kxed_core::is_message_too_big)
+                                        let Err(error) = message else { return };
+                                        if kxed_core::is_message_too_big(error)
+                                            && !termination.is_message_too_big()
                                         {
+                                            log_protocol_error(
+                                                "websocket",
+                                                "connection",
+                                                "finished",
+                                                Some(&*oversized_request),
+                                                &AppErr::new(
+                                                    StatusCode::BAD_REQUEST,
+                                                    error.to_string(),
+                                                ),
+                                            );
                                             termination.request_message_too_big();
                                         }
                                     });
@@ -137,6 +149,11 @@ pub(crate) fn mount_ws_routes(
                                                 .request_context()
                                                 .map(RequestContext::request_id);
                                             match finished {
+                                                Alongside::Handler(Err(_))
+                                                    if ctx
+                                                        .inner
+                                                        .termination
+                                                        .is_message_too_big() => {}
                                                 Alongside::Handler(Err(error)) => {
                                                     log_protocol_error(
                                                         "websocket",
