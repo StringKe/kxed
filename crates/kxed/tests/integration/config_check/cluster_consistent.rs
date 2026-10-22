@@ -14,7 +14,10 @@ const PEER: NodeId = NodeId(0xC0C0);
 
 fn cluster(overrides: &[(&str, serde_json::Value)]) -> ConfigLoader {
     let mut all = vec![
-        ("fabric.cluster.id", serde_json::json!(crate::support::cluster_id())),
+        (
+            "fabric.cluster.id",
+            serde_json::json!(crate::support::cluster_id()),
+        ),
         ("fabric.cluster.bind", serde_json::json!("127.0.0.1:0")),
         ("fabric.gossip.bind", serde_json::json!("127.0.0.1:0")),
         ("server.http.bind", serde_json::json!("127.0.0.1:0")),

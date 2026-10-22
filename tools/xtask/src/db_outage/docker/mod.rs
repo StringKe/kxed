@@ -142,7 +142,9 @@ impl Container {
         println!(
             "+ docker run -d --name {name} {} {}{}",
             placed.args.join(" "),
-            tmpfs.as_ref().map_or(String::new(), |tmpfs| format!("--tmpfs {tmpfs} ")),
+            tmpfs
+                .as_ref()
+                .map_or(String::new(), |tmpfs| format!("--tmpfs {tmpfs} ")),
             image
         );
         container.docker_quiet(&args)?;

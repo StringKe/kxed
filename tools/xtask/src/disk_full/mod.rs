@@ -33,7 +33,10 @@ pub fn run(names: &[String]) -> Result<()> {
         if names.is_empty() || names.iter().any(|selected| selected == name) {
             let started = Instant::now();
             run_backend(&binary, name)?;
-            println!("PASS: disk-full {name} {:.0}s", started.elapsed().as_secs_f64());
+            println!(
+                "PASS: disk-full {name} {:.0}s",
+                started.elapsed().as_secs_f64()
+            );
         }
     }
     Ok(())

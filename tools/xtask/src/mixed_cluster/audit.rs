@@ -78,7 +78,10 @@ impl Emissions {
         self.paused.store(true, Ordering::SeqCst);
         let deadline = Instant::now() + QUIET;
         while self.in_flight.load(Ordering::SeqCst) > 0 {
-            ensure!(Instant::now() < deadline, "audit emits stayed in flight for {QUIET:?}");
+            ensure!(
+                Instant::now() < deadline,
+                "audit emits stayed in flight for {QUIET:?}"
+            );
             std::thread::sleep(Duration::from_millis(20));
         }
         Ok(())
@@ -145,9 +148,17 @@ fn resend(client: &Client, ports: &[u16], turn: usize, entry: &Emitted) -> Resul
         match classify(&outcome) {
             Some(Outcome::Accepted) => return Ok(()),
             Some(_) => {}
-            None => bail!("resending audit {} returned {:?}", entry.action, outcome.ok()),
+            None => bail!(
+                "resending audit {} returned {:?}",
+                entry.action,
+                outcome.ok()
+            ),
         }
-        ensure!(Instant::now() < deadline, "audit {} was not admitted within {SETTLE:?}", entry.action);
+        ensure!(
+            Instant::now() < deadline,
+            "audit {} was not admitted within {SETTLE:?}",
+            entry.action
+        );
         std::thread::sleep(Duration::from_millis(200));
     }
     unreachable!("the resend loop only ends by returning")
@@ -169,7 +180,10 @@ fn rows_settle(client: &Client, ports: &[u16], turn: usize, action: &str, want: 
                 if ledger == Some(want) && archive == Some(want) {
                     return Ok(());
                 }
-                ensure!(want == 1, "rejected audit {action} reached the ledger: {rows}");
+                ensure!(
+                    want == 1,
+                    "rejected audit {action} reached the ledger: {rows}"
+                );
             }
         }
         ensure!(
@@ -182,7 +196,12 @@ fn rows_settle(client: &Client, ports: &[u16], turn: usize, action: &str, want: 
 }
 
 /// 暂停审计负载，等各进程计数稳定后经一个进程发射 `PROBES` 次，每个存活进程的 `every_process` 计数恰好各涨 `PROBES`。
-pub fn every_process(client: &Client, cluster: &Cluster, emissions: &Emissions, round: &str) -> Result<u64> {
+pub fn every_process(
+    client: &Client,
+    cluster: &Cluster,
+    emissions: &Emissions,
+    round: &str,
+) -> Result<u64> {
     emissions.pause()?;
     let result = probe_every_process(client, cluster, round);
     emissions.resume();
@@ -197,7 +216,8 @@ fn probe_every_process(client: &Client, cluster: &Cluster, round: &str) -> Resul
         let key = format!("mixed-every-{}-{round}-{probe}", ports[0]);
         let deadline = Instant::now() + SETTLE;
         loop {
-            let response = client.post_json_keyed(ports[0], "/audit", &key, body(&action).as_bytes())?;
+            let response =
+                client.post_json_keyed(ports[0], "/audit", &key, body(&action).as_bytes())?;
             match response.status {
                 200 => break,
                 // 503 时 durable 投递一条都没接纳，缺省与 every_process 订阅也还没执行。
@@ -249,7 +269,10 @@ fn stable_counts(client: &Client, ports: &[u16]) -> Result<Vec<u64>> {
         if now == last {
             return Ok(now);
         }
-        ensure!(Instant::now() < deadline, "every_process counts kept moving for {QUIET:?}");
+        ensure!(
+            Instant::now() < deadline,
+            "every_process counts kept moving for {QUIET:?}"
+        );
         last = now;
     }
 }
@@ -263,7 +286,11 @@ fn counts(client: &Client, ports: &[u16]) -> Result<Vec<u64>> {
             let present = text
                 .lines()
                 .any(|line| line.starts_with(&format!("{EVERY_PROCESS} ")));
-            Ok(if present { series(&text, EVERY_PROCESS)? as u64 } else { 0 })
+            Ok(if present {
+                series(&text, EVERY_PROCESS)? as u64
+            } else {
+                0
+            })
         })
         .collect()
 }

@@ -33,7 +33,10 @@ pub(in crate::handle) fn compare(inner: &Inner, members: &MembershipProjection) 
     };
     let mut mismatched: Vec<String> = members
         .values()
-        .filter(|peer| peer.cluster_consistent.is_some_and(|digest| digest != local))
+        .filter(|peer| {
+            peer.cluster_consistent
+                .is_some_and(|digest| digest != local)
+        })
         .map(|peer| peer.id.to_string())
         .collect();
     if mismatched.is_empty() {

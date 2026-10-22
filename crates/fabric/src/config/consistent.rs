@@ -47,7 +47,13 @@ mod tests {
         let forward = [pair("a.x", "01"), pair("b.y", "02")];
         let reversed = [pair("b.y", "02"), pair("a.x", "01")];
         let changed = [pair("a.x", "01"), pair("b.y", "03")];
-        assert_eq!(cluster_consistent_digest(&forward), cluster_consistent_digest(&reversed));
-        assert_ne!(cluster_consistent_digest(&forward), cluster_consistent_digest(&changed));
+        assert_eq!(
+            cluster_consistent_digest(&forward),
+            cluster_consistent_digest(&reversed)
+        );
+        assert_ne!(
+            cluster_consistent_digest(&forward),
+            cluster_consistent_digest(&changed)
+        );
     }
 }

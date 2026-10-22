@@ -78,9 +78,7 @@ fn placement_fingerprints(overrides: &[(&str, serde_json::Value)]) -> Vec<(Strin
         .check_config()
         .cluster_consistent
         .into_iter()
-        .filter(|(path, _)| {
-            path.starts_with("residents.") || path.starts_with("fabric.placement.")
-        })
+        .filter(|(path, _)| path.starts_with("residents.") || path.starts_with("fabric.placement."))
         .collect()
 }
 
@@ -104,7 +102,10 @@ fn placement_keys_are_cluster_consistent_and_defaults_fingerprint_alike() {
         assert!(keys.contains(&key), "{key} missing from {keys:?}");
     }
     let explicit = placement_fingerprints(&[
-        ("residents.placement.lease_duration", serde_json::json!("3s")),
+        (
+            "residents.placement.lease_duration",
+            serde_json::json!("3s"),
+        ),
         ("residents.call_timeout", serde_json::json!("5s")),
         ("residents.capacity.instances", serde_json::json!(16384)),
     ]);

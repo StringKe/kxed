@@ -189,24 +189,28 @@ impl Load {
                 }
             }));
             let (stats, emissions, keys) = (audit.clone(), emissions.clone(), audit_keys.clone());
-            threads.push(context.clone_lane().spawn(AUDIT_PAUSE, move |lane, port, _| {
-                if !emissions.begin() {
-                    return;
-                }
-                let key = keys.next();
-                let started = Instant::now();
-                let outcome = lane
-                    .client
-                    .post_json_keyed(port, "/audit", &key, audit::body(&key).as_bytes())
-                    .map(|response| (response.status, response.body));
-                let emitted = audit::classify(&outcome).map(|outcome| Emitted {
-                    action: key.clone(),
-                    key,
-                    outcome,
-                });
-                stats.record("audit emit", port, started, outcome);
-                emissions.finish(emitted);
-            }));
+            threads.push(
+                context
+                    .clone_lane()
+                    .spawn(AUDIT_PAUSE, move |lane, port, _| {
+                        if !emissions.begin() {
+                            return;
+                        }
+                        let key = keys.next();
+                        let started = Instant::now();
+                        let outcome = lane
+                            .client
+                            .post_json_keyed(port, "/audit", &key, audit::body(&key).as_bytes())
+                            .map(|response| (response.status, response.body));
+                        let emitted = audit::classify(&outcome).map(|outcome| Emitted {
+                            action: key.clone(),
+                            key,
+                            outcome,
+                        });
+                        stats.record("audit emit", port, started, outcome);
+                        emissions.finish(emitted);
+                    }),
+            );
             let (stats, uids) = (push.clone(), push_uids.clone());
             threads.push(context.clone_lane().spawn(PAUSE, move |lane, port, turn| {
                 let body = format!(r#"{{"text":"mixed-{turn}"}}"#);

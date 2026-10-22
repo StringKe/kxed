@@ -46,8 +46,14 @@ pub fn websocket_push(
             "node {index} WebSocket bind"
         );
         let via = ports[(turn + 1) % ports.len()].1;
-        deliver(client, &mut socket, via, &uid, &format!("probe-{round}-{index}"))
-            .with_context(|| format!("push to node {index}"))?;
+        deliver(
+            client,
+            &mut socket,
+            via,
+            &uid,
+            &format!("probe-{round}-{index}"),
+        )
+        .with_context(|| format!("push to node {index}"))?;
         let _ = socket.close_normally();
     }
     Ok(())

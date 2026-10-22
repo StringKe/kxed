@@ -76,8 +76,14 @@ impl Sockets {
             closed_after <= 2 * READ_IDLE,
             "the silent WebSocket closed {closed_after:?} after SIGCONT"
         );
-        deliver(client, &mut self.talking, self.port, &self.talking_uid, "after-freeze")
-            .context("the WebSocket that sent a frame during the freeze stopped receiving push")?;
+        deliver(
+            client,
+            &mut self.talking,
+            self.port,
+            &self.talking_uid,
+            "after-freeze",
+        )
+        .context("the WebSocket that sent a frame during the freeze stopped receiving push")?;
         let _ = self.talking.close_normally();
         let timeouts = read_idle_timeouts(client, self.port)?;
         ensure!(

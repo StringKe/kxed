@@ -5,7 +5,9 @@
 use crate::http::{self, Outcome};
 use crate::ledger::Ledger;
 use crate::phases::{call_until_ok, ROOM};
-use crate::process::{self, lease_duration, signal, wait_clean_exit, Node, Settings, TempWorkspace};
+use crate::process::{
+    self, lease_duration, signal, wait_clean_exit, Node, Settings, TempWorkspace,
+};
 use crate::{identify, launch, probe, wait_converged, NODES};
 use kxed_bench::launch::Launcher;
 use std::time::{Duration, Instant};
@@ -50,7 +52,13 @@ pub(super) async fn run(launcher: &Launcher, temp: &TempWorkspace) -> Result<(),
         signal(pid, "-KILL").await?;
         nodes[target].forget();
         process::respawn(&settings, &mut nodes, target)?;
-        drive(&nodes, &mut ledger, &mut tally, Instant::now() + lease_duration()).await?;
+        drive(
+            &nodes,
+            &mut ledger,
+            &mut tally,
+            Instant::now() + lease_duration(),
+        )
+        .await?;
     }
     let storm_ms = started.elapsed().as_millis();
     wait_converged(&nodes, NODES, SETTLE + launcher.startup_allowance()).await?;
