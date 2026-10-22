@@ -1,4 +1,5 @@
 use super::admitted::{attach_request_guard, handler_panicked, AdmittedResponse};
+use super::after_response::AfterResponseSlot;
 use super::client_source::Sources;
 use super::deadline::{BodyFaultCell, DeadlineBody};
 use super::etag::IfNoneMatch;
@@ -171,6 +172,8 @@ where
             (streaming.is_none() && !operations).then(|| EventStreamGate::new(source));
         let grpc = streaming.map(|admission| shared.grpc.stream(body_fault.clone(), admission));
         let if_none_match = IfNoneMatch::of(&request);
+        let after_response =
+            (!operations).then(|| AfterResponseSlot::install(&mut request, runtime));
         let inner = &mut self.inner;
         let called = std::panic::catch_unwind(AssertUnwindSafe(|| {
             guard.within_request(|| kxed_core::within_handler(|| inner.call(request)))
@@ -184,6 +187,7 @@ where
                 grpc,
                 event_stream,
                 if_none_match,
+                after_response,
             },
             Err(_) => AdmittedResponse::finished(handler_panicked(guard)),
         }

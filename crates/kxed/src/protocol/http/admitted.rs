@@ -1,3 +1,4 @@
+use super::after_response::AfterResponseSlot;
 use super::deadline::{BodyFault, BodyFaultCell, BODY_BUDGET_EXHAUSTED};
 use super::etag::IfNoneMatch;
 use super::grpc_stream::{cancelled_response, resource_exhausted_response, GrpcStream};
@@ -25,6 +26,7 @@ pub(super) enum AdmittedResponse<F> {
         grpc: Option<GrpcStream>,
         event_stream: Option<EventStreamGate>,
         if_none_match: Option<IfNoneMatch>,
+        after_response: Option<AfterResponseSlot>,
     },
 }
 
@@ -41,36 +43,29 @@ where
     type Output = Result<Response, Infallible>;
 
     fn poll(self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<Self::Output> {
-        let (future, guard, body_fault, deadline, grpc, event_stream, if_none_match) = match self
-            .get_mut()
-        {
-            Self::Finished(response) => {
-                return Poll::Ready(Ok(response
-                    .take()
-                    .expect("HTTP response polled after completion")))
-            }
-            Self::Running {
-                future,
-                guard,
-                body_fault,
-                deadline,
-                grpc,
-                event_stream,
-                if_none_match,
-            } => (
-                future,
-                guard,
-                body_fault,
-                deadline,
-                grpc,
-                event_stream,
-                if_none_match,
-            ),
+        let this = self.get_mut();
+        if let Self::Finished(response) = this {
+            let response = response.take();
+            return Poll::Ready(Ok(response.expect("HTTP response polled after completion")));
+        }
+        let Self::Running {
+            future,
+            guard,
+            body_fault,
+            deadline,
+            grpc,
+            event_stream,
+            if_none_match,
+            after_response,
+        } = this
+        else {
+            unreachable!("a finished response returned above")
         };
         let active = guard
             .as_ref()
             .expect("HTTP response polled after completion");
         if grpc.as_mut().is_some_and(|grpc| grpc.cancelled(context)) {
+            discard(after_response.take(), active);
             return Poll::Ready(Ok(grpc_cancelled(future, guard)));
         }
         let running = future
@@ -92,6 +87,7 @@ where
                 if !deadline.expired(context, ended) {
                     return Poll::Pending;
                 }
+                discard(after_response.take(), active);
                 return Poll::Ready(Ok(handler_timed_out(future, guard, deadline)));
             }
             Ok(Poll::Ready(Ok(response))) => Some(response),
@@ -113,10 +109,27 @@ where
         let guard = guard
             .take()
             .expect("HTTP request guard is present until completion");
+        let status = response.as_ref().map(Response::status);
+        let deferred = after_response
+            .take()
+            .and_then(|slot| slot.settle(status, &guard));
         Poll::Ready(Ok(match response {
-            Some(response) => attach_request_guard_at(response, guard, ended.into_std()),
+            Some(response) => {
+                let response = attach_request_guard_at(response, guard, ended.into_std());
+                match deferred {
+                    Some(deferred) => deferred.after_body(response),
+                    None => response,
+                }
+            }
             None => handler_panicked(guard),
         }))
+    }
+}
+
+/// 没有正常响应的路径（超时、取消、断连）不执行已登记的响应后任务。
+fn discard(slot: Option<AfterResponseSlot>, guard: &HttpRequestGuard) {
+    if let Some(slot) = slot {
+        slot.settle(None, guard);
     }
 }
 
@@ -196,11 +209,13 @@ impl<F> Drop for AdmittedResponse<F> {
         if let Self::Running {
             future,
             guard: Some(guard),
+            after_response,
             ..
         } = self
         {
             guard.runtime().record_http_request_abandon();
             guard.drop_in_handler_scope(future.take(), "request");
+            discard(after_response.take(), guard);
         }
     }
 }

@@ -1,6 +1,6 @@
 # Advanced responses
 
-This page gives a JSON response an ETag, so a client that comes back with the last ETag gets a 304 without the body when the data has not changed.
+This page gives a JSON response an ETag so unchanged data comes back as a 304, then moves follow-up work such as sending a receipt to after the response is sent.
 
 ## Write the code
 
@@ -22,6 +22,7 @@ kxed = { git = "https://github.com/StringKe/kxed.git" }
 ```rust
 use kxed::http::Etagged;
 use kxed::prelude::*;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 #[derive(Serialize)]
 struct Price {
@@ -29,22 +30,42 @@ struct Price {
     cents: u64,
 }
 
+#[derive(Default)]
+struct Receipts(AtomicU64);
+
 async fn price(Path(sku): Path<String>) -> Etagged<Price> {
     Etagged(Price { sku, cents: 1999 })
+}
+
+async fn order(ctx: AppCtx) -> Result<&'static str, AppErr> {
+    let receipts = ctx.require_state::<Receipts>()?;
+    ctx.after_response(async move {
+        receipts.0.fetch_add(1, Ordering::Relaxed);
+        Ok(())
+    })?;
+    Ok("accepted\n")
+}
+
+async fn receipts(ctx: AppCtx) -> Result<String, AppErr> {
+    let sent = ctx.require_state::<Receipts>()?.0.load(Ordering::Relaxed);
+    Ok(format!("receipts sent: {sent}\n"))
 }
 
 #[kxed::main]
 async fn main() -> kxed::Result<()> {
     App::new()
+        .provide(Receipts::default())
         .routes(|router| {
             router.get("/prices/{sku}", price);
+            router.post("/orders", order);
+            router.get("/receipts", receipts);
         })
         .run()
         .await
 }
 ```
 
-`Etagged(value)` serializes the value to JSON like `Json(value)` does, and also writes a weak ETag computed from the serialized body into the response headers.
+`Etagged(value)` serializes the value to JSON like `Json(value)` does, and also writes a weak ETag computed from the serialized body into the response headers. The future registered with `ctx.after_response(..)` runs only after `accepted` has been sent, and the client does not wait for it.
 
 ## Verification
 
@@ -56,6 +77,8 @@ curl --silent --output /dev/null --write-out '%{http_code}\n' "$url"
 curl --silent --output /dev/null --write-out '%{http_code}\n' --header "If-None-Match: $tag" "$url"
 curl --silent --output /dev/null --write-out '%{http_code}\n' --head --header "If-None-Match: $tag" "$url"
 curl --silent --output /dev/null --write-out '%{http_code}\n' --header 'If-None-Match: W/"stale"' "$url"
+curl --fail --silent -X POST http://127.0.0.1:8080/orders
+curl --fail --silent http://127.0.0.1:8080/receipts
 ```
 
 Expected output:
@@ -66,6 +89,8 @@ W/"
 304
 304
 200
+accepted
+receipts sent: 1
 ```
 
 ## ETag and 304
@@ -76,7 +101,15 @@ When the `If-None-Match` of a GET or HEAD request lists this value (compared ite
 
 The handler still runs and serializes every time; a 304 saves the transfer and the client-side parsing, not the query. When the data has a version column or a modification time, compare the `If-None-Match` request header yourself and return `StatusCode::NOT_MODIFIED` directly to skip the query as well; the framework does not compare an `ETag` header the handler writes itself.
 
+## Work after the response
+
+`ctx.after_response(future)?` is Laravel's `defer`: after the response body has been written (or the client has disconnected), this process runs the futures the request registered, in registration order. When a future returns `Err` the framework writes a warn log with the status and code but not the message; a panic counts as a handler panic.
+
+When the response is a 5xx, or the handler timed out or panicked, the registered futures are dropped without running; a 4xx runs them as usual. A request may register at most 16; the 17th returns 500 `http_after_response_exceeded`. Only an HTTP handler can register: contexts in Tasks, Cron, Event subscribers and WebSocket connections, and calls made after the response was produced, return 500 `http_after_response_unsupported`.
+
+At shutdown the HTTP drain waits for these futures, and cancels them together with the connections when the graceful window ends. A crash or a forced kill loses them, and they are never retried. Work that must not be lost, needs retries or should run in another process is a Task: `ctx.submit(task).await?`, see [Background tasks](04-tasks.md).
+
 ## Reference
 
-- [SPEC section 1.1](../../SPEC.md#11-能力边界): the dynamic response ETag contract
-- [HTTP routes](02-http.md): handler return values and `Json`
+- [SPEC section 1.1](../../SPEC.md#11-能力边界): the dynamic response ETag and work-after-response contracts
+- [HTTP routes](02-http.md): handler return values, `Json` and the context methods

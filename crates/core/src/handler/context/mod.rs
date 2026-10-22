@@ -1,9 +1,11 @@
+mod after_response;
 mod recheck;
 mod route_url;
 #[cfg(test)]
 mod tests;
 
 pub use crate::ctx::AppCtxAccess;
+pub use after_response::AfterResponse;
 
 use crate::access::{Grants, GuardAccessRegistry, IdentityRevalidation, Initiator};
 use crate::handler::AppErr;
@@ -11,8 +13,7 @@ use crate::plugin::AppState;
 use crate::{
     ClientIp, ConfigError, ConfigRepository, ConfigSection, Identity, IdentitySet, RequestContext,
 };
-use axum::extract::FromRequestParts;
-use axum::http::request::Parts;
+use axum::{extract::FromRequestParts, http::request::Parts};
 use recheck::ConnectionChecks;
 use std::net::IpAddr;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -29,6 +30,7 @@ pub struct AppCtx {
     connection: Option<Arc<ConnectionChecks>>,
     deadline: Option<Instant>,
     pub(crate) client_ip: Option<IpAddr>,
+    after_response: Option<AfterResponse>,
 }
 
 impl AppCtx {
@@ -40,6 +42,7 @@ impl AppCtx {
             connection: None,
             deadline: None,
             client_ip: None,
+            after_response: None,
         }
     }
 
@@ -48,10 +51,7 @@ impl AppCtx {
         let state = request.app_state();
         Self {
             request: Some(request),
-            state,
-            connection: None,
-            deadline: None,
-            client_ip: None,
+            ..Self::new(state)
         }
     }
 
@@ -101,6 +101,7 @@ impl AppCtx {
             .map(Self::with_request)
             .ok_or_else(AppErr::request_context_unavailable)?;
         ctx.client_ip = ClientIp::from_extensions(extensions).map(|ClientIp(ip)| ip);
+        ctx.after_response = extensions.get::<AfterResponse>().cloned();
         Ok(ctx)
     }
 
@@ -157,8 +158,8 @@ impl AppCtx {
     }
 
     fn repository(&self) -> std::result::Result<Arc<ConfigRepository>, ConfigError> {
-        let repository = self.state::<ConfigRepository>();
-        repository.ok_or(ConfigError::Unavailable)
+        self.state::<ConfigRepository>()
+            .ok_or(ConfigError::Unavailable)
     }
 
     pub fn request_context(&self) -> Option<&RequestContext> {
