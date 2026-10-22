@@ -15,9 +15,9 @@ pub(super) struct Routes(BTreeMap<String, &'static str>);
 impl Routes {
     pub(super) fn apply(&self, name: &str, runner: Arc<dyn ErasedRunner>) -> Arc<dyn ErasedRunner> {
         match self.0.get(name) {
-            Some(queue) => Arc::new(Routed {
+            Some(&queue) => Arc::new(Routed {
                 inner: runner,
-                queue: *queue,
+                queue,
             }),
             None => runner,
         }
