@@ -46,6 +46,8 @@ KXED_BENCH_FABRIC_N=10 ./target/release/kxed-fabric-orchestrator
 KXED_BENCH_RESIDENT_READYZ=1 ./target/release/kxed-resident-orchestrator
 ./target/release/kxed-resident-orchestrator account
 ./target/release/kxed-resident-orchestrator rolling
+./target/release/kxed-resident-orchestrator storm
+./target/release/kxed-resident-orchestrator cold-start
 ./target/release/kxed-event-orchestrator
 ./target/release/kxed-task-orchestrator
 ./target/release/kxed-saturate all

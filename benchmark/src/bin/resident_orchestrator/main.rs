@@ -1,8 +1,9 @@
 //! Resident 多进程门禁：三个真实 `kxed-resident-node` 进程，验证同一实体在稳态、冻结、quorum 收缩、对称与
-//! 不可传递分区（R0-R11）、crash、同 NodeId 重启与优雅交接下始终只有一个执行者；`rolling` 子命令跑新 NodeId
-//! 逐个替换的 R12。双 owner、陈旧实例复用与旧 owner 的迟到写入都会被账本或存储 CAS 判失败。
+//! 不可传递分区（R0-R11）、crash、同 NodeId 重启与优雅交接下始终只有一个执行者；子命令 `rolling`、`storm`、
+//! `cold-start` 各起一个集群跑 R12、R13 与 R0b。双 owner、陈旧实例复用与迟到写入都会被账本或存储 CAS 判失败。
 
 mod account;
+mod cold_start;
 mod fence_cas;
 mod handover;
 mod http;
@@ -14,6 +15,7 @@ mod process;
 mod quorum;
 mod restart;
 mod rolling;
+mod storm;
 
 use kxed_bench::launch::Launcher;
 use ledger::Ledger;
@@ -41,7 +43,11 @@ async fn main() {
         None => run(&launcher, &temp).await,
         Some("account") => account::run(&launcher, &temp).await,
         Some("rolling") => rolling::run(&launcher, &temp).await,
-        Some(other) => Err(format!("unknown mode {other}; choose account or rolling")),
+        Some("storm") => storm::run(&launcher, &temp).await,
+        Some("cold-start") => cold_start::run(&launcher, &temp).await,
+        Some(other) => Err(format!(
+            "unknown mode {other}; choose account, rolling, storm or cold-start"
+        )),
     };
     match result {
         Ok(()) if mode.as_deref() == Some("account") => println!("ACCOUNT PASS"),
