@@ -21,6 +21,7 @@ bin = [
     { name = "forwarded_headers", path = "fuzz_targets/forwarded_headers.rs", test = false, doc = false, bench = false },
     { name = "grpc_message_limit", path = "fuzz_targets/grpc_message_limit.rs", test = false, doc = false, bench = false },
     { name = "http_headers", path = "fuzz_targets/http_headers.rs", test = false, doc = false, bench = false },
+    { name = "http_host", path = "fuzz_targets/http_host.rs", test = false, doc = false, bench = false },
     { name = "http_multipart", path = "fuzz_targets/http_multipart.rs", test = false, doc = false, bench = false },
     { name = "http_page_query", path = "fuzz_targets/http_page_query.rs", test = false, doc = false, bench = false },
     { name = "i18n_locale", path = "fuzz_targets/i18n_locale.rs", test = false, doc = false, bench = false },

@@ -1210,7 +1210,7 @@ Security、Session、Cache、Auth 与 Authz 五行分别在启用 facade `securi
 
 plugin 在 start 时把计数句柄（`SecurityMetrics`、`SessionMetrics`、`AuthMetrics`、`AuthorizationMetrics`）发布到 `AppState`，固定 renderer 按类型读取；plugin 未注册时 Security 与 Session 以全零输出，Auth 与 Authz 只输出 `# TYPE` 行，因为没有可枚举的 guard。
 
-`reason` 取 `body_limit|rate_limit|forwarded_header|websocket_origin|csrf|rate_backend`，`operation` 取 `write|load`，Auth 的 `outcome` 取 `authenticated|anonymous|unauthorized|conflict|bad_request|unavailable`，Auth unavailable 的 `reason` 取 `UnavailableCause` 闭集（见 [AUTH.md](AUTH.md)），Authz 的 `outcome` 取 `allow|deny|unauthorized|bad_request|unavailable`；各标签的含义见对应 plugin README。
+`reason` 取 `body_limit|rate_limit|forwarded_header|websocket_origin|csrf|rate_backend|host`，`operation` 取 `write|load`，Auth 的 `outcome` 取 `authenticated|anonymous|unauthorized|conflict|bad_request|unavailable`，Auth unavailable 的 `reason` 取 `UnavailableCause` 闭集（见 [AUTH.md](AUTH.md)），Authz 的 `outcome` 取 `allow|deny|unauthorized|bad_request|unavailable`；各标签的含义见对应 plugin README。
 
 持久图另输出 `kxed_task_graph_phase_seconds_total{phase}` 与 `kxed_task_graph_phase_observations_total{phase}`，阶段固定为 `prepare|map|children|reduce|settle`。计时包含对应阶段的容量等待和存储往返，Map 汇总归入 `reduce`。这些是各次执行结束时累加的墙钟时间，不是 CPU 时间；多个图重叠执行时不能与整批耗时直接相加比较。
 

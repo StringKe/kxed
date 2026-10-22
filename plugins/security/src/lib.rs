@@ -11,6 +11,7 @@ mod forwarded;
 #[cfg(feature = "fuzz")]
 #[doc(hidden)]
 pub mod fuzz_entry;
+mod host;
 mod keyed_counter;
 mod layer;
 mod origin;

@@ -45,6 +45,7 @@ pub const TARGETS: &[(&str, Entry)] = &[
     ("forwarded_headers", edge::forwarded_headers),
     ("grpc_message_limit", edge::grpc_message_limit),
     ("http_headers", edge::http_headers),
+    ("http_host", kxed_plugin_security::fuzz_entry::request_host),
     ("http_multipart", upload::http_multipart),
     ("http_page_query", text::http_page_query),
     ("i18n_locale", text::i18n_locale),
@@ -147,6 +148,11 @@ pub fn seeds() -> Vec<(&'static str, Vec<u8>)> {
         kxed_plugin_search::fuzz_entry::seeds()
             .into_iter()
             .map(|seed| ("search_filter_literal", seed)),
+    );
+    seeds.extend(
+        kxed_plugin_security::fuzz_entry::request_host_seeds()
+            .into_iter()
+            .map(|seed| ("http_host", seed)),
     );
     seeds
 }

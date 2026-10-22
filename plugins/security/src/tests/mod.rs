@@ -4,6 +4,7 @@ mod cluster;
 mod config;
 mod csrf;
 mod forwarded;
+mod host;
 mod http;
 mod limits;
 mod preflight;

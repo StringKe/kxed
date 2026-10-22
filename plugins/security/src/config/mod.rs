@@ -16,6 +16,7 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 
 const MAX_HEADER_BYTES: usize = 8_192;
+const MAX_TRUSTED_HOSTS: usize = 64;
 
 #[derive(Clone, Deserialize)]
 pub struct SecurityConfig {
@@ -25,6 +26,8 @@ pub struct SecurityConfig {
     pub csrf: CsrfConfig,
     pub headers: SecurityHeadersConfig,
     pub trusted_proxy: TrustedProxyConfig,
+    /// 业务端口接受的主机名：精确主机名、IP 字面量或 `*.后缀`；空表不检查。
+    pub trusted_hosts: Vec<String>,
 }
 
 /// 非安全方法的跨站拒绝：先看 `Sec-Fetch-Site`，再看 `Origin` 与 `Host`，两者都缺时只放行不带 `Cookie` 的请求。
@@ -32,7 +35,6 @@ pub struct SecurityConfig {
 pub struct CsrfConfig {
     pub enabled: bool,
 }
-
 kxed_core::config_section!(SecurityConfig, owners = [crate::SecurityPlugin]);
 
 impl ConfigSection for SecurityConfig {
@@ -68,7 +70,8 @@ impl ConfigSection for SecurityConfig {
                 "policy": "unset",
                 "rate_key_buckets": 4096,
                 "cidrs": []
-            }
+            },
+            "trusted_hosts": []
         })
     }
 
@@ -83,7 +86,26 @@ impl ConfigSection for SecurityConfig {
         self.rate_limit.validate()?;
         self.trusted_proxy.validate()?;
         self.cors.validate()?;
-        self.headers.validate()
+        self.headers.validate()?;
+        validate_trusted_hosts(&self.trusted_hosts)
+    }
+}
+
+/// 错误只报下标，不回显条目原文。
+fn validate_trusted_hosts(entries: &[String]) -> Result<(), ConfigError> {
+    if entries.len() > MAX_TRUSTED_HOSTS {
+        return Err(section_error(format!(
+            "trusted_hosts accepts at most {MAX_TRUSTED_HOSTS} entries"
+        )));
+    }
+    match entries
+        .iter()
+        .position(|entry| crate::host::pattern(entry).is_none())
+    {
+        Some(index) => Err(section_error(format!(
+            "trusted_hosts[{index}] must be a host name, an IP address or *.suffix, without scheme, port, path or other wildcards"
+        ))),
+        None => Ok(()),
     }
 }
 

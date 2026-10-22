@@ -1,4 +1,5 @@
 use crate::body_limit::{self, BodyLimitProbe};
+use crate::host::TrustedHosts;
 use crate::preflight::PreflightLayer;
 use crate::rate::ClientKey;
 use crate::route_rate::{self, RouteLimits};
@@ -30,6 +31,7 @@ pub(crate) struct PreparedSecurity {
     websocket_origins: Option<Arc<Vec<String>>>,
     csrf_origins: Option<Arc<Vec<String>>>,
     forwarded_ignored: bool,
+    trusted_hosts: Option<TrustedHosts>,
     response_headers: Vec<(HeaderName, HeaderValue)>,
     /// 路由自带的值优先：账户页要更严的 referrer 策略，Livecell 页面要放开脚本与 WebSocket 的 CSP。
     route_overridable: Vec<(HeaderName, HeaderValue)>,
@@ -42,8 +44,8 @@ pub(crate) enum RateStage {
     Shared(std::sync::Arc<crate::shared_rate::SharedLimits>),
 }
 
-/// 由内到外：body limit、分档限流、全局限流、客户端地址或转发头计数、413 计数、CSRF、CORS、WebSocket Origin、响应头。
-/// 被 CSRF 拒绝的请求不消耗限流 token，403 与 429 仍带安全响应头。
+/// 由内到外：body limit、分档限流、全局限流、客户端地址或转发头计数、413 计数、CSRF、CORS、WebSocket Origin、
+/// Host 白名单、响应头。被拒绝的请求不消耗限流 token，400、403 与 429 仍带安全响应头。
 pub(crate) fn build_transform(
     config: &SecurityConfig,
     rate: RateStage,
@@ -85,7 +87,12 @@ pub(crate) fn build_transform(
             graphs = graphs.layer_all(cors);
         }
         if let Some(allowed) = prepared.websocket_origins {
-            graphs = origin::enforce(graphs, allowed, metrics);
+            graphs = origin::enforce(graphs, allowed, metrics.clone());
+        }
+        if let Some(hosts) = prepared.trusted_hosts {
+            graphs = graphs.layer_all(from_fn(move |request: Request, next: Next| {
+                crate::host::guard(hosts.clone(), metrics.clone(), request, next)
+            }));
         }
         for (name, value) in prepared.response_headers {
             graphs = graphs.layer_all(SetResponseHeaderLayer::overriding(name, value));
@@ -184,6 +191,7 @@ pub(crate) fn prepare(config: &SecurityConfig) -> PluginResult<PreparedSecurity>
             .then(|| explicit.clone()),
         csrf_origins: config.csrf.enabled.then_some(explicit),
         forwarded_ignored: config.trusted_proxy.policy != TrustedProxyPolicy::ForwardedHeaders,
+        trusted_hosts: TrustedHosts::new(&config.trusted_hosts),
         response_headers,
         route_overridable,
     })

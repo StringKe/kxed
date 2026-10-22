@@ -1,6 +1,6 @@
 # kxed-plugin-security
 
-`kxed-plugin-security` 使用 Tower HTTP 组件提供 body limit、有界 rate limit 与按路径分档的限流、handler 内按主体限流的 `RateLimiter`、CORS、WebSocket Origin 校验、CSRF 拒绝、sensitive header 与 security response header，并同时覆盖 HTTP 和独立 WebSocket graph。
+`kxed-plugin-security` 使用 Tower HTTP 组件提供 Host 白名单、body limit、有界 rate limit 与按路径分档的限流、handler 内按主体限流的 `RateLimiter`、CORS、WebSocket Origin 校验、CSRF 拒绝、sensitive header 与 security response header，并同时覆盖 HTTP 和独立 WebSocket graph。
 
 ```toml
 [dependencies]
@@ -37,6 +37,7 @@ kxed 还没有发布到 crates.io，依赖写成 git 依赖，写法见[仓库 R
 | `security.trusted_proxy.policy` | `unset` | `unset`、`peer` 或 `forwarded_headers`；业务端口绑定在回环之外时必须显式写 `peer` 或 `forwarded_headers`，写 `disabled` 启动失败 |
 | `security.trusted_proxy.rate_key_buckets` | `4096` | `1..=65536`，进程内全局限流的来源 bucket 数；分档限流与 Redis 后端不用它 |
 | `security.trusted_proxy.cidrs` | `[]` | 可信代理的 IP 或 CIDR，最多 64 项，只能与 `forwarded_headers` 同时写；见下文「来源 key 与限流」 |
+| `security.trusted_hosts` | `[]` | 业务端口接受的主机名，最多 64 项，空表不检查；每项是精确主机名、IP 字面量（IPv6 写 `::1` 或 `[::1]`）或 `*.example.com`，不收 scheme、端口、路径、正则与其他位置的 `*`，非法条目在预检与启动时报 `trusted_hosts[<下标>]`，不回显条目；见 [Host 白名单](#host-白名单) |
 
 配置项写错时启动失败，错误写出完整键名，例如 `rate_limit.routes[1].path_prefix`。
 
@@ -167,11 +168,24 @@ Redis Cluster 与 Sentinel 上的用例在 `tests/topology/`，由 `cargo xtask 
 
 ## HTTP graph
 
-Plugin 在 singleton `HttpStage::Security` 注册一次 transform，同时覆盖公开 HTTP 和独立 WebSocket upgrade graph。全部 layer 都在 startup 构建，请求热路径不扫描 plugin registry。由内到外依次是 body limit、分档限流、全局限流、`body_limit` 计数、CSRF、CORS、WebSocket Origin、响应头与 sensitive header marking：被 CSRF 或 Origin 拒绝的请求不消耗限流 token，403、413 与 429 都带安全响应头。
+Plugin 在 singleton `HttpStage::Security` 注册一次 transform，同时覆盖公开 HTTP 和独立 WebSocket upgrade graph。全部 layer 都在 startup 构建，请求热路径不扫描 plugin registry。由内到外依次是 body limit、分档限流、全局限流、`body_limit` 计数、CSRF、CORS、WebSocket Origin、Host 白名单、响应头与 sensitive header marking：被 Host 白名单、CSRF 或 Origin 拒绝的请求不消耗限流 token，400、403、413 与 429 都带安全响应头。
 
 `security.max_body_bytes` 同时装成 `axum::extract::DefaultBodyLimit`，`Bytes`、`Json` 等 extractor 的上限跟随它；路由自己设置的 `DefaultBodyLimit` 在内层，仍然优先。kxed host 的 `server.http.max_body_bytes`（默认 2 MiB）在外层对全部请求按字节计数，生效上限取两者较小值，调大本值超过 2 MiB 时要同时调大 host 的值。整条 handler 的执行期限由 kxed host 的 `server.http.handler_timeout` 约束，不属于本 package。
 
 `allow_origins` 为空时不安装 `CorsLayer`。非空时，只有同时带 `Origin` 与 `Access-Control-Request-Method` 的 OPTIONS 预检由 Security stage 直接应答，不进入路由，也不消耗 rate limit token；其他 OPTIONS 请求照常经过 rate limit 并进入应用路由。预检响应允许 GET、HEAD、POST、PUT、PATCH、DELETE、OPTIONS 七种方法，`Access-Control-Allow-Headers` 原样列出 `security.cors.allow_headers`，不按请求镜像；请求了列表外的头时浏览器拦下实际请求。`CorsLayer` 只决定响应头，不拒绝请求。
+
+## Host 白名单
+
+`security.trusted_hosts` 非空时，Security stage 最先判定请求的主机名，不在表里的请求不进入限流、CSRF、CORS 与路由。主机名取 `Host` 头，没有时取 URI authority（HTTP/2 的 `:authority`）。
+
+| 项目 | 行为 |
+|---|---|
+| 规整 | 去掉端口与末尾的点，转成小写；IPv6 按地址比较，`[::1]`、`[0::1]` 与条目 `::1` 相同；IDN 按 ASCII 比较，条目写 punycode |
+| 匹配 | 精确条目逐字相等；`*.example.com` 匹配 `api.example.com` 与 `a.b.example.com`，不匹配 `example.com` 本身，要两者都放行时两项都写 |
+| 拒绝 | 不在表里、缺主机名（HTTP/1.1 与 HTTP/1.0 不带 `Host`）、多个 `Host` 头、端口不是 0..=65535 的数字、主机名含字母数字与 `.`、`-`、`_` 之外的字符：400，code `http_host_denied`，计 `kxed_security_reject_total{reason="host"}` |
+| 范围 | 公开 HTTP 与独立 WebSocket graph；`/healthz`、`/readyz`、`/metrics` 与 management 端口不经过 Security，负载均衡按 IP 探活不受影响 |
+
+同源判定与 CSRF 拿 `Origin` 和 `Host` 比较，白名单让带伪造 `Host` 的请求在到达这两道门禁之前就被拒绝；入口代理仍要转发原始 `Host`。
 
 ## WebSocket Origin 与 CSRF
 
@@ -203,6 +217,7 @@ CSRF 对非安全方法按顺序判定：
 | `websocket_origin` | 403 | WebSocket upgrade 缺 `Origin` 或跨源 |
 | `csrf` | 403 | 跨站写请求 |
 | `rate_backend` | 503 | Redis 限流后端出错或超过 `security.rate_limit.backend_timeout`，或进程内分档计数表与溢出表都满（见「来源 key 与限流」）；带 `Retry-After: 1` |
+| `host` | 400 | 请求的主机名不在 `security.trusted_hosts`，或取不到主机名（见「Host 白名单」）；code `http_host_denied` |
 
 另有 gauge `kxed_security_rate_limit_process_local_clustered`：进程内后端所在进程处于集群中时为 1，否则为 0（见「来源 key 与限流」）；counter `kxed_security_forwarded_header_ignore_total`：按连接对端计 key 却带转发头的请求数，即 `trusted_proxy.policy` 为 `unset` 或 `peer`，或连接对端不在非空的 `trusted_proxy.cidrs` 内。
 

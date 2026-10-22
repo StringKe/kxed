@@ -16,7 +16,7 @@ const CLUSTERED_HELP: &str =
 const FORWARDED_HEADER_IGNORE_METRIC: &str = "kxed_security_forwarded_header_ignore_total";
 const FORWARDED_HEADER_IGNORE_HELP: &str = "Requests carrying X-Forwarded-For, X-Real-IP or Forwarded that are keyed on the connecting peer: security.trusted_proxy.policy is unset or peer, or the peer is outside security.trusted_proxy.cidrs.";
 const RATE_LIMIT_AFTER: &str = "x-ratelimit-after";
-const REASONS: usize = 6;
+const REASONS: usize = 7;
 
 /// `kxed_security_reject_total` 的 `reason` 标签。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -29,6 +29,8 @@ pub enum SecurityRejectReason {
     Csrf,
     /// 共享限流计数的 Redis 出错或超过 `security.rate_limit.backend_timeout`，或进程内分档计数表已满。
     RateBackend,
+    /// 请求的主机名不在 `security.trusted_hosts` 里。
+    Host,
 }
 
 impl SecurityRejectReason {
@@ -39,6 +41,7 @@ impl SecurityRejectReason {
         Self::WebsocketOrigin,
         Self::Csrf,
         Self::RateBackend,
+        Self::Host,
     ];
 
     pub fn as_str(self) -> &'static str {
@@ -49,6 +52,7 @@ impl SecurityRejectReason {
             Self::WebsocketOrigin => "websocket_origin",
             Self::Csrf => "csrf",
             Self::RateBackend => "rate_backend",
+            Self::Host => "host",
         }
     }
 }
