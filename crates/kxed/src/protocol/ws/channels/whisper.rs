@@ -102,7 +102,9 @@ mod tests {
             assert!(rate.admit(start));
         }
         assert!(!rate.admit(start + Duration::from_millis(999)));
-        assert!(rate.admit(start + WINDOW));
+        for _ in 0..WHISPERS_PER_SECOND {
+            assert!(rate.admit(start + WINDOW));
+        }
         assert!(!rate.admit(start + WINDOW));
     }
 }

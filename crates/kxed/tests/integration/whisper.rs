@@ -8,11 +8,16 @@ use kxed_core::testing::EVENT_LIMIT;
 use serde_json::{json, Value};
 use tokio_tungstenite::tungstenite::Message;
 
+/// 每条连接每秒至多转发的 whisper 数；窗口开头的这些帧一定转发。
+const PER_WINDOW: u64 = 10;
+/// 连发的帧数取速率的 10 倍：全部处理完要超过 10 个窗口才会一帧都不拒。
+const BURST: u64 = PER_WINDOW * 10;
+
 type Socket =
     tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;
 
 #[event]
-pub struct Notice {
+pub struct WhisperMarker {
     pub text: String,
 }
 
@@ -92,26 +97,31 @@ async fn whisper_reaches_the_other_subscribers_only() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn whisper_beyond_ten_a_second_is_denied_without_closing() {
+async fn whisper_beyond_the_rate_is_denied_without_closing() {
     let running = app().start().await.expect("start");
     let mut sender = connect(&running).await;
     let mut listener = connect(&running).await;
     subscribed(&mut sender, "room").await;
     subscribed(&mut listener, "room").await;
 
-    for n in 0..=10 {
+    // 窗口的计时语义由 whisper.rs 的单元测试用给定时刻证明；这里只证明接线：
+    // 每一帧要么转发、要么回 429，二者合计等于发出数，连接始终可用。
+    for n in 0..BURST {
         send(&mut sender, whisper(n)).await;
     }
-    assert_eq!(
-        next_json(&mut sender).await,
-        json!({"type": "denied", "topic": "room", "status": 429, "error": "rate_limited", "event": "typing"})
-    );
-    subscribed(&mut sender, "news").await;
-
-    for n in 0..10 {
-        assert_eq!(next_json(&mut listener).await, whispered(n));
+    send(&mut sender, json!({"type": "subscribe", "topic": "news"})).await;
+    let rate_limited = json!({"type": "denied", "topic": "room", "status": 429, "error": "rate_limited", "event": "typing"});
+    let mut denied = 0;
+    loop {
+        let reply = next_json(&mut sender).await;
+        if reply == json!({"type": "subscribed", "topic": "news"}) {
+            break;
+        }
+        assert_eq!(reply, rate_limited);
+        denied += 1;
     }
-    let marker = Notice {
+
+    let marker = WhisperMarker {
         text: "after".to_owned(),
     };
     running
@@ -119,10 +129,20 @@ async fn whisper_beyond_ten_a_second_is_denied_without_closing() {
         .broadcast("room", marker)
         .await
         .expect("broadcast");
+    let mut forwarded = Vec::new();
+    loop {
+        let frame = next_json(&mut listener).await;
+        if frame["kind"] == "WhisperMarker" {
+            break;
+        }
+        forwarded.push(frame["body"]["data"]["n"].as_u64().expect("whisper data"));
+    }
+    assert_eq!(forwarded.len() as u64 + denied, BURST);
     assert_eq!(
-        next_json(&mut listener).await,
-        json!({"kind": "Notice", "body": {"text": "after"}, "topic": "room"}),
-        "the eleventh whisper was not forwarded"
+        forwarded[..PER_WINDOW as usize],
+        (0..PER_WINDOW).collect::<Vec<_>>()
     );
+    assert!(forwarded.windows(2).all(|pair| pair[0] < pair[1]));
+    assert!(denied > 0, "a burst of {BURST} whispers exceeds the rate");
     running.shutdown().await.expect("shutdown");
 }

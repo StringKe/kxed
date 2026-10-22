@@ -11,7 +11,7 @@ type Socket =
     tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;
 
 #[event]
-pub struct Line {
+pub struct FilteredLine {
     pub text: String,
 }
 
@@ -76,7 +76,7 @@ async fn next_text(socket: &mut Socket) -> String {
 }
 
 fn envelope(text: &str) -> Value {
-    json!({"kind": "Line", "body": {"text": text}, "topic": "room"})
+    json!({"kind": "FilteredLine", "body": {"text": text}, "topic": "room"})
 }
 
 async fn panics(running: &Running) -> u64 {
@@ -107,7 +107,7 @@ async fn filter_outbound_rewrites_drops_and_survives_a_panic() {
 
     let sent = ["secret", "hidden", "boom", "public"];
     for text in sent {
-        let line = Line {
+        let line = FilteredLine {
             text: text.to_owned(),
         };
         running

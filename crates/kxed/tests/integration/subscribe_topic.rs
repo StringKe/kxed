@@ -11,7 +11,7 @@ const QUEUE: usize = 64;
 const OVERFLOW: usize = 8;
 
 #[event]
-pub struct Shipped {
+pub struct TopicShipped {
     pub order: u64,
 }
 
@@ -48,7 +48,7 @@ async fn subscribe_topic_receives_broadcasts() {
         .expect("subscribe");
     running
         .app()
-        .broadcast("orders", Shipped { order: 42 })
+        .broadcast("orders", TopicShipped { order: 42 })
         .await
         .expect("broadcast");
 
@@ -57,8 +57,8 @@ async fn subscribe_topic_receives_broadcasts() {
         .expect("a message in time")
         .expect("the subscription stays open");
     assert_eq!(message.topic, "orders");
-    assert!(message.is("Shipped"));
-    assert_eq!(message.decode::<Shipped>().expect("decode").order, 42);
+    assert!(message.is("TopicShipped"));
+    assert_eq!(message.decode::<TopicShipped>().expect("decode").order, 42);
     assert_eq!(
         other.next().now_or_never(),
         None,
@@ -86,7 +86,7 @@ async fn subscribe_topic_drops_and_counts_when_the_queue_is_full() {
     for order in 0..(QUEUE + OVERFLOW) as u64 {
         running
             .app()
-            .broadcast("orders", Shipped { order })
+            .broadcast("orders", TopicShipped { order })
             .await
             .expect("the slow subscriber does not make broadcast busy");
     }
@@ -105,7 +105,7 @@ async fn subscribe_topic_drops_and_counts_when_the_queue_is_full() {
     }
     let orders: Vec<u64> = kept
         .iter()
-        .map(|message| message.decode::<Shipped>().expect("decode").order)
+        .map(|message| message.decode::<TopicShipped>().expect("decode").order)
         .collect();
     assert_eq!(orders, (0..QUEUE as u64).collect::<Vec<_>>());
     running.shutdown().await.expect("shutdown");
