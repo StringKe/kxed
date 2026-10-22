@@ -61,6 +61,7 @@ impl CacheScope {
     }
 
     /// Redis 后端读到别的版本写入的值格式时累加，进程内后端始终为 0。
+    #[cfg(feature = "storage-redis")]
     pub(crate) fn unknown_format(&self) -> Arc<AtomicU64> {
         self.unknown_format.clone()
     }
