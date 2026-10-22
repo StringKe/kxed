@@ -83,7 +83,7 @@ impl DiskConfig {
         }
     }
 
-    /// 本机目录的前缀并进目录路径，其余后端由 [`ObjectStoreClient::scoped`] 套前缀。
+    /// 本机目录的前缀并进目录路径，其余后端由 [`ObjectStoreClient::scoped`] 套前缀；只读的本机 disk 不建目录。
     pub(crate) fn open(&self, name: &str, memory: bool) -> Result<ObjectStoreClient, ConfigError> {
         let prefix = Path::parse(&self.prefix).unwrap_or_default();
         let opened = match self.source(name, memory)? {
@@ -94,7 +94,8 @@ impl DiskConfig {
                     .fold(PathBuf::from(&local.root), |root, part| {
                         root.join(part.as_ref())
                     });
-                ObjectStoreClient::local(root).map_err(|error| nested(name, "local", error))?
+                ObjectStoreClient::local_at(&root, !self.read_only)
+                    .map_err(|error| nested(name, "local", error))?
             }
             DiskSource::S3(s3) => open_s3(name, s3)?,
         };

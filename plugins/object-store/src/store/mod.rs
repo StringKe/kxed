@@ -45,8 +45,6 @@ pub struct ObjectStoreClient {
     sorted_listing: bool,
     /// 本机目录的绝对根目录：`list` 自己按 key 字典序遍历它，`LocalFileSystem` 的列举无序。
     local_root: Option<PathBuf>,
-    /// 具名 disk 的 `read_only`：底层存储已拒绝写入，这里只用来拒绝签出写入用的 URL。
-    read_only: bool,
     read_budget: BufferBudget,
     write_budget: BufferBudget,
 }
@@ -66,7 +64,6 @@ impl std::fmt::Debug for ObjectStoreClient {
             .field("store", &self.store.to_string())
             .field("signs_urls", &self.signer.is_some())
             .field("timeout", &self.timeout)
-            .field("read_only", &self.read_only)
             .finish()
     }
 }
@@ -81,7 +78,6 @@ impl ObjectStoreClient {
             process_local: false,
             sorted_listing: false,
             local_root: None,
-            read_only: false,
             read_budget: BufferBudget::new(DEFAULT_BUFFER_BYTES),
             write_budget: BufferBudget::new(DEFAULT_BUFFER_BYTES),
         }
@@ -251,16 +247,13 @@ impl ObjectStoreClient {
     }
 
     /// 限时 URL：持有者在 `expires_in` 内直接向存储发 `method` 请求，不经过本进程，也不受 `timeout` 约束。
-    /// 只读 disk 只签 `GET` 与 `HEAD`，其余方法返回 [`ObjectStoreError::ReadOnly`]。
+    /// 只读 disk 的签名器只签 `GET` 与 `HEAD`，其余方法返回 [`ObjectStoreError::ReadOnly`]。
     pub async fn signed_url(
         &self,
         method: Method,
         path: &Path,
         expires_in: Duration,
     ) -> Result<Url, ObjectStoreError> {
-        if self.read_only && method != Method::GET && method != Method::HEAD {
-            return Err(ObjectStoreError::ReadOnly);
-        }
         let signer = self.signer.as_ref().ok_or(ObjectStoreError::Unsigned)?;
         self.bounded(signer.signed_url(method, path, expires_in))
             .await

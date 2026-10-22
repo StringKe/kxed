@@ -54,12 +54,16 @@ impl std::fmt::Debug for ObjectStoreConfig {
     }
 }
 
-// 登记的 secret 键是固定路径，写不出 `disks.<name>.s3.access_key_id`，所以整棵 `disks` 按 secret 隐藏。
 kxed_core::config_section!(
     ObjectStoreConfig,
     owners = [crate::ObjectStorePlugin],
-    cluster_consistent = ["default"],
-    secret_keys = ["disks"]
+    cluster_consistent = [
+        "default",
+        "disks.*.s3.bucket",
+        "disks.*.s3.region",
+        "disks.*.s3.endpoint"
+    ],
+    secret_keys = ["disks.*.s3.access_key_id", "disks.*.s3.secret_access_key"]
 );
 
 impl ConfigSection for ObjectStoreConfig {

@@ -70,11 +70,14 @@ fn credentials_inside_values_are_removed_and_everything_else_is_kept() {
 
 #[test]
 fn a_secret_field_hides_its_subtree_but_not_its_namesakes() {
-    let secrets = ["storage.url", "headers"];
+    let secrets = ["storage.url", "headers", "disks.*.s3.secret_access_key"];
     assert!(is_secret("storage.url", &secrets));
     assert!(is_secret("headers.authorization", &secrets));
     assert!(!is_secret("storage.urls", &secrets));
     assert!(!is_secret("storage", &secrets));
+    assert!(is_secret("disks.media.s3.secret_access_key", &secrets));
+    assert!(!is_secret("disks.media.s3.bucket", &secrets));
+    assert!(!is_secret("disks.media", &secrets));
 }
 
 /// 没登记的键按名字兜底：嵌套结构体里漏登记的 secret 不显示原值，名字只是沾边的键不受影响。

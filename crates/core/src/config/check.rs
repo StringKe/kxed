@@ -8,11 +8,11 @@ pub struct SectionCheck {
     pub type_name: fn() -> &'static str,
     /// 同一 namespace 下区分「同一类型的重复登记」与「另一个类型」。
     pub type_id: fn() -> std::any::TypeId,
-    /// 集群内所有进程必须取相同值的键（相对 namespace 的路径）。
+    /// 集群内所有进程必须取相同值的键（相对 namespace 的路径，`*` 匹配任意一段）。
     pub cluster_consistent: &'static [&'static str],
     /// 读取这个 section 的 owner plugin；为空表示框架或应用自己读取，与注册了哪些 plugin 无关。
     pub owners: &'static [fn() -> PluginId],
-    /// 不能显示原值的键（相对 namespace 的路径），该键与它下面的全部子键都按 secret 处理。
+    /// 不能显示原值的键（相对 namespace 的路径，`*` 匹配任意一段），该键与它下面的全部子键都按 secret 处理。
     pub secret_keys: &'static [&'static str],
     pub defaults: fn() -> serde_json::Value,
     pub check: fn(&ConfigRepository) -> Result<(), ConfigError>,
@@ -30,10 +30,80 @@ impl SectionCheck {
                 .any(|owner| registered.contains(&owner()))
     }
 
+    /// 登记的键（`pattern`）按 `.` 分段覆盖 `path`：逐段相同或该段是 `*`，`path` 可以更长，即等于该键或在它下面。
+    /// `secret_keys` 与 `cluster_consistent` 都按这个规则匹配，具名子表写成 `disks.*.s3.bucket`。
+    pub fn matches_key(pattern: &str, path: &str) -> bool {
+        let mut parts = path.split('.');
+        pattern.split('.').all(|segment| {
+            parts
+                .next()
+                .is_some_and(|part| segment == "*" || segment == part)
+        })
+    }
+
+    /// 每个集群一致键的完整路径与生效值：不带 `*` 的键取配置值，没配时取缺省；带 `*` 的键按已配置的条目逐个展开，
+    /// 叶子没配时取 null。读过的 section 会被算作应用自用，调用方要在全部判定之后调用。
+    pub fn cluster_values(
+        &self,
+        repository: &ConfigRepository,
+    ) -> Vec<(String, serde_json::Value)> {
+        let mut values = Vec::new();
+        for key in self.cluster_consistent {
+            let segments: Vec<&str> = key.split('.').collect();
+            if segments.contains(&"*") {
+                let configured = repository
+                    .get::<serde_json::Value>(self.namespace)
+                    .unwrap_or_default();
+                expand(
+                    self.namespace.to_owned(),
+                    &configured,
+                    &segments,
+                    &mut values,
+                );
+                continue;
+            }
+            let path = format!("{}.{key}", self.namespace);
+            let effective = repository
+                .get::<serde_json::Value>(&path)
+                .unwrap_or_else(|_| {
+                    (self.defaults)()
+                        .pointer(&format!("/{}", segments.join("/")))
+                        .cloned()
+                        .unwrap_or_default()
+                });
+            values.push((path, effective));
+        }
+        values
+    }
+
     /// 应用自己的 section 总是检查，缺必填项就在启动前失败；plugin 的 section 没有配置值时
     /// 只有默认值，不在这里报缺省必填项，留给 plugin 启动时判定。
     fn checked(&self, repository: &ConfigRepository) -> bool {
         self.owners.is_empty() || repository.contains(self.namespace).unwrap_or(true)
+    }
+}
+
+fn expand(
+    path: String,
+    value: &serde_json::Value,
+    segments: &[&str],
+    values: &mut Vec<(String, serde_json::Value)>,
+) {
+    match segments.split_first() {
+        None => values.push((path, value.clone())),
+        Some((&"*", rest)) => {
+            if let serde_json::Value::Object(entries) = value {
+                let mut names: Vec<&String> = entries.keys().collect();
+                names.sort();
+                for name in names {
+                    expand(format!("{path}.{name}"), &entries[name], rest, values);
+                }
+            }
+        }
+        Some((segment, rest)) => {
+            let child = value.get(*segment).unwrap_or(&serde_json::Value::Null);
+            expand(format!("{path}.{segment}"), child, rest, values);
+        }
     }
 }
 

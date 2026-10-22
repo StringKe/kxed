@@ -118,9 +118,11 @@ async fn archived(ctx: AppCtx) -> Result<Vec<u8>, AppErr> {
 }
 ```
 
-`object_store.default = "<name>"` 让 `ctx.object_store()?` 改取这个 disk，`object_store.s3` 与 `object_store.local` 不再读取，同时写了时 `config check` 预检与启动都失败；不写时缺省存储照旧按这两段建。只读 disk 上的 `put`、`delete`、`copy`、`rename`、`writer`、`writer_bounded`、`FilePart::store`，以及经 `store()` 直接写底层存储，都返回 `ObjectStoreError::ReadOnly`（500 `object_store_write_forbidden`），`signed_url` 只签 `GET` 与 `HEAD`。
+`object_store.default = "<name>"` 让 `ctx.object_store()?` 改取这个 disk，`object_store.s3` 与 `object_store.local` 不再读取，同时写了时 `config check` 预检与启动都失败；不写时缺省存储照旧按这两段建。只读 disk 上的 `put`、`delete`、`copy`、`rename`、`writer`、`writer_bounded`、`FilePart::store`，以及经 `store()` 直接写底层存储，都返回 `ObjectStoreError::ReadOnly`（500 `object_store_write_forbidden`）；它的签名器只签 `GET` 与 `HEAD`，`signed_url` 与经 `signer()` 直接签写入方法同样被拒。只读的本机 disk 在 start 时不建目录，`local.root` 不存在时启动以配置错误失败。
 
-全部 disk 在 start 里与缺省存储一起打开，打开后才一起发布；任一个打不开（例如 `local.root` 是已有的普通文件）时启动以配置错误失败，已打开的都不发布。ready 时对每个 disk 各做一次根目录列举。名字不合规则、一个 disk 两段都写或都没写、`prefix` 含空段或 `.`、`..`、`object_store.default` 指向没有配置的 disk，预检与启动都报同一条配置错误。`ObjectStorePlugin::memory()` 不读 disk 的 `s3` 与 `local`，每个 disk 各用一份进程内存储，互相看不到对方的对象；`with_stores(stores)` 只替换缺省存储，disk 照样按配置打开，与 `object_store.default` 同用时失败。读写缓冲额度由缺省存储与全部 disk 共用一份。`config show` 把整个 `object_store.disks` 显示为 `<redacted>`，disk 的凭据与 `object_store.s3` 的一样不进报错与 Debug 输出。
+`prefix` 只是 key 的前缀，不是隔离边界：两个 disk 指向同一个 bucket 或目录、一个的前缀是另一个的前缀（例如 `archive` 与 `archive/2026`，或一个不带前缀）时，前缀短的那个能读写、删除另一个的全部对象。要互相隔离就各用一个 bucket 或目录，只读给别处读的那一份设 `read_only = true`。
+
+全部 disk 在 start 里与缺省存储一起打开，打开后才一起发布；任一个打不开（例如 `local.root` 是已有的普通文件）时启动以配置错误失败，已打开的都不发布。ready 时对每个 disk 各做一次根目录列举。名字不合规则、一个 disk 两段都写或都没写、`prefix` 含空段或 `.`、`..`、`object_store.default` 指向没有配置的 disk，预检与启动都报同一条配置错误。`ObjectStorePlugin::memory()` 不读 disk 的 `s3` 与 `local`，每个 disk 各用一份进程内存储，互相看不到对方的对象；`with_stores(stores)` 只替换缺省存储，disk 照样按配置打开，与 `object_store.default` 同用时失败。读写缓冲额度由缺省存储与全部 disk 共用一份。disk 的 `s3.access_key_id` 与 `s3.secret_access_key` 登记为 secret，`config show` 显示 `<redacted>`，与 `object_store.s3` 的凭据一样不进报错与 Debug 输出；其余键照常显示。
 
 ### 签名 URL
 
@@ -254,7 +256,7 @@ root = "storage/app"
 | `object_store.local.root` | 空 | 写了这一段就改用本机目录、不读 `object_store.s3`；写了但为空时预检与 build 报 `root is required`；与 `object_store.s3` 同时配置时预检与 build 都失败；本机目录请求的上限固定 10s |
 | `object_store.disks.<name>.s3.*`、`object_store.disks.<name>.local.root` | 无 | 具名存储，键与校验同 `object_store.s3.*` 与 `object_store.local.root`，两段只写一段，`memory()` 不读；名字只用 `a-z`、`0-9` 与 `_`，见[具名存储](#具名存储) |
 | `object_store.disks.<name>.prefix` | 空 | 这个 disk 的 key 都放在前缀之下，签名 URL 同样带前缀；含空段、`.` 或 `..` 时预检与 start 都失败 |
-| `object_store.disks.<name>.read_only` | `false` | 为 `true` 时写入返回 `ObjectStoreError::ReadOnly`，`signed_url` 只签 `GET` 与 `HEAD` |
+| `object_store.disks.<name>.read_only` | `false` | 为 `true` 时写入返回 `ObjectStoreError::ReadOnly`，签名器只签 `GET` 与 `HEAD`，本机目录不在 start 时创建 |
 | `object_store.default` | 空 | 写了 disk 名时 `ctx.object_store()` 取这个 disk，不再读 `object_store.s3` 与 `object_store.local`（同时写了时失败）；名字没有配置或与 `with_stores` 同用时预检与 start 都失败；集群内必须一致 |
 | `object_store.read_buffer_bytes` | `268435456` | 256 MiB，范围 `1048576`（1 MiB）..=`4294967296`（4 GiB），越界时预检与 start 都报 `read_buffer_bytes must be between`；plugin 发布的全部句柄上读进内存、还没被取走的段合计上限，`new()`、`with_stores(..)` 与 `memory()` 都用它，代码里的 `.with_read_buffer_bytes(bytes)` 覆盖它，见[分段读写](#分段读写) |
 | `object_store.write_buffer_bytes` | `268435456` | 256 MiB，范围同上，越界时预检与 start 都报 `write_buffer_bytes must be between`；plugin 发布的句柄上分片上传缓冲与在途的字节合计上限，每个上传第一次写入时按 `min(已知大小上限, 40 MiB)` 准入，大小未知时同时进行的上传数为它 ÷ 40 MiB，三个构造器都用它，代码里的 `.with_write_buffer_bytes(bytes)` 覆盖它，见[分段读写](#分段读写) |
@@ -263,7 +265,7 @@ root = "storage/app"
 
 ## 多进程
 
-S3 后端下每个进程各自连接同一个存储，对象存在存储里，不在进程内。多进程部署里 `bucket`、`region`、`endpoint` 与 `object_store.default` 必须一致，由配置的集群一致性校验保证；具名 disk 的这几个键同样要求一致，集群一致性校验不覆盖它们，由部署保证各进程用同一份配置。写了 `local.root` 的 disk 与 `object_store.local.root` 一样是进程内数据面。需要全集群可读的上传、导出文件放在这里；`object_store.local.root` 只有在它是全部进程共享的挂载目录时才能用于多进程，并要在 `fabric.allow_process_local` 里承认。
+S3 后端下每个进程各自连接同一个存储，对象存在存储里，不在进程内。多进程部署里 `bucket`、`region`、`endpoint`、每个具名 disk 的 `s3.bucket`、`s3.region`、`s3.endpoint` 与 `object_store.default` 必须一致，`config check` 报告逐个 disk 给出这些键的指纹，对比方法见[集群一致键](../../docs/CONFIGURATION.md#集群一致键)；disk 没写的键按 null 计指纹，各进程对同一个键要么都写、要么都不写。写了 `local.root` 的 disk 与 `object_store.local.root` 一样是进程内数据面。需要全集群可读的上传、导出文件放在这里；`object_store.local.root` 只有在它是全部进程共享的挂载目录时才能用于多进程，并要在 `fabric.allow_process_local` 里承认。
 
 `FilePart::store` 不在进程里留状态：进行中的上传只存在于接收该请求的进程，读到的内容直接进存储，写好的对象任何进程都能读。同一个 key 被两个进程同时写时后完成的一方生效，要避免覆盖就让 key 带上请求独有的部分。进程在上传途中被杀时没有其他进程接手，客户端重传；留下的分片由 bucket 生命周期规则回收。
 

@@ -156,7 +156,7 @@ impl ObjectStorePlugin {
         })
     }
 
-    /// 先打开全部具名 disk 再定缺省存储：缺省可以就是其中一个 disk，任何一个打不开时已打开的随返回一起丢弃。
+    /// 先打开缺省存储（指定 disk 时它在 disk 之后定），再按名字顺序打开各 disk；任何一个打不开时，已打开的随返回一起丢弃、不发布。
     fn open(
         &self,
         ctx: &PluginRun,
@@ -164,16 +164,23 @@ impl ObjectStorePlugin {
     ) -> PluginResult<(ObjectStoreClient, Disks)> {
         let (read_buffer, write_buffer) = self.buffers(settings)?;
         let buffers = Buffers::new(read_buffer, write_buffer);
+        let backend = self.backend(&ctx.process_local_probe()?, settings)?;
+        let top = match (&self.stores, &backend) {
+            (_, Backend::Disk) => None,
+            (Some(stores), _) => Some(stores.clone()),
+            (None, Backend::Local) => Some(ObjectStoreClient::local(
+                &ctx.config::<LocalStoreConfig>()?.root,
+            )?),
+            (None, _) => Some(connect_s3(ctx)?),
+        };
         let mut disks = BTreeMap::new();
         for (name, disk) in &settings.disks {
             let opened = disk.open(name, self.memory)?.with_buffers(&buffers);
             disks.insert(name.clone(), Arc::new(opened));
         }
-        let stores = match (
-            &self.stores,
-            self.backend(&ctx.process_local_probe()?, settings)?,
-        ) {
-            (_, Backend::Disk) => match disks.get(&settings.default) {
+        let stores = match top {
+            Some(top) => top.with_buffers(&buffers),
+            None => match disks.get(&settings.default) {
                 Some(disk) => (**disk).clone(),
                 None => {
                     return Err(PluginError::config(
@@ -181,12 +188,6 @@ impl ObjectStorePlugin {
                     ))
                 }
             },
-            (Some(stores), _) => stores.clone().with_buffers(&buffers),
-            (None, Backend::Local) => {
-                ObjectStoreClient::local(&ctx.config::<LocalStoreConfig>()?.root)?
-                    .with_buffers(&buffers)
-            }
-            (None, _) => connect_s3(ctx)?.with_buffers(&buffers),
         };
         Ok((stores, Disks(disks)))
     }

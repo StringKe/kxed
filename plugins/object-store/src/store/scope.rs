@@ -1,5 +1,5 @@
-//! 具名 disk 的两层包装：`prefix` 把全部 key 放到一个前缀之下，`read_only` 让底层存储拒绝一切写入，
-//! 经 [`ObjectStoreClient::store`] 直接写底层存储同样被拒。
+//! 具名 disk 的两层包装：`prefix` 把全部 key 放到一个前缀之下，`read_only` 让底层存储拒绝一切写入、签名器只签 `GET` 与 `HEAD`，
+//! 经 [`ObjectStoreClient::store`] 与 [`ObjectStoreClient::signer`] 直接取底层对象同样被拒。
 
 use super::ObjectStoreClient;
 use async_trait::async_trait;
@@ -7,7 +7,7 @@ use bytes::Bytes;
 use futures_util::stream::{BoxStream, StreamExt};
 use object_store::path::Path;
 use object_store::prefix::PrefixStore;
-use object_store::signer::{Method, Signer, Url};
+use object_store::signer::{Method, SignedUrlOptions, Signer, Url};
 use object_store::{
     CopyOptions, GetOptions, GetResult, ListResult, MultipartUpload, ObjectMeta, ObjectStore,
     PutMultipartOptions, PutOptions, PutPayload, PutResult, RenameOptions, Result,
@@ -28,7 +28,9 @@ impl ObjectStoreClient {
         }
         if read_only {
             self.store = Arc::new(ReadOnlyStore(self.store));
-            self.read_only = true;
+            self.signer = self
+                .signer
+                .map(|inner| Arc::new(ReadOnlySigner(inner)) as Arc<dyn Signer>);
         }
         self
     }
@@ -127,5 +129,88 @@ impl Signer for PrefixedSigner {
     async fn signed_url(&self, method: Method, path: &Path, expires_in: Duration) -> Result<Url> {
         let full: Path = self.prefix.parts().chain(path.parts()).collect();
         self.inner.signed_url(method, &full, expires_in).await
+    }
+
+    async fn signed_url_opts(
+        &self,
+        method: Method,
+        path: &Path,
+        expires_in: Duration,
+        options: &SignedUrlOptions,
+    ) -> Result<Url> {
+        let full: Path = self.prefix.parts().chain(path.parts()).collect();
+        self.inner
+            .signed_url_opts(method, &full, expires_in, options)
+            .await
+    }
+}
+
+/// 只读 disk 的签名 URL 同样不能写：持有者直连存储，不经过 [`ReadOnlyStore`]。
+#[derive(Debug)]
+struct ReadOnlySigner(Arc<dyn Signer>);
+
+fn readable(method: &Method, path: &Path) -> Result<()> {
+    match *method {
+        Method::GET | Method::HEAD => Ok(()),
+        _ => Err(refused(path)),
+    }
+}
+
+#[async_trait]
+impl Signer for ReadOnlySigner {
+    async fn signed_url(&self, method: Method, path: &Path, expires_in: Duration) -> Result<Url> {
+        readable(&method, path)?;
+        self.0.signed_url(method, path, expires_in).await
+    }
+
+    async fn signed_url_opts(
+        &self,
+        method: Method,
+        path: &Path,
+        expires_in: Duration,
+        options: &SignedUrlOptions,
+    ) -> Result<Url> {
+        readable(&method, path)?;
+        self.0
+            .signed_url_opts(method, path, expires_in, options)
+            .await
+    }
+}
+
+#[cfg(all(test, feature = "s3"))]
+mod tests {
+    use crate::{ObjectStoreClient, ObjectStoreError, S3Config};
+    use kxed_core::ConfigSection;
+    use object_store::path::Path;
+    use object_store::signer::Method;
+    use std::time::Duration;
+
+    /// 签名在本地完成，不连端点：只读 disk 的签名器本身也拒绝写入方法，经 `signer()` 直接签同样被拒。
+    #[tokio::test]
+    async fn a_read_only_disk_signs_reads_but_not_writes() {
+        let mut settings: S3Config = serde_json::from_value(S3Config::defaults()).unwrap();
+        settings.bucket = "media".to_owned();
+        settings.access_key_id = "AKIAEXAMPLE".into();
+        settings.secret_access_key = "secret".into();
+        let disk = ObjectStoreClient::s3(&settings)
+            .unwrap()
+            .scoped(&Path::from("archive"), true);
+        let key = Path::from("2026/report.csv");
+        let ttl = Duration::from_secs(60);
+        let url = disk.signed_url(Method::GET, &key, ttl).await.unwrap();
+        assert!(url.path().ends_with("/archive/2026/report.csv"), "{url}");
+        disk.signed_url(Method::HEAD, &key, ttl).await.unwrap();
+        for method in [Method::PUT, Method::POST, Method::DELETE] {
+            let error = disk
+                .signed_url(method.clone(), &key, ttl)
+                .await
+                .unwrap_err();
+            assert!(
+                matches!(error, ObjectStoreError::ReadOnly),
+                "{method}: {error:?}"
+            );
+            let signer = disk.signer().expect("the S3 disk keeps a signer");
+            assert!(signer.signed_url(method, &key, ttl).await.is_err());
+        }
     }
 }

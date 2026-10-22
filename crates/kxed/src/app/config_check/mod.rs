@@ -110,22 +110,11 @@ impl Serialize for Fingerprint<'_> {
 /// 只依赖加载结果，校验失败时也给出，多机对比指纹时 FAIL 的进程同样可比。
 /// 取指纹要读各键，读过的 section 会被算作应用自用，所以要在全部判定之后调用。
 fn cluster_fingerprints(repository: &ConfigRepository) -> Vec<(String, String)> {
-    let mut fingerprints = Vec::new();
-    for check in kxed_core::section_checks() {
-        for key in check.cluster_consistent {
-            let path = format!("{}.{key}", check.namespace);
-            let pointer = format!("/{}", key.replace('.', "/"));
-            let effective = match repository.get::<serde_json::Value>(&path) {
-                Ok(value) => value,
-                Err(_) => (check.defaults)()
-                    .pointer(&pointer)
-                    .cloned()
-                    .unwrap_or_default(),
-            };
-            fingerprints.push((path, fingerprint(&effective)));
-        }
-    }
-    fingerprints
+    kxed_core::section_checks()
+        .into_iter()
+        .flat_map(|check| check.cluster_values(repository))
+        .map(|(path, value)| (path, fingerprint(&value)))
+        .collect()
 }
 
 impl App {

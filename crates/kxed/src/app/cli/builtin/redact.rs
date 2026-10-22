@@ -97,9 +97,11 @@ pub(super) fn is_under(path: &str, prefix: &str) -> bool {
             .is_some_and(|rest| rest.starts_with('.'))
 }
 
-/// secret 字段整个子树都隐藏，例如 `headers` 是 secret 时 `headers.authorization` 也隐藏。
+/// secret 字段整个子树都隐藏，例如 `headers` 是 secret 时 `headers.authorization` 也隐藏；登记的键里 `*` 匹配任意一段。
 pub(super) fn is_secret(field: &str, secret_keys: &[&str]) -> bool {
-    secret_keys.iter().any(|secret| is_under(field, secret))
+    secret_keys
+        .iter()
+        .any(|secret| kxed_core::SectionCheck::matches_key(secret, field))
 }
 
 /// 没登记的键按名字兜底：路径里有一段、或相邻两段连起来（`protection.key` 看作 `protection_key`）像凭据，且值是字符串。

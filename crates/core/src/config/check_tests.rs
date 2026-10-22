@@ -276,3 +276,48 @@ async fn the_start_probe_sees_the_registered_plugins() {
     let error = error.to_string();
     assert!(error.contains("no shared owner is registered"), "{error}");
 }
+
+#[test]
+fn a_star_segment_covers_any_one_segment_and_its_subtree() {
+    let covers = crate::SectionCheck::matches_key;
+    assert!(covers("disks.*.s3.bucket", "disks.media.s3.bucket"));
+    assert!(covers("disks.*.s3", "disks.media.s3.secret_access_key"));
+    assert!(!covers("disks.*.s3.bucket", "disks.media.s3"));
+    assert!(!covers("disks.*.s3.bucket", "disks.media.local.bucket"));
+    assert!(!covers("storage.url", "storage.urls"));
+}
+
+/// 带 `*` 的键按已配置的条目展开，叶子没配时取 null；不带 `*` 的键没配时取缺省。
+#[test]
+fn starred_cluster_keys_expand_over_the_configured_entries() {
+    let check = crate::SectionCheck {
+        namespace: "check_tests_disks",
+        cluster_consistent: &["region", "disks.*.bucket"],
+        defaults: || serde_json::json!({ "region": "us-east-1" }),
+        ..*registration::<Owned>("check_tests_disks")
+    };
+    let repository = ConfigLoader::testing()
+        .with_override("check_tests_disks.disks.media.bucket", "media")
+        .and_then(|loader| loader.with_override("check_tests_disks.disks.archive.root", "storage"))
+        .and_then(|loader| loader.load())
+        .unwrap();
+    let values = check.cluster_values(&repository);
+    let expected = [
+        ("check_tests_disks.region", serde_json::json!("us-east-1")),
+        (
+            "check_tests_disks.disks.archive.bucket",
+            serde_json::Value::Null,
+        ),
+        (
+            "check_tests_disks.disks.media.bucket",
+            serde_json::json!("media"),
+        ),
+    ];
+    let expected: Vec<(String, serde_json::Value)> = expected
+        .into_iter()
+        .map(|(path, value)| (path.to_owned(), value))
+        .collect();
+    assert_eq!(values, expected);
+    let empty = ConfigLoader::testing().load().unwrap();
+    assert_eq!(check.cluster_values(&empty).len(), 1);
+}

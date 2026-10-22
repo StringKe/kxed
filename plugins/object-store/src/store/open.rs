@@ -14,8 +14,17 @@ impl ObjectStoreClient {
     /// 本机目录 `root` 下的存储，`object_store.local.root` 走这里：目录不存在时创建，每次写入 fsync 后才返回；建不成目录是配置错误。
     /// 对象只在这台机器上，不能签名 URL；集群里要经 `fabric.allow_process_local = ["object_store"]` 承认才能启动。
     pub fn local(root: impl AsRef<std::path::Path>) -> Result<Self, ConfigError> {
-        let root = root.as_ref();
-        let opened = std::fs::create_dir_all(root)
+        Self::local_at(root.as_ref(), true)
+    }
+
+    /// `create` 为假时（只读 disk）不建目录，目录不存在同样是配置错误。
+    pub(crate) fn local_at(root: &std::path::Path, create: bool) -> Result<Self, ConfigError> {
+        let created = if create {
+            std::fs::create_dir_all(root)
+        } else {
+            Ok(())
+        };
+        let opened = created
             .and_then(|()| std::fs::canonicalize(root))
             .and_then(|absolute| {
                 let local =

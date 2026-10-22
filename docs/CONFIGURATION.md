@@ -41,7 +41,7 @@ namespace 缺省取类型名去掉 `Config` 后缀的 snake_case（上例是 `ch
 
 `./app config show [<namespace>]` 列出生效值，参数可以是 namespace 或它下面的键前缀，不匹配任何 namespace 时以 64 退出并列出可选名字；`--all` 同时列出只取缺省值的键。嵌套的 section（例如 `livecell` 与 `livecell.uploads`）各自输出自己的键，未认领的 namespace 只列键名。脱敏规则：
 
-- secret 键及其子键显示 `<redacted>`。登记方式有三种：`#[derive(ConfigSection)]` 里类型含 `Secret`、`SecretString` 或标了 `#[config(secret)]` 的字段，secret 字段的每个 `#[serde(alias = "..")]` 与键名一并登记，按别名写的值同样显示 `<redacted>`；嵌套结构体里的 secret 在结构体上写 `#[config(secret_keys = ["provider.api_key"])]`，因为 derive 只看得到本结构体的字段；手写 `config_section!` 用 `secret_keys`。
+- secret 键及其子键显示 `<redacted>`。登记方式有三种：`#[derive(ConfigSection)]` 里类型含 `Secret`、`SecretString` 或标了 `#[config(secret)]` 的字段，secret 字段的每个 `#[serde(alias = "..")]` 与键名一并登记，按别名写的值同样显示 `<redacted>`；嵌套结构体里的 secret 在结构体上写 `#[config(secret_keys = ["provider.api_key"])]`，因为 derive 只看得到本结构体的字段；手写 `config_section!` 用 `secret_keys`。登记的键里 `*` 匹配任意一段，按名字分的子表写成 `disks.*.s3.secret_access_key`。
 - 没登记的键按名字兜底：值是字符串，且路径里有一段按 `_` 分词后以 `password`、`passwd`、`pwd`、`pass`、`secret`、`psk`、`token`、`credential`、`apikey`、`secretkey`、`privkey`、`accesskey`、`passphrase`、`authorization`、`bearer`、`dsn` 结尾，或以 `api_key`、`private_key`、`secret_key`、`access_key`、`signing_key`、`encryption_key`、`app_key`、`master_key`、`hmac_key`、`session_key`、`cookie_key`、`client_key`、`auth_key`、`token_key`、`totp_key`、`previous_key`、`protection_key`、`key_base` 结尾时，同样显示 `<redacted>`；相邻两段连起来同样判定，`session.cookie.protection.key` 按 `protection_key` 判。结尾的 `base64`、`b64`、`pem`、`hex` 不参与判定，去掉它们后只剩 `key` 结尾的（`key_base64`）也算密钥。复数形式同样判定（`api_keys`、`previous_keys`）。数字与布尔照常显示。兜底不替代登记，名字不在这个清单里的 secret 必须登记；以 `key` 或 `keys` 结尾、不在上面组合里也没有编码后缀的名字（`key`、`cache_key`、`sort_key`）不在兜底范围，真是密钥时登记成 secret。
 - 值是 URL 且 scheme 之后的 userinfo 没有 `:`（`https://TOKEN@host`、`postgres://user@host`）时，userinfo 整段显示为 `<redacted>`。
 - 普通字符串值里的凭据去掉后再显示：连接串 userinfo 的密码、`user:pass@host`、`password=..` 这类键值对，以及查询参数 `key`、`sig`、`signature` 的值。
@@ -177,7 +177,7 @@ plugin 配置错误按能否脱离实例判定分三处：
 
 ### 集群一致键
 
-`cluster_consistent` 行是集群内必须一致的键与取值指纹：取值按文本做 blake3 后截取前 16 位十六进制，不暴露取值。键未配置时按 section 声明的默认值计算，省略与显式写出默认值的进程指纹相同。报告列出编入 binary 的全部登记，与是否注册对应 plugin 无关。第三方与应用 section 在 derive 上写 `#[config(cluster_consistent = ["key"])]` 登记自己的键。框架与官方 plugin 登记的键：
+`cluster_consistent` 行是集群内必须一致的键与取值指纹：取值按文本做 blake3 后截取前 16 位十六进制，不暴露取值。键未配置时按 section 声明的默认值计算，省略与显式写出默认值的进程指纹相同。登记的键里 `*` 匹配任意一段：报告按本进程配置了的条目逐个展开，例如 `object_store.disks.media.s3.bucket`，条目下没写的键按 null 计，所以这类键各进程要么都写、要么都不写。报告列出编入 binary 的全部登记，与是否注册对应 plugin 无关。第三方与应用 section 在 derive 上写 `#[config(cluster_consistent = ["key"])]` 登记自己的键。框架与官方 plugin 登记的键：
 
 | 键 | 不一致的后果 |
 |---|---|
@@ -195,6 +195,7 @@ plugin 配置错误按能否脱离实例判定分三处：
 | `i18n.dir`、`i18n.default_locale`、`i18n.supported` | 同一请求在不同进程得到不同语言或文案 |
 | `object_store.s3.bucket`、`object_store.s3.region`、`object_store.s3.endpoint` | 一台进程写入的对象另一台读不到 |
 | `object_store.default` | 各进程的 `ctx.object_store()` 落到不同的存储，一台写入的对象另一台按缺省存储读不到 |
+| `object_store.disks.*.s3.bucket`、`object_store.disks.*.s3.region`、`object_store.disks.*.s3.endpoint` | 同名 disk 在各进程连到不同的存储，一台写入的对象另一台按这个 disk 读不到 |
 | `livecell.uploads.prefix` | 上传对象的 key 前缀不同，另一台进程找不到 |
 | `livecell.uploads.token_key`、`livecell.uploads.previous_token_keys` | 一台进程签发的上传 token 在另一台验不过，读取与签名下载返回 404 |
 
@@ -494,8 +495,8 @@ ConfigLoader::with_default
 | `object_store.s3.allow_http`、`virtual_hosted_style` | `KXED__OBJECT_STORE__S3__ALLOW_HTTP`、`..__VIRTUAL_HOSTED_STYLE` | 都是 `false` |
 | `object_store.s3.timeout` | `KXED__OBJECT_STORE__S3__TIMEOUT` | `10s`，范围 `1s`..=`300s`；单次存储请求上限，含客户端重试 |
 | `object_store.local.root` | `KXED__OBJECT_STORE__LOCAL__ROOT` | 空；写了这一段，`ObjectStorePlugin::new()` 改用这个本机目录、不读 `object_store.s3`，目录不存在时 start 创建；为空或与 `object_store.s3` 同时配置时预检与启动都失败；进程内数据面 `object_store`，集群里要列进 `fabric.allow_process_local` |
-| `object_store.disks.<name>.s3.*`、`object_store.disks.<name>.local.root` | `KXED__OBJECT_STORE__DISKS__<NAME>__S3__BUCKET`、`..__LOCAL__ROOT` | 无；具名存储，`<name>` 只用 `a-z`、`0-9` 与 `_`，handler 用 `ctx.object_store_of("<name>")?` 取，键、缺省与校验同 `object_store.s3.*` 与 `object_store.local.root`，两段只写一段；`ObjectStorePlugin::memory()` 不读这两段，每个 disk 各用一份进程内存储；写了 `local.root` 的 disk 是进程内数据面 `object_store`；`config show` 把整个 `object_store.disks` 显示为 `<redacted>` |
-| `object_store.disks.<name>.prefix` | `KXED__OBJECT_STORE__DISKS__<NAME>__PREFIX` | 空；这个 disk 的 key 都放在前缀之下，多个 disk 可以共用一个 bucket 或目录，签名 URL 同样带前缀；含空段、`.` 或 `..` 时预检与启动都失败 |
+| `object_store.disks.<name>.s3.*`、`object_store.disks.<name>.local.root` | `KXED__OBJECT_STORE__DISKS__<NAME>__S3__BUCKET`、`..__LOCAL__ROOT` | 无；具名存储，`<name>` 只用 `a-z`、`0-9` 与 `_`，handler 用 `ctx.object_store_of("<name>")?` 取，键、缺省与校验同 `object_store.s3.*` 与 `object_store.local.root`，两段只写一段；`ObjectStorePlugin::memory()` 不读这两段，每个 disk 各用一份进程内存储；写了 `local.root` 的 disk 是进程内数据面 `object_store`；`s3.bucket`、`s3.region`、`s3.endpoint` 逐个 disk 列进集群一致键，`s3.access_key_id` 与 `s3.secret_access_key` 是 secret |
+| `object_store.disks.<name>.prefix` | `KXED__OBJECT_STORE__DISKS__<NAME>__PREFIX` | 空；这个 disk 的 key 都放在前缀之下，多个 disk 可以共用一个 bucket 或目录，签名 URL 同样带前缀；前缀不是隔离边界，前缀短的 disk 能改写互为前缀的另一个 disk；含空段、`.` 或 `..` 时预检与启动都失败 |
 | `object_store.disks.<name>.read_only` | `KXED__OBJECT_STORE__DISKS__<NAME>__READ_ONLY` | `false`；为 `true` 时写入、删除、复制、改名、分片上传与签写入 URL 都返回 `ObjectStoreError::ReadOnly`（500 `object_store_write_forbidden`），读与 `GET`、`HEAD` 签名照常 |
 | `object_store.default` | `KXED__OBJECT_STORE__DEFAULT` | 空；写了某个 disk 名时 `ctx.object_store()` 取这个 disk，不再读 `object_store.s3` 与 `object_store.local`（同时配置时预检与启动都失败）；名字不在 `object_store.disks` 里或与 `with_stores` 同用时同样失败；集群内必须一致 |
 | `object_store.read_buffer_bytes` | `KXED__OBJECT_STORE__READ_BUFFER_BYTES` | `268435456`（256MiB），范围 `1048576`（1MiB）..=`4294967296`（4GiB），越界时预检与启动都失败；`ObjectStorePlugin` 发布的缺省存储与全部具名 disk 句柄共用的读进内存、还没被取走的段合计上限，`new()`、`with_stores(..)` 与 `memory()` 都用它，代码里同一范围的 `ObjectStorePlugin::with_read_buffer_bytes` 覆盖它；额度不够一个完整段时 `download` 与 `inline` 在发响应头之前返回 503 `object_store_busy`；N>1 时按进程计 |

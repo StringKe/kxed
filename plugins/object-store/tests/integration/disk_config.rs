@@ -1,11 +1,13 @@
 use kxed_core::plugin::{LifecyclePhase, Plugin, PluginManager, ProcessLocalProbe};
 use kxed_core::testing::PluginHarness;
 use kxed_core::{AppCtx, ConfigLoader, ConfigRepository, ProcessTopology};
+use kxed_plugin_object_store::object_store::memory::InMemory;
 use kxed_plugin_object_store::object_store::path::Path;
 use kxed_plugin_object_store::{
     AppCtxObjectStore, ObjectStoreClient, ObjectStoreConfig, ObjectStoreError, ObjectStorePlugin,
 };
 use serde_json::{json, Value};
+use std::sync::Arc;
 
 const SECRET: &str = "wJalrXUtnFEMI-disk-secret";
 
@@ -123,36 +125,73 @@ async fn invalid_disk_settings_fail_the_config_check_and_the_start_alike() {
     }
 }
 
-/// 各 disk 按名字顺序打开，`beta` 打不开时 `alpha` 已打开：start 失败后缺省存储与具名存储都没有发布。
+/// 缺省存储与 `alpha` 先打开，`beta` 打不开：start 为缺省存储做的句柄被丢弃（底层存储只剩测试与 plugin 字段两个持有者），什么都没有发布。
 #[tokio::test]
-async fn a_disk_that_cannot_open_rolls_back_the_disks_already_opened() {
+async fn a_disk_that_cannot_open_releases_the_stores_already_opened() {
     let directory = tempfile::tempdir().unwrap();
     let occupied = directory.path().join("occupied");
     std::fs::write(&occupied, "not a directory").unwrap();
     let alpha = directory.path().join("alpha").display().to_string();
     let config = repository(&[
-        ("object_store.default", json!("alpha")),
         ("object_store.disks.alpha.local.root", json!(alpha)),
         (
             "object_store.disks.beta.local.root",
             json!(occupied.display().to_string()),
         ),
     ]);
+    let inner = Arc::new(InMemory::new());
+    let supplied = ObjectStoreClient::new(inner.clone());
     let mut manager = PluginManager::new();
     manager.provide_framework_state(config).unwrap();
     manager
         .provide_framework_state(ProcessTopology::default())
         .unwrap();
-    manager.register(ObjectStorePlugin::new()).unwrap();
+    manager
+        .register(ObjectStorePlugin::with_stores(supplied))
+        .unwrap();
+    assert_eq!(Arc::strong_count(&inner), 2);
     let error = manager.boot().await.expect_err("beta cannot open");
     assert!(
         error.to_string().contains("disks.beta.local: root"),
         "{error}"
     );
+    assert_eq!(
+        Arc::strong_count(&inner),
+        2,
+        "the started default handle was released"
+    );
     let ctx = AppCtx::new(manager.app_state());
     assert!(ctx.object_store().is_err());
     assert!(ctx.object_store_of("alpha").is_err());
     assert_eq!(manager.lifecycle().phase(), LifecyclePhase::Failed);
+}
+
+/// 只读的本机 disk 只读已有目录：目录不存在时 start 以配置错误失败，也不替它建出空目录。
+#[tokio::test]
+async fn a_read_only_local_disk_never_creates_its_directory() {
+    let directory = tempfile::tempdir().unwrap();
+    let missing = directory.path().join("archive");
+    let error = PluginHarness::new()
+        .config_override(
+            "object_store.local.root",
+            directory.path().display().to_string(),
+        )
+        .config_override(
+            "object_store.disks.archive.local.root",
+            missing.display().to_string(),
+        )
+        .config_override("object_store.disks.archive.read_only", true)
+        .plugin(ObjectStorePlugin::new())
+        .boot()
+        .await
+        .err()
+        .expect("a missing read-only directory fails the start");
+    assert!(
+        error.to_string().contains("disks.archive.local: root"),
+        "{error}"
+    );
+    assert!(error.is_configuration(), "{error}");
+    assert!(!missing.exists());
 }
 
 /// `.env` 覆盖 `config/object_store.toml` 里同一个 disk 的键，文件里的其他键保留；环境变量的 `"true"` 按布尔读。
@@ -172,6 +211,8 @@ async fn environment_values_override_the_file_for_a_disk() {
         from_env.display()
     );
     std::fs::write(root.path().join(".env"), env).unwrap();
+    std::fs::create_dir_all(from_env.join("public")).unwrap();
+    std::fs::write(from_env.join("public/a.txt"), "from env").unwrap();
     let config = ConfigLoader::testing()
         .root(root.path())
         .read_files(true)
@@ -188,12 +229,15 @@ async fn environment_values_override_the_file_for_a_disk() {
     let media = AppCtx::new(manager.app_state())
         .object_store_of("media")
         .unwrap();
-    assert!(
-        from_env.join("public").is_dir(),
+    let key = Path::from("a.txt");
+    let read = media.get(&key).await.unwrap();
+    assert_eq!(
+        read.as_ref(),
+        b"from env",
         "the prefix from the file joins the root from .env"
     );
     assert!(!from_file.exists());
-    let refused = media.put(&Path::from("a.txt"), "x").await.unwrap_err();
+    let refused = media.put(&key, "x").await.unwrap_err();
     assert!(matches!(refused, ObjectStoreError::ReadOnly), "{refused:?}");
     manager.shutdown().await.unwrap();
 }
@@ -239,11 +283,46 @@ fn disk_credentials_never_reach_errors_or_debug_output() {
 }
 
 #[test]
-fn the_disk_tree_is_secret_and_the_default_disk_is_cluster_consistent() {
+fn disk_credentials_are_secret_and_disk_endpoints_are_cluster_consistent() {
     let check = kxed_core::section_checks()
         .into_iter()
         .find(|check| check.namespace == "object_store")
         .expect("object_store is registered");
-    assert_eq!(check.secret_keys, ["disks"]);
-    assert_eq!(check.cluster_consistent, ["default"]);
+    let secret = |field: &str| {
+        check
+            .secret_keys
+            .iter()
+            .any(|key| kxed_core::SectionCheck::matches_key(key, field))
+    };
+    assert!(secret("disks.media.s3.access_key_id") && secret("disks.media.s3.secret_access_key"));
+    assert!(!secret("disks.media.s3.bucket") && !secret("disks.media.prefix"));
+
+    let configured = repository(&[
+        ("object_store.default", json!("media")),
+        ("object_store.disks.media.s3.bucket", json!("media")),
+        (
+            "object_store.disks.media.s3.secret_access_key",
+            json!(SECRET),
+        ),
+        ("object_store.disks.exports.local.root", json!("storage")),
+    ]);
+    let values = check.cluster_values(&configured);
+    let keys: Vec<&str> = values.iter().map(|(key, _)| key.as_str()).collect();
+    assert_eq!(
+        keys,
+        [
+            "object_store.default",
+            "object_store.disks.exports.s3.bucket",
+            "object_store.disks.media.s3.bucket",
+            "object_store.disks.exports.s3.region",
+            "object_store.disks.media.s3.region",
+            "object_store.disks.exports.s3.endpoint",
+            "object_store.disks.media.s3.endpoint",
+        ]
+    );
+    assert!(values.contains(&(
+        "object_store.disks.media.s3.bucket".to_owned(),
+        json!("media")
+    )));
+    assert!(!values.iter().any(|(_, value)| value == &json!(SECRET)));
 }

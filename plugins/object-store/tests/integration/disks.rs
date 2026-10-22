@@ -90,7 +90,6 @@ async fn a_read_only_disk_reads_the_default_disk_and_refuses_every_write() {
         archive.rename(&key, &other).await,
         archive.writer(&other).await.map(drop),
         archive.writer_bounded(&other, 4).await.map(drop),
-        archive.signed_url(Method::PUT, &key, ttl).await.map(drop),
         archive
             .bounded(archive.store().put(&other, "x".into()))
             .await
@@ -105,14 +104,13 @@ async fn a_read_only_disk_reads_the_default_disk_and_refuses_every_write() {
     }
     assert!(uploads.exists(&key).await.unwrap());
     assert!(!uploads.exists(&other).await.unwrap());
-    let unsigned = archive
-        .signed_url(Method::GET, &key, ttl)
-        .await
-        .unwrap_err();
-    assert!(
-        matches!(unsigned, ObjectStoreError::Unsigned),
-        "{unsigned:?}"
-    );
+    for method in [Method::GET, Method::PUT] {
+        let unsigned = archive.signed_url(method, &key, ttl).await.unwrap_err();
+        assert!(
+            matches!(unsigned, ObjectStoreError::Unsigned),
+            "{unsigned:?}"
+        );
+    }
     running.shutdown().await.unwrap();
 }
 
