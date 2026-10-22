@@ -107,6 +107,16 @@ pub trait TaskStore: CronStore + GraphStore + DeadLetterStore {
                 .unwrap_or(Err(TaskStoreError::CommitUnknown(id)))
         })
     }
+    /// 在 `deadline` 前一次写入整批接纳，全成或全不成，返回的 id 与 `tasks` 同序（唯一键或幂等键命中已有记录时是那一条的 id）；
+    /// 结论未知时返回带第一条 id 的 `CommitUnknown`。内置 SQL 存储用一个事务、Redis 存储用一次脚本；缺省实现返回 `UnsupportedBackend`。
+    #[doc(hidden)]
+    fn admit_all(
+        &self,
+        _tasks: Vec<TaskAdmission>,
+        _deadline: tokio::time::Instant,
+    ) -> TaskFuture<'_, Result<Vec<TaskId>, TaskStoreError>> {
+        control::unsupported()
+    }
     fn get(&self, id: TaskId) -> TaskFuture<'_, Result<Option<StoredTask>, TaskStoreError>>;
     /// 终态记录过了 `expires` 但仍在宽限期内时返回 `Expired`，不得返回 `Absent`。
     fn inspect(&self, id: TaskId) -> TaskFuture<'_, Result<Inspection, TaskStoreError>>;

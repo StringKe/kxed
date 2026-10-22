@@ -123,7 +123,7 @@ The snippets in this section and the next use `TaskId`, `TaskStatus` and `RetryP
 | `.within(&txn)` | Admitted inside the caller's sea-orm transaction; if the transaction rolls back, the Task does not exist. Open the transaction with `db.begin_write().await?`; the Task storage must be on the database the transaction is on, which is the default when only `database.url` is written; the causes and fixes of its errors are in [Troubleshooting](troubleshooting.md) and [SPEC section 7.4](../../SPEC.md#74-deadlineretry-和幂等) |
 | `.then(next)`, `.catch(fallback)` | Submit `next` after this one succeeds, or `fallback` when any Task of the chain fails; see [Failed hooks and chains](#failed-hooks-and-chains) |
 
-For example `ctx.submit(task).after(Duration::from_secs(5)).key(order_key).await?`. The key is validated at `.await`, and an invalid one returns 400 `task_invalid_idempotency_key`.
+For example `ctx.submit(task).after(Duration::from_secs(5)).key(order_key).await?`. The key is validated at `.await`, and an invalid one returns 400 `task_invalid_idempotency_key`. Submit a batch of one Task type at once with `ctx.submit_all(tasks).await?`: at most 1000 Tasks, handles come back in the same order, and with durable storage the batch is admitted entirely or not at all; the contract is in [the SPEC capability boundary](../../SPEC.md#11-能力边界).
 
 Any context can submit: HTTP, WebSocket, business TCP and UDP, Task, Resident and Event subscriptions all write it the same way. The only exception is an `#[on(E, every_process)]` subscription, which runs once on every process; submitting inside it returns 500 `task_origin_forbidden`, see [Event subscriptions](07-events.md).
 

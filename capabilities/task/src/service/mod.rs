@@ -26,6 +26,7 @@ mod lifecycle;
 mod outbox;
 mod persistence;
 mod remote;
+mod submit_all;
 #[cfg(test)]
 mod tests;
 pub use backlog::TaskBacklog;

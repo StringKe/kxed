@@ -36,6 +36,7 @@ pub mod priority;
 pub mod retention;
 pub mod service_support;
 pub mod snooze;
+pub mod submit_all;
 pub mod unfinished;
 pub mod unique;
 
@@ -115,6 +116,8 @@ macro_rules! contract_cases {
             pending::cancel_pending_leaves_running_roots_and_graph_children_alone,
             pending::cancel_pending_pages_and_closes_a_queued_graph_root,
             unfinished::unfinished_named_lists_unfinished_records_with_their_input,
+            submit_all::submit_all_admits_every_record_in_one_write,
+            submit_all::submit_all_leaves_nothing_when_one_record_conflicts,
         );
     };
 }

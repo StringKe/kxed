@@ -25,6 +25,14 @@ impl TaskStore for SqlTaskStore {
         Box::pin(self.admit_record(task, Some(deadline)))
     }
 
+    fn admit_all(
+        &self,
+        tasks: Vec<TaskAdmission>,
+        deadline: tokio::time::Instant,
+    ) -> TaskFuture<'_, Result<Vec<TaskId>, TaskStoreError>> {
+        Box::pin(self.admit_records(tasks, deadline))
+    }
+
     fn get(&self, id: TaskId) -> TaskFuture<'_, Result<Option<StoredTask>, TaskStoreError>> {
         self.gated(move |store| async move { store.read(id).await })
     }

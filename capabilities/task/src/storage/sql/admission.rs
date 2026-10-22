@@ -51,6 +51,49 @@ impl SqlTaskStore {
             .unwrap_or(Err(TaskStoreError::CommitUnknown(id)))
     }
 
+    /// 整批在一个事务里依次接纳，任一条失败时事务回滚、一条都不留；期限与结论未知的判定同 `admit_before`。
+    pub(super) async fn admit_records(
+        &self,
+        tasks: Vec<TaskAdmission>,
+        deadline: tokio::time::Instant,
+    ) -> Result<Vec<TaskId>, TaskStoreError> {
+        let Some(first) = tasks.first().map(|task| task.id) else {
+            return Ok(Vec::new());
+        };
+        let mut stamps = Vec::with_capacity(tasks.len());
+        for task in &tasks {
+            task.validate()?;
+            stamps.push(self.audit.stamp(&task.actor)?);
+        }
+        let permit = match &self.admission_gate {
+            None => None,
+            Some(gate) => tokio::time::timeout_at(deadline, gate.clone().acquire_owned())
+                .await
+                .map_err(|_| TaskStoreError::Overloaded)?
+                .ok(),
+        };
+        let begin = self.begin_gated(permit, Some(deadline));
+        let transaction = super::transaction::begun_before(deadline, begin).await?;
+        let admit = async {
+            let mut ids = Vec::with_capacity(tasks.len());
+            for (task, by) in tasks.iter().zip(&stamps) {
+                let admitted = self.admit_on(&*transaction, task, by, On::Store).await;
+                ids.push(admitted.map_err(|error| match error {
+                    TaskStoreError::CommitUnknown(_) => TaskStoreError::Unavailable,
+                    error => error,
+                })?);
+            }
+            transaction.commit().await.map_err(|error| {
+                crate::storage::backend::commit_unknown(error);
+                TaskStoreError::CommitUnknown(first)
+            })?;
+            Ok(ids)
+        };
+        tokio::time::timeout_at(deadline, admit)
+            .await
+            .unwrap_or(Err(TaskStoreError::CommitUnknown(first)))
+    }
+
     /// group commit 批次回滚后单独重做一条接纳，事务与 `admit_before` 相同，没有期限。
     pub(super) async fn admit_alone(
         &self,

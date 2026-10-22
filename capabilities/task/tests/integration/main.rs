@@ -47,6 +47,7 @@ mod remote_limits;
 mod remote_shutdown;
 mod results_full;
 mod routes;
+mod submit_all;
 mod runtime_behavior;
 mod settings_time;
 mod startup_boundary;

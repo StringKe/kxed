@@ -123,7 +123,7 @@ curl --fail -H 'content-type: application/json' -d '{"text":"one two three"}' ht
 | `.within(&txn)` | 在调用方的 sea-orm 事务里接纳，事务回滚则 Task 不存在。事务用 `db.begin_write().await?` 开，要求 Task 存储在事务所在库上，只写 `database.url` 时缺省就是；报错的原因与改法见[排查](troubleshooting.md)与 [SPEC 第 7.4 节](../SPEC.md#74-deadlineretry-和幂等) |
 | `.then(next)`、`.catch(fallback)` | 成功后接着提交 `next`，链上任一条失败时提交 `fallback`，见下文[失败钩子与任务链](#失败钩子与任务链) |
 
-例如 `ctx.submit(task).after(Duration::from_secs(5)).key(order_key).await?`。键的合法性在 `.await` 时判定，非法时返回 400 `task_invalid_idempotency_key`。
+例如 `ctx.submit(task).after(Duration::from_secs(5)).key(order_key).await?`。键的合法性在 `.await` 时判定，非法时返回 400 `task_invalid_idempotency_key`。同一类型的一批 Task 用 `ctx.submit_all(tasks).await?` 一次立即提交，至多 1000 条，返回同序的 handle，持久存储下全成或全不成，合同见 [SPEC 的能力边界](../SPEC.md#11-能力边界)。
 
 任何上下文都能提交：HTTP、WebSocket、业务 TCP 与 UDP、Task、Resident 与 Event 订阅里写法相同。唯一的例外是 `#[on(E, every_process)]` 订阅，它在每个进程各执行一次，在里面提交返回 500 `task_origin_forbidden`，见 [Event 订阅](07-events.md)。
 

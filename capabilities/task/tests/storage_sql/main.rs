@@ -49,6 +49,7 @@ mod server_clock;
 mod service;
 mod settlement;
 mod storage_scope;
+mod submit_all;
 mod support;
 mod unexplained;
 mod unique_prune;

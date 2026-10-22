@@ -20,8 +20,8 @@ local function close_graph(record, graph, audit)
     redis.call('ZADD', base .. ':expires', tonumber(graph.expires), 'graph:' .. record.graph)
 end
 
-if op == 'admit' then
-    local record = request.record
+-- 只读：同 id 或同幂等键已有可见记录时返回它（接纳不同则冲突），另返回同 id 的旧记录。
+local function admitted(record)
     local by_id = load(task_key(record.id))
     local old_id = record.idempotency ~= '' and redis.call('HGET', base .. ':idempotency', record.idempotency)
     local by_key = old_id and load(task_key(old_id)) or nil
@@ -30,10 +30,13 @@ if op == 'admit' then
     local present_key = by_key and visible(by_key)
     if present_id and present_key and by_id.id ~= by_key.id then fail('CONFLICT') end
     local existing = present_id and by_id or present_key and by_key
-    if existing then
-        if not same_admission(existing, record) then fail('CONFLICT') end
-        return existing.id
-    end
+    if existing and not same_admission(existing, record) then fail('CONFLICT') end
+    return existing, by_id
+end
+
+local function admit_one(record, input)
+    local existing, by_id = admitted(record)
+    if existing then return existing.id end
     local holder = unique_holder(record)
     if holder then return holder end
     if by_id then delete_task(by_id) end
@@ -41,8 +44,27 @@ if op == 'admit' then
     -- 同键重提只把幂等键改指新记录；旧记录留到 prune 的宽限期结束，读方在此之前看到 expired 而不是 absent。
     -- 领取按服务器时钟判断到期；立即任务的 due 不晚于服务器时钟，接纳后的唤醒领取才读得到它。
     if not record.scheduled and less(now_text, record.due) then record.due = now_text end
-    insert_task(record, ARGV[3])
+    insert_task(record, input)
     return record.id
+end
+
+if op == 'admit' then return admit_one(request.record, ARGV[3]) end
+
+-- 脚本出错不回滚已写的键：先逐条只读核对全部会失败的情形（含批内同 id 或同幂等键而接纳不同），都通过才逐条写入。
+if op == 'admit_all' then
+    local ids, keys = {}, {}
+    for _, record in ipairs(request.records) do
+        admitted(record)
+        local earlier = ids[record.id] or (record.idempotency ~= '' and keys[record.idempotency])
+        if earlier and not same_admission(earlier, record) then fail('CONFLICT') end
+        ids[record.id] = record
+        if record.idempotency ~= '' then keys[record.idempotency] = record end
+    end
+    local admitted_ids = {}
+    for index, record in ipairs(request.records) do
+        table.insert(admitted_ids, admit_one(record, ARGV[index + 2]))
+    end
+    return admitted_ids
 end
 
 if op == 'get' or op == 'inspect' then

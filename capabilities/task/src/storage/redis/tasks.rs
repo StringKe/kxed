@@ -15,21 +15,15 @@ use std::time::Duration;
 
 impl TaskStore for RedisTaskStore {
     fn admit(&self, task: TaskAdmission) -> TaskFuture<'_, Result<TaskId, TaskStoreError>> {
-        Box::pin(async move {
-            task.validate()?;
-            let metadata = record::Record::new(&task, self.inner.actor_id)?;
-            let value = self
-                .eval(
-                    &scripts::TASKS,
-                    "admit",
-                    json!({"record": metadata}),
-                    &[task.input],
-                )
-                .await
-                .map_err(|error| commit(error, task.id))?;
-            let id: String = value.convert().map_err(record::corrupt)?;
-            id.parse().map_err(record::corrupt)
-        })
+        Box::pin(self.admit_record(task))
+    }
+
+    fn admit_all(
+        &self,
+        tasks: Vec<TaskAdmission>,
+        deadline: tokio::time::Instant,
+    ) -> TaskFuture<'_, Result<Vec<TaskId>, TaskStoreError>> {
+        Box::pin(self.admit_records(tasks, deadline))
     }
 
     fn get(&self, id: TaskId) -> TaskFuture<'_, Result<Option<StoredTask>, TaskStoreError>> {

@@ -1,7 +1,7 @@
 use crate::{
     CronHandle, CronLookupError, CronReadError, CronScheduleError, CronScheduleId,
     CronScheduleInfo, IntoCronSchedule, ParseCronScheduleIdError, ParseTaskIdError, Submit,
-    TaskHandle, TaskId, TaskLookupError, TaskService, TaskSpec,
+    TaskHandle, TaskId, TaskLookupError, TaskService, TaskSpec, TaskSubmitError,
 };
 use kxed_core::{AppCtx, AppErr};
 use std::future::Future;
@@ -53,6 +53,13 @@ pub trait AppCtxTasks {
     /// `ctx.submit(task).await?` 立即入队；`.at`、`.after`、`.key`、`.retry` 等链式方法见 [`Submit`]。
     fn submit<T: TaskSpec>(&self, task: T) -> Submit<'_, T>;
 
+    /// `ctx.submit_all(tasks).await?` 一次接纳同一类型的一批 Task（至多 1000 条），返回与输入同序的 handle；
+    /// 持久存储下全成或全不成，语义见 [`TaskService::submit_all`]。
+    fn submit_all<T: TaskSpec>(
+        &self,
+        tasks: impl IntoIterator<Item = T>,
+    ) -> impl Future<Output = Result<Vec<TaskHandle<T>>, TaskSubmitError>> + Send;
+
     /// 按 `TaskId` 或它的文本回查：文本不合法返回 `InvalidId`（400），类型不符与不存在同为 404。
     fn lookup_task<T: TaskSpec>(
         &self,
@@ -100,6 +107,18 @@ impl<C: AsRef<AppCtx> + ?Sized> AppCtxTasks for C {
 
     fn submit<T: TaskSpec>(&self, task: T) -> Submit<'_, T> {
         Submit::new(service(self), task)
+    }
+
+    fn submit_all<T: TaskSpec>(
+        &self,
+        tasks: impl IntoIterator<Item = T>,
+    ) -> impl Future<Output = Result<Vec<TaskHandle<T>>, TaskSubmitError>> + Send {
+        let service = service(self);
+        let tasks: Vec<T> = tasks.into_iter().collect();
+        async move {
+            let service = service.ok_or(TaskSubmitError::Closed)?;
+            service.submit_all(tasks).await
+        }
     }
 
     fn lookup_task<T: TaskSpec>(
