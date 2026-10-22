@@ -75,6 +75,10 @@ pub const TARGETS: &[(&str, Entry)] = &[
     ("maintenance_bypass", kxed::fuzz_entry::maintenance_bypass),
     ("node_stat", kxed::fuzz_entry::node_stat),
     (
+        "object_image_variant",
+        kxed_plugin_object_store::fuzz_entry::image_variant,
+    ),
+    (
         "object_range_header",
         kxed_plugin_object_store::fuzz_entry::range_header,
     ),
@@ -162,6 +166,11 @@ pub fn seeds() -> Vec<(&'static str, Vec<u8>)> {
         kxed_plugin_object_store::fuzz_entry::seeds()
             .into_iter()
             .map(|seed| ("object_range_header", seed)),
+    );
+    seeds.extend(
+        kxed_plugin_object_store::fuzz_entry::image_seeds()
+            .into_iter()
+            .map(|seed| ("object_image_variant", seed)),
     );
     seeds.extend(
         kxed_plugin_search::fuzz_entry::seeds()

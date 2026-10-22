@@ -16,7 +16,7 @@ S3 客户端在默认开启的 `s3` feature 里。关掉默认 feature 后只剩
 
 ## 用法
 
-handler 引入 `AppCtxObjectStore` 后调用 `ctx.object_store()` 取 `ObjectStoreClient`，再用 `get`、`put`、`delete` 读写，`head` 取元数据，`get_range` 读一段字节，`exists` 判断对象是否存在，`list` 按页列出前缀下的对象，`copy`、`rename` 复制与移动对象；未注册 plugin 时返回 500，code `state_not_registered`。另配的存储用 `ctx.object_store_of(name)` 取，见[具名存储](#具名存储)。对象 key 写成 `ObjectPath::from("avatars/42")`，按 `/` 分段，`.` 与 `..` 段被编码成普通名字。
+handler 引入 `AppCtxObjectStore` 后调用 `ctx.object_store()` 取 `ObjectStoreClient`，再用 `get`、`put`、`delete` 读写，`head` 取元数据，`get_range` 读一段字节，`exists` 判断对象是否存在，`list` 按页列出前缀下的对象，`copy`、`rename` 复制与移动对象，`variant` 为图片生成缩略图（见[图片变体](#图片变体)）；未注册 plugin 时返回 500，code `state_not_registered`。另配的存储用 `ctx.object_store_of(name)` 取，见[具名存储](#具名存储)。对象 key 写成 `ObjectPath::from("avatars/42")`，按 `/` 分段，`.` 与 `..` 段被编码成普通名字。
 
 ```rust
 use kxed_core::{AppCtx, AppErr};
@@ -253,6 +253,37 @@ async fn avatar(ctx: AppCtx, mut form: Multipart) -> Result<String, AppErr> {
 
 abort 自身失败只写一条 warn，不改变返回给客户端的错误。一个请求带多个文件时逐个 `store`，前面已写好的对象不会因后面的文件失败而撤销，需要整体成败的业务自己删除已写的 key。
 
+### 图片变体
+
+`variant(path, &spec)` 为已存好的图片生成缩略图，对应 Rails Active Storage 的 `variant`：读出 `path` 的原图，按 EXIF 方向转正，保持比例缩进 `spec` 的宽高之内（原图本来就在框内时保持原尺寸，不放大），按 `spec` 的格式编码后 `put` 到 `<path>.variants/<spec>`，返回这个 key。`spec` 用 `VariantSpec::png(w, h)`、`VariantSpec::jpeg(w, h)`（质量 85，去掉透明通道）或 `VariantSpec::webp(w, h)`（无损）构造，宽高截到 `1..=4096`；它的 `Display` 就是 key 的最后一段，例如 `VariantSpec::webp(200, 200)` 对 `avatars/42` 得到 `avatars/42.variants/200x200.webp`。下发时把 `spec.mime()` 交给 `inline`。
+
+```rust
+use axum::http::HeaderMap;
+use kxed_core::{AppCtx, AppErr};
+use kxed_plugin_object_store::{AppCtxObjectStore, ObjectPath, VariantSpec};
+
+async fn avatar_thumbnail(ctx: AppCtx, headers: HeaderMap) -> Result<axum::response::Response, AppErr> {
+    let stores = ctx.object_store()?;
+    let spec = VariantSpec::webp(200, 200);
+    let key = stores.variant(&ObjectPath::from("avatars/42"), &spec).await?;
+    Ok(stores.inline(&key, spec.mime(), &headers).await?)
+}
+```
+
+变体 key 已存在时直接返回，不读原图，所以同一个规格只生成一次；原图被覆盖后旧变体不会自动失效，换图时用新的原图 key，或先 `delete` 旧变体。两个请求同时生成同一个变体时各自写一次，内容相同，后写的覆盖先写的。写入经 `put`，带镜像的 disk 同样写镜像，只读 disk 上生成新变体返回 `ReadOnly`。`<path>.variants` 与 `path` 是不同的路径段，`list(Some(&path), ..)` 不列出变体，删除原图时要另外删除它的变体。
+
+输入只认 PNG、JPEG、GIF 与 WebP（按内容判定，不看 key 的扩展名），动图只取第一帧。原图是不可信输入，解码前先核对上限，超过任一项不解码：
+
+| 上限 | 值 |
+| --- | --- |
+| 原图对象大小 | 32 MiB（`head` 与读出后各核对一次） |
+| 原图单边 | 16384 像素 |
+| 原图像素数 | 4000 万（按头部声明的宽高计算，压缩比极高的小文件也展不开） |
+
+原图字节、解码后的像素缓冲与缩略图占[读缓冲额度](#分段读写)：先按原图大小取额度再读出，读完头部后再补到原图、像素缓冲与三倍缩略图的合计，同样以整个额度为上限，`timeout` 内等不到返回 `Busy`。头部探测与解码编码都在 blocking 线程上进行，各受一次 `timeout`；超时后调用方得到 `TimedOut`，blocking 线程仍把这次解码做完，占的额度随之归还，耗时由像素上限封顶。原图不存在时 `?` 转成 404 `object_store_not_found`；原图不是支持的格式、解码失败或超过上限时返回 `ObjectStoreError::InvalidImage`，响应 422 `object_store_invalid_image`，不写变体。
+
+大图或高并发的场景把 `variant` 放进上传之后提交的 Task 里预先生成，页面只读变体 key。
+
 ### 本机目录与内存存储
 
 `ObjectStorePlugin::new()` 按配置选后端：写了 `object_store.local.root` 就把对象存到这个目录，不读 `object_store.s3.*`；否则连接 S3。handler 代码不变，开发环境的配置文件或 `.env` 写一行 `KXED__OBJECT_STORE__LOCAL__ROOT=storage/app`，部署环境改写 `object_store.s3.*`。两段同时配置时预检与启动都以配置错误失败，报错要求只留一种。
@@ -269,7 +300,7 @@ root = "storage/app"
 
 本机目录与内存存储都是进程内数据面 `object_store`：别的进程读不到本进程写的对象。带 `fabric.seeds` 启动的进程里 build 与 `config check` 预检都失败，除非 `fabric.allow_process_local` 列出 `object_store`（例如 `root` 是全部进程挂载的同一个共享目录）；运行期才加入集群时写一次 warn。其他后端（GCS、Azure、自建存储）构造 `Arc<dyn ObjectStore>` 后经 `ObjectStoreClient::new` 交给 `ObjectStorePlugin::with_stores`。
 
-存储超时返回 `ObjectStoreError::TimedOut`，读缓冲额度占满或写缓冲额度等不到返回 `ObjectStoreError::Busy`，`is_unavailable()` 把超时、额度占满与存储 5xx 归为暂不可用，`is_not_found()` 判定对象不存在。`ObjectStoreError` 实现 `CallFailure` 与到 `AppErr` 的转换：额度占满 503 `object_store_busy`，其余暂不可用 503 `object_store_unavailable`（两者 `NotExecuted`），对象不存在 404 `object_store_not_found`，写到只读 disk 上 500 `object_store_write_forbidden`，主存储已写入而镜像写失败 500 `object_store_mirror_failed`（见[镜像](#镜像)），其余 500 `object_store_failed`，响应文本固定，存储原文只进日志。ready 时 plugin 对每个存储做一次有界的根目录列举，失败则启动回滚。
+存储超时返回 `ObjectStoreError::TimedOut`，读缓冲额度占满或写缓冲额度等不到返回 `ObjectStoreError::Busy`，`is_unavailable()` 把超时、额度占满与存储 5xx 归为暂不可用，`is_not_found()` 判定对象不存在。`ObjectStoreError` 实现 `CallFailure` 与到 `AppErr` 的转换：额度占满 503 `object_store_busy`，其余暂不可用 503 `object_store_unavailable`（两者 `NotExecuted`），对象不存在 404 `object_store_not_found`，写到只读 disk 上 500 `object_store_write_forbidden`，`variant` 的原图不是支持的图片 422 `object_store_invalid_image`（见[图片变体](#图片变体)），主存储已写入而镜像写失败 500 `object_store_mirror_failed`（见[镜像](#镜像)），其余 500 `object_store_failed`，响应文本固定，存储原文只进日志。ready 时 plugin 对每个存储做一次有界的根目录列举，失败则启动回滚。
 
 ## Config
 

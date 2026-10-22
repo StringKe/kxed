@@ -10,13 +10,19 @@ mod open;
 mod range;
 mod scope;
 mod transfer;
+mod variant;
 
 pub(crate) use budget::Buffers;
 pub use error::ObjectStoreError;
 pub use mirror::ObjectStoreMirrorPolicy;
-#[cfg(feature = "fuzz")]
-pub use range::fuzz_entry;
 pub use transfer::{ObjectReader, ObjectWriter};
+pub use variant::VariantSpec;
+
+#[cfg(feature = "fuzz")]
+pub mod fuzz_entry {
+    pub use super::range::fuzz_entry::*;
+    pub use super::variant::fuzz_entry::*;
+}
 
 use crate::settings::DEFAULT_BUFFER_BYTES;
 use budget::BufferBudget;

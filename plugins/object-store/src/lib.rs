@@ -36,7 +36,7 @@ pub use settings::ObjectStoreConfig;
 pub use store::fuzz_entry;
 pub use store::{
     ObjectPage, ObjectReader, ObjectStoreClient, ObjectStoreError, ObjectStoreMirrorPolicy,
-    ObjectWriter, MAX_LIST_PAGE,
+    ObjectWriter, VariantSpec, MAX_LIST_PAGE,
 };
 #[cfg(feature = "multipart")]
 #[cfg_attr(docsrs, doc(cfg(feature = "multipart")))]

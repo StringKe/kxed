@@ -157,6 +157,8 @@ SSE 与流式 gRPC 不受 `handler_timeout` 约束，request permit 一直持有
 
 对象存储的分片上传（`FilePart::store`、`ObjectWriter`）从第一次写入起占一个写缓冲名额（`object_store.write_buffer_bytes`，缺省 256 MiB），直到上传结束；大小未知时每个占 40 MiB，设了 `FileRule::max_bytes` 时占 `min(max_bytes, 40 MiB)`。慢速上传发出略多于 8 MiB 后，每隔不到 `body_idle_timeout` 补一个字节，最长占住名额到 `body_timeout`，缺省下 7 个这样的连接就能占满额度，其他用户的大文件上传收到 503 `object_store_busy`。开放大文件上传的入口要求认证，在 SecurityPlugin 上按用户或来源限流，并按业务收紧 `server.http.body_timeout` 与 `server.http.body_idle_timeout`、把 `FileRule::max_bytes` 设成业务上限，见 [对象存储 README](plugins/object-store/README.md#保存上传的文件)。
 
+`ObjectStoreClient::variant` 解码的原图是用户上传的不可信字节。解码前先核对对象大小（32 MiB）与头部声明的宽高（单边 16384、合计 4000 万像素），超过任一项按 422 `object_store_invalid_image` 拒绝，不展开像素，压缩比极高的小文件因此撑不爆内存；原图、像素缓冲与缩略图占读缓冲额度，解码在 blocking 线程上进行，见 [图片变体](plugins/object-store/README.md#图片变体)。
+
 UDP 来源地址可以伪造，攻击者伪造受害者地址发小包、诱使服务端回大包，就是反射放大攻击。框架的限制是：`Udp::reply`、`reply_bytes` 与 `bind` 只作用于当前数据报的来源，不能把回复发往任意地址；来源尚未 `bind` 时，同一数据报触发的回复累计不超过入站字节的 3 倍，超出返回 `Reject::TooLarge` 并计入 `kxed_udp_reply_reject_total{reason="amplification"}`。`bind(uid)` 表示业务已经认证这个来源，之后不再受 3 倍预算约束，所以业务必须在认证之后才 `bind`。数据报里的 token 只证明发包人持有它，不证明来源地址属于他：攻击者用自己的合法 token 伪造受害者地址发包，就能让受害者地址被 bind 并解除预算，明文 UDP 里的 token 还可能被嗅探后重放。公网上要证明地址归属，先向来源回一个随机 nonce，收到带同一 nonce 的回包后再 `bind`。
 
 ### Livecell

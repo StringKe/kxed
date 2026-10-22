@@ -35,6 +35,7 @@ bin = [
     { name = "local_return_path", path = "fuzz_targets/local_return_path.rs", test = false, doc = false, bench = false },
     { name = "maintenance_bypass", path = "fuzz_targets/maintenance_bypass.rs", test = false, doc = false, bench = false },
     { name = "node_stat", path = "fuzz_targets/node_stat.rs", test = false, doc = false, bench = false },
+    { name = "object_image_variant", path = "fuzz_targets/object_image_variant.rs", test = false, doc = false, bench = false },
     { name = "object_range_header", path = "fuzz_targets/object_range_header.rs", test = false, doc = false, bench = false },
     { name = "presence_client_frame", path = "fuzz_targets/presence_client_frame.rs", test = false, doc = false, bench = false },
     { name = "presence_peer_frame", path = "fuzz_targets/presence_peer_frame.rs", test = false, doc = false, bench = false },

@@ -14,6 +14,7 @@ mod topology;
 mod transfer;
 #[cfg(feature = "multipart")]
 mod upload;
+mod variant;
 mod write_budget;
 
 use kxed_plugin_object_store::object_store::memory::InMemory;

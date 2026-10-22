@@ -22,6 +22,9 @@ pub enum ObjectStoreError {
         disk: String,
         source: Box<ObjectStoreError>,
     },
+    /// `variant` 的原图不是支持的图片格式、解码失败，或超过字节与像素上限；输入问题，重试不会成功。
+    #[error("object is not a supported image")]
+    InvalidImage,
     #[error(transparent)]
     Store(object_store::Error),
 }
@@ -48,6 +51,8 @@ impl CallFailure for ObjectStoreError {
             "object_store_write_forbidden"
         } else if matches!(self, Self::Mirror { .. }) {
             "object_store_mirror_failed"
+        } else if matches!(self, Self::InvalidImage) {
+            "object_store_invalid_image"
         } else if self.is_unavailable() {
             "object_store_unavailable"
         } else if self.is_not_found() {
@@ -76,6 +81,10 @@ impl From<ObjectStoreError> for AppErr {
             "object store is unavailable"
         } else if error.is_not_found() {
             "object not found"
+        } else if matches!(error, ObjectStoreError::InvalidImage) {
+            return AppErr::unprocessable("object is not a supported image")
+                .with_code(error.code())
+                .with_failure(&error);
         } else {
             return AppErr::internal(&error)
                 .with_code(error.code())
@@ -159,6 +168,12 @@ mod tests {
                 ObjectStoreError::ReadOnly,
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "object_store_write_forbidden",
+                FailureClass::Settled,
+            ),
+            (
+                ObjectStoreError::InvalidImage,
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "object_store_invalid_image",
                 FailureClass::Settled,
             ),
         ];

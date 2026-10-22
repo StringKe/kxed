@@ -4,7 +4,7 @@
 
 - 节点之间：Fabric 帧与握手、gossip 报文、Task 与 Resident 的跨节点 wire、跨进程 dispatch 的帧头键与信封（`dispatch_envelope`）、业务载荷的 CBOR 解码（Task 的 `task_payload` 与 Resident 的 `resident_payload`）、随 reply 回传的业务错误（`app_err_wire`）、`stat` 命令读回的远端节点快照（`node_stat`）。
 - 存储读回：存储记录、session backend 读回的记录字节（`session_record`）、加密配置文件 `<config-dir>/credentials/<environment>.toml.enc` 的内容（`config_credentials`）。
-- 客户端连接：SeaORM keyset 分页回传的 `after` 游标（`seaorm_keyset_cursor`）、业务 TCP 切帧、流式 gRPC 请求的单条消息上限（`grpc_message_limit`）、HTTP 请求头、`Host` 与 URI authority 的主机名解析（`http_host`）、请求路径规范化（`canonical_path`）、可信代理来源头（`forwarded_headers`）与多层可信代理链（`forwarded_chain`）、维护放行 cookie 与放行路径（`maintenance_bypass`）、登录后回跳的 `return_to`（`local_return_path`）、对象下载的 `Range` 请求头（`object_range_header`）、URL 文本、客户端带回的签名 token、签名 URL、带用途的 `decrypt` 密文与 signed、private cookie（`app_signed_token`）、入站 webhook 四种签名格式的签名头、时间戳头、消息 id 与原始 body（`webhook_signature`）、浏览器 channels 订阅的控制帧（`channel_request`）、客户端提交的 Cron 表达式、Task 与 Cron id 文本和死信翻页游标（`task_cron_and_ids`）、检索过滤值写进 Meilisearch、Typesense 与 Lake 查询时的转义（`search_filter_literal`）。
+- 客户端连接：SeaORM keyset 分页回传的 `after` 游标（`seaorm_keyset_cursor`）、业务 TCP 切帧、流式 gRPC 请求的单条消息上限（`grpc_message_limit`）、HTTP 请求头、`Host` 与 URI authority 的主机名解析（`http_host`）、请求路径规范化（`canonical_path`）、可信代理来源头（`forwarded_headers`）与多层可信代理链（`forwarded_chain`）、维护放行 cookie 与放行路径（`maintenance_bypass`）、登录后回跳的 `return_to`（`local_return_path`）、对象下载的 `Range` 请求头（`object_range_header`）、生成图片变体时读到的上传图片（`object_image_variant`）、URL 文本、客户端带回的签名 token、签名 URL、带用途的 `decrypt` 密文与 signed、private cookie（`app_signed_token`）、入站 webhook 四种签名格式的签名头、时间戳头、消息 id 与原始 body（`webhook_signature`）、浏览器 channels 订阅的控制帧（`channel_request`）、客户端提交的 Cron 表达式、Task 与 Cron id 文本和死信翻页游标（`task_cron_and_ids`）、检索过滤值写进 Meilisearch、Typesense 与 Lake 查询时的转义（`search_filter_literal`）。
 - Livecell 与 Fly：Livecell 浏览器消息与跨节点转发、组成员送来的 morph 标记检查（`livecell_relay_markup`）、Fly 账户表单的 POST 体（`fly_account_form`）、Fly 记录路由的主键段（`fly_record_key`）、Fly 详情、编辑与新建页带回列表的 `return_to`（`fly_return_to`）、Fly 列表导入的 CSV 文件（`fly_import_csv`）、用户写的 Markdown（`sdui_markdown`）、浏览器提交的富文本 HTML（`sdui_rich_text`）、通知通道里的富通知载荷（`sdui_notification_payload`）、浏览器回传的表格游标（`sdui_table_cursor`、`fly_table_cursor`）。
 
 本目录是独立的 nightly workspace，工具链日期写在 `rust-toolchain.toml`，`Cargo.lock` 由 `cargo xtask fuzz lock` 从根锁派生，不单独升级。
@@ -58,6 +58,7 @@
 - `fly_import_csv` 走 `ImportAction` 导入路由同一个解析器：去掉 BOM 后按 `csv` crate 读出列名行与数据行，超过 2 MiB、超过 1000 行、列名为空或重复、非 UTF-8 与引号不配对都是文件级错误；解析成功时列名去掉首尾空白后唯一，数据行行号严格递增、大于列名行的行号且不超过文件的行数（`\r\n`、`\n` 与单独的 `\r` 各算一次换行）。
 - `fly_table_cursor` 走 Fly SeaORM 数据源与 `cursor_rows` 相同的组装：`CursorPlan::new` 解码 token，边界值按整数、可空文本、时间与主键列转换类型后写进 SQL 条件，并按 PostgreSQL、MySQL、SQLite 生成语句，不连接数据库；任意 token 只能得到计划或错误，计划按原边界签发的游标必须再被接受。
 - `object_range_header` 的前 8 字节是对象大小，其余字节是 `Range` 请求头，走 `download` 与 `inline` 判定区间的同一条路径：得到 206 时区间非空且落在对象之内。
+- `object_image_variant` 走 `ObjectStoreClient::variant` 的同一组头部探测、解码与编码，像素上限降到 65536 以免一轮 fuzz 因合法大图耗尽内存：任意字节都不 panic，探测通过且解码成功时产出的 PNG 能再次解码，宽高不超过 16x16。
 - `search_filter_literal` 按第一个 `0` 字节分成过滤值与一段原始 SQL：过滤值经 Meilisearch 的双引号转义、Lake 的单引号字面量反转义后得回原值，引号不提前闭合；Typesense 一律包进反引号，含反引号时拒绝；Lake 的 `?` 绑定只替换引号与注释之外的占位符，绑定结果后接一个 `?` 仍能再绑定，原始 SQL 能否绑定与参数值无关。
 - `seaorm_keyset_cursor` 走 `PaginateJson::cursor_json` 解 `after` 的同一条路径：首字节选排序列组合（整数、文本、uuid、时间与四列组合），其余字节当作游标文本，列数或列值类型不符只能得到 400，被接受的边界值重新签发后能解开的都解回同一组值，不连接数据库。
 
