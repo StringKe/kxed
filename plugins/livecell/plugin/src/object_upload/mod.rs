@@ -63,7 +63,7 @@ pub(crate) fn install(ctx: &PluginRun, runtime: &kxed_livecell::LivecellRuntime)
     let settings = ctx.config::<ObjectStoreUploadConfig>()?;
     let key = settings.signing_key(&*ctx.config::<AppConfig>()?)?;
     let stores = ctx.require_state::<kxed_plugin_object_store::ObjectStoreClient>()?;
-    let mut uploads = ObjectStoreUploads::new(stores.store().clone(), &settings.prefix, key)?
+    let mut uploads = ObjectStoreUploads::new(stores.mirrored_store(), &settings.prefix, key)?
         .with_timeout(settings.timeout);
     uploads.direct_max_bytes = settings.direct_max_bytes;
     if let Some(signer) = stores.signer() {

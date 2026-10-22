@@ -149,9 +149,9 @@ bucket = "media-backup"
 | `fail`（缺省） | `ObjectStoreError::Mirror { disk, source }`，响应 500 `object_store_mirror_failed`（`Settled`），`disk` 是配了 `mirror_to` 的 disk 名 | 缺这次写入 |
 | `warn` | 成功，只写一条 warn | 缺这次写入 |
 
-两种策略每次镜像失败都使 `kxed_object_store_mirror_failure_total{disk}` 加 1。plugin 不重试镜像写，也没有后台补写：一次镜像写受镜像 disk 自己的 `timeout` 约束与 S3 客户端自带的重试，失败后镜像与主存储不一致，直到下一次成功写入同一个 key。`fail` 下调用方对 `put`、`copy`、`delete` 整体重试是安全的（都幂等，重试时主存储再写一次、镜像再试一次）；`rename` 失败后主存储已经改名，重试同一次 `rename` 会因源不存在而失败，要补镜像就对新 key 再 `put`。`warn` 下镜像缺失只能靠计数发现，要补齐就重写对象或用存储服务自带的复制。
+两种策略每次镜像失败都使 `kxed_object_store_mirror_failure_total{disk}` 加 1。plugin 不重试镜像写，也没有后台补写：一次镜像写受镜像 disk 自己的 `timeout` 约束与 S3 客户端自带的重试，失败后镜像与主存储不一致，直到下一次成功写入同一个 key。`fail` 下重试 `put`、`copy` 会再写一次主存储并再试镜像；`delete` 在主存储里已经没有这个对象时返回 NotFound、不碰镜像，镜像里的残留对象要对镜像 disk 直接 `delete`；`rename` 镜像失败时主存储已经改名，镜像里可能留着旧 key，重试会因源不存在而失败，要补镜像就对新 key 再 `put`，旧 key 对镜像 disk 直接 `delete`。`warn` 下镜像缺失只能靠计数发现，要补齐就重写对象或用存储服务自带的复制。
 
-`mirror_to` 的目标必须是已配置的另一个 disk，可写（不是 `read_only`），自己不再写 `mirror_to`，镜像不串联；带 `mirror_to` 的 disk 本身不能是 `read_only`。`mirror_policy` 只在写了 `mirror_to` 时可写。这些规则在预检与 start 报同一条配置错误。经 `store()` 或 `signer()` 直接写底层存储、客户端直传的签名 `PUT` URL 都不经过镜像；复制到镜像时用到的读、写缓冲额度与其他请求共用同一份。
+`mirror_to` 的目标必须是已配置的另一个 disk，可写（不是 `read_only`），自己不再写 `mirror_to`，镜像不串联；带 `mirror_to` 的 disk 本身不能是 `read_only`。`mirror_policy` 只在写了 `mirror_to` 时可写。这些规则在预检与 start 报同一条配置错误。经 `store()` 或 `signer()` 直接写底层存储、客户端直传的签名 `PUT` URL 都不经过镜像；复制到镜像时（`copy`、`rename`、分片上传完成后）先按对象大小取读缓冲额度再读，与其他请求共用同一份，额度在 `timeout` 内等不到按 `Busy` 处理。`mirrored_store()` 返回写入经镜像的底层存储，给只收 `Arc<dyn ObjectStore>` 的调用方用（Livecell 上传处理器即如此），不支持分片上传；`store()` 仍是不经镜像的底层存储。
 
 ### 签名 URL
 

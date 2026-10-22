@@ -2,19 +2,19 @@
 //! 自带旧 key 列表；缺密钥时预检与 build 给出同一结论。
 
 use super::{anonymous, request, request_by, token_key};
-use crate::object_upload::{ObjectStoreUploadConfig, ObjectStoreUploads};
 use crate::LivecellPlugin;
-use base64::engine::general_purpose::STANDARD;
+use crate::object_upload::{ObjectStoreUploadConfig, ObjectStoreUploads};
 use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
 use bytes::Bytes;
 use kxed_core::crypto::AppConfig;
 use kxed_core::plugin::{Plugin, ProcessLocalProbe};
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use kxed_core::{ConfigError, ConfigLoader};
 use kxed_livecell::{LiveErrorKind, UploadLocality, Viewer};
-use object_store::memory::InMemory;
 use object_store::ObjectStore;
-use serde_json::{json, Value};
+use object_store::memory::InMemory;
+use serde_json::{Value, json};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -273,4 +273,30 @@ fn explicit_keys_keep_their_own_previous_keys() {
         .to_string();
     assert!(orphan.contains("previous_token_keys"), "{orphan}");
     assert!(!orphan.contains(TOKEN_KEY), "{orphan}");
+}
+
+/// `object_store.default` 指向带 `mirror_to` 的 disk 时，上传与删除都落到镜像 disk。
+#[tokio::test]
+async fn uploads_over_a_mirrored_default_disk_reach_the_mirror() {
+    let mut running = PluginHarness::new()
+        .config_override("app.key", secret(1, 64))
+        .config_override("object_store.default", "primary")
+        .config_override("object_store.disks.primary.mirror_to", "backup")
+        .config_override("object_store.disks.backup.prefix", "b")
+        .plugin(kxed_plugin_object_store::ObjectStorePlugin::memory())
+        .plugin(LivecellPlugin::new().with_object_store_uploads())
+        .boot()
+        .await
+        .unwrap();
+    let ctx = kxed_core::AppCtx::new(running.app_state());
+    let backup =
+        kxed_plugin_object_store::AppCtxObjectStore::object_store_of(&ctx, "backup").unwrap();
+    let uploads = running.state::<ObjectStoreUploads>().unwrap();
+    let file = uploads.put(request("a.txt", b"a")).await.unwrap();
+    let key = file.token.rsplit_once('/').unwrap().0;
+    let key = object_store::path::Path::from(key);
+    assert_eq!(backup.get(&key).await.unwrap().as_ref(), b"a");
+    uploads.discard(file, anonymous()).await.unwrap();
+    assert!(!backup.exists(&key).await.unwrap());
+    running.shutdown().await.unwrap();
 }

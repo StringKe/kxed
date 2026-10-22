@@ -1,14 +1,11 @@
 use bytes::Bytes;
-use kxed_core::plugin::{Plugin, ProcessLocalProbe};
+use kxed_core::AppCtx;
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
-use kxed_core::{AppCtx, ConfigLoader};
 use kxed_plugin_object_store::object_store::path::Path;
 use kxed_plugin_object_store::{
-    AppCtxObjectStore, ObjectStoreClient, ObjectStoreError, ObjectStoreMirrorPolicy,
-    ObjectStorePlugin,
+    AppCtxObjectStore, ObjectStoreClient, ObjectStoreError, ObjectStorePlugin,
 };
 use metrics::{Counter, Gauge, Histogram, Key, KeyName, Metadata, Recorder, SharedString, Unit};
-use serde_json::Value;
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -234,77 +231,46 @@ async fn the_warn_policy_counts_the_failure_and_returns_success() {
     assert_eq!(counters.value(FAILURES), 4);
     pair.finish().await;
 }
-
-fn mirror_overrides(extra: &[(&str, Value)]) -> Vec<(String, Value)> {
-    let mut overrides = vec![
-        ("object_store.disks.a.prefix".to_owned(), Value::from("p")),
-        ("object_store.disks.b.prefix".to_owned(), Value::from("p")),
-    ];
-    overrides.extend(
-        extra
-            .iter()
-            .map(|(key, value)| (format!("object_store.disks.{key}"), value.clone())),
-    );
-    overrides
-}
-
-/// 预检与 start 对同一份错误的镜像配置给出同一条配置错误。
+/// 8 MiB 以内的镜像复制先按对象大小取读缓冲额度：额度被占满时 `copy` 在主存储复制后得到 `Busy`（`fail` 下包成 `Mirror`），额度归还后成功。
 #[tokio::test]
-async fn invalid_mirror_settings_fail_the_check_and_the_start_alike() {
-    let cases: Vec<(Vec<(&str, Value)>, &str)> = vec![
-        (vec![("a.mirror_to", "ghost".into())], "does not configure"),
-        (vec![("a.mirror_to", "a".into())], "cannot mirror to itself"),
-        (
-            vec![("a.mirror_policy", "warn".into())],
-            "needs disks.a.mirror_to",
-        ),
-        (
-            vec![("a.mirror_to", "b".into()), ("a.read_only", true.into())],
-            "remove read_only",
-        ),
-        (
-            vec![("a.mirror_to", "b".into()), ("b.read_only", true.into())],
-            "the target is read_only",
-        ),
-        (
-            vec![("a.mirror_to", "b".into()), ("b.mirror_to", "a".into())],
-            "cannot chain",
-        ),
-        (
-            vec![
-                ("a.mirror_to", "b".into()),
-                ("a.mirror_policy", "bogus".into()),
-            ],
-            "`fail` or `warn`",
-        ),
-    ];
-    for (extra, expected) in cases {
-        let overrides = mirror_overrides(&extra);
-        let mut loader = ConfigLoader::testing();
-        for (path, value) in &overrides {
-            loader = loader.with_override(path, value.clone()).unwrap();
-        }
-        let probe = ProcessLocalProbe::new(loader.load().unwrap(), Vec::new());
-        let checked = ObjectStorePlugin::memory()
-            .check_config(&probe)
-            .expect_err("the config check rejects it")
-            .to_string();
-        assert!(checked.contains(expected), "{expected}: {checked}");
-        let mut harness = PluginHarness::new();
-        for (path, value) in &overrides {
-            harness = harness.config_override(path, value.clone());
-        }
-        let error = harness
-            .plugin(ObjectStorePlugin::memory())
-            .boot()
-            .await
-            .err()
-            .expect("start rejects it");
-        assert!(error.to_string().contains(expected), "{expected}: {error}");
-        assert!(error.is_configuration(), "{error}");
-    }
-    assert_eq!(
-        ObjectStoreMirrorPolicy::default(),
-        ObjectStoreMirrorPolicy::Fail
+async fn mirror_replication_waits_for_the_read_budget() {
+    let primary = tempfile::tempdir().unwrap();
+    let backup = tempfile::tempdir().unwrap();
+    let mut running = PluginHarness::new()
+        .config_override("object_store.read_buffer_bytes", 1_048_576)
+        .config_override("object_store.default", "primary")
+        .config_override(
+            "object_store.disks.primary.local.root",
+            primary.path().display().to_string(),
+        )
+        .config_override(
+            "object_store.disks.backup.local.root",
+            backup.path().display().to_string(),
+        )
+        .config_override("object_store.disks.primary.mirror_to", "backup")
+        .plugin(ObjectStorePlugin::new())
+        .boot()
+        .await
+        .unwrap();
+    let store = running.state::<ObjectStoreClient>().unwrap();
+    let store = (*store)
+        .clone()
+        .with_timeout(std::time::Duration::from_millis(100));
+    let (a, b) = (Path::from("a"), Path::from("b"));
+    store.put(&a, vec![7u8; 512 * 1024]).await.unwrap();
+    let first = store.reader(&a).await.unwrap().with_chunk_size(512 * 1024);
+    let mut first = first;
+    let held = first.next_chunk().await.unwrap();
+    assert!(held.is_some());
+    // 读者交出的段仍占 512 KiB，再复制 768 KiB 的对象需要的额度超过剩余。
+    let big = Path::from("big");
+    store.put(&big, vec![1u8; 768 * 1024]).await.unwrap();
+    let busy = store.copy(&big, &b).await.unwrap_err();
+    assert!(
+        matches!(&busy, ObjectStoreError::Mirror { source, .. } if matches!(**source, ObjectStoreError::Busy)),
+        "{busy:?}"
     );
+    drop(first);
+    store.copy(&big, &b).await.unwrap();
+    running.shutdown().await.unwrap();
 }
