@@ -41,6 +41,7 @@ mod session;
 mod store;
 mod stream;
 mod support;
+mod topic_auth;
 mod upload;
 mod upload_budget;
 mod upload_cleanup;

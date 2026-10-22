@@ -141,7 +141,8 @@ async fn reconnect_reauthorizes_saved_topics() {
     let allowed = Arc::new(AtomicBool::new(true));
     let policy = allowed.clone();
     runtime.set_topic_authorizer(crate::TopicAuthorizer::new(move |_, _| {
-        policy.load(Ordering::Acquire)
+        let allowed = policy.load(Ordering::Acquire);
+        async move { Ok(allowed) }
     }));
     runtime.page("/page", || Page).unwrap();
     let viewer = Viewer::authenticated("alice");

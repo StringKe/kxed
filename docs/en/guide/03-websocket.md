@@ -246,7 +246,7 @@ App::new()
 - Topics are split into segments by `.`. `{name}` matches one segment and `{*rest}` matches everything after it. A topic containing `/` matches no rule.
 - A topic that matches no rule is always denied. Public topics also need a rule that returns `Ok(true)`.
 - A rule that returns `false` or a 4xx error denies the subscription (403 `channel_denied`), an invalid identity gives 401 and a 5xx error gives 503 `channel_unavailable`; none of them admit the connection.
-- `Ws::subscribe(topic)` and `Sse::from_topic(&ctx, topic)` use the same rule table.
+- `Ws::subscribe(topic)` and `Sse::from_topic(&ctx, topic)` use the same rule table; Livecell pages without their own `TopicAuthorizer` are decided by it too, see [topic authorization in LIVECELL](../../LIVECELL.md#topic-授权).
 - Rules recheck the identity, so subscribing again after the credential was revoked returns 401.
 - Each connection joins at most 256 topics; beyond that the subscription returns 429 `topic_limit_exceeded`.
 

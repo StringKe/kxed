@@ -177,9 +177,11 @@ async fn private_topics_use_the_configured_identity_authorizer() {
         }
     }
     let runtime = LivecellRuntime::default();
-    runtime.set_topic_authorizer(crate::TopicAuthorizer::new(|viewer, topic| {
-        viewer.subject() == Some("alice") && topic == "private:account:7"
-    }));
+    runtime.set_topic_authorizer(crate::TopicAuthorizer::new(
+        |viewer: Viewer, topic: String| async move {
+            Ok(viewer.subject() == Some("alice") && topic == "private:account:7")
+        },
+    ));
     runtime.page("/private", || Private).unwrap();
     assert!(runtime
         .mount("/private", None, Viewer::authenticated("alice"))

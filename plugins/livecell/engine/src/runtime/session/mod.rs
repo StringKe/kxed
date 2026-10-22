@@ -5,6 +5,7 @@ mod registry;
 mod table;
 
 use super::remount::connect_remount_signal;
+use super::topics::topics_allowed;
 use super::{LivecellRuntime, RuntimeError};
 use crate::{
     ClientKind, ClientMessage, NotificationRecord, ServerMessage, Viewer, PROTOCOL_VERSION,
@@ -152,11 +153,8 @@ impl LivecellRuntime {
             .lock()
             .expect("Livecell topic authorizer")
             .clone();
-        if page_state
-            .topics
-            .iter()
-            .any(|topic| !authorizer.allows(viewer, topic))
-        {
+        let deadline = tokio::time::Instant::now() + self.inner.config.command_timeout;
+        if !topics_allowed(&authorizer, viewer, &page_state.topics, deadline).await {
             return Err(RuntimeError::Unauthorized);
         }
         // 首屏之后、本页还没有推送接收方时完成的 mount 期加载：整页渲染随 connect 回执补发。

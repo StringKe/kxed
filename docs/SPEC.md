@@ -1192,7 +1192,7 @@ typed Event 在 WebSocket 上编码为 JSON text，`kind` 是 Event 的 `name`�
 
 #### 频道规则
 
-`App::channel(pattern, rule)` 登记规则，`Ws::subscribe`、`kxed::net::channels()` 与 `Sse::from_topic` 共用同一张表。topic 以 `.` 分段，`{name}` 匹配一段，`{*rest}` 匹配其后全部；含 `/` 的 topic 不匹配任何规则。模式非法时 `App::channel` 登记即记入启动错误，与已有模式冲突时 `start` 失败。结论如下，内部错误文本只写 warn，不回给客户端：
+`App::channel(pattern, rule)` 登记规则，`Ws::subscribe`、`kxed::net::channels()` 与 `Sse::from_topic` 共用同一张表，应用没有给 `TopicAuthorizer` 时 Livecell 页面订阅的 topic 也按它判定（见 [LIVECELL 的 topic 授权](LIVECELL.md#topic-授权)）。topic 以 `.` 分段，`{name}` 匹配一段，`{*rest}` 匹配其后全部；含 `/` 的 topic 不匹配任何规则。模式非法时 `App::channel` 登记即记入启动错误，与已有模式冲突时 `start` 失败。结论如下，内部错误文本只写 warn，不回给客户端：
 
 | 条件 | 结论 |
 |---|---|

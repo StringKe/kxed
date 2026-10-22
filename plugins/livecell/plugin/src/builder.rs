@@ -29,6 +29,7 @@ impl LivecellPlugin {
             layout: Layout::new(),
             catalog: None,
             app: LivecellAppCtx::default(),
+            topic_authorizer: None,
             #[cfg(feature = "object-store")]
             object_store_uploads: false,
         }
@@ -81,8 +82,9 @@ impl LivecellPlugin {
         self
     }
 
-    pub fn with_topic_authorizer(self, authorizer: TopicAuthorizer) -> Self {
-        self.runtime.set_topic_authorizer(authorizer);
+    /// start 时装进 runtime；不调用时按 `App::channel` 的规则表判定，没有规则表时用 engine 的缺省规则。
+    pub fn with_topic_authorizer(mut self, authorizer: TopicAuthorizer) -> Self {
+        self.topic_authorizer = Some(authorizer);
         self
     }
 

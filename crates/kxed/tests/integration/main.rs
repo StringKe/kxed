@@ -85,6 +85,8 @@ mod livecell;
 #[cfg(feature = "livecell")]
 mod livecell_body_limit;
 #[cfg(feature = "livecell")]
+mod livecell_channel;
+#[cfg(feature = "livecell")]
 mod livecell_expiry;
 #[cfg(feature = "livecell")]
 mod livecell_fanout;

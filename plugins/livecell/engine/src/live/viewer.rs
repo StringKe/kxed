@@ -1,3 +1,6 @@
+use crate::{LiveError, LiveResult};
+use std::future::Future;
+use std::pin::Pin;
 use std::sync::Arc;
 
 /// 页面的访问者。`guard` 是页面所属的用户体系，未登录时同样保留：
@@ -10,25 +13,37 @@ pub struct Viewer {
     auth_session: Option<Arc<str>>,
 }
 
-/// topic 订阅鉴权回调：给定 viewer 与目标 topic，判断是否放行。
-type TopicAuthorizerFn = Arc<dyn Fn(&Viewer, &str) -> bool + Send + Sync>;
+type TopicDecision = Pin<Box<dyn Future<Output = LiveResult<bool>> + Send>>;
+type TopicAuthorizerFn = Arc<dyn Fn(Viewer, String) -> TopicDecision + Send + Sync>;
 
+/// topic 订阅鉴权：给定 viewer 与目标 topic 判断是否放行，回调是 async，可以查库。
+/// mount 时与每次 WebSocket connect（含重连）都调用，返回 `Err` 按拒绝处理。
 #[derive(Clone)]
 pub struct TopicAuthorizer(TopicAuthorizerFn);
 
 impl TopicAuthorizer {
-    pub fn new(authorize: impl Fn(&Viewer, &str) -> bool + Send + Sync + 'static) -> Self {
-        Self(Arc::new(authorize))
+    pub fn new<F, Fut>(authorize: F) -> Self
+    where
+        F: Fn(Viewer, String) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = LiveResult<bool>> + Send + 'static,
+    {
+        Self(Arc::new(move |viewer, topic| {
+            Box::pin(authorize(viewer, topic))
+        }))
     }
 
-    pub fn allows(&self, viewer: &Viewer, topic: &str) -> bool {
-        (self.0)(viewer, topic)
+    /// # Errors
+    /// 回调自己的错误原样返回；调用方按拒绝处理。
+    pub async fn allows(&self, viewer: &Viewer, topic: &str) -> Result<bool, LiveError> {
+        (self.0)(viewer.clone(), topic.to_owned()).await
     }
 }
 
 impl Default for TopicAuthorizer {
     fn default() -> Self {
-        Self::new(|viewer, topic| !topic.starts_with("private:") || viewer.is_authenticated())
+        Self::new(|viewer: Viewer, topic: String| async move {
+            Ok(!topic.starts_with("private:") || viewer.is_authenticated())
+        })
     }
 }
 

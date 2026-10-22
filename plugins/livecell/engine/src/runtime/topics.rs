@@ -2,7 +2,40 @@
 //! 不获取任何页锁：组件 handler 持有自身页锁时调用 push 不会自锁，一个忙碌的 page
 //! 也不会拖住同一次投递里的其他 page。
 
+use super::unwind;
+use crate::{TopicAuthorizer, Viewer};
 use std::collections::{HashMap, HashSet};
+use tokio::time::Instant;
+
+/// 页面的 topic 全部放行才算通过。mount 与每次 connect 都在这里 await 宿主的回调，
+/// 回调返回 `Err`、panic 或到了截止时刻都按拒绝处理，不让鉴权故障变成放行。
+pub(super) async fn topics_allowed(
+    authorizer: &TopicAuthorizer,
+    viewer: &Viewer,
+    topics: &[String],
+    deadline: Instant,
+) -> bool {
+    let checks = async {
+        for topic in topics {
+            match unwind::guarded(authorizer.allows(viewer, topic)).await {
+                Ok(Ok(true)) => {}
+                Ok(Ok(false)) => return false,
+                Ok(Err(error)) => {
+                    tracing::warn!(target: "kxed::livecell", topic, error = %error, "livecell topic authorizer failed; the subscription is denied");
+                    return false;
+                }
+                Err(_) => {
+                    tracing::error!(target: "kxed::livecell", topic, "livecell topic authorizer panicked; the subscription is denied");
+                    return false;
+                }
+            }
+        }
+        true
+    };
+    tokio::time::timeout_at(deadline, checks)
+        .await
+        .unwrap_or(false)
+}
 
 #[derive(Default)]
 pub(super) struct TopicIndex {

@@ -246,7 +246,7 @@ App::new()
 - topic 以 `.` 分段。`{name}` 匹配一段，`{*rest}` 匹配其后全部。含 `/` 的 topic 不匹配任何规则。
 - 没有规则匹配的 topic 一律拒绝。公开 topic 也要登记一条返回 `Ok(true)` 的规则。
 - 规则返回 `false` 或 4xx 错误时拒绝（403 `channel_denied`），身份失效时 401，5xx 错误时 503 `channel_unavailable`，都不放行。
-- `Ws::subscribe(topic)` 与 `Sse::from_topic(&ctx, topic)` 走同一张规则表。
+- `Ws::subscribe(topic)` 与 `Sse::from_topic(&ctx, topic)` 走同一张规则表；Livecell 页面没有自己的 `TopicAuthorizer` 时也按它判定，见 [LIVECELL 的 topic 授权](../LIVECELL.md#topic-授权)。
 - 规则回调里复查身份，凭据撤销后再订阅返回 401。
 - 每条连接至多加入 256 个 topic，超出时返回 429 `topic_limit_exceeded`。
 

@@ -4,10 +4,7 @@
 
 #![cfg_attr(docsrs, feature(doc_cfg))]
 
-pub use kxed_livecell::elements;
-pub use kxed_livecell::i18n::negotiate;
-pub use kxed_livecell::store;
-pub use kxed_livecell::{html, script, style};
+pub use kxed_livecell::{elements, html, i18n::negotiate, script, store, style};
 pub use kxed_livecell::{
     AddressError, AssetDescriptor, AssetDescriptorSource, AssetDirError, AssetOverrideReport,
     AssetPublishReport, AssetSource, Assets, AuthorizeReason, ClientKind, ClientMessage,
@@ -99,6 +96,7 @@ mod socket;
 mod sweep;
 #[cfg(all(test, feature = "fly"))]
 mod tests;
+mod topic_bridge;
 mod upload_scope;
 #[cfg(test)]
 mod warn_count;
@@ -128,6 +126,7 @@ pub struct LivecellPlugin {
     layout: Layout,
     catalog: Option<Catalog>,
     app: LivecellAppCtx,
+    topic_authorizer: Option<TopicAuthorizer>,
     #[cfg(feature = "object-store")]
     object_store_uploads: bool,
 }
@@ -262,6 +261,7 @@ impl Plugin for LivecellPlugin {
                 .actor_id_kind(),
         ))?;
         route_authz::install(&runtime, &ctx.app_state());
+        topic_bridge::install(&runtime, &ctx.app_state(), self.topic_authorizer.take());
         #[cfg(feature = "object-store")]
         if self.object_store_uploads {
             object_upload::install(&ctx, &runtime)?;

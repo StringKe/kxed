@@ -1035,7 +1035,7 @@ page 与 Resident 实体是两套独立归属：page 归属由铸造进程的 pi
 
 - WebSocket upgrade 和每个 HTTP request 都经过 kxed Security、Session、Authentication 和 Authorization pipeline。
 - WebSocket identity 在 upgrade 时固定并存入 connection context，不能从 client frame 声明或替换；首帧的 `guard` 只在 upgrade 已认证的身份之间选择。
-- private topic subscription 由 server policy 使用 connection identity 判定；topic 字符串本身不是授权证明。
+- private topic subscription 由 server policy 使用 connection identity 判定；topic 字符串本身不是授权证明。policy 是 `TopicAuthorizer`，见第 10 节「topic 授权」。
 - POST event 验证 CSRF；WebSocket handshake 绑定同一 session 和 CSRF proof，重连重新验证。connection 与 csrf 用 `subtle` 做常量时间比较，两项都比完再合并结果，耗时不随公共前缀长度变化。
 - navigate、remount、event、query 与上传按页面路径重新裁决授权，规则见第 4 节。
 - N>1 时 owner 对转发来的已认证 viewer 按本机 `AuthGuards` 复核 guard、subject、tenant 与认证记录 ID，首屏渲染、WebSocket 接入、命令、上传授权与上传提交在执行前检查，不符回 `Unauthorized`，认证存储故障回 `Busy`。只接受 JWT 的 guard 没有记录可查，这时依赖 Fabric 准入保证转发头来自经 PSK Noise 握手的 mesh 成员。
@@ -1053,6 +1053,18 @@ page 与 Resident 实体是两套独立归属：page 归属由铸造进程的 pi
 `notify` 的记录和分发属于 session，但可见性绑定通知产生时已经打开的 page。新开的并行 page 不追溯继承旧通知；站内导航也不会把旧 page 已显示的 toast 迁移到 new page，old page 从可见集合移除后，无其他可见 page 的旧通知会被清理。handler 在同一个成功 navigation event 中产生的新通知由 server 挂到 new page，并随导航响应显示；其他当时已经打开的 page 同时收到各自的通知 morph。导航后的 new page 继续属于同一 session，仍会收到之后产生的通知。关闭和已读是结构化、经过验证的 call。
 
 page 在 mount 声明 topic subscription，底座在认证后授权。显式 page drop、page lease expiry 和 plugin shutdown 释放订阅，drain 期间仍在服务的 page 保留订阅并照常接收推送；瞬时 WebSocket 断线只在有界的 resume 闲置期限 `resume_idle_timeout` 内保留对应 server page。reconnect 必须重新验证同一 identity、CSRF、revision 和服务端保存的 topic，不能盲信 client 提交的 topic 集合。
+
+### topic 授权
+
+page 的 topic 由 `TopicAuthorizer` 判定。它收 async 闭包 `|viewer: Viewer, topic: String| async move { Ok::<bool, LiveError>(..) }`，可以查库；mount 时与每次 WebSocket connect（含断线后的重连）都 await 它，page 的全部 topic 放行才算通过。回调返回 `Err`、panic，或超过期限（mount 是 mount 的期限，connect 是 `command_timeout`）都按拒绝处理，mount 回 403，connect 回 `Unauthorized`。
+
+| 应用的装配 | 判定规则 |
+| --- | --- |
+| `LivecellPlugin::with_topic_authorizer(TopicAuthorizer::new(..))` | 应用给的回调 |
+| 没有给 authorizer，登记了 `App::channel` 规则 | `App::channel` 的规则表，与 `Ws::subscribe`、`Sse::from_topic` 同一结论；没有规则匹配的 topic 拒绝 |
+| 两者都没有 | engine 缺省规则：`private:` 开头的 topic 要求已认证 viewer，其余放行 |
+
+桥接到规则表时，plugin 按 viewer 的 guard、subject、tenant 与认证记录 ID 重建 `Identity`（`scheme` 是 `livecell`，没有 metadata）交给规则回调，规则里 `ctx.require_identity()` 读到它；凭据是否仍有效由 connect 的身份复查负责，不在规则里重读认证存储。规则返回 403、401 时拒绝，返回 5xx 时同样拒绝并写 warn。N>1 时 mount 与 connect 都在 page 所在进程执行，那里只有转发来的 viewer，所以两种部署的结论相同。
 
 session push channel 的容量是 `notification_channel_capacity` 条且 `max_session_push_bytes` 字节，消费落后或字节预算已满时 adapter 向该连接投递 `livecell:realtime-lagged` client event 而不是静默丢弃。推送只经 WebSocket 投递、不补发，断开期间的推送丢失。
 

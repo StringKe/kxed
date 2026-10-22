@@ -8,6 +8,7 @@
 
 - session 存储为会话锁加了租约：`SqlSessionStore::migrate` 另建 `kxed_session_leases` 表，自己调用 `migrate` 的 `SessionPlugin::sql` 应用升级后要再执行一次；`SessionBackendOperation` 新增 `Lease` 与 `Release`，穷尽 `match` 要补分支。见 [session-block-leases](docs/UPGRADING.md#session-block-leases)。
 - Task 执行信封格式由 6 升到 7，用来记下 `TaskCtx::checkpoint` 的业务进度：上一版 binary 读不懂新记录，升级与回退都要先让在途 Task 跑完、停掉全部旧进程再整批替换；前一个格式 6 照常读出，格式 5 的残留记录按读不懂的格式处理；SQL 表结构与 Redis 布局不变。见 [task-checkpoint-progress](docs/UPGRADING.md#task-checkpoint-progress)。
+- Livecell 的 `TopicAuthorizer::new` 改收 async 闭包，回调可以查库；mount 与每次 WebSocket 重连都 await 它，返回 `Err`、panic 或超时按拒绝处理，`allows` 改为 async。应用没有给 authorizer 而登记了 `App::channel` 规则时，页面 topic 按同一张规则表判定，与 `Ws::subscribe` 结论一致。见 [livecell-topic-authorizer-async](docs/UPGRADING.md#livecell-topic-authorizer-async)。
 - `kxed_plugin_security::SecurityConfig` 新增公开字段 `trusted_hosts` 与 `https_redirect`，它与新增的 `HttpsRedirectConfig` 都加上 `#[non_exhaustive]`，其他 crate 不能再用结构体字面量构造它们，改从配置加载。见 [security-config-non-exhaustive](docs/UPGRADING.md#security-config-non-exhaustive)。
 - Livecell 的框架 effect kind 加入事件中途追加片段的 `append` 与列表差量的 `stream_insert`、`stream_delete`：`Effect::custom` 用这三个 kind 时返回 `ProtocolError::ReservedEffectKind`；N>1 滚动升级期间旧版本节点按无法解码拒绝这三种 relay 帧。见 [livecell-reserved-effect-kinds](docs/UPGRADING.md#livecell-reserved-effect-kinds)。
 - SSE 与流式 gRPC 的按来源连接配额改按与 `ClientIp` 相同的地址计：`security.trusted_proxy.policy = "forwarded_headers"` 时 host 准入层按同一组可信代理网段还原客户端，代理后的每个客户端各占一份 `max_per_source`，`exempt_sources` 按还原后的地址判定。见 [long-response-client-ip](docs/UPGRADING.md#long-response-client-ip)。
