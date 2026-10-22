@@ -9,7 +9,7 @@ pub(super) struct NetworkMailbox {
     drop_entry: parking_lot::Mutex<Option<Uid>>,
     drop_topic_track: AtomicBool,
     topic_track_dropped: AtomicBool,
-    refuse_sync: AtomicBool,
+    refuse_sync: parking_lot::Mutex<Option<Reject>>,
     empty_refusals: AtomicU64,
     sync_begins: AtomicU64,
     sync_begins_from: parking_lot::Mutex<HashMap<u128, u64>>,
@@ -25,7 +25,7 @@ impl NetworkMailbox {
             drop_entry: parking_lot::Mutex::new(None),
             drop_topic_track: AtomicBool::new(false),
             topic_track_dropped: AtomicBool::new(false),
-            refuse_sync: AtomicBool::new(false),
+            refuse_sync: parking_lot::Mutex::new(None),
             empty_refusals: AtomicU64::new(0),
             sync_begins: AtomicU64::new(0),
             sync_begins_from: parking_lot::Mutex::new(HashMap::new()),
@@ -61,14 +61,14 @@ impl NetworkMailbox {
         self.topic_track_dropped.load(Ordering::Acquire)
     }
 
-    /// 之后到达的快照帧（含最终 Empty）一律回 Busy，模拟活着却持续拒收的对端。
     /// 拒收过的最终 Empty 帧数。
     pub(super) fn empty_refusals(&self) -> u64 {
         self.empty_refusals.load(Ordering::Acquire)
     }
 
-    pub(super) fn refuse_sync_frames(&self) {
-        self.refuse_sync.store(true, Ordering::Release);
+    /// 之后到达的快照帧（含最终 Empty）一律回 `reject`：Busy 模拟活着却持续拒收的对端，Closed 模拟入站已关、正在退出的对端。
+    pub(super) fn refuse_sync_frames(&self, reject: Reject) {
+        *self.refuse_sync.lock() = Some(reject);
     }
 
     pub(super) fn sync_begins(&self) -> u64 {
@@ -106,11 +106,11 @@ impl NetworkMailbox {
             KIND_PRESENCE_PUT => presence.apply_put(envelope),
             KIND_PRESENCE_EVICT if self.drop_evict.swap(false, Ordering::AcqRel) => Ok(()),
             KIND_PRESENCE_EVICT => presence.apply_evict(envelope),
-            _ if self.refuse_sync.load(Ordering::Acquire) => {
+            _ if self.refuse_sync.lock().is_some() => {
                 if let Ok(SyncFrame::Empty { .. }) = postcard::from_bytes(&envelope.payload) {
                     self.empty_refusals.fetch_add(1, Ordering::AcqRel);
                 }
-                Err(Reject::Busy)
+                Err(self.refuse_sync.lock().unwrap_or(Reject::Busy))
             }
             _ => {
                 match postcard::from_bytes::<SyncFrame>(&envelope.payload) {

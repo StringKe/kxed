@@ -1,5 +1,5 @@
-//! 停机时的最终 Empty snapshot 对还在 membership 里、却连 session 都没有的对端到期放弃，
-//! 对仍在拒收的活对端到期照旧报错。两种对端都没宣告离开，也都没被 membership 判死。
+//! 停机时的最终 Empty snapshot 对还在 membership 里、窗口内没回过 Busy 或 Overloaded 的对端到期放弃，
+//! 对回过拒收的活对端到期照旧报错。这些对端都没宣告离开，也都没被 membership 判死。
 
 async fn pair() -> (
     (FabricHandle, Arc<PresenceRuntime>),
@@ -42,7 +42,7 @@ async fn a_crashed_peer_still_in_membership_does_not_fail_the_shutdown() {
 async fn a_live_peer_that_keeps_refusing_the_final_snapshot_still_fails_the_shutdown() {
     let ((a_fabric, a_presence), (b_fabric, b_presence, b_mailbox)) = pair().await;
 
-    b_mailbox.refuse_sync_frames();
+    b_mailbox.refuse_sync_frames(Reject::Busy);
     let shutdown = a_presence.shutdown().await;
     assert!(
         matches!(&shutdown, Err(crate::PresenceShutdownError::FinalSnapshot(reason)) if reason.contains("shutdown deadline elapsed")),
@@ -60,7 +60,7 @@ async fn a_peer_that_refused_once_in_the_window_is_not_abandoned_after_it_goes_s
     let ((a_fabric, a_presence), (b_fabric, b_presence, b_mailbox)) = pair().await;
     let b_node = b_fabric.local_id();
 
-    b_mailbox.refuse_sync_frames();
+    b_mailbox.refuse_sync_frames(Reject::Busy);
     let shutdown = tokio::spawn({
         let presence = a_presence.clone();
         async move { presence.shutdown().await }
@@ -84,6 +84,25 @@ async fn a_peer_that_refused_once_in_the_window_is_not_abandoned_after_it_goes_s
     );
     a_fabric.shutdown().await;
     drop(b_presence);
+}
+
+/// 对端只回 `Closed` 又一直不宣告离开：`Closed` 不证明对端活着（本机 session 随崩溃对端关闭时同样得到它），到期放弃。
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_peer_that_only_answers_closed_is_abandoned_at_the_deadline() {
+    let ((a_fabric, a_presence), (b_fabric, b_presence, b_mailbox)) = pair().await;
+    let b_node = b_fabric.local_id();
+
+    b_mailbox.refuse_sync_frames(Reject::Closed);
+    let shutdown = a_presence.shutdown().await;
+    assert!(
+        b_mailbox.empty_refusals() > 0,
+        "the peer never saw the final Empty"
+    );
+    assert!(!a_fabric.has_peer_departed(b_node));
+    assert!(shutdown.is_ok(), "{shutdown:?}");
+    let _ = b_presence.shutdown().await;
+    a_fabric.shutdown().await;
+    b_fabric.shutdown().await;
 }
 
 use super::*;

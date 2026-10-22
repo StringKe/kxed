@@ -48,8 +48,8 @@ composition root 负责 Fabric 的创建和最终关闭；`PresencePlugin` 负�
 
 TCP session 缺失或等待 Ack 时断线，不能视为远端路由已经清理。最终 Empty 在原 deadline 内以相同 generation/revision 重试 `PeerDead`、`Interrupted`、`Timeout`、`Busy`、`Overloaded` 以及本机 Fabric 仍在运行时的 `Closed`，间隔从 2ms 起逐次翻倍，实际等待取该档的 50% 到 100% 并截到剩余期限；失败后发现对端已被 membership 移出或已换代时不再重试，该目标视为完成，因为对端从空表重建、不持有本机旧路由。期限内没有取得 Ack 且对端仍是同一代成员时，按整个窗口里得到过的失败区分。
 
-- 窗口里回过一次 `Busy`、`Overloaded` 或 `Closed`：对端活着却没接纳，即使之后断开或等到期限，也返回错误，连接恢复后调用方仍可再次执行 drain 或 shutdown 完成同步。
-- 整个窗口只有 `PeerDead`、`Interrupted` 或 `Timeout`：到期时对端既没应答也没宣告离开（被 SIGKILL、断电，membership 尚未判死），放弃这个目标、写一条 warn，drain 与 shutdown 返回 `Ok`，但不标记 drain 完成：对端若只是断线，连接恢复后再次执行 drain 或 shutdown 会补发最终 Empty；`PresencePlugin` 的 drain 与 shutdown 因此各给它一个窗口，合计至多 2 秒。放弃是安全的：对端若已崩溃就不持有任何状态，若还活着，它的 membership 移出本进程时同样清掉本进程名下的路由。
+- 窗口里回过一次 `Busy` 或 `Overloaded`：对端活着却没接纳，即使之后断开或等到期限，也返回错误，连接恢复后调用方仍可再次执行 drain 或 shutdown 完成同步。
+- 整个窗口只有 `PeerDead`、`Interrupted`、`Timeout` 或 `Closed`：到期时对端既没应答也没宣告离开（被 SIGKILL、断电，membership 尚未判死）。`Closed` 不证明对端活着：本机 session 随崩溃对端断开时同样得到它，对端自己退出回的 `Closed` 之后跟着 `Departing`。这时放弃这个目标、写一条 warn，drain 与 shutdown 返回 `Ok`，但不标记 drain 完成：对端若只是断线，连接恢复后再次执行 drain 或 shutdown 会补发最终 Empty；`PresencePlugin` 的 drain 与 shutdown 因此各给它一个窗口，合计至多 2 秒。放弃是安全的：对端若已崩溃就不持有任何状态，若还活着，它的 membership 移出本进程时同样清掉本进程名下的路由。
 
 对端在关闭 session 之前发过 `Departing`，或本机已接纳它这一代 generation 的最终 Empty 时除外：它的 Presence 已不可逆地关闭并清空了自己名下的路由，最终 Empty 既不发给它，也不为它重试或报错。后一条不依赖 `Departing` 能否在 session 关闭前被读到，单核整批退出时先退出者的 `Departing` 可能丢失。
 
