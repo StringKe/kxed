@@ -5,6 +5,8 @@ use bytes::Bytes;
 use futures_util::future::BoxFuture;
 use std::sync::Arc;
 
+type OutboundFilterFn = Arc<dyn Fn(&str, WsFrame) -> Option<WsFrame> + Send + Sync>;
+
 /// 连接对 handler 暴露的写入面。kernel 只描述能力，实现由 facade 在真实 runtime 上提供，
 /// 第三方 plugin 因此能只依赖 kxed-core 写出完整的 WebSocket handler。异步方法返回
 /// `BoxFuture` 以保持 object-safe，泛型 event 发送留在 facade 扩展 trait。
@@ -36,10 +38,7 @@ pub trait ConnectionSink: Send + Sync + 'static {
     fn close(&self) -> Result<(), Reject>;
 
     /// 装上 `Ws::filter_outbound` 的回调，替换上一个；不支持出站过滤的实现返回 `NoRoute`。
-    fn set_outbound_filter(
-        &self,
-        filter: Arc<dyn Fn(&str, WsFrame) -> Option<WsFrame> + Send + Sync>,
-    ) -> Result<(), Reject> {
+    fn set_outbound_filter(&self, filter: OutboundFilterFn) -> Result<(), Reject> {
         let _ = filter;
         Err(Reject::NoRoute)
     }

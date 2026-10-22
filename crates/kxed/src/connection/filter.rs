@@ -6,7 +6,7 @@ use kxed_core::WsFrame;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::Arc;
 
-type FilterFn = Arc<dyn Fn(&str, WsFrame) -> Option<WsFrame> + Send + Sync>;
+pub(crate) type FilterFn = Arc<dyn Fn(&str, WsFrame) -> Option<WsFrame> + Send + Sync>;
 
 struct Installed(FilterFn);
 
