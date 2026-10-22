@@ -110,11 +110,7 @@ impl Serialize for Fingerprint<'_> {
 /// 只依赖加载结果，校验失败时也给出，多机对比指纹时 FAIL 的进程同样可比。
 /// 取指纹要读各键，读过的 section 会被算作应用自用，所以要在全部判定之后调用。
 fn cluster_fingerprints(repository: &ConfigRepository) -> Vec<(String, String)> {
-    kxed_core::section_checks()
-        .into_iter()
-        .flat_map(|check| check.cluster_values(repository))
-        .map(|(path, value)| (path, fingerprint(&value)))
-        .collect()
+    kxed_fabric::cluster_consistent_fingerprints(repository)
 }
 
 impl App {
@@ -245,13 +241,4 @@ impl ConfigReport {
             .map(|file| file.display().to_string())
             .collect();
     }
-}
-
-/// 环境变量里的标量总是文本，文件里可能是数字或布尔；按文本取指纹，同一取值在不同来源下指纹相同。
-fn fingerprint(value: &serde_json::Value) -> String {
-    let text = match value {
-        serde_json::Value::String(text) => text.clone(),
-        other => other.to_string(),
-    };
-    blake3::hash(text.as_bytes()).to_hex()[..16].to_owned()
 }

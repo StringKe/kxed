@@ -107,6 +107,8 @@ pub struct Metrics {
     pub(crate) hello_version_mismatch: AtomicU64,
     /// 已并入 `hello_version_mismatch` 的 gossip 版本不一致累计数，membership 快照按差值累加。
     pub(crate) gossip_version_mismatch_seen: AtomicU64,
+    /// 每次成员刷新里集群一致键摘要与本机不同的对端数之和，不一致持续期间持续上涨。
+    pub(crate) cluster_consistent_mismatch: AtomicU64,
     /// cluster listener accept 失败次数（EMFILE 等），每次失败后退避 1 秒。
     pub(crate) accept_error: AtomicU64,
     /// 长时间收不到放置探针而被主动拆掉的 session 数：静默黑洞的唯一信号。
@@ -173,6 +175,7 @@ impl Default for Metrics {
             accept_peer_reject: AtomicU64::new(0),
             hello_version_mismatch: AtomicU64::new(0),
             gossip_version_mismatch_seen: AtomicU64::new(0),
+            cluster_consistent_mismatch: AtomicU64::new(0),
             accept_error: AtomicU64::new(0),
             silent_session_reaps: AtomicU64::new(0),
             mesh_tick_stall: AtomicU64::new(0),

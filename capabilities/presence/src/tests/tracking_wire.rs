@@ -11,7 +11,7 @@ use kxed_fabric::Uid;
 const NODE: u128 = 1 << 64;
 
 /// 每个 Hello 版本记录当时的字节，新版本追加在末尾；最后一项必须是当前的 `HELLO_VERSION`。
-const PINNED: &[(u8, &[(&str, &str)])] = &[(15, SINCE_15)];
+const PINNED: &[(u8, &[(&str, &str)])] = &[(15, SINCE_15), (16, SINCE_15)];
 
 /// 前缀 `05` 是 `SyncFrame::Topic` 的变体号，其后是 `TopicFrame` 的变体号；条目是 topic `t`、conn 3、uid `u1`、meta `{}`。
 const SINCE_15: &[(&str, &str)] = &[

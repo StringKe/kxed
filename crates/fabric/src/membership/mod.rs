@@ -266,6 +266,8 @@ pub struct LivePeer {
     /// 对端报告为静默（`PLACEMENT_PROBE_SILENCE` 以上收不到其放置探针）的成员，升序。
     /// 缺失或格式错误记为空：旧版本进程不发这个 key，不能因此丢弃整条 peer。
     pub placement_silent: Vec<NodeId>,
+    /// 对端集群一致键的摘要（`cluster_consistent_digest`）。旧版本进程不发、尚未发布或格式错误记为 `None`，不参与比对。
+    pub cluster_consistent: Option<u64>,
 }
 
 impl LivePeer {
@@ -307,8 +309,8 @@ mod transport;
 #[cfg(any(test, feature = "fuzz"))]
 pub(crate) use gossip_values::parse_capabilities;
 pub(crate) use gossip_values::{
-    capability_gossip_value, key, placement_silent_gossip_value, placement_view_gossip_value,
-    task_gate_gossip_value,
+    capability_gossip_value, cluster_consistent_gossip_value, key, placement_silent_gossip_value,
+    placement_view_gossip_value, task_gate_gossip_value,
 };
 use gossip_values::{gossip_liveness, parse_live_peer};
 #[cfg(feature = "fuzz")]

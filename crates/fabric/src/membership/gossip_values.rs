@@ -20,6 +20,7 @@ pub(crate) mod key {
     pub(crate) const WORK_INTAKE: &str = "work_intake";
     pub(crate) const PLACEMENT_VIEW: &str = "placement_view";
     pub(crate) const PLACEMENT_SILENT: &str = "placement_silent";
+    pub(crate) const CLUSTER_CONSISTENT: &str = "cluster_consistent";
 }
 
 /// gossip 值必须是裸定长小写十六进制，同一状态在线上只有一种文本表示。
@@ -37,6 +38,11 @@ pub(crate) fn placement_view_gossip_value(digest: u64) -> String {
 
 pub(crate) fn parse_placement_view(value: &str) -> Option<u64> {
     decode_lower_hex::<8>(value).map(u64::from_be_bytes)
+}
+
+/// 集群一致键摘要与放置视图指纹同一编码。
+pub(crate) fn cluster_consistent_gossip_value(digest: u64) -> String {
+    placement_view_gossip_value(digest)
 }
 
 pub(crate) fn placement_silent_gossip_value(nodes: &[NodeId]) -> String {
@@ -118,6 +124,7 @@ pub(crate) fn parse_live_peer(id: &ChitchatId, state: &NodeState) -> Option<Live
         placement_silent: read(key::PLACEMENT_SILENT)
             .and_then(parse_placement_silent)
             .unwrap_or_default(),
+        cluster_consistent: read(key::CLUSTER_CONSISTENT).and_then(parse_placement_view),
     })
 }
 

@@ -4,6 +4,8 @@ use kxed::config::NameKind;
 use kxed::net::{Tcp, TcpService};
 use kxed::prelude::*;
 
+mod cluster_consistent;
+
 fn config(overrides: &[(&str, serde_json::Value)]) -> ConfigLoader {
     let mut loader = ConfigLoader::testing()
         .with_override("tasks.storage.url", "sqlite::memory:")

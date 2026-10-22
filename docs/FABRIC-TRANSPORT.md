@@ -23,7 +23,7 @@ kxed 的 Fabric 复用通用基础库，自持有业务语义和协议。产品�
   | 对端已宣告 Departing 的同一代 | 不再重拨，直到 membership 把它移出视图或它以新 generation 重新加入 | - |
   | 确认写出之后、安装之前（响应方一次写，发起方一次往返）本机才开始停机 | 安装仍会拒绝，对端只读到 EOF，这个窗口内发出的 ask 按 `Interrupted` 结算 | - |
   | preamble magic 不是 `KXEN` | 按 `InvalidData` 断开 | 计入握手失败 |
-  | Hello version 不同 | 当前 Hello version 为 15（crate 根导出 `kxed_fabric::HELLO_VERSION`），版本不同的进程先在 gossip 层互相丢弃对方的 datagram，进不了成员视图，不会发起连接；仍然连到 cluster 端口的，读到明文 preamble 就校验版本，不进入 Noise 握手；版本不同 fail closed | 两侧都写 warn 并累加 `kxed_fabric_hello_version_mismatch_total`（gossip 丢弃与握手被拒都计入），握手出站一侧同时计入 `kxed_fabric_dial_failure_total` |
+  | Hello version 不同 | 当前 Hello version 为 16（crate 根导出 `kxed_fabric::HELLO_VERSION`），版本不同的进程先在 gossip 层互相丢弃对方的 datagram，进不了成员视图，不会发起连接；仍然连到 cluster 端口的，读到明文 preamble 就校验版本，不进入 Noise 握手；版本不同 fail closed | 两侧都写 warn 并累加 `kxed_fabric_hello_version_mismatch_total`（gossip 丢弃与握手被拒都计入），握手出站一侧同时计入 `kxed_fabric_dial_failure_total` |
   | 版本不同与密钥不一致（不会随重拨自愈） | 日志按原因限频：出站侧按对端在首次失败和失败原因变化时写 warn，入站侧无可信对端身份，按原因全进程共用窗口 | 同一窗口内每 30 秒至多一条 warn，其余降为 debug 并计入下一条 warn 的 `suppressed`，计数照常累加 |
 
   跨越 Hello version 的升级是不兼容的 wire 变更，新旧 binary 之间建不成 session，滚动升级必须整批替换，Kubernetes 的做法见 [deploy/k8s](../deploy/k8s/README.md) 的滚动策略一节。
@@ -129,7 +129,7 @@ id 分两段：`KIND_RESERVED < id <= u16::MAX` 是 Fabric kind（即 `#[dispatc
 
 ### wire golden
 
-`crates/fabric/src/tests/wire_golden/mod.rs` 把明文 preamble、Noise 参数、Hello、全部 Frame（含带 trace 的 Tell 与 Ask）、放置探针 payload、gossip header、gossip kv 键名与值、kind/flag/dest 常量逐段钉成字节 golden，再把整组字节的 blake3 指纹钉在 `HELLO_VERSION` 上。任何一段 wire 变化都会让这个测试失败；改 wire 必须同时抬升 `HELLO_VERSION`，并在同目录 `pinned.rs` 的 `PINNED` 末尾追加新版本的指纹，已有项只追加不修改；当前版本的指纹以 `PINNED` 末项为准，gossip header 的版本字节同步为 `0x0f`。框架信封与 Fabric 控制帧仍用 postcard，业务载荷是信封尾部的 CBOR 字节；框架内部 serde 类型不进 wire 形状表，下表六处 golden 把其中列出的类型的 postcard 字节钉在同一个 `HELLO_VERSION` 上，任何一处字节变化同样必须抬升版本并追加 `PINNED` 项：
+`crates/fabric/src/tests/wire_golden/mod.rs` 把明文 preamble、Noise 参数、Hello、全部 Frame（含带 trace 的 Tell 与 Ask）、放置探针 payload、gossip header、gossip kv 键名与值、kind/flag/dest 常量逐段钉成字节 golden，再把整组字节的 blake3 指纹钉在 `HELLO_VERSION` 上。任何一段 wire 变化都会让这个测试失败；改 wire 必须同时抬升 `HELLO_VERSION`，并在同目录 `pinned.rs` 的 `PINNED` 末尾追加新版本的指纹，已有项只追加不修改；当前版本的指纹以 `PINNED` 末项为准，gossip header 的版本字节同步为 `0x10`。框架信封与 Fabric 控制帧仍用 postcard，业务载荷是信封尾部的 CBOR 字节；框架内部 serde 类型不进 wire 形状表，下表六处 golden 把其中列出的类型的 postcard 字节钉在同一个 `HELLO_VERSION` 上，任何一处字节变化同样必须抬升版本并追加 `PINNED` 项：
 
 | golden | 覆盖 |
 |---|---|
@@ -213,6 +213,9 @@ owner 不可达且 locality 判定为 Gone 时，接入节点返回 `Effect::Rem
 | `work_intake` | `true` / `false` | 只有显式 `false` 关闭，缺失或其他值视为 `true` |
 | `placement_view` | 16 位小写十六进制 blake3 指纹 | 视为 `None`，peer 仍保留，但永远不与本机一致 |
 | `placement_silent` | 逗号分隔、严格升序的 32 位小写十六进制 NodeId，至多 32 项；空串表示没有 | 视为没有报告，peer 仍保留 |
+| `cluster_consistent` | 16 位小写十六进制，集群一致键的摘要 | 视为未发布，peer 仍保留，不参与比对 |
+
+`cluster_consistent` 是 [集群一致键](CONFIGURATION.md#集群一致键) 的摘要：`config check` 的每个 `(键, 指纹)` 按键排序后经 blake3 合成，取前 8 字节。facade 在启动判定完未认领与未注册 owner 的 section 之后计算，经 `FabricHandle::publish_cluster_consistent` 交给 Fabric，下一个 mesh tick 起发布。每次成员刷新（100ms）把本机摘要与每个已发布摘要的成员比对，不同的成员各计一次 `kxed_fabric_cluster_consistent_mismatch_total`，并按 30 秒窗口限频写 warn，列出这些成员的 NodeId。不一致只计数与告警，不拒绝入网、不改变放置：拒绝会让一次配置滚动把集群切成两半。摘要覆盖编入 binary 的全部登记键，编入的 plugin 不同的两个 binary 摘要也不同；比对只说明有键不同，哪一个键要在各台机器上对比 `config check` 的 `cluster_consistent` 行。告警见 [`deploy/observability/README.md`](../deploy/observability/README.md)。
 
 `resident_hosting` 由 `ResidentPlugin` 在 start 时按 `residents.hosting.enabled`（默认 `true`）设置；设为 `false` 的进程不发布，不进入 Resident 放置候选集，只能作为调用方。
 
@@ -247,7 +250,7 @@ owner 不可达且 locality 判定为 Gone 时，接入节点返回 `Effect::Rem
 
 ### `fabric.placement.quorum` 的传输面含义
 
-`fabric.placement.quorum`（`KXED__FABRIC__PLACEMENT__QUORUM`）在 `FabricSettings` 解析时推导并 fail-closed：`fabric.seeds` 为空是单进程部署，缺省 `1` 且只接受 `1`；`fabric.seeds` 非空时缺省取 `fabric.placement.expected_nodes / 2 + 1`，两项都没给时启动失败，错误只写 `fabric.placement.expected_nodes`；最终值必须 `>= 2`，否则被隔离的进程会继续自认 owner，启动直接失败。运维因此只声明规模，扩缩容改 replicas 与 expected_nodes 两处。seeds 为空、quorum 为 1 的进程被别的进程当作 seed 拉进集群时配置层拦不住，它在第一次观察到远端成员时写一条 warn，提示配置 seeds 与多数派 quorum。
+`fabric.placement.quorum`（`KXED__FABRIC__PLACEMENT__QUORUM`）在 `FabricSettings` 解析时推导并 fail-closed：`fabric.seeds` 为空是单进程部署，缺省 `1` 且只接受 `1`；`fabric.seeds` 非空时缺省取 `fabric.placement.expected_nodes / 2 + 1`，两项都没给时启动失败，错误只写 `fabric.placement.expected_nodes`；最终值必须 `>= 2`，否则被隔离的进程会继续自认 owner，启动直接失败。运维因此只声明规模，扩缩容改 replicas 与 expected_nodes 两处。seeds 为空、quorum 为 1 的进程被别的进程当作 seed 拉进集群时配置层拦不住，它在第一次观察到远端成员时写一条 warn，提示配置 seeds 与多数派 quorum。seeds 全部不可达的冷启动进程只看得见自己，凑不齐 quorum，放置面 degraded，Resident 调用在截止时间内返回 `Unavailable`，`/readyz` 保持 503；seed 可达后 gossip 汇合、放置恢复，多进程证据是 [BENCH 第 3.5 节](BENCH.md#35-resident-多进程门禁) 的 R0b。
 
 运行时 `PlacementAgreement { view, agreeing, quorum }` 中 `agreeing` 不读 gossip `placement_view` kv 副本（该副本只在值变化时推进版本，可以停留在任意久之前）：每个 mesh tick（100ms）本机把自己的投影指纹经 `KIND_PLACEMENT_VIEW` 直接 tell 给每个成员，接收方记下 digest，并以帧中回显的本机时钟戳作为该指纹的新鲜时刻，未带回显的探针不计入；`agreeing` 只计入指纹匹配且新鲜时刻未超过 3 秒 TTL 的成员数含本机，接收时刻只用于 15 秒静默判定与 `kxed_fabric_placement_silent_peers`，`agreeing >= quorum` 时成立。
 
@@ -419,7 +422,7 @@ chitchat 的 delta 只带版本号与删除标记。这层封装让不持 PSK �
 
 ### 可观测性
 
-`/metrics` 输出 `kxed_fabric_live_nodes`、`kxed_fabric_peak_live_nodes`（对端 Departing 时下降，见上文 quorum 一节）、`kxed_fabric_over_capacity`、`kxed_fabric_sessions`、tell、ask、ask reject、ask cancel、ack、credit、inbound drop、handshake reject、auth reject、gossip auth reject、accept peer reject、seed resolve failed、foreign settle、placement quorum undersized、placement silent peers、placement excluded peers、silent session reaped、mesh tick stall、task reject、task failure，以及 `kxed_fabric_wire_shape_mismatch_peers` series，全部 family 都带 `# HELP`。放置相关的 `kxed_placement_*` 由 `kxed-resident` 输出，见 [`RESIDENT.md`](RESIDENT.md)。需要解读的几个：
+`/metrics` 输出 `kxed_fabric_live_nodes`、`kxed_fabric_peak_live_nodes`（对端 Departing 时下降，见上文 quorum 一节）、`kxed_fabric_over_capacity`、`kxed_fabric_sessions`、tell、ask、ask reject、ask cancel、ack、credit、inbound drop、handshake reject、auth reject、gossip auth reject、accept peer reject、seed resolve failed、foreign settle、placement quorum undersized、placement silent peers、placement excluded peers、silent session reaped、mesh tick stall、task reject、task failure、cluster consistent mismatch，以及 `kxed_fabric_wire_shape_mismatch_peers` series，全部 family 都带 `# HELP`。放置相关的 `kxed_placement_*` 由 `kxed-resident` 输出，见 [`RESIDENT.md`](RESIDENT.md)。需要解读的几个：
 
 | 指标 | 含义 |
 |---|---|
@@ -431,6 +434,7 @@ chitchat 的 delta 只带版本号与删除标记。这层封装让不持 PSK �
 | `kxed_fabric_auth_reject_total`、`kxed_fabric_gossip_auth_reject_total` | 对端持不同密钥：TCP 握手解不开、gossip key_id 不同 |
 | `kxed_fabric_psk_accept_total{key}`、`kxed_fabric_gossip_accept_total{key}`、`kxed_fabric_psk_accept_configured` | 入站握手与 gossip 按认证用的钥计数，以及本进程是否配了 accept 钥，用法见上文「密钥轮换」 |
 | `kxed_fabric_wire_shape_mismatch_peers` | 存在 wire 形状不符项的 session 数，见上文「wire 形状表」 |
+| `kxed_fabric_cluster_consistent_mismatch_total` | 每次成员刷新里集群一致键摘要与本机不同的成员数之和，不一致持续期间持续上涨，见上文「成员面与放置视图」 |
 
 `server.management.bind`（`KXED__SERVER__MANAGEMENT__BIND`）把 `/metrics`、`/healthz`、`/readyz` 独立暴露在专属运维端口，与公网业务端口物理隔离；运维端口的请求同样建立 request context、带 `x-request-id`、计入 `kxed_connection_registry_entries` 并持有 64-slot operations permit。Tell 被 handler 拒绝时，`busy` 与 `no_route` 只计数不写日志，其余拒绝与 panic 同一 kind 每 5 秒最多写一条 warn 或 error，洪泛不会逐帧写日志。Fabric 日志只记录稳定 peer、task 和错误类别，不记录 payload、uid 或应用 body。
 

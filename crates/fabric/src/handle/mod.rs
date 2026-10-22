@@ -174,6 +174,7 @@ struct Inner {
     dialing: Mutex<HashSet<NodeId>>,
     dial_backoff: DialBackoff,
     inbound_warnings: InboundWarnings,
+    cluster_consistent: ClusterConsistent,
     #[cfg(test)]
     accepted_connections: AtomicU64,
     #[cfg(test)]
@@ -257,7 +258,10 @@ use membership_projection::{allowed_peers, peer_is_current_and_allowed, Membersh
 use mesh::accept::accept_loop;
 use mesh::backoff::{DialBackoff, InboundWarnings};
 use mesh::seed::{seed_refresh_loop, system_seed_lookup};
-use mesh::{departed_in_view, gossip_ticks, install_session, mesh_loop, session_admissible};
+use mesh::{
+    departed_in_view, gossip_ticks, install_session, mesh_loop, session_admissible,
+    ClusterConsistent,
+};
 use placement::interceptor::PlacementProbeHandler;
 use placement::probe::PlacementProbes;
 use results::{

@@ -549,6 +549,7 @@
 - Fly 成员守卫的判定输入 `kxed_livecell_fly::account::MemberFacts` 改名 `ManagerFacts`，字段不变，与 Fabric 放置用的同名类型分开。见 [fly-accounts-entry](docs/UPGRADING.md#fly-accounts-entry)。
 - Fly 代登录者写入的入口补齐：新增 `FlyAccounts::actor_of(&viewer)` 与 `operators()`，handler 写 `admin_for(accounts.actor_of(&viewer).await?)`；`ManagerGuard::with_operators` 改名 `with_operators_in`；`FlyAccounts::member_role` 改名 `member_role_of`，它与 `is_session_valid` 改为返回 `AppErr`；guard 只在 `FlyAccounts::with_guard` 写一次，start 时经新增的 `AccountService::set_guard` 交给 service，`SeaOrmAccountService::with_guard` 删除；`FlyAdmin::with_guard(ManagerGuard)` 改名 `with_manager_guard`；`account::account_id` 只认规范十进制写法。见 [fly-accounts-entry](docs/UPGRADING.md#fly-accounts-entry)。
 - `ObjectStoreUploads::signed_url` 签出的下载 URL 带 `response-content-disposition=attachment`，签名改走 `Signer::signed_url_opts`：经 `with_signer` 接入、只实现 `signed_url` 的自建签名器改为返回 500，要补实现 `signed_url_opts` 并签进附加查询参数；直接打开签名 URL 内联预览的用法改为同源 `inline`。见 [livecell-upload-signed-download-attachment](docs/UPGRADING.md#livecell-upload-signed-download-attachment)。
+- 运行期比对集群一致键：每个进程经 gossip kv `cluster_consistent` 发布全部登记键的摘要，与成员不同时 counter `kxed_fabric_cluster_consistent_mismatch_total` 持续增长、写限频 warn，新告警 `KxedFabricClusterConsistentMismatched` 持续 15 分钟成立；只计数不拒绝入网。Fabric `HELLO_VERSION` 由 15 升到 16，N>1 必须整批替换。见 [cluster-consistent-gossip](docs/UPGRADING.md#cluster-consistent-gossip)。
 
 ### 新增
 

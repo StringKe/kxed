@@ -71,6 +71,10 @@ impl App {
         super::config_report::check_unclaimed(&repository, strict_config)?;
         self.build_configured(&repository)?;
         super::config_report::check_unregistered_owners(&repository, &registered, strict_config)?;
+        // 取指纹会把读到的 section 记为应用自用，必须排在未注册 owner 的判定之后。
+        let consistent = kxed_fabric::cluster_consistent_digest(
+            &kxed_fabric::cluster_consistent_fingerprints(&repository),
+        );
         let process_local = kxed_fabric::allowed_process_local(&repository)?;
         self.http_addr.get_or_insert(server.http);
         if self.ws_addr.is_none() {
@@ -116,6 +120,7 @@ impl App {
             kernel = FabricKernel::boot(config, plugins.readiness()) => kernel?,
         };
         let fabric = kernel.state().fabric;
+        fabric.publish_cluster_consistent(consistent);
         let settings = AssemblySettings {
             capabilities,
             transport,

@@ -4,6 +4,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use thiserror::Error;
 
 mod boot;
+mod consistent;
 mod detector;
 mod endpoint;
 mod placement;
@@ -14,6 +15,7 @@ mod seed;
 mod session;
 
 use boot::validate_advertise;
+pub use consistent::{cluster_consistent_digest, cluster_consistent_fingerprints};
 pub use detector::FabricDetector;
 use detector::{detector, validate_detector};
 use endpoint::{cluster_bind, gossip_bind, resolve_advertise, Endpoint};

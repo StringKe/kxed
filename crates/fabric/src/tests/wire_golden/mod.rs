@@ -5,8 +5,9 @@ use crate::auth::{FabricKey, FabricKeyring};
 use crate::codec::*;
 use crate::handle::ProbeFrame;
 use crate::membership::{
-    capability_gossip_value, key, placement_silent_gossip_value, placement_view_gossip_value,
-    task_gate_gossip_value, write_header, GossipKeys, GOSSIP_HEADER_LEN,
+    capability_gossip_value, cluster_consistent_gossip_value, key, placement_silent_gossip_value,
+    placement_view_gossip_value, task_gate_gossip_value, write_header, GossipKeys,
+    GOSSIP_HEADER_LEN,
 };
 use crate::session::{
     decode_hello, encode_hello, preamble, PeerHello, NOISE_PARAMS, PROLOGUE_CONTEXT,
@@ -152,6 +153,7 @@ fn gossip_values() -> Vec<(&'static str, String)> {
         key::WORK_INTAKE,
         key::PLACEMENT_VIEW,
         key::PLACEMENT_SILENT,
+        key::CLUSTER_CONSISTENT,
     ];
     vec![
         ("keys", keys.join(",")),
@@ -170,6 +172,10 @@ fn gossip_values() -> Vec<(&'static str, String)> {
         (
             "placement silent",
             placement_silent_gossip_value(&[NodeId(3), NodeId(0xab)]),
+        ),
+        (
+            "cluster consistent",
+            cluster_consistent_gossip_value(0x1112_1314_1516_1718),
         ),
     ]
 }
@@ -212,7 +218,7 @@ fn golden_bytes() -> Vec<(&'static str, String)> {
     let node_tell = |flags: &str| [header("3c000000", flags, "2800", &id(0x10), Z), "0000".into(), "1000".into(), "0000".into(), NODE.into(), "6869".into()].concat();
     let trace = const_hex::encode(trace());
     vec![
-        ("preamble", "4b58454e0f".into()),
+        ("preamble", "4b58454e10".into()),
         ("frame tell trace", [header("55000000", "10", "2800", &id(0x10), Z), "0000".into(), "1000".into(), "0000".into(), trace.clone(), NODE.into(), "6869".into()].concat()),
         ("frame ask trace", [header("55000000", "11", "2800", &id(0x11), &id(0x11)), "0000".into(), "1000".into(), "0000".into(), trace, NODE.into(), "6869".into()].concat()),
         ("hello", hello),
@@ -250,7 +256,7 @@ fn hello_and_frame_bytes_match_the_golden() {
     let encoded = encode_hello(local, &shapes);
     assert_eq!(decode_hello(&encoded).unwrap(), (local, shapes));
     let header = gossip_header();
-    assert_eq!(&header[..4], b"KXG\x0f");
+    assert_eq!(&header[..4], b"KXG\x10");
     assert_eq!(&header[20..36], &[0x11; 16]);
     assert_eq!(&header[36..], &5u64.to_be_bytes());
     for (name, frame) in frames() {
@@ -270,11 +276,12 @@ fn hello_and_frame_bytes_match_the_golden() {
 #[test]
 fn gossip_values_and_kind_numbers_match_the_golden() {
     let golden = [
-        ("keys", "fabric_addr,capabilities,queue_depth,conn_count,accepting,task_gates,resident_hosting,work_intake,placement_view,placement_silent"),
+        ("keys", "fabric_addr,capabilities,queue_depth,conn_count,accepting,task_gates,resident_hosting,work_intake,placement_view,placement_silent,cluster_consistent"),
         ("capabilities", "000007"),
         ("task gates", "03"),
         ("placement view", "0102030405060708"),
         ("placement silent", "00000000000000000000000000000003,000000000000000000000000000000ab"),
+        ("cluster consistent", "1112131415161718"),
     ];
     assert_eq!(
         gossip_values(),

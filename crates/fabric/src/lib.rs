@@ -24,8 +24,9 @@ mod types;
 mod wire_shape;
 
 pub use config::{
-    allowed_process_local, configures_cluster, FabricConfigError, FabricDetector, FabricPsk,
-    FabricSettings, MIN_PSK_BYTES,
+    allowed_process_local, cluster_consistent_digest, cluster_consistent_fingerprints,
+    configures_cluster, FabricConfigError, FabricDetector, FabricPsk, FabricSettings,
+    MIN_PSK_BYTES,
 };
 pub use handle::FabricHandle;
 pub use handle::PLACEMENT_PROBE_TTL;

@@ -66,6 +66,7 @@ pub(super) fn live_peer(id: u128, generation: u64, capabilities: ProcessCapabili
         work_intake: true,
         placement_view: None,
         placement_silent: Vec::new(),
+        cluster_consistent: None,
     }
 }
 

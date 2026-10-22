@@ -49,6 +49,16 @@ groups:
           summary: kxed keeps rejecting Fabric peers with another HELLO version
           description: Fabric handshakes have been rejected for a different HELLO version in every five-minute window for five minutes, so processes of two framework versions are trying to form one mesh. Processes across a HELLO version change cannot talk to each other; replace the whole cluster in one batch instead of rolling, as described in deploy/README.md.
 
+      # 计数在不一致持续期间每次成员刷新都增长；扩缩容滚动时新旧 expected_nodes 短暂并存，所以要求持续 15 分钟。
+      - alert: KxedFabricClusterConsistentMismatched
+        expr: increase(kxed_fabric_cluster_consistent_mismatch_total[5m]) > 0
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: kxed peers keep running with different cluster-consistent configuration
+          description: For fifteen minutes this process has seen members whose digest of the cluster-consistent keys differs from its own, such as residents.placement.*, fabric.placement.quorum, app.key or tasks.storage.namespace. Peers stay in the mesh, but placement, signatures and shared storage can disagree between processes. Run config check on every host, compare the cluster_consistent lines and redeploy the odd ones with the same configuration and build.
+
       # 分母只取 topic 目的地的 tell；单个订阅者忙会让一次发布部分投递失败，只看 tell_busy 看不出发布级的影响。
       - alert: KxedTopicPartialDeliveryFailing
         expr: sum by (job) (rate(kxed_topic_partial_busy_total[5m])) / clamp_min(sum by (job) (rate(kxed_fabric_tell_ok_total{target="topic"}[5m])) + sum by (job) (rate(kxed_fabric_tell_busy_total{target="topic"}[5m])), 1e-6) > 0.01

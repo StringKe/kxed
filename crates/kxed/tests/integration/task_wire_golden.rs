@@ -20,6 +20,7 @@ const PINNED: &[(u8, &[(&str, &str)])] = &[
     (13, ENVELOPES),
     (14, ENVELOPES),
     (15, ENVELOPES),
+    (16, ENVELOPES),
 ];
 
 const ENVELOPES: &[(&str, &str)] = &[

@@ -205,7 +205,7 @@ plugin 配置错误按能否脱离实例判定分三处：
 | `livecell.uploads.direct_max_bytes` | 一台进程签发的直传授权在另一台回报时按更小的上限被拒，已写入的文件被删除 |
 | `livecell.uploads.token_key`、`livecell.uploads.previous_token_keys` | 一台进程签发的上传 token 在另一台验不过，读取与签名下载返回 404 |
 
-`app.key`、`app.previous_keys` 与 `session.cookie.protection.key` 解码后至少 64 字节，`livecell.uploads.token_key` 与 `livecell.uploads.previous_token_keys` 至少 32 字节，64 位截断指纹不足以反推密钥。几台机器的指纹对比方法见 [扩容](SCALING.md)。
+`app.key`、`app.previous_keys` 与 `session.cookie.protection.key` 解码后至少 64 字节，`livecell.uploads.token_key` 与 `livecell.uploads.previous_token_keys` 至少 32 字节，64 位截断指纹不足以反推密钥。几台机器的指纹对比方法见 [扩容](SCALING.md)。运行中的进程还经 gossip 交换全部登记键合成的摘要，与某个成员不同时持续累加 `kxed_fabric_cluster_consistent_mismatch_total`，持续 15 分钟触发告警 `KxedFabricClusterConsistentMismatched`；只计数与告警，不拒绝入网，机制见 [成员面与放置视图](FABRIC-TRANSPORT.md#成员面与放置视图)。
 
 下列要求不在指纹范围内，部署时另行核对：
 

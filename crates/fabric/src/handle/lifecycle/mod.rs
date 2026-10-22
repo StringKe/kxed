@@ -185,6 +185,7 @@ where
         dialing: Mutex::new(HashSet::new()),
         dial_backoff: DialBackoff::default(),
         inbound_warnings: InboundWarnings::default(),
+        cluster_consistent: Default::default(),
         #[cfg(test)]
         accepted_connections: AtomicU64::new(0),
         #[cfg(test)]

@@ -72,6 +72,7 @@ const SCALARS: &[Scalar] = &[
     counter("kxed_fabric_accept_handshake_failure_total", "Inbound handshakes that failed on I/O or timed out.", |m| &m.accept_handshake_failures),
     counter("kxed_fabric_accept_peer_reject_total", "Handshakes completed but refused by the admission check on either side.", |m| &m.accept_peer_reject),
     counter("kxed_fabric_hello_version_mismatch_total", "Handshakes and gossip datagrams of this cluster refused because the peer speaks another Hello version.", |m| &m.hello_version_mismatch),
+    counter("kxed_fabric_cluster_consistent_mismatch_total", "Members found with a different cluster-consistent configuration digest, counted once per membership refresh while the difference lasts.", |m| &m.cluster_consistent_mismatch),
     counter("kxed_fabric_accept_error_total", "Cluster listener accept errors such as file descriptor exhaustion.", |m| &m.accept_error),
     counter("kxed_fabric_silent_session_reap_total", "Sessions closed because no placement probe arrived for too long.", |m| &m.silent_session_reaps),
     counter("kxed_fabric_mesh_tick_stall_total", "Mesh ticks delayed beyond the placement probe TTL on this node.", |m| &m.mesh_tick_stall),

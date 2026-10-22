@@ -50,6 +50,7 @@ const PINNED: &[(u8, &[(&str, &str)])] = &[
     (14, VIOLATIONS_REPLIES),
     // 15 只加了 Presence 成员跟踪的 SyncFrame::Topic，dispatch 帧的字节不变。
     (15, VIOLATIONS_REPLIES),
+    (16, VIOLATIONS_REPLIES),
 ];
 
 const VIOLATIONS_REPLIES: &[(&str, &str)] = &[

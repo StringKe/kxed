@@ -12,11 +12,13 @@ use std::time::Duration;
 
 pub(super) mod accept;
 pub(super) mod backoff;
+mod consistent;
 mod dial;
 mod members;
 pub(super) mod seed;
 mod socket;
 
+pub(super) use consistent::ClusterConsistent;
 use dial::dial_due_peers;
 #[cfg(test)]
 pub(super) use dial::dial_peer;
@@ -122,6 +124,14 @@ pub(super) async fn mesh_loop(handle: FabricHandle, membership: Arc<Membership>)
                 &crate::membership::placement_view_gossip_value(handle.local_projection_digest()),
             )
             .await;
+        if let Some(digest) = handle.cluster_consistent() {
+            membership
+                .set_kv(
+                    key::CLUSTER_CONSISTENT,
+                    &crate::membership::cluster_consistent_gossip_value(digest),
+                )
+                .await;
+        }
 
         handle.publish_placement_view(&peers);
         handle.record_silent_peers(&peers);

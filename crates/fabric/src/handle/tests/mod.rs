@@ -24,6 +24,7 @@ mod ask_cancel;
 mod ask_lanes;
 mod boot_validation;
 mod closed_backlog;
+mod cluster_consistent;
 mod cron_placement;
 mod departure;
 mod dial_backoff;

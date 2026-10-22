@@ -27,6 +27,7 @@ pub(in crate::handle) fn update_members(handle: &FabricHandle, observed: &LivePe
         .gossip_auth_reject
         .store(observed.auth_rejects, Ordering::Relaxed);
     gossip_version_mismatch(&handle.inner, observed.version_mismatches);
+    super::consistent::compare(&handle.inner, &next);
     handle
         .inner
         .metrics
