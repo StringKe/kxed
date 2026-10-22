@@ -1,6 +1,6 @@
 # 路由进阶
 
-本篇给路由起名、按名字生成链接，并用一行登记一组 CRUD 路由。
+本篇给路由起名、按名字生成链接，用一行登记一组 CRUD 路由，并给要下线的 API 版本加弃用响应头。
 
 ## 写代码
 
@@ -51,26 +51,34 @@ mod posts;
 
 use kxed::http::ResourceRoutes;
 use kxed::prelude::*;
+use std::time::{Duration, SystemTime};
 
 #[kxed::main]
 async fn main() -> kxed::Result<()> {
     App::new()
         .routes(|router| {
-            router.route("/", get(posts::home).name("home")).resource(
-                "posts",
-                ResourceRoutes::new()
-                    .index(posts::index)
-                    .store(posts::store)
-                    .show(posts::show)
-                    .update(posts::update),
-            );
+            router
+                .route("/", get(posts::home).name("home"))
+                .resource(
+                    "posts",
+                    ResourceRoutes::new()
+                        .index(posts::index)
+                        .store(posts::store)
+                        .show(posts::show)
+                        .update(posts::update),
+                )
+                .group("/v1", |v1| {
+                    v1.deprecated(SystemTime::UNIX_EPOCH + Duration::from_secs(1_767_225_600))
+                        .sunset(SystemTime::UNIX_EPOCH + Duration::from_secs(1_798_761_600))
+                        .route("/posts", get(posts::index));
+                });
         })
         .run()
         .await
 }
 ```
 
-`.name(..)` 写在 `MethodRoute` 上，handler 里 `ctx.route_url(name, &[(参数名, 值)])?` 按名字生成路径；路径改了，生成链接的代码不用跟着改。`resource("posts", ..)` 按约定登记 `/posts` 下的路由，路由名是 `posts.index` 这样的 `<资源名>.<动作>`。
+`.name(..)` 写在 `MethodRoute` 上，handler 里 `ctx.route_url(name, &[(参数名, 值)])?` 按名字生成路径；路径改了，生成链接的代码不用跟着改。`resource("posts", ..)` 按约定登记 `/posts` 下的路由，路由名是 `posts.index` 这样的 `<资源名>.<动作>`。`/v1` 组是要下线的旧版本，组内响应带弃用与下线时刻。
 
 ## 验证
 
@@ -81,6 +89,7 @@ curl --fail http://127.0.0.1:8080/posts/first%20post
 curl --fail -X PATCH http://127.0.0.1:8080/posts/7
 curl --silent --output /dev/null --write-out '%{http_code}\n' -X POST http://127.0.0.1:8080/posts
 curl --silent --output /dev/null --write-out '%{http_code}\n' -X DELETE http://127.0.0.1:8080/posts/7
+curl --silent --include http://127.0.0.1:8080/v1/posts | tr -d '\r' | grep -i -E '^(deprecation|sunset):'
 ```
 
 预期输出：
@@ -92,6 +101,8 @@ post first post
 updated 7
 201
 405
+deprecation: @1767225600
+sunset: Fri, 01 Jan 2027 00:00:00 GMT
 ```
 
 ## 命名路由
@@ -120,7 +131,13 @@ Task、Cron 与 Resident 的上下文没有 `route_url` 方法，先用 `ctx.app
 
 资源名是一个路径段，只含字母、数字、`_` 与 `-`，否则是启动错误。在 `group` 里路径接在组前缀之后，路由名不带前缀，两个组里登记同名资源会因路由名重复而启动失败。不做嵌套资源与 shallow 路由，父资源下的路由用 `route` 逐条写。`./app routes` 逐条列出这些路由与路由名。
 
+## API 弃用响应头
+
+要下线的 API 版本放进一个组：`deprecated(since)` 让组内响应带 RFC 9745 的 `Deprecation: @<unix 秒>`，`sunset(at)` 带 RFC 8594 的 `Sunset: <HTTP-date>`，客户端与网关据此提示迁移。两者只作用于这一组与其中嵌套的组，内层组的时刻优先，handler 自己写的同名头不覆盖，组内中间件拒绝的响应同样带上。
+
+`sunset` 早于 `deprecated`、时刻在 1970 年之前，或组里有 WebSocket 路由、没有路由，都是启动错误，`config check` 同样列出。
+
 ## 参考
 
-- [SPEC 第 1.1 节](../SPEC.md#11-能力边界)：命名路由与资源路由的合同
+- [SPEC 第 1.1 节](../SPEC.md#11-能力边界)：命名路由、资源路由与 API 弃用响应头的合同
 - [HTTP 路由](02-http.md)：`Router`、`MethodRoute` 与路由分组

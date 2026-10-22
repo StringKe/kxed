@@ -2632,6 +2632,7 @@ dependencies = [
  "const-hex",
  "futures-util",
  "http-body",
+ "httpdate",
  "humantime-serde",
  "hyper",
  "hyper-util",

@@ -144,7 +144,7 @@ Expected output:
 
 Combinations that make axum panic, such as registering the same method on the same path twice or the same path shape with different parameter names (`/notes/{id}` and `/notes/{note}`), become a startup error whichever form you use: the per-path forms such as `route`, `get` and `post` report `conflicting HTTP route <path>: ..`, and `map_axum`, `merge_axum`, `nest_axum`, `fallback` and `App::axum_router` report `conflicting axum router: ..`. The `config check` command lists them too; see the checks in the [configuration reference](../../CONFIGURATION.md#检查项).
 
-Middleware is written with `layer` at the top level, on a group and on a single route; the rule is in [Route groups and scoped middleware](#route-groups-and-scoped-middleware). `kxed::tower_http` comes with the `trace`, `timeout` and `limit` layers by default. SSE, file uploads and static files are in [HTTP extras](14-http-extras.md), TLS and HTTP/2 in [TLS and gRPC](15-tls-grpc.md), and naming routes, building links from a name and resource routes in [Advanced routing](21-routing.md).
+Middleware is written with `layer` at the top level, on a group and on a single route; the rule is in [Route groups and scoped middleware](#route-groups-and-scoped-middleware). `kxed::tower_http` comes with the `trace`, `timeout` and `limit` layers by default. SSE, file uploads and static files are in [HTTP extras](14-http-extras.md), TLS and HTTP/2 in [TLS and gRPC](15-tls-grpc.md), and naming routes, building links from a name, resource routes and API deprecation headers in [Advanced routing](21-routing.md).
 
 The following puts a group of routes under `/admin` and adds `Cache-Control: no-store` to every business route response:
 

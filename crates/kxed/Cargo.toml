@@ -107,6 +107,7 @@ kxed-plugin-session = { workspace = true, optional = true }
 kxed-plugin-templates = { workspace = true, optional = true }
 futures-util = { workspace = true, default-features = true }
 http-body = { workspace = true, default-features = true }
+httpdate = "1.0.3"
 humantime-serde = { workspace = true, default-features = true }
 hyper = { version = "1", features = ["http1", "server", "client"] }
 hyper-util = { version = "0.1", features = ["service", "tokio", "client-legacy", "http1"] }

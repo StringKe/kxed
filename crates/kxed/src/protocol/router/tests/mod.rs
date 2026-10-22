@@ -1,5 +1,6 @@
 //! 顶层 `layer` 与组的 `layer` 同一条规则：包住整个范围，与书写位置无关，多个按书写顺序执行。
 
+mod deprecation;
 mod names;
 mod resource;
 

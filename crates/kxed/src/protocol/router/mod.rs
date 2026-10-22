@@ -1,5 +1,6 @@
 #[cfg(feature = "openapi")]
 mod api;
+mod deprecation;
 mod group;
 mod resource;
 #[cfg(test)]
@@ -11,6 +12,7 @@ use crate::runtime::WsRoute;
 use crate::AppErr;
 use axum::handler::Handler;
 use axum::Router as AxumRouter;
+use deprecation::Deprecation;
 use group::GroupLayer;
 pub use group::{Grouped, RouteGroup, TopLevel};
 pub use resource::ResourceRoutes;
@@ -32,6 +34,8 @@ pub struct Router<Scope = TopLevel> {
     prefix: String,
     /// 组的在组的闭包返回后套上，顶层的在 [`Router::finish`] 套上，所以与书写位置无关。
     layers: Vec<GroupLayer>,
+    /// 只有组能设，见 `RouteGroup::deprecated`。
+    deprecation: Deprecation,
     #[cfg(feature = "openapi")]
     pub(crate) api_docs: kxed_plugin_openapi::RouteDocs,
     scope: PhantomData<fn() -> Scope>,
@@ -46,6 +50,7 @@ impl<Scope> Router<Scope> {
             table: Vec::new(),
             prefix,
             layers: Vec::new(),
+            deprecation: Deprecation::default(),
             #[cfg(feature = "openapi")]
             api_docs: Default::default(),
             scope: PhantomData,

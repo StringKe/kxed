@@ -84,7 +84,8 @@ impl<Scope> Router<Scope> {
             ws,
             startup_errors,
             mut table,
-            layers,
+            mut layers,
+            deprecation,
             ..
         } = group;
         let registered_cleanly = startup_errors.is_empty();
@@ -96,6 +97,31 @@ impl<Scope> Router<Scope> {
                 .and_then(|name| self.name_error(name, &info.path))
             {
                 self.startup_errors.push(error);
+            }
+        }
+        if deprecation.is_set() {
+            if !ws.is_empty() {
+                self.startup_errors.push(format!(
+                    "route group {label} is deprecated and has WebSocket routes, and the Deprecation and Sunset headers never reach a WebSocket route; register the WebSocket route outside the group"
+                ));
+                return self;
+            }
+            if table.is_empty() {
+                if registered_cleanly {
+                    self.startup_errors.push(format!(
+                        "route group {label} is deprecated but has no routes; add routes to the group or remove deprecated and sunset"
+                    ));
+                }
+                return self;
+            }
+            match deprecation.layer() {
+                // 排在最前就套在最外层：组内中间件的拒绝响应同样带弃用头。
+                Ok(layer) => layers.insert(0, layer),
+                Err(reason) => {
+                    self.startup_errors
+                        .push(format!("route group {label}: {reason}"));
+                    return self;
+                }
             }
         }
         if !layers.is_empty() && !ws.is_empty() {

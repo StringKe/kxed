@@ -1,6 +1,6 @@
 # Advanced routing
 
-This page names routes, builds links from a name, and registers a set of CRUD routes in one line.
+This page names routes, builds links from a name, registers a set of CRUD routes in one line, and adds deprecation headers to an API version that is going away.
 
 ## Write the code
 
@@ -51,26 +51,34 @@ mod posts;
 
 use kxed::http::ResourceRoutes;
 use kxed::prelude::*;
+use std::time::{Duration, SystemTime};
 
 #[kxed::main]
 async fn main() -> kxed::Result<()> {
     App::new()
         .routes(|router| {
-            router.route("/", get(posts::home).name("home")).resource(
-                "posts",
-                ResourceRoutes::new()
-                    .index(posts::index)
-                    .store(posts::store)
-                    .show(posts::show)
-                    .update(posts::update),
-            );
+            router
+                .route("/", get(posts::home).name("home"))
+                .resource(
+                    "posts",
+                    ResourceRoutes::new()
+                        .index(posts::index)
+                        .store(posts::store)
+                        .show(posts::show)
+                        .update(posts::update),
+                )
+                .group("/v1", |v1| {
+                    v1.deprecated(SystemTime::UNIX_EPOCH + Duration::from_secs(1_767_225_600))
+                        .sunset(SystemTime::UNIX_EPOCH + Duration::from_secs(1_798_761_600))
+                        .route("/posts", get(posts::index));
+                });
         })
         .run()
         .await
 }
 ```
 
-`.name(..)` is written on the `MethodRoute`, and `ctx.route_url(name, &[(parameter, value)])?` in a handler builds the path from the name; when the path changes, the code that builds links stays the same. `resource("posts", ..)` registers the routes under `/posts` by convention, and the route names are `<resource>.<action>` such as `posts.index`.
+`.name(..)` is written on the `MethodRoute`, and `ctx.route_url(name, &[(parameter, value)])?` in a handler builds the path from the name; when the path changes, the code that builds links stays the same. `resource("posts", ..)` registers the routes under `/posts` by convention, and the route names are `<resource>.<action>` such as `posts.index`. The `/v1` group is an old version that is going away, and its responses carry the deprecation and sunset times.
 
 ## Verification
 
@@ -81,6 +89,7 @@ curl --fail http://127.0.0.1:8080/posts/first%20post
 curl --fail -X PATCH http://127.0.0.1:8080/posts/7
 curl --silent --output /dev/null --write-out '%{http_code}\n' -X POST http://127.0.0.1:8080/posts
 curl --silent --output /dev/null --write-out '%{http_code}\n' -X DELETE http://127.0.0.1:8080/posts/7
+curl --silent --include http://127.0.0.1:8080/v1/posts | tr -d '\r' | grep -i -E '^(deprecation|sunset):'
 ```
 
 Expected output:
@@ -92,6 +101,8 @@ post first post
 updated 7
 201
 405
+deprecation: @1767225600
+sunset: Fri, 01 Jan 2027 00:00:00 GMT
 ```
 
 ## Named routes
@@ -120,7 +131,13 @@ The path parameter is named `id`, and a handler takes it with `Path<T>`. An acti
 
 The resource name is one path segment of letters, digits, `_` and `-`; anything else is a startup error. Inside a `group` the paths follow the group prefix and the route names do not carry it, so the same resource name in two groups fails startup on the duplicate route names. Nested resources and shallow routes are not provided; write the routes under a parent resource one by one with `route`. `./app routes` lists each of these routes with its name.
 
+## API deprecation headers
+
+Put an API version that is going away into a group: `deprecated(since)` makes its responses carry RFC 9745 `Deprecation: @<unix seconds>`, and `sunset(at)` carries RFC 8594 `Sunset: <HTTP-date>`, so clients and gateways can prompt a migration. Both apply only to that group and the groups nested in it; an inner group's times win, a header the handler wrote itself is kept, and responses refused by the group's middleware carry them too.
+
+A `sunset` earlier than `deprecated`, a time before 1970, or a group with WebSocket routes or no routes is a startup error, and `config check` lists it too.
+
 ## Reference
 
-- [SPEC section 1.1](../../SPEC.md#11-能力边界): the named route and resource route contracts
+- [SPEC section 1.1](../../SPEC.md#11-能力边界): the named route, resource route and API deprecation header contracts
 - [HTTP routes](02-http.md): `Router`, `MethodRoute` and route groups
