@@ -189,6 +189,7 @@ Livecell 的 WebSocket 回执与 HTTP 命令响应里的 `error.code`（`page_go
 
 | target | 写这个 target 的日志 |
 | --- | --- |
+| `kxed::access` | 业务端口的逐请求访问日志，`server.http.access_log.enabled` 控制 |
 | `kxed::config` | 配置加载报告 `configuration loaded` 与 `config.strict = false` 时的逐段 warn |
 | `kxed::plugin` | 启动回滚、停机收尾、命令进程的 Plugin 生命周期与 Plugin 托管任务 |
 | `kxed::runtime` | 监听启动、暴露策略与 TLS 证书重载，以及 Livecell 与 Fly 按来源计数时的代理部署提示 |

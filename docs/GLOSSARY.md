@@ -299,6 +299,7 @@ kxed 文档里反复出现的术语在这里各给一两句定义和主文档位
 
 | 术语 | 定义 | 主文档 |
 | --- | --- | --- |
+| access log、kxed::access | 访问日志：业务端口上每个经过准入的请求写一条 target 为 `kxed::access` 的 INFO 事件（method、route、status、elapsed_ms、request_id，装了 SecurityPlugin 时另带 client_ip），缺省开启，`server.http.access_log.enabled = false` 或 `RUST_LOG=info,kxed::access=off` 关闭 | [SPEC 第 1 节](SPEC.md#1-产品定义)、[配置参考](CONFIGURATION.md) |
 | admission | 接纳：在有界容量内决定是否收下一个请求、连接、Task 或帧，收不下时同步拒绝而不排进无界队列 | [SPEC 第 12 节](SPEC.md#12-有界接纳和错误语义) |
 | app.key、app.previous_keys | 加密、签名 URL、签名 token 与 signed、private cookie 共用的应用密钥，标准 base64、解码后至少 64 字节；轮换时新 key 写进 `app.key`、旧 key 放进 `app.previous_keys`。集群内每个进程必须取同一组值，否则一台签发的内容在另一台验不过 | [crypto README](../crates/core/src/crypto/README.md)，集群一致键见 [CONFIGURATION](CONFIGURATION.md#集群一致键) |
 | backend | `session.backend`、`cache.backend`、`security.rate_limit.backend`：缺省 `memory`（进程内），要共享就显式写 `redis`，并编入对应的 Redis 后端 feature（`session-redis`、`cache-redis`、`security-redis` 或 `cluster-backends`）、给出 `redis.url`；`session.backend` 另可写 `database` | [SCALING](SCALING.md#扩容前后对照) |

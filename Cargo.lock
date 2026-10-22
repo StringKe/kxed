@@ -3074,6 +3074,7 @@ dependencies = [
  "opentelemetry-otlp",
  "opentelemetry_sdk",
  "parking_lot",
+ "pin-project-lite",
  "postcard",
  "rcgen",
  "reqwest",

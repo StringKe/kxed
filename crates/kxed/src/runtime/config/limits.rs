@@ -49,6 +49,8 @@ pub(crate) struct TransportLimits {
     pub(crate) slow_poll_threshold: Duration,
     /// `server.http.slow_request_threshold`；零表示不记录慢请求。
     pub(crate) http_slow_request_threshold: Duration,
+    /// `server.http.access_log.enabled`：业务请求逐条写 `kxed::access` 的 info 事件。
+    pub(crate) http_access_log: bool,
 }
 
 impl Default for TransportLimits {
@@ -74,6 +76,7 @@ impl Default for TransportLimits {
             grpc: super::server::GrpcLimits::default(),
             slow_poll_threshold: kxed_core::DEFAULT_SLOW_POLL_THRESHOLD,
             http_slow_request_threshold: Duration::ZERO,
+            http_access_log: true,
         }
     }
 }

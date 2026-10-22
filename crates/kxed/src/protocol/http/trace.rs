@@ -1,6 +1,13 @@
 use crate::log_window::KeyedLogWindow;
+use axum::extract::Request;
 use axum::http::{HeaderMap, HeaderName, Method, StatusCode};
+use axum::response::Response;
+use std::convert::Infallible;
+use std::future::Future;
+use std::net::IpAddr;
+use std::pin::Pin;
 use std::sync::{Arc, LazyLock};
+use std::task::{Context, Poll};
 use std::time::{Duration, Instant};
 
 const MAX_INBOUND_REQUEST_ID_BYTES: usize = 128;
@@ -132,6 +139,86 @@ impl Finished<'_> {
     fn elapsed_ms(&self) -> u64 {
         u64::try_from(self.elapsed.as_millis()).unwrap_or(u64::MAX)
     }
+}
+
+/// SecurityPlugin 把还原的 `ClientIp` 写进请求扩展，准入层在它外侧读不到；这一层套在业务路由最内侧，
+/// 把它抄到响应扩展上，访问日志在响应头产生时读取。
+pub(crate) fn carry_client_ip(router: axum::Router) -> axum::Router {
+    router.layer(CarryClientIpLayer)
+}
+
+#[derive(Clone, Copy)]
+struct CarryClientIpLayer;
+
+impl<S> tower_layer::Layer<S> for CarryClientIpLayer {
+    type Service = CarryClientIp<S>;
+
+    fn layer(&self, inner: S) -> Self::Service {
+        CarryClientIp(inner)
+    }
+}
+
+#[derive(Clone)]
+struct CarryClientIp<S>(S);
+
+impl<S> tower_service::Service<Request> for CarryClientIp<S>
+where
+    S: tower_service::Service<Request, Response = Response, Error = Infallible>,
+{
+    type Response = Response;
+    type Error = Infallible;
+    type Future = Carried<S::Future>;
+
+    fn poll_ready(&mut self, context: &mut Context<'_>) -> Poll<Result<(), Infallible>> {
+        self.0.poll_ready(context)
+    }
+
+    fn call(&mut self, request: Request) -> Self::Future {
+        let client = request.extensions().get::<kxed_core::ClientIp>().copied();
+        Carried {
+            future: self.0.call(request),
+            client,
+        }
+    }
+}
+
+pin_project_lite::pin_project! {
+    struct Carried<F> {
+        #[pin]
+        future: F,
+        client: Option<kxed_core::ClientIp>,
+    }
+}
+
+impl<F> Future for Carried<F>
+where
+    F: Future<Output = Result<Response, Infallible>>,
+{
+    type Output = Result<Response, Infallible>;
+
+    fn poll(self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<Self::Output> {
+        let this = self.project();
+        let Ok(mut response) = std::task::ready!(this.future.poll(context));
+        if let Some(client) = this.client.take() {
+            response.extensions_mut().insert(client);
+        }
+        Poll::Ready(Ok(response))
+    }
+}
+
+/// 逐请求的访问日志，target 固定为 `kxed::access`，`RUST_LOG=kxed::access=off` 单独关闭。
+/// `client_ip` 只在 SecurityPlugin 按可信代理还原过来源时才有。
+pub(crate) fn access(finished: &Finished<'_>, client_ip: Option<IpAddr>) {
+    tracing::info!(
+        target: "kxed::access",
+        method = %finished.method,
+        route = finished.route,
+        status = finished.status.as_u16(),
+        elapsed_ms = finished.elapsed_ms(),
+        request_id = finished.request_id,
+        client_ip = client_ip.map(tracing::field::display),
+        "HTTP request completed"
+    );
 }
 
 #[cold]

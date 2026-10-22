@@ -59,6 +59,7 @@ mod dispatch_parity;
 mod dispatch_upgrade;
 mod events;
 mod fanout_budget;
+mod http_access_log;
 mod http_admission;
 mod http_connections;
 mod http_request_abandon;

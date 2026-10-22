@@ -120,6 +120,7 @@ opentelemetry-appender-tracing = { version = "0.33", default-features = false, o
 opentelemetry_sdk = { version = "0.33", default-features = false, features = ["trace", "metrics", "logs"], optional = true }
 opentelemetry-otlp = { version = "0.33", default-features = false, features = ["http-proto", "http-json", "reqwest-blocking-client", "trace", "metrics", "logs"], optional = true }
 parking_lot = { workspace = true, default-features = true }
+pin-project-lite = "0.2"
 postcard.workspace = true
 reqwest = { workspace = true, optional = true, features = ["cookies", "form", "query"] }
 rustls = { version = "0.23", default-features = false, features = ["std", "tls12", "logging"], optional = true }

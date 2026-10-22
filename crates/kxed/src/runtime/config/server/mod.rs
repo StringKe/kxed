@@ -231,6 +231,7 @@ impl TryFrom<&ServerConfig> for ServerBindings {
                 "http.slow_request_threshold",
                 config.http.slow_request_threshold,
             )?,
+            http_access_log: config.http.access_log.enabled,
         };
         Ok(Self {
             http: config_addr("server.http.bind", &config.http.bind)?,

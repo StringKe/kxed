@@ -2649,6 +2649,7 @@ dependencies = [
  "metrics",
  "metrics-exporter-prometheus",
  "parking_lot",
+ "pin-project-lite",
  "postcard",
  "sea-orm",
  "serde",
