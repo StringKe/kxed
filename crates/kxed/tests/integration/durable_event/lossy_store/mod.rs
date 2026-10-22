@@ -1,4 +1,5 @@
-//! 转发到 `SqlTaskStore` 的包装：只让第一次结算丢失、它的租约随之失效，模拟派发之后、确认之前进程崩溃。
+//! 转发到 `SqlTaskStore` 的包装：`new` 只让第一次结算丢失、它的租约随之失效，模拟派发之后、确认之前进程崩溃；
+//! `contending` 把第一次领到记录的领取改成持锁跳过：交还租约、空手返回并报告 `contended`。
 
 use bytes::Bytes;
 use kxed_core::audit::Actor;
@@ -11,6 +12,7 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Mutex;
 use std::time::Duration;
 
+mod contended;
 mod delegate;
 
 pub(super) struct LossyStore {
@@ -18,6 +20,8 @@ pub(super) struct LossyStore {
     lose_next_finish: AtomicBool,
     lost: Mutex<Option<TaskLease>>,
     pub(super) settled: AtomicUsize,
+    contend_next_claim: AtomicBool,
+    pub(super) claimed_after_contention: AtomicUsize,
 }
 
 impl LossyStore {
@@ -27,7 +31,16 @@ impl LossyStore {
             lose_next_finish: AtomicBool::new(true),
             lost: Mutex::new(None),
             settled: AtomicUsize::new(0),
+            contend_next_claim: AtomicBool::new(false),
+            claimed_after_contention: AtomicUsize::new(0),
         }
+    }
+
+    pub(super) fn contending(inner: SqlTaskStore) -> Self {
+        let store = Self::new(inner);
+        store.lose_next_finish.store(false, Ordering::Release);
+        store.contend_next_claim.store(true, Ordering::Release);
+        store
     }
 
     fn is_lost(&self, lease: TaskLease) -> bool {
@@ -74,7 +87,23 @@ impl TaskStore for LossyStore {
         &self,
         request: TaskClaim,
     ) -> TaskFuture<'_, Result<ClaimedTasks, TaskStoreError>> {
-        self.inner.claim_rounds(request)
+        Box::pin(async move {
+            let mut claimed = self.inner.claim_rounds(request).await?;
+            if claimed.tasks.is_empty() {
+                return Ok(claimed);
+            }
+            if self.contend_next_claim.swap(false, Ordering::AcqRel) {
+                for task in std::mem::take(&mut claimed.tasks) {
+                    let lease = task.lease.expect("a claimed record carries its lease");
+                    self.inner.release(lease).await?;
+                }
+                claimed.contended = true;
+            } else {
+                self.claimed_after_contention
+                    .fetch_add(claimed.tasks.len(), Ordering::AcqRel);
+            }
+            Ok(claimed)
+        })
     }
     /// 丢失结算的那个租约续不上，执行方随之放弃它，记录交还后被重新领取。
     fn renew(
