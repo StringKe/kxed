@@ -39,17 +39,20 @@ pub struct AuditLogEntry {
     pub created_at: DateTimeUtc,
 }
 
+/// 只由 `#[audit(history)]` 实现，[`history`] 据此在类型检查时拒绝没有声明 `history` 的实体。
+#[doc(hidden)]
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` has no change history",
+    label = "audit::history reads entities declared with #[audit(history)]",
+    note = "add `history` to the #[audit(..)] attribute of this entity"
+)]
+pub trait Recorded: Audited {}
+
 /// 一个 `#[audit(history)]` 实体主键为 `id` 的变更历史，新的在前；对没有声明 `history` 的实体调用编译失败。
-pub async fn history<E: Audited>(
+pub async fn history<E: Recorded>(
     db: &impl AsConnection,
     id: impl Into<<E::PrimaryKey as PrimaryKeyTrait>::ValueType>,
 ) -> Result<Vec<AuditLogEntry>, DbErr> {
-    const {
-        assert!(
-            E::HISTORY,
-            "audit::history reads entities declared with #[audit(history)]"
-        )
-    };
     let key = tuple_key(id.into().into_value_tuple());
     let rows = row::Entity::find()
         .filter(row::Column::Kind.eq(KIND_ENTITY))

@@ -98,7 +98,7 @@ inventory::collect!(AuditedEntity);
 
 #[doc(hidden)]
 pub mod __private {
-    pub use super::history::{recorded_save, write_log, KIND_AUTH, KIND_ENTITY};
+    pub use super::history::{recorded_save, write_log, Recorded, KIND_AUTH, KIND_ENTITY};
     pub use inventory;
     pub use sea_orm;
     pub use sea_orm::prelude::async_trait;

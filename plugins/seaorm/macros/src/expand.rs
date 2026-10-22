@@ -71,6 +71,7 @@ pub(crate) fn audit(attr: TokenStream, model: &mut ItemStruct) -> syn::Result<Pa
             const REDACTED: &'static [Column] = &[#(Column::#redacted),*];
         }
     });
+    let recorded_impl = history.then(|| quote!(impl #audit::__private::Recorded for Entity {}));
     let behavior = arguments.behavior.then(|| behavior_impl(&audit, history));
     let tokens = quote! {
         impl #audit::Audited for Entity {
@@ -85,6 +86,7 @@ pub(crate) fn audit(attr: TokenStream, model: &mut ItemStruct) -> syn::Result<Pa
             #audit::AuditedEntity { table: #table, id: #id }
         }
 
+        #recorded_impl
         #behavior
     };
     Ok(Part {

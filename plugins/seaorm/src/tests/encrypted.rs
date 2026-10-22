@@ -111,6 +111,8 @@ async fn rekey(ctx: &AppCtx, column: &str) -> Vec<(String, String)> {
     parsed.push("entity", "kxed_encrypted_people");
     parsed.push("column", column);
     parsed.push("purpose", PURPOSE);
+    // 命令行上的缺省值由 clap 填入，直接构造 ParsedArgs 时要自己给出。
+    parsed.push("key", "id");
     let command = (registration.parse)(&parsed).expect("arguments parse");
     (registration.check)(&*command, ctx).await.unwrap();
     match (registration.run)(command, ctx.clone()).await.unwrap() {

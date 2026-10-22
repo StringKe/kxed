@@ -210,7 +210,7 @@ async fn deletes_record_the_row_before_it_goes(db: &DatabaseConnection) {
     let entries = audit::history::<doc::Entity>(db, 3).await.unwrap();
     let actions: Vec<_> = entries.iter().map(|entry| entry.action.as_str()).collect();
     assert_eq!(actions, ["force_delete", "restore", "delete"]);
-    let row = json!({"title": "draft", "body": "body"});
+    let row = json!({"id": 3, "title": "draft", "body": "body"});
     assert_eq!(entries[2].changes["before"], row);
     assert_eq!(entries[2].changes["redacted"], json!(["secret"]));
     assert_eq!(entries[2].actor_id.as_deref(), Some("44"));
