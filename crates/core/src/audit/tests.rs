@@ -188,3 +188,15 @@ fn an_invalid_actor_is_a_settled_bad_request() {
         FailureClass::Settled
     );
 }
+
+#[test]
+fn an_impersonated_identity_is_recorded_as_its_operator() {
+    let user = GuardName::new("user").unwrap();
+    let operator = Identity::new(user.clone(), "1", "session").unwrap();
+    let target = Identity::new(user, "2", "session")
+        .unwrap()
+        .with_impersonator(operator)
+        .unwrap();
+    let actor = Actor::from_identity(&target);
+    assert_eq!((actor.actor_type(), actor.id()), ("user", Some("1")));
+}

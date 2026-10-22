@@ -29,6 +29,7 @@ pub struct Identity {
     auth_session: Option<Arc<str>>,
     credential_id: Option<Arc<str>>,
     expires_at: Option<SystemTime>,
+    impersonator: Option<Arc<Identity>>,
 }
 
 impl Identity {
@@ -50,6 +51,7 @@ impl Identity {
             auth_session: None,
             credential_id: None,
             expires_at: None,
+            impersonator: None,
         })
     }
 
@@ -142,6 +144,20 @@ impl Identity {
         self.expires_at
     }
 
+    /// 模拟登录时由认证方写入真实操作者；操作者自己不能再带模拟者，模拟会话不能再模拟。
+    pub fn with_impersonator(mut self, impersonator: Identity) -> Result<Self, IdentityError> {
+        if impersonator.impersonator.is_some() {
+            return Err(IdentityError::NestedImpersonation);
+        }
+        self.impersonator = Some(Arc::new(impersonator));
+        Ok(self)
+    }
+
+    /// 模拟登录时的真实操作者，审计列记的是它；`self` 是被模拟的账户，授权按 `self` 判定。
+    pub fn impersonator(&self) -> Option<&Identity> {
+        self.impersonator.as_deref()
+    }
+
     pub fn is_expired_at(&self, now: SystemTime) -> bool {
         self.expires_at.is_some_and(|expires_at| now >= expires_at)
     }
@@ -184,6 +200,7 @@ impl std::fmt::Debug for Identity {
             )
             .field("credential_id", &self.credential_id)
             .field("expires_at", &self.expires_at)
+            .field("impersonator", &self.impersonator)
             .finish()
     }
 }
@@ -205,6 +222,7 @@ pub enum IdentityError {
     TooLong { field: &'static str, limit: usize },
     TooManyMetadataEntries,
     DuplicateMetadataKey(Arc<str>),
+    NestedImpersonation,
 }
 
 impl Display for IdentityError {
@@ -220,6 +238,9 @@ impl Display for IdentityError {
             ),
             Self::DuplicateMetadataKey(key) => {
                 write!(formatter, "identity metadata key {key:?} is duplicated")
+            }
+            Self::NestedImpersonation => {
+                write!(formatter, "an impersonated identity cannot impersonate")
             }
         }
     }
@@ -247,71 +268,4 @@ impl From<IdentityError> for crate::AppErr {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn user() -> GuardName {
-        GuardName::new("user").unwrap()
-    }
-
-    #[test]
-    fn authentication_session_is_bounded_redacted_and_part_of_identity() {
-        let identity = Identity::new(user(), "alice", "fly").unwrap();
-        assert_eq!(identity.guard(), "user");
-        assert_ne!(
-            identity,
-            Identity::new(GuardName::new("admin").unwrap(), "alice", "fly").unwrap()
-        );
-        let session = identity
-            .clone()
-            .with_auth_session("confidential-session-token")
-            .unwrap();
-        assert_ne!(identity, session);
-        assert_eq!(session.auth_session(), Some("confidential-session-token"));
-        assert!(!format!("{session:?}").contains("confidential-session-token"));
-        assert!(identity.clone().with_auth_session("").is_err());
-        assert!(identity.with_auth_session("x".repeat(257)).is_err());
-    }
-
-    #[test]
-    fn clone_reuses_identity_allocations_and_metadata_is_bounded() {
-        let identity = Identity::new(user(), "subject", "bearer")
-            .unwrap()
-            .with_tenant("tenant")
-            .unwrap()
-            .with_metadata([("role", "admin")])
-            .unwrap();
-        let cloned = identity.clone();
-        assert!(Arc::ptr_eq(&identity.subject, &cloned.subject));
-        assert!(Arc::ptr_eq(&identity.metadata, &cloned.metadata));
-        assert_eq!(cloned.metadata("role"), Some("admin"));
-
-        let entries = (0..=MAX_IDENTITY_METADATA_ENTRIES)
-            .map(|index| (format!("key-{index}"), String::from("value")));
-        assert_eq!(
-            Identity::new(user(), "subject", "bearer")
-                .unwrap()
-                .with_metadata(entries),
-            Err(IdentityError::TooManyMetadataEntries)
-        );
-        let long_key = "k".repeat(MAX_IDENTITY_METADATA_KEY_BYTES + 1);
-        assert!(matches!(
-            Identity::new(user(), "subject", "bearer")
-                .unwrap()
-                .with_metadata([(long_key, String::from("value"))]),
-            Err(IdentityError::TooLong {
-                field: "metadata key",
-                ..
-            })
-        ));
-    }
-
-    #[test]
-    fn the_same_subject_under_two_guards_is_two_uids() {
-        let user = Identity::new(user(), "42", "bearer").unwrap();
-        let staff = Identity::new(GuardName::new("staff").unwrap(), "42", "bearer").unwrap();
-        assert_eq!(user.uid(), crate::Uid::from("user:42"));
-        assert_ne!(user.uid(), staff.uid());
-        assert_eq!(staff.uid(), crate::Uid::of(staff.guard(), "42"));
-    }
-}
+mod tests;

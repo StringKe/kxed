@@ -11,6 +11,7 @@ use kxed_plugin_session::{
 };
 use std::sync::{Arc, OnceLock};
 
+mod impersonate;
 mod rebind;
 mod remember;
 mod retire;

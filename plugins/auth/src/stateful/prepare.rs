@@ -59,6 +59,10 @@ impl AuthSessions {
                 last_seen_at: now,
                 idle_secs: idle,
                 remember: options.remember,
+                impersonator: principal
+                    .impersonator
+                    .as_ref()
+                    .map(|operator| operator.subject.clone()),
             },
             principal,
             token_hash: None,

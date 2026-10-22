@@ -301,6 +301,21 @@ cookie 本身的 SessionStore expiry 仍是独立上限。HTTP cookie 认证用�
 
 撤销保证下一次认证检查拒绝，不能撤回已经进入业务 service 的操作。密码或 TOTP 变更应在业务事务中同时更新安全戳，再撤销该 subject 的认证记录；即使撤销清理暂时失败，旧安全戳也必须使验证失败。应用需要同步各实例时钟，有效期比较使用 UTC Unix seconds。
 
+## 模拟登录
+
+运维以另一个账户的身份进入（对应 Laravel 社区的 impersonate）：`AuthSessions::impersonate(&ctx, &session, target)` 在当前 cookie 上把本 guard 的登录换成 `target`，新记录的 `AuthPrincipal::impersonator` 存当前登录者的 principal，`AuthSessionInfo::impersonator` 存其账户 id；`stop_impersonating(&session)` 换回操作者的登录。两者都按 `login` 的顺序撤销旧记录、轮换 cookie ID 并发 `AuthEvent::LoggedIn`。
+
+| 条件 | 结局 |
+| --- | --- |
+| 应用登记的 `Policy<AuthPrincipal>` 对动作 `"impersonate"` 给出 `Allow` | 换成目标账户；新记录不带「记住我」，期限取 `session_lifetime` 与当前登录剩余期限的较小者 |
+| `Deny`、当前身份已是模拟会话、目标就是自己 | 403 `auth_impersonation_denied`，cookie 不变 |
+| `NotFound`、`Unavailable`、没有登记 `Policy<AuthPrincipal>` | 404 `not_found`、503 `authorization_unavailable`、500 `policy_not_registered` |
+| `ctx` 的身份不是这个 cookie 上本 guard 的登录 | 400 `auth_invalid_request` |
+| 目标或操作者改密、停用或换安全戳，目标被 `revoke` | validator 对目标与操作者各验一次，模拟会话在下一次认证时失效 |
+| `stop_impersonating` 时操作者已不成立 | 本 guard 退出并返回 `Unauthorized`，要重新登录 |
+
+模拟期间 `Identity::impersonator()` 返回操作者，授权按目标账户判定；`Actor::from_identity` 取操作者，所以审计列、认证事件的 `actor` 与 `current_actor()` 记的都是真实操作者。`for_task()` 不带模拟者，Task 的提交者已记成操作者。
+
 ## 认证事件
 
 `AuthPlugin::with_observer(observer)` 登记实现 `AuthObserver` 的观察者，写 `async fn observe(&self, event: &AuthEvent) -> Result<(), AppErr>`，全部 guard 的事件都交给它，可登记多个，按登记顺序逐个调用：

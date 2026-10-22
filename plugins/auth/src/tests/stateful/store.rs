@@ -268,6 +268,7 @@ pub(super) fn record(id: char, subject: &str, now: i64, lifetime: i64) -> Stored
             last_seen_at: now,
             idle_secs: 0,
             remember: false,
+            impersonator: None,
         },
         principal: AuthPrincipal::new(subject),
         token_hash: None,

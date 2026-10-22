@@ -70,12 +70,13 @@ impl Serialize for Identity {
 pub struct TaskIdentity(Identity);
 
 impl Identity {
-    /// 去掉认证会话、凭据标识与到期时刻，得到可写进 Task payload 的身份。
+    /// 去掉认证会话、凭据标识、到期时刻与模拟者，得到可写进 Task payload 的身份；模拟者已作为提交者记进 Task 的操作者。
     pub fn for_task(&self) -> TaskIdentity {
         let mut identity = self.clone();
         identity.auth_session = None;
         identity.credential_id = None;
         identity.expires_at = None;
+        identity.impersonator = None;
         TaskIdentity(identity)
     }
 }

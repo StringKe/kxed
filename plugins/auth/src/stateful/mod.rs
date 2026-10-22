@@ -266,7 +266,16 @@ impl AuthSessions {
     }
 
     async fn is_principal_valid(&self, record: &StoredAuthSession) -> Result<bool, AuthError> {
-        let check = ErasedValidator::is_valid(&*self.validator, record);
+        let operator = record.as_impersonator();
+        let check = async {
+            let valid = ErasedValidator::is_valid(&*self.validator, record).await?;
+            match &operator {
+                Some(operator) if valid => {
+                    ErasedValidator::is_valid(&*self.validator, operator).await
+                }
+                _ => Ok(valid),
+            }
+        };
         tokio::time::timeout(self.config.operation_timeout, check)
             .await
             .map_err(|_| {

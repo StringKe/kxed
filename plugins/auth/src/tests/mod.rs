@@ -4,6 +4,8 @@ mod claims;
 mod config;
 mod crypto;
 mod http;
+#[cfg(feature = "session")]
+mod impersonate;
 mod issuers;
 mod login_page;
 mod metrics;

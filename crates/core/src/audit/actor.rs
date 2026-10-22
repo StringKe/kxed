@@ -71,7 +71,9 @@ impl Actor {
         })
     }
 
+    /// 模拟登录的身份记真实操作者，审计列里看得出是谁以别人的身份做了这次修改。
     pub fn from_identity(identity: &Identity) -> Self {
+        let identity = identity.impersonator().unwrap_or(identity);
         Self {
             actor_type: Arc::clone(identity.guard().as_arc()),
             id: Some(Arc::clone(identity.subject_arc())),
