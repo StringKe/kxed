@@ -100,22 +100,22 @@ async fn route_name_resolves_through_the_running_app() {
         .start()
         .await
         .expect("app start");
-    let base = format!("http://{}/link", running.http_addr());
     let client = reqwest::Client::new();
-    let resolved = client
-        .get(&base)
-        .query(&[("name", "orders.show"), ("id", "a/b 1")])
-        .send()
-        .await
-        .expect("request");
+    let link = |query: &str| {
+        client
+            .get(format!("http://{}/link?{query}", running.http_addr()))
+            .send()
+    };
+    let resolved = link("name=orders.show&id=a%2Fb%201").await.expect("request");
     assert_eq!(resolved.status(), 200);
     assert_eq!(resolved.text().await.expect("body"), "/shop/orders/a%2Fb%201");
 
-    for query in [&[("name", "orders.missing"), ("id", "1")][..], &[("name", "orders.show")][..]] {
-        let failed = client.get(&base).query(query).send().await.expect("request");
-        assert_eq!(failed.status(), 500, "{query:?}");
-        let body: serde_json::Value = failed.json().await.expect("json error body");
-        assert_eq!(body["error"], "http_route_not_found", "{query:?}");
+    for query in ["name=orders.missing&id=1", "name=orders.show"] {
+        let failed = link(query).await.expect("request");
+        assert_eq!(failed.status(), 500, "{query}");
+        let body: serde_json::Value =
+            serde_json::from_str(&failed.text().await.expect("body")).expect("json error body");
+        assert_eq!(body["error"], "http_route_not_found", "{query}");
     }
     running.shutdown().await.expect("app shutdown");
 }
