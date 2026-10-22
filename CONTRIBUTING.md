@@ -507,7 +507,7 @@ ignored 测试与本机诊断用的数据库、KV 和检索引擎由仓库根 `c
 
 PostgreSQL、MySQL 与 TiDB 按用途分库：`kxed_task_test`（Task 与 Fly，Fly 只认这个库名）、`kxed_search_test`、`kxed_seaorm_test`、`kxed_auth_test`、`kxed_plugin_stack_test`、`kxed_bench`，各轮次可以并行。PostgreSQL 与 MySQL 的建库脚本只在数据卷首次初始化时执行，需要新库时先 `docker compose rm -sf pg` 再 `docker volume rm kxed-test_pg-data`（MySQL 同理），然后重新 `up`。
 
-测试变量由 `cargo xtask services env` 从 `.env` 生成，输出 `export K='V'` 行。`--sql <pg|mysql|tidb>`（默认 `pg`）决定全部 SQL 测试变量，`--kv <redis|valkey>`（默认 `redis`）决定 `KXED_TEST_TASK_REDIS_URL`、`_CONTAINER` 与 `KXED_TEST_CACHE_REDIS_URL`，`--bench <pg|mysql|redis|valkey>` 额外输出 `KXED_BENCH_TASK_DATABASE_URL`；检索引擎、session、netfilter 镜像、faketime 镜像与 `benchmark/` 的 `KXED_BENCH_SURFACES_*`、`KXED_BENCH_SATURATE_REDIS_URL` 每次都输出。只在子 shell 里使用，不要与 `cargo xtask gate` 共用同一个 shell：设置了 `KXED_TEST_TASK_DATABASE_URL` 后，gate 的 nextest 步会改连真实库。
+测试变量由 `cargo xtask services env` 从 `.env` 生成，输出 `export K='V'` 行。`--sql <pg|mysql|tidb>`（默认 `pg`）决定全部 SQL 测试变量，`--kv <redis|valkey>`（默认 `redis`）决定 `KXED_TEST_TASK_REDIS_URL`、`_CONTAINER` 与 `KXED_TEST_CACHE_REDIS_URL`，`KXED_TEST_REDIS_URL` 在 `redis` 下连共享的 `redis`（25379）、在 `valkey` 下连 `task-valkey`，`--bench <pg|mysql|redis|valkey>` 额外输出 `KXED_BENCH_TASK_DATABASE_URL`；检索引擎、session、netfilter 镜像、faketime 镜像与 `benchmark/` 的 `KXED_BENCH_SURFACES_*`、`KXED_BENCH_SATURATE_REDIS_URL` 每次都输出。只在子 shell 里使用，不要与 `cargo xtask gate` 共用同一个 shell：设置了 `KXED_TEST_TASK_DATABASE_URL` 后，gate 的 nextest 步会改连真实库。
 
 真实库轮次的唯一来源是 `cargo xtask services rounds`，它为每一轮自己生成同一组变量再运行测试，不需要先 `eval`：
 
@@ -525,7 +525,7 @@ cargo xtask services rounds --list
 
 `db-outage` 设置了 `KXED_DB_OUTAGE_NETFILTER_IMAGE` 时同样预检该镜像，缺失时列出构建命令后失败。黑洞、迟到写入、回复配对与墙钟前跳用例缺镜像变量时直接失败，不打印 UNKNOWN 后通过。
 
-`--sql` 选择全部按 SQL 后端运行的轮次，`--kv` 选 `task-kv`、`cache` 与 `event-durable`，`--s3 rustfs` 选 `upload-s3`，`--only <round>` 只跑一轮（没给后端时用该轮的第一个后端）；`search-engines`、`redis-cluster` 与 `redis-sentinel` 手工只能用 `--only` 选择，`verify-all` 的 `rounds` 阶段总是运行它们。每轮打印 `PASS|FAIL <轮次> <后端> <秒>`，最后汇总，有失败时非零退出。
+`--sql` 选择全部按 SQL 后端运行的轮次，`--kv` 选 `task-kv`、`cache` 与 `event-durable`，`--kv valkey` 另选 `security-shared`，`--s3 rustfs` 选 `upload-s3`，`--only <round>` 只跑一轮（没给后端时用该轮的第一个后端）；`search-engines`、`redis-cluster` 与 `redis-sentinel` 手工只能用 `--only` 选择，`verify-all` 的 `rounds` 阶段总是运行它们。每轮打印 `PASS|FAIL <轮次> <后端> <秒>`，最后汇总，有失败时非零退出。
 
 `--affected <rev>` 按 `git diff --name-only <rev>`（含未提交改动）与未跟踪文件选出受影响的轮次再运行，加 `--list` 时只打印每轮及触发它的第一个路径。每轮的触发路径前缀登记在 `tools/xtask/src/services/affected.rs` 的 `TRIGGERS`，`Cargo.lock`、根 `Cargo.toml`、`crates/core/`、`crates/macros/`、`compose*.yaml` 与轮次命令本身触发全部轮次，Markdown 不触发。后端沿用 `--sql`、`--kv`、`--s3`，没给时每轮用第一个后端；选中的后端都不适用的轮次打印为 `not selected`。收口时 `<rev>` 取上一份收口记录的代码身份，收口记录的「未运行」表对照 `cargo xtask services rounds --list` 逐轮列出：受影响而没有运行的轮次记 UNKNOWN，不受影响的记 SKIP，各写理由，不合并成「其余轮次」。
 
@@ -550,7 +550,7 @@ cargo xtask services rounds --list
 | `session-sql` | pg、mysql、tidb | pg 为 `cargo test --locked -p kxed-plugin-session --features storage-postgres --test sql_shared -- --ignored`，mysql 与 tidb 换成 `--features storage-mysql`；只开所测后端的 feature，变量 `KXED_TEST_SESSION_DATABASE_URL`，两个独立的 store 实例共用一张表；同一命令还跑 `SessionPlugin::new()` 加 `session.backend = "database"` 的两个集群节点经 cookie 共享 session 的用例 |
 | `session` | 跟随 `--sql pg` | `cargo test --locked -p kxed-plugin-session --features storage-redis -- --ignored` |
 | `redis` | 跟随 `--sql pg` | `cargo test --locked -p kxed-plugin-redis --all-features --test real_server -- --ignored`，变量 `KXED_TEST_REDIS_URL` |
-| `security-shared` | 跟随 `--sql pg` | `cargo test --locked -p kxed-plugin-security --features storage-redis --lib -- --ignored shared processes_share_one_handler_counter_in_redis`，两个独立启动的 plugin 实例扣同一个 Redis 限流计数，handler 内 `RateLimiter` 同样共用一个计数，其 peek、hit、clear 在 Redis 上与进程内结论一致，Redis 卡住超过 `backend_timeout` 时 HTTP 层与 handler 内都拒绝、恢复后不重启即放行（`tests::rate_backend::shared::*`），变量 `KXED_TEST_REDIS_URL` |
+| `security-shared` | 跟随 `--sql pg`、`--kv valkey` | valkey 先用 `docker compose --profile task up --detach --wait task-redis task-valkey` 拉起 `task-valkey`，再 `cargo test --locked -p kxed-plugin-security --features storage-redis --lib -- --ignored shared processes_share_one_handler_counter_in_redis`，两个独立启动的 plugin 实例扣同一个 Redis 限流计数，handler 内 `RateLimiter` 同样共用一个计数，其 peek、hit、clear 在 Redis 上与进程内结论一致，Redis 卡住超过 `backend_timeout` 时 HTTP 层与 handler 内都拒绝、恢复后不重启即放行（`tests::rate_backend::shared::*`），变量 `KXED_TEST_REDIS_URL` |
 | `plugin-stack` | 跟随 `--sql pg` | `cargo test --locked -p kxed-example-plugin-stack --test integration notes_schema -- --include-ignored` |
 | `task-kv` | redis、valkey | 先 `docker compose --profile task up --detach --wait --force-recreate --renew-anon-volumes task-redis task-valkey` 重建专用实例，再 `cargo test --locked -p kxed-task --features storage-redis --test storage_redis -- --include-ignored --test-threads=1 --skip process::worker_entry`；`worker_entry` 是父进程用例拉起的子进程入口，缺变量时失败，所以轮次跳过它 |
 | `upload-s3` | rustfs | 先启动 `storage` profile 的 `rustfs` 并运行 `rustfs-init`，再 `cargo test --locked -p kxed-plugin-object-store --features multipart --test s3 -- --ignored` 与 `cargo test --locked -p kxed-plugin-livecell --features object-store --test upload_s3 -- --ignored`；需要 `.env` 的 `KXED_SERVICES_S3_SECRET_KEY` |

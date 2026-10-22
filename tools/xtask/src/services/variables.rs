@@ -142,6 +142,11 @@ pub(super) fn variables(round: &Round, secrets: &Secrets) -> Vec<(&'static str, 
         Kv::Redis => ("kxed-task-test-redis", task_kv_url(Kv::Redis, secrets)),
         Kv::Valkey => ("kxed-task-test-valkey", task_kv_url(Kv::Valkey, secrets)),
     };
+    // compose 的共享 `redis` 只有 Redis 一种，Valkey 轮次改连 task-valkey。
+    let plugin_redis = match round.kv {
+        Kv::Redis => redis_url(secrets),
+        Kv::Valkey => kv_url.clone(),
+    };
     let meili = "http://127.0.0.1:25700".to_owned();
     let typesense = "http://127.0.0.1:25108".to_owned();
     let clickhouse = format!("http://default:{}@127.0.0.1:25123", secrets.clickhouse);
@@ -170,7 +175,7 @@ pub(super) fn variables(round: &Round, secrets: &Secrets) -> Vec<(&'static str, 
         ("KXED_TEST_TASK_REDIS_URL", kv_url),
         ("KXED_TEST_TASK_REDIS_CONTAINER", kv_container.into()),
         ("KXED_TEST_SESSION_REDIS_URL", redis_url(secrets)),
-        ("KXED_TEST_REDIS_URL", redis_url(secrets)),
+        ("KXED_TEST_REDIS_URL", plugin_redis),
     ]);
     out.extend(redis_topology(secrets));
     out.extend([

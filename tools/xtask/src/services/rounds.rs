@@ -14,6 +14,8 @@ const SQL: &[Target] = &[
 ];
 const PG: &[Target] = &[Target::Sql(Sql::Pg)];
 const KV: &[Target] = &[Target::Kv(Kv::Redis), Target::Kv(Kv::Valkey)];
+/// pg 目标连 compose 的共享 `redis`，valkey 目标连 task-valkey。
+const PG_VALKEY: &[Target] = &[Target::Sql(Sql::Pg), Target::Kv(Kv::Valkey)];
 const SQL_KV: &[Target] = &[
     Target::Sql(Sql::Pg),
     Target::Sql(Sql::Mysql),
@@ -52,7 +54,7 @@ pub(super) struct Spec {
     by_flag: bool,
 }
 
-/// 轮次的唯一来源；session、redis 与 security-shared 不读 SQL 变量，挂在 `--sql pg` 下各跑一次。
+/// 轮次的唯一来源；session、redis 与 security-shared 不读 SQL 变量，挂在 `--sql pg` 下各跑一次，后两者另在 `--kv valkey` 下跑一次。
 pub(super) const ROUNDS: &[Spec] = &[
     spec("task-sql", SQL, true),
     spec("task-sql-pause", SQL, true),
@@ -71,7 +73,7 @@ pub(super) const ROUNDS: &[Spec] = &[
     spec("notify", SQL, true),
     spec("session", PG, true),
     spec("redis", PG, true),
-    spec("security-shared", PG, true),
+    spec("security-shared", PG_VALKEY, true),
     spec("plugin-stack", PG, true),
     spec("task-kv", KV, true),
     spec("cache", KV, true),

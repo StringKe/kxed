@@ -33,6 +33,7 @@ const WEBHOOK_REPLAY_NEXTEST: &str = "nextest run --locked -p kxed --all-feature
 const CLI_EXCLUSIVE_REDIS_TEST: &str =
     "test --locked -p kxed --all-features --test cli_exclusive_redis -- --ignored --test-threads=1";
 const TASK_KV_UP: &str = "compose --profile task up --detach --wait task-redis task-valkey";
+const SECURITY_SHARED_TEST: &str = "test --locked -p kxed-plugin-security --features storage-redis --lib -- --ignored shared processes_share_one_handler_counter_in_redis";
 /// 主从只在匿名卷里，每轮重建拿到刚做完基础备份的副本。
 const SEAORM_REPLICA_COMPOSE: &str = "compose --profile replica up --detach --wait --force-recreate --renew-anon-volumes pg-primary pg-replica";
 
@@ -148,7 +149,8 @@ pub(super) fn steps(name: &str, target: Target) -> Vec<Step> {
         ],
         ("session", _) => vec![cargo("test --locked -p kxed-plugin-session --features storage-redis -- --ignored")],
         ("redis", _) => vec![cargo("test --locked -p kxed-plugin-redis --all-features --test real_server -- --ignored")],
-        ("security-shared", _) => vec![cargo("test --locked -p kxed-plugin-security --features storage-redis --lib -- --ignored shared processes_share_one_handler_counter_in_redis")],
+        ("security-shared", Target::Kv(_)) => vec![step("docker", TASK_KV_UP), cargo(SECURITY_SHARED_TEST)],
+        ("security-shared", _) => vec![cargo(SECURITY_SHARED_TEST)],
         ("plugin-stack", _) => vec![cargo("test --locked -p kxed-example-plugin-stack --test integration notes_schema -- --include-ignored")],
         // 故障转移用例会 kill 节点，每轮重建拿到干净的拓扑；cluster 的 nodes.conf 在匿名卷里，必须随之丢弃。
         ("redis-cluster", _) => vec![

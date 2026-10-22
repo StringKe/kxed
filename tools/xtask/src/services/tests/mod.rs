@@ -110,6 +110,15 @@ fn the_redis_plugin_round_reads_the_shared_redis() {
         vars["KXED_TEST_REDIS_URL"],
         vars["KXED_TEST_SESSION_REDIS_URL"]
     );
+    let valkey = lookup(&round(&["--kv", "valkey"]));
+    assert_eq!(
+        valkey["KXED_TEST_REDIS_URL"],
+        "valkey://:kvsecret@127.0.0.1:25381/0"
+    );
+    assert_eq!(
+        valkey["KXED_TEST_SESSION_REDIS_URL"],
+        vars["KXED_TEST_SESSION_REDIS_URL"]
+    );
 }
 
 #[test]
