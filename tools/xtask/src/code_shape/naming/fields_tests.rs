@@ -25,3 +25,36 @@ fn renamed_fields_and_debug_durations_fail() {
         ]
     );
 }
+
+#[test]
+fn renamed_fields_without_a_sigil_fail() {
+    let source = "tracing::warn!(\n    detail = cause.detail.as_deref(),\n    err = detail.map(tracing::field::display),\n    op = name,\n    \"x\"\n);\n";
+    assert_eq!(
+        check(source),
+        [
+            "crates/x/src/lib.rs:2: tracing field `detail` is written `error`",
+            "crates/x/src/lib.rs:3: tracing field `err` is written `error`",
+            "crates/x/src/lib.rs:4: tracing field `op` is written `operation`",
+        ]
+    );
+}
+
+#[test]
+fn renamed_shorthand_fields_fail() {
+    let source =
+        "tracing::warn!(%detail, suppressed, \"x\");\ntracing::debug!(\n    ?op,\n    %err\n);\n";
+    assert_eq!(
+        check(source),
+        [
+            "crates/x/src/lib.rs:1: tracing field `detail` is written `error`",
+            "crates/x/src/lib.rs:3: tracing field `op` is written `operation`",
+            "crates/x/src/lib.rs:4: tracing field `err` is written `error`",
+        ]
+    );
+}
+
+#[test]
+fn bindings_named_like_renamed_fields_pass() {
+    let source = "let detail = format!(\"{kind}\");\nlet mut op = Operation::Read;\nif let Some(err) = error.source() {}\npub(crate) const op = 1;\nstatic detail = \"x\";\ntracing::warn!(error = cause.detail.as_deref(), operation = name, \"x\");\ntracing::warn!(error = %detail, operation = ?op, %reason, \"50%done\");\nlet done = load(op)?;\n";
+    assert_eq!(check(source), Vec::<String>::new());
+}

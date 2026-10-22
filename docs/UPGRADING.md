@@ -8737,7 +8737,7 @@ let mysql = dialect.is_mysql_family();
 
 ## log-error-fields
 
-引入提交：`b08635e1`（2026-10-17）
+引入提交：`b08635e1`（2026-10-17）、Unreleased
 
 tracing 字段按 [NAMING 第 7 节](NAMING.md#7-指标告警日志与-span)收口：错误原文的字段叫 `error`，操作名叫 `operation`，时长写整数毫秒，不再用 Debug 文本。按字段过滤 JSON 日志的查询要改；日志消息与级别不变。
 
@@ -8748,6 +8748,7 @@ tracing 字段按 [NAMING 第 7 节](NAMING.md#7-指标告警日志与-span)收�
 | Livecell 命令、mount 与 topic 消息超时日志的 `limit`（Debug 时长）改为整数毫秒 `timeout_ms`，命令超时日志里丢弃页面时的错误改为 `error` | 按数值比较 `timeout_ms` |
 | Task store 领取超时日志的 `deadline` 改为 `timeout_ms`，放弃领取收尾日志的 `elapsed` 改为 `elapsed_ms`，名字普查超时日志的 `budget` 改为 `timeout_ms` | 同上 |
 | Fly 数据库提交超时日志的 `limit` 改为 `timeout_ms`；templates autoreload 提示的 `recheck` 改为 `recheck_ms` | 同上 |
+| SeaORM 连接与探测日志、search 与 notify 的数据库失败日志里 `ErrorCause` 的系统描述，`authentication unavailable` 与 `authentication activity renewal failed` 的错误文本，`detail` 字段改为 `error` | 日志查询按 `error` 字段写 |
 
 ```bash
 rg -n '\b(detail|op|limit|deadline|budget|recheck)=|\belapsed=' -g '*.yaml' -g '*.json' -g '*.toml' -g '*.env'

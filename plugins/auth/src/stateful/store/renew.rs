@@ -26,7 +26,7 @@ pub(crate) fn failed(detail: impl std::fmt::Display) {
         if due() {
             let suppressed = SUPPRESSED.swap(0, Ordering::AcqRel);
             NEXT_LOG.store(now + 10, Ordering::Release);
-            tracing::warn!(%detail, suppressed, "authentication activity renewal failed");
+            tracing::warn!(error = %detail, suppressed, "authentication activity renewal failed");
             return;
         }
     }

@@ -106,7 +106,7 @@ fn report(cause: UnavailableCause, detail: Option<&dyn fmt::Display>) {
     if let Some(suppressed) = admit(cause) {
         tracing::warn!(
             reason = cause.as_str(),
-            detail = detail.map(tracing::field::display),
+            error = detail.map(tracing::field::display),
             suppressed,
             "authentication unavailable"
         );

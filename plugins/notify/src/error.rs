@@ -31,7 +31,7 @@ impl NotifyError {
             tracing::warn!(
                 kind = cause.kind,
                 code = cause.code.as_deref(),
-                detail = cause.detail.as_deref(),
+                error = cause.detail.as_deref(),
                 connection = cause.connection,
                 transient = cause.transient,
                 operation,

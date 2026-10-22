@@ -187,7 +187,7 @@ Elasticsearch 与 OpenSearch 的 cursor 翻页每页 `min(1000, limit + 1)` 行�
 
 ## 错误
 
-`SearchError` 只有 `Unavailable`、`InvalidRequest`、`Unsupported`、`Engine` 四类，消息由本 crate 构造，不携带连接串、SQL 或引擎原始回包。数据库错误只以类别写入日志（字段 `kind`、`code`、`detail`、`connection`、`transient`，取自 `kxed_plugin_seaorm::ErrorCause`）。
+`SearchError` 只有 `Unavailable`、`InvalidRequest`、`Unsupported`、`Engine` 四类，消息由本 crate 构造，不携带连接串、SQL 或引擎原始回包。数据库错误只以类别写入日志（字段 `kind`、`code`、`error`、`connection`、`transient`，取自 `kxed_plugin_seaorm::ErrorCause`，`error` 是它的系统描述 `detail`）。
 
 | 条件 | 返回 | 日志与后续 |
 | --- | --- | --- |
