@@ -1,12 +1,14 @@
 //! 进程内 `TaskService` 容量边界的超限驱动，只经 `ctx.submit` 与 `TaskSettings` 施压。
 
 mod cron;
+mod grace;
 mod graph;
 mod ready;
 mod results;
 mod scheduled;
 
 pub(super) use cron::cron_capacity;
+pub(super) use grace::{terminal_grace, Backend};
 pub(super) use graph::graph_children;
 pub(super) use ready::ready_queue;
 pub(super) use results::result_ownership;

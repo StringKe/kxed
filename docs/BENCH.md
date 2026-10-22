@@ -53,6 +53,12 @@ L5 与 L15 的内存随分配器回收周期起伏，周期超过 60s，这两�
 
 L49-search 的 8 个并发写入循环（`plan.concurrency = 8`）经 16 条连接的池（`CONNECTIONS = 16`）共用一个 SQLite 文件库（WAL），SQLite 只有一个写者，写语句偶尔等满 sqlx 默认的 5s busy_timeout 后得到 `SQLITE_BUSY`（code 5，`database is locked`）。search 把这类暂时性数据库错误与整轮超过租约都归为 `SearchError::Unavailable`，relay 轮次随即交还租约并退还尝试次数（[`plugins/search/src/error.rs`](../plugins/search/src/error.rs)、[`plugins/search/src/sync/relay/mod.rs`](../plugins/search/src/sync/relay/mod.rs)）。驱动把 `Unavailable`、以及业务事务自身语句上 `ErrorCause` 判为暂时性且不是连接故障的错误，计为有界拒绝，与第 3.9 节的连接池获取超时同一口径；其余数据库与引擎错误仍记为错误。恢复探针排空 relay 后要求 `pending` 为 0，证明这些拒绝没有丢掉已提交的变更。判据对拒绝占比没有上限，只在整个窗口没有一次写入被接纳时 FAIL，所以这一项证明 BUSY 与 `Unavailable` 期间不丢变更、内存与 fd 不增长，不证明饱和下的写入吞吐。
 
+L39-body 把 `server.http.max_body_bytes` 与 `grpc.max_message_bytes` 设为 1MiB、`server.http.max_in_flight_body_bytes` 设为 8MiB，32 个并发循环持续 POST 1MiB 请求体，handler 持有每个请求体 20ms；预算满额后的 503 `http_request_body_budget_exhausted` 计为有界拒绝，被拒请求的连接不复用，驱动在拒绝后退避 100ms，使新建连接留在回环临时端口容量之内，所以 p99 上限放宽到 1s。2026-10-22 在 macOS 本机 release 构建上运行 60s：接纳 20795、拒绝 14159，内存四分位中位数 56.9/45.7/36.9/27.0 MiB 没有增长，fd 峰值 47 到 53 后回到起点 23，恢复探针成功，`SATURATE PASS`。
+
+L40-redis 与 L40-sql 测量持久终态记录的宽限期占用，不要求拒绝：app 用 `tasks.results.ttl = 5s` 连接专用 Redis（`KXED_BENCH_SATURATE_REDIS_URL`）或 PostgreSQL（`KXED_BENCH_SATURATE_TASK_PG_URL`，库里须有 Task 表所在的 schema），32 个循环持续提交带 4KiB 输入的持久 Task 并等待结果，窗口 60s 是 ttl 的 12 倍。驱动每秒采样存储占用（Redis 为整库 `used_memory` 与键数，PostgreSQL 为 `kxed_task%` 各表含索引的总大小与 `kxed_task_records` 行数），撤负载后等 20s 再采样，输出 `STORE L40-<后端> ...` 行；回收后记录数回到起点加 256 以内才算通过，其余判据同上。
+
+2026-10-22 本机运行：Redis 提交 77555 个 Task（约 1211/s），记录数稳态中位数 15352、峰值 20202，`used_memory` 稳态中位数 98.4MB、峰值 128.4MB（起点 2.4MB），回收后 2.8MB、6 个键，稳态记录数约为 `2 × 速率 × ttl`（12110）的 1.27 倍；PostgreSQL 提交 15701 个 Task（约 245/s），`kxed_task_records` 稳态中位数比起点多 3486 行（`2 × 速率 × ttl` 为 2452），表与索引总大小从 37.7MB 升到峰值 49.3MB，回收后记录数回到起点，表大小仍为 42.0MB（已删除的行在 autovacuum 之前不归还给文件系统）。Redis 的键数包含每个 Task 的索引键，所以高于按记录数估算的值。两项都是 `SATURATE PASS`；容量规划按终态记录物理留存 2×ttl 估算，Redis 内存随回收回到起点，PostgreSQL 的表大小不回落。
+
 ### 2.2 生命周期预算
 
 停机各阶段的固定预算与判定见 [LIMITS 第 2 节](LIMITS.md#2-生命周期预算)，由 workspace 的 lifecycle 测试与第 3.4、3.5 节的多进程退出判据证明。

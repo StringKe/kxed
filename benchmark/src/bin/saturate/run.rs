@@ -17,6 +17,8 @@ pub(crate) enum Outcome {
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Overflow {
     Rejects,
+    /// 没有拒绝合同的持续写入，只验证接纳、内存、fd、p99 与恢复。
+    Unbounded,
 }
 
 pub(crate) struct Plan {

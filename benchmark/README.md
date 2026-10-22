@@ -95,7 +95,7 @@ HTTP、网络与通道对照单独运行，不与其他性能命令并行：
 | S18 | `KXED_BENCH_SURFACES_REDIS_URL` 设为专用单节点 Redis 或 Valkey |
 | S23 | `KXED_BENCH_SURFACES_SEARCH_PG_URL`、`KXED_BENCH_SURFACES_SEARCH_MEILISEARCH_URL` 与 `_KEY`、`KXED_BENCH_SURFACES_SEARCH_TYPESENSE_URL` 与 `_KEY`、`KXED_BENCH_SURFACES_SEARCH_CLICKHOUSE_URL` |
 
-`kxed-saturate` 接受边界编号（`L1 L5 ...`）或 `all`，`--list` 列出编号与边界。它逐项输出 `SAT <id> ...` 行，全部通过时输出 `SATURATE PASS`，否则退出码为 1。L37 需要把 `KXED_BENCH_SATURATE_REDIS_URL` 设为专用单节点 Redis 或 Valkey；设置 `KXED_BENCH_SATURATE_TRACE=1` 后每秒向 stderr 打印一次采样。
+`kxed-saturate` 接受边界编号（`L1 L5 ...`）或 `all`，`--list` 列出编号与边界。它逐项输出 `SAT <id> ...` 行，全部通过时输出 `SATURATE PASS`，否则退出码为 1。L37 需要把 `KXED_BENCH_SATURATE_REDIS_URL` 设为专用单节点 Redis 或 Valkey；L40-redis 同样读 `KXED_BENCH_SATURATE_REDIS_URL`，L40-sql 读 `KXED_BENCH_SATURATE_TASK_PG_URL`（专用 PostgreSQL，库里已有 Task 表），它们除 `SAT` 行外输出 `STORE` 行（存储占用与回收后的残留），判据见 [BENCH 第 2.1 节](../docs/BENCH.md#21-有界资源)；设置 `KXED_BENCH_SATURATE_TRACE=1` 后每秒向 stderr 打印一次采样。
 
 持久 Task 门禁需要专用 PostgreSQL、MySQL、Redis 或 Valkey 测试数据源。将 `KXED_BENCH_TASK_DATABASE_URL` 依次设为 `postgres://`、`mysql://`、`redis://` 与 `valkey://` 连接串，每种各运行一次：
 

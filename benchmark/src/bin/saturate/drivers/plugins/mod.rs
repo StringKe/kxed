@@ -1,4 +1,5 @@
 mod auth;
+mod body_budget;
 mod cache;
 mod db;
 mod head;
@@ -10,6 +11,7 @@ mod session;
 mod tasks;
 
 pub(super) use auth::password;
+pub(super) use body_budget::in_flight_body;
 pub(super) use cache::local_cache;
 pub(super) use db::seaorm_pool;
 pub(super) use head::request_heads;

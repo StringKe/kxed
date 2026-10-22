@@ -208,6 +208,21 @@ pub(crate) const ALL: &[Driver] = &[
         run: |window| Box::pin(plugins::request_heads(window)),
     },
     Driver {
+        id: "L39-body",
+        boundary: "HTTP in-flight request body budget, max_body_bytes sized bodies",
+        run: |window| Box::pin(plugins::in_flight_body(window)),
+    },
+    Driver {
+        id: "L40-redis",
+        boundary: "durable terminal records under result_ttl grace, Redis memory",
+        run: |window| Box::pin(task::terminal_grace(task::Backend::Redis, window)),
+    },
+    Driver {
+        id: "L40-sql",
+        boundary: "durable terminal records under result_ttl grace, PostgreSQL storage",
+        run: |window| Box::pin(task::terminal_grace(task::Backend::Sql, window)),
+    },
+    Driver {
         id: "L48-search",
         boundary: "search page limit 1000, offset + limit 10000, raw SQL row cap",
         run: |window| Box::pin(search::query_limits(window)),
