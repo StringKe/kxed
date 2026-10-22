@@ -2,6 +2,7 @@
 //! 就要列进这个小节的引入提交行；只改文档的补写提交不算。按 git 历史逐个提交退回比对，改名的小节按它在目录里的位置接上旧标题。
 
 use super::upgrading::{LEAD, UNRELEASED, UPGRADING};
+use super::upgrading_trace::{breaks, gains, lines, renames, rows};
 use anyhow::{bail, Context, Result};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -69,7 +70,9 @@ pub(super) fn history(root: &Path, source: &str) -> Result<Vec<String>> {
         .into_iter()
         .map(|(title, commit, date)| (current.get(&title).cloned().unwrap_or(title), commit, date))
         .collect::<Vec<_>>();
-    Ok(unlisted(source, &gained))
+    let mut failures = breaks(&head, &changes);
+    failures.extend(unlisted(source, &gained));
+    Ok(failures)
 }
 
 fn git(root: &Path, args: &[&str]) -> Result<String> {
@@ -158,122 +161,6 @@ fn hunk_header(line: &str) -> Option<(usize, usize, usize)> {
     let (_, removed) = range(old)?;
     let (start, added) = range(new)?;
     Some((removed, start, added))
-}
-
-fn lines(text: &str) -> Vec<String> {
-    text.lines().map(str::to_owned).collect()
-}
-
-/// 自下而上逐个 hunk 换回删掉的行，把改后文本退回改前，上方的行号因此不受影响。
-fn undo(lines: &mut Vec<String>, hunks: &[Hunk]) {
-    for hunk in hunks.iter().rev() {
-        let start = if hunk.added == 0 {
-            hunk.start
-        } else {
-            hunk.start.saturating_sub(1)
-        };
-        let end = (start + hunk.added).min(lines.len());
-        lines.splice(start.min(end)..end, hunk.removed.iter().cloned());
-    }
-}
-
-/// 按出现顺序的（小节标题, 代码块之外的表格行数），分隔行不算。
-fn rows(lines: &[String]) -> Vec<(String, usize)> {
-    let mut counts: Vec<(String, usize)> = Vec::new();
-    let mut section: Option<usize> = None;
-    let mut fenced = false;
-    for line in lines {
-        if line.trim_start().starts_with("```") {
-            fenced = !fenced;
-        } else if let Some(title) = line.strip_prefix("## ").filter(|_| !fenced) {
-            let title = title.trim();
-            section = Some(match counts.iter().position(|(known, _)| known == title) {
-                Some(index) => index,
-                None => {
-                    counts.push((title.to_owned(), 0));
-                    counts.len() - 1
-                }
-            });
-        } else if let Some(index) = section.filter(|_| !fenced) {
-            let cells = line.trim_start().strip_prefix('|').map(str::trim_start);
-            if cells.is_some_and(|cells| !cells.starts_with("---") && !cells.starts_with(":-")) {
-                counts[index].1 += 1;
-            }
-        }
-    }
-    counts
-}
-
-/// 改前标题 -> 改后标题：两边都有的标题作锚点，同一锚点之后消失的旧标题与新出现的标题个数相同时按顺序配对。
-fn renames(before: &[(String, usize)], after: &[(String, usize)]) -> BTreeMap<String, String> {
-    let titles = |rows: &[(String, usize)]| {
-        rows.iter()
-            .map(|(title, _)| title.clone())
-            .collect::<BTreeSet<_>>()
-    };
-    let (kept_before, kept_after) = (titles(before), titles(after));
-    let orphans = |rows: &[(String, usize)], other: &BTreeSet<String>| {
-        let mut anchor: Option<String> = None;
-        let mut found: BTreeMap<Option<String>, Vec<String>> = BTreeMap::new();
-        for (title, _) in rows {
-            if other.contains(title) {
-                anchor = Some(title.clone());
-            } else {
-                found.entry(anchor.clone()).or_default().push(title.clone());
-            }
-        }
-        found
-    };
-    let added = orphans(after, &kept_before);
-    orphans(before, &kept_after)
-        .into_iter()
-        .filter_map(|(anchor, old)| {
-            added
-                .get(&anchor)
-                .filter(|new| new.len() == old.len())
-                .map(|new| old.into_iter().zip(new.iter().cloned()))
-        })
-        .flatten()
-        .collect()
-}
-
-/// （HEAD 里的小节标题, 提交, 日期），由新到旧：从 `head` 起逐个提交退回，代码提交让小节表格行变多时记下它；被删掉的小节不再追溯。
-pub(super) fn gains(head: &str, changes: &[Change]) -> Vec<(String, String, String)> {
-    let mut lines = lines(head);
-    let mut after = rows(&lines);
-    let mut keys: BTreeMap<String, Option<String>> = after
-        .iter()
-        .map(|(title, _)| (title.clone(), Some(title.clone())))
-        .collect();
-    let mut found = Vec::new();
-    for change in changes {
-        undo(&mut lines, &change.hunks);
-        let before = rows(&lines);
-        let renamed = renames(&before, &after);
-        let before_keys: BTreeMap<String, Option<String>> = before
-            .iter()
-            .map(|(title, _)| {
-                let now = renamed.get(title).unwrap_or(title);
-                (title.clone(), keys.get(now).cloned().flatten())
-            })
-            .collect();
-        for (title, count) in after.iter().filter(|_| change.code) {
-            let Some(key) = keys.get(title).cloned().flatten() else {
-                continue;
-            };
-            let previous: usize = before
-                .iter()
-                .filter(|(old, _)| before_keys[old].as_ref() == Some(&key))
-                .map(|(_, count)| count)
-                .sum();
-            if *count > previous {
-                found.push((key, change.commit.clone(), change.date.clone()));
-            }
-        }
-        after = before;
-        keys = before_keys;
-    }
-    found
 }
 
 /// 现行小节的（标题 -> 引入提交段的行号与条目）。

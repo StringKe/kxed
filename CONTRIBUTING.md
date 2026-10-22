@@ -77,7 +77,7 @@
 | 副本许可证 | `licenses.rs` | `third_party/` 下每个副本、每个 `*/assets/vendor/` 目录至少有一个超过 200 字节的 `LICENSE*` 文件；vendor 目录放每个上游项目的许可证正文，同目录 README 登记许可证与版权人 |
 | 示例 curl | `curl.rs` | full-backend 示例里请求受保护路径的 curl 带 `authorization` 头 |
 | 英文版 | `translations.rs` | `docs/en/` 的 README、MODEL 与 `docs/en/guide/` 下每篇和中文版的同名文件成对，`docs/guide/` 与 `docs/en/guide/` 任一侧多出的文件都失败；成对的文档标题层级与编号相同，代码块去掉整行注释后逐字节一致；改中文版的代码时同步英文版 |
-| CHANGELOG 与升级指南 | `changelog.rs`、`upgrading.rs`、`upgrading_history.rs` | 「破坏性变化」的每一条链接到 `docs/UPGRADING.md` 的对应小节；其他分节的顶层条目写出 `changelog.rs` 的 `MIGRATION` 所列要应用改代码的措辞（「要自己」「的代码改」「需手工」等）时同样要链接，否则移到「破坏性变化」；每个顶层条目连同子项按段落的数法不超过 600 字，只写结论与链接；条目中间出现「，- 」这类列表标记，或与同一分节的另一条相同、整条出现在另一条里时失败，这是 rebase 拼接的残片；UPGRADING 每个二级小节的第一段以「引入提交：」开头，列出 `` `<8 位短哈希>`（YYYY-MM-DD） ``，多项用「、」分隔；还没有回填哈希的提交写 `Unreleased`，只有 `CHANGELOG.md` 的 `## [Unreleased]` 下「破坏性变化」条目链接到的小节可以这样写，其他小节写 `Unreleased` 判为失败；`a15f458b` 之后改过 UPGRADING 的提交按 `git log -p` 逐个退回比对，同一提交改了 `docs/` 与 `CHANGELOG.md` 以外文件、又让某个小节表格行变多的提交必须列在该小节的引入提交行里（改名的小节按目录位置接上旧标题），比已列出的最新加行提交更新的那些可以共用一个 `Unreleased`；每个二级小节都要以 `](#小节)` 链接登记在第一个小节之前的主题表里 |
+| CHANGELOG 与升级指南 | `changelog.rs`、`upgrading.rs`、`upgrading_history.rs`、`upgrading_trace.rs` | 「破坏性变化」的每一条链接到 `docs/UPGRADING.md` 的对应小节；其他分节的顶层条目写出 `changelog.rs` 的 `MIGRATION` 所列要应用改代码的措辞（「要自己」「的代码改」「需手工」等）时同样要链接，否则移到「破坏性变化」；每个顶层条目连同子项按段落的数法不超过 600 字，只写结论与链接；条目中间出现「，- 」这类列表标记，或与同一分节的另一条相同、整条出现在另一条里时失败，这是 rebase 拼接的残片；UPGRADING 每个二级小节的第一段以「引入提交：」开头，列出 `` `<8 位短哈希>`（YYYY-MM-DD） ``，多项用「、」分隔；还没有回填哈希的提交写 `Unreleased`，只有 `CHANGELOG.md` 的 `## [Unreleased]` 下「破坏性变化」条目链接到的小节可以这样写，其他小节写 `Unreleased` 判为失败；`a15f458b` 之后改过 UPGRADING 的提交按 `git log -p` 逐个退回比对，同一提交改了 `docs/` 与 `CHANGELOG.md` 以外文件、又让某个小节表格行变多的提交必须列在该小节的引入提交行里（改名的小节按目录位置接上旧标题），比已列出的最新加行提交更新的那些可以共用一个 `Unreleased`；每个二级小节都要以 `](#小节)` 链接登记在第一个小节之前的主题表里 |
 | 提交哈希 | `commits.rs` | `docs/verification/` 以外的 Markdown（含 `.stdai/standards/`）里反引号包住的 7 到 12 位、同时含数字与字母的小写十六进制串必须是 HEAD 可达的提交；rebase 后的分支哈希改写成 main 上同一 subject 的提交；40 位全长哈希视为外部仓库版本，不检查 |
 | 集群一致键 | `cluster_keys.rs` | `docs/CONFIGURATION.md`「集群一致键」表第一列的键与生产代码 `config_section!(.., cluster_consistent = [..])` 登记的键（加同文件 `const NAMESPACE` 前缀）及 `#[derive(ConfigSection)]` 上 `#[config(cluster_consistent = [..])]` 登记的键（加 `#[config(namespace)]`，缺省按类型名派生的前缀）逐项相同；其他表格写「集群内必须一致」或「集群内各进程必须一致」的键必须已登记 |
 | 配置键引用 | `config_keys.rs` | `CHANGELOG.md`、`docs/UPGRADING.md` 与 `docs/verification/` 以外的 Markdown 用行内代码写的 `a.b.c`，第一段是键表里出现过的根时，必须是已登记的键：`docs/CONFIGURATION.md` 与 `crates/`、`capabilities/`、`plugins/` 下 Markdown 里表头首格含 `key` 或「键」的表格，第一列列出的键，或生产代码 `const NAMESPACE` 的取值。引用可以是已登记键的段前缀（`tasks.storage`），`<name>` 占位匹配任意一段，`*` 结尾按前缀匹配，`[..]` 下标忽略；末段是文件扩展名的不算键。与键同形的 API 名或 wire 消息名登记在该模块的 `NOT_CONFIG_KEYS` |
@@ -122,6 +122,8 @@
 - 各目录的 README 在使用者的走读路径上，与合同同一上限。`capabilities/` 与 `plugins/` 下 README 以外的 Markdown 是存储协议与同步合同，同样在范围内；`tests/`、`benchmark/` 与 `tools/` 不在范围内。
 
 改上限只改 `paragraph_length.rs` 的 `LIMIT` 与 `CELL_LIMIT`。
+
+`upgrading_history.rs` 按目录位置给改名的小节接上旧标题；旧标题消失而新标题个数不同、改名配不上时，`upgrading_trace.rs` 点名小节标题与提交并判失败，不跳过这个小节的追溯。
 
 破坏性变化写进 CHANGELOG 的 Unreleased 时，同一提交在 [升级指南](docs/UPGRADING.md) 补齐对应小节：引入提交行、改前改后的写法与定位旧写法的 `rg` 搜索式，CHANGELOG 只留一行加链接。同一主题的多条变化合并成一条，引入提交行追加本次提交；仓库不打 tag，固定在旧 rev 的应用靠这一行判断哪些小节适用。改动所在的提交生成之前写不出它的哈希，先在引入提交行写 `Unreleased` 与改动一起提交。`docs-check` 放行 CHANGELOG `[Unreleased]` 的破坏性变化条目链接到的小节里的 `Unreleased`，所以一轮里先后提交的多个改动各自检出都能通过；一轮的收尾提交（写入验证记录的那个）把本轮的 `Unreleased` 统一换成各自引入提交的哈希。`docs-check` 不核对 `Unreleased` 是否已回填，但回填成哈希之后，漏列给小节加了表格行的提交会 FAIL；收尾提交前用 `rg -n '^引入提交：.*Unreleased' docs/UPGRADING.md` 确认没有输出。
 

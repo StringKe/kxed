@@ -1,4 +1,5 @@
-use super::upgrading_history::{code_commits, gains, parse_log, unlisted, Change, Hunk};
+use super::upgrading_history::{code_commits, parse_log, unlisted, Change, Hunk};
+use super::upgrading_trace::{breaks, gains};
 
 const HEAD: &str = "# 升级\n\n## a\n\n引入提交：`11111111`（2026-10-01）\n\n| 改前 | 改后 |\n|---|---|\n| x | y |\n| z | w |\n\n## b\n\n引入提交：Unreleased\n\n| 改前 | 改后 |\n|---|---|\n| p | q |\n| r | s |\n```text\n| 不是表格 |\n```\n";
 
@@ -119,4 +120,20 @@ fn hunk_bodies_are_read_by_their_line_counts() {
         [(3, 2, &["| old |".to_owned()][..]), (11, 1, &[][..])]
     );
     assert!(changes[1].hunks.is_empty());
+}
+
+#[test]
+fn a_rename_whose_old_and_new_title_counts_differ_is_reported() {
+    let renamed = change("3333333333", 3, 1, &["## old-a", "## old-extra"]);
+    let found = breaks(HEAD, &[renamed]);
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert!(found[0].starts_with("docs/UPGRADING.md: commit `33333333`（2026-10-21） is where section(s) `old-a`, `old-extra` became `a`, but the counts differ"), "{found:?}");
+}
+
+#[test]
+fn one_for_one_renames_and_sections_created_or_deleted_alone_are_followed() {
+    let renamed = change("3333333333", 3, 1, &["## old-a"]);
+    assert!(breaks(HEAD, &[renamed]).is_empty());
+    let created = change("4444444444", 3, 1, &[]);
+    assert!(breaks(HEAD, &[created]).is_empty());
 }
