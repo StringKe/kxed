@@ -555,7 +555,7 @@ Back to Articles
 
 | 页面 | 路由 pattern | 调用的契约方法 |
 |---|---|---|
-| `ListPage` | `/articles` | `access`（`None` 检查列表与新建，当前页每行再按 `Some(id)` 检查）、`table`、`table_defaults`、`tree_parent`、`list`、`records`、`key_field`、`plural_label`、`label`、`localized_plural_label`、`localized_label`、`delete`、`actions`、`authorize_action`、`run_action` |
+| `ListPage` | `/articles` | `access`（`None` 检查列表与新建，当前页每行再按 `Some(id)` 检查）、`table`、`table_defaults`、`tree_parent`、`list`、`records`、`key_field`、`plural_label`、`label`、`localized_plural_label`、`localized_label`、`delete`、`actions`、`authorize_action`、`run_action`；地址带 `trashed=1` 的回收站另调 `list_deleted` 与 `restore` |
 | `CreatePage` | `/articles/create` | `access`（`None`）、`form`、`blank_form`、`mount_form`、`validator`、`dehydrator`、`create`、`label`、`plural_label`、`localized_label`、`localized_plural_label`、`actions`、`authorize_action`、`run_action` |
 | `ViewPage` | `/articles/{id}` | `access`（`Some(id)`）、`find`、`record_value`、`infolist`、`record_label`、`label`、`plural_label`、`localized_label`、`localized_plural_label`、`delete`（记录放行 `Delete` 时）、`actions`、`authorize_action`、`run_action` |
 | `EditPage` | `/articles/{id}/edit` | `access`（`Some(id)`）、`find`、`record_value`、`mount_form`、`form`、`validator`、`dehydrator`、`update`、`delete`、`record_label`、`label`、`plural_label`、`localized_label`、`localized_plural_label`、`actions`、`authorize_action`、`run_action` |
@@ -586,6 +586,7 @@ Back to Articles
 | `authorize_action` | 一律返回 `false` |
 | `run_action` | 返回 `Failed`，页面提示「这项操作还没有开放」，并写一条 warn 写出 Resource 与动作 key |
 | `create`、`update`、`delete` | 同 `run_action` 返回 `Failed`；只读 Resource 的 `access` 不放行写入，不用实现 |
+| `list_deleted`、`restore` | 同 `run_action` 返回 `Failed`；`access` 不放行 `ResourceOperation::Restore` 时列表页没有回收站，不用实现 |
 
 本教程的列表要排序、搜索与徽标，因此自己实现 `table`；`store.rs` 的行里带着 `tenant`，默认的 `record_value` 只取 `id` 与表单字段，租户列不会进入浏览器可见的 store。详情页要展示表单外的字段（例如创建人）时，同时实现 `record_value` 与 `infolist`。
 
@@ -597,6 +598,7 @@ Back to Articles
 - `table_defaults` 与 `tree_parent` 只有 `ListPage` 读取：前者给初始分页、排序与筛选（键登记了 `TableFilter` 的默认筛选用户可以改写或清掉，结果为空时列表留在表格里给出清除筛选；没登记的是固定的列表范围），后者返回父字段名时列表按 parent_id 渲染成树形表格。关联页面里的列表同样采用它们。
 - `list` 与 `records` 不是由页面直接调用，而是经 `ListPage` 内部的数据源包装，每次都先按当前 viewer 重新检查列表权限：取一页调 `list`（默认转给 `records` 数据源的 `load`），树形子行与展开行的 `detail` 每次用当前 viewer 重新取一次 `records` 数据源。
 - `record_id` 在四个页面骨架里都不被读取，创建后的跳转直接用 `create` 返回的 `Id`。
+- 回收站：实体启用了审计（`SeaOrmStore::with_audit`）时删除是软删除，`list_deleted` 与 `restore` 分别转给 `SeaOrmStore::list_deleted` 与 `restore`，`access(viewer, None)` 再放行 `ResourceOperation::Restore`，列表页头就有「回收站」；`access(viewer, Some(id))` 要对已删除的 id 也作答并放行 `Restore`，回收站里这一行才有恢复按钮。完整合同见 [Fly 合同的回收站](FLY.md#回收站)。
 
 `Panel::resource` 注册全部四页。需要自定义页面组合时可以使用 `Panel::page` 与 `Panel::hidden_page` 分别注册导航入口和隐藏页面。`page` 的名字可以是固定文案，也可以是 `Label::new(|page| ..)`：闭包收页面语言，与本节 `Home` 的 `localized_label(page)` 同形，每次进入页面时求值。侧栏图标与 Resource、仪表盘契约上的 `icon()` 是同一个槽位，在 `Label` 上接 `.icon(html)` 设置，例如 `Label::new(|_page| "Dashboard").icon(Html::text("D"))`，`Label` 与 `Html` 分别从 `kxed::plugins::livecell::fly` 与 `kxed::plugins::livecell::sdui` 引入。
 

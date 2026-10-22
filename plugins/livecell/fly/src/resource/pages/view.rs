@@ -190,7 +190,8 @@ impl<R: ResourceContract> ViewPage<R> {
             );
         }
         if self.deletable && self.access.allows(ResourceOperation::Delete) {
-            header.delete = Some(header_delete(R::localized_label(language)));
+            let recoverable = self.access.allows(ResourceOperation::Restore);
+            header.delete = Some(header_delete(R::localized_label(language), recoverable));
         }
         self.actions.page(page, Some(&id.to_string()), header)
     }

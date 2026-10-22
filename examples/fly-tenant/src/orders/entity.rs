@@ -12,7 +12,17 @@ pub struct Model {
     pub reference: String,
     pub title: String,
     pub amount: i64,
+    /// 业务上的下单人，决定谁能改删；`created_by_*` 等 9 个审计列由 `SeaOrmStore::with_audit` 写入，删除是软删除。
     pub created_by: i64,
+    pub created_at: DateTimeUtc,
+    pub created_by_id: i64,
+    pub created_by_type: String,
+    pub updated_at: DateTimeUtc,
+    pub updated_by_id: i64,
+    pub updated_by_type: String,
+    pub deleted_at: Option<DateTimeUtc>,
+    pub deleted_by_id: Option<i64>,
+    pub deleted_by_type: Option<String>,
 }
 
 #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]

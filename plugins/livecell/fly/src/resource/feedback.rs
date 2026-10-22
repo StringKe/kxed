@@ -122,7 +122,12 @@ pub(crate) fn back_link(plural: String, url: String) -> Link {
 
 /// 单条记录的删除。确认按钮才带 wire 调用，焦点先落在取消上，回车不会直接删除。
 /// 触发按钮的 variant 由所在位置决定：页头描边，行内 ghost。
-pub(crate) fn delete_confirm(label: String) -> Popconfirm {
+/// `recoverable` 是 viewer 能在回收站恢复它：说明写成可以恢复，不承诺做不到的事，也不吓唬能撤回的删除。
+pub(crate) fn delete_confirm(label: String, recoverable: bool) -> Popconfirm {
+    let consequence = match recoverable {
+        true => "fly-delete-recoverable",
+        false => "fly-delete-irreversible",
+    };
     Popconfirm::make(ACTION_DELETE)
         .label(msg("fly-delete"))
         .color(Color::Danger)
@@ -133,13 +138,13 @@ pub(crate) fn delete_confirm(label: String) -> Popconfirm {
                 ("resource", label.into()),
             ],
         ))
-        .description(msg("fly-delete-irreversible"))
+        .description(msg(consequence))
         .confirm_label(msg("fly-delete"))
 }
 
 /// 页头的删除贴在页面顶部，向下展开才不会被视口上沿截掉。
-pub(crate) fn header_delete(label: String) -> Popconfirm {
-    delete_confirm(label)
+pub(crate) fn header_delete(label: String, recoverable: bool) -> Popconfirm {
+    delete_confirm(label, recoverable)
         .outlined()
         .placement(OverlayPlacement::Bottom)
 }

@@ -1,4 +1,4 @@
-//! 列表页的写事件：Resource 动作与行内删除。
+//! 列表页的写事件：Resource 动作与行内删除；回收站的恢复在 `trash`。
 
 use super::ListPage;
 use crate::i18n;
@@ -12,7 +12,7 @@ use serde_json::Value;
 
 impl<R: ResourceContract> ListPage<R> {
     /// 写入之后重新取数。删光末页时表格回到最后一页，地址随之改写，回退与重挂得到的是同一页。
-    async fn reload(&mut self, ctx: &mut EventCtx<'_>) {
+    pub(super) async fn reload(&mut self, ctx: &mut EventCtx<'_>) {
         self.table.load().await;
         if !self.table.matches_location() {
             self.table.sync_url(ctx);
@@ -59,6 +59,9 @@ impl<R: ResourceContract> ListPage<R> {
         event: &ComponentEvent,
         ctx: &mut EventCtx<'_>,
     ) -> LiveResult {
+        if self.trash {
+            return self.trash_event(event, ctx).await;
+        }
         let selection = self.table.selection(ctx.field_store());
         if let Some(success) = self
             .actions

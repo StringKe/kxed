@@ -1,5 +1,6 @@
 //! 租户内订单。租户只取自认证 session，URL 与表单里的任何字段都不参与租户判定；
 //! 成员可建单、只能改删自己的单，admin 可改删本租户全部订单，跨租户的行对任何人都不存在。
+//! 删除的订单进回收站，能改删这行的人才能恢复它。
 
 pub mod entity;
 mod form;
@@ -65,14 +66,22 @@ impl Orders {
             .ok_or_else(tenant_required)
     }
 
-    /// 条件写入没有命中时区分两种终局：本租户里有这行是无权，没有就是不存在。
-    async fn refusal(&self, scope: &Scope, id: i64, error: ResourceError) -> ResourceError {
+    /// 条件写入没有命中时区分两种终局：本租户里有这行且它处在写入要求的状态（`deleted`：在回收站里）是无权，否则就是不存在。
+    async fn refusal(
+        &self,
+        scope: &Scope,
+        id: i64,
+        deleted: bool,
+        error: ResourceError,
+    ) -> ResourceError {
         if !error.is_not_found() {
             return error;
         }
-        match self.store.creator(scope, id).await {
-            Ok(Some(_)) => failure(ResourceErrorKind::Denied, "order-creator-only"),
-            Ok(None) => not_found(),
+        match self.store.row(scope, id).await {
+            Ok(Some(row)) if row.deleted == deleted => {
+                failure(ResourceErrorKind::Denied, "order-creator-only")
+            }
+            Ok(_) => not_found(),
             Err(error) => error.into(),
         }
     }
@@ -84,6 +93,7 @@ fn row_access(scope: &Scope, creator: i64) -> ResourceAccess {
         access
             .allow(ResourceOperation::Update)
             .allow(ResourceOperation::Delete)
+            .allow(ResourceOperation::Restore)
     } else {
         access
     }
@@ -92,6 +102,15 @@ fn row_access(scope: &Scope, creator: i64) -> ResourceAccess {
 /// 汇总只数本租户的行，`fly-cluster` 门禁按汇总标签后的数字断言每个租户看到的总数。
 fn tenant_total(total: u64) -> Value {
     json!(total)
+}
+
+fn record_page(query: &TableQuery, rows: Vec<Value>, total: u64) -> RecordPage {
+    let more = query.offset() + (rows.len() as u64) < total;
+    let records = rows
+        .into_iter()
+        .enumerate()
+        .map(|(index, row)| Record::keyed(row, "id", index));
+    RecordPage::new(records).with_total(total).with_more(more)
 }
 
 impl ResourceContract for Orders {
@@ -163,12 +182,14 @@ impl ResourceContract for Orders {
             return Ok(ResourceAccess::none());
         };
         let Some(id) = id else {
+            // 成员与 admin 都能进回收站，能恢复哪一行按行级判定。
             return Ok(ResourceAccess::none()
                 .allow(ResourceOperation::List)
-                .allow(ResourceOperation::Create));
+                .allow(ResourceOperation::Create)
+                .allow(ResourceOperation::Restore));
         };
-        match self.store.creator(&scope, *id).await? {
-            Some(creator) => Ok(row_access(&scope, creator)),
+        match self.store.row(&scope, *id).await? {
+            Some(row) => Ok(row_access(&scope, row.creator)),
             None => Err(not_found()),
         }
     }
@@ -184,19 +205,33 @@ impl ResourceContract for Orders {
                     .await?
                     .ok_or_else(|| RecordError::from(tenant_required()))?;
                 let (rows, total) = store.page(&scope, query.offset(), query.per_page()).await?;
-                let more = query.offset() + (rows.len() as u64) < total;
-                let records = rows
-                    .into_iter()
-                    .enumerate()
-                    .map(|(index, row)| Record::keyed(row, "id", index));
                 Ok::<_, RecordError>(
-                    RecordPage::new(records)
-                        .with_total(total)
-                        .with_more(more)
+                    record_page(&query, rows, total)
                         .with_summaries([("title", tenant_total(total))]),
                 )
             }
         })
+    }
+
+    async fn list_deleted(
+        &self,
+        viewer: &Viewer,
+        query: &TableQuery,
+    ) -> Result<RecordPage, ResourceError> {
+        let scope = self.scope(viewer).await?;
+        let (rows, total) = self
+            .store
+            .deleted_page(&scope, query.offset(), query.per_page())
+            .await?;
+        Ok(record_page(query, rows, total))
+    }
+
+    async fn restore(&self, viewer: &Viewer, id: &i64) -> Result<(), ResourceError> {
+        let scope = self.scope(viewer).await?;
+        match self.store.restore(viewer, *id).await {
+            Ok(()) => Ok(()),
+            Err(error) => Err(self.refusal(&scope, *id, true, error).await),
+        }
     }
 
     async fn find(&self, viewer: &Viewer, id: &i64) -> Result<Value, ResourceError> {
@@ -215,7 +250,7 @@ impl ResourceContract for Orders {
         let draft = draft(viewer, data)?;
         match self.store.update(viewer, *id, &draft).await {
             Ok(()) => Ok(()),
-            Err(error) => Err(self.refusal(&scope, *id, error).await),
+            Err(error) => Err(self.refusal(&scope, *id, false, error).await),
         }
     }
 
@@ -223,7 +258,7 @@ impl ResourceContract for Orders {
         let scope = self.scope(viewer).await?;
         match self.store.delete(viewer, *id).await {
             Ok(()) => Ok(()),
-            Err(error) => Err(self.refusal(&scope, *id, error).await),
+            Err(error) => Err(self.refusal(&scope, *id, false, error).await),
         }
     }
 }

@@ -16,6 +16,11 @@ fly-edit-heading = Edit { $record }
 fly-view-heading = { $resource } details
 fly-delete-confirm = Delete this { $resource_inline }?
 fly-delete-irreversible = This cannot be undone.
+fly-delete-recoverable = You can restore it from the trash.
+fly-trash-open = Trash
+fly-trash-heading = Deleted { $resource }
+fly-restore = Restore
+fly-restore-selected = Restore selected
 fly-form-limit = This submission is larger than the server accepts in one request. Your input is still on the page. Submit fewer changes at a time, for example by adding detail rows in several steps.
 
 ## Notifications
@@ -23,6 +28,10 @@ fly-form-limit = This submission is larger than the server accepts in one reques
 fly-created = { $resource } created
 fly-saved = { $resource } saved
 fly-deleted = { $resource } deleted
+fly-restored = { $count ->
+    [one] { $resource } restored
+   *[other] { $count } records restored
+}
 fly-action-completed = Action completed
 fly-action-denied = You do not have permission to use this feature; ask your administrator for access
 fly-operation-denied = You do not have permission to view or change these records; ask your administrator for access
@@ -35,6 +44,8 @@ fly-list-empty-description = New records appear here once they are added.
 fly-list-empty-readonly-description = Records appear here when there are any.
 fly-list-no-match = No matching records
 fly-list-no-match-description = Change or clear the filters to see more results.
+fly-trash-empty = Trash is empty
+fly-trash-empty-description = Deleted records appear here and can be restored.
 fly-record-not-found = Record not found
 fly-record-id-missing = The link does not say which record to open; go back to the list and select one
 fly-access-denied = Access denied

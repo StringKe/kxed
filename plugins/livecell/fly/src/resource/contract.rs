@@ -192,6 +192,26 @@ pub trait ResourceContract: Send + Sync + 'static {
         async { Err(not_implemented(&Self::label(), "delete", None)) }
     }
 
+    /// 回收站的一页：已软删除的记录，租户与行级条件同 `list`。`access(viewer, None)` 放行 `Restore` 时列表页顶部才有「回收站」切换；
+    /// 放行了却没实现时回收站表格显示「这项操作还没有开放」。`SeaOrmStore::list_deleted` 是审计实体的现成实现。
+    fn list_deleted(
+        &self,
+        _viewer: &Viewer,
+        _query: &TableQuery,
+    ) -> impl Future<Output = Result<RecordPage, ResourceError>> + Send {
+        async { Err(not_implemented(&Self::label(), "list_deleted", None)) }
+    }
+
+    /// 恢复一条已删除的记录。回收站每行经 `access(viewer, Some(id))` 裁决，放行 `Restore` 的行才能恢复，
+    /// `access` 因此要能对已删除的 id 作答；写入本身仍须带租户与行级条件。`SeaOrmStore::restore` 是现成实现。
+    fn restore(
+        &self,
+        _viewer: &Viewer,
+        _id: &Self::Id,
+    ) -> impl Future<Output = Result<(), ResourceError>> + Send {
+        async { Err(not_implemented(&Self::label(), "restore", None)) }
+    }
+
     fn actions() -> Vec<ResourceAction> {
         Vec::new()
     }

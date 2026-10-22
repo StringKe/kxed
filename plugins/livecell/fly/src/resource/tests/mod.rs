@@ -15,6 +15,7 @@ mod remount;
 mod return_context;
 mod states;
 pub(crate) mod support;
+mod trash;
 mod units;
 
 pub(crate) use pages::{call, message, update};

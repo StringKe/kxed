@@ -121,7 +121,9 @@ alice 与 dave 用手动运行第一行存下的 `SEED_PASSWORD` 登录，不再
 
 订单是 SeaORM 实体 `fly_orders`（`src/orders/entity.rs`）。新建、修改与删除走 `SeaOrmStore`：新建的 `DataScope` 固定租户与创建者，改删的 `DataScope` 在租户条件上再 `restrict`「创建者本人或本租户 admin」，admin 判定是写语句里的 `EXISTS` 子查询。先查权限再写的中间窗口里即使成员关系被撤销，写入也不会越权落地。列表与详情用同一实体按租户过滤，并经 `find_also_related` 带出创建者的显示名。
 
-`reference` 是业务幂等键。同一个人用同样内容重提一次，会拿回原来的 id，不会写第二行。用不同内容占用同一个 reference 返回冲突。换进程重挂后的重放、超时重试与 SIGSTOP 期间的重提都依赖这条规则。
+订单实体带 9 个审计列，两个 `SeaOrmStore` 都调用了 `with_audit`，删除因此是软删除：订单进入本租户的回收站（列表页头的「回收站」切换），列表、详情与首页汇总都不再计入它。回收站里成员只看到自己的订单，admin 看到本租户全部；创建者本人与本租户 admin 可以恢复，恢复走改删同一个 `DataScope`。
+
+`reference` 是业务幂等键。同一个人用同样内容重提一次，会拿回原来的 id，不会写第二行。用不同内容占用同一个 reference 返回冲突，回收站里的订单仍占着它的 reference，再用同一个 reference 新建也返回冲突，需要的话恢复那张订单。换进程重挂后的重放、超时重试与 SIGSTOP 期间的重提都依赖这条规则。
 
 账户由 `FlyAccountPlugin::seaorm`（`kxed` 的 `livecell-fly-seaorm` feature）一个入口接好，它在 start 时构造框架的参考实现 `SeaOrmAccountService`。密码哈希、三维登录限流、TOTP 密钥加密与恢复码的规则见 [`docs/FLY.md`](../../docs/FLY.md#参考实现-seaormaccountservice)。示例只做三件事：
 

@@ -201,7 +201,8 @@ impl<R: ResourceContract> EditPage<R> {
         }
         let mut header = PageHeader::default();
         if self.deletable && self.id.is_some() && self.access.allows(ResourceOperation::Delete) {
-            header.delete = Some(header_delete(R::localized_label(language)));
+            let recoverable = self.access.allows(ResourceOperation::Restore);
+            header.delete = Some(header_delete(R::localized_label(language), recoverable));
         }
         self.actions.page(
             page,

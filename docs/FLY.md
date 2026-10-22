@@ -659,7 +659,7 @@ service 的二次校验失败返回 `ResourceError::invalid(message)`，用 `on_
 
 `ResourceContract::tree_parent()` 返回父字段名时，`ListPage` 把 `table_defaults()` 换成 `TableQuery::with_tree(parent)`，列表渲染成树形表格，只对根行分页。`records` 返回的数据源按 `query.tree_parent()` 只取根行，把有子行的根标成 `Record::with_lazy_children`，并实现 `RecordSource::children(query, parent)` 取一层子行；小数据集可以用 `tree_records` 一次嵌好整棵树。`ListPage` 在每次 `load`、`children` 与展开行的 `detail` 之前都重新检查列表权限，service 在子行查询里同样必须应用 viewer 的租户与行级条件。当前页各行的 `access` 与动作裁决覆盖已取回的全部节点，展开后的子行同样只在授权后显示链接与动作。内置 `SeaOrmStore` 不实现 `children`，树形列表需要自定义 service。
 
-`access(viewer, id)` 返回 `ResourceAccess`，默认没有权限。`id == None` 检查列表和新建权限，`Some(id)` 检查对应记录的查看、修改和删除权限。页面每次 mount、event 和列表取数都重新检查，行链接和内置动作使用同一份权限结果。列表页对当前页各行的 `access` 与各 (动作, 记录) 的 `authorize_action` 限量并发发起，同一页面同时在途的裁决最多 `AUTHORIZE_CONCURRENCY`（8）个，一次翻页不会占满数据库连接池；实现必须能承受这一并发度。行链接、行内删除与详情、编辑页头的删除都跟随这份结果：列表整行链接默认去编辑页，这一行不放行 `Update` 而放行 `View` 时退到详情页，两者都不放行时没有链接；详情与编辑页的删除在记录放行 `Delete` 时出现。`ListPage::without_row_delete`、`ViewPage::without_delete` 与 `EditPage::without_delete` 去掉已放行的删除时，同时拒绝直接事件调用。
+`access(viewer, id)` 返回 `ResourceAccess`，默认没有权限。`id == None` 检查列表、新建与回收站权限，`Some(id)` 检查对应记录的查看、修改、删除与恢复权限，回收站见 [回收站](#回收站)。页面每次 mount、event 和列表取数都重新检查，行链接和内置动作使用同一份权限结果。列表页对当前页各行的 `access` 与各 (动作, 记录) 的 `authorize_action` 限量并发发起，同一页面同时在途的裁决最多 `AUTHORIZE_CONCURRENCY`（8）个，一次翻页不会占满数据库连接池；实现必须能承受这一并发度。行链接、行内删除与详情、编辑页头的删除都跟随这份结果：列表整行链接默认去编辑页，这一行不放行 `Update` 而放行 `View` 时退到详情页，两者都不放行时没有链接；详情与编辑页的删除在记录放行 `Delete` 时出现。`ListPage::without_row_delete`、`ViewPage::without_delete` 与 `EditPage::without_delete` 去掉已放行的删除时，同时拒绝直接事件调用。
 
 | 条件 | 行为 |
 | --- | --- |
@@ -719,6 +719,23 @@ fn actions() -> Vec<ResourceAction> {
 service 仍须显式接受字段，在写入时检查租户、归属和业务条件。批量 service 负责事务与部分失败策略，Fly 不把多个写入自动包装成事务。业务副作用由 service 幂等约束，不能依赖页面事件的去重窗口。重挂只重建授权和恢复输入，不自动执行动作。完整自定义 service 示例见 [便签动作](../examples/livecell-foundation/src/notes/actions.rs)，SeaORM consumer 见 [SeaORM 动作 consumer](../tests/repo/fixtures/fly-seaorm-consumer/src/actions.rs)。
 
 动作要提交 Task、发布 Event、调用 Resident 或 push 时，service 在构造期持有 `LivecellPlugin::app_ctx()` 返回的 `LivecellAppCtx`，`run_action` 里写 `self.app.call(|app| async move { app.submit(..).await }).await?`，`?` 把失败按 `into_resource_error`（`use kxed::plugins::livecell::fly::{into_resource_error, ResourceError}`）转成 `ResourceError`，日志只记错误码与失败分类，不写原文；句柄的可用时机与失败分类见 [Livecell 页面动作调用 kxed 能力](LIVECELL.md#页面动作调用-kxed-能力)。`From<LiveError> for ResourceError` 把 `LiveError` 的公开类别（无权、找不到、输入非法、冲突、结果未确认）连同组件文案转成对应的 `ResourceErrorKind`，其余类别转成内置的「操作失败」，原因只进日志。账户 service 的 `AccountError` 同样有到 `ResourceError` 的转换，逐个变体见 [AccountError 的出口](#accounterror-的出口)：账户不存在（`NotFound`）与不是成员（`NotMember`）带着账户自己的文案转成 `NotFound`，页面因此把「找不到」与「无权」分开呈现。耗时工作提交成 Task 后立即返回，结果经列表重新取数或通知呈现，可运行示例见 [便签导出](../examples/livecell-foundation/src/notes/export.rs)。
+
+## 回收站
+
+`ResourceContract::list_deleted(viewer, query)` 返回已软删除记录的一页，`restore(viewer, id)` 恢复一条，两者缺省未实现。回收站的入口由 `access(viewer, None)` 是否放行 `ResourceOperation::Restore` 决定：放行时列表页页头在新建键之后出现「回收站」（`fly-trash-open`），链到同一列表地址加 `trashed=1`；不放行时没有入口，直接打开 `?trashed=1` 是 403 结果页。`ResourceAccess::all()` 只含列表、新建、查看、修改与删除五项，要回收站的 Resource 显式写 `.allow(ResourceOperation::Restore)`；放行了却没实现 `list_deleted` 时，回收站表格显示「这项操作还没有开放」。
+
+回收站与列表共用 `ListPage`，`trashed=1` 不带表格前缀，翻页、排序与筛选写回地址时原样保留，进出回收站都从第一页、无筛选开始。页头标题是 `Deleted <localized_plural_label>`（`fly-trash-heading`），切换键换成回到列表的 `Back to <localized_plural_label>`；没有新建键、整行链接、删除与 `actions()` 声明的动作。取数经 `list_deleted`，每次都先按列表级 `access` 重新检查 `List` 与 `Restore`。没有记录时表格内的空行写「回收站是空的」与「删除的记录会显示在这里，可以恢复」，不给新建入口。
+
+| 条件 | 行为 |
+| --- | --- |
+| 当前页某行的 `access(viewer, Some(id))` 放行 `Restore` | 这一行有恢复按钮（`$resource.restore`，22px subtle），恢复不毁数据，不要确认 |
+| 选中的每一行都放行 `Restore` | 表格选中后的 `ActionBar` 出现「恢复所选」，最多 100 条 |
+| 执行恢复 | 先按列表级 `access` 重查 `List` 与 `Restore`，再逐条按 `access(viewer, Some(id))` 重查 `Restore`（`authorize_bounded` 限并发），任一条不放行整批不执行；之后逐条调用 `restore`，某条失败时前面已恢复的保留，通知失败原因，表格重新取数 |
+| 成功 | 表格重新取数、清空选择，通知「已恢复 N 条<label>」（`fly-restored`） |
+
+`access(viewer, Some(id))` 因此要能对已删除的 id 作答；只查活动行的实现会让回收站里每一行都没有恢复按钮。写入本身仍须带租户与行级条件，先查权限不能替代写入时的条件，`SeaOrmStore::restore` 的条件见 [审计与软删除](#审计与软删除)。
+
+列表放行 `Restore` 时，列表行、详情页与编辑页的删除确认说明由「删除后无法恢复。」换成「删除后可以在回收站恢复。」（`fly-delete-recoverable`），详情与编辑页按这条记录的 `access` 判定。
 
 ## 关联 CRUD 页面
 
@@ -781,7 +798,7 @@ Fly 拿不到所在 Livecell 命令的剩余期限，5 s 是短于默认 `comman
 
 关联的审计分别启用。`HasMany::with_audit` 审计子实体，`ManyToMany::with_audit` 审计目标实体；中间表在调用 `many_to_many` 之前用 `HasMany::with_audit` 启用；父实体是否审计由构造关联的 `SeaOrmStore` 决定。父记录软删除后，它的关联操作返回 `NotFound`，子记录和外键保持原值。中间表行软删除后重新 `attach` 同一对记录时，在同一事务中恢复原行：保留 `created_*`，写 `updated_*`，清空 `deleted_*`，提交的可写 pivot 字段按新值写入，返回原记录键。恢复后的行不符合当前 scope 时整个事务回滚。恢复复用原行，因此两组外键上的唯一约束不会被软删除行阻塞。
 
-Fly 不提供回收站，也不提供恢复或物理清理接口。需要这类操作时，由应用 service 直接访问数据库。
+`SeaOrmStore::list_deleted(viewer, query)` 与 `restore(viewer, id)` 是 [回收站](#回收站) 的数据面：两者走与 `list` 同一个 scope 入口，归属、`bind` 与 `restrict` 条件照常生效，只把可见条件换成 `deleted_at IS NOT NULL`。`list_deleted` 的查询能力、分页与总数同 `list`；`restore` 以同一操作者与时刻写 `updated_*`、清空 `deleted_*`，`created_*` 保持原值，行不在回收站、在 scope 之外或已经恢复时返回 `NotFound`。实体没有审计列或没有调用 `with_audit` 时两者返回 `Failed`。Fly 不提供物理清理接口，保留期满的软删除行由应用 service 删除。
 
 ### 一对多关联
 

@@ -58,8 +58,10 @@ impl<R: ResourceContract> ListPage<R> {
         }
     }
 
+    /// 回收站为空不是首次使用：空态留在表格里，说明回收站是空的，不给新建。
     fn first_use(&self) -> bool {
-        matches!(self.table.status(), LoadStatus::Ready)
+        !self.trash
+            && matches!(self.table.status(), LoadStatus::Ready)
             && self.table.records().is_empty()
             && self.table.query().pagination() == self.table.defaults().pagination()
             && !filtered(&self.table)
@@ -86,6 +88,12 @@ impl<R: ResourceContract> ListPage<R> {
 
     pub(super) fn table(&self) -> Table {
         let mut table = R::table(&self.table);
+        if self.trash {
+            if let Some(back) = self.back_link() {
+                table = table.forbidden_actions([back.button()]);
+            }
+            return self.trash_table(table);
+        }
         if !matches!(self.record_target, RecordTarget::None) {
             let routes = self.routes.clone();
             let list = self.list_url();
@@ -124,11 +132,16 @@ impl<R: ResourceContract> ListPage<R> {
         }
         let delete = self.row_delete.then(|| {
             let access = self.row_access.clone();
-            RowDelete::new(R::localized_label(&self.language), move |key: &str| {
-                access
-                    .get(key)
-                    .is_some_and(|access| access.allows(ResourceOperation::Delete))
-            })
+            let recoverable = self.access.allows(ResourceOperation::Restore);
+            RowDelete::new(
+                R::localized_label(&self.language),
+                recoverable,
+                move |key: &str| {
+                    access
+                        .get(key)
+                        .is_some_and(|access| access.allows(ResourceOperation::Delete))
+                },
+            )
         });
         self.actions.table(table, R::key_field(), delete)
     }
@@ -138,9 +151,13 @@ impl<R: ResourceContract> ListPage<R> {
         if self.error.is_some() {
             return page;
         }
-        let mut header = PageHeader::default();
-        // 首次使用时新建键只留在空态里，同一屏不出现两个相同的主操作。
-        if self.create_link && self.access.allows(ResourceOperation::Create) && !self.first_use() {
+        let mut header = PageHeader {
+            toggle: self.trash_toggle(),
+            ..PageHeader::default()
+        };
+        // 首次使用时新建键只留在空态里，同一屏不出现两个相同的主操作；回收站里不新建。
+        let creates = self.create_link && self.access.allows(ResourceOperation::Create);
+        if creates && !self.trash && !self.first_use() {
             header.primary =
                 Some(Link::make(self.create_label(), self.create_url()).color(Color::Primary));
         }

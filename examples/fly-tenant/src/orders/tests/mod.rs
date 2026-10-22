@@ -12,6 +12,7 @@ use std::sync::Arc;
 
 mod signup;
 mod summary;
+mod trash;
 
 fn block_on<F: Future>(future: F) -> F::Output {
     kxed::tokio::runtime::Builder::new_current_thread()

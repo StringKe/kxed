@@ -1,19 +1,23 @@
 //! 订单的数据访问。每条查询、计数与写入都带租户条件；改与删经 `SeaOrmStore` 的 `DataScope` 另带
 //! 「创建者本人或本租户 admin」条件，admin 判定是写语句里的子查询，先查权限再写的中间窗口里成员关系被撤销，
-//! 写入也不会越权落地。
+//! 写入也不会越权落地。删除是软删除，行进回收站；自写的读取只看未删除的行，恢复经同一个改删 `DataScope`。
 
 use super::entity::{self as order, Column};
 use crate::db::Db;
 use crate::roles::Roles;
+use kxed::audit::ActorIdKind;
 use kxed::plugins::livecell::fly::account::TenantRoles;
 use kxed::plugins::livecell::fly::seaorm::account::tables::{membership, user};
 use kxed::plugins::livecell::fly::seaorm::{ColumnRule, DataScope, SeaOrmStore, StoreError};
-use kxed::plugins::livecell::fly::{into_resource_error, ResourceError, ResourceErrorKind};
-use kxed::plugins::livecell::{FlyAccounts, Viewer};
+use kxed::plugins::livecell::fly::{
+    into_resource_error, RecordAudit, ResourceError, ResourceErrorKind,
+};
+use kxed::plugins::livecell::{FlyAccounts, FlyRecordAudit, Viewer};
+use kxed::plugins::seaorm::sea_orm::prelude::DateTimeUtc;
 use kxed::plugins::seaorm::sea_orm::sea_query::{Expr, Func, Query};
 use kxed::plugins::seaorm::sea_orm::{
     ColumnTrait, Condition, DbBackend, DbErr, EntityTrait, ExprTrait, PaginatorTrait, QueryFilter,
-    QueryOrder, QuerySelect, SqlErr,
+    QueryOrder, QuerySelect, Select, SqlErr,
 };
 use kxed::plugins::seaorm::ErrorCause;
 use kxed::serde_json::{json, Value};
@@ -33,6 +37,13 @@ pub struct Summary {
     pub orders: u64,
     pub amount: i64,
     pub mine: u64,
+}
+
+/// 本租户里一行订单的下单人，以及它是否在回收站里。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Row {
+    pub creator: i64,
+    pub deleted: bool,
 }
 
 #[derive(Debug)]
@@ -109,7 +120,15 @@ fn record(order: order::Model, owner: Option<user::Model>) -> Value {
     })
 }
 
-/// 新建固定租户与创建者；改删在租户条件上再加 `row_rule`。两者都经 scope resolver 每次重读成员角色。
+fn tenant(scope: &Scope) -> Select<order::Entity> {
+    order::Entity::find().filter(Column::TenantId.eq(scope.tenant.as_str()))
+}
+
+fn live(scope: &Scope) -> Select<order::Entity> {
+    tenant(scope).filter(Column::DeletedAt.is_null())
+}
+
+/// 新建固定租户与创建者；改删与恢复在租户条件上再加 `row_rule`。两者都经 scope resolver 每次重读成员角色。
 #[derive(Clone)]
 pub struct Store {
     db: Db,
@@ -127,6 +146,8 @@ impl Store {
             ]
         };
         let project = |model: &order::Model| record(model.clone(), None);
+        // 实体的 `*_by_id` 是 i64，与 `audit.actor_id_type` 的缺省 `bigint` 一致。
+        let audit: Arc<dyn RecordAudit> = Arc::new(FlyRecordAudit::new(ActorIdKind::BigInt));
         let creator = accounts.clone();
         let create = SeaOrmStore::new(
             db.clone(),
@@ -140,7 +161,8 @@ impl Store {
                 }
             },
             project,
-        )?;
+        )?
+        .with_audit(audit.clone())?;
         let write = SeaOrmStore::new(
             db.clone(),
             columns(),
@@ -153,7 +175,8 @@ impl Store {
                 }
             },
             project,
-        )?;
+        )?
+        .with_audit(audit)?;
         Ok(Self { db, create, write })
     }
 
@@ -163,9 +186,33 @@ impl Store {
         offset: u64,
         limit: u32,
     ) -> Result<(Vec<Value>, u64), ResourceError> {
-        let tenant = order::Entity::find().filter(Column::TenantId.eq(scope.tenant.as_str()));
-        let total = tenant.clone().count(&self.db).await?;
-        let rows = tenant
+        self.listing(live(scope), offset, limit).await
+    }
+
+    /// 回收站一页，范围与改删的 `row_rule` 相同：成员只看到自己的单，admin 看到本租户全部，看得到的行都能恢复。
+    pub async fn deleted_page(
+        &self,
+        scope: &Scope,
+        offset: u64,
+        limit: u32,
+    ) -> Result<(Vec<Value>, u64), ResourceError> {
+        let deleted = tenant(scope).filter(Column::DeletedAt.is_not_null());
+        let deleted = if scope.admin {
+            deleted
+        } else {
+            deleted.filter(Column::CreatedBy.eq(scope.user))
+        };
+        self.listing(deleted, offset, limit).await
+    }
+
+    async fn listing(
+        &self,
+        rows: Select<order::Entity>,
+        offset: u64,
+        limit: u32,
+    ) -> Result<(Vec<Value>, u64), ResourceError> {
+        let total = rows.clone().count(&self.db).await?;
+        let rows = rows
             .order_by_asc(Column::Id)
             .offset(offset)
             .limit(u64::from(limit))
@@ -188,8 +235,7 @@ impl Store {
             _ => "BIGINT",
         };
         let mine = Expr::case(Column::CreatedBy.eq(scope.user), Expr::val(1));
-        let (orders, amount, mine) = order::Entity::find()
-            .filter(Column::TenantId.eq(scope.tenant.as_str()))
+        let (orders, amount, mine) = live(scope)
             .select_only()
             .expr(Func::count(Expr::col(Column::Id)))
             .expr(Func::cast_as(Func::sum(Expr::col(Column::Amount)), integer))
@@ -207,23 +253,28 @@ impl Store {
     }
 
     pub async fn find(&self, scope: &Scope, id: i64) -> Result<Option<Value>, DbErr> {
-        let found = order::Entity::find_by_id(id)
-            .filter(Column::TenantId.eq(scope.tenant.as_str()))
+        let found = live(scope)
+            .filter(Column::Id.eq(id))
             .find_also_related(user::Entity)
             .one(&self.db)
             .await?;
         Ok(found.map(|(order, owner)| record(order, owner)))
     }
 
-    /// 行存在于本租户时返回创建者；别的租户的行与不存在的行同样返回 `None`，不泄露存在性。
-    pub async fn creator(&self, scope: &Scope, id: i64) -> Result<Option<i64>, DbErr> {
-        order::Entity::find_by_id(id)
-            .filter(Column::TenantId.eq(scope.tenant.as_str()))
+    /// 回收站里的行也作答，回收站的行级裁决靠它；别的租户的行与不存在的行同样返回 `None`，不泄露存在性。
+    pub async fn row(&self, scope: &Scope, id: i64) -> Result<Option<Row>, DbErr> {
+        let found = tenant(scope)
+            .filter(Column::Id.eq(id))
             .select_only()
             .column(Column::CreatedBy)
-            .into_tuple::<i64>()
+            .column(Column::DeletedAt)
+            .into_tuple::<(i64, Option<DateTimeUtc>)>()
             .one(&self.db)
-            .await
+            .await?;
+        Ok(found.map(|(creator, deleted_at)| Row {
+            creator,
+            deleted: deleted_at.is_some(),
+        }))
     }
 
     /// `reference` 是业务幂等键：同一个人用同样内容重提一次（重挂后重放、超时重试）拿回原来的 id，不写第二行。
@@ -244,14 +295,15 @@ impl Store {
             }
             Err(error) => return Err(error.into()),
         };
-        let existing = order::Entity::find()
-            .filter(Column::TenantId.eq(scope.tenant.as_str()))
+        let existing = tenant(scope)
             .filter(Column::Reference.eq(draft.reference.as_str()))
             .one(&self.db)
             .await?;
+        // 回收站里的行仍占着 `reference`，要恢复它才能用，不能当作本次新建的结果返回。
         match existing {
             Some(row)
-                if row.created_by == scope.user
+                if row.deleted_at.is_none()
+                    && row.created_by == scope.user
                     && row.title == draft.title
                     && row.amount == draft.amount =>
             {
@@ -282,5 +334,9 @@ impl Store {
 
     pub async fn delete(&self, viewer: &Viewer, id: i64) -> Result<(), ResourceError> {
         Ok(self.write.delete(viewer, id).await?)
+    }
+
+    pub async fn restore(&self, viewer: &Viewer, id: i64) -> Result<(), ResourceError> {
+        Ok(self.write.restore(viewer, id).await?)
     }
 }

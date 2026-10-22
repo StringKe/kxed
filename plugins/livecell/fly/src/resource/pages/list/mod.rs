@@ -3,6 +3,7 @@
 
 mod events;
 mod presentation;
+mod trash;
 
 use presentation::tree_defaults;
 
@@ -48,6 +49,8 @@ pub struct ListPage<R: ResourceContract> {
     account_url: Option<String>,
     /// 表格与页头在没有 ctx 的同步方法里按资源名的语言构造。
     language: Language,
+    /// 地址带 `trashed=1` 时是回收站：取已删除的记录，行操作只有恢复。
+    trash: bool,
 }
 
 impl<R: ResourceContract> ListPage<R> {
@@ -81,6 +84,7 @@ impl<R: ResourceContract> ListPage<R> {
             error: None,
             account_url: None,
             language: Language::default(),
+            trash: false,
         }
     }
 
@@ -164,7 +168,10 @@ impl<R: ResourceContract> ListPage<R> {
             ResourceOperation::List,
         )
         .await
-        {
+        .and_then(|access| match self.trash {
+            true => access.require(ResourceOperation::Restore),
+            false => Ok(access),
+        }) {
             Ok(access) => {
                 self.access = access;
                 Ok(true)
@@ -198,9 +205,13 @@ impl<R: ResourceContract> ListPage<R> {
         .await?;
         let row_access: BTreeMap<String, ResourceAccess> =
             rows.into_iter().map(|(key, _)| key).zip(grants).collect();
-        self.actions
-            .refresh_rows(self.resource.as_ref(), viewer, row_access.keys().cloned())
-            .await?;
+        if self.trash {
+            self.actions.clear();
+        } else {
+            self.actions
+                .refresh_rows(self.resource.as_ref(), viewer, row_access.keys().cloned())
+                .await?;
+        }
         self.row_access = row_access;
         Ok(())
     }
@@ -225,7 +236,11 @@ impl<R: ResourceContract> LiveComponent for ListPage<R> {
         let query = ctx.query().map(str::to_string);
         self.table.read_location(&path, query.as_deref());
         self.language = ctx.language();
-        let plural = R::localized_plural_label(&self.language);
+        self.trash = trash::requested(query.as_deref());
+        let plural = match self.trash {
+            true => self.trash_heading(),
+            false => R::localized_plural_label(&self.language),
+        };
         if self.default_title {
             self.page = self.page.clone().title(plural.clone());
         }
@@ -244,6 +259,7 @@ impl<R: ResourceContract> LiveComponent for ListPage<R> {
         self.table.set_source(ScopedRecords::source(
             self.resource.clone(),
             ctx.viewer().clone(),
+            self.trash,
         ));
         self.table.load().await;
         if let Err(error) = self.authorize_rows(ctx.viewer()).await {
@@ -261,7 +277,7 @@ impl<R: ResourceContract> LiveComponent for ListPage<R> {
                 return Ok(());
             }
         }
-        let result = if self.actions.apply(&event) {
+        let result = if !self.trash && self.actions.apply(&event) {
             Ok(())
         } else {
             match self.table.handle(&event, ctx).await {

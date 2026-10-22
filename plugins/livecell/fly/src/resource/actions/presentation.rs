@@ -15,13 +15,19 @@ const ROW_ACTION_LIMIT: usize = 3;
 /// 列表行的删除：按行裁决是否出现，确认用 Popconfirm。
 pub(crate) struct RowDelete {
     label: String,
+    recoverable: bool,
     allowed: Arc<dyn Fn(&str) -> bool + Send + Sync>,
 }
 
 impl RowDelete {
-    pub fn new(label: String, allowed: impl Fn(&str) -> bool + Send + Sync + 'static) -> Self {
+    pub fn new(
+        label: String,
+        recoverable: bool,
+        allowed: impl Fn(&str) -> bool + Send + Sync + 'static,
+    ) -> Self {
         Self {
             label,
+            recoverable,
             allowed: Arc::new(allowed),
         }
     }
@@ -101,7 +107,7 @@ impl SchemaComponent for RowActions {
             .filter(|delete| (delete.allowed)(id.as_str()))
             // 操作列在表格行尾，居中向上展开会越出视口右沿，向行首展开才留在视口内。
             .map(|delete| {
-                delete_confirm(delete.label.clone())
+                delete_confirm(delete.label.clone(), delete.recoverable)
                     .ghost()
                     .size(Size::Sm)
                     .placement(OverlayPlacement::Start)

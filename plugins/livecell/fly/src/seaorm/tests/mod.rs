@@ -153,6 +153,7 @@ async fn backend(url: &str) {
         audit::fail_closed(&working).await;
         audit::has_many_association(&working).await;
         audit::many_to_many_restore(&working).await;
+        audit::trash_and_restore(&working).await;
         audit::unaudited_target_delete(&working).await;
         audit::time_cursor(&working).await;
         audit::pivot_time_cursor(&working).await;
@@ -167,6 +168,15 @@ async fn backend(url: &str) {
 #[tokio::test]
 async fn sqlite_standard_crud_queries_and_scopes() {
     backend("sqlite::memory:").await;
+}
+
+/// 回收站在全量用例之外另跑一次，`restore|deleted` 筛选能单独选中它。
+#[cfg(feature = "storage-sqlite")]
+#[tokio::test]
+async fn sqlite_lists_and_restores_deleted_records() {
+    let db = Database::connect("sqlite::memory:").await.unwrap();
+    schema(&db).await;
+    audit::trash_and_restore(&db).await;
 }
 
 #[cfg(feature = "storage-sqlite")]

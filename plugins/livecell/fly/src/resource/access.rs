@@ -10,6 +10,8 @@ pub enum ResourceOperation {
     View,
     Update,
     Delete,
+    /// 回收站：列表级放行时出现「回收站」切换，记录级放行时这一行可以恢复。
+    Restore,
 }
 
 /// 默认无权限，公开资源也必须由 service 显式授权。
@@ -21,6 +23,7 @@ impl ResourceAccess {
         Self(0)
     }
 
+    /// 只含列表、新建、查看、修改与删除五项；`Restore` 要另写 `.allow(ResourceOperation::Restore)`。
     pub const fn all() -> Self {
         Self(0b11111)
     }

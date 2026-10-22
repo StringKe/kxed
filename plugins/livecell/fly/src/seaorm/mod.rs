@@ -16,6 +16,7 @@ mod query;
 mod scope;
 #[cfg(test)]
 mod tests;
+mod trash;
 
 pub use account::SeaOrmAccountService;
 pub use columns::ColumnRule;
