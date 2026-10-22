@@ -56,8 +56,8 @@ pub(crate) struct Envelope {
     pub progress: Option<Bytes>,
 }
 
-/// runtime 执行信封的格式，是记录输入的第一个字节。本版本还读得懂前一个格式，写回时升到本格式；
-/// 前一个版本读不懂本格式，所以新旧值不同的两个 binary 不能混跑，须整批替换。
+/// runtime 执行信封的最高格式，是记录输入的第一个字节。本版本读得懂前一个格式，没有业务进度的记录仍写前一个格式；
+/// 前一个版本读不懂本格式，写过检查点的记录在混跑期间只有新版本执行。
 pub const ENVELOPE_FORMAT: u8 = 7;
 
 /// 本版本读得懂的信封格式，`foreign_format` 与 `task list --foreign-format` 按它判断。
@@ -99,17 +99,23 @@ impl Envelope {
         }
     }
 
+    /// 没有业务进度的记录仍写前一个格式，上一版 binary 照常读得懂；写过检查点的记录才写本格式。
     pub fn encode(&self) -> Result<Bytes, TaskStoreError> {
         let progress = self.progress.as_ref().map_or(0, Bytes::len);
         let bytes = self.payload.len() + self.followers.bytes() + progress + MAX_ENVELOPE_OVERHEAD;
-        crate::codec::encode_bounded(self, MAX_STORED_TASK_BYTES.min(bytes))
-            .map_err(|_| TaskStoreError::InvalidRecord)
+        let limit = MAX_STORED_TASK_BYTES.min(bytes);
+        let encoded = match self.progress {
+            None => previous::encode(self, limit),
+            Some(_) => crate::codec::encode_bounded(self, limit),
+        };
+        encoded.map_err(|_| TaskStoreError::InvalidRecord)
     }
 
     /// 前一个格式的编码，只供测试与 fuzz 种子构造升级前写入的记录。
     #[cfg(any(test, feature = "fuzz"))]
     pub(crate) fn encode_previous(&self) -> Bytes {
-        previous::encode(self)
+        previous::encode(self, MAX_STORED_TASK_BYTES)
+            .expect("a valid envelope fits the previous format")
     }
 
     pub fn checkpoint(

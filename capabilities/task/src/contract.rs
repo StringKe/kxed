@@ -55,6 +55,9 @@ pub trait TaskSpec: Serialize + DeserializeOwned + Send + Sync + 'static {
     const UNIQUE_POLICY: crate::UniquePolicy = crate::UniquePolicy::UntilFinished;
     #[doc(hidden)]
     const EXCLUSIVE: bool = false;
+    /// 框架自己的 Task（如 durable Event 投递）置为 false，`App::task_middleware` 登记的应用中间件不包它。
+    #[doc(hidden)]
+    const APP_MIDDLEWARE: bool = true;
     /// 声明的互斥键被占用时后到的怎么处置，`#[task(exclusive = "..", exclusive_policy = "skip")]` 改为 `Skip`。
     const EXCLUSIVE_POLICY: crate::ExclusivePolicy = crate::ExclusivePolicy::Queue;
 

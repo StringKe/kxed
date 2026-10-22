@@ -34,6 +34,10 @@ impl<T: NormalTask> ErasedRunner for NormalRunner<T> {
         T::MAX_ENCODED_INPUT_BYTES
     }
 
+    fn app_middleware(&self) -> bool {
+        T::APP_MIDDLEWARE
+    }
+
     fn slow_threshold(&self) -> Option<std::time::Duration> {
         T::SLOW_THRESHOLD
     }

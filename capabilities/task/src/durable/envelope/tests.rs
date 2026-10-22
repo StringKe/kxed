@@ -27,9 +27,10 @@ fn a_truncated_or_unknown_format_record_is_corrupt() {
     }
 }
 
-/// 前一个格式的记录（例如升级前提交、升级后才到期的延迟 Task）直接读出，写回时升到本格式。
+/// 前一个格式的记录（例如升级前提交、升级后才到期的延迟 Task）直接读出；没有业务进度时写回仍是前一个格式，
+/// 上一版 binary 照常读得懂，写过进度才升到本格式。
 #[test]
-fn a_previous_format_record_is_read_and_rewritten_in_the_current_format() {
+fn a_record_without_progress_stays_in_the_previous_format() {
     let mut envelope = plain();
     envelope.attempt = 1;
     envelope.request_id = Some("req-7".into());
@@ -43,9 +44,17 @@ fn a_previous_format_record_is_read_and_rewritten_in_the_current_format() {
     );
     assert_eq!(decoded.payload, envelope.payload);
     let rewritten = decoded.encode().unwrap();
-    assert_eq!(rewritten[0], ENVELOPE_FORMAT);
+    assert_eq!(rewritten, previous);
     assert_eq!(rewritten, envelope.encode().unwrap());
     assert!(Envelope::decode(&previous[..previous.len() - 1]).is_err());
+    let mut progressed = decoded;
+    progressed.progress = Some(Bytes::from_static(b"offset=7"));
+    let upgraded = progressed.encode().unwrap();
+    assert_eq!(upgraded[0], ENVELOPE_FORMAT);
+    assert_eq!(
+        Envelope::decode(&upgraded).unwrap().progress,
+        progressed.progress
+    );
 }
 
 /// 业务检查点随本格式的信封落库读回，编码上限按进度字节放宽；前一个格式没有这一项，

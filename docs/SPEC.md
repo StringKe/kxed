@@ -1570,7 +1570,7 @@ TaskId 和 child key 在 retry 间稳定，attempt 严格递增；每次重试�
 | 记录已开始的检查点确认丢失 | handler 不运行，交还租约前写回未开始，不计接管 | 无 |
 | 存储在租约到期前始终无法写回 | 这次领取与运行后崩溃无法区分，仍计一次接管 | 无 |
 
-`App::task_middleware(m)` 登记的 `TaskMiddleware` 按登记顺序由外向内包住每次 Normal Task attempt，含重试与接管后的 attempt；Map child、mapper 与 reducer 不经过它。`handle(ctx, next)` 里 `next.run().await` 执行内层中间件与 handler，handler 跑完后返回 `Ok(())`，handler 的输出或业务错误照常结算；中间件返回的 `Err` 按上表计入这次 attempt，每次写一条带 `task_id`、`code` 与分类的 warn 日志。中间件在发起 attempt 的进程运行：持久模式下是领取记录的进程，带亲和转发到别的进程执行时它包住远端调用。
+`App::task_middleware(m)` 登记的 `TaskMiddleware` 按登记顺序由外向内包住每次 Normal Task attempt，含重试与接管后的 attempt；Map child、mapper、reducer 与框架自己的 Task（`#[on(E, durable)]` 的投递）不经过它。`handle(ctx, next)` 里 `next.run().await` 执行内层中间件与 handler，handler 跑完后返回 `Ok(())`，handler 的输出或业务错误照常结算；中间件返回的 `Err` 按上表计入这次 attempt，每次写一条带 `task_id`、`code` 与分类的 warn 日志。中间件在发起 attempt 的进程运行：持久模式下是领取记录的进程，带亲和转发到别的进程执行时它包住远端调用。
 
 `TaskCtx` 提供 TaskId、mode、attempt、deadline、cancellation、提交时的幂等键 `idempotency_key()`、投递键 `delivery_key()`、`TaskOrigin` 和审计操作者 `actor()`。幂等 fingerprint 不包含操作者，同 key 的重复提交复用首个提交者的 Task。
 
@@ -1581,11 +1581,13 @@ TaskId 和 child key 在 retry 间稳定，attempt 严格递增；每次重试�
 | 持久存储，handler 在领取记录的进程里运行 | 进度随执行信封在租约下写回，记录保持 `Running` 与这次 attempt；之后的重试、交还、停机写回与接管后的 attempt 都读回它，进程被 SIGKILL 后下一个 owner 从最后一次确认的检查点继续 |
 | 持久存储，写入时这次 attempt 已失去租约 | 返回 `LeaseLost`（503 `task_lease_lost`，`NotExecuted`），记录不变，attempt 随之撤销；存储故障返回 `Storage(..)` |
 | 显式内存模式 | 进度留在本进程，随重试带到下一次 attempt，进程退出即丢失 |
-| Map child、mapper、reducer，转发到别的进程执行的 attempt | 返回 `Unsupported`（500 `task_internal`） |
+| Map child、mapper、reducer；转发到别的进程执行的 attempt：带 `.affinity(..)` 的 Task 落在另一进程，或显式内存模式 N>1 按负载转发 | 返回 `Unsupported`（500 `task_internal`），文案写明原因 |
+
+部署形态决定检查点与推迟是否可用：N=1 的持久与显式内存模式、N>1 持久模式下不带亲和的 Normal Task 总在领取记录的进程执行，都可用；N>1 下带亲和的 Task 与显式内存模式的 Task 可能在另一进程执行，这时返回 `Unsupported`。要在 N>1 下写检查点或推迟的 Task 用持久存储且不带 `.affinity(..)`。远端执行的 wire 不携带进度写入与推迟结果。
 
 检查点不做自动按段拆分：handler 决定在哪里写、写什么，进度编码后要放得进 `max_input`。成功的 attempt 不清除进度，结算后随记录一起回收。
 
-推迟：`ctx.snooze_for(delay)?` 标记这次执行推迟，handler 随后返回 `Ok` 时不结算，输出丢弃；返回 `Err` 或 panic 时标记作废，按上表处理。持久模式经同一租约把记录写回 `Scheduled`、未开始的同一 attempt，due 推后 `delay`，再交还租约，`delay` 后由任一进程领取；不计重试也不计接管，唯一键与互斥键随记录保留，`UntilFinished` 的唯一键在推迟期间继续挡住同键提交，互斥键只在执行时占用；业务检查点照旧读回。显式内存模式在本进程以同一 attempt 排进重试队列。`delay` 超过 30 天返回 `TaskControlError::SnoozeTooLong`（400 `task_invalid_snooze`），推迟后的 due 晚于执行期限时按期限到期结算。可用的上下文与业务检查点相同，其余上下文返回 `Unsupported`。推迟次数不设上限，条件长期不满足的 Task 由业务自己计数后返回错误。
+推迟：`ctx.snooze_for(delay)?` 标记这次执行推迟，handler 随后返回 `Ok` 时不结算，输出丢弃；返回 `Err` 或 panic 时标记作废，按上表处理。持久模式经同一租约把记录写回 `Scheduled`、未开始的同一 attempt，due 推后 `delay`，再交还租约，`delay` 后由任一进程领取；不计重试也不计接管，唯一键与互斥键随记录保留，`UntilFinished` 的唯一键在推迟期间继续挡住同键提交，互斥键只在执行时占用；业务检查点照旧读回。显式内存模式在本进程以同一 attempt 排进重试队列。`delay` 超过 30 天返回 `TaskControlError::SnoozeTooLong`（400 `task_invalid_snooze`），推迟后的 due 不早于执行期限时两种模式都立即按 `DeadlineExceeded` 结算，不把记录与唯一键留到期限之后。可用的上下文与部署形态与业务检查点相同，其余上下文返回 `Unsupported`。推迟次数不设上限，条件长期不满足的 Task 由业务自己计数后返回错误。
 
 经 `IdempotencyKeyHeader` 提取的键按调用方加作用域：primary guard 已认证的请求为 `<guard>:<subject 字节数>:<subject>:<客户端键>`，匿名请求（含只在其他 guard 上登录的请求）为 `-:<客户端键>`；guard 名以小写字母开头，两类键不相交，匿名请求拼不出任何用户的键。键按用户隔离、不按租户隔离。全部匿名请求共享 `-:` 作用域：两个匿名客户端发出相同的键命中同一条记录，内容相同时拿回对方的 handle，内容不同时得到 `IdempotencyConflict`，所以匿名接口的客户端键要用 UUID v4 这类不可猜的随机值，需要隔离时先建立身份。handler 自己拼键时用 `IdempotencyKeyHeader::scope(ctx.request_context(), key)?`，与 extractor 同一格式。空值在提取时返回 400 `task_invalid_idempotency_key`，加前缀后的总长受 `MAX_IDEMPOTENCY_KEY_BYTES` 约束；primary guard 的认证存储不可用时提取与 `scope` 都返回 503 `authentication_unavailable`，不退化成匿名作用域。
 

@@ -21,7 +21,7 @@ fn runs(tag: u8) -> Vec<u32> {
         .collect()
 }
 
-/// 前 `snoozes` 次运行推迟自己；`fail` 时推迟后返回错误。
+/// 前 `snoozes` 次运行推迟 20ms，`usize::MAX` 时每次推迟一小时；`fail` 时推迟后返回错误。
 #[derive(Clone, Serialize, Deserialize)]
 struct Wait {
     tag: u8,
@@ -50,8 +50,12 @@ impl NormalTask for Wait {
         ));
         assert_eq!(too_long.unwrap_err().code(), "task_invalid_snooze");
         if ran <= self.snoozes {
-            ctx.snooze_for(Duration::from_millis(20))
-                .map_err(|error| error.to_string())?;
+            let delay = if self.snoozes == usize::MAX {
+                Duration::from_secs(3600)
+            } else {
+                Duration::from_millis(20)
+            };
+            ctx.snooze_for(delay).map_err(|error| error.to_string())?;
             if self.fail {
                 return Err("upstream refused".to_owned());
             }
@@ -90,5 +94,26 @@ async fn an_error_after_snooze_settles_as_a_failure() {
     };
     assert_eq!(error, "upstream refused");
     assert_eq!(runs(2), [0]);
+    service.shutdown().await.unwrap();
+}
+
+/// 推迟到执行期限之后时立即按期限结算，handler 不再运行。
+#[tokio::test]
+async fn a_snooze_past_the_deadline_settles_as_deadline_exceeded() {
+    let service = TaskService::new(TaskSettings::default()).unwrap();
+    service.register_normal::<Wait>().unwrap();
+    let task = Wait {
+        tag: 3,
+        snoozes: usize::MAX,
+        fail: false,
+    };
+    let handle = service
+        .submit(task)
+        .timeout(kxed_core::testing::UNTESTED_DEADLINE)
+        .await
+        .unwrap();
+    let outcome = handle.outcome().await.unwrap();
+    assert_eq!(outcome.as_ref(), &TaskOutcome::DeadlineExceeded);
+    assert_eq!(runs(3), [0]);
     service.shutdown().await.unwrap();
 }

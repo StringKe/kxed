@@ -190,7 +190,7 @@ handler 返回的业务错误按它的 `class()` 分类。缺省的 `AppErr` 按
 
 idempotent 档会让 handler 对外部系统的副作用可能执行多次。用 `ctx.delivery_key()` 去重：同一条记录的每次 attempt 拿到同一个键，提交带了 `.key(..)` 时就是它。
 
-处理大批数据时每做完一段写 `ctx.checkpoint(&offset).await?`，重试或换进程接管后 `ctx.last_checkpoint::<u64>()?` 读回最后一次写下的进度，从那里继续，写法见 [kxed-task 的业务检查点](../../capabilities/task/README.md#业务检查点)。外部条件还不满足（上游还没出账单）时写 `ctx.snooze_for(Duration::from_secs(600))?` 再返回 `Ok`：这次不结算，10 分钟后以同一 attempt 再跑，不计重试，至多推迟 30 天。
+处理大批数据时每做完一段写 `ctx.checkpoint(&offset).await?`，重试或换进程接管后 `ctx.last_checkpoint::<u64>()?` 读回最后一次写下的进度，从那里继续，写法见 [kxed-task 的业务检查点](../../capabilities/task/README.md#业务检查点)。外部条件还不满足（上游还没出账单）时写 `ctx.snooze_for(Duration::from_secs(600))?` 再返回 `Ok`：这次不结算，10 分钟后以同一 attempt 再跑，不计重试，至多推迟 30 天。两者在 N>1 下要求持久存储且不带 `.affinity(..)`，否则可能返回 `Unsupported`。
 
 ## Task 中间件
 

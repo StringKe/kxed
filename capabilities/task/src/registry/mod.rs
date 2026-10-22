@@ -54,6 +54,11 @@ pub(crate) trait ErasedRunner: Send + Sync {
         crate::MAX_TASK_INPUT_BYTES
     }
 
+    /// `TaskSpec::APP_MIDDLEWARE`：框架自己的 Task 不经过应用登记的中间件。
+    fn app_middleware(&self) -> bool {
+        true
+    }
+
     /// 声明的 `TaskSpec::SLOW_THRESHOLD`；`None` 时 attempt 按 `tasks.slow_threshold` 判定。
     fn slow_threshold(&self) -> Option<std::time::Duration> {
         None

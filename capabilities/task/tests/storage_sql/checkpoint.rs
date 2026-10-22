@@ -164,3 +164,50 @@ async fn a_snoozed_durable_attempt_reruns_with_the_same_attempt_and_its_checkpoi
     assert_eq!(*RUNS.lock().unwrap(), [(0, None), (0, Some(7))]);
     service.shutdown().await.unwrap();
 }
+
+/// 推迟一小时，执行期限只剩 `UNTESTED_DEADLINE`。
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+struct Overdue;
+
+impl kxed_task::TaskSpec for Overdue {
+    type Output = ();
+    type Error = String;
+    const KEY: u64 = 44_321;
+    const NAME: &'static str = "test.sql-snooze-overdue";
+    const MODE: kxed_task::TaskMode = kxed_task::TaskMode::Normal;
+    const MAX_ENCODED_INPUT_BYTES: usize = 64;
+    const MAX_ENCODED_RESULT_BYTES: usize = 128;
+}
+
+impl kxed_task::NormalTask for Overdue {
+    async fn run(self, ctx: &kxed_task::TaskCtx) -> Result<(), String> {
+        ctx.snooze_for(std::time::Duration::from_secs(3600))
+            .map_err(|error| error.to_string())
+    }
+}
+
+/// 持久模式下推迟到执行期限之后：立即按期限结算，记录不回到 Scheduled 挂着。
+#[tokio::test]
+async fn a_durable_snooze_past_the_deadline_settles_as_deadline_exceeded() {
+    use crate::service_support::{settings, settled};
+    let fixture = DatabaseFixture::new().await;
+    let store = std::sync::Arc::new(fixture.store.clone());
+    let service = kxed_task::TaskService::with_storage(settings(), Default::default(), store)
+        .await
+        .unwrap();
+    service.register_normal::<Overdue>().unwrap();
+    let handle = service
+        .submit(Overdue)
+        .max_result(128)
+        .timeout(kxed_core::testing::UNTESTED_DEADLINE)
+        .await
+        .unwrap();
+    let outcome = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, settled(&handle))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(outcome.as_ref(), &kxed_task::TaskOutcome::DeadlineExceeded);
+    let saved = fixture.store.get(handle.id()).await.unwrap().unwrap();
+    assert_eq!(saved.status, TaskStatus::DeadlineExceeded);
+    service.shutdown().await.unwrap();
+}

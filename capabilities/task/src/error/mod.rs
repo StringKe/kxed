@@ -148,7 +148,7 @@ pub enum TaskControlError {
     #[error("Task attempt lost its storage lease")]
     LeaseLost,
     /// 只有领取记录的进程里执行的 Normal Task 能写检查点或推迟自己；Map child、mapper、reducer 与转发到别的进程执行的 attempt 不能。
-    #[error("this Task context cannot write checkpoints or snooze: only a Normal Task attempt running in the process that claimed it can")]
+    #[error("checkpoint and snooze_for need the attempt to run in the process that holds it: this one is a Map child, mapper or reducer, or was forwarded to another process (a Task with .affinity(..), or the explicit in-memory mode with more than one process); use persistent Task storage without affinity for Tasks that checkpoint or snooze")]
     Unsupported,
     /// 读回的进度解不成调用方给的类型。
     #[error("Task checkpoint could not be decoded")]

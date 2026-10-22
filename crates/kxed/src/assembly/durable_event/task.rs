@@ -143,6 +143,7 @@ impl TaskSpec for DurableEventDelivery {
     const MAX_ENCODED_RESULT_BYTES: usize = 4 * FIELD_BYTES;
     const DEAD_LETTER: bool = true;
     const RETRY: RetryPolicy = RetryPolicy::at_least_once();
+    const APP_MIDDLEWARE: bool = false;
 
     fn call_failure(error: &DurableDeliveryError) -> Option<&(dyn CallFailure + 'static)> {
         Some(error)

@@ -120,3 +120,38 @@ async fn an_injected_sql_store_joins_the_caller_transaction() {
     .await;
     running.shutdown().await.expect("shutdown");
 }
+
+static WRAPPED: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+struct CountAttempts;
+
+impl kxed::task::TaskMiddleware for CountAttempts {
+    fn handle<'a>(
+        &'a self,
+        _ctx: &'a TaskCtx,
+        next: kxed::task::TaskNext<'a>,
+    ) -> kxed::task::TaskFuture<'a, std::result::Result<(), AppErr>> {
+        WRAPPED.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        next.run()
+    }
+}
+
+/// `#[on(E, durable)]` 的投递是框架自己的 Task，应用登记的 Task 中间件不包它。
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn durable_delivery_skips_app_task_middleware() {
+    let directory = tempfile::tempdir().expect("tempdir");
+    let log = directory.path().join("durable.log");
+    use_log(log.clone());
+    let running = app(&directory.path().join("tasks.sqlite"), None)
+        .task_middleware(CountAttempts)
+        .start()
+        .await
+        .expect("start");
+    running.app().emit(Audited { n: 900 }).await.expect("emit");
+    wait_for(&log, "both subscribers run", |log| {
+        count(log, "ledger", 900) == 1 && count(log, "mailer", 900) == 1
+    })
+    .await;
+    running.shutdown().await.expect("shutdown");
+    assert_eq!(WRAPPED.load(std::sync::atomic::Ordering::SeqCst), 0);
+}

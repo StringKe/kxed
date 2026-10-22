@@ -20,6 +20,25 @@ pub(super) fn attempt_control(work: &WorkItem) -> std::sync::Arc<AttemptControl>
     AttemptControl::new(work.attempt, limit, work.durable.clone(), saved)
 }
 
+/// handler 推迟自己后返回 `Ok`：推迟后已过执行期限时现在就按期限结算，不把记录与唯一键挂到期限之后；
+/// 持久模式写回失败时租约已撤销，交还前按登记的推迟检查点补写。
+pub(super) async fn snoozed(work: &WorkItem, delay: std::time::Duration) -> WorkerResult {
+    let due = Instant::now().checked_add(delay);
+    if work
+        .deadline
+        .is_some_and(|end| due.is_none_or(|due| due >= end))
+    {
+        return WorkerResult::AbsoluteDeadline;
+    }
+    match &work.durable {
+        Some(lease) => {
+            lease.retry(work.attempt, delay).await;
+            WorkerResult::Cancelled
+        }
+        None => WorkerResult::Snoozed(delay),
+    }
+}
+
 pub(super) fn dispatched(
     verdict: Verdict<Dispatched>,
     durable: bool,

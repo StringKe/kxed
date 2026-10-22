@@ -103,6 +103,7 @@ pub(in crate::runtime) fn run_worker(
             attempt_control: Some(control.clone()),
         };
         let runner = work.runner.clone();
+        let middleware = crate::middleware::for_runner(&middleware, runner.as_ref());
         let payload = work.payload.clone();
         let affinity = work.affinity.clone();
         let result_limit = work.result_limit;
@@ -187,14 +188,7 @@ pub(in crate::runtime) fn run_worker(
             }
         }
         if let Some(delay) = control.snoozed().filter(|_| result.succeeded()) {
-            result = match &work.durable {
-                // 写回失败时租约已撤销，交还前按登记的推迟检查点补写。
-                Some(lease) => {
-                    lease.retry(work.attempt, delay).await;
-                    WorkerResult::Cancelled
-                }
-                None => WorkerResult::Snoozed(delay),
-            };
+            result = outcome::snoozed(&work, delay).await;
         }
         let outcome = attempt_outcome(&result);
         if let Some(outcome) = outcome {

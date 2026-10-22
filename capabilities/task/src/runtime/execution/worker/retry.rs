@@ -70,10 +70,6 @@ pub(super) fn snooze(
         return;
     }
     let due = Instant::now() + delay;
-    if work.deadline.is_some_and(|deadline| due >= deadline) {
-        finish_deadline(shared, entry);
-        return;
-    }
     work.trace.retry_at(due);
     if entry.put_retry(work) {
         shared.push_retry(due, entry);

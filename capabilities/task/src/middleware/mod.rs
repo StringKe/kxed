@@ -32,6 +32,15 @@ pub trait TaskMiddleware: Send + Sync + 'static {
 
 pub(crate) type Chain = Arc<[Arc<dyn TaskMiddleware>]>;
 
+/// 框架自己的 Task（`TaskSpec::APP_MIDDLEWARE` 为 false）不经过应用中间件。
+pub(crate) fn for_runner(chain: &Chain, runner: &dyn crate::registry::ErasedRunner) -> Chain {
+    if runner.app_middleware() {
+        chain.clone()
+    } else {
+        Chain::default()
+    }
+}
+
 /// 链中剩下的中间件与 handler。`run` 在 handler 跑完后返回 `Ok(())`，handler 自己的成功或失败照常结算；
 /// 内层中间件返回的 `Err` 原样向外传。
 pub struct TaskNext<'a> {
