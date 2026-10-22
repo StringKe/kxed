@@ -1,4 +1,4 @@
-use kxed_core::plugin::{Plugin, PluginManager, ProcessLocalProbe};
+use kxed_core::plugin::{LifecyclePhase, Plugin, PluginManager, ProcessLocalProbe};
 use kxed_core::testing::PluginHarness;
 use kxed_core::{AppCtx, ConfigLoader, ConfigRepository, ProcessTopology};
 use kxed_plugin_object_store::object_store::path::Path;
@@ -152,7 +152,7 @@ async fn a_disk_that_cannot_open_rolls_back_the_disks_already_opened() {
     let ctx = AppCtx::new(manager.app_state());
     assert!(ctx.object_store().is_err());
     assert!(ctx.object_store_of("alpha").is_err());
-    manager.shutdown().await.unwrap();
+    assert_eq!(manager.lifecycle().phase(), LifecyclePhase::Failed);
 }
 
 /// `.env` 覆盖 `config/object_store.toml` 里同一个 disk 的键，文件里的其他键保留；环境变量的 `"true"` 按布尔读。
