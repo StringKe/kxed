@@ -196,8 +196,8 @@ pub fn is_valid_account_name(name: &str) -> bool {
         && !name.chars().any(|ch| ch.is_control() || invisible(ch))
 }
 
-/// 认证记录的 subject 对应的账户 id：参考实现、账户页面与 `FlyAccounts::actor_of` 都按这一条解析。只认规范十进制写法，
-/// `007`、`+7` 与 `-0` 不是账户，与 `#[tenant]` 的租户值同一口径；只做解析，不核对 viewer 的 guard。
+/// 只解析 subject、不核对 guard：按 viewer 取账户 id 时 service 写 [`super::GuardBinding::account_id_of`]，handler 写 `FlyAccounts::actor_of`。
+/// 只认规范十进制写法，`007`、`+7` 与 `-0` 不是账户，与 `#[tenant]` 的租户值同一口径；上面两条路径与账户页面都按这一条解析。
 pub fn account_id(subject: &str) -> Option<i64> {
     let id: i64 = subject.parse().ok()?;
     (id.to_string() == subject).then_some(id)

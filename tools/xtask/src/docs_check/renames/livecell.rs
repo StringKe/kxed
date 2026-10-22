@@ -325,4 +325,5 @@ pub(super) const RENAMES: &[(&str, &str, &str)] = &[
     ("SeaOrmAccountService::consume_recovery_code", "FlyTwoFactor::verify(challenge, code)", "fly-two-factor-shared-count"),
     ("SeaOrmAccountService::security_stamp", "FlyTwoFactor::verify(challenge, code)", "fly-two-factor-shared-count"),
     ("FlyActor::trusted", "FlyActor::trusted_unchecked", "fly-actor-trusted-unchecked"),
+    ("GuardBinding::accepts", "GuardBinding::account_id_of(&viewer)", "fly-manager-actor"),
 ];

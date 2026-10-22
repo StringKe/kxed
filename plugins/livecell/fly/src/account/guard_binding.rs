@@ -73,17 +73,8 @@ impl GuardBinding {
         }
     }
 
-    /// 绑定后只认这个 guard 的 viewer；从未绑定时不区分 guard（不经 `FlyAccounts` 的独立用法），全部撤回后一律拒绝。
-    pub fn accepts(&self, viewer: &Viewer) -> bool {
-        match &*self.0.lock().unwrap_or_else(PoisonError::into_inner) {
-            Binding::Never => true,
-            Binding::Bound(name, _) => viewer.guard() == Some(name.as_str()),
-            Binding::Released => false,
-        }
-    }
-
-    /// `viewer` 的账户 id：全部撤回后是 `Unavailable`（service 已随停机或回滚停用，不是无权），
-    /// 绑定了别的 guard 或 subject 不是账户 id 时是 `Denied`。
+    /// `viewer` 的账户 id，按 viewer 读写的唯一入口：从未绑定时不区分 guard（不经 `FlyAccounts` 的独立用法），
+    /// 全部撤回后是 `Unavailable`（service 已随停机或回滚停用，不是无权），绑定了别的 guard 或 subject 不是账户 id 时是 `Denied`。
     pub fn account_id_of(&self, viewer: &Viewer) -> Result<i64, AccountError> {
         match &*self.0.lock().unwrap_or_else(PoisonError::into_inner) {
             Binding::Released => return Err(AccountError::Unavailable),

@@ -112,7 +112,7 @@ curl --silent --output /dev/null --write-out '%{http_code}\n' --cookie cookies.t
 
 - 注册 `SeaOrmPlugin::new().migrate::<Migrator>(lock)`：它按 `database.url` 建连接池，按 `database.health_check_*` 探测，业务池占满时用复查池确认数据库仍能应答，连续失败达到阈值时 `/readyz` 返回 503，停机时按关停预算关池。`src/db/` 的 `Migrator` 先列 `SeaOrmAccountService::migrations()` 的账户表，再列订单表，服务进程启动时由 `SeaOrmPlugin` 在迁移锁下执行，规则见 [SeaORM plugin 的业务表迁移](../../plugins/seaorm/README.md#业务表迁移)。
 - `DemoSeeder` 用管理面写入种子租户、账户与成员关系，dave 的 TOTP 种子经 `import_totp` 导入。
-- 订单的 `Scope` 每次经 `FlyAccounts::member_role_of` 重新读取成员角色。
+- 订单的 `Scope` 每次经 `FlyAccounts::member_role_of` 重新读取成员角色，调用者的账户 id 经 `FlyAccounts::actor_of` 取得，两者都只认账户所属 guard 的 viewer。
 
 认证记录与 cookie session 由 `FlyAccountPlugin::seaorm` 存进同一个数据库，它在 start 时建 `kxed_auth_*` 与 `kxed_session_records` 表，表结构与过期清理见 [Session](../../plugins/session/README.md) 与 [认证合同](../../docs/AUTH.md#存储与生命周期)。
 

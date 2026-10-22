@@ -13616,6 +13616,7 @@ rg -n 'dropped_lines|KxedLogLinesDropped' -g '*.sh' -g '*.json' -g '*.yaml' -g '
 | `ManagerFacts` 的字段 actor 改名 `actor_role`，类型不变 | 构造 `ManagerFacts` 处改字段名 |
 | `GuardBinding` 绑定后全部撤回时 `accepts` 返回 `false`；从未绑定时仍不区分 guard。新增 `GuardBinding::account_id_of(&viewer) -> Result<i64, AccountError>`：先核对 guard 再解析 subject，不通过是 `Denied` | 自写 service 里先 `accepts` 再 `account_id(subject)` 的私有函数改为 `self.guard.account_id_of(viewer)`；停机或回滚之后还要直接用 service 按 viewer 读写的代码改为重新 start，或换一个未绑定的 service |
 | 全部撤回后 `GuardBinding::account_id_of` 返回 `AccountError::Unavailable`，经 `FlyAdmin` 与 `FlyAccounts` 是 503 `fly_account_unavailable`；绑定着别的 guard 时仍是 `Denied` | 按 `Denied` 判断「service 已停止」的代码改判 `Unavailable` |
+| 原名 GuardBinding::accepts 删除：只核对 guard 的入口让调用方各自解析 subject，`account_id_of` 是按 viewer 取账户 id 的唯一入口；`account_id(subject)` 的文档首句指向 `account_id_of` 与 `FlyAccounts::actor_of` | 自写 service 改为 `self.guard.account_id_of(viewer)?`；handler 与业务 service 里 `viewer.subject().and_then(account_id)` 改为 `accounts.actor_of(&viewer).await?.id()` |
 | 不经 `actor_of` 校验的构造器写明这一点，现名 `FlyActor::trusted_unchecked(id)`，见 [fly-actor-trusted-unchecked](#fly-actor-trusted-unchecked) | 按 `trusted_unchecked` 搜出每一处，确认 id 来自服务端数据，请求里的 id 改走 `actor_of(&viewer)` |
 
 ```bash

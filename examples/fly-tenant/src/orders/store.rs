@@ -5,7 +5,7 @@
 use super::entity::{self as order, Column};
 use crate::db::Db;
 use crate::roles::Roles;
-use kxed::plugins::livecell::fly::account::{account_id, TenantRoles};
+use kxed::plugins::livecell::fly::account::TenantRoles;
 use kxed::plugins::livecell::fly::seaorm::account::tables::{membership, user};
 use kxed::plugins::livecell::fly::seaorm::{ColumnRule, DataScope, SeaOrmStore, StoreError};
 use kxed::plugins::livecell::fly::{into_resource_error, ResourceError, ResourceErrorKind};
@@ -47,7 +47,7 @@ pub async fn scope(
     viewer: &Viewer,
 ) -> Result<Option<Scope>, ResourceError> {
     // 只有业务租户的角色能碰订单：运维租户的 `operator` 不在 `Roles` 里，运维租户因此不承载业务数据。
-    // `member_role_of` 只认账户所属 guard 的 viewer，有角色时 subject 就是这套账户的 id；`account_id` 只解析、不核对 guard。
+    // `member_role_of` 与 `actor_of` 只认账户所属 guard 的 viewer，有角色时 `actor_of` 就取得这套账户的调用者。
     let role = accounts
         .member_role_of(viewer)
         .await
@@ -57,12 +57,15 @@ pub async fn scope(
             .iter()
             .any(|known| known.name() == role.as_str())
     });
-    let user = viewer.subject().and_then(account_id);
-    let (Some(role), Some(user), Some(tenant)) = (business, user, viewer.tenant()) else {
+    let (Some(role), Some(tenant)) = (business, viewer.tenant()) else {
         return Ok(None);
     };
+    let actor = accounts
+        .actor_of(viewer)
+        .await
+        .map_err(into_resource_error)?;
     Ok(Some(Scope {
-        user,
+        user: actor.id(),
         tenant: tenant.to_owned(),
         admin: role == "admin",
     }))
