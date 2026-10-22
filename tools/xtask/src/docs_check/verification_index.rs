@@ -24,6 +24,11 @@ const PASS: &str = "PASS";
 const KNOWN_ISSUES: &str = "KNOWN-ISSUES.md#";
 /// 首列写 LEAK 的行是对个别用例的复跑，不是整个步骤的运行。
 const LEAK: &str = "LEAK";
+/// 索引一行各单元的文字（含行内代码，不含链接地址）合计的上限。
+pub const ROW_LIMIT: usize = 700;
+/// readme-consumer 局部运行的记录文件名后缀，及其所在小节标题里的词。
+const CONSUMER_SUFFIX: &str = "-readme-consumer.md";
+const CONSUMER_SECTION: &str = "readme-consumer";
 
 pub fn run(root: &Path, tracked: &Tracked) -> Result<Vec<String>> {
     let records: BTreeSet<String> = tracked
@@ -36,6 +41,8 @@ pub fn run(root: &Path, tracked: &Tracked) -> Result<Vec<String>> {
     if tracked.is_file(INDEX) {
         index = read(root, INDEX)?;
         failures.extend(unindexed(&index, &records));
+        failures.extend(long_rows(&index));
+        failures.extend(misplaced_consumer_runs(&index));
     }
     if tracked.is_file(MATRIX) {
         let matrix = read(root, MATRIX)?;
@@ -175,6 +182,39 @@ pub fn unindexed(index: &str, records: &BTreeSet<String>) -> Vec<String> {
         .filter(|name| !linked.contains(name.as_str()))
         .map(|name| format!("{INDEX}: {DIRECTORY}/{name} is not linked from the index; add a row for it under the section of its kind"))
         .collect()
+}
+
+/// 文字超过 [`ROW_LIMIT`] 的索引行。
+pub fn long_rows(index: &str) -> Vec<String> {
+    markdown::outline(index)
+        .tables
+        .iter()
+        .flat_map(|table| &table.rows)
+        .filter_map(|row| {
+            let length: usize = row.cells.iter().map(|cell| cell.text.chars().count()).sum();
+            (length > ROW_LIMIT).then(|| format!("{INDEX}:{}: an index row of {length} characters; keep rows within {ROW_LIMIT} to the revision, the topic and the PASS, FAIL and UNKNOWN counts, and leave the detail to the record", row.line))
+        })
+        .collect()
+}
+
+/// 不在 readme-consumer 小节里的 readme-consumer 局部运行记录。
+pub fn misplaced_consumer_runs(index: &str) -> Vec<String> {
+    let mut failures = Vec::new();
+    for table in markdown::outline(index).tables {
+        if table.section.contains(CONSUMER_SECTION) {
+            continue;
+        }
+        for row in &table.rows {
+            let linked = row.cells.iter().flat_map(|cell| &cell.links);
+            for target in linked
+                .map(|target| file_of(target))
+                .filter(|file| file.ends_with(CONSUMER_SUFFIX))
+            {
+                failures.push(format!("{INDEX}:{}: lists the readme-consumer run `{target}` under `{}`; move it to the section whose title names {CONSUMER_SECTION}", row.line, table.section));
+            }
+        }
+    }
+    failures
 }
 
 /// 故障矩阵链到的、不在 `docs/verification/` 下的记录。

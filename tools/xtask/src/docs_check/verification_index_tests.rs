@@ -1,4 +1,6 @@
-use super::verification_index::{missing, stale, unindexed, INDEX};
+use super::verification_index::{
+    long_rows, misplaced_consumer_runs, missing, stale, unindexed, INDEX, ROW_LIMIT,
+};
 use std::collections::{BTreeMap, BTreeSet};
 
 const FIRST: &str = "2026-10-16-aaaa1111-naming-h.md";
@@ -89,4 +91,26 @@ fn a_leak_rerun_of_single_cases_is_not_a_newer_run_of_the_step() {
         "| 能力 | Redis |\n| --- | --- |\n| Task（`task-kv`） | [PASS](verification/{SECOND}) |\n"
     );
     assert_eq!(stale(&matrix, &index(), &records), Vec::<String>::new());
+}
+
+#[test]
+fn an_index_row_over_the_limit_is_reported_and_one_at_the_limit_passes() {
+    let at = "字".repeat(ROW_LIMIT - 9);
+    let over = "字".repeat(ROW_LIMIT - 8);
+    let target = "x".repeat(900);
+    let index = format!("| 日期 | 代码身份 | 覆盖范围 |\n| --- | --- | --- |\n| [甲]({FIRST}) | `aaaa1111` | {at} |\n| [乙]({SECOND}#{target}) | `bbbb2222` | {over} |\n");
+    assert_eq!(
+        long_rows(&index),
+        [format!("{INDEX}:4: an index row of {} characters; keep rows within {ROW_LIMIT} to the revision, the topic and the PASS, FAIL and UNKNOWN counts, and leave the detail to the record", ROW_LIMIT + 1)]
+    );
+}
+
+#[test]
+fn readme_consumer_runs_belong_to_their_own_section() {
+    let consumer = "2026-10-22-aaaa1111-verify-all-readme-consumer.md";
+    let index = format!("## verify-all 运行\n\n| 记录 | 范围 |\n| --- | --- |\n| [完整]({FIRST}) | gate |\n| [局部]({consumer}) | readme-consumer |\n\n## readme-consumer 局部运行\n\n| 记录 | 范围 |\n| --- | --- |\n| [局部]({consumer}) | readme-consumer |\n");
+    assert_eq!(
+        misplaced_consumer_runs(&index),
+        [format!("{INDEX}:6: lists the readme-consumer run `{consumer}` under `verify-all 运行`; move it to the section whose title names readme-consumer")]
+    );
 }
