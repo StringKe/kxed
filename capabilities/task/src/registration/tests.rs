@@ -34,6 +34,41 @@ fn leak(declaration: TaskRegistration) -> &'static TaskRegistration {
     Box::leak(Box::new(declaration))
 }
 
+/// `routes` 只能把本 binary 的 Normal 声明（按主名）改投到 `default` 或某个声明用到的队列，其余都在预检与启动时失败。
+#[test]
+fn routes_must_name_a_normal_declaration_and_a_declared_queue() {
+    let reports = leak(TaskRegistration {
+        queue: "reports",
+        aliases: &["tests::Before"],
+        ..declaration(5101, "tests::Report", TaskMode::Normal)
+    });
+    let mail = leak(declaration(5102, "tests::Mail", TaskMode::Normal));
+    let map = leak(declaration(5103, "tests::Map", TaskMode::Map));
+    let tasks = Tasks::build([reports, mail, map]).unwrap();
+    let routed = |task: &str, queue: &str| {
+        let mut settings = crate::TaskSettings::default();
+        settings.routes.insert(task.to_owned(), queue.to_owned());
+        tasks.check_queues(&settings)
+    };
+    assert_eq!(routed("tests::Mail", "reports"), Ok(()));
+    assert_eq!(routed("tests::Report", "default"), Ok(()));
+    for (task, queue) in [
+        ("tests::Absent", "reports"),
+        ("tests::Before", "reports"),
+        ("tests::Map", "reports"),
+        ("tests::Mail", "reprots"),
+    ] {
+        assert_eq!(
+            routed(task, queue),
+            Err(TaskServiceError::UndeclaredRoute {
+                task: task.to_owned(),
+                queue: queue.to_owned(),
+            }),
+            "{task} -> {queue}"
+        );
+    }
+}
+
 #[test]
 fn declarations_are_ordered_independently_of_link_order() {
     let map = leak(declaration(5002, "tests::Map", TaskMode::Map));

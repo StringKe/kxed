@@ -1,10 +1,7 @@
 use crate::codec::PayloadError;
 use crate::graph::MapperExecution;
 use crate::runtime::Execution;
-use crate::{
-    MapReduceTask, MapTask, NormalTask, TaskCtx, TaskFuture, TaskMode, TaskSpec,
-    MIN_ENCODED_RESULT_BYTES,
-};
+use crate::{MapReduceTask, MapTask, NormalTask, TaskCtx, TaskFuture, TaskMode, TaskSpec};
 use bytes::Bytes;
 use kxed_core::FailureClass;
 use std::any::TypeId;
@@ -16,6 +13,7 @@ mod error;
 mod graph;
 mod hook;
 mod normal;
+mod routes;
 mod scope;
 mod stored;
 #[cfg(test)]
@@ -141,7 +139,7 @@ pub(crate) struct CronTarget {
 }
 
 #[derive(Default)]
-pub(crate) struct Registry(RwLock<HashMap<u64, Registration>>);
+pub(crate) struct Registry(RwLock<HashMap<u64, Registration>>, routes::Routes);
 
 impl Registry {
     pub(crate) fn stored_declarations(
@@ -165,7 +163,8 @@ impl Registry {
 
     pub fn register_normal<T: NormalTask>(&self) -> Result<(), TaskRegisterError> {
         validate_spec::<T>()?;
-        self.insert::<T>(TaskMode::Normal, Arc::new(NormalRunner::<T>(PhantomData)))
+        let runner = self.1.apply(T::NAME, Arc::new(NormalRunner::<T>(PhantomData)));
+        self.insert::<T>(TaskMode::Normal, runner)
     }
 
     pub fn register_map<T: MapTask>(&self) -> Result<(), TaskRegisterError> {
@@ -319,29 +318,5 @@ impl Registry {
             dead_letter: entry.dead_letter,
             failed_hook: entry.failed_hook,
         })
-    }
-
-    /// 远端执行也服从接收端声明的 schema 和容量，不能只依赖 coordinator 校验。
-    pub fn normal_runner_for(
-        &self,
-        kind: u64,
-        name: &str,
-        version: u32,
-        payload_bytes: usize,
-        result_limit: usize,
-    ) -> Result<Arc<dyn ErasedRunner>, crate::RemoteRejection> {
-        let entries = self.0.read().unwrap_or_else(|error| error.into_inner());
-        let entry = entries
-            .get(&kind)
-            .ok_or(crate::RemoteRejection::NoExecutor)?;
-        if entry.name != name
-            || entry.version != version
-            || entry.mode != TaskMode::Normal
-            || payload_bytes > entry.max_input_bytes
-            || !(MIN_ENCODED_RESULT_BYTES..=entry.max_result_bytes).contains(&result_limit)
-        {
-            return Err(crate::RemoteRejection::SchemaMismatch);
-        }
-        Ok(entry.runner.clone())
     }
 }

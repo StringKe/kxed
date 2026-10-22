@@ -140,6 +140,59 @@ mod tests {
         assert!(settings.queues.is_empty());
     }
 
+    fn routes(root: &std::path::Path, files: bool, dotenv: bool) -> Vec<(String, String)> {
+        let repository = ConfigLoader::testing()
+            .root(root)
+            .read_files(files)
+            .read_dotenv(dotenv)
+            .load()
+            .unwrap();
+        let settings = RuntimeConfig::from_repository(repository)
+            .unwrap()
+            .into_parts()
+            .task;
+        settings.routes.into_iter().collect()
+    }
+
+    /// `tasks.routes` 按默认值、`config/tasks.toml`、`KXED__` 环境变量的顺序覆盖；默认不改投。
+    #[test]
+    fn routes_follow_source_precedence() {
+        let root = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(root.path().join("config")).unwrap();
+        std::fs::write(
+            root.path().join("config/tasks.toml"),
+            "[routes]\nreport = \"bulk\"\n\"mail.send\" = \"mail\"\n",
+        )
+        .unwrap();
+        std::fs::write(
+            root.path().join(".env"),
+            "KXED__TASKS__ROUTES__REPORT=reports\n",
+        )
+        .unwrap();
+        let pair = |task: &str, queue: &str| (task.to_owned(), queue.to_owned());
+        assert!(routes(root.path(), false, false).is_empty());
+        assert_eq!(
+            routes(root.path(), true, false),
+            [pair("mail.send", "mail"), pair("report", "bulk")]
+        );
+        assert_eq!(
+            routes(root.path(), true, true),
+            [pair("mail.send", "mail"), pair("report", "reports")]
+        );
+    }
+
+    /// 目标队列名不合法时按公开键拒绝启动，错误不回显配置值。
+    #[test]
+    fn invalid_routes_fail_closed_without_echoing_values() {
+        for value in ["bad queue", ""] {
+            let error = rejection("tasks.routes.report", value);
+            assert!(error.contains("routes queue names must be"), "{error}");
+            if !value.is_empty() {
+                assert!(!error.contains(value), "{error}");
+            }
+        }
+    }
+
     /// 并发超过 `tasks.concurrency` 或为 0 时按公开键拒绝启动，错误不回显配置值。
     #[test]
     fn queue_concurrency_out_of_range_fails_closed_without_echoing_values() {

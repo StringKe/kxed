@@ -108,6 +108,34 @@ fn registration_beyond_the_store_declaration_limit_is_rejected() {
     assert!(registry.runner::<Overflow>().is_none());
 }
 
+/// `routes` 改投的声明连同别名条目一起由目标队列的 lane 领取，原队列不再领取它；没有改投的声明不受影响。
+#[test]
+fn routes_move_a_declaration_and_its_aliases_into_the_target_queue() {
+    let routes = std::collections::BTreeMap::from([(
+        Renamed::NAME.to_owned(),
+        "reports".to_owned(),
+    )]);
+    let registry = Registry::routed(&routes);
+    registry.register_normal::<Renamed>().unwrap();
+    registry.register_normal::<Last>().unwrap();
+    let mut routed: Vec<_> = registry
+        .queue_declarations("reports")
+        .into_iter()
+        .map(|stored| stored.name)
+        .collect();
+    routed.sort();
+    assert_eq!(routed, ["test.registry.previous", "test.registry.renamed"]);
+    let default: Vec<_> = registry
+        .queue_declarations(crate::DEFAULT_TASK_QUEUE)
+        .into_iter()
+        .map(|stored| stored.name)
+        .collect();
+    assert_eq!(default, [Last::NAME]);
+    let runner = registry.runner::<Renamed>().unwrap();
+    assert_eq!(runner.queue(), Some("reports"));
+    assert_eq!(runner.name(), Renamed::NAME);
+}
+
 /// 改名前写下的记录带旧名字与旧键：别名条目让它们仍能被领取，执行时落到改名后的主声明。
 #[test]
 fn an_alias_is_claimable_under_its_old_key_and_resolves_to_the_primary() {

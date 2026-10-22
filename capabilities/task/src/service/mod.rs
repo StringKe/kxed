@@ -154,10 +154,11 @@ impl TaskService {
         if let Some(activation) = activation {
             let _ = runtime.activation.set(activation);
         }
+        let registry = Arc::new(Registry::routed(&settings.routes));
         let service = Self {
             inner: Arc::new(ServiceInner {
                 settings,
-                registry: Arc::new(Registry::default()),
+                registry,
                 runtime,
                 control,
                 scheduler: Mutex::new(None),
@@ -248,12 +249,10 @@ impl TaskService {
     pub fn register_normal<T: NormalTask>(&self) -> Result<(), TaskRegisterError> {
         self.check_storage::<T>()?;
         self.inner.registry.register_normal::<T>()?;
-        if T::QUEUE != crate::DEFAULT_TASK_QUEUE {
-            let concurrency = self.inner.settings.queue_concurrency(T::QUEUE);
-            self.inner
-                .runtime
-                .queue_slots
-                .declare(T::QUEUE, concurrency);
+        let queue = self.inner.settings.routed_queue(T::NAME, T::QUEUE);
+        if queue != crate::DEFAULT_TASK_QUEUE {
+            let concurrency = self.inner.settings.queue_concurrency(queue);
+            self.inner.runtime.queue_slots.declare(queue, concurrency);
         }
         Ok(())
     }
@@ -330,6 +329,9 @@ pub enum TaskServiceError {
     /// 配置了却没有任何 `#[task(queue = ..)]` 用到的队列，多半是拼错了名字。
     #[error("tasks.queues configures queue `{0}`, but no #[task(queue = \"{0}\")] declares it; fix the name or remove the entry")]
     UndeclaredQueue(String),
+    /// `tasks.routes` 的声明名不是本 binary 的 Normal `#[task]`，或目标队列没有任何声明用到。
+    #[error("tasks.routes routes `{task}` to queue `{queue}`, but `{task}` must name a Normal #[task] in this binary and `{queue}` must be `default` or a queue some #[task(queue = \"..\")] declares; fix the entry or remove it")]
+    UndeclaredRoute { task: String, queue: String },
 }
 
 impl From<TaskSettingsError> for TaskServiceError {

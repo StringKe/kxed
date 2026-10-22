@@ -290,7 +290,7 @@ impl NormalTask for ExportReport {
 }
 ```
 
-声明过的队列自动存在，并发取 `tasks.queues.default_concurrency`。要单独限制某个队列时在 `config/tasks.toml` 写 `[queues.reports]` 与 `concurrency = 2`。配置了却没有任何声明的队列名会让启动失败，用来拦住拼写错误，键的写法见[配置参考](../CONFIGURATION.md)。
+声明过的队列自动存在，并发取 `tasks.queues.default_concurrency`。要单独限制某个队列时在 `config/tasks.toml` 写 `[queues.reports]` 与 `concurrency = 2`。配置了却没有任何声明的队列名会让启动失败，用来拦住拼写错误，键的写法见[配置参考](../CONFIGURATION.md)。不改代码把一个 Task 挪到 `default` 或另一个已声明的队列时，在同一文件写 `[routes]` 与 `ExportReport = "default"`，名字对不上声明同样启动失败。
 
 队列可以在运行中暂停与调整并发：`./app task queue pause reports --for 10m` 暂停 reports 队列十分钟，`./app task queue resume reports` 提前恢复，`./app task queue update reports --concurrency 2` 把每个进程上的并发改成 2，`--reset-concurrency` 撤销，`./app task queue list` 查看状态。两种控制都在一个轮询间隔内对共用 Task 存储的全部进程生效，正在执行的照常完成。
 

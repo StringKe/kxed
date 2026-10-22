@@ -147,12 +147,9 @@ impl TaskPlugin {
                 .map_err(|error| error.to_string())?;
         }
         tasks.warn_retention(self.durable());
-        if let Some(queue) = self.settings.undeclared_queue(&tasks.queues()) {
-            return Err(crate::TaskServiceError::UndeclaredQueue(queue.to_owned())
-                .to_string()
-                .into());
-        }
-        Ok(())
+        tasks
+            .check_queues(&self.settings)
+            .map_err(|error| error.to_string().into())
     }
 }
 

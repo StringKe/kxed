@@ -290,7 +290,7 @@ impl NormalTask for ExportReport {
 }
 ```
 
-A declared queue exists automatically with the concurrency of `tasks.queues.default_concurrency`. To limit one queue on its own, write `[queues.reports]` and `concurrency = 2` in `config/tasks.toml`. A configured queue name that no declaration uses fails startup, which catches spelling mistakes; the key forms are in the [configuration reference](../../CONFIGURATION.md).
+A declared queue exists automatically with the concurrency of `tasks.queues.default_concurrency`. To limit one queue on its own, write `[queues.reports]` and `concurrency = 2` in `config/tasks.toml`. A configured queue name that no declaration uses fails startup, which catches spelling mistakes; the key forms are in the [configuration reference](../../CONFIGURATION.md). To move a Task to `default` or another declared queue without changing code, write `[routes]` and `ExportReport = "default"` in the same file; a name that matches no declaration fails startup as well.
 
 A queue can be paused and resized while running: `./app task queue pause reports --for 10m` pauses the reports queue for ten minutes, `./app task queue resume reports` resumes it early, `./app task queue update reports --concurrency 2` sets the concurrency in each process to 2 and `--reset-concurrency` drops it, and `./app task queue list` shows the state. Both controls reach every process sharing the Task storage within one poll interval; Tasks already running finish.
 

@@ -198,7 +198,7 @@ kxed 文档里反复出现的术语在这里各给一两句定义和主文档位
 | 对象存储本机目录 | `object-store` feature 的本机目录后端，对应 Laravel 的 `local` disk：配置 `object_store.local.root` 后对象存进这个目录，handler 照样经 `ctx.object_store()?` 读写。它是进程内数据面，多进程只有目录是全部进程共享的挂载时才能用，并要列进 `fabric.allow_process_local` | [object-store README 的本机目录与内存存储](../plugins/object-store/README.md#本机目录与内存存储)，扩容见 [SCALING](SCALING.md#扩容前后对照) |
 | 对象存储镜像 | 具名 disk 的 `mirror_to`：写入先落本 disk 再同步写到目标 disk，读只走本 disk，对应 Rails Active Storage 的 mirror；`ObjectStoreMirrorPolicy`（`mirror_policy`）选镜像写失败时 `fail`（缺省，`ObjectStoreError::Mirror`，500 `object_store_mirror_failed`）或 `warn`（只写 warn），主存储都不回滚，失败计入 `kxed_object_store_mirror_failure_total{disk}` | [object-store README 的镜像](../plugins/object-store/README.md#镜像) |
 | 对象存储具名 disk | `object-store` feature 里缺省存储之外的具名存储，对应 Laravel 的 `Storage::disk(..)`：`object_store.disks.<name>.*` 写与缺省存储同一组 `s3` 或 `local` 键，外加把 key 放进前缀的 `prefix` 与拒绝写入的 `read_only`，handler 用 `ctx.object_store_of(name)?` 取；`object_store.default` 让 `ctx.object_store()?` 改取某个 disk。只读 disk 的写入返回 `ObjectStoreError::ReadOnly`（500 `object_store_write_forbidden`） | [object-store README 的具名存储](../plugins/object-store/README.md#具名存储) |
-| 队列分组（queue） | `#[task(queue = "..")]` 把一类 Normal Task 的本进程并发限制在该队列的并发之内，名额用尽时其他队列照常执行；声明即存在，不需要配置。`tasks.queues.<name>` 的一组设置是 `QueueSettings`（`concurrency` 与 `consume`），`TaskService::queue_states` 给出每个队列的 `QueueState`（共享控制行的暂停与并发覆盖、本进程的 `consume` 与 `running`），运行期暂停与改并发失败是 `QueueControlError` | [SPEC 第 7.11 节](SPEC.md#711-死信优先级与队列分组) |
+| 队列分组（queue） | `#[task(queue = "..")]` 把一类 Normal Task 的本进程并发限制在该队列的并发之内，名额用尽时其他队列照常执行；声明即存在，不需要配置；配置 `tasks.routes.<task>` 把一个 Normal Task 改投到另一个已声明的队列。`tasks.queues.<name>` 的一组设置是 `QueueSettings`（`concurrency` 与 `consume`），`TaskService::queue_states` 给出每个队列的 `QueueState`（共享控制行的暂停与并发覆盖、本进程的 `consume` 与 `running`），运行期暂停与改并发失败是 `QueueControlError` | [SPEC 第 7.11 节](SPEC.md#711-死信优先级与队列分组) |
 | 具名监听 | `App::tcp(name, TcpService)` 与 `App::udp(name, UdpService)` 注册的业务 TCP、UDP listener，地址取 `server.tcp.listeners.<name>.bind` 与 `server.udp.listeners.<name>.bind`。`TcpService` 带连接 handler、分帧 codec、帧长上限与可选地址，handler 收到的一条连接是 `Tcp`，UDP 一个数据报的收发面是 `Udp`，都在 `kxed::net` | [SPEC 第 3 节](SPEC.md#3-app-组合根) |
 | 角色与权限 | `Grants` 的两类名字：角色精确匹配；权限 `*` 覆盖全部，以 `.*` 结尾的覆盖该前缀下的权限。handler 用 `require_role`、`require_permission` 判定，缺少时 403 `forbidden`；按 URL 路径与 HTTP method 的策略由 `AuthorizationPlugin` 裁决 | [AUTH 角色与权限](AUTH.md#角色与权限) |
 | <a id="db-identity"></a>库身份 | 事务内写入前判定调用方事务与目标表是否在同一个库的依据，Task 的 `.within`、auth 与 Fly 的 `*_within` 方法共用同一比法，各后端的比对项见链接的 Task 存储文档 | [Task 存储的事务内接纳](../capabilities/task/STORAGE.md#事务内接纳)，取不到身份时的结局见 [排查表](guide/troubleshooting.md) |
@@ -572,11 +572,12 @@ Fly 的 `kxed::plugins::livecell::fly::ops` 另有 `DeadLetter` 与 `DeadLetterP
 
 ### routes
 
-三者名字相同，按写法区分：方法调用、`./app` 之后的命令与带 `!` 的宏。
+四者名字相同，按写法区分：方法调用、`./app` 之后的命令、带 `!` 的宏与 `tasks.` 开头的配置键。
 
 - `App::routes(|router| ..)`：注册业务 HTTP 路由的入口，闭包拿到 `Router`。见 [HTTP 路由教程](guide/02-http.md)。
 - `./app routes`：应用 binary 自带的离线命令，列出应用注册的 HTTP 方法与路径。见 [内建命令](guide/09-commands.md#内建命令)。
 - `routes!(..)`：`openapi` feature 的宏，收集同一路径上带 `#[utoipa::path]` 的 handler，交给 `router.api(..)` 同时挂路由与进文档。条目是「OpenApiPlugin、Router::api」。
+- `tasks.routes`：Task 配置，按声明名把 Normal Task 改投到另一个已声明的队列，与 HTTP 路由无关。条目是「队列分组（queue）」。
 
 ### scheme
 

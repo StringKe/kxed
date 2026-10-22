@@ -1,7 +1,8 @@
-use super::Registry;
+use super::{ErasedRunner, Registry};
 use crate::durable::graph::capacity::{accepts, reservation};
 use crate::storage::{ClaimLimit, StoredTaskType};
-use crate::{TaskMode, TaskSettings};
+use crate::{TaskMode, TaskSettings, MIN_ENCODED_RESULT_BYTES};
+use std::sync::Arc;
 
 impl Registry {
     pub(crate) fn stored_graph_claim(
@@ -57,6 +58,30 @@ impl Registry {
                 version: entry.version,
             })
             .collect()
+    }
+
+    /// 远端执行也服从接收端声明的 schema 和容量，不能只依赖 coordinator 校验。
+    pub fn normal_runner_for(
+        &self,
+        kind: u64,
+        name: &str,
+        version: u32,
+        payload_bytes: usize,
+        result_limit: usize,
+    ) -> Result<Arc<dyn ErasedRunner>, crate::RemoteRejection> {
+        let entries = self.0.read().unwrap_or_else(|error| error.into_inner());
+        let entry = entries
+            .get(&kind)
+            .ok_or(crate::RemoteRejection::NoExecutor)?;
+        if entry.name != name
+            || entry.version != version
+            || entry.mode != TaskMode::Normal
+            || payload_bytes > entry.max_input_bytes
+            || !(MIN_ENCODED_RESULT_BYTES..=entry.max_result_bytes).contains(&result_limit)
+        {
+            return Err(crate::RemoteRejection::SchemaMismatch);
+        }
+        Ok(entry.runner.clone())
     }
 
     /// `declarations` 里声明了限速或全局并发的那些，按主名分组：别名记录与主名共用一份限额。

@@ -32,6 +32,7 @@ pub(crate) struct TasksConfig {
     storage: StorageSection,
     map: MapSection,
     queues: queues::QueuesSection,
+    routes: std::collections::BTreeMap<String, String>,
     #[serde(with = "humantime_serde")]
     admission_timeout: Duration,
     /// 未配置时取 1s 与 `storage.lease_duration / 3` 中较小者，只调短租期的部署不必同时改它。
@@ -165,6 +166,7 @@ impl TasksConfig {
         settings.storage_poll_interval = self.storage.poll_interval();
         settings.storage_startup_timeout = self.storage.startup_timeout;
         queues::apply(&self.queues, &mut settings);
+        settings.routes = self.routes.clone();
         // 公开上限比运行期自洽约束更严，先报它才能给出 kxed 承诺的那个数字。
         self.validate_public_limits()?;
         validate_task_settings(&settings)?;
@@ -260,6 +262,7 @@ impl ConfigSection for TasksConfig {
             "remote_execute_timeout": "5s",
             "slow_threshold": "0s",
             "queues": {},
+            "routes": {},
             "storage": storage::defaults()
         })
     }

@@ -1,5 +1,5 @@
 use crate::task_id::{key_of, RESERVED_TASK_KEY_MAX};
-use crate::{TaskMode, TaskRegisterError, TaskService};
+use crate::{TaskMode, TaskRegisterError, TaskService, TaskServiceError};
 use std::collections::HashMap;
 use std::sync::LazyLock;
 
@@ -104,6 +104,27 @@ impl Tasks {
         queues.sort_unstable();
         queues.dedup();
         queues
+    }
+
+    /// 配置的队列与 `routes` 都要对上声明：拼错的队列名、不存在或不是 Normal 的 Task 名、没有声明的目标队列，预检与启动给出同一个错误。
+    pub fn check_queues(&self, settings: &crate::TaskSettings) -> Result<(), TaskServiceError> {
+        let queues = self.queues();
+        if let Some(queue) = settings.undeclared_queue(&queues) {
+            return Err(TaskServiceError::UndeclaredQueue(queue.to_owned()));
+        }
+        for (task, queue) in &settings.routes {
+            let normal = self.get_by_name(task).is_some_and(|declaration| {
+                declaration.name == task && declaration.mode == TaskMode::Normal
+            });
+            let declared = queue == crate::DEFAULT_TASK_QUEUE || queues.contains(&queue.as_str());
+            if !normal || !declared {
+                return Err(TaskServiceError::UndeclaredRoute {
+                    task: task.clone(),
+                    queue: queue.clone(),
+                });
+            }
+        }
+        Ok(())
     }
 
     /// 声明了重试的 Normal Task 里失败后留不住或重试不到的那些；`durable` 为 false 时死信本就不可用，不算缺失。

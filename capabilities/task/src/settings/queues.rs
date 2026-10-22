@@ -85,7 +85,37 @@ impl TaskSettings {
                 "must be in 1..=concurrency",
             ));
         }
+        self.validate_routes()
+    }
+
+    /// 名字与条数在这里判定；声明名与队列是否都有 `#[task]` 声明由预检与启动对照注册表判定。
+    fn validate_routes(&self) -> Result<(), TaskSettingsError> {
+        if self.routes.len() > crate::storage::MAX_STORE_DECLARATIONS {
+            return Err(TaskSettingsError::bound(
+                "routes",
+                "must not route more than 1024 Tasks",
+            ));
+        }
+        for (task, queue) in &self.routes {
+            if task.is_empty() || task.len() > 256 || task.bytes().any(|byte| byte.is_ascii_whitespace()) {
+                return Err(TaskSettingsError::bound(
+                    "routes",
+                    "Task names must be 1..=256 bytes without whitespace",
+                ));
+            }
+            if !valid_queue_name(queue) {
+                return Err(TaskSettingsError::bound(
+                    "routes",
+                    "queue names must be 1..=64 ASCII letters, digits, '-', '_' or '.'",
+                ));
+            }
+        }
         Ok(())
+    }
+
+    /// `name` 的有效队列：`routes` 里有就取它，否则取声明的 `declared`。
+    pub(crate) fn routed_queue<'a>(&'a self, name: &str, declared: &'a str) -> &'a str {
+        self.routes.get(name).map_or(declared, String::as_str)
     }
 
     /// 显式配置的队列；未配置时返回 `None`，并发见 [`Self::queue_concurrency`]。

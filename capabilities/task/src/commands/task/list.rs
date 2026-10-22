@@ -33,11 +33,13 @@ impl Command for TaskList {
         if self.foreign_format {
             return Ok(foreign_table(service(ctx)?.as_ref()).await?.into());
         }
-        let backlog = service(ctx)?.backlog().await?;
+        let service = service(ctx)?;
+        let backlog = service.backlog().await?;
         let declared: Vec<&'static TaskRegistration> = crate::validate_registry()
             .map(|tasks| tasks.iter().collect())
             .unwrap_or_default();
-        let (table, unfinished) = backlog_table(&declared, backlog, self.name.as_deref())?;
+        let routes = &service.settings().routes;
+        let (table, unfinished) = backlog_table(&declared, routes, backlog, self.name.as_deref())?;
         Ok(above_max(table, unfinished, self.max))
     }
 }
@@ -53,9 +55,11 @@ pub(in crate::commands) fn above_max(table: Table, unfinished: u64, max: Option<
     }
 }
 
-/// 别名名下的记录仍由当前声明领取，计入当前声明那一行。另返回所列各行 `unfinished` 之和，`--max` 按它判断。
+/// 别名名下的记录仍由当前声明领取，计入当前声明那一行；`queue` 列是 `tasks.routes` 改投后的队列。
+/// 另返回所列各行 `unfinished` 之和，`--max` 按它判断。
 pub(in crate::commands) fn backlog_table(
     declared: &[&'static TaskRegistration],
+    routes: &std::collections::BTreeMap<String, String>,
     backlog: Vec<TaskBacklog>,
     only: Option<&str>,
 ) -> Result<(Table, u64), AppErr> {
@@ -107,7 +111,10 @@ pub(in crate::commands) fn backlog_table(
         table.push((
             counts.name,
             declaration.map_or("undeclared", |declaration| mode(declaration.mode)),
-            Cell::opt(declaration.map(|declaration| declaration.queue)),
+            Cell::opt(declaration.map(|declaration| {
+                let routed = routes.get(declaration.name).filter(|_| declaration.mode == crate::TaskMode::Normal);
+                routed.map_or(declaration.queue, String::as_str)
+            })),
             Cell::opt(declaration.map(|declaration| declaration.version)),
             counts.scheduled,
             counts.queued,

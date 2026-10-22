@@ -72,7 +72,7 @@ fn task_list_folds_alias_records_into_the_declaration_and_flags_unclaimed_names(
         backlog("Report", 0, 3),
         backlog("Removed", 4, 0),
     ];
-    let (table, unfinished) = backlog_table(&declared, counts.clone(), None).unwrap();
+    let (table, unfinished) = backlog_table(&declared, &Default::default(),counts.clone(), None).unwrap();
     assert_eq!(unfinished, 10);
     assert_eq!(
         table.to_json(),
@@ -82,18 +82,26 @@ fn task_list_folds_alias_records_into_the_declaration_and_flags_unclaimed_names(
             {"name": "Removed", "mode": "undeclared", "queue": null, "version": null, "scheduled": 0, "queued": 4, "running": 0, "waiting": 0, "unfinished": 4},
         ])
     );
-    let (by_alias, _) = backlog_table(&declared, Vec::new(), Some("ChargeCard")).unwrap();
+    let (by_alias, _) = backlog_table(&declared, &Default::default(),Vec::new(), Some("ChargeCard")).unwrap();
     assert_eq!(by_alias.rows().len(), 1);
     assert_eq!(by_alias.rows()[0][0].text(), "Charge");
-    let (undeclared, _) = backlog_table(&declared, counts, Some("Removed")).unwrap();
+    let (undeclared, _) = backlog_table(&declared, &Default::default(),counts, Some("Removed")).unwrap();
     assert_eq!(undeclared.rows()[0][1].text(), "undeclared");
+}
+
+/// `tasks.routes` 改投的 Normal Task 在 `queue` 列显示改投后的队列。
+#[test]
+fn task_list_queue_follows_routes() {
+    let routes = std::collections::BTreeMap::from([("Charge".to_owned(), "bulk".to_owned())]);
+    let (table, _) = backlog_table(&[&CHARGE], &routes, Vec::new(), None).unwrap();
+    assert_eq!(table.rows()[0][2].text(), "bulk");
 }
 
 /// `--max` 只看所选声明折叠别名后的 `unfinished`：超过时表照常给出、以 1 退出，等于或低于阈值照常成功，JSON 文档不变。
 #[test]
 fn task_list_max_fails_only_when_the_declaration_is_above_it() {
     let counts = vec![backlog("Charge", 2, 0), backlog("ChargeCard", 1, 0)];
-    let (table, unfinished) = backlog_table(&[&CHARGE], counts, Some("Charge")).unwrap();
+    let (table, unfinished) = backlog_table(&[&CHARGE], &Default::default(), counts, Some("Charge")).unwrap();
     assert_eq!(unfinished, 3);
     let document = table.to_json();
     for (max, failed) in [
@@ -122,7 +130,7 @@ fn task_list_max_fails_only_when_the_declaration_is_above_it() {
 /// 写错的名字是用法错误并列出声明，不是一张空表。
 #[test]
 fn task_list_rejects_a_name_no_declaration_or_record_has() {
-    let error = backlog_table(&[&CHARGE, &REPORT], Vec::new(), Some("Chrage")).unwrap_err();
+    let error = backlog_table(&[&CHARGE, &REPORT], &Default::default(), Vec::new(), Some("Chrage")).unwrap_err();
     assert_eq!(error.code(), Some(USAGE_CODE));
     let message = error.to_string();
     assert!(message.contains("Chrage"), "{message}");
