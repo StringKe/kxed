@@ -22,10 +22,12 @@ impl TaskService {
             options,
             timing,
             payload,
+            identity,
             ..
         } = self.prepare(&task, InstanceTrigger::Now, options)?;
         let actor = kxed_core::audit::current_actor();
-        let admission = self.stored_admission::<U>(payload, &timing, &options, actor)?;
+        let admission =
+            self.stored_admission::<U>((payload, &identity), &timing, &options, actor)?;
         Ok(Follower::new(U::MODE, admission))
     }
 }

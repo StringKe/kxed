@@ -18,6 +18,7 @@ mod dead_letter;
 mod dead_letter_failure;
 mod dead_letter_replay;
 mod encrypted;
+mod encrypted_graph;
 mod exclusive_map;
 mod faults;
 mod followers;

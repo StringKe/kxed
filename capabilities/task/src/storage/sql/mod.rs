@@ -12,6 +12,7 @@ use std::time::Duration;
 mod acquire;
 mod admission;
 mod audit;
+mod batch;
 mod census;
 mod checkpoint;
 mod claim;

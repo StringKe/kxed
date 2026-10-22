@@ -42,16 +42,25 @@ impl SqlTaskStore {
         let query = self
             .select()
             .and_where(Expr::col((TABLE, "name")).eq(name))
-            .and_where(Expr::col((TABLE, "state")).lt(record::UNFINISHED_STATES.end))
+            .and_where(Expr::cust(schema::PENDING))
             .order_by((TABLE, "id"), Order::Asc)
             .to_owned();
-        self.database
+        let rows = self
+            .database
             .query_all_raw(self.limited(&query, limit as u64))
             .await
-            .map_err(|error| self.acquire_or_unavailable(error))?
+            .map_err(|error| self.acquire_or_unavailable(error))?;
+        // 别的版本写下、本版本读不懂的行只跳过：一行读不出不该让整次扫描失败。
+        let total = rows.len();
+        let records: Vec<StoredTask> = rows
             .into_iter()
-            .map(|row| record::decode(row, self.audit))
-            .collect()
+            .filter_map(|row| record::decode(row, self.audit).ok())
+            .collect();
+        if records.len() < total {
+            let skipped = total - records.len();
+            tracing::warn!(skipped, "unfinished Task records this binary cannot read were skipped while listing them by name");
+        }
+        Ok(records)
     }
 }
 

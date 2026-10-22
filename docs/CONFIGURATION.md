@@ -185,6 +185,7 @@ plugin 配置错误按能否脱离实例判定分三处：
 | `app.key`、`app.previous_keys`、`app.url` | 一台进程签发的 token、签名 URL、加密值与 cookie 在另一台验不过、解不开 |
 | `tasks.storage.namespace` | 进程各自看不到对方提交的 Task |
 | `tasks.cron.misfire_grace` | `CronMisfire::Skip` 的计划由哪个进程推进，就按哪个进程的宽限期决定落后的 occurrence 是否触发 |
+| `tasks.routes.*` | 同一个 Task 在不同进程进不同队列，暂停与并发控制只管住一部分进程 |
 | `dispatch.timeout` | 执行侧按本机值截断，调用方的期限语义漂移 |
 | `presence.single_connection` | 只在部分进程上关闭被顶替的旧连接 |
 | `presence.max_owner_routes` | 接收端按本机上限拒收对端快照 |
@@ -470,7 +471,7 @@ current="$(KXED_CREDENTIALS_KEY="$OLD_KEY" ./app --env production credentials sh
 | `tasks.queues.default_concurrency` | `KXED__TASKS__QUEUES__DEFAULT_CONCURRENCY` | 未设置时跟随 `tasks.concurrency`；显式值范围 1..=`tasks.concurrency`。`#[task(queue = "..")]` 声明过的队列不需要配置就存在，没在 `tasks.queues.<name>` 单独配置的队列（`default` 除外）取这个并发；`default` 队列未单独配置时只受 `tasks.concurrency` 约束。越界时报 `tasks: queues.default_concurrency must be in 1..=concurrency` |
 | `tasks.queues.<name>.concurrency` | `KXED__TASKS__QUEUES__<NAME>__CONCURRENCY` | 写了这个队列时必填，范围 1..=`tasks.concurrency`；同队列的 Normal Task 在本进程同时执行的上限，只用来改并发，不写时取 `tasks.queues.default_concurrency`。配置了却没有任何 `#[task(queue = "..")]` 声明的队列名（`default` 除外）启动失败，用来拦拼写错误。最多 16 个。环境变量名一律大写，例如 `KXED__TASKS__QUEUES__REPORTS__CONCURRENCY`，加载时整个键转成小写再匹配，所以含大写字母或 `.`（`.` 会被当成层级分隔）的队列名只能写在配置文件里；含 `-` 的变量名 shell 无法 `export`，只能经 Compose 或 Kubernetes 的 env 设置。只用小写字母、数字与 `_` 命名的队列在各种来源里都能配置。越界时的报错文本为 `tasks: queues concurrency must be in 1..=concurrency`，不回显取值 |
 | `tasks.queues.<name>.consume` | `KXED__TASKS__QUEUES__<NAME>__CONSUME` | `true`；`false` 时本进程不从存储领取该队列，本机提交与入站远端执行仍受该队列的并发约束 |
-| `tasks.routes.<task>` | `KXED__TASKS__ROUTES__<TASK>` | 空表；值是队列名，把声明名为 `<task>` 的 Normal Task 改投到这个队列，覆盖 `#[task(queue = "..")]`，本进程按改投后的队列领取、计并发与暂停。目标必须是 `default` 或某个 `#[task(queue = "..")]` 声明过的队列，`<task>` 必须是本 binary 的 Normal `#[task]` 主名（别名不行），否则 `config check` 与启动都以 `TaskServiceError::UndeclaredRoute` 失败，报错写出声明名与队列名；队列名不合法（规则同 `tasks.queues`）时在读取配置时按键 `routes` 报错，不回显取值。最多 1024 条。环境变量名加载时整个转成小写，含大写字母或 `.` 的声明名只能写在配置文件里。共用 Task 存储的进程应配同一份 |
+| `tasks.routes.<task>` | `KXED__TASKS__ROUTES__<TASK>` | 空表；值是队列名，把声明名为 `<task>` 的 Normal Task 改投到这个队列，覆盖 `#[task(queue = "..")]`，本进程按改投后的队列领取、计并发与暂停。目标必须是 `default` 或某个 `#[task(queue = "..")]` 声明过的队列，`<task>` 必须是本 binary 的 Normal `#[task]` 主名（别名不行），否则 `config check` 与启动都以 `TaskServiceError::UndeclaredRoute` 失败，报错写出声明名与队列名；队列名不合法（规则同 `tasks.queues`）时在读取配置时按键 `routes` 报错，不回显取值。最多 1024 条。环境变量名加载时整个转成小写，含大写字母或 `.` 的声明名只能写在配置文件里。集群一致键，见[集群一致键](#集群一致键) |
 | `fabric.allow_process_local` | `KXED__FABRIC__ALLOW_PROCESS_LOCAL` | `[]`；列表或逗号文本，合法名字为 `session`、`cache`、`rate_limit`、`task_storage`、`search`、`auth`、`object_store`，未知名字启动失败并列出合法名。列出的进程内实现在集群里照常启动，运行期加入集群也不写 warn、不置 degraded gauge；没列出的在启动时已在集群中（配置了 `fabric.seeds`）的进程里启动失败，运行期才被加入集群时写一次 warn 并把对应 gauge 置 1（`search`、`auth` 与 `object_store` 只写 warn，没有 gauge），不摘 readiness。各项判据见 [SPEC 第 3.2 节](SPEC.md#32-官方插件和请求-pipeline) |
 | `fabric.cluster.id` | `KXED__FABRIC__CLUSTER__ID` | `kxed`；集群名，只有取值相同的进程互相入网 |
 | `fabric.cluster.bind` | `KXED__FABRIC__CLUSTER__BIND` | 空：没有 `fabric.seeds` 时取 `127.0.0.1:0`（内核分配端口），有 seeds 时取 `127.0.0.1:7900` |

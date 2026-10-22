@@ -72,7 +72,11 @@ pub(crate) trait ErasedRunner: Send + Sync {
         None
     }
 
-    fn restore_reducer(&self, _state: &[u8]) -> Result<Box<dyn ErasedReducer>, PayloadError> {
+    fn restore_reducer(
+        &self,
+        _app: &kxed_core::AppCtx,
+        _state: &[u8],
+    ) -> Result<Box<dyn ErasedReducer>, PayloadError> {
         Err(PayloadError::Invalid)
     }
 
@@ -97,7 +101,8 @@ pub(crate) trait ErasedRunner: Send + Sync {
 }
 
 pub(crate) trait ErasedReducer: Send {
-    fn snapshot(&self, limit: usize) -> Result<Bytes, PayloadError>;
+    /// 写进 `checkpoint_graph_map` 的 reducer 状态；加密声明的状态同输入一样加密。
+    fn snapshot(&self, app: &kxed_core::AppCtx, limit: usize) -> Result<Bytes, PayloadError>;
 
     fn execute(
         self: Box<Self>,

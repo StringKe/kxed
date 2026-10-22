@@ -71,21 +71,23 @@ impl TaskService {
                     ));
                 }
                 // 未认领的 format 2 旧记录要先认领，否则之后同 id 的另一种写法会把它改成不同语义。
-                if legacy.as_ref() != Some(&record.admission.input) {
-                    if Template::decode(&record.admission.input)
-                        .is_ok_and(|stored| template.is_same_plan(&stored))
-                    {
-                        return Ok(self.stored_cron_handle(record));
-                    }
+                let stored = &record.admission.input;
+                claimed = Some((record.incarnation, record.next_due_unix_ms));
+                if legacy.as_ref() == Some(stored) {
+                    // 触发集合不变的认领沿用旧游标，停机期间的积压照常补跑；改为 crontab 语义的认领从现在重新起算。
+                    resume = record
+                        .next_due_unix_ms
+                        .filter(|_| template.fires_like_legacy());
+                } else if self.same_plan_opened::<T>(&mut template, &plain, stored) {
+                    return Ok(self.stored_cron_handle(record));
+                } else if self.sealed_unreadable::<T>(stored) {
+                    // 加密模板的旧 key 已移出配置：这份模板再也解不开，同 id 的新登记接替它并沿用游标。
+                    resume = record.next_due_unix_ms;
+                } else {
                     return Err(CronScheduleError::Storage(
                         TaskStoreError::IdempotencyConflict,
                     ));
                 }
-                claimed = Some((record.incarnation, record.next_due_unix_ms));
-                // 触发集合不变的认领沿用旧游标，停机期间的积压照常补跑；改为 crontab 语义的认领从现在重新起算。
-                resume = record
-                    .next_due_unix_ms
-                    .filter(|_| template.fires_like_legacy());
             }
             let now = tokio::time::timeout_at(deadline, durable.store.clock_unix_ms())
                 .await
@@ -121,11 +123,16 @@ impl TaskService {
                         None => continue,
                     }
                 }
-                None => tokio::time::timeout_at(deadline, durable.store.register_cron(admission))
+                // 并发的首次登记各自加密，密文不同；输家重读后沿用赢家的密文或按明文判同一计划。
+                None => match tokio::time::timeout_at(deadline, durable.store.register_cron(admission))
                     .await
                     .map_err(|_| TaskStoreError::CronCommitUnknown(id))
                     .and_then(|registered| registered)
-                    .map_err(CronScheduleError::Storage)?,
+                {
+                    Ok(record) => record,
+                    Err(TaskStoreError::IdempotencyConflict) => continue,
+                    Err(error) => return Err(CronScheduleError::Storage(error)),
+                },
             };
             durable.signals.admitted_due(T::MODE, first);
             return Ok(self.stored_cron_handle(record));

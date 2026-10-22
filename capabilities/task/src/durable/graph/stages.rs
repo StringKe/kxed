@@ -144,7 +144,7 @@ impl GraphExecution {
             MapperExecution::Mapped => None,
             MapperExecution::Reducer(reducer) => {
                 let state =
-                    catch_handler_panic_sync(|| reducer.snapshot(self.target.max_input_bytes));
+                    catch_handler_panic_sync(|| reducer.snapshot(&self.shared.app, self.target.max_input_bytes));
                 match state {
                     Ok(Ok(state)) => Some(state),
                     Ok(Err(PayloadError::TooLarge)) => {
@@ -215,7 +215,8 @@ impl GraphExecution {
         if state.len() > self.target.max_input_bytes {
             return Err(TaskStoreError::CorruptRecord);
         }
-        let restored = catch_handler_panic_sync(|| self.target.runner.restore_reducer(&state));
+        let app = &self.shared.app;
+        let restored = catch_handler_panic_sync(|| self.target.runner.restore_reducer(app, &state));
         let reducer = match restored {
             Ok(Ok(reducer)) => reducer,
             Ok(Err(_)) => return Ok(self.failed(StoredOutcome::FailedCodec)),

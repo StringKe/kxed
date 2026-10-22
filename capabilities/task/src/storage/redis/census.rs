@@ -203,10 +203,17 @@ impl RedisTaskStore {
         }
         ids.truncate(limit);
         let mut records = Vec::with_capacity(ids.len());
+        let mut skipped = 0_usize;
         for id in ids {
-            if let Some(record) = TaskStore::get(self, id).await? {
-                records.push(record);
+            match TaskStore::get(self, id).await {
+                Ok(Some(record)) => records.push(record),
+                Ok(None) => {}
+                Err(TaskStoreError::CorruptRecord) => skipped += 1,
+                Err(error) => return Err(error),
             }
+        }
+        if skipped > 0 {
+            tracing::warn!(skipped, "unfinished Task records this binary cannot read were skipped while listing them by name");
         }
         Ok(records)
     }

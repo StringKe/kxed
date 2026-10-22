@@ -47,14 +47,14 @@ impl TaskService {
     pub(super) async fn submit_stored<T: TaskSpec>(
         &self,
         durable: &DurableRuntime,
-        payload: Bytes,
+        (payload, identity): (Bytes, Bytes),
         timing: Timing,
         options: TaskOptions,
         actor: Actor,
     ) -> Result<TaskHandle<T>, TaskSubmitError> {
         let error = |error| self.fail(TaskSubmitError::Storage(error));
         let admission = self
-            .stored_admission::<T>(payload, &timing, &options, actor)
+            .stored_admission::<T>((payload, &identity), &timing, &options, actor)
             .map_err(|error| self.fail(error))?;
         if let Some(token) = options.cancellation() {
             return self
@@ -95,9 +95,10 @@ impl TaskService {
     }
 
     /// 持久接纳记录的唯一构造点：普通提交与事务内提交写入同一形状，幂等键与指纹因此可以互认。
+    /// 指纹按 `identity`（`Prepared::identity`）算，加密声明每次密文不同也能认出同键重提。
     pub(super) fn stored_admission<T: TaskSpec>(
         &self,
-        payload: Bytes,
+        (payload, identity): (Bytes, &Bytes),
         timing: &Timing,
         options: &TaskOptions,
         actor: Actor,
@@ -108,7 +109,7 @@ impl TaskService {
             T::KEY,
             T::VERSION,
             T::MODE,
-            &payload,
+            identity,
             origin.clone(),
             options,
         );

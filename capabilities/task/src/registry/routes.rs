@@ -96,8 +96,12 @@ impl ErasedRunner for Routed {
         self.inner.business_failure(error)
     }
 
-    fn restore_reducer(&self, state: &[u8]) -> Result<Box<dyn ErasedReducer>, PayloadError> {
-        self.inner.restore_reducer(state)
+    fn restore_reducer(
+        &self,
+        app: &kxed_core::AppCtx,
+        state: &[u8],
+    ) -> Result<Box<dyn ErasedReducer>, PayloadError> {
+        self.inner.restore_reducer(app, state)
     }
 
     fn execute_normal(

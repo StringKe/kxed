@@ -4,7 +4,7 @@
 use crate::codec::PayloadError;
 use crate::TaskSpec;
 use bytes::{BufMut, Bytes, BytesMut};
-use kxed_core::crypto::{AppCtxCrypto, CryptoError};
+use kxed_core::crypto::{AppConfig, AppCtxCrypto, CryptoError};
 use kxed_core::AppCtx;
 
 /// 密文前缀：CBOR 的首字节不会是 0xFF（break 只出现在不定长项内部），读方据此分辨密文与明文，
@@ -32,6 +32,24 @@ pub(crate) fn seal<T: TaskSpec>(
     sealed.put_u8(SEALED);
     sealed.put_slice(token.as_bytes());
     Ok(sealed.freeze())
+}
+
+/// 幂等指纹的输入：加密声明不能用密文（每次不同），也不能用明文的无钥哈希（手机号这类低熵输入可被枚举），
+/// 改用 `app.key` 按声明名派生的子密钥对明文做 keyed hash。轮换 `app.key` 后同键重提按新输入对待。
+pub(crate) fn identity<T: TaskSpec>(app: &AppCtx, plain: &Bytes) -> Result<Bytes, PayloadError> {
+    if !T::ENCRYPTED {
+        return Ok(plain.clone());
+    }
+    let config = app.config::<AppConfig>().map_err(|_| PayloadError::Invalid)?;
+    let key = config.keys().next().ok_or(PayloadError::Invalid)?;
+    let mut subkey = [0; 32];
+    key.derive(&format!("kxed.task.fingerprint:{}", T::NAME), &mut subkey);
+    let hash = blake3::keyed_hash(&subkey, plain);
+    Ok(Bytes::copy_from_slice(hash.as_bytes()))
+}
+
+pub(crate) fn is_sealed(payload: &[u8]) -> bool {
+    payload.first() == Some(&SEALED)
 }
 
 /// 依次按主名与各别名的 purpose 解密，改名后写在 `aliases` 里的旧名照样解得开；都解不开（旧 key 已移出配置、被篡改）

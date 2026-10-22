@@ -32,6 +32,24 @@ async fn submit_all_admits_a_batch_that_runs_to_completion() {
     host.service.shutdown().await.unwrap();
 }
 
+/// 满批 1000 条按多行 INSERT 在缺省 `admission_timeout`（1s）内写完，返回 1000 个不同的 handle，存储里同样是 1000 条。
+#[tokio::test]
+async fn submit_all_admits_a_full_batch_within_the_admission_timeout() {
+    let fixture = DatabaseFixture::new().await;
+    let host = Host::new(Arc::new(fixture.store.clone()), 1).await;
+    let delayed = (0..1_000).map(|_| Probe {
+        wait: true,
+        failures: 0,
+    });
+    let handles = host.service.submit_all(delayed).await.unwrap();
+    let ids: HashSet<_> = handles.iter().map(|handle| handle.id()).collect();
+    assert_eq!(ids.len(), 1_000);
+    let backlog = host.service.backlog().await.unwrap();
+    let unfinished: u64 = backlog.iter().map(|entry| entry.unfinished).sum();
+    assert_eq!(unfinished, 1_000, "{backlog:?}");
+    host.service.shutdown().await.unwrap();
+}
+
 /// 超过 1000 条整批以 `TooLarge` 拒绝，存储里一条都没有。
 #[tokio::test]
 async fn submit_all_refuses_more_than_a_thousand_tasks_and_writes_none() {

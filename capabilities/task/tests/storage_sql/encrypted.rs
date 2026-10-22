@@ -6,16 +6,16 @@ use kxed_core::plugin::PluginManager;
 use kxed_core::testing::EVENT_LIMIT;
 use kxed_core::ConfigLoader;
 use kxed_task::storage::TaskStore;
-use kxed_task::{NormalTask, TaskCtx, TaskMode, TaskOutcome, TaskService, TaskSpec};
+use kxed_task::{NormalTask, TaskCtx, TaskMode, TaskOutcome, TaskService, TaskSpec, TaskStatus};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use std::time::Duration;
 
-const SECRET: &str = "plain-secret-marker-4271";
+pub(super) const SECRET: &str = "plain-secret-marker-4271";
 
 #[derive(Clone, Serialize, Deserialize)]
-struct SealedProbe {
-    secret: String,
+pub(super) struct SealedProbe {
+    pub(super) secret: String,
 }
 
 impl TaskSpec for SealedProbe {
@@ -40,7 +40,7 @@ fn key_of(group: &str, last: &str) -> String {
     format!("{}{last}", group.repeat(21))
 }
 
-fn first_key() -> String {
+pub(super) fn first_key() -> String {
     key_of("BwcH", "Bw==")
 }
 
@@ -48,12 +48,12 @@ fn second_key() -> String {
     key_of("CAgI", "CA==")
 }
 
-struct Sealed {
-    service: TaskService,
+pub(super) struct Sealed {
+    pub(super) service: TaskService,
     _manager: PluginManager,
 }
 
-async fn sealed(store: Arc<dyn TaskStore>, key: String, previous: Option<String>) -> Sealed {
+pub(super) async fn sealed(store: Arc<dyn TaskStore>, key: String, previous: Option<String>) -> Sealed {
     let mut loader = ConfigLoader::testing().with_override("app.key", key).unwrap();
     if let Some(previous) = previous {
         loader = loader
@@ -106,6 +106,18 @@ async fn encrypted_input_is_stored_without_its_plaintext() {
     host.service.shutdown().await.unwrap();
 }
 
+/// 幂等指纹按明文算：同键重提同一份输入拿回同一条记录，每次密文不同也不报冲突。
+#[tokio::test]
+async fn encrypted_input_resubmitted_with_the_same_key_converges() {
+    let fixture = DatabaseFixture::new().await;
+    let host = sealed(Arc::new(fixture.store.clone()), first_key(), None).await;
+    let submit = || host.service.submit(probe()).key("encrypted-retry");
+    let first = submit().await.unwrap();
+    let second = submit().await.unwrap();
+    assert_eq!(first.id(), second.id());
+    host.service.shutdown().await.unwrap();
+}
+
 /// 旧 key 下写入的记录：新进程以新 `app.key` 加上 `app.previous_keys = [旧 key]` 启动后照常解开执行。
 #[tokio::test]
 async fn encrypted_input_survives_app_key_rotation() {
@@ -114,11 +126,17 @@ async fn encrypted_input_survives_app_key_rotation() {
     let handle = before
         .service
         .submit(probe())
-        .after(Duration::from_millis(300))
+        .after(Duration::from_secs(2))
         .await
         .unwrap();
     let id = handle.id();
     before.service.shutdown().await.unwrap();
+    let pending = fixture.store.get(id).await.unwrap().unwrap();
+    assert_eq!(
+        pending.status,
+        TaskStatus::Scheduled,
+        "the record must still wait for the rotated process, or the rotation proves nothing"
+    );
     let store = Arc::new(fixture.reconnect().await);
     let after = sealed(store, second_key(), Some(first_key())).await;
     let recovered = after.service.lookup_task::<SealedProbe>(id).await.unwrap();

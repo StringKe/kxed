@@ -18,6 +18,8 @@ pub(super) struct Prepared {
     pub runner: Arc<dyn ErasedRunner>,
     pub timing: Timing,
     pub payload: Bytes,
+    /// 幂等指纹按它算：明文，加密声明是明文的 keyed hash，同键重提才认得出同一份输入。
+    pub identity: Bytes,
     /// 加密前的输入；`TestApp::submissions` 按它解回提交的值。
     pub plain: Bytes,
 }
@@ -40,6 +42,7 @@ impl TaskService {
             runner,
             timing,
             payload,
+            identity,
             plain,
         } = prepared;
         #[cfg(feature = "testing")]
@@ -47,7 +50,7 @@ impl TaskService {
         let _ = plain;
         let handle = match self.inner.durable.get() {
             Some(durable) => {
-                self.submit_stored::<T>(durable, payload, timing, options, actor)
+                self.submit_stored::<T>(durable, (payload, identity), timing, options, actor)
                     .await?
             }
             None => {
@@ -161,16 +164,20 @@ impl TaskService {
             std::panic::catch_unwind(AssertUnwindSafe(|| encode_payload(task, payload_limit)))
                 .map_err(|_| TaskSubmitError::Serialization)?
                 .map_err(rejected)?;
-        let payload = match durable {
-            true => crate::sealed::seal::<T>(&self.inner.runtime.app, plain.clone(), payload_limit)
-                .map_err(rejected)?,
-            false => plain.clone(),
+        let app = &self.inner.runtime.app;
+        let (payload, identity) = match durable {
+            true => (
+                crate::sealed::seal::<T>(app, plain.clone(), payload_limit).map_err(rejected)?,
+                crate::sealed::identity::<T>(app, &plain).map_err(rejected)?,
+            ),
+            false => (plain.clone(), plain.clone()),
         };
         Ok(Prepared {
             options,
             runner,
             timing,
             payload,
+            identity,
             plain,
         })
     }

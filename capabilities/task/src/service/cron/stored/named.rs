@@ -86,6 +86,15 @@ impl TaskService {
                     );
                     return Ok(self.stored_cron_handle(record));
                 }
+                // 载荷按解开后的明文比：加上或去掉 `encrypted` 不算换了计划。
+                let app = &self.inner.runtime.app;
+                let stored = stored.map(|mut stored| {
+                    let opened = crate::sealed::open::<T>(app, stored.payload.clone());
+                    if opened.is_ok_and(|opened| opened == plain) {
+                        stored.payload = template.payload.clone();
+                    }
+                    stored
+                });
                 // 只差 App 标记、代次或 misfire 与 overlap 是同一个触发集合：沿用旧游标，积压按新模板的 misfire 处理。
                 resume = stored
                     .map(|stored| {

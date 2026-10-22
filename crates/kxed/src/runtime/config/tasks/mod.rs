@@ -210,7 +210,7 @@ fn limit_error(field: &str, limit: String) -> ConfigError {
 
 kxed_core::config_section!(
     TasksConfig,
-    cluster_consistent = ["storage.namespace", "cron.misfire_grace"],
+    cluster_consistent = ["storage.namespace", "cron.misfire_grace", "routes.*"],
     secret_keys = ["storage.url"]
 );
 

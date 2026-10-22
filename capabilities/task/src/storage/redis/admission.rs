@@ -26,7 +26,7 @@ impl RedisTaskStore {
         tasks: Vec<TaskAdmission>,
         deadline: tokio::time::Instant,
     ) -> Result<Vec<TaskId>, TaskStoreError> {
-        let Some(first) = tasks.first().map(|task| task.id) else {
+        let Some(first) = crate::storage::batch_witness(&tasks) else {
             return Ok(Vec::new());
         };
         let mut records = Vec::with_capacity(tasks.len());

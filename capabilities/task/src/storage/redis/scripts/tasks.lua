@@ -50,11 +50,13 @@ end
 
 if op == 'admit' then return admit_one(request.record, ARGV[3]) end
 
--- 脚本出错不回滚已写的键：先逐条只读核对全部会失败的情形（含批内同 id 或同幂等键而接纳不同），都通过才逐条写入。
+-- 脚本出错不回滚已写的键：先逐条只读核对全部会失败的情形（含唯一键持有者损坏、批内同 id 或同幂等键而接纳不同），
+-- 都通过才逐条写入。
 if op == 'admit_all' then
     local ids, keys = {}, {}
     for _, record in ipairs(request.records) do
         admitted(record)
+        unique_holder(record)
         local earlier = ids[record.id] or (record.idempotency ~= '' and keys[record.idempotency])
         if earlier and not same_admission(earlier, record) then fail('CONFLICT') end
         ids[record.id] = record

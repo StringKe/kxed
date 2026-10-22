@@ -86,8 +86,13 @@ impl<T: MapReduceTask> ErasedRunner for MapReduceRunner<T> {
         Some(ChildSpec::of::<T::Child>())
     }
 
-    fn restore_reducer(&self, state: &[u8]) -> Result<Box<dyn ErasedReducer>, PayloadError> {
-        Ok(Box::new(TypedReducer(decode_payload::<T>(state)?)))
+    fn restore_reducer(
+        &self,
+        app: &kxed_core::AppCtx,
+        state: &[u8],
+    ) -> Result<Box<dyn ErasedReducer>, PayloadError> {
+        let state = crate::sealed::open::<T>(app, Bytes::copy_from_slice(state))?;
+        Ok(Box::new(TypedReducer(decode_payload::<T>(&state)?)))
     }
 
     fn mode(&self) -> TaskMode {
@@ -133,8 +138,8 @@ impl<T: MapReduceTask> ErasedRunner for MapReduceRunner<T> {
 struct TypedReducer<T>(T);
 
 impl<T: MapReduceTask> ErasedReducer for TypedReducer<T> {
-    fn snapshot(&self, limit: usize) -> Result<Bytes, PayloadError> {
-        encode_payload(&self.0, limit)
+    fn snapshot(&self, app: &kxed_core::AppCtx, limit: usize) -> Result<Bytes, PayloadError> {
+        crate::sealed::seal::<T>(app, encode_payload(&self.0, limit)?, limit)
     }
 
     fn execute(

@@ -32,6 +32,7 @@ mod progress;
 pub use progress::BatchProgress;
 
 mod record;
+pub(crate) use record::batch_witness;
 use record::valid_name;
 pub use record::{StoredTask, StoredTaskType, TaskAdmission, TaskLease, TaskSnapshot};
 mod snapshot;
@@ -108,7 +109,7 @@ pub trait TaskStore: CronStore + GraphStore + DeadLetterStore {
         })
     }
     /// 在 `deadline` 前一次写入整批接纳，全成或全不成，返回的 id 与 `tasks` 同序（唯一键或幂等键命中已有记录时是那一条的 id）；
-    /// 结论未知时返回带第一条 id 的 `CommitUnknown`。内置 SQL 存储用一个事务、Redis 存储用一次脚本；缺省实现返回 `UnsupportedBackend`。
+    /// 结论未知时返回 `CommitUnknown`，带第一条不带唯一键与幂等键的记录的 id（都带键时取第一条）。内置 SQL 存储用一个事务、Redis 存储用一次脚本；缺省实现返回 `UnsupportedBackend`。
     #[doc(hidden)]
     fn admit_all(
         &self,

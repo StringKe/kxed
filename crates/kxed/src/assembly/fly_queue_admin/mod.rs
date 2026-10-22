@@ -39,7 +39,7 @@ impl QueueAdmin for TaskQueueAdmin {
         Box::pin(async move {
             let states = self.service.queue_states().await.map_err(queue_error)?;
             let backlog = self.service.backlog().await.map_err(control_error)?;
-            Ok(merge(states, backlog, declared_queue))
+            Ok(merge(states, backlog, |name| declared_queue(&self.service, name)))
         })
     }
 
@@ -102,16 +102,19 @@ impl QueueAdmin for TaskQueueAdmin {
     }
 }
 
-/// 别名名下的记录仍由当前声明领取，计入当前声明的队列；没有声明认领的名字不归任何队列，不计入。
-fn declared_queue(name: &str) -> Option<&'static str> {
+/// 别名名下的记录仍由当前声明领取，计入当前声明的队列（`tasks.routes` 改投过的按改投后的队列）；
+/// 没有声明认领的名字不归任何队列，不计入。
+fn declared_queue(service: &TaskService, name: &str) -> Option<String> {
     let tasks = kxed_task::validate_registry().ok()?;
-    tasks.get_by_name(name).map(|declaration| declaration.queue)
+    let declaration = tasks.get_by_name(name)?;
+    let routed = service.settings().routes.get(declaration.name);
+    Some(routed.map_or(declaration.queue, String::as_str).to_owned())
 }
 
-fn merge(
+fn merge<Q: AsRef<str>>(
     states: Vec<QueueState>,
     backlog: Vec<TaskBacklog>,
-    queue_of: impl Fn(&str) -> Option<&'static str>,
+    queue_of: impl Fn(&str) -> Option<Q>,
 ) -> Vec<QueueStatus> {
     let mut queues: Vec<QueueStatus> = states
         .into_iter()
@@ -126,6 +129,7 @@ fn merge(
         let Some(queue) = queue_of(&counts.name) else {
             continue;
         };
+        let queue = queue.as_ref();
         let at = match queues.iter().position(|row| row.name == queue) {
             Some(at) => at,
             None => {

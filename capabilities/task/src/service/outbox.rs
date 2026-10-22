@@ -38,6 +38,7 @@ impl TaskService {
             options,
             timing,
             payload,
+            identity,
             plain,
             ..
         } = self
@@ -48,7 +49,7 @@ impl TaskService {
         let _ = plain;
         let actor = kxed_core::audit::current_actor();
         let admission = self
-            .stored_admission::<T>(payload, &timing, &options, actor)
+            .stored_admission::<T>((payload, &identity), &timing, &options, actor)
             .map_err(|error| self.fail(error))?;
         let due = admission.due_unix_ms;
         let id = store
