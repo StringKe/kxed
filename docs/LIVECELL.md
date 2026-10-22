@@ -1028,6 +1028,7 @@ topic 消息转换为核心可消费的结果：
 | revision | 不推进 page revision，浏览器在途命令不因此冲突。整页渲染送达前若有命令推进过 revision，按送达时的状态重新渲染再发出，不会盖掉命令之后的页面 |
 | 输出 | `effect`、`morph`、`patch`、`notify` 与 `write_field` 生效；`navigate`、`dispatch` 与 `add_error` 只属于命令回执，在 `info` 里被丢弃，换页用 `redirect` |
 | 大小 | `topic`、`name` 与序列化后的 `payload` 合计不超过 `MAX_TOPIC_MESSAGE_BYTES`（32 KiB），超出时返回 `RuntimeError::ResourceLimit`，本机与集群都不投递 |
+| 空 topic | 返回 `RuntimeError::InvalidMessage`：空 topic 只属于下文 `load_async` 交给本页的结果，宿主据此认出它们 |
 | 没有实现 `info` 的页面 | 收到消息时什么也不做，不重渲染 |
 | WebSocket 断开、page 仍在 `resume_idle_timeout` 内 | `info` 照常执行、组件状态已变，渲染与推送一样随断线丢失，`connect` 不补发，浏览器页面到下一条命令的整页渲染或下一次 `publish` 才追上 |
 
@@ -1039,13 +1040,17 @@ N>1 时 `publish` 在本机分发之后，经 relay tell 把消息本身发给�
 
 ### mount 期异步加载
 
-慢数据不拖住首屏时，在 `mount` 里写 `ctx.load_async(key, future)`，首屏按加载态渲染，future 在后台执行。future 的输出要实现 `Serialize`；完成后 runtime 把它序列化成 `TopicMessage { topic: "", name: key, payload }`，与 `publish` 走同一条路径交给本页的 `info`：
+慢数据不拖住首屏时，在 `mount` 里写 `ctx.load_async(key, future)`，首屏按加载态渲染，future 在后台执行。future 的输出要实现 `Serialize`；完成后 runtime 把它序列化成 `TopicMessage { topic: "", name: key, payload }`，交给本页的 `info`。`Remount` 下不登记加载，同一段 `mount` 要在重挂时直接取完，否则页面停在加载态：
 
 <!-- 不编译：组件方法片段，orders 是应用的 service -->
 ```rust,ignore
 async fn mount(&mut self, ctx: &mut MountCtx<'_>) -> LiveResult {
     let orders = self.orders.clone();
     let viewer = ctx.viewer().clone();
+    if ctx.reason() == MountReason::Remount {
+        self.summary = Some(orders.summary(&viewer).await.ok());
+        return Ok(());
+    }
     ctx.load_async("summary", async move { orders.summary(&viewer).await.ok() });
     Ok(())
 }
@@ -1061,11 +1066,12 @@ async fn info(&mut self, message: &TopicMessage, _ctx: &mut EventCtx<'_>) -> Liv
 | 规则 | 行为 |
 | --- | --- |
 | 首屏 | 不等 future，`mount` 返回后照常渲染、登记 page；future 在 page 登记之后才开始执行 |
-| 交付 | 只投给登记它的那一页，不经 topic 索引、不扇出到其余节点；`info` 的排队上限、期限、授权复查、错误与输出规则同 `publish` 的表 |
-| 失败 | future 的结果由应用自己表达，取数失败写进输出类型（如 `Result` 或 `Option`）；输出序列化失败或 future panic 时记日志，页面保持原状 |
+| 交付 | 只投给登记它的那一页，不经 topic 索引、不扇出到其余节点。完成的结果先进本页的收件箱，由一个任务等到页锁后把已到的全部结果按到达顺序逐条交给 `info`，整批只渲染一次；不占 `max_queued_commands_per_page` 与 `max_queued_commands_per_session` 的名额，等锁不设期限，同时到达的一批不会因排队被丢 |
+| 执行 | 每条 `info` 从开始执行起有 `command_timeout`，超时或 panic 时摘除 page；授权复查、错误与输出规则同 `publish` 的表，复查每批做一次 |
+| 失败 | future 的结果由应用自己表达，取数失败写进输出类型（如 `Result` 或 `Option`）。结果没能交给 `info` 时（输出序列化失败、future panic、页面授权复查暂时失败）记 warn 或 error，页面保持原状，条数计入 `kxed_livecell_async_load_drop_total`（快照字段 `async_load_drop_total`） |
 | 同一个 key | 只采用最后一次登记，先登记的 future 在登记被替换时丢弃，不会执行 |
 | 取消 | 页面摘除（`drop`、闲置到期、导航离开、shutdown）时尚未完成的 future 被丢弃 |
-| `MountReason` | 只在 `Initial` 与 `Navigate` 生效；`Remount` 下不登记，future 直接丢弃，重挂需要数据时在 `mount` 里按 `ctx.reason()` 直接 `await` |
+| `MountReason` | 只在 `Initial` 与 `Navigate` 生效；`Remount` 下不登记，future 直接丢弃，重挂需要数据时照上面的示例在 `mount` 里按 `ctx.reason()` 直接 `await` |
 | 完成时这一页没有 WebSocket 连接（首屏还没握手，或断线重连中） | 渲染结果随这一页下一次 `connect` 的回执作为 morph 送达，不随断线丢失；有连接时走推送 |
 | revision | 与 `publish` 相同，不推进 page revision |
 

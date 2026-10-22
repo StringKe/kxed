@@ -10,7 +10,7 @@ Fly 是基于 `kxed-livecell-sdui` 的独立应用层 crate，提供 Panel、Res
 
 三个有导航入口的注册方式用同一种条目模型 `Label`（`kxed::plugins::livecell::fly::Label`）：名字在每次 mount 时按 page 语言求值，图标可选。`page` 的 `label` 收 `impl IntoLabel`：固定文案 `&str`、`String` 或 `&String`；或者 `Label::new(|page| MESSAGES.text(page, "nav-reports"))`，闭包收 `&Language`，与 `DashboardContract::localized_label(page)` 同形，参数不写类型标注，要图标时接 `.icon(icon)`。`dashboard` 的条目取 `DashboardContract::localized_label(page)` 与 `DashboardContract::icon()`，`resource` 的条目取 `ResourceContract::localized_plural_label(page)` 与 `ResourceContract::icon()`，两个 `icon` 的缺省都是没有图标。名字与图标在三处同名：按 page 语言显示的名字都叫 `localized_*`，`ResourceContract::label()` 只是默认路由与日志用的稳定名字；侧栏图标在契约上与 `Label` 上都叫 `icon`。
 
-Panel 在挂载、事件和只读查询前重新授权。挂载与事件调用一次 `PanelAccess::allows_paths`，第一条路径是当前页，其余是导航条目，结果按路径顺序返回；只读查询调用 `allows`。
+Panel 在挂载、事件和只读查询前重新授权。挂载与事件调用一次 `PanelAccess::allows_paths`，第一条路径是当前页，其余是导航条目，结果按路径顺序返回；只读查询调用 `allows`。`publish` 交给内层页面的消息同样先调用 `allows_paths`；内层页面 `MountCtx::load_async` 的结果（空 topic）不重跑导航裁决，取数在 mount 的授权之下发起，等同于在 mount 里取完，一批结果也不会把页锁占成条数乘以裁决期限。
 
 `allows_paths` 的默认实现经 `authorize_bounded` 调用各路径的 `allows`，同时在途最多 `AUTHORIZE_CONCURRENCY`（8）个；裁决不保序执行，先完成的立即让出名额，一条慢裁决只占自己那一个，结果仍按输入顺序返回。实现可覆盖它，只校验一次会话再用同一个 helper 逐路径裁决，`FlyAccounts` 就这样避免每个导航条目重复读取同一会话记录。
 

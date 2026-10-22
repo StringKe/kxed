@@ -140,3 +140,39 @@ fn load_async_is_not_registered_on_remount() {
         assert_eq!(loads.len(), registered, "{reason:?}");
     }
 }
+
+/// 比每页（8）与每 session（32）的命令排队名额都多的一批结果同时到达，全部交给 `info`，没有一条被丢。
+#[tokio::test]
+async fn load_async_delivers_a_burst_beyond_the_command_queue_limits() {
+    const BURST: usize = 40;
+    let (runtime, log) = loader_runtime(|ctx| {
+        for index in 0..BURST {
+            ctx.load_async(format!("card{index}"), async move { index.to_string() });
+        }
+    });
+    let viewer = Viewer::authenticated("alice");
+    let mounted = runtime.mount("/load", None, viewer.clone()).await.unwrap();
+    until(|| log.lock().unwrap().len() == BURST).await;
+    let connected = connect(&runtime, &mounted, &viewer).await;
+    let morphs = morphs(&connected.response);
+    assert_eq!(
+        morphs.len(),
+        1,
+        "the connect reply carries the page after the burst"
+    );
+    assert!(morphs[0].contains("card39=39"), "{}", morphs[0]);
+    let stats = runtime.metrics_snapshot();
+    assert_eq!(stats.async_load_drop_total, 0);
+    assert_eq!(stats.command_busy_reject_total, 0);
+}
+
+/// 空 topic 只属于本页的加载结果，`publish` 不能冒充它。
+#[tokio::test]
+async fn load_async_topic_cannot_be_published() {
+    let (runtime, _) = loader_runtime(|_| {});
+    let rejected = runtime.publish("", "total", 1).await;
+    assert!(
+        matches!(rejected, Err(crate::RuntimeError::InvalidMessage)),
+        "{rejected:?}"
+    );
+}

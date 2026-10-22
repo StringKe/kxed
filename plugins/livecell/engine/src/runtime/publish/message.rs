@@ -39,7 +39,11 @@ impl TopicMessage {
         })
     }
 
-    pub(crate) fn check_size(&self) -> Result<(), RuntimeError> {
+    /// 空 topic 留给 `MountCtx::load_async` 的结果：宿主据此认出只属于本页的加载结果，`publish` 不能冒充。
+    pub(crate) fn check(&self) -> Result<(), RuntimeError> {
+        if self.topic.is_empty() {
+            return Err(RuntimeError::InvalidMessage);
+        }
         let payload = serde_json::to_vec(&self.payload)
             .map_err(|error| RuntimeError::Serialization(error.to_string()))?;
         let bytes = self.topic.len() + self.name.len() + payload.len();

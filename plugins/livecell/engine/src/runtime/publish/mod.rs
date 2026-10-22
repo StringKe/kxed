@@ -17,13 +17,6 @@ use std::sync::Arc;
 use std::time::Instant;
 use turn::Turn;
 
-/// `info` 收到的消息从哪来：`publish` 的推送随断线丢失，mount 期加载的结果要在 connect 时补上。
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Origin {
-    Publish,
-    Load,
-}
-
 impl LivecellRuntime {
     /// 返回值是本进程内排进处理队列的订阅 page 数；`info` 在后台按页执行，不等它完成。
     /// 同一 page 按调用顺序处理；N>1 时消息经集群扇出到其余节点各自处理，计数不含它们，跨节点不保证顺序。
@@ -37,7 +30,7 @@ impl LivecellRuntime {
         let payload = serde_json::to_value(payload)
             .map_err(|error| RuntimeError::Serialization(error.to_string()))?;
         let message = TopicMessage::new(topic, name, payload);
-        message.check_size()?;
+        message.check()?;
         let queued = self.dispatch_local(Arc::new(message.clone()));
         self.inner.relay_publish(&message);
         Ok(queued)
@@ -45,7 +38,7 @@ impl LivecellRuntime {
 
     /// 宿主把对端节点扇出来的消息交给本机：只在本机分发，不再扇出。
     pub fn publish_relayed(&self, message: TopicMessage) -> Result<usize, RuntimeError> {
-        message.check_size()?;
+        message.check()?;
         Ok(self.dispatch_local(Arc::new(message)))
     }
 
@@ -90,11 +83,7 @@ impl LivecellRuntime {
             let turn = Turn::queue(&cell);
             let runtime = self.clone();
             let message = Arc::clone(&message);
-            tokio::spawn(async move {
-                runtime
-                    .deliver_info(page, cell, turn, message, Origin::Publish)
-                    .await
-            });
+            tokio::spawn(async move { runtime.deliver_info(page, cell, turn, message).await });
         }
         queued
     }

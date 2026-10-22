@@ -5,12 +5,19 @@ use super::super::dispatch::write_fields;
 use super::super::{
     render_page, unwind, LivecellRuntime, PageCell, PageState, RuntimeError, Snapshot,
 };
-use super::{Origin, TopicMessage, Turn};
+use super::{TopicMessage, Turn};
 use crate::live::EventOutput;
 use crate::{Assets, Effect, EventCtx, LiveError, LiveErrorKind, RenderCtx, RenderOperation};
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use tokio::time::Instant;
+
+/// 一次 `info` 的结局：产出待送达的输出、组件拒绝（page 保持原状），或 page 已被摘除。
+pub(super) enum InfoRun {
+    Output(EventOutput),
+    Rejected,
+    Retired,
+}
 
 impl LivecellRuntime {
     pub(super) async fn deliver_info(
@@ -19,7 +26,6 @@ impl LivecellRuntime {
         cell: Arc<PageCell>,
         turn: Turn,
         message: Arc<TopicMessage>,
-        origin: Origin,
     ) {
         let limits = self.inner.config;
         let Ok(_queued) = cell.enqueue(
@@ -52,40 +58,56 @@ impl LivecellRuntime {
             Err(RuntimeError::Forbidden) => return self.retire_after_info(&page, &mut state).await,
             Err(_) => return,
         }
+        if let InfoRun::Output(output) = self.run_info(&page, &mut state, &message, deadline).await
+        {
+            self.send_info_output(&page, &mut state, output);
+        }
+    }
+
+    /// 在已持页锁、已复查授权的 page 上执行一次 `info`。panic、超时与 `Forbidden` 摘除 page，其余错误只记日志。
+    pub(super) async fn run_info(
+        &self,
+        page: &str,
+        state: &mut PageState,
+        message: &TopicMessage,
+        deadline: Instant,
+    ) -> InfoRun {
+        let viewer = state.viewer.clone();
         let mut ctx =
             EventCtx::new(&viewer).with_language(self.inner.language(state.locale.clone()));
         ctx.set_fields(Some((state.field_store.clone(), state.collections.clone())));
         let outcome = tokio::time::timeout_at(
             deadline,
-            unwind::guarded(async { state.component.info(&message, &mut ctx).await }),
+            unwind::guarded(async { state.component.info(message, &mut ctx).await }),
         )
         .await;
         let result = match outcome {
             Ok(Ok(result)) => result,
             Ok(Err(_)) => {
                 tracing::error!(target: "kxed::livecell", page = %page, topic = %message.topic, "livecell component panicked in info; retiring the page");
-                return self.retire_after_info(&page, &mut state).await;
+                self.retire_after_info(page, state).await;
+                return InfoRun::Retired;
             }
             Err(_) => {
-                self.record_info_timeout(&page, &message);
-                return self.retire_after_info(&page, &mut state).await;
+                self.record_info_timeout(page, message);
+                self.retire_after_info(page, state).await;
+                return InfoRun::Retired;
             }
         };
         ctx.set_fields(None);
         let writes = ctx.take_field_writes();
         if let Err(error) = result {
             if error.kind() == LiveErrorKind::Forbidden {
-                return self.retire_after_info(&page, &mut state).await;
+                self.retire_after_info(page, state).await;
+                return InfoRun::Retired;
             }
-            return self.warn_info_failure(&page, &message, &error);
+            self.warn_info_failure(page, message, &error);
+            return InfoRun::Rejected;
         }
-        if write_fields(&mut state, writes, limits.max_field_store_bytes).is_err() {
+        if write_fields(state, writes, self.inner.config.max_field_store_bytes).is_err() {
             tracing::warn!(target: "kxed::livecell", page = %page, topic = %message.topic, "livecell info field writes exceed the field store limit and were not all applied");
         }
-        if origin == Origin::Load {
-            self.inner.note_unsent_load(&page, &mut state);
-        }
-        self.send_info_output(&page, &mut state, ctx.into_output());
+        InfoRun::Output(ctx.into_output())
     }
 
     /// 整页重渲染。push 送达前若有命令推进过 revision，`push_response` 按当时状态再调一次。
@@ -127,7 +149,12 @@ impl LivecellRuntime {
     }
 
     /// navigate、dispatch 与校验信息只属于命令回执，info 里没有可承载它们的响应，在这里丢弃。
-    fn send_info_output(&self, page: &str, state: &mut PageState, mut output: EventOutput) {
+    pub(super) fn send_info_output(
+        &self,
+        page: &str,
+        state: &mut PageState,
+        mut output: EventOutput,
+    ) {
         let mut effects: Vec<Effect> = std::mem::take(&mut output.effects)
             .into_iter()
             .filter(|effect| !matches!(effect, Effect::Validation { .. } | Effect::Remount { .. }))
@@ -172,7 +199,7 @@ impl LivecellRuntime {
     }
 
     /// 组件状态在 panic、超时或拒绝之后都不可信：与命令同样摘除，浏览器下一条命令按 page 已回收重挂。
-    async fn retire_after_info(&self, page: &str, state: &mut PageState) {
+    pub(super) async fn retire_after_info(&self, page: &str, state: &mut PageState) {
         if let Err(error) = self
             .retire_locked_until(page, state, Some(Instant::now()))
             .await

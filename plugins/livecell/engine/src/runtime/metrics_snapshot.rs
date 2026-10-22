@@ -45,6 +45,8 @@ pub struct LivecellMetricsSnapshot {
     pub navigation_unavailable_total: u64,
     /// session 推送字节预算已满、推送改发落后标记的累计次数。
     pub session_push_lag_total: u64,
+    /// `MountCtx::load_async` 的结果没能交给 `info` 的累计条数：输出序列化失败、future panic 或页面授权复查暂时失败。
+    pub async_load_drop_total: u64,
     /// 进程已进入集群而 UploadHandler 没有声明 `UploadLocality::Shared`。
     pub upload_store_degraded: bool,
 }

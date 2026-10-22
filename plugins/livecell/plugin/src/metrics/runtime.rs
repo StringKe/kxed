@@ -90,6 +90,7 @@ fn render(stats: &LivecellMetricsSnapshot) -> String {
         ("kxed_livecell_command_lock_timeout_total", "Livecell waits for a page lock that exceeded command_timeout.", stats.command_lock_timeout_total),
         ("kxed_livecell_mount_timeout_total", "Livecell component mounts that exceeded command_timeout.", stats.mount_timeout_total),
         ("kxed_livecell_navigation_unavailable_total", "Livecell navigations rejected as busy because the authorization backend was unavailable.", stats.navigation_unavailable_total),
+        ("kxed_livecell_async_load_drop_total", "Livecell load_async results that never reached info: serialization failure, panic or a failed page authorization check.", stats.async_load_drop_total),
     ] {
         counter(&mut out, family, help, value);
     }
@@ -222,6 +223,7 @@ mod tests {
             "kxed_livecell_command_lock_timeout_total 0",
             "kxed_livecell_mount_timeout_total 0",
             "kxed_livecell_navigation_unavailable_total 0",
+            "kxed_livecell_async_load_drop_total 0",
             "kxed_livecell_upload_budget_reject_total 0",
             "kxed_livecell_upload_handler_total{outcome=\"invalid\"} 0",
             "kxed_livecell_upload_handler_total{outcome=\"unavailable\"} 0",

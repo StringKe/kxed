@@ -193,12 +193,16 @@ impl LiveComponent for PanelPage {
     }
 
     /// 明确拒绝时清空内层并返回 forbidden，runtime 据此摘除本页，不再向它推送渲染。
+    /// 空 topic 是内层页面 mount 期 `load_async` 的结果：取数在 mount 的授权之下发起，与在 mount 里取完同一回事，
+    /// 不再逐条重跑导航裁决，一批结果因此不会把页锁占成「条数 × 裁决期限」。
     async fn info(&mut self, message: &TopicMessage, ctx: &mut EventCtx<'_>) -> LiveResult {
-        let Some(resolved) = self.resolve(ctx.viewer()).await? else {
-            self.clear().await?;
-            return Err(self.denied());
-        };
-        self.navigation = resolved;
+        if !message.topic.is_empty() {
+            let Some(resolved) = self.resolve(ctx.viewer()).await? else {
+                self.clear().await?;
+                return Err(self.denied());
+            };
+            self.navigation = resolved;
+        }
         match &mut self.inner {
             Some(inner) => inner.info(message, ctx).await,
             None => {
