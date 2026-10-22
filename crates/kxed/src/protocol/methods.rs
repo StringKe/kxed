@@ -19,6 +19,7 @@ pub struct MethodRoute {
     any: bool,
     /// 交给路由表时才套上：写在 `layer` 之后的方法同样被包住。
     layers: Vec<RouteLayer>,
+    name: Option<String>,
 }
 
 /// [`Router::route`](crate::http::Router::route) 的路由参数，只有 [`MethodRoute`] 实现它；把 axum 的 `MethodRouter` 传进来时，编译报错直接写出改法。
@@ -45,12 +46,7 @@ macro_rules! method_routes {
                 H: Handler<T, ()>,
                 T: 'static,
             {
-                MethodRoute {
-                    inner: axum::routing::$name(handler),
-                    methods: vec![Method::$method],
-                    any: false,
-                    layers: Vec::new(),
-                }
+                MethodRoute::new(axum::routing::$name(handler), vec![Method::$method], false)
             }
         )*
 
@@ -88,12 +84,7 @@ where
     H: Handler<T, ()>,
     T: 'static,
 {
-    MethodRoute {
-        inner: axum::routing::any(handler),
-        methods: Vec::new(),
-        any: true,
-        layers: Vec::new(),
-    }
+    MethodRoute::new(axum::routing::any(handler), Vec::new(), true)
 }
 
 /// 几种方法共用一个 handler：`on(MethodFilter::GET.or(MethodFilter::POST), search)`。
@@ -102,12 +93,7 @@ where
     H: Handler<T, ()>,
     T: 'static,
 {
-    MethodRoute {
-        inner: axum::routing::on(filter, handler),
-        methods: methods_of(filter),
-        any: false,
-        layers: Vec::new(),
-    }
+    MethodRoute::new(axum::routing::on(filter, handler), methods_of(filter), false)
 }
 
 /// `MethodFilter` 不公开它含哪些方法；并上某个方法后不变，说明已经含它。
@@ -130,26 +116,44 @@ fn methods_of(filter: MethodFilter) -> Vec<Method> {
 }
 
 impl MethodRoute {
+    fn new(inner: MethodRouter, methods: Vec<Method>, any: bool) -> Self {
+        Self {
+            inner,
+            methods,
+            any,
+            layers: Vec::new(),
+            name: None,
+        }
+    }
+
     /// 已有的 axum `MethodRouter`，例如 `get_service(ServeFile::new(..))` 这类 service 路由。
     /// 它注册了哪些方法从外面看不到，`routes` 命令把 METHOD 列成 `*`，路径照常列出。
     pub fn from_axum(route: MethodRouter) -> Self {
-        Self {
-            inner: route,
-            methods: Vec::new(),
-            any: true,
-            layers: Vec::new(),
-        }
+        Self::new(route, Vec::new(), true)
     }
 
     /// 方法表来自路由自带的描述（OpenAPI 的 path item），不经 `MethodFilter` 推断。
     #[cfg(feature = "openapi")]
     pub(crate) fn documented(route: MethodRouter, methods: Vec<Method>) -> Self {
-        Self {
-            inner: route,
-            methods,
-            any: false,
-            layers: Vec::new(),
-        }
+        Self::new(route, methods, false)
+    }
+
+    /// 给这条路由起名，handler 里用 `ctx.route_url(name, &[("id", "42")])?` 生成它的路径，`./app routes` 的 NAME 列显示它。
+    /// 名字在整张应用路由表里唯一，重名在启动时失败；组的前缀不进名字。
+    /// ```
+    /// use kxed::http::get;
+    ///
+    /// let mut router = kxed::http::Router::new();
+    /// router.route("/orders/{id}", get(|| async { "order" }).name("orders.show"));
+    /// ```
+    #[must_use]
+    pub fn name(mut self, name: impl Into<String>) -> Self {
+        self.name = Some(name.into());
+        self
+    }
+
+    pub(crate) fn route_name(&self) -> Option<&str> {
+        self.name.as_deref()
     }
 
     /// 链式追加几种方法共用的 handler，见 [`on`]。

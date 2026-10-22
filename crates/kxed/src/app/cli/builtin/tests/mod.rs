@@ -91,7 +91,7 @@ async fn routes_lists_methods_kinds_and_listeners() {
         .routes(|router| {
             router
                 .get("/a", || async { "a" })
-                .route("/b", get(|| async { "b" }).post(|| async { "b" }))
+                .route("/b", get(|| async { "b" }).post(|| async { "b" }).name("b.index"))
                 .nest_axum(
                     "/admin",
                     axum::Router::new().route("/users", axum::routing::get(|| async { "users" })),
@@ -101,6 +101,10 @@ async fn routes_lists_methods_kinds_and_listeners() {
     let table = json_of(&ROUTES, app, ParsedArgs::new()).await;
     assert_eq!(rows_at(&table, "/a")[0]["method"], json!(["GET"]));
     assert_eq!(rows_at(&table, "/b")[0]["method"], json!(["GET", "POST"]));
+    assert_eq!(
+        (&rows_at(&table, "/a")[0]["name"], &rows_at(&table, "/b")[0]["name"]),
+        (&Value::Null, &json!("b.index"))
+    );
     assert_eq!(rows_at(&table, "/admin")[0]["kind"], "mount");
     assert_eq!(rows_at(&table, "/admin")[0]["method"], json!(["*"]));
     let live = rows_at(&table, "/live");

@@ -34,6 +34,8 @@ pub use registration::{
     CommandRegistration, CommandTier, COLOR_OPTION, ENV_OPTION, FORCE_OPTION, GLOBAL_OPTIONS,
     JSON_OPTION, RESERVED_ROOTS, RESERVED_SHORTS, VERBOSE_OPTION, VERBOSE_SHORT,
 };
+#[doc(hidden)]
+pub use route::RouteNames;
 pub use route::{RouteInfo, RouteKind};
 pub use row::IntoRow;
 #[cfg(unix)]

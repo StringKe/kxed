@@ -89,6 +89,15 @@ impl<Scope> Router<Scope> {
         } = group;
         let registered_cleanly = startup_errors.is_empty();
         self.startup_errors.extend(startup_errors);
+        for info in &table {
+            if let Some(error) = info
+                .name
+                .as_deref()
+                .and_then(|name| self.name_error(name, &info.path))
+            {
+                self.startup_errors.push(error);
+            }
+        }
         if !layers.is_empty() && !ws.is_empty() {
             self.startup_errors.push(format!(
                 "route group {label} has a layer and WebSocket routes, and a group layer never runs on a WebSocket route; register the WebSocket route outside the group and check access in its handler"

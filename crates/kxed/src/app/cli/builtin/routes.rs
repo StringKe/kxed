@@ -110,12 +110,13 @@ fn routes(app: &App, args: &ParsedArgs) -> Result<Output, AppErr> {
         .map(|row| row.info.path.clone())
         .collect();
     mounts.dedup();
-    let mut table =
-        Table::new(["method", "path", "kind", "source", "listener"]).empty("No routes.");
+    let mut table = Table::new(["method", "path", "name", "kind", "source", "listener"])
+        .empty("No routes.");
     for row in rows {
         table.push([
             Cell::List(methods(&row.info.methods)),
             Cell::from(row.info.path),
+            Cell::opt(row.info.name),
             Cell::from(kind_name(row.info.kind)),
             Cell::from(row.source),
             Cell::from(row.listener),

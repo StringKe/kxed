@@ -216,3 +216,64 @@ fn from_extensions_reads_the_admitted_request_or_answers_503() {
     let ctx = AppCtx::from_extensions(&extensions).unwrap();
     assert_eq!(ctx.request_context().unwrap().request_id(), "r-1");
 }
+
+fn named(routes: &[(&str, &str)]) -> AppCtx {
+    let table: Vec<crate::command::RouteInfo> = routes
+        .iter()
+        .map(|(name, path)| {
+            let mut info = crate::command::RouteInfo::http([], *path);
+            info.name = Some((*name).to_owned());
+            info
+        })
+        .collect();
+    let state = AppState::default();
+    state
+        .insert("test", crate::command::RouteNames::new(&table))
+        .unwrap();
+    AppCtx::new(state)
+}
+
+#[test]
+fn route_name_fills_and_encodes_each_parameter_as_one_segment() {
+    let ctx = named(&[
+        ("orders.show", "/orders/{id}"),
+        ("files.show", "/t/{tenant}/files/{*path}"),
+    ]);
+    assert_eq!(
+        ctx.route_url("orders.show", &[("id", "42")]).unwrap(),
+        "/orders/42"
+    );
+    assert_eq!(
+        ctx.route_url("orders.show", &[("id", "a/b?c#d %e")])
+            .unwrap(),
+        "/orders/a%2Fb%3Fc%23d%20%25e"
+    );
+    assert_eq!(
+        ctx.route_url("orders.show", &[("id", "订单-1.x_~")])
+            .unwrap(),
+        "/orders/%E8%AE%A2%E5%8D%95-1.x_~"
+    );
+    assert_eq!(
+        ctx.route_url("files.show", &[("path", "docs/a b.pdf"), ("tenant", "t 1")])
+            .unwrap(),
+        "/t/t%201/files/docs/a%20b.pdf"
+    );
+}
+
+#[test]
+fn route_name_errors_are_500_http_route_not_found() {
+    let ctx = named(&[("orders.show", "/orders/{id}")]);
+    for (name, params) in [
+        ("orders.missing", &[("id", "1")][..]),
+        ("orders.show", &[][..]),
+        ("orders.show", &[("id", "")][..]),
+        ("orders.show", &[("id", "1"), ("page", "2")][..]),
+    ] {
+        let error = ctx.route_url(name, params).unwrap_err();
+        assert_eq!(error.status(), StatusCode::INTERNAL_SERVER_ERROR);
+        assert_eq!(error.code(), Some("http_route_not_found"), "{name} {params:?}");
+    }
+    let bare = AppCtx::new(AppState::default());
+    let error = bare.route_url("orders.show", &[("id", "1")]).unwrap_err();
+    assert_eq!(error.code(), Some("http_route_not_found"));
+}

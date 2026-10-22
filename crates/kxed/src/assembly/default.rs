@@ -123,6 +123,7 @@ impl DefaultAssembly {
         for provide in std::mem::take(&mut app.provided) {
             provide(plugins)?;
         }
+        plugins.provide(app.router.route_names()).map(drop)?;
         #[cfg(feature = "openapi")]
         let documented = !app.router.api_docs.is_empty();
         #[cfg(feature = "openapi")]

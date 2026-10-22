@@ -1,4 +1,5 @@
 use axum::http::Method;
+use std::collections::HashMap;
 
 /// 路由表里一行的类别。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -11,11 +12,13 @@ pub enum RouteKind {
 }
 
 /// `routes` 命令的一行，plugin 经 [`Plugin::routes`](crate::plugin::Plugin::routes) 给出。`methods` 为空表示不限方法，显示为 `*`。
+/// `name` 是应用经 `MethodRoute::name` 登记的路由名，`AppCtx::route_url` 按它反查路径。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RouteInfo {
     pub methods: Vec<Method>,
     pub path: String,
     pub kind: RouteKind,
+    pub name: Option<String>,
 }
 
 impl RouteInfo {
@@ -24,6 +27,7 @@ impl RouteInfo {
             methods: methods.into_iter().collect(),
             path: path.into(),
             kind: RouteKind::Http,
+            name: None,
         }
     }
 
@@ -32,6 +36,7 @@ impl RouteInfo {
             methods: vec![Method::GET],
             path: path.into(),
             kind: RouteKind::Ws,
+            name: None,
         }
     }
 
@@ -40,6 +45,27 @@ impl RouteInfo {
             methods: Vec::new(),
             path: prefix.into(),
             kind: RouteKind::Mount,
+            name: None,
         }
+    }
+}
+
+/// 路由名到完整路径模板，facade 组装时从应用路由表取出放进 `AppState`，`AppCtx::route_url` 读它。
+#[doc(hidden)]
+#[derive(Clone, Debug, Default)]
+pub struct RouteNames(HashMap<String, String>);
+
+impl RouteNames {
+    pub fn new<'a>(table: impl IntoIterator<Item = &'a RouteInfo>) -> Self {
+        Self(
+            table
+                .into_iter()
+                .filter_map(|info| Some((info.name.clone()?, info.path.clone())))
+                .collect(),
+        )
+    }
+
+    pub fn path(&self, name: &str) -> Option<&str> {
+        self.0.get(name).map(String::as_str)
     }
 }

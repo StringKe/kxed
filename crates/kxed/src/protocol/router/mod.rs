@@ -12,7 +12,7 @@ use axum::handler::Handler;
 use axum::Router as AxumRouter;
 use group::GroupLayer;
 pub use group::{Grouped, RouteGroup, TopLevel};
-use kxed_core::command::RouteInfo;
+use kxed_core::command::{RouteInfo, RouteNames};
 use kxed_core::{catch_route_conflict, is_reserved_http_path};
 use std::future::Future;
 use std::marker::PhantomData;
@@ -112,7 +112,14 @@ impl<Scope> Router<Scope> {
                 .push(format!("{path} is reserved by kxed"));
             return self;
         }
-        let info = RouteInfo::http(route.methods().iter().cloned(), path.as_str());
+        let mut info = RouteInfo::http(route.methods().iter().cloned(), path.as_str());
+        if let Some(name) = route.route_name() {
+            if let Some(error) = self.name_error(name, &path) {
+                self.startup_errors.push(error);
+                return self;
+            }
+            info.name = Some(name.to_owned());
+        }
         let current = self.inner.clone();
         self.graft(&format!("HTTP route {path}"), info, || {
             current.route(&path, route.into_axum())
@@ -198,6 +205,26 @@ impl<Scope> Router<Scope> {
     /// 登记成功的应用路由，按登记顺序；`routes` 命令离线列出它们。
     pub(crate) fn route_table(&self) -> &[RouteInfo] {
         &self.table
+    }
+
+    /// `ctx.route_url` 按名字反查完整路径；组装时放进 `AppState`。
+    pub(crate) fn route_names(&self) -> RouteNames {
+        RouteNames::new(&self.table)
+    }
+
+    /// 名字为空或已被本表另一条路由占用时给出启动错误；组内的名字在并入外层时再与外层核对。
+    fn name_error(&self, name: &str, path: &str) -> Option<String> {
+        if name.is_empty() {
+            return Some(format!("route {path} has an empty name"));
+        }
+        let taken = self
+            .table
+            .iter()
+            .find(|info| info.name.as_deref() == Some(name))?;
+        Some(format!(
+            "duplicate route name {name:?}: {path} and {} both use it, and ctx.route_url needs one path per name",
+            taken.path
+        ))
     }
 }
 
