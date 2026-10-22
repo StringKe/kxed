@@ -44,5 +44,9 @@
 | 项 | 状态 | 原因 |
 | --- | --- | --- |
 | 完整 `cargo xtask gate`、release、verify-all 与 reliability | UNKNOWN | 本批只改名与文档，按本轮约束只跑定向命令，登记在 [KNOWN-ISSUES](../KNOWN-ISSUES.md#release-and-verify-all) |
-| auth 以外的受影响轮次 | UNKNOWN | 只有 auth 的 SQL 用例改了调用，登记在 [KNOWN-ISSUES](../KNOWN-ISSUES.md#first-backend-rounds) |
+| `services rounds --affected 41a77c93 --list` 选出的 `auth`（pg） | PASS | 见上表，12 个用例 |
+| `auth-sql-pause`（pg） | UNKNOWN | 触发路径 `plugins/auth/`，本批只改名与测试调用，按定向验证约束不运行，登记在 [KNOWN-ISSUES](../KNOWN-ISSUES.md#first-backend-rounds) |
+| `auth-sql-blackhole`（pg） | UNKNOWN | 同上，登记在 [KNOWN-ISSUES](../KNOWN-ISSUES.md#first-backend-rounds) |
+| `fly`（pg） | UNKNOWN | 触发路径 `plugins/livecell/fly/src/account/service.rs`（只改 rustdoc），登记在 [KNOWN-ISSUES](../KNOWN-ISSUES.md#first-backend-rounds) |
+| 其余轮次（`resident-sql`、`plugin-stack`、`task-sql*`、`seaorm`、`session-sql`、`search-*`、`notify`、`session`、`redis`、`security-shared`、`task-kv`、`cache`、`event-durable`、`upload-s3`、`search-engines`、`redis-cluster`、`redis-sentinel`） | SKIP | 本记录覆盖的 `41a77c93..87dc4828` 没有改它们的触发路径。在后来的 HEAD 上运行同一命令还会选出 `resident-sql` 与 `plugin-stack`，触发路径是 `87dc4828` 之后的 `c9c3e03d`（`capabilities/resident/src/ctx.rs`）与 `4fba95b7`（`crates/kxed/src/app/cli/stat/aggregate.rs`），不属于本记录 |
 | browser 步骤 | SKIP | 没有 CSS 与浏览器改动 |
