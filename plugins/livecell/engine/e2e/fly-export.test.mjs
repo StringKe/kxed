@@ -48,9 +48,21 @@ describe('fly-tenant order export and import', () => {
       await page.getByText(/^Row 4: /).waitFor()
       await page.getByText('These columns are not form fields and were ignored: notes').waitFor()
       await Promise.all([page.waitForURL(/\/t\/acme\/orders$/), page.getByRole('link', { name: 'Back to Orders' }).click()])
-      await page.getByRole('row').filter({ hasText: `IMP-${stamp}-1` }).waitFor()
-      await page.getByRole('row').filter({ hasText: `IMP-${stamp}-4` }).waitFor()
-      assert.equal(await page.getByRole('row').filter({ hasText: `IMP-${stamp}-2` }).count(), 0)
+      await page
+        .getByRole('row')
+        .filter({ hasText: `IMP-${stamp}-1` })
+        .waitFor()
+      await page
+        .getByRole('row')
+        .filter({ hasText: `IMP-${stamp}-4` })
+        .waitFor()
+      assert.equal(
+        await page
+          .getByRole('row')
+          .filter({ hasText: `IMP-${stamp}-2` })
+          .count(),
+        0,
+      )
     } finally {
       await close()
     }
@@ -64,7 +76,13 @@ describe('fly-tenant order export and import', () => {
       await upload(page, 'too-many.csv', ['reference,title,amount', ...rows].join('\n'))
       await page.getByText('The file has more than 1,000 rows; split it into smaller files').waitFor()
       await page.goto(`${BASE}/t/acme/orders`)
-      assert.equal(await page.getByRole('row').filter({ hasText: `OVER-${stamp}-0` }).count(), 0)
+      assert.equal(
+        await page
+          .getByRole('row')
+          .filter({ hasText: `OVER-${stamp}-0` })
+          .count(),
+        0,
+      )
     } finally {
       await close()
     }
