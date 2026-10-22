@@ -9,6 +9,7 @@ use std::sync::Arc;
 
 mod budget;
 mod maintenance;
+mod middleware;
 mod scope;
 #[cfg(all(test, feature = "storage-sqlite"))]
 mod tests;
@@ -22,6 +23,7 @@ pub struct TaskPlugin {
     supervisor_draining: tokio_util::sync::CancellationToken,
     store: Option<Arc<dyn crate::storage::TaskStore>>,
     maintenance: maintenance::Fallback,
+    middleware: Vec<Arc<dyn crate::TaskMiddleware>>,
     #[cfg(feature = "storage-sql")]
     sql: Option<crate::storage::SqlTaskStoreConfig>,
     #[cfg(feature = "storage-sql")]
@@ -43,6 +45,7 @@ impl TaskPlugin {
             supervisor_draining: tokio_util::sync::CancellationToken::new(),
             store: None,
             maintenance: maintenance::Fallback::None,
+            middleware: Vec::new(),
             #[cfg(feature = "storage-sql")]
             sql: None,
             #[cfg(feature = "storage-sql")]
@@ -231,6 +234,7 @@ impl kxed_core::plugin::Plugin for TaskPlugin {
         )
         .map_err(|error| error.to_string())?;
         self.attach_maintenance(&service);
+        service.attach_middleware(self.middleware.iter().cloned().collect());
         service
             .census_names(self.settings.storage_startup_timeout)
             .await;

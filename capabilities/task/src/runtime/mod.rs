@@ -75,6 +75,8 @@ pub(crate) struct RuntimeShared {
     /// 全图 Active 之前不接纳业务：绑定后 `is_activated` 跟随 plugin 图，
     /// 未绑定的 standalone `TaskService` 恒为已激活。
     pub activation: OnceLock<kxed_core::plugin::PluginActivation>,
+    /// 与 `activation` 一样在激活前写入一次，之后每次 Normal Task attempt 都经过它。
+    pub middleware: OnceLock<crate::middleware::Chain>,
     pub external_open: AtomicBool,
     pub draining: AtomicBool,
     /// drain 或停机开始时取消：lane 不再等已放弃的后台领取，它也不计入 inflight。
@@ -157,6 +159,7 @@ impl RuntimeShared {
             idle: Arc::new(Notify::new()),
             inflight: Arc::new(AtomicUsize::new(0)),
             activation: OnceLock::new(),
+            middleware: OnceLock::new(),
             external_open: AtomicBool::new(true),
             draining: AtomicBool::new(false),
             drain_started: tokio_util::sync::CancellationToken::new(),

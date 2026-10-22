@@ -148,6 +148,9 @@ impl DefaultAssembly {
             .with_adapter(adapter)
             .with_cron_placement(cron_placement)
             .with_control_adapter(control);
+        let task = std::mem::take(&mut app.task_middleware)
+            .into_iter()
+            .fold(task, kxed_task::TaskPlugin::with_middleware);
         plugins.register_all(Self::capability_plugins(task, resident))?;
         let app_version = app
             .version

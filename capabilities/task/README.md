@@ -98,6 +98,7 @@ Cron 侧另有九项：`cron_schedules`、`cron_occurrences`、`cron_scan_limit`
 | 远端结果未知（传输超时、应答解不开、接收端中止或停机打断） | `Indeterminate` | `TaskFailure::Indeterminate { attempt }` |
 | 本机 attempt 期限到期 | `Indeterminate` | `TaskFailure::AttemptTimeout { attempt }` |
 | handler panic | `Indeterminate` | `TaskFailure::Panic` |
+| [Task 中间件](#task-中间件)返回 `Err(AppErr)` | 错误的分类；handler 跑完后的 `NotExecuted` 按 `Indeterminate` 计 | handler 没运行时 `NotExecuted { attempt }`，跑完后 `Indeterminate { attempt }` |
 | 输入或结果编解码失败 | `Settled` | `TaskFailure::Codec` |
 | handler 返回 `Err(E)` | `E` 的 `CallFailure::class()`；没有实现 `CallFailure` 时为 `Indeterminate` | `Settled` 首次即永久：`Business(E)`；重试用尽：`RetryExhausted { attempts, last }` |
 
@@ -106,6 +107,35 @@ Cron 侧另有九项：`cron_schedules`、`cron_occurrences`、`cron_scan_limit`
 重试等待在 backoff 之上叠加最多 25% 的延后抖动，熵源是 TaskId 与尝试序号（子任务用其派生的 TaskId）：同一批同时失败的任务不会在同一时刻重试，同一任务的节奏可复现，抖动只延后不提前，等待仍受 root deadline 约束。`RetryPolicy::exponential(max_attempts, initial)` 的第 n 次重试前等待 `initial × 2^(n-1)`，封顶 1 小时，再叠加同样的抖动。`RetryPolicy::steps(max_attempts, &[..])` 的第 n 次重试前等待表的第 n 项，表用完后一直取最后一项，表 1 到 16 项、每项封顶 1 小时；退避表随记录写进执行信封（格式 6），子任务沿用 root 的策略。
 
 后台领取、续租、检查点、结算、清理与 Cron 扫描把 `Overloaded` 与 `Unavailable` 同样当作瞬时错误，按存储重试间隔退避。
+
+## Task 中间件
+
+所有 Normal Task 共用的前后逻辑实现 `TaskMiddleware`，facade 下用 `App::new().task_middleware(WarehouseOnline)` 登记，多个中间件按登记顺序由外向内执行：
+
+```rust
+use kxed_core::{AppErr, StatusCode};
+use kxed_task::{TaskCtx, TaskFuture, TaskMiddleware, TaskNext};
+
+struct WarehouseOnline;
+
+impl TaskMiddleware for WarehouseOnline {
+    fn handle<'a>(&'a self, ctx: &'a TaskCtx, next: TaskNext<'a>) -> TaskFuture<'a, Result<(), AppErr>> {
+        Box::pin(async move {
+            if !warehouse_online(ctx).await {
+                return Err(AppErr::new(StatusCode::SERVICE_UNAVAILABLE, "warehouse is offline"));
+            }
+            next.run().await
+        })
+    }
+}
+
+async fn warehouse_online(_ctx: &TaskCtx) -> bool {
+    true
+}
+# fn main() {}
+```
+
+`next.run().await` 执行内层中间件与 handler，handler 跑完后返回 `Ok(())`，handler 自己的输出或业务错误照常结算。这里的 503 让这次 attempt 按确定未执行失败，handler 不运行，普通档与 idempotent 档都会重试；分类与终态的完整对照见 [SPEC 第 7.4 节](../../docs/SPEC.md#74-deadlineretry-和幂等)。
 
 提交、读取与控制错误的分类只有 `CallFailure` 一份实现（prelude 已匿名引入），错误类型上没有同名的 inherent 方法：`class()` 给出分类，只有确定没生效、稍后原样重试可能成功的错误（含存储 `Overloaded`）是 `NotExecuted`。`TaskSubmitError` 的 `may_have_executed()` 只对存储确认丢失（`CommitUnknown`）为 true，此时 `commit_unknown_id()` 给出 TaskId，应按它查询或用同一幂等键重提，而不是当作失败重做。在 `#[on(E, every_process)]` 订阅里提交得到的 `ForbiddenOrigin` 是写法问题，code 为 `task_origin_forbidden`（500，`Settled`），由这类订阅里 emit 触发的订阅沿用发布方来源，同样得到它；改法是改用缺省的 `#[on(E)]`、`#[on(E, durable)]`，或在发出 Event 的一侧提交。这些错误都实现 `From<_> for kxed_core::AppErr`：确定未执行的容量与关闭类为 503，确认丢失为 504 并带 `task_id`，请求本身非法为 4xx，存储内部错误为响应体固定 `internal error` 的 500，原文只写日志。
 

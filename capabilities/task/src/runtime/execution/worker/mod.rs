@@ -1,15 +1,16 @@
-use super::dispatch::{Dispatch, Dispatched};
+use super::dispatch::Dispatch;
 use crate::entry::{Entry, StoredOutcome, WorkItem};
-use crate::metrics::{AttemptOutcome, PanicStage};
-use crate::registry::ErasedRunner;
+use crate::metrics::PanicStage;
 use crate::runtime::{run_before_deadline, Execution, RuntimeShared};
 use crate::{TaskCtx, TaskFuture, TaskMode, TaskRouteAdapter, TaskStatus};
 use kxed_core::{catch_handler_panic, CaughtPanic, FailureClass};
+use outcome::{attempt_class, attempt_outcome, effective_timeout};
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::time::Instant;
 use tracing::Instrument;
 
+mod outcome;
 mod retry;
 pub(in crate::runtime) mod slow;
 use retry::{finish_attempt_timeout, finish_business, finish_retryable};
@@ -36,17 +37,35 @@ enum WorkerResult {
     Handoff {
         started: bool,
     },
+    /// Task 中间件返回 `Err`；`ran` 表示 handler 是否已经跑完。
+    Refused {
+        class: FailureClass,
+        ran: bool,
+    },
+}
+
+pub(in crate::runtime) struct WorkerHost {
+    pub adapter: Arc<dyn TaskRouteAdapter>,
+    pub metrics: Arc<crate::metrics::TaskMetrics>,
+    pub middleware: crate::middleware::Chain,
+    pub default_remote_deadline: Duration,
+    pub handoff_delay: Duration,
+    pub app: kxed_core::AppCtx,
 }
 
 pub(in crate::runtime) fn run_worker(
     entry: Arc<Entry>,
     mut work: WorkItem,
-    adapter: Arc<dyn TaskRouteAdapter>,
-    metrics: Arc<crate::metrics::TaskMetrics>,
-    default_remote_deadline: Duration,
-    handoff_delay: Duration,
-    app: kxed_core::AppCtx,
+    host: WorkerHost,
 ) -> TaskFuture<'static, WorkerDone> {
+    let WorkerHost {
+        adapter,
+        metrics,
+        middleware,
+        default_remote_deadline,
+        handoff_delay,
+        app,
+    } = host;
     Box::pin(async move {
         if let Some(lease) = &work.durable {
             if !lease.begin(work.attempt).await {
@@ -90,8 +109,10 @@ pub(in crate::runtime) fn run_worker(
         let observer = metrics.clone();
         let durable = lease.is_some();
         let span = work.trace.run_span(entry.name, entry.id, work.attempt);
+        let (task_id, attempt) = (entry.id, work.attempt);
         let invocation = async move {
-            match super::dispatch::run(Dispatch {
+            let wrapped = context.clone();
+            let dispatch = super::dispatch::run(Dispatch {
                 adapter,
                 kind,
                 runner,
@@ -103,17 +124,9 @@ pub(in crate::runtime) fn run_worker(
                 attempt_timeout,
                 metrics,
                 lease,
-            })
-            .await
-            {
-                Dispatched::Execution(execution) => WorkerResult::Execution(execution),
-                Dispatched::Panic => WorkerResult::Panic(CaughtPanic::default()),
-                Dispatched::Unreachable if durable => WorkerResult::Handoff { started: false },
-                Dispatched::Interrupted if durable => WorkerResult::Handoff { started: true },
-                Dispatched::Unreachable | Dispatched::Rejected => WorkerResult::NotExecuted,
-                Dispatched::Interrupted | Dispatched::Indeterminate => WorkerResult::Indeterminate,
-                Dispatched::NoExecutor => WorkerResult::NoExecutor,
-            }
+            });
+            let verdict = crate::middleware::wrap(&middleware, &wrapped, Box::pin(dispatch)).await;
+            outcome::dispatched(verdict, durable, task_id, attempt)
         }
         .instrument(span);
         let boundary = catch_handler_panic("task", invocation);
@@ -199,35 +212,6 @@ pub(in crate::runtime) fn run_worker(
     })
 }
 
-/// 一次 attempt 失败的分类，`RetryPolicy` 只看它决定是否重试；`None` 表示这个结局不进入重试判定。
-fn attempt_class(result: &WorkerResult, runner: &dyn ErasedRunner) -> Option<FailureClass> {
-    match result {
-        WorkerResult::Execution(Execution::Business(error)) => Some(runner.business_class(error)),
-        WorkerResult::Execution(Execution::InputUnreadable) | WorkerResult::NotExecuted => {
-            Some(FailureClass::NotExecuted)
-        }
-        WorkerResult::Panic(_) | WorkerResult::AttemptTimeout | WorkerResult::Indeterminate => {
-            Some(FailureClass::Indeterminate)
-        }
-        _ => None,
-    }
-}
-
-fn effective_timeout(
-    absolute: Option<Instant>,
-    attempt: Option<Instant>,
-) -> Option<(Instant, WorkerResult)> {
-    match (absolute, attempt) {
-        (Some(absolute), Some(attempt)) if absolute <= attempt => {
-            Some((absolute, WorkerResult::AbsoluteDeadline))
-        }
-        (Some(_), Some(attempt)) => Some((attempt, WorkerResult::AttemptTimeout)),
-        (Some(absolute), None) => Some((absolute, WorkerResult::AbsoluteDeadline)),
-        (None, Some(attempt)) => Some((attempt, WorkerResult::AttemptTimeout)),
-        (None, None) => None,
-    }
-}
-
 pub(in crate::runtime) fn finish_worker(shared: &RuntimeShared, done: WorkerDone) {
     shared.stop_running(done.entry.id);
     if let Some(elapsed) = done.ran {
@@ -265,6 +249,15 @@ pub(in crate::runtime) fn finish_worker(shared: &RuntimeShared, done: WorkerDone
             FailureClass::Indeterminate,
             StoredOutcome::FailedIndeterminate { attempt },
         ),
+        // 中间件在 handler 之前拒绝时 handler 确定没有运行，之后拒绝时结果未知。
+        WorkerResult::Refused { class, ran } => {
+            let outcome = if ran {
+                StoredOutcome::FailedIndeterminate { attempt }
+            } else {
+                StoredOutcome::FailedNotExecuted { attempt }
+            };
+            finish_retryable(shared, done.entry, done.work, class, outcome);
+        }
         WorkerResult::Panic(_) => finish_retryable(
             shared,
             done.entry,
@@ -308,23 +301,6 @@ pub(in crate::runtime) fn finish_worker(shared: &RuntimeShared, done: WorkerDone
             finish_failed(shared, done.entry, StoredOutcome::FailedNoExecutor);
         }
     }
-}
-
-fn attempt_outcome(result: &WorkerResult) -> Option<AttemptOutcome> {
-    Some(match result {
-        WorkerResult::Execution(Execution::Success(_)) => AttemptOutcome::Success,
-        WorkerResult::Execution(Execution::Business(_)) => AttemptOutcome::Business,
-        WorkerResult::Execution(
-            Execution::Codec | Execution::InputUnreadable | Execution::Reduce(_),
-        ) => AttemptOutcome::Codec,
-        WorkerResult::Execution(Execution::ResultTooLarge) => AttemptOutcome::Codec,
-        WorkerResult::Panic(_) => AttemptOutcome::Panic,
-        WorkerResult::AttemptTimeout | WorkerResult::AbsoluteDeadline => AttemptOutcome::Timeout,
-        WorkerResult::NotExecuted => AttemptOutcome::NotExecuted,
-        WorkerResult::Indeterminate => AttemptOutcome::Indeterminate,
-        WorkerResult::NoExecutor => AttemptOutcome::Lost,
-        WorkerResult::Cancelled | WorkerResult::Handoff { .. } => return None,
-    })
 }
 
 fn finish_failed(shared: &RuntimeShared, entry: Arc<Entry>, outcome: StoredOutcome) {

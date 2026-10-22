@@ -2,7 +2,7 @@ use super::SchedulerDone;
 use crate::entry::{Entry, StoredOutcome, WorkItem};
 use crate::graph::{ChildWork, GraphRoot};
 use crate::runtime::execution::graph::{run_child, run_mapper, run_reducer};
-use crate::runtime::execution::worker::run_worker;
+use crate::runtime::execution::worker::{run_worker, WorkerHost};
 use crate::runtime::execution::ExecutionPermit;
 use crate::runtime::{QueueSlot, RuntimeShared};
 use crate::{TaskFuture, TaskMode, TaskStatus};
@@ -74,26 +74,18 @@ fn launch_ready(
             SchedulerDone::Graph(done)
         }));
     }
-    let adapter = shared.adapter.clone();
-    let metrics = shared.metrics.clone();
-    let default_remote_deadline = shared.settings.remote_execute_timeout;
-    let handoff_delay = shared.settings.storage_retry_backoff();
-    let app = shared.app.clone();
+    let host = WorkerHost {
+        adapter: shared.adapter.clone(),
+        metrics: shared.metrics.clone(),
+        middleware: shared.middleware.get().cloned().unwrap_or_default(),
+        default_remote_deadline: shared.settings.remote_execute_timeout,
+        handoff_delay: shared.settings.storage_retry_backoff(),
+        app: shared.app.clone(),
+    };
     // 队列名额先于执行槽交还：执行槽析构时唤醒调度器，此时被名额挡住的项已能出队。
     worker(execution, async move {
         let _slot = slot;
-        SchedulerDone::Normal(Box::new(
-            run_worker(
-                entry,
-                work,
-                adapter,
-                metrics,
-                default_remote_deadline,
-                handoff_delay,
-                app,
-            )
-            .await,
-        ))
+        SchedulerDone::Normal(Box::new(run_worker(entry, work, host).await))
     })
 }
 

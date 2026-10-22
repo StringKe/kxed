@@ -1,5 +1,4 @@
 use super::*;
-use crate::InstanceTrigger;
 use kxed_core::plugin::{AppState, PluginManager};
 use kxed_core::{AppCtx, AppCtxAccess as _, ConfigLoader, ConfigSection};
 
@@ -20,15 +19,9 @@ impl ConfigSection for MailerConfig {
 
 fn task_ctx(state: AppState, idempotency_key: Option<IdempotencyKey>) -> TaskCtx {
     TaskCtx {
-        id: TaskId::from_bytes([7; 16]),
-        attempt: 1,
-        mode: TaskMode::Normal,
-        origin: TaskOrigin::Instance(InstanceTrigger::Now),
-        deadline: None,
-        cancellation: Arc::new(Cancellation::new(None)),
         idempotency_key,
         app: AppCtx::new(state),
-        actor: kxed_core::audit::Actor::system(),
+        ..TaskCtx::probe()
     }
 }
 

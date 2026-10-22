@@ -176,6 +176,7 @@ mod static_files_mounts;
 #[allow(dead_code)]
 mod support;
 mod task_health_boundary;
+mod task_middleware;
 mod task_plugin;
 mod task_shutdown;
 mod task_storage_distribution;

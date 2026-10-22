@@ -229,7 +229,7 @@ pub mod task {
     pub use kxed_task::{
         AppCtxTasks, CancellationToken, ChildKey, ChildOutcomeOf, IntoCronScheduleId, IntoTaskId,
         MapChildOutcome, MapCtx, MapEmitError, MapReduceTask, MapReport, MapTask, NormalTask,
-        ReduceCtx, TaskCtx, TaskMode, TaskOrigin, TaskSpec,
+        ReduceCtx, TaskCtx, TaskFuture, TaskMiddleware, TaskMode, TaskNext, TaskOrigin, TaskSpec,
     };
     pub use kxed_task::{BatchProgress, TaskRate, Unique, UniquePolicy};
     pub use kxed_task::{

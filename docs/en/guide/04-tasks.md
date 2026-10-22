@@ -106,12 +106,7 @@ Durable records find their handler by the declared `name`, which defaults to the
 
 ## Submission and results
 
-The snippets in this section and the next use `TaskId`, `TaskStatus` and `RetryPolicy`. They are not in the prelude, so a file that uses them starts with two more lines:
-
-```rust
-use kxed::task::{RetryPolicy, TaskId, TaskStatus};
-use std::time::Duration;
-```
+The snippets in this section and the next use `TaskId`, `TaskStatus` and `RetryPolicy`, which are not in the prelude, so a file that uses them starts with `use kxed::task::{RetryPolicy, TaskId, TaskStatus};` and `use std::time::Duration;`.
 
 `ctx.submit(task)` returns a builder; awaiting it directly submits immediately, and settings are chained first when needed:
 
@@ -194,6 +189,10 @@ An error type that is a `#[derive(CallFailure)]` enum uses the same form: add a 
 A Task declaring `retry = "at_least_once"` requires its error type to implement `CallFailure`, or compilation fails with the first line `` `String` does not implement `CallFailure`, so its failure class is unknown `` (with your error type in place of `String`), and the `required by a bound` line points at `RetryNeedsCallFailure`; Map and MapReduce retry the child, so the line names `RetryNeedsChildCallFailure` and the first line carries the child's error type. The full map of class names is in the [glossary's failure classes](../../GLOSSARY.md#失败分类).
 
 The idempotent tier means the handler's side effects on external systems may happen more than once. Deduplicate with `ctx.delivery_key()`: every attempt of the same record gets the same key, which is the `.key(..)` of the submission when one was given.
+
+## Task middleware
+
+Work that every Task does around `run` (checking that a dependency is available, writing uniform logs) becomes one `TaskMiddleware` registered with `App::task_middleware(m)`; every attempt passes through it, and the one registered first is the outer one. Inside `handle(ctx, next)`, `next.run().await` runs the inner middleware and the handler; the code is in [kxed-task's Task middleware](../../../capabilities/task/README.md#task-中间件). When a middleware returns `Err`, the attempt fails and is retried by the class rules of the previous section; a 503, for example, certainly did not run, and the handler does not run this time. An `Err` returned after the handler finished counts as an unknown result. Logic that only some Tasks need stays an ordinary function called from their `run`.
 
 ## Errors from submitting and reading results
 

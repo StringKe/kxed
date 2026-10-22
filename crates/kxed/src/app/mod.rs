@@ -21,6 +21,7 @@ mod provide_tests;
 mod running;
 mod start;
 pub(crate) mod supervised;
+mod task_middleware;
 #[cfg(test)]
 mod tests;
 

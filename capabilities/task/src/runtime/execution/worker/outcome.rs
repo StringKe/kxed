@@ -1,0 +1,94 @@
+use super::WorkerResult;
+use crate::metrics::AttemptOutcome;
+use crate::middleware::Verdict;
+use crate::registry::ErasedRunner;
+use crate::runtime::execution::dispatch::Dispatched;
+use crate::runtime::Execution;
+use crate::TaskId;
+use kxed_core::{CallFailure, CaughtPanic, FailureClass};
+use tokio::time::Instant;
+
+pub(super) fn dispatched(
+    verdict: Verdict<Dispatched>,
+    durable: bool,
+    task_id: TaskId,
+    attempt: u32,
+) -> WorkerResult {
+    let dispatched = match verdict {
+        Verdict::Ran(dispatched) => dispatched,
+        Verdict::Refused { error, ran } => return refused(&error, ran, task_id, attempt),
+    };
+    match dispatched {
+        Dispatched::Execution(execution) => WorkerResult::Execution(execution),
+        Dispatched::Panic => WorkerResult::Panic(CaughtPanic::default()),
+        Dispatched::Unreachable if durable => WorkerResult::Handoff { started: false },
+        Dispatched::Interrupted if durable => WorkerResult::Handoff { started: true },
+        Dispatched::Unreachable | Dispatched::Rejected => WorkerResult::NotExecuted,
+        Dispatched::Interrupted | Dispatched::Indeterminate => WorkerResult::Indeterminate,
+        Dispatched::NoExecutor => WorkerResult::NoExecutor,
+    }
+}
+
+/// handler 已经跑完时中间件的错误不能再算确定未执行，最少按结果未知重试。
+fn refused(error: &kxed_core::AppErr, ran: bool, task_id: TaskId, attempt: u32) -> WorkerResult {
+    let class = match error.class() {
+        FailureClass::NotExecuted if ran => FailureClass::Indeterminate,
+        class => class,
+    };
+    tracing::warn!(task_id = %task_id, attempt, code = error.code(), ran, class = ?class, error = %error, "Task middleware failed the attempt");
+    WorkerResult::Refused { class, ran }
+}
+
+/// 一次 attempt 失败的分类，`RetryPolicy` 只看它决定是否重试；`None` 表示这个结局不进入重试判定。
+pub(super) fn attempt_class(
+    result: &WorkerResult,
+    runner: &dyn ErasedRunner,
+) -> Option<FailureClass> {
+    match result {
+        WorkerResult::Execution(Execution::Business(error)) => Some(runner.business_class(error)),
+        WorkerResult::Execution(Execution::InputUnreadable) | WorkerResult::NotExecuted => {
+            Some(FailureClass::NotExecuted)
+        }
+        WorkerResult::Panic(_) | WorkerResult::AttemptTimeout | WorkerResult::Indeterminate => {
+            Some(FailureClass::Indeterminate)
+        }
+        WorkerResult::Refused { class, .. } => Some(*class),
+        _ => None,
+    }
+}
+
+pub(super) fn effective_timeout(
+    absolute: Option<Instant>,
+    attempt: Option<Instant>,
+) -> Option<(Instant, WorkerResult)> {
+    match (absolute, attempt) {
+        (Some(absolute), Some(attempt)) if absolute <= attempt => {
+            Some((absolute, WorkerResult::AbsoluteDeadline))
+        }
+        (Some(_), Some(attempt)) => Some((attempt, WorkerResult::AttemptTimeout)),
+        (Some(absolute), None) => Some((absolute, WorkerResult::AbsoluteDeadline)),
+        (None, Some(attempt)) => Some((attempt, WorkerResult::AttemptTimeout)),
+        (None, None) => None,
+    }
+}
+
+pub(super) fn attempt_outcome(result: &WorkerResult) -> Option<AttemptOutcome> {
+    Some(match result {
+        WorkerResult::Execution(Execution::Success(_)) => AttemptOutcome::Success,
+        WorkerResult::Execution(Execution::Business(_)) => AttemptOutcome::Business,
+        WorkerResult::Execution(
+            Execution::Codec | Execution::InputUnreadable | Execution::Reduce(_),
+        ) => AttemptOutcome::Codec,
+        WorkerResult::Execution(Execution::ResultTooLarge) => AttemptOutcome::Codec,
+        WorkerResult::Panic(_) => AttemptOutcome::Panic,
+        WorkerResult::AttemptTimeout | WorkerResult::AbsoluteDeadline => AttemptOutcome::Timeout,
+        WorkerResult::NotExecuted | WorkerResult::Refused { ran: false, .. } => {
+            AttemptOutcome::NotExecuted
+        }
+        WorkerResult::Indeterminate | WorkerResult::Refused { ran: true, .. } => {
+            AttemptOutcome::Indeterminate
+        }
+        WorkerResult::NoExecutor => AttemptOutcome::Lost,
+        WorkerResult::Cancelled | WorkerResult::Handoff { .. } => return None,
+    })
+}

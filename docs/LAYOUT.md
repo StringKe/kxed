@@ -282,6 +282,7 @@ capabilities/task/src/
   host/                    宿主注入的执行路由、跨进程控制与 Cron 放置 SPI
   idempotency/             idempotency fingerprint 与 reservation
   metrics/                 kxed_task_* families、按标签分组的直方图（耗时与队列等待）、label 与渲染
+  middleware/              TaskMiddleware、TaskNext 与包住每次 Normal Task attempt 的中间件链
   options/                 crate 内的提交选项、RetryPolicy 两档、IdempotencyKey 与 Cron 计划身份
   registration/            Tasks、TaskRegistration、registry 收集与校验
   registry/                TaskRegisterError 与 child graph registry

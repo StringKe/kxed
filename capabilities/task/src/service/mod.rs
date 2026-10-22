@@ -228,6 +228,10 @@ impl TaskService {
         let _ = self.inner.store_scope.set(scope);
     }
 
+    pub(crate) fn attach_middleware(&self, chain: crate::middleware::Chain) {
+        let _ = self.inner.runtime.middleware.set(chain);
+    }
+
     /// 记一次拒绝再原样返回；`Submit` 在 `.await` 前就失败（键或 trigger 非法）时也经它计数。
     pub(crate) fn fail(&self, error: TaskSubmitError) -> TaskSubmitError {
         self.inner.runtime.metrics.record_reject(&error);

@@ -106,12 +106,7 @@ curl --fail -H 'content-type: application/json' -d '{"text":"one two three"}' ht
 
 ## 提交与结果
 
-这一节与下一节的片段用到 `TaskId`、`TaskStatus` 与 `RetryPolicy`，它们不在 prelude 里，用到的文件开头另写两行：
-
-```rust
-use kxed::task::{RetryPolicy, TaskId, TaskStatus};
-use std::time::Duration;
-```
+这一节与下一节的片段用到的 `TaskId`、`TaskStatus` 与 `RetryPolicy` 不在 prelude 里，用到的文件开头另写 `use kxed::task::{RetryPolicy, TaskId, TaskStatus};` 与 `use std::time::Duration;`。
 
 `ctx.submit(task)` 返回一个 builder，直接 `.await` 就是立即提交，需要时先链式设置：
 
@@ -194,6 +189,10 @@ handler 返回的业务错误按它的 `class()` 分类。缺省的 `AppErr` 按
 声明 `retry = "at_least_once"` 的 Task 要求错误类型实现 `CallFailure`，否则编译失败，首行是 `` `String` does not implement `CallFailure`, so its failure class is unknown ``（`String` 换成你的错误类型），`required by a bound` 一行指向 `RetryNeedsCallFailure`；Map 与 MapReduce 被重试的是 child，这一行是 `RetryNeedsChildCallFailure`，首行里是 child 的错误类型。分类名字的完整对照见 [术语表的失败分类](../GLOSSARY.md#失败分类)。
 
 idempotent 档会让 handler 对外部系统的副作用可能执行多次。用 `ctx.delivery_key()` 去重：同一条记录的每次 attempt 拿到同一个键，提交带了 `.key(..)` 时就是它。
+
+## Task 中间件
+
+所有 Task 在 `run` 前后都做的事（检查依赖可用、打统一日志）写成一个 `TaskMiddleware`，用 `App::task_middleware(m)` 登记，每次 attempt 都经过它，先登记的包在外层；`handle(ctx, next)` 里 `next.run().await` 执行内层中间件与 handler，代码见 [kxed-task 的 Task 中间件](../../capabilities/task/README.md#task-中间件)。中间件返回 `Err` 时这次 attempt 失败，按上一节的分类重试，例如 503 是确定没执行，handler 这次不运行；handler 跑完后再返回 `Err` 按结果未知计。只有部分 Task 需要的逻辑仍写成普通函数在各自 `run` 里调用。
 
 ## 提交与读取结果的错误
 

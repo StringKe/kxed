@@ -18,6 +18,7 @@ mod handle;
 mod host;
 mod idempotency;
 mod metrics;
+mod middleware;
 mod mode;
 mod options;
 mod outcome;
@@ -71,6 +72,7 @@ pub use host::{
     TaskOwnerTag,
 };
 pub use kxed_macros::task;
+pub use middleware::{TaskMiddleware, TaskNext};
 pub use mode::TaskMode;
 pub(crate) use options::TaskOptions;
 pub use options::{
