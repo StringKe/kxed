@@ -1,10 +1,10 @@
 validation-length-min = { $min ->
-    [one] { $field } must be at least { $min } character
-   *[other] { $field } must be at least { $min } characters
+    [one] { $field } must be at least { NUMBER($min, useGrouping: "false") } character
+   *[other] { $field } must be at least { NUMBER($min, useGrouping: "false") } characters
 }
 validation-length-max = { $max ->
-    [one] { $field } must be at most { $max } character
-   *[other] { $field } must be at most { $max } characters
+    [one] { $field } must be at most { NUMBER($max, useGrouping: "false") } character
+   *[other] { $field } must be at most { NUMBER($max, useGrouping: "false") } characters
 }
 validation-range-min = { $field } must be at least { $min }
 validation-range-max = { $field } must be at most { $max }

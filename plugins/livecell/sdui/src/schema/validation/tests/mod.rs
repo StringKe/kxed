@@ -46,6 +46,32 @@ fn rules_report_english_messages_named_after_the_label() {
     );
 }
 
+/// 规则边界在 en 与 zh-CN 下都不按语言分组：端口上限写 65535，年份范围写 1900 到 2100。
+#[test]
+fn rule_bounds_are_not_grouped_in_any_locale() {
+    let errors = BTreeMap::new();
+    let state = json!({"port": "70000", "year": "1800"});
+    let viewer = Viewer::anonymous();
+    let zh = crate::i18n::Locale::parse("zh-CN").unwrap();
+    let english = crate::i18n::Locale::en();
+    for (locale, port, year) in [
+        (
+            &english,
+            "The port field must not be greater than 65535",
+            "The year field must be between 1900 and 2100",
+        ),
+        (&zh, "port不能大于 65535", "year必须在 1900 到 2100 之间"),
+    ] {
+        let ctx = render_ctx(&errors, &state, &viewer).with_language(locale, None);
+        let mut port_field = text_field("port");
+        port_field.rules.push(Rule::max_value(65535.0));
+        assert_eq!(port_field.validate(&ctx), vec![port]);
+        let mut year_field = text_field("year");
+        year_field.rules.push(Rule::between(1900.0, 2100.0));
+        assert_eq!(year_field.validate(&ctx), vec![year]);
+    }
+}
+
 #[test]
 fn empty_values_only_trip_the_implicit_rules() {
     let errors = BTreeMap::new();

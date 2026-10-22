@@ -1,5 +1,5 @@
-validation-length-min = { $field } 至少 { $min } 个字符
-validation-length-max = { $field } 最多 { $max } 个字符
+validation-length-min = { $field } 至少 { NUMBER($min, useGrouping: "false") } 个字符
+validation-length-max = { $field } 最多 { NUMBER($max, useGrouping: "false") } 个字符
 validation-range-min = { $field } 不能小于 { $min }
 validation-range-max = { $field } 不能大于 { $max }
 validation-pattern = { $field } 格式不正确

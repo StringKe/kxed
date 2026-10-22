@@ -66,6 +66,7 @@ fn violation_text(locale: &Requested<'_>, violation: &FieldViolation) -> Option<
         .params()
         .map(|(name, value)| match name {
             "other" => (name, display_name(locale, value)),
+            _ if is_literal(violation.rule(), name) => (name, MessageArg::from(value)),
             _ => (name, argument(value)),
         })
         .collect();
@@ -132,6 +133,11 @@ fn is_message_id(id: &str) -> bool {
         && id.bytes().all(|byte| {
             byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-' || byte == b'_'
         })
+}
+
+/// 取值范围的边界与匹配模式按 garde 写出的原文插入：边界可以是日期这类非数字，数字也不按语言分组（端口上限写 65535）。
+fn is_literal(rule: &str, name: &str) -> bool {
+    rule.starts_with("range_") || name == "pattern"
 }
 
 /// 数字参数按数字传给 Fluent，复数规则才能按它选择分支。

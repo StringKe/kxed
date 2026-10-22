@@ -132,6 +132,57 @@ async fn built_in_messages_cover_rules_the_application_does_not_translate() {
     running.shutdown().await.unwrap();
 }
 
+/// 内置文案里的取值范围与长度上限不按语言分组：端口上限写 65535，年份范围写 1900，非数字边界原样插入。
+#[tokio::test]
+async fn built_in_range_and_length_bounds_are_not_grouped_in_any_locale() {
+    let fixture = Fixture::new(&[("en", "greeting = Hello"), ("zh-CN", "greeting = 你好")]);
+    let mut running = fixture
+        .harness()
+        .plugin(I18nPlugin::new())
+        .boot()
+        .await
+        .unwrap();
+    let messages = running.require_state::<ValidationMessages>().unwrap();
+    let violations = || {
+        vec![
+            FieldViolation::new("port", "range_max", "greater than 65535")
+                .with_param("max", "65535"),
+            FieldViolation::new("year", "range_min", "lower than 1900").with_param("min", "1900"),
+            FieldViolation::new("day", "range_min", "lower than 2026-01-01")
+                .with_param("min", "2026-01-01"),
+            length_min("10000"),
+        ]
+    };
+    for (locale, expected) in [
+        (
+            "en",
+            [
+                "port must be at most 65535",
+                "year must be at least 1900",
+                "day must be at least 2026-01-01",
+                "username must be at least 10000 characters",
+            ],
+        ),
+        (
+            "zh-CN",
+            [
+                "port 不能大于 65535",
+                "year 不能小于 1900",
+                "day 不能小于 2026-01-01",
+                "username 至少 10000 个字符",
+            ],
+        ),
+    ] {
+        let mut rewritten = violations();
+        messages.rewrite(&headers(&[(ACCEPT_LANGUAGE, locale)]), &mut rewritten);
+        let texts: Vec<_> = rewritten.iter().map(FieldViolation::message).collect();
+        assert_eq!(texts, expected, "{locale}");
+    }
+    let i18n = running.require_state::<I18n>().unwrap();
+    assert!(i18n.catalog().format_error_total().is_empty());
+    running.shutdown().await.unwrap();
+}
+
 const LABELED_EN: &str = "greeting = Hello
 validation-length-min--username = Pick a username of at least { $min } characters
 ";
