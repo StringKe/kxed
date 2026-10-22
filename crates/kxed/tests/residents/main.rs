@@ -18,4 +18,5 @@ mod shutdown_budget_matrix;
 mod support;
 mod task_actor_remote;
 mod task_affinity_placement;
+mod topic_members_budget;
 mod typed_messages;
