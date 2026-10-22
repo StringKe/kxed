@@ -18,6 +18,7 @@ use kxed::plugins::livecell::fly::account::Operators;
 use kxed::plugins::livecell::fly::Panel;
 use kxed::plugins::livecell::sdui::Brand;
 use kxed::plugins::livecell::{FlyAccountPlugin, LivecellPlugin};
+use kxed::plugins::notify::NotifyPlugin;
 use kxed::plugins::seaorm::SeaOrmPlugin;
 use kxed::plugins::security::SecurityPlugin;
 use kxed::prelude::*;
@@ -50,6 +51,10 @@ fn build_app(loader: ConfigLoader) -> kxed::Result<App> {
             let overview = orders.clone();
             let members = accounts.members_resource::<roles::Roles>()?;
             let users = accounts.users_resource::<roles::Roles>()?;
+            // 通知中心读的是 `NotifyPlugin` 的站内信，facade 同时开了 `livecell-fly` 与 `notify` 才有。
+            let notifications = ready
+                .notifications()
+                .ok_or("the notification center needs the kxed `notify` feature")?;
             // 运维 Panel 挂在根路径，租户目录就是它的列表页；没有上一级，无权账户的出口是账户页。
             Panel::new("ops", "/", accounts.clone())
                 .brand(Brand::make(i18n::MESSAGES.label("ops-brand")))
@@ -60,6 +65,7 @@ fn build_app(loader: ConfigLoader) -> kxed::Result<App> {
                 .brand(Brand::make(i18n::MESSAGES.label("order-brand")))
                 .tenant_parameter("tenant")
                 .with_global_search()
+                .database_notifications(notifications)
                 .dashboard("/", move || home::Home::new(overview.clone()))
                 .resource(orders)
                 .resource(members)
@@ -83,6 +89,7 @@ fn build_app(loader: ConfigLoader) -> kxed::Result<App> {
                 .migrate::<db::Migrator>(db::lock())
                 .seed::<seed::DemoSeeder>(),
         )
+        .plugin(NotifyPlugin::new())
         .plugin(accounts);
     Ok(app)
 }

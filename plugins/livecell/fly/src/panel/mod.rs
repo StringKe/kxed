@@ -2,6 +2,7 @@ mod access;
 mod dashboard;
 mod label;
 mod navigation;
+mod notifications;
 mod page;
 mod resource;
 mod routes;
@@ -12,6 +13,7 @@ mod topbar;
 
 pub use access::{AccountLinks, PanelAccess, NAVIGATION_DECISION_TIMEOUT};
 pub use label::{IntoLabel, Label};
+pub use notifications::{PanelNotification, PanelNotificationPage, PanelNotificationSource};
 pub use topbar::{TopbarCtx, MENU_TENANT_LIMIT};
 
 use access::ErasedPanelAccess;
@@ -71,6 +73,7 @@ struct Shared {
     deadlines: Deadlines,
     global_search: bool,
     searchers: Vec<search::Searcher>,
+    notifications: Option<Arc<dyn PanelNotificationSource>>,
 }
 
 /// 带导出或导入动作的 Resource 等到 register 拿到 Panel 准入后才能交给 host。
@@ -113,6 +116,7 @@ impl Panel {
                 },
                 global_search: false,
                 searchers: Vec::new(),
+                notifications: None,
             },
             transfers: Vec::new(),
         }
@@ -146,6 +150,13 @@ impl Panel {
     /// 各成一组，一次搜索的全部分组以仪表盘一轮取数的期限为界；viewer 不能进列表的 Resource 不出现，每条结果另经 `access` 核对 `View`。
     pub fn with_global_search(mut self) -> Self {
         self.shared.global_search = true;
+        self
+    }
+
+    /// 在顶栏右侧、全局搜索之后放通知中心：铃铛带未读数，点开 Drawer 分页列出登录者的站内信。只给登录的 viewer 渲染；
+    /// `source` 的 `topic` 给出时页面订阅它，新通知到达即刷新，否则在进入页面、打开 Drawer 与标记已读时重取。
+    pub fn database_notifications(mut self, source: Arc<dyn PanelNotificationSource>) -> Self {
+        self.shared.notifications = Some(source);
         self
     }
 

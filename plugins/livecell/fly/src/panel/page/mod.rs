@@ -1,5 +1,6 @@
 mod render;
 
+use super::notifications::Inbox;
 use super::{navigation, search, Crumb, Factory, Shared};
 use kxed_livecell_sdui::{
     ComponentBox, ComponentEvent, ComponentFuture, EventCtx, GlobalSearchState, Html, Language,
@@ -33,6 +34,8 @@ pub(super) struct PanelPage {
     profile: ViewerProfile,
     /// `Panel::with_global_search` 开启时顶栏搜索框的状态。
     search: Option<GlobalSearchState>,
+    /// `Panel::database_notifications` 开启且 viewer 已登录时的通知中心。
+    inbox: Option<Inbox>,
 }
 
 impl PanelPage {
@@ -51,6 +54,7 @@ impl PanelPage {
             language: Language::default(),
             profile: ViewerProfile::default(),
             search: None,
+            inbox: None,
         }
     }
 
@@ -85,6 +89,8 @@ impl PanelPage {
 
     async fn clear(&mut self) -> LiveResult {
         self.navigation = ResolvedNavigation::default();
+        self.search = None;
+        self.inbox = None;
         let Some(inner) = &mut self.inner else {
             return Ok(());
         };
@@ -144,6 +150,10 @@ impl LiveComponent for PanelPage {
             let round = self.shared.deadlines.round;
             self.search = search::state(&self.shared.searchers, ctx, round);
         }
+        if let Some(source) = &self.shared.notifications {
+            let limit = self.shared.deadlines.navigation;
+            self.inbox = Inbox::mount(source.clone(), ctx, limit).await;
+        }
         let inner = self
             .inner
             .insert((self.factory)(ctx, &self.shared.deadlines)?);
@@ -179,6 +189,11 @@ impl LiveComponent for PanelPage {
                 return Ok(());
             }
         }
+        if let Some(inbox) = &mut self.inbox {
+            if inbox.event(&event, ctx).await {
+                return Ok(());
+            }
+        }
         match &mut self.inner {
             Some(inner) => inner.event(event, ctx).await,
             None => Ok(()),
@@ -195,6 +210,11 @@ impl LiveComponent for PanelPage {
                 return Err(self.denied());
             };
             self.navigation = resolved;
+            if let Some(inbox) = &mut self.inbox {
+                if inbox.info(message, ctx.viewer()).await {
+                    return Ok(());
+                }
+            }
         }
         match &mut self.inner {
             Some(inner) => inner.info(message, ctx).await,

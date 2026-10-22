@@ -27,12 +27,19 @@ struct RuntimeUserPush;
 
 impl UserPush for RuntimeUserPush {
     fn push(&self, state: &AppState, uid: Uid, notice: UserNotice) -> UserPushFuture {
+        #[cfg(feature = "livecell-fly")]
+        let refreshed = super::fly_notifications::refresh(state, &uid, &notice.id);
         let event = NotificationPushed {
             id: notice.id,
             name: notice.name,
             body: notice.body,
         };
-        Box::pin(push_with_runtime(delivering_runtime(state), uid, &event))
+        let delivered = push_with_runtime(delivering_runtime(state), uid, &event);
+        Box::pin(async move {
+            #[cfg(feature = "livecell-fly")]
+            refreshed.await;
+            delivered.await
+        })
     }
 }
 

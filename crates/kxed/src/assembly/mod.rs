@@ -3,6 +3,8 @@ mod default;
 mod durable_event;
 #[cfg(all(feature = "livecell-fly", feature = "inspect"))]
 mod fly_inspect;
+#[cfg(all(feature = "livecell-fly", feature = "notify"))]
+mod fly_notifications;
 #[cfg(feature = "livecell-fly")]
 mod fly_queue_admin;
 #[cfg(feature = "livecell")]
@@ -27,6 +29,8 @@ pub(crate) use default::AssemblySettings;
 pub use durable_event::{Emit, EmitError};
 #[cfg(all(feature = "livecell-fly", feature = "inspect"))]
 pub(crate) use fly_inspect::FlyInspectPlugin;
+#[cfg(all(feature = "livecell-fly", feature = "notify"))]
+pub(crate) use fly_notifications::FlyNotificationsPlugin;
 #[cfg(feature = "livecell-fly")]
 pub(crate) use fly_queue_admin::FlyQueueAdminPlugin;
 #[cfg(feature = "livecell")]

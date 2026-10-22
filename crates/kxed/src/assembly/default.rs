@@ -165,6 +165,8 @@ impl DefaultAssembly {
         ))?;
         #[cfg(feature = "livecell-fly")]
         plugins.register(super::FlyQueueAdminPlugin)?;
+        #[cfg(all(feature = "livecell-fly", feature = "notify"))]
+        plugins.register(super::FlyNotificationsPlugin)?;
         #[cfg(all(feature = "livecell-fly", feature = "inspect"))]
         plugins.register(super::FlyInspectPlugin)?;
         // custom plugin 的 start 里 ctx.require_state::<RuntimeViewState>() 必须已可用，这条边不能靠注册下标

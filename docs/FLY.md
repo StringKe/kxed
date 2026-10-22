@@ -68,6 +68,23 @@ Fly 的 `ADMIN_STYLE` 只作用于 `.kxed-fly` 范围，遵守 [Fly 设计规范
 
 搜索词只活在本页的组件里，不进 URL，换页后重新输入。
 
+### 通知中心
+
+`Panel::database_notifications(source)` 在顶栏右侧、全局搜索之后放一个铃铛：未读数写在按钮的徽标里（超过 99 写 `99+`，0 或读不到时不写数字），可访问名是「Notifications, 3 unread」这样带条数的文字；点开是右侧 Drawer，分页列出登录者的站内信。数据经 trait `PanelNotificationSource` 取得，四个方法都收可信 `Viewer`：`unread_count`、`page(viewer, after, limit)`（新的在前，`PanelNotificationPage` 带下一页游标 `next`）、`mark_read(viewer, id)` 与 `mark_all_read`；每条是 `PanelNotification`（`id`、`title`、可选的 `body` 与 `url`、`read_at`、`created_at`）。实现只读写这个 viewer 自己的站内信，浏览器回传的 id 不属于他时 `mark_read` 返回 `Ok(false)`。
+
+kxed facade 同时开 `livecell-fly` 与 `notify` 时用 `ctx.notifications(&uid)` 实现它：收件人是 `Uid::of(viewer.guard, viewer.subject)`，与 `ctx.notify(identity.uid(), ..)` 和 Livecell 会话通知同一个值；由一个在应用 plugin 之前启动的私有 plugin 以 `Arc<dyn PanelNotificationSource>` 放进 AppState，`FlyAccountPlugin::seaorm(..).with_panels` 的回调用 `FlyPanels::notifications()` 取得。站内信正文按约定取 `title`、`body` 与 `url` 三个字符串键，没有 `title` 时显示通知名 `Notification::NAME`。站内信按账户计，不按租户分开；要按租户分开时自己实现这个 trait，收件人写成带租户的实体（见 [Notify 的收件人](../plugins/notify/README.md#站内信)）。
+
+| 环节 | 规则 |
+| --- | --- |
+| 进入页面 | 只给登录的 viewer 渲染；mount 时取一次未读数，首次进入、站内导航与换进程重挂取到同一个数。重挂时 Drawer 可能保持打开，同时取回第一页 |
+| 打开 Drawer | 每次打开重取第一页（20 条）与未读数；取数中、没有通知、读取失败（带「重试」）与列表四种状态分开显示，列表末尾有下一页时给「加载更多」 |
+| 未读与已读 | 未读条目的圆点是主色，另带「未读」徽标与「标为已读」按钮，不只靠颜色区分；有 `url` 时给「查看」链接；时间按查看者的时区显示 |
+| 全部已读 | 未读数大于 0 时 Drawer 底部有「全部标为已读」，成功后徽标消失、按钮收起；标记失败时弹 danger 通知，列表与未读数不变 |
+| 实时刷新 | `PanelNotificationSource::topic(viewer)` 给出 topic 时页面在 mount 时订阅它，收到消息重取未读数，Drawer 开着时重取第一页，不轮询。facade 的实现是 `private:kxed.notifications.<guard>:<subject>`，`notify` 在线推送（通知的 `via` 选了 `push`）经过 relay 时向它发布，N>1 时由 Livecell 扇出到各进程；只选 `database` 的通知在下次进入页面或打开 Drawer 时出现 |
+| 期限与故障 | 每次取数以本 Panel 的导航期限为界；失败或到期时未读数按读不到处理（铃铛不带数字），写一条合并后的 warn，原文不进页面 |
+
+页面订阅的 topic 照常经 `TopicAuthorizer` 判定。没有给 authorizer 也没有登记 `App::channel` 规则时，缺省规则放行已认证 viewer 的 `private:` topic；登记了规则表时，规则表要有一条匹配 `private:kxed.notifications.<guard>:<subject>` 并核对它等于当前身份 uid 的规则，自己给的 `TopicAuthorizer` 同样要放行它，否则开了通知中心的 Panel 页面 mount 回 403，见 [LIVECELL 的 topic 授权](LIVECELL.md#topic-授权)。
+
 ### 界面语言
 
 Fly 自带 `en` 与 `zh-CN` 目录，key 以 `fly-` 开头，与 `sdui-*`、`livecell-*` 走同一种查找顺序：先查应用目录里 page locale 这一种语言的同名 key，再查内置目录，最后回到英文，规则见 [Livecell 内置提示的文案](LIVECELL.md#内置提示的文案)。可协商的语言与默认语言只在 `i18n.supported` 与 `i18n.default_locale` 声明（见 [Livecell 界面语言](LIVECELL.md#界面语言)），Panel 不另列一份。内置目录不覆盖的语言要在应用 FTL 里补齐全部 `sdui-*`、`fly-*` 与 `livecell-*` 文案，没写的项回到英文；应用 FTL 也可以为 en 与 zh-CN 写同名 key 替换内置文案。

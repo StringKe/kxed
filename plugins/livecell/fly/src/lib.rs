@@ -27,7 +27,8 @@ pub use dashboard::{
 pub use kxed_livecell_sdui as sdui;
 pub const ADMIN_STYLE: sdui::Style = sdui::style!(file: "assets/admin.css");
 pub use panel::{
-    AccountLinks, IntoLabel, Label, Panel, PanelAccess, TopbarCtx, NAVIGATION_DECISION_TIMEOUT,
+    AccountLinks, IntoLabel, Label, Panel, PanelAccess, PanelNotification, PanelNotificationPage,
+    PanelNotificationSource, TopbarCtx, NAVIGATION_DECISION_TIMEOUT,
 };
 pub use relation::RelationPages;
 pub use resource::{

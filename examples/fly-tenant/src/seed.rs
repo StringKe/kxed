@@ -2,10 +2,14 @@
 //! 已存在的账户不重新哈希密码，也不覆盖运行期改过的安全戳与 TOTP 状态。
 
 use crate::config::FlyTenantConfig;
+use kxed::axum::http::Uri;
+use kxed::net::Uid;
 use kxed::plugins::livecell::fly::account::NewAccount;
 use kxed::plugins::livecell::{FlyAdmin, USERNAME_TAKEN_CODE};
+use kxed::plugins::notify::{Channels, Notification, Recipient};
 use kxed::plugins::seaorm::{Seed, Seeder};
 use kxed::prelude::*;
+use kxed::serde_json::{json, Value};
 
 /// dave 的固定 TOTP 种子只用于演示与 `cargo xtask fly-cluster`，真实账户的密钥由 `begin_totp` 随机生成。
 pub const DAVE_TOTP_SECRET: &[u8; 20] = b"kxed-fly-tenant-dave";
@@ -41,8 +45,47 @@ impl Seeder for DemoSeeder {
             usage_error("db seed needs fly_tenant.seed_password: set KXED__FLY_TENANT__SEED_PASSWORD for this command")
         })?;
         let accounts = ctx.fly_accounts()?;
-        demo_accounts(accounts.admin()?, password.expose_secret()).await
+        demo_accounts(accounts.admin()?, password.expose_secret()).await?;
+        let guard = ctx.default_guard()?;
+        for (username, _, tenant, _) in USERS {
+            if let Some(id) = accounts.admin()?.find_user_id(username).await? {
+                welcome(ctx, Uid::of(&guard, &id.to_string()), tenant).await?;
+            }
+        }
+        Ok(())
     }
+}
+
+/// 种子账户的第一条站内信，顶栏铃铛因此有一条未读。`db seed` 是命令进程、没有在线连接，所以只写站内信。
+struct Welcome {
+    tenant: &'static str,
+}
+
+impl Notification for Welcome {
+    const NAME: &'static str = "fly_tenant.welcome";
+
+    fn via(&self, _to: &Recipient) -> Channels {
+        Channels::new().database()
+    }
+
+    /// 通知中心按 `title`、`body` 与 `url` 三个键显示。
+    fn to_database(&self) -> Value {
+        json!({
+            "title": "Welcome to the order back office",
+            "body": "Orders of your tenant are listed under Orders",
+            "url": format!("/t/{}/orders", self.tenant),
+        })
+    }
+}
+
+/// 已经有站内信的账户不再发，重复执行 `db seed` 只落一条。
+async fn welcome(ctx: &AppCtx, to: Uid, tenant: &'static str) -> Result<(), AppErr> {
+    let first = CursorQuery::from_uri(&Uri::from_static("/?limit=1"))?;
+    if !ctx.notifications(&to).page(&first).await?.data.is_empty() {
+        return Ok(());
+    }
+    ctx.notify(&to, Welcome { tenant }).await?;
+    Ok(())
 }
 
 /// 管理面的失败已经是带状态码的 `AppErr`，逐步 `?` 即可。账户都已存在时不会再哈希密码，所以长度先在这里核对。

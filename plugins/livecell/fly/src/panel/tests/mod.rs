@@ -7,6 +7,7 @@ mod decisions;
 mod global_search;
 mod i18n;
 mod navigation;
+mod notifications;
 mod profile;
 mod registration;
 mod return_context;

@@ -9,6 +9,7 @@ use kxed_core::{ExposeSecret, SecretString};
 use kxed_livecell_fly::account::AccountError;
 use kxed_livecell_fly::seaorm::account::TotpKey;
 use kxed_livecell_fly::seaorm::SeaOrmAccountService;
+use kxed_livecell_fly::PanelNotificationSource;
 use kxed_plugin_seaorm::sea_orm::DatabaseConnection;
 use std::sync::Arc;
 
@@ -19,9 +20,15 @@ pub(super) type Panels = Box<dyn FnOnce(FlyPanels) -> Result<(), BoxError> + Sen
 pub struct FlyPanels {
     accounts: Arc<FlyAccounts>,
     connection: DatabaseConnection,
+    notifications: Option<Arc<dyn PanelNotificationSource>>,
 }
 
 impl FlyPanels {
+    /// 站内信的通知中心数据面，交给 `Panel::database_notifications`；kxed facade 同时开 `livecell-fly` 与 `notify` 时才有。
+    pub fn notifications(&self) -> Option<Arc<dyn PanelNotificationSource>> {
+        self.notifications.clone()
+    }
+
     /// 账户句柄，`Panel::new` 的 access 参数与业务 service 判定成员角色都用它。
     pub fn accounts(&self) -> Arc<FlyAccounts> {
         self.accounts.clone()
@@ -99,9 +106,13 @@ pub(super) fn register_panels(
     transfers: &super::export::TransferSlot,
 ) -> PluginResult {
     let connection = context.require_state::<DatabaseConnection>()?;
+    let notifications = context
+        .app_state()
+        .get::<Arc<dyn PanelNotificationSource>>();
     let ready = FlyPanels {
         accounts: accounts.clone(),
         connection: (*connection).clone(),
+        notifications: notifications.map(|source| (*source).clone()),
     };
     super::export::collect(context, transfers, || {
         panels(ready).map_err(|error| PluginError::message(format!("Fly panels: {error}")))

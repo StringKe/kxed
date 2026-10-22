@@ -74,6 +74,9 @@ impl PanelPage {
             if let Some(state) = &self.search {
                 layout = layout.topbar_end(search::render(&ctx, state));
             }
+            if let Some(inbox) = &self.inbox {
+                layout = layout.topbar_end(inbox.render(&ctx));
+            }
             for item in &self.shared.topbar_items {
                 layout = layout.topbar_end(item(&ctx, &topbar));
             }

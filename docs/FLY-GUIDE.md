@@ -1237,6 +1237,8 @@ policy = "forwarded_headers"
 | Resource、Panel、账户 service 的完整合同 | [`FLY.md`](FLY.md) |
 | 首页仪表盘：每块卡片各自取数，读取失败、无权与过期按卡片显示 | [`FLY.md` 的仪表盘](FLY.md#仪表盘) |
 | 给运维的队列页与死信页：看积压、暂停与恢复队列、重放与清除死信 | [`FLY.md` 的队列页与死信页](FLY.md#队列页与死信页) |
+| 顶栏跨 Resource 搜索：`Panel::with_global_search()` 加上 `ResourceContract::global_search` | [`FLY.md` 的全局搜索](FLY.md#全局搜索) |
+| 顶栏铃铛与站内信抽屉：开 `notify` feature，`Panel::database_notifications(ready.notifications()..)` | [`FLY.md` 的通知中心](FLY.md#通知中心) |
 | N>1 时页面归址、转发与重挂 | [`LIVECELL.md` 第 8.2 节](LIVECELL.md#82-跨节点透明代理与集群扇出) |
 | 字段、表格、动作与面板组件 | [`SDUI.md`](SDUI.md) |
 | 不开浏览器给页面写测试：挂载组件、触发事件、断言渲染与跳转 | [`LIVECELL.md` 的组件测试驱动](LIVECELL.md#组件测试驱动)（`LiveTest`） |

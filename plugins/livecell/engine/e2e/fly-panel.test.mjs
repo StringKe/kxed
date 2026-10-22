@@ -83,6 +83,30 @@ describe('fly-tenant panel topbar', () => {
     }
   })
 
+  test('the bell opens the seeded welcome notification and mark all as read clears the count', async () => {
+    // 种子给每个账户写一条欢迎站内信；只有这个用例动 carol 的站内信。
+    const { page, close } = await signIn('carol', 'globex')
+    try {
+      const bell = page.getByRole('button', { name: /^Notifications, \d+ unread$/ })
+      await bell.waitFor()
+      await bell.click()
+      const drawer = page.getByRole('dialog', { name: 'Notifications' })
+      await drawer.getByText('Welcome to the order back office').waitFor()
+      await drawer.getByText('Unread', { exact: true }).first().waitFor()
+      await drawer.getByRole('button', { name: 'Mark all as read' }).click()
+      await page.getByRole('button', { name: 'Notifications', exact: true }).waitFor()
+      assert.equal(await drawer.getByRole('button', { name: 'Mark all as read' }).count(), 0)
+      assert.equal(await drawer.getByText('Unread', { exact: true }).count(), 0)
+      await page.keyboard.press('Escape')
+      await drawer.waitFor({ state: 'hidden' })
+      assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('aria-label')), 'Notifications')
+      await page.reload()
+      await page.getByRole('button', { name: 'Notifications', exact: true }).waitFor()
+    } finally {
+      await close()
+    }
+  })
+
   test('escape closes the result panel and keeps the term', async () => {
     const { page, close } = await signIn('bob')
     try {

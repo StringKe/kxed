@@ -57,6 +57,20 @@ fly-panel-denied = Panel access denied
 fly-search-label = Search records
 fly-search-placeholder = Search
 fly-search-failed = Could not search here. Try again later
+fly-notifications-title = Notifications
+fly-notifications-unread = { $count ->
+    [one] Notifications, 1 unread
+   *[other] Notifications, { $count } unread
+}
+fly-notifications-unread-badge = Unread
+fly-notifications-read = Mark as read
+fly-notifications-read-all = Mark all as read
+fly-notifications-open = View
+fly-notifications-more = Load more
+fly-notifications-empty = No notifications
+fly-notifications-empty-detail = New notifications for you appear here
+fly-notifications-failed = Notifications could not be loaded. Try again
+fly-notifications-update-failed = Could not update notifications. Try again
 
 ## Export and import
 

@@ -133,7 +133,7 @@ alice 与 dave 用手动运行第一行存下的 `SEED_PASSWORD` 登录，不再
 
 账户由 `FlyAccountPlugin::seaorm`（`kxed` 的 `livecell-fly-seaorm` feature）一个入口接好，它在 start 时构造框架的参考实现 `SeaOrmAccountService`。密码哈希、三维登录限流、TOTP 密钥加密与恢复码的规则见 [`docs/FLY.md`](../../docs/FLY.md#参考实现-seaormaccountservice)。示例只做三件事：
 
-- 注册 `SeaOrmPlugin::new().migrate::<Migrator>(lock)`：它按 `database.url` 建连接池，按 `database.health_check_*` 探测，业务池占满时用复查池确认数据库仍能应答，连续失败达到阈值时 `/readyz` 返回 503，停机时按关停预算关池。`src/db/` 的 `Migrator` 先列 `SeaOrmAccountService::migrations()` 的账户表，再列订单表与订单明细表，服务进程启动时由 `SeaOrmPlugin` 在迁移锁下执行，规则见 [SeaORM plugin 的业务表迁移](../../plugins/seaorm/README.md#业务表迁移)。
+- 注册 `SeaOrmPlugin::new().migrate::<Migrator>(lock)`：它按 `database.url` 建连接池，按 `database.health_check_*` 探测，业务池占满时用复查池确认数据库仍能应答，连续失败达到阈值时 `/readyz` 返回 503，停机时按关停预算关池。`src/db/` 的 `Migrator` 先列 `NotifyStore::migrations()` 的站内信表，再列 `SeaOrmAccountService::migrations()` 的账户表，最后是订单表与订单明细表，服务进程启动时由 `SeaOrmPlugin` 在迁移锁下执行，规则见 [SeaORM plugin 的业务表迁移](../../plugins/seaorm/README.md#业务表迁移)。
 - `DemoSeeder` 用管理面写入种子租户、账户与成员关系，dave 的 TOTP 种子经 `import_totp` 导入。
 - 订单的 `Scope` 每次经 `FlyAccounts::member_role_of` 重新读取成员角色，调用者的账户 id 经 `FlyAccounts::actor_of` 取得，两者都只认账户所属 guard 的 viewer。
 
@@ -159,6 +159,8 @@ alice 与 dave 用手动运行第一行存下的 `SEED_PASSWORD` 登录，不再
 
 租户后台用 `Panel::with_global_search()` 在账户菜单左边放全局搜索框，`Orders::global_search` 按引用号或标题匹配本租户未删除的订单，结果在「订单」一组里，回车打开订单详情；成员页与用户管理页没有实现 `global_search`，不参与搜索。另一个租户的人搜同一个引用号得到「没有结果」。
 
+搜索框右边是通知中心的铃铛：`main.rs` 注册 `NotifyPlugin`（`Migrator` 把 `NotifyStore::migrations()` 排在最前），`with_panels` 回调用 `FlyPanels::notifications()` 取得 facade 发布的站内信数据面，交给 `Panel::database_notifications`。`db seed` 给每个种子账户写一条欢迎站内信（只选 `database` 通道，重复执行不再写），登录后铃铛带 1 条未读；点开是右侧抽屉，「查看」打开本租户的订单列表，「全部标为已读」后数字消失。应用里用 `ctx.notify(identity.uid(), n)` 发的、选了 `push` 通道的通知会让收件人打开着的后台页面立刻刷新未读数。
+
 `/t/<tenant>` 是用 `Panel::dashboard` 注册的首页「概览」（`src/home.rs`），侧栏排在「订单」之前，订单列表结果页的「返回上一级」也落在这里。卡片「本租户订单」写本租户的订单数、金额合计与本人创建的订单数，三个数来自订单表上带租户条件的一条 `COUNT` 与 `SUM` 聚合查询（`Orders::summary`），订单行不读进进程，PostgreSQL、MySQL 与 SQLite 都按整数解码；金额与列表、详情同一个 `¥1,234.00` 写法，订单数链到订单列表；页脚写取数时间，浏览器按查看者的时区显示到分钟（脚本未执行时是 UTC），页头「刷新」重新读取。读取失败或超时时这块卡片说明读取失败并给出「重试」，读数不会显示成 0；订单数为 0 是真实读数，照常显示 0。
 
 浏览器打开 `http://127.0.0.1:8080/account/login` 登录，示例账户都只属于一个租户，登录完成直接进入 `/t/<tenant>/orders`；未登录时浏览器打开某个后台地址会先转到登录页，登录后回到那个地址。
@@ -176,10 +178,10 @@ SQLite 只适合同一台机器上的多个进程。跨机器部署时把 `seaor
 - `src/main.rs`：Panel 文案目录、插件组装与 Panel 注册。全部 plugin 直接注册，`config check` 预检判定它们的实例级配置（上传上限、语言清单、CSP、TOTP 加密密钥）。`FlyAccountPlugin::seaorm` 同时承担 Session、Auth 与成员角色授权，审计 id 类型取 `audit.actor_id_type`；订单 Resource 要连上库才能构造，所以写在它的 `with_panels` 回调里，回调在 start 时拿到账户句柄与连接池，经 `LivecellRuntime` 句柄注册 Panel。`routes` 这类离线命令不执行 start，所以列出 `/account/*` 账户路由而不列出 Panel 页面。`auth.default_policy` 保持默认的要求登录，`/account` 下的账户路由由 `FlyAccountPlugin` 逐条登记为匿名路径，`config/auth.toml` 只把自助注册 `/api/signup` 登记为匿名，Panel 与其余新增路由（包括挂在 `/account` 下的）都要求登录。应用新增的 handler 里写 `ctx.require_role("admin").await?`，判的就是当前租户的成员角色。
 - `src/login.rs`：JSON 两步登录的两条路由，经 `ctx.fly_two_factor()?` 做密码一步与 TOTP 一步，验过签发 bearer token。
 - `src/home.rs`：首页的 `DashboardContract` 与一块 `DashboardWidget`，`load` 经 `Orders::summary` 按可信 viewer 取出类型化的读数（`Data` 是 `Summary` 加列表地址），`build` 用它同步组装 `StatWidget`。
-- `src/db/`：`Migrator` 与迁移锁，账户表在订单表之前，订单明细表最后。
+- `src/db/`：`Migrator` 与迁移锁，notify 的三张表最前，账户表在订单表之前，订单明细表最后。
 - `src/roles.rs`：业务租户的 `TenantRoles` 与运维角色名，成员页与用户管理页按它们判定。
 - `src/tenants.rs`：根路径运维 Panel 的租户目录，`routes()` 返回 `ResourceRoutes::new("/")`，`access` 每次经 `FlyAccounts::member_role_of` 重读角色，只有 ops 的 operator 放行列表。
-- `src/seed.rs`：`DemoSeeder`，写入种子租户、账户与成员关系；`ctx.fly_accounts()?.admin()?` 取得 `FlyAdmin`，它的方法直接返回带状态码的 `AppErr`，应用自己的账户命令照这个写法逐步 `?`。
+- `src/seed.rs`：`DemoSeeder`，写入种子租户、账户与成员关系，再给每个账户写一条欢迎站内信；`ctx.fly_accounts()?.admin()?` 取得 `FlyAdmin`，它的方法直接返回带状态码的 `AppErr`，应用自己的账户命令照这个写法逐步 `?`。
 - `tests/commands/`：`migrate`（含 `migrate down`）、`db seed` 与 `fly` 命令的进程级用例，包括内存库上的拒绝、没有种子密码与没带 `--force` 时的 `db seed`。
 - `src/orders/`：订单 `ResourceContract`，数据操作写成 `async fn`，校验与提交面由 `form()` 派生。
   - `store/`：全部带租户与行级条件的 SQL；SeaORM 的 `DbErr` 经 `From<DbErr> for ResourceError` 直接 `?`，约束冲突、记录缺失、确定未执行与结果未知分别显示。`src/orders/store/search.rs` 是顶栏全局搜索的取数，与列表同一个租户条件。

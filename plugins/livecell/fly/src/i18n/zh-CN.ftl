@@ -54,6 +54,17 @@ fly-panel-denied = 无权访问此后台
 fly-search-label = 搜索记录
 fly-search-placeholder = 搜索
 fly-search-failed = 这里暂时无法搜索，请稍后重试
+fly-notifications-title = 通知
+fly-notifications-unread = 通知，{ $count } 条未读
+fly-notifications-unread-badge = 未读
+fly-notifications-read = 标为已读
+fly-notifications-read-all = 全部标为已读
+fly-notifications-open = 查看
+fly-notifications-more = 加载更多
+fly-notifications-empty = 暂无通知
+fly-notifications-empty-detail = 发给你的新通知会出现在这里
+fly-notifications-failed = 通知加载失败，请重试
+fly-notifications-update-failed = 无法更新通知，请重试
 
 ## 导出与导入
 
