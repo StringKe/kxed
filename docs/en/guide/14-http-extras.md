@@ -376,6 +376,16 @@ The connection is configured under `object_store.s3.*`, and `bucket` is required
 
 `get` and `put` hold the whole object in memory; large objects use signed URLs or ranged reads and writes. `list(prefix, after, limit)` returns one page `ObjectPage { objects, next }` in key order, and `next` becomes the `after` of the next page; `copy` and `rename` overwrite an existing target. Public and private objects are told apart by key prefix: authorize before serving a private object, or hand out a `signed_url`. The complete usage is in the [object-store README](../../../plugins/object-store/README.md).
 
+## Content negotiation
+
+When one endpoint returns different formats depending on the `Accept` header, take `kxed::http::extract::Accepts` as a handler parameter and branch on `match accepts.negotiate(&["application/json", "text/csv"])? { "text/csv" => .., _ => .. }`, which picks one of the types the server can provide.
+
+The argument is ordered by server preference: each type takes the q value of the most specific `Accept` range that matches it (an exact type beats `text/*`, which beats `*/*`), the highest q wins, equal q values keep the earlier type, and `q=0` means not acceptable; without an `Accept` header the first type is chosen, and when no type is acceptable the response is 406 with the code `not_acceptable`. An endpoint with a fixed format is simpler to split by path (`/reports.csv`).
+
+## Early validation
+
+To validate a form before it is submitted, the front end sends the request to the same route with the header `Precognition: true`. A handler whose parameter is `Valid<..>` needs no change: a validation failure still returns 422 with `violations`; a pass returns 204 with `Precognition-Success: true` and the handler does not run, so there are no side effects; a body or query string that fails to parse is still the usual 400 or 415. `Precognition-Validate-Only` field filtering is not supported; the front end picks the errors to show from the `fields` of the 422 by field name.
+
 ## Reference
 
 - [SPEC section 5.1](../../SPEC.md#51-http): the contract of SSE, uploads and static files

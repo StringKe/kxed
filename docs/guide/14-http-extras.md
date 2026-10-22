@@ -376,6 +376,16 @@ let app = App::new().plugin(ObjectStorePlugin::new()).routes(|router| {
 
 `get` 与 `put` 把整个对象放进内存，大对象用签名 URL 或分段读写。`list(prefix, after, limit)` 按 key 字典序返回一页 `ObjectPage { objects, next }`，`next` 作为下一页的 `after`；`copy`、`rename` 覆盖已有目标。公开与私有对象用 key 前缀区分，私有对象先授权再下发或用 `signed_url`。完整写法见 [object-store README](../../plugins/object-store/README.md)。
 
+## 内容协商
+
+同一个接口按 `Accept` 头返回不同格式时，handler 参数写 `kxed::http::extract::Accepts`，`match accepts.negotiate(&["application/json", "text/csv"])? { "text/csv" => .., _ => .. }` 在服务端能提供的类型里选一个并分支返回。
+
+参数按服务端偏好排列：每个类型取匹配它的最具体的 `Accept` 范围的 q 值（精确类型优先于 `text/*`，再优先于 `*/*`），q 最大者胜出，q 相同取靠前的，`q=0` 表示不接受；没有 `Accept` 头取第一项，没有类型被接受时返回 406，code `not_acceptable`。格式固定的接口按路径区分（`/reports.csv`）更直接。
+
+## 提前校验
+
+前端想在提交之前先校验表单时，请求带 `Precognition: true` 头发到同一条路由。参数写 `Valid<..>` 的 handler 不用改：校验失败照常返回 422 与 `violations`；校验通过返回 204 与 `Precognition-Success: true`，handler 不执行，没有副作用；请求体或查询串解析失败仍是原来的 400 或 415。不支持 `Precognition-Validate-Only` 按字段过滤，前端从 422 的 `fields` 里按字段名取要显示的错误。
+
 ## 参考
 
 - [SPEC 第 5.1 节](../SPEC.md#51-http)：SSE、上传与静态文件的合同

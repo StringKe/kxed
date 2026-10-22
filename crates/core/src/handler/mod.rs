@@ -9,6 +9,9 @@ mod idempotency;
 pub(crate) mod log_gate;
 #[cfg(feature = "multipart")]
 mod multipart;
+mod negotiate;
+#[cfg(test)]
+mod negotiate_tests;
 mod pagination;
 mod retry;
 #[cfg(feature = "validate")]
@@ -28,6 +31,7 @@ pub use idempotency::IdempotencyKeyHeader;
 #[cfg(feature = "multipart")]
 #[cfg_attr(docsrs, doc(cfg(feature = "multipart")))]
 pub use multipart::{detect_mime, FilePart, FileRule, FormPart, Multipart};
+pub use negotiate::Accepts;
 pub use pagination::{
     Collection, Cursor, CursorQuery, PageLinks, PageMeta, PageQuery, DEFAULT_PER_PAGE,
     INVALID_PAGE, MAX_CURSOR_BYTES, MAX_PER_PAGE,

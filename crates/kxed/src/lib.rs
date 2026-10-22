@@ -148,7 +148,7 @@ pub mod http {
         #[cfg_attr(docsrs, doc(cfg(feature = "validate")))]
         pub use kxed_core::{validation_error, FieldViolation, Valid, ValidationRejection};
         pub use kxed_core::{
-            ClientIp, CursorQuery, Form, IdempotencyKeyHeader, Json, PageQuery, Path, Query,
+            Accepts, ClientIp, CursorQuery, Form, IdempotencyKeyHeader, Json, PageQuery, Path, Query,
         };
         #[cfg(feature = "multipart")]
         #[cfg_attr(docsrs, doc(cfg(feature = "multipart")))]

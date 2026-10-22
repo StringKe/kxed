@@ -521,6 +521,8 @@
 
 ### 新增
 
+- `Accepts`：handler 参数读 `Accept` 头，`accepts.negotiate(&["application/json", "text/csv"])` 按 q 值与通配选响应类型，缺头取第一项，都不接受时返回 406 `not_acceptable`，见 [HTTP 教程的内容协商](docs/guide/14-http-extras.md#内容协商)。
+- `Valid<..>` 识别请求头 `Precognition: true`：校验通过返回 204 与 `Precognition-Success: true`，handler 不执行，校验失败仍是 422；不支持 `Precognition-Validate-Only`，见 [HTTP 教程的提前校验](docs/guide/14-http-extras.md#提前校验)。
 - `AppCtxPresence::online_count_local()`：handler 读本进程持有未关闭连接的 uid 数，与 `/stat` 的 `presence.online_local` 同一个值，runtime 不可用时返回 0，与 `is_online_local`、`topic_member_count_local` 一组。
 - `kxed_livecell_fly::account::GuardBinding`：自己实现 `AccountService` 时放一个这样的字段，`set_guard` 一行写 `self.guard.set(guard)`，新增的缺省方法 `AccountService::clear_guard` 写 `self.guard.clear(guard)`，按 viewer 读写时经 `account_id_of(&viewer)` 取账户 id，冲突判定与 `SeaOrmAccountService` 相同；`FlyAccountPlugin` 的 start 把绑定放到最后一步，中途失败不留绑定，start 成功后的停机与回滚撤回绑定。见 [FLY 的账户与会话](docs/FLY.md#账户与会话)。
 - fly-tenant 示例新增两条 JSON 路由：`POST /api/t/{tenant}/invite` 由租户管理员代登录者加成员（参数 `RequestViewer`，经 `actor_of` 与 `admin_for` 按成员页同一组上限判定），`POST /api/signup` 是匿名自助注册（登记在 `auth.anonymous_paths`，用 `admin()` 只开户、不加入任何租户，按 `ClientIp` 限流）；两条都有经真实路由的用例。见 [Fly 教程的接线](docs/FLY-GUIDE.md#接线)。

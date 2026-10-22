@@ -10,9 +10,18 @@ use crate::handler::{AppErr, FieldViolation, Form, Json, Query, ValidationMessag
 use crate::AppCtx;
 use axum::extract::{FromRequest, FromRequestParts, Request};
 use axum::http::request::Parts;
-use axum::http::{HeaderMap, StatusCode};
+use axum::http::{HeaderMap, HeaderName, StatusCode};
 use axum::response::{IntoResponse, Response};
 use serde::de::DeserializeOwned;
+
+const PRECOGNITION: HeaderName = HeaderName::from_static("precognition");
+const PRECOGNITION_SUCCESS: HeaderName = HeaderName::from_static("precognition-success");
+
+fn precognitive(headers: &HeaderMap) -> bool {
+    headers
+        .get(PRECOGNITION)
+        .is_some_and(|value| value.as_bytes().eq_ignore_ascii_case(b"true"))
+}
 
 /// 解析并校验通过的请求数据。
 /// ```
@@ -41,11 +50,13 @@ pub fn validation_error(report: &garde::Report) -> AppErr {
     validation_failed(violations)
 }
 
+/// 请求带 `Precognition: true` 时校验通过也以拒绝返回：204 加 `Precognition-Success: true`，handler 不执行；校验失败仍是 422。
 /// `Valid<..>` 的拒绝：解析失败只带 [`AppErr`]；校验失败另带逐条 [`FieldViolation`]，响应体多一个 `violations` 数组。
 /// `?` 经 `From` 转成 `AppErr` 时两者都保留。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ValidationRejection {
     error: Box<AppErr>,
+    precognition_passed: bool,
 }
 
 impl ValidationRejection {
@@ -53,6 +64,7 @@ impl ValidationRejection {
     pub fn new(violations: impl IntoIterator<Item = FieldViolation>) -> Self {
         Self {
             error: Box::new(validation_failed(violations.into_iter().collect())),
+            precognition_passed: false,
         }
     }
 
@@ -87,10 +99,20 @@ impl ValidationRejection {
     }
 }
 
+impl ValidationRejection {
+    fn precognition_passed() -> Self {
+        Self {
+            error: Box::new(AppErr::new(StatusCode::NO_CONTENT, "")),
+            precognition_passed: true,
+        }
+    }
+}
+
 impl From<AppErr> for ValidationRejection {
     fn from(error: AppErr) -> Self {
         Self {
             error: Box::new(error),
+            precognition_passed: false,
         }
     }
 }
@@ -111,21 +133,36 @@ impl std::error::Error for ValidationRejection {}
 
 impl IntoResponse for ValidationRejection {
     fn into_response(self) -> Response {
+        if self.precognition_passed {
+            return (StatusCode::NO_CONTENT, [(PRECOGNITION_SUCCESS, "true")]).into_response();
+        }
         (*self.error).into_response()
     }
 }
 
-fn check<T>(value: &T, localizer: Option<Localizer>) -> Result<(), ValidationRejection>
+fn check<T>(
+    value: &T,
+    localizer: Option<Localizer>,
+    precognitive: bool,
+) -> Result<(), ValidationRejection>
 where
     T: garde::Validate,
     T::Context: Default,
 {
-    rules::violations(value, &T::Context::default()).map_err(|mut violations| {
-        if let Some(localizer) = localizer {
-            localizer.rewrite(&mut violations);
-        }
-        ValidationRejection::new(violations)
-    })
+    rules::violations(value, &T::Context::default())
+        .map_err(|mut violations| {
+            if let Some(localizer) = localizer {
+                localizer.rewrite(&mut violations);
+            }
+            ValidationRejection::new(violations)
+        })
+        .and_then(|()| {
+            if precognitive {
+                Err(ValidationRejection::precognition_passed())
+            } else {
+                Ok(())
+            }
+        })
 }
 
 impl<T, S> FromRequest<S> for Valid<Json<T>>
@@ -138,8 +175,9 @@ where
 
     async fn from_request(request: Request, state: &S) -> Result<Self, Self::Rejection> {
         let localizer = Localizer::of(request.extensions(), request.headers());
+        let precognitive = precognitive(request.headers());
         let Json(value) = Json::<T>::from_request(request, state).await?;
-        check(&value, localizer)?;
+        check(&value, localizer, precognitive)?;
         Ok(Self(Json(value)))
     }
 }
@@ -154,8 +192,9 @@ where
 
     async fn from_request(request: Request, state: &S) -> Result<Self, Self::Rejection> {
         let localizer = Localizer::of(request.extensions(), request.headers());
+        let precognitive = precognitive(request.headers());
         let Form(value) = Form::<T>::from_request(request, state).await?;
-        check(&value, localizer)?;
+        check(&value, localizer, precognitive)?;
         Ok(Self(Form(value)))
     }
 }
@@ -170,7 +209,11 @@ where
 
     async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, Self::Rejection> {
         let Query(value) = Query::<T>::from_request_parts(parts, state).await?;
-        check(&value, Localizer::of(&parts.extensions, &parts.headers))?;
+        check(
+            &value,
+            Localizer::of(&parts.extensions, &parts.headers),
+            precognitive(&parts.headers),
+        )?;
         Ok(Self(Query(value)))
     }
 }

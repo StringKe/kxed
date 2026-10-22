@@ -153,7 +153,7 @@ SDUI 与 Fly 组件收 `IntoClosure<bool>` 的开关只有两种形状，同一�
 | `_unconfirmed`、`_indeterminate`、`_unknown`、`_not_executed`、`_partially_admitted` | 已发出但没有确认、结局无法判定、提交结局未知、确定没有执行、多个接收方只有一部分接纳 |
 | `_settled`、`_business` | 结局已定的失败、业务错误原样透传，类别看业务自己的 code |
 
-HTTP 通用白名单：`not_found`、`unauthorized`、`forbidden`、`conflict`、`rate_limited`、`validation_failed`、`unsupported_media_type`、`file_too_large`、`too_many_fields`、`busy`、`source_busy`、`maintenance`、`closed`、`peer_dead`、`no_route`、`too_large`、`encode_failed`、`app_error`、`random_unavailable`、`request_context_unavailable`、`state_not_registered`、`app_key_missing`、`encrypt_failed`、`decrypt_failed`、`tenant_mismatch`。
+HTTP 通用白名单：`not_found`、`unauthorized`、`forbidden`、`conflict`、`rate_limited`、`validation_failed`、`unsupported_media_type`、`not_acceptable`、`file_too_large`、`too_many_fields`、`busy`、`source_busy`、`maintenance`、`closed`、`peer_dead`、`no_route`、`too_large`、`encode_failed`、`app_error`、`random_unavailable`、`request_context_unavailable`、`state_not_registered`、`app_key_missing`、`encrypt_failed`、`decrypt_failed`、`tenant_mismatch`。
 
 `source_busy` 与 `busy` 是同一对接入结论，WebSocket、SSE 与流式 gRPC 共用，也是 `kxed_connection_admission_reject_total` 的 `reason` 标签值，不属于某一种协议；`maintenance` 是维护模式下全部路由的 503，与 `busy` 一样不属于某个域。
 
