@@ -157,6 +157,8 @@ alice 与 dave 用手动运行第一行存下的 `SEED_PASSWORD` 登录，不再
 
 顶栏右侧的账户菜单是 Panel 的缺省菜单，示例不写 `Panel::topbar_item`：用户菜单的按钮显示用户的显示名，菜单头写成员角色，「账户」打开账户页（改资料、改密与两步验证），「退出登录」打开退出确认页；账户属于多个租户时左边另有租户切换器，按钮是当前租户的名称，选另一个租户打开切换确认页，页面写出当前租户，确认后进入该租户的 `/t/<tenant>/orders`，「返回后台」回到打开切换器时的那一页；退出确认页与账户页的「返回后台」同样回到原页，会话已过期时三者都先送去登录页，登录后回到原页。只属于一个租户时没有切换器，租户名写在菜单头。菜单在 render 期间不查库，显示名、角色与租户名称是 Panel 在 mount 时经 `FlyAccounts` 取得的 `ViewerProfile`，其中租户只取顶栏要列的几个。
 
+租户后台用 `Panel::with_global_search()` 在账户菜单左边放全局搜索框，`Orders::global_search` 按引用号或标题匹配本租户未删除的订单，结果在「订单」一组里，回车打开订单详情；成员页与用户管理页没有实现 `global_search`，不参与搜索。另一个租户的人搜同一个引用号得到「没有结果」。
+
 `/t/<tenant>` 是用 `Panel::dashboard` 注册的首页「概览」（`src/home.rs`），侧栏排在「订单」之前，订单列表结果页的「返回上一级」也落在这里。卡片「本租户订单」写本租户的订单数、金额合计与本人创建的订单数，三个数来自订单表上带租户条件的一条 `COUNT` 与 `SUM` 聚合查询（`Orders::summary`），订单行不读进进程，PostgreSQL、MySQL 与 SQLite 都按整数解码；金额与列表、详情同一个 `¥1,234.00` 写法，订单数链到订单列表；页脚写取数时间，浏览器按查看者的时区显示到分钟（脚本未执行时是 UTC），页头「刷新」重新读取。读取失败或超时时这块卡片说明读取失败并给出「重试」，读数不会显示成 0；订单数为 0 是真实读数，照常显示 0。
 
 浏览器打开 `http://127.0.0.1:8080/account/login` 登录，示例账户都只属于一个租户，登录完成直接进入 `/t/<tenant>/orders`；未登录时浏览器打开某个后台地址会先转到登录页，登录后回到那个地址。
@@ -180,7 +182,7 @@ SQLite 只适合同一台机器上的多个进程。跨机器部署时把 `seaor
 - `src/seed.rs`：`DemoSeeder`，写入种子租户、账户与成员关系；`ctx.fly_accounts()?.admin()?` 取得 `FlyAdmin`，它的方法直接返回带状态码的 `AppErr`，应用自己的账户命令照这个写法逐步 `?`。
 - `tests/commands/`：`migrate`（含 `migrate down`）、`db seed` 与 `fly` 命令的进程级用例，包括内存库上的拒绝、没有种子密码与没带 `--force` 时的 `db seed`。
 - `src/orders/`：订单 `ResourceContract`，数据操作写成 `async fn`，校验与提交面由 `form()` 派生。
-  - `store.rs`：全部带租户与行级条件的 SQL；SeaORM 的 `DbErr` 经 `From<DbErr> for ResourceError` 直接 `?`，约束冲突、记录缺失、确定未执行与结果未知分别显示。
+  - `store/`：全部带租户与行级条件的 SQL；SeaORM 的 `DbErr` 经 `From<DbErr> for ResourceError` 直接 `?`，约束冲突、记录缺失、确定未执行与结果未知分别显示。`src/orders/store/search.rs` 是顶栏全局搜索的取数，与列表同一个租户条件。
   - `form.rs`：表单字段与服务端二次校验；`draft` 按当前 viewer 跑字段上的同一组 `Rule`，经 `ResourceError::validate` 把全部不合格字段一次退回表单。
   - `lines/`：订单明细实体与 `RelationPages` 关联页，读写各用一个 `HasMany`，写入的上级条件带行级规则。
 

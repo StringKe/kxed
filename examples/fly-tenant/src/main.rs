@@ -59,6 +59,7 @@ fn build_app(loader: ConfigLoader) -> kxed::Result<App> {
             Panel::new("admin", "/t/{tenant}", accounts)
                 .brand(Brand::make(i18n::MESSAGES.label("order-brand")))
                 .tenant_parameter("tenant")
+                .with_global_search()
                 .dashboard("/", move || home::Home::new(overview.clone()))
                 .resource(orders)
                 .resource(members)

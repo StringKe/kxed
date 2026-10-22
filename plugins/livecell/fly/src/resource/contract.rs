@@ -8,7 +8,7 @@ use kxed_livecell_sdui::schema::{Dehydrator, Schema, Validator};
 use kxed_livecell_sdui::table::{
     RecordError, RecordPage, RecordSource, SharedRecordSource, Table, TableQuery, TableState,
 };
-use kxed_livecell_sdui::{cell_text, Html, MountReason, PageLanguage, Viewer};
+use kxed_livecell_sdui::{cell_text, Html, MountReason, PageLanguage, SearchQuery, Viewer};
 use serde::Serialize;
 use serde_json::{Map, Value};
 use std::fmt::Display;
@@ -163,6 +163,16 @@ pub trait ResourceContract: Send + Sync + 'static {
         viewer: &Viewer,
         id: &Self::Id,
     ) -> impl Future<Output = Result<Self::Record, ResourceError>> + Send;
+
+    /// `Panel::with_global_search` 顶栏搜索的取数：按 `query.term()` 返回至多 `query.limit()` 条记录，租户与行级条件同 `list`。
+    /// 缺省 `Ok(None)` 表示不参与，Panel 不为它查权限也不显示它的分组。标题取 `record_label`，链接是详情页，每条再经 `access` 核对 `View`。
+    fn global_search(
+        &self,
+        _viewer: &Viewer,
+        _query: &SearchQuery,
+    ) -> impl Future<Output = Result<Option<Vec<Self::Record>>, ResourceError>> + Send {
+        async { Ok(None) }
+    }
 
     /// 只读 Resource 的 `access` 不放行写入，因此不用实现三个写操作。`access` 放行了却没实现时，页面显示「这项操作还没有开放」，
     /// 不说成无权，日志记一条 warn 指出是哪个 Resource 的哪个操作。

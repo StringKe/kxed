@@ -5,6 +5,7 @@ mod navigation;
 mod page;
 mod resource;
 mod routes;
+mod search;
 #[cfg(test)]
 mod tests;
 mod topbar;
@@ -68,6 +69,8 @@ struct Shared {
     account_links: Option<AccountLinks>,
     entries: Vec<Entry>,
     deadlines: Deadlines,
+    global_search: bool,
+    searchers: Vec<search::Searcher>,
 }
 
 /// 带导出或导入动作的 Resource 等到 register 拿到 Panel 准入后才能交给 host。
@@ -108,6 +111,8 @@ impl Panel {
                     navigation: NAVIGATION_DECISION_TIMEOUT,
                     round: crate::WIDGET_ROUND_TIMEOUT,
                 },
+                global_search: false,
+                searchers: Vec::new(),
             },
             transfers: Vec::new(),
         }
@@ -134,6 +139,13 @@ impl Panel {
         render: impl Fn(&RenderCtx<'_>, &TopbarCtx<'_>) -> Html + Send + Sync + 'static,
     ) -> Self {
         self.shared.topbar_items.push(Arc::new(render));
+        self
+    }
+
+    /// 在顶栏右侧、`topbar_item` 之前放跨 Resource 的全局搜索框。实现了 [`crate::ResourceContract::global_search`] 的 Resource
+    /// 各成一组，一次搜索的全部分组以仪表盘一轮取数的期限为界；viewer 不能进列表的 Resource 不出现，每条结果另经 `access` 核对 `View`。
+    pub fn with_global_search(mut self) -> Self {
+        self.shared.global_search = true;
         self
     }
 

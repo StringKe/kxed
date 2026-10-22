@@ -2,6 +2,8 @@
 //! 「创建者本人或本租户 admin」条件，admin 判定是写语句里的子查询，先查权限再写的中间窗口里成员关系被撤销，
 //! 写入也不会越权落地。删除是软删除，行进回收站；自写的读取只看未删除的行，恢复经同一个改删 `DataScope`。
 
+mod search;
+
 use super::entity::{self as order, Column};
 use crate::db::Db;
 use crate::roles::Roles;

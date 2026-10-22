@@ -51,6 +51,9 @@ fly-invalid-request = 这个链接或提交的内容无法处理，请返回上�
 fly-load-failed = 加载失败
 fly-dashboard-timeout = 加载超时
 fly-panel-denied = 无权访问此后台
+fly-search-label = 搜索记录
+fly-search-placeholder = 搜索
+fly-search-failed = 这里暂时无法搜索，请稍后重试
 
 ## 导出与导入
 

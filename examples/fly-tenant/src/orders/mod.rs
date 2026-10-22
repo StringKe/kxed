@@ -18,8 +18,8 @@ use kxed::plugins::livecell::fly::{
 };
 use kxed::plugins::livecell::sdui::{
     cell_text, record_loader, Infolist, NumberColumn, NumberEntry, PageLanguage, Record,
-    RecordError, RecordPage, Schema, SharedRecordSource, Table, TableQuery, TableState, TextColumn,
-    TextEntry, Viewer,
+    RecordError, RecordPage, Schema, SearchQuery, SharedRecordSource, Table, TableQuery,
+    TableState, TextColumn, TextEntry, Viewer,
 };
 use kxed::plugins::livecell::FlyAccounts;
 use kxed::serde_json::{json, Value};
@@ -243,6 +243,19 @@ impl ResourceContract for Orders {
     async fn find(&self, viewer: &Viewer, id: &i64) -> Result<Value, ResourceError> {
         let scope = self.scope(viewer).await?;
         self.store.find(&scope, *id).await?.ok_or_else(not_found)
+    }
+
+    /// 顶栏搜索按引用号与标题匹配本租户的单；不属于当前租户的 viewer 没有结果，Panel 也不会给他这一组。
+    async fn global_search(
+        &self,
+        viewer: &Viewer,
+        query: &SearchQuery,
+    ) -> Result<Option<Vec<Value>>, ResourceError> {
+        let Some(scope) = store::scope(&self.accounts, viewer).await? else {
+            return Ok(Some(Vec::new()));
+        };
+        let limit = u32::try_from(query.limit()).unwrap_or(u32::MAX);
+        Ok(Some(self.store.search(&scope, query.term(), limit).await?))
     }
 
     async fn create(&self, viewer: &Viewer, data: &Value) -> Result<i64, ResourceError> {

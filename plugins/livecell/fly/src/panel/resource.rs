@@ -31,6 +31,10 @@ impl Panel {
             .with_id_param(declared.id_param());
         let factory = Arc::new(move || resource.clone());
         let source = factory.clone();
+        let searched: Arc<dyn Fn() -> R + Send + Sync> = factory.clone();
+        self.shared
+            .searchers
+            .push(super::search::searcher(searched, routes.clone()));
         let (panel, entry) = (self.shared.id.clone(), routes.index_pattern());
         let visibility: Visibility = Arc::new(move |viewer, limit: Duration| {
             let resource = source();

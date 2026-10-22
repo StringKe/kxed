@@ -19,13 +19,7 @@ pub(super) fn render(search: &GlobalSearch, ctx: &ClosureCtx<'_>, panel_id: &str
         children.push(status_line(&search.loading_message.get(ctx)));
     }
     if let Some(error) = state.status().error() {
-        children.push(
-            HtmlP::new()
-                .class(ElementKind::GLOBAL_SEARCH_ERROR.default_classes())
-                .role("alert")
-                .child(Html::text(error.message()))
-                .to_html(),
-        );
+        children.push(alert_line(error.message()));
     }
     if state.is_searchable() && !state.results().is_empty() {
         children.extend(groups(state.results()));
@@ -73,6 +67,10 @@ fn groups(results: &[SearchResult]) -> Vec<Html> {
             );
         }
         for member in members {
+            if member.is_failure() {
+                section = section.child(alert_line(member.title()));
+                continue;
+            }
             section = section.child(option(member, position));
             position += 1;
         }
@@ -118,6 +116,14 @@ fn option(result: &SearchResult, index: usize) -> Html {
         );
     }
     anchor.child(text).to_html()
+}
+
+fn alert_line(message: &str) -> Html {
+    HtmlP::new()
+        .class(ElementKind::GLOBAL_SEARCH_ERROR.default_classes())
+        .role("alert")
+        .child(Html::text(message))
+        .to_html()
 }
 
 fn status_line(message: &str) -> Html {

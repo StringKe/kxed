@@ -4,6 +4,7 @@ mod account_menu;
 mod concurrency;
 mod deadlines;
 mod decisions;
+mod global_search;
 mod i18n;
 mod navigation;
 mod profile;

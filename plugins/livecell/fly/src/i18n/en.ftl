@@ -54,6 +54,9 @@ fly-invalid-request = This link or submission cannot be processed; go back and t
 fly-load-failed = Unable to load
 fly-dashboard-timeout = Loading timed out
 fly-panel-denied = Panel access denied
+fly-search-label = Search records
+fly-search-placeholder = Search
+fly-search-failed = Could not search here. Try again later
 
 ## Export and import
 

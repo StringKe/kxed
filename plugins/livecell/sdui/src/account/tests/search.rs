@@ -169,6 +169,29 @@ async fn results_are_grouped_in_arrival_order_and_carry_keyboard_indexes() {
 }
 
 #[tokio::test]
+async fn a_failed_group_reports_in_place_and_leaves_the_other_groups_navigable() {
+    let mut results = hits();
+    results.insert(
+        1,
+        SearchResult::failed("Orders", "Orders could not be searched"),
+    );
+    let mut state = GlobalSearchState::new("global", Recorded::new(results));
+    state.set_term("ada");
+    state.load(&Viewer::anonymous()).await;
+
+    let html = GlobalSearch::make(&state).render().into_string();
+    let orders = html.find(">Orders<").expect("failed group keeps its label");
+    let failure = html
+        .find("Orders could not be searched")
+        .expect("group error");
+    assert!(orders < failure && failure < html.find("Order 12").expect("same group hit"));
+    assert_eq!(html.matches("role=\"alert\"").count(), 1);
+    assert_eq!(html.matches("role=\"option\"").count(), 3);
+    assert!(html.contains("x-bind:data-kxed-active=\"active===2\""));
+    assert!(!html.contains("active===3"));
+}
+
+#[tokio::test]
 async fn a_failed_search_keeps_the_previous_results_and_reports_the_error() {
     let source = Arc::new(Flaky {
         served: AtomicUsize::new(0),

@@ -57,6 +57,7 @@ pub struct SearchResult {
     description: Option<String>,
     icon: Option<Html>,
     group: Option<String>,
+    failure: bool,
 }
 
 impl SearchResult {
@@ -67,7 +68,20 @@ impl SearchResult {
             description: None,
             icon: None,
             group: None,
+            failure: false,
         }
+    }
+
+    /// 一个分组取数失败时的说明行：面板在该组里把 `message` 写成提示，它不是可选结果，没有链接，上下键跳过它。
+    /// 聚合多个数据域的数据源用它让一组失败不拖垮其他组。
+    pub fn failed(group: impl Into<String>, message: impl Into<String>) -> Self {
+        let mut result = Self::new(message, String::new()).group(group);
+        result.failure = true;
+        result
+    }
+
+    pub const fn is_failure(&self) -> bool {
+        self.failure
     }
 
     pub fn description(mut self, description: impl Into<String>) -> Self {
