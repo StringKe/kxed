@@ -24,6 +24,16 @@ order-creator-only = 只有创建人或本租户管理员可以修改这张订�
 order-reference-taken = 这个订单编号已被使用，请换一个编号
 order-reference-changed = 订单编号同时被修改，请刷新后重新保存
 
+## 订单下的明细
+
+order-line-label = 订单明细
+order-line-plural-label = 订单明细
+order-line-item = 品名
+order-line-quantity = 数量
+order-line-quantity-hint = 必填，1 到 10000 之间的整数
+order-line-quantity-invalid = 请输入 1 到 10000 之间的整数数量
+order-line-not-found = 订单明细不存在，可能已被删除，请回到列表
+
 ## 品牌
 
 order-brand = 订单后台

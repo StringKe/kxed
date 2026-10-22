@@ -833,7 +833,7 @@ service 仍须显式接受字段，在写入时检查租户、归属和业务条
 
 关联页面复用四种 CRUD 页面的权限、校验、表单恢复和事件流程。service 的 `access` 必须检查当前父记录和子记录的操作权限；查询、总数与写入必须包含真实父归属条件。路由中的父 ID 只定位记录，不代表授权，表单里的同名字段不能更改绑定。四个页面也提供 `with_routes(resource, routes)` 构造函数，便于宿主显式指定已绑定的地址。
 
-注册错误必须中止宿主启动，避免开放只注册了部分页面的 runtime。独立 consumer 的 [relation_pages.rs](../tests/repo/fixtures/fly-seaorm-consumer/src/relation_pages.rs) 演示 SeaORM 关联 service、可信 Viewer、父归属检查及真实 Livecell 保存事件。
+注册错误必须中止宿主启动，避免开放只注册了部分页面的 runtime。独立 consumer 的 [relation_pages.rs](../tests/repo/fixtures/fly-seaorm-consumer/src/relation_pages.rs) 演示 SeaORM 关联 service、可信 Viewer、父归属检查及真实 Livecell 保存事件；[fly-tenant](../examples/fly-tenant/README.md) 的订单明细是应用里的写法，读与写各用一个 `HasMany`，写入的上级条件带行级规则。
 
 ## 可选 SeaORM 数据服务
 

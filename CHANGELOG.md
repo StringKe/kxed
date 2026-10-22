@@ -1288,6 +1288,7 @@
 
 ### 仓库
 
+- fly-tenant 加订单明细：新迁移 `m20261022_000001_order_lines` 建 `fly_order_lines` 表，`/t/<tenant>/orders/<id>/lines` 是 `RelationPages` 加 `HasMany` 的关联页；browser-regression 在 1440 与 375 宽下先加一条明细，再在新建页打开后把订单删进回收站，断言提交显示「Parent record not found; it may have been deleted, so reload and try again」。
 - fly-tenant 在根路径 `/` 注册运维 Panel，唯一一项是只给 ops 的 operator 的租户目录；browser-regression 在 1440 与 375 宽下断言 bob 打开 `/` 得到 403、没有「Up one level」、出口「Return to your account」整页跳到 `/account/profile`，olivia 看到三个租户。
 - fly-tenant 的订单详情与编辑页把 0 与负数的订单 ID 当作无效链接，`access` 返回 `Invalid`，页面出「请求无效」结果页；browser-regression 新增 `fly-results.test.mjs`，在 1440 与 375 宽下打开 `/t/acme/orders/0` 断言标题、说明与回到订单列表的出口。
 - livecell-foundation 的 `/overlays` 加一张 Dispatch 卡片，放不写标题的 `DeleteAction` 与只写 `modal_schema` 的表单对话框，browser-regression 在 1440 与 375 宽下断言两个对话框的标题分别是缺省的「Delete this record?」与按钮文字，确认后动作发到服务端。

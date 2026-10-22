@@ -7,6 +7,7 @@
 - `FlyAccountPlugin::seaorm` 一个入口接好账户、cookie session 与认证记录，见 [Fly 合同的账户与会话](../../docs/FLY.md#账户与会话)
 - 租户只取自认证 session，每条查询、计数与写入带租户与行级条件，见 [租户权限与数据条件](../../docs/FLY.md#租户权限与数据条件)
 - `DemoSeeder` 经 `db seed` 写演示账户，`fly` 命令做日常账户运维
+- 订单下的订单明细是 `RelationPages` 加 `HasMany` 的一对多关联页，见 [Fly 合同的关联 CRUD 页面](../../docs/FLY.md#关联-crud-页面)
 - 内置成员页（租户 admin 管本租户成员）与用户管理页（只给单独的运维租户 ops 里的 operator），见 [Fly 合同的内置成员页与用户管理页](../../docs/FLY.md#内置成员页与用户管理页)
 - `en` 与 `zh-CN` 两种界面语言，资源名、列名、字段说明与失败文案都随页面语言切换，见 [Fly 合同的界面语言](../../docs/FLY.md#界面语言)
 - 同一份代码跑多个进程，登录态与数据经共享库在进程之间共享
@@ -124,13 +125,15 @@ alice 与 dave 用手动运行第一行存下的 `SEED_PASSWORD` 登录，不再
 
 订单是 SeaORM 实体 `fly_orders`（`src/orders/entity.rs`）。新建、修改与删除走 `SeaOrmStore`：新建的 `DataScope` 固定租户与创建者，改删的 `DataScope` 在租户条件上再 `restrict`「创建者本人或本租户 admin」，admin 判定是写语句里的 `EXISTS` 子查询。先查权限再写的中间窗口里即使成员关系被撤销，写入也不会越权落地。列表与详情用同一实体按租户过滤，并经 `find_also_related` 带出创建者的显示名。
 
+每张订单下有订单明细（`src/orders/lines/`），地址是 `/t/<tenant>/orders/<id>/lines`，用 `RelationPages` 注册在 Panel 之外，列表、新建、详情与编辑四页都绑定路由里的订单。数据走 `HasMany`：上级订单只取本租户里未删除的行，明细按租户隔离，外键固定为路由里的订单，表单里的同名字段改不了它；增改删明细的 `HasMany` 在上级条件上另带改删订单的同一条「创建者本人或本租户 admin」条件，其余成员只读。新建页打开之后订单被删进回收站时，提交以 Fly 的关联失败文案「上级记录不存在，可能已被删除，请刷新后重试」（en `Parent record not found; it may have been deleted, so reload and try again`）显示在提交区上方，明细不会写进回收站里的订单。
+
 订单实体带 9 个审计列，两个 `SeaOrmStore` 都调用了 `with_audit`，删除因此是软删除：订单进入本租户的回收站（列表页头的「回收站」切换），列表、详情与首页汇总都不再计入它。回收站里成员只看到自己的订单，admin 看到本租户全部；创建者本人与本租户 admin 可以恢复，恢复走改删同一个 `DataScope`。
 
 `reference` 是业务幂等键。同一个人用同样内容重提一次，会拿回原来的 id，不会写第二行。用不同内容占用同一个 reference 返回冲突，回收站里的订单仍占着它的 reference，再用同一个 reference 新建也返回冲突，需要的话恢复那张订单。换进程重挂后的重放、超时重试与 SIGSTOP 期间的重提都依赖这条规则。
 
 账户由 `FlyAccountPlugin::seaorm`（`kxed` 的 `livecell-fly-seaorm` feature）一个入口接好，它在 start 时构造框架的参考实现 `SeaOrmAccountService`。密码哈希、三维登录限流、TOTP 密钥加密与恢复码的规则见 [`docs/FLY.md`](../../docs/FLY.md#参考实现-seaormaccountservice)。示例只做三件事：
 
-- 注册 `SeaOrmPlugin::new().migrate::<Migrator>(lock)`：它按 `database.url` 建连接池，按 `database.health_check_*` 探测，业务池占满时用复查池确认数据库仍能应答，连续失败达到阈值时 `/readyz` 返回 503，停机时按关停预算关池。`src/db/` 的 `Migrator` 先列 `SeaOrmAccountService::migrations()` 的账户表，再列订单表，服务进程启动时由 `SeaOrmPlugin` 在迁移锁下执行，规则见 [SeaORM plugin 的业务表迁移](../../plugins/seaorm/README.md#业务表迁移)。
+- 注册 `SeaOrmPlugin::new().migrate::<Migrator>(lock)`：它按 `database.url` 建连接池，按 `database.health_check_*` 探测，业务池占满时用复查池确认数据库仍能应答，连续失败达到阈值时 `/readyz` 返回 503，停机时按关停预算关池。`src/db/` 的 `Migrator` 先列 `SeaOrmAccountService::migrations()` 的账户表，再列订单表与订单明细表，服务进程启动时由 `SeaOrmPlugin` 在迁移锁下执行，规则见 [SeaORM plugin 的业务表迁移](../../plugins/seaorm/README.md#业务表迁移)。
 - `DemoSeeder` 用管理面写入种子租户、账户与成员关系，dave 的 TOTP 种子经 `import_totp` 导入。
 - 订单的 `Scope` 每次经 `FlyAccounts::member_role_of` 重新读取成员角色，调用者的账户 id 经 `FlyAccounts::actor_of` 取得，两者都只认账户所属 guard 的 viewer。
 
@@ -171,7 +174,7 @@ SQLite 只适合同一台机器上的多个进程。跨机器部署时把 `seaor
 - `src/main.rs`：Panel 文案目录、插件组装与 Panel 注册。全部 plugin 直接注册，`config check` 预检判定它们的实例级配置（上传上限、语言清单、CSP、TOTP 加密密钥）。`FlyAccountPlugin::seaorm` 同时承担 Session、Auth 与成员角色授权，审计 id 类型取 `audit.actor_id_type`；订单 Resource 要连上库才能构造，所以写在它的 `with_panels` 回调里，回调在 start 时拿到账户句柄与连接池，经 `LivecellRuntime` 句柄注册 Panel。`routes` 这类离线命令不执行 start，所以列出 `/account/*` 账户路由而不列出 Panel 页面。`auth.default_policy` 保持默认的要求登录，`/account` 下的账户路由由 `FlyAccountPlugin` 逐条登记为匿名路径，`config/auth.toml` 只把自助注册 `/api/signup` 登记为匿名，Panel 与其余新增路由（包括挂在 `/account` 下的）都要求登录。应用新增的 handler 里写 `ctx.require_role("admin").await?`，判的就是当前租户的成员角色。
 - `src/login.rs`：JSON 两步登录的两条路由，经 `ctx.fly_two_factor()?` 做密码一步与 TOTP 一步，验过签发 bearer token。
 - `src/home.rs`：首页的 `DashboardContract` 与一块 `DashboardWidget`，`load` 经 `Orders::summary` 按可信 viewer 取出类型化的读数（`Data` 是 `Summary` 加列表地址），`build` 用它同步组装 `StatWidget`。
-- `src/db/`：`Migrator` 与迁移锁，账户表在订单表之前。
+- `src/db/`：`Migrator` 与迁移锁，账户表在订单表之前，订单明细表最后。
 - `src/roles.rs`：业务租户的 `TenantRoles` 与运维角色名，成员页与用户管理页按它们判定。
 - `src/tenants.rs`：根路径运维 Panel 的租户目录，`routes()` 返回 `ResourceRoutes::new("/")`，`access` 每次经 `FlyAccounts::member_role_of` 重读角色，只有 ops 的 operator 放行列表。
 - `src/seed.rs`：`DemoSeeder`，写入种子租户、账户与成员关系；`ctx.fly_accounts()?.admin()?` 取得 `FlyAdmin`，它的方法直接返回带状态码的 `AppErr`，应用自己的账户命令照这个写法逐步 `?`。
@@ -179,6 +182,7 @@ SQLite 只适合同一台机器上的多个进程。跨机器部署时把 `seaor
 - `src/orders/`：订单 `ResourceContract`，数据操作写成 `async fn`，校验与提交面由 `form()` 派生。
   - `store.rs`：全部带租户与行级条件的 SQL；SeaORM 的 `DbErr` 经 `From<DbErr> for ResourceError` 直接 `?`，约束冲突、记录缺失、确定未执行与结果未知分别显示。
   - `form.rs`：表单字段与服务端二次校验；`draft` 按当前 viewer 跑字段上的同一组 `Rule`，经 `ResourceError::validate` 把全部不合格字段一次退回表单。
+  - `lines/`：订单明细实体与 `RelationPages` 关联页，读写各用一个 `HasMany`，写入的上级条件带行级规则。
 
 ## 测试
 

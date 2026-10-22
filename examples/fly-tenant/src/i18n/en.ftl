@@ -24,6 +24,16 @@ order-creator-only = Only the creator or a tenant admin can change this order
 order-reference-taken = This reference is already used; enter a different reference
 order-reference-changed = The reference changed at the same time; reload and save again
 
+## Order lines under an order
+
+order-line-label = Order line
+order-line-plural-label = Order lines
+order-line-item = Item
+order-line-quantity = Quantity
+order-line-quantity-hint = Required; a whole number from 1 to 10000
+order-line-quantity-invalid = Enter a whole quantity from 1 to 10000
+order-line-not-found = Order line not found; it may have been deleted, so go back to the list
+
 ## Brand
 
 order-brand = Order admin

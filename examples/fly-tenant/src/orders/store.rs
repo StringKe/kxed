@@ -93,7 +93,7 @@ fn conflict(key: &'static str) -> ResourceError {
 }
 
 /// 本人创建的行，或本租户 admin 可写的行；admin 身份在写语句执行时重新判定。
-fn row_rule(user: i64) -> Condition {
+pub(super) fn row_rule(user: i64) -> Condition {
     let admin = Query::select()
         .expr(Expr::val(1))
         .from(membership::Entity)

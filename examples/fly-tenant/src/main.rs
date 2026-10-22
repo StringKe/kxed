@@ -45,6 +45,8 @@ fn build_app(loader: ConfigLoader) -> kxed::Result<App> {
         .with_panels(move |ready| {
             let accounts = ready.accounts();
             let orders = orders::Orders::new(ready.connection(), accounts.clone())?;
+            // 订单明细是订单下的 HasMany 关联页，注册在 Panel 之外。
+            orders::lines::pages(&orders, &ready.connection())?.register(&runtime)?;
             let overview = orders.clone();
             let members = accounts.members_resource::<roles::Roles>()?;
             let users = accounts.users_resource::<roles::Roles>()?;

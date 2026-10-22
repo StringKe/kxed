@@ -4,6 +4,7 @@
 
 pub mod entity;
 mod form;
+pub mod lines;
 mod store;
 #[cfg(test)]
 mod tests;
