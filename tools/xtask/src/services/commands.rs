@@ -35,6 +35,10 @@ const WEBHOOK_REPLAY_NEXTEST: &str = "nextest run --locked -p kxed --all-feature
 const CLI_EXCLUSIVE_REDIS_TEST: &str =
     "test --locked -p kxed --all-features --test cli_exclusive_redis -- --ignored --test-threads=1";
 const TASK_KV_UP: &str = "compose --profile task up --detach --wait task-redis task-valkey";
+const REDIS_REAL_SERVER_TEST: &str =
+    "test --locked -p kxed-plugin-redis --all-features --test real_server -- --ignored";
+const REDIS_BLACKHOLE_CASE: &str =
+    "blackholed_connections_to_a_real_server_are_replaced_and_readiness_recovers";
 const SECURITY_SHARED_TEST: &str = "test --locked -p kxed-plugin-security --features storage-redis --lib -- --ignored shared processes_share_one_handler_counter_in_redis";
 /// 主从只在匿名卷里，每轮重建拿到刚做完基础备份的副本。
 const SEAORM_REPLICA_COMPOSE: &str = "compose --profile replica up --detach --wait --force-recreate --renew-anon-volumes pg-primary pg-replica";
@@ -150,10 +154,11 @@ pub(super) fn steps(name: &str, target: Target) -> Vec<Step> {
             event_durable("test(/^durable_event::backends::redis::outage_/)"),
         ],
         ("session", _) => vec![cargo("test --locked -p kxed-plugin-session --features storage-redis -- --ignored --skip cluster::")],
-        // 黑洞用例在 task-redis 或 task-valkey 前丢包，不碰其他轮次共用的 `redis`。
+        // 黑洞丢掉 task-redis 或 task-valkey 的全部外部 TCP，valkey 目标下其余用例也连这个容器，所以黑洞用例单独一步。
         ("redis", _) => vec![
             step("docker", TASK_KV_UP),
-            cargo("test --locked -p kxed-plugin-redis --all-features --test real_server -- --ignored"),
+            cargo(&format!("{REDIS_REAL_SERVER_TEST} --skip {REDIS_BLACKHOLE_CASE}")),
+            cargo(&format!("{REDIS_REAL_SERVER_TEST} --exact {REDIS_BLACKHOLE_CASE}")),
         ],
         ("security-shared", Target::Kv(_)) => vec![step("docker", TASK_KV_UP), cargo(SECURITY_SHARED_TEST)],
         ("security-shared", _) => vec![cargo(SECURITY_SHARED_TEST)],

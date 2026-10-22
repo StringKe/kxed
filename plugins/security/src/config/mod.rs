@@ -45,7 +45,17 @@ pub struct HttpsRedirectConfig {
 pub struct CsrfConfig {
     pub enabled: bool,
 }
-kxed_core::config_section!(SecurityConfig, owners = [crate::SecurityPlugin]);
+// Redis 限流的 key 不含发放间隔与 burst，后跳钳位按本进程的 burst 改写共享计数，配置不一致时 burst 大的进程多放行。
+kxed_core::config_section!(
+    SecurityConfig,
+    owners = [crate::SecurityPlugin],
+    cluster_consistent = [
+        "rate_limit.backend",
+        "rate_limit.requests_per_second",
+        "rate_limit.burst",
+        "rate_limit.routes"
+    ]
+);
 
 impl ConfigSection for SecurityConfig {
     const NAMESPACE: &'static str = "security";

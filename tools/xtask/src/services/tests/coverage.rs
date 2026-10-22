@@ -61,6 +61,28 @@ fn the_cache_round_runs_the_redis_webhook_replay_cases() {
     }
 }
 
+/// 黑洞用例丢掉专用容器的全部外部 TCP，valkey 目标下其余 `real_server` 用例也连它，必须单独一步。
+#[test]
+fn the_redis_round_runs_the_blackhole_case_in_a_step_of_its_own() {
+    let case = "blackholed_connections_to_a_real_server_are_replaced_and_readiness_recovers";
+    for target in [Target::Sql(Sql::Pg), Target::Kv(Kv::Valkey)] {
+        let tests: Vec<_> = steps("redis", target)
+            .into_iter()
+            .filter(|step| step.program == "cargo")
+            .map(|step| step.args)
+            .collect();
+        assert_eq!(tests.len(), 2, "{tests:?}");
+        assert!(
+            tests[0].ends_with(&["--skip".to_owned(), case.to_owned()]),
+            "{tests:?}"
+        );
+        assert!(
+            tests[1].ends_with(&["--exact".to_owned(), case.to_owned()]),
+            "{tests:?}"
+        );
+    }
+}
+
 /// 命令单实例的两进程用例是 ignored 的独立 test binary，只能由 cache 轮次跑到。
 #[test]
 fn the_cache_round_runs_the_two_process_command_exclusion_case() {

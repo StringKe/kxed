@@ -191,6 +191,7 @@ plugin 配置错误按能否脱离实例判定分三处：
 | `presence.max_owner_routes` | 接收端按本机上限拒收对端快照 |
 | `session.cookie.name`、`session.cookie.protection.mode`、`session.cookie.protection.key`、`session.cookie.protection.previous_keys` | 另一台进程签发的 cookie 读不出或验签失败，用户随机登出 |
 | `cache.redis.prefix` | 进程读写不同的 key 空间 |
+| `security.rate_limit.backend`、`security.rate_limit.requests_per_second`、`security.rate_limit.burst`、`security.rate_limit.routes` | 一部分进程在本机计数而另一部分共享 Redis 计数；共享计数的 key 不含速率与 burst，各进程按自己的速率判定同一个计数，服务器墙钟后跳时还按自己的 burst 改写它，burst 较大的进程多放行 |
 | `audit.actor_id_type`、`audit.actor_id_length` | 审计列类型与写入值不符 |
 | `templates.dir` | 同一路由按不同模板目录渲染 |
 | `i18n.dir`、`i18n.default_locale`、`i18n.supported` | 同一请求在不同进程得到不同语言或文案 |
