@@ -8,7 +8,7 @@ use kxed_core::command::{
 };
 use std::collections::BTreeMap;
 
-pub(super) const SERVE: &str = "serve";
+const SERVE: &str = "serve";
 const ROOT_ABOUT: &str =
     "Start the server with no command or with serve; run one operations command and exit otherwise";
 const SERVE_ABOUT: &str = "Start the server, same as running without a command";

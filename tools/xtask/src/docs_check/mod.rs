@@ -17,6 +17,7 @@ mod codes;
 mod command_names;
 #[cfg(test)]
 mod command_names_tests;
+mod command_reserved;
 mod command_verbs;
 mod commits;
 #[cfg(test)]

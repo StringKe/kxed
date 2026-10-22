@@ -91,7 +91,7 @@ kxed 由单人维护。接手维护或做较大改动前，按下表取得上下
 | 跨文档的节号引用带标题锚点，纯文本节号对得上目标标题 | `section_refs.rs` |
 | 补丁表、补丁退役与编译期标记使用方、副本与 vendor 浏览器构建的许可证 | `patches.rs`、`patch_retirement.rs`、`patch_markers.rs`、`licenses.rs` |
 | 已删除 API 名、Rust 代码里的旧名（内部改名与公开改名表里的标识符、`Type::method` 旧路径）、改名表的链式条目、升级指南到现行小节的链接与重复的迁移行 | `removed_names.rs`、`code_identifiers.rs`、`upgrading_links.rs`、`upgrading_duplicates.rs` |
-| 运维命令名、教程命令表与破坏性命令清单 | `command_names.rs` |
+| 运维命令名、教程命令表、破坏性命令清单与命令保留名副本 | `command_names.rs`、`command_reserved.rs` |
 | Rust 代码块接入 doctest | `snippets.rs` |
 | 标「摘自」的不编译块与源文件一致 | `excerpts.rs` |
 | 英文版与原文对应 | `translations.rs` |

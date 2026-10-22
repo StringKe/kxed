@@ -3,7 +3,7 @@
 //! SPEC 的破坏性命令清单与 `destructive` 标记逐条相同，漏改任一处都失败。
 
 use super::markdown::{line_of, outline, Outline};
-use super::{command_verbs, patch_retirement, read, sources, Tracked};
+use super::{command_reserved, command_verbs, patch_retirement, read, sources, Tracked};
 use crate::code_shape::naming::exceptions::COMMAND_FIXTURES;
 use anyhow::Result;
 use std::collections::{BTreeMap, BTreeSet};
@@ -89,6 +89,7 @@ pub fn run(root: &Path, tracked: &Tracked) -> Result<Vec<String>> {
             failures.extend(destructive(&source, &catalog.shipped));
         }
     }
+    failures.extend(command_reserved::run(root, tracked)?);
     Ok(failures)
 }
 
@@ -97,7 +98,7 @@ fn missing_constant(path: &str, name: &str) -> String {
 }
 
 /// 非注释行；字符串里转义的引号换成空格，后面按 `"` 切分时字符串内外才不会错位。
-fn code_of(source: &str) -> String {
+pub(super) fn code_of(source: &str) -> String {
     let lines = source
         .lines()
         .filter(|line| !line.trim_start().starts_with("//"));

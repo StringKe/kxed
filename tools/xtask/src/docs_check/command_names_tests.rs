@@ -1,6 +1,7 @@
 use super::command_names::{
     builtin_paths, constant, declared, destructive, invocations, table, Catalog,
 };
+use super::command_reserved::check as reserved_check;
 use super::markdown::outline;
 use std::collections::BTreeMap;
 
@@ -136,4 +137,64 @@ fn the_destructive_list_matches_the_destructive_markers() {
     ]);
     let missing = destructive("没有清单。\n", &shipped);
     assert_eq!(missing.len(), 1, "{missing:#?}");
+}
+
+const CORE_NAMES: &str = "pub const VERBOSE_OPTION: &str = \"verbose\";\npub const VERBOSE_SHORT: char = 'v';\npub const GLOBAL_OPTIONS: [&str; 3] = [\n    \"json\",\n    VERBOSE_OPTION,\n    \"help\",\n];\npub const RESERVED_SHORTS: [char; 2] = [VERBOSE_SHORT, 'h'];\npub const RESERVED_ROOTS: [&str; 2] = [\"serve\", \"help\"];\npub const FORCE_OPTION: &str = \"force\";\n";
+const MACRO_NAMES: &str = "// 副本\nconst GLOBAL_OPTIONS: [&str; 3] = [\"json\", \"verbose\", \"help\"];\nconst RESERVED_SHORTS: [char; 2] = ['v', 'h'];\nconst RESERVED_ROOTS: [&str; 2] = [\"serve\", \"help\"];\nconst FORCE_OPTION: &str = \"force\";\n";
+const TREE: &str = "const SERVE: &str = \"serve\";\nconst ROOT_ABOUT: &str = \"Start the server with no command or with serve\";\n";
+const DISPATCH: &str = "let runs = !RESERVED_ROOTS.contains(&word.as_str());\n";
+
+#[test]
+fn identical_reserved_names_with_no_facade_spelling_pass() {
+    assert_eq!(
+        reserved_check(CORE_NAMES, MACRO_NAMES, TREE, DISPATCH),
+        Vec::<String>::new()
+    );
+}
+
+#[test]
+fn a_reserved_name_copy_that_drifts_from_core_fails() {
+    let roots = MACRO_NAMES.replace("[\"serve\", \"help\"]", "[\"serve\", \"help\", \"stat\"]");
+    let roots = roots.replace("[&str; 2] = [\"serve\"", "[&str; 3] = [\"serve\"");
+    assert_eq!(
+        reserved_check(CORE_NAMES, &roots, TREE, DISPATCH),
+        ["crates/macros/src/expand/command/rules.rs: `const RESERVED_ROOTS` is [\"serve\", \"help\", \"stat\"] but crates/core/src/command/registration.rs has [\"serve\", \"help\"]; keep the copy in kxed-macros identical to kxed-core"]
+    );
+    let shorts = MACRO_NAMES.replace("['v', 'h']", "['v', 'x']");
+    assert_eq!(
+        reserved_check(CORE_NAMES, &shorts, TREE, DISPATCH),
+        ["crates/macros/src/expand/command/rules.rs: `const RESERVED_SHORTS` is [\"v\", \"x\"] but crates/core/src/command/registration.rs has [\"v\", \"h\"]; keep the copy in kxed-macros identical to kxed-core"]
+    );
+    let options = MACRO_NAMES.replace("\"verbose\", ", "");
+    let options = options.replace("[&str; 3]", "[&str; 2]");
+    assert_eq!(
+        reserved_check(CORE_NAMES, &options, TREE, DISPATCH).len(),
+        1
+    );
+    let force = MACRO_NAMES.replace("\"force\"", "\"yes\"");
+    assert_eq!(
+        reserved_check(CORE_NAMES, &force, TREE, DISPATCH),
+        ["crates/macros/src/expand/command/rules.rs: `const FORCE_OPTION` is `yes` but crates/core/src/command/registration.rs has `force`; keep the copy in kxed-macros identical to kxed-core"]
+    );
+}
+
+#[test]
+fn a_missing_list_or_a_facade_reserved_literal_fails() {
+    let missing = reserved_check(
+        CORE_NAMES,
+        "const FORCE_OPTION: &str = \"force\";\n",
+        TREE,
+        DISPATCH,
+    );
+    assert_eq!(missing.len(), 3, "{missing:#?}");
+    let dispatch = "let runs = word != SERVE && word != \"help\";\n";
+    assert_eq!(
+        reserved_check(CORE_NAMES, MACRO_NAMES, TREE, dispatch),
+        ["crates/kxed/src/app/cli/dispatch.rs: spells the reserved command word \"help\"; read it from `RESERVED_ROOTS` of crates/core/src/command/registration.rs"]
+    );
+    let tree = TREE.replace("\"serve\";", "\"start\";");
+    assert_eq!(
+        reserved_check(CORE_NAMES, MACRO_NAMES, &tree, DISPATCH),
+        ["crates/kxed/src/app/cli/tree.rs: `const SERVE` is `start`, which is not in `RESERVED_ROOTS` of crates/core/src/command/registration.rs"]
+    );
 }

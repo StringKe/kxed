@@ -2,12 +2,14 @@ use super::builtin::{BuiltinOutcome, CONFIG_CHECK};
 use super::confirm::{confirm, require_terminal};
 use super::globals::{refused_by_serve, Globals, Scanned, FORCE};
 use super::render::Console;
-use super::tree::{self, Entry, Resolved, Tree, SERVE};
+use super::tree::{self, Entry, Resolved, Tree};
 use super::{args, exit};
 use crate::runtime::metrics::build_info::{KXED_VERSION, UNKNOWN_VERSION};
 use crate::{App, AppCtx, AppErr};
 use clap::error::ErrorKind;
-use kxed_core::command::{offline_state, usage_error, CommandTier, ParsedArgs, JSON_OPTION};
+use kxed_core::command::{
+    offline_state, usage_error, CommandTier, ParsedArgs, JSON_OPTION, RESERVED_ROOTS,
+};
 use std::cell::Cell;
 use std::ffi::OsString;
 use std::future::Future;
@@ -43,7 +45,7 @@ pub(crate) async fn dispatch(app: App, argv: Vec<OsString>, console: &mut Consol
     let runs_command = scanned
         .words
         .first()
-        .is_some_and(|word| word != SERVE && word != "help");
+        .is_some_and(|word| !RESERVED_ROOTS.contains(&word.as_str()));
     if runs_command && !tree.conflicts().is_empty() && !scanned.names(&CONFIG_CHECK) {
         let error = exit::conflict(tree.conflicts().join("; "));
         return Dispatched::Exit(console.error(&error));

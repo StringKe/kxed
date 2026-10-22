@@ -172,8 +172,8 @@ pub const RULES: &[Rule] = &[
         text: "docs/guide pages are numbered without gaps, listed in order by the index under their own titles with troubleshooting.md outside the numbered list, and follow the page structure",
     },
     Rule {
-        modules: &["command_names.rs"],
-        text: "command paths after ./app and cargo run --, the guide command tables and the SPEC destructive list match the command declarations",
+        modules: &["command_names.rs", "command_reserved.rs"],
+        text: "command paths after ./app and cargo run --, the guide command tables and the SPEC destructive list match the command declarations, and the reserved command names in kxed-macros equal those in kxed-core with the facade spelling no reserved word",
     },
     Rule {
         modules: &["rule_tables.rs"],
