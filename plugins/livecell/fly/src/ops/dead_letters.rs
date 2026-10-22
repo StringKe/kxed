@@ -15,28 +15,19 @@ use kxed_livecell_sdui::{
 };
 use serde_json::{json, Value};
 use std::future::Future;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 const REPLAY: &str = "replay";
 const PURGE: &str = "purge";
 const REPLAY_SELECTED: &str = "replay_selected";
 const PURGE_SELECTED: &str = "purge_selected";
+const REPLAY_EVENT: &str = "dead_letter.replay";
 
 /// Task id 是记录 id。只对 `operators` 登记的运维开放，其他人在导航里看不到这一页，直接打开得到无权页。
+#[derive(Clone)]
 pub struct DeadLettersResource {
     admin: Arc<dyn QueueAdmin>,
     gate: OperatorGate,
-    listed: Arc<Mutex<Vec<Value>>>,
-}
-
-impl Clone for DeadLettersResource {
-    fn clone(&self) -> Self {
-        Self {
-            admin: self.admin.clone(),
-            gate: self.gate.clone(),
-            listed: self.listed.clone(),
-        }
-    }
 }
 
 impl DeadLettersResource {
@@ -53,21 +44,28 @@ impl DeadLettersResource {
         Ok(Self {
             admin,
             gate: OperatorGate::new(operators, role_of)?,
-            listed: Arc::default(),
         })
     }
 
     /// 逐条重放：已被别人重放或清除的跳过；遇到其他失败就停下，已重放的不会回到死信里，重试时它们按已处理跳过。
-    async fn replay_all(&self, ids: &[String]) -> Result<Vec<String>, ResourceError> {
-        let mut replayed = Vec::with_capacity(ids.len());
+    /// 停下之前已重放的部分照样记日志，失败的这次批量也查得到写了哪些。
+    async fn replay_all(&self, viewer: &Viewer, ids: &[String]) -> Result<(), ResourceError> {
+        let mut replayed: Vec<&str> = Vec::with_capacity(ids.len());
+        let mut failure = None;
         for id in ids {
             match self.admin.replay(id).await {
-                Ok(_) => replayed.push(id.clone()),
+                Ok(_) => replayed.push(id),
                 Err(error) if error.kind() == ResourceErrorKind::NotFound => {}
-                Err(error) => return Err(error),
+                Err(error) => {
+                    failure = Some(error);
+                    break;
+                }
             }
         }
-        Ok(replayed)
+        if !replayed.is_empty() {
+            log_write(viewer, REPLAY_EVENT, &replayed);
+        }
+        failure.map_or(Ok(()), Err)
     }
 }
 
@@ -149,26 +147,17 @@ impl ResourceContract for DeadLettersResource {
         self.gate.require(viewer, Read::Recent).await?;
         let limit = query.per_page() as usize;
         let page = self.admin.dead_letters(query.cursor(), limit).await?;
-        let values: Vec<Value> = page.letters.iter().map(value).collect();
-        if let Ok(mut listed) = self.listed.lock() {
-            listed.clone_from(&values);
-        }
-        let records = values
-            .into_iter()
-            .map(|value| Record::new(cell_text(value.get("id")), value));
+        let records = page
+            .letters
+            .iter()
+            .map(|letter| Record::new(letter.id.clone(), value(letter)));
         Ok(RecordPage::new(records).with_cursors(None, page.next))
     }
 
-    /// 只认最近一次列出的那一页。
-    async fn find(&self, viewer: &Viewer, id: &String) -> Result<Value, ResourceError> {
+    /// 死信没有详情页，`access` 不放行查看，页面不会按 id 取一条。
+    async fn find(&self, viewer: &Viewer, _id: &String) -> Result<Value, ResourceError> {
         self.gate.require(viewer, Read::Recent).await?;
-        let listed = self.listed.lock().ok();
-        let found = listed
-            .as_ref()
-            .and_then(|listed| listed.iter().find(|row| cell_text(row.get("id")) == *id));
-        found
-            .cloned()
-            .ok_or_else(|| ResourceError::operation(ResourceErrorKind::NotFound))
+        Err(ResourceError::operation(ResourceErrorKind::NotFound))
     }
 
     fn actions() -> Vec<ResourceAction> {
@@ -238,27 +227,23 @@ impl ResourceContract for DeadLettersResource {
             (REPLAY_SELECTED | PURGE_SELECTED, ActionTarget::Bulk(ids)) => ids.clone(),
             _ => return Err(ResourceError::operation(ResourceErrorKind::Denied)),
         };
-        let applied = match action {
+        let targets: Vec<&str> = ids.iter().map(String::as_str).collect();
+        match action {
             REPLAY => {
                 self.admin.replay(&ids[0]).await?;
-                ids
+                log_write(viewer, REPLAY_EVENT, &targets);
+                Ok(())
             }
-            REPLAY_SELECTED => self.replay_all(&ids).await?,
+            REPLAY_SELECTED => self.replay_all(viewer, &ids).await,
             _ => {
                 let purged = self.admin.purge(&ids).await?;
                 if purged == 0 && action == PURGE {
                     return Err(ResourceError::operation(ResourceErrorKind::NotFound));
                 }
-                ids
+                log_write(viewer, "dead_letter.purge", &targets);
+                Ok(())
             }
-        };
-        let event = match action {
-            REPLAY | REPLAY_SELECTED => "dead_letter.replay",
-            _ => "dead_letter.purge",
-        };
-        let targets: Vec<&str> = applied.iter().map(String::as_str).collect();
-        log_write(viewer, event, &targets);
-        Ok(())
+        }
     }
 }
 

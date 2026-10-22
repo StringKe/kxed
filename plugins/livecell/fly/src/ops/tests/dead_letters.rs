@@ -1,3 +1,4 @@
+use super::logs::Writes;
 use super::{letter, mount, operator, operators, role_of, viewer, FakeAdmin, Store};
 use crate::ops::DeadLettersResource;
 use crate::{ActionTarget, ResourceContract, ResourceErrorKind, ResourceOperation};
@@ -101,8 +102,10 @@ async fn bulk_replay_resubmits_the_selection_and_skips_letters_already_handled()
     assert_eq!(left, ["t4"]);
 }
 
+/// 中途失败的批量重放照样记下已重放的部分，再执行一次只记这次新重放的。
 #[tokio::test]
 async fn a_storage_failure_stops_bulk_replay_and_a_retry_finishes_the_rest() {
+    let (writes, _guard) = Writes::capture();
     let (admin, page) = seeded(3);
     let operator = operator();
     admin.0.lock().unwrap().fail_replay_at = Some("t2".to_owned());
@@ -112,11 +115,14 @@ async fn a_storage_failure_stops_bulk_replay_and_a_retry_finishes_the_rest() {
         .await;
     assert_eq!(failed.unwrap_err().kind(), ResourceErrorKind::Failed);
     assert_eq!(admin.0.lock().unwrap().replayed, ["t1"]);
+    let replay = |targets: &str| ("dead_letter.replay".to_owned(), targets.to_owned());
+    assert_eq!(writes.taken(), [replay("t1")]);
     admin.0.lock().unwrap().fail_replay_at = None;
     page.run_action(&operator, "replay_selected", &selection, &Value::Null)
         .await
         .unwrap();
     assert_eq!(admin.0.lock().unwrap().replayed, ["t1", "t2", "t3"]);
+    assert_eq!(writes.taken(), [replay("t1"), replay("t2,t3")]);
 
     admin.0.lock().unwrap().failing = true;
     let listed = page.list(&operator, &first_page(10)).await;

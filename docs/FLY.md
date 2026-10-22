@@ -612,7 +612,7 @@ impl Plugin for OpsPanel {
 - 积压来自 `TaskService::backlog()`，按声明所在的队列合计共享存储里的记录，各进程读到同一结论，执行中是全集群的数目；没有声明认领的名字（改名或下线的声明）不归任何队列，用 `task list` 查看。显式内存模式没有持久记录，积压都是 0，死信页为空，暂停只作用于本进程。
 - 死信的翻页沿用 Task 死信的一轮边界：第一页之后才进死信的记录（包括刚重放后再次失败的）不在后续页里，回到第一页才看到。单条重放或清除的目标已被别人处理时是找不到；批量重放逐条执行并跳过已处理的，中途存储失败时停下并在弹窗里报错，已重放的不会回到死信，再执行一次完成其余；批量清除忽略已不在的。批量一次至多 100 条。
 - 首次使用为空的死信页显示空态，没有新建入口；存储不可用或超时在表格里显示读取失败与重试，原文只进 `kxed::livecell` 的 warn 日志，只记错误码并按时间窗口合并。
-- 每次写入成功写一条 target 为 `kxed::livecell` 的 info 日志 `Fly ops page write`，字段 `action`（`queue.pause`、`queue.resume`、`dead_letter.replay`、`dead_letter.purge`）、`guard`、`subject` 与 `targets`（队列名或任务 ID）。
+- 每次写入成功写一条 target 为 `kxed::livecell` 的 info 日志 `Fly ops page write`，字段 `action`（`queue.pause`、`queue.resume`、`dead_letter.replay`、`dead_letter.purge`）、`guard`、`subject` 与 `targets`（队列名或任务 ID）。批量重放的 `targets` 只列这次实际重放的任务；中途失败时停下之前已重放的部分照样记一条，再报错。
 
 不做吞吐图表与实时刷新：读数在进入页面、翻页与每次操作后重取，趋势看 `/metrics` 接入的 Prometheus 与仓库自带的 Grafana 面板，见 [observability](../deploy/observability/README.md)。页面结构不合用时照这两个类型自己实现 `ResourceContract`，数据同样经 `QueueAdmin`。
 
