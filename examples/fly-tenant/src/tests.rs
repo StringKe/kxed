@@ -29,6 +29,8 @@ fn loader(directory: &Path) -> ConfigLoader {
         .unwrap()
         .with_override("fly.accounts.totp_key", TOTP_KEY)
         .unwrap()
+        .with_override("app.key", format!("{}==", "A".repeat(86)))
+        .unwrap()
 }
 
 fn runtime() -> kxed::tokio::runtime::Runtime {
