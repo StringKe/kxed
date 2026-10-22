@@ -36,7 +36,8 @@ cache-redis = ["cache", "redis", "kxed-plugin-cache/storage-redis"]
 http-client = ["dep:kxed-plugin-http-client", "kxed-plugin-notify?/http"]
 i18n = ["dep:kxed-plugin-i18n"]
 inspect = ["dep:kxed-plugin-inspect"]
-cluster-backends = ["redis", "task-redis", "kxed-plugin-session?/storage-redis", "kxed-plugin-cache?/storage-redis", "kxed-plugin-security?/storage-redis"]
+features = ["dep:kxed-plugin-features"]
+cluster-backends =["redis", "task-redis", "kxed-plugin-session?/storage-redis", "kxed-plugin-cache?/storage-redis", "kxed-plugin-security?/storage-redis"]
 livecell = ["dep:kxed-plugin-livecell", "i18n"]
 livecell-sdui = ["livecell", "kxed-plugin-livecell/sdui"]
 livecell-fly = ["livecell-sdui", "auth-session", "session", "dep:kxed-livecell-fly", "kxed-plugin-livecell/fly"]
@@ -91,6 +92,7 @@ kxed-presence.workspace = true
 kxed-resident.workspace = true
 kxed-task = { workspace = true, features = ["storage-sqlite"] }
 kxed-plugin-cache = { workspace = true, optional = true }
+kxed-plugin-features = { workspace = true, optional = true }
 kxed-plugin-http-client = { workspace = true, optional = true }
 kxed-plugin-auth = { workspace = true, optional = true }
 kxed-plugin-authz = { workspace = true, optional = true }

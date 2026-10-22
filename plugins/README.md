@@ -9,6 +9,7 @@
 | [kxed-plugin-auth](auth/README.md) | `auth`、`auth-session`、`auth-sqlite/postgres/mysql` | 可撤销 token 与 session、可选 JWT 和有界 Argon2 |
 | [kxed-plugin-authz](authz/README.md) | `authz` | 按 guard 索引的 domain RBAC、default deny 与 deny override |
 | [kxed-plugin-cache](cache/README.md) | `cache`、`cache-redis` | `Cache` 句柄；`cache.backend` 选择 Moka 有界本地 cache 或经 Redis 全集群共享 |
+| [kxed-plugin-features](features/README.md) | `features`，驱动由 `seaorm-*` 选择 | 功能开关：代码里声明开关与按 scope 稳定分桶的放量，`feature enable`、`feature disable` 写入的覆盖存在业务库，各进程定期重读，`require_feature` 保护路由 |
 | [kxed-plugin-http-client](http-client/README.md) | `http-client` | 出站 HTTP 客户端：start 时建共享连接池，handler、Task 与 durable 订阅经 `AppCtxHttp` 用 `ctx.http()?` 调第三方 API；`HttpClientError` 按失败分类转状态码，只重发可重发的结局，每次尝试受 handler 或 Task 剩余期限约束；`testing` feature 带测试替身 `HttpFake` |
 | [kxed-plugin-i18n](i18n/README.md) | `i18n` | HTTP/JSON handler 的多语言文案与唯一一份语言清单 `i18n.*`：`I18nPlugin` 加载 `i18n.dir` 下的 Fluent 目录，handler 参数 `RequestLanguage` 协商语言并取文案，Livecell 读同一份清单；目录与协商在不依赖 kxed runtime 的 [kxed-i18n](i18n/catalog/README.md)，Livecell 共用它 |
 | [kxed-plugin-inspect](inspect/README.md) | `inspect` | 请求调试记录：tracing Layer 把最近 `inspect.max_entries` 个业务请求的摘要（路由模板、状态码、耗时、`x-request-id`、SQL 语句形状与耗时、WARN 以上日志）存进进程内环形缓冲，运维端口提供 `GET /inspect/requests`，开了 `livecell-fly` 时可挂 Fly 请求记录页；release 构建要写 `inspect.enabled = true` 才记录 |

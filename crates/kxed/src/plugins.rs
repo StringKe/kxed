@@ -67,6 +67,15 @@ pub mod cache {
     };
 }
 
+#[cfg(feature = "features")]
+#[cfg_attr(docsrs, doc(cfg(feature = "features")))]
+pub mod features {
+    pub use kxed_plugin_features::{
+        require_feature, AppCtxFeatures, FeatureRollout, Features, FeaturesConfig, FeaturesError,
+        FeaturesPlugin, RequireFeature, RequireFeatureService, MAX_SCOPE_BYTES,
+    };
+}
+
 #[cfg(feature = "http-client")]
 #[cfg_attr(docsrs, doc(cfg(feature = "http-client")))]
 pub mod http_client {

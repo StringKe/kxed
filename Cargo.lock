@@ -3136,6 +3136,7 @@ dependencies = [
  "kxed-plugin-auth",
  "kxed-plugin-authz",
  "kxed-plugin-cache",
+ "kxed-plugin-features",
  "kxed-plugin-http-client",
  "kxed-plugin-i18n",
  "kxed-plugin-inspect",
@@ -3656,6 +3657,23 @@ dependencies = [
  "serde_json",
  "tempfile",
  "tokio",
+ "tracing",
+]
+
+[[package]]
+name = "kxed-plugin-features"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "blake3",
+ "humantime-serde",
+ "kxed-core",
+ "kxed-plugin-seaorm",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tower",
  "tracing",
 ]
 

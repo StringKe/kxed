@@ -39,6 +39,7 @@ kxed-core <- official and third-party plugins
 kxed-plugin-seaorm-macros <- kxed-plugin-seaorm
 kxed-core + kxed-plugin-seaorm <- kxed-plugin-search
 kxed-core + kxed-plugin-seaorm + kxed-plugin-http-client <- kxed-plugin-notify
+kxed-core + kxed-plugin-seaorm <- kxed-plugin-features
 kxed-core + kxed-i18n <- kxed-plugin-i18n
 kxed-i18n <- kxed-livecell
 kxed-livecell <- kxed-livecell-sdui
@@ -91,6 +92,7 @@ plugins/                   optional facade feature 选入的官方 integration p
   auth/                    可撤销 token、session 身份、JWT、Argon2 与认证存储
   authz/                   domain RBAC authorization
   cache/                   Moka 与 Redis 两种后端的 cache
+  features/                功能开关：代码里声明的放量、按 scope 的覆盖表、路由 layer 与运维命令
   http-client/             出站 HTTP 客户端、失败分类、幂等重试与测试 fake
   i18n/                    普通 HTTP handler 的多语言文案（kxed-plugin-i18n）
     catalog/               不依赖 kxed-core 的 Fluent 目录、语言协商与按目录加载（kxed-i18n）
@@ -407,6 +409,7 @@ HTTP、WebSocket、TCP 和 UDP 不各自成为独立 package。`protocol/http/`�
 | `plugins/auth` | `auth`、`auth-session`、`auth-sqlite`、`auth-postgres`、`auth-mysql` | `kxed::plugins::auth` | jsonwebtoken、Argon2 |
 | `plugins/authz` | `authz` | `kxed::plugins::authz` | 自带按 guard 的 principal 与 object 索引 |
 | `plugins/cache` | `cache`、`cache-redis` | `kxed::plugins::cache` | Moka；可选 `kxed-plugin-redis` |
+| `plugins/features` | `features`，驱动由 `seaorm-*` 选择 | `kxed::plugins::features` | `kxed-plugin-features`：`FeaturesPlugin`、`FeatureRollout` 的 blake3 稳定分桶、覆盖表 `kxed_features` 与受管重读任务、`AppCtxFeatures`、`require_feature` layer、`feature enable` 与 `feature disable` 命令 |
 | `plugins/http-client` | `http-client` | `kxed::plugins::http_client` | `kxed-plugin-http-client`：`HttpClientPlugin` 共享连接池、`AppCtxHttp`、`HttpClientError` 失败分类与幂等重试；`testing` feature 提供 `HttpFake` |
 | `plugins/i18n` | `i18n` | `kxed::plugins::i18n` | `kxed-plugin-i18n`：`I18nPlugin`、应用唯一一份语言清单的 `i18n` typed config、handler 参数 `RequestLanguage` 与它读的 `LanguageSetup`；依赖 `kxed-i18n`（`plugins/i18n/catalog`，Fluent 目录与语言协商，不依赖 `kxed-core`） |
 | `plugins/inspect` | `inspect` | `kxed::plugins::inspect` | `kxed-plugin-inspect`：`InspectPlugin`、`InspectConfig`、进程内环形缓冲 `InspectedRequests` 与带自己过滤器的 tracing Layer `layer()`；`src/layer/` 从 facade 的 `http.request` span、业务响应事件与 `kxed-plugin-seaorm` 的语句事件累积每个请求的摘要，`src/shape/` 按事件带的方言把 SQL 规整成语句形状，`src/http.rs` 是经 `kxed-core` 的 `ManagementRoutes` 挂在运维端口的 `GET /inspect/requests`；facade 的 `inspect` feature 让 `Logging::init` 装上 Layer |
@@ -430,7 +433,7 @@ facade feature `livecell` 选择 host adapter 与 runtime，并隐含 `i18n`（h
 
 `engine/src/runtime/` 按 mount、dispatch、session 和输出渲染组织组件生命周期，`publish/` 拥有服务端消息到订阅页 `info` 的排队与渲染，`plugins/livecell/engine/src/testing.rs` 的 `LiveTest` 不经浏览器按 wire 路径驱动页面并断言 HTML、Effect 与派发。`plugin/src/forward/` 中 `wire/` 拥有转发编码，`stream/` 拥有流式响应，`socket/` 拥有 WebSocket 转发与消息序列；`plugin/src/fly/` 拥有账户 HTTP、session 与身份接线。SDUI 的 `schema/theme/fields/` 和 `schema/theme/table/` 分别归集字段与表格主题，`account/` 只包含呈现组件。Fly 的 `panel/` 负责应用注册与入口权限，`dashboard/` 拥有仪表盘页的契约与按卡片取数，`account/` 定义 service 契约，`assets/` 拥有后台主题；`resource/pages/` 拥有 CRUD 页面，`plugins/livecell/fly/src/resource/contract.rs` 拥有 Resource 与 service 合同，`seaorm/` 提供可选数据服务适配，`seaorm/account/` 是 `AccountService` 的参考实现。
 
-运维命令放在各 owner crate 里，用 `#[derive(Command)]` 加 `#[command(owners = [P])]` 登记：`plugins/seaorm/src/commands.rs`（`migrate status/up/down/reset/refresh/fresh`，迁移锁、擦除层与 `fresh` 的删表在 `plugins/seaorm/src/migration/`）、`plugins/seaorm/src/seed/command.rs`（`db seed`）、`plugins/search/src/commands.rs`、`plugins/notify/src/commands/`（`mod.rs` 是 `notify status` 与 `notify dead list/retry/purge`，`recipient.rs` 是 `notify recipient update`）、`plugins/auth/src/commands/`（`mod.rs` 是 `auth session list/revoke/prune`，`accounts.rs` 是 `with_accounts()` 账户表的 `auth user`，`totp.rs` 是 `auth totp`）、`plugins/session/src/commands.rs`、`capabilities/resident/src/commands.rs` 与 `plugins/livecell/plugin/src/fly/commands/`。
+运维命令放在各 owner crate 里，用 `#[derive(Command)]` 加 `#[command(owners = [P])]` 登记：`plugins/seaorm/src/commands.rs`（`migrate status/up/down/reset/refresh/fresh`，迁移锁、擦除层与 `fresh` 的删表在 `plugins/seaorm/src/migration/`）、`plugins/seaorm/src/seed/command.rs`（`db seed`）、`plugins/search/src/commands.rs`、`plugins/features/src/commands.rs`（`feature enable/disable`）、`plugins/notify/src/commands/`（`mod.rs` 是 `notify status` 与 `notify dead list/retry/purge`，`recipient.rs` 是 `notify recipient update`）、`plugins/auth/src/commands/`（`mod.rs` 是 `auth session list/revoke/prune`，`accounts.rs` 是 `with_accounts()` 账户表的 `auth user`，`totp.rs` 是 `auth totp`）、`plugins/session/src/commands.rs`、`capabilities/resident/src/commands.rs` 与 `plugins/livecell/plugin/src/fly/commands/`。
 
 derive 的展开在 `crates/macros/src/expand/command/`；命令读密码与密钥的提示在 `crates/core/src/command/secret_input.rs`（`prompt_password`、`prompt_secret`），auth 与 Fly 的账户命令共用。
 

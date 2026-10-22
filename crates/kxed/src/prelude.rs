@@ -18,6 +18,8 @@ pub use crate::plugins::auth::AppCtxAuth as _;
 pub use crate::plugins::authz::AppCtxAuthorization as _;
 #[cfg(feature = "cache")]
 pub use crate::plugins::cache::AppCtxCache as _;
+#[cfg(feature = "features")]
+pub use crate::plugins::features::AppCtxFeatures as _;
 #[cfg(feature = "http-client")]
 pub use crate::plugins::http_client::AppCtxHttp as _;
 #[cfg(feature = "i18n")]

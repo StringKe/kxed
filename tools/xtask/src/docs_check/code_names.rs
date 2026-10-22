@@ -12,7 +12,7 @@ use std::path::Path;
 /// 域词；多段域词与单段域词并列，按最长前缀匹配。
 #[rustfmt::skip]
 pub const DOMAINS: &[&str] = &[
-    "auth", "authentication", "authorization", "cache", "channel", "command", "component", "cookies", "csrf", "database", "dispatch", "event", "fly", "http", "http_client", "inspect", "livecell", "maintenance", "migration", "notify", "object_store", "password", "policy", "presence", "push", "rate_limit", "redis", "resident", "search", "seeder", "session", "signature", "task", "tenant", "topic", "totp", "webhook",
+    "auth", "authentication", "authorization", "cache", "channel", "command", "component", "cookies", "csrf", "database", "dispatch", "event", "feature", "fly", "http", "http_client", "inspect", "livecell", "maintenance", "migration", "notify", "object_store", "password", "policy", "presence", "push", "rate_limit", "redis", "resident", "search", "seeder", "session", "signature", "task", "tenant", "topic", "totp", "webhook",
 ];
 /// 情形词，写在 code 末尾；多段情形词按整段匹配。`no_<物>` 与 `un<动词>able` 是另外两种固定写法。
 #[rustfmt::skip]

@@ -1,0 +1,35 @@
+[package]
+name = "kxed-plugin-features"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Feature flags for kxed: declared rollouts with per-scope overrides stored in the SeaORM database"
+documentation = "https://github.com/StringKE/kxed/blob/main/docs/README.md"
+readme = "README.md"
+
+[dependencies]
+axum = { workspace = true, default-features = true }
+blake3 = { workspace = true, default-features = true }
+humantime-serde = { workspace = true, default-features = true }
+kxed-core.workspace = true
+kxed-plugin-seaorm = { workspace = true, features = ["migration"] }
+serde = { workspace = true, default-features = true, features = ["derive"] }
+serde_json = { workspace = true, default-features = true }
+tokio = { workspace = true, default-features = true, features = ["macros", "rt", "sync", "time"] }
+tower = { workspace = true, default-features = true }
+tracing = { workspace = true, default-features = true }
+
+[dev-dependencies]
+kxed-core = { workspace = true, features = ["testing"] }
+kxed-plugin-seaorm = { workspace = true, features = ["sqlite", "postgres", "mysql"] }
+tempfile = { workspace = true, default-features = true }
+tokio = { workspace = true, default-features = true, features = ["macros", "rt-multi-thread", "time"] }
+tower = { workspace = true, default-features = true, features = ["util"] }
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
+
+[lints]
+workspace = true
