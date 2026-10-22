@@ -146,7 +146,7 @@ start 时在 `SeaOrmPlugin` 的库上建认证记录（`kxed_auth_subjects`、`k
 账户 guard 的角色就是当前租户的成员角色：`FlyAccounts` 实现 `GuardAccess`，入口缺省把它挂到账户 guard 上，`ctx.require_role("admin").await?` 判的是当前租户里的角色。没选租户或不是成员时没有角色，每次检查都重读成员表，移出租户或改角色在下一次检查时生效。
 
 - 业务 service 要按角色判定行级权限时调 `FlyAccounts::member_role_of(&viewer).await?`，它与 `actor_of` 一样只认账户所属 guard 的 viewer，别的用户体系里 subject 是同一个数字的 viewer 得到 `None`；凭据是 abilities 不含 `*` 的 token 时也是 `None`，与 [AUTH 的 token 范围](AUTH.md#签发与使用) 一致，收窄的 token 不带角色。
-- `FlyAccounts` 在 handler 里调用的方法（`admin`、`admin_for`、`actor_of`、`manager_guard`、`member_role_of`、`is_session_valid`）都返回 `AppErr`；装配时调用的不在其内：`FlyAccounts::new` 与 `FlyAccountPlugin::seaorm` 的 base 或 home 不合规则时返回 `PluginError::Config`，在返回 `kxed::Result` 或 `PluginResult` 的装配代码里直接 `?`，`with_guard` 返回 `GuardNameError`。`AppErr` 的状态码与 `FlyAdmin` 同一张表（见 [AccountError 的出口](#accounterror-的出口)）：HTTP handler 里直接 `?`，Store 里写 `.map_err(into_resource_error)?` 转成 `ResourceError`。
+- `FlyAccounts` 在 handler 里调用的方法（`admin`、`admin_for`、`admin_of`、`actor_of`、`manager_guard`、`member_role_of`、`is_session_valid`）都返回 `AppErr`；装配时调用的不在其内：`FlyAccounts::new` 与 `FlyAccountPlugin::seaorm` 的 base 或 home 不合规则时返回 `PluginError::Config`，在返回 `kxed::Result` 或 `PluginResult` 的装配代码里直接 `?`，`with_guard` 返回 `GuardNameError`。`AppErr` 的状态码与 `FlyAdmin` 同一张表（见 [AccountError 的出口](#accounterror-的出口)）：HTTP handler 里直接 `?`，Store 里写 `.map_err(into_resource_error)?` 转成 `ResourceError`。
 - 从 viewer 取账户 id 只有两条路径，都先核对 guard：handler 与业务 service 写 `accounts.actor_of(&viewer).await?` 再读 `actor.id()`，自己实现 `AccountService` 时写 `GuardBinding::account_id_of(&viewer)`。`kxed_livecell_fly::account::account_id(subject)` 只把认证 subject 解析成账户 id，只认规范十进制写法（`7`，不认 `007`、`+7` 与 `-0`），不核对 guard，留给手里只有 subject、guard 已另行核对的代码。
 
 同一批账户也给 SPA 或移动端开 JSON 登录时，handler 写 `let accounts = ctx.fly_two_factor()?;` 取 `FlyTwoFactor`。`seaorm` 与 `database` 两种接线都不必另外构造或发布它：它每次从 `FlyAccounts` 取那一份 `SeaOrmAccountService`，challenge、失败计数与签发都按 `FlyAccounts::with_guard` 写的 guard（省略时为 `auth.default_guard`，`FlyTwoFactor::guard()` 读出）取。账户 service 不是 `SeaOrmAccountService` 时取句柄就是 500 `fly_account_service_mismatch`。方法与 auth `ctx.accounts()?` 同名同形，由 doctest 编译的完整写法在 `FlyTwoFactor` 的 rustdoc（`plugins/livecell/plugin/src/fly/two_factor.rs`），步骤如下：
@@ -314,7 +314,7 @@ service 必须承担以下持久化与并发合同：
 
 锁总按 user_id 升序取（先管理员行，再目标行与调用者行），两个管理员同时互相降级或移出时不互相死锁，后到的一次读到前一次提交后的成员表，只有一次生效，另一次是 `LastManager`；管理员行经迁移 `m20261019_000002_fly_lookup_indexes` 建的 `(tenant_id, role)` 索引找到，不扫这个租户的全部成员。内置成员页、`FlyAdmin` 与 `fly member update`、`fly member remove` 都经它们写入。
 
-handler 代登录者写入时用 `FlyAccounts::admin_for(actor)`，`actor` 是 `accounts.actor_of(&viewer).await?` 取得的 `FlyActor`，自己组合守卫时同一个值交给 `ManagerGuard::with_actor`。`FlyActor` 没有 `From<i64>`，请求里传来的 id 不能直接交给这两处。`actor.id()` 读出账户 id。
+handler 代登录者写入时写 `accounts.admin_of(&viewer).await?`，它等价于 `FlyAccounts::admin_for(actor)` 加上 `actor` 由 `accounts.actor_of(&viewer).await?` 取得，错误先按 `actor_of` 的表再按 `admin_for` 的表。还要读调用者 id 或自己组合守卫时分两步写：`actor_of` 取得的 `FlyActor` 交给 `admin_for` 与 `ManagerGuard::with_actor`。`FlyActor` 没有 `From<i64>`，请求里传来的 id 不能直接交给这两处。`actor.id()` 读出账户 id。
 
 另一个构造器 `FlyActor::trusted_unchecked(id)` 不做任何校验，名字按 [NAMING 第 3 节](NAMING.md#3-方法与函数) 的 `_unchecked` 后缀写明这一点：
 
@@ -335,7 +335,7 @@ handler 代登录者写入时用 `FlyAccounts::admin_for(actor)`，`actor` 是 `
 <!-- 不编译：片段在 handler 里，viewer 是参数 RequestViewer，user 是要改的目标账户 -->
 ```rust,ignore
 let accounts = ctx.fly_accounts()?;
-let admin = accounts.admin_for(accounts.actor_of(&viewer).await?)?;
+let admin = accounts.admin_of(&viewer).await?;
 admin.add_member(user, "acme", "member").await?;
 admin.update_member(user, "acme", "admin").await?;
 admin.remove_member(user, "acme").await?;
@@ -443,7 +443,7 @@ pass show app/alice | ./app fly user create alice
 | --- | --- | --- |
 | `AccountAdmin` | 自己实现 `AccountService`、要支持这组命令的应用 | 实现这个 trait，方法写成 `async fn` |
 | `AccountAdminRef` | 同一个实现方 | `AccountService::admin_ref` 返回 `Some(AccountAdminRef::new(self))`，框架经它调用实现 |
-| `FlyAdmin` | 写自己的账户命令、Seeder 与 handler 的应用 | 命令与 Seeder 用 `ctx.fly_accounts()?.admin()?`，handler 代登录者写入用 `admin_for(actor)?`，`actor` 由 `actor_of(&viewer).await?` 取得（成员写入按内置页面的上限判定，其余写入要调用者是运维，见 [AccountAdmin 合同](#参考实现-seaormaccountservice)）；两者都不判定调用者能不能用这个入口；方法与 `AccountAdmin` 同名，直接返回 `AppErr` |
+| `FlyAdmin` | 写自己的账户命令、Seeder 与 handler 的应用 | 命令与 Seeder 用 `ctx.fly_accounts()?.admin()?`，handler 代登录者写入用 `admin_of(&viewer).await?`，即 `admin_for(actor)?` 加上 `actor` 由 `actor_of(&viewer).await?` 取得（成员写入按内置页面的上限判定，其余写入要调用者是运维，见 [AccountAdmin 合同](#参考实现-seaormaccountservice)）；两者都不判定调用者能不能用这个入口；方法与 `AccountAdmin` 同名，直接返回 `AppErr` |
 
 应用自己的账户命令在命令体里逐步写 `?`：`ctx.fly_accounts()?.admin()?.create_user(account).await?`。`FlyAdmin` 返回的 `AppErr` 与这组命令用同一份映射，退出码因此相同：`Unavailable` 退出 69，其余错误退出 1，需要区分原因时读 `--json` 的 code；同一批错误在 HTTP handler 里的状态码与 code 见 [AccountError 的出口](#accounterror-的出口)，其中 `InvalidCredentials` 是 422（账户页是 401），`Denied` 与 `admin_for` 的越权是 403 `fly_account_denied`，`CsrfRejected` 是 403 `csrf_token_mismatch`，并发改动的 `Conflict` 是 409 `fly_account_conflict`，登记了 `with_roles` 时不是登记角色的 `role` 是 422 `fly_invalid_role`；应用接线错误（service 没有管理面的 `fly_admin_unsupported`、`delete_user_within` 遇到别的 service 的 `fly_account_service_mismatch`）是 500。`FlyAdmin` 的方法都按账户 id 操作，名字与参数类型与 auth 账户表的同类方法相同（`set_password` 收 `SecretString`），返回类型不同；auth 账户表另有面向当前登录者、带 `current` 的方法，Fly 没有对应方法；账户不存在是 404，见 [LAYOUT 的两套账户表对照](LAYOUT.md#两套账户表对照)。
 

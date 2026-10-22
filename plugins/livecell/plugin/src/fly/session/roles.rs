@@ -58,6 +58,12 @@ impl FlyAccounts {
         Ok(self.admin()?.acting(actor))
     }
 
+    /// 可信 `viewer` 代登录者写入的管理面，等价于 `admin_for(actor_of(viewer).await?)`：错误先按 [`Self::actor_of`] 的表，再按 [`Self::admin_for`] 的表。
+    pub async fn admin_of(&self, viewer: &Viewer) -> Result<FlyAdmin<'_>, AppErr> {
+        let actor = self.actor_of(viewer).await?;
+        self.admin_for(actor)
+    }
+
     /// 可信 `viewer`（Livecell 动作里的 viewer，HTTP handler 的参数 `RequestViewer`）对应的调用者，交给 [`Self::admin_for`]。
     /// 匿名是 401 `unauthorized`；viewer 不属于账户所属 guard、subject 不是账户 id，或凭据是 abilities 不含 `*` 的 token 时是 403 `fly_account_denied`。
     pub async fn actor_of(&self, viewer: &Viewer) -> Result<FlyActor, AppErr> {

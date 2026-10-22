@@ -1,5 +1,5 @@
 //! 代登录者写入的 HTTP 接口：租户管理员把已有账户按用户名加进 `{tenant}`。调用者取自参数 `RequestViewer`，
-//! 不收请求里传来的调用者 id；`admin_for` 按成员页同一组上限判定，越权是 403 `fly_account_denied`，什么都不写。
+//! 不收请求里传来的调用者 id；`admin_of` 取得的管理面按成员页同一组上限判定，越权是 403 `fly_account_denied`，什么都不写。
 
 use kxed::plugins::livecell::{FlyAccounts, RequestViewer, Viewer};
 use kxed::prelude::*;
@@ -31,7 +31,7 @@ pub async fn add_member(
     tenant: &str,
     invite: &Invite,
 ) -> Result<(), AppErr> {
-    let admin = accounts.admin_for(accounts.actor_of(viewer).await?)?;
+    let admin = accounts.admin_of(viewer).await?;
     let user = admin.require_user_id(&invite.username).await?;
     admin.add_member(user, tenant, &invite.role).await?;
     Ok(())

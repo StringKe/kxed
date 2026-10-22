@@ -4,6 +4,8 @@ mod actor_scope;
 mod admin_for;
 #[cfg(feature = "fly-seaorm")]
 mod admin_log;
+#[cfg(feature = "fly-seaorm")]
+mod admin_of;
 mod audit;
 mod challenge;
 #[cfg(feature = "fly-seaorm")]
