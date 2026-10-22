@@ -6,6 +6,7 @@
 
 ### 破坏性变化
 
+- WebSocket 入站消息超过 64 KiB（分片按重组后的总长计）时，连接以 close code 1009（reason `message_too_big`）关闭，此前发的是不带 code 的 Close；handler 收不到这条消息，`recv` 可能随连接结束被取消而拿不到 400 的 `Err`，连接结束日志仍以 400 在 DEBUG 记一条。同进程其他连接照常收发。见 [ws-message-too-big-1009](docs/UPGRADING.md#ws-message-too-big-1009)。
 - notify 的 `Channels` 带上应用通道名，不再是 `Copy`，`has_database`、`has_push` 与 `is_empty` 改收 `&self`；从 `&self` 字段返回 `Channels` 的 `via` 改成 `.clone()`。见 [notify-channels-not-copy](docs/UPGRADING.md#notify-channels-not-copy)。
 
 - 加了 `#[task(encrypted)]` 的 Task 在持久存储里的输入换成首字节 0xFF 的密文，不认识这个前缀的旧版本读到时按输入不可读处理；给已上线的 Task 加 `encrypted` 要先把全部进程换成本版本再加。`#[task]` 的未知参数报错文本多列出 `encrypted`。见 [task-encrypted-input](docs/UPGRADING.md#task-encrypted-input)。
@@ -962,7 +963,6 @@
 ### 变更
 
 - 放置相关配置登记为集群一致键：`residents.placement.*` 的六个键、`residents.call_timeout`、`residents.capacity.instances` 与 `fabric.placement.quorum`、`fabric.placement.expected_nodes`，`config check` 的 `cluster_consistent` 行与 `--json` 列出它们的指纹。`fabric.placement.*` 两键缺省为 null，各进程要么都写 `quorum`，要么都只写 `expected_nodes`。见 [集群一致键](docs/CONFIGURATION.md#集群一致键)。
-- WebSocket 入站消息超过 64 KiB（分片按重组后的总长计）时，连接以 close code 1009（reason `message_too_big`）关闭，此前发的是不带 code 的 Close；handler 收不到这条消息，`recv` 可能随连接结束被取消而拿不到 400 的 `Err`。同进程其他连接照常收发，由 `crates/kxed/tests/integration/ws_oversize.rs` 证明。见 [SPEC 第 5.2 节](docs/SPEC.md#52-websocket) 与 [WebSocket 教程](docs/guide/03-websocket.md)。
 - 服务进程启动扫描从 `kxed.event.durable` 死信扩到在途记录：未结束的投递记录指名的订阅者本 binary 找不回（改名漏写 `name` 或 `aliases`）或改听了另一个 Event 时，启动时就按（订阅者, Event）分组告警并计入 `kxed_event_durable_handler_missing_records`，不必等到投递。Task 存储为此新增内部的按名字列举未结束记录，SQL 与 Redis/Valkey 存储都实现；已知问题 durable-handler-missing-at-startup 随之解除。见 [SPEC 的持久订阅](docs/SPEC.md#79-event)。
 - Fly 仪表盘首屏不再等全部卡片取完：进入页面时卡片先显示加载中，各卡片经 `MountCtx::load_async` 在后台取数，取完一块填入一块，并发上限与期限不变；刷新与重试仍在事件里取完再回执，重挂时在 mount 里取完再出页。已知问题 fly-dashboard-first-screen 随之解除。见 [Fly 的仪表盘](docs/FLY.md#仪表盘)。
 - SDUI 没写标题的表单对话框（`modal_schema` 或 `Modal::schema`）以 action 的按钮文字作标题，例如「导出」；`requires_confirmation()` 这类纯确认框仍是「执行这个操作？」。见 [SDUI 的 Schema 与求值](docs/SDUI.md#schema-与求值)。
