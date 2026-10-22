@@ -14,6 +14,7 @@ mod csrf;
 mod ctx;
 mod error;
 mod failure;
+mod flash;
 mod handle;
 mod key;
 mod layer;
@@ -47,6 +48,7 @@ pub use csrf::{
 };
 pub use ctx::AppCtxSession;
 pub use error::SessionError;
+pub use flash::FlashedInput;
 pub use handle::Session;
 pub use key::{ParseSessionKeyError, SessionKey};
 pub use memory::MemorySessionStore;

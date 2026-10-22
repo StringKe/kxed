@@ -215,8 +215,15 @@ where
         }
         let cookie = Arc::clone(&self.cookie);
         let response = self.inner.call(request);
+        let response = crate::store::track_loads(async move {
+            let response = response.await;
+            (response, crate::store::loaded())
+        });
         Box::pin(async move {
-            let Ok(mut response) = response.await;
+            let (Ok(mut response), loaded) = response.await;
+            if loaded || session.is_modified() {
+                crate::flash::age(&session).await;
+            }
             crate::class::restore_persistence(&session, reissued || cookie.always_save).await;
             let Some(after) = session.id().filter(|after| Some(*after) != before) else {
                 // 旧 key 签的 cookie 已在请求里换成新 key 的值，浏览器手里的那份要在本次响应里换掉。

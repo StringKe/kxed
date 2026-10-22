@@ -8,6 +8,7 @@ use crate::{
 };
 use serde::Serialize;
 use serde_json::Value;
+use std::cell::Cell;
 use std::collections::HashMap;
 use std::future::Future;
 use std::io::{self, Write};
@@ -192,6 +193,8 @@ impl SessionStore for SessionRecords {
         let loaded = self.load_key(SessionKey::of(session_id)).await;
         if loaded.is_err() {
             crate::failure::note_load_failure(session_id);
+        } else {
+            let _ = LOADED.try_with(|loaded| loaded.set(true));
         }
         Ok(loaded?.map(|mut record| {
             record.id = *session_id;
@@ -205,6 +208,20 @@ impl SessionStore for SessionRecords {
         }
         self.remove(session_id).await
     }
+}
+
+tokio::task_local! {
+    /// 本次请求是否从 backend 载入过 cookie 对应的 record；tower-sessions 不公开载入状态。
+    static LOADED: Cell<bool>;
+}
+
+/// 在请求范围内记下是否载入过 record，`loaded` 只在这个范围里读得到。
+pub(crate) fn track_loads<F: Future>(request: F) -> impl Future<Output = F::Output> {
+    LOADED.scope(Cell::new(false), request)
+}
+
+pub(crate) fn loaded() -> bool {
+    LOADED.try_with(Cell::get).unwrap_or(false)
 }
 
 /// 存储字节里的 `id` 固定为 0：cookie 原值不落库，读出时由调用方填回。

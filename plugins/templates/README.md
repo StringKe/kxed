@@ -92,7 +92,7 @@ async fn signup(ctx: AppCtx, Form(input): Form<Signup>) -> Result<Response, AppE
 }
 ```
 
-模板里用 `{{ old.username }}` 回填输入框，用 `{% for message in errors.username %}` 列出该字段的错误。先重定向再显示的写法（Laravel `back()->withErrors()`）把错误与原输入写进 session，下一次 GET 读出即删除，做法同 [SPEC 能力边界](../../docs/SPEC.md#11-能力边界) 的 session 闪存一行。
+模板里用 `{{ old.username }}` 回填输入框，用 `{% for message in errors.username %}` 列出该字段的错误。先重定向再显示（Laravel `back()->withErrors()->withInput()`）时不在这里渲染：校验失败的分支写 `session.flash_input(&input, &validation_error(&report)).await?` 后返回 `Redirect::to("/signup")`，表单页的 GET handler 用 `session.take_input::<Signup>().await?` 取回 `FlashedInput`，把它的 `input` 与 `errors` 作为同样的 `old` 与 `errors` 交给模板，`errors` 的形状与上面收成的 map 相同。`Session` 来自 session plugin（facade feature `session`），闪存的读出即删与清除时机见 [Session README 的闪存与表单回显](../session/README.md#闪存与表单回显)。
 
 ## Config
 

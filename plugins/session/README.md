@@ -83,6 +83,41 @@ Plugin start 同时发布 `SessionReader`，handler 与长连接用 `AppCtxSessi
 
 `persist_until(&session, until)` 让这个 session 的 record 与 cookie 存活到 `until`：到期时刻写进 session 数据的 `kxed.session.persist_until`，之后每次修改并保存 session 的请求在保存前按它恢复期限，`Max-Age` 不缩回 `session.expiry`；session 被 `clear` 或 flush 后回到缺省期限。`kxed-plugin-auth` 的「记住我」登录用它。
 
+## 闪存与表单回显
+
+闪存是只保留到下一次请求结束的值，对应 Laravel 的 `session()->flash`。`session.flash(key, value)` 写入，`session.take_flash::<T>(key)` 读出并删除，上一次请求与本次请求写入的都读得到。session layer 在每个请求结束、保存之前清掉上一次请求留下且本次没读的闪存，本次写入的留到下一次请求。只有读写过 session 的请求才算一次：不碰 session 的请求（静态文件、健康检查、没有取 `Session` 的接口）不载入 record，也不清闪存，所以重定向之后浏览器顺带发出的这类请求不会吃掉提示。闪存存在 session 数据的 `kxed.session.` 保留键下，计入 `session.max_record_bytes`，超限时与其他 session 写入一样返回 500 且不下发 cookie，计入 `kxed_session_record_reject_total{operation="write"}`。返回 5xx 的请求不保存 session，闪存也不清。
+
+表单校验失败后先重定向再显示（Laravel 的 `back()->withErrors()->withInput()`）用 `session.flash_input(&input, &error)`：`input` 是表单原输入，`error` 是带字段错误的 `AppErr`，通常是 `validation_error(&report)` 的返回值。重定向到的页面用 `session.take_input::<T>()` 取回 `Option<FlashedInput<T>>`，`input` 是原输入，`errors` 是字段名到错误文案列表的 map，与 422 响应体的 `fields` 同形，两者交给模板回填输入框与列出错误。它也是闪存，规则同上；闪存名 `kxed.input` 归它使用，`kxed.` 开头的闪存名保留给框架。
+
+```rust
+use axum::response::Redirect;
+use kxed_core::{AppErr, Form, StatusCode};
+use kxed_plugin_session::{FlashedInput, Session};
+
+#[derive(serde::Deserialize, serde::Serialize)]
+struct Signup {
+    username: String,
+}
+
+async fn submit(session: Session, Form(input): Form<Signup>) -> Result<Redirect, AppErr> {
+    if input.username.len() < 3 {
+        let error = AppErr::new(StatusCode::UNPROCESSABLE_ENTITY, "invalid input").with_field_error("username", "length is lower than 3");
+        session.flash_input(&input, &error).await?;
+        return Ok(Redirect::to("/signup"));
+    }
+    session.flash("notice", "welcome aboard").await?;
+    Ok(Redirect::to("/"))
+}
+
+async fn signup_page(session: Session) -> Result<String, AppErr> {
+    let flashed: Option<FlashedInput<Signup>> = session.take_input().await?;
+    Ok(match flashed {
+        Some(FlashedInput { input, errors }) => format!("{} {:?}", input.username, errors.get("username")),
+        None => String::new(),
+    })
+}
+```
+
 ## Record 与 memory 边界
 
 所有内置或 custom backend 都经过 `SessionRecords`。create 与 save 把 record 编码成 JSON，写入缓冲超过 `session.max_record_bytes` 时立即停止，返回 store encode error，Tower Sessions 将请求转换为 `500` 且不发送 session cookie；写入 backend 的字节就是被计量的字节。load 把上限交给 backend，backend 只按原始字节长度判断超限，超限时返回 `Oversized` 而不返回内容；`Encoded` 结果超过上限同样按超限处理，超限记录从不进入解码。adapter 从 backend 删除超限记录并按 session 不存在处理，Tower Sessions 随后为该请求换发新 session id；删除失败时返回 store error。这样收紧 `session.max_record_bytes` 或滚动升级期间上限不一致时，受影响用户丢失旧 session 数据但可以重新登录，不会在 record 到期前持续失败。JSON 解码失败的记录（存储损坏或格式不兼容）同样按 session 不存在处理：adapter 先删除该记录，再记一条不含记录内容的 `warn` 日志，请求获得新 session id；删除失败时返回 store error。

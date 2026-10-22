@@ -6,6 +6,7 @@ mod cookie;
 mod csrf;
 #[cfg(feature = "storage-sqlite")]
 mod database;
+mod flash;
 mod http;
 mod keys;
 mod limits;

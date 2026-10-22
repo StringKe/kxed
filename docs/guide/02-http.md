@@ -214,7 +214,7 @@ async fn place_order(ctx: AppCtx, Json(order): Json<NewOrder>) -> Result<Json<Or
 
 响应与 `Valid` 拒绝的形状相同，`violations[].rule` 是这里写的规则 code，装了 i18n plugin 时文案按本次请求的语言查 `validation-<rule>`，与声明式校验同一套 Fluent 文案。`with_field_error` 只写 `fields`，不带 `violations`，也不参与本地化。Fluent key 见 [i18n README 的校验文案](../../plugins/i18n/README.md#校验文案)。
 
-服务端渲染的表单校验失败后要带字段错误与原输入重新显示时，写法见 [templates README 的表单校验失败后重渲染](../../plugins/templates/README.md#表单校验失败后重渲染)。
+服务端渲染的表单校验失败后要带字段错误与原输入重新显示时，写法见 [templates README 的表单校验失败后重渲染](../../plugins/templates/README.md#表单校验失败后重渲染)；先重定向再显示时用 session 闪存 `flash_input` 与 `take_input`，见 [Session README 的闪存与表单回显](../../plugins/session/README.md#闪存与表单回显)。
 
 garde 的 derive 展开引用 `::garde`，打开这个 feature 的应用要另外直接依赖同版本的 `garde`，版本跟随 kxed 根 `Cargo.toml` 的 `[workspace.dependencies]`（当前 0.23，写 `garde = { version = "0.23", features = ["derive"] }`）；版本不一致时编译报 garde 的 trait 不匹配。完整写法见 [examples/http-features](../../examples/http-features/README.md) 的 `POST /signup`。
 

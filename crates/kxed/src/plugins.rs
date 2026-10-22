@@ -266,7 +266,7 @@ pub mod session {
     pub use kxed_plugin_session::{
         clear_authenticated, csrf_token, cycle_id_keep_old, is_authenticated, mark_authenticated,
         persist_until, tower_sessions, verify_csrf, AppCtxSession, CookieProtection, CsrfError,
-        CsrfToken, Expiry, LoadedRecord, MemorySessionStore, ParseSessionKeyError,
+        CsrfToken, Expiry, FlashedInput, LoadedRecord, MemorySessionStore, ParseSessionKeyError,
         RequireCsrfHeader, SameSiteConfig, Session, SessionAnonymousConfig, SessionBackend,
         SessionBackendKind, SessionBackendOperation, SessionCapability, SessionClass,
         SessionConfig, SessionCookieConfig, SessionError, SessionExpiry, SessionKey,

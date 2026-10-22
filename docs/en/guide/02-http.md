@@ -214,7 +214,7 @@ Field errors that need a database lookup (an email already taken, a referenced r
 
 The response has the same shape as a `Valid` rejection, `violations[].rule` is the rule code written here, and with the i18n plugin installed the message is looked up as `validation-<rule>` in the request's language, the same Fluent messages as declarative validation. `with_field_error` only writes `fields`, carries no `violations` and is not localized. The Fluent key is in [validation messages in the i18n README](../../../plugins/i18n/README.md#校验文案).
 
-For a server-rendered form that shows field errors and the submitted input again after a failed validation, see [re-rendering after a failed form validation in the templates README](../../../plugins/templates/README.md#表单校验失败后重渲染).
+For a server-rendered form that shows field errors and the submitted input again after a failed validation, see [re-rendering after a failed form validation in the templates README](../../../plugins/templates/README.md#表单校验失败后重渲染); to redirect first and show them on the next page, use the session flash `flash_input` and `take_input`, see [flash and form input in the Session README](../../../plugins/session/README.md#闪存与表单回显).
 
 garde's derive expands to `::garde`, so an application that enables this feature also depends directly on the same version of `garde`, following `[workspace.dependencies]` in kxed's root `Cargo.toml` (currently 0.23, written as `garde = { version = "0.23", features = ["derive"] }`); a different version fails to compile with a garde trait mismatch. The complete form is `POST /signup` in [examples/http-features](../../../examples/http-features/README.md).
 
