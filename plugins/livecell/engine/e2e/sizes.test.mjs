@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { afterAll, beforeAll, test } from 'vite-plus/test'
 import { MODES, launch, open, within } from './support.mjs'
 
-// /sizes 上每个接受 Size 的展示组件按 xs、sm、md、lg 各渲染一遍：量出实际尺寸，xs 不大于 sm，sm、md、lg 逐档变大。
+// /sizes 上每个接受 Size 的组件按 xs、sm、md、lg 各渲染一遍：量出实际尺寸，xs 不大于 sm，sm、md、lg 逐档变大，读控件高度的组件另与 SDUI.md 尺寸表逐档相等。
 const [LIGHT, , MOBILE] = MODES
 let browser
 
@@ -14,8 +14,17 @@ afterAll(async () => {
   await browser?.close()
 })
 
-// 每个组件量哪个元素的哪一维：线型进度量轨道高度，Descriptions 量条目行距，菜单面板收起时量菜单项的计算 min-height，Card 量头部高度与正文内边距，其余量自身盒子。
+// 每个组件量哪个元素的哪一维：线型进度量轨道高度，Descriptions 量条目行距，菜单面板收起时量菜单项的计算 min-height，Card 量头部高度与正文内边距，Rating 量星号字号，其余量自身盒子。
+// 第四项是 docs/SDUI.md 尺寸表的 xs、sm、md、lg 像素，读控件高度的组件 xs 是 24，其余 xs 与 sm 同档。
+const CONTROL = [24, 30, 36, 42]
 const MEASURES = [
+  ['button', '.kxed-button', 'height', CONTROL],
+  ['input', '.kxed-input-wrap', 'height', CONTROL],
+  ['pagination', '.kxed-pagination-item', 'height', CONTROL],
+  ['skeleton', '.kxed-skeleton-input', 'height', CONTROL],
+  ['segmented', '.kxed-segmented', 'height', CONTROL],
+  ['wizard', '.kxed-wizard-step-icon', 'width', [24, 24, 32, 40]],
+  ['rating', '.kxed-rating-star', 'font-size', [16, 16, 20, 24]],
   ['tabs', '.kxed-tab', 'height'],
   ['collapse', '.kxed-collapse-header', 'height'],
   ['menu', '.kxed-menu-panel .kxed-menu-item', 'min-height'],
@@ -36,7 +45,7 @@ const MEASURES = [
 
 test('every sized display component keeps xs no larger than sm and grows from sm to md to lg', async () => {
   await within(await open(browser, '/sizes', LIGHT), async (page) => {
-    for (const [component, selector, dimension] of MEASURES) {
+    for (const [component, selector, dimension, expected] of MEASURES) {
       const tiers = {}
       for (const tier of ['xs', 'sm', 'md', 'lg']) {
         tiers[tier] = await page
@@ -48,6 +57,7 @@ test('every sized display component keeps xs no larger than sm and grows from sm
             if (name === 'row-gap') return Number.parseFloat(getComputedStyle(element).rowGap)
             if (name === 'min-height') return Number.parseFloat(getComputedStyle(element).minHeight)
             if (name === 'padding-top') return Number.parseFloat(getComputedStyle(element).paddingTop)
+            if (name === 'font-size') return Number.parseFloat(getComputedStyle(element).fontSize)
             return element.getBoundingClientRect()[name]
           }, dimension)
       }
@@ -56,6 +66,7 @@ test('every sized display component keeps xs no larger than sm and grows from sm
       assert.ok(tiers.xs <= tiers.sm, summary)
       assert.ok(tiers.sm < tiers.md, summary)
       assert.ok(tiers.md < tiers.lg, summary)
+      if (expected) assert.deepEqual([tiers.xs, tiers.sm, tiers.md, tiers.lg].map(Math.round), expected, summary)
     }
   })
 })

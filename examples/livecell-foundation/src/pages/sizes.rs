@@ -1,11 +1,12 @@
-//! 尺寸页：Badge、Tag、Avatar、Spin、Progress（线型、环形、仪表盘）、RingProgress、Descriptions、Tabs、Collapse、Menu、Card（另有一组 extra 放 md 按钮、一组只有 extra 没有标题）与 Timeline
-//! 各按 xs、sm、md、lg 四档渲染一遍，每个样本带 `data-size-sample="{组件}-{档位}"`，浏览器回归据此核对 xs 不大于 sm，sm、md、lg 逐档变大。
+//! 尺寸页：Badge、Tag、Avatar、Spin、Progress（线型、环形、仪表盘）、RingProgress、Descriptions、Tabs、Collapse、Menu、Card（另有一组 extra 放 md 按钮、一组只有 extra 没有标题）、Timeline，
+//! 以及读控件高度的 Button、TextInput、Pagination、Wizard、Skeleton、SegmentedControl 与 Rating，各按 xs、sm、md、lg 四档渲染一遍，每个样本带 `data-size-sample="{组件}-{档位}"`，浏览器回归据此核对 xs 不大于 sm，sm、md、lg 逐档变大。
 
 use kxed::plugins::livecell::elements::{HtmlDiv, HtmlH1, HtmlH2, HtmlSection, ToHtml};
 use kxed::plugins::livecell::sdui::{
     Avatar, Badge, Button, Card, Collapse, CollapsePanel, Color, Html, Infolist, Link,
-    LiveComponent, Menu, MenuItem, Progress, ProgressKind, RenderCtx, RingProgress, RingSection,
-    SchemaRender, Size, Spin, Tab, Tabs, Tag, TextEntry, Timeline, TimelineItem,
+    LiveComponent, Menu, MenuItem, Pagination, PaginationState, Progress, ProgressKind, Rating,
+    RenderCtx, RingProgress, RingSection, SchemaRender, SegmentedControl, SegmentedOption, Size,
+    Skeleton, Spin, Step, Tab, Tabs, Tag, TextEntry, TextInput, Timeline, TimelineItem, Wizard,
 };
 use kxed::serde_json::json;
 
@@ -118,8 +119,53 @@ impl LiveComponent for SizesPage {
                         .size(size),
                 )
             }))
+            .child(controls(&ctx))
             .to_html()
     }
+}
+
+/// 读控件高度的组件：字段名带档位，同页的 id 与 radio 组不重复。
+fn controls(ctx: &RenderCtx<'_>) -> Html {
+    HtmlSection::new()
+        .child(ladder("button", |size| {
+            ctx.render(Button::make("Save").size(size))
+        }))
+        .child(ladder("input", |size| {
+            let name = format!("ladder_input_{}", size.name());
+            ctx.render(TextInput::make(name).label("City").size(size))
+        }))
+        .child(ladder("pagination", |size| {
+            let state = PaginationState::new(format!("ladder_{}", size.name())).with_total(50);
+            ctx.render(Pagination::make(&state).without_size_changer().size(size))
+        }))
+        .child(ladder("wizard", |size| {
+            ctx.render(
+                Wizard::make(format!("ladder_wizard_{}", size.name()))
+                    .steps([Step::make("Cart"), Step::make("Payment")])
+                    .size(size),
+            )
+        }))
+        .child(ladder("skeleton", |size| {
+            ctx.render(Skeleton::input().size(size))
+        }))
+        .child(ladder("segmented", |size| {
+            let name = format!("ladder_view_{}", size.name());
+            ctx.render(
+                SegmentedControl::make(name)
+                    .label("View")
+                    .options([
+                        SegmentedOption::new("list", "List"),
+                        SegmentedOption::new("board", "Board"),
+                    ])
+                    .value("list")
+                    .size(size),
+            )
+        }))
+        .child(ladder("rating", |size| {
+            let name = format!("ladder_rating_{}", size.name());
+            ctx.render(Rating::make(name).label("Score").value("3").size(size))
+        }))
+        .to_html()
 }
 
 /// 一个组件的四档样本，标题是组件名，每档包一层带 `data-size-sample` 的容器。
