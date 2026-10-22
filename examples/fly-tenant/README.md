@@ -126,11 +126,11 @@ alice 与 dave 用手动运行第一行存下的 `SEED_PASSWORD` 登录，不再
 
 认证记录与 cookie session 由 `FlyAccountPlugin::seaorm` 存进同一个数据库，它在 start 时建 `kxed_auth_*` 与 `kxed_session_records` 表，表结构与过期清理见 [Session](../../plugins/session/README.md) 与 [认证合同](../../docs/AUTH.md#存储与生命周期)。
 
-加密 TOTP 密钥用的密钥从应用主密钥 `app.key`（环境变量 `KXED__APP__KEY`）按用途派生，手动运行只设这一个变量；也可以显式写 `fly.accounts.totp_key`（`KXED__FLY__ACCOUNTS__TOTP_KEY`，64 个十六进制字符），`cargo xtask fly-cluster` 等门禁走这条路径。验证器 App 里显示的服务名由 `config/fly.toml` 的 `totp_issuer` 设为 `kxed-fly-tenant`。
+加密 TOTP 密钥用的密钥从应用主密钥 `app.key`（环境变量 `KXED__APP__KEY`）按用途派生，手动运行只设这一个变量；也可以显式写 `fly.accounts.totp_key`（`KXED__FLY__ACCOUNTS__TOTP_KEY`，64 个十六进制字符），`cargo xtask fly-cluster` 等门禁走这条路径；显式写了也仍要 `app.key`，JSON 两步登录用它签 challenge。验证器 App 里显示的服务名由 `config/fly.toml` 的 `totp_issuer` 设为 `kxed-fly-tenant`。
 
 ## 镜像
 
-`Dockerfile` 构建以 `KXED_ENV=production` 启动的 image，业务 HTTP 在 8080，`/readyz` 与 `/metrics` 在 9090；`KXED__DATABASE__URL`、`KXED__APP__KEY`（或显式的 `KXED__FLY__ACCOUNTS__TOTP_KEY`）与 `KXED__SECURITY__TRUSTED_PROXY__POLICY` 由部署注入，种子密码只在运行 `db seed` 的那次注入。
+`Dockerfile` 构建以 `KXED_ENV=production` 启动的 image，业务 HTTP 在 8080，`/readyz` 与 `/metrics` 在 9090；`KXED__DATABASE__URL`、`KXED__APP__KEY`（JSON 两步登录要它，TOTP 加密密钥可另设显式的 `KXED__FLY__ACCOUNTS__TOTP_KEY`）与 `KXED__SECURITY__TRUSTED_PROXY__POLICY` 由部署注入，种子密码只在运行 `db seed` 的那次注入。
 
 ## 配置
 
@@ -150,7 +150,7 @@ alice 与 dave 用手动运行第一行存下的 `SEED_PASSWORD` 登录，不再
 
 多进程运行时，每个进程的 `SERVER` 与 `FABRIC` 绑定、`KXED__FABRIC__SEEDS` 与 `KXED__FABRIC__PLACEMENT__EXPECTED_NODES` 的写法与 [`examples/livecell-cluster`](../livecell-cluster/README.md) 相同，`KXED__DATABASE__URL` 指向同一个文件，`KXED__APP__KEY` 取同一个值。示例注册了 `SecurityPlugin`，限流按进程计数，所以每个进程还要设 `KXED__FABRIC__ALLOW_PROCESS_LOCAL=rate_limit`，否则集群里启动失败；要让各进程共用一个计数，改为启用 `security-redis`、注册 `RedisPlugin`，设 `KXED__REDIS__URL` 并设 `KXED__SECURITY__RATE_LIMIT__BACKEND=redis`（缺省 `memory` 不随注册的 plugin 改变）。session 由 `FlyAccountPlugin::seaorm` 存在共享库里，示例没有注册 `CachePlugin`，这两项不用改。
 
-`database.url` 没有默认值，`app.key` 与显式的 `fly.accounts.totp_key` 至少要配一项，都缺或格式不对时进程直接退出，`config check` 预检同样报出，报错不回显配置值。`fly_tenant.seed_password` 也没有默认值，但只有 `db seed` 要它：不设时服务进程与其余命令照常运行，设了而不足 12 个字符时同样拒绝启动。`fly_tenant` 由 `#[derive(ConfigSection)]` 登记，预检总是读它；`database` 归 `SeaOrmPlugin`，`fly.accounts` 归 `FlyAccountPlugin::seaorm`，两者都直接注册，预检执行它们的判定。
+`database.url` 没有默认值。TOTP 加密密钥取显式的 `fly.accounts.totp_key` 或从 `app.key` 派生，两者都缺或格式不对时进程直接退出；只配 `totp_key` 时网页登录照常，但 JSON 两步登录签 challenge 要用 `app.key`，没有它时 dave 这类启用了 TOTP 的账户在 `/api/login` 得到 500 `app_key_missing`，所以示例按 `app.key` 运行。缺项时`config check` 预检同样报出，报错不回显配置值。`fly_tenant.seed_password` 也没有默认值，但只有 `db seed` 要它：不设时服务进程与其余命令照常运行，设了而不足 12 个字符时同样拒绝启动。`fly_tenant` 由 `#[derive(ConfigSection)]` 登记，预检总是读它；`database` 归 `SeaOrmPlugin`，`fly.accounts` 归 `FlyAccountPlugin::seaorm`，两者都直接注册，预检执行它们的判定。
 
 这三项不给默认值：各进程各开一个默认库文件时，登录态、限流计数和订单按进程分裂而不报错；种子密码的默认值等于把凭据写进源码；各进程的 TOTP 密钥不同时，一个进程写入的密钥另一个进程解不开。
 
