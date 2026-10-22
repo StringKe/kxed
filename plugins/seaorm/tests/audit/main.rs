@@ -47,6 +47,7 @@ scenarios!(
     writes::unconvertible_actors_fail_the_write,
     writes::raw_rows_take_the_column_defaults,
     batch::soft_delete_hits_only_visible_rows,
+    batch::any_conditions_stay_within_the_deletion_state,
     batch::restore_clears_the_deletion,
     batch::queries_split_visible_and_deleted_rows,
     batch::batch_writes_stamp_the_current_actor,

@@ -62,7 +62,10 @@ pub async fn soft_delete<E: Audited>(
 ) -> Result<UpdateResult, DbErr> {
     let stamp = Stamped::current::<E>()?;
     let columns = E::COLUMNS;
-    let condition = condition.into_condition().add(columns.deleted_at.is_null());
+    // 调用方的条件可能是 `Condition::any()`，直接 `add` 会把未删条件并成 OR，所以另包一层 AND。
+    let condition = Condition::all()
+        .add(condition.into_condition())
+        .add(columns.deleted_at.is_null());
     let db = db.as_connection();
     let rows = history::affected::<E>(db, condition.clone()).await?;
     let update = assign(E::update_many(), columns.updated(), stamp.values());
@@ -81,8 +84,8 @@ pub async fn restore<E: Audited>(
 ) -> Result<UpdateResult, DbErr> {
     let stamp = Stamped::current::<E>()?;
     let columns = E::COLUMNS;
-    let condition = condition
-        .into_condition()
+    let condition = Condition::all()
+        .add(condition.into_condition())
         .add(columns.deleted_at.is_not_null());
     let db = db.as_connection();
     let rows = history::affected::<E>(db, condition.clone()).await?;

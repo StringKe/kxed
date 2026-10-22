@@ -2,8 +2,8 @@ use crate::entities::{actor, post, stored_post};
 use kxed_plugin_seaorm::audit::{self, within_actor};
 use kxed_plugin_seaorm::sea_orm::sea_query::Expr;
 use kxed_plugin_seaorm::sea_orm::{
-    ActiveModelTrait, ActiveValue::Set, ColumnTrait, DatabaseConnection, DbErr, EntityTrait,
-    QueryFilter, QueryOrder, Select,
+    ActiveModelTrait, ActiveValue::Set, ColumnTrait, Condition, DatabaseConnection, DbErr,
+    EntityTrait, QueryFilter, QueryOrder, Select,
 };
 
 async fn seed(db: &DatabaseConnection, ids: &[i64]) {
@@ -48,6 +48,33 @@ pub async fn soft_delete_hits_only_visible_rows(db: &DatabaseConnection) {
     let second = stored_post(db, 2).await;
     assert_eq!(second.deleted_at, Some(second.updated_at));
     assert_eq!((second.deleted_by_id, second.updated_by_id), (Some(44), 44));
+}
+
+/// 调用方传 OR 条件时，未删与已删的限定仍与它取 AND，不会把整张表软删或恢复。
+pub async fn any_conditions_stay_within_the_deletion_state(db: &DatabaseConnection) {
+    seed(db, &[1, 2, 3]).await;
+    let either = || {
+        Condition::any()
+            .add(post::Column::Id.eq(1_i64))
+            .add(post::Column::Id.eq(2_i64))
+    };
+    let deleted = audit::soft_delete::<post::Entity>(db, either())
+        .await
+        .unwrap();
+    assert_eq!(deleted.rows_affected, 2);
+    assert_eq!(ids(db, audit::find_visible::<post::Entity>()).await, [3]);
+    let again = audit::soft_delete::<post::Entity>(db, either())
+        .await
+        .unwrap();
+    assert_eq!(again.rows_affected, 0);
+
+    audit::soft_delete::<post::Entity>(db, post::Column::Id.eq(3_i64))
+        .await
+        .unwrap();
+    let one = Condition::any().add(post::Column::Id.eq(1_i64));
+    let restored = audit::restore::<post::Entity>(db, one).await.unwrap();
+    assert_eq!(restored.rows_affected, 1);
+    assert_eq!(ids(db, audit::find_visible::<post::Entity>()).await, [1]);
 }
 
 pub async fn restore_clears_the_deletion(db: &DatabaseConnection) {
