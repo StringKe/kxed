@@ -264,7 +264,7 @@ impl NormalTask for Charge {
 }
 ```
 
-同键的 Task 在所有进程上同一时刻只执行一条，后到的排队等前一条结束；声明 `exclusive_policy = "skip"` 或用 `.exclusive_or_skip(k)` 提交的那一条在轮到执行时以 `Cancelled` 结束，handler 不运行；声明了 `exclusive_policy = "skip"` 或 `unique_until = "started"` 的 Task 在个别提交点要排队或挡到结束时，写 `.exclusive_or_queue(k)` 或 `.unique_until_finished(k)`，不必再拆一个 Task。Map 与 MapReduce 的子任务不继承 root 的互斥键。
+同键的 Task 在所有进程上同一时刻只执行一条，后到的排队等前一条结束；声明 `exclusive_policy = "skip"` 或用 `.exclusive_or_skip(k)` 提交的那一条在轮到执行时以 `Cancelled` 结束，handler 不运行；声明了 `exclusive_policy = "skip"` 或 `unique_until = "started"` 的 Task 在个别提交点要排队或挡到结束时，写 `.exclusive_or_queue(k)` 或 `.unique_until_finished(k)`，不必再拆一个 Task。Map 与 MapReduce 的 root 直到整张图结束都占着互斥键，子任务不继承它。
 
 调第三方接口的 Task 写 `rate = "60/1m"` 与 `global_concurrency = 2` 时，全部进程合计每分钟至多开始 60 条、同时至多 2 条，超限的留在队列里，不计重试。几项限制同时写时各自生效，取最紧的一个。唯一键、互斥键与两项全局限额都需要持久 Task 存储，合同见 [SPEC 第 7.11 节](../SPEC.md#711-死信优先级与队列分组)。
 
