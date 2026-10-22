@@ -13808,15 +13808,28 @@ let accounts = FlyAccounts::new("/account", "/admin", service)?;
 |---|---|
 | `kxed::task::storage` 的换算函数 lease_millis、retention_millis、expiry_millis 改名 `lease_ms`、`retention_ms`、`expiry_ms`，`TaskRate::window_millis` 改名 `window_ms` | 自定义 `TaskStore` 改调用处的函数名 |
 | Task 存储类型的 Unix 毫秒字段 `*_unix_millis` 改为 `*_unix_ms`：`TaskAdmission` 与 `TaskCheckpoint` 的 `due_unix_ms`，`CronAdmission` 的 `first_due_unix_ms`，`StoredCronSchedule` 的 `next_due_unix_ms`，`CronDue` 的 `now_unix_ms`，`CronAdvance` 的 `scheduled_unix_ms` 与 `next_due_unix_ms`，`ControlRow` 的 `until_unix_ms`，`DeadLetterPosition` 与 `StoredDeadLetter` 的 `dead_unix_ms`，`Inspection::Expired` 的 `expired_at_unix_ms`，`CronStore::clock_unix_ms()`，`CronOccurrenceId::scheduled_unix_ms()`，`RemoteExecuteRequest` 的 `context_deadline_unix_ms` 与 `attempt_deadline_unix_ms` | 自定义 `TaskStore` 与 `TaskRouteAdapter` 的实现改字段名与方法名 |
-| SQL 列 `kxed_task_records.due_unix_millis`、`dead_unix_millis` 与 `kxed_task_control.until_unix_millis` 改名 `due_unix_ms`、`dead_unix_ms`、`until_unix_ms`；启动迁移不改已有列名 | 升级前停掉全部进程，执行下面的 `ALTER TABLE`，索引随列改名，不必重建 |
+| SQL 列 `kxed_task_records.due_unix_millis`、`dead_unix_millis` 与 `kxed_task_control.until_unix_millis` 改名 `due_unix_ms`、`dead_unix_ms`、`until_unix_ms`；启动迁移不改已有列名，`dead_unix_ms` 在后补整数列清单里，新版本在没改名的表上启动时会另加一列默认 0 的 `dead_unix_ms`，旧列不动，其余存储调用读不到 `due_unix_ms` 而返回 Unavailable | 顺序是先停掉全部旧进程，再执行下面第一段 `ALTER TABLE`，最后启动新版本，索引随列改名，不必重建；新版本已经先启动过时，停掉它，执行第二段补救 SQL |
 | Redis/Valkey 控制行（队列暂停、并发覆盖、维护状态、互斥占用与限速）的字段 `until_unix_millis` 改为 `until_unix_ms` | 升级前停掉全部进程，换一个新的 `tasks.storage.namespace` 启动；只想保留 Task 记录时，删除旧 namespace 的控制键后重新设置暂停与维护状态 |
 | auth 的 `LoginOptions` 字段 lifetime_seconds、idle_seconds 改名 `lifetime_secs`、`idle_secs`，`AuthSessionInfo::idle_secs` 与 `AuthAudit::retention_secs` 同样改名；`AuthSessionInfo` 的 JSON 键随之改为 `idle_secs` | 改字段名；读会话列表 JSON 的客户端改用新键 |
-| `kxed_auth_records` 的列 `idle_seconds` 改为 `idle_secs`，记录正文 JSON 里的键同样改名，旧记录读出时按存储损坏处理 | 升级前停掉全部进程，删除 `kxed_auth_records` 表，启动时按新列重建；全部登录会话失效，用户重新登录 |
+| `kxed_auth_records` 的列 `idle_seconds` 改为 `idle_secs`，记录正文 JSON 里的键同样改名，旧记录读出时按存储损坏处理 | 升级前停掉全部进程，删除 `kxed_auth_records` 表，启动时按新列重建；全部登录会话失效，用户重新登录。auth 的启动迁移只建不存在的表，不在旧表上加列，新版本先启动过时同样停掉它、删表再启动 |
 | `CronOccurrenceId` 在 CBOR 等带字段名的格式里的字段 `scheduled_unix_millis` 改为 `scheduled_unix_ms`；JSON 文本形式与 postcard 字节不变 | 业务载荷里带 `CronOccurrenceId` 的待执行 Task 在升级前执行完 |
+
+停掉全部旧进程之后、启动新版本之前执行，PostgreSQL、MySQL、TiDB 与 SQLite 写法相同：
 
 ```sql
 ALTER TABLE kxed_task_records RENAME COLUMN due_unix_millis TO due_unix_ms;
 ALTER TABLE kxed_task_records RENAME COLUMN dead_unix_millis TO dead_unix_ms;
+ALTER TABLE kxed_task_control RENAME COLUMN until_unix_millis TO until_unix_ms;
+DROP TABLE kxed_auth_records;
+```
+
+新版本已经先启动、表里同时有 `dead_unix_millis` 与 `dead_unix_ms` 时，停掉全部进程后执行下面一段：先删建在旧列上的死信索引（SQLite 拒绝删被索引引用的列，MySQL 删列后索引只剩其余列却保留原名，启动迁移按索引名判断已存在、不再重建），把死信时刻拷进新列，删掉旧列，再改其余两列，启动时新版本按 `dead_unix_ms` 补建 `kxed_task_dead`。MySQL 与 TiDB 的第一句写 `DROP INDEX kxed_task_dead ON kxed_task_records;`，PostgreSQL 的表不在 `public` 时按 schema 限定索引名。
+
+```sql
+DROP INDEX kxed_task_dead;
+UPDATE kxed_task_records SET dead_unix_ms = dead_unix_millis;
+ALTER TABLE kxed_task_records DROP COLUMN dead_unix_millis;
+ALTER TABLE kxed_task_records RENAME COLUMN due_unix_millis TO due_unix_ms;
 ALTER TABLE kxed_task_control RENAME COLUMN until_unix_millis TO until_unix_ms;
 DROP TABLE kxed_auth_records;
 ```
