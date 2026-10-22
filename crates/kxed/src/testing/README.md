@@ -40,6 +40,7 @@ app.post_json("/orders", &json!({ "name": "lamp" }))
 | --- | --- | --- |
 | `app.acting_as(principal).await` | 在默认 guard 上签发真实 token | `auth` |
 | `app.acting_as_on(guard, principal).await` | 在指定 guard 上签发真实 token | `auth` |
+| `app.acting_as_from(principal, ip, user_agent).await` | 默认 guard 上签发，认证记录带登录来源 | `auth` |
 | `app.client().with_token(token)` | 每个请求带 `Authorization: Bearer <token>` | 无 |
 | `app.session_client()` | 保存响应设置的 cookie，每个请求带同源 `Origin` | 无 |
 | `app.create_account(username, password).await` | 在 `with_accounts()` 账户表注册账户，返回带安全戳的 principal | `auth` 加任一 `seaorm-*` |

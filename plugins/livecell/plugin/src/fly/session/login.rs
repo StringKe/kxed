@@ -4,6 +4,7 @@ use super::{auth_error, FlyAccounts};
 use kxed_livecell_fly::account::{AccountError, AccountPrincipal};
 use kxed_plugin_auth::{AuthError, AuthPrincipal, LoginOptions};
 use kxed_plugin_session::Session;
+use std::net::IpAddr;
 
 impl FlyAccounts {
     /// 签发前 auth 经账户 validator 再核对一次 principal，签发时轮换 session id。service 接受凭据之后账户才被停用、删除或换了安全戳时是 `Unauthorized`：
@@ -13,6 +14,8 @@ impl FlyAccounts {
         session: &Session,
         principal: AccountPrincipal,
         remember: bool,
+        ip: Option<IpAddr>,
+        user_agent: Option<String>,
     ) -> Result<(), AccountError> {
         self.check_principal(&principal)?;
         let principal =
@@ -20,6 +23,8 @@ impl FlyAccounts {
         let options = LoginOptions {
             device: "browser".to_owned(),
             remember,
+            ip,
+            user_agent,
             ..LoginOptions::default()
         };
         let auth = &self.installed()?.auth;

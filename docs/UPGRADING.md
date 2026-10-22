@@ -14129,7 +14129,7 @@ rg -n '#\[task\(' -g '*.rs'
 | 改动 | 迁移 |
 |---|---|
 | 其他 crate 里不带 `..LoginOptions::default()` 的 `LoginOptions { .. }` 字面量与不带 `..` 的 `AuthSessionInfo { .. }` 字面量不再编译 | `LoginOptions` 补 `..LoginOptions::default()`，`AuthSessionInfo` 补 `ip: None, user_agent: None` |
-| 要记录来源的登录入口自己传值 | `LoginOptions { ip: ctx.client_ip(), user_agent: headers.get(USER_AGENT).and_then(\|v\| v.to_str().ok()).map(str::to_owned), ..LoginOptions::default() }`；`ctx.client_ip()` 与 `ClientIp` 提取器是同一结论（已按 `security.trusted_proxy` 还原）；不传就不记 |
+| 要记录来源的自写登录入口自己传值（Fly 的网页登录、两步验证与自助注册已自动记；`FlyAccounts::register` 只记 `source` 地址，不记 `User-Agent`） | `LoginOptions { ip: ctx.client_ip(), user_agent: headers.get(USER_AGENT).and_then(\|v\| v.to_str().ok()).map(str::to_owned), ..LoginOptions::default() }`；`ctx.client_ip()` 与 `ClientIp` 提取器是同一结论（已按 `security.trusted_proxy` 还原）；不传就不记 |
 | 自己实现 `AuthStore` 并按字段重建记录的存储，要保存并原样交回新字段 | 整体序列化 `StoredAuthSession` 的实现不用改；逐字段写列的实现加列或改为保存 JSON body |
 | 滚动升级时旧版本进程读到带这两个字段的记录 | 旧进程忽略它们，认证不受影响；旧进程重写整条记录（换租户）时丢掉这两个字段 |
 

@@ -2,6 +2,7 @@ use super::{TestApp, TestClient};
 use crate::AppCtx;
 use kxed_core::ExposeSecret;
 use kxed_plugin_auth::{AuthGuards, AuthPrincipal, LoginOptions};
+use std::net::IpAddr;
 
 impl TestApp {
     /// 在默认 guard 上为 `principal` 签发一个真实 token，返回带着它的客户端；撤销、停用账户与过期照常让它失效。
@@ -12,20 +13,45 @@ impl TestApp {
         self.acting_as_on(&guard, principal).await
     }
 
+    /// 同 [`TestApp::acting_as`]，签发的认证记录另带登录来源 `ip` 与 `user_agent`，供断言 `sessions` 列出的来源。
+    pub async fn acting_as_from(
+        &self,
+        principal: AuthPrincipal,
+        ip: IpAddr,
+        user_agent: &str,
+    ) -> TestClient {
+        let guard = self.guards().default_guard().as_str().to_owned();
+        let options = LoginOptions {
+            ip: Some(ip),
+            user_agent: Some(user_agent.to_owned()),
+            ..LoginOptions::default()
+        };
+        self.sign_in(&guard, principal, options).await
+    }
+
     /// 同 [`TestApp::acting_as`]，签发在 `guard` 上；请求路径由 `auth.guard_paths` 归到这个 guard 时才认这个 token。
     pub async fn acting_as_on(
         &self,
         guard: impl AsRef<str>,
         principal: AuthPrincipal,
     ) -> TestClient {
-        let guard = guard.as_ref();
+        self.sign_in(guard.as_ref(), principal, LoginOptions::default())
+            .await
+    }
+
+    async fn sign_in(
+        &self,
+        guard: &str,
+        principal: AuthPrincipal,
+        options: LoginOptions,
+    ) -> TestClient {
         let guards = self.guards();
         let sessions = guards.get(guard).unwrap_or_else(|| {
             panic!("guard {guard} has no auth record store; give it with_store or with_database")
         });
         let options = LoginOptions {
             device: "kxed-testing".to_owned(),
-            ..LoginOptions::default()
+            ..options
         };
         let subject = principal.subject.clone();
         let issued = sessions

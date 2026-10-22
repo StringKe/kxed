@@ -91,7 +91,7 @@ async fn discard_pending(session: &Session) -> Failure {
 
 pub(super) async fn login(
     State(accounts): State<Arc<FlyAccounts>>,
-    LoginSource(source): LoginSource,
+    source: LoginSource,
     words: Words,
     session: Session,
     PostedForm(fields): PostedForm,
@@ -108,7 +108,7 @@ pub(super) async fn login(
     let result = match credentials {
         Ok((username, password)) => accounts
             .service()?
-            .login(username, password, source)
+            .login(username, password, source.ip)
             .await
             .map_err(Failure),
         Err(error) => Err(error),
@@ -129,7 +129,10 @@ pub(super) async fn login(
     };
     match login {
         AccountLogin::Authenticated(principal) => {
-            match accounts.establish(&session, principal, remember).await {
+            match accounts
+                .establish(&session, principal, remember, source.ip, source.user_agent)
+                .await
+            {
                 Ok(()) => {
                     let intended = landing::take_intended(&accounts, &session).await?;
                     Ok(redirect(
@@ -174,6 +177,7 @@ pub(super) async fn login(
 
 pub(super) async fn challenge(
     State(accounts): State<Arc<FlyAccounts>>,
+    source: LoginSource,
     words: Words,
     session: Session,
     PostedForm(fields): PostedForm,
@@ -214,7 +218,13 @@ pub(super) async fn challenge(
         }
     };
     let established = accounts
-        .establish(&session, principal.clone(), pending.remember)
+        .establish(
+            &session,
+            principal.clone(),
+            pending.remember,
+            source.ip,
+            source.user_agent,
+        )
         .await;
     if let Err(AccountError::InvalidCredentials) = established {
         return Err(discard_pending(&session).await);

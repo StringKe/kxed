@@ -188,7 +188,7 @@ start 时在 `SeaOrmPlugin` 的库上建认证记录（`kxed_auth_subjects`、`k
 
 `authorization.public_paths` 是前缀规则，写 `{base}` 前缀也能通过，但它同时让 `{base}` 下全部应用路由跳过授权策略，`base` 下另挂应用路由时逐条列出账户路由，此时账户路由之下的子路径同样公开，不要在账户路由之下挂需要授权的应用路由。
 
-接线见 [`examples/fly-tenant/src/main.rs`](../examples/fly-tenant/src/main.rs)。对外提供服务的后台同时注册 `SecurityPlugin` 并写明 `security.trusted_proxy.policy`，登录来源是 Security 按这个策略还原的 `ClientIp`。
+接线见 [`examples/fly-tenant/src/main.rs`](../examples/fly-tenant/src/main.rs)。对外提供服务的后台同时注册 `SecurityPlugin` 并写明 `security.trusted_proxy.policy`，登录来源是 Security 按这个策略还原的 `ClientIp`。 网页登录、两步验证完成与自助注册签发的 cookie 会话把这个地址和请求的 `User-Agent` 记进认证记录（见 [AUTH 签发与使用](AUTH.md#签发与使用)）。
 
 账户默认属于 `auth.default_guard`；`FlyAccounts::with_guard(guard)?` 把账户放进另一个 guard（接线用上文自己构造 service 的写法），它与 `AuthGuard::new` 同样返回 `Result<_, GuardNameError>`。`FlyAccountPlugin::database` 随之把存储与 cookie 登录配在这个 guard 上，自行注册 `AuthPlugin` 时把 `with_store(store, accounts)` 与 `with_sessions()` 配在 `AuthGuard::new(guard)?` 上，两种接线都要用 `auth.guard_paths` 把账户路由与 Panel 路径映射到该 guard。该 guard 没有启用 cookie 登录时启动失败。Panel 只接受该 guard 的页面 viewer，同一浏览器里其他 guard 的登录不受账户登录、挑战与登出影响。
 

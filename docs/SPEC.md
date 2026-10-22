@@ -693,7 +693,7 @@ CSRF 有两层：SecurityPlugin 的无状态判定（上表）覆盖全部非安
 `TestApp` 的 `get`、`post`、`put`、`patch`、`delete`、`request` 与 `get_json`、`post_json`、`put_json`、`patch_json`、`delete_json` 返回 `TestRequest`，`.await` 后得到读完响应体的 `TestResponse`；`TestRequest::send()` 返回未读响应体的 `reqwest::Response`。`TestResponse` 的断言是同步方法，失败时 panic，消息带状态码与截断到 2048 字节的响应体：`assert_status`、`assert_json`（子集匹配，数组按位置且长度相同）、`assert_json_path`（RFC 6901 pointer）、`assert_error_code`（响应体 `error` 字段）、`assert_header`、`assert_see` 与 `assert_dont_see`（响应体文本）、`assert_redirect`（3xx 且 `Location` 相等）；测试客户端不跟随重定向。`TestRequest` 的 `with_token` 与 `json` 和出站 `HttpRequest` 同名。以下四者都返回 `TestClient`：
 
 - `client()`：匿名客户端；`TestClient::with_token(token)` 给它带上给定 bearer，写 `app.client().with_token(token)`。
-- `acting_as(principal)` 与 `acting_as_on(guard, principal)`（feature `auth`）：经 `AuthSessions::issue_token` 签发真实 token，被拒时 panic。
+- `acting_as(principal)`、`acting_as_on(guard, principal)` 与 `acting_as_from(principal, ip, user_agent)`（feature `auth`）：经 `AuthSessions::issue_token` 签发真实 token，被拒时 panic。
 - `session_client()`：保存 cookie，并给每个请求补同源 `Origin`。
 
 `submissions::<T>()` 返回带 `priority`、`run_at`、`key`、`deadline`、`exclusive`、`unique` 的 `Submission<T>`，其中 `run_at` 按应用时间记录。`assert_submitted`、`assert_submitted_times`、`assert_nothing_submitted` 失败时按 JSON 列出实际记录。`tasks()?` 返回本进程的 `TaskService`，与 handler 里的 `ctx.tasks()?` 是同一个方法。`drain_tasks()` 等到积压里没有排队与执行中的记录；`perform(task)` 提交一个 Task 并返回结局，两者上限都是 `EVENT_LIMIT`。

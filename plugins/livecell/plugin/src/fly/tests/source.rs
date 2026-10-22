@@ -10,7 +10,7 @@ use axum::{
     Router,
 };
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
-use kxed_plugin_auth::{AuthPlugin, MemoryAuthStore};
+use kxed_plugin_auth::{AuthPlugin, AuthSessions, MemoryAuthStore};
 use kxed_plugin_session::SessionPlugin;
 use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
@@ -18,6 +18,7 @@ use tower::ServiceExt;
 
 const PEER: &str = "10.0.0.7:5000";
 const FORWARDED: &str = "203.0.113.9, 198.51.100.4";
+const AGENT: &str = "KxedTest/1.0 (fly)";
 #[cfg(feature = "security")]
 const SINGLE_HOP: &[&str] = &[];
 #[cfg(feature = "security")]
@@ -114,6 +115,7 @@ async fn login_source(
         .uri("/account/login")
         .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
         .header("sec-fetch-site", "same-origin")
+        .header(header::USER_AGENT, AGENT)
         .header(header::COOKIE, cookie);
     for (name, value) in forwarded {
         request = request.header(*name, *value);
@@ -207,4 +209,18 @@ async fn an_undeclared_proxy_policy_warns_at_start_and_a_declared_one_does_not()
         declared
     );
     assert!(boot_warnings(None).await >= 1);
+}
+
+/// 登录写进认证记录的来源与 service 收到的是同一个地址，`User-Agent` 取请求头。
+#[tokio::test]
+async fn a_web_login_records_the_source_address_and_user_agent_on_the_session() {
+    let (mut running, directory) = boot(None).await.unwrap();
+    let forwarded = [("x-forwarded-for", FORWARDED)];
+    let source = login_source(&running, &directory, PEER, &forwarded).await;
+    let sessions = running.require_state::<AuthSessions>().unwrap();
+    let listed = sessions.sessions("alice").await.unwrap();
+    assert_eq!(listed.len(), 1);
+    assert_eq!(listed[0].ip, source);
+    assert_eq!(listed[0].user_agent.as_deref(), Some(AGENT));
+    running.shutdown().await.unwrap();
 }

@@ -34,7 +34,9 @@ impl FlyAccounts {
             )
             .with_code(SERVICE_MISMATCH_CODE));
         }
-        let registered = self.sign_up(session, source, username, password).await;
+        let registered = self
+            .sign_up(session, source, None, username, password)
+            .await;
         registered.map_err(|error| match error {
             AccountError::PasswordRejected => AppErr::unprocessable(format!(
                 "the password must have at least {MIN_PASSWORD_CHARS} characters"
@@ -48,6 +50,7 @@ impl FlyAccounts {
         &self,
         session: &Session,
         source: Option<IpAddr>,
+        user_agent: Option<String>,
         username: &str,
         password: &str,
     ) -> Result<i64, AccountError> {
@@ -62,7 +65,8 @@ impl FlyAccounts {
             .subject
             .parse()
             .map_err(|_| AccountError::Unavailable)?;
-        self.establish(session, principal, false).await?;
+        self.establish(session, principal, false, source, user_agent)
+            .await?;
         Ok(id)
     }
 

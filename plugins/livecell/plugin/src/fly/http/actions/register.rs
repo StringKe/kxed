@@ -29,7 +29,7 @@ pub(in crate::fly::http) async fn page(
 
 pub(in crate::fly::http) async fn submit(
     State(accounts): State<Arc<FlyAccounts>>,
-    LoginSource(source): LoginSource,
+    source: LoginSource,
     words: Words,
     session: Session,
     PostedForm(fields): PostedForm,
@@ -40,7 +40,10 @@ pub(in crate::fly::http) async fn submit(
     let return_to = return_to.and_then(|path| accounts.return_path(path));
     let feedback = match credentials(&fields, limit) {
         Ok((username, password)) => {
-            match accounts.sign_up(&session, source, username, password).await {
+            match accounts
+                .sign_up(&session, source.ip, source.user_agent, username, password)
+                .await
+            {
                 Ok(_) => {
                     let intended = landing::take_intended(&accounts, &session).await?;
                     let target = return_to.or(intended);
