@@ -447,7 +447,7 @@ impl DashboardWidget for ArticleCounts {
 | 开始取数后超过 `WIDGET_LOAD_TIMEOUT`（5 秒）还没返回 | `Loading timed out` 加「Retry」按钮；刷新时已有读数同样保留并标过期 |
 | `Err`，kind 为 `Invalid` 或 `Conflict` | 显示错误自己的文案，带「Retry」按钮，读数撤下 |
 
-页面在 mount 与刷新时取数，同时在途的卡片最多 `WIDGET_LOAD_CONCURRENCY`（4）个，先取完的卡片立即让出名额，期限按每块卡片各自开始取数的时刻计，一轮取数整体至多 `WIDGET_ROUND_TIMEOUT`（10 秒），并且不超过 Livecell `command_timeout` 的一半，到点还没取完的卡片显示加载超时，页面照常打开；三项都可以在 `DashboardContract` 上覆盖 `load_concurrency()`、`load_timeout()` 与 `round_timeout()`。`load` 用 `with_updated_at(SystemTime::now())` 记下取数时刻，卡片页脚写「更新于」加这个时刻，按查看者的时区显示。render 只读取好的数据。计数交给 `Store::count`，第 7 节换成 SQL 版本后它是一条 `COUNT` 查询，不把文章行读进进程。合同见 [Fly 的仪表盘](FLY.md#仪表盘)，带租户条件与金额汇总的可运行版本见 [fly-tenant 示例](../examples/fly-tenant/README.md)。
+页面在 mount 与刷新时并发取数，卡片各自计期限，到点没取完的卡片显示加载超时，页面照常打开；并发上限和期限的缺省值、覆盖方法与计算见 [Fly 的仪表盘](FLY.md#仪表盘)。`load` 用 `with_updated_at(SystemTime::now())` 记下取数时刻，卡片页脚写「更新于」加这个时刻，按查看者的时区显示。render 只读取好的数据。计数交给 `Store::count`，第 7 节换成 SQL 版本后它是一条 `COUNT` 查询，不把文章行读进进程。合同见 [Fly 的仪表盘](FLY.md#仪表盘)，带租户条件与金额汇总的可运行版本见 [fly-tenant 示例](../examples/fly-tenant/README.md)。
 
 `src/main.rs` 的完整内容是：
 
