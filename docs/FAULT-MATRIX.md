@@ -65,6 +65,8 @@ SQLite 是本机文件，没有连接可停、可冻结或可断，停机、冻�
 | 目录所在卷写满 | 不适用 | 不适用 | [UNKNOWN](KNOWN-ISSUES.md#object-store-local-faults) |
 | 目录失去写权限 | 不适用 | 不适用 | [UNKNOWN](KNOWN-ISSUES.md#object-store-local-faults) |
 
+本机目录列的三种故障由 `plugins/object-store/tests/integration/local_dir_faults.rs` 注入：失去写权限是把运行中的目录改成 0555，要求非 root 用户运行；写满是用 `hdiutil` 挂一个 2 MiB 的磁盘镜像作 `root`，不需要 root，用例只在 macOS 上编译，Linux 上的小 tmpfs 与 loop 设备都要 root，所以写满一格的证据只来自 macOS。
+
 ## 进程与集群
 
 | 能力 | 故障 | 放置 | 证据 |
