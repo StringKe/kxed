@@ -56,7 +56,8 @@ pub trait AppCtxPresence {
     fn is_online(&self, uid: impl Into<Uid>) -> bool;
     fn is_online_local(&self, uid: impl Into<Uid>) -> bool;
     fn online_count(&self) -> usize;
-    /// 本进程持有未关闭连接的 uid 数，与 `/stat` 的 `presence.online_local` 同一个值。
+    /// 本进程持有未关闭连接的 uid 数，与 `/stat` 的 `presence.online_local` 同一个值。每次调用逐个分片加锁遍历本进程全部连接，
+    /// 与 bind、unbind 和推送争同一组分片锁；每个请求都要显示的人数用 [`Self::online_count`]（只读各 live 成员的计数）或自行缓存。
     fn online_count_local(&self) -> usize;
     /// 本进程加入 `topic` 的连接数，同一 uid 的两条连接计 2；集群级去重的成员 uid 用 [`Self::topic_members`]。
     fn topic_connection_count_local(&self, topic: &str) -> usize;
