@@ -1,5 +1,7 @@
-//! C5b 磁盘写满：Task 的 SQLite 库所在卷被写满，`write` 立即返回 ENOSPC。
+//! C5b 磁盘写满：Task 存储所在的卷被写满，`write` 立即返回 ENOSPC。对象是本机 SQLite 文件，
+//! 或 PostgreSQL、MySQL、Redis、Valkey 专用容器的数据目录；每个后端可以单独运行。
 
+mod backend;
 mod node;
 mod volume;
 
@@ -7,10 +9,10 @@ use crate::support::idempotent::{self, classify, Keys, Submitted, Tally, Unconfi
 use crate::support::{self, process};
 use crate::task_cluster_smoke::spawn::build_example;
 use anyhow::{bail, ensure, Result};
+use backend::Disk;
 use node::{sleep_path, Node};
 use std::path::Path;
 use std::time::{Duration, Instant};
-use volume::Volume;
 
 /// 立即报错的上限，远小于 `node::ADMISSION_TIMEOUT`，超过说明写入在阻塞而不是报错。
 const REJECT_BOUND: Duration = Duration::from_secs(2);
@@ -23,24 +25,38 @@ const RECOVERY_WINDOW: Duration = Duration::from_secs(20);
 const LOG_WINDOW: Duration = Duration::from_secs(2);
 const STORAGE_WARN: &str = "Task storage backend call failed";
 
-pub fn run() -> Result<()> {
+/// 不带参数时依次跑全部后端；带后端名时只跑这些。
+pub fn run(names: &[String]) -> Result<()> {
+    backend::validate(names)?;
     let binary = build_example()?;
-    let volume = Volume::create()?;
-    let logs = tempfile::Builder::new()
-        .prefix("kxed-disk-full-")
-        .tempdir()?;
-    let database = volume.dir().join("tasks.sqlite");
-    let mut node = Node::spawn(&binary, logs.path(), &database)?;
-    if let Err(error) = scenario(&mut node, &volume) {
-        process::force_cleanup(&mut node.process);
-        eprintln!("=== Node Log ===\n{}", support::failure_log_tail(&node.log));
-        return Err(error);
+    for name in backend::NAMES {
+        if names.is_empty() || names.iter().any(|selected| selected == name) {
+            let started = Instant::now();
+            run_backend(&binary, name)?;
+            println!("PASS: disk-full {name} {:.0}s", started.elapsed().as_secs_f64());
+        }
     }
-    println!("PASS: disk-full");
     Ok(())
 }
 
-fn scenario(node: &mut Node, volume: &Volume) -> Result<()> {
+fn run_backend(binary: &Path, name: &str) -> Result<()> {
+    let disk = Disk::create(name)?;
+    let logs = tempfile::Builder::new()
+        .prefix("kxed-disk-full-")
+        .tempdir()?;
+    let mut node = Node::spawn(binary, logs.path(), &disk.storage_url())?;
+    if let Err(error) = scenario(&mut node, &disk) {
+        process::force_cleanup(&mut node.process);
+        eprintln!("=== Node Log ===\n{}", support::failure_log_tail(&node.log));
+        if let Some(log) = disk.server_log() {
+            eprintln!("=== {name} Log ===\n{log}");
+        }
+        return Err(error.context(format!("disk-full {name}")));
+    }
+    Ok(())
+}
+
+fn scenario(node: &mut Node, volume: &Disk) -> Result<()> {
     let keys = Keys::new("disk-full")?;
     node.wait_ready()?;
     let id = accepted(node, &keys)?;
@@ -82,7 +98,7 @@ fn accepted(node: &Node, keys: &Keys) -> Result<String> {
 /// 返回带 TaskId 的 504：语句已经发出后失败时存储报告确认未知，同样是立即失败，恢复后按原键对账。
 fn assert_rejected_immediately(node: &Node, keys: &Keys) -> Result<Vec<Unconfirmed>> {
     let deadline = Instant::now() + REJECT_WINDOW;
-    let mut rejected = 0;
+    let (mut rejected, mut absorbed, mut slowest) = (0, 0, Duration::ZERO);
     let mut unconfirmed = Vec::new();
     while rejected < REJECTIONS_WANTED {
         ensure!(
@@ -92,12 +108,16 @@ fn assert_rejected_immediately(node: &Node, keys: &Keys) -> Result<Vec<Unconfirm
         let key = keys.next();
         let (status, elapsed, body) = node.submit(SLEEP_MS, &key)?;
         match classify(Some(status), &body) {
-            Submitted::Accepted(_) => std::thread::sleep(Duration::from_millis(100)),
+            Submitted::Accepted(_) => {
+                absorbed += 1;
+                std::thread::sleep(Duration::from_millis(100));
+            }
             outcome @ (Submitted::Unavailable | Submitted::CommitUnknown(_)) => {
                 ensure!(
                     elapsed < REJECT_BOUND,
                     "ENOSPC submit took {elapsed:?}, expected an immediate error under {REJECT_BOUND:?}"
                 );
+                slowest = slowest.max(elapsed);
                 if let Submitted::CommitUnknown(candidate) = outcome {
                     let path = sleep_path(SLEEP_MS);
                     unconfirmed.push(Unconfirmed {
@@ -113,6 +133,11 @@ fn assert_rejected_immediately(node: &Node, keys: &Keys) -> Result<Vec<Unconfirm
             ),
         }
     }
+    println!(
+        "disk-full full: accepted_before_rejections={absorbed} rejected={rejected} with_task_id={} slowest_rejection={}ms",
+        unconfirmed.len(),
+        slowest.as_millis()
+    );
     Ok(unconfirmed)
 }
 

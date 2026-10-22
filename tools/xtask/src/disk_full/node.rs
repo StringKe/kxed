@@ -27,7 +27,7 @@ pub struct Node {
 }
 
 impl Node {
-    pub fn spawn(binary: &Path, log_dir: &Path, database: &Path) -> Result<Self> {
+    pub fn spawn(binary: &Path, log_dir: &Path, storage_url: &str) -> Result<Self> {
         ensure!(
             binary.is_file(),
             "missing full-backend binary: {}",
@@ -45,7 +45,6 @@ impl Node {
         let log = log_dir.join("node.log");
         let stdout = File::create(&log)?;
         let stderr = stdout.try_clone()?;
-        let storage_url = format!("sqlite://{}?mode=rwc", database.display());
         let process = Command::new(binary)
             .current_dir(log_dir)
             .env_clear()

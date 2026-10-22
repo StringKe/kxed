@@ -5,7 +5,7 @@
 mod bounds;
 mod cell;
 mod client;
-mod docker;
+pub(crate) mod docker;
 mod fly;
 mod late_commit;
 mod ledger;

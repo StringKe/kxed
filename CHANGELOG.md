@@ -1306,6 +1306,7 @@
 
 ### 仓库
 
+- `cargo xtask disk-full` 接受后端名 `sqlite`、`pg`、`mysql`、`redis`、`valkey`，不带参数时依次跑全部：容器后端与 `db-outage` 同一种 `kxed-c4-*` 专用容器，数据目录挂限容量 tmpfs，在容器里以 root 填满与释放，主机不需要 root。MySQL 关闭 binlog、Redis 与 Valkey 用 `appendfsync everysec`，取立即报错的写满路径；TiDB unistore 与开 binlog 的 MySQL 登记在已知问题 tidb-mysql-binlog-disk-full，原 non-sqlite-disk-full 行删除。见 [RELIABILITY 的 C5b](docs/RELIABILITY.md#c5b-磁盘写满)。
 - `redis-cluster` 轮次加 Session 一步（`plugins/session/tests/topology/`）：Redis Cluster 上的 session 读写、服务端到期、`flush` 与 `SessionReader::delete` 撤销，`session stat` 逐主节点计数的增量等于写入数，kill 持有记录的主节点后同一个 cookie 继续读写；`session` 轮次改为 `--skip cluster::`。见 [Session README](plugins/session/README.md)。
 - `redis-cluster` 与 `redis-sentinel` 轮次加 Security 限流与 Cache 的网络分区用例：把拓扑共享网络命名空间的 `*-net` 容器从 compose 网络断开，两个进程期间得到有界的 503 与 `Unavailable`，重连后不重启即恢复；`security-shared` 轮次加 faketime Valkey 上的墙钟前跳与后跳、计数值损坏用例，`security-shared` 与 `redis` 轮次加 valkey 目标，`redis` 轮次加真实服务端前的连接黑洞用例。见 [故障矩阵](docs/FAULT-MATRIX.md)。
 - `db-outage` 每个格子加维护状态一步（`down` 后业务路径 503、故障中保持、恢复后 `up` 跟上，Task 存储与业务库承载各一格），postgres 与 mysql 格子加 notify outbox 一步（full-backend 新增 `POST /notify/{subject}`），postgres 的 stop 格子用持有 `kxed_task_records` 排他锁构造确定性的 504 `task_commit_unknown` 并按原键重提，`landed` 与 `replaced` 都为 0 时整体记 UNKNOWN；基线首个 `/plugins` 遇 503 时重试到就绪

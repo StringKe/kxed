@@ -58,6 +58,22 @@ impl Kind {
             Self::Redis | Self::Valkey => 6379,
         }
     }
+
+    /// 镜像的数据目录：PostgreSQL 18 镜像的 PGDATA 在它下面，TiDB unistore 用缺省 `--path`，Redis/Valkey 的 AOF 写在工作目录。
+    pub fn data_dir(self) -> &'static str {
+        match self {
+            Self::Postgres => "/var/lib/postgresql",
+            Self::Mysql => "/var/lib/mysql",
+            Self::Tidb => "/tmp/tidb",
+            Self::Redis | Self::Valkey => "/data",
+        }
+    }
+}
+
+/// 数据目录挂在限容量 tmpfs 上，写满后服务器侧写入返回 ENOSPC。
+#[derive(Clone, Copy, Debug)]
+pub struct DataVolume {
+    pub size_mib: u32,
 }
 
 pub struct Container {
@@ -70,6 +86,14 @@ pub struct Container {
 
 impl Container {
     pub fn start(kind: Kind, placement: &Placement) -> Result<Self> {
+        Self::start_with(kind, placement, None)
+    }
+
+    pub fn start_with(
+        kind: Kind,
+        placement: &Placement,
+        volume: Option<DataVolume>,
+    ) -> Result<Self> {
         let placed = placement.place(kind.container_port())?;
         let container = Self {
             kind,
@@ -84,8 +108,12 @@ impl Container {
             Kind::Tidb | Kind::Redis | Kind::Valkey => String::new(),
         };
         let name = container.name.as_str();
+        let tmpfs = volume.map(|volume| format!("{}:size={}m", kind.data_dir(), volume.size_mib));
         let mut args = vec!["run", "-d", "--name", name];
         args.extend(placed.args.iter().map(String::as_str));
+        if let Some(tmpfs) = &tmpfs {
+            args.extend(["--tmpfs", tmpfs.as_str()]);
+        }
         match kind {
             Kind::Postgres => args.extend(["-e", credential.as_str(), "-e", "POSTGRES_DB=kxed"]),
             Kind::Mysql => args.extend(["-e", credential.as_str(), "-e", "MYSQL_DATABASE=kxed"]),
@@ -93,18 +121,28 @@ impl Container {
         }
         let image = kind.image();
         args.push(image.as_str());
+        // 开 binlog 时 binlog 写不进会让提交线程等空间（每 60s 重试）而不是报错，写满场景只取 InnoDB 立即报错这一条路径。
+        if kind == Kind::Mysql && volume.is_some() {
+            args.push("--disable-log-bin");
+        }
         if !kind.is_sql() {
             let server = match kind {
                 Kind::Valkey => "valkey-server",
                 _ => "redis-server",
             };
-            args.extend([server, "--appendonly", "yes", "--appendfsync", "always"]);
+            args.extend([server, "--appendonly", "yes", "--appendfsync"]);
+            // `always` 下 AOF 写失败时服务器直接退出，等同 stop；写满场景要的是 `everysec` 下拒绝写命令的 MISCONF，并关掉 RDB 只留 AOF 一条写盘路径。
+            match volume {
+                Some(_) => args.extend(["everysec", "--save", ""]),
+                None => args.push("always"),
+            }
             args.extend(["--maxmemory-policy", "noeviction", "--requirepass"]);
             args.push(container.password.as_str());
         }
         println!(
-            "+ docker run -d --name {name} {} {}",
+            "+ docker run -d --name {name} {} {}{}",
             placed.args.join(" "),
+            tmpfs.as_ref().map_or(String::new(), |tmpfs| format!("--tmpfs {tmpfs} ")),
             image
         );
         container.docker_quiet(&args)?;
@@ -145,6 +183,22 @@ impl Container {
     /// Redis plugin 与 session 对两种后端都用 `redis://`。
     pub fn plugin_url(&self) -> String {
         format!("redis://:{}@{}/0", self.password, self.endpoint)
+    }
+
+    /// 以 root 在容器里执行 shell 脚本，非零退出即失败。
+    pub fn exec_root(&self, script: &str) -> Result<()> {
+        self.docker(&["exec", "-u", "0", self.name.as_str(), "sh", "-c", script])
+    }
+
+    pub fn log_tail(&self) -> String {
+        match self.docker_quiet(&["logs", "--tail", "40", self.name.as_str()]) {
+            Ok(output) => format!(
+                "{}{}",
+                String::from_utf8_lossy(&output.stdout),
+                String::from_utf8_lossy(&output.stderr)
+            ),
+            Err(error) => format!("{error:#}"),
+        }
     }
 
     pub fn stop(&self) -> Result<()> {

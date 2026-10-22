@@ -155,7 +155,7 @@ Plugin 测试可以通过 facade `testing` feature 使用 `kxed::testing::Plugin
 | fuzz nightly | gate 的 `fuzz-check` 编译 fuzz workspace | `rustup toolchain install nightly-2026-10-01 --profile minimal`，日期与 `fuzz/rust-toolchain.toml` 一致 | 该步 FAIL |
 | vp（Vite+） | gate 的 `browser-check`、`browser-test`、`browser-bundle` 与 `browser-regression` | `curl -fsSL https://vite.plus \| bash` 安装全局 `vp`，它同时管理 Node.js；新克隆后在 `plugins/livecell/engine` 运行 `npm ci` 按 `package-lock.json`（`packageManager` 为 `npm@11.13.0`，`vite-plus` 0.3.0）装依赖 | 该步 FAIL |
 | Chrome | gate 的 `browser-test` 与 `browser-regression` | 本机 Chrome；`KXED_BROWSER_CHROME` 指定其他可执行文件 | 该步 FAIL |
-| docker | 真实库轮次、`cargo xtask db-outage`、`cargo xtask perf-smoke --one-vcpu`、`cargo xtask reliability`、release 的 `compose`、`deploy-static` 与 `deploy-template`、verify-all 的 `deploy` 阶段 | Docker Desktop 或 OrbStack | 相关步骤 FAIL；verify-all 的 `deploy` 阶段记 UNKNOWN |
+| docker | 真实库轮次、`cargo xtask db-outage`、`cargo xtask disk-full` 的容器后端、`cargo xtask perf-smoke --one-vcpu`、`cargo xtask reliability`、release 的 `compose`、`deploy-static` 与 `deploy-template`、verify-all 的 `deploy` 阶段 | Docker Desktop 或 OrbStack | 相关步骤 FAIL；verify-all 的 `deploy` 阶段记 UNKNOWN |
 | kubectl | release 的 `deploy-static` 渲染 Kustomize overlay | 各平台的 kubectl 发行包 | 该步 FAIL |
 | openssl | release 的 `compose` 与 `deploy-static` 生成测试密钥 | 系统自带或包管理器安装 | 该步 FAIL |
 
@@ -421,7 +421,8 @@ cargo xtask reliability
 | `task-partition` | `KXED_BENCH_TASK_DATABASE_URL` 指向共享数据库；网络切断需要 docker 或 ssh 放置的 netfilter；数据源分区只在 docker 放置下运行，URL 主机必须是数据源在放置网络上的 IPv4 地址 |
 | `db-outage` | docker；黑洞故障需要 `KXED_DB_OUTAGE_NETFILTER_IMAGE`；覆盖 Fred 的 `TCP_USER_TIMEOUT` 需要 Linux 上以 `KXED_DB_OUTAGE_DOCKER_NETWORK` 直连容器地址，见 [RELIABILITY 的 C4](docs/RELIABILITY.md#c4-数据源断连与恢复) |
 | `slow-disk` | Linux，root 或无密码 sudo；非 root 时挂载、冻结与卸载经 `sudo -n` 执行，挂载后把卷 chown 给当前用户 |
-| `disk-full`、`mixed-cluster`、`rooms-cluster`、`shutdown-load` | 本机多进程 |
+| `disk-full` | 本机进程；`sqlite` 在 Linux 上需要 root 或无密码 sudo 挂 tmpfs，macOS 建 RAM disk；`pg`、`mysql`、`redis`、`valkey` 需要 docker，自建并删除带 tmpfs 数据卷的 `kxed-c4-*` 容器；单独运行写 `disk-full <后端>`，见 [RELIABILITY 的 C5b](docs/RELIABILITY.md#c5b-磁盘写满) |
+| `mixed-cluster`、`rooms-cluster`、`shutdown-load` | 本机多进程 |
 | `fly-cluster` | 本机多进程段（`cargo xtask fly-cluster host`）；分区段（`cargo xtask fly-cluster partition`）需要 docker 与 `KXED_FLY_CLUSTER_NETFILTER_IMAGE`（`docker compose --profile tools build netfilter` 构建的 `kxed-test-netfilter:local`），未设置时记 UNKNOWN；分区段先在 `KXED_FLY_CLUSTER_RUST_IMAGE`（默认 `<KXED_SERVICES_REGISTRY 或 docker.io>/library/rust:1.98.1-bookworm`）里构建 fly-tenant，首次构建可先单独运行 `cargo xtask fly-cluster linux-build`；完整用法 `fly-cluster [host\|partition\|linux-build]`，见 [RELIABILITY 的 C3](docs/RELIABILITY.md#c3-fly-多租户后台) |
 | `upgrade-mix` | docker；`KXED_UPGRADE_MIX_BASE` 设为上一份收口 revision，并先用 `cargo xtask upgrade-mix build <rev>` 分别构建基线与 HEAD 的 image |
 
@@ -575,7 +576,7 @@ cargo xtask services rounds --list
 
 SQLite 专属用例在 gate 的 SQLite 运行里覆盖。新增只在一种后端上成立的用例时，名字以后端名开头（`sqlite_`、`postgres_`、`mysql_`），轮次按前缀排除；在两种以上后端成立的用例按全名加进 `tools/xtask/src/services/commands.rs` 的排除常量，由同文件的 `task_sql_filter` 按后端组合；`rounds.rs` 只维护轮次清单与后端。其余 lib 用例不读这个变量，结果与 gate 的 SQLite 运行相同，不再重复。nextest 每个用例一个进程，`storage_sql` 进程内的 `DATABASE_SLOTS` 不再跨用例生效，同库并发由 `.config/nextest.toml` 中 `sql` profile 的 `task-sql` 测试组限制，gate 的 SQLite 运行不受此限。各进程同时首次建表是安全的：PostgreSQL 在迁移事务里取 advisory lock，MySQL 与 TiDB 用 `CREATE TABLE IF NOT EXISTS` 内联索引并在补列、补索引失败后复查目录，SQLite 每个用例用自己的临时文件。
 
-`cargo xtask db-outage` 自己创建并删除 `kxed-c4-*` 容器，`k8s-rolling` 自建 kind 集群，都不使用这里的服务。Lake 测试默认用本地 stub，真实 Lake 指向云服务。
+`cargo xtask db-outage` 与 `disk-full` 自己创建并删除 `kxed-c4-*` 容器，`k8s-rolling` 自建 kind 集群，都不使用这里的服务。Lake 测试默认用本地 stub，真实 Lake 指向云服务。
 
 ## 部署和性能验证
 

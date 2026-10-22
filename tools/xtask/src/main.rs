@@ -83,7 +83,7 @@ fn dispatch(mut args: Vec<String>) -> Result<()> {
         "fly-cluster" => fly_cluster::run(&args),
         "db-outage" => db_outage::run(&args),
         #[cfg(unix)]
-        "disk-full" => no_arguments(&command, args, disk_full::run),
+        "disk-full" => disk_full::run(&args),
         #[cfg(unix)]
         "slow-disk" => no_arguments(&command, args, slow_disk::run),
         "ec2-env-contract" => no_arguments(&command, args, ec2_env::run),
@@ -152,7 +152,7 @@ fn print_help() {
            mixed-cluster\n\
            {fly_cluster}\n\
            db-outage [pg|mysql|tidb|redis|valkey]...\n\
-           disk-full\n\
+           disk-full [sqlite|pg|mysql|redis|valkey]...\n\
            slow-disk\n\
            ec2-env-contract\n\
            kustomize-contract <overlay>\n\

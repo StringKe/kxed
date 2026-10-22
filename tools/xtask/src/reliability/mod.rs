@@ -48,7 +48,7 @@ pub fn steps() -> Vec<Step> {
         },
         Step {
             name: "disk-full",
-            run: || passed(crate::disk_full::run),
+            run: || passed(|| crate::disk_full::run(&[])),
         },
     ]);
     steps.extend([
