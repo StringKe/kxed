@@ -61,6 +61,21 @@ test('rating stars are named radios, a click selects the score and the read-only
   })
 })
 
+// 悬停预览只靠 CSS：指针所在的星与分值更低的星取填充色，分值更高的星退回空色，与已选分值无关。
+test('hovering the third star lights it and the stars before it', async () => {
+  await within(await open(browser, PATH, LIGHT), async (page) => {
+    const star = (score) => page.locator(`label[for="score-${score}"]`)
+    await star(3).hover()
+    await page.locator('[data-livecell-field="score"] .kxed-rating').evaluate((rating) => Promise.allSettled(rating.getAnimations({ subtree: true }).map((animation) => animation.finished)))
+    const colors = []
+    for (const score of [1, 2, 3, 4, 5]) colors.push(await computed(star(score), 'color'))
+    const summary = JSON.stringify(colors)
+    assert.equal(new Set(colors.slice(0, 3)).size, 1, summary)
+    assert.equal(new Set(colors.slice(3)).size, 1, summary)
+    assert.notEqual(colors[0], colors[3], summary)
+  })
+})
+
 test('pin input cells are named by position and length inside a labelled group', async () => {
   const opened = await open(browser, PATH, LIGHT)
   await within(opened, async (page) => {

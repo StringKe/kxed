@@ -1287,6 +1287,7 @@
 
 ### 仓库
 
+- browser-regression 断言 `Rating` 的悬停预览：悬停第 3 颗星时前三颗取填充色，后两颗取空色。
 - browser-regression 的尺寸阶梯加量 Button、输入框、`Pagination` 页码、Wizard 步骤序号、`Skeleton` 输入占位、`SegmentedControl` 与 `Rating` 星号的 xs、sm、md、lg 四档，量得的像素与 [SDUI 尺寸表](docs/SDUI.md#尺寸体系) 逐档相等。
 - `services rounds` 的 `task-sql-pause`、`task-sql-clock`、`task-sql-blackhole`、`resident-sql`、`auth-sql-pause`、`auth-sql-blackhole` 与 `event-durable` 的 `outage_` 一步加 TiDB 目标，`db-outage` 的 tidb 格子加 fly-tenant 一段；`compose.tools.yaml` 新增 `tidb-faketime` 镜像（改 vDSO 符号名加 seccomp 注入 `CLOCK_REALTIME` 偏移，机制见 [Task 存储合同](capabilities/task/STORAGE.md)），TiDB 下续租期限的下限写入同一文件；`activation` 用例记录领取计数并放大到期余量；sqlx-core 补丁的回归判据已在原版上验证，见 [记录](docs/verification/2026-10-22-359ed484-sql-backend-rounds.md)。
 - 对象存储本机目录加三条故障用例（`plugins/object-store/tests/integration/local_dir_faults.rs`）：运行中目录改成只读、2 MiB 磁盘镜像写满（macOS `hdiutil`，不需要 root）与上传途中请求体出错，断言 503 `object_store_unavailable`、不等满 `timeout` 且目录里不留对象与暂存文件。见 [故障矩阵](docs/FAULT-MATRIX.md#对象存储上传)。
