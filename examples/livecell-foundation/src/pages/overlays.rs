@@ -1,19 +1,20 @@
 //! 容器里的浮层：卡片底部的动作菜单、带边框 Infolist 首行的 Tooltip、区域滚动表格的行内菜单、
-//! Drawer 里带搜索与筛选的表格工具条与 Drawer 底部的建议浮层。浏览器回归逐个展开，核对浮层伸出
-//! 所在容器后四角仍是浮层本身，lg Drawer 里的工具条控件与页面上的同高。
+//! Drawer 里带搜索与筛选的表格工具条与 Drawer 底部的建议浮层，以及不写标题的删除确认与表单对话框。
+//! 浏览器回归逐个展开，核对浮层伸出所在容器后四角仍是浮层本身，lg Drawer 里的工具条控件与页面上的同高。
 
 use kxed::plugins::livecell::elements::{HtmlH1, HtmlSection, ToHtml};
 use kxed::plugins::livecell::sdui::{
     record_loader, Action, ActionGroup, Autocomplete, AutocompleteOption, Button, Card, Closure,
-    ComponentEvent, Drawer, EventCtx, FilterOption, FiltersLayout, Html, Infolist, LiveComponent,
-    LiveError, LiveResult, MemoryRecords, MountCtx, OverlaySize, RecordSource, RenderCtx, Schema,
-    SchemaRender, SelectFilter, SharedRecordSource, Table, TableEvent, TableQuery, TableState,
-    TextColumn, TextEntry, TextInput,
+    ComponentEvent, DeleteAction, Drawer, EventCtx, FilterOption, FiltersLayout, Html, Infolist,
+    LiveComponent, LiveError, LiveResult, MemoryRecords, MountCtx, OverlaySize, RecordSource,
+    RenderCtx, Schema, SchemaRender, Select, SelectFilter, SelectOption, SharedRecordSource, Table,
+    TableEvent, TableQuery, TableState, TextColumn, TextEntry, TextInput,
 };
 use kxed::serde_json::{json, Value};
 
 const CARRIERS: &[&str] = &["DHL", "FedEx", "UPS", "Royal Mail", "SF Express", "Aramex"];
 const SERVICES: &[(&str, &str)] = &[("express", "Express"), ("economy", "Economy")];
+const EXPORT_SHIPMENTS: &str = "export_shipments";
 
 pub struct OverlaysPage {
     table: TableState,
@@ -125,6 +126,26 @@ fn summary_card() -> Card {
         )
 }
 
+/// 两个都不写标题的对话框：删除预设取缺省确认标题，表单对话框取按钮文字作标题。
+fn dispatch_card() -> Card {
+    let export = Action::make(EXPORT_SHIPMENTS)
+        .label("Export shipments")
+        .modal_schema(
+            Schema::new().component(Select::make("format").label("Format").options([
+                SelectOption::new("csv", "CSV"),
+                SelectOption::new("xlsx", "Excel"),
+            ])),
+        );
+    Card::make()
+        .title("Dispatch")
+        .child(Html::text("Shipment SHP-2041 is ready to dispatch."))
+        .footer(
+            Schema::new()
+                .component(export)
+                .component(DeleteAction::make()),
+        )
+}
+
 /// 横排时值与标签同在首行，值上的 Tooltip 才会伸出外框上沿，回归据此核对外框不裁切。
 fn shipment_facts() -> Infolist {
     Infolist::make(json!({"reference": "SHP-2041", "carrier": "DHL", "weight": "4.2 kg"}))
@@ -181,6 +202,15 @@ impl LiveComponent for OverlaysPage {
     }
 
     async fn event(&mut self, event: ComponentEvent, ctx: &mut EventCtx<'_>) -> LiveResult {
+        let done = match event.target.as_str() {
+            EXPORT_SHIPMENTS => Some("Export queued"),
+            "delete" => Some("Shipment deleted"),
+            _ => None,
+        };
+        if let Some(message) = done {
+            ctx.notify("success", message);
+            return Ok(());
+        }
         match self.table.handle(&event, ctx).await {
             TableEvent::Reload => {
                 self.table.sync_url(ctx);
@@ -203,6 +233,7 @@ impl LiveComponent for OverlaysPage {
         HtmlSection::new()
             .child(HtmlH1::new().child(Html::text("Overlays")))
             .child(ctx.render(summary_card()))
+            .child(ctx.render(dispatch_card()))
             .child(ctx.render(shipment_facts()))
             .child(ctx.render(shipments_table(&self.table)))
             .child(ctx.render(shipment_drawer(&self.rates)))

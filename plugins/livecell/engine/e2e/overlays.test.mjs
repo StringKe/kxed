@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { afterAll, beforeAll, test } from 'vite-plus/test'
-import { MODES, launch, open, within } from './support.mjs'
+import { MODES, launch, open, sentMessage, within } from './support.mjs'
 
 // / 页上的 Modal（Save profile）与 ActionGroup 渲染出的 Menu（Record actions）：开合走 x-transition 的阶段 class，
 // 层级只取 --kxed-z-* token；within 在每条用例末尾断言整页没有脚本错误与 CSP 违规。
@@ -264,6 +264,36 @@ test('a suggestion popup at the bottom of a drawer is reachable by scrolling and
     assert.deepEqual(seen, WHOLE, 'the popup reaches past the drawer body and every corner is the popup itself')
   })
 })
+
+// /overlays 的 Dispatch 卡片：删除预设与表单对话框都不写标题，前者取缺省确认标题，后者取按钮文字；面板在 1440 与 375 宽下都留在视口里。
+for (const viewport of [
+  { width: 1440, height: 900 },
+  { width: 375, height: 812 },
+]) {
+  test(`untitled dialogs at ${viewport.width}px take the default heading and the button text`, async () => {
+    await within(await open(browser, '/overlays', { ...LIGHT, viewport }), async (page, opened) => {
+      const card = page.locator('.kxed-card', { has: page.getByRole('heading', { name: 'Dispatch', exact: true }) })
+      for (const [trigger, heading, confirm, target] of [
+        ['Delete', 'Delete this record?', 'Delete', 'delete'],
+        ['Export shipments', 'Export shipments', 'Confirm', 'export_shipments'],
+      ]) {
+        await card.getByRole('button', { name: trigger, exact: true }).click()
+        const dialog = page.getByRole('dialog', { name: heading, exact: true })
+        await dialog.waitFor()
+        const box = await dialog.evaluate(async (panel) => {
+          await Promise.all(panel.getAnimations().map((animation) => animation.finished))
+          const { left, right } = panel.getBoundingClientRect()
+          return { heading: panel.querySelector('.kxed-modal-heading').textContent, left, right, viewport: document.documentElement.clientWidth }
+        })
+        assert.equal(box.heading, heading)
+        assert.ok(box.left >= 0 && box.right <= box.viewport, JSON.stringify(box))
+        await dialog.getByRole('button', { name: confirm, exact: true }).click()
+        await sentMessage(opened, (message) => message.includes(`"${target}"`))
+        await dialog.waitFor({ state: 'hidden' })
+      }
+    })
+  })
+}
 
 test('with reduced motion the modal closes without a leave stage', async () => {
   const opened = await open(browser, '/', LIGHT)
