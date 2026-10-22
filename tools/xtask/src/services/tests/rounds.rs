@@ -2,6 +2,7 @@ use super::super::commands::{planned_images, steps};
 use super::super::rounds::{environment, recorded_plan, Selection, Target};
 use super::super::{
     Secrets, Sql, FAKETIME_IMAGE, MYSQL_FAKETIME_IMAGE, NETFILTER_IMAGE, PG_FAKETIME_IMAGE, S3,
+    TIDB_FAKETIME_IMAGE,
 };
 use super::ENV;
 use std::collections::BTreeMap;
@@ -26,8 +27,14 @@ fn a_sql_backend_selects_every_round_that_runs_on_it() {
         names,
         [
             "task-sql",
+            "task-sql-pause",
+            "task-sql-clock",
+            "task-sql-blackhole",
+            "resident-sql",
             "seaorm",
             "auth",
+            "auth-sql-pause",
+            "auth-sql-blackhole",
             "fly",
             "session-sql",
             "search-db",
@@ -186,9 +193,12 @@ fn only_rounds_that_start_helper_containers_require_local_images() {
         planned_images(&plan(&["--sql", "mysql"])),
         [MYSQL_FAKETIME_IMAGE, NETFILTER_IMAGE]
     );
+    assert_eq!(
+        planned_images(&plan(&["--sql", "tidb"])),
+        [TIDB_FAKETIME_IMAGE, NETFILTER_IMAGE]
+    );
     for args in [
-        &["--sql", "tidb"][..],
-        &["--s3", "rustfs"],
+        &["--s3", "rustfs"][..],
         &["--only", "redis-cluster"],
         &["--only", "search-engines"],
     ] {
@@ -214,10 +224,10 @@ fn clock_and_blackhole_rounds_run_only_their_own_cases() {
         "binary(storage_sql) & test(/^server_clock::mysql::/)"
     );
     assert!(filter("task-sql-blackhole", Sql::Mysql).contains("faults::blackholed::"));
-    let error = planned(&["--only", "task-sql-clock", "--sql", "tidb"])
-        .unwrap_err()
-        .to_string();
-    assert!(error.contains("runs only on pg, mysql"), "{error}");
+    assert_eq!(
+        filter("task-sql-clock", Sql::Tidb),
+        "binary(storage_sql) & test(/^server_clock::tidb::/)"
+    );
 }
 
 #[test]

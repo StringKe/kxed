@@ -103,14 +103,13 @@ fn affected_rounds_follow_the_chosen_backends_or_their_first_one() {
         labels,
         [
             ("task-sql", "tidb"),
+            ("task-sql-pause", "tidb"),
+            ("task-sql-clock", "tidb"),
+            ("task-sql-blackhole", "tidb"),
             ("task-kv", "valkey"),
             ("event-durable", "tidb"),
             ("event-durable", "valkey")
         ]
     );
-    let skipped: Vec<_> = unselected.iter().map(|spec| spec.name).collect();
-    assert_eq!(
-        skipped,
-        ["task-sql-pause", "task-sql-clock", "task-sql-blackhole"]
-    );
+    assert!(unselected.is_empty());
 }

@@ -77,6 +77,7 @@
 
 | 日期 | 代码身份 | 结果计数 |
 | --- | --- | --- |
+| [2026-10-22 本机 359ed484 TiDB 上的时钟跳变、冻结、黑洞与存储中断轮次，以及 sqlx-core 补丁判据](2026-10-22-359ed484-sql-backend-rounds.md) | 代码身份 `359ed484` | PASS 12，FAIL 0，UNKNOWN 2 |
 | [2026-10-22 本机命名统一第 93 轮审计确认的日志丢行命名与三条命名问题修复后定向验证](2026-10-22-46c474fc-naming-r93-fixes.md) | 代码身份 `46c474fc` | PASS 10，FAIL 0，UNKNOWN 1 |
 | [2026-10-21 本机命名统一第 ah 批推送前审查确认的 6 条问题修复后定向验证](2026-10-21-87dc4828-naming-ah-fixes.md) | 代码身份 `87dc4828` | PASS 10，FAIL 0，UNKNOWN 4 |
 | [2026-10-21 本机命名统一第 ah 批 ceba93cc 合入后完整 gate、release 定向步骤与真实库轮次](2026-10-21-ceba93cc-naming-ah.md) | 代码身份 `ceba93cc` | PASS 27，FAIL 0，UNKNOWN 6 |
@@ -134,7 +135,7 @@
 | [2026-10-15 本机第 53 轮 ece18af8 集成后完整 gate、release 定向步骤与真实库轮次](2026-10-15-ece18af8-r53.md) | `ece18af8` | PASS 23，FAIL 0，UNKNOWN 8 |
 | [2026-10-14 本机第 52 轮 b373b681 集成后完整 gate 与真实库轮次](2026-10-14-b373b681-r52.md) | `b373b681` | PASS 21，FAIL 0，UNKNOWN 9 |
 | [2026-10-14 本机第 51 轮 9b5d6968 集成后完整 gate 与真实库轮次](2026-10-14-9b5d6968-r51.md) | `9b5d6968` | PASS 20，FAIL 0，UNKNOWN 8 |
-| [2026-10-14 本机 TiDB 上 Cron occurrence 在 drain 中被重跑 34fad653](2026-10-14-34fad653-tidb-cron-drain.md) | `34fad653` | PASS 14，FAIL 0，UNKNOWN 1 |
+| [2026-10-14 本机 TiDB 上 Cron occurrence 在 drain 中被重跑 34fad653](2026-10-14-34fad653-tidb-cron-drain.md) | `34fad653` | PASS 15，FAIL 0，UNKNOWN 0 |
 | [2026-10-14 本机第 50 轮修复 58aaa161 集成后完整 gate 与真实库轮次](2026-10-14-58aaa161-r50-fix.md) | `58aaa161` | PASS 23，FAIL 0，UNKNOWN 7 |
 | [2026-10-14 本机第 50 轮 8fd2a6ca 集成后完整 gate 与真实库轮次](2026-10-14-8fd2a6ca-r50.md) | `8fd2a6ca` | PASS 18，FAIL 0，UNKNOWN 6 |
 | [2026-10-14 本机第 50 轮 G8 维护文件、教程测试与 release 三步 a4da2aa8](2026-10-14-a4da2aa8-r50-g8-reliability.md) | `a4da2aa8` | PASS 24，FAIL 0，UNKNOWN 3 |
@@ -143,7 +144,7 @@
 | [2026-10-13 本机第 49 轮 B 段 071d8120 完整 gate 与真实库轮次](2026-10-13-071d8120-r49-wave-b.md) | `071d8120` | PASS 29，FAIL 0，UNKNOWN 6 |
 | [2026-10-13 本机第 49 轮 A 段补集成 aeefa164 完整 gate 与真实库轮次](2026-10-13-aeefa164-r49-wave-a2.md) | `aeefa164` | PASS 26，FAIL 0，UNKNOWN 6 |
 | [2026-10-13 本机第 49 轮 A 段 33a6d170 完整 gate](2026-10-13-33a6d170-r49-wave-a.md) | `33a6d170` | PASS 17，FAIL 0，UNKNOWN 2 |
-| [2026-10-13 本机 bd0b060b 完整 gate 与 task-sql 轮次](2026-10-13-bd0b060b-gate.md) | `bd0b060b` | PASS 5，FAIL 0，UNKNOWN 2 |
+| [2026-10-13 本机 bd0b060b 完整 gate 与 task-sql 轮次](2026-10-13-bd0b060b-gate.md) | `bd0b060b` | PASS 6，FAIL 0，UNKNOWN 1 |
 | [2026-10-13 本机第 48 轮收口定向验证](2026-10-13-d38895c5-r48-closeout.md) | `696b6d77` 之后 `73c3b589` 至 `d38895c5` 的 14 个提交 | PASS 34，FAIL 0，UNKNOWN 5 |
 | [2026-10-13 本机 906f337c 完整 gate](2026-10-13-906f337c-gate.md) | `906f337c` | PASS 18，FAIL 0，UNKNOWN 2 |
 | [2026-10-13 本机第 47 轮第二波文档收口定向验证](2026-10-13-27796875-r47-docs.md) | `2cd8a6e8` 之后 `7228897d` 至 `27796875` 的 10 个提交 | PASS 17，FAIL 0，UNKNOWN 4 |
@@ -248,8 +249,8 @@
 | [2026-10-14 本机第 49 轮 W1-R9 Redis 拓扑上的 Cache 与 Security 限流 8e613650](2026-10-14-8e613650-r49-r9.md) | `8e613650` | PASS 11，FAIL 0，UNKNOWN 1 |
 | [2026-10-14 本机第 49 轮 W1-R8 durable Event 真实库后端 b1d44132](2026-10-14-b1d44132-r49-r8.md) | `b1d44132` | PASS 17，FAIL 0，UNKNOWN 1 |
 | [2026-10-14 本机第 49 轮 W1-R7 Cron 多进程故障 8bcc43d1](2026-10-14-8bcc43d1-r49-r7.md) | `8bcc43d1` | PASS 12，FAIL 0，UNKNOWN 1 |
-| [2026-10-14 本机第 49 轮 W1-R6 Resident 存储中断与滚动替换 77f6920a](2026-10-14-77f6920a-r49-r6.md) | `77f6920a` | PASS 19，FAIL 0，UNKNOWN 2 |
-| [2026-10-13 本机第 49 轮 W1-R5 数据源中断扩展 70dbdb63](2026-10-13-70dbdb63-r49-r5.md) | `70dbdb63` | PASS 24，FAIL 0，UNKNOWN 2 |
+| [2026-10-14 本机第 49 轮 W1-R6 Resident 存储中断与滚动替换 77f6920a](2026-10-14-77f6920a-r49-r6.md) | `77f6920a` | PASS 20，FAIL 0，UNKNOWN 1 |
+| [2026-10-13 本机第 49 轮 W1-R5 数据源中断扩展 70dbdb63](2026-10-13-70dbdb63-r49-r5.md) | `70dbdb63` | PASS 25，FAIL 0，UNKNOWN 1 |
 | [2026-10-13 本机第 49 轮 W1-R4 Fly 集群故障场景 63179339](2026-10-13-63179339-r49-r4.md) | `63179339`（框架修复 `bbf78475`） | PASS 16，FAIL 0，UNKNOWN 1 |
 | [2026-10-13 本机第 49 轮 W1-R3 Search 同步 relay 故障场景 41876327](2026-10-13-41876327-r49-r3.md) | `41876327` | PASS 11，FAIL 0，UNKNOWN 1 |
 | [2026-10-13 本机第 49 轮 W1-R2 Task 数据源分区 f81f68ee](2026-10-13-f81f68ee-r49-r2.md) | `f81f68ee` | PASS 16，FAIL 0，UNKNOWN 2 |

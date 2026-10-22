@@ -1,4 +1,6 @@
-use super::{FAKETIME_IMAGE, MYSQL_FAKETIME_IMAGE, NETFILTER_IMAGE, PG_FAKETIME_IMAGE};
+use super::{
+    FAKETIME_IMAGE, MYSQL_FAKETIME_IMAGE, NETFILTER_IMAGE, PG_FAKETIME_IMAGE, TIDB_FAKETIME_IMAGE,
+};
 use crate::support;
 use anyhow::{bail, Result};
 use std::process::{Command, Stdio};
@@ -12,6 +14,7 @@ pub(super) fn service(image: &str) -> &'static str {
         FAKETIME_IMAGE => "valkey-faketime",
         PG_FAKETIME_IMAGE => "postgres-faketime",
         MYSQL_FAKETIME_IMAGE => "mysql-faketime",
+        TIDB_FAKETIME_IMAGE => "tidb-faketime",
         other => unreachable!("{other} is not built by the tools profile"),
     }
 }

@@ -3,7 +3,7 @@
 use super::Fault;
 
 #[tokio::test]
-#[ignore = "requires KXED_TEST_AUTH_DATABASE_URL, KXED_TEST_TASK_DATABASE_CONTAINER and KXED_TEST_NETFILTER_IMAGE of a PostgreSQL or MySQL round"]
+#[ignore = "requires KXED_TEST_AUTH_DATABASE_URL, KXED_TEST_TASK_DATABASE_CONTAINER and KXED_TEST_NETFILTER_IMAGE of a PostgreSQL, MySQL or TiDB round"]
 async fn auth_database_fails_closed_and_recovers_without_reopening() {
     super::scenario(Fault::Blackhole).await;
 }

@@ -9,6 +9,7 @@ const CONTAINER_BOOT: Duration = Duration::from_secs(120);
 pub enum Engine {
     Postgres,
     Mysql,
+    Tidb,
 }
 
 impl Engine {
@@ -16,6 +17,7 @@ impl Engine {
         let (variable, service) = match self {
             Self::Postgres => ("KXED_TEST_PG_FAKETIME_IMAGE", "postgres-faketime"),
             Self::Mysql => ("KXED_TEST_MYSQL_FAKETIME_IMAGE", "mysql-faketime"),
+            Self::Tidb => ("KXED_TEST_TIDB_FAKETIME_IMAGE", "tidb-faketime"),
         };
         std::env::var(variable).unwrap_or_else(|_| {
             panic!("{variable} must name the image built by `docker compose --profile tools build {service}`")
@@ -26,18 +28,20 @@ impl Engine {
         match self {
             Self::Postgres => "5432/tcp",
             Self::Mysql => "3306/tcp",
+            Self::Tidb => "4000/tcp",
         }
     }
 
-    fn environment(self) -> [&'static str; 4] {
+    fn environment(self) -> &'static [&'static str] {
         match self {
-            Self::Postgres => ["-e", "POSTGRES_PASSWORD=kxed", "-e", "POSTGRES_DB=kxed"],
-            Self::Mysql => [
+            Self::Postgres => &["-e", "POSTGRES_PASSWORD=kxed", "-e", "POSTGRES_DB=kxed"],
+            Self::Mysql => &[
                 "-e",
                 "MYSQL_ROOT_PASSWORD=kxed",
                 "-e",
                 "MYSQL_DATABASE=kxed",
             ],
+            Self::Tidb => &[],
         }
     }
 
@@ -45,6 +49,7 @@ impl Engine {
         match self {
             Self::Postgres => format!("postgres://postgres:kxed@{address}/kxed"),
             Self::Mysql => format!("mysql://root:kxed@{address}/kxed"),
+            Self::Tidb => format!("mysql://root@{address}/test"),
         }
     }
 }
@@ -63,7 +68,7 @@ impl FakeClockDatabase {
         let published = format!("127.0.0.1::{}", engine.port().trim_end_matches("/tcp"));
         let mut args = vec!["run", "-d", "--pull", "never", "--name", &name];
         args.extend(["-p", &published]);
-        args.extend(engine.environment());
+        args.extend(engine.environment().iter().copied());
         args.push(&image);
         docker(&args);
         let mut server = Self {

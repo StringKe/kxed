@@ -12,6 +12,9 @@ use std::panic::AssertUnwindSafe;
 use std::sync::Arc;
 use std::time::Duration;
 
+/// 到期余量远超提交与停机耗时：原进程在停机完成前不可能领取到这两条记录。
+const DUE_MARGIN: Duration = Duration::from_secs(5);
+
 fn unix_now_ms() -> i64 {
     let since_epoch = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -35,6 +38,18 @@ impl Plugin for FailReadiness {
     }
 }
 
+/// 记录的 `generation` 每次领取加一，停机前后与未就绪阶段的取值能区分是哪一方领取过。
+async fn claims(fixture: &DatabaseFixture, id: kxed_task::TaskId) -> i64 {
+    let query = Query::select()
+        .column("generation")
+        .from("kxed_task_records")
+        .and_where(Expr::col("namespace").eq(fixture.namespace.clone()))
+        .and_where(Expr::col("id").eq(id.to_string()))
+        .to_owned();
+    let row = fixture.database.query_one(&query).await.unwrap().unwrap();
+    row.try_get::<i64>("", "generation").unwrap()
+}
+
 #[tokio::test]
 async fn recovery_waits_for_activation_and_readiness_failure_does_not_claim_work() {
     let fixture = DatabaseFixture::new().await;
@@ -42,7 +57,7 @@ async fn recovery_waits_for_activation_and_readiness_failure_does_not_claim_work
     let plan = original
         .service
         .schedule_cron(
-            super::cron_service::future_once(&fixture).await,
+            super::cron_service::future_once_in(&fixture, DUE_MARGIN.as_secs() as i64).await,
             Probe {
                 wait: false,
                 failures: 0,
@@ -65,11 +80,20 @@ async fn recovery_waits_for_activation_and_readiness_failure_does_not_claim_work
             failures: 0,
         })
         .max_result(128)
-        .after(Duration::from_millis(300))
+        .after(DUE_MARGIN)
         .await
         .unwrap();
-    let task_due = unix_now_ms() + 300;
+    let task_due = unix_now_ms() + DUE_MARGIN.as_millis() as i64;
     original.service.shutdown().await.unwrap();
+    assert!(
+        original.state.attempts.lock().unwrap().is_empty(),
+        "the original process ran work before its shutdown"
+    );
+    assert_eq!(
+        claims(&fixture, task.id()).await,
+        0,
+        "the original process claimed the Task before its shutdown completed"
+    );
     let mut manager = PluginManager::new();
     let state = manager.provide(ProbeState::new(2)).unwrap();
     manager
@@ -110,6 +134,11 @@ async fn recovery_waits_for_activation_and_readiness_failure_does_not_claim_work
     assert_eq!(record.status, TaskStatus::Scheduled);
     assert!(record.lease.is_none());
     assert!(state.attempts.lock().unwrap().is_empty());
+    assert_eq!(
+        claims(&fixture, task.id()).await,
+        0,
+        "the process whose readiness failed claimed the Task"
+    );
     assert!(manager.ready().await.is_err());
     assert!(fixture
         .store

@@ -18,8 +18,12 @@ pub(super) fn every_second() -> CronSchedule {
 }
 
 pub(super) async fn future_once(fixture: &DatabaseFixture) -> CronSchedule {
+    future_once_in(fixture, 2).await
+}
+
+pub(super) async fn future_once_in(fixture: &DatabaseFixture, seconds: i64) -> CronSchedule {
     let now = fixture.store.clock_unix_ms().await.unwrap();
-    let at = chrono::DateTime::from_timestamp_millis((now / 1_000 + 2) * 1_000).unwrap();
+    let at = chrono::DateTime::from_timestamp_millis((now / 1_000 + seconds) * 1_000).unwrap();
     CronSchedule::parse(format!(
         "{} {} {} {} {} * {}",
         at.second(),

@@ -66,14 +66,14 @@ fn mysql_and_valkey_round_uses_separate_databases_and_the_valkey_container() {
 }
 
 #[test]
-fn tidb_round_has_no_pausable_container() {
+fn tidb_round_names_its_pausable_container() {
     let vars = lookup(&round(&["--sql", "tidb"]));
     assert_eq!(
         vars["KXED_TEST_AUTH_DATABASE_URL"],
         "mysql://root@127.0.0.1:25400/kxed_auth_test"
     );
     assert_eq!(vars["KXED_TEST_SEAORM_DIALECT"], "TiDb");
-    assert!(!vars.contains_key("KXED_TEST_TASK_DATABASE_CONTAINER"));
+    assert_eq!(vars["KXED_TEST_TASK_DATABASE_CONTAINER"], "kxed-test-tidb");
 }
 
 #[test]

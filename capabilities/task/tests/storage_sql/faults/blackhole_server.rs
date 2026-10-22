@@ -13,16 +13,18 @@ const STARTUP: Duration = Duration::from_secs(45);
 pub enum Engine {
     Postgres,
     MySql,
+    Tidb,
 }
 
 impl Engine {
     pub fn of_round() -> Self {
         let url = std::env::var("KXED_TEST_TASK_DATABASE_URL")
-            .expect("KXED_TEST_TASK_DATABASE_URL must name the PostgreSQL or MySQL round");
+            .expect("KXED_TEST_TASK_DATABASE_URL must name the PostgreSQL, MySQL or TiDB round");
         match url.split(':').next() {
             Some("postgres" | "postgresql") => Self::Postgres,
+            Some("mysql") if shared_image().contains("pingcap/tidb") => Self::Tidb,
             Some("mysql") => Self::MySql,
-            other => panic!("blackhole release needs PostgreSQL or MySQL, got {other:?}"),
+            other => panic!("blackhole release needs PostgreSQL, MySQL or TiDB, got {other:?}"),
         }
     }
 
@@ -30,13 +32,15 @@ impl Engine {
         match self {
             Self::Postgres => 5432,
             Self::MySql => 3306,
+            Self::Tidb => 4000,
         }
     }
 
-    fn environment(self) -> [&'static str; 4] {
+    fn environment(self) -> &'static [&'static str] {
         match self {
-            Self::Postgres => ["-e", "POSTGRES_PASSWORD=kxed", "-e", "POSTGRES_USER=kxed"],
-            Self::MySql => [
+            Self::Postgres => &["-e", "POSTGRES_PASSWORD=kxed", "-e", "POSTGRES_USER=kxed"],
+            Self::Tidb => &[],
+            Self::MySql => &[
                 "-e",
                 "MYSQL_ROOT_PASSWORD=kxed",
                 "-e",
@@ -49,6 +53,7 @@ impl Engine {
         match self {
             Self::Postgres => format!("postgres://kxed:kxed@{address}:5432/kxed"),
             Self::MySql => format!("mysql://root:kxed@{address}:3306/kxed"),
+            Self::Tidb => format!("mysql://root@{address}:4000/test"),
         }
     }
 
@@ -58,7 +63,7 @@ impl Engine {
                 "CREATE TABLE IF NOT EXISTS sink (v BYTEA)",
                 "INSERT INTO sink (v) VALUES ($1)",
             ),
-            Self::MySql => (
+            Self::MySql | Self::Tidb => (
                 "CREATE TABLE IF NOT EXISTS sink (v LONGBLOB)",
                 "INSERT INTO sink (v) VALUES (?)",
             ),
@@ -68,14 +73,14 @@ impl Engine {
     pub fn backend(self) -> DbBackend {
         match self {
             Self::Postgres => DbBackend::Postgres,
-            Self::MySql => DbBackend::MySql,
+            Self::MySql | Self::Tidb => DbBackend::MySql,
         }
     }
 
     pub fn pool_size(self, database: &DatabaseConnection) -> u32 {
         match self {
             Self::Postgres => database.get_postgres_connection_pool().size(),
-            Self::MySql => database.get_mysql_connection_pool().size(),
+            Self::MySql | Self::Tidb => database.get_mysql_connection_pool().size(),
         }
     }
 }
@@ -89,12 +94,10 @@ pub struct Server {
 
 impl Server {
     pub fn start(engine: Engine) -> Self {
-        let shared = std::env::var("KXED_TEST_TASK_DATABASE_CONTAINER")
-            .expect("KXED_TEST_TASK_DATABASE_CONTAINER must name the round's database container");
-        let image = docker(&["inspect", "--format", "{{.Config.Image}}", &shared]);
+        let image = shared_image();
         let name = format!("kxed-blackhole-{}", uuid::Uuid::new_v4().simple());
         let mut run = vec!["run", "--detach", "--rm", "--name", name.as_str()];
-        run.extend(engine.environment());
+        run.extend(engine.environment().iter().copied());
         run.push(image.as_str());
         docker(&run);
         let address = docker(&[
@@ -156,6 +159,12 @@ impl Drop for Server {
             .args(["rm", "--force", &self.name])
             .output();
     }
+}
+
+fn shared_image() -> String {
+    let shared = std::env::var("KXED_TEST_TASK_DATABASE_CONTAINER")
+        .expect("KXED_TEST_TASK_DATABASE_CONTAINER must name the round's database container");
+    docker(&["inspect", "--format", "{{.Config.Image}}", &shared])
 }
 
 fn docker(args: &[&str]) -> String {

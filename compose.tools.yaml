@@ -41,3 +41,24 @@ services:
         COPY --from=build /usr/local/lib/faketime /usr/local/lib/faketime
         RUN mkdir -p /var/lib/faketime && echo +0 > /var/lib/faketime/offset && chmod 644 /var/lib/faketime/offset
         ENV LD_PRELOAD=/usr/local/lib/faketime/libfaketimeMT.so.1 FAKETIME_TIMESTAMP_FILE=/var/lib/faketime/offset FAKETIME_NO_CACHE=1 FAKETIME_DONT_FAKE_MONOTONIC=1
+
+  # tidb-server 是静态链接的 Go 程序，时间走 vDSO，libfaketime 无效：构建时改掉 vDSO 符号名让 Go 回退到真实 clock_gettime 系统调用，
+  # 启动器用 seccomp user notification 截获 CLOCK_REALTIME 并加上偏移文件里的秒数，monotonic 时钟照常放行。
+  tidb-faketime:
+    profiles: ["tools"]
+    image: kxed-test-tidb-faketime:local
+    build:
+      context: tools/tidb-faketime
+      dockerfile_inline: |
+        FROM ${KXED_SERVICES_REGISTRY:-docker.io}/pingcap/tidb:v8.5.8 AS build
+        RUN dnf install -y gcc glibc-devel
+        COPY faketime.c /src/faketime.c
+        RUN gcc -O2 -o /faketime-go /src/faketime.c
+        RUN LC_ALL=C sed 's/__kernel_clock_gettime/__kernel_clock_gettimf/g; s/__vdso_clock_gettime/__vdso_clock_gettimf/g' /tidb-server > /tidb-server.patched && chmod +x /tidb-server.patched
+        FROM ${KXED_SERVICES_REGISTRY:-docker.io}/pingcap/tidb:v8.5.8
+        COPY --from=build /tidb-server.patched /tidb-server
+        COPY --from=build /faketime-go /usr/local/bin/faketime-go
+        RUN mkdir -p /var/lib/faketime && echo +0 > /var/lib/faketime/offset && chmod 644 /var/lib/faketime/offset
+        ENV FAKETIME_TIMESTAMP_FILE=/var/lib/faketime/offset
+        ENTRYPOINT ["/usr/local/bin/faketime-go", "/tidb-server"]
+        CMD ["--lease=3s"]

@@ -63,7 +63,7 @@ const CELLS: [Cell; 5] = [
         sql: Kind::Tidb,
         kv: Kind::Redis,
         tasks_on_sql: true,
-        fly: false,
+        fly: true,
     },
     Cell {
         name: "redis",

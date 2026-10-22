@@ -69,18 +69,20 @@ async fn an_overage_connection_with_an_abandoned_write_frees_the_pool_slot() {
 }
 
 /// 用过一次、干净地空闲在池里的唯一连接，返回后服务端已黑洞。MySQL 轮次确认连接走 TLS（官方镜像默认开启，sqlx 默认 preferred），
-/// 并调大会话 `wait_timeout`：服务端到期主动断开时，挂在读上的关闭也会读到 EOF 返回，掩盖缺陷。
+/// MySQL 与 TiDB 轮次调大会话 `wait_timeout`：服务端到期主动断开时，挂在读上的关闭也会读到 EOF 返回，掩盖缺陷。
 async fn idle_on_a_blackholed_server(
     engine: Engine,
     tune: impl Fn(&mut ConnectOptions) + Clone,
 ) -> (Server, DatabaseConnection, Instant) {
     let server = Server::start(engine);
     let database = server.pool(tune).await;
-    if engine == Engine::MySql {
+    if engine != Engine::Postgres {
         database
             .execute_unprepared("SET SESSION wait_timeout = 3600")
             .await
             .unwrap();
+    }
+    if engine == Engine::MySql {
         let cipher =
             Statement::from_string(DbBackend::MySql, "SHOW SESSION STATUS LIKE 'Ssl_cipher'");
         let row = database.query_one_raw(cipher).await.unwrap().unwrap();

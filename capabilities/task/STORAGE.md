@@ -333,6 +333,8 @@ TiDB 使用 MySQL 协议、`storage-mysql` feature 和 `mysql://` URL。SeaORM �
 
 `FOR UPDATE` 只在悲观事务模式下读取时加锁，所以 `tidb_txn_mode` 不是 `pessimistic` 时，存储返回 `InvalidConfig`。TiDB 默认使用悲观模式。领取租期使用 TiDB server 的时钟，多个 TiDB server 须由 NTP 同步。TiDB Cloud 使用同一个 URL 形式，加 `ssl-mode=VERIFY_IDENTITY` 校验服务端证书；Dedicated 集群另加 `ssl-ca=<CA 文件路径>`。单行受 TiDB `txn-entry-size-limit`（默认 6 MiB）限制。Task 输入信封上限是 131072 字节，编码结果上限低于 `MAX_REMOTE_ENCODED_BYTES`（63 KiB），一行记录远低于这个限制。
 
+TiDB 的语句编译耗时不是常数：同一 TiDB 上其他会话大量执行 DDL（schema 版本十几秒内升高约 800）、主机 CPU 饱和时，同一秒内各 namespace 的语句 Compile_time 都曾达到 0.3s 到 0.94s，其中一次续租 UPDATE 为 0.53s，执行本身只有几毫秒。用慢日志（`tidb_slow_log_threshold` 50ms，`information_schema.slow_query` 的 `Compile_time`）在单机 unistore 上复测：8 个会话循环建库、建表、加索引、加列与删库（约每秒数十次 DDL），同时以每秒约 10 次发出续租形状的 UPDATE，80s 内续租的 `Compile_time` 最大 0.041s；把 TiDB 容器限制到 0.3 个 CPU 再测 40s，最大 0.073s。没有复现 0.5s 以上的编译，触发条件记为同一时刻整台 TiDB 的编译被拖慢（DDL 密集与 CPU 争用同时出现），不是续租语句本身的计划问题。因此 TiDB 上 `control_timeout`（续租单次期限）不得低于 1s（缺省值），亚秒的 `control_timeout` 不保证续租在期限内确认，要求续租必须在一个 `control_timeout` 内确认的场景（例如用例里的 400ms 期限）需要把租期放大到能容纳连续数次未确认；生产缺省租期 30s 与 `control_timeout` 1s 可容约 20s 连续未确认，不受影响。
+
 SQLite 把 LIMIT 写成字面量，因为绑定的 LIMIT 参数每次换值都会让缓存语句重新 prepare。PostgreSQL 与 MySQL 绑定 LIMIT 参数。
 
 声明过滤与 Cron 扫描的排除条件按平衡树组合，表达式深度随条数对数增长，1024 个声明或 1024 条排除都在 SQLite 的 `SQLITE_MAX_EXPR_DEPTH`（1000）以内。领取窗口的 8 个分支各绑定一次全部声明，声明上限 `MAX_STORE_DECLARATIONS`（1024）让单条语句约 2.5 万个绑定参数，低于 SQLite 3.32 起的 32766 与 PostgreSQL、MySQL 的 65535；声明之外的命名空间、游标与 child 排除条件另有余量，编译期断言保证分支数乘声明上限不超过 SQLite 上限减 4096。
@@ -529,7 +531,9 @@ PostgreSQL 与 TiDB 的代价是每次带期限的接纳多出 BEGIN 与 COMMIT 
 
 租约有效期为 1 毫秒到 24 小时。有效期判断使用数据库时间，SQL 语句不把进程本机时间用于租约有效性判断。持有者只按本机单调时钟记本地期限，因此租约协议依赖存储时钟单调、不跳变。存储时钟（数据库服务器，或 Redis/Valkey 主节点的 `TIME`）向前跳过剩余租期时，全部在跑的租约同时过期，其他进程以新 generation 接管并按接管计一次 attempt；原 owner 的 handler 继续运行到下一次续租返回 Lost，重叠至多约三分之一个租期，它的终态提交被 fence 拒绝，重复执行仍在至少一次语义之内，但每次跳变消耗一次接管额度，多次跳变可使任务结算为 `Lost`。时钟向后跳会让崩溃 owner 的租约晚同样时长才被回收。存储主机与主从切换目标须由 NTP 以 slew 方式同步，不做 step 校时；跳变由 `kxed_task_storage_clock_jump_total{direction}` 与 `kxed_task_storage_clock_offset_seconds` 暴露，采样方式见 [TaskService 接入](#taskservice-接入)一节的存储时钟说明。数据库时钟写成无关联标量子查询，每条语句只求值一次。PostgreSQL 的时钟来自 VOLATILE 函数 `clock_timestamp()`，只有写成这种子查询才能界定索引范围。
 
-存储时钟跳变的行为由 `server_clock` 用例在真实服务器上证明：用例起一个带 libfaketime 的专用 PostgreSQL 或 MySQL 容器，运行中改写偏移文件让服务器墙钟跳变，单调时钟不受影响。偏移文件经临时文件加 rename 原子替换：libfaketime 每次取时间都重读该文件，读到截断后的空文件会让数据库进程直接退出。
+存储时钟跳变的行为由 `server_clock` 用例在真实服务器上证明：用例起一个带时钟偏移的专用 PostgreSQL、MySQL 或 TiDB 容器，运行中改写偏移文件让服务器墙钟跳变，单调时钟不受影响。PostgreSQL 与 MySQL 镜像用 libfaketime 读偏移文件；偏移文件经临时文件加 rename 原子替换：libfaketime 每次取时间都重读该文件，读到截断后的空文件会让数据库进程直接退出。
+
+tidb-server 是静态链接的 Go 程序，时间经 vDSO 取得、不经 libc，libfaketime 对它无效。`tidb-faketime` 镜像（`compose.tools.yaml`）在构建时把 tidb-server 里的 vDSO 符号名改成不存在的名字，Go 运行时因此回退到真实的 `clock_gettime` 系统调用；启动器 `faketime-go` 用 seccomp user notification 截获 `CLOCK_REALTIME` 的调用，写回加上偏移文件秒数的时间，`CLOCK_MONOTONIC` 放行。偏移文件格式、原子替换与其他两个镜像相同。TiDB 另有一处与时钟相关的行为：schema 有效期按本机墙钟计，墙钟前跳超过 `--lease`（默认 45s）后，到下一次 schema 重载之前写事务提交返回 8027「Information schema is out of date」，存储按 `Unavailable` 处理，重载完成后自动恢复，默认 lease 下实测约 20s；`tidb-faketime` 镜像默认 `--lease=3s` 缩短这段不可用，`jump` 在存储时钟越过跳变量后再等一次写入成功才断言。生产的 TiDB 前跳时钟后，领取、续租与结算在这段时间内按 `Unavailable` 退避，不丢记录。
 
 | 用例 | 跳变 | 断言 |
 | --- | --- | --- |
@@ -537,7 +541,7 @@ PostgreSQL 与 TiDB 的代价是每次带期限的接纳多出 BEGIN 与 COMMIT 
 | `a_backward_jump_neither_takes_over_early_nor_repeats_cron` | 向后 | 不提前接管，Cron 不重复触发已提交的 occurrence |
 | `a_forward_jump_past_the_result_ttl_reads_gone_then_not_found` | 向前越过结果保留期 | 结果先读成 410 `task_result_expired`，回收后读成 404 |
 
-这组用例由 `cargo xtask services rounds --only task-sql-clock` 在 PostgreSQL 与 MySQL 上运行。TiDB 的租期取 TiDB server 的时钟，没有可注入偏移的镜像，跳变行为记 UNKNOWN，见 [已知问题](../../docs/KNOWN-ISSUES.md)。
+这组用例由 `cargo xtask services rounds --only task-sql-clock` 在 PostgreSQL、MySQL 与 TiDB 上运行（`--sql pg|mysql|tidb`），TiDB 的租期取 TiDB server 的时钟。
 
 调用方必须持续续租，在无法确认有效租约时停止该次执行，并在正常交接时调用 `release`。租约超时允许其他执行者接管；返回 `false` 表示调用方已经没有修改该记录的权限。没有 owner 的记录只能是 `Scheduled` 或 `Queued`：`release` 让等待重试的 `Scheduled` 保持不变，其余状态回到 `Queued`；领取把这两种状态改为 `Running`，接管过期租约时保留 root 当前的图阶段；`open_graph` 每次打开都把 root 状态恢复为图阶段对应的 `Mapping`、`WaitingChildren` 或 `Reducing`，两种后端一致。runtime 在 mapper 与 reducer 运行前、mapper 检查点之后对 root 调用 `checkpoint` 记录或清除接管计数用的 started，`status` 取 root 当前阶段对应的状态，因此存储必须接受这三种非终态。存储原子条件写保护终态，不保证外部副作用只发生一次；业务使用稳定业务键、事务或外部系统的幂等能力处理重复执行。
 

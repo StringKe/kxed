@@ -114,7 +114,7 @@ async fn a_delivery_interrupted_by_a_crash_runs_after_restart() {
 
 /// 停掉轮次的数据库容器；TiDB 轮次没有容器变量，轮次命令不选这条。
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-#[ignore = "needs KXED_TEST_TASK_DATABASE_URL and KXED_TEST_TASK_DATABASE_CONTAINER from cargo xtask services rounds --sql <pg|mysql> --only event-durable"]
+#[ignore = "needs KXED_TEST_TASK_DATABASE_URL and KXED_TEST_TASK_DATABASE_CONTAINER from cargo xtask services rounds --sql <pg|mysql|tidb> --only event-durable"]
 async fn outage_ends_in_503_or_504_and_a_keyed_resend_delivers_once() {
     let container = Container::from_env("KXED_TEST_TASK_DATABASE_CONTAINER");
     storage_outage_ends_in_503_or_504_and_a_keyed_resend_delivers_once(sql(), container).await;

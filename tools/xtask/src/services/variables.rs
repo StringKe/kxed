@@ -1,5 +1,7 @@
 use super::{Bench, Kv, Round, Sql, S3};
-use super::{FAKETIME_IMAGE, MYSQL_FAKETIME_IMAGE, NETFILTER_IMAGE, PG_FAKETIME_IMAGE};
+use super::{
+    FAKETIME_IMAGE, MYSQL_FAKETIME_IMAGE, NETFILTER_IMAGE, PG_FAKETIME_IMAGE, TIDB_FAKETIME_IMAGE,
+};
 use anyhow::{bail, Result};
 use std::collections::BTreeMap;
 
@@ -129,7 +131,7 @@ pub(super) fn variables(round: &Round, secrets: &Secrets) -> Vec<(&'static str, 
             "KXED_TEST_TASK_DATABASE_CONTAINER",
             "kxed-test-mysql".into(),
         )),
-        Sql::Tidb => {}
+        Sql::Tidb => out.push(("KXED_TEST_TASK_DATABASE_CONTAINER", "kxed-test-tidb".into())),
     }
     let dialect = match round.sql {
         Sql::Pg => "Postgres",
@@ -180,6 +182,7 @@ pub(super) fn variables(round: &Round, secrets: &Secrets) -> Vec<(&'static str, 
             "KXED_TEST_MYSQL_FAKETIME_IMAGE",
             MYSQL_FAKETIME_IMAGE.into(),
         ),
+        ("KXED_TEST_TIDB_FAKETIME_IMAGE", TIDB_FAKETIME_IMAGE.into()),
         (
             "KXED_TEST_SEARCH_ELASTICSEARCH_URL",
             "http://127.0.0.1:25920".into(),

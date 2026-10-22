@@ -12,7 +12,6 @@ const SQL: &[Target] = &[
     Target::Sql(Sql::Mysql),
     Target::Sql(Sql::Tidb),
 ];
-const PG_MYSQL: &[Target] = &[Target::Sql(Sql::Pg), Target::Sql(Sql::Mysql)];
 const PG: &[Target] = &[Target::Sql(Sql::Pg)];
 const KV: &[Target] = &[Target::Kv(Kv::Redis), Target::Kv(Kv::Valkey)];
 const SQL_KV: &[Target] = &[
@@ -24,7 +23,7 @@ const SQL_KV: &[Target] = &[
 ];
 const OBJECT_STORE: &[Target] = &[Target::S3(S3::Rustfs)];
 pub(crate) const IMAGE_BUILD: &str =
-    "docker compose --profile tools build netfilter valkey-faketime postgres-faketime mysql-faketime";
+    "docker compose --profile tools build netfilter valkey-faketime postgres-faketime mysql-faketime tidb-faketime";
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Target {
@@ -56,15 +55,15 @@ pub(super) struct Spec {
 /// 轮次的唯一来源；session、redis 与 security-shared 不读 SQL 变量，挂在 `--sql pg` 下各跑一次。
 pub(super) const ROUNDS: &[Spec] = &[
     spec("task-sql", SQL, true),
-    spec("task-sql-pause", PG_MYSQL, true),
-    spec("task-sql-clock", PG_MYSQL, true),
-    spec("task-sql-blackhole", PG_MYSQL, true),
-    spec("resident-sql", PG_MYSQL, true),
+    spec("task-sql-pause", SQL, true),
+    spec("task-sql-clock", SQL, true),
+    spec("task-sql-blackhole", SQL, true),
+    spec("resident-sql", SQL, true),
     spec("seaorm", SQL, true),
     spec("seaorm-replica", PG, true),
     spec("auth", SQL, true),
-    spec("auth-sql-pause", PG_MYSQL, true),
-    spec("auth-sql-blackhole", PG_MYSQL, true),
+    spec("auth-sql-pause", SQL, true),
+    spec("auth-sql-blackhole", SQL, true),
     spec("fly", SQL, true),
     spec("session-sql", SQL, true),
     spec("search-db", SQL, true),

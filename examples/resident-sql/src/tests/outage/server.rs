@@ -9,16 +9,18 @@ use std::time::Instant;
 pub(super) enum Engine {
     Postgres,
     MySql,
+    Tidb,
 }
 
 impl Engine {
     pub(super) fn of_round() -> Self {
         let url = std::env::var("KXED_TEST_TASK_DATABASE_URL")
-            .expect("KXED_TEST_TASK_DATABASE_URL must name the PostgreSQL or MySQL round");
+            .expect("KXED_TEST_TASK_DATABASE_URL must name the PostgreSQL, MySQL or TiDB round");
         match url.split(':').next() {
             Some("postgres" | "postgresql") => Self::Postgres,
+            Some("mysql") if shared_image().contains("pingcap/tidb") => Self::Tidb,
             Some("mysql") => Self::MySql,
-            other => panic!("resident-sql outages need PostgreSQL or MySQL, got {other:?}"),
+            other => panic!("resident-sql outages need PostgreSQL, MySQL or TiDB, got {other:?}"),
         }
     }
 
@@ -26,13 +28,15 @@ impl Engine {
         match self {
             Self::Postgres => 5432,
             Self::MySql => 3306,
+            Self::Tidb => 4000,
         }
     }
 
-    fn environment(self) -> [&'static str; 4] {
+    fn environment(self) -> &'static [&'static str] {
         match self {
-            Self::Postgres => ["-e", "POSTGRES_PASSWORD=kxed", "-e", "POSTGRES_USER=kxed"],
-            Self::MySql => [
+            Self::Postgres => &["-e", "POSTGRES_PASSWORD=kxed", "-e", "POSTGRES_USER=kxed"],
+            Self::Tidb => &[],
+            Self::MySql => &[
                 "-e",
                 "MYSQL_ROOT_PASSWORD=kxed",
                 "-e",
@@ -50,9 +54,7 @@ pub(super) struct Server {
 
 impl Server {
     pub(super) fn start(engine: Engine) -> Self {
-        let shared = std::env::var("KXED_TEST_TASK_DATABASE_CONTAINER")
-            .expect("KXED_TEST_TASK_DATABASE_CONTAINER must name the round's database container");
-        let image = docker(&["inspect", "--format", "{{.Config.Image}}", &shared]);
+        let image = shared_image();
         let name = format!(
             "kxed-resident-sql-{}-{}",
             std::process::id(),
@@ -66,7 +68,7 @@ impl Server {
         // 不带 `--rm`：stop 之后还要 start 回来，删除由 Drop 负责。
         let mut run = vec!["run", "--detach", "--name", name.as_str()];
         run.extend(["--publish", publish.as_str()]);
-        run.extend(engine.environment());
+        run.extend(engine.environment().iter().copied());
         run.push(image.as_str());
         docker(&run);
         Self {
@@ -81,6 +83,7 @@ impl Server {
         match self.engine {
             Engine::Postgres => format!("postgres://kxed:kxed@127.0.0.1:{port}/kxed"),
             Engine::MySql => format!("mysql://root:kxed@127.0.0.1:{port}/kxed"),
+            Engine::Tidb => format!("mysql://root@127.0.0.1:{port}/test"),
         }
     }
 
@@ -126,6 +129,12 @@ impl Drop for Server {
 fn free_port() -> u16 {
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     listener.local_addr().unwrap().port()
+}
+
+fn shared_image() -> String {
+    let shared = std::env::var("KXED_TEST_TASK_DATABASE_CONTAINER")
+        .expect("KXED_TEST_TASK_DATABASE_CONTAINER must name the round's database container");
+    docker(&["inspect", "--format", "{{.Config.Image}}", &shared])
 }
 
 fn docker(args: &[&str]) -> String {

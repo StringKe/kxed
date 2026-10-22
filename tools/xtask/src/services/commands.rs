@@ -1,5 +1,8 @@
 use super::rounds::{Spec, Target};
-use super::{Kv, Sql, FAKETIME_IMAGE, MYSQL_FAKETIME_IMAGE, NETFILTER_IMAGE, PG_FAKETIME_IMAGE};
+use super::{
+    Kv, Sql, FAKETIME_IMAGE, MYSQL_FAKETIME_IMAGE, NETFILTER_IMAGE, PG_FAKETIME_IMAGE,
+    TIDB_FAKETIME_IMAGE,
+};
 
 /// 冻结、墙钟跳变与黑洞回池用例各自起停或暂停数据库容器，单独成轮；lib 里只有这几组用例读真实库变量。
 const TASK_SQL_FILTER: &str = "(binary(storage_sql) & !test(/^paused::/) & !test(/^server_clock::/) & !test(/^faults::blackholed::/) & !test(=process::worker::worker_entry)) | (kind(lib) & test(/^storage::sql::transaction::tests::/))";
@@ -67,12 +70,16 @@ pub(super) fn steps(name: &str, target: Target) -> Vec<Step> {
         ("task-sql-pause", _) => vec![cargo("test --locked -p kxed-task --all-features --test storage_sql paused:: -- --include-ignored")],
         // 用例按引擎自起 libfaketime 库容器，不读轮次的共享库；只跑与本轮后端同引擎的一组。
         ("task-sql-clock", Target::Sql(sql)) => {
-            let engine = if sql == Sql::Pg { "postgres" } else { "mysql" };
+            let engine = match sql {
+                Sql::Pg => "postgres",
+                Sql::Mysql => "mysql",
+                Sql::Tidb => "tidb",
+            };
             let mut step = cargo(STORAGE_SQL_NEXTEST);
             step.args.push(format!("binary(storage_sql) & test(/^server_clock::{engine}::/)"));
             vec![step]
         }
-        // 用例按轮次库容器的镜像自起专用库再加 iptables 黑洞，TiDB 轮次没有对应的数据库容器。
+        // 用例按轮次库容器的镜像自起专用库再加 iptables 黑洞。
         ("task-sql-blackhole", _) => {
             let mut step = cargo(STORAGE_SQL_NEXTEST);
             step.args.push("binary(storage_sql) & test(/^faults::blackholed::/)".into());
@@ -129,14 +136,11 @@ pub(super) fn steps(name: &str, target: Target) -> Vec<Step> {
             cargo(CLI_EXCLUSIVE_REDIS_TEST),
             cargo("test --locked -p kxed-plugin-cache --features storage-redis --lib --test redis -- --include-ignored --test-threads=1"),
         ],
-        // 轮次同时设置 SQL 与 Redis 变量，按用例名选族；中断用例停掉轮次存储容器，单独一步串行跑，TiDB 没有容器变量不跑。
-        ("event-durable", Target::Sql(sql)) => {
-            let mut steps = vec![event_durable("test(/^durable_event::backends::sql::/) & !test(/::outage_/)")];
-            if sql != Sql::Tidb {
-                steps.push(event_durable("test(/^durable_event::backends::sql::outage_/)"));
-            }
-            steps
-        }
+        // 轮次同时设置 SQL 与 Redis 变量，按用例名选族；中断用例停掉轮次存储容器，单独一步串行跑。
+        ("event-durable", Target::Sql(_)) => vec![
+            event_durable("test(/^durable_event::backends::sql::/) & !test(/::outage_/)"),
+            event_durable("test(/^durable_event::backends::sql::outage_/)"),
+        ],
         ("event-durable", Target::Kv(_)) => vec![
             step("docker", TASK_KV_UP),
             event_durable("test(/^durable_event::backends::redis::/) & !test(/::outage_/)"),
@@ -183,6 +187,7 @@ pub(super) fn teardown(name: &str, target: Target) -> Vec<Step> {
         // 中断用例被 nextest 超时杀掉时 Drop 不执行，容器会停在 stopped；对运行中的容器 docker start 没有副作用。
         ("event-durable", Target::Sql(Sql::Pg)) => vec![step("docker", "start kxed-test-pg")],
         ("event-durable", Target::Sql(Sql::Mysql)) => vec![step("docker", "start kxed-test-mysql")],
+        ("event-durable", Target::Sql(Sql::Tidb)) => vec![step("docker", "start kxed-test-tidb")],
         ("event-durable", Target::Kv(Kv::Redis)) => {
             vec![step("docker", "start kxed-task-test-redis")]
         }
@@ -201,7 +206,8 @@ pub(super) fn required_images(name: &str, target: Target) -> &'static [&'static 
         ("resident-sql", _) => &[NETFILTER_IMAGE],
         ("auth-sql-blackhole", _) => &[NETFILTER_IMAGE],
         ("task-sql-clock", Target::Sql(Sql::Pg)) => &[PG_FAKETIME_IMAGE],
-        ("task-sql-clock", _) => &[MYSQL_FAKETIME_IMAGE],
+        ("task-sql-clock", Target::Sql(Sql::Mysql)) => &[MYSQL_FAKETIME_IMAGE],
+        ("task-sql-clock", _) => &[TIDB_FAKETIME_IMAGE],
         _ => &[],
     }
 }

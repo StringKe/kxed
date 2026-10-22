@@ -1266,6 +1266,7 @@
 
 ### 仓库
 
+- `services rounds` 的 `task-sql-pause`、`task-sql-clock`、`task-sql-blackhole`、`resident-sql`、`auth-sql-pause`、`auth-sql-blackhole` 与 `event-durable` 的 `outage_` 一步加 TiDB 目标，`db-outage` 的 tidb 格子加 fly-tenant 一段；`compose.tools.yaml` 新增 `tidb-faketime` 镜像（改 vDSO 符号名加 seccomp 注入 `CLOCK_REALTIME` 偏移，机制见 [Task 存储合同](capabilities/task/STORAGE.md)），TiDB 下续租期限的下限写入同一文件；`activation` 用例记录领取计数并放大到期余量；sqlx-core 补丁的回归判据已在原版上验证，见 [记录](docs/verification/2026-10-22-359ed484-sql-backend-rounds.md)。
 - 对象存储本机目录加三条故障用例（`plugins/object-store/tests/integration/local_dir_faults.rs`）：运行中目录改成只读、2 MiB 磁盘镜像写满（macOS `hdiutil`，不需要 root）与上传途中请求体出错，断言 503 `object_store_unavailable`、不等满 `timeout` 且目录里不留对象与暂存文件。见 [故障矩阵](docs/FAULT-MATRIX.md#对象存储上传)。
 - `cargo xtask code-shape` 通过时另列出 340 到 350 行的代码文件，只作提示，不改退出码，见 [仓库规则](CONTRIBUTING.md#仓库规则)。
 - `docs-check` 的 `fault_matrix` 规则对首列与 PASS 格点名的用例做 `git diff`：行内代码是已跟踪文件的路径、或是至少含两个下划线且能在已跟踪 Rust 文件里找到 `fn` 定义的用例名时，该文件在所链 revision 之后有提交改动，这一格 FAIL；点名的用例名找不到定义，或以 `.rs` 结尾却不是从仓库根写起的已跟踪路径，这一格同样 FAIL。规则见 [故障矩阵](docs/FAULT-MATRIX.md)。

@@ -6,6 +6,7 @@ use container::{Engine, FakeClockDatabase};
 use kxed_core::AppErr;
 use kxed_task::storage::{CronScan, CronStore, SqlTaskStore, TaskClaim, TaskStore};
 use kxed_task::{TaskLookupError, TaskOutcome, TaskStatus};
+use sea_orm::ConnectionTrait;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -27,11 +28,22 @@ async fn start(engine: Engine) -> (FakeClockDatabase, DatabaseFixture, SqlTaskSt
     let server = FakeClockDatabase::start(engine).await;
     let fixture = DatabaseFixture::at(server.url.clone(), tempfile::tempdir().unwrap()).await;
     let other = fixture.reconnect().await;
+    fixture
+        .database
+        .execute_unprepared("CREATE TABLE IF NOT EXISTS kxed_clock_probe (n BIGINT)")
+        .await
+        .unwrap();
     (server, fixture, other)
 }
 
 /// 跳变经存储时钟可见之后才断言，偏移文件的写入与服务器读取之间没有顺序保证。
-async fn jump(server: &FakeClockDatabase, store: &SqlTaskStore, offset_secs: i64) {
+/// TiDB 的 schema 有效期按本机墙钟计，前跳超过 lease 后到下一次 schema 重载之前写事务提交返回 8027，所以再等一次写入成功才继续。
+async fn jump(
+    server: &FakeClockDatabase,
+    fixture: &DatabaseFixture,
+    store: &SqlTaskStore,
+    offset_secs: i64,
+) {
     let before = store.clock().await.unwrap();
     let moved = server.jump_to(offset_secs) * 1_000 / 2;
     until_async(async || {
@@ -46,6 +58,11 @@ async fn jump(server: &FakeClockDatabase, store: &SqlTaskStore, offset_secs: i64
         }
     })
     .await;
+    until_async(async || {
+        let probe = "INSERT INTO kxed_clock_probe (n) VALUES (1)";
+        fixture.database.execute_unprepared(probe).await.is_ok()
+    })
+    .await;
 }
 
 /// 服务器墙钟前跳越过租期：另一个 owner 恰好接管一次，旧 owner 的续租与结算都被 generation 拒绝。
@@ -56,7 +73,7 @@ async fn a_forward_jump_past_the_lease_hands_over_exactly_once(engine: Engine) {
     let old = fixture.store.claim(leased(1)).await.unwrap();
     let old = old[0].lease.unwrap();
     assert!(other.claim(leased(2)).await.unwrap().is_empty());
-    jump(&server, &other, 2 * LEASE.as_secs() as i64).await;
+    jump(&server, &fixture, &other, 2 * LEASE.as_secs() as i64).await;
     let taken = other.claim(leased(2)).await.unwrap();
     assert_eq!(taken.len(), 1);
     let new = taken[0].lease.unwrap();
@@ -88,7 +105,7 @@ async fn a_backward_jump_neither_takes_over_early_nor_repeats_cron(engine: Engin
     fixture.store.admit(admission()).await.unwrap();
     let held = fixture.store.claim(leased(1)).await.unwrap();
     let held = held[0].lease.unwrap();
-    jump(&server, &other, -3_600).await;
+    jump(&server, &fixture, &other, -3_600).await;
     assert!(other.claim(leased(2)).await.unwrap().is_empty());
     assert!(fixture.store.renew(held, LEASE).await.unwrap());
     assert!(other.claim(leased(2)).await.unwrap().is_empty());
@@ -124,7 +141,7 @@ async fn a_forward_jump_past_the_result_ttl_reads_gone_then_not_found(engine: En
         .unwrap();
     assert!(matches!(outcome.as_ref(), TaskOutcome::Succeeded(_)));
     let ttl = RESULT_TTL.as_secs() as i64;
-    jump(&server, &other, ttl + 100).await;
+    jump(&server, &fixture, &other, ttl + 100).await;
     let lookup = host
         .service
         .lookup_task::<Probe>(handle.id())
@@ -133,7 +150,7 @@ async fn a_forward_jump_past_the_result_ttl_reads_gone_then_not_found(engine: En
     assert!(matches!(lookup, TaskLookupError::Expired), "{lookup:?}");
     assert_eq!(status_of(lookup), 410);
     assert_eq!(other.prune(PRUNE_LIMIT, RESULT_TTL).await.unwrap(), 0);
-    jump(&server, &other, ttl * 2 + 100).await;
+    jump(&server, &fixture, &other, ttl * 2 + 100).await;
     until_async(async || {
         other.prune(PRUNE_LIMIT, RESULT_TTL).await.unwrap();
         matches!(
@@ -172,6 +189,10 @@ clock_cases! {
         a_backward_jump_neither_takes_over_early_nor_repeats_cron,
         a_forward_jump_past_the_result_ttl_reads_gone_then_not_found;
     mysql (Mysql, "requires KXED_TEST_MYSQL_FAKETIME_IMAGE"):
+        a_forward_jump_past_the_lease_hands_over_exactly_once,
+        a_backward_jump_neither_takes_over_early_nor_repeats_cron,
+        a_forward_jump_past_the_result_ttl_reads_gone_then_not_found;
+    tidb (Tidb, "requires KXED_TEST_TIDB_FAKETIME_IMAGE"):
         a_forward_jump_past_the_lease_hands_over_exactly_once,
         a_backward_jump_neither_takes_over_early_nor_repeats_cron,
         a_forward_jump_past_the_result_ttl_reads_gone_then_not_found;

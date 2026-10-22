@@ -18,6 +18,7 @@ const NETFILTER_IMAGE: &str = "kxed-test-netfilter:local";
 const FAKETIME_IMAGE: &str = "kxed-test-valkey-faketime:local";
 const PG_FAKETIME_IMAGE: &str = "kxed-test-postgres-faketime:local";
 const MYSQL_FAKETIME_IMAGE: &str = "kxed-test-mysql-faketime:local";
+const TIDB_FAKETIME_IMAGE: &str = "kxed-test-tidb-faketime:local";
 
 pub(crate) fn run(args: Vec<String>) -> Result<()> {
     let mut args = args.into_iter();
