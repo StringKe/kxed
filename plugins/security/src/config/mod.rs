@@ -18,7 +18,9 @@ use serde_json::{json, Value};
 const MAX_HEADER_BYTES: usize = 8_192;
 const MAX_TRUSTED_HOSTS: usize = 64;
 
+/// 只经配置加载构造（`ctx.config::<SecurityConfig>()?` 或 `ConfigRepository::config`），新增配置键不破坏读字段的代码。
 #[derive(Clone, Deserialize)]
+#[non_exhaustive]
 pub struct SecurityConfig {
     pub max_body_bytes: usize,
     pub rate_limit: RateLimitConfig,
@@ -33,6 +35,7 @@ pub struct SecurityConfig {
 
 /// 明文请求的 GET 与 HEAD 308 到 `https://` 同路径，其余方法 400；可信代理的 `X-Forwarded-Proto` 决定请求是否已是 HTTPS。
 #[derive(Clone, Deserialize)]
+#[non_exhaustive]
 pub struct HttpsRedirectConfig {
     pub enabled: bool,
 }

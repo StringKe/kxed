@@ -6,6 +6,7 @@
 
 ### 破坏性变化
 
+- `kxed_plugin_security::SecurityConfig` 新增公开字段 `trusted_hosts` 与 `https_redirect`，它与新增的 `HttpsRedirectConfig` 都加上 `#[non_exhaustive]`，其他 crate 不能再用结构体字面量构造它们，改从配置加载。见 [security-config-non-exhaustive](docs/UPGRADING.md#security-config-non-exhaustive)。
 - Livecell 的框架 effect kind 加入事件中途追加片段的 `append` 与列表差量的 `stream_insert`、`stream_delete`：`Effect::custom` 用这三个 kind 时返回 `ProtocolError::ReservedEffectKind`；N>1 滚动升级期间旧版本节点按无法解码拒绝这三种 relay 帧。见 [livecell-reserved-effect-kinds](docs/UPGRADING.md#livecell-reserved-effect-kinds)。
 - SSE 与流式 gRPC 的按来源连接配额改按与 `ClientIp` 相同的地址计：`security.trusted_proxy.policy = "forwarded_headers"` 时 host 准入层按同一组可信代理网段还原客户端，代理后的每个客户端各占一份 `max_per_source`，`exempt_sources` 按还原后的地址判定。见 [long-response-client-ip](docs/UPGRADING.md#long-response-client-ip)。
 - Task 执行信封格式由 5 升到 6，用来记下 `RetryPolicy::steps` 的退避表：上一版 binary 读不懂新记录，升级与回退都要先让在途 Task 跑完再整批替换；前一个格式 5 照常读出，格式 4 的残留记录按读不懂的格式处理；没有退避表的策略编码不变，幂等指纹与 Cron 计划 id 不变；信封容量余量多 241 字节，Map 与 MapReduce 声明的协调内存预算多 482 字节，`tasks.map.total_bytes` 贴着预算配置的应用要调大，否则提交返回 `TooLarge`。见 [task-retry-steps](docs/UPGRADING.md#task-retry-steps)。
