@@ -1,4 +1,4 @@
-use super::glossary_coverage::{check, exported_types, is_root};
+use super::glossary_coverage::{check, declared_files, exported_types, is_root};
 use super::Tracked;
 
 const LIB: &str = "mod config;\nmod plugin;\npub mod testing;\n\n/// 说明\npub use config::{CacheConfig, MAX_KEY_BYTES};\npub use plugin::{\n    CacheCapability,\n    CachePlugin as Plugin,\n    cache_key,\n};\n#[doc(hidden)]\npub use plugin::HiddenThing;\n#[cfg(any(\n    feature = \"a\",\n    feature = \"b\"\n))]\npub use crate::ctx::AppCtxCache as _;\npub use bytes::Bytes;\npub use kxed_core::Json;\npub use kxed_livecell::*;\npub use kxed_core::{key_of, AppErr as __AppErr};\npub mod __private {\n    pub use inner::Indented;\n}\npub(crate) use config::Private;\npub use testing::FakeCache;\n";
@@ -124,5 +124,49 @@ fn crate_roots_are_the_prelude_and_lib_files_next_to_a_manifest() {
             "plugins/cache/src/lib.rs",
             "plugins/livecell/sdui/src/lib.rs"
         ]
+    );
+}
+
+#[test]
+fn declared_modules_follow_file_modules_but_not_hidden_private_or_inline_ones() {
+    let tracked = Tracked::new(
+        [
+            "crates/kxed/src/lib.rs",
+            "crates/kxed/src/plugin/mod.rs",
+            "crates/kxed/src/logging/mod.rs",
+            "crates/kxed/src/limits.rs",
+            "crates/kxed/src/internals.rs",
+            "crates/kxed/src/hidden.rs",
+            "crates/kxed/src/private.rs",
+            "crates/kxed/src/app/mod.rs",
+            "crates/kxed/src/app/builder.rs",
+        ]
+        .map(str::to_owned),
+    );
+    let lib = "mod private;\npub mod plugin;\npub mod logging;\n#[doc(hidden)]\npub mod hidden;\npub mod __internals;\npub mod limits;\npub mod http {\n    pub mod inline;\n}\npub mod missing;\n";
+    assert_eq!(
+        declared_files("crates/kxed/src/lib.rs", lib, &tracked),
+        [
+            "crates/kxed/src/plugin/mod.rs",
+            "crates/kxed/src/logging/mod.rs",
+            "crates/kxed/src/limits.rs"
+        ]
+    );
+    assert_eq!(
+        declared_files("crates/kxed/src/app/mod.rs", "pub mod builder;\n", &tracked),
+        ["crates/kxed/src/app/builder.rs"]
+    );
+}
+
+#[test]
+fn a_type_exported_from_a_declared_module_file_needs_a_glossary_entry() {
+    let glossary = "| 术语 | 定义 |\n| --- | --- |\n| Plugin | 插件 |\n";
+    let sources = [(
+        "crates/core/src/plugin/mod.rs".to_owned(),
+        "mod api;\npub use api::{Plugin, PluginId};\n".to_owned(),
+    )];
+    assert_eq!(
+        check(glossary, &sources),
+        ["crates/core/src/plugin/mod.rs:2: exports `PluginId`, which docs/GLOSSARY.md does not mention; add a glossary entry for it"]
     );
 }

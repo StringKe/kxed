@@ -1,6 +1,6 @@
 //! crate 根导出的类型与 trait 是读者在代码里第一次见到的名字，要能在术语表里查到；按 `kxed::prelude`、`kxed::plugins`、facade 与 kxed-core 的根、
-//! plugins 与 capabilities 各 crate 根 `lib.rs` 的 `pub use` 逐名核对，facade 主题模块这类内联 `pub mod` 也算。`kxed-fabric` 是框架内部，
-//! 不查；`#[doc(hidden)]`、glob、外部 crate 的再导出与 `__` 开头的名字不是 kxed 定义的公开名字，也不查。
+//! plugins 与 capabilities 各 crate 根 `lib.rs` 的 `pub use` 逐名核对，facade 主题模块这类内联 `pub mod` 也算；前四个根文件里以文件声明的 `pub mod`（`kxed::plugin`、`kxed::logging` 等）同样核对，
+//! 所以 `pub use kxed_core::plugin::*` 这类 glob 指向的名字由被指向的模块文件覆盖。`kxed-fabric` 是框架内部，不查；`#[doc(hidden)]`、glob、外部 crate 的再导出与 `__` 开头的名字不是 kxed 定义的公开名字，也不查。
 
 use super::changelog_names::GLOSSARY;
 use super::prelude::{leaves, PRELUDE};
@@ -25,9 +25,46 @@ const WORKSPACE: &str = "kxed";
 pub(super) fn run(root: &Path, tracked: &Tracked) -> Result<Vec<String>> {
     let mut sources = Vec::new();
     for path in tracked.files().filter(|path| is_root(path, tracked)) {
-        sources.push((path.to_owned(), read(root, path)?));
+        let source = read(root, path)?;
+        if CRATE_ROOTS.contains(&path) {
+            for module in declared_files(path, &source, tracked) {
+                sources.push((module.clone(), read(root, &module)?));
+            }
+        }
+        sources.push((path.to_owned(), source));
     }
     Ok(check(&read(root, GLOSSARY)?, &sources))
+}
+
+/// 文件顶层以文件声明的公开模块（`pub mod x;`）对应的源文件，`#[doc(hidden)]` 与 `__` 开头的模块不算。
+pub(super) fn declared_files(path: &str, source: &str, tracked: &Tracked) -> Vec<String> {
+    let (parent, file) = path.rsplit_once('/').unwrap_or(("", path));
+    let stem = file.trim_end_matches(".rs");
+    let dir = if matches!(stem, "lib" | "mod") {
+        parent.to_owned()
+    } else {
+        format!("{parent}/{stem}")
+    };
+    let mut hidden = false;
+    let mut files = Vec::new();
+    for line in source.lines() {
+        if line.starts_with("#[") {
+            hidden |= line.contains("doc(hidden)");
+            continue;
+        }
+        let name = line
+            .strip_prefix("pub mod ")
+            .and_then(|rest| rest.strip_suffix(';'));
+        if let Some(name) = name.filter(|name| !hidden && !name.starts_with("__")) {
+            let flat = format!("{dir}/{name}.rs");
+            let nested = format!("{dir}/{name}/mod.rs");
+            files.extend([flat, nested].into_iter().find(|file| tracked.is_file(file)));
+        }
+        if !line.trim().is_empty() && !line.trim_start().starts_with("//") {
+            hidden = false;
+        }
+    }
+    files
 }
 
 /// [`CRATE_ROOTS`]，以及 plugins、capabilities 下带 `Cargo.toml` 的 crate 的 `src/lib.rs`。
