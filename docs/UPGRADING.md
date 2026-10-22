@@ -11224,7 +11224,7 @@ let grants = ctx.grants_of("admin").await?;
 
 ## seaorm-as-connection
 
-引入提交：`0e2cb22a`（2026-10-19）
+引入提交：`0e2cb22a`（2026-10-19）、Unreleased
 
 `AsConnection` 原来只用在 `audit::soft_delete`、`restore` 与 `force_delete` 上，分页、租户写入、乐观锁与 `dialect` 仍收泛型 `C: ConnectionTrait`，传 `ctx.db()?` 返回的 `Arc` 时要写 `&*db`。现在 `kxed-plugin-seaorm` 收连接的公开入口都收 `&impl AsConnection`，`Arc`、事务与迁移里的 `manager.get_connection()` 直接传引用；`AsConnection` 要求 `Sync`，并新增迁移连接 `DatabaseExecutor` 的实现。入口清单见 [SeaORM plugin 的连接句柄](../plugins/seaorm/README.md#连接句柄)。
 
@@ -11232,6 +11232,7 @@ let grants = ctx.grants_of("admin").await?;
 |---|---|
 | `PaginateJson` 的 `paginate_json`、`cursor_json`、`cursor_json_desc`，`tenant::insert_in`、`update_in`、`save_in`、`update_checked_in`、`delete_in`，`lock_version::update_checked`，`#[tenant]` 与 `#[lock_version]` 生成的方法，`dialect`、`schema_current`、`lock_for_ddl`、`fence::FencedTable::commit` 与 `testing::FactoryBuilder` 的 `create`、`create_one`，连接参数由 `&C`（`C: ConnectionTrait`）改为 `&impl AsConnection` | `&*db` 照旧能传，改写成 `&db`；自己的泛型函数收 `C: ConnectionTrait` 再转给这些入口的，改收 `&impl AsConnection` |
 | `audit::add_columns` 与 `fence::FencedTable::claim` 的连接参数改为 `&impl AsConnection<Connection: TransactionTrait>` | 同上 |
+| `kxed-plugin-search` 的 `Search::record_change`、`record_changes` 与 `record` 的连接参数由 `&C`（`C: ConnectionTrait`）改为 `&impl AsConnection` | `ctx.transaction` 闭包里的 `&*txn` 改写 `&txn`；`record::<M, _>(..)` 改为 `record::<M>(..)`，`record_changes::<C, I, K>` 去掉连接类型参数 |
 | 写了显式泛型参数的调用少了连接类型参数 | `insert_in::<A, C>(..)` 改为 `insert_in::<A>(..)`，其余入口同理 |
 | 应用自己为包装类型实现 `AsConnection` 时要满足 `Sync` | 包装的连接本身是 `Sync`，通常不用改 |
 

@@ -2,29 +2,28 @@ use super::dead_letter::{self, DeadLetter, DeadLetterReplay, MAX_REPLAY_ROWS};
 use super::import::{self, ImportOptions, ImportReport};
 use super::{outbox, status, SyncStatus};
 use crate::{IndexWriter, Search, SearchError, Searchable};
-use kxed_plugin_seaorm::sea_orm::ConnectionTrait;
+use kxed_plugin_seaorm::AsConnection;
 use std::sync::Arc;
 
 impl<E: IndexWriter> Search<E> {
     /// 在调用方的事务里登记一次变更，必须写在业务行之后：业务行的行锁让同一 key 的序号按提交顺序分配。
     /// relay 事后回读当前业务行，所以这里只记录 key，不记录内容。
-    pub async fn record_change<C: ConnectionTrait>(
+    pub async fn record_change(
         &self,
-        db: &C,
+        db: &impl AsConnection,
         index: &str,
         key: &str,
     ) -> Result<(), SearchError> {
-        outbox::record(db, &[(index.to_owned(), key.to_owned())]).await
+        outbox::record(db.as_connection(), &[(index.to_owned(), key.to_owned())]).await
     }
 
-    pub async fn record_changes<C, I, K>(
+    pub async fn record_changes<I, K>(
         &self,
-        db: &C,
+        db: &impl AsConnection,
         index: &str,
         keys: I,
     ) -> Result<(), SearchError>
     where
-        C: ConnectionTrait,
         I: IntoIterator<Item = K>,
         K: AsRef<str>,
     {
@@ -32,13 +31,13 @@ impl<E: IndexWriter> Search<E> {
             .into_iter()
             .map(|key| (index.to_owned(), key.as_ref().to_owned()))
             .collect();
-        outbox::record(db, &changes).await
+        outbox::record(db.as_connection(), &changes).await
     }
 
     /// `record_change` 的类型化写法，索引名与 key 取自 `Searchable`。
-    pub async fn record<M: Searchable, C: ConnectionTrait>(
+    pub async fn record<M: Searchable>(
         &self,
-        db: &C,
+        db: &impl AsConnection,
         model: &M::Model,
     ) -> Result<(), SearchError> {
         let key = M::key(model);

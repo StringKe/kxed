@@ -74,6 +74,28 @@ pub async fn changes_to_one_key_merge_into_one_write(fixture: &Fixture) {
     );
 }
 
+/// `transaction` 交给闭包的是 `Arc<DatabaseTransaction>`，`record` 直接收 `&txn`，与业务行同一事务提交。
+pub async fn record_takes_the_arc_transaction_of_a_replayed_transaction(fixture: &Fixture) {
+    let search = &fixture.search;
+    let id = kxed_plugin_seaorm::transaction(&fixture.db, 1, |txn| async move {
+        let model = item::ActiveModel {
+            id: Set(5),
+            title: Set("replayed".to_owned()),
+            hidden: Set(false),
+        }
+        .insert(&*txn)
+        .await?;
+        search.record::<Item>(&txn, &model).await.unwrap();
+        Ok(model.id)
+    })
+    .await
+    .unwrap();
+    assert_eq!(id, 5);
+    let report = fixture.relay().run_once().await.unwrap();
+    assert_eq!((report.claimed, report.applied), (1, 1));
+    assert_eq!(fixture.keys().await, ["5"]);
+}
+
 pub async fn removed_and_hidden_rows_sync_as_deletes(fixture: &Fixture) {
     fixture.insert(1, "one").await;
     fixture.insert(2, "two").await;
@@ -117,7 +139,7 @@ pub async fn invalid_changes_are_rejected(fixture: &Fixture) {
     ] {
         let error = fixture
             .search
-            .record_change(&*fixture.db, index, key)
+            .record_change(&fixture.db, index, key)
             .await
             .unwrap_err();
         assert!(matches!(error, SearchError::InvalidRequest(_)), "{error}");
@@ -131,7 +153,7 @@ pub async fn maximum_sized_changes_are_accepted(fixture: &Fixture) {
     let key = "k".repeat(MAX_KEY_BYTES);
     fixture
         .search
-        .record_change(&*fixture.db, &index, &key)
+        .record_change(&fixture.db, &index, &key)
         .await
         .unwrap();
     let status = fixture.search.sync_status(&index).await.unwrap();

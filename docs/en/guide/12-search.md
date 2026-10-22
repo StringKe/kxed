@@ -156,7 +156,7 @@ pub(crate) async fn archive(
     }
     .insert(&txn)
     .await?;
-    search.record::<Message, _>(&txn, &model).await?;
+    search.record::<Message>(&txn, &model).await?;
     txn.commit().await?;
     Ok((StatusCode::CREATED, Json(Archived { id: model.id })))
 }

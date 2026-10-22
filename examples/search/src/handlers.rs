@@ -51,7 +51,7 @@ pub(crate) async fn create(
         ..Default::default()
     };
     let model = row.insert(&txn).await?;
-    search.record::<Article, _>(&txn, &model).await?;
+    search.record::<Article>(&txn, &model).await?;
     txn.commit().await?;
     Ok((StatusCode::CREATED, Json(Created { id: model.id })))
 }

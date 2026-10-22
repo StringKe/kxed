@@ -78,6 +78,7 @@ scenarios!(
     "requires KXED_TEST_SEARCH_DATABASE_URL pointing to an isolated PostgreSQL, MySQL or TiDB test database";
     changes::rollback_leaves_no_outbox_rows,
     changes::changes_to_one_key_merge_into_one_write,
+    changes::record_takes_the_arc_transaction_of_a_replayed_transaction,
     changes::removed_and_hidden_rows_sync_as_deletes,
     changes::status_reports_backlog_age,
     changes::invalid_changes_are_rejected,

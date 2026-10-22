@@ -47,7 +47,7 @@ async fn record_one(db: &DatabaseConnection, search: &Search) {
     .await
     .unwrap();
     search
-        .record::<Item, _>(&transaction, &model)
+        .record::<Item>(&transaction, &model)
         .await
         .unwrap();
     transaction.commit().await.unwrap();

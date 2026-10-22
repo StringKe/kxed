@@ -185,7 +185,7 @@ async fn plugin_relay_delivers_changes_until_shutdown() {
     .await
     .unwrap();
     search
-        .record::<Item, _>(&transaction, &model)
+        .record::<Item>(&transaction, &model)
         .await
         .unwrap();
     transaction.commit().await.unwrap();

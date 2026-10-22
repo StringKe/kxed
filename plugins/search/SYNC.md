@@ -18,7 +18,7 @@
 
 ## 写入
 
-业务代码在自己的事务里调用 `Search::record_change(&txn, index, key)`、`record_changes` 或类型化的 `record::<M>(&txn, &model)`。outbox 行与业务行同一事务提交或回滚，回滚不留下 outbox 行。
+业务代码在自己的事务里调用 `Search::record_change(&txn, index, key)`、`record_changes` 或类型化的 `record::<M>(&txn, &model)`。三者的连接参数收 `&impl AsConnection`，`ctx.transaction` 交给闭包的 `Arc<DatabaseTransaction>` 与 `ctx.db()?` 的 `Arc` 直接传引用。outbox 行与业务行同一事务提交或回滚，回滚不留下 outbox 行。
 
 outbox 只记录 key，不记录内容与操作类型。relay 处理时回读当前业务行：行不存在、主键格式不符或 `Searchable::document()` 返回 `None` 都同步为删除。
 
