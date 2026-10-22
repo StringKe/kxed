@@ -2504,7 +2504,7 @@ standalone `PresenceRuntime::new` 的 shutdown 等待自有 reconcile task。调
 
 最终 Empty snapshot 对各目标独立尝试，一个对端的永久拒绝不能取消其他对端仍在期限内的发送和 Busy 重试。全部目标共用原 deadline，尝试结束后再返回错误；单个错误保留原类型，多个错误使用 `PresenceShutdownError::Multiple`。Ack 只确认待清扫状态接纳，远端旧路由的删除仍遵守 Presence reconcile 的分批清扫合同。
 
-`PeerDead` 与 `Interrupted` 不代表 membership 已判死，最终 Empty 在原 deadline 内按同一 generation/revision 重试。期限内未取得 Ack、对端仍是同一代成员且最后仍在回 `Busy`、`Overloaded` 或 `Closed` 时报告失败、不标记 drain 完成；最后一次是 `PeerDead`、`Interrupted` 或 `Timeout`（对端既没应答也没宣告离开，例如刚被 SIGKILL）时放弃该目标并写 warn，drain 照常完成，对端崩溃后立即停机的进程因此不以失败退出；重试的错误集合、退避、放弃条件和免重试的对端见 [kxed-presence](../capabilities/presence/README.md)。整批 SIGTERM 因此不会让每个进程各自撞满一遍重试预算。
+`PeerDead` 与 `Interrupted` 不代表 membership 已判死，最终 Empty 在原 deadline 内按同一 generation/revision 重试。期限内未取得 Ack、对端仍是同一代成员且最后仍在回 `Busy`、`Overloaded` 或 `Closed` 时报告失败、不标记 drain 完成；最后一次是 `PeerDead`、`Interrupted` 或 `Timeout`（对端既没应答也没宣告离开，例如刚被 SIGKILL）时放弃该目标并写 warn，drain 返回 `Ok` 但不标记完成（连接恢复后再次 drain 或 shutdown 仍补发），对端崩溃后立即停机的进程因此不以失败退出；重试的错误集合、退避、放弃条件和免重试的对端见 [kxed-presence](../capabilities/presence/README.md)。整批 SIGTERM 因此不会让每个进程各自撞满一遍重试预算。
 
 显式 `Running::shutdown()`、`Supervised::wait()`、`Supervised::shutdown()` 和 `App::run()` 是可等待、可报告错误的完整退出合同。`Running` 在 Tokio runtime 内被 Drop 时会启动同一 async shutdown；cleanup future 被 cancel 或 runtime 正在销毁时转入逆拓扑同步 emergency stop。Tokio runtime 外 Drop 直接关闭 admission、abort async task、标记排队 blocking task 取消、关闭 Transport/Fabric 并释放 App state；已经运行的 blocking closure 仍自行完成。该路径无法等待 hook 或返回聚合错误。因此服务进程和测试不得用隐式 Drop 代替显式退出。
 

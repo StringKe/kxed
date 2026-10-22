@@ -27,8 +27,10 @@ impl PresenceRuntime {
             return Ok(());
         }
         let revision = self.drain_local_bindings(deadline).await?;
-        self.send_final_empty_snapshot(revision, deadline).await?;
-        self.drained.store(true, Ordering::Release);
+        // 有对端被放弃时不标记完成：它若只是断线，连接恢复后再次 drain 或 shutdown 会补发最终 Empty。
+        if self.send_final_empty_snapshot(revision, deadline).await? == FinalEmpty::Settled {
+            self.drained.store(true, Ordering::Release);
+        }
         Ok(())
     }
 
@@ -93,7 +95,7 @@ impl PresenceRuntime {
         &self,
         revision: u64,
         deadline: TokioInstant,
-    ) -> Result<(), PresenceShutdownError> {
+    ) -> Result<FinalEmpty, PresenceShutdownError> {
         let frame = SyncFrame::Empty {
             node: self.fabric.local_id().0,
             generation: self.fabric.local_generation(),
@@ -116,14 +118,17 @@ impl PresenceRuntime {
             })
             .collect::<FuturesUnordered<_>>();
         let mut errors = Vec::new();
+        let mut outcome = FinalEmpty::Settled;
         while let Some(result) = sends.next().await {
             // 一个对端永久拒绝，不能取消其他对端仍在原预算内的快照发送和重试。
-            if let Err(error) = result {
-                errors.push(error);
+            match result {
+                Ok(FinalEmpty::Settled) => {}
+                Ok(FinalEmpty::Abandoned) => outcome = FinalEmpty::Abandoned,
+                Err(error) => errors.push(error),
             }
         }
         match errors.len() {
-            0 => Ok(()),
+            0 => Ok(outcome),
             1 => Err(errors.pop().expect("one Presence peer error")),
             _ => Err(PresenceShutdownError::Multiple(
                 errors.into_iter().map(|error| error.to_string()).collect(),
@@ -137,7 +142,7 @@ impl PresenceRuntime {
         generation: u64,
         payload: Bytes,
         deadline: TokioInstant,
-    ) -> Result<(), PresenceShutdownError> {
+    ) -> Result<FinalEmpty, PresenceShutdownError> {
         let mut retry = FrameRetry::new(peer);
         let mut unanswered = false;
         loop {
@@ -145,12 +150,12 @@ impl PresenceRuntime {
             if remaining.is_zero() {
                 // 末次退避可能一直睡到 deadline，期间对端宣告离开或换代仍算完成。
                 if self.peer_released(peer, generation) {
-                    return Ok(());
+                    return Ok(FinalEmpty::Settled);
                 }
                 if unanswered {
                     // 被 SIGKILL 或断电的对端在 membership 判死前一直如此；它若还活着，membership 移出本机时自己清掉本机路由。
                     tracing::warn!(%peer, "presence final snapshot abandoned: the peer neither acknowledged nor announced its departure before the shutdown deadline");
-                    return Ok(());
+                    return Ok(FinalEmpty::Abandoned);
                 }
                 return Err(PresenceShutdownError::FinalSnapshot(format!(
                     "peer {peer}: shutdown deadline elapsed"
@@ -166,7 +171,7 @@ impl PresenceRuntime {
                 )
                 .await;
             match result {
-                Ok(()) => return Ok(()),
+                Ok(()) => return Ok(FinalEmpty::Settled),
                 Err(AckError::Closed) if !self.fabric.is_running() => {
                     return Err(PresenceShutdownError::FinalSnapshot(format!(
                         "peer {peer}: local Fabric closed"
@@ -190,7 +195,7 @@ impl PresenceRuntime {
                     // 宣告过 Departing 或发来过本代 Empty 的对端已自行清理；被 membership 移出或换代的对端从空表重建，
                     // 移出视图时 departed 记录也一并收走，只看它会一直重试到 deadline。
                     if self.peer_released(peer, generation) {
-                        return Ok(());
+                        return Ok(FinalEmpty::Settled);
                     }
                     let remaining = deadline.saturating_duration_since(TokioInstant::now());
                     tokio::time::sleep(retry.next_delay(remaining)).await;
@@ -244,6 +249,14 @@ impl PresenceRuntime {
             task.abort();
         }
     }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum FinalEmpty {
+    /// 对端接纳了最终 Empty，或已宣告离开、被 membership 移出、换代。
+    Settled,
+    /// 到期时对端既没应答也没宣告离开，这一轮放弃它。
+    Abandoned,
 }
 
 struct AbortOnDropPresenceTask<'a> {

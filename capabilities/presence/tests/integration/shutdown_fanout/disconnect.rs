@@ -105,11 +105,13 @@ async fn disconnected_shutdown(in_flight: bool, recover_within_window: bool) {
     let outcome_matches = if recover_within_window {
         result.is_ok()
     } else {
+        // 断线的对端到期时既没应答也没宣告离开，这一轮放弃它、不算失败，但 drain 不标记完成，旧路由仍留在对端。
+        let stale = owns(&healthy, &uid, NodeId(1));
         proxy.set(Mode::Pass).await;
         let retry = source.presence.shutdown_for(Duration::from_secs(3)).await;
         // 慢侧是不守窗口、一直挂到对端恢复，由 EVENT_LIMIT 兜底。
         let honored = elapsed < geometric_midpoint(window, kxed_core::testing::EVENT_LIMIT);
-        result.is_err() && elapsed >= window && honored && retry.is_ok()
+        result.is_ok() && stale && elapsed >= window && honored && retry.is_ok()
     };
     wait_for(|| peers.iter().all(|peer| peer.fabric.session_count() == 1)).await;
     let converged = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
@@ -147,6 +149,7 @@ async fn interrupted_ack_does_not_complete_cleanup_on_a_live_member() {
     disconnected_shutdown(true, true).await;
 }
 
+/// 窗口用完时放弃断线的对端、shutdown 返回 Ok，连接恢复后再次 shutdown 补发最终 Empty，对端去掉旧路由。
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_disconnected_member_exhausts_the_window_and_cleanup_can_be_retried() {
     disconnected_shutdown(false, false).await;
