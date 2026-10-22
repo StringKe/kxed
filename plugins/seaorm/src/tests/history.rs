@@ -71,8 +71,12 @@ mod ledger {
 #[test]
 fn history_declarations_reach_the_audited_impl() {
     use crate::audit::Audited;
-    assert!(<doc::Entity as Audited>::HISTORY && <ledger::Entity as Audited>::HISTORY);
-    assert!(!<plain::Entity as Audited>::HISTORY);
+    let declared = [
+        doc::Entity::HISTORY,
+        ledger::Entity::HISTORY,
+        plain::Entity::HISTORY,
+    ];
+    assert_eq!(declared, [true, true, false]);
     assert!(matches!(
         <doc::Entity as Audited>::REDACTED,
         [doc::Column::Secret]

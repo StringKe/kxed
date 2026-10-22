@@ -157,7 +157,8 @@ fn compiles_and_runs() {
     assert_eq!(<entry::Entity as RouteBinding>::PARAM, Some("entry"));
     assert_eq!(<account::Entity as RouteBinding>::PARAM, None);
     use kxed_plugin_seaorm::audit::Audited;
-    assert!(<ledger::Entity as Audited>::HISTORY && !<account::Entity as Audited>::HISTORY);
+    let declared = [ledger::Entity::HISTORY, account::Entity::HISTORY];
+    assert_eq!(declared, [true, false]);
     assert!(matches!(
         <ledger::Entity as Audited>::REDACTED,
         [ledger::Column::AccountNumber]
