@@ -207,6 +207,7 @@ fn disk_credentials_never_reach_errors_or_debug_output() {
     );
     let invalid = repository(&[
         secret.clone(),
+        ("object_store.disks.media.s3.bucket", json!("media")),
         ("object_store.disks.media.s3.region", json!(" ")),
     ])
     .config::<ObjectStoreConfig>()

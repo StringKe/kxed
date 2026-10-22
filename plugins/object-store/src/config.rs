@@ -73,13 +73,55 @@ impl ConfigSection for S3Config {
     }
 }
 
+/// 取值与 [`ConfigSection::defaults`] 相同；serde 每次反序列化 `S3Config` 都先调用它，不能再经反序列化构造。
 fn unset() -> S3Config {
-    serde_json::from_value(S3Config::defaults()).expect("the S3 defaults deserialize")
+    S3Config {
+        bucket: String::new(),
+        region: "us-east-1".to_owned(),
+        endpoint: String::new(),
+        access_key_id: SecretString::from(""),
+        secret_access_key: SecretString::from(""),
+        allow_http: false,
+        virtual_hosted_style: false,
+        timeout: Duration::from_secs(10),
+    }
 }
 
 fn invalid(message: &str) -> ConfigError {
     ConfigError::Section {
         namespace: S3Config::NAMESPACE,
         message: message.to_string(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{unset, S3Config};
+    use kxed_core::{ConfigSection, ExposeSecret};
+
+    #[test]
+    fn the_serde_default_matches_the_section_defaults() {
+        let parsed: S3Config = serde_json::from_value(S3Config::defaults()).unwrap();
+        let unset = unset();
+        assert_eq!(
+            (&parsed.bucket, &parsed.region, &parsed.endpoint),
+            (&unset.bucket, &unset.region, &unset.endpoint)
+        );
+        assert_eq!(
+            parsed.access_key_id.expose_secret(),
+            unset.access_key_id.expose_secret()
+        );
+        assert_eq!(
+            parsed.secret_access_key.expose_secret(),
+            unset.secret_access_key.expose_secret()
+        );
+        assert_eq!(
+            (
+                parsed.allow_http,
+                parsed.virtual_hosted_style,
+                parsed.timeout
+            ),
+            (unset.allow_http, unset.virtual_hosted_style, unset.timeout)
+        );
     }
 }
