@@ -11,6 +11,7 @@ mod modules;
 mod predicates;
 pub(crate) mod setters;
 mod spans;
+mod stat_totals;
 mod switches;
 mod types;
 mod unchecked;
@@ -21,10 +22,11 @@ use std::path::Path;
 
 const PRODUCTION_ROOTS: &[&str] = &["crates/", "capabilities/", "plugins/"];
 
-/// 要对照整份文件清单的规则：模块名与测试文件布局，远端父 span 的名字与 facade 的 span 表。
+/// 要对照整份文件清单或跨文件的规则：模块名与测试文件布局，远端父 span 的名字与 facade 的 span 表，`stat --remote` 汇总键与节点快照。
 pub fn path_failures(names: &[String]) -> Vec<String> {
     let mut failures = modules::path_failures(names);
     failures.extend(spans::repository_failures(names));
+    failures.extend(stat_totals::repository_failures(names));
     failures
 }
 
@@ -108,6 +110,8 @@ mod predicates_tests;
 mod setters_tests;
 #[cfg(test)]
 mod spans_tests;
+#[cfg(test)]
+mod stat_totals_tests;
 #[cfg(test)]
 mod switches_tests;
 #[cfg(test)]

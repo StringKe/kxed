@@ -139,7 +139,7 @@ order  7
 | `up` | 结束维护 |
 | `cron list [--task <name>] [--limit <n>] [--after <id>]`、`cron run <schedule>` | 按计划 id 分页列出计划与下次触发时刻，`status` 是 `undeclared` 的计划属于本 binary 已经没有声明的 Task，`--json` 是 `{items, next}`；`--task` 接受声明名、别名（按别名存下的计划也列出，task 列写主名）与遗留计划存下的名字；`cron run` 的实参是计划 id、`<task>/<name>` 或计划名，立即提交一次，不推进游标，`<task>` 也可以是遗留名，裸计划名只在有声明的计划里找 |
 | `stat` | Task 存储的统计：积压、死信与 Cron 三段各自读取，某一段失败时其余段照常输出，命令以 1 退出，原因在 stderr 的 `note:` 行，`--json` 下在 `errors` 数组。Redis 存储下积压与死信的普查逐条读记录，耗时随记录数增长，受 `tasks.storage.startup_timeout`（缺省 10s）约束 |
-| `stat --remote [<host:port>]…` | 读运行中进程 management 端口的 `/stat`，可写多次，不带值时取本机的服务进程；每节点一行，`--json` 是 `{nodes, total}` |
+| `stat --remote [<host:port>]…` | 读运行中进程 management 端口的 `/stat`，可写多次，不带值时取本机的服务进程；每节点一行，`--json` 是 `{nodes, total}`；汇总列与 `total` 的键是快照段名加字段名，如 `connections_in_flight`、`task_queue_depth`，节点数是 `node_count` |
 | `stat --remote <host:port> --cluster` | 由这一个节点经集群收集全部成员的快照；`--cluster` 必须与 `--remote` 一起用，且 `--remote` 只能解析出一个地址 |
 | `help [<command>]` | 帮助 |
 

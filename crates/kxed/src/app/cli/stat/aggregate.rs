@@ -11,13 +11,13 @@ const COLUMNS: [&str; 12] = [
     "version",
     "uptime_secs",
     "http_in_flight",
-    "conn_in_flight",
+    "connections_in_flight",
     "online_local",
     "online_cluster",
-    "residents",
-    "mailbox",
-    "task_queue",
-    "fabric_live",
+    "resident_instances",
+    "resident_mailbox_depth",
+    "task_queue_depth",
+    "fabric_live_nodes",
 ];
 
 pub(super) type Node = (String, Result<NodeStat, String>);
@@ -66,8 +66,8 @@ fn row(node: &str, stat: &NodeStat) -> Vec<Cell> {
         Cell::from(stat.connections.in_flight),
         Cell::from(stat.presence.online_local),
         Cell::from(stat.presence.online_cluster),
-        Cell::from(residents(stat)),
-        Cell::from(mailbox(stat)),
+        Cell::from(resident_instances(stat)),
+        Cell::from(resident_mailbox_depth(stat)),
         Cell::from(stat.task.queue_depth),
         Cell::from(stat.fabric.live_nodes),
     ]
@@ -80,13 +80,13 @@ fn error_row(node: &str, error: &str) -> Vec<Cell> {
     row
 }
 
-fn residents(stat: &NodeStat) -> u64 {
+fn resident_instances(stat: &NodeStat) -> u64 {
     stat.resident
         .as_ref()
         .map_or(0, |resident| resident.instances)
 }
 
-fn mailbox(stat: &NodeStat) -> u64 {
+fn resident_mailbox_depth(stat: &NodeStat) -> u64 {
     stat.resident
         .as_ref()
         .map_or(0, |resident| resident.mailbox_depth)
@@ -138,8 +138,8 @@ fn total_row(stats: &[&NodeStat]) -> Vec<Cell> {
         Cell::from(sum(stats, |stat| stat.connections.in_flight)),
         Cell::from(sum(stats, |stat| stat.presence.online_local)),
         agreed(views(stats, |stat| stat.presence.online_cluster)),
-        Cell::from(sum(stats, residents)),
-        Cell::from(sum(stats, mailbox)),
+        Cell::from(sum(stats, resident_instances)),
+        Cell::from(sum(stats, resident_mailbox_depth)),
         Cell::from(sum(stats, |stat| stat.task.queue_depth)),
         agreed(views(stats, |stat| stat.fabric.live_nodes)),
     ]
@@ -161,17 +161,17 @@ fn document(nodes: &[Node], reached: &[&NodeStat]) -> Result<Value, AppErr> {
         .collect::<Result<Vec<Value>, AppErr>>()?;
     Ok(json!({
         "total": {
-            "nodes": nodes.len(),
+            "node_count": nodes.len(),
             "reachable": reached.len(),
             "versions": versions(reached),
             "http_in_flight": sum(reached, |stat| stat.http.in_flight),
-            "conn_in_flight": sum(reached, |stat| stat.connections.in_flight),
+            "connections_in_flight": sum(reached, |stat| stat.connections.in_flight),
             "online_local": sum(reached, |stat| stat.presence.online_local),
             "online_cluster": views(reached, |stat| stat.presence.online_cluster),
-            "residents": sum(reached, residents),
-            "mailbox": sum(reached, mailbox),
-            "task_queue": sum(reached, |stat| stat.task.queue_depth),
-            "fabric_live": views(reached, |stat| stat.fabric.live_nodes),
+            "resident_instances": sum(reached, resident_instances),
+            "resident_mailbox_depth": sum(reached, resident_mailbox_depth),
+            "task_queue_depth": sum(reached, |stat| stat.task.queue_depth),
+            "fabric_live_nodes": views(reached, |stat| stat.fabric.live_nodes),
         },
         "nodes": nodes,
     }))

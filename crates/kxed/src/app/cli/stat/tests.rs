@@ -80,12 +80,15 @@ fn the_total_row_sums_process_counters_and_keeps_agreeing_cluster_views() {
     let total = &table.rows()[2];
     assert_eq!(column(&table, total, "node"), Cell::from("TOTAL"));
     assert_eq!(column(&table, total, "http_in_flight"), Cell::Uint(7));
-    assert_eq!(column(&table, total, "conn_in_flight"), Cell::Uint(4));
-    assert_eq!(column(&table, total, "task_queue"), Cell::Uint(8));
+    assert_eq!(
+        column(&table, total, "connections_in_flight"),
+        Cell::Uint(4)
+    );
+    assert_eq!(column(&table, total, "task_queue_depth"), Cell::Uint(8));
     assert_eq!(column(&table, total, "online_cluster"), Cell::Uint(5));
-    assert_eq!(column(&table, total, "fabric_live"), Cell::Uint(2));
+    assert_eq!(column(&table, total, "fabric_live_nodes"), Cell::Uint(2));
     assert_eq!(column(&table, total, "version"), Cell::from("1.0.0"));
-    assert_eq!(column(&table, total, "residents"), Cell::Uint(0));
+    assert_eq!(column(&table, total, "resident_instances"), Cell::Uint(0));
 }
 
 #[test]
@@ -98,10 +101,13 @@ fn disagreeing_cluster_views_are_marked_instead_of_summed() {
     };
     let (_, table) = table(nodes());
     let total = &table.rows()[2];
-    assert_eq!(column(&table, total, "fabric_live"), Cell::from("1..2!"));
+    assert_eq!(
+        column(&table, total, "fabric_live_nodes"),
+        Cell::from("1..2!")
+    );
     assert_eq!(column(&table, total, "online_cluster"), Cell::from("4..5!"));
     let (_, document) = document(nodes());
-    assert_eq!(document["total"]["fabric_live"], json!([1, 2]));
+    assert_eq!(document["total"]["fabric_live_nodes"], json!([1, 2]));
     assert_eq!(document["total"]["online_cluster"], json!([4, 5]));
 }
 
@@ -129,7 +135,7 @@ fn an_unreachable_node_keeps_its_reason_and_exits_unavailable() {
     assert_eq!(code, 69);
     assert_eq!(document["nodes"][1]["error"], "cannot connect");
     assert_eq!(document["nodes"][1]["stat"], json!(null));
-    assert_eq!(document["total"]["nodes"], 2);
+    assert_eq!(document["total"]["node_count"], 2);
     assert_eq!(document["total"]["reachable"], 1);
 }
 

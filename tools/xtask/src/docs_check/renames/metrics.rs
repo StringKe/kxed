@@ -87,7 +87,7 @@ pub(super) const RENAMES: &[(&str, &str, &str)] = &[
     ("quorum_agreeing", "quorum_agreeing_members", "stat-count-fields"),
     ("quorum_required", "quorum_size", "stat-count-fields"),
     ("connections.open", "connections.in_flight", "stat-count-fields"),
-    ("conn_open", "conn_in_flight", "stat-count-fields"),
+    ("conn_open", "connections_in_flight", "stat-count-fields"),
     ("durable_skipped_total", "EventMetricsSnapshot::durable_skip_total", "snapshot-counter-fields"),
     ("lease_expired_total", "PlacementMetricsSnapshot::lease_expire_total", "snapshot-counter-fields"),
     ("left_at_evicted_total", "PlacementMetricsSnapshot::left_at_evict_total", "snapshot-counter-fields"),
@@ -123,4 +123,7 @@ pub(super) const RENAMES: &[(&str, &str, &str)] = &[
     ("LogDropCounter::dropped_lines", "LogDropCounter::line_drop_total", "counter-getter-names"),
     ("log.dropped_lines", "log.line_drop_total", "counter-getter-names"),
     ("KxedLogLinesDropped", "KxedLogLineDropped", "counter-getter-names"),
+    ("conn_in_flight", "connections_in_flight", "stat-total-keys"),
+    ("fabric_live", "fabric_live_nodes", "stat-total-keys"),
+    ("total.nodes", "total.node_count", "stat-total-keys"),
 ];

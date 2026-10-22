@@ -159,7 +159,7 @@ dispatch 与 Resident 的 `ReplyUndeliverable`（`dispatch_reply_undeliverable`�
    ```
 
    full-backend 镜像的 `ENTRYPOINT` 每次启动先跑同一预检，它的 Compose 与 Kubernetes 部署也可以直接比对各容器启动日志里的这些行；按 [打包自有应用](../deploy/README.md#打包自有应用) 的模板构建的镜像只在构建期预检，要像上面一样用 `kubectl exec` 或 `docker run <image> config check` 单独跑。带 `fabric.seeds` 的进程里，进程内数据面（`session`、`cache`、`rate_limit`、`task_storage`、`search`、`auth`、`object_store`）未经 `fabric.allow_process_local` 承认时预检同样失败，结论见 [配置预检](CONFIGURATION.md#配置预检)。`App::plugins_with` 闭包里构造的 plugin 在预检时没有实例，依赖实例的判定不在预检范围，例如 `SqlSessionStore` 与 `SqlAuthStore` 要连上库才知道是不是内存 SQLite，见 [不在预检范围的项](CONFIGURATION.md#不在预检范围的项)。
-7. 先启动一个带 `fabric.seeds` 的进程，它启动成功才说明只声明的 plugin 也通过了进程内数据面判定。启动后核对 `/metrics`：`kxed_fabric_live_nodes` 等于进程数，`kxed_placement_primed` 为 1，各 `*_degraded` gauge 为 0。命令行上 `./app stat --remote <a> --remote <b>` 每节点一行并给出 TOTAL，各节点的 `fabric_live` 应等于进程数，不一致时标 `!`；只能连到一个节点时用 `./app stat --remote <a> --cluster`，由它经 Fabric 收集全部成员。两者都读 management 上的 `/stat`，没配 `server.management.bind` 的进程没有这个端点。
+7. 先启动一个带 `fabric.seeds` 的进程，它启动成功才说明只声明的 plugin 也通过了进程内数据面判定。启动后核对 `/metrics`：`kxed_fabric_live_nodes` 等于进程数，`kxed_placement_primed` 为 1，各 `*_degraded` gauge 为 0。命令行上 `./app stat --remote <a> --remote <b>` 每节点一行并给出 TOTAL，各节点的 `fabric_live_nodes` 应等于进程数，不一致时标 `!`；只能连到一个节点时用 `./app stat --remote <a> --cluster`，由它经 Fabric 收集全部成员。两者都读 management 上的 `/stat`，没配 `server.management.bind` 的进程没有这个端点。
 
 ## 扩容收益
 

@@ -9,11 +9,11 @@ use std::collections::BTreeSet;
 /// `total` 里求和的键，与它在节点快照里的位置。
 const SUMMED: [(&str, &str); 6] = [
     ("http_in_flight", "/http/in_flight"),
-    ("conn_in_flight", "/connections/in_flight"),
+    ("connections_in_flight", "/connections/in_flight"),
     ("online_local", "/presence/online_local"),
-    ("residents", "/resident/instances"),
-    ("mailbox", "/resident/mailbox_depth"),
-    ("task_queue", "/task/queue_depth"),
+    ("resident_instances", "/resident/instances"),
+    ("resident_mailbox_depth", "/resident/mailbox_depth"),
+    ("task_queue_depth", "/task/queue_depth"),
 ];
 
 fn count(cell: &Value) -> u64 {
@@ -84,7 +84,7 @@ fn local_stat_counts_the_shared_storage() {
         true,
         "the plugin's /stat section: {remote}"
     );
-    assert_eq!(count(&remote["total"]["nodes"]), 1, "{remote}");
+    assert_eq!(count(&remote["total"]["node_count"]), 1, "{remote}");
 
     // 一个节点的文本输出也是表，不是整份 JSON 文档。
     let text = cli(&work, &["stat", "--remote"]);
@@ -130,7 +130,11 @@ async fn remote_stat_aggregates_a_two_node_cluster_and_reports_an_unreachable_no
         assert_eq!(count(&stat["fabric"]["live_nodes"]), 2, "{both}");
     }
     let total = &both["total"];
-    assert_eq!(total["fabric_live"], kxed::serde_json::json!([2]), "{both}");
+    assert_eq!(
+        total["fabric_live_nodes"],
+        kxed::serde_json::json!([2]),
+        "{both}"
+    );
     assert_eq!(count(&total["reachable"]), 2, "{both}");
     for (key, pointer) in SUMMED {
         let nodes: u64 = stats(&both)
@@ -204,6 +208,6 @@ async fn remote_stat_aggregates_a_two_node_cluster_and_reports_an_unreachable_no
             .is_some_and(|error| !error.is_empty()),
         "{degraded}"
     );
-    assert_eq!(count(&degraded["total"]["nodes"]), 2, "{degraded}");
+    assert_eq!(count(&degraded["total"]["node_count"]), 2, "{degraded}");
     assert_eq!(count(&degraded["total"]["reachable"]), 1, "{degraded}");
 }

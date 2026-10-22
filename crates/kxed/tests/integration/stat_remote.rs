@@ -47,7 +47,7 @@ async fn stat_remote_reads_the_snapshot_of_a_running_process() {
     let one = document(&one);
     assert_eq!(
         (
-            one["total"]["nodes"].as_u64(),
+            one["total"]["node_count"].as_u64(),
             one["total"]["reachable"].as_u64()
         ),
         (Some(1), Some(1)),
@@ -66,7 +66,7 @@ async fn stat_remote_reads_the_snapshot_of_a_running_process() {
     let cluster = document(&cluster);
     assert_eq!(
         (
-            cluster["total"]["nodes"].as_u64(),
+            cluster["total"]["node_count"].as_u64(),
             cluster["total"]["reachable"].as_u64()
         ),
         (Some(1), Some(1)),
@@ -78,7 +78,7 @@ async fn stat_remote_reads_the_snapshot_of_a_running_process() {
         "{cluster}"
     );
     assert_eq!(
-        cluster["total"]["fabric_live"],
+        cluster["total"]["fabric_live_nodes"],
         serde_json::json!([1]),
         "{cluster}"
     );
