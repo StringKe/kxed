@@ -113,6 +113,7 @@ impl SeaOrmAccountService {
         account: NewAccount<'_>,
         source: Option<IpAddr>,
     ) -> Result<AccountPrincipal, AccountError> {
+        limits::prune(&self.db).await.map_err(unavailable)?;
         let bucket = limits::source_bucket(source);
         let admitted = limits::reserve(&self.db, &bucket, MAX_SOURCE_FAILURES).await;
         if !admitted.map_err(unavailable)? {

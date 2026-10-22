@@ -10,6 +10,7 @@ mod page_load;
 mod page_rules;
 mod pages;
 mod rehash;
+mod register;
 mod rekey;
 mod roster;
 mod totp;
@@ -49,6 +50,7 @@ pub(super) async fn run(db: &DatabaseConnection) {
     limits::concurrent_guesses(db).await;
     limits::unknown_username_is_indistinguishable(db).await;
     limits::username_variants_share_one_quota(db).await;
+    register::register_prunes_expired_rows_and_shares_the_login_source_quota(db).await;
     members::memberships(db).await;
     members::capped_memberships(db).await;
     members::members_are_listed_per_tenant(db).await;
@@ -80,6 +82,15 @@ pub(super) async fn run(db: &DatabaseConnection) {
     upgrade::migrations_roll_back_in_reverse_and_apply_again(db).await;
     upgrade::older_usernames_are_normalized(db).await;
     drop_tables(db).await;
+}
+
+/// 与 `run` 里同一条注册用例，单独成名让 `test(/register/)` 选得到。
+#[cfg(feature = "storage-sqlite")]
+#[tokio::test]
+async fn sqlite_register_prunes_and_shares_the_login_source_quota() {
+    let db = sea_orm::Database::connect("sqlite::memory:").await.unwrap();
+    register::register_prunes_expired_rows_and_shares_the_login_source_quota(&db).await;
+    drop_tables(&db).await;
 }
 
 pub(super) struct Fixture {
