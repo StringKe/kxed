@@ -2,7 +2,7 @@ use super::{AuthError, UnavailableCause};
 use kxed_core::audit::{ActorIdKind, Stamp};
 use kxed_core::{GuardName, Identity, IdentityError, SecretString};
 use serde::{Deserialize, Serialize};
-use std::{fmt, future::Future, pin::Pin};
+use std::{fmt, future::Future, net::IpAddr, pin::Pin};
 
 #[derive(Clone, Serialize, Deserialize)]
 pub struct AuthPrincipal {
@@ -126,6 +126,10 @@ pub struct LoginOptions {
     pub policy: LoginPolicy,
     /// cookie 登录的「记住我」：期限取 `remember_lifetime`、不闲置过期，session cookie 跨浏览器重启保留；token 签发不接受。
     pub remember: bool,
+    /// 发起登录的客户端地址，传 `ctx.client_ip()`（与 `ClientIp` 同一结论，已按 `security.trusted_proxy` 还原）；缺省不记。
+    pub ip: Option<IpAddr>,
+    /// 登录请求的 `User-Agent`，去掉控制字符后按 256 字节在字符边界截断；缺省不记。
+    pub user_agent: Option<String>,
 }
 
 impl Default for LoginOptions {
@@ -137,8 +141,23 @@ impl Default for LoginOptions {
             idle_secs: None,
             policy: LoginPolicy::default(),
             remember: false,
+            ip: None,
+            user_agent: None,
         }
     }
+}
+
+/// `AuthSessionInfo::user_agent` 的字节上限。
+pub(crate) const MAX_USER_AGENT_BYTES: usize = 256;
+
+pub(super) fn bounded_user_agent(raw: &str) -> Option<String> {
+    let mut text: String = raw.chars().filter(|c| !c.is_control()).collect();
+    let mut end = text.len().min(MAX_USER_AGENT_BYTES);
+    while !text.is_char_boundary(end) {
+        end -= 1;
+    }
+    text.truncate(end);
+    (!text.is_empty()).then_some(text)
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -160,6 +179,12 @@ pub struct AuthSessionInfo {
     /// 模拟登录时真实操作者的账户 id，`sessions(subject)` 列出时看得出哪些会话是别人以这个账户身份登入的。
     #[serde(default)]
     pub impersonator: Option<String>,
+    /// 登录时的客户端地址；签发时没有传或升级前签发的记录为 `None`。这是个人信息，只展示给账户本人与运维。
+    #[serde(default)]
+    pub ip: Option<IpAddr>,
+    /// 登录时的 `User-Agent`，至多 256 字节；展示范围同 `ip`。
+    #[serde(default)]
+    pub user_agent: Option<String>,
 }
 
 #[derive(Clone, Serialize, Deserialize)]

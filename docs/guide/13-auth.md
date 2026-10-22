@@ -294,7 +294,7 @@ session 也存进这个库时，features 加 `session`（它与 `seaorm-postgres
 
 「这个路由要 admin 角色」这类判断分两步：应用告诉框架每个身份有哪些角色与权限，handler 里再要求其中一项。本篇 `src/auth.rs` 里的 `Roles` 是角色与权限的来源：它实现 `kxed::access::GuardAccess`，按身份返回 `Grants`，即角色与权限两组名字，这里 alice 是 `admin`，两人都有 `report.view`。`main.rs` 在 `AuthPlugin` 上用 `with_access` 注册它；漏写时任何身份都没有角色与权限，检查一律返回 403，日志里有一条 `guard has no GuardAccess source` 的 warn。
 
-`LoginOptions::default()` 的 `abilities` 是 `["*"]`，登录签出的 token 带账户的全部角色与权限。`abilities` 是这个 token 能用的权限上限：只列出部分权限的 token 只在这些权限内生效，没有角色；显式写空表时什么都没有，`/me/reports` 对它返回 403。handler 里只判一项时写 `ctx.require_role("admin").await?`。要判多项时像 `reports` 那样先取一次 `grants()`，再在本地逐项判断，来源只调用一次。缺少时返回 403 `forbidden`，没有登录返回 401。
+`LoginOptions::default()` 的 `abilities` 是 `["*"]`，登录签出的 token 带账户的全部角色与权限。`abilities` 是这个 token 能用的权限上限：只列出部分权限的 token 只在这些权限内生效，没有角色；显式写空表时什么都没有，`/me/reports` 对它返回 403。handler 里只判一项时写 `ctx.require_role("admin").await?`。要判多项时像 `reports` 那样先取一次 `grants()`，再在本地逐项判断，来源只调用一次。缺少时返回 403 `forbidden`，没有登录返回 401。登录来源 `ip`、`user_agent` 见 [AUTH](../AUTH.md#签发与使用)。
 
 一组路由都要同一个角色或权限时，在 `group` 的闭包里写 `.layer(require_role("admin"))` 或 `.layer(require_permission("report.view"))`（两者都在 prelude 里），单条路由写在 `get(h).layer(..)` 上，完整片段见 [路由分组与局部中间件](02-http.md#路由分组与局部中间件)。layer 里的判定与 handler 内相同，在解析请求体之前拒绝，未匹配的路径不经过它；[full-backend 示例](../../examples/full-backend/src/main.rs) 的 operator 入口就是这样保护的。
 

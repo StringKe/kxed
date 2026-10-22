@@ -87,6 +87,8 @@ fn a_record_written_before_impersonation_reads_back() {
             idle_secs: 0,
             remember: false,
             impersonator: None,
+            ip: None,
+            user_agent: None,
         },
         principal: AuthPrincipal::new("alice"),
         token_hash: None,

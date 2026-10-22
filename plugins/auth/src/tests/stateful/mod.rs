@@ -30,6 +30,7 @@ mod retirement;
 mod session;
 #[cfg(feature = "session")]
 mod session_outage;
+mod session_source;
 #[cfg(feature = "storage-sql")]
 mod sql;
 #[cfg(feature = "storage-sql")]

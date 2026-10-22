@@ -1,3 +1,4 @@
+use super::model::bounded_user_agent;
 use super::{
     now, token, AuthError, AuthKind, AuthPrincipal, AuthSessionInfo, AuthSessions, LoginOptions,
     StoredAuthSession,
@@ -62,6 +63,8 @@ impl AuthSessions {
                 impersonator: principal
                     .impersonator()
                     .map(|operator| operator.subject.clone()),
+                ip: options.ip,
+                user_agent: options.user_agent.as_deref().and_then(bounded_user_agent),
             },
             principal,
             token_hash: None,

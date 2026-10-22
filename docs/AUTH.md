@@ -259,6 +259,8 @@ Livecell 首屏结果页在未登录访客被拒时按本页 primary guard 的�
 | `ReplaceDevice` | 原子撤销同 device 的 token 和 session，再创建新记录 |
 | `ReplaceAll` | 原子撤销该账户所有 token 和 session，再创建新记录 |
 
+`LoginOptions::ip` 与 `user_agent` 记下登录来源，缺省不记，由登录入口传值：`ip` 写 `ctx.client_ip()`，与 `ClientIp` 提取器同一结论（按 `security.trusted_proxy` 还原，不自己解析转发头），`user_agent` 写请求的 `User-Agent`，去掉控制字符后至多保留 256 字节，截断落在字符边界。两个值写进认证记录，`sessions(subject)`、`session(id)` 与 `auth session list` 返回，换租户和模拟登录沿用原值。它们是个人信息：`sessions` 是可信服务端的管理 API，把会话列表交给终端用户看时只返回该账户本人的记录，其他账户的会话只给运维。旧记录没有这两个字段，读回为 `None`，存储格式与升级见 [UPGRADING](UPGRADING.md#auth-session-source)。
+
 device 是应用提供的管理标签，不是可信设备指纹。设备标签逐字节匹配，大小写与尾部空格都参与区分。一个账户跨租户的记录共享 subject 容量与全端撤销范围。多个账户域需要不同 namespace，或使用域内唯一 subject。
 
 签发返回错误不代表认证记录未写入。`issue_token`、`login` 与 `change_session_tenant` 的存储调用超过 `operation_timeout` 或返回错误时，写入可能已经提交：返回错误之前按记录 id 撤销这条记录，cookie 登录先轮换 session id 并保存，记录写入成功后才把本 guard 的 key 写进 session，所以写入结果不确定时 cookie 上没有指向这条记录的 key，撤销与清理都失败也不能凭这个 cookie 认证；失败时同时移除本 guard 的 key，最后一个 guard 移除时 session 回到匿名池。调用在 cookie 已绑定之后、结果返回之前被丢弃（客户端断开、外层超时）时，同样的撤销与清理在后台 task 中执行；该 task 不受停机 drain 等待，停机期间被取消的签发不保证完成撤销。返回错误之前的撤销与清理也在独立 task 中执行，调用在等待它时被丢弃，撤销照常完成。撤销本身失败或没有执行时记录不能用于认证，在到期前仍计入 `max_sessions_per_subject`；`ReplaceDevice` 与 `ReplaceAll` 返回 503 时，同一 subject 的旧记录可能已被撤销。cookie 上的 key 指向已不存在的记录（撤销、过期或进程在写入中途退出）时，下一次 cookie 认证移除这个 key，没有其他 guard 登录时清除已登录标记；cookie session 与应用写入的其他数据保留。
@@ -267,7 +269,7 @@ device 是应用提供的管理标签，不是可信设备指纹。设备标签�
 
 | API | 行为 |
 | --- | --- |
-| `sessions(subject)` | 列出尚未过期的记录摘要，不含 token 摘要、cookie ID 或安全戳 |
+| `sessions(subject)` | 列出尚未过期的记录摘要，含登录来源 `ip` 与 `user_agent`，不含 token 摘要、cookie ID 或安全戳 |
 | `session(id)` | 重新验证认证记录、账户和 cookie，返回可用记录摘要 |
 | `revoke_current(identity)` | 撤销当前认证记录 |
 | `revoke(subject, RevokeScope::Session(id))` | 撤销该账户指定记录，不能删除其他 subject 的记录 |

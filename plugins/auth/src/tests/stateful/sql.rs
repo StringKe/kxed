@@ -35,6 +35,7 @@ async fn contract(url: &str) {
     same_second_activity(&first, one.clone(), &namespace).await;
     soft_deletion(&first, &namespace).await;
     audit_defaults(&first, &namespace).await;
+    super::session_source::source_contract(one.clone()).await;
     let auth = super::sessions(one, StatefulAuthConfig::default());
     let token = auth
         .issue_token(AuthPrincipal::new("restart-user"), LoginOptions::default())

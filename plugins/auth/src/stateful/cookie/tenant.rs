@@ -29,6 +29,8 @@ impl AuthSessions {
             lifetime_secs: Some(lifetime),
             idle_secs: Some(record.info.idle_secs.min(lifetime)),
             remember: record.info.remember,
+            ip: record.info.ip,
+            user_agent: record.info.user_agent,
             ..LoginOptions::default()
         };
         let mut replacement = self.prepare(record.principal, AuthKind::Session, &options)?;

@@ -49,6 +49,8 @@ impl AuthSessions {
         let remaining = current.info.expires_at.saturating_sub(now()?).max(1) as u64;
         let options = LoginOptions {
             device: current.info.device.clone(),
+            ip: ctx.client_ip().or(current.info.ip),
+            user_agent: current.info.user_agent.clone(),
             lifetime_secs: Some(remaining.min(self.config.session_lifetime.as_secs())),
             ..LoginOptions::default()
         };

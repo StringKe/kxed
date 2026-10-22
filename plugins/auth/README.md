@@ -87,6 +87,8 @@ fn sign_in_options(remember: bool) -> LoginOptions {
 
 登录 handler 校验密码后把 `sign_in_options(form.remember)` 交给 `AuthSessions::login(&session, principal, options)`。`LoginOptions::remember` 对应登录页的「记住我」：认证记录的期限取 `auth.stateful.remember_lifetime`、不按 `session_idle_timeout` 闲置过期，session cookie 带同一到期时刻的 `Max-Age`，浏览器重启后仍保持登录；之后修改 session 的请求也不会把 cookie 缩回 `session.expiry`。它与普通 session 一样可撤销：`logout`、`revoke`（`RevokeScope::All` 让全部设备上的「记住我」失效）、安全戳变化与账户 validator 判失效都立即生效；每次登录都换新的 session ID。token 签发带 `remember` 时返回 `AuthError::Invalid`。
 
+`LoginOptions::ip` 与 `user_agent` 记下登录来源：`ip` 传 `ctx.client_ip()`（与 `ClientIp` 同一结论），`user_agent` 传请求的 `User-Agent`，去掉控制字符后至多保留 256 字节，缺省不记。`AuthSessions::sessions(subject)` 与 `auth session list` 返回它们；这是个人信息，会话列表只给账户本人与运维看。
+
 ### TOTP 两步验证
 
 `TotpSecret` 是 RFC 6238 的共享密钥（HMAC-SHA1、30 秒一步、6 位）：`generate()` 生成，`provisioning_uri(issuer, account)` 给出二维码内容，`verify(code, unix_secs, last_step)` 前后各容忍一步，只接受晚于 `last_step`（上次成功的 step）的码并返回命中的 step。应用按「已存 step 早于它」条件写回账户行，同一个码就只能用一次；密钥落库前用 `ctx.crypto()` 加密。`recovery_codes(n)` 生成恢复码明文，`hash_recovery_code` 得到逐条加盐的摘要落库，`matches_recovery_code` 常量时间比较、只判定不删除，用掉的恢复码由应用删除。`TotpError` 能用 `?` 转成 `AppErr`：密钥不合法 500 `totp_invalid_secret`，取不到随机数 503 `random_unavailable`。Fly 账户已经内置这一整套流程。

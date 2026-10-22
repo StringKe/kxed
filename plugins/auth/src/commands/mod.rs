@@ -34,6 +34,8 @@ impl Command for SessionList {
             "id",
             "kind",
             "device",
+            "ip",
+            "user_agent",
             "tenant",
             "abilities",
             "created_at",
@@ -48,11 +50,13 @@ impl Command for SessionList {
     }
 }
 
-fn session_row(info: AuthSessionInfo) -> [Cell; 8] {
+fn session_row(info: AuthSessionInfo) -> [Cell; 10] {
     [
         info.id.into(),
         info.kind.scheme().into(),
         info.device.into(),
+        Cell::opt(info.ip.map(|ip| ip.to_string())),
+        Cell::opt(info.user_agent),
         Cell::opt(info.tenant),
         info.abilities.into(),
         at(info.created_at).into(),
