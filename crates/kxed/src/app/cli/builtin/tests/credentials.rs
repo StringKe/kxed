@@ -29,11 +29,20 @@ fn app(root: &Path, key: &str) -> App {
 }
 
 fn written(root: &Path, key: &str) -> std::path::PathBuf {
-    update(&app(root, key), &SecretString::from(PLAINTEXT)).expect("update writes the file");
+    update(&app(root, key), &SecretString::from(PLAINTEXT), false).expect("update writes the file");
     root.join("config/credentials/test.toml.enc")
 }
 
-/// `credentials update` 写下的文件由 `credentials show` 原样读回，磁盘上只有密文。
+async fn shown(root: &Path, key: &str) -> String {
+    let mut json = ParsedArgs::new();
+    json.set_flag("json");
+    let Output::Text(text) = call(&SHOW, app(root, key), json).await.output else {
+        panic!("credentials show --json returns the plaintext as one string");
+    };
+    text
+}
+
+/// `credentials update` 写下的文件由 `credentials show` 逐字节读回：CRLF、字符串里的 C1 与双向控制符都不被改写，磁盘上只有密文。
 #[tokio::test]
 async fn update_then_show_round_trips_the_plaintext() {
     let root = tempfile::tempdir().expect("tempdir");
@@ -41,13 +50,29 @@ async fn update_then_show_round_trips_the_plaintext() {
     let path = written(root.path(), &secret);
     let stored = std::fs::read_to_string(&path).expect("encrypted file");
     assert!(!stored.contains("max_body_bytes"), "{stored}");
-    let Output::Text(text) = call(&SHOW, app(root.path(), &secret), ParsedArgs::new())
-        .await
-        .output
-    else {
-        panic!("credentials show prints text");
-    };
-    assert_eq!(text, PLAINTEXT.trim_end());
+    assert_eq!(shown(root.path(), &secret).await, PLAINTEXT);
+
+    let unusual = "# \u{202e}note\r\n[server.http]\r\nmax_body_bytes = 1048576\r\n[extra]\r\nlabel = \"a\u{85}b\u{2066}c\"\r\n";
+    update(&app(root.path(), &secret), &SecretString::from(unusual), false).expect("update");
+    assert_eq!(shown(root.path(), &secret).await, unusual);
+}
+
+/// 已有文件用当前密钥解不开时 `update` 不写入，原文件不变，报错指出 `--rekey`；带 `--rekey` 才换成新密钥加密的文件。
+#[tokio::test]
+async fn update_keeps_a_file_it_cannot_decrypt_unless_rekeyed() {
+    let root = tempfile::tempdir().expect("tempdir");
+    let (old, new) = (key(6), key(7));
+    let path = written(root.path(), &old);
+    let before = std::fs::read(&path).expect("encrypted file");
+    let appended = SecretString::from("[stripe]\nsecret_key = \"sk_partial\"\n");
+    let refused = update(&app(root.path(), &new), &appended, false).expect_err("wrong key");
+    assert_eq!(refused.code(), Some(CONFIG_CODE));
+    assert!(refused.to_string().contains("--rekey"), "{refused}");
+    assert_eq!(std::fs::read(&path).expect("unchanged"), before);
+    assert_eq!(shown(root.path(), &old).await, PLAINTEXT);
+
+    update(&app(root.path(), &new), &SecretString::from(PLAINTEXT), true).expect("rekey");
+    assert_eq!(shown(root.path(), &new).await, PLAINTEXT);
 }
 
 /// 不是 TOML 的输入、不存在的文件与解不开的文件都按配置错误退出 78，报错不带明文。
@@ -62,7 +87,7 @@ async fn show_and_update_fail_with_the_config_code() {
     assert_eq!(missing.code(), Some(CONFIG_CODE));
 
     let invalid = SecretString::from("[server.http]\nmax_body_bytes = \"sentinel-value\n");
-    let refused = update(&app(root.path(), &secret), &invalid).expect_err("invalid TOML");
+    let refused = update(&app(root.path(), &secret), &invalid, false).expect_err("invalid TOML");
     assert_eq!(refused.code(), Some(CONFIG_CODE));
     assert!(!refused.to_string().contains("sentinel-value"), "{refused}");
     assert!(!root.path().join("config/credentials/test.toml.enc").exists());

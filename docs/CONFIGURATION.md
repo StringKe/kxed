@@ -303,20 +303,22 @@ url = "postgres://app:secret@db/app"
 
 | 命令 | 行为 |
 |---|---|
-| `credentials show` | 解密后把明文 TOML 写到 stdout，输出含 secret；文件不存在或解不开时以 78 退出 |
-| `credentials update` | 从 stdin 读整份 TOML，按 TOML 解析通过后用当前密钥加密，先写同目录的隐藏临时文件再改名替换，`credentials/` 目录不存在时创建；临时文件里只有密文。stdin 是终端时以 64 拒绝（直接输入的明文会显示在屏幕上），stdin 为空时以 64 拒绝而不清空文件，不是 TOML 时以 78 拒绝、原文件不变；输出文件路径与环境 |
+| `credentials show` | 解密后把明文 TOML 逐字节写到 stdout，输出含 secret；它不经其他命令文本结果的控制字符清理，CRLF 与字符串里的 C1、双向控制符原样输出，`show` 的输出交给 `update` 得回同一份文件；`--json` 输出一个 JSON 字符串。文件不存在或解不开时以 78 退出 |
+| `credentials update [--rekey]` | 从 stdin 读整份 TOML，按 TOML 解析通过后用当前密钥加密，先写同目录的隐藏临时文件再改名替换，`credentials/` 目录不存在时创建；临时文件里只有密文。已有文件用当前密钥解不开（密钥不对、内容被改或已损坏）时以 78 拒绝、原文件不变，换密钥时写 `--rekey` 才替换它。stdin 是终端时以 64 拒绝（直接输入的明文会显示在屏幕上），stdin 为空时以 64 拒绝而不清空文件，不是 TOML 时以 78 拒绝、原文件不变；输出文件路径与环境 |
 
-`credentials update` 整份替换，不合并，也不校验写进去的键属于哪个 section，写完运行 `config check`。命令本身不写明文临时文件；先把 `credentials show` 的输出存成文件再编辑时，那个文件由自己负责删除。追加一段 secret 时在管道里拼接（`printf` 是 shell 内建命令，值不进进程的 argv）：
-
-```bash
-{ ./app --env production credentials show; printf '\n[stripe]\nsecret_key = "%s"\n' "$STRIPE_SECRET_KEY"; } | ./app --env production credentials update
-```
-
-换密钥时用旧密钥解密、新密钥加密，再把新文件与新密钥一起发布：
+`credentials update` 整份替换，不合并，也不校验写进去的键属于哪个 section，写完运行 `config check`。命令本身不写明文临时文件；先把 `credentials show` 的输出存成文件再编辑时，那个文件由自己负责删除。追加一段 secret 时先把现有明文读进 shell 变量，`show` 失败就停下，不把只剩追加段的输入交给 `update`（`printf` 是 shell 内建命令，值不进进程的 argv）：
 
 ```bash
-KXED_CREDENTIALS_KEY="$OLD_KEY" ./app --env production credentials show | KXED_CREDENTIALS_KEY="$NEW_KEY" ./app --env production credentials update
+current="$(./app --env production credentials show)" && { printf '%s\n' "$current"; printf '\n[stripe]\nsecret_key = "%s"\n' "$STRIPE_SECRET_KEY"; } | ./app --env production credentials update
 ```
+
+换密钥时用旧密钥解密、新密钥加密并带 `--rekey`，再把新文件与新密钥一起发布：
+
+```bash
+current="$(KXED_CREDENTIALS_KEY="$OLD_KEY" ./app --env production credentials show)" && printf '%s\n' "$current" | KXED_CREDENTIALS_KEY="$NEW_KEY" ./app --env production credentials update --rekey
+```
+
+`$(..)` 去掉明文末尾的换行，`printf '%s\n'` 补回一个；行内的 CRLF 与其他字符不变。
 
 ## 启动日志
 
