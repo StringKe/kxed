@@ -126,6 +126,7 @@ async fn admit_root(
         payload_lease,
         actor: root.actor,
         trace: root.trace,
+        progress: None,
     };
     let entry = Entry::new(
         id,

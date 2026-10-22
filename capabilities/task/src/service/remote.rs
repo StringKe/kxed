@@ -227,6 +227,7 @@ fn remote_context(
             .actor
             .clone()
             .unwrap_or_else(kxed_core::audit::Actor::system),
+        progress: None,
     }
 }
 

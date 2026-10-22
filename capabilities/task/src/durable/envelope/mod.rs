@@ -52,11 +52,13 @@ pub(crate) struct Envelope {
     pub followers: super::followers::Followers,
     /// 在请求里提交时那次请求的 request id，执行 span 带上它，Task 日志据此关联到发起请求。
     pub request_id: Option<String>,
+    /// `TaskCtx::checkpoint` 写下的业务进度，重试与接管后的 attempt 读回。
+    pub progress: Option<Bytes>,
 }
 
 /// runtime 执行信封的格式，是记录输入的第一个字节。本版本还读得懂前一个格式，写回时升到本格式；
 /// 前一个版本读不懂本格式，所以新旧值不同的两个 binary 不能混跑，须整批替换。
-pub const ENVELOPE_FORMAT: u8 = 6;
+pub const ENVELOPE_FORMAT: u8 = 7;
 
 /// 本版本读得懂的信封格式，`foreign_format` 与 `task list --foreign-format` 按它判断。
 pub(crate) const READABLE_ENVELOPE_FORMATS: &[u8] = &[PREVIOUS_ENVELOPE_FORMAT, ENVELOPE_FORMAT];
@@ -93,11 +95,13 @@ impl Envelope {
             followers: options.followers().clone(),
             request_id: kxed_core::audit::current_request_id()
                 .filter(|id| id.len() <= MAX_REQUEST_ID_BYTES),
+            progress: None,
         }
     }
 
     pub fn encode(&self) -> Result<Bytes, TaskStoreError> {
-        let bytes = self.payload.len() + self.followers.bytes() + MAX_ENVELOPE_OVERHEAD;
+        let progress = self.progress.as_ref().map_or(0, Bytes::len);
+        let bytes = self.payload.len() + self.followers.bytes() + progress + MAX_ENVELOPE_OVERHEAD;
         crate::codec::encode_bounded(self, MAX_STORED_TASK_BYTES.min(bytes))
             .map_err(|_| TaskStoreError::InvalidRecord)
     }
@@ -143,6 +147,10 @@ impl Envelope {
                 .request_id
                 .as_ref()
                 .is_some_and(|id| id.len() > MAX_REQUEST_ID_BYTES)
+            || envelope
+                .progress
+                .as_ref()
+                .is_some_and(|progress| progress.len() > crate::MAX_TASK_INPUT_BYTES)
         {
             return Err(TaskStoreError::CorruptRecord);
         }

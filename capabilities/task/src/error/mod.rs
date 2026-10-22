@@ -141,6 +141,18 @@ pub enum TaskControlError {
     /// `requeue_dead` 与 `purge_dead` 收到的 id 文本不合法。
     #[error("{0}")]
     InvalidId(#[source] crate::ParseTaskIdError),
+    /// `TaskCtx::checkpoint` 的进度编码后超过声明的 `max_input`，或连同输入放不进一条记录。
+    #[error("Task checkpoint exceeds {limit} encoded bytes")]
+    TooLarge { limit: usize },
+    /// 这次 attempt 已不再持有记录的租约，进度没有写入；记录会交给下一次领取。
+    #[error("Task attempt lost its storage lease")]
+    LeaseLost,
+    /// 只有领取记录的进程里执行的 Normal Task 能写检查点或推迟自己；Map child、mapper、reducer 与转发到别的进程执行的 attempt 不能。
+    #[error("this Task context cannot write checkpoints or snooze: only a Normal Task attempt running in the process that claimed it can")]
+    Unsupported,
+    /// 读回的进度解不成调用方给的类型。
+    #[error("Task checkpoint could not be decoded")]
+    Codec,
 }
 
 #[non_exhaustive]

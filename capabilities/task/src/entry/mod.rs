@@ -37,6 +37,8 @@ pub(crate) struct WorkItem {
     pub payload_lease: CapacityLease,
     pub actor: kxed_core::audit::Actor,
     pub trace: crate::runtime::RunTrace,
+    /// 显式内存模式下 `TaskCtx::checkpoint` 写下的进度，随重试带到下一次 attempt；持久模式存在信封里。
+    pub progress: Option<Bytes>,
 }
 
 pub(crate) struct Entry {

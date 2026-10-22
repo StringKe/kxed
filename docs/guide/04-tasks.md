@@ -190,6 +190,8 @@ handler 返回的业务错误按它的 `class()` 分类。缺省的 `AppErr` 按
 
 idempotent 档会让 handler 对外部系统的副作用可能执行多次。用 `ctx.delivery_key()` 去重：同一条记录的每次 attempt 拿到同一个键，提交带了 `.key(..)` 时就是它。
 
+处理大批数据时每做完一段写 `ctx.checkpoint(&offset).await?`，重试或换进程接管后 `ctx.last_checkpoint::<u64>()?` 读回最后一次写下的进度，从那里继续，写法见 [kxed-task 的业务检查点](../../capabilities/task/README.md#业务检查点)。
+
 ## Task 中间件
 
 所有 Task 在 `run` 前后都做的事（检查依赖可用、打统一日志）写成一个 `TaskMiddleware`，用 `App::task_middleware(m)` 登记，每次 attempt 都经过它，先登记的包在外层；`handle(ctx, next)` 里 `next.run().await` 执行内层中间件与 handler，代码见 [kxed-task 的 Task 中间件](../../capabilities/task/README.md#task-中间件)。中间件返回 `Err` 时这次 attempt 失败，按上一节的分类重试，例如 503 是确定没执行，handler 这次不运行；handler 跑完后再返回 `Err` 按结果未知计。只有部分 Task 需要的逻辑仍写成普通函数在各自 `run` 里调用。

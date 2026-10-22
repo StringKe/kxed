@@ -4,7 +4,7 @@ use crate::metrics::PanicStage;
 use crate::runtime::{run_before_deadline, Execution, RuntimeShared};
 use crate::{TaskCtx, TaskFuture, TaskMode, TaskRouteAdapter, TaskStatus};
 use kxed_core::{catch_handler_panic, CaughtPanic, FailureClass};
-use outcome::{attempt_class, attempt_outcome, effective_timeout};
+use outcome::{attempt_class, attempt_outcome, attempt_progress, effective_timeout};
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::time::Instant;
@@ -81,6 +81,7 @@ pub(in crate::runtime) fn run_worker(
         let waited = waited.unwrap_or_else(|| entry.admitted_at.elapsed());
         let queue = entry.queue.unwrap_or(crate::DEFAULT_TASK_QUEUE);
         metrics.record_queue_wait(queue, entry.name, waited);
+        let progress = attempt_progress(&work);
         let context = TaskCtx {
             id: entry.id,
             attempt: work.attempt,
@@ -91,6 +92,7 @@ pub(in crate::runtime) fn run_worker(
             idempotency_key: work.idempotency_key.clone(),
             app: crate::context::deadline::app_until(&app, work.context_deadline),
             actor: work.actor.clone(),
+            progress: Some(progress.clone()),
         };
         let runner = work.runner.clone();
         let payload = work.payload.clone();
@@ -160,6 +162,9 @@ pub(in crate::runtime) fn run_worker(
             result = execution => result,
         };
         let elapsed = now.elapsed();
+        if work.durable.is_none() {
+            work.progress = progress.saved();
+        }
         if let WorkerResult::Handoff { started } = result {
             // 同一 attempt 写回未开始并推迟一小段：释放后立刻重领只会再撞同一个停机中的目标。
             result = WorkerResult::Cancelled;

@@ -49,6 +49,11 @@ pub(crate) trait ErasedRunner: Send + Sync {
         None
     }
 
+    /// 声明的 `max_input`，`TaskCtx::checkpoint` 的进度同样受它约束。
+    fn max_input_bytes(&self) -> usize {
+        crate::MAX_TASK_INPUT_BYTES
+    }
+
     /// 声明的 `TaskSpec::SLOW_THRESHOLD`；`None` 时 attempt 按 `tasks.slow_threshold` 判定。
     fn slow_threshold(&self) -> Option<std::time::Duration> {
         None

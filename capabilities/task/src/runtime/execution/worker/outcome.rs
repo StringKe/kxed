@@ -1,4 +1,6 @@
 use super::WorkerResult;
+use crate::context::Progress;
+use crate::entry::WorkItem;
 use crate::metrics::AttemptOutcome;
 use crate::middleware::Verdict;
 use crate::registry::ErasedRunner;
@@ -7,6 +9,16 @@ use crate::runtime::Execution;
 use crate::TaskId;
 use kxed_core::{CallFailure, CaughtPanic, FailureClass};
 use tokio::time::Instant;
+
+/// 持久模式从信封读回进度并经租约写入，显式内存模式沿用随重试带来的进度。
+pub(super) fn attempt_progress(work: &WorkItem) -> std::sync::Arc<Progress> {
+    let saved = match &work.durable {
+        Some(lease) => lease.progress(),
+        None => work.progress.clone(),
+    };
+    let limit = work.runner.max_input_bytes();
+    Progress::new(work.attempt, limit, work.durable.clone(), saved)
+}
 
 pub(super) fn dispatched(
     verdict: Verdict<Dispatched>,

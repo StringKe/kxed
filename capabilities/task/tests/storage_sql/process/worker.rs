@@ -96,6 +96,9 @@ async fn worker_entry() {
     let service = manager.app_state().get::<TaskService>().unwrap();
     service.register_normal::<ProcessTask>().unwrap();
     service
+        .register_normal::<super::checkpoint::Resumable>()
+        .unwrap();
+    service
         .register_map_reduce::<super::graph_task::ProcessFold>()
         .unwrap();
     std::fs::write(directory.join(format!("{host}.ready")), b"ready").unwrap();

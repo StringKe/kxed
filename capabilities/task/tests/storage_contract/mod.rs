@@ -63,6 +63,7 @@ macro_rules! contract_cases {
             checkpoint::a_late_checkpoint_cannot_roll_back_the_attempt_within_its_lease,
             checkpoint::a_late_begin_cannot_overwrite_an_interrupt_of_the_same_attempt,
             checkpoint::unexplained_claims_count_only_under_a_live_lease,
+            checkpoint::a_progress_checkpoint_grows_the_input_for_the_next_owner,
             cron::registration_is_idempotent_and_keeps_the_cursor,
             cron::advance_commits_exactly_one_occurrence_and_task,
             cron::advance_waits_for_the_store_clock,

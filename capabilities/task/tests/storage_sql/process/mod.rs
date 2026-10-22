@@ -1,3 +1,4 @@
+mod checkpoint;
 mod cron;
 mod exclusive;
 mod graph;

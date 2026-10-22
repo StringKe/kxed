@@ -131,9 +131,12 @@ impl From<TaskControlError> for AppErr {
             TaskControlError::InvalidLimit | TaskControlError::InvalidId(_) => {
                 StatusCode::BAD_REQUEST
             }
-            TaskControlError::OwnerUnavailable | TaskControlError::Closed => {
-                StatusCode::INTERNAL_SERVER_ERROR
-            }
+            TaskControlError::TooLarge { .. } => StatusCode::PAYLOAD_TOO_LARGE,
+            TaskControlError::OwnerUnavailable
+            | TaskControlError::Closed
+            | TaskControlError::LeaseLost
+            | TaskControlError::Unsupported
+            | TaskControlError::Codec => StatusCode::INTERNAL_SERVER_ERROR,
         };
         respond(&error, permanent, error.to_string())
     }

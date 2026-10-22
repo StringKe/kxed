@@ -30,6 +30,7 @@ pub(in crate::runtime) fn run_child(
             idempotency_key: root.idempotency_key.clone(),
             app: crate::context::deadline::app_until(&root.app, root.context_deadline),
             actor: root.actor.clone(),
+            progress: None,
         };
         let kind = work.kind;
         let runner = work.runner.clone();

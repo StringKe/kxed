@@ -104,7 +104,7 @@ Cron 侧另有九项：`cron_schedules`、`cron_occurrences`、`cron_scan_limit`
 
 重试策略只有两档。`RetryPolicy::fixed(max_attempts, backoff)` 与 `exponential` 只重试 `NotExecuted`；再加 `.idempotent()`（`#[task(retry = "at_least_once")]` 即 `RetryPolicy::at_least_once()`）后结果未知的 `Indeterminate` 也重试，handler 可能因此对同一条记录运行多次，外部副作用用 `TaskCtx::delivery_key()` 去重。提交不要求幂等键。持久任务在目标停机或不可达时先交还记录给其他进程，同一 attempt 连续交还 8 次后再按上表收尾。远端执行回来的业务错误由协调者用本地同名声明判定。`TaskFailure::business_error()` 对 `Business`、`RetryExhausted`、`Map` 与 `Reduce` 都返回 handler 的业务错误，调用方不必分别匹配。`TaskFailure::Unreadable` 表示存储里的记录无法被当前版本解释，见 [STORAGE.md](STORAGE.md)。
 
-重试等待在 backoff 之上叠加最多 25% 的延后抖动，熵源是 TaskId 与尝试序号（子任务用其派生的 TaskId）：同一批同时失败的任务不会在同一时刻重试，同一任务的节奏可复现，抖动只延后不提前，等待仍受 root deadline 约束。`RetryPolicy::exponential(max_attempts, initial)` 的第 n 次重试前等待 `initial × 2^(n-1)`，封顶 1 小时，再叠加同样的抖动。`RetryPolicy::steps(max_attempts, &[..])` 的第 n 次重试前等待表的第 n 项，表用完后一直取最后一项，表 1 到 16 项、每项封顶 1 小时；退避表随记录写进执行信封（格式 6），子任务沿用 root 的策略。
+重试等待在 backoff 之上叠加最多 25% 的延后抖动，熵源是 TaskId 与尝试序号（子任务用其派生的 TaskId）：同一批同时失败的任务不会在同一时刻重试，同一任务的节奏可复现，抖动只延后不提前，等待仍受 root deadline 约束。`RetryPolicy::exponential(max_attempts, initial)` 的第 n 次重试前等待 `initial × 2^(n-1)`，封顶 1 小时，再叠加同样的抖动。`RetryPolicy::steps(max_attempts, &[..])` 的第 n 次重试前等待表的第 n 项，表用完后一直取最后一项，表 1 到 16 项、每项封顶 1 小时；退避表随记录写进执行信封（格式 6 起），子任务沿用 root 的策略。
 
 后台领取、续租、检查点、结算、清理与 Cron 扫描把 `Overloaded` 与 `Unavailable` 同样当作瞬时错误，按存储重试间隔退避。
 
@@ -136,6 +136,41 @@ async fn warehouse_online(_ctx: &TaskCtx) -> bool {
 ```
 
 `next.run().await` 执行内层中间件与 handler，handler 跑完后返回 `Ok(())`，handler 自己的输出或业务错误照常结算。这里的 503 让这次 attempt 按确定未执行失败，handler 不运行，普通档与 idempotent 档都会重试；分类与终态的完整对照见 [SPEC 第 7.4 节](../../docs/SPEC.md#74-deadlineretry-和幂等)。
+
+## 业务检查点
+
+处理大批数据的 Task 每做完一段把进度写进记录，进程崩溃或重试后从最后一次写下的位置继续：
+
+```rust
+use kxed_core::AppErr;
+use kxed_task::{NormalTask, TaskCtx};
+use serde::{Deserialize, Serialize};
+
+#[derive(Serialize, Deserialize)]
+struct Reindex {
+    total: u64,
+}
+
+#[kxed_task::task]
+impl NormalTask for Reindex {
+    async fn run(self, ctx: &TaskCtx) -> Result<u64, AppErr> {
+        let mut done = ctx.last_checkpoint::<u64>()?.unwrap_or(0);
+        while done < self.total {
+            reindex_batch(done).await?;
+            done = (done + 1_000).min(self.total);
+            ctx.checkpoint(&done).await?;
+        }
+        Ok(done)
+    }
+}
+
+async fn reindex_batch(_from: u64) -> Result<(), AppErr> {
+    Ok(())
+}
+# fn main() {}
+```
+
+一段做完到写下检查点之间崩溃时这一段会再做一次，段内的外部副作用仍用 `delivery_key()` 去重。进度编码后受声明的 `max_input` 约束，持久存储下随执行信封写进记录（信封格式 7）；可用的上下文、错误与内存模式的行为见 [SPEC 第 7.4 节](../../docs/SPEC.md#74-deadlineretry-和幂等)。
 
 提交、读取与控制错误的分类只有 `CallFailure` 一份实现（prelude 已匿名引入），错误类型上没有同名的 inherent 方法：`class()` 给出分类，只有确定没生效、稍后原样重试可能成功的错误（含存储 `Overloaded`）是 `NotExecuted`。`TaskSubmitError` 的 `may_have_executed()` 只对存储确认丢失（`CommitUnknown`）为 true，此时 `commit_unknown_id()` 给出 TaskId，应按它查询或用同一幂等键重提，而不是当作失败重做。在 `#[on(E, every_process)]` 订阅里提交得到的 `ForbiddenOrigin` 是写法问题，code 为 `task_origin_forbidden`（500，`Settled`），由这类订阅里 emit 触发的订阅沿用发布方来源，同样得到它；改法是改用缺省的 `#[on(E)]`、`#[on(E, durable)]`，或在发出 Event 的一侧提交。这些错误都实现 `From<_> for kxed_core::AppErr`：确定未执行的容量与关闭类为 503，确认丢失为 504 并带 `task_id`，请求本身非法为 4xx，存储内部错误为响应体固定 `internal error` 的 500，原文只写日志。
 

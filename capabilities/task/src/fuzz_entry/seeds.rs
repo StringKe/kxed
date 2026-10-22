@@ -129,13 +129,14 @@ pub fn seeds() -> Vec<(&'static str, Vec<u8>)> {
     let mut previous_seed = vec![0];
     previous_seed.extend_from_slice(&envelope.encode_previous());
     let steps = [Duration::from_secs(1), Duration::from_secs(30)];
-    let stepped = Envelope::new(
+    let mut stepped = Envelope::new(
         TaskMode::Normal,
         Bytes::from_static(b"payload"),
         TaskOrigin::Instance(InstanceTrigger::Now),
         None,
         &options.clone().with_retry(RetryPolicy::steps(4, &steps)),
     );
+    stepped.progress = Some(Bytes::from_static(b"offset=4096"));
     let mut stepped_seed = vec![0];
     stepped_seed.extend_from_slice(&stepped.encode().expect("seed envelope"));
     let mut template_seed = vec![1];

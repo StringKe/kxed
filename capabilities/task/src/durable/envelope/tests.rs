@@ -48,23 +48,34 @@ fn a_previous_format_record_is_read_and_rewritten_in_the_current_format() {
     assert!(Envelope::decode(&previous[..previous.len() - 1]).is_err());
 }
 
-/// 退避表随本格式的信封落库读回；前一个格式写不出退避表，首字节是前一个格式却带着它的记录按损坏处理。
+/// 业务检查点随本格式的信封落库读回，编码上限按进度字节放宽；前一个格式没有这一项，
+/// 首字节是前一个格式却多出进度的记录按损坏处理。退避表两种格式都读得回。
 #[test]
-fn retry_steps_survive_the_current_format_only() {
+fn checkpoint_progress_survives_the_current_format_only() {
     let steps = [Duration::from_secs(1), Duration::from_secs(30)];
     let options = TaskOptions::default()
         .with_max_result(1024)
         .with_retry(crate::RetryPolicy::steps(4, &steps));
     let origin = TaskOrigin::Instance(crate::InstanceTrigger::Now);
-    let envelope = Envelope::new(TaskMode::Normal, Bytes::new(), origin, None, &options);
+    let mut envelope = Envelope::new(TaskMode::Normal, Bytes::new(), origin, None, &options);
+    let previous = Envelope::decode(&envelope.encode_previous()).unwrap();
+    assert_eq!(previous.retry.step_table(), steps);
+    assert_eq!(previous.progress, None);
+    envelope.progress = Some(Bytes::from(vec![9; 16 * 1024]));
     let record = envelope.encode().unwrap();
     let decoded = Envelope::decode(&record).unwrap();
-    assert_eq!(decoded.retry, crate::RetryPolicy::steps(4, &steps));
+    assert_eq!(decoded.progress, envelope.progress);
     assert_eq!(decoded.retry.step_table(), steps);
-    let mut previous = record.to_vec();
-    previous[0] = PREVIOUS_ENVELOPE_FORMAT;
+    let mut flipped = record.to_vec();
+    flipped[0] = PREVIOUS_ENVELOPE_FORMAT;
     assert_eq!(
-        Envelope::decode(&previous).err(),
+        Envelope::decode(&flipped).err(),
+        Some(TaskStoreError::CorruptRecord)
+    );
+    envelope.progress = Some(Bytes::from(vec![9; crate::MAX_TASK_INPUT_BYTES + 1]));
+    let oversized = envelope.encode().unwrap();
+    assert_eq!(
+        Envelope::decode(&oversized).err(),
         Some(TaskStoreError::CorruptRecord)
     );
 }

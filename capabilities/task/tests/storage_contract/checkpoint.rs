@@ -64,6 +64,33 @@ pub async fn a_late_begin_cannot_overwrite_an_interrupt_of_the_same_attempt(
     assert!(other.checkpoint(next, rerun).await.unwrap());
 }
 
+/// `TaskCtx::checkpoint` 在租约下把更大的输入（信封连同业务进度）写回 Running 的同一 attempt，
+/// 随后的 retry 检查点带着它：下一个 owner 领到写入后的输入；已交还的旧租约写不进，输入保持原样。
+pub async fn a_progress_checkpoint_grows_the_input_for_the_next_owner(store: Store, other: Store) {
+    let task = admission();
+    store.admit(task.clone()).await.unwrap();
+    let lease = store.claim(claim(1)).await.unwrap()[0].lease.unwrap();
+    let begin = progress(1, 1, b"begin-1", TaskStatus::Running);
+    assert!(store.checkpoint(lease, begin).await.unwrap());
+    let grown = TaskCheckpoint {
+        input: Bytes::from(vec![7; 96 * 1024]),
+        ..progress(1, 2, b"", TaskStatus::Running)
+    };
+    assert!(store.checkpoint(lease, grown.clone()).await.unwrap());
+    let retry = TaskCheckpoint {
+        input: grown.input.clone(),
+        ..progress(2, 3, b"", TaskStatus::Scheduled)
+    };
+    assert!(store.checkpoint(lease, retry).await.unwrap());
+    assert!(store.release(lease).await.unwrap());
+    let stale = progress(2, 4, b"stale-progress", TaskStatus::Running);
+    assert!(!other.checkpoint(lease, stale).await.unwrap());
+    let claimed = other.claim(claim(2)).await.unwrap().pop().unwrap();
+    assert_eq!(claimed.admission.input, grown.input);
+    assert_eq!(claimed.admission.id, task.id);
+    assert_ne!(claimed.lease, Some(lease));
+}
+
 /// 无法解释的记录计数只在仍有效的租约下递增；交还后的旧租约不能再计。
 pub async fn unexplained_claims_count_only_under_a_live_lease(store: Store, other: Store) {
     let task = admission();

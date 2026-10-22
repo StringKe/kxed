@@ -30,6 +30,10 @@ impl<T: NormalTask> ErasedRunner for NormalRunner<T> {
         Some(T::QUEUE)
     }
 
+    fn max_input_bytes(&self) -> usize {
+        T::MAX_ENCODED_INPUT_BYTES
+    }
+
     fn slow_threshold(&self) -> Option<std::time::Duration> {
         T::SLOW_THRESHOLD
     }

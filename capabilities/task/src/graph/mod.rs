@@ -151,6 +151,7 @@ impl GraphRoot {
             idempotency_key: self.idempotency_key.clone(),
             app: crate::context::deadline::app_until(&self.app, self.context_deadline),
             actor: self.actor.clone(),
+            progress: None,
         }
     }
 

@@ -28,7 +28,7 @@ pub(crate) mod remote;
 mod results;
 mod signals;
 pub(crate) use finish::report_settled;
-pub(crate) use lease::{ExecutionLease, Renewal};
+pub(crate) use lease::{ExecutionLease, ProgressRefused, Renewal};
 
 pub(crate) struct DurableRuntime {
     pub store: Arc<dyn TaskStore>,

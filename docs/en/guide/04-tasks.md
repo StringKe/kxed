@@ -190,6 +190,8 @@ A Task declaring `retry = "at_least_once"` requires its error type to implement 
 
 The idempotent tier means the handler's side effects on external systems may happen more than once. Deduplicate with `ctx.delivery_key()`: every attempt of the same record gets the same key, which is the `.key(..)` of the submission when one was given.
 
+When a Task works through a large batch, write `ctx.checkpoint(&offset).await?` after each chunk; after a retry or a takeover by another process, `ctx.last_checkpoint::<u64>()?` reads back the last progress written and the work continues from there, see [kxed-task's business checkpoints](../../../capabilities/task/README.md#业务检查点).
+
 ## Task middleware
 
 Work that every Task does around `run` (checking that a dependency is available, writing uniform logs) becomes one `TaskMiddleware` registered with `App::task_middleware(m)`; every attempt passes through it, and the one registered first is the outer one. Inside `handle(ctx, next)`, `next.run().await` runs the inner middleware and the handler; the code is in [kxed-task's Task middleware](../../../capabilities/task/README.md#task-中间件). When a middleware returns `Err`, the attempt fails and is retried by the class rules of the previous section; a 503, for example, certainly did not run, and the handler does not run this time. An `Err` returned after the handler finished counts as an unknown result. Logic that only some Tasks need stays an ordinary function called from their `run`.

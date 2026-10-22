@@ -123,15 +123,23 @@ impl CallFailure for TaskControlError {
             Self::NotFound => "task_not_found",
             Self::InvalidLimit => "task_invalid_page",
             Self::InvalidId(_) => "task_invalid_id",
+            Self::TooLarge { .. } => "task_too_large",
+            Self::LeaseLost => "task_lease_lost",
+            Self::Unsupported | Self::Codec => INTERNAL,
         }
     }
 
     fn class(&self) -> FailureClass {
         match self {
-            Self::OwnerUnavailable | Self::Closed => FailureClass::NotExecuted,
+            Self::OwnerUnavailable | Self::Closed | Self::LeaseLost => FailureClass::NotExecuted,
             Self::Timeout => FailureClass::Indeterminate,
             Self::Storage(error) => error.class(),
-            Self::NotFound | Self::InvalidLimit | Self::InvalidId(_) => FailureClass::Settled,
+            Self::NotFound
+            | Self::InvalidLimit
+            | Self::InvalidId(_)
+            | Self::TooLarge { .. }
+            | Self::Unsupported
+            | Self::Codec => FailureClass::Settled,
         }
     }
 }

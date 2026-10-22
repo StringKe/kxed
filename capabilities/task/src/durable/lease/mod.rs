@@ -1,16 +1,18 @@
 use super::envelope::{Envelope, MAX_HANDOFFS};
 use super::failure::interrupt_failed;
 use crate::metrics::{StorageOperation, TaskMetrics};
-use crate::storage::{TaskLease, TaskStore, TaskStoreError};
+use crate::storage::{TaskCheckpoint, TaskLease, TaskStore, TaskStoreError};
 use crate::TaskStatus;
 use bytes::Bytes;
-use std::future::{poll_fn, Future};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use std::task::Poll;
 use std::time::{Duration, SystemTime};
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
+
+mod guard;
+mod progress;
+pub(crate) use progress::ProgressRefused;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Renewal {
@@ -244,6 +246,16 @@ impl ExecutionLease {
             self.revoke();
             return false;
         };
+        self.write(next, checkpoint, due, started).await
+    }
+
+    async fn write(
+        &self,
+        next: Envelope,
+        checkpoint: TaskCheckpoint,
+        due: SystemTime,
+        started: bool,
+    ) -> bool {
         // 同一检查点重写是幂等的；重试上限取发起时的本地租期，续租成功也不会让慢存储无限拖住这次 attempt。
         // 停机可能在等待确认时丢弃本 future，写入已提交也没有机会补记：发起前先登记，得到确定答复再撤销。
         if started {
@@ -303,35 +315,6 @@ impl ExecutionLease {
         next.attempt = attempt;
         next.started = started;
         next
-    }
-
-    pub async fn guard<F: Future>(&self, future: F) -> Option<F::Output> {
-        tokio::pin!(future);
-        // SIGSTOP 恢复后先检查租约，再 poll 业务 future，不能依赖续租任务的调度顺序。
-        let guarded = poll_fn(|cx| {
-            if self.is_live() {
-                future.as_mut().poll(cx).map(Some)
-            } else {
-                self.revoke();
-                Poll::Ready(None)
-            }
-        });
-        // 挂起的业务 future 不会被 poll：续租未确认时本地租期一到就要撤销，不能等续租循环的下一次退避醒来。
-        let expiry = async {
-            loop {
-                tokio::time::sleep_until(self.valid_until()).await;
-                if !self.is_live() {
-                    self.revoke();
-                    return;
-                }
-            }
-        };
-        tokio::select! {
-            biased;
-            () = self.revoked.cancelled() => None,
-            () = expiry => None,
-            value = guarded => value,
-        }
     }
 }
 
