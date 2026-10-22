@@ -54,4 +54,36 @@ async fn a_live_peer_that_keeps_refusing_the_final_snapshot_still_fails_the_shut
     b_fabric.shutdown().await;
 }
 
+/// 窗口里回过 Busy 的对端随后断开，最后一次失败是 `PeerDead`，它仍算应答过的活对端，到期报错而不是放弃。
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_peer_that_refused_once_in_the_window_is_not_abandoned_after_it_goes_silent() {
+    let ((a_fabric, a_presence), (b_fabric, b_presence, b_mailbox)) = pair().await;
+    let b_node = b_fabric.local_id();
+
+    b_mailbox.refuse_sync_frames();
+    let shutdown = tokio::spawn({
+        let presence = a_presence.clone();
+        async move { presence.shutdown().await }
+    });
+    tokio::time::timeout(EVENT_LIMIT, async {
+        while b_mailbox.empty_refusals() == 0 {
+            tokio::time::sleep(Duration::from_millis(1)).await;
+        }
+    })
+    .await
+    .expect("the peer never refused the final Empty");
+    b_fabric.emergency_stop();
+    let shutdown = shutdown.await.expect("shutdown task");
+    assert!(
+        a_fabric.live_node_generation(b_node).is_some(),
+        "membership judged the peer dead during the drain"
+    );
+    assert!(
+        matches!(&shutdown, Err(crate::PresenceShutdownError::FinalSnapshot(reason)) if reason.contains("shutdown deadline elapsed")),
+        "{shutdown:?}"
+    );
+    a_fabric.shutdown().await;
+    drop(b_presence);
+}
+
 use super::*;

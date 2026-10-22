@@ -1324,7 +1324,7 @@ Presence 的显式窗口通过私有 `cleanup_deadline` 转成绝对时刻，溢
 
 session 关闭只结算在途 Ack，不清理仍存活 member 的 canonical route。最终 Empty 把 `Busy`、`Overloaded`、`PeerDead`、`Interrupted`、`Timeout` 以及本机 Fabric 仍在运行时的 `Closed` 纳入原期限内的重试，节奏是上述从 2ms 起的指数退避加抖动；这些失败后发现对端已宣告 Departing、已被 membership 移出或已换代时不再重试，该目标视为完成，因为对端已清空或从空表重建、不持有本机旧路由。
 
-同时停机的对端先关入站、再写 Departing，它回的 `Closed` 因此随后由 Departing 结束重试；本机 Fabric 已关闭时得到的 `Closed` 直接返回错误。相同 generation/revision 的 Empty 可重复接纳，因此 Ack 丢失后的再次发送不会执行新的业务副作用。到期仍未取得 Ack 时按最后一次失败处理：`Busy`、`Overloaded` 或 `Closed` 说明对端活着却没接纳，返回错误并保持 drained 未完成，后续 drain/shutdown 可以重新同步；`PeerDead`、`Interrupted` 或 `Timeout` 说明到期时连 session 或 Ack 都没有，对端多半已被 SIGKILL 或断电、只是 membership 还没判死，放弃这个目标并写 warn、返回 `Ok`，不让一次崩溃把后续停机变成失败；drained 仍保持未完成，断线后恢复的对端在下一次 drain/shutdown 里收到补发，PresencePlugin 的 drain 与 shutdown 因此各给它一个窗口。放弃不留下脏路由：崩溃的对端没有状态，仍活着的对端在 membership 移出本进程时执行同一份 `evict_node`。
+同时停机的对端先关入站、再写 Departing，它回的 `Closed` 因此随后由 Departing 结束重试；本机 Fabric 已关闭时得到的 `Closed` 直接返回错误。相同 generation/revision 的 Empty 可重复接纳，因此 Ack 丢失后的再次发送不会执行新的业务副作用。到期仍未取得 Ack 时按整个窗口里得到过的失败处理：回过一次 `Busy`、`Overloaded` 或 `Closed` 就说明对端活着却没接纳，返回错误并保持 drained 未完成，后续 drain/shutdown 可以重新同步，只看最后一次会把末次恰好等到期限的活对端当成崩溃；整个窗口只有 `PeerDead`、`Interrupted` 或 `Timeout` 说明连 session 或 Ack 都没有，对端多半已被 SIGKILL 或断电、只是 membership 还没判死，放弃这个目标并写 warn、返回 `Ok`，不让一次崩溃把后续停机变成失败；drained 仍保持未完成，断线后恢复的对端在下一次 drain/shutdown 里收到补发，PresencePlugin 的 drain 与 shutdown 因此各给它一个窗口。放弃不留下脏路由：崩溃的对端没有状态，仍活着的对端在 membership 移出本进程时执行同一份 `evict_node`。
 
 发送过 Departing 之后关闭的 session 是例外：那个对端已经清空了自己名下的全部路由，它既不在扇出目标里，也不触发重试或错误。已接纳某对端当前 generation 最终 Empty 的节点同样把它排除：Empty 只在该代 runtime 不可逆关闭后发出，这条记录按 `(node, generation)` 保存，membership 移出或换代时作废。单核整批退出时，后退出者可能在读到先退出者的 Departing 之前因自己写失败关掉 session，Empty 记录让它不再把 1 秒窗口耗在已退出的对端上。
 
