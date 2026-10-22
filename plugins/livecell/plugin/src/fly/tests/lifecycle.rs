@@ -1,7 +1,7 @@
 use super::service::Directory;
 use crate::{FlyAccountConfig, FlyAccountPlugin, FlyAccounts};
 use kxed_core::{
-    plugin::{HttpStage, Plugin, PluginDeclaration, PluginResult, PluginRun},
+    plugin::{HttpStage, Plugin, PluginDeclaration, PluginError, PluginResult, PluginRun},
     testing::PluginHarness,
 };
 use kxed_plugin_auth::{AuthPlugin, MemoryAuthStore};
@@ -204,7 +204,11 @@ fn the_home_cannot_live_under_the_account_base() {
         let error = FlyAccounts::new("/account/", home, Arc::new(Directory::default()))
             .err()
             .unwrap_or_else(|| panic!("{home} is under the account base"));
-        assert!(error.contains("account base"), "{home}: {error}");
+        assert!(matches!(error, PluginError::Config(_)), "{home}: {error}");
+        assert!(
+            error.to_string().contains("account base"),
+            "{home}: {error}"
+        );
     }
     assert!(FlyAccounts::new("/account", "/accounts", Arc::new(Directory::default())).is_ok());
 }
@@ -220,6 +224,9 @@ fn account_paths_accept_only_ascii() {
         let error = FlyAccounts::new(base, home, Arc::new(Directory::default()))
             .err()
             .unwrap_or_else(|| panic!("{base} {home} is not ASCII"));
-        assert!(error.contains("must be ASCII"), "{base} {home}: {error}");
+        assert!(
+            error.to_string().contains("must be ASCII"),
+            "{base} {home}: {error}"
+        );
     }
 }

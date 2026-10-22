@@ -5,7 +5,7 @@ use super::support::Browser;
 use crate::{FlyAccountPlugin, FlyAccounts, FlyDatabaseAccountPlugin};
 use axum::http::StatusCode;
 use kxed_core::access::{GuardAccess, GuardAccessRegistry};
-use kxed_core::plugin::{Plugin, PluginId, ProcessLocalProbe};
+use kxed_core::plugin::{Plugin, PluginError, PluginId, PluginResult, ProcessLocalProbe};
 use kxed_core::testing::PluginHarness;
 use kxed_core::{ConfigLoader, GuardName, Identity};
 use kxed_livecell::Viewer;
@@ -58,6 +58,24 @@ async fn boot_error(harness: PluginHarness) -> String {
         .err()
         .expect("boot must fail")
         .to_string()
+}
+
+/// 装配代码直接 `?`：base 或 home 不合规则时是配置错误，文案与 `FlyAccounts::new` 相同。
+#[test]
+fn an_invalid_base_or_home_is_a_configuration_error_for_assembly_code() {
+    fn assemble(base: &str, home: &str) -> PluginResult<FlyDatabaseAccountPlugin> {
+        Ok(FlyAccountPlugin::seaorm(base, home)?.with_panels(|_| Ok(())))
+    }
+    for (base, home, says) in [
+        ("/", "/admin", "local absolute paths"),
+        ("/account", "/account/work", "account base"),
+        ("/账户", "/admin", "must be ASCII"),
+    ] {
+        let error = assemble(base, home).err().expect("rejected paths");
+        assert!(matches!(error, PluginError::Config(_)), "{error}");
+        assert!(error.to_string().contains(says), "{error}");
+    }
+    assert!(assemble("/account", "/t/{tenant}/admin").is_ok());
 }
 
 #[tokio::test]

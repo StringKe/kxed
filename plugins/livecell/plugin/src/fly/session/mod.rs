@@ -1,4 +1,5 @@
 use super::{FlyAccountConfig, FlyAdmin};
+use kxed_core::plugin::PluginError;
 use kxed_core::{AppErr, GuardName, GuardNameError};
 use kxed_livecell::{Viewer, ViewerProfile, ViewerTenant};
 use kxed_livecell_fly::{
@@ -43,14 +44,20 @@ pub struct FlyAccounts {
 }
 
 impl FlyAccounts {
-    /// `base` 是站内账户路由前缀，`home` 是登录后的站内路径，可以含一个完整的 `{tenant}` 路径段。
-    pub fn new(base: &str, home: &str, service: impl AccountService) -> Result<Self, String> {
+    /// `base` 是站内账户路由前缀，`home` 是登录后的站内路径，可以含一个完整的 `{tenant}` 路径段；不合规则时是 `PluginError::Config`，装配代码直接 `?`。
+    pub fn new(base: &str, home: &str, service: impl AccountService) -> Result<Self, PluginError> {
         let accounts = Self::deferred(base, home)?;
-        accounts.provide_service(service)?;
+        accounts
+            .provide_service(service)
+            .map_err(PluginError::config)?;
         Ok(accounts)
     }
 
-    pub(super) fn deferred(base: &str, home: &str) -> Result<Self, String> {
+    pub(super) fn deferred(base: &str, home: &str) -> Result<Self, PluginError> {
+        Self::checked_paths(base, home).map_err(PluginError::config)
+    }
+
+    fn checked_paths(base: &str, home: &str) -> Result<Self, String> {
         if !base.is_ascii() || !home.is_ascii() {
             return Err(format!(
                 "Fly account paths must be ASCII, got base {base} and home {home}: account routes and redirects use the path as written, while browsers request its percent-encoded form"
