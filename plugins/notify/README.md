@@ -1,6 +1,6 @@
 # kxed-plugin-notify
 
-`kxed-plugin-notify` 是官方通知 plugin。一种通知声明自己走哪些通道，handler、Task、durable 订阅与命令里用 `ctx.notify(&to, n)` 发送，用 `ctx.notifications(&to)` 读站内信。站内信与业务写入在同一个事务里落库；在线推送先写进 outbox，提交后由后台 relay 按租约投递，失败有退避、死信和运维命令。
+`kxed-plugin-notify` 是官方通知 plugin。一种通知声明自己走哪些通道，handler、Task、durable 订阅与命令里用 `ctx.notify(&to, n)` 发送，用 `ctx.notifications(&to)` 读站内信。站内信与业务写入在同一个事务里落库；在线推送与应用登记的通道（短信、Slack、邮件）先写进 outbox，提交后由后台 relay 按租约投递，失败有退避、死信和运维命令。
 
 ```toml
 [dependencies]
@@ -13,7 +13,7 @@ kxed 还没有发布到 crates.io，依赖写成 git 依赖，写法见[仓库 R
 
 应用可以直接把 `NotifyPlugin::new()` 注册到 `kxed-core` lifecycle，也可以启用 `kxed` 的 `notify` feature 后使用 `kxed::plugins::notify`，`AppCtxNotify` 随 `kxed::prelude` 引入。`NotifyPlugin` 依赖 `SeaOrmPlugin`，数据库驱动由 `seaorm-*` feature 选择。
 
-本文代码按直接依赖写。只依赖 `kxed` 时写 `use kxed::plugins::notify::{Channels, Notification, NotifyPlugin, Recipient};`，`AppCtx`、`AppErr`、`ctx.notify`、`ctx.notifications`、`ctx.db()` 与 `begin_write` 随 `use kxed::prelude::*;` 引入，换算规则见[官方插件总表的经 facade 使用](../README.md#经-facade-使用)，完整工程见[通知教程](../../docs/guide/17-notifications.md)。
+本文代码按直接依赖写。`HttpChannel` 在本 crate 的 `http` feature 里，经 facade 时同时打开 `notify` 与 `http-client` 即有。只依赖 `kxed` 时写 `use kxed::plugins::notify::{Channels, Notification, NotifyPlugin, Recipient};`，`AppCtx`、`AppErr`、`ctx.notify`、`ctx.notifications`、`ctx.db()` 与 `begin_write` 随 `use kxed::prelude::*;` 引入，换算规则见[官方插件总表的经 facade 使用](../README.md#经-facade-使用)，完整工程见[通知教程](../../docs/guide/17-notifications.md)。
 
 ## 定义与发送
 
@@ -66,7 +66,7 @@ async fn pay(ctx: AppCtx, guard: &GuardName, user_id: &str, invoice: u64) -> Res
 
 `Recipient::entity("team", id)` 表示用户之外的实体，它们没有在线连接，只能收站内信：对它选 `push` 通道时 `notify` 返回 `InvalidRequest`。它不叫 `of`，与指定登录用户的 `Uid::of(guard, subject)` 在名字上就分开。用户种类 `identity` 与升级前的 `user` 只能由带 guard 的 uid 得到，`Recipient::entity("user", id)` 这类手写种类的收件人与不带 guard 的裸 uid（`Uid::from("42")`）在发送和读站内信时都返回 `InvalidRequest`，不会绕过 guard；同一个裸 uid 交给 Livecell 的 `ctx.livecell()?.notify` 也返回 400 `notify_invalid_request`。
 
-邮件、短信这类通道不在本 plugin 里：应用写 `#[on(E, durable)]` 订阅者或 Task 投递，写法见 [SPEC 能力边界的事务邮件一行](../../docs/SPEC.md#11-能力边界)与 [Task 教程的发送事务邮件](../../docs/guide/04-tasks.md#发送事务邮件)。
+本 plugin 不带邮件、短信客户端：应用实现 `NotifyChannel` 登记自己的通道，见下文的[应用通道](#应用通道)；不需要站内信、只发一封事务邮件时也可以写 `#[on(E, durable)]` 订阅者或 Task，见 [SPEC 能力边界的事务邮件一行](../../docs/SPEC.md#11-能力边界)。
 
 `Recipient` 没有租户维度，收件人只由 kind 与 id 决定，同一个用户 id 在所有租户下是同一个收件人。多租户应用按下面两种情况处理：
 
@@ -77,6 +77,7 @@ async fn pay(ctx: AppCtx, guard: &GuardName, user_id: &str, invoice: u64) -> Res
 | --- | --- | --- | --- |
 | 站内信 | `Channels::new().database()` | 发送所在的事务提交后立即可读 | 与业务写入同一事务，要么都有要么都没有 |
 | 在线推送 | `Channels::new().push()` | 提交后由 relay 推给收件人此刻在线的全部连接 | 尽力而为：离线不补发，见「投递」 |
+| 应用通道 | `Channels::new().custom("sms")` | 提交后由 relay 交给 `NotifyPlugin::with_channel("sms", ..)` 登记的通道 | 至少一次：失败退避重试，用尽或确定失败进死信，见「应用通道」 |
 
 站内信是事实来源，在线推送只是让在线用户马上看到的提示。需要「一定看到」的通知两个通道都选。
 
@@ -124,6 +125,83 @@ async fn mark_read(ctx: AppCtx, id: String) -> Result<(), AppErr> {
 
 `body.id` 是通知 id，与站内信的 `id` 相同：客户端用它去重，也用它调用标记已读的接口。`body.name` 是 `Notification::NAME`，`body.body` 是 `to_push` 的返回值。
 
+## 应用通道
+
+短信、Slack、邮件这类通道由应用实现 `NotifyChannel` 并登记。通知在 `via` 里用 `Channels::custom(name)` 选它，正文由 `to_channel(name)` 给出，缺省与站内信相同：
+
+```rust
+use kxed_core::{AppCtx, AppErr};
+use kxed_plugin_notify::{ChannelDelivery, Channels, HttpChannel, Notification, NotifyChannel, NotifyPlugin, Recipient};
+use serde_json::{json, Value};
+
+/// 应用自己的短信网关客户端，由 `App::provide` 放进 state。
+struct SmsGateway;
+
+impl SmsGateway {
+    async fn send(&self, _key: u64, _phone: &str, _text: &str) -> Result<(), AppErr> {
+        Ok(())
+    }
+}
+
+struct SmsChannel;
+
+impl NotifyChannel for SmsChannel {
+    type Error = AppErr;
+
+    async fn deliver(&self, ctx: &AppCtx, delivery: &ChannelDelivery) -> Result<(), AppErr> {
+        let gateway = ctx.require_state::<SmsGateway>()?;
+        let phone = delivery.body["phone"].as_str().ok_or_else(|| AppErr::unprocessable("the notification has no phone"))?;
+        let text = delivery.body["text"].as_str().unwrap_or_default();
+        gateway.send(delivery.outbox_id, phone, text).await
+    }
+}
+
+struct LoginCode {
+    code: u32,
+    phone: String,
+}
+
+impl Notification for LoginCode {
+    const NAME: &'static str = "login_code";
+
+    fn via(&self, _to: &Recipient) -> Channels {
+        Channels::new().custom("sms")
+    }
+
+    fn to_database(&self) -> Value {
+        json!({ "code": self.code })
+    }
+
+    fn to_channel(&self, _channel: &str) -> Value {
+        json!({ "phone": self.phone, "text": format!("Your code is {}", self.code) })
+    }
+}
+
+fn notify_plugin() -> NotifyPlugin {
+    NotifyPlugin::new()
+        .with_channel("sms", SmsChannel)
+        .with_channel("slack", HttpChannel::post_json("https://hooks.slack.com/services/T000/B000/XXXX"))
+}
+```
+
+应用通道的行与在线推送写进同一张 outbox，由同一个 relay 按租约领取，`notify.*` 的批量、并发、退避、尝试次数与死信保留期同样适用，死信用同一组 `notify dead` 命令查看、重放与删除。同一收件人的行按发送顺序逐条投递。`deliver` 收到的 `ctx` 没有请求，截止时刻是本轮投递的截止（四分之三租约），`ctx.require_state` 与各 plugin 的访问器照常可用。
+
+`ChannelDelivery` 的字段是 `outbox_id`、`notification_id`、`name`、`recipient`、`body` 与 `attempts`（含本次）。投递至少一次：`outbox_id` 是幂等键，同一行重试与被其他进程接手时不变，交给短信或邮件服务作去重键或 `Message-ID`；`notify dead retry` 按新的 outbox 行重放，键随之改变，通知 id 不变。
+
+| `deliver` 的结局 | 去向 |
+| --- | --- |
+| `Ok(())` | 删除，计 `delivered` |
+| 错误的 `CallFailure::class()` 是 `NotExecuted` 或 `Indeterminate`（如 503、502） | 计一次尝试，按 `backoff` 退避后重试，到 `notify.max_attempts` 进死信 |
+| 错误的 `class()` 是 `Settled`（如 4xx、号码非法） | 直接进死信 |
+| 本轮截止前没有返回 | 计一次尝试后重试：投递可能已经执行，接收方按 `outbox_id` 去重 |
+| 正文无法解析成 JSON | 直接进死信 |
+
+死信与 `last_error` 的原因写成 `<code>: <Display>`，code 取 `CallFailure::code()`；错误的 `Display` 会写进库里，不要带凭据或完整的密钥 URL。指标的 `channel` 标签是登记的名字，`notify status` 列出本进程登记的全部通道。
+
+通道名是 1 到 32 字节的 `[a-z0-9_.-]`，不能是 `push`、`database` 或已登记的名字，违反时 `config check` 预检与启动都以配置错误失败。`via` 选了本进程没有登记的名字时 `notify` 返回 `InvalidRequest`，什么都不写。收件人可以是任何种类，`Recipient::entity` 也可以选应用通道。通道依赖别的 plugin 时覆写 `NotifyChannel::declare` 声明，缺少时启动失败。
+
+`HttpChannel::post_json(url)`（`http` feature）把 `to_channel` 的返回值原样 POST 到 `url`，带 `Idempotency-Key: <outbox_id>`，适合 Slack、飞书这类 incoming webhook 和应用自己的投递服务。请求经 `HttpClientPlugin` 发出，期限取 `http_client.timeout` 与本轮截止中较早的，`http_client.only_public_targets` 与测试的 `HttpFake` 照常生效；它声明依赖 `HttpClientCapability`，没有注册 `HttpClientPlugin` 时启动失败。上游 2xx 算送达；5xx、429、408、建连失败与超时退避重试；其余 4xx 与没有跟随的 3xx 进死信。原因里的 URL 只保留 host 与像词的路径段，令牌段只记长度。
+
 ## 迁移
 
 三张表由应用的 Migrator 建立。把 `NotifyStore::migrations()` 放在自己的迁移前面，与业务表在同一把迁移锁下执行：
@@ -167,11 +245,11 @@ fn database() -> SeaOrmPlugin {
 
 ## 投递
 
-`push` 通道的行在业务事务里写进 `kxed_notify_outbox`。每个服务进程的 `NotifyPlugin` 托管一个 relay：用条件 UPDATE 按租约领取一批，逐条交给通道，再按结局统一结算。同一进程里不带 `.within` 的发送会在提交后叫醒 relay；带 `.within` 的发送和其他进程写入的行由轮询领取，最迟 `notify.poll_interval` 后开始投递。
+`push` 与应用通道的行在业务事务里写进 `kxed_notify_outbox`，一个通道一行。每个服务进程的 `NotifyPlugin` 托管一个 relay：用条件 UPDATE 按租约领取一批，逐条交给通道，再按结局统一结算。同一进程里不带 `.within` 的发送会在提交后叫醒 relay；带 `.within` 的发送和其他进程写入的行由轮询领取，最迟 `notify.poll_interval` 后开始投递。
 
 领取按 id 序取到期行，一批里同一收件人的行按写入顺序投递。候选沿 claim 索引 `(id, lease_until)` 扫描，跳过未到期的项，取满 `notify.batch_size` 条到期行即停：每轮扫描量是第 `batch_size` 条到期行之前的索引项数，不是全部到期行。id 靠前的行大量未到期时（重试退避中，或通道不可用时整批推后），每轮都要扫过这一段，扫描量与它的长度成正比，每个进程各扫一遍；列序 `(lease_until, id)` 在到期行多时要取出全部到期行再按 id 排序，两种列序各有不利的分布。
 
-| 推送结局 | 去向 |
+| 在线推送的结局 | 去向 |
 | --- | --- |
 | 已交给连接 | 删除，计 `delivered` |
 | 收件人不在线 | 删除，计 `offline`，不补发 |
@@ -179,7 +257,9 @@ fn database() -> SeaOrmPlugin {
 | 连接发送队列满、目标进程不可用 | 计一次尝试，按 `backoff` 退避后重试，到 `notify.max_attempts` 进死信 |
 | 本进程投递面未运行（启动早期、停机中） | 退避后重试，不计尝试次数 |
 | 帧超过大小上限、正文无法编码 | 直接进死信 |
-| 行里的通道名本进程不认识 | 退避后重试，不计尝试次数；滚动升级时留给认识它的新版本进程 |
+| 行里的通道名本进程不认识 | 退避后重试，不计尝试次数；滚动升级时留给认识它的新版本进程，多进程部署的每个服务进程都要登记同样的应用通道 |
+
+应用通道的结局见上文的[应用通道](#应用通道)。
 
 `backoff(n)` 从 `notify.poll_interval` 起每次翻倍，封顶 `notify.max_backoff`。投递至少一次：进程在推送之后、结算之前崩溃时，租约到期后由其他进程重新推送，客户端按 `body.id` 去重。同一收件人的通知按发送顺序逐条投递，重试与多进程之间不保证顺序。一轮领到的行按收件人分组，至多 `notify.delivery_concurrency` 个收件人同时投递，每条推送与整轮都以四分之三租约为截止，截止时还没轮到的行交还。
 
@@ -255,10 +335,10 @@ fn database() -> SeaOrmPlugin {
 
 ## Lifecycle
 
-`NotifyPlugin` 声明对 `SeaOrmPlugin` 的依赖并提供 `NotifyCapability`，在自己的 start 或 drain 里发通知的 plugin 用 `require_capability::<NotifyCapability>()` 排在它之后。start 发布 `NotifyStore` 与 `NotifyRelay`，服务进程再探测表并启动 relay。在线推送经 `kxed_core::push_spi::InstalledUserPush`：facade 的 `notify` feature 已经装好，自行装配 `kxed-core` lifecycle 的 host 要在注册 plugin 之前提供自己的实现，否则 start 失败。两轮 drain 期间 `NotifyStore` 仍可写入，relay 在 drain 中停止；数据库连接由 `SeaOrmPlugin` 关闭。
+`NotifyPlugin` 声明对 `SeaOrmPlugin` 的依赖并提供 `NotifyCapability`，登记的应用通道在 `declare` 里追加各自的依赖，在自己的 start 或 drain 里发通知的 plugin 用 `require_capability::<NotifyCapability>()` 排在它之后。start 发布 `NotifyStore` 与 `NotifyRelay`，服务进程再探测表并启动 relay。在线推送经 `kxed_core::push_spi::InstalledUserPush`：facade 的 `notify` feature 已经装好，自行装配 `kxed-core` lifecycle 的 host 要在注册 plugin 之前提供自己的实现，否则 start 失败。两轮 drain 期间 `NotifyStore` 仍可写入，relay 在 drain 中停止；数据库连接由 `SeaOrmPlugin` 关闭。
 
 ## 测试
 
-`cargo nextest run --locked -p kxed-plugin-notify --all-features` 在 SQLite 文件库上运行配置、lifecycle、发送、站内信、relay 结算与命令的合同。在线推送由测试注入的 `InstalledUserPush` 记录并按脚本回应。`processes::relays_survive_kill_and_stop` 是真实多进程用例：三个服务子进程的 relay 共用一个 SQLite 文件库，父进程持续发送期间 SIGKILL 一个、SIGSTOP 另一个超过三倍租约再恢复，排空后每条通知至少推送一次、没有死信。
+`cargo nextest run --locked -p kxed-plugin-notify --all-features` 在 SQLite 文件库上运行配置、lifecycle、发送、站内信、relay 结算、应用通道与命令的合同。在线推送由测试注入的 `InstalledUserPush` 记录并按脚本回应，应用通道由测试实现的 `NotifyChannel` 按脚本回应，`HttpChannel` 的请求由 `HttpFake` 回应。`processes::relays_survive_kill_and_stop` 是真实多进程用例：三个服务子进程的 relay 共用一个 SQLite 文件库，父进程持续发送期间 SIGKILL 一个、SIGSTOP 另一个超过三倍租约再恢复，排空后每条通知至少推送一次、没有死信。
 
 `shared_database_contract` 标为 ignored，把同一条主线放到真实库上：`KXED_TEST_NOTIFY_DATABASE_URL` 指向可丢弃的 PostgreSQL、MySQL 或 TiDB 测试库，开头回滚并重建三张表。运行方式是 `cargo test --locked -p kxed-plugin-notify --test integration shared_database_contract -- --ignored`，或经 `cargo xtask services rounds --sql <pg|mysql|tidb> --only notify`。

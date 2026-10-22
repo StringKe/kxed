@@ -19,7 +19,7 @@
 | 宏与 Plugin API | [task-impl-block](#task-impl-block)、[macros](#macros)、[plugin-api](#plugin-api)、[async-handlers](#async-handlers)、[duplicate-capability-composite](#duplicate-capability-composite)、[seaorm-tenant-defaults](#seaorm-tenant-defaults)、[seaorm-cursor-columns](#seaorm-cursor-columns)、[found-binding](#found-binding)、[seaorm-as-connection](#seaorm-as-connection)、[seaorm-tenant-write-builders](#seaorm-tenant-write-builders)、[config-section-owners](#config-section-owners)、[command-owners](#command-owners)、[route-info-non-exhaustive](#route-info-non-exhaustive) |
 | Task 与 Cron | [task-submit](#task-submit)、[task-output](#task-output)、[retry-idempotency](#retry-idempotency)、[payload-limits-default](#payload-limits-default)、[task-storage](#task-storage)、[task-input-errors](#task-input-errors)、[task-error-inherent-methods](#task-error-inherent-methods)、[task-forbidden-origin](#task-forbidden-origin)、[cron-time-zone](#cron-time-zone)、[cron-numeric-weekday](#cron-numeric-weekday)、[cron-named](#cron-named)、[cron-preflight](#cron-preflight)、[cron-reconcile](#cron-reconcile)、[cron-generation](#cron-generation)、[cron-list-index](#cron-list-index)、[cron-policy-store](#cron-policy-store)、[task-backlog-status](#task-backlog-status)、[task-name-fields](#task-name-fields)、[task-retry-call-failure](#task-retry-call-failure)、[task-limit-errors](#task-limit-errors)、[task-retry-child-error](#task-retry-child-error)、[dead-letter-failure](#dead-letter-failure)、[cron-reconcile-error](#cron-reconcile-error)、[task-transaction-unsupported](#task-transaction-unsupported)、[task-transaction-wrong-database](#task-transaction-wrong-database)、[task-storage-open](#task-storage-open)、[dead-letter-replay](#dead-letter-replay)、[task-id-text](#task-id-text)、[task-spec-name](#task-spec-name)、[cron-read-error-not-copy](#cron-read-error-not-copy)、[dead-purge-bounded](#dead-purge-bounded)、[task-storage-database-default](#task-storage-database-default)、[cron-misfire-latest](#cron-misfire-latest)、[cron-catalog](#cron-catalog)、[task-control-plane](#task-control-plane)、[task-observability](#task-observability)、[maintenance-error](#maintenance-error)、[task-followers](#task-followers)、[task-unique-limits](#task-unique-limits)、[task-storage-declarations](#task-storage-declarations)、[task-envelope-request-id](#task-envelope-request-id)、[task-envelope-foreign-format](#task-envelope-foreign-format)、[task-unique-method](#task-unique-method)、[task-exclusive-method](#task-exclusive-method)、[task-envelope-previous-format](#task-envelope-previous-format)、[task-submit-key-only](#task-submit-key-only)、[within-table-identity](#within-table-identity)、[task-settings-fields](#task-settings-fields)、[task-error-codes](#task-error-codes)、[task-postgres-index-key](#task-postgres-index-key)、[task-registration-names](#task-registration-names)、[dead-letter-shapes](#dead-letter-shapes)、[task-storage-name-column](#task-storage-name-column)、[duration-suffixes](#duration-suffixes)、[task-retry-steps](#task-retry-steps)、[task-checkpoint-progress](#task-checkpoint-progress)、[task-encrypted-input](#task-encrypted-input)；已并入 task-id-text 的 [lookup-schedule-str](#lookup-schedule-str)；已并入 task-transaction-wrong-database 的 [task-transaction-identity](#task-transaction-identity)、[task-admit-within](#task-admit-within)、[task-declared-name-fields](#task-declared-name-fields)；已并入 dead-letter-replay 的 [dead-letter-replay-interrupted](#dead-letter-replay-interrupted)；已并入 cron-catalog 的 [cron-list-undeclared](#cron-list-undeclared) |
 | Event | [events](#events)、[event-on-default](#event-on-default)、[emit-local-busy](#emit-local-busy)、[durable-handler-missing](#durable-handler-missing)、[event-fanout-names](#event-fanout-names)；已并入 events 的 [durable-emit](#durable-emit)、[durable-payload-limit](#durable-payload-limit)、[emit-durable-fanout](#emit-durable-fanout)、[emit-unified](#emit-unified)、[command-process-emit](#command-process-emit)；分别并入 events 与 broadcast-error 的 [event-publishing](#event-publishing) |
-| dispatch、push 与 broadcast | [dispatch-no-executor](#dispatch-no-executor)、[call-retry-run](#call-retry-run)、[push](#push)、[broadcast-error](#broadcast-error)、[connection-uid-guard](#connection-uid-guard)、[notify-recipient-entity](#notify-recipient-entity)、[notify-legacy-push](#notify-legacy-push)、[push-invalid-guard](#push-invalid-guard)、[disconnect-user-invalid-guard](#disconnect-user-invalid-guard)；已并入 push 的 [push-offline](#push-offline) |
+| dispatch、push 与 broadcast | [dispatch-no-executor](#dispatch-no-executor)、[call-retry-run](#call-retry-run)、[push](#push)、[broadcast-error](#broadcast-error)、[connection-uid-guard](#connection-uid-guard)、[notify-recipient-entity](#notify-recipient-entity)、[notify-legacy-push](#notify-legacy-push)、[push-invalid-guard](#push-invalid-guard)、[disconnect-user-invalid-guard](#disconnect-user-invalid-guard)、[notify-channels-not-copy](#notify-channels-not-copy)；已并入 push 的 [push-offline](#push-offline) |
 | Resident | [resident-ref](#resident-ref)、[resident-service-resident](#resident-service-resident)、[resident-call-future](#resident-call-future)、[resident-not-registered](#resident-not-registered)、[resident-activate-class](#resident-activate-class)、[resident-error-inherent-methods](#resident-error-inherent-methods)、[resident-not-declared](#resident-not-declared)、[resident-deactivate-ctx](#resident-deactivate-ctx)、[resident-result-alias](#resident-result-alias)、[resident-interrupted](#resident-interrupted)、[resident-config-keys](#resident-config-keys)、[resident-snapshot-counter-fields](#resident-snapshot-counter-fields)、[resident-deactivate-panic-total](#resident-deactivate-panic-total) |
 | Presence | [topic-members-busy](#topic-members-busy)、[channel-rules](#channel-rules)、[presence-tracking](#presence-tracking)、[presence-diff](#presence-diff)、[presence-resync](#presence-resync) |
 | i18n | [i18n-shared-catalog](#i18n-shared-catalog)、[request-language](#request-language)、[fluent-number-grouping](#fluent-number-grouping) |
@@ -14137,4 +14137,38 @@ rg -n '#\[task\(' -g '*.rs'
 
 ```bash
 rg -n 'LoginOptions \{|AuthSessionInfo \{' -g '*.rs'
+```
+
+## notify-channels-not-copy
+
+引入提交：Unreleased
+
+notify 新增应用通道：`NotifyPlugin::with_channel(name, channel)` 登记实现 `NotifyChannel` 的通道，通知在 `via` 里用 `Channels::custom(name)` 选它。`Channels` 因此带上通道名集合，不再是 `Copy`；`has_database`、`has_push` 与 `is_empty` 改收 `&self`，`is_empty` 不再是 `const fn`，`new`、`database` 与 `push` 不变。`Notification` 新增带缺省实现的 `to_channel`，已有实现不用改。规则见 [Notify README 的应用通道](../plugins/notify/README.md#应用通道)。
+
+| 改动 | 迁移 |
+|---|---|
+| `Channels` 不再是 `Copy`：从 `&self` 的字段里返回、或同一个值用两次时编译失败 | 改成 `.clone()` |
+| `Channels::is_empty` 不再是 `const fn` | 移出 const 上下文 |
+| 自己用 `NotifyStore::new(db)` 构造的句柄不认识应用通道，选了应用通道的通知返回 `InvalidRequest` | 从 state 取 `NotifyPlugin` 发布的 `NotifyStore` |
+
+三张表的结构不变，没有迁移语句。应用通道的 outbox 行在 `channel` 列写通道名，滚动升级时旧版本进程领到这些行按不认识的通道交还、不计尝试次数，留给新版本进程投递；多进程部署的每个服务进程都要登记同样的通道。
+
+```bash
+rg -n 'Channels' -g '*.rs'
+```
+
+改前：
+
+```rust
+fn via(&self, _to: &Recipient) -> Channels {
+    self.via
+}
+```
+
+改后：
+
+```rust
+fn via(&self, _to: &Recipient) -> Channels {
+    self.via.clone()
+}
 ```

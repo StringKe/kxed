@@ -176,7 +176,7 @@ impl NotifyRelay {
         Ok(report)
     }
 
-    /// 一个收件人的行逐条投递，保持发送顺序；截止时还没轮到的行结局为 `None`，由本轮交还。
+    /// 一个收件人的行逐条投递，保持发送顺序，每条以本轮截止为期限；截止时还没轮到的行结局为 `None`，由本轮交还。
     async fn deliver_in_order(
         &self,
         state: &AppState,
@@ -189,11 +189,8 @@ impl NotifyRelay {
                 outcomes.push((row, None));
                 continue;
             }
-            let delivering = channel::deliver(&self.push, state, &row);
-            // 通道在截止前没有回话时帧可能已经发出，与 `Unconfirmed` 同样处理。
-            let outcome = tokio::time::timeout_at(deadline.into(), delivering)
-                .await
-                .unwrap_or(Outcome::Done("unconfirmed"));
+            let channels = self.store.channels();
+            let outcome = channel::deliver(&self.push, channels, state, &row, deadline).await;
             outcomes.push((row, Some(outcome)));
         }
         outcomes

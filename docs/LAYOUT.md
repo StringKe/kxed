@@ -38,7 +38,7 @@ capability crates + kxed-core <- kxed
 kxed-core <- official and third-party plugins
 kxed-plugin-seaorm-macros <- kxed-plugin-seaorm
 kxed-core + kxed-plugin-seaorm <- kxed-plugin-search
-kxed-core + kxed-plugin-seaorm <- kxed-plugin-notify
+kxed-core + kxed-plugin-seaorm + kxed-plugin-http-client <- kxed-plugin-notify
 kxed-core + kxed-i18n <- kxed-plugin-i18n
 kxed-i18n <- kxed-livecell
 kxed-livecell <- kxed-livecell-sdui
@@ -98,7 +98,7 @@ plugins/                   optional facade feature 选入的官方 integration p
     src/                   I18nPlugin、i18n 配置段与 handler 参数 RequestLanguage
     tests/                 配置、HTTP 协商与 lifecycle 的集成测试
   inspect/                 进程内请求调试记录：tracing Layer、有界环形缓冲与运维端口的 `/inspect/requests`
-  notify/                  站内信、在线推送的 outbox relay、死信与运维命令
+  notify/                  站内信、在线推送与应用通道的 outbox relay、死信与运维命令
   object-store/            S3 兼容对象存储连接、typed config 与 lifecycle
   openapi/                 utoipa OpenAPI 文档生成、`routes!` 登记、文档 JSON 与 API 参考页
   redis/                   Fred Redis/Valkey client
@@ -125,7 +125,7 @@ examples/                  可运行普通 backend
   livecell-custom-field/   SDUI 扩展点示例：example crate 自定义字段类型与主题槽位
   livecell-cluster/        Livecell N>1 示例：Pinned 归址、跨节点代理、共享存储上传、store 快照重挂
   fly-tenant/              Fly 多租户后台：SeaOrmAccountService 接 SQLite、TOTP 与恢复码、租户与行级授权的订单 Resource
-  mailer/                  事务邮件：lettre 把回执发到 JWT 里的用户邮箱，带死信的 Task 按 SMTP 结果分类重试，durable 订阅发付款回执，mail 与 access 两段 typed 配置
+  mailer/                  事务邮件：lettre 把回执发到 JWT 里的用户邮箱，带死信的 Task 按 SMTP 结果分类重试，durable 订阅发付款回执，notify 应用通道发发货通知，mail 与 access 两段 typed 配置
   resident-sql/            Resident 状态存在 SQL，激活 fence 条件写
   result-dispatch/         #[dispatch] 跨进程调用、错误 code 与重发判断
   search/                  Search 建索引、outbox 同步、查询回表与引擎切换
@@ -410,7 +410,7 @@ HTTP、WebSocket、TCP 和 UDP 不各自成为独立 package。`protocol/http/`�
 | `plugins/http-client` | `http-client` | `kxed::plugins::http_client` | `kxed-plugin-http-client`：`HttpClientPlugin` 共享连接池、`AppCtxHttp`、`HttpClientError` 失败分类与幂等重试；`testing` feature 提供 `HttpFake` |
 | `plugins/i18n` | `i18n` | `kxed::plugins::i18n` | `kxed-plugin-i18n`：`I18nPlugin`、应用唯一一份语言清单的 `i18n` typed config、handler 参数 `RequestLanguage` 与它读的 `LanguageSetup`；依赖 `kxed-i18n`（`plugins/i18n/catalog`，Fluent 目录与语言协商，不依赖 `kxed-core`） |
 | `plugins/inspect` | `inspect` | `kxed::plugins::inspect` | `kxed-plugin-inspect`：`InspectPlugin`、`InspectConfig`、进程内环形缓冲 `InspectedRequests` 与带自己过滤器的 tracing Layer `layer()`；`src/layer/` 从 facade 的 `http.request` span、业务响应事件与 `kxed-plugin-seaorm` 的语句事件累积每个请求的摘要，`src/shape/` 按事件带的方言把 SQL 规整成语句形状，`src/http.rs` 是经 `kxed-core` 的 `ManagementRoutes` 挂在运维端口的 `GET /inspect/requests`；facade 的 `inspect` feature 让 `Logging::init` 装上 Layer |
-| `plugins/notify` | `notify`，驱动由 `seaorm-*` 选择 | `kxed::plugins::notify` | `kxed-plugin-notify`：`Notification`、`Channels`、`Recipient`，站内信表、outbox relay 与死信，`AppCtxNotify`；在线推送经 kxed-core `push_spi`，由 facade `assembly/notify_push/` 注入 |
+| `plugins/notify` | `notify`，驱动由 `seaorm-*` 选择 | `kxed::plugins::notify` | `kxed-plugin-notify`：`Notification`、`Channels`、`Recipient`，站内信表、outbox relay 与死信，`AppCtxNotify`，应用通道 `NotifyChannel`；在线推送经 kxed-core `push_spi`，由 facade `assembly/notify_push/` 注入；`http` feature 的 `HttpChannel` 经 `kxed-plugin-http-client` 发出，facade 同时开 `notify` 与 `http-client` 时打开 |
 | `plugins/object-store` | `object-store` | `kxed::plugins::object_store` | `kxed-plugin-object-store`：S3 兼容对象存储连接与本机目录后端、`AppCtxObjectStore`、签名 URL、分段读写与句柄的读写缓冲额度（`object_store.read_buffer_bytes`、`object_store.write_buffer_bytes`）、分页列举、带单段 `Range` 的附件下载与内联显示、上传文件写入（`FilePartStore`，feature `multipart`）、图片变体（`src/store/variant/`，`VariantSpec`）；`src/store/range.rs` 与 `src/store/variant/decode.rs` 的 `fuzz_entry` 只在 `fuzz` feature 下编译，供 target `object_range_header` 与 `object_image_variant` 使用 |
 | `plugins/openapi` | `openapi` | `kxed::plugins::openapi` | `kxed-plugin-openapi`：utoipa 6 与 utoipa-axum，`OpenApiPlugin`、`routes!`，以及只在 crate 路径导出、facade 不再导出的 `RouteDocs`；facade `Router::api` 用它把登记的路由文档交给 plugin，`kxed-core` 的 `openapi` feature 给分页类型与 `AppErr` 提供 schema |
 | `plugins/redis` | `redis` 及 transport feature | `kxed::plugins::redis` | Fred；`AppCtxRedis` |

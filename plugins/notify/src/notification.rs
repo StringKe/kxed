@@ -1,4 +1,4 @@
-use crate::NotifyError;
+use crate::{Channels, NotifyError};
 use kxed_core::{Identity, Uid, MAX_GUARD_NAME_BYTES};
 use serde_json::Value;
 
@@ -27,6 +27,11 @@ pub trait Notification: Send + Sync {
 
     /// 在线推送的正文，缺省与站内信相同。
     fn to_push(&self) -> Value {
+        self.to_database()
+    }
+
+    /// `Channels::custom(channel)` 选中的应用通道的正文，原样交给该通道的 `ChannelDelivery::body`；缺省与站内信相同。
+    fn to_channel(&self, _channel: &str) -> Value {
         self.to_database()
     }
 }
@@ -162,48 +167,6 @@ impl From<&Recipient> for Recipient {
     }
 }
 
-/// 一条通知要走的通道集合：`Channels::new().database().push()`。
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Channels {
-    database: bool,
-    push: bool,
-}
-
-impl Channels {
-    pub const fn new() -> Self {
-        Self {
-            database: false,
-            push: false,
-        }
-    }
-
-    /// 站内信：与调用方的写入同一事务落库，之后经 `ctx.notifications(..)` 读取。
-    #[must_use]
-    pub const fn database(mut self) -> Self {
-        self.database = true;
-        self
-    }
-
-    /// 在线推送：提交后由 relay 推给收件人此刻在线的连接，离线不补发。只适用于 `Recipient::user`。
-    #[must_use]
-    pub const fn push(mut self) -> Self {
-        self.push = true;
-        self
-    }
-
-    pub const fn has_database(self) -> bool {
-        self.database
-    }
-
-    pub const fn has_push(self) -> bool {
-        self.push
-    }
-
-    pub const fn is_empty(self) -> bool {
-        !self.database && !self.push
-    }
-}
-
 pub(crate) fn validate_name(name: &str) -> Result<(), NotifyError> {
     let valid = !name.is_empty()
         && name.len() <= MAX_NAME_BYTES
@@ -231,19 +194,9 @@ pub(crate) fn encode_body(channel: &str, body: &Value) -> Result<String, NotifyE
 
 #[cfg(test)]
 mod tests {
-    use super::{
-        encode_body, validate_name, Channels, Recipient, MAX_BODY_BYTES, MAX_RECIPIENT_ID_BYTES,
-    };
+    use super::{encode_body, validate_name, Recipient, MAX_BODY_BYTES, MAX_RECIPIENT_ID_BYTES};
     use kxed_core::{GuardName, Identity, Uid, MAX_GUARD_NAME_BYTES};
     use serde_json::json;
-
-    #[test]
-    fn channels_compose_and_start_empty() {
-        assert!(Channels::new().is_empty());
-        let both = Channels::new().database().push();
-        assert!(both.has_database() && both.has_push() && !both.is_empty());
-        assert!(!Channels::new().push().has_database());
-    }
 
     #[test]
     fn recipients_and_names_are_bounded() {

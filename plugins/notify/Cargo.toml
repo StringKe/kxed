@@ -8,11 +8,15 @@ description = "Notifications for kxed: a database inbox, online push and an outb
 documentation = "https://github.com/StringKE/kxed/blob/main/docs/README.md"
 readme = "README.md"
 
+[features]
+http = ["dep:kxed-plugin-http-client"]
+
 [dependencies]
 chrono = { workspace = true, features = ["std", "serde"] }
 futures-util = { workspace = true, features = ["alloc"] }
 humantime-serde = { workspace = true, default-features = true }
 kxed-core.workspace = true
+kxed-plugin-http-client = { workspace = true, optional = true }
 kxed-plugin-seaorm = { workspace = true, features = ["migration"] }
 metrics = { workspace = true, default-features = true }
 serde = { workspace = true, default-features = true, features = ["derive"] }
@@ -23,6 +27,7 @@ uuid = { workspace = true, default-features = true, features = ["v7"] }
 
 [dev-dependencies]
 kxed-core = { workspace = true, features = ["testing"] }
+kxed-plugin-http-client = { workspace = true, features = ["testing"] }
 kxed-plugin-seaorm = { workspace = true, features = ["sqlite", "postgres", "mysql"] }
 tempfile = { workspace = true, default-features = true }
 tokio = { workspace = true, default-features = true, features = ["macros", "rt-multi-thread", "time"] }

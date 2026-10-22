@@ -1,3 +1,5 @@
+mod notice;
+
 use super::access;
 use super::mail::{self, Mailer, SendReceipt};
 use kxed::plugins::auth::install_crypto_provider;
@@ -147,6 +149,7 @@ async fn smtp_failures_map_to_their_failure_class() {
 
 fn loader(address: SocketAddr) -> kxed::Result<ConfigLoader> {
     Ok(kxed::testing::config()
+        .with_override("database.url", "sqlite::memory:")?
         .with_override("auth.jwt.secret", JWT_KEY)?
         .with_override("mail.smtp_host", address.ip().to_string())?
         .with_override("mail.smtp_port", address.port())?)

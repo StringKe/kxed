@@ -25,7 +25,7 @@
 | 示例 | 演示什么 | 端口 | 怎么验证 |
 | --- | --- | --- | --- |
 | [task-queues](task-queues/README.md) | Task 优先级、队列隔离、命名 Cron、事务内提交、积压告警与 `task dead` 死信命令 | 8080 | `cargo test --locked -p kxed-example-task-queues` |
-| [mailer](mailer/README.md) | 付款后发布 durable Event，订阅经 lettre 发回执邮件；另有带死信的 Task 对照写法 | 8080、Mailpit 1025 与 8025 | `cargo test --locked -p kxed-example-mailer` |
+| [mailer](mailer/README.md) | 付款后发布 durable Event，订阅经 lettre 发回执邮件；另有带死信的 Task 对照写法，以及经 notify 应用通道发信的发货通知 | 8080、Mailpit 1025 与 8025 | `cargo test --locked -p kxed-example-mailer` |
 | [result-dispatch](result-dispatch/README.md) | `#[dispatch]` 跨进程等一次函数结果，按错误分类重发；含网关加 worker 的双进程运行 | 8080、8081 | `cargo test --locked -p kxed-example-result-dispatch` |
 
 ## 数据与状态

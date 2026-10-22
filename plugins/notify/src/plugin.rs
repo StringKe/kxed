@@ -1,6 +1,7 @@
+use crate::channel::ChannelRegistry;
 use crate::relay::NotifyRelay;
 use crate::store::NotifyStore;
-use crate::{NotifyConfig, NotifyError};
+use crate::{NotifyChannel, NotifyConfig, NotifyError};
 use kxed_core::command::CommandProcess;
 use kxed_core::plugin::{
     Plugin, PluginCapability, PluginDeclaration, PluginError, PluginResult, PluginRun, PluginStop,
@@ -28,11 +29,20 @@ impl PluginCapability for NotifyCapability {}
 #[derive(Default)]
 pub struct NotifyPlugin {
     relay: Option<Arc<NotifyRelay>>,
+    channels: ChannelRegistry,
 }
 
 impl NotifyPlugin {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// 登记一个应用通道，通知的 `via` 用 `Channels::custom(name)` 选它。名字是 1 到 32 字节的 `[a-z0-9_.-]`，
+    /// 不能是 `push`、`database` 或已登记的名字；违反时 `config check` 与启动都以配置错误失败。
+    #[must_use]
+    pub fn with_channel(mut self, name: impl Into<String>, channel: impl NotifyChannel) -> Self {
+        self.channels.register(name.into(), channel);
+        self
     }
 }
 
@@ -41,6 +51,12 @@ impl Plugin for NotifyPlugin {
         dependencies
             .require::<SeaOrmPlugin>()
             .provide_capability::<NotifyCapability>();
+        self.channels.declare(dependencies);
+    }
+
+    fn check_config(&self, probe: &ProcessLocalProbe) -> PluginResult {
+        Self::check_type_config(probe)?;
+        self.channels.check().map_err(PluginError::message)
     }
 
     /// 预检对没有任何取值的 section 不做校验，这里读一次才与 start 同结论。
@@ -57,7 +73,8 @@ impl Plugin for NotifyPlugin {
                 "NotifyPlugin needs kxed_core::push_spi::InstalledUserPush in the framework state: the kxed facade installs it with the `notify` feature, a custom host must provide its own before registering plugins",
             )
         })?;
-        let store = ctx.provide(NotifyStore::new(db))?;
+        let channels = Arc::new(self.channels.clone());
+        let store = ctx.provide(NotifyStore::new(db).with_channels(channels))?;
         // 命令进程不自动迁移，`migrate up` 自己就要先启动全部 plugin：缺表只在服务进程判定。
         let command = CommandProcess::is_active(&ctx.app_state());
         if !command {

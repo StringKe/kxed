@@ -1,4 +1,4 @@
-use crate::channel::PUSH;
+use crate::channel::{ChannelRegistry, PUSH};
 use crate::notification::{encode_body, validate_name};
 use crate::store::outbox::{self, Delivery};
 use crate::store::sql::{begin, failed, now_ms};
@@ -25,6 +25,8 @@ struct Prepared {
     channels: Channels,
     database: Option<String>,
     push: Option<String>,
+    /// 应用通道的名字与正文。
+    custom: Vec<(String, String)>,
 }
 
 /// `ctx.notify(..)` 的结果，`.await` 时才写入。不带 `.within` 时站内信与待投递行在一个事务里自行提交；
@@ -42,9 +44,13 @@ impl Notify<'static> {
         to: &Recipient,
         notification: &N,
     ) -> Self {
+        let prepared = match &store {
+            Ok(store) => prepare(store.channels(), to, notification),
+            Err(error) => Err(error.clone()),
+        };
         Self {
             store,
-            prepared: prepare(to, notification),
+            prepared,
             transaction: None,
         }
     }
@@ -73,12 +79,11 @@ impl<'a> IntoFuture for Notify<'a> {
         Box::pin(async move {
             let store = self.store?;
             let prepared = self.prepared?;
-            let sent = Sent {
-                id: prepared.id.clone(),
-                channels: prepared.channels,
-            };
             if prepared.channels.is_empty() {
-                return Ok(sent);
+                return Ok(Sent {
+                    id: prepared.id,
+                    channels: prepared.channels,
+                });
             }
             match self.transaction {
                 Some(transaction) => write(transaction, &prepared).await?,
@@ -90,17 +95,24 @@ impl<'a> IntoFuture for Notify<'a> {
                         .await
                         .map_err(failed("notification commit"))?;
                     // 带 `.within` 时提交时刻在调用方手里，那些行由 relay 的轮询领取。
-                    if prepared.push.is_some() {
+                    if prepared.push.is_some() || !prepared.custom.is_empty() {
                         store.wake();
                     }
                 }
             }
-            Ok(sent)
+            Ok(Sent {
+                id: prepared.id,
+                channels: prepared.channels,
+            })
         })
     }
 }
 
-fn prepare<N: Notification>(to: &Recipient, notification: &N) -> Result<Prepared, NotifyError> {
+fn prepare<N: Notification>(
+    registered: &ChannelRegistry,
+    to: &Recipient,
+    notification: &N,
+) -> Result<Prepared, NotifyError> {
     validate_name(N::NAME)?;
     to.validate()?;
     let channels = notification.via(to);
@@ -110,6 +122,18 @@ fn prepare<N: Notification>(to: &Recipient, notification: &N) -> Result<Prepared
             to.kind()
         )));
     }
+    let custom = channels
+        .custom_names()
+        .map(|name| {
+            if !registered.contains(name) {
+                return Err(NotifyError::invalid(format!(
+                    "notify channel {name:?} is not registered; add it with NotifyPlugin::with_channel"
+                )));
+            }
+            let body = encode_body(name, &notification.to_channel(name))?;
+            Ok((name.to_owned(), body))
+        })
+        .collect::<Result<Vec<_>, _>>()?;
     let database = channels
         .has_database()
         .then(|| encode_body("database", &notification.to_database()))
@@ -126,6 +150,7 @@ fn prepare<N: Notification>(to: &Recipient, notification: &N) -> Result<Prepared
         channels,
         database,
         push,
+        custom,
     })
 }
 
@@ -135,11 +160,16 @@ async fn write<C: ConnectionTrait>(db: &C, prepared: &Prepared) -> Result<(), No
         let (id, to, name) = (&prepared.id, &prepared.to, prepared.name);
         notifications::insert(db, id, to, name, body, created_at).await?;
     }
-    if let Some(body) = &prepared.push {
+    let push = prepared.push.as_ref().map(|body| (PUSH, body));
+    let custom = prepared
+        .custom
+        .iter()
+        .map(|(channel, body)| (channel.as_str(), body));
+    for (channel, body) in push.into_iter().chain(custom) {
         let row = Delivery {
             id: 0,
             notification_id: prepared.id.clone(),
-            channel: PUSH.to_owned(),
+            channel: channel.to_owned(),
             recipient: prepared.to.clone(),
             name: prepared.name.to_owned(),
             body: body.clone(),

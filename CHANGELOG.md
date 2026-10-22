@@ -6,6 +6,8 @@
 
 ### 破坏性变化
 
+- notify 的 `Channels` 带上应用通道名，不再是 `Copy`，`has_database`、`has_push` 与 `is_empty` 改收 `&self`；从 `&self` 字段返回 `Channels` 的 `via` 改成 `.clone()`。见 [notify-channels-not-copy](docs/UPGRADING.md#notify-channels-not-copy)。
+
 - 加了 `#[task(encrypted)]` 的 Task 在持久存储里的输入换成首字节 0xFF 的密文，不认识这个前缀的旧版本读到时按输入不可读处理；给已上线的 Task 加 `encrypted` 要先把全部进程换成本版本再加。`#[task]` 的未知参数报错文本多列出 `encrypted`。见 [task-encrypted-input](docs/UPGRADING.md#task-encrypted-input)。
 
 - Fly 的 `AccountLinks` 新增字段 `stop_impersonating`（模拟登录横幅「退出模拟」的确认页地址），自己实现 `PanelAccess::account_links` 并写结构体字面量的应用补上这个字段。见 [fly-account-links-stop-impersonating](docs/UPGRADING.md#fly-account-links-stop-impersonating)。
@@ -551,6 +553,7 @@
 ### 新增
 
 - 上传图片的变体与缩略图：`ObjectStoreClient::variant(path, &VariantSpec)` 读出 PNG、JPEG、GIF 或 WebP 原图，按 EXIF 方向转正后保持比例缩进 `VariantSpec::png`、`jpeg` 或 `webp` 给出的宽高（不放大），写到 `<path>.variants/<宽>x<高>.<扩展名>` 并返回这个 key，变体已存在时不读原图直接返回；原图字节、解码缓冲与缩略图占读缓冲额度，解码在 blocking 线程上进行。原图不是支持的格式、解码失败，或超过 32 MiB、单边 16384、4000 万像素时返回 `ObjectStoreError::InvalidImage`（422 `object_store_invalid_image`），超限的原图不解码。新增 fuzz target `object_image_variant`。见 [object-store README](plugins/object-store/README.md#图片变体)。
+- notify 应用通道：实现 `NotifyChannel` 的短信、Slack、邮件等通道用 `NotifyPlugin::with_channel(name, channel)` 登记，通知在 `via` 里写 `Channels::custom(name)` 选用，正文由新增的 `Notification::to_channel(name)` 给出；通道的行与在线推送共用 outbox 的租约、退避、死信与 `notify dead` 命令，`ChannelDelivery::outbox_id` 是幂等键，错误按 `CallFailure` 分类，`Settled` 进死信、其余退避重试，`kxed_notify_deliveries_total` 的 `channel` 标签是登记的名字。未登记的通道名在发送时返回 400 `notify_invalid_request`，非法或重复的登记在 `config check` 与启动时以配置错误失败。`HttpChannel::post_json(url)`（facade 同时开 `notify` 与 `http-client`）经 `HttpClientPlugin` 把正文 POST 到 webhook，带 `Idempotency-Key`。examples/mailer 新增 `POST /orders/{order}/shipped`，经应用自建的 `mail` 通道发信。见 [Notify 的应用通道](plugins/notify/README.md#应用通道)。
 - Redis cache 读到格式标记不是当前版本（`1`）的值时按未命中处理，并计入 counter `kxed_cache_value_format_unknown_total`（经 `CacheScope::render_metrics()` 进 `/metrics`）；`increment` 的计数不算未知格式。新旧版本混跑时的命中率变化见 [Cache 的 Redis 后端](plugins/cache/README.md#redis-后端)。
 - 对象存储镜像：具名 disk 写 `object_store.disks.<name>.mirror_to = "<other>"`，`put`、`delete`、`copy`、`rename`、`writer` 与 `FilePart::store` 先写主存储、成功后同步写镜像 disk，读只走主存储；`mirror_policy` 为 `fail`（缺省）时镜像失败返回 `ObjectStoreError::Mirror`（500 `object_store_mirror_failed`），为 `warn` 时只写 warn，两者都计入 `kxed_object_store_mirror_failure_total{disk}`，主存储不回滚也不后台补写。两个键进集群一致键。见 [object-store README](plugins/object-store/README.md#镜像)。
 - 加密配置文件：`<config-dir>/credentials/<environment>.toml.enc` 是一份用 `KXED_CREDENTIALS_KEY`（或 `ConfigLoader::credentials_key`）以 AES-256-GCM 加密的配置 TOML，优先级在 TOML 文件之上、`.env` 与进程环境变量之下；密钥缺失、密钥不对、内容被改或文件属于别的环境时以 `ConfigError::Credentials` 拒绝启动，报错不带明文与密钥，`config check` 给出同一结论。`credentials show` 解密输出，`credentials update` 从 stdin 读整份 TOML 加密替换，不写明文临时文件，已有文件用当前密钥解不开时拒绝写入，换密钥带 `--rekey`；`config show` 把文件写出的键一律显示为 `<redacted>`，启动日志与 `ConfigSources::credentials` 记下读入的文件。见 [加密配置文件](docs/CONFIGURATION.md#加密配置文件)。

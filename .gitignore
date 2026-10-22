@@ -8,6 +8,7 @@ __pycache__/
 *.swp
 kxed-tasks.sqlite*
 kxed-maintenance*
+mailer.sqlite*
 resident-sql.sqlite*
 search.sqlite*
 task-queues.sqlite*

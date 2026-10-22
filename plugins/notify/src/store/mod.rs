@@ -14,6 +14,7 @@ pub use dead_letter::{DeadLetter, DeadLetterReplay, MAX_REPLAY_ROWS};
 pub use dead_prune::MAX_PURGE_IDS;
 pub use recipients::RecipientUpdate;
 
+use crate::channel::ChannelRegistry;
 use crate::inbox::Notifications;
 use crate::send::Notify;
 use crate::{Notification, NotifyError, Recipient};
@@ -42,14 +43,26 @@ pub struct ChannelStatus {
 pub struct NotifyStore {
     db: Arc<DatabaseConnection>,
     wake: Wake,
+    channels: Arc<ChannelRegistry>,
 }
 
 impl NotifyStore {
+    /// 不带应用通道的句柄；`NotifyPlugin` 发布的句柄认识 `with_channel` 登记的通道。
     pub fn new(db: Arc<DatabaseConnection>) -> Self {
         Self {
             db,
             wake: Wake::new(),
+            channels: Arc::default(),
         }
+    }
+
+    pub(crate) fn with_channels(mut self, channels: Arc<ChannelRegistry>) -> Self {
+        self.channels = channels;
+        self
+    }
+
+    pub(crate) fn channels(&self) -> &ChannelRegistry {
+        &self.channels
     }
 
     pub fn database(&self) -> &Arc<DatabaseConnection> {
@@ -70,9 +83,9 @@ impl NotifyStore {
         Notifications::new(Ok(self.clone()), of)
     }
 
-    /// 各通道的积压与死信数，按通道名排序；没有积压的 `push` 通道也列出。
+    /// 各通道的积压与死信数，按通道名排序；没有积压的 `push` 与本进程登记的应用通道也列出。
     pub async fn status(&self) -> Result<Vec<ChannelStatus>, NotifyError> {
-        let mut channels = backlog::exact(&*self.db).await?;
+        let mut channels = backlog::exact(&*self.db, self.channels.names()).await?;
         let dead = format!("SELECT channel, COUNT(*) FROM {DEAD_LETTER_TABLE} GROUP BY channel");
         let backend = self.db.get_database_backend();
         let rows = self.db.query_all_raw(statement(backend, &dead, Vec::new()));
@@ -95,7 +108,8 @@ impl NotifyStore {
 
     /// relay 刷新积压 gauge 用它：`dead_letters` 为 0，每个通道至多数到 [`MAX_COUNTED_PENDING_ROWS`] 行。
     pub(crate) async fn backlog(&self) -> Result<Vec<ChannelStatus>, NotifyError> {
-        backlog::bounded(&*self.db, MAX_COUNTED_PENDING_ROWS).await
+        let known = std::iter::once(crate::channel::PUSH).chain(self.channels.names());
+        backlog::bounded(&*self.db, MAX_COUNTED_PENDING_ROWS, known).await
     }
 
     /// 把连接 uid 带 guard 之前写下的用户收件人改写成 `Recipient::user_of(guard, subject)`，覆盖站内信、outbox 与死信，

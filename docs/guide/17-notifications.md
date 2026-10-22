@@ -259,7 +259,7 @@ async fn main() -> kxed::Result<()> {
 | `php artisan make:notification InvoicePaid` | 实现 `Notification` 的类型，`NAME` 是稳定名字 |
 | `via()` 返回 `['database', 'broadcast']` | `via` 返回 `Channels::new().database().push()` |
 | `toArray()`、`toBroadcast()` | `to_database`，在线推送正文不同时覆写 `to_push` |
-| `toMail()` | 本 plugin 没有邮件通道：应用写 `#[on(E, durable)]` 订阅者或 Task 发邮件，见 [SPEC 能力边界的事务邮件一行](../SPEC.md#11-能力边界)与 [Task 的发送事务邮件](04-tasks.md#发送事务邮件) |
+| `toMail()`、自定义 channel | 框架不带邮件与短信客户端：应用实现 `NotifyChannel`，用 `NotifyPlugin::with_channel(name, ..)` 登记，`via` 里写 `Channels::custom(name)`，正文由 `to_channel(name)` 给出，见下文的[应用通道](#应用通道) |
 | `$user->notify(new InvoicePaid($invoice))` | `ctx.notify(identity.uid(), InvoicePaid { .. }).await?`，只有账户 id 时用 `Uid::of(&ctx.default_guard()?, id)` |
 | `Notification::fake()`、`assertSentTo` | `TestApp` 里照常发送，再用 `app.notifications(&to)` 读站内信断言，见上面的[自动化测试](#自动化测试) |
 | `afterCommit()` | `.within(&transaction)`：随业务事务提交或回滚 |
@@ -272,6 +272,48 @@ async fn main() -> kxed::Result<()> {
 `via` 决定一条通知走哪些通道。`database()` 是站内信：它与 `pay` 里的业务写入在同一个事务里落库，事务回滚时既没有站内信也不会推送。`push()` 是在线推送：通知先写进 outbox，提交后由后台 relay 推给收件人此刻在线的全部连接，离线不补发。需要用户一定看到的通知两个通道都选。
 
 不带 `.within` 时 `ctx.notify(..).await?` 自己开事务并提交。`Recipient::entity("team", id)` 表示用户之外的收件人，它只能收站内信，选 `push` 时返回 400。用户收件人只能由带 guard 的 uid 得到（直接传 `Uid`，或 `Recipient::user`、`user_of`），`Recipient::entity("user", id)` 这种手写用户种类的写法与不带 guard 的裸 uid 都返回 400、code `notify_invalid_request`；同一个裸 uid 交给 Livecell 页面的 `ctx.livecell()?.notify` 也是这个结局。
+
+## 应用通道
+
+邮件、短信、Slack 这类通道由应用自己实现。下例把发货通知同时写进站内信、发一封邮件：
+
+<!-- 不编译：只示意写法，Mailer、send_mail 与完整的通道见 examples/mailer 的 src/notice.rs -->
+```rust,ignore
+struct MailChannel;
+
+impl NotifyChannel for MailChannel {
+    type Error = AppErr;
+
+    async fn deliver(&self, ctx: &AppCtx, delivery: &ChannelDelivery) -> Result<(), AppErr> {
+        let mailer = ctx.require_state::<Mailer>()?;
+        let to = delivery.body["to"].as_str().unwrap_or_default();
+        let message_id = format!("<notify-{}@example.com>", delivery.outbox_id);
+        send_mail(&mailer, &message_id, to, "Your order has shipped", String::new()).await
+    }
+}
+
+impl Notification for OrderShipped {
+    const NAME: &'static str = "order_shipped";
+
+    fn via(&self, _to: &Recipient) -> Channels {
+        Channels::new().database().custom("mail")
+    }
+
+    fn to_database(&self) -> Value {
+        json!({ "order": self.order_id })
+    }
+
+    fn to_channel(&self, _channel: &str) -> Value {
+        json!({ "to": self.email, "order": self.order_id })
+    }
+}
+
+App::new().plugin(NotifyPlugin::new().with_channel("mail", MailChannel))
+```
+
+`mail` 通道的行与在线推送写进同一张 outbox，由同一个 relay 投递：`deliver` 返回的错误按 `CallFailure` 分类，503、502 这类可以重发的失败按 `notify.*` 退避重试，用尽后进死信，4xx 这类确定的失败直接进死信，死信同样用 `notify dead list --channel mail` 查看、`notify dead retry` 重放。投递至少一次，`delivery.outbox_id` 在重试与多进程接手时不变，用作邮件的 `Message-ID` 或短信服务的去重键。收件地址写进 `to_channel` 的正文：relay 在别的时刻、可能在别的进程投递，那时没有请求者的身份。
+
+`via` 选了没有登记的通道名时 `notify` 返回 400、code `notify_invalid_request`。只要把正文 POST 到一个 webhook（Slack、飞书机器人）时不用自己写通道，打开 `http-client` feature、注册 `HttpClientPlugin` 后登记 `HttpChannel::post_json(url)`。通道名规则、结局表与 `HttpChannel` 的重试规则见 [Notify README 的应用通道](../../plugins/notify/README.md#应用通道)。
 
 ## 读站内信
 
@@ -300,3 +342,4 @@ async fn main() -> kxed::Result<()> {
 - [Notify plugin](../../plugins/notify/README.md)：投递结局、配置、命令、指标与错误码
 - [关系数据库](16-database.md)：迁移、事务与分页
 - [WebSocket](03-websocket.md)：连接绑定 uid 与 `push`
+- [mailer 示例](../../examples/mailer/README.md)：应用自建的邮件通道与它的测试

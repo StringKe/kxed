@@ -1,5 +1,5 @@
 //! 为 kxed 提供通知：一种通知声明自己走哪些通道，站内信与业务写入同一事务落库，
-//! 在线推送经 outbox 由后台 relay 按租约投递，失败有退避、死信与运维命令。合同见 README。
+//! 在线推送与应用登记的通道经 outbox 由后台 relay 按租约投递，失败有退避、死信与运维命令。合同见 README。
 //!
 //! ```
 //! use kxed_core::{AppCtx, AppCtxAccess, AppErr};
@@ -32,6 +32,7 @@
 #![cfg_attr(docsrs, feature(doc_cfg))]
 
 mod channel;
+mod channels;
 mod commands;
 mod config;
 mod ctx;
@@ -44,12 +45,17 @@ mod relay;
 mod send;
 mod store;
 
+#[cfg(feature = "http")]
+#[cfg_attr(docsrs, doc(cfg(feature = "http")))]
+pub use channel::HttpChannel;
+pub use channel::{ChannelDelivery, NotifyChannel};
+pub use channels::Channels;
 pub use config::{NotifyConfig, MAX_BATCH_SIZE};
 pub use ctx::AppCtxNotify;
 pub use error::NotifyError;
 pub use inbox::{DatabaseNotification, Notifications};
 pub use notification::{
-    Channels, Notification, Recipient, MAX_BODY_BYTES, MAX_NAME_BYTES, MAX_RECIPIENT_ID_BYTES,
+    Notification, Recipient, MAX_BODY_BYTES, MAX_NAME_BYTES, MAX_RECIPIENT_ID_BYTES,
     MAX_RECIPIENT_KIND_BYTES,
 };
 pub use plugin::{NotifyCapability, NotifyPlugin};

@@ -11,11 +11,16 @@ use std::time::Duration;
 /// 积压 gauge 每个通道数到的行数上限：积压超过它时 `kxed_notify_outbox_pending_rows` 报这个值。
 pub const MAX_COUNTED_PENDING_ROWS: u64 = 100_000;
 
-/// 全部通道的精确积压，按通道名排序；没有积压的 `push` 通道也列出。
-pub(crate) async fn exact<C: ConnectionTrait>(db: &C) -> Result<Vec<ChannelStatus>, NotifyError> {
+/// 全部通道的精确积压，按通道名排序；没有积压的 `push` 与 `registered` 也列出。
+pub(crate) async fn exact<'a, C: ConnectionTrait>(
+    db: &C,
+    registered: impl Iterator<Item = &'a str>,
+) -> Result<Vec<ChannelStatus>, NotifyError> {
     let now = now_ms();
     let mut channels: BTreeMap<String, (u64, Option<Duration>)> = BTreeMap::new();
-    channels.insert(crate::channel::PUSH.to_owned(), (0, None));
+    for channel in std::iter::once(crate::channel::PUSH).chain(registered) {
+        channels.insert(channel.to_owned(), (0, None));
+    }
     let pending =
         format!("SELECT channel, COUNT(*), MIN(created_at) FROM {OUTBOX_TABLE} GROUP BY channel");
     let rows = db.query_all_raw(statement(db.get_database_backend(), &pending, Vec::new()));
@@ -30,9 +35,10 @@ pub(crate) async fn exact<C: ConnectionTrait>(db: &C) -> Result<Vec<ChannelStatu
 }
 
 /// 这个进程认识的通道各自的积压，行数至多 `cap`。
-pub(crate) async fn bounded<C: ConnectionTrait>(
+pub(crate) async fn bounded<'a, C: ConnectionTrait>(
     db: &C,
     cap: u64,
+    known: impl Iterator<Item = &'a str>,
 ) -> Result<Vec<ChannelStatus>, NotifyError> {
     let backend = db.get_database_backend();
     let now = now_ms();
@@ -43,7 +49,7 @@ pub(crate) async fn bounded<C: ConnectionTrait>(
         "SELECT created_at FROM {OUTBOX_TABLE} WHERE channel = ? ORDER BY created_at LIMIT 1"
     );
     let mut channels = Vec::new();
-    for channel in [crate::channel::PUSH] {
+    for channel in known {
         let limit = Value::from(i64::try_from(cap).unwrap_or(i64::MAX));
         let values = vec![Value::from(channel), limit];
         let row = db
@@ -104,13 +110,14 @@ mod tests {
             .await
             .unwrap();
         }
-        let capped = bounded(&db, 3).await.unwrap();
+        let push = || std::iter::once("push");
+        let capped = bounded(&db, 3, push()).await.unwrap();
         assert_eq!((capped.len(), capped[0].pending), (1, 3));
         let before = now_ms();
-        let whole = bounded(&db, 10).await.unwrap();
+        let whole = bounded(&db, 10, push()).await.unwrap();
         let after = now_ms();
         assert_eq!(whole[0].pending, 5);
-        assert_eq!(exact(&db).await.unwrap()[0].pending, 5);
+        assert_eq!(exact(&db, std::iter::empty()).await.unwrap()[0].pending, 5);
         let age = whole[0].oldest_pending.unwrap();
         let since_first = |now: i64| Duration::from_millis(u64::try_from(now - 1).unwrap());
         assert!(

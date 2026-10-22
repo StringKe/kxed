@@ -259,7 +259,7 @@ Then run `cargo test`. Online push goes through the relay, and with no connectio
 | `php artisan make:notification InvoicePaid` | A type implementing `Notification`; `NAME` is the stable name |
 | `via()` returning `['database', 'broadcast']` | `via` returning `Channels::new().database().push()` |
 | `toArray()`, `toBroadcast()` | `to_database`; override `to_push` when the online push body differs |
-| `toMail()` | This plugin has no mail channel: the application sends mail from a `#[on(E, durable)]` subscriber or a Task; see the transactional mail row in [SPEC capability boundaries](../../SPEC.md#11-能力边界) and [sending transactional mail in Tasks](04-tasks.md#sending-transactional-mail) |
+| `toMail()`, custom channels | The framework ships no mail or SMS client: the application implements `NotifyChannel`, registers it with `NotifyPlugin::with_channel(name, ..)`, writes `Channels::custom(name)` in `via`, and returns the body from `to_channel(name)`; see [application channels](#application-channels) below |
 | `$user->notify(new InvoicePaid($invoice))` | `ctx.notify(identity.uid(), InvoicePaid { .. }).await?`; with only an account id, `Uid::of(&ctx.default_guard()?, id)` |
 | `Notification::fake()`, `assertSentTo` | Send as usual inside `TestApp`, then assert on the inbox with `app.notifications(&to)`; see [automated tests](#automated-tests) above |
 | `afterCommit()` | `.within(&transaction)`: commits or rolls back with the business transaction |
@@ -272,6 +272,48 @@ Then run `cargo test`. Online push goes through the relay, and with no connectio
 `via` decides which channels a notification takes. `database()` is the inbox: it is written in the same transaction as the business write in `pay`, so a rollback leaves neither an inbox entry nor a push. `push()` is online push: the notification goes into an outbox first, and after commit a background relay pushes it to every connection the recipient has at that moment; offline recipients get no replay. Pick both channels for notifications the user must see.
 
 Without `.within`, `ctx.notify(..).await?` opens and commits its own transaction. `Recipient::entity("team", id)` names a recipient other than a user; it can only receive inbox entries, and choosing `push` returns 400. User recipients come only from a uid that carries a guard (pass the `Uid` directly, or use `Recipient::user` or `user_of`); hand-writing the user kind as in `Recipient::entity("user", id)` and a bare uid without a guard both return 400 with code `notify_invalid_request`; the same bare uid passed to `ctx.livecell()?.notify` for Livecell pages ends the same way.
+
+## Application channels
+
+Channels such as mail, SMS and Slack are implemented by the application. The example below writes a shipping notification to the inbox and also sends an email:
+
+<!-- not compiled: shows the shape only; Mailer, send_mail and the complete channel are in src/notice.rs of examples/mailer -->
+```rust,ignore
+struct MailChannel;
+
+impl NotifyChannel for MailChannel {
+    type Error = AppErr;
+
+    async fn deliver(&self, ctx: &AppCtx, delivery: &ChannelDelivery) -> Result<(), AppErr> {
+        let mailer = ctx.require_state::<Mailer>()?;
+        let to = delivery.body["to"].as_str().unwrap_or_default();
+        let message_id = format!("<notify-{}@example.com>", delivery.outbox_id);
+        send_mail(&mailer, &message_id, to, "Your order has shipped", String::new()).await
+    }
+}
+
+impl Notification for OrderShipped {
+    const NAME: &'static str = "order_shipped";
+
+    fn via(&self, _to: &Recipient) -> Channels {
+        Channels::new().database().custom("mail")
+    }
+
+    fn to_database(&self) -> Value {
+        json!({ "order": self.order_id })
+    }
+
+    fn to_channel(&self, _channel: &str) -> Value {
+        json!({ "to": self.email, "order": self.order_id })
+    }
+}
+
+App::new().plugin(NotifyPlugin::new().with_channel("mail", MailChannel))
+```
+
+Rows for the `mail` channel go into the same outbox as online push and are delivered by the same relay. The error `deliver` returns is classified by `CallFailure`: failures that can be resent, such as 503 and 502, retry with the `notify.*` backoff and move to the dead letters once attempts run out, while settled failures such as 4xx move to the dead letters at once; list them with `notify dead list --channel mail` and replay them with `notify dead retry`. Delivery is at least once, and `delivery.outbox_id` stays the same across retries and takeover by another process, so use it as the mail `Message-ID` or the SMS service's deduplication key. The recipient address goes into the `to_channel` body: the relay delivers at another moment, possibly in another process, when the requester's identity is gone.
+
+When `via` picks a channel name that is not registered, `notify` returns 400 with code `notify_invalid_request`. To just POST the body to a webhook (Slack, a Feishu bot) you do not write a channel: turn on the `http-client` feature, register `HttpClientPlugin` and register `HttpChannel::post_json(url)`. Channel name rules, the outcome table and the retry rules of `HttpChannel` are in [application channels in the Notify README](../../../plugins/notify/README.md#应用通道).
 
 ## Read the inbox
 
@@ -300,3 +342,4 @@ In a multi-process deployment the three tables live in the shared database and e
 - [Notify plugin](../../../plugins/notify/README.md): delivery outcomes, configuration, commands, metrics and error codes
 - [Relational database](16-database.md): migrations, transactions and pagination
 - [WebSocket](03-websocket.md): binding a uid to a connection and `push`
+- [mailer example](../../../examples/mailer/README.md): an application-built mail channel and its tests

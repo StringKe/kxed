@@ -165,7 +165,7 @@ impl Notification for Paid {
     const NAME: &'static str = "invoice_paid";
 
     fn via(&self, _to: &Recipient) -> Channels {
-        self.via
+        self.via.clone()
     }
 
     fn to_database(&self) -> Value {

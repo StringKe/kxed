@@ -1,12 +1,23 @@
 //! relay 把 outbox 行交给通道投递。通道名写在行里，结局分四类，由 relay 统一结算。
 
+mod custom;
+#[cfg(feature = "http")]
+mod http;
 mod push;
+mod registry;
+
+pub use custom::{ChannelDelivery, NotifyChannel};
+#[cfg(feature = "http")]
+pub use http::HttpChannel;
+pub(crate) use registry::ChannelRegistry;
 
 use crate::store::outbox::Delivery;
 use kxed_core::plugin::AppState;
 use kxed_core::push_spi::InstalledUserPush;
+use std::time::Instant;
 
 pub(crate) const PUSH: &str = "push";
+pub(crate) const DATABASE: &str = "database";
 
 /// 一次通道投递的结局。
 #[derive(Debug, PartialEq, Eq)]
@@ -21,10 +32,26 @@ pub(crate) enum Outcome {
     Dead(String),
 }
 
-pub(crate) async fn deliver(push: &InstalledUserPush, state: &AppState, row: &Delivery) -> Outcome {
-    match row.channel.as_str() {
-        PUSH => push::deliver(push, state, row).await,
+pub(crate) async fn deliver(
+    push: &InstalledUserPush,
+    channels: &ChannelRegistry,
+    state: &AppState,
+    row: &Delivery,
+    deadline: Instant,
+) -> Outcome {
+    if row.channel == PUSH {
+        // 通道在截止前没有回话时帧可能已经发出，与 `Unconfirmed` 同样处理。
+        let delivering = push::deliver(push, state, row);
+        return tokio::time::timeout_at(deadline.into(), delivering)
+            .await
+            .unwrap_or(Outcome::Done("unconfirmed"));
+    }
+    match channels.get(&row.channel) {
+        Some(channel) => custom::deliver(channel, state, row, deadline).await,
         // 滚动升级时新版本写入的通道名旧进程不认识：留给认识它的进程，不推进死信。
-        other => Outcome::Unavailable(format!("channel {other:?} is unknown to this process")),
+        None => Outcome::Unavailable(format!(
+            "channel {:?} is unknown to this process",
+            row.channel
+        )),
     }
 }

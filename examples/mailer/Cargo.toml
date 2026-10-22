@@ -6,7 +6,7 @@ rust-version.workspace = true
 publish = false
 
 [dependencies]
-kxed = { workspace = true, features = ["auth"] }
+kxed = { workspace = true, features = ["auth", "notify", "seaorm-sqlite", "seaorm-migration"] }
 lettre = { version = "0.11.23", default-features = false, features = ["builder", "smtp-transport", "tokio1"] }
 
 [dev-dependencies]
