@@ -63,7 +63,7 @@ fn mount(mut router: Router, route: TransferRoute, runtime: Arc<LivecellRuntime>
                     let request =
                         match request(&ctx, &runtime, &uri, &headers, None, params).await {
                             Ok(request) => request,
-                            Err(response) => return response,
+                            Err(response) => return *response,
                         };
                     match route.export(request).await {
                         Ok(download) => csv(download),
@@ -84,7 +84,7 @@ fn mount(mut router: Router, route: TransferRoute, runtime: Arc<LivecellRuntime>
                 let request =
                     match request(&ctx, &runtime, &uri, &headers, Some(&session), params).await {
                         Ok(request) => request,
-                        Err(response) => return response,
+                        Err(response) => return *response,
                     };
                 page(route.import_page(request).await)
             }
@@ -98,7 +98,7 @@ fn mount(mut router: Router, route: TransferRoute, runtime: Arc<LivecellRuntime>
             let request =
                 match request(&ctx, &runtime, &uri, &headers, Some(&session), params).await {
                     Ok(request) => request,
-                    Err(response) => return response,
+                    Err(response) => return *response,
                 };
             let bytes = match upload(body, &session).await {
                 Ok(bytes) => bytes,
@@ -119,14 +119,16 @@ async fn request(
     headers: &HeaderMap,
     session: Option<&Session>,
     params: Params,
-) -> Result<TransferRequest, Response> {
-    let guard = page_guard(&ctx.app_state(), uri.path()).map_err(IntoResponse::into_response)?;
+) -> Result<TransferRequest, Box<Response>> {
+    let refused = |response: Response| Box::new(response);
+    let guard = page_guard(&ctx.app_state(), uri.path())
+        .map_err(|status| refused(status.into_response()))?;
     let viewer = guard_viewer(ctx.request_context(), guard.as_deref())
-        .map_err(IntoResponse::into_response)?;
+        .map_err(|error| refused(error.into_response()))?;
     let csrf = match session {
         Some(session) => kxed_plugin_session::csrf_token(session)
             .await
-            .map_err(|_| StatusCode::SERVICE_UNAVAILABLE.into_response())?,
+            .map_err(|_| refused(StatusCode::SERVICE_UNAVAILABLE.into_response()))?,
         None => String::new(),
     };
     Ok(TransferRequest {

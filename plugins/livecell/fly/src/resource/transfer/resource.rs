@@ -50,15 +50,15 @@ impl<R: ResourceContract> ResourceTransfer<R> {
         request: &TransferRequest,
         operation: ResourceOperation,
         action: &str,
-    ) -> Result<(Arc<R>, ResourceRoutes), (ResourceError, Option<String>)> {
+    ) -> Result<(Arc<R>, ResourceRoutes), Box<Refused>> {
         let routes = self
             .routes
             .bind_with(|name| request.params.get(name).map(String::as_str))
             .ok_or_else(|| {
-                (
+                Box::new((
                     ResourceError::builtin(ResourceErrorKind::NotFound, "fly-record-not-found"),
                     None,
-                )
+                ))
             })?;
         let back = Some(routes.index());
         let gate = (self.gate)(
@@ -68,8 +68,11 @@ impl<R: ResourceContract> ResourceTransfer<R> {
         );
         match gate.await {
             Ok(true) => {}
-            Ok(false) => return Err((denied(), back)),
-            Err(_) => return Err((ResourceError::operation(ResourceErrorKind::Failed), back)),
+            Ok(false) => return Err(Box::new((denied(), back))),
+            Err(_) => {
+                let error = ResourceError::operation(ResourceErrorKind::Failed);
+                return Err(Box::new((error, back)));
+            }
         }
         let resource = Arc::new((self.factory)());
         let viewer = &request.viewer;
@@ -87,18 +90,18 @@ impl<R: ResourceContract> ResourceTransfer<R> {
         };
         match checked.await {
             Ok(()) => Ok((resource, routes)),
-            Err(error) => Err((error, back)),
+            Err(error) => Err(Box::new((error, back))),
         }
     }
 
-    fn failure(
-        request: &TransferRequest,
-        (error, back): (ResourceError, Option<String>),
-    ) -> TransferFailure {
+    fn failure(request: &TransferRequest, (error, back): Refused) -> TransferFailure {
         let exit = back.map(|list| Exit::to_list(&request.language, list));
         document::failure(&request.language, &error, exit)
     }
 }
+
+/// 被拒的原因与结果页回到的列表地址；没有绑定出列表地址时没有出口。
+type Refused = (ResourceError, Option<String>);
 
 fn denied() -> ResourceError {
     ResourceError::builtin(ResourceErrorKind::Denied, "fly-operation-denied")
@@ -113,7 +116,7 @@ impl<R: ResourceContract> Transfer for ResourceTransfer<R> {
             let (resource, routes) = self
                 .enter(&request, ResourceOperation::List, EXPORT)
                 .await
-                .map_err(|error| Self::failure(&request, error))?;
+                .map_err(|error| Self::failure(&request, *error))?;
             let back = routes.index();
             export::run(resource, routes, &request)
                 .await
@@ -129,7 +132,7 @@ impl<R: ResourceContract> Transfer for ResourceTransfer<R> {
             let (_, routes) = self
                 .enter(&request, ResourceOperation::Create, IMPORT)
                 .await
-                .map_err(|error| Self::failure(&request, error))?;
+                .map_err(|error| Self::failure(&request, *error))?;
             Ok(import::page::<R>(&routes, &request))
         })
     }
@@ -143,7 +146,7 @@ impl<R: ResourceContract> Transfer for ResourceTransfer<R> {
             let (resource, routes) = self
                 .enter(&request, ResourceOperation::Create, IMPORT)
                 .await
-                .map_err(|error| Self::failure(&request, error))?;
+                .map_err(|error| Self::failure(&request, *error))?;
             import::run(resource.as_ref(), &routes, &request, &bytes).await
         })
     }

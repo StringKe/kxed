@@ -70,7 +70,7 @@ async fn export_and_import_are_denied_without_the_action_grant_or_panel_access()
     let imported = transfer(&reader, true)
         .import(request(None), b"title\nNew".to_vec())
         .await;
-    assert_eq!(imported.err().expect("no create grant").status, 403);
+    assert_eq!(imported.expect_err("no create grant").status, 403);
     assert_eq!(reader.titles().len(), 2, "nothing was written");
 }
 
@@ -122,7 +122,7 @@ async fn import_rejects_oversized_files_before_writing_any_row() {
     let too_many = transfer(&notes, true)
         .import(request(None), rows.into_bytes())
         .await;
-    let failure = too_many.err().expect("too many rows");
+    let failure = too_many.expect_err("too many rows");
     assert_eq!(failure.status, 422);
     assert!(
         failure.document.contains("more than 1,000 rows"),
@@ -138,7 +138,7 @@ async fn import_rejects_oversized_files_before_writing_any_row() {
     let unknown = transfer(&notes, true)
         .import(request(None), b"name\nx".to_vec())
         .await;
-    assert_eq!(unknown.err().expect("no mapped column").status, 422);
+    assert_eq!(unknown.expect_err("no mapped column").status, 422);
     assert!(notes.titles().is_empty());
 }
 
