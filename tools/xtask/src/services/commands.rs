@@ -40,6 +40,7 @@ const REDIS_REAL_SERVER_TEST: &str =
 const REDIS_BLACKHOLE_CASE: &str =
     "blackholed_connections_to_a_real_server_are_replaced_and_readiness_recovers";
 const SECURITY_SHARED_TEST: &str = "test --locked -p kxed-plugin-security --features storage-redis --lib -- --ignored shared processes_share_one_handler_counter_in_redis";
+const SEARCH_ENGINES_TEST: &str = "test --locked -p kxed-plugin-search --features elasticsearch,opensearch,clickhouse,meilisearch,typesense --test integration";
 /// 主从只在匿名卷里，每轮重建拿到刚做完基础备份的副本。
 const SEAORM_REPLICA_COMPOSE: &str = "compose --profile replica up --detach --wait --force-recreate --renew-anon-volumes pg-primary pg-replica";
 
@@ -178,7 +179,9 @@ pub(super) fn steps(name: &str, target: Target) -> Vec<Step> {
             cargo(&format!("{CACHE_TOPOLOGY_TEST} sentinel::")),
             cargo(&format!("{SECURITY_TOPOLOGY_TEST} sentinel::")),
         ],
-        ("search-engines", _) => vec![cargo("test --locked -p kxed-plugin-search --features elasticsearch,opensearch,clickhouse,meilisearch,typesense --test integration -- --include-ignored --skip shared_database_contract --skip shared_database_sync --skip sync_processes::relay_entry")],
+        // 只有 sync_processes 读 SQL 变量，MySQL 与 TiDB 业务库只跑它；引擎用例与 SQL 后端无关，在 pg 上跑一次。
+        ("search-engines", Target::Sql(Sql::Pg)) => vec![cargo(&format!("{SEARCH_ENGINES_TEST} -- --include-ignored --skip shared_database_contract --skip shared_database_sync --skip sync_processes::relay_entry"))],
+        ("search-engines", _) => vec![cargo(&format!("{SEARCH_ENGINES_TEST} sync_processes:: -- --include-ignored --skip sync_processes::relay_entry"))],
         (other, target) => unreachable!("round {other} has no command for {}", target.label()),
     }
 }

@@ -1,5 +1,5 @@
 use super::super::commands::{planned_images, steps};
-use super::super::rounds::{environment, recorded_plan, Selection, Target};
+use super::super::rounds::{environment, Selection, Target};
 use super::super::{
     Secrets, Sql, FAKETIME_IMAGE, MYSQL_FAKETIME_IMAGE, NETFILTER_IMAGE, PG_FAKETIME_IMAGE, S3,
     TIDB_FAKETIME_IMAGE,
@@ -77,28 +77,6 @@ fn a_sql_backend_selects_every_round_that_runs_on_it() {
             "{name} must not follow --sql pg: {pg:?}"
         );
     }
-}
-
-#[test]
-fn verify_all_appends_the_profile_rounds_whatever_backends_are_chosen() {
-    let tail = |flagged| {
-        let plan = recorded_plan(flagged).unwrap();
-        let names: Vec<_> = plan
-            .iter()
-            .map(|(spec, target)| (spec.name, target.label()))
-            .collect();
-        names[names.len() - 3..].to_vec()
-    };
-    let profile = [
-        ("search-engines", "pg"),
-        ("redis-cluster", "pg"),
-        ("redis-sentinel", "pg"),
-    ];
-    assert_eq!(tail(vec![Target::Sql(Sql::Mysql)]), profile);
-    assert_eq!(
-        tail(vec![Target::Sql(Sql::Pg), Target::S3(S3::Rustfs)]),
-        profile
-    );
 }
 
 #[test]

@@ -88,7 +88,7 @@ SQLite 是本机文件，没有连接可停、可冻结或可断，停机、冻�
 | Search 引擎查询与写入（`plugins/search/src/http/tests.rs`） | 回包中途断开 | 进程内脚本化回包（gate 的 test 步） | [PASS](verification/2026-10-20-79c7087b-naming-ab.md#结果)（`79c7087b`） |
 | Search 引擎查询与写入 | 引擎容器停机、冻结与拒绝连接 | 单机 docker | [UNKNOWN](KNOWN-ISSUES.md#search-engine-outage) |
 | Search 同步 relay（`search-engines` 轮次的 `sync_processes`，业务库 PostgreSQL） | relay SIGKILL 与 SIGSTOP、relay 与业务库或 Elasticsearch 分区、业务库停机与冻结 | 单机 docker | [PASS](verification/2026-10-21-927ef98b-naming-ag.md#结果)（`927ef98b`） |
-| Search 同步 relay（`sync_processes`，业务库 MySQL 与 TiDB） | 同上 | 单机 docker | [UNKNOWN](KNOWN-ISSUES.md#search-relay-mysql-tidb) |
+| Search 同步 relay（`search-engines` 轮次的 `sync_processes`，业务库 MySQL 与 TiDB） | 同上 | 单机 docker | [UNKNOWN](KNOWN-ISSUES.md#goal-backlog-pending-record) |
 | Cache 与 Security 限流（`redis-cluster`、`redis-sentinel` 轮次的 `topology` 用例） | 两个进程共享读写与计数时 kill 主节点，故障切换期间有界失败、之后恢复；两个进程与整个拓扑网络分区（`docker network disconnect` 拓扑的 `*-net` 容器），分区期间有界失败、重连后不重启恢复 | 单机 docker | [UNKNOWN](KNOWN-ISSUES.md#goal-backlog-pending-record) |
 | Session Redis 存储在 Redis Cluster 上（`redis-cluster` 轮次的 `a_primary_failover_keeps_sessions_readable_and_writable`） | kill 持有 session 记录的主节点：副本接管后同一个 cookie 读到复制过去的数据并继续写入，进程不重启 | 单机 docker | [UNKNOWN](KNOWN-ISSUES.md#goal-backlog-pending-record) |
 | 全能力混合负载（`cargo xtask mixed-cluster`，判据见 [RELIABILITY 的 C6](RELIABILITY.md#c6-全能力混合负载)） | N=1 与 N=3 逐个进程 SIGSTOP（跨过 WebSocket 读空闲期限）与 SIGKILL；durable 与 `every_process` 订阅对账 | 本机真实进程 | [UNKNOWN](KNOWN-ISSUES.md#goal-backlog-pending-record) |

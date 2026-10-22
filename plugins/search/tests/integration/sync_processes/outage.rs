@@ -37,16 +37,19 @@ impl Server {
             .unwrap()
             .port();
         let postgres = base.starts_with("postgres:") || base.starts_with("postgresql:");
-        let (inner, environment, url) = if postgres {
+        // TiDB 镜像不读 MySQL 的初始化变量，root 没有口令，自带 `test` 库；缺省存储是进程内 unistore。
+        let (inner, environment, url): (u16, &[&str], String) = if postgres {
             (
                 5432,
-                ["POSTGRES_USER=kxed", "POSTGRES_PASSWORD=kxed"],
+                &["POSTGRES_USER=kxed", "POSTGRES_PASSWORD=kxed"],
                 format!("postgres://kxed:kxed@127.0.0.1:{port}/kxed"),
             )
+        } else if image.contains("tidb") {
+            (4000, &[], format!("mysql://root@127.0.0.1:{port}/test"))
         } else {
             (
                 3306,
-                ["MYSQL_ROOT_PASSWORD=kxed", "MYSQL_DATABASE=kxed"],
+                &["MYSQL_ROOT_PASSWORD=kxed", "MYSQL_DATABASE=kxed"],
                 format!("mysql://root:kxed@127.0.0.1:{port}/kxed"),
             )
         };
@@ -59,7 +62,7 @@ impl Server {
         let mut run = vec!["run", "--detach", "--name", server.name.as_str()];
         run.extend(["--publish", publish.as_str()]);
         for variable in environment {
-            run.extend(["--env", variable]);
+            run.extend(["--env", *variable]);
         }
         run.push(image.as_str());
         docker(&run);

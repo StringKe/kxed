@@ -79,7 +79,7 @@ pub(super) const ROUNDS: &[Spec] = &[
     spec("cache", KV, true),
     spec("event-durable", SQL_KV, true),
     spec("upload-s3", OBJECT_STORE, true),
-    spec("search-engines", PG, false),
+    spec("search-engines", SQL, false),
     spec("redis-cluster", PG, false),
     spec("redis-sentinel", PG, false),
 ];
@@ -251,7 +251,7 @@ pub(crate) fn run_recorded(targets: &[Target]) -> Result<Vec<StepRecord>> {
     Ok(records)
 }
 
-/// 按后端选中的轮次之后，追加只能 `--only` 选择的轮次；它们不读 SQL 变量，各在第一个后端上跑一次。
+/// 按后端选中的轮次之后，追加只能 `--only` 选择的轮次：在给定的后端里它参与的每一个上各跑一次，一个都不参与时用它的第一个后端。
 pub(super) fn recorded_plan(flagged: Vec<Target>) -> Result<Vec<(&'static Spec, Target)>> {
     let selection = Selection {
         flagged,
@@ -260,12 +260,14 @@ pub(super) fn recorded_plan(flagged: Vec<Target>) -> Result<Vec<(&'static Spec, 
         list: false,
     };
     let mut plan = selection.plan()?;
-    plan.extend(
-        ROUNDS
-            .iter()
-            .filter(|spec| !spec.by_flag)
-            .map(|spec| (spec, spec.targets[0])),
-    );
+    for spec in ROUNDS.iter().filter(|spec| !spec.by_flag) {
+        let mut chosen = spec.targets.to_vec();
+        chosen.retain(|target| selection.flagged.contains(target));
+        if chosen.is_empty() {
+            chosen.push(spec.targets[0]);
+        }
+        plan.extend(chosen.into_iter().map(|target| (spec, target)));
+    }
     Ok(plan)
 }
 

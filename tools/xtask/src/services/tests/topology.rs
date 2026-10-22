@@ -1,7 +1,60 @@
 use super::super::commands::{steps, teardown};
-use super::super::rounds::Target;
-use super::super::Sql;
+use super::super::rounds::{recorded_plan, Target};
+use super::super::{Kv, Sql, S3};
 use super::rounds::planned;
+
+#[test]
+fn verify_all_appends_the_profile_rounds_on_each_chosen_backend_they_take() {
+    let tail = |flagged, count: usize| {
+        let plan = recorded_plan(flagged).unwrap();
+        let names: Vec<_> = plan
+            .iter()
+            .map(|(spec, target)| (spec.name, target.label()))
+            .collect();
+        names[names.len() - count..].to_vec()
+    };
+    let topology = [("redis-cluster", "pg"), ("redis-sentinel", "pg")];
+    for (flagged, engines) in [
+        (vec![Target::Sql(Sql::Mysql)], "mysql"),
+        (vec![Target::Sql(Sql::Pg), Target::S3(S3::Rustfs)], "pg"),
+        (vec![Target::Kv(Kv::Valkey)], "pg"),
+    ] {
+        let expected = [[("search-engines", engines)].as_slice(), &topology].concat();
+        assert_eq!(tail(flagged, 3), expected);
+    }
+    let every_sql = vec![
+        Target::Sql(Sql::Pg),
+        Target::Sql(Sql::Mysql),
+        Target::Sql(Sql::Tidb),
+    ];
+    assert_eq!(
+        tail(every_sql, 5),
+        [
+            ("search-engines", "pg"),
+            ("search-engines", "mysql"),
+            ("search-engines", "tidb"),
+            ("redis-cluster", "pg"),
+            ("redis-sentinel", "pg"),
+        ]
+    );
+}
+
+#[test]
+fn search_engines_runs_only_the_relay_processes_on_a_mysql_protocol_database() {
+    let args = |sql| steps("search-engines", Target::Sql(sql))[0].args.join(" ");
+    assert!(args(Sql::Pg).contains("--include-ignored --skip shared_database_contract"));
+    for sql in [Sql::Mysql, Sql::Tidb] {
+        let args = args(sql);
+        assert!(
+            args.contains("--test integration sync_processes:: --"),
+            "{args}"
+        );
+        assert!(
+            args.ends_with("--skip sync_processes::relay_entry"),
+            "{args}"
+        );
+    }
+}
 
 #[test]
 fn topology_rounds_rebuild_their_profile_before_running_only_their_cases() {
