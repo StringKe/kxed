@@ -85,3 +85,33 @@ pub fn recovery(kind: Kind) -> Duration {
 pub fn tasks(kind: Kind) -> Duration {
     recovery(kind) + LEASE + Duration::from_millis(SLEEPS_MS[SLEEPS_MS.len() - 1]) + SLACK
 }
+
+/// `down` 与 `up` 之后全部进程跟上的上限：业务库承载时每秒读一次控制行，再加一次读取期限（连接期限）与余量。
+pub fn maintenance_follow() -> Duration {
+    HEALTH_INTERVAL + TASK_CONNECT_TIMEOUT + SLACK
+}
+
+const NOTIFY_POLL: Duration = Duration::from_secs(2);
+const NOTIFY_LEASE: Duration = Duration::from_secs(8);
+
+/// 覆盖 `notify.poll_interval`（缺省 500ms）与 `notify.lease_duration`（缺省 30s）：带 `.within` 的发送不叫醒 relay，
+/// 行最迟 `NOTIFY_POLL` 后才被领取，故障才有机会落在投递之前；租约缩短让交还的行在恢复后很快被重新领取。
+pub fn notify_overrides() -> Vec<(String, String)> {
+    vec![
+        (
+            "KXED__NOTIFY__POLL_INTERVAL".to_owned(),
+            format!("{}s", NOTIFY_POLL.as_secs()),
+        ),
+        (
+            "KXED__NOTIFY__LEASE_DURATION".to_owned(),
+            format!("{}s", NOTIFY_LEASE.as_secs()),
+        ),
+    ]
+}
+
+/// 恢复后交还的行要等下一轮轮询与租约到期才被重新领取并推送。
+pub fn notify(kind: Kind) -> Duration {
+    recovery(kind) + NOTIFY_POLL * 2 + NOTIFY_LEASE + SLACK
+}
+
+pub const NOTIFY_QUIET: Duration = Duration::from_secs(4);

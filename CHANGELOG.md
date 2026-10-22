@@ -1288,6 +1288,7 @@
 
 ### 仓库
 
+- `db-outage` 每个格子加维护状态一步（`down` 后业务路径 503、故障中保持、恢复后 `up` 跟上，Task 存储与业务库承载各一格），postgres 与 mysql 格子加 notify outbox 一步（full-backend 新增 `POST /notify/{subject}`），postgres 的 stop 格子用持有 `kxed_task_records` 排他锁构造确定性的 504 `task_commit_unknown` 并按原键重提，`landed` 与 `replaced` 都为 0 时整体记 UNKNOWN；基线首个 `/plugins` 遇 503 时重试到就绪
 - fly-tenant 加订单明细：新迁移 `m20261022_000001_order_lines` 建 `fly_order_lines` 表，`/t/<tenant>/orders/<id>/lines` 是 `RelationPages` 加 `HasMany` 的关联页；browser-regression 在 1440 与 375 宽下先加一条明细，再在新建页打开后把订单删进回收站，断言提交显示「Parent record not found; it may have been deleted, so reload and try again」。
 - fly-tenant 在根路径 `/` 注册运维 Panel，唯一一项是只给 ops 的 operator 的租户目录；browser-regression 在 1440 与 375 宽下断言 bob 打开 `/` 得到 403、没有「Up one level」、出口「Return to your account」整页跳到 `/account/profile`，olivia 看到三个租户。
 - fly-tenant 的订单详情与编辑页把 0 与负数的订单 ID 当作无效链接，`access` 返回 `Invalid`，页面出「请求无效」结果页；browser-regression 新增 `fly-results.test.mjs`，在 1440 与 375 宽下打开 `/t/acme/orders/0` 断言标题、说明与回到订单列表的出口。

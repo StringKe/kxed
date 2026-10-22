@@ -2,6 +2,7 @@
 //! 不按镜像或前缀批量操作，因此不会碰到主机上的其他容器。
 
 mod diagnose;
+mod lock;
 mod network;
 mod ready;
 

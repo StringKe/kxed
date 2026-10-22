@@ -178,6 +178,7 @@ fn operator_routes() -> Vec<(Method, String)> {
         (Method::GET, format!("/cron/{ID}/runs")),
         (Method::GET, "/rooms/alpha".to_owned()),
         (Method::POST, "/rooms/alpha/score".to_owned()),
+        (Method::POST, "/notify/1001".to_owned()),
         (Method::POST, "/push/user%3A1001".to_owned()),
         (Method::POST, "/broadcast/lobby".to_owned()),
     ]

@@ -4,7 +4,7 @@ use kxed::axum::http::Method;
 use kxed::serde_json::Value;
 use std::collections::BTreeSet;
 
-const DOCUMENTED: [(&str, &str); 20] = [
+const DOCUMENTED: [(&str, &str); 21] = [
     ("/", "get"),
     ("/audit", "post"),
     ("/audit/{action}", "get"),
@@ -15,6 +15,7 @@ const DOCUMENTED: [(&str, &str); 20] = [
     ("/cron/{id}/runs", "get"),
     ("/jobs/{uid}", "post"),
     ("/plugins", "get"),
+    ("/notify/{subject}", "post"),
     ("/push/{uid}", "post"),
     ("/rates/usd", "get"),
     ("/reports", "get"),

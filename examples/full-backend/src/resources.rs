@@ -1,4 +1,5 @@
 use kxed::plugins::cache::{CacheLocality, CachePlugin};
+use kxed::plugins::notify::NotifyPlugin;
 use kxed::plugins::openapi::{routes, utoipa};
 use kxed::plugins::redis::RedisPlugin;
 use kxed::plugins::seaorm::SeaOrmPlugin;
@@ -25,7 +26,8 @@ pub(super) fn install(app: App) -> App {
         router.api(routes!(status));
     })
     .plugin(RedisPlugin::new())
-    .plugin(SeaOrmPlugin::new())
+    .plugin(SeaOrmPlugin::new().migrate::<super::notice::Migrator>(super::notice::lock()))
+    .plugin(NotifyPlugin::new())
     .plugin(SecurityPlugin::new())
     .plugin(CachePlugin::new())
     .plugin(SessionPlugin::new())

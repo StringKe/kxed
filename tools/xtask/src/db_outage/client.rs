@@ -173,6 +173,19 @@ impl Client {
             .0
     }
 
+    /// 给 `subject` 发一条在线推送通知，成功时应答体是通知 id。
+    pub fn notify(&self, port: u16, subject: &str, text: &str) -> Probe {
+        let body = serde_json::json!({ "text": text }).to_string();
+        self.probe_body(
+            port,
+            "POST",
+            &format!("/notify/{subject}"),
+            None,
+            Some(body.as_bytes()),
+        )
+        .0
+    }
+
     pub fn get(&self, port: u16, path: &str) -> Probe {
         self.probe(port, "GET", path).0
     }

@@ -3,7 +3,7 @@ use super::client::{sleep_path, Probe};
 use super::docker::Container;
 use super::observe::Observed;
 use super::run::Run;
-use crate::support::idempotent::{classify, Submitted, Unconfirmed};
+use crate::support::idempotent::{classify, Submitted, Tally, Unconfirmed};
 use anyhow::{anyhow, ensure, Result};
 use std::time::{Duration, Instant};
 
@@ -62,7 +62,7 @@ impl Fault<'_> {
 impl Run<'_> {
     /// 故障前提交一批跨越故障的任务；故障中的提交必须 503（Task 存储或共享限流的 Redis 不可用），
     /// 语句已发出后失败时为带 TaskId 的 504，挂到 handler 期限时为不带 TaskId 的 504（不进对账）。
-    pub fn outage(&mut self, store: &Container, fault: Fault<'_>) -> Result<()> {
+    pub fn outage(&mut self, store: &Container, fault: Fault<'_>) -> Result<Tally> {
         let scene = format!("C4 {} {}-{}", self.label, fault.name(), store.kind.name());
         let before = self.started()?;
         let mut tasks = self.submit_batch()?;
@@ -156,7 +156,7 @@ impl Run<'_> {
             settle.as_millis(),
             self.visits.skipped
         );
-        Ok(())
+        Ok(tally)
     }
 
     /// 每轮里每个进程的 `/plugins` 与带新键的提交各占一个线程同时发出，hang 场景下的等待互相重叠；

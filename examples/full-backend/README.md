@@ -108,6 +108,7 @@ accepted
 - `POST /compute` 去掉首尾空白后接受最多 1024 个 Unicode character，每个字符一个 Normal child，先完成一次 Map，再完成一次 MapReduce，按输入顺序拼回大写文本；响应头 `x-kxed-mapper-pids` 是实际参与执行的 OS PID 数。超过 1024 个字符在提交前返回 413，`tasks.map.per_root_in_flight = 32` 限制每张图同时运行的子任务。
 - `POST /jobs/{uid}` 不带 `delay_ms` 时立即提交（Now），带 `delay_ms`（1..=60000）时按相对时长提交（After），再加 `at=true` 时换算成绝对时刻提交（At）；`delay_ms` 越界返回 400，report 编码后超过 4096 字节返回 413。到点后 Task 把报表推给 uid `user:1001` 的 WebSocket 连接。
 - `POST /push/{uid}` 向一个 uid 推送，路径里的 `:` 写成 `%3A`（`/push/user%3A1001`），这个 uid 没有绑定 WebSocket 连接时返回 404；`POST /broadcast/{topic}` 向 topic 广播。
+- `POST /notify/{subject}` 给默认 guard 下的 `subject` 发一条在线推送通知：通知在业务库事务里写进 notify outbox，后台 relay 按租约推给 `/ws` 上绑定同一 uid 的连接，响应体是通知 id；业务库不可用时 503，没有写入。`NotifyStore::migrations()` 并入 `SeaOrmPlugin` 的迁移，`cargo xtask db-outage` 的 postgres 与 mysql 格子用它证明业务库中断下通知不丢，见 [C4](../../docs/RELIABILITY.md#c4-数据源断连与恢复)。
 
 WebSocket endpoint 是 `ws://127.0.0.1:8080/ws`，握手必须带 `Authorization: Bearer <JWT>`。连接建立后 handler 把 `identity.uid()` bind 为 uid（`<guard>:<sub>`，用户 JWT 落在缺省 guard `user`，`sub = 1001` 时是 `user:1001`）、加入 `lobby` 并回一帧 `bound to uid and joined lobby`；之后每一帧 `{"text":"..."}` broadcast 到所有已加入的连接。
 
@@ -136,7 +137,7 @@ HTTP handler 把 `Reject` 转成 `AppErr`，过载、关闭、无路由和 paylo
 | `/reports`、`/reports/*` | 401 | 只看自己名下的报表 | 全部报表 |
 | `/rates/usd` | 401 | 允许 | 允许 |
 | `/ws` | 握手 401 | bind 到自己的 `sub` | bind 到自己的 `sub` |
-| `/push/*`、`/broadcast/*`、`/jobs/*`、`/compute`、`/audit`、`/audit/*`、`/tasks/*`、`/cron/*`、`/rooms/*` | 401 | 403 | 允许 |
+| `/push/*`、`/notify/*`、`/broadcast/*`、`/jobs/*`、`/compute`、`/audit`、`/audit/*`、`/tasks/*`、`/cron/*`、`/rooms/*` | 401 | 403 | 允许 |
 
 WebSocket 的 uid 只来自已验证 JWT 的 guard 与 subject，客户端无法在帧里声称别人的 uid。推送、广播和重型 Task 入口只接受 operator token，普通用户拿到自己的 token 也不能向其他 uid 推送或提交 Task 图。业务 TCP、UDP 没有 HTTP 认证层，`access::verified_subject` 用同一把部署密钥校验第一帧或数据报里的 JWT，验过才 `bind`。UDP 上的 JWT 只证明发包人持有 token，不证明来源地址归属，示例没有做 [`SECURITY.md`](../../SECURITY.md#连接与-udp) 所说的 nonce 质询应答，公网部署要先补上；它们的 uid 落在 `tcp:`、`udp:` 前缀下，与 WebSocket 的 `user:<sub>` uid 分开。TCP 连接不加入 `lobby`，收不到只面向 WebSocket 用户的 topic 广播。签名密钥是对称密钥，持有者能签发任意身份，只能由签发 token 的服务与本应用持有。示例不做按身份限流，公网部署仍需在入口或业务层限制 operator 调用频率。
 
@@ -221,6 +222,7 @@ curl --fail -H "$auth" -X DELETE http://127.0.0.1:8080/cron/<schedule-id>
 | `DELETE /cron/{id}` | `200 {"cancel":"cancelled"}`、`already_cancelled` 或 `superseded`（旧代次已被同 id 新代次取代，计划仍在触发） | id 非法 400；查无计划或 id 属于其他 Task 类型 404 `task_not_found`；存储或控制面不可用 503 |
 | `GET /cron/{id}/runs` | `200 {"runs":[{"occurrence":"..","task_id":".."}]}` | 业务库不可用 503 |
 | `GET /audit/{action}` | `200 {"ledger":n,"archive":n}` | 业务库不可用 503 |
+| `POST /notify/{subject}` | `200` 通知 id | 业务库不可用 503；超过 handler 期限 504 |
 
 `GET /tasks/{id}/result` 会长轮询到终态，长任务先用 `GET /tasks/{id}` 确认状态，否则先撞上 `server.http.handler_timeout`（默认 30s，到期返回 504）。停机时仍在长轮询的请求（包括等待 MapReduce 结果的 `POST /compute`）按 [SPEC 第 13 节](../../docs/SPEC.md#13-生命周期)计为退出错误，滚动发布前先让客户端停止发起长轮询。取消写入存储后，runtime 在下一次状态轮询终止业务 future，handler 无需重复实现取消轮询。
 

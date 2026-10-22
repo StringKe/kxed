@@ -1,12 +1,16 @@
 //! C4 数据源断连与恢复：真实 full-backend 进程以 `KXED_ENV=external` 连接本轮专用的数据源容器，在 stop、pause 与黑洞下
 //! 判定请求有界失败、readiness 按合同翻转、进程存活；数据源回来后不重启即恢复，持久 Task 各自恰好成功一次，session 计数不丢不重，
-//! Cron 继续接纳且每个 occurrence 只有一个 Task，带 key 的 durable 发布按原 key 重发后每个订阅者恰好一行业务写入。
+//! Cron、durable 发布、维护状态、notify 与确定性触发的 504 `task_commit_unknown` 都按各自的恢复判据核对，详见 docs/RELIABILITY.md 的 C4。
 
 mod bounds;
+mod cell;
 mod client;
 mod docker;
 mod fly;
+mod late_commit;
 mod ledger;
+mod maintenance;
+mod notify;
 mod observe;
 mod outage;
 mod reconcile;
@@ -14,18 +18,16 @@ mod recovery;
 mod run;
 mod wire;
 
-use crate::rooms_cluster::{session_key, spawn::Cluster};
+use crate::support;
 use crate::support::evidence::Evidence;
-use crate::support::{self, idempotent::Keys, jwt::Signer, process::stop_cleanly};
+use crate::support::idempotent::Tally;
 use anyhow::{anyhow, bail, Result};
-use client::{Client, Visits};
-use docker::{Container, Kind, Placement};
-use ledger::Ledger;
+use cell::run_cell;
+use docker::{Kind, Placement};
 use outage::Fault;
-use run::Run;
 use std::path::Path;
 use std::process::Command;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 /// N=3 要等放置面收敛后 `/readyz` 才返回 200。
 const STARTUP: Duration = Duration::from_secs(90);
@@ -85,12 +87,12 @@ const CELLS: [Cell; 5] = [
 pub fn run(names: &[String]) -> Result<()> {
     match evidence(names)? {
         Evidence::Pass => println!("PASS: db-outage"),
-        Evidence::Unknown(reason) => println!("PASS: db-outage stop/pause; UNKNOWN: {reason}"),
+        Evidence::Unknown(reason) => println!("PASS: db-outage; UNKNOWN: {reason}"),
     }
     Ok(())
 }
 
-/// stop 与 pause 跑过而黑洞缺镜像时返回 Unknown：整体结论不能算 PASS。
+/// 黑洞缺镜像，或 504 `task_commit_unknown` 按原键重提的判据一次也没有走到（landed 与 replaced 都为 0）时返回 Unknown：整体结论不能算 PASS。
 pub fn evidence(names: &[String]) -> Result<Evidence> {
     if !cfg!(unix) {
         bail!("db-outage requires POSIX signals");
@@ -126,15 +128,22 @@ pub fn evidence(names: &[String]) -> Result<Evidence> {
     }
     let placement = Placement::from_env()?;
     println!("C4 data sources via {}", placement.describe());
+    let mut tally = Tally::default();
     for cell in selected {
-        run_counts(&binary, cell, netfilter.as_deref(), &placement)?;
+        let counted = run_counts(&binary, cell, netfilter.as_deref(), &placement)?;
+        tally.landed += counted.landed;
+        tally.replaced += counted.replaced;
         if let (true, Some(fly_binary)) = (cell.fly, &fly_binary) {
             run_fly(fly_binary, cell, netfilter.as_deref(), &placement)?;
         }
     }
-    Ok(match netfilter {
-        Some(_) => Evidence::Pass,
-        None => Evidence::Unknown(format!("blackhole needs {NETFILTER_IMAGE}")),
+    println!("C4 {tally}");
+    Ok(match (netfilter, tally.landed + tally.replaced) {
+        (None, _) => Evidence::Unknown(format!("blackhole needs {NETFILTER_IMAGE}")),
+        (Some(_), 0) => Evidence::Unknown(
+            "task_commit_unknown was never triggered (landed=0 replaced=0), so resubmitting under the original key was not exercised".to_owned(),
+        ),
+        (Some(_), _) => Evidence::Pass,
     })
 }
 
@@ -143,7 +152,7 @@ fn run_counts(
     cell: &Cell,
     netfilter: Option<&str>,
     placement: &Placement,
-) -> Result<()> {
+) -> Result<Tally> {
     combos(cell, netfilter, |count, fault| {
         run_cell(binary, cell, count, fault, placement)
     })
@@ -154,9 +163,9 @@ fn run_fly(
     cell: &Cell,
     netfilter: Option<&str>,
     placement: &Placement,
-) -> Result<()> {
+) -> Result<Tally> {
     combos(cell, netfilter, |count, fault| {
-        fly::run(binary, cell.sql, count, fault, placement)
+        fly::run(binary, cell.sql, count, fault, placement).map(|()| Tally::default())
     })
 }
 
@@ -164,8 +173,8 @@ fn run_fly(
 fn combos(
     cell: &Cell,
     netfilter: Option<&str>,
-    run: impl Fn(usize, Fault<'_>) -> Result<()> + Sync,
-) -> Result<()> {
+    run: impl Fn(usize, Fault<'_>) -> Result<Tally> + Sync,
+) -> Result<Tally> {
     let mut faults = vec![Fault::Stop, Fault::Pause];
     match netfilter {
         Some(image) => faults.push(Fault::Blackhole(image)),
@@ -175,7 +184,7 @@ fn combos(
         ),
     }
     let run = &run;
-    let results: Vec<Result<()>> = std::thread::scope(|scope| {
+    let results: Vec<Result<Tally>> = std::thread::scope(|scope| {
         let handles: Vec<_> = [1, 3]
             .into_iter()
             .flat_map(|count| faults.iter().map(move |fault| (count, *fault)))
@@ -190,112 +199,18 @@ fn combos(
             })
             .collect()
     });
-    let mut errors = results.into_iter().filter_map(Result::err);
+    let (counted, failed): (Vec<_>, Vec<_>) = results.into_iter().partition(Result::is_ok);
+    let mut errors = failed.into_iter().filter_map(Result::err);
     let Some(first) = errors.next() else {
-        return Ok(());
+        let mut total = Tally::default();
+        for tally in counted.into_iter().flatten() {
+            total.landed += tally.landed;
+            total.replaced += tally.replaced;
+        }
+        return Ok(total);
     };
     for other in errors {
         eprintln!("{other:?}");
     }
     Err(first)
-}
-
-/// 每个格子、进程数与故障组合都用新容器，schema 由进程启动时重新建立；容器由 guard 在任何退出路径上删除。
-fn run_cell(
-    binary: &Path,
-    cell: &Cell,
-    count: usize,
-    fault: Fault<'_>,
-    placement: &Placement,
-) -> Result<()> {
-    let (sql, kv) = std::thread::scope(|scope| {
-        let kv = scope.spawn(|| Container::start(cell.kv, placement));
-        (Container::start(cell.sql, placement), kv.join())
-    });
-    let kv = kv.map_err(|_| anyhow!("{} container start panicked", cell.kv.name()))?;
-    let (mut sql, mut kv) = (sql?, kv?);
-    let tasks = if cell.tasks_on_sql {
-        sql.url()
-    } else {
-        kv.url()
-    };
-    let temporary = tempfile::Builder::new()
-        .prefix("kxed-db-outage-")
-        .tempdir()?;
-    let (signer, key) = Signer::random()?;
-    let mut env = vec![
-        ("KXED_ENV".to_owned(), "external".to_owned()),
-        ("KXED__AUTH__JWT__SECRET".to_owned(), key),
-        (
-            "KXED__SESSION__COOKIE__PROTECTION__KEY".to_owned(),
-            session_key()?,
-        ),
-        ("KXED__DATABASE__URL".to_owned(), sql.url()),
-        ("KXED__REDIS__URL".to_owned(), kv.plugin_url()),
-        ("KXED__TASKS__STORAGE__URL".to_owned(), tasks),
-    ];
-    env.extend(bounds::overrides());
-    let mut cluster = Cluster::start(binary, temporary.path(), count, env)?;
-    let label = format!("{} N={count}", cell.name);
-    let stores = Stores { sql: &sql, kv: &kv };
-    let result = scenario(cell, &label, &signer, &mut cluster, &stores, fault)
-        .and_then(|()| shutdown(&mut cluster));
-    if let Err(error) = result {
-        cluster.cleanup();
-        for log in cluster.logs() {
-            eprintln!(
-                "=== C4 {label} {} ===\n{}",
-                log.display(),
-                support::failure_log_tail(&log)
-            );
-        }
-        return Err(error.context(format!("C4 {label}")));
-    }
-    sql.remove()?;
-    kv.remove()
-}
-
-struct Stores<'a> {
-    sql: &'a Container,
-    kv: &'a Container,
-}
-
-fn scenario(
-    cell: &Cell,
-    label: &str,
-    signer: &Signer,
-    cluster: &mut Cluster,
-    stores: &Stores<'_>,
-    fault: Fault<'_>,
-) -> Result<()> {
-    let mut run = Run {
-        label: label.to_owned(),
-        client: Client::new(&signer.operator()?),
-        keys: Keys::new("db-outage")?,
-        visits: Visits::default(),
-        ledger: Ledger::default(),
-        cluster,
-    };
-    run.wait_readiness(200, Instant::now(), STARTUP)?;
-    run.baseline()?;
-    run.start_ticks(STARTUP)?;
-    let primary = if cell.tasks_on_sql {
-        stores.sql
-    } else {
-        stores.kv
-    };
-    run.outage(primary, fault)?;
-    if cell.tasks_on_sql && matches!(fault, Fault::Stop) {
-        run.outage(stores.kv, Fault::Stop)?;
-    }
-    Ok(())
-}
-
-fn shutdown(cluster: &mut Cluster) -> Result<()> {
-    for node in &mut cluster.nodes {
-        if let Some(child) = node.child() {
-            stop_cleanly(child, Duration::from_secs(20))?;
-        }
-    }
-    Ok(())
 }

@@ -13,7 +13,7 @@
 | 账号长连接 | Resident 持有的外部长连接在冻结、SIGKILL 与接管后前任不再发心跳、旧连接按时关闭，判据见 [C1](#c1-账号长连接) | `kxed-resident-orchestrator account` |
 | 游戏房间集群结算 | full-backend `GameRoom` 在 N=1 冻结与重启、N=3 SIGSTOP 与 SIGKILL 下每分只落账一次，每个回合只有一个结算 Task 且亲和转发全部执行成功，判据见 [C2](#c2-游戏房间) | `cargo xtask rooms-cluster` |
 | Fly 多租户后台 | `examples/fly-tenant` 在 N=1 与 N=3 下经真实表单与 CSRF 登录，TOTP 码只能使用一次，同一账户按失败次数限流；订单按租户与行级规则读写，总数只统计本租户；SIGKILL 后 session 仍有效，重挂带回表单快照且重放幂等，WebSocket 可经非 owner 进程代理，SIGSTOP 期间重提同一订单只落一行；SIGTERM 的 owner 以 0 退出，代理 WebSocket 收到 remount 信号，重挂后保存只一行；owner 与其他进程 Fabric 分区时重提同一订单只一行，旧 page 在 `resume_idle_timeout` 内回收，判据见 [C3](#c3-fly-多租户后台) | `cargo xtask fly-cluster host`、`cargo xtask fly-cluster partition` |
-| 数据源断连与恢复 | external 模式的 full-backend 在 PostgreSQL、MySQL、TiDB、Redis、Valkey 五个格子与 N=1、N=3 下经历数据源 stop、pause 与黑洞（黑洞需 `KXED_DB_OUTAGE_NETFILTER_IMAGE`）：请求在 12s 内以 503 失败（确认未知时提交为带 TaskId 的 504），`/readyz` 在推导上限内转 503，进程存活；数据源回来后不重启即恢复，持久 Task 各自恰好成功一次，504 按原键重提只落一个 Task，session 计数不丢不重，Cron 恢复后继续接纳且每个 occurrence 只有一个 Task，带 key 的 durable 发布重发后每个订阅者恰好一行；postgres、mysql 与 tidb 格子另跑 fly-tenant 的 cookie 登录、保存与撤销，判据见 [C4](#c4-数据源断连与恢复) | `cargo xtask db-outage` |
+| 数据源断连与恢复 | external 模式的 full-backend 在 PostgreSQL、MySQL、TiDB、Redis、Valkey 五个格子与 N=1、N=3 下经历数据源 stop、pause 与黑洞（黑洞需 `KXED_DB_OUTAGE_NETFILTER_IMAGE`）：请求在 12s 内以 503 失败（确认未知时提交为带 TaskId 的 504），`/readyz` 在推导上限内转 503，进程存活；数据源回来后不重启即恢复，持久 Task 各自恰好成功一次，504 按原键重提只落一个 Task，故障下维护状态保持且恢复后 `up` 跟上，session 计数不丢不重，Cron 恢复后继续接纳且每个 occurrence 只有一个 Task，带 key 的 durable 发布重发后每个订阅者恰好一行；postgres 与 mysql 格子另跑 notify outbox 的交还与恢复，postgres、mysql 与 tidb 格子另跑 fly-tenant 的 cookie 登录、保存与撤销，判据见 [C4](#c4-数据源断连与恢复) | `cargo xtask db-outage` |
 | 慢盘 | full-backend 在 N=1 与 N=3 下，SQLite Task 库所在 loop ext4 卷周期 fsfreeze：冻结期间提交在 3s 内以 503 或带 TaskId 的 504 有界失败，`/healthz` 为 200，存活成员数不降；解冻后不重启即恢复，504 按原键重提只落一个 Task，503 的键换内容重提被接纳（放弃的积压不落盘）。只覆盖 Task，Livecell 慢盘路径覆盖不到；仅 Linux root，其余环境 UNKNOWN，判据见 [C5](#c5-慢盘)；SQL 与 Redis/Valkey 服务器侧慢盘没有运行，登记在 [sql-slow-disk](KNOWN-ISSUES.md#sql-slow-disk) 与 [redis-slow-disk](KNOWN-ISSUES.md#redis-slow-disk) | `cargo xtask slow-disk` |
 | 磁盘写满 | 单进程 full-backend 的 SQLite Task 库所在卷写满后，提交在 2s 内以 503 或带 TaskId 的 504 立即失败，存储错误计数增加，`/healthz` 与 `/readyz` 保持 200，日志有 `Task storage backend call failed`；释放空间后不重启即恢复，504 按原键重提只落一个 Task，判据见 [C5b](#c5b-磁盘写满)；PostgreSQL、MySQL、TiDB、Redis 与 Valkey 的数据卷写满没有运行，登记在 [non-sqlite-disk-full](KNOWN-ISSUES.md#non-sqlite-disk-full) | `cargo xtask disk-full` |
 | 全能力混合负载故障 | full-backend 在持续的 Task、Event、push、广播、房间计分与 Cron 负载下，N=1 与 N=3 逐个进程 SIGSTOP 与 SIGKILL：负载只见 200、503、连接失败、Task 提交的 504、离线 push 与确认未知的 push，504 按原键重提只落一个 Task，恢复后 WebSocket 跨进程 push、TCP、UDP 可用，Cron 单点触发，接纳的 Task 全部成功，房间不重复入账，判据见 [C6](#c6-全能力混合负载) | `cargo xtask mixed-cluster` |
@@ -106,19 +106,21 @@ C4 数据源断连与恢复由 `cargo xtask db-outage` 运行，对象是 `KXED_
 
 数据源镜像按 `KXED_SERVICES_REGISTRY`（进程环境优先，其次仓库根 `.env`）从 Docker Hub 镜像源拉取，没设时直连 Docker Hub。
 
-进程配置取 external overlay 与各 plugin 默认值，只覆盖六项：`server.http.handler_timeout = 10s`（默认 30s，缩短 hang 场景的等待），`database.health_check_interval` 与 `redis.health_check_interval` 为 `1s`（external 为 `30s`），`redis.reconnect_max_backoff = 2000ms`（external 为 `30s`，缩短恢复时等 Fred 下一次退避重连的时间），`tasks.storage.lease_duration = 6s`，`tasks.storage.poll_interval = 100ms`。N=1 与 N=3 各用自己的容器、端口与临时目录，同时运行。流程：
+进程配置取 external overlay 与各 plugin 默认值，只覆盖八项：`server.http.handler_timeout = 10s`（默认 30s，缩短 hang 场景的等待），`database.health_check_interval` 与 `redis.health_check_interval` 为 `1s`（external 为 `30s`），`redis.reconnect_max_backoff = 2000ms`（external 为 `30s`，缩短恢复时等 Fred 下一次退避重连的时间），`tasks.storage.lease_duration = 6s`，`tasks.storage.poll_interval = 100ms`，`notify.poll_interval = 2s` 与 `notify.lease_duration = 8s`（缺省 500ms 与 30s，带 `.within` 的发送不叫醒 relay，行最迟 2s 后才被领取，故障才有机会落在投递之前）。N=1 与 N=3 各用自己的容器、端口与临时目录，同时运行。流程：
 
 1. 基线：首个进程签发 session cookie，随后带同一 cookie 逐个进程访问 `/plugins`，计数跨进程连续递增。随后首个进程 `POST /cron/tick` 建每秒触发的 Cron 计划（schedule id 由内容派生，各进程同一个）。
 2. 对故障主体依次注入 `docker stop -t 0`、`docker pause` 与黑洞。注入前提交 6 个持久 `SleepTask`，时长 0.5s 到 10s，短的在故障前结束，长的跨越故障；首个进程再发一次带 `Idempotency-Key` 的 `POST /audit`（动作文本与 key 相同）。故障中发两轮探测，每轮里每个进程的 `/plugins` 与 Task 提交同时发出，上一轮全部结束后才发下一轮，随后等 `/readyz` 转为 503；转 503 后每个进程同时再各发一次带新 key 的 `/audit`。
 3. `docker start`、`docker unpause` 或撤销黑洞规则，等容器内客户端经 TCP 探测成功后开始计时：全部进程 ready、`/plugins` 逐个成功、每个进程都能提交新 Task，再等全部 Task 终态。全部 Task 终态后，按原 key 把每次 `/audit` 重发到 200。
 4. SQL 格子另外对 Redis 执行 `docker stop -t 0`，按同样流程恢复。external overlay 配了 `redis.url` 并写了 `security.rate_limit.backend = "redis"`，限流因此在 Redis 里共享，Redis 故障时公开路由按 `rate_backend` 返回 503，所以故障中的 Task 提交与 `/plugins` 同样必须有界 503；故障前提交的 Task 存在 SQL 里，照常恰好成功一次。
-5. 全部进程以 SIGTERM 在 20s 内以 0 退出。
+5. 每个格子在故障主体恢复之后再注入同一种故障一次，跑维护状态一步：命令进程（只带数据源连接串与密钥，不带集群键）执行 `down --force`，输出的 scope 是 `shared`，全部进程在 `database.health_check_interval`（1s）加一次读取期限（`tasks.storage.connect_timeout` 5s）与 5s 余量内对业务路径回 503 `maintenance`；注入故障后维护状态保持：业务路径仍回 503 `maintenance` 且不超过 12s，`/healthz` 回 200，持续 3s 让控制行读取至少失败一轮再核对一次；故障撤销、`/readyz` 回 200 后执行 `up`，全部进程在同一上限内业务路径回 200。
+6. postgres 与 mysql 格子再对故障主体注入同一种故障，跑 notify 一步，判据见下。postgres 格子在 stop 下再跑确定性的提交未知一步：后台持有 `kxed_task_records` 的排他锁 5s，每个进程同时发几条带新键的提交，写入语句已在服务端排队，接纳期限（`tasks.admission_timeout = 2s`）到期得到带候选 TaskId 的 504 `task_commit_unknown`，锁释放后按原键重提并对账；一轮最多重试 3 次直到出现 504。
+7. 全部进程以 SIGTERM 在 20s 内以 0 退出。
 
 postgres、mysql 与 tidb 三个格子在 full-backend 之后再跑 fly-tenant：N=1 与 N=3 的 `examples/fly-tenant` 进程以 `KXED_ENV=production` 连本轮新建的同种库，业务库同时承载账户、cookie session、认证记录与订单，三种故障各跑一次，判据如下。
 
-- 故障前 alice 登录并经 Livecell 保存一张订单，carol 登录后登出，留下她登出前的 cookie；alice 再挂起一个新建订单页。
-- 故障期间，每个进程上 alice 的订单列表、carol 登出前 cookie 的列表与登录页都在 12s 内以 503 结束（冻结与黑洞时还允许 handler 期限的 504），挂起页上的保存同样如此；`/readyz` 在推导上限内转 503，进程存活。
-- 恢复后不重启：`/readyz` 回到 200，alice 的同一 cookie 读到原订单；挂起页按同一 `event_id` 重放保存，成功且这张订单只有一行；carol 登出前的 cookie 仍被拒绝；bob 新登录并保存一张订单；全部进程停机以 0 退出。
+- 故障前 alice 登录并经 Livecell 保存一张订单，carol 登录后登出，留下她登出前的 cookie；alice 再挂起一个新建订单页与一个首页仪表盘页。
+- 故障期间，每个进程上 alice 的订单列表、carol 登出前 cookie 的列表与登录页都在 12s 内以 503 结束（冻结与黑洞时还允许 handler 期限的 504），挂起的新建订单页上的保存与挂起的首页仪表盘上的刷新同样如此（认证与 session 在同一个业务库里，请求在认证层以 503 `authentication_unavailable` 结束，到不了卡片取数）；`/readyz` 在推导上限内转 503，进程存活。
+- 恢复后不重启：`/readyz` 回到 200，alice 的同一 cookie 读到原订单；挂起页按同一 `event_id` 重放保存，成功且这张订单只有一行；carol 登出前的 cookie 仍被拒绝；bob 新登录并保存一张订单；全部进程停机以 0 退出。故障撤销后再跑一次维护状态一步，用业务库承载的控制行。
 
 连接地址有两种。默认是宿主 127.0.0.1 上 harness 选定的发布端口。设置 `KXED_DB_OUTAGE_DOCKER_NETWORK=<docker 网络名>` 时，容器接入该网络并用 `--ip` 固定地址（从网段第 64 个主机地址起递增分配，不复用；`docker start` 会给未固定地址的容器换 IP），进程直接连容器地址与服务端口，不经端口代理与 DNAT。直连模式要求 harness 运行在能路由到该网络的 Linux network namespace 里，例如 Docker 主机或 VM 的 host 网络。
 
@@ -136,6 +138,9 @@ Fred 连接（Redis plugin、session 与 Redis/Valkey Task 存储）在 Linux �
 - 每次 Task 提交带本轮唯一的 `Idempotency-Key`。故障中收到 504 的提交在恢复后用原键原样重提，得到 TaskId R：R 等于 504 里的候选 id（原写入已落盘），或者 R 成功之后经任一进程查候选 id 都是 404（原写入没有落盘）。候选 id 查得到而 R 不同，说明同一个键产生了两个 Task，判失败。候选 id 只在重提被接纳之后查：确认未知窗口内的 404 不是结论，已开始的写入可能在故障恢复后才提交；重提被接纳后唯一键约束保证候选不会再出现。两种结局分别计数，以 `task_commit_unknown landed=<n> replaced=<n>` 报告。
 - session 计数不回退，成功应答的计数等于上次加一。5xx 应答不保存 session，但 hang 场景里写入可能在命令超时后才生效，所以每次失败给下一次成功留一个跳号额度，跳号数以 `session_skipped` 报告。
 - 恢复后 45s 内各进程 `kxed_task_cron_occurrence_total{outcome="accepted"}` 的总和超过数据源恢复时的值，`GET /cron/{id}/runs` 的行数超过故障前（45s 是 tick 每秒到期后留给多轮扫描与租约接手的余量）；账本按 TaskId 去重，同一 occurrence 出现第二个 TaskId 即判失败。两组数以 `cron_accepted`、`cron_runs` 报告。
+- 维护状态：`down` 之后，全部进程的业务路径回 503 `maintenance`，故障期间状态保持（读取控制行失败时沿用上一次的结论），`/healthz` 回 200；`up` 之后不重启即回到 200。Task 存储承载（full-backend 的 SQL 与 Redis、Valkey 格子）与 `database.url` 业务库承载（fly-tenant 格子）各跑一格，输出 `maintenance PASS entered=.. lifted=..`。
+- notify：收件人的 WebSocket 连在第一个进程上，故障前发 3 条带 `.within` 的在线推送并等它们送达，再发 6 条后立即注入故障（输出的 `pending_at_fault` 是此刻还没收到的条数）。故障中新的发送在上限内回 5xx（503、语句发出后连接丢失的 504，或失效连接上的 500），不回 200，relay 的 `kxed_notify_relay_round_failure_total` 在恢复前增长；恢复后发出的每条通知都送达，按 `body.id` 去重后不缺。得到 504 的那次发送写入是否生效未知，晚到的那条以 `unconfirmed_extra` 报告。投递至少一次，推送之后、结算之前遇到数据库故障的行会重推，重复条数以 `duplicates` 报告，不判失败。
+- 504 `task_commit_unknown` 的判据以 `landed` 与 `replaced` 之和为准：整轮两者都为 0 时 `cargo xtask db-outage` 把这条判据记 UNKNOWN，不计 PASS。
 - 故障中带 key 的 `/audit` 只得到 12s 内的 503 或 504（504 包括 `task_commit_unknown`、`PartiallyAdmitted` 与 handler timeout）。
 - 按原 key 重发后，`GET /audit/{key}` 里 `ledger` 与 `archive` 两个 durable 订阅者各恰好 1 行；任一超过 1 即同一投递被接纳两次，判失败。核对的 key 数以 `audit_keys` 报告。
 
