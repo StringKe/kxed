@@ -1,0 +1,57 @@
+//! 停机时的最终 Empty snapshot 对还在 membership 里、却连 session 都没有的对端到期放弃，
+//! 对仍在拒收的活对端到期照旧报错。两种对端都没宣告离开，也都没被 membership 判死。
+
+async fn pair() -> (
+    (FabricHandle, Arc<PresenceRuntime>),
+    (
+        FabricHandle,
+        Arc<PresenceRuntime>,
+        Arc<support::NetworkMailbox>,
+    ),
+) {
+    let (a_fabric, a_presence, _) =
+        boot_network_presence(FabricSettings::with_isolated_ephemeral_ports().unwrap()).await;
+    let mut config = FabricSettings::with_isolated_ephemeral_ports().unwrap();
+    config.seeds = vec![a_fabric.gossip_advertise().unwrap().to_string()];
+    config.placement_quorum = 2;
+    let (b_fabric, b_presence, b_mailbox) = boot_network_presence(config).await;
+    wait_pair_ready(&a_fabric, &b_fabric).await;
+    ((a_fabric, a_presence), (b_fabric, b_presence, b_mailbox))
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_crashed_peer_still_in_membership_does_not_fail_the_shutdown() {
+    let ((a_fabric, a_presence), (b_fabric, b_presence, _)) = pair().await;
+    let (b_node, b_generation) = (b_fabric.local_id(), b_fabric.local_generation());
+
+    // emergency_stop 不发 Departing 也不发最终 Empty，A 只看到 session 断开。
+    b_fabric.emergency_stop();
+    let shutdown = a_presence.shutdown().await;
+    assert_eq!(
+        a_fabric.live_node_generation(b_node),
+        Some(b_generation),
+        "membership judged the crashed peer dead during the drain, so the abandon path was not exercised"
+    );
+    assert!(!a_fabric.has_peer_departed(b_node));
+    assert!(shutdown.is_ok(), "{shutdown:?}");
+    a_fabric.shutdown().await;
+    drop(b_presence);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_live_peer_that_keeps_refusing_the_final_snapshot_still_fails_the_shutdown() {
+    let ((a_fabric, a_presence), (b_fabric, b_presence, b_mailbox)) = pair().await;
+
+    b_mailbox.refuse_sync_frames();
+    let shutdown = a_presence.shutdown().await;
+    assert!(
+        matches!(&shutdown, Err(crate::PresenceShutdownError::FinalSnapshot(reason)) if reason.contains("shutdown deadline elapsed")),
+        "{shutdown:?}"
+    );
+    // A 的 runtime 已关闭，B 发给它的最终 Empty 是否被接纳不在本用例的断言范围内。
+    let _ = b_presence.shutdown().await;
+    a_fabric.shutdown().await;
+    b_fabric.shutdown().await;
+}
+
+use super::*;

@@ -1072,6 +1072,7 @@
 
 ### 修复
 
+- 对端被 SIGKILL 或断电、membership 还没判死它时停机，Presence drain 不再把最终 Empty snapshot 重试到 shutdown deadline 后以 `presence final snapshot was not accepted` 失败：到期时对端最后一次失败是 `PeerDead`、`Interrupted` 或 `Timeout`（既没应答也没宣告离开）就放弃这个目标并写 warn，drain 照常完成；仍在回 `Busy`、`Overloaded` 或 `Closed` 的活对端到期照旧返回错误。见 [kxed-presence](capabilities/presence/README.md)。
 - `FlyAccountPlugin` 停机时卸载 `FlyAccounts` 与撤回 guard 绑定各自执行，取账户 service 失败不再跳过卸载，同一个 `FlyAccounts` 停机后可以再次 start。见 [FLY 的账户与会话](docs/FLY.md#账户与会话)。
 - SDUI Card 头部按 border-box 计算、上下内边距为 0，外框正好等于 `--kxed-card-header-height-sm/md/lg`（40/48/56px），不再比档位高出 8px 上下内边距与 1px 底边（原为 57/65/73px）；extra 里的 md 按钮（36px）在 sm 头部里放得下，各档带不带 extra 同高。见 [SDUI 尺寸体系](docs/SDUI.md#尺寸体系)。
 - SDUI Panel 顶栏与 Drawer 标题栏按 border-box 计算，外框等于 `--kxed-topbar-height` 56px 与 `--kxed-drawer-header-height` 60px（原为 73px 与 92px）；不可折叠的侧栏分组标题与可折叠的同为 32px、不再横向溢出（原为 40px）。见 [SDUI 布局与导航](docs/SDUI.md#布局与导航)。

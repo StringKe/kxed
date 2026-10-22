@@ -2,6 +2,7 @@ mod bind_race;
 mod bindings;
 mod clock;
 mod disconnect;
+mod final_snapshot;
 mod frame_retry;
 mod frames;
 mod identity;

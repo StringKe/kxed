@@ -9,6 +9,7 @@ pub(super) struct NetworkMailbox {
     drop_entry: parking_lot::Mutex<Option<Uid>>,
     drop_topic_track: AtomicBool,
     topic_track_dropped: AtomicBool,
+    refuse_sync: AtomicBool,
     sync_begins: AtomicU64,
     sync_begins_from: parking_lot::Mutex<HashMap<u128, u64>>,
     members: RwLock<Option<Arc<dyn TopicMemberSource>>>,
@@ -23,6 +24,7 @@ impl NetworkMailbox {
             drop_entry: parking_lot::Mutex::new(None),
             drop_topic_track: AtomicBool::new(false),
             topic_track_dropped: AtomicBool::new(false),
+            refuse_sync: AtomicBool::new(false),
             sync_begins: AtomicU64::new(0),
             sync_begins_from: parking_lot::Mutex::new(HashMap::new()),
         })
@@ -55,6 +57,11 @@ impl NetworkMailbox {
 
     pub(super) fn topic_track_dropped(&self) -> bool {
         self.topic_track_dropped.load(Ordering::Acquire)
+    }
+
+    /// 之后到达的快照帧（含最终 Empty）一律回 Busy，模拟活着却持续拒收的对端。
+    pub(super) fn refuse_sync_frames(&self) {
+        self.refuse_sync.store(true, Ordering::Release);
     }
 
     pub(super) fn sync_begins(&self) -> u64 {
@@ -92,6 +99,7 @@ impl NetworkMailbox {
             KIND_PRESENCE_PUT => presence.apply_put(envelope),
             KIND_PRESENCE_EVICT if self.drop_evict.swap(false, Ordering::AcqRel) => Ok(()),
             KIND_PRESENCE_EVICT => presence.apply_evict(envelope),
+            _ if self.refuse_sync.load(Ordering::Acquire) => Err(Reject::Busy),
             _ => {
                 match postcard::from_bytes::<SyncFrame>(&envelope.payload) {
                     Ok(SyncFrame::Begin { node, .. }) => {

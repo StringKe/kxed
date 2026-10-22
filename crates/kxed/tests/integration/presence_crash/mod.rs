@@ -1,8 +1,9 @@
 //! 真实进程组网后 SIGKILL 其中一个：其余每个进程上的 presence topic 订阅者各收到一次崩溃进程名下成员的
-//! `presence_diff` 离开，`topic_presence` 随之移除它。
+//! `presence_diff` 离开，`topic_presence` 随之移除它；刚有对端被 SIGKILL 的进程立即停机仍在预算内成功。
 //! 子进程是本测试 binary 的 `node` 用例。
 
 mod departure;
+mod shutdown;
 
 use futures_util::StreamExt;
 use kxed::app::AddrFile;

@@ -139,11 +139,17 @@ impl PresenceRuntime {
         deadline: TokioInstant,
     ) -> Result<(), PresenceShutdownError> {
         let mut retry = FrameRetry::new(peer);
+        let mut unanswered = false;
         loop {
             let remaining = deadline.saturating_duration_since(TokioInstant::now());
             if remaining.is_zero() {
                 // 末次退避可能一直睡到 deadline，期间对端宣告离开或换代仍算完成。
                 if self.peer_released(peer, generation) {
+                    return Ok(());
+                }
+                if unanswered {
+                    // 被 SIGKILL 或断电的对端在 membership 判死前一直如此；它若还活着，membership 移出本机时自己清掉本机路由。
+                    tracing::warn!(%peer, "presence final snapshot abandoned: the peer neither acknowledged nor announced its departure before the shutdown deadline");
                     return Ok(());
                 }
                 return Err(PresenceShutdownError::FinalSnapshot(format!(
@@ -169,12 +175,18 @@ impl PresenceRuntime {
                 // Empty 的 generation/revision 允许重复接纳；session 中断不证明远端旧路由已清理。对端入站关闭回的
                 // Closed 先于它的 Departing 到达，同样等到它宣告离开或换代。
                 Err(
-                    AckError::Busy
+                    error @ (AckError::Busy
                     | AckError::Overloaded
                     | AckError::PeerDead
                     | AckError::Interrupted
-                    | AckError::Closed,
+                    | AckError::Timeout
+                    | AckError::Closed),
                 ) => {
+                    // 只有最近一次连 session 都没有或等不到 Ack 才算没应答；仍在回 Busy 的对端活着，到期照旧报错。
+                    unanswered = matches!(
+                        error,
+                        AckError::PeerDead | AckError::Interrupted | AckError::Timeout
+                    );
                     // 宣告过 Departing 或发来过本代 Empty 的对端已自行清理；被 membership 移出或换代的对端从空表重建，
                     // 移出视图时 departed 记录也一并收走，只看它会一直重试到 deadline。
                     if self.peer_released(peer, generation) {
