@@ -40,6 +40,15 @@ pub struct Observation {
     pub resources: resources::Sample,
 }
 
+/// 一次 dispatch 调用的结局；`code` 与 `class` 为空表示成功，`pid` 是执行进程。
+#[derive(Debug, Serialize, Deserialize)]
+pub struct Outcome {
+    pub code: Option<String>,
+    pub class: Option<String>,
+    pub pid: Option<u32>,
+    pub elapsed_micros: u64,
+}
+
 #[derive(Debug, Serialize, Deserialize)]
 pub enum Command {
     Cluster,
@@ -52,6 +61,16 @@ pub enum Command {
         window: usize,
     },
     Report,
+    /// 后台发起 `count` 次一直不返回的调用，立即应答。
+    Hold {
+        count: u64,
+    },
+    /// 本进程已开始执行的 hold 调用数。
+    Held,
+    /// 等全部 hold 调用结束并返回结局。
+    Outcomes,
+    /// 一次立即返回执行进程 pid 的调用。
+    Probe,
     Stop,
 }
 
@@ -61,5 +80,9 @@ pub enum Reply {
     Cluster { ready: bool },
     Observation(Observation),
     Measured(Measurement),
+    Holding,
+    Held(u64),
+    Outcomes(Vec<Outcome>),
+    Probed(Outcome),
     Stopped,
 }

@@ -24,7 +24,7 @@ pub async fn run(launcher: &Launcher, light: &[u64]) -> Result<(), String> {
     let addresses = vec![reservation.address.to_string()];
     drop(reservation);
     let namespace = format!("dispatch-breakdown-{}", uuid::Uuid::new_v4().simple());
-    let mut nodes = vec![Node::spawn(launcher, &namespace, &addresses, 0, 1)?];
+    let mut nodes = vec![Node::spawn(launcher, &namespace, &addresses, 0, 1, &[])?];
     let measured = measure(&mut nodes, light).await;
     let stopped = nodes[0].stop().await;
     measured.and(stopped)?;

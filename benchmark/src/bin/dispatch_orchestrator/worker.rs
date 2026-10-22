@@ -18,6 +18,11 @@ pub async fn run() -> Result<(), String> {
     let seed = required("KXED_BENCH_DISPATCH_SEED")?;
     let gossip = required("KXED_BENCH_DISPATCH_GOSSIP")?;
     let namespace = required("KXED_BENCH_DISPATCH_NAMESPACE")?;
+    let executors = optional("KXED_BENCH_DISPATCH_EXECUTORS")
+        .map_or(Ok(count), |value| value.parse::<usize>())
+        .map_err(|_| "invalid executor count")?;
+    let execute = optional("KXED_BENCH_DISPATCH_EXECUTE").is_none_or(|value| value != "false");
+    let timeout = optional("KXED_BENCH_DISPATCH_TIMEOUT").unwrap_or_else(|| "5s".into());
     let ephemeral = format!("{}:0", kxed_bench::launch::bind_host()?);
     let loader = ConfigLoader::testing()
         .with_override("fabric.cluster.bind", ephemeral.as_str())
@@ -36,6 +41,8 @@ pub async fn run() -> Result<(), String> {
         .and_then(|loader| loader.with_override("server.public.enabled", false))
         .and_then(|loader| loader.with_override("server.http.bind", ephemeral.as_str()))
         .and_then(|loader| loader.with_override("tasks.storage.url", "sqlite::memory:"))
+        .and_then(|loader| loader.with_override("tasks.execution.enabled", execute))
+        .and_then(|loader| loader.with_override("dispatch.timeout", timeout))
         .map_err(|error| error.to_string())?;
     let running = App::new()
         .config(loader)
@@ -50,7 +57,7 @@ pub async fn run() -> Result<(), String> {
         send(&Reply::Ready {
             pid: std::process::id(),
         })?;
-        serve(&fabric, &app, count).await
+        serve(&fabric, &app, count, executors).await
     }
     .await;
     let shutdown = running.shutdown().await.map_err(|error| error.to_string());
@@ -61,15 +68,21 @@ pub async fn run() -> Result<(), String> {
     }
 }
 
-async fn serve(fabric: &FabricHandle, app: &AppCtx, count: usize) -> Result<(), String> {
+async fn serve(
+    fabric: &FabricHandle,
+    app: &AppCtx,
+    count: usize,
+    executors: usize,
+) -> Result<(), String> {
     let mut lines = BufReader::new(tokio::io::stdin()).lines();
+    let mut holding = Vec::new();
     while let Some(line) = lines.next_line().await.map_err(|error| error.to_string())? {
         let command = kxed::serde_json::from_str(&line).map_err(|error| error.to_string())?;
         let reply = match command {
             Command::Cluster => Reply::Cluster {
                 ready: fabric.live_nodes().len() == count
                     && fabric.session_count() == count - 1
-                    && fabric.eligible_task_load_snapshot().as_slice().len() == count
+                    && fabric.eligible_task_load_snapshot().as_slice().len() == executors
                     && fabric
                         .live_nodes()
                         .into_iter()
@@ -90,6 +103,22 @@ async fn serve(fabric: &FabricHandle, app: &AppCtx, count: usize) -> Result<(), 
                 workload::run(fabric, app, mode, compute, first, count, window).await?,
             ),
             Command::Report => Reply::Observation(observation()?),
+            Command::Hold { count } => {
+                for _ in 0..count {
+                    let app = app.clone();
+                    holding.push(tokio::spawn(async move { workload::held_call(&app).await }));
+                }
+                Reply::Holding
+            }
+            Command::Held => Reply::Held(workload::HELD.load(Ordering::Relaxed)),
+            Command::Outcomes => {
+                let mut outcomes = Vec::with_capacity(holding.len());
+                for call in holding.drain(..) {
+                    outcomes.push(call.await.map_err(|error| error.to_string())?);
+                }
+                Reply::Outcomes(outcomes)
+            }
+            Command::Probe => Reply::Probed(workload::probe(app).await),
             Command::Stop => return Ok(()),
         };
         send(&reply)?;
@@ -113,4 +142,8 @@ fn send(reply: &Reply) -> Result<(), String> {
 
 fn required(key: &str) -> Result<String, String> {
     std::env::var(key).map_err(|_| format!("missing {key}"))
+}
+
+fn optional(key: &str) -> Option<String> {
+    std::env::var(key).ok().filter(|value| !value.is_empty())
 }

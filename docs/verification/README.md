@@ -77,6 +77,7 @@
 
 | 日期 | 代码身份 | 结果计数 |
 | --- | --- | --- |
+| [2026-10-22 本机 b635a41f dispatch 执行进程在调用途中被杀或冻结](2026-10-22-b635a41f-dispatch-faults.md) | 代码身份 `b635a41f` | PASS 9，FAIL 0，UNKNOWN 0 |
 | [2026-10-22 本机 359ed484 TiDB 上的时钟跳变、冻结、黑洞与存储中断轮次，以及 sqlx-core 补丁判据](2026-10-22-359ed484-sql-backend-rounds.md) | 代码身份 `359ed484` | PASS 12，FAIL 0，UNKNOWN 2 |
 | [2026-10-22 本机命名统一第 93 轮审计确认的日志丢行命名与三条命名问题修复后定向验证](2026-10-22-46c474fc-naming-r93-fixes.md) | 代码身份 `46c474fc` | PASS 10，FAIL 0，UNKNOWN 1 |
 | [2026-10-21 本机命名统一第 ah 批推送前审查确认的 6 条问题修复后定向验证](2026-10-21-87dc4828-naming-ah-fixes.md) | 代码身份 `87dc4828` | PASS 10，FAIL 0，UNKNOWN 4 |

@@ -1,4 +1,5 @@
 mod breakdown;
+mod faults;
 mod measurement;
 mod process;
 mod protocol;
@@ -41,6 +42,9 @@ async fn run(args: &[String]) -> Result<(), String> {
             let light: Vec<_> = (0..8192).collect();
             return breakdown::run(&Launcher::from_env()?, &light).await;
         }
+        if flag == "--faults" {
+            return faults::run(&Launcher::from_env()?).await;
+        }
     }
     let cases = match args {
         [] => vec![
@@ -63,7 +67,7 @@ async fn run(args: &[String]) -> Result<(), String> {
         }
         _ => {
             return Err(
-                "usage: kxed-dispatch-orchestrator [--nodes N --threads 1|2|4 | --local-breakdown]"
+                "usage: kxed-dispatch-orchestrator [--nodes N --threads 1|2|4 | --local-breakdown | --faults]"
                     .into(),
             )
         }
@@ -112,7 +116,7 @@ async fn run_case(
     let result = async {
         for (index, reservation) in reservations.into_iter().enumerate() {
             drop(reservation);
-            nodes.push(Node::spawn(launcher, &namespace, &addresses, index, threads)?);
+            nodes.push(Node::spawn(launcher, &namespace, &addresses, index, threads, &[])?);
         }
         for node in &mut nodes { node.ready().await?; }
         converge(&mut nodes).await?;

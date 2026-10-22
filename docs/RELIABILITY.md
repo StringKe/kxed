@@ -18,6 +18,7 @@
 | 磁盘写满 | 单进程 full-backend 的 SQLite Task 库所在卷写满后，提交在 2s 内以 503 或带 TaskId 的 504 立即失败，存储错误计数增加，`/healthz` 与 `/readyz` 保持 200，日志有 `Task storage backend call failed`；释放空间后不重启即恢复，504 按原键重提只落一个 Task，判据见 [C5b](#c5b-磁盘写满)；PostgreSQL、MySQL、TiDB、Redis 与 Valkey 的数据卷写满没有运行，登记在 [non-sqlite-disk-full](KNOWN-ISSUES.md#non-sqlite-disk-full) | `cargo xtask disk-full` |
 | 全能力混合负载故障 | full-backend 在持续的 Task、Event、push、广播、房间计分与 Cron 负载下，N=1 与 N=3 逐个进程 SIGSTOP 与 SIGKILL：负载只见 200、503、连接失败、Task 提交的 504、离线 push 与确认未知的 push，504 按原键重提只落一个 Task，恢复后 WebSocket 跨进程 push、TCP、UDP 可用，Cron 单点触发，接纳的 Task 全部成功，房间不重复入账，判据见 [C6](#c6-全能力混合负载) | `cargo xtask mixed-cluster` |
 | Task 数据源分区 | 一个进程与数据源之间切断时，接管前旧 handler 已撤销、每个 TaskId 只有一次已提交的外部副作用、恢复后终态不变，判据见 [T-DS](#t-ds-task-数据源分区) | `kxed-task-orchestrator --datasource-partition`、`cargo xtask reliability --only task-partition` |
+| dispatch 执行进程故障 | `#[dispatch]` 调用在执行进程里跑到一半时执行进程被 SIGKILL 或 SIGSTOP：调用方在 `dispatch.timeout` 内得到「可能已执行」的错误，之后的调用按分类收敛，判据见 [D-F](#d-f-dispatch-执行进程故障) | `kxed-dispatch-orchestrator --faults` |
 
 ## C1 账号长连接
 
@@ -197,6 +198,19 @@ C6 全能力混合负载由 `cargo xtask mixed-cluster` 运行，对象与 C2 �
 8. 不写账本的那批里，凡是切断期间在进程 2 上返回的 Task，终态都来自接管方（另一个 pid、更大的 attempt），恢复后进程 2 上不再有它们的活动。至少有一个这样的 Task 是场景前提，与第 1 条同类，不成立时判 harness 失败，不是框架判据。切断期间发出的终态提交在恢复后是否送达存储，客户端看不到，这一条只以终态作证据，缺口见[已知问题](KNOWN-ISSUES.md#datasource-partition-late-settle)。
 
 通过时输出 `TASK_DATASOURCE_PARTITION PASS`，`TASK_DATASOURCE_PARTITION {...}` 行记录切断生效耗时、撤销滞后与最小接管间隔。PostgreSQL、MySQL、TiDB、Redis 与 Valkey 各运行一次。`cargo xtask reliability --only task-partition` 依次运行 `--partition` 与 `--datasource-partition`。
+
+## D-F dispatch 执行进程故障
+
+`./target/release/kxed-dispatch-orchestrator --faults`（D-F）在本机起两个真实 App 进程，组成一个 Fabric 集群：进程 0 是唯一的执行进程，进程 1 设 `tasks.execution.enabled = false`，只发起调用。两个进程的 `dispatch.timeout` 都是 3s。SIGKILL 与 SIGSTOP 各起一个新集群运行一轮：
+
+1. 进程 1 先发一次立即返回的调用，结果必须来自进程 0。
+2. 进程 1 在后台发起 8 次调用，函数体进入后一直不返回；进程 0 报告 8 次全部开始执行后，控制进程向它发信号。
+3. 8 次调用都必须以 `dispatch_interrupted` 或 `dispatch_timeout` 结束，分类是 `Indeterminate`，从发起到返回不超过 `dispatch.timeout` 加 1s。调用已经进入函数体，返回 `NotExecuted` 或 `Settled` 都判 FAIL，分类含义见 [Result dispatch 的错误与分类](guide/11-dispatch.md#错误与分类)。
+4. SIGKILL：之后的调用在 30s 内收敛到 `NotExecuted`（`dispatch_no_executor` 或 `dispatch_unavailable`），其间任何一次成功都判 FAIL；被杀进程以信号结束，进程 1 正常停机。
+5. SIGSTOP：冻结期间再发一次调用，必须在期限内以错误返回，且不是 `Settled`；SIGCONT 之后的调用在 30s 内回到进程 0 执行成功，两个进程都正常停机。
+6. 第 3 至 5 条的每一次调用都在 `dispatch.timeout` 加 1s 内返回。
+
+每轮输出一行 `DISPATCH_FAULT {...}`，记录在途调用的错误码分布、返回耗时、冻结期间的探测结局与收敛所用的调用次数；两轮通过时输出 `DISPATCH_FAULTS PASS`。场景只用本机放置，不需要 docker 与 root。
 
 ## 停机、滚动发布与新旧版本混跑
 

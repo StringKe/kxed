@@ -71,7 +71,7 @@ HTTP、网络与通道对照单独运行，不与其他性能命令并行：
 | `kxed-resident-orchestrator` | 编排 `kxed-resident-node`，验证租约、接管、fence 和退出；`account` 子命令跑 C1，`rolling` 子命令跑 R12 | [R 门禁](../docs/BENCH.md#35-resident-多进程门禁)、[C1](../docs/RELIABILITY.md#c1-账号长连接) |
 | `kxed-task-orchestrator` | 验证共享数据源下 Task 与 MapReduce 的完成吞吐和实例分担，`--partition` 与 `--datasource-partition` 注入分区 | [D 门禁](../docs/BENCH.md#36-共享数据源的持久-task-门禁)、[T-DS](../docs/RELIABILITY.md#t-ds-task-数据源分区) |
 | `kxed-event-orchestrator` | 验证本机与跨进程的实际监听回调、过载、崩溃重入和排空 | [E 门禁](../docs/BENCH.md#37-event-分发传播与监听者性能) |
-| `kxed-dispatch-orchestrator` | 对照原生 Tokio、dispatch、本机与指定 peer Ask 的计算、实例分担和线程利用；`--local-breakdown` 拆分本机轻量调用的每次调用成本 | 诊断入口；不替代 B/F/O/D/E 门禁 |
+| `kxed-dispatch-orchestrator` | 对照原生 Tokio、dispatch、本机与指定 peer Ask 的计算、实例分担和线程利用；`--local-breakdown` 拆分本机轻量调用的每次调用成本；`--faults` 在调用途中 SIGKILL 与 SIGSTOP 执行进程 | 诊断入口；不替代 B/F/O/D/E 门禁；`--faults` 见 [D-F](../docs/RELIABILITY.md#d-f-dispatch-执行进程故障) |
 | `kxed-saturate` | 有界资源在超限负载下持续 60s 的拒绝、内存、描述符与恢复 | [有界资源](../docs/BENCH.md#21-有界资源) |
 | `kxed-surfaces` | 协议、Presence、Resident、Livecell 与插件各面的吞吐、分位延迟、外部对照、N 倍率与 2 倍过载，以及进程启动与空闲成本 | [性能面](../docs/BENCH.md#39-性能面) |
 | `kxed-livecell-browser` | headless Chrome 中 Livecell 首连、runtime.js 体积、点击到 DOM 的延迟与 morph 耗时，WebSocket echo 对照 | [性能面](../docs/BENCH.md#39-性能面) |

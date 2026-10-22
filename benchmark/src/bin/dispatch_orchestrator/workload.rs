@@ -1,13 +1,55 @@
-use super::protocol::{Answer, Measurement, Mode, Work};
+use super::protocol::{Answer, Measurement, Mode, Outcome, Work};
 use kxed::__private::{DispatchReply, DISPATCH_KIND};
-use kxed::{dispatch, AppCtx, AppErr};
+use kxed::dispatch::DispatchError;
+use kxed::{dispatch, AppCtx, AppErr, CallFailure as _};
 use kxed_fabric::{Dest, FabricHandle, NodeId};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 use tokio::task::JoinSet;
 
 pub static COMPLETED: AtomicU64 = AtomicU64::new(0);
+pub static HELD: AtomicU64 = AtomicU64::new(0);
 const IDENTITY: &str = "calculate";
+
+/// 执行方进入函数体后一直不返回，故障注入时调用一定在途。
+#[dispatch]
+async fn hold(_ctx: &AppCtx) -> Result<u32, DispatchError> {
+    HELD.fetch_add(1, Ordering::Relaxed);
+    std::future::pending().await
+}
+
+#[dispatch]
+async fn ping(_ctx: &AppCtx) -> Result<u32, DispatchError> {
+    Ok(std::process::id())
+}
+
+pub async fn held_call(app: &AppCtx) -> Outcome {
+    let started = Instant::now();
+    outcome(hold(app).await, started)
+}
+
+pub async fn probe(app: &AppCtx) -> Outcome {
+    let started = Instant::now();
+    outcome(ping(app).await, started)
+}
+
+fn outcome(result: Result<u32, DispatchError>, started: Instant) -> Outcome {
+    let elapsed_micros = started.elapsed().as_micros() as u64;
+    match result {
+        Ok(pid) => Outcome {
+            code: None,
+            class: None,
+            pid: Some(pid),
+            elapsed_micros,
+        },
+        Err(error) => Outcome {
+            code: Some(error.code().to_owned()),
+            class: Some(format!("{:?}", error.class())),
+            pid: None,
+            elapsed_micros,
+        },
+    }
+}
 
 #[dispatch]
 async fn calculate(_ctx: &AppCtx, work: Work) -> Result<Answer, AppErr> {

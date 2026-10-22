@@ -19,17 +19,21 @@ impl Node {
         addresses: &[String],
         index: usize,
         threads: usize,
+        settings: &[(&str, String)],
     ) -> Result<Self, String> {
         let seed = if addresses.len() == 1 {
             ""
         } else {
             &addresses[(index + 1) % addresses.len()]
         };
-        let mut child = launcher
-            .launch(
-                index,
-                std::env::current_exe().map_err(|error| error.to_string())?,
-            )
+        let mut launch = launcher.launch(
+            index,
+            std::env::current_exe().map_err(|error| error.to_string())?,
+        );
+        for (key, value) in settings {
+            launch = launch.env(key, value);
+        }
+        let mut child = launch
             .arg("--worker")
             .arg(threads.to_string())
             .env("KXED_BENCH_DISPATCH_N", addresses.len().to_string())
@@ -112,6 +116,18 @@ impl Node {
             },
             ok => ok,
         }
+    }
+
+    /// 回收被 SIGKILL 的进程，退出状态必须是被信号结束而不是自己退出。
+    pub async fn reap_killed(&mut self) -> Result<(), String> {
+        let status = tokio::time::timeout(Duration::from_secs(5), self.child.wait())
+            .await
+            .map_err(|_| format!("killed worker {} did not exit", self.pid))?
+            .map_err(|error| error.to_string())?;
+        if status.success() {
+            return Err(format!("killed worker {} exited cleanly", self.pid));
+        }
+        Ok(())
     }
 
     async fn force_kill(&mut self) -> Result<(), String> {
