@@ -8,7 +8,9 @@ use budget::{STORE_CLOSE_FLOOR, STORE_CLOSE_FRACTION};
 use std::sync::Arc;
 
 mod budget;
+mod encryption;
 mod maintenance;
+use encryption::check_encryption;
 mod middleware;
 mod scope;
 #[cfg(all(test, feature = "storage-sqlite"))]
@@ -165,9 +167,10 @@ impl kxed_core::plugin::Plugin for TaskPlugin {
 
     fn check_config(
         &self,
-        _probe: &kxed_core::plugin::ProcessLocalProbe,
+        probe: &kxed_core::plugin::ProcessLocalProbe,
     ) -> kxed_core::plugin::PluginResult {
-        self.check_settings()
+        self.check_settings()?;
+        check_encryption(|| probe.config::<kxed_core::crypto::AppConfig>())
     }
 
     fn process_local_surfaces(
@@ -187,6 +190,7 @@ impl kxed_core::plugin::Plugin for TaskPlugin {
         &mut self,
         ctx: kxed_core::plugin::PluginRun,
     ) -> kxed_core::plugin::PluginResult {
+        check_encryption(|| ctx.config::<kxed_core::crypto::AppConfig>())?;
         #[cfg(feature = "storage-sql")]
         if let Some(config) = &mut self.sql {
             config.actor_id = ctx

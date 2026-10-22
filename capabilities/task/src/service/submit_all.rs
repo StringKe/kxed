@@ -38,12 +38,14 @@ impl TaskService {
                 options,
                 timing,
                 payload,
+                plain,
                 ..
             } = self
                 .prepare(task, InstanceTrigger::Now, options)
                 .map_err(|error| self.fail(error))?;
             #[cfg(feature = "testing")]
-            crate::testing::submitted(&timing.recorded(T::NAME, &payload, &options));
+            crate::testing::submitted(&timing.recorded(T::NAME, &plain, &options));
+            let _ = plain;
             let admission = self.stored_admission::<T>(payload, &timing, &options, actor.clone());
             admissions.push(admission.map_err(|error| self.fail(error))?);
         }

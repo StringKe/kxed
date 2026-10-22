@@ -23,6 +23,8 @@ pub struct TaskRegistration {
     /// `TaskSpec::RETRY` 与 `TaskSpec::DEAD_LETTER`；预检据此指出重试耗尽后不留存的声明。
     pub retry: crate::RetryPolicy,
     pub dead_letter: bool,
+    /// `TaskSpec::ENCRYPTED`；预检与启动据此要求配置 `app.key`。
+    pub encrypted: bool,
     pub register: TaskRegister,
     /// `TaskSpec::storage_refusal`；没有持久存储时预检与注册据此给出同一个错误。
     pub storage_refusal: fn() -> Option<TaskRegisterError>,
@@ -125,6 +127,20 @@ impl Tasks {
             }
         }
         Ok(())
+    }
+
+    /// 有 `#[task(encrypted)]` 声明而没有 `app.key` 时给出列出这些声明的错误；预检与启动调用同一个判定。
+    pub fn check_encryption(&self, has_app_key: bool) -> Result<(), String> {
+        let encrypted: Vec<&str> = self
+            .ordered
+            .iter()
+            .filter(|declaration| declaration.encrypted)
+            .map(|declaration| declaration.name)
+            .collect();
+        if encrypted.is_empty() || has_app_key {
+            return Ok(());
+        }
+        Err(format!("Tasks {} are declared #[task(encrypted)] and need app.key to encrypt their input; set app.key (KXED__APP__KEY) to the output of `openssl rand 64 | base64 | tr -d '\\n'`", encrypted.join(", ")))
     }
 
     /// 声明了重试的 Normal Task 里失败后留不住或重试不到的那些；`durable` 为 false 时死信本就不可用，不算缺失。

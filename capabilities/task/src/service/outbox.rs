@@ -38,12 +38,14 @@ impl TaskService {
             options,
             timing,
             payload,
+            plain,
             ..
         } = self
             .prepare(&task, trigger, options)
             .map_err(|error| self.fail(error))?;
         #[cfg(feature = "testing")]
-        let recorded = timing.recorded(T::NAME, &payload, &options);
+        let recorded = timing.recorded(T::NAME, &plain, &options);
+        let _ = plain;
         let actor = kxed_core::audit::current_actor();
         let admission = self
             .stored_admission::<T>(payload, &timing, &options, actor)

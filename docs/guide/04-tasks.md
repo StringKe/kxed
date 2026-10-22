@@ -100,7 +100,7 @@ curl --fail -H 'content-type: application/json' -d '{"text":"one two three"}' ht
 
 ## 声明参数与改名
 
-`#[task]` 的参数（`name`、`aliases`、`dead_letter`、`priority`、`queue`、`retry`、`exclusive`、`exclusive_policy`、`unique`、`unique_until`、`rate`、`global_concurrency`、`slow`、上限）全部可以省略，取值与缺省见 [SPEC 的封闭类型和声明](../SPEC.md#71-封闭类型和声明)。输入与结果上限缺省取协议上限，只在要收紧时才写。
+`#[task]` 的参数（`name`、`aliases`、`dead_letter`、`encrypted`、`priority`、`queue`、`retry`、`exclusive`、`exclusive_policy`、`unique`、`unique_until`、`rate`、`global_concurrency`、`slow`、上限）全部可以省略，取值与缺省见 [SPEC 的封闭类型和声明](../SPEC.md#71-封闭类型和声明)。输入与结果上限缺省取协议上限，只在要收紧时才写。输入里有手机号、证件号这类敏感字段时写 `#[task(encrypted)]`，存储里只留 `app.key` 加密的密文，要先配置 `app.key`。
 
 持久记录按声明的 `name` 找回 handler，缺省是类型名。改已上线 Task 的类型名时写 `#[task(name = "WordCount")]` 固定旧名；也可以保留新名，把旧名写进 `aliases`。规则与预检报告见 [SPEC 的跨进程名字与改名](../SPEC.md#712-跨进程名字与改名)。
 

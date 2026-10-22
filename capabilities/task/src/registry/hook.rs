@@ -16,7 +16,8 @@ pub(super) async fn run_failed<T: NormalTask>(
     let Ok(HookInput { task, result }) = decode_payload::<HookInput>(&payload) else {
         return Execution::InputUnreadable;
     };
-    let Ok(task) = decode_payload::<T>(&task) else {
+    let opened = crate::sealed::open::<T>(context.as_ref(), task);
+    let Ok(task) = opened.and_then(|task| decode_payload::<T>(&task)) else {
         return Execution::InputUnreadable;
     };
     let failure = match crate::service::decode_typed::<T>(&result).map(Arc::try_unwrap) {

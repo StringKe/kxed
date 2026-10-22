@@ -52,7 +52,8 @@ impl<T: MapTask> ErasedRunner for MapRunner<T> {
     ) -> TaskFuture<'static, MapperExecution> {
         let child = self.child.clone();
         Box::pin(async move {
-            let Ok(task) = decode_payload::<T>(&payload) else {
+            let opened = crate::sealed::open::<T>(context.as_ref(), payload);
+            let Ok(task) = opened.and_then(|payload| decode_payload::<T>(&payload)) else {
                 return MapperExecution::Codec;
             };
             let emitter = scope.emitter::<T::Child>(child);
@@ -114,7 +115,8 @@ impl<T: MapReduceTask> ErasedRunner for MapReduceRunner<T> {
     ) -> TaskFuture<'static, MapperExecution> {
         let child = self.child.clone();
         Box::pin(async move {
-            let Ok(mut task) = decode_payload::<T>(&payload) else {
+            let opened = crate::sealed::open::<T>(context.as_ref(), payload);
+            let Ok(mut task) = opened.and_then(|payload| decode_payload::<T>(&payload)) else {
                 return MapperExecution::Codec;
             };
             let emitter = scope.emitter::<T::Child>(child);

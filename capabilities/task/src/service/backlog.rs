@@ -105,7 +105,8 @@ impl TaskService {
             .iter()
             .filter_map(|record| {
                 let envelope = crate::durable::envelope::Envelope::decode(&record.admission.input);
-                crate::codec::decode_payload::<T>(&envelope.ok()?.payload).ok()
+                let payload = crate::sealed::open::<T>(&self.inner.runtime.app, envelope.ok()?.payload);
+                crate::codec::decode_payload::<T>(&payload.ok()?).ok()
             })
             .collect();
         Ok((inputs, full))

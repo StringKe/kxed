@@ -287,6 +287,7 @@ kxed_task::__inventory::submit! {
         queue: <DurableEventDelivery as TaskSpec>::QUEUE,
         retry: <DurableEventDelivery as TaskSpec>::RETRY,
         dead_letter: <DurableEventDelivery as TaskSpec>::DEAD_LETTER,
+        encrypted: <DurableEventDelivery as TaskSpec>::ENCRYPTED,
         register,
         storage_refusal,
     }

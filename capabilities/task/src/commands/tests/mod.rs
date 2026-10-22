@@ -34,6 +34,7 @@ static CHARGE: TaskRegistration = TaskRegistration {
     queue: "billing",
     retry: crate::RetryPolicy::none(),
     dead_letter: false,
+    encrypted: false,
     register: no_op,
     storage_refusal: storable,
 };
@@ -49,6 +50,7 @@ static REPORT: TaskRegistration = TaskRegistration {
     queue: "default",
     retry: crate::RetryPolicy::none(),
     dead_letter: false,
+    encrypted: false,
     register: no_op,
     storage_refusal: storable,
 };

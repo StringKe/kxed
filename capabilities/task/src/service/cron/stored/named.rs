@@ -31,15 +31,14 @@ impl TaskService {
         {
             return Err(CronScheduleError::TooLarge);
         }
-        let template = Template::new(T::MODE, schedule.persisted(), payload, &options)
+        let mut template = Template::new(T::MODE, schedule.persisted(), payload, &options)
             .with_name(name)
             .managed(managed.is_some())
             .generation(managed.unwrap_or(0));
         let id = template
             .id(T::NAME, T::VERSION)
             .map_err(CronScheduleError::Storage)?;
-        let input = template.encode().map_err(|_| CronScheduleError::TooLarge)?;
-        let fingerprint = blake3::derive_key("kxed.task.cron.template.v1", &input);
+        let plain = template.payload.clone();
         let task_type = StoredTaskType {
             kind: T::KEY,
             name: T::NAME.to_owned(),
@@ -62,8 +61,13 @@ impl TaskService {
                     TaskStoreError::IdempotencyConflict,
                 ));
             }
+            let existing = existing.filter(|record| !record.cancelled);
+            let stored = existing.as_ref().map(|record| &record.admission.input[..]);
+            self.seal_template::<T>(&mut template, &plain, stored)?;
+            let input = template.encode().map_err(|_| CronScheduleError::TooLarge)?;
+            let fingerprint = blake3::derive_key("kxed.task.cron.template.v1", &input);
             let (mut previous, mut resume) = (None, None);
-            if let Some(record) = existing.filter(|record| !record.cancelled) {
+            if let Some(record) = existing {
                 if record.admission.fingerprint == fingerprint && record.admission.input == input {
                     return Ok(self.stored_cron_handle(record));
                 }

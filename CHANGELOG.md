@@ -6,6 +6,8 @@
 
 ### 破坏性变化
 
+- 加了 `#[task(encrypted)]` 的 Task 在持久存储里的输入换成首字节 0xFF 的密文，不认识这个前缀的旧版本读到时按输入不可读处理；给已上线的 Task 加 `encrypted` 要先把全部进程换成本版本再加。`#[task]` 的未知参数报错文本多列出 `encrypted`。见 [task-encrypted-input](docs/UPGRADING.md#task-encrypted-input)。
+
 - Fly 的 `AccountLinks` 新增字段 `stop_impersonating`（模拟登录横幅「退出模拟」的确认页地址），自己实现 `PanelAccess::account_links` 并写结构体字面量的应用补上这个字段。见 [fly-account-links-stop-impersonating](docs/UPGRADING.md#fly-account-links-stop-impersonating)。
 
 - 认证记录追加字段：`AuthPrincipal` 新增 crate 内可见的模拟者字段（`impersonator()` 读取），`AuthSessionInfo` 新增 `remember` 与 `impersonator`，`IdentityError` 新增 `NestedImpersonation`；不带 `..` 的结构体字面量不再编译，旧记录读回为 `None` 与 false，不改表；滚动升级期间旧进程把模拟会话当成目标账户的普通登录，全部升级后再开放模拟入口。见 [auth-record-fields](docs/UPGRADING.md#auth-record-fields)。
@@ -552,6 +554,7 @@
 - 请求调试记录：新官方 plugin `kxed-plugin-inspect`（facade feature `inspect`）。`InspectPlugin` 的 tracing Layer 把最近 `inspect.max_entries`（缺省 1000，上限 10000）个业务请求的摘要存进进程内环形缓冲：路由模板、状态码、耗时、`x-request-id`、按语句形状合并的 SQL（不记绑定参数）与 WARN 以上日志，不记 query string、请求头、cookie 与请求体；只在运维端口提供 `GET /inspect/requests`；release 构建要写 `inspect.enabled = true` 才记录。`Logging::init` 自动装上 Layer。见 [inspect README](plugins/inspect/README.md)。
 - Fly 请求记录页：开了 `livecell-fly` 与 `inspect` 时，只对运维开放的只读页 `ops::InspectResource` 经 `ops::RequestLog` 列出本进程最近的请求，详情给出 SQL 语句形状与告警。见 [Fly 的请求记录页](docs/FLY.md#请求记录页)。
 - 运维端口的 plugin 端点：plugin 在 `start` 里经 framework state `ManagementRoutes` 登记的路由只挂在 `server.management.bind` 上，`RouteInfo::management` 让 `./app routes` 列出它；`kxed-plugin-seaorm` 每条语句在请求 span 内写一条 TRACE，带占位符形式的 SQL 与耗时。
+- `#[task(encrypted)]`：Task 输入写进持久存储前用 `app.key` 派生的 `Crypto` 加密（purpose 是声明名），记录、Cron 模板、`.then`/`.catch` 后继与 Map child 里只有密文，领取后解开，`app.previous_keys` 里的旧 key 仍可解；缺 `app.key` 时 `config check` 与启动都失败。见 [SPEC 第 7.1 节](docs/SPEC.md#71-封闭类型和声明)。
 - `ctx.submit_all(tasks).await?`（`AppCtxTasks::submit_all`）与 `TaskService::submit_all` 一次立即接纳同一类型的一批 Task，至多 1000 条，返回同序的 handle：SQL 存储在一个事务里、Redis/Valkey 在一次脚本里写入，全成或全不成；显式内存模式逐条接纳，不保证原子。见 [后台任务的提交与结果](docs/guide/04-tasks.md#提交与结果)。
 - 配置 `tasks.routes.<task> = "<queue>"` 按声明名把 Normal Task 改投到 `default` 或另一个已声明的队列，覆盖 `#[task(queue = "..")]`，领取、并发与暂停都按改投后的队列；声明名或目标队列对不上声明时 `config check` 与启动都以新增的 `TaskServiceError::UndeclaredRoute` 失败，`TaskSettings` 新增 `routes` 字段，`task list` 的 queue 列显示改投后的队列。见 [后台任务的死信、优先级与队列](docs/guide/04-tasks.md#死信优先级与队列)。
 - Fly 用户管理页的「以此用户身份」：`fly-seaorm` 下 `FlyAccounts::users_resource` 每行链到 `{base}/impersonate?user=<id>` 确认页，提交经 `AuthSessions::impersonate` 与应用的 `Policy<AuthPrincipal>`，无权 403；模拟期间 Panel 页面顶部有横幅，「退出模拟」经 `{base}/stop-impersonating` 换回操作者。`Viewer::impersonator()` 让 Livecell 页面写入与跨节点转发记真实操作者，`UsersResource::with_impersonation(path)` 给自己构造的用户页接上这个动作。见 [Fly 的模拟登录](docs/FLY.md#模拟登录)。

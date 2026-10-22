@@ -13,6 +13,7 @@ use std::sync::Arc;
 
 mod control;
 mod named;
+mod sealed;
 
 impl TaskService {
     pub(in crate::service) async fn schedule_stored<T: TaskSpec>(
@@ -31,15 +32,14 @@ impl TaskService {
         {
             return Err(CronScheduleError::TooLarge);
         }
-        let template = Template::new(T::MODE, schedule.persisted(), payload, &options);
+        let mut template = Template::new(T::MODE, schedule.persisted(), payload, &options);
         let legacy = template
             .legacy_encoding()
             .map_err(|_| CronScheduleError::TooLarge)?;
         let id = template
             .id(T::NAME, T::VERSION)
             .map_err(CronScheduleError::Storage)?;
-        let input = template.encode().map_err(|_| CronScheduleError::TooLarge)?;
-        let fingerprint = blake3::derive_key("kxed.task.cron.template.v1", &input);
+        let plain = template.payload.clone();
         let task_type = StoredTaskType {
             kind: T::KEY,
             name: T::NAME.to_owned(),
@@ -52,8 +52,13 @@ impl TaskService {
                 .await
                 .map_err(|_| CronScheduleError::Storage(TaskStoreError::Unavailable))?
                 .map_err(CronScheduleError::Storage)?;
+            let existing = existing.filter(|record| !record.cancelled);
+            let stored = existing.as_ref().map(|record| &record.admission.input[..]);
+            self.seal_template::<T>(&mut template, &plain, stored)?;
+            let input = template.encode().map_err(|_| CronScheduleError::TooLarge)?;
+            let fingerprint = blake3::derive_key("kxed.task.cron.template.v1", &input);
             let (mut claimed, mut resume) = (None, None);
-            if let Some(record) = existing.filter(|record| !record.cancelled) {
+            if let Some(record) = existing {
                 if record.admission.task_type == task_type
                     && record.admission.fingerprint == fingerprint
                     && record.admission.input == input

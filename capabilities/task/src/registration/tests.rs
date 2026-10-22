@@ -18,6 +18,7 @@ fn declaration(key: u64, name: &'static str, mode: TaskMode) -> TaskRegistration
         queue: crate::DEFAULT_TASK_QUEUE,
         retry: RetryPolicy::none(),
         dead_letter: false,
+        encrypted: false,
         register: no_op,
         storage_refusal: || None,
     }

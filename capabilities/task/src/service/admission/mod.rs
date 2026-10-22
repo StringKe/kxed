@@ -18,6 +18,8 @@ pub(super) struct Prepared {
     pub runner: Arc<dyn ErasedRunner>,
     pub timing: Timing,
     pub payload: Bytes,
+    /// 加密前的输入；`TestApp::submissions` 按它解回提交的值。
+    pub plain: Bytes,
 }
 
 impl TaskService {
@@ -38,9 +40,11 @@ impl TaskService {
             runner,
             timing,
             payload,
+            plain,
         } = prepared;
         #[cfg(feature = "testing")]
-        let recorded = timing.recorded(T::NAME, &payload, &options);
+        let recorded = timing.recorded(T::NAME, &plain, &options);
+        let _ = plain;
         let handle = match self.inner.durable.get() {
             Some(durable) => {
                 self.submit_stored::<T>(durable, payload, timing, options, actor)
@@ -149,18 +153,25 @@ impl TaskService {
             self.inner.settings.ready_bytes
         };
         let payload_limit = route_limit.min(T::MAX_ENCODED_INPUT_BYTES);
-        let payload =
+        let rejected = |error| match error {
+            PayloadError::TooLarge => TaskSubmitError::TooLarge,
+            PayloadError::Invalid => TaskSubmitError::Serialization,
+        };
+        let plain =
             std::panic::catch_unwind(AssertUnwindSafe(|| encode_payload(task, payload_limit)))
                 .map_err(|_| TaskSubmitError::Serialization)?
-                .map_err(|error| match error {
-                    PayloadError::TooLarge => TaskSubmitError::TooLarge,
-                    PayloadError::Invalid => TaskSubmitError::Serialization,
-                })?;
+                .map_err(rejected)?;
+        let payload = match durable {
+            true => crate::sealed::seal::<T>(&self.inner.runtime.app, plain.clone(), payload_limit)
+                .map_err(rejected)?,
+            false => plain.clone(),
+        };
         Ok(Prepared {
             options,
             runner,
             timing,
             payload,
+            plain,
         })
     }
 

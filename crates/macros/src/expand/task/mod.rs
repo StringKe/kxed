@@ -103,6 +103,9 @@ fn render(
             const DEAD_LETTER: bool = true;
         )
     });
+    let encrypted = arguments
+        .encrypted
+        .map(|()| quote!(const ENCRYPTED: bool = true;));
     let priority = arguments.priority.map(|priority| {
         let variant = syn::Ident::new(priority.variant(), proc_macro2::Span::call_site());
         quote!(const PRIORITY: #private::TaskPriority = #private::TaskPriority::#variant;)
@@ -188,6 +191,7 @@ fn render(
             const MAX_ENCODED_INPUT_BYTES: usize = #max_input;
             const MAX_ENCODED_RESULT_BYTES: usize = #max_result;
             #dead_letter
+            #encrypted
             #priority
             #queue
             #retry
@@ -221,6 +225,7 @@ fn render(
                 queue: <#self_ty as #private::TaskSpec>::QUEUE,
                 retry: <#self_ty as #private::TaskSpec>::RETRY,
                 dead_letter: <#self_ty as #private::TaskSpec>::DEAD_LETTER,
+                encrypted: <#self_ty as #private::TaskSpec>::ENCRYPTED,
                 register: |service| #register,
                 storage_refusal: <#self_ty as #private::TaskSpec>::storage_refusal,
             }

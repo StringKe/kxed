@@ -1,0 +1,131 @@
+//! `#[task(encrypted)]`（`TaskSpec::ENCRYPTED`）：存储里的输入是 `app.key` 派生的密文；轮换 `app.key` 后，旧 key 写在 `app.previous_keys` 里时旧记录照常执行。
+
+use super::service_support::{settings, settled};
+use super::support::DatabaseFixture;
+use kxed_core::plugin::PluginManager;
+use kxed_core::testing::EVENT_LIMIT;
+use kxed_core::ConfigLoader;
+use kxed_task::storage::TaskStore;
+use kxed_task::{NormalTask, TaskCtx, TaskMode, TaskOutcome, TaskService, TaskSpec};
+use serde::{Deserialize, Serialize};
+use std::sync::Arc;
+use std::time::Duration;
+
+const SECRET: &str = "plain-secret-marker-4271";
+
+#[derive(Clone, Serialize, Deserialize)]
+struct SealedProbe {
+    secret: String,
+}
+
+impl TaskSpec for SealedProbe {
+    type Output = String;
+    type Error = String;
+    const KEY: u64 = 44_391;
+    const NAME: &'static str = "test.stored-sealed";
+    const MODE: TaskMode = TaskMode::Normal;
+    const MAX_ENCODED_INPUT_BYTES: usize = 512;
+    const MAX_ENCODED_RESULT_BYTES: usize = 512;
+    const ENCRYPTED: bool = true;
+}
+
+impl NormalTask for SealedProbe {
+    async fn run(self, _context: &TaskCtx) -> Result<String, String> {
+        Ok(self.secret)
+    }
+}
+
+/// 64 个同值字节的标准 base64（`app.key` 至少 64 字节）：21 组 3 字节加最后 1 字节。
+fn key_of(group: &str, last: &str) -> String {
+    format!("{}{last}", group.repeat(21))
+}
+
+fn first_key() -> String {
+    key_of("BwcH", "Bw==")
+}
+
+fn second_key() -> String {
+    key_of("CAgI", "CA==")
+}
+
+struct Sealed {
+    service: TaskService,
+    _manager: PluginManager,
+}
+
+async fn sealed(store: Arc<dyn TaskStore>, key: String, previous: Option<String>) -> Sealed {
+    let mut loader = ConfigLoader::testing().with_override("app.key", key).unwrap();
+    if let Some(previous) = previous {
+        loader = loader
+            .with_override("app.previous_keys", [previous])
+            .unwrap();
+    }
+    let mut manager = PluginManager::new();
+    manager.provide(loader.load().unwrap()).unwrap();
+    let service = TaskService::with_storage(settings(), manager.app_state(), store)
+        .await
+        .unwrap();
+    service.register_normal::<SealedProbe>().unwrap();
+    Sealed {
+        service,
+        _manager: manager,
+    }
+}
+
+fn probe() -> SealedProbe {
+    SealedProbe {
+        secret: SECRET.to_owned(),
+    }
+}
+
+/// 未到期的记录读出原始字节：里面没有输入的明文；到期执行时 handler 拿到的是原值。
+#[tokio::test]
+async fn encrypted_input_is_stored_without_its_plaintext() {
+    let fixture = DatabaseFixture::new().await;
+    let host = sealed(Arc::new(fixture.store.clone()), first_key(), None).await;
+    let waiting = host
+        .service
+        .submit(probe())
+        .after(Duration::from_secs(3_600))
+        .await
+        .unwrap();
+    let stored = fixture.store.get(waiting.id()).await.unwrap().unwrap();
+    let input = &stored.admission.input;
+    assert!(
+        !input
+            .windows(SECRET.len())
+            .any(|window| window == SECRET.as_bytes()),
+        "the stored input carries the plaintext"
+    );
+    let ran = host.service.submit(probe()).await.unwrap();
+    let outcome = tokio::time::timeout(EVENT_LIMIT, settled(&ran))
+        .await
+        .expect("the encrypted Task runs")
+        .unwrap();
+    assert_eq!(outcome.as_ref(), &TaskOutcome::Succeeded(SECRET.to_owned()));
+    host.service.shutdown().await.unwrap();
+}
+
+/// 旧 key 下写入的记录：新进程以新 `app.key` 加上 `app.previous_keys = [旧 key]` 启动后照常解开执行。
+#[tokio::test]
+async fn encrypted_input_survives_app_key_rotation() {
+    let fixture = DatabaseFixture::new().await;
+    let before = sealed(Arc::new(fixture.store.clone()), first_key(), None).await;
+    let handle = before
+        .service
+        .submit(probe())
+        .after(Duration::from_millis(300))
+        .await
+        .unwrap();
+    let id = handle.id();
+    before.service.shutdown().await.unwrap();
+    let store = Arc::new(fixture.reconnect().await);
+    let after = sealed(store, second_key(), Some(first_key())).await;
+    let recovered = after.service.lookup_task::<SealedProbe>(id).await.unwrap();
+    let outcome = tokio::time::timeout(EVENT_LIMIT, settled(&recovered))
+        .await
+        .expect("the record written under the previous key runs")
+        .unwrap();
+    assert_eq!(outcome.as_ref(), &TaskOutcome::Succeeded(SECRET.to_owned()));
+    after.service.shutdown().await.unwrap();
+}

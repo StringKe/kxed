@@ -12,6 +12,7 @@ pub(super) struct Arguments {
     pub name: Option<LitStr>,
     pub aliases: Option<Vec<LitStr>>,
     pub dead_letter: Option<()>,
+    pub encrypted: Option<()>,
     pub priority: Option<Priority>,
     pub queue: Option<LitStr>,
     pub retry: Option<Retry>,
@@ -118,8 +119,11 @@ pub(super) fn parse_arguments(attr: TokenStream) -> syn::Result<Arguments> {
             let value = parse_name("task", &meta)?;
             set_once("task", &mut arguments.name, value, &meta)
         } else if meta.path.is_ident("dead_letter") {
-            flag(&meta)?;
+            flag(&meta, "dead_letter")?;
             set_flag_once("task", &mut arguments.dead_letter, (), &meta)
+        } else if meta.path.is_ident("encrypted") {
+            flag(&meta, "encrypted")?;
+            set_flag_once("task", &mut arguments.encrypted, (), &meta)
         } else if meta.path.is_ident("priority") {
             let value = parse_priority(meta.value()?.parse()?)?;
             set_once("task", &mut arguments.priority, value, &meta)
@@ -163,7 +167,7 @@ pub(super) fn parse_arguments(attr: TokenStream) -> syn::Result<Arguments> {
         } else if is_removed_argument(&meta) {
             Err(removed_argument("task", &meta))
         } else {
-            Err(meta.error("unsupported #[task] argument; expected name, aliases, max_input, max_result, dead_letter, priority, queue, retry, exclusive, exclusive_policy, unique, unique_until, rate, global_concurrency or slow"))
+            Err(meta.error("unsupported #[task] argument; expected name, aliases, max_input, max_result, dead_letter, encrypted, priority, queue, retry, exclusive, exclusive_policy, unique, unique_until, rate, global_concurrency or slow"))
         }
     });
     syn::parse::Parser::parse(parser, attr)?;
@@ -207,11 +211,11 @@ pub(super) fn parse_exclusive_policy(value: LitStr) -> syn::Result<ExclusivePoli
 }
 
 /// 开关参数只写名字，不带 `= value`。
-fn flag(meta: &syn::meta::ParseNestedMeta<'_>) -> syn::Result<()> {
+fn flag(meta: &syn::meta::ParseNestedMeta<'_>, name: &str) -> syn::Result<()> {
     if meta.input.is_empty() || meta.input.peek(syn::Token![,]) {
         return Ok(());
     }
-    Err(meta.error("#[task] dead_letter takes no value; write dead_letter"))
+    Err(meta.error(format!("#[task] {name} takes no value; write {name}")))
 }
 
 fn parse_priority(value: LitStr) -> syn::Result<Priority> {

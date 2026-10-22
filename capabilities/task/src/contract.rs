@@ -55,6 +55,9 @@ pub trait TaskSpec: Serialize + DeserializeOwned + Send + Sync + 'static {
     const UNIQUE_POLICY: crate::UniquePolicy = crate::UniquePolicy::UntilFinished;
     #[doc(hidden)]
     const EXCLUSIVE: bool = false;
+    /// `#[task(encrypted)]` 置为 true：输入用 `app.key` 派生的 `Crypto` 加密后才离开提交方，purpose 是声明名。
+    #[doc(hidden)]
+    const ENCRYPTED: bool = false;
     /// 框架自己的 Task（如 durable Event 投递）置为 false，`App::task_middleware` 登记的应用中间件不包它。
     #[doc(hidden)]
     const APP_MIDDLEWARE: bool = true;

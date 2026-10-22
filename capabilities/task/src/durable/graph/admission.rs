@@ -99,12 +99,14 @@ impl GraphExecution {
         let limit = C::MAX_ENCODED_INPUT_BYTES
             .min(self.shared.settings.map_child_payload_bytes)
             .min(self.shared.settings.ready_bytes);
-        let payload = std::panic::catch_unwind(AssertUnwindSafe(|| encode_payload(child, limit)))
+        let rejected = |error| match error {
+            PayloadError::TooLarge => MapEmitError::Capacity,
+            PayloadError::Invalid => MapEmitError::Serialization,
+        };
+        let plain = std::panic::catch_unwind(AssertUnwindSafe(|| encode_payload(child, limit)))
             .map_err(|_| MapEmitError::Serialization)?
-            .map_err(|error| match error {
-                PayloadError::TooLarge => MapEmitError::Capacity,
-                PayloadError::Invalid => MapEmitError::Serialization,
-            })?;
+            .map_err(rejected)?;
+        let payload = crate::sealed::seal::<C>(&self.shared.app, plain, limit).map_err(rejected)?;
         let options = TaskOptions::default().with_max_result(C::MAX_ENCODED_RESULT_BYTES);
         options.validate().map_err(|_| MapEmitError::Capacity)?;
         let mut options = options.with_retry(self.envelope.retry);

@@ -314,6 +314,7 @@ capabilities/task/src/
   outcome.rs               TaskOutcome、CancelOutcome 与 MapReport
   output_error.rs          TaskOutputError 与它到 AppErr 的映射
   result_store.rs          terminal result 存取
+  sealed.rs                `#[task(encrypted)]` 输入落库前加密、执行前解开
   status.rs                TaskStatus
   testing.rs               `testing` feature 下 TestApp 的提交记录钩子
   lib.rs                   curated direct-package API

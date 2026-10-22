@@ -64,7 +64,8 @@ impl<T: NormalTask> ErasedRunner for NormalRunner<T> {
             if matches!(context.origin(), TaskOrigin::Failed(_)) {
                 return super::hook::run_failed::<T>(payload, context, result_limit).await;
             }
-            let Ok(task) = decode_payload::<T>(&payload) else {
+            let opened = crate::sealed::open::<T>(context.as_ref(), payload);
+            let Ok(task) = opened.and_then(|payload| decode_payload::<T>(&payload)) else {
                 return Execution::InputUnreadable;
             };
             let actor = context.actor().clone();

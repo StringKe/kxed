@@ -27,6 +27,7 @@ mod registration;
 mod registry;
 mod result_store;
 mod runtime;
+mod sealed;
 mod service;
 mod settings;
 mod status;
