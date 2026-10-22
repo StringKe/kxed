@@ -376,6 +376,8 @@ The connection is configured under `object_store.s3.*`, and `bucket` is required
 
 `get` and `put` hold the whole object in memory; large objects use signed URLs or ranged reads and writes. `list(prefix, after, limit)` returns one page `ObjectPage { objects, next }` in key order, and `next` becomes the `after` of the next page; `copy` and `rename` overwrite an existing target. Public and private objects are told apart by key prefix: authorize before serving a private object, or hand out a `signed_url`. The complete usage is in the [object-store README](../../../plugins/object-store/README.md).
 
+Another bucket or directory becomes a named disk under `object_store.disks.<name>.*`; a handler reaches it with `ctx.object_store_of("archive")?`, and a disk with `read_only = true` refuses writes, see [named disks](../../../plugins/object-store/README.md#具名存储).
+
 ## Content negotiation
 
 When one endpoint returns different formats depending on the `Accept` header, take `kxed::http::extract::Accepts` as a handler parameter and branch on `match accepts.negotiate(&["application/json", "text/csv"])? { "text/csv" => .., _ => .. }`, which picks one of the types the server can provide.

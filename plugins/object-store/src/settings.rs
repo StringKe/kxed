@@ -1,6 +1,8 @@
+use crate::disks::{self, DiskConfig};
 use kxed_core::{ConfigError, ConfigSection};
 use serde::Deserialize;
 use serde_json::{json, Value};
+use std::collections::BTreeMap;
 
 /// 读写两份缓冲额度的缺省，与 HttpClient 的 `max_in_flight_response_bytes` 缺省相同。
 pub(crate) const DEFAULT_BUFFER_BYTES: u64 = 256 * 1024 * 1024;
@@ -18,15 +20,20 @@ pub(crate) fn check_buffer_bytes(key: &'static str, bytes: u64) -> Result<(), Co
     )
 }
 
-/// `object_store.*`：各后端共用的调优键。`ObjectStorePlugin` 的三个构造器都在 start 时把它应用到发布的句柄上，
+/// `object_store.*`：各后端共用的调优键、缺省 disk 与具名 disk。`ObjectStorePlugin` 的三个构造器都在 start 时把额度应用到发布的句柄上，
 /// 代码里的 [`ObjectStorePlugin::with_read_buffer_bytes`](crate::ObjectStorePlugin::with_read_buffer_bytes) 与 `with_write_buffer_bytes` 覆盖它。
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ObjectStoreConfig {
-    /// 读进内存、尚未被调用方取走的段合计上限，属于 plugin 发布的那一个 `ObjectStoreClient` 句柄。
+    /// 读进内存、尚未被调用方取走的段合计上限，plugin 发布的缺省存储与各具名 disk 句柄共用这一份。
     pub read_buffer_bytes: u64,
-    /// 分片上传缓冲与在途的分片合计上限，同样属于发布的句柄。
+    /// 分片上传缓冲与在途的分片合计上限，同样由发布的全部句柄共用。
     pub write_buffer_bytes: u64,
+    /// 非空时 `ctx.object_store()` 取这个具名 disk，不再读 `object_store.s3` 与 `object_store.local`。
+    #[serde(default)]
+    pub(crate) default: String,
+    #[serde(default)]
+    pub(crate) disks: BTreeMap<String, DiskConfig>,
     /// `object_store.s3` 与 `object_store.local` 各归自己的 section 校验，这里只接住整棵子树。
     #[serde(default, rename = "s3")]
     _s3: Value,
@@ -41,11 +48,19 @@ impl std::fmt::Debug for ObjectStoreConfig {
             .debug_struct("ObjectStoreConfig")
             .field("read_buffer_bytes", &self.read_buffer_bytes)
             .field("write_buffer_bytes", &self.write_buffer_bytes)
+            .field("default", &self.default)
+            .field("disks", &self.disks)
             .finish_non_exhaustive()
     }
 }
 
-kxed_core::config_section!(ObjectStoreConfig, owners = [crate::ObjectStorePlugin]);
+// 登记的 secret 键是固定路径，写不出 `disks.<name>.s3.access_key_id`，所以整棵 `disks` 按 secret 隐藏。
+kxed_core::config_section!(
+    ObjectStoreConfig,
+    owners = [crate::ObjectStorePlugin],
+    cluster_consistent = ["default"],
+    secret_keys = ["disks"]
+);
 
 impl ConfigSection for ObjectStoreConfig {
     const NAMESPACE: &'static str = "object_store";
@@ -59,6 +74,7 @@ impl ConfigSection for ObjectStoreConfig {
 
     fn validate(&self) -> Result<(), ConfigError> {
         check_buffer_bytes("read_buffer_bytes", self.read_buffer_bytes)?;
-        check_buffer_bytes("write_buffer_bytes", self.write_buffer_bytes)
+        check_buffer_bytes("write_buffer_bytes", self.write_buffer_bytes)?;
+        disks::validate(&self.disks, &self.default)
     }
 }

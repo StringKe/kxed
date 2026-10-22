@@ -1,5 +1,5 @@
 //! 为 kxed 提供对象存储：`object_store.s3.*` 连接 S3 兼容存储，`object_store.local.root` 改用本机目录，
-//! start 时把 [`ObjectStoreClient`] 放进 AppState，每个请求都有超时上限。
+//! `object_store.disks.<name>.*` 另配具名存储；start 时把 [`ObjectStoreClient`] 放进 AppState，每个请求都有超时上限。
 //!
 //! ```
 //! use kxed_core::{AppCtx, AppErr};
@@ -15,6 +15,7 @@
 
 mod config;
 mod ctx;
+mod disks;
 mod local;
 mod plugin;
 mod settings;

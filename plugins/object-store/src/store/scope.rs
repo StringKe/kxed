@@ -1,0 +1,131 @@
+//! 具名 disk 的两层包装：`prefix` 把全部 key 放到一个前缀之下，`read_only` 让底层存储拒绝一切写入，
+//! 经 [`ObjectStoreClient::store`] 直接写底层存储同样被拒。
+
+use super::ObjectStoreClient;
+use async_trait::async_trait;
+use bytes::Bytes;
+use futures_util::stream::{BoxStream, StreamExt};
+use object_store::path::Path;
+use object_store::prefix::PrefixStore;
+use object_store::signer::{Method, Signer, Url};
+use object_store::{
+    CopyOptions, GetOptions, GetResult, ListResult, MultipartUpload, ObjectMeta, ObjectStore,
+    PutMultipartOptions, PutOptions, PutPayload, PutResult, RenameOptions, Result,
+};
+use std::ops::Range;
+use std::sync::Arc;
+use std::time::Duration;
+
+impl ObjectStoreClient {
+    /// 本机目录的前缀在打开目录时已并进 `root`（列举直接遍历目录），这里只给其余后端套前缀。
+    pub(crate) fn scoped(mut self, prefix: &Path, read_only: bool) -> Self {
+        if !prefix.as_ref().is_empty() && self.local_root.is_none() {
+            self.store = Arc::new(PrefixStore::new(self.store, prefix.clone()));
+            self.signer = self.signer.map(|inner| {
+                let prefix = prefix.clone();
+                Arc::new(PrefixedSigner { inner, prefix }) as Arc<dyn Signer>
+            });
+        }
+        if read_only {
+            self.store = Arc::new(ReadOnlyStore(self.store));
+            self.read_only = true;
+        }
+        self
+    }
+}
+
+/// 只读 disk 拒绝写入时放进 `PermissionDenied` 的来源，`bounded` 据此报 `ObjectStoreError::ReadOnly`。
+#[derive(Debug, thiserror::Error)]
+#[error("this object store disk is read-only")]
+struct Refused;
+
+fn refused(path: &Path) -> object_store::Error {
+    object_store::Error::PermissionDenied {
+        path: path.to_string(),
+        source: Box::new(Refused),
+    }
+}
+
+pub(super) fn is_refused(error: &object_store::Error) -> bool {
+    matches!(error, object_store::Error::PermissionDenied { source, .. } if source.is::<Refused>())
+}
+
+#[derive(Debug)]
+struct ReadOnlyStore(Arc<dyn ObjectStore>);
+
+impl std::fmt::Display for ReadOnlyStore {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(formatter, "ReadOnly({})", self.0)
+    }
+}
+
+#[async_trait]
+impl ObjectStore for ReadOnlyStore {
+    async fn put_opts(&self, location: &Path, _: PutPayload, _: PutOptions) -> Result<PutResult> {
+        Err(refused(location))
+    }
+
+    async fn put_multipart_opts(
+        &self,
+        location: &Path,
+        _: PutMultipartOptions,
+    ) -> Result<Box<dyn MultipartUpload>> {
+        Err(refused(location))
+    }
+
+    async fn get_opts(&self, location: &Path, options: GetOptions) -> Result<GetResult> {
+        self.0.get_opts(location, options).await
+    }
+
+    async fn get_ranges(&self, location: &Path, ranges: &[Range<u64>]) -> Result<Vec<Bytes>> {
+        self.0.get_ranges(location, ranges).await
+    }
+
+    fn delete_stream(
+        &self,
+        locations: BoxStream<'static, Result<Path>>,
+    ) -> BoxStream<'static, Result<Path>> {
+        locations
+            .map(|location| location.and_then(|path| Err(refused(&path))))
+            .boxed()
+    }
+
+    fn list(&self, prefix: Option<&Path>) -> BoxStream<'static, Result<ObjectMeta>> {
+        self.0.list(prefix)
+    }
+
+    fn list_with_offset(
+        &self,
+        prefix: Option<&Path>,
+        offset: &Path,
+    ) -> BoxStream<'static, Result<ObjectMeta>> {
+        self.0.list_with_offset(prefix, offset)
+    }
+
+    async fn list_with_delimiter(&self, prefix: Option<&Path>) -> Result<ListResult> {
+        self.0.list_with_delimiter(prefix).await
+    }
+
+    async fn copy_opts(&self, _: &Path, to: &Path, _: CopyOptions) -> Result<()> {
+        Err(refused(to))
+    }
+
+    async fn rename_opts(&self, from: &Path, _: &Path, _: RenameOptions) -> Result<()> {
+        Err(refused(from))
+    }
+}
+
+/// 签名的 key 要与 `PrefixStore` 实际写入的 key 一致，否则签出的 URL 指向前缀之外。
+#[derive(Debug)]
+struct PrefixedSigner {
+    inner: Arc<dyn Signer>,
+    prefix: Path,
+}
+
+#[async_trait]
+impl Signer for PrefixedSigner {
+    async fn signed_url(&self, method: Method, path: &Path, expires_in: Duration) -> Result<Url> {
+        let full: Path = self.prefix.parts().chain(path.parts()).collect();
+        self.inner.signed_url(method, &full, expires_in).await
+    }
+}

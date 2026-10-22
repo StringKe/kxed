@@ -7,8 +7,9 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use std::time::Duration;
 
+/// `object_store.disks.<name>.s3` 不经 section 合并缺省值，没写的键由 `serde(default)` 取 [`ConfigSection::defaults`]。
 #[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(deny_unknown_fields, default = "unset")]
 pub struct S3Config {
     pub bucket: String,
     pub region: String,
@@ -70,6 +71,10 @@ impl ConfigSection for S3Config {
             Duration::from_secs(300),
         )
     }
+}
+
+fn unset() -> S3Config {
+    serde_json::from_value(S3Config::defaults()).expect("the S3 defaults deserialize")
 }
 
 fn invalid(message: &str) -> ConfigError {

@@ -15,6 +15,7 @@ multipart = ["kxed-core/multipart"]
 s3 = ["object_store/aws"]
 
 [dependencies]
+async-trait = { workspace = true, default-features = true }
 axum.workspace = true
 bytes = { workspace = true, default-features = true }
 futures-util = { workspace = true, default-features = true }
@@ -31,8 +32,7 @@ tracing = { workspace = true, default-features = true }
 walkdir.workspace = true
 
 [dev-dependencies]
-async-trait = { workspace = true, default-features = true }
-axum = { workspace = true, default-features = true }
+axum ={ workspace = true, default-features = true }
 http-body-util = { workspace = true, default-features = true }
 kxed-core = { workspace = true, features = ["multipart", "testing"] }
 tempfile = { workspace = true, default-features = true }

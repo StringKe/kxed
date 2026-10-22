@@ -13,6 +13,9 @@ pub enum ObjectStoreError {
     /// 或分片上传第一次写入时写缓冲额度（`object_store.write_buffer_bytes`）在 `timeout` 内等不到，稍后重试。
     #[error("object store buffer is full")]
     Busy,
+    /// 写入、删除、复制、改名或签写入 URL 落在 `object_store.disks.<name>.read_only = true` 的 disk 上，属于接线错误。
+    #[error("this object store disk is read-only")]
+    ReadOnly,
     #[error(transparent)]
     Store(object_store::Error),
 }
@@ -35,6 +38,8 @@ impl CallFailure for ObjectStoreError {
     fn code(&self) -> &'static str {
         if matches!(self, Self::Busy) {
             "object_store_busy"
+        } else if matches!(self, Self::ReadOnly) {
+            "object_store_write_forbidden"
         } else if self.is_unavailable() {
             "object_store_unavailable"
         } else if self.is_not_found() {
@@ -131,6 +136,12 @@ mod tests {
                 ObjectStoreError::Unsigned,
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "object_store_failed",
+                FailureClass::Settled,
+            ),
+            (
+                ObjectStoreError::ReadOnly,
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "object_store_write_forbidden",
                 FailureClass::Settled,
             ),
         ];

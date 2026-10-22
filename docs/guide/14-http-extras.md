@@ -376,6 +376,8 @@ let app = App::new().plugin(ObjectStorePlugin::new()).routes(|router| {
 
 `get` 与 `put` 把整个对象放进内存，大对象用签名 URL 或分段读写。`list(prefix, after, limit)` 按 key 字典序返回一页 `ObjectPage { objects, next }`，`next` 作为下一页的 `after`；`copy`、`rename` 覆盖已有目标。公开与私有对象用 key 前缀区分，私有对象先授权再下发或用 `signed_url`。完整写法见 [object-store README](../../plugins/object-store/README.md)。
 
+另一个 bucket 或目录写成具名 disk `object_store.disks.<name>.*`，handler 用 `ctx.object_store_of("archive")?` 取，`read_only = true` 的 disk 拒绝写入，见 [具名存储](../../plugins/object-store/README.md#具名存储)。
+
 ## 内容协商
 
 同一个接口按 `Accept` 头返回不同格式时，handler 参数写 `kxed::http::extract::Accepts`，`match accepts.negotiate(&["application/json", "text/csv"])? { "text/csv" => .., _ => .. }` 在服务端能提供的类型里选一个并分支返回。

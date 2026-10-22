@@ -1,4 +1,6 @@
 mod config;
+mod disk_config;
+mod disks;
 mod download;
 mod handler;
 mod lifecycle;

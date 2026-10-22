@@ -16,7 +16,7 @@ S3 客户端在默认开启的 `s3` feature 里。关掉默认 feature 后只剩
 
 ## 用法
 
-handler 引入 `AppCtxObjectStore` 后调用 `ctx.object_store()` 取 `ObjectStoreClient`，再用 `get`、`put`、`delete` 读写，`head` 取元数据，`get_range` 读一段字节，`exists` 判断对象是否存在，`list` 按页列出前缀下的对象，`copy`、`rename` 复制与移动对象；未注册 plugin 时返回 500，code `state_not_registered`。对象 key 写成 `ObjectPath::from("avatars/42")`，按 `/` 分段，`.` 与 `..` 段被编码成普通名字。
+handler 引入 `AppCtxObjectStore` 后调用 `ctx.object_store()` 取 `ObjectStoreClient`，再用 `get`、`put`、`delete` 读写，`head` 取元数据，`get_range` 读一段字节，`exists` 判断对象是否存在，`list` 按页列出前缀下的对象，`copy`、`rename` 复制与移动对象；未注册 plugin 时返回 500，code `state_not_registered`。另配的存储用 `ctx.object_store_of(name)` 取，见[具名存储](#具名存储)。对象 key 写成 `ObjectPath::from("avatars/42")`，按 `/` 分段，`.` 与 `..` 段被编码成普通名字。
 
 ```rust
 use kxed_core::{AppCtx, AppErr};
@@ -86,7 +86,41 @@ async fn invoice(ctx: AppCtx, headers: HeaderMap) -> Result<axum::response::Resp
 
 ### 公开与私有对象
 
-一个应用只有一份 `ObjectStoreClient`，不分具名 disk。公开与私有对象用 key 前缀区分，例如 `public/avatars/42` 与 `private/invoices/2026-10.pdf`：公开对象由不检查身份的路由经 `inline` 或 `download` 下发；私有对象的路由先做授权，再 `download`，或用下面的 `signed_url` 签一个短时 URL 让浏览器直连存储。需要独立 bucket 时，另建 `ObjectStoreClient` 放进自己的 AppState 类型。
+公开与私有对象用 key 前缀或[具名存储](#具名存储)区分，例如 `public/avatars/42` 与 `private/invoices/2026-10.pdf`：公开对象由不检查身份的路由经 `inline` 或 `download` 下发；私有对象的路由先做授权，再 `download`，或用下面的 `signed_url` 签一个短时 URL 让浏览器直连存储。
+
+### 具名存储
+
+缺省存储之外的存储写成具名 disk：`object_store.disks.<name>.*` 与缺省存储同一组键，`s3.*` 连 S3 兼容存储，`local.root` 用本机目录，两段只写一段；另有 `prefix` 把这个 disk 的 key 都放到前缀之下，多个 disk 可以共用一个 bucket 或目录，`read_only = true` 让它只能读。名字只用 `a-z`、`0-9` 与 `_`。handler 用 `ctx.object_store_of("archive")?` 取，返回的句柄与 `ctx.object_store()?` 同一类型、同一组方法；配置里没有这个名字时返回 500，code `state_not_registered`。
+
+```toml
+# config/object_store.toml
+[s3]
+bucket = "media"
+
+[disks.archive]
+prefix = "archive"
+read_only = true
+
+[disks.archive.s3]
+bucket = "media"
+
+[disks.exports.local]
+root = "storage/exports"
+```
+
+```rust
+use kxed_core::{AppCtx, AppErr};
+use kxed_plugin_object_store::{AppCtxObjectStore, ObjectPath};
+
+async fn archived(ctx: AppCtx) -> Result<Vec<u8>, AppErr> {
+    let bytes = ctx.object_store_of("archive")?.get(&ObjectPath::from("2025/ledger.csv")).await?;
+    Ok(bytes.to_vec())
+}
+```
+
+`object_store.default = "<name>"` 让 `ctx.object_store()?` 改取这个 disk，`object_store.s3` 与 `object_store.local` 不再读取，同时写了时 `config check` 预检与启动都失败；不写时缺省存储照旧按这两段建。只读 disk 上的 `put`、`delete`、`copy`、`rename`、`writer`、`writer_bounded`、`FilePart::store`，以及经 `store()` 直接写底层存储，都返回 `ObjectStoreError::ReadOnly`（500 `object_store_write_forbidden`），`signed_url` 只签 `GET` 与 `HEAD`。
+
+全部 disk 在 start 里与缺省存储一起打开，打开后才一起发布；任一个打不开（例如 `local.root` 是已有的普通文件）时启动以配置错误失败，已打开的都不发布。ready 时对每个 disk 各做一次根目录列举。名字不合规则、一个 disk 两段都写或都没写、`prefix` 含空段或 `.`、`..`、`object_store.default` 指向没有配置的 disk，预检与启动都报同一条配置错误。`ObjectStorePlugin::memory()` 不读 disk 的 `s3` 与 `local`，每个 disk 各用一份进程内存储，互相看不到对方的对象；`with_stores(stores)` 只替换缺省存储，disk 照样按配置打开，与 `object_store.default` 同用时失败。读写缓冲额度由缺省存储与全部 disk 共用一份。`config show` 把整个 `object_store.disks` 显示为 `<redacted>`，disk 的凭据与 `object_store.s3` 的一样不进报错与 Debug 输出。
 
 ### 签名 URL
 
@@ -112,11 +146,11 @@ async fn export_link(ctx: AppCtx) -> Result<String, AppErr> {
 
 分段大小是请求数与首字节之间的取舍：跨区 S3 每次往返 30 至 80ms，GET 按次计费，中小对象按请求数与完成时间优先，一段读完再交出；大对象按首字节优先，首段从 256 KiB 起，响应头之后很快开始写出 body。性能面不覆盖对象存储，首字节与完成时间没有基准测量。
 
-同一个 `ObjectStoreClient`（及其克隆）读进内存、还没被调用方取走的段合计不超过读缓冲额度。额度取配置键 `object_store.read_buffer_bytes`，缺省 256 MiB，范围 1 MiB 到 4 GiB，越界时 `config check` 预检与启动报同一条配置错误。`ObjectStorePlugin::new()`、`with_stores(stores)` 与 `memory()` 都读这个键；代码里写 `.with_read_buffer_bytes(bytes)` 时覆盖它，范围与校验同配置键。额度只在 plugin 发布句柄之前设定，`ctx.object_store()` 拿到的句柄没有改额度的方法。额度不够时不预取，下一段等到前一段归还额度再读，`timeout` 内等不到返回 `ObjectStoreError::Busy`；单段超过整个额度时按整个额度计。`download` 与 `inline` 准入时按一个完整段取额度，首段读完后只留首段实际长度，差额归还；这只在准入时检查，之后的段仍可能在 `timeout` 内等额度。
+plugin 发布的缺省存储与全部具名 disk 的句柄（及其克隆）读进内存、还没被调用方取走的段合计不超过读缓冲额度。额度取配置键 `object_store.read_buffer_bytes`，缺省 256 MiB，范围 1 MiB 到 4 GiB，越界时 `config check` 预检与启动报同一条配置错误。`ObjectStorePlugin::new()`、`with_stores(stores)` 与 `memory()` 都读这个键；代码里写 `.with_read_buffer_bytes(bytes)` 时覆盖它，范围与校验同配置键。额度只在 plugin 发布句柄之前设定，`ctx.object_store()` 拿到的句柄没有改额度的方法。额度不够时不预取，下一段等到前一段归还额度再读，`timeout` 内等不到返回 `ObjectStoreError::Busy`；单段超过整个额度时按整个额度计。`download` 与 `inline` 准入时按一个完整段取额度，首段读完后只留首段实际长度，差额归还；这只在准入时检查，之后的段仍可能在 `timeout` 内等额度。
 
 `writer(path)` 开始一次分片上传，`write` 按 8 MiB 一片上传，最多 4 片同时在途，`finish` 合并后对象才可见。中途出错时调用 `abort` 清理已上传的分片。
 
-同一个句柄上全部分片上传的缓冲与在途字节合计不超过写缓冲额度：配置键 `object_store.write_buffer_bytes`，缺省 256 MiB，范围、覆盖方式（`.with_write_buffer_bytes(bytes)`）与校验同读缓冲额度。一个上传的内存峰值是 4 片在途加 1 片缓冲，共 40 MiB；第一次 `write` 按这个峰值一次取足额度（整个额度小于 40 MiB 时取整个额度），之后不再追加，`finish`、`abort` 或丢弃 writer 时归还。因此内容大小未知时同时进行的上传数是额度 ÷ 40 MiB（缺省 256 MiB 时 6 个）。已知内容不超过 `n` 字节时用 `writer_bounded(path, n)` 创建 writer，准入额度改按 `min(n, 40 MiB)` 取（10 MiB 的上传同时进行 25 个），写入累计超过 `n` 时 `write` 返回错误；`FilePart::store` 在设了 `FileRule::max_bytes` 时自动这样做。多出的上传在第一次 `write` 时等额度，`timeout` 内等不到返回 `ObjectStoreError::Busy`，调用方随后 `abort`；已准入的上传不会再等额度。独自上传的大文件不会因额度停住，额度只限制同时进行的上传。一次 `write` 交来超过 8 MiB 的字节时按片依次放入，内存峰值不变。`finish` 超时或进程退出会在存储里留下未完成的分片，bucket 应配置 `AbortIncompleteMultipartUpload` 生命周期规则回收。
+plugin 发布的全部句柄上的分片上传，缓冲与在途字节合计不超过写缓冲额度：配置键 `object_store.write_buffer_bytes`，缺省 256 MiB，范围、覆盖方式（`.with_write_buffer_bytes(bytes)`）与校验同读缓冲额度。一个上传的内存峰值是 4 片在途加 1 片缓冲，共 40 MiB；第一次 `write` 按这个峰值一次取足额度（整个额度小于 40 MiB 时取整个额度），之后不再追加，`finish`、`abort` 或丢弃 writer 时归还。因此内容大小未知时同时进行的上传数是额度 ÷ 40 MiB（缺省 256 MiB 时 6 个）。已知内容不超过 `n` 字节时用 `writer_bounded(path, n)` 创建 writer，准入额度改按 `min(n, 40 MiB)` 取（10 MiB 的上传同时进行 25 个），写入累计超过 `n` 时 `write` 返回错误；`FilePart::store` 在设了 `FileRule::max_bytes` 时自动这样做。多出的上传在第一次 `write` 时等额度，`timeout` 内等不到返回 `ObjectStoreError::Busy`，调用方随后 `abort`；已准入的上传不会再等额度。独自上传的大文件不会因额度停住，额度只限制同时进行的上传。一次 `write` 交来超过 8 MiB 的字节时按片依次放入，内存峰值不变。`finish` 超时或进程退出会在存储里留下未完成的分片，bucket 应配置 `AbortIncompleteMultipartUpload` 生命周期规则回收。
 
 ```rust
 use kxed_plugin_object_store::{ObjectPath, ObjectStoreError, ObjectStoreClient};
@@ -200,11 +234,11 @@ root = "storage/app"
 
 `root` 的相对路径按进程工作目录解析，start 时不存在就创建；创建失败（例如同名普通文件已存在）时 start 以配置错误失败并回滚，退出码见 [配置预检](../../docs/CONFIGURATION.md#配置预检)；`config check` 预检不碰文件系统，看不出这一项。对象 key 映射到 `root` 下的文件，`..` 与 `.` 段被编码成普通文件名，写不到 `root` 之外。每次写入 fsync 后才返回。本机目录没有签名器，`signed_url` 返回 `ObjectStoreError::Unsigned`，浏览器下载用 `download`。
 
-`ObjectStorePlugin::memory()` 把对象放在进程内存里（`object_store` 的 `InMemory`），不读任何配置，集成测试不必起 MinIO 或 RustFS 容器，也不留下文件。对象随进程退出消失，`signed_url` 同样返回 `Unsigned`。
+`ObjectStorePlugin::memory()` 把对象放在进程内存里（`object_store` 的 `InMemory`），不读 `object_store.s3` 与 `object_store.local`，具名 disk 也各用一份进程内存储，集成测试不必起 MinIO 或 RustFS 容器，也不留下文件。对象随进程退出消失，`signed_url` 同样返回 `Unsigned`。
 
 本机目录与内存存储都是进程内数据面 `object_store`：别的进程读不到本进程写的对象。带 `fabric.seeds` 启动的进程里 build 与 `config check` 预检都失败，除非 `fabric.allow_process_local` 列出 `object_store`（例如 `root` 是全部进程挂载的同一个共享目录）；运行期才加入集群时写一次 warn。其他后端（GCS、Azure、自建存储）构造 `Arc<dyn ObjectStore>` 后经 `ObjectStoreClient::new` 交给 `ObjectStorePlugin::with_stores`。
 
-存储超时返回 `ObjectStoreError::TimedOut`，读缓冲额度占满或写缓冲额度等不到返回 `ObjectStoreError::Busy`，`is_unavailable()` 把超时、额度占满与存储 5xx 归为暂不可用，`is_not_found()` 判定对象不存在。`ObjectStoreError` 实现 `CallFailure` 与到 `AppErr` 的转换：额度占满 503 `object_store_busy`，其余暂不可用 503 `object_store_unavailable`（两者 `NotExecuted`），对象不存在 404 `object_store_not_found`，其余 500 `object_store_failed`，响应文本固定，存储原文只进日志。ready 时 plugin 对存储做一次有界的根目录列举，失败则启动回滚。
+存储超时返回 `ObjectStoreError::TimedOut`，读缓冲额度占满或写缓冲额度等不到返回 `ObjectStoreError::Busy`，`is_unavailable()` 把超时、额度占满与存储 5xx 归为暂不可用，`is_not_found()` 判定对象不存在。`ObjectStoreError` 实现 `CallFailure` 与到 `AppErr` 的转换：额度占满 503 `object_store_busy`，其余暂不可用 503 `object_store_unavailable`（两者 `NotExecuted`），对象不存在 404 `object_store_not_found`，写到只读 disk 上 500 `object_store_write_forbidden`，其余 500 `object_store_failed`，响应文本固定，存储原文只进日志。ready 时 plugin 对每个存储做一次有界的根目录列举，失败则启动回滚。
 
 ## Config
 
@@ -218,14 +252,18 @@ root = "storage/app"
 | `object_store.s3.virtual_hosted_style` | `false` | 使用 virtual-hosted 风格寻址 |
 | `object_store.s3.timeout` | `10s` | `1s..=300s`；单次存储请求上限，含客户端重试与读完 body；`get`、`put` 的整个对象与分段读写的每一段都要在这个上限内传完 |
 | `object_store.local.root` | 空 | 写了这一段就改用本机目录、不读 `object_store.s3`；写了但为空时预检与 build 报 `root is required`；与 `object_store.s3` 同时配置时预检与 build 都失败；本机目录请求的上限固定 10s |
-| `object_store.read_buffer_bytes` | `268435456` | 256 MiB，范围 `1048576`（1 MiB）..=`4294967296`（4 GiB），越界时预检与 start 都报 `read_buffer_bytes must be between`；plugin 发布的句柄上读进内存、还没被取走的段合计上限，`new()`、`with_stores(..)` 与 `memory()` 都用它，代码里的 `.with_read_buffer_bytes(bytes)` 覆盖它，见[分段读写](#分段读写) |
+| `object_store.disks.<name>.s3.*`、`object_store.disks.<name>.local.root` | 无 | 具名存储，键与校验同 `object_store.s3.*` 与 `object_store.local.root`，两段只写一段，`memory()` 不读；名字只用 `a-z`、`0-9` 与 `_`，见[具名存储](#具名存储) |
+| `object_store.disks.<name>.prefix` | 空 | 这个 disk 的 key 都放在前缀之下，签名 URL 同样带前缀；含空段、`.` 或 `..` 时预检与 start 都失败 |
+| `object_store.disks.<name>.read_only` | `false` | 为 `true` 时写入返回 `ObjectStoreError::ReadOnly`，`signed_url` 只签 `GET` 与 `HEAD` |
+| `object_store.default` | 空 | 写了 disk 名时 `ctx.object_store()` 取这个 disk，不再读 `object_store.s3` 与 `object_store.local`（同时写了时失败）；名字没有配置或与 `with_stores` 同用时预检与 start 都失败；集群内必须一致 |
+| `object_store.read_buffer_bytes` | `268435456` | 256 MiB，范围 `1048576`（1 MiB）..=`4294967296`（4 GiB），越界时预检与 start 都报 `read_buffer_bytes must be between`；plugin 发布的全部句柄上读进内存、还没被取走的段合计上限，`new()`、`with_stores(..)` 与 `memory()` 都用它，代码里的 `.with_read_buffer_bytes(bytes)` 覆盖它，见[分段读写](#分段读写) |
 | `object_store.write_buffer_bytes` | `268435456` | 256 MiB，范围同上，越界时预检与 start 都报 `write_buffer_bytes must be between`；plugin 发布的句柄上分片上传缓冲与在途的字节合计上限，每个上传第一次写入时按 `min(已知大小上限, 40 MiB)` 准入，大小未知时同时进行的上传数为它 ÷ 40 MiB，三个构造器都用它，代码里的 `.with_write_buffer_bytes(bytes)` 覆盖它，见[分段读写](#分段读写) |
 
 环境变量按 `KXED__OBJECT_STORE__S3__BUCKET` 这样的双下划线分层。
 
 ## 多进程
 
-S3 后端下每个进程各自连接同一个存储，对象存在存储里，不在进程内。多进程部署里 `bucket`、`region` 与 `endpoint` 必须一致，由配置的集群一致性校验保证。需要全集群可读的上传、导出文件放在这里；`object_store.local.root` 只有在它是全部进程共享的挂载目录时才能用于多进程，并要在 `fabric.allow_process_local` 里承认。
+S3 后端下每个进程各自连接同一个存储，对象存在存储里，不在进程内。多进程部署里 `bucket`、`region`、`endpoint` 与 `object_store.default` 必须一致，由配置的集群一致性校验保证；具名 disk 的这几个键同样要求一致，集群一致性校验不覆盖它们，由部署保证各进程用同一份配置。写了 `local.root` 的 disk 与 `object_store.local.root` 一样是进程内数据面。需要全集群可读的上传、导出文件放在这里；`object_store.local.root` 只有在它是全部进程共享的挂载目录时才能用于多进程，并要在 `fabric.allow_process_local` 里承认。
 
 `FilePart::store` 不在进程里留状态：进行中的上传只存在于接收该请求的进程，读到的内容直接进存储，写好的对象任何进程都能读。同一个 key 被两个进程同时写时后完成的一方生效，要避免覆盖就让 key 带上请求独有的部分。进程在上传途中被杀时没有其他进程接手，客户端重传；留下的分片由 bucket 生命周期规则回收。
 

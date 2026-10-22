@@ -5,25 +5,21 @@ mod budget;
 mod download;
 mod error;
 mod local_list;
+mod open;
 mod range;
+mod scope;
 mod transfer;
 
+pub(crate) use budget::Buffers;
 pub use error::ObjectStoreError;
 #[cfg(feature = "fuzz")]
 pub use range::fuzz_entry;
 pub use transfer::{ObjectReader, ObjectWriter};
 
 use crate::settings::DEFAULT_BUFFER_BYTES;
-use crate::LocalStoreConfig;
-#[cfg(feature = "s3")]
-use crate::S3Config;
 use budget::BufferBudget;
 use bytes::Bytes;
 use futures_util::TryStreamExt;
-#[cfg(feature = "s3")]
-use kxed_core::ExposeSecret;
-use kxed_core::{ConfigError, ConfigSection};
-use object_store::local::LocalFileSystem;
 use object_store::path::Path;
 use object_store::signer::{Method, Signer, Url};
 use object_store::{ObjectMeta, ObjectStore, ObjectStoreExt, PutPayload, PutResult};
@@ -49,6 +45,8 @@ pub struct ObjectStoreClient {
     sorted_listing: bool,
     /// 本机目录的绝对根目录：`list` 自己按 key 字典序遍历它，`LocalFileSystem` 的列举无序。
     local_root: Option<PathBuf>,
+    /// 具名 disk 的 `read_only`：底层存储已拒绝写入，这里只用来拒绝签出写入用的 URL。
+    read_only: bool,
     read_budget: BufferBudget,
     write_budget: BufferBudget,
 }
@@ -68,6 +66,7 @@ impl std::fmt::Debug for ObjectStoreClient {
             .field("store", &self.store.to_string())
             .field("signs_urls", &self.signer.is_some())
             .field("timeout", &self.timeout)
+            .field("read_only", &self.read_only)
             .finish()
     }
 }
@@ -82,6 +81,7 @@ impl ObjectStoreClient {
             process_local: false,
             sorted_listing: false,
             local_root: None,
+            read_only: false,
             read_budget: BufferBudget::new(DEFAULT_BUFFER_BYTES),
             write_budget: BufferBudget::new(DEFAULT_BUFFER_BYTES),
         }
@@ -95,73 +95,6 @@ impl ObjectStoreClient {
             sorted_listing: true,
             ..Self::new(Arc::new(object_store::memory::InMemory::new()))
         }
-    }
-
-    /// 本机目录 `root` 下的存储，`object_store.local.root` 走这里：目录不存在时创建，每次写入 fsync 后才返回；建不成目录是配置错误。
-    /// 对象只在这台机器上，不能签名 URL；集群里要经 `fabric.allow_process_local = ["object_store"]` 承认才能启动。
-    pub fn local(root: impl AsRef<std::path::Path>) -> Result<Self, ConfigError> {
-        let root = root.as_ref();
-        let opened = std::fs::create_dir_all(root)
-            .and_then(|()| std::fs::canonicalize(root))
-            .and_then(|absolute| {
-                let local =
-                    LocalFileSystem::new_with_prefix(&absolute).map_err(std::io::Error::other)?;
-                Ok((local, absolute))
-            });
-        let (local, absolute) = opened.map_err(|error| {
-            ConfigError::section(
-                LocalStoreConfig::NAMESPACE,
-                format!(
-                    "root {} cannot be used as the object directory: {error}",
-                    root.display()
-                ),
-            )
-        })?;
-        Ok(Self {
-            process_local: true,
-            local_root: Some(absolute),
-            ..Self::new(Arc::new(local.with_fsync(true)))
-        })
-    }
-
-    /// 按 `object_store.s3.*` 建 S3 客户端，同一个客户端兼作 URL 签名器。
-    #[cfg(feature = "s3")]
-    pub fn s3(settings: &S3Config) -> Result<Self, ConfigError> {
-        settings.validate()?;
-        // with_client_options 整体替换客户端选项，allow_http 也存在其中，必须排在它之后设置。
-        let mut builder = object_store::aws::AmazonS3Builder::new()
-            .with_client_options(object_store::ClientOptions::new().with_timeout(settings.timeout))
-            .with_bucket_name(&settings.bucket)
-            .with_region(&settings.region)
-            .with_allow_http(settings.allow_http)
-            .with_virtual_hosted_style_request(settings.virtual_hosted_style);
-        if !settings.endpoint.is_empty() {
-            builder = builder.with_endpoint(&settings.endpoint);
-        }
-        let key_id = settings.access_key_id.expose_secret();
-        let secret = settings.secret_access_key.expose_secret();
-        if !key_id.is_empty() || !secret.is_empty() {
-            builder = builder
-                .with_access_key_id(key_id)
-                .with_secret_access_key(secret);
-        }
-        // 构建错误可能带上配置值，只报类别，不回显凭据。
-        let s3 = Arc::new(builder.build().map_err(|_| {
-            ConfigError::section(
-                S3Config::NAMESPACE,
-                "could not build an S3 client: check bucket, region and endpoint",
-            )
-        })?);
-        Ok(Self {
-            store: s3.clone(),
-            signer: Some(s3),
-            timeout: settings.timeout,
-            process_local: false,
-            sorted_listing: true,
-            local_root: None,
-            read_budget: BufferBudget::new(DEFAULT_BUFFER_BYTES),
-            write_budget: BufferBudget::new(DEFAULT_BUFFER_BYTES),
-        })
     }
 
     #[must_use]
@@ -178,9 +111,9 @@ impl ObjectStoreClient {
 
     /// 只在 plugin 发布句柄之前调用：换额度会让此后的克隆与已有克隆各占一份。
     #[must_use]
-    pub(crate) fn with_buffer_bytes(mut self, read: u64, write: u64) -> Self {
-        self.read_budget = BufferBudget::new(read);
-        self.write_budget = BufferBudget::new(write);
+    pub(crate) fn with_buffers(mut self, buffers: &Buffers) -> Self {
+        self.read_budget = buffers.read.clone();
+        self.write_budget = buffers.write.clone();
         self
     }
 
@@ -318,12 +251,16 @@ impl ObjectStoreClient {
     }
 
     /// 限时 URL：持有者在 `expires_in` 内直接向存储发 `method` 请求，不经过本进程，也不受 `timeout` 约束。
+    /// 只读 disk 只签 `GET` 与 `HEAD`，其余方法返回 [`ObjectStoreError::ReadOnly`]。
     pub async fn signed_url(
         &self,
         method: Method,
         path: &Path,
         expires_in: Duration,
     ) -> Result<Url, ObjectStoreError> {
+        if self.read_only && method != Method::GET && method != Method::HEAD {
+            return Err(ObjectStoreError::ReadOnly);
+        }
         let signer = self.signer.as_ref().ok_or(ObjectStoreError::Unsigned)?;
         self.bounded(signer.signed_url(method, path, expires_in))
             .await
@@ -334,6 +271,7 @@ impl ObjectStoreClient {
         operation: impl Future<Output = object_store::Result<T>>,
     ) -> Result<T, ObjectStoreError> {
         match tokio::time::timeout(self.timeout, operation).await {
+            Ok(Err(error)) if scope::is_refused(&error) => Err(ObjectStoreError::ReadOnly),
             Ok(outcome) => outcome.map_err(ObjectStoreError::Store),
             Err(_) => Err(ObjectStoreError::TimedOut),
         }

@@ -1,10 +1,26 @@
-//! 读写缓冲字节预算：读进内存、尚未被调用方取走的段，以及一个分片上传按峰值一次取足的份额，各占一份额度。额度属于一个
-//! `ObjectStoreClient` 句柄及其克隆，只在 plugin 发布句柄之前设定；与 HttpClient 的回包字节预算同一写法。
+//! 读写缓冲字节预算：读进内存、尚未被调用方取走的段，以及一个分片上传按峰值一次取足的份额，各占一份额度。额度属于
+//! plugin 发布的全部句柄（缺省存储与各具名 disk）及其克隆，只在发布之前设定；与 HttpClient 的回包字节预算同一写法。
 
 use super::ObjectStoreError;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
+
+/// 读与写两份额度，由 [`super::ObjectStoreClient::with_buffers`] 装到句柄上，多个句柄装同一份即共用。
+#[derive(Clone, Debug)]
+pub(crate) struct Buffers {
+    pub(super) read: BufferBudget,
+    pub(super) write: BufferBudget,
+}
+
+impl Buffers {
+    pub(crate) fn new(read: u64, write: u64) -> Self {
+        Self {
+            read: BufferBudget::new(read),
+            write: BufferBudget::new(write),
+        }
+    }
+}
 
 #[derive(Clone, Debug)]
 pub(super) struct BufferBudget {
