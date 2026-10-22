@@ -1,7 +1,7 @@
 use crate::connection::{validate_binary_frame, ConnectionWire};
 use crate::protocol;
 use crate::runtime::Runtime;
-use crate::topic::{TopicFanout, TopicSnapshot};
+use crate::topic::{send_filtered, FilteredSend, TopicFanout, TopicSnapshot};
 use axum::extract::ws::Utf8Bytes;
 use bytes::Bytes;
 use kxed_core::{CallFailure, PushError};
@@ -291,12 +291,19 @@ fn fanout_connections(
             }
         };
         let source = frame.as_ref().expect("topic frame is available");
-        let outbound = if sinks.peek().is_none() {
-            frame.take().expect("topic frame is available")
-        } else {
-            source.clone()
+        let sent = match send_filtered(topics, topic, sink, source) {
+            FilteredSend::Skipped => continue,
+            FilteredSend::Sent(sent) => sent,
+            FilteredSend::Unfiltered => {
+                let outbound = if sinks.peek().is_none() {
+                    frame.take().expect("topic frame is available")
+                } else {
+                    source.clone()
+                };
+                sink.sender.try_send(outbound, wire_bytes)
+            }
         };
-        match sink.sender.try_send(outbound, wire_bytes) {
+        match sent {
             Ok(()) => delivered += 1,
             Err(FrameSendError::Full) => busy = true,
             Err(FrameSendError::Closed) => closed.push(*id),

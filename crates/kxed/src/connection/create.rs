@@ -32,6 +32,7 @@ pub(crate) fn create_connection(
             app,
             uid: Mutex::new(None),
             joined: Mutex::new(HashMap::new()),
+            filter: Default::default(),
             termination,
             cleaned: AtomicBool::new(false),
         }),

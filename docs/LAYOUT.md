@@ -356,7 +356,7 @@ facade 无条件开启 `kxed-task` 的 `storage-sqlite`，不提供关闭它的 
 crates/kxed/src/
   app/                     App builder、配置与 provide_with、Policy 登记、`App::health_check` 就绪检查、Running、startup、shutdown、Cron 登记与 `#[kxed::main]` 的 run_main；`cli/` 是运维命令的 argv 分发、clap 命令树、渲染、退出码与内建命令（`builtin/`、`stat/`）
   assembly/                默认 assembly：config -> Fabric -> lifecycle graph -> transport，并把 Fabric 实现反向注入 Task 与 Livecell 的 SPI
-  connection/              connection 创建、wire 校验、内部 ConnCtx 与 ConnectionSink 实现
+  connection/              connection 创建、wire 校验、内部 ConnCtx 与 ConnectionSink 实现；`filter.rs` 是 `Ws::filter_outbound` 的回调槽
   context/                 HTTP request guard 与 kxed-core AppCtx re-export（mod.rs），Broadcast 与命令进程里的投递拒绝（delivery.rs）
   grpc/                    `grpc` feature 下把 AppErr 与能力错误转成保留重发语义的 tonic::Status
   logging/                 kxed::logging：RUST_LOG 与 KXED_LOG_FORMAT 驱动的非阻塞 stdout subscriber、Logging::layer 追加的 Layer；命令进程改写 stderr
@@ -368,7 +368,7 @@ crates/kxed/src/
   telemetry/               `telemetry` 配置段与 `otel` feature 下的 OTLP traces、HTTP semconv 指标导出
   testing/                 PluginHarness 再导出与在临时端口启动整个应用的 TestApp：HTTP（http.rs 的匿名请求、client.rs 的 TestClient 与 TestRequest、response.rs 的 TestResponse 断言、auth.rs 的 acting_as）、WebSocket（ws.rs 的 JSON 收发与断言）、TCP 客户端，Task 提交、Event 发布与 broadcast、push 记录（record.rs），提交断言、tasks()、drain_tasks()、perform()（tasks.rs），Event、broadcast 与 push 断言（events.rs），clock()
   tests/                   facade 行为测试
-  topic/                   connection topic membership 与 fanout snapshot；`channels.rs` 是 `App::channel` 的频道规则表，`subscription.rs` 是服务端订阅 `subscribe_topic` 的消息流
+  topic/                   connection topic membership 与 fanout snapshot；`channels.rs` 是 `App::channel` 的频道规则表，`subscription.rs` 是服务端订阅 `subscribe_topic` 的消息流，`filtered.rs` 在扇出时执行出站过滤
   api.rs                   framework Result 与 kxed-core AppErr re-export
   ctx.rs                   facade 的扩展 trait：AppCtxPush（push、broadcast、subscribe_topic）、AppCtxPresence（在线查询与 disconnect_user）、AppCtxEvent（emit）
   events.rs                Event websocket frame、push 与 broadcast 适配

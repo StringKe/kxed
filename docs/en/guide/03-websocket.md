@@ -134,6 +134,7 @@ Without `server.websocket.bind`, WebSocket upgrades on the HTTP port; once it is
 | `join(&str)` / `leave(&str)` | In-process topic membership, the delivery surface of `broadcast(topic, event)`; `join` adds the connection directly on the server side without checking channel rules |
 | `join_with(&str, &meta)` | Joins a topic and tracks the connection as a member under its bound uid with JSON metadata; presence subscribers of the topic receive joins and leaves, see [presence channel](#presence-channel) below |
 | `subscribe(&str).await?` | Joins the topic after checking the `App::channel` rules, see [Channels and the browser client](#channels-and-the-browser-client) below |
+| `filter_outbound(\|topic, frame\| ..)?` | Rewrites or drops topic broadcasts per receiver before they are written to this connection, see [Push and broadcast](#push-and-broadcast) |
 | `connection_id()` | The connection's identifier within this process, passed to `broadcast(..).except(..)` |
 | `client_ip() -> Option<IpAddr>` | The `ClientIp` of the handshake request, the same answer an HTTP handler gets, see [Client IP](15-tls-grpc.md#client-ip) |
 | `close()` | Requests that the connection close |
@@ -200,6 +201,8 @@ socket.broadcast(&topic, ChatPosted { .. }).except(socket.connection_id()).await
 `Rejected` does not mean the room is empty; to find out whether anyone is online use `topic_members` or `is_online`. When some members were rejected (for example a connection's send queue was full) it still returns `Ok`; the rejected part is counted in `kxed_topic_partial_busy_total`, logged as a rate-limited warn and reported by the alert `KxedTopicPartialDeliveryFailing`.
 
 broadcast is best effort; do not wrap it in `CallRetry` or let the client resend the whole request, or connections that already received it receive it again.
+
+When the same broadcast must differ per receiver (Phoenix's `intercept`), write `socket.filter_outbound(|topic, frame| ..)?` in the handler: `frame` is the JSON envelope with `topic`; returning `Some(WsFrame::Text(..))` writes the rewritten content, and returning `None` skips this connection and does not count as delivered. The callback runs synchronously and must be quick; when it panics the frame is dropped and counted in `kxed_topic_outbound_filter_panic_total`, and other connections are not affected.
 
 `push` must be awaited and returns `Result<bool, PushError>`: `Ok(true)` means the frame was handed to the process holding the user's connection, and `Ok(false)` means the uid has no online connection right now. An offline user is the most common outcome and not an error, so notifying a user after a database write just uses `?`, and the request still succeeds when the user is offline:
 

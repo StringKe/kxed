@@ -10,11 +10,13 @@ use std::sync::atomic::Ordering;
 use std::sync::{Arc, LazyLock};
 
 mod channels;
+mod filtered;
 mod members;
 mod state;
 mod subscription;
 
 pub(crate) use channels::ChannelRules;
+pub(crate) use filtered::{send_filtered, FilteredSend};
 pub(crate) use subscription::subscribe;
 pub use subscription::{TopicMessage, TopicSubscription};
 use state::{TopicPublished, TopicState};
@@ -78,6 +80,7 @@ struct TopicRegistry {
     key_rejects: std::sync::atomic::AtomicU64,
     wire_drops: std::sync::atomic::AtomicU64,
     subscription_drops: std::sync::atomic::AtomicU64,
+    filter_panics: std::sync::atomic::AtomicU64,
 }
 
 impl TopicFanout {
@@ -96,6 +99,7 @@ impl TopicFanout {
                 key_rejects: std::sync::atomic::AtomicU64::new(0),
                 wire_drops: std::sync::atomic::AtomicU64::new(0),
                 subscription_drops: std::sync::atomic::AtomicU64::new(0),
+                filter_panics: std::sync::atomic::AtomicU64::new(0),
             }),
         }
     }
@@ -120,6 +124,10 @@ impl TopicFanout {
         self.inner
             .subscription_drops
             .fetch_add(1, Ordering::Relaxed);
+    }
+
+    pub(crate) fn record_filter_panic(&self) {
+        self.inner.filter_panics.fetch_add(1, Ordering::Relaxed);
     }
 
     pub(crate) fn record_connection_reject(&self) {
@@ -265,6 +273,20 @@ impl TopicFanout {
             output,
             "kxed_topic_subscription_drop_total {}",
             self.inner.subscription_drops.load(Ordering::Relaxed)
+        );
+        help(
+            output,
+            "kxed_topic_outbound_filter_panic_total",
+            "Topic frames dropped because a connection's outbound filter panicked.",
+        );
+        let _ = writeln!(
+            output,
+            "# TYPE kxed_topic_outbound_filter_panic_total counter"
+        );
+        let _ = writeln!(
+            output,
+            "kxed_topic_outbound_filter_panic_total {}",
+            self.inner.filter_panics.load(Ordering::Relaxed)
         );
     }
 }

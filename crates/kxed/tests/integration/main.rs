@@ -47,6 +47,7 @@ mod event_on_default;
 mod event_payload_boundary;
 #[cfg(all(feature = "security", feature = "testing"))]
 mod exposure_policy;
+mod filter_outbound;
 #[cfg(all(feature = "livecell-fly", feature = "session"))]
 mod fly_accounts;
 #[cfg(feature = "http2")]

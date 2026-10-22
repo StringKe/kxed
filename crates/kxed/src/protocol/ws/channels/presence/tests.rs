@@ -120,6 +120,7 @@ fn subscriber(
     let sink = TopicSink {
         sender: sender.clone(),
         wire: ConnectionWire::WebSocket,
+        filter: Default::default(),
     };
     topics.join(ROOM, 1, sink).unwrap();
     (frames, sender, receiver, termination)

@@ -1,3 +1,4 @@
+use super::ws::WsFrame;
 use crate::{Identity, Reject, RequestContext, Uid};
 use axum::extract::ws::Utf8Bytes;
 use bytes::Bytes;
@@ -33,6 +34,15 @@ pub trait ConnectionSink: Send + Sync + 'static {
     }
 
     fn close(&self) -> Result<(), Reject>;
+
+    /// 装上 `Ws::filter_outbound` 的回调，替换上一个；不支持出站过滤的实现返回 `NoRoute`。
+    fn set_outbound_filter(
+        &self,
+        filter: Arc<dyn Fn(&str, WsFrame) -> Option<WsFrame> + Send + Sync>,
+    ) -> Result<(), Reject> {
+        let _ = filter;
+        Err(Reject::NoRoute)
+    }
 
     /// 请求终止连接，实现必须幂等。
     fn terminate(&self);

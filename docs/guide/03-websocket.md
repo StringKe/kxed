@@ -134,6 +134,7 @@ joined lobby
 | `join(&str)` / `leave(&str)` | 进程内 topic 成员，`broadcast(topic, event)` 的投递面；`join` 是服务端直接加入，不经频道规则 |
 | `join_with(&str, &meta)` | 加入 topic 并以已绑定的 uid 和 JSON 元数据登记为成员，同 topic 的 presence 订阅者收到加入与离开，见下文 [presence channel](#presence-channel) |
 | `subscribe(&str).await?` | 按 `App::channel` 的规则判定后加入 topic，见下文 [频道与浏览器客户端](#频道与浏览器客户端) |
+| `filter_outbound(\|topic, frame\| ..)?` | topic 广播写进这条连接前按接收方改写或丢弃，见 [推送与广播](#推送与广播) |
 | `connection_id()` | 本进程内的连接标识，传给 `broadcast(..).except(..)` |
 | `client_ip() -> Option<IpAddr>` | 握手请求的 `ClientIp`，与 HTTP handler 同一结论，见 [客户端 IP](15-tls-grpc.md#客户端-ip) |
 | `close()` | 请求关闭连接 |
@@ -200,6 +201,8 @@ socket.broadcast(&topic, ChatPosted { .. }).except(socket.connection_id()).await
 `Rejected` 不表示房间没人，要判断有没有人在线用 `topic_members` 或 `is_online`。一部分成员被拒（例如某条连接的发送队列满）时仍返回 `Ok`，被拒的部分计入 `kxed_topic_partial_busy_total` 并限频写 warn，由告警 `KxedTopicPartialDeliveryFailing` 报出。
 
 broadcast 是尽力投递，不要用 `CallRetry` 或让客户端重发整个请求，否则已收到的连接会再收一次。
+
+同一条广播要因接收方而异时（对 Phoenix `intercept`），在 handler 里写 `socket.filter_outbound(|topic, frame| ..)?`：`frame` 是带 `topic` 的 JSON 信封，返回 `Some(WsFrame::Text(..))` 写出改写后的内容，返回 `None` 不发给这条连接，也不算送达。回调同步执行、要快；它 panic 时这一帧按丢弃处理并计 `kxed_topic_outbound_filter_panic_total`，其他连接不受影响。
 
 `push` 要 `.await`，返回 `Result<bool, PushError>`：`Ok(true)` 是帧已交给对方连接所在进程，`Ok(false)` 是这个 uid 此刻没有在线连接。用户离线是最常见的结局，它不是错误，所以写库之后通知用户直接 `?` 即可，对方离线时请求照常成功：
 

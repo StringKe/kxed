@@ -1,8 +1,9 @@
-use super::ConnInner;
+use super::{ConnInner, ConnectionWire};
 use axum::extract::ws::Utf8Bytes;
 use bytes::Bytes;
 use futures_util::future::BoxFuture;
-use kxed_core::{ConnectionSink, RequestContext};
+use kxed_core::{ConnectionSink, RequestContext, WsFrame};
+use std::sync::Arc;
 use kxed_fabric::{Reject, Uid};
 use kxed_presence::ClientFrame;
 
@@ -48,6 +49,18 @@ impl ConnectionSink for ConnInner {
 
     fn close(&self) -> std::result::Result<(), Reject> {
         ConnInner::close(self)
+    }
+
+    /// 只有 WebSocket 连接的 topic 帧有 JSON 信封可交给回调。
+    fn set_outbound_filter(
+        &self,
+        filter: Arc<dyn Fn(&str, WsFrame) -> Option<WsFrame> + Send + Sync>,
+    ) -> std::result::Result<(), Reject> {
+        if !matches!(self.wire, ConnectionWire::WebSocket) {
+            return Err(Reject::NoRoute);
+        }
+        self.filter.install(filter);
+        Ok(())
     }
 
     fn terminate(&self) {

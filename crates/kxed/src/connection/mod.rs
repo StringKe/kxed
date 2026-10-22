@@ -18,10 +18,12 @@ use std::sync::{Arc, Weak};
 use std::time::Duration;
 
 mod create;
+mod filter;
 mod public_context;
 mod sink;
 mod termination;
 pub(crate) use create::create_connection;
+pub(crate) use filter::{Filtered, OutboundFilter};
 pub(crate) use public_context::ConnCtx;
 pub(crate) use termination::ConnectionTermination;
 
@@ -36,6 +38,7 @@ pub(crate) struct ConnInner {
     app: AppCtx,
     uid: Mutex<Option<Uid>>,
     joined: Mutex<HashMap<Arc<str>, tokio::sync::OwnedSemaphorePermit>>,
+    filter: Arc<OutboundFilter>,
     pub(crate) termination: Arc<ConnectionTermination>,
     cleaned: AtomicBool,
 }
@@ -178,6 +181,7 @@ impl ConnInner {
             TopicSink {
                 sender: self.out.clone(),
                 wire: self.wire,
+                filter: self.filter.clone(),
             },
         )?;
         joined.insert(topic, permit);
@@ -308,6 +312,7 @@ fn validate_presence_binary_frame(
 pub(crate) struct TopicSink {
     pub(crate) sender: ClientFrameSender,
     pub(crate) wire: ConnectionWire,
+    pub(crate) filter: Arc<OutboundFilter>,
 }
 
 impl Drop for ConnInner {

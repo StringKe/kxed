@@ -40,6 +40,7 @@ fn subscriber(states: States, process: usize, topics: &[&str]) -> Subscriber {
         let sink = TopicSink {
             sender: sender.clone(),
             wire: ConnectionWire::WebSocket,
+            filter: Default::default(),
         };
         fanout.join(topic, 1, sink).unwrap();
     }

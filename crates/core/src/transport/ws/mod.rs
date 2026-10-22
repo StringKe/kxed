@@ -234,6 +234,16 @@ impl Ws {
         self.sink.leave(topic)
     }
 
+    /// topic 广播写进本连接之前同步调用 `filter(topic, frame)`，`frame` 是带 `topic` 的 JSON 信封：`Some` 写出（可改写），
+    /// `None` 丢弃且不计为送达；回调 panic 按丢弃处理并计 `kxed_topic_outbound_filter_panic_total`。
+    /// 再次调用替换上一个回调；host 不支持出站过滤时返回 `NoRoute`。
+    pub fn filter_outbound<F>(&self, filter: F) -> std::result::Result<(), Reject>
+    where
+        F: Fn(&str, WsFrame) -> Option<WsFrame> + Send + Sync + 'static,
+    {
+        self.sink.set_outbound_filter(Arc::new(filter))
+    }
+
     pub fn close(&self) -> std::result::Result<(), Reject> {
         self.sink.close()
     }
