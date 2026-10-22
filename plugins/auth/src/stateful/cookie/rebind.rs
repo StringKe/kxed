@@ -16,6 +16,7 @@ impl AuthSessions {
         let previous = cycle_id_keep_old(session)
             .await
             .map_err(cookie_store_failed)?;
+        self.keep_remembered(session, None).await?;
         session.save().await.map_err(cookie_store_failed)?;
         let Some(current) = session.id() else {
             return Err(cookie_store_broken("saved session has no id"));

@@ -28,8 +28,7 @@ impl AuthSessions {
             abilities: record.info.abilities,
             lifetime_secs: Some(lifetime),
             idle_secs: Some(record.info.idle_secs.min(lifetime)),
-            // 剩余期限超过 `session_lifetime` 只可能来自「记住我」登录，换租户沿用它的上限；cookie 的持久期限留在 session 里不变。
-            remember: lifetime > self.config.session_lifetime.as_secs(),
+            remember: record.info.remember,
             ..LoginOptions::default()
         };
         let mut replacement = self.prepare(record.principal, AuthKind::Session, &options)?;

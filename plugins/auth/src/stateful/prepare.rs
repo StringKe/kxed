@@ -58,6 +58,7 @@ impl AuthSessions {
                 expires_at: now + lifetime as i64,
                 last_seen_at: now,
                 idle_secs: idle,
+                remember: options.remember,
             },
             principal,
             token_hash: None,

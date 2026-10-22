@@ -2,7 +2,11 @@
 //! 撤销与安全戳变化照常让它失效，token 签发不接受这个选项。
 
 use super::AccountVersion;
-use crate::{AuthError, AuthPlugin, AuthPrincipal, AuthSessions, LoginOptions, MemoryAuthStore};
+use crate::{
+    AuthError, AuthGuard, AuthGuards, AuthPlugin, AuthPrincipal, AuthSessions, LoginOptions,
+    MemoryAuthStore,
+};
+use kxed_core::testing::RunningPluginHarness;
 use kxed_core::ConfigLoader;
 use kxed_plugin_session::tower_sessions::Expiry;
 use kxed_plugin_session::{
@@ -121,6 +125,114 @@ async fn plain_logins_keep_the_session_lifetime_and_tokens_refuse_remember() {
         .unwrap();
     assert!(switched.expires_at - switched.created_at > DAY);
     assert_eq!(switched.idle_secs, 0);
+    running.shutdown().await.unwrap();
+}
+
+/// 从认证记录推出的持久期限：session 上已写入的值与 handler 内 `session.expiry()` 都是它，提前下发的 cookie 读的就是后者。
+async fn assert_persistent_until(
+    session: &Session,
+    records: &Arc<SessionRecords>,
+    expires_at: i64,
+) {
+    let Some(Expiry::AtDateTime(until)) = session.expiry() else {
+        panic!("the cookie keeps a persistent expiry inside the handler");
+    };
+    assert_eq!(until.unix_timestamp(), expires_at);
+    let reopened = Session::new(session.id(), records.clone(), None);
+    assert_eq!(
+        reopened.get::<i64>(PERSIST_UNTIL_KEY).await.unwrap(),
+        Some(expires_at)
+    );
+}
+
+async fn two_guards(
+    cookies: &MemorySessionStore,
+) -> (RunningPluginHarness, Arc<AuthSessions>, Arc<AuthSessions>) {
+    let admin = AuthGuard::new("admin")
+        .unwrap()
+        .with_store(MemoryAuthStore::new(16).unwrap(), super::accepting())
+        .with_sessions();
+    let running = super::harness()
+        .plugin(SessionPlugin::backend(cookies.clone()))
+        .plugin(
+            AuthPlugin::new()
+                .with_store(MemoryAuthStore::new(16).unwrap(), super::accepting())
+                .with_sessions()
+                .guard(admin),
+        )
+        .boot()
+        .await
+        .unwrap();
+    let guards = running.state::<AuthGuards>().unwrap();
+    let (user, admin) = (
+        guards.get("user").unwrap().clone(),
+        guards.get("admin").unwrap().clone(),
+    );
+    (running, user, admin)
+}
+
+#[tokio::test]
+async fn a_plain_login_keeps_the_persistent_cookie_of_another_remembered_guard() {
+    let cookies = MemorySessionStore::new(16, 16);
+    let (mut running, user, admin) = two_guards(&cookies).await;
+    let records = Arc::new(SessionRecords::new(cookies.clone()));
+    let session = Session::new(None, records.clone(), None);
+    let root = admin
+        .login(&session, AuthPrincipal::new("root"), remembered())
+        .await
+        .unwrap();
+
+    let next = Session::new(session.id(), records.clone(), None);
+    let alice = user
+        .login(&next, AuthPrincipal::new("alice"), LoginOptions::default())
+        .await
+        .unwrap();
+    assert!(!alice.remember);
+    assert_persistent_until(&next, &records, root.expires_at).await;
+    assert!(admin.authenticate_session(&next).await.unwrap().is_some());
+    running.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn rotating_the_cookie_in_a_later_request_keeps_the_remembered_expiry() {
+    let cookies = MemorySessionStore::new(16, 16);
+    let (mut running, user, _admin) = two_guards(&cookies).await;
+    let records = Arc::new(SessionRecords::new(cookies.clone()));
+    let session = Session::new(None, records.clone(), None);
+    let info = user.login(&session, alice(0), remembered()).await.unwrap();
+
+    let next = Session::new(session.id(), records.clone(), None);
+    assert_eq!(
+        next.expiry(),
+        None,
+        "a new request starts from the layer default"
+    );
+    user.cycle_session(&next).await.unwrap();
+    assert_ne!(next.id(), session.id());
+    assert_persistent_until(&next, &records, info.expires_at).await;
+    running.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn a_tenant_switch_keeps_remember_however_little_lifetime_is_left() {
+    let cookies = MemorySessionStore::new(16, 16);
+    let (mut running, user, _admin) = two_guards(&cookies).await;
+    let records = Arc::new(SessionRecords::new(cookies.clone()));
+    let session = Session::new(None, records.clone(), None);
+    let short = LoginOptions {
+        lifetime_secs: Some(3_600),
+        ..remembered()
+    };
+    user.login(&session, alice(0), short).await.unwrap();
+
+    let next = Session::new(session.id(), records.clone(), None);
+    let switched = user
+        .change_session_tenant(&next, Some("tenant-a".into()))
+        .await
+        .unwrap();
+    assert!(switched.remember);
+    assert_eq!(switched.idle_secs, 0);
+    assert_persistent_until(&next, &records, switched.expires_at).await;
     running.shutdown().await.unwrap();
 }
 

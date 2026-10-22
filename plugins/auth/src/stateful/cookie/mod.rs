@@ -91,9 +91,6 @@ impl AuthSessions {
         }
         self.revoke_cookie_record(session).await?;
         self.reset(session).await?;
-        if options.remember {
-            remember::persist(session, record.info.expires_at).await?;
-        }
         let mut issuance = Issuance::new(self, &record).with_cookie(session);
         let result = async {
             self.bind(session, &mut record).await?;
@@ -150,6 +147,7 @@ impl AuthSessions {
         mark_authenticated(session)
             .await
             .map_err(cookie_store_failed)?;
+        self.keep_remembered(session, Some(&*record)).await?;
         session.save().await.map_err(cookie_store_failed)?;
         let Some(current) = session.id() else {
             return Err(cookie_store_broken("saved session has no id"));

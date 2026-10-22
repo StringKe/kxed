@@ -416,7 +416,9 @@ plugin 所有的后台任务每个 `cleanup_interval` 分批删除过期认证�
 
 签发 options 可以缩短有效期，闲置超时不得大于本次有效期。密码验证、JWT 和路径策略配置见 [Auth README](../plugins/auth/README.md)。
 
-`LoginOptions::remember = true` 的 cookie 登录对应登录页的「记住我」：记录期限上限取 `remember_lifetime`、`idle_secs` 为 0，session 经 `persist_until` 带同一到期时刻的持久 `Max-Age`，之后修改或 `always_save` 的保存不把它缩回 `session.expiry`。它与普通 session 一样经 `logout`、`revoke`、安全戳与 validator 立即失效，`RevokeScope::All` 让全部设备的「记住我」失效（相当于 Laravel 轮换 `remember_token`）；每次登录都换 session ID。token 签发带 `remember` 返回 `AuthError::Invalid`。`change_session_tenant` 在剩余期限超过 `session_lifetime` 时按 `remember_lifetime` 上限校验。
+`LoginOptions::remember = true` 的 cookie 登录对应登录页的「记住我」：记录期限上限取 `remember_lifetime`、`idle_secs` 为 0，session 经 `persist_until` 带同一到期时刻的持久 `Max-Age`，之后修改或 `always_save` 的保存不把它缩回 `session.expiry`。它与普通 session 一样经 `logout`、`revoke`、安全戳与 validator 立即失效，`RevokeScope::All` 让全部设备的「记住我」失效（相当于 Laravel 轮换 `remember_token`）；每次登录都换 session ID。token 签发带 `remember` 返回 `AuthError::Invalid`。
+
+认证记录带 `AuthSessionInfo::remember` 标记，cookie 的持久期限从记录推出，不从 session 里留下的标记推断：`login`、`cycle_session` 与 `change_session_tenant` 轮换 cookie ID 时读出这个 cookie 上各 guard 的认证记录，取带标记记录里最晚的到期时刻，在 handler 内重新写入持久期限。同一 cookie 上另一个 guard 已「记住我」登录时，本 guard 的普通登录不缩短 cookie；`server.http.handler_timeout` 到期时提前下发的新 ID cookie 带着同一个 `Max-Age`；`change_session_tenant` 按旧记录的标记沿用 `remember_lifetime` 上限，与剩余期限多长无关。
 
 几个默认值的取舍：
 

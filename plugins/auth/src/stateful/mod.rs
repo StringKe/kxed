@@ -1,6 +1,7 @@
 mod config;
 #[cfg(feature = "session")]
 mod cookie;
+mod error;
 mod issuance;
 mod model;
 mod prepare;
@@ -15,6 +16,7 @@ pub use config::StatefulAuthConfig;
 pub(crate) use cookie::RETRY_LIMIT;
 #[cfg(feature = "session")]
 pub(crate) use cookie::{CookiePeers, RetrySlots};
+pub use error::AuthError;
 pub use model::*;
 #[cfg(test)]
 pub(crate) use server_checks::SERVER_CHECK_JOIN_WINDOW;
