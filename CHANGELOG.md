@@ -1223,6 +1223,7 @@
 ### 仓库
 
 - 对象存储本机目录加三条故障用例（`plugins/object-store/tests/integration/local_dir_faults.rs`）：运行中目录改成只读、2 MiB 磁盘镜像写满（macOS `hdiutil`，不需要 root）与上传途中请求体出错，断言 503 `object_store_unavailable`、不等满 `timeout` 且目录里不留对象与暂存文件。见 [故障矩阵](docs/FAULT-MATRIX.md#对象存储上传)。
+- `cargo xtask code-shape` 通过时另列出 340 到 350 行的代码文件，只作提示，不改退出码，见 [仓库规则](CONTRIBUTING.md#仓库规则)。
 - `docs-check` 的 `fault_matrix` 规则对首列与 PASS 格点名的用例做 `git diff`：行内代码是已跟踪文件的路径、或是至少含两个下划线且能在已跟踪 Rust 文件里找到 `fn` 定义的用例名时，该文件在所链 revision 之后有提交改动，这一格 FAIL；点名的用例名找不到定义，或以 `.rs` 结尾却不是从仓库根写起的已跟踪路径，这一格同样 FAIL。规则见 [故障矩阵](docs/FAULT-MATRIX.md)。
 - 术语表新增审计列与软删除（`#[kxed::audit]`、`Actor`）、`TaskHandle`、`TemplatesPlugin` 与 `render_template`、`UploadHandler` 四条，多义词 tenant 一节写明 `kxed::tenant` 与 `kxed::audit` 开启 `seaorm-*` 后只多出条目、原有条目不变；[关系数据库教程](docs/guide/16-database.md#审计列与软删除) 新增审计列与软删除一节并链到 [审计字段](docs/AUDIT.md)，对照 Laravel 表补 `SoftDeletes`，英文版同步。
 - code-shape 的谓词检查也覆盖 `pub trait` 块内返回 `bool` 的方法（trait 方法没有 `pub`，原来漏检）。

@@ -15,6 +15,8 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 const MAX_FILE_LINES: usize = 350;
+/// 通过时列出达到这个行数的文件，下一次加几行就要拆分，提前按职责规划。
+const NEAR_FILE_LINES: usize = 340;
 const MAX_COMMENT_LINES: usize = 3;
 const SOURCE_SUFFIXES: &[&str] = &[
     "c", "cc", "cpp", "css", "cjs", "cts", "env", "go", "h", "hpp", "java", "js", "jsx", "json",
@@ -40,8 +42,11 @@ pub fn run(args: Vec<String>) -> Result<()> {
     let root = support::workspace_root();
     let files = repository_files(&root)?;
     let mut failures = Vec::new();
+    let mut sizes = Vec::new();
     for path in &files {
-        failures.extend(audit_path(path)?);
+        let (lines, found) = audit_path(path)?;
+        failures.extend(found);
+        sizes.push((shown(path), lines));
     }
     let names: Vec<String> = files
         .iter()
@@ -56,6 +61,13 @@ pub fn run(args: Vec<String>) -> Result<()> {
             "PASS: {} code files are <= {MAX_FILE_LINES} lines, comment blocks are <= {MAX_COMMENT_LINES} lines, modules with submodules use mod.rs, #[path] keeps module names, shared test limits are not copied, tests do not wait under literal durations, facade/xtask copies are byte-identical, names follow docs/NAMING.md and Livecell CSS reads design tokens",
             files.len()
         );
+        let near = near_limit(sizes);
+        if !near.is_empty() {
+            println!("NOTE: {} code files have {NEAR_FILE_LINES} lines or more; split them by responsibility before they pass {MAX_FILE_LINES}:", near.len());
+            for (path, lines) in near {
+                println!("  {}: {lines} lines", path.display());
+            }
+        }
         return Ok(());
     }
     for failure in failures {
@@ -126,14 +138,25 @@ fn is_source_file(path: &Path) -> bool {
     prefix[..length].starts_with(b"#!")
 }
 
-fn audit_path(path: &Path) -> Result<Vec<String>> {
+/// 没超限、行数达到 [`NEAR_FILE_LINES`] 的文件，按行数从多到少，同行数按路径。
+fn near_limit(mut sizes: Vec<(PathBuf, usize)>) -> Vec<(PathBuf, usize)> {
+    sizes.retain(|(_, lines)| (NEAR_FILE_LINES..=MAX_FILE_LINES).contains(lines));
+    sizes.sort_by(|left, right| right.1.cmp(&left.1).then_with(|| left.0.cmp(&right.0)));
+    sizes
+}
+
+fn shown(path: &Path) -> PathBuf {
+    path.strip_prefix(support::workspace_root())
+        .unwrap_or(path)
+        .to_path_buf()
+}
+
+/// 返回物理行数与违反的规则。
+fn audit_path(path: &Path) -> Result<(usize, Vec<String>)> {
     let source = std::fs::read_to_string(path)
         .with_context(|| format!("could not read {}", path.display()))?;
     let lines: Vec<_> = source.lines().collect();
-    let shown = path
-        .strip_prefix(support::workspace_root())
-        .unwrap_or(path)
-        .to_path_buf();
+    let shown = shown(path);
     let mut failures = Vec::new();
     if lines.len() > MAX_FILE_LINES {
         failures.push(format!(
@@ -148,7 +171,7 @@ fn audit_path(path: &Path) -> Result<Vec<String>> {
     failures.extend(css_tokens::failures(&shown, &lines));
     failures.extend(layout::renamed_path_modules(&shown, &lines));
     failures.extend(naming::file_failures(&shown, &lines));
-    Ok(failures)
+    Ok((lines.len(), failures))
 }
 
 #[cfg(test)]

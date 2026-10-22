@@ -1,6 +1,6 @@
-use super::{audit_path, is_owned, is_source_file, validate_args};
+use super::{audit_path, is_owned, is_source_file, near_limit, validate_args};
 use crate::code_shape::{comments, limits, waits};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use tempfile::tempdir;
 
 #[test]
@@ -8,8 +8,31 @@ fn rejects_more_than_350_physical_lines() {
     let directory = tempdir().unwrap();
     let path = directory.path().join("large.rs");
     std::fs::write(&path, "let value = 1;\n".repeat(351)).unwrap();
-    let failures = audit_path(&path).unwrap();
+    let (lines, failures) = audit_path(&path).unwrap();
+    assert_eq!(lines, 351);
     assert!(failures.iter().any(|failure| failure.contains("351 lines")));
+}
+
+#[test]
+fn files_from_340_to_350_lines_are_listed_longest_first() {
+    let sizes = [
+        ("b.rs", 340),
+        ("c.rs", 339),
+        ("a.rs", 350),
+        ("d.rs", 351),
+        ("e.rs", 345),
+        ("a2.rs", 340),
+    ]
+    .map(|(path, lines)| (PathBuf::from(path), lines));
+    let listed: Vec<_> = near_limit(sizes.to_vec())
+        .into_iter()
+        .map(|(path, lines)| (path.display().to_string(), lines))
+        .collect();
+    let expected = [("a.rs", 350), ("e.rs", 345), ("a2.rs", 340), ("b.rs", 340)];
+    assert_eq!(
+        listed,
+        expected.map(|(path, lines)| (path.to_owned(), lines))
+    );
 }
 
 #[test]
