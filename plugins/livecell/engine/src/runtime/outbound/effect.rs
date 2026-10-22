@@ -55,6 +55,9 @@ pub(super) fn effect_fields(
         } => {
             stream_fields(name, key, budget)?;
             html_field(html, budget, config)?;
+            if !has_element(html) {
+                return invalid("stream item html");
+            }
             budget.node(3)?;
             if at.max_items().is_some() {
                 budget.node(3)?;
@@ -72,6 +75,30 @@ fn html_field(
 ) -> Result<(), RuntimeError> {
     let limit = config.max_html_bytes.min(MAX_BROWSER_HTML_BYTES);
     budget.field(html, 3, limit, true, "html bytes")
+}
+
+/// 列表项是 html 解析出的第一个元素：只有文本、注释或空串时浏览器没有可插入的项。
+/// 注释与 `<!`、`<?` 开头的声明按 HTML 解析规则跳到下一个 `>`（注释到 `-->`）。
+fn has_element(html: &str) -> bool {
+    let mut rest = html;
+    while let Some(start) = rest.find('<') {
+        let tail = &rest[start + 1..];
+        if tail.starts_with(|next: char| next.is_ascii_alphabetic()) {
+            return true;
+        }
+        let close = if let Some(comment) = tail.strip_prefix("!--") {
+            comment.find("-->").map(|end| 3 + end + 3)
+        } else if tail.starts_with(['!', '?']) {
+            tail.find('>').map(|end| end + 1)
+        } else {
+            Some(0)
+        };
+        let Some(close) = close else {
+            return false;
+        };
+        rest = &tail[close..];
+    }
+    false
 }
 
 fn stream_fields(name: &str, key: &str, budget: &mut JsonBudget) -> Result<(), RuntimeError> {

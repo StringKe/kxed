@@ -76,13 +76,36 @@ test('append_html frames append in order and the receipt morph that follows repl
 
     await apply(page, [append('d'), { kind: 'morph', target: 'page', html: region('<li>start</li><li>abcd</li>') }])
     assert.deepEqual(await lines(page), ['start', 'abcd'], 'fragments carried on the receipt land before its page morph')
+  })
+})
 
-    const missing = await page.evaluate(() =>
-      window.kxedApplyEffects([{ kind: 'append', target: 'absent', html: '<p>x</p>' }]).then(
-        () => 'applied',
-        (error) => error.message,
-      ),
-    )
-    assert.equal(missing, 'Missing append target absent')
+test('a broken append or stream item is reported and the rest of the response still applies', async () => {
+  const body = '<ol id="lc-log" data-livecell-id="log"></ol><ul data-kxed-stream="messages"></ul>'
+  await within(body, async (page) => {
+    const outcome = await page.evaluate(async () => {
+      const errors = []
+      window.addEventListener('livecell:error', (event) => errors.push(event.detail.message))
+      const events = []
+      window.addEventListener('after-broken', () => events.push('after-broken'))
+      await window.kxedApplyEffects([
+        { kind: 'append', target: 'absent', html: '<p>x</p>' },
+        { kind: 'stream_insert', name: 'messages', key: 'bad', html: 'no element', at: 'end' },
+        { kind: 'append', target: 'log', html: '<li>kept</li>' },
+        { kind: 'stream_insert', name: 'messages', key: 'good', html: '<li>good</li>', at: 'end' },
+        { kind: 'event', name: 'after-broken', payload: {} },
+      ])
+      return {
+        errors,
+        events,
+        log: Array.from(document.querySelectorAll('#lc-log li'), (line) => line.textContent),
+        messages: Array.from(document.querySelectorAll('[data-kxed-stream] > *'), (item) => item.getAttribute('data-kxed-stream-key')),
+      }
+    })
+    assert.deepEqual(outcome, {
+      errors: ['Missing append target absent', 'Stream item bad has no element'],
+      events: ['after-broken'],
+      log: ['kept'],
+      messages: ['good'],
+    })
   })
 })

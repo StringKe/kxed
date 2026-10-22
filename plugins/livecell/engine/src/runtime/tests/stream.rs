@@ -82,18 +82,67 @@ async fn stream_effects_follow_the_page_morph_and_survive_an_authoritative_rende
 #[tokio::test]
 async fn a_broadcast_stream_insert_is_checked_like_any_push() {
     let runtime = LivecellRuntime::default();
-    let insert = |name: &str| Effect::StreamInsert {
+    let insert = |name: &str, html: &str| Effect::StreamInsert {
         name: name.to_string(),
         key: "m1".to_string(),
-        html: "<li>hi</li>".to_string(),
+        html: html.to_string(),
         at: StreamAt::end(),
     };
-    assert_eq!(
-        runtime.broadcast("room", insert("messages")).await.unwrap(),
-        0
-    );
+    for html in ["<li>hi</li>", "<!-- row --><li>hi</li>", "text <b>bold</b>"] {
+        let delivered = runtime.broadcast("room", insert("messages", html)).await;
+        assert_eq!(delivered.unwrap(), 0, "{html}");
+    }
     assert!(matches!(
-        runtime.broadcast("room", insert("")).await,
+        runtime.broadcast("room", insert("", "<li>hi</li>")).await,
         Err(RuntimeError::InvalidResponse("stream name"))
     ));
+    for html in [
+        "",
+        "just text",
+        "<!-- <li>hidden</li> -->",
+        "</li>",
+        "a < b",
+    ] {
+        assert!(
+            matches!(
+                runtime.broadcast("room", insert("messages", html)).await,
+                Err(RuntimeError::InvalidResponse("stream item html"))
+            ),
+            "{html:?} has no element to insert"
+        );
+    }
+}
+
+struct EmptyItem;
+
+impl LiveComponent for EmptyItem {
+    async fn event(&mut self, _event: ComponentEvent, ctx: &mut EventCtx<'_>) -> LiveResult {
+        ctx.stream_insert("messages", "m1", Html::text("no element"), StreamAt::end());
+        Ok(())
+    }
+
+    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
+        Html::dangerously_from_raw("<ul data-kxed-stream=\"messages\"></ul>")
+    }
+}
+
+#[tokio::test]
+async fn a_stream_insert_without_an_element_fails_the_command_like_any_invalid_effect() {
+    let runtime = LivecellRuntime::default();
+    runtime.page("/empty", || EmptyItem).unwrap();
+    let viewer = Viewer::anonymous();
+    let mounted = runtime.mount("/empty", None, viewer.clone()).await.unwrap();
+    let response = runtime
+        .handle(call(&mounted, "send", 0), &viewer)
+        .await
+        .unwrap();
+    let error = response
+        .error
+        .clone()
+        .expect("the receipt carries a terminal error");
+    assert!(error.message.contains("stream item html"), "{error:?}");
+    assert!(
+        !kinds(&response).contains(&"stream_insert".to_string()),
+        "the rejected item is not sent to the browser"
+    );
 }

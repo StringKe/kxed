@@ -243,12 +243,14 @@ async fn relayed_stream_effects_are_delivered_and_their_markup_is_checked() {
         ),
         insert("<li>hi</li>", "middle", json!(5)),
         insert("<li>hi</li>", "end", json!(0)),
+        insert("", "end", json!(5)),
+        insert("plain text", "end", json!(5)),
         json!({"kind": "stream_delete", "name": "", "key": "m1"}),
     ];
     for (seq, effect) in (3..).zip(refused) {
         deliver(&forward, PEER, frame(effect, Vec::new(), seq)).await;
     }
-    assert_eq!(relay_count(&forward, "rejected"), 4);
+    assert_eq!(relay_count(&forward, "rejected"), 6);
     assert_eq!(relay_count(&forward, "delivered"), 2);
 }
 

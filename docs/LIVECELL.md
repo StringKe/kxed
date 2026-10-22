@@ -565,7 +565,7 @@ render 输出容器 `<ul data-kxed-stream="messages">`，容器的直接子元�
 
 | 操作 | 浏览器行为 |
 |---|---|
-| `stream_insert`，key 不存在 | 按 `StreamAt::start()` 插在容器开头，按 `StreamAt::end()` 接在末尾；`html` 的第一个元素是这一项，浏览器给它写上 key |
+| `stream_insert`，key 不存在 | 按 `StreamAt::start()` 插在容器开头，按 `StreamAt::end()` 接在末尾；`html` 的第一个元素是这一项，浏览器给它写上 key；`html` 里没有元素（空串、纯文本或只有注释）时服务端按 effect 校验失败拒绝，命令以终结错误结束，`broadcast` 返回 `RuntimeError::InvalidResponse`，relay 整帧拒绝 |
 | `stream_insert`，key 已存在 | 原位替换这一项，位置不变，不会出现两份 |
 | `.limit(n)` | 插入后只留 n 项，从插入的另一端裁掉：插在开头裁末尾，接在末尾裁开头；n 为 0 时按 1 计 |
 | `stream_delete` | 删除这个 key 的项，没有时不做事 |
@@ -573,7 +573,7 @@ render 输出容器 `<ul data-kxed-stream="messages">`，容器的直接子元�
 
 整页 morph（事件默认的 page render、`patch`、publish 后的重渲染）不进入容器的子节点：已插入的项保留，render 输出里带 `data-kxed-stream-key` 的项按 key 并入，已有的原位更新，没有的接到末尾，不带 key 的子元素不并入。首屏要显示的初始几项因此直接在 render 里输出并带上 key，之后的同 key 插入只替换不重复。站内导航与重挂换成新 page id，page region 整块替换，列表只剩新 page render 输出的项；需要跨重挂保留的行由组件在 `mount` 里重新取出并渲染。
 
-同一回执里 effect 按顺序应用：随回执送达的 `append` 片段与 page region morph 在前，`stream_insert` 与 `stream_delete` 随后，`validation`、`event` 等不改 DOM 的 effect 最后。handler 登记了列表差量后又返回 error 或校验失败时，权威整页渲染照常进行，列表差量与它所需的资产不随部分 morph 一起撤销。列表项 HTML 受单段 HTML 上限（默认 8 MiB）约束，`name` 与 `key` 是 1 到 256 字节的 wire 字段。
+同一回执里 effect 按顺序应用：随回执送达的 `append` 片段与 page region morph 在前，`stream_insert` 与 `stream_delete` 随后，`validation`、`event` 等不改 DOM 的 effect 最后。单条 `append` 或列表差量在浏览器里应用失败（目标元素不存在、列表项没有元素）时派发 `livecell:error`，同一响应里其余 effect 照常应用。handler 登记了列表差量后又返回 error 或校验失败时，权威整页渲染照常进行，列表差量与它所需的资产不随部分 morph 一起撤销。列表项 HTML 受单段 HTML 上限（默认 8 MiB）约束，`name` 与 `key` 是 1 到 256 字节的 wire 字段。
 
 事件之外直接构造 `Effect::StreamInsert` 或 `Effect::StreamDelete`，经 `LivecellRuntime::broadcast(topic, effect)` 或 `ctx.livecell()?.broadcast(..)` 推给订阅页；在 `info` 里调用 `stream_insert` 时通常先 `skip_render()`。N>1 下这两种 effect 随 Relay 扇出到其他节点，接收节点按本机限额复核，`html` 与 morph 一样过可执行标记的结构检查（见[第 9 节](#9-安全合同)）；旧版本节点不认识它们，按无法解码拒绝整帧。
 
@@ -587,7 +587,7 @@ render 输出容器 `<ul data-kxed-stream="messages">`，容器的直接子元�
 | 超过 256 帧之后 | 一个事件（同一条消息里的全部操作）至多单独送出 256 帧，在途帧合计不超过 `max_response_bytes`；之后的片段改随回执送达 |
 | POST、经 mesh 代理的 WebSocket、`info` | 片段按 target 合并成一个 `append` effect，排在回执或推送的 page region morph 之前 |
 
-片段只在浏览器里，不进组件状态，也不进 store 快照与重挂回放。事件结束时默认的 page region render 会替换 `target` 所在区域：handler 要么把最终结果写进组件状态，让这次 render 输出完整内容，要么在流式输出前调用 `skip_render()` 或用 `patch` 只更新别的区域。浏览器找不到 `lc-{target}` 时与 morph 目标缺失同样处理。`html` 受单段 HTML 上限约束，`target` 是 1 到 256 字节的 wire 字段。
+片段只在浏览器里，不进组件状态，也不进 store 快照与重挂回放。事件结束时默认的 page region render 会替换 `target` 所在区域：handler 要么把最终结果写进组件状态，让这次 render 输出完整内容，要么在流式输出前调用 `skip_render()` 或用 `patch` 只更新别的区域。浏览器找不到 `lc-{target}` 时派发 `livecell:error` 并跳过这一段，回执与其余 effect 照常应用。`html` 受单段 HTML 上限约束，`target` 是 1 到 256 字节的 wire 字段。
 
 这里没有 Livewire 的 `wire:poll` 与 `wire:stream`：页面不轮询，SDUI 组件同样不轮询，事件之外的更新经 `publish`、`broadcast` 与 `realtime` 推送（第 10 节）。直接构造的 `Effect::Append` 也可以经 `broadcast` 推给订阅页，N>1 下随 Relay 扇出，`html` 过与 morph 相同的结构检查。
 

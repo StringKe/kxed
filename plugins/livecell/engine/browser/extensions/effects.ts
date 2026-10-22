@@ -32,6 +32,7 @@ export class KxedEffects {
   }
 
   // 改 DOM 的追加与列表差量按 effect 顺序与 morph 交错提交，其余 effect 在全部 morph 之后应用。
+  // 单条追加或列表差量失败只派发 livecell:error，同一响应里其余 effect 照常应用。
   async applyAll(effects: any[]) {
     let pending = false
     for (const effect of effects) {
@@ -41,7 +42,11 @@ export class KxedEffects {
       } else if (DOM_EFFECTS.has(effect.kind)) {
         if (pending) await this.commitMorphs()
         pending = false
-        this.applyDom(effect)
+        try {
+          this.applyDom(effect)
+        } catch (error) {
+          reportError(error)
+        }
       }
     }
     if (pending) await this.commitMorphs()
