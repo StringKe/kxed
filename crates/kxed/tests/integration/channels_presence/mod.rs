@@ -1,6 +1,8 @@
 //! presence channel 与 `Ws::join_with`：同一 uid 的多条连接只产生一次加入、全部关闭后一次离开，
 //! 匿名订阅者只旁观，handler 用 `topic_presence` 读到带元数据的成员表。
 
+mod resync;
+
 use futures_util::{SinkExt, StreamExt};
 use kxed::app::Running;
 use kxed::net::channels;
@@ -18,6 +20,8 @@ type Socket =
     tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;
 
 const ROOM: &str = "presence.room";
+/// 只有旁观连接订阅的普通 topic，用来填满它的发送队列。
+const FILLER: &str = "filler";
 const POLL: Duration = Duration::from_millis(10);
 
 struct Active;
@@ -46,6 +50,7 @@ async fn start() -> Running {
         )
         .plugin(AuthPlugin::new().with_store(MemoryAuthStore::new(16).unwrap(), Active))
         .channel("presence.{name}", |_, _| async { Ok(true) })
+        .channel(FILLER, |_, _| async { Ok(true) })
         .presence_info(|ctx: ChannelCtx| async move {
             let identity = ctx.require_identity().await?;
             Ok(json!({ "name": identity.subject() }))
@@ -130,7 +135,11 @@ async fn next_json(socket: &mut Socket) -> Value {
 /// 订阅 presence topic，返回全量里的成员 id。自己登记产生的 diff 在跟踪锁外投递，可能落在 `subscribed` 前的任何位置，
 /// 全量已包含它，跳过；落在 `subscribed` 之后的由 `next_json_except` 跳过。
 async fn join(socket: &mut Socket) -> Vec<String> {
-    let frame = json!({"type": "subscribe", "topic": ROOM}).to_string();
+    join_topic(socket, ROOM).await
+}
+
+async fn join_topic(socket: &mut Socket, topic: &str) -> Vec<String> {
+    let frame = json!({"type": "subscribe", "topic": topic}).to_string();
     socket
         .send(Message::Text(frame.into()))
         .await
@@ -142,7 +151,7 @@ async fn join(socket: &mut Socket) -> Vec<String> {
             Some("presence_diff") => {}
             Some("presence_state") => state = Some(frame),
             _ => {
-                assert_eq!(frame, json!({"type": "subscribed", "topic": ROOM}));
+                assert_eq!(frame, json!({"type": "subscribed", "topic": topic}));
                 break;
             }
         }
@@ -166,12 +175,16 @@ async fn next_json_except(socket: &mut Socket, own: &Value) -> Value {
 
 /// 成员 id 是 `Identity::uid`，即默认 guard `user` 加 subject；元数据里的 name 是 subject。
 fn change(kind: &str, subject: &str) -> Value {
+    change_in(ROOM, kind, subject)
+}
+
+fn change_in(topic: &str, kind: &str, subject: &str) -> Value {
     let member = json!([{"id": format!("user:{subject}"), "info": {"name": subject}}]);
     let (joins, leaves) = match kind {
         "joined" => (member, json!([])),
         _ => (json!([]), member),
     };
-    json!({"type": "presence_diff", "topic": ROOM, "joins": joins, "leaves": leaves})
+    json!({"type": "presence_diff", "topic": topic, "joins": joins, "leaves": leaves})
 }
 
 async fn get_text(running: &Running, path: &str) -> String {
