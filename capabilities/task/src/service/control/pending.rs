@@ -17,7 +17,7 @@ pub struct PendingCancelReport {
 }
 
 impl TaskService {
-    /// 取消共享存储里状态为 `Scheduled` 或 `Queued` 的 Task，至多 `limit` 条，上限 10000。
+    /// 取消共享存储里状态为 `Scheduled` 或 `Queued` 的 Task，至多 `limit` 条，上限 10000；`limit` 为 0 返回 `InvalidLimit`。
     /// `name` 是声明名、别名（取整个声明）或存储里的遗留名，`queue` 取该队列的 Normal 声明，两者同给取交集，都不给取全部；
     /// 图的 child 随 root 处理，不单独取消。显式内存模式没有共享存储，返回 `Storage(UnsupportedBackend)`。
     pub async fn cancel_pending(
@@ -26,6 +26,9 @@ impl TaskService {
         queue: Option<&str>,
         limit: usize,
     ) -> Result<PendingCancelReport, TaskControlError> {
+        if limit == 0 {
+            return Err(TaskControlError::InvalidLimit);
+        }
         let Some(durable) = self.inner.durable.get() else {
             return Err(TaskControlError::Storage(
                 TaskStoreError::UnsupportedBackend,
@@ -64,13 +67,12 @@ impl TaskService {
         }
         let limit = limit.min(MAX_PENDING_CANCEL);
         let mut report = PendingCancelReport::default();
-        for chunk in targets.chunks(crate::storage::MAX_STORE_DECLARATIONS) {
+        let chunks: Vec<_> = targets
+            .chunks(crate::storage::MAX_STORE_DECLARATIONS)
+            .collect();
+        for (index, chunk) in chunks.iter().enumerate() {
             loop {
                 let done = usize::try_from(report.cancelled).unwrap_or(usize::MAX);
-                if done >= limit {
-                    report.more = true;
-                    return Ok(report);
-                }
                 let page = (limit - done).min(MAX_STORE_CLAIM_BATCH);
                 let actor = kxed_core::audit::current_actor();
                 let ttl = self.inner.settings.result_ttl;
@@ -89,6 +91,11 @@ impl TaskService {
                     self.inner.runtime.metrics.record_cancel(false);
                 }
                 report.cancelled += ids.len() as u64;
+                let reached = usize::try_from(report.cancelled).unwrap_or(usize::MAX) >= limit;
+                if reached {
+                    report.more = more || index + 1 < chunks.len();
+                    return Ok(report);
+                }
                 if !more {
                     break;
                 }

@@ -3,8 +3,8 @@
 use super::super::task::{pending_name_known, pending_outcome};
 use crate::storage::{SqlTaskStore, SqlTaskStoreConfig, StoredTaskType, TaskAdmission, TaskStore};
 use crate::{
-    NormalTask, PendingCancelReport, TaskCtx, TaskId, TaskMode, TaskPriority, TaskService,
-    TaskSettings, TaskSpec, TaskStatus,
+    NormalTask, PendingCancelReport, TaskControlError, TaskCtx, TaskId, TaskMode, TaskPriority,
+    TaskService, TaskSettings, TaskSpec, TaskStatus,
 };
 use bytes::Bytes;
 use kxed_core::audit::Actor;
@@ -118,10 +118,18 @@ async fn cancel_pending_resolves_aliases_legacy_names_and_queues() {
     let retired = Some("test.pending.retired");
     let first = service.cancel_pending(retired, None, 2).await.unwrap();
     assert_eq!(first, report(2, true));
-    let rest = service.cancel_pending(retired, None, 2).await.unwrap();
-    assert_eq!(rest, report(1, false));
+    let rest = service.cancel_pending(retired, None, 1).await.unwrap();
+    assert_eq!(
+        rest,
+        report(1, false),
+        "exactly at the limit with nothing left"
+    );
     assert_eq!(report_task.status().await.unwrap(), TaskStatus::Scheduled);
-    let everything = service.cancel_pending(None, None, 100).await.unwrap();
+    assert_eq!(
+        service.cancel_pending(None, None, 0).await,
+        Err(TaskControlError::InvalidLimit)
+    );
+    let everything = service.cancel_pending(None, None, 1).await.unwrap();
     assert_eq!(everything, report(1, false));
     assert_eq!(report_task.status().await.unwrap(), TaskStatus::Cancelled);
     service.shutdown().await.unwrap();

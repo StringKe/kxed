@@ -9,7 +9,7 @@ use kxed_core::{AppCtx, AppErr};
     name = "task list",
     owners = [TaskPlugin],
     about = "Summarize the unfinished Tasks in the shared storage by declaration",
-    long_about = "A name with stored records that no declaration or alias claims is listed with mode undeclared; those records are never claimed again. With --max the table is printed as usual and the command exits 1 when the declaration has more unfinished Tasks than COUNT, so a cron job or monitor can alert on the exit code. With --foreign-format the command instead lists up to 512 unfinished records whose envelope format this binary cannot read: no process of this version runs them, and task cancel --foreign-format ends them."
+    long_about = "A name with stored records that no declaration or alias claims is listed with mode undeclared; those records are never claimed again. With --max the table is printed as usual and the command exits 1 when the declaration has more unfinished Tasks than COUNT, so a cron job or monitor can alert on the exit code. With --foreign-format the command instead lists up to 512 unfinished records whose envelope format this binary cannot read: no process of this version runs them, and task cancel --foreign-format --force ends them."
 )]
 struct TaskList {
     #[arg(long, help = "Only list this declaration (name or alias)")]

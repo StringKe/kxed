@@ -6130,7 +6130,7 @@ rg -n 'request_id|task\.attempt' -g '*.rs' -g '*.yaml'
 | 改动 | 迁移 |
 |---|---|
 | 执行信封格式变化的 release 混跑时，双方的在途 Task 都停在领取上，不再丢成 `Failed` | 照旧整批替换，不做逐台滚动，升级与回退前都先让待执行与重试中的 Task 跑完；部署文档的不能滚动条件与回退表已列入这一项，见 [deploy 的回退表](../deploy/README.md#回退到上一版-binary) |
-| 全部换成新格式后，本 binary 读不懂的残留记录不会再被执行，每个租期写一次 error 日志 | 用 `./app task list --foreign-format` 列出、`./app task cancel --foreign-format` 结束，需要时重新提交；前一个格式自 [task-envelope-previous-format](#task-envelope-previous-format) 起直接读出 |
+| 全部换成新格式后，本 binary 读不懂的残留记录不会再被执行，每个租期写一次 error 日志 | 用 `./app task list --foreign-format` 列出、`./app task cancel --foreign-format --force` 结束，需要时重新提交；前一个格式自 [task-envelope-previous-format](#task-envelope-previous-format) 起直接读出 |
 | `kxed_task_unexplained_records_total` 多一个 `outcome="foreign_format"` 取值 | 按 outcome 求和的看板与告警排除它；单独告警用 `deploy/observability/prometheus-service.yaml` 的 `KxedTaskForeignFormatReleased` |
 | `cargo xtask upgrade-mix` 按两个 revision 的 `HELLO_VERSION` 与 `ENVELOPE_FORMAT` 选择逐台或整批替换；只有信封格式不同时先让在途 Task 跑完再整批替换 | 无 |
 
@@ -13934,7 +13934,8 @@ rg -n 'impl TaskStore for' -g '*.rs'
 |---|---|
 | 执行信封格式 5 -> 6：上一版 binary 读到格式 6 的记录不执行、不结算，租约到期交给其他进程 | 先让待执行与重试中的 Task 跑完，停掉全部旧进程，再启动新版本，整批替换，不做逐台滚动；回退前同样先让在途 Task 跑完 |
 | 格式 4 的残留记录（两个版本之前的 binary 写入）不再执行 | 升级前确认没有格式 4 的未结束记录；升级后用 `./app task list --foreign-format` 列出、`./app task cancel --foreign-format --force` 结束，需要时重新提交 |
-| 带退避表的 Cron 计划模板只有本版本读得懂，上一版读到时按损坏拒绝，不会按别的节奏触发 | 全部进程换成本版本之后再登记带 `steps` 策略的计划 |
+| 带退避表的 Cron 计划模板只有本版本读得懂。模板没有格式号区分这种写法，上一版按旧字段布局读：退避表的项数字节落在幂等键的 `Option` 标记位置，两项及以上时解码失败；只有一项时即使读出，重试策略也带着上一版不认识的标志位，被模板解码末尾的选项校验拒绝。两种情况都按 `CorruptRecord` 处理，不会按别的节奏触发 | 全部进程换成本版本之后再登记带 `steps` 策略的计划 |
+| 执行信封的容量余量多了 241 字节（16 项退避表的上限）。持久存储下 Map 与 MapReduce 的协调内存预算按两份信封余量计，一个声明的预算因此多 482 字节 | `tasks.map.total_bytes` 只比某个 Map 或 MapReduce 声明的预算略多的应用，升级后这个声明的提交返回 `TaskSubmitError::TooLarge`、登记 Cron 返回 `CronScheduleError::TooLarge`，已入库的 root 不再被领取；把 `tasks.map.total_bytes` 调大至少 482 字节 |
 | `RetryPolicy` 的 serde 形式由结构体改为元组：JSON 这类自描述格式里是数组，不再是带字段名的对象；postcard 字节不变 | 应用自己把 `RetryPolicy` 存成 JSON 的，改存自己的结构或重新写入 |
 
 ```bash

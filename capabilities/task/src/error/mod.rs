@@ -135,8 +135,8 @@ pub enum TaskControlError {
     /// 是两回事，调用方不该据此重试。
     #[error("Task instance was not found")]
     NotFound,
-    /// 死信的 `limit` 或 `purge_dead` 的 id 数不在 1..=`MAX_DEAD_LETTER_PAGE`（`purge_dead` 允许 0 个）。
-    #[error("dead letter page must hold 1..=256 entries")]
+    /// 死信的 `limit` 或 `purge_dead` 的 id 数不在 1..=`MAX_DEAD_LETTER_PAGE`（`purge_dead` 允许 0 个），或 `cancel_pending` 的 `limit` 为 0。
+    #[error("limit out of range: a dead letter page holds 1..=256 entries and a pending cancel takes a limit of at least 1")]
     InvalidLimit,
     /// `requeue_dead` 与 `purge_dead` 收到的 id 文本不合法。
     #[error("{0}")]

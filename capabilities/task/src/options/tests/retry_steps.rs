@@ -72,6 +72,21 @@ fn policies_without_steps_keep_their_encoded_bytes() {
     }
 }
 
+/// 上一版按四个字段读 `RetryPolicy`，标志位只认 1 与 2，下一个字段是幂等键的 `Option` 标记（只有 0 与 1 合法）。
+/// 带退避表的策略标志位总有上一版不认识的位，紧跟其后的项数在两项及以上时不是合法的 `Option` 标记。
+#[test]
+fn a_steps_policy_is_unreadable_under_the_previous_layout() {
+    const PREVIOUS_FLAGS: u8 = 1 | 2;
+    for count in 1..=16 {
+        let table = vec![SECOND; count];
+        let policy = RetryPolicy::steps(3, &table).idempotent();
+        let encoded = encode_bounded(&policy, 256).unwrap();
+        assert_eq!(&encoded[..4], &[0x03, 0x01, 0x00, 0x00], "{count}");
+        assert_ne!(encoded[4] & !PREVIOUS_FLAGS, 0, "{count}");
+        assert_eq!(usize::from(encoded[5]), count);
+    }
+}
+
 #[test]
 fn the_cron_options_digest_separates_retry_steps() {
     let options = |table: &[Duration]| {

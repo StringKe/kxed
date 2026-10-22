@@ -130,7 +130,7 @@ groups:
           severity: warning
         annotations:
           summary: kxed claimed Task records in an envelope format this binary cannot read
-          description: In the last 15 minutes this process claimed Task records written by a binary whose envelope format it cannot read, either a newer binary or one older than the previous format. It neither runs nor settles them and releases each once per lease, so they stay unfinished. During a batch replacement this ends when the old processes are gone; if it persists, no process can run them. List them with ./app task list --foreign-format, then end them with ./app task cancel --foreign-format and resubmit the work if it is still needed.
+          description: In the last 15 minutes this process claimed Task records written by a binary whose envelope format it cannot read, either a newer binary or one older than the previous format. It neither runs nor settles them and releases each once per lease, so they stay unfinished. During a batch replacement this ends when the old processes are gone; if it persists, no process can run them. List them with ./app task list --foreign-format, then end them with ./app task cancel --foreign-format --force and resubmit the work if it is still needed.
 
       - alert: KxedTaskStorageClockJumped
         expr: increase(kxed_task_storage_clock_jump_total[10m]) > 0

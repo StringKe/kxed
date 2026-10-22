@@ -220,7 +220,7 @@ ready、running、result 指标描述本机容量。started、terminal 和耗时
 
 | 条件 | 行为 | 指标或日志 |
 | --- | --- | --- |
-| 信封格式号读不懂（更新的版本，或比前一个格式更旧的版本写入） | 不执行、不计 attempt、不调 `hold_unexplained`、不结算，保留租约到期后交给其他进程；每个租期最多领取一次。混跑期间读不懂对方格式的一侧停在这里，需要整批替换；`N=1` 时没有进程会接手，用 `task list --foreign-format` 列出、`task cancel --foreign-format` 批量结束（`TaskStore::foreign_format_records`） | `outcome="foreign_format"`，写带 `record_format` 与 `binary_format` 的 error 日志，告警 `KxedTaskForeignFormatReleased` |
+| 信封格式号读不懂（更新的版本，或比前一个格式更旧的版本写入） | 不执行、不计 attempt、不调 `hold_unexplained`、不结算，保留租约到期后交给其他进程；每个租期最多领取一次。混跑期间读不懂对方格式的一侧停在这里，需要整批替换；`N=1` 时没有进程会接手，用 `task list --foreign-format` 列出、`task cancel --foreign-format --force` 批量结束（`TaskStore::foreign_format_records`） | `outcome="foreign_format"`，写带 `record_format` 与 `binary_format` 的 error 日志，告警 `KxedTaskForeignFormatReleased` |
 | 格式号读得懂，第 1 到 4 次 | 保留租约到期，留给声明可能更新的版本 | `kxed_task_unexplained_records_total{outcome="held"}` |
 | 格式号读得懂，第 5 次（`MAX_UNEXPLAINED_CLAIMS`） | 以 `Failed` 终态、`TaskFailure::Unreadable` 结果和 `result_ttl` 保留期提交，此后按普通终态回收 | `outcome="settled"`，写 error 日志 |
 | 领取阶段就解析失败的行（下文的 SQL 候选隔离与 Redis 隔离集合） | 没有可信的类型与租约，不计数也不写终态，维持按租期隔离 | - |
@@ -565,7 +565,7 @@ schema 的记录格式为 `format_version = 1`。未知版本、非法声明、�
 
 `TaskStore::dead_census()` 与 `list_dead` 同一范围按 `(key, name, version)` 计数，返回 `DeadCount`，只含条数大于 0 的组。缺省实现逐页翻完 `list_dead`；SQL 用一条走死信部分索引的 `GROUP BY`；Redis/Valkey 按名次分页读 `:dead` 集合，每次脚本至多读 512 条，代价与死信总数成正比，页与页之间死信仍在流转，计数是近似快照。包装存储转发给内层存储，才能用上后端的聚合。`TaskService::dead_census` 把它按名字合并，供 `task` 运维命令与 `stat` 使用。
 
-`TaskStore::foreign_format_records(readable, limit)` 返回本 namespace 内未结束、输入非空且首字节不在 `readable` 里的记录（`ForeignFormatRecord`：id、声明、状态与格式号），至多 `limit` 条，runtime 不调用它。SQL 用 `SUBSTR(input, 1, 1)` 按字节比较并按 id 排序；Redis/Valkey 与状态普查一样按 ready 集合分页，逐条读记录元数据里写入输入时记下的格式号，凑满即停，见 [REDIS.md](REDIS.md#原子操作与恢复)。缺省实现返回 `UnsupportedBackend`，包装存储要转发给内层。`TaskService::foreign_format_records` 以本 binary 读得懂的格式调用它，供 `task list --foreign-format` 与 `task cancel --foreign-format` 使用；批量取消逐页重取，取消后的记录不再列出。
+`TaskStore::foreign_format_records(readable, limit)` 返回本 namespace 内未结束、输入非空且首字节不在 `readable` 里的记录（`ForeignFormatRecord`：id、声明、状态与格式号），至多 `limit` 条，runtime 不调用它。SQL 用 `SUBSTR(input, 1, 1)` 按字节比较并按 id 排序；Redis/Valkey 与状态普查一样按 ready 集合分页，逐条读记录元数据里写入输入时记下的格式号，凑满即停，见 [REDIS.md](REDIS.md#原子操作与恢复)。缺省实现返回 `UnsupportedBackend`，包装存储要转发给内层。`TaskService::foreign_format_records` 以本 binary 读得懂的格式调用它，供 `task list --foreign-format` 与 `task cancel --foreign-format --force` 使用；批量取消逐页重取，取消后的记录不再列出。
 
 `TaskStore::cancel_pending(targets, limit, retention, actor)` 取消至多 `limit`（1..=64）条属于 `targets` 声明、状态为 `Scheduled` 或 `Queued` 且不是图 child 的记录，每条写入与它的声明成对的取消结果，返回取消的 id 与上界之外是否还有，runtime 不调用它。状态在写入时重新核对：读出候选之后被领取的记录不动，图 child 由 root 的结算关闭；`Queued` 的图 root（交还租约后回到队列）照常取消，连带关闭它的 child。SQL 先无锁读出 `limit + 1` 个候选（排除 `kxed_task_graph_children` 里登记的 child），再逐条执行带 `state IN (0, 1)` 条件的取消；Redis/Valkey 与状态普查一样按 ready 集合分页挑候选，逐条在取消脚本里核对状态与 `parent`。缺省实现返回 `UnsupportedBackend`，包装存储要转发给内层。`TaskService::cancel_pending` 把名字与队列解析成声明后按页调用它，供 `task cancel --all` 使用。
 
