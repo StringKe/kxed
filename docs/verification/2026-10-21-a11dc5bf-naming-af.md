@@ -84,14 +84,14 @@
 | livecell-foundation `/sizes` 的 card-extra | PASS | 1440 与 375 宽读数相同：头部 `min-height` xs 40、sm 40、md 48、lg 56px，上下内边距 2px；带 Refresh 按钮（36px）与不带时头部外框同为 45、45、53、61px，按钮在头部之内；没有横向溢出。示例只有英文，中文 SKIP |
 | livecell-foundation `/` 的 Edit profile 表单对话框 | PASS | 写了标题的表单对话框显示「Edit profile」，`aria-labelledby` 指向标题；375 宽下面板 19 到 356px，标题不折行，页面没有横向溢出 |
 | 原生单选 Select 缺省占位 | PASS | `/` 的 plan、`/events` 的 choice、`/components` 的 frozen_status 首项都是空值的「Not selected」 |
-| 不写标题的表单对话框取按钮文字 | UNKNOWN | 两个示例的对话框都自带标题，没有可达页面，由 `plugins/livecell/sdui/src/actions/tests/modal.rs` 在 en 与 zh-CN 下核对，见 [KNOWN-ISSUES](../KNOWN-ISSUES.md#sdui-default-confirm-headings-browser) |
+| 不写标题的表单对话框取按钮文字 | UNKNOWN | 两个示例的对话框都自带标题，没有可达页面，由 `plugins/livecell/sdui/src/actions/tests/modal.rs` 在 en 与 zh-CN 下核对，见 [KNOWN-ISSUES](../KNOWN-ISSUES.md#goal-backlog-pending-record) |
 
 ## 未运行
 
 | 项 | 状态 | 原因 |
 | --- | --- | --- |
 | `cargo xtask verify-all --only readme-consumer` | UNKNOWN | 本轮 HEAD 未推送，推送后由主会话补跑，见 [KNOWN-ISSUES](../KNOWN-ISSUES.md#release-and-verify-all) |
-| 不写标题的表单对话框的浏览器走查 | UNKNOWN | 示例没有可达页面，见「界面走查」与 [KNOWN-ISSUES](../KNOWN-ISSUES.md#sdui-default-confirm-headings-browser) |
+| 不写标题的表单对话框的浏览器走查 | UNKNOWN | 示例没有可达页面，见「界面走查」与 [KNOWN-ISSUES](../KNOWN-ISSUES.md#goal-backlog-pending-record) |
 | livecell-foundation 的中文走查 | SKIP | 示例只有英文 |
 | `cargo xtask release --only deploy-template` | SKIP | 本批没有改 deploy、示例二进制名与 `Cargo.lock` |
 | mysql 上的 resident-sql | UNKNOWN | 只由 `stat_remote.rs` 的测试地址改动触发，只跑了第一个后端，登记在 [KNOWN-ISSUES](../KNOWN-ISSUES.md#first-backend-rounds) |
