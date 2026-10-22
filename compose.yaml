@@ -2,6 +2,7 @@ name: kxed-test
 
 include:
   - compose.tools.yaml
+  - compose.replica.yaml
 
 configs:
   pg-databases:

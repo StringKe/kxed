@@ -196,6 +196,7 @@ impl Plugin for SeaOrmPlugin {
                 process_local,
             })
             .and_then(|_| ctx.provide(self.named.state()))
+            .and_then(|_| crate::replica::install(&ctx, &config))
             .and_then(|_| ctx.provide(connection.clone()))
             .and_then(|connection| self.provide_registered(&ctx, connection));
         let connection = match provided {

@@ -160,6 +160,24 @@ async fn refresh_report(ctx: AppCtx) -> Result<&'static str, AppErr> {
 
 具名连接与主连接一样没有进程内状态，N 个进程各自建池，连接数按进程数相乘。
 
+### 读写分离
+
+只读副本配成一个具名连接，再用 `database.read_connection` 指向它，只读查询改用 `ctx.read_db()?`：
+
+```toml
+[database]
+url = "postgres://app@primary/app"
+read_connection = "replica"
+
+[database.connections.replica]
+url = "postgres://app@replica/app"
+```
+
+- `ctx.read_db()?` 在配了 `read_connection` 时返回那个具名连接，没配时返回主库，代码不随部署改。名字不在 `database.connections` 里时 `config check` 与启动都以配置错误拒绝。
+- sticky 只在一个 HTTP 请求之内：同一请求里调用过 `ctx.db()`（含 `ctx.transaction`）之后，`read_db` 返回主库，刚写入的行不会因复制延迟读不到；下一个请求重新取副本。Task、Cron、命令与 WebSocket 连接任务不在请求作用域里，`read_db` 总是副本，写后要立即读到时直接用 `ctx.db()?`。
+- 不做查询自动分流：`ctx.db()?` 上的读照样走主库，只有显式调用 `read_db` 的查询走副本。副本落后于主库，读到的是复制延迟之前的数据。
+- 副本与其他具名连接一样建池、探测与关池，不可用时不影响 readiness，用到它的请求得到 503 `database_unavailable`。
+
 ## 连接句柄
 
 本 crate 收连接的公开入口都收 `&impl AsConnection`：`PaginateJson` 的三个方法、`#[tenant]` 与 `#[lock_version]` 生成的方法、`TenantInsert`、`TenantInsertMany` 与 `TenantUpdateMany` 的执行方法、`tenant::*_in`、`lock_version::update_checked`、`audit::soft_delete` 等三个批量函数与 `audit::add_columns`、`dialect`、`schema_current`、`lock_for_ddl`、`fence::FencedTable` 的 `claim` 与 `commit`，以及 `testing` 的 `FactoryBuilder::create` 与 `create_one`。`AsConnection` 由 `DatabaseConnection`、`DatabaseTransaction`、迁移里 `manager.get_connection()` 给出的连接与它们的 `Arc` 实现，`ctx.db()?`、`ctx.db_of(name)?` 返回的 `Arc` 与事务闭包里的 `txn` 直接写 `&db`、`&txn`。

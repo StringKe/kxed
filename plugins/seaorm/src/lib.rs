@@ -31,6 +31,7 @@ mod plugin;
 mod query_metrics;
 mod relative;
 mod release;
+mod replica;
 mod seed;
 mod startup_schema;
 pub mod tenant;

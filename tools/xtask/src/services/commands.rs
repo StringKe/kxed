@@ -30,6 +30,8 @@ const WEBHOOK_REPLAY_NEXTEST: &str = "nextest run --locked -p kxed --all-feature
 const CLI_EXCLUSIVE_REDIS_TEST: &str =
     "test --locked -p kxed --all-features --test cli_exclusive_redis -- --ignored --test-threads=1";
 const TASK_KV_UP: &str = "compose --profile task up --detach --wait task-redis task-valkey";
+/// 主从只在匿名卷里，每轮重建拿到刚做完基础备份的副本。
+const SEAORM_REPLICA_COMPOSE: &str = "compose --profile replica up --detach --wait --force-recreate --renew-anon-volumes pg-primary pg-replica";
 
 #[derive(Debug, PartialEq)]
 pub(super) struct Step {
@@ -96,6 +98,10 @@ pub(super) fn steps(name: &str, target: Target) -> Vec<Step> {
             let features = if sql == Sql::Pg { "--features postgres,migration,testing" } else { "--no-default-features --features mysql,migration,testing" };
             vec![cargo(&format!("test --locked -p kxed-plugin-seaorm {features} --lib --test audit --test tenant -- --ignored"))]
         }
+        ("seaorm-replica", _) => vec![
+            step("docker", SEAORM_REPLICA_COMPOSE),
+            cargo("test --locked -p kxed-plugin-seaorm --features postgres --test read_replica -- --ignored"),
+        ],
         ("auth-sql-pause", _) => vec![cargo("test --locked -p kxed-plugin-auth --all-features --test outage_sql paused:: -- --ignored")],
         ("auth-sql-blackhole", _) => vec![cargo("test --locked -p kxed-plugin-auth --all-features --test outage_sql blackholed:: -- --ignored")],
         ("auth", _) => vec![cargo("test --locked -p kxed-plugin-auth --all-features --lib -- --ignored")],
@@ -169,6 +175,10 @@ pub(super) fn teardown(name: &str, target: Target) -> Vec<Step> {
         ("redis-sentinel", _) => vec![step(
             "docker",
             &format!("compose --profile redis-sentinel stop {REDIS_SENTINEL_NODES}"),
+        )],
+        ("seaorm-replica", _) => vec![step(
+            "docker",
+            "compose --profile replica stop pg-primary pg-replica",
         )],
         // 中断用例被 nextest 超时杀掉时 Drop 不执行，容器会停在 stopped；对运行中的容器 docker start 没有副作用。
         ("event-durable", Target::Sql(Sql::Pg)) => vec![step("docker", "start kxed-test-pg")],

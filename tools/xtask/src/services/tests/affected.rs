@@ -51,6 +51,7 @@ fn markdown_selects_nothing_and_shared_paths_select_every_round() {
             "task-sql-blackhole",
             "resident-sql",
             "seaorm",
+            "seaorm-replica",
             "auth",
             "auth-sql-pause",
             "auth-sql-blackhole",

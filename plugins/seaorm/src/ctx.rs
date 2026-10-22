@@ -1,4 +1,4 @@
-use crate::{DatabaseCapability, NamedConnections, SqlDialect};
+use crate::{DatabaseCapability, DatabaseConfig, NamedConnections, SqlDialect};
 use kxed_core::{AppCtx, AppErr};
 use sea_orm::{DatabaseConnection, DatabaseTransaction};
 use std::future::Future;
@@ -10,6 +10,10 @@ pub trait AppCtxDatabase {
 
     /// `database.connections.<name>` 的连接池；名字没有配置时 500 `database_connection_missing`。
     fn db_of(&self, name: &str) -> Result<Arc<DatabaseConnection>, AppErr>;
+
+    /// 只读查询用的连接池：配了 `database.read_connection` 时是那个具名连接，否则是主库；
+    /// 同一个 HTTP 请求里调用过 `ctx.db()`（含 `ctx.transaction`）之后回到主库，不在请求里时不回。
+    fn read_db(&self) -> Result<Arc<DatabaseConnection>, AppErr>;
 
     /// 启动时检测到的主库方言；TiDB 与 MySQL 同协议，只有这里能区分。
     fn db_dialect(&self) -> Result<SqlDialect, AppErr>;
@@ -44,12 +48,23 @@ pub trait AppCtxDatabase {
 impl<C: AsRef<AppCtx> + ?Sized> AppCtxDatabase for C {
     #[track_caller]
     fn db(&self) -> Result<Arc<DatabaseConnection>, AppErr> {
+        crate::replica::mark_primary_used();
         self.as_ref().require_state::<DatabaseConnection>()
     }
 
     #[track_caller]
     fn db_of(&self, name: &str) -> Result<Arc<DatabaseConnection>, AppErr> {
         self.as_ref().require_state::<NamedConnections>()?.get(name)
+    }
+
+    #[track_caller]
+    fn read_db(&self) -> Result<Arc<DatabaseConnection>, AppErr> {
+        let config = self.as_ref().config::<DatabaseConfig>();
+        let config = config.map_err(AppErr::internal)?;
+        match &config.read_connection {
+            Some(name) if !crate::replica::primary_used() => self.db_of(name),
+            _ => self.db(),
+        }
     }
 
     #[track_caller]

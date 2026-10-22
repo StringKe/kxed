@@ -58,6 +58,8 @@ pub struct DatabaseConfig {
     /// `database.connections.<name>`：随 plugin 一起建池、检查与关池的其他数据库，`ctx.db_of(name)` 取用。
     #[serde(default)]
     pub connections: BTreeMap<String, NamedConnection>,
+    /// `ctx.read_db()` 取的具名连接，必须是 `connections` 里的名字；不设时 `read_db` 就是主库。
+    pub read_connection: Option<String>,
 }
 
 /// 慢语句日志的级别，日志 target 是 `sqlx::query`。
@@ -136,7 +138,8 @@ impl ConfigSection for DatabaseConfig {
             "slow_statement_threshold": "0s",
             "slow_statement_level": "warn",
             "sqlite_journal_mode": null,
-            "connections": {}
+            "connections": {},
+            "read_connection": null
         })
     }
 

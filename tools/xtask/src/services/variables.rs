@@ -74,6 +74,14 @@ fn sql_url(sql: Sql, secrets: &Secrets, database: &str) -> String {
     }
 }
 
+/// 与 `compose.yaml` 的 `replica` profile 对应：主库 25433，流复制副本 25434。
+fn replica_pair(secrets: &Secrets, port: u16) -> String {
+    format!(
+        "postgres://kxed:{}@127.0.0.1:{port}/kxed_replica_test",
+        secrets.pg
+    )
+}
+
 fn redis_url(secrets: &Secrets) -> String {
     format!("redis://:{}@127.0.0.1:25379/0", secrets.redis)
 }
@@ -143,6 +151,14 @@ pub(super) fn variables(round: &Round, secrets: &Secrets) -> Vec<(&'static str, 
         ("KXED_TEST_NOTIFY_DATABASE_URL", sql("kxed_task_test")),
         ("KXED_TEST_SEAORM_DATABASE_URL", sql("kxed_seaorm_test")),
         ("KXED_TEST_SEAORM_DIALECT", dialect.into()),
+        (
+            "KXED_TEST_SEAORM_PRIMARY_URL",
+            replica_pair(secrets, 25_433),
+        ),
+        (
+            "KXED_TEST_SEAORM_REPLICA_URL",
+            replica_pair(secrets, 25_434),
+        ),
         ("KXED_TEST_AUTH_DATABASE_URL", sql("kxed_auth_test")),
         (
             "KXED_TEST_PLUGIN_STACK_DATABASE_URL",

@@ -35,6 +35,7 @@ impl DatabaseConfig {
             require_writable: entry.require_writable,
             sqlite_journal_mode: entry.sqlite_journal_mode,
             connections: BTreeMap::new(),
+            read_connection: None,
             ..*self
         })
     }
@@ -59,5 +60,10 @@ pub(super) fn validate(config: &DatabaseConfig) -> Result<(), ConfigError> {
                 .map_err(|error| section_error(format!("connections.{name}: {error}")))?;
         }
     }
-    Ok(())
+    match &config.read_connection {
+        Some(name) if !config.connections.contains_key(name) => Err(section_error(format!(
+            "read_connection `{name}` is not a connection under database.connections"
+        ))),
+        _ => Ok(()),
+    }
 }

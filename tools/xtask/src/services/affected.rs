@@ -40,6 +40,7 @@ pub(super) const TRIGGERS: &[(&str, &[&str])] = &[
         ],
     ),
     ("seaorm", &[SEAORM, SQLX]),
+    ("seaorm-replica", &[SEAORM, SQLX, "compose.replica.yaml"]),
     ("auth", &["plugins/auth/", SESSION, SEAORM, SQLX]),
     ("auth-sql-pause", &["plugins/auth/", SEAORM, SQLX]),
     ("auth-sql-blackhole", &["plugins/auth/", SEAORM, SQLX]),

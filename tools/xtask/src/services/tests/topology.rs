@@ -62,3 +62,47 @@ fn topology_rounds_rebuild_their_profile_before_running_only_their_cases() {
         "shared services are stopped by verify-all"
     );
 }
+
+/// 主从对每轮重建、跑完停掉，只跑读连接用例，`--sql pg` 带上它，MySQL 系没有这一轮。
+#[test]
+fn the_replica_round_rebuilds_the_pair_and_runs_only_the_read_connection_cases() {
+    let pg = Target::Sql(Sql::Pg);
+    assert_eq!(
+        planned(&["--only", "seaorm-replica"]).unwrap(),
+        [("seaorm-replica", "pg")]
+    );
+    assert!(planned(&["--sql", "pg"])
+        .unwrap()
+        .contains(&("seaorm-replica", "pg")));
+    assert!(!planned(&["--sql", "mysql"])
+        .unwrap()
+        .iter()
+        .any(|(name, _)| *name == "seaorm-replica"));
+    let steps = steps("seaorm-replica", pg);
+    let started: Vec<_> = steps[0]
+        .args
+        .iter()
+        .skip_while(|arg| *arg != "--renew-anon-volumes")
+        .skip(1)
+        .collect();
+    assert_eq!(started, ["pg-primary", "pg-replica"]);
+    let test = steps.last().unwrap();
+    for arg in [
+        "--features",
+        "postgres",
+        "--test",
+        "read_replica",
+        "--ignored",
+    ] {
+        assert!(
+            test.args.iter().any(|value| value == arg),
+            "{arg}: {test:?}"
+        );
+    }
+    let stop = &teardown("seaorm-replica", pg)[0];
+    assert_eq!(
+        stop.args[4..].iter().collect::<Vec<_>>(),
+        started,
+        "the round stops the pair it started"
+    );
+}
