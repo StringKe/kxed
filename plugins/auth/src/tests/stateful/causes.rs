@@ -70,7 +70,7 @@ fn capture() -> Capture {
 }
 
 impl Capture {
-    /// 每条 `authentication unavailable` 日志的 (cause, detail)。
+    /// 每条 `authentication unavailable` 日志的 (cause, error)。
     fn causes(&self) -> Vec<(String, Option<String>)> {
         let events = self.logs.0.lock().unwrap();
         events
@@ -80,7 +80,7 @@ impl Capture {
             })
             .map(|fields| {
                 assert_eq!(fields["level"], "WARN", "{fields:?}");
-                (fields["reason"].clone(), fields.get("detail").cloned())
+                (fields["reason"].clone(), fields.get("error").cloned())
             })
             .collect()
     }
