@@ -160,3 +160,39 @@ fn the_patch_readme_is_optional() {
     let tracked = Tracked::new(Vec::new());
     assert!(run(directory.path(), &tracked).unwrap().is_empty());
 }
+
+fn glossary_row_failure(line: usize, length: usize) -> String {
+    format!("docs/GLOSSARY.md:{line}: a glossary row of {length} characters, link targets included; keep rows within {LIMIT} by leaving signatures, status codes and flows to the linked document")
+}
+
+#[test]
+fn a_glossary_row_counts_its_source_characters_and_other_documents_are_exempt() {
+    let header = "| 术语 | 定义 | 主文档 |\n| --- | --- | --- |\n";
+    let within = format!(
+        "{header}| 术语 | 定义`{}` | [SPEC](SPEC.md) |\n",
+        "a".repeat(LIMIT - 31)
+    );
+    assert!(check("docs/GLOSSARY.md", &within).is_empty());
+    let over = format!(
+        "{header}| 术语 | 定义`{}` | [SPEC](SPEC.md) |\n",
+        "a".repeat(LIMIT - 30)
+    );
+    assert_eq!(
+        check("docs/GLOSSARY.md", &over),
+        [glossary_row_failure(3, LIMIT + 1)]
+    );
+    assert!(check("docs/SPEC.md", &over).is_empty());
+}
+
+#[test]
+fn glossary_rows_are_counted_one_by_one_across_tables() {
+    let long = prose(LIMIT + 1);
+    let source = format!("| 术语 | 定义 |\n| --- | --- |\n| 甲 | {} |\n| 乙 | {long} |\n\n文字\n\n| 名字 | 内容 |\n| --- | --- |\n| 丙 | {} |\n", prose(10), prose(10));
+    assert_eq!(
+        check("docs/GLOSSARY.md", &source),
+        [
+            cell_failure("docs/GLOSSARY.md", 4, LIMIT + 1),
+            glossary_row_failure(4, LIMIT + 9)
+        ]
+    );
+}

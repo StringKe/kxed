@@ -1,7 +1,8 @@
 //! 合同文档与各目录 README 的单个段落有上限：一段里写进十几条规则时，读者找不到要的那一条，别的文档也没法只链接其中一条。
 //! 段落与列表项数字母、数字与汉字，行内代码计入：合同文本大半是行内代码，不计就管不住千字段落。
-//! 表格单元只数散文，单元里的行内代码是别的规则逐名核对的清单；链接地址、代码块与标题都不计。
+//! 表格单元只数散文，单元里的行内代码是别的规则逐名核对的清单；链接地址、代码块与标题都不计。术语表另按整行源码字符数限制，条目只留定义和主文档链接。
 
+use super::changelog_names::GLOSSARY;
 use super::markdown::{line_of, options};
 use super::{patch_markers, patch_retirement, read, Tracked};
 use anyhow::Result;
@@ -111,7 +112,27 @@ fn units(source: &str) -> Vec<Unit> {
     found
 }
 
+/// 表格行源码的字符数（标点、行内代码与链接地址都计入）与行号。
+fn rows(source: &str) -> Vec<(usize, usize)> {
+    Parser::new_ext(source, options())
+        .into_offset_iter()
+        .filter(|(event, _)| matches!(event, Event::Start(Tag::TableRow)))
+        .map(|(_, range)| {
+            (
+                line_of(source, range.start),
+                source[range].trim_end().chars().count(),
+            )
+        })
+        .collect()
+}
+
 pub(super) fn check(document: &str, source: &str) -> Vec<String> {
+    let glossary_rows = (document == GLOSSARY)
+        .then(|| rows(source))
+        .into_iter()
+        .flatten()
+        .filter(|(_, length)| *length > LIMIT)
+        .map(|(line, length)| format!("{document}:{line}: a glossary row of {length} characters, link targets included; keep rows within {LIMIT} by leaving signatures, status codes and flows to the linked document"));
     units(source)
         .into_iter()
         .filter_map(|unit| {
@@ -122,6 +143,7 @@ pub(super) fn check(document: &str, source: &str) -> Vec<String> {
                 (length > LIMIT).then(|| format!("{document}:{line}: a paragraph of {length} characters, inline code included; keep paragraphs within {LIMIT} by splitting it into list items, a table or shorter paragraphs"))
             }
         })
+        .chain(glossary_rows)
         .collect()
 }
 
