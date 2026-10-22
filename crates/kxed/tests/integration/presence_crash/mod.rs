@@ -1,5 +1,8 @@
-//! 两个真实进程组网后 SIGKILL 其中一个：存活进程上的 presence topic 订阅者收到崩溃进程名下成员的
-//! `presence_diff` 离开，`topic_presence` 的成员表随之移除它。子进程是本测试 binary 的 `node` 用例。
+//! 真实进程组网后 SIGKILL 其中一个：其余每个进程上的 presence topic 订阅者各收到一次崩溃进程名下成员的
+//! `presence_diff` 离开，`topic_presence` 随之移除它。
+//! 子进程是本测试 binary 的 `node` 用例。
+
+mod departure;
 
 use futures_util::StreamExt;
 use kxed::app::AddrFile;
@@ -11,6 +14,7 @@ use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::Duration;
+use tokio::time::Instant;
 use tokio_tungstenite::tungstenite::Message;
 
 type Socket =
@@ -121,17 +125,20 @@ impl Node {
     }
 }
 
+fn storage(directory: &Path) -> String {
+    format!(
+        "sqlite://{}?mode=rwc",
+        directory.join("tasks.sqlite").display()
+    )
+}
+
 async fn spawn(directory: &Path, name: &str, seed: Option<SocketAddr>) -> Node {
     let addr_file = directory.join(format!("{name}.addr"));
     let output = std::fs::File::create(directory.join(format!("{name}.out"))).expect("node output");
-    let storage = format!(
-        "sqlite://{}?mode=rwc",
-        directory.join("tasks.sqlite").display()
-    );
     let mut command = Command::new(std::env::current_exe().expect("test executable"));
     command
         .args(["--exact", NODE, "--ignored", "--nocapture"])
-        .env(STORAGE_ENV, storage)
+        .env(STORAGE_ENV, storage(directory))
         .env(ADDR_ENV, &addr_file)
         .env(NAME_ENV, name)
         .env(crate::support::CLUSTER_ENV, crate::support::cluster_id())
@@ -178,27 +185,27 @@ async fn get_text(addr: SocketAddr, path: &str) -> String {
     response.text().await.expect("body")
 }
 
-/// 等到节点的 membership 看到 `expected` 个存活节点。
-async fn wait_live_nodes(node: &Node, expected: u64) {
+/// 等到节点的 membership 看到 `expected` 个存活节点，返回观察到的时刻；它不早于 membership 实际变化的时刻。
+async fn wait_live_nodes(node: &Node, expected: u64) -> Instant {
     let line = format!("kxed_fabric_live_nodes {expected}");
     let mut last = String::new();
     let seen = tokio::time::timeout(EVENT_LIMIT, async {
         loop {
             last = get_text(node.http(), "/metrics").await;
             if last.lines().any(|metric| metric.trim() == line) {
-                return;
+                return Instant::now();
             }
             tokio::time::sleep(POLL).await;
         }
     })
     .await;
-    if seen.is_err() {
+    seen.unwrap_or_else(|_| {
         let observed: Vec<_> = last
             .lines()
             .filter(|metric| metric.starts_with("kxed_fabric_live_nodes"))
             .collect();
         panic!("expected `{line}`, last saw {observed:?}");
-    }
+    })
 }
 
 async fn connect(node: &Node, path: &str) -> Socket {
@@ -232,36 +239,11 @@ async fn next_json(socket: &mut Socket) -> Value {
     serde_json::from_str(&next_text(socket).await).expect("JSON frame")
 }
 
-fn change(kind: &str) -> Value {
-    let member = json!([{"id": "crashed", "info": {"name": "crashed"}}]);
+fn change(kind: &str, name: &str) -> Value {
+    let member = json!([{"id": name, "info": {"name": name}}]);
     let (joins, leaves) = match kind {
         "joined" => (member, json!([])),
         _ => (json!([]), member),
     };
     json!({"type": "presence_diff", "topic": ROOM, "joins": joins, "leaves": leaves})
-}
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn a_sigkilled_process_leaves_presence_on_the_surviving_process() {
-    let directory = tempfile::tempdir().expect("tempdir");
-    let survivor = spawn(directory.path(), "survivor", None).await;
-    let crashed = spawn(directory.path(), "crashed", survivor.addrs.fabric_gossip).await;
-    wait_live_nodes(&survivor, 2).await;
-    wait_live_nodes(&crashed, 2).await;
-
-    let mut observer = connect(&survivor, "/watch").await;
-    until_text(&mut observer, "watching").await;
-    let mut tracker = connect(&crashed, "/track").await;
-    until_text(&mut tracker, "tracked").await;
-    assert_eq!(next_json(&mut observer).await, change("joined"));
-    assert_eq!(
-        get_text(survivor.http(), "/members").await,
-        r#"crashed={"name":"crashed"}"#
-    );
-
-    // SIGKILL 不撤销跟踪也不宣告 Departing，存活进程只能等 membership 判死后移除这名成员。
-    drop(crashed);
-    assert_eq!(next_json(&mut observer).await, change("left"));
-    assert_eq!(get_text(survivor.http(), "/members").await, "");
-    drop(tracker);
 }
