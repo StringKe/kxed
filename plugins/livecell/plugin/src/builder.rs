@@ -187,18 +187,23 @@ mod tests {
             .iter()
             .map(|route| (route.path.as_str(), route.kind))
             .collect();
-        assert_eq!(
-            paths,
-            [
-                ("/live", RouteKind::Ws),
-                ("/live", RouteKind::Http),
-                ("/live/upload", RouteKind::Http),
-                ("/live/locale", RouteKind::Http),
-                ("/live/runtime.js", RouteKind::Http),
-                ("/live/style.css", RouteKind::Http),
-                ("/live/assets/{*asset}", RouteKind::Http),
-            ]
-        );
+        let mut expected = vec![
+            ("/live", RouteKind::Ws),
+            ("/live", RouteKind::Http),
+            ("/live/upload", RouteKind::Http),
+            ("/live/locale", RouteKind::Http),
+            ("/live/runtime.js", RouteKind::Http),
+            ("/live/style.css", RouteKind::Http),
+            ("/live/assets/{*asset}", RouteKind::Http),
+        ];
+        // 直传端点随 feature 编入即挂上，与是否调用 `with_object_store_uploads()` 无关：没有存储时它们回 500。
+        if cfg!(feature = "object-store") {
+            expected.extend([
+                ("/live/upload/direct", RouteKind::Http),
+                ("/live/upload/direct/complete", RouteKind::Http),
+            ]);
+        }
+        assert_eq!(paths, expected);
         assert_eq!(routes[1].methods[1].as_str(), "QUERY");
     }
 }
