@@ -103,7 +103,7 @@ Cron 侧另有九项：`cron_schedules`、`cron_occurrences`、`cron_scan_limit`
 
 重试策略只有两档。`RetryPolicy::fixed(max_attempts, backoff)` 与 `exponential` 只重试 `NotExecuted`；再加 `.idempotent()`（`#[task(retry = "at_least_once")]` 即 `RetryPolicy::at_least_once()`）后结果未知的 `Indeterminate` 也重试，handler 可能因此对同一条记录运行多次，外部副作用用 `TaskCtx::delivery_key()` 去重。提交不要求幂等键。持久任务在目标停机或不可达时先交还记录给其他进程，同一 attempt 连续交还 8 次后再按上表收尾。远端执行回来的业务错误由协调者用本地同名声明判定。`TaskFailure::business_error()` 对 `Business`、`RetryExhausted`、`Map` 与 `Reduce` 都返回 handler 的业务错误，调用方不必分别匹配。`TaskFailure::Unreadable` 表示存储里的记录无法被当前版本解释，见 [STORAGE.md](STORAGE.md)。
 
-重试等待在 backoff 之上叠加最多 25% 的延后抖动，熵源是 TaskId 与尝试序号（子任务用其派生的 TaskId）：同一批同时失败的任务不会在同一时刻重试，同一任务的节奏可复现，抖动只延后不提前，等待仍受 root deadline 约束。`RetryPolicy::exponential(max_attempts, initial)` 的第 n 次重试前等待 `initial × 2^(n-1)`，封顶 1 小时，再叠加同样的抖动。
+重试等待在 backoff 之上叠加最多 25% 的延后抖动，熵源是 TaskId 与尝试序号（子任务用其派生的 TaskId）：同一批同时失败的任务不会在同一时刻重试，同一任务的节奏可复现，抖动只延后不提前，等待仍受 root deadline 约束。`RetryPolicy::exponential(max_attempts, initial)` 的第 n 次重试前等待 `initial × 2^(n-1)`，封顶 1 小时，再叠加同样的抖动。`RetryPolicy::steps(max_attempts, &[..])` 的第 n 次重试前等待表的第 n 项，表用完后一直取最后一项，表 1 到 16 项、每项封顶 1 小时；退避表随记录写进执行信封（格式 6），子任务沿用 root 的策略。
 
 后台领取、续租、检查点、结算、清理与 Cron 扫描把 `Overloaded` 与 `Unavailable` 同样当作瞬时错误，按存储重试间隔退避。
 
@@ -304,6 +304,6 @@ cursor 落后不止一个 instant 时按缺省的 `CronMisfire::Latest` 合并�
 
 `cron list` 按计划 id 分页（`--limit` 缺省 64、最大 256），全部声明的计划合在一页里，后面确有计划时结果才带 `next`，用 `--after <next>` 接着读。存储里有、本 binary 已经没有声明的计划（声明被删除或改了版本）同表列出，`status` 列是 `undeclared`，其余是 `declared`；它们在这里不会触发，`cron run` 对它们报 `SchemaMismatch`。SQL 后端一条查询取全局前 `limit` 条，Redis/Valkey 读跨声明的 id 索引，两者都列遗留计划；Redis/Valkey 上早于这个索引写入、声明已删除的计划不在索引里，列不出来，见 [REDIS.md](REDIS.md)。`--task` 收声明名、别名或遗留计划存下的名字：声明名与别名列这个声明在主名与各别名下存下的计划，task 列写主名；遗留名列存储里这个名字的计划。代码里同一页由 `TaskService::cron_schedule_page(task, after, limit)` 返回。`cron run` 的实参是计划 id 时只读那一条计划；写 `<task>/<name>` 时只翻该 Task 的计划，`<task>` 也可以是遗留名；裸名字翻全部计划，只认有声明的那些。跨声明的读取受 `tasks.storage.startup_timeout` 约束，与 `stat` 的 Cron 一段相同。
 
-执行面在 `src/runtime/`（内存队列、worker、图协调）与 `src/durable/`（存储领取、租约、结算、时钟观测，结算时接纳的钩子与后继在 `followers.rs`）；存储协议与后端在 `src/storage/`；错误类型与分类在 `src/error/`；重试策略在 `src/options/retry.rs`。
+执行面在 `src/runtime/`（内存队列、worker、图协调）与 `src/durable/`（存储领取、租约、结算、时钟观测，结算时接纳的钩子与后继在 `followers.rs`）；存储协议与后端在 `src/storage/`；错误类型与分类在 `src/error/`；重试策略在 `src/options/retry/`。
 
 完整合同见仓库 `docs/SPEC.md` 的 Task 章节。API 文档在本地用 `cargo doc --locked -p kxed-task --open` 生成。

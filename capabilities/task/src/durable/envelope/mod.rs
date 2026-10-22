@@ -12,7 +12,11 @@ mod tests;
 
 pub(crate) use previous::PREVIOUS_ENVELOPE_FORMAT;
 
+/// 退避表至多 16 项，每项是 postcard 的秒与纳秒两个 varint，至多 15 字节，另加 1 字节项数。
+const MAX_RETRY_STEPS_BYTES: usize = 1 + 16 * 15;
+
 pub(crate) const MAX_ENVELOPE_OVERHEAD: usize = 128
+    + MAX_RETRY_STEPS_BYTES
     + crate::MAX_AFFINITY_NAMESPACE_BYTES
     + crate::MAX_AFFINITY_KEY_BYTES
     + crate::MAX_IDEMPOTENCY_KEY_BYTES
@@ -52,7 +56,7 @@ pub(crate) struct Envelope {
 
 /// runtime 执行信封的格式，是记录输入的第一个字节。本版本还读得懂前一个格式，写回时升到本格式；
 /// 前一个版本读不懂本格式，所以新旧值不同的两个 binary 不能混跑，须整批替换。
-pub const ENVELOPE_FORMAT: u8 = 5;
+pub const ENVELOPE_FORMAT: u8 = 6;
 
 /// 本版本读得懂的信封格式，`foreign_format` 与 `task list --foreign-format` 按它判断。
 pub(crate) const READABLE_ENVELOPE_FORMATS: &[u8] = &[PREVIOUS_ENVELOPE_FORMAT, ENVELOPE_FORMAT];

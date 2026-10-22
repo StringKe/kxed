@@ -214,7 +214,7 @@ impl TaskOptions {
         if !(1..=MAX_RETRY_ATTEMPTS).contains(&retry.max_attempts) {
             return Err(TaskOptionsError::InvalidRetryAttempts);
         }
-        if retry.backoff > MAX_RETRY_BACKOFF {
+        if retry.longest_backoff() > MAX_RETRY_BACKOFF {
             return Err(TaskOptionsError::RetryBackoffTooLarge);
         }
         if retry

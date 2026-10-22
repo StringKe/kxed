@@ -1,70 +1,25 @@
 use super::{Envelope, ENVELOPE_FORMAT};
-use crate::durable::followers::Followers;
-use crate::{IdempotencyKey, RetryPolicy, TaskAffinity, TaskMode, TaskOrigin};
-use bytes::Bytes;
-use std::time::SystemTime;
 
-/// 前一个信封格式：比本格式少末尾的提交方 request id，其余字段与次序相同。
-pub(crate) const PREVIOUS_ENVELOPE_FORMAT: u8 = 4;
+/// 前一个信封格式：字段与次序同本格式，只是重试策略不会带 `RetryPolicy::steps` 的退避表，
+/// 而没有退避表的策略两种格式写出的字节相同，所以按本格式的结构读出。
+pub(crate) const PREVIOUS_ENVELOPE_FORMAT: u8 = 5;
 
-#[derive(serde::Serialize, serde::Deserialize)]
-struct PreviousEnvelope {
-    format: u8,
-    mode: TaskMode,
-    payload: Bytes,
-    origin: TaskOrigin,
-    deadline: Option<SystemTime>,
-    retry: RetryPolicy,
-    idempotency_key: Option<IdempotencyKey>,
-    affinity: Option<TaskAffinity>,
-    result_limit: usize,
-    attempt: u32,
-    started: bool,
-    handoffs: u8,
-    followers: Followers,
-}
-
-/// 读出后按本格式持有：缺的 request id 取 `None`，下一次检查点或结算写回本格式。
+/// 读出后按本格式持有，下一次检查点或结算写回本格式。
 pub(super) fn decode(bytes: &[u8]) -> Option<Envelope> {
-    let record: PreviousEnvelope = crate::codec::decode_bounded(bytes).ok()?;
-    if record.format != PREVIOUS_ENVELOPE_FORMAT {
+    let mut envelope: Envelope = crate::codec::decode_bounded(bytes).ok()?;
+    if envelope.format != PREVIOUS_ENVELOPE_FORMAT || !envelope.retry.step_table().is_empty() {
         return None;
     }
-    Some(Envelope {
-        format: ENVELOPE_FORMAT,
-        mode: record.mode,
-        payload: record.payload,
-        origin: record.origin,
-        deadline: record.deadline,
-        retry: record.retry,
-        idempotency_key: record.idempotency_key,
-        affinity: record.affinity,
-        result_limit: record.result_limit,
-        attempt: record.attempt,
-        started: record.started,
-        handoffs: record.handoffs,
-        followers: record.followers,
-        request_id: None,
-    })
+    envelope.format = ENVELOPE_FORMAT;
+    Some(envelope)
 }
 
 #[cfg(any(test, feature = "fuzz"))]
-pub(super) fn encode(envelope: &Envelope) -> Bytes {
-    let record = PreviousEnvelope {
+pub(super) fn encode(envelope: &Envelope) -> bytes::Bytes {
+    let previous = Envelope {
         format: PREVIOUS_ENVELOPE_FORMAT,
-        mode: envelope.mode,
-        payload: envelope.payload.clone(),
-        origin: envelope.origin.clone(),
-        deadline: envelope.deadline,
-        retry: envelope.retry,
-        idempotency_key: envelope.idempotency_key.clone(),
-        affinity: envelope.affinity.clone(),
-        result_limit: envelope.result_limit,
-        attempt: envelope.attempt,
-        started: envelope.started,
-        handoffs: envelope.handoffs,
-        followers: envelope.followers.clone(),
+        ..envelope.clone()
     };
-    crate::codec::encode_bounded(&record, crate::storage::MAX_STORED_TASK_BYTES)
+    crate::codec::encode_bounded(&previous, crate::storage::MAX_STORED_TASK_BYTES)
         .expect("a valid envelope fits the previous format")
 }

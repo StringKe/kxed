@@ -27,22 +27,46 @@ fn a_truncated_or_unknown_format_record_is_corrupt() {
     }
 }
 
-/// 前一个格式的记录（例如升级前提交、升级后才到期的延迟 Task）直接读出，缺的 request id 取 `None`，写回时升到本格式。
+/// 前一个格式的记录（例如升级前提交、升级后才到期的延迟 Task）直接读出，写回时升到本格式。
 #[test]
 fn a_previous_format_record_is_read_and_rewritten_in_the_current_format() {
     let mut envelope = plain();
     envelope.attempt = 1;
-    envelope.request_id = None;
+    envelope.request_id = Some("req-7".into());
     let previous = envelope.encode_previous();
     assert_eq!(previous[0], PREVIOUS_ENVELOPE_FORMAT);
     assert_eq!(foreign_format(&previous), None);
     let decoded = Envelope::decode(&previous).unwrap();
-    assert_eq!((decoded.attempt, decoded.request_id.as_deref()), (1, None));
+    assert_eq!(
+        (decoded.attempt, decoded.request_id.as_deref()),
+        (1, Some("req-7"))
+    );
     assert_eq!(decoded.payload, envelope.payload);
     let rewritten = decoded.encode().unwrap();
     assert_eq!(rewritten[0], ENVELOPE_FORMAT);
     assert_eq!(rewritten, envelope.encode().unwrap());
     assert!(Envelope::decode(&previous[..previous.len() - 1]).is_err());
+}
+
+/// 退避表随本格式的信封落库读回；前一个格式写不出退避表，首字节是前一个格式却带着它的记录按损坏处理。
+#[test]
+fn retry_steps_survive_the_current_format_only() {
+    let steps = [Duration::from_secs(1), Duration::from_secs(30)];
+    let options = TaskOptions::default()
+        .with_max_result(1024)
+        .with_retry(crate::RetryPolicy::steps(4, &steps));
+    let origin = TaskOrigin::Instance(crate::InstanceTrigger::Now);
+    let envelope = Envelope::new(TaskMode::Normal, Bytes::new(), origin, None, &options);
+    let record = envelope.encode().unwrap();
+    let decoded = Envelope::decode(&record).unwrap();
+    assert_eq!(decoded.retry, crate::RetryPolicy::steps(4, &steps));
+    assert_eq!(decoded.retry.step_table(), steps);
+    let mut previous = record.to_vec();
+    previous[0] = PREVIOUS_ENVELOPE_FORMAT;
+    assert_eq!(
+        Envelope::decode(&previous).err(),
+        Some(TaskStoreError::CorruptRecord)
+    );
 }
 
 /// 请求里提交的信封带上 request id 并随记录读回；请求外与超长的 id 不记。

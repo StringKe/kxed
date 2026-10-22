@@ -15,7 +15,7 @@
 
 两类升级不能滚动，必须先停掉全部实例再启动新 binary：
 - 跨越不兼容 wire 变更（如 Fabric Hello version，见 [Fabric 传输](../docs/FABRIC-TRANSPORT.md)）：新旧 binary 之间建不成 session。
-- Task 执行信封格式（`kxed_task::storage::ENVELOPE_FORMAT`）变化：新旧 binary 能组成集群、`/readyz` 照常就绪，但旧 binary 读不懂新格式的 Task 记录，领到后不执行，租约到期再交给其他进程，混跑期间这些 Task 一直等待。新 binary 照常读前一个格式，升级前提交的延迟 Task 在升级后照常执行；隔了不止一个格式或回退时，读不懂的记录用 `task list --foreign-format` 列出、`task cancel --foreign-format` 结束。见 [UPGRADING 的 task-followers](../docs/UPGRADING.md#task-followers) 与 [task-envelope-request-id](../docs/UPGRADING.md#task-envelope-request-id)。
+- Task 执行信封格式（`kxed_task::storage::ENVELOPE_FORMAT`）变化：新旧 binary 能组成集群、`/readyz` 照常就绪，但旧 binary 读不懂新格式的 Task 记录，领到后不执行，租约到期再交给其他进程，混跑期间这些 Task 一直等待。新 binary 照常读前一个格式，升级前提交的延迟 Task 在升级后照常执行；隔了不止一个格式或回退时，读不懂的记录用 `task list --foreign-format` 列出、`task cancel --foreign-format` 结束。见 [UPGRADING 的 task-followers](../docs/UPGRADING.md#task-followers)、[task-envelope-request-id](../docs/UPGRADING.md#task-envelope-request-id) 与 [task-retry-steps](../docs/UPGRADING.md#task-retry-steps)。
 
 Kubernetes 的做法见 [Kubernetes](k8s/README.md) 的滚动策略一节。新旧版本混跑由 `cargo xtask upgrade-mix` 在本机 docker 上验证，它按两个 revision 的 `HELLO_VERSION` 与 `ENVELOPE_FORMAT` 选择逐台或整批替换。
 

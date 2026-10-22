@@ -178,7 +178,7 @@ Writing nothing means no retries (`RetryPolicy::none()`): the Task ends at its f
 | You want | Write | Error type check |
 |---|---|---|
 | A failure ends the Task | Nothing | None |
-| Basic tier: retry only failures that certainly did not run, with your own count and interval | `.retry(RetryPolicy::fixed(5, Duration::from_secs(1)))` or `RetryPolicy::exponential(..)` | None |
+| Basic tier: retry only failures that certainly did not run, with your own count and interval | `.retry(RetryPolicy::fixed(5, Duration::from_secs(1)))`, `RetryPolicy::exponential(..)`, or `RetryPolicy::steps(5, &[Duration::from_secs(1), Duration::from_secs(30)])` for one wait per retry (the last entry repeats once the table runs out) | None |
 | Idempotent tier: retry failures with an unknown result too, at most 10 runs in total, waiting 500ms × 2^(n-1) before retry n (0.5s, 1s up to 128s) plus up to 25% jitter | Declare `#[task(retry = "at_least_once")]` | The error type must implement `CallFailure` at compile time |
 | The same, for one submission only or with your own count and interval | `.retry(RetryPolicy::at_least_once())` at the submission point, or append `.idempotent()` to a basic-tier policy | Not checked; an error without `CallFailure` is always retried as unknown |
 | Move the Task to dead letters for a person once retries run out | Declare `#[task(dead_letter)]`; with only `.idempotent()` the Task ends as Failed and does not appear in dead letters | None |

@@ -178,7 +178,7 @@ async fn count_status(ctx: AppCtx, Path(id): Path<TaskId>) -> Result<Json<TaskSt
 | 想要 | 写法 | 错误类型的检查 |
 |---|---|---|
 | 失败就结束 | 什么都不写 | 无 |
-| 普通档：只重试确定没执行的失败，自定次数与间隔 | `.retry(RetryPolicy::fixed(5, Duration::from_secs(1)))` 或 `RetryPolicy::exponential(..)` | 无 |
+| 普通档：只重试确定没执行的失败，自定次数与间隔 | `.retry(RetryPolicy::fixed(5, Duration::from_secs(1)))`、`RetryPolicy::exponential(..)`，或逐次指定等待的 `RetryPolicy::steps(5, &[Duration::from_secs(1), Duration::from_secs(30)])`（表用完后一直取最后一项） | 无 |
 | idempotent 档：结果未知的失败也重试，共执行至多 10 次，第 n 次重试前等 500ms × 2^(n-1)（0.5s、1s 直到 128s），另加至多 25% 抖动 | 声明 `#[task(retry = "at_least_once")]` | 编译期要求错误类型实现 `CallFailure` |
 | 同上，只在某次提交时用，或自定次数与间隔 | 提交点 `.retry(RetryPolicy::at_least_once())`，或在普通档的策略上接 `.idempotent()` | 不检查，没有实现 `CallFailure` 的错误全部按结果未知重试 |
 | 重试用尽后进死信，留给人工处理 | 声明 `#[task(dead_letter)]`；只写 `.idempotent()` 时用尽后以 Failed 结束，死信里查不到 | 无 |

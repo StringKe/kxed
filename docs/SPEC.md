@@ -120,7 +120,7 @@ kxed 不是以下产品：
 | Task 推迟自己（Oban `snooze`） | 不做 | `run` 里条件还不满足时先 `ctx.submit(self.clone()).after(delay).await?` 再返回 `Ok`，新记录从第一次 attempt 计数；声明了唯一键的 Task 要写 `unique_until = "started"`，带幂等键提交的换一个键，否则新提交被原记录去重 |
 | 批量提交 Task（Rails `perform_all_later`） | 不做 `submit_all` | 要全成或全不成时在 SQL 存储所在的库上开一个事务，逐条 `ctx.submit(task).within(&txn).await?` 后提交；不要求原子时逐条 `ctx.submit(task).await?` |
 | Task 业务检查点续跑（Rails `ActiveJob::Continuable`） | 不做。Task 输入提交后不能改写 | 进度写进业务表，`run` 开头读进度从断点继续，每段做完更新一次；能拆成独立分片的工作用 Map Task |
-| 逐次退避表与 Cron 便捷构造（Laravel `$backoff` 数组、`dailyAt`） | 不做 | 退避用 `RetryPolicy::fixed(max_attempts, backoff)` 或 `RetryPolicy::exponential(max_attempts, initial)`；Cron 写六段表达式（秒、分、时、日、月、周），每天 9:30 是 `CronSchedule::parse("0 30 9 * * *")?`，见 [Cron 教程](guide/05-cron.md) |
+| 逐次退避表与 Cron 便捷构造（Laravel `$backoff` 数组、`dailyAt`） | 内置：`RetryPolicy::steps(max_attempts, &[..])` 第 n 次重试前等表的第 n 项，表用完后一直取最后一项，表 1 到 16 项、每项不超过 1 小时，越界在提交时报 `TaskOptionsError`；`CronSchedule::hourly_at(minute)`、`daily_at(hour, minute)`、`weekly_at(weekday, hour, minute)` 生成与手写六段表达式相同的计划（星期按 ISO 8601，1 是周一，7 是周日，按 UTC 解释），越界返回 `TriggerError::CronSyntax` | `RetryPolicy::steps(5, &[Duration::from_secs(1), Duration::from_secs(5), Duration::from_secs(30)])`，每天 9:30 是 `CronSchedule::daily_at(9, 30)?`；按时区触发与其他节奏写表达式，见 [Cron 教程](guide/05-cron.md#表达式) |
 | 缓存过期后先返回旧值、后台刷新（Laravel `Cache::flexible`） | 不做 | 重算代价高的值由 Cron 触发的 Task 在过期前用 `insert_with_ttl` 预热，读路径只 `get`，未命中时回到 `get_or_compute` |
 | 会话锁（Laravel `Route::block`） | 不做。同一 session 的并发请求各自读写，后写的覆盖先写的 | 需要串行修改的状态放进业务表，用行锁或乐观锁 `#[kxed::lock_version]`；防重复提交用上面分布式锁一行的 `insert_if_absent` 时间窗去重 |
 | 附件模型（Rails `has_one_attached`） | 不做 | 业务表存对象 key 与 `StoredFile::mime`：上传用 `FilePart::store` 写入，下发用 `download` 或 `inline`，删除行时在同一个 service 里删对象，见 [保存上传的文件](../plugins/object-store/README.md#保存上传的文件) |
@@ -1527,7 +1527,8 @@ MapReduce 复用 Map 的 mapping、Normal child、admission、routing、retry �
 | `RetryPolicy::none()` | 一次 attempt，不重试；声明与提交都不写时就是它 |
 | `RetryPolicy::fixed(max_attempts, backoff)` | 固定退避，普通档 |
 | `RetryPolicy::exponential(max_attempts, initial)` | 第 n 次重试前等待 `initial × 2^(n-1)`，封顶 1 小时，普通档 |
-| `.idempotent()` | 叠加在前两者上，切到幂等档；`is_idempotent()` 读出档位 |
+| `RetryPolicy::steps(max_attempts, &[..])` | 第 n 次重试前等待表的第 n 项，表用完后一直取最后一项；1 到 16 项，每项封顶 1 小时，普通档 |
+| `.idempotent()` | 叠加在前三者上，切到幂等档；`is_idempotent()` 读出档位 |
 | `RetryPolicy::at_least_once()` | `exponential(10, 500ms).idempotent()`，与 durable 投递同一策略 |
 | `.with_attempt_timeout(d)` | 单 attempt 期限 |
 

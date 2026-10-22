@@ -68,6 +68,8 @@ chat_heartbeats_total <n>
 
 A schedule can be written directly as a string, or passed as the result of `CronSchedule::parse(..)?`; the latter is needed only to set a catch-up or overlap policy. A wrong expression is reported with the same error by `config check` and at startup.
 
+A schedule at a fixed time needs no expression: `CronSchedule::hourly_at(15)?` fires at minute 15 of every hour, `daily_at(9, 30)?` every day at 9:30, and `weekly_at(1, 8, 0)?` every Monday at 8:00, with weekdays numbered as in ISO 8601, 1 for Monday and 7 for Sunday. The three are the same schedules as the hand-written `"0 15 * * * *"`, `"0 30 9 * * *"` and `"0 0 8 * * MON"`, read in UTC; a minute, hour or weekday out of range returns `TriggerError::CronSyntax`. To fire on local time, write the expression below with a time zone.
+
 Expressions accept 5, 6 or 7 fields. Five fields are `minute hour day month weekday`; six fields add seconds at the front; seven fields add the year at the end. `"0/5 * * * * *"` runs every 5 seconds.
 
 Five-field weekdays follow crontab numbering, where 0 and 7 are Sunday, so `"0 9 * * 1-5"` is 9:00 UTC on weekdays. To schedule in local time, prefix a zone, for example `"CRON_TZ=Asia/Shanghai 0 9 * * 1-5"`, which does not drift by an hour across daylight saving changes.

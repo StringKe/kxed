@@ -25,6 +25,14 @@ impl TaskOptions {
         hasher.update(&retry.backoff().as_nanos().to_be_bytes());
         optional_nanos(&mut hasher, retry.attempt_timeout());
         hasher.update(&[retry.flags()]);
+        // 只有 `steps` 策略喂入退避表，其他策略的计划 id 与加入退避表之前相同。
+        let steps = retry.step_table();
+        if !steps.is_empty() {
+            hasher.update(&[steps.len() as u8]);
+        }
+        for step in steps {
+            hasher.update(&step.as_nanos().to_be_bytes());
+        }
         optional_nanos(&mut hasher, self.timeout());
         hasher.update(&(self.result_limit() as u64).to_be_bytes());
         match self.affinity() {
