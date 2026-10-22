@@ -1,5 +1,5 @@
 //! 访问日志：`server.http.access_log.enabled` 缺省开启，业务请求逐条写 `kxed::access` 的 info 事件，运维端口不写，
-//! 配置或 `RUST_LOG=kxed::access=off` 都能关掉；装了 SecurityPlugin 时带它还原的 `client_ip`。
+//! 配置或 `RUST_LOG=kxed::access=off` 都能关掉；`client_ip` 与 handler 的 `ClientIp` 同一结论。
 
 use super::http_request_log::{get, logging_runtime};
 use super::http_shutdown::serve_http_as;
@@ -109,7 +109,8 @@ async fn requests_logged(directives: &str, access_log: bool) -> Vec<serde_json::
         }),
     );
     let secured = serve_http_as(&runtime, proxied, HttpListener::Business).await;
-    let plain = serve_http_as(&runtime, orders(), HttpListener::Business).await;
+    let peer = crate::protocol::http::trace::carry_client_ip(orders());
+    let plain = serve_http_as(&runtime, peer, HttpListener::Business).await;
     let operations = serve_http_as(&runtime, orders(), HttpListener::Operations).await;
     for addr in [secured, plain, operations] {
         assert!(get(addr, "/orders/7").await.starts_with("HTTP/1.1 200"));
@@ -139,7 +140,7 @@ async fn access_log_writes_one_info_line_per_business_request() {
         .iter()
         .map(|line| line["fields"]["client_ip"].as_str())
         .collect();
-    assert_eq!(client_ips, [Some(PROXIED_CLIENT), None]);
+    assert_eq!(client_ips, [Some(PROXIED_CLIENT), Some("127.0.0.1")]);
 }
 
 #[tokio::test]

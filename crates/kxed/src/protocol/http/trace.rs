@@ -141,7 +141,7 @@ impl Finished<'_> {
     }
 }
 
-/// SecurityPlugin 把还原的 `ClientIp` 写进请求扩展，准入层在它外侧读不到；这一层套在业务路由最内侧，
+/// SecurityPlugin 把还原的 `ClientIp` 写进请求扩展，准入层在它外侧读不到；这一层套在业务路由最内侧取 handler 同一结论，
 /// 把它抄到响应扩展上，访问日志在响应头产生时读取。
 pub(crate) fn carry_client_ip(router: axum::Router) -> axum::Router {
     router.layer(CarryClientIpLayer)
@@ -174,7 +174,7 @@ where
     }
 
     fn call(&mut self, request: Request) -> Self::Future {
-        let client = request.extensions().get::<kxed_core::ClientIp>().copied();
+        let client = kxed_core::ClientIp::from_extensions(request.extensions());
         Carried {
             future: self.0.call(request),
             client,
@@ -207,7 +207,7 @@ where
 }
 
 /// 逐请求的访问日志，target 固定为 `kxed::access`，`RUST_LOG=kxed::access=off` 单独关闭。
-/// `client_ip` 只在 SecurityPlugin 按可信代理还原过来源时才有。
+/// `client_ip` 与 handler 的 `ClientIp` 同一结论：SecurityPlugin 还原过来源时取它，否则是连接对端。
 pub(crate) fn access(finished: &Finished<'_>, client_ip: Option<IpAddr>) {
     tracing::info!(
         target: "kxed::access",

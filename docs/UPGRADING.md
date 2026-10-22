@@ -13945,7 +13945,7 @@ rg -n 'ENVELOPE_FORMAT|RetryPolicy::' -g '*.rs'
 
 引入提交：Unreleased
 
-业务端口上每个经过准入的请求在响应头产生时写一条 INFO 事件，target 是 `kxed::access`，字段 `method`、`route`、`status`、`elapsed_ms`、`request_id`，注册了 SecurityPlugin 时另带 `client_ip`；缺省 `server.http.access_log.enabled = true`。探针、`/metrics` 与管理端口的请求不写。
+业务端口上每个经过准入的请求在响应头产生时写一条 INFO 事件，target 是 `kxed::access`，字段 `method`、`route`、`status`、`elapsed_ms`、`request_id`、`client_ip`；缺省 `server.http.access_log.enabled = true`。探针、`/metrics` 与管理端口的请求不写。
 
 | 改动 | 迁移 |
 |---|---|

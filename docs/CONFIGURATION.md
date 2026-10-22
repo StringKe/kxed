@@ -339,7 +339,7 @@ ConfigLoader::with_default
 | `server.http.body_timeout` | `KXED__SERVER__HTTP__BODY_TIMEOUT` | `5m`，范围大于 0 且不超过 `1h` |
 | `server.http.write_idle_timeout` | `KXED__SERVER__HTTP__WRITE_IDLE_TIMEOUT` | `60s`，范围大于 0 且不超过 `1h` |
 | `server.http.handler_timeout` | `KXED__SERVER__HTTP__HANDLER_TIMEOUT` | `30s`，范围大于 0 且不超过 `1h`；从准入起算到 handler 返回响应头，等待请求体的时间不计入。到期返回 504 并带 `connection: close`，handler 可能已执行；经 `kxed_core::DeadlineSetCookie` 登记的 Set-Cookie 仍随 504 下发；计入 `kxed_http_handler_timeout_total` |
-| `server.http.access_log.enabled` | `KXED__SERVER__HTTP__ACCESS_LOG__ENABLED` | `true`；业务端口上每个经过准入的请求写一条 target 为 `kxed::access` 的 INFO 事件（`method`、`route`、`status`、`elapsed_ms`、`request_id`，注册了 SecurityPlugin 时另带 `client_ip`）；探针、`/metrics` 与管理端口的请求不写。`false` 关闭，只按过滤器关时写 `RUST_LOG=info,kxed::access=off` |
+| `server.http.access_log.enabled` | `KXED__SERVER__HTTP__ACCESS_LOG__ENABLED` | `true`；业务端口上每个经过准入的请求写一条 target 为 `kxed::access` 的 INFO 事件（`method`、`route`、`status`、`elapsed_ms`、`request_id`、`client_ip`）；探针、`/metrics` 与管理端口的请求不写。`false` 关闭，只按过滤器关时写 `RUST_LOG=info,kxed::access=off` |
 | `server.http.slow_request_threshold` | `KXED__SERVER__HTTP__SLOW_REQUEST_THRESHOLD` | `0s`，`0s` 关闭，范围 `1ms`..=`60s`；业务端口上从准入到响应头超过它的请求写一条 WARN（`method`、`route`、`status`、`elapsed_ms`、`request_id`），每个路由模板每 10 秒至多一条，其余计入下一条的 `suppressed`；探针、`/metrics` 与管理端口的请求不写 |
 | `server.http.allow_without_security` | `KXED__SERVER__HTTP__ALLOW_WITHOUT_SECURITY` | `false`；公开连接进程的 `server.http.bind` 或 `server.websocket.bind` 不是回环地址（`0.0.0.0`、`[::]` 同样算非回环）而没有注册 `SecurityPlugin` 时启动失败，`true` 承认不带 SecurityPlugin 暴露，启动仍写一条 warn；错误原文见 [SECURITY.md](../SECURITY.md) |
 | `server.websocket.bind` | `KXED__SERVER__WEBSOCKET__BIND` | 空，使用 HTTP upgrade |
