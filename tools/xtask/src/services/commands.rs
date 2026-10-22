@@ -24,6 +24,8 @@ const REDIS_TOPOLOGY_TEST: &str = "test --locked -p kxed-plugin-redis --all-feat
 /// sentinel URL 带 `sentinelPassword`，缺 `kxed-plugin-redis/sentinel` 时 boot 拒绝；cluster 轮次用同一条命令。
 const CACHE_TOPOLOGY_TEST: &str = "test --locked -p kxed-plugin-cache --features storage-redis,kxed-plugin-redis/sentinel --test topology -- --ignored --test-threads=1 --nocapture";
 const SECURITY_TOPOLOGY_TEST: &str = "test --locked -p kxed-plugin-security --features storage-redis,kxed-plugin-redis/sentinel --test topology -- --ignored --test-threads=1 --nocapture";
+/// session 的拓扑用例只有 cluster 一组；`session` 轮次因此用 `--skip cluster::` 跳过它们。
+const SESSION_TOPOLOGY_TEST: &str = "test --locked -p kxed-plugin-session --features storage-redis --test topology -- --ignored --test-threads=1 --nocapture";
 /// `use_log` 是每进程只能设置一次的 `OnceLock`，这组用例必须一进程一用例，所以用 nextest 而不是 `cargo test`。
 const EVENT_DURABLE_NEXTEST: &str =
     "nextest run --locked -p kxed --all-features --run-ignored only --test integration -E";
@@ -147,7 +149,7 @@ pub(super) fn steps(name: &str, target: Target) -> Vec<Step> {
             event_durable("test(/^durable_event::backends::redis::/) & !test(/::outage_/)"),
             event_durable("test(/^durable_event::backends::redis::outage_/)"),
         ],
-        ("session", _) => vec![cargo("test --locked -p kxed-plugin-session --features storage-redis -- --ignored")],
+        ("session", _) => vec![cargo("test --locked -p kxed-plugin-session --features storage-redis -- --ignored --skip cluster::")],
         // 黑洞用例在 task-redis 或 task-valkey 前丢包，不碰其他轮次共用的 `redis`。
         ("redis", _) => vec![
             step("docker", TASK_KV_UP),
@@ -163,6 +165,7 @@ pub(super) fn steps(name: &str, target: Target) -> Vec<Step> {
             cargo(&format!("{REDIS_TOPOLOGY_TEST} cluster::")),
             cargo(&format!("{CACHE_TOPOLOGY_TEST} cluster::")),
             cargo(&format!("{SECURITY_TOPOLOGY_TEST} cluster::")),
+            cargo(&format!("{SESSION_TOPOLOGY_TEST} cluster::")),
         ],
         ("redis-sentinel", _) => vec![
             step("docker", &format!("compose --profile redis-sentinel up --detach --wait --force-recreate --renew-anon-volumes {REDIS_SENTINEL_NODES}")),

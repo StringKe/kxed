@@ -1295,6 +1295,7 @@
 
 ### 仓库
 
+- `redis-cluster` 轮次加 Session 一步（`plugins/session/tests/topology/`）：Redis Cluster 上的 session 读写、服务端到期、`flush` 与 `SessionReader::delete` 撤销，`session stat` 逐主节点计数的增量等于写入数，kill 持有记录的主节点后同一个 cookie 继续读写；`session` 轮次改为 `--skip cluster::`。见 [Session README](plugins/session/README.md)。
 - `redis-cluster` 与 `redis-sentinel` 轮次加 Security 限流与 Cache 的网络分区用例：把拓扑共享网络命名空间的 `*-net` 容器从 compose 网络断开，两个进程期间得到有界的 503 与 `Unavailable`，重连后不重启即恢复；`security-shared` 轮次加 faketime Valkey 上的墙钟前跳与后跳、计数值损坏用例，`security-shared` 与 `redis` 轮次加 valkey 目标，`redis` 轮次加真实服务端前的连接黑洞用例。见 [故障矩阵](docs/FAULT-MATRIX.md)。
 - `db-outage` 每个格子加维护状态一步（`down` 后业务路径 503、故障中保持、恢复后 `up` 跟上，Task 存储与业务库承载各一格），postgres 与 mysql 格子加 notify outbox 一步（full-backend 新增 `POST /notify/{subject}`），postgres 的 stop 格子用持有 `kxed_task_records` 排他锁构造确定性的 504 `task_commit_unknown` 并按原键重提，`landed` 与 `replaced` 都为 0 时整体记 UNKNOWN；基线首个 `/plugins` 遇 503 时重试到就绪
 - fly-tenant 加订单明细：新迁移 `m20261022_000001_order_lines` 建 `fly_order_lines` 表，`/t/<tenant>/orders/<id>/lines` 是 `RelationPages` 加 `HasMany` 的关联页；browser-regression 在 1440 与 375 宽下先加一条明细，再在新建页打开后把订单删进回收站，断言提交显示「Parent record not found; it may have been deleted, so reload and try again」。

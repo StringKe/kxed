@@ -107,7 +107,7 @@ pub(super) const TRIGGERS: &[(&str, &[&str])] = &[
     ("search-engines", &[SEARCH]),
     (
         "redis-cluster",
-        &["plugins/cache/", "plugins/security/", REDIS, FRED],
+        &["plugins/cache/", "plugins/security/", SESSION, REDIS, FRED],
     ),
     (
         "redis-sentinel",

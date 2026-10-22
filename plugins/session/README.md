@@ -258,6 +258,6 @@ async fn handler(session: Session) -> Result<String, AppErr> {
 }
 ```
 
-Redis store 的签发、读回与 record 门禁是 ignored 测试：把 `KXED_TEST_SESSION_REDIS_URL` 指向专用 Redis 或 Valkey（含带密码的实例，本机实例与变量见 [贡献指南](../../CONTRIBUTING.md#本地测试服务)），运行 `cargo test --locked -p kxed-plugin-session --features storage-redis -- --ignored`。SQL store 的真实库用例读 `KXED_TEST_SESSION_DATABASE_URL`，需要 `storage-postgres` 或 `storage-mysql`，由 `cargo xtask services rounds --only session-sql` 运行。
+Redis store 的签发、读回与 record 门禁是 ignored 测试：把 `KXED_TEST_SESSION_REDIS_URL` 指向专用 Redis 或 Valkey（含带密码的实例，本机实例与变量见 [贡献指南](../../CONTRIBUTING.md#本地测试服务)），运行 `cargo test --locked -p kxed-plugin-session --features storage-redis -- --ignored --skip cluster::`。Redis Cluster 上的用例在 `tests/topology/`，由 `cargo xtask services rounds --sql pg --only redis-cluster` 重建 3 主 3 从的拓扑后运行：session 在集群上读写、服务端到期后换发新 session、`flush` 与 `SessionReader::delete` 撤销；`session stat` 的计数逐个主节点 SCAN，写入落在全部主节点时增量等于写入数；kill 持有记录的主节点后，同一个 cookie 读到复制过去的数据并继续写入，进程不重启。SQL store 的真实库用例读 `KXED_TEST_SESSION_DATABASE_URL`，需要 `storage-postgres` 或 `storage-mysql`，由 `cargo xtask services rounds --only session-sql` 运行。
 
 API 文档在本地用 `cargo doc --locked -p kxed-plugin-session --open` 生成。

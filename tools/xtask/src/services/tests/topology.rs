@@ -5,9 +5,9 @@ use super::rounds::planned;
 
 #[test]
 fn topology_rounds_rebuild_their_profile_before_running_only_their_cases() {
-    for (name, profile, filter, init) in [
-        ("redis-cluster", "redis-cluster", "cluster::", true),
-        ("redis-sentinel", "redis-sentinel", "sentinel::", false),
+    for (name, profile, filter, init, crates) in [
+        ("redis-cluster", "redis-cluster", "cluster::", true, 4),
+        ("redis-sentinel", "redis-sentinel", "sentinel::", false, 3),
     ] {
         assert_eq!(planned(&["--only", name]).unwrap(), [(name, "pg")]);
         let steps = steps(name, Target::Sql(Sql::Pg));
@@ -33,7 +33,11 @@ fn topology_rounds_rebuild_their_profile_before_running_only_their_cases() {
             .iter()
             .filter(|step| step.program == "cargo")
             .collect();
-        assert_eq!(tests.len(), 3, "{name}: redis, cache and security");
+        assert_eq!(
+            tests.len(),
+            crates,
+            "{name}: redis, cache, security and, on the cluster, session"
+        );
         assert_eq!(steps.last().unwrap().program, "cargo", "{name}");
         for test in tests {
             assert_eq!(test.args.last().map(String::as_str), Some(filter), "{name}");

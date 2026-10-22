@@ -29,7 +29,13 @@ fn every_round_has_trigger_paths_in_round_table_order() {
 fn a_session_backend_change_selects_both_session_rounds_and_the_stacks_using_it() {
     assert_eq!(
         names(&["plugins/session/src/redis.rs"]),
-        ["auth", "session-sql", "session", "plugin-stack"]
+        [
+            "auth",
+            "session-sql",
+            "session",
+            "plugin-stack",
+            "redis-cluster"
+        ]
     );
     let found = affected(&["docs/AUTH.md", "plugins/session/src/backend.rs"]);
     assert!(found
