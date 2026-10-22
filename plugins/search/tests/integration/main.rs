@@ -16,6 +16,14 @@ mod elasticsearch_status;
     feature = "opensearch",
     feature = "clickhouse",
     feature = "meilisearch",
+    feature = "typesense"
+))]
+mod engine_outage;
+#[cfg(all(
+    feature = "elasticsearch",
+    feature = "opensearch",
+    feature = "clickhouse",
+    feature = "meilisearch",
     feature = "typesense",
     feature = "lake"
 ))]

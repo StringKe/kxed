@@ -229,6 +229,7 @@ TiDB 全文检索的语句路径用 MySQL 测试库验证：`cargo test --locked
 | `meilisearch`、`typesense`、`external_contract` | `meilisearch`、`typesense` | `KXED_TEST_SEARCH_MEILISEARCH_URL`、`_KEY`，`KXED_TEST_SEARCH_TYPESENSE_URL`、`_KEY` |
 | `lake` | `lake` | 本地 stub 不需要；真实 Lake 用 `KXED_TEST_SEARCH_LAKE_URL` |
 | `reindex_engines` | `elasticsearch,opensearch,clickhouse,meilisearch,typesense` | 上述各引擎变量 |
+| `engine_outage` | `elasticsearch,opensearch,clickhouse,meilisearch,typesense` | 上述各引擎变量与本机 docker；按每个共享引擎容器的镜像、环境、命令与数据卷位置另起专用容器，客户端期限 1 秒（Meilisearch 另加 1 秒 task 等待），依次 docker stop 与 docker pause：停机时拒绝连接、冻结时连接挂起，查询与写入都在期限内返回 `Unavailable`，恢复后同一个引擎实例不重建即照常写入并查回 |
 | `sync_processes` | `elasticsearch` | `KXED_TEST_SEARCH_DATABASE_URL`、`KXED_TEST_SEARCH_ELASTICSEARCH_URL`，业务库中断场景另需 `KXED_TEST_TASK_DATABASE_CONTAINER` 与本机 docker；relay 子进程共享业务库与 Elasticsearch，分别经受 SIGKILL 与 SIGSTOP、一个 relay 与业务库或引擎分区、业务库 stop 与 pause，排空后索引与业务表逐行一致且没有 dead letter，见 SYNC.md「测试」 |
 
 全部测试编进一个测试二进制 `integration`（`tests/integration/main.rs`），上表每一行是其中一个模块，按 features 条件编译。`clickhouse` 与 `external_contract` 复用 `tests/integration/contract` 的检索场景与各引擎支持的分析场景。运行方式：`cargo test --locked -p kxed-plugin-search --features=<features> --test integration <模块>:: -- --include-ignored`；过滤串按测试路径的子串匹配，`meilisearch::` 与 `typesense::` 也会选中 `external_contract` 下的同名场景。
