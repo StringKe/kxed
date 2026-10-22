@@ -66,17 +66,24 @@ impl MapReduceTask for SealedFold {
     }
 }
 
-/// 读出某一列的全部非空字节；SQLite 文件只给这个用例用。
-async fn column(fixture: &DatabaseFixture, sql: &str, name: &str) -> Vec<Vec<u8>> {
+/// 读出本用例 namespace 下某张表某一列的全部非空字节；真实库轮次里多个用例与历次运行共用同一个库。
+async fn column(fixture: &DatabaseFixture, table: &str, name: &str) -> Vec<Vec<u8>> {
     let backend = fixture.database.get_database_backend();
+    let sql = format!(
+        "SELECT {name} FROM {table} WHERE namespace = '{}' AND {name} IS NOT NULL",
+        fixture.namespace
+    );
     let rows = fixture
         .database
-        .query_all_raw(Statement::from_string(backend, sql.to_owned()))
+        .query_all_raw(Statement::from_string(backend, sql))
         .await
         .unwrap();
-    rows.iter()
+    let mut values: Vec<Vec<u8>> = rows
+        .iter()
         .filter_map(|row| row.try_get::<Option<Vec<u8>>>("", name).unwrap())
-        .collect()
+        .collect();
+    values.sort();
+    values
 }
 
 fn carries_secret(bytes: &[u8]) -> bool {
@@ -99,8 +106,9 @@ async fn encrypted_cron_templates_repeat_without_conflict_or_plaintext() {
     assert_eq!(first.id(), again.id());
     let named = host.service.declare_cron("sealed", hourly(), probe());
     let named = named.await.unwrap();
-    let templates = "SELECT input FROM kxed_cron_schedules";
+    let templates = "kxed_cron_schedules";
     let before = column(&fixture, templates, "input").await;
+    assert_eq!(before.len(), 2);
     let redeclared = host.service.declare_cron("sealed", hourly(), probe());
     assert_eq!(redeclared.await.unwrap().id(), named.id());
     assert_eq!(column(&fixture, templates, "input").await, before);
@@ -122,11 +130,11 @@ async fn encrypted_reducer_state_and_children_are_stored_without_plaintext() {
         })
         .await
         .unwrap();
-    let states = "SELECT mapper_state FROM kxed_task_graphs WHERE mapper_state IS NOT NULL";
+    let states = "kxed_task_graphs";
     until_async(async || !column(&fixture, states, "mapper_state").await.is_empty()).await;
     let checkpoints = column(&fixture, states, "mapper_state").await;
     assert!(checkpoints.iter().all(|state| !carries_secret(state)));
-    let inputs = column(&fixture, "SELECT input FROM kxed_task_records", "input").await;
+    let inputs = column(&fixture, "kxed_task_records", "input").await;
     assert!(inputs.len() >= 2);
     assert!(inputs.iter().all(|input| !carries_secret(input)));
     REDUCE.add_permits(1);
