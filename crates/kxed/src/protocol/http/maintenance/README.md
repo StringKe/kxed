@@ -14,7 +14,7 @@
 |---|---|
 | `--retry <SECS>` | 503 响应的 `Retry-After`，缺省 60 |
 | `--secret` | 生成 64 个十六进制字符的随机放行口令，输出的 `bypass` 字段给出一次放行路径 |
-| `--secret-stdin` | 改为读入自选口令：终端上不回显地提示输入，否则取 stdin 的第一行；32 到 128 个字符，只含 `A-Z`、`a-z`、`0-9`、`-`、`_` |
+| `--secret-stdin` | 改为读入自选口令：终端上不回显地提示输入，否则取 stdin 的第一行；32 到 128 个字符，只含 `A-Z`、`a-z`、`0-9`、`-`、`_`；输出的 `bypass` 为空，不回写口令 |
 | `--message <TEXT>` | 503 响应里的文案 |
 
 口令不经 argv：命令行参数会留在 `ps`、shell history 与 `kubectl exec` 的审计日志里。`--secret` 与 `--secret-stdin` 只能选一个。

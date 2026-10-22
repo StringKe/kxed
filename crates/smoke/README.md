@@ -11,6 +11,7 @@ binary 同时承载命令层的真实进程验证所需的声明，`tests/cli/` 
 | 带 `dead_letter` 的 Task `Settle` 与 `Refund`（`POST /smoke/refund/{order}` 提交）；`POST /smoke/ledger/{open\|closed}` 开关，关闭时两者直接进死信；`GET /smoke/ledger` 返回 `Settle` 的执行计数 | `src/ledger.rs` | `task dead list/retry/purge` 的闭环，命令重放的 Task 由服务进程执行；`purge --all --name` 只清一个声明 |
 | `POST /smoke/settle/{order}` 提交，`/smoke/settle/{order}/later` 延后 1 小时提交 | `src/ledger.rs` | `task list`、`task show`、`task cancel` |
 | `reminders` 队列里带重试、不带死信的 Task `Remind`（`POST /smoke/remind/{order}` 提交），`GET /smoke/ledger` 的 `reminded` 是它的执行计数 | `src/ledger.rs` | 两个服务进程共用一份存储时，`down`、`up` 与 `task queue pause/resume` 在一处执行、两个进程都生效；「重试缺死信」告警在 `config check` 与 `serve` 下一致 |
+| `narrow` 队列里停在闸门上的 Task `Narrow` 与声明 `global_concurrency = 1` 的 `Serial`（`POST /smoke/narrow/{order}`、`/smoke/serial/{order}` 提交，`POST /smoke/gate/{open\|closed}` 开关闸门），`GET /smoke/limits` 返回同时执行数、峰值与 `Serial` 的执行起止时刻，`GET /smoke/queues/{name}` 返回队列当前生效的并发 | `src/limits.rs` | `task queue update --concurrency` 由命令进程写下后运行中的服务进程收紧与放开；两个服务进程合计同时只执行一条 `Serial` |
 | `App::cron_named("smoke-new-year", "0 0 0 1 1 *", ..)` | `src/main.rs` | `cron list`、`cron run` |
 | Event `Settled` 与 `once`、`every_process`、`durable` 三个订阅，`POST /smoke/events/{order}` 发布；WebSocket 路由 `/smoke/ws` | `src/ledger.rs` | `event list`、`routes` |
 | 应用命令 `smoke greet <name> [--times <n>] [--shout]`（离线）、`smoke settle <order>`、`smoke hold`（停在执行中等待信号） | `src/commands.rs` | 离线与启动档、参数校验、`--env`、130 退出码 |
@@ -18,6 +19,8 @@ binary 同时承载命令层的真实进程验证所需的声明，`tests/cli/` 
 | 启动档命令 `smoke identity`：报告命令进程的配置仓库里还有没有 `fabric.psk` 与 `fabric.psk_accept` | `src/commands.rs` | 经环境变量给出的集群 PSK 不进命令进程 |
 | 应用配置段 `smoke`：`greeting`（缺省 `hello`）与 secret 字段 `token` | `src/settings.rs` | `config show` 脱敏、`config check` |
 | `SMOKE_PROBE` 设置时注册 `ProbePlugin`：plugin 命令 `probe ping`、`Plugin::routes` 声明的 `GET /smoke/probe`、`/stat` 段落 `probe` | `src/probe.rs` | 命令与路由只在 owner plugin 注册时出现 |
+
+第二个 binary `without_main`（`src/bin/without_main.rs`）自建 runtime 直接调 `App::run`，不经 `#[kxed::main]`：`tests/cli/without_main.rs` 带本 App 的命令词启动它，要求进程以 64 结束、stderr 指向 `#[kxed::main]` 且没有启动服务。`Cargo.toml` 的 `default-run` 保持 `cargo run -p kxed-smoke` 启动主 binary。
 
 management 监听与地址文件由测试经环境变量给出（`KXED__SERVER__MANAGEMENT__BIND=127.0.0.1:0`、`KXED__SERVER__ADDR_FILE`），`stat --remote` 从地址文件读回实际端口。
 

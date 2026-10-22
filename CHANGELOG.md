@@ -1092,6 +1092,7 @@
 
 ### 修复
 
+- `down --secret-stdin` 的输出不再回写操作者给的口令：`bypass` 字段只在 `--secret` 生成口令时给出放行路径，自选口令不进 stdout、`--json` 文档与 CI 日志。见 [维护模式](crates/kxed/src/protocol/http/maintenance/README.md)。
 - 对端被 SIGKILL 或断电、membership 还没判死它时停机，Presence drain 不再把最终 Empty snapshot 重试到 shutdown deadline 后以 `presence final snapshot was not accepted` 失败：到期时对端在整个窗口里只有 `PeerDead`、`Interrupted` 或 `Timeout`（既没应答也没宣告离开）就放弃这个目标并写 warn，drain 返回 `Ok`，但不标记完成，连接恢复后再次 drain 或 shutdown 仍补发；窗口里回过 `Busy`、`Overloaded` 或 `Closed` 的活对端到期照旧返回错误。见 [kxed-presence](capabilities/presence/README.md)。
 - `FlyAccountPlugin` 停机时卸载 `FlyAccounts` 与撤回 guard 绑定各自执行，取账户 service 失败不再跳过卸载，同一个 `FlyAccounts` 停机后可以再次 start。见 [FLY 的账户与会话](docs/FLY.md#账户与会话)。
 - SDUI Card 头部按 border-box 计算、上下内边距为 0，外框正好等于 `--kxed-card-header-height-sm/md/lg`（40/48/56px），不再比档位高出 8px 上下内边距与 1px 底边（原为 57/65/73px）；extra 里的 md 按钮（36px）在 sm 头部里放得下，各档带不带 extra 同高。见 [SDUI 尺寸体系](docs/SDUI.md#尺寸体系)。

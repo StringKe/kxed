@@ -1,5 +1,6 @@
 mod commands;
 mod ledger;
+mod limits;
 mod probe;
 mod realtime;
 mod settings;
@@ -88,6 +89,7 @@ mod fabric_failure {
 async fn main() -> kxed::Result<()> {
     let mut app = realtime::install(App::new())
         .provide(ledger::Ledger::default())
+        .provide(limits::Limits::default())
         .cron_named(
             ledger::CRON_NAME,
             ledger::CRON_EXPRESSION,
@@ -96,6 +98,7 @@ async fn main() -> kxed::Result<()> {
         .routes(|r| {
             r.route("/hi", get(|| async { "hello-kxed" }));
             ledger::routes(r);
+            limits::routes(r);
         });
     if let Ok(phase) = std::env::var("SMOKE_STALL") {
         app = app.plugin(Stall { phase });

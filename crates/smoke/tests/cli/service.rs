@@ -53,7 +53,14 @@ impl Service {
         Self { process, addrs }
     }
 
-    fn post(&self, path: &str, expected: u16) -> String {
+    /// 业务路由的 JSON 应答（状态码必须是 200）。
+    pub fn get_json(&self, path: &str) -> Value {
+        let (status, body) = request(self.addrs.http, "GET", path).expect(path);
+        assert_eq!(status, 200, "GET {path}: {body}");
+        serde_json::from_str(&body).unwrap_or_else(|error| panic!("{path}: {error}: {body}"))
+    }
+
+    pub fn post(&self, path: &str, expected: u16) -> String {
         let (status, body) = request(self.addrs.http, "POST", path).expect(path);
         assert_eq!(status, expected, "POST {path}: {body}");
         body

@@ -75,7 +75,7 @@ SQLite 是本机文件，没有连接可停、可冻结或可断，停机、冻�
 | Resident 滚动替换（`kxed-resident-orchestrator rolling` 的 R12，判据见 [BENCH 第 3.5 节](BENCH.md#35-resident-多进程门禁)） | 不设 `fabric.node_id` 的进程逐个摘除、SIGTERM 后以新身份拉起 | 单机 docker | [PASS](verification/2026-10-14-d74d980b-r49-wave-r.md#复跑结果)（`c5e36da2`，之后见 [release-and-verify-all](KNOWN-ISSUES.md#release-and-verify-all)） |
 | Presence 成员跟踪（`presence_crash`） | 跟踪成员的进程被 SIGKILL，三个进程 | 本机真实进程（gate 的 test 步） | [UNKNOWN](KNOWN-ISSUES.md#goal-backlog-pending-record) |
 | Presence 成员跟踪 | 同上，三个及以上进程与离开延迟上界 | 本机真实进程 | [UNKNOWN](KNOWN-ISSUES.md#goal-backlog-pending-record) |
-| Task 全局并发与限速 | 多个服务进程共用 Task 存储同时领取 | 本机真实进程 | [UNKNOWN](KNOWN-ISSUES.md#task-limits-multiprocess) |
+| Task 全局并发（`crates/smoke/tests/cli/limits.rs` 的 `global_concurrency_limits_two_processes_to_one_execution_at_a_time`；名额授予失败交还租约见 `capabilities/task/tests/storage_sql/faults/limits.rs` 的 `sqlite_a_failed_slot_grant_returns_the_claimed_task_to_the_queue`） | 两个服务进程共用 Task 存储同时领取；领到记录后名额授予失败 | 本机真实进程与存储触发器注入（gate 的 test 步） | [UNKNOWN](KNOWN-ISSUES.md#goal-backlog-pending-record) |
 | Event 尽力投递（`kxed-event-orchestrator` 的 restart、panic_isolation 与 drain） | 订阅进程被杀后重启、handler panic、drain 中途 | 本机真实进程 | [PASS](verification/2026-10-20-79c7087b-naming-ab.md#结果)（`79c7087b`） |
 | Fabric 成员（`kxed-fabric-orchestrator` 的 O4 与 O4b） | 节点进程被杀后下线与重新加入，N=10 | 本机真实进程 | [PASS](verification/2026-10-20-79c7087b-naming-ab.md#结果)（`79c7087b`） |
 | 跨进程 dispatch（`kxed-dispatch-orchestrator` 只测吞吐与结果正确，不注入故障） | 执行进程 SIGKILL 与 SIGSTOP | 本机真实进程 | [UNKNOWN](KNOWN-ISSUES.md#dispatch-process-faults) |

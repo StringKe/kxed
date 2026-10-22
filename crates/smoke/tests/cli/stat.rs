@@ -1,6 +1,6 @@
 //! `stat` 的本地统计读共用存储；`--remote` 读服务进程 management 上的 `/stat`，输出形状不随节点数变化。
 
-use crate::service::{DeadEnd, Service};
+use crate::service::{request, DeadEnd, Service};
 use crate::support::{cli, rows, until, Frozen, Workdir, PROBE_ENV};
 use kxed::serde_json::Value;
 use kxed::testing::{TestCluster, EVENT_LIMIT};
@@ -210,4 +210,57 @@ async fn remote_stat_aggregates_a_two_node_cluster_and_reports_an_unreachable_no
     );
     assert_eq!(count(&degraded["total"]["node_count"]), 2, "{degraded}");
     assert_eq!(count(&degraded["total"]["reachable"]), 1, "{degraded}");
+}
+
+/// 同一个 management 端口上同时到达的 `?cluster=1` 请求只有一个拿到收集许可，其余得到 429；冻结一个成员拉长收集耗时。
+#[kxed::tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn concurrent_cluster_stat_requests_get_one_collection_and_one_429() {
+    let cluster = TestCluster::builder(env!("CARGO_BIN_EXE_kxed-smoke"))
+        .nodes(2)
+        .env("KXED__SERVER__MANAGEMENT__BIND", "127.0.0.1:0")
+        .start()
+        .await
+        .expect("start cluster");
+    for index in 0..2 {
+        cluster
+            .wait_live_nodes(index, 2, EVENT_LIMIT)
+            .await
+            .expect("both members are live");
+    }
+    let management = cluster
+        .node(0)
+        .and_then(|node| node.management)
+        .expect("a separate management listener");
+    let _frozen = Frozen::freeze(cluster.node(1).expect("node 1").pid);
+
+    // 一轮同时发出的请求是否重叠取决于调度，逐轮重试到某一轮里有请求被拒；每一轮都必须有一个请求拿到许可。
+    let mut refused = None;
+    until("a concurrent collection is refused", || {
+        let answers: Vec<(u16, String)> = std::thread::scope(|scope| {
+            let ask =
+                || request(management, "GET", "/stat?cluster=1").expect("GET /stat?cluster=1");
+            let requests: Vec<_> = (0..4).map(|_| scope.spawn(ask)).collect();
+            requests
+                .into_iter()
+                .map(|request| request.join().expect("request thread"))
+                .collect()
+        });
+        assert!(
+            answers
+                .iter()
+                .all(|(status, _)| matches!(status, 200 | 429)),
+            "{answers:?}"
+        );
+        assert!(
+            answers.iter().any(|(status, _)| *status == 200),
+            "{answers:?}"
+        );
+        refused = answers.into_iter().find(|(status, _)| *status == 429);
+        refused.is_some()
+    });
+    let (_, body) = refused.expect("a refused answer");
+    assert!(
+        body.contains("another cluster stat collection is in progress"),
+        "{body}"
+    );
 }

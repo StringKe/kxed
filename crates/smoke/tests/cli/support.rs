@@ -2,6 +2,7 @@
 
 use kxed::serde_json::{self, Value};
 use kxed::testing::EVENT_LIMIT;
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -76,7 +77,12 @@ impl Workdir {
     }
 
     pub fn command(&self, args: &[&str], env: &[(&str, &str)]) -> Command {
-        let mut command = Command::new(env!("CARGO_BIN_EXE_kxed-smoke"));
+        self.command_of(env!("CARGO_BIN_EXE_kxed-smoke"), args, env)
+    }
+
+    /// 同一份部署环境下执行 crate 里的另一个 binary。
+    pub fn command_of(&self, exe: &str, args: &[&str], env: &[(&str, &str)]) -> Command {
+        let mut command = Command::new(exe);
         command
             .env_clear()
             .current_dir(self.path())
@@ -134,7 +140,17 @@ pub fn cli(work: &Workdir, args: &[&str]) -> Outcome {
 }
 
 pub fn cli_with(work: &Workdir, args: &[&str], env: &[(&str, &str)]) -> Outcome {
-    collect(work.command(args, env), work)
+    collect(work.command(args, env), work, None)
+}
+
+/// stdin 是管道，写入 `input` 后关闭，命令读到的就是这些内容。
+pub fn cli_stdin(work: &Workdir, args: &[&str], input: &str) -> Outcome {
+    collect(work.command(args, &[]), work, Some(input))
+}
+
+/// 执行 crate 里的另一个 binary。
+pub fn run_bin(work: &Workdir, exe: &str, args: &[&str]) -> Outcome {
+    collect(work.command_of(exe, args, &[]), work, None)
 }
 
 /// 去掉部署环境里的若干变量后执行，例如不配 management 监听。
@@ -143,20 +159,26 @@ pub fn cli_without(work: &Workdir, args: &[&str], unset: &[&str]) -> Outcome {
     for key in unset {
         command.env_remove(key);
     }
-    collect(command, work)
+    collect(command, work, None)
 }
 
-fn collect(mut command: Command, work: &Workdir) -> Outcome {
+fn collect(mut command: Command, work: &Workdir, input: Option<&str>) -> Outcome {
     let run = RUNS.fetch_add(1, Ordering::SeqCst);
     let stdout_path = work.path().join(format!("cli-{run}.stdout"));
     let stderr_path = work.path().join(format!("cli-{run}.stderr"));
     let stdout = std::fs::File::create(&stdout_path).expect("create stdout file");
     let stderr = std::fs::File::create(&stderr_path).expect("create stderr file");
+    if input.is_some() {
+        command.stdin(Stdio::piped());
+    }
     let mut child = command
         .stdout(Stdio::from(stdout))
         .stderr(Stdio::from(stderr))
         .spawn()
         .expect("spawn kxed-smoke command");
+    if let (Some(input), Some(mut stdin)) = (input, child.stdin.take()) {
+        stdin.write_all(input.as_bytes()).expect("write stdin");
+    }
     let status = wait_for_exit(&mut child, EVENT_LIMIT);
     Outcome {
         code: status.code(),

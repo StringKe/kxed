@@ -86,7 +86,8 @@ impl Command for Down {
             .set_maintenance(Some(maintenance))
             .await
             .map_err(refused)?;
-        Ok(scoped(shown(self.retry, secret, self.message), file).into())
+        let generated = secret.filter(|_| self.secret);
+        Ok(scoped(shown(self.retry, generated, self.message), file).into())
     }
 }
 
@@ -152,7 +153,7 @@ fn refused(error: MaintenanceError) -> AppErr {
     }
 }
 
-/// 放行路径只在执行 `down` 的终端上出现一次，存储里没有可以读回它的地方。
+/// 放行路径只在执行 `down` 的终端上出现一次，存储里没有可以读回它的地方；`--secret-stdin` 的口令是操作者自己给的，输出不回写它。
 fn shown(retry: Option<u32>, secret: Option<String>, message: Option<String>) -> Record {
     let bypass = secret.map(|secret| format!("{BYPASS_PREFIX}{secret}"));
     Record::new()
