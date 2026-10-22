@@ -48,6 +48,7 @@ bin = [
     { name = "sdui_rich_text", path = "fuzz_targets/sdui_rich_text.rs", test = false, doc = false, bench = false },
     { name = "sdui_table_cursor", path = "fuzz_targets/sdui_table_cursor.rs", test = false, doc = false, bench = false },
     { name = "seaorm_keyset_cursor", path = "fuzz_targets/seaorm_keyset_cursor.rs", test = false, doc = false, bench = false },
+    { name = "search_engine_reply", path = "fuzz_targets/search_engine_reply.rs", test = false, doc = false, bench = false },
     { name = "search_filter_literal", path = "fuzz_targets/search_filter_literal.rs", test = false, doc = false, bench = false },
     { name = "session_cookie_reissue", path = "fuzz_targets/session_cookie_reissue.rs", test = false, doc = false, bench = false },
     { name = "session_record", path = "fuzz_targets/session_record.rs", test = false, doc = false, bench = false },

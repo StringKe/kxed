@@ -13,6 +13,7 @@ mod lease;
 mod metrics;
 mod overload;
 mod plugin;
+mod plugin_lifecycle;
 mod poison;
 mod rebuild;
 mod receipt;
@@ -23,6 +24,7 @@ mod schema;
 mod stop;
 pub(crate) mod support;
 mod switch;
+mod unregistered;
 mod unversioned;
 
 type Scenario = for<'a> fn(
@@ -94,6 +96,7 @@ scenarios!(
     overload::overloaded_items_do_not_consume_attempts,
     overload::an_unreachable_batch_holds_back_the_rest_of_its_index,
     overload::an_unreachable_index_backs_off_on_its_own_count,
+    unregistered::an_unregistered_index_backs_off_until_a_registering_relay_writes_it,
     relay::concurrent_relays_process_each_row_once,
     relay::expired_leases_are_taken_over,
     relay::stopped_relay_surrenders_its_round,

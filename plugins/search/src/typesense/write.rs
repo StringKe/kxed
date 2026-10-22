@@ -26,7 +26,7 @@ struct CreateCollection<'a> {
 }
 
 #[derive(Deserialize)]
-struct ImportResult {
+pub(crate) struct ImportResult {
     success: bool,
 }
 
@@ -154,7 +154,7 @@ async fn write_ops(
 }
 
 /// 结果行与提交的文档逐一对应；行数不符时无法知道哪些文档落了地，整批按失败返回，relay 不结算这批 outbox。
-fn settle_imports(
+pub(crate) fn settle_imports(
     outcomes: &mut [OperationOutcome],
     positions: &[usize],
     results: &[ImportResult],
@@ -197,6 +197,11 @@ async fn import(
     if !status.is_success() {
         return Err(engine.http.status_error("upsert_batch", status));
     }
+    import_results(&text)
+}
+
+/// 失败行可能带文档内容，错误只用固定文本。
+pub(crate) fn import_results(text: &str) -> Result<Vec<ImportResult>, SearchError> {
     text.lines()
         .filter(|line| !line.trim().is_empty())
         .map(|line| {

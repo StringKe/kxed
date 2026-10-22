@@ -7,7 +7,7 @@ mod batch;
 mod config;
 pub(crate) mod filter;
 mod search;
-mod task;
+pub(crate) mod task;
 mod write;
 
 pub use config::MeilisearchConfig;

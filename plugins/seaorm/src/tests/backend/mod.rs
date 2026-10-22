@@ -9,6 +9,8 @@ mod lock_version;
 #[cfg(feature = "migration")]
 mod migration;
 #[cfg(feature = "migration")]
+mod migration_process;
+#[cfg(feature = "migration")]
 mod migration_release;
 #[cfg(feature = "migration")]
 mod migration_steps;

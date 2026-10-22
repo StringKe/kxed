@@ -184,10 +184,7 @@ async fn plugin_relay_delivers_changes_until_shutdown() {
     .insert(&transaction)
     .await
     .unwrap();
-    search
-        .record::<Item>(&transaction, &model)
-        .await
-        .unwrap();
+    search.record::<Item>(&transaction, &model).await.unwrap();
     transaction.commit().await.unwrap();
 
     let started = Instant::now();

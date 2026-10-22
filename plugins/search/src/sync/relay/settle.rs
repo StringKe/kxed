@@ -1,4 +1,5 @@
 use super::{Pending, RelayReport};
+use crate::log_gate::LogGate;
 use crate::sync::dead_letter::{self, Entry};
 use crate::sync::outbox;
 use crate::sync::sql::{millis, now_ms};
@@ -18,8 +19,12 @@ pub(super) struct Settle {
     retried: u64,
     unavailable: Vec<i64>,
     unavailable_keys: u64,
+    unregistered: bool,
     dead: Vec<(Entry, Vec<i64>)>,
 }
+
+const UNAVAILABLE: &str = "search engine is unavailable";
+const UNREGISTERED: &str = "search index is not registered with the relay that claimed it";
 
 impl Settle {
     pub fn applied(&mut self, pending: &Pending) {
@@ -62,6 +67,24 @@ impl Settle {
     pub fn unavailable(&mut self, pending: &Pending) {
         self.unavailable.extend_from_slice(&pending.ids);
         self.unavailable_keys += 1;
+    }
+
+    /// 滚动发布时旧进程领到新索引的行：与引擎不可达同样退避、不计 attempts，等登记了这个索引的 relay 领走。
+    pub fn unregistered<'a>(&mut self, index: &str, keys: impl Iterator<Item = &'a Pending>) {
+        let before = self.unavailable_keys;
+        for pending in keys {
+            self.unavailable(pending);
+        }
+        self.unregistered = true;
+        static GATE: LogGate = LogGate::new();
+        if let Some(suppressed) = GATE.admit() {
+            tracing::warn!(
+                index,
+                keys = self.unavailable_keys - before,
+                suppressed,
+                "search sync relay claimed changes of an index it does not register; they go back to the outbox without consuming attempts"
+            );
+        }
     }
 
     pub fn has_unavailable(&self) -> bool {
@@ -108,15 +131,12 @@ impl Settle {
             outbox::release(db, token, ids, retry_at, error, false).await?;
         }
         let retry_at = now.saturating_add(millis(unavailable_backoff));
-        outbox::release(
-            db,
-            token,
-            &self.unavailable,
-            retry_at,
-            "search engine is unavailable",
-            true,
-        )
-        .await?;
+        let error = if self.unregistered {
+            UNREGISTERED
+        } else {
+            UNAVAILABLE
+        };
+        outbox::release(db, token, &self.unavailable, retry_at, error, true).await?;
         dead_letter::move_claimed(db, token, self.dead).await
     }
 }

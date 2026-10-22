@@ -7,7 +7,7 @@ mod analytics;
 mod config;
 pub(crate) mod filter;
 mod search;
-mod write;
+pub(crate) mod write;
 
 pub use config::TypesenseConfig;
 

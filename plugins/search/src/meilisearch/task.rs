@@ -15,14 +15,14 @@ pub(super) struct TaskHandle {
 }
 
 #[derive(Deserialize)]
-struct TaskStatus {
+pub(crate) struct TaskStatus {
     status: String,
     #[serde(default)]
     error: Option<TaskFailure>,
 }
 
 #[derive(Clone, Deserialize)]
-pub(super) struct TaskFailure {
+pub(crate) struct TaskFailure {
     pub(super) code: String,
     #[serde(default, rename = "type")]
     pub(super) kind: String,
@@ -30,12 +30,12 @@ pub(super) struct TaskFailure {
 
 impl TaskFailure {
     /// `internal` 与 `system` 是机器、磁盘或容量问题，与文档内容无关，整批稍后重试。
-    pub(super) fn transient(&self) -> bool {
+    pub(crate) fn transient(&self) -> bool {
         matches!(self.kind.as_str(), "internal" | "system")
     }
 
     /// 引擎的 `message` 可能带文档字段值，返回值与 dead letter 原因只保留错误码。
-    pub(super) fn reason(&self, operation: &str) -> String {
+    pub(crate) fn reason(&self, operation: &str) -> String {
         let code = if !self.code.is_empty()
             && self.code.len() <= 64
             && self
@@ -50,7 +50,7 @@ impl TaskFailure {
         format!("meilisearch {operation} task failed with code {code}")
     }
 
-    pub(super) fn error(&self, operation: &str) -> SearchError {
+    pub(crate) fn error(&self, operation: &str) -> SearchError {
         if self.transient() {
             SearchError::Unavailable
         } else {
@@ -108,7 +108,7 @@ pub(super) async fn find_swap(
         .map(|task| task.uid))
 }
 
-pub(super) enum Outcome {
+pub(crate) enum Outcome {
     Succeeded,
     Failed(TaskFailure),
 }
@@ -141,28 +141,30 @@ pub(super) async fn wait_until(
         let reply = http
             .json::<(), TaskStatus>(Method::GET, &path, None, operation)
             .await?;
-        let status = reply.ok(http, operation)?;
-        match status.status.as_str() {
-            "succeeded" => {
-                pending.http = None;
-                return Ok(Outcome::Succeeded);
-            }
-            // 被取消的 task 没有 error 对象，与文档内容无关，按瞬时失败交给调用方重试。
-            "failed" | "canceled" => {
-                pending.http = None;
-                return Ok(Outcome::Failed(status.error.unwrap_or(TaskFailure {
-                    code: status.status.clone(),
-                    kind: "internal".to_owned(),
-                })));
-            }
-            // 取消请求途中被丢弃时由 `Pending` 在后台补发，重复取消无害。
-            _ if Instant::now() >= deadline => {
-                cancel(http, task_uid, operation).await;
-                pending.http = None;
-                return Err(SearchError::Unavailable);
-            }
-            _ => tokio::time::sleep(POLL_INTERVAL).await,
+        if let Some(outcome) = terminal(reply.ok(http, operation)?) {
+            pending.http = None;
+            return Ok(outcome);
         }
+        // 取消请求途中被丢弃时由 `Pending` 在后台补发，重复取消无害。
+        if Instant::now() >= deadline {
+            cancel(http, task_uid, operation).await;
+            pending.http = None;
+            return Err(SearchError::Unavailable);
+        }
+        tokio::time::sleep(POLL_INTERVAL).await;
+    }
+}
+
+/// 终态 task 的结局，未到终态返回 `None`。
+pub(crate) fn terminal(status: TaskStatus) -> Option<Outcome> {
+    match status.status.as_str() {
+        "succeeded" => Some(Outcome::Succeeded),
+        // 被取消的 task 没有 error 对象，与文档内容无关，按瞬时失败交给调用方重试。
+        "failed" | "canceled" => Some(Outcome::Failed(status.error.unwrap_or(TaskFailure {
+            code: status.status,
+            kind: "internal".to_owned(),
+        }))),
+        _ => None,
     }
 }
 

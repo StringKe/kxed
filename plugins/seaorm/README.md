@@ -86,7 +86,6 @@ SQLite 内存库（`sqlite::memory:` 或带 `mode=memory` 的 URL）在最后一
 复查池与 SQLite 内存库判定按 `database.url` 建出，所以交进来的池必须连着同一个库：ready 时比对两边的服务器与库（PostgreSQL 为 `current_database()` 与 `pg_control_system()` 的 `system_identifier`，MySQL 为 `@@server_uuid` 与 `DATABASE()`，SQLite 为主库文件路径；TiDB 的 `server_uuid` 是固定全零值，只比 `DATABASE()`），不一致时以配置错误启动失败，错误文本不带 URL 与凭据；两个内存 SQLite 没有可比的库名，不做这项比对。不注册时这个池没有健康探测与 graceful close，由应用自己持有和关闭。
 
 两边不一致时的报错是 `database: the pool given to SeaOrmPlugin::from_connection and database.url are not the same database`；PostgreSQL 的连接角色被收回 `pg_control_system()` 的执行权限（缺省对所有角色开放）时报 `database identity check failed`。`database.url` 经代理按连接分发到多台 MySQL（ProxySQL 的读写规则、HAProxy 前置的 Galera 或 PXC、组复制多主）时，两个池可能落在不同节点，启动随之失败，修法是让交进来的池与 `database.url` 固定连到同一台主库。`SeaOrmPlugin::new()` 的业务池与复查池按同一个 `database.url` 建立，只比库名，不受代理分发影响。
-
 ## State 与 lifecycle
 
 Plugin start 在 startup timeout 内建立 SeaORM pool 并检测方言，成功后发布 `DatabaseCapability`（方言与是否进程内库）与 `DatabaseConnection`；方言检测失败或超时、SQLite 内存库保活连接建立失败或 state 冲突时关闭新 pool 并启动失败，关闭的期限取剩余 startup 预算，不足 `database.release_ping_timeout` 时按它算，超时失败后关闭不会因预算归零而必然超时；关闭失败或超时时返回 `PluginError::Rollback`，`primary` 保留 state 冲突，关闭错误列在 `errors` 中。
@@ -303,11 +302,23 @@ async fn rename(ctx: AppCtx, id: i64, version: i64, title: String) -> Result<Mod
 | MySQL、TiDB | 在迁移事务的同一条连接上 `GET_LOCK(<锁名>, <秒>)`，迁移后在这条连接上先结束事务再 `RELEASE_LOCK` | DDL 隐式提交，锁只保证串行、不保证原子，迁移要写成失败后可以重跑；TiDB 把等待上限限制在 1s 到 3600s |
 | SQLite | `SqliteTransactionMode::Immediate` 事务，第一个进程持有写锁 | 排队上限是连接的 `busy_timeout`（sqlx 默认 5s），不受 `MigrationLock::with_wait` 约束 |
 
+PostgreSQL、MySQL 与 TiDB 的锁挂在持锁进程的连接上。持锁进程崩溃或被杀时连接随之关闭，服务端释放锁，等锁的进程在 `with_wait` 内取得锁并执行迁移，每个迁移只执行一次；持锁进程被冻结（SIGSTOP、虚拟机暂停）时连接还在，锁一直被占，等锁的进程到期报错、启动失败，持锁进程恢复后照常完成迁移。两种情形由 `seaorm` 轮次的 `tests::backend::migration_process` 用真实子进程验证。
+
 service 要拿着连接才能构造、所以在 `App::plugins_with` 的闭包里先用 `DatabaseConfig::connect` 建池的应用，把池交给 `SeaOrmPlugin::from_connection(db).migrate::<Migrator>(lock)`：迁移仍由 plugin 的 `start` 执行，服务进程自动迁移、命令进程不迁移，`migrate` 命令照常可用。闭包在服务进程与每条启动档命令里都执行，里面不要调用 `migrate_serialized`，也不要写初始数据，否则 `./app stat` 这样的只读命令也会改表结构；每个环境都要有的初始数据写成迁移，演示与开发数据写成 [Seeder](#seeder)（Fly 账户另有 [`fly` 命令](../../docs/FLY.md#账户运维命令)）。其他 package 提供的表（例如 `SeaOrmAccountService::migrations()` 返回的 Fly 账户表）并进应用自己的 `Migrator::migrations()`，与业务表在同一把锁下执行。
 
 登记迁移的示例见 `examples/resident-sql/src/main.rs`。
 
 不进 `Migrator`、每次启动都执行的幂等建表（Auth 记录表、账户表、Session 表与 Search 同步表）先调用 `schema_current(&db, &probes, &indexes)` 只读目录：`probes` 是逐表的 `SELECT <全部列> FROM <表> WHERE 1 = 0`，`indexes` 是全部索引名，返回 `true` 时跳过 DDL。PostgreSQL 的 `CREATE INDEX IF NOT EXISTS` 无事可做也先拿表锁，MySQL 的 `CREATE TABLE IF NOT EXISTS` 要等写事务的 metadata lock，跳过之后写事务持锁期间启动的进程不排队。确实要建时，PostgreSQL 在事务里先调用 `lock_for_ddl(&transaction, (key1, key2))`：它设 5s 的 `lock_timeout` 并取事务级 advisory lock，写事务持锁超过上限时启动失败，不让排在锁队列里的 DDL 阻塞后续写入。
+
+### 滚动发布与迁移兼容
+
+滚动发布时新版本的第一个进程在 `start` 里执行迁移，此后到旧进程全部下线之前，旧版本的代码一直在新的表结构上读写。每次发布的迁移都要让上一个版本照常运行，结构变化按「先加后删」分两次发布：
+
+- 加列：新列可空或带默认值，旧版本不写它的 `INSERT` 照常成功；新代码读到旧版本写的行时按空值或默认值处理。加 `NOT NULL` 且没有默认值的列会让旧版本的插入失败。
+- 删列、删表：第一次发布只让代码不再读写它（SeaORM 实体去掉这个字段），全部进程换成这一版之后，下一次发布的迁移再删。旧版本的实体按全部字段 `SELECT`，同一次发布里就删列，旧进程的查询会在列不存在时失败。
+- 改名、改类型：第一次发布加新列并回填，代码写新旧两列、读新列；第二次发布只读写新列；第三次发布删旧列。不要在一个迁移里 `RENAME COLUMN`，旧版本按旧名读写会立即失败。
+- 回填大表：迁移在迁移锁下串行执行，耗时长的回填让其他新进程等锁，超过 `with_wait` 时启动失败。迁移只做 DDL 与小量数据，大表回填放进 Task 分批执行。
+- 回退：先回退代码，再在下一次发布里用 `migrate down` 回退结构；先回退结构时，已经是新版本的进程会读写不存在的列。
 
 ### 不经 plugin
 

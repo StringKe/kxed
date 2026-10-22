@@ -57,8 +57,7 @@ impl<E: IndexWriter> SyncRelay<E> {
             return Ok(());
         }
         let Some(entry) = self.registry.get(index) else {
-            let error = SearchError::invalid(format!("index {index} is not registered for sync"));
-            fail_all(&mut settle, index, &keys, &error, max_attempts);
+            settle.unregistered(index, keys.values());
             return self.finish(round, index, settle).await;
         };
         // 重建进行中时主索引名可能正处在 Typesense 删除同名 collection、尚未建好别名的缺口，此时 ensure 会建出遮蔽别名的空索引。

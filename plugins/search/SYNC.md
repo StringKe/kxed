@@ -69,7 +69,7 @@ leased --Applied / Ignored--> 删除（只删仍由本令牌持有的行）
 leased --Retryable、回读业务行的语句错误（逐行重读后只落在出错的 key 上）、单批错误--> backoff：lease_owner 清空，lease_until = now + backoff(attempts)
 leased --Retryable 且 attempts >= max_attempts--> dead letter
 leased --Failed、文档无法序列化、Searchable::key 或 document panic、单文档超过字节上限--> dead letter
-leased --引擎整批或该条 Unavailable、同索引前一批整批 Unavailable，或回读业务行遇到连接层、暂时性数据库错误--> backoff，不计 attempts
+leased --引擎整批或该条 Unavailable、同索引前一批整批 Unavailable、索引未在本 relay 登记，或回读业务行遇到连接层、暂时性数据库错误--> backoff，不计 attempts
 leased --seq <= fence--> 以新序号重新入队
 leased --进程崩溃、SIGSTOP、租约将尽、引擎写入超过本轮截止时间、无外部版本的引擎写入在途时被停止或丢弃--> 租约到期后回到 pending
 leased --stop 宽限到期，或停止时仍留有租约--> 交还：立即回到 pending，本次领取不计入 attempts
@@ -79,7 +79,9 @@ backoff --lease_until 到期--> pending
 dead letter --replay_dead_letters--> pending（新序号）
 ```
 
-`backoff(n)` 从 `poll_interval` 起按 2 的幂增长，封顶 `max_backoff`。不可达（整批或条目 `Unavailable`）的退避按本 relay 对该索引的连续不可达次数计算，该索引任一批全部条目都不是 `Unavailable` 时归零；其他索引的成功不影响它，单个索引缺失或过载时它的退避照常增长。长时间故障不会把正常变更推进 dead letter。未注册的索引按可重试处理，滚动发布期间旧进程领到新索引的行不会立即进 dead letter。
+`backoff(n)` 从 `poll_interval` 起按 2 的幂增长，封顶 `max_backoff`。不可达（整批或条目 `Unavailable`）的退避按本 relay 对该索引的连续不可达次数计算，该索引任一批全部条目都不是 `Unavailable` 时归零；其他索引的成功不影响它，单个索引缺失或过载时它的退避照常增长。长时间故障不会把正常变更推进 dead letter。
+
+领到的行属于本 relay 没有登记的索引时按不可达处理：按本 relay 对该索引的连续不可达次数退避、不计 attempts，计入 `unavailable`，`last_error` 写 `search index is not registered with the relay that claimed it`，并记一条限频的 `warn`（每 10 秒至多一条，带索引名与被省略的次数）。滚动发布期间旧进程领到新索引的行因此不进 dead letter，由登记了它的进程写入；旧进程的退避同样推迟新进程领取这些行，至多一个 `max_backoff`。没有任何进程登记的索引名，它的行一直留在 outbox，积压指标与 `KxedSearchSyncLagHigh` 会报出来，清理方式见「改字段类型」。
 
 回读业务行的数据库错误按 `kxed_plugin_seaorm::ErrorCause` 分类：`connection`（取不到连接、执行中断连、服务端关停等）与 `transient`（语句超时、锁等待超时、死锁、序列化冲突、磁盘与内存等资源耗尽、SQLite BUSY/LOCKED）都归为 `Unavailable`，与引擎整批 `Unavailable` 走同一退避，不计 attempts；其余语句错误消耗 attempts，达到 `max_attempts` 进 dead letter。整批回读语句出现这类错误时（例如某一行在非空字段上是 NULL、解码失败），relay 对本批 key 逐个重读，只有重读仍报错的 key 消耗 attempts，同批其他 key 照常写入；逐个重读遇到连接层或暂时性错误时整批按 `Unavailable` 退避。
 
@@ -214,7 +216,8 @@ Elasticsearch 与 OpenSearch 不能就地改已有字段的类型（例如 `keyw
 
 1. 新版本同时改字段类型和 `Searchable::INDEX`（例如 `articles` 改成 `articles_v2`）。新名字下没有旧索引，启动时按新 schema 建好，relay 从此把变更写进新索引。
 2. 部署后调用一次 `Search::import::<M>(ImportOptions::default())`，从业务表全量写入新索引，中断后再次调用从断点续传。导入完成前检索只返回已导入的行。
-3. 滚动发布期间两个版本同时运行：旧版本按旧名字写进 outbox 的变更，新版本的 relay 不认得这个名字，重试 `max_attempts` 次后进 dead letter；旧版本的 relay 领到新名字下的变更同样进 dead letter。导入越过某行之后旧版本再改这一行，新索引就停在这一行的旧状态，所以旧版本全部下线后再调用一次 `Search::import::<M>(ImportOptions::default())`，上一次导入已完成时它从头完整导入一遍。这次导入写入了这些行的最新状态，上面两类 dead letter 不必重放；旧名字下的那一类在新版本里重放仍会失败。最后手工删除旧索引。
+3. 滚动发布期间两个版本同时运行：旧版本的 relay 领到新名字下的变更时退避、不计 attempts，由新版本写入；旧版本按旧名字写进 outbox 的变更，新版本的 relay 不认得这个名字，同样只退避，不进 dead letter。导入越过某行之后旧版本再改这一行，新索引就停在这一行的旧状态，所以旧版本全部下线后再调用一次 `Search::import::<M>(ImportOptions::default())`，上一次导入已完成时它从头完整导入一遍。
+4. 这次导入写入了这些行的最新状态。旧名字下的 outbox 行此后没有进程处理，一直计入旧名字的积压，用 `DELETE FROM kxed_search_outbox WHERE index_name = '<旧名字>'` 删除，最后手工删除旧索引。
 
 ## dead letter
 
@@ -265,11 +268,11 @@ outbox 行本身就是持久队列：租约提供互斥与崩溃接管，`attemp
 `cargo test --locked -p kxed-plugin-search --test integration sync::` 在 SQLite 上运行全部场景。
 
 - 变更与重试：事务回滚、同 key 合并、删除、退避重试、dead letter 与重放、批次切分、回读时应用实现 panic 与单行解码失败只让该 key 失败。
-- 引擎不可达：引擎不可达、条目过载不计 attempts、整批不可达后同索引余下的批次不发送、不可达退避按索引计数、引擎不可达时托管循环减速、索引被删除后重新 ensure。
+- 引擎不可达：引擎不可达、条目过载不计 attempts、整批不可达后同索引余下的批次不发送、不可达退避按索引计数、未登记索引的行退避不计 attempts 并由登记它的 relay 写入、引擎不可达时托管循环减速、索引被删除后重新 ensure。
 - 租约与停止：两个 relay 并发、租约过期接管、停止时交还租约与交还期限、手动推进被取消时交还与停止后拒绝领取、引擎写入超时放弃且停止时不交还超时的行、无外部版本的引擎写入在途时停止或被丢弃不交还这批行、数据库被锁住时一轮以租约为界、租约被接手后结算不写 dead letter（含一批中部分 key 被接手）。
 - 导入：导入条目过载不写 dead letter、导入断点续传、同一页被提交两次时只留一份 dead letter 且断点不倒退、导入与旧变更、无外部版本的引擎上导入重试与写入后不覆盖 relay 的新状态、调用方丢弃导入后后台提交的页仍计入扫描行数。
 - 重建与迁移：重建缺口期不建别名名下的索引且继续双写、迁移不阻塞写入、重建期间写入与别名切换、重建导入整批不可达时不切换、重建目标拒绝写入与放弃重建、切换中拒绝放弃且不漏写、并发重建共用一个物理索引、切换后 flush 失败仍删除旧索引、建索引前后中断续传同一目标、建重建目标期间的变更不放弃重建。
-- 指标与托管：积压指标节流与统计失败节流、轮次失败指标、连续失败轮退避与 plugin 托管。
+- 指标与托管：积压指标节流与统计失败节流、轮次失败指标、连续失败轮退避与 plugin 托管，后面的 plugin 在 start 里失败或被取消时托管 relay 走同一条退出路径、交还租约，同一个库上重启后排空（`sync::plugin_lifecycle`）。
 
 启动建索引的两条失败路径（引擎不可达时照常启动并在首次写入前补建，并发的首次写入只补建一次；mapping 冲突时启动失败）用本地 Elasticsearch stub 验证：`cargo test --locked -p kxed-plugin-search --features elasticsearch --test integration startup_index::`。
 
@@ -301,4 +304,4 @@ PostgreSQL、MySQL 与 TiDB 需要把 `KXED_TEST_SEARCH_DATABASE_URL` 指向隔�
 
 业务库中断场景按 `KXED_TEST_TASK_DATABASE_CONTAINER` 所指轮次库容器的镜像另起一个容器，固定发布到本机的一个空闲端口，`docker start` 后地址不变；轮次共享的库容器不受影响，结束时连同数据卷删除。父进程在中断期间不访问数据库，冻结的库上没有客户端期限的语句会一直等待。
 
-需要设置 `KXED_TEST_SEARCH_DATABASE_URL` 与 `KXED_TEST_SEARCH_ELASTICSEARCH_URL`，业务库中断场景另需 `KXED_TEST_TASK_DATABASE_CONTAINER` 与本机 docker；本机服务由根 `compose.yaml` 的默认服务与 `search` profile 提供，变量由 `cargo xtask services env` 生成，`search-engines` 轮次运行这三个场景。前两个场景分别在 `kxed_search_proc` 与 `kxed_search_part` schema（PostgreSQL）或同名库（MySQL、TiDB）里建 outbox、dead letter、进度表与业务表，开始时删除重建，结束时删除；它们因此不与在测试库默认 schema 上删表重建的 `shared_database_sync` 场景冲突，可在同一 `--test integration -- --ignored` 进程内并发运行。测试账户需要建 schema 或库的权限，根 `compose.yaml` 的 PostgreSQL `kxed` 与 MySQL `root` 账户满足。
+需要设置 `KXED_TEST_SEARCH_DATABASE_URL` 与 `KXED_TEST_SEARCH_ELASTICSEARCH_URL`，业务库中断场景另需 `KXED_TEST_TASK_DATABASE_CONTAINER` 与本机 docker；本机服务由根 `compose.yaml` 的默认服务与 `search` profile 提供，变量由 `cargo xtask services env` 生成，`search-engines` 轮次在 PostgreSQL、MySQL 与 TiDB 业务库上各运行这三个场景（`--sql pg|mysql|tidb`）。前两个场景分别在 `kxed_search_proc` 与 `kxed_search_part` schema（PostgreSQL）或同名库（MySQL、TiDB）里建 outbox、dead letter、进度表与业务表，开始时删除重建，结束时删除；它们因此不与在测试库默认 schema 上删表重建的 `shared_database_sync` 场景冲突，可在同一 `--test integration -- --ignored` 进程内并发运行。测试账户需要建 schema 或库的权限，根 `compose.yaml` 的 PostgreSQL `kxed` 与 MySQL `root` 账户满足。
