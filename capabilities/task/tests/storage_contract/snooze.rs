@@ -23,7 +23,7 @@ fn later() -> i64 {
 }
 
 /// `TaskCtx::snooze_for` 写回同一 attempt、未开始、`Scheduled` 并把 due 推后，再交还租约：
-/// 记录在 due 之前领不到，唯一键继续挡住同键接纳，唯一键与互斥键随记录保留，另一个连接读到同一结论。
+/// 记录在 due 之前领不到，互斥键随记录读回；读回不带唯一键，它仍在由同键接纳返回原记录证明。
 pub async fn a_snoozed_record_waits_for_its_due_and_keeps_its_keys(store: Store, other: Store) {
     let task = keyed();
     store.admit(task.clone()).await.unwrap();
@@ -50,7 +50,6 @@ pub async fn a_snoozed_record_waits_for_its_due_and_keeps_its_keys(store: Store,
     assert_eq!(saved.lease, None);
     assert_eq!(saved.admission.input, snoozed.input);
     assert_eq!(saved.admission.due_unix_ms, snoozed.due_unix_ms);
-    assert_eq!(saved.admission.unique, task.unique);
     assert_eq!(saved.admission.exclusive, task.exclusive);
     assert!(other.claim(claim(2)).await.unwrap().is_empty());
     let duplicate = keyed();
