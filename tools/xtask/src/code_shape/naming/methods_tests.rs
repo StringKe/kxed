@@ -185,3 +185,18 @@ fn process_local_qualifiers_written_as_locally_are_rejected() {
         ["plugins/x/src/lib.rs:1: `is_owned_locally` ends with `_locally`; the process-local qualifier is the trailing `_local`, like `is_online_local` (docs/NAMING.md section 4)"]
     );
 }
+
+#[test]
+fn bare_localized_function_names_are_rejected() {
+    let source = [
+        "fn localized(locale: &Requested<'_>, violation: &FieldViolation) -> Option<String> {",
+        "    pub fn new_localized(renderer: F) -> Self {",
+        "    pub fn run_localized(&self, page: &impl PageLanguage) -> bool {",
+        "    pub fn localized_label(&self, page: &impl PageLanguage) -> String {",
+        "    let localized = self.label();",
+    ];
+    assert_eq!(
+        check(&source),
+        ["plugins/x/src/lib.rs:1: a bare `localized` reads as neither an action nor a getter; write `<verb>_localized`, `localized_<noun>` or `new_localized` (docs/NAMING.md section 3)"]
+    );
+}

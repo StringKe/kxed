@@ -1212,6 +1212,7 @@
 - `docs-check` 的 `fault_matrix` 规则对首列与 PASS 格点名的用例做 `git diff`：行内代码是已跟踪文件的路径、或是至少含两个下划线且能在已跟踪 Rust 文件里找到 `fn` 定义的用例名时，该文件在所链 revision 之后有提交改动，这一格 FAIL；点名的用例名找不到定义，或以 `.rs` 结尾却不是从仓库根写起的已跟踪路径，这一格同样 FAIL。规则见 [故障矩阵](docs/FAULT-MATRIX.md)。
 - 术语表新增审计列与软删除（`#[kxed::audit]`、`Actor`）、`TaskHandle`、`TemplatesPlugin` 与 `render_template`、`UploadHandler` 四条，多义词 tenant 一节写明 `kxed::tenant` 与 `kxed::audit` 开启 `seaorm-*` 后只多出条目、原有条目不变；[关系数据库教程](docs/guide/16-database.md#审计列与软删除) 新增审计列与软删除一节并链到 [审计字段](docs/AUDIT.md)，对照 Laravel 表补 `SoftDeletes`，英文版同步。
 - code-shape 的谓词检查也覆盖 `pub trait` 块内返回 `bool` 的方法（trait 方法没有 `pub`，原来漏检）。
+- code-shape 拒绝生产代码里名字就是 `localized` 的函数，按 [NAMING 第 3 节](docs/NAMING.md#3-方法与函数) 写 `<动词>_localized`、`localized_<名词>` 或 `new_localized`；i18n plugin 的私有校验文案函数随之改名 `violation_text`。
 - code-shape 的 CSS token 检查多拦两种写法：宽高写 em 字面量，以及间距写阶梯上的 rem 字面量（原来只拦阶梯外的值）；现有的 Kbd、Infolist 图标、表格评分星、固定列阴影、树连线、分页图标与进度条斜纹改读 token，新增 `--kxed-kbd-min-width` 与 `--kxed-stripe-size`，圆形图片改用 `--kxed-radius-pill`。见 [CSS token 检查](docs/SDUI.md#css-token-检查)。
 - 指标命名规则写明结局计数器的状态词：本身是形容词时原样写（`_unavailable_total`、`_busy_total`、`_full_total`），是分词时改用名词；docs-check 拒绝 `_unavailability_total`、`_busyness_total`、`_fullness_total` 这类名词形。见 [NAMING 第 7 节](docs/NAMING.md#7-指标告警日志与-span)。
 - code-shape 的谓词检查只认 `predicates::THIRD_PERSON` 登记的第三人称动词首词，`options`、`fields_ready` 这类复数名词首词不再按「以 s 结尾」放行；docs-check 的 `naming_exceptions` 同时核对 NAMING「组件开关」列出的状态词与 `setters::STATES` 逐词相同。见 [NAMING 第 3 节](docs/NAMING.md#3-方法与函数)。

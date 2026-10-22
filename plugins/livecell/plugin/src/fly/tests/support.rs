@@ -53,7 +53,7 @@ impl Fixture {
     }
 
     /// 后台在 en 与 zh-CN 之间协商，目录只有 SDUI 与 Fly 的内置文案。
-    pub async fn localized() -> Self {
+    pub async fn new_localized() -> Self {
         Self::localized_with(&Builtin::new(&[]).unwrap(), &["en", "zh-CN"]).await
     }
 

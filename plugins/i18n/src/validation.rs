@@ -37,7 +37,7 @@ pub(crate) fn validation_messages(i18n: Arc<I18n>) -> ValidationMessages {
             locale: &locale,
         };
         for violation in violations.iter_mut() {
-            if let Some(text) = localized(&requested, violation) {
+            if let Some(text) = violation_text(&requested, violation) {
                 violation.set_message(text);
             }
         }
@@ -50,7 +50,7 @@ struct Requested<'a> {
     locale: &'a Locale,
 }
 
-fn localized(locale: &Requested<'_>, violation: &FieldViolation) -> Option<String> {
+fn violation_text(locale: &Requested<'_>, violation: &FieldViolation) -> Option<String> {
     let key = if violation.rule() == CUSTOM_RULE {
         let id = violation.message();
         if !is_message_id(id) {

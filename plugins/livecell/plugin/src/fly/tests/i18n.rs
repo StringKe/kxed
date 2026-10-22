@@ -6,7 +6,7 @@ use kxed_livecell_sdui::i18n::Builtin;
 
 #[tokio::test]
 async fn account_pages_render_in_the_negotiated_language() {
-    let mut fixture = Fixture::localized().await;
+    let mut fixture = Fixture::new_localized().await;
     let english = fixture.browser.get("/account/login").await;
     assert!(english.html.contains("Remember me"), "{}", english.html);
     assert!(english.html.contains("lang=\"en\""), "{}", english.html);

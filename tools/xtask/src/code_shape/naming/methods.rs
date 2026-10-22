@@ -23,6 +23,9 @@ pub(super) fn failures(name: &str, lines: &[&str]) -> Vec<String> {
         if let Some(function) = suffixed_function(line, "_locally") {
             failures.push(format!("{name}:{}: `{function}` ends with `_locally`; the process-local qualifier is the trailing `_local`, like `is_online_local` (docs/NAMING.md section 4)", index + 1));
         }
+        if declared_function(line) == Some("localized") {
+            failures.push(format!("{name}:{}: a bare `localized` reads as neither an action nor a getter; write `<verb>_localized`, `localized_<noun>` or `new_localized` (docs/NAMING.md section 3)", index + 1));
+        }
         failures.extend(error_mapping_failure(name, lines, index, line));
         for suffix in ["_of", "_in", "_for"] {
             let Some(function) = suffixed_function(line, suffix) else {
@@ -111,8 +114,14 @@ fn takes_instant(kind: &str) -> bool {
     kind.trim_start_matches('&').rsplit("::").next() == Some("Instant")
 }
 
-/// 这一行声明的函数名以 `suffix` 结尾时返回函数名；`fn` 前可以有 `pub`、`async`、`const` 等修饰。
+/// 这一行声明的函数名以 `suffix` 结尾时返回函数名。
 fn suffixed_function<'a>(line: &'a str, suffix: &str) -> Option<&'a str> {
+    declared_function(line)
+        .filter(|function| function.len() > suffix.len() && function.ends_with(suffix))
+}
+
+/// 这一行声明的函数名；`fn` 前可以有 `pub`、`async`、`const` 等修饰。
+fn declared_function(line: &str) -> Option<&str> {
     let (before, rest) = line.split_once(FUNCTION)?;
     let modifiers = before.trim();
     let modifiers = match modifiers.strip_prefix("pub(") {
@@ -122,8 +131,7 @@ fn suffixed_function<'a>(line: &'a str, suffix: &str) -> Option<&'a str> {
     let declares = modifiers
         .split_whitespace()
         .all(|word| matches!(word, "pub" | "async" | "const" | "unsafe"));
-    let function = identifier(rest);
-    (declares && function.len() > suffix.len() && function.ends_with(suffix)).then_some(function)
+    declares.then(|| identifier(rest))
 }
 
 /// 第一个非 receiver 参数的原文；没有参数时返回 None。

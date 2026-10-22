@@ -64,10 +64,10 @@ fn the_catalog_holds_built_in_and_application_locales() {
 }
 
 fn localized_notes() -> (LivecellRuntime, Viewer) {
-    localized(Notes::seed())
+    localized_runtime(Notes::seed())
 }
 
-fn localized(notes: Notes) -> (LivecellRuntime, Viewer) {
+fn localized_runtime(notes: Notes) -> (LivecellRuntime, Viewer) {
     localized_in(&[], notes)
 }
 
@@ -256,7 +256,7 @@ async fn application_rule_messages_reach_submitted_form_errors() {
 async fn built_in_access_denials_render_in_the_negotiated_locale() {
     let notes = Notes::seed();
     notes.set_access(ResourceAccess::default());
-    let (runtime, viewer) = localized(notes);
+    let (runtime, viewer) = localized_runtime(notes);
     let page = runtime
         .mount_localized("/admin/notes/1", None, viewer.clone(), None, zh())
         .await
