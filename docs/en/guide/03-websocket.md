@@ -223,7 +223,9 @@ In automated tests, `TestApp`'s `assert_broadcast::<E>(topic, |event| ..)` and `
 
 Server code receives topic broadcasts with `ctx.subscribe_topic("rooms.7")?`, for example a background loop that writes the messages of a room into a search index. The returned `TopicSubscription` is a `Stream<Item = TopicMessage>`: read it with `StreamExt::next`, check the Event name with `message.is(name)` and get the value with `message.decode::<E>()?`.
 
-It does not go through the channel rules, and Events `broadcast` to the topic on this process and on other processes are all delivered; it buffers 64 messages in the process, and when it is read too slowly new messages are dropped and counted in `kxed_topic_subscription_drop_total` without affecting the broadcaster; dropping it unsubscribes, and the stream ends after the runtime stops. broadcast is best effort, so work that must be handled reliably is also published by the sender with `ctx.emit(event)` and subscribed with `#[on(E, durable)]`.
+It does not go through the channel rules, and Events `broadcast` to the topic on this process and on other processes are all delivered; it buffers 64 messages in the process, and when it is read too slowly new messages are dropped and counted in `kxed_topic_subscription_drop_total` without affecting the broadcaster; dropping it unsubscribes, and the stream ends after the runtime stops.
+
+Each subscription takes one entry in this process's connection registry and counts in `kxed_connection_registry_entries`, but does not take a `server.connections.max` slot. broadcast is best effort, so work that must be handled reliably is also published by the sender with `ctx.emit(event)` and subscribed with `#[on(E, durable)]`.
 
 ## Channels and the browser client
 

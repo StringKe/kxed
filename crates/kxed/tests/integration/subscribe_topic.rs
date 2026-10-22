@@ -59,11 +59,18 @@ async fn subscribe_topic_receives_broadcasts() {
     assert_eq!(message.topic, "orders");
     assert!(message.is("TopicShipped"));
     assert_eq!(message.decode::<TopicShipped>().expect("decode").order, 42);
-    assert_eq!(
-        other.next().now_or_never(),
-        None,
-        "another topic stays silent"
-    );
+    // 见证：orders 的广播先发，若错投到 invoices，这个订阅先读到的就是它而不是 7。
+    running
+        .app()
+        .broadcast("invoices", TopicShipped { order: 7 })
+        .await
+        .expect("broadcast");
+    let witness = tokio::time::timeout(EVENT_LIMIT, other.next())
+        .await
+        .expect("a message in time")
+        .expect("the subscription stays open");
+    assert_eq!(witness.topic, "invoices");
+    assert_eq!(witness.decode::<TopicShipped>().expect("decode").order, 7);
 
     drop(orders);
     tokio::time::timeout(EVENT_LIMIT, async {

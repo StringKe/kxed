@@ -223,7 +223,9 @@ ctx.push("alice", ChatPosted { .. }).await?;
 
 服务端代码收 topic 广播用 `ctx.subscribe_topic("rooms.7")?`，例如把房间消息写进搜索索引的后台循环。返回的 `TopicSubscription` 是 `Stream<Item = TopicMessage>`，用 `StreamExt::next` 逐条读，`message.is(name)` 判断 Event 名，`message.decode::<E>()?` 取值。
 
-它不经频道规则，本进程与其他进程 `broadcast` 到这个 topic 的 Event 都送达；进程内缓冲 64 条，读得慢时丢新消息并计 `kxed_topic_subscription_drop_total`，广播方不受影响；丢弃即退订，runtime 停止后流结束。broadcast 尽力投递，要可靠处理的事由发布方另外 `ctx.emit(event)`，用 `#[on(E, durable)]` 订阅。
+它不经频道规则，本进程与其他进程 `broadcast` 到这个 topic 的 Event 都送达；进程内缓冲 64 条，读得慢时丢新消息并计 `kxed_topic_subscription_drop_total`，广播方不受影响；丢弃即退订，runtime 停止后流结束。
+
+每个订阅在本进程连接表里占一项，计入 `kxed_connection_registry_entries`，不占 `server.connections.max`。broadcast 尽力投递，要可靠处理的事由发布方另外 `ctx.emit(event)`，用 `#[on(E, durable)]` 订阅。
 
 ## 频道与浏览器客户端
 

@@ -47,6 +47,8 @@ impl TopicMessage {
 }
 
 /// `ctx.subscribe_topic(topic)` 返回的消息流；丢弃时结束转发任务并退出 topic，runtime 停止后流结束。
+/// 订阅期间在本进程连接表里占一项，计入 `kxed_connection_registry_entries`，不占 `server.connections.max`。
+#[must_use = "dropping the subscription leaves the topic at once"]
 pub struct TopicSubscription {
     receiver: mpsc::Receiver<TopicMessage>,
     pump: tokio::task::AbortHandle,
