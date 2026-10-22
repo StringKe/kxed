@@ -137,7 +137,7 @@ impl<R: ResourceContract> ViewPage<R> {
 
     async fn delete(&mut self, ctx: &mut EventCtx<'_>) {
         if !self.deletable || !self.access.allows(ResourceOperation::Delete) {
-            let denied = i18n::text(&*ctx, "fly-operation-denied", &[]);
+            let denied = i18n::text(&ctx, "fly-operation-denied", &[]);
             ctx.notify("warning", denied);
             return;
         }
@@ -147,8 +147,8 @@ impl<R: ResourceContract> ViewPage<R> {
         let outcome = self.resource.delete(ctx.viewer(), &id).await;
         match outcome {
             Ok(()) => {
-                let resource = R::localized_label(&*ctx).into();
-                let deleted = i18n::text(&*ctx, "fly-deleted", &[("resource", resource)]);
+                let resource = R::localized_label(&ctx).into();
+                let deleted = i18n::text(&ctx, "fly-deleted", &[("resource", resource)]);
                 ctx.notify("success", deleted);
                 ctx.navigate(self.list.clone());
             }
@@ -216,7 +216,7 @@ impl<R: ResourceContract> LiveComponent for ViewPage<R> {
         self.list = self.routes.return_to(ctx.query());
         self.language = ctx.language();
         if self.default_title {
-            let label = R::localized_label(&*ctx);
+            let label = R::localized_label(&ctx);
             self.page = self.page.clone().title(label.clone());
             if self.auto_heading {
                 self.page = self.page.clone().heading(label);

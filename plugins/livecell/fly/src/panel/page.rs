@@ -119,7 +119,7 @@ impl LiveComponent for PanelPage {
             _ => self.path.clone(),
         };
         self.language = ctx.language();
-        self.middle = self.crumb.as_ref().and_then(|crumb| crumb(&*ctx));
+        self.middle = self.crumb.as_ref().and_then(|crumb| crumb(&ctx));
         self.tenant = self
             .shared
             .tenant_parameter

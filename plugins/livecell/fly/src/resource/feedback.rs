@@ -61,14 +61,14 @@ pub(crate) fn failure_view(error: &ResourceError, back: Option<Link>, retry: Str
 
 /// 失败通知，文案按事件的 page locale 与应用目录解析。
 pub(crate) fn notify_error(ctx: &mut EventCtx<'_>, error: &ResourceError) {
-    let message = error.localized_message(&*ctx);
+    let message = error.localized_message(&ctx);
     ctx.notify(error.level(), message);
 }
 
 /// 表单写入失败的反馈只落一处：标了字段的错误不分种类落在字段下方，返回 `None`；
 /// 其余错误返回文案，由页面常驻在提交区上方，不发会自动消失的通知。
 pub(crate) fn form_write_error(ctx: &mut EventCtx<'_>, error: &ResourceError) -> Option<String> {
-    let message = error.localized_message(&*ctx);
+    let message = error.localized_message(&ctx);
     match error.field() {
         Some(field) => {
             add_field_errors(ctx, error, |name| name.to_string(), field, message);

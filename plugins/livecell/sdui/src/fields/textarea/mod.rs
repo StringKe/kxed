@@ -14,7 +14,7 @@ pub struct Textarea {
     rows: Closure<u16>,
     cols: Option<Closure<u16>>,
     autosize: Closure<bool>,
-    disable_grammarly: Closure<bool>,
+    without_grammarly: Closure<bool>,
 }
 
 impl Textarea {
@@ -25,7 +25,7 @@ impl Textarea {
             rows: Closure::value(4),
             cols: None,
             autosize: Closure::value(false),
-            disable_grammarly: Closure::value(false),
+            without_grammarly: Closure::value(false),
         }
     }
 
@@ -60,7 +60,7 @@ impl Textarea {
     }
 
     pub fn without_grammarly_if(mut self, off: impl IntoClosure<bool>) -> Self {
-        self.disable_grammarly = off.into_closure();
+        self.without_grammarly = off.into_closure();
         self
     }
 
@@ -83,7 +83,7 @@ impl Textarea {
         if self.autosize.get(&ctx) {
             textarea = textarea.class(ElementKind::TEXTAREA_AUTOSIZE.default_classes());
         }
-        if self.disable_grammarly.get(&ctx) {
+        if self.without_grammarly.get(&ctx) {
             textarea = textarea
                 .data("gramm", "false")
                 .data("gramm_editor", "false")

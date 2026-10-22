@@ -27,7 +27,7 @@ impl ActionState {
         let result = self.execute(resource, action, params, ctx, selection).await;
         match result {
             Ok(true) => {
-                let completed = action.success_text(&*ctx);
+                let completed = action.success_text(&ctx);
                 ctx.notify("success", completed);
                 Some(true)
             }
@@ -74,7 +74,7 @@ impl ActionState {
             .run_action(ctx.viewer(), &action.name, &target, &data)
             .await
         {
-            let message = error.localized_message(&*ctx);
+            let message = error.localized_message(&ctx);
             match error.field() {
                 Some(field) => {
                     let path = |name: &str| modal_field(&key, name);

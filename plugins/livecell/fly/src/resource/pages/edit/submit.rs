@@ -24,8 +24,8 @@ impl<R: ResourceContract> EditPage<R> {
                 merge_saved(&mut self.record, data);
                 // 保存后的记录就是新的基准，离开守卫随之解除。
                 self.form.fill(self.record.clone());
-                let resource = R::localized_label(&*ctx).into();
-                let saved = i18n::text(&*ctx, "fly-saved", &[("resource", resource)]);
+                let resource = R::localized_label(&ctx).into();
+                let saved = i18n::text(&ctx, "fly-saved", &[("resource", resource)]);
                 ctx.notify("success", saved);
             }
             Err(error) => self.form_error = form_write_error(ctx, &error),
@@ -35,7 +35,7 @@ impl<R: ResourceContract> EditPage<R> {
     pub(super) async fn delete(&mut self, ctx: &mut EventCtx<'_>) {
         self.form_error = None;
         if !self.deletable || !self.access.allows(ResourceOperation::Delete) {
-            self.form_error = Some(i18n::text(&*ctx, "fly-operation-denied", &[]));
+            self.form_error = Some(i18n::text(&ctx, "fly-operation-denied", &[]));
             return;
         }
         let Some(id) = self.id.clone() else {
@@ -44,12 +44,12 @@ impl<R: ResourceContract> EditPage<R> {
         let outcome = self.resource.delete(ctx.viewer(), &id).await;
         match outcome {
             Ok(()) => {
-                let resource = R::localized_label(&*ctx).into();
-                let deleted = i18n::text(&*ctx, "fly-deleted", &[("resource", resource)]);
+                let resource = R::localized_label(&ctx).into();
+                let deleted = i18n::text(&ctx, "fly-deleted", &[("resource", resource)]);
                 ctx.notify("success", deleted);
                 ctx.navigate(self.list.clone());
             }
-            Err(error) => self.form_error = Some(error.localized_message(&*ctx)),
+            Err(error) => self.form_error = Some(error.localized_message(&ctx)),
         }
     }
 }

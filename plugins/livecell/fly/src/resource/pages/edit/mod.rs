@@ -236,7 +236,7 @@ impl<R: ResourceContract> LiveComponent for EditPage<R> {
             .and_then(|raw| view_return(&self.routes, raw, ctx.query()));
         self.language = ctx.language();
         if self.auto_heading {
-            let heading = Self::default_heading(&*ctx);
+            let heading = Self::default_heading(&ctx);
             self.page = self.page.clone().heading(heading.clone()).title(heading);
         }
         self.page = self.copy.apply(self.page.clone(), &self.language);
@@ -275,7 +275,7 @@ impl<R: ResourceContract> LiveComponent for EditPage<R> {
             Ok(access) => self.access = access,
             // 权限查询暂时失败只拒绝本次事件，表单保留，下一个事件重新授权。
             Err(error) if error.is_retryable() => {
-                self.form_error = Some(error.localized_message(&*ctx));
+                self.form_error = Some(error.localized_message(&ctx));
                 return Ok(());
             }
             Err(error) => {

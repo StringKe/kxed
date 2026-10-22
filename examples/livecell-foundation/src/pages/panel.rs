@@ -115,7 +115,7 @@ impl LiveComponent for PanelPage {
             )));
         }
         let count = super::users::SEEDED.to_string();
-        let name = navigation_badge_name_html(USERS_BADGE, "Users", &count, &*ctx);
+        let name = navigation_badge_name_html(USERS_BADGE, "Users", &count, &ctx);
         ctx.patch(
             navigation_badge_target(USERS_BADGE),
             navigation_badge_html(USERS_BADGE, &count, Color::Primary),

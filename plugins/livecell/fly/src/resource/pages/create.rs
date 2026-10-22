@@ -137,8 +137,8 @@ impl<R: ResourceContract> CreatePage<R> {
         let outcome = self.resource.create(ctx.viewer(), &data).await;
         match outcome {
             Ok(id) => {
-                let resource = R::localized_label(&*ctx).into();
-                let created = i18n::text(&*ctx, "fly-created", &[("resource", resource)]);
+                let resource = R::localized_label(&ctx).into();
+                let created = i18n::text(&ctx, "fly-created", &[("resource", resource)]);
                 ctx.notify("success", created);
                 let url = match self.after_create {
                     AfterCreate::Index => self.list.clone(),
@@ -177,10 +177,10 @@ impl<R: ResourceContract> LiveComponent for CreatePage<R> {
         let reason = ctx.reason();
         self.list = self.routes.return_to(ctx.query());
         if self.auto_heading {
-            let heading = Self::default_heading(&*ctx);
+            let heading = Self::default_heading(&ctx);
             self.page = self.page.clone().heading(heading.clone()).title(heading);
         }
-        self.page = self.copy.apply(self.page.clone(), &*ctx);
+        self.page = self.copy.apply(self.page.clone(), &ctx);
         if let Err(error) = authorize(
             &self.resource,
             ctx.viewer(),
@@ -235,7 +235,7 @@ impl<R: ResourceContract> LiveComponent for CreatePage<R> {
             Ok(()) => {}
             // 权限查询暂时失败只拒绝本次事件，表单保留，下一个事件重新授权。
             Err(error) if error.is_retryable() => {
-                self.form_error = Some(error.localized_message(&*ctx));
+                self.form_error = Some(error.localized_message(&ctx));
                 return Ok(());
             }
             Err(error) => {

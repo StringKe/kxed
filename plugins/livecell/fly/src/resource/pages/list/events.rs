@@ -27,7 +27,7 @@ impl<R: ResourceContract> ListPage<R> {
             return false;
         };
         if !self.row_delete {
-            let denied = i18n::text(&*ctx, "fly-operation-denied", &[]);
+            let denied = i18n::text(&ctx, "fly-operation-denied", &[]);
             ctx.notify("warning", denied);
             return true;
         }
@@ -45,8 +45,8 @@ impl<R: ResourceContract> ListPage<R> {
         match outcome {
             Ok(()) => {
                 self.reload(ctx).await;
-                let resource = R::localized_label(&*ctx).into();
-                let deleted = i18n::text(&*ctx, "fly-deleted", &[("resource", resource)]);
+                let resource = R::localized_label(&ctx).into();
+                let deleted = i18n::text(&ctx, "fly-deleted", &[("resource", resource)]);
                 ctx.notify("success", deleted);
             }
             Err(error) => notify_error(ctx, &error),

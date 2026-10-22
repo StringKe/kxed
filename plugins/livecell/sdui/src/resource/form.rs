@@ -94,7 +94,7 @@ impl FormState {
         ctx: &mut EventCtx<'_>,
     ) -> Option<Value> {
         let state = self.current(ctx.fields());
-        let errors = validator.run_localized(&state, ctx.viewer(), RenderOperation::Event, &*ctx);
+        let errors = validator.run_localized(&state, ctx.viewer(), RenderOperation::Event, &ctx);
         let valid = errors.is_empty();
         for (field, messages) in errors {
             let path = self

@@ -10155,11 +10155,11 @@ render 之外取文案原来有三种参数形状：`Builtin::text_in(catalog, l
 |---|---|
 | `Builtin::text(locale, key)`、`text_with(locale, key, args)` 与 `text_in(catalog, locale, key, args)` 收成 `text(page, key)` 与 `text_with(page, key, args)`；`Builtin::resolve(ctx, key, args)` 与 `ClosureCtx::builtin(builtin, key, args)` 删除 | `text_in(catalog, locale, ..)`、`resolve(ctx, ..)` 与 `ctx.builtin(builtin, ..)` 改写 `builtin.text_with(ctx, ..)`，`ctx` 是所在的 `RenderCtx`、`ClosureCtx`、`MountCtx` 或 `EventCtx`；ctx 之外传 `Language`，见 [livecell-language-carrier](#livecell-language-carrier) |
 | `BuiltinMessage::text(locale)`、`text_in(catalog, locale)` 与 `resolve(ctx)` 收成 `text(page)` | 同上 |
-| `ResourceError::localized_message(catalog, locale)` 与 `localized_message_in(ctx)`，以及 `RecordError` 的同名两个方法，收成 `localized_message(page)` | render 里传 `&ctx`，闭包里传 `ctx`，事件里传 `&*ctx`，ctx 之外传 `Language` |
+| `ResourceError::localized_message(catalog, locale)` 与 `localized_message_in(ctx)`，以及 `RecordError` 的同名两个方法，收成 `localized_message(page)` | render、mount、事件与 query 里传 `&ctx`，闭包里传 `ctx`，ctx 之外传 `Language` |
 | `Text::resolve_in(catalog, locale)` 删除，`Text::resolve` 改收 `&impl PageLanguage` | 改写 `resolve(ctx)` |
 | `kxed_livecell::i18n::builtin_text(app, builtin, locale, key, args)` 改为 `builtin_text(page, builtin, key, args)`，新增 `app_text(page, key, args)`；`NoticeCopy::resolve(catalog, locale)` 改为 `NoticeCopy::resolve(page)` | 调用处传 ctx；手里只有 locale 时传 `LivecellRuntime::language(locale)` 给出的 `Language`，测试里写 `NoticeCopy::resolve(&Language::from(locale))` |
 | `MountCtx::catalog()` 返回 `Option<&Catalog>`，与 `RenderCtx::catalog()`、`EventCtx::catalog()` 同型；新增 `MountCtx::language()`、`EventCtx::locale()` 与 `EventCtx::catalog()` | 存 `ctx.catalog().cloned()` 与 locale 两个字段的组件删掉它们，mount 与事件里直接传 `ctx`；要在同步方法里取文案的组件改存一个 `Language` |
-| `FormState::submit_localized` 删除，`FormState::submit` 与 `Validator::report` 的失败文案按 `EventCtx` 的 page locale 与应用目录取；`Validator::run_localized` 与 `ResourceError::validate_localized` 的最后一个参数由 `&Locale` 改为 `&impl PageLanguage` | `submit_localized(validator, dehydrator, ctx, &locale)` 改写 `submit(validator, dehydrator, ctx)`；`run_localized` 在事件里传 `&*ctx`，API handler 传 handler 参数 `RequestLanguage`，都带上应用目录；依赖 `submit` 与 `report` 固定英文的断言按页面语言调整 |
+| `FormState::submit_localized` 删除，`FormState::submit` 与 `Validator::report` 的失败文案按 `EventCtx` 的 page locale 与应用目录取；`Validator::run_localized` 与 `ResourceError::validate_localized` 的最后一个参数由 `&Locale` 改为 `&impl PageLanguage` | `submit_localized(validator, dehydrator, ctx, &locale)` 改写 `submit(validator, dehydrator, ctx)`；`run_localized` 在事件里传 `&ctx`，API handler 传 handler 参数 `RequestLanguage`，都带上应用目录；依赖 `submit` 与 `report` 固定英文的断言按页面语言调整 |
 | 首屏结果页的 `livecell-failure-*` 改按同一顺序取：应用目录里这种语言的同名 key 优先，再取结果页内置目录，第三种语言可由应用 FTL 补齐 | 不需要改；按结果页英文文案写的断言在应用改写这些 key 后按应用文案调整 |
 | Fly `Panel::catalog(locale, ftl)` 与 `Panel::build_catalog()` 删除；`kxed_livecell_sdui::i18n::catalog()` 与 `kxed_livecell_fly::i18n::catalog()` 改名 `catalog_builder()` | 应用 FTL 编进 `static MESSAGES: LazyLock<Builtin>` 交给 `LivecellPlugin::with_messages(&MESSAGES)`，同名 key 替换内置条目、源表之间的重复定义由 `Builtin::new` 报 `I18nError::Duplicate`；不经 plugin 直接装 runtime 的测试写 `catalog_builder()?.override_sources(&MESSAGES.sources())?.build()` |
 
@@ -10179,7 +10179,7 @@ let livecell = LivecellPlugin::new().with_catalog(panel.catalog("ja", JA_FTL).bu
 改后：
 
 ```rust
-let saved = MESSAGES.text(&*ctx, "order-saved");
+let saved = MESSAGES.text(&ctx, "order-saved");
 let data = form.submit(&validator, &dehydrator, ctx);
 let livecell = LivecellPlugin::new().with_messages(&MESSAGES)?;
 ```
@@ -10194,7 +10194,7 @@ page 语言原来有几种载体：`Locale` 实现 `PageLanguage` 但不带应�
 |---|---|
 | `Locale` 不再实现 `PageLanguage`；新增 `LivecellRuntime::language(locale)`、`Language::locale()`、`Language::catalog()` 与 `EventCtx::language()` | 传 `&locale` 取文案的地方，API handler 改用 handler 参数 `RequestLanguage`，Task 与命令改传 `&runtime.language(locale)`；测试与不需要应用目录的地方写 `&Language::from(locale)`，英文写 `&Language::default()` |
 | `ResourceContract::localized_label`、`localized_plural_label` 与 `record_label` 的语言参数由 `&Locale` 改为 `&impl PageLanguage` | 实现里把参数改成 `page: &impl PageLanguage`，`MESSAGES.text(locale, key)` 改为 `MESSAGES.text(page, key)`，读语言标签写 `page.locale()` |
-| `QueryCtx` 带 page 的 locale 与应用目录，实现 `PageLanguage`，新增 `locale()`、`catalog()` 与 `language()` | 在 query 里取文案直接传 `&*ctx`，不必在 mount 里另存 `Language` |
+| `QueryCtx` 带 page 的 locale 与应用目录，实现 `PageLanguage`，新增 `locale()`、`catalog()` 与 `language()` | 在 query 里取文案直接传 `&ctx`，不必在 mount 里另存 `Language` |
 | 开了 `sdui` 的 `LivecellPlugin::new()` 不接线也装组件库内置的 `en` 与 `zh-CN`（开了 `fly` 时含 Fly）；`supported` 有目录缺的语言时报错写明用 `with_messages` 补齐 | 只为装内置文案写的 `with_messages(&Builtin::new(&[])?)` 删掉；`with_catalog` 仍整份替换目录 |
 | `Code::language(name)` 与 `CodeEntry::language(name)` 改名 `syntax(name)`；`CodeEditor::language(CodeLanguage)` 改为 `CodeEditor::syntax(CodeSyntax)`；HTML 上的 `data-language` 与 Prism 的 `language-*` class 不变 | 调用处与 `use` 改名 |
 | `ClosureCtx::localized` 不再是 `const fn`（后来改名 `with_page_language`，见 [livecell-request-language](#livecell-request-language)） | 不需要改，除非在 `const` 上下文里调用它 |
