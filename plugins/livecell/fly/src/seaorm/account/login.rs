@@ -46,7 +46,7 @@ pub(super) async fn consume_code<C: ConnectionTrait>(
 }
 
 /// 只在已存 step 早于 `step` 时写入；并发提交同一个码时只有一条 UPDATE 改到行。
-pub(super) async fn advance_step<C: ConnectionTrait>(
+async fn advance_step<C: ConnectionTrait>(
     db: &C,
     id: i64,
     step: i64,
@@ -61,7 +61,7 @@ pub(super) async fn advance_step<C: ConnectionTrait>(
     Ok(advanced.rows_affected == 1)
 }
 
-pub(super) async fn consume_recovery<C: ConnectionTrait>(
+async fn consume_recovery<C: ConnectionTrait>(
     db: &C,
     id: i64,
     code: &str,

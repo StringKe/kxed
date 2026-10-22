@@ -13,8 +13,7 @@ use kxed_livecell_fly::account::NewAccount;
 use kxed_livecell_fly::seaorm::account::TotpKey;
 use kxed_livecell_fly::seaorm::SeaOrmAccountService;
 use kxed_plugin_auth::{
-    AppCtxAuth, AuthError, LoginOptions, LoginStep, TotpSecret, TwoFactorAccounts,
-    TOTP_STEP_SECONDS,
+    AppCtxAuth, AuthError, LoginOptions, LoginStep, TotpSecret, TOTP_STEP_SECONDS,
 };
 use kxed_plugin_seaorm::sea_orm::Database;
 use kxed_plugin_seaorm::{MigrationLock, SeaOrmPlugin};
@@ -117,8 +116,8 @@ async fn json_login_runs_from_the_password_step_through_both_branches() {
     let code = secret.code(now.as_secs() as i64 / TOTP_STEP_SECONDS);
     let verified = factors.verify(&challenge, &code).await.unwrap();
     assert_eq!(
-        factors.security_stamp(&verified.subject).await.unwrap(),
-        verified.security_stamp
+        named.open(&challenge).unwrap().security_stamp(),
+        verified.security_stamp.as_deref()
     );
     let issued = sessions
         .issue_token(verified, LoginOptions::default())

@@ -1,5 +1,5 @@
 //! Fly 账户表接 JSON 两步登录：`FlyTwoFactor::login` 做密码一步，`FlyTwoFactor::verify` 做第二步，
-//! 应用不必为 `fly_users` 自己实现 `TwoFactorAccounts`，也不必另写 `AccountError` 到 `AppErr` 的映射。
+//! 第二步与网页挑战页共用账户行上的失败计数；应用不必另写 `AccountError` 到 `AppErr` 的映射。
 
 use super::account_error::{account_error_of, DENIED_CODE, UNAVAILABLE_CODE};
 use super::admin::SERVICE_MISMATCH_CODE;
@@ -8,10 +8,7 @@ use crate::AppCtxLivecell;
 use kxed_core::{AppCtx, AppErr, ExposeSecret, GuardName, SecretString, StatusCode};
 use kxed_livecell_fly::account::{AccountError, AccountLogin, AccountPrincipal};
 use kxed_livecell_fly::seaorm::SeaOrmAccountService;
-use kxed_plugin_auth::{
-    AppCtxAuth, AuthError, AuthPrincipal, AuthSessions, LoginStep, StoredTotp, TotpSecret,
-    TwoFactorAccounts, TwoFactorLogin, UnavailableCause,
-};
+use kxed_plugin_auth::{AppCtxAuth, AuthPrincipal, AuthSessions, LoginStep, TwoFactorLogin};
 use std::sync::Arc;
 
 /// `ctx.fly_two_factor()?` 每次取一份，绑定这个请求的来源与 Fly 账户所属的 guard；账户 service 就是 `FlyAccounts` 那一份，
@@ -49,7 +46,7 @@ pub struct FlyTwoFactor {
 }
 
 impl FlyTwoFactor {
-    /// 账户 service 不是 `SeaOrmAccountService` 时 500 `fly_account_service_mismatch`：TOTP 与恢复码只按它的表读写。
+    /// 账户 service 不是 `SeaOrmAccountService` 时 500 `fly_account_service_mismatch`。
     pub(crate) fn bind(ctx: &AppCtx) -> Result<Self, AppErr> {
         let accounts = ctx.fly_accounts()?;
         let installed = accounts.installed().map_err(account_error_of)?;
@@ -62,7 +59,7 @@ impl FlyTwoFactor {
         Ok(two_factor)
     }
 
-    /// `FlyAccounts` 用的那一份账户 service；限流、密码运算名额与网页登录共用。
+    /// `FlyAccounts` 用的那一份账户 service；限流、两步验证的失败计数与密码运算名额与网页登录共用。
     pub fn service(&self) -> Result<&SeaOrmAccountService, AppErr> {
         let service = self.accounts.service().map_err(account_error_of)?;
         service
@@ -113,20 +110,29 @@ impl FlyTwoFactor {
         }
     }
 
-    /// 第二步：读写网页登录用的安全戳、TOTP 密钥、step 与恢复码，验过才交出要签发的 principal；错误同 `PendingLogin::verify`。
+    /// 第二步：与网页挑战页走同一个 `AccountService::challenge`，失败计在账户行上同一份计数，两个入口合计每账户 300 秒 5 次，
+    /// 验过清零。被改过、过期或账户已变的 challenge 401 `invalid_login_challenge`，码不符或重放 401 `invalid_two_factor`，满额 429 `rate_limited`。
     pub async fn verify(&self, challenge: &str, code: &str) -> Result<AuthPrincipal, AppErr> {
         let pending = self.two_factor_login()?.open(challenge)?;
-        pending.verify(self, code).await
+        let Some(stamp) = pending.security_stamp() else {
+            return Err(challenge_invalid());
+        };
+        let signed = AccountPrincipal {
+            subject: pending.subject().to_owned(),
+            security_stamp: stamp.to_owned(),
+        };
+        let service = self.accounts.service().map_err(account_error_of)?;
+        let passed = service.challenge(&signed, code).await;
+        let passed = passed.map_err(challenge_failure)?;
+        if passed.subject != signed.subject {
+            return Err(challenge_invalid());
+        }
+        Ok(principal(passed, pending.tenant()))
     }
 
-    /// challenge 用途与失败计数落在账户所属的 guard 名下，与 `ctx.two_factor_login_of(self.guard())?` 相同。
+    /// challenge 的签名用途落在账户所属的 guard 名下，与 `ctx.two_factor_login_of(self.guard())?` 相同。
     fn two_factor_login(&self) -> Result<TwoFactorLogin, AppErr> {
         self.ctx.two_factor_login_of(self.guard())
-    }
-
-    fn store(&self) -> Result<&SeaOrmAccountService, AuthError> {
-        self.service()
-            .map_err(|_| AuthError::unavailable(UnavailableCause::StoreQuery))
     }
 }
 
@@ -157,46 +163,24 @@ fn login_failure(error: AccountError) -> AppErr {
     }
 }
 
-impl TwoFactorAccounts for FlyTwoFactor {
-    async fn security_stamp(&self, subject: &str) -> Result<Option<String>, AuthError> {
-        self.store()?
-            .security_stamp(subject)
-            .await
-            .map_err(store_error)
-    }
-
-    async fn totp(&self, subject: &str) -> Result<Option<StoredTotp>, AuthError> {
-        let enrolled = self.store()?.enrolled_totp(subject).await;
-        let Some(enrolled) = enrolled.map_err(store_error)? else {
-            return Ok(None);
-        };
-        let secret = TotpSecret::from_bytes(&enrolled.secret).map_err(|error| {
-            AuthError::unavailable_detailed(UnavailableCause::StoreCorrupt, error)
-        })?;
-        Ok(Some(StoredTotp {
-            secret,
-            last_step: Some(enrolled.last_step),
-        }))
-    }
-
-    async fn advance_totp(&self, subject: &str, step: i64) -> Result<bool, AuthError> {
-        self.store()?
-            .advance_totp_step(subject, step)
-            .await
-            .map_err(store_error)
-    }
-
-    async fn consume_recovery_code(&self, subject: &str, code: &str) -> Result<bool, AuthError> {
-        self.store()?
-            .consume_recovery_code(subject, code)
-            .await
-            .map_err(store_error)
+/// service 的 `Denied` 与 `NotFound` 是签发之后账户已变（改密、停用、删除、关闭 TOTP 都换安全戳），客户端回到密码那一步，code 与 auth 的 `PendingLogin::verify` 相同。
+fn challenge_failure(error: AccountError) -> AppErr {
+    match error {
+        AccountError::InvalidCredentials => {
+            AppErr::new(StatusCode::UNAUTHORIZED, "invalid two-factor code")
+                .with_code("invalid_two_factor")
+        }
+        AccountError::Denied | AccountError::NotFound => challenge_invalid(),
+        other => login_failure(other),
     }
 }
 
-/// 这几个读写只会因库故障或 TOTP 密钥解不开失败，两者都按存储不可用 503。
-fn store_error(error: AccountError) -> AuthError {
-    AuthError::unavailable_detailed(UnavailableCause::StoreQuery, error)
+fn challenge_invalid() -> AppErr {
+    AppErr::new(
+        StatusCode::UNAUTHORIZED,
+        "login challenge is invalid or expired, or the account has changed; sign in again",
+    )
+    .with_code("invalid_login_challenge")
 }
 
 #[cfg(test)]
@@ -231,5 +215,20 @@ mod tests {
         let denied = login_failure(AccountError::Denied);
         assert_eq!(denied.code(), Some(DENIED_CODE));
         assert!(denied.to_string().contains("sign in again"), "{denied}");
+    }
+
+    /// 第二步码不符时重输，账户已变时回到密码那一步，满额时稍后再试。
+    #[test]
+    fn two_factor_failures_tell_a_wrong_code_from_a_changed_account() {
+        let wrong = challenge_failure(AccountError::InvalidCredentials);
+        assert_eq!(wrong.status(), StatusCode::UNAUTHORIZED);
+        assert_eq!(wrong.code(), Some("invalid_two_factor"));
+        for changed in [AccountError::Denied, AccountError::NotFound] {
+            let voided = challenge_failure(changed);
+            assert_eq!(voided.status(), StatusCode::UNAUTHORIZED);
+            assert_eq!(voided.code(), Some("invalid_login_challenge"));
+        }
+        let limited = challenge_failure(AccountError::RateLimited);
+        assert_eq!(limited.code(), Some("rate_limited"));
     }
 }

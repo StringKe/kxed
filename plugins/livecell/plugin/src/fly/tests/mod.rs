@@ -42,5 +42,7 @@ mod tenant_submit;
 mod tenant_switch;
 mod tokens;
 #[cfg(feature = "fly-seaorm")]
+mod two_factor;
+#[cfg(feature = "fly-seaorm")]
 mod users_page;
 mod wiring;

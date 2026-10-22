@@ -15,7 +15,6 @@ mod rekey;
 mod roster;
 mod secrets;
 pub mod tables;
-mod two_factor;
 mod username;
 
 pub use argon2::Params as PasswordParams;
@@ -25,7 +24,6 @@ pub use limits::{
 };
 pub use password::MIN_PASSWORD_CHARS;
 pub use secrets::{TotpKey, TotpKeyError};
-pub use two_factor::EnrolledTotp;
 
 use super::error::log_cause;
 use crate::account::{

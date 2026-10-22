@@ -319,4 +319,9 @@ pub(super) const RENAMES: &[(&str, &str, &str)] = &[
     ("`Records`", "`SharedRecordSource`", "online-local-shared-names"),
     ("Records::new", "SharedRecordSource::new", "online-local-shared-names"),
     ("ManagerFacts::actor", "ManagerFacts::actor_role", "fly-manager-actor"),
+    ("EnrolledTotp", "FlyTwoFactor::verify(challenge, code)", "fly-two-factor-shared-count"),
+    ("enrolled_totp", "FlyTwoFactor::verify(challenge, code)", "fly-two-factor-shared-count"),
+    ("advance_totp_step", "FlyTwoFactor::verify(challenge, code)", "fly-two-factor-shared-count"),
+    ("SeaOrmAccountService::consume_recovery_code", "FlyTwoFactor::verify(challenge, code)", "fly-two-factor-shared-count"),
+    ("SeaOrmAccountService::security_stamp", "FlyTwoFactor::verify(challenge, code)", "fly-two-factor-shared-count"),
 ];

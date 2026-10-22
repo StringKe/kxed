@@ -185,6 +185,11 @@ impl PendingLogin {
         self.tenant.as_deref()
     }
 
+    /// challenge 签发时账户的安全戳。账户 service 自己核对戳并计失败次数时（Fly 的 `FlyTwoFactor`）不经 [`Self::verify`]，按它比对。
+    pub fn security_stamp(&self) -> Option<&str> {
+        self.security_stamp.as_deref()
+    }
+
     /// 验过才交出要签发的 principal，带 challenge 里签过的安全戳；先比对戳，改过密码、停用或删除的账户 401
     /// `invalid_login_challenge` 且不消费码。再按 [`TWO_FACTOR_QUOTA`] 计一次额度（满额 429 `rate_limited`），
     /// 6 位数字按 TOTP 校验并推进 step，其他按恢复码消费；不符、重放或没启用 TOTP 都是 401 `invalid_two_factor`。
