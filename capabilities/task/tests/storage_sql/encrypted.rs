@@ -53,8 +53,14 @@ pub(super) struct Sealed {
     _manager: PluginManager,
 }
 
-pub(super) async fn sealed(store: Arc<dyn TaskStore>, key: String, previous: Option<String>) -> Sealed {
-    let mut loader = ConfigLoader::testing().with_override("app.key", key).unwrap();
+pub(super) async fn sealed(
+    store: Arc<dyn TaskStore>,
+    key: String,
+    previous: Option<String>,
+) -> Sealed {
+    let mut loader = ConfigLoader::testing()
+        .with_override("app.key", key)
+        .unwrap();
     if let Some(previous) = previous {
         loader = loader
             .with_override("app.previous_keys", [previous])

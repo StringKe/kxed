@@ -30,8 +30,10 @@ fn sealed(environment: &str, key: &str) -> (tempfile::TempDir, PathBuf) {
     let root = tempfile::tempdir().unwrap();
     fs::create_dir_all(root.path().join("config")).unwrap();
     let file = file(root.path(), environment, key);
-    file.write(&format!("[server]\nport = 3500\nlabel = \"{SECRET_LABEL}\"\n"))
-        .unwrap();
+    file.write(&format!(
+        "[server]\nport = 3500\nlabel = \"{SECRET_LABEL}\"\n"
+    ))
+    .unwrap();
     let path = file.path().to_path_buf();
     (root, path)
 }
@@ -62,7 +64,8 @@ fn credentials_sit_between_toml_files_and_environment_variables() {
     )
     .unwrap();
     fs::write(
-        root.path().join("config/environments/production/server.toml"),
+        root.path()
+            .join("config/environments/production/server.toml"),
         "port = 3000\nlabel = \"environment-file\"\n",
     )
     .unwrap();
@@ -125,8 +128,16 @@ fn tampering_a_wrong_key_and_another_environment_fail_alike() {
 
     let original = fs::read_to_string(&path).unwrap();
     let middle = original.len() / 2;
-    let flipped = if &original[middle..=middle] == "A" { "B" } else { "A" };
-    let tampered = format!("{}{flipped}{}", &original[..middle], &original[middle + 1..]);
+    let flipped = if &original[middle..=middle] == "A" {
+        "B"
+    } else {
+        "A"
+    };
+    let tampered = format!(
+        "{}{flipped}{}",
+        &original[..middle],
+        &original[middle + 1..]
+    );
     fs::write(&path, tampered).unwrap();
     let modified = load_error(loader(root.path(), "production").credentials_key(secret.clone()));
     assert_eq!(modified, wrong_key);
@@ -144,7 +155,10 @@ fn tampering_a_wrong_key_and_another_environment_fail_alike() {
 fn a_missing_or_malformed_key_fails_closed() {
     let (root, _) = sealed("production", &key(5));
     let missing = load_error(loader(root.path(), "production"));
-    assert!(missing.contains("KXED_CREDENTIALS_KEY is not set"), "{missing}");
+    assert!(
+        missing.contains("KXED_CREDENTIALS_KEY is not set"),
+        "{missing}"
+    );
 
     let malformed = "not-base64-key-material";
     let error = load_error(loader(root.path(), "production").credentials_key(malformed));

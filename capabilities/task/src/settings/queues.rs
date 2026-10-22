@@ -97,7 +97,10 @@ impl TaskSettings {
             ));
         }
         for (task, queue) in &self.routes {
-            if task.is_empty() || task.len() > 256 || task.bytes().any(|byte| byte.is_ascii_whitespace()) {
+            if task.is_empty()
+                || task.len() > 256
+                || task.bytes().any(|byte| byte.is_ascii_whitespace())
+            {
                 return Err(TaskSettingsError::bound(
                     "routes",
                     "Task names must be 1..=256 bytes without whitespace",

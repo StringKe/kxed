@@ -21,10 +21,12 @@ pub(crate) fn seal<T: TaskSpec>(
         return Ok(plain);
     }
     let crypto = app.crypto().map_err(|_| PayloadError::Invalid)?;
-    let token = crypto.encrypt(T::NAME, &plain).map_err(|error| match error {
-        CryptoError::Random => PayloadError::Invalid,
-        _ => PayloadError::TooLarge,
-    })?;
+    let token = crypto
+        .encrypt(T::NAME, &plain)
+        .map_err(|error| match error {
+            CryptoError::Random => PayloadError::Invalid,
+            _ => PayloadError::TooLarge,
+        })?;
     if token.len() >= limit {
         return Err(PayloadError::TooLarge);
     }
@@ -40,7 +42,9 @@ pub(crate) fn identity<T: TaskSpec>(app: &AppCtx, plain: &Bytes) -> Result<Bytes
     if !T::ENCRYPTED {
         return Ok(plain.clone());
     }
-    let config = app.config::<AppConfig>().map_err(|_| PayloadError::Invalid)?;
+    let config = app
+        .config::<AppConfig>()
+        .map_err(|_| PayloadError::Invalid)?;
     let key = config.keys().next().ok_or(PayloadError::Invalid)?;
     let mut subkey = [0; 32];
     key.derive(&format!("kxed.task.fingerprint:{}", T::NAME), &mut subkey);

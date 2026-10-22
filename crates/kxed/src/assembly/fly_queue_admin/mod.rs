@@ -39,7 +39,9 @@ impl QueueAdmin for TaskQueueAdmin {
         Box::pin(async move {
             let states = self.service.queue_states().await.map_err(queue_error)?;
             let backlog = self.service.backlog().await.map_err(control_error)?;
-            Ok(merge(states, backlog, |name| declared_queue(&self.service, name)))
+            Ok(merge(states, backlog, |name| {
+                declared_queue(&self.service, name)
+            }))
         })
     }
 

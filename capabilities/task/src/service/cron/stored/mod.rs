@@ -124,15 +124,17 @@ impl TaskService {
                     }
                 }
                 // 并发的首次登记各自加密，密文不同；输家重读后沿用赢家的密文或按明文判同一计划。
-                None => match tokio::time::timeout_at(deadline, durable.store.register_cron(admission))
-                    .await
-                    .map_err(|_| TaskStoreError::CronCommitUnknown(id))
-                    .and_then(|registered| registered)
-                {
-                    Ok(record) => record,
-                    Err(TaskStoreError::IdempotencyConflict) => continue,
-                    Err(error) => return Err(CronScheduleError::Storage(error)),
-                },
+                None => {
+                    match tokio::time::timeout_at(deadline, durable.store.register_cron(admission))
+                        .await
+                        .map_err(|_| TaskStoreError::CronCommitUnknown(id))
+                        .and_then(|registered| registered)
+                    {
+                        Ok(record) => record,
+                        Err(TaskStoreError::IdempotencyConflict) => continue,
+                        Err(error) => return Err(CronScheduleError::Storage(error)),
+                    }
+                }
             };
             durable.signals.admitted_due(T::MODE, first);
             return Ok(self.stored_cron_handle(record));

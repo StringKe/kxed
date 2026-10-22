@@ -120,6 +120,7 @@ impl ErasedRunner for Routed {
         scope: GraphScope,
         result_limit: usize,
     ) -> TaskFuture<'static, MapperExecution> {
-        self.inner.execute_mapper(payload, context, scope, result_limit)
+        self.inner
+            .execute_mapper(payload, context, scope, result_limit)
     }
 }

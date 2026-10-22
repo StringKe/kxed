@@ -6,7 +6,10 @@ use kxed_core::audit::Actor;
 use kxed_task::storage::{StoredTaskType, TaskAdmission};
 use kxed_task::TaskStatus;
 
-pub async fn unfinished_named_lists_unfinished_records_with_their_input(store: Store, other: Store) {
+pub async fn unfinished_named_lists_unfinished_records_with_their_input(
+    store: Store,
+    other: Store,
+) {
     let now = store.clock_unix_ms().await.unwrap();
     let with = |input: &'static [u8]| TaskAdmission {
         input: Bytes::from_static(input),

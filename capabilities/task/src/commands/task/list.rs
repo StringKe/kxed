@@ -112,7 +112,9 @@ pub(in crate::commands) fn backlog_table(
             counts.name,
             declaration.map_or("undeclared", |declaration| mode(declaration.mode)),
             Cell::opt(declaration.map(|declaration| {
-                let routed = routes.get(declaration.name).filter(|_| declaration.mode == crate::TaskMode::Normal);
+                let routed = routes
+                    .get(declaration.name)
+                    .filter(|_| declaration.mode == crate::TaskMode::Normal);
                 routed.map_or(declaration.queue, String::as_str)
             })),
             Cell::opt(declaration.map(|declaration| declaration.version)),

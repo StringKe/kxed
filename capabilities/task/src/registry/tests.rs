@@ -111,10 +111,8 @@ fn registration_beyond_the_store_declaration_limit_is_rejected() {
 /// `routes` 改投的声明连同别名条目一起由目标队列的 lane 领取，原队列不再领取它；没有改投的声明不受影响。
 #[test]
 fn routes_move_a_declaration_and_its_aliases_into_the_target_queue() {
-    let routes = std::collections::BTreeMap::from([(
-        Renamed::NAME.to_owned(),
-        "reports".to_owned(),
-    )]);
+    let routes =
+        std::collections::BTreeMap::from([(Renamed::NAME.to_owned(), "reports".to_owned())]);
     let registry = Registry::routed(&routes);
     registry.register_normal::<Renamed>().unwrap();
     registry.register_normal::<Last>().unwrap();

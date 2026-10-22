@@ -103,9 +103,11 @@ fn render(
             const DEAD_LETTER: bool = true;
         )
     });
-    let encrypted = arguments
-        .encrypted
-        .map(|()| quote!(const ENCRYPTED: bool = true;));
+    let encrypted = arguments.encrypted.map(|()| {
+        quote!(
+            const ENCRYPTED: bool = true;
+        )
+    });
     let priority = arguments.priority.map(|priority| {
         let variant = syn::Ident::new(priority.variant(), proc_macro2::Span::call_site());
         quote!(const PRIORITY: #private::TaskPriority = #private::TaskPriority::#variant;)

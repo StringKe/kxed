@@ -31,10 +31,12 @@ impl TaskService {
             .min(T::MAX_ENCODED_INPUT_BYTES);
         template.payload = match reused {
             Some(sealed) => sealed,
-            None => crate::sealed::seal::<T>(app, plain.clone(), limit).map_err(|error| match error {
-                crate::codec::PayloadError::TooLarge => CronScheduleError::TooLarge,
-                crate::codec::PayloadError::Invalid => CronScheduleError::Serialization,
-            })?,
+            None => crate::sealed::seal::<T>(app, plain.clone(), limit).map_err(
+                |error| match error {
+                    crate::codec::PayloadError::TooLarge => CronScheduleError::TooLarge,
+                    crate::codec::PayloadError::Invalid => CronScheduleError::Serialization,
+                },
+            )?,
         };
         Ok(())
     }

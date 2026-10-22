@@ -3,7 +3,9 @@
 use super::encrypted::{first_key, sealed, SealedProbe, SECRET};
 use super::service_support::{settled, until_async};
 use super::support::DatabaseFixture;
-use kxed_task::{ChildKey, ChildOutcomeOf, MapCtx, MapReduceTask, ReduceCtx, TaskMode, TaskOutcome, TaskSpec};
+use kxed_task::{
+    ChildKey, ChildOutcomeOf, MapCtx, MapReduceTask, ReduceCtx, TaskMode, TaskOutcome, TaskSpec,
+};
 use sea_orm::{ConnectionTrait, Statement};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
@@ -44,14 +46,23 @@ impl MapReduceTask for SealedFold {
     }
 
     async fn reduce(self, ctx: &ReduceCtx<ChildOutcomeOf<SealedProbe>>) -> Result<String, String> {
-        REDUCE.acquire().await.map_err(|error| error.to_string())?.forget();
+        REDUCE
+            .acquire()
+            .await
+            .map_err(|error| error.to_string())?
+            .forget();
         let mut outputs = Vec::new();
         while let Some(child) = ctx.next().await.map_err(|error| error.to_string())? {
             if let TaskOutcome::Succeeded(output) = child.outcome.as_ref() {
                 outputs.push(output.clone());
             }
         }
-        Ok(format!("{}:{}:{}", self.mapped, self.secret, outputs.join(",")))
+        Ok(format!(
+            "{}:{}:{}",
+            self.mapped,
+            self.secret,
+            outputs.join(",")
+        ))
     }
 }
 
@@ -69,7 +80,9 @@ async fn column(fixture: &DatabaseFixture, sql: &str, name: &str) -> Vec<Vec<u8>
 }
 
 fn carries_secret(bytes: &[u8]) -> bool {
-    bytes.windows(SECRET.len()).any(|window| window == SECRET.as_bytes())
+    bytes
+        .windows(SECRET.len())
+        .any(|window| window == SECRET.as_bytes())
 }
 
 /// 加密的 Cron 模板：重复登记同一份输入按明文认出同一个计划，不因密文不同而冲突；具名声明重复声明不改写模板。存储里只有密文。

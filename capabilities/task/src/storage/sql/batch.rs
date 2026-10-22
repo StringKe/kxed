@@ -77,8 +77,9 @@ impl SqlTaskStore {
             if !plain_insert {
                 statement.on_conflict(OnConflict::new().do_nothing_on(["id"]).to_owned());
             }
-            let duplicate =
-                |error: &DbErr| matches!(error.sql_err(), Some(SqlErr::UniqueConstraintViolation(_)));
+            let duplicate = |error: &DbErr| {
+                matches!(error.sql_err(), Some(SqlErr::UniqueConstraintViolation(_)))
+            };
             match connection.execute(&statement).await {
                 Ok(done) if done.rows_affected() == tasks.len() as u64 => {}
                 Ok(_) => return Err(TaskStoreError::IdempotencyConflict),

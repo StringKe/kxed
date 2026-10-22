@@ -143,8 +143,9 @@ impl GraphExecution {
         let state = match mapped {
             MapperExecution::Mapped => None,
             MapperExecution::Reducer(reducer) => {
-                let state =
-                    catch_handler_panic_sync(|| reducer.snapshot(&self.shared.app, self.target.max_input_bytes));
+                let state = catch_handler_panic_sync(|| {
+                    reducer.snapshot(&self.shared.app, self.target.max_input_bytes)
+                });
                 match state {
                     Ok(Ok(state)) => Some(state),
                     Ok(Err(PayloadError::TooLarge)) => {

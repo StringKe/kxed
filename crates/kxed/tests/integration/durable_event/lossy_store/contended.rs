@@ -1,5 +1,5 @@
-use super::LossyStore;
 use super::super::{config, count, record, sqlite_url, use_log, wait_for};
+use super::LossyStore;
 use kxed::prelude::*;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;

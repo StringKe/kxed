@@ -1,6 +1,6 @@
-use kxed_core::ConfigLoader;
 use kxed_core::plugin::{Plugin, ProcessLocalProbe};
 use kxed_core::testing::PluginHarness;
+use kxed_core::ConfigLoader;
 use kxed_plugin_object_store::{ObjectStoreMirrorPolicy, ObjectStorePlugin};
 use serde_json::Value;
 

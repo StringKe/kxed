@@ -12,7 +12,12 @@ struct SealedNote {
     text: String,
 }
 
-#[task(encrypted, name = "test.encrypted.note", max_input = 512, max_result = 512)]
+#[task(
+    encrypted,
+    name = "test.encrypted.note",
+    max_input = 512,
+    max_result = 512
+)]
 impl NormalTask for SealedNote {
     async fn run(self, _ctx: &TaskCtx) -> Result<String, AppErr> {
         Ok(self.text)
@@ -65,6 +70,9 @@ async fn encrypted_tasks_run_once_app_key_is_configured() {
         .await
         .unwrap()
         .unwrap();
-    assert_eq!(outcome.as_ref(), &TaskOutcome::Succeeded("hello".to_owned()));
+    assert_eq!(
+        outcome.as_ref(),
+        &TaskOutcome::Succeeded("hello".to_owned())
+    );
     app.shutdown().await.unwrap();
 }

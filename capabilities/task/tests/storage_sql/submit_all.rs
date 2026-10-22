@@ -62,6 +62,9 @@ async fn submit_all_refuses_more_than_a_thousand_tasks_and_writes_none() {
         refused.err()
     );
     let backlog = host.service.backlog().await.unwrap();
-    assert!(backlog.iter().all(|entry| entry.unfinished == 0), "{backlog:?}");
+    assert!(
+        backlog.iter().all(|entry| entry.unfinished == 0),
+        "{backlog:?}"
+    );
     host.service.shutdown().await.unwrap();
 }

@@ -168,7 +168,9 @@ impl Registry {
 
     pub fn register_normal<T: NormalTask>(&self) -> Result<(), TaskRegisterError> {
         validate_spec::<T>()?;
-        let runner = self.1.apply(T::NAME, Arc::new(NormalRunner::<T>(PhantomData)));
+        let runner = self
+            .1
+            .apply(T::NAME, Arc::new(NormalRunner::<T>(PhantomData)));
         self.insert::<T>(TaskMode::Normal, runner)
     }
 

@@ -2,19 +2,19 @@
 //! 自带旧 key 列表；缺密钥时预检与 build 给出同一结论。
 
 use super::{anonymous, request, request_by, token_key};
-use crate::LivecellPlugin;
 use crate::object_upload::{ObjectStoreUploadConfig, ObjectStoreUploads};
-use base64::Engine;
+use crate::LivecellPlugin;
 use base64::engine::general_purpose::STANDARD;
+use base64::Engine;
 use bytes::Bytes;
 use kxed_core::crypto::AppConfig;
 use kxed_core::plugin::{Plugin, ProcessLocalProbe};
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use kxed_core::{ConfigError, ConfigLoader};
 use kxed_livecell::{LiveErrorKind, UploadLocality, Viewer};
-use object_store::ObjectStore;
 use object_store::memory::InMemory;
-use serde_json::{Value, json};
+use object_store::ObjectStore;
+use serde_json::{json, Value};
 use std::sync::Arc;
 use std::time::Duration;
 

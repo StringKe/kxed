@@ -1,8 +1,7 @@
 use kxed_core::testing::{PluginHarness, EVENT_LIMIT};
 use kxed_core::AppErr;
 use kxed_task::{
-    task, AppCtxTasks, NormalTask, TaskCtx, TaskOutcome, TaskPlugin, TaskServiceError,
-    TaskSettings,
+    task, AppCtxTasks, NormalTask, TaskCtx, TaskOutcome, TaskPlugin, TaskServiceError, TaskSettings,
 };
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -17,7 +16,12 @@ static BULK_RAN: AtomicUsize = AtomicUsize::new(0);
 #[derive(Serialize, Deserialize)]
 struct RouteHolder;
 
-#[task(name = "test.routes.holder", queue = "test-routes", max_input = 64, max_result = 64)]
+#[task(
+    name = "test.routes.holder",
+    queue = "test-routes",
+    max_input = 64,
+    max_result = 64
+)]
 impl NormalTask for RouteHolder {
     async fn run(self, _ctx: &TaskCtx) -> Result<(), AppErr> {
         HELD.store(true, Ordering::Release);
@@ -77,11 +81,17 @@ async fn routes_move_a_task_under_the_target_queue_bound() {
     let bulk = ctx.submit(RoutedBulk(7)).await.unwrap();
     let probe = ctx.submit(UnroutedProbe(9)).await.unwrap();
     let probed = tokio::time::timeout(EVENT_LIMIT, probe.outcome()).await;
-    assert_eq!(probed.unwrap().unwrap().as_ref(), &TaskOutcome::Succeeded(9));
+    assert_eq!(
+        probed.unwrap().unwrap().as_ref(),
+        &TaskOutcome::Succeeded(9)
+    );
     assert_eq!(BULK_RAN.load(Ordering::Acquire), 0);
     RELEASE.add_permits(1);
     let bulked = tokio::time::timeout(EVENT_LIMIT, bulk.outcome()).await;
-    assert_eq!(bulked.unwrap().unwrap().as_ref(), &TaskOutcome::Succeeded(7));
+    assert_eq!(
+        bulked.unwrap().unwrap().as_ref(),
+        &TaskOutcome::Succeeded(7)
+    );
     let held = tokio::time::timeout(EVENT_LIMIT, holder.outcome()).await;
     assert_eq!(held.unwrap().unwrap().as_ref(), &TaskOutcome::Succeeded(()));
     app.shutdown().await.unwrap();

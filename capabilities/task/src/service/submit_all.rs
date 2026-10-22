@@ -58,15 +58,14 @@ impl TaskService {
             #[cfg(feature = "testing")]
             recorded.push(timing.recorded(T::NAME, &plain, &options));
             let _ = plain;
-            let admission = self.stored_admission::<T>(
-                (payload, &identity),
-                &timing,
-                &options,
-                actor.clone(),
-            );
+            let admission =
+                self.stored_admission::<T>((payload, &identity), &timing, &options, actor.clone());
             admissions.push(admission.map_err(reject)?);
         }
-        let due = admissions.iter().map(|admission| admission.due_unix_ms).min();
+        let due = admissions
+            .iter()
+            .map(|admission| admission.due_unix_ms)
+            .min();
         let inflight = {
             let _admission = self
                 .inner

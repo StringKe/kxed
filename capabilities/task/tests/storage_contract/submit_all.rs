@@ -2,8 +2,8 @@
 
 use super::{admission, Store};
 use bytes::Bytes;
-use kxed_task::storage::{TaskAdmission, TaskStoreError};
 use kxed_core::testing::UNTESTED_DEADLINE;
+use kxed_task::storage::{TaskAdmission, TaskStoreError};
 use kxed_task::TaskStatus;
 
 fn deadline() -> tokio::time::Instant {
@@ -28,7 +28,11 @@ pub async fn submit_all_admits_every_record_in_one_write(store: Store, other: St
         assert_eq!(stored.status, TaskStatus::Queued);
         assert_eq!(stored.admission.input, record.input);
     }
-    assert!(store.admit_all(Vec::new(), deadline()).await.unwrap().is_empty());
+    assert!(store
+        .admit_all(Vec::new(), deadline())
+        .await
+        .unwrap()
+        .is_empty());
 }
 
 /// 中间一条与已有记录同 id 而接纳不同：整批以 `IdempotencyConflict` 失败，它前后的两条都不留下。
@@ -47,7 +51,10 @@ pub async fn submit_all_leaves_nothing_when_one_record_conflicts(store: Store, o
         "{failed:?}"
     );
     for id in [before.id, after.id] {
-        assert!(other.get(id).await.unwrap().is_none(), "{id} was left behind");
+        assert!(
+            other.get(id).await.unwrap().is_none(),
+            "{id} was left behind"
+        );
     }
     let kept = other.get(existing.id).await.unwrap().unwrap();
     assert_eq!(kept.admission.input, existing.input);

@@ -89,7 +89,12 @@ impl TaskService {
             let mut records = Vec::new();
             for name in std::iter::once(T::NAME).chain(T::ALIASES.iter().copied()) {
                 let left = limit - records.len();
-                records.extend(durable.store.unfinished_named(name.to_owned(), left).await?);
+                records.extend(
+                    durable
+                        .store
+                        .unfinished_named(name.to_owned(), left)
+                        .await?,
+                );
                 if records.len() >= limit {
                     break;
                 }
@@ -105,7 +110,8 @@ impl TaskService {
             .iter()
             .filter_map(|record| {
                 let envelope = crate::durable::envelope::Envelope::decode(&record.admission.input);
-                let payload = crate::sealed::open::<T>(&self.inner.runtime.app, envelope.ok()?.payload);
+                let payload =
+                    crate::sealed::open::<T>(&self.inner.runtime.app, envelope.ok()?.payload);
                 crate::codec::decode_payload::<T>(&payload.ok()?).ok()
             })
             .collect();

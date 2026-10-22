@@ -79,7 +79,10 @@ impl CredentialsFile {
         }
         self.layer(plaintext)?;
         let token = self.seal(plaintext)?;
-        let directory = self.path.parent().expect("credentials file has a directory");
+        let directory = self
+            .path
+            .parent()
+            .expect("credentials file has a directory");
         fs::create_dir_all(directory).map_err(|error| self.write_error(&error))?;
         let staged = self.staged_path()?;
         let written = fs::OpenOptions::new()

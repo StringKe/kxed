@@ -47,13 +47,13 @@ mod remote_limits;
 mod remote_shutdown;
 mod results_full;
 mod routes;
-mod submit_all;
 mod runtime_behavior;
 mod settings_time;
 mod startup_boundary;
 #[cfg(feature = "storage-sqlite")]
 mod storage_logs;
 mod store_primitives;
+mod submit_all;
 mod submit_builder;
 #[path = "../support/mod.rs"]
 mod support;

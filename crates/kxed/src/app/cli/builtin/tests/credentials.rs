@@ -53,7 +53,12 @@ async fn update_then_show_round_trips_the_plaintext() {
     assert_eq!(shown(root.path(), &secret).await, PLAINTEXT);
 
     let unusual = "# \u{202e}note\r\n[server.http]\r\nmax_body_bytes = 1048576\r\n[extra]\r\nlabel = \"a\u{85}b\u{2066}c\"\r\n";
-    update(&app(root.path(), &secret), &SecretString::from(unusual), false).expect("update");
+    update(
+        &app(root.path(), &secret),
+        &SecretString::from(unusual),
+        false,
+    )
+    .expect("update");
     assert_eq!(shown(root.path(), &secret).await, unusual);
 }
 
@@ -71,7 +76,12 @@ async fn update_keeps_a_file_it_cannot_decrypt_unless_rekeyed() {
     assert_eq!(std::fs::read(&path).expect("unchanged"), before);
     assert_eq!(shown(root.path(), &old).await, PLAINTEXT);
 
-    update(&app(root.path(), &new), &SecretString::from(PLAINTEXT), true).expect("rekey");
+    update(
+        &app(root.path(), &new),
+        &SecretString::from(PLAINTEXT),
+        true,
+    )
+    .expect("rekey");
     assert_eq!(shown(root.path(), &new).await, PLAINTEXT);
 }
 
@@ -90,7 +100,10 @@ async fn show_and_update_fail_with_the_config_code() {
     let refused = update(&app(root.path(), &secret), &invalid, false).expect_err("invalid TOML");
     assert_eq!(refused.code(), Some(CONFIG_CODE));
     assert!(!refused.to_string().contains("sentinel-value"), "{refused}");
-    assert!(!root.path().join("config/credentials/test.toml.enc").exists());
+    assert!(!root
+        .path()
+        .join("config/credentials/test.toml.enc")
+        .exists());
 
     written(root.path(), &secret);
     let wrong = (SHOW.run)(app(root.path(), &key(3)), ParsedArgs::new())
@@ -125,8 +138,16 @@ async fn config_check_and_start_reject_a_tampered_file_alike() {
     let path = written(root.path(), &secret);
     let original = std::fs::read_to_string(&path).expect("encrypted file");
     let middle = original.len() / 2;
-    let flipped = if &original[middle..=middle] == "A" { "B" } else { "A" };
-    let tampered = format!("{}{flipped}{}", &original[..middle], &original[middle + 1..]);
+    let flipped = if &original[middle..=middle] == "A" {
+        "B"
+    } else {
+        "A"
+    };
+    let tampered = format!(
+        "{}{flipped}{}",
+        &original[..middle],
+        &original[middle + 1..]
+    );
     std::fs::write(&path, tampered).expect("tamper");
 
     let checked = call(&CHECK, app(root.path(), &secret), ParsedArgs::new()).await;
