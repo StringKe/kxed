@@ -48,25 +48,9 @@ mod plain {
     pub enum Relation {}
 }
 
-/// `#[tenant]` 在上面时由它取走 `#[audit(history)]` 一起展开，脱敏列照样登记。
-mod ledger {
-    use sea_orm::entity::prelude::*;
+mod tenant;
 
-    #[crate::tenant]
-    #[crate::audit(history)]
-    #[derive(Clone, Debug, PartialEq, DeriveEntityModel)]
-    #[sea_orm(table_name = "kxed_history_ledgers")]
-    pub struct Model {
-        #[sea_orm(primary_key)]
-        pub id: i64,
-        pub tenant_id: String,
-        #[audit(redact)]
-        pub account_number: String,
-    }
-
-    #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]
-    pub enum Relation {}
-}
+use tenant::ledger;
 
 #[test]
 fn history_declarations_reach_the_audited_impl() {
@@ -106,15 +90,18 @@ async fn create(db: &DatabaseConnection) {
         docs.col(column);
     }
     db.execute(&docs).await.unwrap();
+    tenant::create(db, dialect).await;
     crate::audit::history::table::create(db, dialect)
         .await
         .unwrap();
 }
 
 async fn drop_tables(db: &DatabaseConnection) {
-    db.execute(Table::drop().table(DOCS).if_exists())
-        .await
-        .unwrap();
+    for table in [DOCS, tenant::LEDGERS] {
+        db.execute(Table::drop().table(table).if_exists())
+            .await
+            .unwrap();
+    }
     crate::audit::history::table::drop_table(db).await.unwrap();
 }
 
@@ -273,6 +260,21 @@ mod sqlite {
         entities_without_history_write_no_lines(&memory().await).await;
     }
 
+    #[tokio::test]
+    async fn history_cross_tenant_update_leaves_no_line() {
+        tenant::cross_tenant_update_leaves_no_line(&memory().await).await;
+    }
+
+    #[tokio::test]
+    async fn history_version_conflict_leaves_no_line() {
+        tenant::version_conflict_leaves_no_line(&memory().await).await;
+    }
+
+    #[tokio::test]
+    async fn history_in_reads_only_the_current_tenant() {
+        tenant::history_in_reads_only_the_current_tenant(&memory().await).await;
+    }
+
     #[cfg(feature = "migration")]
     #[tokio::test]
     async fn history_migrations_create_and_drop_the_log_table() {
@@ -302,6 +304,12 @@ async fn shared_database_history_contract() {
     deletes_record_the_row_before_it_goes(&db).await;
     create(&db).await;
     entities_without_history_write_no_lines(&db).await;
+    create(&db).await;
+    tenant::cross_tenant_update_leaves_no_line(&db).await;
+    create(&db).await;
+    tenant::version_conflict_leaves_no_line(&db).await;
+    create(&db).await;
+    tenant::history_in_reads_only_the_current_tenant(&db).await;
     drop_tables(&db).await;
     db.close().await.unwrap();
 }

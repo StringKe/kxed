@@ -1,5 +1,6 @@
 use super::conflict::{returning, Clause, MANY_RETURNING};
 use super::{tenant_value, TenantScoped};
+use crate::audit::history::recorded;
 use crate::lock_version::LockVersion;
 use crate::AsConnection;
 use kxed_core::{AppErr, TenantSource};
@@ -46,18 +47,20 @@ where
     A::Entity: TenantScoped,
     ModelOf<A>: IntoActiveModel<A>,
 {
-    let db = db.as_connection();
     let column = <A::Entity as TenantScoped>::TENANT;
     let value = tenant_value::<A::Entity>(tenant)?;
-    let mut model = ActiveModelBehavior::before_save(model, db, false).await?;
-    model.try_set(column, value.clone())?;
-    let updated = <A::Entity as EntityTrait>::update(model)
-        .validate()?
-        .filter(column.eq(value.clone()))
-        .exec(db)
-        .await?;
-    let updated = A::after_save(updated, db, false).await?;
-    verified::<A::Entity>(updated, &value)
+    let recorded = <A::Entity as TenantScoped>::RECORDED;
+    recorded!(recorded, db.as_connection(), |db| {
+        let mut model = ActiveModelBehavior::before_save(model, db, false).await?;
+        model.try_set(column, value.clone())?;
+        let updated = <A::Entity as EntityTrait>::update(model)
+            .validate()?
+            .filter(column.eq(value.clone()))
+            .exec(db)
+            .await?;
+        let updated = A::after_save(updated, db, false).await?;
+        verified::<A::Entity>(updated, &value)
+    })
 }
 
 /// 主键有未赋值的列时按 [`insert_in`] 新建，否则按 [`update_in`] 更新，返回写入后的 `ActiveModel`，与 `ActiveModel::save` 的判定相同。
@@ -95,8 +98,11 @@ where
     let column = <A::Entity as TenantScoped>::TENANT;
     let value = tenant_value::<A::Entity>(tenant)?;
     let pinned = Some((column, value.clone()));
-    let updated = crate::lock_version::checked(db.as_connection(), model, pinned).await?;
-    verified::<A::Entity>(updated, &value)
+    let recorded = <A::Entity as TenantScoped>::RECORDED;
+    recorded!(recorded, db.as_connection(), |db| {
+        let updated = crate::lock_version::checked(db, model, pinned).await?;
+        verified::<A::Entity>(updated, &value)
+    })
 }
 
 /// 按主键物理删除当前租户的一行，不在当前租户内时 404 `not_found`。

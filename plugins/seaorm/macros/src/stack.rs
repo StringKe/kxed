@@ -10,12 +10,16 @@ pub(crate) fn expand(own: &str, attr: TokenStream, item: TokenStream) -> syn::Re
     let audit = arguments(own, "audit", &attr, &mut model)?;
     let tenant = arguments(own, "tenant", &attr, &mut model)?;
     let lock = arguments(own, "lock_version", &attr, &mut model)?;
+    let tenant_column = tenant.clone().map(tenant::column_variant).transpose()?;
     let audit = audit
-        .map(|args| expand::audit(args, &mut model))
+        .map(|args| expand::audit(args, &mut model, tenant_column.as_ref()))
         .transpose()?;
-    let tenant = tenant.map(|args| tenant::impls(args, &model)).transpose()?;
+    let recorded = audit.as_ref().is_some_and(|part| part.history);
+    let tenant = tenant
+        .map(|args| tenant::impls(args, &model, recorded))
+        .transpose()?;
     let lock = lock
-        .map(|args| lock::impls(args, &model, tenant.is_some()))
+        .map(|args| lock::impls(args, &model, tenant.is_some(), recorded))
         .transpose()?;
     let binding = binding::impls(audit.as_ref(), tenant.as_ref())?;
     let audit = audit.map(|part| part.tokens);

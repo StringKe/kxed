@@ -13,7 +13,7 @@ pub use batch::{
 #[cfg(feature = "migration")]
 #[cfg_attr(docsrs, doc(cfg(feature = "migration")))]
 pub use history::history_migrations;
-pub use history::{history, AuditLogEntry};
+pub use history::{history, history_in, AuditLogEntry};
 pub use kxed_core::audit::*;
 pub(crate) use registry::check_entities;
 pub use schema::{add_columns, columns};
@@ -86,6 +86,9 @@ pub trait Audited: EntityTrait {
     const HISTORY: bool = false;
     /// `#[audit(redact)]` 标记的列，历史里只记列名。
     const REDACTED: &'static [Self::Column] = &[];
+    /// 同时写了 `#[tenant]` 时的租户列，历史行据此记下所属租户。
+    #[doc(hidden)]
+    const TENANT_COLUMN: Option<Self::Column> = None;
 }
 
 #[doc(hidden)]
@@ -98,7 +101,11 @@ inventory::collect!(AuditedEntity);
 
 #[doc(hidden)]
 pub mod __private {
-    pub use super::history::{recorded_save, write_log, Recorded, KIND_AUTH, KIND_ENTITY};
+    pub use super::history::{
+        recorded_save, save_recorded, update_recorded, write_log, LogLine, Recorded,
+        TenantRecorded, KIND_AUTH, KIND_ENTITY,
+    };
+    pub use crate::AsConnection;
     pub use inventory;
     pub use sea_orm;
     pub use sea_orm::prelude::async_trait;

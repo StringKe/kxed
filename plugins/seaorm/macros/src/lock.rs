@@ -8,6 +8,7 @@ pub(crate) fn impls(
     attr: TokenStream,
     model: &ItemStruct,
     tenant: bool,
+    recorded: bool,
 ) -> syn::Result<TokenStream> {
     let column = column::argument(attr, "lock_version", "lock_version")?;
     entity::require_entity_model(model, "lock_version")?;
@@ -39,6 +40,7 @@ pub(crate) fn impls(
     Ok(quote! {
         impl #root::lock_version::LockVersion for Entity {
             const VERSION: Column = Column::#variant;
+            const RECORDED: bool = #recorded;
         }
 
         impl ActiveModel {

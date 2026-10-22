@@ -81,13 +81,17 @@ pub(super) fn tuple_key(tuple: ValueTuple) -> String {
 
 /// 单列主键写成它的文本（字符串不带引号），复合主键写成各列文本的 JSON 数组。
 fn key_text(values: Vec<Value>) -> String {
-    let scalar = |value: &Value| match sea_value_to_json_value(value) {
+    match values.as_slice() {
+        [single] => value_text(single),
+        many => Json::from(many.iter().map(value_text).collect::<Vec<_>>()).to_string(),
+    }
+}
+
+/// 一个列值的文本，字符串不带引号；主键与租户列写入和查询都经它，同一个值得到同一段文本。
+pub(super) fn value_text(value: &Value) -> String {
+    match sea_value_to_json_value(value) {
         Json::String(text) => text,
         other => other.to_string(),
-    };
-    match values.as_slice() {
-        [single] => scalar(single),
-        many => Json::from(many.iter().map(scalar).collect::<Vec<_>>()).to_string(),
     }
 }
 

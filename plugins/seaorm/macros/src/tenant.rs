@@ -3,11 +3,21 @@ use crate::{column, entity, path};
 use proc_macro2::{Span, TokenStream};
 use quote::quote;
 use syn::punctuated::Punctuated;
-use syn::{Attribute, ItemStruct, LitStr, Meta, Token};
+use syn::{Attribute, Ident, ItemStruct, LitStr, Meta, Token};
 
-pub(crate) fn impls(attr: TokenStream, model: &ItemStruct) -> syn::Result<Part> {
+/// 租户列在 `Column` 里的变体，`#[audit(history)]` 用它给历史行记下租户。
+pub(crate) fn column_variant(attr: TokenStream) -> syn::Result<Ident> {
+    let [column, _] = column::strings(attr, "tenant", ["column", "param"])?;
+    Ok(column::variant(&column.unwrap_or_else(default_column)))
+}
+
+fn default_column() -> LitStr {
+    LitStr::new("tenant_id", Span::call_site())
+}
+
+pub(crate) fn impls(attr: TokenStream, model: &ItemStruct, recorded: bool) -> syn::Result<Part> {
     let [column, param] = column::strings(attr, "tenant", ["column", "param"])?;
-    let column = column.unwrap_or_else(|| LitStr::new("tenant_id", Span::call_site()));
+    let column = column.unwrap_or_else(default_column);
     entity::require_entity_model(model, "tenant")?;
     if let Some(attr) = model.attrs.iter().find(|attr| model_ex(attr)) {
         return Err(syn::Error::new_spanned(
@@ -35,11 +45,16 @@ pub(crate) fn impls(attr: TokenStream, model: &ItemStruct) -> syn::Result<Part> 
         impl #tenant::TenantScoped for Entity {
             const TENANT: Column = Column::#variant;
             const KEY: #tenant::TenantKey = #key;
+            const RECORDED: bool = #recorded;
         }
 
         #shadows
     };
-    Ok(Part { tokens, param })
+    Ok(Part {
+        tokens,
+        param,
+        history: false,
+    })
 }
 
 /// 与 `EntityTrait`、`ActiveModelTrait`、`ModelTrait` 同名的固有方法，第一个参数是租户来源：固有方法优先于 trait 方法解析，

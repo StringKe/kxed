@@ -7,6 +7,8 @@ use syn::LitStr;
 pub(crate) struct Part {
     pub(crate) tokens: TokenStream,
     pub(crate) param: Option<LitStr>,
+    /// `#[audit(history)]`；`#[tenant]` 与 `#[lock_version]` 据此把写入放进事务。
+    pub(crate) history: bool,
 }
 
 /// `#[tenant]` 或 `#[audit]` 实体的 `RouteBinding`：租户实体只取当前租户的行，审计实体的 `Found` 排除软删除行。

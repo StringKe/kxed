@@ -62,6 +62,9 @@ impl TenantKey {
 pub trait TenantScoped: EntityTrait {
     const TENANT: Self::Column;
     const KEY: TenantKey;
+    /// 同时写了 `#[audit(history)]`：`update_in` 与 `update_checked_in` 把写历史与 UPDATE 放进一个事务。
+    #[doc(hidden)]
+    const RECORDED: bool = false;
 
     /// 只含当前租户行的查询，`#[tenant]` 实体上的 `Entity::find(&ctx)` 就是它，泛型代码用这个名字。
     fn scoped(tenant: &impl TenantSource) -> Result<Select<Self>, AppErr> {

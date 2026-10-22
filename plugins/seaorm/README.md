@@ -175,6 +175,7 @@ url = "postgres://app@replica/app"
 
 - `ctx.read_db()?` 在配了 `read_connection` 时返回那个具名连接，没配时返回主库，代码不随部署改。名字不在 `database.connections` 里时 `config check` 与启动都以配置错误拒绝。
 - sticky 只在一个 HTTP 请求之内：同一请求里调用过 `ctx.db()`（含 `ctx.transaction`）之后，`read_db` 返回主库，刚写入的行不会因复制延迟读不到；下一个请求重新取副本。Task、Cron、命令与 WebSocket 连接任务不在请求作用域里，`read_db` 总是副本，写后要立即读到时直接用 `ctx.db()?`。
+- 框架替你调用 `ctx.db()` 的地方同样触发 sticky：handler 参数里有 `Found<E>` 或 `FoundWithTrashed<E>` 时，提取器在主库上取行，这个请求之后的 `read_db` 都是主库。
 - 不做查询自动分流：`ctx.db()?` 上的读照样走主库，只有显式调用 `read_db` 的查询走副本。副本落后于主库，读到的是复制延迟之前的数据。
 - 副本与其他具名连接一样建池、探测与关池，不可用时不影响 readiness，用到它的请求得到 503 `database_unavailable`。
 
@@ -633,7 +634,7 @@ pub enum Relation {}
 
 ### 变更历史
 
-`#[audit(history)]` 的实体每次 `ActiveModel::update`（含 `save`、`#[tenant]` 的 `update` 与 `update_checked`）、`soft_delete`、`restore` 与 `force_delete` 都写 `kxed_audit_log`，列与 `changes` 的格式见 [变更历史](../../docs/AUDIT.md#变更历史)。字段上的 `#[audit(redact)]` 让该列在历史里只记列名；没写 `history` 时它是编译错误。
+`#[audit(history)]` 的实体每次 `model.update(db)`（含 `save`、`#[tenant]` 的 `update` 与 `update_checked`）、`soft_delete`、`restore` 与 `force_delete` 都在一个事务里读旧行、执行语句并写 `kxed_audit_log`，语句失败时日志一起回滚；列、`changes` 格式与不写历史的写法见 [变更历史](../../docs/AUDIT.md#变更历史)。字段上的 `#[audit(redact)]` 让该列在历史里只记列名；没写 `history` 时它是编译错误。
 
 ```rust
 use kxed_plugin_seaorm::sea_orm::{self, entity::prelude::*};
@@ -667,7 +668,7 @@ impl MigratorTrait for Migrator {
 }
 ```
 
-日志由执行语句的同一个 `db` 写入，要与修改一起提交或回滚时在事务里写，例如 `ctx.transaction(3, |txn| async move { model.update(&*txn).await.map_err(AppErr::from) })`。读回用 `audit::history::<customer::Entity>(&ctx.db()?, id).await?`，新的在前。
+宏为这类实体生成固有的 `ActiveModel::update(db)` 与 `save(db)`，收 [`AsConnection`](#连接句柄)，优先于 `ActiveModelTrait` 的同名方法；带 `#[tenant]` 时沿用 `#[tenant]` 的同名方法。要与其他写入一起提交时放进 `ctx.transaction`，闭包会重放，先在闭包里 clone：`ctx.transaction(3, |txn| { let model = model.clone(); async move { Ok(model.update(&txn).await?) } })`。读回用 `audit::history::<customer::Entity>(&ctx.db()?, id).await?`，带 `#[tenant]` 的实体用 `audit::history_in::<E>(&ctx, &ctx.db()?, id).await?`，新的在前。
 
 ### 本地验证
 

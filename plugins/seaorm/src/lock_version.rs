@@ -16,6 +16,9 @@ type ColumnOf<A> = <<A as ActiveModelTrait>::Entity as EntityTrait>::Column;
 /// 由 `#[lock_version]` 实现，`VERSION` 是 `i64` 版本列。
 pub trait LockVersion: EntityTrait {
     const VERSION: Self::Column;
+    /// 同时写了 `#[audit(history)]`：`update_checked` 把写历史与 UPDATE 放进一个事务。
+    #[doc(hidden)]
+    const RECORDED: bool = false;
 }
 
 /// `model.update_checked(db)` 的泛型版本：WHERE 带「版本等于 `model` 里的版本」与主键，SET 把版本加一，版本不符或行已删除时 409 `database_version_conflict`。
@@ -27,7 +30,9 @@ where
     A::Entity: LockVersion,
     ModelOf<A>: IntoActiveModel<A>,
 {
-    checked(db.as_connection(), model, None).await
+    crate::audit::history::recorded!(A::Entity::RECORDED, db.as_connection(), |conn| {
+        checked(conn, model, None).await
+    })
 }
 
 /// `pinned` 是同时进 WHERE 与 SET 的一列，租户版本用它把行限定并留在当前租户。

@@ -6,6 +6,7 @@ mod binding;
 mod column;
 mod entity;
 mod expand;
+mod history;
 mod lock;
 mod path;
 mod redact;

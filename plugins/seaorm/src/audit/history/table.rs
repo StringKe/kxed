@@ -49,6 +49,11 @@ pub(crate) async fn create(db: &impl ConnectionTrait, dialect: SqlDialect) -> Re
                 .custom(text(MAX_KEY_BYTES))
                 .not_null(),
         )
+        .col(
+            ColumnDef::new("tenant_id")
+                .custom(text(MAX_KEY_BYTES))
+                .not_null(),
+        )
         .col(ColumnDef::new("action").custom(text(32)).not_null())
         .col(
             ColumnDef::new("changes")
@@ -76,8 +81,10 @@ pub(crate) async fn create(db: &impl ConnectionTrait, dialect: SqlDialect) -> Re
         .table(TABLE)
         .col("kind")
         .col("subject")
+        .col("tenant_id")
         .col("subject_id")
         .col("created_at");
+    // 四个文本列在 utf8mb4 下合计 2360 字节，低于 InnoDB 索引键的 3072 字节上限。
     // MySQL 与 TiDB 没有 CREATE INDEX IF NOT EXISTS，索引随建表语句一起写，表已存在时整条跳过。
     if dialect.is_mysql_family() {
         create

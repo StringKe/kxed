@@ -10,6 +10,7 @@ pub struct Model {
     pub kind: String,
     pub subject: String,
     pub subject_id: String,
+    pub tenant_id: String,
     pub action: String,
     #[sea_orm(column_type = "Text")]
     pub changes: String,

@@ -1,5 +1,5 @@
 use crate::binding::Part;
-use crate::{entity, path, redact};
+use crate::{entity, history, path, redact};
 use proc_macro2::{Span, TokenStream};
 use quote::{quote, ToTokens};
 use syn::parse::Parser;
@@ -39,7 +39,11 @@ struct Arguments {
 }
 
 /// 注入审计字段并生成 `Audited`；`model` 由调用方输出。
-pub(crate) fn audit(attr: TokenStream, model: &mut ItemStruct) -> syn::Result<Part> {
+pub(crate) fn audit(
+    attr: TokenStream,
+    model: &mut ItemStruct,
+    tenant: Option<&Ident>,
+) -> syn::Result<Part> {
     let arguments = arguments(attr)?;
     let table = entity::table_name(model)?;
     let redacted = redact::take(model)?;
@@ -65,13 +69,13 @@ pub(crate) fn audit(attr: TokenStream, model: &mut ItemStruct) -> syn::Result<Pa
         quote!(#field: Column::#variant)
     });
     let history = arguments.history.is_some();
-    let recorded = history.then(|| {
-        quote! {
-            const HISTORY: bool = true;
-            const REDACTED: &'static [Column] = &[#(Column::#redacted),*];
+    let (recorded, recorded_impl) = match history {
+        true => {
+            let generated = history::tokens(&audit, &redacted, tenant);
+            (Some(generated.consts), Some(generated.items))
         }
-    });
-    let recorded_impl = history.then(|| quote!(impl #audit::__private::Recorded for Entity {}));
+        false => (None, None),
+    };
     let behavior = arguments.behavior.then(|| behavior_impl(&audit, history));
     let tokens = quote! {
         impl #audit::Audited for Entity {
@@ -92,6 +96,7 @@ pub(crate) fn audit(attr: TokenStream, model: &mut ItemStruct) -> syn::Result<Pa
     Ok(Part {
         tokens,
         param: arguments.param,
+        history,
     })
 }
 

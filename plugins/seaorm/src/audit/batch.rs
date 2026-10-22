@@ -7,7 +7,7 @@ use sea_orm::sea_query::{Expr, IntoCondition};
 use sea_orm::{
     ActiveModelTrait, ColumnTrait, Condition, DbErr, DeleteResult, EntityTrait, IdenStatic,
     InsertMany, Iterable, ModelTrait, PrimaryKeyToColumn, QueryFilter, QueryOrder, QuerySelect,
-    QueryTrait, Select, TransactionSession, TransactionTrait, UpdateMany, UpdateResult, Value,
+    QueryTrait, Select, TransactionTrait, UpdateMany, UpdateResult, Value,
 };
 use std::time::Duration;
 
@@ -55,7 +55,7 @@ pub fn update_many_stamped<E: Audited>(update: UpdateMany<E>) -> Result<UpdateMa
 
 /// 只命中未删除的行，同一语句写 updated_* 与 deleted_*，重复删除不改写第一次的删除者。
 /// `db` 收连接池、事务或它们的 `Arc`（`&ctx.db()?`、事务闭包里的 `&txn`），见 [`AsConnection`]。
-/// `#[audit(history)]` 实体先锁读命中的行，语句之后逐行写一条 `delete` 历史。
+/// `#[audit(history)]` 实体在一个事务里先锁读命中的行，语句之后逐行写一条 `delete` 历史。
 pub async fn soft_delete<E: Audited>(
     db: &impl AsConnection,
     condition: impl IntoCondition,
@@ -66,15 +66,14 @@ pub async fn soft_delete<E: Audited>(
     let condition = Condition::all()
         .add(condition.into_condition())
         .add(columns.deleted_at.is_null());
-    let db = db.as_connection();
-    let rows = history::affected::<E>(db, condition.clone()).await?;
     let update = assign(E::update_many(), columns.updated(), stamp.values());
-    let updated = assign(update, columns.deleted(), stamp.values())
-        .filter(condition)
-        .exec(db)
-        .await?;
-    history::record_rows::<E>(db, "delete", &rows).await?;
-    Ok(updated)
+    let update = assign(update, columns.deleted(), stamp.values()).filter(condition.clone());
+    history::recorded!(E::HISTORY, db.as_connection(), |conn| {
+        let rows = history::affected::<E>(conn, condition).await?;
+        let updated = update.exec(conn).await?;
+        history::record_rows::<E>(conn, "delete", &rows).await?;
+        Ok(updated)
+    })
 }
 
 /// 只命中已软删除的行，清空 deleted_* 并写 updated_*；历史动作是 `restore`。
@@ -87,15 +86,14 @@ pub async fn restore<E: Audited>(
     let condition = Condition::all()
         .add(condition.into_condition())
         .add(columns.deleted_at.is_not_null());
-    let db = db.as_connection();
-    let rows = history::affected::<E>(db, condition.clone()).await?;
     let update = assign(E::update_many(), columns.updated(), stamp.values());
-    let updated = assign(update, columns.deleted(), stamp.nulls())
-        .filter(condition)
-        .exec(db)
-        .await?;
-    history::record_rows::<E>(db, "restore", &rows).await?;
-    Ok(updated)
+    let update = assign(update, columns.deleted(), stamp.nulls()).filter(condition.clone());
+    history::recorded!(E::HISTORY, db.as_connection(), |conn| {
+        let rows = history::affected::<E>(conn, condition).await?;
+        let updated = update.exec(conn).await?;
+        history::record_rows::<E>(conn, "restore", &rows).await?;
+        Ok(updated)
+    })
 }
 
 /// 物理删除，不区分行是否已软删除；历史动作是 `force_delete`。
@@ -104,11 +102,12 @@ pub async fn force_delete<E: Audited>(
     condition: impl IntoCondition,
 ) -> Result<DeleteResult, DbErr> {
     let condition = condition.into_condition();
-    let db = db.as_connection();
-    let rows = history::affected::<E>(db, condition.clone()).await?;
-    let deleted = E::delete_many().filter(condition).exec(db).await?;
-    history::record_rows::<E>(db, "force_delete", &rows).await?;
-    Ok(deleted)
+    history::recorded!(E::HISTORY, db.as_connection(), |conn| {
+        let rows = history::affected::<E>(conn, condition.clone()).await?;
+        let deleted = E::delete_many().filter(condition).exec(conn).await?;
+        history::record_rows::<E>(conn, "force_delete", &rows).await?;
+        Ok(deleted)
+    })
 }
 
 /// 物理删除 `deleted_at` 早于 `now - older_than` 的软删除行，按主键升序每批至多 `batch_size` 行、每批一个事务，返回删除总数。

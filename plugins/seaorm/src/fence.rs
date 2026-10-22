@@ -3,7 +3,7 @@
 
 use crate::AsConnection;
 use sea_orm::sea_query::{Asterisk, Expr, ExprTrait, OnConflict, Query};
-use sea_orm::{ConnectionTrait, DbErr, QueryResult, TransactionSession, TransactionTrait};
+use sea_orm::{ConnectionTrait, DbErr, QueryResult, TransactionTrait};
 
 /// 带 fence 列的业务表，三个字段都是列名。`claim` 只把行上的 fence 抬到不小于已存值的本次 fence，
 /// `commit` 只在行上 fence 仍等于本次 fence 时写入，被接管的前任 owner 的迟到写入因此影响 0 行。
