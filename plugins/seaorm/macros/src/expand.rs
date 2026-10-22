@@ -1,8 +1,9 @@
 use crate::binding::Part;
-use crate::{entity, path};
+use crate::{entity, path, redact};
 use proc_macro2::{Span, TokenStream};
 use quote::{quote, ToTokens};
 use syn::parse::Parser;
+use syn::spanned::Spanned;
 use syn::{Ident, ItemStruct, LitBool, LitStr, Path};
 
 #[derive(Clone, Copy)]
@@ -33,6 +34,7 @@ impl IdType {
 struct Arguments {
     id: IdType,
     behavior: bool,
+    history: Option<Span>,
     param: Option<LitStr>,
 }
 
@@ -40,6 +42,19 @@ struct Arguments {
 pub(crate) fn audit(attr: TokenStream, model: &mut ItemStruct) -> syn::Result<Part> {
     let arguments = arguments(attr)?;
     let table = entity::table_name(model)?;
+    let redacted = redact::take(model)?;
+    if let Some(span) = arguments.history.filter(|_| !arguments.behavior) {
+        return Err(syn::Error::new(
+            span,
+            "#[audit(history)] writes its log in the generated ActiveModelBehavior; remove `behavior = false`",
+        ));
+    }
+    if let (None, Some(first)) = (arguments.history, redacted.first()) {
+        return Err(syn::Error::new(
+            first.span(),
+            "#[audit(redact)] marks a column of the change history; add `history` to #[audit(..)]",
+        ));
+    }
     let root = path::root("audit")?;
     let audit = quote!(#root::audit);
     entity::inject(model, arguments.id, &audit)?;
@@ -49,13 +64,21 @@ pub(crate) fn audit(attr: TokenStream, model: &mut ItemStruct) -> syn::Result<Pa
         let variant = Ident::new(variant, Span::call_site());
         quote!(#field: Column::#variant)
     });
-    let behavior = arguments.behavior.then(|| behavior_impl(&audit));
+    let history = arguments.history.is_some();
+    let recorded = history.then(|| {
+        quote! {
+            const HISTORY: bool = true;
+            const REDACTED: &'static [Column] = &[#(Column::#redacted),*];
+        }
+    });
+    let behavior = arguments.behavior.then(|| behavior_impl(&audit, history));
     let tokens = quote! {
         impl #audit::Audited for Entity {
             const ID: #audit::AuditIdType = #id;
             const COLUMNS: #audit::AuditColumns<Column> = #audit::AuditColumns {
                 #(#columns,)*
             };
+            #recorded
         }
 
         #audit::__private::inventory::submit! {
@@ -73,9 +96,16 @@ pub(crate) fn audit(attr: TokenStream, model: &mut ItemStruct) -> syn::Result<Pa
 fn arguments(attr: TokenStream) -> syn::Result<Arguments> {
     let mut id = None;
     let mut behavior = None;
+    let mut history = None;
     let mut param = None;
     let parser = syn::meta::parser(|meta| {
-        if meta.path.is_ident("id") {
+        if meta.path.is_ident("history") {
+            if history.is_some() {
+                return Err(meta.error("duplicate #[audit] argument `history`"));
+            }
+            history = Some(meta.path.span());
+            Ok(())
+        } else if meta.path.is_ident("id") {
             if id.is_some() {
                 return Err(meta.error("duplicate #[audit] argument `id`; keep a single `id = ..`"));
             }
@@ -100,7 +130,7 @@ fn arguments(attr: TokenStream) -> syn::Result<Arguments> {
         } else {
             let name = meta.path.to_token_stream().to_string().replace(' ', "");
             Err(meta.error(format!(
-                "unsupported #[audit] argument `{name}`; expected id, behavior or param"
+                "unsupported #[audit] argument `{name}`; expected id, behavior, history or param"
             )))
         }
     });
@@ -108,6 +138,7 @@ fn arguments(attr: TokenStream) -> syn::Result<Arguments> {
     Ok(Arguments {
         id: id.unwrap_or(IdType::BigInt),
         behavior: behavior.unwrap_or(true),
+        history,
         param,
     })
 }
@@ -127,21 +158,27 @@ fn id_type(path: &Path) -> syn::Result<IdType> {
     }
 }
 
-/// hook 只做同步盖章，`db` 不参与；关闭后由调用方的实现负责调用同两个函数。
-fn behavior_impl(audit: &TokenStream) -> TokenStream {
+/// 只盖章的 hook 不用 `db`，关闭后由调用方的实现负责调用同两个函数；`history` 的 hook 在同一个 `db` 上写历史。
+fn behavior_impl(audit: &TokenStream, history: bool) -> TokenStream {
     let private = quote!(#audit::__private);
+    let save = if history {
+        quote!(#private::recorded_save(self, db, insert).await)
+    } else {
+        quote!(#audit::before_save(self, insert))
+    };
+    let db = if history { quote!(db) } else { quote!(_db) };
     quote! {
         #[#private::async_trait::async_trait]
         impl #private::sea_orm::ActiveModelBehavior for ActiveModel {
             async fn before_save<C>(
                 self,
-                _db: &C,
+                #db: &C,
                 insert: bool,
             ) -> ::core::result::Result<Self, #private::sea_orm::DbErr>
             where
                 C: #private::sea_orm::ConnectionTrait,
             {
-                #audit::before_save(self, insert)
+                #save
             }
 
             async fn before_delete<C>(

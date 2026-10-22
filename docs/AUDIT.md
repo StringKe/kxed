@@ -84,6 +84,25 @@ kxed 的业务表与框架内部表使用同一组审计列，记录每行由谁
 
 所有写入在操作者无法转换为配置的 actor id 类型时报错，不写零值。过期回收与 `force_delete` 是物理删除，不写审计列。
 
+## 变更历史
+
+审计列只保存最近一次的操作者。要逐次记录修改，在实体上写 `#[audit(history)]`：update 与删除各写一行 `kxed_audit_log`，`audit::history::<E>(db, id)` 按时间倒序读回这一行的全部记录（`AuditLogEntry`）。对没有声明 `history` 的实体调用 `audit::history` 编译失败。
+
+| 列 | 内容 |
+| --- | --- |
+| `kind` | `entity` 是实体变更；`auth` 留给认证事件，两类记录按它区分 |
+| `subject`、`subject_id` | 实体的表名与主键文本：单列主键是它的文本，复合主键是各列文本的 JSON 数组 |
+| `action` | `update`、`delete`（软删除）、`restore`、`force_delete` |
+| `changes` | JSON `{"before": {..}, "after": {..}, "redacted": [..]}` |
+| `actor_type`、`actor_id` | 写入时的 `current_actor()`，没有 id 的操作者 `actor_id` 是空串，读回为 `None` |
+| `created_at` | 应用时钟，与审计列同一精度 |
+
+`update` 只记赋了新值且与旧行不同的业务列，九个审计列不进 `changes`，没有业务列变化的 update 不写行。`delete` 与 `force_delete` 在 `before` 里记删除前的整行业务列，`restore` 的 `changes` 为空。字段上写 `#[audit(redact)]` 的列只在 `redacted` 里出现列名，前后值都不落库，口令哈希、证件号这类列用它。
+
+日志行与业务语句由同一个 `db` 执行：`ActiveModel::update` 在 `before_save` 里按主键加锁读旧行再写日志，`soft_delete`、`restore` 与 `force_delete` 先加锁读命中的行、执行语句后逐行写日志。传入事务（`ctx.transaction(..)` 的 `txn`）时日志与修改一起提交，事务回滚不留日志；传入连接池时各条语句分别提交，修改失败时可能留下没有对应修改的日志，需要两者一致的写入放进事务。`update_many_stamped` 与 `prune_deleted` 不写历史。
+
+建表经迁移：`audit::history_migrations()` 并进应用 `Migrator::migrations()` 的最前面，与业务表在同一把迁移锁下执行，见 [SeaORM 插件的变更历史](../plugins/seaorm/README.md#变更历史)。
+
 ## 定期清理软删除行
 
 软删除的业务行一直留在表里，`audit::prune_deleted::<E>(db, older_than, batch_size)` 按保留期物理删除它们（对应 Laravel 的 `model:prune`）。应用写一个 Task，用 `App::cron` 每天触发：

@@ -8,6 +8,7 @@ mod entity;
 mod expand;
 mod lock;
 mod path;
+mod redact;
 mod stack;
 mod tenant;
 
@@ -15,7 +16,7 @@ use proc_macro::TokenStream;
 
 /// 放在 `#[derive(DeriveEntityModel)]` 之前，为 `Model` 注入九个审计字段、登记到启动检查并实现 `RouteBinding`（`Found` 排除软删除行）。
 /// `id = i64 | Uuid | String` 选择 `*_by_id` 列类型，默认 `i64`；`behavior = false` 不生成 `ActiveModelBehavior`，由调用方调用
-/// `audit::before_save` 与 `audit::before_delete`；`param = "post"` 是多参数路由里主键所在的参数名。
+/// `audit::before_save` 与 `audit::before_delete`；`param = "post"` 是多参数路由里主键所在的参数名；`history` 让 update 与删除写 `kxed_audit_log`，字段上的 `#[audit(redact)]` 让该列在历史里只记列名。
 #[proc_macro_attribute]
 pub fn audit(attr: TokenStream, item: TokenStream) -> TokenStream {
     stacked("audit", attr, item)

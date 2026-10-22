@@ -1,6 +1,7 @@
 //! 业务实体的审计列：`#[audit]` 注入字段，本模块负责盖章、软删除、可见性过滤、建表列与启动检查。
 
 mod batch;
+pub(crate) mod history;
 mod registry;
 mod schema;
 mod stamp;
@@ -9,6 +10,10 @@ pub use batch::{
     find_deleted, find_visible, force_delete, insert_many_stamped, prune_deleted, restore,
     soft_delete, update_many_stamped,
 };
+#[cfg(feature = "migration")]
+#[cfg_attr(docsrs, doc(cfg(feature = "migration")))]
+pub use history::history_migrations;
+pub use history::{history, AuditLogEntry};
 pub use kxed_core::audit::*;
 pub(crate) use registry::check_entities;
 pub use schema::{add_columns, columns};
@@ -77,6 +82,10 @@ impl<C: Copy> AuditColumns<C> {
 pub trait Audited: EntityTrait {
     const ID: AuditIdType;
     const COLUMNS: AuditColumns<Self::Column>;
+    /// `#[audit(history)]`：update 与删除写 `kxed_audit_log`。
+    const HISTORY: bool = false;
+    /// `#[audit(redact)]` 标记的列，历史里只记列名。
+    const REDACTED: &'static [Self::Column] = &[];
 }
 
 #[doc(hidden)]
@@ -89,6 +98,7 @@ inventory::collect!(AuditedEntity);
 
 #[doc(hidden)]
 pub mod __private {
+    pub use super::history::{recorded_save, write_log, KIND_AUTH, KIND_ENTITY};
     pub use inventory;
     pub use sea_orm;
     pub use sea_orm::prelude::async_trait;

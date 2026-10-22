@@ -107,6 +107,26 @@ mod entry {
     pub enum Relation {}
 }
 
+/// `#[tenant]` 写在上面时 `#[audit(history)]` 被它取走一起展开，字段上的 `#[audit(redact)]` 不留给 `DeriveEntityModel`。
+mod ledger {
+    use kxed_plugin_seaorm::sea_orm::{self, entity::prelude::*};
+
+    #[kxed_plugin_seaorm::tenant]
+    #[kxed_plugin_seaorm::audit(history)]
+    #[derive(Clone, Debug, PartialEq, DeriveEntityModel)]
+    #[sea_orm(table_name = "ledgers")]
+    pub struct Model {
+        #[sea_orm(primary_key)]
+        pub id: i64,
+        pub tenant_id: String,
+        #[audit(redact)]
+        pub account_number: String,
+    }
+
+    #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]
+    pub enum Relation {}
+}
+
 macro_rules! audit_fields {
     ($name:ident, $model:ty, $id:ty) => {
         fn $name(
@@ -136,4 +156,10 @@ fn compiles_and_runs() {
     let _ = (account_fields, ticket_fields, note_fields);
     assert_eq!(<entry::Entity as RouteBinding>::PARAM, Some("entry"));
     assert_eq!(<account::Entity as RouteBinding>::PARAM, None);
+    use kxed_plugin_seaorm::audit::Audited;
+    assert!(<ledger::Entity as Audited>::HISTORY && !<account::Entity as Audited>::HISTORY);
+    assert!(matches!(
+        <ledger::Entity as Audited>::REDACTED,
+        [ledger::Column::AccountNumber]
+    ));
 }

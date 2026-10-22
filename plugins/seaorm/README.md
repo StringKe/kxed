@@ -576,6 +576,7 @@ pub enum Relation {}
 | `id = i64`、`id = Uuid`、`id = String` | `i64` | `*_by_id` 字段类型，必须与 `audit.actor_id_type` 的 `bigint`、`uuid`、`varchar` 同族 |
 | `behavior = false` | `true` | 不生成 `ActiveModelBehavior`，由应用自己的实现在 `before_save` 返回 `audit::before_save(self, insert)`，在 `before_delete` 返回 `audit::before_delete(self)` |
 | `param = "post"` | 不写 | 多参数路由里 `Found` 取主键的路径参数名，见[路由模型绑定](#路由模型绑定) |
+| `history` | 不写 | update 与删除写 `kxed_audit_log`，见[变更历史](#变更历史)；不能与 `behavior = false` 同时写 |
 
 宏同时实现 `RouteBinding`：`Found<Entity>` 排除软删除行，`FoundWithTrashed<Entity>` 连软删除行一起取，实体上不再手写 `impl RouteBinding`。
 
@@ -612,12 +613,50 @@ pub enum Relation {}
 
 `SeaOrmPlugin::start` 在连接数据库之前检查链接进二进制的全部审计实体。任一实体的 `id` 与 `audit.actor_id_type` 不同族时启动失败，错误列出表名与声明的 id 类型。
 
+### 变更历史
+
+`#[audit(history)]` 的实体每次 `ActiveModel::update`（含 `save`、`#[tenant]` 的 `update` 与 `update_checked`）、`soft_delete`、`restore` 与 `force_delete` 都写 `kxed_audit_log`，列与 `changes` 的格式见 [变更历史](../../docs/AUDIT.md#变更历史)。字段上的 `#[audit(redact)]` 让该列在历史里只记列名；没写 `history` 时它是编译错误。
+
+```rust
+use kxed_plugin_seaorm::sea_orm::{self, entity::prelude::*};
+
+#[kxed_plugin_seaorm::audit(history)]
+#[derive(Clone, Debug, PartialEq, DeriveEntityModel)]
+#[sea_orm(table_name = "customers")]
+pub struct Model {
+    #[sea_orm(primary_key)]
+    pub id: i64,
+    pub name: String,
+    #[audit(redact)]
+    pub id_number: String,
+}
+
+#[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]
+pub enum Relation {}
+# fn main() {}
+```
+
+表经迁移建立，`audit::history_migrations()`（`migration` feature）放在应用 `Migrator::migrations()` 的最前面：
+
+<!-- 不编译：m20260101_customers 是应用自己的迁移 -->
+```rust,ignore
+impl MigratorTrait for Migrator {
+    fn migrations() -> Vec<Box<dyn MigrationTrait>> {
+        let mut migrations = audit::history_migrations();
+        migrations.push(Box::new(m20260101_customers::Migration));
+        migrations
+    }
+}
+```
+
+日志由执行语句的同一个 `db` 写入，要与修改一起提交或回滚时在事务里写，例如 `ctx.transaction(3, |txn| async move { model.update(&*txn).await.map_err(AppErr::from) })`。读回用 `audit::history::<customer::Entity>(&ctx.db()?, id).await?`，新的在前。
+
 ### 本地验证
 
 - SQLite 场景用 `cargo test --locked -p kxed-plugin-seaorm --features sqlite,migration,testing` 运行，其中 `tests/migrate_command/` 是 `migrate` 与 `db seed` 命令，`tests/dev_data/` 是分页与 `Factory`。
 - PostgreSQL、MySQL 与 TiDB 场景是 ignored 测试：把 `KXED_TEST_SEAORM_DATABASE_URL` 指向隔离测试库（本机测试库与变量见 [贡献指南](../../CONTRIBUTING.md#本地测试服务)），MySQL 与 TiDB 运行 `cargo test --locked -p kxed-plugin-seaorm --no-default-features --features mysql,migration,testing --lib --test audit -- --ignored`，PostgreSQL 把 feature 参数换成 `--features postgres,migration,testing`。`postgres` 是默认 feature，MySQL 系不关掉它时 PostgreSQL 专属用例会拿 MySQL URL 运行。
 - `--lib` 带上归还检查、探测、启动取消、语句期限与并发迁移的真实库用例；`testing` feature 带上 `src/testing/` 里 `TestDatabase` 的隔离与删除、独立库上的 keyset 翻页与 `fresh`，这时 URL 的用户要有建库权限。
-- 设置 `KXED_TEST_SEAORM_DIALECT`（`Postgres`、`MySql` 或 `TiDb`）时测试先断言 `dialect` 检测结果与之相同。测试会删除并重建 `kxed_audit_posts`、`kxed_audit_tickets`、`kxed_audit_notes` 与 `kxed_audit_legacy`。
+- 设置 `KXED_TEST_SEAORM_DIALECT`（`Postgres`、`MySql` 或 `TiDb`）时测试先断言 `dialect` 检测结果与之相同。测试会删除并重建 `kxed_audit_posts`、`kxed_audit_tickets`、`kxed_audit_notes`、`kxed_audit_legacy`、`kxed_history_docs` 与 `kxed_audit_log`。
 
 ## 多租户作用域
 

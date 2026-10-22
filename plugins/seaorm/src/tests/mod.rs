@@ -7,6 +7,7 @@ use std::time::Duration;
 
 mod backend;
 mod error;
+mod history;
 mod journal;
 mod limit;
 mod log;
