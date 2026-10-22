@@ -28,7 +28,10 @@ pub(super) async fn register_prunes_expired_rows_and_shares_the_login_source_quo
     let rows = login_limit::Entity::find().all(db).await.unwrap();
     let buckets: Vec<&str> = rows.iter().map(|row| row.bucket.as_str()).collect();
     assert_eq!(buckets, ["source:192.0.2.9"], "the expired row is pruned");
-    assert_eq!(rows[0].failures, 1, "a successful registration is not refunded");
+    assert_eq!(
+        rows[0].failures, 1,
+        "a successful registration is not refunded"
+    );
     assert!(erin.subject.parse::<i64>().is_ok());
 
     for _ in 1..MAX_SOURCE_FAILURES {
