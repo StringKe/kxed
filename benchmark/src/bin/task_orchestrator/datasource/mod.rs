@@ -207,24 +207,56 @@ async fn late_delivery(
     late_ids: &[String],
     heal_requested: u64,
 ) -> Result<(usize, kxed::serde_json::Value), String> {
+    let late =
+        |entry: &monitor::Received| entry.client == client && entry.at_micros >= heal_requested;
     let waited = tokio::time::timeout(DELIVERY_LIMIT, async {
         loop {
-            let found = monitor.deliveries(client, "finish", late_ids, heal_requested);
-            if let Some(first) = found.first() {
-                return (found.len(), first.clone());
+            let finishes = monitor.commands("finish", late_ids);
+            if finishes.iter().any(late) {
+                return finishes;
             }
             tokio::time::sleep(Duration::from_millis(100)).await;
         }
     })
     .await;
-    let (count, first) = waited.map_err(|_| {
+    let finishes = waited.map_err(|_| {
         format!("harness: no finish the isolated instance sent during the cut reached the datasource within {DELIVERY_LIMIT:?} after the heal")
     })?;
+    let delivered: Vec<_> = finishes.iter().filter(|entry| late(entry)).collect();
+    for entry in &delivered {
+        stale(entry, &finishes)?;
+    }
+    let first = delivered[0];
     let line: String = first.line.chars().take(400).collect();
     Ok((
-        count,
+        delivered.len(),
         kxed::serde_json::json!({"after_heal_micros": first.at_micros.saturating_sub(heal_requested), "client": first.client.to_string(), "command": line}),
     ))
+}
+
+/// 迟到的结算带的是旧租约：同一 Task 先由另一个客户端以另一份租约结算，送达服务器的时刻早于它。
+fn stale(late: &monitor::Received, finishes: &[monitor::Received]) -> Result<(), String> {
+    let lease = late
+        .lease()
+        .ok_or_else(|| format!("late finish carries no lease: {}", late.line))?;
+    let settled = finishes
+        .iter()
+        .filter(|entry| entry.client != late.client && entry.at_micros < late.at_micros)
+        .filter_map(monitor::Received::lease)
+        .rfind(|settled| settled.id == lease.id)
+        .ok_or_else(|| {
+            format!(
+                "Task {}: no takeover finish reached the datasource before the late one",
+                lease.id
+            )
+        })?;
+    if settled == lease {
+        return Err(format!(
+            "Task {}: the late finish carries the lease the takeover settled with: {lease:?}",
+            lease.id
+        ));
+    }
+    Ok(())
 }
 
 /// 场景前提而非框架判据：切断生效时进程 2 的 handler 还没走到副作用，否则账本里会有切断前合法写下的一行。

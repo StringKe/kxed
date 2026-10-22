@@ -64,25 +64,48 @@ impl Monitor {
     }
 
     /// `client` 在 `after_micros` 之后送达、参数里带 `operation` 与任一 TaskId 的命令。
-    pub fn deliveries(
-        &self,
-        client: IpAddr,
-        operation: &str,
-        ids: &[String],
-        after_micros: u64,
-    ) -> Vec<Received> {
+    /// 任一客户端发出的、参数里带 `operation` 与任一 TaskId 的命令，按服务器收到的先后排列。
+    pub fn commands(&self, operation: &str, ids: &[String]) -> Vec<Received> {
         let operation = format!("\"{operation}\"");
         self.received
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .iter()
-            .filter(|entry| entry.client == client && entry.at_micros >= after_micros)
             .filter(|entry| {
                 entry.line.contains(&operation)
                     && ids.iter().any(|id| entry.line.contains(id.as_str()))
             })
             .cloned()
             .collect()
+    }
+}
+
+/// 脚本参数里的租约四元组；任何一项不同就是另一次领取。
+#[derive(Debug, PartialEq, Eq)]
+pub struct Lease {
+    pub id: String,
+    pub incarnation: String,
+    pub owner: String,
+    pub generation: String,
+}
+
+impl Received {
+    /// `MONITOR` 把 JSON 参数里的引号转义成 `\"`，租约是 `\"lease\":{..}` 这一段。
+    pub fn lease(&self) -> Option<Lease> {
+        let start = self.line.find(r#"\"lease\":{"#)?;
+        let body = &self.line[start..];
+        let body = &body[..body.find('}')?];
+        let field = |key: &str| {
+            let marker = format!(r#"\"{key}\":\""#);
+            let rest = &body[body.find(&marker)? + marker.len()..];
+            Some(rest[..rest.find('\\')?].to_owned())
+        };
+        Some(Lease {
+            id: field("id")?,
+            incarnation: field("incarnation")?,
+            owner: field("owner")?,
+            generation: field("generation")?,
+        })
     }
 }
 
@@ -147,5 +170,26 @@ mod tests {
         assert!(entry.line.contains("\"finish\""));
         assert!(parse(r#"+1729600000.123456 [0 lua] "RPUSH" "k""#).is_none());
         assert!(parse("+OK").is_none());
+    }
+
+    #[test]
+    fn the_lease_comes_from_the_escaped_json_argument() {
+        let entry = parse(r#"+1729600000.5 [0 172.29.77.12:4000] "EVALSHA" "d5" "1" "kxed:task:{ns}" "finish" "{\"followers\":[],\"lease\":{\"generation\":\"1\",\"id\":\"e89\",\"incarnation\":\"eb98\",\"owner\":\"49c2\"},\"nonce\":\"eb4a\",\"state\":6}" "\xcb""#).unwrap();
+        let lease = entry.lease().unwrap();
+        assert_eq!(
+            (
+                lease.id.as_str(),
+                lease.incarnation.as_str(),
+                lease.owner.as_str(),
+                lease.generation.as_str()
+            ),
+            ("e89", "eb98", "49c2", "1")
+        );
+        assert!(
+            parse(r#"+1.0 [0 1.2.3.4:5] "EVALSHA" "finish" "{\"state\":6}""#)
+                .unwrap()
+                .lease()
+                .is_none()
+        );
     }
 }

@@ -77,8 +77,6 @@
 
 | 日期 | 代码身份 | 结果计数 |
 | --- | --- | --- |
-| [2026-10-22 本机 b635a41f Task 数据源分区里旧 owner 迟到送达的结算](2026-10-22-b635a41f-datasource-late-settle.md) | 代码身份 `b635a41f` | PASS 9，FAIL 0，UNKNOWN 0 |
-| [2026-10-22 本机 b635a41f dispatch 执行进程在调用途中被杀或冻结](2026-10-22-b635a41f-dispatch-faults.md) | 代码身份 `b635a41f` | PASS 9，FAIL 0，UNKNOWN 0 |
 | [2026-10-22 本机 359ed484 TiDB 上的时钟跳变、冻结、黑洞与存储中断轮次，以及 sqlx-core 补丁判据](2026-10-22-359ed484-sql-backend-rounds.md) | 代码身份 `359ed484` | PASS 12，FAIL 0，UNKNOWN 2 |
 | [2026-10-22 本机命名统一第 93 轮审计确认的日志丢行命名与三条命名问题修复后定向验证](2026-10-22-46c474fc-naming-r93-fixes.md) | 代码身份 `46c474fc` | PASS 10，FAIL 0，UNKNOWN 1 |
 | [2026-10-21 本机命名统一第 ah 批推送前审查确认的 6 条问题修复后定向验证](2026-10-21-87dc4828-naming-ah-fixes.md) | 代码身份 `87dc4828` | PASS 10，FAIL 0，UNKNOWN 4 |
@@ -141,7 +139,7 @@
 | [2026-10-14 本机第 50 轮修复 58aaa161 集成后完整 gate 与真实库轮次](2026-10-14-58aaa161-r50-fix.md) | `58aaa161` | PASS 23，FAIL 0，UNKNOWN 7 |
 | [2026-10-14 本机第 50 轮 8fd2a6ca 集成后完整 gate 与真实库轮次](2026-10-14-8fd2a6ca-r50.md) | `8fd2a6ca` | PASS 18，FAIL 0，UNKNOWN 6 |
 | [2026-10-14 本机第 50 轮 G8 维护文件、教程测试与 release 三步 a4da2aa8](2026-10-14-a4da2aa8-r50-g8-reliability.md) | `a4da2aa8` | PASS 24，FAIL 0，UNKNOWN 3 |
-| [2026-10-14 本机第 49 轮 R 段 d74d980b 集成后完整 gate 与真实库轮次](2026-10-14-d74d980b-r49-wave-r.md) | `d74d980b` | PASS 16，FAIL 0，UNKNOWN 3 |
+| [2026-10-14 本机第 49 轮 R 段 d74d980b 集成后完整 gate 与真实库轮次](2026-10-14-d74d980b-r49-wave-r.md) | `d74d980b` | PASS 15，FAIL 0，UNKNOWN 4 |
 | [2026-10-13 本机第 49 轮 R 段 62c0b003 完整 gate](2026-10-13-62c0b003-r49-wave-r.md) | `62c0b003` | PASS 6，FAIL 0，UNKNOWN 3 |
 | [2026-10-13 本机第 49 轮 B 段 071d8120 完整 gate 与真实库轮次](2026-10-13-071d8120-r49-wave-b.md) | `071d8120` | PASS 29，FAIL 0，UNKNOWN 6 |
 | [2026-10-13 本机第 49 轮 A 段补集成 aeefa164 完整 gate 与真实库轮次](2026-10-13-aeefa164-r49-wave-a2.md) | `aeefa164` | PASS 26，FAIL 0，UNKNOWN 6 |
