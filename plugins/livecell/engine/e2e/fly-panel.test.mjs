@@ -187,6 +187,12 @@ describe('fly-tenant panel topbar', () => {
         const drawer = page.getByRole('dialog', { name: 'Notifications' })
         const entry = drawer.locator('.kxed-timeline-item').filter({ hasText: 'Welcome to the order back office' })
         await entry.waitFor()
+        // 面板从视口右缘滑入：滑入途中逐个取位置，各元素落在不同帧上，等进入过渡结束再量。
+        await page.waitForFunction(() => {
+          const root = document.querySelector('.kxed-drawer:has(.kxed-fly-inbox)')
+          return root && !root.classList.contains('kxed-drawer-enter') && !root.classList.contains('kxed-drawer-hidden')
+        })
+        await drawer.evaluate((element) => Promise.allSettled(element.getAnimations({ subtree: true }).map((animation) => animation.finished)))
         const timeline = await drawer.locator('.kxed-timeline').boundingBox()
         const label = await entry.locator('.kxed-timeline-label').boundingBox()
         const content = await entry.locator('.kxed-timeline-content').boundingBox()
@@ -198,6 +204,7 @@ describe('fly-tenant panel topbar', () => {
         assert.equal(Math.round(view.y), Math.round(read.y), summary)
         assert.equal(Math.round(view.height), Math.round(read.height), summary)
         assert.ok(read.x > view.x + view.width, summary)
+        assert.ok(timeline.x + timeline.width <= viewport.width, summary)
       } finally {
         await close()
       }
