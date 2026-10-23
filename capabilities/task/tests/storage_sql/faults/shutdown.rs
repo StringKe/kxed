@@ -203,10 +203,10 @@ async fn succeeded(store: &dyn TaskStore, id: kxed_task::TaskId) {
 async fn plugin_drain_keeps_a_window_when_the_release_reservation_exceeds_the_budget() {
     let fixture = DatabaseFixture::new().await;
     let settings = untimed_settings();
-    // 预留取 control_timeout 加轮询间隔，超过停机窗口的一半而被截到一半；drain 仍留有另一半窗口。
+    // 预留取 control_timeout 加轮询间隔，超过整个停机窗口；截到一半后 drain 仍留有另一半窗口，不截断时 drain 窗口为 0。
     let mut manager = PluginManager::new();
     manager.provide(ProbeState::new(1)).unwrap();
-    manager.set_shutdown_timeout(UNTESTED_DEADLINE * 4 / 3);
+    manager.set_shutdown_timeout(UNTESTED_DEADLINE * 2 / 3);
     manager
         .register(
             TaskPlugin::new(settings).with_storage(std::sync::Arc::new(fixture.store.clone())),
