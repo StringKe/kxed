@@ -9,7 +9,7 @@ publish = false
 object-store = ["kxed/livecell-object-store"]
 
 [dependencies]
-kxed = { workspace = true, features = ["livecell-sdui"] }
+kxed = { workspace = true, features = ["livecell-sdui", "auth"] }
 subtle = { workspace = true, default-features = true }
 
 [lints]

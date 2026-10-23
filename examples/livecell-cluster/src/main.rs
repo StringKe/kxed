@@ -1,3 +1,4 @@
+mod access;
 mod broadcast;
 mod config;
 mod page;
@@ -13,7 +14,8 @@ use page::ClusterPage;
 /// 预检不执行 `livecell`，配置错误由 section 校验在预检与 start 里给出同一结论。
 #[kxed::main]
 async fn main() -> kxed::Result<()> {
-    upload_store(App::new())
+    let app = App::new().config(access::loader()?);
+    upload_store(access::install(app))
         .routes(broadcast::install)
         .plugins_with(livecell)
         .run()

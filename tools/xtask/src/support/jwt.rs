@@ -68,16 +68,26 @@ impl Signer {
     }
 
     pub fn operator(&self) -> Result<String> {
-        self.sign(OPERATOR_SUBJECT, Some("operator"))
+        self.sign((ISSUER, AUDIENCE), OPERATOR_SUBJECT, Some("operator"))
     }
 
     pub fn user(&self, subject: &str) -> Result<String> {
-        self.sign(subject, None)
+        self.sign((ISSUER, AUDIENCE), subject, None)
     }
 
-    fn sign(&self, subject: &str, role: Option<&str>) -> Result<String> {
+    /// 别的示例按自己的 issuer 验签：`iss` 与 `aud` 都取 `issuer`。
+    pub fn issued_by(&self, issuer: &str, subject: &str) -> Result<String> {
+        self.sign((issuer, issuer), subject, None)
+    }
+
+    fn sign(
+        &self,
+        (issuer, audience): (&str, &str),
+        subject: &str,
+        role: Option<&str>,
+    ) -> Result<String> {
         let expires = SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs() + TOKEN_LIFETIME_SECS;
-        let mut claims = json!({"iss": ISSUER, "aud": AUDIENCE, "sub": subject, "exp": expires});
+        let mut claims = json!({"iss": issuer, "aud": audience, "sub": subject, "exp": expires});
         if let Some(role) = role {
             claims["role"] = role.into();
         }

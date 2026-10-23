@@ -40,8 +40,11 @@ pub fn assert_remount_signal_after_kill(port: u16, page: &MountedPage) -> Result
 }
 
 /// 浏览器收到 gone 之后要做的那一步：带旧 token 与表单快照发 `kind:"remount"`。
-/// 必须拿到新的 page token、原样回显的 `event_id` 与恢复后的字段值。
-pub fn assert_remount_restores_form_state(port: u16, page: &MountedPage) -> Result<String> {
+/// 必须拿到新的 page token、原样回显的 `event_id` 与恢复后的字段值；返回新 page 与它的 revision。
+pub fn assert_remount_restores_form_state(
+    port: u16,
+    page: &MountedPage,
+) -> Result<(MountedPage, u64)> {
     let resp = post_livecell(port, &remount_body(page, "r2"))?;
     ensure!(resp.status == 200, "remount returned {}", resp.status);
     let body_str = std::str::from_utf8(&resp.body)?;
@@ -65,7 +68,14 @@ pub fn assert_remount_restores_form_state(port: u16, page: &MountedPage) -> Resu
         new_token != page.token.as_str(),
         "remount reused the dead page token"
     );
-    Ok(new_token.to_owned())
+    let text = |name: &str, old: &str| message[name].as_str().unwrap_or(old).to_owned();
+    let remounted = MountedPage {
+        token: new_token.to_owned(),
+        connection: text("connection", &page.connection),
+        csrf: text("csrf", &page.csrf),
+        guard: page.guard.clone(),
+    };
+    Ok((remounted, message["revision"].as_u64().unwrap_or_default()))
 }
 
 /// 同一个 `(page, event_id)` 再发一次必须回放同一份产物：浏览器在命令超时后重发
@@ -106,14 +116,14 @@ fn post_livecell(port: u16, body: &str) -> Result<http::Response> {
 
 fn event_body(page: &MountedPage, event_id: &str) -> String {
     format!(
-        r#"{{"version":1,"connection":"{}","page":"{}","csrf":"{}","revision":0,"event_id":"{event_id}","kind":"event","target":"noop","payload":{{}},"updates":[],"calls":[{{"method":"noop","params":[],"metadata":{{}}}}]}}"#,
-        page.connection, page.token, page.csrf
+        r#"{{"version":1,"connection":"{}","page":"{}","csrf":"{}","guard":"{}","revision":0,"event_id":"{event_id}","kind":"event","target":"noop","payload":{{}},"updates":[],"calls":[{{"method":"noop","params":[],"metadata":{{}}}}]}}"#,
+        page.connection, page.token, page.csrf, page.guard
     )
 }
 
 fn remount_body(page: &MountedPage, event_id: &str) -> String {
     format!(
-        r#"{{"version":1,"connection":"{}","page":"{}","csrf":"{}","revision":0,"event_id":"{event_id}","kind":"remount","target":"/","updates":[{{"path":"field:note","value":"{RESTORED_NOTE}"}}]}}"#,
-        page.connection, page.token, page.csrf
+        r#"{{"version":1,"connection":"{}","page":"{}","csrf":"{}","guard":"{}","revision":0,"event_id":"{event_id}","kind":"remount","target":"/","updates":[{{"path":"field:note","value":"{RESTORED_NOTE}"}}]}}"#,
+        page.connection, page.token, page.csrf, page.guard
     )
 }

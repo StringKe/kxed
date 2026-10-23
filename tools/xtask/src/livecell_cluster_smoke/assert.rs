@@ -1,9 +1,7 @@
-use super::remount;
 use super::reply::{self, EventReply};
-use super::spawn::{http_a, http_b, ClusterNodes, BROADCAST_TOKEN};
+use super::spawn::{http_a, http_b, GATE};
 use super::ws;
 use crate::protocol::http;
-use crate::support::process;
 use anyhow::{bail, ensure, Context, Result};
 use std::path::Path;
 use std::time::{Duration, Instant};
@@ -12,36 +10,11 @@ pub(super) struct MountedPage {
     pub token: String,
     pub connection: String,
     pub csrf: String,
+    /// 装了 AuthPlugin 的页面绑定 `auth.default_guard`，匿名访问也一样；每条消息与上传都回显它。
+    pub guard: String,
 }
 
-pub fn run_assertions(nodes: &mut ClusterNodes, shared_dir: &Path) -> Result<()> {
-    let page_a = wait_for_mount(http_a(), "Node A")?;
-    let page_b = wait_for_mount(http_b(), "Node B")?;
-    wait_for_convergence(&[http_a(), http_b()], 2)?;
-
-    assert_forwarded_event(http_b(), &page_a)?;
-    assert_forwarded_upload(http_b(), &page_a, shared_dir, 1)?;
-    assert_forward_metrics(http_b())?;
-    let mut socket_b = assert_cluster_push_fanout(&page_b)?;
-    super::publish::assert_cluster_publish(&mut socket_b)?;
-    super::publish::assert_cluster_notify_route()?;
-    drop(socket_b);
-
-    process::send_sigkill(&nodes.process_a)?;
-    let _ = nodes.process_a.wait();
-
-    remount::assert_remount_signal_after_kill(http_b(), &page_a)?;
-    let remounted = remount::assert_remount_restores_form_state(http_b(), &page_a)?;
-    remount::assert_remount_replay_is_idempotent(http_b(), &page_a, &remounted)?;
-    assert_fresh_mount_after_kill(http_b(), &page_a.token, &page_b.token)?;
-
-    // 关停预算是进程级 shutdown_timeout（12s），begin_drain 只从中切一段而不追加
-    // 窗口；断言窗口必须大于它，否则慢机器上会把合同内的关停判成失败。
-    process::stop_cleanly(&mut nodes.process_b, Duration::from_secs(20))?;
-    Ok(())
-}
-
-fn wait_for_convergence(ports: &[u16], expected_nodes: usize) -> Result<()> {
+pub(super) fn wait_for_convergence(ports: &[u16], expected_nodes: usize) -> Result<()> {
     let deadline = Instant::now() + Duration::from_secs(15);
     for &port in ports {
         let mut ready = false;
@@ -69,7 +42,7 @@ fn wait_for_convergence(ports: &[u16], expected_nodes: usize) -> Result<()> {
     Ok(())
 }
 
-fn wait_for_mount(port: u16, name: &str) -> Result<MountedPage> {
+pub(super) fn wait_for_mount(port: u16, name: &str) -> Result<MountedPage> {
     let deadline = Instant::now() + Duration::from_secs(30);
     while Instant::now() < deadline {
         if let Ok(resp) = http::request_to("127.0.0.1", port, "127.0.0.1", "GET", "/", None) {
@@ -86,10 +59,12 @@ fn wait_for_mount(port: u16, name: &str) -> Result<MountedPage> {
                 );
                 let connection = extract_attr(html, "data-livecell-connection")?;
                 let csrf = extract_attr(html, "data-livecell-csrf")?;
+                let guard = extract_attr(html, "data-livecell-guard")?;
                 return Ok(MountedPage {
                     token,
                     connection,
                     csrf,
+                    guard,
                 });
             }
         }
@@ -98,10 +73,10 @@ fn wait_for_mount(port: u16, name: &str) -> Result<MountedPage> {
     bail!("{name} did not become ready within 30s")
 }
 
-fn assert_forwarded_event(port: u16, page: &MountedPage) -> Result<()> {
+pub(super) fn assert_forwarded_event(port: u16, page: &MountedPage) -> Result<()> {
     let body = format!(
-        r#"{{"version":1,"connection":"{}","page":"{}","csrf":"{}","revision":0,"event_id":"e1","kind":"event","target":"noop","payload":{{}},"updates":[],"calls":[{{"method":"noop","params":[],"metadata":{{}}}}]}}"#,
-        page.connection, page.token, page.csrf
+        r#"{{"version":1,"connection":"{}","page":"{}","csrf":"{}","guard":"{}","revision":0,"event_id":"e1","kind":"event","target":"noop","payload":{{}},"updates":[],"calls":[{{"method":"noop","params":[],"metadata":{{}}}}]}}"#,
+        page.connection, page.token, page.csrf, page.guard
     );
     let deadline = Instant::now() + Duration::from_secs(15);
     while Instant::now() < deadline {
@@ -133,7 +108,7 @@ fn assert_forwarded_event(port: u16, page: &MountedPage) -> Result<()> {
     bail!("forwarded event did not succeed within 15s")
 }
 
-fn assert_forwarded_upload(
+pub(super) fn assert_forwarded_upload(
     port: u16,
     page: &MountedPage,
     shared_dir: &Path,
@@ -146,6 +121,7 @@ fn assert_forwarded_upload(
         ("x-kxed-page", page.token.as_str()),
         ("x-kxed-connection", page.connection.as_str()),
         ("x-kxed-csrf", page.csrf.as_str()),
+        ("x-kxed-guard", page.guard.as_str()),
         ("x-kxed-revision", rev_str.as_str()),
         ("x-kxed-upload-field", "field%3Aavatar"),
         ("x-kxed-upload-name", "avatar.png"),
@@ -188,7 +164,7 @@ fn assert_forwarded_upload(
     bail!("forwarded upload did not succeed within 15s")
 }
 
-fn assert_forward_metrics(port: u16) -> Result<()> {
+pub(super) fn assert_forward_metrics(port: u16) -> Result<()> {
     let resp = http::request_to("127.0.0.1", port, "127.0.0.1", "GET", "/metrics", None)?;
     ensure!(resp.status == 200, "metrics returned {}", resp.status);
     let body = std::str::from_utf8(&resp.body)?;
@@ -203,12 +179,12 @@ fn assert_forward_metrics(port: u16) -> Result<()> {
 /// 证明 push 是真实跨进程扇出，而不是同进程投递或指标计数的间接证据：Node B 的
 /// page 在 mount 时订阅了 `cluster:broadcast`，Node A 上触发的 push 必须经 Fabric
 /// relay 到达 Node B 并投递到一条落在 Node B 上的真实 WebSocket 连接。
-fn assert_cluster_push_fanout(page_b: &MountedPage) -> Result<ws::WsClient> {
+pub(super) fn assert_cluster_push_fanout(page_b: &MountedPage) -> Result<ws::WsClient> {
     let mut socket = ws::WsClient::connect(http_b(), "/_livecell")
         .context("connecting cluster smoke WebSocket to node B")?;
     let connect_message = format!(
-        r#"{{"version":1,"connection":"{}","page":"{}","csrf":"{}","revision":0,"event_id":"connect","kind":"connect","target":"connect"}}"#,
-        page_b.connection, page_b.token, page_b.csrf
+        r#"{{"version":1,"connection":"{}","page":"{}","csrf":"{}","guard":"{}","revision":0,"event_id":"connect","kind":"connect","target":"connect"}}"#,
+        page_b.connection, page_b.token, page_b.csrf, page_b.guard
     );
     socket.send_text(&connect_message)?;
     let ack = socket
@@ -220,14 +196,13 @@ fn assert_cluster_push_fanout(page_b: &MountedPage) -> Result<ws::WsClient> {
     );
 
     assert_broadcast_trigger_is_guarded()?;
-    let authorization = format!("Bearer {BROADCAST_TOKEN}");
     let resp = http::request_with_headers_to(
         "127.0.0.1",
         http_a(),
         "127.0.0.1",
         "POST",
         "/cluster-broadcast",
-        &[("authorization", authorization.as_str())],
+        &GATE,
         None,
     )?;
     ensure!(
@@ -265,7 +240,7 @@ fn assert_broadcast_trigger_is_guarded() -> Result<()> {
         "anonymous cluster-broadcast returned {}",
         anonymous.status
     );
-    let wrong = [("authorization", "Bearer wrong-token")];
+    let wrong = [(GATE[0].0, "wrong-token")];
     let forged = http::request_with_headers_to(
         "127.0.0.1",
         http_a(),
@@ -296,7 +271,11 @@ fn assert_broadcast_trigger_is_guarded() -> Result<()> {
     Ok(())
 }
 
-fn assert_fresh_mount_after_kill(port: u16, old_token: &str, node_b_token: &str) -> Result<()> {
+pub(super) fn assert_fresh_mount_after_kill(
+    port: u16,
+    old_token: &str,
+    node_b_token: &str,
+) -> Result<()> {
     let resp = http::request_to("127.0.0.1", port, "127.0.0.1", "GET", "/", None)?;
     ensure!(resp.status == 200, "fresh mount returned {}", resp.status);
     let html = std::str::from_utf8(&resp.body)?;
@@ -313,7 +292,7 @@ fn assert_fresh_mount_after_kill(port: u16, old_token: &str, node_b_token: &str)
     Ok(())
 }
 
-fn extract_attr(html: &str, name: &str) -> Result<String> {
+pub(super) fn extract_attr(html: &str, name: &str) -> Result<String> {
     let marker = format!("{name}=\"");
     let after = html
         .split_once(&marker)
@@ -326,7 +305,7 @@ fn extract_attr(html: &str, name: &str) -> Result<String> {
     Ok(val.to_string())
 }
 
-fn metric_value(metrics: &str, line_prefix: &str) -> Option<f64> {
+pub(super) fn metric_value(metrics: &str, line_prefix: &str) -> Option<f64> {
     for line in metrics.lines() {
         if line.starts_with(line_prefix) {
             if let Some(val_str) = line.rsplit(' ').next() {

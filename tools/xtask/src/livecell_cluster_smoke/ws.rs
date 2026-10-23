@@ -18,6 +18,19 @@ impl WsClient {
         Ok(Self { inner })
     }
 
+    /// 登录用户的页面只接受带同一身份的握手。
+    pub(super) fn connect_as(port: u16, path: &str, bearer: &str) -> Result<Self> {
+        let inner = SharedClient::connect_with_bearer(
+            "127.0.0.1",
+            port,
+            "127.0.0.1",
+            path,
+            Some(bearer),
+            TIMEOUT,
+        )?;
+        Ok(Self { inner })
+    }
+
     pub(super) fn send_text(&mut self, text: &str) -> Result<()> {
         self.inner.send_text(text)
     }

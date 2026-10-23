@@ -100,7 +100,9 @@ SQLite 是本机文件，没有连接可停、可冻结或可断，停机、冻�
 | Fly Panel 期限随 `command_timeout` 收紧（同一文件的 `a_stalled_resource_and_stalled_cards_still_open_the_home_page` 与 `a_short_command_timeout_tightens_the_panel_deadlines`） | Resource 可见性与全部仪表盘卡片同时卡住，缺省与 4 秒命令期限下：首页照常出页，条目隐藏，卡片显示加载超时，不计 mount 超时 | 进程内注入（gate 的 test 步） | [UNKNOWN](KNOWN-ISSUES.md#goal-backlog-pending-record) |
 | Livecell 浏览器命令无结论（`browser-regression` 的 `a save answered with 503 shows the offline banner and a retryable failure notice` 与 `a save the server never answers shows a waiting status, then a failure notice whose retry saves once`，判据见 [LIVECELL 第 7 节](LIVECELL.md#7-页面和状态生命周期)） | 服务端冻结（POST 不应答、WebSocket 连不上）、断线与 503：先出断线条与「仍在等待」，期限用尽后换成带重试的失败通知，恢复后重试只保存一次 | 本机 Chrome 加 `examples/livecell-foundation` 进程，Playwright 扣住请求与 WebSocket；`examples/fly-tenant` 另以 SIGSTOP 冻结走查，最近一次在 `431b021c` 上 | [PASS](verification/2026-10-21-ceba93cc-naming-ah.md#结果)（`ceba93cc`） |
 | Livecell 按收件人会话通知的 relay（`plugins/livecell/plugin/src/notify/tests.rs` 的 tell 被拒与转义后超帧用例） | 对端拒收 tell、编码后超过单帧上限：按对端计 `rejected`，本机会话照常写入，调用不阻塞 | 进程内脚本化 mesh（gate 的 test 步） | [PASS](verification/2026-10-20-79c7087b-naming-ab.md#结果)（`79c7087b`） |
-| Livecell 按收件人会话通知的 relay | 对端 SIGKILL、SIGSTOP 与分区；滚动混跑时旧节点按畸形帧丢弃 | 本机真实进程 | [UNKNOWN](KNOWN-ISSUES.md#livecell-notify-relay-faults) |
+| Livecell 按收件人会话通知的 relay（`cargo xtask livecell-cluster-smoke`） | 登录用户页面所在进程 SIGSTOP、SIGKILL 与重启：发送方调用照常返回，SIGSTOP 时计一次 relay 尝试，恢复或重启后新通知送达 | 本机真实进程 | [UNKNOWN](KNOWN-ISSUES.md#goal-backlog-pending-record) |
+| Livecell 按收件人会话通知的 relay | 对端与发送方分区；滚动混跑时旧节点按畸形帧丢弃 | 本机真实进程 | [UNKNOWN](KNOWN-ISSUES.md#livecell-notify-relay-faults) |
+| Livecell 上传（`cargo xtask livecell-cluster-smoke`） | 接入节点收 body 途中 page owner 被 SIGKILL：上传以非 200 有界结束，已写的文件经 `on_discard` 删除，重挂后能重新上传 | 本机真实进程 | [UNKNOWN](KNOWN-ISSUES.md#goal-backlog-pending-record) |
 | 新旧版本混跑（`cargo xtask upgrade-mix`，含 cookie 登录、`LC_VERSION` 与 durable 投递） | 逐台替换与整批替换（`HELLO_VERSION` 或 `ENVELOPE_FORMAT` 不同） | 本机真实进程 | [UNKNOWN](KNOWN-ISSUES.md#upgrade-mix-envelope-format) |
 
 ## 网络分区

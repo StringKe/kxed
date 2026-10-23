@@ -86,6 +86,22 @@ fn tokens_are_signed_for_the_uploading_tenant() {
     assert_eq!(key().open(&forged, &acme), None);
 }
 
+/// 浏览器拿到 200 之前失败的上传按 token 删除；别的租户贴来的 token 删不到它。
+#[test]
+fn a_discarded_upload_is_removed_only_for_its_tenant() {
+    let scratch = Scratch::new();
+    let acme = Viewer::authenticated("7").with_tenant("acme");
+    let mut upload = request("p", "a.png", PNG);
+    upload.viewer = acme.clone();
+    let file = store(&scratch.0, &key(), upload).unwrap();
+    let other = Viewer::authenticated("7").with_tenant("globex");
+    assert!(discard(&scratch.0, &key(), &file, &other).is_err());
+    assert!(scratch.0.join("p-a.png").exists());
+    discard(&scratch.0, &key(), &file, &acme).unwrap();
+    assert!(!scratch.0.join("p-a.png").exists());
+    discard(&scratch.0, &key(), &file, &acme).unwrap();
+}
+
 #[test]
 fn client_names_never_leave_the_shared_directory() {
     let scratch = Scratch::new();

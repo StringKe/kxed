@@ -1,5 +1,6 @@
 use crate::support::{
     self,
+    jwt::Signer,
     process::{self, ChildGuard},
     smoke_ports::SmokePorts,
 };
@@ -24,6 +25,8 @@ const DEFAULT_B: SmokePorts = SmokePorts {
     gossip: 18194,
 };
 pub const BROADCAST_TOKEN: &str = "cluster-smoke-broadcast-token";
+/// 门禁路由的 token 头，与 `examples/livecell-cluster/src/broadcast.rs` 一致。
+pub const GATE: [(&str, &str); 1] = [("x-cluster-token", BROADCAST_TOKEN)];
 const UPLOAD_TOKEN_SECRET: &str = "livecell-cluster-smoke-upload-token-secret";
 
 static PORTS: OnceLock<[SmokePorts; 2]> = OnceLock::new();
@@ -33,6 +36,18 @@ pub struct ClusterNodes {
     pub process_b: ChildGuard,
     pub log_a: PathBuf,
     pub log_b: PathBuf,
+    /// 两个进程验同一把 `auth.jwt.secret`，smoke 用它给登录用户签 token。
+    pub signer: Signer,
+    binary: PathBuf,
+    env_a: Vec<(&'static str, String)>,
+}
+
+impl ClusterNodes {
+    /// SIGKILL 之后在同一组端口上以同一份配置重启 Node A，日志续写在原文件后面。
+    pub fn relaunch_a(&mut self) -> Result<()> {
+        self.process_a = launch_node(&self.binary, &self.log_a, &self.env_a, true)?;
+        Ok(())
+    }
 }
 
 pub fn build_example() -> Result<PathBuf> {
@@ -82,6 +97,7 @@ pub fn spawn_nodes(binary: &Path, shared_dir: &Path, log_dir: &Path) -> Result<C
     let log_a = log_dir.join("node_a.log");
     let log_b = log_dir.join("node_b.log");
     let shared_str = shared_dir.to_str().context("invalid shared dir path")?;
+    let (signer, jwt_secret) = Signer::random()?;
     let [a, b] = ports()?;
     let node = |own: &SmokePorts, peer: &SmokePorts| {
         let mut env = own.bind_env(false);
@@ -91,26 +107,42 @@ pub fn spawn_nodes(binary: &Path, shared_dir: &Path, log_dir: &Path) -> Result<C
             ("KXED__FABRIC__PLACEMENT__QUORUM", "2".to_owned()),
             ("KXED__LIVECELL__FORWARD__GONE_GRACE", "500ms".to_owned()),
             ("KXED__LIVECELL_CLUSTER__SHARED_DIR", shared_str.to_owned()),
+            ("KXED__AUTH__JWT__ENABLED", "true".to_owned()),
+            ("KXED__AUTH__JWT__SECRET", jwt_secret.clone()),
         ]);
         env
     };
-    let process_a = launch_node(binary, &log_a, &node(&a, &b))?;
-    let process_b = launch_node(binary, &log_b, &node(&b, &a))?;
+    let env_a = node(&a, &b);
+    let process_a = launch_node(binary, &log_a, &env_a, false)?;
+    let process_b = launch_node(binary, &log_b, &node(&b, &a), false)?;
     Ok(ClusterNodes {
         process_a,
         process_b,
         log_a,
         log_b,
+        signer,
+        binary: binary.to_owned(),
+        env_a,
     })
 }
 
-fn launch_node(binary: &Path, log_path: &Path, envs: &[(&str, String)]) -> Result<ChildGuard> {
+fn launch_node(
+    binary: &Path,
+    log_path: &Path,
+    envs: &[(&str, String)],
+    append: bool,
+) -> Result<ChildGuard> {
     ensure!(
         binary.is_file(),
         "missing cluster example binary: {}",
         binary.display()
     );
-    let stdout = File::create(log_path)?;
+    let stdout = File::options()
+        .create(true)
+        .append(append)
+        .write(true)
+        .truncate(!append)
+        .open(log_path)?;
     let stderr = stdout.try_clone()?;
     let mut command = Command::new(binary);
     command

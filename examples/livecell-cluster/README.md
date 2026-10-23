@@ -6,11 +6,17 @@
 
 - Pinned 归址转发：非 owner 节点把事件经 Fabric 交给 owner 执行，见 [Livecell 的状态位置与 Pinned 归址](../../docs/LIVECELL.md#81-状态位置与-pinned-归址)
 - 跨进程扇出：`ctx.livecell()?.broadcast(topic, effect)` 与 `ctx.livecell()?.publish(..)` 送到别的进程上订阅了 topic 的 page，见 [跨节点透明代理与集群扇出](../../docs/LIVECELL.md#82-跨节点透明代理与集群扇出)
-- 按收件人发会话通知：`ctx.livecell()?.notify(Uid::of(&guard, &user), ("info", ..))` 写进该用户在各进程上的会话，见 [事件之外通知用户](../../docs/LIVECELL.md#事件之外通知用户)；本示例不接认证，页面是匿名的，这条路由返回 0，接了认证的应用里登录用户的页面才收得到
+- 按收件人发会话通知：`ctx.livecell()?.notify(Uid::of(&guard, &user), ("info", ..))` 写进该用户在各进程上的会话，见 [事件之外通知用户](../../docs/LIVECELL.md#事件之外通知用户)；登录用户来自 Bearer JWT，见下文「登录用户」
 - 三段式上传写全集群可读的共享目录或 S3 兼容对象存储，字节不过 mesh
 - owner 被 SIGKILL 后用 store 快照重挂，见 [状态恢复](../../docs/LIVECELL.md#83-状态恢复)
 
-页面组件与 [livecell-foundation](../livecell-foundation/README.md) 用同一套 schema 类型，这里另外做三件事：`mount` 订阅 `cluster:broadcast` topic；`UploadHandler` 写共享目录并签发上传 token；提供门禁用的 `POST /cluster-broadcast`、`POST /cluster-publish` 与 `POST /cluster-notify/{guard}/{user}`。
+页面组件与 [livecell-foundation](../livecell-foundation/README.md) 用同一套 schema 类型，这里另外做四件事：`mount` 订阅 `cluster:broadcast` topic；`UploadHandler` 写共享目录并签发上传 token，浏览器拿到 200 之前失败的上传经 `on_discard` 删掉已写的文件；注册 `AuthPlugin` 认 Bearer JWT；提供门禁用的 `POST /cluster-broadcast`、`POST /cluster-publish` 与 `POST /cluster-notify/{guard}/{user}`。
+
+## 登录用户
+
+`src/access.rs` 注册 `AuthPlugin`，以最高优先级写入 `auth.default_policy = "anonymous"` 与 JWT 的 issuer、audience（都是 `kxed-livecell-cluster`）：全部路由对匿名开放，带 `Authorization: Bearer <JWT>` 的请求是 guard `user` 下 `sub` 那个账户。JWT 默认关闭，设 `KXED__AUTH__JWT__ENABLED=true` 与 `KXED__AUTH__JWT__SECRET`（标准 Base64，至少 32 字节，全部进程取同一个值）后打开；`sub` 是十进制账户 id（`audit.actor_id_type` 的缺省）。各进程用同一把密钥验签，不需要共享的 token 或 session 存储。
+
+装了 `AuthPlugin` 的页面绑定 `auth.default_guard`，匿名访问也一样：首屏带 `data-livecell-guard="user"`，浏览器 runtime 在每条消息的 `guard` 字段与上传的 `x-kxed-guard` 头里回显它，下文手动 curl 时照样带上。登录用户的 WebSocket 握手带同一个 `Authorization` 头。
 
 ## 示例自己的配置
 
@@ -20,11 +26,11 @@
 | --- | --- | --- |
 | `livecell_cluster.shared_dir` | `KXED__LIVECELL_CLUSTER__SHARED_DIR` | 全部进程可读写的上传目录，没有默认值 |
 | `livecell_cluster.upload_token_secret` | `KXED__LIVECELL_CLUSTER__UPLOAD_TOKEN_SECRET` | 签上传 token 的密钥，至少 32 字节，全部进程取同一个值，没有默认值 |
-| `livecell_cluster.broadcast_token` | `KXED__LIVECELL_CLUSTER__BROADCAST_TOKEN` | 三条门禁路由的 Bearer token；不设时这三条路由返回 `404`，部署模板不要设它 |
+| `livecell_cluster.broadcast_token` | `KXED__LIVECELL_CLUSTER__BROADCAST_TOKEN` | 三条门禁路由的 token；不设时这三条路由返回 `404`，部署模板不要设它 |
 
 `shared_dir` 为空或 `upload_token_secret` 不足 32 字节时，`config check` 预检与启动报同一条错误，报错不含密钥内容。不给默认值的原因：相对路径会让每个进程各写自己的工作目录，上传返回成功而另一个进程读不到；各进程密钥不同时，一个进程签发的 token 在另一个进程验不过。
 
-设了 `broadcast_token` 时三条路由只接受 `Authorization: Bearer <token>`，其他 POST 返回 `401`，GET 返回 `405`；broadcast、publish 与 notify 失败时由 `ctx.livecell()?` 句柄按 `runtime_error_of` 给出与浏览器拿到的 Livecell 响应同一状态码（满载与归址不可用是带 `Retry-After` 的 503），响应体是脱敏后的固定文案。每次调用都触发全集群 relay 扇出，所以默认关闭。
+设了 `broadcast_token` 时三条路由只接受带 `x-cluster-token: <token>` 头的 POST（`Authorization: Bearer` 归 `AuthPlugin` 验 JWT），其他 POST 返回 `401`，GET 返回 `405`；`/cluster-notify/{guard}/{user}` 的请求体非空时作为通知文本；broadcast、publish 与 notify 失败时由 `ctx.livecell()?` 句柄按 `runtime_error_of` 给出与浏览器拿到的 Livecell 响应同一状态码（满载与归址不可用是带 `Retry-After` 的 503），响应体是脱敏后的固定文案。每次调用都触发全集群 relay 扇出，所以默认关闭。
 
 ## 手动运行两个进程
 
@@ -110,7 +116,7 @@ printf '%s\n' "$PAGE"
 
 curl --fail --silent -X POST http://127.0.0.1:18182/_livecell \
   -H 'content-type: application/json' \
-  -d "{\"version\":1,\"connection\":\"${CONNECTION}\",\"page\":\"${PAGE}\",\"csrf\":\"${CSRF}\",\"revision\":0,\"event_id\":\"e1\",\"kind\":\"event\",\"target\":\"noop\",\"payload\":{},\"updates\":[],\"calls\":[{\"method\":\"noop\",\"params\":[],\"metadata\":{}}]}"
+  -d "{\"version\":1,\"connection\":\"${CONNECTION}\",\"page\":\"${PAGE}\",\"csrf\":\"${CSRF}\",\"guard\":\"user\",\"revision\":0,\"event_id\":\"e1\",\"kind\":\"event\",\"target\":\"noop\",\"payload\":{},\"updates\":[],\"calls\":[{\"method\":\"noop\",\"params\":[],\"metadata\":{}}]}"
 ```
 
 `$PAGE` 是 48 个十六进制字符，前 16 位是 Node A 的 pinned tag。POST 打在 Node B 上却拿回了 Node A 渲染的结果，这就是 Pinned 归址转发。放置面刚起来时可能返回 `503`，重试即可。
@@ -123,6 +129,7 @@ curl --fail --silent -X POST http://127.0.0.1:18182/_livecell/upload \
   -H "x-kxed-page: ${PAGE}" \
   -H "x-kxed-connection: ${CONNECTION}" \
   -H "x-kxed-csrf: ${CSRF}" \
+  -H 'x-kxed-guard: user' \
   -H 'x-kxed-revision: 1' \
   -H 'x-kxed-upload-field: field%3Aavatar' \
   -H 'x-kxed-upload-name: avatar.png' \
@@ -145,7 +152,7 @@ kill -9 <node A pid>
 ```bash
 curl --silent -X POST http://127.0.0.1:18182/_livecell \
   -H 'content-type: application/json' \
-  -d "{\"version\":1,\"connection\":\"${CONNECTION}\",\"page\":\"${PAGE}\",\"csrf\":\"${CSRF}\",\"revision\":0,\"event_id\":\"r1\",\"kind\":\"event\",\"target\":\"noop\",\"payload\":{},\"updates\":[],\"calls\":[{\"method\":\"noop\",\"params\":[],\"metadata\":{}}]}"
+  -d "{\"version\":1,\"connection\":\"${CONNECTION}\",\"page\":\"${PAGE}\",\"csrf\":\"${CSRF}\",\"guard\":\"user\",\"revision\":0,\"event_id\":\"r1\",\"kind\":\"event\",\"target\":\"noop\",\"payload\":{},\"updates\":[],\"calls\":[{\"method\":\"noop\",\"params\":[],\"metadata\":{}}]}"
 ```
 
 响应是 `{"kind":"remount",...}` 并回显 `"event_id":"r1"`。浏览器 runtime 收到它之后会抓当前 DOM 表单脏值、与服务端同步过的 `data-livecell-store` 快照合并，再发一次 `kind:"remount"`。手动模拟这一步：
@@ -153,7 +160,7 @@ curl --silent -X POST http://127.0.0.1:18182/_livecell \
 ```bash
 curl --fail --silent -X POST http://127.0.0.1:18182/_livecell \
   -H 'content-type: application/json' \
-  -d "{\"version\":1,\"connection\":\"${CONNECTION}\",\"page\":\"${PAGE}\",\"csrf\":\"${CSRF}\",\"revision\":0,\"event_id\":\"r2\",\"kind\":\"remount\",\"target\":\"/\",\"updates\":[{\"path\":\"field:note\",\"value\":\"cluster-remount-note\"}]}"
+  -d "{\"version\":1,\"connection\":\"${CONNECTION}\",\"page\":\"${PAGE}\",\"csrf\":\"${CSRF}\",\"guard\":\"user\",\"revision\":0,\"event_id\":\"r2\",\"kind\":\"remount\",\"target\":\"/\",\"updates\":[{\"path\":\"field:note\",\"value\":\"cluster-remount-note\"}]}"
 ```
 
 响应体里是真正的 morph，带一个新的 48 hex `page`，前 16 位是 Node B 的 tag，并且 `cluster-remount-note` 回到了页面上。再发一次同样的请求会拿到同一个 token，不会铸出第二个 page。重挂能恢复与不能恢复的内容见 [Livecell 的恢复范围](../../docs/LIVECELL.md#恢复范围)。
@@ -177,8 +184,9 @@ curl --fail --silent -X POST http://127.0.0.1:18182/_livecell \
 ## 关键代码
 
 - [src/main.rs](src/main.rs)：进程入口与 `LivecellPlugin` 的构造；上传处理器与 token 密钥取自配置，所以经 `App::plugins_with` 在 start 读完配置后构造。
+- [src/access.rs](src/access.rs)：`AuthPlugin` 与匿名放行、JWT issuer 的 override。
 - [src/config.rs](src/config.rs)：`livecell_cluster` 段与 `#[config(check = check_cluster)]` 判定，预检与 start 报同一条错误。
-- [src/upload/mod.rs](src/upload/mod.rs)：共享目录的 `UploadHandler` 与目录预算。
+- [src/upload/mod.rs](src/upload/mod.rs)：共享目录的 `UploadHandler`、目录预算与按 token 删除的 `on_discard`。
 - [src/broadcast.rs](src/broadcast.rs)：三条门禁路由的 token 判定、按 topic 的 `broadcast`、`publish` 与按收件人的 `notify`，句柄的错误已是 `AppErr`，失败一律直接 `?`。
 - [src/page.rs](src/page.rs)：`ClusterPage` 的 `mount` 订阅、`noop` 与 `field:note` 事件、`info` 处理公告，以及表单里挂 `verify_token` 的 `avatar` 字段。
 
@@ -189,7 +197,7 @@ cargo test --locked -p kxed-example-livecell-cluster
 cargo xtask livecell-cluster-smoke
 ```
 
-第一条覆盖共享目录上传的大小与条数上限、token 绑定租户、文件名不出共享目录，以及被强制结束的进程留下的临时文件计入预算并被回收。第二条自己构建二进制、建临时共享目录、拉起两个真实进程，自动走完上一节的转发、上传、推送、SIGKILL 后重挂与 SIGTERM 退出，只在 POSIX 上运行；断言清单与判据见 [Livecell 底座验收](../../docs/LIVECELL.md#12-底座验收)。
+第一条覆盖共享目录上传的大小与条数上限、token 绑定租户、按 token 删除只对同一租户生效、文件名不出共享目录，以及被强制结束的进程留下的临时文件计入预算并被回收。第二条自己构建二进制、建临时共享目录、拉起两个真实进程，自动走完上一节的转发、上传、推送、按收件人的会话通知与它在对端 SIGSTOP、SIGKILL 和重启下的结局、上传途中 SIGKILL owner、SIGKILL 后重挂与 SIGTERM 退出，只在 POSIX 上运行；断言清单与判据见 [Livecell 底座验收](../../docs/LIVECELL.md#12-底座验收)。
 
 ## 相关教程
 

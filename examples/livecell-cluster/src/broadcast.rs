@@ -1,6 +1,6 @@
 use crate::config::LivecellClusterConfig;
 use crate::page::ANNOUNCEMENTS;
-use kxed::axum::http::{header::AUTHORIZATION, HeaderMap};
+use kxed::axum::http::HeaderMap;
 use kxed::http::Router;
 use kxed::identity::GuardName;
 use kxed::net::Uid;
@@ -11,8 +11,11 @@ use subtle::ConstantTimeEq;
 
 type Triggered = Result<(StatusCode, String), AppErr>;
 
+/// `Authorization: Bearer` 归 AuthPlugin 验 JWT，门禁 token 走自己的头。
+const TOKEN_HEADER: &str = "x-cluster-token";
+
 /// 只供 cluster smoke 证明 broadcast、publish 与会话通知从非 owner 进程到达另一进程的页面；每次调用都触发全集群 relay，
-/// 所以没有设置 token 时回 404，且只接受带 Bearer token 的 POST，跨站 GET 无法触发。
+/// 所以没有设置 token 时回 404，且只接受带 token 头的 POST，跨站 GET 无法触发。
 pub fn install(router: &mut Router) {
     router
         .route("/cluster-broadcast", post(broadcast))
@@ -26,10 +29,9 @@ fn refuse(ctx: &AppCtx, headers: &HeaderMap) -> Result<Option<(StatusCode, Strin
     let Some(token) = config.broadcast_token() else {
         return Err(AppErr::not_found());
     };
-    let expected = format!("Bearer {token}");
     let authorized = headers
-        .get(AUTHORIZATION)
-        .is_some_and(|value| bool::from(value.as_bytes().ct_eq(expected.as_bytes())));
+        .get(TOKEN_HEADER)
+        .is_some_and(|value| bool::from(value.as_bytes().ct_eq(token.as_bytes())));
     Ok((!authorized).then(|| (StatusCode::UNAUTHORIZED, "unauthorized\n".to_string())))
 }
 
@@ -65,19 +67,25 @@ async fn publish(ctx: AppCtx, headers: HeaderMap) -> Triggered {
 }
 
 /// 后台任务完成后给用户弹提示的写法：收件人是登录用户的 uid，写进他在全集群打开的每个页面。
-/// 接了认证的应用在 Task 里写 `Uid::of(&ctx.default_guard()?, &user)`；本示例不接认证，guard 由调用方在路径里给出。
+/// Task 里写 `Uid::of(&ctx.default_guard()?, &user)`；这里 guard 由调用方在路径里给出，请求体非空时作为通知文本。
 async fn notify(
     ctx: AppCtx,
     headers: HeaderMap,
     Path((guard, user)): Path<(String, String)>,
+    text: String,
 ) -> Triggered {
     if let Some(refused) = refuse(&ctx, &headers)? {
         return Ok(refused);
     }
     let guard = GuardName::new(guard).map_err(|_| AppErr::bad_request("invalid guard name"))?;
+    let text = if text.is_empty() {
+        "cluster-notify-smoke".to_owned()
+    } else {
+        text
+    };
     let local = ctx
         .livecell()?
-        .notify(Uid::of(&guard, &user), ("info", "cluster-notify-smoke"))
+        .notify(Uid::of(&guard, &user), ("info", text))
         .await?;
     Ok((StatusCode::OK, format!("notified {local} local sessions\n")))
 }

@@ -1,6 +1,6 @@
 use kxed::plugins::livecell::{
     LiveError, LiveResult, LiveResultExt, UploadHandler, UploadLocality, UploadRequest,
-    UploadTokenKey, UploadedFile,
+    UploadTokenKey, UploadedFile, Viewer,
 };
 use kxed::tokio::sync::Semaphore;
 use std::io::Write;
@@ -29,6 +29,7 @@ const MAX_CONCURRENT_WRITES: usize = 16;
 /// （浏览器得到带 `Retry-After` 的 503）而不排队，排队只会把挂起蔓延到 async 侧。
 pub(crate) fn handler(dir: PathBuf, key: UploadTokenKey) -> UploadHandler {
     let writes = Arc::new(Semaphore::new(MAX_CONCURRENT_WRITES));
+    let (discard_dir, discard_key) = (dir.clone(), key.clone());
     UploadHandler::new(move |request| {
         let dir = dir.clone();
         let key = key.clone();
@@ -47,7 +48,31 @@ pub(crate) fn handler(dir: PathBuf, key: UploadTokenKey) -> UploadHandler {
             .or_internal()?
         }
     })
+    .on_discard(move |file, viewer| {
+        let dir = discard_dir.clone();
+        let key = discard_key.clone();
+        async move {
+            kxed::tokio::task::spawn_blocking(move || discard(&dir, &key, &file, &viewer))
+                .await
+                .or_internal()?
+        }
+    })
     .locality(UploadLocality::Shared)
+}
+
+/// 写完之后、浏览器拿到 200 之前失败的上传（例如 commit 时 page owner 已死）：按 token 里的文件名删除。
+/// token 只认本集群为同一租户签发的，文件名再按 `checked` 核对一次，删不到共享目录之外。
+pub(crate) fn discard(
+    dir: &Path,
+    key: &UploadTokenKey,
+    file: &UploadedFile,
+    viewer: &Viewer,
+) -> LiveResult {
+    let filename = key
+        .open(&file.token, viewer)
+        .and_then(|reference| reference.strip_prefix("shared:"))
+        .ok_or_else(|| LiveError::not_found("upload not found"))?;
+    remove(dir, checked(filename)?).or_internal()
 }
 
 /// 文件平铺为 `<dir>/<page>-<name>`，同名再次上传覆盖旧文件，每个 page 最多
