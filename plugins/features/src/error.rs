@@ -15,7 +15,7 @@ pub enum FeaturesError {
     InvalidScope(String),
     /// 覆盖表已有 `MAX_OVERRIDES` 行，新的 scope 写不进去；已有的行照常改写。
     OverridesExhausted,
-    /// `require_feature` 判定这个开关对当前请求关闭；响应与路由不存在时相同。
+    /// `require_feature` 判定这个开关对当前请求关闭。
     Denied(String),
     /// 覆盖表所在的数据库暂时不可达；调用方可重试。
     Unavailable,
@@ -84,7 +84,7 @@ impl CallFailure for FeaturesError {
     }
 }
 
-/// 关闭的开关回 404，不让客户端分辨出路由存在；`Storage` 的响应体固定，原文只写日志。
+/// 关闭的开关回 404 `feature_denied`，响应体带这个 code，客户端能与未匹配路由的 404 区分；`Storage` 的响应体固定，原文只写日志。
 impl From<FeaturesError> for AppErr {
     #[track_caller]
     fn from(error: FeaturesError) -> Self {

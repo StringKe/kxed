@@ -68,7 +68,7 @@ async fn search(ctx: AppCtx, user: u64) -> Result<&'static str, AppErr> {
 
 ## 路由 layer
 
-`require_feature(name)` 返回 `RequireFeature`，开关对当前请求关闭时回 404 `feature_denied`，响应与路由不存在时相同：
+`require_feature(name)` 返回 `RequireFeature`，开关对当前请求关闭时回 404 `feature_denied`。响应体带这个 code，客户端能与未匹配路由的 404 区分，所以它不隐藏路由是否存在：
 
 ```rust
 use axum::routing::get;

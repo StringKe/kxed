@@ -622,7 +622,7 @@ handler 会直接 `?` 的官方 plugin 错误都实现 `CallFailure` 与到 `App
 | `SearchError` | `Unavailable` | 503 | `search_unavailable` |
 | `SearchError` | `InvalidRequest`（message 是给调用方的说明） | 400 | `search_invalid_request` |
 | `SearchError` | `Unsupported`、`Engine`（`Engine` 响应体固定 `internal error`，原文只写日志） | 501、500 | `search_unsupported`、`search_failed` |
-| `FeaturesError` | `Denied`：`require_feature` 判定开关对当前请求关闭，响应与路由不存在时相同 | 404 | `feature_denied` |
+| `FeaturesError` | `Denied`：`require_feature` 判定开关对当前请求关闭，响应体带 code，能与未匹配路由的 404 区分 | 404 | `feature_denied` |
 | `FeaturesError` | `InvalidScope`、`OverridesExhausted`（覆盖表已满，只能改写已有的行） | 400、409 | `feature_invalid_scope`、`feature_overrides_exhausted` |
 | `FeaturesError` | `Unavailable`：覆盖表所在的库不可达，`NotExecuted` | 503 | `feature_unavailable` |
 | `FeaturesError` | `UnknownFeature`（名字没有经 `with_feature` 声明）、`Storage`（响应体固定 `internal error`）、`NotRegistered` | 500 | `feature_not_registered`、`feature_failed`、`state_not_registered` |

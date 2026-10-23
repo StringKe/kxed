@@ -11,7 +11,7 @@ use std::sync::Arc;
 use std::task::{Context, Poll};
 use tower::{Layer, Service};
 
-/// 开关对当前请求关闭时回 404 `feature_denied`，与路由不存在时相同；认证存储不可用 503，与 `ctx.require_identity()` 相同。
+/// 开关对当前请求关闭时回 404 `feature_denied`；认证存储不可用 503，与 `ctx.require_identity()` 相同。
 /// 写作 `get(export).layer(require_feature("billing-v2"))`，放在路由组上时用 `route_layer`，未匹配的请求不经过它。
 #[must_use = "a route layer does nothing until passed to `.layer(..)`"]
 pub fn require_feature(feature: impl Into<Arc<str>>) -> RequireFeature {
