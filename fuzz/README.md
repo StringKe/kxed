@@ -3,8 +3,8 @@
 对 kxed 接收不可信字节的解码入口做覆盖引导的 fuzz，入口按字节的来源分四组：
 
 - 节点之间：Fabric 帧与握手、gossip 报文、Task 与 Resident 的跨节点 wire、跨进程 dispatch 的帧头键与信封（`dispatch_envelope`）、业务载荷的 CBOR 解码（Task 的 `task_payload` 与 Resident 的 `resident_payload`）、随 reply 回传的业务错误（`app_err_wire`）、`stat` 命令读回的远端节点快照（`node_stat`）。
-- 存储读回：存储记录、session backend 读回的记录字节（`session_record`）、加密配置文件 `<config-dir>/credentials/<environment>.toml.enc` 的内容（`config_credentials`）、外部检索引擎写入后的回包（`search_engine_reply`）。
-- 客户端连接：SeaORM keyset 分页回传的 `after` 游标（`seaorm_keyset_cursor`）、业务 TCP 切帧、流式 gRPC 请求的单条消息上限（`grpc_message_limit`）、HTTP 请求头、`Host` 与 URI authority 的主机名解析（`http_host`）、请求路径规范化（`canonical_path`）、可信代理来源头（`forwarded_headers`）与多层可信代理链（`forwarded_chain`）、维护放行 cookie 与放行路径（`maintenance_bypass`）、登录后回跳的 `return_to`（`local_return_path`）、对象下载的 `Range` 请求头（`object_range_header`）、生成图片变体时读到的上传图片（`object_image_variant`）、URL 文本、客户端带回的签名 token、签名 URL、带用途的 `decrypt` 密文与 signed、private cookie（`app_signed_token`）、入站 webhook 四种签名格式的签名头、时间戳头、消息 id 与原始 body（`webhook_signature`）、浏览器 channels 订阅的控制帧（`channel_request`）、客户端提交的 Cron 表达式、Task 与 Cron id 文本和死信翻页游标（`task_cron_and_ids`）、检索过滤值写进 Meilisearch、Typesense 与 Lake 查询时的转义（`search_filter_literal`）。
+- 存储读回：存储记录、session backend 读回的记录字节（`session_record`）、认证 SQL 存储读回的认证记录 body（`auth_stored_session`）、加密配置文件 `<config-dir>/credentials/<environment>.toml.enc` 的内容（`config_credentials`）、外部检索引擎写入后的回包（`search_engine_reply`）。
+- 客户端连接：SeaORM keyset 分页回传的 `after` 游标（`seaorm_keyset_cursor`）、业务 TCP 切帧、流式 gRPC 请求的单条消息上限（`grpc_message_limit`）、HTTP 请求头、`Host` 与 URI authority 的主机名解析（`http_host`）、请求路径规范化（`canonical_path`）、可信代理来源头（`forwarded_headers`）与多层可信代理链（`forwarded_chain`）、维护放行 cookie 与放行路径（`maintenance_bypass`）、登录后回跳的 `return_to`（`local_return_path`）、对象下载的 `Range` 请求头（`object_range_header`）、生成图片变体时读到的上传图片（`object_image_variant`）、bearer JWT 的校验与 claims 解析（`auth_jwt_claims`）、URL 文本、客户端带回的签名 token、签名 URL、带用途的 `decrypt` 密文与 signed、private cookie（`app_signed_token`）、入站 webhook 四种签名格式的签名头、时间戳头、消息 id 与原始 body（`webhook_signature`）、浏览器 channels 订阅的控制帧（`channel_request`）、客户端提交的 Cron 表达式、Task 与 Cron id 文本和死信翻页游标（`task_cron_and_ids`）、检索过滤值写进 Meilisearch、Typesense 与 Lake 查询时的转义（`search_filter_literal`）。
 - Livecell 与 Fly：Livecell 浏览器消息与跨节点转发、组成员送来的 morph 标记检查（`livecell_relay_markup`）、Fly 账户表单的 POST 体（`fly_account_form`）、Fly 记录路由的主键段（`fly_record_key`）、Fly 详情、编辑与新建页带回列表的 `return_to`（`fly_return_to`）、Fly 列表导入的 CSV 文件（`fly_import_csv`）、用户写的 Markdown（`sdui_markdown`）、浏览器提交的富文本 HTML（`sdui_rich_text`）、通知通道里的富通知载荷（`sdui_notification_payload`）、浏览器回传的表格游标（`sdui_table_cursor`、`fly_table_cursor`）。
 
 本目录是独立的 nightly workspace，工具链日期写在 `rust-toolchain.toml`，`Cargo.lock` 由 `cargo xtask fuzz lock` 从根锁派生，不单独升级。
@@ -48,6 +48,8 @@
 - `fly_record_key` 按整数、文本与复合主键解析路径段，接受的段显示后与原文相同，再解析得到同一个键。
 - `fly_return_to` 把字节当作 `/t/acme/orders` 子页的查询串交给 `ResourceRoutes::return_to`：取回的地址要么是列表本身，要么是列表加 `?` 开头的查询串，不含 `#`、空格与控制字符，不超过 2048 字节，相对 `https://app.test/` 解析后 origin 是本站、路径仍是列表；它经 `append_return_to` 记进编辑页地址后再读一遍，得到同一个地址。
 - `session_record` 断言解不开或超限的记录按不存在处理并从 backend 删除、load 不报错，解开的记录 id 取 cookie 的 id，重新保存不延长到期时间、data 不变，再保存一次读回的记录不变（data 是 HashMap，不比较字节）；该断言依赖 `serde_json` 的 `float_roundtrip`。
+- `auth_jwt_claims` 用固定 HS256 密钥、issuer、audience 与 `tenant` claim 编译生产的 JWT 校验器：字节原样当 bearer token 时不知道密钥，必须被拒；同样的字节当 claims 段用这把密钥签名后校验，接受时身份的 subject 与 tenant 取自 `sub` 与 `tenant`，`iss`、`aud` 是配置值，`exp` 在宽限内未过期，`nbf` 已到。
+- `auth_stored_session` 按第一个 `0` 字节分成行 id 与 `body` 列，走 SQL 认证存储读回同一个解码：解开的记录 id、subject 与 tenant 与行一致，组身份与判活不 panic，重新编码不超过 32768 字节时解回同一份记录。
 - `fly_account_form` 走生产 `Form` 提取器：拒绝时提取器状态只能是 413、415 或 422，接受时每个字段的必填与长度校验结果与按上限直接判定一致。
 - `livecell_relay_markup` 断言被接受的 HTML 不含 NUL，且所有结构已在输入内闭合：末尾追加 `<script>`、内联事件属性或注释后必然被拒绝。
 - `sdui_markdown` 断言渲染结果只含 pulldown-cmark writer 自己的标签与属性，`href` 与 `src` 按浏览器的解析方式（先解实体，去掉首尾空白与其中的 tab、换行）不落到 http、https、mailto 以外的 scheme，每个 `id` 都是 `kxed-fn-` 加小写十六进制（只有脚注写 id，用户标签不原样进 id）。

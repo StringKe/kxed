@@ -197,6 +197,25 @@ pub struct StoredAuthSession {
 }
 
 impl StoredAuthSession {
+    /// SQL 存储 `body` 列的解码：超过 32768 字节、不是会话记录、与所在行的 id 或 principal 不符都是记录损坏。
+    /// 记录体里有 token 摘要与主体信息，报错只写损坏的类别，不输出内容。
+    pub(crate) fn decode_body(body: &str, id: &str) -> Result<Self, AuthError> {
+        let corrupt =
+            |reason: &str| AuthError::unavailable_detailed(UnavailableCause::StoreCorrupt, reason);
+        if body.len() > 32_768 {
+            return Err(corrupt("body exceeds 32768 bytes"));
+        }
+        let record: Self =
+            serde_json::from_str(body).map_err(|_| corrupt("body is not a session record"))?;
+        if record.info.id != id
+            || record.info.subject != record.principal.subject
+            || record.info.tenant != record.principal.tenant
+        {
+            return Err(corrupt("body does not match its row"));
+        }
+        Ok(record)
+    }
+
     pub fn is_active(&self, now: i64) -> bool {
         self.info.expires_at > now
             && (self.info.idle_secs == 0

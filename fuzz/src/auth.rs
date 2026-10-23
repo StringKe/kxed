@@ -1,4 +1,4 @@
-//! 两步验证的文本输入：TOTP 密钥的 base32、登录时提交的验证码与恢复码。
+//! 两步验证的文本输入：TOTP 密钥的 base32、登录时提交的验证码与恢复码；JWT 与存储记录的种子来自 `kxed_plugin_auth::fuzz_entry`。
 
 use kxed_plugin_auth::{hash_recovery_code, matches_recovery_code, TotpSecret};
 
@@ -31,6 +31,12 @@ pub fn totp_input(data: &[u8]) -> bool {
 }
 
 pub fn seeds() -> Vec<(&'static str, Vec<u8>)> {
+    let jwt = kxed_plugin_auth::fuzz_entry::jwt_seeds()
+        .into_iter()
+        .map(|seed| ("auth_jwt_claims", seed));
+    let stored = kxed_plugin_auth::fuzz_entry::stored_session_seeds()
+        .into_iter()
+        .map(|seed| ("auth_stored_session", seed));
     [
         "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ\0287082",
         "gezd gnbv gy3t qojq gezd gnbv gy3t qojq\0 005924 ",
@@ -39,5 +45,7 @@ pub fn seeds() -> Vec<(&'static str, Vec<u8>)> {
     ]
     .into_iter()
     .map(|seed| ("totp_input", seed.as_bytes().to_vec()))
+    .chain(jwt)
+    .chain(stored)
     .collect()
 }

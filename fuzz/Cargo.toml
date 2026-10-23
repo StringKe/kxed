@@ -2,6 +2,8 @@
 bin = [
     { name = "app_err_wire", path = "fuzz_targets/app_err_wire.rs", test = false, doc = false, bench = false },
     { name = "app_signed_token", path = "fuzz_targets/app_signed_token.rs", test = false, doc = false, bench = false },
+    { name = "auth_jwt_claims", path = "fuzz_targets/auth_jwt_claims.rs", test = false, doc = false, bench = false },
+    { name = "auth_stored_session", path = "fuzz_targets/auth_stored_session.rs", test = false, doc = false, bench = false },
     { name = "canonical_path", path = "fuzz_targets/canonical_path.rs", test = false, doc = false, bench = false },
     { name = "channel_request", path = "fuzz_targets/channel_request.rs", test = false, doc = false, bench = false },
     { name = "config_credentials", path = "fuzz_targets/config_credentials.rs", test = false, doc = false, bench = false },
@@ -74,6 +76,8 @@ cargo-fuzz = true
 # 每个 target 的 libFuzzer `-max_len`；未列出的 target 用 4096。
 [package.metadata.kxed-fuzz.max-len]
 app_signed_token = 70000
+auth_jwt_claims = 20000
+auth_stored_session = 40000
 config_credentials = 70000
 dispatch_envelope = 70000
 event_frame = 70000
