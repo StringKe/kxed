@@ -122,6 +122,7 @@ order  7
 | `about` | 版本、编入的 feature、已注册的 plugin、Task 存储后端（存储不会打开时是 `not opened`）与监听地址 |
 | `routes [--path <prefix>]` | 应用、已有实例的 plugin 与 kxed 的 HTTP 和 WebSocket 路由，以及各自所在的监听；name 列是 `MethodRoute::name` 登记的路由名，`kxed::grpc::GrpcRoutes` 挂入的每个 gRPC service 是一行 kind 为 `grpc` 的 `/<package.Service>/*`；`Router::group` 里的路由逐条列出，kind 为 `mount` 的行是一个 axum Router 或静态目录，其下的路由不展开，path 为 `*` 的 mount 来自 `map_axum`、`merge_axum`、`fallback` 或 `App::axum_router`；`--path` 同时保留可能包含该路径的 mount 行。没展开的 mount 列在表后的 note 与 `--json` 的 `unexpanded_mounts` 里，`App::plugins_with` 构造的 plugin 没有实例，名字列在 note 与 `unlisted_plugins` 里 |
 | `config check` | 按 serve 会用的配置预检，通过退出 0、失败退出 78，见 [配置预检](../CONFIGURATION.md#配置预检) |
+| `doctor` | 依赖自检：以启动档命令进程启动全部 plugin，再把每个 `App::health_check` 各跑一次（单次受 `health_checks.timeout` 约束），每个 plugin 与检查一行 PASS 或 FAIL，FAIL 行的 reason 去掉连接串凭据与配置里的 secret 值；全部 PASS 退出 0，否则退出 69。plugin 连不上依赖时启动停在它那里，它那一行 FAIL，没轮到的 plugin 与检查记 UNKNOWN 并写明停在哪里；配置错误不进表，照常按配置错误退出，见 [配置预检](../CONFIGURATION.md#配置预检)。`--json` 是 `{status, checks}`，`checks` 每项有 `name`、`kind`（`plugin` 或 `health_check`）、`status` 与 `reason` |
 | `config show [<namespace>] [--all]` | 生效的配置值，参数可以是 namespace 或键前缀，secret 与加密配置文件写出的键显示为 `<redacted>` |
 | `credentials show` | 用 `KXED_CREDENTIALS_KEY` 解密当前环境的 `config/credentials/<env>.toml.enc`，把明文 TOML 逐字节写到 stdout（不做控制字符清理），输出含 secret；文件不存在或解不开时按配置错误退出，见 [加密配置文件](../CONFIGURATION.md#加密配置文件) |
 | `credentials update [--rekey]` | 从 stdin 读整份 TOML，校验后加密替换当前环境的加密配置文件，不写明文临时文件；已有文件用当前密钥解不开时按配置错误拒绝、原文件不变，换密钥时带 `--rekey`；stdin 是终端或为空时按用法错误拒绝，不是 TOML 时按配置错误拒绝、原文件不变 |

@@ -19,9 +19,48 @@ const MAX_NAME_BYTES: usize = 64;
 
 type Check = Arc<dyn Fn(AppCtx) -> BoxFuture<'static, Result<(), AppErr>> + Send + Sync>;
 
+#[derive(Clone)]
 pub(crate) struct HealthCheck {
     name: String,
     check: Check,
+}
+
+impl HealthCheck {
+    pub(crate) fn name(&self) -> &str {
+        &self.name
+    }
+}
+
+/// `doctor` 把登记的检查各跑一次，单次受 `health_checks.timeout` 约束；没有检查时不读这个 section。
+pub(crate) async fn probe_each(
+    ctx: &AppCtx,
+    checks: &[HealthCheck],
+) -> Result<Vec<Result<(), String>>, ConfigError> {
+    if checks.is_empty() {
+        return Ok(Vec::new());
+    }
+    let timeout = ctx.config::<HealthChecksConfig>()?.timeout;
+    let probes = checks
+        .iter()
+        .map(|check| probe(&check.check, ctx.clone(), timeout));
+    Ok(futures_util::future::join_all(probes).await)
+}
+
+/// 框架为 `App::health_check` 注册的 plugin：`doctor` 已经逐项列出检查，不再把它当成一个 plugin 列出。
+pub(crate) fn is_health_checks_plugin(name: &str) -> bool {
+    name == std::any::type_name::<HealthChecks>()
+}
+
+/// panic 按一次失败计：检查自身的缺陷不能让轮询它的 service task 退出，否则会被当成终局失败让进程退出。
+async fn probe(check: &Check, ctx: AppCtx, timeout: Duration) -> Result<(), String> {
+    let ctx = ctx.with_deadline(Instant::now() + timeout);
+    let call = AssertUnwindSafe(async { check(ctx).await }).catch_unwind();
+    match tokio::time::timeout(timeout, call).await {
+        Ok(Ok(Ok(()))) => Ok(()),
+        Ok(Ok(Err(error))) => Err(error.to_string()),
+        Ok(Err(_)) => Err("the check panicked".to_owned()),
+        Err(_) => Err(format!("the check timed out after {timeout:?}")),
+    }
 }
 
 impl App {
@@ -207,28 +246,13 @@ impl Watch {
         loop {
             let outcome = tokio::select! {
                 () = self.stop.cancelled() => return Ok(()),
-                outcome = self.probe() => outcome,
+                outcome = probe(&self.check, self.ctx.clone(), self.timeout) => outcome,
             };
             self.apply(outcome);
             tokio::select! {
                 () = self.stop.cancelled() => return Ok(()),
                 () = tokio::time::sleep(self.interval) => {}
             }
-        }
-    }
-
-    /// panic 按一次失败计：检查自身的缺陷不能让这个 service task 退出，否则会被当成终局失败让进程退出。
-    async fn probe(&self) -> Result<(), String> {
-        let ctx = self
-            .ctx
-            .clone()
-            .with_deadline(Instant::now() + self.timeout);
-        let call = AssertUnwindSafe(async { (self.check)(ctx).await }).catch_unwind();
-        match tokio::time::timeout(self.timeout, call).await {
-            Ok(Ok(Ok(()))) => Ok(()),
-            Ok(Ok(Err(error))) => Err(error.to_string()),
-            Ok(Err(_)) => Err("the check panicked".to_owned()),
-            Err(_) => Err(format!("the check timed out after {:?}", self.timeout)),
         }
     }
 

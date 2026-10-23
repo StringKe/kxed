@@ -15,6 +15,7 @@ use serde_json::{json, Value};
 use std::net::SocketAddr;
 
 mod credentials;
+mod doctor;
 mod group;
 #[cfg(feature = "grpc")]
 mod grpc;

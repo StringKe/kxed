@@ -1,4 +1,5 @@
 use kxed_core::command::Cell;
+use kxed_core::ConfigRepository;
 use serde_json::Value;
 
 pub(super) const REDACTED: &str = "<redacted>";
@@ -235,6 +236,70 @@ fn strip_pairs(word: &str) -> String {
     }
     stripped.push_str(rest);
     stripped
+}
+
+/// 叶子去掉数组下标的完整键路径。
+pub(super) fn key_path(namespace: &str, leaf: &Leaf) -> String {
+    if leaf.field.is_empty() {
+        namespace.to_owned()
+    } else {
+        format!("{namespace}.{}", leaf.field)
+    }
+}
+
+/// 配置里按 secret 判定的字符串值：错误原文可能原样带出它们（例如回显的 token），`config show` 遮掉的值这里同样遮掉。
+pub(super) fn secret_values(repository: &ConfigRepository) -> Vec<String> {
+    let sources = repository.sources();
+    // `get` 会把读过的路径记成已认领，未认领清单要在读取之前取；未认领的 namespace 没有登记的 secret 键，只按名字与连接串判定。
+    let unclaimed = repository.unclaimed_namespaces();
+    let registered = kxed_core::section_checks()
+        .into_iter()
+        .filter(|check| repository.contains(check.namespace).unwrap_or(false))
+        .map(|check| (check.namespace.to_owned(), check.secret_keys));
+    let namespaces = registered.chain(unclaimed.into_iter().map(|namespace| (namespace, &[][..])));
+    let mut values = Vec::new();
+    for (namespace, secret_keys) in namespaces.collect::<Vec<_>>() {
+        let Ok(value) = repository.get::<Value>(&namespace) else {
+            continue;
+        };
+        for leaf in flatten(&namespace, &value) {
+            let secret = sources.is_credential(&key_path(&namespace, &leaf))
+                || is_secret(&leaf.field, secret_keys)
+                || looks_secret(&leaf);
+            let Value::String(text) = leaf.value else {
+                continue;
+            };
+            if secret && !text.is_empty() {
+                values.push(text);
+            } else {
+                values.extend(url_password(&text).map(str::to_owned));
+            }
+        }
+    }
+    values
+}
+
+/// 连接串 userinfo 里的密码：驱动报错时可能只回显密码本身，不带整条连接串。短于这个长度的多是 `postgres:postgres`
+/// 这类本地缺省口令，按整词替换会把 scheme 与库名一起遮掉；它们在连接串里仍由 `strip_credentials` 遮掉。
+const MIN_BARE_PASSWORD: usize = 12;
+
+fn url_password(text: &str) -> Option<&str> {
+    let (_, rest) = text.split_once("://")?;
+    let userinfo = &rest[..rest.rfind('@')?];
+    if userinfo.contains(['/', '?', '#']) {
+        return None;
+    }
+    let (_, password) = userinfo.split_once(':')?;
+    (password.len() >= MIN_BARE_PASSWORD).then_some(password)
+}
+
+/// 给运维看的原文：先去掉连接串与键值对里的凭据，再遮掉配置里的 secret 值。
+pub(super) fn scrub(text: &str, secrets: &[String]) -> String {
+    let mut scrubbed = strip_credentials(text);
+    for secret in secrets {
+        scrubbed = scrubbed.replace(secret.as_str(), REDACTED);
+    }
+    scrubbed
 }
 
 /// `--all` 时把配置值叠在缺省值上，与 typed section 的合并顺序相同：配置覆盖缺省，对象逐键合并。

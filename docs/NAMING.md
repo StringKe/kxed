@@ -237,7 +237,7 @@ placement 是跨 Fabric 与 Resident 的独立域：Resident 侧指标前缀 `kx
 
 | 规则 | 正例 | 反例 | 理由 |
 | --- | --- | --- | --- |
-| 命令路径是 `<域> [<子对象>] <动作>`，每段小写 kebab-case，末段是表后动作表里的词；单段只留给框架内建命令（serve、help、about、routes、down、up、stat）；首段不取 crate 域词的 `cron`、`migrate`、`db` 见例外表。（机械：末段与单段；首段靠审查） | `auth session revoke`、`fly member update`、`token issue` | `orders reports`；应用命令 `export` | 与 Laravel `queue:retry` 的读法一致 |
+| 命令路径是 `<域> [<子对象>] <动作>`，每段小写 kebab-case，末段是表后动作表里的词；单段只留给框架内建命令（serve、help、about、routes、doctor、down、up、stat）；首段不取 crate 域词的 `cron`、`migrate`、`db` 见例外表。（机械：末段与单段；首段靠审查） | `auth session revoke`、`fly member update`、`token issue` | `orders reports`；应用命令 `export` | 与 Laravel `queue:retry` 的读法一致 |
 | 删除类动词按对象选：实体用 create 与 delete，关系用 add 与 remove，死信用 purge，过期记录用 prune，凭据用 revoke，在途 Task 用 cancel，两步验证用 reset | `fly member remove`、`auth session prune` | 移除成员关系的 `shop member delete` | 每个动词只对应一种后果 |
 | `status` 输出按对象逐行列出的状态表，`stat` 输出聚合计数 | `search status`、`session stat` | 把聚合计数命名为 `status` | 现有命令已按这个分工 |
 | 必填的操作目标用位置参数，可选的过滤条件用 `--选项`；位置参数的占位名写实体名，同一 plugin 里 `--id` 只表示账户 id | `fly tenant create <TENANT> <NAME>`、`task queue pause <QUEUE>`、`task show <TASK>`、`cron run <SCHEDULE>` | 占位名写 `<ID>` 的租户参数；同一命令组里队列、计划与 Task 都显示 `<NAME>` | 帮助文本里的占位名就是参数含义 |

@@ -2,12 +2,13 @@ use super::cli::builtin::BuiltinOutcome;
 use super::cli::exit;
 use super::start::{aborted_startup, spawn_startup, Startup};
 use super::supervised::or_force_exit;
-use super::App;
+use super::{App, Running};
 use crate::plugin::PluginManager;
 use crate::runtime::ShutdownSignals;
 use crate::{AppCtx, AppErr};
 use kxed_core::command::{CommandProcess, Output};
 use kxed_core::{ConfigError, ConfigLoader};
+use std::error::Error;
 use std::future::Future;
 use std::net::{Ipv4Addr, SocketAddr};
 use tokio::sync::oneshot;
@@ -76,13 +77,33 @@ impl App {
     /// 启动档命令：改写为命令进程后启动全部 plugin，在启动后的上下文上执行 `body`，再停机。
     /// 启动或执行期间收到 SIGINT/SIGTERM 时停机并以 130 结束；`body` panic 以 70 结束。
     pub(crate) async fn run_booted<F, Fut>(
-        mut self,
+        self,
         name: &str,
         body: F,
     ) -> Result<BuiltinOutcome, AppErr>
     where
         F: FnOnce(AppCtx) -> Fut,
         Fut: Future<Output = Result<Output, AppErr>>,
+    {
+        let body = |running: &Running| {
+            let context = running.app.clone();
+            async move { body(context).await.map(BuiltinOutcome::ok) }
+        };
+        self.run_booted_with(name, |_| None, body).await
+    }
+
+    /// `run_booted` 的一般形式：`body` 读启动后的 [`Running`]；非配置类的启动失败先交给 `startup_failed`，
+    /// 它给出结果时命令以这个结果结束（`doctor` 据此把连不上依赖的 plugin 列成一行），否则按启动失败退出。
+    pub(crate) async fn run_booted_with<S, F, Fut>(
+        mut self,
+        name: &str,
+        startup_failed: S,
+        body: F,
+    ) -> Result<BuiltinOutcome, AppErr>
+    where
+        S: FnOnce(&(dyn Error + 'static)) -> Option<BuiltinOutcome>,
+        F: FnOnce(&Running) -> Fut,
+        Fut: Future<Output = Result<BuiltinOutcome, AppErr>>,
     {
         self.boot_command().map_err(exit::config_failure)?;
         let mut signals = ShutdownSignals::register().map_err(exit::failure)?;
@@ -98,6 +119,11 @@ impl App {
                 }
                 Err(error) => {
                     tracing::error!(target: "kxed::plugin", error = %error, "startup failed");
+                    if !exit::is_config_error(&*error) {
+                        if let Some(outcome) = startup_failed(&*error) {
+                            return Ok(outcome);
+                        }
+                    }
                     return Err(exit::startup_failure(&*error));
                 }
             },
@@ -109,9 +135,8 @@ impl App {
                 return Err(exit::interrupted());
             }
         };
-        let context = running.app.clone();
         let outcome = tokio::select! {
-            caught = kxed_core::catch_handler_panic("command", body(context)) => Some(caught),
+            caught = kxed_core::catch_handler_panic("command", body(&running)) => Some(caught),
             _ = signals.recv() => None,
         };
         let interrupted = outcome.is_none();
@@ -122,10 +147,9 @@ impl App {
             Some(Ok(result)) => result,
         };
         match (output, stopped) {
-            (Ok(output), Ok(())) => Ok(BuiltinOutcome::ok(output)),
+            (Ok(outcome), Ok(())) => Ok(outcome),
             // 命令体可能已经改了共享状态：结果照常交给调用方，停机失败另报，运维才知道不能重跑。
-            (Ok(output), Err(error)) => {
-                let mut outcome = BuiltinOutcome::ok(output);
+            (Ok(mut outcome), Err(error)) => {
                 if outcome.after.is_some() {
                     tracing::error!(%error, "command process shutdown failed");
                 } else {

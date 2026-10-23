@@ -1,4 +1,4 @@
-use super::redact::{cell, flatten, is_under, overlay, Leaf, REDACTED};
+use super::redact::{cell, flatten, is_under, key_path as path, overlay, Leaf, REDACTED};
 use super::{config_error, flag, load, optional, ready, Builtin, BuiltinOutcome, CONFIG_CHECK};
 use crate::app::cli::exit::CONFIG as EX_CONFIG;
 use crate::app::App;
@@ -147,13 +147,4 @@ fn show(app: &App, args: &ParsedArgs) -> Result<Table, AppErr> {
         }
     }
     Ok(table)
-}
-
-/// 叶子去掉数组下标的完整键路径。
-fn path(namespace: &str, leaf: &Leaf) -> String {
-    if leaf.field.is_empty() {
-        namespace.to_owned()
-    } else {
-        format!("{namespace}.{}", leaf.field)
-    }
 }

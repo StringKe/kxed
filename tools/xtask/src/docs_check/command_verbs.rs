@@ -10,7 +10,7 @@ pub const VERBS: &[&str] = &[
     "resume", "retry", "revoke", "run", "seed", "show", "stat", "status", "touch", "up", "update",
 ];
 /// 只有框架内建命令可以只有一段。
-pub const SINGLE: &[&str] = &["serve", "help", "about", "routes", "down", "up", "stat"];
+pub const SINGLE: &[&str] = &["serve", "help", "about", "routes", "doctor", "down", "up", "stat"];
 /// 执行后无法撤回的动作，确认提示靠 `destructive` 标记。
 pub const DESTRUCTIVE: &[&str] = &["delete", "purge", "revoke", "reset", "fresh", "refresh"];
 

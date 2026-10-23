@@ -555,6 +555,7 @@
 ### 新增
 
 - 附件列：`kxed-plugin-seaorm` 新 feature `object-store`（facade `seaorm-object-store`）提供 JSON 列值类型 `Attachment`（`key`、`mime`、`bytes`、`filename`），`Attachment::store(&stores, &path, file_part)` 经 `FilePart::store` 写入并返回列值，`attachment.delete(&stores)` 删除对象且可重复调用；行删除不自动级联，由应用 Task 调用 `delete`。见 [SeaORM 附件列](plugins/seaorm/README.md#附件列)。
+- 内建命令 `doctor`：以启动档命令进程启动全部 plugin，再把每个 `App::health_check` 各跑一次，每个 plugin 与检查一行 PASS 或 FAIL，reason 去掉连接串凭据与配置里的 secret 值；全部通过退出 0，否则 69，plugin 连不上依赖时它那一行 FAIL、没轮到的记 UNKNOWN；`--json` 是 `{status, checks}`。见 [内建命令](docs/guide/09-commands.md#内建命令)。
 - `kxed::app::Running` 新增固有方法 `app()`，返回 `&AppCtx`，与 `RunningPluginHarness::app()` 同名同形；测试从 `TestApp` 取上下文写 `app.app()`，不再写 `AsRef::<AppCtx>::as_ref(&*app)`。见 [自动化测试](docs/guide/02-http.md#自动化测试)。
 - `kxed::task` 导出 `CronSchedulePage` 与 `CronScheduleRow`，应用能在函数签名里写出 `TaskService::cron_schedule_page` 的返回类型。见 [SPEC](docs/SPEC.md)。
 - 上传图片的变体与缩略图：`ObjectStoreClient::variant(path, &VariantSpec)` 读出 PNG、JPEG、GIF 或 WebP 原图，按 EXIF 方向转正后保持比例缩进 `VariantSpec::png`、`jpeg` 或 `webp` 给出的宽高（不放大），写到 `<path>.variants/<宽>x<高>.<扩展名>` 并返回这个 key，变体已存在时不读原图直接返回；原图字节、解码缓冲与缩略图占读缓冲额度，解码器自身的缓冲（含 PNG 的 iCCP 解压）以原图大小加 4 MiB 为上限，解码在 blocking 线程上进行。原图不是支持的格式、解码失败，或超过 32 MiB、单边 16384、4000 万像素时返回 `ObjectStoreError::InvalidImage`（422 `object_store_invalid_image`），超限的原图不解码。新增 fuzz target `object_image_variant`。见 [object-store README](plugins/object-store/README.md#图片变体)。
