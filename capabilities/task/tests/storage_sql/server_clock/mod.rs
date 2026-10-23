@@ -10,7 +10,7 @@ use sea_orm::ConnectionTrait;
 use std::sync::Arc;
 use std::time::Duration;
 
-mod container;
+pub(super) mod container;
 
 const LEASE: Duration = Duration::from_secs(60);
 const RETENTION: Duration = Duration::from_secs(60);

@@ -16,8 +16,7 @@ mod roster;
 mod totp;
 mod upgrade;
 mod users_page;
-#[cfg(feature = "storage-sqlite")]
-mod within;
+pub(super) mod within;
 
 use crate::account::{AccountLogin, AccountPrincipal, AccountService, NewAccount};
 use crate::seaorm::account::tables::{login_limit, membership, recovery_code, tenant, user};

@@ -89,6 +89,8 @@ SQLite 内存库（`sqlite::memory:` 或带 `mode=memory` 的 URL）在最后一
 
 `new()` 能在这类代理后启动，但 Task 的 `.within` 与 auth、Fly 的 `delete_user_within` 按 `@@server_uuid` 比对事务落到的节点，事务落在另一台时返回 500 `task_transaction_database_mismatch` 或 `account_transaction_database_mismatch`，结果随连接的落点随机变化。`seaorm` 轮次在 mysql 上用 `tests/proxy_topology.rs` 验证：两台 MySQL 前放一个按连接轮转的代理，`new()` 每次都启动成功，同时持有的事务一部分通不过 `same_table`；`from_connection` 交进来的池与复查池落在不同节点时报上面的错误。这些入口要求业务事务与目标表固定连在同一台 MySQL。
 
+PostgreSQL 上同样的比对靠 `system_identifier` 区分集群：`task-sql`、`auth` 与 `fly` 的 pg 轮次各起两台刚 initdb 的集群，在同名库里按同样顺序建表，两边库名与表 OID 相同，另一集群上的事务照样按别的库拒绝。托管 PostgreSQL（RDS、Aurora、Cloud SQL 等）是否给普通角色保留 `pg_control_system()` 的执行权限未验证，本机只能运行自建的 PostgreSQL；部署到托管服务前用应用的连接角色执行 `SELECT system_identifier FROM pg_control_system()`，能返回一行才能使用这些入口与 `from_connection`。
+
 ## State 与 lifecycle
 
 Plugin start 在 startup timeout 内建立 SeaORM pool 并检测方言，成功后发布 `DatabaseCapability`（方言与是否进程内库）与 `DatabaseConnection`；方言检测失败或超时、SQLite 内存库保活连接建立失败或 state 冲突时关闭新 pool 并启动失败，关闭的期限取剩余 startup 预算，不足 `database.release_ping_timeout` 时按它算，超时失败后关闭不会因预算归零而必然超时；关闭失败或超时时返回 `PluginError::Rollback`，`primary` 保留 state 冲突，关闭错误列在 `errors` 中。

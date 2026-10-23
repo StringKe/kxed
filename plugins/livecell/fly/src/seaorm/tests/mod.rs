@@ -204,8 +204,10 @@ async fn shared_database_standard_crud_queries_and_scopes() {
 #[tokio::test]
 #[ignore = "需要 KXED_TEST_FLY_DATABASE_URL 指向专用本地测试数据库"]
 async fn shared_database_account_service() {
-    let db = Database::connect(&shared_url()).await.unwrap();
+    let url = shared_url();
+    let db = Database::connect(&url).await.unwrap();
     account::run(&db).await;
+    account::within::another_database_of_the_same_server(&db, &url).await;
     db.close().await.unwrap();
 }
 

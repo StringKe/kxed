@@ -10,13 +10,13 @@ use kxed_task::{
 use sea_orm::{ConnectionTrait, DatabaseConnection};
 use std::sync::Arc;
 
-struct Outbox {
-    service: TaskService,
+pub(super) struct Outbox {
+    pub(super) service: TaskService,
     state: Arc<ProbeState>,
     _manager: PluginManager,
 }
 
-async fn outbox(fixture: &DatabaseFixture) -> Outbox {
+pub(super) async fn outbox(fixture: &DatabaseFixture) -> Outbox {
     let mut manager = PluginManager::new();
     let state = manager.provide(ProbeState::new(1)).unwrap();
     let service =
@@ -64,7 +64,10 @@ async fn a_rolled_back_transaction_leaves_no_task_behind() {
 }
 
 /// 带与不带幂等键各提交一次：前者先在调用方事务里读回已有行，后者直接插入，两条语句都要判为异库。
-async fn submit_within(host: &Outbox, business: &DatabaseConnection) -> Vec<TaskSubmitError> {
+pub(super) async fn submit_within(
+    host: &Outbox,
+    business: &DatabaseConnection,
+) -> Vec<TaskSubmitError> {
     let mut errors = Vec::new();
     for key in [None, Some("wrong-database")] {
         let transaction = business.begin_write().await.unwrap();
@@ -83,7 +86,7 @@ async fn submit_within(host: &Outbox, business: &DatabaseConnection) -> Vec<Task
     errors
 }
 
-fn assert_wrong_database(errors: Vec<TaskSubmitError>) {
+pub(super) fn assert_wrong_database(errors: Vec<TaskSubmitError>) {
     assert_eq!(errors.len(), 2);
     for error in errors {
         assert_eq!(

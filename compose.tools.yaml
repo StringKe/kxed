@@ -18,6 +18,7 @@ services:
         RUN apk add --no-cache libfaketime && mkdir -p /var/lib/faketime && echo +0 > /var/lib/faketime/offset && chmod 644 /var/lib/faketime/offset
         ENV LD_PRELOAD=/usr/lib/faketime/libfaketimeMT.so.1 FAKETIME_TIMESTAMP_FILE=/var/lib/faketime/offset FAKETIME_NO_CACHE=1 FAKETIME_DONT_FAKE_MONOTONIC=1
 
+  # 偏移保持 +0 时就是一台独立的 PostgreSQL：pg 的 task-sql、auth、fly 轮次用它起两台刚 initdb 的集群，验证另一集群上同名库的拒绝。
   postgres-faketime:
     profiles: ["tools"]
     image: kxed-test-postgres-faketime:local

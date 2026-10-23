@@ -14,6 +14,7 @@ mod rekey;
 #[cfg(feature = "storage-sqlite")]
 mod source;
 mod two_factor;
+mod within;
 
 use crate::{
     AppCtxAuth, AuthPlugin, AuthSessions, LoginOptions, LoginStep, SeaOrmAccounts, LOGIN_QUOTA,
@@ -268,4 +269,5 @@ async fn shared_database_accounts_contract() {
     ))
     .await;
     Box::pin(contract(&url)).await;
+    Box::pin(within::another_database_of_the_same_server(&url)).await;
 }

@@ -124,8 +124,11 @@ pub(super) fn steps(name: &str, target: Target) -> Vec<Step> {
         ],
         ("auth-sql-pause", _) => vec![cargo("test --locked -p kxed-plugin-auth --all-features --test outage_sql paused:: -- --ignored")],
         ("auth-sql-blackhole", _) => vec![cargo("test --locked -p kxed-plugin-auth --all-features --test outage_sql blackholed:: -- --ignored")],
-        ("auth", _) => vec![cargo("test --locked -p kxed-plugin-auth --all-features --lib -- --ignored")],
-        ("fly", _) => vec![cargo("test --locked -p kxed-livecell-fly --all-features --lib seaorm::tests:: -- --ignored")],
+        // `postgres_` 用例自起两台 postgres-faketime 集群，不读轮次的共享库，只在 pg 轮次运行。
+        ("auth", Target::Sql(Sql::Pg)) => vec![cargo("test --locked -p kxed-plugin-auth --all-features --lib -- --ignored")],
+        ("auth", _) => vec![cargo("test --locked -p kxed-plugin-auth --all-features --lib -- --ignored --skip postgres_")],
+        ("fly", Target::Sql(Sql::Pg)) => vec![cargo("test --locked -p kxed-livecell-fly --all-features --lib seaorm::tests:: -- --ignored")],
+        ("fly", _) => vec![cargo("test --locked -p kxed-livecell-fly --all-features --lib seaorm::tests:: -- --ignored --skip postgres_")],
         ("search-db", Target::Sql(sql)) => {
             let mut steps = vec![cargo("test --locked -p kxed-plugin-search --test integration shared_database_contract -- --ignored")];
             let fts = match sql {
@@ -230,7 +233,9 @@ pub(super) fn required_images(name: &str, target: Target) -> &'static [&'static 
         ("security-shared", _) => &[FAKETIME_IMAGE],
         ("resident-sql", _) => &[NETFILTER_IMAGE],
         ("auth-sql-blackhole", _) => &[NETFILTER_IMAGE],
-        ("task-sql-clock", Target::Sql(Sql::Pg)) => &[PG_FAKETIME_IMAGE],
+        ("task-sql-clock" | "task-sql" | "auth" | "fly", Target::Sql(Sql::Pg)) => {
+            &[PG_FAKETIME_IMAGE]
+        }
         ("task-sql-clock", Target::Sql(Sql::Mysql)) => &[MYSQL_FAKETIME_IMAGE],
         ("task-sql-clock", _) => &[TIDB_FAKETIME_IMAGE],
         _ => &[],
