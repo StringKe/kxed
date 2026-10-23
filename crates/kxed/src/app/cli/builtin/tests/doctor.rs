@@ -8,6 +8,8 @@ use crate::{App, AppErr};
 use axum::http::StatusCode;
 use kxed_core::command::{Output, ParsedArgs};
 use serde_json::{json, Value};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Arc;
 
 const PSK: &str = "doctor-cluster-psk-7f3a9c";
 
@@ -76,6 +78,22 @@ async fn an_unreachable_dependency_fails_its_row_redacted_and_exits_69() {
     );
     assert_eq!(row(&report, "cache")["status"], "PASS");
     assert_eq!(row(&report, "TaskPlugin")["status"], "PASS");
+}
+
+/// 「各跑一次」：命令进程里不再有 `/readyz` 的后台轮询，doctor 结束时每个检查恰好被调用一次。
+#[tokio::test]
+async fn doctor_calls_each_health_check_exactly_once() {
+    let calls = Arc::new(AtomicUsize::new(0));
+    let counted = calls.clone();
+    let app = App::new()
+        .config(runtime_with(&[]))
+        .health_check("counted", move |_| {
+            counted.fetch_add(1, Ordering::SeqCst);
+            async { Ok(()) }
+        });
+    let outcome = call(&DOCTOR, app, json_args()).await;
+    assert_eq!(outcome.code, 0, "{}", outcome.output.to_json());
+    assert_eq!(calls.load(Ordering::SeqCst), 1);
 }
 
 struct Orders;

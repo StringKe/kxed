@@ -206,7 +206,7 @@ App::new()
     })
 ```
 
-全部 plugin 启动后每隔 `health_checks.interval`（缺省 `10s`）调用一次，单次超过 `health_checks.timeout`（缺省 `5s`）、返回 `Err` 或 panic 都算失败。连续失败 `health_checks.failure_threshold`（缺省 3）次后 `/readyz` 返回 503，正文列出 `reason: health check payments`，一次成功即恢复。它只摘流量，已建连接、Task 与 Resident 照常运行；错误原文只写进日志。
+全部 plugin 启动后每隔 `health_checks.interval`（缺省 `10s`）调用一次，单次超过 `health_checks.timeout`（缺省 `5s`）、返回 `Err` 或 panic 都算失败。连续失败 `health_checks.failure_threshold`（缺省 3）次后 `/readyz` 返回 503，正文列出 `reason: health check payments`，一次成功即恢复。它只摘流量，已建连接、Task 与 Resident 照常运行；错误原文只写进日志。启动档命令进程不轮询这些检查，`./app doctor` 把每项检查跑一次并逐行列出结果，见 [内建命令](09-commands.md#内建命令)。
 
 `SeaOrmPlugin` 的数据库、`RedisPlugin` 的连接这类官方 plugin 管理的依赖已有内置探测，不用再登记。
 

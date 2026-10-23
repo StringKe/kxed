@@ -206,7 +206,7 @@ App::new()
     })
 ```
 
-After every plugin has started, the check runs every `health_checks.interval` (default `10s`); taking longer than `health_checks.timeout` (default `5s`), returning `Err` or panicking counts as a failure. After `health_checks.failure_threshold` (default 3) failures in a row `/readyz` returns 503 with `reason: health check payments` in the body, and one success restores it. It only takes traffic away: established connections, Tasks and Residents keep running, and the error text goes only to the log.
+After every plugin has started, the check runs every `health_checks.interval` (default `10s`); taking longer than `health_checks.timeout` (default `5s`), returning `Err` or panicking counts as a failure. After `health_checks.failure_threshold` (default 3) failures in a row `/readyz` returns 503 with `reason: health check payments` in the body, and one success restores it. It only takes traffic away: established connections, Tasks and Residents keep running, and the error text goes only to the log. Boot-tier command processes do not poll these checks; `./app doctor` runs each check once and lists the result per row, see [built-in commands](09-commands.md#built-in-commands).
 
 Dependencies an official plugin manages, such as the `SeaOrmPlugin` database or the `RedisPlugin` connection, already have a built-in probe and need no check here.
 

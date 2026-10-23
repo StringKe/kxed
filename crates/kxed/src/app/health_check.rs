@@ -9,6 +9,7 @@ use crate::plugin::{
 use crate::{AppCtx, AppErr};
 use futures_util::future::BoxFuture;
 use futures_util::FutureExt;
+use kxed_core::command::CommandProcess;
 use kxed_core::{ConfigError, ConfigSection};
 use std::future::Future;
 use std::panic::AssertUnwindSafe;
@@ -198,7 +199,11 @@ impl Plugin for HealthChecks {
         Ok(())
     }
 
+    /// 命令进程不对外提供 `/readyz`，不轮询；`doctor` 自己把每个检查跑一次。
     async fn ready(&mut self, ctx: PluginRun) -> PluginResult {
+        if CommandProcess::is_active(&ctx.app_state()) {
+            return Ok(());
+        }
         let section = ctx.config::<HealthChecksConfig>()?;
         let report = ctx.require_state::<HealthCheckReport>()?;
         for (index, check) in self.checks.iter().enumerate() {
