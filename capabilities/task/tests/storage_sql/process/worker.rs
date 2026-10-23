@@ -114,7 +114,9 @@ async fn worker_entry() {
 /// 计数在 runtime 处理完一轮定时器后才前进：恢复后的进程若还在 poll 被接管的业务 future，它早已到期的 sleep 也在这几轮里被唤醒。
 async fn heartbeat(path: PathBuf) {
     let staged = path.with_extension("beat.tmp");
-    for beat in 1u64.. {
+    let mut beat = 0u64;
+    loop {
+        beat += 1;
         std::fs::write(&staged, beat.to_string()).unwrap();
         std::fs::rename(&staged, &path).unwrap();
         tokio::time::sleep(Duration::from_millis(10)).await;

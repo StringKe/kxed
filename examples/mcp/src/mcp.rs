@@ -41,7 +41,10 @@ impl OrderTools {
     }
 }
 
-#[tool_handler(name = "kxed-example-mcp", instructions = "Order lookup for the signed-in customer")]
+#[tool_handler(
+    name = "kxed-example-mcp",
+    instructions = "Order lookup for the signed-in customer"
+)]
 impl ServerHandler for OrderTools {}
 
 /// 无会话模式：每个 POST 独立处理，不需要 `initialize` 与 `Mcp-Session-Id`，多进程部署时请求落在哪个进程都一样；
