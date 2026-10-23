@@ -1,17 +1,14 @@
 //! `ctx.after_response`：响应写完后执行，5xx 不执行，每个请求至多 16 个，停机的 HTTP drain 等它结束。
 
+use kxed::http::HttpDrainSignal;
 use kxed::plugin::{Plugin, PluginResult, PluginStop};
 use kxed::prelude::*;
 use kxed_core::testing::EVENT_LIMIT;
 use std::future::Future;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tokio::sync::Semaphore;
-
-/// 放行之后任务再晚这么久才算完成：任务没有计入 drain 时，停机在这段时间里先走到 plugin shutdown，用例因此失败；
-/// 计入 drain 时停机等它，结论与这段时长无关。
-const DRAIN_HEAD_START: Duration = Duration::from_millis(50);
 
 #[derive(Clone)]
 struct Probe {
@@ -44,10 +41,11 @@ impl Drop for DropMark {
 impl Probe {
     fn gated(&self) -> impl Future<Output = Result<(), AppErr>> + Send + 'static {
         let probe = self.clone();
+        let mark = DropMark(self.dropped.clone());
         async move {
+            let _mark = mark;
             probe.started.store(true, Ordering::Release);
             let _permit = probe.gate.acquire().await.expect("gate");
-            tokio::time::sleep(DRAIN_HEAD_START).await;
             probe.ran.fetch_add(1, Ordering::AcqRel);
             Ok(())
         }
@@ -223,45 +221,94 @@ async fn after_response_accepts_sixteen_registrations_per_request() {
     assert_eq!(probe.ran(), 16);
 }
 
-/// begin_drain 放行登记的任务；HTTP drain 在 Transport 的 drain 里等它，所以每个 plugin 的 shutdown 都看到它已跑完。
-struct ReleaseOnDrain {
+const NOT_YET: u8 = 0;
+const RELEASED_FIRST: u8 = 1;
+const SHUTDOWN_FIRST: u8 = 2;
+
+/// plugin shutdown 时记下任务跑了几次；`order` 由先到的一方从 `NOT_YET` 改写，区分放行与 shutdown 谁在前。
+struct ShutdownWitness {
     probe: Probe,
+    order: Arc<AtomicU8>,
     seen_at_shutdown: Arc<AtomicUsize>,
 }
 
-impl Plugin for ReleaseOnDrain {
-    async fn begin_drain(&mut self, _ctx: PluginStop) -> PluginResult {
-        self.probe.gate.add_permits(1);
-        Ok(())
-    }
-
+impl Plugin for ShutdownWitness {
     async fn shutdown(&mut self, _ctx: PluginStop) -> PluginResult {
+        let _ = self.order.compare_exchange(
+            NOT_YET,
+            SHUTDOWN_FIRST,
+            Ordering::AcqRel,
+            Ordering::Acquire,
+        );
         self.seen_at_shutdown
             .store(self.probe.ran(), Ordering::Release);
         Ok(())
     }
 }
 
+/// HTTP drain 开始之后才放行任务，plugin shutdown 仍看到它已跑完：drain 在 tracker 上等了它。
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn after_response_work_is_awaited_by_the_http_drain() {
     let probe = Probe::default();
+    let order = Arc::new(AtomicU8::new(NOT_YET));
     let seen_at_shutdown = Arc::new(AtomicUsize::new(usize::MAX));
     let running = app(&probe)
-        .plugin(ReleaseOnDrain {
+        .plugin(ShutdownWitness {
             probe: probe.clone(),
+            order: order.clone(),
             seen_at_shutdown: seen_at_shutdown.clone(),
         })
         .start()
         .await
         .expect("start");
+    let drain = running
+        .app()
+        .state::<HttpDrainSignal>()
+        .expect("HTTP drain signal");
 
     let answered = get(running.http_addr(), "/gated").await;
     until("the gated work to start", || {
         probe.started.load(Ordering::Acquire)
     })
     .await;
-    running.shutdown().await.expect("shutdown");
+    let shutdown = tokio::spawn(running.shutdown());
+    until("the HTTP drain", || drain.0.is_cancelled()).await;
+    let released =
+        order.compare_exchange(NOT_YET, RELEASED_FIRST, Ordering::AcqRel, Ordering::Acquire);
+    probe.gate.add_permits(1);
+    shutdown.await.expect("shutdown task").expect("shutdown");
 
     assert_eq!(answered.0, 200);
+    assert_eq!(
+        released,
+        Ok(NOT_YET),
+        "plugin shutdown ran while the work still waited"
+    );
     assert_eq!(seen_at_shutdown.load(Ordering::Acquire), 1);
+}
+
+/// 不结束的任务让 HTTP drain 等到切片到期再取消，停机把它报告为被取消的连接；没计入 drain 的任务不会出现在这里。
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn after_response_work_still_running_at_the_drain_deadline_is_cancelled() {
+    let probe = Probe::default();
+    let running = app(&probe).start().await.expect("start");
+
+    let answered = get(running.http_addr(), "/gated").await;
+    until("the gated work to start", || {
+        probe.started.load(Ordering::Acquire)
+    })
+    .await;
+    let error = running
+        .shutdown()
+        .await
+        .expect_err("the cancelled work is reported")
+        .to_string();
+
+    assert_eq!(answered.0, 200);
+    assert!(
+        error.contains("HTTP connection drain slice elapsed; cancelled 1 open connection(s)"),
+        "{error}"
+    );
+    assert!(probe.dropped.load(Ordering::Acquire));
+    assert_eq!(probe.ran(), 0);
 }
