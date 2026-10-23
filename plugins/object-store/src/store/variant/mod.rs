@@ -94,9 +94,13 @@ impl ObjectStoreClient {
         if size > decode::MAX_SOURCE_BYTES {
             return Err(ObjectStoreError::InvalidImage);
         }
-        let mut held = self.read_budget.reserve(size, self.timeout).await?;
+        let mut held = self
+            .read_budget
+            .reserve(size + decode::decoder_alloc(size), self.timeout)
+            .await?;
         let bytes = self.get(path).await?;
-        if bytes.len() as u64 > decode::MAX_SOURCE_BYTES {
+        let source_bytes = bytes.len() as u64;
+        if source_bytes > decode::MAX_SOURCE_BYTES {
             return Err(ObjectStoreError::InvalidImage);
         }
         let source = bytes.clone();
@@ -107,7 +111,10 @@ impl ObjectStoreClient {
             .pixels
             .min(u64::from(spec.width) * u64::from(spec.height))
             * 4;
-        let needed = bytes.len() as u64 + 2 * probe.decoded_bytes + 3 * output;
+        let needed = source_bytes
+            + decode::decoder_alloc(source_bytes)
+            + 2 * probe.decoded_bytes
+            + 3 * output;
         self.read_budget
             .grow(&mut held, needed, self.timeout)
             .await?;
@@ -115,7 +122,7 @@ impl ObjectStoreClient {
         let encoded = self
             .blocking(move || {
                 let _held = held;
-                decode::render(&bytes, &spec, decode::MAX_PIXELS)
+                decode::render(&bytes, &spec, decode::MAX_PIXELS, &probe)
             })
             .await?;
         self.put(&key, encoded).await?;

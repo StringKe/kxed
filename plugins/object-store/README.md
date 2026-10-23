@@ -279,8 +279,9 @@ async fn avatar_thumbnail(ctx: AppCtx, headers: HeaderMap) -> Result<axum::respo
 | 原图对象大小 | 32 MiB（`head` 与读出后各核对一次） |
 | 原图单边 | 16384 像素 |
 | 原图像素数 | 4000 万（按头部声明的宽高计算，压缩比极高的小文件也展不开） |
+| 解码器自身的缓冲（PNG 元数据块与 ICC 配置文件解压、行缓冲，GIF 不铺满画布的首帧） | 头部探测时为原图大小加 4 MiB，解码时再加像素缓冲；ICC 配置文件解压超出时被丢弃（缩略图不做色彩管理，输出不变），其余超出时不解码 |
 
-原图字节、解码后的像素缓冲与缩略图占[读缓冲额度](#分段读写)：先按原图大小取额度再读出，读完头部后再补到原图、两倍像素缓冲（EXIF 方向为旋转 90° 或 270° 时转正要另建一份整图）与三倍缩略图的合计，同样以整个额度为上限，`timeout` 内等不到返回 `Busy`。头部探测与解码编码都在 blocking 线程上进行，各受一次 `timeout`；超时后调用方得到 `TimedOut`，blocking 线程仍把这次解码做完，占的额度随之归还，耗时由像素上限封顶。原图不存在时 `?` 转成 404 `object_store_not_found`；原图不是支持的格式、解码失败或超过上限时返回 `ObjectStoreError::InvalidImage`，响应 422 `object_store_invalid_image`，不写变体。
+原图字节、解码器自身的缓冲、解码后的像素缓冲与缩略图占[读缓冲额度](#分段读写)：先按原图大小与解码器缓冲上限取额度再读出，读完头部后再补到原图、解码器缓冲上限、两倍像素缓冲（EXIF 方向为旋转 90° 或 270° 时转正要另建一份整图）与三倍缩略图的合计，同样以整个额度为上限，`timeout` 内等不到返回 `Busy`。头部探测与解码编码都在 blocking 线程上进行，各受一次 `timeout`；超时后调用方得到 `TimedOut`，blocking 线程仍把这次解码做完，占的额度随之归还，耗时由像素上限封顶。原图不存在时 `?` 转成 404 `object_store_not_found`；原图不是支持的格式、解码失败或超过上限时返回 `ObjectStoreError::InvalidImage`，响应 422 `object_store_invalid_image`，不写变体。
 
 大图或高并发的场景把 `variant` 放进上传之后提交的 Task 里预先生成，页面只读变体 key。
 
