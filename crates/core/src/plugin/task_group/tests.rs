@@ -268,7 +268,8 @@ async fn managed_task_names_accept_exactly_256_bytes_and_reject_longer() {
     assert!(!ran.load(Ordering::Acquire));
 }
 
-#[tokio::test]
+/// paused time 下 sleep 只在运行时空闲后推进，窗口结束时 shutdown 已经停在等待被托管的 future 上。
+#[tokio::test(start_paused = true)]
 async fn a_detachable_dropped_midway_finishes_in_the_group_and_shutdown_waits_for_it() {
     let (mut manager, tasks) = scoped_tasks().await;
     let (open, gate) = tokio::sync::oneshot::channel::<()>();

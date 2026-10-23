@@ -90,6 +90,7 @@ pub async fn an_unversioned_write_in_flight_survives_a_cancelled_manual_round(fi
         _ = relay.run_once() => panic!("the round hangs in the engine"),
         () = hung_in_engine(fixture) => {}
     }
+    // 后台交还的期限按合同绑定为四分之一租约，没有单独放宽它的公开参数；在途的行又要等满租约才被接手。
     until_async("the unsent row to be surrendered", async || {
         attempts(fixture).await == [1, 0]
     })

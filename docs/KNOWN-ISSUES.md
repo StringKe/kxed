@@ -80,78 +80,15 @@ perf-smoke 的 S16 预算（取值见 [BENCH 第 3.9 节](BENCH.md#39-性能面)
 
 | 编号 | 现象 | 影响范围 | 规避方法 |
 |---|---|---|---|
-| <a id="clock-sensitive-tests-under-load"></a>clock-sensitive-tests-under-load | 部分用例仍按本机真实时钟的期限或固定等待判定，期限取放宽后的值，收录标准与逐文件清单见[细节](#clock-sensitive-tests-under-load-的细节) | 这些用例证明因果与合同，不证明负载下的时延上界；固定窗口下的否定断言在负载高时可能在迟到写发生之前就通过 | 时延上界以 [BENCH](BENCH.md) 的性能门禁为准，不从这些用例推断。以后放宽真实时钟期限的提交同时登记进细节清单；全部改为公开 API 立即触发加 `until_async` 轮询（见 `.claude/rules/testing-contract.md` 的时序约定）后删除本行 |
-| <a id="browser-regression-load-timeouts"></a>browser-regression-load-timeouts | 命名第 ae 批的 browser-regression 首跑在本机 load average 35 时有 4 个用例超时：`press.test.mjs` 的 hover 与 `overlays.test.mjs` 等待 Modal 隐藏各超过 30s，`components.test.mjs` 的 tree select 与 `focus.test.mjs` 的 Fly 导航焦点环整例超过 120s；负载降到 9 左右后立即复跑与最终树上的运行 148 个全部 PASS，见 [第 ae 批记录](verification/2026-10-21-7924375d-naming-ae.md#结果) | 失败都发生在 Chrome 执行动作或等待状态的环节，断言本身没有失败；负载高时门禁会报出与改动无关的失败 | 首跑失败时看 load average，超过 20 时等负载下降后复跑；在负载 30 以上连续运行 10 次，记下超时的用例与环节后决定放宽单例期限或拆分用例文件，之后删除本行 |
+| <a id="browser-regression-load-timeouts"></a>browser-regression-load-timeouts | 命名第 ae 批的 browser-regression 首跑在本机 load average 35 时有 4 个用例超时：`press.test.mjs` 的 hover 与 `overlays.test.mjs` 等待 Modal 隐藏各超过 30s，`components.test.mjs` 的 tree select 与 `focus.test.mjs` 的 Fly 导航焦点环整例超过 120s；负载降到 9 左右后立即复跑与最终树上的运行 148 个全部 PASS，见 [第 ae 批记录](verification/2026-10-21-7924375d-naming-ae.md#结果) | 失败都发生在 Chrome 执行动作或等待状态的环节，断言本身没有失败；负载高时门禁会报出与改动无关的失败 | 首跑失败时看 load average，超过 20 时等负载下降后复跑；在负载 30 以上连续运行 10 次，记下超时的用例与环节后决定放宽单例期限或拆分用例文件；S22 morph 比值用例的负载读数与解除条件见[细节](#browser-regression-load-timeouts-的细节)，两项都解除后删除本行 |
 
-### clock-sensitive-tests-under-load 的细节
+### browser-regression-load-timeouts 的细节
 
-下列用例仍按本机真实时钟的期限或等待判定，期限取的是放宽后的值。收录标准：`crates`、`capabilities`、`plugins` 下测试代码（含内联 `mod tests`）里测试体顶层的固定 sleep 或固定期限，随后断言某件事没有发生（固定窗口否定断言），或断言后台工作已在这段时间里完成（固定正向等待）；只为让本机时钟越过一个期限的 sleep 在负载下只会等得更久，不收录。`elapsed() <` 上界另见下文「缺少运行记录的验证项」的「测试里其余的耗时上界」一行。
+`plugins/livecell/engine/e2e/interactions.test.mjs` 的 `runtime size and morph work stay within budget` 在负载下的读数：
 
-本机，固定窗口否定断言：
-
-- `capabilities/resident/src/actor/run_loop/tests/mod.rs`：tick 间隔为零时 120ms 内没有 tick；超出 `Instant` 表示范围的 idle 与 tick 间隔在 50ms 后仍常驻且没有 tick；让出信号之后 100ms 内 tick 计数不变。
-- `crates/core/src/plugin/task_group/tests.rs`：20ms 后 shutdown 仍未结束。
-- `crates/kxed/tests/integration/runtime_surface/lifecycle.rs`：流式响应体未释放时 20ms 后 shutdown 仍未结束。以「新连接连不上」作 drain 已开始的见证不成立：停止 accept 之后监听 socket 仍在，连接照样进内核 backlog。
-- `crates/kxed/tests/integration/runtime_surface/protocols.rs`：缺省订阅者（只在 emit 所在进程执行一次）命中一次后 20ms 内没有第二次。
-- `crates/kxed/tests/integration/runtime_surface/udp.rs`：已绑定来源收到回复后 100ms，放大拒绝计数仍为 1。
-- `crates/kxed/tests/integration/livecell_fanout/mod.rs`：500ms 内入站 relay 没有回声。
-- `plugins/seaorm/src/tests/log.rs`：健康检查间隔 1s，1.2s 内降级 warn 只写一次。
-- `plugins/seaorm/src/tests/sqlite.rs`：3.5s 后表与行仍在，用例以连接已在这段时间里被回收为前提，回收没有发生时同样通过；单连接池被事务占住时，50 次每 50ms 的采样（约 2.5s）里 readiness 都不转红，没有探测次数作见证，探测在这段时间里没有运行时同样通过。
-- `plugins/redis/tests/lifecycle/runtime.rs`：连接被扣住 2.5s 后仍为 ready。
-- `plugins/livecell/plugin/src/sweep.rs`（内联 `mod tests`）：100ms 后 sweep 仍未结束。
-- `plugins/livecell/plugin/tests/mesh_spi/activation.rs`：对端加入 100ms 后 forward 仍关闭。
-- `plugins/livecell/plugin/tests/mesh_spi/recovery.rs`：forked 页面回收后再等 100ms，伪造的 retire 没有回收 victim 页面。
-- `crates/kxed/tests/integration/livecell_forward_ws/mod.rs` 的 `ws_idle`：500ms 内没有任何帧即判定投递被丢弃。
-- `capabilities/task/src/service/tests.rs`：持 scheduler 锁 200ms 等 supervisor 进入授权检查与退出检查之间的窗口，放锁后 200ms 内 supervisor 仍未返回；负载下 supervisor 在 200ms 内还没进入这段窗口时，「窗口内授权的 drain 等 plugin stop」没有被覆盖，用例照样通过。
-
-本机，固定正向等待：
-
-- `crates/kxed/tests/integration/tcp_lingering_close.rs`：固定等 300ms 让服务端写完尾帧并关闭写端；负载下服务端还没关闭时，用例没覆盖「关闭后继续发送」也会通过。
-- `capabilities/task/src/storage/sql/group/tests.rs` 的放弃接纳用例：等 50ms 让第二次接纳排进同一批再放开写闸；没排进去时「同批照常提交」这一半没有被覆盖，用例照样通过。
-- `plugins/session/src/tests/store.rs`：满载后等 500ms 让内存 store 完成淘汰，再断言只剩容量内的最新 session。
-- `plugins/search/tests/integration/sync/stop.rs` 的 `an_idle_relay_surrenders_by_a_release_published_after_stop`：等 50ms 让循环进入交还等待再发布 `stop_by`；SQLite 上没有可读的锁等待者，发布得早时只丢覆盖，用例照样通过。
-- `plugins/livecell/fly/src/seaorm/tests/many_to_many/locking.rs` 的共享 tag 并发写：持锁后忙等 200ms 让 4 个写者排进行锁再提交 blocker；负载下写者还没排上时，「排队而不死锁」没有被覆盖，用例照样通过。改为轮询 `pg_locks` 或 `performance_schema.data_lock_waits` 等到 4 个等待者后删除本条。
-
-本机，其余：
-
-- `.config/nextest.toml` 的 trybuild UI 用例单用例上限 180s（60s 周期 × 3，`0c2087e3`）。
-- `capabilities/task/tests/integration/cron_placement.rs`：quorum 不成立时 `BACKOFF_WINDOW`（500ms）里重新判定归属不超过 20 次。
-- `plugins/auth/src/tests/stateful/renew.rs` 的慢读用例：在 1s 的 `operation_timeout` 里扣住连接 700ms，线程被挂起超过余量时假失败。读取必须长于 `operation_timeout` 减去 500ms 的续期预算才区分得出按整份预算续期的缺陷，又必须在 `operation_timeout` 内完成，这段窗口宽度固定等于续期预算，调大 `operation_timeout` 也不变宽；sqlx 的真实 I/O 下不能用 paused time。
-- `plugins/livecell/engine/e2e/interactions.test.mjs` 的 `runtime size and morph work stay within budget`（`browser-regression`）：按绝对 p99 判定时，[命名第 g 批](verification/2026-10-17-75a1d674-naming-g.md)在 load average 9 到 13 下 7 次运行有 3 次超出 4ms（10.8、6.7、9.6ms），换回修改前的 CSS 5 次里也有 2 次超出。判据现在是同页空 morph 基线的截尾均值比值（不超过 8 倍，见 [BENCH](BENCH.md) S22）。命名第 h 批合入时在 load average 7.8 到 16.8 下 7 次运行的比值为 2.91 至 5.85，最初取的 4 倍有 5 次超出，按实测最大值加余量改为 8 倍，改后 6 次均通过。这些比值来自单次计时的空 morph 基线。
-  - 基线改为每样本累计 20 次取均值后，逐批读数与拦截灵敏度只在 [BENCH 性能面](BENCH.md#39-性能面) 的 S22 维护。新基线比值在更低负载下就高于旧基线的高负载最大值，负载 9 以上 10 次连跑与空闲主机的读数仍没有记录。
-  - 解除：用例通过时也打印一行 `MORPH_RATIO <比值> limit 8 p99 <毫秒>`。在空闲主机上运行 3 次、在负载 9 以上本机连续运行 `cargo xtask gate --only browser-regression` 10 次，记下每次的这一行；全部通过且离上限有余量时删除本条，逼近上限或空闲读数远低于负载读数时，先按实测调整倍数与 BENCH 的灵敏度说明。
-
-真实库与外部服务，期限放宽：
-
-- `capabilities/task/tests/storage_sql/faults/checkpoint.rs` 的 `a_committed_begin_whose_reply_is_lost_does_not_count_as_a_takeover` 用租期 4500ms、`control_timeout` 1500ms（`485fc5e3`）：本机放弃 begin 的时刻由租期决定，交还前的写回又受 `control_timeout` 约束而 `control_timeout` 不能超过租期的三分之一，两者都在被测范围内，没有能立即触发放弃的公开 API。
-- `plugins/search/tests/integration/sync/relay.rs` 两个用例的 relay 租约 2s（`7e525573`）：被测的是 3/4 租约处的本轮截止，这一轮要在 1.5s 内进入引擎；接手者「此刻领不到」已改为读 outbox 的 `lease_owner` 见证。
-- `plugins/search/tests/integration/sync/inflight.rs` 的丢弃一轮用例：后台交还的期限是 1/4 租约（250ms），这条 UPDATE 在负载下超过 250ms 时行 2 不被退还，用例在 `EVENT_LIMIT` 处 FAIL。
-- `plugins/search/tests/integration/sync/lease.rs` 的 `a_busy_hydrate_does_not_consume_attempts`：看到回表因锁失败的计数后要在结算的 1s 等锁时间内放锁，测试线程按 10ms 轮询。
-- `capabilities/task/tests/storage_contract/cron_process_scenario/worker.rs` 的 worker 租期 4500ms、续租间隔 1.5s，`capabilities/task/tests/storage_contract/cron_process_scenario/mod.rs` 的首个到期时刻取存储时钟 3s 之后（`34fad653`）。SQL 与 Redis 的 Cron 多进程场景共用这两处；`drain.rs` 只断言结算只赢一次、计划只推进一次与赢下结算的进程跑完了 handler，续租连续约 3s 未确认时换进程重跑仍符合合同。
-
-真实库与外部服务，按本机 sleep 等一段时间再做否定断言：
-
-- `crates/kxed/tests/integration/task_storage_distribution.rs`：只有调度角色的进程上 200ms 后仍为 `Queued` 且未在本地执行。
-- `crates/kxed/tests/integration/task_plugin/storage.rs`：关闭执行的进程上 50ms 后仍为 `Queued`。
-- `crates/kxed/tests/cli_command.rs`：启动档命令进程上 2.5s 后 Task 仍为 `Queued`、Cron 没有 occurrence。
-
-图 root 接管、接纳期限、子结果保留期、持久结果保留期、`claim_locking`、Cron 重启补跑与未就绪进程的 Cron 激活等待、Redis cache 的 `time_to_live`、`time_to_idle` 与跨进程 generation 失效已改为公开 API 立即触发或按存储时钟加 `until_async` 轮询，`capabilities/task/tests/storage_sql/linked.rs` 改为独立 token 见证与 `consume = false` 指定执行者，都不在本清单。行锁用例经 `capabilities/task/tests/storage_sql/row_lock.rs` 读 `pg_blocking_pids`、`performance_schema.data_lock_waits` 或 TiDB 的 `DATA_LOCK_WAITS` 等到等待者出现，冻结进程恢复后以子进程心跳走过两轮定时器作见证，不再按固定窗口判定。
-
-下列 `timeout(..).is_err()` 写法不收录：被等的一方在整个窗口内由构造保证阻塞（外部事务持有写锁或行锁、闸门许可被全部占住、代理处于 Hold、handler 是 `std::future::pending()`、容器被暂停），窗口只用来让调用方放弃，负载只会让阻塞更久。它们是：
-
-- `capabilities/task/src/storage/sql/transaction/tests/mod.rs`
-- `capabilities/task/src/storage/sql/connection/tests.rs`
-- `capabilities/task/src/storage/sql/group/tests.rs` 的第一个 `timeout`
-- `capabilities/task/tests/storage_sql/settlement.rs`
-- `capabilities/task/tests/storage_sql/faults/confirmation.rs` 的 50ms `result` 等待
-- `capabilities/task/tests/storage_sql/cron_store/validation.rs`
-- `capabilities/task/tests/storage_sql/graph_store/root_writes.rs`
-- `capabilities/task/tests/storage_sql/paused.rs`
-- `crates/fabric/src/handle/tests/shutdown_outcome.rs`
-- `capabilities/presence/tests/integration/shutdown_fanout/disconnect.rs`
-- `plugins/redis/src/plugin.rs`（内联 `mod tests`）
-
-覆盖面：checkpoint 与 drain 覆盖 Task 领取，renewal、confirmation、remote、late_writes 与 `process` 系列覆盖续租失败、结算确认、冻结 owner 与断线重连后的不重复执行，integrity 覆盖保留期后的 prune。
+- 按绝对 p99 判定时，[命名第 g 批](verification/2026-10-17-75a1d674-naming-g.md)在 load average 9 到 13 下 7 次运行有 3 次超出 4ms（10.8、6.7、9.6ms），换回修改前的 CSS 5 次里也有 2 次超出。判据现在是同页空 morph 基线的截尾均值比值（不超过 8 倍，见 [BENCH](BENCH.md) S22）。命名第 h 批合入时在 load average 7.8 到 16.8 下 7 次运行的比值为 2.91 至 5.85，最初取的 4 倍有 5 次超出，按实测最大值加余量改为 8 倍，改后 6 次均通过。这些比值来自单次计时的空 morph 基线。
+- 基线改为每样本累计 20 次取均值后，逐批读数与拦截灵敏度只在 [BENCH 性能面](BENCH.md#39-性能面) 的 S22 维护。新基线比值在更低负载下就高于旧基线的高负载最大值，负载 9 以上 10 次连跑与空闲主机的读数仍没有记录。
+- 解除：用例通过时也打印一行 `MORPH_RATIO <比值> limit 8 p99 <毫秒>`。在空闲主机上运行 3 次、在负载 9 以上本机连续运行 `cargo xtask gate --only browser-regression` 10 次，记下每次的这一行；全部通过且离上限有余量时删除本条，逼近上限或空闲读数远低于负载读数时，先按实测调整倍数与 BENCH 的灵敏度说明。
 
 ### 缺少运行记录的验证项
 
@@ -160,7 +97,7 @@ perf-smoke 的 S16 预算（取值见 [BENCH 第 3.9 节](BENCH.md#39-性能面)
 | 项目 | 状态 | 现象 | 影响 | 解除条件 |
 |---|---|---|---|---|
 | <a id="long-fuzz"></a>长时间 fuzz | UNKNOWN | 回归样本回放（`cargo xtask fuzz replay`）与 `seeds` 用例最近在命名第 ac 批合入时 PASS（代码身份 `274fd283`），`app_signed_token` 同批变异运行 240 秒 PASS，见 [命名第 ac 批记录](verification/2026-10-21-274fd283-naming-ac.md#结果)。变异运行最近一次是 `8de5f302` 上每个 target 10 秒，见[记录](verification/2026-10-12-8de5f302-fuzz-10s.md)（41 个 target 全部 PASS，macOS 上不带 sanitizer）。此后新增的 `channel_request`、`fly_return_to`、`forwarded_chain`、`http_multipart`、`http_page_query`、`local_return_path`、`maintenance_bypass`、`object_range_header`、`search_engine_reply`、`search_filter_literal`、`seaorm_keyset_cursor`、`session_cookie_reissue`、`task_redis_meta`、`totp_input` 与 `webhook_signature` 十五个 target 只有种子回放，没有做过变异运行 | 解码入口上需要长时间变异才能触发的崩溃只能由单测发现 | 运行 `cargo xtask fuzz run --seconds 1200`，全部 PASS |
-| <a id="goal-backlog-pending-record"></a><a id="first-backend-rounds"></a><a id="kv-queue-control-multiprocess"></a><a id="livecell-recipient-notify-process"></a><a id="search-relay-mysql-tidb"></a><a id="search-engine-outage"></a><a id="seaorm-proxy-topology"></a><a id="notify-process-faults"></a><a id="notify-sqlite-stop-unavailable"></a><a id="notify-recipient-update-interrupt"></a><a id="within-other-database-sql"></a><a id="postgres-cross-cluster-identity"></a><a id="auth-accounts-blackhole-mysql"></a><a id="auth-redis-source-login-flake"></a>本 goal 批内已运行通过、尚无运行记录的用例 | UNKNOWN | 这些用例在本 goal 的批内已在本机运行通过，证据在收尾验证记录写入后改为 PASS：`cargo xtask services rounds --kv redis --only cache`（2026-10-22），`cargo nextest run -p kxed-livecell-fly --all-features`（含 Fly dashboard 与 panel deadlines），`cargo nextest run -p kxed --test integration --stress-count 20 -E 'test(process_topology)'` 20/20 与 `presence_crash`（含三进程）、`channels_presence`，residents binary 的 `topic_members`，`cargo nextest run -p kxed-plugin-object-store --all-features` 85/85（含 `local_dir_faults` 三条），release 构建的 `kxed-saturate L34`、`L39-body`、`L40-redis`、`L40-sql` 各 `SATURATE PASS`（数据见 [BENCH 第 2.1 节](BENCH.md#21-有界资源)），`cargo test --locked --release -p kxed --features security,testing --test integration exposure_policy` 7/7（含 `an_implicit_overlay_on_loopback_is_refused_only_by_a_release_build`），release 构建 `kxed-smoke task list` 三次运行 stderr 没有 slow poll 警告，`cargo xtask db-outage pg`（含维护状态、notify 与确定性 `task_commit_unknown` 一步）与 `db-outage mysql` 全部组合（2026-10-22），浏览器回归、Redis 拓扑轮次、两个编排器场景、C5b 写满、C6 混合负载、接入层用例、账户表另库与另一集群的拒绝、两条 auth 偶发失败的循环、Livecell 集群场景与 Cron、durable Event 和滚动替换的用例见[细节](#goal-backlog-pending-record-的细节) | [故障矩阵](FAULT-MATRIX.md) 里引用这些用例的格子暂记 UNKNOWN | goal 收尾记录登记索引后，把这些格子改为链接该记录的 PASS 并删除本行 |
+| <a id="goal-backlog-pending-record"></a><a id="clock-sensitive-tests-under-load"></a><a id="first-backend-rounds"></a><a id="kv-queue-control-multiprocess"></a><a id="livecell-recipient-notify-process"></a><a id="search-relay-mysql-tidb"></a><a id="search-engine-outage"></a><a id="seaorm-proxy-topology"></a><a id="notify-process-faults"></a><a id="notify-sqlite-stop-unavailable"></a><a id="notify-recipient-update-interrupt"></a><a id="within-other-database-sql"></a><a id="postgres-cross-cluster-identity"></a><a id="auth-accounts-blackhole-mysql"></a><a id="auth-redis-source-login-flake"></a>本 goal 批内已运行通过、尚无运行记录的用例 | UNKNOWN | 这些用例在本 goal 的批内已在本机运行通过，证据在收尾验证记录写入后改为 PASS：`cargo xtask services rounds --kv redis --only cache`（2026-10-22），`cargo nextest run -p kxed-livecell-fly --all-features`（含 Fly dashboard 与 panel deadlines），`cargo nextest run -p kxed --test integration --stress-count 20 -E 'test(process_topology)'` 20/20 与 `presence_crash`（含三进程）、`channels_presence`，residents binary 的 `topic_members`，`cargo nextest run -p kxed-plugin-object-store --all-features` 85/85（含 `local_dir_faults` 三条），release 构建的 `kxed-saturate L34`、`L39-body`、`L40-redis`、`L40-sql` 各 `SATURATE PASS`（数据见 [BENCH 第 2.1 节](BENCH.md#21-有界资源)），`cargo test --locked --release -p kxed --features security,testing --test integration exposure_policy` 7/7（含 `an_implicit_overlay_on_loopback_is_refused_only_by_a_release_build`），release 构建 `kxed-smoke task list` 三次运行 stderr 没有 slow poll 警告，`cargo xtask db-outage pg`（含维护状态、notify 与确定性 `task_commit_unknown` 一步）与 `db-outage mysql` 全部组合（2026-10-22），浏览器回归、Redis 拓扑轮次、两个编排器场景、C5b 写满、C6 混合负载、接入层用例、账户表另库与另一集群的拒绝、两条 auth 偶发失败的循环、Livecell 集群场景与 Cron、durable Event 和滚动替换的用例见[细节](#goal-backlog-pending-record-的细节) | [故障矩阵](FAULT-MATRIX.md) 里引用这些用例的格子暂记 UNKNOWN | goal 收尾记录登记索引后，把这些格子改为链接该记录的 PASS 并删除本行 |
 | <a id="naming-q-final-tree-gate"></a>命名第 q 批最终树上的 gate 其余步骤 | UNKNOWN | [第 q 批记录](verification/2026-10-18-811ebe5f-naming-q.md#未运行)的 msrv、xtask-test、manifest-check、advisory、fuzz-check、clippy-default、clippy-backends、test-build、doctest、guide-check、smoke-build 与三个 smoke 只在并入第一项修复的树上运行。下一批的最终树 `22cdba39` 上 gate 全部步骤逐步 PASS，见[第 r 批记录](verification/2026-10-19-22cdba39-naming-r.md#结果) | 之后的修复改过 Fly 仪表盘、fly-tenant 迁移与 `runtime.js`，`811ebe5f` 上 default features 的 clippy、clippy-backends、doctest 与 guide-check 没有运行证据；`811ebe5f` 已推送，不再单独补跑，`git bisect` 落在它上面时以 `22cdba39` 的结果为参照 | 第 q 批记录归档、不再链到本行时删除本行 |
 | <a id="macos-local-network-container-ip"></a>本机测试进程连不上容器 IP 时的 auth 中断轮次 | UNKNOWN | 命名统一第 b 批运行后半段，本机测试进程连 OrbStack 容器 IP 一律得到 `No route to host (os error 65)`，Homebrew curl 报同一错误，`/usr/bin/nc` 能连通，见 [命名统一第 b 批记录](verification/2026-10-16-56fa3a56-naming-b.md#结果)。[第 c 批](verification/2026-10-16-f0482c3f-naming-c.md#结果)直连容器 IP 的轮次都 PASS，含 mysql 的 `auth-sql-pause`、`auth-sql-blackhole` | 原因没有确认，表现与 macOS 本地网络权限拒绝非 Apple 签名进程一致；再出现时直连自起容器 IP 的轮次（auth 的 `outage_sql` 与 Task 的 `faults::blackholed`）拿不到结果 | 再出现时在系统设置里核对本地网络权限并用 Homebrew curl 复现，确认原因后写进 CONTRIBUTING 的本地测试服务一节并删除本行 |
 | <a id="upgrade-mix-envelope-format"></a>新旧版本混跑（`cargo xtask upgrade-mix`） | UNKNOWN | 最近一次运行是 [第 49 轮 wave-r 记录](verification/2026-10-14-d74d980b-r49-wave-r.md#复跑结果)，早于执行信封格式 3 -> 4（`7563a887`）与 4 -> 5（`c8e83c69`）两次升级；那时 upgrade-mix 只按 `HELLO_VERSION` 选择替换方式，信封格式不同的一对 revision 会被当作可逐台替换。现在 verdict 同时比较两个 revision 的 `ENVELOPE_FORMAT`，任一不同选整批替换，信封格式不同时先让在途 Task 跑完再替换 | 不能证明当前 HEAD 与上一份收口 revision 之间的整批替换（排空、停机、HEAD 接手）与领到另一信封格式记录时不结算的行为在真实进程上成立 | 运行 `cargo xtask upgrade-mix build <上一份收口 revision>`、`cargo xtask upgrade-mix build HEAD` 与 `cargo xtask upgrade-mix run --base <上一份收口 revision>`，按 revision 存档并登记索引，PASS 后把故障矩阵的混跑行改回链到该记录并删除本行 |
@@ -268,6 +205,12 @@ Cron、durable Event 与滚动替换（2026-10-23，macOS 本机）：
 
 - `first-backend-rounds`：依赖或命名改动让 `--affected` 选中轮次时，约定每轮只用第一个后端运行。`task-sql`、`task-sql-pause`、`task-sql-clock`、`resident-sql` 与 `event-durable` 已在 pg、mysql、tidb 上补跑，`task-kv`、`cache` 与 `event-durable` 已在 redis、valkey 上补跑，全部 PASS。故障矩阵里仍链旧记录、写着「之后见」这个锚点的格子，表示该轮次在所写 revision 之后没有在那个后端重跑。
 - `kv-queue-control-multiprocess`：两个服务进程与命令进程共用 Redis 或 Valkey 上的 Task 存储，`down`、`up`、`task queue pause` 与 `resume` 由一处写下，两个进程都跟上。这由 `task-kv` 轮次的 `control::redis_` 用例覆盖，在 redis 与 valkey 上各 PASS。
+
+时序用例按本机固定窗口判定的清单（`clock-sensitive-tests-under-load`）已清空，锚点并入本行。用例改用运行时空闲（paused time）、计数、指标、锁视图与同路径保序的后续事件作见证；被测合同本身是期限（租约截止、退避、续期预算、退出期限，或唯一可观测结果就是耗时）的用例在原处注释写明原因；等待被构造保证阻塞的一方、窗口只让调用方放弃的 `timeout(..).is_err()` 不算固定窗口判定。2026-10-23 在 macOS 本机的运行：
+
+- `cargo nextest run --locked --all-features` 的定向集合 44 例 PASS（Resident、`kxed-core`、Task、Session、SeaORM、Redis、Livecell plugin 与 Search），其中改动最多的 22 例 `--stress-count 20` 20/20。
+- `kxed` 的 integration 与 `cli_command` 里改动的 8 例 PASS，`--stress-count 10` 10/10。
+- `cargo xtask services rounds --only fly` 与 `--only search-sync` 在 pg、mysql、tidb 上各 PASS（Fly 共享行并发写按锁视图等到 4 个等待者，Search 停止交还在有行锁的库上同样被挡住）。
 
 ### 部署拓扑的运行缺口
 

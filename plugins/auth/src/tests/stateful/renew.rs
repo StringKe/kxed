@@ -162,7 +162,7 @@ async fn a_slow_read_shrinks_the_renewal_budget_to_the_operation_deadline() {
     writer.max_connections(1).sqlx_logging(false);
     let writer = Database::connect(writer).await.unwrap();
     writer.execute_unprepared("BEGIN IMMEDIATE").await.unwrap();
-    // 读取须超过 operation_timeout 减去 500ms 的续期预算才区分得出按整份预算续期，又须在 operation_timeout 内完成。
+    // 被测的就是 operation_timeout 内的续期预算：读取须超过 operation_timeout 减去 500ms 的续期预算才区分得出按整份预算续期，又须在 operation_timeout 内完成，窗口宽度固定等于续期预算。
     let held = database.begin().await.unwrap();
     let holder = tokio::spawn(async move {
         tokio::time::sleep(Duration::from_millis(700)).await;

@@ -41,6 +41,7 @@ async fn transient_begin_failures_are_retried_inside_the_lease_without_a_reclaim
 }
 
 /// begin 已提交但确认一直丢失到本机放弃：handler 没有运行，交还前写回未开始，下一次领取仍是 attempt 0 而不是接管。
+/// 被测的放弃时刻就是租期，没有立即触发放弃的公开 API，期限取值见 `loaded_settings`。
 #[tokio::test]
 async fn a_committed_begin_whose_reply_is_lost_does_not_count_as_a_takeover() {
     let fixture = DatabaseFixture::new().await;

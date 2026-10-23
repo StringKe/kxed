@@ -94,16 +94,28 @@ async fn a_retire_only_drops_a_page_registered_in_the_named_session() {
 
     retire(&forward, &victim.page, &attacker.session);
     retire(&forward, &forked.page, &forked.session);
+    // 每条作废处理完才计数：伪造的一条记 skipped，属于本 session 的一条摘掉页面后记 delivered。
+    let settled = |metrics: &str| {
+        ["skipped", "delivered"].iter().all(|outcome| {
+            metrics.contains(&format!(
+                "kxed_livecell_relay_total{{target=\"retire\",outcome=\"{outcome}\"}} 1"
+            ))
+        })
+    };
     let deadline = tokio::time::Instant::now() + kxed_core::testing::EVENT_LIMIT;
-    while alive(&runtime, &forked) {
+    while !settled(&forward.render_metrics()) {
         assert!(
             tokio::time::Instant::now() < deadline,
-            "retire never dropped the forked page"
+            "{}",
+            forward.render_metrics()
         );
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
-    tokio::time::sleep(Duration::from_millis(100)).await;
 
+    assert!(
+        !alive(&runtime, &forked),
+        "retire never dropped the forked page"
+    );
     assert!(
         alive(&runtime, &victim),
         "a forged retire dropped the victim page"

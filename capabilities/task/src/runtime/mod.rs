@@ -90,6 +90,8 @@ pub(crate) struct RuntimeShared {
     pub owner_failed: AtomicBool,
     pub done: AtomicBool,
     pub done_notify: Notify,
+    #[cfg(test)]
+    pub supervisor_probe: crate::service::SupervisorProbe,
     pub janitor: Janitor,
     pub admission: RwLock<()>,
     ready: Mutex<ReadyQueue>,
@@ -169,6 +171,8 @@ impl RuntimeShared {
             owner_failed: AtomicBool::new(false),
             done: AtomicBool::new(false),
             done_notify: Notify::new(),
+            #[cfg(test)]
+            supervisor_probe: Default::default(),
             janitor: Janitor::new(),
             admission: RwLock::new(()),
             ready: Mutex::new(ReadyQueue::default()),

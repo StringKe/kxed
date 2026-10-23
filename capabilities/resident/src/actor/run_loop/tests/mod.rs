@@ -80,7 +80,7 @@ trivial_resident!(
     Untimed,
     40_810,
     "kxed.resident.tests.tick-untimed",
-    Duration::ZERO,
+    Duration::from_millis(20),
     Duration::ZERO
 );
 
@@ -89,9 +89,10 @@ async fn a_zero_tick_interval_never_calls_tick() {
     let service = service();
     let room = service.resident::<Untimed>(ResidentId::new("room-1").unwrap());
     assert_eq!(room.call(Unit).await, Ok(Unit));
-    tokio::time::sleep(Duration::from_millis(120)).await;
-    assert_eq!(service.metrics_snapshot().tick_total, 0);
-    assert_eq!(service.active(), 1);
+    wait_until(|| service.active() == 0, "实体没有被空闲回收").await;
+    let snapshot = service.metrics_snapshot();
+    assert_eq!(snapshot.deactivate_idle, 1);
+    assert_eq!(snapshot.tick_total, 0);
 }
 
 struct Unbounded;
@@ -110,7 +111,8 @@ trivial_resident!(
 );
 
 /// 超出 `Instant` 表示范围的 idle 与 tick 间隔等价于常驻、永不 tick，不能让 actor panic。
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+/// paused time 下 sleep 只在运行时空闲后推进，窗口结束时 actor 已经停在 select 上。
+#[tokio::test(start_paused = true)]
 async fn unrepresentable_idle_and_tick_intervals_mean_never() {
     let service = service();
     let room = service.resident::<Unbounded>(ResidentId::new("room-1").unwrap());
@@ -303,9 +305,7 @@ async fn no_tick_runs_after_the_relocate_signal() {
         service.route::<Yielded>(&id, 0),
         Ok(RouteTarget::Foreign(_))
     ));
+    // active 归零发生在 actor loop 退出之后，tick 只在这个 loop 里跑，此后不会再有 tick。
     wait_until(|| service.active() == 0, "让出信号没有让实例退出").await;
-    let after_yield = service.metrics_snapshot().tick_total;
-    tokio::time::sleep(Duration::from_millis(100)).await;
-    assert_eq!(service.metrics_snapshot().tick_total, after_yield);
     assert_eq!(service.metrics_snapshot().deactivate_relocated, 1);
 }

@@ -4,7 +4,7 @@ use kxed::net::{Tcp, TcpService};
 use kxed::prelude::*;
 use kxed_core::testing::EVENT_LIMIT;
 use std::time::Duration;
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::io::{AsyncReadExt, AsyncWriteExt, Interest};
 
 const TRAILING_BYTES: usize = 64 * 1024;
 
@@ -29,8 +29,19 @@ async fn data_in_flight_when_the_server_closes_does_not_reset_the_final_frame() 
             .expect("connect");
     // handler 从不 recv：这一帧在服务端关闭时仍躺在它的接收缓冲里。
     let before = stream.write_all(b"\x05\x00\x00\x00hello").await;
-    // 等服务端写完尾帧并关闭写端，再继续发送。
-    tokio::time::sleep(Duration::from_millis(300)).await;
+    // 等到服务端的 FIN 到达（读端关闭就绪，不消费尾帧）再继续发送。
+    tokio::time::timeout(EVENT_LIMIT, async {
+        while !stream
+            .ready(Interest::READABLE)
+            .await
+            .expect("readiness")
+            .is_read_closed()
+        {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .expect("the server never closed its write side");
     let after = stream.write_all(&vec![b'x'; TRAILING_BYTES]).await;
     let mut received = Vec::new();
     let read = tokio::time::timeout(EVENT_LIMIT, stream.read_to_end(&mut received))

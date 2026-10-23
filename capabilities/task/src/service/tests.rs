@@ -5,6 +5,14 @@ use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 use tokio_util::sync::CancellationToken;
 
+fn wait_blocking(mut predicate: impl FnMut() -> bool, what: &str) {
+    let started = Instant::now();
+    while !predicate() {
+        assert!(started.elapsed() < SCHEDULER_EXIT_LIMIT, "{what}");
+        std::thread::sleep(Duration::from_millis(1));
+    }
+}
+
 /// 持 scheduler 锁把 supervisor 卡在授权检查与退出检查之间，begin_drain 与 barrier 停止 Task 都落进这段窗口。
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_drain_authorized_while_the_supervisor_is_mid_check_waits_for_plugin_stop() {
@@ -18,27 +26,34 @@ async fn a_drain_authorized_while_the_supervisor_is_mid_check_waits_for_plugin_s
             .lock()
             .unwrap_or_else(|error| error.into_inner());
         let supervisor = tokio::spawn(service.clone().supervise(stop, draining.clone()));
-        std::thread::sleep(Duration::from_millis(200));
-        draining.cancel();
         let runtime = &service.inner.runtime;
+        wait_blocking(
+            || runtime.supervisor_probe.locking.load(Ordering::Acquire) > 0,
+            "supervisor never reached the scheduler lock",
+        );
+        draining.cancel();
         runtime.shutdown_requested.store(true, Ordering::Release);
         runtime.stopping.store(true, Ordering::Release);
         runtime.notify.notify_one();
-        let started = Instant::now();
-        while !runtime.done.load(Ordering::Acquire) {
-            assert!(
-                started.elapsed() < SCHEDULER_EXIT_LIMIT,
-                "scheduler did not stop"
-            );
-            std::thread::sleep(Duration::from_millis(1));
-        }
+        wait_blocking(
+            || runtime.done.load(Ordering::Acquire),
+            "scheduler did not stop",
+        );
         supervisor
     };
 
-    let early = tokio::time::timeout(Duration::from_millis(200), &mut supervisor).await;
+    let probe = &service.inner.runtime.supervisor_probe;
+    tokio::time::timeout(SCHEDULER_EXIT_LIMIT, async {
+        while probe.awaiting_stop.load(Ordering::Acquire) == 0 && !supervisor.is_finished() {
+            tokio::time::sleep(Duration::from_millis(1)).await;
+        }
+    })
+    .await
+    .expect("supervisor neither waited for plugin stop nor returned");
     assert!(
-        early.is_err(),
-        "supervisor returned before plugin stop: {early:?}"
+        !supervisor.is_finished(),
+        "supervisor returned before plugin stop: {:?}",
+        (&mut supervisor).await
     );
     signal.cancel();
     let result = tokio::time::timeout(SCHEDULER_EXIT_LIMIT, supervisor)

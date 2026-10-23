@@ -64,7 +64,18 @@ mod tests {
 
         let (signal, stop) = PluginStopSignal::new();
         let sweep = tokio::spawn(run(runtime.clone(), Duration::from_millis(5), stop));
-        tokio::time::sleep(Duration::from_millis(100)).await;
+        // 摘除与取走待释放组件在 sweep 的同一次 poll 里完成：两者都归零时释放已停在卡住的 drop 上。
+        tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
+            loop {
+                let snapshot = runtime.metrics_snapshot();
+                if snapshot.pages == 0 && snapshot.retiring_components == 0 {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(1)).await;
+            }
+        })
+        .await
+        .expect("the sweep took the expired page into its release");
         assert!(
             !sweep.is_finished(),
             "the release is parked on the stuck drop"

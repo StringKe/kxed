@@ -53,13 +53,17 @@ async fn facade_recovers_tasks_graphs_and_cron_after_restarting_the_same_applica
         .await
         .unwrap()
         .id();
-    tokio::time::sleep(Duration::from_millis(50)).await;
-    let queued = ctx
-        .lookup_task::<FacadeTask>(&normal.to_string())
-        .await
-        .unwrap();
-    assert_eq!(queued.status().await.unwrap(), TaskStatus::Queued);
     first.shutdown().await.unwrap();
+    // 关闭执行的进程已经整个退出，Task 仍未被领取。
+    let store = SqlTaskStore::connect(&SqlTaskStoreConfig {
+        url: url.clone().into(),
+        ..Default::default()
+    })
+    .await
+    .unwrap();
+    let queued = store.inspect(normal).await.unwrap().found().unwrap();
+    assert_eq!(queued.status, TaskStatus::Queued);
+    store.close().await.unwrap();
 
     let second = App::new().config(config(&url, true)).start().await.unwrap();
     let service = second.state::<TaskService>().unwrap();

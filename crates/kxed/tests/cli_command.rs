@@ -127,6 +127,7 @@ impl Command for IsolationProbe {
     async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
         let pending = ctx.submit(Pending).await?;
         let cron = ctx.schedule_cron(every_second(), Tick).await?;
+        // 被测的是按秒边界触发的 Cron：没有触发只能在本机时钟越过两个边界之后断言，负载只会让窗口更长。
         kxed::tokio::time::sleep(Duration::from_millis(2500)).await;
         let status = pending.status().await?;
         let fired = cron.occurrences(CronOccurrenceCursor::Start, 8).await?;

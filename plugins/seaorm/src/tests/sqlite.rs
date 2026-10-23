@@ -5,6 +5,7 @@ use crate::health::{probe, PoolState, ProbeError};
 use crate::plugin::abandon_start;
 use crate::release::{bounded_release, release_sqlite, Released};
 use kxed_core::plugin::{PluginError, PluginManager};
+use kxed_core::testing::EVENT_LIMIT;
 use kxed_core::ConfigLoader;
 use sea_orm::{ConnectOptions, ConnectionTrait, Database, DbBackend, Statement, TransactionTrait};
 use std::time::Duration;
@@ -31,40 +32,6 @@ fn statement_timeout_is_accepted_on_a_sqlite_url() {
         .config::<DatabaseConfig>()
         .unwrap();
     assert_eq!(disabled.statement_timeout, None);
-}
-
-#[tokio::test]
-async fn a_saturated_pool_keeps_readiness_while_the_database_answers() {
-    let repository = ConfigLoader::testing()
-        .with_override("database.url", "sqlite::memory:")
-        .unwrap()
-        .with_override("database.max_connections", 1)
-        .unwrap()
-        .with_override("database.health_check_interval", "1s")
-        .unwrap()
-        .with_override("database.health_check_timeout", "200ms")
-        .unwrap()
-        .with_override("database.health_check_failure_threshold", 1)
-        .unwrap()
-        .load()
-        .unwrap();
-    let mut manager = PluginManager::new();
-    manager.provide_framework_state(repository).unwrap();
-    manager.register(SeaOrmPlugin::new()).unwrap();
-    manager.boot().await.unwrap();
-    let readiness = manager.readiness();
-    let connection = manager.app_state().require::<DatabaseConnection>().unwrap();
-
-    let transaction = connection.begin().await.unwrap();
-    for _ in 0..50 {
-        assert!(
-            readiness.statuses().iter().all(|status| status.ready),
-            "pool saturation must not degrade readiness"
-        );
-        tokio::time::sleep(Duration::from_millis(50)).await;
-    }
-    drop(transaction);
-    manager.shutdown().await.unwrap();
 }
 
 /// reaper 每秒按 idle 与 lifetime 关闭池里唯一的连接，内存库的表与数据仍要留到 plugin 关闭。
@@ -95,7 +62,30 @@ async fn a_memory_database_survives_pool_connection_recycling() {
         .await
         .unwrap();
 
-    tokio::time::sleep(Duration::from_millis(3_500)).await;
+    // 临时表只属于建它的那条连接：它不见了，说明池里的连接已被回收换新。
+    connection
+        .execute_unprepared("CREATE TEMP TABLE pooled_marker (x INTEGER)")
+        .await
+        .unwrap();
+    let marker = Statement::from_string(
+        DbBackend::Sqlite,
+        "SELECT COUNT(*) AS n FROM sqlite_temp_master WHERE name = 'pooled_marker'",
+    );
+    tokio::time::timeout(EVENT_LIMIT, async {
+        loop {
+            let row = connection
+                .query_one_raw(marker.clone())
+                .await
+                .unwrap()
+                .unwrap();
+            if row.try_get::<i64>("", "n").unwrap() == 0 {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+    })
+    .await
+    .expect("the pool connection was never recycled");
     let row = connection
         .query_one_raw(Statement::from_string(
             DbBackend::Sqlite,

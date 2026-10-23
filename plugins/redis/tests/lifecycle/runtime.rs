@@ -99,6 +99,7 @@ async fn a_saturated_business_pool_does_not_degrade_readiness() {
     manager.boot().await.unwrap();
     let pool = manager.app_state().require::<RedisPool>().unwrap();
     server.hold_first_connections(POOL_SIZE as usize);
+    let probed = server.info_replies();
     let queued = (0..4)
         .map(|index| {
             let client = pool.clients()[index % POOL_SIZE as usize].clone();
@@ -106,7 +107,11 @@ async fn a_saturated_business_pool_does_not_degrade_readiness() {
         })
         .collect::<Vec<_>>();
 
-    tokio::time::sleep(Duration::from_millis(2500)).await;
+    // 探测逐轮串行：第三次应答时，扣住连接之后才开始的那一轮已把结论写进 readiness。
+    eventually("two full probes while the pool is held", || {
+        server.info_replies() >= probed + 3
+    })
+    .await;
     assert!(redis_status(&manager).ready);
 
     server.hold_first_connections(0);

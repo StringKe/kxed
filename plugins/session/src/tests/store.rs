@@ -23,7 +23,8 @@ async fn a_full_memory_store_keeps_the_newest_sessions_and_its_capacity() {
         store.create(&mut next).await.unwrap();
         ids.push(next.id);
     }
-    tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+    // count 先结算 moka 推迟的淘汰，之后读到的就是淘汰后的内容。
+    assert_eq!(store.count().await.unwrap(), Some(4));
     for _ in 0..64 {
         let unknown = record(OffsetDateTime::now_utc()).id;
         assert!(store.load(&unknown).await.unwrap().is_none());

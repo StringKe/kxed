@@ -43,6 +43,8 @@ pub use dead::{
     DeadLetterReplay, ParseDeadLetterCursorError,
 };
 pub use inspect::TaskInfo;
+#[cfg(test)]
+pub(crate) use lifecycle::SupervisorProbe;
 pub(crate) use persistence::check_health as check_storage_health;
 
 #[derive(Clone)]

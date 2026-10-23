@@ -36,6 +36,7 @@ const PANIC_UID: &[u8] = b"runtime-panic";
 
 static SLOW_RELEASE: AtomicBool = AtomicBool::new(false);
 static ONCE_HITS: AtomicUsize = AtomicUsize::new(0);
+static ONCE_MARKERS: AtomicUsize = AtomicUsize::new(0);
 static UDP_HANDLER_RELEASE: AtomicBool = AtomicBool::new(false);
 static UDP_HANDLER_HITS: AtomicUsize = AtomicUsize::new(0);
 static PANIC_EVENT_HITS: AtomicUsize = AtomicUsize::new(0);
@@ -88,11 +89,18 @@ struct Notice {
 }
 
 #[event]
-struct OnceEvent;
+struct OnceEvent {
+    marker: bool,
+}
 
 #[on(OnceEvent)]
-async fn count_once(_event: OnceEvent) {
-    ONCE_HITS.fetch_add(1, Ordering::SeqCst);
+async fn count_once(event: OnceEvent) {
+    let counter = if event.marker {
+        &ONCE_MARKERS
+    } else {
+        &ONCE_HITS
+    };
+    counter.fetch_add(1, Ordering::SeqCst);
 }
 
 #[event]

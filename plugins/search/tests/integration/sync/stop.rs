@@ -2,10 +2,31 @@ use crate::sync::engine::BatchFault;
 use crate::sync::support::{settings, Fixture};
 use kxed_core::plugin::PluginStopSignal;
 use kxed_core::testing::UNTESTED_LEASE;
-use kxed_plugin_seaorm::sea_orm::{ConnectionTrait, Statement, TransactionTrait};
+use kxed_plugin_seaorm::sea_orm::{
+    ConnectionTrait, DatabaseConnection, DbBackend, Statement, TransactionTrait,
+};
 use kxed_plugin_search::sync::{SyncRelay, SyncSettings, OUTBOX_TABLE};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
+
+fn connections_in_use(db: &DatabaseConnection) -> usize {
+    let (size, idle) = match db.get_database_backend() {
+        DbBackend::Sqlite => {
+            let pool = db.get_sqlite_connection_pool();
+            (pool.size(), pool.num_idle())
+        }
+        DbBackend::Postgres => {
+            let pool = db.get_postgres_connection_pool();
+            (pool.size(), pool.num_idle())
+        }
+        DbBackend::MySql => {
+            let pool = db.get_mysql_connection_pool();
+            (pool.size(), pool.num_idle())
+        }
+        other => panic!("{other:?} has no connection pool"),
+    };
+    (size as usize).saturating_sub(idle)
+}
 
 /// 空闲的托管循环先收到 stop、drain 随后才调用 `stop_by`：交还租约以发布的 `release` 为界，不按四分之一租约。
 pub async fn an_idle_relay_surrenders_by_a_release_published_after_stop(fixture: &Fixture) {
@@ -16,8 +37,11 @@ pub async fn an_idle_relay_surrenders_by_a_release_published_after_stop(fixture:
         max_backoff: UNTESTED_LEASE,
         ..settings()
     };
+    // 行 1 的请求已发出、保持租约；还没发出的行 2 要交还，交还语句在有行锁的库上同样被持锁事务挡住。
+    fixture.engine.limit_batch_docs(1);
     fixture.engine.fail_batches(BatchFault::Hang, 1);
     fixture.insert(1, "one").await;
+    fixture.insert(2, "two").await;
     let relay = Arc::new(SyncRelay::new(
         fixture.handle(idle),
         fixture.registry.clone(),
@@ -40,7 +64,11 @@ pub async fn an_idle_relay_surrenders_by_a_release_published_after_stop(fixture:
         .await
         .unwrap();
     signal.cancel();
-    tokio::time::sleep(Duration::from_millis(50)).await;
+    // 持锁事务占一条连接；交还语句取到第二条时，交还已经开始、正在等待发布的期限。
+    crate::support::until("the stopped relay to start its surrender", || {
+        connections_in_use(&fixture.db) >= 2
+    })
+    .await;
     let release = Duration::from_millis(200);
     let now = Instant::now();
     relay.stop_by(now, now + release);

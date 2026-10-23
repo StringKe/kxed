@@ -140,8 +140,51 @@ async fn degraded_probes_log_the_cause_once() {
     let (level, fields) = logs.find(message).expect("degradation was not logged");
     assert_eq!(level, Level::WARN);
     assert_eq!(fields["kind"], "pool_closed");
-    tokio::time::sleep(Duration::from_millis(1_200)).await;
+    // 下一轮探测仍失败时只写 debug，见到它即说明降级之后又探测过一次。
+    logged(&logs, "database health check still failing").await;
     assert_eq!(logs.count(message), 1);
+    manager.shutdown().await.unwrap();
+}
+
+/// 业务池占满时探测转给复查池，数据库照常应答，readiness 不转红。
+#[tokio::test]
+async fn a_saturated_pool_keeps_readiness_while_the_database_answers() {
+    let logs = Logs::default();
+    let _guard = tracing::subscriber::set_default(logs.clone());
+    kxed_core::testing::pin_callsite_interest();
+    let mut manager = manager(
+        ConfigLoader::testing()
+            .with_override("database.url", "sqlite::memory:")
+            .unwrap()
+            .with_override("database.max_connections", 1)
+            .unwrap()
+            .with_override("database.health_check_interval", "1s")
+            .unwrap()
+            .with_override("database.health_check_timeout", "200ms")
+            .unwrap()
+            .with_override("database.health_check_failure_threshold", 1)
+            .unwrap(),
+    );
+    manager.boot().await.unwrap();
+    let readiness = manager.readiness();
+    let connection = manager.app_state().require::<DatabaseConnection>().unwrap();
+
+    let transaction = connection.begin().await.unwrap();
+    // 探测循环先结算一轮结论再开始下一轮：见到第二次占满告警时，第一次的结论已经写进 readiness。
+    let exhausted = "database business pool gave no responsive connection; the probe pool answered";
+    let deadline = Instant::now() + EVENT_LIMIT;
+    while logs.count(exhausted) < 2 {
+        assert!(
+            Instant::now() < deadline,
+            "the saturated pool was not probed twice"
+        );
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert!(
+        readiness.statuses().iter().all(|status| status.ready),
+        "pool saturation must not degrade readiness"
+    );
+    drop(transaction);
     manager.shutdown().await.unwrap();
 }
 

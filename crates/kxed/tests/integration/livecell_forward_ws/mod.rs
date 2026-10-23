@@ -54,13 +54,6 @@ async fn ws_next(socket: &mut WsSocket) -> Option<Value> {
     }
 }
 
-/// 短窗口内没有任何帧到达即认为投递被丢弃：代理会话没有其它周期性出站帧。
-async fn ws_idle(socket: &mut WsSocket) -> bool {
-    tokio::time::timeout(Duration::from_millis(500), socket.next())
-        .await
-        .is_err()
-}
-
 fn event_frame(page: &str, event_id: &str) -> Value {
     let mut frame = connect_frame(page);
     frame["kind"] = json!("event");
@@ -163,14 +156,14 @@ async fn foreign_websocket_is_proxied_to_the_owner_and_pushes_return() {
     assert_eq!(response["revision"], 8, "{}", response);
 
     let channel = owner.channel().filter(|c| *c >= 1).expect("channel >= 1");
-    let push = json!({
-        "version": 1, "page": foreign, "event_id": Value::Null, "revision": 9,
-        "effects": [{"kind": "plugin:push"}],
-    });
-    let send_push = |epoch: Value| {
+    let send_push = |epoch: Value, kind: &str| {
         let header = json!({
             "version": 6, "epoch": epoch,
             "op": "Message", "channel": channel, "subject": null, "tenant": null, "auth_session": null,
+        });
+        let push = json!({
+            "version": 1, "page": foreign, "event_id": Value::Null, "revision": 9,
+            "effects": [{"kind": kind}],
         });
         peer.tell_segmented(
             Dest::Node(app_node),
@@ -181,13 +174,10 @@ async fn foreign_websocket_is_proxied_to_the_owner_and_pushes_return() {
         .expect("owner push tell accepted");
     };
     // 通道号在接入节点重启后从 1 重新分配：不带本进程 epoch 的回推必须被丢弃，
-    // 否则旧 attachment 的整份渲染会投给新连上的浏览器。
-    send_push(json!([1, 2, 3, 4, 5, 6, 7, 8]));
-    assert!(
-        ws_idle(&mut socket).await,
-        "a push carrying a foreign epoch must never reach the browser"
-    );
-    send_push(owner.epoch());
+    // 否则旧 attachment 的整份渲染会投给新连上的浏览器。同一 session 的 tell 保序，
+    // 浏览器收到的第一帧是随后带本进程 epoch 的回推，就证明前一帧被丢弃。
+    send_push(json!([1, 2, 3, 4, 5, 6, 7, 8]), "plugin:stale");
+    send_push(owner.epoch(), "plugin:push");
     let pushed = ws_next(&mut socket).await.expect("pushed frame");
     assert_eq!(pushed["effects"][0]["kind"], "plugin:push", "{}", pushed);
 

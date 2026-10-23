@@ -13,7 +13,7 @@ use kxed_task::TaskSettings;
 use std::future::Future;
 use std::net::SocketAddr;
 use std::pin::Pin;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -234,17 +234,23 @@ async fn one_task_storage_preserves_results_with_multiple_execution_instances() 
     second.shutdown().await.unwrap();
 }
 
-static SCHEDULING_ONLY_RAN_LOCALLY: AtomicBool = AtomicBool::new(false);
-
 #[derive(Serialize, Deserialize)]
 struct SchedulingOnlyTask(u32);
 
 #[task(max_input = 64, max_result = 64)]
 impl NormalTask for SchedulingOnlyTask {
     async fn run(self, _: &TaskCtx) -> Result<u32, String> {
-        SCHEDULING_ONLY_RAN_LOCALLY.store(true, Ordering::Release);
         Ok(self.0)
     }
+}
+
+fn started_attempts(service: &TaskService) -> u64 {
+    service
+        .render_metrics()
+        .lines()
+        .filter(|line| line.starts_with("kxed_task_start_total{"))
+        .filter_map(|line| line.rsplit_once(' ')?.1.parse::<u64>().ok())
+        .sum()
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -255,16 +261,20 @@ async fn queued_work_waits_for_an_executor_without_running_on_the_producer() {
         .submit(SchedulingOnlyTask(7))
         .await
         .expect("submit accepted");
-    tokio::time::sleep(Duration::from_millis(200)).await;
     assert_eq!(handle.status().await.unwrap(), TaskStatus::Queued);
-    assert!(!SCHEDULING_ONLY_RAN_LOCALLY.load(Ordering::Acquire));
 
+    // 执行实例领到并跑完时排队期才结束：只调度的进程在整个排队期内没有开始过本地 attempt。
     let (_fabric, _seed, executor) = start_remote_executor(Vec::new(), store).await;
     let outcome = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, settled(&handle))
         .await
         .unwrap()
         .unwrap();
     assert_eq!(outcome.as_ref(), &TaskOutcome::Succeeded(7));
+    let producer = scheduler
+        .state::<TaskService>()
+        .expect("scheduler TaskService");
+    assert_eq!(started_attempts(&producer), 0);
+    assert_eq!(started_attempts(&executor), 1);
 
     scheduler.shutdown().await.expect("scheduler shutdown");
     executor.shutdown().await.unwrap();

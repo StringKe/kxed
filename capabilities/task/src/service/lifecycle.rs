@@ -8,6 +8,14 @@ use tokio::time::Instant;
 
 const SUPERVISOR_POLL_INTERVAL: Duration = Duration::from_millis(50);
 
+/// 用例的进度见证：supervisor 去取 scheduler 锁、开始等 plugin stop 的次数。
+#[cfg(test)]
+#[derive(Default)]
+pub(crate) struct SupervisorProbe {
+    pub locking: std::sync::atomic::AtomicUsize,
+    pub awaiting_stop: std::sync::atomic::AtomicUsize,
+}
+
 impl TaskService {
     pub(crate) async fn supervise(
         self,
@@ -19,14 +27,20 @@ impl TaskService {
             let done = self.inner.runtime.done_notify.notified();
             tokio::pin!(done);
             done.as_mut().enable();
-            let finished = self.inner.runtime.done.load(Ordering::Acquire)
-                || self
-                    .inner
+            let finished = self.inner.runtime.done.load(Ordering::Acquire) || {
+                #[cfg(test)]
+                self.inner
+                    .runtime
+                    .supervisor_probe
+                    .locking
+                    .fetch_add(1, Ordering::AcqRel);
+                self.inner
                     .scheduler
                     .lock()
                     .unwrap_or_else(|error| error.into_inner())
                     .as_ref()
-                    .is_none_or(JoinHandle::is_finished);
+                    .is_none_or(JoinHandle::is_finished)
+            };
             let durable = self
                 .inner
                 .durable
@@ -38,6 +52,12 @@ impl TaskService {
             }
             if draining.is_cancelled() {
                 // completion barrier 可先停止 Task，只有 Plugin drain 能授权 supervisor 退出。
+                #[cfg(test)]
+                self.inner
+                    .runtime
+                    .supervisor_probe
+                    .awaiting_stop
+                    .fetch_add(1, Ordering::AcqRel);
                 stop.cancelled().await;
                 return Ok(());
             }

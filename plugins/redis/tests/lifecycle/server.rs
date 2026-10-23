@@ -16,6 +16,7 @@ struct Behaviour {
     close_first: AtomicUsize,
     accepted: AtomicUsize,
     open: AtomicUsize,
+    info: AtomicUsize,
     list: Mutex<Vec<String>>,
 }
 
@@ -89,6 +90,11 @@ impl FakeRedis {
 
     pub fn open_connections(&self) -> usize {
         self.behaviour.open.load(Ordering::SeqCst)
+    }
+
+    /// 已应答的 INFO 次数；只有健康探测发 INFO，它是探测轮数的见证。
+    pub fn info_replies(&self) -> usize {
+        self.behaviour.info.load(Ordering::SeqCst)
     }
 
     /// 断开已建连接但保留 listener：重连能建立 TCP，握手却等不到回复。
@@ -201,6 +207,9 @@ async fn serve(stream: TcpStream, connection: OpenConnection, index: usize) {
         };
         if write.write_all(&reply).await.is_err() {
             return;
+        }
+        if name.as_deref() == Some("INFO") {
+            behaviour.info.fetch_add(1, Ordering::SeqCst);
         }
     }
 }

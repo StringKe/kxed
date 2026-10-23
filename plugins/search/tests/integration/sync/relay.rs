@@ -147,6 +147,7 @@ pub async fn stopped_relay_surrenders_its_round(fixture: &Fixture) {
 
 /// 引擎写入卡住时一轮在四分之三租约处放弃这一批并返回，行保持租约，到期后被接手者写入。
 pub async fn a_hung_engine_write_is_abandoned_at_the_round_deadline(fixture: &Fixture) {
+    // 被测的就是四分之三租约处的本轮截止，没有立即触发它的公开 API；这一轮要在 1.5s 内进入引擎。
     let short = SyncSettings {
         lease: Duration::from_secs(2),
         ..settings()
@@ -173,6 +174,7 @@ pub async fn a_hung_engine_write_is_abandoned_at_the_round_deadline(fixture: &Fi
 /// 请求已发出但超过本轮截止时间的行在停止时不交还：不带外部版本的引擎上在途的旧写入
 /// 可能覆盖接手者的新写入，这些行保持租约到期后再被重领。
 pub async fn a_timed_out_write_keeps_its_lease_through_stop(fixture: &Fixture) {
+    // 被测的就是四分之三租约处的本轮截止，没有立即触发它的公开 API；这一轮要在 1.5s 内进入引擎。
     let short = SyncSettings {
         lease: Duration::from_millis(2_000),
         ..settings()

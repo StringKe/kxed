@@ -74,7 +74,8 @@ async fn auto_forward_and_recovery_activate_when_a_peer_joins_at_runtime() {
     running.shutdown().await.expect("shutdown livecell");
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+/// paused time 下 sleep 只在运行时空闲后推进，窗口结束时订阅 membership 的任务都已处理完这次变化。
+#[tokio::test(start_paused = true)]
 async fn a_disabled_forward_stays_off_when_a_peer_joins() {
     let (mesh, installed) = ScriptedMesh::single_process().shared();
     let livecell = plugin();

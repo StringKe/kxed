@@ -121,8 +121,14 @@ async fn http_admission_holds_capacity_until_streaming_body_drop() {
     assert!(metrics.contains("kxed_http_request_admission_reject_total{reason=\"closed\"} 0"));
     assert!(metrics.contains("kxed_http_operation_admission_reject_total{reason=\"busy\"} 0"));
 
+    let drain = running
+        .app()
+        .state::<kxed::http::HttpDrainSignal>()
+        .expect("HTTP drain signal");
     let shutdown = tokio::spawn(running.shutdown());
-    tokio::time::sleep(Duration::from_millis(20)).await;
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, drain.draining())
+        .await
+        .expect("shutdown did not start the HTTP drain");
     assert!(!shutdown.is_finished());
 
     release.notify_one();

@@ -1,3 +1,4 @@
+use super::super::lock_waits::LockWaiters;
 use super::*;
 use sea_orm::{
     sea_query::{LockBehavior, LockType},
@@ -89,10 +90,7 @@ pub(in super::super) async fn concurrent_writers(db: &DatabaseConnection) {
                     .await
             })
         });
-        let started = Instant::now();
-        while started.elapsed() < Duration::from_millis(200) {
-            tokio::task::yield_now().await;
-        }
+        LockWaiters::of(&blocker, db).await.until(4).await;
         blocker.commit().await.unwrap();
         for worker in pivots.into_iter().chain(targets) {
             worker

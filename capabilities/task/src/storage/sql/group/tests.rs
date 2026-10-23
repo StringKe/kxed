@@ -7,6 +7,7 @@ use crate::storage::{
 use crate::{TaskId, TaskStatus};
 use bytes::Bytes;
 use kxed_core::audit::Actor;
+use kxed_core::testing::EVENT_LIMIT;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::task::JoinHandle;
@@ -48,11 +49,33 @@ fn admission(bytes: usize) -> TaskAdmission {
     }
 }
 
+fn observe<T>(group: &GroupCommit, read: impl FnOnce(&super::State) -> T) -> T {
+    read(&group.state.lock().unwrap())
+}
+
+async fn until(mut done: impl FnMut() -> bool, what: &str) {
+    tokio::time::timeout(EVENT_LIMIT, async {
+        while !done() {
+            tokio::time::sleep(Duration::from_millis(1)).await;
+        }
+    })
+    .await
+    .expect(what);
+}
+
+fn enqueued(group: &GroupCommit, id: TaskId) -> bool {
+    observe(group, |state| {
+        state
+            .queue
+            .iter()
+            .any(|write| matches!(write, Write::Admit(task, ..) if task.id == id))
+    })
+}
+
 /// 写锁被占住时提交 `count` 条接纳，返回写锁释放前就已结束的（被拒绝的）条数，并确认其余全部提交。
 async fn admit_while_stalled(count: usize, bytes: usize) -> usize {
     let (store, group, _directory) = store().await;
     let stalled = group.serial_writer().await.unwrap();
-    // 先构造再 spawn：拒绝发生在入队的同步段，首次 poll 不能被构造信封的耗时拖过下面的观察点。
     let tasks = (0..count).map(|_| admission(bytes)).collect::<Vec<_>>();
     let admissions = tasks
         .into_iter()
@@ -61,7 +84,18 @@ async fn admit_while_stalled(count: usize, bytes: usize) -> usize {
             tokio::spawn(async move { store.admit(task).await })
         })
         .collect::<Vec<JoinHandle<_>>>();
-    tokio::time::sleep(Duration::from_millis(200)).await;
+    // 写闸关着时入队的写入要么还在队列，要么被 drain 取走后停在写闸上；被拒的那些已经结束。
+    until(
+        || {
+            let rejected = admissions
+                .iter()
+                .filter(|admission| admission.is_finished())
+                .count();
+            rejected + observe(&group, |state| state.queue.len() + state.dequeued) == count
+        },
+        "every admission was either queued or rejected",
+    )
+    .await;
     let (rejected, waiting): (Vec<_>, Vec<_>) =
         admissions.into_iter().partition(JoinHandle::is_finished);
     for admission in rejected {
@@ -119,7 +153,11 @@ async fn an_admit_flood_leaves_queue_room_for_settlement() {
     let stalled = group.serial_writer().await.unwrap();
     // 第一波填满后 drain 取走一批并停在写锁上，空出的位置由第二波补满，结算入队时接纳已占到上限。
     let mut admissions = flood(&store, QUEUE_ITEMS + GROUP_LIMIT).await;
-    tokio::time::sleep(Duration::from_millis(50)).await;
+    until(
+        || observe(&group, |state| state.dequeued > 0),
+        "drain took a batch",
+    )
+    .await;
     admissions.extend(flood(&store, 2 * GROUP_LIMIT).await);
     let finish = {
         let store = store.clone();
@@ -134,7 +172,19 @@ async fn an_admit_flood_leaves_queue_room_for_settlement() {
                 .await
         })
     };
-    tokio::time::sleep(Duration::from_millis(100)).await;
+    let queued = || {
+        observe(&group, |state| {
+            state
+                .queue
+                .iter()
+                .any(|write| matches!(write, Write::Finish(..)))
+        })
+    };
+    until(
+        || queued() || finish.is_finished(),
+        "the settlement was decided",
+    )
+    .await;
     assert!(!finish.is_finished());
     drop(stalled);
     assert_eq!(finish.await.unwrap(), Ok(false));
@@ -263,11 +313,17 @@ async fn a_write_abandoned_before_its_batch_runs_is_never_committed() {
             .await
             .is_err()
     );
+    let task = admission(8);
+    let queued = task.id;
     let waiting = {
         let store = store.clone();
-        tokio::spawn(async move { store.admit(admission(8)).await })
+        tokio::spawn(async move { store.admit(task).await })
     };
-    tokio::time::sleep(Duration::from_millis(50)).await;
+    until(
+        || enqueued(&group, queued),
+        "the second admission was queued",
+    )
+    .await;
     drop(stalled);
     let kept = waiting.await.unwrap().unwrap();
     assert!(store.get(kept).await.unwrap().is_some());

@@ -155,18 +155,29 @@ async fn inbound_relay_lands_on_local_pages_without_echo() {
             .contains("RELAYED-MORPH"),
         "{pushed}"
     );
-    tokio::time::sleep(Duration::from_millis(500)).await;
+    // 出站扇出在本地投递返回前同步记 sent 或 rejected，delivered 在其后才记，见到 delivered 即可判定有没有回声。
+    let deadline = tokio::time::Instant::now() + kxed_core::testing::EVENT_LIMIT;
+    let metrics = loop {
+        let metrics = http(running.http, "GET", "/metrics", None).await.body;
+        let delivered = "kxed_livecell_relay_total{target=\"topic\",outcome=\"delivered\"}";
+        if metric_value(&metrics, delivered) >= Some(1) {
+            break metrics;
+        }
+        assert!(tokio::time::Instant::now() < deadline, "{metrics}");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    };
+    for outcome in ["sent", "rejected"] {
+        let series = format!("kxed_livecell_relay_total{{target=\"topic\",outcome=\"{outcome}\"}}");
+        assert_eq!(
+            metric_value(&metrics, &series).unwrap_or(0),
+            0,
+            "inbound relay must not echo: {metrics}"
+        );
+    }
     assert!(
         !handler.tell_ops().iter().any(|op| op == "Relay"),
         "inbound relay must not echo: {:?}",
         handler.tells.lock().unwrap()
-    );
-    let metrics = http(running.http, "GET", "/metrics", None).await.body;
-    assert!(
-        metric_value(
-            &metrics,
-            "kxed_livecell_relay_total{target=\"topic\",outcome=\"delivered\"}"
-        ) >= Some(1)
     );
     running.shutdown().await.unwrap();
 }

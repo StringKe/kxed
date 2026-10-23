@@ -123,6 +123,7 @@ async fn a_busy_hydrate_does_not_consume_attempts() {
     let fixture = crate::sync::support::sqlite_rollback_journal().await;
     fixture.insert(1, "one").await;
     fixture.engine.pause_next_ensure();
+    // 被测的是真实的 SQLITE_BUSY：回表等满 busy_timeout 才失败，同一连接上的结算又要在这段等锁时间内拿到锁。
     let search = fixture
         .busy_handle(settings(), Duration::from_secs(1))
         .await;

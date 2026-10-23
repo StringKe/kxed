@@ -70,6 +70,9 @@ struct State {
     admit_items: usize,
     admit_bytes: usize,
     running: usize,
+    /// 用例的进度见证：drain 已从队列取走的写入总数。
+    #[cfg(test)]
+    dequeued: usize,
 }
 
 enum Write {
@@ -282,6 +285,10 @@ async fn drain(store: SqlTaskStore, group: Arc<GroupCommit>) {
             state.queue.sort_by_key(Write::priority);
             let take = state.queue.len().min(GROUP_LIMIT);
             let batch = state.queue.drain(..take).collect::<Vec<_>>();
+            #[cfg(test)]
+            {
+                state.dequeued += take;
+            }
             state.bytes -= batch.iter().map(Write::weight).sum::<usize>();
             for write in &batch {
                 if matches!(write, Write::Admit(..)) {

@@ -33,15 +33,21 @@ async fn all_protocol_surfaces_and_shutdown() {
     assert!(body.ends_with("kxed_test_metric 7\n"));
 
     ONCE_HITS.store(0, Ordering::SeqCst);
-    app.emit(OnceEvent).await.expect("emit once");
+    ONCE_MARKERS.store(0, Ordering::SeqCst);
+    app.emit(OnceEvent { marker: false })
+        .await
+        .expect("emit once");
+    app.emit(OnceEvent { marker: true })
+        .await
+        .expect("emit marker");
+    // 同一 handler 的投递按 emit 顺序串行执行：标记执行时，前一次 emit 的全部投递都已执行完。
     tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
-        while ONCE_HITS.load(Ordering::SeqCst) != 1 {
+        while ONCE_MARKERS.load(Ordering::SeqCst) == 0 {
             tokio::time::sleep(Duration::from_millis(1)).await;
         }
     })
     .await
     .expect("local event handler");
-    tokio::time::sleep(Duration::from_millis(20)).await;
     assert_eq!(ONCE_HITS.load(Ordering::SeqCst), 1);
 
     PANIC_EVENT_HITS.store(0, Ordering::Release);
