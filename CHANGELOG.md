@@ -6,6 +6,7 @@
 
 ### 破坏性变化
 
+- `ctx.route_url` 给普通路径参数填入含 `/` 或恰为 `.`、`..` 的值时返回 500 `http_route_not_found`，不再生成 `%2F`、`%2E` 地址；这类地址装了 Auth 或 Authz 时回 400。值要带 `/` 时改用 `{*rest}` 通配段。见 [route-url-one-segment](docs/UPGRADING.md#route-url-one-segment)。
 - WebSocket 入站消息超过 64 KiB（分片按重组后的总长计）时，连接以 close code 1009（reason `message_too_big`）关闭，此前发的是不带 code 的 Close；handler 收不到这条消息，`recv` 可能随连接结束被取消而拿不到 400 的 `Err`，连接结束日志仍以 400 在 DEBUG 记一条。同进程其他连接照常收发。见 [ws-message-too-big-1009](docs/UPGRADING.md#ws-message-too-big-1009)。
 - notify 的 `Channels` 带上应用通道名，不再是 `Copy`，`has_database`、`has_push` 与 `is_empty` 改收 `&self`；从 `&self` 字段返回 `Channels` 的 `via` 改成 `.clone()`。见 [notify-channels-not-copy](docs/UPGRADING.md#notify-channels-not-copy)。
 

@@ -107,9 +107,11 @@ sunset: Fri, 01 Jan 2027 00:00:00 GMT
 
 ## 命名路由
 
-`ctx.route_url` 返回相对路径，每个参数值按一个路径段 percent-encode：空格写成 `%20`，`/` 写成 `%2F`，整段为 `.` 或 `..` 的值写成 `%2E`；`{*rest}` 通配段保留值里的 `/`，但拒绝空段与 dot 段，以免生成 `//evil.com` 这类站外地址。要绝对地址时在前面拼 `app.url`，要签名的链接把路径交给 `ctx.signer()?.sign_url(..)`，见 [签名 URL](18-signing-webhooks.md)。
+`ctx.route_url` 返回相对路径，每个参数值按一个路径段 percent-encode，例如空格写成 `%20`、`?` 写成 `%3F`。要绝对地址时在前面拼 `app.url`，要签名的链接把路径交给 `ctx.signer()?.sign_url(..)`，见 [签名 URL](18-signing-webhooks.md)。
 
-名字在整张应用路由表里唯一，组的前缀不进名字。两条路由同名是启动错误，`config check` 同样列出。名字不存在、缺参数、参数为空、通配值有空段或 dot 段、给了路径里没有的参数时返回 500 `http_route_not_found`，这些都是接线错误。`./app routes` 的 name 列显示路由名。
+普通参数的值不能含 `/`，也不能是 `.` 或 `..`：这类值编码成 `%2F`、`%2E` 后，`AuthPlugin` 与 `AuthorizationPlugin` 按解码后的路径裁决时看到的段数变了，请求回 400，所以 `route_url` 不生成这种地址，业务 ID 不要取 `.` 与 `..`。值里要带 `/` 时把路径参数写成 `{*rest}` 通配段，它保留值里的 `/`，但拒绝空段与 dot 段，以免生成 `//evil.com` 这类站外地址。
+
+名字在整张应用路由表里唯一，组的前缀不进名字。两条路由同名是启动错误，`config check` 同样列出。名字不存在、缺参数、参数为空、普通参数含 `/` 或为 `.`、`..`、通配值有空段或 dot 段、给了路径里没有的参数时返回 500 `http_route_not_found`。`./app routes` 的 name 列显示路由名。
 
 Task、Cron 与 Resident 的上下文没有 `route_url` 方法，先用 `ctx.app()` 取到 `AppCtx` 再调用，例如在通知邮件里拼链接。
 

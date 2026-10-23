@@ -96,7 +96,7 @@ async fn link(ctx: AppCtx, Query(query): Query<HashMap<String, String>>) -> Resu
     ctx.route_url(name, &params)
 }
 
-/// 运行中的应用把路由名交给 `AppCtx`：生成的路径逐段编码，名字不存在与缺参都是 500 `http_route_not_found`。
+/// 运行中的应用把路由名交给 `AppCtx`：生成的路径逐段编码，名字不存在、缺参与跨段的值都是 500 `http_route_not_found`。
 #[tokio::test]
 async fn route_name_resolves_through_the_running_app() {
     let running = App::new()
@@ -115,16 +115,21 @@ async fn route_name_resolves_through_the_running_app() {
             .get(format!("http://{}/link?{query}", running.http_addr()))
             .send()
     };
-    let resolved = link("name=orders.show&id=a%2Fb%201")
+    let resolved = link("name=orders.show&id=a%3Fb%201")
         .await
         .expect("request");
     assert_eq!(resolved.status(), 200);
     assert_eq!(
         resolved.text().await.expect("body"),
-        "/shop/orders/a%2Fb%201"
+        "/shop/orders/a%3Fb%201"
     );
 
-    for query in ["name=orders.missing&id=1", "name=orders.show"] {
+    for query in [
+        "name=orders.missing&id=1",
+        "name=orders.show",
+        "name=orders.show&id=a%2Fb",
+        "name=orders.show&id=..",
+    ] {
         let failed = link(query).await.expect("request");
         assert_eq!(failed.status(), 500, "{query}");
         let body: serde_json::Value =

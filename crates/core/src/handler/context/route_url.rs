@@ -6,7 +6,7 @@ use crate::handler::AppErr;
 use percent_encoding::{utf8_percent_encode, AsciiSet, NON_ALPHANUMERIC};
 use std::fmt::Display;
 
-/// RFC 3986 的 unreserved 字符原样保留，`/`、`?`、`#`、`%` 等全部编码，一个参数值因此只占一个路径段。
+/// RFC 3986 的 unreserved 字符原样保留，`?`、`#`、`%` 等全部编码；`/` 与 dot 段在编码前已被拒绝。
 const SEGMENT: &AsciiSet = &NON_ALPHANUMERIC
     .remove(b'-')
     .remove(b'.')
@@ -15,8 +15,8 @@ const SEGMENT: &AsciiSet = &NON_ALPHANUMERIC
 
 impl AppCtx {
     /// `MethodRoute::name` 登记的路由的相对路径：`ctx.route_url("orders.show", &[("id", "42")])?` 得到 `/orders/42`，
-    /// 绝对地址另拼 `app.url`。参数值按路径段编码，`.` 与 `..` 写成 `%2E`，`{*rest}` 通配段保留值里的 `/`、拒绝空段与 dot 段；
-    /// 名字不存在、缺参数、参数为空、通配值有空段或 dot 段、给了路径里没有的参数时返回 500 `http_route_not_found`。
+    /// 绝对地址另拼 `app.url`。参数值按路径段编码，`{*rest}` 通配段保留值里的 `/`；名字不存在、缺参数、参数为空、
+    /// 普通参数含 `/` 或为 `.`、`..`、通配值有空段或 dot 段、给了路径里没有的参数时返回 500 `http_route_not_found`。
     /// ```
     /// use kxed_core::{AppCtx, AppErr};
     ///
@@ -74,6 +74,12 @@ fn fill(template: &str, params: &[(&str, &str)]) -> Result<String, String> {
             let encoded: Vec<String> = segments.map(segment).collect();
             url.push_str(&encoded.join("/"));
         } else {
+            // 解码后多出 `/` 或成为 dot 段的路径被 `canonical_path` 判为无唯一解释，装了 Auth 或 Authz 时回 400。
+            if value.contains('/') || matches!(value, "." | "..") {
+                return Err(format!(
+                    "parameter {key:?} contains / or is . or ..; a value spanning segments needs a {{*{key}}} wildcard"
+                ));
+            }
             url.push_str(&segment(value));
         }
         rest = &after[close + 1..];
@@ -88,11 +94,6 @@ fn fill(template: &str, params: &[(&str, &str)]) -> Result<String, String> {
     }
 }
 
-/// `.` 是 unreserved 字符不编码，但整段为 `.` 或 `..` 时客户端会按 dot 段解析成当前或上一级路径。
 fn segment(value: &str) -> String {
-    if matches!(value, "." | "..") {
-        value.replace('.', "%2E")
-    } else {
-        utf8_percent_encode(value, SEGMENT).to_string()
-    }
+    utf8_percent_encode(value, SEGMENT).to_string()
 }

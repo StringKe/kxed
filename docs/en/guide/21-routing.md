@@ -107,9 +107,11 @@ sunset: Fri, 01 Jan 2027 00:00:00 GMT
 
 ## Named routes
 
-`ctx.route_url` returns a relative path with each parameter value percent-encoded as one path segment: a space becomes `%20`, `/` becomes `%2F`, and a value that is exactly `.` or `..` becomes `%2E`; a `{*rest}` wildcard keeps the `/` in its value but refuses empty and dot segments, so it never builds an off-site address such as `//evil.com`. For an absolute address prepend `app.url`, and for a signed link hand the path to `ctx.signer()?.sign_url(..)`, see [Signed URLs](18-signing-webhooks.md).
+`ctx.route_url` returns a relative path with each parameter value percent-encoded as one path segment, for example a space becomes `%20` and `?` becomes `%3F`. For an absolute address prepend `app.url`, and for a signed link hand the path to `ctx.signer()?.sign_url(..)`, see [Signed URLs](18-signing-webhooks.md).
 
-A name is unique across the application's route table, and a group's prefix is not part of the name. Two routes with the same name are a startup error, and `config check` lists it too. An unknown name, a missing parameter, an empty parameter, a wildcard value with an empty or dot segment, or a parameter that is not in the path returns 500 `http_route_not_found`; all of these are wiring errors. The name column of `./app routes` shows the route name.
+A plain parameter value cannot contain `/` and cannot be `.` or `..`: once encoded as `%2F` or `%2E`, `AuthPlugin` and `AuthorizationPlugin` judge the decoded path, see a different number of segments, and answer 400, so `route_url` does not build such an address, and business IDs should avoid `.` and `..`. When a value has to carry `/`, write the path parameter as a `{*rest}` wildcard, which keeps the `/` in its value but refuses empty and dot segments, so it never builds an off-site address such as `//evil.com`.
+
+A name is unique across the application's route table, and a group's prefix is not part of the name. Two routes with the same name are a startup error, and `config check` lists it too. An unknown name, a missing parameter, an empty parameter, a plain parameter that contains `/` or is `.` or `..`, a wildcard value with an empty or dot segment, or a parameter that is not in the path returns 500 `http_route_not_found`. The name column of `./app routes` shows the route name.
 
 Task, Cron and Resident contexts have no `route_url` method; take the `AppCtx` with `ctx.app()` first and call it there, for example to build a link in a notification email.
 

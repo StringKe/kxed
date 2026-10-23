@@ -244,9 +244,9 @@ fn route_name_fills_and_encodes_each_parameter_as_one_segment() {
         "/orders/42"
     );
     assert_eq!(
-        ctx.route_url("orders.show", &[("id", "a/b?c#d %e")])
+        ctx.route_url("orders.show", &[("id", "a?b#c %d\\e")])
             .unwrap(),
-        "/orders/a%2Fb%3Fc%23d%20%25e"
+        "/orders/a%3Fb%23c%20%25d%5Ce"
     );
     assert_eq!(
         ctx.route_url("orders.show", &[("id", "订单-1.x_~")])
@@ -260,17 +260,26 @@ fn route_name_fills_and_encodes_each_parameter_as_one_segment() {
     );
 }
 
-/// 整段的 `.` 与 `..` 会被客户端解析成当前或上一级路径，生成时写成 `%2E`；含点的普通值不变。
+/// 解码后跨段或成为 dot 段的地址会被 Auth 与 Authz 回 400，所以不生成；含点的普通值照常。
 #[test]
-fn route_name_encodes_dot_segments_of_a_parameter() {
+fn route_name_refuses_a_parameter_that_would_not_stay_one_segment() {
     let ctx = named(&[("orders.show", "/orders/{id}/items")]);
+    for value in ["..", ".", "a/b", "/", "../admin"] {
+        let error = ctx.route_url("orders.show", &[("id", value)]).unwrap_err();
+        assert_eq!(error.status(), StatusCode::INTERNAL_SERVER_ERROR);
+        assert_eq!(error.code(), Some("http_route_not_found"), "{value:?}");
+    }
     for (value, url) in [
-        ("..", "/orders/%2E%2E/items"),
-        (".", "/orders/%2E/items"),
         ("...", "/orders/.../items"),
         ("v1.2", "/orders/v1.2/items"),
+        (".hidden", "/orders/.hidden/items"),
     ] {
-        assert_eq!(ctx.route_url("orders.show", &[("id", value)]).unwrap(), url);
+        let path = ctx.route_url("orders.show", &[("id", value)]).unwrap();
+        assert_eq!(path, url);
+        assert_eq!(
+            crate::request::canonical_path(&path).as_deref(),
+            Some(path.as_str())
+        );
     }
 }
 
