@@ -83,7 +83,10 @@ async fn retire_converged(
 ) -> BTreeSet<CronScheduleId> {
     let mut retired = BTreeSet::new();
     for _ in 0..8 {
-        match service.retire_undeclared_app_crons(declared, generation).await {
+        match service
+            .retire_undeclared_app_crons(declared, generation)
+            .await
+        {
             Ok(ids) => {
                 retired.extend(ids);
                 return retired;

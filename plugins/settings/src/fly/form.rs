@@ -33,7 +33,11 @@ pub(super) fn schema(fields: &[SettingsField]) -> Schema {
 pub(super) type FieldErrors = Vec<(&'static str, &'static str)>;
 
 /// 把提交面叠到读到的整组 JSON 上：`#[settings(skip)]` 的字段保持原值，表单字段按类型换成 JSON。
-pub(super) fn merge(fields: &[SettingsField], loaded: &Value, submitted: &Value) -> Result<Value, FieldErrors> {
+pub(super) fn merge(
+    fields: &[SettingsField],
+    loaded: &Value,
+    submitted: &Value,
+) -> Result<Value, FieldErrors> {
     let mut merged = match loaded {
         Value::Object(object) => object.clone(),
         _ => Map::new(),
@@ -117,15 +121,25 @@ mod tests {
     #[test]
     fn submitted_text_becomes_typed_json_and_skipped_keys_stay() {
         let loaded = json!({"trial_days": 14, "enabled": false, "discount": 0.5, "prefix": "INV", "plans": ["basic"]});
-        let submitted = json!({"trial_days": " 30 ", "enabled": true, "discount": "", "prefix": "ORD"});
+        let submitted =
+            json!({"trial_days": " 30 ", "enabled": true, "discount": "", "prefix": "ORD"});
         let merged = merge(FIELDS, &loaded, &submitted).unwrap();
-        assert_eq!(merged, json!({"trial_days": 30, "enabled": true, "discount": null, "prefix": "ORD", "plans": ["basic"]}));
+        assert_eq!(
+            merged,
+            json!({"trial_days": 30, "enabled": true, "discount": null, "prefix": "ORD", "plans": ["basic"]})
+        );
     }
 
     #[test]
     fn numbers_that_do_not_parse_name_their_field() {
         let submitted = json!({"trial_days": "2.5", "discount": "half"});
         let errors = merge(FIELDS, &json!({}), &submitted).unwrap_err();
-        assert_eq!(errors, [("trial_days", "settings-invalid-integer"), ("discount", "settings-invalid-number")]);
+        assert_eq!(
+            errors,
+            [
+                ("trial_days", "settings-invalid-integer"),
+                ("discount", "settings-invalid-number")
+            ]
+        );
     }
 }

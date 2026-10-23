@@ -20,8 +20,9 @@ fn yearly() -> CronSchedule {
 /// 同一服务器上的新库：共用测试库的表经各用例长期增删，PostgreSQL 会按膨胀后的索引大小改选主键范围扫描，
 /// 计划就不再只反映查询与索引本身。夹具排在前面，先于新库释放连接。
 async fn fresh() -> (DatabaseFixture, TemporaryDatabase) {
-    let url = std::env::var("KXED_TEST_TASK_DATABASE_URL")
-        .expect("execution plan cases require KXED_TEST_TASK_DATABASE_URL for PostgreSQL, MySQL or TiDB");
+    let url = std::env::var("KXED_TEST_TASK_DATABASE_URL").expect(
+        "execution plan cases require KXED_TEST_TASK_DATABASE_URL for PostgreSQL, MySQL or TiDB",
+    );
     let admin = connect(&url).await;
     let database = TemporaryDatabase::database(&admin, &url, "kxed_cron_plan").await;
     admin.close().await.unwrap();
@@ -111,7 +112,10 @@ async fn share_the_table(fixture: &DatabaseFixture) {
         .iter()
         .map(|row| row.try_get::<String>("", "name").unwrap().to_lowercase())
         .collect();
-    assert!(columns.iter().any(|column| column == "namespace"), "{columns:?}");
+    assert!(
+        columns.iter().any(|column| column == "namespace"),
+        "{columns:?}"
+    );
     for copy in 0..3 {
         let values: Vec<String> = columns
             .iter()

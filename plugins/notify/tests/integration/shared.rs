@@ -3,14 +3,14 @@
 
 use crate::processes::relays_survive_kill_and_stop_on;
 use crate::recipients::{interrupted_update_on, legacy};
-use crate::support::{FakePush, Paid, Reply, manual, outbox_rows, serving, until_async, user};
+use crate::support::{manual, outbox_rows, serving, until_async, user, FakePush, Paid, Reply};
 use kxed_core::{CursorQuery, GuardName, Reject};
 use kxed_plugin_notify::{
-    AppCtxNotify, DEAD_LETTER_TABLE, MAX_REPLAY_ROWS, NOTIFICATIONS_TABLE, NotifyRelay,
-    NotifyStore, OUTBOX_TABLE, RecipientUpdate,
+    AppCtxNotify, NotifyRelay, NotifyStore, RecipientUpdate, DEAD_LETTER_TABLE, MAX_REPLAY_ROWS,
+    NOTIFICATIONS_TABLE, OUTBOX_TABLE,
 };
-use kxed_plugin_seaorm::SeaOrmMigrations;
 use kxed_plugin_seaorm::sea_orm::DatabaseConnection;
+use kxed_plugin_seaorm::SeaOrmMigrations;
 use std::collections::HashSet;
 use std::time::{Duration, SystemTime};
 

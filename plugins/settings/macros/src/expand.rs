@@ -43,7 +43,8 @@ pub(crate) fn expand(input: &DeriveInput, root: &TokenStream) -> syn::Result<Tok
             Kind::Float => quote!(Float),
             Kind::Text => quote!(Text),
         };
-        let mut built = quote!(#root::SettingsField::new(#name, #label, #root::SettingsFieldKind::#kind));
+        let mut built =
+            quote!(#root::SettingsField::new(#name, #label, #root::SettingsFieldKind::#kind));
         if let Some(help) = &field.help {
             built = quote!(#built.help(#help));
         }
@@ -73,10 +74,16 @@ pub(crate) fn parse(input: &DeriveInput) -> syn::Result<Group> {
         return Err(syn::Error::new_spanned(&input.generics, "#[derive(SettingsGroup)] does not take generic parameters: a settings group is one row named at compile time"));
     }
     let Data::Struct(data) = &input.data else {
-        return Err(syn::Error::new_spanned(&input.ident, "#[derive(SettingsGroup)] needs a struct with named fields"));
+        return Err(syn::Error::new_spanned(
+            &input.ident,
+            "#[derive(SettingsGroup)] needs a struct with named fields",
+        ));
     };
     let Fields::Named(named) = &data.fields else {
-        return Err(syn::Error::new_spanned(&input.ident, "#[derive(SettingsGroup)] needs a struct with named fields"));
+        return Err(syn::Error::new_spanned(
+            &input.ident,
+            "#[derive(SettingsGroup)] needs a struct with named fields",
+        ));
     };
     reject_renames(&input.attrs)?;
     let ident = input.ident.to_string();
@@ -139,7 +146,11 @@ pub(crate) fn parse(input: &DeriveInput) -> syn::Result<Group> {
             optional,
         });
     }
-    Ok(Group { name, label, fields })
+    Ok(Group {
+        name,
+        label,
+        fields,
+    })
 }
 
 fn settings_attrs(attrs: &[Attribute]) -> impl Iterator<Item = &Attribute> {
@@ -174,7 +185,9 @@ fn serde_skip(attrs: &[Attribute]) -> Option<&Attribute> {
 }
 
 fn checked_name(value: String, name: &impl quote::ToTokens) -> syn::Result<String> {
-    let allowed = |byte: &u8| byte.is_ascii_lowercase() || byte.is_ascii_digit() || matches!(byte, b'_' | b'.' | b'-');
+    let allowed = |byte: &u8| {
+        byte.is_ascii_lowercase() || byte.is_ascii_digit() || matches!(byte, b'_' | b'.' | b'-')
+    };
     if value.is_empty() || value.len() > MAX_NAME_BYTES || !value.as_bytes().iter().all(allowed) {
         return Err(syn::Error::new_spanned(name, format!("a settings group name is 1 to {MAX_NAME_BYTES} bytes of a-z, 0-9, `_`, `.` and `-`")));
     }
@@ -201,7 +214,9 @@ fn kind_of(ty: &Type) -> Option<(Kind, bool)> {
     }
     let kind = match last.ident.to_string().as_str() {
         "bool" => Kind::Bool,
-        "i8" | "i16" | "i32" | "i64" | "isize" | "u8" | "u16" | "u32" | "u64" | "usize" => Kind::Integer,
+        "i8" | "i16" | "i32" | "i64" | "isize" | "u8" | "u16" | "u32" | "u64" | "usize" => {
+            Kind::Integer
+        }
         "f32" | "f64" => Kind::Float,
         "String" => Kind::Text,
         _ => return None,
@@ -227,7 +242,13 @@ pub(crate) fn snake(ident: &str) -> String {
 
 /// `trial_days` -> `Trial days`。
 pub(crate) fn humanize(name: &str) -> String {
-    let words = name.split('_').filter(|word| !word.is_empty()).collect::<Vec<_>>().join(" ");
+    let words = name
+        .split('_')
+        .filter(|word| !word.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ");
     let mut characters = words.chars();
-    characters.next().map_or_else(String::new, |first| first.to_uppercase().chain(characters).collect())
+    characters.next().map_or_else(String::new, |first| {
+        first.to_uppercase().chain(characters).collect()
+    })
 }

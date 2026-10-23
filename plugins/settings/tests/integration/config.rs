@@ -88,7 +88,10 @@ async fn the_config_check_and_start_reject_the_same_configuration() {
     let checked = SettingsPlugin::new()
         .check_config(&probe)
         .expect_err("the check rejects 1ms");
-    assert!(checked.to_string().contains("refresh_interval"), "{checked}");
+    assert!(
+        checked.to_string().contains("refresh_interval"),
+        "{checked}"
+    );
     assert!(checked.is_configuration(), "{checked}");
     assert!(SettingsPlugin::check_type_config(&probe).is_err());
 

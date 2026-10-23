@@ -6,9 +6,9 @@
 #[cfg(any(feature = "postgres", feature = "mysql"))]
 const _: () = sqlx_core::REQUIRES_KXED_PATCH_CRATES_IO_IN_ROOT_CARGO_TOML; // 上游 sqlx-core 没有这个常量：漏配 [patch.crates-io] 时在这里编译失败。
 
-pub mod audit;
 #[cfg(feature = "object-store")]
 mod attachment;
+pub mod audit;
 mod capability;
 mod cause;
 #[cfg(feature = "migration")]

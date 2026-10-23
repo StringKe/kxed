@@ -32,7 +32,9 @@ impl SettingsError {
     fn classify(operation: &'static str, error: &DbErr, write: bool) -> Self {
         let cause = ErrorCause::of(error);
         let executing = matches!(error, DbErr::Exec(_) | DbErr::Query(_));
-        let lost = cause.connection && executing && matches!(cause.kind, "io" | "tls" | "protocol" | "worker_crashed");
+        let lost = cause.connection
+            && executing
+            && matches!(cause.kind, "io" | "tls" | "protocol" | "worker_crashed");
         tracing::warn!(
             kind = cause.kind,
             code = cause.code.as_deref(),

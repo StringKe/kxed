@@ -59,10 +59,7 @@ async fn node_entry() {
     let app = app_with(loader).routes(task_state::routes);
     #[cfg(unix)]
     let app = app.routes(frozen::routes);
-    let running = app
-        .start()
-        .await
-        .expect("node start");
+    let running = app.start().await.expect("node start");
     std::future::pending::<()>().await;
     drop(running);
 }

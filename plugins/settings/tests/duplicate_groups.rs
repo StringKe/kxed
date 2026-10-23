@@ -32,7 +32,10 @@ async fn two_groups_with_one_name_fail_the_config_check_and_the_start() {
     }
 
     let dir = tempfile::tempdir().unwrap();
-    let url = format!("sqlite://{}?mode=rwc", dir.path().join("settings.db").display());
+    let url = format!(
+        "sqlite://{}?mode=rwc",
+        dir.path().join("settings.db").display()
+    );
     let harness = PluginHarness::new()
         .config_override("database.url", url.as_str())
         .plugin(SeaOrmPlugin::new())

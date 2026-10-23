@@ -23,8 +23,22 @@ fn names_labels_and_kinds_come_from_the_struct() {
         }
     };
     let group = parse(&input).unwrap();
-    assert_eq!((group.name.as_str(), group.label.as_str()), ("billing_rules", "Billing rules"));
-    let fields: Vec<(&str, &str, Kind, bool)> = group.fields.iter().map(|field| (field.name.as_str(), field.label.as_str(), field.kind, field.optional)).collect();
+    assert_eq!(
+        (group.name.as_str(), group.label.as_str()),
+        ("billing_rules", "Billing rules")
+    );
+    let fields: Vec<(&str, &str, Kind, bool)> = group
+        .fields
+        .iter()
+        .map(|field| {
+            (
+                field.name.as_str(),
+                field.label.as_str(),
+                field.kind,
+                field.optional,
+            )
+        })
+        .collect();
     assert_eq!(
         fields,
         [
@@ -34,7 +48,10 @@ fn names_labels_and_kinds_come_from_the_struct() {
             ("invoice_prefix", "Invoice prefix", Kind::Text, false),
         ]
     );
-    assert_eq!(group.fields[0].help.as_deref(), Some("Days before the first charge"));
+    assert_eq!(
+        group.fields[0].help.as_deref(),
+        Some("Days before the first charge")
+    );
 }
 
 /// 两个 skip 同时写时字段既不进存储也不在设置页出现，派生通过。
@@ -54,20 +71,44 @@ fn the_struct_attribute_renames_the_group() {
         struct Branding { title: String }
     };
     let group = parse(&input).unwrap();
-    assert_eq!((group.name.as_str(), group.label.as_str()), ("site.branding", "Branding"));
+    assert_eq!(
+        (group.name.as_str(), group.label.as_str()),
+        ("site.branding", "Branding")
+    );
 }
 
 #[test]
 fn unsupported_shapes_fail_to_compile() {
     let cases: [(DeriveInput, &str); 8] = [
-        (parse_quote! { struct Billing { #[serde(skip)] cache: String } }, "add #[settings(skip)]"),
-        (parse_quote! { struct Billing { #[serde(skip_serializing_if = "Option::is_none")] note: Option<String> } }, "add #[settings(skip)]"),
-        (parse_quote! { struct Plans { plans: Vec<String> } }, "mark other fields #[settings(skip)]"),
+        (
+            parse_quote! { struct Billing { #[serde(skip)] cache: String } },
+            "add #[settings(skip)]",
+        ),
+        (
+            parse_quote! { struct Billing { #[serde(skip_serializing_if = "Option::is_none")] note: Option<String> } },
+            "add #[settings(skip)]",
+        ),
+        (
+            parse_quote! { struct Plans { plans: Vec<String> } },
+            "mark other fields #[settings(skip)]",
+        ),
         (parse_quote! { struct Pair(u32, u32); }, "named fields"),
-        (parse_quote! { struct Generic<T> { value: T } }, "generic parameters"),
-        (parse_quote! { #[settings(name = "Billing")] struct Billing { on: bool } }, "a-z, 0-9"),
-        (parse_quote! { #[serde(rename_all = "camelCase")] struct Billing { trial_days: u32 } }, "remove serde rename"),
-        (parse_quote! { struct Billing { #[settings(color = "red")] on: bool } }, "unsupported #[settings] argument"),
+        (
+            parse_quote! { struct Generic<T> { value: T } },
+            "generic parameters",
+        ),
+        (
+            parse_quote! { #[settings(name = "Billing")] struct Billing { on: bool } },
+            "a-z, 0-9",
+        ),
+        (
+            parse_quote! { #[serde(rename_all = "camelCase")] struct Billing { trial_days: u32 } },
+            "remove serde rename",
+        ),
+        (
+            parse_quote! { struct Billing { #[settings(color = "red")] on: bool } },
+            "unsupported #[settings] argument",
+        ),
     ];
     for (input, expected) in cases {
         let message = error(input);

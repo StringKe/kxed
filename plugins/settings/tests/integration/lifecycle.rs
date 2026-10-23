@@ -126,7 +126,10 @@ async fn a_missing_table_fails_the_serving_start_and_names_the_migration() {
         .plugin(SeaOrmPlugin::new())
         .plugin(SettingsPlugin::new());
     let message = boot_error(harness).await;
-    assert!(message.contains("SettingsPlugin::migrations()"), "{message}");
+    assert!(
+        message.contains("SettingsPlugin::migrations()"),
+        "{message}"
+    );
 }
 
 #[tokio::test]

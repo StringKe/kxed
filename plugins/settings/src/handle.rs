@@ -72,12 +72,19 @@ impl Groups {
     }
 
     /// 版本 `version` 时存储的 JSON 对象；快照不是这一版时先重读，仍不是时条件写入必然冲突，返回空对象。
-    async fn stored_at(&self, name: &str, version: i64) -> Result<Map<String, Value>, SettingsError> {
+    async fn stored_at(
+        &self,
+        name: &str,
+        version: i64,
+    ) -> Result<Map<String, Value>, SettingsError> {
         if version == 0 {
             return Ok(Map::new());
         }
         let at = |snapshot: &Snapshot| match snapshot.get(name) {
-            Some(Stored { value: Value::Object(fields), version: current }) if *current == version => Some(fields.clone()),
+            Some(Stored {
+                value: Value::Object(fields),
+                version: current,
+            }) if *current == version => Some(fields.clone()),
             _ => None,
         };
         if let Some(fields) = self.current().as_deref().and_then(at) {
@@ -109,7 +116,10 @@ fn from_rows(rows: Vec<Row>) -> Snapshot {
     rows.into_iter()
         .map(|row| {
             let value = serde_json::from_str(&row.payload).unwrap_or_else(|_| {
-                tracing::warn!(group = row.name, "stored settings are not JSON; reading the defaults until the next save");
+                tracing::warn!(
+                    group = row.name,
+                    "stored settings are not JSON; reading the defaults until the next save"
+                );
                 Value::Null
             });
             let stored = Stored {
@@ -131,7 +141,11 @@ pub(crate) fn decode<T: SettingsGroup>(stored: &Value) -> T {
         return T::default();
     };
     let mut merged = base.clone();
-    merged.extend(stored.iter().map(|(key, value)| (key.clone(), value.clone())));
+    merged.extend(
+        stored
+            .iter()
+            .map(|(key, value)| (key.clone(), value.clone())),
+    );
     if let Ok(value) = serde_json::from_value(Value::Object(merged)) {
         return value;
     }

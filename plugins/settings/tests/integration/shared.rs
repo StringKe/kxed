@@ -36,8 +36,15 @@ async fn shared_database_contract() {
 
     // 首次保存撞主键是冲突，条件更新的影响行数为 0 也是冲突，存储保持赢下的值。
     let (twenty, twenty_one) = (days(20), days(21));
-    let (a, b) = tokio::join!(first.save_settings(&twenty, 0), second.save_settings(&twenty_one, 0));
-    assert_eq!([a.is_ok(), b.is_ok()].iter().filter(|won| **won).count(), 1, "{a:?} {b:?}");
+    let (a, b) = tokio::join!(
+        first.save_settings(&twenty, 0),
+        second.save_settings(&twenty_one, 0)
+    );
+    assert_eq!(
+        [a.is_ok(), b.is_ok()].iter().filter(|won| **won).count(),
+        1,
+        "{a:?} {b:?}"
+    );
     let lost = a.err().or(b.err()).unwrap();
     assert_eq!(lost.code(), Some("settings_version_conflict"));
     let (_, version) = first.settings::<Billing>().await.unwrap();

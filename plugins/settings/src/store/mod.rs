@@ -43,7 +43,8 @@ impl SettingsRows {
         let rows = rows.await.map_err(failed("settings load"))?;
         rows.iter()
             .map(|row| {
-                let decode = |error: DbErr| SettingsError::database("settings row decoding", &error);
+                let decode =
+                    |error: DbErr| SettingsError::database("settings row decoding", &error);
                 Ok(Row {
                     name: row.try_get_by_index::<String>(0).map_err(decode)?,
                     payload: row.try_get_by_index::<String>(1).map_err(decode)?,
@@ -67,7 +68,11 @@ impl SettingsRows {
             let values = vec![name.into(), payload.into(), now.into()];
             return match self.db.execute_raw(self.statement(&insert, values)).await {
                 Ok(_) => Ok(1),
-                Err(error) if matches!(error.sql_err(), Some(SqlErr::UniqueConstraintViolation(_))) => Err(conflict()),
+                Err(error)
+                    if matches!(error.sql_err(), Some(SqlErr::UniqueConstraintViolation(_))) =>
+                {
+                    Err(conflict())
+                }
                 Err(error) => Err(SettingsError::write("settings insert", &error)),
             };
         }

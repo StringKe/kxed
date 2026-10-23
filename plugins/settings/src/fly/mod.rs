@@ -10,7 +10,7 @@ use kxed_livecell_fly::sdui::elements::{HtmlDiv, ToHtml};
 use kxed_livecell_fly::sdui::i18n::Builtin;
 use kxed_livecell_fly::sdui::{
     render_form, Alert, Button, Color, ComponentEvent, ComponentFuture, ComponentOperation,
-    Dehydrator, EventCtx, FormState, Html, LiveComponent, LiveError, LiveResult, Link, MountCtx,
+    Dehydrator, EventCtx, FormState, Html, Link, LiveComponent, LiveError, LiveResult, MountCtx,
     PageLanguage, RenderCtx, ResourcePage, Schema, SchemaRender, Style, Validator, Viewer,
 };
 use kxed_livecell_fly::ResourceError;
@@ -20,13 +20,18 @@ use std::marker::PhantomData;
 use std::sync::{Arc, OnceLock};
 
 const SAVE: &str = "$settings.save";
-const SOURCES: &[(&str, &str)] = &[("en", include_str!("en.ftl")), ("zh-CN", include_str!("zh-CN.ftl"))];
+const SOURCES: &[(&str, &str)] = &[
+    ("en", include_str!("en.ftl")),
+    ("zh-CN", include_str!("zh-CN.ftl")),
+];
 const VERSION_CONFLICT: &str = "settings_version_conflict";
 const INDETERMINATE: &str = "settings_indeterminate";
 /// field store 里的基准版本：随 store 快照跨进程重挂，重挂后的保存仍以浏览器开始编辑时读到的版本为条件。
 const BASE_VERSION: &str = "_settings_version";
 
-type RoleOf = Arc<dyn Fn(Viewer) -> ComponentFuture<'static, Result<Option<String>, ResourceError>> + Send + Sync>;
+type RoleOf = Arc<
+    dyn Fn(Viewer) -> ComponentFuture<'static, Result<Option<String>, ResourceError>> + Send + Sync,
+>;
 
 fn messages() -> &'static Builtin {
     static MESSAGES: OnceLock<Builtin> = OnceLock::new();
@@ -58,14 +63,22 @@ pub struct SettingsPage<T: SettingsGroup> {
 impl<T: SettingsGroup> SettingsPage<T> {
     /// `app` 是应用的 `AppCtx`（plugin 的 start 里写 `AppCtx::new(ctx.app_state())`）；`operators` 的 `roles` 为空或名字不合账户名规则时
     /// 返回 [`OperatorsError`]，`role_of` 给出 viewer 在当前租户里的角色，与 `QueuesResource::new` 相同。
-    pub fn new<F, Fut>(app: AppCtx, operators: Operators, role_of: F) -> Result<Self, OperatorsError>
+    pub fn new<F, Fut>(
+        app: AppCtx,
+        operators: Operators,
+        role_of: F,
+    ) -> Result<Self, OperatorsError>
     where
         F: Fn(Viewer) -> Fut + Send + Sync + 'static,
         Fut: Future<Output = Result<Option<String>, ResourceError>> + Send + 'static,
     {
         operators.check(&[])?;
         let role_of: RoleOf = Arc::new(move |viewer| Box::pin(role_of(viewer)));
-        Ok(Self::fresh(Arc::new(Shared { app, operators, role_of })))
+        Ok(Self::fresh(Arc::new(Shared {
+            app,
+            operators,
+            role_of,
+        })))
     }
 
     fn fresh(shared: Arc<Shared>) -> Self {
@@ -89,12 +102,19 @@ impl<T: SettingsGroup> SettingsPage<T> {
         }
         match (self.shared.role_of)(viewer.clone()).await {
             Ok(role) => Ok(role.is_some_and(|role| operators.roles.contains(&role))),
-            Err(_) => Err(LiveError::unavailable("the operator role could not be read")),
+            Err(_) => Err(LiveError::unavailable(
+                "the operator role could not be read",
+            )),
         }
     }
 
     async fn load(&mut self) -> Result<(), LiveError> {
-        let (value, version) = self.shared.app.settings::<T>().await.map_err(LiveError::unavailable)?;
+        let (value, version) = self
+            .shared
+            .app
+            .settings::<T>()
+            .await
+            .map_err(LiveError::unavailable)?;
         self.loaded = serde_json::to_value(&value).map_err(LiveError::unavailable)?;
         self.version = version;
         self.form.fill(self.loaded.clone());
@@ -120,7 +140,10 @@ impl<T: SettingsGroup> SettingsPage<T> {
         let base = self.base_version(ctx);
         let schema = form::schema(T::FIELDS);
         let validator = Validator::from_schema(schema.clone());
-        let Some(submitted) = self.form.submit(&validator, &Dehydrator::from_schema(schema), ctx) else {
+        let Some(submitted) = self
+            .form
+            .submit(&validator, &Dehydrator::from_schema(schema), ctx)
+        else {
             return;
         };
         let merged = match form::merge(T::FIELDS, &self.loaded, &submitted) {
@@ -143,7 +166,8 @@ impl<T: SettingsGroup> SettingsPage<T> {
                 self.loaded = merged;
                 self.form.fill(self.loaded.clone());
                 ctx.write_field(BASE_VERSION, Value::from(version));
-                let saved = messages().text_with(&ctx, "settings-saved", &[("group", T::LABEL.into())]);
+                let saved =
+                    messages().text_with(&ctx, "settings-saved", &[("group", T::LABEL.into())]);
                 ctx.notify("success", saved);
             }
             Err(error) if error.code() == Some(VERSION_CONFLICT) => self.show_conflict(ctx),
@@ -179,7 +203,9 @@ impl<T: SettingsGroup> LiveComponent for SettingsPage<T> {
             _ => ctx.path().to_owned(),
         };
         if !self.allowed(ctx.viewer()).await? {
-            return Err(LiveError::forbidden("the settings page is open to operators only"));
+            return Err(LiveError::forbidden(
+                "the settings page is open to operators only",
+            ));
         }
         self.load().await
     }
@@ -187,7 +213,11 @@ impl<T: SettingsGroup> LiveComponent for SettingsPage<T> {
     async fn event(&mut self, event: ComponentEvent, ctx: &mut EventCtx<'_>) -> LiveResult {
         match self.allowed(ctx.viewer()).await {
             Ok(true) => {}
-            Ok(false) => return Err(LiveError::forbidden("the settings page is open to operators only")),
+            Ok(false) => {
+                return Err(LiveError::forbidden(
+                    "the settings page is open to operators only",
+                ))
+            }
             Err(_) => {
                 self.error = Some(text(&ctx, "settings-save-failed"));
                 return Ok(());
@@ -220,14 +250,18 @@ impl<T: SettingsGroup> LiveComponent for SettingsPage<T> {
         if let Some(error) = &self.error {
             let mut alert = Alert::error(error.clone());
             if self.conflict {
-                alert = alert.actions(Schema::new().component(Link::make(text(&ctx, "settings-reload"), self.location.clone()).button()));
+                alert = alert.actions(Schema::new().component(
+                    Link::make(text(&ctx, "settings-reload"), self.location.clone()).button(),
+                ));
             }
             body = body.child(ctx.render(alert));
         }
         let save = kxed_livecell_fly::i18n::builtin().text(&ctx, "fly-save");
         let submit = Button::make(save).action(SAVE).color(Color::Primary);
         body = body.child(render_form(&ctx, form::schema(T::FIELDS), submit, None));
-        ResourcePage::make(T::LABEL).title(T::LABEL).render(&ctx, body.to_html())
+        ResourcePage::make(T::LABEL)
+            .title(T::LABEL)
+            .render(&ctx, body.to_html())
     }
 
     fn schema_state(&self) -> Value {

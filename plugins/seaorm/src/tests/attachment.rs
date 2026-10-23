@@ -81,7 +81,11 @@ async fn an_attachment_round_trips_through_a_json_column_and_disappears_after_de
     .insert(db)
     .await
     .unwrap();
-    let row = document::Entity::find_by_id(1).one(db).await.unwrap().unwrap();
+    let row = document::Entity::find_by_id(1)
+        .one(db)
+        .await
+        .unwrap()
+        .unwrap();
     assert_eq!((row.file.clone(), row.backup), (attachment, None));
 
     row.file.delete(&stores).await.unwrap();

@@ -27,8 +27,8 @@ async fn cursor(store: &SqlTaskStore, id: CronScheduleId) -> Option<i64> {
 /// 已接纳的 occurrence 的计划时刻，升序；存储的瞬时失败按合同重读。
 async fn scheduled(store: &SqlTaskStore, handle: &CronHandle<Probe>) -> Vec<i64> {
     let mut read = None;
-    until_async(async || {
-        match handle.occurrences(CronOccurrenceCursor::Start, 32).await {
+    until_async(
+        async || match handle.occurrences(CronOccurrenceCursor::Start, 32).await {
             Ok(records) => {
                 read = Some(records);
                 true
@@ -37,15 +37,18 @@ async fn scheduled(store: &SqlTaskStore, handle: &CronHandle<Probe>) -> Vec<i64>
                 TaskStoreError::Unavailable | TaskStoreError::Overloaded,
             )) => false,
             Err(error) => panic!("{error:?}"),
-        }
-    })
+        },
+    )
     .await;
     let records = read.unwrap();
     for record in &records {
         let Ok(outcome) = tokio::time::timeout(EVENT_LIMIT, settled(record.handle())).await else {
             let stored = store.get(record.task_id()).await.unwrap();
             let stored = stored.map(|task| (task.status, task.lease.map(|lease| lease.generation)));
-            panic!("occurrence {:?} did not settle: {stored:?}", record.occurrence_id());
+            panic!(
+                "occurrence {:?} did not settle: {stored:?}",
+                record.occurrence_id()
+            );
         };
         let outcome = outcome.unwrap();
         assert!(matches!(outcome.as_ref(), TaskOutcome::Succeeded(_)));
@@ -101,7 +104,8 @@ pub(super) async fn a_forward_jump_over_missed_periods_fires_each_misfire_policy
     let offset = jump_to(&server, &fixture, &other, 0, target).await;
     let mut config = settings();
     config.result_ttl = UNTESTED_LEASE;
-    let host = Host::with_settings(Arc::new(fixture.reconnect().await), 2, config).await;    let mut handles = Vec::new();
+    let host = Host::with_settings(Arc::new(fixture.reconnect().await), 2, config).await;
+    let mut handles = Vec::new();
     for id in &ids {
         handles.push(host.service.lookup_cron::<Probe>(*id).await.unwrap());
     }
@@ -134,7 +138,10 @@ pub(super) async fn a_forward_jump_over_missed_periods_fires_each_misfire_policy
     let mut caught_up = missed;
     caught_up.push(next);
     assert_eq!(scheduled(&other, catch_up).await, caught_up);
-    assert_eq!(scheduled(&other, latest).await, vec![first + 3 * PERIOD_MS, next]);
+    assert_eq!(
+        scheduled(&other, latest).await,
+        vec![first + 3 * PERIOD_MS, next]
+    );
     assert_eq!(scheduled(&other, skip).await, vec![next]);
     for handle in &handles {
         handle.cancel().await.unwrap();

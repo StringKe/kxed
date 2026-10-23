@@ -39,7 +39,10 @@ pub(super) fn routes(router: &mut kxed::http::Router) {
     router.post("/stall/{n}", emit_stalled);
 }
 
-async fn emit_stalled(ctx: AppCtx, Path(n): Path<u64>) -> std::result::Result<&'static str, AppErr> {
+async fn emit_stalled(
+    ctx: AppCtx,
+    Path(n): Path<u64>,
+) -> std::result::Result<&'static str, AppErr> {
     ctx.emit(Stalled { n }).await?;
     Ok("emitted")
 }
@@ -52,7 +55,9 @@ fn signal(node: &Node, signal: &str) {
 
 fn stopped(node: &Node) -> bool {
     let pid = node.child.id().to_string();
-    let output = Command::new("ps").args(["-o", "stat=", "-p", &pid]).output();
+    let output = Command::new("ps")
+        .args(["-o", "stat=", "-p", &pid])
+        .output();
     let state = output.expect("ps").stdout;
     state.trim_ascii_start().starts_with(b"T")
 }
@@ -76,7 +81,10 @@ async fn freeze(node: &Node, database: &FsPath) {
         .await
         .expect("the node enters the stopped state");
         if probe.execute_unprepared("BEGIN IMMEDIATE").await.is_ok() {
-            probe.execute_unprepared("ROLLBACK").await.expect("rollback");
+            probe
+                .execute_unprepared("ROLLBACK")
+                .await
+                .expect("rollback");
             probe.close().await.expect("close probe");
             return;
         }
@@ -91,9 +99,11 @@ async fn a_delivery_frozen_past_its_lease_runs_once_on_another_process() {
     let shared = Shared::new();
     let frozen = shared.spawn_stalling("frozen").await;
     super::post(&frozen, "/stall/0").await;
-    wait_for(&shared.log, "the frozen process starts the delivery", |log| {
-        count(log, "stalled", 0) == 1
-    })
+    wait_for(
+        &shared.log,
+        "the frozen process starts the delivery",
+        |log| count(log, "stalled", 0) == 1,
+    )
     .await;
     freeze(&frozen, &shared.db()).await;
 
@@ -108,9 +118,11 @@ async fn a_delivery_frozen_past_its_lease_runs_once_on_another_process() {
     signal(&frozen, "-CONT");
     // 恢复的进程照常接纳与执行新的投递，说明它已在运行；旧的那次在这之前就该被租约检查撤销。
     super::post(&frozen, "/stall/1").await;
-    wait_for(&shared.log, "a delivery emitted after SIGCONT runs", |log| {
-        count(log, "stall-ran", 1) == 1
-    })
+    wait_for(
+        &shared.log,
+        "a delivery emitted after SIGCONT runs",
+        |log| count(log, "stall-ran", 1) == 1,
+    )
     .await;
     drained(&[frozen.http, taker.http], 2).await;
     assert_eq!(
@@ -118,6 +130,10 @@ async fn a_delivery_frozen_past_its_lease_runs_once_on_another_process() {
         vec![taker.child.id()],
         "the resumed process must not finish the delivery it lost"
     );
-    assert_eq!(count(&shared.log, "stalled", 0), 1, "the delivery is not claimed again");
+    assert_eq!(
+        count(&shared.log, "stalled", 0),
+        1,
+        "the delivery is not claimed again"
+    );
     assert_eq!(count(&shared.log, "stall-ran", 1), 1);
 }

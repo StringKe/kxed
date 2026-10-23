@@ -44,7 +44,10 @@ async fn each_save_bumps_the_version_and_reads_back_at_once() {
 
     // 命令进程启动时不读表，第一次读取时读到服务进程保存的值。
     let mut command = command_process(&db.url).await;
-    assert_eq!(command.app().settings::<Billing>().await.unwrap(), (with_days(45), 2));
+    assert_eq!(
+        command.app().settings::<Billing>().await.unwrap(),
+        (with_days(45), 2)
+    );
     command.shutdown().await.unwrap();
 }
 
@@ -57,21 +60,33 @@ async fn of_two_concurrent_saves_one_wins_and_the_other_is_a_409_that_changes_no
 
     // 两个首次保存都带版本 0：主键只容一个插入。
     let (twenty, twenty_one) = (with_days(20), with_days(21));
-    let (a, b) = tokio::join!(first.save_settings(&twenty, 0), second.save_settings(&twenty_one, 0));
+    let (a, b) = tokio::join!(
+        first.save_settings(&twenty, 0),
+        second.save_settings(&twenty_one, 0)
+    );
     let (winner, loser) = match (a, b) {
         (Ok(1), Err(error)) => (with_days(20), error),
         (Err(error), Ok(1)) => (with_days(21), error),
         other => panic!("exactly one first save wins: {other:?}"),
     };
     assert_eq!(code(&loser), (409, Some("settings_version_conflict")));
-    assert_eq!(first.settings::<Billing>().await.unwrap(), (winner.clone(), 1));
-    assert_eq!(second.settings::<Billing>().await.unwrap(), (winner.clone(), 1));
+    assert_eq!(
+        first.settings::<Billing>().await.unwrap(),
+        (winner.clone(), 1)
+    );
+    assert_eq!(
+        second.settings::<Billing>().await.unwrap(),
+        (winner.clone(), 1)
+    );
 
     // 都读到版本 1 后各自修改：先保存的成功，后保存的带着旧版本得到 409，存储仍是先保存的值。
     assert_eq!(first.save_settings(&with_days(60), 1).await.unwrap(), 2);
     let stale = second.save_settings(&with_days(90), 1).await.unwrap_err();
     assert_eq!(code(&stale), (409, Some("settings_version_conflict")));
-    assert_eq!(second.settings::<Billing>().await.unwrap(), (with_days(60), 2));
+    assert_eq!(
+        second.settings::<Billing>().await.unwrap(),
+        (with_days(60), 2)
+    );
     assert_eq!(second.save_settings(&with_days(90), 2).await.unwrap(), 3);
     one.shutdown().await.unwrap();
     two.shutdown().await.unwrap();
@@ -107,7 +122,9 @@ async fn stored_values_missing_fields_take_defaults_and_an_unreadable_field_lose
     let db = sqlite();
     let mut running = serving(&db.url).boot().await.unwrap();
     let app = running.app().clone();
-    app.save_settings(&EarlierBilling { trial_days: 7 }, 0).await.unwrap();
+    app.save_settings(&EarlierBilling { trial_days: 7 }, 0)
+        .await
+        .unwrap();
     assert_eq!(app.settings::<Billing>().await.unwrap(), (with_days(7), 1));
 
     let customised = Billing {
@@ -118,7 +135,14 @@ async fn stored_values_missing_fields_take_defaults_and_an_unreadable_field_lose
     };
     app.save_settings(&customised, 1).await.unwrap();
     // 旧形状只写自己的字段，别的键留在存储里；读回时只有类型不符的 `trial_days` 回到缺省值。
-    app.save_settings(&RetypedBilling { trial_days: "seven".to_owned() }, 2).await.unwrap();
+    app.save_settings(
+        &RetypedBilling {
+            trial_days: "seven".to_owned(),
+        },
+        2,
+    )
+    .await
+    .unwrap();
     let readable = Billing {
         trial_days: Billing::default().trial_days,
         ..customised.clone()
@@ -127,9 +151,15 @@ async fn stored_values_missing_fields_take_defaults_and_an_unreadable_field_lose
     assert_eq!((read.clone(), version), (readable, 3));
 
     // 在读到的值上改一处再保存，`#[settings(skip)]` 的 `plans` 与其余字段都保留存储值。
-    let edited = Billing { trial_days: 8, ..read };
+    let edited = Billing {
+        trial_days: 8,
+        ..read
+    };
     assert_eq!(app.save_settings(&edited, 3).await.unwrap(), 4);
-    let expected = Billing { trial_days: 8, ..customised };
+    let expected = Billing {
+        trial_days: 8,
+        ..customised
+    };
     assert_eq!(app.settings::<Billing>().await.unwrap(), (expected, 4));
     running.shutdown().await.unwrap();
 }
@@ -145,7 +175,10 @@ async fn a_group_over_the_size_limit_is_refused_and_not_stored() {
     };
     let error = app.save_settings(&huge, 0).await.unwrap_err();
     assert_eq!(code(&error), (422, Some("settings_too_large")));
-    assert_eq!(app.settings::<Billing>().await.unwrap(), (Billing::default(), 0));
+    assert_eq!(
+        app.settings::<Billing>().await.unwrap(),
+        (Billing::default(), 0)
+    );
     running.shutdown().await.unwrap();
 }
 

@@ -2,18 +2,18 @@
 //! 期间 SIGKILL 一个子进程、SIGSTOP 另一个超过租约再恢复。排空后每条通知至少推送一次，没有死信。
 //! SQLite 文件库随 gate 运行，PostgreSQL、MySQL 与 TiDB 由 `shared_database_contract` 在 `notify` 轮次里运行。
 
-use crate::support::{FakePush, Paid, manual, seaorm, sqlite, until_async};
-use kxed_core::Uid;
+use crate::support::{manual, seaorm, sqlite, until_async, FakePush, Paid};
 use kxed_core::plugin::AppState;
 use kxed_core::push_spi::{InstalledUserPush, UserNotice, UserPush, UserPushFuture};
 use kxed_core::testing::PluginHarness;
+use kxed_core::Uid;
 use kxed_plugin_notify::{NotifyPlugin, NotifyStore};
 use std::collections::HashSet;
 use std::io::Write;
 use std::path::PathBuf;
 use std::process::{Child, Command};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 const DATABASE: &str = "KXED_TEST_NOTIFY_CHILD_DATABASE_URL";

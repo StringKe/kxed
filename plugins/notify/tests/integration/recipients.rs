@@ -2,11 +2,11 @@
 //! `Recipient::user_of(guard, subject)`，重跑只处理剩下的旧行，滚动发布期间旧进程新写的行再跑一次即可。
 
 use crate::commands::{args, run};
-use crate::support::{FakePush, manual, sqlite, user};
+use crate::support::{manual, sqlite, user, FakePush};
 use kxed_core::GuardName;
 use kxed_plugin_notify::{
-    AppCtxNotify, DEAD_LETTER_TABLE, NOTIFICATIONS_TABLE, NotifyRelay, NotifyStore, OUTBOX_TABLE,
-    RecipientUpdate,
+    AppCtxNotify, NotifyRelay, NotifyStore, RecipientUpdate, DEAD_LETTER_TABLE,
+    NOTIFICATIONS_TABLE, OUTBOX_TABLE,
 };
 use kxed_plugin_seaorm::sea_orm::{
     ConnectionTrait, Database, DatabaseBackend, DatabaseConnection, DatabaseTransaction, Statement,
@@ -115,11 +115,9 @@ async fn legacy_user_rows_are_rewritten_once_and_a_rerun_picks_up_late_ones() {
         .unwrap();
     assert_eq!(late.to_json(), json!({ "updated": 1, "more": false }));
     assert_eq!(inbox.unread_count().await.unwrap(), 2);
-    assert!(
-        run(&ctx, &update, &args(&[("guard", "User")]))
-            .await
-            .is_err()
-    );
+    assert!(run(&ctx, &update, &args(&[("guard", "User")]))
+        .await
+        .is_err());
     running.shutdown().await.unwrap();
 }
 

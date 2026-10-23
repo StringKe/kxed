@@ -61,7 +61,10 @@ mod tests {
             SqlDialect::TiDb,
         ] {
             let statement = create_statement(dialect);
-            assert!(statement.contains("name VARCHAR(64) NOT NULL"), "{statement}");
+            assert!(
+                statement.contains("name VARCHAR(64) NOT NULL"),
+                "{statement}"
+            );
             assert_eq!(
                 statement.ends_with("utf8mb4_bin"),
                 dialect.is_mysql_family(),

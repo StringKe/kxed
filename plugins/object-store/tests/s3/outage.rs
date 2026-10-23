@@ -60,7 +60,14 @@ fn incomplete_uploads() -> Vec<String> {
         required("KXED_TEST_S3_BUCKET")
     );
     let mut curl = Command::new("curl")
-        .args(["-fsS", "--aws-sigv4", "aws:amz:us-east-1:s3", "-K", "-", &url])
+        .args([
+            "-fsS",
+            "--aws-sigv4",
+            "aws:amz:us-east-1:s3",
+            "-K",
+            "-",
+            &url,
+        ])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .spawn()
@@ -76,7 +83,13 @@ fn incomplete_uploads() -> Vec<String> {
     listing
         .split("<Upload>")
         .filter(|upload| upload.contains(&format!("<Key>{KEY}</Key>")))
-        .filter_map(|upload| upload.split("<UploadId>").nth(1)?.split("</UploadId>").next())
+        .filter_map(|upload| {
+            upload
+                .split("<UploadId>")
+                .nth(1)?
+                .split("</UploadId>")
+                .next()
+        })
         .map(str::to_owned)
         .collect()
 }
