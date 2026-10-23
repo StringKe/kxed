@@ -57,6 +57,43 @@ async fn a_request_keeps_its_route_status_statements_and_warnings() {
     recording.finish().await;
 }
 
+/// sqlx 慢语句告警带 SQL 原文，记下的 `summary` 与 `db.statement` 只有语句形状，内联字面量不进记录。
+#[tokio::test]
+async fn slow_statement_warnings_keep_only_the_statement_shape() {
+    let recording = recording(10).await;
+    request("/slow", Some(200), || {
+        let elapsed = Duration::from_millis(250);
+        let summary = String::from("SELECT 'secret-name', id FROM …");
+        let sql = String::from(
+            "\n\nSELECT 'secret-name', id FROM users WHERE token = 'secret-token' AND n = 42\n",
+        );
+        tracing::warn!(
+            target: "sqlx::query",
+            summary,
+            db.statement = sql,
+            rows_affected = 0u64,
+            rows_returned = 1u64,
+            ?elapsed,
+            elapsed_secs = elapsed.as_secs_f64(),
+            "slow statement: execution time exceeded alert threshold"
+        );
+    });
+    let slow = &recording.requests.page(None, 1)[0];
+    let log = &slow.logs[0];
+    assert_eq!(log.target, "sqlx::query");
+    assert!(
+        log.message.starts_with(
+            "slow statement: execution time exceeded alert threshold summary=SELECT ?, id FROM … \
+             db.statement=SELECT ?, id FROM users WHERE token = ? AND n = ? rows_affected=0"
+        ),
+        "{}",
+        log.message
+    );
+    assert!(!log.message.contains("secret"), "{}", log.message);
+    assert!(!log.message.contains("42"), "{}", log.message);
+    recording.finish().await;
+}
+
 /// 探针、运维端口上的请求与没等到响应头就被取消的请求都没有响应事件，不进缓冲；请求 span 之外的告警也不记。
 #[tokio::test]
 async fn spans_without_a_business_response_are_not_recorded() {

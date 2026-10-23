@@ -1,6 +1,6 @@
 //! 一个请求 span 存活期间累积的摘要，span 关闭时变成一条 `InspectedRequest`。
 
-use super::{RESPONSE_TARGET, STATEMENT_TARGET};
+use super::{RESPONSE_TARGET, SQLX_QUERY_TARGET, STATEMENT_TARGET};
 use crate::shape::{statement_shape, Dialect};
 use crate::store::{InspectedLog, InspectedRequest, InspectedStatement};
 use std::fmt::{Debug, Write as _};
@@ -91,9 +91,12 @@ impl Pending {
             self.request.logs_omitted += 1;
             return;
         }
-        let mut message = Message::default();
-        event.record(&mut message);
         let metadata = event.metadata();
+        let mut message = Message {
+            sql: metadata.target() == SQLX_QUERY_TARGET,
+            ..Message::default()
+        };
+        event.record(&mut message);
         self.request.logs.push(InspectedLog {
             level: metadata.level().to_string(),
             target: bounded(metadata.target().to_owned(), MAX_LABEL_BYTES),
@@ -182,10 +185,12 @@ impl Visit for Statement {
 }
 
 /// 日志正文在前，其余字段以 ` name=value` 接在后面，与文本日志一行的读法相同。
+/// `sql` 标记 sqlx 的语句日志：它的 SQL 字段与 seaorm 语句一样只记形状，事件不带方言，按 `Unknown` 整形。
 #[derive(Default)]
 struct Message {
     text: String,
     fields: String,
+    sql: bool,
 }
 
 impl Visit for Message {
@@ -193,6 +198,10 @@ impl Visit for Message {
         match field.name() {
             "message" => _ = write!(self.text, "{value:?}"),
             _ if self.fields.len() > MAX_LOG_BYTES => {}
+            name @ ("summary" | "db.statement") if self.sql => {
+                let shape = statement_shape(&format!("{value:?}"), Dialect::Unknown);
+                _ = write!(self.fields, " {name}={shape}");
+            }
             name => _ = write!(self.fields, " {name}={value:?}"),
         }
     }

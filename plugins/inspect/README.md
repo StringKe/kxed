@@ -43,7 +43,7 @@ facade 的 `inspect` feature 让 `Logging::init`（`run` 与 `supervise` 入口�
 | `statements` | 按语句形状合并的 `{sql, count, elapsed_ms, failures}`，按首次出现的顺序至多 32 种 |
 | `logs`、`logs_omitted` | 请求处理期间的 WARN 与 ERROR 日志 `{level, target, message}`，至多 16 条，之后的只计数 |
 
-请求头（含 `Authorization` 与 cookie）、请求体与 query string 都不进记录。日志正文连同字段至多 512 字节；告警原文由业务代码写出，可能含业务数据。语句来自 `kxed-plugin-seaorm` 每条语句执行后在请求 span 内写的 TRACE 事件，事件带语句的方言；不经 SeaORM 的 SQL 不在统计里。
+请求头（含 `Authorization` 与 cookie）、请求体与 query string 都不进记录。日志正文连同字段至多 512 字节；告警原文由业务代码写出，可能含业务数据。`database.slow_statement_threshold` 打开的慢语句告警（target `sqlx::query`）带 SQL 原文，它的 `summary` 与 `db.statement` 两个字段按下文的语句形状记录；这条告警不带方言，按「事件没带方言」的规则处理。语句来自 `kxed-plugin-seaorm` 每条语句执行后在请求 span 内写的 TRACE 事件，事件带语句的方言；不经 SeaORM 的 SQL 不在统计里。
 
 SQL 只记语句形状。SeaORM 交给数据库的是占位符形式的语句，绑定参数从不记录；手写 SQL 里内联的字面量按方言换成 `?`：
 

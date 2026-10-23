@@ -21,6 +21,8 @@ const REQUEST_SPAN: &str = "http.request";
 const RESPONSE_TARGET: &str = "kxed::protocol::http::trace";
 /// `kxed-plugin-seaorm` 每条语句执行后写的 TRACE 事件所在模块。
 const STATEMENT_TARGET: &str = "kxed_plugin_seaorm::query_metrics";
+/// sqlx 慢语句告警所在 target，`summary` 与 `db.statement` 两个字段带 SQL 原文。
+const SQLX_QUERY_TARGET: &str = "sqlx::query";
 
 /// 全局 subscriber 每进程只有一个，Layer 因此只能找进程内正在记录的那份缓冲：最后启动的 `InspectPlugin` 生效，它停机时清空。
 static ACTIVE: RwLock<Option<Arc<InspectedRequests>>> = RwLock::new(None);
