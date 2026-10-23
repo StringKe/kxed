@@ -1,10 +1,32 @@
 use super::service_support::{settings, settled, Host, Probe, ProbeState};
-use super::support::Fixture;
+use super::support::{until_async, Fixture};
+use fred::interfaces::LuaInterface;
 use kxed_core::plugin::{Plugin, PluginDeclaration, PluginManager, PluginResult, PluginRun};
 use kxed_task::storage::TaskStore;
-use kxed_task::{TaskOutcome, TaskPlugin, TaskService};
+use kxed_task::{TaskId, TaskOutcome, TaskPlugin, TaskService};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+fn unix_now_ms() -> i64 {
+    let since = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
+    i64::try_from(since.as_millis()).unwrap()
+}
+
+/// 元数据的 `generation` 每次领取加一，是未就绪阶段有没有领取过的因果见证。
+async fn claims(fixture: &Fixture, id: TaskId) -> u64 {
+    let key = format!("{}:task:{id}", fixture.base());
+    let metadata: String = fixture
+        .client
+        .eval(
+            "return redis.call('HGET', KEYS[1], 'm')",
+            vec![key],
+            Vec::<String>::new(),
+        )
+        .await
+        .unwrap();
+    let record: serde_json::Value = serde_json::from_str(&metadata).unwrap();
+    record["generation"].as_str().unwrap().parse().unwrap()
+}
 
 struct FailReadiness;
 impl Plugin for FailReadiness {
@@ -31,7 +53,11 @@ async fn plugin_activation_rollback_and_shutdown_own_connections_without_losing_
         .after(Duration::from_millis(300))
         .await
         .unwrap();
+    let task_due = unix_now_ms() + 300;
     original.service.shutdown().await.unwrap();
+    // 到期时刻由提交方按本机时钟写入，task_due 不早于它；存储时钟越过它再过几个领取轮询间隔，未就绪的进程仍不得领取。
+    let poll = i64::try_from(settings().storage_poll_interval().as_millis()).unwrap();
+    let claimable_at = task_due + 5 * poll;
     for fail in [true, false] {
         let mut manager = PluginManager::new();
         manager
@@ -48,8 +74,13 @@ async fn plugin_activation_rollback_and_shutdown_own_connections_without_losing_
         manager.start().await.unwrap();
         let service = manager.app_state().require::<TaskService>().unwrap();
         service.register_normal::<Probe>().unwrap();
-        tokio::time::sleep(Duration::from_millis(350)).await;
+        until_async(async || fixture.store.clock().await.unwrap() >= claimable_at).await;
         assert!(state.attempts.lock().unwrap().is_empty());
+        assert_eq!(
+            claims(&fixture, task.id()).await,
+            0,
+            "a process that is not ready claimed the Task"
+        );
         assert!(fixture
             .store
             .inspect(task.id())

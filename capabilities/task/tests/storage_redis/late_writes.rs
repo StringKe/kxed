@@ -85,7 +85,6 @@ async fn admissions_abandoned_while_redis_is_down_are_not_written_after_reconnec
     let fixture = Fixture::new().await;
     docker(&["stop", "--signal", "SIGKILL", "--timeout", "0", &container]);
     until(async || !fixture.client.is_connected()).await;
-    tokio::time::sleep(Duration::from_millis(500)).await;
     let abandoned: Vec<_> = (0..2 * fixture.config.max_connections)
         .map(|_| admission())
         .collect();

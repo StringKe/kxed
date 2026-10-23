@@ -4,7 +4,7 @@
 use super::support::{admission, until, Fixture};
 use fred::interfaces::{ClientLike, LuaInterface};
 use fred::prelude::{Builder, Config};
-use kxed_core::testing::{EVENT_LIMIT, UNTESTED_DEADLINE};
+use kxed_core::testing::{geometric_midpoint, EVENT_LIMIT, UNTESTED_DEADLINE};
 use kxed_task::storage::{Inspection, TaskAdmission, TaskStore, TaskStoreError};
 use kxed_task::TaskId;
 use std::time::Duration;
@@ -118,11 +118,15 @@ async fn a_deadline_admission_during_client_pause_is_bounded_and_converges_on_it
         .await
         .unwrap();
     let first = keyed(2);
-    let deadline = Instant::now() + PAUSE / 6;
-    let unknown = fixture.store.admit_by(first.clone(), deadline).await;
+    let started = Instant::now();
+    let unknown = fixture
+        .store
+        .admit_by(first.clone(), started + PAUSE / 6)
+        .await;
     assert_eq!(unknown, Err(TaskStoreError::CommitUnknown(first.id)));
+    // 区分「按调用方期限返回」与「等到暂停结束」：两者相差 6 倍，上界取几何中点。
     assert!(
-        Instant::now() < deadline + PAUSE / 2,
+        started.elapsed() < geometric_midpoint(PAUSE / 6, PAUSE),
         "the deadline bounds the call"
     );
     tokio::time::timeout(EVENT_LIMIT, async {

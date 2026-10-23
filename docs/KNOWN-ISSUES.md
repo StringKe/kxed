@@ -133,9 +133,6 @@ perf-smoke 的 S16 预算（取值见 [BENCH 第 3.9 节](BENCH.md#39-性能面)
 
 真实库与外部服务，按本机 sleep 等一段时间再做否定断言：
 
-- `capabilities/task/tests/storage_redis/late_writes.rs` 两个用例：重连后 3s 内放弃的接纳不落地。
-- `capabilities/task/tests/storage_redis/lifecycle.rs`：350ms 后 attempts 为空、lease 为 None。
-- `capabilities/task/tests/storage_redis/process.rs`：子进程 sleep 2s 后才写 `finished`，父进程据此断言计数为 0。
 - `crates/kxed/tests/integration/task_storage_distribution.rs`：只有调度角色的进程上 200ms 后仍为 `Queued` 且未在本地执行。
 - `crates/kxed/tests/integration/task_plugin/storage.rs`：关闭执行的进程上 50ms 后仍为 `Queued`。
 - `crates/kxed/tests/cli_command.rs`：启动档命令进程上 2.5s 后 Task 仍为 `Queued`、Cron 没有 occurrence。

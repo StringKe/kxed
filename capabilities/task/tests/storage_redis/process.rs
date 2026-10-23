@@ -27,7 +27,6 @@ async fn worker_entry() {
         while !directory.join("resume").exists() {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
-        tokio::time::sleep(Duration::from_secs(2)).await;
         host.service.shutdown().await.unwrap();
         std::fs::write(directory.join("finished"), "finished").unwrap();
         return;
@@ -39,14 +38,14 @@ async fn worker_entry() {
     while !directory.join("resume").exists() {
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
+    // 停机等全部在途 attempt 结束才返回：之后读到的完成数已包含放行后可能被继续轮询的那一次。
     host.state.gate.add_permits(1);
-    tokio::time::sleep(Duration::from_secs(2)).await;
+    host.service.shutdown().await.unwrap();
     std::fs::write(
         directory.join("finished"),
         host.state.finished.load(Ordering::Acquire).to_string(),
     )
     .unwrap();
-    host.service.shutdown().await.unwrap();
 }
 
 struct Worker(Child);
