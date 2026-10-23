@@ -8,7 +8,7 @@ use axum::extract::{Query, State};
 use axum::response::{IntoResponse, Redirect, Response};
 use kxed_core::{AppCtx, AppErr, StatusCode};
 use kxed_livecell::elements::{HtmlP, ToHtml};
-use kxed_livecell::{Html as Content, MessageArg};
+use kxed_livecell::{Html as Content, MessageArg, Viewer};
 use kxed_livecell_fly::account::{AccountError, AccountForm};
 use kxed_plugin_auth::{AuthError, AuthPrincipal};
 use kxed_plugin_session::Session;
@@ -35,17 +35,11 @@ pub(super) async fn confirm(
     let Some(viewer) = accounts.current(&session).await? else {
         return Ok(pages::sign_in_again(&accounts, target.return_to.as_deref()));
     };
-    let (id, principal) = target_principal(&accounts, &ctx, target.user.as_deref()).await?;
-    let guard = accounts.installed()?.auth.guard().clone();
-    let decided = async {
-        let identity = ctx.require_identity_of(&guard).await?;
-        ctx.can_as(&identity, ACTION, &principal).await
-    };
-    match decided.await {
-        Ok(true) if viewer.impersonator().is_none() => {}
-        Ok(_) => return Err(Failure(AccountError::Denied)),
-        Err(error) => return Ok(refused(error)),
+    let id = target_id(target.user.as_deref())?;
+    if let Some(denied) = refusal(&accounts, &ctx, &viewer, id).await {
+        return Ok(denied);
     }
+    target_principal(&ctx, id).await?;
     let found = match accounts.admin() {
         Ok(admin) => admin.find_by_id(id).await,
         Err(error) => Err(error),
@@ -78,8 +72,12 @@ pub(super) async fn submit(
     forms::PostedForm(fields): forms::PostedForm,
 ) -> Result<Response, Failure> {
     forms::verify(&session, &fields).await?;
-    super::authenticated(&accounts, &session).await?;
-    let (_, principal) = target_principal(&accounts, &ctx, fields.user.as_deref()).await?;
+    let viewer = super::authenticated(&accounts, &session).await?;
+    let id = target_id(fields.user.as_deref())?;
+    if let Some(denied) = refusal(&accounts, &ctx, &viewer, id).await {
+        return Ok(denied);
+    }
+    let principal = target_principal(&ctx, id).await?;
     let auth = &accounts.installed()?.auth;
     match auth.impersonate(&ctx, &session, principal).await {
         Ok(_) => Ok(redirect(&accounts.home(None))),
@@ -131,18 +129,44 @@ pub(super) async fn stop(
     }
 }
 
+/// 账户 id 的写法是公开的，写错不透露账户在不在；没有 Fly SeaORM 账户表的宿主读不到目标的安全戳，不给这个动作。
+fn target_id(user: Option<&str>) -> Result<i64, Failure> {
+    if !cfg!(feature = "fly-seaorm") {
+        return Err(Failure(AccountError::Denied));
+    }
+    user.and_then(kxed_livecell_fly::account::account_id)
+        .ok_or(Failure(AccountError::NotFound))
+}
+
+/// Policy 只凭账户 id 判定，放行之后才读账户表：无权的人无论 id 存在与否都得到同一个 403，不能按 404 枚举账户。
+/// `None` 是放行。
+async fn refusal(
+    accounts: &FlyAccounts,
+    ctx: &AppCtx,
+    viewer: &Viewer,
+    id: i64,
+) -> Option<Response> {
+    let guard = match accounts.installed() {
+        Ok(installed) => installed.auth.guard().clone(),
+        Err(error) => return Some(Failure(error).into_response()),
+    };
+    let principal = AuthPrincipal::new(id.to_string());
+    let decided = async {
+        let identity = ctx.require_identity_of(&guard).await?;
+        ctx.can_as(&identity, ACTION, &principal).await
+    };
+    match decided.await {
+        Ok(true) if viewer.impersonator().is_none() => None,
+        Ok(_) => Some(Failure(AccountError::Denied).into_response()),
+        Err(error) => Some(refused(error)),
+    }
+}
+
 /// 目标账户当前的安全戳从 Fly 的 SeaORM 账户表读出，模拟会话随它改密或停用而失效；停用或不存在的账户是 404。
 #[cfg(feature = "fly-seaorm")]
-async fn target_principal(
-    _accounts: &FlyAccounts,
-    ctx: &AppCtx,
-    user: Option<&str>,
-) -> Result<(i64, AuthPrincipal), Failure> {
+async fn target_principal(ctx: &AppCtx, id: i64) -> Result<AuthPrincipal, Failure> {
     use kxed_livecell_fly::seaorm::account::tables::user;
     use kxed_plugin_seaorm::sea_orm::{DatabaseConnection, EntityTrait};
-    let id = user
-        .and_then(kxed_livecell_fly::account::account_id)
-        .ok_or(AccountError::NotFound)?;
     let database = ctx
         .state::<DatabaseConnection>()
         .ok_or(AccountError::Unavailable)?;
@@ -153,18 +177,11 @@ async fn target_principal(
     let row = row
         .filter(|row| !row.disabled)
         .ok_or(AccountError::NotFound)?;
-    Ok((
-        id,
-        AuthPrincipal::new(id.to_string()).with_security_stamp(row.stamp),
-    ))
+    Ok(AuthPrincipal::new(id.to_string()).with_security_stamp(row.stamp))
 }
 
 #[cfg(not(feature = "fly-seaorm"))]
-async fn target_principal(
-    _accounts: &FlyAccounts,
-    _ctx: &AppCtx,
-    _user: Option<&str>,
-) -> Result<(i64, AuthPrincipal), Failure> {
+async fn target_principal(_ctx: &AppCtx, _id: i64) -> Result<AuthPrincipal, Failure> {
     Err(Failure(AccountError::Denied))
 }
 

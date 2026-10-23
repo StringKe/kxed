@@ -168,3 +168,30 @@ async fn a_user_the_policy_refuses_gets_403_and_stays_themselves() {
     assert_eq!(subject, actor);
     fixture.running.shutdown().await.unwrap();
 }
+
+/// Policy 先于读账户表：无权的人探测不存在的 id 与探测存在的 id 都是 403，按 404 枚举不出账户；有权的人才看到 404。
+#[tokio::test]
+async fn a_refused_user_probing_a_missing_account_gets_403_not_404() {
+    let mut fixture = Fixture::boot().await;
+    let missing = (fixture.alice + 1000).to_string();
+    let mut mallory = fixture.signed_in("mallory").await;
+    let probe = format!("/account/impersonate?user={missing}");
+    let confirm = mallory.get(&probe).await;
+    assert_eq!(confirm.status, StatusCode::FORBIDDEN, "{}", confirm.html);
+    let profile = mallory.get("/account/profile").await;
+    let fields = [("user", missing.as_str())];
+    let submitted = mallory
+        .post("/account/impersonate", &profile.csrf(), &fields)
+        .await;
+    assert_eq!(
+        submitted.status,
+        StatusCode::FORBIDDEN,
+        "{}",
+        submitted.html
+    );
+
+    let mut root = fixture.signed_in("root").await;
+    let found = root.get(&probe).await;
+    assert_eq!(found.status, StatusCode::NOT_FOUND, "{}", found.html);
+    fixture.running.shutdown().await.unwrap();
+}
