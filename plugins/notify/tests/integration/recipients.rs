@@ -2,13 +2,16 @@
 //! `Recipient::user_of(guard, subject)`，重跑只处理剩下的旧行，滚动发布期间旧进程新写的行再跑一次即可。
 
 use crate::commands::{args, run};
-use crate::support::{manual, sqlite, user, FakePush};
+use crate::support::{FakePush, manual, sqlite, user};
 use kxed_core::GuardName;
 use kxed_plugin_notify::{
-    AppCtxNotify, NotifyRelay, NotifyStore, RecipientUpdate, DEAD_LETTER_TABLE,
-    NOTIFICATIONS_TABLE, OUTBOX_TABLE,
+    AppCtxNotify, DEAD_LETTER_TABLE, NOTIFICATIONS_TABLE, NotifyRelay, NotifyStore, OUTBOX_TABLE,
+    RecipientUpdate,
 };
-use kxed_plugin_seaorm::sea_orm::{ConnectionTrait, DatabaseConnection, Statement};
+use kxed_plugin_seaorm::sea_orm::{
+    ConnectionTrait, Database, DatabaseBackend, DatabaseConnection, DatabaseTransaction, Statement,
+    TransactionTrait,
+};
 use serde_json::json;
 
 /// 旧版本写下的一行：种类 `user`，id 是裸 subject。
@@ -112,19 +115,127 @@ async fn legacy_user_rows_are_rewritten_once_and_a_rerun_picks_up_late_ones() {
         .unwrap();
     assert_eq!(late.to_json(), json!({ "updated": 1, "more": false }));
     assert_eq!(inbox.unread_count().await.unwrap(), 2);
-    assert!(run(&ctx, &update, &args(&[("guard", "User")]))
-        .await
-        .is_err());
+    assert!(
+        run(&ctx, &update, &args(&[("guard", "User")]))
+            .await
+            .is_err()
+    );
     running.shutdown().await.unwrap();
 }
 
-/// 一批改写中途被存储错误打断：此前提交的批次计入 `updated`，命令先输出条数再按错误退出，出错的那一批整批回滚；
-/// 故障排除后重跑把剩下的旧行改完，再跑没有剩余。故障由只拒绝一行改写的 SQLite trigger 注入。
 #[tokio::test]
 async fn an_update_interrupted_by_the_store_reports_its_progress_and_a_rerun_converges() {
     let db = sqlite();
+    interrupted_update_on(&db.url).await;
+}
+
+/// 注入「outbox 里 recipient_id 为 `refused` 的那一行改写失败」的故障：SQLite、PostgreSQL 与 MySQL 用 trigger 拒绝写入，
+/// TiDB 不支持 trigger，改由另一个事务锁住这一行，改写等到 `innodb_lock_wait_timeout` 后失败。
+enum Fault {
+    Trigger {
+        drop: Vec<String>,
+    },
+    RowLock {
+        held: DatabaseTransaction,
+        wait: String,
+    },
+}
+
+const REFUSE: &str = "refuse_rewrite";
+
+async fn scalar(db: &DatabaseConnection, sql: &str) -> String {
+    let statement = Statement::from_string(db.get_database_backend(), sql);
+    let row = db.query_one_raw(statement).await.unwrap().unwrap();
+    row.try_get_by_index::<String>(0).unwrap()
+}
+
+/// TiDB 上把锁等待期限缩到 2s 并返回原值；改写新开的连接才取这个值，所以要在服务启动之前调用。
+async fn shorten_lock_wait(admin: &DatabaseConnection) -> Option<String> {
+    if admin.get_database_backend() != DatabaseBackend::MySql
+        || !scalar(admin, "SELECT VERSION()").await.contains("TiDB")
+    {
+        return None;
+    }
+    let wait = scalar(
+        admin,
+        "SELECT CAST(@@global.innodb_lock_wait_timeout AS CHAR)",
+    )
+    .await;
+    admin
+        .execute_unprepared("SET GLOBAL innodb_lock_wait_timeout = 2")
+        .await
+        .unwrap();
+    Some(wait)
+}
+
+async fn inject(admin: &DatabaseConnection, url: &str, lock_wait: Option<String>) -> Fault {
+    let target = OUTBOX_TABLE;
+    let statements: Vec<String> = match admin.get_database_backend() {
+        DatabaseBackend::Sqlite => vec![format!(
+            "CREATE TRIGGER {REFUSE} BEFORE UPDATE ON {target} WHEN OLD.recipient_id = 'refused' \
+             BEGIN SELECT RAISE(ABORT, 'injected failure'); END"
+        )],
+        DatabaseBackend::Postgres => vec![
+            "CREATE OR REPLACE FUNCTION kxed_refuse_rewrite() RETURNS trigger LANGUAGE plpgsql AS $$ \
+             BEGIN IF OLD.recipient_id = 'refused' THEN RAISE EXCEPTION 'injected failure'; END IF; RETURN NEW; END $$"
+                .to_owned(),
+            format!("CREATE TRIGGER {REFUSE} BEFORE UPDATE ON {target} FOR EACH ROW EXECUTE FUNCTION kxed_refuse_rewrite()"),
+        ],
+        DatabaseBackend::MySql if lock_wait.is_none() => vec![format!(
+            "CREATE TRIGGER {REFUSE} BEFORE UPDATE ON {target} FOR EACH ROW BEGIN \
+             IF OLD.recipient_id = 'refused' THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'injected failure'; END IF; END"
+        )],
+        DatabaseBackend::MySql => return lock_row(url, lock_wait.unwrap()).await,
+        other => panic!("unsupported backend {other:?}"),
+    };
+    for statement in &statements {
+        admin.execute_unprepared(statement).await.unwrap();
+    }
+    let drop = match admin.get_database_backend() {
+        DatabaseBackend::Postgres => vec![
+            format!("DROP TRIGGER {REFUSE} ON {target}"),
+            "DROP FUNCTION kxed_refuse_rewrite()".to_owned(),
+        ],
+        _ => vec![format!("DROP TRIGGER {REFUSE}")],
+    };
+    Fault::Trigger { drop }
+}
+
+async fn lock_row(url: &str, wait: String) -> Fault {
+    let holder = Database::connect(url).await.unwrap();
+    let held = holder.begin().await.unwrap();
+    held.execute_unprepared(&format!(
+        "SELECT id FROM {OUTBOX_TABLE} WHERE recipient_id = 'refused' FOR UPDATE"
+    ))
+    .await
+    .unwrap();
+    Fault::RowLock { held, wait }
+}
+
+async fn lift(fault: Fault, admin: &DatabaseConnection) {
+    match fault {
+        Fault::Trigger { drop } => {
+            for statement in drop {
+                admin.execute_unprepared(&statement).await.unwrap();
+            }
+        }
+        Fault::RowLock { held, wait } => {
+            held.rollback().await.unwrap();
+            admin
+                .execute_unprepared(&format!("SET GLOBAL innodb_lock_wait_timeout = {wait}"))
+                .await
+                .unwrap();
+        }
+    }
+}
+
+/// 一批改写中途被存储错误打断：此前提交的批次计入 `updated`，命令先输出条数再按错误退出，出错的那一批整批回滚；
+/// 故障排除后重跑把剩下的旧行改完，再跑没有剩余。`url` 指向的库里通知的三张表必须是空的。
+pub(crate) async fn interrupted_update_on(url: &str) {
+    let admin = Database::connect(url).await.unwrap();
+    let lock_wait = shorten_lock_wait(&admin).await;
     let push = FakePush::new();
-    let mut running = manual(&db.url, &push).await;
+    let mut running = manual(url, &push).await;
     let ctx = running.app().clone();
     let store = running.require_state::<NotifyStore>().unwrap();
     let connection = running.require_state::<DatabaseConnection>().unwrap();
@@ -139,13 +250,7 @@ async fn an_update_interrupted_by_the_store_reports_its_progress_and_a_rerun_con
         ))
         .await
         .unwrap();
-    connection
-        .execute_unprepared(&format!(
-            "CREATE TRIGGER refuse_rewrite BEFORE UPDATE ON {OUTBOX_TABLE} \
-             WHEN OLD.recipient_id = 'refused' BEGIN SELECT RAISE(ABORT, 'injected failure'); END"
-        ))
-        .await
-        .unwrap();
+    let fault = inject(&admin, url, lock_wait).await;
 
     let update = ["notify", "recipient", "update"];
     let interrupted = run(&ctx, &update, &args(&[("guard", "user")]))
@@ -164,10 +269,7 @@ async fn an_update_interrupted_by_the_store_reports_its_progress_and_a_rerun_con
     let stuck = store.update_legacy_recipients(&guard, 10).await;
     assert_eq!((stuck.updated, stuck.more), (0, false));
     assert!(stuck.interrupted.is_some(), "{stuck:?}");
-    connection
-        .execute_unprepared("DROP TRIGGER refuse_rewrite")
-        .await
-        .unwrap();
+    lift(fault, &admin).await;
     let rest = store.update_legacy_recipients(&guard, 10).await;
     assert_eq!(
         rest,

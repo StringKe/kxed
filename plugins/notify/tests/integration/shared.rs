@@ -1,15 +1,16 @@
-//! 同一条主线在真实的 PostgreSQL、MySQL 或 TiDB 上：迁移往返、发送与分页、死信的重放与删除、两个 relay 分工、旧收件人改写。
+//! 同一条主线在真实的 PostgreSQL、MySQL 或 TiDB 上：迁移往返、发送与分页、死信的重放与删除、两个 relay 分工、旧收件人改写与被打断后重跑、子进程 relay 的崩溃与冻结。
 //! `KXED_TEST_NOTIFY_DATABASE_URL` 指向可丢弃的测试库，开头会回滚并重建通知的三张表。
 
-use crate::recipients::legacy;
-use crate::support::{manual, outbox_rows, serving, until_async, user, FakePush, Paid, Reply};
+use crate::processes::relays_survive_kill_and_stop_on;
+use crate::recipients::{interrupted_update_on, legacy};
+use crate::support::{FakePush, Paid, Reply, manual, outbox_rows, serving, until_async, user};
 use kxed_core::{CursorQuery, GuardName, Reject};
 use kxed_plugin_notify::{
-    AppCtxNotify, NotifyRelay, NotifyStore, RecipientUpdate, DEAD_LETTER_TABLE, MAX_REPLAY_ROWS,
-    NOTIFICATIONS_TABLE, OUTBOX_TABLE,
+    AppCtxNotify, DEAD_LETTER_TABLE, MAX_REPLAY_ROWS, NOTIFICATIONS_TABLE, NotifyRelay,
+    NotifyStore, OUTBOX_TABLE, RecipientUpdate,
 };
-use kxed_plugin_seaorm::sea_orm::DatabaseConnection;
 use kxed_plugin_seaorm::SeaOrmMigrations;
+use kxed_plugin_seaorm::sea_orm::DatabaseConnection;
 use std::collections::HashSet;
 use std::time::{Duration, SystemTime};
 
@@ -154,4 +155,10 @@ async fn shared_database_contract() {
     assert_eq!(inbox.unread_count().await.unwrap(), 1);
     drop((store, connection));
     running.shutdown().await.unwrap();
+
+    // 改写被存储错误打断后重跑，与三个子进程 relay 的 SIGKILL 与 SIGSTOP，各从空表开始。
+    reset(&url).await;
+    interrupted_update_on(&url).await;
+    reset(&url).await;
+    relays_survive_kill_and_stop_on(&url).await;
 }

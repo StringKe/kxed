@@ -1,23 +1,28 @@
-//! 真实多进程的投递合同：三个服务进程的 relay 共用一个 SQLite 文件库，父进程持续发通知，
+//! 真实多进程的投递合同：三个服务进程的 relay 共用一个数据库，父进程持续发通知，
 //! 期间 SIGKILL 一个子进程、SIGSTOP 另一个超过租约再恢复。排空后每条通知至少推送一次，没有死信。
+//! SQLite 文件库随 gate 运行，PostgreSQL、MySQL 与 TiDB 由 `shared_database_contract` 在 `notify` 轮次里运行。
 
-use crate::support::{manual, seaorm, sqlite, until_async, FakePush, Paid};
+use crate::support::{FakePush, Paid, manual, seaorm, sqlite, until_async};
+use kxed_core::Uid;
 use kxed_core::plugin::AppState;
 use kxed_core::push_spi::{InstalledUserPush, UserNotice, UserPush, UserPushFuture};
 use kxed_core::testing::PluginHarness;
-use kxed_core::Uid;
 use kxed_plugin_notify::{NotifyPlugin, NotifyStore};
 use std::collections::HashSet;
 use std::io::Write;
 use std::path::PathBuf;
 use std::process::{Child, Command};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 const DATABASE: &str = "KXED_TEST_NOTIFY_CHILD_DATABASE_URL";
 const LOG: &str = "KXED_TEST_NOTIFY_CHILD_LOG";
 const LEASE: Duration = Duration::from_secs(1);
 const PUSH_COST: Duration = Duration::from_millis(5);
+const SLOW_WRITE: Duration = Duration::from_millis(500);
+/// SQLite 的 `busy_timeout` 与连接池 `acquire_timeout` 都是 5s，一次写入最长等到这里就返回错误。
+const WRITE_LIMIT: Duration = Duration::from_secs(8);
 
 /// 每次推送向共享日志追加一行通知 id；一行一次 `write`，`O_APPEND` 下多进程不交错。
 struct FileLog(PathBuf);
@@ -76,9 +81,9 @@ fn spawn(url: &str, log: &std::path::Path) -> Child {
         .unwrap()
 }
 
-fn signal(child: &Child, name: &str) {
+fn signal(pid: u32, name: &str) {
     let status = Command::new("kill")
-        .args([name, &child.id().to_string()])
+        .args([name, &pid.to_string()])
         .status()
         .unwrap();
     assert!(status.success(), "kill {name}");
@@ -95,35 +100,63 @@ fn logged(log: &std::path::Path) -> Vec<String> {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn relays_survive_kill_and_stop() {
     let db = sqlite();
+    relays_survive_kill_and_stop_on(&db.url).await;
+}
+
+/// SIGSTOP 与 SIGCONT 由独立任务按时发出：被冻结的 relay 若正持有写锁，父进程的写入会卡住，不能让 CONT 排在这次写入之后。
+/// 冻结期间的写入要么成功，要么在 `WRITE_LIMIT` 内以 `Unavailable` 失败；冻结之外的写入必须成功。
+pub(crate) async fn relays_survive_kill_and_stop_on(url: &str) {
     let log = tempfile::tempdir().unwrap();
     let log = log.path().join("pushed.log");
-    let mut running = manual(&db.url, &FakePush::new()).await;
+    let mut running = manual(url, &FakePush::new()).await;
     let store = running.require_state::<NotifyStore>().unwrap();
-    let mut children: Vec<Child> = (0..3).map(|_| spawn(&db.url, &log)).collect();
+    let mut children: Vec<Child> = (0..3).map(|_| spawn(url, &log)).collect();
+    let frozen = Arc::new(AtomicBool::new(false));
+    let freezer = tokio::spawn({
+        let (pid, frozen) = (children[1].id(), frozen.clone());
+        async move {
+            tokio::time::sleep(LEASE * 2).await;
+            frozen.store(true, Ordering::SeqCst);
+            signal(pid, "-STOP");
+            tokio::time::sleep(LEASE * 3).await;
+            signal(pid, "-CONT");
+            frozen.store(false, Ordering::SeqCst);
+        }
+    });
     let to = crate::support::user("42");
     let mut sent = HashSet::new();
     let started = Instant::now();
-    let (mut killed, mut stopped, mut resumed) = (false, false, false);
+    let mut killed = false;
     let mut invoice = 0;
     while started.elapsed() < LEASE * 7 {
         invoice += 1;
-        sent.insert(store.notify(&to, Paid::push(invoice)).await.unwrap().id);
+        let (begun, was_frozen) = (Instant::now(), frozen.load(Ordering::SeqCst));
+        let written = store.notify(&to, Paid::push(invoice)).await;
+        let took = begun.elapsed();
+        if took > SLOW_WRITE {
+            eprintln!(
+                "write {invoice} took {took:?} at {:?} after start, frozen at begin {was_frozen}: {written:?}",
+                begun.duration_since(started)
+            );
+        }
+        assert!(took < WRITE_LIMIT, "write {invoice} took {took:?}");
+        match written {
+            Ok(sent_one) => {
+                sent.insert(sent_one.id);
+            }
+            Err(error) => assert!(
+                was_frozen || frozen.load(Ordering::SeqCst),
+                "write {invoice} failed outside the freeze: {error:?}"
+            ),
+        }
         tokio::time::sleep(PUSH_COST * 2).await;
-        let elapsed = started.elapsed();
-        if !killed && elapsed > LEASE {
+        if !killed && started.elapsed() > LEASE {
             children[0].kill().unwrap();
             children[0].wait().unwrap();
             killed = true;
         }
-        if !stopped && elapsed > LEASE * 2 {
-            signal(&children[1], "-STOP");
-            stopped = true;
-        }
-        if !resumed && elapsed > LEASE * 5 {
-            signal(&children[1], "-CONT");
-            resumed = true;
-        }
     }
+    freezer.await.unwrap();
 
     until_async("the surviving relays to drain the outbox", async || {
         store

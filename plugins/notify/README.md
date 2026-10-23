@@ -279,6 +279,8 @@ fn database() -> SeaOrmPlugin {
 | 在线连接 | 持有连接的进程内存 | relay 所在进程不需要持有收件人的连接：推送经框架按 uid 路由到持有连接的进程 |
 | 叫醒 relay 的信号 | 进程内 | 只叫醒本进程的 relay，其他进程靠轮询 |
 
+SQLite 文件库同一时刻只有一个写者：被 SIGSTOP 冻结的进程若正持有写锁，其他进程的 `notify(..)` 与结算会等到这把锁释放，等满连接的 `busy_timeout`（5s）后返回 `Unavailable`。冻结的进程恢复后写入继续，数据不丢，调用方按 `Unavailable` 重试即可；PostgreSQL、MySQL 与 TiDB 没有全库写锁，`notify` 轮次里同一个多进程用例在这三个后端上 PASS，冻结的 relay 只让它已领到的行等租约到期后由其他进程接手。
+
 租约比较用各进程的应用时钟，进程间时钟偏差要远小于 `notify.lease_duration`。`database.url` 是 SQLite 内存库时三张表只在本进程，`SeaOrmPlugin` 按进程内数据面处理，本 plugin 的命令以 69 拒绝。
 
 命令进程（`./app <command>`）不运行 relay，也没有连接：在命令里 `ctx.notify(..)` 照常写入站内信与 outbox，推送由服务进程的 relay 完成。
@@ -341,6 +343,6 @@ fn database() -> SeaOrmPlugin {
 
 ## 测试
 
-`cargo nextest run --locked -p kxed-plugin-notify --all-features` 在 SQLite 文件库上运行配置、lifecycle、发送、站内信、relay 结算、应用通道与命令的合同。在线推送由测试注入的 `InstalledUserPush` 记录并按脚本回应，应用通道由测试实现的 `NotifyChannel` 按脚本回应，`HttpChannel` 的请求由 `HttpFake` 回应。`processes::relays_survive_kill_and_stop` 是真实多进程用例：三个服务子进程的 relay 共用一个 SQLite 文件库，父进程持续发送期间 SIGKILL 一个、SIGSTOP 另一个超过三倍租约再恢复，排空后每条通知至少推送一次、没有死信。
+`cargo nextest run --locked -p kxed-plugin-notify --all-features` 在 SQLite 文件库上运行配置、lifecycle、发送、站内信、relay 结算、应用通道与命令的合同。在线推送由测试注入的 `InstalledUserPush` 记录并按脚本回应，应用通道由测试实现的 `NotifyChannel` 按脚本回应，`HttpChannel` 的请求由 `HttpFake` 回应。`processes::relays_survive_kill_and_stop` 是真实多进程用例：三个服务子进程的 relay 共用一个 SQLite 文件库，父进程持续发送期间 SIGKILL 一个、SIGSTOP 另一个超过三倍租约再恢复，排空后每条通知至少推送一次、没有死信；冻结期间父进程的写入在 8s 内成功或以 `Unavailable` 失败，冻结之外的写入必须成功。`notify` 轮次（`cargo xtask services rounds --sql <pg|mysql|tidb> --only notify`）的 `shared_database_contract` 在真实库上运行同一个多进程用例，并用后端各自的写入拒绝（pg 与 mysql 的 trigger，tidb 的行锁超时）打断一批 `notify recipient update`，断言 `interrupted`、已提交批次的 `updated`、出错批整批回滚与重跑收敛。
 
 `shared_database_contract` 标为 ignored，把同一条主线放到真实库上：`KXED_TEST_NOTIFY_DATABASE_URL` 指向可丢弃的 PostgreSQL、MySQL 或 TiDB 测试库，开头回滚并重建三张表。运行方式是 `cargo test --locked -p kxed-plugin-notify --test integration shared_database_contract -- --ignored`，或经 `cargo xtask services rounds --sql <pg|mysql|tidb> --only notify`。
