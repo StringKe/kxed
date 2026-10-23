@@ -266,6 +266,35 @@ async fn an_oversized_body_is_refused_after_execution() {
     );
 }
 
+/// 非 2xx 的超大回包截到上限，结局仍按状态码分类：500 是结果未知，不按回包过大当作已执行。
+#[tokio::test]
+async fn an_oversized_error_body_is_truncated_and_classified_by_its_status() {
+    let large = serve(Router::new().fallback(|| async {
+        (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            vec![b'x'; MAX_RESPONSE_BYTES + 1],
+        )
+    }))
+    .await;
+    let response = client(QUICK.saturating_mul(10))
+        .get(&format!("{large}/export"))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
+    assert_eq!(response.bytes().len(), MAX_RESPONSE_BYTES);
+    let error = response.error_for_status().unwrap_err();
+    assert_eq!(
+        outcome(error),
+        expected(
+            FailureClass::Indeterminate,
+            true,
+            502,
+            "http_client_server_error"
+        )
+    );
+}
+
 #[tokio::test]
 async fn an_invalid_url_is_never_sent_and_maps_to_500() {
     let error = client(QUICK).get("not a url").send().await.unwrap_err();

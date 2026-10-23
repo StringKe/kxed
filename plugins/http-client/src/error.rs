@@ -36,7 +36,7 @@ pub enum HttpClientError {
         target: String,
         response: Box<HttpResponse>,
     },
-    /// 回包超过 [`MAX_RESPONSE_BYTES`](crate::MAX_RESPONSE_BYTES)。
+    /// 2xx 回包超过 [`MAX_RESPONSE_BYTES`](crate::MAX_RESPONSE_BYTES)；其余状态的回包截到上限，按状态码分类。
     #[error("outbound request {target} returned more than {limit} bytes")]
     TooLarge { target: String, limit: usize },
     /// 回包不是期望的 JSON 结构。

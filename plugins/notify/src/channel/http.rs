@@ -25,7 +25,8 @@ impl NotifyChannel for HttpChannel {
         dependencies.require_capability::<HttpClientCapability>();
     }
 
-    /// 没有跟随的 3xx 也不算送达，与 4xx 一样进死信。
+    /// 2xx 即送达，不看回包内容：超过 `MAX_RESPONSE_BYTES` 的 2xx 回包同样算送达，进死信后重放会换幂等键重复投递。
+    /// 没有跟随的 3xx 不算送达，与 4xx 一样进死信。
     async fn deliver(
         &self,
         ctx: &AppCtx,
@@ -36,12 +37,15 @@ impl NotifyChannel for HttpChannel {
             target: "POST".to_owned(),
             reason: "HttpClientPlugin is not registered".to_owned(),
         })?;
-        client
+        let sent = client
             .post(&self.url)
             .header("idempotency-key", &delivery.outbox_id.to_string())
             .json(&delivery.body)
             .receive_text()
-            .await?;
-        Ok(())
+            .await;
+        match sent {
+            Ok(_) | Err(HttpClientError::TooLarge { .. }) => Ok(()),
+            Err(error) => Err(error),
+        }
     }
 }

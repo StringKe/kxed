@@ -202,7 +202,7 @@ fn notify_plugin() -> NotifyPlugin {
 
 通道名是 1 到 32 字节的 `[a-z0-9_.-]`，不能是 `push`、`database` 或已登记的名字，违反时 `config check` 预检与启动都以配置错误失败。`via` 选了本进程没有登记的名字时 `notify` 返回 `InvalidRequest`，什么都不写。收件人可以是任何种类，`Recipient::entity` 也可以选应用通道。通道依赖别的 plugin 时覆写 `NotifyChannel::declare` 声明，缺少时启动失败。
 
-`HttpChannel::post_json(url)`（`http` feature）把 `to_channel` 的返回值原样 POST 到 `url`，带 `Idempotency-Key: <outbox_id>`，适合 Slack、飞书这类 incoming webhook 和应用自己的投递服务。请求经 `HttpClientPlugin` 发出，期限取 `http_client.timeout` 与本轮截止中较早的，`http_client.only_public_targets` 与测试的 `HttpFake` 照常生效；它声明依赖 `HttpClientCapability`，没有注册 `HttpClientPlugin` 时启动失败。上游 2xx 算送达；5xx、429、408、建连失败与超时退避重试；其余 4xx 与没有跟随的 3xx 进死信。原因里的 URL 只保留 host 与像词的路径段，令牌段只记长度。
+`HttpChannel::post_json(url)`（`http` feature）把 `to_channel` 的返回值原样 POST 到 `url`，带 `Idempotency-Key: <outbox_id>`，适合 Slack、飞书这类 incoming webhook 和应用自己的投递服务。请求经 `HttpClientPlugin` 发出，期限取 `http_client.timeout` 与本轮截止中较早的，`http_client.only_public_targets` 与测试的 `HttpFake` 照常生效；它声明依赖 `HttpClientCapability`，没有注册 `HttpClientPlugin` 时启动失败。上游 2xx 算送达，不看回包内容，超过 `MAX_RESPONSE_BYTES` 或不是文本的回包同样算送达；5xx、429、408、建连失败与超时退避重试；其余 4xx 与没有跟随的 3xx 进死信。原因里的 URL 只保留 host 与像词的路径段，令牌段只记长度。
 
 ## 迁移
 

@@ -31,6 +31,7 @@ impl HttpResponse {
 
     /// 读入的字节先从进程预算 `budget` 取得，读完归还；声明了长度的回包一次取足，没声明的按到达的块逐块取。
     /// 预算在 `deadline` 前等不到是 `Timeout`，同时等预算的回包因此不会互相卡住超过这次尝试的期限。
+    /// 只有 2xx 超过上限是 `TooLarge`（对方已执行完）；其余状态截到上限，结局仍按状态码分类。
     pub(crate) async fn read(
         mut response: reqwest::Response,
         target: &str,
@@ -41,11 +42,15 @@ impl HttpResponse {
             target: target.to_owned(),
             limit: MAX_RESPONSE_BYTES,
         };
+        let truncates = !response.status().is_success();
         let declared = response.content_length();
-        if declared.is_some_and(|length| length > MAX_RESPONSE_BYTES as u64) {
+        if !truncates && declared.is_some_and(|length| length > MAX_RESPONSE_BYTES as u64) {
             return Err(too_large());
         }
-        let declared = declared.map_or(0, |length| length as usize);
+        let declared = declared.map_or(0, |length| {
+            usize::try_from(length)
+                .map_or(MAX_RESPONSE_BYTES, |length| length.min(MAX_RESPONSE_BYTES))
+        });
         let mut held = reserve(budget, declared, deadline, target).await?;
         // 声明的长度已确认不超过上限，按它一次分配，读大回包时不反复扩容。
         let mut body = BytesMut::with_capacity(declared);
@@ -58,15 +63,23 @@ impl HttpResponse {
                     HttpClientError::Transfer { target }
                 }
             })?;
-            let Some(chunk) = chunk else { break };
-            if body.len() + chunk.len() > MAX_RESPONSE_BYTES {
-                return Err(too_large());
+            let Some(mut chunk) = chunk else { break };
+            let room = MAX_RESPONSE_BYTES - body.len();
+            let full = chunk.len() > room;
+            if full {
+                if !truncates {
+                    return Err(too_large());
+                }
+                chunk.truncate(room);
             }
             let beyond = (body.len() + chunk.len()).saturating_sub(held.num_permits());
             if beyond > 0 {
                 held.merge(reserve(budget, beyond, deadline, target).await?);
             }
             body.extend_from_slice(&chunk);
+            if full {
+                break;
+            }
         }
         let status = response.status();
         let headers = std::mem::take(response.headers_mut());

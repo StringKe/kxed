@@ -1168,6 +1168,7 @@
 
 ### 修复
 
+- 出站 HTTP 回包超过 `MAX_RESPONSE_BYTES` 时只有 2xx 返回 `HttpClientError::TooLarge`，其余状态的回包截到上限，结局按状态码分类：上游 500 带超大错误页时是 `Indeterminate`，不再按「已执行的坏回包」`Settled`。notify 的 `HttpChannel` 在 2xx 时不看回包即算送达，超大回包不再进死信，也就不会在死信重放时换幂等键重复投递。见 [http-client README 的失败分类](plugins/http-client/README.md#失败分类与状态码) 与 [Notify 的应用通道](plugins/notify/README.md#应用通道)。
 - Security 共享限流的 Redis GCRA 不再被计数服务器的墙钟后跳锁住：理论到达时刻领先 Redis `TIME` 超过 `burst` 个发放间隔的 key 当场改写为刚用满，最多再锁一个发放间隔，此前要等满后跳的幅度；key 上读不出有限数字的值（误写的文本、`inf`、`nan`、其他类型）按空 key 计数并在放行时覆盖写回，此前脚本报错，该来源一直 503 到 key 过期。HTTP 分档与 handler `RateLimiter` 的两段脚本同样处理，见 [Security 集群共享限流](plugins/security/README.md#集群共享限流)。
 - Fly 列表挂在根路径时，无权行与结果页的「Return to your account」出口改为整页跳转：账户页是 host 的 HTTP 页面，原来带 `data-livecell-navigate` 的站内导航找不到它，点击后停在原页。见 [FLY 的 Resource 与页面](docs/FLY.md#resource-与页面)。
 - SDUI `Card` 只写 `extra` 不写标题时，extra 不再落在头部左侧：`.kxed-card-extra` 带 `margin-inline-start: auto`，贴头部行尾的内边距，从右到左书写时贴左端。见 [SDUI 的 Card](docs/SDUI.md#card)。

@@ -1,14 +1,19 @@
-//! `HttpChannel::post_json`：经 `HttpClientPlugin` 把通道正文 POST 到固定 URL，上游 5xx 退避重试、4xx 进死信。
+//! `HttpChannel::post_json`：经 `HttpClientPlugin` 把通道正文 POST 到固定 URL，2xx 不看回包即送达，上游 5xx 退避重试、4xx 进死信。
 
 use crate::support::{manual_with, seaorm, sqlite, until_async, user, FakePush};
 use kxed_core::testing::PluginHarness;
-use kxed_plugin_http_client::{FakeResponse, HttpClientPlugin, HttpFake, Method};
+use kxed_plugin_http_client::{
+    FakeResponse, HttpClientPlugin, HttpFake, Method, MAX_RESPONSE_BYTES,
+};
 use kxed_plugin_notify::{
     Channels, HttpChannel, Notification, NotifyPlugin, NotifyRelay, NotifyStore, Recipient,
+    RelayReport,
 };
 use serde_json::{json, Value};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::{TcpListener, TcpStream};
 
 /// 路径里的令牌段在错误与死信原因里只记长度。
 const HOOK: &str = "https://hooks.example.com/services/T01/aB3xK9qLm2Zt7Wv5Ns8Rc4Yd";
@@ -42,16 +47,106 @@ fn webhook(statuses: &'static [u16]) -> HttpFake {
     })
 }
 
-fn harness(url: &str, fake: &HttpFake) -> PluginHarness {
+fn channel_harness(url: &str, hook: &str) -> PluginHarness {
     PluginHarness::new()
         .config_override("database.url", url)
         .config_override("notify.poll_interval", "10ms")
         .config_override("notify.max_backoff", "20ms")
         .state(FakePush::new().installed())
-        .state(fake.clone())
         .plugin(seaorm())
         .plugin(HttpClientPlugin::new())
-        .plugin(NotifyPlugin::new().with_channel("slack", HttpChannel::post_json(HOOK)))
+        .plugin(NotifyPlugin::new().with_channel("slack", HttpChannel::post_json(hook)))
+}
+
+fn harness(url: &str, fake: &HttpFake) -> PluginHarness {
+    channel_harness(url, HOOK).state(fake.clone())
+}
+
+fn response(status: &str, body: &[u8]) -> Vec<u8> {
+    let head = format!(
+        "HTTP/1.1 {status}\r\ncontent-length: {}\r\nconnection: close\r\n\r\n",
+        body.len()
+    );
+    [head.as_bytes(), body].concat()
+}
+
+/// 本机上游：每个连接读完请求后写出 `reply` 并关闭，返回 webhook URL 与收到的请求数。`HttpFake` 不经过回包读取，造不出超大回包。
+async fn upstream(reply: Vec<u8>) -> (String, Arc<AtomicUsize>) {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}/hook", listener.local_addr().unwrap());
+    let hits = Arc::new(AtomicUsize::new(0));
+    let counter = hits.clone();
+    let reply = Arc::new(reply);
+    tokio::spawn(async move {
+        loop {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            counter.fetch_add(1, Ordering::SeqCst);
+            let reply = reply.clone();
+            tokio::spawn(async move {
+                read_request(&mut socket).await;
+                // 客户端读到上限或看到声明的长度超限就断开，写不完是预期结局。
+                socket.write_all(&reply).await.ok();
+                socket.shutdown().await.ok();
+            });
+        }
+    });
+    (url, hits)
+}
+
+async fn read_request(socket: &mut TcpStream) {
+    let mut request = Vec::new();
+    let mut chunk = [0u8; 4096];
+    loop {
+        let read = socket.read(&mut chunk).await.unwrap();
+        assert!(read > 0, "the client hung up before sending the request");
+        request.extend_from_slice(&chunk[..read]);
+        let Some(end) = request.windows(4).position(|window| window == b"\r\n\r\n") else {
+            continue;
+        };
+        let head = String::from_utf8_lossy(&request[..end]).to_ascii_lowercase();
+        let length: usize = head
+            .lines()
+            .find_map(|line| line.strip_prefix("content-length:"))
+            .map_or(0, |value| value.trim().parse().unwrap());
+        if request.len() >= end + 4 + length {
+            return;
+        }
+    }
+}
+
+async fn first_round(hook: &str) -> (RelayReport, usize) {
+    let db = sqlite();
+    let mut running = manual_with(channel_harness(&db.url, hook)).await;
+    let store = running.require_state::<NotifyStore>().unwrap();
+    let relay = running.require_state::<NotifyRelay>().unwrap();
+    store
+        .notify(&user("42"), Deployed { version: "1.3.0" })
+        .await
+        .unwrap();
+    let report = relay.run_once(&running.app_state()).await.unwrap();
+    let letters = store.dead_letters(Some("slack"), None, 10).await.unwrap();
+    running.shutdown().await.unwrap();
+    (report, letters.len())
+}
+
+/// 2xx 即送达，不看回包：超过 `MAX_RESPONSE_BYTES` 与不是 UTF-8 的回包都记为送达，只发一次，没有死信。
+#[tokio::test]
+async fn a_success_status_is_delivered_whatever_the_body() {
+    for body in [vec![0u8; MAX_RESPONSE_BYTES + 1], vec![0xff, 0xfe, 0x80]] {
+        let (hook, hits) = upstream(response("200 OK", &body)).await;
+        let (report, letters) = first_round(&hook).await;
+        assert_eq!((report.delivered, letters), (1, 0), "{} bytes", body.len());
+        assert_eq!(hits.load(Ordering::SeqCst), 1);
+    }
+}
+
+/// 非 2xx 的超大回包仍按状态分类：500 退避重试，不按回包过大进死信。
+#[tokio::test]
+async fn an_oversized_error_body_is_retried_by_its_status() {
+    let body = vec![0u8; MAX_RESPONSE_BYTES + 1];
+    let (hook, _) = upstream(response("500 Internal Server Error", &body)).await;
+    let (report, letters) = first_round(&hook).await;
+    assert_eq!((report.retried, report.dead_lettered, letters), (1, 0, 0));
 }
 
 #[tokio::test]

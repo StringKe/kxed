@@ -60,7 +60,7 @@ async fn charge(ctx: AppCtx, order_id: &str) -> Result<String, AppErr> {
 }
 ```
 
-回包整读进内存，上限是 `MAX_RESPONSE_BYTES`（16 MiB），超过时返回 `HttpClientError::TooLarge`；更大的文件让对方写进对象存储，或用签名 URL 直传，不经过本进程。
+回包整读进内存，上限是 `MAX_RESPONSE_BYTES`（16 MiB）。2xx 回包超过上限时返回 `HttpClientError::TooLarge`；其余状态的回包截到上限，结局照常按状态码分类；更大的文件让对方写进对象存储，或用签名 URL 直传，不经过本进程。
 
 本进程同时在途的出站请求不超过 `http_client.max_in_flight`（缺省 128），正在读入的回包字节合计不超过 `http_client.max_in_flight_response_bytes`（缺省 256MiB，至少是单个回包上限 16MiB）。声明了 `Content-Length` 的回包在读正文前一次取足预算，没声明的按到达的块逐块取，读完归还；预算在本次尝试的期限内等不到时返回 `HttpClientError::Timeout`（504 `http_client_timeout`，请求已发出，按 `Indeterminate` 处理）。读完的回包交给调用方后不再计入，handler 长时间持有大回包时内存按应用自己的持有量估算。名额占满时后来的请求在本次尝试的期限内排队，等不到返回 `HttpClientError::Busy`，请求没有发出，按 `NotExecuted` 重试或转 503。名额在回包读完后归还，重试之间的退避不占名额。上限按进程计，N>1 时每个进程各有一份，集群总在途数是进程数乘以它。
 

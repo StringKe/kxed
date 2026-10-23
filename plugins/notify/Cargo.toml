@@ -30,7 +30,7 @@ kxed-core = { workspace = true, features = ["testing"] }
 kxed-plugin-http-client = { workspace = true, features = ["testing"] }
 kxed-plugin-seaorm = { workspace = true, features = ["sqlite", "postgres", "mysql"] }
 tempfile = { workspace = true, default-features = true }
-tokio = { workspace = true, default-features = true, features = ["macros", "rt-multi-thread", "time"] }
+tokio = { workspace = true, default-features = true, features = ["io-util", "macros", "net", "rt-multi-thread", "time"] }
 
 [package.metadata.docs.rs]
 all-features = true
