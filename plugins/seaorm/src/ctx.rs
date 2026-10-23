@@ -13,6 +13,7 @@ pub trait AppCtxDatabase {
 
     /// 只读查询用的连接池：配了 `database.read_connection` 时是那个具名连接，否则是主库；
     /// 同一个 HTTP 请求里调用过 `ctx.db()`（含 `ctx.transaction`）之后回到主库，不在请求里时不回。
+    /// `ctx.after_response` 的闭包在请求结束后的新任务里运行，不沿用这个回主库标记，要读本请求刚写入的行时用 `ctx.db()`。
     fn read_db(&self) -> Result<Arc<DatabaseConnection>, AppErr>;
 
     /// 启动时检测到的主库方言；TiDB 与 MySQL 同协议，只有这里能区分。

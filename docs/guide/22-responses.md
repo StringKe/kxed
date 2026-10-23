@@ -104,7 +104,7 @@ handler 仍然每次执行并序列化，304 省的是传输与客户端解析�
 
 `ctx.after_response(|ctx| async move { .. })?` 对应 Laravel 的 `defer`：响应 body 写完（或客户端断开）之后，本进程按登记顺序调用这个请求登记的闭包。闭包返回 `Err` 时框架写一条 warn 日志，带 status 与 code，不带 message；panic 计入 handler panic。
 
-闭包收到一个新的 `ctx`，request id、登录身份与客户端 IP 与本请求相同。请求在响应写完时已经结束，handler 的 `ctx` 随之取消，所以闭包里的查库与出站调用要用这个新 `ctx`：它不随请求取消，期限是这个任务开始执行的时刻加 `server.http.handler_timeout`。
+闭包收到一个新的 `ctx`，request id、登录身份与客户端 IP 与本请求相同。请求在响应写完时已经结束，handler 的 `ctx` 随之取消，所以闭包里的查库与出站调用要用这个新 `ctx`：它不随请求取消，期限是这个任务开始执行的时刻加 `server.http.handler_timeout`。其他按请求记下的状态不沿用：配了 `database.read_connection` 时，handler 里调用过 `ctx.db()` 之后同一请求的 `ctx.read_db()` 回到主库，闭包里的 `ctx.read_db()` 却仍是只读副本，可能读不到本请求刚写入的行，这时改用 `ctx.db()`。
 
 响应是 5xx、handler 超时或 panic 时，登记的 future 被丢弃，不执行；4xx 照常执行。每个请求至多登记 16 个，第 17 个返回 500 `http_after_response_exceeded`。只有 HTTP handler 能登记：Task、Cron、Event 订阅与 WebSocket 连接上的上下文，以及响应已经产生之后的调用，返回 500 `http_after_response_unsupported`。
 
