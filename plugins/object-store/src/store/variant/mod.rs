@@ -96,7 +96,7 @@ impl ObjectStoreClient {
         if size > decode::MAX_SOURCE_BYTES {
             return Err(ObjectStoreError::InvalidImage);
         }
-        let mut held = self
+        let held = self
             .read_budget
             .reserve(size + decode::decoder_alloc(size), self.timeout)
             .await?;
@@ -117,9 +117,9 @@ impl ObjectStoreClient {
             + decode::decoder_alloc(source_bytes)
             + 2 * probe.decoded_bytes
             + 3 * output;
-        self.read_budget
-            .grow(&mut held, needed, self.timeout)
-            .await?;
+        // 先归还探测用的额度再一次取足：持着它等补足时，并发的几张大图各占一段、互相等到超时。
+        drop(held);
+        let held = self.read_budget.reserve(needed, self.timeout).await?;
         let spec = *spec;
         let encoded = self
             .blocking(move || {

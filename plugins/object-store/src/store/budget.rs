@@ -68,21 +68,6 @@ impl BufferBudget {
         self.acquire(self.cost(len), timeout).await
     }
 
-    /// 把已持有的额度补到 `len` 字节（同样按整个额度封顶），`timeout` 内等不到返回 `Busy`；持有的部分不先归还。
-    pub(super) async fn grow(
-        &self,
-        permit: &mut OwnedSemaphorePermit,
-        len: u64,
-        timeout: Duration,
-    ) -> Result<(), ObjectStoreError> {
-        let held = u32::try_from(permit.num_permits()).unwrap_or(u32::MAX);
-        let wanted = self.cost(len);
-        if wanted > held {
-            permit.merge(self.acquire(wanted - held, timeout).await?);
-        }
-        Ok(())
-    }
-
     async fn acquire(
         &self,
         permits: u32,

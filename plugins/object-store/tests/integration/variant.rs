@@ -178,6 +178,35 @@ async fn non_images_broken_images_and_decompression_bombs_are_unprocessable() {
     running.shutdown().await.unwrap();
 }
 
+/// 两张原图同时生成变体：探测各占约 4 MiB，解码要的额度单张放得下、两张合计超过 9 MiB 预算。两者都成功而不是一张等到 `timeout` 得到 `Busy`，
+/// 之后额度全部归还，下载照常拿到额度。
+#[tokio::test]
+async fn concurrent_large_variants_do_not_wait_on_each_other() {
+    let (mut running, stores) = published(9 * MIB as u64).await;
+    let (first, second) = (Path::from("photos/a"), Path::from("photos/b"));
+    for source in [&first, &second] {
+        let png = DynamicImage::ImageRgba8(RgbaImage::new(600, 600));
+        let mut out = Cursor::new(Vec::new());
+        png.write_to(&mut out, ImageFormat::Png).unwrap();
+        stores.put(source, out.into_inner()).await.unwrap();
+    }
+    let video = Path::from("exports/clip.mp4");
+    stores.put(&video, vec![7u8; 64 * 1024]).await.unwrap();
+    let spec = VariantSpec::png(8, 8);
+    let (a, b) = tokio::join!(
+        stores.variant(&first, &spec),
+        stores.variant(&second, &spec)
+    );
+    a.unwrap();
+    b.unwrap();
+    let download = stores
+        .download(&video, "clip.mp4", &HeaderMap::new())
+        .await
+        .unwrap();
+    assert_eq!(download.status(), StatusCode::OK);
+    running.shutdown().await.unwrap();
+}
+
 /// 一个下载占满整个读缓冲额度时，变体在等额度的 `timeout` 内拿不到，返回 `Busy`；下载结束后照常生成。
 #[tokio::test]
 async fn decoding_waits_for_the_read_buffer_budget() {
