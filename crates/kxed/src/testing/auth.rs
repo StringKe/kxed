@@ -1,5 +1,4 @@
 use super::{TestApp, TestClient};
-use crate::AppCtx;
 use kxed_core::ExposeSecret;
 use kxed_plugin_auth::{AuthGuards, AuthPrincipal, LoginOptions};
 use std::net::IpAddr;
@@ -75,8 +74,7 @@ impl TestApp {
     ))]
     pub async fn create_account(&self, username: &str, password: &str) -> AuthPrincipal {
         use kxed_plugin_auth::AppCtxAuth;
-        let ctx = AsRef::<AppCtx>::as_ref(&self.running);
-        let accounts = ctx.accounts().unwrap_or_else(|error| {
+        let accounts = self.running.app().accounts().unwrap_or_else(|error| {
             panic!("create_account needs AuthPlugin::new().with_accounts(): {error}")
         });
         accounts
@@ -86,7 +84,8 @@ impl TestApp {
     }
 
     fn guards(&self) -> std::sync::Arc<AuthGuards> {
-        AsRef::<AppCtx>::as_ref(&self.running)
+        self.running
+            .app()
             .state::<AuthGuards>()
             .expect("acting_as needs AuthPlugin registered on the App")
     }

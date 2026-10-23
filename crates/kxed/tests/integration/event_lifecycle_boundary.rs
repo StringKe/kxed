@@ -1,4 +1,3 @@
-use kxed::app::AppCtxAccess as _;
 use kxed::error::Reject;
 use kxed::event::AppCtxEvent as _;
 use kxed::plugin::{Plugin, PluginResult, PluginRun, PluginStop};

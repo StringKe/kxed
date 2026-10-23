@@ -46,7 +46,7 @@ fn signup_is_anonymous_signs_in_and_rate_limited_and_invite_needs_a_full_sign_in
     let loader = loader(directory.path());
     runtime().block_on(async {
         let app = TestApp::start(build_app(loader).unwrap()).await.unwrap();
-        let ctx = AsRef::<AppCtx>::as_ref(&*app).clone();
+        let ctx = app.app().clone();
         let accounts = ctx.fly_accounts().unwrap();
         seed::demo_accounts(accounts.admin().unwrap(), PASSWORD)
             .await
@@ -138,7 +138,7 @@ fn json_login_issues_a_token_directly_or_after_the_totp_step() {
     let loader = loader(directory.path());
     runtime().block_on(async {
         let app = TestApp::start(build_app(loader).unwrap()).await.unwrap();
-        let ctx = AsRef::<AppCtx>::as_ref(&*app).clone();
+        let ctx = app.app().clone();
         let accounts = ctx.fly_accounts().unwrap();
         seed::demo_accounts(accounts.admin().unwrap(), PASSWORD)
             .await

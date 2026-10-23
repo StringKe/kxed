@@ -10,10 +10,10 @@ mod text;
 
 use crate::outbound::CONNECTION_OUTBOUND_FAIR_SHARE;
 use crate::topic::TopicFanout;
-use crate::{App, AppCtx, AppErr};
+use crate::{App, AppErr};
 use bytes::Bytes;
 use futures_util::future::BoxFuture;
-use kxed_core::{ChannelCtx, Ws};
+use kxed_core::{AppCtxAccess as _, ChannelCtx, Ws};
 use kxed_fabric::ConnId;
 use kxed_presence::{PresenceDiff, PresenceRuntime, TopicPresenceListener, MAX_TOPIC_MEMBERS};
 use resync::{Resync, States};
@@ -70,7 +70,7 @@ pub(super) async fn subscribe(ws: &Ws, topic: &str) -> Result<(), AppErr> {
 
 /// 带身份的连接按 `Identity::uid` 登记为成员，再把当前全量发给这条连接；匿名连接只旁观，不登记。
 async fn subscribed(ws: &Ws, topic: &str) -> Result<(), AppErr> {
-    let ctx: &AppCtx = ws.as_ref();
+    let ctx = ws.app();
     let runtime = crate::context::operational_runtime(ctx)?;
     if let (Some(identity), Some(conn)) = (ws.identity(), ws.connection_id()) {
         let info = match ctx.state::<PresenceInfo>() {

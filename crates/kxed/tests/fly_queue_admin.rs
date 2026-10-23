@@ -40,7 +40,7 @@ async fn the_published_queue_admin_drives_the_task_storage() {
     let app = TestApp::start(App::new().config(storage(directory.path())))
         .await
         .expect("start");
-    let ctx: &AppCtx = app.as_ref();
+    let ctx = app.app();
     for order in [1, 2] {
         let handle = ctx.submit(Declined { order }).await.expect("admit");
         let settled = tokio::time::timeout(EVENT_LIMIT, handle.output()).await;

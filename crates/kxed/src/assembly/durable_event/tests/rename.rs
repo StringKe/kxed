@@ -115,7 +115,7 @@ async fn stored_records_under_an_old_name_run_and_unknown_names_retry_before_dea
         .start()
         .await
         .expect("start");
-    let app: &AppCtx = running.as_ref();
+    let app = running.app();
     let retry = RetryPolicy::exponential(3, Duration::from_millis(1)).idempotent();
 
     let old = app

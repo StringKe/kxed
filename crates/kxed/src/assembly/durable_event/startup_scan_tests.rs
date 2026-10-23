@@ -3,7 +3,7 @@
 use super::startup_scan::{candidate, in_flight, scan, unresolvable};
 use super::task::{DurableDeliveryError, DurableEventDelivery, AFTER_COMMIT, DURABLE_EVENT_NAME};
 use super::tests::keyed::runtime;
-use crate::{event, on, App, AppCtx, AppErr};
+use crate::{event, on, App, AppErr};
 use kxed_core::testing::EVENT_LIMIT;
 use kxed_event::Event;
 use kxed_task::{
@@ -99,7 +99,7 @@ async fn dead_letters_of_undeclared_subscribers_are_grouped() {
         .start()
         .await
         .expect("start");
-    let app: &AppCtx = running.as_ref();
+    let app = running.app();
     let retry = RetryPolicy::exponential(3, Duration::from_millis(1)).idempotent();
     for (key, handler) in [
         ("scan-gone-1", "app::gone::on_scanned"),
@@ -169,7 +169,7 @@ async fn in_flight_records_of_undeclared_subscribers_are_grouped() {
         .start()
         .await
         .expect("start");
-    let app: &AppCtx = running.as_ref();
+    let app = running.app();
     for handler in [
         "app::renamed::on_scanned",
         "app::renamed::on_scanned",

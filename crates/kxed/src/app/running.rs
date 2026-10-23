@@ -8,7 +8,7 @@ use std::time::Instant;
 
 const FABRIC_FAILURE_SOURCE: &str = "fabric";
 
-/// `App::start` 返回的运行中进程：`state`、`require_state` 与 `config` 经 prelude 的 `AppCtxAccess` 读到与 handler 相同的值。
+/// `App::start` 返回的运行中进程：`app()` 是固有方法，`state`、`require_state` 与 `config` 经 prelude 的 `AppCtxAccess` 读到与 handler 相同的值。
 pub struct Running {
     pub http: SocketAddr,
     pub ws: Option<SocketAddr>,
@@ -21,6 +21,11 @@ pub struct Running {
 }
 
 impl Running {
+    /// 没有 request scope 的应用上下文，与后台任务拿到的相同。
+    pub fn app(&self) -> &AppCtx {
+        &self.app
+    }
+
     pub fn http_addr(&self) -> SocketAddr {
         self.http
     }

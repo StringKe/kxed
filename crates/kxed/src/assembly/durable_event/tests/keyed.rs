@@ -70,7 +70,7 @@ async fn a_repeated_caller_key_is_delivered_once_with_a_stable_delivery_key() {
         .start()
         .await
         .expect("start");
-    let app: &AppCtx = running.as_ref();
+    let app = running.app();
     let order = IdempotencyKey::new("order-1").expect("key");
 
     let mut admitted = Vec::new();

@@ -63,7 +63,7 @@ async fn the_published_source_reads_and_marks_only_the_viewers_inbox() {
         .plugin(SeaOrmPlugin::new().migrate::<Migrator>(MigrationLock::new("app.migrations")))
         .plugin(NotifyPlugin::new());
     let app = TestApp::start(app).await.expect("start");
-    let ctx: &AppCtx = app.as_ref();
+    let ctx = app.app();
     let alice = Uid::of("user", "alice");
     for order in [1, 2, 3] {
         ctx.notify(&alice, Shipped { order })

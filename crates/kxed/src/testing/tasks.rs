@@ -1,6 +1,5 @@
 use super::record::decoded;
 use super::{TestApp, EVENT_LIMIT};
-use crate::AppCtx;
 use kxed_task::testing::{decode_input, Submitted};
 use kxed_task::{Exclusive, TaskOutcome, TaskPriority, TaskService, TaskSpec, Unique};
 use std::fmt::Write as _;
@@ -81,7 +80,8 @@ impl TestApp {
     }
 
     fn task_service(&self) -> Arc<TaskService> {
-        AsRef::<AppCtx>::as_ref(&self.running)
+        self.running
+            .app()
             .state::<TaskService>()
             .expect("the default assembly installs TaskService")
     }

@@ -5,8 +5,8 @@
 use super::frames::Reply;
 use crate::presence::AppCtxPush;
 use crate::topic::ChannelRules;
-use crate::{AppCtx, AppErr};
-use kxed_core::Ws;
+use crate::AppErr;
+use kxed_core::{AppCtxAccess as _, Ws};
 use parking_lot::Mutex;
 use serde_json::Value;
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -89,7 +89,7 @@ pub(super) async fn forward(
     if !topics.contains(&topic) {
         return Some(denied(topic, event, 403, "channel_not_subscribed"));
     }
-    let ctx: &AppCtx = ws.as_ref();
+    let ctx = ws.app();
     let rules = ctx.state::<ChannelRules>();
     let topic_rate = ctx.state::<WhisperTopicRate>();
     let (Some(rules), Some(topic_rate)) = (rules, topic_rate) else {

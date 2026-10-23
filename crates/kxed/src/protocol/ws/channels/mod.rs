@@ -13,12 +13,12 @@ pub(crate) use presence::PresenceFrames;
 pub(crate) use frames::fuzz_request;
 
 use crate::protocol::http::revalidation::{idle_ticks, Credential};
-use crate::{AppCtx, AppErr};
+use crate::AppErr;
 use axum::http::{header, StatusCode};
 use axum::response::IntoResponse;
 use frames::{Reply, Request};
 use futures_util::future::BoxFuture;
-use kxed_core::{Reject, Ws};
+use kxed_core::{AppCtxAccess as _, Reject, Ws};
 use std::collections::HashSet;
 use whisper::WhisperRate;
 
@@ -48,7 +48,7 @@ async fn serve(mut ws: Ws) -> Result<(), AppErr> {
     if let Some(identity) = ws.identity() {
         ws.bind(identity.uid())?;
     }
-    let mut credential = Credential::of(AsRef::<AppCtx>::as_ref(&ws));
+    let mut credential = Credential::of(ws.app());
     let mut idle = idle_ticks(credential.as_ref());
     let mut topics = HashSet::new();
     let mut whispers = WhisperRate::default();

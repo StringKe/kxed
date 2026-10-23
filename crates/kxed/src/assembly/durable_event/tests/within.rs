@@ -2,7 +2,7 @@
 
 use super::keyed::runtime;
 use crate::ctx::AppCtxEvent;
-use crate::{event, on, App, AppCtx, AppErr};
+use crate::{event, on, App, AppErr};
 use kxed_core::testing::EVENT_LIMIT;
 use kxed_task::storage::BeginWrite as _;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -86,7 +86,7 @@ async fn a_key_repeated_inside_one_transaction_is_admitted_once() {
         .start()
         .await
         .expect("start");
-    let app: &AppCtx = running.as_ref();
+    let app = running.app();
     let url = format!("sqlite://{}?mode=rwc", db.display());
     let mut connection = sea_orm::Database::connect(url).await.expect("connect");
     let reads = task_reads(&mut connection);

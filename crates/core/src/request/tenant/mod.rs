@@ -5,7 +5,7 @@ mod route;
 pub use route::{tenant_route, TenantRoute, TenantRouteService};
 
 use super::{Identity, IdentityError, RequestContext, TaskIdentity};
-use crate::{AppCtx, AppErr, ChannelCtx, Ws};
+use crate::{AppCtx, AppCtxAccess as _, AppErr, ChannelCtx, Ws};
 use axum::extract::FromRequestParts;
 use axum::http::{request::Parts, StatusCode};
 use std::fmt::{Debug, Display, Formatter};
@@ -112,7 +112,7 @@ impl TenantSource for Ws {
 #[diagnostic::do_not_recommend]
 impl TenantSource for ChannelCtx {
     fn tenant_id(&self) -> Result<TenantId, AppErr> {
-        AsRef::<AppCtx>::as_ref(self).tenant_id()
+        self.app().tenant_id()
     }
 }
 

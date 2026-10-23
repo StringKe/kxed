@@ -6,7 +6,6 @@ use crate::run::{saturate, LoadFuture, Outcome, Overflow, Plan, Report};
 use fred::interfaces::{ClientLike, ServerInterface};
 use fred::prelude::{Builder, Config};
 use fred::types::InfoKind;
-use kxed::app::AppCtxAccess as _;
 use kxed::serde_json::json;
 use kxed::task::AppCtxTasks as _;
 use kxed::App;

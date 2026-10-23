@@ -71,7 +71,7 @@ async fn a_keyed_resend_after_partial_admission_admits_only_the_rest() {
         .start()
         .await
         .expect("start");
-    let app: &AppCtx = running.as_ref();
+    let app = running.app();
     let order = IdempotencyKey::new("order-partial").expect("key");
     let event = Paired { n: 1 };
 
@@ -131,7 +131,7 @@ async fn a_redone_keyed_transaction_delivers_once() {
         .start()
         .await
         .expect("start");
-    let app: &AppCtx = running.as_ref();
+    let app = running.app();
     let url = format!("sqlite://{}?mode=rwc", db.display());
     let connection = sea_orm::Database::connect(url).await.expect("connect");
 

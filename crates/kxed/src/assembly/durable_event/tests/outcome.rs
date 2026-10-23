@@ -127,7 +127,7 @@ async fn a_long_failure_retries_by_policy_and_the_dead_letter_names_it() {
         .start()
         .await
         .expect("start");
-    let app: &AppCtx = running.as_ref();
+    let app = running.app();
     let record = DurableEventDelivery {
         event: LongFailure::NAME.to_owned(),
         handler: "long_failure".to_owned(),

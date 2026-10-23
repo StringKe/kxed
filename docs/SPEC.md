@@ -475,7 +475,7 @@ prelude 只放写 handler、Task、Resident 与监听服务时常用的名字：
 
 facade 的运行配置由 `App::config` 给出的 loader 加载，类型不公开。`kxed` facade 与 `kxed::prelude` 不公开 FabricSettings、NodeId、generation、成员地址、路由操作或节点职责类型，默认 assembly 只从第 11 节 typed config 派生执行能力，facade 不提供任何读取 Fabric 状态的 typed accessor。直接依赖 `kxed-core` 或 `kxed-fabric` 的 low-level assembly 可以使用公开的 `ProcessCapabilities`（`kxed-fabric` 原样再导出）和 `FabricSettings`；这些类型不进入 `kxed::prelude` 或 facade 根命名空间。任何显式把 `kxed-fabric` 列入自己 Cargo.toml 的 crate（包括 custom Plugin）都能从通用 `AppState` 经 `TypeId` 取回同一份 `FabricHandle`。这条路径与 direct assembly 同级，不受 N=1/N>1 一致性承诺保护。
 
-`App::start()` 成功后，`Running` 提供实际绑定的 HTTP、WebSocket 地址、按名字读取的 `tcp_addr(name)` 与 `udp_addr(name)`、配置了运维端口时的 `management_addr()`；它实现 `AsRef<AppCtx>`，`app()`、`state()`、`require_state()`、`config()` 与 handler 上下文同一写法（第 5.1 节）。配置了 `server.addr_file` 时，进程就绪后用同目录临时文件加 rename 原子写出 JSON `{http, ws, tcp{name}, udp{name}, management, fabric_cluster, fabric_gossip, pid}`，写不进去时启动失败并回滚；测试与运维脚本用 `kxed::app::AddrFile::read` 读回，监听全部绑 `:0` 时也能拿到实际端口。`Running::shutdown()` 与 signal 退出使用同一条生命周期。
+`App::start()` 成功后，`Running` 提供实际绑定的 HTTP、WebSocket 地址、按名字读取的 `tcp_addr(name)` 与 `udp_addr(name)`、配置了运维端口时的 `management_addr()`；固有方法 `app()` 返回 `&AppCtx`，与 `RunningPluginHarness::app()` 同名同形；它实现 `AsRef<AppCtx>`，`state()`、`require_state()`、`config()` 与 handler 上下文同一写法（第 5.1 节）。配置了 `server.addr_file` 时，进程就绪后用同目录临时文件加 rename 原子写出 JSON `{http, ws, tcp{name}, udp{name}, management, fabric_cluster, fabric_gossip, pid}`，写不进去时启动失败并回滚；测试与运维脚本用 `kxed::app::AddrFile::read` 读回，监听全部绑 `:0` 时也能拿到实际端口。`Running::shutdown()` 与 signal 退出使用同一条生命周期。
 
 ### 3.1 Plugin 系统
 

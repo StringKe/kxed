@@ -384,7 +384,7 @@ async fn main() -> kxed::Result<()> {
 
 测试要给某个配置键赋值时，写 `kxed::testing::config().with_override("auth.jwt.secret", SECRET)?` 再交给 `App::config`，回环绑定照样保留；只覆盖 `database.url` 就能测 `.within(&txn)` 的条件见 [Task 的测试](04-tasks.md#测试)，它的记录异步出现，断言前用 `wait_until(what, |app| ..)` 以 `EVENT_LIMIT` 为上限等待。要读应用自己的配置目录时，把读目录的 loader 交给 `kxed::testing::ephemeral(loader)`：目录里的键保留，监听同样改绑回环临时端口。
 
-`TestApp` 解引用到 `Running`，`running.require_state::<T>()` 与 `running.app()` 照常可用。注册了 SecurityPlugin 时，带 Cookie 的写请求要带同源 `Origin`，`session_client()` 会自动补上。`cargo test` 把同一 binary 的测试跑在一个进程里，各测试的 `TestApp` 按启动顺序排队；`cargo nextest run` 每个测试一个进程，互不排队，测试多时用它。
+`TestApp` 解引用到 `Running`，`running.require_state::<T>()` 照常可用；`app.app()` 是 `Running` 的固有方法，返回 `&AppCtx`，不引入 prelude 也能直接写，与 `RunningPluginHarness::app()` 同名同形。注册了 SecurityPlugin 时，带 Cookie 的写请求要带同源 `Origin`，`session_client()` 会自动补上。`cargo test` 把同一 binary 的测试跑在一个进程里，各测试的 `TestApp` 按启动顺序排队；`cargo nextest run` 每个测试一个进程，互不排队，测试多时用它。
 
 Task 与 Event 在测试里真实执行，断言它们不需要替身：handler 返回 `handle.id()` 时，测试从响应体读出 id 字符串 `id`，用 `running.app().lookup_task::<T>(&id).await?.output().await?` 等到结果（手里是 `TaskId` 时按值传，字符串传引用）；Event 订阅者执行完后断言它写下的业务状态，轮询等待的上限用 `kxed::testing::EVENT_LIMIT`。
 
