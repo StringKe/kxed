@@ -1280,7 +1280,7 @@ page.assert_no_errors();
 
 `LiveBrowser` 用真实 headless Chrome 驱动一个已在运行的应用，覆盖 `LiveTest` 测不到的部分：浏览器 runtime、表单提交、整页跳转、cookie 与 WebSocket 连接。它在 `kxed-livecell` 的 `testing` feature 下，facade 开 `testing` 与 `livecell` 时从 `kxed::plugins::livecell::LiveBrowser` 导入。`kxed-livecell` 不依赖 facade，所以 `LiveBrowser` 不负责起应用：测试先用 `TestApp::start` 起应用，再把 `app.url("")` 交给 `LiveBrowser::launch`。
 
-- `launch(base_url)` 为每个实例启动一个独立临时 profile 的 Chrome，经 `--remote-debugging-port=0` 写出的 `DevToolsActivePort` 连上 CDP WebSocket；请求的 `Accept-Language` 与页面 locale 固定为 en-US，不随系统语言变化；启动参数带 `--disable-features=MacAppCodeSignClone`，免得 macOS 上每次启动都复制一份 Chrome。Chrome 的查找顺序与 gate 的 `browser-regression` 相同：`KXED_BROWSER_CHROME`，然后是 `/Applications/Google Chrome.app`、PATH 上的 `google-chrome` 与 `chromium`。找不到时 panic，用例不会被计为通过。
+- `launch(base_url)` 为每个实例启动一个独立临时 profile 的 Chrome，经 `--remote-debugging-port=0` 写出的 `DevToolsActivePort` 连上 CDP WebSocket；请求的 `Accept-Language` 与页面 locale 固定为 en-US，不随系统语言变化；启动参数带 `--disable-features=MacAppCodeSignClone`，免得 macOS 上每次启动都复制一份 Chrome。Chrome 的查找顺序与 `cargo xtask doctor` 相同：`KXED_BROWSER_CHROME`，然后是 `/Applications/Google Chrome.app`、PATH 上的 `google-chrome` 与 `chromium`。找不到时 panic，用例不会被计为通过。
 - `visit(path)` 打开页面并等它加载完；Livecell 页面还要等 WebSocket 连上。
 - `click(text)` 用鼠标点击文字、`aria-label`、`value` 或 `title` 等于 `text` 的第一个可见按钮、链接或其他可点击元素，被禁用或被遮住时继续等。`fill(label, value)` 填写 `<label>` 文字（末尾必填星号不计）、`aria-label` 或 `aria-labelledby` 等于 `label` 的输入框、文本框或下拉框，并触发 `input` 与 `change`。
 - `assert_see(text)`、`assert_dont_see(text)` 比较空白折叠后的页面可见文字，`assert_path(path)` 比较当前地址的路径。

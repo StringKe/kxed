@@ -14,7 +14,7 @@ const WAIT: Duration = Duration::from_secs(20);
 const LANGUAGE: &str = "en-US";
 
 /// 用真实 headless Chrome 驱动已在运行的应用（Laravel Dusk）：按看得见的文字点击、填写与断言，不提供 DOM 选择器，每步最多等 20 秒。
-/// 找不到 Chrome 时 panic 而不跳过，查找顺序与 gate 的 browser-regression 相同，`KXED_BROWSER_CHROME` 优先。
+/// 找不到 Chrome 时 panic 而不跳过，查找顺序与 `cargo xtask doctor` 相同，`KXED_BROWSER_CHROME` 优先。
 ///
 /// ```no_run
 /// # async fn example(base_url: String) {

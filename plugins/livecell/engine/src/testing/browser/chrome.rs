@@ -6,7 +6,7 @@ use std::time::Duration;
 use tempfile::TempDir;
 use tokio::time::Instant;
 
-/// 与 `cargo xtask doctor` 和 gate 的 browser-regression 同一套查找顺序：先看这个变量，再看下面的候选。
+/// 与 `cargo xtask doctor` 同一套查找顺序：先看这个变量，再看下面的候选。
 const CHROME_OVERRIDE: &str = "KXED_BROWSER_CHROME";
 const MAC_CHROME: &str = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const PATH_CANDIDATES: [&str; 2] = ["google-chrome", "chromium"];
