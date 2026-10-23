@@ -46,8 +46,7 @@ pub use serde_json;
 pub use tower_http;
 pub use tracing;
 
-/// Tokio 原样再导出，`main` 与 `test` 换成自带 `crate = "kxed::tokio"` 的包装：
-/// 不启动 App 的进程也能直接写 `#[kxed::tokio::main]`；启动 App 的进程写 `#[kxed::main]`。
+/// Tokio 原样再导出，`main` 与 `test` 换成自带 `crate = "kxed::tokio"` 的包装：不启动 App 的进程也能直接写 `#[kxed::tokio::main]`；启动 App 的进程写 `#[kxed::main]`。
 pub mod tokio {
     pub use ::tokio::*;
     #[doc(hidden)]
@@ -244,7 +243,8 @@ pub mod task {
         CronCancelOutcome, CronControlError, CronHandle, CronLookupError, CronMisfire,
         CronOccurrence, CronOccurrenceCursor, CronOccurrenceId, CronOverlap, CronReadError,
         CronReconcileError, CronSchedule, CronScheduleError, CronScheduleId, CronScheduleInfo,
-        CronTriggerError, IntoCronSchedule, ParseCronOccurrenceIdError, ParseCronScheduleIdError,
+        CronSchedulePage, CronScheduleRow, CronTriggerError, IntoCronSchedule,
+        ParseCronOccurrenceIdError, ParseCronScheduleIdError,
     };
     pub use kxed_task::{
         Exclusive, ExclusivePolicy, IdempotencyKey, QueueControlError, QueueState,
