@@ -7,6 +7,10 @@ use std::time::SystemTime;
 /// 前一个信封格式：比本格式少末尾的业务进度，其余字段与次序相同。
 pub(crate) const PREVIOUS_ENVELOPE_FORMAT: u8 = 6;
 
+/// 再前一个格式：字段与次序同前一个格式，只是重试策略不带 `RetryPolicy::steps` 的退避表，
+/// 没有退避表的策略两种格式写出的字节相同，所以按前一个格式的结构读出。
+pub(crate) const RETRY_TABLE_FREE_ENVELOPE_FORMAT: u8 = 5;
+
 #[derive(serde::Serialize, serde::Deserialize)]
 struct PreviousEnvelope {
     format: u8,
@@ -28,7 +32,12 @@ struct PreviousEnvelope {
 /// 读出后按本格式持有，缺的业务进度取 `None`。
 pub(super) fn decode(bytes: &[u8]) -> Option<Envelope> {
     let record: PreviousEnvelope = crate::codec::decode_bounded(bytes).ok()?;
-    if record.format != PREVIOUS_ENVELOPE_FORMAT {
+    let readable = match record.format {
+        PREVIOUS_ENVELOPE_FORMAT => true,
+        RETRY_TABLE_FREE_ENVELOPE_FORMAT => record.retry.step_table().is_empty(),
+        _ => false,
+    };
+    if !readable {
         return None;
     }
     Some(Envelope {

@@ -1834,7 +1834,7 @@ Task 的集群接线只依赖 `kxed-core` SPI，facade 私有 assembly 注入 Fa
 
 持久存储的检查点按 attempt 与写序号做条件写：同一租约内 attempt 或写序号倒退的检查点被拒绝，SQL 与 Redis 后端一致。已领到租约却无法解释的记录在第 5 次领取时以 `Failed(Unreadable)` 结算，计入 `kxed_task_unexplained_records_total{outcome="held|settled"}`。SQL 表结构、启动补列与后端最低版本见 [`capabilities/task/STORAGE.md`](../capabilities/task/STORAGE.md)。
 
-执行信封按首字节的格式号分派解码：本格式与前一个格式直接读出，前一个格式缺的字段取缺省值，写回时升到本格式；其他格式号的记录（更新的 binary，或比前一个格式更旧的 binary 写入）不执行、不计次、不结算，留给读得懂它的版本，计入 `outcome="foreign_format"`，告警 `KxedTaskForeignFormatReleased`。`N=1` 时没有进程会接手这类记录：`TaskService::foreign_format_records(limit)` 与 `task list --foreign-format` 列出它们，`task cancel --foreign-format --force` 批量取消。
+执行信封按首字节的格式号分派解码：本格式（7）与前两个格式（6 与 5）直接读出，旧格式缺的字段取缺省值，写回时写过业务检查点的记录写格式 7、其余写格式 6；其他格式号的记录（更新的 binary，或格式 5 之前的 binary 写入）不执行、不计次、不结算，留给读得懂它的版本，计入 `outcome="foreign_format"`，告警 `KxedTaskForeignFormatReleased`。`N=1` 时没有进程会接手这类记录：`TaskService::foreign_format_records(limit)` 与 `task list --foreign-format` 列出它们，`task cancel --foreign-format --force` 批量取消。
 
 `TaskStore` trait 的必需方法包括：
 

@@ -218,11 +218,11 @@ ready、running、result 指标描述本机容量。started、terminal 和耗时
 
 已领到租约之后才发现无法解释的记录（信封解不开，或声明、mode、上限与本版本不符）在租约下记一次 `TaskStore::hold_unexplained`。计数写在记录上（SQL 的 `unexplained` 列，Redis/Valkey 记录元数据的同名字段），租约失效时不计。
 
-执行信封的第一个字节是格式号（`kxed_task::storage::ENVELOPE_FORMAT`），解码按它分派：本格式与前一个格式（格式 5，重试策略不带 `RetryPolicy::steps` 的退避表）都读得懂，前一个格式按本格式的结构读出，下一次检查点或结算写回本格式，所以升级前提交、升级后才到期的延迟 Task 照常执行。其他格式号的记录由更新的 binary 或更早的 binary 写入，留给读得懂它的版本，不进入上面的计数；格式号本身被写坏成读不懂的值时同样按这条处理，不会结算。
+执行信封的第一个字节是格式号（`kxed_task::storage::ENVELOPE_FORMAT`），解码按它分派：本格式（格式 7）、前一个格式（格式 6，没有业务进度）与再前一个格式（格式 5，重试策略不带 `RetryPolicy::steps` 的退避表）都读得懂；格式 5 按格式 6 的结构读出，没有业务进度的记录在下一次检查点或结算写回格式 6，所以升级前提交、升级后才到期的延迟 Task 照常执行。其他格式号的记录由更新的 binary 或更早的 binary 写入，留给读得懂它的版本，不进入上面的计数；格式号本身被写坏成读不懂的值时同样按这条处理，不会结算。
 
 | 条件 | 行为 | 指标或日志 |
 | --- | --- | --- |
-| 信封格式号读不懂（更新的版本，或比前一个格式更旧的版本写入） | 不执行、不计 attempt、不调 `hold_unexplained`、不结算，保留租约到期后交给其他进程；每个租期最多领取一次。混跑期间读不懂对方格式的一侧停在这里，需要整批替换；`N=1` 时没有进程会接手，用 `task list --foreign-format` 列出、`task cancel --foreign-format --force` 批量结束（`TaskStore::foreign_format_records`） | `outcome="foreign_format"`，写带 `record_format` 与 `binary_format` 的 error 日志，告警 `KxedTaskForeignFormatReleased` |
+| 信封格式号读不懂（更新的版本，或格式 5 之前的版本写入） | 不执行、不计 attempt、不调 `hold_unexplained`、不结算，保留租约到期后交给其他进程；每个租期最多领取一次。混跑期间读不懂对方格式的一侧停在这里，需要整批替换；`N=1` 时没有进程会接手，用 `task list --foreign-format` 列出、`task cancel --foreign-format --force` 批量结束（`TaskStore::foreign_format_records`） | `outcome="foreign_format"`，写带 `record_format` 与 `binary_format` 的 error 日志，告警 `KxedTaskForeignFormatReleased` |
 | 格式号读得懂，第 1 到 4 次 | 保留租约到期，留给声明可能更新的版本 | `kxed_task_unexplained_records_total{outcome="held"}` |
 | 格式号读得懂，第 5 次（`MAX_UNEXPLAINED_CLAIMS`） | 以 `Failed` 终态、`TaskFailure::Unreadable` 结果和 `result_ttl` 保留期提交，此后按普通终态回收 | `outcome="settled"`，写 error 日志 |
 | 领取阶段就解析失败的行（下文的 SQL 候选隔离与 Redis 隔离集合） | 没有可信的类型与租约，不计数也不写终态，维持按租期隔离 | - |
@@ -566,7 +566,7 @@ tidb-server 是静态链接的 Go 程序，时间经 vDSO 取得、不经 libc�
 
 保留期限从终态提交的数据库时间开始。普通任务到期后 `get` 返回 `None`，`inspect` 在宽限期内返回 `Expired`，物理回收后返回 `Absent`，幂等键可以重新使用。图内子任务还受 root 保留期保护：root 非终态或仍在保留期内时，子任务结果不会提前消失。`prune` 的一次预算由过期 Task、occurrence 关联、过期计划、图关联与图状态共同使用，一次最多回收 64 个逻辑记录或关联；Redis/Valkey 的索引键随所属记录一起清理。图关联回收后才能删除对应子任务记录，旧 incarnation 不会关联到复用 TaskId 的新记录。持久 TaskService 自动分批回收，直接使用存储协议的调用方自行定期运行 `prune`。
 
-schema 的记录格式为 `format_version = 1`。未知版本、非法声明、非法状态或租约关系返回 `CorruptRecord`，不按当前格式猜测解释。输入和结果是调用方拥有的编码信封，其版本验证也由调用方负责：runtime 的执行信封最高是格式 7（`ENVELOPE_FORMAT`），带着 `.then` 与 `.catch` 的后继、提交方的 request id 与 `RetryPolicy::steps` 的退避表；写过 `TaskCtx::checkpoint` 的记录写格式 7 并带上业务进度，其余记录仍写格式 6，两种格式都照常读出；其他格式号的记录在领取时不执行、不结算，见上文 TaskService 接入一节的无法解释记录表。执行信封格式变化的 release 不能与上一版混跑：上一版读不懂新格式，升级与回退都整批替换；回退前先让待执行与重试中的 Task 跑完。
+schema 的记录格式为 `format_version = 1`。未知版本、非法声明、非法状态或租约关系返回 `CorruptRecord`，不按当前格式猜测解释。输入和结果是调用方拥有的编码信封，其版本验证也由调用方负责：runtime 的执行信封最高是格式 7（`ENVELOPE_FORMAT`），带着 `.then` 与 `.catch` 的后继、提交方的 request id 与 `RetryPolicy::steps` 的退避表；写过 `TaskCtx::checkpoint` 的记录写格式 7 并带上业务进度，其余记录仍写格式 6，这两种格式与退避表加入之前的格式 5 都照常读出；其他格式号的记录在领取时不执行、不结算，见上文 TaskService 接入一节的无法解释记录表。执行信封格式变化的 release 不能与上一版混跑：上一版读不懂新格式，升级与回退都整批替换；回退前先让待执行与重试中的 Task 跑完。
 
 ## 死信
 

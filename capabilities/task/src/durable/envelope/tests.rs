@@ -20,7 +20,7 @@ fn a_truncated_or_unknown_format_record_is_corrupt() {
     assert_eq!(foreign_format(&current), None);
     assert_eq!(foreign_format(&[]), None);
     let mut other = current.to_vec();
-    for format in [PREVIOUS_ENVELOPE_FORMAT - 1, ENVELOPE_FORMAT + 1] {
+    for format in [RETRY_TABLE_FREE_ENVELOPE_FORMAT - 1, ENVELOPE_FORMAT + 1] {
         other[0] = format;
         assert!(Envelope::decode(&other).is_err());
         assert_eq!(foreign_format(&other), Some(format));
@@ -54,6 +54,27 @@ fn a_record_without_progress_stays_in_the_previous_format() {
     assert_eq!(
         Envelope::decode(&upgraded).unwrap().progress,
         progressed.progress
+    );
+}
+
+/// 退避表加入之前的格式 5 只差首字节：按前一个格式的结构读出，没有进度时写回前一个格式；
+/// 首字节是格式 5 却带着退避表的记录按损坏处理。
+#[test]
+fn a_retry_table_free_record_is_read_and_rewritten_in_the_previous_format() {
+    let mut envelope = plain();
+    envelope.attempt = 1;
+    let mut oldest = envelope.encode_previous().to_vec();
+    oldest[0] = RETRY_TABLE_FREE_ENVELOPE_FORMAT;
+    assert_eq!(foreign_format(&oldest), None);
+    let decoded = Envelope::decode(&oldest).unwrap();
+    assert_eq!((decoded.attempt, &decoded.payload), (1, &envelope.payload));
+    assert_eq!(decoded.encode().unwrap(), envelope.encode_previous());
+    envelope.retry = crate::RetryPolicy::steps(4, &[Duration::from_secs(1)]);
+    let mut stepped = envelope.encode_previous().to_vec();
+    stepped[0] = RETRY_TABLE_FREE_ENVELOPE_FORMAT;
+    assert_eq!(
+        Envelope::decode(&stepped).err(),
+        Some(TaskStoreError::CorruptRecord)
     );
 }
 

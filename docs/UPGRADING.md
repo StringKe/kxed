@@ -13929,7 +13929,7 @@ rg -n 'impl TaskStore for' -g '*.rs'
 
 引入提交：Unreleased
 
-新增 `RetryPolicy::steps(max_attempts, &[..])`：第 n 次重试前等待表的第 n 项，表用完后一直取最后一项。退避表随记录写进执行信封，执行信封格式由 5 升到 6；SQL 与 Redis 存储的表结构和布局不变。没有退避表的重试策略编码与之前逐字节相同，所以前一个格式 5 照常读出，幂等指纹、Cron 计划 id 与 Fabric 上的 Cron 接纳帧都不变；格式 4 的记录不再直接读出，按读不懂的格式处理。
+新增 `RetryPolicy::steps(max_attempts, &[..])`：第 n 次重试前等待表的第 n 项，表用完后一直取最后一项。退避表随记录写进执行信封，执行信封格式由 5 升到 6；SQL 与 Redis 存储的表结构和布局不变。没有退避表的重试策略编码与之前逐字节相同，所以格式 5 的记录按格式 6 的结构照常读出并执行，下一次检查点或结算写回格式 6，幂等指纹、Cron 计划 id 与 Fabric 上的 Cron 接纳帧都不变；格式 4 的记录不再直接读出，按读不懂的格式处理。
 
 | 改动 | 迁移 |
 |---|---|
@@ -14016,12 +14016,11 @@ rg -n 'SessionBackendOperation::|impl SessionBackend for|SqlSessionStore::migrat
 
 引入提交：Unreleased
 
-新增 `TaskCtx::checkpoint(&state)` 与 `TaskCtx::last_checkpoint::<S>()`：业务进度随执行信封写进 Task 记录，重试与接管后的 attempt 读回。执行信封的最高格式由 6 升到 7，末尾多一项进度，只有写过检查点的记录写格式 7，其余记录仍写格式 6；SQL 的表结构、Redis 的键与字段布局不变，不需要迁移语句，启动时也不补列。前一个格式 6 照常读出，没有进度时写回仍是格式 6；格式 5 的记录不再直接读出，按读不懂的格式处理。`TaskControlError` 新增检查点与推迟用的 `TooLarge`、`LeaseLost`、`Unsupported`、`Codec` 与 `SnoozeTooLong` 变体，新 code `task_lease_lost`（503）与 `task_invalid_snooze`（400）。
+新增 `TaskCtx::checkpoint(&state)` 与 `TaskCtx::last_checkpoint::<S>()`：业务进度随执行信封写进 Task 记录，重试与接管后的 attempt 读回。执行信封的最高格式由 6 升到 7，末尾多一项进度，只有写过检查点的记录写格式 7，其余记录仍写格式 6；SQL 的表结构、Redis 的键与字段布局不变，不需要迁移语句，启动时也不补列。格式 6 与 [task-retry-steps](#task-retry-steps) 之前写下的格式 5 照常读出，没有进度时写回格式 6。`TaskControlError` 新增检查点与推迟用的 `TooLarge`、`LeaseLost`、`Unsupported`、`Codec` 与 `SnoozeTooLong` 变体，新 code `task_lease_lost`（503）与 `task_invalid_snooze`（400）。
 
 | 改动 | 迁移 |
 |---|---|
-| 写过检查点的记录是格式 7：上一版 binary 读到它不执行、不结算，租约到期交给其他进程；没有进度的记录是格式 6，新旧版本都读得懂 | 新版本上线时应用代码还不调用 `ctx.checkpoint` 的，记录全是格式 6，新旧进程混跑不影响 Task。同一次发布就开始调用 `ctx.checkpoint` 的，按顺序升级：先让待执行与重试中的 Task 跑完，停掉全部旧进程，再启动新版本；回退前同样先让在途 Task 跑完，否则写过检查点的记录在旧版本上停在领取。`ENVELOPE_FORMAT` 的值变了，`cargo xtask upgrade-mix` 与部署文档照旧按整批替换处理 |
-| 格式 5 的残留记录（两个版本之前的 binary 写入）不再执行 | 升级前确认没有格式 5 的未结束记录；升级后用 `./app task list --foreign-format` 列出、`./app task cancel --foreign-format --force` 结束，需要时重新提交 |
+| 写过检查点的记录是格式 7：只读得懂格式 6 的 binary 读到它不执行、不结算，租约到期交给其他进程；没有进度的记录是格式 6 | 从写格式 5 的 binary 升级时按 [task-retry-steps](#task-retry-steps) 整批替换。从已写格式 6 的 binary 升级时，应用代码还不调用 `ctx.checkpoint` 的，记录全是格式 6，新旧进程混跑不影响 Task；同一次发布就开始调用 `ctx.checkpoint` 的，按顺序升级：先让待执行与重试中的 Task 跑完，停掉全部旧进程，再启动新版本；回退前同样先让在途 Task 跑完，否则写过检查点的记录在旧版本上停在领取。`ENVELOPE_FORMAT` 的值变了，`cargo xtask upgrade-mix` 与部署文档照旧按整批替换处理 |
 | `TaskControlError` 多了变体；它是 `#[non_exhaustive]`，带通配分支的 `match` 不受影响 | 按 code 分类处理错误的代码把 `task_lease_lost` 当作 503 确定未执行，`task_invalid_snooze` 当作 400 |
 
 ```bash

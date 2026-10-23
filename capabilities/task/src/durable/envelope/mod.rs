@@ -10,7 +10,7 @@ mod previous;
 #[cfg(test)]
 mod tests;
 
-pub(crate) use previous::PREVIOUS_ENVELOPE_FORMAT;
+pub(crate) use previous::{PREVIOUS_ENVELOPE_FORMAT, RETRY_TABLE_FREE_ENVELOPE_FORMAT};
 
 /// 退避表至多 16 项，每项是 postcard 的秒与纳秒两个 varint，至多 15 字节，另加 1 字节项数。
 const MAX_RETRY_STEPS_BYTES: usize = 1 + 16 * 15;
@@ -56,12 +56,16 @@ pub(crate) struct Envelope {
     pub progress: Option<Bytes>,
 }
 
-/// runtime 执行信封的最高格式，是记录输入的第一个字节。本版本读得懂前一个格式，没有业务进度的记录仍写前一个格式；
+/// runtime 执行信封的最高格式，是记录输入的第一个字节。本版本读得懂前两个格式，没有业务进度的记录仍写前一个格式；
 /// 前一个版本读不懂本格式，写过检查点的记录在混跑期间只有新版本执行。
 pub const ENVELOPE_FORMAT: u8 = 7;
 
 /// 本版本读得懂的信封格式，`foreign_format` 与 `task list --foreign-format` 按它判断。
-pub(crate) const READABLE_ENVELOPE_FORMATS: &[u8] = &[PREVIOUS_ENVELOPE_FORMAT, ENVELOPE_FORMAT];
+pub(crate) const READABLE_ENVELOPE_FORMATS: &[u8] = &[
+    RETRY_TABLE_FREE_ENVELOPE_FORMAT,
+    PREVIOUS_ENVELOPE_FORMAT,
+    ENVELOPE_FORMAT,
+];
 
 /// postcard 把 `format` 原样写成首字节，不解码就能认出另一版本 binary 写入、本版本读不懂的记录。
 pub(crate) fn foreign_format(bytes: &[u8]) -> Option<u8> {
@@ -133,7 +137,7 @@ impl Envelope {
         })
     }
 
-    /// 按首字节的格式号分派：本格式与前一个格式读出，其余格式按损坏处理（运行时先经 `foreign_format` 分流）。
+    /// 按首字节的格式号分派：本格式与前两个格式读出，其余格式按损坏处理（运行时先经 `foreign_format` 分流）。
     pub fn decode(bytes: &[u8]) -> Result<Self, TaskStoreError> {
         if bytes.len() > MAX_STORED_TASK_BYTES {
             return Err(TaskStoreError::CorruptRecord);
@@ -141,7 +145,7 @@ impl Envelope {
         let corrupt = |_| TaskStoreError::CorruptRecord;
         let envelope: Self = match bytes.first() {
             Some(&ENVELOPE_FORMAT) => crate::codec::decode_bounded(bytes).map_err(corrupt)?,
-            Some(&PREVIOUS_ENVELOPE_FORMAT) => {
+            Some(&PREVIOUS_ENVELOPE_FORMAT | &RETRY_TABLE_FREE_ENVELOPE_FORMAT) => {
                 previous::decode(bytes).ok_or(TaskStoreError::CorruptRecord)?
             }
             _ => return Err(TaskStoreError::CorruptRecord),

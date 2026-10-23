@@ -62,7 +62,7 @@ async fn until(condition: impl AsyncFn() -> bool, what: &str) {
 const FOREIGN: &str = "kxed_task_unexplained_records_total{outcome=\"foreign_format\"}";
 
 /// 本格式而信封解不开的记录：前四次领取保留租约到期，第五次结算为失败并进入保留期回收。
-/// 读不懂格式的记录（更新的 binary，或比前一个格式更旧的 binary 写入）在同样多的租期里不执行、不计次、不结算，
+/// 读不懂格式的记录（更新的 binary，或比本版本读得懂的最旧格式更旧的 binary 写入）在同样多的租期里不执行、不计次、不结算，
 /// 可以列出并取消；取消后保持 `Cancelled`，之后的领取轮次不再碰它。
 #[tokio::test]
 async fn an_unreadable_record_is_settled_as_failed_and_a_foreign_format_is_left_alone() {
@@ -72,7 +72,7 @@ async fn an_unreadable_record_is_settled_as_failed_and_a_foreign_format_is_left_
     config.storage_lease_duration = Duration::from_millis(1_500);
     config.control_timeout = Some(Duration::from_millis(500));
     let host = Host::with_settings(Arc::new(fixture.store.clone()), 1, config).await;
-    let (newer_format, oldest_format) = (ENVELOPE_FORMAT + 1, ENVELOPE_FORMAT - 2);
+    let (newer_format, oldest_format) = (ENVELOPE_FORMAT + 1, ENVELOPE_FORMAT - 3);
     let newer = admit(&fixture, newer_format).await;
     let oldest = admit(&fixture, oldest_format).await;
     let id = admit(&fixture, ENVELOPE_FORMAT).await;
