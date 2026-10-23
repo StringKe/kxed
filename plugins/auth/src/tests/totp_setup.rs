@@ -241,8 +241,16 @@ async fn confirmation_failures_share_the_login_two_factor_count() {
     );
 }
 
-/// 生成的恢复码格式不对时返回 `AppErr::invariant`，这一支没有分类用例：码由 `recovery_codes` 用系统随机源按固定格式生成，
-/// `hash_recovery_code` 对这种格式总是返回 `Some`，没有可注入的随机源能造出格式不对的码。
+/// 生成的恢复码摘要不出来时是 500 `Settled`：重试生成的码格式相同，结论不变。
+#[test]
+fn a_malformed_generated_recovery_code_is_a_settled_invariant() {
+    use kxed_core::{CallFailure, FailureClass};
+    assert!(crate::totp_setup::generated_hash(&crate::recovery_codes(1).unwrap()[0]).is_ok());
+    let error = crate::totp_setup::generated_hash("not-a-recovery-code").unwrap_err();
+    assert_eq!(error.status(), StatusCode::INTERNAL_SERVER_ERROR);
+    assert_eq!(error.class(), FailureClass::Settled);
+}
+
 #[tokio::test]
 async fn regenerating_replaces_every_recovery_code_and_disabling_clears_them() {
     let accounts = Account::default();

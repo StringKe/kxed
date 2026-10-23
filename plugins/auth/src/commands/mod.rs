@@ -2,6 +2,8 @@
 
 #[cfg(all(feature = "storage-sql", unix))]
 mod accounts;
+#[cfg(all(test, feature = "storage-sql", unix))]
+mod tests;
 #[cfg(all(feature = "storage-sql", unix))]
 mod totp;
 

@@ -197,12 +197,15 @@ fn fresh_recovery_codes() -> Result<(Vec<String>, Vec<String>), AppErr> {
     let codes = recovery_codes(RECOVERY_CODE_COUNT)?;
     let hashes = codes
         .iter()
-        .map(|code| {
-            hash_recovery_code(code)?
-                .ok_or_else(|| AppErr::invariant("generated recovery code is malformed"))
-        })
+        .map(|code| generated_hash(code))
         .collect::<Result<Vec<_>, AppErr>>()?;
     Ok((codes, hashes))
+}
+
+/// `recovery_codes` 的码总是合法格式，摘要不出来是生成器与 `hash_recovery_code` 的格式不一致。
+pub(crate) fn generated_hash(code: &str) -> Result<String, AppErr> {
+    hash_recovery_code(code)?
+        .ok_or_else(|| AppErr::invariant("generated recovery code is malformed"))
 }
 
 fn already_enabled() -> AppErr {

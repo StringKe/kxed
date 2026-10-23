@@ -90,8 +90,6 @@ async fn spawn_with_stdin(url: &str, child: &str, user: &str, line: &str) {
 }
 
 /// 运维在脚本里建账户：密码来自 stdin，新账户随即能用它登录。
-/// 命令体读回 id 不是整数、刚建的账户读不到时返回 `AppErr::invariant`，这两支没有分类用例：命令直接构造
-/// `with_accounts()` 的 `SeaOrmAccounts`，`register` 只发整数 subject 且同一连接上读得回，没有可注入的替身。
 async fn create_from_stdin(running: &RunningPluginHarness, url: &str) {
     let ivan = unique("ivan");
     spawn_with_stdin(url, CREATE_CHILD, &ivan, RENEWED).await;
