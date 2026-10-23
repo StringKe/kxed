@@ -92,17 +92,34 @@ struct RetypedBilling {
 }
 
 #[tokio::test]
-async fn stored_values_missing_fields_take_defaults_and_unreadable_ones_read_the_defaults() {
+async fn stored_values_missing_fields_take_defaults_and_an_unreadable_field_loses_nothing_else() {
     let db = sqlite();
     let mut running = serving(&db.url).boot().await.unwrap();
     let app = running.app().clone();
     app.save_settings(&EarlierBilling { trial_days: 7 }, 0).await.unwrap();
     assert_eq!(app.settings::<Billing>().await.unwrap(), (with_days(7), 1));
 
-    app.save_settings(&RetypedBilling { trial_days: "seven".to_owned() }, 1).await.unwrap();
-    assert_eq!(app.settings::<Billing>().await.unwrap(), (Billing::default(), 2));
-    assert_eq!(app.save_settings(&with_days(8), 2).await.unwrap(), 3);
-    assert_eq!(app.settings::<Billing>().await.unwrap(), (with_days(8), 3));
+    let customised = Billing {
+        trial_days: 30,
+        invoice_prefix: "ORD".to_owned(),
+        plans: vec!["pro".to_owned()],
+        ..Billing::default()
+    };
+    app.save_settings(&customised, 1).await.unwrap();
+    // 旧形状只写自己的字段，别的键留在存储里；读回时只有类型不符的 `trial_days` 回到缺省值。
+    app.save_settings(&RetypedBilling { trial_days: "seven".to_owned() }, 2).await.unwrap();
+    let readable = Billing {
+        trial_days: Billing::default().trial_days,
+        ..customised.clone()
+    };
+    let (read, version) = app.settings::<Billing>().await.unwrap();
+    assert_eq!((read.clone(), version), (readable, 3));
+
+    // 在读到的值上改一处再保存，`#[settings(skip)]` 的 `plans` 与其余字段都保留存储值。
+    let edited = Billing { trial_days: 8, ..read };
+    assert_eq!(app.save_settings(&edited, 3).await.unwrap(), 4);
+    let expected = Billing { trial_days: 8, ..customised };
+    assert_eq!(app.settings::<Billing>().await.unwrap(), (expected, 4));
     running.shutdown().await.unwrap();
 }
 

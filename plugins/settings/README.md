@@ -67,7 +67,9 @@ async fn set_prefix(ctx: AppCtx, prefix: String) -> Result<i64, AppErr> {
 }
 ```
 
-`ctx.settings::<T>().await?`（`AppCtxSettings`）返回整组取值与版本：没有保存过的组返回 `T::default()` 与版本 0；存储里缺的字段（代码新加的字段）取 `Default` 的值，存储的值解析不成 `T` 时整组读 `Default` 并写一条 warn，版本照旧，下一次保存覆盖它。
+`ctx.settings::<T>().await?`（`AppCtxSettings`）返回整组取值与版本：没有保存过的组返回 `T::default()` 与版本 0；存储里缺的字段（代码新加的字段）取 `Default` 的值，某个字段的存储值解析不成该字段的类型时（例如代码改了字段类型），只有这个字段读 `Default` 的值并按字段写一条 warn，其余字段照旧读存储值，版本照旧，下一次保存写入这个字段当前的取值。
+
+保存把新值叠在这一版本的存储值上：`T` 不认识的键（字段删除或改名之前写下的）原样留在存储里，换回旧代码时仍读得到。
 
 `ctx.save_settings(&value, version).await?` 以读到的版本为条件写入整组，返回新版本（每次保存加 1）。期间别处已经保存过这一组时返回 409 `settings_version_conflict`，存储不变：调用方重新读取、在新值上修改后再保存。两个首次保存（版本 0）并发时只有一个成功，另一个同样是 409。整组序列化后超过 `MAX_SETTINGS_BYTES`（65535）字节时返回 422 `settings_too_large`，不写入。
 
