@@ -18,6 +18,16 @@ services:
         RUN apk add --no-cache libfaketime && mkdir -p /var/lib/faketime && echo +0 > /var/lib/faketime/offset && chmod 644 /var/lib/faketime/offset
         ENV LD_PRELOAD=/usr/lib/faketime/libfaketimeMT.so.1 FAKETIME_TIMESTAMP_FILE=/var/lib/faketime/offset FAKETIME_NO_CACHE=1 FAKETIME_DONT_FAKE_MONOTONIC=1
 
+  # 与 compose.yaml 的 task-redis 同版本：`--kv redis` 的 Task 墙钟用例与 `security-shared` 的 Redis 目标用它。
+  redis-faketime:
+    profiles: ["tools"]
+    image: kxed-test-redis-faketime:local
+    build:
+      dockerfile_inline: |
+        FROM ${KXED_SERVICES_REGISTRY:-docker.io}/library/redis:8.10.1-alpine
+        RUN apk add --no-cache libfaketime && mkdir -p /var/lib/faketime && echo +0 > /var/lib/faketime/offset && chmod 644 /var/lib/faketime/offset
+        ENV LD_PRELOAD=/usr/lib/faketime/libfaketimeMT.so.1 FAKETIME_TIMESTAMP_FILE=/var/lib/faketime/offset FAKETIME_NO_CACHE=1 FAKETIME_DONT_FAKE_MONOTONIC=1
+
   postgres-faketime:
     profiles: ["tools"]
     image: kxed-test-postgres-faketime:local

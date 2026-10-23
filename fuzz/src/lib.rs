@@ -120,6 +120,7 @@ pub const TARGETS: &[(&str, Entry)] = &[
     ("task_control_wire", kxed_task::fuzz_entry::control_wire),
     ("task_cron_and_ids", kxed_task::fuzz_entry::cron_and_ids),
     ("task_payload", kxed_task::fuzz_entry::payload),
+    ("task_redis_meta", kxed_task::fuzz_entry::redis_meta),
     ("task_remote_request", kxed_task::fuzz_entry::remote_request),
     ("task_stored_record", kxed_task::fuzz_entry::stored_record),
     ("tcp_length_prefix", edge::tcp_length_prefix),

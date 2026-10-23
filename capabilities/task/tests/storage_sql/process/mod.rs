@@ -5,6 +5,7 @@ mod graph;
 mod graph_task;
 mod lost;
 mod remote;
+mod within;
 mod worker;
 
 use super::service_support::{settings, settled, until};

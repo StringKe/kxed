@@ -16,6 +16,7 @@ pub(crate) use rounds::{run_recorded, Target, IMAGE_BUILD};
 const USAGE: &str = "services env [--sql pg|mysql|tidb] [--kv redis|valkey] [--s3 rustfs] [--bench pg|mysql|redis|valkey]";
 const NETFILTER_IMAGE: &str = "kxed-test-netfilter:local";
 const FAKETIME_IMAGE: &str = "kxed-test-valkey-faketime:local";
+const REDIS_FAKETIME_IMAGE: &str = "kxed-test-redis-faketime:local";
 const PG_FAKETIME_IMAGE: &str = "kxed-test-postgres-faketime:local";
 const MYSQL_FAKETIME_IMAGE: &str = "kxed-test-mysql-faketime:local";
 const TIDB_FAKETIME_IMAGE: &str = "kxed-test-tidb-faketime:local";

@@ -25,7 +25,7 @@ poll_interval = "100ms"
 
 URL 支持 `redis://`、`valkey://`。TLS 使用 `rediss://`、`valkeys://`，并启用 `task-redis-tls`；没有启用时配置校验返回 `TaskStoreError::FeatureDisabled`，错误文本写出需要的 feature。独立 `kxed-task` 对应 feature 为 `storage-redis`、`storage-redis-tls`，通过 `TaskPlugin::with_redis_storage(RedisTaskStoreConfig)` 接入。应用管理连接时使用 `RedisTaskStore::connect` 和 `with_storage`，并在 Task drain 完成后调用 `RedisTaskStore::close`。
 
-适配器连接单个 Redis/Valkey 主端点，不实现 Cluster 分片、Sentinel 发现或副本读取。服务端必须使用 `maxmemory-policy noeviction`，否则启动和健康检查返回 `BackendMisconfigured("maxmemory-policy must be noeviction")`。逐出框架记录会破坏租约、图关联和结果保留，不能把 Task namespace 放入可逐出的缓存实例。连接账户需要 `INFO`、`TIME`、`EXISTS`、`SCRIPT LOAD`、`EVALSHA` 及脚本使用的字符串、Hash、ZSET 读写权限；namespace 缺少格式标记时启动还需要 `EVAL` 与 `SCAN`。namespace 不是权限隔离，应用仍需配置账户和网络访问控制。
+适配器连接单个 Redis/Valkey 主端点，不实现 Cluster 分片、Sentinel 发现或副本读取。服务端必须使用 `maxmemory-policy noeviction`，否则启动和健康检查返回 `BackendMisconfigured("maxmemory-policy must be noeviction")`。逐出框架记录会破坏租约、图关联和结果保留，不能把 Task namespace 放入可逐出的缓存实例。noeviction 实例写满时的行为见[服务器繁忙与写满](#服务器繁忙与写满)。连接账户需要 `INFO`、`TIME`、`EXISTS`、`SCRIPT LOAD`、`EVALSHA` 及脚本使用的字符串、Hash、ZSET 读写权限；namespace 缺少格式标记时启动还需要 `EVAL` 与 `SCAN`。namespace 不是权限隔离，应用仍需配置账户和网络访问控制。
 
 TaskPlugin 持有全部连接驱动。启动失败关闭已创建连接；drain 停止任务，shutdown 再关闭并 join 连接。错误不输出连接串、凭据、业务 payload 或底层服务器错误。
 
@@ -91,6 +91,17 @@ Lua 执行具有原子性，但错误不会回滚已经执行的写命令；损�
 
 Fred 禁止命令隐式重试。提交响应丢失时返回 `CommitUnknown` 或 `CronCommitUnknown`，由现有持久执行协议按 id 和幂等键恢复。`NOSCRIPT` 明确表示脚本尚未运行，适配器可以重新加载脚本并执行。客户端退出和重新连接不重置 namespace 格式或运行状态。`:format` 标记只在 namespace 没有任何键时由 `connect` 写入；已有键却缺标记说明标记或数据被删改，`connect` 返回 `CorruptRecord` 且不补写标记。空库判定逐页 `SCAN`，只在标记缺失时执行。
 
+## 服务器繁忙与写满
+
+服务器拒绝命令时，错误前缀说明脚本有没有写入。`BUSY` 表示另一个脚本占住服务器超过 `busy-reply-threshold`，`LOADING` 表示服务器还在加载数据集，两者都不执行这条命令。`OOM` 表示 noeviction 实例已经写满：没有声明 flag 的脚本只在第一条写命令处被拒，之前没有写入。这三种错误都返回确定未写入的 `TaskStoreError::Overloaded`（503 `task_storage_busy`），调用方可以原样重试。后台的领取、续租、结算与清理按 `storage_retry_backoff` 退避。
+
+| 服务器状态 | 带期限的接纳（`admit_by`）的结果 | 是否写入 | 调用方处理 |
+| --- | --- | --- | --- |
+| 长脚本超过 `busy-reply-threshold`（`BUSY`）、加载数据集（`LOADING`）、noeviction 写满（`OOM`） | 服务器一回复就返回 `Overloaded`，不等到期限 | 确定未写入 | 原样重试 |
+| `CLIENT PAUSE`、进程被冻结、长脚本还没超过 `busy-reply-threshold` | 期限到时返回 `CommitUnknown` | 未知：命令已经发出，服务器恢复后会执行 | 按 TaskId 查询，或用同一个幂等键重提 |
+
+用同一个幂等键重提时，两种结局都只落一条记录：命令后来被执行了，就返回那一条的 id；没有执行，就写入重提的这一条。写满期间健康检查仍然通过，因为它只读 `INFO` 与 `TIME`。删除其他键或调大 `maxmemory` 腾出内存后，同一个 store 不需要重连，提交、领取与结算就会恢复。
+
 ## 审计字段
 
 Redis 记录保存与 SQL 审计列等价的操作者和时刻。操作者写成 `["<规范 id 或空串>", "<actor_type>"]`，时刻写成 Redis `TIME` 拼出的十进制微秒字符串。两者都用字符串，因为 Lua cjson 编码数字只保留 14 位有效数字，bigint id 和微秒时刻会失真。
@@ -149,7 +160,9 @@ Event 用于可丢失通知。需要最终落库的流程不能依赖 Event list
 
 真实后端验证使用独立测试实例，设置 `KXED_TEST_TASK_REDIS_URL` 与 `KXED_TEST_TASK_REDIS_CONTAINER`。容器名必须以 `kxed-task-` 开头；测试会 SIGKILL 并重启该容器以验证 AOF，必须串行运行。本机由仓库根 `compose.yaml` 的 `task` profile 提供 `kxed-task-test-redis` 与 `kxed-task-test-valkey`，每轮先 `docker compose --profile task up --detach --wait --force-recreate --renew-anon-volumes task-redis task-valkey` 重建，变量由 `cargo xtask services env --kv <redis|valkey>` 生成，见 [贡献指南](../../CONTRIBUTING.md#本地测试服务)。
 
-黑洞用例还需要 `KXED_TEST_NETFILTER_IMAGE`（提供 `iptables` 的本地镜像，用 `docker compose --profile tools build netfilter` 构建 `kxed-test-netfilter:local`），墙钟前跳用例需要 `KXED_TEST_VALKEY_FAKETIME_IMAGE`（`docker compose --profile tools build valkey-faketime` 构建 `kxed-test-valkey-faketime:local`）；变量缺失时用例失败，不打印 UNKNOWN 后通过，`cargo xtask services rounds --kv <redis|valkey>` 开跑前核对两个镜像都已构建。
+黑洞用例还需要 `KXED_TEST_NETFILTER_IMAGE`（提供 `iptables` 的本地镜像，用 `docker compose --profile tools build netfilter` 构建 `kxed-test-netfilter:local`）。墙钟前跳用例按 `KXED_TEST_TASK_REDIS_URL` 的 scheme 起同种服务器的 faketime 镜像：`valkey://` 用 `KXED_TEST_VALKEY_FAKETIME_IMAGE`（`valkey-faketime` 服务构建的 `kxed-test-valkey-faketime:local`），其余用 `KXED_TEST_REDIS_FAKETIME_IMAGE`（`redis-faketime` 服务构建的 `kxed-test-redis-faketime:local`）。变量缺失时用例失败，不打印 UNKNOWN 后通过；`cargo xtask services rounds --kv <redis|valkey>` 开跑前核对本轮所需的两个镜像都已构建。
+
+内存策略用例（`memory`）用 `KXED_TEST_TASK_REDIS_CONTAINER` 的镜像另起一次性容器，分别设 `allkeys-lru` 与 `--maxmemory 16mb` 加 noeviction，用完删除，不改轮次的专用实例。繁忙用例（`overload`）把专用实例的 `busy-reply-threshold` 临时调到 50ms，用 `SCRIPT KILL` 结束只读忙循环后还原；`CLIENT PAUSE` 一步暂停 3s。drain 用例（`drain`）对照 SQL 的 `tests/storage_sql/faults/drain.rs` 与 `tests/storage_sql/faults/shutdown.rs` 中不需要注入存储故障的场景。`task-kv` 轮次在这个套件之后还运行 kxed-smoke 的两进程队列控制用例（`control::redis_`）：两个服务进程与命令进程共用专用实例上的一个 namespace，`down`、`up`、`task queue pause` 与 `resume` 由一处写下，两个进程都跟上。
 
 黑洞用例让辅助容器共享该容器的网络命名空间、丢弃 6379 入站包，断言故障中的调用在 `connect_timeout` 加 2s 内失败、规则撤销后同一个 store 在 30s 内恢复。规则依赖 Linux netfilter，Docker Desktop 与 OrbStack 的容器同样适用；经 macOS 宿主端口代理连接时，客户端内核看到的是代理而不是丢包，`TCP_USER_TIMEOUT` 路径只在 Linux 宿主直连容器时被覆盖。
 

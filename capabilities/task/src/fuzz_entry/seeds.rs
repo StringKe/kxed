@@ -223,5 +223,35 @@ pub fn seeds() -> Vec<(&'static str, Vec<u8>)> {
         ),
         ("task_payload", payload(&Bytes::from_static(b"\x00\xff"))),
     ]);
+    #[cfg(feature = "storage-redis")]
+    seeds.extend([None, Some([9; 32])].map(|key| ("task_redis_meta", redis_meta(key))));
     seeds
+}
+
+/// 一条 `admit` 写下的排队记录：输入存在、没有结果。
+#[cfg(feature = "storage-redis")]
+fn redis_meta(idempotency: Option<[u8; 32]>) -> Vec<u8> {
+    let input = Bytes::from_static(b"payload");
+    let admission = crate::storage::TaskAdmission {
+        id: TaskId::from_bytes([5; 16]),
+        task_type: crate::storage::StoredTaskType {
+            kind: 100,
+            name: "orders.settle".into(),
+            version: 2,
+        },
+        fingerprint: *blake3::hash(&input).as_bytes(),
+        input: input.clone(),
+        due_unix_ms: 1_700_000_000_000,
+        scheduled: false,
+        idempotency,
+        actor: kxed_core::audit::Actor::system(),
+        priority: crate::TaskPriority::Normal,
+        trace: None,
+        exclusive: None,
+        unique: None,
+    };
+    let mut seed = vec![1, input.len() as u8];
+    seed.extend_from_slice(&input);
+    seed.extend(crate::storage::redis_fuzz::seed(&admission));
+    seed
 }

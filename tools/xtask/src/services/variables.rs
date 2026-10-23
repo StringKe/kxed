@@ -1,6 +1,7 @@
 use super::{Bench, Kv, Round, Sql, S3};
 use super::{
-    FAKETIME_IMAGE, MYSQL_FAKETIME_IMAGE, NETFILTER_IMAGE, PG_FAKETIME_IMAGE, TIDB_FAKETIME_IMAGE,
+    FAKETIME_IMAGE, MYSQL_FAKETIME_IMAGE, NETFILTER_IMAGE, PG_FAKETIME_IMAGE, REDIS_FAKETIME_IMAGE,
+    TIDB_FAKETIME_IMAGE,
 };
 use anyhow::{bail, Result};
 use std::collections::BTreeMap;
@@ -194,6 +195,10 @@ pub(super) fn variables(round: &Round, secrets: &Secrets) -> Vec<(&'static str, 
         ("KXED_TEST_NETFILTER_IMAGE", NETFILTER_IMAGE.into()),
         ("KXED_DB_OUTAGE_NETFILTER_IMAGE", NETFILTER_IMAGE.into()),
         ("KXED_TEST_VALKEY_FAKETIME_IMAGE", FAKETIME_IMAGE.into()),
+        (
+            "KXED_TEST_REDIS_FAKETIME_IMAGE",
+            REDIS_FAKETIME_IMAGE.into(),
+        ),
         ("KXED_TEST_PG_FAKETIME_IMAGE", PG_FAKETIME_IMAGE.into()),
         (
             "KXED_TEST_MYSQL_FAKETIME_IMAGE",

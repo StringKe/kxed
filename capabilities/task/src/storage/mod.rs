@@ -75,6 +75,8 @@ pub use sql::{BeginWrite, SqlTaskStore, SqlTaskStoreConfig};
 
 #[cfg(feature = "storage-redis")]
 mod redis;
+#[cfg(all(feature = "fuzz", feature = "storage-redis"))]
+pub(crate) use redis::fuzz as redis_fuzz;
 #[cfg(feature = "storage-redis")]
 #[cfg_attr(docsrs, doc(cfg(feature = "storage-redis")))]
 pub use redis::{RedisTaskStore, RedisTaskStoreConfig};

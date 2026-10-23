@@ -79,6 +79,23 @@ pub fn control_wire(data: &[u8]) -> bool {
     }
 }
 
+/// Redis task hash 读回的三个字段。首字节低两位选输入与结果是否存在，第二字节是输入长度，
+/// 其后依次是输入、元数据 JSON（到第一个 0 字节为止）与结果。
+#[cfg(feature = "storage-redis")]
+pub fn redis_meta(data: &[u8]) -> bool {
+    let [flags, length, rest @ ..] = data else {
+        return false;
+    };
+    let (input, rest) = rest.split_at(usize::from(*length).min(rest.len()));
+    let (metadata, result) = match rest.iter().position(|byte| *byte == 0) {
+        Some(end) => (&rest[..end], &rest[end + 1..]),
+        None => (rest, &[][..]),
+    };
+    let input = (flags & 1 == 1).then_some(input);
+    let result = (flags & 2 == 2).then_some(result);
+    crate::storage::redis_fuzz::decode(metadata, input, result)
+}
+
 /// 存储里的记录：首字节偶数是 Task 信封，奇数是 Cron 模板。能读出的记录必须能原样写回。
 pub fn stored_record(data: &[u8]) -> bool {
     let Some((selector, record)) = data.split_first() else {

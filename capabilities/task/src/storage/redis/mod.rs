@@ -17,6 +17,8 @@ mod cron;
 mod cron_record;
 mod dead;
 mod followers;
+#[cfg(feature = "fuzz")]
+pub(crate) mod fuzz;
 mod graph;
 mod graph_record;
 mod inspection;

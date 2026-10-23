@@ -106,9 +106,16 @@ fn opened(reply: Value, nonce: &str) -> Option<Value> {
     })
 }
 
+/// 服务器拒绝时脚本没有运行或没有写入：BUSY、LOADING 不执行命令，OOM 只拦脚本的第一条写命令，
+/// 所以三者都是确定未写入的 `Overloaded`，不能当作结论未知。
 pub(super) fn error(error: fred::error::Error) -> TaskStoreError {
     let details = error.details();
-    if details.contains("KXED_CONFLICT") {
+    if ["BUSY ", "LOADING ", "OOM "]
+        .iter()
+        .any(|prefix| details.starts_with(prefix))
+    {
+        TaskStoreError::Overloaded
+    } else if details.contains("KXED_CONFLICT") {
         TaskStoreError::IdempotencyConflict
     } else if details.contains("KXED_INVALID") {
         TaskStoreError::InvalidRecord

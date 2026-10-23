@@ -25,7 +25,7 @@ const SQL_KV: &[Target] = &[
 ];
 const OBJECT_STORE: &[Target] = &[Target::S3(S3::Rustfs)];
 pub(crate) const IMAGE_BUILD: &str =
-    "docker compose --profile tools build netfilter valkey-faketime postgres-faketime mysql-faketime tidb-faketime";
+    "docker compose --profile tools build netfilter valkey-faketime redis-faketime postgres-faketime mysql-faketime tidb-faketime";
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Target {

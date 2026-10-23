@@ -1,7 +1,7 @@
 use super::rounds::{Spec, Target};
 use super::{
     Kv, Sql, FAKETIME_IMAGE, MYSQL_FAKETIME_IMAGE, NETFILTER_IMAGE, PG_FAKETIME_IMAGE,
-    TIDB_FAKETIME_IMAGE,
+    REDIS_FAKETIME_IMAGE, TIDB_FAKETIME_IMAGE,
 };
 
 /// 冻结、墙钟跳变与黑洞回池用例各自起停或暂停数据库容器，单独成轮；lib 里只有这几组用例读真实库变量。
@@ -18,6 +18,7 @@ const NOT_GROUPED: &str = "test(=storage::sql::transaction::tests::admission::an
 const NOT_TIDB: &str = "test(=storage::sql::transaction::tests::statements_outside_transactions_carry_session_wait_limits)";
 const TASK_KV_COMPOSE: &str = "compose --profile task up --detach --wait --force-recreate --renew-anon-volumes task-redis task-valkey";
 const TASK_KV_TEST: &str = "test --locked -p kxed-task --features storage-redis --test storage_redis -- --include-ignored --test-threads=1 --skip process::worker_entry";
+const TASK_KV_CONTROL_TEST: &str = "test --locked -p kxed-smoke --features task-redis --test cli control::redis_ -- --ignored --test-threads=1";
 const REDIS_CLUSTER_NODES: &str = "redis-cluster-net redis-cluster-1 redis-cluster-2 redis-cluster-3 redis-cluster-4 redis-cluster-5 redis-cluster-6";
 const REDIS_SENTINEL_NODES: &str = "redis-sentinel-net redis-sentinel-master redis-sentinel-replica redis-sentinel-1 redis-sentinel-2 redis-sentinel-3";
 const REDIS_TOPOLOGY_TEST: &str = "test --locked -p kxed-plugin-redis --all-features --test topology -- --ignored --test-threads=1 --nocapture";
@@ -112,8 +113,12 @@ pub(super) fn steps(name: &str, target: Target) -> Vec<Step> {
             cargo("test --locked -p kxed-plugin-object-store --features multipart --test s3 -- --ignored"),
             cargo("test --locked -p kxed-plugin-livecell --features object-store --test upload_s3 -- --ignored"),
         ],
-        // 套件会 SIGKILL、pause 和重启容器，每轮重建拿到干净的专用实例。
-        ("task-kv", _) => vec![step("docker", TASK_KV_COMPOSE), cargo(TASK_KV_TEST)],
+        // 套件会 SIGKILL、pause 和重启容器，每轮重建拿到干净的专用实例；之后两个服务进程经命令行共用同一实例的队列控制。
+        ("task-kv", _) => vec![
+            step("docker", TASK_KV_COMPOSE),
+            cargo(TASK_KV_TEST),
+            cargo(TASK_KV_CONTROL_TEST),
+        ],
         ("seaorm", Target::Sql(sql)) => {
             // postgres 是默认 feature，MySQL 系轮次要关掉它，否则 PostgreSQL 专属用例会拿 MySQL URL 运行。
             // 轮转代理用例另起两台 MySQL，只在 mysql 轮次运行。
@@ -237,10 +242,13 @@ pub(super) fn teardown(name: &str, target: Target) -> Vec<Step> {
 /// 轮次用例按本地构建的镜像启动辅助容器；镜像缺失时用例会在中途失败，所以开跑前先核对。
 pub(super) fn required_images(name: &str, target: Target) -> &'static [&'static str] {
     match (name, target) {
+        // 墙钟用例按轮次后端起同种服务器的 faketime 镜像；security-shared 的 pg 目标连 compose 的共享 Redis。
+        ("task-kv", Target::Kv(Kv::Redis)) => &[NETFILTER_IMAGE, REDIS_FAKETIME_IMAGE],
         ("task-kv", _) => &[NETFILTER_IMAGE, FAKETIME_IMAGE],
         ("task-sql-blackhole", _) => &[NETFILTER_IMAGE],
         ("redis", _) => &[NETFILTER_IMAGE],
-        ("security-shared", _) => &[FAKETIME_IMAGE],
+        ("security-shared", Target::Kv(Kv::Valkey)) => &[FAKETIME_IMAGE],
+        ("security-shared", _) => &[REDIS_FAKETIME_IMAGE],
         ("resident-sql", _) => &[NETFILTER_IMAGE],
         ("auth-sql-blackhole", _) => &[NETFILTER_IMAGE],
         ("task-sql-clock" | "task-sql" | "auth" | "fly", Target::Sql(Sql::Pg)) => {

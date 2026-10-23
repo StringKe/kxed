@@ -34,12 +34,26 @@ static RUNS: AtomicUsize = AtomicUsize::new(0);
 /// 一个用例的工作目录：服务进程与命令进程共用其中的 SQLite Task 存储与地址文件路径。
 pub struct Workdir {
     dir: tempfile::TempDir,
+    redis: Option<(String, String)>,
 }
 
 impl Workdir {
     pub fn create() -> Self {
         Self {
             dir: tempfile::tempdir().expect("temporary working directory"),
+            redis: None,
+        }
+    }
+
+    /// Task 存储改用 `KXED_TEST_TASK_REDIS_URL` 指向的专用 Redis 或 Valkey，每个工作目录一个 namespace。
+    pub fn on_redis() -> Self {
+        let url = std::env::var("KXED_TEST_TASK_REDIS_URL")
+            .expect("KXED_TEST_TASK_REDIS_URL must select a dedicated Redis or Valkey instance");
+        let run = RUNS.fetch_add(1, Ordering::SeqCst);
+        let namespace = format!("smoke-{}-{run}", std::process::id());
+        Self {
+            redis: Some((url, namespace)),
+            ..Self::create()
         }
     }
 
@@ -52,16 +66,19 @@ impl Workdir {
     }
 
     pub fn tasks_url(&self) -> String {
-        format!(
-            "sqlite://{}?mode=rwc",
-            self.path().join("tasks.sqlite").display()
-        )
+        match &self.redis {
+            Some((url, _)) => url.clone(),
+            None => format!(
+                "sqlite://{}?mode=rwc",
+                self.path().join("tasks.sqlite").display()
+            ),
+        }
     }
 
     /// 服务部署配置；命令进程拿到同一份，由框架改写成不监听、不执行的单进程。
     fn env(&self) -> Vec<(&'static str, String)> {
         let any = "127.0.0.1:0".to_owned();
-        vec![
+        let mut env = vec![
             ("KXED__SERVER__HTTP__BIND", any.clone()),
             ("KXED__SERVER__MANAGEMENT__BIND", any.clone()),
             ("KXED__SERVER__TCP__BIND", any.clone()),
@@ -73,7 +90,11 @@ impl Workdir {
                 self.addr_file().display().to_string(),
             ),
             ("KXED__TASKS__STORAGE__URL", self.tasks_url()),
-        ]
+        ];
+        if let Some((_, namespace)) = &self.redis {
+            env.push(("KXED__TASKS__STORAGE__NAMESPACE", namespace.clone()));
+        }
+        env
     }
 
     pub fn command(&self, args: &[&str], env: &[(&str, &str)]) -> Command {

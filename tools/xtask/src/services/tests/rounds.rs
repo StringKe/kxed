@@ -1,8 +1,8 @@
 use super::super::commands::{planned_images, steps};
 use super::super::rounds::{environment, Selection, Target};
 use super::super::{
-    Secrets, Sql, FAKETIME_IMAGE, MYSQL_FAKETIME_IMAGE, NETFILTER_IMAGE, PG_FAKETIME_IMAGE, S3,
-    TIDB_FAKETIME_IMAGE,
+    Secrets, Sql, FAKETIME_IMAGE, MYSQL_FAKETIME_IMAGE, NETFILTER_IMAGE, PG_FAKETIME_IMAGE,
+    REDIS_FAKETIME_IMAGE, S3, TIDB_FAKETIME_IMAGE,
 };
 use super::ENV;
 use std::collections::BTreeMap;
@@ -165,11 +165,16 @@ fn only_rounds_that_start_helper_containers_require_local_images() {
     let plan = |args: &[&str]| selection(args).unwrap().plan().unwrap();
     assert_eq!(
         planned_images(&plan(&["--kv", "redis"])),
-        [NETFILTER_IMAGE, FAKETIME_IMAGE]
+        [NETFILTER_IMAGE, REDIS_FAKETIME_IMAGE]
     );
     assert_eq!(
         planned_images(&plan(&["--sql", "pg", "--kv", "valkey"])),
-        [PG_FAKETIME_IMAGE, NETFILTER_IMAGE, FAKETIME_IMAGE]
+        [
+            PG_FAKETIME_IMAGE,
+            NETFILTER_IMAGE,
+            REDIS_FAKETIME_IMAGE,
+            FAKETIME_IMAGE
+        ]
     );
     assert_eq!(
         planned_images(&plan(&["--sql", "mysql"])),

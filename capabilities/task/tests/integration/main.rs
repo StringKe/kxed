@@ -49,6 +49,8 @@ mod results_full;
 mod routes;
 mod runtime_behavior;
 mod settings_time;
+#[cfg(any(feature = "storage-redis", feature = "storage-sqlite"))]
+mod start_cancel;
 mod startup_boundary;
 #[cfg(feature = "storage-sqlite")]
 mod storage_logs;

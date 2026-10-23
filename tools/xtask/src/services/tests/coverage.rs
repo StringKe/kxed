@@ -101,6 +101,17 @@ fn the_cache_round_runs_the_two_process_command_exclusion_case() {
     }
 }
 
+/// 两个服务进程经命令行共用 Redis Task 存储的队列控制用例是 ignored 的，只能由 task-kv 轮次跑到。
+#[test]
+fn the_task_kv_round_runs_the_two_process_queue_control_cases() {
+    for kv in [Kv::Redis, Kv::Valkey] {
+        let control = args("task-kv", Target::Kv(kv));
+        for flag in ["kxed-smoke", "task-redis", "control::redis_", "--ignored"] {
+            assert!(control.iter().any(|arg| arg == flag), "{flag}: {control:?}");
+        }
+    }
+}
+
 /// third_party/README.md 登记的 sqlx-core TLS 补丁回归用例只在 MySQL 上走 TLS，它们必须落在 MySQL 会运行的轮次里。
 #[test]
 fn the_sqlx_tls_regression_cases_run_in_the_mysql_blackhole_round() {

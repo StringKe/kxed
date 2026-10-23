@@ -57,6 +57,7 @@ bin = [
     { name = "task_control_wire", path = "fuzz_targets/task_control_wire.rs", test = false, doc = false, bench = false },
     { name = "task_cron_and_ids", path = "fuzz_targets/task_cron_and_ids.rs", test = false, doc = false, bench = false },
     { name = "task_payload", path = "fuzz_targets/task_payload.rs", test = false, doc = false, bench = false },
+    { name = "task_redis_meta", path = "fuzz_targets/task_redis_meta.rs", test = false, doc = false, bench = false },
     { name = "task_remote_request", path = "fuzz_targets/task_remote_request.rs", test = false, doc = false, bench = false },
     { name = "task_stored_record", path = "fuzz_targets/task_stored_record.rs", test = false, doc = false, bench = false },
     { name = "tcp_length_prefix", path = "fuzz_targets/tcp_length_prefix.rs", test = false, doc = false, bench = false },
@@ -118,7 +119,7 @@ kxed-plugin-security = { path = "../plugins/security", features = ["fuzz"] }
 kxed-plugin-session = { path = "../plugins/session", features = ["fuzz"] }
 kxed-presence = { path = "../capabilities/presence", features = ["fuzz"] }
 kxed-resident = { path = "../capabilities/resident", features = ["fuzz"] }
-kxed-task = { path = "../capabilities/task", features = ["fuzz"] }
+kxed-task = { path = "../capabilities/task", features = ["fuzz", "storage-redis"] }
 libfuzzer-sys = "0.4.13"
 serde = "1"
 # session_record 断言重编码后 data 相等，浮点必须精确往返。

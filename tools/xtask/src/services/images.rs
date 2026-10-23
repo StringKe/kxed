@@ -1,5 +1,6 @@
 use super::{
-    FAKETIME_IMAGE, MYSQL_FAKETIME_IMAGE, NETFILTER_IMAGE, PG_FAKETIME_IMAGE, TIDB_FAKETIME_IMAGE,
+    FAKETIME_IMAGE, MYSQL_FAKETIME_IMAGE, NETFILTER_IMAGE, PG_FAKETIME_IMAGE, REDIS_FAKETIME_IMAGE,
+    TIDB_FAKETIME_IMAGE,
 };
 use crate::support;
 use anyhow::{bail, Result};
@@ -12,6 +13,7 @@ pub(super) fn service(image: &str) -> &'static str {
     match image {
         NETFILTER_IMAGE => "netfilter",
         FAKETIME_IMAGE => "valkey-faketime",
+        REDIS_FAKETIME_IMAGE => "redis-faketime",
         PG_FAKETIME_IMAGE => "postgres-faketime",
         MYSQL_FAKETIME_IMAGE => "mysql-faketime",
         TIDB_FAKETIME_IMAGE => "tidb-faketime",

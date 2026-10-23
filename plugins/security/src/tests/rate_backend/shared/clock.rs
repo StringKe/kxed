@@ -22,14 +22,30 @@ const EMISSION: Duration = Duration::from_secs(20);
 const JUMP_SECS: i64 = 3_600;
 const PEER: Ipv4Addr = Ipv4Addr::new(10, 9, 0, 1);
 
-/// 专用 Valkey 容器经 libfaketime 读偏移文件，运行中改偏移就是服务器墙钟跳变；monotonic 时钟不受影响。
+/// 专用容器经 libfaketime 读偏移文件，运行中改偏移就是服务器墙钟跳变；monotonic 时钟不受影响。
 struct FakeClockServer {
     name: String,
     url: String,
 }
 
+/// 轮次连 Valkey（`valkey://`）时起 Valkey 的 faketime 镜像，否则起 Redis 的，证明的是轮次所测的那种服务器。
+fn faketime_image() -> (String, &'static str) {
+    let url = std::env::var("KXED_TEST_REDIS_URL")
+        .expect("KXED_TEST_REDIS_URL must select the shared Redis or Valkey of the round");
+    let (variable, scheme) = if url.starts_with("valkey") {
+        ("KXED_TEST_VALKEY_FAKETIME_IMAGE", "valkey")
+    } else {
+        ("KXED_TEST_REDIS_FAKETIME_IMAGE", "redis")
+    };
+    let image = std::env::var(variable).unwrap_or_else(|_| {
+        panic!("{variable} must name the image built by `docker compose --profile tools build`")
+    });
+    (image, scheme)
+}
+
 impl FakeClockServer {
-    fn start(image: &str) -> Self {
+    /// 官方镜像的 entrypoint 把 `-` 开头的参数交给自带的 redis-server 或 valkey-server。
+    fn start(image: &str, scheme: &str) -> Self {
         let name = format!(
             "kxed-security-faketime-{}",
             unique("server").replace('-', "")
@@ -44,10 +60,11 @@ impl FakeClockServer {
             "-p",
             "127.0.0.1::6379",
             image,
-            "valkey-server",
             "--save",
             "",
             "--appendonly",
+            "no",
+            "--protected-mode",
             "no",
         ];
         docker(&run);
@@ -66,7 +83,7 @@ impl FakeClockServer {
             );
             std::thread::sleep(Duration::from_millis(100));
         }
-        server.url = format!("valkey://{address}/0");
+        server.url = format!("{scheme}://{address}/0");
         server
     }
 
@@ -87,7 +104,13 @@ impl Drop for FakeClockServer {
 
 fn answers_ping(name: &str) -> bool {
     Command::new("docker")
-        .args(["exec", name, "valkey-cli", "ping"])
+        .args([
+            "exec",
+            name,
+            "sh",
+            "-c",
+            "$(command -v valkey-cli || command -v redis-cli) ping",
+        ])
         .output()
         .is_ok_and(|output| output.status.success() && output.stdout.starts_with(b"PONG"))
 }
@@ -137,10 +160,10 @@ async fn tight(running: &RunningPluginHarness) -> (StatusCode, Option<u64>) {
 /// 前跳：用满的计数按已过期处理，回到满额。后跳：领先服务器时钟一小时的计数当场改写为刚用满，
 /// handler 计数与 HTTP 分档都只等一个发放间隔，服务器时钟再走过一个间隔就放行；修正前要等满一小时。
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-#[ignore = "requires KXED_TEST_VALKEY_FAKETIME_IMAGE (docker compose --profile tools build valkey-faketime)"]
+#[ignore = "requires KXED_TEST_REDIS_URL and the faketime image of the same server (KXED_TEST_REDIS_FAKETIME_IMAGE or KXED_TEST_VALKEY_FAKETIME_IMAGE)"]
 async fn shared_redis_wall_clock_jumps_lock_a_key_for_at_most_one_emission() {
-    let image = std::env::var("KXED_TEST_VALKEY_FAKETIME_IMAGE").expect("KXED_TEST_VALKEY_FAKETIME_IMAGE must name the image built by `docker compose --profile tools build valkey-faketime`");
-    let server = FakeClockServer::start(&image);
+    let (image, scheme) = faketime_image();
+    let server = FakeClockServer::start(&image, scheme);
     let mut running = process(&server.url).await;
     let limiter = running.require_state::<RateLimiter>().unwrap();
 
