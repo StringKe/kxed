@@ -146,6 +146,7 @@ pub(super) fn steps(name: &str, target: Target) -> Vec<Step> {
         ("search-sync", _) => vec![cargo("test --locked -p kxed-plugin-search --test integration shared_database_sync -- --ignored")],
         ("notify", _) => vec![cargo("test --locked -p kxed-plugin-notify --test integration shared_database_contract -- --ignored")],
         ("features", _) => vec![cargo("test --locked -p kxed-plugin-features --test integration shared_database_contract -- --ignored")],
+        ("settings", _) => vec![cargo("test --locked -p kxed-plugin-settings --test integration shared_database_contract -- --ignored")],
         // lib 里有读同一变量的 ignored 用例（显式 backend = redis 时用共享后端），与 integration binary 一起跑。
         ("cache", _) => vec![
             step("docker", TASK_KV_UP),

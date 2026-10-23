@@ -1314,6 +1314,7 @@
 
 ### 仓库
 
+- `services rounds` 新增 `settings` 轮次（pg、mysql、tidb）：`cargo test --locked -p kxed-plugin-settings --test integration shared_database_contract -- --ignored`，变量 `KXED_TEST_SETTINGS_DATABASE_URL` 与 Task 测试库共用，`plugins/settings/`、SeaORM plugin 与 sqlx 补丁的改动触发它，见 [CONTRIBUTING 的本地测试服务](CONTRIBUTING.md#本地测试服务)。
 - facade 的官方 plugin 再导出从 `crates/kxed/src/plugins.rs` 拆成 `crates/kxed/src/plugins/` 下每个 plugin 一个文件；`cargo xtask docs-check` 的 `spec_modules`、`changelog_names` 与 `glossary_coverage` 把 `plugins/mod.rs` 以 `pub mod x;` 声明的文件按内联模块核对。`manifest-check` 的 proc-macro 私有依赖表加入 `kxed-plugin-settings-macros`，错误码域词加入 `settings`。
 - 已知问题 auth-accounts-blackhole-mysql（mysql 黑洞恢复后新账户 token 偶发认证失败）与 auth-redis-source-login-flake（Redis 来源额度下正确登录偶发失败）两行删除：前者单独循环 20 次、后者在 mysql 与 pg 变量下各 stress 20 次都没有复现，运行情况记在 [goal-backlog-pending-record](docs/KNOWN-ISSUES.md#goal-backlog-pending-record-的细节)。
 - auth 与 Fly 的共享库轮次补「事务开在同一服务器另一个库」的删除拒绝：另一个库没有账户表、以及按同样迁移建了账户表并有同 id 的账户时，`delete_user_within`（auth 另含 `delete_current_within`）都 500 `account_transaction_database_mismatch`、两个库里的账户都不动，在 pg、mysql、tidb 上运行；已知问题 within-other-database-sql 行删除。
