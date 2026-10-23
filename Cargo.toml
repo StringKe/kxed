@@ -55,6 +55,7 @@ members = [
     "examples/http-features",
     "examples/grpc",
     "examples/mailer",
+    "examples/mcp",
     "tools/xtask",
 ]
 
@@ -109,6 +110,7 @@ default-members = [
     "examples/http-features",
     "examples/grpc",
     "examples/mailer",
+    "examples/mcp",
 ]
 exclude = ["fuzz", "third_party/chitchat", "third_party/fred", "third_party/sqlx-core"]
 
@@ -212,6 +214,7 @@ pulldown-cmark = { version = "0.13.4", default-features = false }
 quote = { version = "1.0.47", default-features = false }
 reqwest = { version = "0.13.5", default-features = false, features = ["json"] }
 ring = { version = "0.17.14", default-features = false }
+rmcp = { version = "3.7.0", default-features = false }
 sea-orm = { version = "2.0.4", default-features = false }
 serde = { version = "1.0.229", default-features = false }
 serde_json = { version = "1.0.151", default-features = false }

@@ -18,6 +18,7 @@
 | --- | --- | --- | --- |
 | [http-features](http-features/README.md) | SSE、multipart 上传、静态文件、进程内 TLS 与 HTTP/2、MiniJinja 模板、Fluent 多语言与请求体校验；要先进入示例目录再运行 | 8080 | `cargo test --locked -p kxed-example-http-features` |
 | [grpc](grpc/README.md) | 从 `.proto` 生成的 tonic service 与业务路由共用端口，service 方法取 `AppCtx` | 8080 | `grpcurl`；`cargo test --locked -p kxed-example-grpc` |
+| [mcp](mcp/README.md) | rmcp Streamable HTTP 的 MCP server 挂在业务端口的 `/mcp`，受 Auth 层保护，tool 取 `AppCtx` 调业务 service | 8080 | `curl` 发 `tools/call`；`cargo test --locked -p kxed-example-mcp` |
 | [custom-tcp-framer](custom-tcp-framer/README.md) | 业务 TCP 换成自己的 newline 分帧 | 8080、TCP 9443 | `nc` 回显；`cargo test --locked -p kxed-example-custom-tcp-framer` |
 
 ## 后台工作

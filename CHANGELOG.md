@@ -555,6 +555,7 @@
 ### 新增
 
 - 浏览器端到端测试：`kxed-livecell` 新 feature `testing`（facade 的 `testing` 与 `livecell` 同开时启用）提供 `LiveBrowser`，对 `TestApp` 起好的应用启动 headless Chrome、经 CDP WebSocket 驱动：`visit` 打开页面，`click` 按文字点击，`fill` 按标签填写，`assert_see`、`assert_dont_see`、`assert_path` 断言可见结果，每步轮询到就绪，上限 20 秒；不做 DOM 选择器。Chrome 按 `KXED_BROWSER_CHROME`、默认安装位置与 PATH 查找，找不到时 panic。fly-tenant 加一条登录到订单列表的用例。见 [Livecell 的浏览器测试驱动](docs/LIVECELL.md#浏览器测试驱动)。
+- examples/mcp：rmcp 3.7 的 Streamable HTTP 服务以无会话、JSON 响应模式经 `App::axum_router` 挂到业务端口的 `/mcp`，受 Auth 层保护，tool `order_status` 用 `AppCtx::from_extensions` 取认证身份并调用与 HTTP 路由相同的业务 service。见 [mcp](examples/mcp/README.md)。
 - 附件列：`kxed-plugin-seaorm` 新 feature `object-store`（facade `seaorm-object-store`）提供 JSON 列值类型 `Attachment`（`key`、`mime`、`bytes`、`filename`），`Attachment::store(&stores, &path, file_part)` 经 `FilePart::store` 写入并返回列值，`attachment.delete(&stores)` 删除对象且可重复调用；行删除不自动级联，由应用 Task 调用 `delete`。见 [SeaORM 附件列](plugins/seaorm/README.md#附件列)。
 - 内建命令 `doctor`：以启动档命令进程启动全部 plugin，再把每个 `App::health_check` 各跑一次，每个 plugin 与检查一行 PASS 或 FAIL，reason 去掉连接串凭据与配置里的 secret 值；全部通过退出 0，否则 69，plugin 连不上依赖时它那一行 FAIL、没轮到的记 UNKNOWN；`--json` 是 `{status, checks}`。见 [内建命令](docs/guide/09-commands.md#内建命令)。
 - `kxed::app::Running` 新增固有方法 `app()`，返回 `&AppCtx`，与 `RunningPluginHarness::app()` 同名同形；测试从 `TestApp` 取上下文写 `app.app()`，不再写 `AsRef::<AppCtx>::as_ref(&*app)`。见 [自动化测试](docs/guide/02-http.md#自动化测试)。

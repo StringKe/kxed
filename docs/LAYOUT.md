@@ -131,6 +131,7 @@ examples/                  可运行普通 backend
   livecell-cluster/        Livecell N>1 示例：Pinned 归址、跨节点代理、共享存储上传、store 快照重挂
   fly-tenant/              Fly 多租户后台：SeaOrmAccountService 接 SQLite、TOTP 与恢复码、租户与行级授权的订单 Resource
   mailer/                  事务邮件：lettre 把回执发到 JWT 里的用户邮箱，带死信的 Task 按 SMTP 结果分类重试，durable 订阅发付款回执，notify 应用通道发发货通知，mail 与 access 两段 typed 配置
+  mcp/                     rmcp Streamable HTTP 的 MCP server 经 App::axum_router 挂在业务端口，受 Auth 层保护，tool 从请求扩展取 AppCtx 调业务 service
   resident-sql/            Resident 状态存在 SQL，激活 fence 条件写
   result-dispatch/         #[dispatch] 跨进程调用、错误 code 与重发判断
   search/                  Search 建索引、outbox 同步、查询回表与引擎切换
@@ -537,6 +538,7 @@ auth `with_accounts()` 的 `kxed_users`（`plugins/auth/src/accounts/`，命令�
 - `livecell-cluster` 证明 Livecell 在 N>1 集群下的 Pinned 归址、跨节点代理、三段式共享存储上传与 store 快照重挂；
 - `fly-tenant` 证明 Fly 多租户后台的账户登录、TOTP、租户与行级授权；
 - `mailer` 用最小 SMTP 服务端证明 SMTP 的接受、临时错误、DATA 后断开与永久拒收分别落到成功、退避重试与死信，收件人只取自 JWT 的 `email` claim，并用 `#[on(OrderPaid, durable)]`（`src/paid.rs`）证明 durable 订阅以投递键作 Message-ID，`mail` 与 `access` 两段走 typed 配置；
+- `mcp` 经真实 TCP 连接发 `tools/call`，证明挂在 `/mcp` 的 rmcp 服务受 Auth 层保护，tool 拿到与 HTTP handler 相同的认证身份与业务 service，别人的订单作为 `isError` 的 tool 结果返回；
 - `resident-sql` 证明 Resident 状态落在 SQL 时用激活 fence 拒绝前任 owner 的迟到写入；
 - `result-dispatch` 用网关与 worker 两个真实进程证明 `#[dispatch]` 跨进程执行、业务错误原样返回与框架错误 code；
 - `search` 证明 Search 内存引擎与数据库引擎的建索引、outbox 同步、过滤查询与重启后重新导入；

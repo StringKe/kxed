@@ -1,0 +1,16 @@
+[package]
+name = "kxed-example-mcp"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+kxed = { workspace = true, features = ["auth"] }
+rmcp = { workspace = true, features = ["server", "macros", "transport-streamable-http-server"] }
+
+[dev-dependencies]
+kxed = { workspace = true, features = ["testing"] }
+
+[lints]
+workspace = true
