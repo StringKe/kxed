@@ -125,6 +125,15 @@ where
     }
 }
 
+fn missing_table(error: FeaturesError) -> PluginError {
+    match error {
+        FeaturesError::Unavailable => PluginError::message(error.to_string()),
+        _ => PluginError::message(
+            "the feature override table is missing or outdated: put FeaturesPlugin::migrations() into the Migrator registered with SeaOrmPlugin::new().migrate::<Migrator>(lock), or run `migrate up`",
+        ),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::refresh;
@@ -151,14 +160,5 @@ mod tests {
         signal.cancel();
         let ended = tokio::time::timeout(EVENT_LIMIT, looping).await;
         assert!(matches!(ended, Ok(Ok(Ok(())))), "{ended:?}");
-    }
-}
-
-fn missing_table(error: FeaturesError) -> PluginError {
-    match error {
-        FeaturesError::Unavailable => PluginError::message(error.to_string()),
-        _ => PluginError::message(
-            "the feature override table is missing or outdated: put FeaturesPlugin::migrations() into the Migrator registered with SeaOrmPlugin::new().migrate::<Migrator>(lock), or run `migrate up`",
-        ),
     }
 }

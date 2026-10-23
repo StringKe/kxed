@@ -92,6 +92,15 @@ where
     }
 }
 
+fn missing_table(error: SettingsError) -> PluginError {
+    match error {
+        SettingsError::Unavailable => PluginError::message(error.to_string()),
+        _ => PluginError::message(
+            "the settings table is missing or outdated: put SettingsPlugin::migrations() into the Migrator registered with SeaOrmPlugin::new().migrate::<Migrator>(lock), or run `migrate up`",
+        ),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::refresh;
@@ -118,14 +127,5 @@ mod tests {
         signal.cancel();
         let ended = tokio::time::timeout(EVENT_LIMIT, looping).await;
         assert!(matches!(ended, Ok(Ok(Ok(())))), "{ended:?}");
-    }
-}
-
-fn missing_table(error: SettingsError) -> PluginError {
-    match error {
-        SettingsError::Unavailable => PluginError::message(error.to_string()),
-        _ => PluginError::message(
-            "the settings table is missing or outdated: put SettingsPlugin::migrations() into the Migrator registered with SeaOrmPlugin::new().migrate::<Migrator>(lock), or run `migrate up`",
-        ),
     }
 }
