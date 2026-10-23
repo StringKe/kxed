@@ -154,7 +154,7 @@ Plugin 测试可以通过 facade `testing` feature 使用 `kxed::testing::Plugin
 | cargo-fuzz | `cargo xtask fuzz run`、`replay`、`cmin`；不进日常 gate | `cargo install cargo-fuzz --version 0.13.2 --locked`；这些命令自动安装 `fuzz/rust-toolchain.toml` 的 nightly | fuzz 命令 FAIL |
 | fuzz nightly | gate 的 `fuzz-check` 编译 fuzz workspace | `rustup toolchain install nightly-2026-10-01 --profile minimal`，日期与 `fuzz/rust-toolchain.toml` 一致 | 该步 FAIL |
 | vp（Vite+） | gate 的 `browser-check`、`browser-test`、`browser-bundle` 与 `browser-regression` | `curl -fsSL https://vite.plus \| bash` 安装全局 `vp`，它同时管理 Node.js；新克隆后在 `plugins/livecell/engine` 运行 `npm ci` 按 `package-lock.json`（`packageManager` 为 `npm@11.13.0`，`vite-plus` 0.3.0）装依赖 | 该步 FAIL |
-| Chrome | gate 的 `browser-test` 与 `browser-regression` | 本机 Chrome；`KXED_BROWSER_CHROME` 指定其他可执行文件 | 该步 FAIL |
+| Chrome | gate 的 `test`（fly-tenant 的 `LiveBrowser` 用例）、`browser-test` 与 `browser-regression` | 本机 Chrome；`KXED_BROWSER_CHROME` 指定其他可执行文件 | 该步 FAIL |
 | docker | 真实库轮次、`cargo xtask db-outage`、`cargo xtask disk-full` 的容器后端、`cargo xtask perf-smoke --one-vcpu`、`cargo xtask reliability`、release 的 `compose`、`deploy-static` 与 `deploy-template`、verify-all 的 `deploy` 阶段 | Docker Desktop 或 OrbStack | 相关步骤 FAIL；verify-all 的 `deploy` 阶段记 UNKNOWN |
 | kubectl | release 的 `deploy-static` 渲染 Kustomize overlay | 各平台的 kubectl 发行包 | 该步 FAIL |
 | openssl | release 的 `compose` 与 `deploy-static` 生成测试密钥 | 系统自带或包管理器安装 | 该步 FAIL |

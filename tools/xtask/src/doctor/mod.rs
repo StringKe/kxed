@@ -130,7 +130,8 @@ pub const TOOLS: &[Tool] = &[
         "Chrome",
         CHROME,
         &[Gate],
-        &["browser-test", "browser-regression"],
+        // `test` 跑 fly-tenant 用 `LiveBrowser` 的浏览器用例，没有 Chrome 时它 panic。
+        &["test", "browser-test", "browser-regression"],
         "install Google Chrome or set KXED_BROWSER_CHROME",
     ),
     tool(
@@ -289,6 +290,14 @@ mod tests {
             tool("Chrome"),
             Purpose::Gate,
             Some(&["browser-test"])
+        ));
+        let test: &[&str] = &["test"];
+        assert!(needed(tool("Chrome"), Purpose::Gate, Some(test)));
+        assert!(!needed(tool("vp"), Purpose::Gate, Some(test)));
+        assert!(!needed(
+            tool("Chrome"),
+            Purpose::Gate,
+            Some(&["test-build"])
         ));
         assert!(needed(tool("cargo-audit"), Purpose::Gate, None));
         assert!(!needed(tool("cargo-deny"), Purpose::Gate, None));
