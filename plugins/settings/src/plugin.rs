@@ -9,8 +9,8 @@ use kxed_core::plugin::{
 use kxed_plugin_seaorm::sea_orm::DatabaseConnection;
 use kxed_plugin_seaorm::sea_orm_migration::MigrationTrait;
 use kxed_plugin_seaorm::SeaOrmPlugin;
+use std::future::Future;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
 use std::time::Duration;
 
 /// 在 SeaORM 连接之上提供运行期设置。设置组在代码里声明（`#[derive(SettingsGroup)]`），设置表由应用的 Migrator 建立
@@ -53,20 +53,33 @@ impl Plugin for SettingsPlugin {
             return Ok(());
         }
         groups.refresh().await.map_err(missing_table)?;
-        let refreshing = refresh(groups, config.refresh_interval, ctx.stop_token());
+        let reload = move || {
+            let groups = groups.clone();
+            async move { groups.refresh().await }
+        };
+        let refreshing = refresh(reload, config.refresh_interval, ctx.stop_token());
         ctx.spawn("settings-refresh", refreshing)
     }
 }
 
 /// 读不到表时保留上一份快照，故障与恢复各写一条日志，不随间隔逐次刷屏。
-async fn refresh(groups: Arc<Groups>, interval: Duration, stop: PluginStopToken) -> PluginResult {
+/// 进行中的重读也随 stop 放弃：黑洞里的连接让查询一直挂着，等它会耗尽停机预算，关池也等不到连接归还。
+async fn refresh<F, Fut>(reload: F, interval: Duration, stop: PluginStopToken) -> PluginResult
+where
+    F: Fn() -> Fut,
+    Fut: Future<Output = Result<(), SettingsError>>,
+{
     let failing = AtomicBool::new(false);
     loop {
         tokio::select! {
             () = stop.cancelled() => return Ok(()),
             () = tokio::time::sleep(interval) => {}
         }
-        match groups.refresh().await {
+        let reloaded = tokio::select! {
+            () = stop.cancelled() => return Ok(()),
+            reloaded = reload() => reloaded,
+        };
+        match reloaded {
             Ok(()) if failing.swap(false, Ordering::Relaxed) => {
                 tracing::info!("settings are readable again");
             }
@@ -76,6 +89,35 @@ async fn refresh(groups: Arc<Groups>, interval: Duration, stop: PluginStopToken)
             }
             Err(_) => {}
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::refresh;
+    use kxed_core::plugin::PluginStopSignal;
+    use kxed_core::testing::EVENT_LIMIT;
+    use std::sync::Arc;
+    use std::time::Duration;
+    use tokio::sync::Notify;
+
+    /// 黑洞里的连接让重读一直不返回；stop 之后循环立即结束，不等这次重读。
+    #[tokio::test]
+    async fn a_reload_that_never_returns_ends_with_the_stop() {
+        let entered = Arc::new(Notify::new());
+        let reloading = entered.clone();
+        let reload = move || {
+            reloading.notify_one();
+            std::future::pending()
+        };
+        let (signal, stop) = PluginStopSignal::new();
+        let looping = tokio::spawn(refresh(reload, Duration::from_millis(1), stop));
+        tokio::time::timeout(EVENT_LIMIT, entered.notified())
+            .await
+            .expect("the loop starts a reload");
+        signal.cancel();
+        let ended = tokio::time::timeout(EVENT_LIMIT, looping).await;
+        assert!(matches!(ended, Ok(Ok(Ok(())))), "{ended:?}");
     }
 }
 
