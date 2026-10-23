@@ -50,6 +50,34 @@
 - start 被取消：Redis 端口只接受连接不应答，两个池连接都停在握手里时丢弃 boot 并 shutdown，两条连接都读到 EOF、运行时存活任务回到 boot 前的数量、之后没有新连接。另一个连接占着 SQLite 写锁时 start 停在建表，取消后放开锁，同一份配置再次启动并执行一个 Task。
 - 时序见证：`lifecycle::` 等存储时钟越过到期时刻再过 5 个轮询间隔，读元数据的 `generation` 仍为 0；`process::` 的子进程放行后先停机再写完成数；`drain::` 以带已取消令牌的提交变成 `Closed` 作为停机已开始的见证再放行。
 
+## 未运行
+
+上一份收口记录的代码身份是 `359ed484`。按 `tools/xtask/src/services/affected.rs` 的触发路径，`359ed484..3e7598cd` 改过 `Cargo.lock` 与 `crates/core/`，全部 28 个轮次都受影响。上面「结果」表跑过的组合是 `task-sql`、`task-sql-pause`、`task-sql-clock`、`resident-sql` 的 pg、mysql、tidb，`task-kv`、`cache` 的 redis、valkey，`event-durable` 的五个后端，`security-shared` 的 pg 与 valkey；其余轮次逐轮列在下表。
+
+| 轮次 | 状态 | 原因 |
+| --- | --- | --- |
+| `task-sql-blackhole` pg、mysql、tidb | UNKNOWN | 本轮新增的存储故障用例不在黑洞轮次里，按单条 10 分钟与容器锁的时间约束没有运行；最近一次 PASS 与缺口登记在 [KNOWN-ISSUES](../KNOWN-ISSUES.md#first-backend-rounds) |
+| `seaorm` pg、mysql、tidb | UNKNOWN | 由 `Cargo.lock` 与 `crates/core/` 变化触发，本记录只验证 Task 存储与共用它的 Resident、Event、Cache；本 goal 批内的运行登记在 [KNOWN-ISSUES](../KNOWN-ISSUES.md#goal-backlog-pending-record) |
+| `seaorm-replica` pg | UNKNOWN | 同上，登记在 [KNOWN-ISSUES](../KNOWN-ISSUES.md#goal-backlog-pending-record) |
+| `auth` pg、mysql、tidb | UNKNOWN | 同上，登记在 [KNOWN-ISSUES](../KNOWN-ISSUES.md#goal-backlog-pending-record) |
+| `auth-sql-pause` pg、mysql、tidb | UNKNOWN | 同上；mysql 上最近一次 PASS 的缺口另见 [first-backend-rounds](../KNOWN-ISSUES.md#first-backend-rounds)，本 goal 批内的运行登记在 [KNOWN-ISSUES](../KNOWN-ISSUES.md#goal-backlog-pending-record) |
+| `auth-sql-blackhole` pg、mysql、tidb | UNKNOWN | 同上一行，登记在 [KNOWN-ISSUES](../KNOWN-ISSUES.md#first-backend-rounds) 与 [goal-backlog-pending-record](../KNOWN-ISSUES.md#goal-backlog-pending-record) |
+| `fly` pg、mysql、tidb | UNKNOWN | 由 `Cargo.lock` 与 `crates/core/` 变化触发，没有在 `3e7598cd` 上运行，登记在 [KNOWN-ISSUES](../KNOWN-ISSUES.md#goal-backlog-pending-record) |
+| `session-sql` pg、mysql、tidb | UNKNOWN | 同上，登记在 [KNOWN-ISSUES](../KNOWN-ISSUES.md#goal-backlog-pending-record) |
+| `search-db` pg、mysql、tidb | UNKNOWN | 同上，登记在 [KNOWN-ISSUES](../KNOWN-ISSUES.md#goal-backlog-pending-record) |
+| `search-sync` pg、mysql、tidb | UNKNOWN | 同上，登记在 [KNOWN-ISSUES](../KNOWN-ISSUES.md#goal-backlog-pending-record) |
+| `notify` pg、mysql、tidb | UNKNOWN | 同上，登记在 [KNOWN-ISSUES](../KNOWN-ISSUES.md#goal-backlog-pending-record) |
+| `features` pg、mysql、tidb | UNKNOWN | 同上，登记在 [KNOWN-ISSUES](../KNOWN-ISSUES.md#goal-backlog-pending-record) |
+| `settings` pg、mysql、tidb | UNKNOWN | 同上，登记在 [KNOWN-ISSUES](../KNOWN-ISSUES.md#goal-backlog-pending-record) |
+| `session` pg | UNKNOWN | 同上，登记在 [KNOWN-ISSUES](../KNOWN-ISSUES.md#goal-backlog-pending-record) |
+| `redis` pg、valkey | UNKNOWN | 同上，登记在 [KNOWN-ISSUES](../KNOWN-ISSUES.md#goal-backlog-pending-record) |
+| `plugin-stack` pg | UNKNOWN | 同上，登记在 [KNOWN-ISSUES](../KNOWN-ISSUES.md#goal-backlog-pending-record) |
+| `upload-s3` rustfs | UNKNOWN | 同上，登记在 [KNOWN-ISSUES](../KNOWN-ISSUES.md#goal-backlog-pending-record) |
+| `search-engines` | UNKNOWN | 同上，需要额外的 compose profile，登记在 [KNOWN-ISSUES](../KNOWN-ISSUES.md#goal-backlog-pending-record) |
+| `redis-cluster` pg | UNKNOWN | 同上，需要额外的 compose profile，登记在 [KNOWN-ISSUES](../KNOWN-ISSUES.md#goal-backlog-pending-record) |
+| `redis-sentinel` pg | UNKNOWN | 同上，需要额外的 compose profile，登记在 [KNOWN-ISSUES](../KNOWN-ISSUES.md#goal-backlog-pending-record) |
+| 完整 `cargo xtask gate`、release、verify-all 与 reliability | UNKNOWN | 本记录只跑定向命令，登记在 [KNOWN-ISSUES](../KNOWN-ISSUES.md#release-and-verify-all) |
+
 ## 过程中的失败
 
 | 项 | 状态 | 说明 |
