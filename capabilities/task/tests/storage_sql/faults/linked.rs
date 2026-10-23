@@ -70,21 +70,28 @@ async fn an_unknown_admission_that_never_committed_releases_its_watch_after_a_le
         submit(CancellationToken::new()).await.unwrap_err(),
         TaskSubmitError::AdmissionTimeout
     );
-    // 监听在一个租期后退出，退出的唯一公开结果是归还唯一的结果槽位：新提交被接纳时它的查询已全部结束。
-    tokio::time::timeout(EVENT_LIMIT, async {
+    // 监听在一个租期后退出，退出的唯一公开结果是归还唯一的结果槽位：拿到槽位的新提交同样丢掉写入，
+    // 它的监听按 poll interval 短轮询；它轮询了几轮，已退出的监听不能再多查一次。
+    store.drop_admission.store(true, Ordering::Release);
+    let witness = tokio::time::timeout(EVENT_LIMIT, async {
         loop {
             match submit(CancellationToken::new()).await {
-                Ok(_) => return,
+                Err(TaskSubmitError::Storage(TaskStoreError::CommitUnknown(witness))) => {
+                    return witness
+                }
                 Err(TaskSubmitError::AdmissionTimeout) => {}
                 Err(error) => panic!("{error}"),
+                Ok(_) => panic!("the witness admission was meant to be dropped"),
             }
         }
     })
     .await
     .expect("the unknown admission never released its result slot");
-    let inspected = store.inspections.lock().unwrap()[&id];
+    let inspections = |id| store.inspections.lock().unwrap().get(&id).copied();
+    let inspected = inspections(id);
+    until(|| inspections(witness).unwrap_or(0) >= 4).await;
+    assert_eq!(inspections(id), inspected);
     host.service.shutdown().await.unwrap();
-    assert_eq!(store.inspections.lock().unwrap()[&id], inspected);
 }
 
 /// 已确认的关联监听不按 poll interval 逐条查询记录，token 触发仍立即提交取消。
