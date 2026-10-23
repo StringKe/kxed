@@ -17,6 +17,7 @@ migration = ["dep:sea-orm-migration"]
 decimal = ["sea-orm/with-rust_decimal"]
 time = ["sea-orm/with-time"]
 stream = ["sea-orm/stream"]
+object-store = ["dep:kxed-plugin-object-store", "kxed-plugin-object-store/multipart", "kxed-core/multipart"]
 testing = ["tokio/rt"]
 fuzz = []
 
@@ -25,6 +26,7 @@ axum.workspace = true
 humantime-serde = { workspace = true, default-features = true }
 inventory = { workspace = true, default-features = true }
 kxed-core = { workspace = true, features = ["sea-orm"] }
+kxed-plugin-object-store = { workspace = true, optional = true }
 kxed-plugin-seaorm-macros.workspace = true
 log = "0.4.34"
 metrics = { workspace = true, default-features = true }

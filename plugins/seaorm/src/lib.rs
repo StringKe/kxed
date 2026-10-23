@@ -7,6 +7,8 @@
 const _: () = sqlx_core::REQUIRES_KXED_PATCH_CRATES_IO_IN_ROOT_CARGO_TOML; // 上游 sqlx-core 没有这个常量：漏配 [patch.crates-io] 时在这里编译失败。
 
 pub mod audit;
+#[cfg(feature = "object-store")]
+mod attachment;
 mod capability;
 mod cause;
 #[cfg(feature = "migration")]
@@ -40,6 +42,9 @@ pub mod tenant;
 pub mod testing;
 mod transaction;
 
+#[cfg(feature = "object-store")]
+#[cfg_attr(docsrs, doc(cfg(feature = "object-store")))]
+pub use attachment::Attachment;
 pub use capability::DatabaseCapability;
 pub use cause::ErrorCause;
 pub use config::{DatabaseConfig, NamedConnection, SlowStatementLevel, SqliteJournalMode};

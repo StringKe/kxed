@@ -38,14 +38,15 @@ workspace 里没有 `publish = false` 的 30 个 crate 一起发版，共用根 
 | 0 | `kxed-chitchat`、`kxed-fred`（在 `third_party/chitchat`、`third_party/fred` 目录运行 `cargo publish`：副本不属于根 workspace，没有根锁可以 `--locked`；已改回上游版本时跳过） |
 | 1 | `kxed-macros`、`kxed-plugin-seaorm-macros`、`kxed-i18n` |
 | 2 | `kxed-core` |
-| 3 | `kxed-fabric`、`kxed-task`、`kxed-plugin-redis`、`kxed-plugin-seaorm`、`kxed-plugin-object-store`、`kxed-plugin-http-client`、`kxed-plugin-openapi`、`kxed-plugin-inspect`、`kxed-plugin-templates`、`kxed-plugin-i18n`、`kxed-livecell` |
-| 4 | `kxed-event`、`kxed-presence`、`kxed-resident`、`kxed-plugin-cache`、`kxed-plugin-security`、`kxed-plugin-session`、`kxed-plugin-search`、`kxed-plugin-notify`、`kxed-plugin-features`、`kxed-livecell-sdui` |
-| 5 | `kxed-plugin-auth`、`kxed-livecell-fly` |
-| 6 | `kxed-plugin-authz` |
-| 7 | `kxed-plugin-livecell` |
-| 8 | `kxed` |
+| 3 | `kxed-fabric`、`kxed-task`、`kxed-plugin-redis`、`kxed-plugin-object-store`、`kxed-plugin-http-client`、`kxed-plugin-openapi`、`kxed-plugin-inspect`、`kxed-plugin-templates`、`kxed-plugin-i18n`、`kxed-livecell` |
+| 4 | `kxed-plugin-seaorm`、`kxed-event`、`kxed-presence`、`kxed-resident`、`kxed-plugin-cache`、`kxed-plugin-security`、`kxed-livecell-sdui` |
+| 5 | `kxed-plugin-session`、`kxed-plugin-search`、`kxed-plugin-notify`、`kxed-plugin-features`、`kxed-livecell-fly` |
+| 6 | `kxed-plugin-auth` |
+| 7 | `kxed-plugin-authz` |
+| 8 | `kxed-plugin-livecell` |
+| 9 | `kxed` |
 
-每个 crate 排在它全部 workspace 依赖（normal、optional、dev 与 build，含 `[target.<cfg>]` 下的同名段）所在行的下一行，同一行的 crate 互不依赖，顺序任意；每一行都要等上一行全部在 index 里可见。`kxed-core` 依赖 `kxed-macros` 以再导出 derive，因此单独成行。`kxed-plugin-cache`、`kxed-plugin-security` 与 `kxed-plugin-session` 可选依赖 `kxed-plugin-redis`，`kxed-livecell` 的测试依赖 `kxed-core`，因此都不与被依赖方同行。
+每个 crate 排在它全部 workspace 依赖（normal、optional、dev 与 build，含 `[target.<cfg>]` 下的同名段）所在行的下一行，同一行的 crate 互不依赖，顺序任意；每一行都要等上一行全部在 index 里可见。`kxed-core` 依赖 `kxed-macros` 以再导出 derive，因此单独成行。`kxed-plugin-cache`、`kxed-plugin-security` 与 `kxed-plugin-session` 可选依赖 `kxed-plugin-redis`，`kxed-livecell` 的测试依赖 `kxed-core`，`kxed-plugin-seaorm` 可选依赖 `kxed-plugin-object-store`，因此都不与被依赖方同行。
 
 ## 发布后核对
 

@@ -731,6 +731,48 @@ fn sealed_phone(ctx: &AppCtx, phone: &str) -> Result<Encrypted<String>, AppErr> 
 
 轮换 `app.key` 时，新 key 写进 `app.key`、旧 key 移进 `app.previous_keys` 并滚动重启全部进程之后，对每个加密列运行一次破坏性命令 `./app db rekey <entity> <column>`（`<entity>` 是表名）。它按 `--key` 指定的主键列（缺省 `id`，支持整数、UUID 与字符串主键）每页 500 行游标分页，只有旧 key 解得开的值按当前 key 重新加密，以库里仍是读到的那份密文为条件写回，输出 `rekeyed` 与 `unreadable`；重跑不再改写。每个加密列都输出 `unreadable 0` 之后再从 `app.previous_keys` 删掉旧 key。
 
+## 附件列
+
+业务表要存上传的文件时，列用 JSON 值类型 `Attachment`（`key`、`mime`、`bytes`、`filename`），对象本身在对象存储里。需要 `object-store` feature（facade 写 `seaorm-object-store`，同时带上 `object-store` 与 `multipart`）。
+
+<!-- 不编译：README 的 doctest 用默认 feature，没有 object-store 与 multipart -->
+```rust,ignore
+use kxed_core::{AppCtx, AppErr, FileRule, FormPart, Multipart};
+use kxed_plugin_object_store::{AppCtxObjectStore, ObjectPath};
+use kxed_plugin_seaorm::sea_orm::{self, entity::prelude::*};
+use kxed_plugin_seaorm::Attachment;
+
+#[derive(Clone, Debug, PartialEq, DeriveEntityModel)]
+#[sea_orm(table_name = "documents")]
+pub struct Model {
+    #[sea_orm(primary_key)]
+    pub id: i64,
+    #[sea_orm(column_type = "Json")]
+    pub file: Attachment,
+}
+
+#[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]
+pub enum Relation {}
+
+impl ActiveModelBehavior for ActiveModel {}
+
+async fn receive(ctx: AppCtx, mut form: Multipart, id: i64) -> Result<Attachment, AppErr> {
+    let rule = FileRule::new().max_bytes(5 << 20).max_fields(1);
+    let stores = ctx.object_store()?;
+    while let Some(part) = form.next_part(&rule).await? {
+        if let FormPart::File(file) = part {
+            return Attachment::store(&stores, &ObjectPath::from(format!("documents/{id}")), *file).await;
+        }
+    }
+    Err(AppErr::bad_request("file is required"))
+}
+```
+
+- `Attachment::store` 经 `FilePart::store` 写入，规则与失败语义见 [保存上传的文件](../object-store/README.md#保存上传的文件)。`path` 用服务端生成的 key，不要取自客户端文件名；`mime` 是按内容判定的类型，`filename` 是客户端自报的名字，只用于显示。
+- `attachment.delete(&stores)` 删除对象，对象已不存在时同样成功，可重复调用；`delete` 之后 `get`、`head` 得到 404 `object_store_not_found`。
+- 行删除不会级联到对象。删行的 service 在事务提交后提交一个 Task，由 Task 对每个旧值调用 `delete`，失败时 Task 重试。覆盖写入同名 key 时对象被替换，原值不再需要删除。
+- 可空列写 `Option<Attachment>`，列类型 `Json`，`nullable`。附件值里没有访问权限，下发前先在业务里校验行的归属，再用 `download` 或 `inline` 按 `key` 与 `mime` 输出。
+
 ## 多租户作用域
 
 多个租户共用一张表、靠租户列区分时，用 `#[kxed_plugin_seaorm::tenant]` 声明租户列，列名缺省 `tenant_id`，别的列名写 `#[kxed_plugin_seaorm::tenant(column = "team_id")]`。实体上与 SeaORM 同名的默认写法从此都要先给租户：`Entity::find(&ctx)?`、`draft.insert(&ctx, db)`，不带租户的 `Entity::find()` 编译失败。开启任一 `seaorm-*` facade feature 时也可以写 `#[kxed::tenant]`，泛型代码用的 `insert_in`、`update_in`、`delete_in` 写 `use kxed::tenant::{delete_in, insert_in, update_in};`，`E::scoped` 所在的 `TenantScoped` 随 `kxed::prelude::*` 引入。

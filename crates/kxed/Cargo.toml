@@ -60,6 +60,7 @@ seaorm-postgres = ["dep:kxed-plugin-seaorm", "kxed-plugin-seaorm/postgres", "kxe
 seaorm-mysql = ["dep:kxed-plugin-seaorm", "kxed-plugin-seaorm/mysql", "kxed-core/sea-orm", "task-mysql", "kxed-plugin-auth?/storage-mysql", "kxed-plugin-session?/storage-mysql", "kxed-livecell-fly?/storage-mysql"]
 seaorm-sqlite = ["dep:kxed-plugin-seaorm", "kxed-plugin-seaorm/sqlite", "kxed-core/sea-orm", "kxed-plugin-auth?/storage-sqlite", "kxed-plugin-session?/storage-sqlite", "kxed-livecell-fly?/storage-sqlite"]
 seaorm-migration = ["kxed-plugin-seaorm?/migration"]
+seaorm-object-store = ["object-store", "multipart", "kxed-plugin-seaorm?/object-store"]
 seaorm-decimal = ["kxed-plugin-seaorm?/decimal"]
 seaorm-time = ["kxed-plugin-seaorm?/time"]
 search = ["dep:kxed-plugin-search"]

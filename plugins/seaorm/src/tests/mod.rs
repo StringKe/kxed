@@ -5,6 +5,7 @@ use kxed_core::ConfigLoader;
 #[cfg(any(feature = "postgres", feature = "mysql", feature = "sqlite"))]
 use std::time::Duration;
 
+mod attachment;
 mod backend;
 mod encrypted;
 mod error;
