@@ -1,8 +1,18 @@
 use serde::de::DeserializeOwned;
 use serde::Serialize;
 
-/// 一组运行期设置：一个结构体是 `kxed_settings` 里的一行，整组读、整组带版本写。通常写 `#[derive(SettingsGroup)]`，
-/// 还要实现 `Serialize`、`Deserialize` 与 `Default`；没有写过的组读到 `Default`，存储里缺的字段同样取 `Default` 的值。
+/// 一组运行期设置：一个结构体是 `kxed_settings` 里的一行，整组读、整组带版本写。通常写 `#[derive(SettingsGroup)]`，还要实现 `Serialize`、`Deserialize` 与 `Default`；
+/// 没有写过的组读到 `Default`。serde 跳过的字段存不下来，派生要求它同时写 `#[settings(skip)]`：
+/// ```compile_fail
+/// use kxed_plugin_settings::SettingsGroup;
+/// use serde::{Deserialize, Serialize};
+///
+/// #[derive(SettingsGroup, Serialize, Deserialize, Default)]
+/// struct Billing {
+///     #[serde(skip)]
+///     cache: String,
+/// }
+/// ```
 pub trait SettingsGroup: Serialize + DeserializeOwned + Default + Send + Sync + 'static {
     /// 组名，`kxed_settings` 的主键：1 到 64 字节的 `[a-z0-9_.-]`。
     const NAME: &'static str;

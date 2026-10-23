@@ -35,10 +35,13 @@ impl Plugin for SettingsPlugin {
         dependencies.require::<SeaOrmPlugin>();
     }
 
-    /// 预检对没有任何取值的 section 不做校验，这里读一次才与 start 同结论。
+    /// 预检对没有任何取值的 section 不做校验，这里读一次才与 start 同结论；两个类型共用一个组名同样是配置错误。
     fn check_type_config(probe: &ProcessLocalProbe) -> PluginResult {
         probe.config::<SettingsConfig>()?;
-        Ok(())
+        match crate::registry::shared_name() {
+            Some(message) => Err(PluginError::config(message)),
+            None => Ok(()),
+        }
     }
 
     async fn start(&mut self, ctx: PluginRun) -> PluginResult {

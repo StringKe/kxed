@@ -3,7 +3,7 @@
 use crate::support::{command_process, serving, sqlite, Billing};
 use kxed_core::testing::PluginHarness;
 use kxed_core::AppErr;
-use kxed_plugin_settings::{AppCtxSettings, SettingsGroup, MAX_SETTINGS_BYTES};
+use kxed_plugin_settings::{AppCtxSettings, SettingsField, SettingsGroup, MAX_SETTINGS_BYTES};
 use serde::{Deserialize, Serialize};
 
 fn code(error: &AppErr) -> (u16, Option<&str>) {
@@ -77,18 +77,29 @@ async fn of_two_concurrent_saves_one_wins_and_the_other_is_a_409_that_changes_no
     two.shutdown().await.unwrap();
 }
 
-/// 与 `Billing` 同名的旧形状：只有一个字段。
-#[derive(SettingsGroup, Serialize, Deserialize, Default)]
-#[settings(name = "billing")]
+/// 与 `Billing` 同名的旧形状：只有一个字段。模拟换版本前后的代码，手写实现不进派生宏的组名清单，
+/// 同一个测试 binary 里与 `Billing` 并存也不触发同名检查。
+#[derive(Serialize, Deserialize, Default)]
 struct EarlierBilling {
     trial_days: u32,
 }
 
+impl SettingsGroup for EarlierBilling {
+    const NAME: &'static str = "billing";
+    const LABEL: &'static str = "Billing";
+    const FIELDS: &'static [SettingsField] = &[];
+}
+
 /// 与 `Billing` 同名、字段类型不同的形状。
-#[derive(SettingsGroup, Serialize, Deserialize, Default)]
-#[settings(name = "billing")]
+#[derive(Serialize, Deserialize, Default)]
 struct RetypedBilling {
     trial_days: String,
+}
+
+impl SettingsGroup for RetypedBilling {
+    const NAME: &'static str = "billing";
+    const LABEL: &'static str = "Billing";
+    const FIELDS: &'static [SettingsField] = &[];
 }
 
 #[tokio::test]

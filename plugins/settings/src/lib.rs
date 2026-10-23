@@ -31,7 +31,15 @@ mod fly;
 mod group;
 mod handle;
 mod plugin;
+mod registry;
 mod store;
+
+/// `#[derive(SettingsGroup)]` 展开时引用的路径，应用不直接使用。
+#[doc(hidden)]
+pub mod __private {
+    pub use crate::registry::GroupRegistration;
+    pub use kxed_core::__inventory as inventory;
+}
 
 pub use config::SettingsConfig;
 pub use ctx::AppCtxSettings;

@@ -40,7 +40,7 @@ fn plugins() -> (SeaOrmPlugin, SettingsPlugin) {
 
 ## 设置组
 
-一个设置组是一个结构体，写 `#[derive(SettingsGroup, Serialize, Deserialize, Default)]`。组名缺省是结构体名的 snake_case，`#[settings(name = "..", label = "..")]` 改写，字段上的写法与可编辑的类型见 [kxed-plugin-settings-macros](macros/README.md)。
+一个设置组是一个结构体，写 `#[derive(SettingsGroup, Serialize, Deserialize, Default)]`。组名缺省是结构体名的 snake_case，`#[settings(name = "..", label = "..")]` 改写，字段上的写法与可编辑的类型见 [kxed-plugin-settings-macros](macros/README.md)。同一个 binary 里两个派生类型用了同一个组名时，`config check` 预检与启动都以配置错误失败，不让两段代码互相覆盖同一行。
 
 ```rust
 use kxed_core::{AppCtx, AppErr};

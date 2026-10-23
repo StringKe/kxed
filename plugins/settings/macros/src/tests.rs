@@ -37,6 +37,16 @@ fn names_labels_and_kinds_come_from_the_struct() {
     assert_eq!(group.fields[0].help.as_deref(), Some("Days before the first charge"));
 }
 
+/// 两个 skip 同时写时字段既不进存储也不在设置页出现，派生通过。
+#[test]
+fn a_serde_skipped_field_is_accepted_when_the_settings_page_skips_it_too() {
+    let input: DeriveInput = parse_quote! {
+        struct Billing { on: bool, #[serde(skip)] #[settings(skip)] cache: String }
+    };
+    let group = parse(&input).unwrap();
+    assert_eq!(group.fields.len(), 1);
+}
+
 #[test]
 fn the_struct_attribute_renames_the_group() {
     let input: DeriveInput = parse_quote! {
@@ -49,7 +59,9 @@ fn the_struct_attribute_renames_the_group() {
 
 #[test]
 fn unsupported_shapes_fail_to_compile() {
-    let cases: [(DeriveInput, &str); 6] = [
+    let cases: [(DeriveInput, &str); 8] = [
+        (parse_quote! { struct Billing { #[serde(skip)] cache: String } }, "add #[settings(skip)]"),
+        (parse_quote! { struct Billing { #[serde(skip_serializing_if = "Option::is_none")] note: Option<String> } }, "add #[settings(skip)]"),
         (parse_quote! { struct Plans { plans: Vec<String> } }, "mark other fields #[settings(skip)]"),
         (parse_quote! { struct Pair(u32, u32); }, "named fields"),
         (parse_quote! { struct Generic<T> { value: T } }, "generic parameters"),

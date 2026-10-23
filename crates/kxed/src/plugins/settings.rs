@@ -1,3 +1,5 @@
+#[doc(hidden)]
+pub use kxed_plugin_settings::__private;
 #[cfg(feature = "livecell-fly")]
 #[cfg_attr(docsrs, doc(cfg(feature = "livecell-fly")))]
 pub use kxed_plugin_settings::SettingsPage;
