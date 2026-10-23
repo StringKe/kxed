@@ -32,6 +32,7 @@ mod progress;
 pub use progress::BatchProgress;
 
 mod record;
+#[cfg(any(feature = "storage-sql", feature = "storage-redis"))]
 pub(crate) use record::batch_witness;
 use record::valid_name;
 pub use record::{StoredTask, StoredTaskType, TaskAdmission, TaskLease, TaskSnapshot};

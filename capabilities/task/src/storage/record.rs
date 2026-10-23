@@ -57,6 +57,7 @@ impl TaskAdmission {
 
 /// `admit_all` 结论未知时带回的 id：第一条不带唯一键与幂等键的记录只可能是新写入的，读它即知整批是否写入；
 /// 整批都带键时只能取第一条，它可能命中已有记录，这时按同样的键重提收敛。
+#[cfg(any(feature = "storage-sql", feature = "storage-redis"))]
 pub(crate) fn batch_witness(tasks: &[TaskAdmission]) -> Option<TaskId> {
     let fresh = tasks
         .iter()
