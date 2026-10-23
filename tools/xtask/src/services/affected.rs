@@ -11,6 +11,7 @@ const SESSION: &str = "plugins/session/";
 const REDIS: &str = "plugins/redis/";
 const SEARCH: &str = "plugins/search/";
 const NOTIFY: &str = "plugins/notify/";
+const FEATURES: &str = "plugins/features/";
 const ENGINE: &str = "plugins/livecell/engine/src/";
 /// 每个轮次都经过这些路径：依赖锁、kxed-core、测试服务定义与轮次命令本身。
 const SHARED: &[&str] = &[
@@ -58,6 +59,7 @@ pub(super) const TRIGGERS: &[(&str, &[&str])] = &[
     ("search-db", &[SEARCH, SEAORM, SQLX]),
     ("search-sync", &[SEARCH, SEAORM, SQLX]),
     ("notify", &[NOTIFY, SEAORM, SQLX]),
+    ("features", &[FEATURES, SEAORM, SQLX]),
     ("session", &[SESSION, REDIS, FRED]),
     ("redis", &[REDIS, FRED]),
     ("security-shared", &["plugins/security/", REDIS, FRED]),

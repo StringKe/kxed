@@ -40,6 +40,7 @@ fn a_sql_backend_selects_every_round_that_runs_on_it() {
             "search-db",
             "search-sync",
             "notify",
+            "features",
             "event-durable"
         ]
     );

@@ -66,6 +66,7 @@ fn markdown_selects_nothing_and_shared_paths_select_every_round() {
             "search-db",
             "search-sync",
             "notify",
+            "features",
             "plugin-stack",
             "event-durable"
         ]

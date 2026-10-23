@@ -156,6 +156,7 @@ pub(super) fn variables(round: &Round, secrets: &Secrets) -> Vec<(&'static str, 
         ("KXED_TEST_SESSION_DATABASE_URL", sql("kxed_task_test")),
         ("KXED_TEST_SEARCH_DATABASE_URL", sql("kxed_search_test")),
         ("KXED_TEST_NOTIFY_DATABASE_URL", sql("kxed_task_test")),
+        ("KXED_TEST_FEATURES_DATABASE_URL", sql("kxed_task_test")),
         ("KXED_TEST_SEAORM_DATABASE_URL", sql("kxed_seaorm_test")),
         ("KXED_TEST_SEAORM_DIALECT", dialect.into()),
         (
