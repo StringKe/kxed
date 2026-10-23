@@ -265,7 +265,7 @@ fn the_object_store_round_starts_rustfs_creates_the_bucket_and_runs_the_upload_c
 
 #[test]
 fn task_sql_rounds_leave_out_cases_of_other_backends() {
-    let filter = |sql| match &steps("task-sql", Target::Sql(sql))[0].args[..] {
+    let filter = |sql| match &steps("task-sql", Target::Sql(sql)).last().unwrap().args[..] {
         [.., flag, filter] if flag == "-E" => filter.clone(),
         args => panic!("task-sql has no filter: {args:?}"),
     };

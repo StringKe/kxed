@@ -1,4 +1,4 @@
-# 只构建不启动的辅助镜像（profile tools），用例自己按镜像起停专用容器；由 compose.yaml 经 include 引入。
+# 只构建不启动的辅助镜像（profile tools），用例自己按镜像起停专用容器；pg-clusters 两台由轮次起停。由 compose.yaml 经 include 引入。
 # faketime 镜像经 libfaketime 读偏移文件，运行中改 /var/lib/faketime/offset 就是服务器墙钟跳变，monotonic 时钟不受影响。
 services:
   netfilter:
@@ -18,7 +18,6 @@ services:
         RUN apk add --no-cache libfaketime && mkdir -p /var/lib/faketime && echo +0 > /var/lib/faketime/offset && chmod 644 /var/lib/faketime/offset
         ENV LD_PRELOAD=/usr/lib/faketime/libfaketimeMT.so.1 FAKETIME_TIMESTAMP_FILE=/var/lib/faketime/offset FAKETIME_NO_CACHE=1 FAKETIME_DONT_FAKE_MONOTONIC=1
 
-  # 偏移保持 +0 时就是一台独立的 PostgreSQL：pg 的 task-sql、auth、fly 轮次用它起两台刚 initdb 的集群，验证另一集群上同名库的拒绝。
   postgres-faketime:
     profiles: ["tools"]
     image: kxed-test-postgres-faketime:local
@@ -27,6 +26,27 @@ services:
         FROM ${KXED_SERVICES_REGISTRY:-docker.io}/library/postgres:18.6-alpine
         RUN apk add --no-cache libfaketime && mkdir -p /var/lib/faketime && echo +0 > /var/lib/faketime/offset && chmod 644 /var/lib/faketime/offset
         ENV LD_PRELOAD=/usr/lib/faketime/libfaketimeMT.so.1 FAKETIME_TIMESTAMP_FILE=/var/lib/faketime/offset FAKETIME_NO_CACHE=1 FAKETIME_DONT_FAKE_MONOTONIC=1
+
+  # 偏移保持 +0 的两台独立 PostgreSQL（profile pg-clusters），pg 的 task-sql、auth、fly 轮次每轮重建匿名卷拿到刚 initdb 的一对：
+  # 同名库里按同样顺序建表后表 OID 相同，只剩 system_identifier 能区分，验证另一集群上同名库的拒绝。
+  pg-cluster-a: &pg-cluster
+    profiles: ["pg-clusters"]
+    image: kxed-test-postgres-faketime:local
+    pull_policy: never
+    environment:
+      POSTGRES_USER: kxed
+      POSTGRES_PASSWORD: ${KXED_SERVICES_PG_PASSWORD:?set in .env}
+      POSTGRES_DB: kxed_cross_cluster
+    ports: ["127.0.0.1:25435:5432"]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "kxed", "-d", "kxed_cross_cluster"]
+      interval: 1s
+      timeout: 3s
+      retries: 60
+
+  pg-cluster-b:
+    <<: *pg-cluster
+    ports: ["127.0.0.1:25436:5432"]
 
   # mysql 镜像基于 Oracle Linux，没有 libfaketime 包，按 release tag 取源码并校验 sha256 后编译。
   mysql-faketime:

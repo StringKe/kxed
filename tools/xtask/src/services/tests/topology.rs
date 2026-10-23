@@ -115,9 +115,37 @@ fn topology_rounds_rebuild_their_profile_before_running_only_their_cases() {
         );
     }
     assert!(
-        teardown("task-sql", Target::Sql(Sql::Pg)).is_empty(),
+        teardown("task-sql", Target::Sql(Sql::Mysql)).is_empty(),
         "shared services are stopped by verify-all"
     );
+}
+
+/// pg 的 task-sql、auth、fly 先重建 `pg-clusters` 的两台集群再跑用例，结束停掉同两台；MySQL 系不碰它们。
+#[test]
+fn pg_rounds_with_cross_cluster_cases_rebuild_and_stop_the_cluster_pair() {
+    for name in ["task-sql", "auth", "fly"] {
+        let pg = steps(name, Target::Sql(Sql::Pg));
+        let up = pg[0].args.join(" ");
+        assert_eq!(pg[0].program, "docker", "{name}");
+        assert!(
+            up.ends_with("--force-recreate --renew-anon-volumes pg-cluster-a pg-cluster-b"),
+            "{name}: {up}"
+        );
+        let stop = teardown(name, Target::Sql(Sql::Pg));
+        assert_eq!(
+            stop[0].args.join(" "),
+            "compose --profile pg-clusters stop pg-cluster-a pg-cluster-b"
+        );
+        for sql in [Sql::Mysql, Sql::Tidb] {
+            assert!(
+                steps(name, Target::Sql(sql))
+                    .iter()
+                    .all(|step| step.program == "cargo"),
+                "{name}"
+            );
+            assert!(teardown(name, Target::Sql(sql)).is_empty(), "{name}");
+        }
+    }
 }
 
 /// 主从对每轮重建、跑完停掉，只跑读连接用例，`--sql pg` 带上它，MySQL 系没有这一轮。

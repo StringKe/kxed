@@ -43,6 +43,9 @@ const SECURITY_SHARED_TEST: &str = "test --locked -p kxed-plugin-security --feat
 const SEARCH_ENGINES_TEST: &str = "test --locked -p kxed-plugin-search --features elasticsearch,opensearch,clickhouse,meilisearch,typesense --test integration";
 /// 主从只在匿名卷里，每轮重建拿到刚做完基础备份的副本。
 const SEAORM_REPLICA_COMPOSE: &str = "compose --profile replica up --detach --wait --force-recreate --renew-anon-volumes pg-primary pg-replica";
+/// `postgres_` 用例比对两台刚 initdb 的集群，表 OID 相同要求两边从同一个初始状态按同样顺序建表，所以每轮重建。
+const PG_CLUSTERS_COMPOSE: &str = "compose --profile pg-clusters up --detach --wait --force-recreate --renew-anon-volumes pg-cluster-a pg-cluster-b";
+const PG_CLUSTERS_STOP: &str = "compose --profile pg-clusters stop pg-cluster-a pg-cluster-b";
 
 #[derive(Debug, PartialEq)]
 pub(super) struct Step {
@@ -73,7 +76,10 @@ pub(super) fn steps(name: &str, target: Target) -> Vec<Step> {
         ("task-sql", Target::Sql(sql)) => {
             let mut step = cargo(TASK_SQL_NEXTEST);
             step.args.push(task_sql_filter(sql));
-            vec![step]
+            match sql {
+                Sql::Pg => vec![self::step("docker", PG_CLUSTERS_COMPOSE), step],
+                _ => vec![step],
+            }
         }
         ("task-sql-pause", _) => vec![cargo("test --locked -p kxed-task --all-features --test storage_sql paused:: -- --include-ignored")],
         // 用例按引擎自起 libfaketime 库容器，不读轮次的共享库；只跑与本轮后端同引擎的一组。
@@ -124,10 +130,10 @@ pub(super) fn steps(name: &str, target: Target) -> Vec<Step> {
         ],
         ("auth-sql-pause", _) => vec![cargo("test --locked -p kxed-plugin-auth --all-features --test outage_sql paused:: -- --ignored")],
         ("auth-sql-blackhole", _) => vec![cargo("test --locked -p kxed-plugin-auth --all-features --test outage_sql blackholed:: -- --ignored")],
-        // `postgres_` 用例自起两台 postgres-faketime 集群，不读轮次的共享库，只在 pg 轮次运行。
-        ("auth", Target::Sql(Sql::Pg)) => vec![cargo("test --locked -p kxed-plugin-auth --all-features --lib -- --ignored")],
+        // `postgres_` 用例连 pg-clusters 的两台集群，不读轮次的共享库，只在 pg 轮次运行。
+        ("auth", Target::Sql(Sql::Pg)) => vec![step("docker", PG_CLUSTERS_COMPOSE), cargo("test --locked -p kxed-plugin-auth --all-features --lib -- --ignored")],
         ("auth", _) => vec![cargo("test --locked -p kxed-plugin-auth --all-features --lib -- --ignored --skip postgres_")],
-        ("fly", Target::Sql(Sql::Pg)) => vec![cargo("test --locked -p kxed-livecell-fly --all-features --lib seaorm::tests:: -- --ignored")],
+        ("fly", Target::Sql(Sql::Pg)) => vec![step("docker", PG_CLUSTERS_COMPOSE), cargo("test --locked -p kxed-livecell-fly --all-features --lib seaorm::tests:: -- --ignored")],
         ("fly", _) => vec![cargo("test --locked -p kxed-livecell-fly --all-features --lib seaorm::tests:: -- --ignored --skip postgres_")],
         ("search-db", Target::Sql(sql)) => {
             let mut steps = vec![cargo("test --locked -p kxed-plugin-search --test integration shared_database_contract -- --ignored")];
@@ -211,6 +217,9 @@ pub(super) fn teardown(name: &str, target: Target) -> Vec<Step> {
             "docker",
             "compose --profile replica stop pg-primary pg-replica",
         )],
+        ("task-sql" | "auth" | "fly", Target::Sql(Sql::Pg)) => {
+            vec![step("docker", PG_CLUSTERS_STOP)]
+        }
         // 中断用例被 nextest 超时杀掉时 Drop 不执行，容器会停在 stopped；对运行中的容器 docker start 没有副作用。
         ("event-durable", Target::Sql(Sql::Pg)) => vec![step("docker", "start kxed-test-pg")],
         ("event-durable", Target::Sql(Sql::Mysql)) => vec![step("docker", "start kxed-test-mysql")],

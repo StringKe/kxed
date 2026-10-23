@@ -84,6 +84,14 @@ fn replica_pair(secrets: &Secrets, port: u16) -> String {
     )
 }
 
+/// 与 `compose.tools.yaml` 的 `pg-clusters` profile 对应：两台独立集群上的同名库。
+fn pg_cluster(secrets: &Secrets, port: u16) -> String {
+    format!(
+        "postgres://kxed:{}@127.0.0.1:{port}/kxed_cross_cluster",
+        secrets.pg
+    )
+}
+
 fn redis_url(secrets: &Secrets) -> String {
     format!("redis://:{}@127.0.0.1:25379/0", secrets.redis)
 }
@@ -168,6 +176,8 @@ pub(super) fn variables(round: &Round, secrets: &Secrets) -> Vec<(&'static str, 
             "KXED_TEST_SEAORM_REPLICA_URL",
             replica_pair(secrets, 25_434),
         ),
+        ("KXED_TEST_PG_CLUSTER_A_URL", pg_cluster(secrets, 25_435)),
+        ("KXED_TEST_PG_CLUSTER_B_URL", pg_cluster(secrets, 25_436)),
         ("KXED_TEST_AUTH_DATABASE_URL", sql("kxed_auth_test")),
         (
             "KXED_TEST_PLUGIN_STACK_DATABASE_URL",

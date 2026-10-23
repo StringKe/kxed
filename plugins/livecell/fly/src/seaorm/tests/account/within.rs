@@ -93,23 +93,31 @@ pub(in crate::seaorm::tests) async fn another_database_of_the_same_server(
     drop_tables(db).await;
 }
 
-/// 两台刚 initdb 的集群按同样顺序建表与账户：库名、`fly_users` 的 OID 与 bob 的 id 都相同，只有 `system_identifier` 不同。
+/// 库名、`system_identifier` 与 `fly_users` 的 OID，即 PostgreSQL 上库身份的三段；Fly 不依赖 kxed-core，取不到它的 `table_identity`。
+#[cfg(feature = "storage-postgres")]
+async fn identity(database: &DatabaseConnection) -> (String, String, String) {
+    let query = "SELECT current_database()::text, (SELECT system_identifier FROM pg_control_system())::text, to_regclass('fly_users')::oid::text";
+    let statement = sea_orm::Statement::from_string(DbBackend::Postgres, query);
+    let row = database.query_one_raw(statement).await.unwrap().unwrap();
+    let text = |index| row.try_get_by_index::<String>(index).unwrap();
+    (text(0), text(1), text(2))
+}
+
+/// `pg-clusters` 的两台刚 initdb 的集群按同样顺序建表与账户：库名、`fly_users` 的 OID 与 bob 的 id 都相同，只有 `system_identifier` 不同。
 #[cfg(feature = "storage-postgres")]
 #[tokio::test]
-#[ignore = "需要 KXED_TEST_PG_FAKETIME_IMAGE 指向 `docker compose --profile tools build postgres-faketime` 构建的镜像"]
+#[ignore = "需要 pg-clusters compose profile 的 KXED_TEST_PG_CLUSTER_A_URL 与 KXED_TEST_PG_CLUSTER_B_URL，由 pg 的 fly 轮次设置"]
 async fn postgres_a_transaction_on_another_cluster_deletes_nothing() {
-    let (home, other) = (
-        cluster::Cluster::start().await,
-        cluster::Cluster::start().await,
-    );
-    let db = Database::connect(home.url.as_str()).await.unwrap();
-    let elsewhere = Database::connect(other.url.as_str()).await.unwrap();
+    let url = |name: &str| std::env::var(name).unwrap_or_else(|_| panic!("set {name}"));
+    let db = Database::connect(url("KXED_TEST_PG_CLUSTER_A_URL"))
+        .await
+        .unwrap();
+    let elsewhere = Database::connect(url("KXED_TEST_PG_CLUSTER_B_URL"))
+        .await
+        .unwrap();
     let fixture = fixture(&db).await;
     let mirror = super::fixture(&elsewhere).await;
-    let (ours, theirs) = (
-        cluster::identity(&db, "fly_users").await,
-        cluster::identity(&elsewhere, "fly_users").await,
-    );
+    let (ours, theirs) = (identity(&db).await, identity(&elsewhere).await);
     assert_eq!(
         (&ours.0, &ours.2),
         (&theirs.0, &theirs.2),
@@ -120,94 +128,8 @@ async fn postgres_a_transaction_on_another_cluster_deletes_nothing() {
         "only system_identifier tells the clusters apart"
     );
     refused_elsewhere(&fixture, &elsewhere, Some(&mirror)).await;
+    drop_tables(&db).await;
+    drop_tables(&elsewhere).await;
     db.close().await.unwrap();
     elsewhere.close().await.unwrap();
-}
-
-#[cfg(feature = "storage-postgres")]
-mod cluster {
-    use sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend, Statement};
-    use std::process::Command;
-    use std::time::Duration;
-
-    /// 镜像首次初始化数据目录要跑完整的 initdb，远长于事件等待上限。
-    const CONTAINER_BOOT: Duration = Duration::from_secs(120);
-
-    /// `compose.tools.yaml` 的 `postgres-faketime` 镜像起的独立集群，不改时间偏移；Drop 时删掉容器。
-    pub(super) struct Cluster {
-        name: String,
-        pub(super) url: String,
-    }
-
-    impl Cluster {
-        pub(super) async fn start() -> Self {
-            let image = std::env::var("KXED_TEST_PG_FAKETIME_IMAGE").expect("KXED_TEST_PG_FAKETIME_IMAGE must name the image built by `docker compose --profile tools build postgres-faketime`");
-            let name = format!("kxed-fly-cluster-{}", super::unique("pg").replace('_', "-"));
-            let run = [
-                "run",
-                "-d",
-                "--pull",
-                "never",
-                "--name",
-                &name,
-                "-p",
-                "127.0.0.1::5432",
-            ];
-            let environment = ["-e", "POSTGRES_PASSWORD=kxed", "-e", "POSTGRES_DB=kxed"];
-            docker(&[&run[..], &environment[..], &[image.as_str()]].concat());
-            let mut cluster = Self {
-                name,
-                url: String::new(),
-            };
-            let port = docker(&["port", &cluster.name, "5432/tcp"]);
-            let address = port.lines().next().expect("published port").trim();
-            cluster.url = format!("postgres://postgres:kxed@{address}/kxed");
-            cluster.wait_ready().await;
-            cluster
-        }
-
-        /// 初始化阶段的临时服务器不监听 TCP，能经发布端口连上并执行查询才算就绪。
-        async fn wait_ready(&self) {
-            let ready = async {
-                loop {
-                    if let Ok(database) = sea_orm::Database::connect(self.url.as_str()).await {
-                        if database.ping().await.is_ok() {
-                            let _ = database.close().await;
-                            return;
-                        }
-                    }
-                    tokio::time::sleep(Duration::from_millis(250)).await;
-                }
-            };
-            let booted = tokio::time::timeout(CONTAINER_BOOT, ready).await;
-            booted.unwrap_or_else(|_| panic!("{} never accepted connections", self.name));
-        }
-    }
-
-    impl Drop for Cluster {
-        fn drop(&mut self) {
-            let _ = Command::new("docker")
-                .args(["rm", "-f", &self.name])
-                .output();
-        }
-    }
-
-    /// 库名、`system_identifier` 与表 OID，即 PostgreSQL 上库身份的三段。
-    pub(super) async fn identity(
-        database: &DatabaseConnection,
-        table: &str,
-    ) -> (String, String, String) {
-        let query = format!("SELECT current_database()::text, (SELECT system_identifier FROM pg_control_system())::text, to_regclass('{table}')::oid::text");
-        let statement = Statement::from_string(DbBackend::Postgres, query);
-        let row = database.query_one_raw(statement).await.unwrap().unwrap();
-        let text = |index| row.try_get_by_index::<String>(index).unwrap();
-        (text(0), text(1), text(2))
-    }
-
-    fn docker(args: &[&str]) -> String {
-        let output = Command::new("docker").args(args).output().unwrap();
-        let stderr = String::from_utf8_lossy(&output.stderr);
-        assert!(output.status.success(), "docker {args:?}: {stderr}");
-        String::from_utf8(output.stdout).unwrap()
-    }
 }
