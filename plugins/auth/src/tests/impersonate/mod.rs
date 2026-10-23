@@ -4,13 +4,15 @@ use crate::{
     AuthError, AuthEvent, AuthObserver, AuthPlugin, AuthPrincipal, AuthSessionValidator,
     AuthSessions, AuthStore, LoginOptions, MemoryAuthStore, RevokeScope, StoredAuthSession,
 };
+use axum::http::Extensions;
 use kxed_core::access::{Decision, Grants, Policy, PolicyRegistry};
 use kxed_core::audit::{current_actor, within_request, Actor};
 use kxed_core::plugin::{Plugin, PluginDeclaration, PluginResult, PluginRun};
 use kxed_core::testing::{PluginHarness, RunningPluginHarness, EVENT_LIMIT};
-use kxed_core::{AppCtx, AppErr, Identity, RequestContext};
+use kxed_core::{AppCtx, AppErr, ClientIp, Identity, RequestContext};
 use kxed_plugin_session::{MemorySessionStore, Session, SessionPlugin, SessionRecords};
 use std::collections::HashMap;
+use std::net::IpAddr;
 use std::sync::{Arc, Mutex};
 use tokio::sync::mpsc;
 
@@ -248,6 +250,46 @@ async fn without_the_policy_or_from_an_impersonated_session_it_is_403() {
     let acting = fixture.impersonate(&root, "alice").await.unwrap();
     assert_eq!(refused(fixture.impersonate(&acting, "bob").await), denied);
     assert_eq!(fixture.identity(&acting).await.unwrap().subject(), "alice");
+    fixture.running.shutdown().await.unwrap();
+}
+
+/// 换租户与模拟登录沿用原记录的登录来源，不取这次请求的地址：`ip` 与 `user_agent` 始终出自同一次登录。
+#[tokio::test]
+async fn tenant_switch_and_impersonation_keep_the_original_sign_in_source() {
+    let mut fixture = Fixture::new().await;
+    let signed_in_from: IpAddr = "203.0.113.7".parse().unwrap();
+    let source = LoginOptions {
+        ip: Some(signed_in_from),
+        user_agent: Some("Browser/1".to_owned()),
+        ..LoginOptions::default()
+    };
+    let root = fixture.signed_in_with("root", source).await;
+    let expected = (Some(signed_in_from), Some("Browser/1".to_owned()));
+    let source_of = |info: &crate::AuthSessionInfo| (info.ip, info.user_agent.clone());
+    fixture
+        .auth
+        .change_session_tenant(&root, Some("ops".to_owned()))
+        .await
+        .unwrap();
+    let switched = fixture.auth.sessions("root").await.unwrap();
+    assert_eq!(
+        switched.iter().map(source_of).collect::<Vec<_>>(),
+        std::slice::from_ref(&expected)
+    );
+
+    let root = fixture.next_request(&root);
+    let request = fixture.request(&root).await;
+    let mut extensions = Extensions::new();
+    extensions.insert(request.clone());
+    extensions.insert(ClientIp("198.51.100.9".parse().unwrap()));
+    let ctx = AppCtx::from_extensions(&extensions).unwrap();
+    assert_ne!(ctx.client_ip(), Some(signed_in_from));
+    let target = fixture.stamps.principal("alice");
+    within_request(request, fixture.auth.impersonate(&ctx, &root, target))
+        .await
+        .unwrap();
+    let acting = fixture.auth.sessions("alice").await.unwrap();
+    assert_eq!(acting.iter().map(source_of).collect::<Vec<_>>(), [expected]);
     fixture.running.shutdown().await.unwrap();
 }
 
