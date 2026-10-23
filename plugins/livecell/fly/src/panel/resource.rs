@@ -133,15 +133,27 @@ fn gate(shared: Arc<Shared>) -> PanelGate {
         move |viewer: Viewer, path: String, params: BTreeMap<String, String>| {
             let shared = shared.clone();
             Box::pin(async move {
-                if let Some(name) = &shared.tenant_parameter {
-                    if params.get(name).map(String::as_str) != viewer.tenant() {
-                        return Ok(false);
-                    }
+                if !tenant_admits(&shared, &viewer, |name| {
+                    params.get(name).map(String::as_str)
+                }) {
+                    return Ok(false);
                 }
                 shared.access.allows(&shared.id, &viewer, &path).await
             })
         },
     )
+}
+
+/// Panel 声明了租户参数时，路径里的租户必须是 viewer 的租户；导出导入与全局搜索都先过这一条。
+pub(super) fn tenant_admits<'a>(
+    shared: &Shared,
+    viewer: &Viewer,
+    param: impl Fn(&str) -> Option<&'a str>,
+) -> bool {
+    match &shared.tenant_parameter {
+        Some(name) => param(name) == viewer.tenant(),
+        None => true,
+    }
 }
 
 /// 从详情进入的编辑页在面包屑里补上详情一段，地址带着同一个列表 `return_to`。

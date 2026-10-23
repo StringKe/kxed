@@ -147,7 +147,8 @@ impl Panel {
     }
 
     /// 在顶栏右侧、`topbar_item` 之前放跨 Resource 的全局搜索框。实现了 [`crate::ResourceContract::global_search`] 的 Resource
-    /// 各成一组，一次搜索的全部分组以仪表盘一轮取数的期限为界；viewer 不能进列表的 Resource 不出现，每条结果另经 `access` 核对 `View`。
+    /// 各成一组，一次搜索的全部分组以仪表盘一轮取数的期限为界；`PanelAccess` 拒绝其列表地址或 viewer 不能进列表的 Resource 不出现，
+    /// 每条结果另经 `access` 核对 `View`。
     pub fn with_global_search(mut self) -> Self {
         self.shared.global_search = true;
         self

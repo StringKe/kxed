@@ -1,7 +1,7 @@
 //! 顶栏全局搜索：只列 viewer 能进的 Resource 与能查看的记录，被拒的 Resource 连分组都不出现，一组失败只在该组报错。
 
 use super::{counters, Access, Counter};
-use crate::panel::Panel;
+use crate::panel::{Panel, PanelAccess};
 use crate::resource::tests::{message, update};
 use crate::{ResourceAccess, ResourceContract, ResourceError, ResourceRoutes};
 use kxed_livecell_sdui::{
@@ -113,24 +113,45 @@ impl<const N: u8> ResourceContract for Shelf<N> {
     }
 }
 
+/// 按路径细分权限的应用：`denied` 里的地址导航不出现、打开 403。
+struct Paths {
+    denied: &'static str,
+}
+
+impl PanelAccess for Paths {
+    async fn allows(&self, _: &str, _: &Viewer, path: &str) -> Result<bool, String> {
+        Ok(path != self.denied)
+    }
+}
+
 fn panel(first: &Shelf<1>, second: &Shelf<2>, third: &Shelf<3>) -> LivecellRuntime {
-    let runtime = LivecellRuntime::default();
-    Panel::new(
-        "admin",
-        "/t/{tenant}",
+    panel_with(
         Arc::new(Access(AtomicBool::new(true))),
+        first,
+        second,
+        third,
     )
-    .tenant_parameter("tenant")
-    .with_global_search()
-    .page("work", "Workbench", || Counter {
-        calls: Arc::default(),
-        drops: Arc::default(),
-    })
-    .resource(first.clone())
-    .resource(second.clone())
-    .resource(third.clone())
-    .register(&runtime)
-    .unwrap();
+}
+
+fn panel_with(
+    access: Arc<impl PanelAccess>,
+    first: &Shelf<1>,
+    second: &Shelf<2>,
+    third: &Shelf<3>,
+) -> LivecellRuntime {
+    let runtime = LivecellRuntime::default();
+    Panel::new("admin", "/t/{tenant}", access)
+        .tenant_parameter("tenant")
+        .with_global_search()
+        .page("work", "Workbench", || Counter {
+            calls: Arc::default(),
+            drops: Arc::default(),
+        })
+        .resource(first.clone())
+        .resource(second.clone())
+        .resource(third.clone())
+        .register(&runtime)
+        .unwrap();
     runtime
 }
 
@@ -236,6 +257,37 @@ async fn global_search_never_queries_a_resource_the_viewer_cannot_list() {
         "a denied Resource is never queried"
     );
     assert_eq!(third.data().searches, 1);
+}
+
+/// Panel 准入先于 Resource 自己的列表权限：`PanelAccess` 拒绝的列表地址，即使 Resource 放行 `List`，也不出现在搜索里、不被查询。
+#[tokio::test]
+async fn global_search_leaves_out_a_resource_whose_list_the_panel_access_denies() {
+    let first = Shelf::<1>::of(&["Alpha one"]);
+    let second = Shelf::<2>::of(&["Alpha secret"]);
+    let third = Shelf::<3>::of(&["Alpha three"]);
+    let access = Arc::new(Paths {
+        denied: "/t/alpha/shelf-2",
+    });
+    let runtime = panel_with(access, &first, &second, &third);
+    let page = runtime
+        .mount("/t/alpha/work", None, viewer())
+        .await
+        .unwrap();
+    let opened = runtime.mount("/t/alpha/shelf-2", None, viewer()).await;
+    assert!(opened.is_err(), "the denied list does not open");
+
+    let html = search(&runtime, &page, "alpha").await;
+    assert!(
+        html.contains(&group("Shelf 1")) && html.contains(&group("Shelf 3")),
+        "{html}"
+    );
+    assert!(!html.contains("Alpha secret") && !html.contains(&group("Shelf 2")));
+    assert_eq!(
+        second.data().searches,
+        0,
+        "a Resource the panel denies is never queried"
+    );
+    assert_eq!((first.data().searches, third.data().searches), (1, 1));
 }
 
 #[tokio::test]

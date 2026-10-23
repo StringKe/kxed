@@ -147,8 +147,7 @@ impl LiveComponent for PanelPage {
         };
         ctx.set_viewer_profile(self.profile.clone());
         if self.shared.global_search {
-            let round = self.shared.deadlines.round;
-            self.search = search::state(&self.shared.searchers, ctx, round);
+            self.search = search::state(&self.shared, ctx);
         }
         if let Some(source) = &self.shared.notifications {
             let limit = self.shared.deadlines.navigation;

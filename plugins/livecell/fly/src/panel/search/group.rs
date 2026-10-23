@@ -1,6 +1,7 @@
-//! 一个 Resource 的一组结果：先核对列表权限，放行了才取 `global_search`，每条结果另经 `access(viewer, Some(id))` 核对 `View`。
+//! 一个 Resource 的一组结果：Panel 准入放行列表地址之后，先核对列表权限，放行了才取 `global_search`，
+//! 每条结果另经 `access(viewer, Some(id))` 核对 `View`。
 
-use super::{BoundSearcher, Group, SearchCall, Searcher};
+use super::{BoundGroup, BoundSearcher, Group, SearchCall, Searcher};
 use crate::{authorize_bounded, ResourceContract, ResourceOperation, ResourceRoutes};
 use kxed_livecell_sdui::{MountCtx, SearchResult, WarnWindow};
 use std::sync::{Arc, LazyLock};
@@ -15,12 +16,16 @@ where
 {
     Arc::new(move |ctx: &MountCtx<'_>| {
         let routes = routes.bind_with(|name| ctx.param(name))?;
+        let list = routes.index();
         let factory = factory.clone();
         let bound: BoundSearcher = Arc::new(move |call: SearchCall| {
             let (resource, routes) = (factory(), routes.clone());
             Box::pin(async move { search(resource, routes, call).await })
         });
-        Some(bound)
+        Some(BoundGroup {
+            list,
+            search: bound,
+        })
     })
 }
 
