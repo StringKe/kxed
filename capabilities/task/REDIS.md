@@ -93,11 +93,14 @@ Fred 禁止命令隐式重试。提交响应丢失时返回 `CommitUnknown` 或 
 
 ## 服务器繁忙与写满
 
-服务器拒绝命令时，错误前缀说明脚本有没有写入。`BUSY` 表示另一个脚本占住服务器超过 `busy-reply-threshold`，`LOADING` 表示服务器还在加载数据集，两者都不执行这条命令。`OOM` 表示 noeviction 实例已经写满：没有声明 flag 的脚本只在第一条写命令处被拒，之前没有写入。这三种错误都返回确定未写入的 `TaskStoreError::Overloaded`（503 `task_storage_busy`），调用方可以原样重试。后台的领取、续租、结算与清理按 `storage_retry_backoff` 退避。
+服务器拒绝命令时，错误前缀说明脚本有没有写入。`BUSY` 表示另一个脚本占住服务器超过 `busy-reply-threshold`，不执行这条命令。`OOM` 表示 noeviction 实例已经写满：没有声明 flag 的脚本只在第一条写命令处被拒，之前没有写入。这两种错误都返回确定未写入的 `TaskStoreError::Overloaded`（503 `task_storage_busy`），调用方可以原样重试。后台的领取、续租、结算与清理按 `storage_retry_backoff` 退避。
+
+`LOADING` 表示服务器还在加载数据集，却不能说明这条命令没有执行：Fred 的 `reconnect_errors` 缺省包含 `LOADING`，收到它时断开连接，并把同一个错误交给这条连接上全部在途的命令，其中排在后面、服务器加载完才执行的脚本可能已经写入。所以 `LOADING` 与断线一样按结论未知处理：接纳返回 `CommitUnknown`（504），读取返回 `Unavailable`，调用方按 TaskId 查询或用同一个幂等键重提。
 
 | 服务器状态 | 带期限的接纳（`admit_by`）的结果 | 是否写入 | 调用方处理 |
 | --- | --- | --- | --- |
-| 长脚本超过 `busy-reply-threshold`（`BUSY`）、加载数据集（`LOADING`）、noeviction 写满（`OOM`） | 服务器一回复就返回 `Overloaded`，不等到期限 | 确定未写入 | 原样重试 |
+| 长脚本超过 `busy-reply-threshold`（`BUSY`）、noeviction 写满（`OOM`） | 服务器一回复就返回 `Overloaded`，不等到期限 | 确定未写入 | 原样重试 |
+| 加载数据集（`LOADING`） | 服务器一回复就返回 `CommitUnknown` | 未知：同一连接上在途的其他命令可能已经执行 | 按 TaskId 查询，或用同一个幂等键重提 |
 | `CLIENT PAUSE`、进程被冻结、长脚本还没超过 `busy-reply-threshold` | 期限到时返回 `CommitUnknown` | 未知：命令已经发出，服务器恢复后会执行 | 按 TaskId 查询，或用同一个幂等键重提 |
 
 用同一个幂等键重提时，两种结局都只落一条记录：命令后来被执行了，就返回那一条的 id；没有执行，就写入重提的这一条。写满期间健康检查仍然通过，因为它只读 `INFO` 与 `TIME`。删除其他键或调大 `maxmemory` 腾出内存后，同一个 store 不需要重连，提交、领取与结算就会恢复。

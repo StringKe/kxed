@@ -969,7 +969,7 @@
 
 ### 变更
 
-- Redis/Valkey Task 存储：服务器回 `BUSY`（长脚本占住服务器）、`LOADING` 或 `OOM`（noeviction 实例写满）时返回确定未写入的 `TaskStoreError::Overloaded`（503 `task_storage_busy`），原来接纳按 `CommitUnknown`（504）、读取按 `Unavailable` 返回；`CLIENT PAUSE` 等命令已发出而服务器不应答的情形，期限到了仍是 `CommitUnknown`。分类见 [Redis 存储](capabilities/task/REDIS.md#服务器繁忙与写满)。
+- Redis/Valkey Task 存储：服务器回 `BUSY`（长脚本占住服务器）或 `OOM`（noeviction 实例写满）时返回确定未写入的 `TaskStoreError::Overloaded`（503 `task_storage_busy`），原来接纳按 `CommitUnknown`（504）、读取按 `Unavailable` 返回；`LOADING` 会让 Fred 把同一错误交给连接上全部在途命令，仍按 `CommitUnknown` 与 `Unavailable` 返回；`CLIENT PAUSE` 等命令已发出而服务器不应答的情形，期限到了仍是 `CommitUnknown`。分类见 [Redis 存储](capabilities/task/REDIS.md#服务器繁忙与写满)。
 - 放置相关配置登记为集群一致键：`residents.placement.*` 的六个键、`residents.call_timeout`、`residents.capacity.instances` 与 `fabric.placement.quorum`、`fabric.placement.expected_nodes`，`config check` 的 `cluster_consistent` 行与 `--json` 列出它们的指纹。`fabric.placement.*` 两键缺省为 null，各进程要么都写 `quorum`，要么都只写 `expected_nodes`。见 [集群一致键](docs/CONFIGURATION.md#集群一致键)。
 - Search 同步 relay 领到本进程没有登记的索引的 outbox 行时按不可达退避、不计 attempts，计入 `unavailable` 并记一条限频 warn，`last_error` 写明索引未登记；原来按可重试处理，`max_attempts` 轮后进 dead letter。滚动发布期间旧进程领到新索引的行不再进 dead letter，由登记了它的进程写入；改索引名升级后旧名字下的行一直留在 outbox，旧版本全部下线后按 [SYNC.md 的改字段类型](plugins/search/SYNC.md#改字段类型) 清掉。
 - 服务进程启动扫描从 `kxed.event.durable` 死信扩到在途记录：未结束的投递记录指名的订阅者本 binary 找不回（改名漏写 `name` 或 `aliases`）或改听了另一个 Event 时，启动时就按（订阅者, Event）分组告警并计入 `kxed_event_durable_handler_missing_records`，不必等到投递。Task 存储为此新增内部的按名字列举未结束记录，SQL 与 Redis/Valkey 存储都实现；已知问题 durable-handler-missing-at-startup 随之解除。见 [SPEC 的持久订阅](docs/SPEC.md#79-event)。

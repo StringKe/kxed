@@ -106,11 +106,11 @@ fn opened(reply: Value, nonce: &str) -> Option<Value> {
     })
 }
 
-/// 服务器拒绝时脚本没有运行或没有写入：BUSY、LOADING 不执行命令，OOM 只拦脚本的第一条写命令，
-/// 所以三者都是确定未写入的 `Overloaded`，不能当作结论未知。
+/// BUSY 不执行命令，OOM 只拦脚本的第一条写命令，两者都是确定未写入的 `Overloaded`。
+/// LOADING 会让 Fred 断开连接并把同一错误复制给这条连接上全部在途命令，其中可能有已执行的，只能按结论未知处理。
 pub(super) fn error(error: fred::error::Error) -> TaskStoreError {
     let details = error.details();
-    if ["BUSY ", "LOADING ", "OOM "]
+    if ["BUSY ", "OOM "]
         .iter()
         .any(|prefix| details.starts_with(prefix))
     {
@@ -123,5 +123,31 @@ pub(super) fn error(error: fred::error::Error) -> TaskStoreError {
         TaskStoreError::CorruptRecord
     } else {
         crate::storage::backend::unavailable(error)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{error, TaskStoreError};
+    use crate::TaskId;
+    use fred::error::{Error, ErrorKind};
+
+    fn classified(reply: &'static str) -> TaskStoreError {
+        error(Error::new(ErrorKind::Unknown, reply))
+    }
+
+    #[test]
+    fn busy_and_oom_are_overloaded_but_loading_is_unknown_for_admissions() {
+        let busy = "BUSY Redis is busy running a script. You can only call SCRIPT KILL or SHUTDOWN NOSAVE.";
+        let oom = "OOM command not allowed when used memory > 'maxmemory'.";
+        assert_eq!(classified(busy), TaskStoreError::Overloaded);
+        assert_eq!(classified(oom), TaskStoreError::Overloaded);
+        let loading = classified("LOADING Redis is loading the dataset in memory");
+        assert_eq!(loading, TaskStoreError::Unavailable);
+        let id = TaskId::from_bytes([7; 16]);
+        assert_eq!(
+            super::super::commit(loading, id),
+            TaskStoreError::CommitUnknown(id)
+        );
     }
 }
