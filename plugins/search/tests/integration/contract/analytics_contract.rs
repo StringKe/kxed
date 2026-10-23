@@ -9,7 +9,7 @@ use serde_json::{json, Value};
 use std::time::{Duration, Instant};
 
 const WRITER: &str = "kxed_search_bump_views";
-/// 截断调用与服务端产出一亿行都没有声明期限，这个上界登记在 KNOWN-ISSUES「测试里其余的耗时上界」。
+/// 被测合同的唯一可观测结果就是耗时：截断调用与服务端产出一亿行都没有声明期限，上界远小于产出一亿行的耗时。
 const LIMITED_CALL: Duration = Duration::from_secs(2);
 
 fn query(scope: Scope) -> AnalyticsQuery {

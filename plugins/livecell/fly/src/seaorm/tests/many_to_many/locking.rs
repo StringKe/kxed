@@ -4,7 +4,7 @@ use sea_orm::{
     sea_query::{LockBehavior, LockType},
     ConnectOptions, DatabaseBackend, QuerySelect, TransactionTrait,
 };
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 /// 只防挂死：等连接的写入会先按 2s acquire_timeout 以错误返回；本 crate 不依赖 kxed-core，拿不到 EVENT_LIMIT。
 const HANG_GUARD: Duration = Duration::from_secs(10);
@@ -128,25 +128,18 @@ pub(in super::super) async fn target_lock(db: &DatabaseConnection) {
             .update_pivot(&viewer, owner, tag.0, &json!({"rank":2}))
             .await
     });
-    let started = Instant::now();
-    let mut target_protected = false;
-    while started.elapsed() < Duration::from_secs(5) && !worker.is_finished() {
-        let probe = db.begin().await.unwrap();
-        let result = tag::Entity::find_by_id(tag.0)
-            .lock_with_behavior(LockType::Update, LockBehavior::Nowait)
-            .one(&probe)
-            .await;
-        probe.rollback().await.unwrap();
-        if result.is_err() {
-            target_protected = true;
-            break;
-        }
-        tokio::task::yield_now().await;
-    }
+    // 写入排上中间行的锁时，目标行的锁已经在它手里。
+    LockWaiters::of(&blocker, db).await.until(1).await;
+    let probe = db.begin().await.unwrap();
+    let result = tag::Entity::find_by_id(tag.0)
+        .lock_with_behavior(LockType::Update, LockBehavior::Nowait)
+        .one(&probe)
+        .await;
+    probe.rollback().await.unwrap();
     blocker.commit().await.unwrap();
     worker.await.unwrap().unwrap();
     assert!(
-        target_protected,
+        result.is_err(),
         "related record stayed writable while its pivot mutation was waiting"
     );
     let transaction = db.begin().await.unwrap();

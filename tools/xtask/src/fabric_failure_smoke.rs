@@ -9,6 +9,7 @@ use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 const FAILURE: &str = "smoke-injected Fabric service mesh-loop exited before shutdown";
+/// 被测合同就是退出期限：plugin 终局失败后进程须在停机预算内退出，窗口是这个预算加余量。
 const EXIT_WINDOW: Duration = Duration::from_secs(20);
 
 pub fn run() -> Result<()> {

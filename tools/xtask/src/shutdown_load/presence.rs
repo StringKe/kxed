@@ -4,7 +4,7 @@ use crate::protocol::ws_client::WsClient;
 use anyhow::{bail, ensure, Context, Result};
 use std::time::{Duration, Instant};
 
-/// 被替换进程退出后，presence 必须在这段时间内不再把它的 uid 路由给它。
+/// 被替换进程退出后，presence 必须在这段时间内不再把它的 uid 路由给它；被测合同就是这个离线期限。
 const OFFLINE_WINDOW: Duration = Duration::from_secs(10);
 
 /// 在 `port` 上建一条绑定 `user:<subject>` 的 WebSocket，经 `via` push 到它直到收到，证明替换前 presence 路由可达。

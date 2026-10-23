@@ -323,7 +323,7 @@ mod tests {
         assert!(started.elapsed() >= PEER_UNRESPONSIVE_TIMEOUT);
     }
 
-    /// 只推送的 handler 不读 socket，对端离开只能由空闲 writer 的检查发现，连接槽随 writer 结束释放。
+    /// 只推送的 handler 不读 socket，对端离开只能由空闲 writer 的检查发现，连接槽随 writer 结束释放。paused time 下耗时只随虚拟时钟推进，上界就是被测的一次空闲检查周期。
     #[tokio::test(start_paused = true)]
     async fn an_idle_writer_ends_once_the_peer_has_failed_and_not_before() {
         let termination = ConnectionTermination::new();
