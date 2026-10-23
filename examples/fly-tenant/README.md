@@ -121,7 +121,7 @@ alice 与 dave 用手动运行第一行存下的 `SEED_PASSWORD` 登录，不再
 
 `NN4GKZBNMZWHSLLUMVXGC3TUFVSGC5TF` 是 `src/seed.rs` 里 `DAVE_TOTP_SECRET` 的 base32 写法，没有 `oathtool` 时把它加进验证器 App，用 App 显示的 6 位码替换那一段。
 
-`src/tests.rs` 经应用的真实 router、认证中间件与限流器覆盖这些结局：signup 的 201（同一个 session 随即能打开账户页）、409、422 与带 `Retry-After` 的 429，invite 未登录的 401、收窄 token 与别的租户的 403，以及 alice 的 204；JSON 登录的 alice 直接得到 token、dave 先得到 challenge 再换 token、错误凭据 401；`src/orders/tests/signup.rs` 确认新账户在 acme 没有角色、读不到 acme 的订单。
+`src/tests/mod.rs` 经应用的真实 router、认证中间件与限流器覆盖这些结局：signup 的 201（同一个 session 随即能打开账户页）、409、422 与带 `Retry-After` 的 429，invite 未登录的 401、收窄 token 与别的租户的 403，以及 alice 的 204；JSON 登录的 alice 直接得到 token、dave 先得到 challenge 再换 token、错误凭据 401；`src/orders/tests/signup.rs` 确认新账户在 acme 没有角色、读不到 acme 的订单。`src/tests/browser.rs` 用 `LiveBrowser` 在真实 Chrome 里走一遍：alice 在登录页填用户名与密码，落在 acme 的空订单列表，新建一条订单后在列表里看到它。
 
 订单是 SeaORM 实体 `fly_orders`（`src/orders/entity.rs`）。新建、修改与删除走 `SeaOrmStore`：新建的 `DataScope` 固定租户与创建者，改删的 `DataScope` 在租户条件上再 `restrict`「创建者本人或本租户 admin」，admin 判定是写语句里的 `EXISTS` 子查询。先查权限再写的中间窗口里即使成员关系被撤销，写入也不会越权落地。列表与详情用同一实体按租户过滤，并经 `find_also_related` 带出创建者的显示名。
 
@@ -195,7 +195,7 @@ cargo test --locked -p kxed-example-fly-tenant
 cargo xtask fly-cluster
 ```
 
-第一条含 `tests/commands/` 的进程级命令用例。第二条用多个真实进程覆盖登录、TOTP、CRUD、行级授权、跨节点转发与 WebSocket 重挂，以及 SIGSTOP、SIGKILL 下的幂等，判据见 [RELIABILITY 的 C3](../../docs/RELIABILITY.md#c3-fly-多租户后台)；子命令与输出见 [xtask README 的 fly-cluster](../../tools/xtask/README.md#fly-cluster)。
+第一条含 `tests/commands/` 的进程级命令用例，以及需要本机 Chrome 的 `src/tests/browser.rs`：没有 Chrome 时这条用例 panic 而不跳过，Chrome 不在默认位置时用 `KXED_BROWSER_CHROME` 指定，查找顺序见 [Livecell 的浏览器测试驱动](../../docs/LIVECELL.md#浏览器测试驱动)。第二条用多个真实进程覆盖登录、TOTP、CRUD、行级授权、跨节点转发与 WebSocket 重挂，以及 SIGSTOP、SIGKILL 下的幂等，判据见 [RELIABILITY 的 C3](../../docs/RELIABILITY.md#c3-fly-多租户后台)；子命令与输出见 [xtask README 的 fly-cluster](../../tools/xtask/README.md#fly-cluster)。
 
 ## 相关教程
 

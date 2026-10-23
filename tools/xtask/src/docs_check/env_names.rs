@@ -122,8 +122,8 @@ pub fn compose_failures(path: &str, source: &str) -> Vec<String> {
     failures
 }
 
-/// 生产代码以字面量读取或定义的 `KXED_<NAME>`（不含 `KXED__` 配置键变量与 `KXED_TEST_*`）必须在 [`BOOTSTRAP`] 里；
-/// 注释行与内联的 `#[cfg(test)] mod .. {` 之后不算生产代码。
+/// 生产代码以字面量读取或定义的 `KXED_<NAME>`（不含 `KXED__` 配置键变量与 `KXED_TEST_*`）必须在 [`BOOTSTRAP`] 或宿主专属项
+/// `HOST_VARIABLES` 里（Livecell 的 `LiveBrowser` 读本机 Chrome 路径）；注释行与内联的 `#[cfg(test)] mod .. {` 之后不算生产代码。
 pub fn reader_failures(path: &str, source: &str) -> Vec<String> {
     let mut failures = Vec::new();
     let lines: Vec<&str> = source.lines().collect();
@@ -151,6 +151,7 @@ pub fn reader_failures(path: &str, source: &str) -> Vec<String> {
                     && !name.starts_with("KXED__")
                     && !name.starts_with(TEST_PREFIX)
                     && !BOOTSTRAP.contains(&name)
+                    && !HOST_VARIABLES.contains(&name)
                 {
                     failures.push(format!("{path}:{}: reads `{name}`; set config keys through `KXED__<NS>__<PATH>`, single-underscore names are only {}", index + 1, BOOTSTRAP.join(", ")));
                 }

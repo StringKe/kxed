@@ -1,5 +1,5 @@
-//! 不经浏览器与 WebSocket 驱动一张页面：mount、写字段、调动作，断言渲染出的 HTML 与返回的 Effect。
-//! 走的是浏览器同一条 wire 命令路径，revision、csrf 与事件 id 由驱动维护。
+//! `LiveTest` 不经浏览器与 WebSocket 驱动一张页面：mount、写字段、调动作，断言渲染出的 HTML 与返回的 Effect，
+//! 走浏览器同一条 wire 命令路径，revision、csrf 与事件 id 由驱动维护。`testing` feature 的 `LiveBrowser` 用真实 Chrome 驱动已运行的应用。
 
 use crate::{
     ClientKind, ClientMessage, ComponentCall, ComponentUpdate, Dispatch, Effect, LivecellRuntime,
@@ -7,6 +7,14 @@ use crate::{
 };
 use serde::Serialize;
 use serde_json::Value;
+
+#[cfg(feature = "testing")]
+mod browser;
+#[cfg(test)]
+mod tests;
+
+#[cfg(feature = "testing")]
+pub use browser::LiveBrowser;
 
 /// 一张已 mount 的页面。`set` 先攒字段更新，`call` 或 `sync` 时与浏览器一样整批发出。
 pub struct LiveTest<'a> {

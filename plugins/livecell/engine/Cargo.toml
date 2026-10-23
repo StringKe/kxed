@@ -8,6 +8,10 @@ description = "Server-Driven UI framework for kxed"
 documentation = "https://github.com/StringKE/kxed/blob/main/docs/README.md"
 readme = "README.md"
 
+[features]
+default = []
+testing = ["dep:tempfile", "dep:tokio-tungstenite", "futures-util/sink"]
+
 [dependencies]
 blake3.workspace = true
 fnv = "1"
@@ -19,8 +23,10 @@ percent-encoding = { workspace = true, default-features = true }
 serde = { workspace = true, default-features = true, features = ["derive"] }
 serde_json = { workspace = true, default-features = true, features = ["float_roundtrip"] }
 subtle = { workspace = true, default-features = true }
+tempfile = { workspace = true, default-features = true, optional = true }
 thiserror = { workspace = true, default-features = true }
 tokio = { workspace = true, default-features = true, features = ["rt", "sync", "time"] }
+tokio-tungstenite = { workspace = true, default-features = true, optional = true }
 tracing = { workspace = true, default-features = true }
 
 [dev-dependencies]

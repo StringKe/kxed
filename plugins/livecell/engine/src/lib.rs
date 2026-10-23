@@ -15,8 +15,6 @@ mod render;
 mod runtime;
 pub mod store;
 mod testing;
-#[cfg(test)]
-mod testing_tests;
 mod upload;
 pub mod url;
 mod warn_window;
@@ -75,6 +73,9 @@ pub use store::{
     FIELD_ADD, FIELD_APPEND, FIELD_DATE, FIELD_DUPLICATE, FIELD_LOAD_MORE, FIELD_NEXT, FIELD_PREV,
     FIELD_REMOVE, FIELD_REORDER, FIELD_SELECT, FIELD_TOGGLE,
 };
+#[cfg(feature = "testing")]
+#[cfg_attr(docsrs, doc(cfg(feature = "testing")))]
+pub use testing::LiveBrowser;
 pub use testing::LiveTest;
 pub use upload::{UploadHandler, UploadLocality, UploadRequest, UploadedFile};
 #[doc(hidden)]

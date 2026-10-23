@@ -58,7 +58,7 @@
 | 两个人同时编辑同一条记录时后提交的不覆盖先提交的，连第二个数据库，死锁与序列化冲突时自动重放整个事务 | [关系数据库的事务、第二个数据库与乐观锁](16-database.md#事务第二个数据库与乐观锁) |
 | 浏览器按 topic 自己订阅，服务端按规则放行 | [WebSocket 的频道与浏览器客户端](03-websocket.md#频道与浏览器客户端) |
 | 显示房间里有谁在线，进出时通知其他成员 | [WebSocket 的 presence channel](03-websocket.md#presence-channel) |
-| 不开端口写接口、WebSocket 与 Task 的测试，冻结或拨动时钟 | [HTTP 路由的自动化测试](02-http.md#自动化测试)（`TestApp`、`TestClock`）与 [testing README](../../crates/kxed/src/testing/README.md)；Livecell 与 Fly 页面的测试见 [Livecell 的组件测试驱动](../LIVECELL.md#组件测试驱动)（`LiveTest`） |
+| 不开端口写接口、WebSocket 与 Task 的测试，冻结或拨动时钟 | [HTTP 路由的自动化测试](02-http.md#自动化测试)（`TestApp`、`TestClock`）与 [testing README](../../crates/kxed/src/testing/README.md)；Livecell 与 Fly 页面的测试见 [Livecell 的组件测试驱动](../LIVECELL.md#组件测试驱动)（`LiveTest`），在真实 Chrome 里走页面流程见 [浏览器测试驱动](../LIVECELL.md#浏览器测试驱动)（`LiveBrowser`） |
 | 给用户发站内信与在线通知，分清 push、broadcast 与 notify | [通知](17-notifications.md)，三者的区别见 [术语表的 push、broadcast 与 notify](../GLOSSARY.md#pushbroadcast-与-notify) |
 | 发布或迁移时让业务路由回 503，自己的浏览器照常访问 | [内建命令](09-commands.md#内建命令) 的 `down` 与 `up`，范围与多进程行为见 [维护模式](../../crates/kxed/src/protocol/http/maintenance/README.md) |
 | 把 5xx、panic、最终失败的 Task 送到告警或 Sentry | [排查](troubleshooting.md) 开头的错误上报一段，事件来源与投递见 [错误上报合同](../../crates/core/src/report/README.md) |

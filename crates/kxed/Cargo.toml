@@ -10,7 +10,7 @@ readme = "README.md"
 
 [features]
 default = []
-testing = ["kxed-core/testing", "kxed-task/testing", "kxed-event/testing", "dep:reqwest", "reqwest/cookies", "reqwest/form", "reqwest/query", "dep:tokio-tungstenite", "dep:tempfile", "dep:libc", "kxed-plugin-http-client?/testing", "kxed-plugin-seaorm?/testing"]
+testing = ["kxed-core/testing", "kxed-task/testing", "kxed-event/testing", "dep:reqwest", "reqwest/cookies", "reqwest/form", "reqwest/query", "dep:tokio-tungstenite", "dep:tempfile", "dep:libc", "kxed-plugin-http-client?/testing", "kxed-plugin-seaorm?/testing", "kxed-plugin-livecell?/testing"]
 fuzz = []
 tls = ["dep:rustls", "dep:tokio-rustls", "dep:x509-parser", "rustls/aws_lc_rs", "tokio-rustls/aws_lc_rs"]
 tls-ring = ["dep:rustls", "dep:tokio-rustls", "dep:x509-parser", "rustls/ring", "tokio-rustls/ring"]

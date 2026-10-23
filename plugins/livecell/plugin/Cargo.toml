@@ -18,6 +18,7 @@ auth = ["dep:kxed-plugin-auth"]
 authz = ["dep:kxed-plugin-authz"]
 security = ["dep:kxed-plugin-security"]
 object-store = ["dep:kxed-plugin-object-store", "dep:object_store", "dep:uuid"]
+testing = ["kxed-livecell/testing"]
 
 [dependencies]
 axum = { workspace = true, default-features = true, features = ["ws"] }

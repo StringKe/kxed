@@ -4,6 +4,9 @@
 
 #![cfg_attr(docsrs, feature(doc_cfg))]
 
+#[cfg(feature = "testing")]
+#[cfg_attr(docsrs, doc(cfg(feature = "testing")))]
+pub use kxed_livecell::LiveBrowser;
 pub use kxed_livecell::{elements, html, i18n::negotiate, script, store, style};
 pub use kxed_livecell::{
     AddressError, AssetDescriptor, AssetDescriptorSource, AssetDirError, AssetOverrideReport,
@@ -26,9 +29,7 @@ pub use kxed_livecell::{
     Catalog, I18nError, Language, Locale, LocaleInputs, MessageArg, PageLanguage, Text,
     LOCALE_COOKIE,
 };
-
-/// schema 层：`sdui` feature 打开后可用。它整体 re-export runtime 层，
-/// 因此产品页面只从这一个 module 取类型。
+/// schema 层：`sdui` feature 打开后可用。它整体 re-export runtime 层，因此产品页面只从这一个 module 取类型。
 #[cfg(feature = "sdui")]
 #[cfg_attr(docsrs, doc(cfg(feature = "sdui")))]
 pub mod sdui {

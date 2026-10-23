@@ -8,6 +8,9 @@ pub mod fly {
 #[cfg(feature = "livecell-sdui")]
 #[cfg_attr(docsrs, doc(cfg(feature = "livecell-sdui")))]
 pub use kxed_plugin_livecell::sdui;
+#[cfg(feature = "testing")]
+#[cfg_attr(docsrs, doc(cfg(feature = "testing")))]
+pub use kxed_plugin_livecell::LiveBrowser;
 pub use kxed_plugin_livecell::{
     elements, html, idle_metrics, into_live_error, mesh, negotiate, runtime_error_of,
     runtime_metrics, script, store, style, AddressError, AppCtxLivecell, AssetConfig,
