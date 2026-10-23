@@ -31,7 +31,10 @@ const PLUGINS: &str = "plugins/";
 const PLUGIN_CORE: &str = "kxed-core";
 const FACADE: &str = "kxed";
 /// plugin 自带的 proc-macro crate 只被该 plugin 依赖。
-const PRIVATE: &[(&str, &str)] = &[("kxed-plugin-seaorm-macros", "kxed-plugin-seaorm")];
+const PRIVATE: &[(&str, &str)] = &[
+    ("kxed-plugin-seaorm-macros", "kxed-plugin-seaorm"),
+    ("kxed-plugin-settings-macros", "kxed-plugin-settings"),
+];
 
 pub(crate) struct Package {
     pub name: String,

@@ -21,6 +21,7 @@
 | [kxed-plugin-search](search/README.md) | `search`，驱动由 `seaorm-*` 选择；外部引擎 `search-elasticsearch`、`search-opensearch`、`search-clickhouse`、`search-lake`、`search-meilisearch`、`search-typesense` | SeaORM 业务数据的检索、分析与索引写入同步 |
 | [kxed-plugin-security](security/README.md) | `security`、`security-redis` | 请求限制、CORS、安全 header 与 rate limit；`security.rate_limit.backend` 选择进程内或 Redis 计数 |
 | [kxed-plugin-session](session/README.md) | `session`、`session-redis`；数据库存储由 `seaorm-*` 选择 | Tower Sessions 与 cookie；`session.backend` 选择进程内（缺省）、Redis 或 `SeaOrmPlugin` 连接的库（`database`，需要任一 `seaorm-*`）；存储里只有 session id 的摘要 |
+| [kxed-plugin-settings](settings/README.md) | `settings`，驱动由 `seaorm-*` 选择；再开 `livecell-fly` 时带 Fly 设置页 | 运行期设置：`#[derive(SettingsGroup)]` 声明的设置组整组带版本存在业务库，`ctx.settings::<T>()` 读取，`ctx.save_settings(&value, version)` 保存，并发冲突 409，各进程定期重读；`#[derive(SettingsGroup)]` 由子 crate [kxed-plugin-settings-macros](settings/macros/README.md) 提供 |
 | [kxed-plugin-templates](templates/README.md) | `templates`、`templates-autoreload` | MiniJinja 服务端模板，`templates.dir` 目录加载 |
 | [kxed-plugin-livecell](livecell/plugin/README.md) | `livecell`、`livecell-sdui`、`livecell-fly`、`livecell-object-store` | 页面 HTTP/WebSocket、身份、mesh、i18n 与资产路由；`livecell-fly` 加入 `FlyAccountPlugin` 账户路由，`livecell-object-store` 提供 S3 兼容的上传存储 |
 

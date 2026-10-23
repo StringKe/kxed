@@ -1,0 +1,212 @@
+//! Fly 设置页：一个设置组一页，按 `SettingsGroup::FIELDS` 渲染表单，以读到的版本保存。只对 `Operators` 登记的运维开放，
+//! 判定与 Fly 运维页相同：当前租户是 `Operators::tenant`，且 `role_of` 给出的角色属于 `Operators::roles`。
+
+mod form;
+
+use crate::{AppCtxSettings, SettingsGroup};
+use kxed_core::AppCtx;
+use kxed_livecell_fly::account::{Operators, OperatorsError};
+use kxed_livecell_fly::sdui::elements::{HtmlDiv, ToHtml};
+use kxed_livecell_fly::sdui::i18n::Builtin;
+use kxed_livecell_fly::sdui::{
+    render_form, Alert, Button, Color, ComponentEvent, ComponentFuture, ComponentOperation,
+    Dehydrator, EventCtx, FormState, Html, LiveComponent, LiveError, LiveResult, Link, MountCtx,
+    PageLanguage, RenderCtx, ResourcePage, Schema, SchemaRender, Style, Validator, Viewer,
+};
+use kxed_livecell_fly::ResourceError;
+use serde_json::Value;
+use std::future::Future;
+use std::marker::PhantomData;
+use std::sync::{Arc, OnceLock};
+
+const SAVE: &str = "$settings.save";
+const SOURCES: &[(&str, &str)] = &[("en", include_str!("en.ftl")), ("zh-CN", include_str!("zh-CN.ftl"))];
+const VERSION_CONFLICT: &str = "settings_version_conflict";
+
+type RoleOf = Arc<dyn Fn(Viewer) -> ComponentFuture<'static, Result<Option<String>, ResourceError>> + Send + Sync>;
+
+fn messages() -> &'static Builtin {
+    static MESSAGES: OnceLock<Builtin> = OnceLock::new();
+    MESSAGES.get_or_init(|| Builtin::new(SOURCES).expect("settings page catalogs parse"))
+}
+
+fn text(page: &impl PageLanguage, key: &str) -> String {
+    messages().text(page, key)
+}
+
+struct Shared {
+    app: AppCtx,
+    operators: Operators,
+    role_of: RoleOf,
+}
+
+/// 设置组 `T` 的编辑页，用 `Panel::page(path, T::LABEL, move || page.clone())` 注册；克隆得到的是一张没有状态的新页。
+pub struct SettingsPage<T: SettingsGroup> {
+    shared: Arc<Shared>,
+    form: FormState,
+    loaded: Value,
+    version: i64,
+    location: String,
+    error: Option<String>,
+    conflict: bool,
+    group: PhantomData<fn() -> T>,
+}
+
+impl<T: SettingsGroup> SettingsPage<T> {
+    /// `app` 是应用的 `AppCtx`（plugin 的 start 里写 `AppCtx::new(ctx.app_state())`）；`operators` 的 `roles` 为空或名字不合账户名规则时
+    /// 返回 [`OperatorsError`]，`role_of` 给出 viewer 在当前租户里的角色，与 `QueuesResource::new` 相同。
+    pub fn new<F, Fut>(app: AppCtx, operators: Operators, role_of: F) -> Result<Self, OperatorsError>
+    where
+        F: Fn(Viewer) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = Result<Option<String>, ResourceError>> + Send + 'static,
+    {
+        operators.check(&[])?;
+        let role_of: RoleOf = Arc::new(move |viewer| Box::pin(role_of(viewer)));
+        Ok(Self::fresh(Arc::new(Shared { app, operators, role_of })))
+    }
+
+    fn fresh(shared: Arc<Shared>) -> Self {
+        Self {
+            shared,
+            form: FormState::new(),
+            loaded: Value::Null,
+            version: 0,
+            location: String::new(),
+            error: None,
+            conflict: false,
+            group: PhantomData,
+        }
+    }
+
+    /// 写入前一律重读角色，不复用 mount 时的结论。
+    async fn allowed(&self, viewer: &Viewer) -> Result<bool, LiveError> {
+        let operators = &self.shared.operators;
+        if viewer.tenant() != Some(operators.tenant.as_str()) || viewer.subject().is_none() {
+            return Ok(false);
+        }
+        match (self.shared.role_of)(viewer.clone()).await {
+            Ok(role) => Ok(role.is_some_and(|role| operators.roles.contains(&role))),
+            Err(_) => Err(LiveError::unavailable("the operator role could not be read")),
+        }
+    }
+
+    async fn load(&mut self) -> Result<(), LiveError> {
+        let (value, version) = self.shared.app.settings::<T>().await.map_err(LiveError::unavailable)?;
+        self.loaded = serde_json::to_value(&value).map_err(LiveError::unavailable)?;
+        self.version = version;
+        self.form.fill(self.loaded.clone());
+        Ok(())
+    }
+
+    async fn save(&mut self, ctx: &mut EventCtx<'_>) {
+        self.error = None;
+        let schema = form::schema(T::FIELDS);
+        let validator = Validator::from_schema(schema.clone());
+        let Some(submitted) = self.form.submit(&validator, &Dehydrator::from_schema(schema), ctx) else {
+            return;
+        };
+        let merged = match form::merge(T::FIELDS, &self.loaded, &submitted) {
+            Ok(merged) => merged,
+            Err(errors) => {
+                for (field, key) in errors {
+                    let message = text(&ctx, key);
+                    ctx.add_error(field, message);
+                }
+                return;
+            }
+        };
+        let Ok(value) = serde_json::from_value::<T>(merged.clone()) else {
+            self.error = Some(text(&ctx, "settings-invalid-value"));
+            return;
+        };
+        match self.shared.app.save_settings(&value, self.version).await {
+            Ok(version) => {
+                self.version = version;
+                self.loaded = merged;
+                self.form.fill(self.loaded.clone());
+                let saved = messages().text_with(&ctx, "settings-saved", &[("group", T::LABEL.into())]);
+                ctx.notify("success", saved);
+            }
+            Err(error) if error.code() == Some(VERSION_CONFLICT) => {
+                self.conflict = true;
+                self.error = Some(text(&ctx, "settings-version-conflict"));
+            }
+            Err(_) => self.error = Some(text(&ctx, "settings-save-failed")),
+        }
+    }
+}
+
+impl<T: SettingsGroup> Clone for SettingsPage<T> {
+    fn clone(&self) -> Self {
+        Self::fresh(self.shared.clone())
+    }
+}
+
+impl<T: SettingsGroup> LiveComponent for SettingsPage<T> {
+    fn title(&self) -> Option<String> {
+        Some(T::LABEL.to_owned())
+    }
+
+    fn heading(&self) -> Option<String> {
+        Some(T::LABEL.to_owned())
+    }
+
+    /// 每次 mount 都重新判定并重读：换进程重挂后版本取存储里的当前值。
+    async fn mount(&mut self, ctx: &mut MountCtx<'_>) -> LiveResult {
+        self.location = match ctx.query() {
+            Some(query) if !query.is_empty() => format!("{}?{query}", ctx.path()),
+            _ => ctx.path().to_owned(),
+        };
+        if !self.allowed(ctx.viewer()).await? {
+            return Err(LiveError::forbidden("the settings page is open to operators only"));
+        }
+        self.load().await
+    }
+
+    async fn event(&mut self, event: ComponentEvent, ctx: &mut EventCtx<'_>) -> LiveResult {
+        match self.allowed(ctx.viewer()).await {
+            Ok(true) => {}
+            Ok(false) => return Err(LiveError::forbidden("the settings page is open to operators only")),
+            Err(_) => {
+                self.error = Some(text(&ctx, "settings-save-failed"));
+                return Ok(());
+            }
+        }
+        if self.form.apply(&event) {
+            return Ok(());
+        }
+        let ComponentOperation::Call { .. } = &event.operation else {
+            return Ok(());
+        };
+        match event.target.as_str() {
+            SAVE => {
+                self.save(ctx).await;
+                Ok(())
+            }
+            target => Err(LiveError::not_found(format!("unknown event {target}"))),
+        }
+    }
+
+    fn render(&self, ctx: RenderCtx<'_>) -> Html {
+        let mut body = HtmlDiv::new();
+        if let Some(error) = &self.error {
+            let mut alert = Alert::error(error.clone());
+            if self.conflict {
+                alert = alert.actions(Schema::new().component(Link::make(text(&ctx, "settings-reload"), self.location.clone()).button()));
+            }
+            body = body.child(ctx.render(alert));
+        }
+        let save = kxed_livecell_fly::i18n::builtin().text(&ctx, "fly-save");
+        let submit = Button::make(save).action(SAVE).color(Color::Primary);
+        body = body.child(render_form(&ctx, form::schema(T::FIELDS), submit, None));
+        ResourcePage::make(T::LABEL).title(T::LABEL).render(&ctx, body.to_html())
+    }
+
+    fn schema_state(&self) -> Value {
+        self.form.state()
+    }
+
+    fn styles(&self) -> Vec<Style> {
+        ResourcePage::styles()
+    }
+}

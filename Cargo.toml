@@ -30,6 +30,8 @@ members = [
     "plugins/openapi",
     "plugins/search",
     "plugins/session",
+    "plugins/settings",
+    "plugins/settings/macros",
     "plugins/security",
     "plugins/templates",
     "plugins/livecell/engine",
@@ -82,6 +84,8 @@ default-members = [
     "plugins/openapi",
     "plugins/search",
     "plugins/session",
+    "plugins/settings",
+    "plugins/settings/macros",
     "plugins/security",
     "plugins/templates",
     "plugins/livecell/engine",
@@ -148,6 +152,8 @@ kxed-plugin-seaorm-macros = { version = "0.1.0", path = "plugins/seaorm/macros" 
 kxed-plugin-search = { version = "0.1.0", path = "plugins/search" }
 kxed-plugin-security = { version = "0.1.0", path = "plugins/security" }
 kxed-plugin-session = { version = "0.1.0", path = "plugins/session", default-features = false }
+kxed-plugin-settings = { version = "0.1.0", path = "plugins/settings" }
+kxed-plugin-settings-macros = { version = "0.1.0", path = "plugins/settings/macros" }
 kxed-plugin-templates = { version = "0.1.0", path = "plugins/templates" }
 kxed-presence = { version = "0.1.0", path = "capabilities/presence" }
 kxed-resident = { version = "0.1.0", path = "capabilities/resident" }

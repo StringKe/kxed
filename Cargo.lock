@@ -3149,6 +3149,7 @@ dependencies = [
  "kxed-plugin-search",
  "kxed-plugin-security",
  "kxed-plugin-session",
+ "kxed-plugin-settings",
  "kxed-plugin-templates",
  "kxed-presence",
  "kxed-resident",
@@ -3948,6 +3949,32 @@ dependencies = [
  "tower-sessions",
  "tracing",
  "zeroize",
+]
+
+[[package]]
+name = "kxed-plugin-settings"
+version = "0.1.0"
+dependencies = [
+ "humantime-serde",
+ "kxed-core",
+ "kxed-livecell-fly",
+ "kxed-plugin-seaorm",
+ "kxed-plugin-settings-macros",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
+name = "kxed-plugin-settings-macros"
+version = "0.1.0"
+dependencies = [
+ "proc-macro-crate",
+ "proc-macro2",
+ "quote",
+ "syn 3.0.6",
 ]
 
 [[package]]

@@ -52,6 +52,8 @@ pub use crate::plugins::search::AppCtxSearch as _;
 pub use crate::plugins::security::AppCtxRateLimiter as _;
 #[cfg(feature = "session")]
 pub use crate::plugins::session::AppCtxSession as _;
+#[cfg(feature = "settings")]
+pub use crate::plugins::settings::AppCtxSettings as _;
 #[cfg(feature = "templates")]
 pub use crate::plugins::templates::AppCtxTemplates as _;
 pub use crate::report::{ErrorEvent, ErrorReporter};

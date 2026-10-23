@@ -589,8 +589,9 @@ current="$(KXED_CREDENTIALS_KEY="$OLD_KEY" ./app --env production credentials sh
 | `notify.max_attempts` | `KXED__NOTIFY__MAX_ATTEMPTS` | `10`，范围 `1..=1000`，超过后进死信 |
 | `notify.dead_letter_retention` | `KXED__NOTIFY__DEAD_LETTER_RETENTION` | `7d`，范围 `1m..=365d`，死信从移入时刻起保留的时长，到期后由服务进程的 relay 分批删除 |
 | `features.refresh_interval` | `KXED__FEATURES__REFRESH_INTERVAL` | `5s`，范围 `10ms`..=`10m`；服务进程重读功能开关覆盖表 `kxed_features` 的间隔；需要 facade feature `features` |
+| `settings.refresh_interval` | `KXED__SETTINGS__REFRESH_INTERVAL` | `5s`，范围 `10ms`..=`10m`；服务进程重读运行期设置表 `kxed_settings` 的间隔；需要 facade feature `settings` |
 
-表中 `cache`、`session`、`security`、`redis`、`auth`、`http_client`、`notify`、`features` 与 `object_store` 的行是索引，完整取值与校验以 [官方插件](#官方插件) 一节所说的 plugin README 键表为准，`auth.stateful.*` 以 [认证配置](AUTH.md#配置) 为准。`object_store.*` 由 [ObjectStore plugin](../plugins/object-store/README.md) 拥有，Livecell 上传与应用 handler 共用同一个连接。`http_client.*` 由 [http-client plugin](../plugins/http-client/README.md) 拥有，`notify.*` 由 [Notify plugin](../plugins/notify/README.md) 拥有。
+表中 `cache`、`session`、`security`、`redis`、`auth`、`http_client`、`notify`、`features`、`settings` 与 `object_store` 的行是索引，完整取值与校验以 [官方插件](#官方插件) 一节所说的 plugin README 键表为准，`auth.stateful.*` 以 [认证配置](AUTH.md#配置) 为准。`object_store.*` 由 [ObjectStore plugin](../plugins/object-store/README.md) 拥有，Livecell 上传与应用 handler 共用同一个连接。`http_client.*` 由 [http-client plugin](../plugins/http-client/README.md) 拥有，`notify.*` 由 [Notify plugin](../plugins/notify/README.md) 拥有。
 
 ## 可选 feature 的配置
 

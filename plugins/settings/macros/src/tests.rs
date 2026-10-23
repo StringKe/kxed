@@ -1,0 +1,72 @@
+use crate::expand::{humanize, parse, snake, Kind};
+use syn::{parse_quote, DeriveInput};
+
+fn error(input: DeriveInput) -> String {
+    match parse(&input) {
+        Ok(_) => panic!("the derive must reject this input"),
+        Err(error) => error.to_string(),
+    }
+}
+
+#[test]
+fn names_labels_and_kinds_come_from_the_struct() {
+    let input: DeriveInput = parse_quote! {
+        #[serde(default)]
+        struct BillingRules {
+            #[settings(label = "Trial length", help = "Days before the first charge")]
+            trial_days: u32,
+            enabled: bool,
+            discount: Option<f64>,
+            invoice_prefix: String,
+            #[settings(skip)]
+            plans: Vec<String>,
+        }
+    };
+    let group = parse(&input).unwrap();
+    assert_eq!((group.name.as_str(), group.label.as_str()), ("billing_rules", "Billing rules"));
+    let fields: Vec<(&str, &str, Kind, bool)> = group.fields.iter().map(|field| (field.name.as_str(), field.label.as_str(), field.kind, field.optional)).collect();
+    assert_eq!(
+        fields,
+        [
+            ("trial_days", "Trial length", Kind::Integer, false),
+            ("enabled", "Enabled", Kind::Bool, false),
+            ("discount", "Discount", Kind::Float, true),
+            ("invoice_prefix", "Invoice prefix", Kind::Text, false),
+        ]
+    );
+    assert_eq!(group.fields[0].help.as_deref(), Some("Days before the first charge"));
+}
+
+#[test]
+fn the_struct_attribute_renames_the_group() {
+    let input: DeriveInput = parse_quote! {
+        #[settings(name = "site.branding", label = "Branding")]
+        struct Branding { title: String }
+    };
+    let group = parse(&input).unwrap();
+    assert_eq!((group.name.as_str(), group.label.as_str()), ("site.branding", "Branding"));
+}
+
+#[test]
+fn unsupported_shapes_fail_to_compile() {
+    let cases: [(DeriveInput, &str); 6] = [
+        (parse_quote! { struct Plans { plans: Vec<String> } }, "mark other fields #[settings(skip)]"),
+        (parse_quote! { struct Pair(u32, u32); }, "named fields"),
+        (parse_quote! { struct Generic<T> { value: T } }, "generic parameters"),
+        (parse_quote! { #[settings(name = "Billing")] struct Billing { on: bool } }, "a-z, 0-9"),
+        (parse_quote! { #[serde(rename_all = "camelCase")] struct Billing { trial_days: u32 } }, "remove serde rename"),
+        (parse_quote! { struct Billing { #[settings(color = "red")] on: bool } }, "unsupported #[settings] argument"),
+    ];
+    for (input, expected) in cases {
+        let message = error(input);
+        assert!(message.contains(expected), "{message}");
+    }
+}
+
+#[test]
+fn identifiers_turn_into_names_and_labels() {
+    assert_eq!(snake("Mail"), "mail");
+    assert_eq!(snake("SiteBranding2"), "site_branding2");
+    assert_eq!(humanize("max_upload_mb"), "Max upload mb");
+    assert_eq!(humanize(""), "");
+}

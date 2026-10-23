@@ -210,6 +210,28 @@ After every plugin has started, the check runs every `health_checks.interval` (d
 
 Dependencies an official plugin manages, such as the `SeaOrmPlugin` database or the `RedisPlugin` connection, already have a built-in probe and need no check here.
 
+## Settings changed at runtime
+
+Configuration is read once when the process starts, and a change needs a restart. Values that operations staff change while the application runs, such as trial days or an invoice prefix, belong in a settings group: enable the facade feature `settings`, register `SettingsPlugin` after `SeaOrmPlugin`, and put `SettingsPlugin::migrations()` into the Migrator.
+
+<!-- not compiled: this tutorial project does not enable the settings feature; the same code is compiled by the doctests of plugins/settings/README.md -->
+```rust,ignore
+#[derive(SettingsGroup, Serialize, Deserialize, Default)]
+#[settings(label = "Billing")]
+struct Billing {
+    trial_days: u32,
+    invoice_prefix: String,
+}
+
+async fn extend_trial(ctx: AppCtx) -> Result<i64, AppErr> {
+    let (mut billing, version) = ctx.settings::<Billing>().await?;
+    billing.trial_days += 7;
+    ctx.save_settings(&billing, version).await
+}
+```
+
+A group that was never saved reads as `Default` at version 0. A save is conditional on the version that was read: if someone else saved in the meantime it returns 409 `settings_version_conflict` and the stored value does not change, so read again and redo the change. Every process rereads the settings table every `settings.refresh_interval` (default `5s`). With `livecell-fly` enabled as well, `SettingsPage` builds a Fly edit page for each settings group; see the [settings README](../../../plugins/settings/README.md#fly-设置页).
+
 ## Reference
 
 - [Configuration reference](../../CONFIGURATION.md): every configuration key, default and constraint between keys

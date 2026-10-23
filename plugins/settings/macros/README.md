@@ -1,0 +1,16 @@
+# kxed-plugin-settings-macros
+
+`kxed-plugin-settings-macros` 提供 `#[derive(SettingsGroup)]`。它是 `kxed-plugin-settings` 的实现依赖，应用经 `kxed_plugin_settings::SettingsGroup` 或 facade 的 `kxed::plugins::settings::SettingsGroup` 使用，不直接依赖本 package。
+
+展开结果是 `SettingsGroup` 的实现，包含组名 `NAME`、显示名 `LABEL` 与设置页字段 `FIELDS`。生成的路径先找应用直接依赖的 `kxed-plugin-settings`，没有时用 `kxed::plugins::settings`。
+
+| 写法 | 作用 |
+| --- | --- |
+| `#[settings(name = "billing")]` | 组名，也是 `kxed_settings` 的主键；缺省是结构体名的 snake_case，1 到 64 字节的 `[a-z0-9_.-]`，不合规时编译失败 |
+| `#[settings(label = "Billing")]` | 设置页的标题；缺省由组名推出 |
+| 字段上的 `#[settings(label = "..", help = "..")]` | 字段在设置页的标签与说明 |
+| 字段上的 `#[settings(skip)]` | 字段照常存取，不在设置页出现 |
+
+设置页能编辑的字段类型是 `bool`、整数、`f32`、`f64`、`String` 与它们的 `Option`，其他类型的字段要写 `skip`，否则编译失败。存储与设置页都按 Rust 字段名读写 JSON 键，所以 serde 的 `rename`、`rename_all` 与 `flatten` 编译失败；泛型结构体与元组结构体同样不接受。
+
+API 文档在本地用 `cargo doc --locked -p kxed-plugin-settings-macros --open` 生成。

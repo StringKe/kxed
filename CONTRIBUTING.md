@@ -214,7 +214,7 @@ gate 启动时清除进程环境里全部 `KXED_TEST_*` 变量并打印清除清
 - `kxed-event`、`kxed-presence`、`kxed-resident` 不越过 `kxed-core`、`kxed-fabric` 与 `kxed-macros`。
 - `kxed-livecell-sdui` 与 `kxed-livecell-fly` 只依赖下层 livecell crate。
 - `plugins/` 下其余官方 plugin 只依赖 `kxed-core` 与其他官方 plugin。
-- `kxed-plugin-seaorm-macros` 只被 `kxed-plugin-seaorm` 依赖。
+- `kxed-plugin-seaorm-macros` 只被 `kxed-plugin-seaorm` 依赖，`kxed-plugin-settings-macros` 只被 `kxed-plugin-settings` 依赖。
 - facade 对官方 plugin 的依赖都是 optional。
 
 它同时要求 facade 的 `seaorm-sqlite`、`seaorm-postgres`、`seaorm-mysql` 各自打开 `kxed-plugin-auth?/storage-<db>`、`kxed-plugin-session?/storage-<db>` 与 `kxed-livecell-fly?/storage-<db>`，只开 `livecell-fly-seaorm` 加驱动的应用才编入认证存储的探测连接复查与 Fly 数据服务的驱动错误分类。crate 内以后端名结尾的 feature 必须写 `storage-<db>`（数据库与 Redis 驱动 crate 除外），每一项都转发依赖同名 feature 的镜像（smoke 的 `task-postgres = ["kxed/task-postgres"]`）放行。

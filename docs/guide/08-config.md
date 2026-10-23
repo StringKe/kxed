@@ -210,6 +210,28 @@ App::new()
 
 `SeaOrmPlugin` 的数据库、`RedisPlugin` 的连接这类官方 plugin 管理的依赖已有内置探测，不用再登记。
 
+## 运行中改的设置
+
+配置在进程启动时读一次，改了要重启。试用天数、发票前缀这类由运营在运行中改的值写成设置组：打开 facade feature `settings`，在 `SeaOrmPlugin` 之后注册 `SettingsPlugin`，把 `SettingsPlugin::migrations()` 并进 Migrator。
+
+<!-- 不编译：本篇工程没有打开 settings feature；同样的写法由 plugins/settings/README.md 的 doctest 编译 -->
+```rust,ignore
+#[derive(SettingsGroup, Serialize, Deserialize, Default)]
+#[settings(label = "Billing")]
+struct Billing {
+    trial_days: u32,
+    invoice_prefix: String,
+}
+
+async fn extend_trial(ctx: AppCtx) -> Result<i64, AppErr> {
+    let (mut billing, version) = ctx.settings::<Billing>().await?;
+    billing.trial_days += 7;
+    ctx.save_settings(&billing, version).await
+}
+```
+
+没有保存过的组读到 `Default` 与版本 0。保存以读到的版本为条件，别人在此期间保存过时返回 409 `settings_version_conflict`，存储不变，重新读取后再改。全部进程每 `settings.refresh_interval`（缺省 `5s`）重读设置表。同时打开 `livecell-fly` 时，`SettingsPage` 给每个设置组生成一张 Fly 编辑页，写法见 [settings README](../../plugins/settings/README.md#fly-设置页)。
+
 ## 参考
 
 - [配置参考](../CONFIGURATION.md)：全部配置键、缺省值与键间约束

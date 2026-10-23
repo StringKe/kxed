@@ -60,6 +60,10 @@ pub mod security;
 #[cfg_attr(docsrs, doc(cfg(feature = "session")))]
 pub mod session;
 
+#[cfg(feature = "settings")]
+#[cfg_attr(docsrs, doc(cfg(feature = "settings")))]
+pub mod settings;
+
 #[cfg(feature = "templates")]
 #[cfg_attr(docsrs, doc(cfg(feature = "templates")))]
 pub mod templates;

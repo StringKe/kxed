@@ -1,0 +1,47 @@
+//! 为 kxed 提供运行期设置：设置组在代码里声明，整组存进业务库的 `kxed_settings` 并带版本，
+//! 全部进程读同一张表并按 `settings.refresh_interval` 重读。合同见 README。
+//!
+//! ```
+//! use kxed_core::{AppCtx, AppErr};
+//! use kxed_plugin_settings::{AppCtxSettings, SettingsGroup};
+//! use serde::{Deserialize, Serialize};
+//!
+//! #[derive(SettingsGroup, Serialize, Deserialize, Default)]
+//! struct Billing {
+//!     trial_days: u32,
+//!     invoice_prefix: String,
+//! }
+//!
+//! async fn extend_trial(ctx: AppCtx) -> Result<i64, AppErr> {
+//!     let (mut billing, version) = ctx.settings::<Billing>().await?;
+//!     billing.trial_days += 7;
+//!     ctx.save_settings(&billing, version).await
+//! }
+//! ```
+
+#![cfg_attr(docsrs, feature(doc_cfg))]
+
+mod config;
+mod ctx;
+mod error;
+#[cfg(feature = "fly")]
+mod fly;
+mod group;
+mod handle;
+mod plugin;
+mod store;
+
+pub use config::SettingsConfig;
+pub use ctx::AppCtxSettings;
+pub use error::SettingsError;
+#[cfg(feature = "fly")]
+#[cfg_attr(docsrs, doc(cfg(feature = "fly")))]
+pub use fly::SettingsPage;
+pub use group::{SettingsField, SettingsFieldKind, SettingsGroup};
+pub use kxed_plugin_settings_macros::SettingsGroup;
+pub use plugin::SettingsPlugin;
+pub use store::{MAX_SETTINGS_BYTES, SETTINGS_TABLE};
+
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+mod readme_examples {}

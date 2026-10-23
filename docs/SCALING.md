@@ -15,6 +15,7 @@
 | 应用密钥 | 任意值 | `app.key`、`app.previous_keys` 与 `app.url` 全部进程取同一组值：一台签发的签名 URL、签名 token、加密值与 signed、private cookie，在另一台才验得过、解得开；这三个键是[集群一致键](CONFIGURATION.md#集群一致键) |
 | 通知（`NotifyPlugin`） | `database.url` 指向的库 | `kxed_notifications`、`kxed_notify_outbox` 与 `kxed_notify_dead_letter` 三张表在全部进程共用的 SQL 库里，各进程的 relay 按租约分摊 outbox，见 [Notify 的 N>1](../plugins/notify/README.md#n1) |
 | 功能开关（`FeaturesPlugin`） | `database.url` 指向的库 | 覆盖表 `kxed_features` 在全部进程共用的 SQL 库里，各进程按 `features.refresh_interval` 重读，见 [features 的 N>1](../plugins/features/README.md#n1-的一致性) |
+| 运行期设置（`SettingsPlugin`） | `database.url` 指向的库 | 设置表 `kxed_settings` 在全部进程共用的 SQL 库里，各进程按 `settings.refresh_interval` 重读，保存以版本为条件，见 [settings 的 N>1](../plugins/settings/README.md#n1-的一致性) |
 | Session、Cache、限流 | 进程内实现 | 编入 facade feature `cluster-backends`（它编入 `redis` 与 `task-redis`，并为已选入的 `session`、`cache`、`security` 打开 Redis 后端；或逐项的 `session-redis`、`cache-redis`、`security-redis`，只开 `redis` 不够），注册 `RedisPlugin` 并设 `redis.url`，再把三者的 `backend` 写成 `redis`（缺省 `memory` 不随注册的 plugin 改变）；session 也可以存进共享数据库：编入 facade feature `session` 加任一 `seaorm-*`，注册 `SeaOrmPlugin` 与 `SessionPlugin::new()`，并设 `session.backend = "database"` |
 | 认证记录 | 任意 `AuthStore` | 注册连共享数据库的 `SeaOrmPlugin`，用 `AuthPlugin::new().with_database(accounts)`，start 时建表；自管连接时把 `SqlAuthStore` 交给 `with_store`；`MemoryAuthStore` 与内存 SQLite 按下节判定 |
 | Search | 任意引擎 | `search.engine = "memory"` 只适合单进程；多进程用 `database` 或外部引擎 |
