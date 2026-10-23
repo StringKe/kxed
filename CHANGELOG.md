@@ -1319,6 +1319,7 @@
 
 ### 仓库
 
+- 时序用例不再按本机固定窗口判定：Task storage_sql 的行锁用例经 `capabilities/task/tests/storage_sql/row_lock.rs` 读锁视图等到等待者出现，冻结进程恢复后以子进程心跳作见证，drain 与停机以外部接纳关闭作见证；Fabric、Presence、Auth 与 Search sync 的用例改用计数、状态与指标轮询；耗时上界改为断言因果。[KNOWN-ISSUES](docs/KNOWN-ISSUES.md#clock-sensitive-tests-under-load) 的时钟敏感清单与耗时上界一行只留其余目录的用例和仍需时间余量的用例；pg 上 mapper_replay 偶发 `Timeout` 一行删除，运行情况记在 [goal-backlog-pending-record](docs/KNOWN-ISSUES.md#goal-backlog-pending-record-的细节)。
 - `upload-s3` 轮次加 RustFS 被 `docker pause` 时的 `ObjectStoreClient` 分片上传用例（`plugins/object-store/tests/s3/outage.rs`），同一 s3 测试二进制里的其余用例改为串行。已知问题 object-store-multipart-outage 删除，见 [故障矩阵](docs/FAULT-MATRIX.md)。
 - `services rounds` 新增 `settings` 轮次（pg、mysql、tidb）：`cargo test --locked -p kxed-plugin-settings --test integration shared_database_contract -- --ignored`，变量 `KXED_TEST_SETTINGS_DATABASE_URL` 与 Task 测试库共用，`plugins/settings/`、SeaORM plugin 与 sqlx 补丁的改动触发它，见 [CONTRIBUTING 的本地测试服务](CONTRIBUTING.md#本地测试服务)。
 - facade 的官方 plugin 再导出从 `crates/kxed/src/plugins.rs` 拆成 `crates/kxed/src/plugins/` 下每个 plugin 一个文件；`cargo xtask docs-check` 的 `spec_modules`、`changelog_names` 与 `glossary_coverage` 把 `plugins/mod.rs` 以 `pub mod x;` 声明的文件按内联模块核对。`manifest-check` 的 proc-macro 私有依赖表加入 `kxed-plugin-settings-macros`，错误码域词加入 `settings`。

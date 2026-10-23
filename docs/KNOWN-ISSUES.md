@@ -253,6 +253,7 @@ Notify 的真实库场景（2026-10-23），均为 `cargo xtask services rounds 
 - `--sql pg --only task-sql`（411 个，91.3s）、`--only auth` 与 `--only fly`（`postgres-cross-cluster-identity`）：`cross_cluster::` 与两个 `within::postgres_` 用例连轮次重建的 `pg-clusters` 两台刚 initdb 的集群，断言两边库名与表 OID 相同、`system_identifier` 不同之后，另一集群上的事务被 Task 的 `.within`（`task_transaction_database_mismatch`）与两处 `delete_user_within` 拒绝。托管 PostgreSQL 的 `pg_control_system()` 写在 [SeaORM plugin 的 Config](../plugins/seaorm/README.md#config)，未验证。
 - `auth-accounts-blackhole-mysql`：mysql 变量下 `blackholed::accounts_fail_closed_and_recover_without_restart` 带 `--nocapture` 单独运行 20 次全部 PASS（每次约 11s），没有复现，`AuthError` 与归还中连接的假设都没有新证据；用例不装 tracing subscriber，`RUST_LOG=sqlx=warn` 不产生输出。`--sql mysql --only auth-sql-blackhole` 整轮 PASS（17.0s）。第 59 轮的复现率是 75 次 1 次，20 次无失败不能排除它。
 - `auth-redis-source-login-flake`：`shared_redis_account_login_counts_the_source_in_redis` 在 mysql 与 pg 的轮次变量下各 `--stress-count 20`，40 次全部 PASS，没有复现；pg、mysql、tidb 的 `auth` 整轮各 PASS 一次。
+- pg 上 mapper_replay 的偶发 `Timeout`：pg 变量下 `graph_service::mapper_replay_reuses_children_before_and_after_seal` 以 `--stress-count 20` 运行 20 次全部 PASS（每次 0.5 到 1.7s，1 分钟负载 6.2 到 9.0，未达到空闲低于 5 的条件），没有复现；停机交还后由另一进程接手的图用例改用 `UNTESTED_LEASE` 与 `UNTESTED_DEADLINE`，停机与读取不再受 400ms `control_timeout` 约束，`--sql pg --only task-sql` 整轮 412 个 PASS。
 
 Livecell 集群场景（2026-10-23，macOS 本机），早先单独登记这一项的行锚点 `livecell-recipient-notify-process` 并入本行：
 
