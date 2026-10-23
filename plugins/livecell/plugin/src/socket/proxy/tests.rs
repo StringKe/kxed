@@ -1,83 +1,17 @@
 use super::run;
 use crate::forward::{LcHeader, LcOp, LivecellForward};
-use crate::mesh::scripted::{connect_message, forward_on, ScriptedMesh};
+use crate::mesh::scripted::{browser_socket, connect_message, forward_on, Browser, ScriptedMesh};
 use crate::mesh::{MeshInbound, OwnerId};
-use axum::extract::ws::{Message, Utf8Bytes};
+use axum::extract::ws::Message;
 use bytes::Bytes;
-use futures_util::future::BoxFuture;
 use kxed_core::testing::EVENT_LIMIT;
-use kxed_core::{ConnectionSink, Reject, RequestContext, Uid, Ws};
 use kxed_livecell::{ClientMessage, Viewer};
 use serde_json::{json, Value};
-use std::sync::{Arc, Mutex};
-use tokio::sync::{mpsc, watch, Notify};
+use std::sync::Arc;
+use tokio::sync::{mpsc, watch};
 
 const OWNER: OwnerId = OwnerId::new(1);
 const RELAY: OwnerId = OwnerId::new(2);
-
-#[derive(Default)]
-struct Browser {
-    frames: Mutex<Vec<String>>,
-    written: Notify,
-}
-
-impl Browser {
-    fn push(&self, text: Utf8Bytes) -> Result<(), Reject> {
-        self.frames.lock().unwrap().push(text.to_string());
-        self.written.notify_one();
-        Ok(())
-    }
-
-    /// 第 `index` 条写给浏览器的帧（从 0 计）。
-    async fn frame(&self, index: usize) -> Value {
-        let wait = async {
-            loop {
-                let notified = self.written.notified();
-                if let Some(text) = self.frames.lock().unwrap().get(index) {
-                    return serde_json::from_str::<Value>(text).unwrap();
-                }
-                notified.await;
-            }
-        };
-        tokio::time::timeout(EVENT_LIMIT, wait)
-            .await
-            .unwrap_or_else(|_| panic!("no frame {index} in {:?}", self.frames.lock().unwrap()))
-    }
-}
-
-impl ConnectionSink for Browser {
-    fn request_context(&self) -> Option<&RequestContext> {
-        None
-    }
-    fn send_bytes(&self, _: Bytes) -> Result<(), Reject> {
-        Ok(())
-    }
-    fn send_text(&self, text: Utf8Bytes) -> Result<(), Reject> {
-        self.push(text)
-    }
-    fn send_text_wait(&self, text: Utf8Bytes) -> BoxFuture<'_, Result<(), Reject>> {
-        Box::pin(async move { self.push(text) })
-    }
-    fn bind(&self, _: Uid) -> Result<(), Reject> {
-        Ok(())
-    }
-    fn unbind(&self) -> Result<(), Reject> {
-        Ok(())
-    }
-    fn join(&self, _: &str) -> Result<(), Reject> {
-        Ok(())
-    }
-    fn leave(&self, _: &str) -> Result<(), Reject> {
-        Ok(())
-    }
-    fn close(&self) -> Result<(), Reject> {
-        Ok(())
-    }
-    fn terminate(&self) {}
-    fn is_terminated(&self) -> bool {
-        false
-    }
-}
 
 /// 代理会话完成握手后，owner 在 plugin drain 中回收全部 attachment 并回告接入节点。
 async fn drained_session(
@@ -100,14 +34,8 @@ async fn drained_session(
         .unwrap();
     let raw = connect_message(&page).to_vec();
     let message: ClientMessage = serde_json::from_slice(&raw).unwrap();
-    let browser = Arc::new(Browser::default());
-    let (inbound, frames) = mpsc::unbounded_channel::<Message>();
-    let stream = futures_util::stream::unfold(frames, |mut frames| async move {
-        frames.recv().await.map(|frame| (Ok(frame), frames))
-    });
     let (shutdown, stop) = watch::channel(false);
-    let (socket, pump) = Ws::with_read_pump(stream, browser.clone(), stop, None);
-    tokio::spawn(pump);
+    let (socket, browser, inbound) = browser_socket(stop);
     let session = tokio::spawn({
         let relay: Arc<LivecellForward> = relay.clone();
         async move {
@@ -195,9 +123,5 @@ async fn without_recovery_a_drained_owner_closes_the_proxied_socket() {
         .await
         .expect("the session closes")
         .unwrap();
-    assert_eq!(
-        browser.frames.lock().unwrap().len(),
-        1,
-        "only the handshake was written"
-    );
+    assert_eq!(browser.len(), 1, "only the handshake was written");
 }

@@ -179,7 +179,7 @@ pub(crate) async fn push_pump(deps: PumpDeps) {
             }
             Err(tokio::sync::broadcast::error::RecvError::Closed) => return,
         };
-        let page = current_page.lock().expect("Livecell current page").clone();
+        let page = current_page.settled().await;
         if !push.applies_to(&page) {
             continue;
         }

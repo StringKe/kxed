@@ -41,8 +41,9 @@ impl LivecellAttachments {
             });
             return;
         };
-        let page = state.current_page.lock().expect("Livecell current page");
-        let _ = self.runtime.touch_connection(&state.session, &page);
+        let _ = self
+            .runtime
+            .touch_connection(&state.session, &state.current_page.get());
     }
 
     pub(super) fn touch(

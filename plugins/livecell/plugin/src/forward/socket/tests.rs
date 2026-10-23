@@ -1,4 +1,4 @@
-use super::super::attach::PumpDeps;
+use super::super::attach::{CurrentPage, PumpDeps};
 use super::super::{ForwardFailure, LcHeader, LcOp, LcReply, LivecellForward};
 use super::push_pump;
 use crate::mesh::{LivecellMesh, LocalLivecellMesh, MeshAskError, MeshInbound, OwnerId};
@@ -8,7 +8,7 @@ use kxed_livecell::{
     ComponentEvent, ConnectOutcome, Effect, EventCtx, Html, Layout, LiveComponent, LiveResult,
     LivecellRuntime, MountCtx, RenderCtx, Viewer,
 };
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::Semaphore;
 
@@ -157,7 +157,7 @@ async fn a_push_the_mesh_rejects_is_counted_as_dropped() {
         target: OwnerId::new(1),
         channel: 1,
         session: connected.session.clone(),
-        current_page: Arc::new(Mutex::new(connected.page.clone())),
+        current_page: Arc::new(CurrentPage::new(connected.page.clone())),
         viewer: viewer.clone(),
         receiver: connected.receiver,
         budget: Arc::new(Semaphore::new(4)),

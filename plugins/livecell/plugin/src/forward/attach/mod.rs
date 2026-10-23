@@ -1,10 +1,15 @@
 //! owner 侧远端 WS 连接登记表：接入节点经 mesh 代理过来的连接在这里附着，
 //! 回收由 detach、keepalive 停止与 peer 离开 live 集合三条路径共同保证。
 
+mod page;
+#[cfg(test)]
+mod page_tests;
 mod reap;
 mod table;
 #[cfg(test)]
 mod tests;
+
+pub(crate) use page::CurrentPage;
 
 use super::failure::InboundFailure;
 use super::socket::push_pump;
@@ -34,7 +39,7 @@ struct AttachKey {
 
 struct AttachedConnection {
     session: String,
-    current_page: Arc<Mutex<String>>,
+    current_page: Arc<CurrentPage>,
     viewer: Viewer,
     last_seen: Instant,
     pump: AbortHandle,
@@ -72,7 +77,7 @@ pub(crate) struct PumpDeps {
     pub(super) target: OwnerId,
     pub(super) channel: u64,
     pub(super) session: String,
-    pub(super) current_page: Arc<Mutex<String>>,
+    pub(super) current_page: Arc<CurrentPage>,
     pub(super) viewer: Viewer,
     pub(super) receiver: broadcast::Receiver<kxed_livecell::SessionPush>,
     pub(super) budget: Arc<Semaphore>,
@@ -187,19 +192,20 @@ impl LivecellAttachments {
             .decode_command(payload)
             .map_err(|_| InboundFailure::Runtime(RuntimeError::InvalidMessage))?;
         let echo = Echoed::of(&message);
+        let command = state.current_page.begin_command().await;
         let detached =
             crate::handle_detached(&self.runtime, &self.commands, message, &state.viewer);
         let encoded = match detached.await {
             Ok(encoded) => encoded,
             Err(error) => return self.reject(&echo, error),
         };
-        let mut page = state.current_page.lock().expect("Livecell current page");
-        if encoded.response.page != *page {
-            self.runtime
-                .transfer_connection(&state.session, &page, &encoded.response.page)?;
-            *page = encoded.response.page.clone();
-        }
-        drop(page);
+        state
+            .current_page
+            .switch_to(&encoded.response.page, |page| {
+                self.runtime
+                    .transfer_connection(&state.session, page, &encoded.response.page)
+            })?;
+        drop(command);
         self.reply(encoded.bytes)
     }
 
@@ -241,7 +247,7 @@ impl LivecellAttachments {
         viewer: Viewer,
         connected: kxed_livecell::ConnectedPage,
     ) -> bool {
-        let current_page = Arc::new(Mutex::new(connected.page.clone()));
+        let current_page = Arc::new(CurrentPage::new(connected.page.clone()));
         // 回推帧写接入节点的 epoch 而不是 owner 自己的：接入节点重启后通道号从 1
         // 重新分配，不带来源 epoch 就会把旧会话的整份渲染投给新连上的浏览器。
         let pump = tokio::spawn(crate::as_viewer(
@@ -287,7 +293,7 @@ impl LivecellAttachments {
 
 struct TouchedState {
     session: String,
-    current_page: Arc<Mutex<String>>,
+    current_page: Arc<CurrentPage>,
     viewer: Viewer,
 }
 
@@ -306,10 +312,5 @@ fn decode(runtime: &LivecellRuntime, payload: &[u8]) -> Result<ClientMessage, In
 
 fn release(runtime: &LivecellRuntime, removed: AttachedConnection) {
     removed.pump.abort();
-    let page = removed
-        .current_page
-        .lock()
-        .expect("Livecell current page")
-        .clone();
-    runtime.disconnect(&removed.session, &page);
+    runtime.disconnect(&removed.session, &removed.current_page.get());
 }

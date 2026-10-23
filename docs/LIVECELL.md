@@ -1142,6 +1142,7 @@ async fn info(&mut self, message: &TopicMessage, _ctx: &mut EventCtx<'_>) -> Liv
 | 取消 | 页面摘除（`drop`、闲置到期、导航离开、shutdown）时尚未完成的 future 被丢弃 |
 | `MountReason` | 只在 `Initial` 与 `Navigate` 生效；`Remount` 下不登记，future 直接丢弃，重挂需要数据时照上面的示例在 `mount` 里按 `ctx.reason()` 直接 `await` |
 | 完成时这一页没有 WebSocket 连接（首屏还没握手，或断线重连中） | 渲染结果随这一页下一次 `connect` 的回执作为 morph 送达，不随断线丢失；有连接时走推送 |
+| 经 `Navigate` 进入、在导航命令回复之前完成 | 连接在命令执行期间不取推送，切到新页面后再取，结果作为推送送达；本机连接与经跨节点代理的连接相同 |
 | revision | 与 `publish` 相同，不推进 page revision |
 
 ### 在 handler 与 Task 里投递
