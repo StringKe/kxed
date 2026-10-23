@@ -57,9 +57,17 @@ impl Inbox {
             .live()
             .trigger_chrome(trigger)
             .schema(Schema::new().component(Markup(self.body(ctx))));
-        if unread.is_some() {
+        let listed = matches!(&self.list, List::Ready { items, .. } if !items.is_empty());
+        if unread.is_some() || listed {
             let read_all = crate::i18n::text(ctx, "fly-notifications-read-all", &[]);
-            let button = Button::make(read_all).action(ACTION_READ_ALL.to_owned());
+            let mut button = Button::make(read_all);
+            // 全部读完后按钮留在原处、只是不可用：拿着焦点的元素被移除时焦点落到 body，Escape 就关不了 Drawer。
+            button = match unread {
+                Some(_) => button.action(ACTION_READ_ALL.to_owned()),
+                None => button
+                    .extra_attribute("aria-disabled", "true")
+                    .extra_attribute("data-kxed-disabled", ""),
+            };
             drawer = drawer.footer(Schema::new().component(button));
         }
         ctx.render(drawer)

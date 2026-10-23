@@ -45,7 +45,8 @@ describe('fly-tenant panel topbar', () => {
     try {
       const reference = `FIND-${Date.now()}`
       await createOrder(page, reference)
-      await page.goto(`${BASE}/t/acme/`)
+      // 首页注册在 `/t/{tenant}`，带结尾斜杠的地址不是同一条路由。
+      await page.goto(`${BASE}/t/acme`)
       const box = searchBox(page)
       await box.fill('F')
       await page.getByText('Keep typing to search').waitFor()
@@ -95,7 +96,10 @@ describe('fly-tenant panel topbar', () => {
       await drawer.getByText('Unread', { exact: true }).first().waitFor()
       await drawer.getByRole('button', { name: 'Mark all as read' }).click()
       await page.getByRole('button', { name: 'Notifications', exact: true }).waitFor()
-      assert.equal(await drawer.getByRole('button', { name: 'Mark all as read' }).count(), 0)
+      // 按钮留在原处变为不可用，焦点不会因为它被移除而落到 body；它的 aria-disabled 由 runtime 忙碌态在命令结束时复原，所以看 data-kxed-disabled。
+      const readAll = drawer.getByRole('button', { name: 'Mark all as read' })
+      assert.equal(await readAll.getAttribute('data-kxed-disabled'), '')
+      assert.equal(await readAll.getAttribute('data-livecell-click'), null)
       assert.equal(await drawer.getByText('Unread', { exact: true }).count(), 0)
       await page.keyboard.press('Escape')
       await drawer.waitFor({ state: 'hidden' })

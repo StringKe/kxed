@@ -233,7 +233,13 @@ async fn notifications_mark_all_read_clears_the_badge_and_leaves_others_alone() 
         cleared.contains("aria-label=\"Notifications\""),
         "{cleared}"
     );
-    assert!(!cleared.contains("kxed-action-badge") && !cleared.contains("Mark all as read"));
+    assert!(!cleared.contains("kxed-action-badge"), "{cleared}");
+    // 按钮留在原处不可用，拿着焦点的元素不消失；它不再带动作。
+    assert!(cleared.contains("aria-disabled=\"true\""), "{cleared}");
+    assert!(
+        !cleared.contains("$fly-notifications.read-all"),
+        "{cleared}"
+    );
 }
 
 #[tokio::test]
