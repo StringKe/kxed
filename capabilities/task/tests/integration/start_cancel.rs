@@ -1,9 +1,8 @@
 //! TaskPlugin 的 start 挂在存储连接上时被取消：回滚关闭已建的连接与后台任务，存储恢复后同一份配置再次启动成功。
 
-use crate::support::EchoTask;
 use kxed_core::plugin::PluginManager;
 use kxed_core::testing::{EVENT_LIMIT, UNTESTED_DEADLINE};
-use kxed_task::{TaskOutcome, TaskPlugin, TaskService, TaskSettings};
+use kxed_task::{TaskPlugin, TaskSettings};
 use std::future::Future;
 use std::time::Duration;
 
@@ -99,22 +98,21 @@ async fn a_start_cancelled_while_redis_is_silent_releases_every_connection_and_t
 #[cfg(feature = "storage-sqlite")]
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_start_cancelled_while_sqlite_is_locked_restarts_with_the_same_configuration() {
+    use crate::support::EchoTask;
     use kxed_task::storage::SqlTaskStoreConfig;
+    use kxed_task::{TaskOutcome, TaskService};
     use sea_orm::Database;
 
-    /// 取消点：start 在这段时间后仍停在等锁，只有锁挡着它。
-    const HANG: Duration = Duration::from_millis(500);
     let directory = tempfile::tempdir().unwrap();
-    let url = format!(
-        "sqlite://{}?mode=rwc",
-        directory.path().join("tasks.sqlite").display()
-    );
+    let file = directory.path().join("tasks.sqlite");
+    let url = format!("sqlite://{}?mode=rwc", file.display());
     let holder = Database::connect(url.as_str()).await.unwrap();
     let lock = holder
         .get_sqlite_connection_pool()
         .begin_with("BEGIN EXCLUSIVE")
         .await
         .unwrap();
+    let holders = open_descriptors(&file);
     let config = SqlTaskStoreConfig {
         url: url.clone().into(),
         startup_timeout: UNTESTED_DEADLINE,
@@ -123,7 +121,11 @@ async fn a_start_cancelled_while_sqlite_is_locked_restarts_with_the_same_configu
     let plugin = || TaskPlugin::new(TaskSettings::default()).with_sql_storage(config.clone());
     let baseline = alive_tasks();
     let mut cancelled = manager(plugin());
-    cancel_boot_once(&mut cancelled, tokio::time::sleep(HANG)).await;
+    // 见证：start 打开了库文件，此后它的任何语句都要等持锁连接放开 EXCLUSIVE 锁。
+    let waiting = eventually("the start to open the locked database", || {
+        open_descriptors(&file) > holders
+    });
+    cancel_boot_once(&mut cancelled, waiting).await;
     eventually("the cancelled start to stop its tasks", || {
         alive_tasks() == baseline
     })
@@ -149,4 +151,16 @@ async fn a_start_cancelled_while_sqlite_is_locked_restarts_with_the_same_configu
         "{outcome:?}"
     );
     restarted.shutdown().await.unwrap();
+}
+
+/// 本进程打开着 `file` 的描述符个数：`/dev/fd/<n>` 按打开的文件 stat，macOS 上设备号换成 fdesc 自己的，只比对 inode。
+#[cfg(feature = "storage-sqlite")]
+fn open_descriptors(file: &std::path::Path) -> usize {
+    use std::os::unix::fs::MetadataExt;
+    let target = std::fs::metadata(file).unwrap().ino();
+    std::fs::read_dir("/dev/fd")
+        .unwrap()
+        .filter_map(|entry| std::fs::metadata(entry.ok()?.path()).ok())
+        .filter(|open| open.is_file() && open.ino() == target)
+        .count()
 }

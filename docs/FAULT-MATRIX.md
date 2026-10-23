@@ -82,7 +82,7 @@ SQLite 是本机文件，没有连接可停、可冻结或可断，停机、冻�
 | --- | --- | --- | --- |
 | Resident（`kxed-resident-orchestrator` 的 R0 至 R9） | 进程 crash 与 SIGSTOP | 单机 docker | [PASS](verification/2026-10-14-d74d980b-r49-wave-r.md#复跑结果)（`c5e36da2`，之后见 [release-and-verify-all](KNOWN-ISSUES.md#release-and-verify-all)） |
 | Resident 滚动替换（`kxed-resident-orchestrator rolling` 的 R12，判据见 [BENCH 第 3.5 节](BENCH.md#35-resident-多进程门禁)） | 不设 `fabric.node_id` 的进程逐个摘除、SIGTERM 后以新身份拉起 | 单机 docker | [PASS](verification/2026-10-14-d74d980b-r49-wave-r.md#复跑结果)（`c5e36da2`，之后见 [release-and-verify-all](KNOWN-ISSUES.md#release-and-verify-all)） |
-| TaskPlugin 启动（`capabilities/task/tests/integration/start_cancel.rs`） | start 停在 Redis 握手或 SQLite 写锁上时被取消：连接与驱动任务全部释放，同一份配置再次启动成功 | 进程内（gate 的 test 步） | [PASS](verification/2026-10-23-3e7598cd-task-storage-faults.md#结果)（`3e7598cd`） |
+| TaskPlugin 启动（`capabilities/task/tests/integration/start_cancel.rs`） | start 停在 Redis 握手或 SQLite 写锁上时被取消：连接与驱动任务全部释放，同一份配置再次启动成功 | 进程内（gate 的 test 步） | [UNKNOWN](KNOWN-ISSUES.md#goal-backlog-pending-record) |
 | Presence 成员跟踪（`presence_crash`） | 跟踪成员的进程被 SIGKILL，三个进程 | 本机真实进程（gate 的 test 步） | [UNKNOWN](KNOWN-ISSUES.md#goal-backlog-pending-record) |
 | Presence 成员跟踪 | 同上，三个及以上进程与离开延迟上界 | 本机真实进程 | [UNKNOWN](KNOWN-ISSUES.md#goal-backlog-pending-record) |
 | Task 全局并发（`crates/smoke/tests/cli/limits.rs` 的 `global_concurrency_limits_two_processes_to_one_execution_at_a_time`；名额授予失败交还租约见 `capabilities/task/tests/storage_sql/faults/limits.rs` 的 `sqlite_a_failed_slot_grant_returns_the_claimed_task_to_the_queue`） | 两个服务进程共用 Task 存储同时领取；领到记录后名额授予失败 | 本机真实进程与存储触发器注入（gate 的 test 步） | [UNKNOWN](KNOWN-ISSUES.md#goal-backlog-pending-record) |
