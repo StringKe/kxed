@@ -214,6 +214,7 @@ Cron、durable Event 与滚动替换（2026-10-23，macOS 本机）：
 `3e7598cd` 之后改写过的存储故障用例（2026-10-23，macOS 本机），故障矩阵里引用它们的格子在收尾记录写入前链到本行：
 
 - `process::within` 的子进程改为不领取 default 队列、只接纳不执行：SQLite 上 `cargo nextest run --locked -p kxed-task --all-features --test storage_sql -E 'test(/process::within::/)'` 2/2，`--sql pg --only task-sql` PASS（414 个，含这两条）。子进程提交后多停 3 秒的对照实验里，领取 default 队列的版本在父进程断言被杀进程未执行处失败，不领取的版本 PASS。
+- `memory::` 写满用例腾出内存后的领取改为以 `EVENT_LIMIT` 为上限：`--kv redis --only task-kv` PASS（387.3s）与 `--kv valkey --only task-kv` PASS（345.6s），各 154 个存储用例加 3 个进程用例。
 
 ### 部署拓扑的运行缺口
 

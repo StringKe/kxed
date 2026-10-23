@@ -86,9 +86,17 @@ async fn a_full_noeviction_server_fails_admissions_promptly_and_recovers_without
     let _: i64 = fixture.client.del(fillers).await.unwrap();
     let id = fixture.store.admit(refused).await.unwrap();
     let mut leased = Vec::new();
-    while leased.len() < 2 {
-        leased.extend(fixture.store.claim(claim(1)).await.unwrap());
-    }
+    tokio::time::timeout(EVENT_LIMIT, async {
+        while leased.len() < 2 {
+            let claimed = fixture.store.claim(claim(1)).await.unwrap();
+            if claimed.is_empty() {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+            leased.extend(claimed);
+        }
+    })
+    .await
+    .expect("the two admitted Tasks were not both claimable after memory was freed");
     let lease = leased
         .iter()
         .find(|task| task.admission.id == id)
