@@ -1,18 +1,18 @@
 //! 调用方事务内接纳（`.within`）的进程在提交前后被 SIGKILL：提交前不留下 Task，提交后由另一个进程恰好执行一次。
-//! 子进程是同一个用例按 `KXED_TEST_TASK_CHILD_WITHIN` 重跑自己，接纳后写下标记文件等父进程杀掉。
+//! 子进程是同一个用例按 `KXED_TEST_TASK_CHILD_WITHIN` 重跑自己，接纳后写下标记文件等父进程杀掉；它不领取 default 队列，只接纳不执行。
 
 use super::super::service_support::{settings, until, EVENT_LIMIT};
 use super::super::support::{connect, DatabaseFixture};
 use super::worker::{HostState, ProcessTask, Worker};
 use kxed_core::plugin::PluginManager;
 use kxed_task::storage::{BeginWrite, SqlTaskStore, TaskStore};
-use kxed_task::{TaskId, TaskService, TaskStatus};
+use kxed_task::{QueueSettings, TaskId, TaskService, TaskStatus, DEFAULT_TASK_QUEUE};
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
 use std::time::Duration;
 
 const ROLE: &str = "KXED_TEST_TASK_CHILD_WITHIN";
-/// 接纳的 Task 晚于这段时间才到期：子进程自己的 dispatcher 在被杀之前领不到它。
+/// 被杀的接纳与见证任务都延后这段时间到期，见证任务被执行完说明领取已扫过前者本该到期的时刻。
 const DUE: Duration = Duration::from_secs(1);
 
 /// 子进程：在调用方事务里接纳一个 Task，按角色提交或不提交，写下 TaskId 后挂起。
@@ -32,7 +32,9 @@ async fn admit_within(commit: bool) {
     let mut manager = PluginManager::new();
     let log = directory.join("0.log");
     manager.provide(HostState { host: 0, log }).unwrap();
-    let service = TaskService::with_sql_storage(settings(), manager.app_state(), store)
+    let mut admitting = settings();
+    admitting.queues = vec![QueueSettings::new(DEFAULT_TASK_QUEUE, 1).with_consume(false)];
+    let service = TaskService::with_sql_storage(admitting, manager.app_state(), store)
         .await
         .unwrap();
     service.register_normal::<ProcessTask>().unwrap();

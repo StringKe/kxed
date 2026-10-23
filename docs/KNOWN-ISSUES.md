@@ -211,6 +211,10 @@ Cron、durable Event 与滚动替换（2026-10-23，macOS 本机）：
 - `kxed` 的 integration 与 `cli_command` 里改动的 8 例 PASS，`--stress-count 10` 10/10。
 - `cargo xtask services rounds --only fly` 与 `--only search-sync` 在 pg、mysql、tidb 上各 PASS（Fly 共享行并发写按锁视图等到 4 个等待者，Search 停止交还在有行锁的库上同样被挡住）。
 
+`3e7598cd` 之后改写过的存储故障用例（2026-10-23，macOS 本机），故障矩阵里引用它们的格子在收尾记录写入前链到本行：
+
+- `process::within` 的子进程改为不领取 default 队列、只接纳不执行：SQLite 上 `cargo nextest run --locked -p kxed-task --all-features --test storage_sql -E 'test(/process::within::/)'` 2/2，`--sql pg --only task-sql` PASS（414 个，含这两条）。子进程提交后多停 3 秒的对照实验里，领取 default 队列的版本在父进程断言被杀进程未执行处失败，不领取的版本 PASS。
+
 ### 部署拓扑的运行缺口
 
 最近一次运行记录：
