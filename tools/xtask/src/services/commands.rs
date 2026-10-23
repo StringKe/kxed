@@ -110,8 +110,13 @@ pub(super) fn steps(name: &str, target: Target) -> Vec<Step> {
         ("task-kv", _) => vec![step("docker", TASK_KV_COMPOSE), cargo(TASK_KV_TEST)],
         ("seaorm", Target::Sql(sql)) => {
             // postgres 是默认 feature，MySQL 系轮次要关掉它，否则 PostgreSQL 专属用例会拿 MySQL URL 运行。
-            let features = if sql == Sql::Pg { "--features postgres,migration,testing" } else { "--no-default-features --features mysql,migration,testing" };
-            vec![cargo(&format!("test --locked -p kxed-plugin-seaorm {features} --lib --test audit --test tenant -- --ignored --skip migration_process::holder_entry"))]
+            // 轮转代理用例另起两台 MySQL，只在 mysql 轮次运行。
+            let (features, proxy) = match sql {
+                Sql::Pg => ("--features postgres,migration,testing", ""),
+                Sql::Mysql => ("--no-default-features --features mysql,migration,testing", " --test proxy_topology"),
+                Sql::Tidb => ("--no-default-features --features mysql,migration,testing", ""),
+            };
+            vec![cargo(&format!("test --locked -p kxed-plugin-seaorm {features} --lib --test audit --test tenant{proxy} -- --ignored --skip migration_process::holder_entry"))]
         }
         ("seaorm-replica", _) => vec![
             step("docker", SEAORM_REPLICA_COMPOSE),
