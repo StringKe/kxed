@@ -88,7 +88,7 @@ Panel::new("ops", "/ops", accounts)
 ```
 
 - 页面只对运维开放：调用者当前租户是 `Operators::tenant`，且 `role_of` 给出的角色属于 `Operators::roles`。其他人打开得到 403 结果页；保存前重读角色，失去角色后本页被摘除。`role_of` 返回错误时首屏是带 `Retry-After` 的 503，保存时提交区上方提示保存失败。导航条目跟随 Panel 的 `PanelAccess`，非运维也能看到条目，打开后是 403。
-- 每次 mount 读取当前值与版本，保存时带这个版本。别人在此期间保存过时，提交区上方显示冲突提示与「重新加载」，表单保留输入，再保存仍是冲突，重新加载后才在对方的值上修改。数字填不成整数或数字时错误落在该字段下方。
+- 每次 mount 读取当前值与版本，保存时带这个版本。别人在此期间保存过时，提交区上方显示冲突提示与「重新加载」，表单保留输入，再保存仍是冲突，重新加载后才在对方的值上修改。保存时连接中断（504 `settings_indeterminate`）同样提示重新加载核对，版本保持不变。数字填不成整数或数字时错误落在该字段下方。
 - 保存成功后页面以新版本为基准，同一页可以连续保存；`#[settings(skip)]` 的字段保持存储里的原值。页面换进程重挂时重新读取版本，恢复的未保存输入按新版本保存。
 
 ## N>1 的一致性
@@ -107,6 +107,6 @@ Panel::new("ops", "/ops", accounts)
 
 ## 错误
 
-`SettingsError` 实现 `CallFailure` 并转成 `AppErr`，状态码与 code 见 [SPEC 3.2 节的错误映射表](../../docs/SPEC.md#32-官方插件和请求-pipeline)。版本冲突是 409 `settings_version_conflict`（`Settled`），数据库不可达是 503 `settings_unavailable`（`NotExecuted`：写入以版本为条件，重发至多得到版本冲突），其余存储错误 500 `settings_failed`，响应体固定，原文只写日志。
+`SettingsError` 实现 `CallFailure` 并转成 `AppErr`，状态码与 code 见 [SPEC 3.2 节的错误映射表](../../docs/SPEC.md#32-官方插件和请求-pipeline)。版本冲突是 409 `settings_version_conflict`（`Settled`），取不到连接、读取时断连，或语句被锁等待、死锁、序列化冲突拒绝是 503 `settings_unavailable`（`NotExecuted`，语句没有生效，可以重发）。保存的语句发出后断连是 504 `settings_indeterminate`（`Indeterminate`）：这次保存可能已经写入，原样重发会对自己的写入报 409，所以先 `ctx.settings::<T>()` 重读，版本已前进且取值是自己保存的就算成功，否则在新值上再改。其余存储错误 500 `settings_failed`，响应体固定，原文只写日志。
 
 API 文档在本地用 `cargo doc --locked -p kxed-plugin-settings --open` 生成。

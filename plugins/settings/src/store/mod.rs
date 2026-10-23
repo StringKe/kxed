@@ -68,7 +68,7 @@ impl SettingsRows {
             return match self.db.execute_raw(self.statement(&insert, values)).await {
                 Ok(_) => Ok(1),
                 Err(error) if matches!(error.sql_err(), Some(SqlErr::UniqueConstraintViolation(_))) => Err(conflict()),
-                Err(error) => Err(SettingsError::database("settings insert", &error)),
+                Err(error) => Err(SettingsError::write("settings insert", &error)),
             };
         }
         let next = expected.checked_add(1).ok_or_else(conflict)?;
@@ -84,7 +84,7 @@ impl SettingsRows {
             .db
             .execute_raw(self.statement(&update, values))
             .await
-            .map_err(failed("settings update"))?;
+            .map_err(|error| SettingsError::write("settings update", &error))?;
         match updated.rows_affected() {
             0 => Err(conflict()),
             _ => Ok(next),

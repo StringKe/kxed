@@ -24,6 +24,8 @@
 mod config;
 mod ctx;
 mod error;
+#[cfg(test)]
+mod error_tests;
 #[cfg(feature = "fly")]
 mod fly;
 mod group;

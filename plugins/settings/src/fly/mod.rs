@@ -22,6 +22,7 @@ use std::sync::{Arc, OnceLock};
 const SAVE: &str = "$settings.save";
 const SOURCES: &[(&str, &str)] = &[("en", include_str!("en.ftl")), ("zh-CN", include_str!("zh-CN.ftl"))];
 const VERSION_CONFLICT: &str = "settings_version_conflict";
+const INDETERMINATE: &str = "settings_indeterminate";
 
 type RoleOf = Arc<dyn Fn(Viewer) -> ComponentFuture<'static, Result<Option<String>, ResourceError>> + Send + Sync>;
 
@@ -130,6 +131,11 @@ impl<T: SettingsGroup> SettingsPage<T> {
             Err(error) if error.code() == Some(VERSION_CONFLICT) => {
                 self.conflict = true;
                 self.error = Some(text(&ctx, "settings-version-conflict"));
+            }
+            // 结果未知时保持旧版本：已写入的话再保存得到冲突，没写入的话再保存照常成功。
+            Err(error) if error.code() == Some(INDETERMINATE) => {
+                self.conflict = true;
+                self.error = Some(text(&ctx, "settings-save-unknown"));
             }
             Err(_) => self.error = Some(text(&ctx, "settings-save-failed")),
         }

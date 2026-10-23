@@ -630,7 +630,8 @@ handler 会直接 `?` 的官方 plugin 错误都实现 `CallFailure` 与到 `App
 | `FeaturesError` | `UnknownFeature`（名字没有经 `with_feature` 声明）、`Storage`（响应体固定 `internal error`）、`NotRegistered` | 500 | `feature_not_registered`、`feature_failed`、`state_not_registered` |
 | `SettingsError` | `VersionConflict`：保存时带的版本不是当前版本，存储不变，`Settled` | 409 | `settings_version_conflict` |
 | `SettingsError` | `TooLarge`：整组序列化后超过 `MAX_SETTINGS_BYTES` | 422 | `settings_too_large` |
-| `SettingsError` | `Unavailable`：设置表所在的库不可达，`NotExecuted` | 503 | `settings_unavailable` |
+| `SettingsError` | `Unavailable`：取不到连接、读取时断连，或语句被锁等待、死锁、序列化冲突拒绝，语句没有生效，`NotExecuted` | 503 | `settings_unavailable` |
+| `SettingsError` | `Indeterminate`：保存的语句发出后断连，可能已经写入，重读核对版本后再改，不原样重发，`Indeterminate` | 504 | `settings_indeterminate` |
 | `SettingsError` | `Storage`（响应体固定 `internal error`） | 500 | `settings_failed` |
 | `NotifyError` | `Unavailable` | 503 | `notify_unavailable` |
 | `NotifyError` | `InvalidRequest`（message 是给调用方的说明） | 400 | `notify_invalid_request` |
