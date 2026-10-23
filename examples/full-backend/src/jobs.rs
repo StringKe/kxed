@@ -1,4 +1,4 @@
-use super::{AuditEvent, ClientMessage, ServerMessage, ServerMessageType};
+use super::{AuditEvent, ClientMessage, ServerMessage, ServerMessageType, CRON_ACTION_PREFIX};
 use kxed::http::extract::IdempotencyKeyHeader;
 use kxed::plugins::openapi::utoipa;
 use kxed::prelude::*;
@@ -42,7 +42,7 @@ pub(super) struct CronHeartbeat;
 impl NormalTask for CronHeartbeat {
     async fn run(self, ctx: &TaskCtx) -> Result<(), AppErr> {
         ctx.emit(AuditEvent {
-            action: format!("cron:{:?}", ctx.origin()),
+            action: format!("{CRON_ACTION_PREFIX}{:?}", ctx.origin()),
         })
         .await?;
         Ok(())

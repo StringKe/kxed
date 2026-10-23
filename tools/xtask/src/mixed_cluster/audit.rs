@@ -1,6 +1,6 @@
 //! C6 的 `AuditEvent` 对账。负载里每次发射带唯一 action 与 `Idempotency-Key`，按结局记下：
 //! 200 与按原键重发到 200 的 action 在共享账本里 ledger 与 archive 各恰好一行，503 的 action 没有行；
-//! `every_process` 订阅在安静窗口里经一个进程发射若干次，每个存活进程的计数各涨同样的次数。
+//! `every_process` 订阅在安静窗口里经一个进程发射若干次，每个存活进程请求来源的计数各涨同样的次数。
 
 use super::load::has_code;
 use crate::rooms_cluster::client::{series, Client};
@@ -10,7 +10,8 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-const EVERY_PROCESS: &str = "full_backend_audit_every_process_total";
+/// full-backend 的 Cron 心跳每 30s 也发一条 `AuditEvent`，记在 `source="cron"`；探针只读请求发出的这一条序列。
+const EVERY_PROCESS: &str = "full_backend_audit_every_process_total{source=\"request\"}";
 const PROBES: u64 = 5;
 const SETTLE: Duration = Duration::from_secs(60);
 const QUIET: Duration = Duration::from_secs(30);

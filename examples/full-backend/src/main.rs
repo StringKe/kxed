@@ -56,9 +56,18 @@ async fn record_audit(_event: AuditEvent) {
     kxed::metrics::counter!("full_backend_audit_events_total").increment(1);
 }
 
+const CRON_ACTION_PREFIX: &str = "cron:";
+
+/// `source` 把 Cron 心跳发出的事件与请求发出的分开计数，按请求发射对账时不混入定时触发。
 #[on(AuditEvent, every_process)]
-async fn count_audit_in_every_process(_event: AuditEvent) {
-    kxed::metrics::counter!("full_backend_audit_every_process_total").increment(1);
+async fn count_audit_in_every_process(event: AuditEvent) {
+    let source = if event.action.starts_with(CRON_ACTION_PREFIX) {
+        "cron"
+    } else {
+        "request"
+    };
+    kxed::metrics::counter!("full_backend_audit_every_process_total", "source" => source)
+        .increment(1);
 }
 
 #[kxed::main]

@@ -200,7 +200,7 @@ C6 全能力混合负载由 `cargo xtask mixed-cluster` 运行，对象与 C2 �
 - 负载只出现 200、503、连接失败、Task 提交的 504 `task_commit_unknown` 与 Event 发射的 504 `task_commit_unknown` 或 `event_partially_admitted`。push 目标当时没有连接时 `ctx.push` 返回 `Ok(false)`，full-backend 的 `/push/{uid}` 把它转成 404 `no_route`，计为离线；候选进程被冻结、收敛期等不到确认时返回 504 `push_unconfirmed`（`PushError::Unconfirmed`，帧可能已送达），计为确认未知。
 - Task 提交带唯一 `Idempotency-Key`，收到 504 的提交在收敛后按 C4 的同键对账判据处理，重提接纳的 Task 与其他接纳的 Task 一起检查。
 - Event 发射按结局对账：返回 200 的 action，与收到 504 或没有拿到应答、在收敛后按原键原内容重发到 200 的 action，在账本里 `ledger` 与 `archive` 两个 durable 订阅者各恰好一行，任何时刻超过一行即重复投递；返回 503 的 action 两个订阅者都没有行。60s 内落定。
-- 暂停 Event 负载并等在途发射结束，各存活进程的 `full_backend_audit_every_process_total` 相隔 500ms 两次读数相同后作基线，经一个进程发射 5 次：每个存活进程的计数恰好各涨 5，再过 1s 不再变化。
+- 暂停 Event 负载并等在途发射结束，各存活进程的 `full_backend_audit_every_process_total{source="request"}` 相隔 500ms 两次读数相同后作基线，经一个进程发射 5 次：每个存活进程的计数恰好各涨 5，再过 1s 不再变化。full-backend 的 Cron 心跳每 30s 在应用内发一条 `AuditEvent`，场景暂停不了它，它的 `every_process` 执行记在 `source="cron"`，不进这条判据。
 - 每个进程上新建 WebSocket，经另一进程 push 到它的 uid，30s 内送达。
 - 每个进程 TCP 与 UDP 回显正确。
 - 全集群 Cron 在 6s 内触发 3 到 8 次，即只由一个进程触发，且没有停摆。

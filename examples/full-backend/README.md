@@ -104,7 +104,7 @@ queued
 accepted
 ```
 
-- `POST /audit` 发布 `AuditEvent`：本地订阅者把 `full_backend_audit_events_total` 加一，`every_process` 订阅者在每个进程各把 `full_backend_audit_every_process_total` 加一，`ledger` 与 `archive` 两个 durable 订阅者按投递键各写一行 `full_backend_audit_deliveries`，`GET /audit/login` 返回两者的行数。它接受 `Idempotency-Key`，503 或 504 之后按原 key 重发不会重复投递。
+- `POST /audit` 发布 `AuditEvent`：本地订阅者把 `full_backend_audit_events_total` 加一，`every_process` 订阅者在每个进程各把 `full_backend_audit_every_process_total{source="request"}` 加一（每 30s 的 Cron 心跳发出的 `AuditEvent` 记在 `source="cron"`），`ledger` 与 `archive` 两个 durable 订阅者按投递键各写一行 `full_backend_audit_deliveries`，`GET /audit/login` 返回两者的行数。它接受 `Idempotency-Key`，503 或 504 之后按原 key 重发不会重复投递。
 - `POST /compute` 去掉首尾空白后接受最多 1024 个 Unicode character，每个字符一个 Normal child，先完成一次 Map，再完成一次 MapReduce，按输入顺序拼回大写文本；响应头 `x-kxed-mapper-pids` 是实际参与执行的 OS PID 数。超过 1024 个字符在提交前返回 413，`tasks.map.per_root_in_flight = 32` 限制每张图同时运行的子任务。
 - `POST /jobs/{uid}` 不带 `delay_ms` 时立即提交（Now），带 `delay_ms`（1..=60000）时按相对时长提交（After），再加 `at=true` 时换算成绝对时刻提交（At）；`delay_ms` 越界返回 400，report 编码后超过 4096 字节返回 413。到点后 Task 把报表推给 uid `user:1001` 的 WebSocket 连接。
 - `POST /push/{uid}` 向一个 uid 推送，路径里的 `:` 写成 `%3A`（`/push/user%3A1001`），这个 uid 没有绑定 WebSocket 连接时返回 404；`POST /broadcast/{topic}` 向 topic 广播。
