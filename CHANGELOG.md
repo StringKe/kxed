@@ -1326,6 +1326,9 @@
 - 左右方向的 Popover、HoverCard 与 Tooltip 在从右到左书写时缩放原点仍指向触发器；Markdown 行内代码、`Code` 与 Rating 半星的字号改读字阶 token，主题改字阶后一起变化。
 - SDUI 与 Fly 的按下反馈覆盖全部可点控件：图标键、账户与租户触发器、分页、页签、分段选项、日历格与条目内小按钮下移 1px 并叠一层文字色底，菜单项、选项、树行与导航项只叠底色，读新 token `--kxed-press-shift` 与 `--kxed-press-tint`，禁用与只读的 ToggleButtons、Chip、分段选项与 Transfer 行没有按下反馈，禁用与只读的日期字段打不开日历；Slider 的已选段在从右到左书写时从右画；Menu 与 LightFilter 浮层的视口留白改读 `--kxed-space-4`；简体中文的「切换到」「移除」「包含未知条目」后不再加空格；英文删除确认的资源名写句中形式（`Delete this order?`），Fly 目录新增参数 `$resource_inline`，覆写 `fly-delete-confirm` 的应用不受影响。见 [SDUI 的尺寸表](docs/SDUI.md#尺寸体系)。
 - http-client 失败日志的路径脱敏收紧：小写词段的每个词在 5 个字母以上时要像英文词（至少五分之一是元音、连续辅音不超过 4 个），8 字节以内的字母数字段只在字母与数字切换一次时保留，`abcdefghijklmno-pqrstuvwxyzabcd` 与字母数字多次交错的 8 位十六进制令牌不再原样进日志，全字母、全数字或只切换一次的十六进制串仍原样保留。见 [http-client README](plugins/http-client/README.md)。
+- Fly 导入页的「导入」与「取消」原来紧贴在一起，现在与表单动作条一样隔 `--kxed-space-2` 并排、顶端对齐。
+- Fly 通知 Drawer 的时间原来与内容分两栏，375px 下内容列只剩约 110px，标题与正文逐字折行；现在时间写在标题上方，内容占满圆点右侧的整列，「查看」与「标为已读」排在同一行，同为 sm 档主色 ghost 按钮。见 [FLY 的通知中心](docs/FLY.md#通知中心)。
+- Fly 顶栏在 375px 下原来折成三到四行：48rem 以下第一行是折叠键、面包屑、铃铛与账户菜单，面包屑不换行、当前页过长时省略，第二行是全局搜索框与主题切换；SDUI `ThemeSwitch` 在 48rem 以下只显示图标，文字只对读屏可见。SDUI 全局搜索框原来只有 22px 高、没有边框，现在边框、圆角、底色与 `--kxed-input-height` 高度画在输入框自身上，与顶栏其他控件同高，聚焦换主色边框。见 [SDUI 的布局与导航](docs/SDUI.md#布局与导航)。
 
 ### 仓库
 

@@ -9,8 +9,8 @@ const BASE = process.env.KXED_TEST_FLY_BASE_URL?.replace(/\/$/, '')
 const PASSWORD = process.env.KXED_TEST_FLY_SEED_PASSWORD
 let browser
 
-async function signIn(username, tenant = 'acme') {
-  const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, locale: 'en', acceptDownloads: true })
+async function signIn(username, tenant = 'acme', viewport = { width: 1280, height: 800 }) {
+  const context = await browser.newContext({ viewport, locale: 'en', acceptDownloads: true })
   const page = await context.newPage()
   await page.goto(`${BASE}/account/login`)
   await page.locator('input[name="username"]').fill(username)
@@ -65,6 +65,25 @@ describe('fly-tenant order export and import', () => {
       )
     } finally {
       await close()
+    }
+  })
+
+  test('the import and cancel buttons sit on one row with a gap at desktop and phone widths', async () => {
+    for (const viewport of [
+      { width: 1280, height: 800 },
+      { width: 375, height: 812 },
+    ]) {
+      const { page, close } = await signIn('alice', 'acme', viewport)
+      try {
+        await page.goto(`${BASE}/t/acme/orders/import`)
+        const submit = await page.getByRole('button', { name: 'Import', exact: true }).boundingBox()
+        const cancel = await page.getByRole('link', { name: 'Cancel', exact: true }).boundingBox()
+        const summary = JSON.stringify({ viewport, submit, cancel })
+        assert.equal(Math.round(submit.y), Math.round(cancel.y), summary)
+        assert.ok(cancel.x - (submit.x + submit.width) > 0, summary)
+      } finally {
+        await close()
+      }
     }
   })
 

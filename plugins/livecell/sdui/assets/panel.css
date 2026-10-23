@@ -192,6 +192,11 @@
   flex: none;
 }
 
+/* 宽屏只写文字，窄屏只留图标（见下方断点）。 */
+.kxed-theme-switch .kxed-segmented-icon {
+  display: none;
+}
+
 /* 窄屏没有并排的余地：侧栏改成覆盖层，折叠态直接移出视口。 */
 @media (max-width: 48rem) {
   .kxed-panel-backdrop {
@@ -240,6 +245,24 @@
     margin-inline-start: auto;
     flex-wrap: wrap;
     justify-content: flex-end;
+  }
+
+  /* 主题切换只留图标，文字只对读屏可见，仍是各档的可访问名。 */
+  .kxed-theme-switch .kxed-segmented-icon {
+    display: inline-flex;
+  }
+
+  .kxed-theme-switch .kxed-segmented-item {
+    padding-inline: var(--kxed-space-2);
+  }
+
+  .kxed-theme-switch-text {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 
   .kxed-panel-sidebar {

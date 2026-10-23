@@ -7,8 +7,14 @@
   min-width: 14rem;
 }
 
-.kxed-global-search-input {
+/* 输入框不套字段外壳，外框与高度画在自身上，与顶栏同一行的 md 档控件等高；聚焦边框在 livecell.css。 */
+.kxed-global-search > .kxed-global-search-input {
   width: 100%;
+  min-height: var(--kxed-input-height);
+  border: 1px solid var(--kxed-border);
+  border-radius: var(--kxed-radius);
+  background: var(--kxed-surface);
+  transition: border-color var(--kxed-duration-fast) var(--kxed-ease-out);
 }
 
 .kxed-global-search-panel {

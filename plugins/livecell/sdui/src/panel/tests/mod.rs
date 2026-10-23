@@ -269,6 +269,8 @@ fn theme_switch_reuses_the_segmented_control_at_the_topbar_size() {
     );
     assert!(!html.contains("data-kxed-size"), "取 md 档：{html}");
     assert_eq!(html.matches("class=\"kxed-segmented-item\"").count(), 3);
+    assert_eq!(html.matches("class=\"kxed-theme-switch-text\"").count(), 3);
+    assert_eq!(html.matches("aria-hidden=\"true\"><svg").count(), 3);
     assert_eq!(html.matches("type=\"radio\"").count(), 3);
     assert_eq!(html.matches(" checked").count(), 1);
     assert!(

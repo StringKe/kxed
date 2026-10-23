@@ -157,6 +157,7 @@ body {
 .kxed-options-search:focus,
 .kxed-table-search:focus,
 .kxed-picker-root > .kxed-input:focus,
+.kxed-global-search > .kxed-global-search-input:focus,
 .kxed-key-value-row input:focus,
 .kxed-pin-input > .kxed-pin-cell:focus {
   border-color: var(--kxed-primary);

@@ -87,6 +87,49 @@
   justify-self: stretch;
 }
 
+/* 导入页的提交与取消并排：间距与表单动作条相同，提交按钮的上边距挪到整行上，两个按钮因此顶端对齐。 */
+.kxed-fly .kxed-account-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--kxed-space-2);
+  margin-top: var(--kxed-space-2);
+}
+
+.kxed-fly .kxed-account-actions > button[type="submit"] {
+  margin-top: 0;
+}
+
+/* 通知 Drawer 在任何视口下都窄：时间叠在标题上方，内容独占圆点右侧的整列，不与时间分栏。 */
+.kxed-fly .kxed-fly-inbox .kxed-timeline-item {
+  grid-template-areas: "rail label" "rail content";
+  grid-template-columns: var(--kxed-timeline-bullet) minmax(0, 1fr);
+  grid-template-rows: auto 1fr;
+}
+
+.kxed-fly .kxed-fly-inbox .kxed-timeline-rail {
+  grid-row: 1 / -1;
+}
+
+.kxed-fly .kxed-fly-inbox-entry {
+  display: grid;
+  justify-items: start;
+  gap: var(--kxed-space-2);
+}
+
+.kxed-fly .kxed-fly-inbox-entry > p {
+  margin: 0;
+}
+
+/* 首个按钮向行首让出 sm 档内边距，按钮文字与正文左缘对齐。 */
+.kxed-fly .kxed-fly-inbox-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--kxed-space-2);
+  margin-inline-start: calc(var(--kxed-button-px-sm) * -1);
+}
+
 @media (max-width: 48rem) {
   .kxed-fly :is(input, select, textarea, .kxed-input, .kxed-select, .kxed-textarea) {
     font-size: var(--kxed-font-size-md);
@@ -96,9 +139,53 @@
     --kxed-panel-gap: var(--kxed-space-4);
   }
 
-  .kxed-fly .kxed-global-search {
+  /* 顶栏至多两行：第一行是折叠键、面包屑、铃铛与账户菜单，面包屑不换行、当前页超长时省略；第二行是全局搜索框与主题切换。
+     右侧容器拆开参与整行排布，::after 是换行符，行距写在第二行控件的上边距上。 */
+  .kxed-fly .kxed-panel-topbar {
+    justify-content: flex-end;
+    gap: var(--kxed-space-2) var(--kxed-space-3);
+  }
+
+  .kxed-fly .kxed-panel-topbar:has(.kxed-global-search) {
+    row-gap: 0;
+  }
+
+  .kxed-fly .kxed-panel-topbar-start {
+    flex: 1 1 0;
+  }
+
+  .kxed-fly .kxed-panel-topbar-start > nav {
     min-width: 0;
-    width: min(100%, 18rem);
+  }
+
+  .kxed-fly .kxed-panel-topbar-start .kxed-breadcrumbs {
+    flex-wrap: nowrap;
+  }
+
+  .kxed-fly .kxed-panel-topbar-start .kxed-breadcrumb-item:not(:last-child) {
+    flex-shrink: 0;
+  }
+
+  .kxed-fly .kxed-panel-topbar-end {
+    display: contents;
+  }
+
+  .kxed-fly .kxed-panel-topbar:has(.kxed-global-search)::after {
+    content: "";
+    order: 1;
+    flex-basis: 100%;
+  }
+
+  .kxed-fly .kxed-panel-topbar .kxed-global-search {
+    order: 2;
+    flex: 1 1 0;
+    min-width: 0;
+    margin-top: var(--kxed-space-2);
+  }
+
+  .kxed-fly .kxed-panel-topbar:has(.kxed-global-search) .kxed-theme-switch {
+    order: 3;
+    margin-top: var(--kxed-space-2);
   }
 
   .kxed-fly .kxed-resource-page-body > .kxed-infolist {

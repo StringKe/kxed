@@ -7,7 +7,7 @@ use kxed_livecell_sdui::elements::{HtmlDiv, HtmlP, ToHtml};
 use kxed_livecell_sdui::widgets::iso_utc;
 use kxed_livecell_sdui::{
     ActionChrome, Badge, Button, Closure, ClosureCtx, Color, Drawer, EmptyState, Html, Link,
-    MessageArg, RenderCtx, Schema, SchemaComponent, SchemaRender, StatusView, Timeline,
+    MessageArg, RenderCtx, Schema, SchemaComponent, SchemaRender, Size, StatusView, Timeline,
     TimelineItem, Variant, ViewState,
 };
 use serde_json::json;
@@ -85,7 +85,9 @@ impl Inbox {
         let mut content = Html::default();
         if let List::Ready { items, next } = &self.list {
             let timeline = Timeline::make().items(items.iter().map(|item| entry(ctx, item)));
-            let mut list = HtmlDiv::new().child(ctx.render(timeline));
+            let mut list = HtmlDiv::new()
+                .class("kxed-fly-inbox")
+                .child(ctx.render(timeline));
             if next.is_some() {
                 let more = crate::i18n::text(ctx, "fly-notifications-more", &[]);
                 let more = Button::make(more).action(ACTION_MORE.to_owned());
@@ -110,9 +112,10 @@ impl Inbox {
 }
 
 /// 未读与已读不只靠颜色区分：未读条目另带「未读」徽标与「标为已读」按钮。
+/// 「查看」与「标为已读」是同一行的行内操作，与表格行操作同为 sm 档主色 ghost 按钮。
 fn entry(ctx: &RenderCtx<'_>, item: &PanelNotification) -> TimelineItem {
     let unread = item.read_at.is_none();
-    let mut parts = HtmlDiv::new();
+    let mut parts = HtmlDiv::new().class("kxed-fly-inbox-entry");
     if unread {
         let badge = Badge::make(crate::i18n::text(
             ctx,
@@ -125,17 +128,31 @@ fn entry(ctx: &RenderCtx<'_>, item: &PanelNotification) -> TimelineItem {
     if let Some(body) = &item.body {
         parts = parts.child(HtmlP::new().child(Html::text(body)));
     }
+    let mut actions = Vec::new();
     if let Some(url) = &item.url {
         let open = crate::i18n::text(ctx, "fly-notifications-open", &[]);
-        parts = parts.child(ctx.render(Link::make(open, url.clone())));
+        let open = Link::make(open, url.clone())
+            .ghost()
+            .size(Size::Sm)
+            .color(Color::Primary);
+        actions.push(ctx.render(open));
     }
     if unread {
         let label = crate::i18n::text(ctx, "fly-notifications-read", &[]);
         let read = Button::make(label)
             .ghost()
+            .size(Size::Sm)
+            .color(Color::Primary)
             .action(ACTION_READ.to_owned())
             .arguments(vec![json!(item.id)]);
-        parts = parts.child(ctx.render(read));
+        actions.push(ctx.render(read));
+    }
+    if !actions.is_empty() {
+        parts = parts.child(
+            HtmlDiv::new()
+                .class("kxed-fly-inbox-actions")
+                .children(actions),
+        );
     }
     let datetime = iso_utc(item.created_at);
     let shown = datetime.replace('T', " ").replace('Z', " UTC");

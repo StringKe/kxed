@@ -95,9 +95,32 @@ fn option(mode: ThemeMode, label: &str) -> Html {
         .child(
             HtmlSpan::new()
                 .class("kxed-segmented-item")
-                .child(Html::text(label)),
+                .child(
+                    HtmlSpan::new()
+                        .class("kxed-segmented-icon")
+                        .aria("hidden", "true")
+                        .child(Html::dangerously_from_raw(icon(mode))),
+                )
+                .child(
+                    HtmlSpan::new()
+                        .class("kxed-theme-switch-text")
+                        .child(Html::text(label)),
+                ),
         )
         .to_html()
 }
+
+/// 窄屏顶栏只显示图标（panel.css），文字仍是选项的可访问名。图标与文字同高，颜色跟随选项文字色。
+fn icon(mode: ThemeMode) -> &'static str {
+    match mode {
+        ThemeMode::Light => SUN,
+        ThemeMode::Dark => MOON,
+        ThemeMode::System => DESKTOP,
+    }
+}
+
+const SUN: &str = "<svg viewBox=\"0 0 24 24\" width=\"1em\" height=\"1em\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"12\" cy=\"12\" r=\"4\"/><path d=\"M3 12h1m8 -9v1m8 8h1m-9 8v1m-6.4 -15.4l.7 .7m12.1 -.7l-.7 .7m0 11.4l.7 .7m-12.1 -.7l-.7 .7\"/></svg>";
+const MOON: &str = "<svg viewBox=\"0 0 24 24\" width=\"1em\" height=\"1em\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M12 3c.132 0 .263 0 .393 0a7.5 7.5 0 0 0 7.92 12.446a9 9 0 1 1 -8.313 -12.454z\"/></svg>";
+const DESKTOP: &str = "<svg viewBox=\"0 0 24 24\" width=\"1em\" height=\"1em\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M3 5a1 1 0 0 1 1 -1h16a1 1 0 0 1 1 1v10a1 1 0 0 1 -1 1h-16a1 1 0 0 1 -1 -1z\"/><path d=\"M7 20h10\"/><path d=\"M9 16v4\"/><path d=\"M15 16v4\"/></svg>";
 
 const THEME_GROUP: &str = "kxed-theme-mode";

@@ -1,14 +1,16 @@
 import assert from 'node:assert/strict'
 import { afterAll, beforeAll, describe, test } from 'vite-plus/test'
-import { launch } from './support.mjs'
+import { horizontalOverflow, launch } from './support.mjs'
 
 // Panel 顶栏挂在 examples/fly-tenant 上：`cargo xtask browser-regression` 迁移、写种子并启动它后注入这两个变量；缺变量时失败，不跳过。
 const BASE = process.env.KXED_TEST_FLY_BASE_URL?.replace(/\/$/, '')
 const PASSWORD = process.env.KXED_TEST_FLY_SEED_PASSWORD
+const DESKTOP = { width: 1280, height: 800 }
+const PHONE = { width: 375, height: 812 }
 let browser
 
-async function signIn(username, tenant = 'acme') {
-  const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, locale: 'en' })
+async function signIn(username, tenant = 'acme', viewport = DESKTOP) {
+  const context = await browser.newContext({ viewport, locale: 'en' })
   const page = await context.newPage()
   await page.goto(`${BASE}/account/login`)
   await page.locator('input[name="username"]').fill(username)
@@ -28,6 +30,32 @@ async function createOrder(page, reference) {
 
 function searchBox(page) {
   return page.getByRole('combobox', { name: 'Search records' })
+}
+
+// 把长度 token 解析成像素：probe 的高度读 var(name)。
+function tokenPx(page, name) {
+  return page.evaluate((token) => {
+    const probe = document.body.appendChild(document.createElement('div'))
+    probe.style.height = `var(${token})`
+    const px = probe.getBoundingClientRect().height
+    probe.remove()
+    return px
+  }, name)
+}
+
+// 顶栏里的折叠键、搜索框、铃铛、用户菜单与主题切换。
+async function topbarControls(page) {
+  const topbar = page.locator('.kxed-panel-topbar')
+  const locators = {
+    toggle: topbar.locator('.kxed-panel-toggle'),
+    search: searchBox(page),
+    bell: topbar.getByRole('button', { name: /^Notifications/ }),
+    user: topbar.locator('.kxed-user-menu-trigger'),
+    theme: topbar.locator('.kxed-theme-switch'),
+  }
+  const boxes = {}
+  for (const [name, locator] of Object.entries(locators)) boxes[name] = await locator.boundingBox()
+  return { topbar: await topbar.boundingBox(), boxes }
 }
 
 describe('fly-tenant panel topbar', () => {
@@ -108,6 +136,71 @@ describe('fly-tenant panel topbar', () => {
       await page.getByRole('button', { name: 'Notifications', exact: true }).waitFor()
     } finally {
       await close()
+    }
+  })
+
+  test('topbar controls share one height, and at phone width the topbar takes at most two rows', async () => {
+    for (const viewport of [DESKTOP, PHONE]) {
+      const { page, close } = await signIn('alice', 'acme', viewport)
+      try {
+        await page.getByRole('button', { name: /^Notifications/ }).waitFor()
+        const { topbar, boxes } = await topbarControls(page)
+        const control = await tokenPx(page, '--kxed-control-height-md')
+        const space = await tokenPx(page, '--kxed-space-2')
+        const summary = JSON.stringify({ viewport, topbar, boxes, control, space })
+        assert.ok(control > 0 && space > 0, summary)
+        for (const box of Object.values(boxes)) assert.equal(Math.round(box.height), Math.round(control), summary)
+        // 两行控件、上下内边距、行距与 1px 底线。
+        assert.ok(topbar.height <= 2 * control + 3 * space + 1, summary)
+        // 窄屏时搜索框与主题切换排在第二行，同一行的控件中线对齐。
+        const middle = (box) => Math.round(box.y + box.height / 2)
+        assert.equal(middle(boxes.toggle), middle(boxes.bell), summary)
+        assert.equal(middle(boxes.bell), middle(boxes.user), summary)
+        assert.equal(middle(boxes.search), middle(boxes.theme), summary)
+        assert.equal(await horizontalOverflow(page), 0, summary)
+        // 详情页的面包屑带一段长引用号，留在第一行里省略，不压到铃铛上。
+        const reference = `TOPBAR-${viewport.width}-${Date.now()}-LONG`
+        await createOrder(page, reference)
+        await Promise.all([page.waitForURL(/\/t\/acme\/orders\/\d+(\/edit)?$/), page.getByRole('link', { name: reference, exact: true }).click()])
+        const crumbs = await page.locator('.kxed-panel-topbar .kxed-breadcrumbs').boundingBox()
+        const items = await page.locator('.kxed-panel-topbar :is(.kxed-breadcrumb-link, .kxed-breadcrumb-separator, .kxed-breadcrumb-current)').evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().toJSON()))
+        const detail = await topbarControls(page)
+        const crumbSummary = JSON.stringify({ viewport, crumbs, items, detail })
+        assert.ok(items.length >= 3, crumbSummary)
+        // 宽屏面包屑可以换行，窄屏时同在一行，各段依次排开。
+        if (viewport === PHONE) for (let index = 1; index < items.length; index += 1) assert.ok(items[index - 1].right <= items[index].left + 1, crumbSummary)
+        assert.ok(crumbs.x + crumbs.width <= detail.boxes.bell.x, crumbSummary)
+        assert.ok(detail.topbar.height <= 2 * control + 3 * space + 1, crumbSummary)
+        assert.equal(await horizontalOverflow(page), 0, crumbSummary)
+      } finally {
+        await close()
+      }
+    }
+  })
+
+  test('the notification drawer puts the time above the entry and keeps view and mark as read on one row', async () => {
+    // 只有 carol 的站内信会被标为已读，bob 的欢迎站内信一直未读。
+    for (const viewport of [DESKTOP, PHONE]) {
+      const { page, close } = await signIn('bob', 'acme', viewport)
+      try {
+        await page.getByRole('button', { name: /^Notifications, \d+ unread$/ }).click()
+        const drawer = page.getByRole('dialog', { name: 'Notifications' })
+        const entry = drawer.locator('.kxed-timeline-item').filter({ hasText: 'Welcome to the order back office' })
+        await entry.waitFor()
+        const timeline = await drawer.locator('.kxed-timeline').boundingBox()
+        const label = await entry.locator('.kxed-timeline-label').boundingBox()
+        const content = await entry.locator('.kxed-timeline-content').boundingBox()
+        const view = await entry.getByRole('link', { name: 'View', exact: true }).boundingBox()
+        const read = await entry.getByRole('button', { name: 'Mark as read', exact: true }).boundingBox()
+        const summary = JSON.stringify({ viewport, timeline, label, content, view, read })
+        assert.ok(label.y + label.height <= content.y + 1, summary)
+        assert.ok(content.width >= 0.8 * timeline.width, summary)
+        assert.equal(Math.round(view.y), Math.round(read.y), summary)
+        assert.equal(Math.round(view.height), Math.round(read.height), summary)
+        assert.ok(read.x > view.x + view.width, summary)
+      } finally {
+        await close()
+      }
     }
   })
 

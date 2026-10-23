@@ -79,7 +79,7 @@ kxed facade 同时开 `livecell-fly` 与 `notify` 时用 `ctx.notifications(&uid
 | --- | --- |
 | 进入页面 | 只给登录的 viewer 渲染；mount 时取一次未读数，首次进入、站内导航与换进程重挂取到同一个数。重挂时 Drawer 可能保持打开，同时取回第一页 |
 | 打开 Drawer | 每次打开重取第一页（20 条）与未读数；取数中、没有通知、读取失败（带「重试」）与列表四种状态分开显示，列表末尾有下一页时给「加载更多」 |
-| 未读与已读 | 未读条目的圆点是主色，另带「未读」徽标与「标为已读」按钮，不只靠颜色区分；有 `url` 时给「查看」链接；时间按查看者的时区显示 |
+| 未读与已读 | 未读条目的圆点是主色，另带「未读」徽标与「标为已读」按钮，不只靠颜色区分；有 `url` 时给「查看」链接，它与「标为已读」排在同一行，同为 sm 档主色 ghost 按钮；时间按查看者的时区显示，写在标题上方 |
 | 全部已读 | 有未读或列表不为空时 Drawer 底部有「全部标为已读」；没有未读时按钮留在原处、不再带动作并显示为不可用（`data-kxed-disabled`），成功后徽标消失，焦点仍在 Drawer 里，Escape 照常关闭；标记失败时弹 danger 通知，列表与未读数不变 |
 | 实时刷新 | `PanelNotificationSource::topic(viewer)` 给出 topic 时页面在 mount 时订阅它，收到消息重取未读数，Drawer 开着时重取第一页，不轮询。facade 的实现是 `private:kxed.notifications.<guard>:<subject>`，`notify` 在线推送（通知的 `via` 选了 `push`）经过 relay 时向它发布，N>1 时由 Livecell 扇出到各进程；只选 `database` 的通知在下次进入页面或打开 Drawer 时出现 |
 | 期限与故障 | 每次取数以本 Panel 的导航期限为界；失败或到期时未读数按读不到处理（铃铛不带数字），写一条合并后的 warn，原文不进页面 |
