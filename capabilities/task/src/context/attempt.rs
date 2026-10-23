@@ -1,6 +1,7 @@
 use super::TaskCtx;
 use crate::codec::{decode_payload, encode_payload, PayloadError};
 use crate::durable::{ExecutionLease, ProgressRefused};
+use crate::sealed::Sealer;
 use crate::TaskControlError;
 use bytes::Bytes;
 use serde::de::DeserializeOwned;
@@ -12,10 +13,12 @@ use std::time::Duration;
 pub(crate) const MAX_SNOOZE: Duration = Duration::from_secs(30 * 24 * 3600);
 
 /// 一次 attempt 的检查点与推迟句柄：持久模式经租约写进记录，显式内存模式留在本进程，随重试带到下一次 attempt。
+/// `saved` 是落库形式：`encrypted` 声明在持久模式下是密文，读回时经 `sealer` 解开。
 pub(crate) struct AttemptControl {
     attempt: u32,
     limit: usize,
     lease: Option<Arc<ExecutionLease>>,
+    sealer: Sealer,
     saved: Mutex<Option<Bytes>>,
     snooze: Mutex<Option<Duration>>,
 }
@@ -25,12 +28,14 @@ impl AttemptControl {
         attempt: u32,
         limit: usize,
         lease: Option<Arc<ExecutionLease>>,
+        sealer: Sealer,
         saved: Option<Bytes>,
     ) -> Arc<Self> {
         Arc::new(Self {
             attempt,
             limit,
             lease,
+            sealer,
             saved: Mutex::new(saved),
             snooze: Mutex::new(None),
         })
@@ -63,11 +68,13 @@ impl TaskCtx {
     ) -> Result<(), TaskControlError> {
         let control = self.control()?;
         let limit = control.limit;
-        let bytes = encode_payload(state, limit).map_err(|error| match error {
+        let refused = |error| match error {
             PayloadError::TooLarge => TaskControlError::TooLarge { limit },
             PayloadError::Invalid => TaskControlError::Codec,
-        })?;
+        };
+        let mut bytes = encode_payload(state, limit).map_err(refused)?;
         if let Some(lease) = &control.lease {
+            bytes = (control.sealer.seal)(self.as_ref(), bytes, limit).map_err(refused)?;
             lease
                 .save_progress(control.attempt, bytes.clone())
                 .await
@@ -83,10 +90,14 @@ impl TaskCtx {
 
     /// 最近一次 [`TaskCtx::checkpoint`] 写下的进度；这条记录还没写过时为 `None`。
     pub fn last_checkpoint<S: DeserializeOwned>(&self) -> Result<Option<S>, TaskControlError> {
-        self.control()?
-            .saved()
-            .map(|bytes| decode_payload(&bytes).map_err(|_| TaskControlError::Codec))
-            .transpose()
+        let control = self.control()?;
+        let Some(saved) = control.saved() else {
+            return Ok(None);
+        };
+        (control.sealer.open)(self.as_ref(), saved)
+            .and_then(|plain| decode_payload(&plain))
+            .map(Some)
+            .map_err(|_| TaskControlError::Codec)
     }
 
     /// 标记这次执行推迟 `delay`：handler 随后返回 `Ok` 时不结算，记录回到 `Scheduled`，`delay` 后由任一进程以同一 attempt 再领取，

@@ -9,7 +9,7 @@
 - WebSocket 入站消息超过 64 KiB（分片按重组后的总长计）时，连接以 close code 1009（reason `message_too_big`）关闭，此前发的是不带 code 的 Close；handler 收不到这条消息，`recv` 可能随连接结束被取消而拿不到 400 的 `Err`，连接结束日志仍以 400 在 DEBUG 记一条。同进程其他连接照常收发。见 [ws-message-too-big-1009](docs/UPGRADING.md#ws-message-too-big-1009)。
 - notify 的 `Channels` 带上应用通道名，不再是 `Copy`，`has_database`、`has_push` 与 `is_empty` 改收 `&self`；从 `&self` 字段返回 `Channels` 的 `via` 改成 `.clone()`。见 [notify-channels-not-copy](docs/UPGRADING.md#notify-channels-not-copy)。
 
-- 加了 `#[task(encrypted)]` 的 Task 在持久存储里的输入换成首字节 0xFF 的密文，不认识这个前缀的旧版本读到时按输入不可读处理；给已上线的 Task 加 `encrypted` 要先把全部进程换成本版本再加。`#[task]` 的未知参数报错文本多列出 `encrypted`。见 [task-encrypted-input](docs/UPGRADING.md#task-encrypted-input)。
+- 加了 `#[task(encrypted)]` 的 Task 在持久存储里的输入与 `ctx.checkpoint` 进度换成首字节 0xFF 的密文，不认识这个前缀的旧版本读到时按输入不可读处理；给已上线的 Task 加 `encrypted` 要先把全部进程换成本版本再加。`#[task]` 的未知参数报错文本多列出 `encrypted`。见 [task-encrypted-input](docs/UPGRADING.md#task-encrypted-input)。
 
 - Fly 的 `AccountLinks` 新增字段 `stop_impersonating`（模拟登录横幅「退出模拟」的确认页地址），自己实现 `PanelAccess::account_links` 并写结构体字面量的应用补上这个字段。见 [fly-account-links-stop-impersonating](docs/UPGRADING.md#fly-account-links-stop-impersonating)。
 

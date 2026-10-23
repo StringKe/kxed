@@ -1353,7 +1353,7 @@ pub struct CronSchedule { /* validated expression, UTC or CRON_TZ=<IANA name> */
 | `aliases = [".."]` | 旧名字列表，新声明领取这些名字下的未结束记录；两个声明认领同一个别名，或别名等于自己的名字，启动前报错 | 无 |
 | `max_input`、`max_result` | 输入与结果编码后的字节上限，只用来收紧；越界时注册报错 `TaskRegisterError::InvalidInputLimit` 或 `InvalidResultLimit`，带名字、声明值与上下限 | 协议上限 `kxed::limits::MAX_TASK_INPUT_BYTES` 与 `MAX_TASK_RESULT_BYTES` |
 | `dead_letter` | 只接受 normal；需要持久存储，内存模式与图 child 注册时 fail-closed（`DeadLetterRequiresDurable`、`DeadLetterNotNormal`） | 不进死信 |
-| `encrypted` | 任何模式；输入写进持久存储前用 `app.key` 派生的 `Crypto` 加密，purpose 是声明名，记录、Cron 模板、后继与 Map child 里都是密文（首字节 0xFF 加 base64url），领取后在 runner 里解开，密文按声明的 `max_input` 计；改名后按 `aliases` 里的旧名也能解开；缺 `app.key` 时 `config check` 与启动都失败并列出声明名。轮换时旧 key 留在 `app.previous_keys` 直到旧记录结束，否则旧记录按输入不可读处理。读方按首字节分辨密文与明文，加上或去掉 `encrypted` 前后写下的记录都能执行；显式内存模式不落盘，不加密 | 明文 CBOR |
+| `encrypted` | 任何模式；输入与 `ctx.checkpoint` 的进度写进持久存储前用 `app.key` 派生的 `Crypto` 加密，purpose 是声明名，记录、Cron 模板、后继与 Map child 里都是密文（首字节 0xFF 加 base64url），领取后在 runner 里解开，密文按声明的 `max_input` 计；改名后按 `aliases` 里的旧名也能解开；缺 `app.key` 时 `config check` 与启动都失败并列出声明名。轮换时旧 key 留在 `app.previous_keys` 直到旧记录结束，否则旧记录按输入不可读处理。读方按首字节分辨密文与明文，加上或去掉 `encrypted` 前后写下的记录都能执行；显式内存模式不落盘，不加密 | 明文 CBOR |
 | `priority = "high" \| "normal" \| "low"` | 任何模式 | `normal` |
 | `queue = "name"` | 只接受 normal（`QueueNotNormal`）；名字为 1..=64 字节的 ASCII 字母、数字、`-`、`_` 或 `.`；声明过的队列自动存在，并发取 `tasks.queues.default_concurrency`，`default` 队列除外（第 7.11 节） | `default` |
 | `retry = "at_least_once" \| "none"` | 设置 `TaskSpec::RETRY`，其他策略在提交点写 `.retry(RetryPolicy::..)`；`at_least_once` 要求错误类型实现 `CallFailure`（第 7.4 节） | `none` |
@@ -1365,7 +1365,7 @@ pub struct CronSchedule { /* validated expression, UTC or CRON_TZ=<IANA name> */
 | `global_concurrency = 2` | 只接受 normal；1..=1024（`MAX_GLOBAL_CONCURRENCY`），设置 `TaskSpec::GLOBAL_CONCURRENCY`，需要持久存储，语义见第 7.11 节 | 只受本进程并发约束 |
 | `slow = "5s"` | 只接受 normal；`0s` 或 `1ms`..=`24h` 的整毫秒，写错时编译失败并给出改法；单次 attempt 超过它时写一条 WARN，覆盖 `tasks.slow_threshold`，`0s` 对本声明关闭（第 1 节的慢请求与慢 Task 行） | 取 `tasks.slow_threshold` |
 
-`encrypted` 只加密输入与 MapReduce 写进检查点的 reducer 状态。结果、错误与互斥键照常是明文（唯一键存的是无钥摘要），键模板不要引用敏感字段；匿名 Cron 计划的 id 由明文输入派生，同一份输入重复 `schedule_cron` 得到同一个计划。幂等指纹不能按密文算（每次不同），也不能用明文的无钥哈希（低熵输入可被枚举），改为 `app.key` 按声明名派生的子密钥对明文做 keyed hash，所以同键重提照常收敛，轮换 `app.key` 之后的同键重提按新输入对待。
+`encrypted` 只加密输入、`ctx.checkpoint` 的业务进度与 MapReduce 写进检查点的 reducer 状态。结果、错误与互斥键照常是明文（唯一键存的是无钥摘要），键模板不要引用敏感字段；匿名 Cron 计划的 id 由明文输入派生，同一份输入重复 `schedule_cron` 得到同一个计划。幂等指纹不能按密文算（每次不同），也不能用明文的无钥哈希（低熵输入可被枚举），改为 `app.key` 按声明名派生的子密钥对明文做 keyed hash，所以同键重提照常收敛，轮换 `app.key` 之后的同键重提按新输入对待。
 
 `TaskPlugin` 启动时普查一次存储（`TaskStore::name_census()`），没有声明或别名认领的未结束记录按（键, 名字）逐组写 warn，条数写入 `kxed_task_unregistered_name_records`；普查失败或超过 `storage_startup_timeout` 只写 warn，不拒绝启动。
 
@@ -1593,7 +1593,7 @@ TaskId 和 child key 在 retry 间稳定，attempt 严格递增；每次重试�
 
 `TaskCtx` 提供 TaskId、mode、attempt、deadline、cancellation、提交时的幂等键 `idempotency_key()`、投递键 `delivery_key()`、`TaskOrigin` 和审计操作者 `actor()`。幂等 fingerprint 不包含操作者，同 key 的重复提交复用首个提交者的 Task。
 
-业务检查点：`ctx.checkpoint(&state).await?` 把可序列化的进度写进这条记录，`ctx.last_checkpoint::<S>()?` 读回最近一次写下的进度，没写过时为 `None`。进度按 Task 载荷同样的编码写入，编码后超过声明的 `max_input` 返回 `TaskControlError::TooLarge`（413 `task_too_large`），记录与 attempt 不受影响；读回的字节解不成 `S` 返回 `Codec`。
+业务检查点：`ctx.checkpoint(&state).await?` 把可序列化的进度写进这条记录，`ctx.last_checkpoint::<S>()?` 读回最近一次写下的进度，没写过时为 `None`。进度按 Task 载荷同样的编码写入，`encrypted` 声明在持久存储里写密文；编码后（加密声明按密文）超过声明的 `max_input` 返回 `TaskControlError::TooLarge`（413 `task_too_large`），记录与 attempt 不受影响；读回的字节解不开或解不成 `S` 返回 `Codec`。
 
 | 条件 | 行为 |
 |---|---|

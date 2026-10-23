@@ -52,6 +52,9 @@ pub(crate) trait ErasedRunner: Send + Sync {
         crate::MAX_TASK_INPUT_BYTES
     }
 
+    /// 声明的加解密入口；`encrypted` 声明的检查点进度与输入一样以密文落库。
+    fn sealer(&self) -> crate::sealed::Sealer;
+
     /// `TaskSpec::APP_MIDDLEWARE`：框架自己的 Task 不经过应用登记的中间件。
     fn app_middleware(&self) -> bool {
         true

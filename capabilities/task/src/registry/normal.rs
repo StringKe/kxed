@@ -34,6 +34,10 @@ impl<T: NormalTask> ErasedRunner for NormalRunner<T> {
         T::MAX_ENCODED_INPUT_BYTES
     }
 
+    fn sealer(&self) -> crate::sealed::Sealer {
+        crate::sealed::Sealer::of::<T>()
+    }
+
     fn app_middleware(&self) -> bool {
         T::APP_MIDDLEWARE
     }

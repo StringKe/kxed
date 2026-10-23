@@ -100,7 +100,7 @@ Expected output:
 
 ## Declaration parameters and renames
 
-Every parameter of `#[task]` (`name`, `aliases`, `dead_letter`, `encrypted`, `priority`, `queue`, `retry`, `exclusive`, `exclusive_policy`, `unique`, `unique_until`, `rate`, `global_concurrency`, `slow`, the limits) can be omitted; values and defaults are in [SPEC's closed types and declarations](../../SPEC.md#71-封闭类型和声明). The input and result limits default to the protocol limits, so write them only to tighten them. When the input carries sensitive fields such as phone or ID numbers, write `#[task(encrypted)]`: storage then holds only ciphertext under `app.key`, which must be configured first.
+Every parameter of `#[task]` (`name`, `aliases`, `dead_letter`, `encrypted`, `priority`, `queue`, `retry`, `exclusive`, `exclusive_policy`, `unique`, `unique_until`, `rate`, `global_concurrency`, `slow`, the limits) can be omitted; values and defaults are in [SPEC's closed types and declarations](../../SPEC.md#71-封闭类型和声明). The input and result limits default to the protocol limits, so write them only to tighten them. When the input carries sensitive fields such as phone or ID numbers, write `#[task(encrypted)]`: storage then holds the input and the `ctx.checkpoint` progress only as ciphertext under `app.key`, which must be configured first.
 
 Durable records find their handler by the declared `name`, which defaults to the type name. When renaming the type of a Task already in production, write `#[task(name = "WordCount")]` to pin the old name; or keep the new name and put the old one in `aliases`. The rules and the check report are in [SPEC's cross-process names and renames](../../SPEC.md#712-跨进程名字与改名).
 

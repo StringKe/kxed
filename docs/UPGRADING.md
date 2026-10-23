@@ -14106,13 +14106,15 @@ rg -n 'with_signer|impl Signer for|\.signed_url\(' -g '*.rs'
 
 引入提交：Unreleased
 
-`#[task(encrypted)]` 的 Task 写进持久存储的输入从明文 CBOR 改为 `app.key` 派生的 `Crypto` 密文（首字节 0xFF 加 base64url，purpose 是声明名），记录、Cron 模板、`.then`/`.catch` 后继与 Map child 都一样；执行信封格式不变，仍是 7（没有业务进度时写 6），变的只是信封里这个 Task 的业务输入。本版本按首字节分辨密文与明文，加上或去掉 `encrypted` 前后写下的记录都能执行；不认识这个前缀的旧版本读到密文时按输入不可读处理。
+`#[task(encrypted)]` 的 Task 写进持久存储的输入与 `ctx.checkpoint` 的业务进度从明文 CBOR 改为 `app.key` 派生的 `Crypto` 密文（首字节 0xFF 加 base64url，purpose 是声明名），记录、Cron 模板、`.then`/`.catch` 后继与 Map child 都一样；执行信封格式不变，仍是 7（没有业务进度时写 6），变的只是信封里这个 Task 的业务输入与进度。本版本按首字节分辨密文与明文，加上或去掉 `encrypted` 前后写下的记录都能执行；不认识这个前缀的旧版本读到密文时按输入不可读处理。
 
 | 改动 | 迁移 |
 |---|---|
 | 给已上线的 Task 加 `encrypted` 后，新版本写下的密文旧版本读不懂 | 分两次发布：先把全部进程换成本版本（声明不加 `encrypted`），再加 `encrypted` 发布第二次；第二次混跑期间两边都读得懂两种写法 |
 | 有 `encrypted` 声明而没配 `app.key` | `config check` 与启动都失败并列出声明名；配好 `app.key`，集群内每个进程同一值 |
 | 轮换 `app.key` | 新 key 写进 `app.key`，旧 key 移进 `app.previous_keys`，直到旧 key 下写入的记录全部结束（含延迟提交、Cron 模板与死信）；Cron 模板在下一次 `App::cron` 声明或 `schedule_cron` 时不会改写，要换成新 key 的密文就取消后重新登记 |
+| 检查点进度加密之前，`encrypted` 声明写下的检查点是明文 | 本版本按首字节照常读回明文检查点，这条记录下一次 `ctx.checkpoint` 起写密文；之后不再写检查点的记录，明文进度留到记录被保留期清理 |
+| 回退到支持 `ctx.checkpoint` 而不加密检查点的版本 | 那个版本读不懂密文进度，`last_checkpoint` 返回 `TaskControlError::Codec`；回退前先让写过检查点的 `encrypted` Task 跑完 |
 
 升级顺序：先发布本版本、声明不加 `encrypted`，存储内容与旧版本相同，没有迁移语句，可以滚动替换；全部进程换完后配好 `app.key`，再加 `encrypted` 发布。要一次发布到位时，先停掉全部旧版本进程，再启动带 `encrypted` 的新版本。
 

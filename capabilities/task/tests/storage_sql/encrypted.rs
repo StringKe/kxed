@@ -1,4 +1,4 @@
-//! `#[task(encrypted)]`（`TaskSpec::ENCRYPTED`）：存储里的输入是 `app.key` 派生的密文；轮换 `app.key` 后，旧 key 写在 `app.previous_keys` 里时旧记录照常执行。
+//! `#[task(encrypted)]`（`TaskSpec::ENCRYPTED`）：存储里的输入与业务检查点是 `app.key` 派生的密文；轮换 `app.key` 后，旧 key 写在 `app.previous_keys` 里时旧记录照常执行。
 
 use super::service_support::{settings, settled};
 use super::support::DatabaseFixture;
@@ -10,8 +10,15 @@ use kxed_task::{NormalTask, TaskCtx, TaskMode, TaskOutcome, TaskService, TaskSpe
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use std::time::Duration;
+use tokio::sync::Notify;
 
 pub(super) const SECRET: &str = "plain-secret-marker-4271";
+
+fn carries_secret(stored: &[u8]) -> bool {
+    stored
+        .windows(SECRET.len())
+        .any(|window| window == SECRET.as_bytes())
+}
 
 #[derive(Clone, Serialize, Deserialize)]
 pub(super) struct SealedProbe {
@@ -96,11 +103,8 @@ async fn encrypted_input_is_stored_without_its_plaintext() {
         .await
         .unwrap();
     let stored = fixture.store.get(waiting.id()).await.unwrap().unwrap();
-    let input = &stored.admission.input;
     assert!(
-        !input
-            .windows(SECRET.len())
-            .any(|window| window == SECRET.as_bytes()),
+        !carries_secret(&stored.admission.input),
         "the stored input carries the plaintext"
     );
     let ran = host.service.submit(probe()).await.unwrap();
@@ -152,4 +156,61 @@ async fn encrypted_input_survives_app_key_rotation() {
         .unwrap();
     assert_eq!(outcome.as_ref(), &TaskOutcome::Succeeded(SECRET.to_owned()));
     after.service.shutdown().await.unwrap();
+}
+
+static CHECKPOINTED: Notify = Notify::const_new();
+static RELEASE: Notify = Notify::const_new();
+
+/// 第一次运行把机密写进检查点，等测试看过存储后推迟自己；再领取时读回检查点作为结果。
+#[derive(Clone, Serialize, Deserialize)]
+struct SealedCheckpoint;
+
+impl TaskSpec for SealedCheckpoint {
+    type Output = String;
+    type Error = String;
+    const KEY: u64 = 44_396;
+    const NAME: &'static str = "test.stored-sealed-checkpoint";
+    const MODE: TaskMode = TaskMode::Normal;
+    const MAX_ENCODED_INPUT_BYTES: usize = 512;
+    const MAX_ENCODED_RESULT_BYTES: usize = 512;
+    const ENCRYPTED: bool = true;
+}
+
+impl NormalTask for SealedCheckpoint {
+    async fn run(self, ctx: &TaskCtx) -> Result<String, String> {
+        let failed = |error: kxed_task::TaskControlError| error.to_string();
+        if let Some(progress) = ctx.last_checkpoint::<String>().map_err(failed)? {
+            return Ok(progress);
+        }
+        ctx.checkpoint(SECRET).await.map_err(failed)?;
+        CHECKPOINTED.notify_one();
+        RELEASE.notified().await;
+        ctx.snooze_for(Duration::from_millis(1)).map_err(failed)?;
+        Ok(String::new())
+    }
+}
+
+/// 加密声明写下的检查点同样只以密文落库（写过进度的信封是格式 7）；推迟后再领取的 attempt 从存储读回并解开原值。
+#[tokio::test]
+async fn encrypted_checkpoint_is_stored_without_its_plaintext() {
+    let fixture = DatabaseFixture::new().await;
+    let host = sealed(Arc::new(fixture.store.clone()), first_key(), None).await;
+    host.service.register_normal::<SealedCheckpoint>().unwrap();
+    let handle = host.service.submit(SealedCheckpoint).await.unwrap();
+    tokio::time::timeout(EVENT_LIMIT, CHECKPOINTED.notified())
+        .await
+        .expect("the handler writes its checkpoint");
+    let stored = fixture.store.get(handle.id()).await.unwrap().unwrap();
+    assert_eq!(stored.admission.input[0], 7, "the checkpoint is stored");
+    assert!(
+        !carries_secret(&stored.admission.input),
+        "the stored checkpoint carries the plaintext"
+    );
+    RELEASE.notify_one();
+    let outcome = tokio::time::timeout(EVENT_LIMIT, settled(&handle))
+        .await
+        .expect("the snoozed Task reruns from its checkpoint")
+        .unwrap();
+    assert_eq!(outcome.as_ref(), &TaskOutcome::Succeeded(SECRET.to_owned()));
+    host.service.shutdown().await.unwrap();
 }

@@ -31,6 +31,10 @@ impl<T: MapTask> ErasedRunner for MapRunner<T> {
         TaskMode::Map
     }
 
+    fn sealer(&self) -> crate::sealed::Sealer {
+        crate::sealed::Sealer::of::<T>()
+    }
+
     fn name(&self) -> &'static str {
         <T as crate::TaskSpec>::NAME
     }
@@ -97,6 +101,10 @@ impl<T: MapReduceTask> ErasedRunner for MapReduceRunner<T> {
 
     fn mode(&self) -> TaskMode {
         TaskMode::MapReduce
+    }
+
+    fn sealer(&self) -> crate::sealed::Sealer {
+        crate::sealed::Sealer::of::<T>()
     }
 
     fn name(&self) -> &'static str {

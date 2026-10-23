@@ -1,4 +1,4 @@
-//! `#[task(encrypted)]` 的输入写进持久存储前用 `app.key` 派生的 `Crypto` 加密（purpose 是声明名），runner 解码前解开。
+//! `#[task(encrypted)]` 的输入与业务检查点写进持久存储前用 `app.key` 派生的 `Crypto` 加密（purpose 是声明名），读出后解开。
 //! 持久记录、Cron 模板、后继与 Map child 里都只有密文；显式内存模式不落盘，不加密。
 
 use crate::codec::PayloadError;
@@ -10,6 +10,22 @@ use kxed_core::AppCtx;
 /// 密文前缀：CBOR 的首字节不会是 0xFF（break 只出现在不定长项内部），读方据此分辨密文与明文，
 /// 声明加上或去掉 `encrypted` 前后写下的记录因此都能执行。
 const SEALED: u8 = 0xFF;
+
+/// 擦除声明类型后的加解密入口：`TaskCtx::checkpoint` 只拿得到 runner，经它按声明加密进度。
+#[derive(Clone, Copy)]
+pub(crate) struct Sealer {
+    pub seal: fn(&AppCtx, Bytes, usize) -> Result<Bytes, PayloadError>,
+    pub open: fn(&AppCtx, Bytes) -> Result<Bytes, PayloadError>,
+}
+
+impl Sealer {
+    pub(crate) fn of<T: TaskSpec>() -> Self {
+        Self {
+            seal: seal::<T>,
+            open: open::<T>,
+        }
+    }
+}
 
 /// 密文按声明的输入上限计：超过 `limit` 返回 `TooLarge`，取不到 `app.key` 或取不到随机数返回 `Invalid`。
 pub(crate) fn seal<T: TaskSpec>(

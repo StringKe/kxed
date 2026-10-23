@@ -16,8 +16,8 @@ pub(super) fn attempt_control(work: &WorkItem) -> std::sync::Arc<AttemptControl>
         Some(lease) => lease.progress(),
         None => work.progress.clone(),
     };
-    let limit = work.runner.max_input_bytes();
-    AttemptControl::new(work.attempt, limit, work.durable.clone(), saved)
+    let (limit, sealer) = (work.runner.max_input_bytes(), work.runner.sealer());
+    AttemptControl::new(work.attempt, limit, work.durable.clone(), sealer, saved)
 }
 
 /// handler 推迟自己后返回 `Ok`：推迟后已过执行期限时现在就按期限结算，不把记录与唯一键挂到期限之后；

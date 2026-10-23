@@ -80,6 +80,10 @@ impl ErasedRunner for Routed {
         self.inner.max_input_bytes()
     }
 
+    fn sealer(&self) -> crate::sealed::Sealer {
+        self.inner.sealer()
+    }
+
     fn app_middleware(&self) -> bool {
         self.inner.app_middleware()
     }
