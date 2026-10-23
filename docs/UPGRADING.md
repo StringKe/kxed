@@ -8737,8 +8737,7 @@ let mysql = dialect.is_mysql_family();
 
 ## log-error-fields
 
-引入提交：`b08635e1`（2026-10-17）、Unreleased
-
+引入提交：`b08635e1`（2026-10-17）、`35849087`（2026-10-22）
 tracing 字段按 [NAMING 第 7 节](NAMING.md#7-指标告警日志与-span)收口：错误原文的字段叫 `error`，操作名叫 `operation`，时长写整数毫秒，不再用 Debug 文本。按字段过滤 JSON 日志的查询要改；日志消息与级别不变。
 
 | 改动 | 迁移 |
@@ -11224,8 +11223,7 @@ let grants = ctx.grants_of("admin").await?;
 
 ## seaorm-as-connection
 
-引入提交：`0e2cb22a`（2026-10-19）、Unreleased
-
+引入提交：`0e2cb22a`（2026-10-19）、`eaab6d51`（2026-10-23）
 `AsConnection` 原来只用在 `audit::soft_delete`、`restore` 与 `force_delete` 上，分页、租户写入、乐观锁与 `dialect` 仍收泛型 `C: ConnectionTrait`，传 `ctx.db()?` 返回的 `Arc` 时要写 `&*db`。现在 `kxed-plugin-seaorm` 收连接的公开入口都收 `&impl AsConnection`，`Arc`、事务与迁移里的 `manager.get_connection()` 直接传引用；`AsConnection` 要求 `Sync`，并新增迁移连接 `DatabaseExecutor` 的实现。入口清单见 [SeaORM plugin 的连接句柄](../plugins/seaorm/README.md#连接句柄)。
 
 | 改动 | 迁移 |
@@ -13581,8 +13579,7 @@ rg -n '\b(local_online_count|local_online|cluster_online|is_owned_locally|uptime
 
 ## counter-getter-names
 
-引入提交：`e66fd513`（2026-10-21）、`220c7227`（2026-10-21）、`4fba95b7`（2026-10-22）、Unreleased
-
+引入提交：`e66fd513`（2026-10-21）、`220c7227`（2026-10-21）、`4fba95b7`（2026-10-22）、`8b9d4d5f`（2026-10-22）
 读计数器的公开 getter 有三种写法：session 与 security 用复数名词（evictions、forwarded_header_ignores），auth 的满额计数用单数状态名词（login_limit_saturation），Fabric 保留 `_total`，按指标名推不出方法名。现在按 [NAMING 第 7 节](NAMING.md#7-指标告警日志与-span) 与快照字段同形：取指标名去掉 `kxed_<域>_` 后的词，保留 `_total`，按标签读单项时参数名与标签名相同；`code-shape` 拒绝 `impl <X>Metrics` 块里返回 `u64` 却不以 `_total` 结尾的 `pub fn`，任一固有 impl 里返回 `u64` 或 `usize`、只读同文件中仅经 `fetch_add` 累加的原子，或整个方法体只是调用另一个 `_total` getter 的 `pub fn` 同样要以 `_total` 结尾。日志丢行计数的指标已是 `kxed_log_line_drop_total`，读同一个值的 getter、`/stat` 键与告警仍用旧指标的词序，一并改名。除 `line_drop_total()` 由 `usize` 改为返回 `u64` 外，返回值、计数口径与指标名都不变。
 
 按标签读单项的 getter 原先有枚举、`&str` 与 `impl AsRef<str>` 三种参数，标签值写错时编译通过、静默读到 0。现在取值由 kxed 定死的标签收公开枚举，应用命名的 guard 收 `&str`；`code-shape` 拒绝 `_total` getter 收 `impl AsRef<str>`、`impl Into<String>`，以及 `operation`、`source`、`reason`、`outcome` 参数收 `&str` 或 `String`。
@@ -13613,8 +13610,7 @@ rg -n 'backend_error_total\("|store_timeout_total\(|decisions_total\(' -g '*.rs'
 
 ## fly-manager-actor
 
-引入提交：`e66fd513`（2026-10-21）、Unreleased
-
+引入提交：`e66fd513`（2026-10-21）、`cca3c79a`（2026-10-22）、`3706f8ed`（2026-10-22）
 成员守卫上同一个词 `actor` 有三种含义：`with_actor` 收 `FlyActor`，`ManagerGuard::actor()` 返回账户 id，`ManagerFacts` 的 actor 字段装的却是调用者在租户里的角色，同一个值在 `check_grant` 上又叫 `actor_role`。现在 getter 与 setter 同一个类型，角色一律叫 `actor_role`。`GuardBinding` 全部撤回后原样放行任何 guard 的 viewer，停机或回滚之后仍被别处持有的 service 会把另一套用户体系里同号的账户当成自己的；现在撤回后 fail-closed，并新增 `account_id_of(&viewer)` 把 guard 核对与 subject 解析合成一步。撤回后的拒绝起初也是 `Denied`（403），把 service 已停用说成调用者无权，现在改为 `Unavailable`（503）。
 
 | 改动 | 迁移 |
@@ -13663,7 +13659,7 @@ rg -n '\blocal_usage\(' -g '*.rs'
 
 ## topic-connection-count
 
-引入提交：Unreleased
+引入提交：`0ee8ff39`（2026-10-22）
 
 `AppCtxPresence` 的本进程 topic 计数数的是连接，同一 uid 开两个标签页计 2，名字里却写 `member`，与返回去重 uid 列表的 `topic_members` 用同一个词，读起来像在线人数。[NAMING 第 4 节](NAMING.md#4-ctx-访问器与扩展-trait) 规定计数方法名里的名词写被计的对象，现在改名 `topic_connection_count_local`，返回值与计数口径不变。
 
@@ -13689,7 +13685,7 @@ let connections = ctx.topic_connection_count_local(&topic);
 
 ## stat-total-keys
 
-引入提交：Unreleased
+引入提交：`890ad139`（2026-10-22）
 
 `stat --remote` 的汇总列与 `--json` 的 `total` 键用了缩写（`conn_in_flight`、`residents`、`mailbox`、`task_queue`、`fabric_live`），与节点快照里同一个值的字段不同词，`total.nodes` 又与顶层的 `nodes` 数组同名。现在按 [NAMING 第 7 节](NAMING.md#7-指标告警日志与-span) 取「快照段名加字段名」，节点数写 `node_count`；取值、求和与集群视图的去重规则不变。
 
@@ -13716,7 +13712,7 @@ rg -n 'total\.(nodes|residents|mailbox|task_queue|conn_in_flight|fabric_live)\b|
 
 ## fluent-number-grouping
 
-引入提交：Unreleased
+引入提交：`2ebd9245`（2026-10-22）
 
 Fluent 目录原来按 Rust 的默认写法输出数字：`{ $count }` 收到 `MessageArg::Number(12345.0)` 写成 `12345`，`NUMBER` 只认 `minimumFractionDigits` 与 `type: "ordinal"`，`DATETIME` 没有注册。现在数字由 ICU4X 按文案所属的语言输出，与 Fluent 规范和浏览器 `Intl.NumberFormat` 一致；`NUMBER` 的分组、`maximumFractionDigits` 与 `style: "currency"` 生效，`DATETIME` 可用，规则见 [kxed-i18n 的数字、金额与日期](../plugins/i18n/catalog/README.md#数字金额与日期)。
 
@@ -13732,7 +13728,7 @@ rg -n 'DATETIME\(|NUMBER\(' -g '*.ftl'
 
 ## fly-two-factor-shared-count
 
-引入提交：Unreleased
+引入提交：`69582ae7`（2026-10-22）
 
 Fly 账户的第二步原来有两份失败计数：网页挑战页计在 Fly 账户行上，`FlyTwoFactor::verify` 经 auth 的 `PendingLogin::verify` 按 `TWO_FACTOR_QUOTA` 计在 `RateLimiter` 里，两个入口交替提交时同一账户每 300 秒能猜 10 次。现在 `FlyTwoFactor::verify` 与网页挑战页调同一个 `AccountService::challenge`，两个入口合计每账户 300 秒 5 次，任一入口验过即清零。只给这条旁路用的公开项一并删除。
 
@@ -13749,7 +13745,7 @@ rg -n 'TwoFactorAccounts|enrolled_totp|advance_totp_step|EnrolledTotp|consume_re
 
 ## fly-actor-trusted-unchecked
 
-引入提交：Unreleased
+引入提交：`4eed1b86`（2026-10-22）
 
 `FlyActor` 的另一个构造器不做任何校验，名字却与先做格式校验的 `TenantId::trusted` 同形，handler 把请求里的 id 交给它就能以任意管理员的身份写入，审查时读不出风险。现在改名 `FlyActor::trusted_unchecked(id)`，签名不变；`code-shape` 拒绝名字含 `trusted`、没有 receiver、直接返回 `Self` 却不以 `_unchecked` 结尾的公开函数，规则见 [NAMING 第 3 节](NAMING.md#3-方法与函数)。
 
@@ -13775,7 +13771,7 @@ let admin = accounts.admin_for(FlyActor::trusted_unchecked(operator))?;
 
 ## fly-constructor-plugin-error
 
-引入提交：Unreleased
+引入提交：`5f877258`（2026-10-22）
 
 `FlyAccounts::new` 与 `FlyAccountPlugin::seaorm` 以 `String` 作错误位，返回 `PluginResult` 的装配代码不能直接 `?`，要先 `map_err`。现在两者在 base 或 home 不合规则时返回 `PluginError::Config`，文案不变；`FlyAccountPlugin::database` 收已构造的句柄，跟随 `FlyAccounts::new`。
 
@@ -13801,7 +13797,7 @@ let accounts = FlyAccounts::new("/account", "/admin", service)?;
 
 ## duration-suffixes
 
-引入提交：Unreleased
+引入提交：`21e6c193`（2026-10-22）
 
 整数时长与 Unix 时刻的字段和函数名有 `_ms`、`_millis`、`_secs`、`_seconds` 四种后缀，同一个量在 Task 存储、auth 与日志里写法不同。现在按 [NAMING 第 7 节](NAMING.md#7-指标告警日志与-span) 只用 `_ms` 与 `_secs`，Unix 毫秒时刻写 `<名>_unix_ms`；Prometheus 指标名、随指标的快照字段与 `*_nanos_total` 不变。取值与单位都不变，Task 存储与 auth 的 SQL 列和存储格式随字段改名。
 
@@ -13841,7 +13837,7 @@ rg -n '\b(lease_millis|retention_millis|expiry_millis|window_millis|lifetime_sec
 
 ## livecell-empty-topic
 
-引入提交：Unreleased
+引入提交：`c722020e`（2026-10-22）
 
 `MountCtx::load_async` 的结果以空 topic 交给本页的 `info`，Fly 的 Panel 据此认出它们、不再逐条重跑导航裁决。空 topic 因此只留给这些结果：`LivecellRuntime::publish`、`ctx.livecell()?.publish` 与 `publish_relayed` 发往空 topic 时返回 `RuntimeError::InvalidMessage`，不投递。
 
@@ -13855,7 +13851,7 @@ rg -n 'publish\(\s*""|subscribe\(\s*""' -g '*.rs'
 
 ## route-info-non-exhaustive
 
-引入提交：Unreleased
+引入提交：`49774ec7`（2026-10-22）
 
 `routes` 命令的一行 `RouteInfo`（`kxed::plugin::RouteInfo`，`kxed_core::command::RouteInfo`）多了路由名字段 `name`，并加上 `#[non_exhaustive]`：plugin 在 `Plugin::routes` 里用结构体字面量 `RouteInfo { methods, path, kind }` 构造的写法编译失败，穷尽解构同样失败；读字段与改字段不受影响。
 
@@ -13881,7 +13877,7 @@ RouteInfo::http([Method::GET], "/mail/health")
 
 ## livecell-reserved-effect-kinds
 
-引入提交：Unreleased
+引入提交：`fbb691c1`（2026-10-22）
 
 Livecell 新增事件中途追加片段与列表差量的 effect，它们的 wire kind 归框架所有：`Effect::custom(kind, payload)` 用 `append`、`stream_insert` 或 `stream_delete` 作 kind 时返回 `ProtocolError::ReservedEffectKind`，直接构造的同名 `Effect::Custom` 在出站校验时以 `RuntimeError::InvalidResponse` 拒绝。浏览器按框架 effect 解码这三个 kind，不再交给 `$kxed.effect(kind, handler)`。
 
@@ -13897,7 +13893,7 @@ rg -n "effect\(\s*'(append|stream_insert|stream_delete)'" -g '*.js' -g '*.ts'
 
 ## long-response-client-ip
 
-引入提交：Unreleased
+引入提交：`5012da30`（2026-10-22）
 
 SSE 与流式 gRPC 的按来源连接配额改按与 `ClientIp` 相同的地址计：注册了 SecurityPlugin 且 `security.trusted_proxy.policy = "forwarded_headers"` 时，host 准入层按同一组 `trusted_proxy.cidrs` 从转发头还原客户端，代理后的每个客户端各占一份 `server.connections.max_per_source`，与 WebSocket 一致；其余情况仍是连接对端。`server.connections.exempt_sources` 按还原后的地址判定，写着代理网段的部署里，代理后的客户端不再因代理地址被豁免。
 
@@ -13911,7 +13907,7 @@ rg -n 'exempt_sources|EXEMPT_SOURCES|max_per_source|forwarded_headers' -g '*.tom
 
 ## task-cancel-destructive
 
-引入提交：Unreleased
+引入提交：`1641dbc8`（2026-10-22）
 
 `task cancel` 新增 `--all [--name <task>] [--queue <queue>]`，按名字或队列批量取消还没开始执行的 Task。整条命令因此标为破坏性：按 id 取消与 `--foreign-format` 也在终端上确认一次，提示带环境名与完整命令行；没有终端时（cron、CI、`ssh host ./app ...`）要带 `--force`，否则以 64 退出、什么都不取消。输出与退出码不变。
 
@@ -13927,7 +13923,7 @@ rg -n 'impl TaskStore for' -g '*.rs'
 
 ## task-retry-steps
 
-引入提交：Unreleased
+引入提交：`dea8b2cf`（2026-10-22）、`4dc99cb6`（2026-10-22）
 
 新增 `RetryPolicy::steps(max_attempts, &[..])`：第 n 次重试前等待表的第 n 项，表用完后一直取最后一项。退避表随记录写进执行信封，执行信封格式由 5 升到 6；SQL 与 Redis 存储的表结构和布局不变。没有退避表的重试策略编码与之前逐字节相同，所以格式 5 的记录按格式 6 的结构照常读出并执行，下一次检查点或结算写回格式 6，幂等指纹、Cron 计划 id 与 Fabric 上的 Cron 接纳帧都不变；格式 4 的记录不再直接读出，按读不懂的格式处理。
 
@@ -13945,7 +13941,7 @@ rg -n 'ENVELOPE_FORMAT|RetryPolicy::' -g '*.rs'
 
 ## http-access-log-default-on
 
-引入提交：Unreleased
+引入提交：`3c36556e`（2026-10-22）
 
 业务端口上每个经过准入的请求在响应头产生时写一条 INFO 事件，target 是 `kxed::access`，字段 `method`、`route`、`status`、`elapsed_ms`、`request_id`、`client_ip`；缺省 `server.http.access_log.enabled = true`。探针、`/metrics` 与管理端口的请求不写。
 
@@ -13960,7 +13956,7 @@ rg -n 'TraceLayer|DefaultOnResponse' -g '*.rs'
 
 ## otlp-metrics-full-registry
 
-引入提交：Unreleased
+引入提交：`6b429184`（2026-10-22）
 
 `otel` 构建打开 `telemetry.metrics.enabled`（缺省）时，除 `http.server.request.duration` 与 `http.server.active_requests` 外，每个 `telemetry.metrics.interval` 另把 management 端口 `/metrics` 上的全部指标经 OTLP 推到 `/v1/metrics`：`kxed_*` 与应用 `metrics::` 埋点，名字与标签不变。`/metrics` 照旧应答。
 
@@ -13975,7 +13971,7 @@ rg -n 'prometheus:|receivers: \[otlp, prometheus\]' -g '*.yaml' -g '*.yml'
 
 ## security-config-non-exhaustive
 
-引入提交：Unreleased
+引入提交：`88546173`（2026-10-22）
 
 `kxed_plugin_security::SecurityConfig`（facade 写 `kxed::plugins::security::SecurityConfig`）新增公开字段 `trusted_hosts` 与 `https_redirect`，它与新增的 `HttpsRedirectConfig` 都加上 `#[non_exhaustive]`：其他 crate 里的结构体字面量（含 `..` 补齐写法）不再编译，以后新增配置键也不会再破坏应用代码。读字段的代码不受影响。
 
@@ -13987,7 +13983,7 @@ rg -n 'SecurityConfig \{|HttpsRedirectConfig \{' -g '*.rs'
 
 ## session-block-leases
 
-引入提交：Unreleased
+引入提交：`f4515c13`（2026-10-22）
 
 新增会话锁 `session_block`，租约存进 session backend：SQL store 多一张 `kxed_session_leases` 表，Redis 多一组 `kxed:session_lease:<SessionKey>` 键，`SessionBackend` 多三个带缺省实现的租约方法，`SessionBackendOperation` 多 `Lease` 与 `Release` 两个变体，`kxed_session_backend_error_total` 多 `operation="lease"` 与 `operation="release"` 两条序列。不挂 `session_block` 的应用行为不变。
 
@@ -14014,7 +14010,7 @@ rg -n 'SessionBackendOperation::|impl SessionBackend for|SqlSessionStore::migrat
 
 ## task-checkpoint-progress
 
-引入提交：Unreleased
+引入提交：`78904765`（2026-10-22）
 
 新增 `TaskCtx::checkpoint(&state)` 与 `TaskCtx::last_checkpoint::<S>()`：业务进度随执行信封写进 Task 记录，重试与接管后的 attempt 读回。执行信封的最高格式由 6 升到 7，末尾多一项进度，只有写过检查点的记录写格式 7，其余记录仍写格式 6；SQL 的表结构、Redis 的键与字段布局不变，不需要迁移语句，启动时也不补列。格式 6 与 [task-retry-steps](#task-retry-steps) 之前写下的格式 5 照常读出，没有进度时写回格式 6。`TaskControlError` 新增检查点与推迟用的 `TooLarge`、`LeaseLost`、`Unsupported`、`Codec` 与 `SnoozeTooLong` 变体，新 code `task_lease_lost`（503）与 `task_invalid_snooze`（400）。
 
@@ -14029,7 +14025,7 @@ rg -n 'ENVELOPE_FORMAT|TaskControlError::' -g '*.rs'
 
 ## livecell-topic-authorizer-async
 
-引入提交：Unreleased
+引入提交：`2dcd8d5e`（2026-10-22）
 
 Livecell 的 `TopicAuthorizer::new` 改收 async 闭包 `Fn(Viewer, String) -> impl Future<Output = LiveResult<bool>>`，mount 与每次 WebSocket connect（含重连）都 await 它，回调返回 `Err`、panic 或超时都按拒绝处理；`TopicAuthorizer::allows` 随之改为 async，返回 `Result<bool, LiveError>`。应用没有调用 `LivecellPlugin::with_topic_authorizer` 而登记了 `App::channel` 规则时，页面订阅的 topic 改按规则表判定，没有规则匹配的 topic 被拒。
 
@@ -14046,7 +14042,7 @@ rg -n 'TopicAuthorizer::new|\.allows\(|set_topic_authorizer' -g '*.rs'
 
 ## fly-resource-restore
 
-引入提交：Unreleased
+引入提交：`fc90ea3a`（2026-10-22）
 
 Fly 的 `ResourceOperation`（facade 写 `kxed::plugins::livecell::fly::ResourceOperation`）新增变体 `Restore`，表示回收站的进入与恢复，见 [FLY 的回收站](FLY.md#回收站)。对它穷举 `match` 的代码不再编译；`ResourceAccess::all()` 仍只含 `List`、`Create`、`View`、`Update`、`Delete` 五项，已有 Resource 的权限结论不变，不放行 `Restore` 的列表页没有回收站。
 
@@ -14058,7 +14054,7 @@ rg -n 'ResourceOperation::Delete\s*=>|match .*operation' -g '*.rs'
 
 ## auth-record-fields
 
-引入提交：Unreleased
+引入提交：`71e59d3d`（2026-10-22）
 
 认证记录为「记住我」与模拟登录追加了字段：`AuthPrincipal` 新增 crate 内可见的模拟者字段（JSON 键 `impersonation`，读取用 `AuthPrincipal::impersonator()`），`AuthSessionInfo` 新增 `impersonator: Option<String>` 与 `remember: bool`，`IdentityError` 新增变体 `NestedImpersonation`。记录 body 是 JSON，旧记录缺这几个字段时读回为 `None` 与 false，`kxed_auth_records` 不改列，不需要迁移语句。
 
@@ -14075,7 +14071,7 @@ rg -n 'AuthPrincipal \{|AuthSessionInfo \{' -g '*.rs'
 
 ## fly-account-links-stop-impersonating
 
-引入提交：Unreleased
+引入提交：`da2dd7d7`（2026-10-22）
 
 Fly 的 `AccountLinks`（facade 写 `kxed::plugins::livecell::fly::AccountLinks`）新增公开字段 `stop_impersonating`：模拟登录期间 Panel 页头横幅的「退出模拟」链到它，GET 是确认页，确认表单 POST 才换回真实操作者。`FlyAccounts` 给出的 `{base}/stop-impersonating` 不用改。
 
@@ -14089,7 +14085,7 @@ rg -n 'AccountLinks \{' -g '*.rs'
 
 ## livecell-upload-signed-download-attachment
 
-引入提交：Unreleased
+引入提交：`bd7227f5`（2026-10-22）
 
 `ObjectStoreUploads::signed_url(token, viewer, ttl)` 签出的下载 URL 带 `response-content-disposition=attachment`，直接打开时下载，上传的 `text/html` 或 SVG 不再在存储域名下渲染，`<img>` 等子资源照常加载。签名改走 `Signer::signed_url_opts` 并带这个附加查询参数，`with_object_store_uploads()` 用的 S3 签名器支持它，返回值不变。
 
@@ -14104,7 +14100,7 @@ rg -n 'with_signer|impl Signer for|\.signed_url\(' -g '*.rs'
 
 ## task-encrypted-input
 
-引入提交：Unreleased
+引入提交：`3187eb6c`（2026-10-23）、`0ab7f370`（2026-10-23）
 
 `#[task(encrypted)]` 的 Task 写进持久存储的输入与 `ctx.checkpoint` 的业务进度从明文 CBOR 改为 `app.key` 派生的 `Crypto` 密文（首字节 0xFF 加 base64url，purpose 是声明名），记录、Cron 模板、`.then`/`.catch` 后继与 Map child 都一样；执行信封格式不变，仍是 7（没有业务进度时写 6），变的只是信封里这个 Task 的业务输入与进度。本版本按首字节分辨密文与明文，加上或去掉 `encrypted` 前后写下的记录都能执行；不认识这个前缀的旧版本读到密文时按输入不可读处理。
 
@@ -14124,7 +14120,7 @@ rg -n '#\[task\(' -g '*.rs'
 
 ## auth-session-source
 
-引入提交：Unreleased
+引入提交：`40470fab`（2026-10-23）
 
 认证记录记下登录来源：`LoginOptions` 新增 `ip: Option<IpAddr>` 与 `user_agent: Option<String>`，`AuthSessionInfo` 新增同名的两个字段，`sessions(subject)`、`session(id)` 与 `auth session list` 命令返回它们。记录 body 是 JSON，旧记录缺这两个字段时读回为 `None`，`kxed_auth_records` 不改列，`MemoryAuthStore` 与 `SqlAuthStore` 都不需要迁移语句；Auth 没有 Redis 存储。
 
@@ -14143,7 +14139,7 @@ rg -n 'LoginOptions \{|AuthSessionInfo \{' -g '*.rs'
 
 ## notify-channels-not-copy
 
-引入提交：Unreleased
+引入提交：`b525a4c3`（2026-10-23）
 
 notify 新增应用通道：`NotifyPlugin::with_channel(name, channel)` 登记实现 `NotifyChannel` 的通道，通知在 `via` 里用 `Channels::custom(name)` 选它。`Channels` 因此带上通道名集合，不再是 `Copy`；`has_database`、`has_push` 与 `is_empty` 改收 `&self`，`is_empty` 不再是 `const fn`，`new`、`database` 与 `push` 不变。`Notification` 新增带缺省实现的 `to_channel`，已有实现不用改。规则见 [Notify README 的应用通道](../plugins/notify/README.md#应用通道)。
 
@@ -14177,7 +14173,7 @@ fn via(&self, _to: &Recipient) -> Channels {
 
 ## cluster-consistent-gossip
 
-引入提交：Unreleased
+引入提交：`98f83368`（2026-10-23）
 
 每个进程把[集群一致键](CONFIGURATION.md#集群一致键)的摘要作为 gossip kv `cluster_consistent` 发布，与成员比对，不同时累加 `kxed_fabric_cluster_consistent_mismatch_total` 并触发新告警 `KxedFabricClusterConsistentMismatched`。gossip kv 键名属于 wire，Fabric `HELLO_VERSION` 由 15 升到 16，版本 15 与 16 的进程在 gossip 与握手处互相拒绝。
 
@@ -14193,7 +14189,7 @@ rg -n 'HELLO_VERSION|KXED__FABRIC__PLACEMENT__QUORUM|KXED__RESIDENTS__' -g '*.rs
 
 ## ws-message-too-big-1009
 
-引入提交：Unreleased
+引入提交：`40eb7732`（2026-10-23）、`e1648748`（2026-10-23）
 
 WebSocket 入站消息超过 65536 字节（分片按重组后的总长计）时，连接以 close code 1009、reason `message_too_big` 关闭；此前服务端发的是不带 code 的 Close，客户端看到的是 1005。超限消息不会交给 handler，连接随即终止，handler 的 `recv` 可能被取消而拿不到 400 的 `Err`；连接结束日志照常以 400 在 DEBUG 记一条 `lifecycle=finished`。同进程其他连接不受影响。合同见 [SPEC 第 5.2 节](SPEC.md#52-websocket)，没有配置与存储迁移。
 
@@ -14208,7 +14204,7 @@ rg -n 'recv\(\)\.await' -g '*.rs'
 
 ## route-url-one-segment
 
-引入提交：Unreleased
+引入提交：`f069f02f`（2026-10-23）
 
 `ctx.route_url` 给普通路径参数（`{id}`）填入含 `/` 的值，或恰为 `.`、`..` 的值时，返回 500 `http_route_not_found`，不再生成带 `%2F` 或 `%2E` 的地址。这类地址解码后段数改变，装了 `AuthPlugin` 或 `AuthorizationPlugin` 时请求回 400，生成出来也打不开。`{*rest}` 通配段的规则不变。合同见 [路由进阶的命名路由](guide/21-routing.md#命名路由)，没有配置与存储迁移。
 
