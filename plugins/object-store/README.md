@@ -317,8 +317,8 @@ root = "storage/app"
 | `object_store.s3.timeout` | `10s` | `1s..=300s`；单次存储请求上限，含客户端重试与读完 body；`get`、`put` 的整个对象与分段读写的每一段都要在这个上限内传完 |
 | `object_store.local.root` | 空 | 写了这一段就改用本机目录、不读 `object_store.s3`；写了但为空时预检与 build 报 `root is required`；与 `object_store.s3` 同时配置时预检与 build 都失败；本机目录请求的上限固定 10s |
 | `object_store.disks.<name>.s3.*`、`object_store.disks.<name>.local.root` | 无 | 具名存储，键与校验同 `object_store.s3.*` 与 `object_store.local.root`，两段只写一段，`memory()` 不读；名字只用 `a-z`、`0-9` 与 `_`，见[具名存储](#具名存储) |
-| `object_store.disks.<name>.prefix` | 空 | 这个 disk 的 key 都放在前缀之下，签名 URL 同样带前缀；含空段、`.` 或 `..` 时预检与 start 都失败 |
-| `object_store.disks.<name>.read_only` | `false` | 为 `true` 时写入返回 `ObjectStoreError::ReadOnly`，签名器只签 `GET` 与 `HEAD`，本机目录不在 start 时创建 |
+| `object_store.disks.<name>.prefix` | 空 | 这个 disk 的 key 都放在前缀之下，签名 URL 同样带前缀；含空段、`.` 或 `..` 时预检与 start 都失败；各进程必须取同一值（见集群一致键） |
+| `object_store.disks.<name>.read_only` | `false` | 为 `true` 时写入返回 `ObjectStoreError::ReadOnly`，签名器只签 `GET` 与 `HEAD`，本机目录不在 start 时创建；各进程必须取同一值（见集群一致键） |
 | `object_store.disks.<name>.mirror_to` | 空 | 写了另一个 disk 名时，写入先落本 disk、成功后同步写到那个 disk，读只走本 disk；目标必须存在、可写、不是自己、不再写 `mirror_to`，本 disk 不能是 `read_only`，否则预检与 start 都失败；集群内必须一致，见[镜像](#镜像) |
 | `object_store.disks.<name>.mirror_policy` | `fail` | `fail` 或 `warn`，镜像写失败时分别返回 `ObjectStoreError::Mirror` 与只写 warn，两者都计 `kxed_object_store_mirror_failure_total{disk}`；没写 `mirror_to` 时写它失败；各进程必须取同一值（见集群一致键） |
 | `object_store.default` | 空 | 写了 disk 名时 `ctx.object_store()` 取这个 disk，不再读 `object_store.s3` 与 `object_store.local`（同时写了时失败）；名字没有配置或与 `with_stores` 同用时预检与 start 都失败；集群内必须一致 |
@@ -329,7 +329,7 @@ root = "storage/app"
 
 ## 多进程
 
-S3 后端下每个进程各自连接同一个存储，对象存在存储里，不在进程内。多进程部署里 `bucket`、`region`、`endpoint`、每个具名 disk 的 `s3.bucket`、`s3.region`、`s3.endpoint`、`mirror_to`、`mirror_policy` 与 `object_store.default` 必须一致，`config check` 报告逐个 disk 给出这些键的指纹，对比方法见[集群一致键](../../docs/CONFIGURATION.md#集群一致键)；disk 没写的键按 null 计指纹，各进程对同一个键要么都写、要么都不写。写了 `local.root` 的 disk 与 `object_store.local.root` 一样是进程内数据面。需要全集群可读的上传、导出文件放在这里；`object_store.local.root` 只有在它是全部进程共享的挂载目录时才能用于多进程，并要在 `fabric.allow_process_local` 里承认。
+S3 后端下每个进程各自连接同一个存储，对象存在存储里，不在进程内。多进程部署里 `bucket`、`region`、`endpoint`、每个具名 disk 的 `s3.bucket`、`s3.region`、`s3.endpoint`、`prefix`、`read_only`、`mirror_to`、`mirror_policy` 与 `object_store.default` 必须一致，`config check` 报告逐个 disk 给出这些键的指纹，对比方法见[集群一致键](../../docs/CONFIGURATION.md#集群一致键)；disk 没写的键按 null 计指纹，各进程对同一个键要么都写、要么都不写。写了 `local.root` 的 disk 与 `object_store.local.root` 一样是进程内数据面。需要全集群可读的上传、导出文件放在这里；`object_store.local.root` 只有在它是全部进程共享的挂载目录时才能用于多进程，并要在 `fabric.allow_process_local` 里承认。
 
 `FilePart::store` 不在进程里留状态：进行中的上传只存在于接收该请求的进程，读到的内容直接进存储，写好的对象任何进程都能读。同一个 key 被两个进程同时写时后完成的一方生效，要避免覆盖就让 key 带上请求独有的部分。进程在上传途中被杀时没有其他进程接手，客户端重传；留下的分片由 bucket 生命周期规则回收。
 

@@ -61,6 +61,8 @@ kxed_core::config_section!(
         "default",
         "disks.*.mirror_to",
         "disks.*.mirror_policy",
+        "disks.*.prefix",
+        "disks.*.read_only",
         "disks.*.s3.bucket",
         "disks.*.s3.region",
         "disks.*.s3.endpoint"

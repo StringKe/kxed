@@ -200,6 +200,8 @@ plugin 配置错误按能否脱离实例判定分三处：
 | `object_store.s3.bucket`、`object_store.s3.region`、`object_store.s3.endpoint` | 一台进程写入的对象另一台读不到 |
 | `object_store.default` | 各进程的 `ctx.object_store()` 落到不同的存储，一台写入的对象另一台按缺省存储读不到 |
 | `object_store.disks.*.mirror_to`、`object_store.disks.*.mirror_policy` | 同名 disk 在各进程的镜像目标或失败策略不同，一台写入会镜像而另一台不镜像，或镜像失败时一台返回错误而另一台放行 |
+| `object_store.disks.*.prefix` | 同名 disk 在各进程把 key 放到不同的前缀下，一台写入的对象另一台按这个 disk 读不到 |
+| `object_store.disks.*.read_only` | 同名 disk 在一台进程可写、另一台写入返回 500 `object_store_write_forbidden` |
 | `object_store.disks.*.s3.bucket`、`object_store.disks.*.s3.region`、`object_store.disks.*.s3.endpoint` | 同名 disk 在各进程连到不同的存储，一台写入的对象另一台按这个 disk 读不到 |
 | `livecell.uploads.prefix` | 上传对象的 key 前缀不同，另一台进程找不到 |
 | `livecell.uploads.direct_max_bytes` | 一台进程签发的直传授权在另一台回报时按更小的上限被拒，已写入的文件被删除 |
@@ -570,8 +572,8 @@ current="$(KXED_CREDENTIALS_KEY="$OLD_KEY" ./app --env production credentials sh
 | `object_store.disks.<name>.s3.*`、`object_store.disks.<name>.local.root` | `KXED__OBJECT_STORE__DISKS__<NAME>__S3__BUCKET`、`..__LOCAL__ROOT` | 无；具名存储，`<name>` 只用 `a-z`、`0-9` 与 `_`，handler 用 `ctx.object_store_of("<name>")?` 取，键、缺省与校验同 `object_store.s3.*` 与 `object_store.local.root`，两段只写一段；`ObjectStorePlugin::memory()` 不读这两段，每个 disk 各用一份进程内存储；写了 `local.root` 的 disk 是进程内数据面 `object_store`；`s3.bucket`、`s3.region`、`s3.endpoint` 逐个 disk 列进集群一致键，`s3.access_key_id` 与 `s3.secret_access_key` 是 secret |
 | `object_store.disks.<name>.mirror_to` | `KXED__OBJECT_STORE__DISKS__<NAME>__MIRROR_TO` | 空；写了另一个 disk 名时，写入先落本 disk，成功后同步写到那个 disk，读只走本 disk；目标必须存在、可写、不是自己、不再写 `mirror_to`，本 disk 不能是 `read_only`；各进程必须取同一值（见集群一致键），见 [镜像](../plugins/object-store/README.md#镜像) |
 | `object_store.disks.<name>.mirror_policy` | `KXED__OBJECT_STORE__DISKS__<NAME>__MIRROR_POLICY` | `fail`；`fail` 在镜像写失败时返回 500 `object_store_mirror_failed`，`warn` 只写 warn 并返回成功，两者都使 `kxed_object_store_mirror_failure_total{disk}` 加 1，主存储都不回滚；只在写了 `mirror_to` 时可写；各进程必须取同一值（见集群一致键） |
-| `object_store.disks.<name>.prefix` | `KXED__OBJECT_STORE__DISKS__<NAME>__PREFIX` | 空；这个 disk 的 key 都放在前缀之下，多个 disk 可以共用一个 bucket 或目录，签名 URL 同样带前缀；前缀不是隔离边界，前缀短的 disk 能改写互为前缀的另一个 disk；含空段、`.` 或 `..` 时预检与启动都失败 |
-| `object_store.disks.<name>.read_only` | `KXED__OBJECT_STORE__DISKS__<NAME>__READ_ONLY` | `false`；为 `true` 时写入、删除、复制、改名、分片上传与签写入 URL 都返回 `ObjectStoreError::ReadOnly`（500 `object_store_write_forbidden`），读与 `GET`、`HEAD` 签名照常 |
+| `object_store.disks.<name>.prefix` | `KXED__OBJECT_STORE__DISKS__<NAME>__PREFIX` | 空；这个 disk 的 key 都放在前缀之下，多个 disk 可以共用一个 bucket 或目录，签名 URL 同样带前缀；前缀不是隔离边界，前缀短的 disk 能改写互为前缀的另一个 disk；含空段、`.` 或 `..` 时预检与启动都失败；各进程必须取同一值（见集群一致键） |
+| `object_store.disks.<name>.read_only` | `KXED__OBJECT_STORE__DISKS__<NAME>__READ_ONLY` | `false`；为 `true` 时写入、删除、复制、改名、分片上传与签写入 URL 都返回 `ObjectStoreError::ReadOnly`（500 `object_store_write_forbidden`），读与 `GET`、`HEAD` 签名照常；各进程必须取同一值（见集群一致键） |
 | `object_store.default` | `KXED__OBJECT_STORE__DEFAULT` | 空；写了某个 disk 名时 `ctx.object_store()` 取这个 disk，不再读 `object_store.s3` 与 `object_store.local`（同时配置时预检与启动都失败）；名字不在 `object_store.disks` 里或与 `with_stores` 同用时同样失败；集群内必须一致 |
 | `object_store.read_buffer_bytes` | `KXED__OBJECT_STORE__READ_BUFFER_BYTES` | `268435456`（256MiB），范围 `1048576`（1MiB）..=`4294967296`（4GiB），越界时预检与启动都失败；`ObjectStorePlugin` 发布的缺省存储与全部具名 disk 句柄共用的读进内存、还没被取走的段合计上限，`new()`、`with_stores(..)` 与 `memory()` 都用它，代码里同一范围的 `ObjectStorePlugin::with_read_buffer_bytes` 覆盖它；额度不够一个完整段时 `download` 与 `inline` 在发响应头之前返回 503 `object_store_busy`；N>1 时按进程计 |
 | `object_store.write_buffer_bytes` | `KXED__OBJECT_STORE__WRITE_BUFFER_BYTES` | `268435456`（256MiB），范围与越界规则同 `read_buffer_bytes`；发布的全部句柄共用的分片上传缓冲与在途字节合计上限，三个构造器都用它，代码里的 `ObjectStorePlugin::with_write_buffer_bytes` 覆盖它；`ObjectWriter::write` 在 `timeout` 内等不到额度时返回 503 `object_store_busy`；N>1 时按进程计 |

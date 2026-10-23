@@ -1177,6 +1177,7 @@
 
 ### 修复
 
+- 具名 disk 的 `object_store.disks.<name>.prefix` 与 `read_only` 登记为集群一致键：前缀决定 key 的位置，各进程取值不同时一台写入的对象另一台按同一个 disk 读不到，此前 `config check` 的指纹与 gossip 摘要都发现不了。见 [集群一致键](docs/CONFIGURATION.md#集群一致键)。
 - 对象存储 `variant` 读完原图头部后先归还探测用的读缓冲额度，再一次取足解码所需；此前持着它等补足，两张大图（如两张 40 MP 照片）同时生成变体时各占一段互相等到 `timeout`（缺省 10s）才有一张得到 `Busy`，期间同一进程的下载拿不到额度回 503。见 [object-store README 的图片变体](plugins/object-store/README.md#图片变体)。
 - 对象存储镜像写失败后不再留下补不上的残留：Livecell 上传经 `mirrored_store()` 遇到镜像失败时此前被当作存储暂不可用回 503，浏览器重发并每次留下一个没有 token 指向的主存储对象，直传回报还留下暂存与最终对象，现在回终局的 500 并删掉这些对象；`variant` 镜像失败时删掉主存储上的变体，再调用会重新生成并写到镜像，此前被已存在的主存储变体短路；`delete` 在主存储返回 NotFound 时也删镜像里的同名对象，镜像仍失败时返回 `Mirror`，`Attachment::delete` 的 Task 重试因此能补删镜像副本，此前本机目录作主存储时重试直接按已删除返回。见 [object-store README 的镜像](plugins/object-store/README.md#镜像)。
 - `LiveBrowser` 的 `click` 引起整页跳转时，紧跟的 `fill`、`assert_see` 与 `assert_dont_see` 此前可能落在跳转前的旧文档上（旧文档一直是加载完成状态），在旧页面上误判通过；现在每个文档带一个 id，下一步在点击所在的文档上等跳转开始后的新页面或在途的 Livecell 命令结束。见 [LIVECELL 的浏览器测试驱动](docs/LIVECELL.md#浏览器测试驱动)。

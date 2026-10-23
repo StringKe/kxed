@@ -305,6 +305,7 @@ fn disk_credentials_are_secret_and_disk_endpoints_are_cluster_consistent() {
             "object_store.disks.media.s3.secret_access_key",
             json!(SECRET),
         ),
+        ("object_store.disks.media.prefix", json!("tenant-a")),
         ("object_store.disks.exports.local.root", json!("storage")),
     ]);
     let values = check.cluster_values(&configured);
@@ -317,6 +318,10 @@ fn disk_credentials_are_secret_and_disk_endpoints_are_cluster_consistent() {
             "object_store.disks.media.mirror_to",
             "object_store.disks.exports.mirror_policy",
             "object_store.disks.media.mirror_policy",
+            "object_store.disks.exports.prefix",
+            "object_store.disks.media.prefix",
+            "object_store.disks.exports.read_only",
+            "object_store.disks.media.read_only",
             "object_store.disks.exports.s3.bucket",
             "object_store.disks.media.s3.bucket",
             "object_store.disks.exports.s3.region",
@@ -328,6 +333,10 @@ fn disk_credentials_are_secret_and_disk_endpoints_are_cluster_consistent() {
     assert!(values.contains(&(
         "object_store.disks.media.s3.bucket".to_owned(),
         json!("media")
+    )));
+    assert!(values.contains(&(
+        "object_store.disks.media.prefix".to_owned(),
+        json!("tenant-a")
     )));
     assert!(!values.iter().any(|(_, value)| value == &json!(SECRET)));
 }
