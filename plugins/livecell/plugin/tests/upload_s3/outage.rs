@@ -1,9 +1,9 @@
 //! RustFS 冻结（`docker pause`）时经 HTTP 上传：冻结长于 `livecell.uploads.timeout` 的请求在期限内以 503 加
-//! `Retry-After` 结束，解冻后这个 page 的前缀下没有对象；冻结短于期限时请求在解冻后成功。
+//! `Retry-After` 结束，它已发出的 PUT 在解冻后照样落盘，由接管它的清理删掉；冻结短于期限时请求在解冻后成功。
 //! livecell 上传经 `mirrored_store` 单次 PUT，不走分片上传，所以残留只可能是整个对象。
 
 use super::{discard, required, s3_harness, Probe, SERIAL};
-use kxed_core::testing::EVENT_LIMIT;
+use kxed_core::testing::{EVENT_LIMIT, STORAGE_SETTLE};
 use kxed_plugin_livecell::{LivecellPlugin, MountedPage, UploadedFile, Viewer};
 use kxed_plugin_object_store::object_store::{path::Path, ObjectStore};
 use kxed_plugin_object_store::{ObjectStoreClient, ObjectStorePlugin};
@@ -19,8 +19,11 @@ const UPLOAD_TIMEOUT: &str = "3s";
 const BRIEF_PAUSE: Duration = Duration::from_secs(1);
 /// 远大于套接字缓冲，冻结时请求停在发送 body 的中途。
 const BODY_BYTES: usize = 1024 * 1024;
+/// Docker 一暂停就把容器标成 unhealthy，解冻后要等下一次 healthcheck（compose 里每 2s）才恢复。
+const HEALTH_POLLS: u32 = 120;
+const HEALTH_POLL: Duration = Duration::from_millis(250);
 
-/// 冻结期间用例失败时也要解冻，否则轮次之后的用例都连不上存储。
+/// 冻结期间用例失败时也要解冻并等到健康，否则紧接着的轮次 `compose up --wait` 会看到 unhealthy。
 struct Paused;
 
 impl Paused {
@@ -37,10 +40,23 @@ impl Paused {
 impl Drop for Paused {
     fn drop(&mut self) {
         match docker("unpause") {
-            Ok(status) if status.success() => {}
+            Ok(status) if status.success() => tokio::task::block_in_place(await_healthy),
             outcome => eprintln!("docker unpause {CONTAINER} failed: {outcome:?}"),
         }
     }
+}
+
+fn await_healthy() {
+    for _ in 0..HEALTH_POLLS {
+        let inspected = Command::new("docker")
+            .args(["inspect", "--format", "{{.State.Health.Status}}", CONTAINER])
+            .output();
+        if inspected.is_ok_and(|output| output.stdout.trim_ascii() == b"healthy") {
+            return;
+        }
+        std::thread::sleep(HEALTH_POLL);
+    }
+    eprintln!("{CONTAINER} is not healthy again after docker unpause");
 }
 
 fn docker(action: &str) -> std::io::Result<std::process::ExitStatus> {
@@ -104,12 +120,25 @@ async fn a_paused_endpoint_bounds_the_upload_and_keeps_no_object() {
         .await
         .unwrap();
     let file: UploadedFile = serde_json::from_slice(&body).unwrap();
-
-    // 恢复后的那次写入已经落盘，被拒那次若会迟到写入也已排在它前面。
     assert_eq!(objects(&store, &brief.page).await, 1);
-    assert_eq!(objects(&store, &stalled.page).await, 0);
     discard(&runtime, file).await;
+
+    // 被拒那次的清理登记在 plugin task group 里，停机等它看到原 PUT 的结局并删除之后才返回。
     running.shutdown().await.unwrap();
+    until_async("the stalled upload's late object is removed", async || {
+        objects(&store, &stalled.page).await == 0
+    })
+    .await;
+}
+
+async fn until_async(what: &str, mut ready: impl AsyncFnMut() -> bool) {
+    tokio::time::timeout(STORAGE_SETTLE, async {
+        while !ready().await {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    })
+    .await
+    .unwrap_or_else(|_| panic!("{what} did not settle within STORAGE_SETTLE"));
 }
 
 fn upload(page: &MountedPage) -> axum::http::Request<axum::body::Body> {

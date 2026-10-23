@@ -97,7 +97,9 @@ impl ObjectStoreUploads {
             .and_then(|mut rest| rest.next())
             .ok_or_else(not_found)?;
         let path = self.key(page, name);
-        if let Err(error) = self.bounded(self.store.copy(&staged, &path)).await {
+        let (store, from, to) = (self.store.clone(), staged.clone(), path.clone());
+        let copy = async move { store.copy(&from, &to).await };
+        if let Err(error) = self.write(&path, Box::pin(copy)).await {
             if mirror_failed(&error) {
                 self.forget(&path).await;
                 self.forget(&staged).await;
@@ -105,15 +107,29 @@ impl ObjectStoreUploads {
             return Err(error);
         }
         let _ = self.bounded(self.store.delete(&staged)).await;
-        let stored = self.bounded(self.store.head(&path)).await?;
+        let committed = self.inspect(&path, size, name, viewer).await;
+        if committed.is_err() {
+            self.forget(&path).await;
+        }
+        committed
+    }
+
+    /// 暂存对象已删，失败时浏览器无从重新回报，调用方删掉最终对象。
+    async fn inspect(
+        &self,
+        path: &Path,
+        size: u64,
+        name: &str,
+        viewer: &Viewer,
+    ) -> LiveResult<UploadedFile> {
+        let stored = self.bounded(self.store.head(path)).await?;
         if stored.size != size || stored.size > self.direct_max_bytes {
-            let _ = self.bounded(self.store.delete(&path)).await;
             return Err(LiveError::invalid(
                 "uploaded object does not match the granted size",
             ));
         }
         let head = self
-            .bounded(self.store.get_range(&path, 0..size.min(SNIFF_BYTES)))
+            .bounded(self.store.get_range(path, 0..size.min(SNIFF_BYTES)))
             .await?;
         Ok(UploadedFile {
             token: self.token_key.sign(path.as_ref(), viewer),

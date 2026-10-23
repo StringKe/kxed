@@ -4,6 +4,7 @@
 
 mod config;
 pub(crate) mod direct;
+mod late_write;
 #[cfg(test)]
 mod tests;
 
@@ -17,6 +18,7 @@ use kxed_livecell::{
     UploadedFile, Viewer,
 };
 use kxed_plugin_object_store::ObjectStoreError;
+use late_write::{LateWrites, PendingWrite};
 use object_store::path::Path;
 use object_store::signer::{SignedUrlOptions, Signer};
 use object_store::{ObjectStore, ObjectStoreExt, PutMode, PutOptions, PutPayload};
@@ -40,6 +42,7 @@ pub struct ObjectStoreUploads {
     timeout: Duration,
     token_key: UploadTokenKey,
     direct_max_bytes: u64,
+    late: LateWrites,
 }
 
 impl std::fmt::Debug for ObjectStoreUploads {
@@ -67,6 +70,7 @@ pub(crate) fn install(ctx: &PluginRun, runtime: &kxed_livecell::LivecellRuntime)
     let mut uploads = ObjectStoreUploads::new(stores.mirrored_store(), &settings.prefix, key)?
         .with_timeout(settings.timeout);
     uploads.direct_max_bytes = settings.direct_max_bytes;
+    uploads.late = LateWrites::tracked(ctx.tasks()?, runtime.config().max_in_flight_uploads);
     if let Some(signer) = stores.signer() {
         uploads = uploads.with_signer(signer.clone());
     }
@@ -98,6 +102,7 @@ impl ObjectStoreUploads {
             timeout: DEFAULT_TIMEOUT,
             token_key,
             direct_max_bytes: DIRECT_MAX_BYTES,
+            late: LateWrites::default(),
         })
     }
 
@@ -162,10 +167,9 @@ impl ObjectStoreUploads {
             ..Default::default()
         };
         let payload = PutPayload::from(request.bytes);
-        if let Err(error) = self
-            .bounded(self.store.put_opts(&path, payload, options))
-            .await
-        {
+        let (store, key) = (self.store.clone(), path.clone());
+        let put = async move { store.put_opts(&key, payload, options).await.map(drop) };
+        if let Err(error) = self.write(&path, Box::pin(put)).await {
             if mirror_failed(&error) {
                 self.forget(&path).await;
             }
@@ -198,10 +202,25 @@ impl ObjectStoreUploads {
         }
     }
 
-    /// 镜像写失败时主存储已有这个对象，却没有 token 指向它，尽力删掉；删不掉只记 warn，原错误照常返回。
+    /// 已写出却不会有 token 指向的对象（镜像写失败、回报中途失败）尽力删掉；删不掉只记 warn，原错误照常返回。
     async fn forget(&self, path: &Path) {
-        if let Err(error) = self.bounded(self.store.delete(path)).await {
-            tracing::warn!(error = %error, "livecell: removing an upload whose mirror write failed failed");
+        match self.bounded(self.store.delete(path)).await {
+            Err(error) if error.kind() != kxed_livecell::LiveErrorKind::NotFound => {
+                tracing::warn!(error = %error, "livecell: removing an upload that no token points to failed");
+            }
+            _ => {}
+        }
+    }
+
+    /// 写入 `path` 的请求超时后不丢弃：它已发给存储，交给 `late` 等结局后删除，本次照常回 503。
+    async fn write(&self, path: &Path, mut write: PendingWrite) -> LiveResult {
+        match tokio::time::timeout(self.timeout, &mut write).await {
+            Ok(outcome) => outcome.map_err(store_error),
+            Err(_) => {
+                self.late
+                    .adopt(self.store.clone(), path.clone(), write, self.timeout);
+                Err(LiveError::unavailable("object store request timed out"))
+            }
         }
     }
 
