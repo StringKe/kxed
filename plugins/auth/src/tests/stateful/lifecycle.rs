@@ -139,14 +139,12 @@ async fn store_failure_prevents_startup_and_cleanup_is_owned_until_shutdown() {
     .unwrap();
     running.shutdown().await.unwrap();
     drop(running);
-    // 清理只能经持有存储的 guard 调用；除测试自己外再无持有者，停机后就不会再有清理。
-    tokio::time::timeout(EVENT_LIMIT, async {
-        while Arc::strong_count(&store) > 1 {
-            tokio::time::sleep(Duration::from_millis(10)).await;
-        }
-    })
-    .await
-    .expect("the cleanup task kept the store after shutdown");
+    // 清理 task 经 guard 持有存储；shutdown 返回时它若还活着，同步的 drop 之后仍有这份引用，停机后就可能再清理。
+    assert_eq!(
+        Arc::strong_count(&store),
+        1,
+        "the cleanup task still held the store when shutdown returned"
+    );
 }
 
 /// 卡住的存储清理在 stop 时立即放弃：drain 逐 plugin 等 managed task，等满期限会让其后的 Resident deactivate 拿不到预算。
