@@ -1,13 +1,17 @@
 //! SPEC「公开名字与 prelude」的根路径表与模块表是读者查「这个名字从哪里引入」的入口，按 `crates/kxed/src/lib.rs`
-//! 与 `plugins.rs` 的导出逐名核对：新增导出漏登记时读者在表里查不到它的路径，删掉模块后残留的行指向不存在的路径。
+//! 与 `plugins/` 的导出逐名核对：新增导出漏登记时读者在表里查不到它的路径，删掉模块后残留的行指向不存在的路径。
 
+use super::glossary_coverage::declared_files;
 use super::markdown::{outline, Cell, Row};
 use super::prelude::leaves;
+use super::{read, Tracked};
+use anyhow::Result;
 use std::collections::{BTreeMap, BTreeSet};
+use std::path::Path;
 
 pub const SPEC: &str = "docs/SPEC.md";
 pub const LIB: &str = "crates/kxed/src/lib.rs";
-pub const PLUGINS: &str = "crates/kxed/src/plugins.rs";
+pub const PLUGINS: &str = "crates/kxed/src/plugins/mod.rs";
 const PLUGINS_MODULE: &str = "plugins";
 const SECTION: &str = "公开名字与 prelude";
 const ROOT_HEAD: &str = "类别";
@@ -23,6 +27,44 @@ const WHOLE: &[&str] = &["tokio"];
 pub struct Exports {
     pub root: BTreeSet<String>,
     pub modules: BTreeMap<String, BTreeSet<String>>,
+}
+
+/// `plugins/mod.rs` 以文件声明每个 plugin 的再导出模块；读入各文件后按内联模块交给 [`exports`]。
+pub fn facade_plugins(root: &Path, tracked: &Tracked) -> Result<String> {
+    let source = read(root, PLUGINS)?;
+    let mut files = BTreeMap::new();
+    for path in declared_files(PLUGINS, &source, tracked) {
+        let name = path
+            .trim_end_matches("/mod.rs")
+            .trim_end_matches(".rs")
+            .rsplit('/')
+            .next()
+            .unwrap_or_default()
+            .to_owned();
+        files.insert(name, read(root, &path)?);
+    }
+    Ok(inline_modules(&source, &files))
+}
+
+/// 把 `pub mod x;` 换成 `pub mod x { <files[x]> }`；`files` 里没有的声明原样保留。
+pub fn inline_modules(source: &str, files: &BTreeMap<String, String>) -> String {
+    let mut inlined = String::with_capacity(source.len());
+    for line in source.lines() {
+        let declared = line
+            .strip_prefix("pub mod ")
+            .and_then(|rest| rest.strip_suffix(';'))
+            .and_then(|name| files.get(name).map(|body| (name, body)));
+        match declared {
+            Some((name, body)) => {
+                inlined.push_str(&format!("pub mod {name} {{\n{body}\n}}\n"));
+            }
+            None => {
+                inlined.push_str(line);
+                inlined.push('\n');
+            }
+        }
+    }
+    inlined
 }
 
 enum Frame {
@@ -153,7 +195,7 @@ fn code_names<'a>(cells: impl IntoIterator<Item = &'a Cell>) -> BTreeSet<String>
         .collect()
 }
 
-/// `plugins.rs` 的每个 `pub mod <name>` 对应模块表里标签为 `kxed::plugins::<name>` 的一行。
+/// `plugins/` 的每个 `pub mod <name>` 对应模块表里标签为 `kxed::plugins::<name>` 的一行。
 fn expected_modules(
     lib: &Exports,
     plugins: &str,

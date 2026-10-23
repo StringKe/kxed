@@ -65,7 +65,7 @@ facade 的 `livecell` 同时选入 runtime 与 host adapter，`livecell-sdui` �
 | `kxed_core::{validation_error, Form}` | `kxed::http::extract::{validation_error, Form}`，`validation_error` 要开 facade feature `validate` |
 | `kxed_plugin_seaorm::testing::{factory, Factory, TestDatabase}`、`kxed_plugin_http_client::{FakeResponse, HttpFake}` | `kxed::plugins::seaorm::testing::{factory, Factory, TestDatabase}`、`kxed::plugins::http_client::{FakeResponse, HttpFake}`；只在测试里用，`[dev-dependencies]` 的 `kxed` 开 `testing` feature |
 
-facade 只再导出 [`crates/kxed/src/plugins.rs`](../crates/kxed/src/plugins.rs) 逐项登记的名字。README 里用到而 facade 没有登记的名字，应用直接依赖对应 package。
+facade 只再导出 [`crates/kxed/src/plugins/`](../crates/kxed/src/plugins/mod.rs) 下各 plugin 文件逐项登记的名字。README 里用到而 facade 没有登记的名字，应用直接依赖对应 package。
 
 ## 扩展与验证
 

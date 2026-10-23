@@ -1,4 +1,4 @@
-use super::spec_modules::{check, exports};
+use super::spec_modules::{check, exports, inline_modules};
 use std::collections::BTreeSet;
 
 const LIB: &str = r#"#![doc = include_str!("../README.md")]
@@ -112,10 +112,28 @@ fn a_facade_plugin_name_missing_from_its_row_fails() {
     assert_eq!(failures.len(), 1, "{failures:#?}");
     assert!(
         failures[0].contains(
-            "crates/kxed/src/plugins.rs exports `kxed::plugins::object_store::LocalSettings`"
+            "crates/kxed/src/plugins/mod.rs exports `kxed::plugins::object_store::LocalSettings`"
         ),
         "{failures:#?}"
     );
+}
+
+/// `plugins/mod.rs` 以文件声明模块：读入的文件内容按内联模块核对，没有读到的声明不成模块。
+#[test]
+fn file_declared_plugin_modules_are_checked_like_inline_ones() {
+    let declared = "//! 官方集成。\n#[cfg(feature = \"object-store\")]\npub mod object_store;\npub mod unread;\n";
+    let body = "pub use kxed_plugin_object_store::{LocalSettings, ObjectStores};\n#[cfg(feature = \"multipart\")]\npub use kxed_plugin_object_store::StoredFile;";
+    let files = [("object_store".to_owned(), body.to_owned())].into();
+    let inlined = inline_modules(declared, &files);
+    assert_eq!(check(TABLES, LIB, &inlined), Vec::<String>::new());
+    let found = exports(&inlined);
+    assert_eq!(
+        found.modules.get("object_store"),
+        Some(&set(&["LocalSettings", "ObjectStores", "StoredFile"]))
+    );
+    assert!(!found.modules.contains_key("unread"), "{found:?}");
+    let failures = check(&TABLES.replace("、`LocalSettings`", ""), LIB, &inlined);
+    assert_eq!(failures.len(), 1, "{failures:#?}");
 }
 
 #[test]

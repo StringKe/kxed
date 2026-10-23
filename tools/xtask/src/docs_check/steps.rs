@@ -173,7 +173,7 @@ fn spec_module_tables(root: &Path, tracked: &Tracked) -> Result<Vec<String>> {
     Ok(spec_modules::check(
         &read(root, spec_modules::SPEC)?,
         &read(root, spec_modules::LIB)?,
-        &read(root, spec_modules::PLUGINS)?,
+        &spec_modules::facade_plugins(root, tracked)?,
     ))
 }
 

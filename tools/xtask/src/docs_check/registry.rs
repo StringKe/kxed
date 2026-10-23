@@ -121,7 +121,7 @@ pub const RULES: &[Rule] = &[
     },
     Rule {
         modules: &["spec_modules.rs"],
-        text: "the docs/SPEC.md root-path and module tables list every public name crates/kxed/src/lib.rs and plugins.rs export",
+        text: "the docs/SPEC.md root-path and module tables list every public name crates/kxed/src/lib.rs and plugins/ export",
     },
     Rule {
         modules: &["changelog_names.rs"],

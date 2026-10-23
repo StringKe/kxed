@@ -1,8 +1,8 @@
 //! CHANGELOG「新增」里出现的公开类型与 `App::` 方法是读者第一次见到的名字，要能在术语表或 SPEC 里查到出处；
-//! 类型名只认 facade（`lib.rs` 与 `plugins.rs`）导出的名字，`Arc` 这类外部名字不算。
+//! 类型名只认 facade（`lib.rs` 与 `plugins/`）导出的名字，`Arc` 这类外部名字不算。
 
 use super::markdown::outline;
-use super::spec_modules::{exports, LIB, PLUGINS, SPEC};
+use super::spec_modules::{exports, facade_plugins, LIB, PLUGINS, SPEC};
 use super::{read, Tracked};
 use anyhow::Result;
 use std::collections::BTreeSet;
@@ -23,7 +23,7 @@ pub(super) fn run(root: &Path, tracked: &Tracked) -> Result<Vec<String>> {
     {
         return Ok(Vec::new());
     }
-    let public = public_types(&read(root, LIB)?, &read(root, PLUGINS)?);
+    let public = public_types(&read(root, LIB)?, &facade_plugins(root, tracked)?);
     Ok(check(
         &read(root, CHANGELOG)?,
         &read(root, GLOSSARY)?,

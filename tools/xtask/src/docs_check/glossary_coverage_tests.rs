@@ -104,7 +104,7 @@ fn crate_roots_are_the_prelude_and_lib_files_next_to_a_manifest() {
             "crates/fabric/src/lib.rs",
             "crates/kxed/Cargo.toml",
             "crates/kxed/src/lib.rs",
-            "crates/kxed/src/plugins.rs",
+            "crates/kxed/src/plugins/mod.rs",
             "crates/kxed/src/prelude.rs",
         ]
         .map(str::to_owned),
@@ -119,7 +119,7 @@ fn crate_roots_are_the_prelude_and_lib_files_next_to_a_manifest() {
             "capabilities/task/src/lib.rs",
             "crates/core/src/lib.rs",
             "crates/kxed/src/lib.rs",
-            "crates/kxed/src/plugins.rs",
+            "crates/kxed/src/plugins/mod.rs",
             "crates/kxed/src/prelude.rs",
             "plugins/cache/src/lib.rs",
             "plugins/livecell/sdui/src/lib.rs"

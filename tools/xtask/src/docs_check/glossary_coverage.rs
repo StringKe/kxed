@@ -14,7 +14,7 @@ const ROOTS: &[&str] = &["plugins/", "capabilities/"];
 const CRATE_ROOTS: &[&str] = &[
     PRELUDE,
     "crates/kxed/src/lib.rs",
-    "crates/kxed/src/plugins.rs",
+    "crates/kxed/src/plugins/mod.rs",
     "crates/core/src/lib.rs",
 ];
 const LIB: &str = "/src/lib.rs";

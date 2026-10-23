@@ -368,6 +368,7 @@ crates/kxed/src/
   mailbox/                 业务 dispatch registry、handler slot 与 local/remote dispatch
   outbound/                connection frame、UDP datagram 队列、sink 与 byte permits
   plugin/                  kxed-core Plugin SPI re-export
+  plugins/                 official plugin package 的 feature-gated re-export，`mod.rs` 按 feature 声明，每个 plugin 一个文件
   protocol/                HTTP、WebSocket、TCP、UDP codec 与 connection runtime
   runtime/                 crate 内部的 RuntimeConfig、runtime kernel、连接配额、request id、HTTP 指标、admission 与 lifecycle owner
   telemetry/               `telemetry` 配置段与 `otel` feature 下的 OTLP traces、HTTP semconv 指标导出
@@ -382,7 +383,6 @@ crates/kxed/src/
   limits.rs                框架硬上限、下限与缺省值常量，经 `kxed::limits` 公开
   log_window.rs            过载类拒绝日志的按窗口限频
   maintenance.rs           `kxed::maintenance`：维护模式类型的再导出，状态在 Task 共享控制行，没有打开 Task 存储时在业务库的共享控制表，也没有业务库时在工作目录的 `kxed-maintenance` 文件
-  plugins.rs               official plugin package 的 feature-gated re-export
   prelude.rs               普通 backend 常用类型：TaskCtx、AppCtx 扩展 trait、CronSchedule、具名监听服务
   serialization.rs         框架信封的 postcard 与业务载荷的 CBOR 编码 helper
   lib.rs                   facade public surface
