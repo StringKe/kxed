@@ -1,6 +1,7 @@
 use super::rebind_fixtures::two_guards;
 use crate::stateful::RETRY_LIMIT;
 use crate::{AuthError, AuthMetrics, AuthStore, AuthStoreOrigin, UnavailableCause};
+use kxed_core::plugin::LifecyclePhase;
 use kxed_plugin_session::{SessionKey, SessionRecords, SessionStore};
 use std::sync::atomic::Ordering;
 use std::time::Duration;
@@ -34,6 +35,7 @@ async fn shutdown_waits_for_a_rebind_whose_caller_was_dropped() {
     let _ = cycle.await;
 
     let mut running = fixture.running;
+    let lifecycle = running.lifecycle();
     let records = SessionRecords::new(fixture.cookies.clone());
     let stopping = tokio::spawn(async move {
         let stopped = running.shutdown().await;
@@ -41,10 +43,15 @@ async fn shutdown_waits_for_a_rebind_whose_caller_was_dropped() {
         let retired = records.load(&old).await.unwrap().is_none();
         (stopped, retired)
     });
-    // 改绑停在闸门前，直到 auth 的 managed task 收到停止信号才放行。
+    // 改绑停在闸门前；放行前要见到 auth 已收到停止信号、管理器仍在 drain 且停机没有返回，即 drain 正在等这次改绑。
     tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, stop.cancelled())
         .await
         .expect("shutdown did not reach the auth drain");
+    assert_eq!(lifecycle.phase(), LifecyclePhase::Draining);
+    assert!(
+        !stopping.is_finished(),
+        "shutdown returned while the rebind was still held"
+    );
     gate.open.close();
     let (stopped, retired) = stopping.await.unwrap();
     stopped.unwrap();
