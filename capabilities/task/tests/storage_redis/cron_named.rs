@@ -2,10 +2,12 @@ use super::service_support::{settings, Host, Probe};
 use super::support::{declaration, Fixture};
 use fred::interfaces::LuaInterface;
 use kxed_core::audit::Actor;
-use kxed_task::storage::{CronAdmission, CronList, CronStore};
+use kxed_task::storage::{CronAdmission, CronList, CronStore, TaskStoreError};
 use kxed_task::{
-    CronCancelOutcome, CronSchedule, CronScheduleId, TaskService, TaskSpec, MAX_CRON_SCHEDULE_PAGE,
+    CronCancelOutcome, CronControlError, CronSchedule, CronScheduleId, TaskService, TaskSpec,
+    MAX_CRON_SCHEDULE_PAGE,
 };
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 fn every_minute() -> CronSchedule {
@@ -71,6 +73,43 @@ async fn adding_the_app_marker_keeps_the_cursor() {
     fixture.close().await;
 }
 
+/// 按同一代次重跑对账直到成功，返回各轮取消掉的 id 与提交结局未知的 id 之并。
+/// 测试设置的 `control_timeout` 只有 400ms，主机满载时单次取消脚本可能超时成 `CronCommitUnknown`；
+/// 取消幂等，与启动对账的有界重试一样，已提交的那次在重跑里读作已取消，不会重复计入。
+async fn retire_converged(
+    service: &TaskService,
+    declared: &[(&str, &str)],
+    generation: u64,
+) -> BTreeSet<CronScheduleId> {
+    let mut retired = BTreeSet::new();
+    for _ in 0..8 {
+        match service.retire_undeclared_app_crons(declared, generation).await {
+            Ok(ids) => {
+                retired.extend(ids);
+                return retired;
+            }
+            Err(failure) => {
+                eprintln!(
+                    "generation {generation}: reconciliation ended {:?} after retiring {}, retrying",
+                    failure.error,
+                    failure.retired.len()
+                );
+                retired.extend(failure.retired);
+                match failure.error {
+                    CronControlError::Storage(TaskStoreError::CronCommitUnknown(id)) => {
+                        retired.insert(id);
+                    }
+                    CronControlError::Storage(
+                        TaskStoreError::Unavailable | TaskStoreError::Overloaded,
+                    ) => {}
+                    error => panic!("reconciliation failed: {error:?}"),
+                }
+            }
+        }
+    }
+    panic!("reconciliation of generation {generation} kept ending CronCommitUnknown")
+}
+
 /// 跨多页的启动对账：只取消带 App 标记、不再声明且代次不高于本进程的计划；只接纳请求的进程不对账。
 #[tokio::test]
 #[ignore = "requires KXED_TEST_TASK_REDIS_URL"]
@@ -79,6 +118,7 @@ async fn reconciliation_pages_through_many_plans_and_respects_generations() {
     let idle = host(&fixture, 1, false).await;
     let names: Vec<String> = (0..600).map(|index| format!("plan-{index:03}")).collect();
     let mut kept = Vec::new();
+    let (mut first, mut second) = (BTreeSet::new(), BTreeSet::new());
     for (index, name) in names.iter().enumerate() {
         let generation = if index < 500 { 1 } else { 2 };
         let service = &idle.service;
@@ -86,6 +126,11 @@ async fn reconciliation_pages_through_many_plans_and_respects_generations() {
             .declare_app_cron(name, every_minute(), probe(), generation)
             .await
             .unwrap();
+        match index {
+            100..500 => first.insert(handle.id()),
+            500.. => second.insert(handle.id()),
+            _ => false,
+        };
         if !(100..500).contains(&index) {
             kept.push(handle.id());
         }
@@ -107,19 +152,11 @@ async fn reconciliation_pages_through_many_plans_and_respects_generations() {
     idle.service.shutdown().await.unwrap();
 
     let scheduler = host(&fixture, 2, true).await;
-    let retired = scheduler
-        .service
-        .retire_undeclared_app_crons(&declared, 1)
-        .await
-        .unwrap();
-    assert_eq!(retired.len(), 400, "plans of generation 2 stay");
+    let retired = retire_converged(&scheduler.service, &declared, 1).await;
+    assert_eq!(retired, first, "plans of generation 2 stay");
     assert_eq!(every_plan(&scheduler.service).await, kept);
-    let retired = scheduler
-        .service
-        .retire_undeclared_app_crons(&declared, 2)
-        .await
-        .unwrap();
-    assert_eq!(retired.len(), 100);
+    let retired = retire_converged(&scheduler.service, &declared, 2).await;
+    assert_eq!(retired, second);
     assert_eq!(every_plan(&scheduler.service).await.len(), 101);
     scheduler.service.shutdown().await.unwrap();
     fixture.close().await;

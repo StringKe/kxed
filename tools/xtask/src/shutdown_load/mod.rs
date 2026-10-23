@@ -2,6 +2,7 @@
 //! 按 SPEC 第 13 节的 20 秒窗口以 0 退出，判据与它不代表什么见 `docs/RELIABILITY.md`。
 
 pub(crate) mod load;
+mod presence;
 mod rolling;
 mod single;
 mod ws;

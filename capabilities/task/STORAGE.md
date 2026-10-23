@@ -128,7 +128,7 @@ SIGSTOP 恢复后先检查已观察到的截止时间。执行期间的观察间
 
 持久领取分两个 lane，各自轮询并补充容量。lane 0 领取 Normal 声明，包含图子任务；lane 1 领取 Map/MapReduce 图根。接纳只唤醒其 Task mode 对应的 lane，本机与远端提示相同。空 lane 的候选读取要扫过另一 lane 的积压，因此不响应另一 lane 的接纳。到期时间晚于当前时间的接纳，包括 After、未来的 At 和 Cron 注册，不唤醒领取：此刻领取只会读到空集，并把下一次轮询推后一个完整间隔；到期后的任务由轮询领取。
 
-接纳方按本机时钟决定是否唤醒，领取按存储时钟判断到期，两者必须对立即任务给出同一结论。非 scheduled 的接纳由存储写入 `min(本机 due, 存储时钟)`：SQL 在 INSERT 中用数据库时钟表达式取较小者，Redis/Valkey 在 Lua 中与服务器 `TIME` 比较。存储时钟落后本机时，唤醒的领取仍能立即读到新任务，不必等下一次轮询；存储时钟超前时保留本机值，执行端按本机时钟换算 due 时不会把立即任务当成未来任务再等待。scheduled 接纳的 due 原样写入，不唤醒领取，时钟偏差只影响它被轮询领取的时刻。该规则不改变表结构与记录格式。
+接纳方按本机时钟决定是否唤醒，领取按存储时钟判断到期，两者必须对立即任务给出同一结论。非 scheduled 的接纳由存储写入 `min(本机 due, 存储时钟)`：SQL 在 INSERT 中用数据库时钟表达式取较小者，Redis/Valkey 在 Lua 中与服务器 `TIME` 比较。存储时钟落后本机时，唤醒的领取仍能立即读到新任务，不必等下一次轮询；存储时钟超前时保留本机值，执行端按本机时钟换算 due 时不会把立即任务当成未来任务再等待。scheduled 接纳的 due 原样写入，不唤醒领取，时钟偏差只影响它被轮询领取的时刻。领取只返回按存储时钟已到期的记录，执行端按本机时钟换算出的 due 晚于此刻时按此刻执行：存储时钟超前本机（含存储时钟前跳之后）时，Cron occurrence 与 scheduled 任务不会持着租约再等一段时钟差。该规则不改变表结构与记录格式。
 
 执行记录完成提交后，所属 lane 立即继续领取以补充本机容量。重试检查点确认后，按退避长短区分：
 
@@ -302,7 +302,14 @@ token 是提交进程内的信号，进程退出后无法继续观察它，也�
 
 带年份字段、已经耗尽的命名计划过了保留期之后读作不存在，而 `register_cron` 对这条尚未回收的未取消记录仍按模板不同报 `IdempotencyConflict`；这时改内容的声明连续落空，返回 `AdmissionTimeout`，直到终态回收删掉这一行。没有年份字段的计划不会耗尽，不受影响。
 
-`list_cron(CronList { task_type, after, limit })` 按 id 升序返回一类声明下 Active 的记录，`limit` 取 1..=256（`MAX_CRON_SCHEDULE_PAGE`），`after` 之后开始。SQL 按 `(namespace, kind, name, version, state = 0, id > after)` 查询，`ORDER BY id LIMIT limit`，由覆盖谓词与排序的 `kxed_cron_declared (namespace, kind, name, version, state, id)` 索引服务，每页只读本声明的 Active 行；已有表启动时按后加索引补建（PostgreSQL 用 `CREATE INDEX CONCURRENTLY`）；表级幂等约束的旧版宽索引布局不补建后加索引，这类表上的 `list_cron` 与启动对账扫描本声明的记录，手工建索引的语句见 [UPGRADING 的 cron-list-index](../../docs/UPGRADING.md#cron-list-index)。PostgreSQL、MySQL、TiDB 上这条查询实际选用该索引的执行计划没有核对，记为 UNKNOWN。
+`list_cron(CronList { task_type, after, limit })` 按 id 升序返回一类声明下 Active 的记录，`limit` 取 1..=256（`MAX_CRON_SCHEDULE_PAGE`），`after` 之后开始。SQL 按 `(namespace, kind, name, version, state = 0, id > after)` 查询，`ORDER BY id LIMIT limit`，由覆盖谓词与排序的 `kxed_cron_declared (namespace, kind, name, version, state, id)` 索引服务，每页只读本声明的 Active 行；已有表启动时按后加索引补建（PostgreSQL 用 `CREATE INDEX CONCURRENTLY`）；表级幂等约束的旧版宽索引布局不补建后加索引，这类表上的 `list_cron` 与启动对账扫描本声明的记录，手工建索引的语句见 [UPGRADING 的 cron-list-index](../../docs/UPGRADING.md#cron-list-index)。
+
+这条查询的执行计划：
+
+- TiDB 的聚簇主键 `(id, namespace)` 能保持 `ORDER BY id` 的顺序，优化器会把 `after` 之后的一页估成主键范围扫描加逐行过滤，读到的行随其他声明与 namespace 的计划数增长。所以 TiDB 上这条查询带注释形式的提示 `/*+ USE_INDEX(kxed_cron_schedules, kxed_cron_declared) */`，旧版布局上索引不存在时提示只产生警告。
+- `task-sql` 轮次的 `cron_named::plan` 用例在新建的库里让四个 namespace 共用一张表、本 namespace 另有其他声明的计划，对同形查询执行 `EXPLAIN`：MySQL 与 TiDB 上 600 个计划的首页与 `after` 之后的页、PostgreSQL 上一万个计划的这两页都选用 `kxed_cron_declared`。
+- PostgreSQL 在几千行的表上按代价改走 `kxed_cron_expiry` 加排序。索引膨胀严重时（共用测试库上 `kxed_cron_declared` 每页不足两行）会改选主键 `(id, namespace)` 的范围扫描，按 id 顺序读到 `LIMIT` 为止，读到的行同样随其他计划数增长。
+- PostgreSQL 上一万个运行期命名计划旁的启动对账与逐页列举各在 `tasks.storage.startup_timeout`（缺省 10s）内完成，本机实测整条用例 13 到 20 秒，含建计划。
 
 `cron_catalog(CronCatalog { tasks, after, limit })` 是运维列表的一页：Active 记录按 id 升序，不论本 binary 是否还有它的声明。`tasks` 为 `None` 时列全部；给出名字表（1 到 `MAX_STORE_DECLARATIONS` 个合法名字）时只列存储名字在其中的记录，不比对键与版本，主名、别名与遗留名都按名字匹配。这个方法没有默认实现：按声明逐个读看不到遗留记录，自定义存储要能跨声明枚举。SQL 后端用一条查询取全局前 `limit` 条，条件是 `(namespace, state = 0, id > after)` 加可选的 `name IN (tasks)`，不走 `kxed_cron_declared` 的声明前缀，计划很多时的执行计划没有核对，记为 UNKNOWN。Redis/Valkey 读跨声明索引 `:cron-catalog`，见 [REDIS.md](REDIS.md)。
 
@@ -540,6 +547,7 @@ tidb-server 是静态链接的 Go 程序，时间经 vDSO 取得、不经 libc�
 | `a_forward_jump_past_the_lease_hands_over_exactly_once` | 向前越过剩余租期 | 另一进程以新 generation 接管且只接管一次，原 owner 的终态提交被 fence 拒绝 |
 | `a_backward_jump_neither_takes_over_early_nor_repeats_cron` | 向后 | 不提前接管，Cron 不重复触发已提交的 occurrence |
 | `a_forward_jump_past_the_result_ttl_reads_gone_then_not_found` | 向前越过结果保留期 | 结果先读成 410 `task_result_expired`，回收后读成 404 |
+| `a_forward_jump_over_missed_periods_fires_each_misfire_policy_by_contract` | 向前越过 3 个半周期，再越过下一个触发点 5 秒 | 第一次跳变后 `CatchUp` 按时刻逐个补跑 4 个积压，`Latest` 只触发最后一个，`Skip`（落后超过 `cron_misfire_grace`）不触发，三者游标都移到下一个触发点；第二次跳变落在宽限期内，三种策略都触发这个时刻 |
 
 这组用例由 `cargo xtask services rounds --only task-sql-clock` 在 PostgreSQL、MySQL 与 TiDB 上运行（`--sql pg|mysql|tidb`），TiDB 的租期取 TiDB server 的时钟。
 

@@ -103,6 +103,12 @@ pub(in crate::storage::sql) trait Driver: Send + Sync {
     /// `query` 不能再带 LIMIT 或锁子句。
     fn limited(&self, query: &SelectStatement, limit: u64) -> Statement;
 
+    /// 按 `ORDER BY id LIMIT` 读一页时，优化器是否会改走能保持顺序的聚簇主键、逐行过滤，而不用等值前缀更长的二级索引；
+    /// 是的话这类查询要带注释形式的索引提示，索引不存在时提示只产生警告。
+    fn prefers_ordered_primary_key(&self) -> bool {
+        false
+    }
+
     /// 接纳是否用不带冲突子句的 INSERT，按唯一约束错误判定冲突：`ON CONFLICT DO NOTHING` 冲突时受影响行数仍可能为 1，
     /// 且撞键只撤销这一条语句、不中止所在事务时才能这样写。
     fn inserts_plain(&self) -> bool {

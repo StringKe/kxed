@@ -1,6 +1,9 @@
 //! 真实进程共享同一个 Task 存储（缺省 SQLite，`backends` 换成真实库）：两个进程同时领取时每个订阅者只执行一次，
-//! 执行中途被 SIGKILL 的投递在租期到期后由重启的进程完成，`.within` 提交后 `every_process` 订阅者在两个进程各执行一次。
+//! 执行中途被 SIGKILL 的投递在租期到期后由重启的进程完成，被 SIGSTOP 的见 `frozen`，`.within` 提交后 `every_process` 订阅者在两个进程各执行一次。
 //! 子进程是本测试 binary 的 `node` 用例。
+
+#[cfg(unix)]
+mod frozen;
 
 use super::after_commit::{create_shipments, use_database};
 use super::task_state::{self, drained};
@@ -20,6 +23,7 @@ const LOG_ENV: &str = "KXED_TEST_EVENT_CHILD_LOG";
 const ADDR_ENV: &str = "KXED_TEST_EVENT_CHILD_ADDR";
 const PARK_ENV: &str = "KXED_TEST_EVENT_CHILD_PARK";
 const SEEDS_ENV: &str = "KXED_TEST_EVENT_CHILD_SEEDS";
+const STALL_ENV: &str = "KXED_TEST_EVENT_CHILD_STALL";
 const NODE: &str = "durable_event::processes::node_entry";
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -29,6 +33,10 @@ async fn node_entry() {
     use_log(PathBuf::from(env(LOG_ENV)));
     if env(PARK_ENV) == "1" {
         park_ledger();
+    }
+    #[cfg(unix)]
+    if env(STALL_ENV) == "1" {
+        frozen::stall();
     }
     let db = PathBuf::from(env(DB_ENV));
     use_database(&sqlite_url(&db), "shipments");
@@ -48,8 +56,10 @@ async fn node_entry() {
             .with_override("fabric.placement.expected_nodes", 2)
             .expect("expected_nodes override");
     }
-    let running = app_with(loader)
-        .routes(task_state::routes)
+    let app = app_with(loader).routes(task_state::routes);
+    #[cfg(unix)]
+    let app = app.routes(frozen::routes);
+    let running = app
         .start()
         .await
         .expect("node start");
@@ -102,6 +112,16 @@ impl Shared {
     }
 
     async fn spawn(&self, name: &str, park: bool, seed: Option<SocketAddr>) -> Node {
+        self.launch(name, park, false, seed).await
+    }
+
+    /// `frozen` 的 `Stalled` 订阅者在这个进程里先停住一段再完成。
+    #[cfg(unix)]
+    async fn spawn_stalling(&self, name: &str) -> Node {
+        self.launch(name, false, true, None).await
+    }
+
+    async fn launch(&self, name: &str, park: bool, stall: bool, seed: Option<SocketAddr>) -> Node {
         let addr_file = self.directory.path().join(format!("{name}.addr"));
         let output = std::fs::File::create(self.directory.path().join(format!("{name}.out")))
             .expect("node output");
@@ -113,6 +133,7 @@ impl Shared {
             .env(LOG_ENV, &self.log)
             .env(ADDR_ENV, &addr_file)
             .env(PARK_ENV, if park { "1" } else { "0" })
+            .env(STALL_ENV, if stall { "1" } else { "0" })
             .env(crate::support::CLUSTER_ENV, crate::support::cluster_id())
             .stdin(Stdio::null())
             .stdout(output.try_clone().expect("node output"))

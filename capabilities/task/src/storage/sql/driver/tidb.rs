@@ -76,6 +76,11 @@ impl Driver for TiDb {
         false
     }
 
+    /// 聚簇主键 `(id, namespace)` 能保持 `ORDER BY id` 的顺序，`after` 之后的一页会被估成主键范围扫描加过滤。
+    fn prefers_ordered_primary_key(&self) -> bool {
+        true
+    }
+
     fn session_limits(&self) -> Option<&'static str> {
         Some(SESSION_LIMITS)
     }

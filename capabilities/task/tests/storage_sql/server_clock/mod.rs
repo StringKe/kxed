@@ -11,6 +11,9 @@ use std::sync::Arc;
 use std::time::Duration;
 
 pub(super) mod container;
+mod misfire;
+
+use misfire::a_forward_jump_over_missed_periods_fires_each_misfire_policy_by_contract;
 
 const LEASE: Duration = Duration::from_secs(60);
 const RETENTION: Duration = Duration::from_secs(60);
@@ -187,13 +190,16 @@ clock_cases! {
     postgres (Postgres, "requires KXED_TEST_PG_FAKETIME_IMAGE"):
         a_forward_jump_past_the_lease_hands_over_exactly_once,
         a_backward_jump_neither_takes_over_early_nor_repeats_cron,
-        a_forward_jump_past_the_result_ttl_reads_gone_then_not_found;
+        a_forward_jump_past_the_result_ttl_reads_gone_then_not_found,
+        a_forward_jump_over_missed_periods_fires_each_misfire_policy_by_contract;
     mysql (Mysql, "requires KXED_TEST_MYSQL_FAKETIME_IMAGE"):
         a_forward_jump_past_the_lease_hands_over_exactly_once,
         a_backward_jump_neither_takes_over_early_nor_repeats_cron,
-        a_forward_jump_past_the_result_ttl_reads_gone_then_not_found;
+        a_forward_jump_past_the_result_ttl_reads_gone_then_not_found,
+        a_forward_jump_over_missed_periods_fires_each_misfire_policy_by_contract;
     tidb (Tidb, "requires KXED_TEST_TIDB_FAKETIME_IMAGE"):
         a_forward_jump_past_the_lease_hands_over_exactly_once,
         a_backward_jump_neither_takes_over_early_nor_repeats_cron,
-        a_forward_jump_past_the_result_ttl_reads_gone_then_not_found;
+        a_forward_jump_past_the_result_ttl_reads_gone_then_not_found,
+        a_forward_jump_over_missed_periods_fires_each_misfire_policy_by_contract;
 }

@@ -7,6 +7,8 @@ use kxed_task::{
 };
 use std::sync::Arc;
 
+mod plan;
+
 fn every_minute() -> CronSchedule {
     CronSchedule::parse("0 * * * * * *").unwrap()
 }

@@ -99,7 +99,8 @@ fn interpret(registry: &Registry, record: &StoredTask) -> Result<Interpreted, Ta
     }
     Ok(Interpreted {
         options: envelope.options()?.with_priority(admission.priority),
-        due: due_instant(admission.due_unix_ms)?,
+        // 领取只返回存储时钟下已到期的记录；存储时钟超前本机时，按本机墙钟换算会让它持着租约再等一段时钟差。
+        due: due_instant(admission.due_unix_ms)?.min(Instant::now()),
         deadline: envelope.deadline.map(system_instant).transpose()?,
         target,
         envelope,

@@ -2,6 +2,7 @@ use super::{
     record, CronCatalog, CronDue, CronList, CronOccurrenceQuery, CronScan, SqlTaskStore,
     StoredCronOccurrence, StoredCronSchedule, TaskStoreError, FORMAT, OCCURRENCES,
 };
+use super::schema::{DECLARED_INDEX, TABLE};
 use crate::storage::sql::condition::{declared, excluded_rows};
 use crate::{CronOccurrenceId, CronScheduleId};
 use sea_orm::sea_query::{Cond, Expr, ExprTrait, Order, Query, SelectStatement};
@@ -85,8 +86,13 @@ impl SqlTaskStore {
         if let Some(after) = request.after {
             query.and_where(Expr::col("id").gt(after.to_string()));
         }
+        let mut statement = self.limited(&query, request.limit as u64);
+        if self.driver.prefers_ordered_primary_key() {
+            let hint = format!("SELECT /*+ USE_INDEX({TABLE}, {}) */", DECLARED_INDEX.name);
+            statement.sql = statement.sql.replacen("SELECT", &hint, 1);
+        }
         self.database
-            .query_all_raw(self.limited(&query, request.limit as u64))
+            .query_all_raw(statement)
             .await
             .map_err(|error| self.acquire_or_unavailable(error))?
             .into_iter()
