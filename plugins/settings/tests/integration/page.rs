@@ -4,9 +4,13 @@
 use crate::support::{serving, sqlite, Billing};
 use kxed_core::testing::RunningPluginHarness;
 use kxed_livecell_fly::account::Operators;
-use kxed_livecell_fly::sdui::{LiveErrorKind, LivecellRuntime, MountError, Viewer};
+use kxed_livecell_fly::sdui::{
+    ClientKind, ClientMessage, ComponentCall, ComponentUpdate, Effect, LiveErrorKind,
+    LivecellRuntime, MountError, ServerMessage, Viewer, PROTOCOL_VERSION,
+};
 use kxed_livecell_fly::{ResourceError, ResourceErrorKind};
 use kxed_plugin_settings::{AppCtxSettings, SettingsPage};
+use serde_json::{json, Value};
 
 const PATH: &str = "/ops/settings/billing";
 const SAVE: &str = "$settings.save";
@@ -34,8 +38,90 @@ fn runtime(running: &RunningPluginHarness) -> LivecellRuntime {
     )
     .unwrap();
     let runtime = LivecellRuntime::default();
+    runtime.set_recovery_enabled(true);
     runtime.page(PATH, move || page.clone()).unwrap();
     runtime
+}
+
+fn update(path: &str, value: Value) -> ComponentUpdate {
+    ComponentUpdate {
+        path: path.to_owned(),
+        value,
+    }
+}
+
+/// 换进程重挂：浏览器带着合并后的 store 快照（表单输入与记下的基准版本）请求新 page。
+fn remount(dead: &ServerMessage, updates: Vec<ComponentUpdate>) -> ClientMessage {
+    ClientMessage {
+        version: PROTOCOL_VERSION,
+        connection: "stale-connection".to_owned(),
+        page: dead.page.clone(),
+        guard: None,
+        csrf: "stale-csrf".to_owned(),
+        revision: dead.revision,
+        event_id: "remount-1".to_owned(),
+        kind: ClientKind::Remount,
+        target: PATH.to_owned(),
+        payload: json!({}),
+        updates,
+        calls: Vec::new(),
+    }
+}
+
+fn save_on(page: &ServerMessage, viewer: &Viewer) -> ClientMessage {
+    ClientMessage {
+        version: PROTOCOL_VERSION,
+        connection: page.connection.clone().unwrap(),
+        page: page.page.clone(),
+        guard: viewer.guard().map(str::to_owned),
+        csrf: page.csrf.clone().unwrap(),
+        revision: page.revision,
+        event_id: "save-after-remount".to_owned(),
+        kind: ClientKind::Event,
+        target: "$batch".to_owned(),
+        payload: json!({}),
+        updates: Vec::new(),
+        calls: vec![ComponentCall {
+            method: SAVE.to_owned(),
+            params: Vec::new(),
+            metadata: json!({}),
+        }],
+    }
+}
+
+fn morphed(message: &ServerMessage) -> String {
+    message
+        .effects
+        .iter()
+        .filter_map(|effect| match effect {
+            Effect::Morph { html, .. } => Some(html.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+#[tokio::test]
+async fn a_remount_keeps_the_version_the_edit_started_from_and_reports_the_conflict() {
+    let db = sqlite();
+    let mut running = serving(&db.url).boot().await.unwrap();
+    let runtime = runtime(&running);
+    let operator = viewer("1", "ops");
+    let mut page = runtime.test(PATH, operator.clone()).await.unwrap();
+    page.set("field:trial_days", "30");
+    let edited = page.sync().await.unwrap().clone();
+
+    // A 编辑期间 B 保存；A 的 page 所在进程随后下线，浏览器带着 store 快照重挂到新进程。
+    let theirs = Billing {
+        trial_days: 60,
+        ..Billing::default()
+    };
+    running.app().save_settings(&theirs, 0).await.unwrap();
+    let snapshot = vec![update("field:trial_days", json!("30")), update("field:_settings_version", json!(0))];
+    let remounted = runtime.remount(remount(&edited, snapshot), &operator, None).await.unwrap();
+    let saved = runtime.handle(save_on(&remounted.response, &operator), &operator).await.unwrap();
+    assert!(morphed(&saved).contains("Someone else saved these settings"), "{}", morphed(&saved));
+    assert_eq!(running.app().settings::<Billing>().await.unwrap(), (theirs, 1));
+    running.shutdown().await.unwrap();
 }
 
 #[tokio::test]

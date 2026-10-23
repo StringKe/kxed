@@ -23,6 +23,8 @@ const SAVE: &str = "$settings.save";
 const SOURCES: &[(&str, &str)] = &[("en", include_str!("en.ftl")), ("zh-CN", include_str!("zh-CN.ftl"))];
 const VERSION_CONFLICT: &str = "settings_version_conflict";
 const INDETERMINATE: &str = "settings_indeterminate";
+/// field store 里的基准版本：随 store 快照跨进程重挂，重挂后的保存仍以浏览器开始编辑时读到的版本为条件。
+const BASE_VERSION: &str = "_settings_version";
 
 type RoleOf = Arc<dyn Fn(Viewer) -> ComponentFuture<'static, Result<Option<String>, ResourceError>> + Send + Sync>;
 
@@ -99,8 +101,23 @@ impl<T: SettingsGroup> SettingsPage<T> {
         Ok(())
     }
 
+    /// 浏览器开始编辑时的版本：store 里有就取它，没有客户端写入时就是本次 mount 读到的版本。
+    fn base_version(&self, ctx: &EventCtx<'_>) -> i64 {
+        ctx.field_store()
+            .get(BASE_VERSION)
+            .and_then(Value::as_i64)
+            .unwrap_or(self.version)
+    }
+
+    fn show_conflict(&mut self, ctx: &EventCtx<'_>) {
+        self.conflict = true;
+        self.error = Some(text(&ctx, "settings-version-conflict"));
+    }
+
     async fn save(&mut self, ctx: &mut EventCtx<'_>) {
         self.error = None;
+        self.conflict = false;
+        let base = self.base_version(ctx);
         let schema = form::schema(T::FIELDS);
         let validator = Validator::from_schema(schema.clone());
         let Some(submitted) = self.form.submit(&validator, &Dehydrator::from_schema(schema), ctx) else {
@@ -120,18 +137,16 @@ impl<T: SettingsGroup> SettingsPage<T> {
             self.error = Some(text(&ctx, "settings-invalid-value"));
             return;
         };
-        match self.shared.app.save_settings(&value, self.version).await {
+        match self.shared.app.save_settings(&value, base).await {
             Ok(version) => {
                 self.version = version;
                 self.loaded = merged;
                 self.form.fill(self.loaded.clone());
+                ctx.write_field(BASE_VERSION, Value::from(version));
                 let saved = messages().text_with(&ctx, "settings-saved", &[("group", T::LABEL.into())]);
                 ctx.notify("success", saved);
             }
-            Err(error) if error.code() == Some(VERSION_CONFLICT) => {
-                self.conflict = true;
-                self.error = Some(text(&ctx, "settings-version-conflict"));
-            }
+            Err(error) if error.code() == Some(VERSION_CONFLICT) => self.show_conflict(ctx),
             // 结果未知时保持旧版本：已写入的话再保存得到冲突，没写入的话再保存照常成功。
             Err(error) if error.code() == Some(INDETERMINATE) => {
                 self.conflict = true;
@@ -157,7 +172,7 @@ impl<T: SettingsGroup> LiveComponent for SettingsPage<T> {
         Some(T::LABEL.to_owned())
     }
 
-    /// 每次 mount 都重新判定并重读：换进程重挂后版本取存储里的当前值。
+    /// 每次 mount 都重新判定并重读；换进程重挂时保存仍以 store 里回放的基准版本为条件。
     async fn mount(&mut self, ctx: &mut MountCtx<'_>) -> LiveResult {
         self.location = match ctx.query() {
             Some(query) if !query.is_empty() => format!("{}?{query}", ctx.path()),
@@ -177,6 +192,13 @@ impl<T: SettingsGroup> LiveComponent for SettingsPage<T> {
                 self.error = Some(text(&ctx, "settings-save-failed"));
                 return Ok(());
             }
+        }
+        // 第一次客户端写入时把基准版本记进 store；重挂回放的版本与本次 mount 读到的不同，说明别人在此期间保存过。
+        let recorded = ctx.field_store().get(BASE_VERSION).and_then(Value::as_i64);
+        match recorded {
+            None => ctx.write_field(BASE_VERSION, Value::from(self.version)),
+            Some(base) if base != self.version && !self.conflict => self.show_conflict(ctx),
+            Some(_) => {}
         }
         if self.form.apply(&event) {
             return Ok(());
