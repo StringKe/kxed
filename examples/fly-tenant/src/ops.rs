@@ -1,0 +1,56 @@
+//! 根路径的运维 Panel：租户目录与订单设置页。设置页要应用的 `AppCtx` 才能构造，`with_panels` 回调拿不到 AppState，
+//! 所以整个 Panel 在这个排在账户 plugin 之后的 plugin 里注册。
+
+use crate::i18n::MESSAGES;
+use crate::settings::OrderSettings;
+use crate::tenants::Tenants;
+use kxed::plugin::{Plugin, PluginDeclaration, PluginResult, PluginRun};
+use kxed::plugins::livecell::fly::{into_resource_error, Panel};
+use kxed::plugins::livecell::sdui::Brand;
+use kxed::plugins::livecell::{FlyDatabaseAccountPlugin, LivecellRuntime, Viewer};
+use kxed::plugins::settings::{SettingsGroup, SettingsPage, SettingsPlugin};
+use kxed::prelude::*;
+
+const ORDER_SETTINGS: &str = "/settings/orders";
+
+pub struct OpsPanel;
+
+impl Plugin for OpsPanel {
+    fn declare(&self, dependencies: &mut PluginDeclaration) {
+        dependencies.require::<FlyDatabaseAccountPlugin>();
+        dependencies.require::<SettingsPlugin>();
+    }
+
+    async fn start(&mut self, ctx: PluginRun) -> PluginResult {
+        let app = AppCtx::new(ctx.app_state());
+        let accounts = app.fly_accounts().map_err(|error| error.to_string())?;
+        let db = app.db().map_err(|error| error.to_string())?;
+        let runtime = ctx.require_state::<LivecellRuntime>()?;
+        let operators = accounts
+            .operators()
+            .cloned()
+            .ok_or("call with_operators on the account plugin")?;
+        let roles = accounts.clone();
+        let role_of = move |viewer: Viewer| {
+            let accounts = roles.clone();
+            async move {
+                accounts
+                    .member_role_of(&viewer)
+                    .await
+                    .map_err(into_resource_error)
+            }
+        };
+        let settings = SettingsPage::<OrderSettings>::new(app, operators, role_of)
+            .map_err(|error| error.to_string())?;
+        // 运维 Panel 挂在根路径，租户目录就是它的列表页；没有上一级，无权账户的出口是账户页。
+        Panel::new("ops", "/", accounts.clone())
+            .brand(Brand::make(MESSAGES.label("ops-brand")))
+            .resource(Tenants::new((*db).clone(), accounts))
+            .page(ORDER_SETTINGS, OrderSettings::LABEL, move || {
+                settings.clone()
+            })
+            .register(&runtime)
+            .map_err(|error| error.to_string())?;
+        Ok(())
+    }
+}

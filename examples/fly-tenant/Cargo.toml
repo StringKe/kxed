@@ -6,7 +6,7 @@ rust-version.workspace = true
 publish = false
 
 [dependencies]
-kxed = { workspace = true, features = ["livecell-fly-seaorm", "notify", "seaorm-sqlite", "seaorm-postgres", "seaorm-mysql", "seaorm-migration", "security"] }
+kxed = { workspace = true, features = ["livecell-fly-seaorm", "notify", "seaorm-sqlite", "seaorm-postgres", "seaorm-mysql", "seaorm-migration", "security", "settings"] }
 
 [dev-dependencies]
 kxed = { workspace = true, features = ["testing"] }

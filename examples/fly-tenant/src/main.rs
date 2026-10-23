@@ -6,9 +6,11 @@ mod invite;
 #[cfg(test)]
 mod locales;
 mod login;
+mod ops;
 mod orders;
 mod roles;
 mod seed;
+mod settings;
 mod signup;
 mod tenants;
 #[cfg(test)]
@@ -21,6 +23,7 @@ use kxed::plugins::livecell::{FlyAccountPlugin, LivecellPlugin};
 use kxed::plugins::notify::NotifyPlugin;
 use kxed::plugins::seaorm::SeaOrmPlugin;
 use kxed::plugins::security::SecurityPlugin;
+use kxed::plugins::settings::SettingsPlugin;
 use kxed::prelude::*;
 
 #[kxed::main]
@@ -55,11 +58,6 @@ fn build_app(loader: ConfigLoader) -> kxed::Result<App> {
             let notifications = ready
                 .notifications()
                 .ok_or("the notification center needs the kxed `notify` feature")?;
-            // 运维 Panel 挂在根路径，租户目录就是它的列表页；没有上一级，无权账户的出口是账户页。
-            Panel::new("ops", "/", accounts.clone())
-                .brand(Brand::make(i18n::MESSAGES.label("ops-brand")))
-                .resource(tenants::Tenants::new(ready.connection(), accounts.clone()))
-                .register(&runtime)?;
             // 顶栏的用户菜单与租户切换器由 Panel 按 `FlyAccounts` 的账户路由缺省渲染。
             Panel::new("admin", "/t/{tenant}", accounts)
                 .brand(Brand::make(i18n::MESSAGES.label("order-brand")))
@@ -89,7 +87,9 @@ fn build_app(loader: ConfigLoader) -> kxed::Result<App> {
                 .migrate::<db::Migrator>(db::lock())
                 .seed::<seed::DemoSeeder>(),
         )
+        .plugin(SettingsPlugin::new())
         .plugin(NotifyPlugin::new())
-        .plugin(accounts);
+        .plugin(accounts)
+        .plugin(ops::OpsPanel);
     Ok(app)
 }

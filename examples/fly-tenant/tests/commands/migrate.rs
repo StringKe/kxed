@@ -1,7 +1,9 @@
-//! `migrate down`：示例的订单与订单明细迁移、Fly 的五条账户迁移与排在最前的 notify 迁移都实现了 `down`，从最近执行的开始按逆序回滚。
+//! `migrate down`：示例的订单与订单明细迁移、settings 迁移、Fly 的五条账户迁移与排在最前的 notify 迁移都实现了 `down`，从最近执行的开始按逆序回滚。
 
 use super::{app, json, refused, seeded, statuses, text};
 use kxed::plugins::notify::NotifyStore;
+use kxed::plugins::seaorm::sea_orm_migration::MigrationTrait;
+use kxed::plugins::settings::SettingsPlugin;
 use kxed::serde_json::Value;
 
 const ORDER_LINES: &str = "m20261022_000001_order_lines";
@@ -20,9 +22,8 @@ fn migrations(listed: &Value) -> Vec<String> {
         .collect()
 }
 
-/// notify 迁移最近执行的在前，与 `migrate down` 的回滚顺序一致。
-fn notify_newest_first() -> Vec<String> {
-    let migrations = NotifyStore::migrations();
+/// plugin 自带的迁移最近执行的在前，与 `migrate down` 的回滚顺序一致。
+fn newest_first(migrations: Vec<Box<dyn MigrationTrait>>) -> Vec<String> {
     let names = migrations
         .iter()
         .map(|migration| migration.name().to_owned());
@@ -33,8 +34,9 @@ fn notify_newest_first() -> Vec<String> {
 fn migrations_roll_back_newest_first_and_apply_again() {
     let directory = seeded();
     let run = |args: &[&str]| app(directory.path(), args, "");
-    let notify = notify_newest_first();
-    let total = OWN + notify.len();
+    let notify = newest_first(NotifyStore::migrations());
+    let settings = newest_first(SettingsPlugin::migrations());
+    let total = OWN + notify.len() + settings.len();
     // 回滚是破坏性命令：没有终端时不带 --force 不执行。
     refused(&run(&["migrate", "down"]), 64, "--force");
     let applied = statuses(directory.path());
@@ -50,7 +52,7 @@ fn migrations_roll_back_newest_first_and_apply_again() {
     assert_eq!(statuses(directory.path()), after_two);
     json(&run(&["fly", "user", "show", "alice", "--json"]));
 
-    // 其余按逆序回滚：先删两批索引，用户名规整不改动，再删 `disabled` 列与五张账户表，最后删 notify 的表。
+    // 其余按逆序回滚：先删设置表，再删两批索引，用户名规整不改动，再删 `disabled` 列与五张账户表，最后删 notify 的表。
     let steps = total.to_string();
     let down = [
         "migrate",
@@ -61,9 +63,9 @@ fn migrations_roll_back_newest_first_and_apply_again() {
         "--json",
     ];
     let rest = json(&run(&down));
-    let mut expected: Vec<String> = [LOOKUPS, INDEXES, USERNAMES, DISABLED_COLUMN, ACCOUNT_TABLES]
-        .map(str::to_owned)
-        .to_vec();
+    let mut expected = settings;
+    expected
+        .extend([LOOKUPS, INDEXES, USERNAMES, DISABLED_COLUMN, ACCOUNT_TABLES].map(str::to_owned));
     expected.extend(notify);
     assert_eq!(migrations(&rest), expected);
     let after_all = statuses(directory.path());

@@ -49,7 +49,7 @@
 | --- | --- | --- | --- |
 | [livecell-foundation](livecell-foundation/README.md) | 单进程下的字段、校验、表格、详情、仪表盘、编辑器、交互组件、面板骨架与 Fly Resource 四页 | 18082 | `cargo test`；`cargo xtask gate --only browser-regression` |
 | [livecell-custom-field](livecell-custom-field/README.md) | 在应用自己的 crate 里用公开扩展点定义 SDUI 字段与主题槽位 | 18081 | `cargo test --locked -p kxed-example-livecell-custom-field` |
-| [fly-tenant](fly-tenant/README.md) | Fly 多租户后台：密码加 TOTP 登录、租户与行级授权的订单 CRUD、`fly` 账户运维命令 | 8080 | `cargo test`；`cargo xtask fly-cluster` |
+| [fly-tenant](fly-tenant/README.md) | Fly 多租户后台：密码加 TOTP 登录、租户与行级授权的订单 CRUD、只给运维的订单设置页、`fly` 账户运维命令 | 8080 | `cargo test`；`cargo xtask fly-cluster`；`cargo xtask gate --only browser-regression` |
 
 ## 多进程
 

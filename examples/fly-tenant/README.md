@@ -10,14 +10,18 @@
 - 订单下的订单明细是 `RelationPages` 加 `HasMany` 的一对多关联页，见 [Fly 合同的关联 CRUD 页面](../../docs/FLY.md#关联-crud-页面)
 - 内置成员页（租户 admin 管本租户成员）与用户管理页（只给单独的运维租户 ops 里的 operator），见 [Fly 合同的内置成员页与用户管理页](../../docs/FLY.md#内置成员页与用户管理页)
 - `en` 与 `zh-CN` 两种界面语言，资源名、列名、字段说明与失败文案都随页面语言切换，见 [Fly 合同的界面语言](../../docs/FLY.md#界面语言)
+- 运行期设置：`SettingsPlugin` 存一组订单开票规则，运维在 Fly 设置页 `SettingsPage` 里修改，见 [settings README 的 Fly 设置页](../../plugins/settings/README.md#fly-设置页)
 - 同一份代码跑多个进程，登录态与数据经共享库在进程之间共享
 
 一个真实 `kxed::App` 组装以下插件：
 
 - `SecurityPlugin`
 - `SeaOrmPlugin::new()`（按 `database.url` 建连接池，`.migrate` 登记迁移，负责 readiness 探测与停机关池）
+- `SettingsPlugin`（设置组整组带版本存进业务库的 `kxed_settings`）
+- `NotifyPlugin`（顶栏通知中心读的站内信）
 - `FlyAccountPlugin::seaorm`（在 `SeaOrmPlugin` 的库上建账户 service，内含 `SessionPlugin` 与带 session 的 `AuthPlugin`，应用不再单独注册这两个）
 - `LivecellPlugin`
+- 应用自己的 `OpsPanel`（`src/ops.rs`，在账户 plugin 之后注册根路径的运维 Panel）
 
 `N=1` 与 `N>1` 使用同一份代码，只有配置不同。
 
@@ -92,7 +96,12 @@ target/debug/kxed-example-fly-tenant fly user disable bob
 
 侧栏另有「成员」与「用户」两项。业务租户的角色写在 `src/roles.rs`：`admin` 管成员，`member` 不管，页面上按语言显示 `src/i18n` 目录里的「管理员」「成员」（英文 Administrator、Member）。alice 与 carol 是各自租户的 admin，在「成员」里列出本租户成员、按用户名加入已有账户、从这两个角色里选角色、改角色与移出，租户里最后一个 admin 不会被降级或移出；bob 与 dave 是 member，导航里看不到这一项，直接打开 `/t/acme/members` 得到无权页。「用户」（`/t/ops/users`）只给运维租户 ops 的 operator，也就是 olivia（她只属于 ops，登录后直接进入这个租户）：开户、开通租户并指定它的第一个 admin、按用户名开头搜索、停用与启用、重置密码、重置两步验证与删除，这些操作对账户的全部租户生效，所以 acme 与 globex 的 admin 都看不到它；停用、重置与删除要在弹窗里输入 olivia 自己的密码。`operator` 不在 `src/roles.rs` 的角色里，业务租户的 admin 在成员页授予不了它；写进去或同名时 `config check` 与启动都报错。运维租户不承载业务数据：订单只对 `src/roles.rs` 里的 `admin` 与 `member` 开放，olivia 登录后落在 `/t/ops/orders` 得到无权页，从侧栏进「用户」。谁都不能在这两页停用、重置、移出或降级自己。
 
-根路径 `/` 是另一个 Panel「运维」（`src/tenants.rs`），它只有一项「租户」：全部租户的 ID 与名称，只读，只给当前租户是 ops 的 operator。olivia 打开 `/` 看到 acme、globex 与 ops 三行；业务租户的账户打开 `/` 得到 403 无权页，这张列表就在根路径，没有「返回上一级」，结果页的出口是「返回账户页」（en `Return to your account`），整页跳到 `/account/profile`。
+根路径 `/` 是另一个 Panel「运维」（`src/ops.rs`），只给当前租户是 ops 的 operator，有两项：
+
+- 「租户」（`src/tenants.rs`）：全部租户的 ID 与名称，只读。olivia 打开 `/` 看到 acme、globex 与 ops 三行；业务租户的账户打开 `/` 得到 403 无权页，这张列表就在根路径，没有「返回上一级」，结果页的出口是「返回账户页」（en `Return to your account`），整页跳到 `/account/profile`。
+- 「Order settings」（`/settings/orders`）：`src/settings.rs` 的 `OrderSettings` 是一组 `#[derive(SettingsGroup)]` 声明的开票规则，发票号前缀与付款期限天数是必填的文本框与整数框，逾期费率是可以留空的数字框，金额是否含税是开关；没有保存过时显示 `Default` 的值（`INV`、30 天、不收逾期费、含税）。示例自身不开票，开票等业务代码用 `ctx.settings::<OrderSettings>()` 读取这组值。页面是 `SettingsPage<OrderSettings>`，每次打开读取当前值与版本，保存以这个版本为条件：别人在此期间保存过时，提交区上方提示冲突并给出「Reload」，重新加载后在对方的值上修改。权限按 `with_operators` 登记的运维范围判定，保存前重读角色；业务租户的账户在导航里也看得到这一项，打开得到 403 无权页。标题、字段名与说明取 derive 上写的英文，不随页面语言切换。
+
+`SettingsPage` 构造时要应用的 `AppCtx`，账户 plugin 的 `with_panels` 回调拿不到 AppState，所以运维 Panel 不写在回调里，由 `OpsPanel` 在 start 时从 AppState 取账户句柄、连接池与 `LivecellRuntime` 注册；它声明依赖 `FlyDatabaseAccountPlugin` 与 `SettingsPlugin`，启动排在两者之后。
 
 页面之外另有一个 JSON 接口 `POST /api/t/{tenant}/invite`（`src/invite.rs`），请求体 `{"username": "carol", "role": "member"}`：handler 用参数 `RequestViewer` 取登录者，经 `admin_of`（`actor_of` 取调用者再交给 `admin_for`）按成员页同一组上限加入成员。未登录 401；别的用户体系、不是这个租户的 admin，或凭据是 abilities 不含 `*` 的 token 时是 403 `fly_account_denied`；成功 204。
 
@@ -133,7 +142,7 @@ alice 与 dave 用手动运行第一行存下的 `SEED_PASSWORD` 登录，不再
 
 账户由 `FlyAccountPlugin::seaorm`（`kxed` 的 `livecell-fly-seaorm` feature）一个入口接好，它在 start 时构造框架的参考实现 `SeaOrmAccountService`。密码哈希、三维登录限流、TOTP 密钥加密与恢复码的规则见 [`docs/FLY.md`](../../docs/FLY.md#参考实现-seaormaccountservice)。示例只做三件事：
 
-- 注册 `SeaOrmPlugin::new().migrate::<Migrator>(lock)`：它按 `database.url` 建连接池，按 `database.health_check_*` 探测，业务池占满时用复查池确认数据库仍能应答，连续失败达到阈值时 `/readyz` 返回 503，停机时按关停预算关池。`src/db/` 的 `Migrator` 先列 `NotifyStore::migrations()` 的站内信表，再列 `SeaOrmAccountService::migrations()` 的账户表，最后是订单表与订单明细表，服务进程启动时由 `SeaOrmPlugin` 在迁移锁下执行，规则见 [SeaORM plugin 的业务表迁移](../../plugins/seaorm/README.md#业务表迁移)。
+- 注册 `SeaOrmPlugin::new().migrate::<Migrator>(lock)`：它按 `database.url` 建连接池，按 `database.health_check_*` 探测，业务池占满时用复查池确认数据库仍能应答，连续失败达到阈值时 `/readyz` 返回 503，停机时按关停预算关池。`src/db/` 的 `Migrator` 先列 `NotifyStore::migrations()` 的站内信表，再列 `SeaOrmAccountService::migrations()` 的账户表与 `SettingsPlugin::migrations()` 的设置表，最后是订单表与订单明细表，服务进程启动时由 `SeaOrmPlugin` 在迁移锁下执行，规则见 [SeaORM plugin 的业务表迁移](../../plugins/seaorm/README.md#业务表迁移)。
 - `DemoSeeder` 用管理面写入种子租户、账户与成员关系，dave 的 TOTP 种子经 `import_totp` 导入。
 - 订单的 `Scope` 每次经 `FlyAccounts::member_role_of` 重新读取成员角色，调用者的账户 id 经 `FlyAccounts::actor_of` 取得，两者都只认账户所属 guard 的 viewer。
 
@@ -178,8 +187,10 @@ SQLite 只适合同一台机器上的多个进程。跨机器部署时把 `seaor
 - `src/main.rs`：Panel 文案目录、插件组装与 Panel 注册。全部 plugin 直接注册，`config check` 预检判定它们的实例级配置（上传上限、语言清单、CSP、TOTP 加密密钥）。`FlyAccountPlugin::seaorm` 同时承担 Session、Auth 与成员角色授权，审计 id 类型取 `audit.actor_id_type`；订单 Resource 要连上库才能构造，所以写在它的 `with_panels` 回调里，回调在 start 时拿到账户句柄与连接池，经 `LivecellRuntime` 句柄注册 Panel。`routes` 这类离线命令不执行 start，所以列出 `/account/*` 账户路由而不列出 Panel 页面。`auth.default_policy` 保持默认的要求登录，`/account` 下的账户路由由 `FlyAccountPlugin` 逐条登记为匿名路径，`config/auth.toml` 只把自助注册 `/api/signup` 登记为匿名，Panel 与其余新增路由（包括挂在 `/account` 下的）都要求登录。应用新增的 handler 里写 `ctx.require_role("admin").await?`，判的就是当前租户的成员角色。
 - `src/login.rs`：JSON 两步登录的两条路由，经 `ctx.fly_two_factor()?` 做密码一步与 TOTP 一步，验过签发 bearer token。
 - `src/home.rs`：首页的 `DashboardContract` 与一块 `DashboardWidget`，`load` 经 `Orders::summary` 按可信 viewer 取出类型化的读数（`Data` 是 `Summary` 加列表地址），`build` 用它同步组装 `StatWidget`。
-- `src/db/`：`Migrator` 与迁移锁，notify 的三张表最前，账户表在订单表之前，订单明细表最后。
+- `src/db/`：`Migrator` 与迁移锁，notify 的三张表最前，账户表与设置表在订单表之前，订单明细表最后。
 - `src/roles.rs`：业务租户的 `TenantRoles` 与运维角色名，成员页与用户管理页按它们判定。
+- `src/ops.rs`：应用 plugin `OpsPanel`，在 start 时注册根路径的运维 Panel，`role_of` 经 `FlyAccounts::member_role_of` 读调用者的角色交给设置页。
+- `src/settings.rs`：`#[derive(SettingsGroup)]` 声明的订单开票规则 `OrderSettings`，字段上的 `label` 与 `help` 是设置页的标签与说明。
 - `src/tenants.rs`：根路径运维 Panel 的租户目录，`routes()` 返回 `ResourceRoutes::new("/")`，`access` 每次经 `FlyAccounts::member_role_of` 重读角色，只有 ops 的 operator 放行列表。
 - `src/seed.rs`：`DemoSeeder`，写入种子租户、账户与成员关系，再给每个账户写一条欢迎站内信；`ctx.fly_accounts()?.admin()?` 取得 `FlyAdmin`，它的方法直接返回带状态码的 `AppErr`，应用自己的账户命令照这个写法逐步 `?`。
 - `tests/commands/`：`migrate`（含 `migrate down`）、`db seed` 与 `fly` 命令的进程级用例，包括内存库上的拒绝、没有种子密码与没带 `--force` 时的 `db seed`。
@@ -193,9 +204,10 @@ SQLite 只适合同一台机器上的多个进程。跨机器部署时把 `seaor
 ```bash
 cargo test --locked -p kxed-example-fly-tenant
 cargo xtask fly-cluster
+cargo xtask browser-regression
 ```
 
-第一条含 `tests/commands/` 的进程级命令用例，以及需要本机 Chrome 的 `src/tests/browser.rs`：没有 Chrome 时这条用例 panic 而不跳过，Chrome 不在默认位置时用 `KXED_BROWSER_CHROME` 指定，查找顺序见 [Livecell 的浏览器测试驱动](../../docs/LIVECELL.md#浏览器测试驱动)。第二条用多个真实进程覆盖登录、TOTP、CRUD、行级授权、跨节点转发与 WebSocket 重挂，以及 SIGSTOP、SIGKILL 下的幂等，判据见 [RELIABILITY 的 C3](../../docs/RELIABILITY.md#c3-fly-多租户后台)；子命令与输出见 [xtask README 的 fly-cluster](../../tools/xtask/README.md#fly-cluster)。
+第一条含 `tests/commands/` 的进程级命令用例，以及需要本机 Chrome 的 `src/tests/browser.rs`：没有 Chrome 时这条用例 panic 而不跳过，Chrome 不在默认位置时用 `KXED_BROWSER_CHROME` 指定，查找顺序见 [Livecell 的浏览器测试驱动](../../docs/LIVECELL.md#浏览器测试驱动)。第二条用多个真实进程覆盖登录、TOTP、CRUD、行级授权、跨节点转发与 WebSocket 重挂，以及 SIGSTOP、SIGKILL 下的幂等，判据见 [RELIABILITY 的 C3](../../docs/RELIABILITY.md#c3-fly-多租户后台)；子命令与输出见 [xtask README 的 fly-cluster](../../tools/xtask/README.md#fly-cluster)。第三条迁移、写种子并启动本示例，再用真实 Chrome 跑 `plugins/livecell/engine/e2e/` 下以 `fly-` 开头的用例与 `dashboard-loading.test.mjs`；订单设置页的保存与读回、版本冲突提示、非运维的 403 与 1440、375 宽下的布局在 `fly-settings.test.mjs`。
 
 ## 相关教程
 
