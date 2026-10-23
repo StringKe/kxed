@@ -72,7 +72,8 @@ pub mod cache {
 pub mod features {
     pub use kxed_plugin_features::{
         require_feature, AppCtxFeatures, FeatureRollout, Features, FeaturesConfig, FeaturesError,
-        FeaturesPlugin, RequireFeature, RequireFeatureService, MAX_SCOPE_BYTES,
+        FeaturesPlugin, RequireFeature, RequireFeatureService, FEATURES_TABLE,
+        MAX_FEATURE_NAME_BYTES, MAX_OVERRIDES, MAX_SCOPE_BYTES,
     };
 }
 
@@ -333,18 +334,16 @@ pub mod seaorm {
     #[cfg_attr(docsrs, doc(cfg(feature = "testing")))]
     pub use kxed_plugin_seaorm::testing;
     pub use kxed_plugin_seaorm::{
-        audit, bound_release, close_budget, dialect, fence, sea_orm, tenant, AppCtxDatabase,
-        AsConnection, DatabaseCapability, DatabaseConfig, DatabaseConnection, ErrorCause, Found,
-        FoundWithTrashed, PaginateJson, RouteBinding, SeaOrmPlugin, Seed, Seeder, Seeders,
-        SlowStatementLevel, SqlDialect, SqliteJournalMode,
+        audit, bound_release, close_budget, dialect, fence, lock_version, sea_orm, tenant,
+        transaction, AppCtxDatabase, AsConnection, DatabaseCapability, DatabaseConfig,
+        DatabaseConnection, ErrorCause, Found, FoundWithTrashed, NamedConnections, PaginateJson,
+        RouteBinding, SeaOrmPlugin, Seed, Seeder, Seeders, SlowStatementLevel, SqlDialect,
+        SqliteJournalMode, DATABASE_CONNECTION_MISSING,
     };
     #[cfg(feature = "seaorm-migration")]
     #[cfg_attr(docsrs, doc(cfg(feature = "seaorm-migration")))]
     pub use kxed_plugin_seaorm::{
         down_serialized, migrate_serialized, MigrationLock, MigrationState, RollbackError,
         SeaOrmMigrations, SerializedMigration,
-    };
-    pub use kxed_plugin_seaorm::{
-        lock_version, transaction, NamedConnections, DATABASE_CONNECTION_MISSING,
     };
 }
