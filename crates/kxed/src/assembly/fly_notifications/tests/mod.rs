@@ -11,6 +11,8 @@ use kxed_plugin_notify::DatabaseNotification;
 use serde_json::json;
 use std::time::SystemTime;
 
+mod lifecycle;
+
 fn stored(name: &str, body: serde_json::Value) -> DatabaseNotification {
     let row = json!({
         "id": "0199c2f0a1b27c3e",
