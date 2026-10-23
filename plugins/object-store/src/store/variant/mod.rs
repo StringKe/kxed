@@ -107,7 +107,7 @@ impl ObjectStoreClient {
             .pixels
             .min(u64::from(spec.width) * u64::from(spec.height))
             * 4;
-        let needed = bytes.len() as u64 + probe.decoded_bytes + 3 * output;
+        let needed = bytes.len() as u64 + 2 * probe.decoded_bytes + 3 * output;
         self.read_budget
             .grow(&mut held, needed, self.timeout)
             .await?;

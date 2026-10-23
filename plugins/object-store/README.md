@@ -280,7 +280,7 @@ async fn avatar_thumbnail(ctx: AppCtx, headers: HeaderMap) -> Result<axum::respo
 | 原图单边 | 16384 像素 |
 | 原图像素数 | 4000 万（按头部声明的宽高计算，压缩比极高的小文件也展不开） |
 
-原图字节、解码后的像素缓冲与缩略图占[读缓冲额度](#分段读写)：先按原图大小取额度再读出，读完头部后再补到原图、像素缓冲与三倍缩略图的合计，同样以整个额度为上限，`timeout` 内等不到返回 `Busy`。头部探测与解码编码都在 blocking 线程上进行，各受一次 `timeout`；超时后调用方得到 `TimedOut`，blocking 线程仍把这次解码做完，占的额度随之归还，耗时由像素上限封顶。原图不存在时 `?` 转成 404 `object_store_not_found`；原图不是支持的格式、解码失败或超过上限时返回 `ObjectStoreError::InvalidImage`，响应 422 `object_store_invalid_image`，不写变体。
+原图字节、解码后的像素缓冲与缩略图占[读缓冲额度](#分段读写)：先按原图大小取额度再读出，读完头部后再补到原图、两倍像素缓冲（EXIF 方向为旋转 90° 或 270° 时转正要另建一份整图）与三倍缩略图的合计，同样以整个额度为上限，`timeout` 内等不到返回 `Busy`。头部探测与解码编码都在 blocking 线程上进行，各受一次 `timeout`；超时后调用方得到 `TimedOut`，blocking 线程仍把这次解码做完，占的额度随之归还，耗时由像素上限封顶。原图不存在时 `?` 转成 404 `object_store_not_found`；原图不是支持的格式、解码失败或超过上限时返回 `ObjectStoreError::InvalidImage`，响应 422 `object_store_invalid_image`，不写变体。
 
 大图或高并发的场景把 `variant` 放进上传之后提交的 Task 里预先生成，页面只读变体 key。
 
