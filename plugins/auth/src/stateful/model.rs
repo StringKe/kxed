@@ -199,6 +199,7 @@ pub struct StoredAuthSession {
 impl StoredAuthSession {
     /// SQL 存储 `body` 列的解码：超过 32768 字节、不是会话记录、与所在行的 id 或 principal 不符都是记录损坏。
     /// 记录体里有 token 摘要与主体信息，报错只写损坏的类别，不输出内容。
+    #[cfg(any(feature = "storage-sql", feature = "fuzz"))]
     pub(crate) fn decode_body(body: &str, id: &str) -> Result<Self, AuthError> {
         let corrupt =
             |reason: &str| AuthError::unavailable_detailed(UnavailableCause::StoreCorrupt, reason);
