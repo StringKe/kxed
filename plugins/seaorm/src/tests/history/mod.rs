@@ -23,6 +23,10 @@ mod doc {
         pub body: String,
         #[audit(redact)]
         pub secret: String,
+        #[sea_orm(column_type = "Text")]
+        pub phone: crate::Encrypted<String>,
+        #[sea_orm(column_type = "Text", nullable)]
+        pub backup_phone: Option<crate::Encrypted<String>>,
     }
 
     #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]
@@ -42,6 +46,10 @@ mod plain {
         pub title: String,
         pub body: String,
         pub secret: String,
+        #[sea_orm(column_type = "Text")]
+        pub phone: crate::Encrypted<String>,
+        #[sea_orm(column_type = "Text", nullable)]
+        pub backup_phone: Option<crate::Encrypted<String>>,
     }
 
     #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]
@@ -63,8 +71,13 @@ fn history_declarations_reach_the_audited_impl() {
     assert_eq!(declared, [true, true, false]);
     assert!(matches!(
         <doc::Entity as Audited>::REDACTED,
-        [doc::Column::Secret]
+        [
+            doc::Column::Secret,
+            doc::Column::Phone,
+            doc::Column::BackupPhone
+        ]
     ));
+    assert!(<plain::Entity as Audited>::REDACTED.is_empty());
     assert!(matches!(
         <ledger::Entity as Audited>::REDACTED,
         [ledger::Column::AccountNumber]
@@ -83,9 +96,10 @@ async fn create(db: &DatabaseConnection) {
     let mut docs = Table::create();
     docs.table(DOCS)
         .col(ColumnDef::new("id").big_integer().not_null().primary_key());
-    for name in ["title", "body", "secret"] {
+    for name in ["title", "body", "secret", "phone"] {
         docs.col(ColumnDef::new(name).string_len(64).not_null());
     }
+    docs.col(ColumnDef::new("backup_phone").string_len(64).null());
     for column in audit::columns(dialect, ActorIdKind::BigInt) {
         docs.col(column);
     }
@@ -111,9 +125,16 @@ async fn seed(db: &DatabaseConnection, id: i64) -> doc::Model {
         title: Set("draft".to_owned()),
         body: Set("body".to_owned()),
         secret: Set("s1".to_owned()),
+        phone: Set(sealed("sealed-c1")),
+        backup_phone: Set(None),
         ..Default::default()
     };
     within_actor(editor("41"), draft.insert(db)).await.unwrap()
+}
+
+/// 历史只经 `Value` 看到列里的密文，用任意文本代替真实密文即可。
+fn sealed(token: &str) -> crate::Encrypted<String> {
+    sea_orm::sea_query::ValueType::try_from(sea_orm::Value::from(token)).unwrap()
 }
 
 async fn update_records_changed_columns_only(db: &DatabaseConnection) {
@@ -131,6 +152,8 @@ async fn update_records_changed_columns_only(db: &DatabaseConnection) {
         .unwrap();
     let mut rotated = renamed.into_active_model();
     rotated.secret = Set("s2".to_owned());
+    rotated.phone = Set(sealed("sealed-c2"));
+    rotated.backup_phone = Set(Some(sealed("sealed-c3")));
     within_actor(editor("43"), rotated.update(db))
         .await
         .unwrap();
@@ -144,9 +167,10 @@ async fn update_records_changed_columns_only(db: &DatabaseConnection) {
     );
     assert_eq!(
         newest.changes,
-        json!({"before": {}, "after": {}, "redacted": ["secret"]})
+        json!({"before": {}, "after": {}, "redacted": ["secret", "phone", "backup_phone"]})
     );
-    assert!(!newest.changes.to_string().contains("s2"));
+    let written = newest.changes.to_string();
+    assert!(!written.contains("s2") && !written.contains("sealed-c"));
     assert_eq!(
         (
             oldest.kind.as_str(),
@@ -199,7 +223,10 @@ async fn deletes_record_the_row_before_it_goes(db: &DatabaseConnection) {
     assert_eq!(actions, ["force_delete", "restore", "delete"]);
     let row = json!({"id": 3, "title": "draft", "body": "body"});
     assert_eq!(entries[2].changes["before"], row);
-    assert_eq!(entries[2].changes["redacted"], json!(["secret"]));
+    assert_eq!(
+        entries[2].changes["redacted"],
+        json!(["secret", "phone", "backup_phone"])
+    );
     assert_eq!(entries[2].actor_id.as_deref(), Some("44"));
     assert_eq!(entries[1].changes["before"], json!({}));
     assert_eq!(entries[0].changes["before"], row);

@@ -84,7 +84,7 @@ pub trait Audited: EntityTrait {
     const COLUMNS: AuditColumns<Self::Column>;
     /// `#[audit(history)]`：update 与删除写 `kxed_audit_log`。
     const HISTORY: bool = false;
-    /// `#[audit(redact)]` 标记的列，历史里只记列名。
+    /// `#[audit(redact)]` 标记的列与 `Encrypted<T>`、`Option<Encrypted<T>>` 列，历史里只记列名。
     const REDACTED: &'static [Self::Column] = &[];
     /// 同时写了 `#[tenant]` 时的租户列，历史行据此记下所属租户。
     #[doc(hidden)]

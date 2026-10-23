@@ -17,7 +17,7 @@ const PAGE_ROWS: u64 = 500;
     owners = [SeaOrmPlugin],
     destructive,
     about = "Re-encrypt an Encrypted column under the current app.key after a key rotation",
-    long_about = "Run it after every process has restarted with the new app.key and still has the old key in app.previous_keys. Values only an old key can open are decrypted and sealed again under the current key with the same purpose; each write only lands when the row still holds the value that was read, and running it again rewrites nothing. Once it reports unreadable 0, no value in the column depends on the old key and the old key can be removed. The purpose defaults to <ENTITY>.<COLUMN>; pass --purpose when the column was sealed under another name."
+    long_about = "Run it after every process has restarted with the new app.key and still has the old key in app.previous_keys. Values only an old key can open are decrypted and sealed again under the current key with the same purpose; each write only lands when the row still holds the value that was read, and running it again rewrites nothing. Once it reports unreadable 0, no value in the column depends on the old key and the old key can be removed; the #[audit(history)] change log keeps only the name of an Encrypted column, so it holds no sealed value to rewrite. The purpose defaults to <ENTITY>.<COLUMN>; pass --purpose when the column was sealed under another name."
 )]
 pub struct DbRekey {
     #[arg(value_name = "ENTITY", help = "Table that holds the column")]

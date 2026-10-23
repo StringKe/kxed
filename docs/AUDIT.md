@@ -98,7 +98,7 @@ kxed 的业务表与框架内部表使用同一组审计列，记录每行由谁
 | `actor_type`、`actor_id` | 写入时的 `current_actor()`，没有 id 的操作者 `actor_id` 是空串，读回为 `None` |
 | `created_at` | 应用时钟，与审计列同一精度 |
 
-`update` 只记赋了新值且与旧行不同的业务列，九个审计列不进 `changes`，没有业务列变化的 update 不写行。`delete` 与 `force_delete` 在 `before` 里记删除前的整行业务列，`restore` 的 `changes` 为空。字段上写 `#[audit(redact)]` 的列只在 `redacted` 里出现列名，前后值都不落库，口令哈希、证件号这类列用它。
+`update` 只记赋了新值且与旧行不同的业务列，九个审计列不进 `changes`，没有业务列变化的 update 不写行。`delete` 与 `force_delete` 在 `before` 里记删除前的整行业务列，`restore` 的 `changes` 为空。字段上写 `#[audit(redact)]` 的列只在 `redacted` 里出现列名，前后值都不落库，口令哈希、证件号这类列用它。字段类型是 `Encrypted<T>` 或 `Option<Encrypted<T>>` 的加密列不用写，同样只记列名：历史里的密文只有写入时的 key 解得开，`db rekey` 不改写历史，删掉旧 key 后就再也读不出。宏按字段类型名识别，经类型别名声明的加密列要写 `#[audit(redact)]`。
 
 读旧行、写日志与业务语句在同一个事务里：传连接池时开一个事务，传事务（`ctx.transaction(..)` 的 `txn`）时开 savepoint。语句失败时日志一起回滚，例如租户 B 拿 A 的主键 `update` 得到 404、`update_checked` 版本冲突得到 409，都不留行；外层事务回滚时日志同样不留。这一点对 `model.update(db)`、`model.save(db)`（宏生成的同名固有方法）、`#[tenant]` 的 `update`、`save`、`update_checked`、`tenant::update_in`、`lock_version::update_checked` 与 `soft_delete`、`restore`、`force_delete` 成立。
 

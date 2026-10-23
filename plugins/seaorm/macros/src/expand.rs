@@ -53,9 +53,9 @@ pub(crate) fn audit(
             "#[audit(history)] writes its log in the generated ActiveModelBehavior; remove `behavior = false`",
         ));
     }
-    if let (None, Some(first)) = (arguments.history, redacted.first()) {
+    if let (None, Some(first)) = (arguments.history, redacted.marked) {
         return Err(syn::Error::new(
-            first.span(),
+            first,
             "#[audit(redact)] marks a column of the change history; add `history` to #[audit(..)]",
         ));
     }
@@ -71,7 +71,7 @@ pub(crate) fn audit(
     let history = arguments.history.is_some();
     let (recorded, recorded_impl) = match history {
         true => {
-            let generated = history::tokens(&audit, &redacted, tenant);
+            let generated = history::tokens(&audit, &redacted.columns, tenant);
             (Some(generated.consts), Some(generated.items))
         }
         false => (None, None),
