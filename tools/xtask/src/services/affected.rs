@@ -81,7 +81,15 @@ pub(super) const TRIGGERS: &[(&str, &[&str])] = &[
             FRED,
         ],
     ),
-    ("task-kv", &[TASK, FRED, "crates/smoke/"]),
+    (
+        "task-kv",
+        &[
+            TASK,
+            FRED,
+            "crates/smoke/",
+            "crates/kxed/src/app/cli/builtin/maintenance.rs",
+        ],
+    ),
     (
         "cache",
         &[

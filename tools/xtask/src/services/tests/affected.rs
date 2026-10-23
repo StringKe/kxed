@@ -81,6 +81,16 @@ fn markdown_selects_nothing_and_shared_paths_select_every_round() {
     );
 }
 
+/// task-kv 里 kxed-smoke 的 `control::redis_` 用例经应用的 `down`、`up` 命令写维护状态。
+#[test]
+fn the_maintenance_commands_select_the_task_kv_round() {
+    assert_eq!(
+        names(&["crates/kxed/src/app/cli/builtin/maintenance.rs"]),
+        ["resident-sql", "plugin-stack", "task-kv"]
+    );
+    assert!(!names(&["crates/kxed/src/app/cli/builtin/routes.rs"]).contains(&"task-kv"));
+}
+
 #[test]
 fn affected_rounds_follow_the_chosen_backends_or_their_first_one() {
     let found = affected(&["capabilities/task/src/storage/redis/mod.rs"]);
