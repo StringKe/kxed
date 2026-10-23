@@ -96,6 +96,9 @@ impl TaskStore for FaultStore {
                     .push(tokio::time::Instant::now());
                 let delay = self.delay_claim_reply_ms.swap(0, Ordering::AcqRel);
                 tokio::time::sleep(Duration::from_millis(delay)).await;
+                while self.hold_claim_reply.load(Ordering::Acquire) {
+                    tokio::time::sleep(Duration::from_millis(5)).await;
+                }
             }
             // 领到部分租约后的续领失败：已领到的照常返回，并带出打断它的错误。
             if !claimed.tasks.is_empty() && self.interrupt_claims.swap(false, Ordering::AcqRel) {

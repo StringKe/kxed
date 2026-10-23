@@ -52,6 +52,7 @@ async fn result_and_drain_wait_for_database_confirmation_while_renewing_the_leas
         .await
         .unwrap();
     until(|| store.finish_calls.load(Ordering::Acquire) > 0).await;
+    let renewed = store.confirmed_renewals.load(Ordering::Acquire);
     assert_eq!(task.status().await.unwrap(), TaskStatus::Running);
     assert!(
         tokio::time::timeout(Duration::from_millis(50), task.outcome())
@@ -62,12 +63,14 @@ async fn result_and_drain_wait_for_database_confirmation_while_renewing_the_leas
         host.service.drain_for(Duration::from_millis(50)).await,
         Err(TaskControlError::Timeout)
     );
-    tokio::time::sleep(Duration::from_millis(1800)).await;
+    // 续租间隔是租期的三分之一：存储确认了三次续租，原租期已过而记录仍归本机。
+    until(|| store.confirmed_renewals.load(Ordering::Acquire) >= renewed + 3).await;
+    let failed_finish = "kxed_task_storage_error_total{operation=\"finish\"} 0\n";
+    until(|| !host.service.render_metrics().contains(failed_finish)).await;
     assert_eq!(task.status().await.unwrap(), TaskStatus::Running);
     store.block_finish.store(false, Ordering::Release);
     let metrics = host.service.render_metrics();
     assert!(metrics.contains("kxed_task_storage_error_total{operation=\"finish\"}"));
-    assert!(!metrics.contains("kxed_task_storage_error_total{operation=\"finish\"} 0\n"));
     assert_eq!(
         tokio::time::timeout(EVENT_LIMIT, settled(&task))
             .await

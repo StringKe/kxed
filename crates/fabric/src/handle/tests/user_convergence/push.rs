@@ -48,8 +48,7 @@ async fn convergence_push_succeeds_once_when_a_non_owner_is_busy() {
     assert_eq!(source.outbound_credit(blocked.local_id()), 0);
 
     assert_eq!(push(&source, "busy-stranger").await, Ok(()));
-    wait_for_tells(&owner_handler, 1).await;
-    tokio::time::sleep(Duration::from_millis(20)).await;
+    delivered_before_reply(&source, &owner).await;
     assert_eq!(owner_handler.tells.load(Ordering::Relaxed), 1);
 
     blocked.pause_all_peers(false);

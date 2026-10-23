@@ -1,6 +1,6 @@
 use super::super::service_support::{settings, settled, until, Host, Probe, STORAGE_SETTLE};
 use super::super::support::{retry_checkpoint, retrying, DatabaseFixture};
-use super::FaultStore;
+use super::{untimed_host, FaultStore};
 use kxed_task::storage::TaskStore;
 use kxed_task::{TaskId, TaskOutcome, TaskSettings, TaskStatus};
 use std::sync::atomic::Ordering;
@@ -14,7 +14,7 @@ fn probe() -> Probe {
     }
 }
 
-/// 领取次数用例要求单次存储往返留在 control_timeout 内；负载下真实库往返超过 400ms 时按合同交还重领，计数会多一次。
+/// 放弃 begin 的时刻由租期决定，交还前的写回又要留在 control_timeout 内；真实库往返超过 1500ms 时按合同交还重领，计数会多一次。
 fn loaded_settings() -> TaskSettings {
     let mut settings = settings();
     settings.storage_lease_duration = Duration::from_millis(4500);
@@ -27,7 +27,7 @@ async fn transient_begin_failures_are_retried_inside_the_lease_without_a_reclaim
     let fixture = DatabaseFixture::new().await;
     let store = FaultStore::new(fixture.store.clone());
     store.fail_checkpoints.store(3, Ordering::Release);
-    let host = Host::with_settings(store.clone(), 1, loaded_settings()).await;
+    let host = untimed_host(store.clone()).await;
     let task = host.service.submit(probe()).max_result(128).await.unwrap();
     let outcome = tokio::time::timeout(STORAGE_SETTLE, settled(&task))
         .await
@@ -154,11 +154,10 @@ async fn a_begin_that_stays_unavailable_does_not_reclaim_in_a_hot_loop() {
     let fixture = DatabaseFixture::new().await;
     let store = FaultStore::new(fixture.store.clone());
     store.fail_checkpoints.store(usize::MAX, Ordering::Release);
-    let host = Host::with_settings(store.clone(), 1, loaded_settings()).await;
+    let host = untimed_host(store.clone()).await;
     let task = host.service.submit(probe()).max_result(128).await.unwrap();
-    until(|| store.claimed.load(Ordering::Acquire) >= 1).await;
-    // 租期 4500ms，存储退避 20ms：修复前每次 begin 失败都立即释放并重领。
-    tokio::time::sleep(Duration::from_millis(2500)).await;
+    // 热循环下每次 begin 失败都释放并重领：失败次数到 8 时领取次数仍为 1，才说明失败留在租期内重试。
+    until(|| usize::MAX - store.fail_checkpoints.load(Ordering::Acquire) >= 8).await;
     assert_eq!(store.claimed.load(Ordering::Acquire), 1);
     assert!(host.state.attempts.lock().unwrap().is_empty());
     store.fail_checkpoints.store(0, Ordering::Release);

@@ -1,12 +1,30 @@
 use crate::{
     AuthMetrics, AuthPrincipal, AuthStore, LoginOptions, SqlAuthStore, StatefulAuthConfig,
 };
+use kxed_core::testing::EVENT_LIMIT;
 use kxed_core::ExposeSecret;
 use sea_orm::{ConnectOptions, ConnectionTrait, Database, TransactionTrait};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, UNIX_EPOCH};
 
 const REFUSE_RENEWAL: &str = "CREATE TRIGGER kxed_test_refuse_renewal BEFORE UPDATE OF last_seen_at ON kxed_auth_records BEGIN SELECT RAISE(ABORT, 'renewal refused'); END";
+
+/// 活动时间按秒记录，同一秒内的认证不续期；等应用时钟走过 `seen` 这一秒。
+async fn past_second(seen: i64) {
+    let now = || {
+        kxed_core::clock::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_secs() as i64
+    };
+    tokio::time::timeout(EVENT_LIMIT, async {
+        while now() <= seen {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("the app clock did not leave the issuing second");
+}
 
 /// 读取已确认记录有效后，续期写入失败只丢这一次活动时间并计数，认证照常成功。
 #[tokio::test]
@@ -36,7 +54,7 @@ async fn a_failed_renewal_after_a_valid_read_still_authenticates() {
     assert_eq!(record.info.last_seen_at, issued_at);
     assert!(AuthMetrics::renew_failure_total() > before);
 
-    tokio::time::sleep(Duration::from_millis(1_100)).await;
+    past_second(issued_at).await;
     let before = AuthMetrics::renew_failure_total();
     let identity = auth
         .authenticate_token(token.token.expose_secret())
@@ -111,6 +129,8 @@ async fn stalled_renewals_leave_pool_connections_for_reads() {
     std::fs::remove_file(path).unwrap();
 }
 
+const OPERATION: Duration = Duration::from_secs(1);
+
 /// 读取等连接耗掉大半个 `operation_timeout` 后，续期只用剩余期限，卡住的写入不能把已确认的认证拖成 503。
 #[tokio::test]
 async fn a_slow_read_shrinks_the_renewal_budget_to_the_operation_deadline() {
@@ -129,7 +149,7 @@ async fn a_slow_read_shrinks_the_renewal_budget_to_the_operation_deadline() {
             .unwrap(),
     );
     let config = StatefulAuthConfig {
-        operation_timeout: Duration::from_secs(1),
+        operation_timeout: OPERATION,
         ..StatefulAuthConfig::default()
     };
     let auth = super::sessions(store, config);
@@ -137,11 +157,12 @@ async fn a_slow_read_shrinks_the_renewal_budget_to_the_operation_deadline() {
         .issue_token(AuthPrincipal::new("alice"), LoginOptions::default())
         .await
         .unwrap();
-    tokio::time::sleep(Duration::from_millis(1_100)).await;
+    past_second(token.session.last_seen_at).await;
     let mut writer = ConnectOptions::new(url);
     writer.max_connections(1).sqlx_logging(false);
     let writer = Database::connect(writer).await.unwrap();
     writer.execute_unprepared("BEGIN IMMEDIATE").await.unwrap();
+    // 读取须超过 operation_timeout 减去 500ms 的续期预算才区分得出按整份预算续期，又须在 operation_timeout 内完成。
     let held = database.begin().await.unwrap();
     let holder = tokio::spawn(async move {
         tokio::time::sleep(Duration::from_millis(700)).await;

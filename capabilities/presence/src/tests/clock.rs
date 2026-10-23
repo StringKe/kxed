@@ -90,14 +90,6 @@ async fn a_peer_cannot_push_the_presence_clock_beyond_the_admitted_lead() {
 
 const DAYS_2: u64 = 48 * 60 * 60 * 1_000;
 
-fn metric(presence: &PresenceRuntime, series: &str) -> u64 {
-    presence
-        .render_metrics()
-        .lines()
-        .find_map(|line| line.strip_prefix(series)?.strip_prefix(' ')?.parse().ok())
-        .unwrap_or_else(|| panic!("missing series {series}"))
-}
-
 async fn eventually(what: &str, mut ready: impl FnMut() -> bool) {
     tokio::time::timeout(EVENT_LIMIT, async {
         while !ready() {
@@ -169,7 +161,8 @@ async fn a_corrected_wall_clock_recovers_without_a_restart() {
     b_fabric.shutdown().await;
 }
 
-/// 对端持续拒收时，整份快照不能每 250ms 重发一次：失败按对端指数退避，3 秒内最多重试 5 轮。
+/// 对端持续拒收时，整份快照不能每 250ms 重发一次：失败按对端指数退避，第 n 次失败后至少等 250ms×(2^(n-1)-1)。
+/// 观察到第 k 次失败时第 k+1 次尚未发生，第 k+1 到 k+5 次之间按退避至少隔 250ms×(1+3+7+15)，每 tick 重发只要 4 个 tick。
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_peer_that_keeps_refusing_snapshots_is_retried_with_backoff() {
     let (a_fabric, a_presence, b_fabric, b_presence) = pair(DAYS_2).await;
@@ -181,17 +174,27 @@ async fn a_peer_that_keeps_refusing_snapshots_is_retried_with_backoff() {
     };
     eventually("the owner never saw the refusal", || refused() > 0).await;
     let first = refused();
-    tokio::time::sleep(Duration::from_secs(3)).await;
-    let retried = refused() - first;
+    let observed = Instant::now();
+    eventually("the owner stopped retrying the refusing peer", || {
+        refused() >= first + 5
+    })
+    .await;
+    let spread = observed.elapsed();
 
     let _ = a_presence.shutdown().await;
     b_presence.shutdown().await.unwrap();
     a_fabric.shutdown().await;
     b_fabric.shutdown().await;
+    let every_tick = RECONCILE_INTERVAL * 4;
+    let backoff = RECONCILE_INTERVAL * (1 + 3 + 7 + 15);
     assert!(
-        (1..=5).contains(&retried),
-        "{retried} snapshot rounds were sent to a refusing peer in 3s"
+        spread >= geometric_midpoint(every_tick, backoff),
+        "five snapshot rounds were sent to a refusing peer within {spread:?}"
     );
 }
 
+use super::support::metric;
 use super::*;
+use crate::types::RECONCILE_INTERVAL;
+use kxed_core::testing::geometric_midpoint;
+use std::time::Instant;

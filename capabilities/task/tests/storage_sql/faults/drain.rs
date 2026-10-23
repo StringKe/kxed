@@ -1,5 +1,5 @@
 use super::claim_admission::SettledHints;
-use super::FaultStore;
+use super::{until_external_closed, untimed_settings, FaultStore, UNTESTED_DEADLINE};
 use crate::graph_service::support::{result, single_slot, Fold, Host};
 use crate::service_support::{settings, until, Probe, ProbeState};
 use crate::support::DatabaseFixture;
@@ -157,12 +157,8 @@ async fn a_retry_due_after_the_drain_window_is_released_when_the_drain_starts() 
 async fn a_graph_root_claimed_across_the_drain_start_is_handed_back() {
     let fixture = DatabaseFixture::new().await;
     let store = FaultStore::new(fixture.store.clone());
-    // 答复延迟短于 control_timeout：领取照常交给 dispatcher，而不是按超时放弃。
-    store.delay_claim_reply_ms.store(250, Ordering::Release);
-    let mut config = settings();
-    config.storage_lease_duration = Duration::from_millis(4500);
-    config.control_timeout = Some(Duration::from_millis(1500));
-    let first = Host::new(store.clone(), 1, config).await;
+    store.hold_claim_reply.store(true, Ordering::Release);
+    let first = Host::new(store.clone(), 1, untimed_settings()).await;
     let task = first
         .service
         .submit(Fold::new(1))
@@ -170,11 +166,13 @@ async fn a_graph_root_claimed_across_the_drain_start_is_handed_back() {
         .await
         .unwrap();
     until(|| store.claimed.load(Ordering::Acquire) >= 1).await;
-    first
-        .service
-        .drain_for(Duration::from_secs(3))
-        .await
-        .unwrap();
+    let draining = {
+        let service = first.service.clone();
+        tokio::spawn(async move { service.drain_for(UNTESTED_DEADLINE).await })
+    };
+    until_external_closed(&first.service).await;
+    store.hold_claim_reply.store(false, Ordering::Release);
+    draining.await.unwrap().unwrap();
     assert_eq!(first.stages.maps.load(Ordering::Acquire), 0);
     let record = fixture
         .store

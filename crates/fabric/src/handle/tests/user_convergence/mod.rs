@@ -2,6 +2,21 @@ use super::*;
 
 mod push;
 
+/// owner 按到达顺序先执行同一 session 上更早的 tell 才处理这次 ask：回复到达时，
+/// source 此前发往 owner 的投递都已落地，之后再断言计数不会漏掉迟到的重复投递。
+pub(super) async fn delivered_before_reply(source: &FabricHandle, owner: &FabricHandle) {
+    let marker = Bytes::from_static(b"marker");
+    let reply = source
+        .ask(
+            Dest::Node(owner.local_id()),
+            40,
+            marker.clone(),
+            kxed_core::testing::UNTESTED_DEADLINE,
+        )
+        .await;
+    assert_eq!(reply, Ok(marker));
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn empty_presence_uses_each_live_peer_once_during_convergence() {
     let owner_handler = CountingHandler::new();
@@ -67,8 +82,7 @@ async fn empty_presence_uses_each_live_peer_once_during_convergence() {
         ),
         Ok(())
     );
-    wait_for_tells(&owner_handler, 3).await;
-    tokio::time::sleep(Duration::from_millis(10)).await;
+    delivered_before_reply(&source, &owner).await;
     assert_eq!(owner_handler.tells.load(Ordering::Relaxed), 3);
     assert_eq!(local_attempts.load(Ordering::Relaxed), 2);
 

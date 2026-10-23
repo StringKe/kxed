@@ -1,6 +1,6 @@
 use super::super::service_support::{settings, until, Host, Probe, ProbeState};
 use super::super::support::{retry_checkpoint, retrying, DatabaseFixture};
-use super::FaultStore;
+use super::{until_external_closed, untimed_settings, FaultStore, UNTESTED_DEADLINE};
 use kxed_core::plugin::PluginManager;
 use kxed_task::storage::TaskStore;
 use kxed_task::{TaskPlugin, TaskService, TaskStatus};
@@ -202,13 +202,11 @@ async fn succeeded(store: &dyn TaskStore, id: kxed_task::TaskId) {
 #[tokio::test]
 async fn plugin_drain_keeps_a_window_when_the_release_reservation_exceeds_the_budget() {
     let fixture = DatabaseFixture::new().await;
-    let mut settings = settings();
-    // 预留取 control_timeout 加轮询间隔，被截到剩余窗口的一半（约 4s）；drain 仍有约 4s，远大于 300ms 后放行的 Task。
-    settings.control_timeout = Some(Duration::from_secs(10));
-    settings.storage_lease_duration = Duration::from_secs(30);
+    let settings = untimed_settings();
+    // 预留取 control_timeout 加轮询间隔，超过停机窗口的一半而被截到一半；drain 仍留有另一半窗口。
     let mut manager = PluginManager::new();
     manager.provide(ProbeState::new(1)).unwrap();
-    manager.set_shutdown_timeout(Duration::from_secs(8));
+    manager.set_shutdown_timeout(UNTESTED_DEADLINE * 4 / 3);
     manager
         .register(
             TaskPlugin::new(settings).with_storage(std::sync::Arc::new(fixture.store.clone())),
@@ -229,9 +227,9 @@ async fn plugin_drain_keeps_a_window_when_the_release_reservation_exceeds_the_bu
         .await
         .unwrap();
     until(|| !state.attempts.lock().unwrap().is_empty()).await;
-    let release = state.clone();
+    let (release, observed) = (state.clone(), service.clone());
     tokio::spawn(async move {
-        tokio::time::sleep(Duration::from_millis(300)).await;
+        until_external_closed(&observed).await;
         release.gate.add_permits(1);
     });
     manager

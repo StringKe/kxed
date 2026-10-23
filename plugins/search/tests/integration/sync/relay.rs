@@ -2,6 +2,7 @@ use crate::support::{until, until_async, EVENT_LIMIT};
 use crate::sync::engine::{BatchFault, FaultEngine};
 use crate::sync::support::{item, settings, Fixture, Item};
 use kxed_core::plugin::PluginStopSignal;
+use kxed_core::testing::UNTESTED_LEASE;
 use kxed_plugin_seaorm::sea_orm::{
     ActiveModelTrait, ActiveValue::Set, ConnectionTrait, Statement, TransactionTrait,
 };
@@ -162,9 +163,8 @@ pub async fn a_hung_engine_write_is_abandoned_at_the_round_deadline(fixture: &Fi
         (1, 1, 0)
     );
     assert_eq!(fixture.attempts().await, [1]);
-    // 放弃发生在租约到期之前：此刻接手者还领不到这一行，不用本机计时比较租期。
+    assert_eq!(fixture.held_by(relay.owner()).await, [true]);
     let rescuer = SyncRelay::new(fixture.handle(short), fixture.registry.clone());
-    assert_eq!(rescuer.run_once().await.unwrap().claimed, 0);
     let taken = take_over(&rescuer).await;
     assert_eq!((taken.claimed, taken.applied), (1, 1));
     assert_eq!(fixture.keys().await, ["1"]);
@@ -177,10 +177,16 @@ pub async fn a_timed_out_write_keeps_its_lease_through_stop(fixture: &Fixture) {
         lease: Duration::from_millis(2_000),
         ..settings()
     };
+    // 放弃之后循环一直退避到 stop，不会在租约到期后自己重领这一行。
+    let idle = SyncSettings {
+        poll_interval: UNTESTED_LEASE,
+        max_backoff: UNTESTED_LEASE,
+        ..short
+    };
     fixture.engine.fail_batches(BatchFault::Hang, 1);
     fixture.insert(1, "one").await;
     let relay = Arc::new(SyncRelay::new(
-        fixture.handle(short),
+        fixture.handle(idle),
         fixture.registry.clone(),
     ));
     let (signal, stop) = PluginStopSignal::new();
@@ -201,14 +207,14 @@ pub async fn a_timed_out_write_keeps_its_lease_through_stop(fixture: &Fixture) {
         .unwrap()
         .unwrap();
     assert_eq!(fixture.attempts().await, [1]);
+    assert_eq!(fixture.held_by(relay.owner()).await, [true]);
     let rescuer = SyncRelay::new(fixture.handle(short), fixture.registry.clone());
-    assert_eq!(rescuer.run_once().await.unwrap().claimed, 0);
     let taken = take_over(&rescuer).await;
     assert_eq!((taken.claimed, taken.applied), (1, 1));
     assert_eq!(fixture.keys().await, ["1"]);
 }
 
-/// 租约按数据库时钟到期，接手者轮询领取，不用本机 sleep 等租期。
+/// 租约按 outbox 记录的到期时刻失效，接手者轮询领取，不用本机 sleep 等租期。
 async fn take_over(rescuer: &SyncRelay<FaultEngine>) -> RelayReport {
     let mut taken = RelayReport::default();
     until_async("the rescuer to take the row over", async || {

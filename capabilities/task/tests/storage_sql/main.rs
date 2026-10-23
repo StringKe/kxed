@@ -46,6 +46,7 @@ mod queue_wait;
 mod queues;
 mod retry_release;
 mod routing;
+mod row_lock;
 mod scheduling;
 mod schema;
 mod server_clock;

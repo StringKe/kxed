@@ -168,7 +168,7 @@ async fn a_long_snapshot_round_does_not_hold_back_the_stale_route_sweep() {
     })
     .await
     .expect("Fabric pair did not converge");
-    tokio::time::sleep(Duration::from_millis(500)).await;
+    wait_initial_snapshots(&[&a_presence, &c_presence]).await;
     let initial_begins = c_mailbox.sync_begins();
 
     // 每次暂停都短于单帧 500ms 的 Busy 重试上限，A 不会把 C 踢出本轮，一轮因此持续数秒。
@@ -337,4 +337,5 @@ async fn mutations_newer_than_a_snapshot_do_not_void_it() {
     c_fabric.shutdown().await;
 }
 
+use super::support::wait_initial_snapshots;
 use super::*;

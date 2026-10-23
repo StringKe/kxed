@@ -159,12 +159,8 @@ async fn cross_instance_cancel_preserves_accepted_work_and_old_handles_cannot_ca
             || !right.state.attempts.lock().unwrap().is_empty()
     })
     .await;
+    // 已接纳的 occurrence 卡在 gate 上，取消计划若传到它，放行后的结局是 Cancelled 而不是下面断言的 Succeeded。
     assert_eq!(other.cancel().await.unwrap(), CronCancelOutcome::Cancelled);
-    assert!(
-        tokio::time::timeout(Duration::from_millis(50), accepted[0].handle().outcome())
-            .await
-            .is_err()
-    );
     let rebuilt = left
         .service
         .schedule_cron(

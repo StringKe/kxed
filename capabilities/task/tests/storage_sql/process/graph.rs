@@ -1,6 +1,6 @@
 use super::super::service_support::{settled, until};
 use super::super::support::DatabaseFixture;
-use super::graph_task::{Pause, ProcessFold};
+use super::graph_task::{Pause, ProcessFold, STAGE_PAUSE};
 use super::worker::{ProcessTask, Worker};
 use kxed_task::{TaskHandle, TaskOutcome, TaskService, TaskSettings};
 use std::collections::HashSet;
@@ -38,6 +38,7 @@ async fn recover(pause: Pause, signal: &str) {
     let mut first = Worker::start(&fixture, directory.path(), 1).await;
     let marker = format!("{}-paused:{}", pause.label(), task.id());
     until(|| first.log().contains(&marker)).await;
+    let paused_at = tokio::time::Instant::now();
     if signal == "-STOP" {
         first.pause(&fixture).await;
     } else {
@@ -81,8 +82,9 @@ async fn recover(pause: Pause, signal: &str) {
         assert!(second.log().contains(&format!("map:{}", task.id())));
     }
     if signal == "-STOP" {
-        first.signal("-CONT");
-        tokio::time::sleep(Duration::from_millis(700)).await;
+        // 业务 sleep 已到期后再恢复：恢复后的进程若还 poll 这一阶段，它必定写下 continued。
+        tokio::time::sleep_until(paused_at + STAGE_PAUSE).await;
+        first.resume().await;
         assert!(first.child.try_wait().unwrap().is_none());
     }
     assert!(

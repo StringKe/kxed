@@ -1,6 +1,7 @@
-use super::service_support::until;
-use super::support::DatabaseFixture;
-use kxed_task::{CancelOutcome, RetryPolicy, TaskFailure, TaskOutcome};
+use super::service_support::{until, UNTESTED_LEASE};
+use super::support::{DatabaseFixture, UNTESTED_DEADLINE};
+use kxed_core::testing::EVENT_LIMIT;
+use kxed_task::{CancelOutcome, RetryPolicy, TaskFailure, TaskOutcome, TaskSettings};
 use settle::settle_while_progressing;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
@@ -14,6 +15,14 @@ pub(super) mod settle;
 pub(super) use crate::storage_contract::graph_service_support as support;
 mod triggers;
 mod wake;
+
+/// 停机交还后由另一进程接手的用例不测期限：停机与读取都不能因满载下的单次存储往返超时而失败。
+fn untimed_single_slot() -> TaskSettings {
+    let mut settings = single_slot();
+    settings.storage_lease_duration = UNTESTED_LEASE;
+    settings.control_timeout = Some(UNTESTED_DEADLINE);
+    settings
+}
 
 #[tokio::test]
 async fn concurrent_graphs_make_progress_with_one_database_connection() {
@@ -31,8 +40,7 @@ async fn concurrent_graphs_make_progress_with_one_database_connection() {
     settings.map_per_root_in_flight = 4;
     // 被测约束：单连接上所有调用排队，控制期限必须低于连接池的 acquire 上限，自锁才会表现为控制期限超时而不是取连接超时。
     settings.control_timeout = Some(config.connect_timeout * 3 / 5);
-    let lease = settings.control_timeout() * 4;
-    settings.storage_lease_duration = lease;
+    settings.storage_lease_duration = UNTESTED_LEASE;
     settings.storage_poll_interval = Some(Duration::from_millis(1));
     let host = Host::new(Arc::new(store.clone()), 1, settings).await;
     let mut handles = Vec::new();
@@ -46,9 +54,9 @@ async fn concurrent_graphs_make_progress_with_one_database_connection() {
         );
     }
     // child 按随机 TaskId 跨图交错领取，每张图约在整批结束时才完成，总耗时取决于单连接吞吐而非合同。
-    // 合同是不死锁：每次存储调用受 control_timeout 约束且结尾断言存储错误为 0，停滞窗口取一个租期。
+    // 合同是不死锁：每次存储调用受 control_timeout 约束且结尾断言存储错误为 0，进度在 EVENT_LIMIT 内不动才算停滞。
     let (stages, children) = (host.stages.clone(), host.children.clone());
-    let outcomes = settle_while_progressing(&handles, lease, || {
+    let outcomes = settle_while_progressing(&handles, EVENT_LIMIT, || {
         [
             &stages.maps,
             &stages.emitted,
@@ -134,13 +142,18 @@ async fn one_execution_ready_and_result_slot_completes_map_and_map_reduce() {
 async fn mapper_replay_reuses_children_before_and_after_seal() {
     for pause in [Pause::Map, Pause::Sealed] {
         let fixture = DatabaseFixture::new().await;
-        let first = Host::new(Arc::new(fixture.store.clone()), 1, single_slot()).await;
+        let first = Host::new(Arc::new(fixture.store.clone()), 1, untimed_single_slot()).await;
         let mut task = Fold::new(3);
         task.pause = pause;
         let handle = first.service.submit(task).max_result(512).await.unwrap();
         until(|| first.stages.paused.load(Ordering::Acquire) == 1).await;
         first.service.shutdown().await.unwrap();
-        let second = Host::new(Arc::new(fixture.reconnect().await), 2, single_slot()).await;
+        let second = Host::new(
+            Arc::new(fixture.reconnect().await),
+            2,
+            untimed_single_slot(),
+        )
+        .await;
         let handle = second
             .service
             .lookup_task::<Fold>(handle.id())
@@ -173,8 +186,7 @@ async fn mapper_replay_reuses_children_before_and_after_seal() {
 async fn shutdown_releases_a_paused_root_for_immediate_handoff() {
     use kxed_task::storage::TaskStore;
     let fixture = DatabaseFixture::new().await;
-    let mut settings = single_slot();
-    settings.storage_lease_duration = Duration::from_secs(30);
+    let settings = untimed_single_slot();
     let first = Host::new(Arc::new(fixture.store.clone()), 1, settings.clone()).await;
     let mut task = Fold::new(3);
     task.pause = Pause::Map;
@@ -206,13 +218,18 @@ async fn shutdown_releases_a_paused_root_for_immediate_handoff() {
 #[tokio::test]
 async fn reducer_restart_restores_post_map_state_and_replays_already_read_children() {
     let fixture = DatabaseFixture::new().await;
-    let first = Host::new(Arc::new(fixture.store.clone()), 1, single_slot()).await;
+    let first = Host::new(Arc::new(fixture.store.clone()), 1, untimed_single_slot()).await;
     let mut task = Fold::new(3);
     task.pause = Pause::Reduce;
     let handle = first.service.submit(task).max_result(512).await.unwrap();
     until(|| first.stages.paused.load(Ordering::Acquire) == 1).await;
     first.service.shutdown().await.unwrap();
-    let second = Host::new(Arc::new(fixture.reconnect().await), 2, single_slot()).await;
+    let second = Host::new(
+        Arc::new(fixture.reconnect().await),
+        2,
+        untimed_single_slot(),
+    )
+    .await;
     let handle = second
         .service
         .lookup_task::<Fold>(handle.id())

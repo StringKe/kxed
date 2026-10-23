@@ -41,13 +41,21 @@ async fn late_join_and_missed_evict_converge_from_authoritative_snapshots() {
         Some(pushed)
     );
 
-    let sync_begins = c_mailbox.sync_begins();
+    // 周期外的全量只经 recovery 请求触发，bind 返回前已结算广播结局，不变即没有即时全量。
+    let resync_requests = || metric(&a_presence, "kxed_presence_resync_request_total");
+    let (recovery_before, resync_before) = (a_presence.recovery_revision(), resync_requests());
     let second_uid = Uid(Bytes::from_static(b"ordinary-mutation"));
     let second_connection = a_presence.conns.alloc();
     let (second_sender, _second_receiver) = mpsc::channel(1);
     a_presence
         .bind_user(second_uid.clone(), second_connection, second_sender)
         .expect("ordinary bind broadcast");
+    assert!(
+        a_presence.recovery_revision() == recovery_before
+            && !a_presence.recovery_requested_for(c_fabric.local_id())
+            && resync_requests() == resync_before,
+        "a successful mutation triggered an immediate full snapshot"
+    );
     tokio::time::timeout(EVENT_LIMIT, async {
         while c_fabric
             .presence()
@@ -59,12 +67,6 @@ async fn late_join_and_missed_evict_converge_from_authoritative_snapshots() {
     })
     .await
     .expect("ordinary bind event did not arrive");
-    tokio::time::sleep(Duration::from_millis(750)).await;
-    assert_eq!(
-        c_mailbox.sync_begins(),
-        sync_begins,
-        "a successful mutation triggered an immediate full snapshot"
-    );
     a_presence
         .unbind_user(&second_uid, second_connection)
         .expect("ordinary unbind broadcast");
@@ -196,7 +198,7 @@ async fn a_put_missed_by_one_of_two_peers_is_repaired_only_for_that_peer() {
     .expect("Fabric trio did not converge");
     let owner = a_fabric.local_id();
     // 初始快照完成后再对齐到 A->B 的下一轮周期全量，之后 5 秒内 B 只可能收到 recovery 快照。
-    tokio::time::sleep(Duration::from_millis(750)).await;
+    wait_initial_snapshots(&[&a_presence, &b_presence, &c_presence]).await;
     let b_begins = b_mailbox.align_to_next_sync_from(owner).await;
 
     c_fabric.pause_peer(owner, true);
@@ -268,7 +270,7 @@ async fn an_end_rejected_as_incomplete_is_resent_before_the_periodic_sync() {
     wait_pair_ready(&a_fabric, &c_fabric).await;
     let owner = a_fabric.local_id();
     // 等初始权威快照完成，之后 5 秒内只有 recovery 会再向 C 发快照。
-    tokio::time::sleep(Duration::from_millis(750)).await;
+    wait_initial_snapshots(&[&a_presence, &c_presence]).await;
 
     c_fabric.pause_peer(owner, true);
     let mut receivers = Vec::new();
@@ -300,4 +302,5 @@ async fn an_end_rejected_as_incomplete_is_resent_before_the_periodic_sync() {
     a_fabric.shutdown().await;
     c_fabric.shutdown().await;
 }
+use super::support::{metric, wait_initial_snapshots};
 use super::*;

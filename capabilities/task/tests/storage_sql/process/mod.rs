@@ -26,8 +26,11 @@ async fn fault_recovery(signal: &str) {
     .await
     .unwrap();
     producer.register_normal::<ProcessTask>().unwrap();
+    let delay = Duration::from_millis(500);
     let task = producer
-        .submit(ProcessTask { delay_ms: 500 })
+        .submit(ProcessTask {
+            delay_ms: delay.as_millis() as u64,
+        })
         .max_result(128)
         .after(Duration::from_millis(300))
         .await
@@ -35,6 +38,7 @@ async fn fault_recovery(signal: &str) {
     producer.shutdown().await.unwrap();
     let mut first = Worker::start(&fixture, directory.path(), 1).await;
     until(|| first.log().contains(&format!("started:{}", task.id()))).await;
+    let started_at = tokio::time::Instant::now();
     if signal == "-STOP" {
         first.pause(&fixture).await;
     } else {
@@ -48,8 +52,9 @@ async fn fault_recovery(signal: &str) {
     assert_eq!(outcome.as_ref(), &TaskOutcome::Succeeded(2));
     assert!(second.log().contains(&format!("finished:{}", task.id())));
     if signal == "-STOP" {
-        first.signal("-CONT");
-        tokio::time::sleep(Duration::from_millis(700)).await;
+        // 业务 sleep 已到期后再恢复：恢复后的进程若还 poll 被接管的 future，它必定写下 finished。
+        tokio::time::sleep_until(started_at + delay).await;
+        first.resume().await;
         assert!(first.child.try_wait().unwrap().is_none());
     }
     assert!(

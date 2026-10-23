@@ -6,6 +6,7 @@ use crate::{
     AuthError, AuthPrincipal, AuthSessions, LoginOptions, LoginPolicy, SqlAuthStore,
     StatefulAuthConfig,
 };
+use kxed_core::testing::STORAGE_SETTLE;
 use kxed_core::ExposeSecret;
 use sea_orm::DatabaseConnection;
 use std::sync::Arc;
@@ -62,6 +63,7 @@ async fn shared_database_tokens_are_issued_revoked_and_expired_across_connection
     );
     assert!(first.sessions("alice").await.unwrap().is_empty());
 
+    // 有效期按整秒计，2 秒让签发后的首次认证至少还有 1 秒余量；到期由轮询观察，不按本机 sleep 估计。
     let short = LoginOptions {
         lifetime_secs: Some(2),
         ..LoginOptions::default()
@@ -72,11 +74,13 @@ async fn shared_database_tokens_are_issued_revoked_and_expired_across_connection
         .unwrap();
     let expiring = expiring.token.expose_secret();
     assert!(second.authenticate_token(expiring).await.is_ok());
-    tokio::time::sleep(Duration::from_millis(3_100)).await;
-    assert_eq!(
-        second.authenticate_token(expiring).await.err(),
-        Some(AuthError::Unauthorized)
-    );
+    tokio::time::timeout(STORAGE_SETTLE, async {
+        while second.authenticate_token(expiring).await.err() != Some(AuthError::Unauthorized) {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    })
+    .await
+    .expect("the short token did not expire");
     assert!(second.sessions("bob").await.unwrap().is_empty());
     // 撤销的记录在保留期 0 下已直接删除，过期的记录留到清理；清理只作用于本 namespace。
     assert_eq!(first.prune(10_000).await.unwrap(), 1);

@@ -1,6 +1,7 @@
 use crate::support::until_async;
 use crate::sync::engine::{BatchFault, KeyFault};
 use crate::sync::support::{settings, Fixture, Item};
+use kxed_core::testing::UNTESTED_LEASE;
 use kxed_plugin_search::sync::{RelayReport, SyncRelay, SyncSettings, MAX_REPLAY_ROWS};
 use kxed_plugin_search::Searchable;
 use std::time::Duration;
@@ -21,30 +22,30 @@ async fn run_until(
     panic!("relay did not reach the expected state in {rounds} rounds");
 }
 
+/// 退避没有缩短的 API：一行用一小时退避证明退避中领不到，另一行用 1ms 退避证明到期后重试并送达。
 pub async fn retryable_outcomes_back_off_then_apply(fixture: &Fixture) {
-    let slow = SyncSettings {
-        poll_interval: Duration::from_millis(300),
-        max_backoff: Duration::from_secs(2),
+    let patient = SyncSettings {
+        poll_interval: UNTESTED_LEASE,
+        max_backoff: UNTESTED_LEASE,
         ..settings()
     };
-    let relay = SyncRelay::new(fixture.handle(slow), fixture.registry.clone());
-    fixture.engine.fail_key("1", KeyFault::Retryable, 2);
+    let waiting = SyncRelay::new(fixture.handle(patient), fixture.registry.clone());
+    fixture.engine.fail_key("1", KeyFault::Retryable, 1);
     fixture.insert(1, "one").await;
+    let first = waiting.run_once().await.unwrap();
+    assert_eq!((first.retried, first.applied), (1, 0));
+    let again = waiting.run_once().await.unwrap();
+    assert_eq!(again.claimed, 0, "the row must wait out its backoff");
 
+    let quick = SyncSettings {
+        poll_interval: Duration::from_millis(1),
+        ..settings()
+    };
+    let relay = SyncRelay::new(fixture.handle(quick), fixture.registry.clone());
+    fixture.engine.fail_key("2", KeyFault::Retryable, 2);
+    fixture.insert(2, "two").await;
     let first = relay.run_once().await.unwrap();
     assert_eq!((first.retried, first.applied), (1, 0));
-    let waiting = relay.run_once().await.unwrap();
-    assert_eq!(waiting.claimed, 0, "the row must wait out its backoff");
-    assert_eq!(
-        fixture
-            .search
-            .sync_status(Item::INDEX)
-            .await
-            .unwrap()
-            .pending,
-        1
-    );
-
     until_async("the backed-off row to be retried again", async || {
         relay.run_once().await.unwrap().retried == 1
     })
@@ -53,16 +54,9 @@ pub async fn retryable_outcomes_back_off_then_apply(fixture: &Fixture) {
         relay.run_once().await.unwrap().applied == 1
     })
     .await;
-    assert_eq!(fixture.keys().await, ["1"]);
-    assert_eq!(
-        fixture
-            .search
-            .sync_status(Item::INDEX)
-            .await
-            .unwrap()
-            .dead_letters,
-        0
-    );
+    assert_eq!(fixture.keys().await, ["2"]);
+    let status = fixture.search.sync_status(Item::INDEX).await.unwrap();
+    assert_eq!((status.pending, status.dead_letters), (1, 0));
 }
 
 pub async fn failures_move_to_dead_letter_and_replay(fixture: &Fixture) {

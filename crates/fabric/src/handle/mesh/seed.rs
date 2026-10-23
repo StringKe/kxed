@@ -60,6 +60,11 @@ pub(in crate::handle) async fn seed_refresh_loop<Lookup, LookupFuture>(
             _ = interval.tick() => {}
             _ = handle.inner.close_notify.notified() => return,
         }
+        #[cfg(test)]
+        handle
+            .inner
+            .seed_refresh_ticks
+            .fetch_add(1, Ordering::SeqCst);
         let members = handle.inner.members.load_full();
         let round: &[String] = if members.is_empty() {
             &seeds

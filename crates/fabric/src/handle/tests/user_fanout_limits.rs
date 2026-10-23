@@ -1,3 +1,4 @@
+use super::user_convergence::delivered_before_reply;
 use super::*;
 use crate::handle::delivery::user_fanout::{ACKED_IN_FLIGHT, FANOUT_BURST};
 
@@ -39,8 +40,7 @@ async fn an_offline_uid_cannot_fan_out_every_push() {
     for _ in 0..3 {
         assert_eq!(push(&offline), Err(Reject::Busy));
     }
-    wait_for_tells(&owner_handler, u64::from(FANOUT_BURST)).await;
-    tokio::time::sleep(Duration::from_millis(20)).await;
+    delivered_before_reply(&source, &owner).await;
     assert_eq!(
         owner_handler.tells.load(Ordering::Relaxed),
         u64::from(FANOUT_BURST)

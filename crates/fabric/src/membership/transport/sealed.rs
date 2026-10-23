@@ -194,7 +194,12 @@ impl Socket for SealedSocket {
                         .fetch_add(1, Ordering::Relaxed);
                     continue;
                 }
-                Err(Dropped::Foreign | Dropped::Forged | Dropped::Replayed) => continue,
+                Err(Dropped::Foreign) => {
+                    #[cfg(test)]
+                    self.counters.foreign.fetch_add(1, Ordering::Relaxed);
+                    continue;
+                }
+                Err(Dropped::Forged | Dropped::Replayed) => continue,
             };
             let pending = PendingDecode {
                 from_addr,

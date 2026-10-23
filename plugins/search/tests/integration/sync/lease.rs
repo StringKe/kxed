@@ -1,8 +1,11 @@
-use crate::sync::engine::{BatchFault, KeyFault};
+use crate::support::{until, until_async};
+use crate::sync::engine::{BatchFault, FaultEngine, KeyFault};
+use crate::sync::metrics::sample;
 use crate::sync::support::{settings, Fixture, Item};
 use kxed_plugin_seaorm::sea_orm::{sqlx, ConnectionTrait, Statement, TransactionTrait};
 use kxed_plugin_search::sync::{SyncRelay, SyncSettings, OUTBOX_TABLE};
 use kxed_plugin_search::{SearchError, Searchable};
+use metrics_exporter_prometheus::PrometheusBuilder;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -96,17 +99,27 @@ pub async fn a_blocked_claim_is_bounded_by_the_lease(fixture: &Fixture) {
     let bound = kxed_core::testing::geometric_midpoint(short.lease, crate::support::EVENT_LIMIT);
     assert!(started.elapsed() < bound, "{:?}", started.elapsed());
     blocker.rollback().await.unwrap();
+    delivered(fixture, &relay).await;
+}
 
-    tokio::time::sleep(Duration::from_millis(1_100)).await;
-    let taken = relay.drain_for(Duration::from_secs(5)).await.unwrap();
-    assert_eq!(taken.applied, 1);
-    assert_eq!(fixture.keys().await, ["1"]);
+/// 行要等 outbox 记录的租约或退避到期才能重领，轮询而不按本机 sleep 等到期。
+async fn delivered(fixture: &Fixture, relay: &SyncRelay<FaultEngine>) {
+    until_async("the row to be delivered", async || {
+        relay.run_once().await.unwrap();
+        fixture.keys().await == ["1"]
+    })
+    .await;
+    let status = fixture.search.sync_status(Item::INDEX).await.unwrap();
+    assert_eq!((status.pending, status.dead_letters), (0, 0));
 }
 
 /// 回表遇到真实的 `SQLITE_BUSY` 时按不可达退避、退还本次领取，不把锁竞争算作变更的失败。
-/// 持锁窗口落在回表等锁（1s）之后、结算等锁（再 1s）之内：回表失败，结算拿到锁。只在 SQLite 上成立。
+/// 回表等锁 1s 失败后 relay 先计 `outcome="unavailable"` 再结算，见到计数才放锁，结算在它的 1s 等锁内拿到锁。只在 SQLite 上成立。
 #[tokio::test]
 async fn a_busy_hydrate_does_not_consume_attempts() {
+    let recorder = PrometheusBuilder::new().build_recorder();
+    let handle = recorder.handle();
+    let _guard = ::metrics::set_default_local_recorder(&recorder);
     let fixture = crate::sync::support::sqlite_rollback_journal().await;
     fixture.insert(1, "one").await;
     fixture.engine.pause_next_ensure();
@@ -121,7 +134,11 @@ async fn a_busy_hydrate_does_not_consume_attempts() {
     fixture.engine.paused().await;
     let mut holder = fixture.lock_exclusively().await;
     fixture.engine.resume();
-    tokio::time::sleep(Duration::from_millis(1_500)).await;
+    let unavailable = "index=\"sync_items\",outcome=\"unavailable\"";
+    until("the hydrate to fail on the held lock", || {
+        sample(&handle, "kxed_search_sync_operations_total", unavailable) == Some(1.0)
+    })
+    .await;
     sqlx::query("ROLLBACK").execute(&mut holder).await.unwrap();
     let report = round.await.unwrap().unwrap();
     assert_eq!(
@@ -140,9 +157,5 @@ async fn a_busy_hydrate_does_not_consume_attempts() {
         .map(|row| row.try_get_by_index::<i32>(0).unwrap())
         .collect();
     assert_eq!(attempts, [0]);
-
-    tokio::time::sleep(Duration::from_millis(100)).await;
-    let taken = relay.drain_for(Duration::from_secs(5)).await.unwrap();
-    assert_eq!(taken.applied, 1);
-    assert_eq!(fixture.keys().await, ["1"]);
+    delivered(&fixture, &relay).await;
 }

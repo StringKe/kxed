@@ -112,6 +112,11 @@ impl AuthSessions {
             .map_or(0, |cookie| cookie.retries.0.available_permits())
     }
 
+    #[cfg(test)]
+    pub(crate) fn stop_token(&self) -> Option<kxed_core::plugin::PluginStopToken> {
+        self.cookie.as_ref().map(|cookie| cookie.tasks.stop_token())
+    }
+
     async fn revoke_stranded(&self, guard: &Stranded, previous: &str) -> bool {
         let Ok(now) = now() else {
             return false;

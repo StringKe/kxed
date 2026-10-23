@@ -100,8 +100,10 @@ impl MapReduceTask for ProcessFold {
     }
 }
 
+pub(super) const STAGE_PAUSE: Duration = Duration::from_secs(2);
+
 async fn pause(state: &HostState, pause: Pause, id: kxed_task::TaskId) {
     append(&state.log, &format!("{}-paused:{id}", pause.label()));
-    tokio::time::sleep(Duration::from_secs(2)).await;
+    tokio::time::sleep(STAGE_PAUSE).await;
     append(&state.log, &format!("{}-continued:{id}", pause.label()));
 }

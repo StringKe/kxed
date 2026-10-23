@@ -49,7 +49,6 @@ async fn an_unknown_admission_that_never_committed_releases_its_watch_after_a_le
     store.drop_admission.store(true, Ordering::Release);
     let mut config = settings();
     config.result_items = 1;
-    let lease = config.storage_lease_duration;
     let host = Host::with_settings(store.clone(), 1, config).await;
     let token = CancellationToken::new();
     let submit = |token: CancellationToken| {
@@ -71,12 +70,21 @@ async fn an_unknown_admission_that_never_committed_releases_its_watch_after_a_le
         submit(CancellationToken::new()).await.unwrap_err(),
         TaskSubmitError::AdmissionTimeout
     );
-    tokio::time::sleep(lease + Duration::from_millis(500)).await;
+    // 监听在一个租期后退出，退出的唯一公开结果是归还唯一的结果槽位：新提交被接纳时它的查询已全部结束。
+    tokio::time::timeout(EVENT_LIMIT, async {
+        loop {
+            match submit(CancellationToken::new()).await {
+                Ok(_) => return,
+                Err(TaskSubmitError::AdmissionTimeout) => {}
+                Err(error) => panic!("{error}"),
+            }
+        }
+    })
+    .await
+    .expect("the unknown admission never released its result slot");
     let inspected = store.inspections.lock().unwrap()[&id];
-    tokio::time::sleep(Duration::from_millis(300)).await;
-    assert_eq!(store.inspections.lock().unwrap()[&id], inspected);
-    submit(CancellationToken::new()).await.unwrap();
     host.service.shutdown().await.unwrap();
+    assert_eq!(store.inspections.lock().unwrap()[&id], inspected);
 }
 
 /// 已确认的关联监听不按 poll interval 逐条查询记录，token 触发仍立即提交取消。

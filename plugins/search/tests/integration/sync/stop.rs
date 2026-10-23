@@ -1,6 +1,7 @@
 use crate::sync::engine::BatchFault;
 use crate::sync::support::{settings, Fixture};
 use kxed_core::plugin::PluginStopSignal;
+use kxed_core::testing::UNTESTED_LEASE;
 use kxed_plugin_seaorm::sea_orm::{ConnectionTrait, Statement, TransactionTrait};
 use kxed_plugin_search::sync::{SyncRelay, SyncSettings, OUTBOX_TABLE};
 use std::sync::Arc;
@@ -8,9 +9,11 @@ use std::time::{Duration, Instant};
 
 /// 空闲的托管循环先收到 stop、drain 随后才调用 `stop_by`：交还租约以发布的 `release` 为界，不按四分之一租约。
 pub async fn an_idle_relay_surrenders_by_a_release_published_after_stop(fixture: &Fixture) {
+    // 第一轮在本轮截止放弃卡住的写入后，循环一直退避到 stop，不再开始新的一轮。
     let idle = SyncSettings {
         lease: Duration::from_secs(4),
-        poll_interval: Duration::from_secs(10),
+        poll_interval: UNTESTED_LEASE,
+        max_backoff: UNTESTED_LEASE,
         ..settings()
     };
     fixture.engine.fail_batches(BatchFault::Hang, 1);
@@ -21,7 +24,10 @@ pub async fn an_idle_relay_surrenders_by_a_release_published_after_stop(fixture:
     ));
     let (signal, stop) = PluginStopSignal::new();
     let task = tokio::spawn(relay.clone().run(stop));
-    tokio::time::sleep(Duration::from_millis(3_300)).await;
+    crate::support::until("the round deadline to abandon the hung write", || {
+        fixture.engine.abandoned_hangs() == 1
+    })
+    .await;
     assert!(!task.is_finished());
 
     let blocker = fixture.db.begin().await.unwrap();

@@ -1,3 +1,4 @@
+use crate::support::{until, until_async};
 use crate::sync::engine::{BatchFault, FaultEngine};
 use crate::sync::support::{settings, Fixture, Item};
 use kxed_core::plugin::PluginStopSignal;
@@ -29,13 +30,22 @@ async fn attempts(fixture: &Fixture) -> Vec<i32> {
         .collect()
 }
 
-async fn taken_after_the_lease(fixture: &Fixture, rescuer: &SyncRelay<FaultEngine>) {
-    tokio::time::sleep(LEASE).await;
-    let taken = rescuer.run_once().await.unwrap();
-    assert_eq!((taken.claimed, taken.applied), (1, 1));
-    assert_eq!(fixture.keys().await, ["1"]);
+/// 租约按 outbox 记录的到期时刻失效，接手者轮询领取，不用本机 sleep 等租期。
+async fn taken_after_the_lease(fixture: &Fixture, rescuer: &SyncRelay<FaultEngine>, keys: &[&str]) {
+    until_async("the rescuer to write every row", async || {
+        rescuer.run_once().await.unwrap();
+        fixture.keys().await == keys
+    })
+    .await;
     let status = fixture.search.sync_status(Item::INDEX).await.unwrap();
     assert_eq!((status.pending, status.dead_letters), (0, 0));
+}
+
+async fn hung_in_engine(fixture: &Fixture) {
+    until("the write to enter the hanging engine", || {
+        fixture.engine.entered_hangs() == 1
+    })
+    .await;
 }
 
 /// 没有外部版本的引擎上，stop 宽限到期时仍在途的写入可能晚于接手者生效：这批行不交还、不退还尝试次数，租约到期后再被重领。
@@ -49,10 +59,7 @@ pub async fn an_unversioned_write_in_flight_keeps_its_lease_through_stop(fixture
     ));
     let (signal, stop) = PluginStopSignal::new();
     let task = tokio::spawn(relay.clone().run(stop));
-    crate::support::until("the managed loop to enter the hanging write", || {
-        fixture.engine.entered_hangs() == 1
-    })
-    .await;
+    hung_in_engine(fixture).await;
     let now = Instant::now();
     relay.stop_by(
         now + Duration::from_millis(100),
@@ -65,30 +72,29 @@ pub async fn an_unversioned_write_in_flight_keeps_its_lease_through_stop(fixture
         .unwrap()
         .unwrap();
     assert_eq!(attempts(fixture).await, [1]);
+    assert_eq!(fixture.held_by(relay.owner()).await, [true]);
     let rescuer = SyncRelay::new(fixture.handle(short()), fixture.registry.clone());
-    assert_eq!(
-        rescuer.run_once().await.unwrap().claimed,
-        0,
-        "the write is still in flight"
-    );
-    taken_after_the_lease(fixture, &rescuer).await;
+    taken_after_the_lease(fixture, &rescuer, &["1"]).await;
 }
 
 /// 手动推进的一轮在没有外部版本的引擎写入中途被调用方丢弃：在途的行同样保持租约，不在后台交还。
+/// 同一轮还没发出的第二行由后台交还退还，它的 attempts 归零即后台交还已经执行。
 pub async fn an_unversioned_write_in_flight_survives_a_cancelled_manual_round(fixture: &Fixture) {
     fixture.engine.without_external_versions();
+    fixture.engine.limit_batch_docs(1);
     fixture.engine.fail_batches(BatchFault::Hang, 1);
     fixture.insert(1, "one").await;
+    fixture.insert(2, "two").await;
     let relay = SyncRelay::new(fixture.handle(short()), fixture.registry.clone());
-    let cancelled = tokio::time::timeout(Duration::from_millis(150), relay.run_once()).await;
-    assert!(cancelled.is_err(), "the round hangs in the engine");
-    tokio::time::sleep(Duration::from_millis(200)).await;
-    assert_eq!(attempts(fixture).await, [1]);
+    tokio::select! {
+        _ = relay.run_once() => panic!("the round hangs in the engine"),
+        () = hung_in_engine(fixture) => {}
+    }
+    until_async("the unsent row to be surrendered", async || {
+        attempts(fixture).await == [1, 0]
+    })
+    .await;
+    assert_eq!(fixture.held_by(relay.owner()).await, [true, false]);
     let rescuer = SyncRelay::new(fixture.handle(short()), fixture.registry.clone());
-    assert_eq!(
-        rescuer.run_once().await.unwrap().claimed,
-        0,
-        "the write is still in flight"
-    );
-    taken_after_the_lease(fixture, &rescuer).await;
+    taken_after_the_lease(fixture, &rescuer, &["1", "2"]).await;
 }

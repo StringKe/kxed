@@ -1,7 +1,7 @@
 use super::super::cron_service::{every_second, wait_occurrences};
 use super::super::service_support::{settings, settled, until, Host, Probe, ProbeState};
 use super::super::support::DatabaseFixture;
-use super::FaultStore;
+use super::{untimed_host, FaultStore};
 use kxed_core::plugin::PluginManager;
 use kxed_task::{TaskControlError, TaskOutcome, TaskPlugin, TaskService, TaskSubmitError};
 use std::collections::BTreeMap;
@@ -51,18 +51,14 @@ fn probe(wait: bool) -> Probe {
     Probe { wait, failures: 0 }
 }
 
-/// dispatcher 因非暂时错误停止时放弃本机在途执行，并发交还它们的租约，其他进程不必等 30 秒租期。
+/// dispatcher 因非暂时错误停止时放弃本机在途执行，并发交还它们的租约，其他进程不必等租期到期。
 #[tokio::test]
 async fn a_stopped_dispatcher_releases_the_leases_of_its_running_tasks_concurrently() {
     use kxed_task::storage::TaskStore;
     let fixture = DatabaseFixture::new().await;
     let store = FaultStore::new(fixture.store.clone());
     store.slow_release_ms.store(200, Ordering::Release);
-    let mut config = settings();
-    config.storage_lease_duration = Duration::from_secs(30);
-    // 每次交还受 control_timeout 约束：400ms 减去人为的 200ms 延迟，在并行负载下的真实库上会超时而留下租约。
-    config.control_timeout = Some(config.storage_lease_duration / 3);
-    let host = Host::with_settings(store.clone(), 1, config).await;
+    let host = untimed_host(store.clone()).await;
     let mut tasks = Vec::new();
     for _ in 0..3 {
         tasks.push(

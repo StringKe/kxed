@@ -5,11 +5,17 @@ use std::pin::Pin;
 
 const HOLD: &[u8] = b"hold";
 
-/// payload 为 `hold` 的 ask 挂起不返回，其余立即回显。
-struct HoldingHandler(AtomicU64);
+/// payload 为 `hold` 的 ask 挂起不返回，其余立即回显；tell 只计数，用作同序标记。
+#[derive(Default)]
+struct HoldingHandler {
+    held: AtomicU64,
+    tells: AtomicU64,
+}
 
 impl MailboxHandler for HoldingHandler {
-    fn on_tell(&self, _envelope: Envelope) {}
+    fn on_tell(&self, _envelope: Envelope) {
+        self.tells.fetch_add(1, Ordering::AcqRel);
+    }
 
     fn on_ask(
         &self,
@@ -18,7 +24,7 @@ impl MailboxHandler for HoldingHandler {
         if envelope.payload.as_ref() != HOLD {
             return Box::pin(async move { Ok(envelope.payload) });
         }
-        self.0.fetch_add(1, Ordering::AcqRel);
+        self.held.fetch_add(1, Ordering::AcqRel);
         Box::pin(std::future::pending())
     }
 }
@@ -39,29 +45,58 @@ fn hold(caller: &FabricHandle, peer: NodeId, kind: u16, count: usize) {
     }
 }
 
-async fn settle_at(handler: &HoldingHandler, running: usize) {
+/// 已发出 `sent` 个 hold，断言恰好 `running` 个开始执行，其余停在额度上。
+async fn settle_at(
+    caller: &FabricHandle,
+    callee: &FabricHandle,
+    handler: &HoldingHandler,
+    sent: usize,
+    running: usize,
+) {
+    let in_flight = &callee.inner.metrics.remote_ask_in_flight;
+    let marks = handler.tells.load(Ordering::Acquire) + 1;
     tokio::time::timeout(EVENT_LIMIT, async {
-        while handler.0.load(Ordering::Acquire) < running as u64 {
+        while in_flight.load(Ordering::Acquire) != sent as u64 {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        // 全部 hold 已到达后再发标记：它排在队列末尾，执行到它时之前的 ask 都已取过额度。
+        let peer = callee.local_id();
+        assert_eq!(caller.tell(Dest::Node(peer), 40, Bytes::new()), Ok(()));
+        while handler.tells.load(Ordering::Acquire) < marks
+            || handler.held.load(Ordering::Acquire) < running as u64
+        {
             tokio::time::sleep(Duration::from_millis(5)).await;
         }
     })
     .await
-    .expect("held asks did not start");
-    tokio::time::sleep(Duration::from_millis(100)).await;
-    assert_eq!(handler.0.load(Ordering::Acquire), running as u64);
+    .expect("held asks did not arrive and start");
+    let session = current_session(callee, caller.local_id()).expect("caller session");
+    assert_eq!(
+        session.idle_ask_handlers(),
+        SESSION_ASK_HANDLERS - running,
+        "an ask beyond its class share was admitted"
+    );
+    assert_eq!(handler.held.load(Ordering::Acquire), running as u64);
 }
 
 /// 一类挂起的 handler 只占满本类别额度，别的类别照常执行；多类别合计仍受每 session 总额度约束。
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_stalled_ask_class_leaves_room_for_other_classes() {
-    let handler = Arc::new(HoldingHandler(AtomicU64::new(0)));
+    let handler = Arc::new(HoldingHandler::default());
     let (caller, callee) = tcp_pair(CountingHandler::new(), handler.clone())
         .await
         .unwrap();
     let peer = callee.local_id();
 
     hold(&caller, peer, 40, SESSION_ASK_HANDLERS);
-    settle_at(&handler, SESSION_ASK_CLASS_HANDLERS).await;
+    settle_at(
+        &caller,
+        &callee,
+        &handler,
+        SESSION_ASK_HANDLERS,
+        SESSION_ASK_CLASS_HANDLERS,
+    )
+    .await;
     let reply = tokio::time::timeout(
         EVENT_LIMIT,
         caller.ask(
@@ -76,7 +111,14 @@ async fn a_stalled_ask_class_leaves_room_for_other_classes() {
     assert_eq!(reply, Ok(Bytes::from_static(b"go")));
 
     hold(&caller, peer, KIND_TASK_EXECUTE, SESSION_ASK_CLASS_HANDLERS);
-    settle_at(&handler, SESSION_ASK_HANDLERS).await;
+    settle_at(
+        &caller,
+        &callee,
+        &handler,
+        SESSION_ASK_HANDLERS + SESSION_ASK_CLASS_HANDLERS,
+        SESSION_ASK_HANDLERS,
+    )
+    .await;
 
     callee
         .shutdown_by(Instant::now() + Duration::from_millis(200))

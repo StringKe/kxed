@@ -135,8 +135,7 @@ async fn a_paused_remote_executor_cannot_resume_an_expired_coordinator_lease() {
         &TaskOutcome::Succeeded(3)
     );
     tokio::time::sleep(settings().storage_lease_duration).await;
-    remote.signal("-CONT");
-    tokio::time::sleep(Duration::from_millis(800)).await;
+    remote.resume().await;
     assert!(remote.child.try_wait().unwrap().is_none());
     assert!(!remote.log().contains("finished:"));
     assert!(recovered.log().contains(&format!("finished:{}", task.id())));

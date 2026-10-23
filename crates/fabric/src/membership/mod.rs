@@ -144,6 +144,11 @@ impl Membership {
         }
     }
 
+    #[cfg(test)]
+    pub(crate) fn foreign_datagrams(&self) -> u64 {
+        self.gossip_auth.foreign.load(Ordering::Relaxed)
+    }
+
     pub async fn set_kv(&self, key: &str, value: &str) {
         self.state.lock().await.self_node_state().set(key, value);
     }

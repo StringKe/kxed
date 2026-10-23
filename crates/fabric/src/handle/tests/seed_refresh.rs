@@ -158,6 +158,16 @@ async fn the_system_seed_lookup_resolves_a_literal_address() {
     );
 }
 
+async fn wait_for_seed_ticks(handle: &FabricHandle, ticks: u64) {
+    tokio::time::timeout(EVENT_LIMIT, async {
+        while handle.inner.seed_refresh_ticks.load(Ordering::SeqCst) < ticks {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .expect("the seed refresh loop stopped ticking");
+}
+
 /// 集群形成后 hostname seed 降到 60 秒一轮；继续按 gossip 节奏跑就是每个进程
 /// 对 seed 解析出的全部地址做 DNS 查询并发 Syn，负载随 N^2 增长。
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -181,9 +191,11 @@ async fn seed_refresh_stops_once_membership_has_a_peer() {
     })
     .await
     .expect("the seeded pair did not form membership");
-    tokio::time::sleep(Duration::from_millis(50)).await;
+    // 计数在读成员表之前加一：读数之后的下一轮必定看到已组建的成员，此前一轮的 lookup 也已计入。
+    let first_formed_tick = second.inner.seed_refresh_ticks.load(Ordering::SeqCst) + 1;
+    wait_for_seed_ticks(&second, first_formed_tick).await;
     let formed = attempts.load(Ordering::SeqCst);
-    tokio::time::sleep(Duration::from_millis(300)).await;
+    wait_for_seed_ticks(&second, first_formed_tick + 3).await;
     assert_eq!(
         attempts.load(Ordering::SeqCst),
         formed,
@@ -218,13 +230,17 @@ async fn an_isolated_process_sends_one_seed_syn_per_resolved_seed() {
     let attempts = Arc::new(AtomicUsize::new(0));
     let isolated = boot_with_counted_lookup("pods.invalid:7901", addresses, attempts.clone()).await;
     tokio::time::timeout(EVENT_LIMIT, async {
-        while attempts.load(Ordering::SeqCst) < 20 {
+        while attempts.load(Ordering::SeqCst) < 20
+            || received
+                .iter()
+                .any(|count| count.load(Ordering::SeqCst) == 0)
+        {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
     })
     .await
-    .expect("an isolated process stopped refreshing its seed");
-    tokio::time::sleep(Duration::from_millis(50)).await;
+    .expect("resolved seed addresses were not rotated across lookups");
+    // 每个 Syn 都出自更早的一次 lookup，所以先读 Syn 再读 lookup 次数，上界随时成立。
     let syns: Vec<usize> = received
         .iter()
         .map(|count| count.load(Ordering::SeqCst))
@@ -233,10 +249,6 @@ async fn an_isolated_process_sends_one_seed_syn_per_resolved_seed() {
     assert!(
         syns.iter().sum::<usize>() <= lookups,
         "{syns:?} Syn for {lookups} seed lookups"
-    );
-    assert!(
-        syns.iter().all(|count| *count > 0),
-        "resolved seed addresses were not rotated: {syns:?}"
     );
     isolated.shutdown().await;
 }

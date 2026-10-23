@@ -1,5 +1,5 @@
 use super::*;
-use crate::auth::{FabricKey, FabricKeyring};
+use crate::auth::{FabricKey, FabricKeyring, KeySlot};
 use kxed_core::SecretString;
 
 const ALPHA: &str = "cluster-secret-alpha-0123456789abcdef";
@@ -19,6 +19,11 @@ async fn wait_until(label: &str, condition: impl Fn() -> bool) {
     })
     .await
     .unwrap_or_else(|_| panic!("{label}"));
+}
+
+fn gossip_accepts(handle: &FabricHandle) -> u64 {
+    let keys = &handle.metrics().keys;
+    keys.gossip_accepts(KeySlot::Primary) + keys.gossip_accepts(KeySlot::Accept)
 }
 
 fn stranger_hello(node: u128) -> PeerHello {
@@ -132,11 +137,14 @@ async fn a_mismatched_or_missing_psk_node_never_joins_and_the_seed_counts_it() {
             .await
             .expect("joiner");
 
+        // 拒绝数与成员表出自同一份 membership 快照：多轮 gossip 都被拒且一个 datagram 都没接受，就无从学到成员。
         wait_until("the seed counts the mismatched gossip", || {
-            larger.metrics().gossip_auth_reject.load(Ordering::Relaxed) > 0
+            larger.metrics().gossip_auth_reject.load(Ordering::Relaxed) >= 3
         })
         .await;
-        tokio::time::sleep(Duration::from_secs(2)).await;
+        for node in [&smaller, &larger] {
+            assert_eq!(gossip_accepts(node), 0);
+        }
         assert_eq!(smaller.live_nodes(), vec![smaller.local_id()]);
         assert_eq!(larger.live_nodes(), vec![larger.local_id()]);
         assert_eq!(smaller.session_count(), 0);
@@ -180,7 +188,13 @@ async fn a_peer_without_the_psk_learns_no_member_state_from_gossip() {
     .await
     .expect("outsider gossip");
 
-    tokio::time::sleep(Duration::from_secs(2)).await;
+    // member 不认识 outsider，只有接受了它的报文才会回话；多轮报文都在封装层被丢弃，outsider 就无从学到状态。
+    let membership = member.inner.membership.lock().clone().expect("membership");
+    wait_until("the member drops the unsealed gossip", || {
+        membership.foreign_datagrams() >= 3
+    })
+    .await;
+    assert_eq!(membership.live_peers().gossip_accepts, [0, 0]);
     let known = outsider.chitchat().lock().await.node_states().len();
     assert_eq!(
         known, 1,

@@ -240,6 +240,29 @@ pub(super) async fn wait_pair_ready(a: &FabricHandle, b: &FabricHandle) {
     .expect("Fabric pair did not converge");
 }
 
+pub(super) fn metric(presence: &PresenceRuntime, series: &str) -> u64 {
+    presence
+        .render_metrics()
+        .lines()
+        .find_map(|line| line.strip_prefix(series)?.strip_prefix(' ')?.parse().ok())
+        .unwrap_or_else(|| panic!("missing series {series}"))
+}
+
+/// 每个 owner 都向其余节点各完成过一轮快照；启动期没有 mutation，完成计数不会混进 recovery 轮次。
+pub(super) async fn wait_initial_snapshots(presences: &[&Arc<PresenceRuntime>]) {
+    let peers = presences.len() as u64 - 1;
+    tokio::time::timeout(EVENT_LIMIT, async {
+        while presences
+            .iter()
+            .any(|presence| metric(presence, "kxed_presence_sync_complete_total") < peers)
+        {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("the initial snapshots never completed");
+}
+
 /// 增量投递与 reconcile tick 的修复必须早于周期全量才算成立，上界取两个周期的几何中点。
 pub(super) fn before_full_sync() -> Duration {
     kxed_core::testing::geometric_midpoint(

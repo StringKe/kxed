@@ -192,6 +192,22 @@ impl Fixture {
             .map(|row| row.try_get_by_index::<i32>(0).unwrap())
             .collect()
     }
+
+    /// outbox 每行是否仍由 `owner` 的某个令牌（`{owner}:{序号}`）持有，按序号排列；交还后为 false。
+    pub async fn held_by(&self, owner: &str) -> Vec<bool> {
+        let prefix = format!("{owner}:");
+        let backend = self.db.get_database_backend();
+        let sql = format!("SELECT lease_owner FROM {} ORDER BY id", sync::OUTBOX_TABLE);
+        let rows = self
+            .db
+            .query_all_raw(Statement::from_string(backend, sql))
+            .await
+            .unwrap();
+        rows.iter()
+            .map(|row| row.try_get_by_index::<Option<String>>(0).unwrap())
+            .map(|token| token.is_some_and(|token| token.starts_with(&prefix)))
+            .collect()
+    }
 }
 
 pub async fn sqlite() -> Fixture {

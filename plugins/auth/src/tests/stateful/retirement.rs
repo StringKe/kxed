@@ -6,10 +6,11 @@ use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 /// 改绑在途时调用方被丢弃、随后开始停机：drain 等改绑与删除旧 ID 做完才返回。
-#[tokio::test(start_paused = true)]
+#[tokio::test]
 async fn shutdown_waits_for_a_rebind_whose_caller_was_dropped() {
     let fixture = two_guards(super::harness()).await;
     let gate = fixture.user_gate.clone();
+    let stop = fixture.admin.stop_token().unwrap();
     let old = fixture.session.id().unwrap();
     let record = fixture
         .session
@@ -33,19 +34,27 @@ async fn shutdown_waits_for_a_rebind_whose_caller_was_dropped() {
     let _ = cycle.await;
 
     let mut running = fixture.running;
-    let stopping = tokio::spawn(async move { running.shutdown().await });
-    tokio::time::sleep(Duration::from_millis(500)).await;
-    assert!(
-        !stopping.is_finished(),
-        "shutdown returned while the rebind was still in flight"
-    );
+    let records = SessionRecords::new(fixture.cookies.clone());
+    let stopping = tokio::spawn(async move {
+        let stopped = running.shutdown().await;
+        // 返回那一刻旧 ID 已删除，才说明 drain 等到了改绑做完。
+        let retired = records.load(&old).await.unwrap().is_none();
+        (stopped, retired)
+    });
+    // 改绑停在闸门前，直到 auth 的 managed task 收到停止信号才放行。
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, stop.cancelled())
+        .await
+        .expect("shutdown did not reach the auth drain");
     gate.open.close();
-    stopping.await.unwrap().unwrap();
+    let (stopped, retired) = stopping.await.unwrap();
+    stopped.unwrap();
+    assert!(
+        retired,
+        "shutdown returned before the rebind retired the old id"
+    );
 
     let current = fixture.session.id().unwrap();
     assert_ne!(current, old);
-    let records = SessionRecords::new(fixture.cookies.clone());
-    assert!(records.load(&old).await.unwrap().is_none());
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()

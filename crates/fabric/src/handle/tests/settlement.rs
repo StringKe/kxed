@@ -143,6 +143,13 @@ async fn a_rejected_duplicate_session_keeps_the_live_session_asks() {
         .await
         .expect("remote ask handler never started");
     let live = current_session(&acceptor, peer).expect("live session");
+    let refusals = || {
+        acceptor
+            .metrics()
+            .accept_peer_reject
+            .load(Ordering::Acquire)
+    };
+    let refused_before = refusals();
 
     let duplicate = TcpStream::connect(acceptor.cluster_advertise().expect("fabric addr"))
         .await
@@ -166,15 +173,21 @@ async fn a_rejected_duplicate_session_keeps_the_live_session_asks() {
         .expect_err("a duplicate of an open session is refused at admission");
     assert_eq!(refused.kind(), std::io::ErrorKind::ConnectionRefused);
 
-    assert!(
-        tokio::time::timeout(Duration::from_millis(500), ask)
-            .await
-            .is_err(),
+    // 拒绝计数在 acceptor 处理完这条重复连接后才加一，此后它不会再动在途 ask。
+    wait_for("the acceptor did not finish refusing the duplicate", || {
+        refusals() > refused_before
+    })
+    .await;
+    assert_eq!(
+        acceptor.metrics().ask_in_flight.load(Ordering::Acquire),
+        1,
         "a rejected duplicate session settled the live session in-flight ask"
     );
+    assert!(!ask.is_finished());
     assert!(!live.is_closed(), "the live session was retired");
     assert_eq!(acceptor.session_count(), 1);
 
+    ask.abort();
     drop(duplicate);
     acceptor.shutdown().await;
     dialer.shutdown().await;

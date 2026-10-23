@@ -190,6 +190,8 @@ where
         accepted_connections: AtomicU64::new(0),
         #[cfg(test)]
         dial_attempts: AtomicU64::new(0),
+        #[cfg(test)]
+        seed_refresh_ticks: AtomicU64::new(0),
         next_task: AtomicU64::new(1),
         tasks: Mutex::new(HashMap::new()),
     });

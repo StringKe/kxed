@@ -1,7 +1,10 @@
 use super::service_support::{settings, until, Host, Probe, UNTESTED_LEASE};
 use super::support::{DatabaseFixture, UNTESTED_DEADLINE};
+use kxed_core::testing::EVENT_LIMIT;
 use kxed_task::storage::{CronAdmission, CronAdvance, SqlTaskStore, TaskLease};
-use kxed_task::{TaskId, TaskOutcome, TaskStatus};
+use kxed_task::{
+    CancellationToken, TaskId, TaskOutcome, TaskService, TaskSettings, TaskStatus, TaskSubmitError,
+};
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, AtomicUsize};
 use std::sync::Arc;
 use std::time::Duration;
@@ -64,6 +67,8 @@ pub(crate) struct FaultStore {
     panic_claim: AtomicBool,
     claim_limit: AtomicUsize,
     delay_claim_reply_ms: AtomicU64,
+    /// 置位期间领到记录的领取已提交但不返回，用例在退出开始后再放行。
+    hold_claim_reply: AtomicBool,
     slow_claim_ms: AtomicU64,
     slow_release_ms: AtomicU64,
     releases_in_flight: AtomicUsize,
@@ -111,11 +116,41 @@ pub(crate) struct FaultStore {
 }
 
 /// 用例不测期限时，把租约与 control timeout 放宽到不会被满载下的真实存储写入超过。
-pub(crate) async fn untimed_host(store: Arc<FaultStore>) -> Host {
+pub(crate) fn untimed_settings() -> TaskSettings {
     let mut config = settings();
     config.storage_lease_duration = UNTESTED_LEASE;
     config.control_timeout = Some(UNTESTED_DEADLINE);
-    Host::with_settings(store, 1, config).await
+    config
+}
+
+pub(crate) async fn untimed_host(store: Arc<FaultStore>) -> Host {
+    Host::with_settings(store, 1, untimed_settings()).await
+}
+
+/// drain 与停机先关外部接纳再开始等待：带已取消令牌的提交从「取消在先」变成 `Closed`，就是退出已开始的见证，且不写入任何记录。
+pub(crate) async fn until_external_closed(service: &TaskService) {
+    let cancelled = CancellationToken::new();
+    cancelled.cancel();
+    let probe = Probe {
+        wait: false,
+        failures: 0,
+    };
+    tokio::time::timeout(EVENT_LIMIT, async {
+        loop {
+            let submit = service
+                .submit(probe.clone())
+                .cancellation(cancelled.clone());
+            match submit.await.map(|_| ()) {
+                Err(TaskSubmitError::Closed) => return,
+                Err(TaskSubmitError::CancelledBeforeAdmission) => {
+                    tokio::time::sleep(Duration::from_millis(5)).await
+                }
+                other => panic!("{other:?}"),
+            }
+        }
+    })
+    .await
+    .expect("external admission never closed");
 }
 
 impl FaultStore {
@@ -149,6 +184,7 @@ impl FaultStore {
             panic_claim: AtomicBool::new(false),
             claim_limit: AtomicUsize::new(usize::MAX),
             delay_claim_reply_ms: AtomicU64::new(0),
+            hold_claim_reply: AtomicBool::new(false),
             slow_claim_ms: AtomicU64::new(0),
             slow_release_ms: AtomicU64::new(0),
             releases_in_flight: AtomicUsize::new(0),

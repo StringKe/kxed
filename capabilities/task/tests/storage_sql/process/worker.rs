@@ -82,6 +82,7 @@ async fn worker_entry() {
             log: directory.join(format!("{host}.log")),
         })
         .unwrap();
+    tokio::spawn(heartbeat(directory.join(format!("{host}.beat"))));
     if std::env::var_os("KXED_TEST_TASK_CHILD_REMOTE_RECEIVER").is_some() {
         super::remote::serve(store, manager, &directory, host).await;
         return;
@@ -107,6 +108,16 @@ async fn worker_entry() {
         if !manager.readiness().is_ready() {
             panic!("worker health failed: {:?}", manager.shutdown().await);
         }
+    }
+}
+
+/// 计数在 runtime 处理完一轮定时器后才前进：恢复后的进程若还在 poll 被接管的业务 future，它早已到期的 sleep 也在这几轮里被唤醒。
+async fn heartbeat(path: PathBuf) {
+    let staged = path.with_extension("beat.tmp");
+    for beat in 1u64.. {
+        std::fs::write(&staged, beat.to_string()).unwrap();
+        std::fs::rename(&staged, &path).unwrap();
+        tokio::time::sleep(Duration::from_millis(10)).await;
     }
 }
 
@@ -198,6 +209,26 @@ impl Worker {
             .status()
             .unwrap()
             .success());
+    }
+
+    /// 发 SIGCONT 并等到恢复后的 runtime 又跑完两轮定时器，不按本机时钟估计进程已恢复多久。
+    pub async fn resume(&mut self) {
+        let before = self.beats();
+        self.signal("-CONT");
+        tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
+            while self.beats() < before + 2 {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        })
+        .await
+        .expect("the resumed worker never ran its timers");
+    }
+
+    fn beats(&self) -> u64 {
+        std::fs::read_to_string(self.directory.join(format!("{}.beat", self.host)))
+            .ok()
+            .and_then(|beats| beats.parse().ok())
+            .unwrap_or(0)
     }
 
     pub fn log(&self) -> String {

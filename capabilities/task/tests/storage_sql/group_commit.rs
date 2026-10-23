@@ -1,3 +1,4 @@
+use super::row_lock::{enqueued, RowLock};
 use super::service_support::UNTESTED_LEASE;
 use super::support::{admission, claim, row_lock_fixture, DatabaseFixture};
 use bytes::Bytes;
@@ -6,14 +7,14 @@ use kxed_task::storage::{
     SqlTaskStore, SqlTaskStoreConfig, TaskCheckpoint, TaskLease, TaskStore, TaskStoreError,
 };
 use kxed_task::{TaskId, TaskStatus};
-use sea_orm::{ConnectionTrait, DatabaseTransaction, DbBackend, TransactionTrait};
+use sea_orm::{ConnectionTrait, DbBackend, TransactionTrait};
 use std::time::Duration;
 use tokio::task::JoinHandle;
 use tokio::time::Instant;
 
 const RETENTION: Duration = Duration::from_secs(60);
-/// 让被行锁挡住的写入确实进入等待；远小于 5s 的锁等待上限。
-const SETTLE: Duration = Duration::from_millis(300);
+/// 远低于 5s 的锁等待上限：分组提交的后端上，批次通道被行锁占住期间接纳必定到期。
+const ADMIT_DEADLINE: Duration = Duration::from_secs(1);
 
 /// 有行锁的后端都满足这些合同；MySQL 经 group commit 执行，PostgreSQL 与 TiDB 逐项提交。
 async fn store(fixture: &DatabaseFixture, max_connections: u32) -> SqlTaskStore {
@@ -60,17 +61,6 @@ async fn leases(store: &SqlTaskStore, count: usize) -> Vec<TaskLease> {
     leases
 }
 
-/// 外部事务对记录取行锁，挡住对这一行的写入，直到回滚。
-async fn lock_row(fixture: &DatabaseFixture, id: TaskId) -> DatabaseTransaction {
-    let held = fixture.database.begin().await.unwrap();
-    let statement = format!(
-        "SELECT id FROM kxed_task_records WHERE namespace = '{}' AND id = '{id}' FOR UPDATE",
-        fixture.namespace
-    );
-    held.execute_unprepared(&statement).await.unwrap();
-    held
-}
-
 fn checkpoint() -> TaskCheckpoint {
     TaskCheckpoint {
         input: Bytes::from_static(b"checkpoint"),
@@ -86,7 +76,7 @@ fn spawn_checkpoint(
     lease: TaskLease,
 ) -> JoinHandle<Result<bool, TaskStoreError>> {
     let store = store.clone();
-    tokio::spawn(async move { store.checkpoint(lease, checkpoint()).await })
+    enqueued(async move { store.checkpoint(lease, checkpoint()).await })
 }
 
 fn spawn_finish(
@@ -94,7 +84,7 @@ fn spawn_finish(
     lease: TaskLease,
 ) -> JoinHandle<Result<bool, TaskStoreError>> {
     let store = store.clone();
-    tokio::spawn(async move {
+    enqueued(async move {
         let result = Bytes::from_static(b"done");
         store
             .finish(lease, TaskStatus::Succeeded, result, RETENTION)
@@ -114,9 +104,9 @@ async fn a_stale_finish_leaves_the_rest_of_its_batch_committed() {
     let fixture = row_lock_fixture().await;
     let store = store(&fixture, 2).await;
     let leases = leases(&store, 2).await;
-    let held = lock_row(&fixture, leases[0].id).await;
+    let held = RowLock::hold(&fixture, leases[0].id).await;
     let stalled = spawn_checkpoint(&store, leases[0]);
-    tokio::time::sleep(SETTLE).await;
+    held.until_waiters(1).await;
     let stale = TaskLease {
         generation: leases[1].generation + 1,
         ..leases[1]
@@ -125,10 +115,9 @@ async fn a_stale_finish_leaves_the_rest_of_its_batch_committed() {
     let finished = spawn_finish(&store, leases[1]);
     let admitted = {
         let store = store.clone();
-        tokio::spawn(async move { store.admit(admission()).await })
+        enqueued(async move { store.admit(admission()).await })
     };
-    tokio::time::sleep(SETTLE).await;
-    held.rollback().await.unwrap();
+    held.release().await;
     assert_eq!(stalled.await.unwrap(), Ok(true));
     assert_eq!(stale.await.unwrap(), Ok(false));
     assert_eq!(finished.await.unwrap(), Ok(true));
@@ -190,24 +179,23 @@ async fn a_rolled_back_batch_is_redone_item_by_item() {
     let fixture = row_lock_fixture().await;
     let store = store(&fixture, 2).await;
     let leases = leases(&store, 4).await;
-    let gate = lock_row(&fixture, leases[0].id).await;
+    let gate = RowLock::hold(&fixture, leases[0].id).await;
     let stalled = spawn_checkpoint(&store, leases[0]);
-    tokio::time::sleep(SETTLE).await;
+    gate.until_waiters(1).await;
     // 第二把锁挡住下一批里的检查点，直到它超过 5s 的锁等待上限。
-    let timeout = lock_row(&fixture, leases[1].id).await;
+    let timeout = RowLock::hold(&fixture, leases[1].id).await;
     let blocked = spawn_checkpoint(&store, leases[1]);
     let neighbours = [
         spawn_finish(&store, leases[2]),
         spawn_finish(&store, leases[3]),
     ];
-    tokio::time::sleep(SETTLE).await;
-    gate.rollback().await.unwrap();
+    gate.release().await;
     assert_eq!(stalled.await.unwrap(), Ok(true));
     // 第二把锁一直持有：同批的结算只有在批次因锁等待超时回滚、逐项重做之后才可能完成。
     for neighbour in neighbours {
         assert_eq!(neighbour.await.unwrap(), Ok(true));
     }
-    timeout.rollback().await.unwrap();
+    timeout.release().await;
     let blocked = blocked.await.unwrap();
     assert!(
         matches!(
@@ -230,13 +218,14 @@ async fn an_admit_expiring_before_its_batch_starts_is_overloaded_and_never_writt
     let grouped = grouped(&fixture).await;
     let store = store(&fixture, 2).await;
     let leases = leases(&store, 1).await;
-    let held = lock_row(&fixture, leases[0].id).await;
+    let held = RowLock::hold(&fixture, leases[0].id).await;
     let stalled = spawn_checkpoint(&store, leases[0]);
-    tokio::time::sleep(SETTLE).await;
+    held.until_waiters(1).await;
     let task = admission();
-    let deadline = Instant::now() + Duration::from_millis(200);
-    let admitted = store.admit_by(task.clone(), deadline).await;
-    held.rollback().await.unwrap();
+    let admitted = store
+        .admit_by(task.clone(), Instant::now() + ADMIT_DEADLINE)
+        .await;
+    held.release().await;
     assert_eq!(stalled.await.unwrap(), Ok(true));
     let barrier = store.admit(admission()).await.unwrap();
     assert!(store.get(barrier).await.unwrap().is_some());
@@ -257,7 +246,7 @@ async fn a_write_blocked_on_a_row_lock_does_not_hold_other_writes() {
     let store = store(&fixture, 4).await;
     let first = store.admit(admission()).await.unwrap();
     let second = store.admit(admission()).await.unwrap();
-    let held = lock_row(&fixture, first).await;
+    let held = RowLock::hold(&fixture, first).await;
     let blocked = {
         let store = store.clone();
         tokio::spawn(async move {
@@ -266,14 +255,14 @@ async fn a_write_blocked_on_a_row_lock_does_not_hold_other_writes() {
                 .await
         })
     };
-    tokio::time::sleep(SETTLE).await;
+    held.until_waiters(1).await;
     let other = store.cancel(second, Bytes::new(), RETENTION, Actor::system());
     let other = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, other)
         .await
         .expect("a cancel on another row must not queue behind the blocked one");
     assert_eq!(other, Ok(Some(TaskStatus::Cancelled)));
     assert!(!blocked.is_finished());
-    held.rollback().await.unwrap();
+    held.release().await;
     assert_eq!(blocked.await.unwrap(), Ok(Some(TaskStatus::Cancelled)));
     store.close().await.unwrap();
 }

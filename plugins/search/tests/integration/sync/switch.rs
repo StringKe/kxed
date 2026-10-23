@@ -212,7 +212,10 @@ async fn a_reindex_dropped_while_writing_done_still_drops_the_previous_index() {
     let write = format!("INSERT INTO {TABLE} (id, title, hidden) VALUES (99, 'lock', 0)");
     holder.execute_unprepared(&write).await.unwrap();
     fixture.engine.resume();
-    tokio::time::sleep(Duration::from_millis(100)).await;
+    crate::support::until_async("the alias to switch to the new index", async || {
+        fixture.engine.served(Item::INDEX).await.as_deref() != Some(first.physical.as_str())
+    })
+    .await;
     task.abort();
     assert!(task.await.unwrap_err().is_cancelled());
     assert!(fixture.engine.drops().is_empty());

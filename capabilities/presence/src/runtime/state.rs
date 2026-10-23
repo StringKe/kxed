@@ -78,6 +78,16 @@ impl PresenceRuntime {
         self.sync_health.record_resync_request();
     }
 
+    #[cfg(test)]
+    pub(crate) fn recovery_revision(&self) -> u64 {
+        self.recovery_revision.load(Ordering::Acquire)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn recovery_requested_for(&self, peer: NodeId) -> bool {
+        self.recovery_peers.lock().contains(&peer)
+    }
+
     /// 只有漏投的对端缺这次 mutation，其余对端继续靠增量与周期全量，不必陪着重收整份快照。
     pub(super) fn request_peer_recovery(&self, peers: Vec<NodeId>) {
         self.recovery_peers.lock().extend(peers);

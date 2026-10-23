@@ -179,6 +179,8 @@ struct Inner {
     accepted_connections: AtomicU64,
     #[cfg(test)]
     dial_attempts: AtomicU64,
+    #[cfg(test)]
+    seed_refresh_ticks: AtomicU64,
     next_task: AtomicU64,
     tasks: Mutex<HashMap<u64, OwnedTask>>,
 }

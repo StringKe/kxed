@@ -3,7 +3,14 @@ use super::*;
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn smaller_node_dials_and_larger_node_only_accepts_one_session() {
     let (smaller, larger) = boot_controlled_pair("mesh-direction-contract").await;
-    tokio::time::sleep(Duration::from_millis(250)).await;
+    // session 建好后 larger 不会再起拨号；等它已起的拨号全部结束，smaller 一侧的 accept 计数才是终值。
+    tokio::time::timeout(EVENT_LIMIT, async {
+        while !larger.inner.dialing.lock().is_empty() {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .expect("dials started by the larger node did not finish");
 
     assert!(smaller.local_id() < larger.local_id());
     assert!(smaller.inner.dial_attempts.load(Ordering::Relaxed) > 0);

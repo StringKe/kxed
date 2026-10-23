@@ -1,3 +1,4 @@
+use super::readiness::ProbedReadiness;
 use crate::stateful::store::timed::{StoreTimeouts, TimedAuthStore};
 use crate::{
     AuthAudit, AuthError, AuthMetrics, AuthPlugin, AuthPrincipal, AuthStore, LoginOptions,
@@ -10,19 +11,19 @@ use sea_orm::{
     ConnAcquireErr, ConnectOptions, ConnectionTrait, Database, DatabaseConnection, DbErr,
     RuntimeErr, SqlxError,
 };
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
 /// 清理总是失败、其余调用交给 SQL 存储，让健康探测走真实的 `SqlAuthStore::health`。
 struct FailingPrune {
     inner: SqlAuthStore,
-    probes: AtomicUsize,
+    probed: ProbedReadiness,
 }
 
 impl AuthStore for FailingPrune {
     async fn health(&self) -> Result<(), AuthError> {
-        self.probes.fetch_add(1, Ordering::SeqCst);
+        self.probed.record();
         self.inner.health().await
     }
     async fn issue(
@@ -118,23 +119,23 @@ async fn health_probes_answer_despite_a_corrupt_record() {
     let (database, store, _, _) = store_with_corrupt_record().await;
     let store = Arc::new(FailingPrune {
         inner: store,
-        probes: AtomicUsize::new(0),
+        probed: ProbedReadiness::default(),
     });
     let mut running = super::harness()
-        .config_override("auth.stateful.cleanup_interval", "3s")
+        .config_override("auth.stateful.cleanup_interval", "1s")
+        .config_override("auth.stateful.health_check_failure_threshold", 1)
         .plugin(AuthPlugin::new().with_store(store.clone(), super::accepting()))
         .boot()
         .await
         .unwrap();
-    let started = store.probes.load(Ordering::SeqCst);
-    for _ in 0..650 {
-        assert!(
-            running.status::<AuthPlugin>().unwrap().ready,
-            "a corrupt record made the health probe fail"
-        );
-        tokio::time::sleep(Duration::from_millis(10)).await;
-    }
-    assert!(store.probes.load(Ordering::SeqCst) > started);
+    store.probed.watch(running.readiness());
+    // 第一次探测读到的是清理失败之后的结论，其后每次读到的是上一次探测之后的结论。
+    assert_eq!(
+        store.probed.degraded_within(3).await,
+        0,
+        "a corrupt record made the health probe fail"
+    );
+    assert!(running.status::<AuthPlugin>().unwrap().ready);
     running.shutdown().await.unwrap();
     database.close().await.unwrap();
 }

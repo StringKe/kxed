@@ -81,3 +81,11 @@ impl AskLanes {
         self.shared.is_closed()
     }
 }
+
+#[cfg(test)]
+impl super::PeerSession {
+    /// 业务 ask 共用额度的剩余数：已开始执行的 ask 先持有它才会调用 handler。
+    pub(crate) fn idle_ask_handlers(&self) -> usize {
+        self.ask_lanes.shared.available_permits()
+    }
+}

@@ -1,4 +1,4 @@
-use super::{until, DatabaseFixture, FaultStore, Host, Probe};
+use super::{until, untimed_host, DatabaseFixture, FaultStore, Host, Probe};
 use crate::service_support::settings;
 use kxed_task::storage::TaskStore;
 use kxed_task::{CancellationToken, TaskStatus, TaskSubmitError};
@@ -10,11 +10,7 @@ use std::time::Duration;
 async fn an_aborted_dispatcher_releases_its_leases_before_shutdown_returns() {
     let fixture = DatabaseFixture::new().await;
     let store = FaultStore::new(fixture.store.clone());
-    let mut config = settings();
-    config.storage_lease_duration = Duration::from_secs(30);
-    // 每次交还受 control_timeout 约束：400ms 减去人为的 200ms 延迟，在并行负载下的真实库上会超时而留下租约。
-    config.control_timeout = Some(config.storage_lease_duration / 3);
-    let host = Host::with_settings(store.clone(), 1, config).await;
+    let host = untimed_host(store.clone()).await;
     let task = host
         .service
         .submit(Probe {

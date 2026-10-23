@@ -138,9 +138,15 @@ async fn store_failure_prevents_startup_and_cleanup_is_owned_until_shutdown() {
     .await
     .unwrap();
     running.shutdown().await.unwrap();
-    let count = store.cleanups.load(Ordering::SeqCst);
-    tokio::time::sleep(Duration::from_millis(1_100)).await;
-    assert_eq!(store.cleanups.load(Ordering::SeqCst), count);
+    drop(running);
+    // 清理只能经持有存储的 guard 调用；除测试自己外再无持有者，停机后就不会再有清理。
+    tokio::time::timeout(EVENT_LIMIT, async {
+        while Arc::strong_count(&store) > 1 {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("the cleanup task kept the store after shutdown");
 }
 
 /// 卡住的存储清理在 stop 时立即放弃：drain 逐 plugin 等 managed task，等满期限会让其后的 Resident deactivate 拿不到预算。
@@ -164,15 +170,11 @@ async fn a_stalled_cleanup_stops_with_the_plugin() {
     .await
     .unwrap();
 
-    let started = std::time::Instant::now();
-    let result = running.shutdown().await;
-    let elapsed = started.elapsed();
-    // 立即放弃没有声明期限，上界取停机预算的五分之一，与等满预算区分。
-    assert!(
-        elapsed < UNTESTED_DEADLINE / 5,
-        "the stalled cleanup held drain for {elapsed:?}; {result:?}"
-    );
-    result.unwrap();
+    // 等满预算的 drain 会以 TaskTimeout 结束，停机成功即说明清理在 stop 时放弃。
+    running
+        .shutdown()
+        .await
+        .expect("the stalled cleanup held drain until the shutdown budget");
 }
 
 /// 清理失败后按短退避重试，存储恢复后 readiness 在远小于间隔的时间内回到 Ready。

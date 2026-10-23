@@ -1,12 +1,5 @@
+use super::support::{metric, wait_initial_snapshots};
 use super::*;
-
-fn metric(presence: &PresenceRuntime, series: &str) -> u64 {
-    presence
-        .render_metrics()
-        .lines()
-        .find_map(|line| line.strip_prefix(series)?.strip_prefix(' ')?.parse().ok())
-        .unwrap_or_else(|| panic!("missing series {series}"))
-}
 
 fn resync_requests(presence: &PresenceRuntime) -> u64 {
     metric(presence, "kxed_presence_resync_request_total")
@@ -14,31 +7,30 @@ fn resync_requests(presence: &PresenceRuntime) -> u64 {
 
 /// 不完整快照缺的是 owner -> 本机方向，修复靠 owner 下一轮重发；
 /// 接收端向 owner 反向重发本机快照补不了缺口，只给已过载的一方加负载。
+/// 本机在周期外向对端发快照只经 recovery_revision 或 recovery_peers 触发，两者不变即没有反向快照。
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn an_incomplete_snapshot_does_not_trigger_a_reverse_snapshot() {
-    let (a_fabric, a_presence, a_mailbox) =
+    let (a_fabric, a_presence, _) =
         boot_network_presence(FabricSettings::with_isolated_ephemeral_ports().unwrap()).await;
     let mut config = FabricSettings::with_isolated_ephemeral_ports().unwrap();
     config.seeds = vec![a_fabric.gossip_advertise().unwrap().to_string()];
     config.placement_quorum = 2;
     let (b_fabric, b_presence, _) = boot_network_presence(config).await;
     wait_pair_ready(&a_fabric, &b_fabric).await;
-    let b = b_fabric.local_id();
-    tokio::time::sleep(Duration::from_millis(750)).await;
-    let a_begins = a_mailbox.align_to_next_sync_from(b).await;
+    wait_initial_snapshots(&[&a_presence, &b_presence]).await;
+    let a = a_fabric.local_id();
+    let recovery_before = b_presence.recovery_revision();
     let resync_before = resync_requests(&b_presence);
 
     let incomplete = b_presence.apply_sync_frame(SyncFrame::End {
-        node: a_fabric.local_id().0,
+        node: a.0,
         generation: a_fabric.local_generation(),
         revision: 1,
         count: 1,
     });
     assert_eq!(incomplete, Err(Reject::NoRoute));
-    tokio::time::sleep(Duration::from_millis(1_000)).await;
-    assert_eq!(
-        a_mailbox.sync_begins_from(b),
-        a_begins,
+    assert!(
+        b_presence.recovery_revision() == recovery_before && !b_presence.recovery_requested_for(a),
         "the receiver of an incomplete snapshot sent its own snapshot back to the owner"
     );
     assert!(
@@ -64,7 +56,7 @@ async fn an_incomplete_snapshot_is_reported_once_and_not_retried_as_busy() {
     let (c_fabric, c_presence, c_mailbox) = boot_network_presence(config).await;
     wait_pair_ready(&a_fabric, &c_fabric).await;
     let owner = a_fabric.local_id();
-    tokio::time::sleep(Duration::from_millis(750)).await;
+    wait_initial_snapshots(&[&a_presence, &c_presence]).await;
 
     let uid = Uid(Bytes::from_static(b"incomplete-once"));
     let (sender, _receiver) = mpsc::channel::<ClientFrame>(1);

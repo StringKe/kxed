@@ -30,6 +30,9 @@ pub(crate) struct GossipAuthCounters {
     pub(crate) rejects: AtomicU64,
     pub(crate) version_mismatches: AtomicU64,
     pub(crate) accepts: [AtomicU64; 2],
+    /// 没有本集群封装头而被丢弃的 datagram 数，只供测试确认外来报文已到达并被丢弃。
+    #[cfg(test)]
+    pub(crate) foreign: AtomicU64,
 }
 
 pub(super) struct GossipTransport {

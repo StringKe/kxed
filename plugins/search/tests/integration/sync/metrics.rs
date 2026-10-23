@@ -1,3 +1,4 @@
+use crate::support::{until, until_async};
 use crate::sync::engine::BatchFault;
 use crate::sync::import::seed;
 use crate::sync::relay::insert_many;
@@ -203,10 +204,17 @@ async fn relay_round_failures_and_last_success_are_exported() {
     );
 }
 
-/// 统计退避轮数的观察窗口；循环在窗口结束时仍在运行。
-const ROUND_WINDOW: Duration = Duration::from_secs(1);
+/// 第几轮之前的退避总和足以区分按连续轮数退避与每个轮询间隔重试一次。
+const BACKED_OFF_ROUNDS: u32 = 7;
 
-/// 数据库持续故障时托管循环按连续失败轮数退避：一秒内只重试个位数次，而不是每个轮询间隔一次。
+/// 第 `BACKED_OFF_ROUNDS` 轮之前循环至少按 `backoff(1..)` 各睡了一次；负载只会让它更晚到达。
+fn backed_off(settings: &SyncSettings) -> Duration {
+    (1..BACKED_OFF_ROUNDS)
+        .map(|round| settings.backoff(round))
+        .sum()
+}
+
+/// 数据库持续故障时托管循环按连续失败轮数退避，而不是每个轮询间隔重试一次。
 #[tokio::test]
 async fn failing_rounds_back_off_in_the_managed_loop() {
     let recorder = PrometheusBuilder::new().build_recorder();
@@ -225,14 +233,20 @@ async fn failing_rounds_back_off_in_the_managed_loop() {
         fixture.registry.clone(),
     ));
     let (_signal, stop) = PluginStopSignal::new();
-    let running = tokio::time::timeout(ROUND_WINDOW, relay.clone().run(stop)).await;
-    assert!(running.is_err(), "the loop runs until stopped");
-    let failures = sample_plain(&handle, "kxed_search_sync_relay_round_failure_total").unwrap();
-    assert!((1.0..=12.0).contains(&failures), "{failures}");
+    let started = Instant::now();
+    let task = tokio::spawn(relay.clone().run(stop));
+    let failures = "kxed_search_sync_relay_round_failure_total";
+    until("the failing rounds to accumulate", || {
+        sample_plain(&handle, failures) >= Some(f64::from(BACKED_OFF_ROUNDS))
+    })
+    .await;
+    assert!(!task.is_finished(), "the loop runs until stopped");
+    assert!(started.elapsed() >= backed_off(&patient));
+    task.abort();
 }
 
-/// 引擎整体不可达时托管循环即使每轮领满一批也按连续停滞轮数退避：一秒内提交的批次是小常数，
-/// 不随积压线性增长；恢复后全部送达，没有 dead letter。
+/// 引擎整体不可达时托管循环即使每轮领满一批也按连续停滞轮数退避，提交批次的节奏不随积压加快；
+/// 恢复后全部送达，没有 dead letter。
 #[tokio::test]
 async fn an_unreachable_engine_slows_the_managed_loop() {
     let recorder = PrometheusBuilder::new().build_recorder();
@@ -252,16 +266,30 @@ async fn an_unreachable_engine_slows_the_managed_loop() {
         fixture.registry.clone(),
     ));
     let (signal, stop) = PluginStopSignal::new();
+    let started = Instant::now();
     let task = tokio::spawn(relay.clone().run(stop));
-    tokio::time::sleep(ROUND_WINDOW).await;
+    // 首批不可达后余下 chunk 不再发送，每轮恰好计一个批次。
+    until("the stalled rounds to accumulate", || {
+        sample_plain(&handle, "kxed_search_sync_batches_total")
+            >= Some(f64::from(BACKED_OFF_ROUNDS))
+    })
+    .await;
+    assert!(started.elapsed() >= backed_off(&patient));
     signal.cancel();
     task.await.unwrap().unwrap();
-    let batches = sample_plain(&handle, "kxed_search_sync_batches_total").unwrap();
-    assert!((1.0..=12.0).contains(&batches), "{batches}");
 
     fixture.engine.clear_batch_faults();
-    tokio::time::sleep(Duration::from_millis(1_100)).await;
-    relay.drain_for(Duration::from_secs(30)).await.unwrap();
+    until_async("every row to be delivered", async || {
+        relay.run_once().await.unwrap();
+        fixture
+            .search
+            .sync_status(Item::INDEX)
+            .await
+            .unwrap()
+            .pending
+            == 0
+    })
+    .await;
     let status = fixture.search.sync_status(Item::INDEX).await.unwrap();
     assert_eq!((status.pending, status.dead_letters), (0, 0));
     assert_eq!(fixture.keys().await.len(), 200);

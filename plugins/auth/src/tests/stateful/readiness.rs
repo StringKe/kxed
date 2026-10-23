@@ -2,11 +2,50 @@ use crate::{
     AuthAudit, AuthConfig, AuthError, AuthPlugin, AuthStore, LoginPolicy, MemoryAuthStore,
     RevokeScope, StoredAuthSession,
 };
-use kxed_core::testing::PluginHarness;
+use kxed_core::plugin::PluginReadiness;
+use kxed_core::testing::{PluginHarness, EVENT_LIMIT};
 use kxed_core::ConfigLoader;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use std::time::Duration;
+
+/// 开始观察后，每次健康探测记下此刻 readiness 是否为绿，即探测之前最后一轮清理或探测的结论。
+#[derive(Default)]
+pub(super) struct ProbedReadiness {
+    readiness: OnceLock<PluginReadiness>,
+    ready: AtomicUsize,
+    degraded: AtomicUsize,
+}
+
+impl ProbedReadiness {
+    pub(super) fn watch(&self, readiness: PluginReadiness) {
+        assert!(self.readiness.set(readiness).is_ok());
+    }
+
+    pub(super) fn record(&self) {
+        if let Some(readiness) = self.readiness.get() {
+            let seen = if readiness.is_every_plugin_ready() {
+                &self.ready
+            } else {
+                &self.degraded
+            };
+            seen.fetch_add(1, Ordering::SeqCst);
+        }
+    }
+
+    /// 等到观察开始后发生 `probes` 次探测，返回其中读到 readiness 为红的次数。
+    pub(super) async fn degraded_within(&self, probes: usize) -> usize {
+        let seen = || self.ready.load(Ordering::SeqCst) + self.degraded.load(Ordering::SeqCst);
+        tokio::time::timeout(EVENT_LIMIT, async {
+            while seen() < probes {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .expect("the cleanup failures were not followed by health probes");
+        self.degraded.load(Ordering::SeqCst)
+    }
+}
 
 /// `down` 让存储整体不可用；`prune_fails` 只让清理失败，健康探测照常成功。
 #[derive(Default)]
@@ -16,6 +55,7 @@ struct FlakyStore {
     prune_fails: AtomicBool,
     cleanups: AtomicUsize,
     failed: AtomicUsize,
+    probed: ProbedReadiness,
 }
 
 impl FlakyStore {
@@ -42,6 +82,7 @@ impl FlakyStore {
 
 impl AuthStore for FlakyStore {
     async fn health(&self) -> Result<(), AuthError> {
+        self.probed.record();
         self.outcome(self.down.load(Ordering::SeqCst))
     }
     async fn issue(
@@ -97,19 +138,21 @@ async fn isolated_cleanup_failures_do_not_degrade_readiness() {
     let store = FlakyStore::new();
     store.prune_fails.store(true, Ordering::SeqCst);
     let mut running = PluginHarness::new()
-        .config_override("auth.stateful.cleanup_interval", "3s")
+        .config_override("auth.stateful.cleanup_interval", "1s")
+        .config_override("auth.stateful.health_check_failure_threshold", 1)
         .plugin(AuthPlugin::new().with_store(store.clone(), super::accepting()))
         .boot()
         .await
         .unwrap();
-    for _ in 0..500 {
-        assert!(
-            running.status::<AuthPlugin>().unwrap().ready,
-            "a cleanup failure answered by a healthy probe must not degrade readiness"
-        );
-        tokio::time::sleep(Duration::from_millis(10)).await;
-    }
-    assert!(store.cleanups.load(Ordering::SeqCst) >= 2);
+    store.probed.watch(running.readiness());
+    // 第一次探测读到的是首次清理失败之后的结论；阈值 1 下计入一次清理失败就会转红。
+    assert_eq!(
+        store.probed.degraded_within(2).await,
+        0,
+        "a cleanup failure answered by a healthy probe must not degrade readiness"
+    );
+    assert!(store.failed.load(Ordering::SeqCst) >= 2);
+    assert!(running.status::<AuthPlugin>().unwrap().ready);
     running.shutdown().await.unwrap();
 }
 
