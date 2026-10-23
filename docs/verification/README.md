@@ -77,7 +77,7 @@
 
 | 日期 | 代码身份 | 结果计数 |
 | --- | --- | --- |
-| [2026-10-23 本机 6f36919e BACKLOG goal 收尾：完整 gate、受影响的真实库轮次、界面走查与批内运行](2026-10-23-6f36919e-goal-backlog.md) | 代码身份 `6f36919e` | PASS 94，FAIL 0，UNKNOWN 26 |
+| [2026-10-23 本机 d4217a26 BACKLOG goal 收尾：完整 gate、全部真实库轮次与后端、故障场景、界面走查与批内运行](2026-10-23-d4217a26-goal-backlog.md) | 代码身份 `d4217a26` | PASS 115，FAIL 0，UNKNOWN 5 |
 | [2026-10-23 本机 3e7598cd Task 存储故障用例与 Task、Resident、Event、Cache 轮次的全后端补跑](2026-10-23-3e7598cd-task-storage-faults.md) | 代码身份 `3e7598cd` | PASS 26，FAIL 0，UNKNOWN 21 |
 | [2026-10-22 本机 359ed484 TiDB 上的时钟跳变、冻结、黑洞与存储中断轮次，以及 sqlx-core 补丁判据](2026-10-22-359ed484-sql-backend-rounds.md) | 代码身份 `359ed484` | PASS 12，FAIL 0，UNKNOWN 2 |
 | [2026-10-22 本机命名统一第 93 轮审计确认的日志丢行命名与三条命名问题修复后定向验证](2026-10-22-46c474fc-naming-r93-fixes.md) | 代码身份 `46c474fc` | PASS 10，FAIL 0，UNKNOWN 1 |
