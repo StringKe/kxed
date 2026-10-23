@@ -55,15 +55,15 @@ Fly 的 `ADMIN_STYLE` 只作用于 `.kxed-fly` 范围，遵守 [Fly 设计规范
 
 ### 全局搜索
 
-`Panel::with_global_search()` 在顶栏右侧放一个 SDUI `GlobalSearch`，排在 `topbar_item` 与账户菜单之前，一次搜索跨本 Panel 注册的全部 Resource。Resource 实现 `ResourceContract::global_search(viewer, query)` 才参与：按 `query.term()` 返回至多 `query.limit()`（每组 5 条）条 viewer 可见的记录，租户与行级条件同 `list`；缺省返回 `Ok(None)`，Panel 不为它查权限，也不显示它的分组。
+`Panel::with_global_search()` 在顶栏右侧放一个 SDUI `GlobalSearch`，排在 `topbar_item` 与账户菜单之前，一次搜索跨本 Panel 注册的全部 Resource。Resource 实现 `ResourceContract::global_search(viewer, query)` 才参与：按 `query.term()` 返回至多 `query.limit()`（每组 5 条）条 viewer 可见的记录，租户与行级条件同 `list`；缺省返回 `Ok(None)`，不显示它的分组。
 
 | 环节 | 规则 |
 | --- | --- |
 | 取数 | 搜索词去掉首尾空白后至少 2 个字符才取数，输入静默 300 毫秒后发出（SDUI `GlobalSearch` 的缺省）；各 Resource 并发查询，同时在途至多 `AUTHORIZE_CONCURRENCY`（8）个，结果按 Resource 注册顺序分组 |
-| 列表权限 | 返回了结果或失败的 Resource 再调用 `access(viewer, None)`，不放行 `List` 时整组不出现，结果条数也不出现；`access` 返回 `Denied`、`NotFound` 这类终局错误同样整组不出现 |
+| 列表权限 | 每个 Resource 先调用 `access(viewer, None)`，放行 `List` 才调用 `global_search`：被拒的 viewer 不触发查询，整组与结果条数都不出现，耗时上也看不出有没有匹配；`access` 返回终局错误、可重试的故障或到期同样整组不出现，后两种写一条合并后的 warn |
 | 记录权限 | 每条结果经 `access(viewer, Some(id))` 核对 `View`，同时在途至多 8 个；不放行或已不存在的记录不出现 |
 | 结果 | 标题取 `record_label`（为空时用 id），分组名取 `localized_plural_label`，链接是这条记录的详情页，路径参数（例如租户）取本页的值 |
-| 失败 | 一组的 `global_search` 失败、可重试的权限故障或超时，只在该组里显示「Could not search here. Try again later」，原文不进页面，其余组照常可选；一次搜索的全部分组以仪表盘一轮取数的期限为界（`command_timeout` 的一半） |
+| 失败 | 一组的 `global_search` 失败、记录权限的可重试故障或超时，只在该组里显示「Could not search here. Try again later」，原文不进页面，其余组照常可选；一次搜索的全部分组以仪表盘一轮取数的期限为界（`command_timeout` 的一半） |
 | 键盘 | 上下键在结果之间移动，回车打开高亮的结果，Escape 收起面板；失败说明行不是可选项，上下键跳过它 |
 
 搜索词只活在本页的组件里，不进 URL，换页后重新输入。

@@ -132,15 +132,17 @@ fn alice() -> Viewer {
     Viewer::authenticated("alice")
 }
 
+/// 与浏览器一样带上一次响应的 revision，每个事件都推进它。
 async fn send(
     runtime: &LivecellRuntime,
-    page: &MountedPage,
+    page: &mut MountedPage,
     id: &str,
     updates: Vec<ComponentUpdate>,
     calls: Vec<ComponentCall>,
 ) -> String {
     let sent = message(page, id, page.revision, updates, calls);
     let result = runtime.handle(sent, &alice()).await.unwrap();
+    page.revision = result.revision;
     serde_json::to_string(&result.effects)
         .unwrap()
         .replace("\\\"", "\"")
@@ -199,11 +201,11 @@ async fn notifications_count_the_same_on_initial_mount_and_remount() {
 async fn notifications_mark_all_read_clears_the_badge_and_leaves_others_alone() {
     let inboxes = Inboxes::with(&[("alice", "a1", "Invoice paid"), ("bob", "b1", "Bob only")]);
     let runtime = panel(&inboxes);
-    let page = runtime.mount("/admin/work", None, alice()).await.unwrap();
+    let mut page = runtime.mount("/admin/work", None, alice()).await.unwrap();
 
     let opened = send(
         &runtime,
-        &page,
+        &mut page,
         "open",
         vec![update(DRAWER, json!(true))],
         vec![],
@@ -220,11 +222,11 @@ async fn notifications_mark_all_read_clears_the_badge_and_leaves_others_alone() 
 
     // 别人的 id 标不了：浏览器回传的 id 只在 viewer 自己的站内信里查找。
     let foreign = vec![call("$fly-notifications.read", vec![json!("b1")])];
-    send(&runtime, &page, "foreign", vec![], foreign).await;
+    send(&runtime, &mut page, "foreign", vec![], foreign).await;
     assert_eq!(inboxes.unread("bob"), 1);
 
     let all = vec![call("$fly-notifications.read-all", vec![])];
-    let cleared = send(&runtime, &page, "all", vec![], all).await;
+    let cleared = send(&runtime, &mut page, "all", vec![], all).await;
     assert_eq!(inboxes.unread("alice"), 0);
     assert_eq!(inboxes.unread("bob"), 1);
     assert!(
@@ -238,7 +240,7 @@ async fn notifications_mark_all_read_clears_the_badge_and_leaves_others_alone() 
 async fn notifications_refresh_when_the_viewer_topic_is_published() {
     let inboxes = Inboxes::with(&[("alice", "a1", "Invoice paid")]);
     let runtime = panel(&inboxes);
-    let page = runtime.mount("/admin/work", None, alice()).await.unwrap();
+    let mut page = runtime.mount("/admin/work", None, alice()).await.unwrap();
     assert!(page.html.__rendered().contains("Notifications, 1 unread"));
 
     inboxes.add("alice", "a2", "Refund issued");
@@ -267,7 +269,7 @@ async fn notifications_refresh_when_the_viewer_topic_is_published() {
     // 页锁按排队先后发放，publish 之后的命令一定排在 info 之后执行。
     let after = send(
         &runtime,
-        &page,
+        &mut page,
         "close",
         vec![update(DRAWER, json!(false))],
         vec![],

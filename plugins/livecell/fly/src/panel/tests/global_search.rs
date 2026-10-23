@@ -210,6 +210,34 @@ async fn global_search_reports_a_failed_group_and_keeps_the_others() {
     assert_eq!(html.matches("role=\"option\"").count(), 1);
 }
 
+/// 列表权限先于查询：被拒的 viewer 不触发 `global_search`，耗时上也就看不出那个 Resource 有没有匹配。
+#[tokio::test]
+async fn global_search_never_queries_a_resource_the_viewer_cannot_list() {
+    let first = Shelf::<1>::of(&["Alpha one"]);
+    let second = Shelf::<2>::of(&["Alpha secret"]);
+    second.data().listed = false;
+    let third = Shelf::<3>::of(&["Alpha three"]);
+    let runtime = panel(&first, &second, &third);
+    let page = runtime
+        .mount("/t/alpha/work", None, viewer())
+        .await
+        .unwrap();
+
+    let html = search(&runtime, &page, "alpha").await;
+    assert!(
+        html.contains("Alpha one") && html.contains("Alpha three"),
+        "{html}"
+    );
+    assert!(!html.contains("Alpha secret") && !html.contains(&group("Shelf 2")));
+    assert_eq!(first.data().searches, 1);
+    assert_eq!(
+        second.data().searches,
+        0,
+        "a denied Resource is never queried"
+    );
+    assert_eq!(third.data().searches, 1);
+}
+
 #[tokio::test]
 async fn global_search_is_absent_until_the_panel_turns_it_on() {
     let access = Arc::new(Access(AtomicBool::new(true)));

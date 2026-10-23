@@ -165,7 +165,7 @@ pub trait ResourceContract: Send + Sync + 'static {
     ) -> impl Future<Output = Result<Self::Record, ResourceError>> + Send;
 
     /// `Panel::with_global_search` 顶栏搜索的取数：按 `query.term()` 返回至多 `query.limit()` 条记录，租户与行级条件同 `list`。
-    /// 缺省 `Ok(None)` 表示不参与，Panel 不为它查权限也不显示它的分组。标题取 `record_label`，链接是详情页，每条再经 `access` 核对 `View`。
+    /// 只在 `access(viewer, None)` 放行 `List` 之后调用；缺省 `Ok(None)` 表示不参与，不显示分组。标题取 `record_label`，链接是详情页，每条再经 `access` 核对 `View`。
     fn global_search(
         &self,
         _viewer: &Viewer,

@@ -1,9 +1,9 @@
-//! 一个 Resource 的一组结果：先取 `global_search`，参与的再核对列表权限，每条结果另经 `access(viewer, Some(id))` 核对 `View`。
+//! 一个 Resource 的一组结果：先核对列表权限，放行了才取 `global_search`，每条结果另经 `access(viewer, Some(id))` 核对 `View`。
 
 use super::{BoundSearcher, Group, SearchCall, Searcher};
 use crate::{authorize_bounded, ResourceContract, ResourceOperation, ResourceRoutes};
-use kxed_livecell_sdui::{MountCtx, SearchResult};
-use std::sync::Arc;
+use kxed_livecell_sdui::{MountCtx, SearchResult, WarnWindow};
+use std::sync::{Arc, LazyLock};
 use tokio::time::timeout_at;
 
 pub(in crate::panel) fn searcher<R>(
@@ -24,7 +24,10 @@ where
     })
 }
 
-/// `None`：不参与，或 viewer 不能进这个列表，整组连同条数都不出现。查询失败、超时与可重试的权限故障是该组失败。
+/// 列表权限确认之前不发查询：被拒的 viewer 既不触发 `global_search`，也从耗时上看不出这个 Resource 有没有匹配。
+static UNDECIDED: LazyLock<WarnWindow> = LazyLock::new(WarnWindow::default);
+
+/// `None`：viewer 不能进这个列表、列表权限暂时无法确认或不参与，整组连同条数都不出现。查询失败、超时与记录权限故障是该组失败。
 async fn search<R: ResourceContract>(
     resource: R,
     routes: ResourceRoutes,
@@ -36,11 +39,18 @@ async fn search<R: ResourceContract>(
         language,
         deadline,
     } = call;
-    let found = match timeout_at(deadline, resource.global_search(&viewer, &query)).await {
-        Ok(Ok(None)) => return None,
-        Ok(Ok(Some(records))) => Some(records),
-        Ok(Err(_)) | Err(_) => None,
-    };
+    match timeout_at(deadline, resource.access(&viewer, None)).await {
+        Ok(Ok(access)) if access.allows(ResourceOperation::List) => {}
+        Ok(Ok(_)) => return None,
+        Ok(Err(error)) if !error.is_retryable() => return None,
+        // 拿不准能不能看时不显示这一组：失败说明本身就会透露这个 Resource 对他可见。
+        Ok(Err(_)) | Err(_) => {
+            if let Some(suppressed) = UNDECIDED.admit() {
+                tracing::warn!(target: "kxed::livecell", resource = %R::label(), suppressed, "Fly global search skipped a Resource whose list access could not be decided");
+            }
+            return None;
+        }
+    }
     let label = R::localized_plural_label(&language);
     let failed = |label: String| {
         Some(Group {
@@ -48,14 +58,10 @@ async fn search<R: ResourceContract>(
             hits: Err(()),
         })
     };
-    match timeout_at(deadline, resource.access(&viewer, None)).await {
-        Ok(Ok(access)) if access.allows(ResourceOperation::List) => {}
-        Ok(Ok(_)) => return None,
-        Ok(Err(error)) if !error.is_retryable() => return None,
+    let records = match timeout_at(deadline, resource.global_search(&viewer, &query)).await {
+        Ok(Ok(None)) => return None,
+        Ok(Ok(Some(records))) => records,
         Ok(Err(_)) | Err(_) => return failed(label),
-    }
-    let Some(records) = found else {
-        return failed(label);
     };
     let checks = records.into_iter().take(query.limit()).map(|record| {
         let (resource, viewer, routes, label) = (&resource, &viewer, &routes, &label);
