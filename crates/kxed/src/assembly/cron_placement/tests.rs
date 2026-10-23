@@ -164,22 +164,26 @@ async fn a_round_shares_one_deadline_across_fanout_waves() {
     let stalled = ROUND_FANOUT as u128 + 1;
     let targets: Vec<NodeId> = (0..=stalled).map(NodeId).collect();
     let deadline = Duration::from_secs(1);
-    let started = tokio::time::Instant::now();
-    let round = fan_out(targets, deadline, |target, remaining| async move {
-        if target == NodeId(0) {
-            return Ok(Bytes::from_static(b"reply"));
+    let asked = std::sync::Mutex::new(Vec::new());
+    let round = fan_out(targets, deadline, |target, remaining| {
+        asked.lock().unwrap().push(target);
+        async move {
+            if target == NodeId(0) {
+                return Ok(Bytes::from_static(b"reply"));
+            }
+            tokio::time::sleep(remaining).await;
+            Err(AskError::Timeout)
         }
-        tokio::time::sleep(remaining).await;
-        Err(AskError::Timeout)
     })
     .await;
 
     assert_eq!(round.replies, vec![Bytes::from_static(b"reply")]);
     assert_eq!(round.unreachable, ROUND_FANOUT + 1);
+    let asked = asked.into_inner().unwrap();
+    assert_eq!(asked.len(), ROUND_FANOUT + 1);
     assert!(
-        started.elapsed() <= deadline,
-        "the second wave waited a full deadline of its own: {:?}",
-        started.elapsed()
+        !asked.contains(&NodeId(stalled)),
+        "the second wave waited a full deadline of its own"
     );
 }
 

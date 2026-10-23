@@ -67,8 +67,8 @@ async fn an_upgraded_connection_releases_its_lingering_close_before_shutdown_ret
     .await
     .expect("the connection was upgraded");
 
+    let cancelled = crate::protocol::cancelled_lingers();
     runtime.begin_shutdown();
-    let started = Instant::now();
     let deadline = Instant::now() + kxed_core::testing::UNTESTED_DEADLINE;
     runtime.stop_tasks(deadline, deadline).await;
 
@@ -76,9 +76,8 @@ async fn an_upgraded_connection_releases_its_lingering_close_before_shutdown_ret
         runtime.http_lingers.is_empty(),
         "no lingering close may outlive the shutdown drain"
     );
-    // 真实时钟：取消路径远短于 linger 窗口，上界取窗口本身，负载高的机器上也不误报。
     assert!(
-        started.elapsed() < crate::protocol::LINGER_TIME,
+        crate::protocol::cancelled_lingers() > cancelled,
         "cancellation must end the lingering read instead of waiting out its window"
     );
     let farewell = read_until(&mut client, "bye").await;

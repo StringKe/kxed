@@ -30,7 +30,7 @@ pub(crate) use connection::{new_connection, new_ws_connection};
 pub(crate) use http::track_http_requests;
 pub(crate) use linger::render_linger_metrics;
 #[cfg(test)]
-pub(crate) use linger::LINGER_TIME;
+pub(crate) use linger::{cancelled_lingers, LINGER_TIME};
 pub(crate) use read_timeout::render_read_timeout_metrics;
 pub(crate) use tcp::spawn_tcp_accept;
 #[cfg(feature = "fuzz")]

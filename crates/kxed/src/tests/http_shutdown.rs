@@ -260,17 +260,22 @@ async fn a_lingering_close_is_cancelled_by_the_http_drain() {
         probe_socket_is_released(&mut client).await,
         "server half-closes after the response"
     );
-    tokio::time::sleep(Duration::from_millis(100)).await;
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
+        while runtime.http_lingers.is_empty() {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .expect("the closed connection lingers");
 
+    let cancelled = crate::protocol::cancelled_lingers();
     runtime.begin_shutdown();
-    let started = Instant::now();
     runtime
         .stop_tasks(Instant::now(), Instant::now() + Duration::from_secs(10))
         .await;
 
-    // 真实时钟：取消路径远短于 linger 窗口，上界取窗口本身，负载高的机器上也不误报。
     assert!(
-        started.elapsed() < crate::protocol::LINGER_TIME,
+        crate::protocol::cancelled_lingers() > cancelled,
         "cancellation must end the lingering read instead of waiting out its window"
     );
     assert!(runtime.http_connections.is_empty() && runtime.http_lingers.is_empty());

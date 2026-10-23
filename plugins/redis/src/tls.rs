@@ -117,7 +117,7 @@ mod tests {
     use kxed_core::ConfigLoader;
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::Arc;
-    use std::time::{Duration, Instant};
+    use std::time::Duration;
 
     #[test]
     fn tls_schemes_parse_without_loading_roots() {
@@ -133,16 +133,18 @@ mod tests {
 
     #[tokio::test]
     async fn a_slow_certificate_store_is_bounded_by_the_startup_timeout() {
-        let slow = || {
-            std::thread::sleep(Duration::from_secs(2));
+        let (release, held) = std::sync::mpsc::channel::<()>();
+        let slow = move || {
+            let _ = held.recv();
             rustls_connector()
         };
-        let started = Instant::now();
-        let error = with_roots("rediss://localhost:6380", Duration::from_millis(100), slow)
+        let bounded = with_roots("rediss://localhost:6380", Duration::from_millis(100), slow);
+        let error = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, bounded)
             .await
+            .expect("startup must not wait for a certificate store that never finishes")
             .unwrap_err()
             .to_string();
-        assert!(started.elapsed() < Duration::from_secs(1), "{error}");
+        drop(release);
         assert!(error.contains("startup_timeout"), "{error}");
     }
 

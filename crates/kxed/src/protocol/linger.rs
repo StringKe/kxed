@@ -29,6 +29,13 @@ pub(crate) fn linger_close(stream: TcpStream, lingers: &TaskTracker, cancel: &Ca
 /// 收尾 task 的进程级名额：连接风暴时每个 task 最多占 socket 与栈 1 秒，无名额时直接关闭，不排队。
 const LINGER_CAPACITY: usize = 256;
 static LINGER: LingerBudget = LingerBudget::new(LINGER_CAPACITY);
+#[cfg(test)]
+static CANCELLED: AtomicU64 = AtomicU64::new(0);
+
+#[cfg(test)]
+pub(crate) fn cancelled_lingers() -> u64 {
+    CANCELLED.load(Ordering::Relaxed)
+}
 
 struct LingerBudget {
     capacity: usize,
@@ -94,7 +101,10 @@ async fn linger(
     };
     tokio::select! {
         biased;
-        () = cancel.cancelled() => {}
+        () = cancel.cancelled() => {
+            #[cfg(test)]
+            CANCELLED.fetch_add(1, Ordering::Relaxed);
+        }
         () = drain => {}
     }
 }

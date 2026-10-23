@@ -88,7 +88,7 @@ mod tests {
             drop(frame);
             delivered += 1;
             assert!(
-                started.elapsed() <= OUTBOUND_STALL_LIMIT * 2,
+                u64::from(delivered) <= 2 * OUTBOUND_STALL_LIMIT.as_secs() / step.as_secs(),
                 "never evicted"
             );
             sender.try_send_local_websocket_text(chunk()).unwrap();
