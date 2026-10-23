@@ -5,6 +5,9 @@ pub use kxed_plugin_seaorm::sea_orm_migration;
 #[cfg(feature = "seaorm-migration")]
 #[cfg_attr(docsrs, doc(cfg(feature = "seaorm-migration")))]
 pub use kxed_plugin_seaorm::sea_orm_migration::async_trait::async_trait;
+#[cfg(feature = "seaorm-object-store")]
+#[cfg_attr(docsrs, doc(cfg(feature = "seaorm-object-store")))]
+pub use kxed_plugin_seaorm::Attachment;
 /// 测试用的 `Factory` 与 `TestDatabase`。
 #[cfg(feature = "testing")]
 #[cfg_attr(docsrs, doc(cfg(feature = "testing")))]
