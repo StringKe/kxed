@@ -22,8 +22,13 @@ fn browser_signs_in_and_adds_an_order_to_the_list() {
         browser.fill("Username", "alice").await;
         browser.fill("Password", PASSWORD).await;
         browser.click("Sign in").await;
+        // 紧跟整页跳转的断言落在新页面：登录页没有空列表提示，订单列表也不再有用户名标签。
+        browser
+            .assert_see("Nothing here yet")
+            .await
+            .assert_dont_see("Username")
+            .await;
         browser.assert_path("/t/acme/orders").await;
-        browser.assert_see("Nothing here yet").await;
 
         browser.click("New Order").await;
         browser.assert_path("/t/acme/orders/create").await;

@@ -1284,7 +1284,7 @@ page.assert_no_errors();
 - `visit(path)` 打开页面并等它加载完；Livecell 页面还要等 WebSocket 连上。
 - `click(text)` 用鼠标点击文字、`aria-label`、`value` 或 `title` 等于 `text` 的第一个可见按钮、链接或其他可点击元素，被禁用或被遮住时继续等。`fill(label, value)` 填写 `<label>` 文字（末尾必填星号不计）、`aria-label` 或 `aria-labelledby` 等于 `label` 的输入框、文本框或下拉框，并触发 `input` 与 `change`。
 - `assert_see(text)`、`assert_dont_see(text)` 比较空白折叠后的页面可见文字，`assert_path(path)` 比较当前地址的路径。
-- 每个动作与断言都轮询到条件成立，上限 20 秒，超时 panic 并带上页面当时的文字。点击引起的整页跳转不在 `click` 里等，下一步动作或 `assert_path` 会等到新页面就绪。
+- 每个动作与断言都轮询到条件成立，上限 20 秒，超时 panic 并带上页面当时的文字。点击引起的整页跳转与 Livecell 命令不在 `click` 里等：每个文档带一个随机 id，`click` 记下点击所在的文档，派发鼠标事件后让出一个宏任务，让点击排进队列的表单提交先开始；下一步动作在同一文档上发现跳转已开始（`beforeunload` 已派发）或 Livecell 命令在途（有 `data-kxed-busy="true"` 的元素）时继续等，直到新页面就绪或命令结束，因此不会在跳转前的旧页面上判定。跳转开始后被取消（例如 204 响应或下载）时，下一步等满 20 秒失败。
 - `close()` 关闭浏览器并等进程退出；不调用时 drop 强制结束进程，临时 profile 一并删除。
 
 驱动只认用户看得见的文字与标签，不提供 DOM 选择器 DSL；要测的元素没有可见文字或标签时，给它补 `aria-label`，同时改善了无障碍。

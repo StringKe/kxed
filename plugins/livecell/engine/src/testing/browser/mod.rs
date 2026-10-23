@@ -32,6 +32,8 @@ pub struct LiveBrowser {
     session: String,
     base: String,
     chrome: Chrome,
+    /// 上一次 `click` 所在文档的 id，下一步动作在这个文档上等点击引起的跳转或 Livecell 命令结束。
+    clicked: Option<String>,
 }
 
 impl LiveBrowser {
@@ -78,14 +80,16 @@ impl LiveBrowser {
             session,
             base,
             chrome,
+            clicked: None,
         }
     }
 
     /// 打开 `path`（以 `/` 开头，可带查询串），等新页面加载完；Livecell 页面还要等 WebSocket 连上。
     pub async fn visit(&mut self, path: &str) -> &mut Self {
         let url = format!("{}{path}", self.base);
-        let stale = script::action("stale", "", "");
-        expect(self.cdp.evaluate(&self.session, &stale).await);
+        let leave = script::action("leave", "", "", None);
+        expect(self.cdp.evaluate(&self.session, &leave).await);
+        self.clicked = None;
         let navigated = expect(
             self.cdp
                 .call(Some(&self.session), "Page.navigate", json!({"url": url}))
@@ -100,13 +104,17 @@ impl LiveBrowser {
     }
 
     /// 用鼠标点击文字、`aria-label`、`value` 或 `title` 等于 `text` 的第一个可见按钮、链接或其他可点击元素。
-    /// 点击引起的整页跳转不在这里等：下一步动作或 `assert_path` 会等到新页面就绪。
+    /// 点击引起的整页跳转与 Livecell 命令不在这里等：下一步动作在旧文档上等它们结束，再落到新页面或更新后的当前页。
     pub async fn click(&mut self, text: &str) -> &mut Self {
         let what = format!("click {text:?}");
-        let (x, y) = self
+        let (x, y, document) = self
             .poll(&what, "click", text, |reply| {
-                match (reply["x"].as_f64(), reply["y"].as_f64()) {
-                    (Some(x), Some(y)) => Ok((x, y)),
+                match (
+                    reply["x"].as_f64(),
+                    reply["y"].as_f64(),
+                    reply["document"].as_str(),
+                ) {
+                    (Some(x), Some(y), Some(document)) => Ok((x, y, document.to_owned())),
                     _ => Err(format!("unexpected reply {reply}")),
                 }
             })
@@ -124,6 +132,9 @@ impl LiveBrowser {
                     .await,
             );
         }
+        // 跳转已开始时旧文档随后销毁，求值失败不影响结论。
+        let _ = self.cdp.evaluate(&self.session, script::YIELD).await;
+        self.clicked = Some(document);
         self
     }
 
@@ -131,7 +142,7 @@ impl LiveBrowser {
     /// 标签取 `<label>` 的文字（末尾的必填星号不计）、`aria-label` 或 `aria-labelledby` 指向的文字。
     pub async fn fill(&mut self, label: &str, value: &str) -> &mut Self {
         let what = format!("fill the field labelled {label:?}");
-        let expression = script::action("fill", label, value);
+        let expression = script::action("fill", label, value, self.clicked.as_deref());
         self.poll_expression(&what, &expression, |_| Ok(())).await;
         self
     }
@@ -182,7 +193,7 @@ impl LiveBrowser {
         target: &str,
         accept: impl FnMut(&Value) -> Result<T, String>,
     ) -> T {
-        let expression = script::action(op, target, "");
+        let expression = script::action(op, target, "", self.clicked.as_deref());
         self.poll_expression(what, &expression, accept).await
     }
 
@@ -201,7 +212,10 @@ impl LiveBrowser {
                 }
                 Ok(reply) if reply.get("pending").is_some() => reply["pending"].to_string(),
                 Ok(reply) => match accept(&reply) {
-                    Ok(done) => return done,
+                    Ok(done) => {
+                        self.clicked = None;
+                        return done;
+                    }
                     Err(reason) => reason,
                 },
                 Err(error) => error,
