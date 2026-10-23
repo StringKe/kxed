@@ -1,4 +1,4 @@
-use kxed_core::{CallFailure, FailureClass};
+use kxed_core::{AppCtxAccess as _, CallFailure, FailureClass};
 use kxed_event::{
     declared_event, durable_handler, invoke_durable, Bytes, EventOnOutcome, EventService,
 };
@@ -152,7 +152,7 @@ impl TaskSpec for DurableEventDelivery {
 
 impl NormalTask for DurableEventDelivery {
     async fn run(self, ctx: &TaskCtx) -> Result<(), DurableDeliveryError> {
-        let app = AsRef::<kxed_core::AppCtx>::as_ref(ctx).clone();
+        let app = ctx.app().clone();
         let task: &(dyn std::any::Any + Send + Sync) = ctx;
         deliver(self, app, Some(task)).await
     }

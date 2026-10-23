@@ -13,6 +13,7 @@ pub mod outcomes;
 
 pub use outcomes::{BadOutputTask, FlakyTask, PanicTask, TimeoutTask, TIMEOUT_STARTS};
 
+use kxed_core::AppCtxAccess as _;
 use kxed_task::{NormalTask, TaskCtx, TaskMode, TaskSpec, TaskStatus};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
@@ -247,7 +248,7 @@ impl NormalTask for IdentityTask {
             origin: ctx.origin().clone(),
             idempotency_key: ctx.idempotency_key().map(|key| key.as_str().to_owned()),
             has_deadline: ctx.deadline().is_some(),
-            app_deadline: AsRef::<kxed_core::AppCtx>::as_ref(ctx).deadline().is_some(),
+            app_deadline: ctx.app().deadline().is_some(),
         })
     }
 }
