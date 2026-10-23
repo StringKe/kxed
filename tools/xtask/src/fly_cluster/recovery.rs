@@ -232,7 +232,8 @@ pub fn freeze(
     Ok(())
 }
 
-/// alice 的 WebSocket 连在节点 2、page 归节点 0；SIGKILL 节点 0 后在节点 2 重挂并经新 WebSocket 保存。
+/// alice 的 WebSocket 连在节点 2、page 归节点 0；owner 上另一页保存产生的会话通知经代理推到这条连接，
+/// 之后 SIGKILL 节点 0，在节点 2 重挂并经新 WebSocket 保存。
 pub fn kill_owner(
     cluster: &mut Cluster,
     accounts: &mut Accounts,
@@ -248,6 +249,12 @@ pub fn kill_owner(
         "{label} websocket node 2 proxied page owned by tag={}",
         page.tag()
     );
+    create(&mut accounts.alice, "acme", "C3-PUSHED", "Pushed by owner")?;
+    accounts.acme.push("C3-PUSHED".to_owned());
+    socket
+        .await_push("livecell-notifications")
+        .context("the owner's session notification never reached the proxied WebSocket")?;
+    println!("{label} owner push reached the WebSocket proxied by node 2");
     cluster.kill(0)?;
     let signal = await_gone(&mut accounts.alice, page, Some(&mut socket))?;
     let next = remount(

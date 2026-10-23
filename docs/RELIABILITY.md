@@ -12,7 +12,7 @@
 | kind 滚动发布 | 单节点 kind 集群按 `deploy/k8s/app` 原清单（3 副本、quorum 2、`maxUnavailable: 1`、`maxSurge: 0`、preStop `sleep 5`、宽限 25 s）部署，PostgreSQL Task 存储与 Redis 由 `kustomize-prepare` 提供；宿主经 kind 端口映射与 NodePort（kube-proxy 按连接选 endpoint）持续 2 路每 40 ms 一次 `GET /`，并每 700 ms 提交一个 3 s 持久 Task，执行 `rollout restart` 直到旧 Pod 全部退出：全部请求与提交只见 200，出现其他结局时报告失败数、时间窗及相对 restart 的位置后 FAIL，相邻成功响应间隔不超过 2 s；每个旧 Pod 由 kubelet 记录退出码 0，从删除请求到容器结束不短于 preStop、不长于宽限期，没有 `FailedPreStopHook` 事件；每个旧 Pod 在 EndpointSlice 中失去 ready 的时刻距 watch 看到其删除不超过 preStop；三个 Pod 全部换新，滚动期间提交的持久 Task 在 90 s 内全部 `succeeded` 且结果值正确 | `cargo xtask k8s-rolling` |
 | 账号长连接 | Resident 持有的外部长连接在冻结、SIGKILL 与接管后前任不再发心跳、旧连接按时关闭，判据见 [C1](#c1-账号长连接) | `kxed-resident-orchestrator account` |
 | 游戏房间集群结算 | full-backend `GameRoom` 在 N=1 冻结与重启、N=3 SIGSTOP 与 SIGKILL 下每分只落账一次，每个回合只有一个结算 Task 且亲和转发全部执行成功，判据见 [C2](#c2-游戏房间) | `cargo xtask rooms-cluster` |
-| Fly 多租户后台 | `examples/fly-tenant` 在 N=1 与 N=3 下经真实表单与 CSRF 登录，TOTP 码只能使用一次，同一账户按失败次数限流；订单按租户与行级规则读写，总数只统计本租户；SIGKILL 后 session 仍有效，重挂带回表单快照且重放幂等，WebSocket 可经非 owner 进程代理，SIGSTOP 期间重提同一订单只落一行；SIGTERM 的 owner 以 0 退出，代理 WebSocket 收到 remount 信号，重挂后保存只一行；owner 与其他进程 Fabric 分区时重提同一订单只一行，旧 page 在 `resume_idle_timeout` 内回收，判据见 [C3](#c3-fly-多租户后台) | `cargo xtask fly-cluster host`、`cargo xtask fly-cluster partition` |
+| Fly 多租户后台 | `examples/fly-tenant` 在 N=1 与 N=3 下经真实表单与 CSRF 登录，TOTP 码只能使用一次，同一账户按失败次数限流；订单按租户与行级规则读写，总数只统计本租户；SIGKILL 后 session 仍有效，重挂带回表单快照且重放幂等，WebSocket 可经非 owner 进程代理并收到 owner 的推送，另一进程上登出后页面收到 `unauthorized` 并关闭，SIGSTOP 期间重提同一订单只落一行；SIGTERM 的 owner 以 0 退出，代理 WebSocket 收到 remount 信号，重挂后保存只一行；owner 与其他进程 Fabric 分区时重提同一订单只一行，旧 page 在 `resume_idle_timeout` 内回收，判据见 [C3](#c3-fly-多租户后台) | `cargo xtask fly-cluster host`、`cargo xtask fly-cluster partition` |
 | 数据源断连与恢复 | external 模式的 full-backend 在 PostgreSQL、MySQL、TiDB、Redis、Valkey 五个格子与 N=1、N=3 下经历数据源 stop、pause 与黑洞（黑洞需 `KXED_DB_OUTAGE_NETFILTER_IMAGE`）：请求在 12s 内以 503 失败（确认未知时提交为带 TaskId 的 504），`/readyz` 在推导上限内转 503，进程存活；数据源回来后不重启即恢复，持久 Task 各自恰好成功一次，504 按原键重提只落一个 Task，故障下维护状态保持且恢复后 `up` 跟上，session 计数不丢不重，Cron 恢复后继续接纳且每个 occurrence 只有一个 Task，带 key 的 durable 发布重发后每个订阅者恰好一行；postgres 与 mysql 格子另跑 notify outbox 的交还与恢复，postgres、mysql 与 tidb 格子另跑 fly-tenant 的 cookie 登录、保存与撤销，判据见 [C4](#c4-数据源断连与恢复) | `cargo xtask db-outage` |
 | 慢盘 | full-backend 在 N=1 与 N=3 下，SQLite Task 库所在 loop ext4 卷周期 fsfreeze：冻结期间提交在 3s 内以 503 或带 TaskId 的 504 有界失败，`/healthz` 为 200，存活成员数不降；解冻后不重启即恢复，504 按原键重提只落一个 Task，503 的键换内容重提被接纳（放弃的积压不落盘）。只覆盖 Task，Livecell 慢盘路径覆盖不到；仅 Linux root，其余环境 UNKNOWN，判据见 [C5](#c5-慢盘)；SQL 与 Redis/Valkey 服务器侧慢盘没有运行，登记在 [sql-slow-disk](KNOWN-ISSUES.md#sql-slow-disk) 与 [redis-slow-disk](KNOWN-ISSUES.md#redis-slow-disk) | `cargo xtask slow-disk` |
 | 磁盘写满 | 单进程 full-backend 的 Task 存储所在卷写满后（SQLite 文件，或 PostgreSQL、MySQL、Redis、Valkey 专用容器的数据目录），提交在 2s 内以 503 或带 TaskId 的 504 立即失败，存储错误计数增加，`/healthz` 与 `/readyz` 保持 200，日志有 `Task storage backend call failed`；释放空间后不重启即恢复，504 按原键重提只落一个 Task，判据见 [C5b](#c5b-磁盘写满)；TiDB 与开 binlog 的 MySQL 登记在 [tidb-mysql-binlog-disk-full](KNOWN-ISSUES.md#tidb-mysql-binlog-disk-full) | `cargo xtask disk-full [sqlite\|pg\|mysql\|redis\|valkey]` |
@@ -64,7 +64,8 @@ N=1 在列表检查之后对唯一进程 SIGKILL，并用同端口重启。N=3 �
 1. 在另一进程 GET 同一 session 的页面。
 2. 对 bob 页面所在进程 SIGSTOP（冻结时机同 C2，避开共享 SQLite 文件的写锁），在存活进程重新登录并重提同一订单，然后 SIGCONT。
 3. bob 的页面属于进程 1，WebSocket 经进程 2 代理，对进程 1 发 SIGTERM；重挂后经进程 2 保存，然后用同端口重启进程 1，等三个进程都就绪。
-4. alice 的 WebSocket 连在进程 2，页面属于进程 0，对进程 0 执行 SIGKILL。
+4. alice 的 WebSocket 连在进程 2，页面属于进程 0；alice 在另一页保存一条订单，然后对进程 0 执行 SIGKILL。
+5. carol 在进程 1 重新登录，页面与 WebSocket 都在进程 1，同一 session 在进程 2 登出。
 
 判定如下：
 
@@ -78,7 +79,8 @@ N=1 在列表检查之后对唯一进程 SIGKILL，并用同端口重启。N=3 �
 - 带表单快照的重挂返回新 page，快照里的 reference 回到页面上。同一 `(page, event_id)` 重挂两次返回同一个 token。N=3 下新 page 的 tag 不再是被杀进程的 tag。
 - 同一次保存重放两次，列表里该 reference 只有一行。
 - 另一进程上 GET 首屏得到的 page tag 是 session owner 的 tag。
-- 经进程 2 的 WebSocket 向进程 0 的 page 发字段更新成功。SIGKILL 进程 0 之后，alice 在进程 2 上重挂，再经新 WebSocket 保存。
+- 经进程 2 的 WebSocket 向进程 0 的 page 发字段更新成功。另一页保存产生的会话通知由进程 0 推出，经进程 2 代理的这条 WebSocket 收到带 `livecell-notifications` 的推送帧。SIGKILL 进程 0 之后，alice 在进程 2 上重挂，再经新 WebSocket 保存。
+- carol 在进程 2 登出后，进程 1 上这条 WebSocket 的下一条命令收到错误码 `unauthorized` 的回执，随后连接关闭。
 - SIGSTOP 期间发给被冻结 page 的保存只报告结局。SIGCONT 之后把同一条消息再发一次，SIGSTOP 场景的 reference 在列表里仍然只有一行。
 - SIGTERM 后进程 1 在 20 s 内以退出码 0 结束。同一条代理 WebSocket 上的下一条命令拿到 remount 信号（reason 为 `gone` 或 `unavailable`），连接不能被关掉。重挂得到的 page tag 不是进程 1 的 tag，同一次保存重放两次后 `C3-DRAINED` 只有一行。
 

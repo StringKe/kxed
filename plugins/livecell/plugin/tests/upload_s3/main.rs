@@ -1,8 +1,10 @@
-//! 真实 S3 兼容存储上的 `ObjectStoreUploads`：经 UploadHandler 写入、读回、签名下载与删除，以及浏览器直传的往返。
-//! 需要 `KXED_TEST_S3_ENDPOINT`、`KXED_TEST_S3_BUCKET`、`KXED_TEST_S3_ACCESS_KEY_ID` 与
-//! `KXED_TEST_S3_SECRET_ACCESS_KEY`，bucket 须已存在；缺任何一个直接失败。
+//! 真实 S3 兼容存储上的 `ObjectStoreUploads`：经 UploadHandler 写入、读回、签名下载与删除，浏览器直传的往返，
+//! 以及 `docker pause` 轮次的 RustFS 容器时上传的结局。需要 `KXED_TEST_S3_ENDPOINT`、`KXED_TEST_S3_BUCKET`、
+//! `KXED_TEST_S3_ACCESS_KEY_ID` 与 `KXED_TEST_S3_SECRET_ACCESS_KEY`，bucket 须已存在；缺任何一个直接失败。
 
 #![cfg(feature = "object-store")]
+
+mod outage;
 
 use kxed_core::testing::PluginHarness;
 use kxed_plugin_livecell::{
@@ -12,6 +14,9 @@ use kxed_plugin_livecell::{
 use kxed_plugin_object_store::ObjectStorePlugin;
 use std::time::Duration;
 
+/// 冻结用例让整个端点不可达，同一二进制里的用例不能与它并行。
+static SERIAL: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 fn required(name: &str) -> String {
     std::env::var(name).unwrap_or_else(|_| panic!("{name} must be set for the S3 upload round"))
 }
@@ -19,6 +24,7 @@ fn required(name: &str) -> String {
 #[tokio::test]
 #[ignore = "needs an S3-compatible endpoint: set KXED_TEST_S3_ENDPOINT and its credentials"]
 async fn upload_s3_round_trips_signs_and_discards() {
+    let _serial = SERIAL.lock().await;
     let endpoint = required("KXED_TEST_S3_ENDPOINT");
     let livecell = LivecellPlugin::new().with_object_store_uploads();
     let runtime = livecell.runtime();
@@ -79,6 +85,7 @@ impl LiveComponent for Probe {
 #[tokio::test]
 #[ignore = "needs an S3-compatible endpoint: set KXED_TEST_S3_ENDPOINT and its credentials"]
 async fn direct_upload_puts_to_s3_and_completes_into_a_token() {
+    let _serial = SERIAL.lock().await;
     let endpoint = required("KXED_TEST_S3_ENDPOINT");
     let livecell = LivecellPlugin::new()
         .with_object_store_uploads()

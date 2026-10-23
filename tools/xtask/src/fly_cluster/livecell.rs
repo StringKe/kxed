@@ -165,6 +165,22 @@ impl Socket {
         }
     }
 
+    /// 等一条不回应任何命令的推送帧，内容含 `needle`；中途的其他帧跳过，每次读受 WebSocket 读超时约束。
+    pub fn await_push(&mut self, needle: &str) -> Result<Value> {
+        for _ in 0..16 {
+            let frame = self.frame()?;
+            if frame["event_id"].is_null() && frame.to_string().contains(needle) {
+                return Ok(frame);
+            }
+        }
+        bail!("16 WebSocket frames arrived without a push carrying {needle}")
+    }
+
+    /// 服务端结束连接为止：Close 帧、对端关闭或 reset 都算，读超时说明连接仍开着。
+    pub fn await_end(&mut self) -> Result<()> {
+        self.inner.await_end()
+    }
+
     fn frame(&mut self) -> Result<Value> {
         loop {
             let text = self.inner.recv()?.into_text()?;

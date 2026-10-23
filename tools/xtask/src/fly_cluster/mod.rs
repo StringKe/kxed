@@ -6,6 +6,7 @@ mod drain;
 pub(crate) mod livecell;
 mod partition;
 pub(crate) mod recovery;
+mod revoke;
 pub(crate) mod spawn;
 pub(crate) mod tenant;
 mod totp;
@@ -132,6 +133,7 @@ fn three(cluster: &mut Cluster, password: &str) -> Result<()> {
     recovery::freeze(cluster, &mut accounts, password, label)?;
     drain::sigterm_owner(cluster, &mut accounts, label)?;
     recovery::kill_owner(cluster, &mut accounts, &forwarded, label)?;
+    revoke::sign_out_elsewhere(cluster, password, label)?;
     tenant::check_totals(&mut accounts, label)?;
     tenant::rate_limit(ports[1], password, label)?;
     println!("{label} PASS");
