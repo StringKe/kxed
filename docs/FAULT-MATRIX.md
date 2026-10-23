@@ -65,7 +65,7 @@ SQLite 是本机文件，没有连接可停、可冻结或可断，停机、冻�
 | --- | --- | --- | --- |
 | 请求体中途出错、请求被丢弃、存储停滞 | [PASS](verification/2026-10-20-79c7087b-naming-ab.md#结果)（`79c7087b`，gate 的 test 步，`plugins/object-store/tests/integration/upload/mod.rs`） | 不适用 | [UNKNOWN](KNOWN-ISSUES.md#goal-backlog-pending-record) |
 | 正常路径的单次写入与分片上传（`upload-s3`） | [PASS](verification/2026-10-21-ceba93cc-naming-ah.md#结果)（`ceba93cc`，`kxed-plugin-object-store` 全部用例） | [PASS](verification/2026-10-21-ceba93cc-naming-ah.md#结果)（`ceba93cc`，`upload-s3`） | [PASS](verification/2026-10-21-ceba93cc-naming-ah.md#结果)（`ceba93cc`，`plugins/object-store/tests/integration/local_dir.rs`） |
-| S3 端点在分片上传中途停机或冻结 | 不适用 | [UNKNOWN](KNOWN-ISSUES.md#object-store-multipart-outage) | 不适用 |
+| S3 端点冻结时的分片上传（`upload-s3` 的 `outage::a_paused_endpoint_bounds_a_multipart_upload_and_leaves_nothing_behind`）：冻结长于 `object_store.s3.timeout` 时 503、对象不可见、服务端没有未完成的分片上传，短于期限时成功 | 不适用 | [UNKNOWN](KNOWN-ISSUES.md#goal-backlog-pending-record) | 不适用 |
 | S3 端点冻结时的 Livecell 上传（单次 PUT，`upload-s3` 的 `outage::a_paused_endpoint_bounds_the_upload_and_keeps_no_object`）：冻结长于 `livecell.uploads.timeout` 时带 `Retry-After` 的 503、不留对象，短于期限时成功 | 不适用 | [UNKNOWN](KNOWN-ISSUES.md#goal-backlog-pending-record) | 不适用 |
 | 目录所在卷写满 | 不适用 | 不适用 | [UNKNOWN](KNOWN-ISSUES.md#goal-backlog-pending-record) |
 | 目录失去写权限 | 不适用 | 不适用 | [UNKNOWN](KNOWN-ISSUES.md#goal-backlog-pending-record) |

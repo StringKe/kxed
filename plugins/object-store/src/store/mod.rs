@@ -9,6 +9,7 @@ mod mirror;
 mod open;
 mod range;
 mod scope;
+mod shared_upload;
 mod transfer;
 mod variant;
 

@@ -4,6 +4,8 @@
 
 mod disks;
 #[cfg(feature = "multipart")]
+mod outage;
+#[cfg(feature = "multipart")]
 mod upload;
 mod variant;
 
@@ -15,6 +17,9 @@ use kxed_plugin_object_store::{
 };
 use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+/// `outage` 会 `docker pause` 共用的 RustFS，其余用例都先拿这把锁。
+static SERIAL: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 fn required(name: &str) -> String {
     std::env::var(name)
@@ -75,6 +80,7 @@ async fn fetch(url: &Url) -> (u16, Vec<u8>) {
 #[tokio::test]
 #[ignore = "needs an S3-compatible endpoint: set KXED_TEST_S3_ENDPOINT and its credentials"]
 async fn the_plugin_probes_the_bucket_and_round_trips_objects() {
+    let _serial = SERIAL.lock().await;
     let mut running = harness(required("KXED_TEST_S3_BUCKET"))
         .boot()
         .await
@@ -119,6 +125,7 @@ async fn the_plugin_probes_the_bucket_and_round_trips_objects() {
 #[tokio::test]
 #[ignore = "needs an S3-compatible endpoint: set KXED_TEST_S3_ENDPOINT and its credentials"]
 async fn multipart_writes_ranged_reads_and_signed_urls_work_against_s3() {
+    let _serial = SERIAL.lock().await;
     let mut running = harness(required("KXED_TEST_S3_BUCKET"))
         .boot()
         .await
@@ -168,6 +175,7 @@ async fn multipart_writes_ranged_reads_and_signed_urls_work_against_s3() {
 #[tokio::test]
 #[ignore = "needs an S3-compatible endpoint: set KXED_TEST_S3_ENDPOINT and its credentials"]
 async fn pages_copies_renames_and_ranges_agree_with_the_local_backends() {
+    let _serial = SERIAL.lock().await;
     let mut running = harness(required("KXED_TEST_S3_BUCKET"))
         .boot()
         .await

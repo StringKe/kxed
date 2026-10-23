@@ -249,9 +249,10 @@ async fn avatar(ctx: AppCtx, mut form: Multipart) -> Result<String, AppErr> {
 | 客户端断开，handler 被取消 | 没有响应；分片上传由后台任务 abort |
 | 存储超时或 5xx | 503 `object_store_unavailable`，返回前 abort |
 | 写缓冲额度在 `timeout` 内等不到 | 503 `object_store_busy`，返回前 abort |
-| 合并（`finish`）超时，或进程在上传途中退出 | 分片留在存储里，等 bucket 的 `AbortIncompleteMultipartUpload` 生命周期规则回收 |
+| 合并（`finish`）超时 | 503 `object_store_unavailable`；清理在后台继续，存储恢复后分片上传被 abort，对象不出现 |
+| 进程在上传途中退出 | 分片留在存储里，等 bucket 的 `AbortIncompleteMultipartUpload` 生命周期规则回收 |
 
-abort 自身失败只写一条 warn，不改变返回给客户端的错误。一个请求带多个文件时逐个 `store`，前面已写好的对象不会因后面的文件失败而撤销，需要整体成败的业务自己删除已写的 key。
+abort 超时时清理在后台继续，仍失败只写一条 warn，不改变返回给客户端的错误。一个请求带多个文件时逐个 `store`，前面已写好的对象不会因后面的文件失败而撤销，需要整体成败的业务自己删除已写的 key。
 
 ### 图片变体
 

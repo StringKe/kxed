@@ -1,4 +1,4 @@
-use super::{fetch, harness, required};
+use super::{fetch, harness, required, SERIAL};
 use kxed_core::testing::PluginHarness;
 use kxed_core::AppCtx;
 use kxed_plugin_object_store::object_store::signer::Method;
@@ -37,6 +37,7 @@ fn contains(body: &[u8], expected: &[u8]) -> bool {
 #[tokio::test]
 #[ignore = "needs an S3-compatible endpoint: set KXED_TEST_S3_ENDPOINT and its credentials"]
 async fn named_disks_share_the_bucket_under_a_prefix_and_the_read_only_one_refuses_writes() {
+    let _serial = SERIAL.lock().await;
     let bucket = required("KXED_TEST_S3_BUCKET");
     let mut configured = harness(bucket.clone());
     for disk in ["archive", "mirror"] {

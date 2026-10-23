@@ -1,4 +1,4 @@
-use super::{harness, required};
+use super::{harness, required, SERIAL};
 use image::{DynamicImage, ImageFormat, RgbaImage};
 use kxed_plugin_object_store::{ObjectPath as Path, ObjectStoreClient, VariantSpec};
 use std::io::Cursor;
@@ -7,6 +7,7 @@ use std::io::Cursor;
 #[tokio::test]
 #[ignore = "needs an S3-compatible endpoint: set KXED_TEST_S3_ENDPOINT and its credentials"]
 async fn image_variants_are_written_next_to_the_source_and_reused() {
+    let _serial = SERIAL.lock().await;
     let mut running = harness(required("KXED_TEST_S3_BUCKET"))
         .boot()
         .await

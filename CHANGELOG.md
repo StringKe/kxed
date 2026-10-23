@@ -1175,6 +1175,7 @@
 
 - 持久 Task 领取到的记录按存储时钟已经到期，执行端不再按本机墙钟换算 due 再等一次：存储时钟超前应用主机（含数据库墙钟前跳）时，Cron occurrence 与 scheduled 任务此前持着租约等满这段时钟差才执行，前跳几十分钟时积压的 occurrence 全部卡在 Running。`task-sql-clock` 轮次新增 `a_forward_jump_over_missed_periods_fires_each_misfire_policy_by_contract`，在 PostgreSQL、MySQL 与 TiDB 上核对前跳越过多个周期后 `CronMisfire` 三种策略各自的补发，见 [Task 存储的时钟跳变](capabilities/task/STORAGE.md)。
 - TiDB 上按声明列举 Cron 计划（`list_cron`，`App::cron` 启动对账与 `cron_schedules` 都用它）带 `USE_INDEX` 提示走 `kxed_cron_declared`：TiDB 优化器此前把 `after` 之后的一页估成聚簇主键的范围扫描加逐行过滤，读到的行随其他声明与 namespace 的计划数增长。三种 SQL 后端的执行计划由 `cron_named::plan` 用例核对，见 [Task 存储协议](capabilities/task/STORAGE.md)。
+- `ObjectWriter::finish` 与 `abort` 超过 `object_store.s3.timeout` 返回 `TimedOut` 后，清理在后台继续，存储恢复后服务端不再留下未完成的分片上传，此前合并超时的分片上传一直留在 bucket 里，只能等生命周期规则回收；进程在上传途中退出的残留不变。见 [对象存储 README 的上传失败表](plugins/object-store/README.md)。
 - 出站 HTTP 回包超过 `MAX_RESPONSE_BYTES` 时只有 2xx 返回 `HttpClientError::TooLarge`，其余状态的回包截到上限，结局按状态码分类：上游 500 带超大错误页时是 `Indeterminate`，不再按「已执行的坏回包」`Settled`。notify 的 `HttpChannel` 在 2xx 时不看回包即算送达，超大回包不再进死信，也就不会在死信重放时换幂等键重复投递。见 [http-client README 的失败分类](plugins/http-client/README.md#失败分类与状态码) 与 [Notify 的应用通道](plugins/notify/README.md#应用通道)。
 - Security 共享限流的 Redis GCRA 不再被计数服务器的墙钟后跳锁住：理论到达时刻领先 Redis `TIME` 超过 `burst` 个发放间隔的 key 当场改写为刚用满，最多再锁一个发放间隔，此前要等满后跳的幅度；key 上读不出有限数字的值（误写的文本、`inf`、`nan`、其他类型）按空 key 计数并在放行时覆盖写回，此前脚本报错，该来源一直 503 到 key 过期。HTTP 分档与 handler `RateLimiter` 的两段脚本同样处理，见 [Security 集群共享限流](plugins/security/README.md#集群共享限流)。
 - Fly 列表挂在根路径时，无权行与结果页的「Return to your account」出口改为整页跳转：账户页是 host 的 HTTP 页面，原来带 `data-livecell-navigate` 的站内导航找不到它，点击后停在原页。见 [FLY 的 Resource 与页面](docs/FLY.md#resource-与页面)。
@@ -1316,6 +1317,7 @@
 
 ### 仓库
 
+- `upload-s3` 轮次加 RustFS 被 `docker pause` 时的 `ObjectStoreClient` 分片上传用例（`plugins/object-store/tests/s3/outage.rs`），同一 s3 测试二进制里的其余用例改为串行。已知问题 object-store-multipart-outage 删除，见 [故障矩阵](docs/FAULT-MATRIX.md)。
 - `services rounds` 新增 `settings` 轮次（pg、mysql、tidb）：`cargo test --locked -p kxed-plugin-settings --test integration shared_database_contract -- --ignored`，变量 `KXED_TEST_SETTINGS_DATABASE_URL` 与 Task 测试库共用，`plugins/settings/`、SeaORM plugin 与 sqlx 补丁的改动触发它，见 [CONTRIBUTING 的本地测试服务](CONTRIBUTING.md#本地测试服务)。
 - facade 的官方 plugin 再导出从 `crates/kxed/src/plugins.rs` 拆成 `crates/kxed/src/plugins/` 下每个 plugin 一个文件；`cargo xtask docs-check` 的 `spec_modules`、`changelog_names` 与 `glossary_coverage` 把 `plugins/mod.rs` 以 `pub mod x;` 声明的文件按内联模块核对。`manifest-check` 的 proc-macro 私有依赖表加入 `kxed-plugin-settings-macros`，错误码域词加入 `settings`。
 - 已知问题 auth-accounts-blackhole-mysql（mysql 黑洞恢复后新账户 token 偶发认证失败）与 auth-redis-source-login-flake（Redis 来源额度下正确登录偶发失败）两行删除：前者单独循环 20 次、后者在 mysql 与 pg 变量下各 stress 20 次都没有复现，运行情况记在 [goal-backlog-pending-record](docs/KNOWN-ISSUES.md#goal-backlog-pending-record-的细节)。

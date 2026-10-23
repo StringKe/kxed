@@ -1,4 +1,4 @@
-use super::{harness, required};
+use super::{harness, required, SERIAL};
 use axum::body::{Body, Bytes};
 use axum::extract::{DefaultBodyLimit, State};
 use axum::http::{header, Request, StatusCode};
@@ -11,8 +11,8 @@ use kxed_plugin_object_store::{FilePartStore, ObjectStoreClient};
 use std::sync::Arc;
 use tower::ServiceExt;
 
-const KEY: &str = "kxed-test/object-store/upload.png";
-const MIB: usize = 1024 * 1024;
+pub(super) const KEY: &str = "kxed-test/object-store/upload.png";
+pub(super) const MIB: usize = 1024 * 1024;
 
 async fn receive(
     State(stores): State<Arc<ObjectStoreClient>>,
@@ -28,7 +28,7 @@ async fn receive(
     Err(AppErr::bad_request("file is required"))
 }
 
-fn form(content: &[u8]) -> Vec<u8> {
+pub(super) fn form(content: &[u8]) -> Vec<u8> {
     let mut body =
         b"--X\r\nContent-Disposition: form-data; name=\"file\"; filename=\"a.png\"\r\n\r\n"
             .to_vec();
@@ -41,15 +41,29 @@ async fn send(
     stores: &Arc<ObjectStoreClient>,
     chunks: Vec<Result<Bytes, std::io::Error>>,
 ) -> StatusCode {
+    send_observed(stores, chunks, |_| {}).await
+}
+
+/// `on_chunk` 在第 n 块交给 handler 之前运行，用例借它在上传途中改变存储的状态。
+pub(super) async fn send_observed(
+    stores: &Arc<ObjectStoreClient>,
+    chunks: Vec<Result<Bytes, std::io::Error>>,
+    mut on_chunk: impl FnMut(usize) + Send + 'static,
+) -> StatusCode {
     let app = Router::new()
         .route("/files", post(receive))
         .layer(DefaultBodyLimit::disable())
         .with_state(stores.clone());
     // multer 会一次读完所有已就绪的块；逐块让出，错误才出现在已写出分片之后。
-    let paced = futures_util::stream::iter(chunks).then(|chunk| async move {
-        tokio::task::yield_now().await;
-        chunk
-    });
+    let paced = futures_util::stream::iter(chunks)
+        .enumerate()
+        .then(move |(index, chunk)| {
+            on_chunk(index);
+            async move {
+                tokio::task::yield_now().await;
+                chunk
+            }
+        });
     let request = Request::builder()
         .method("POST")
         .uri("/files")
@@ -59,7 +73,7 @@ async fn send(
     app.oneshot(request).await.unwrap().status()
 }
 
-fn streamed(bytes: &[u8]) -> Vec<Result<Bytes, std::io::Error>> {
+pub(super) fn streamed(bytes: &[u8]) -> Vec<Result<Bytes, std::io::Error>> {
     bytes
         .chunks(64 * 1024)
         .map(|chunk| Ok(Bytes::copy_from_slice(chunk)))
@@ -71,6 +85,7 @@ fn streamed(bytes: &[u8]) -> Vec<Result<Bytes, std::io::Error>> {
 #[tokio::test]
 #[ignore = "needs an S3-compatible endpoint: set KXED_TEST_S3_ENDPOINT and its credentials"]
 async fn uploaded_files_reach_s3_in_parts_and_a_failed_upload_leaves_no_object() {
+    let _serial = SERIAL.lock().await;
     let mut running = harness(required("KXED_TEST_S3_BUCKET"))
         .boot()
         .await

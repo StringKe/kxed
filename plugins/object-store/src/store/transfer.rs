@@ -2,6 +2,7 @@
 //! 拆成多次请求后每段单独计时，对象大小不再受单次请求上限约束。读至多 2 段在内存（当前段与预取段），约 16 MiB，
 //! 两段都占句柄的读缓冲额度，额度不够时不预取；写至多 4 片在途加 1 片缓冲，约 40 MiB，第一次写入时按这个峰值占句柄的写缓冲额度。
 
+use super::shared_upload::{abort_in_background, Remote, Shared};
 use super::{ObjectStoreClient, ObjectStoreError};
 use bytes::Bytes;
 use object_store::path::Path;
@@ -177,6 +178,7 @@ pub struct ObjectWriter {
     stores: ObjectStoreClient,
     path: Path,
     upload: WriteMultipart,
+    remote: Remote,
     /// 第一次 `write` 一次取足的写缓冲额度，`finish`、`abort` 或丢弃时归还。
     held: Option<OwnedSemaphorePermit>,
     /// 调用方声明的内容字节数上限；准入额度按 `min(上限, 峰值)` 取，写入超出时报错。
@@ -191,10 +193,12 @@ impl ObjectWriter {
         upload: Box<dyn MultipartUpload>,
         bound: Option<u64>,
     ) -> Self {
+        let (shared, remote) = Shared::new(upload);
         Self {
             stores,
             path,
-            upload: WriteMultipart::new_with_chunk_size(upload, PART_SIZE),
+            upload: WriteMultipart::new_with_chunk_size(Box::new(shared), PART_SIZE),
+            remote,
             held: None,
             bound,
             written: 0,
@@ -228,18 +232,22 @@ impl ObjectWriter {
         Ok(())
     }
 
-    /// 上传剩余分片并合并成对象。失败时底层已尝试清理分片；超时则可能留下未完成的分片上传，
-    /// 由 bucket 的 `AbortIncompleteMultipartUpload` 生命周期规则回收。
+    /// 上传剩余分片并合并成对象。分片失败时底层已清理分片；超时返回 `TimedOut`（合并结果未知），
+    /// 清理在后台继续，存储恢复后服务端不留未完成的分片上传。
     /// 具名 disk 配了 `mirror_to` 时，主存储合并成功后再把整个对象复制到镜像，镜像失败按 `mirror_policy` 处理。
     pub async fn finish(self) -> Result<PutResult, ObjectStoreError> {
         let Self {
             stores,
             path,
             upload,
+            remote,
             held,
             ..
         } = self;
         let merged = stores.bounded(upload.finish()).await;
+        if matches!(merged, Err(ObjectStoreError::TimedOut)) {
+            abort_in_background(remote);
+        }
         drop(held);
         let merged = merged?;
         stores.mirror_object(&path).await?;
@@ -247,7 +255,18 @@ impl ObjectWriter {
     }
 
     /// 放弃这次上传并清理已上传的分片，对象不会出现。
+    /// 超过 `timeout` 返回 `TimedOut`，清理在后台继续，存储恢复后分片随之清掉。
     pub async fn abort(self) -> Result<(), ObjectStoreError> {
-        self.stores.bounded(self.upload.abort()).await
+        let Self {
+            stores,
+            upload,
+            remote,
+            ..
+        } = self;
+        let aborted = stores.bounded(upload.abort()).await;
+        if matches!(aborted, Err(ObjectStoreError::TimedOut)) {
+            abort_in_background(remote);
+        }
+        aborted
     }
 }
