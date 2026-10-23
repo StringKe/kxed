@@ -11,8 +11,10 @@ use std::sync::Arc;
 use std::time::Duration;
 
 mod container;
+mod delay;
 mod misfire;
 
+use delay::a_delayed_task_claimed_under_a_leading_storage_clock_runs_no_earlier_than_its_delay;
 use misfire::a_forward_jump_over_missed_periods_fires_each_misfire_policy_by_contract;
 
 const LEASE: Duration = Duration::from_secs(60);
@@ -191,15 +193,18 @@ clock_cases! {
         a_forward_jump_past_the_lease_hands_over_exactly_once,
         a_backward_jump_neither_takes_over_early_nor_repeats_cron,
         a_forward_jump_past_the_result_ttl_reads_gone_then_not_found,
-        a_forward_jump_over_missed_periods_fires_each_misfire_policy_by_contract;
+        a_forward_jump_over_missed_periods_fires_each_misfire_policy_by_contract,
+        a_delayed_task_claimed_under_a_leading_storage_clock_runs_no_earlier_than_its_delay;
     mysql (Mysql, "requires KXED_TEST_MYSQL_FAKETIME_IMAGE"):
         a_forward_jump_past_the_lease_hands_over_exactly_once,
         a_backward_jump_neither_takes_over_early_nor_repeats_cron,
         a_forward_jump_past_the_result_ttl_reads_gone_then_not_found,
-        a_forward_jump_over_missed_periods_fires_each_misfire_policy_by_contract;
+        a_forward_jump_over_missed_periods_fires_each_misfire_policy_by_contract,
+        a_delayed_task_claimed_under_a_leading_storage_clock_runs_no_earlier_than_its_delay;
     tidb (Tidb, "requires KXED_TEST_TIDB_FAKETIME_IMAGE"):
         a_forward_jump_past_the_lease_hands_over_exactly_once,
         a_backward_jump_neither_takes_over_early_nor_repeats_cron,
         a_forward_jump_past_the_result_ttl_reads_gone_then_not_found,
-        a_forward_jump_over_missed_periods_fires_each_misfire_policy_by_contract;
+        a_forward_jump_over_missed_periods_fires_each_misfire_policy_by_contract,
+        a_delayed_task_claimed_under_a_leading_storage_clock_runs_no_earlier_than_its_delay;
 }

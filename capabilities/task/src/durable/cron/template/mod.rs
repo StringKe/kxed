@@ -2,7 +2,7 @@ use crate::cron::schedule_id::{
     derive_named_schedule_id, derive_policy_schedule_id, derive_schedule_id_parts, occurrence_key,
     stored_occurrence_task_id,
 };
-use crate::durable::envelope::Envelope;
+use crate::durable::envelope::{unix_ms, Envelope};
 use crate::storage::{StoredCronSchedule, TaskAdmission, TaskStoreError, MAX_STORED_TASK_BYTES};
 use crate::{
     CronMisfire, CronOccurrenceId, CronOverlap, CronSchedule, CronScheduleId, IdempotencyKey,
@@ -273,7 +273,8 @@ impl Template {
             task_type: schedule.admission.task_type.clone(),
             fingerprint: blake3::derive_key("kxed.task.cron.persisted-admission.v1", &input),
             input,
-            due_unix_ms: due,
+            // 计划时刻取自存储时钟，执行端却按本机墙钟换算 due；存储时钟超前本机时只有写成本机此刻，occurrence 才不会持着租约再等一段时钟差。
+            due_unix_ms: due.min(unix_ms(SystemTime::now())?),
             scheduled: true,
             idempotency: None,
             actor: kxed_core::audit::Actor::cron(),

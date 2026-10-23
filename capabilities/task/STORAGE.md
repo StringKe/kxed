@@ -128,7 +128,9 @@ SIGSTOP 恢复后先检查已观察到的截止时间。执行期间的观察间
 
 持久领取分两个 lane，各自轮询并补充容量。lane 0 领取 Normal 声明，包含图子任务；lane 1 领取 Map/MapReduce 图根。接纳只唤醒其 Task mode 对应的 lane，本机与远端提示相同。空 lane 的候选读取要扫过另一 lane 的积压，因此不响应另一 lane 的接纳。到期时间晚于当前时间的接纳，包括 After、未来的 At 和 Cron 注册，不唤醒领取：此刻领取只会读到空集，并把下一次轮询推后一个完整间隔；到期后的任务由轮询领取。
 
-接纳方按本机时钟决定是否唤醒，领取按存储时钟判断到期，两者必须对立即任务给出同一结论。非 scheduled 的接纳由存储写入 `min(本机 due, 存储时钟)`：SQL 在 INSERT 中用数据库时钟表达式取较小者，Redis/Valkey 在 Lua 中与服务器 `TIME` 比较。存储时钟落后本机时，唤醒的领取仍能立即读到新任务，不必等下一次轮询；存储时钟超前时保留本机值，执行端按本机时钟换算 due 时不会把立即任务当成未来任务再等待。scheduled 接纳的 due 原样写入，不唤醒领取，时钟偏差只影响它被轮询领取的时刻。领取只返回按存储时钟已到期的记录，执行端按本机时钟换算出的 due 晚于此刻时按此刻执行：存储时钟超前本机（含存储时钟前跳之后）时，Cron occurrence 与 scheduled 任务不会持着租约再等一段时钟差。该规则不改变表结构与记录格式。
+接纳方按本机时钟决定是否唤醒，领取按存储时钟判断到期，两者必须对立即任务给出同一结论。非 scheduled 的接纳由存储写入 `min(本机 due, 存储时钟)`：SQL 在 INSERT 中用数据库时钟表达式取较小者，Redis/Valkey 在 Lua 中与服务器 `TIME` 比较。存储时钟落后本机时，唤醒的领取仍能立即读到新任务，不必等下一次轮询；存储时钟超前时保留本机值，执行端按本机时钟换算 due 时不会把立即任务当成未来任务再等待。scheduled 接纳的 due 原样写入，不唤醒领取，时钟偏差只影响它被轮询领取的时刻。该规则不改变表结构与记录格式。
+
+时钟偏差对 delay 语义的影响：`run_at`、`.after(delay)`、重试退避与 `snooze_for` 的 due 都是写入方本机墙钟加时长，领取按存储时钟判断到期，执行端再按本机墙钟把 due 换成单调时刻等待。存储时钟超前本机 Δ 时，这些记录最多早 Δ 被领取，领到的进程持着租约（照常续租）等到本机 due 才运行 handler，所以不早于写入方本机时钟下的 delay 与 backoff；存储时钟落后 Δ 时最多晚 Δ 被领取。不同主机的墙钟之间仍有偏差，「不早于」以写入方的本机时钟为准。Cron occurrence 不同：计划时刻取自存储时钟，扫描在存储时钟下到期才接纳，接纳时 due 写成计划时刻与本机此刻的较小者，存储时钟超前本机（含前跳）时它不会持着租约再等一段时钟差。
 
 执行记录完成提交后，所属 lane 立即继续领取以补充本机容量。重试检查点确认后，按退避长短区分：
 
@@ -548,6 +550,7 @@ tidb-server 是静态链接的 Go 程序，时间经 vDSO 取得、不经 libc�
 | `a_backward_jump_neither_takes_over_early_nor_repeats_cron` | 向后 | 不提前接管，Cron 不重复触发已提交的 occurrence |
 | `a_forward_jump_past_the_result_ttl_reads_gone_then_not_found` | 向前越过结果保留期 | 结果先读成 410 `task_result_expired`，回收后读成 404 |
 | `a_forward_jump_over_missed_periods_fires_each_misfire_policy_by_contract` | 向前越过 3 个半周期，再越过下一个触发点 5 秒 | 第一次跳变后 `CatchUp` 按时刻逐个补跑 4 个积压，`Latest` 只触发最后一个，`Skip`（落后超过 `cron_misfire_grace`）不触发，三者游标都移到下一个触发点；第二次跳变落在宽限期内，三种策略都触发这个时刻 |
+| `a_delayed_task_claimed_under_a_leading_storage_clock_runs_no_earlier_than_its_delay` | 向前 10 分钟后提交 5 秒 delay 的任务 | 存储时钟下立即被领取；领取之后、本机时钟下 delay 到点之前 handler 不运行，到点后成功一次 |
 
 这组用例由 `cargo xtask services rounds --only task-sql-clock` 在 PostgreSQL、MySQL 与 TiDB 上运行（`--sql pg|mysql|tidb`），TiDB 的租期取 TiDB server 的时钟。
 

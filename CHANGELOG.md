@@ -1173,7 +1173,7 @@
 
 ### 修复
 
-- 持久 Task 领取到的记录按存储时钟已经到期，执行端不再按本机墙钟换算 due 再等一次：存储时钟超前应用主机（含数据库墙钟前跳）时，Cron occurrence 与 scheduled 任务此前持着租约等满这段时钟差才执行，前跳几十分钟时积压的 occurrence 全部卡在 Running。`task-sql-clock` 轮次新增 `a_forward_jump_over_missed_periods_fires_each_misfire_policy_by_contract`，在 PostgreSQL、MySQL 与 TiDB 上核对前跳越过多个周期后 `CronMisfire` 三种策略各自的补发，见 [Task 存储的时钟跳变](capabilities/task/STORAGE.md)。
+- 持久 Cron occurrence 接纳时 due 写成计划时刻与本机此刻的较小者：计划时刻取自存储时钟，执行端却按本机墙钟换算 due，存储时钟超前应用主机（含数据库墙钟前跳）时 occurrence 此前持着租约等满这段时钟差才执行，前跳几十分钟时积压的 occurrence 全部卡在 Running。`run_at`、delay、重试退避与 `snooze_for` 的 due 仍按写入方本机时钟等待，存储时钟超前时最多提前领取、不提前执行。`task-sql-clock` 轮次新增 `a_forward_jump_over_missed_periods_fires_each_misfire_policy_by_contract` 与 `a_delayed_task_claimed_under_a_leading_storage_clock_runs_no_earlier_than_its_delay`，在 PostgreSQL、MySQL 与 TiDB 上核对前跳越过多个周期后 `CronMisfire` 三种策略各自的补发，以及存储时钟超前时 delay 任务不提前运行，见 [Task 存储协议](capabilities/task/STORAGE.md)。
 - TiDB 上按声明列举 Cron 计划（`list_cron`，`App::cron` 启动对账与 `cron_schedules` 都用它）带 `USE_INDEX` 提示走 `kxed_cron_declared`：TiDB 优化器此前把 `after` 之后的一页估成聚簇主键的范围扫描加逐行过滤，读到的行随其他声明与 namespace 的计划数增长。三种 SQL 后端的执行计划由 `cron_named::plan` 用例核对，见 [Task 存储协议](capabilities/task/STORAGE.md)。
 - `ObjectWriter::finish` 与 `abort` 超过 `object_store.s3.timeout` 返回 `TimedOut` 后，清理在后台继续，存储恢复后服务端不再留下未完成的分片上传，此前合并超时的分片上传一直留在 bucket 里，只能等生命周期规则回收；进程在上传途中退出的残留不变。见 [对象存储 README 的上传失败表](plugins/object-store/README.md)。
 - 出站 HTTP 回包超过 `MAX_RESPONSE_BYTES` 时只有 2xx 返回 `HttpClientError::TooLarge`，其余状态的回包截到上限，结局按状态码分类：上游 500 带超大错误页时是 `Indeterminate`，不再按「已执行的坏回包」`Settled`。notify 的 `HttpChannel` 在 2xx 时不看回包即算送达，超大回包不再进死信，也就不会在死信重放时换幂等键重复投递。见 [http-client README 的失败分类](plugins/http-client/README.md#失败分类与状态码) 与 [Notify 的应用通道](plugins/notify/README.md#应用通道)。
