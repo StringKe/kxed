@@ -174,9 +174,18 @@ impl ObjectStoreClient {
         self.bounded(self.store.head(path)).await
     }
 
+    /// 主存储里已没有这个对象时仍删镜像再返回 NotFound：上一次删除可能停在主存储已删、镜像失败之后，重试要能补删镜像。
     pub async fn delete(&self, path: &Path) -> Result<(), ObjectStoreError> {
-        self.bounded(self.store.delete(path)).await?;
-        self.mirror_delete(path).await
+        match self.bounded(self.store.delete(path)).await {
+            Err(error) if error.is_not_found() => {
+                self.mirror_delete(path).await?;
+                Err(error)
+            }
+            outcome => {
+                outcome?;
+                self.mirror_delete(path).await
+            }
+        }
     }
 
     /// 对象不存在返回 `Ok(false)`；超时与存储错误照常返回 `Err`，不当作不存在。

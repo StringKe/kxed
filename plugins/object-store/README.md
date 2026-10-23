@@ -142,16 +142,16 @@ bucket = "media-backup"
 
 镜像写的方式：`put` 把同一份内容再写一次；`copy` 与分片上传的 `finish` 在主存储完成后把主存储里的对象复制到镜像（8 MiB 以内整个读出再 `put`，更大的按段流式写，内存与普通分片上传相同），镜像不需要先有源 key；`rename` 在镜像里写入新 key 并删除旧 key；`delete` 在镜像里删除同名对象，镜像里本来就没有时按已删除处理。
 
-主存储失败时直接返回错误，不碰镜像。主存储成功而镜像失败时，主存储的写入保留、不回滚，按 `mirror_policy`：
+主存储失败时直接返回错误，不碰镜像；例外是 `delete` 在主存储返回 NotFound 时仍删镜像里的同名对象，再返回 NotFound。主存储成功而镜像失败时，主存储的写入保留、不回滚，按 `mirror_policy`：
 
 | `mirror_policy` | 调用方得到 | 镜像 |
 | --- | --- | --- |
 | `fail`（缺省） | `ObjectStoreError::Mirror { disk, source }`，响应 500 `object_store_mirror_failed`（`Settled`），`disk` 是配了 `mirror_to` 的 disk 名 | 缺这次写入 |
 | `warn` | 成功，只写一条 warn | 缺这次写入 |
 
-两种策略每次镜像失败都使 `kxed_object_store_mirror_failure_total{disk}` 加 1。plugin 不重试镜像写，也没有后台补写：一次镜像写受镜像 disk 自己的 `timeout` 约束与 S3 客户端自带的重试，失败后镜像与主存储不一致，直到下一次成功写入同一个 key。`fail` 下重试 `put`、`copy` 会再写一次主存储并再试镜像；`delete` 在主存储里已经没有这个对象时返回 NotFound、不碰镜像，镜像里的残留对象要对镜像 disk 直接 `delete`；`rename` 镜像失败时主存储已经改名，镜像里可能留着旧 key，重试会因源不存在而失败，要补镜像就对新 key 再 `put`，旧 key 对镜像 disk 直接 `delete`。`warn` 下镜像缺失只能靠计数发现，要补齐就重写对象或用存储服务自带的复制。
+两种策略每次镜像失败都使 `kxed_object_store_mirror_failure_total{disk}` 加 1。plugin 不重试镜像写，也没有后台补写：一次镜像写受镜像 disk 自己的 `timeout` 约束与 S3 客户端自带的重试，失败后镜像与主存储不一致，直到下一次成功写入同一个 key。`fail` 下重试 `put`、`copy` 会再写一次主存储并再试镜像；重试 `delete` 时主存储里已经没有这个对象，照样删镜像里的残留副本，镜像仍删不掉时返回 `Mirror` 而不是 NotFound，`Attachment::delete` 这类把 NotFound 当成功的调用方因此不会把残留当作已删除；`variant` 写镜像失败时删掉主存储上刚生成的变体再返回 `Mirror`，下次调用重新生成，不会因主存储已有变体而跳过镜像；`rename` 镜像失败时主存储已经改名，镜像里可能留着旧 key，重试会因源不存在而失败，要补镜像就对新 key 再 `put`，旧 key 对镜像 disk 直接 `delete`。`warn` 下镜像缺失只能靠计数发现，要补齐就重写对象或用存储服务自带的复制。
 
-`mirror_to` 的目标必须是已配置的另一个 disk，可写（不是 `read_only`），自己不再写 `mirror_to`，镜像不串联；带 `mirror_to` 的 disk 本身不能是 `read_only`。`mirror_policy` 只在写了 `mirror_to` 时可写。这些规则在预检与 start 报同一条配置错误。经 `store()` 或 `signer()` 直接写底层存储、客户端直传的签名 `PUT` URL 都不经过镜像；复制到镜像时（`copy`、`rename`、分片上传完成后）先按对象大小取读缓冲额度再读，与其他请求共用同一份，额度在 `timeout` 内等不到按 `Busy` 处理。`mirrored_store()` 返回写入经镜像的底层存储，给只收 `Arc<dyn ObjectStore>` 的调用方用（Livecell 上传处理器即如此），不支持分片上传；`store()` 仍是不经镜像的底层存储。
+`mirror_to` 的目标必须是已配置的另一个 disk，可写（不是 `read_only`），自己不再写 `mirror_to`，镜像不串联；带 `mirror_to` 的 disk 本身不能是 `read_only`。`mirror_policy` 只在写了 `mirror_to` 时可写。这些规则在预检与 start 报同一条配置错误。经 `store()` 或 `signer()` 直接写底层存储、客户端直传的签名 `PUT` URL 都不经过镜像；复制到镜像时（`copy`、`rename`、分片上传完成后）先按对象大小取读缓冲额度再读，与其他请求共用同一份，额度在 `timeout` 内等不到按 `Busy` 处理。`mirrored_store()` 返回写入经镜像的底层存储，给只收 `Arc<dyn ObjectStore>` 的调用方用（Livecell 上传处理器即如此），不支持分片上传，删除与 `delete` 同样在主存储 NotFound 时补删镜像；`fail` 下镜像失败以 `object_store::Error::Generic` 返回，`source` 可 downcast 为 `ObjectStoreError::Mirror`，与真正的存储暂不可用区分。Livecell 上传据此把镜像失败回成终局的 500（浏览器不重发），并删掉主存储上刚写的对象，直传回报还删掉暂存对象；`store()` 仍是不经镜像的底层存储。
 
 ### 签名 URL
 

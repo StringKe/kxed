@@ -2,8 +2,9 @@ use bytes::Bytes;
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use kxed_core::AppCtx;
 use kxed_plugin_object_store::object_store::path::Path;
+use kxed_plugin_object_store::object_store::{Error as StoreError, ObjectStoreExt};
 use kxed_plugin_object_store::{
-    AppCtxObjectStore, ObjectStoreClient, ObjectStoreError, ObjectStorePlugin,
+    AppCtxObjectStore, ObjectStoreClient, ObjectStoreError, ObjectStorePlugin, VariantSpec,
 };
 use metrics::{Counter, Gauge, Histogram, Key, KeyName, Metadata, Recorder, SharedString, Unit};
 use std::collections::BTreeMap;
@@ -146,18 +147,61 @@ async fn a_multipart_upload_is_copied_to_the_mirror_in_full() {
     pair.finish().await;
 }
 
-/// 主存储失败时不碰镜像：主存储没有的对象删除返回 NotFound，镜像里同名对象原样保留。
+/// 上一次删除停在主存储已删、镜像失败之后：重试时主存储返回 NotFound，镜像里残留的副本照样删掉；镜像仍失败时返回 `Mirror`，不当作已删除。
 #[tokio::test]
-async fn a_primary_failure_leaves_the_mirror_untouched() {
+async fn deleting_an_object_gone_from_the_primary_still_deletes_the_mirror_copy() {
     let pair = pair(None).await;
-    let key = Path::from("kept");
+    let key = Path::from("left");
     pair.backup.put(&key, "mirror-only").await.unwrap();
     let error = pair.primary.delete(&key).await.unwrap_err();
     assert!(error.is_not_found(), "{error:?}");
-    assert_eq!(
-        read(&pair.backup, &key).await.unwrap().as_ref(),
-        b"mirror-only"
+    assert!(read(&pair.backup, &key).await.is_none());
+    pair.backup.put(&key, "mirror-only").await.unwrap();
+    let raw = pair
+        .primary
+        .mirrored_store()
+        .delete(&key)
+        .await
+        .unwrap_err();
+    assert!(matches!(raw, StoreError::NotFound { .. }), "{raw:?}");
+    assert!(read(&pair.backup, &key).await.is_none());
+
+    pair.block_mirror();
+    let blocked = pair
+        .primary
+        .delete(&Path::from("blocked/a"))
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(blocked, ObjectStoreError::Mirror { .. }),
+        "{blocked:?}"
     );
+    pair.finish().await;
+}
+
+/// 变体写镜像失败时主存储上不留变体：镜像恢复后再要同一个变体会重新生成并写到镜像，不被已存在的主存储副本短路。
+#[tokio::test]
+async fn a_variant_whose_mirror_write_failed_is_regenerated_into_the_mirror() {
+    let pair = pair(None).await;
+    let source = Path::from("photo");
+    let mut png = std::io::Cursor::new(Vec::new());
+    image::DynamicImage::ImageRgba8(image::RgbaImage::new(16, 16))
+        .write_to(&mut png, image::ImageFormat::Png)
+        .unwrap();
+    pair.primary.put(&source, png.into_inner()).await.unwrap();
+    std::fs::write(pair.backup_root.path().join("photo.variants"), "file").unwrap();
+    let spec = VariantSpec::png(8, 8);
+    let key = Path::from("photo.variants/8x8.png");
+    let error = pair.primary.variant(&source, &spec).await.unwrap_err();
+    assert!(
+        matches!(error, ObjectStoreError::Mirror { .. }),
+        "{error:?}"
+    );
+    assert!(!pair.primary.exists(&key).await.unwrap());
+
+    std::fs::remove_file(pair.backup_root.path().join("photo.variants")).unwrap();
+    assert_eq!(pair.primary.variant(&source, &spec).await.unwrap(), key);
+    assert!(pair.backup.exists(&key).await.unwrap());
     pair.finish().await;
 }
 

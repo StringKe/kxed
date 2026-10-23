@@ -8,6 +8,7 @@ pub use decode::fuzz_entry;
 
 use super::{ObjectStoreClient, ObjectStoreError};
 use object_store::path::Path;
+use object_store::ObjectStoreExt;
 use std::fmt;
 
 /// 变体的单边上限，[`VariantSpec`] 的构造器把宽高截到 `1..=4096`。
@@ -83,7 +84,8 @@ impl fmt::Display for VariantSpec {
 
 impl ObjectStoreClient {
     /// 按 `spec` 为图片 `path` 生成缩略图，写到 `<path>.variants/<spec>` 并返回这个 key；变体已存在时不读原图，直接返回。
-    /// 原图不是 PNG、JPEG、GIF 或 WebP，解码失败，超过 32 MiB、单边 16384 或 4000 万像素时返回 [`ObjectStoreError::InvalidImage`]。
+    /// 原图不是 PNG、JPEG、GIF 或 WebP，解码失败，超过 32 MiB、单边 16384 或 4000 万像素时返回 [`ObjectStoreError::InvalidImage`]；
+    /// 镜像写失败时删掉主存储上的变体再返回 [`ObjectStoreError::Mirror`]，再调用会重新生成。
     pub async fn variant(&self, path: &Path, spec: &VariantSpec) -> Result<Path, ObjectStoreError> {
         let key = Path::parse(format!("{path}.variants/{spec}"))
             .map_err(|error| ObjectStoreError::Store(error.into()))?;
@@ -125,7 +127,15 @@ impl ObjectStoreClient {
                 decode::render(&bytes, &spec, decode::MAX_PIXELS, &probe)
             })
             .await?;
-        self.put(&key, encoded).await?;
+        if let Err(error) = self.put(&key, encoded).await {
+            // 主存储上留着变体，下次调用会被 `exists` 短路，镜像就永远补不上。
+            if matches!(error, ObjectStoreError::Mirror { .. }) {
+                if let Err(cleanup) = self.bounded(self.store.delete(&key)).await {
+                    tracing::warn!(error = %cleanup, "object_store: removing a variant whose mirror write failed failed");
+                }
+            }
+            return Err(error);
+        }
         Ok(key)
     }
 

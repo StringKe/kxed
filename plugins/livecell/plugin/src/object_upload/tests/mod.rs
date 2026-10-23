@@ -1,5 +1,6 @@
 mod direct;
 mod keys;
+mod mirror;
 
 use super::*;
 use kxed_livecell::LiveErrorKind;

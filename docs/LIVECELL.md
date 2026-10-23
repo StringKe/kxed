@@ -1008,7 +1008,7 @@ page 与 Resident 实体是两套独立归属：page 归属由铸造进程的 pi
 
 ### 8.4 部署硬约束
 
-1. **共享存储**：`UploadHandler` 必须写入全集群可读位置（如 S3/OSS 对象存储、NFS/EFS 共享卷或集中数据库），禁止写入单机临时目录。`kxed-plugin-livecell` 的 `object-store` feature（facade `livecell-object-store`）提供现成的 `ObjectStoreUploads`：`LivecellPlugin::with_object_store_uploads()` 复用已注册的 `ObjectStorePlugin` 的 S3 兼容连接（`KXED__OBJECT_STORE__S3__*`，没有注册它时启动失败），前缀与超时取 `livecell.uploads.prefix` 和 `livecell.uploads.timeout`，对象 key 为 `<prefix>/<page>/<uuid>-<清洗后的名字>`，以 `PutMode::Create` 写入，存储超时或 5xx 回带 `Retry-After` 的 503。
+1. **共享存储**：`UploadHandler` 必须写入全集群可读位置（如 S3/OSS 对象存储、NFS/EFS 共享卷或集中数据库），禁止写入单机临时目录。`kxed-plugin-livecell` 的 `object-store` feature（facade `livecell-object-store`）提供现成的 `ObjectStoreUploads`：`LivecellPlugin::with_object_store_uploads()` 复用已注册的 `ObjectStorePlugin` 的 S3 兼容连接（`KXED__OBJECT_STORE__S3__*`，没有注册它时启动失败），前缀与超时取 `livecell.uploads.prefix` 和 `livecell.uploads.timeout`，对象 key 为 `<prefix>/<page>/<uuid>-<清洗后的名字>`，以 `PutMode::Create` 写入，存储超时或 5xx 回带 `Retry-After` 的 503；缺省存储是带 `mirror_to` 的 disk 而镜像写失败时回 500，浏览器不重发，主存储上刚写的对象（直传回报还有暂存对象）随即删除，见[镜像](../plugins/object-store/README.md#镜像)。
 
    返回给浏览器的 token 是 `<对象 key>/<64 位 hex MAC>`：MAC 由 `kxed_livecell::UploadTokenKey` 计算，是 BLAKE3 keyed hash；密钥缺省从 `app.key` 按用途 `livecell upload token` 派生，显式写 `livecell.uploads.token_key`（与 `app.key` 同一写法，标准 base64，可带 `base64:` 前缀，解码后至少 32 字节）时只用它，两者都没有或显式值过短时 `config check` 预检（注册了开启 `with_object_store_uploads()` 的实例时）与 build 同样失败。MAC 覆盖对象 key 与上传 viewer 的租户（没有租户的 viewer 共用一个范围）。`get(token, viewer)`、`signed_url(token, viewer, ttl)`、上传失败时的删除以及 `accepts(token, viewer)` 都先验 MAC 再核对前缀，未签名、被改动或其他租户的 token 一律按 404 处理，因此只拿到对象 key（例如预签名 URL 的路径部分）的人读不出、也贴不进别的租户的文件。token 不绑定 subject 与 page：同租户的其他用户编辑同一条记录时原 token 仍然有效。
 

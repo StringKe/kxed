@@ -16,6 +16,7 @@ use kxed_livecell::{
     LiveError, LiveResult, UploadHandler, UploadLocality, UploadRequest, UploadTokenKey,
     UploadedFile, Viewer,
 };
+use kxed_plugin_object_store::ObjectStoreError;
 use object_store::path::Path;
 use object_store::signer::{SignedUrlOptions, Signer};
 use object_store::{ObjectStore, ObjectStoreExt, PutMode, PutOptions, PutPayload};
@@ -161,8 +162,15 @@ impl ObjectStoreUploads {
             ..Default::default()
         };
         let payload = PutPayload::from(request.bytes);
-        self.bounded(self.store.put_opts(&path, payload, options))
-            .await?;
+        if let Err(error) = self
+            .bounded(self.store.put_opts(&path, payload, options))
+            .await
+        {
+            if mirror_failed(&error) {
+                self.forget(&path).await;
+            }
+            return Err(error);
+        }
         Ok(UploadedFile {
             token: self.token_key.sign(path.as_ref(), &request.viewer),
             name: request.name,
@@ -187,6 +195,13 @@ impl ObjectStoreUploads {
         match self.bounded(self.store.delete(&path)).await {
             Err(error) if error.kind() == kxed_livecell::LiveErrorKind::NotFound => Ok(()),
             outcome => outcome,
+        }
+    }
+
+    /// 镜像写失败时主存储已有这个对象，却没有 token 指向它，尽力删掉；删不掉只记 warn，原错误照常返回。
+    async fn forget(&self, path: &Path) {
+        if let Err(error) = self.bounded(self.store.delete(path)).await {
+            tracing::warn!(error = %error, "livecell: removing an upload whose mirror write failed failed");
         }
     }
 
@@ -222,13 +237,31 @@ impl ObjectStoreUploads {
 }
 
 /// 超时与 5xx、连接失败（重试后归为 Generic）是存储暂时不可用，浏览器得到 503 与 Retry-After；
-/// 其余是对这次请求的终局结论。
+/// 镜像写失败同样是 Generic，但主存储已写入，是终局的 500，浏览器不重发。其余是对这次请求的终局结论。
 pub(crate) fn store_error(error: object_store::Error) -> LiveError {
     match error {
         object_store::Error::NotFound { .. } => LiveError::not_found("upload not found"),
+        error if is_mirror_failure(&error) => LiveError::internal(error),
         error @ object_store::Error::Generic { .. } => LiveError::unavailable(error),
         error => LiveError::internal(error),
     }
+}
+
+/// `store_error` 把镜像失败归为 `Internal` 并留下原错误作 source。
+pub(crate) fn mirror_failed(error: &LiveError) -> bool {
+    std::error::Error::source(error)
+        .and_then(|source| source.downcast_ref::<object_store::Error>())
+        .is_some_and(is_mirror_failure)
+}
+
+fn is_mirror_failure(error: &object_store::Error) -> bool {
+    let object_store::Error::Generic { source, .. } = error else {
+        return false;
+    };
+    matches!(
+        source.downcast_ref::<ObjectStoreError>(),
+        Some(ObjectStoreError::Mirror { .. })
+    )
 }
 
 /// 只保留字母数字与 `.`、`_`、`-`，其余替换为 `_`；开头的点去掉，空名回落为 `file`。

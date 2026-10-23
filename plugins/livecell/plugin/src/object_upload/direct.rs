@@ -2,7 +2,7 @@
 //! 签名 PUT 限制不了长度、有效期内可以反复写，所以暂存对象不进任何字段：回报时先复制到
 //! 服务端新生成的最终 key，再按最终对象核对大小与上限，浏览器之后改不到它。
 
-use super::{sanitize, ObjectStoreUploads};
+use super::{mirror_failed, sanitize, ObjectStoreUploads};
 use axum::http::header::CONTENT_TYPE;
 use axum::http::{HeaderValue, Method};
 use kxed_livecell::{LiveError, LiveResult, UploadedFile, Viewer};
@@ -75,6 +75,7 @@ impl ObjectStoreUploads {
 
     /// 授权 token 不是本 key 为这个 page、字段与租户签发的，或暂存对象不在，一律 404。
     /// 暂存对象复制到新的最终 key 后删除；最终对象的大小与授权不符或超过当前上限时删掉并拒绝。
+    /// 复制到镜像失败是终局的 500，浏览器不会再回报，暂存与最终对象都删掉。
     pub(crate) async fn complete(
         &self,
         token: &str,
@@ -96,7 +97,13 @@ impl ObjectStoreUploads {
             .and_then(|mut rest| rest.next())
             .ok_or_else(not_found)?;
         let path = self.key(page, name);
-        self.bounded(self.store.copy(&staged, &path)).await?;
+        if let Err(error) = self.bounded(self.store.copy(&staged, &path)).await {
+            if mirror_failed(&error) {
+                self.forget(&path).await;
+                self.forget(&staged).await;
+            }
+            return Err(error);
+        }
         let _ = self.bounded(self.store.delete(&staged)).await;
         let stored = self.bounded(self.store.head(&path)).await?;
         if stored.size != size || stored.size > self.direct_max_bytes {

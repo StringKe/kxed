@@ -1,0 +1,114 @@
+//! 缺省存储是带 `mirror_to` 的 disk、镜像写失败时：中转上传与直传回报都是终局的 `Internal`（500，浏览器不重发），
+//! 主存储上刚写的对象（直传还有暂存对象）被删掉，不留没有 token 指向的孤儿。
+
+use super::{anonymous, request};
+use crate::object_upload::ObjectStoreUploads;
+use crate::LivecellPlugin;
+use base64::engine::general_purpose::STANDARD;
+use base64::Engine;
+use kxed_core::testing::{PluginHarness, RunningPluginHarness};
+use kxed_core::AppCtx;
+use kxed_livecell::LiveErrorKind;
+use kxed_plugin_object_store::{AppCtxObjectStore, ObjectStoreClient, ObjectStorePlugin};
+use object_store::path::Path;
+use object_store::ObjectStoreExt;
+use std::path::PathBuf;
+use std::sync::Arc;
+
+const PAGE: &str = "0123456789abcdef0123456789abcdef";
+const FIELD: &str = "field:attachment";
+
+struct Mirrored {
+    root: PathBuf,
+    primary: Arc<ObjectStoreClient>,
+    uploads: Arc<ObjectStoreUploads>,
+    running: RunningPluginHarness,
+}
+
+/// `primary` 镜像到 `backup`，各用一个本机目录；镜像目录里的 `uploads` 是普通文件，上传前缀下的 key 在镜像里写不进去。
+async fn blocked_mirror() -> Mirrored {
+    let root = std::env::temp_dir().join(format!("kxed-upload-mirror-{}", uuid::Uuid::new_v4()));
+    let (primary, backup) = (root.join("primary"), root.join("backup"));
+    std::fs::create_dir_all(&primary).unwrap();
+    std::fs::create_dir_all(&backup).unwrap();
+    std::fs::write(backup.join("uploads"), "file").unwrap();
+    let running = PluginHarness::new()
+        .config_override("app.key", STANDARD.encode([1u8; 64]))
+        .config_override("object_store.default", "primary")
+        .config_override(
+            "object_store.disks.primary.local.root",
+            primary.display().to_string(),
+        )
+        .config_override(
+            "object_store.disks.backup.local.root",
+            backup.display().to_string(),
+        )
+        .config_override("object_store.disks.primary.mirror_to", "backup")
+        .plugin(ObjectStorePlugin::new())
+        .plugin(LivecellPlugin::new().with_object_store_uploads())
+        .boot()
+        .await
+        .unwrap();
+    let ctx = AppCtx::new(running.app_state());
+    Mirrored {
+        root,
+        primary: ctx.object_store_of("primary").unwrap(),
+        uploads: running.state::<ObjectStoreUploads>().unwrap(),
+        running,
+    }
+}
+
+impl Mirrored {
+    async fn primary_uploads(&self) -> usize {
+        let page = self
+            .primary
+            .list(Some(&Path::from("uploads")), None, 10)
+            .await
+            .unwrap();
+        page.objects.len()
+    }
+
+    async fn finish(mut self) {
+        self.running.shutdown().await.unwrap();
+        std::fs::remove_dir_all(&self.root).unwrap();
+    }
+}
+
+#[tokio::test]
+async fn a_relayed_upload_whose_mirror_write_fails_is_final_and_leaves_no_object() {
+    let mirrored = blocked_mirror().await;
+    let error = mirrored
+        .uploads
+        .put(request("a.txt", b"a"))
+        .await
+        .unwrap_err();
+    assert_eq!(error.kind(), LiveErrorKind::Internal, "{error:?}");
+    assert_eq!(mirrored.primary_uploads().await, 0);
+    mirrored.finish().await;
+}
+
+#[tokio::test]
+async fn a_direct_completion_whose_mirror_copy_fails_removes_the_staged_and_final_objects() {
+    let mirrored = blocked_mirror().await;
+    let viewer = anonymous();
+    let staged = Path::from(format!("uploads/_staging/{PAGE}/grant-a.pdf"));
+    mirrored
+        .primary
+        .store()
+        .put(&staged, "%PDF".into())
+        .await
+        .unwrap();
+    let reference = format!("{staged}/4");
+    let token = mirrored
+        .uploads
+        .token_key
+        .sign_scoped(&reference, &[PAGE, FIELD], &viewer);
+    let error = mirrored
+        .uploads
+        .complete(&token, PAGE, FIELD, "a.pdf", &viewer)
+        .await
+        .unwrap_err();
+    assert_eq!(error.kind(), LiveErrorKind::Internal, "{error:?}");
+    assert_eq!(mirrored.primary_uploads().await, 0);
+    mirrored.finish().await;
+}

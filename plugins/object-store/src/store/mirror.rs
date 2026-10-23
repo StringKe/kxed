@@ -1,5 +1,5 @@
 //! 具名 disk 的镜像：写入先落主存储，成功后再同步写到 `mirror_to` 指向的 disk；读只走主存储。
-//! 主存储失败时直接返回，不碰镜像；主存储成功而镜像失败时不回滚主存储，按 [`ObjectStoreMirrorPolicy`] 处理。
+//! 主存储失败时直接返回，不碰镜像（删除时主存储报 NotFound 除外）；主存储成功而镜像失败时不回滚主存储，按 [`ObjectStoreMirrorPolicy`] 处理。
 
 use super::{ObjectStoreClient, ObjectStoreError};
 use async_trait::async_trait;
@@ -156,7 +156,7 @@ async fn mirror_delete(target: &ObjectStoreClient, path: &Path) -> Result<(), Ob
 
 impl ObjectStoreClient {
     /// 底层存储，写入经本句柄的镜像：没配 `mirror_to` 时就是 [`Self::store`]。供只收 `Arc<dyn ObjectStore>` 的调用方（如 Livecell 上传处理器）使用，
-    /// 不支持分片上传；镜像失败按 `mirror_policy` 处理，`fail` 时以 `Generic` 错误返回。
+    /// 不支持分片上传；镜像失败按 `mirror_policy` 处理，`fail` 时以 `Generic` 错误返回，其 `source` 可 downcast 为 [`ObjectStoreError::Mirror`]，主存储已写入。
     pub fn mirrored_store(&self) -> Arc<dyn ObjectStore> {
         match self.mirror {
             Some(_) => Arc::new(MirroredStore(self.clone())),
@@ -238,9 +238,11 @@ impl ObjectStore for MirroredStore {
                 let client = client.clone();
                 async move {
                     let path = location?;
-                    client.store.delete(&path).await?;
-                    client.mirror_delete(&path).await.map_err(mirror_error)?;
-                    Ok(path)
+                    let primary = client.store.delete(&path).await;
+                    if let Ok(()) | Err(object_store::Error::NotFound { .. }) = &primary {
+                        client.mirror_delete(&path).await.map_err(mirror_error)?;
+                    }
+                    primary.map(|()| path)
                 }
             })
             .boxed()

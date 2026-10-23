@@ -34,7 +34,8 @@ impl Attachment {
         })
     }
 
-    /// 删除对象；对象已不存在时同样成功，可重复调用。
+    /// 删除对象；对象已不存在时同样成功，可重复调用。disk 配了 `mirror_to` 时，主存储已没有对象也会删镜像里的副本，
+    /// 镜像删除失败（`mirror_policy = "fail"`）返回 [`ObjectStoreError::Mirror`]，Task 重试时补删。
     pub async fn delete(&self, stores: &ObjectStoreClient) -> Result<(), ObjectStoreError> {
         let path = ObjectPath::parse(&self.key)
             .map_err(|source| ObjectStoreError::Store(StoreError::InvalidPath { source }))?;
