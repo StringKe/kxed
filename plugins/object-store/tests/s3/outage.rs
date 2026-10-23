@@ -20,7 +20,11 @@ const BRIEF_PAUSE: Duration = Duration::from_secs(1);
 const LEN: usize = 9 * MIB + MIB / 2;
 const PAUSE_AT_CHUNK: usize = 140;
 
-/// 冻结期间用例失败时也要解冻，否则轮次之后的用例都连不上存储。
+/// Docker 一暂停就把容器标成 unhealthy，解冻后要等下一次 healthcheck（compose 里每 2s）才恢复。
+const HEALTH_POLLS: u32 = 120;
+const HEALTH_POLL: Duration = Duration::from_millis(250);
+
+/// 冻结期间用例失败时也要解冻并等到健康，否则之后的用例连不上存储，紧接着的轮次 `compose up --wait` 会看到 unhealthy。
 struct Paused;
 
 impl Paused {
@@ -37,10 +41,23 @@ impl Paused {
 impl Drop for Paused {
     fn drop(&mut self) {
         match docker("unpause") {
-            Ok(status) if status.success() => {}
+            Ok(status) if status.success() => tokio::task::block_in_place(await_healthy),
             outcome => eprintln!("docker unpause {CONTAINER} failed: {outcome:?}"),
         }
     }
+}
+
+fn await_healthy() {
+    for _ in 0..HEALTH_POLLS {
+        let inspected = Command::new("docker")
+            .args(["inspect", "--format", "{{.State.Health.Status}}", CONTAINER])
+            .output();
+        if inspected.is_ok_and(|output| output.stdout.trim_ascii() == b"healthy") {
+            return;
+        }
+        std::thread::sleep(HEALTH_POLL);
+    }
+    eprintln!("{CONTAINER} is not healthy again after docker unpause");
 }
 
 fn docker(action: &str) -> std::io::Result<std::process::ExitStatus> {
