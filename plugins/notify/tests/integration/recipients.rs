@@ -132,13 +132,39 @@ async fn an_update_interrupted_by_the_store_reports_its_progress_and_a_rerun_con
 /// 注入「outbox 里 recipient_id 为 `refused` 的那一行改写失败」的故障：SQLite、PostgreSQL 与 MySQL 用 trigger 拒绝写入，
 /// TiDB 不支持 trigger，改由另一个事务锁住这一行，改写等到 `innodb_lock_wait_timeout` 后失败。
 enum Fault {
-    Trigger {
-        drop: Vec<String>,
-    },
-    RowLock {
-        held: DatabaseTransaction,
-        wait: String,
-    },
+    Trigger { drop: Vec<String> },
+    RowLock(DatabaseTransaction),
+}
+
+/// 缩短后的全局锁等待期限在用例中途失败时也要还原，否则共享 TiDB 上之后的轮次都只等 2s。
+struct LockWait {
+    url: String,
+    original: String,
+}
+
+impl Drop for LockWait {
+    fn drop(&mut self) {
+        let (url, original) = (self.url.clone(), self.original.clone());
+        let restored = std::thread::spawn(move || {
+            let runtime = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .unwrap();
+            runtime.block_on(async {
+                let admin = Database::connect(url.as_str()).await.unwrap();
+                admin
+                    .execute_unprepared(&format!(
+                        "SET GLOBAL innodb_lock_wait_timeout = {original}"
+                    ))
+                    .await
+                    .unwrap();
+            });
+        })
+        .join();
+        if restored.is_err() {
+            eprintln!("restoring innodb_lock_wait_timeout failed");
+        }
+    }
 }
 
 const REFUSE: &str = "refuse_rewrite";
@@ -150,25 +176,29 @@ async fn scalar(db: &DatabaseConnection, sql: &str) -> String {
 }
 
 /// TiDB 上把锁等待期限缩到 2s 并返回原值；改写新开的连接才取这个值，所以要在服务启动之前调用。
-async fn shorten_lock_wait(admin: &DatabaseConnection) -> Option<String> {
+async fn shorten_lock_wait(admin: &DatabaseConnection, url: &str) -> Option<LockWait> {
     if admin.get_database_backend() != DatabaseBackend::MySql
         || !scalar(admin, "SELECT VERSION()").await.contains("TiDB")
     {
         return None;
     }
-    let wait = scalar(
+    let original = scalar(
         admin,
         "SELECT CAST(@@global.innodb_lock_wait_timeout AS CHAR)",
     )
     .await;
+    let guard = LockWait {
+        url: url.to_owned(),
+        original,
+    };
     admin
         .execute_unprepared("SET GLOBAL innodb_lock_wait_timeout = 2")
         .await
         .unwrap();
-    Some(wait)
+    Some(guard)
 }
 
-async fn inject(admin: &DatabaseConnection, url: &str, lock_wait: Option<String>) -> Fault {
+async fn inject(admin: &DatabaseConnection, url: &str, lock_wait: bool) -> Fault {
     let target = OUTBOX_TABLE;
     let statements: Vec<String> = match admin.get_database_backend() {
         DatabaseBackend::Sqlite => vec![format!(
@@ -181,11 +211,11 @@ async fn inject(admin: &DatabaseConnection, url: &str, lock_wait: Option<String>
                 .to_owned(),
             format!("CREATE TRIGGER {REFUSE} BEFORE UPDATE ON {target} FOR EACH ROW EXECUTE FUNCTION kxed_refuse_rewrite()"),
         ],
-        DatabaseBackend::MySql if lock_wait.is_none() => vec![format!(
+        DatabaseBackend::MySql if !lock_wait => vec![format!(
             "CREATE TRIGGER {REFUSE} BEFORE UPDATE ON {target} FOR EACH ROW BEGIN \
              IF OLD.recipient_id = 'refused' THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'injected failure'; END IF; END"
         )],
-        DatabaseBackend::MySql => return lock_row(url, lock_wait.unwrap()).await,
+        DatabaseBackend::MySql => return lock_row(url).await,
         other => panic!("unsupported backend {other:?}"),
     };
     for statement in &statements {
@@ -201,7 +231,7 @@ async fn inject(admin: &DatabaseConnection, url: &str, lock_wait: Option<String>
     Fault::Trigger { drop }
 }
 
-async fn lock_row(url: &str, wait: String) -> Fault {
+async fn lock_row(url: &str) -> Fault {
     let holder = Database::connect(url).await.unwrap();
     let held = holder.begin().await.unwrap();
     held.execute_unprepared(&format!(
@@ -209,7 +239,7 @@ async fn lock_row(url: &str, wait: String) -> Fault {
     ))
     .await
     .unwrap();
-    Fault::RowLock { held, wait }
+    Fault::RowLock(held)
 }
 
 async fn lift(fault: Fault, admin: &DatabaseConnection) {
@@ -219,13 +249,7 @@ async fn lift(fault: Fault, admin: &DatabaseConnection) {
                 admin.execute_unprepared(&statement).await.unwrap();
             }
         }
-        Fault::RowLock { held, wait } => {
-            held.rollback().await.unwrap();
-            admin
-                .execute_unprepared(&format!("SET GLOBAL innodb_lock_wait_timeout = {wait}"))
-                .await
-                .unwrap();
-        }
+        Fault::RowLock(held) => held.rollback().await.unwrap(),
     }
 }
 
@@ -233,7 +257,7 @@ async fn lift(fault: Fault, admin: &DatabaseConnection) {
 /// 故障排除后重跑把剩下的旧行改完，再跑没有剩余。`url` 指向的库里通知的三张表必须是空的。
 pub(crate) async fn interrupted_update_on(url: &str) {
     let admin = Database::connect(url).await.unwrap();
-    let lock_wait = shorten_lock_wait(&admin).await;
+    let lock_wait = shorten_lock_wait(&admin, url).await;
     let push = FakePush::new();
     let mut running = manual(url, &push).await;
     let ctx = running.app().clone();
@@ -250,7 +274,7 @@ pub(crate) async fn interrupted_update_on(url: &str) {
         ))
         .await
         .unwrap();
-    let fault = inject(&admin, url, lock_wait).await;
+    let fault = inject(&admin, url, lock_wait.is_some()).await;
 
     let update = ["notify", "recipient", "update"];
     let interrupted = run(&ctx, &update, &args(&[("guard", "user")]))

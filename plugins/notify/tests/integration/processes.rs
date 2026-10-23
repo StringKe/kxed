@@ -81,6 +81,21 @@ fn spawn(url: &str, log: &std::path::Path) -> Child {
         .unwrap()
 }
 
+/// 用例中途失败时也要先 SIGCONT 再杀掉全部子进程，否则被冻结的 relay 一直占着共享库的连接。
+struct Children(Vec<Child>);
+
+impl Drop for Children {
+    fn drop(&mut self) {
+        for child in &mut self.0 {
+            let _ = Command::new("kill")
+                .args(["-CONT", &child.id().to_string()])
+                .status();
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+    }
+}
+
 fn signal(pid: u32, name: &str) {
     let status = Command::new("kill")
         .args([name, &pid.to_string()])
@@ -110,10 +125,10 @@ pub(crate) async fn relays_survive_kill_and_stop_on(url: &str) {
     let log = log.path().join("pushed.log");
     let mut running = manual(url, &FakePush::new()).await;
     let store = running.require_state::<NotifyStore>().unwrap();
-    let mut children: Vec<Child> = (0..3).map(|_| spawn(url, &log)).collect();
+    let mut children = Children((0..3).map(|_| spawn(url, &log)).collect());
     let frozen = Arc::new(AtomicBool::new(false));
     let freezer = tokio::spawn({
-        let (pid, frozen) = (children[1].id(), frozen.clone());
+        let (pid, frozen) = (children.0[1].id(), frozen.clone());
         async move {
             tokio::time::sleep(LEASE * 2).await;
             frozen.store(true, Ordering::SeqCst);
@@ -151,8 +166,8 @@ pub(crate) async fn relays_survive_kill_and_stop_on(url: &str) {
         }
         tokio::time::sleep(PUSH_COST * 2).await;
         if !killed && started.elapsed() > LEASE {
-            children[0].kill().unwrap();
-            children[0].wait().unwrap();
+            children.0[0].kill().unwrap();
+            children.0[0].wait().unwrap();
             killed = true;
         }
     }
@@ -177,10 +192,7 @@ pub(crate) async fn relays_survive_kill_and_stop_on(url: &str) {
         pushed, sent,
         "every notification is pushed at least once and nothing else is"
     );
-    for child in &mut children[1..] {
-        child.kill().unwrap();
-        child.wait().unwrap();
-    }
+    drop(children);
     drop(store);
     running.shutdown().await.unwrap();
 }
