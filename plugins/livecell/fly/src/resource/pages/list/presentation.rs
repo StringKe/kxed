@@ -148,7 +148,8 @@ impl<R: ResourceContract> ListPage<R> {
                 },
             )
         });
-        self.actions.table(table, R::key_field(), delete)
+        self.actions
+            .table(table, R::key_field(), R::row_links, delete)
     }
 
     pub(super) fn chrome(&self) -> ResourcePage {

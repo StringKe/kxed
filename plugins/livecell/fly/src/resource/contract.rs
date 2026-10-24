@@ -8,7 +8,7 @@ use kxed_livecell_sdui::schema::{Dehydrator, Schema, Validator};
 use kxed_livecell_sdui::table::{
     RecordError, RecordPage, RecordSource, SharedRecordSource, Table, TableQuery, TableState,
 };
-use kxed_livecell_sdui::{cell_text, Html, MountReason, PageLanguage, SearchQuery, Viewer};
+use kxed_livecell_sdui::{cell_text, Html, Link, MountReason, PageLanguage, SearchQuery, Viewer};
 use serde::Serialize;
 use serde_json::{Map, Value};
 use std::fmt::Display;
@@ -69,6 +69,12 @@ pub trait ResourceContract: Send + Sync + 'static {
     /// 取数由 `records` 提供。
     fn table(state: &TableState) -> Table {
         Table::from_schema(state, Self::form())
+    }
+
+    /// 列表每行操作列里的导航链接，排在 Record 动作之前，与它们和删除共用每行最多平铺 3 个控件的上限，超出的收进「More」。
+    /// 求值根是整条记录，用 `Link::visible` 按行决定是否出现；不要再用 `Table::row_action` 加行内链接，那样不计入上限。
+    fn row_links() -> Vec<Link> {
+        Vec::new()
     }
 
     /// 关联页面与普通列表共用查询默认值，URL 仍可覆盖分页、排序和筛选。

@@ -2,8 +2,8 @@ use super::{ActionScope, ActionState, ResourceAction};
 use crate::resource::feedback::delete_confirm;
 use crate::resource::ACTION_DELETE;
 use kxed_livecell_sdui::{
-    cell_text, Action, ClosureCtx, Color, Html, Menu, MenuItem, OverlayPlacement, SchemaComponent,
-    Size, Table,
+    cell_text, Action, ClosureCtx, Color, Html, Link, Menu, MenuItem, OverlayPlacement,
+    SchemaComponent, Size, Table,
 };
 use serde_json::Value;
 use std::collections::BTreeSet;
@@ -42,6 +42,7 @@ impl ActionState {
         &self,
         mut table: Table,
         key_field: &'static str,
+        links: fn() -> Vec<Link>,
         delete: Option<RowDelete>,
     ) -> Table {
         let mut record = Vec::new();
@@ -65,11 +66,12 @@ impl ActionState {
                 _ => {}
             }
         }
-        if record.is_empty() && delete.is_none() {
+        if record.is_empty() && links().is_empty() && delete.is_none() {
             return table;
         }
         table
             .row_action(RowActions {
+                links,
                 actions: record,
                 delete,
                 key_field,
@@ -78,9 +80,10 @@ impl ActionState {
     }
 }
 
-/// 一行的操作：已授权的 Record 动作在前，超过上限时收进与页头同一套的「More」菜单；删除固定在末尾平铺，
+/// 一行的操作：`row_links` 的链接与已授权的 Record 动作依次排列，超过上限时收进与页头同一套的「More」菜单；删除固定在末尾平铺，
 /// 与常用操作保持距离。行内控件一律是 ghost（Mantine subtle）按钮，表格样式再压到 compact 高，与 SDUI 自带的行内控件一致。
 struct RowActions {
+    links: fn() -> Vec<Link>,
     actions: Vec<(ResourceAction, BTreeSet<Option<String>>)>,
     delete: Option<RowDelete>,
     key_field: &'static str,
@@ -92,19 +95,22 @@ impl SchemaComponent for RowActions {
         if id.is_empty() {
             return Html::default();
         }
-        // 先渲染再计数：被 `visible` 或 `authorize` 隐藏的动作不占平铺名额。
-        let actions: Vec<(Action, Html)> = self
+        // 先渲染再计数：被 `visible` 或 `authorize` 隐藏的链接与动作不占平铺名额。
+        let links = (self.links)().into_iter().map(|link| {
+            let link = link.ghost().size(Size::Sm);
+            (link.render_schema(ctx), MenuItem::link(link))
+        });
+        let actions = self
             .actions
             .iter()
             .filter(|(_, allowed)| allowed.contains(&Some(id.clone())))
             .map(|(action, _)| {
-                row_control(action.bound(Some(&id), vec![Value::String(id.clone())]))
-            })
-            .map(|action| {
-                let html = action.render_schema(ctx);
-                (action, html)
-            })
-            .filter(|(_, html)| !html.__rendered().is_empty())
+                let action = row_control(action.bound(Some(&id), vec![Value::String(id.clone())]));
+                (action.render_schema(ctx), MenuItem::action(action))
+            });
+        let actions: Vec<(Html, MenuItem)> = links
+            .chain(actions)
+            .filter(|(html, _)| !html.__rendered().is_empty())
             .collect();
         let delete = self
             .delete
@@ -127,11 +133,11 @@ impl SchemaComponent for RowActions {
         };
         let mut parts = Vec::new();
         let mut folded = Vec::new();
-        for (index, (action, html)) in actions.into_iter().enumerate() {
+        for (index, (html, item)) in actions.into_iter().enumerate() {
             if index < inline {
                 parts.push(html);
             } else {
-                folded.push(MenuItem::action(action));
+                folded.push(item);
             }
         }
         if !folded.is_empty() {

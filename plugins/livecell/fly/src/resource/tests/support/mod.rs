@@ -15,7 +15,9 @@ use kxed_livecell_sdui::schema::{Rule, Schema};
 use kxed_livecell_sdui::table::{
     record_loader, MemoryRecords, RecordSource, SharedRecordSource, Table, TableQuery, TableState,
 };
-use kxed_livecell_sdui::{cell_text, MountReason, PageLanguage, TextColumn, TextInput, Viewer};
+use kxed_livecell_sdui::{
+    cell_text, ClosureCtx, Link, MountReason, PageLanguage, TextColumn, TextInput, Viewer,
+};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
@@ -88,6 +90,13 @@ impl Notes {
         self.data()
             .action_access
             .insert((name.to_string(), id), allowed);
+    }
+
+    /// 让这一行显示 `row_links` 的「Open history」链接。
+    pub fn with_history(&self, id: u64) {
+        let mut data = self.data();
+        let row = data.rows.iter_mut().find(|row| row["id"] == id);
+        row.expect("seeded row")["history"] = Value::Bool(true);
     }
 
     pub fn fail_actions(&self) {
@@ -179,6 +188,13 @@ impl ResourceContract for Notes {
 
     fn table(state: &TableState) -> Table {
         Table::make(state).column(TextColumn::make("title").sortable().searchable())
+    }
+
+    /// 只在带 `history` 的行出现，种子行没有它，其余用例的行操作不变。
+    fn row_links() -> Vec<Link> {
+        let url = |ctx: &ClosureCtx<'_>| format!("/notes/{}/history", cell_text(ctx.get("id")));
+        let shown = |ctx: &ClosureCtx<'_>| ctx.get("history") == Some(&Value::Bool(true));
+        vec![Link::make("Open history", url).visible(shown)]
     }
 
     fn form() -> Schema {

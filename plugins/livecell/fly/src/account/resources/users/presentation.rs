@@ -80,17 +80,18 @@ pub(super) fn table(state: &TableState) -> Table {
         .label(msg("fly-users-two-factor"))
         .format_state_using(two_factor_text)
         .color_for("true", Color::Success);
-    let impersonate = Link::make(msg("fly-users-impersonate"), impersonate_url)
-        .visible(can_impersonate)
-        .ghost();
     Table::make(state)
         .column(username_column())
         .column(TextColumn::make("display_name").label(msg("fly-users-display-name")))
         .column(status_column())
         .column(two_factor)
-        .row_action(impersonate)
         .searchable()
         .search_placeholder(msg("fly-users-search"))
+}
+
+/// 行操作列里的「以此用户身份」，与停用、重置等动作共用每行平铺上限。
+pub(super) fn impersonate() -> Link {
+    Link::make(msg("fly-users-impersonate"), impersonate_url).visible(can_impersonate)
 }
 
 pub(super) fn form() -> Schema {

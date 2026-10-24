@@ -783,7 +783,7 @@ service 的二次校验失败返回 `ResourceError::invalid(message)`，用 `on_
 
 `ResourceContract::actions()` 返回名称唯一的 `ResourceAction`。`ActionScope::Page` 在四种页面的页头显示，目标没有记录 ID；`Record` 显示为列表行操作及详情、编辑页的页头操作；`Bulk` 显示在列表选中记录后出现的 SDUI `ActionBar` 里，操作条同时给出已选数量、全选当前页与清除选择。名称使用字母、数字、`_` 和 `-`。`configure` 复用 SDUI 的 `Action` 外观与 Modal，Fly 绑定事件名、参数和每条记录独立的 modal key。
 
-列表每行最多平铺 3 个操作控件。已授权的 `Record` 动作排在前面，删除固定在末尾；动作与删除合计超过 3 个时，只平铺放得下的动作，其余收进 `More` 菜单，菜单触发按钮占一个位置；行内与页头的 `More` 是同一个 SDUI `Menu`，触发按钮是不带色相的 `Color::Default`。行内平铺的动作是 `--kxed-control-height-compact`（22px）高的 subtle 按钮，保留各自色相，不撑高表格行；实心主按钮只留给页头。删除的触发按钮在行内是 `Color::Danger` subtle、在页头是 `Color::Danger` 描边，只有确认框里的提交按钮是实心。行内删除不进菜单。有行操作的列表与回收站把操作列固定在行尾（SDUI `Table::fixed_actions`，列宽 `max-content`，Resource 的 `table()` 里写的 `fixed_actions` 会被这个列宽取代）：表格在自身容器里横向滚动，窄屏上操作列仍贴着右侧可见，滚动没到头时操作列左沿显示阴影。
+列表每行最多平铺 3 个操作控件。`ResourceContract::row_links()` 给出的导航链接（例如用户页的「以此用户身份」，用 `Link::visible` 按行出现）排在最前，已授权的 `Record` 动作随后，删除固定在末尾；链接、动作与删除合计超过 3 个时，只平铺放得下的链接与动作，其余收进 `More` 菜单，菜单触发按钮占一个位置；在 `table()` 里用 `Table::row_action` 自己加的行内控件不计入上限，行内链接改写 `row_links()`；行内与页头的 `More` 是同一个 SDUI `Menu`，触发按钮是不带色相的 `Color::Default`。行内平铺的动作是 `--kxed-control-height-compact`（22px）高的 subtle 按钮，保留各自色相，不撑高表格行；实心主按钮只留给页头。删除的触发按钮在行内是 `Color::Danger` subtle、在页头是 `Color::Danger` 描边，只有确认框里的提交按钮是实心。行内删除不进菜单。有行操作的列表与回收站把操作列固定在行尾（SDUI `Table::fixed_actions`，列宽 `max-content`，Resource 的 `table()` 里写的 `fixed_actions` 会被这个列宽取代）：表格在自身容器里横向滚动，窄屏上操作列仍贴着右侧可见，滚动没到头时操作列左沿显示阴影。
 
 页头操作同样最多平铺 3 个。顺序是主入口（列表的 `New <label>`、详情页的编辑链接，两者都是 `Color::Primary`）、已授权的 `Page` 与 `Record` 动作、删除，风险操作始终在最后；合计超过 3 个时主入口保持平铺，动作按顺序补满剩余名额，其余动作与删除收进页头的 `More` 菜单（key `resource-page-header`），删除以 `MenuItem::popconfirm` 排在菜单末尾并用分隔线隔开，确认面板从菜单项左侧弹出。`ResourcePage::action` 直接加入的产品自定义页头控件不计入上限。
 

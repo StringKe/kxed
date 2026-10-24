@@ -17,8 +17,8 @@ use crate::{
     ResourceOperation,
 };
 use kxed_livecell_sdui::{
-    cell_text, ComponentFuture, Infolist, PageLanguage, RecordPage, Schema, Table, TableQuery,
-    TableState, Viewer,
+    cell_text, ComponentFuture, Infolist, Link, PageLanguage, RecordPage, Schema, Table,
+    TableQuery, TableState, Viewer,
 };
 use presentation::{CONFIRMED, DELETE, DISABLE, ENABLE, RESET_PASSWORD, RESET_TWO_FACTOR};
 use serde_json::Value;
@@ -199,6 +199,10 @@ impl<R: TenantRoles> ResourceContract for UsersResource<R> {
 
     fn table(state: &TableState) -> Table {
         presentation::table(state)
+    }
+
+    fn row_links() -> Vec<Link> {
+        vec![presentation::impersonate()]
     }
 
     fn table_defaults() -> TableQuery {
