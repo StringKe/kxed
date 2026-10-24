@@ -233,13 +233,32 @@ fn unavailable(error: sea_orm::DbErr) -> AuthError {
     AuthError::unavailable_detailed(UnavailableCause::StoreQuery, db_error_cause(&error))
 }
 
-/// 驱动错误文本会带出 SQL 片段、约束冲突的键值与连接地址，日志只写 core `ErrorCause` 的类别与错误码，与 Task、SeaORM plugin 同一词表。
+/// PG、MySQL 的驱动文本会带出约束冲突的键值与连接地址，日志只写 core `ErrorCause` 的类别与错误码，与 Task、SeaORM plugin 同一词表；
+/// SQLite 的说明只点名表、列与约束，不回显绑定值，所以接在后面：`code=1` 一个码覆盖缺表、缺列等各种语句错误，不带说明无从排查。
 pub(crate) fn db_error_cause(error: &sea_orm::DbErr) -> String {
     let cause = kxed_plugin_seaorm::ErrorCause::of(error);
-    match cause.code {
-        Some(code) => format!("{} code={code}", cause.kind),
-        None => cause.kind.to_owned(),
+    match (cause.code, sqlite_message(error)) {
+        (Some(code), Some(message)) => format!("{} code={code}: {message}", cause.kind),
+        (Some(code), None) => format!("{} code={code}", cause.kind),
+        (None, _) => cause.kind.to_owned(),
     }
+}
+
+/// SQLite 的错误码是不足 5 位的十进制扩展码，SQLSTATE 固定 5 位，与 core 的判定相同。
+fn sqlite_message(error: &sea_orm::DbErr) -> Option<String> {
+    use sea_orm::{DbErr, RuntimeErr, SqlxError};
+    let (DbErr::Conn(RuntimeErr::SqlxError(error))
+    | DbErr::Exec(RuntimeErr::SqlxError(error))
+    | DbErr::Query(RuntimeErr::SqlxError(error))) = error
+    else {
+        return None;
+    };
+    let SqlxError::Database(error) = &**error else {
+        return None;
+    };
+    let code = error.code()?;
+    (code.len() < 5 && code.bytes().all(|byte| byte.is_ascii_digit()))
+        .then(|| error.message().to_owned())
 }
 
 /// sqlx 在 BEGIN 回复前被取消时不计事务深度，连接带着服务器端事务回池：MySQL 之后的读停在旧快照，写不提交。

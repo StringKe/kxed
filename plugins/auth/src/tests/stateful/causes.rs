@@ -152,10 +152,10 @@ fn repeated_unavailable_errors_are_counted_but_logged_once_per_cause() {
     assert!(rendered.contains(&line), "{rendered}");
 }
 
-/// 驱动错误原文会带出 SQL 片段、表名与约束键值，日志 detail 只写类别。
+/// 日志写类别、错误码与 SQLite 的错误说明；SQLSTATE 后端不写驱动文本，由 `sql_cause` 覆盖。
 #[cfg(feature = "storage-sqlite")]
 #[tokio::test]
-async fn a_database_error_logs_its_category_without_the_driver_text() {
+async fn a_database_error_logs_its_category_and_the_sqlite_message() {
     use crate::AuthStore;
     let capture = capture();
     let mut options = sea_orm::ConnectOptions::new("sqlite::memory:");
@@ -172,7 +172,7 @@ async fn a_database_error_logs_its_category_without_the_driver_text() {
         capture.causes(),
         [(
             "store_query".to_string(),
-            Some("database code=1".to_string())
+            Some("database code=1: no such table: kxed_auth_records".to_string())
         )]
     );
     database.close().await.unwrap();

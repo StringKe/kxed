@@ -65,3 +65,25 @@ fn a_server_terminated_connection_is_rechecked_by_the_probe_connection() {
         );
     }
 }
+
+/// SQLite 的说明只点名表与列，进日志后能直接看出是哪一列不符；SQLSTATE 后端的驱动文本可能带键值，仍只记错误码。
+#[tokio::test]
+async fn sqlite_store_query_cause_carries_the_sqlite_message() {
+    use sea_orm::{ConnectionTrait, DbBackend, Statement};
+    let database = super::schema::memory().await;
+    database
+        .execute_unprepared(super::schema::OLD_RECORDS)
+        .await
+        .unwrap();
+    let query =
+        Statement::from_string(DbBackend::Sqlite, "SELECT idle_secs FROM kxed_auth_records");
+    let error = database.query_one_raw(query).await.unwrap_err();
+    assert_eq!(
+        crate::stateful::store::db_error_cause(&error),
+        "database code=1: no such column: idle_secs"
+    );
+    assert_eq!(
+        crate::stateful::store::db_error_cause(&coded("23505")),
+        "database code=23505"
+    );
+}

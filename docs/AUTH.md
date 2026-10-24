@@ -406,7 +406,7 @@ plugin 所有的后台任务每个 `cleanup_interval` 分批删除过期认证�
 
 产生它的唯一入口是 `AuthError::unavailable(cause)` 与 `AuthError::unavailable_detailed(cause, detail)`。每次调用都把进程内计数 `kxed_auth_unavailable_total{reason}` 加 1（`UnavailableCause::unavailable_total()` 读取），并以 warn 写 `authentication unavailable` 日志，字段 `reason` 取闭集 `UnavailableCause`，字段 `error` 写 `detail` 参数，只放错误文本或 guard 名，不放记录内容与凭据。
 
-`SqlAuthStore` 的数据库错误按 kxed-core `ErrorCause` 只写类别与错误码，`detail` 是 `<kind>` 或 `<kind> code=<code>`（例如 `database code=1`）。类别取 `pool_timeout`、`pool_closed`、`database`、`io`、`tls`、`configuration`、`protocol`、`worker_crashed`、`internal`、`driver`、`other`；code 是数据库返回的 SQLSTATE 或 SQLite 结果码，`io` 类别下是 IO 错误的 `ErrorKind`。不写驱动错误原文：原文可能带出 SQL 片段、约束冲突的键值与连接地址。续期失败日志的 `error` 字段同样只写类别与错误码。旧词表见 [database-log-kinds](UPGRADING.md#database-log-kinds)。
+`SqlAuthStore` 的数据库错误按 kxed-core `ErrorCause` 写类别与错误码，`error` 是 `<kind>` 或 `<kind> code=<code>`（例如 `database code=23505`），SQLite 再接错误说明，写成 `<kind> code=<code>: <说明>`（例如 `database code=1: no such column: idle_secs`）。类别取 `pool_timeout`、`pool_closed`、`database`、`io`、`tls`、`configuration`、`protocol`、`worker_crashed`、`internal`、`driver`、`other`；code 是数据库返回的 SQLSTATE 或 SQLite 结果码，`io` 类别下是 IO 错误的 `ErrorKind`。PostgreSQL 与 MySQL 不写驱动错误原文：原文可能带出约束冲突的键值与连接地址。SQLite 的说明只点名表、列与约束，不回显绑定值，而它的 `code=1` 覆盖缺表、缺列等全部语句错误，不带说明无从排查。续期失败日志的 `error` 字段用同一写法。旧词表见 [database-log-kinds](UPGRADING.md#database-log-kinds)。
 
 存储故障期间每个请求都会失败，日志因此按线程与 cause 限流：同一线程同一 cause 每 10 秒至多一条，字段 `suppressed` 是该线程该 cause 上一条日志之后省略的次数，被省略调用的 `error` 不再写出。不同 cause 互不限流，新出现的故障类别立即可见。日志量上界是线程数乘 cause 数每 10 秒，逐次数量看计数。
 
@@ -419,7 +419,7 @@ plugin 所有的后台任务每个 `cleanup_interval` 分批删除过期认证�
 | `store_query` | 存储查询失败 |
 | `store_timeout` | 存储调用或 `with_accounts()` 账户表的读写超过 `operation_timeout`；AuthStore 的超时按来源另计 `kxed_auth_store_timeout_total{guard,source}` |
 | `store_poisoned` | `MemoryAuthStore` 的锁已中毒 |
-| `store_corrupt` | 存储交回的记录无法解析、与所在行不一致或组不成身份 |
+| `store_corrupt` | 存储交回的记录无法解析、与所在行不一致或组不成身份，或 `SqlAuthStore::migrate` 发现已存在的表缺本版本的列 |
 | `foreign_guard` | 存储交回了另一个 guard 的记录 |
 | `validator_timeout` | validator 超过 `operation_timeout` |
 | `validator_failed` | validator 的后端返回错误 |
