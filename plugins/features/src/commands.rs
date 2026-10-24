@@ -59,7 +59,7 @@ impl Command for FeatureDisable {
     name = "feature reset",
     owners = [FeaturesPlugin],
     destructive,
-    about = "Remove the override of a declared feature for every scope, or only for --scope, so the rollout declared in code applies again",
+    about = "Remove the global override of a declared feature, or with --scope only that scope's override, so the rollout declared in code applies again",
     long_about = "Without --scope only the global override is removed and scope overrides stay in force; remove each of them with --scope. The result says whether an override existed. Serving processes pick it up within features.refresh_interval."
 )]
 struct FeatureReset {
