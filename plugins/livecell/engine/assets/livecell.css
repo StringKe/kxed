@@ -8,6 +8,7 @@
 
 /* 基础字号写在 body 而不是 :root，否则 rem 基准会跟着缩到 14px。 */
 body {
+  margin: 0;
   font-size: var(--kxed-font-size-sm);
   line-height: var(--kxed-line-height-sm);
 }
