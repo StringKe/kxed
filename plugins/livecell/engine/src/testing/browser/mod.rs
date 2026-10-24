@@ -1,6 +1,8 @@
 mod cdp;
 mod chrome;
 mod script;
+#[cfg(test)]
+mod tests;
 
 use cdp::Cdp;
 use chrome::Chrome;
@@ -34,6 +36,8 @@ pub struct LiveBrowser {
     chrome: Chrome,
     /// 上一次 `click` 所在文档的 id，下一步动作在这个文档上等点击引起的跳转或 Livecell 命令结束。
     clicked: Option<String>,
+    /// 点击前主 frame 开始加载的次数：之后开始的加载停下而文档没换，说明点击引起的跳转被取消了。
+    starts_before_click: u64,
 }
 
 impl LiveBrowser {
@@ -46,7 +50,11 @@ impl LiveBrowser {
         };
         let blank = json!({"url": "about:blank"});
         let target = expect(cdp.call(None, "Target.createTarget", blank).await);
-        let attach = json!({"targetId": target["targetId"], "flatten": true});
+        let target_id = target["targetId"]
+            .as_str()
+            .unwrap_or_else(|| panic!("LiveBrowser: Chrome returned no target: {target}"));
+        cdp.watch_frame(target_id);
+        let attach = json!({"targetId": target_id, "flatten": true});
         let attached = expect(cdp.call(None, "Target.attachToTarget", attach).await);
         let session = attached["sessionId"]
             .as_str()
@@ -81,6 +89,7 @@ impl LiveBrowser {
             base,
             chrome,
             clicked: None,
+            starts_before_click: 0,
         }
     }
 
@@ -119,6 +128,7 @@ impl LiveBrowser {
                 }
             })
             .await;
+        self.starts_before_click = self.cdp.frame().starts;
         let point =
             |kind: &str| json!({"type": kind, "x": x, "y": y, "button": "left", "clickCount": 1});
         for event in [
@@ -210,6 +220,16 @@ impl LiveBrowser {
                 Ok(reply) if reply.get("error").is_some() => {
                     panic!("LiveBrowser could not {what}: {}", reply["error"])
                 }
+                Ok(reply) if self.navigation_cancelled(&reply) => {
+                    let stay = script::action(
+                        "stay",
+                        reply["leaving"].as_str().unwrap_or_default(),
+                        "",
+                        None,
+                    );
+                    let _ = self.cdp.evaluate(&self.session, &stay).await;
+                    "the navigation started by the click was cancelled".to_owned()
+                }
                 Ok(reply) if reply.get("pending").is_some() => reply["pending"].to_string(),
                 Ok(reply) => match accept(&reply) {
                     Ok(done) => {
@@ -225,6 +245,15 @@ impl LiveBrowser {
             }
             tokio::time::sleep(Duration::from_millis(50)).await;
         }
+    }
+
+    /// 点击所在的文档已派发 `beforeunload`，点击之后开始的加载又已停下：跳转被取消，文档留在原页。
+    fn navigation_cancelled(&self, reply: &Value) -> bool {
+        let frame = self.cdp.frame();
+        self.clicked.is_some()
+            && reply["leaving"].as_str() == self.clicked.as_deref()
+            && frame.starts > self.starts_before_click
+            && !frame.loading
     }
 }
 

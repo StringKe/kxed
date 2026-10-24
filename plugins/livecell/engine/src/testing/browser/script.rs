@@ -1,5 +1,5 @@
 /// 每个新文档开头执行：给文档一个随机 id，记下 Livecell 是否已连上。`leaving` 由 `visit` 或 `beforeunload` 写在旧文档上：
-/// Chrome 在发起跨文档导航时同步派发 `beforeunload`，新文档出现前动作不会落到旧页。
+/// Chrome 在发起跨文档导航时同步派发 `beforeunload`，新文档出现前动作不会落到旧页；跳转被取消时由驱动以 `stay` 清回。
 pub(super) const TRACKER: &str = r#"
 window.__kxedLiveBrowser = { document: Math.random().toString(36).slice(2) + Date.now().toString(36), connected: false, leaving: false };
 addEventListener('livecell:connected', () => { window.__kxedLiveBrowser.connected = true });
@@ -24,7 +24,12 @@ const PAGE: &str = r#"(function (op, target, value, clicked) {
     return { done: true };
   }
   const state = window.__kxedLiveBrowser;
-  if (document.readyState !== 'complete' || !state || state.leaving) return { pending: 'the page is still loading' };
+  if (op === 'stay') {
+    if (state && state.document === target) state.leaving = false;
+    return { done: true };
+  }
+  if (document.readyState !== 'complete' || !state) return { pending: 'the page is still loading' };
+  if (state.leaving) return { pending: 'the page is still loading', leaving: state.document };
   if (document.querySelector('[data-livecell-page]') && !state.connected) return { pending: 'Livecell has not connected yet' };
   if (state.document === clicked && document.querySelector('[data-kxed-busy="true"]')) return { pending: 'the page is still handling the click' };  if (op === 'text') return { text: normalize(document.body ? document.body.innerText : ''), path: location.pathname };
   if (op === 'click') {

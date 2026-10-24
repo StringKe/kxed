@@ -6,10 +6,36 @@ use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::{MaybeTlsStream, WebSocketStream};
 
 /// 一条 browser 级 CDP WebSocket，页面命令带 flatten 模式的 `sessionId` 走同一条连接。
-/// 命令逐条发出并等到同 id 的回应，期间到达的事件丢弃：页面状态一律靠 `Runtime.evaluate` 轮询。
+/// 命令逐条发出并等到同 id 的回应，期间到达的事件只记主 frame 的开始与停止加载，其余页面状态靠 `Runtime.evaluate` 轮询。
 pub(super) struct Cdp {
     socket: WebSocketStream<MaybeTlsStream<TcpStream>>,
     next: u64,
+    frame: FrameLoading,
+}
+
+/// 主 frame 的加载进度。跳转被取消（204 或下载）时只有开始与停止加载，没有新文档，页面里观察不到。
+#[derive(Default)]
+pub(super) struct FrameLoading {
+    id: Option<String>,
+    pub(super) starts: u64,
+    pub(super) loading: bool,
+}
+
+impl FrameLoading {
+    fn observe(&mut self, message: &Value) {
+        let frame = message.pointer("/params/frameId").and_then(Value::as_str);
+        if frame.is_none() || frame != self.id.as_deref() {
+            return;
+        }
+        match message.get("method").and_then(Value::as_str) {
+            Some("Page.frameStartedLoading") => {
+                self.starts += 1;
+                self.loading = true;
+            }
+            Some("Page.frameStoppedLoading") => self.loading = false,
+            _ => {}
+        }
+    }
 }
 
 impl Cdp {
@@ -19,7 +45,20 @@ impl Cdp {
             .map_err(|error| {
                 format!("could not connect to Chrome DevTools at {endpoint}: {error}")
             })?;
-        Ok(Self { socket, next: 0 })
+        Ok(Self {
+            socket,
+            next: 0,
+            frame: FrameLoading::default(),
+        })
+    }
+
+    /// 顶层 target 的 id 就是它主 frame 的 id。
+    pub(super) fn watch_frame(&mut self, id: &str) {
+        self.frame.id = Some(id.to_owned());
+    }
+
+    pub(super) fn frame(&self) -> &FrameLoading {
+        &self.frame
     }
 
     /// 发一条命令，返回 `result`；CDP 的 `error` 与期限内没有回应都是 `Err`。
@@ -53,6 +92,7 @@ impl Cdp {
                 if message.get("id").and_then(Value::as_u64) == Some(id) {
                     return Ok::<_, String>(message);
                 }
+                self.frame.observe(&message);
             }
         })
         .await
