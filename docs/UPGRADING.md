@@ -13808,7 +13808,7 @@ let accounts = FlyAccounts::new("/account", "/admin", service)?;
 | SQL 列 `kxed_task_records.due_unix_millis`、`dead_unix_millis` 与 `kxed_task_control.until_unix_millis` 改名 `due_unix_ms`、`dead_unix_ms`、`until_unix_ms`；启动迁移不改已有列名；新版本在没改名的表上启动时返回 `SchemaMismatch`，error 日志点名表与旧列，不执行 DDL | 顺序是先停掉全部旧进程，再执行下面第一段 `ALTER TABLE`，最后启动新版本，索引随列改名，不必重建；表上已同时有新旧两列时（早先的版本在没改名的表上另补过一列 `dead_unix_ms`），停掉全部进程，执行第二段补救 SQL |
 | Redis/Valkey 控制行（队列暂停、并发覆盖、维护状态、互斥占用与限速）的字段 `until_unix_millis` 改为 `until_unix_ms` | 升级前停掉全部进程，换一个新的 `tasks.storage.namespace` 启动；只想保留 Task 记录时，删除旧 namespace 的控制键后重新设置暂停与维护状态 |
 | auth 的 `LoginOptions` 字段 lifetime_seconds、idle_seconds 改名 `lifetime_secs`、`idle_secs`，`AuthSessionInfo::idle_secs` 与 `AuthAudit::retention_secs` 同样改名；`AuthSessionInfo` 的 JSON 键随之改为 `idle_secs` | 改字段名；读会话列表 JSON 的客户端改用新键 |
-| `kxed_auth_records` 的列 `idle_seconds` 改为 `idle_secs`，记录正文 JSON 里的键同样改名，旧记录读出时按存储损坏处理 | 升级前停掉全部进程，删除 `kxed_auth_records` 表，启动时按新列重建；全部登录会话失效，用户重新登录。auth 的启动迁移只建不存在的表，不在旧表上加列，新版本先启动过时同样停掉它、删表再启动 |
+| `kxed_auth_records` 的列 `idle_seconds` 改为 `idle_secs`，记录正文 JSON 里的键同样改名，旧记录读出时按存储损坏处理 | 升级前停掉全部进程，删除 `kxed_auth_records` 表，启动时按新列重建；全部登录会话失效，用户重新登录。auth 的启动迁移只建不存在的表，不在旧表上加列：新版本在旧表上启动时迁移失败，启动信息点名 `kxed_auth_records`、缺的 `idle_secs` 和旧列 `idle_seconds`，处理同样是停掉全部进程、删表再启动 |
 | `CronOccurrenceId` 在 CBOR 等带字段名的格式里的字段 `scheduled_unix_millis` 改为 `scheduled_unix_ms`；JSON 文本形式与 postcard 字节不变 | 业务载荷里带 `CronOccurrenceId` 的待执行 Task 在升级前执行完 |
 
 停掉全部旧进程之后、启动新版本之前执行，PostgreSQL、MySQL、TiDB 与 SQLite 写法相同：

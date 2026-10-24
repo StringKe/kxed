@@ -1199,6 +1199,9 @@
 
 ### 修复
 
+- auth：已有库的 `kxed_auth_records` 缺本版本的列（例如 `idle_secs` 还是改名前的旧名）时，`SqlAuthStore::migrate` 按 `store_corrupt` 返回 `AuthError::Unavailable`，日志点名表、缺的列和旧列；`AuthPlugin::with_database` 因此启动失败并给出同一说明，不再启动成功之后每次登录 503。见 [duration-suffixes](docs/UPGRADING.md#duration-suffixes)。
+- auth：`store_query` 与续期失败日志的 `error` 字段在 SQLite 上接上错误说明，写成 `<kind> code=<code>: <说明>`（如 `database code=1: no such column: idle_secs`）。PostgreSQL 和 MySQL 仍只写类别与错误码。
+- auth：`store_timeout` 的 `error` 字段由 Debug 时长改为整数毫秒 `exceeded <n> ms`。code-shape 新增拦截：整串只有一个 Debug 占位、实参是时长的 `format!` 与 `format_args!`。
 - Fly 导入的请求体在读完前超过 `server.http.max_body_bytes` 时返回 413 Fly 结果页「上传的内容超过了服务器可接收的上限」，不再是裸状态码；注册了 `SecurityPlugin` 且 `Content-Length` 已超过 `security.max_body_bytes` 的请求仍由 SecurityPlugin 直接回 413。
 - Fly 导入的失败行写成「字段称呼：文案」（新增 `Schema::field_label(name, page)`），同一字段只列第一条不通过的规则。
 - fly-tenant 未登录请求 `/favicon.ico` 由 401 改为 204：根路径运维 Panel 的 `/{record}` 会接住它，示例挂了显式路由并登记为匿名路径。
