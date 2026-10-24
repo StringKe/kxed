@@ -556,6 +556,7 @@
 
 ### 新增
 
+- `LiveTest::wait_loaded(limit)` 等本页 `load_async` 的结果交给 `info`，再按当前状态整页渲染进 `html()`，见 [LIVECELL 的组件测试驱动](docs/LIVECELL.md#组件测试驱动)。
 - 浏览器端到端测试：`kxed-livecell` 新 feature `testing`（facade 的 `testing` 与 `livecell` 同开时启用）提供 `LiveBrowser`，对 `TestApp` 起好的应用启动 headless Chrome、经 CDP WebSocket 驱动：`visit` 打开页面，`click` 按文字点击，`fill` 按标签填写，`assert_see`、`assert_dont_see`、`assert_path` 断言可见结果，每步轮询到就绪，上限 20 秒；不做 DOM 选择器。Chrome 按 `KXED_BROWSER_CHROME`、默认安装位置与 PATH 查找，找不到时 panic。fly-tenant 加一条登录到订单列表的用例。见 [Livecell 的浏览器测试驱动](docs/LIVECELL.md#浏览器测试驱动)。
 - examples/mcp：rmcp 3.7 的 Streamable HTTP 服务以无会话、JSON 响应模式经 `App::axum_router` 挂到业务端口的 `/mcp`，受 Auth 层保护，tool `order_status` 用 `AppCtx::from_extensions` 取认证身份并调用与 HTTP 路由相同的业务 service。见 [mcp](examples/mcp/README.md)。
 - 附件列：`kxed-plugin-seaorm` 新 feature `object-store`（facade `seaorm-object-store`）提供 JSON 列值类型 `Attachment`（`key`、`mime`、`bytes`、`filename`），`Attachment::store(&stores, &path, file_part)` 经 `FilePart::store` 写入并返回列值，`attachment.delete(&stores)` 删除对象且可重复调用；行删除不自动级联，由应用 Task 调用 `delete`。见 [SeaORM 附件列](plugins/seaorm/README.md#附件列)。
@@ -972,6 +973,13 @@
 
 ### 变更
 
+- SDUI 的 Menu、Popover、Popconfirm 与 HoverCard 在支持 CSS anchor positioning 的浏览器里，40rem 以下也锚定触发按钮弹出，不再贴视口底部；不支持的浏览器保持贴底。依赖窄屏浮层贴底位置写的自定义样式与用例要按锚定位置核对。见 [SDUI 的浮层](docs/SDUI.md#浮层)。
+- 只有图标的按钮带 badge 时取正方形，徽标改为叠在图标右上角的角标；Panel 顶栏的面包屑在任何宽度下都不折行，当前页过长时省略。
+- `livecell.css` 把 `body` 外边距归零。
+- 对象存储本机目录失去写权限时，写入返回 500 `object_store_failed`（`Settled`），不再是 503 `object_store_unavailable`；所在卷写满仍是 503。见 [object-store README](plugins/object-store/README.md#本机目录与内存存储)。
+- 对象存储镜像暂不可用时，在这次调用内重试 3 次（100ms、200ms、400ms）；期间恢复则调用方成功、镜像与主存储一致，不计 `kxed_object_store_mirror_failure_total`。镜像挂起时一次写入最多多等 4 × `timeout` 加 700ms。见 [镜像](plugins/object-store/README.md#镜像)。
+- 新变体 `ObjectStoreError::CommitUnknown`：`ObjectWriter::finish`（含 `FilePart::store` 的分片上传）在合并请求发出后超时，返回 504 `object_store_commit_unknown`（`Indeterminate`），不再报 503；等分片时超时仍是 503 `TimedOut`。后台 abort 得到 404 只记 debug。见 [分段读写](plugins/object-store/README.md#分段读写)。
+- Task SQL 表上还留着改名前以 `_millis` 结尾的旧列（`due_unix_ms`、`dead_unix_ms` 与 `kxed_task_control.until_unix_ms` 的前身）时，启动返回 `SchemaMismatch`，error 日志点名表、旧列与现名，不执行 DDL，不再另补 `dead_unix_ms` 造成两列并存；`TaskStoreError::SchemaMismatch` 的文本改为 `task storage schema does not match this version: the error log names the table and column`。见 [duration-suffixes](docs/UPGRADING.md#duration-suffixes)。
 - Redis/Valkey Task 存储：服务器回 `BUSY`（长脚本占住服务器）或 `OOM`（noeviction 实例写满）时返回确定未写入的 `TaskStoreError::Overloaded`（503 `task_storage_busy`），原来接纳按 `CommitUnknown`（504）、读取按 `Unavailable` 返回；`LOADING` 会让 Fred 把同一错误交给连接上全部在途命令，仍按 `CommitUnknown` 与 `Unavailable` 返回；`CLIENT PAUSE` 等命令已发出而服务器不应答的情形，期限到了仍是 `CommitUnknown`。分类见 [Redis 存储](capabilities/task/REDIS.md#服务器繁忙与写满)。
 - 放置相关配置登记为集群一致键：`residents.placement.*` 的六个键、`residents.call_timeout`、`residents.capacity.instances` 与 `fabric.placement.quorum`、`fabric.placement.expected_nodes`，`config check` 的 `cluster_consistent` 行与 `--json` 列出它们的指纹。`fabric.placement.*` 两键缺省为 null，各进程要么都写 `quorum`，要么都只写 `expected_nodes`。见 [集群一致键](docs/CONFIGURATION.md#集群一致键)。
 - Search 同步 relay 领到本进程没有登记的索引的 outbox 行时按不可达退避、不计 attempts，计入 `unavailable` 并记一条限频 warn，`last_error` 写明索引未登记；原来按可重试处理，`max_attempts` 轮后进 dead letter。滚动发布期间旧进程领到新索引的行不再进 dead letter，由登记了它的进程写入；改索引名升级后旧名字下的行一直留在 outbox，旧版本全部下线后按 [SYNC.md 的改字段类型](plugins/search/SYNC.md#改字段类型) 清掉。
@@ -1179,6 +1187,12 @@
 
 ### 修复
 
+- 组件事件与 `info` 里的 `ctx.notify` 只显示在发起它的 page，同一 session 的其他标签页不再收到推送，重连时也不再出现；跨标签页的提示用 handler 里按收件人寻址的 `ctx.livecell()?.notify(uid, ..)`。见 [LIVECELL 第 10 节](docs/LIVECELL.md#10-通知和-realtime)。
+- `load_async` 结果在导航后经推送送达新页面后，断线重连的 connect 回执不再多补发一次整页 morph。
+- `LiveBrowser` 点击后跳转被取消（204 响应或下载）时，下一步不再等满 20 秒失败。
+- 重试缺 `dead_letter` 与非幂等重试的 warn 在一次启动里只打印一次。
+- `#[audit(history)]`：经类型别名声明的 `Encrypted<T>` 与 `Option<Encrypted<T>>` 列按字段展开后的类型识别，变更历史只记列名，不再需要写 `#[audit(redact)]`；`Audited::REDACTED` 只列 `#[audit(redact)]` 标记的列。
+- SeaORM：MySQL 与 TiDB 的连接归还检查在 `ROLLBACK` 之后回读一次递增序号，被取消的 ping 或预处理造成回包错位的连接被硬关闭（`kxed_database_release_close_total{reason="error"}`），数据库冻结恢复后的第一批请求不再回 500 `database_failed`。
 - 模拟期间 Fly 成员页与用户管理页写的 `kxed::livecell::admin` 日志另带 `impersonator` 字段记真实操作者，`actor` 仍是被模拟的账户；此前只记 `actor`，看不出是谁在模拟中做的改动。见 [SECURITY.md 的 Fly 账户](SECURITY.md#fly-账户)。
 - Fly 网页登录与两步验证、`FlyTwoFactor` 的 `login` 与 `verify` 在密码或验证码不符时发 `AuthEvent::LoginFailed`，限流时发 `LoginRateLimited`，`with_audit_log()` 的审计表随之有这些行；此前只有签发被 validator 拒绝时才有事件。auth 为此新增 `AuthSessions::record_login_rejection(&error, subject)`。见 [AUTH 认证事件](docs/AUTH.md#认证事件)。
 - Fly 注册页的密码太短与两次密码不一致改用注册自己的文案（「密码至少需要 12 个字符」「两次输入的密码不一致」），密码太短贴在密码字段旁；此前沿用账户页改密的「新密码…」。见 [FLY 的自助注册](docs/FLY.md#自助注册)。
