@@ -288,7 +288,8 @@ impl<R: TenantRoles> ResourceContract for UsersResource<R> {
             AccountError::PasswordRejected => input_failure(error, "password"),
             other => input_failure(other, "username"),
         })?;
-        admin_log::record(SOURCE, actor, "user.create", user, None, None);
+        let by = admin_log::impersonator_of(viewer);
+        admin_log::record(SOURCE, actor, by, "user.create", user, None, None);
         Ok(user)
     }
 
@@ -320,11 +321,12 @@ impl<R: TenantRoles> ResourceContract for UsersResource<R> {
         data: &Value,
     ) -> Result<(), ResourceError> {
         let actor = self.require_operator(viewer, Read::Fresh).await?;
+        let by = admin_log::impersonator_of(viewer);
         let id = match target {
             ActionTarget::Page if action == presentation::PROVISION => {
                 let (tenant, user) = provision::run::<R>(&self.accounts, data).await?;
                 let (tenant, role) = (Some(tenant.as_str()), provision::role::<R>());
-                admin_log::record(SOURCE, actor, "tenant.provision", user, tenant, role);
+                admin_log::record(SOURCE, actor, by, "tenant.provision", user, tenant, role);
                 return Ok(());
             }
             ActionTarget::Record(id) => *id,
@@ -338,7 +340,7 @@ impl<R: TenantRoles> ResourceContract for UsersResource<R> {
         }
         let applied = self.apply(action, id, data).await;
         self.rows.forget(&id);
-        admin_log::record(SOURCE, actor, applied?, id, None, None);
+        admin_log::record(SOURCE, actor, by, applied?, id, None, None);
         Ok(())
     }
 }

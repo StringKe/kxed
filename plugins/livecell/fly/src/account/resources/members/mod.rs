@@ -39,9 +39,10 @@ impl<R> Clone for MembersResource<R> {
     }
 }
 
-/// 本次操作的可信范围：调用者、他当前所在的租户与他的角色在 `R::ROLES` 里的位置。
+/// 本次操作的可信范围：调用者、模拟期间的真实操作者、他当前所在的租户与他的角色在 `R::ROLES` 里的位置。
 struct Scope {
     actor: i64,
+    impersonator: Option<i64>,
     tenant: String,
     rank: usize,
 }
@@ -65,6 +66,7 @@ impl<R: TenantRoles> MembersResource<R> {
             .filter(|role| roles::is_manager::<R>(role))
             .map(|role| Scope {
                 actor,
+                impersonator: admin_log::impersonator_of(viewer),
                 tenant: tenant.to_owned(),
                 rank: roles::rank::<R>(&role),
             }))
@@ -153,7 +155,15 @@ impl<R: TenantRoles> MembersResource<R> {
             None => "member.remove",
         };
         let tenant = Some(scope.tenant.as_str());
-        admin_log::record(SOURCE, scope.actor, action, id, tenant, role);
+        admin_log::record(
+            SOURCE,
+            scope.actor,
+            scope.impersonator,
+            action,
+            id,
+            tenant,
+            role,
+        );
         Ok(())
     }
 }
@@ -264,7 +274,16 @@ impl<R: TenantRoles> ResourceContract for MembersResource<R> {
         self.members.forget(&(scope.tenant.clone(), user));
         if added.map_err(|error| input_failure(error, "role"))? {
             let (tenant, role) = (Some(scope.tenant.as_str()), Some(role.as_str()));
-            admin_log::record(SOURCE, scope.actor, "member.add", user, tenant, role);
+            let (actor, impersonator) = (scope.actor, scope.impersonator);
+            admin_log::record(
+                SOURCE,
+                actor,
+                impersonator,
+                "member.add",
+                user,
+                tenant,
+                role,
+            );
             return Ok(user);
         }
         let taken =

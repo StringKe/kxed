@@ -625,7 +625,7 @@ App::new().policy::<AuthPrincipal>(Impersonation(staff));
 | 模拟期间 | 每个 Panel 页面内容区最上方有警示横幅「你正以 {名字} 的身份操作，修改记在你自己的账户名下」，带「退出模拟」链到 `{base}/stop-impersonating` 的确认页；`AccountLinks::stop_impersonating` 是它的地址 |
 | 退出模拟 | 撤销模拟记录，把进入模拟前操作者自己的那条认证记录绑回这个 cookie，租户、到期时刻、「记住我」与 abilities 都不变，不签发新记录；那条记录已被撤销、过期，或操作者被停用、改密时这次登录结束，要重新登录 |
 
-模拟期间授权按目标账户判定。审计列、认证事件与 Fly 资源写入记的操作者是真实操作者：HTTP 请求经 `Identity::impersonator()`，Livecell 页面经 `Viewer::impersonator()`，跨节点转发随头部带过去。成员页写的 `kxed::livecell::admin` 日志按页面上的调用者记，模拟期间是被模拟的账户。目标或操作者改密、停用，目标被撤销，或操作者被 `revoke`（含 `fly user delete` 的撤销）后，模拟会话在下一次检查时结束，合同见 [AUTH 的模拟登录](AUTH.md#模拟登录)。
+模拟期间授权按目标账户判定。审计列、认证事件与 Fly 资源写入记的操作者是真实操作者：HTTP 请求经 `Identity::impersonator()`，Livecell 页面经 `Viewer::impersonator()`，跨节点转发随头部带过去。成员页与用户管理页写的 `kxed::livecell::admin` 日志按页面上的调用者记 `actor`，模拟期间是被模拟的账户，另带 `impersonator` 记真实操作者。目标或操作者改密、停用，目标被撤销，或操作者被 `revoke`（含 `fly user delete` 的撤销）后，模拟会话在下一次检查时结束，合同见 [AUTH 的模拟登录](AUTH.md#模拟登录)。
 
 ## 队列页与死信页
 

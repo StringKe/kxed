@@ -1179,6 +1179,7 @@
 
 ### 修复
 
+- 模拟期间 Fly 成员页与用户管理页写的 `kxed::livecell::admin` 日志另带 `impersonator` 字段记真实操作者，`actor` 仍是被模拟的账户；此前只记 `actor`，看不出是谁在模拟中做的改动。见 [SECURITY.md 的 Fly 账户](SECURITY.md#fly-账户)。
 - Fly 网页登录与两步验证、`FlyTwoFactor` 的 `login` 与 `verify` 在密码或验证码不符时发 `AuthEvent::LoginFailed`，限流时发 `LoginRateLimited`，`with_audit_log()` 的审计表随之有这些行；此前只有签发被 validator 拒绝时才有事件。auth 为此新增 `AuthSessions::record_login_rejection(&error, subject)`。见 [AUTH 认证事件](docs/AUTH.md#认证事件)。
 - Fly 注册页的密码太短与两次密码不一致改用注册自己的文案（「密码至少需要 12 个字符」「两次输入的密码不一致」），密码太短贴在密码字段旁；此前沿用账户页改密的「新密码…」。见 [FLY 的自助注册](docs/FLY.md#自助注册)。
 - Fly 模拟登录的两次 `Policy<AuthPrincipal>` 判定拿到同一个 target：确认页与提交时 Fly 自己的判定也带目标当前的安全戳，此前只带账户 id，`AuthSessions::impersonate` 里的判定却带安全戳，按 target 字段判定的 Policy 两次结论可能不同。无权的人仍不论 id 是否存在都得到 403。见 [FLY 的模拟登录](docs/FLY.md#模拟登录)。

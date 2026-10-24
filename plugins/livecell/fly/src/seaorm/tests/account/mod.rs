@@ -3,6 +3,8 @@
 
 mod admin;
 mod administration;
+#[cfg(feature = "storage-sqlite")]
+mod impersonated_log;
 mod indexes;
 mod limits;
 mod members;
