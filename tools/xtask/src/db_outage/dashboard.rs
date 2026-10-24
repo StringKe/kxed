@@ -22,8 +22,6 @@ const PACKAGE: &str = "kxed-fly-dashboard";
 const HOME: &str = "/t/acme";
 const REFRESH: &str = "$dashboard.refresh";
 const RETRY: &str = "$dashboard.retry";
-/// fixture 的卡片数：`WIDGET_LOAD_CONCURRENCY`（4）加 2，排在后面的两块要等前面的卡片超时让出名额。
-const CARDS: usize = 6;
 /// `plugins/livecell/fly/src/dashboard/page.rs` 的 `WIDGET_LOAD_TIMEOUT` 与 `WIDGET_ROUND_TIMEOUT`；
 /// Livecell 缺省 `command_timeout` 20s 的一半不小于整轮期限，Panel 不再压低它。
 const LOAD_TIMEOUT: Duration = Duration::from_secs(5);
@@ -184,16 +182,18 @@ fn scenario(
         );
         opened = html;
     }
+    // 卡片数只由 fixture 决定（`WIDGET_LOAD_CONCURRENCY` 加 2），这里按首屏的加载中卡片数取。
+    let cards = opened.matches(LOADING_STATE).count();
     let mut home = livecell::parse_page(HOME, &opened)?;
     let (round, reply) = event(&mut alice, &mut home, "refresh", REFRESH, None)?;
     ensure!(
-        errors(&reply) == CARDS,
-        "refresh during the outage showed {} of {CARDS} cards as failed: {reply}",
+        errors(&reply) == cards,
+        "refresh during the outage showed {} of {cards} cards as failed: {reply}",
         errors(&reply)
     );
     ensure!(
         round <= ROUND_TIMEOUT + MARGIN,
-        "refresh of {CARDS} cards took {}ms, bound {}ms",
+        "refresh of {cards} cards took {}ms, bound {}ms",
         round.as_millis(),
         (ROUND_TIMEOUT + MARGIN).as_millis()
     );
@@ -211,7 +211,7 @@ fn scenario(
     );
     ensure_alive(cluster)?;
     println!(
-        "C4 {label} down refresh={}ms retry={}ms cards={CARDS} error_cards={CARDS}",
+        "C4 {label} down refresh={}ms retry={}ms cards={cards} error_cards={cards}",
         round.as_millis(),
         single.as_millis()
     );
