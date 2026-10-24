@@ -20,23 +20,38 @@ use kxed_plugin_seaorm::SeaOrmPlugin;
 use serde_json::{json, Value};
 use std::sync::{Arc, Mutex};
 
-/// 只放行 `operator` 里记下的那个账户。
-struct Operators(Arc<Mutex<String>>);
+/// 每次判定收到的 target：subject 与安全戳。
+type Targets = Arc<Mutex<Vec<(String, Option<String>)>>>;
+
+/// 只放行 `operator` 里记下的那个账户，并记下每次判定的 target。
+#[derive(Clone)]
+struct Operators {
+    operator: Arc<Mutex<String>>,
+    targets: Targets,
+}
 
 impl Policy<AuthPrincipal> for Operators {
-    async fn check(&self, who: &Identity, _: &Grants, action: &str, _: &AuthPrincipal) -> Decision {
-        (action == "impersonate" && who.subject() == *self.0.lock().unwrap()).into()
+    async fn check(
+        &self,
+        who: &Identity,
+        _: &Grants,
+        action: &str,
+        target: &AuthPrincipal,
+    ) -> Decision {
+        let seen = (target.subject.clone(), target.security_stamp.clone());
+        self.targets.lock().unwrap().push(seen);
+        (action == "impersonate" && who.subject() == *self.operator.lock().unwrap()).into()
     }
 }
 
-struct Policies(Arc<Mutex<String>>);
+struct Policies(Operators);
 
 impl Plugin for Policies {
     fn declare(&self, _: &mut PluginDeclaration) {}
 
     async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         let mut registry = PolicyRegistry::new();
-        assert!(registry.register::<AuthPrincipal>(Operators(self.0.clone())));
+        assert!(registry.register::<AuthPrincipal>(self.0.clone()));
         ctx.provide(registry)?;
         Ok(())
     }
@@ -56,6 +71,7 @@ struct Fixture {
     running: RunningPluginHarness,
     root: i64,
     alice: i64,
+    targets: Targets,
 }
 
 impl Fixture {
@@ -77,9 +93,12 @@ impl Fixture {
     }
 
     async fn boot_with(harness: PluginHarness) -> Self {
-        let operator = Arc::new(Mutex::new(String::new()));
+        let policy = Operators {
+            operator: Arc::default(),
+            targets: Targets::default(),
+        };
         let running = harness
-            .plugin(Policies(operator.clone()))
+            .plugin(Policies(policy.clone()))
             .boot_http(Router::new().route("/acting", get(acting)), None)
             .await
             .unwrap();
@@ -94,11 +113,12 @@ impl Fixture {
             };
             ids.push(admin.create_user(account).await.unwrap());
         }
-        *operator.lock().unwrap() = ids[0].to_string();
+        *policy.operator.lock().unwrap() = ids[0].to_string();
         Self {
             running,
             root: ids[0],
             alice: ids[1],
+            targets: policy.targets,
         }
     }
 
@@ -148,6 +168,16 @@ async fn acts_as_the_user(mut fixture: Fixture) {
         .post("/account/impersonate", &confirm.csrf(), &fields)
         .await;
     assert!(entered.location.is_some(), "{}", entered.html);
+    // 确认页一次，提交时 Fly 与 `AuthSessions::impersonate` 各一次，三次的 target 都带目标当前的安全戳。
+    let targets = fixture.targets.lock().unwrap().clone();
+    assert_eq!(targets.len(), 3, "{targets:?}");
+    assert!(targets[0].1.is_some(), "{targets:?}");
+    assert!(
+        targets
+            .iter()
+            .all(|target| *target == (alice.clone(), targets[0].1.clone())),
+        "{targets:?}"
+    );
     let acting = acting_as(&mut browser).await;
     assert_eq!(acting, (Some(alice.clone()), Some(root.clone())));
 

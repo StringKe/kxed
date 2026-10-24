@@ -3,7 +3,7 @@
 
 use super::words::Words;
 use super::{forms, pages, protected, status, Failure};
-use crate::fly::FlyAccounts;
+use crate::fly::{account_error_of, FlyAccounts};
 use axum::extract::{Query, State};
 use axum::response::{IntoResponse, Redirect, Response};
 use kxed_core::{AppCtx, AppErr, StatusCode};
@@ -36,13 +36,8 @@ pub(super) async fn confirm(
         return Ok(pages::sign_in_again(&accounts, target.return_to.as_deref()));
     };
     let id = target_id(target.user.as_deref())?;
-    if let Some(denied) = refusal(&accounts, &ctx, &viewer, id).await {
-        return Ok(denied);
-    }
-    match target_principal(&accounts, id).await {
-        Ok(Some(_)) => {}
-        Ok(None) => return Err(Failure(AccountError::NotFound)),
-        Err(error) => return Ok(refused(error)),
+    if let Err(error) = admitted(&accounts, &ctx, &viewer, id).await {
+        return Ok(refused(error));
     }
     let found = match accounts.admin() {
         Ok(admin) => admin.find_by_id(id).await,
@@ -78,12 +73,8 @@ pub(super) async fn submit(
     forms::verify(&session, &fields).await?;
     let viewer = super::authenticated(&accounts, &session).await?;
     let id = target_id(fields.user.as_deref())?;
-    if let Some(denied) = refusal(&accounts, &ctx, &viewer, id).await {
-        return Ok(denied);
-    }
-    let principal = match target_principal(&accounts, id).await {
-        Ok(Some(principal)) => principal,
-        Ok(None) => return Err(Failure(AccountError::NotFound)),
+    let principal = match admitted(&accounts, &ctx, &viewer, id).await {
+        Ok(principal) => principal,
         Err(error) => return Ok(refused(error)),
     };
     let auth = &accounts.installed()?.auth;
@@ -143,28 +134,26 @@ fn target_id(user: Option<&str>) -> Result<i64, Failure> {
         .ok_or(Failure(AccountError::NotFound))
 }
 
-/// Policy 只凭账户 id 判定，放行之后才读账户表：无权的人无论 id 存在与否都得到同一个 403，不能按 404 枚举账户。
-/// `None` 是放行。
-async fn refusal(
+/// 这次判定与随后 `AuthSessions::impersonate` 里的判定拿到同一个 target：带目标当前安全戳的 `AuthPrincipal`，目标不存在或已停用时只带 id。
+/// 判定先于读到的结论：无权的人无论 id 存在与否、读没读成都得到同一个 403，不能按 404 枚举账户；放行之后目标不存在是 404。
+async fn admitted(
     accounts: &FlyAccounts,
     ctx: &AppCtx,
     viewer: &Viewer,
     id: i64,
-) -> Option<Response> {
-    let guard = match accounts.installed() {
-        Ok(installed) => installed.auth.guard().clone(),
-        Err(error) => return Some(Failure(error).into_response()),
+) -> Result<AuthPrincipal, AppErr> {
+    let installed = accounts.installed().map_err(account_error_of)?;
+    let guard = installed.auth.guard().clone();
+    let read = target_principal(accounts, id).await;
+    let target = match &read {
+        Ok(Some(found)) => found.clone(),
+        _ => AuthPrincipal::new(id.to_string()),
     };
-    let principal = AuthPrincipal::new(id.to_string());
-    let decided = async {
-        let identity = ctx.require_identity_of(&guard).await?;
-        ctx.can_as(&identity, ACTION, &principal).await
-    };
-    match decided.await {
-        Ok(true) if viewer.impersonator().is_none() => None,
-        Ok(_) => Some(Failure(AccountError::Denied).into_response()),
-        Err(error) => Some(refused(error)),
+    let identity = ctx.require_identity_of(&guard).await?;
+    if !ctx.can_as(&identity, ACTION, &target).await? || viewer.impersonator().is_some() {
+        return Err(account_error_of(AccountError::Denied));
     }
+    read?.ok_or_else(|| account_error_of(AccountError::NotFound))
 }
 
 /// 目标账户当前的安全戳经管理面 `find_security_stamp` 读出，模拟会话随它改密或停用而失效；停用或不存在的账户是 `None`，service 没有管理面是 500。

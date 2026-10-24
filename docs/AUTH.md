@@ -317,6 +317,8 @@ cookie 本身的 SessionStore expiry 仍是独立上限。HTTP cookie 认证用�
 | 操作者改密、停用、换安全戳，或被 `revoke`（含 `RevokeScope::All` 与按搁置记录的 id、设备撤销） | 每次认证模拟记录时同时读搁置的记录并交给 validator，它失效或不存在时模拟会话随之失效 |
 | `stop_impersonating` | 不签发新记录：到期时刻、「记住我」、abilities 与租户都是进入模拟前的值；搁置的记录已不成立时本 guard 退出并返回 `Unauthorized` |
 
+Policy 收到的 target 就是传给 `impersonate` 的 `target`，带不带安全戳由调用方决定；调用方在自己先判定一次时，应把同一个 `AuthPrincipal` 交给两次判定，Fly 的模拟登录两次都带目标当前的安全戳。
+
 搁置的记录在模拟期间随模拟会话的活动续期，不会因闲置期限先于模拟会话失效；它仍计入操作者的 `max_sessions_per_subject`。`login` 与 `issue_token` 拒绝带模拟者的 principal（`AuthError::Invalid`），模拟者只能经 `impersonate` 写入，伪造不出审计操作者。
 
 模拟期间 `Identity::impersonator()` 返回操作者，授权按目标账户判定；`Actor::from_identity` 取操作者，所以审计列、认证事件的 `actor` 与 `current_actor()` 记的都是真实操作者。`for_task()` 不带模拟者，Task 的提交者已记成操作者。Fly 用户管理页的「以此用户身份」见 [Fly 的模拟登录](FLY.md#模拟登录)。

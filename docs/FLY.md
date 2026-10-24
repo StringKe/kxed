@@ -619,7 +619,7 @@ App::new().policy::<AuthPrincipal>(Impersonation(staff));
 | 条件 | 结局 |
 | --- | --- |
 | Policy 放行 | 提交后换成目标账户，回到不带租户的后台首页，目标从这里选自己的租户 |
-| Policy 拒绝、当前已在模拟、目标是自己 | 403 结论页，登录不变；Policy 只凭 `AuthPrincipal::new(<账户 id>)` 判定，先于读账户表，无权的人无论 id 是否存在都得到 403，不能按 404 枚举账户 |
+| Policy 拒绝、当前已在模拟、目标是自己 | 403 结论页，登录不变；确认页、提交与 `AuthSessions::impersonate` 的判定拿到同一个 target：带目标当前安全戳的 `AuthPrincipal`，目标不存在或已停用时只带账户 id。结局按判定先给出，无权的人无论 id 是否存在都得到 403，不能按 404 枚举账户 |
 | Policy 放行，目标不存在或已停用 | 404 |
 | 模拟期间 | 每个 Panel 页面内容区最上方有警示横幅「你正以 {名字} 的身份操作，修改记在你自己的账户名下」，带「退出模拟」链到 `{base}/stop-impersonating` 的确认页；`AccountLinks::stop_impersonating` 是它的地址 |
 | 退出模拟 | 撤销模拟记录，把进入模拟前操作者自己的那条认证记录绑回这个 cookie，租户、到期时刻、「记住我」与 abilities 都不变，不签发新记录；那条记录已被撤销、过期，或操作者被停用、改密时这次登录结束，要重新登录 |
