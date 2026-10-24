@@ -845,7 +845,7 @@ service 仍须显式接受字段，在写入时检查租户、归属和业务条
 | --- | --- |
 | `GET {list}/export?<列表查询串>` | 用 `R::table` 的声明解出与列表页相同的筛选、排序、搜索与列显隐，按 100 条一页逐页调 `list`，每页先重查列表级 `access`，每行按 `access(viewer, Some(id))` 要求 `View`，不放行的行不写出；列与列表页同一个判定（`Table::visible_column_names(viewer)`）：每列的 `visible`、`hidden` 按这个 viewer 求值，URL 的列显隐只能在可见列里挑，列顺序按 URL，对这个 viewer 隐藏的列不会导出；单元格取记录值的文本（对象与数组写 JSON，以 `=`、`+`、`-`、`@` 开头的非数值文本前补 `'`）。响应是 `text/csv; charset=utf-8`、UTF-8 BOM 开头、`attachment; filename="<表格 key>.csv"`，边取数边发送，不落对象存储 |
 | `GET {list}/import` | 单任务的导入页：说明列名要写的字段（`form()` 的顶层字段）、上限与逐行写入，表单是原生 multipart，带 session CSRF 令牌 |
-| `POST {list}/import` | 核对 CSRF 后读文件，至多读到 2 MiB 加一个字节；解析、逐行写入后返回结果页 |
+| `POST {list}/import` | 核对 CSRF 后读文件，至多读到 2 MiB 加一个字节；解析、逐行写入后返回结果页。请求体在读完之前超过 `server.http.max_body_bytes`（文件加上 multipart 分隔与 CSRF 字段后超过）时不导入任何行，回 413 结果页「上传的内容超过了服务器可接收的上限」（`fly-import-upload-too-large`），出口是再导入一个文件；这个结果页不写入数据，Panel 准入与权限照常核对，不要求 CSRF 已读到。注册了 `SecurityPlugin` 时，`Content-Length` 已超过 `security.max_body_bytes` 的请求在到达这条路由之前就被它拒绝，同样是不带页面的 413 |
 
 | 条件 | 结果 |
 | --- | --- |
@@ -859,7 +859,7 @@ service 仍须显式接受字段，在写入时检查租户、归属和业务条
 
 导入逐行独立：每行一次 `create`，不包成一个事务，已写入的行不随后面的失败回滚。单元格按文本交给 `R::validator()`，再经 `R::dehydrator()` 去掉表单外与不可写的字段，与新建页的提交面相同；`Number` 这类字段要能接受文本，service 的二次校验照常执行。行号是文件里的行号：文件第一行是第 1 行，`\r\n`、`\n` 与单独的 `\r` 都算一次换行，开头的空行也计数，带换行的引号单元格按起始行计，所以数据行号严格递增但不一定逐行加 1。结果页标题写成功条数，失败时副标题写失败行数，下面逐条列出「第 N 行：原因」与被忽略的非表单列；出口是回到列表与再导入一个文件。
 
-这两条路由由 `FlyAccountPlugin::seaorm(..)` 或 `database(..)` 的 `with_panels` 回调收集：回调里 `Panel::register` 的 Resource 声明了这两个动作时，host 在 start 时把路由并入主 router，`AuthPlugin` 与 `AuthorizationPlugin` 的路径规则照常裁决它们。不在这个回调里注册的 Panel 没有这两条路由，启动日志写一条 warn。`{list}/export` 与 `{list}/import` 是静态段，`ResourceRoutes::view` 把恰为 `export`、`import` 的记录 ID 首字母转义，详情地址因此不会落到这两条路由。请求体还受 `server.http.max_body_bytes`（缺省 2 MiB）约束，要导入接近 2 MiB 的文件时把它调大。
+这两条路由由 `FlyAccountPlugin::seaorm(..)` 或 `database(..)` 的 `with_panels` 回调收集：回调里 `Panel::register` 的 Resource 声明了这两个动作时，host 在 start 时把路由并入主 router，`AuthPlugin` 与 `AuthorizationPlugin` 的路径规则照常裁决它们。不在这个回调里注册的 Panel 没有这两条路由，启动日志写一条 warn。`{list}/export` 与 `{list}/import` 是静态段，`ResourceRoutes::view` 把恰为 `export`、`import` 的记录 ID 首字母转义，详情地址因此不会落到这两条路由。请求体还受 `server.http.max_body_bytes`（缺省 2 MiB）约束，缺省配置下接近 2 MiB 的文件因 multipart 开销得到上面的 413 结果页，要导入接近 2 MiB 的文件时把它调大。
 
 ## 关联 CRUD 页面
 

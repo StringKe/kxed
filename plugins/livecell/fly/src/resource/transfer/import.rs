@@ -49,15 +49,8 @@ pub(super) async fn run<R: ResourceContract>(
     bytes: &[u8],
 ) -> Result<String, TransferFailure> {
     let language = &request.language;
-    let rejected = |key: &str, args: &[(&str, MessageArg)]| {
-        let message = i18n::text(language, key, args);
-        let error = ResourceError::invalid(message);
-        let again = Exit {
-            label: i18n::text(language, "fly-import-again", &[]),
-            href: routes.import(),
-        };
-        Err(document::failure(language, &error, Some(again)))
-    };
+    let rejected =
+        |key: &str, args: &[(&str, MessageArg)]| Err(rejection(routes, request, key, args));
     let sheet = match sheet::parse(bytes) {
         Ok(sheet) => sheet,
         Err(error) => {
@@ -91,6 +84,28 @@ pub(super) async fn run<R: ResourceContract>(
         }
     }
     Ok(outcome::<R>(&report, routes, language))
+}
+
+/// 状态码保持 413：host 的准入层只保留 handler 自己给出的 413，其余状态在请求体超限时换成裸 413。
+pub(super) fn too_large(routes: &ResourceRoutes, request: &TransferRequest) -> TransferFailure {
+    let mut failure = rejection(routes, request, "fly-import-upload-too-large", &[]);
+    failure.status = 413;
+    failure
+}
+
+fn rejection(
+    routes: &ResourceRoutes,
+    request: &TransferRequest,
+    key: &str,
+    args: &[(&str, MessageArg)],
+) -> TransferFailure {
+    let language = &request.language;
+    let error = ResourceError::invalid(i18n::text(language, key, args));
+    let again = Exit {
+        label: i18n::text(language, "fly-import-again", &[]),
+        href: routes.import(),
+    };
+    document::failure(language, &error, Some(again))
 }
 
 fn unmapped(sheet: &Sheet, mapped: &[Option<&String>]) -> Vec<String> {

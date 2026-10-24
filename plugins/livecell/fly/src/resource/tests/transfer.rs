@@ -142,6 +142,31 @@ async fn import_rejects_oversized_files_before_writing_any_row() {
     assert!(notes.titles().is_empty());
 }
 
+/// host 读文件时请求体超过上限：413 结果页说明超过服务器上限并给出再导入的出口；拒绝仍按准入与权限给结论。
+#[tokio::test]
+async fn an_import_cut_off_by_the_request_body_limit_is_a_413_result_page() {
+    let failure = transfer(&allowed(0), true)
+        .import_too_large(request(None))
+        .await;
+    assert_eq!(failure.status, 413);
+    assert!(
+        failure
+            .document
+            .contains("The upload is larger than the server accepts"),
+        "{}",
+        failure.document
+    );
+    assert!(
+        failure.document.contains("href=\"/notes/import\""),
+        "{}",
+        failure.document
+    );
+    let denied = transfer(&allowed(0), false)
+        .import_too_large(request(None))
+        .await;
+    assert_eq!(denied.status, 403);
+}
+
 #[tokio::test]
 async fn the_import_page_carries_the_session_token_and_names_the_fields() {
     let page = transfer(&allowed(0), true).import_page(request(None)).await;

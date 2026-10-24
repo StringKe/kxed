@@ -150,4 +150,16 @@ impl<R: ResourceContract> Transfer for ResourceTransfer<R> {
             import::run(resource.as_ref(), &routes, &request, &bytes).await
         })
     }
+
+    fn import_too_large(&self, request: TransferRequest) -> ComponentFuture<'_, TransferFailure> {
+        Box::pin(async move {
+            match self
+                .enter(&request, ResourceOperation::Create, IMPORT)
+                .await
+            {
+                Ok((_, routes)) => import::too_large(&routes, &request),
+                Err(error) => Self::failure(&request, *error),
+            }
+        })
+    }
 }

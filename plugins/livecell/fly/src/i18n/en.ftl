@@ -98,6 +98,7 @@ fly-import-ignored-columns = These columns are not form fields and were ignored:
 fly-import-row-width = This row has a different number of columns from the header row
 fly-import-no-columns = No column matches a form field; name the columns after the fields: { $fields }
 fly-import-too-large = The file is larger than 2 MiB; split it into smaller files
+fly-import-upload-too-large = The upload is larger than the server accepts; split the file into smaller files
 fly-import-too-many-rows = The file has more than { $rows } rows; split it into smaller files
 fly-import-no-header = The file is empty; the first row must name the columns
 fly-import-blank-column = A column in the header row has no name

@@ -86,6 +86,7 @@ fly-import-ignored-columns = 以下列不是表单字段，已忽略：{ $column
 fly-import-row-width = 这一行的列数与列名行不一致
 fly-import-no-columns = 没有一列对应表单字段，列名请写成字段名：{ $fields }
 fly-import-too-large = 文件超过 2 MiB，请拆成几个较小的文件
+fly-import-upload-too-large = 上传的内容超过了服务器可接收的上限，请拆成几个较小的文件
 fly-import-too-many-rows = 文件超过 { $rows } 行，请拆成几个较小的文件
 fly-import-no-header = 文件是空的，第一行要写列名
 fly-import-blank-column = 列名行里有一列没有名字

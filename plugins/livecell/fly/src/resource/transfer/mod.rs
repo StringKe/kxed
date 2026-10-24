@@ -49,6 +49,7 @@ pub(crate) trait Transfer: Send + Sync {
         request: TransferRequest,
         bytes: Vec<u8>,
     ) -> ComponentFuture<'_, Result<String, TransferFailure>>;
+    fn import_too_large(&self, request: TransferRequest) -> ComponentFuture<'_, TransferFailure>;
 }
 
 /// 一个 Resource 的导出与导入路由，`list_pattern` 是列表页的路由 pattern（例如 `/t/{tenant}/orders`）。
@@ -103,6 +104,12 @@ impl TransferRoute {
         bytes: Vec<u8>,
     ) -> Result<String, TransferFailure> {
         self.handler.import(request, bytes).await
+    }
+
+    /// 导入请求体超过 host 的请求体上限、文件没有读完时的结果页，状态码 413。
+    /// 准入与权限照常核对；被拒时是对应的拒绝结果页。
+    pub async fn import_too_large(&self, request: TransferRequest) -> TransferFailure {
+        self.handler.import_too_large(request).await
     }
 }
 

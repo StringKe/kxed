@@ -6,7 +6,10 @@ use super::support::Browser;
 use crate::LivecellPlugin;
 use axum::body::Body;
 use axum::http::{header, Request, StatusCode};
+use bytes::Bytes;
+use kxed_core::testing::RunningPluginHarness;
 use kxed_livecell_fly::account::NewAccount;
+use kxed_livecell_fly::resource::transfer::sheet::MAX_IMPORT_BYTES;
 use kxed_livecell_fly::{
     ExportAction, ImportAction, Panel, ResourceAccess, ResourceAction, ResourceContract,
     ResourceError,
@@ -88,12 +91,18 @@ fn multipart(csrf: &str, csv: &str) -> (String, String) {
     (format!("multipart/form-data; boundary={boundary}"), body)
 }
 
+/// 请求体按 64 KiB 分帧送出，与真实连接一样先到的 CSRF 字段先被读到。
 async fn upload(browser: &Browser, csrf: &str, csv: &str) -> (StatusCode, String) {
     let (content_type, body) = multipart(csrf, csv);
+    let frames: Vec<Result<Bytes, std::io::Error>> = body
+        .as_bytes()
+        .chunks(64 << 10)
+        .map(|frame| Ok(Bytes::copy_from_slice(frame)))
+        .collect();
     let request = Request::post("/t/acme/notes/import")
         .header(header::CONTENT_TYPE, content_type)
         .header(header::COOKIE, browser.cookie.clone().unwrap_or_default())
-        .body(Body::from(body))
+        .body(Body::from_stream(futures_util::stream::iter(frames)))
         .unwrap();
     let response = browser.router.clone().oneshot(request).await.unwrap();
     let status = response.status();
@@ -103,9 +112,8 @@ async fn upload(browser: &Browser, csrf: &str, csv: &str) -> (StatusCode, String
     (status, String::from_utf8(bytes.to_vec()).unwrap())
 }
 
-#[tokio::test]
-async fn export_and_import_routes_follow_the_panel_csrf_and_tenant() {
-    let notes = Notes::default();
+/// alice 是 acme 的管理员，已登录。
+async fn signed_in(notes: &Notes) -> (RunningPluginHarness, Browser) {
     let livecell = LivecellPlugin::new();
     let runtime = livecell.runtime();
     let resource = notes.clone();
@@ -116,7 +124,7 @@ async fn export_and_import_routes_follow_the_panel_csrf_and_tenant() {
             .register(&runtime)?;
         Ok(())
     });
-    let mut running = database()
+    let running = database()
         .config_override("fly.accounts.totp_key", TOTP_KEY)
         .plugin(livecell)
         .plugin(accounts)
@@ -145,7 +153,13 @@ async fn export_and_import_routes_follow_the_panel_csrf_and_tenant() {
             &[("username", "alice"), ("password", PASSWORD)],
         )
         .await;
+    (running, browser)
+}
 
+#[tokio::test]
+async fn export_and_import_routes_follow_the_panel_csrf_and_tenant() {
+    let notes = Notes::default();
+    let (mut running, mut browser) = signed_in(&notes).await;
     let page = browser.get("/t/acme/notes/import").await;
     assert_eq!(page.status, StatusCode::OK, "{}", page.html);
     let (status, _) = upload(&browser, "forged", "title\nForged").await;
@@ -165,5 +179,28 @@ async fn export_and_import_routes_follow_the_panel_csrf_and_tenant() {
             "{path}"
         );
     }
+    running.shutdown().await.unwrap();
+}
+
+/// 文件本身在 2 MiB 以内，加上 multipart 分隔与 CSRF 字段后请求体超过缺省的 2 MiB 上限：仍是 Fly 的结果页，不是裸 413。
+#[tokio::test]
+async fn an_import_over_the_request_body_limit_gets_the_fly_result_page() {
+    let notes = Notes::default();
+    let (mut running, mut browser) = signed_in(&notes).await;
+    let page = browser.get("/t/acme/notes/import").await;
+    let header = "title\n";
+    let csv = format!(
+        "{header}{}",
+        "x".repeat(MAX_IMPORT_BYTES - 1 - header.len())
+    );
+    let (status, html) = upload(&browser, &page.csrf(), &csv).await;
+    assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE, "{html}");
+    assert!(html.contains("kxed-fly"), "{html}");
+    assert!(
+        html.contains("The upload is larger than the server accepts"),
+        "{html}"
+    );
+    assert!(html.contains("href=\"/t/acme/notes/import\""), "{html}");
+    assert!(notes.0.lock().unwrap().is_empty());
     running.shutdown().await.unwrap();
 }
