@@ -430,7 +430,7 @@ keepalive 只在发送队列为空时探测，有未确认出站数据的连接�
 
 没有 `TCP_USER_TIMEOUT` 的平台（包括 macOS）上，已进入内核发送缓冲区而之后没有新写的数据，只能等内核重传超时放弃，通常是数分钟级。
 
-WebSocket writer 按固定节奏 `min(15s, server.websocket.read_idle_timeout / 4)` 写 Ping，有出站流量时也不停；读泵在 `read_idle_timeout`（默认 60s）内没有收到任何入站帧（含 Pong）时以 `ReadPumpExit::IdleTimeout` 结束，连接随之终止并计入 `kxed_connection_read_timeout_total{protocol="websocket",reason="read_idle"}`。只有读泵在等待 socket 时计时，handler 不取预读帧而让读泵停在名额上的时间不算。期限到期后同一次读再等 `READ_DEADLINE_RECHECK`（100ms）才判空闲，业务 TCP 的首帧与读空闲期限相同：Linux 上被 stop 信号停住的进程 SIGCONT 后首次 `epoll_wait` 返回 EINTR，tokio driver 这一轮不派发就绪事件就处理过期计时器，不复查会把冻结期间已到达内核的帧判成空闲。静默消失的 WebSocket 对端因此最迟在读空闲期限到期时被发现，不依赖 keepalive 或内核重传；Ping 同时是未确认出站数据，Linux 上 `TCP_USER_TIMEOUT` 可能更早断开。固定节奏而不是只在空闲时发 Ping 的原因是 Pong 是读空闲计时唯一可靠的入站信号，读泵停在预读名额上时也看不到 FIN 与 close，只推送的 handler 只能靠 Ping 写失败发现对端离开。
+WebSocket writer 按固定节奏 `min(15s, server.websocket.read_idle_timeout / 4)` 写 Ping，有出站流量时也不停；读泵在 `read_idle_timeout`（默认 60s）内没有收到任何入站帧（含 Pong）时以 `ReadPumpExit::IdleTimeout` 结束，连接随之终止并计入 `kxed_connection_read_timeout_total{protocol="websocket",reason="read_idle"}`。只有读泵在等待 socket 时计时，handler 不取预读帧而让读泵停在名额上的时间不算。期限到期后同一次读再等 min(`READ_DEADLINE_RECHECK`（100ms）, 期限的十分之一) 才判空闲，业务 TCP 的首帧与读空闲期限相同：Linux 上被 stop 信号停住的进程 SIGCONT 后首次 `epoll_wait` 返回 EINTR，tokio driver 这一轮不派发就绪事件就处理过期计时器，不复查会把冻结期间已到达内核的帧判成空闲。静默消失的 WebSocket 对端因此最迟在读空闲期限到期时被发现，不依赖 keepalive 或内核重传；Ping 同时是未确认出站数据，Linux 上 `TCP_USER_TIMEOUT` 可能更早断开。固定节奏而不是只在空闲时发 Ping 的原因是 Pong 是读空闲计时唯一可靠的入站信号，读泵停在预读名额上时也看不到 FIN 与 close，只推送的 handler 只能靠 Ping 写失败发现对端离开。
 
 业务 TCP 的空闲检查只读 socket 待取错误、不写数据，静默消失仍由 keepalive 在约 60 秒内断开。仍在线、正常读取但长期不说话的客户端不受影响，应用层空闲判定由业务协议决定。
 

@@ -87,7 +87,7 @@ async fn next_message(
     match idle {
         Some(idle) => {
             let deadline = tokio::time::Instant::now() + idle;
-            crate::transport::read_before_deadline(deadline, stream.next()).await
+            crate::transport::read_before_deadline(deadline, idle, stream.next()).await
         }
         None => Some(stream.next().await),
     }

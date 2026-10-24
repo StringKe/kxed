@@ -55,18 +55,16 @@ impl Tcp {
     }
 
     /// 首帧期限从第一次 `recv` 起算且不随读到的残帧顺延；收到首帧后每次等待读取各计一个空闲期限。
-    fn read_deadline(&mut self) -> (Instant, ReadTimeout) {
+    fn read_deadline(&mut self) -> (Instant, Duration, ReadTimeout) {
         if self.received_any {
-            return (
-                Instant::now() + self.timeouts.read_idle,
-                ReadTimeout::ReadIdle,
-            );
+            let idle = self.timeouts.read_idle;
+            return (Instant::now() + idle, idle, ReadTimeout::ReadIdle);
         }
         let first_frame = self.timeouts.first_frame;
         let deadline = *self
             .first_frame_deadline
             .get_or_insert_with(|| Instant::now() + first_frame);
-        (deadline, ReadTimeout::FirstFrame)
+        (deadline, first_frame, ReadTimeout::FirstFrame)
     }
 
     pub async fn recv(&mut self) -> std::result::Result<Option<Bytes>, AppErr> {
@@ -100,7 +98,7 @@ impl Tcp {
 
             let read_len = 8192.min(max_frame_len - self.buffer.len());
             self.buffer.reserve(read_len);
-            let (deadline, timeout) = self.read_deadline();
+            let (deadline, period, timeout) = self.read_deadline();
             let mut limited = (&mut self.read).take(read_len as u64);
             let read = tokio::select! {
                 _ = wait_for_watch(&mut self.termination) => return Ok(None),
@@ -108,7 +106,7 @@ impl Tcp {
                     self.ctx.inner.terminate();
                     return Ok(None);
                 }
-                read = kxed_core::read_before_deadline(deadline, limited.read_buf(&mut self.buffer)) => read,
+                read = kxed_core::read_before_deadline(deadline, period, limited.read_buf(&mut self.buffer)) => read,
             };
             let Some(read) = read else {
                 self.ctx.inner.terminate();
