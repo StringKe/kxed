@@ -558,6 +558,8 @@
 
 ### 新增
 
+- `kxed-plugin-features` 新增 `feature reset <FEATURE> [--scope <SCOPE>]` 命令和 `Features::reset(name, scope)`，删除一条覆盖，回到代码声明的放量；不带 `--scope` 只删全局覆盖。是破坏性命令。见 [features README](plugins/features/README.md#覆盖与命令)。
+- `kxed-plugin-search` 新增 `search outbox list` 和 `search outbox purge <index>`，列出并清除未登记索引名（如改名前的旧名字）下的 outbox 行和死信；relay 在下一次积压统计时把这个名字的 `kxed_search_sync_pending_rows` 和 `kxed_search_sync_lag_seconds` 置零。见 [SYNC.md](plugins/search/SYNC.md#改字段类型)。
 - `LiveTest::wait_loaded(limit)` 等本页 `load_async` 的结果交给 `info`，再按当前状态整页渲染进 `html()`，见 [LIVECELL 的组件测试驱动](docs/LIVECELL.md#组件测试驱动)。
 - 浏览器端到端测试：`kxed-livecell` 新 feature `testing`（facade 的 `testing` 与 `livecell` 同开时启用）提供 `LiveBrowser`，对 `TestApp` 起好的应用启动 headless Chrome、经 CDP WebSocket 驱动：`visit` 打开页面，`click` 按文字点击，`fill` 按标签填写，`assert_see`、`assert_dont_see`、`assert_path` 断言可见结果，每步轮询到就绪，上限 20 秒；不做 DOM 选择器。Chrome 按 `KXED_BROWSER_CHROME`、默认安装位置与 PATH 查找，找不到时 panic。fly-tenant 加一条登录到订单列表的用例。见 [Livecell 的浏览器测试驱动](docs/LIVECELL.md#浏览器测试驱动)。
 - examples/mcp：rmcp 3.7 的 Streamable HTTP 服务以无会话、JSON 响应模式经 `App::axum_router` 挂到业务端口的 `/mcp`，受 Auth 层保护，tool `order_status` 用 `AppCtx::from_extensions` 取认证身份并调用与 HTTP 路由相同的业务 service。见 [mcp](examples/mcp/README.md)。
