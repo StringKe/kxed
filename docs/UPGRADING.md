@@ -6041,7 +6041,7 @@ ctx.submit(PublishPost { who: who.for_task(), post_id: id }).await?;
 
 引入提交：`d91534fc`（2026-10-14）
 
-`TotpSecret::verify(code, unix_seconds)` 改为 `verify(code, unix_seconds, last_step)`：只接受晚于 `last_step`（账户上次成功的 step，没有时传 `None`）的码。以前防重放全靠调用方自己比较 step，写成 `verify(..).is_some()` 时同一个码在约 90 秒内能用两次。返回的 step 仍要按「已存 step 早于它」条件写回账户行，并发提交同一个码时只有一个成功；不想自己写这段时改用 `ctx.two_factor_login()?`，见 [auth README](../plugins/auth/README.md#json-两步登录)。
+`TotpSecret::verify(code, unix_seconds)` 改为 `verify(code, unix_seconds, last_step)`（参数 `unix_seconds` 现名 `unix_secs`，见 [duration-suffixes](#duration-suffixes)）：只接受晚于 `last_step`（账户上次成功的 step，没有时传 `None`）的码。以前防重放全靠调用方自己比较 step，写成 `verify(..).is_some()` 时同一个码在约 90 秒内能用两次。返回的 step 仍要按「已存 step 早于它」条件写回账户行，并发提交同一个码时只有一个成功；不想自己写这段时改用 `ctx.two_factor_login()?`，见 [auth README](../plugins/auth/README.md#json-两步登录)。
 
 ```bash
 rg -n '\.verify\([^,]+,[^,]+\)' -g '*.rs'
@@ -8495,7 +8495,7 @@ PostgreSQL 上新建的 Task 表把 `kxed_task_due` 建成只收录未结束状�
 SELECT indexname, indexdef FROM pg_indexes WHERE tablename IN ('kxed_task_records', 'kxed_cron_schedules') AND indexname IN ('kxed_task_due', 'kxed_task_records_pkey', 'kxed_cron_schedules_pkey');
 ```
 
-先用新 binary 启动一次，让迁移补齐后加的列（含 `priority`），再在维护窗口依次执行：
+先用新 binary 启动一次，让迁移补齐后加的列（含 `priority`），再在维护窗口依次执行（下面语句里的 `due_unix_millis` 现名 `due_unix_ms`，见 [duration-suffixes](#duration-suffixes)；列已改名的表把它写成 `due_unix_ms`）：
 
 ```sql
 CREATE INDEX CONCURRENTLY kxed_task_due_pending ON kxed_task_records (namespace, state, priority, due_unix_millis, id) WHERE state < 6;
