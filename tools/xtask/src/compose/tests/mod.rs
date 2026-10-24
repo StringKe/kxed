@@ -225,6 +225,22 @@ fn rejects_configuration_outside_the_repository_contract() {
 }
 
 #[test]
+fn accepts_every_process_bootstrap_variable_and_rejects_other_single_underscore_names() {
+    let mut app = hardened("application:test");
+    app["environment"]["KXED_CREDENTIALS_KEY"] = json!("");
+    app["environment"]["KXED_LOG_FORMAT"] = json!("json");
+    let model = json!({"services": {"app": app.clone()}});
+    validate_model("n1", &model, "application:test").unwrap();
+    app["environment"]["KXED_APP_KEY"] = json!("");
+    let model = json!({"services": {"app": app}});
+    let error = validate_model("n1", &model, "application:test").unwrap_err();
+    assert!(
+        error.to_string().contains("unsupported configuration key"),
+        "{error}"
+    );
+}
+
+#[test]
 fn rejects_missing_resource_limit() {
     let mut app = hardened("application:test");
     app.as_object_mut().unwrap().remove("ulimits");

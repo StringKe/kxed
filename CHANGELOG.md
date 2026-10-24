@@ -1401,6 +1401,7 @@
 - `cargo xtask db-outage` 的 postgres 与 mysql 格子新增 Fly 仪表盘一步：fixture `tools/xtask/tests/fixtures/fly-dashboard` 的账户与 session 在 SQLite 里，首页 6 块卡片读具名连接 `reports`，卡片库停机、冻结与黑洞时新进入的首页照常出页，刷新回执的卡片都带 `data-state="error"` 并在整轮期限加余量内返回，判据见 [RELIABILITY 的 C4](docs/RELIABILITY.md#c4-数据源断连与恢复)。
 - `cargo xtask db-outage` 的 tidb 格子接入 notify 一步，与 postgres、mysql 格子同一判据，见 [RELIABILITY 的 C4](docs/RELIABILITY.md#c4-数据源断连与恢复)。
 - `cargo xtask db-outage` 跨主机休眠的失败记 UNKNOWN：组合运行期间墙钟比单调时钟多走 5 s 以上时，它的失败不作 FAIL；全部格子与步骤跑完再汇总，有真实失败时按 FAIL 报出，只有休眠造成的失败时整体记 UNKNOWN。
+- `cargo xtask compose-contract` 与 `cargo xtask ec2-env-contract` 放行的单下划线变量改读 `docs-check` 的进程引导变量表，部署环境带 `KXED_CREDENTIALS_KEY` 或 `KXED_LOG_FORMAT` 时不再被当作统一配置之外的键拒绝；EC2 环境文件的取值另放行 base64 里的 `+` 与 `=`。
 - `cargo xtask code-shape` 新增 Task 与 Event 重名检查：同一个编译目标（测试二进制、example、bin 或 lib 单测）里 `#[task]` 的名字与别名、或 `#[event]` 的名字出现两次时失败，指出两处声明的文件与行号，不必等到该二进制的 `App::start` 全部失败才发现。规则见 [CONTRIBUTING 的仓库规则](CONTRIBUTING.md#仓库规则)。
 - `cargo xtask docs-check` 的代码路径检查认出读者工程里的路径：第一段在仓库任何层级都不是目录名的路径（如模板名 `errors/4xx.html`）不再当作仓库文件去查，第一段是现存目录名的拼错路径照常报出。
 - Livecell browser runtime 的 `tsconfig.json` 的 `lib` 加上 `ES2020.Promise`，`tsc --noEmit` 不再对 `Promise.allSettled` 报 TS2550。

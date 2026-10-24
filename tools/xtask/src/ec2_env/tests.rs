@@ -105,6 +105,20 @@ fn a_split_role_declares_a_mounted_secret_directory_and_a_loopback_operations_po
 }
 
 #[test]
+fn accepts_every_process_bootstrap_variable_and_rejects_other_single_underscore_names() {
+    background_check("KXED__FABRIC__PLACEMENT__EXPECTED_NODES=4\nKXED_CREDENTIALS_KEY=q+8/Zm9v=\nKXED_LOG_FORMAT=json\n").unwrap();
+    let error =
+        background_check("KXED__FABRIC__PLACEMENT__EXPECTED_NODES=4\nKXED_APP_KEY=base64-key\n")
+            .unwrap_err();
+    assert!(
+        error
+            .to_string()
+            .contains("outside the unified Config Repository"),
+        "{error}"
+    );
+}
+
+#[test]
 fn rejects_a_literal_psk_in_the_environment_file() {
     let source = background(
         "KXED__SERVER__MANAGEMENT__BIND=127.0.0.1:9090\n\

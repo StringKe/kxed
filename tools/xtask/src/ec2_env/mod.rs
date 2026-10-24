@@ -1,6 +1,7 @@
 #[cfg(test)]
 mod tests;
 
+use crate::docs_check::env_names::BOOTSTRAP;
 use crate::kustomize::rollout::{effective_quorum, EXPECTED_KEY, QUORUM_KEY};
 use crate::support;
 use crate::support::config_layer::PROCESS_LOCAL_KEY;
@@ -136,7 +137,8 @@ fn valid_key(key: &str) -> bool {
 
 fn valid_value(value: &str) -> bool {
     value.bytes().all(|byte| {
-        byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'_' | b':' | b'-' | b'/' | b',')
+        byte.is_ascii_alphanumeric()
+            || matches!(byte, b'.' | b'_' | b':' | b'-' | b'/' | b',' | b'+' | b'=')
     })
 }
 
@@ -180,7 +182,7 @@ fn validate_resources(env: &Environment, preset: &Preset) -> Result<()> {
 }
 
 fn allowed_key(key: &str) -> bool {
-    (key == "KXED_ENV" || key == "KXED_CONFIG_DIR" || key.starts_with("KXED__"))
+    (BOOTSTRAP.contains(&key) || key.starts_with("KXED__"))
         && !key.ends_with("_FILE")
         && !key.to_ascii_uppercase().contains("ROLE")
 }

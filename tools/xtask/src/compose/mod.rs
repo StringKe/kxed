@@ -7,6 +7,7 @@ mod template;
 #[cfg(test)]
 mod tests;
 
+use crate::docs_check::env_names::BOOTSTRAP;
 use crate::support::config_layer::SECRET_DIR;
 use crate::{support, support::output};
 use anyhow::{bail, Context, Result};
@@ -235,7 +236,7 @@ fn validate_access_key(
 }
 
 fn allowed_config_key(key: &str) -> bool {
-    (key == "KXED_ENV" || key == "KXED_CONFIG_DIR" || key.starts_with("KXED__"))
+    (BOOTSTRAP.contains(&key) || key.starts_with("KXED__"))
         && !key.ends_with("_FILE")
         && !key.to_ascii_uppercase().contains("ROLE")
 }
