@@ -2474,7 +2474,7 @@ Fabric 内部还提供 opt-in mailbox ack，用于明确需要 mailbox acceptanc
 
 - 发送时机：ack 只在 exact route 存在、receive-side item 与精确 byte admission 成功且 frame 进入有界 inbound queue 后发送，不等待普通 route consumer、Event subscriber、Task handler 或其它异步业务副作用。
 - Presence control route：保留的 Presence control route 会在 admission 中完成身份、容量和 snapshot 状态接纳，queued handler 只消费已标记 frame；其它 route 的业务处理仍发生在 Ack 后。
-- 拒绝：Busy、Closed、NoRoute 和 TooLarge 使用结构化 wire reject，分别还原为 `AckError` 或 `AskError`，不会伪装成成功 Ack 或 `AskError::Handler`；接收侧 admission 返回本机专用的 `PeerDead` 或 `Encode` 时按 Closed 上报。
+- 拒绝：Busy、Closed、NoRoute 和 TooLarge 使用结构化 wire reject，分别还原为 `AckError` 或 `AskError`，不会伪装成成功 Ack 或 `AskError::Handler`；`tell_acked` 收到的 wire Busy 还原为 `AckError::PeerBusy`，与本机拒发的 `AckError::Busy` 区分；接收侧 admission 返回本机专用的 `PeerDead` 或 `Encode` 时按 Closed 上报。
 - 不能证明的：超时或连接中断仍无法证明副作用没有发生。
 
 Fabric reader 只在完整读取 length-prefix 和 frame body，并通过 codec 校验后才接纳 Envelope。EOF 留下半截 length-prefix、半截 frame 或收到非法 frame 时拆除该 session，该 Envelope 不送达；进程内 queue 的丢失单位也是一条完整 Envelope。这是帧中断边界，不改变发送路径 Ok、mailbox ack 或 crash durability 的含义。

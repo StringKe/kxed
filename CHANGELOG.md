@@ -6,6 +6,7 @@
 
 ### 破坏性变化
 
+- `kxed_fabric::AckError` 新增变体 `PeerBusy`：`tell_acked` 收到对端回的 Busy 拒收时返回它，本机出站额度、队列已满或对端标记不接纳仍返回 `Busy`；`PeerBusy` 属于 `is_backpressure`。Presence 停机的最终 Empty 快照只凭 `PeerBusy` 判定对端活着，对端冻结或断电而 session 未断时到期放弃并返回 `Ok`，不再报错。对 `AckError` 做穷尽 `match` 的代码补上 `PeerBusy` 分支。见 [fabric-ack-peer-busy](docs/UPGRADING.md#fabric-ack-peer-busy)。
 - Fly 的 JSON 两步登录、自助注册与模拟登录不再要求 `SeaOrmAccountService`，改经契约工作：`AccountService` 新增缺省返回 `Denied` 的 `register(account, source)`，`AccountAdmin` 新增必填的 `find_security_stamp(user)`；`FlyTwoFactor::service()` 返回 `&SharedAccountService`，`with_registration` 不再让启动失败。自己实现 `AccountAdmin` 的 service 要补上新方法。见 [fly-account-service-contract](docs/UPGRADING.md#fly-account-service-contract)。
 - `ctx.route_url` 给普通路径参数填入含 `/` 或恰为 `.`、`..` 的值时返回 500 `http_route_not_found`，不再生成 `%2F`、`%2E` 地址；这类地址装了 Auth 或 Authz 时回 400。值要带 `/` 时改用 `{*rest}` 通配段。见 [route-url-one-segment](docs/UPGRADING.md#route-url-one-segment)。
 - WebSocket 入站消息超过 64 KiB（分片按重组后的总长计）时，连接以 close code 1009（reason `message_too_big`）关闭，此前发的是不带 code 的 Close；handler 收不到这条消息，`recv` 可能随连接结束被取消而拿不到 400 的 `Err`，连接结束日志仍以 400 在 DEBUG 记一条。同进程其他连接照常收发。见 [ws-message-too-big-1009](docs/UPGRADING.md#ws-message-too-big-1009)。
