@@ -16,7 +16,10 @@ pub type Entry = fn(&[u8]) -> bool;
 
 pub const TARGETS: &[(&str, Entry)] = &[
     ("app_err_wire", wire::app_err_wire),
-    ("app_signed_token", kxed_core::crypto::fuzz_entry::signed_token),
+    (
+        "app_signed_token",
+        kxed_core::crypto::fuzz_entry::signed_token,
+    ),
     ("auth_jwt_claims", kxed_plugin_auth::fuzz_entry::jwt_claims),
     (
         "auth_stored_session",

@@ -208,7 +208,10 @@ pub fn http_page_query(data: &[u8]) -> bool {
     if let Ok(page) = kxed_core::PageQuery::from_uri(&uri) {
         let total = page.offset().saturating_add(1);
         let links = kxed_core::Collection::<u8>::paged(Vec::new(), total, &page).links;
-        for link in [links.first, links.last, links.prev, links.next].into_iter().flatten() {
+        for link in [links.first, links.last, links.prev, links.next]
+            .into_iter()
+            .flatten()
+        {
             let link_uri = link.parse().expect("a page link is a URI");
             let again = kxed_core::PageQuery::from_uri(&link_uri).expect("a page link parses");
             assert_eq!(again.per_page(), page.per_page(), "{link}");
@@ -217,7 +220,8 @@ pub fn http_page_query(data: &[u8]) -> bool {
     }
     if let Ok(query) = kxed_core::CursorQuery::from_uri(&uri) {
         let next = kxed_core::Cursor::new(vec![json!(1)]);
-        let links = kxed_core::Collection::<u8>::cursored(Vec::new(), Some(next.clone()), &query).links;
+        let links =
+            kxed_core::Collection::<u8>::cursored(Vec::new(), Some(next.clone()), &query).links;
         let link_uri = links.next.expect("next link").parse().expect("URI");
         let again = kxed_core::CursorQuery::from_uri(&link_uri).expect("the next link parses");
         assert_eq!((again.after(), again.limit()), (Some(&next), query.limit()));

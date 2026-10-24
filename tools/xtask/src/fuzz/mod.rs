@@ -30,12 +30,22 @@ pub fn run(args: Vec<String>) -> Result<()> {
     }
 }
 
-/// gate 的 `fuzz-check`：核对派生锁与依赖图里的 cdylib，再用 nightly `cargo check` 编译全部 target 与种子、回归测试，不链接、不跑 libFuzzer。
+/// gate 的 `fuzz-check`：核对派生锁、格式与依赖图里的 cdylib，再用 nightly `cargo check` 编译全部 target 与种子、回归测试，不链接、不跑 libFuzzer。
 pub fn check() -> Result<()> {
     lock::check()?;
     let root = support::workspace_root();
+    support::run(&mut fmt_command(&root))?;
     cdylib::check(&root)?;
     support::run(&mut check_command(&root, &run::channel(&root)?))
+}
+
+/// 根 `cargo fmt --all` 不进独立 workspace；在仓库根运行，rustfmt 与根门禁的 `fmt` 步同一个 toolchain。
+pub(super) fn fmt_command(root: &Path) -> std::process::Command {
+    let mut command = std::process::Command::new("cargo");
+    command
+        .current_dir(root)
+        .args(["fmt", "--manifest-path", MANIFEST, "--all", "--", "--check"]);
+    command
 }
 
 pub(super) fn check_command(root: &Path, channel: &str) -> std::process::Command {

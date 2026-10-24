@@ -326,13 +326,15 @@ cargo audit --deny warnings --file <target>/advisory/third-party.lock
 
 第三条审计 `third_party/` 的补丁副本：它们以 path 包进入依赖图，lockfile 里没有 registry source，`cargo audit` 会跳过，所以 xtask 按补丁的上游名与版本合成一份只含 crates.io source 的 lockfile 写到 `target/advisory/third-party.lock`。三次审计都不带 `--ignore`；`--deny warnings` 让 unmaintained、unsound 与 yanked 和 vulnerability 一样判 `FAIL`。依据与处置清单见 [`SECURITY.md`](SECURITY.md)。
 
-`fuzz-check` 紧跟 `advisory`，运行 `cargo xtask fuzz check`，分三部分。第一部分核对锁：根锁与 fuzz 锁各跑一次 `cargo metadata --locked --all-features` 并做子集比对，耗时约 0.5 秒。同名包落在同一 semver 兼容段（1.x 看 major，0.y 看 minor，0.0.z 看 patch）时，版本与 source 都必须与根锁一致；根锁里没有同兼容段的包算 fuzz 独有，放行。
+`fuzz-check` 紧跟 `advisory`，运行 `cargo xtask fuzz check`，分四部分。第一部分核对锁：根锁与 fuzz 锁各跑一次 `cargo metadata --locked --all-features` 并做子集比对，耗时约 0.5 秒。同名包落在同一 semver 兼容段（1.x 看 major，0.y 看 minor，0.0.z 看 patch）时，版本与 source 都必须与根锁一致；根锁里没有同兼容段的包算 fuzz 独有，放行。
 
-第二部分按本机平台读 fuzz workspace 的依赖图（`cargo metadata --filter-platform <host>`），从 `kxed-fuzz` 沿普通依赖边走到的包里，lib 声明了 cdylib 的报 FAIL：`cargo fuzz` 给依赖也加 sancov 插桩，cdylib 链接时缺 libFuzzer 运行时符号，全部 target 都编译失败，`be9c220c` 之前 `object_store` 的 `aws` feature 带进的 `crc-fast` 就是这样。
+第二部分核对格式：gate 的 `fmt` 步是 `cargo fmt --all`，不覆盖被 exclude 的 `fuzz/`，这里在仓库根另跑 `cargo fmt --manifest-path fuzz/Cargo.toml --all -- --check`，rustfmt 与 `fmt` 步是同一个 toolchain。有差异时这一步失败，运行去掉 `-- --check` 的同一命令修正。
 
-第三部分在 `fuzz/rust-toolchain.toml` 的 nightly 上运行 `cargo check --locked --manifest-path fuzz/Cargo.toml --bins --tests`，产物在 `fuzz/target`，类型检查全部 fuzz target 与 `fuzz/tests` 的种子、回归测试，被测 crate 改了解码入口而 harness 没跟上时在这一步失败。`cargo check` 不链接，cdylib 之外的链接失败（例如缺系统库）要到 `cargo xtask fuzz replay` 或 `run` 才暴露；它也不运行 libFuzzer、不执行种子与回归样本，这两项由 `cargo xtask fuzz run` 与 `replay` 完成。
+第三部分按本机平台读 fuzz workspace 的依赖图（`cargo metadata --filter-platform <host>`），从 `kxed-fuzz` 沿普通依赖边走到的包里，lib 声明了 cdylib 的报 FAIL：`cargo fuzz` 给依赖也加 sancov 插桩，cdylib 链接时缺 libFuzzer 运行时符号，全部 target 都编译失败，`be9c220c` 之前 `object_store` 的 `aws` feature 带进的 `crc-fast` 就是这样。
 
-这个 nightly 由 gate 的前置工具检查核对，缺失时按 [前置工具](#前置工具) 表的安装命令补装。gate 的 `fmt` 步是 `cargo fmt --all`，不覆盖被 exclude 的 `fuzz/`，改 fuzz crate 时另跑 `cargo fmt --manifest-path fuzz/Cargo.toml -- --check`。
+第四部分在 `fuzz/rust-toolchain.toml` 的 nightly 上运行 `cargo check --locked --manifest-path fuzz/Cargo.toml --bins --tests`，产物在 `fuzz/target`，类型检查全部 fuzz target 与 `fuzz/tests` 的种子、回归测试，被测 crate 改了解码入口而 harness 没跟上时在这一步失败。`cargo check` 不链接，cdylib 之外的链接失败（例如缺系统库）要到 `cargo xtask fuzz replay` 或 `run` 才暴露；它也不运行 libFuzzer、不执行种子与回归样本，这两项由 `cargo xtask fuzz run` 与 `replay` 完成。
+
+这个 nightly 由 gate 的前置工具检查核对，缺失时按 [前置工具](#前置工具) 表的安装命令补装。
 
 ### Fuzz
 
@@ -351,7 +353,7 @@ cargo xtask fuzz cmin --target T
 |---|---|
 | `list` | 列出 `fuzz/Cargo.toml` 的 `bin` target |
 | `lock` | 从根锁派生 `fuzz/Cargo.lock` |
-| `check` | 核对 fuzz 锁与根锁一致，再在 nightly 上 `cargo check` 全部 target 与测试，即 gate 的 `fuzz-check` |
+| `check` | 核对 fuzz 锁与根锁一致、fuzz workspace 的格式，再在 nightly 上 `cargo check` 全部 target 与测试，即 gate 的 `fuzz-check` |
 | `run` | 先在 nightly 下跑 `cargo test --locked --manifest-path fuzz/Cargo.toml`：校验种子并写出到 `fuzz/corpus/<target>/`，`fuzz/tests/regressions.rs` 回放全部回归样本；再逐个 target 运行；`--seconds` 默认 60，`--jobs` 默认 CPU 数的一半 |
 | `replay` | 用 cargo-fuzz 把 `fuzz/regressions/<target>/` 下每个文件各执行一次 |
 | `cmin` | 最小化一个 target 的 corpus |

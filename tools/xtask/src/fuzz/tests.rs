@@ -212,6 +212,25 @@ fn fuzz_check_compiles_every_harness_and_test_on_the_pinned_nightly() {
     assert_eq!(command.get_current_dir(), Some(root.as_path()));
 }
 
+/// fuzz workspace 不在根 `cargo fmt --all` 里，fuzz-check 的格式步要拦下它自己的格式差异。
+#[test]
+fn fuzz_check_rejects_unformatted_fuzz_sources() {
+    let directory = tempfile::tempdir().unwrap();
+    let fuzz = directory.path().join("fuzz");
+    std::fs::create_dir_all(fuzz.join("src")).unwrap();
+    std::fs::write(
+        fuzz.join("Cargo.toml"),
+        "[package]\nname = \"fmt-probe\"\nversion = \"0.0.0\"\nedition = \"2021\"\n\n[workspace]\n",
+    )
+    .unwrap();
+    let source = fuzz.join("src/lib.rs");
+    std::fs::write(&source, "pub fn probe( )->u8{ 1 }\n").unwrap();
+    let status = |root: &std::path::Path| super::fmt_command(root).output().unwrap().status;
+    assert!(!status(directory.path()).success());
+    std::fs::write(&source, "pub fn probe() -> u8 {\n    1\n}\n").unwrap();
+    assert!(status(directory.path()).success());
+}
+
 fn graph(edges: Value) -> Value {
     let package = |name: &str, kinds: &[&str]| json!({"id": name, "name": name, "version": "1.0.0", "targets": [{"name": name, "kind": kinds}]});
     json!({
