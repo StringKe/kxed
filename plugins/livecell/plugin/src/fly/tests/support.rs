@@ -49,10 +49,23 @@ impl Fixture {
     }
 
     pub async fn with_auth_store(store: impl AuthStore) -> Self {
-        Self::assemble(store, LivecellPlugin::new(), PluginHarness::new(), |auth| {
-            auth
-        })
+        let livecell = LivecellPlugin::new();
+        Self::assemble(
+            store,
+            livecell,
+            PluginHarness::new(),
+            |auth| auth,
+            |fly| fly,
+        )
         .await
+    }
+
+    /// 打开自助注册页；`Directory` 没有覆写 `AccountService::register`。
+    pub async fn registering() -> Self {
+        let store = Arc::new(MemoryAuthStore::new(256).unwrap());
+        let (livecell, harness) = (LivecellPlugin::new(), PluginHarness::new());
+        let open = FlyAccountPlugin::with_registration;
+        Self::assemble(store, livecell, harness, |auth| auth, open).await
     }
 
     /// 认证事件交给 `observer`；带 `app.key`，JSON 两步登录能签 challenge。
@@ -61,7 +74,7 @@ impl Fixture {
         let app_key = format!("{}AQ==", "AQEB".repeat(21));
         let harness = PluginHarness::new().config_override("app.key", app_key.as_str());
         let observe = |auth: AuthPlugin| auth.with_observer(observer);
-        Self::assemble(store, LivecellPlugin::new(), harness, observe).await
+        Self::assemble(store, LivecellPlugin::new(), harness, observe, |fly| fly).await
     }
 
     /// 后台在 en 与 zh-CN 之间协商，目录只有 SDUI 与 Fly 的内置文案。
@@ -74,7 +87,7 @@ impl Fixture {
         let livecell = LivecellPlugin::new().with_messages(messages).unwrap();
         let harness = PluginHarness::new().config_override("i18n.supported", json!(supported));
         let store = Arc::new(MemoryAuthStore::new(256).unwrap());
-        Self::assemble(store, livecell, harness, |auth| auth).await
+        Self::assemble(store, livecell, harness, |auth| auth, |fly| fly).await
     }
 
     async fn assemble(
@@ -82,6 +95,7 @@ impl Fixture {
         livecell: LivecellPlugin,
         harness: PluginHarness,
         observe: impl FnOnce(AuthPlugin) -> AuthPlugin,
+        fly: impl FnOnce(FlyAccountPlugin) -> FlyAccountPlugin,
     ) -> Self {
         let directory = Arc::new(Directory::default());
         let accounts =
@@ -100,7 +114,7 @@ impl Fixture {
                     .with_store(store, accounts.clone())
                     .with_sessions(),
             ))
-            .plugin(FlyAccountPlugin::new(accounts.clone()))
+            .plugin(fly(FlyAccountPlugin::new(accounts.clone())))
             .plugin(livecell)
             .boot_http(
                 Router::new()
@@ -157,6 +171,7 @@ impl Browser {
     }
 
     /// 带 `Accept-Language` 的表单提交。
+    #[cfg(feature = "fly-seaorm")]
     pub async fn post_in(
         &mut self,
         path: &str,

@@ -15,8 +15,8 @@ pub trait AppCtxLivecell {
 
     /// Fly 账户的 JSON 登录入口，`login` 做密码一步，`verify` 做第二步，`seaorm` 与 `database` 两种接线都能取；
     /// 账户 service 可以是应用自己实现的 `AccountService`；没有注册 Fly 账户 plugin 时 500 `state_not_registered`。
-    #[cfg(feature = "fly-seaorm")]
-    #[cfg_attr(docsrs, doc(cfg(feature = "fly-seaorm")))]
+    #[cfg(feature = "fly")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "fly")))]
     fn fly_two_factor(&self) -> Result<crate::FlyTwoFactor, AppErr>;
 
     /// `livecell.uploads` 写进对象存储的上传：核对 token 后下发附件或内联显示。
@@ -102,7 +102,7 @@ impl<C: AsRef<AppCtx> + ?Sized> AppCtxLivecell for C {
         self.as_ref().require_state::<crate::FlyAccounts>()
     }
 
-    #[cfg(feature = "fly-seaorm")]
+    #[cfg(feature = "fly")]
     #[track_caller]
     fn fly_two_factor(&self) -> Result<crate::FlyTwoFactor, AppErr> {
         crate::FlyTwoFactor::bind(self.as_ref())

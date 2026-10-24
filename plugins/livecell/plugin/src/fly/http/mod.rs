@@ -92,7 +92,6 @@ pub(super) fn router(accounts: Arc<FlyAccounts>, limit: usize) -> Router {
             &accounts.path("stop-impersonating"),
             get(impersonate::confirm_stop).post(impersonate::stop),
         );
-    #[cfg(feature = "fly-seaorm")]
     if accounts.signup_open() {
         let page = get(actions::register::page).post(actions::register::submit);
         router = router.route(&accounts.path(REGISTER), page);

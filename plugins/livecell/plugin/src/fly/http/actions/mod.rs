@@ -15,7 +15,6 @@ use std::sync::Arc;
 
 mod landing;
 mod mutations;
-#[cfg(feature = "fly-seaorm")]
 pub(super) mod register;
 mod totp;
 

@@ -182,7 +182,7 @@ start 时在 `SeaOrmPlugin` 的库上建认证记录（`kxed_auth_subjects`、`k
 - `FlyAccounts` 在 handler 里调用的方法（`admin`、`admin_for`、`admin_of`、`actor_of`、`manager_guard`、`member_role_of`、`is_session_valid`）都返回 `AppErr`；装配时调用的不在其内：`FlyAccounts::new` 与 `FlyAccountPlugin::seaorm` 的 base 或 home 不合规则时返回 `PluginError::Config`，在返回 `kxed::Result` 或 `PluginResult` 的装配代码里直接 `?`，`with_guard` 返回 `GuardNameError`。`AppErr` 的状态码与 `FlyAdmin` 同一张表（见 [AccountError 的出口](#accounterror-的出口)）：HTTP handler 里直接 `?`，Store 里写 `.map_err(into_resource_error)?` 转成 `ResourceError`。
 - 从 viewer 取账户 id 只有两条路径，都先核对 guard：handler 与业务 service 写 `accounts.actor_of(&viewer).await?` 再读 `actor.id()`，自己实现 `AccountService` 时写 `GuardBinding::account_id_of(&viewer)`。`kxed_livecell_fly::account::account_id(subject)` 只把认证 subject 解析成账户 id，只认规范十进制写法（`7`，不认 `007`、`+7` 与 `-0`），不核对 guard，留给手里只有 subject、guard 已另行核对的代码。
 
-同一批账户也给 SPA 或移动端开 JSON 登录时，handler 写 `let accounts = ctx.fly_two_factor()?;` 取 `FlyTwoFactor`。`seaorm` 与 `database` 两种接线都不必另外构造或发布它：它每次从 `FlyAccounts` 取那一份账户 service（`FlyTwoFactor::service()` 读出，`SeaOrmAccountService` 或应用自己实现的 `AccountService`），密码一步与第二步经它的 `login` 与 `challenge`，challenge、失败计数与签发都按 `FlyAccounts::with_guard` 写的 guard（省略时为 `auth.default_guard`，`FlyTwoFactor::guard()` 读出）取。方法与 auth `ctx.accounts()?` 同名同形，由 doctest 编译的完整写法在 `FlyTwoFactor` 的 rustdoc（`plugins/livecell/plugin/src/fly/two_factor.rs`），步骤如下：
+同一批账户也给 SPA 或移动端开 JSON 登录时，handler 写 `let accounts = ctx.fly_two_factor()?;` 取 `FlyTwoFactor`。`seaorm`、`database` 与 `new` 三种接线都不必另外构造或发布它，只开 `livecell-fly` 就有：它每次从 `FlyAccounts` 取那一份账户 service（`FlyTwoFactor::service()` 读出，`SeaOrmAccountService` 或应用自己实现的 `AccountService`），密码一步与第二步经它的 `login` 与 `challenge`，challenge、失败计数与签发都按 `FlyAccounts::with_guard` 写的 guard（省略时为 `auth.default_guard`，`FlyTwoFactor::guard()` 读出）取。方法与 auth `ctx.accounts()?` 同名同形，由 doctest 编译的完整写法在 `FlyTwoFactor` 的 rustdoc（`plugins/livecell/plugin/src/fly/two_factor.rs`），步骤如下：
 
 - 密码一步写 `accounts.login(username, password, Some(tenant)).await?`，`password` 是 `SecretString`：来源取 `ctx.client_ip()`，与网页登录共用库内限流，失败已是 `AppErr`（状态码见 [AccountError 的出口](#accounterror-的出口)）。返回 auth 的 `LoginStep`：`Authenticated(principal)` 是没启用 TOTP 的账户，用 `accounts.auth_sessions().issue_token(principal, options)` 签发；`Challenge(challenge)` 是启用了 TOTP 的账户，把 challenge 交给客户端，不签发。
 - 两支的 principal 都带账户当前的安全戳，改密码、停用都会撤销签出的 token。
@@ -288,7 +288,7 @@ service 必须承担以下持久化与并发合同：
 
 ### 自助注册
 
-自助注册缺省关闭，`FlyAccountPlugin::seaorm(base, home)?.with_registration()`（`database` 与 `new` 返回的 plugin 上同名）打开 `{base}/register`，关闭时没有这条路由，登录页也不出现注册链接。打开后：
+自助注册缺省关闭，`FlyAccountPlugin::seaorm(base, home)?.with_registration()`（`database` 与 `new` 返回的 plugin 上同名，`new` 只要 `livecell-fly`）打开 `{base}/register`，关闭时没有这条路由，登录页也不出现注册链接。打开后：
 
 - 注册页与登录页、两步验证页一样由 `FlyAccountPlugin` 登记为精确匿名路径，`auth.required_paths` 收紧它或缺在 `authorization.public_paths` 里时预检与 start 报同一个配置错误。登录页在表单下方给出「Create an account」链接，注册页给出回到登录页的链接。
 - 表单是用户名、密码与确认密码，使用与其他账户表单相同的 CSRF token；SecurityPlugin 的同源检查照常作用。缺失、超长与两次密码不一致是输入问题，以 422 显示在对应字段旁，不占来源额度。

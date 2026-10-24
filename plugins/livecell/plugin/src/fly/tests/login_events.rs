@@ -88,7 +88,6 @@ async fn wrong_codes_and_the_limit_on_the_challenge_page_are_auth_events() {
     fixture.running.shutdown().await.unwrap();
 }
 
-#[cfg(feature = "fly-seaorm")]
 #[tokio::test]
 async fn json_two_factor_failures_are_auth_events() {
     use crate::AppCtxLivecell;

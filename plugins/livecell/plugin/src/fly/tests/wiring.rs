@@ -28,6 +28,29 @@ fn assert_settled(error: &kxed_core::AppErr) {
     assert!(!error.may_have_executed(), "{error:?}");
 }
 
+/// 自助注册不依赖 SeaORM：`FlyAccountPlugin::new` 也能打开注册页，service 没有覆写 `register` 时提交 403、不登录。
+#[tokio::test]
+async fn registration_opens_on_any_account_service() {
+    let mut fixture = super::support::Fixture::registering().await;
+    let page = fixture.browser.get("/account/register").await;
+    assert_eq!(page.status, StatusCode::OK, "{}", page.html);
+    let password = "correct-password";
+    let fields = [
+        ("username", "erin"),
+        ("password", password),
+        ("password_confirmation", password),
+    ];
+    let csrf = page.csrf();
+    let refused = fixture
+        .browser
+        .post("/account/register", &csrf, &fields)
+        .await;
+    assert_eq!(refused.status, StatusCode::FORBIDDEN, "{}", refused.html);
+    let profile = fixture.browser.get("/account/profile").await;
+    assert_ne!(profile.status, StatusCode::OK, "{}", profile.html);
+    fixture.running.shutdown().await.unwrap();
+}
+
 #[cfg(feature = "fly-seaorm")]
 mod elsewhere {
     use crate::FlyAccounts;

@@ -37,11 +37,11 @@ pub use kxed_plugin_livecell::{
 #[cfg_attr(docsrs, doc(cfg(feature = "livecell-fly")))]
 pub use kxed_plugin_livecell::{
     FlyAccountConfig, FlyAccountPlugin, FlyAccountResourceError, FlyAccounts, FlyActor, FlyAdmin,
-    FlyRecordAudit, USERNAME_TAKEN_CODE,
+    FlyRecordAudit, FlyTwoFactor, USERNAME_TAKEN_CODE,
 };
 #[cfg(feature = "livecell-fly-seaorm")]
 #[cfg_attr(docsrs, doc(cfg(feature = "livecell-fly-seaorm")))]
-pub use kxed_plugin_livecell::{FlyDatabaseAccountPlugin, FlyPanels, FlyTwoFactor};
+pub use kxed_plugin_livecell::{FlyDatabaseAccountPlugin, FlyPanels};
 #[cfg(feature = "livecell-object-store")]
 #[cfg_attr(docsrs, doc(cfg(feature = "livecell-object-store")))]
 pub use kxed_plugin_livecell::{ObjectStoreUploadConfig, ObjectStoreUploads};

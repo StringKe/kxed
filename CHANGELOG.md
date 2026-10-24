@@ -1188,6 +1188,7 @@
 - Cache 文档的 Redis 淘汰策略统一为锁与缓存共用的 Redis 要求 `noeviction`，EC2 与 Kubernetes 部署文档不再把 `volatile-*` 列为可选项，并写出锁 key `kxed:cache:<prefix>:lock:<key>`；HTTP 防重复提交改为 `insert_if_absent` 按时间窗去重，`run_exclusive` 只用于同一时刻只跑一份。见 [cache README 的 Redis 后端](plugins/cache/README.md#redis-后端)。
 - notify 与 search 的 outbox 领取索引 `kxed_notify_outbox_claim`、`kxed_search_outbox_claim` 的列序由 `(lease_until, id)` 改为 `(id, lease_until)`：领取语句按 id 序取到期行，原列序下规划器可能取出全部到期行再排序，积压大时每轮成本随积压增长；现在沿索引按 id 序跳过未到期项，取满一批到期行即停，每轮扫描量是这一批最后一条到期行之前的索引项数，id 靠前的行大量处在退避中时随这一段的长度增长，见 [notify 的投递](plugins/notify/README.md#投递) 与 [search 的 relay](plugins/search/SYNC.md#relay)。已建出旧索引的库保留旧列序：search 的索引删掉后下次启动按新列序重建，MySQL 与 TiDB 上同样补建；notify 的建表迁移不会重跑，手动删掉旧索引后执行 `CREATE INDEX kxed_notify_outbox_claim ON kxed_notify_outbox (id, lease_until)`。
 - 宏诊断：`#[dispatch]` 的返回值或错误类型不能序列化（如返回 `kxed::Result`）时只报守卫那一条带改法的 E0277，不再接着报展开内部函数上的三条 serde 约束；省略返回类型时宏直接报错并给出改法。`#[derive(Command)]` 字段类型不能解析时不再列出依赖图里的 `FromStr` 实现清单。报错附加行里仍会出现的框架内部名（`erased_entry`、`CommandArg`、`HandlesAttribute`、`ConfigCheckOutcome`、`{anon_assoc#0}`）登记在 [NAMING 例外表](docs/NAMING.md#11-例外表)，以首条报错为准，见 [排错](docs/guide/troubleshooting.md)。
+- Fly：`FlyTwoFactor`、`ctx.fly_two_factor()` 与 `FlyAccountPlugin::with_registration` 只要 `livecell-fly`（plugin 的 `fly`），不再要求 `livecell-fly-seaorm`；`FlyAccountPlugin::new` 加自己实现的 `AccountService` 也能开 JSON 两步登录与自助注册页。见 [FLY 的自助注册](docs/FLY.md#自助注册)。
 
 ### 修复
 

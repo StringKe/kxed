@@ -16,7 +16,6 @@ use std::sync::{Arc, OnceLock, RwLock};
 
 mod login;
 mod paths;
-#[cfg(feature = "fly-seaorm")]
 mod register;
 mod roles;
 
