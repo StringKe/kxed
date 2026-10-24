@@ -178,7 +178,7 @@ impl Socket {
 
     /// 服务端结束连接为止：Close 帧、对端关闭或 reset 都算，读超时说明连接仍开着。
     pub fn await_end(&mut self) -> Result<()> {
-        self.inner.await_end()
+        self.inner.await_end(WS_TIMEOUT)
     }
 
     fn frame(&mut self) -> Result<Value> {

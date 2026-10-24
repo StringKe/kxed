@@ -1,5 +1,5 @@
 //! C6 冻结跨越 `server.websocket.read_idle_timeout`：冻结前在目标进程上建两条 WebSocket，冻结期间一条发一帧文本、
-//! 一条不发。读泵恢复后先读 socket 再看期限，所以冻结期间收到的帧重新计时，那条连接继续收 push；
+//! 一条不发。读期限到期后读泵还复查一次 socket，所以冻结期间收到的帧重新计时，那条连接继续收 push；
 //! 没有入站帧的那条在恢复后按读空闲关闭，并计入该进程的 `reason="read_idle"`。
 
 use super::probes::deliver;
@@ -66,16 +66,24 @@ impl Sockets {
     }
 
     /// SIGCONT 之后立即调用：静默连接在两个读空闲期限内被服务端结束，发过帧的连接经同一进程 push 仍能收到。
+    /// 先看服务端计数而不读静默连接：读会回应恢复后补发的 Ping，这个 Pong 落在读期限复查窗口内，连接按合同保留。
     pub fn after_resume(mut self, client: &Client, resumed: Instant) -> Result<()> {
-        self.silent.set_read_timeout(2 * READ_IDLE)?;
-        self.silent
-            .await_end()
-            .context("the silent WebSocket outlived a freeze longer than read_idle_timeout")?;
+        let timeouts = loop {
+            let timeouts = read_idle_timeouts(client, self.port)?;
+            if timeouts > self.timeouts_before {
+                break timeouts;
+            }
+            ensure!(
+                resumed.elapsed() <= 2 * READ_IDLE,
+                "{READ_IDLE_METRIC} stayed at {timeouts} for {:?} after SIGCONT",
+                2 * READ_IDLE
+            );
+            std::thread::sleep(Duration::from_millis(20));
+        };
         let closed_after = resumed.elapsed();
-        ensure!(
-            closed_after <= 2 * READ_IDLE,
-            "the silent WebSocket closed {closed_after:?} after SIGCONT"
-        );
+        self.silent
+            .await_end(2 * READ_IDLE)
+            .context("the silent WebSocket outlived a freeze longer than read_idle_timeout")?;
         deliver(
             client,
             &mut self.talking,
@@ -85,14 +93,10 @@ impl Sockets {
         )
         .context("the WebSocket that sent a frame during the freeze stopped receiving push")?;
         let _ = self.talking.close_normally();
-        let timeouts = read_idle_timeouts(client, self.port)?;
-        ensure!(
-            timeouts > self.timeouts_before,
-            "{READ_IDLE_METRIC} stayed at {timeouts} after the silent WebSocket closed"
-        );
         println!(
-            "C6 read_idle: silent closed {}ms after SIGCONT, talking kept push",
-            closed_after.as_millis()
+            "C6 read_idle: silent closed {}ms after SIGCONT ({READ_IDLE_METRIC} {} -> {timeouts}), talking kept push",
+            closed_after.as_millis(),
+            self.timeouts_before
         );
         Ok(())
     }

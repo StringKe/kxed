@@ -310,7 +310,7 @@ async fn a_silent_peer_ends_the_pump_with_an_idle_timeout() {
     let (pump, mut receiver) = pump::ReadPump::new(delayed(Vec::new()), Some(IDLE));
     let started = tokio::time::Instant::now();
     assert_eq!(pump.run().await, ReadPumpExit::IdleTimeout);
-    assert_eq!(started.elapsed(), IDLE);
+    assert_eq!(started.elapsed(), IDLE + crate::READ_DEADLINE_RECHECK);
     assert!(matches!(receiver.recv().await, Some(Ok(None))));
 }
 
@@ -325,7 +325,7 @@ async fn any_inbound_frame_including_pong_resets_the_idle_clock() {
     let (pump, _receiver) = pump::ReadPump::new(delayed(events), Some(IDLE));
     let started = tokio::time::Instant::now();
     assert_eq!(pump.run().await, ReadPumpExit::IdleTimeout);
-    assert_eq!(started.elapsed(), half * 3 + IDLE);
+    assert_eq!(started.elapsed(), half * 3 + IDLE + crate::READ_DEADLINE_RECHECK);
 }
 
 #[tokio::test(start_paused = true)]

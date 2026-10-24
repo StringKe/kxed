@@ -108,13 +108,13 @@ impl Tcp {
                     self.ctx.inner.terminate();
                     return Ok(None);
                 }
-                () = tokio::time::sleep_until(deadline) => {
-                    self.ctx.inner.terminate();
-                    let request_id = self.ctx.request_context().map(RequestContext::request_id);
-                    record_read_timeout("tcp", timeout, request_id);
-                    return Ok(None);
-                }
-                read = limited.read_buf(&mut self.buffer) => read,
+                read = kxed_core::read_before_deadline(deadline, limited.read_buf(&mut self.buffer)) => read,
+            };
+            let Some(read) = read else {
+                self.ctx.inner.terminate();
+                let request_id = self.ctx.request_context().map(RequestContext::request_id);
+                record_read_timeout("tcp", timeout, request_id);
+                return Ok(None);
             };
             match read {
                 Ok(0) => return self.peer_left(),

@@ -190,10 +190,10 @@ C6 全能力混合负载由 `cargo xtask mixed-cluster` 运行，对象与 C2 �
 
 每次 SIGSTOP 之前，在被冻结的进程上建两条绑定不同 uid 的 WebSocket，之后都不再读；冻结生效后其中一条发一帧文本，留在服务端内核的接收缓冲里，另一条什么都不发。冻结比读空闲期限长 1s 以上，SIGCONT 后立即判定：
 
-- 没发帧的连接在 2 × `read_idle_timeout` 内被服务端结束，实测在 SIGCONT 后 1ms 内；该进程的 `kxed_connection_read_timeout_total{protocol="websocket",reason="read_idle"}` 增加。冻结时长按读空闲计，恢复时期限已过。
-- 冻结期间发过帧的连接保持打开，经同一进程 push 到它的 uid 在 30s 内送达。读泵恢复后先读 socket 再看期限，冻结期间到达的帧让计时重新开始。
+- 没发帧的连接在 2 × `read_idle_timeout` 内被服务端结束，期限到期后读泵还要复查 100ms 才判空闲，所以在 SIGCONT 后约 100ms 关闭；该进程的 `kxed_connection_read_timeout_total{protocol="websocket",reason="read_idle"}` 增加。冻结时长按读空闲计，恢复时期限已过。harness 先轮询这个计数、确认增长后才读这条连接，否则读 socket 会回应恢复后补发的 Ping。
+- 冻结期间发过帧的连接保持打开，经同一进程 push 到它的 uid 在 30s 内送达。冻结期间到达的帧让计时重新开始：Linux 上 SIGCONT 后第一次 `epoll_wait` 返回 EINTR，tokio driver 这一轮先处理已过期的计时器，读期限到期后的复查让 socket 的就绪事件先被取到。
 
-结论：冻结跨过读空闲期限时，连接是否保留只取决于冻结期间对端有没有入站帧（含 Pong）；只回 Pong 的客户端在冻结期间收不到 Ping，因此会被关闭，需要重连。
+结论：冻结跨过读空闲期限时，连接保留的条件是冻结期间或 SIGCONT 后 100ms 复查内对端有入站帧（含 Pong）。服务端恢复时立即补发一个 Ping，持续读 socket 的客户端回的 Pong 落在复查内，连接保留；既不发帧也不读的连接在恢复后约 100ms 关闭。服务端冻结期间没有发 Ping，对端的沉默不是对端失联的证据。
 
 基线与每次故障恢复后检查以下各项：
 

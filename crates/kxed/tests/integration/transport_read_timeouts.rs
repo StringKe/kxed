@@ -13,7 +13,7 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 /// 观察窗口跨过三个 1s 读空闲期限，只推送的连接在窗口内必须一直开着。
 const PAST_READ_IDLE: Duration = Duration::from_secs(3);
 
-async fn echo_tcp(mut socket: Tcp) -> Result<(), AppErr> {
+pub(crate) async fn echo_tcp(mut socket: Tcp) -> Result<(), AppErr> {
     while let Some(frame) = socket.recv().await? {
         socket.send_bytes(frame)?;
     }

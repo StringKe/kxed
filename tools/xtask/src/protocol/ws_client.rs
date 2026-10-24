@@ -1,7 +1,7 @@
 //! protocol smoke 与 livecell cluster smoke 共用的阻塞 WebSocket 客户端。握手、掩码、
 //! 分片重组与 ping/pong 应答由 tungstenite 负责，这里只保留 smoke 需要的超时与容量上限。
 
-use anyhow::{bail, Context, Result};
+use anyhow::{bail, ensure, Context, Result};
 use std::net::TcpStream;
 use std::time::Duration;
 use tungstenite::client::client_with_config;
@@ -144,9 +144,14 @@ impl WsClient {
         Ok(())
     }
 
-    /// 读到服务端结束连接为止：Close 帧、对端关闭或 reset 都算结束，数据帧丢弃；读超时说明连接仍开着，返回错误。
-    pub(crate) fn await_end(&mut self) -> Result<()> {
+    /// 读到服务端结束连接为止：Close 帧、对端关闭或 reset 都算结束，数据帧丢弃；`within` 是总期限，
+    /// 服务端持续发 Ping 时单次读超时每帧重置，不能代替它。超时说明连接仍开着，返回错误。
+    pub(crate) fn await_end(&mut self, within: Duration) -> Result<()> {
+        let deadline = std::time::Instant::now() + within;
         loop {
+            let remaining = deadline.saturating_duration_since(std::time::Instant::now());
+            ensure!(!remaining.is_zero(), "WebSocket was still open {within:?} later");
+            self.set_read_timeout(remaining)?;
             match self.socket.read() {
                 Ok(Message::Close(_)) => {
                     while self.socket.read().is_ok() {}

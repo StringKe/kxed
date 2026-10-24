@@ -85,7 +85,10 @@ async fn next_message(
     idle: Option<Duration>,
 ) -> Option<Option<Result<Message, axum::Error>>> {
     match idle {
-        Some(idle) => tokio::time::timeout(idle, stream.next()).await.ok(),
+        Some(idle) => {
+            let deadline = tokio::time::Instant::now() + idle;
+            crate::transport::read_before_deadline(deadline, stream.next()).await
+        }
         None => Some(stream.next().await),
     }
 }

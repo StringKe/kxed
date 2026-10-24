@@ -4,6 +4,7 @@ mod connection;
 mod departure;
 mod handler_panic;
 mod management;
+mod read_deadline;
 mod reserved;
 mod routes;
 pub(crate) mod slow_poll;
@@ -31,6 +32,7 @@ pub use handler_panic::{
     take_handler_panic_location, within_handler, within_handler_future, CaughtPanic,
 };
 pub use management::ManagementRoutes;
+pub use read_deadline::{read_before_deadline, READ_DEADLINE_RECHECK};
 pub(crate) use reserved::panic_message;
 pub use reserved::{catch_route_conflict, claims_reserved_http_path};
 pub use routes::{
