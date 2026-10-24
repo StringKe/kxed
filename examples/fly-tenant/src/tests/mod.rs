@@ -1,4 +1,4 @@
-//! 经应用的真实 router、认证中间件与限流器：`auth.toml` 只放行自助注册与 JSON 登录，邀请接口要求登录，收窄了 abilities 的 token 不能代登录者写入。
+//! 经应用的真实 router、认证中间件与限流器：`auth.toml` 只放行自助注册、JSON 登录与 `/favicon.ico`，邀请接口要求登录，收窄了 abilities 的 token 不能代登录者写入。
 
 use crate::{build_app, invite, login, notice, seed, signup};
 use kxed::config::SecretString;
@@ -137,6 +137,18 @@ fn signup_is_anonymous_signs_in_and_rate_limited_and_invite_needs_a_full_sign_in
             .assert_status(204);
         let role = accounts.member_role_of(&erin_in_acme).await.unwrap();
         assert_eq!(role.as_deref(), Some("member"));
+        app.shutdown().await.unwrap();
+    });
+}
+
+/// 浏览器在登录页之前就会自动请求 `/favicon.ico`；示例不提供图标，未登录时得到 204，不是 401，也不落进根路径 Panel 的详情页。
+#[test]
+fn the_favicon_request_is_not_behind_sign_in() {
+    let directory = tempfile::tempdir().unwrap();
+    let loader = loader(directory.path());
+    runtime().block_on(async {
+        let app = TestApp::start(build_app(loader).unwrap()).await.unwrap();
+        app.get("/favicon.ico").await.assert_status(204);
         app.shutdown().await.unwrap();
     });
 }

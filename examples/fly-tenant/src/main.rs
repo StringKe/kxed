@@ -77,6 +77,7 @@ fn build_app(loader: ConfigLoader) -> kxed::Result<App> {
         .config(loader)
         .routes(|router| {
             router
+                .route(FAVICON, get(no_favicon))
                 .route(invite::ROUTE, post(invite::invite))
                 .route(login::ROUTE, post(login::login))
                 .route(login::TWO_FACTOR_ROUTE, post(login::two_factor))
@@ -95,4 +96,12 @@ fn build_app(loader: ConfigLoader) -> kxed::Result<App> {
         .plugin(accounts)
         .plugin(ops::OpsPanel);
     Ok(app)
+}
+
+/// 浏览器在登录页之前就自动请求它。运维 Panel 挂在根路径，不写这条时它落进租户详情页 `/{record}`，匿名访客得到 403；
+/// 示例没有图标，204 让浏览器不显示图标，也不在控制台记一条失败请求。路径登记在 `config/auth.toml` 的 `anonymous_paths`。
+const FAVICON: &str = "/favicon.ico";
+
+async fn no_favicon() -> kxed::axum::http::StatusCode {
+    kxed::axum::http::StatusCode::NO_CONTENT
 }
