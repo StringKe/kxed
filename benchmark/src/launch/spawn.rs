@@ -66,7 +66,7 @@ impl Launch<'_> {
                     self.workdir.as_deref(),
                 )?;
                 let name = DockerConfig::container(self.index);
-                let generation = registry.claim(&name);
+                let generation = registry.claim(&name)?;
                 let mut command = tokio::process::Command::new("docker");
                 command.args(args);
                 let container = instance::Container {
