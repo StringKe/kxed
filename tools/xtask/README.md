@@ -33,7 +33,7 @@ cargo xtask help
 | `full-backend-token [--jwt-key-file <path>] [--user <subject>]` | 签发 full-backend 示例使用的 JWT；不传 `--user` 时签发 operator token，不传 `--jwt-key-file` 时使用本地示例密钥 |
 | `default-process-smoke` | 默认 assembly 的单进程启动到退出验证 |
 | `livecell-cluster-smoke` | livecell 多进程验证，覆盖跨节点转发与重挂 |
-| `task-cluster-smoke` | 共享数据库上的 Task 与 Cron 控制、执行者故障接管和计划延续 |
+| `task-cluster-smoke` | 共享数据库上的 Task 与 Cron 控制、转发执行的检查点与推迟、执行者故障接管和计划延续 |
 | `fabric-failure-smoke` | 以 `fabric-failure` feature 构建 `kxed-smoke`，注入一次 Fabric 自有 task 失败，要求进程自行以非零码退出且日志带失败来源与原因 |
 | `shutdown-load` | full-backend 在持续 HTTP、WebSocket 与在途持久 Task 下收到 SIGTERM 的退出，以及 3 副本逐个摘除、SIGTERM、同端口替换的本地滚动发布 |
 | `upgrade-mix build <rev> \| upgrade-mix run --base <rev> [--backend sqlite]` | build 在临时 git worktree 里检出该 revision，按它自己的 `examples/full-backend/Dockerfile` 构建 `kxed-upgrade-mix:<12 位哈希>`（LABEL 相符时跳过）；run 让基线与 HEAD 的三个容器在自建网络 `172.31.97.0/24` 上共用 named volume 里的 SQLite Task 库，`HELLO_VERSION` 与 Task `ENVELOPE_FORMAT` 都相同时逐台替换；Hello 不同时要求 HEAD 进程被 Hello 拒绝后整批替换；信封格式不同时先让在途 Task 跑完再整批替换 |

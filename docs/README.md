@@ -154,7 +154,7 @@ kxed 由单人维护。接手维护或做较大改动前，按下表取得上下
 | --- | --- | --- |
 | 跨进程名字的缺省值 | `缺省取类型名或函数名`、`不带 crate 前缀` | `SPEC.md#712-跨进程名字与改名` |
 | 配置预检的开启取值与退出码 | `EX_CONFIG`、`否则退出 78`、`以 78 退出`、`退出码 78` | `CONFIGURATION.md#配置预检` |
-| Task 输入与结果上限 | `63,001`、`64,504` | `SPEC.md#71-封闭类型和声明` |
+| Task 输入与结果上限 | `63,000`、`64,504` | `SPEC.md#71-封闭类型和声明` |
 | Resident 托管依赖 Task 执行面 | `residents.hosting.enabled requires tasks.execution.enabled` | `CONFIGURATION.md#推导默认值与键间约束` |
 | Resident 单帧上限 | `65024` | `RESIDENT.md#2-声明` |
 | 停机期限之和与部署退出窗口余量 | `共 17`、`仍留 3 秒`、`3 秒 Fabric` | `SPEC.md#13-生命周期` |

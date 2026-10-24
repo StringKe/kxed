@@ -1,4 +1,5 @@
 mod cron;
+mod reconcile;
 pub(crate) mod spawn;
 mod tasks;
 
@@ -41,6 +42,7 @@ pub fn run() -> Result<()> {
 fn assertions(nodes: &mut spawn::ClusterNodes) -> Result<()> {
     wait_for_cluster()?;
     cron::assert_cluster_wide_cancellation(tasks::assert_cross_process_control)?;
+    reconcile::assert_forwarded_checkpoint_and_snooze(nodes)?;
     let schedule = cron::create_schedule(spawn::http_a())?;
     let (survivor, ticks_at_kill) = tasks::assert_executor_failure_is_recovered(nodes)?;
     cron::assert_survivor_continues_schedule(survivor, ticks_at_kill, &schedule)?;

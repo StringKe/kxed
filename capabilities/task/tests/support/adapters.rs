@@ -71,6 +71,7 @@ pub struct ControlCounts {
     pub status: AtomicUsize,
     pub result: AtomicUsize,
     pub cancel: AtomicUsize,
+    pub progress: AtomicUsize,
 }
 
 impl ControlCounts {
@@ -87,6 +88,7 @@ impl ControlCounts {
             TaskControlOperation::Status => &self.status,
             TaskControlOperation::Result => &self.result,
             TaskControlOperation::Cancel => &self.cancel,
+            TaskControlOperation::Progress => &self.progress,
         }
     }
 }

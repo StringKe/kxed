@@ -50,6 +50,8 @@ pub(in crate::runtime) struct Dispatch {
     pub attempt_timeout: Option<Duration>,
     pub metrics: Arc<TaskMetrics>,
     pub lease: Option<crate::storage::TaskLease>,
+    /// Normal attempt 转发期间在这里登记检查点句柄；Map child 没有检查点，为 `None`。
+    pub forwarded: Option<Arc<crate::runtime::ForwardedAttempts>>,
 }
 
 pub(in crate::runtime) async fn run(dispatch: Dispatch) -> Dispatched {
@@ -133,6 +135,14 @@ fn fallback(dispatch: &Dispatch, affine: bool, unreachable: bool) -> Option<Remo
 /// `None` 表示「远端确定没有执行」，调用方回落本机。
 async fn remote(dispatch: &Dispatch, affine: bool) -> Option<RemoteAttempt> {
     let context = &dispatch.context;
+    let control = context.attempt_control.as_ref();
+    let _forwarded = dispatch
+        .forwarded
+        .as_ref()
+        .zip(control)
+        .map(|(registry, control)| {
+            registry.register(context.id(), context.attempt(), control.clone())
+        });
     let request = RemoteExecuteRequest {
         kind: dispatch.kind,
         name: dispatch.runner.name().to_owned(),
@@ -151,6 +161,9 @@ async fn remote(dispatch: &Dispatch, affine: bool) -> Option<RemoteAttempt> {
             .and_then(|timeout| SystemTime::now().checked_add(timeout))
             .and_then(unix_ms),
         trace: kxed_core::trace::current().map(kxed_core::TraceContext::to_bytes),
+        progress: control
+            .filter(|_| dispatch.lease.is_none())
+            .and_then(|control| control.saved()),
     };
     let Ok(wire) = crate::durable::remote::encode(&request, dispatch.lease) else {
         return fallback(dispatch, affine, false);
@@ -194,6 +207,11 @@ async fn remote(dispatch: &Dispatch, affine: bool) -> Option<RemoteAttempt> {
         RemoteExecuteReply::Rejected(rejection) => {
             return fallback(dispatch, affine, rejection == RemoteRejection::Closed)
         }
+        // 推迟写在本机的检查点句柄上，worker 照本机 handler 推迟收尾；对端没有句柄却回推迟说明两侧 wire 分叉。
+        RemoteExecuteReply::Snoozed(delay) => match control.map(|control| control.snooze(delay)) {
+            Some(Ok(())) => Dispatched::Execution(Execution::Success(Bytes::new())),
+            _ => Dispatched::Indeterminate,
+        },
     }))
 }
 

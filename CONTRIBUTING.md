@@ -287,7 +287,7 @@ example check、`guide-check`、`smoke-build` 与三个 smoke 都用 default fea
 
   `plugins/livecell/engine/e2e/fly-panel.test.mjs` 在 fly-tenant 的 Panel 顶栏用全局搜索按引用号找到订单并用键盘打开，另一个租户搜同一个引用号得到「没有结果」，再从铃铛打开种子写入的欢迎站内信，全部标为已读后未读数消失。
 - `cargo xtask livecell-cluster-smoke` 是唯一启动两个真实 OS 进程的 Livecell 门禁，覆盖 Pinned 归址转发、共享存储上传与 owner SIGKILL 后的重挂，workspace test 里的同进程 scripted peer 不能替代它。
-- `cargo xtask task-cluster-smoke` 用两个 `examples/full-backend` 进程和共享数据库验证 lookup/status/result/cancel、执行者 SIGKILL 后同一任务接管完成、Cron 取消不复活，以及原调度进程退出后计划继续触发。
+- `cargo xtask task-cluster-smoke` 用两个 `examples/full-backend` 进程和共享数据库验证 lookup/status/result/cancel、经 Fabric 转发执行的亲和 Task 写检查点与推迟、执行者 SIGKILL 后同一任务接管完成、Cron 取消不复活，以及原调度进程退出后计划继续触发。
 
 `test` 步用 nextest（`cargo install cargo-nextest --locked`）：`cargo test` 逐个串行运行约一百个测试 binary，nextest 跨 binary 并行，并在 `--no-fail-fast` 下一次给出全部失败清单。nextest 不执行 doctest，rustdoc 示例由紧随其后的 `doctest` 步验证，单独诊断时用 `cargo xtask gate --only doctest`。比较覆盖时按测试清单计数，不累加测试子进程重复输出的结果。命令语义见 [Cargo test](https://doc.rust-lang.org/cargo/commands/cargo-test.html) 和 [Nextest](https://nexte.st/)。
 

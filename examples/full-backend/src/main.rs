@@ -95,6 +95,7 @@ fn build_app(loader: ConfigLoader) -> kxed::Result<App> {
                     .api(routes!(ledger::cron_runs))
                     .api(routes!(rooms::snapshot))
                     .api(routes!(rooms::score))
+                    .api(routes!(rooms::reconcile::reconcile))
                     .api(routes!(notice::notify_user))
                     .api(routes!(push_to_user))
                     .api(routes!(broadcast_to_topic));

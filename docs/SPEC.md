@@ -373,7 +373,7 @@ prelude 只放写 handler、Task、Resident 与监听服务时常用的名字：
 
 可运行应用的清单、用途和运行命令以 [`examples/README.md`](../examples/README.md) 的表格为准，本规格不重复列举；Livecell 与 Fly 示例的行为合同见 [`LIVECELL.md`](LIVECELL.md) 与 [`FLY.md`](FLY.md)。其中三个示例同时是多进程验证的被测应用，前两个属于 gate 的 `cluster-smokes`，`fly-cluster` 属于 `cargo xtask reliability`：
 
-- [`examples/full-backend`](../examples/full-backend) 对应 `cargo xtask task-cluster-smoke`：两个进程在 `placement.quorum=2` 下证明非 coordinator 的 Task lookup/status/result/cancel、owner SIGKILL 后不伪造终态，以及 Cron 跨进程取消不复活与同内容重建。
+- [`examples/full-backend`](../examples/full-backend) 对应 `cargo xtask task-cluster-smoke`：两个进程在 `placement.quorum=2` 下证明非 coordinator 的 Task lookup/status/result/cancel、转发到另一进程执行的亲和 Task 写检查点与推迟、owner SIGKILL 后不伪造终态，以及 Cron 跨进程取消不复活与同内容重建。
 - [`examples/livecell-cluster`](../examples/livecell-cluster) 对应 `cargo xtask livecell-cluster-smoke`，覆盖 N>1 下的 Pinned 归址、跨节点代理、共享存储上传与 store 快照重挂。
 - [`examples/fly-tenant`](../examples/fly-tenant) 对应 `cargo xtask fly-cluster`，覆盖多租户登录、行级授权与跨节点重挂。
 
@@ -1404,7 +1404,7 @@ Task trigger family 恰好包含 Now、At、After 和 Cron，但 public 类型�
 
 | 声明常量 | 上限 | 下限 |
 |---|---|---|
-| `MAX_ENCODED_INPUT_BYTES` | `MAX_TASK_INPUT_BYTES`（`MAX_REMOTE_ENCODED_BYTES - REQUEST_ENVELOPE_OVERHEAD`，63,001 bytes） | 1 |
+| `MAX_ENCODED_INPUT_BYTES` | `MAX_TASK_INPUT_BYTES`（`MAX_REMOTE_ENCODED_BYTES - REQUEST_ENVELOPE_OVERHEAD`，63,000 bytes） | 1 |
 | `MAX_ENCODED_RESULT_BYTES` | `MAX_TASK_RESULT_BYTES`（`MAX_REMOTE_ENCODED_BYTES - REPLY_ENVELOPE_OVERHEAD`，64,504 bytes） | `MIN_ENCODED_RESULT_BYTES`（64 bytes） |
 
 - 帧预留：`MAX_REMOTE_ENCODED_BYTES` 是 64KiB 减去 1KiB wire 头预留，请求还需容纳声明名字、上下文、亲和 key、审计操作者、attempt 期限与完整持久租约，应答需容纳结果 envelope。
@@ -1600,9 +1600,10 @@ TaskId 和 child key 在 retry 间稳定，attempt 严格递增；每次重试�
 | 持久存储，handler 在领取记录的进程里运行 | 进度随执行信封在租约下写回，记录保持 `Running` 与这次 attempt；之后的重试、交还、停机写回与接管后的 attempt 都读回它，进程被 SIGKILL 后下一个 owner 从最后一次确认的检查点继续 |
 | 持久存储，写入时这次 attempt 已失去租约 | 返回 `LeaseLost`（503 `task_lease_lost`，`NotExecuted`），记录不变，attempt 随之撤销；存储故障返回 `Storage(..)` |
 | 显式内存模式 | 进度留在本进程，随重试带到下一次 attempt，进程退出即丢失 |
-| Map child、mapper、reducer；转发到别的进程执行的 attempt：带 `.affinity(..)` 的 Task 落在另一进程，或显式内存模式 N>1 按负载转发 | 返回 `Unsupported`（500 `task_internal`），文案写明原因 |
+| 转发到别的进程执行的 attempt：带 `.affinity(..)` 的 Task 落在另一进程，或显式内存模式 N>1 按负载转发 | 进度经 `KIND_TASK_PROGRESS` 送回持有 attempt 的进程（领取记录或接纳内存 Task 的那个），由它按上两行写入；持有方回复后 `checkpoint` 才返回。持有方这次 attempt 已收尾（远端超时、取消或停机）时返回 `LeaseLost`，送不到持有方或应答丢失时返回 `OwnerUnavailable`（503 `task_owner_unavailable`），进度可能已写入也可能没有，重写同一份进度是安全的 |
+| Map child、mapper、reducer | 返回 `Unsupported`（500 `task_internal`），文案写明原因 |
 
-部署形态决定检查点与推迟是否可用：N=1 的持久与显式内存模式、N>1 持久模式下不带亲和的 Normal Task 总在领取记录的进程执行，都可用；N>1 下带亲和的 Task 与显式内存模式的 Task 可能在另一进程执行，这时返回 `Unsupported`。要在 N>1 下写检查点或推迟的 Task 用持久存储且不带 `.affinity(..)`。远端执行的 wire 不携带进度写入与推迟结果。
+检查点与推迟在 N=1 与 N>1、持久与显式内存模式下行为一致，转发执行的 attempt 只多一次控制面往返：执行进程的 `last_checkpoint` 在 handler 开始前就有持有方的最新进度（持久模式从租约快照读回，显式内存模式随 `KIND_TASK_EXECUTE` 的 `progress` 字段带过去），推迟随应答 `Snoozed` 回到持有方，由持有方按下面的规则写回记录或排进重试队列。显式内存模式的执行帧要同时装下输入与进度，两者合计超过一帧（`MAX_REMOTE_ENCODED_BYTES`）时这次转发按编码失败处理：普通选路回落本机执行，亲和选路按 `NotExecuted` 交给 `RetryPolicy`。
 
 检查点不做自动按段拆分：handler 决定在哪里写、写什么，进度编码后要放得进 `max_input`。成功的 attempt 不清除进度，结算后随记录一起回收。
 
@@ -1818,7 +1819,7 @@ N=1 与 N>1 使用同一 Task API、TaskId 和状态机。默认持久模式由�
 
 `kxed::task::TaskAffinity` 与边界常量 `kxed::limits::MAX_AFFINITY_NAMESPACE_BYTES`、`MAX_AFFINITY_KEY_BYTES` 由 facade 再导出，只依赖 facade 的应用不需要额外声明 `kxed-task` 依赖。
 
-远端执行的 `KIND_TASK_EXECUTE` 携带声明的 64 位键与名字，以及执行上下文（TaskId、attempt、`TaskOrigin`、context deadline、幂等 key、审计操作者、result 上限），帧版本为 4，尾字段带 25 字节 trace context，接收端仍解码版本 1 至 3；`REQUEST_ENVELOPE_OVERHEAD` 含这 26 字节。审计操作者是帧的尾字段，接收侧按本地 `Actor` 构造规则重新校验 type 与 id，不合法时整帧解码失败；不带该字段的旧帧按 `system` 执行，不沿用接收侧调用方的作用域。帧末尾另带本次 attempt 的绝对期限（`RetryPolicy` 声明了 attempt 超时时才有）。接收端的执行时限取 context deadline 与 attempt 期限中较早的一个，两者都没有时才用 `tasks.remote_execute_timeout`；不带 attempt 期限的旧帧按原规则计算，因此声明了 attempt 超时的亲和任务不会被远端默认时限截断。
+远端执行的 `KIND_TASK_EXECUTE` 携带声明的 64 位键与名字，以及执行上下文（TaskId、attempt、`TaskOrigin`、context deadline、幂等 key、审计操作者、result 上限），带租约的帧版本为 5，尾字段依次是 25 字节 trace context 与显式内存模式的检查点进度 `progress`（持久模式为 `None`），`REQUEST_ENVELOPE_OVERHEAD` 含 trace 的 26 字节与 `progress` 的 1 字节标记；其他版本的帧解码失败。应答 `RemoteExecuteReply::Snoozed(Duration)` 表示 handler 推迟后返回 `Ok`，coordinator 按本机推迟收尾；执行端经 `KIND_TASK_PROGRESS`（ask，`Dest::Node` 发回发帧进程）送回检查点，第 7.4 节。审计操作者是帧的尾字段，接收侧按本地 `Actor` 构造规则重新校验 type 与 id，不合法时整帧解码失败；不带该字段的旧帧按 `system` 执行，不沿用接收侧调用方的作用域。帧末尾另带本次 attempt 的绝对期限（`RetryPolicy` 声明了 attempt 超时时才有）。接收端的执行时限取 context deadline 与 attempt 期限中较早的一个，两者都没有时才用 `tasks.remote_execute_timeout`；不带 attempt 期限的旧帧按原规则计算，因此声明了 attempt 超时的亲和任务不会被远端默认时限截断。
 
 接收侧按自己的注册表 fail-closed 解析 runner，声明不匹配直接 `Rejected`；随后走与本机提交同一组 admission（ready bytes、result bytes、running 并发槽），拿不到额度就在执行 handler 前拒绝。因此远端 `TaskCtx` 的这六项与 N=1 完全一致，`tasks.concurrency` 也真正约束入站远端执行。handler 在独立 task 内运行，源端 ask future 被 drop 时通过 `ctx.cancellation()` 协作取消，配额随 handler 一起释放。
 
@@ -2735,7 +2736,7 @@ Fabric TCP 经 `Noise_NNpsk0_25519_AESGCM_SHA256` 握手后走 AES-256-GCM recor
 - 所有 product library crate 能生成 distributable crate tarball；仓库外分别运行只声明 `kxed = "=0.1.0"` 的默认 assembly consumer，以及直接声明 `kxed-core` 与官方 Plugin package 的开放组合 consumer。
 - [`examples/README.md`](../examples/README.md) 登记的全部 `examples/*` 应用能够在根 workspace 构建；hello 完成真实 HTTP 启动和 signal 退出，full-backend 完成全部公开协议、三种 TaskMode、四种 Trigger 和 push，custom framer 验证 partial/multiple frame，plugin lifecycle 覆盖 custom dependency、typed state、managed service/work task、测试 harness 和逆序退出，plugin-stack 覆盖直接 package 与 facade re-export 两种官方 Plugin 组合、HTTP pipeline、cache、Redis 与 ORM state，并验证缺失外部 resource secret 时 fail closed。example 构建或静态 QA 不替代真实进程运行门禁。
 - package 门禁从实际 `.crate` artifact 在仓库外编译并运行两类 consumer：只使用默认 `kxed` 组装的普通 backend，以及直接依赖 `kxed-core` 与官方 `kxed-plugin-*` package 的开放组合。两类测试都断言运行行为，不检查源码文本，也不动态生成虚构 consumer source。
-- HTTP、WebSocket、TCP、UDP、Task、Event、Presence、process capability、配置拒绝、过载和 shutdown 有功能测试；Task 测试覆盖 typed submit/lookup、`TaskHandle::output` 与 `outcome`、内存执行的 `Lost` 和 `ResultExpired`、持久记录保留与存储错误、`Submit` builder 的 retry/key/cancellation、过去 At 与非法 After(0)、UTC Cron、execution/scheduling 组合、MapReport、有序 streaming reduce、容量与 permit 释放。`cargo xtask task-cluster-smoke` 用两个真实 OS 进程和共享存储证明跨进程 lookup/status/result/cancel、执行者 SIGKILL 后同一任务接管并完成、Cron 取消不复活，以及原调度进程退出后计划继续触发。SQL adapter 另覆盖三个后端的竞争、事务回滚、SIGSTOP/SIGKILL、旧租约 fencing 与各图阶段恢复。
+- HTTP、WebSocket、TCP、UDP、Task、Event、Presence、process capability、配置拒绝、过载和 shutdown 有功能测试；Task 测试覆盖 typed submit/lookup、`TaskHandle::output` 与 `outcome`、内存执行的 `Lost` 和 `ResultExpired`、持久记录保留与存储错误、`Submit` builder 的 retry/key/cancellation、过去 At 与非法 After(0)、UTC Cron、execution/scheduling 组合、MapReport、有序 streaming reduce、容量与 permit 释放。`cargo xtask task-cluster-smoke` 用两个真实 OS 进程和共享存储证明跨进程 lookup/status/result/cancel、转发执行的亲和 Task 写检查点与推迟、执行者 SIGKILL 后同一任务接管并完成、Cron 取消不复活，以及原调度进程退出后计划继续触发。SQL adapter 另覆盖三个后端的竞争、事务回滚、SIGSTOP/SIGKILL、旧租约 fencing 与各图阶段恢复。
 - `plugins/livecell/engine` 的 browser bundle 由 `vp check`、`vp test`、`vp run bundle` 重跑后与仓库内 `assets/` 逐字节一致；`cargo xtask livecell-cluster-smoke` 用两个真实 OS 进程证明 Pinned 归址转发、owner SIGKILL 后带 `event_id` 的 remount 信号、带 store 快照的真实重挂与同 `event_id` 重放幂等。
 - release Fabric gates 和 N>=10 真实 OS 进程编排达到 [`BENCH.md`](BENCH.md) 的门槛。
 - deployment examples 具备独立静态 QA，覆盖 Compose topology、EC2 proxy、Kustomize render、入口隔离、两阶段 rollback 和 image 引用；该 QA 只证明示例自洽，不计作 framework 行为或生产环境验收。

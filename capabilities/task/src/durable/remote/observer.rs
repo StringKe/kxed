@@ -1,8 +1,10 @@
+use crate::context::AttemptControl;
 use crate::durable::envelope::Envelope;
 use crate::metrics::StorageOperation;
 use crate::runtime::RuntimeShared;
 use crate::storage::{TaskLease, TaskLeaseSnapshot, TaskStore};
 use crate::{RemoteExecuteRequest, TaskMode, TaskStatus};
+use bytes::Bytes;
 use std::future::{poll_fn, Future};
 use std::sync::{Arc, Mutex};
 use std::task::Poll;
@@ -14,6 +16,8 @@ pub(crate) struct RemoteLease {
     request: RemoteExecuteRequest,
     shared: Arc<RuntimeShared>,
     deadline: Mutex<Instant>,
+    /// 首次核对租约时把记录里的业务检查点交给 handler 的 `ctx.last_checkpoint`。
+    control: Option<Arc<AttemptControl>>,
 }
 
 impl RemoteLease {
@@ -22,6 +26,7 @@ impl RemoteLease {
         token: TaskLease,
         request: RemoteExecuteRequest,
         shared: Arc<RuntimeShared>,
+        control: Option<Arc<AttemptControl>>,
     ) -> Self {
         Self {
             store,
@@ -29,6 +34,7 @@ impl RemoteLease {
             request,
             shared,
             deadline: Mutex::new(Instant::now()),
+            control,
         }
     }
 
@@ -58,10 +64,16 @@ impl RemoteLease {
             }
         };
         self.validate(start, snapshot)
-            .map_or(Observed::Lost, Observed::Valid)
+            .map_or(Observed::Lost, |(deadline, progress)| {
+                Observed::Valid(deadline, progress)
+            })
     }
 
-    fn validate(&self, start: Instant, snapshot: TaskLeaseSnapshot) -> Option<Instant> {
+    fn validate(
+        &self,
+        start: Instant,
+        snapshot: TaskLeaseSnapshot,
+    ) -> Option<(Instant, Option<Bytes>)> {
         let checkpoint = snapshot.checkpoint;
         let envelope = Envelope::decode(&checkpoint.input).ok()?;
         if checkpoint.status != TaskStatus::Running
@@ -77,7 +89,7 @@ impl RemoteLease {
         }
         // 使用存储时钟给出的剩余时间，扣除完整请求耗时，不依赖两台机器的墙钟同步。
         let deadline = start.checked_add(snapshot.remaining)?;
-        (Instant::now() < deadline).then_some(deadline)
+        (Instant::now() < deadline).then_some((deadline, envelope.progress))
     }
 
     pub(crate) async fn guard<F: Future>(&self, future: F) -> Guarded<F::Output> {
@@ -85,7 +97,12 @@ impl RemoteLease {
             .observe(Instant::now() + self.shared.settings.control_timeout())
             .await
         {
-            Observed::Valid(initial) => initial,
+            Observed::Valid(initial, progress) => {
+                if let Some(control) = &self.control {
+                    control.seed(progress);
+                }
+                initial
+            }
             Observed::Unknown => return Guarded::NotStarted,
             Observed::Lost => return Guarded::Stopped,
         };
@@ -107,7 +124,7 @@ impl RemoteLease {
                 let limit = deadline.min(Instant::now() + self.shared.settings.control_timeout());
                 // 读不到存储时保留上次确认的期限继续跑，到期自然停止；只有确认租约已失才立即停。
                 let next = match self.observe(limit).await {
-                    Observed::Valid(next) => next,
+                    Observed::Valid(next, _) => next,
                     Observed::Unknown => continue,
                     Observed::Lost => break,
                 };
@@ -138,7 +155,7 @@ impl RemoteLease {
 }
 
 enum Observed {
-    Valid(Instant),
+    Valid(Instant, Option<Bytes>),
     Lost,
     Unknown,
 }

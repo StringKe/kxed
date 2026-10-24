@@ -1,3 +1,4 @@
+use crate::context::{ProgressReply, ProgressRequest};
 use crate::entry::{Entry, ResultSnapshot};
 use crate::metrics::{ControlRejection, TaskMetrics};
 use crate::service::TaskService;
@@ -109,6 +110,9 @@ impl TaskService {
         op: TaskControlOperation,
         wire: Bytes,
     ) -> Result<Bytes, TaskSubmitError> {
+        if op == TaskControlOperation::Progress {
+            return self.accept_progress(wire).await;
+        }
         let request: TaskControlRequest =
             crate::codec::decode_bounded(&wire).map_err(|_| TaskSubmitError::Serialization)?;
         let target = self.resolve_control_target(&request);
@@ -120,7 +124,21 @@ impl TaskService {
                 encode(&result_reply(target, wait, &runtime.result_polls, &runtime.metrics).await)
             }
             TaskControlOperation::Cancel => encode(&self.cancel_reply(target, wait).await),
+            TaskControlOperation::Progress => unreachable!("progress frames return above"),
         }
+    }
+
+    /// `KIND_TASK_PROGRESS` 的接收端：按 (TaskId, attempt) 找到本进程转发出去、还没收到应答的 attempt，
+    /// 进度按本机检查点的规则写入；attempt 已收尾时回 `NotFound`，执行端据此返回 `LeaseLost`。
+    async fn accept_progress(&self, wire: Bytes) -> Result<Bytes, TaskSubmitError> {
+        let request: ProgressRequest =
+            crate::codec::decode_bounded(&wire).map_err(|_| TaskSubmitError::Serialization)?;
+        let forwarded = &self.inner.runtime.forwarded;
+        let reply = match forwarded.get(request.task_id, request.attempt) {
+            Some(control) => ProgressReply::of(control.store(request.progress).await),
+            None => ProgressReply::NotFound,
+        };
+        encode(&reply)
     }
 
     /// 调用方的预算只能缩短本机等待，不能延长：一个恶意或跑飞的 peer 不该把

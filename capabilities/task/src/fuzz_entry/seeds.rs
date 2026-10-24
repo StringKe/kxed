@@ -1,4 +1,5 @@
 use crate::codec::encode_bounded;
+use crate::context::{ProgressReply, ProgressRequest};
 use crate::cron::protocol::{CronCancelReply, CronCancelRequest};
 use crate::durable::cron::template::Template;
 use crate::durable::envelope::Envelope;
@@ -43,6 +44,7 @@ fn request() -> RemoteExecuteRequest {
         actor: None,
         attempt_deadline_unix_ms: Some(1_700_000_005_000),
         trace: Some([3; kxed_core::trace::TRACE_CONTEXT_LEN]),
+        progress: Some(Bytes::from_static(b"progress")),
     }
 }
 
@@ -110,6 +112,11 @@ pub fn seeds() -> Vec<(&'static str, Vec<u8>)> {
         cursor_unix_ms: 1_700_000_000_000,
         seen: Vec::new(),
         incarnation: 1,
+    };
+    let progress = ProgressRequest {
+        task_id: TaskId::from_bytes([5; 16]),
+        attempt: 2,
+        progress: Bytes::from_static(b"offset=4096"),
     };
     let stored = StoredResult {
         kind: 7,
@@ -207,6 +214,12 @@ pub fn seeds() -> Vec<(&'static str, Vec<u8>)> {
             "task_control_wire",
             encoded(11, &RemoteExecuteReply::Success(Bytes::from_static(b"ok"))),
         ),
+        (
+            "task_control_wire",
+            encoded(11, &RemoteExecuteReply::Snoozed(Duration::from_secs(5))),
+        ),
+        ("task_control_wire", encoded(12, &progress)),
+        ("task_control_wire", encoded(13, &ProgressReply::Saved)),
         ("task_stored_record", envelope_seed),
         ("task_stored_record", previous_seed),
         ("task_stored_record", stepped_seed),

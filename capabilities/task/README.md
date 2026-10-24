@@ -363,7 +363,7 @@ cursor 落后不止一个 instant 时按缺省的 `CronMisfire::Latest` 合并�
 | `dead/` | 死信列表、重投、清理与按声明计数的 `dead_census` |
 | `cron/` | `schedule_cron`、`declare_cron`、`declare_app_cron`、`check_cron_declaration`、`cron_schedules`、`cron_schedules_by_name`、运维列表的一页 `cron_schedule_page`、立即触发 `trigger_cron`、`lookup_cron`、`App::cron` 的启动对账 `retire_undeclared_app_crons` 与 Cron 控制 |
 | `lifecycle.rs` | drain、shutdown 与 supervisor |
-| `remote.rs` | 远端执行入口 `accept_remote_execution` |
+| `remote.rs` | 远端执行入口 `accept_remote_execution` 与带发帧进程的 `accept_remote_execution_from` |
 
 `task list/show/cancel`、`task dead list/retry/purge`、`task queue pause/resume/update/list` 与 `cron list/run` 运维命令在 `src/commands/`，用 `#[derive(Command)]` 声明、owner 是 `TaskPlugin`。死信命令的 `--all` 逐页处理，一次运行至多 10000 条：`list` 与 `retry` 没处理完时结果带 `next`，用 `--all --after <next>` 接着跑；`purge` 没清完时结果的 `more` 为 true，重跑同一条命令接着清。`retry` 与 `purge` 被存储错误打断时先输出已处理的部分，再按那个错误退出。`task cancel --all` 按名字或队列取消还没开始执行的 Task，同样一次至多 10000 条，结果的 `more` 为 true 时重跑。
 

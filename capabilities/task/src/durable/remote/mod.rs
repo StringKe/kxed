@@ -10,7 +10,7 @@ use crate::storage::TaskLease;
 use crate::{RemoteExecuteRequest, TaskSubmitError, MAX_REMOTE_ENCODED_BYTES};
 use bytes::Bytes;
 
-const FENCED_FRAME_VERSION: u8 = 4;
+const FENCED_FRAME_VERSION: u8 = 5;
 
 pub(crate) fn encode(
     request: &RemoteExecuteRequest,

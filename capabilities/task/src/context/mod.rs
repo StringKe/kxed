@@ -9,6 +9,7 @@ mod attempt;
 mod cancellation;
 pub(crate) mod deadline;
 mod origin;
+mod progress;
 #[cfg(test)]
 mod tests;
 
@@ -16,6 +17,7 @@ pub(crate) use attempt::AttemptControl;
 pub(crate) use cancellation::Cancellation;
 pub use cancellation::CancellationToken;
 pub use origin::TaskOrigin;
+pub(crate) use progress::{Forwarding, ProgressReply, ProgressRequest};
 
 /// state、config 与 `app()` 取自实际执行进程（经 `AppCtxAccess`），不携带提交方的 request scope 或 HTTP identity。
 #[derive(Clone)]
@@ -29,7 +31,7 @@ pub struct TaskCtx {
     pub(crate) idempotency_key: Option<IdempotencyKey>,
     pub(crate) app: kxed_core::AppCtx,
     pub(crate) actor: kxed_core::audit::Actor,
-    /// 只有领取记录的进程里执行的 Normal Task attempt 才有；其余上下文的检查点与推迟返回 `Unsupported`。
+    /// 只有 Normal Task attempt 才有，转发执行时进度经控制面送回持有 attempt 的进程；其余上下文的检查点与推迟返回 `Unsupported`。
     pub(crate) attempt_control: Option<Arc<AttemptControl>>,
 }
 

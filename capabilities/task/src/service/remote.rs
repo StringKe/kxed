@@ -1,9 +1,9 @@
 use super::TaskService;
-use crate::context::Cancellation;
+use crate::context::{AttemptControl, Cancellation, Forwarding};
 use crate::durable::remote::{Guarded, RemoteLease};
 use crate::registry::ErasedRunner;
 use crate::runtime::{Execution, RemoteAdmission, RuntimeShared};
-use crate::{CancellationToken, TaskCtx, TaskSubmitError, MAX_REMOTE_ENCODED_BYTES};
+use crate::{CancellationToken, TaskCtx, TaskOwnerTag, TaskSubmitError, MAX_REMOTE_ENCODED_BYTES};
 use crate::{RemoteExecuteReply, RemoteExecuteRequest, RemoteRejection};
 use bytes::Bytes;
 use kxed_core::catch_handler_panic;
@@ -23,12 +23,32 @@ impl Drop for CancelOnDrop {
 }
 
 impl TaskService {
-    /// `KIND_TASK_EXECUTE` 的接收端：按 wire 上的声明名解析 runner，再走本机 Task admission
-    /// （ready + result + running 三项预算），最后按源端给出的执行上下文重建 `TaskCtx` 执行。
-    /// 输入形状由解码本身判定：解不开时回 `InputUnreadable`，不靠形状指纹预先拒绝。
+    /// 不知道发帧进程时 handler 的 `ctx.checkpoint` 无处回送，检查点与推迟返回 `Unsupported`。
     pub async fn accept_remote_execution(&self, wire: Bytes) -> Result<Bytes, TaskSubmitError> {
+        self.accept_execution(wire, None).await
+    }
+
+    /// `KIND_TASK_EXECUTE` 的接收端：按 wire 上的声明名解析 runner，走本机 Task admission（ready、result、running 三项预算），
+    /// 按源端给出的执行上下文重建 `TaskCtx` 执行；输入解不开时回 `InputUnreadable`，不靠形状指纹预先拒绝。
+    /// `coordinator` 是发帧的进程：handler 的 `ctx.checkpoint` 经 `TaskControlOperation::Progress` 送回它。
+    pub async fn accept_remote_execution_from(
+        &self,
+        coordinator: TaskOwnerTag,
+        wire: Bytes,
+    ) -> Result<Bytes, TaskSubmitError> {
+        self.accept_execution(wire, Some(coordinator)).await
+    }
+
+    async fn accept_execution(
+        &self,
+        wire: Bytes,
+        coordinator: Option<TaskOwnerTag>,
+    ) -> Result<Bytes, TaskSubmitError> {
         let (request, lease) = crate::durable::remote::decode(&wire)?;
-        let reply = match self.execute_remote_request(request, lease).await {
+        let reply = match self
+            .execute_remote_request(request, lease, coordinator)
+            .await
+        {
             Ok(reply) => reply,
             Err(rejection) => RemoteExecuteReply::Rejected(rejection),
         };
@@ -48,6 +68,7 @@ impl TaskService {
         &self,
         request: RemoteExecuteRequest,
         lease: Option<crate::storage::TaskLease>,
+        coordinator: Option<TaskOwnerTag>,
     ) -> Result<RemoteExecuteReply, RemoteRejection> {
         let runner = self.inner.registry.normal_runner_for(
             request.kind,
@@ -57,6 +78,23 @@ impl TaskService {
             request.result_limit as usize,
         )?;
         let shared = self.inner.runtime.clone();
+        let control = coordinator.map(|coordinator| {
+            let forwarding = Forwarding {
+                adapter: self.inner.control.clone(),
+                coordinator,
+                timeout: shared.settings.control_timeout(),
+                durable: lease.is_some(),
+            };
+            let limit = runner.max_input_bytes();
+            let progress = request.progress.clone();
+            AttemptControl::forwarded(
+                request.attempt,
+                limit,
+                forwarding,
+                runner.sealer(),
+                progress,
+            )
+        });
         let lease = match lease {
             Some(token) => {
                 let durable = self
@@ -69,6 +107,7 @@ impl TaskService {
                     token,
                     request.clone(),
                     shared.clone(),
+                    control.clone(),
                 ))
             }
             None => None,
@@ -77,7 +116,7 @@ impl TaskService {
         let admission =
             shared.admit_remote_execution(request.payload.len(), result_limit, runner.queue())?;
         let token = CancellationToken::new();
-        let context = remote_context(&request, token.clone(), shared.app.clone());
+        let context = remote_context(&request, token.clone(), shared.app.clone(), control.clone());
         let guard = CancelOnDrop(token);
         let budget = remote_budget(&request, shared.settings.remote_execute_timeout);
         let span = crate::runtime::RunTrace::remote(request.trace).run_span(
@@ -96,6 +135,7 @@ impl TaskService {
                 budget,
                 lease,
                 span,
+                control,
             },
         )?;
         let reply = execution.await;
@@ -113,6 +153,7 @@ struct RemoteExecution {
     budget: Duration,
     lease: Option<RemoteLease>,
     span: tracing::Span,
+    control: Option<Arc<AttemptControl>>,
 }
 
 /// 远端兜底时限取 coordinator 给出的 context deadline 与 attempt 期限中较早的一个，两者都没有才用
@@ -149,6 +190,7 @@ fn run_isolated(
         budget,
         lease,
         span,
+        control,
     } = execution;
     let deadline = tokio::time::Instant::now().checked_add(budget);
     let name = runner.name();
@@ -171,7 +213,9 @@ fn run_isolated(
     })?;
     Ok(async move {
         match handle.await {
-            Ok(Ok(Guarded::Completed(Ok(execution)))) => reply_for(execution),
+            Ok(Ok(Guarded::Completed(Ok(execution)))) => {
+                reply_for(execution, control.and_then(|control| control.snoozed()))
+            }
             // 协调者只收到 Panic 分类并由它计数；源码位置只在执行进程里，这里记下。
             Ok(Ok(Guarded::Completed(Err(panic)))) => {
                 tracing::error!(
@@ -193,9 +237,13 @@ fn run_isolated(
     })
 }
 
-fn reply_for(execution: Execution) -> RemoteExecuteReply {
+/// 推迟只在 handler 返回 `Ok` 时生效；返回 `Err` 时标记作废，照常回业务错误。
+fn reply_for(execution: Execution, snoozed: Option<Duration>) -> RemoteExecuteReply {
     match execution {
-        Execution::Success(value) => RemoteExecuteReply::Success(value),
+        Execution::Success(value) => match snoozed {
+            Some(delay) => RemoteExecuteReply::Snoozed(delay),
+            None => RemoteExecuteReply::Success(value),
+        },
         Execution::Business(value) => RemoteExecuteReply::Business(value),
         Execution::Reduce(value) => RemoteExecuteReply::Reduce(value),
         Execution::ResultTooLarge => RemoteExecuteReply::ResultTooLarge,
@@ -210,6 +258,7 @@ fn remote_context(
     request: &RemoteExecuteRequest,
     token: CancellationToken,
     app: kxed_core::AppCtx,
+    attempt_control: Option<Arc<AttemptControl>>,
 ) -> TaskCtx {
     let deadline = request
         .context_deadline_unix_ms
@@ -227,7 +276,7 @@ fn remote_context(
             .actor
             .clone()
             .unwrap_or_else(kxed_core::audit::Actor::system),
-        attempt_control: None,
+        attempt_control,
     }
 }
 

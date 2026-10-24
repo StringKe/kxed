@@ -20,13 +20,15 @@ impl TaskOwnerTag {
     }
 }
 
-/// 三种控制操作各自占一条 wire kind，由 facade 负责映射。status 与 result 是
-/// 纯读，cancel 幂等，因此三者重发都安全。
+/// 每种控制操作各占一条 wire kind，由 facade 负责映射。status 与 result 是
+/// 纯读，cancel 幂等，progress 重写同一份进度，因此重发都安全。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TaskControlOperation {
     Status,
     Result,
     Cancel,
+    /// 转发执行的 attempt 把 `ctx.checkpoint` 的进度送回持有该 attempt 的进程。
+    Progress,
 }
 
 /// 控制请求没有拿到应答的两种结局。两者都不允许调用方推断 Task 的执行结果，

@@ -68,6 +68,7 @@ fn blocking_remote_request() -> Bytes {
             actor: None,
             attempt_deadline_unix_ms: None,
             trace: None,
+            progress: None,
         })
         .unwrap(),
     )

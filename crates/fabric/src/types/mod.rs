@@ -61,7 +61,8 @@ pub const KIND_TASK_TIMER_HANDOFF: u16 = 20;
 pub const KIND_TASK_CRON_ADMIT: u16 = 21;
 pub const KIND_TASK_CRON_CANCEL: u16 = 22;
 pub const KIND_TASK_CRON_LOOKUP: u16 = 23;
-pub const KIND_TASK_CRON_OCCURRENCES: u16 = 24;
+/// 转发执行的 attempt 把 `ctx.checkpoint` 的进度回送给持有该 attempt 的进程；不要求进程能力，drain 期间也接收。
+pub const KIND_TASK_PROGRESS: u16 = 24;
 pub const KIND_TASK_CRON_SEEN_HANDOFF: u16 = 25;
 pub const KIND_RESIDENT_CALL: u16 = 26;
 pub const KIND_RESIDENT_NOTIFY: u16 = 27;

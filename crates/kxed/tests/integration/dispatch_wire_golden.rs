@@ -51,6 +51,8 @@ const PINNED: &[(u8, &[(&str, &str)])] = &[
     // 15 只加了 Presence 成员跟踪的 SyncFrame::Topic，dispatch 帧的字节不变。
     (15, VIOLATIONS_REPLIES),
     (16, VIOLATIONS_REPLIES),
+    // 17 只改了 Task 远端执行帧并启用进度回送 kind，dispatch 帧的字节不变。
+    (17, VIOLATIONS_REPLIES),
 ];
 
 const VIOLATIONS_REPLIES: &[(&str, &str)] = &[

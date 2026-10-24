@@ -23,7 +23,7 @@ kxed 的 Fabric 复用通用基础库，自持有业务语义和协议。产品�
   | 对端已宣告 Departing 的同一代 | 不再重拨，直到 membership 把它移出视图或它以新 generation 重新加入 | - |
   | 确认写出之后、安装之前（响应方一次写，发起方一次往返）本机才开始停机 | 安装仍会拒绝，对端只读到 EOF，这个窗口内发出的 ask 按 `Interrupted` 结算 | - |
   | preamble magic 不是 `KXEN` | 按 `InvalidData` 断开 | 计入握手失败 |
-  | Hello version 不同 | 当前 Hello version 为 16（crate 根导出 `kxed_fabric::HELLO_VERSION`），版本不同的进程先在 gossip 层互相丢弃对方的 datagram，进不了成员视图，不会发起连接；仍然连到 cluster 端口的，读到明文 preamble 就校验版本，不进入 Noise 握手；版本不同 fail closed | 两侧都写 warn 并累加 `kxed_fabric_hello_version_mismatch_total`（gossip 丢弃与握手被拒都计入），握手出站一侧同时计入 `kxed_fabric_dial_failure_total` |
+  | Hello version 不同 | 当前 Hello version 为 17（crate 根导出 `kxed_fabric::HELLO_VERSION`），版本不同的进程先在 gossip 层互相丢弃对方的 datagram，进不了成员视图，不会发起连接；仍然连到 cluster 端口的，读到明文 preamble 就校验版本，不进入 Noise 握手；版本不同 fail closed | 两侧都写 warn 并累加 `kxed_fabric_hello_version_mismatch_total`（gossip 丢弃与握手被拒都计入），握手出站一侧同时计入 `kxed_fabric_dial_failure_total` |
   | 版本不同与密钥不一致（不会随重拨自愈） | 日志按原因限频：出站侧按对端在首次失败和失败原因变化时写 warn，入站侧无可信对端身份，按原因全进程共用窗口 | 同一窗口内每 30 秒至多一条 warn，其余降为 debug 并计入下一条 warn 的 `suppressed`，计数照常累加 |
 
   跨越 Hello version 的升级是不兼容的 wire 变更，新旧 binary 之间建不成 session，滚动升级必须整批替换，Kubernetes 的做法见 [deploy/k8s](../deploy/k8s/README.md) 的滚动策略一节。
@@ -78,6 +78,7 @@ wire kind 定义在 `crates/fabric/src/types/mod.rs`，`0..=32` 为框架保留�
 | `KIND_TASK_RESULT` | 19 | 显式内存 Task 结果等待 | facade `FabricTaskControlAdapter` -> 已确认的 owner | `ask`，`Dest::Node` |
 | `KIND_TASK_CRON_ADMIT` | 21 | 显式内存 Cron 模板宣告与恢复探测 | facade `FabricCronPlacement` -> 每个具备 scheduling 资格的活进程 | `ask`，`Dest::Node` |
 | `KIND_TASK_CRON_CANCEL` | 22 | 显式内存 Cron 取消传播 | facade `FabricCronPlacement` -> 每个具备 scheduling 资格的活进程 | `ask`，`Dest::Node` |
+| `KIND_TASK_PROGRESS` | 24 | 转发执行的 attempt 把 `ctx.checkpoint` 的进度送回持有它的进程，应答是写入结论 | facade `FabricTaskControlAdapter` -> `KIND_TASK_EXECUTE` 的发帧进程 | `ask`，`Dest::Node`；不需要进程能力，drain 期间也接收 |
 | `KIND_TASK_CRON_SEEN_HANDOFF` | 25 | 显式内存 Cron 的 Seen window 交接 | facade `FabricCronPlacement` -> HRW 新 owner | `ask`，`Dest::Node` |
 | `KIND_RESIDENT_CALL` | 26 | Resident call | `kxed-resident` -> HRW owner | `ask`，`Dest::Node` |
 | `KIND_RESIDENT_NOTIFY` | 27 | Resident notify，at-most-once | `kxed-resident` -> HRW owner | `tell_acked`，`Dest::Node` |
@@ -129,7 +130,7 @@ id 分两段：`KIND_RESERVED < id <= u16::MAX` 是 Fabric kind（即 `#[dispatc
 
 ### wire golden
 
-`crates/fabric/src/tests/wire_golden/mod.rs` 把明文 preamble、Noise 参数、Hello、全部 Frame（含带 trace 的 Tell 与 Ask）、放置探针 payload、gossip header、gossip kv 键名与值、kind/flag/dest 常量逐段钉成字节 golden，再把整组字节的 blake3 指纹钉在 `HELLO_VERSION` 上。任何一段 wire 变化都会让这个测试失败；改 wire 必须同时抬升 `HELLO_VERSION`，并在同目录 `pinned.rs` 的 `PINNED` 末尾追加新版本的指纹，已有项只追加不修改；当前版本的指纹以 `PINNED` 末项为准，gossip header 的版本字节同步为 `0x10`。框架信封与 Fabric 控制帧仍用 postcard，业务载荷是信封尾部的 CBOR 字节；框架内部 serde 类型不进 wire 形状表，下表六处 golden 把其中列出的类型的 postcard 字节钉在同一个 `HELLO_VERSION` 上，任何一处字节变化同样必须抬升版本并追加 `PINNED` 项：
+`crates/fabric/src/tests/wire_golden/mod.rs` 把明文 preamble、Noise 参数、Hello、全部 Frame（含带 trace 的 Tell 与 Ask）、放置探针 payload、gossip header、gossip kv 键名与值、kind/flag/dest 常量逐段钉成字节 golden，再把整组字节的 blake3 指纹钉在 `HELLO_VERSION` 上。任何一段 wire 变化都会让这个测试失败；改 wire 必须同时抬升 `HELLO_VERSION`，并在同目录 `pinned.rs` 的 `PINNED` 末尾追加新版本的指纹，已有项只追加不修改；当前版本的指纹以 `PINNED` 末项为准，gossip header 的版本字节同步为 `0x11`。框架信封与 Fabric 控制帧仍用 postcard，业务载荷是信封尾部的 CBOR 字节；框架内部 serde 类型不进 wire 形状表，下表六处 golden 把其中列出的类型的 postcard 字节钉在同一个 `HELLO_VERSION` 上，任何一处字节变化同样必须抬升版本并追加 `PINNED` 项：
 
 | golden | 覆盖 |
 |---|---|
@@ -140,7 +141,7 @@ id 分两段：`KIND_RESERVED < id <= u16::MAX` 是 Fabric kind（即 `#[dispatc
 | `crates/kxed/tests/integration/task_wire_golden.rs` | Task 远端执行请求（全字段与最小两种）、`TaskOrigin` 四种来源与 `RemoteExecuteReply` 全部变体 |
 | `crates/kxed/tests/integration/dispatch_wire_golden.rs` | `#[dispatch]` 请求帧（8 字节小端键、identity、version、参数与操作者）与 `DispatchReply` 的 `Ok`、`BusinessErr` |
 
-`kxed-task` 不依赖 `kxed-fabric`，crate 内部的帧类型又是 `pub(crate)`，下表四处 golden 在 crate 内钉字节，不读 `HELLO_VERSION`；字节变化同样必须抬升 `HELLO_VERSION`，测试失败信息写明这一步：
+`kxed-task` 不依赖 `kxed-fabric`，crate 内部的帧类型又是 `pub(crate)`，下表五处 golden 在 crate 内钉字节，不读 `HELLO_VERSION`；字节变化同样必须抬升 `HELLO_VERSION`，测试失败信息写明这一步：
 
 | golden | 覆盖 |
 |---|---|
@@ -148,6 +149,7 @@ id 分两段：`KIND_RESERVED < id <= u16::MAX` 是 Fabric kind（即 `#[dispatc
 | `capabilities/task/src/service/control/golden.rs` | Task 控制帧：`TaskControlRequest`，状态、结果、取消三种应答的全部变体，`TaskStatus` 全部取值 |
 | `capabilities/task/src/cron/golden.rs` | Cron 准入（`CronAdmitRequest` 与 `CronAdmitReply`）、取消（`CronCancelRequest` 与 `CronCancelReply`）与 seen window 交接（`SeenHandoffRequest` 与 `SeenHandoffReply`） |
 | `capabilities/task/src/durable/signals/golden.rs` | `KIND_TASK_SETTLE` 的结算唤醒帧（`Notification`）：只有接纳、接纳加结算、只有结算三种组合，以及缺尾部 lane 位图的帧被拒收 |
+| `capabilities/task/src/context/progress.rs` 的 `golden` | `KIND_TASK_PROGRESS` 的进度回送请求（`ProgressRequest`）与写入结论（`ProgressReply`）的全部取值 |
 
 Livecell 跨节点转发经 `LivecellMesh` SPI 收发自己的头与正文，版本号是 `kxed-plugin-livecell` 的 `LC_VERSION`，与 `HELLO_VERSION` 无关；字节变化必须抬升 `LC_VERSION`：
 
@@ -189,7 +191,7 @@ Livecell 跨节点转发经 `LivecellMesh` SPI 收发自己的头与正文，版
 
 - `KIND_JOB_STEAL`（1）、`KIND_CRON_SEEN`（2）、`KIND_JOB_DELAY_SCHEDULE`（11）、`KIND_JOB_DELAY_CANCEL`（12）：早期 Job 与 Cron 协议保留位，`KIND_CRON_SEEN` 只在 `kxed-fabric` 自身的网络测试里作为样本 kind 使用。
 - `KIND_BROADCAST`（6）：facade mailbox 为它注册了 topic fanout route，并在 `kxed_topic_partial_busy_total` 中计数，但产品代码没有生产者；`broadcast` API 一律走 `KIND_BROADCAST_EVENT`，这个 kind 只在 facade 测试里出现。
-- Task 传输段保留 `ROOT_ADMIT`（13）、`CHILD_ADMIT`（14）、`TIMER_HANDOFF`（20）、`CRON_LOOKUP`（23）和 `CRON_OCCURRENCES`（24）。持久 Task 的接纳、状态、结果、取消、Cron 和图恢复使用共享存储；`SETTLE` 仅唤醒读取，丢失时由轮询恢复。显式内存执行没有 timer 或 coordinator 故障接管。
+- Task 传输段保留 `ROOT_ADMIT`（13）、`CHILD_ADMIT`（14）、`TIMER_HANDOFF`（20）和 `CRON_LOOKUP`（23）；原保留的 24 现在是 `KIND_TASK_PROGRESS`。持久 Task 的接纳、状态、结果、取消、Cron 和图恢复使用共享存储；`SETTLE` 仅唤醒读取，丢失时由轮询恢复。显式内存执行没有 timer 或 coordinator 故障接管。
 - 未使用的 0 是保留段内最后一个空闲值（codec 不拒绝 kind 0），30 与 31 已被 `KIND_PLACEMENT_VIEW` 与 `KIND_NODE_STAT` 占用；再增加 wire kind 只能复用某个已有 kind 的 op 判别式，或提升 `KIND_RESERVED`，后者是 wire 不兼容改动。
 
 保留段不会被回收给用户声明，避免业务 kind 与框架协议冲突。移除某个生产者不改变 `KIND_RESERVED` 或已有编号。

@@ -77,7 +77,7 @@ mod tests {
     use super::*;
     use crate::types::{
         KIND_EVENT, KIND_PRESENCE_EVICT, KIND_PRESENCE_PUT, KIND_PRESENCE_SYNC, KIND_RESERVED,
-        KIND_TASK_CANCEL, KIND_TASK_CRON_CANCEL, KIND_TASK_CRON_LOOKUP, KIND_TASK_CRON_OCCURRENCES,
+        KIND_TASK_CANCEL, KIND_TASK_CRON_CANCEL, KIND_TASK_CRON_LOOKUP, KIND_TASK_PROGRESS,
         KIND_TASK_RESULT, KIND_TASK_STATUS,
     };
 
@@ -106,7 +106,7 @@ mod tests {
             KIND_TASK_RESULT,
             KIND_TASK_CRON_CANCEL,
             KIND_TASK_CRON_LOOKUP,
-            KIND_TASK_CRON_OCCURRENCES,
+            KIND_TASK_PROGRESS,
             KIND_NODE_STAT,
             KIND_RESERVED + 1,
             u16::MAX,
@@ -140,7 +140,7 @@ mod tests {
             KIND_TASK_RESULT,
             KIND_TASK_CRON_CANCEL,
             KIND_TASK_CRON_LOOKUP,
-            KIND_TASK_CRON_OCCURRENCES,
+            KIND_TASK_PROGRESS,
         ] {
             assert_eq!(task_gate_for_kind(kind), None);
             assert!(kind_is_accepted(false, TaskAdmissionGates::CLOSED, kind));

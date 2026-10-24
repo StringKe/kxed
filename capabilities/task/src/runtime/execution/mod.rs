@@ -3,6 +3,7 @@ pub(super) mod graph;
 mod remote;
 pub(super) mod worker;
 
+pub(crate) use remote::ForwardedAttempts;
 pub(super) use remote::RemoteTasks;
 
 use super::RuntimeShared;

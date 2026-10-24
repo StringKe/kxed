@@ -38,6 +38,7 @@ pub(crate) use cron::{
     CronLabel, CronRecord, NewCronRecord, SeenHandoffReply, SeenHandoffRequest, SEEN_LIMIT,
 };
 pub(crate) use deadline::{deadline_after, run_before_deadline, RESULT_POLL_LIMIT};
+pub(crate) use execution::ForwardedAttempts;
 use execution::RemoteTasks;
 pub(crate) use inflight::{InflightGuard, RemoteAdmission};
 use janitor::Janitor;
@@ -117,6 +118,7 @@ pub(crate) struct RuntimeShared {
     /// 配置了并发的队列各自的执行名额，本机执行与入站远端执行共用。
     pub queue_slots: QueueSlots,
     pub remote_tasks: RemoteTasks,
+    pub forwarded: Arc<ForwardedAttempts>,
     /// `drain_for` 记下的绝对窗口：调度器据它区分「窗口内还能跑完的定时项」
     /// 与「无论如何都跑不完、只能就地取消的定时项」。
     drain_deadline: Mutex<Option<Instant>>,
@@ -190,6 +192,7 @@ impl RuntimeShared {
             remote_running: Arc::new(Semaphore::new(remote_concurrency)),
             result_polls: Arc::new(Semaphore::new(RESULT_POLL_LIMIT)),
             remote_tasks: RemoteTasks::default(),
+            forwarded: Arc::default(),
             drain_deadline: Mutex::new(None),
         })
     }

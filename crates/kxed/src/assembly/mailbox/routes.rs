@@ -7,8 +7,8 @@ use kxed_fabric::{
     AskHandlerError, InboundMode, MailboxHandler, KIND_BROADCAST, KIND_BROADCAST_EVENT,
     KIND_CONNECTION_EVENT, KIND_CONNECTION_PUSH, KIND_EVENT, KIND_PRESENCE_EVICT,
     KIND_PRESENCE_PUT, KIND_PRESENCE_SYNC, KIND_TASK_CANCEL, KIND_TASK_CRON_ADMIT,
-    KIND_TASK_CRON_CANCEL, KIND_TASK_CRON_SEEN_HANDOFF, KIND_TASK_EXECUTE, KIND_TASK_RESULT,
-    KIND_TASK_SETTLE, KIND_TASK_STATUS,
+    KIND_TASK_CRON_CANCEL, KIND_TASK_CRON_SEEN_HANDOFF, KIND_TASK_EXECUTE, KIND_TASK_PROGRESS,
+    KIND_TASK_RESULT, KIND_TASK_SETTLE, KIND_TASK_STATUS,
 };
 use kxed_task::{TaskControlOperation, TaskService};
 use std::sync::Arc;
@@ -117,14 +117,21 @@ pub(super) fn register_task_routes(
             .accept_storage_notification(&envelope.payload)
             .map_err(|_| kxed_fabric::Reject::NoRoute)
     })?;
+    // 发帧进程就是持有这次 attempt 的进程，handler 的检查点经 `KIND_TASK_PROGRESS` 送回它。
     let execute_service = service.clone();
     router.register_ask(KIND_TASK_EXECUTE, owner, move |envelope| {
         let service = execute_service.clone();
         Box::pin(async move {
-            service
-                .accept_remote_execution(envelope.payload)
-                .await
-                .map_err(|error| AskHandlerError::from(Bytes::from(error.to_string())))
+            let accepted = match envelope.source {
+                Some(source) => {
+                    let coordinator = super::super::task_control::tag_of(source);
+                    service
+                        .accept_remote_execution_from(coordinator, envelope.payload)
+                        .await
+                }
+                None => service.accept_remote_execution(envelope.payload).await,
+            };
+            accepted.map_err(|error| AskHandlerError::from(Bytes::from(error.to_string())))
         })
     })?;
     let handoff_service = service.clone();
@@ -137,12 +144,13 @@ pub(super) fn register_task_routes(
                 .map_err(|error| AskHandlerError::from(Bytes::from(error.to_string())))
         })
     })?;
-    // 跨进程控制面的接收端：没有它，业务只能在接纳 Task 的那个进程上读状态、
-    // 读结果与取消。三个 op 都是纯读或幂等取消，重发安全。
+    // 跨进程控制面的接收端：没有它，业务只能在接纳 Task 的那个进程上读状态、读结果与取消，
+    // 转发执行的检查点也送不回来。status 与 result 纯读，cancel 幂等，progress 重写同一份进度，重发安全。
     for (kind, op) in [
         (KIND_TASK_STATUS, TaskControlOperation::Status),
         (KIND_TASK_RESULT, TaskControlOperation::Result),
         (KIND_TASK_CANCEL, TaskControlOperation::Cancel),
+        (KIND_TASK_PROGRESS, TaskControlOperation::Progress),
     ] {
         let control_service = service.clone();
         router.register_ask(kind, owner, move |envelope| {

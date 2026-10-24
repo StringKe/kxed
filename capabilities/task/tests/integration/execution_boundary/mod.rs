@@ -34,6 +34,7 @@ fn wire(id: u64, wait: bool, deadline: SystemTime) -> Bytes {
             actor: None,
             attempt_deadline_unix_ms: None,
             trace: None,
+            progress: None,
         })
         .unwrap(),
     )

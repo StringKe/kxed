@@ -757,6 +757,8 @@ crash、wall-clock 变化和 owner 收敛仍可能重复或丢失 occurrence：�
 
 `KIND_TASK_EXECUTE` 携带完整声明与执行上下文，包括审计操作者；远端 handler 在帧携带的操作者作用域内运行，不继承接收侧 ask handler 的作用域。接收侧校验注册声明、输入和结果容量，失败时在执行前返回 `Rejected`。ready/result 共用本机预算，入站远端 running 槽独立，默认上限与 `tasks.concurrency` 相同；同时执行本机与入站远端工作的总并发上限是两者之和。handler 由 runtime 持有，ask 被丢弃会触发协作取消；配额保留到 handler 被清理。普通路由在确定未执行时可回落合格本机，亲和目标拒绝不回落；结果未知归入 `Indeterminate` 交给 `RetryPolicy`。adapter 返回的 `Dispatched` 结局（`Execution`、`Panic`、`Indeterminate`、`Unreachable`、`Interrupted`、`Rejected`、`NoExecutor`）在 worker 里按 handler 是否可能已运行映射：`Unreachable` 与 `Rejected` 为 `NotExecuted`，`Interrupted` 与 `Indeterminate` 为 `Indeterminate`。输入形状由接收侧解码本身判定：解不开时回 `InputUnreadable`，按 `NotExecuted` 交给 `RetryPolicy`；Hello 交换的 wire 形状表只做诊断，不预先拒收（[SPEC 第 7.10 节](SPEC.md#710-载荷编码与兼容)）。
 
+转发执行的检查点不由执行进程直接写存储：持有租约的是 coordinator，它的 `ExecutionLease` 保存本地信封与写序号，之后的重试、交还与停机写回都以本地信封为准，执行进程绕开它写进去的进度会被下一次写回覆盖。因此执行进程经 `KIND_TASK_PROGRESS` 把编码好的进度发回帧的来源进程，coordinator 按 (TaskId, attempt) 找到转发期间登记的检查点句柄，走与本机 handler 相同的写入路径；应答返回或 attempt 被放弃时撤销登记，迟到的进度得到 `NotFound`，执行端报 `LeaseLost`。推迟是同步调用，只标记不写存储，所以随 `Snoozed` 应答带回，由 coordinator 按本机推迟收尾。持久模式的初始进度从执行端核对租约时读到的快照取，不占执行帧；显式内存模式没有共享存储，进度只能随帧带过去。
+
 持久远端 handler 还受 SQL 租约观察器保护。首次 poll 前校验同一存储中的租约、声明、输入与 attempt，后续只读观察租约和检查点，不替协调端续租。截止时间使用数据库剩余租期并扣除完整查询耗时。观察失败、attempt 改变或租约失效时停止 future；SIGSTOP 恢复后先检查截止时间。取消与提前释放仍有轮询传播窗口，外部副作用须幂等。
 
 Fabric 的 Task 负载采样同时包含本机队列与执行项、远端 running 槽占用。`kxed_task_running_items` 也包含远端槽占用；仅承担远端执行的进程不会以零负载参与后续选路。远端计数读取既有 semaphore 的可用容量，不新增每次请求的全局锁。

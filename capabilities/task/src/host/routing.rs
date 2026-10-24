@@ -38,8 +38,9 @@ pub const ACTOR_ENVELOPE_OVERHEAD: usize = 1
     + 1
     + (2 + kxed_core::audit::MAX_ACTOR_ID_BYTES);
 
-/// 输入必须给声明名、上下文、亲和 key、审计操作者、attempt 期限、trace 上下文与持久租约留下完整帧空间。
-pub const REQUEST_ENVELOPE_OVERHEAD: usize = 10
+/// 输入必须给声明名、上下文、亲和 key、审计操作者、attempt 期限、trace 上下文、进度标记与持久租约留下完整帧空间。
+pub const REQUEST_ENVELOPE_OVERHEAD: usize = 1
+    + 10
     + (2 + 256)
     + 5
     + 16
@@ -85,6 +86,8 @@ pub struct RemoteExecuteRequest {
     pub attempt_deadline_unix_ms: Option<u64>,
     /// coordinator 上 `task.run` 的 trace 上下文（`TraceContext::to_bytes`），接收端以它为父节点建 span。
     pub trace: Option<[u8; kxed_core::trace::TRACE_CONTEXT_LEN]>,
+    /// 显式内存模式下这条记录最近一次 `ctx.checkpoint` 的进度；持久模式为 `None`，接收端从租约快照读回。
+    pub progress: Option<Bytes>,
 }
 
 /// 远端在执行 handler 之前拒绝这次请求的原因。全部四种都表示 handler 一次也没有
@@ -118,6 +121,8 @@ pub enum RemoteExecuteReply {
     Interrupted,
     /// 接收端解不开输入，handler 没有运行；coordinator 按 `NotExecuted` 交给 `RetryPolicy`。
     InputUnreadable,
+    /// handler 调了 `ctx.snooze_for` 后返回 `Ok`：输出丢弃，coordinator 按这个时长推迟同一 attempt。
+    Snoozed(Duration),
 }
 
 /// 远端应答字节的解码入口。`kxed-task` 拥有这条 wire 的编解码，facade 需要
@@ -242,6 +247,8 @@ mod tests {
             bytes().prop_map(RemoteExecuteReply::Business),
             bytes().prop_map(RemoteExecuteReply::Reduce),
             rejection.prop_map(RemoteExecuteReply::Rejected),
+            any::<u64>()
+                .prop_map(|ms| RemoteExecuteReply::Snoozed(std::time::Duration::from_millis(ms))),
             proptest::sample::select(vec![
                 RemoteExecuteReply::ResultTooLarge,
                 RemoteExecuteReply::Codec,

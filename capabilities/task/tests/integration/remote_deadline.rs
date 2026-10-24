@@ -128,6 +128,7 @@ fn execute_request(
         actor: None,
         attempt_deadline_unix_ms,
         trace: None,
+        progress: None,
     };
     Bytes::from(postcard::to_allocvec(&request).unwrap())
 }

@@ -12,7 +12,8 @@ use serde::Serialize;
 use std::time::{Duration, UNIX_EPOCH};
 
 /// 每个 Hello 版本记录当时的字节，新版本追加在末尾；最后一项必须是当前的 `HELLO_VERSION`。
-/// 11 只改了业务载荷的编码，12 只提升了 KIND_RESERVED，14 与 15 只加了 Presence 的帧，这里的信封字节与 10 相同。
+/// 11 只改了业务载荷的编码，12 只提升了 KIND_RESERVED，14 与 15 只加了 Presence 的帧，这里的信封字节与 10 相同；
+/// 17 在请求末尾加了内存模式的检查点进度，应答加了推迟。
 const PINNED: &[(u8, &[(&str, &str)])] = &[
     (10, ENVELOPES),
     (11, ENVELOPES),
@@ -21,6 +22,38 @@ const PINNED: &[(u8, &[(&str, &str)])] = &[
     (14, ENVELOPES),
     (15, ENVELOPES),
     (16, ENVELOPES),
+    (17, SINCE_17),
+];
+
+#[rustfmt::skip]
+const SINCE_17: &[(&str, &str)] = &[
+    ("RemoteExecuteRequest with every field", concat!(
+        "ac02", "0174", "02", "05050505", "05050505", "05050505", "05050505", "01", "0000", "01", "80d095ffbc31",
+        "01", "016b", "8020", "0170", "01", "04726f6f6d", "027231", "01", "0475736572", "01", "0137", "01", "88f795ffbc31",
+        "01", "03030303", "03030303", "03030303", "03030303", "03030303", "03030303", "03", "01", "0163"
+    )),
+    ("RemoteExecuteRequest minimal", concat!(
+        "ac02", "0174", "02", "05050505", "05050505", "05050505", "05050505", "01", "0000",
+        "00", "00", "8020", "00", "00", "00", "00", "00", "00"
+    )),
+    ("TaskOrigin::Instance(Now)", "0000"),
+    ("TaskOrigin::Instance(At)", concat!("0001", "80e2cfaa06", "05")),
+    ("TaskOrigin::Instance(After)", concat!("0002", "05", "00")),
+    ("TaskOrigin::Cron", concat!("01", "09090909", "09090909", "09090909", "09090909", "80a0abfef962", "00")),
+    ("TaskOrigin::Failed", concat!("02", "07070707", "07070707", "07070707", "07070707")),
+    ("RemoteExecuteReply::Success", "00026f6b"),
+    ("RemoteExecuteReply::Business", "010165"),
+    ("RemoteExecuteReply::Reduce", "020172"),
+    ("RemoteExecuteReply::ResultTooLarge", "03"),
+    ("RemoteExecuteReply::Codec", "04"),
+    ("RemoteExecuteReply::Panic", "05"),
+    ("RemoteExecuteReply::Rejected(Busy)", "0600"),
+    ("RemoteExecuteReply::Rejected(Closed)", "0601"),
+    ("RemoteExecuteReply::Rejected(NoExecutor)", "0602"),
+    ("RemoteExecuteReply::Rejected(SchemaMismatch)", "0603"),
+    ("RemoteExecuteReply::Aborted", "07"),
+    ("RemoteExecuteReply::Interrupted", "08"),
+    ("RemoteExecuteReply::Snoozed", "0a0500"),
 ];
 
 const ENVELOPES: &[(&str, &str)] = &[
@@ -134,6 +167,7 @@ fn request(full: bool) -> RemoteExecuteRequest {
         actor: full.then(|| Actor::new("user", "7").unwrap()),
         attempt_deadline_unix_ms: full.then_some(1_700_000_005_000),
         trace: full.then_some([3; kxed_core::trace::TRACE_CONTEXT_LEN]),
+        progress: full.then(|| Bytes::from_static(b"c")),
     }
 }
 
@@ -172,6 +206,10 @@ fn replies() -> Vec<(&'static str, RemoteExecuteReply)> {
         ),
         ("Aborted", RemoteExecuteReply::Aborted),
         ("Interrupted", RemoteExecuteReply::Interrupted),
+        (
+            "Snoozed",
+            RemoteExecuteReply::Snoozed(Duration::from_secs(5)),
+        ),
     ]
 }
 

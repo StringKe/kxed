@@ -6,6 +6,7 @@ mod cron_text;
 mod seeds;
 
 use crate::codec::{decode_bounded, decode_payload, encode_bounded, encode_payload};
+use crate::context::{ProgressReply, ProgressRequest};
 use crate::cron::protocol::{CronCancelReply, CronCancelRequest};
 use crate::durable::cron::template::Template;
 use crate::durable::envelope::Envelope;
@@ -57,12 +58,12 @@ pub fn remote_request(wire: &[u8]) -> bool {
     true
 }
 
-/// 首字节选类型：Task 控制面、Cron 准入、取消与 handoff 的请求和应答，以及远端执行应答与存储结果。
+/// 首字节选类型：Task 控制面、Cron 准入、取消与 handoff 的请求和应答，远端执行应答、进度回送与存储结果。
 pub fn control_wire(data: &[u8]) -> bool {
     let Some((selector, wire)) = data.split_first() else {
         return false;
     };
-    match selector % 12 {
+    match selector % 14 {
         0 => strict::<TaskControlRequest>(wire),
         1 => strict::<TaskStatusReply>(wire),
         2 => strict::<TaskResultReply>(wire),
@@ -74,8 +75,10 @@ pub fn control_wire(data: &[u8]) -> bool {
         8 => strict::<SeenHandoffRequest>(wire),
         9 => strict::<SeenHandoffReply>(wire),
         10 => strict::<StoredResult>(wire),
-        _ => crate::decode_remote_reply(wire)
+        11 => crate::decode_remote_reply(wire)
             .is_some_and(|reply| idempotent(&reply, crate::decode_remote_reply)),
+        12 => strict::<ProgressRequest>(wire),
+        _ => strict::<ProgressReply>(wire),
     }
 }
 

@@ -1,8 +1,8 @@
 use bytes::Bytes;
 use futures_util::stream::{Stream, StreamExt};
 use kxed_fabric::{
-    AskError, Dest, FabricHandle, NodeId, KIND_TASK_CANCEL, KIND_TASK_RESULT, KIND_TASK_SETTLE,
-    KIND_TASK_STATUS,
+    AskError, Dest, FabricHandle, NodeId, KIND_TASK_CANCEL, KIND_TASK_PROGRESS, KIND_TASK_RESULT,
+    KIND_TASK_SETTLE, KIND_TASK_STATUS,
 };
 use kxed_task::{
     TaskControlAdapter, TaskControlFanout, TaskControlFuture, TaskControlOperation,
@@ -142,10 +142,11 @@ const fn wire_kind(op: TaskControlOperation) -> u16 {
         TaskControlOperation::Status => KIND_TASK_STATUS,
         TaskControlOperation::Result => KIND_TASK_RESULT,
         TaskControlOperation::Cancel => KIND_TASK_CANCEL,
+        TaskControlOperation::Progress => KIND_TASK_PROGRESS,
     }
 }
 
-fn tag_of(node: NodeId) -> TaskOwnerTag {
+pub(crate) fn tag_of(node: NodeId) -> TaskOwnerTag {
     TaskOwnerTag::from_bytes(node.0.to_le_bytes())
 }
 
@@ -174,6 +175,10 @@ mod tests {
         assert_eq!(wire_kind(TaskControlOperation::Status), KIND_TASK_STATUS);
         assert_eq!(wire_kind(TaskControlOperation::Result), KIND_TASK_RESULT);
         assert_eq!(wire_kind(TaskControlOperation::Cancel), KIND_TASK_CANCEL);
+        assert_eq!(
+            wire_kind(TaskControlOperation::Progress),
+            KIND_TASK_PROGRESS
+        );
     }
 
     #[tokio::test(start_paused = true)]

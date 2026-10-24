@@ -193,7 +193,7 @@ const KINDS: &[(&str, u16, u16)] = &[
     ("KIND_TASK_CANCEL", KIND_TASK_CANCEL, 17), ("KIND_TASK_STATUS", KIND_TASK_STATUS, 18),
     ("KIND_TASK_RESULT", KIND_TASK_RESULT, 19), ("KIND_TASK_TIMER_HANDOFF", KIND_TASK_TIMER_HANDOFF, 20),
     ("KIND_TASK_CRON_ADMIT", KIND_TASK_CRON_ADMIT, 21), ("KIND_TASK_CRON_CANCEL", KIND_TASK_CRON_CANCEL, 22),
-    ("KIND_TASK_CRON_LOOKUP", KIND_TASK_CRON_LOOKUP, 23), ("KIND_TASK_CRON_OCCURRENCES", KIND_TASK_CRON_OCCURRENCES, 24),
+    ("KIND_TASK_CRON_LOOKUP", KIND_TASK_CRON_LOOKUP, 23), ("KIND_TASK_PROGRESS", KIND_TASK_PROGRESS, 24),
     ("KIND_TASK_CRON_SEEN_HANDOFF", KIND_TASK_CRON_SEEN_HANDOFF, 25), ("KIND_RESIDENT_CALL", KIND_RESIDENT_CALL, 26),
     ("KIND_RESIDENT_NOTIFY", KIND_RESIDENT_NOTIFY, 27), ("KIND_RESIDENT_RELEASE", KIND_RESIDENT_RELEASE, 28),
     ("KIND_PLUGIN_SESSION", KIND_PLUGIN_SESSION, 29), ("KIND_PLACEMENT_VIEW", KIND_PLACEMENT_VIEW, 30),
@@ -218,7 +218,7 @@ fn golden_bytes() -> Vec<(&'static str, String)> {
     let node_tell = |flags: &str| [header("3c000000", flags, "2800", &id(0x10), Z), "0000".into(), "1000".into(), "0000".into(), NODE.into(), "6869".into()].concat();
     let trace = const_hex::encode(trace());
     vec![
-        ("preamble", "4b58454e10".into()),
+        ("preamble", "4b58454e11".into()),
         ("frame tell trace", [header("55000000", "10", "2800", &id(0x10), Z), "0000".into(), "1000".into(), "0000".into(), trace.clone(), NODE.into(), "6869".into()].concat()),
         ("frame ask trace", [header("55000000", "11", "2800", &id(0x11), &id(0x11)), "0000".into(), "1000".into(), "0000".into(), trace, NODE.into(), "6869".into()].concat()),
         ("hello", hello),
@@ -256,7 +256,7 @@ fn hello_and_frame_bytes_match_the_golden() {
     let encoded = encode_hello(local, &shapes);
     assert_eq!(decode_hello(&encoded).unwrap(), (local, shapes));
     let header = gossip_header();
-    assert_eq!(&header[..4], b"KXG\x10");
+    assert_eq!(&header[..4], b"KXG\x11");
     assert_eq!(&header[20..36], &[0x11; 16]);
     assert_eq!(&header[36..], &5u64.to_be_bytes());
     for (name, frame) in frames() {

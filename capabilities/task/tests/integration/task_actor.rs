@@ -189,6 +189,7 @@ async fn a_frame_without_an_actor_runs_as_system() {
         actor: None,
         attempt_deadline_unix_ms: None,
         trace: None,
+        progress: None,
     };
     let frame = Bytes::from(postcard::to_allocvec(&request).unwrap());
     let reply = within_actor(admin(), service.accept_remote_execution(frame))

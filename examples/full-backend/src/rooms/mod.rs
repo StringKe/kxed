@@ -2,6 +2,7 @@
 //! 结算 Task 用 `TaskAffinity` 回到同一个进程，因此结算不必跨进程回读房间状态。
 
 mod ledger;
+pub(super) mod reconcile;
 
 use super::{ServerMessage, ServerMessageType};
 use kxed::plugins::openapi::utoipa;

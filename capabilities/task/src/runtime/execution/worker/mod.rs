@@ -59,6 +59,7 @@ pub(in crate::runtime) struct WorkerHost {
     pub default_remote_deadline: Duration,
     pub handoff_delay: Duration,
     pub app: kxed_core::AppCtx,
+    pub forwarded: Arc<crate::runtime::ForwardedAttempts>,
 }
 
 pub(in crate::runtime) fn run_worker(
@@ -73,6 +74,7 @@ pub(in crate::runtime) fn run_worker(
         default_remote_deadline,
         handoff_delay,
         app,
+        forwarded,
     } = host;
     Box::pin(async move {
         if let Some(lease) = &work.durable {
@@ -135,6 +137,7 @@ pub(in crate::runtime) fn run_worker(
                 attempt_timeout,
                 metrics,
                 lease,
+                forwarded: Some(forwarded),
             });
             let verdict = crate::middleware::wrap(&middleware, &wrapped, Box::pin(dispatch)).await;
             outcome::dispatched(verdict, durable, task_id, attempt)

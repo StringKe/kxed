@@ -196,6 +196,18 @@ round=1 pending=0 settled=7 fence=<n>
 
 `/metrics` 上 `kxed_resident_tick_total`、`kxed_resident_tick_error_total`、`kxed_resident_call_retry_total` 与 `kxed_placement_primed` 覆盖这条链路。
 
+`src/rooms/reconcile.rs` 的对账 Task 同样带房间的亲和：第一次运行用 `ctx.checkpoint` 记下自己的进程号后 `ctx.snooze_for(200ms)`，推迟后的那次运行用 `ctx.last_checkpoint` 读回它。领取记录的进程与房间所在进程不同时这次执行经 Fabric 转发，检查点送回领取进程写进记录，推迟随应答带回，两次运行都落在房间所在进程，所以两个进程号相同：
+
+```bash
+curl --fail -H "authorization: Bearer $operator" -X POST http://127.0.0.1:8080/rooms/alpha/reconcile
+```
+
+```text
+{"checkpointed_by":<pid>,"resumed_by":<pid>}
+```
+
+Task 失败（声明不重试）时返回 500。
+
 ## 跨进程 Task 与 Cron 控制面
 
 `src/tasks_api.rs` 与 `src/cron_api.rs` 使用同一套 Task API（`ctx.submit`、`ctx.lookup_task`、`ctx.schedule_cron` 与 `ctx.lookup_cron`）提交、查询和取消任务。所有实例配置相同的 `tasks.storage.url` 与 `tasks.storage.namespace` 后，共享任务、Cron、状态和结果。本示例的 `database.url` 是内存 SQLite，Task 存储不沿用业务库，没写 `tasks.storage.url` 时落到进程工作目录下的 `sqlite://kxed-tasks.sqlite?mode=rwc`（选择规则见 [配置参考](../../docs/CONFIGURATION.md) 的 `tasks.storage.url` 行）；跨主机部署需显式配置共享 PostgreSQL、MySQL、TiDB、Redis 或 Valkey。
