@@ -1013,7 +1013,7 @@ Drawer 的开合是服务端状态，写在 field store 的 `$drawer.<key>` 下�
 
 默认 id 由说明文字导出，同一文字导出同一个 id；同一段说明在一页里出现多次时用 `key` 按行键或序号区分，否则 id 重复。组件库内置的重复调用点自带区分：表格单元格的说明按表、行键与列名导出 id，表头整页选择框按表导出，Infolist entry 按 entry 名导出，`ActionChrome::tooltip` 按说明、控件 markup 与 ctx 名字导出（表格行动作的 ctx 名字是本表命名空间加行键）。`AvatarGroup` 折叠徽标、日历标题与富文本、Markdown 工具栏按钮的说明仍按文字导出，同一页放两个说明相同的这类组件时 id 相同。`ActionChrome::tooltip` 也渲染成这个组件，规则见[反馈](#反馈)。
 
-`OverlayPlacement` 取 `Bottom`、`Top`、`Start`、`End`，写进 `data-placement`，定位全部由 CSS 完成，runtime 不做碰撞测量。支持 CSS anchor positioning（`anchor-scope` 与 `position-try-fallbacks`，Chrome 131、Safari 26、Firefox 147 起）的浏览器里，面板改为 `position: fixed` 并锚定所在的 `.kxed-overlay-anchor`，不再被祖先的 `overflow` 裁切；按给定方向放不下时先贴着触发器一端铺开，再翻到另一侧，四周与触发器和视口边各隔 `--kxed-space-2`。不支持的浏览器沿用绝对定位，不做视口避让。字段问号与表头整页选择框的 Tooltip 固定出在锚点的行尾一侧（`End`），它们常贴着页面起始边，居中出在上方会被视口裁掉一截。视口不超过 40rem 时 Popover、Popconfirm 与 HoverCard 的面板不再贴锚点，改为贴视口底部、左右各留 `--kxed-space-4` 展开，任何位置的触发按钮都不会让面板越出视口；Tooltip 不受影响。浮层常挂在表格行操作与按钮这类不折行的容器里，Modal、Drawer、锚点浮层面板与 Tooltip 的根都把 `white-space` 设回 `normal`，标题与说明在面板宽度内折行。
+`OverlayPlacement` 取 `Bottom`、`Top`、`Start`、`End`，写进 `data-placement`，定位全部由 CSS 完成，runtime 不做碰撞测量。支持 CSS anchor positioning（`anchor-scope` 与 `position-try-fallbacks`，Chrome 131、Safari 26、Firefox 147 起）的浏览器里，面板在任何视口宽度下都改为 `position: fixed` 并锚定所在的 `.kxed-overlay-anchor`，不再被祖先的 `overflow` 裁切；按给定方向放不下时先贴着触发器一端铺开，再翻到另一侧，四周与触发器和视口边各隔 `--kxed-space-2`，窄屏上的面板因此同样出现在触发按钮旁边。字段问号与表头整页选择框的 Tooltip 固定出在锚点的行尾一侧（`End`），它们常贴着页面起始边，居中出在上方会被视口裁掉一截。不支持 anchor positioning 的浏览器沿用绝对定位，不做视口避让；其中视口不超过 40rem 时 Popover、Popconfirm 与 HoverCard 的面板改为贴视口底部、左右各留 `--kxed-space-4` 展开，任何位置的触发按钮都不会让面板越出视口，Tooltip 不受影响。浮层常挂在表格行操作与按钮这类不折行的容器里，Modal、Drawer、锚点浮层面板与 Tooltip 的根都把 `white-space` 设回 `normal`，标题与说明在面板宽度内折行。
 
 `Affix` 把内容钉在视口里：`StickyTop` 与 `StickyBottom` 是粘性吸附，`FixedEnd` 与 `FixedStart` 固定在视口下角，偏移量是写进 `--kxed-affix-offset` 的像素数，不监听滚动事件，容器 class 是 `kxed-affix-container`。Tooltip 与 HoverCard 默认开、关延时都是 100ms，用 `open_delay`、`close_delay` 覆盖。
 
@@ -1037,12 +1037,12 @@ Popconfirm::make("deleteOrder").label("Delete").key(format!("delete-{id}")).argu
 
 ### Menu
 
-`Menu::make(label)` 是下拉菜单，对标 Ant Dropdown 加 Menu 与 Mantine Menu。触发按钮带 `aria-haspopup="menu"`、`aria-controls` 与随开合变化的 `aria-expanded`，面板是以触发按钮命名的 `role="menu"`。触发按钮沿用 `ActionChrome` 的全部 builder；`trigger(html)` 改用任意节点作触发器，例如头像，节点放进一个无按钮样式的 `<button>`，自身不能再含可交互元素，菜单文字改作 `aria-label`。`MenuPlacement` 取 `BottomStart`、`BottomEnd`（默认）、`TopStart`、`TopEnd`，写进 `data-placement`；支持 anchor positioning 的浏览器里顶层面板与锚点浮层一样 `position: fixed` 锚定 `.kxed-menu`，贴视口边时翻到触发器另一端或另一侧，子菜单仍贴父面板外侧，不支持时不做视口避让；视口不超过 40rem 时面板与子菜单改为贴视口底部、左右各留 `--kxed-space-4` 展开，子菜单盖在父面板上。默认 key 是触发按钮文字，决定面板 id 与 morph 身份，表格每行一个菜单时用 `key` 区分。`size(Size)` 同时决定触发按钮与菜单项的档位，写在触发按钮与根面板的 `data-kxed-size` 上，子菜单随根面板。
+`Menu::make(label)` 是下拉菜单，对标 Ant Dropdown 加 Menu 与 Mantine Menu。触发按钮带 `aria-haspopup="menu"`、`aria-controls` 与随开合变化的 `aria-expanded`，面板是以触发按钮命名的 `role="menu"`。触发按钮沿用 `ActionChrome` 的全部 builder；`trigger(html)` 改用任意节点作触发器，例如头像，节点放进一个无按钮样式的 `<button>`，自身不能再含可交互元素，菜单文字改作 `aria-label`。`MenuPlacement` 取 `BottomStart`、`BottomEnd`（默认）、`TopStart`、`TopEnd`，写进 `data-placement`；支持 anchor positioning 的浏览器里顶层面板在任何视口宽度下都与锚点浮层一样 `position: fixed` 锚定 `.kxed-menu`，贴视口边时翻到触发器另一端或另一侧，子菜单贴父面板外侧，视口不超过 40rem 时子菜单盖在父面板上；不支持时不做视口避让，其中视口不超过 40rem 时面板与子菜单改为贴视口底部、左右各留 `--kxed-space-4` 展开，子菜单盖在父面板上。默认 key 是触发按钮文字，决定面板 id 与 morph 身份，表格每行一个菜单时用 `key` 区分。`size(Size)` 同时决定触发按钮与菜单项的档位，写在触发按钮与根面板的 `data-kxed-size` 上，子菜单随根面板。
 
 菜单项由 `MenuItem` 构造，`Menu` 上的同名方法是它们的简写：
 
 - `MenuItem::action(Action)` 与 `MenuItem::link(Link)` 只给元素补 `role="menuitem"`、`tabindex="-1"` 与菜单 class，事件、参数、`visible`、`authorize`、`disabled` 与 `requires_confirmation` 的确认弹窗都走 Action 与 Link 自己的渲染路径，没有第二套授权或调用逻辑。被隐藏的项不渲染；禁用的 Action 保留 `disabled`，禁用的 Link 不带 `href` 而带 `aria-disabled="true"`，两者都在方向键漫游中跳过。
-- `MenuItem::popconfirm(Popconfirm)` 把危险操作放进菜单并就地确认：`Popconfirm` 的触发按钮成为 menuitem（带 `aria-haspopup="dialog"`），确认面板贴着它弹出，结构化 call 仍只在确认按钮上；授权、`visible` 与禁用沿用 `Popconfirm` 自身。面板打开期间菜单保持打开，匹配动作校验通过的 `message.completed` 同时收起面板与菜单。宽屏下菜单贴着视口右缘时用 `placement(OverlayPlacement::Start)` 让面板从菜单项左侧弹出；视口不超过 40rem 时确认面板与其他锚点浮层一样贴视口底部展开，`placement` 不生效。
+- `MenuItem::popconfirm(Popconfirm)` 把危险操作放进菜单并就地确认：`Popconfirm` 的触发按钮成为 menuitem（带 `aria-haspopup="dialog"`），确认面板贴着它弹出，结构化 call 仍只在确认按钮上；授权、`visible` 与禁用沿用 `Popconfirm` 自身。面板打开期间菜单保持打开，匹配动作校验通过的 `message.completed` 同时收起面板与菜单。菜单贴着视口右缘时用 `placement(OverlayPlacement::Start)` 让面板从菜单项左侧弹出；不支持 anchor positioning 的浏览器里，视口不超过 40rem 时确认面板与其他锚点浮层一样贴视口底部展开，`placement` 不生效。
 - `danger()` 把 Action、Link 或 Popconfirm 换成 `Color::Danger`，菜单以危险色显示；`shortcut(text)` 在右侧显示快捷键提示并写进 `aria-keyshortcuts`，文字按 ARIA 写法给出（如 `Control+Shift+S`），真正的快捷键仍由 `Action::keybinding` 注册。
 - `MenuItem::group(label, items)` 渲染成以标题命名的 `role="group"`；`MenuItem::divider()` 是 `role="separator"`，首尾与连续的分隔线在隐藏项被去掉后折叠。
 - `MenuItem::submenu(label, items)` 是一层子菜单：触发项是带 `aria-haspopup="menu"` 的 menuitem，子面板是嵌套的 `role="menu"`，`icon(html)` 给触发项加图标。
@@ -1233,7 +1233,7 @@ URL 的 `<表>_density` 与密度下拉只认这三个取值。Table、List 与�
 
 层级只用 `--kxed-z-*`：吸顶 `sticky`、侧栏 `sidebar`、Modal 与 Drawer `overlay`、全部锚点浮层 `dropdown`（含 Modal 与 Drawer 里的下拉）、通知 `notification`、Tooltip `tooltip`、会话过期提示 `expired`。层级只决定谁压住谁，越不过祖先的 overflow 裁切，所以能放子 schema 的容器都不裁切内容：Modal 的滚动在视口大小的根上、面板不裁切，里面的下拉与锚点浮层能伸出面板完整显示；Drawer 整块面板滚动、标题栏与操作区吸在两端，下拉能伸出正文区，随面板滚动可达；Card、Collapse 与 RichText 的圆角由首尾分区自己画，不靠 `overflow: hidden`；带边框的 Infolist 外框是直角，首行条目的 Tooltip 伸出上边框。
 
-必须滚动的区域是声明了 `max_height`、`scroll_x` 或固定列的表格，以及 48rem 以下横向滚动的全部表格：格子里的菜单、确认弹窗、Popover 与 Tooltip 在支持 CSS anchor positioning 的浏览器里改为锚定触发器的 `position: fixed`，越过滚动区完整显示，触发器滚出可视区时一起隐藏；不支持的浏览器保留绝对定位，浮层在滚动区内滚动可达；40rem 以下仍按锚点浮层的窄屏规则贴视口底部展开。一个组件内部在同一叠放上下文里排先后（例如表格的固定列、表头与遮罩）时可以写 0 到 9 的数字，需要时在容器上加 `isolation: isolate` 隔开；任何要压住别的组件的层都取 token。
+必须滚动的区域是声明了 `max_height`、`scroll_x` 或固定列的表格，以及 48rem 以下横向滚动的全部表格：格子里的菜单、确认弹窗、Popover 与 Tooltip 在支持 CSS anchor positioning 的浏览器里改为锚定触发器的 `position: fixed`，越过滚动区完整显示，触发器滚出可视区时一起隐藏；不支持的浏览器保留绝对定位，浮层在滚动区内滚动可达，40rem 以下按锚点浮层的窄屏规则贴视口底部展开。一个组件内部在同一叠放上下文里排先后（例如表格的固定列、表头与遮罩）时可以写 0 到 9 的数字，需要时在容器上加 `isolation: isolate` 隔开；任何要压住别的组件的层都取 token。
 
 ### 动效
 

@@ -71,37 +71,48 @@
   inset-inline-end: 0;
 }
 
-/* 与锚点浮层一致：支持 anchor positioning 时顶层面板 fixed 并锚定 .kxed-menu，贴视口边时翻到触发器另一端或另一侧。
-   子菜单仍贴父面板外侧，窄屏仍按下文贴视口底部。 */
+/* 与锚点浮层一致：支持 anchor positioning 时顶层面板在任何视口下都 fixed 并锚定 .kxed-menu，贴视口边时翻到触发器另一端或另一侧。
+   子菜单贴父面板外侧；窄屏放不下外侧的子菜单，改以根面板为包含块盖在父面板上。 */
 @supports (anchor-scope: all) and (position-try-fallbacks: flip-block) {
   .kxed-menu {
     anchor-name: --kxed-menu;
     anchor-scope: --kxed-menu;
   }
 
-  @media not (max-width: 40rem) {
-    .kxed-menu-panel[data-placement] {
-      position: fixed;
-      position-anchor: --kxed-menu;
-      inset: auto;
-      margin-block: var(--kxed-space-1);
-      position-try-fallbacks: flip-inline, flip-block, flip-block flip-inline;
+  .kxed-menu-panel[data-placement] {
+    position: fixed;
+    position-anchor: --kxed-menu;
+    inset: auto;
+    margin-block: var(--kxed-space-1);
+    position-try-fallbacks: flip-inline, flip-block, flip-block flip-inline;
+  }
+
+  .kxed-menu-panel[data-placement="bottom-start"] {
+    position-area: block-end span-inline-end;
+  }
+
+  .kxed-menu-panel[data-placement="bottom-end"] {
+    position-area: block-end span-inline-start;
+  }
+
+  .kxed-menu-panel[data-placement="top-start"] {
+    position-area: block-start span-inline-end;
+  }
+
+  .kxed-menu-panel[data-placement="top-end"] {
+    position-area: block-start span-inline-start;
+  }
+
+  @media (max-width: 40rem) {
+    .kxed-menu-panel .kxed-menu-sub {
+      position: static;
     }
 
-    .kxed-menu-panel[data-placement="bottom-start"] {
-      position-area: block-end span-inline-end;
-    }
-
-    .kxed-menu-panel[data-placement="bottom-end"] {
-      position-area: block-end span-inline-start;
-    }
-
-    .kxed-menu-panel[data-placement="top-start"] {
-      position-area: block-start span-inline-end;
-    }
-
-    .kxed-menu-panel[data-placement="top-end"] {
-      position-area: block-start span-inline-start;
+    .kxed-menu-submenu {
+      top: -1px;
+      inset-inline: -1px;
+      min-width: 0;
+      max-width: none;
     }
   }
 }
@@ -260,13 +271,15 @@
   rotate: -135deg;
 }
 
-/* 与锚点浮层一致：窄屏贴视口底部展开，子菜单盖在父面板上，Escape 或左方向键回到父级。 */
-@media (max-width: 40rem) {
-  .kxed-menu-panel[data-placement],
-  .kxed-menu-submenu {
-    position: fixed;
-    inset: auto var(--kxed-space-4) var(--kxed-space-4);
-    max-width: none;
-    transform-origin: bottom;
+/* 与锚点浮层一致：不支持 anchor positioning 时窄屏贴视口底部展开，子菜单盖在父面板上，Escape 或左方向键回到父级。 */
+@supports not ((anchor-scope: all) and (position-try-fallbacks: flip-block)) {
+  @media (max-width: 40rem) {
+    .kxed-menu-panel[data-placement],
+    .kxed-menu-submenu {
+      position: fixed;
+      inset: auto var(--kxed-space-4) var(--kxed-space-4);
+      max-width: none;
+      transform-origin: bottom;
+    }
   }
 }

@@ -71,7 +71,7 @@
   transform-origin: center right;
 }
 
-/* 支持 anchor positioning 时面板改为 fixed 并锚定所在的 .kxed-overlay-anchor，贴视口边时按 position-try-fallbacks
+/* 支持 anchor positioning 时面板在任何视口下都改为 fixed 并锚定所在的 .kxed-overlay-anchor，贴视口边时按 position-try-fallbacks
    先贴着触发器一端铺开、再翻到另一侧；不支持时沿用上面的绝对定位。margin 四边同值，换位后与触发器、视口边都隔一段间距。 */
 @supports (anchor-scope: all) and (position-try-fallbacks: flip-block) {
   .kxed-overlay-anchor {
@@ -79,23 +79,12 @@
     anchor-scope: --kxed-overlay-anchor;
   }
 
-  .kxed-tooltip-panel[data-placement] {
+  :is(.kxed-overlay-panel, .kxed-tooltip-panel)[data-placement] {
     position: fixed;
     position-anchor: --kxed-overlay-anchor;
     inset: auto;
     margin: var(--kxed-space-2);
     translate: none;
-  }
-
-  /* 窄屏的 Popover、Popconfirm 与 HoverCard 仍按下文贴视口底部展开。 */
-  @media not (max-width: 40rem) {
-    .kxed-overlay-panel[data-placement] {
-      position: fixed;
-      position-anchor: --kxed-overlay-anchor;
-      inset: auto;
-      margin: var(--kxed-space-2);
-      translate: none;
-    }
   }
 
   :is(.kxed-overlay-panel, .kxed-tooltip-panel)[data-placement="top"] {
@@ -147,15 +136,17 @@
   animation-duration: var(--kxed-duration-fast);
 }
 
-/* 纯 CSS 无法判断碰撞，窄屏一律贴视口底部左右留白展开，触发按钮在哪都不越出视口。 */
-@media (max-width: 40rem) {
-  .kxed-overlay-panel[data-placement] {
-    position: fixed;
-    inset: auto var(--kxed-space-4) var(--kxed-space-4);
-    width: auto;
-    max-width: none;
-    translate: none;
-    transform-origin: bottom center;
+/* 不支持 anchor positioning 时纯 CSS 无法判断碰撞，窄屏一律贴视口底部左右留白展开，触发按钮在哪都不越出视口。 */
+@supports not ((anchor-scope: all) and (position-try-fallbacks: flip-block)) {
+  @media (max-width: 40rem) {
+    .kxed-overlay-panel[data-placement] {
+      position: fixed;
+      inset: auto var(--kxed-space-4) var(--kxed-space-4);
+      width: auto;
+      max-width: none;
+      translate: none;
+      transform-origin: bottom center;
+    }
   }
 }
 

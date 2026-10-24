@@ -104,59 +104,11 @@ button.kxed-table-tree-toggle:hover {
   overflow: auto;
 }
 
-/* 滚动区（含窄屏横向滚动）会裁切格子里的菜单、确认弹窗与 Tooltip，这些浮层改为锚定触发器的 fixed 定位，
-   越过滚动区完整显示，触发器滚出可视区时一起隐藏；不支持 anchor positioning 的浏览器保留绝对定位，在滚动区内滚动可达。
-   40rem 以下沿用 overlay.css 与 menu.css 的贴底规则。 */
-@supports (anchor-name: --kxed-float) {
-  @media not (max-width: 40rem) {
-    .kxed-table-scroll :is(.kxed-menu, .kxed-overlay-anchor) {
-      anchor-name: --kxed-float;
-      anchor-scope: --kxed-float;
-    }
-
-    .kxed-table-scroll :is(.kxed-menu-panel:not(.kxed-menu-submenu), .kxed-overlay-panel, .kxed-tooltip-panel)[data-placement] {
-      position: fixed;
-      position-anchor: --kxed-float;
-      position-visibility: anchors-visible;
-    }
-
-    .kxed-table-scroll .kxed-menu-panel:not(.kxed-menu-submenu)[data-placement^="bottom"] {
-      top: calc(anchor(bottom) + var(--kxed-space-1));
-    }
-
-    .kxed-table-scroll .kxed-menu-panel:not(.kxed-menu-submenu)[data-placement^="top"] {
-      bottom: calc(anchor(top) + var(--kxed-space-1));
-    }
-
-    .kxed-table-scroll .kxed-menu-panel:not(.kxed-menu-submenu)[data-placement$="start"] {
-      inset-inline-start: anchor(start);
-    }
-
-    .kxed-table-scroll .kxed-menu-panel:not(.kxed-menu-submenu)[data-placement$="end"] {
-      inset-inline-end: anchor(end);
-    }
-
-    .kxed-table-scroll :is(.kxed-overlay-panel, .kxed-tooltip-panel)[data-placement="bottom"] {
-      top: calc(anchor(bottom) + var(--kxed-space-2));
-      left: anchor(center);
-    }
-
-    .kxed-table-scroll :is(.kxed-overlay-panel, .kxed-tooltip-panel)[data-placement="top"] {
-      bottom: calc(anchor(top) + var(--kxed-space-2));
-      left: anchor(center);
-    }
-
-    .kxed-table-scroll :is(.kxed-overlay-panel, .kxed-tooltip-panel):is([data-placement="start"], [data-placement="end"]) {
-      top: anchor(center);
-    }
-
-    .kxed-table-scroll :is(.kxed-overlay-panel, .kxed-tooltip-panel)[data-placement="start"] {
-      inset-inline-end: calc(anchor(start) + var(--kxed-space-2));
-    }
-
-    .kxed-table-scroll :is(.kxed-overlay-panel, .kxed-tooltip-panel)[data-placement="end"] {
-      inset-inline-start: calc(anchor(end) + var(--kxed-space-2));
-    }
+/* 滚动区（含窄屏横向滚动）里的菜单、确认弹窗与 Tooltip 按 menu.css 与 overlay.css 锚定触发器 fixed 定位，越过滚动区完整显示；
+   触发器滚出可视区时一起隐藏。不支持 anchor positioning 的浏览器保留绝对定位，在滚动区内滚动可达。 */
+@supports (anchor-scope: all) and (position-try-fallbacks: flip-block) {
+  .kxed-table-scroll :is(.kxed-menu-panel:not(.kxed-menu-submenu), .kxed-overlay-panel, .kxed-tooltip-panel)[data-placement] {
+    position-visibility: anchors-visible;
   }
 }
 
