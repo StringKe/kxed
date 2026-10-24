@@ -17,7 +17,15 @@ const MYSQL_PROTOCOL_ONLY: &str = "test(/::mysql_/)";
 const NOT_GROUPED: &str = "test(=storage::sql::transaction::tests::admission::an_admission_abandoned_inside_its_transaction_returns_the_admission_permit) | test(=storage::sql::transaction::tests::settlement::an_abandoned_finish_frees_its_connection_after_one_continuation_and_one_release_probe)";
 const NOT_TIDB: &str = "test(=storage::sql::transaction::tests::statements_outside_transactions_carry_session_wait_limits)";
 const TASK_KV_COMPOSE: &str = "compose --profile task up --detach --wait --force-recreate --renew-anon-volumes task-redis task-valkey";
-const TASK_KV_TEST: &str = "test --locked -p kxed-task --features storage-redis --test storage_redis -- --include-ignored --test-threads=1 --skip process::worker_entry";
+pub(super) const TASK_KV_TEST: &str = "test --locked -p kxed-task --features storage-redis --test storage_redis -- --include-ignored --test-threads=1 --skip process::worker_entry";
+/// 这些模块暂停、杀掉、重启或黑洞轮次的专用容器，合计约占整套串行耗时的一半。
+pub(super) const TASK_KV_CONTAINER_FAULTS: [&str; 5] = [
+    "paused::",
+    "reply_pairing::",
+    "blackhole::",
+    "late_writes::",
+    "persistence::",
+];
 const TASK_KV_CONTROL_TEST: &str = "test --locked -p kxed-smoke --features task-redis --test cli control::redis_ -- --ignored --test-threads=1";
 const REDIS_CLUSTER_NODES: &str = "redis-cluster-net redis-cluster-1 redis-cluster-2 redis-cluster-3 redis-cluster-4 redis-cluster-5 redis-cluster-6";
 const REDIS_SENTINEL_NODES: &str = "redis-sentinel-net redis-sentinel-master redis-sentinel-replica redis-sentinel-1 redis-sentinel-2 redis-sentinel-3";
@@ -76,6 +84,19 @@ fn search_engines_up() -> Step {
     )
 }
 
+/// 整套串行跑一遍在负载下接近单条命令 10 分钟的上限，分两批：第一批不暂停、杀掉、重启或黑洞轮次的专用容器，第二批只跑这些容器故障用例。
+fn task_kv_batches() -> [Step; 2] {
+    let mut namespaced = cargo(TASK_KV_TEST);
+    let mut faults = cargo(TASK_KV_TEST);
+    for module in TASK_KV_CONTAINER_FAULTS {
+        namespaced
+            .args
+            .extend(["--skip".to_owned(), module.to_owned()]);
+        faults.args.push(module.to_owned());
+    }
+    [namespaced, faults]
+}
+
 fn event_durable(filter: &str) -> Step {
     let mut step = cargo(EVENT_DURABLE_NEXTEST);
     step.args.push(filter.to_owned());
@@ -125,11 +146,15 @@ pub(super) fn steps(name: &str, target: Target) -> Vec<Step> {
             cargo("test --locked -p kxed-plugin-livecell --features object-store --test upload_s3 -- --ignored"),
         ],
         // 套件会 SIGKILL、pause 和重启容器，每轮重建拿到干净的专用实例；之后两个服务进程经命令行共用同一实例的队列控制。
-        ("task-kv", _) => vec![
-            step("docker", TASK_KV_COMPOSE),
-            cargo(TASK_KV_TEST),
-            cargo(TASK_KV_CONTROL_TEST),
-        ],
+        ("task-kv", _) => {
+            let [namespaced, faults] = task_kv_batches();
+            vec![
+                step("docker", TASK_KV_COMPOSE),
+                namespaced,
+                faults,
+                cargo(TASK_KV_CONTROL_TEST),
+            ]
+        }
         ("seaorm", Target::Sql(sql)) => {
             // postgres 是默认 feature，MySQL 系轮次要关掉它，否则 PostgreSQL 专属用例会拿 MySQL URL 运行。
             // 轮转代理用例另起两台 MySQL，只在 mysql 轮次运行。

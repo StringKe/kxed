@@ -34,7 +34,7 @@ Task 持久化变化还要分别使用专用 PostgreSQL、MySQL 和 TiDB 测试�
 
 只适用于部分后端的用例在其他后端上 panic，不打印 SKIP 后通过；各后端的排除项由 `commands.rs` 的 `task_sql_filter` 生成，清单见 `CONTRIBUTING.md`。本文与 `CONTRIBUTING.md` 里的 `task-sql`、`task-kv` 命令是 `commands.rs` 的副本，由 `docs-check` 逐字核对，改命令只改 `commands.rs`。只在一种后端上成立的用例以后端名开头（`sqlite_`、`postgres_`、`mysql_`），轮次按前缀排除。workspace 默认只覆盖 SQLite，缺少后端时该项记 UNKNOWN。
 
-Redis/Valkey 适配器变化还要分别运行两个专用后端：`cargo xtask services rounds --kv redis` 与 `--kv valkey`。`task-kv` 轮次先用 `docker compose --profile task up --detach --wait --force-recreate --renew-anon-volumes task-redis task-valkey` 重建容器，再运行 `cargo test --locked -p kxed-task --features storage-redis --test storage_redis -- --include-ignored --test-threads=1 --skip process::worker_entry`。容器需使用 AOF `always` 和 `noeviction`；套件包含服务器重启，只允许使用本轮创建的专用容器。
+Redis/Valkey 适配器变化还要分别运行两个专用后端：`cargo xtask services rounds --kv redis` 与 `--kv valkey`。`task-kv` 轮次先用 `docker compose --profile task up --detach --wait --force-recreate --renew-anon-volumes task-redis task-valkey` 重建容器，再分两批运行 `cargo test --locked -p kxed-task --features storage-redis --test storage_redis -- --include-ignored --test-threads=1 --skip process::worker_entry`：第一批跳过、第二批只选 `commands.rs` 的 `TASK_KV_CONTAINER_FAULTS` 所列的容器故障模块。容器需使用 AOF `always` 和 `noeviction`；套件包含服务器重启，只允许使用本轮创建的专用容器。
 
 Session SQL store 或 `session.backend = "database"` 变化运行 `cargo xtask services rounds --sql <pg|mysql|tidb> --only session-sql`：只开所测后端的 `storage-postgres` 或 `storage-mysql` feature，两个独立 store 实例共用一张表。Livecell 对象存储上传变化运行 `--s3 rustfs --only upload-s3`，需要 `.env` 的 `KXED_SERVICES_S3_SECRET_KEY`。
 

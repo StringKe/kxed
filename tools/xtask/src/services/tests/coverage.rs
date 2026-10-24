@@ -1,4 +1,4 @@
-use super::super::commands::steps;
+use super::super::commands::{steps, TASK_KV_CONTAINER_FAULTS, TASK_KV_TEST};
 use super::super::rounds::Target;
 use super::super::{Kv, Sql};
 use super::rounds::planned;
@@ -109,6 +109,32 @@ fn the_task_kv_round_runs_the_two_process_queue_control_cases() {
         for flag in ["kxed-smoke", "task-redis", "control::redis_", "--ignored"] {
             assert!(control.iter().any(|arg| arg == flag), "{flag}: {control:?}");
         }
+    }
+}
+
+/// storage_redis 分两条命令跑：第一条跳过的容器故障模块正是第二条选中的，两条都带完整的套件参数，合起来覆盖整套用例。
+#[test]
+fn the_task_kv_round_splits_storage_redis_into_two_complementary_batches() {
+    for kv in [Kv::Redis, Kv::Valkey] {
+        let suites: Vec<_> = steps("task-kv", Target::Kv(kv))
+            .into_iter()
+            .filter(|step| step.args.iter().any(|arg| arg == "storage_redis"))
+            .map(|step| step.args)
+            .collect();
+        assert_eq!(suites.len(), 2, "{suites:?}");
+        let base = TASK_KV_TEST.split(' ').collect::<Vec<_>>();
+        for suite in &suites {
+            assert_eq!(suite[..base.len()], base[..], "{suite:?}");
+        }
+        let skipped: Vec<_> = suites[0][base.len()..]
+            .chunks(2)
+            .map(|pair| {
+                assert_eq!(pair[0], "--skip", "{pair:?}");
+                pair[1].as_str()
+            })
+            .collect();
+        assert_eq!(skipped, TASK_KV_CONTAINER_FAULTS);
+        assert_eq!(suites[1][base.len()..], TASK_KV_CONTAINER_FAULTS);
     }
 }
 

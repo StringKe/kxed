@@ -173,7 +173,7 @@ Event 用于可丢失通知。需要最终落库的流程不能依赖 Event list
 cargo test --locked -p kxed-task --features storage-redis --test storage_redis -- --include-ignored --test-threads=1 --skip process::worker_entry
 ```
 
-`process::worker_entry` 是进程用例拉起的子进程入口，缺父进程设置的变量时失败，直接运行套件时跳过它。
+`process::worker_entry` 是进程用例拉起的子进程入口，缺父进程设置的变量时失败，直接运行套件时跳过它。`task-kv` 轮次把这条命令拆成两批运行：第一批跳过、第二批只选暂停、杀掉、重启或黑洞专用容器的模块，模块清单是 `tools/xtask/src/services/commands.rs` 的 `TASK_KV_CONTAINER_FAULTS`。
 
 审计字段测试覆盖各写入路径的 `cb`、`ub` 与读回的操作者，graph 各操作写入哪个 hash，BigInt、UUID、VARCHAR 三种 id 类型的规范文本与拒绝写入，TaskPlugin 按 `[audit]` 覆盖 `actor_id`，缺 `cb`、`a` 的旧记录，以及 task、graph、cron hash 的 `a` 损坏时各写操作返回 `CorruptRecord`、领取把该记录移入隔离集合，且 `m`、`a` 不变。
 
