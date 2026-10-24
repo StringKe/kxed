@@ -1392,6 +1392,7 @@
 
 ### 仓库
 
+- `.config/nextest.toml` 删除 default 与 `sql` 两个 profile 里的 `leak-timeout = "1s"` 放宽名单：Linux 上并发运行报过 LEAK 的两组用例各 20 轮没有 LEAK，LEAK 只出现在 macOS，来源与点名约定见 [KNOWN-ISSUES](docs/KNOWN-ISSUES.md#nextest-leak)。
 - `cargo xtask db-outage` 的 postgres 与 mysql 格子新增 Fly 仪表盘一步：fixture `tools/xtask/tests/fixtures/fly-dashboard` 的账户与 session 在 SQLite 里，首页 6 块卡片读具名连接 `reports`，卡片库停机、冻结与黑洞时新进入的首页照常出页，刷新回执的卡片都带 `data-state="error"` 并在整轮期限加余量内返回，判据见 [RELIABILITY 的 C4](docs/RELIABILITY.md#c4-数据源断连与恢复)。
 - `cargo xtask db-outage` 的 tidb 格子接入 notify 一步，与 postgres、mysql 格子同一判据，见 [RELIABILITY 的 C4](docs/RELIABILITY.md#c4-数据源断连与恢复)。
 - Livecell browser runtime 的 `tsconfig.json` 的 `lib` 加上 `ES2020.Promise`，`tsc --noEmit` 不再对 `Promise.allSettled` 报 TS2550。

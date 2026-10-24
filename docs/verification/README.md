@@ -248,6 +248,7 @@
 
 | 日期 | 代码身份 | 结果计数 |
 | --- | --- | --- |
+| [2026-10-24 本机 e3a898ee db-outage 五个格子、Fly 仪表盘卡片库中断与 Linux 上的 lingering close 和 LEAK 复核](2026-10-24-e3a898ee-known-issues-runs.md) | `e3a898ee` | PASS 12，FAIL 1，UNKNOWN 0 |
 | [2026-10-14 本机第 49 轮 W1-R9 Redis 拓扑上的 Cache 与 Security 限流 8e613650](2026-10-14-8e613650-r49-r9.md) | `8e613650` | PASS 11，FAIL 0，UNKNOWN 1 |
 | [2026-10-14 本机第 49 轮 W1-R8 durable Event 真实库后端 b1d44132](2026-10-14-b1d44132-r49-r8.md) | `b1d44132` | PASS 17，FAIL 0，UNKNOWN 1 |
 | [2026-10-14 本机第 49 轮 W1-R7 Cron 多进程故障 8bcc43d1](2026-10-14-8bcc43d1-r49-r7.md) | `8bcc43d1` | PASS 12，FAIL 0，UNKNOWN 1 |
