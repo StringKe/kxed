@@ -120,7 +120,7 @@ fn scenario(
     };
     let mut tally = run.outage(primary, fault)?;
     run.maintenance(primary, fault, control)?;
-    if cell.tasks_on_sql && matches!(stores.sql.kind, Kind::Postgres | Kind::Mysql) {
+    if cell.tasks_on_sql {
         run.notify_outage(stores.sql, fault, &signer.user(SUBJECT)?)?;
     }
     if cell.tasks_on_sql && stores.sql.kind == Kind::Postgres {

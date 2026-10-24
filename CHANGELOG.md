@@ -1392,6 +1392,7 @@
 
 ### 仓库
 
+- `cargo xtask db-outage` 的 tidb 格子接入 notify 一步，与 postgres、mysql 格子同一判据，见 [RELIABILITY 的 C4](docs/RELIABILITY.md#c4-数据源断连与恢复)。
 - Livecell browser runtime 的 `tsconfig.json` 的 `lib` 加上 `ES2020.Promise`，`tsc --noEmit` 不再对 `Promise.allSettled` 报 TS2550。
 - facade 集成用例固定经 mesh 代理的 WebSocket 上 `append_html` 的合同：片段按 target 合并成回执里的一个 `append` effect，排在 morph 之前。见 [LIVECELL 的事件中途追加片段](docs/LIVECELL.md#事件中途追加片段)。
 - Livecell host adapter 新增进程内 WebSocket 用例：本机连接上 `append_html` 的每一段各成一帧，按调用顺序写给浏览器，全部早于事件回执。
