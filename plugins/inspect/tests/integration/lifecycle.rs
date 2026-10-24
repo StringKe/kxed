@@ -158,6 +158,25 @@ async fn a_cancelled_boot_rolls_back_through_the_shared_exit_path() {
     assert_eq!(*seen.lock().unwrap(), ROUNDS);
 }
 
+fn routes(requests: &InspectedRequests) -> Vec<String> {
+    let page = requests.page(None, 10).into_iter();
+    page.map(|request| request.route).collect()
+}
+
+/// 同一进程里两个 App 都开启记录时各自收到每条请求，后启动的那个停机不影响先启动的继续记录。
+#[tokio::test]
+async fn every_recording_instance_in_the_process_keeps_recording() {
+    let first = recording(10).await;
+    let mut second = harness().boot().await.unwrap();
+    let second_requests = second.state::<InspectedRequests>().expect("recording");
+    request("/both", Some(200), || {});
+    second.shutdown().await.unwrap();
+    request("/first-only", Some(200), || {});
+    assert_eq!(routes(&first.requests), ["/first-only", "/both"]);
+    assert_eq!(routes(&second_requests), ["/both"]);
+    first.finish().await;
+}
+
 /// 运维端口路由在 start 里登记一次；同一路径已被别的 plugin 占用时启动失败。
 #[tokio::test]
 async fn the_management_route_is_registered_once_and_conflicts_fail_startup() {

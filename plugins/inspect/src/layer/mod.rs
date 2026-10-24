@@ -24,8 +24,8 @@ const STATEMENT_TARGET: &str = "kxed_plugin_seaorm::query_metrics";
 /// sqlx 慢语句告警所在 target，`summary` 与 `db.statement` 两个字段带 SQL 原文。
 const SQLX_QUERY_TARGET: &str = "sqlx::query";
 
-/// 全局 subscriber 每进程只有一个，Layer 因此只能找进程内正在记录的那份缓冲：最后启动的 `InspectPlugin` 生效，它停机时清空。
-static ACTIVE: RwLock<Option<Arc<InspectedRequests>>> = RwLock::new(None);
+/// 全局 subscriber 每进程只有一个，span 也不带 App 身份：进程里每个正在记录的 `InspectPlugin` 都收到每条请求。
+static ACTIVE: RwLock<Vec<Arc<InspectedRequests>>> = RwLock::new(Vec::new());
 static ARMED: AtomicBool = AtomicBool::new(false);
 static INSTALLED: AtomicBool = AtomicBool::new(false);
 
@@ -40,31 +40,22 @@ where
 }
 
 pub(crate) fn arm(requests: Arc<InspectedRequests>) {
-    *ACTIVE.write().unwrap_or_else(PoisonError::into_inner) = Some(requests);
+    let mut active = ACTIVE.write().unwrap_or_else(PoisonError::into_inner);
+    if !active.iter().any(|current| Arc::ptr_eq(current, &requests)) {
+        active.push(requests);
+    }
     ARMED.store(true, Ordering::Release);
 }
 
 pub(crate) fn disarm(requests: &Arc<InspectedRequests>) {
     let mut active = ACTIVE.write().unwrap_or_else(PoisonError::into_inner);
-    if active
-        .as_ref()
-        .is_some_and(|current| Arc::ptr_eq(current, requests))
-    {
-        *active = None;
-        ARMED.store(false, Ordering::Release);
-    }
+    active.retain(|current| !Arc::ptr_eq(current, requests));
+    ARMED.store(!active.is_empty(), Ordering::Release);
 }
 
 /// 进程里有没有装上过这个 Layer；`InspectPlugin` 开启记录却没装时写一条 warn。
 pub(crate) fn installed() -> bool {
     INSTALLED.load(Ordering::Acquire)
-}
-
-fn active() -> Option<Arc<InspectedRequests>> {
-    ACTIVE
-        .read()
-        .unwrap_or_else(PoisonError::into_inner)
-        .clone()
 }
 
 fn wanted(metadata: &Metadata<'_>) -> bool {
@@ -134,9 +125,12 @@ where
             return;
         };
         let finished = span.extensions_mut().remove::<Pending>();
-        let request = finished.and_then(Pending::finish);
-        if let (Some(request), Some(requests)) = (request, active()) {
-            requests.push(request);
+        let Some(request) = finished.and_then(Pending::finish) else {
+            return;
+        };
+        let active = ACTIVE.read().unwrap_or_else(PoisonError::into_inner);
+        for requests in active.iter() {
+            requests.push(request.clone());
         }
     }
 }

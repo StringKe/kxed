@@ -1,4 +1,4 @@
-//! 全局 subscriber 每进程只有一个，Layer 写进最后启动的那个 `InspectPlugin`：同一进程里开启记录的用例逐个运行。
+//! 进程里每个正在记录的 `InspectPlugin` 都收到每条请求，别的用例的请求会落进本用例的缓冲：开启记录的用例逐个运行。
 
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use kxed_plugin_inspect::{InspectPlugin, InspectedRequests};
