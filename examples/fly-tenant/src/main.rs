@@ -6,6 +6,7 @@ mod invite;
 #[cfg(test)]
 mod locales;
 mod login;
+mod notice;
 mod ops;
 mod orders;
 mod roles;
@@ -78,6 +79,7 @@ fn build_app(loader: ConfigLoader) -> kxed::Result<App> {
                 .route(invite::ROUTE, post(invite::invite))
                 .route(login::ROUTE, post(login::login))
                 .route(login::TWO_FACTOR_ROUTE, post(login::two_factor))
+                .route(notice::ROUTE, post(notice::notice))
                 .route(signup::ROUTE, post(signup::signup));
         })
         .plugin(SecurityPlugin::new())

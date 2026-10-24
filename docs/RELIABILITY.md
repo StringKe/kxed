@@ -79,7 +79,7 @@ N=1 在列表检查之后对唯一进程 SIGKILL，并用同端口重启。N=3 �
 - 带表单快照的重挂返回新 page，快照里的 reference 回到页面上。同一 `(page, event_id)` 重挂两次返回同一个 token。N=3 下新 page 的 tag 不再是被杀进程的 tag。
 - 同一次保存重放两次，列表里该 reference 只有一行。
 - 另一进程上 GET 首屏得到的 page tag 是 session owner 的 tag。
-- 经进程 2 的 WebSocket 向进程 0 的 page 发字段更新成功。另一页保存产生的会话通知由进程 0 推出，经进程 2 代理的这条 WebSocket 收到带 `livecell-notifications` 的推送帧。SIGKILL 进程 0 之后，alice 在进程 2 上重挂，再经新 WebSocket 保存。
+- 经进程 2 的 WebSocket 向进程 0 的 page 发字段更新成功。alice 调 `POST /api/notice`，handler 按收件人发出的会话通知由进程 0 推出，经进程 2 代理的这条 WebSocket 收到带 `livecell-notifications` 的推送帧。SIGKILL 进程 0 之后，alice 在进程 2 上重挂，再经新 WebSocket 保存。
 - carol 在进程 2 登出后，进程 1 上这条 WebSocket 的下一条命令收到错误码 `unauthorized` 的回执，随后连接关闭。
 - SIGSTOP 期间发给被冻结 page 的保存只报告结局。SIGCONT 之后把同一条消息再发一次，SIGSTOP 场景的 reference 在列表里仍然只有一行。
 - SIGTERM 后进程 1 在 20 s 内以退出码 0 结束。同一条代理 WebSocket 上的下一条命令拿到 remount 信号（reason 为 `gone` 或 `unavailable`），连接不能被关掉。重挂得到的 page tag 不是进程 1 的 tag，同一次保存重放两次后 `C3-DRAINED` 只有一行。

@@ -14,7 +14,7 @@ impl LiveComponent for Notifier {
         if event.target != "notify" {
             return Err(LiveError::not_found("unknown event"));
         }
-        ctx.notify("success", "shared notification");
+        ctx.notify("success", "page notification");
         Ok(())
     }
 
@@ -67,12 +67,22 @@ async fn browser_cookie_mounts_multiple_pages_in_one_livecell_session() {
         .unwrap()
         .iter()
         .any(|effect| effect["target"] == "livecell-notifications"));
+    let request = event(&second, "notify-second", "notify");
+    second_socket
+        .send(tokio_tungstenite::tungstenite::Message::Text(
+            request.to_string().into(),
+        ))
+        .await
+        .unwrap();
     let second_message = message(&mut second_socket).await;
-    assert_eq!(second_message["event_id"], Value::Null);
-    assert!(second_message["effects"][0]["html"]
-        .as_str()
-        .unwrap()
-        .contains("shared notification"));
+    assert_eq!(second_message["event_id"], "notify-second");
+    assert_eq!(
+        second_message
+            .to_string()
+            .matches("page notification")
+            .count(),
+        1
+    );
 
     first_socket.close(None).await.unwrap();
     second_socket.close(None).await.unwrap();

@@ -1,6 +1,6 @@
 //! 经应用的真实 router、认证中间件与限流器：`auth.toml` 只放行自助注册与 JSON 登录，邀请接口要求登录，收窄了 abilities 的 token 不能代登录者写入。
 
-use crate::{build_app, invite, login, seed, signup};
+use crate::{build_app, invite, login, notice, seed, signup};
 use kxed::config::SecretString;
 use kxed::plugins::auth::{LoginOptions, LoginStep};
 use kxed::plugins::livecell::fly::seaorm::account::{totp_code, MAX_SOURCE_FAILURES, STEP_SECONDS};
@@ -126,6 +126,15 @@ fn signup_is_anonymous_signs_in_and_rate_limited_and_invite_needs_a_full_sign_in
             .assert_status(403)
             .assert_error_code("fly_account_denied");
         manager.post_json(&acme, &body).await.assert_status(204);
+        let notice = json!({"message": "Export ready"});
+        app.post_json(notice::ROUTE, &notice)
+            .await
+            .assert_status(401)
+            .assert_error_code("unauthorized");
+        manager
+            .post_json(notice::ROUTE, &notice)
+            .await
+            .assert_status(204);
         let role = accounts.member_role_of(&erin_in_acme).await.unwrap();
         assert_eq!(role.as_deref(), Some("member"));
         app.shutdown().await.unwrap();

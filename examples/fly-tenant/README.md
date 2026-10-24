@@ -105,6 +105,8 @@ target/debug/kxed-example-fly-tenant fly user disable bob
 
 页面之外另有一个 JSON 接口 `POST /api/t/{tenant}/invite`（`src/invite.rs`），请求体 `{"username": "carol", "role": "member"}`：handler 用参数 `RequestViewer` 取登录者，经 `admin_of`（`actor_of` 取调用者再交给 `admin_for`）按成员页同一组上限加入成员。未登录 401；别的用户体系、不是这个租户的 admin，或凭据是 abilities 不含 `*` 的 token 时是 403 `fly_account_denied`；成功 204。
 
+`POST /api/notice`（`src/notice.rs`）演示页面之外按收件人弹即时通知，请求体 `{"message": "Export ready"}`：handler 写 `ctx.livecell()?.notify(identity.uid(), ..)`，提示出现在登录者已打开的全部后台页面，N>1 时由持有这些页面的进程推出；不落库。未登录 401，成功 204。组件事件里的 `ctx.notify` 只显示在发起它的 page，跨标签页的提示用这个写法。
+
 自助注册有两个入口，都只开户、不加入任何租户：把匿名访客加进 acme 这类承载业务数据的租户，等于把这个租户的订单开放给所有人。新账户登录后没有租户，落在账户页，打不开任何后台页，由租户管理员经上面的 invite 接口加入。
 
 - 页面：`src/main.rs` 在账户 plugin 上写了 `.with_registration()`，登录页下方的「Create an account」链到 `/account/register`，填用户名、密码与确认密码后直接登录。
