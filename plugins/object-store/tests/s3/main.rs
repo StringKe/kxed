@@ -1,8 +1,9 @@
-//! 真实 S3 兼容存储上的 `ObjectStorePlugin`：readiness 探测、读写删除、存在判断、翻页列举、复制与改名、附件下载与 Range、分段读写、签名 URL、具名 disk 与图片变体。
+//! 真实 S3 兼容存储上的 `ObjectStorePlugin`：readiness 探测、读写删除、存在判断、翻页列举、复制与改名、附件下载与 Range、分段读写、签名 URL、具名 disk、镜像与图片变体。
 //! 需要 `KXED_TEST_S3_ENDPOINT`、`KXED_TEST_S3_BUCKET`、`KXED_TEST_S3_ACCESS_KEY_ID` 与
 //! `KXED_TEST_S3_SECRET_ACCESS_KEY`，bucket 须已存在；缺任何一个直接失败。
 
 mod disks;
+mod mirror;
 #[cfg(feature = "multipart")]
 mod outage;
 #[cfg(feature = "multipart")]

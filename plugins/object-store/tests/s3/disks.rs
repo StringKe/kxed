@@ -9,12 +9,17 @@ use std::time::Duration;
 
 const PREFIX: &str = "kxed-test/object-store/disks";
 
-/// 具名 disk 与缺省存储连同一个 bucket，key 放在 [`PREFIX`] 之下。
-fn disk_on_the_bucket(harness: PluginHarness, disk: &str, bucket: &str) -> PluginHarness {
+/// 具名 disk 与缺省存储连同一个 bucket，key 放在 `prefix` 之下。
+pub(super) fn disk_on_the_bucket(
+    harness: PluginHarness,
+    disk: &str,
+    bucket: &str,
+    prefix: &str,
+) -> PluginHarness {
     let endpoint = required("KXED_TEST_S3_ENDPOINT");
     let key = |name: &str| format!("object_store.disks.{disk}.{name}");
     harness
-        .config_override(&key("prefix"), PREFIX)
+        .config_override(&key("prefix"), prefix)
         .config_override(&key("s3.endpoint"), endpoint.as_str())
         .config_override(&key("s3.bucket"), bucket)
         .config_override(
@@ -41,7 +46,7 @@ async fn named_disks_share_the_bucket_under_a_prefix_and_the_read_only_one_refus
     let bucket = required("KXED_TEST_S3_BUCKET");
     let mut configured = harness(bucket.clone());
     for disk in ["archive", "mirror"] {
-        configured = disk_on_the_bucket(configured, disk, &bucket);
+        configured = disk_on_the_bucket(configured, disk, &bucket, PREFIX);
     }
     let mut running = configured
         .config_override("object_store.disks.mirror.read_only", true)
