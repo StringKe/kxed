@@ -10,7 +10,10 @@ pub(crate) fn expand(own: &str, attr: TokenStream, item: TokenStream) -> syn::Re
     let audit = arguments(own, "audit", &attr, &mut model)?;
     let tenant = arguments(own, "tenant", &attr, &mut model)?;
     let lock = arguments(own, "lock_version", &attr, &mut model)?;
-    let tenant_column = tenant.clone().map(tenant::column_variant).transpose()?;
+    let tenant_column = tenant
+        .clone()
+        .map(|args| tenant::column_variant(args, &model))
+        .transpose()?;
     let audit = audit
         .map(|args| expand::audit(args, &mut model, tenant_column.as_ref()))
         .transpose()?;

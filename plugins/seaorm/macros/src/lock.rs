@@ -20,7 +20,7 @@ pub(crate) fn impls(
         ));
     }
     let root = path::root("lock_version")?;
-    let variant = column::variant(&column);
+    let variant = column::variant(field);
     let p = quote!(#root::tenant::__private);
     let output = quote!(::core::result::Result<Model, #p::AppErr>);
     let db = quote!(&impl #p::AsConnection);

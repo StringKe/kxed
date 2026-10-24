@@ -3192,6 +3192,7 @@ dependencies = [
 name = "kxed-plugin-seaorm-macros"
 version = "0.1.0"
 dependencies = [
+ "heck 0.5.0",
  "proc-macro-crate",
  "proc-macro2",
  "quote",

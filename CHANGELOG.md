@@ -1198,6 +1198,7 @@
 - `LiveBrowser` 点击后跳转被取消（204 响应或下载）时，下一步不再等满 20 秒失败。
 - 重试缺 `dead_letter` 与非幂等重试的 warn 在一次启动里只打印一次。
 - `#[audit(history)]`：经类型别名声明的 `Encrypted<T>` 与 `Option<Encrypted<T>>` 列按字段展开后的类型识别，变更历史只记列名，不再需要写 `#[audit(redact)]`；`Audited::REDACTED` 只列 `#[audit(redact)]` 标记的列。
+- `#[audit]`、`#[tenant]` 与 `#[lock_version]` 生成的 `Column` 变体名与 `DeriveEntityModel` 同一规则：字段写了 `#[sea_orm(enum_name = "..")]` 时取它，raw ident 字段（`r#type`）去掉 `r#` 再转驼峰；此前带 `enum_name` 的实体编译失败，`r#type` 字段让宏 panic。
 - SeaORM：MySQL 与 TiDB 的连接归还检查在 `ROLLBACK` 之后回读一次递增序号，被取消的 ping 或预处理造成回包错位的连接被硬关闭（`kxed_database_release_close_total{reason="error"}`），数据库冻结恢复后的第一批请求不再回 500 `database_failed`。
 - Task SQL 存储在 MySQL 与 TiDB 上自建的连接池同样在归还时的 `ROLLBACK` 之后回读一次递增序号，被取消的 ping 造成回包错位的连接直接丢弃，不再回池；此前后续语句会读到上一条语句的回复，`BEGIN` 报 `BeginFailed`，查询可能拿到别的语句的结果而读错 Task 记录或误判状态。`SqlAuthStore` 的探测连接在 MySQL 与 TiDB 上归还时也改为回读序号，不再只 ping，见 [AUTH 的存储与生命周期](docs/AUTH.md#存储与生命周期)。
 - 模拟期间 Fly 成员页与用户管理页写的 `kxed::livecell::admin` 日志另带 `impersonator` 字段记真实操作者，`actor` 仍是被模拟的账户；此前只记 `actor`，看不出是谁在模拟中做的改动。见 [SECURITY.md 的 Fly 账户](SECURITY.md#fly-账户)。

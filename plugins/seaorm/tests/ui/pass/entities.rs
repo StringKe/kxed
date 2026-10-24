@@ -130,6 +130,46 @@ mod ledger {
     pub enum Relation {}
 }
 
+/// 写了 `enum_name` 的字段以它为 `Column` 变体名，租户列也一样。
+mod heading {
+    use kxed_plugin_seaorm::sea_orm::{self, entity::prelude::*};
+
+    #[kxed_plugin_seaorm::tenant]
+    #[kxed_plugin_seaorm::audit(history)]
+    #[derive(Clone, Debug, PartialEq, DeriveEntityModel)]
+    #[sea_orm(table_name = "headings")]
+    pub struct Model {
+        #[sea_orm(primary_key)]
+        pub id: i64,
+        #[sea_orm(enum_name = "Owner")]
+        pub tenant_id: String,
+        #[audit(redact)]
+        #[sea_orm(enum_name = "Caption")]
+        pub title: String,
+    }
+
+    #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]
+    pub enum Relation {}
+}
+
+/// raw ident 字段的变体名去掉 `r#` 后再转驼峰。
+mod kind {
+    use kxed_plugin_seaorm::sea_orm::{self, entity::prelude::*};
+
+    #[kxed_plugin_seaorm::audit(history)]
+    #[derive(Clone, Debug, PartialEq, DeriveEntityModel)]
+    #[sea_orm(table_name = "kinds")]
+    pub struct Model {
+        #[sea_orm(primary_key)]
+        pub id: i64,
+        #[audit(redact)]
+        pub r#type: String,
+    }
+
+    #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]
+    pub enum Relation {}
+}
+
 macro_rules! audit_fields {
     ($name:ident, $model:ty, $id:ty) => {
         fn $name(
@@ -165,5 +205,13 @@ fn compiles_and_runs() {
     assert!(matches!(
         <ledger::Entity as Audited>::REDACTED,
         [ledger::Column::AccountNumber]
+    ));
+    assert!(matches!(
+        <heading::Entity as Audited>::REDACTED,
+        [heading::Column::Caption]
+    ));
+    assert!(matches!(
+        <kind::Entity as Audited>::REDACTED,
+        [kind::Column::Type]
     ));
 }

@@ -1,7 +1,8 @@
+use heck::ToUpperCamelCase;
 use proc_macro2::{Span, TokenStream};
 use quote::ToTokens;
 use syn::parse::Parser;
-use syn::{Field, Fields, Ident, ItemStruct, LitStr, Type};
+use syn::{Attribute, Field, Fields, Ident, ItemStruct, LitStr, Type};
 
 /// 解析 `#[name(column = "..")]`，不写时取 `default`。
 pub(crate) fn argument(attr: TokenStream, name: &str, default: &str) -> syn::Result<LitStr> {
@@ -73,19 +74,36 @@ pub(crate) fn type_name(field: &Field) -> Option<String> {
     }
 }
 
-/// 与 `DeriveEntityModel` 给 `Column` 变体取名的规则一致：按 `_` 分段，每段首字母大写。
-pub(crate) fn variant(column: &LitStr) -> Ident {
-    let name: String = column
-        .value()
-        .split('_')
-        .filter(|part| !part.is_empty())
-        .map(|part| {
-            let mut letters = part.chars();
-            letters
-                .next()
-                .map(|first| first.to_uppercase().chain(letters).collect::<String>())
-                .unwrap_or_default()
-        })
-        .collect();
-    Ident::new(&name, column.span())
+/// 与 `DeriveEntityModel` 给字段的 `Column` 变体取名的规则一致：有 `enum_name` 取它，否则去掉 `r#` 后转 UpperCamelCase；
+/// 关键字再转义，`crate`、`self`、`Self` 加后缀 `_`，其余关键字写成 raw ident。
+pub(crate) fn variant(field: &Field) -> Ident {
+    let ident = field.ident.as_ref().expect("named field");
+    let name = enum_name(&field.attrs).unwrap_or_else(|| {
+        ident
+            .to_string()
+            .trim_start_matches("r#")
+            .to_upper_camel_case()
+    });
+    if matches!(name.as_str(), "crate" | "self" | "Self") {
+        Ident::new(&format!("{name}_"), ident.span())
+    } else if syn::parse_str::<Ident>(&name).is_err() {
+        Ident::new_raw(&name, ident.span())
+    } else {
+        Ident::new(&name, ident.span())
+    }
+}
+
+fn enum_name(attrs: &[Attribute]) -> Option<String> {
+    let mut name = None;
+    for attr in attrs.iter().filter(|attr| attr.path().is_ident("sea_orm")) {
+        let _ = attr.parse_nested_meta(|meta| {
+            if meta.path.is_ident("enum_name") {
+                name = Some(meta.value()?.parse::<LitStr>()?.value());
+            } else if meta.input.peek(syn::Token![=]) {
+                meta.value()?.parse::<syn::Expr>()?;
+            }
+            Ok(())
+        });
+    }
+    name
 }

@@ -1,6 +1,6 @@
 use crate::column;
 use proc_macro2::Span;
-use syn::{Attribute, Fields, Ident, ItemStruct, LitStr, Meta, Type};
+use syn::{Attribute, Fields, Ident, ItemStruct, Meta, Type};
 
 /// 历史里只记列名的列：`columns` 是写了 `#[audit(redact)]` 的 `Column` 变体，`marked` 是其中第一个字段，没写 `history` 时报在它上面；
 /// `fields` 是全部列的变体与字段类型，由生成的 `Audited::encrypted` 按真实类型判断加密列。
@@ -36,7 +36,7 @@ pub(crate) fn take(model: &mut ItemStruct) -> syn::Result<Redacted> {
         let Some(ident) = &field.ident else {
             continue;
         };
-        let variant = column::variant(&LitStr::new(&ident.to_string(), ident.span()));
+        let variant = column::variant(field);
         if marked {
             redacted.marked.get_or_insert(ident.span());
             redacted.columns.push(variant.clone());

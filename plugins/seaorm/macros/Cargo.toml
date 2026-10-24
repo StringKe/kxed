@@ -12,6 +12,7 @@ readme = "README.md"
 proc-macro = true
 
 [dependencies]
+heck = { workspace = true, default-features = true }
 proc-macro-crate = { workspace = true, default-features = true }
 proc-macro2 = { workspace = true, default-features = true }
 quote = { workspace = true, default-features = true }

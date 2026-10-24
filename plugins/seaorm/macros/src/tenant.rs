@@ -6,9 +6,10 @@ use syn::punctuated::Punctuated;
 use syn::{Attribute, Ident, ItemStruct, LitStr, Meta, Token};
 
 /// 租户列在 `Column` 里的变体，`#[audit(history)]` 用它给历史行记下租户。
-pub(crate) fn column_variant(attr: TokenStream) -> syn::Result<Ident> {
+pub(crate) fn column_variant(attr: TokenStream, model: &ItemStruct) -> syn::Result<Ident> {
     let [column, _] = column::strings(attr, "tenant", ["column", "param"])?;
-    Ok(column::variant(&column.unwrap_or_else(default_column)))
+    let column = column.unwrap_or_else(default_column);
+    Ok(column::variant(column::field(model, &column, "tenant")?))
 }
 
 fn default_column() -> LitStr {
@@ -39,7 +40,7 @@ pub(crate) fn impls(attr: TokenStream, model: &ItemStruct, recorded: bool) -> sy
             ))
         }
     };
-    let variant = column::variant(&column);
+    let variant = column::variant(field);
     let shadows = shadows(&tenant);
     let tokens = quote! {
         impl #tenant::TenantScoped for Entity {
