@@ -114,6 +114,13 @@ async fn upload(browser: &Browser, csrf: &str, csv: &str) -> (StatusCode, String
 
 /// alice 是 acme 的管理员，已登录。
 async fn signed_in(notes: &Notes) -> (RunningPluginHarness, Browser) {
+    signed_in_on(database(), notes).await
+}
+
+async fn signed_in_on(
+    harness: kxed_core::testing::PluginHarness,
+    notes: &Notes,
+) -> (RunningPluginHarness, Browser) {
     let livecell = LivecellPlugin::new();
     let runtime = livecell.runtime();
     let resource = notes.clone();
@@ -124,7 +131,7 @@ async fn signed_in(notes: &Notes) -> (RunningPluginHarness, Browser) {
             .register(&runtime)?;
         Ok(())
     });
-    let running = database()
+    let running = harness
         .config_override("fly.accounts.totp_key", TOTP_KEY)
         .plugin(livecell)
         .plugin(accounts)
@@ -186,7 +193,28 @@ async fn export_and_import_routes_follow_the_panel_csrf_and_tenant() {
 #[tokio::test]
 async fn an_import_over_the_request_body_limit_gets_the_fly_result_page() {
     let notes = Notes::default();
-    let (mut running, mut browser) = signed_in(&notes).await;
+    let (running, browser) = signed_in(&notes).await;
+    assert_oversized_import_gets_the_result_page(running, browser, &notes).await;
+}
+
+/// SecurityPlugin 的 `security.max_body_bytes` 同样是 2 MiB：它在读请求体时截断，不按长度先回裸 413，Fly 照样给出结果页。
+/// 同源校验由 SecurityPlugin 的 CSRF 负责，这里只看请求体上限，关掉它让测试请求不必伪造浏览器头。
+#[cfg(feature = "security")]
+#[tokio::test]
+async fn an_oversized_import_gets_the_fly_result_page_behind_the_security_plugin() {
+    let notes = Notes::default();
+    let harness = database()
+        .config_override("security.csrf.enabled", false)
+        .plugin(kxed_plugin_security::SecurityPlugin::new());
+    let (running, browser) = signed_in_on(harness, &notes).await;
+    assert_oversized_import_gets_the_result_page(running, browser, &notes).await;
+}
+
+async fn assert_oversized_import_gets_the_result_page(
+    mut running: RunningPluginHarness,
+    mut browser: Browser,
+    notes: &Notes,
+) {
     let page = browser.get("/t/acme/notes/import").await;
     let header = "title\n";
     let csv = format!(

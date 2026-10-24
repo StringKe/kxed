@@ -28,12 +28,13 @@ tokio = { workspace = true, default-features = true, features = ["sync", "time"]
 tower = { workspace = true, default-features = true }
 tracing = { workspace = true, default-features = true }
 tower-governor = { package = "tower_governor", version = "0.8", default-features = false, features = ["axum"] }
-tower-http = { workspace = true, default-features = true, features = ["cors", "limit", "sensitive-headers", "set-header"] }
+tower-http = { workspace = true, default-features = true, features = ["cors", "sensitive-headers", "set-header"] }
 url = { workspace = true, default-features = true }
 
 [dev-dependencies]
 axum = { workspace = true, default-features = true, features = ["ws"] }
 fred = { workspace = true, default-features = true, features = ["i-cluster"] }
+futures-util = { workspace = true, default-features = true }
 kxed-core = { workspace = true, features = ["testing"] }
 tempfile = { workspace = true, default-features = true }
 tokio = { workspace = true, default-features = true, features = ["io-util", "macros", "net", "rt-multi-thread", "sync", "time"] }

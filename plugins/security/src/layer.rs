@@ -17,7 +17,6 @@ use std::time::Duration;
 use tower_governor::governor::GovernorConfigBuilder;
 use tower_governor::GovernorLayer;
 use tower_http::cors::{AllowOrigin, Any, CorsLayer};
-use tower_http::limit::RequestBodyLimitLayer;
 use tower_http::sensitive_headers::{
     SetSensitiveRequestHeadersLayer, SetSensitiveResponseHeadersLayer,
 };
@@ -60,8 +59,10 @@ pub(crate) fn build_transform(
         .enabled
         .then(|| crate::https_redirect::HttpsRedirect::new(&config.trusted_proxy));
     Ok(move |mut graphs: PublicHttpGraphs| {
-        graphs = graphs.layer_all(from_fn(body_limit::observe));
-        graphs = graphs.layer_all(RequestBodyLimitLayer::new(prepared.body_limit));
+        let body_limit = prepared.body_limit;
+        graphs = graphs.layer_all(from_fn(move |request: Request, next: Next| {
+            body_limit::limit(body_limit, request, next)
+        }));
         // axum extractor 在没有该扩展时按 2 MiB 截断，与 max_body_bytes 对齐；路由自带的上限在内层仍优先。
         graphs = graphs.layer_all(DefaultBodyLimit::max(prepared.body_limit));
         graphs = rate(graphs);
@@ -163,7 +164,7 @@ fn rate_layers(
     }))
 }
 
-/// 413 既可能来自 limit 层，也可能来自 handler 读 body 时的 extractor，两条路径都在这里经过。
+/// 只计安全层上限触发的 413：handler 自己给出的 413（包括为超限渲染的页面）在读 body 未超限时不算拒绝。
 async fn count_body_limit(metrics: SecurityMetrics, mut request: Request, next: Next) -> Response {
     let probe = BodyLimitProbe::attach(&mut request);
     let response = next.run(request).await;

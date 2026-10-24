@@ -173,7 +173,7 @@ Redis Cluster 与 Sentinel 上的用例在 `tests/topology/`，由 `cargo xtask 
 
 Plugin 在 singleton `HttpStage::Security` 注册一次 transform，同时覆盖公开 HTTP 和独立 WebSocket upgrade graph。全部 layer 都在 startup 构建，请求热路径不扫描 plugin registry。由内到外依次是 body limit、分档限流、全局限流、`body_limit` 计数、CSRF、CORS、WebSocket Origin、HTTPS 跳转、Host 白名单、响应头与 sensitive header marking：被 Host 白名单、HTTPS 跳转、CSRF 或 Origin 拦下的请求不消耗限流 token，308、400、403、413 与 429 都带安全响应头。
 
-`security.max_body_bytes` 同时装成 `axum::extract::DefaultBodyLimit`，`Bytes`、`Json` 等 extractor 的上限跟随它；路由自己设置的 `DefaultBodyLimit` 在内层，仍然优先。kxed host 的 `server.http.max_body_bytes`（默认 2 MiB）在外层对全部请求按字节计数，生效上限取两者较小值，调大本值超过 2 MiB 时要同时调大 host 的值。整条 handler 的执行期限由 kxed host 的 `server.http.handler_timeout` 约束，不属于本 package。
+body limit 不按 `Content-Length` 预先拒绝，在 handler 读请求体时按实际字节截断，带 `Content-Length` 与分块传输的请求体一样受限；声明超限但 handler 不读 body 的请求照常到达 handler。读到上限后 handler 自己返回 413 时保留它的响应，路由因此能为超限渲染自己的页面（例如 Fly 导入的结果页）；返回其他状态时改成 413 并带 `Connection: close`。`security.max_body_bytes` 同时装成 `axum::extract::DefaultBodyLimit`，`Bytes`、`Json` 等 extractor 的上限跟随它；路由自己设置的 `DefaultBodyLimit` 在内层，仍然优先。kxed host 的 `server.http.max_body_bytes`（默认 2 MiB）在外层对全部请求按字节计数，生效上限取两者较小值，调大本值超过 2 MiB 时要同时调大 host 的值。整条 handler 的执行期限由 kxed host 的 `server.http.handler_timeout` 约束，不属于本 package。
 
 `allow_origins` 为空时不安装 `CorsLayer`。非空时，只有同时带 `Origin` 与 `Access-Control-Request-Method` 的 OPTIONS 预检由 Security stage 直接应答，不进入路由，也不消耗 rate limit token；其他 OPTIONS 请求照常经过 rate limit 并进入应用路由。预检响应允许 GET、HEAD、POST、PUT、PATCH、DELETE、OPTIONS 七种方法，`Access-Control-Allow-Headers` 原样列出 `security.cors.allow_headers`，不按请求镜像；请求了列表外的头时浏览器拦下实际请求。`CorsLayer` 只决定响应头，不拒绝请求。
 
@@ -227,7 +227,7 @@ CSRF 对非安全方法按顺序判定：
 
 | reason | 响应 | 条件 |
 |---|---|---|
-| `body_limit` | 413 | 请求体超过 `security.max_body_bytes`（按 Content-Length 直接拒绝，或读 body 时超限）；handler 自己返回的 413 不计入 |
+| `body_limit` | 413 | 读请求体时超过 `security.max_body_bytes`，无论响应是 handler 为超限给出的 413 还是改写成的 413；读 body 未超限时 handler 自己返回的 413 不计入 |
 | `rate_limit` | 429 | 全局或分档限流；带 `Retry-After` 与 `x-ratelimit-after`，值是按整秒向上取整的等待时长，至少 1 |
 | `forwarded_header` | 503 | `forwarded_headers` 策略下来源 header 超预算或无法解析 |
 | `websocket_origin` | 403 | WebSocket upgrade 缺 `Origin` 或跨源 |

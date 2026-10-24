@@ -1201,6 +1201,7 @@
 
 ### 修复
 
+- SecurityPlugin 的请求体上限改为 handler 读请求体时截断，不再按 `Content-Length` 先回不带页面的 413：handler 为超限给出的 413（例如 Fly 导入结果页）保留，其余状态改为 413 并带 `Connection: close`；只声明长度超限、不读 body 的请求现在会到达 handler。
 - Task 的 Redis/Valkey 存储在网络黑洞后立即停机时，QUIT 排在在途命令之后写不出去，`close` 超时并返回 `TaskStoreError::Unavailable`；现在 QUIT 在停机期限内没完成就 abort 连接并按关闭完成处理，只有连接 task panic 才报错。
 - auth：已有库的 `kxed_auth_records` 缺本版本的列（例如 `idle_secs` 还是改名前的旧名）时，`SqlAuthStore::migrate` 按 `store_corrupt` 返回 `AuthError::Unavailable`，日志点名表、缺的列和旧列；`AuthPlugin::with_database` 因此启动失败并给出同一说明，不再启动成功之后每次登录 503。见 [duration-suffixes](docs/UPGRADING.md#duration-suffixes)。
 - auth：`store_query` 与续期失败日志的 `error` 字段在 SQLite 上接上错误说明，写成 `<kind> code=<code>: <说明>`（如 `database code=1: no such column: idle_secs`）。PostgreSQL 和 MySQL 仍只写类别与错误码。

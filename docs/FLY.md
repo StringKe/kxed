@@ -845,7 +845,7 @@ service 仍须显式接受字段，在写入时检查租户、归属和业务条
 | --- | --- |
 | `GET {list}/export?<列表查询串>` | 用 `R::table` 的声明解出与列表页相同的筛选、排序、搜索与列显隐，按 100 条一页逐页调 `list`，每页先重查列表级 `access`，每行按 `access(viewer, Some(id))` 要求 `View`，不放行的行不写出；列与列表页同一个判定（`Table::visible_column_names(viewer)`）：每列的 `visible`、`hidden` 按这个 viewer 求值，URL 的列显隐只能在可见列里挑，列顺序按 URL，对这个 viewer 隐藏的列不会导出；单元格取记录值的文本（对象与数组写 JSON，以 `=`、`+`、`-`、`@` 开头的非数值文本前补 `'`）。响应是 `text/csv; charset=utf-8`、UTF-8 BOM 开头、`attachment; filename="<表格 key>.csv"`，边取数边发送，不落对象存储 |
 | `GET {list}/import` | 单任务的导入页：说明列名要写的字段（`form()` 的顶层字段）、上限与逐行写入，表单是原生 multipart，带 session CSRF 令牌 |
-| `POST {list}/import` | 核对 CSRF 后读文件，至多读到 2 MiB 加一个字节；解析、逐行写入后返回结果页。请求体在读完之前超过 `server.http.max_body_bytes`（文件加上 multipart 分隔与 CSRF 字段后超过）时不导入任何行，回 413 结果页「上传的内容超过了服务器可接收的上限」（`fly-import-upload-too-large`），出口是再导入一个文件；这个结果页不写入数据，Panel 准入与权限照常核对，不要求 CSRF 已读到。注册了 `SecurityPlugin` 时，`Content-Length` 已超过 `security.max_body_bytes` 的请求在到达这条路由之前就被它拒绝，同样是不带页面的 413 |
+| `POST {list}/import` | 核对 CSRF 后读文件，至多读到 2 MiB 加一个字节；解析、逐行写入后返回结果页。请求体在读完之前超过 `server.http.max_body_bytes`（文件加上 multipart 分隔与 CSRF 字段后超过）时不导入任何行，回 413 结果页「上传的内容超过了服务器可接收的上限」（`fly-import-upload-too-large`），出口是再导入一个文件；这个结果页不写入数据，Panel 准入与权限照常核对，不要求 CSRF 已读到。注册了 `SecurityPlugin` 时，`security.max_body_bytes` 同样在读请求体时截断，超限得到同一个 413 结果页 |
 
 | 条件 | 结果 |
 | --- | --- |

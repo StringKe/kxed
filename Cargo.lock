@@ -3952,6 +3952,7 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "blake3",
+ "futures-util",
  "governor",
  "http-body-util",
  "humantime-serde",
