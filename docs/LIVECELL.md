@@ -708,7 +708,7 @@ WebSocket 断线重连采用 full jitter：第 n 次的等待在 0 到 min(30 s,
 
 `connection_idle_timeout` 是活跃连接被视为存活的窗口：有连接且 `connection_seen` 在窗口内的 page 不按 `resume_idle_timeout` 过期，`broadcast`、`realtime`、`broadcast_all` 与 `notify` 也只把这样的 page 与 `resume_idle_timeout` 内有活动的 page 当作投递目标。本地 WebSocket 每 `connection_idle_timeout / 3` 刷新一次；跨节点代理的连接只靠接入节点的 keepalive 刷新，其周期是 `livecell.forward.connection_idle_timeout / 3`，必须短于 owner 的 `connection_idle_timeout`。
 
-接入节点的 WebSocket 回推通道不在 `LivecellLimits` 里，每通道排队 32 条完整消息、组装中至多 4 条，排队中与组装中消息的帧字节合计不超过 32 MiB（2 × 浏览器 response 硬上限 16 MiB）；空通道总接纳一条消息，超出时与排队满一样整条丢弃并在下一次写出前补一条 `livecell:realtime-lagged`。
+接入节点的 WebSocket 回推通道不在 `LivecellLimits` 里，每通道排队 32 条完整消息、组装中至多 4 条，排队中与组装中消息的帧字节合计不超过 32 MiB（2 × 浏览器 response 硬上限 16 MiB）；空通道总接纳一条消息，超出时与排队满一样整条丢弃，接入节点随即补一条 `livecell:realtime-lagged`，不等下一条推送。
 
 自定义配置只能通过 `LivecellRuntime::with_limits` 或 `LivecellPlugin::with_limits` 进入运行时，零容量、零时长和超出 browser protocol 硬上限的组合会在启动前返回错误；`LivecellPlugin::build` 再次执行同一校验并追加 WebSocket chunk capacity 检查。任意业务 component 内部 Rust state 的内存大小不由 Livecell 自动计量，component 自身仍必须采用有界集合。
 
@@ -876,8 +876,8 @@ pinned tag 是固定 context 的 blake3 派生值，不具有完整性认证。�
    | 发送侧序号表满 | 整表清空，被清掉的 topic 从本进程已发出的最大序号续号，同一进程内序号只增不减 | - |
    | 发送节点以同一 NodeId 重启 | epoch 改变，接收侧重置该来源记录并补 lagged | - |
    | 同一 epoch 内不大于已投递序号的帧 | 是被超车的旧帧，放弃投递并同样补 lagged。大载荷的拉取并发进行，序号判定与本地投递串行 | - |
-   | 通道满或组装冲突 | 整条丢弃并补 `livecell:realtime-lagged`，不会出现半份组装 | `kxed_livecell_push_drop_total{reason="channel"}` |
-   | owner 回推配额耗尽或某一帧 tell 被拒 | 整条推送丢弃、不再发送剩余分块，下一条推送前先补 lagged | `kxed_livecell_push_drop_total{reason}` |
+   | 通道满或组装冲突 | 整条丢弃并立即补 `livecell:realtime-lagged`，不等下一条推送，不会出现半份组装 | `kxed_livecell_push_drop_total{reason="channel"}` |
+   | owner 回推配额耗尽或某一帧 tell 被拒 | 整条推送丢弃、不再发送剩余分块；下一条推送前先补 lagged，之后没有推送时每 500 ms 重试补发一次直到送出，补发失败不另计 | `kxed_livecell_push_drop_total{reason}` |
 
    owner 回推的帧携带接入节点 epoch，接入节点校验后才投递。
 

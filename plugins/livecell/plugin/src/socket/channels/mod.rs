@@ -75,6 +75,7 @@ struct ChannelsInner {
 struct ChannelSlot {
     sender: mpsc::Sender<QueuedMessage>,
     lagged: Arc<AtomicBool>,
+    lagging: Arc<Notify>,
     vacated: Arc<Notify>,
     queued: Arc<AtomicUsize>,
     pending: HashMap<String, PendingMessage>,
@@ -89,12 +90,13 @@ struct PendingMessage {
     parts: Vec<Option<String>>,
 }
 
-/// 回推通道的接收端：帧流本身有界，lagged 标志是丢弃整条消息后必须补给
-/// 浏览器的信号，由会话循环在下一次写机会时发出。vacated 表示 owner 已摘除
+/// 回推通道的接收端：帧流本身有界，lagged 标志是丢弃整条消息后必须补给浏览器的信号，
+/// 置位时同时唤醒 lagging，会话不等下一条消息就补发。vacated 表示 owner 已摘除
 /// 这条代理连接的 attachment，会话必须告知浏览器重挂或重连，否则推送静默中断。
 pub(crate) struct ChannelReceiver {
     pub(crate) frames: mpsc::Receiver<QueuedMessage>,
     pub(crate) vacated: Arc<Notify>,
+    pub(crate) lagging: Arc<Notify>,
     lagged: Arc<AtomicBool>,
 }
 
@@ -163,12 +165,14 @@ impl LivecellChannels {
         }
         let (tx, rx) = mpsc::channel(CHANNEL_BUFFER);
         let lagged = Arc::new(AtomicBool::new(false));
+        let lagging = Arc::new(Notify::new());
         let vacated = Arc::new(Notify::new());
         guard.map.insert(
             channel,
             ChannelSlot {
                 sender: tx,
                 lagged: lagged.clone(),
+                lagging: lagging.clone(),
                 vacated: vacated.clone(),
                 queued: Arc::default(),
                 pending: HashMap::new(),
@@ -185,6 +189,7 @@ impl LivecellChannels {
             ChannelReceiver {
                 frames: rx,
                 vacated,
+                lagging,
                 lagged,
             },
         ))
@@ -222,6 +227,7 @@ impl LivecellChannels {
 impl ChannelSlot {
     fn drop_message(&mut self) {
         self.lagged.store(true, Ordering::Release);
+        self.lagging.notify_one();
         self.dropped += 1;
     }
 

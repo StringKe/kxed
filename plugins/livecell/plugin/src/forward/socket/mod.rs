@@ -17,7 +17,7 @@ use bytes::Bytes;
 use kxed_core::Reject;
 use kxed_livecell::{LivecellRuntime, ServerMessage, Viewer};
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 impl LivecellForward {
     /// 带 WS 通道号的 ask：channel 非 0 表示来自接入节点的代理会话，
@@ -145,6 +145,9 @@ impl LivecellForward {
     }
 }
 
+/// 丢过推送之后没有新推送时，推送泵隔这么久自己补发一次 lagged，直到送出为止。
+const LAGGED_RETRY: Duration = Duration::from_millis(500);
+
 /// 推送泵：订阅 owner 的 session 扇出，把适用于当前 page 的推送编码成分块帧，
 /// 逐帧 tell 回接入节点。tell 是尽力而为的：目标不可达或回推通道满时丢弃，
 /// 与本地 broadcast 的 lagging 语义一致，浏览器靠重连与既有去重环恢复。
@@ -169,9 +172,38 @@ pub(crate) async fn push_pump(deps: PumpDeps) {
         }
         sent.is_ok()
     };
+    let lagged = || kxed_livecell::Effect::Event {
+        name: "livecell:realtime-lagged".to_string(),
+        payload: serde_json::json!({}),
+    };
+    // 补发失败不另计 push_drop：被丢弃的那条推送已经计过。
+    let resend_lagged = async || {
+        let Ok(_permit) = budget.clone().try_acquire_owned() else {
+            return false;
+        };
+        let page = current_page.settled().await;
+        let Ok(response) = runtime
+            .effect_response(&session, &page, &viewer, lagged())
+            .await
+        else {
+            return false;
+        };
+        send_frames(&runtime, &mesh, epoch, target, channel, &response).is_ok()
+    };
     let mut skipped = false;
     loop {
-        let push = match receiver.recv().await {
+        let received = if skipped {
+            match tokio::time::timeout(LAGGED_RETRY, receiver.recv()).await {
+                Ok(received) => received,
+                Err(_) => {
+                    skipped = !resend_lagged().await;
+                    continue;
+                }
+            }
+        } else {
+            receiver.recv().await
+        };
+        let push = match received {
             Ok(push) => push,
             Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {
                 skipped = true;
@@ -188,25 +220,17 @@ pub(crate) async fn push_pump(deps: PumpDeps) {
             continue;
         }
         // 回推面自带配额：逐帧 tell 会与 Task/Resident 抢同一份 per-peer 信用，
-        // 拿不到配额就整条丢弃并记账，下一次成功时先补一条 lagged。
+        // 拿不到配额就整条丢弃并记账，下一条推送前或 LAGGED_RETRY 到期时先补一条 lagged。
         let Ok(_permit) = budget.clone().try_acquire_owned() else {
             metrics.record_push_drop(PushDrop::Budget);
             skipped = true;
             continue;
         };
         if skipped {
-            let lagged = runtime
-                .effect_response(
-                    &session,
-                    &page,
-                    &viewer,
-                    kxed_livecell::Effect::Event {
-                        name: "livecell:realtime-lagged".to_string(),
-                        payload: serde_json::json!({}),
-                    },
-                )
+            let response = runtime
+                .effect_response(&session, &page, &viewer, lagged())
                 .await;
-            skipped = !lagged.is_ok_and(|response| send(&response));
+            skipped = !response.is_ok_and(|response| send(&response));
         }
         if let Ok(response) = runtime.push_response(&session, &page, &viewer, &push).await {
             skipped |= !send(&response);

@@ -1192,6 +1192,7 @@
 
 ### 修复
 
+- N>1 下经 mesh 代理的 WebSocket 连接丢过推送后，即使之后不再有推送，浏览器也会收到 `livecell:realtime-lagged`：接入节点回推通道整条丢弃时立即补发，owner 推送泵因配额耗尽或 tell 被拒丢弃时每 500 ms 重试补发直到送出，不再要等下一条推送才补。见 [LIVECELL 8.2 节](docs/LIVECELL.md#82-跨节点透明代理与集群扇出)。
 - Livecell 对象存储上传遇镜像写失败时，HTTP 错误体与命令错误的 `code` 是 `object_store_mirror_failed`，不再是笼统的 `component_internal`；`LiveError::with_code(code)` 让组件错误在 kind 之外带具体 code，kind、状态码与文案不变。见 [LIVECELL 的组件错误](docs/LIVECELL.md#组件错误)。
 - `kxed-plugin-livecell` 单独以 `--all-features` 构建时 `fly-seaorm` 不再让 sea-orm 编译失败：没选数据库后端时 sea-schema 缺 `sqlx-dep`，与 sea-orm 的 schema 同步 shim 类型对不上，现在 `fly-seaorm` 自己替 sea-schema 打开这个 feature。
 - `session_block` 是否支持租约改为在启动时按本 App 的路由图判定（在 session transform 里套上 layer 后检查），不再用进程级计数，同一进程里其他 App 的路由不再造成误判。`route_service`、`nest_service` 挂入的 service 与已 `.with_state(..)` 再经 `merge_axum`、`App::axum_router` 挂入的 axum Router 端点启动时看不到，经过它们的请求返回 500，handler 不执行，日志写出 backend 类型。见 [Session README 的会话锁](plugins/session/README.md#会话锁)。

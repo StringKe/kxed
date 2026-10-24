@@ -251,11 +251,8 @@ async fn proxy_session(deps: ProxyDeps) {
                 if authorize(&socket, &runtime, &viewer, tracked.echo()).await.is_err() {
                     break;
                 }
-                if pushes.take_lagged() {
-                    let lagged = lagged_push_body(&tracked.page, tracked.revision);
-                    if !delivered(send_body(&socket, runtime.as_ref(), &lagged).await) {
-                        break;
-                    }
+                if pushes.take_lagged() && !send_lagged(&socket, &runtime, &tracked).await {
+                    break;
                 }
                 let mut written = Ok(());
                 for frame in message {
@@ -265,6 +262,17 @@ async fn proxy_session(deps: ProxyDeps) {
                     }
                 }
                 if written.is_err() {
+                    break;
+                }
+            }
+            // 丢掉的是最后一条推送时不会再有下一条消息替它带出 lagged，这里立即补发。
+            () = pushes.lagging.notified() => {
+                if !pushes.take_lagged() {
+                    continue;
+                }
+                if authorize(&socket, &runtime, &viewer, tracked.echo()).await.is_err()
+                    || !send_lagged(&socket, &runtime, &tracked).await
+                {
                     break;
                 }
             }
@@ -297,6 +305,11 @@ async fn proxy_session(deps: ProxyDeps) {
             }
         }
     }
+}
+
+async fn send_lagged(socket: &Ws, runtime: &Arc<LivecellRuntime>, tracked: &TrackedPage) -> bool {
+    let lagged = lagged_push_body(&tracked.page, tracked.revision);
+    delivered(send_body(socket, runtime.as_ref(), &lagged).await)
 }
 
 async fn deliver_reply(

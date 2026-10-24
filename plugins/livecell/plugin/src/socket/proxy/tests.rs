@@ -13,15 +13,20 @@ use tokio::sync::{mpsc, watch};
 const OWNER: OwnerId = OwnerId::new(1);
 const RELAY: OwnerId = OwnerId::new(2);
 
-/// 代理会话完成握手后，owner 在 plugin drain 中回收全部 attachment 并回告接入节点。
-async fn drained_session(
-    recovery: bool,
-) -> (
-    Arc<Browser>,
-    mpsc::UnboundedSender<Message>,
-    Arc<ScriptedMesh>,
-    tokio::task::JoinHandle<()>,
-) {
+struct Proxied {
+    browser: Arc<Browser>,
+    inbound: mpsc::UnboundedSender<Message>,
+    owner: Arc<LivecellForward>,
+    owner_mesh: Arc<ScriptedMesh>,
+    relay: Arc<LivecellForward>,
+    relay_mesh: Arc<ScriptedMesh>,
+    /// 接入节点握手时发出的 header：带它的 epoch 与这条连接的通道号。
+    handshake: LcHeader,
+    session: tokio::task::JoinHandle<()>,
+}
+
+/// 浏览器经 `RELAY` 代理到 `OWNER` 上的 `/probe`，握手帧已写给浏览器。
+async fn proxied_session(recovery: bool) -> Proxied {
     let owner_mesh = ScriptedMesh::new(OWNER, vec![OWNER, RELAY]);
     let owner = Arc::new(forward_on(owner_mesh.clone()));
     let relay_mesh = ScriptedMesh::new(RELAY, vec![OWNER, RELAY]);
@@ -55,6 +60,7 @@ async fn drained_session(
     });
     relay_mesh.asked.notified().await;
     let (_, connect, payload) = relay_mesh.take_asks().remove(0);
+    let handshake = LcHeader::decode(&connect).unwrap();
     let reply = Arc::new(owner.inbound())
         .on_ask_parts(MeshInbound::new(Some(RELAY), connect, payload))
         .await
@@ -65,7 +71,37 @@ async fn drained_session(
         json!(page.page),
         "the handshake reaches the browser"
     );
+    Proxied {
+        browser,
+        inbound,
+        owner,
+        owner_mesh,
+        relay,
+        relay_mesh,
+        handshake,
+        session,
+    }
+}
 
+/// 代理会话完成握手后，owner 在 plugin drain 中回收全部 attachment 并回告接入节点。
+async fn drained_session(
+    recovery: bool,
+) -> (
+    Arc<Browser>,
+    mpsc::UnboundedSender<Message>,
+    Arc<ScriptedMesh>,
+    tokio::task::JoinHandle<()>,
+) {
+    let Proxied {
+        browser,
+        inbound,
+        owner,
+        owner_mesh,
+        relay,
+        relay_mesh,
+        session,
+        ..
+    } = proxied_session(recovery).await;
     owner.attachments().reap_all();
     let detach = owner_mesh
         .take_tells()
@@ -113,6 +149,35 @@ async fn a_drained_owner_leaves_the_proxied_socket_open_and_answers_with_unavail
         .await
         .expect("the session ends after answering")
         .unwrap();
+}
+
+/// 接入节点整条丢掉一条回推后，即使 owner 不再推送，浏览器也立即收到 realtime-lagged。
+#[tokio::test]
+async fn a_push_dropped_at_the_relay_is_followed_by_lagged_without_another_push() {
+    let proxied = proxied_session(true).await;
+    let header = LcHeader {
+        channel: proxied.handshake.channel,
+        ..LcHeader::from_viewer(proxied.handshake.epoch, LcOp::Message, &Viewer::anonymous())
+    };
+    let oversized = json!({
+        "$kxed": "chunk", "id": "dropped", "index": 0,
+        "total": kxed_livecell::MAX_BROWSER_RESPONSE_CHUNKS + 1, "data": "",
+    });
+    proxied
+        .relay
+        .clone()
+        .on_socket_tell(MeshInbound::new(
+            Some(OWNER),
+            header.encode().unwrap(),
+            Bytes::from(oversized.to_string()),
+        ))
+        .unwrap();
+    let lagged = proxied.browser.frame(1).await;
+    assert_eq!(
+        lagged["effects"][0]["name"], "livecell:realtime-lagged",
+        "{lagged}"
+    );
+    proxied.session.abort();
 }
 
 /// recovery 关闭：按合同断开连接，由浏览器重连，不推重挂信号。

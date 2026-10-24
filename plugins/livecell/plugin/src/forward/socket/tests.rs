@@ -1,6 +1,7 @@
 use super::super::attach::{CurrentPage, PumpDeps};
 use super::super::{ForwardFailure, LcHeader, LcOp, LcReply, LivecellForward};
 use super::push_pump;
+use crate::mesh::scripted::ScriptedMesh;
 use crate::mesh::{LivecellMesh, LocalLivecellMesh, MeshAskError, MeshInbound, OwnerId};
 use crate::metrics::LivecellMetrics;
 use bytes::Bytes;
@@ -130,9 +131,15 @@ async fn a_forwarded_remount_is_counted_on_the_owner() {
     );
 }
 
-/// 回推 tell 被拒时整条推送丢失，浏览器收不到新状态：必须留下按原因区分的计数。
-#[tokio::test]
-async fn a_push_the_mesh_rejects_is_counted_as_dropped() {
+/// 已附着在 `/room`（订阅 `room`）上的代理连接的推送泵，回推经 `mesh`、配额为 `budget`。
+async fn room_pump(
+    mesh: Arc<dyn LivecellMesh>,
+    budget: Arc<Semaphore>,
+) -> (
+    Arc<LivecellRuntime>,
+    Arc<LivecellMetrics>,
+    tokio::task::JoinHandle<()>,
+) {
     let runtime = Arc::new(LivecellRuntime::default());
     runtime.page("/room", || Room).unwrap();
     let viewer = Viewer::anonymous();
@@ -149,7 +156,6 @@ async fn a_push_the_mesh_rejects_is_counted_as_dropped() {
         panic!("the live page attaches");
     };
     let metrics = Arc::new(LivecellMetrics::new());
-    let mesh: Arc<dyn LivecellMesh> = Arc::new(LocalLivecellMesh::new());
     let pump = tokio::spawn(push_pump(PumpDeps {
         runtime: runtime.clone(),
         mesh,
@@ -158,26 +164,61 @@ async fn a_push_the_mesh_rejects_is_counted_as_dropped() {
         channel: 1,
         session: connected.session.clone(),
         current_page: Arc::new(CurrentPage::new(connected.page.clone())),
-        viewer: viewer.clone(),
+        viewer,
         receiver: connected.receiver,
-        budget: Arc::new(Semaphore::new(4)),
+        budget,
         metrics: metrics.clone(),
     }));
+    (runtime, metrics, pump)
+}
+
+async fn ping(runtime: &LivecellRuntime) {
     let effect = Effect::Event {
         name: "ping".to_string(),
         payload: serde_json::json!({}),
     };
     runtime.broadcast("room", effect).await.unwrap();
-    let series = "kxed_livecell_push_drop_total{reason=\"tell\"}";
+}
+
+async fn until(what: &str, mut done: impl FnMut() -> bool) {
     let deadline = tokio::time::Instant::now() + kxed_core::testing::EVENT_LIMIT;
-    while sample(&metrics.render(), series) != Some(1) {
-        assert!(
-            tokio::time::Instant::now() < deadline,
-            "{}",
-            metrics.render()
-        );
+    while !done() {
+        assert!(tokio::time::Instant::now() < deadline, "{what}");
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
+}
+
+/// 回推 tell 被拒时整条推送丢失，浏览器收不到新状态：必须留下按原因区分的计数。
+#[tokio::test]
+async fn a_push_the_mesh_rejects_is_counted_as_dropped() {
+    let mesh: Arc<dyn LivecellMesh> = Arc::new(LocalLivecellMesh::new());
+    let (runtime, metrics, pump) = room_pump(mesh, Arc::new(Semaphore::new(4))).await;
+    ping(&runtime).await;
+    let series = "kxed_livecell_push_drop_total{reason=\"tell\"}";
+    until(series, || sample(&metrics.render(), series) == Some(1)).await;
+    pump.abort();
+}
+
+/// 丢掉的推送之后不再有推送时，浏览器也要在有限时间内收到 lagged，否则它不知道错过了状态。
+#[tokio::test]
+async fn a_forward_push_dropped_for_budget_is_followed_by_lagged_without_another_push() {
+    let mesh = ScriptedMesh::new(OwnerId::new(2), vec![OwnerId::new(1), OwnerId::new(2)]);
+    let budget = Arc::new(Semaphore::new(0));
+    let (runtime, metrics, pump) = room_pump(mesh.clone(), budget.clone()).await;
+    ping(&runtime).await;
+    let series = "kxed_livecell_push_drop_total{reason=\"budget\"}";
+    until(series, || sample(&metrics.render(), series) == Some(1)).await;
+    assert!(mesh.take_tells().is_empty());
+
+    budget.add_permits(1);
+    let mut told = Vec::new();
+    until("no realtime-lagged frame was told", || {
+        told.extend(mesh.take_tells());
+        told.iter().any(|(_, _, payload)| {
+            String::from_utf8_lossy(payload).contains("livecell:realtime-lagged")
+        })
+    })
+    .await;
     pump.abort();
 }
 
