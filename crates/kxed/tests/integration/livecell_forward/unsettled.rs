@@ -20,6 +20,7 @@ use std::time::Duration;
 #[derive(Default)]
 struct SilentOwner {
     asks: AtomicUsize,
+    queries: AtomicUsize,
 }
 
 impl MailboxHandler for SilentOwner {
@@ -50,9 +51,13 @@ impl MailboxHandler for SilentOwner {
 
     fn on_ask_parts(
         &self,
-        _parts: EnvelopeParts,
+        parts: EnvelopeParts,
     ) -> Pin<Box<dyn Future<Output = Result<ReplyParts, AskHandlerError>> + Send>> {
         self.asks.fetch_add(1, Ordering::SeqCst);
+        let payload = String::from_utf8_lossy(parts.envelope().payload.as_ref());
+        if payload.contains(r#""kind":"query""#) {
+            self.queries.fetch_add(1, Ordering::SeqCst);
+        }
         Box::pin(std::future::pending::<Result<ReplyParts, AskHandlerError>>())
     }
 }
@@ -94,21 +99,24 @@ async fn an_unanswered_write_is_outcome_unknown_while_an_unanswered_query_stays_
         unknown.headers
     );
 
-    let asked = owner.asks.load(Ordering::SeqCst);
+    // 负载下 placement 可能短暂 Unsettled，query 不出本机也回 503；ask 也可能晚于本端超时才到 owner。
+    // 每次都必须是可重试的 503，直到 owner 见到一条 query，才证明转发出去的 query 同样可重试。
     let query_body =
         event_body(&foreign, "conn", "csrf", 3).replace(r#""kind":"event""#, r#""kind":"query""#);
-    let query = post_message(running.http, &query_body).await;
-    assert_eq!(query.status, 503, "{}", query.body);
-    assert!(
-        query.headers.contains("retry-after: 1"),
-        "{}",
-        query.headers
-    );
-    assert_eq!(
-        owner.asks.load(Ordering::SeqCst),
-        asked + 1,
-        "query reached the owner"
-    );
+    while owner.queries.load(Ordering::SeqCst) == 0 {
+        let query = post_message(running.http, &query_body).await;
+        assert_eq!(query.status, 503, "{}", query.body);
+        assert!(
+            query.headers.contains("retry-after: 1"),
+            "{}",
+            query.headers
+        );
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "query never reached the owner"
+        );
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
 
     let metrics = get_metrics(running.http).await;
     assert!(

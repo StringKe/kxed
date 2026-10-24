@@ -118,9 +118,10 @@ async fn a_websocket_connect_to_a_swept_page_answers_page_gone() {
 async fn an_idle_local_websocket_keeps_its_page_past_both_ttls() {
     let drops = Arc::new(AtomicUsize::new(0));
     let component_drops = drops.clone();
+    // keepalive 每 ttl/3 刷新一次，进程被调度挂起超过 2/3 ttl 时健康连接也会被回收：ttl 取 1s，让并发负载下的调度停顿远小于这个余量。
     let plugin = LivecellPlugin::with_limits(LivecellLimits {
-        resume_idle_timeout: Duration::from_millis(80),
-        connection_idle_timeout: Duration::from_millis(80),
+        resume_idle_timeout: Duration::from_secs(1),
+        connection_idle_timeout: Duration::from_secs(1),
         sweep_interval: Duration::from_millis(20),
         ..LivecellLimits::default()
     })
@@ -148,8 +149,30 @@ async fn an_idle_local_websocket_keeps_its_page_past_both_ttls() {
         .expect("connect ack")
         .expect("ack frame");
 
-    // 远超 resume_idle_timeout 与 connection_idle_timeout 的空闲：连接一直开着，什么都不发。
-    tokio::time::sleep(Duration::from_millis(600)).await;
+    // 见证页连过 WebSocket 后断开，与空闲页同一份 ttl：它被 sweep 回收即证明空闲已越过两个 ttl，不靠本机 sleep 估算。
+    let witness = Mounted::parse(&get(running.http, "/idle").await);
+    let (mut witness_socket, _) =
+        tokio_tungstenite::connect_async(format!("ws://{}/_livecell", running.http))
+            .await
+            .expect("witness WebSocket upgrade");
+    send(
+        &mut witness_socket,
+        &frame(&witness, "connect", "connect-1"),
+    )
+    .await;
+    witness_socket
+        .next()
+        .await
+        .expect("witness connect ack")
+        .expect("witness ack frame");
+    witness_socket.close(None).await.unwrap();
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
+        while drops.load(Ordering::Acquire) == 0 {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .expect("the disconnected witness page is swept");
 
     send(&mut socket, &frame(&mounted, "event", "e-1")).await;
     let reply = socket.next().await.expect("reply").expect("reply frame");
@@ -158,8 +181,8 @@ async fn an_idle_local_websocket_keeps_its_page_past_both_ttls() {
     assert_eq!(reply["page"], mounted.page, "{reply}");
     assert_eq!(
         drops.load(Ordering::Acquire),
-        0,
-        "an open socket proves the page is still reachable"
+        1,
+        "only the witness is swept: an open socket proves the page is still reachable"
     );
     socket.close(None).await.unwrap();
     running.shutdown().await.unwrap();

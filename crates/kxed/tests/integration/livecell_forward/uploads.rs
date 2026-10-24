@@ -138,10 +138,10 @@ async fn a_non_200_upload_commit_verdict_reaches_the_client() {
     assert_eq!(calls.lock().unwrap().len(), 1, "handler runs exactly once");
     assert_eq!(handler.count("UploadCommit"), 1);
     // 浏览器没拿到 200，共享存储里的这份文件没有任何引用方，必须交回 handler 删除。
+    // cleanup 先发 release 再交回删除：见到删除即可判定提交的这次有没有 release。
     eventually(|| *discarded.lock().unwrap() == vec!["shared/object".to_string()]).await;
-    assert_eq!(
-        handler.count("UploadRelease"),
-        0,
+    assert!(
+        !last_ticket_released(&handler),
         "commit already took the ticket"
     );
     running.shutdown().await.unwrap();
@@ -180,8 +180,24 @@ async fn a_failed_foreign_upload_releases_the_owner_ticket() {
     };
     assert_eq!(response.status, 422, "{}", response.body);
     assert_eq!(handler.count("UploadCommit"), 0);
-    eventually(|| handler.count("UploadRelease") == 1).await;
+    eventually(|| last_ticket_released(&handler)).await;
     running.shutdown().await.unwrap();
+}
+
+/// 收敛前回 503 的尝试可能已在 owner 上签过票据并按各自的 nonce 归还；
+/// 只看最后一次尝试（拿到终局结论的那次）的 nonce 有没有被 release。
+fn last_ticket_released(owner: &ScriptedOwner) -> bool {
+    let nonce = |payload: &bytes::Bytes| {
+        serde_json::from_slice::<serde_json::Value>(payload).unwrap()["nonce"].clone()
+    };
+    let seen = owner.seen.lock().unwrap();
+    let (_, auth) = seen
+        .iter()
+        .rev()
+        .find(|(op, _)| *op == "UploadAuth")
+        .expect("the upload was authorized");
+    seen.iter()
+        .any(|(op, payload)| *op == "UploadRelease" && nonce(payload) == nonce(auth))
 }
 
 async fn eventually(mut condition: impl FnMut() -> bool) {

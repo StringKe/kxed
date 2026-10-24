@@ -30,15 +30,7 @@ pub(crate) async fn request(addr: SocketAddr, request: &str) -> Response {
     stream.read_to_end(&mut response).await.unwrap();
     let response = String::from_utf8(response).unwrap();
     let (headers, body) = response.split_once("\r\n\r\n").unwrap();
-    let status = headers
-        .lines()
-        .next()
-        .unwrap()
-        .split_whitespace()
-        .nth(1)
-        .unwrap()
-        .parse()
-        .unwrap();
+    let status = headers.split_whitespace().nth(1).unwrap().parse().unwrap();
     Response {
         status,
         headers: headers.to_ascii_lowercase(),
@@ -124,7 +116,7 @@ pub(crate) fn config_with(overrides: &[(&str, serde_json::Value)]) -> ConfigLoad
 
 /// 脚本化 owner：按 op 记录收到的请求并返回罐头 LcReply。`script` 允许用例覆盖单个 op 的回复元数据与 body，用来断言接入节点对 owner 结论的处置。
 pub(crate) struct ScriptedOwner {
-    pub(crate) seen: Mutex<Vec<&'static str>>,
+    pub(crate) seen: Mutex<Vec<(&'static str, Bytes)>>,
     pub(crate) script: Mutex<Vec<(&'static str, String, String)>>,
 }
 
@@ -154,7 +146,7 @@ impl ScriptedOwner {
             .lock()
             .unwrap()
             .iter()
-            .filter(|seen| **seen == op)
+            .filter(|(seen, _)| *seen == op)
             .count()
     }
 
@@ -214,7 +206,10 @@ impl MailboxHandler for ScriptedOwner {
         } else {
             "Other"
         };
-        self.seen.lock().unwrap().push(op);
+        self.seen
+            .lock()
+            .unwrap()
+            .push((op, parts.envelope().payload.clone()));
         if let Some((metadata, body)) = self.scripted(op) {
             return Box::pin(async move {
                 ReplyParts::segmented(Bytes::from(metadata), Bytes::from(body))

@@ -226,13 +226,17 @@ async fn a_relayed_notification_lands_on_the_recipients_local_pages() {
     .expect("relay tell accepted");
 
     assert!(notification_html(&mut page).await.contains("peer-hello"));
-    let metrics = http(running.http, "GET", "/metrics", None).await.body;
-    assert!(
-        metric_value(
-            &metrics,
-            "kxed_livecell_relay_total{target=\"notify\",outcome=\"delivered\"}"
-        ) >= Some(1)
-    );
+    // 推送在 notify_relayed 内发出，delivered 在它返回后才记：见到推送后轮询计数，不在同一刻读。
+    let deadline = tokio::time::Instant::now() + kxed_core::testing::EVENT_LIMIT;
+    loop {
+        let metrics = http(running.http, "GET", "/metrics", None).await.body;
+        let delivered = "kxed_livecell_relay_total{target=\"notify\",outcome=\"delivered\"}";
+        if metric_value(&metrics, delivered) >= Some(1) {
+            break;
+        }
+        assert!(tokio::time::Instant::now() < deadline, "{metrics}");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
     assert!(
         !handler.tell_ops().iter().any(|op| op == "Relay"),
         "a relayed notification is not fanned out again: {:?}",
