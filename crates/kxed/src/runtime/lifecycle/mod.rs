@@ -128,9 +128,10 @@ impl Runtime {
             .await;
         match http {
             HttpConnectionDrain::Settled => {}
-            HttpConnectionDrain::Cancelled(connections) => self.task_failed(format!(
-                "HTTP connection drain slice elapsed; cancelled {connections} open connection(s)"
-            )),
+            HttpConnectionDrain::Cancelled {
+                connections,
+                after_response,
+            } => self.task_failed(http_drain_cancelled(connections, after_response)),
             HttpConnectionDrain::Expired => {
                 self.task_failed("HTTP connection drain exceeded the shutdown deadline".into());
                 expired = true;
@@ -170,4 +171,18 @@ impl Runtime {
         self.http_operations_slots.close();
         drop(self.close_child_tasks());
     }
+}
+
+fn http_drain_cancelled(connections: usize, after_response: usize) -> String {
+    let mut cancelled = Vec::new();
+    if connections > 0 {
+        cancelled.push(format!("{connections} open connection(s)"));
+    }
+    if after_response > 0 {
+        cancelled.push(format!("{after_response} after_response task(s)"));
+    }
+    format!(
+        "HTTP connection drain slice elapsed; cancelled {}",
+        cancelled.join(" and ")
+    )
 }

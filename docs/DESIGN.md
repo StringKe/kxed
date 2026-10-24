@@ -1268,7 +1268,7 @@ signal 和 `Running::shutdown()` 进入同一个 PluginManager async 路径。Pl
    | 条件 | 行为 | 指标或日志 |
    |---|---|---|
    | HTTP accept 循环退出 | listener 立即释放，已建 HTTP 连接进入独立的 connection drain：只在同一切片内等待 tracker 排空 | - |
-   | HTTP connection drain 切片到期 | 取消 token 并在全局绝对 deadline 内等到取消完成 | `HTTP connection drain slice elapsed; cancelled N open connection(s)` |
+   | HTTP connection drain 切片到期 | 取消 token 并在全局绝对 deadline 内等到取消完成；仍在执行的 `ctx.after_response` 任务一同取消，与连接分开计数，计数为 0 的一项不写 | `HTTP connection drain slice elapsed; cancelled N open connection(s) and M after_response task(s)` |
    | HTTP 取消收敛也越过全局 deadline | 同时 abort 其余 Runtime task | `HTTP connection drain exceeded the shutdown deadline` |
    | HTTP permit | 随 response body 保留，连接 future 释放时一并归还 | - |
    | WS/TCP writer | 1 秒 per-connection deadline 与统一绝对 deadline 取更早者，deadline 前 registry、计数和 slot 不提前释放 | - |

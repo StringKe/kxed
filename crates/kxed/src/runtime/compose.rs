@@ -112,6 +112,7 @@ pub(crate) fn compose_runtime(parts: RuntimeComponents, settings: RuntimeSetting
         events: parts.events,
         http_connections: tokio_util::task::TaskTracker::new(),
         http_lingers: tokio_util::task::TaskTracker::new(),
+        http_after_response: tokio_util::task::TaskTracker::new(),
         http_connection_cancel: tokio_util::sync::CancellationToken::new(),
         shutdown_tx,
         #[cfg(test)]

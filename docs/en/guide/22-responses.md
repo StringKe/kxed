@@ -108,7 +108,7 @@ The closure receives a new `ctx` with the same request id, signed-in identity an
 
 When the response is a 5xx, or the handler timed out or panicked, the registered futures are dropped without running; a 4xx runs them as usual. A request may register at most 16; the 17th returns 500 `http_after_response_exceeded`. Only an HTTP handler can register: contexts in Tasks, Cron, Event subscribers and WebSocket connections, and calls made after the response was produced, return 500 `http_after_response_unsupported`.
 
-At shutdown the HTTP drain waits for these futures, and cancels them together with the connections when the graceful window ends. A crash or a forced kill loses them, and they are never retried. Work that must not be lost, needs retries or should run in another process is a Task: `ctx.submit(task).await?`, see [Background tasks](04-tasks.md).
+At shutdown the HTTP drain waits for these futures, and cancels them together with the connections when the graceful window ends; the shutdown error counts them apart from the connections: `cancelled 1 after_response task(s)`. A crash or a forced kill loses them, and they are never retried. Work that must not be lost, needs retries or should run in another process is a Task: `ctx.submit(task).await?`, see [Background tasks](04-tasks.md).
 
 ## Reference
 

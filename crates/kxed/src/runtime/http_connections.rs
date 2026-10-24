@@ -130,8 +130,11 @@ impl HttpConnectionLimit {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum HttpConnectionDrain {
     Settled,
-    /// HTTP 窗口内未收敛，取消时仍在的连接数；全局 deadline 未受影响。
-    Cancelled(usize),
+    /// HTTP 窗口内未收敛，取消时仍在的连接数与 `after_response` 任务数；全局 deadline 未受影响。
+    Cancelled {
+        connections: usize,
+        after_response: usize,
+    },
     /// 取消后的收敛也越过了全局 deadline，其余任务已被 abort。
     Expired,
 }
@@ -168,6 +171,7 @@ impl Runtime {
     ) -> HttpConnectionDrain {
         self.http_connections.close();
         self.http_lingers.close();
+        self.http_after_response.close();
         let window = window.min(deadline);
         if tokio::time::timeout_at(window.into(), self.settled_http_sockets())
             .await
@@ -176,16 +180,20 @@ impl Runtime {
             return HttpConnectionDrain::Settled;
         }
         // 响应已送达的 lingering close 到点直接关闭，不算切片到期；超时判定与计数之间自然结束的连接同理。
-        let cancelled = self.http_connections.len();
+        let connections = self.http_connections.len();
+        let after_response = self.http_after_response.len();
         self.cancel_http_connections();
         // 取消只是让连接 future 在下一个 await 点返回，不等于此刻 socket 与 permit 已经归还。
         if tokio::time::timeout_at(deadline.into(), self.settled_http_sockets())
             .await
             .is_ok()
         {
-            return match cancelled {
-                0 => HttpConnectionDrain::Settled,
-                cancelled => HttpConnectionDrain::Cancelled(cancelled),
+            return match (connections, after_response) {
+                (0, 0) => HttpConnectionDrain::Settled,
+                _ => HttpConnectionDrain::Cancelled {
+                    connections,
+                    after_response,
+                },
             };
         }
         on_cancel();
@@ -201,7 +209,11 @@ impl Runtime {
     }
 
     async fn settled_http_sockets(&self) {
-        tokio::join!(self.http_connections.wait(), self.http_lingers.wait());
+        tokio::join!(
+            self.http_connections.wait(),
+            self.http_lingers.wait(),
+            self.http_after_response.wait()
+        );
     }
 
     /// 取消等价于在同一个 await 点 drop 连接 future：socket 关闭，handler 与 body 一起释放。

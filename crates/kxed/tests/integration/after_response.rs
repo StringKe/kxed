@@ -287,7 +287,7 @@ async fn after_response_work_is_awaited_by_the_http_drain() {
     assert_eq!(seen_at_shutdown.load(Ordering::Acquire), 1);
 }
 
-/// 不结束的任务让 HTTP drain 等到切片到期再取消，停机把它报告为被取消的连接；没计入 drain 的任务不会出现在这里。
+/// 不结束的任务让 HTTP drain 等到切片到期再取消，停机把它与连接分开计数；响应已送达的连接不算被取消。
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn after_response_work_still_running_at_the_drain_deadline_is_cancelled() {
     let probe = Probe::default();
@@ -306,9 +306,10 @@ async fn after_response_work_still_running_at_the_drain_deadline_is_cancelled() 
 
     assert_eq!(answered.0, 200);
     assert!(
-        error.contains("HTTP connection drain slice elapsed; cancelled 1 open connection(s)"),
+        error.contains("HTTP connection drain slice elapsed; cancelled 1 after_response task(s)"),
         "{error}"
     );
+    assert!(!error.contains("open connection"), "{error}");
     assert!(probe.dropped.load(Ordering::Acquire));
     assert_eq!(probe.ran(), 0);
 }

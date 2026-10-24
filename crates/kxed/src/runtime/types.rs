@@ -285,6 +285,8 @@ pub(crate) struct Runtime {
     pub(crate) events: Arc<EventService>,
     pub(crate) http_connections: tokio_util::task::TaskTracker,
     pub(crate) http_lingers: tokio_util::task::TaskTracker,
+    /// `ctx.after_response` 登记的任务：与连接同一个 HTTP drain 切片，停机错误里分开计数。
+    pub(crate) http_after_response: tokio_util::task::TaskTracker,
     pub(crate) http_connection_cancel: tokio_util::sync::CancellationToken,
     pub(crate) shutdown_tx: watch::Sender<bool>,
     #[cfg(test)]

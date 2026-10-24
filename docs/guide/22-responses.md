@@ -108,7 +108,7 @@ handler 仍然每次执行并序列化，304 省的是传输与客户端解析�
 
 响应是 5xx、handler 超时或 panic 时，登记的 future 被丢弃，不执行；4xx 照常执行。每个请求至多登记 16 个，第 17 个返回 500 `http_after_response_exceeded`。只有 HTTP handler 能登记：Task、Cron、Event 订阅与 WebSocket 连接上的上下文，以及响应已经产生之后的调用，返回 500 `http_after_response_unsupported`。
 
-停机时 HTTP drain 等这些 future 跑完，graceful 窗口到期时与连接一起取消。进程崩溃或被强杀时它们直接丢失，也没有重试。要求不丢、要重试或要换个进程执行的工作提交 Task：`ctx.submit(task).await?`，见 [后台任务](04-tasks.md)。
+停机时 HTTP drain 等这些 future 跑完，graceful 窗口到期时与连接一起取消，停机错误单独写出被取消的个数：`cancelled 1 after_response task(s)`。进程崩溃或被强杀时它们直接丢失，也没有重试。要求不丢、要重试或要换个进程执行的工作提交 Task：`ctx.submit(task).await?`，见 [后台任务](04-tasks.md)。
 
 ## 参考
 

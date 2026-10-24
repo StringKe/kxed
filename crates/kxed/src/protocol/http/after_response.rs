@@ -67,7 +67,7 @@ impl Deferred {
         })
     }
 
-    /// 计入 HTTP 连接的 tracker：drain 在 graceful 窗口内等它结束，窗口到期与连接一起取消。
+    /// HTTP drain 在 graceful 窗口内等它结束，窗口到期与连接一起取消。
     fn spawn(self) {
         if tokio::runtime::Handle::try_current().is_err() {
             return;
@@ -76,7 +76,7 @@ impl Deferred {
         if cancel.is_cancelled() {
             return;
         }
-        let tracker = self.runtime.http_connections.clone();
+        let tracker = self.runtime.http_after_response.clone();
         tracker.spawn(async move {
             tokio::select! {
                 () = cancel.cancelled() => {}
