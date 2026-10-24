@@ -26,6 +26,8 @@ mod remember;
 mod renew;
 #[cfg(feature = "session")]
 mod retirement;
+#[cfg(feature = "storage-sqlite")]
+mod schema;
 #[cfg(feature = "session")]
 mod session;
 #[cfg(feature = "session")]

@@ -64,7 +64,7 @@ async fn database_store(
     actor_id: ActorIdKind,
 ) -> PluginResult<SharedAuthStore> {
     let database = ctx.require_state::<sea_orm::DatabaseConnection>()?;
-    crate::SqlAuthStore::migrate(&database, actor_id)
+    crate::SqlAuthStore::migrate_explained(&database, actor_id)
         .await
         .map_err(|error| PluginError::context("authentication table migration", error))?;
     let store = crate::SqlAuthStore::new((*database).clone(), guard.as_str())

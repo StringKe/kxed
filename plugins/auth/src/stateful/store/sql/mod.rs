@@ -66,6 +66,16 @@ impl SqlAuthStore {
         database: &DatabaseConnection,
         kind: ActorIdKind,
     ) -> Result<(), AuthError> {
+        schema::migrate(database, kind)
+            .await
+            .map_err(schema::MigrateError::into_auth)
+    }
+
+    /// 同 `migrate`，结构不符时错误文本点名表与列，供启动失败信息使用。
+    pub(crate) async fn migrate_explained(
+        database: &DatabaseConnection,
+        kind: ActorIdKind,
+    ) -> Result<(), schema::MigrateError> {
         schema::migrate(database, kind).await
     }
 

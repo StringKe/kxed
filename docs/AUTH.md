@@ -354,6 +354,8 @@ Policy 收到的 target 就是传给 `impersonate` 的 `target`，带不带安�
 
 `with_database` 在 start 里依次执行 `SqlAuthStore::migrate` 与 `SqlAuthStore::new`；自己管理连接或 namespace 时直接调用这两个函数，再交给 `with_store`。`SqlAuthStore::migrate(&database, actor_id)` 幂等创建 `kxed_auth_subjects` 与 `kxed_auth_records`：结构完整时只读目录、不执行 DDL，缺结构时 PostgreSQL 在带 5s `lock_timeout` 的事务里建，写事务持锁超过上限时启动失败而不是排队。`actor_id` 取 `AuditConfig::actor_id_kind()`，决定审计列的 id 类型。`SqlAuthStore::new(database, namespace).await` 使用已迁移的连接，namespace 为 1..=64 bytes 的字母、数字、`.`、`_`、`-`。SeaORM 对 TiDB 也报告 MySQL 后端，`migrate` 与 `new` 在 MySQL 协议连接上查询一次 `VERSION()` 区分二者：TiDB 的审计时刻列默认值用 `CURRENT_TIMESTAMP(6)`，写入按 SQLx 设定的 UTC 会话时区取值；查询失败时 `new` 返回 `AuthError::Unavailable`。SQL 条件总是包含 namespace。数据库连接由调用方管理，AuthPlugin 不关闭共享连接。
 
+表已存在但缺本版本的列时（例如 `idle_secs` 还是改名前的旧名），`migrate` 不在旧表上补列，按 `store_corrupt` 返回 `AuthError::Unavailable`，日志点名表、缺的列和仍在的旧列。`with_database` 因此启动失败，失败信息带同一说明；处理方法是停掉全部进程、删除该表再启动，见 [duration-suffixes](UPGRADING.md#duration-suffixes)。
+
 `kxed_auth_accounts`、`kxed_auth_sessions` 两张表与 `kxt1_` token 不再读取。换用这两张新表后，原有 token 与 cookie 登录全部失效，旧表可以删除。
 
 SQL 的账户行按 subject 摘要索引。签发、设备替换、容量判断、换租户替换和撤销在同一账户行锁下执行，防止跨实例超额签发或部分替换。后台清理先按摘要顺序锁住本批记录所属的账户行再删除，与登录保持相同的加锁顺序。`expires_at` 列保存绝对到期与闲置到期中较早者，写入和续期时维护，清理沿 `(namespace, expires_at)` 索引范围扫描，不遍历仍有效的记录；绝对到期以记录 body 为准。MySQL 与 TiDB 写事务使用 READ COMMITTED：MySQL 下不同 subject 的并发登录不会因间隙锁互相死锁，TiDB 下锁住账户行后的容量计数读到已提交的最新写入。SQL 路径只使用 `FOR UPDATE` 行锁，不使用共享锁、只读事务或 `SKIP LOCKED`；SQLite 写事务以 IMMEDIATE 开始。账户行保留作为串行化依据；账户永久删除且所有访问停止后，应用可以在自己的删除事务中清理相应锚点。存储自定义实现必须保持相同原子性。
