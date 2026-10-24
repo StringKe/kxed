@@ -22,7 +22,8 @@ pub use dispatch::{
     DispatchRegistration, DispatchRemoteError, DispatchRoute, DISPATCH_KIND,
 };
 pub use dispatch_exact::{
-    DispatchProbe, EncodedLocal, ExactLocal, SelectEncoded, SelectExact, WireExact,
+    DispatchProbe, EncodedLocal, ExactLocal, ReplyChecked, ReplyProbe, ReplyRejected,
+    ReplyUnchecked, ReplyWire, SelectEncoded, SelectExact, WireExact,
 };
 pub(crate) use dispatch_load::DispatchLoad;
 pub use dispatch_local::dispatch_local_until;

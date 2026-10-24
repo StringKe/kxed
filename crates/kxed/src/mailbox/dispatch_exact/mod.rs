@@ -257,5 +257,9 @@ impl ExactLocal {
     }
 }
 
+mod reply_path;
+
+pub use reply_path::{ReplyChecked, ReplyProbe, ReplyRejected, ReplyUnchecked, ReplyWire};
+
 #[cfg(test)]
 mod tests;

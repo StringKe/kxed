@@ -8,7 +8,7 @@ use crate::support::wire::{declaration_source, default_name};
 use attrs::{name_instrument_span, parse_attr, split_attrs};
 use proc_macro::TokenStream;
 use quote::{format_ident, quote};
-use reply::{reply_guard, reply_paths};
+use reply::reply_guard;
 use signature::classify;
 use syn::ext::IdentExt;
 use syn::{parse_macro_input, FnArg, ItemFn, Pat};
@@ -50,7 +50,6 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> TokenStream {
     let bare = name.unraw();
     let local_name = format_ident!("__kxed_local_{bare}");
     let reg_fn = format_ident!("__kxed_dispatch_{bare}");
-    let reply_module = format_ident!("__kxed_reply_{bare}");
     let upper = bare.to_string().to_uppercase();
     let key_const = format_ident!("__KXED_DISPATCH_KEY_{upper}");
     let version_const = format_ident!("__KXED_DISPATCH_VERSION_{upper}");
@@ -84,12 +83,11 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> TokenStream {
         }
     }
     let reply_guard = reply_guard(private, signature.reply);
-    let reply_paths = reply_paths(private, &reply_module);
     let reply_ty = signature.reply;
     let select_path = quote! {
         #[allow(unused_imports)]
-        use #reply_module::{Checked as _, Unchecked as _};
-        let __kxed_path = (&#reply_module::Probe::<#reply_ty>(::core::marker::PhantomData)).path();
+        use #private::{ReplyChecked as _, ReplyUnchecked as _};
+        let __kxed_path = (&#private::ReplyProbe::<#reply_ty>::new()).path();
     };
     let caller = &signature.ctx;
     let arg_names: Vec<&syn::Ident> = signature.wire.iter().map(|(ident, _)| ident).collect();
@@ -132,7 +130,6 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> TokenStream {
         const #identity_const: &'static str = #identity;
         const #shape_const: u64 = #shape;
         #reply_guard
-        #reply_paths
         #local_fn
         fn #reg_fn(__kxed_app: #private::AppCtx, bytes: #private::Bytes) -> #private::DispatchFuture {
             #select_path

@@ -305,8 +305,8 @@ pub mod __private {
         dispatch_remote_until_detailed, dispatch_reply_bytes, dispatch_request,
         dispatch_request_bytes, dispatch_route, DispatchCall, DispatchError, DispatchFuture,
         DispatchProbe, DispatchRegistration, DispatchRemoteError, DispatchReply, DispatchRequest,
-        DispatchRoute, EncodedLocal, ExactLocal, SelectEncoded, SelectExact, WireExact,
-        DISPATCH_KIND,
+        DispatchRoute, EncodedLocal, ExactLocal, ReplyChecked, ReplyProbe, ReplyRejected,
+        ReplyUnchecked, ReplyWire, SelectEncoded, SelectExact, WireExact, DISPATCH_KIND,
     };
     pub use crate::serialization::postcard_bytes_prefixed;
     pub use bytes::Bytes;
