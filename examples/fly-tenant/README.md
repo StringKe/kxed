@@ -96,9 +96,10 @@ target/debug/kxed-example-fly-tenant fly user disable bob
 
 侧栏另有「成员」与「用户」两项。业务租户的角色写在 `src/roles.rs`：`admin` 管成员，`member` 不管，页面上按语言显示 `src/i18n` 目录里的「管理员」「成员」（英文 Administrator、Member）。alice 与 carol 是各自租户的 admin，在「成员」里列出本租户成员、按用户名加入已有账户、从这两个角色里选角色、改角色与移出，租户里最后一个 admin 不会被降级或移出；bob 与 dave 是 member，导航里看不到这一项，直接打开 `/t/acme/members` 得到无权页。「用户」（`/t/ops/users`）只给运维租户 ops 的 operator，也就是 olivia（她只属于 ops，登录后直接进入这个租户）：开户、开通租户并指定它的第一个 admin、按用户名开头搜索、停用与启用、重置密码、重置两步验证与删除，这些操作对账户的全部租户生效，所以 acme 与 globex 的 admin 都看不到它；停用、重置与删除要在弹窗里输入 olivia 自己的密码。`operator` 不在 `src/roles.rs` 的角色里，业务租户的 admin 在成员页授予不了它；写进去或同名时 `config check` 与启动都报错。运维租户不承载业务数据：订单只对 `src/roles.rs` 里的 `admin` 与 `member` 开放，olivia 登录后落在 `/t/ops/orders` 得到无权页，从侧栏进「用户」。谁都不能在这两页停用、重置、移出或降级自己。
 
-根路径 `/` 是另一个 Panel「运维」（`src/ops.rs`），只给当前租户是 ops 的 operator，有两项：
+根路径 `/` 是另一个 Panel「运维」（`src/ops.rs`），只给当前租户是 ops 的 operator，有下面几项：
 
 - 「租户」（`src/tenants.rs`）：全部租户的 ID 与名称，只读。olivia 打开 `/` 看到 acme、globex 与 ops 三行；业务租户的账户打开 `/` 得到 403 无权页，这张列表就在根路径，没有「返回上一级」，结果页的出口是「返回账户页」（en `Return to your account`），整页跳到 `/account/profile`。
+- 「队列」（`/queues`）、「死信」（`/dead-letters`）与「请求记录」（`/requests`）：Fly 内置的 Task 与请求运维页，olivia 登录后从 `/` 的侧栏进入，判定与设置页同一套运维范围，其他人在导航里看不到，直接打开得到 403。请求记录来自 `InspectPlugin`，debug 构建缺省记录，release 构建写 `inspect.enabled = true` 才有这一项。页面合同见 [Fly 的队列页与死信页](../../docs/FLY.md#队列页与死信页) 与 [请求记录页](../../docs/FLY.md#请求记录页)。
 - 「Order settings」（`/settings/orders`）：`src/settings.rs` 的 `OrderSettings` 是一组 `#[derive(SettingsGroup)]` 声明的开票规则，发票号前缀与付款期限天数是必填的文本框与整数框，逾期费率是可以留空的数字框，金额是否含税是开关；没有保存过时显示 `Default` 的值（`INV`、30 天、不收逾期费、含税）。示例自身不开票，开票等业务代码用 `ctx.settings::<OrderSettings>()` 读取这组值。页面是 `SettingsPage<OrderSettings>`，每次打开读取当前值与版本，保存以这个版本为条件：别人在此期间保存过时，提交区上方提示冲突并给出「Reload」，重新加载后在对方的值上修改。权限按 `with_operators` 登记的运维范围判定，保存前重读角色；业务租户的账户在导航里也看得到这一项，打开得到 403 无权页。标题、字段名与说明取 derive 上写的英文，不随页面语言切换。
 
 `SettingsPage` 构造时要应用的 `AppCtx`，账户 plugin 的 `with_panels` 回调拿不到 AppState，所以运维 Panel 不写在回调里，由 `OpsPanel` 在 start 时从 AppState 取账户句柄、连接池与 `LivecellRuntime` 注册；它声明依赖 `FlyDatabaseAccountPlugin` 与 `SettingsPlugin`，启动排在两者之后。

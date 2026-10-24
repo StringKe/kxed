@@ -17,6 +17,7 @@ mod tenants;
 #[cfg(test)]
 mod tests;
 
+use kxed::plugins::inspect::InspectPlugin;
 use kxed::plugins::livecell::fly::account::Operators;
 use kxed::plugins::livecell::fly::Panel;
 use kxed::plugins::livecell::sdui::Brand;
@@ -93,6 +94,7 @@ fn build_app(loader: ConfigLoader) -> kxed::Result<App> {
         )
         .plugin(SettingsPlugin::new())
         .plugin(NotifyPlugin::new())
+        .plugin(InspectPlugin::new())
         .plugin(accounts)
         .plugin(ops::OpsPanel);
     Ok(app)
