@@ -47,14 +47,14 @@ impl Mix {
             4 => accepted(
                 self.relay
                     .search()
-                    .record_change(&*self.db, Item::INDEX, &self.edge_key)
+                    .record_change(&self.db, Item::INDEX, &self.edge_key)
                     .await,
                 "a key of 255 bytes",
             ),
             5 => rejected(
                 self.relay
                     .search()
-                    .record_change(&*self.db, Item::INDEX, &self.long_key)
+                    .record_change(&self.db, Item::INDEX, &self.long_key)
                     .await,
                 "a key of 256 bytes",
             ),
@@ -63,7 +63,7 @@ impl Mix {
                 let recorded = self
                     .relay
                     .search()
-                    .record_change(&*self.db, Item::INDEX, &id.to_string())
+                    .record_change(&self.db, Item::INDEX, &id.to_string())
                     .await;
                 match accepted(recorded, "an oversized change")? {
                     Outcome::Accepted => self.round().await,
