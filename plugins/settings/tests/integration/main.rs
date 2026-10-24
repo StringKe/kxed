@@ -4,6 +4,8 @@
 mod config;
 mod lifecycle;
 #[cfg(feature = "fly")]
+mod navigation;
+#[cfg(feature = "fly")]
 mod page;
 mod shared;
 mod support;

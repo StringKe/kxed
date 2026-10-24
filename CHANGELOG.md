@@ -564,6 +564,7 @@
 
 ### 新增
 
+- `Panel::authorized_page(path, label, factory, authorize)`：与 `page` 相同，另按 viewer 裁剪导航条目，`Ok(false)` 隐藏、`Err` 让导航裁决失败、到期隐藏；`SettingsPage::allows` 交给它后设置页条目只对运维显示，非运维直接打开地址仍是 403。见 [FLY 的 Panel](docs/FLY.md#panel) 与 [settings README 的 Fly 设置页](plugins/settings/README.md#fly-设置页)。
 - Fly 导入页与导入结果页挂进 Panel 外壳：侧栏导航、顶栏与链回所属列表的面包屑；页面按 Livecell 的脚本顺序加载主题脚本、runtime 与 Alpine，配色偏好、账户菜单与侧栏折叠可用，没有 page root 时 runtime 不拦截站内链接。host 经新增的 `TransferRoute::with_head` 交入 `Layout::head_tags()`（新增），单个 head 元素用新增的 `HeadTag::to_html` 渲染。见 [FLY 的导出与导入](docs/FLY.md#导出与导入)。
 - `ResourceContract::empty_heading(page)` 与 `empty_description(page)`：Resource 可以给列表首次使用的空态换上自己的标题与说明，缺省仍用 Fly 通用文案。
 - `ResourceContract::row_links()`：列表每行操作列里的导航链接，与 `Record` 动作和删除共用每行最多平铺 3 个控件的上限，超出的收进 `More`；用户管理页的「以此用户身份」改走它，启用两步验证的用户行不再平铺 4 个控件。见 [FLY 的 Resource 与页面](docs/FLY.md#resource-与页面)。

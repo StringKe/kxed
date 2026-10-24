@@ -6,7 +6,7 @@ Fly 是基于 `kxed-livecell-sdui` 的独立应用层 crate，提供 Panel、Res
 
 ## Panel
 
-`Panel::new(id, base, access)` 接收稳定的 Panel ID、路由前缀和显式的 `Arc<impl PanelAccess>`；`PanelAccess` 的 `allows` 与 `allows_paths` 直接写成 `async fn`。`page(path, label, factory)` 注册有导航入口的页面，`hidden_page(path, factory)` 注册不出现在导航中的页面，`resource(resource)` 收一个实现 `Clone` 的 Resource 实例，按 Resource 契约注册列表、新建、详情和编辑页，每次进入页面克隆一份，持有的连接池这类状态因此应是共享句柄。`register(&runtime)` 完成注册；失败必须中止应用启动。`dashboard(path, factory)` 注册有导航入口的仪表盘页，见[仪表盘](#仪表盘)。
+`Panel::new(id, base, access)` 接收稳定的 Panel ID、路由前缀和显式的 `Arc<impl PanelAccess>`；`PanelAccess` 的 `allows` 与 `allows_paths` 直接写成 `async fn`。`page(path, label, factory)` 注册有导航入口的页面，`authorized_page(path, label, factory, authorize)` 另按 viewer 裁剪这个条目（见下文导航裁剪），`hidden_page(path, factory)` 注册不出现在导航中的页面，`resource(resource)` 收一个实现 `Clone` 的 Resource 实例，按 Resource 契约注册列表、新建、详情和编辑页，每次进入页面克隆一份，持有的连接池这类状态因此应是共享句柄。`register(&runtime)` 完成注册；失败必须中止应用启动。`dashboard(path, factory)` 注册有导航入口的仪表盘页，见[仪表盘](#仪表盘)。
 
 三个有导航入口的注册方式用同一种条目模型 `Label`（`kxed::plugins::livecell::fly::Label`）：名字在每次 mount 时按 page 语言求值，图标可选。`page` 的 `label` 收 `impl IntoLabel`：固定文案 `&str`、`String` 或 `&String`；或者 `Label::new(|page| MESSAGES.text(page, "nav-reports"))`，闭包收 `&Language`，与 `DashboardContract::localized_label(page)` 同形，参数不写类型标注，要图标时接 `.icon(icon)`。`dashboard` 的条目取 `DashboardContract::localized_label(page)` 与 `DashboardContract::icon()`，`resource` 的条目取 `ResourceContract::localized_plural_label(page)` 与 `ResourceContract::icon()`，两个 `icon` 的缺省都是没有图标。名字与图标在三处同名：按 page 语言显示的名字都叫 `localized_*`，`ResourceContract::label()` 只是默认路由与日志用的稳定名字；侧栏图标在契约上与 `Label` 上都叫 `icon`。
 
@@ -14,9 +14,9 @@ Panel 在挂载、事件和只读查询前重新授权。挂载与事件调用�
 
 `allows_paths` 的默认实现经 `authorize_bounded` 调用各路径的 `allows`，同时在途最多 `AUTHORIZE_CONCURRENCY`（8）个；裁决不保序执行，先完成的立即让出名额，一条慢裁决只占自己那一个，结果仍按输入顺序返回。实现可覆盖它，只校验一次会话再用同一个 helper 逐路径裁决，`FlyAccounts` 就这样避免每个导航条目重复读取同一会话记录。
 
-导航裁剪复用 SDUI 的 `Navigation::resolve`：Panel 把 `allows_paths` 接成 `NavigationAccess::allows_all`，把 Resource 列表可见性挂成条目的 `authorize_with`，两者的失败都让 `resolve` 以错误结束。当前页被拒时导航条目一律按拒绝处理，不再求值 Resource 可见性。导航条目的 Resource 列表可见性裁决最多 `NAVIGATION_CONCURRENCY`（8）个在途，同样不保序执行、按条目顺序写回，字段输入触发的每个事件都不会一次发出与导航条目数相同的查询。
+导航裁剪复用 SDUI 的 `Navigation::resolve`：Panel 把 `allows_paths` 接成 `NavigationAccess::allows_all`，把 Resource 列表可见性与 `authorized_page` 的判定挂成条目的 `authorize_with`，两者的失败都让 `resolve` 以错误结束。`authorized_page` 的 `authorize` 收 viewer 的副本、返回 `Result<bool, String>`：`Ok(false)` 隐藏条目，`Err` 是判定本身失败，到期按拒绝隐藏；条目隐藏不替代页面自己的授权，页面仍在 mount 与事件里拒绝不该进来的 viewer，设置页的 `SettingsPage::allows` 就是这样只对运维显示条目、直接打开仍回 403。当前页被拒时导航条目一律按拒绝处理，不再求值 Resource 可见性。导航条目的 Resource 列表可见性裁决最多 `NAVIGATION_CONCURRENCY`（8）个在途，同样不保序执行、按条目顺序写回，字段输入触发的每个事件都不会一次发出与导航条目数相同的查询。
 
-导航裁决分两段计期限，每段缺省 `NAVIGATION_DECISION_TIMEOUT`（3 秒），`Panel::navigation_timeout(Duration)` 按 Panel 覆盖：当前页与导航条目的那一次 `allows_paths` 整批到期时与裁决失败一样按暂时故障处理，mount 回 503、事件以错误结束，不放行；各 Resource 条目的列表可见性从同一批开始计时，到期的条目按拒绝隐藏，其余条目与当前页照常出页。两种到期都写一条 `Fly panel navigation decision timed out` 的 warn，按时间窗口合并，带 `panel`、`path` 与 `timeout_ms`（生效期限）。`Panel::register` 按 runtime 的 `command_timeout` 收紧这些期限：每段导航取设定值与 `command_timeout` 的 15% 中较小的一个，仪表盘一轮取数按 `command_timeout` 的一半收紧（见[仪表盘](#仪表盘)），余下 20% 留给资料、渲染与 mount 判定。Livecell 缺省 `command_timeout`（20 秒）下每段导航正好是 3 秒；应用调小 `command_timeout` 时不必同步改 Fly 的期限，卡住的导航裁决与卡片取数都不会让页面等到命令期限，也不会让页面以 mount 超时结束。
+导航裁决分两段计期限，每段缺省 `NAVIGATION_DECISION_TIMEOUT`（3 秒），`Panel::navigation_timeout(Duration)` 按 Panel 覆盖：当前页与导航条目的那一次 `allows_paths` 整批到期时与裁决失败一样按暂时故障处理，mount 回 503、事件以错误结束，不放行；各 Resource 条目的列表可见性与 `authorized_page` 的判定从同一批开始计时，到期的条目按拒绝隐藏，其余条目与当前页照常出页。两种到期都写一条 `Fly panel navigation decision timed out` 的 warn，按时间窗口合并，带 `panel`、`path` 与 `timeout_ms`（生效期限）。`Panel::register` 按 runtime 的 `command_timeout` 收紧这些期限：每段导航取设定值与 `command_timeout` 的 15% 中较小的一个，仪表盘一轮取数按 `command_timeout` 的一半收紧（见[仪表盘](#仪表盘)），余下 20% 留给资料、渲染与 mount 判定。Livecell 缺省 `command_timeout`（20 秒）下每段导航正好是 3 秒；应用调小 `command_timeout` 时不必同步改 Fly 的期限，卡住的导航裁决与卡片取数都不会让页面等到命令期限，也不会让页面以 mount 超时结束。
 
 | 条件 | 行为 |
 | --- | --- |

@@ -25,6 +25,7 @@ use kxed_livecell_sdui::{
     Brand, ComponentBox, Html, LiveComponent, LiveResult, LivecellRuntime, MountCtx, MountError,
     RenderCtx, Viewer,
 };
+use std::future::Future;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -191,16 +192,63 @@ impl Panel {
 
     /// 注册有导航入口的页面。`label` 收固定文案，或按 page 语言取名字的 `Label::new(|page| ..)`，
     /// 要图标时接 `.icon(icon)`，与 dashboard、resource 的条目同一种模型。
-    pub fn page<C, F>(mut self, path: impl AsRef<str>, label: impl IntoLabel, factory: F) -> Self
+    pub fn page<C, F>(self, path: impl AsRef<str>, label: impl IntoLabel, factory: F) -> Self
+    where
+        C: LiveComponent,
+        F: Fn() -> C + Send + Sync + 'static,
+    {
+        self.navigable_page(path.as_ref(), label, factory, None)
+    }
+
+    /// 与 `page` 相同，另按 viewer 裁剪导航条目：`Ok(false)` 隐藏，`Err` 是裁决本身失败，整次导航裁决失败；到期按拒绝隐藏。
+    /// 条目隐藏不替代页面自己的授权，页面仍要在 mount 与事件里拒绝不该进来的 viewer。
+    pub fn authorized_page<C, F, A, Fut>(
+        self,
+        path: impl AsRef<str>,
+        label: impl IntoLabel,
+        factory: F,
+        authorize: A,
+    ) -> Self
+    where
+        C: LiveComponent,
+        F: Fn() -> C + Send + Sync + 'static,
+        A: Fn(Viewer) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = Result<bool, String>> + Send + 'static,
+    {
+        let entry = routes::join(&self.base, path.as_ref());
+        let (panel, authorize) = (self.shared.id.clone(), Arc::new(authorize));
+        let visible: Visibility = Arc::new(move |viewer, limit| {
+            let (panel, entry, authorize) = (panel.clone(), entry.clone(), authorize.clone());
+            // 与 Resource 条目同一批构造，期限从这一批开始算。
+            let deadline = tokio::time::Instant::now() + limit;
+            Box::pin(async move {
+                let Ok(decision) = tokio::time::timeout_at(deadline, authorize(viewer)).await
+                else {
+                    access::record_decision_timeout(&panel, &entry, limit);
+                    return Ok(false);
+                };
+                decision
+            })
+        });
+        self.navigable_page(path.as_ref(), label, factory, Some(visible))
+    }
+
+    fn navigable_page<C, F>(
+        mut self,
+        path: &str,
+        label: impl IntoLabel,
+        factory: F,
+        visible: Option<Visibility>,
+    ) -> Self
     where
         C: LiveComponent,
         F: Fn() -> C + Send + Sync + 'static,
     {
         self.shared.entries.push(Entry {
-            path: routes::join(&self.base, path.as_ref()),
+            path: routes::join(&self.base, path),
             label: Some(label.into_label()),
             factory: Arc::new(move |_, _| Ok(ComponentBox::new(factory()))),
-            visible: None,
+            visible,
             crumb: None,
         });
         self

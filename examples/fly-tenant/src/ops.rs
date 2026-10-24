@@ -64,6 +64,7 @@ impl Plugin for OpsPanel {
         };
         let settings = SettingsPage::<OrderSettings>::new(app, operators, role_of)
             .map_err(|error| error.to_string())?;
+        let gate = settings.clone();
         // 运维 Panel 挂在根路径，租户目录就是它的列表页；没有上一级，无权账户的出口是账户页。
         let mut panel = Panel::new("ops", "/", accounts.clone())
             .brand(Brand::make(MESSAGES.label("ops-brand")))
@@ -74,9 +75,12 @@ impl Plugin for OpsPanel {
             panel = panel.resource(requests);
         }
         panel
-            .page(ORDER_SETTINGS, OrderSettings::LABEL, move || {
-                settings.clone()
-            })
+            .authorized_page(
+                ORDER_SETTINGS,
+                OrderSettings::LABEL,
+                move || settings.clone(),
+                move |viewer| gate.allows(viewer),
+            )
             .register(&runtime)
             .map_err(|error| error.to_string())?;
         Ok(())

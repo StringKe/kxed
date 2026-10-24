@@ -1,6 +1,7 @@
 //! Panel 合同的共用夹具；各场景的用例按授权撤销、裁决、注册、导航、语言等分文件。
 
 mod account_menu;
+mod authorized_page;
 mod concurrency;
 mod deadlines;
 mod decisions;

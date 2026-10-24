@@ -48,7 +48,19 @@ struct Shared {
     role_of: RoleOf,
 }
 
-/// 设置组 `T` 的编辑页，用 `Panel::page(path, T::LABEL, move || page.clone())` 注册；克隆得到的是一张没有状态的新页。
+impl Shared {
+    async fn is_operator(&self, viewer: &Viewer) -> Result<bool, ResourceError> {
+        let operators = &self.operators;
+        if viewer.tenant() != Some(operators.tenant.as_str()) || viewer.subject().is_none() {
+            return Ok(false);
+        }
+        let role = (self.role_of)(viewer.clone()).await?;
+        Ok(role.is_some_and(|role| operators.roles.contains(&role)))
+    }
+}
+
+/// 设置组 `T` 的编辑页，用 `Panel::authorized_page(path, T::LABEL, move || page.clone(), move |viewer| gate.allows(viewer))` 注册，
+/// `gate` 是同一页的克隆；克隆得到的是一张没有状态的新页。
 pub struct SettingsPage<T: SettingsGroup> {
     shared: Arc<Shared>,
     form: FormState,
@@ -94,18 +106,27 @@ impl<T: SettingsGroup> SettingsPage<T> {
         }
     }
 
+    /// 交给 `Panel::authorized_page` 的导航判定：只对运维显示条目，角色读不出时是 `Err`，与打开页面时的 503 同一结论。
+    /// 隐藏条目不替代页面自己的拒绝，非运维直接打开地址仍是 403。
+    pub fn allows(
+        &self,
+        viewer: Viewer,
+    ) -> impl Future<Output = Result<bool, String>> + Send + 'static {
+        let shared = self.shared.clone();
+        async move {
+            shared
+                .is_operator(&viewer)
+                .await
+                .map_err(|_| "the operator role could not be read".to_owned())
+        }
+    }
+
     /// 写入前一律重读角色，不复用 mount 时的结论。
     async fn allowed(&self, viewer: &Viewer) -> Result<bool, LiveError> {
-        let operators = &self.shared.operators;
-        if viewer.tenant() != Some(operators.tenant.as_str()) || viewer.subject().is_none() {
-            return Ok(false);
-        }
-        match (self.shared.role_of)(viewer.clone()).await {
-            Ok(role) => Ok(role.is_some_and(|role| operators.roles.contains(&role))),
-            Err(_) => Err(LiveError::unavailable(
-                "the operator role could not be read",
-            )),
-        }
+        self.shared
+            .is_operator(viewer)
+            .await
+            .map_err(|_| LiveError::unavailable("the operator role could not be read"))
     }
 
     async fn load(&mut self) -> Result<(), LiveError> {
