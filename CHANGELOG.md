@@ -553,6 +553,7 @@
 - Fly 代登录者写入的入口补齐：新增 `FlyAccounts::actor_of(&viewer)` 与 `operators()`，handler 写 `admin_for(accounts.actor_of(&viewer).await?)`；`ManagerGuard::with_operators` 改名 `with_operators_in`；`FlyAccounts::member_role` 改名 `member_role_of`，它与 `is_session_valid` 改为返回 `AppErr`；guard 只在 `FlyAccounts::with_guard` 写一次，start 时经新增的 `AccountService::set_guard` 交给 service，`SeaOrmAccountService::with_guard` 删除；`FlyAdmin::with_guard(ManagerGuard)` 改名 `with_manager_guard`；`account::account_id` 只认规范十进制写法。见 [fly-accounts-entry](docs/UPGRADING.md#fly-accounts-entry)。
 - `ObjectStoreUploads::signed_url` 签出的下载 URL 带 `response-content-disposition=attachment`，签名改走 `Signer::signed_url_opts`：经 `with_signer` 接入、只实现 `signed_url` 的自建签名器改为返回 500，要补实现 `signed_url_opts` 并签进附加查询参数；直接打开签名 URL 内联预览的用法改为同源 `inline`。见 [livecell-upload-signed-download-attachment](docs/UPGRADING.md#livecell-upload-signed-download-attachment)。
 - 运行期比对集群一致键：每个进程经 gossip kv `cluster_consistent` 发布全部登记键的摘要，与成员不同时 counter `kxed_fabric_cluster_consistent_mismatch_total` 持续增长、写限频 warn，新告警 `KxedFabricClusterConsistentMismatched` 持续 15 分钟成立；只计数不拒绝入网。Fabric `HELLO_VERSION` 由 15 升到 16，N>1 必须整批替换。见 [cluster-consistent-gossip](docs/UPGRADING.md#cluster-consistent-gossip)。
+- `App::axum_router` 丢弃传入 axum Router 自带的 fallback：经它挂入的 tonic `Routes::into_axum_router()` 之外未匹配的 HTTP 路径回 404，不再回 200 加 `grpc-status: 12`。要让 Router 自带的 fallback 成为应用兜底，在 `routes` 里改用 `Router::merge_axum`。见 [axum-router-fallback](docs/UPGRADING.md#axum-router-fallback)。
 
 ### 新增
 
@@ -973,7 +974,6 @@
 
 ### 变更
 
-- `App::axum_router` 丢弃传入 axum Router 自带的 fallback：经它挂入的 tonic `Routes::into_axum_router()` 之外未匹配的 HTTP 路径回 404，不再回 200 加 `grpc-status: 12`。要让 Router 自带的 fallback 成为应用兜底，在 `routes` 里用 `Router::merge_axum`。
 - 分离运维端口（`server.management.bind`）上探针以外的请求（如 `/inspect/requests`）计入 `kxed_http_operation_in_flight` 与 scrape 名额，不再占业务在途名额，drain 期间照常回答。
 - HTTP drain 切片到期时，停机错误把被取消的 `ctx.after_response` 任务单独计为 `cancelled M after_response task(s)`，不再算进 `open connection(s)`；按旧字符串匹配日志或告警的规则要按新文案调整。
 - `RedisSessionStore` 释放会话锁租约时先按 SHA-1 发 `EVALSHA`；服务端回 `NOSCRIPT`（重启、`SCRIPT FLUSH`、Cluster 里另一个节点）时改发一次 `EVAL`，服务端随之重新缓存脚本。
