@@ -1189,7 +1189,7 @@ N=1 不等待其他节点出现。业务 handler 的返回错误或已被隔离�
 | Security | `kxed_security_reject_total{reason}`、`kxed_security_rate_limit_process_local_clustered`、`kxed_security_forwarded_header_ignore_total` |
 | Session | `kxed_session_evict_total`、`kxed_session_anonymous_evict_total`、`kxed_session_record_reject_total{operation}`、`kxed_session_backend_error_total{operation}`（含超过 `session.backend_timeout` 的调用）、`kxed_session_sweep_failure_total`、`kxed_session_store_degraded` |
 | Cache | `kxed_cache_degraded`、`kxed_cache_value_format_unknown_total` |
-| Object store | `kxed_object_store_mirror_failure_total{disk}`（`disk` 是配了 `mirror_to` 的具名 disk，镜像写失败时每次计 1，`fail` 与 `warn` 都计） |
+| Object store | `kxed_object_store_mirror_failure_total{disk}`（`disk` 是配了 `mirror_to` 的具名 disk，镜像写在调用内重试用尽仍失败时每次调用计 1，`fail` 与 `warn` 都计） |
 | I18n | `kxed_i18n_miss_total{locale}`、`kxed_i18n_format_error_total{locale}` |
 | TLS | `kxed_tls_certificate_expiry_timestamp_seconds`、`kxed_tls_reload_total{outcome}`、`kxed_tls_handshake_failure_total{protocol}` |
 | Auth | `kxed_auth_decisions_total{guard,outcome}`、`kxed_auth_unavailable_total{reason}`、`kxed_auth_store_timeout_total{guard,source}`（`source` 为 `request` 或 `background`）、`kxed_auth_store_pool_exhaustion_total`（业务池取不到连接、探测连接复查成功）、`kxed_auth_renew_failure_total`、`kxed_auth_login_limit_saturation_total{limit}`（`limit` 为 `account` 或 `two_factor`，`with_accounts()` 账户表登录撞上账户维度额度、两步登录第二步或 TOTP 确认撞上 `TWO_FACTOR_QUOTA` 时每个请求计 1）、`kxed_auth_observer_drop_total`（认证事件队列已满而丢弃的事件） |

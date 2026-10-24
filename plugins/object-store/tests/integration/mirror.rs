@@ -11,14 +11,14 @@ use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
-const FAILURES: &str = "kxed_object_store_mirror_failure_total{disk=primary}";
+pub const FAILURES: &str = "kxed_object_store_mirror_failure_total{disk=primary}";
 
 /// 按 `name{label=value}` 记下计数器的本地 recorder，只对安装它的线程生效。
 #[derive(Default)]
-struct Counters(Mutex<BTreeMap<String, Arc<AtomicU64>>>);
+pub struct Counters(Mutex<BTreeMap<String, Arc<AtomicU64>>>);
 
 impl Counters {
-    fn value(&self, name: &str) -> u64 {
+    pub fn value(&self, name: &str) -> u64 {
         let counters = self.0.lock().unwrap();
         counters
             .get(name)
@@ -49,16 +49,16 @@ impl Recorder for Counters {
     }
 }
 
-struct Pair {
-    primary: Arc<ObjectStoreClient>,
-    backup: Arc<ObjectStoreClient>,
+pub struct Pair {
+    pub primary: Arc<ObjectStoreClient>,
+    pub backup: Arc<ObjectStoreClient>,
     primary_root: tempfile::TempDir,
-    backup_root: tempfile::TempDir,
+    pub backup_root: tempfile::TempDir,
     running: RunningPluginHarness,
 }
 
 /// `primary` 镜像到 `backup`，两个 disk 各用一个本机目录；`policy` 为 `None` 时不写 `mirror_policy`。
-async fn pair(policy: Option<&str>) -> Pair {
+pub async fn pair(policy: Option<&str>) -> Pair {
     let primary_root = tempfile::tempdir().unwrap();
     let backup_root = tempfile::tempdir().unwrap();
     let mut harness = PluginHarness::new()
@@ -92,17 +92,21 @@ async fn pair(policy: Option<&str>) -> Pair {
 
 impl Pair {
     /// 让镜像里的 `blocked` 是普通文件，`blocked/..` 下的 key 在镜像里写不进去，主存储不受影响。
-    fn block_mirror(&self) {
+    pub fn block_mirror(&self) {
         std::fs::write(self.backup_root.path().join("blocked"), "file").unwrap();
     }
 
-    async fn finish(mut self) {
+    pub fn unblock_mirror(&self) {
+        std::fs::remove_file(self.backup_root.path().join("blocked")).unwrap();
+    }
+
+    pub async fn finish(mut self) {
         self.running.shutdown().await.unwrap();
         drop((self.primary_root, self.backup_root));
     }
 }
 
-async fn read(store: &ObjectStoreClient, key: &Path) -> Option<Bytes> {
+pub async fn read(store: &ObjectStoreClient, key: &Path) -> Option<Bytes> {
     store.get(key).await.ok()
 }
 
@@ -245,7 +249,7 @@ async fn the_fail_policy_returns_an_error_after_the_primary_was_written() {
     assert_eq!(read(&pair.primary, &key).await.unwrap().as_ref(), b"v3");
     assert_eq!(counters.value(FAILURES), 4);
 
-    std::fs::remove_file(pair.backup_root.path().join("blocked")).unwrap();
+    pair.unblock_mirror();
     pair.primary.put(&key, "v4").await.unwrap();
     assert_eq!(read(&pair.backup, &key).await.unwrap().as_ref(), b"v4");
     assert_eq!(counters.value(FAILURES), 4);

@@ -1,5 +1,6 @@
 //! 具名 disk 的镜像：写入先落主存储，成功后再同步写到 `mirror_to` 指向的 disk；读只走主存储。
 //! 主存储失败时直接返回，不碰镜像（删除时主存储报 NotFound 除外）；主存储成功而镜像失败时不回滚主存储，按 [`ObjectStoreMirrorPolicy`] 处理。
+//! 镜像暂不可用时在这次调用内有界重试，用尽后才算失败；没有后台补写。
 
 use super::{ObjectStoreClient, ObjectStoreError};
 use async_trait::async_trait;
@@ -11,8 +12,10 @@ use object_store::{
     ObjectStoreExt, PutMultipartOptions, PutOptions, PutPayload, PutResult, RenameOptions,
 };
 use serde::Deserialize;
+use std::future::Future;
 use std::ops::Range;
 use std::sync::Arc;
+use std::time::Duration;
 
 /// 镜像写失败时的处理，对应 `object_store.disks.<name>.mirror_policy`。
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
@@ -21,7 +24,7 @@ pub enum ObjectStoreMirrorPolicy {
     /// 返回 [`ObjectStoreError::Mirror`]（500 `object_store_mirror_failed`），主存储已写入。
     #[default]
     Fail,
-    /// 只写一条 warn，调用方得到成功；镜像缺这次写入，不会自动补齐。
+    /// 重试用尽后只写一条 warn，调用方得到成功；镜像缺这次写入，不会自动补齐。
     Warn,
 }
 
@@ -60,7 +63,12 @@ impl ObjectStoreClient {
         let Some(mirror) = &self.mirror else {
             return Ok(());
         };
-        let outcome = Box::pin(mirror.target.put(path, payload)).await.map(drop);
+        let target = &mirror.target;
+        let outcome = retried(&mirror.disk, || {
+            let payload = payload.clone();
+            async move { Box::pin(target.put(path, payload)).await.map(drop) }
+        })
+        .await;
         self.settle(outcome)
     }
 
@@ -68,7 +76,7 @@ impl ObjectStoreClient {
         let Some(mirror) = &self.mirror else {
             return Ok(());
         };
-        let outcome = mirror_delete(&mirror.target, path).await;
+        let outcome = retried(&mirror.disk, || mirror_delete(&mirror.target, path)).await;
         self.settle(outcome)
     }
 
@@ -77,11 +85,14 @@ impl ObjectStoreClient {
         let Some(mirror) = &self.mirror else {
             return Ok(());
         };
-        let outcome = Box::pin(self.replicate(&mirror.target, path)).await;
+        let outcome = retried(&mirror.disk, || {
+            Box::pin(self.replicate(&mirror.target, path))
+        })
+        .await;
         self.settle(outcome)
     }
 
-    /// 主存储改名后，镜像里写入新 key 并删除旧 key。
+    /// 主存储改名后，镜像里写入新 key 并删除旧 key；两步整体重试，重复写入与删除都是幂等的。
     pub(super) async fn mirror_rename(
         &self,
         from: &Path,
@@ -90,10 +101,10 @@ impl ObjectStoreClient {
         let Some(mirror) = &self.mirror else {
             return Ok(());
         };
-        let outcome = async {
+        let outcome = retried(&mirror.disk, || async {
             Box::pin(self.replicate(&mirror.target, to)).await?;
             mirror_delete(&mirror.target, from).await
-        }
+        })
         .await;
         self.settle(outcome)
     }
@@ -144,6 +155,33 @@ impl ObjectStoreClient {
         }
         writer.finish().await.map(drop)
     }
+}
+
+/// 镜像暂不可用（超时、5xx、连接失败、额度等不到）时按这些间隔再试，其余错误重试也不会成功，直接交给 `settle`。
+const RETRY_DELAYS: [Duration; 3] = [
+    Duration::from_millis(100),
+    Duration::from_millis(200),
+    Duration::from_millis(400),
+];
+
+async fn retried<F, Attempt>(disk: &str, mut attempt: F) -> Result<(), ObjectStoreError>
+where
+    F: FnMut() -> Attempt,
+    Attempt: Future<Output = Result<(), ObjectStoreError>>,
+{
+    let mut outcome = attempt().await;
+    for delay in RETRY_DELAYS {
+        match &outcome {
+            Err(error) if error.is_unavailable() => {
+                let retry_in_ms = delay.as_millis() as u64;
+                tracing::debug!(disk, error = %error, retry_in_ms, "object_store: mirror write failed, retrying");
+            }
+            _ => break,
+        }
+        tokio::time::sleep(delay).await;
+        outcome = attempt().await;
+    }
+    outcome
 }
 
 /// 镜像里已经没有这个对象时按已删除处理。
