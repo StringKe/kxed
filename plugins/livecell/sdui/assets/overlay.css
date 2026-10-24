@@ -201,6 +201,11 @@
   z-index: var(--kxed-z-sticky);
 }
 
+/* 吸附内容里动作的 Modal 显示期间抬到 Modal 层，遮罩才盖得住顶栏，理由同表格固定格。 */
+.kxed-affix-container:has(.kxed-modal:not([x-cloak], [style*="display: none"])) {
+  z-index: var(--kxed-z-overlay);
+}
+
 .kxed-affix-container[data-affix="sticky-top"] {
   position: sticky;
   top: var(--kxed-affix-offset, 0);

@@ -21,6 +21,15 @@ async function operator(viewport) {
   return { page, close: () => context.close() }
 }
 
+// 元素中心点上最上层的是不是遮罩。
+function coveredByBackdrop(locator) {
+  return locator.evaluate((element) => {
+    const box = element.getBoundingClientRect()
+    const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)
+    return Boolean(hit?.closest('.kxed-modal-backdrop'))
+  })
+}
+
 describe('fly-tenant operations panel', () => {
   beforeAll(async () => {
     if (!BASE || !PASSWORD) throw new Error('KXED_TEST_FLY_BASE_URL and KXED_TEST_FLY_SEED_PASSWORD are not set; run cargo xtask browser-regression')
@@ -31,6 +40,40 @@ describe('fly-tenant operations panel', () => {
     await browser?.close()
   })
 
+  test('the pause dialog covers the topbar and the fixed header, and its toast stays clear of the topbar', async () => {
+    for (const viewport of VIEWPORTS) {
+      const { page, close } = await operator(viewport)
+      try {
+        await page.goto(`${BASE}/queues`)
+        const action = page.locator('.kxed-table-body .kxed-table-fixed-end button').first()
+        await action.filter({ hasText: 'Pause' }).waitFor()
+        await page.locator('.kxed-table-body .kxed-modal[style*="display: none"]').first().waitFor({ state: 'attached' })
+        await action.click()
+        const dialog = page.getByRole('dialog')
+        await dialog.waitFor()
+        await page.waitForFunction(() => !document.querySelector('.kxed-modal-enter'))
+        for (const target of ['.kxed-panel-topbar', '.kxed-theme-switch', '.kxed-table-head .kxed-table-fixed-end']) {
+          assert.ok(await coveredByBackdrop(page.locator(target)), JSON.stringify({ viewport, target }))
+        }
+        await dialog.locator('.kxed-modal-footer button').last().click()
+        const toast = page.locator('.kxed-notification').first()
+        await toast.waitFor()
+        await toast.evaluate((element) => Promise.allSettled(element.getAnimations().map((animation) => animation.finished)))
+        const placement = await toast.evaluate((element) => {
+          const box = element.getBoundingClientRect()
+          const topbar = document.querySelector('.kxed-panel-topbar').getBoundingClientRect()
+          const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)
+          return { clear: box.top >= topbar.bottom || box.bottom <= topbar.top, onTop: element.contains(hit) }
+        })
+        assert.ok(placement.clear && placement.onTop, JSON.stringify({ viewport, placement }))
+        await action.filter({ hasText: 'Resume' }).click()
+        await action.filter({ hasText: 'Pause' }).waitFor()
+      } finally {
+        await close()
+      }
+    }
+  })
+
   test('a request detail with long SQL scrolls inside its code block, not the page', async () => {
     for (const viewport of VIEWPORTS) {
       const { page, close } = await operator(viewport)
@@ -38,7 +81,7 @@ describe('fly-tenant operations panel', () => {
         await page.goto(`${BASE}/requests`)
         assert.equal(await page.locator('.kxed-table-fixed-end').count(), 0, 'a read-only list has no actions column')
         await page.locator('.kxed-table-body tr').first().click()
-        await page.waitForURL(/\/requests\/\d+$/)
+        await page.waitForURL(/\/requests\/\d+(\?|$)/)
         const code = page.locator('.kxed-infolist-code').first()
         await code.waitFor()
         const scrolls = await code.evaluate((element) => element.scrollWidth > element.clientWidth)

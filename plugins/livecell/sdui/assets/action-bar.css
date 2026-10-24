@@ -41,6 +41,11 @@
   box-shadow: var(--kxed-shadow-md);
 }
 
+/* 吸底条自成叠放上下文，条上动作的 Modal 显示期间把它抬到 Modal 层，遮罩才盖得住顶栏，理由同表格固定格。 */
+.kxed-action-bar-bottom:has(.kxed-modal:not([x-cloak], [style*="display: none"])) {
+  z-index: var(--kxed-z-overlay);
+}
+
 @media (max-width: 30rem) {
   .kxed-action-bar-actions {
     flex-basis: 100%;

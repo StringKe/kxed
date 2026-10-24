@@ -137,6 +137,11 @@ button.kxed-table-tree-toggle:hover {
   z-index: calc(var(--kxed-z-sticky) + 1);
 }
 
+/* 格子里的 Modal 是 fixed 层，却困在格子的叠放上下文里：显示期间（含离场过渡）把格子抬到 Modal 层，遮罩才盖得住顶栏与固定表头。 */
+.kxed-table-body :is(.kxed-table-fixed-start, .kxed-table-fixed-end):has(.kxed-modal:not([x-cloak], [style*="display: none"])) {
+  z-index: var(--kxed-z-overlay);
+}
+
 .kxed-table-summary .kxed-table-fixed-start,
 .kxed-table-summary .kxed-table-fixed-end {
   background: var(--kxed-subtle);

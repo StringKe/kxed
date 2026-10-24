@@ -1214,7 +1214,7 @@
 - Fly 导入的请求体在读完前超过 `server.http.max_body_bytes` 时返回 413 Fly 结果页「上传的内容超过了服务器可接收的上限」，不再是裸状态码；注册了 `SecurityPlugin` 时 `security.max_body_bytes` 同样在读请求体时截断，超限得到同一个 413 结果页。
 - Fly 导入的失败行写成「字段称呼：文案」（新增 `Schema::field_label(name, page)`），同一字段只列第一条不通过的规则。
 - Fly 通知中心：应用登记了 `App::channel` 规则时，facade 在规则表里补一条只放行本人 `private:kxed.notifications.<guard>:<subject>` 的规则，开了通知中心的 Panel 页面不再 mount 回 403；它是兜底规则，应用任一模式（包括 `{*topic}` 这类更宽的 catch-all）匹配到的 topic 仍按应用的规则判定；只选 `database` 的通知在不带 `.within` 的发送提交后也刷新收件人打开着的页面，宿主经新增的 `UserPush::refresh_inbox`（缺省什么也不做）接入。见 [FLY 的通知中心](docs/FLY.md#通知中心)。
-- Panel 顶栏改用新层级 token `--kxed-z-topbar`（50），高于表格从 `--kxed-z-sticky` 起叠的固定列、固定表头与刷新遮罩：顶栏里的通知抽屉、遮罩与用户菜单不再被订单表的固定列盖住。见 [LIVECELL 的主题 token](docs/LIVECELL.md#主题-token)。
+- Panel 顶栏改用新层级 token `--kxed-z-topbar`（50），高于表格从 `--kxed-z-sticky` 起叠的固定列、固定表头与刷新遮罩：顶栏里的通知抽屉、遮罩与用户菜单不再被订单表的固定列盖住；表格固定格、`ActionBar` 吸底条与 `Affix` 里动作的 Modal 显示期间这些容器抬到 `--kxed-z-overlay`，确认弹窗的遮罩盖住顶栏与固定表头；Panel 页面的通知栈从顶栏下沿起排，不再压住主题切换。见 [LIVECELL 的主题 token](docs/LIVECELL.md#主题-token)。
 - 简单页面壳（登录、403 无权页等）的面板在 grid 里可以收窄、按钮文字换行，375 宽下不再被长按钮撑出横向滚动。
 - Fly 死信页、队列页与请求记录页为空时显示各自的空态「没有死信」「没有队列」「还没有请求记录」与说明，不再用列表通用的「这里还没有记录」。见 [FLY 的队列页与死信页](docs/FLY.md#队列页与死信页)。
 - fly-tenant 未登录请求 `/favicon.ico` 由 401 改为 204：根路径运维 Panel 的 `/{record}` 会接住它，示例挂了显式路由并登记为匿名路径。

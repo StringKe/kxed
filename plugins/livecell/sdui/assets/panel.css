@@ -210,6 +210,20 @@
   display: none;
 }
 
+/* Panel 页面的通知栈从顶栏下沿起排，不压住顶栏右端的用户菜单与主题切换；40rem 以下通知栈在视口底部，见 notification.css。 */
+@media (width > 40rem) {
+  body:has(.kxed-panel-topbar) .kxed-notifications {
+    top: calc(var(--kxed-topbar-height) + var(--kxed-space-3));
+  }
+}
+
+/* 48rem 以下顶栏放不下时折成两行（见下方断点），通知栈按两行让开。 */
+@media (40rem < width <= 48rem) {
+  body:has(.kxed-panel-topbar) .kxed-notifications {
+    top: calc(2 * var(--kxed-topbar-height) + var(--kxed-space-3));
+  }
+}
+
 /* 窄屏没有并排的余地：侧栏改成覆盖层，折叠态直接移出视口。 */
 @media (max-width: 48rem) {
   .kxed-panel-backdrop {

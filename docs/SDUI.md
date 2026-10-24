@@ -1236,9 +1236,11 @@ URL 的 `<表>_density` 与密度下拉只认这三个取值。Table、List 与�
 
 ### 层级
 
-层级只用 `--kxed-z-*`：吸顶 `sticky`、侧栏 `sidebar`、Modal 与 Drawer `overlay`、全部锚点浮层 `dropdown`（含 Modal 与 Drawer 里的下拉）、通知 `notification`、Tooltip `tooltip`、会话过期提示 `expired`。层级只决定谁压住谁，越不过祖先的 overflow 裁切，所以能放子 schema 的容器都不裁切内容：Modal 的滚动在视口大小的根上、面板不裁切，里面的下拉与锚点浮层能伸出面板完整显示；Drawer 整块面板滚动、标题栏与操作区吸在两端，下拉能伸出正文区，随面板滚动可达；Card、Collapse 与 RichText 的圆角由首尾分区自己画，不靠 `overflow: hidden`；带边框的 Infolist 外框是直角，首行条目的 Tooltip 伸出上边框。
+层级只用 `--kxed-z-*`：吸顶 `sticky`、Panel 顶栏 `topbar`、窄屏侧栏 `sidebar`、Modal 与 Drawer `overlay`、全部锚点浮层 `dropdown`（含 Modal 与 Drawer 里的下拉）、通知 `notification`、Tooltip `tooltip`、会话过期提示 `expired`。层级只决定谁压住谁，越不过祖先的 overflow 裁切，所以能放子 schema 的容器都不裁切内容：Modal 的滚动在视口大小的根上、面板不裁切，里面的下拉与锚点浮层能伸出面板完整显示；Drawer 整块面板滚动、标题栏与操作区吸在两端，下拉能伸出正文区，随面板滚动可达；Card、Collapse 与 RichText 的圆角由首尾分区自己画，不靠 `overflow: hidden`；带边框的 Infolist 外框是直角，首行条目的 Tooltip 伸出上边框。
 
 必须滚动的区域是声明了 `max_height`、`scroll_x` 或固定列的表格，以及 48rem 以下横向滚动的全部表格：格子里的菜单、确认弹窗、Popover 与 Tooltip 在支持 CSS anchor positioning 的浏览器里改为锚定触发器的 `position: fixed`，越过滚动区完整显示，触发器滚出可视区时一起隐藏；不支持的浏览器保留绝对定位，浮层在滚动区内滚动可达，40rem 以下按锚点浮层的窄屏规则贴视口底部展开。一个组件内部在同一叠放上下文里排先后（例如表格的固定列、表头与遮罩）时可以写 0 到 9 的数字，需要时在容器上加 `isolation: isolate` 隔开；任何要压住别的组件的层都取 token。
+
+吸顶容器（表格固定格、`ActionBar` 的吸底条、`Affix`）自成叠放上下文，里面动作的 Modal 虽是 fixed 层也越不出它的层级。Modal 显示期间（含离场过渡）这个容器抬到 `overlay`，遮罩因此盖得住 Panel 顶栏与固定表头，通知仍在 Modal 之上。Panel 页面的通知栈从顶栏下沿起排，不压住顶栏右端的用户菜单与主题切换；40rem 以下通知栈在视口底部。
 
 ### 动效
 
