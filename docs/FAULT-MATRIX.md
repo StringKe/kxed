@@ -67,12 +67,12 @@ SQLite 是本机文件，没有连接可停、可冻结或可断，停机、冻�
 
 | 故障 | 进程内替身存储 | RustFS（S3 协议） | 本机目录（`object_store.local.root`） |
 | --- | --- | --- | --- |
-| 请求体中途出错、请求被丢弃、存储停滞 | [PASS](verification/2026-10-20-79c7087b-naming-ab.md#结果)（`79c7087b`，gate 的 test 步，`plugins/object-store/tests/integration/upload/mod.rs`） | 不适用 | [PASS](verification/2026-10-23-d4217a26-goal-backlog.md#结果)（`6f36919e`，gate 的 test 步，`plugins/object-store/tests/integration/local_dir_faults.rs`） |
+| 请求体中途出错、请求被丢弃、存储停滞 | [PASS](verification/2026-10-20-79c7087b-naming-ab.md#结果)（`79c7087b`，gate 的 test 步，`plugins/object-store/tests/integration/upload/mod.rs`） | 不适用 | [UNKNOWN](KNOWN-ISSUES.md#goal-n1-pending-record)（`plugins/object-store/tests/integration/local_dir_faults.rs`，批内已重跑，待写进收尾记录） |
 | 正常路径的单次写入与分片上传（`upload-s3`） | [PASS](verification/2026-10-23-d4217a26-goal-backlog.md#结果)（`6f36919e`，gate 的 test 步，`kxed-plugin-object-store` 全部用例） | [PASS](verification/2026-10-23-d4217a26-goal-backlog.md#结果)（`6f36919e`，`upload-s3`） | [PASS](verification/2026-10-23-d4217a26-goal-backlog.md#结果)（`6f36919e`，gate 的 test 步，`plugins/object-store/tests/integration/local_dir.rs`） |
 | S3 端点冻结时的分片上传（`upload-s3` 的 `outage::a_paused_endpoint_bounds_a_multipart_upload_and_leaves_nothing_behind`）：冻结长于 `object_store.s3.timeout` 时 503、对象不可见、服务端没有未完成的分片上传，短于期限时成功 | 不适用 | [PASS](verification/2026-10-23-d4217a26-goal-backlog.md#结果)（`6f36919e`） | 不适用 |
 | S3 端点冻结时的 Livecell 上传（单次 PUT，`upload-s3` 的 `outage::a_paused_endpoint_bounds_the_upload_and_keeps_no_object`）：冻结长于 `livecell.uploads.timeout` 时带 `Retry-After` 的 503、不留对象，短于期限时成功 | 不适用 | [PASS](verification/2026-10-23-d4217a26-goal-backlog.md#结果)（`6f36919e`） | 不适用 |
-| 目录所在卷写满 | 不适用 | 不适用 | [PASS](verification/2026-10-23-d4217a26-goal-backlog.md#结果)（`6f36919e`，gate 的 test 步，`plugins/object-store/tests/integration/local_dir_faults.rs`） |
-| 目录失去写权限 | 不适用 | 不适用 | [PASS](verification/2026-10-23-d4217a26-goal-backlog.md#结果)（`6f36919e`，gate 的 test 步，`plugins/object-store/tests/integration/local_dir_faults.rs`） |
+| 目录所在卷写满：503 `object_store_unavailable` | 不适用 | 不适用 | [UNKNOWN](KNOWN-ISSUES.md#goal-n1-pending-record)（`plugins/object-store/tests/integration/local_dir_faults.rs`，批内已重跑，待写进收尾记录） |
+| 目录失去写权限：500 `object_store_failed`（Settled） | 不适用 | 不适用 | [UNKNOWN](KNOWN-ISSUES.md#goal-n1-pending-record)（`plugins/object-store/tests/integration/local_dir_faults.rs`，批内已重跑，待写进收尾记录） |
 
 本机目录列的三种故障由 `plugins/object-store/tests/integration/local_dir_faults.rs` 注入：失去写权限是把运行中的目录改成 0555，要求非 root 用户运行；写满是用 `hdiutil` 挂一个 2 MiB 的磁盘镜像作 `root`，不需要 root，用例只在 macOS 上编译，Linux 上的小 tmpfs 与 loop 设备都要 root，所以写满一格的证据只来自 macOS。
 
