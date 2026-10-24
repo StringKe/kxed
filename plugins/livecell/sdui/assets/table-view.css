@@ -115,11 +115,11 @@ button.kxed-table-tree-toggle:hover {
 .kxed-table[data-sticky-head] > .kxed-table-head .kxed-table-header-cell {
   position: sticky;
   top: 0;
-  z-index: calc(var(--kxed-z-sticky) + 1);
+  z-index: calc(var(--kxed-z-sticky) + 2);
   background: var(--kxed-surface);
 }
 
-/* 表内层级都从 z-sticky 起算：固定列、固定表头、两者的交角、刷新遮罩依次叠高一层。 */
+/* 表内层级都从 z-sticky 起算：固定列、展开浮层的固定格、固定表头、两者的交角、刷新遮罩依次叠高一层。 */
 .kxed-table-fixed-start,
 .kxed-table-fixed-end {
   position: sticky;
@@ -129,12 +129,12 @@ button.kxed-table-tree-toggle:hover {
 
 .kxed-table-head .kxed-table-fixed-start,
 .kxed-table-head .kxed-table-fixed-end {
-  z-index: calc(var(--kxed-z-sticky) + 2);
+  z-index: calc(var(--kxed-z-sticky) + 3);
 }
 
 /* 固定列自成叠放上下文，格子里展开的确认框与菜单要压过后面行与合计行的固定格，否则提交按钮被盖住。 */
 .kxed-table-body :is(.kxed-table-fixed-start, .kxed-table-fixed-end):has([aria-expanded="true"]) {
-  z-index: calc(var(--kxed-z-sticky) + 3);
+  z-index: calc(var(--kxed-z-sticky) + 1);
 }
 
 .kxed-table-summary .kxed-table-fixed-start,
@@ -185,7 +185,7 @@ button.kxed-table-tree-toggle:hover {
   content: "";
   position: absolute;
   inset: 0;
-  z-index: calc(var(--kxed-z-sticky) + 3);
+  z-index: calc(var(--kxed-z-sticky) + 4);
   background: color-mix(in srgb, var(--kxed-surface) 60%, transparent);
   opacity: 0;
   pointer-events: none;
