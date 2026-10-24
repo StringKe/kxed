@@ -7,15 +7,26 @@
   padding: var(--kxed-space-6) var(--kxed-space-4);
 }
 
+/* 面板是 grid 子项，缺省 min-width: auto 会被不换行的长按钮撑出视口；窄屏下按钮文字改为换行。 */
 .kxed-simple-page-panel {
   display: grid;
   gap: var(--kxed-space-4);
+  box-sizing: border-box;
+  min-width: 0;
   width: min(24rem, 100%);
   border: 1px solid var(--kxed-divider);
   border-radius: var(--kxed-radius-md);
   padding: var(--kxed-space-6);
   background: var(--kxed-surface);
   box-shadow: var(--kxed-shadow-xs);
+}
+
+.kxed-simple-page-panel .kxed-button {
+  max-width: 100%;
+  padding-block: var(--kxed-space-1);
+  line-height: var(--kxed-line-height-sm);
+  white-space: normal;
+  text-align: center;
 }
 
 .kxed-simple-page-brand {

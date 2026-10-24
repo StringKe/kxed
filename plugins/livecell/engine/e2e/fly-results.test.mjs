@@ -103,6 +103,22 @@ describe('fly-tenant result pages', () => {
       }
     })
 
+    // 别的租户的地址是 403 简单页：面板是 grid 子项，长按钮文字换行，不把页面撑出视口。
+    test(`another tenant's list is a 403 page that fits the viewport at ${viewport.width}px`, async () => {
+      const { page, close } = await signIn('alice', viewport)
+      try {
+        const response = await page.goto(`${BASE}/t/globex/orders`)
+        assert.equal(response.status(), 403)
+        const panel = page.locator('.kxed-simple-page-panel')
+        await panel.waitFor()
+        const box = await panel.boundingBox()
+        const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)
+        assert.ok(overflow <= 0 && box.x >= 0 && box.x + box.width <= viewport.width, JSON.stringify({ viewport, box, overflow }))
+      } finally {
+        await close()
+      }
+    })
+
     // 运维 Panel 的租户目录挂在根路径：业务租户的成员无权，列表没有上一级，403 结果页只给回账户页的出口；operator 看到列表。
     test(`the tenant directory at the root sends a member without access to the account page at ${viewport.width}px`, async () => {
       const member = await signIn('bob', viewport)
