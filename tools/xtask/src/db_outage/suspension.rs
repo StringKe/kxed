@@ -46,11 +46,14 @@ mod tests {
 
     #[test]
     fn a_failure_across_a_host_suspension_is_marked_and_keeps_its_cause() {
-        let error = judge::<()>(Err(anyhow!("result read 410")), Duration::from_secs(3379))
-            .unwrap_err();
+        let error =
+            judge::<()>(Err(anyhow!("result read 410")), Duration::from_secs(3379)).unwrap_err();
         assert!(error.downcast_ref::<Suspended>().is_some());
         let text = format!("{error:#}");
-        assert!(text.starts_with("the host was suspended for 3379s"), "{text}");
+        assert!(
+            text.starts_with("the host was suspended for 3379s"),
+            "{text}"
+        );
         assert!(text.ends_with("result read 410"), "{text}");
     }
 

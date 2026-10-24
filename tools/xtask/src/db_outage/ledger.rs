@@ -57,14 +57,11 @@ impl Run<'_> {
         })?;
         self.ledger.keys.push(key);
         // 负载下存储读取可能短暂 503，与上面的发布一样在就绪期限内重读。
-        let runs = crate::protocol::retry(
-            "Cron runs ledger before the outage",
-            BASELINE_READY,
-            || {
+        let runs =
+            crate::protocol::retry("Cron runs ledger before the outage", BASELINE_READY, || {
                 self.cron_runs()?
                     .context("GET /cron/{id}/runs did not return 200")
-            },
-        )?;
+            })?;
         Ok(CronMark {
             accepted: 0.0,
             runs: runs.len(),
