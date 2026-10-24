@@ -1,4 +1,4 @@
-//! 订单明细：`RelationPages` 挂在 `/t/{tenant}/orders/{order}/lines` 下的 HasMany 关联页，每次读写都由 `HasMany`
+//! 订单明细：`RelationPages` 经 `Panel::relation` 挂在 `/t/{tenant}/orders/{order}/lines` 下的 HasMany 关联页，每次读写都由 `HasMany`
 //! 重新核对上级订单在本租户里、未被删除。能改这张订单的人（创建者本人或本租户 admin）才能增改删明细，其余成员只读。
 
 pub mod entity;
@@ -128,7 +128,7 @@ impl ResourceContract for OrderLines {
     type Id = i64;
 
     fn routes() -> ResourceRoutes {
-        ResourceRoutes::new("/t/{tenant}/orders/{order}/lines")
+        ResourceRoutes::new("/orders/{order}/lines")
     }
 
     fn label() -> String {

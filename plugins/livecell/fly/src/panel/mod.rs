@@ -4,6 +4,7 @@ mod label;
 mod navigation;
 mod notifications;
 mod page;
+mod relation;
 mod resource;
 mod routes;
 mod search;
@@ -89,6 +90,8 @@ pub struct Panel {
     navigation_timeout: Duration,
     shared: Shared,
     transfers: Vec<PendingTransfer>,
+    /// `relation` 收到父参数不在 base 里的关联页，register 时拒绝。
+    invalid_relation: bool,
 }
 
 impl Panel {
@@ -119,6 +122,7 @@ impl Panel {
                 notifications: None,
             },
             transfers: Vec::new(),
+            invalid_relation: false,
         }
     }
 

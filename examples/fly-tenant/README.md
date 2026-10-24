@@ -136,7 +136,7 @@ alice 与 dave 用手动运行第一行存下的 `SEED_PASSWORD` 登录，不再
 
 订单是 SeaORM 实体 `fly_orders`（`src/orders/entity.rs`）。新建、修改与删除走 `SeaOrmStore`：新建的 `DataScope` 固定租户与创建者，改删的 `DataScope` 在租户条件上再 `restrict`「创建者本人或本租户 admin」，admin 判定是写语句里的 `EXISTS` 子查询。先查权限再写的中间窗口里即使成员关系被撤销，写入也不会越权落地。列表与详情用同一实体按租户过滤，并经 `find_also_related` 带出创建者的显示名。
 
-每张订单下有订单明细（`src/orders/lines/`），地址是 `/t/<tenant>/orders/<id>/lines`，用 `RelationPages` 注册在 Panel 之外，列表、新建、详情与编辑四页都绑定路由里的订单。数据走 `HasMany`：上级订单只取本租户里未删除的行，明细按租户隔离，外键固定为路由里的订单，表单里的同名字段改不了它；增改删明细的 `HasMany` 在上级条件上另带改删订单的同一条「创建者本人或本租户 admin」条件，其余成员只读。新建页打开之后订单被删进回收站时，提交以 Fly 的关联失败文案「上级记录不存在，可能已被删除，请刷新后重试」（en `Parent record not found; it may have been deleted, so reload and try again`）显示在提交区上方，明细不会写进回收站里的订单。
+每张订单下有订单明细（`src/orders/lines/`），地址是 `/t/<tenant>/orders/<id>/lines`，用 `Panel::relation::<Orders>(..)` 挂进后台 Panel，列表、新建、详情与编辑四页都绑定路由里的订单，带侧栏、顶栏与面包屑，面包屑里的「Order details」一段链回所属订单。数据走 `HasMany`：上级订单只取本租户里未删除的行，明细按租户隔离，外键固定为路由里的订单，表单里的同名字段改不了它；增改删明细的 `HasMany` 在上级条件上另带改删订单的同一条「创建者本人或本租户 admin」条件，其余成员只读。新建页打开之后订单被删进回收站时，提交以 Fly 的关联失败文案「上级记录不存在，可能已被删除，请刷新后重试」（en `Parent record not found; it may have been deleted, so reload and try again`）显示在提交区上方，明细不会写进回收站里的订单。
 
 订单实体带 9 个审计列，两个 `SeaOrmStore` 都调用了 `with_audit`，删除因此是软删除：订单进入本租户的回收站（列表页头的「回收站」切换），列表、详情与首页汇总都不再计入它。回收站里成员只看到自己的订单，admin 看到本租户全部；创建者本人与本租户 admin 可以恢复，恢复走改删同一个 `DataScope`。
 

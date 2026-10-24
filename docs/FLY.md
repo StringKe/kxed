@@ -869,6 +869,8 @@ service 仍须显式接受字段，在写入时检查租户、归属和业务条
 
 关联页面复用四种 CRUD 页面的权限、校验、表单恢复和事件流程。service 的 `access` 必须检查当前父记录和子记录的操作权限；查询、总数与写入必须包含真实父归属条件。路由中的父 ID 只定位记录，不代表授权，表单里的同名字段不能更改绑定。四个页面也提供 `with_routes(resource, routes)` 构造函数，便于宿主显式指定已绑定的地址。
 
+后台里的关联页用 `Panel::relation::<P>(pages)` 挂进 Panel，`P` 是父记录的 Resource：`routes` 的 base 与 `Panel::resource` 一样写成相对 Panel base 的路径（例如 `/orders/{order}/lines`），四个页面带侧栏、顶栏与面包屑，经同一个 Panel 准入与租户核对，不进侧栏导航，侧栏点亮父资源的列表条目。面包屑是「父列表 / `<P::localized_label> details` / 当前页」，中间一段链到父记录详情，关联列表、新建、详情与编辑页因此都有回到所属父记录的入口。父参数不在 base 里时 `Panel::register` 返回 `InvalidPath`。`RelationPages::register(&runtime)` 不带 Panel 外壳，地址按原样注册。
+
 注册错误必须中止宿主启动，避免开放只注册了部分页面的 runtime。独立 consumer 的 [relation_pages.rs](../tests/repo/fixtures/fly-seaorm-consumer/src/relation_pages.rs) 演示 SeaORM 关联 service、可信 Viewer、父归属检查及真实 Livecell 保存事件；[fly-tenant](../examples/fly-tenant/README.md) 的订单明细是应用里的写法，读与写各用一个 `HasMany`，写入的上级条件带行级规则。
 
 ## 可选 SeaORM 数据服务

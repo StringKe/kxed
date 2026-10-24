@@ -13,7 +13,8 @@ pub(super) fn join(base: &str, path: &str) -> String {
 
 impl Panel {
     pub(super) fn validate(&self) -> Result<(), MountError> {
-        if self.shared.id.is_empty()
+        if self.invalid_relation
+            || self.shared.id.is_empty()
             || self
                 .shared
                 .id

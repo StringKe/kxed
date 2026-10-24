@@ -10,14 +10,14 @@ use std::future::Future;
 use std::str::FromStr;
 
 #[derive(Clone, Copy)]
-pub(super) enum PageKind {
+pub(crate) enum PageKind {
     List,
     Create,
     View,
     Edit,
 }
 
-pub(super) struct BoundPage<O, R> {
+pub(crate) struct BoundPage<O, R> {
     routes: ResourceRoutes,
     owner_param: String,
     factory: Factory<O, R>,
@@ -26,7 +26,7 @@ pub(super) struct BoundPage<O, R> {
 }
 
 impl<O, R> BoundPage<O, R> {
-    pub(super) fn new(
+    pub(crate) fn new(
         routes: ResourceRoutes,
         owner_param: String,
         factory: Factory<O, R>,

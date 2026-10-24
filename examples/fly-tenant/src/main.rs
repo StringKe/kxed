@@ -50,8 +50,8 @@ fn build_app(loader: ConfigLoader) -> kxed::Result<App> {
         .with_panels(move |ready| {
             let accounts = ready.accounts();
             let orders = orders::Orders::new(ready.connection(), accounts.clone())?;
-            // 订单明细是订单下的 HasMany 关联页，注册在 Panel 之外。
-            orders::lines::pages(&orders, &ready.connection())?.register(&runtime)?;
+            // 订单明细是订单下的 HasMany 关联页，挂进 Panel 后带后台外壳，面包屑链回所属订单。
+            let lines = orders::lines::pages(&orders, &ready.connection())?;
             let overview = orders.clone();
             let members = accounts.members_resource::<roles::Roles>()?;
             let users = accounts.users_resource::<roles::Roles>()?;
@@ -67,6 +67,7 @@ fn build_app(loader: ConfigLoader) -> kxed::Result<App> {
                 .database_notifications(notifications)
                 .dashboard("/", move || home::Home::new(overview.clone()))
                 .resource(orders)
+                .relation::<orders::Orders>(lines)
                 .resource(members)
                 .resource(users)
                 .register(&runtime)?;

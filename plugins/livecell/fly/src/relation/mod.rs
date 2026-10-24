@@ -35,6 +35,14 @@ where
 
     /// 注册失败必须中止宿主启动，不能向请求开放只注册了部分页面的 runtime。
     pub fn register(&self, runtime: &LivecellRuntime) -> Result<(), MountError> {
+        for (path, page) in self.pages()? {
+            runtime.page(path, move || page())?;
+        }
+        Ok(())
+    }
+
+    /// 四个页面的路由 pattern 与构造函数；父参数不在 base 里或与子记录参数同名时拒绝。
+    pub(crate) fn pages(&self) -> Result<Vec<PatternPage<O, R>>, MountError> {
         let owner_segment = format!("{{{}}}", self.owner_param);
         if self.owner_param.is_empty()
             || self.owner_param == self.routes.id_param()
@@ -46,19 +54,44 @@ where
         {
             return Err(MountError::InvalidPath);
         }
-        for (path, kind) in self.routes.patterns().into_iter().zip([
+        let kinds = [
             PageKind::List,
             PageKind::Create,
             PageKind::View,
             PageKind::Edit,
-        ]) {
-            let routes = self.routes.clone();
-            let owner_param = self.owner_param.clone();
-            let factory = self.factory.clone();
-            runtime.page(path, move || {
-                BoundPage::new(routes.clone(), owner_param.clone(), factory.clone(), kind)
-            })?;
-        }
-        Ok(())
+        ];
+        Ok(self
+            .routes
+            .patterns()
+            .into_iter()
+            .zip(kinds)
+            .map(|(path, kind)| {
+                let (routes, owner_param) = (self.routes.clone(), self.owner_param.clone());
+                let factory = self.factory.clone();
+                let page: PageFactory<O, R> = Arc::new(move || {
+                    BoundPage::new(routes.clone(), owner_param.clone(), factory.clone(), kind)
+                });
+                (path, page)
+            })
+            .collect())
+    }
+
+    pub(crate) fn routes(&self) -> &ResourceRoutes {
+        &self.routes
+    }
+
+    /// Panel 内的关联页地址写成相对 Panel base 的路径，与 `Panel::resource` 一致。
+    pub(crate) fn within(mut self, base: &str) -> Self {
+        let joined = format!(
+            "{}/{}",
+            base.trim_end_matches('/'),
+            self.routes.base().trim_start_matches('/')
+        );
+        self.routes = ResourceRoutes::new(joined).with_id_param(self.routes.id_param());
+        self
     }
 }
+
+pub(crate) type PageFactory<O, R> = Arc<dyn Fn() -> BoundPage<O, R> + Send + Sync>;
+/// 一个关联页：路由 pattern 与它的构造函数。
+pub(crate) type PatternPage<O, R> = (String, PageFactory<O, R>);

@@ -10,6 +10,7 @@ mod navigation;
 mod notifications;
 mod profile;
 mod registration;
+mod relation;
 mod return_context;
 mod revocation;
 mod teardown;
