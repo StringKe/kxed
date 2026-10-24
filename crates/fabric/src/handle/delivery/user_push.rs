@@ -70,9 +70,9 @@ impl FabricHandle {
             Err(AckError::NoRoute) => Err(UserPushError::Rejected(Reject::NoRoute)),
             Err(AckError::TooLarge) => Err(UserPushError::Rejected(Reject::TooLarge)),
             Err(AckError::Closed) => Err(self.user_push_rejected(Reject::Closed)),
-            Err(AckError::Busy | AckError::Overloaded | AckError::PeerDead) => {
-                Err(UserPushError::Rejected(Reject::Busy))
-            }
+            Err(
+                AckError::Busy | AckError::PeerBusy | AckError::Overloaded | AckError::PeerDead,
+            ) => Err(UserPushError::Rejected(Reject::Busy)),
         }
     }
 

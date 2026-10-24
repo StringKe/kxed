@@ -1,4 +1,4 @@
-//! 停机时的最终 Empty snapshot 对还在 membership 里、窗口内没回过 Busy 或 Overloaded 的对端到期放弃，
+//! 停机时的最终 Empty snapshot 对还在 membership 里、窗口内没亲自回过 Busy 拒收的对端到期放弃，
 //! 对回过拒收的活对端到期照旧报错。这些对端都没宣告离开，也都没被 membership 判死。
 
 async fn pair() -> (
@@ -105,4 +105,45 @@ async fn a_peer_that_only_answers_closed_is_abandoned_at_the_deadline() {
     b_fabric.shutdown().await;
 }
 
+/// 对端停止读取而 session 未断（断电、SIGSTOP 的形态）：本机出站额度耗尽后只得到本机产生的 Busy，
+/// 它不证明对端活着，到期放弃而不是报错。
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_frozen_peer_that_exhausted_local_credit_is_abandoned_at_the_deadline() {
+    let ((a_fabric, a_presence), (b_fabric, b_presence, _)) = pair().await;
+    let (b_node, b_generation) = (b_fabric.local_id(), b_fabric.local_generation());
+
+    b_fabric.pause_peer(a_fabric.local_id(), true);
+    tokio::time::timeout(EVENT_LIMIT, async {
+        while a_fabric
+            .tell(Dest::Node(b_node), 40, Bytes::from_static(b"fill"))
+            .is_ok()
+        {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("the outbound credit towards the frozen peer never ran out");
+    assert_eq!(
+        a_fabric
+            .tell_acked(
+                Dest::Node(b_node),
+                KIND_PRESENCE_SYNC,
+                Bytes::from_static(b"probe"),
+                Duration::from_millis(100),
+            )
+            .await,
+        Err(AckError::Busy)
+    );
+
+    let shutdown = a_presence.shutdown().await;
+    assert_eq!(a_fabric.live_node_generation(b_node), Some(b_generation));
+    assert!(!a_fabric.has_peer_departed(b_node));
+    assert!(shutdown.is_ok(), "{shutdown:?}");
+    b_fabric.pause_peer(a_fabric.local_id(), false);
+    let _ = b_presence.shutdown().await;
+    a_fabric.shutdown().await;
+    b_fabric.shutdown().await;
+}
+
 use super::*;
+use kxed_fabric::{AckError, KIND_PRESENCE_SYNC};

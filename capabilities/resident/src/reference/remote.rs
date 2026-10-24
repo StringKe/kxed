@@ -159,7 +159,7 @@ pub(super) fn map_ack_err<E>(error: AckError) -> ResidentCallError<E> {
         AckError::Timeout => ResidentCallError::Timeout,
         AckError::Interrupted => ResidentCallError::Interrupted,
         AckError::TooLarge => ResidentCallError::TooLarge,
-        AckError::Busy | AckError::Overloaded => ResidentCallError::Busy,
+        AckError::Busy | AckError::PeerBusy | AckError::Overloaded => ResidentCallError::Busy,
         AckError::PeerDead | AckError::NoRoute | AckError::Closed => ResidentCallError::Unavailable,
     }
 }

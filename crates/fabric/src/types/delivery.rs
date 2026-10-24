@@ -46,7 +46,7 @@ impl AckError {
             Self::PeerDead | Self::Closed | Self::NoRoute | Self::TooLarge => {
                 Delivery::NeverDelivered
             }
-            Self::Busy | Self::Overloaded => Delivery::Backpressure,
+            Self::Busy | Self::PeerBusy | Self::Overloaded => Delivery::Backpressure,
             Self::Timeout | Self::Interrupted => Delivery::MayHaveExecuted,
         }
     }
@@ -90,6 +90,7 @@ mod tests {
     fn ack_variants() -> Vec<AckError> {
         vec![
             AckError::Busy,
+            AckError::PeerBusy,
             AckError::Overloaded,
             AckError::Timeout,
             AckError::PeerDead,
@@ -120,6 +121,7 @@ mod tests {
         }
         for (error, expected) in [
             (AckError::Busy, Backpressure),
+            (AckError::PeerBusy, Backpressure),
             (AckError::Overloaded, Backpressure),
             (AckError::Timeout, MayHaveExecuted),
             (AckError::PeerDead, NeverDelivered),
@@ -154,7 +156,10 @@ mod tests {
             assert_eq!(error.is_backpressure(), expected, "{error:?}");
         }
         for error in ack_variants() {
-            let expected = matches!(error, AckError::Busy | AckError::Overloaded);
+            let expected = matches!(
+                error,
+                AckError::Busy | AckError::PeerBusy | AckError::Overloaded
+            );
             assert_eq!(error.is_backpressure(), expected, "{error:?}");
         }
     }

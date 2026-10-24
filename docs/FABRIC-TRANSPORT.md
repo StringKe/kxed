@@ -281,10 +281,12 @@ wire item 保留固定 header、destination 与原始 `Bytes` payload 三段所�
 | 分类 | `AskError` 变体 | `AckError` 变体 | 调用方可以做什么 |
 |---|---|---|---|
 | `is_never_delivered` | `PeerDead`、`Closed`、`NoRoute` | `PeerDead`、`Closed`、`NoRoute`、`TooLarge` | 请求确定没有到达对端 handler，重发不会造成重复执行 |
-| `is_backpressure` | `Busy`、`Overloaded` | `Busy`、`Overloaded` | 对端暂时拒绝接纳，退避后重试有意义且安全 |
+| `is_backpressure` | `Busy`、`Overloaded` | `Busy`、`PeerBusy`、`Overloaded` | 对端暂时拒绝接纳，退避后重试有意义且安全 |
 | `may_have_executed` | `Timeout`、`Interrupted`、`TooLarge`、`Handler(_)` | `Timeout`、`Interrupted` | 对端可能已经执行，framework 绝不自动重发，只能由业务按幂等性决定 |
 
 关停时 Fabric 先关闭入站准入，之后到达的 Tell 与 Ask 不再进入 handler。本地路径与远端 reader 对这种拒绝给同一个结局 `Closed`，属于 `is_never_delivered`，调用方换目标；只有入站在途数达到上限的拒绝才回 `Busy`，按背压退避。两者混成 `Busy` 会让调用方对一个正在退出的节点原地退避到它退出为止。
+
+`AckError` 的背压按来源分开：`Busy` 是本机拒发（对该 peer 的出站 credit、字节预算或发送队列已满，或 peer 标记不接纳该 kind），帧没有离开本机；`PeerBusy` 是对端收到帧后回的 wire Busy reject；`Overloaded` 是本机 ack 表或单 peer ack 配额已满。只有 `PeerBusy` 证明对端进程此刻还在读 session：对端断电或被冻结而 session 未断时，发送方只会得到 `Busy` 与 `Overloaded`。Presence 停机的最终 Empty 快照据此判定对端死活，窗口里没收到过 `PeerBusy`、到期仍未应答也未宣告离开的对端被放弃，不让停机报错。
 
 `AskError::TooLarge` 同时涵盖请求超限与应答超限。应答超限发生在 handler 执行之后，因此统一按可能已执行处理；只有编码或接纳阶段直接返回的 `Reject::TooLarge` 能证明尚未执行。`AckError::TooLarge` 没有业务应答超限路径，仍属于未投递。
 

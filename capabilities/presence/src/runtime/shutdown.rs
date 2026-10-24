@@ -181,17 +181,17 @@ impl PresenceRuntime {
                 // Closed 先于它的 Departing 到达，同样等到它宣告离开或换代。
                 Err(
                     error @ (AckError::Busy
+                    | AckError::PeerBusy
                     | AckError::Overloaded
                     | AckError::PeerDead
                     | AckError::Interrupted
                     | AckError::Timeout
                     | AckError::Closed),
                 ) => {
-                    // 整个窗口里回过一次 Busy 或 Overloaded 的对端就活着，到期照旧报错，只看最后一次会把末次恰好等到期限的
-                    // 活对端当成崩溃放弃。Closed 不算：本机 session 在崩溃对端断开时关闭也回 Closed，对端自己退出回的
-                    // Closed 之后跟着 Departing。
+                    // 窗口里回过一次 PeerBusy 的对端就活着，到期照旧报错。本机额度耗尽的 Busy、ack 表满的 Overloaded
+                    // 与 Closed 都不算：对端崩溃而 session 未断时本机只会得到它们，对端自己退出回的 Closed 之后跟着 Departing。
                     attempted = true;
-                    answered |= matches!(error, AckError::Busy | AckError::Overloaded);
+                    answered |= error == AckError::PeerBusy;
                     // 宣告过 Departing 或发来过本代 Empty 的对端已自行清理；被 membership 移出或换代的对端从空表重建，
                     // 移出视图时 departed 记录也一并收走，只看它会一直重试到 deadline。
                     if self.peer_released(peer, generation) {

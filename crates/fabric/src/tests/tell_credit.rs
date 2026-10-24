@@ -1,4 +1,5 @@
 use super::*;
+use crate::types::{AckError, InboundMode};
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn credit_coalescing_restores_the_full_window() {
@@ -77,6 +78,70 @@ async fn cancelled_acked_tell_releases_its_ack_slot_before_the_deadline() {
     assert_eq!(inflight(), 0);
     a.shutdown().await;
     b.shutdown().await;
+}
+
+struct RefuseAdmission;
+
+impl MailboxHandler for RefuseAdmission {
+    fn admit(&self, _mode: InboundMode, _env: &Envelope) -> Result<(), Reject> {
+        Err(Reject::Busy)
+    }
+
+    fn on_tell(&self, _env: Envelope) {}
+
+    fn on_ask(
+        &self,
+        env: Envelope,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<Bytes, AskHandlerError>> + Send>>
+    {
+        Box::pin(async move { Ok(env.payload) })
+    }
+}
+
+/// 对端亲自回的 Busy 与本机额度耗尽的 Busy 分开：调用方据前者才能断定对端进程还在读 session。
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn acked_tell_tells_a_peer_refusal_apart_from_local_credit_exhaustion() {
+    let (a, b) = tcp_pair(CountingHandler::new(), Arc::new(RefuseAdmission))
+        .await
+        .unwrap();
+    assert_eq!(
+        a.tell_acked(
+            Dest::Node(b.local_id()),
+            40,
+            Bytes::from_static(b"refused"),
+            Duration::from_secs(5),
+        )
+        .await,
+        Err(AckError::PeerBusy)
+    );
+
+    let (c, d) = tcp_pair(CountingHandler::new(), CountingHandler::new())
+        .await
+        .unwrap();
+    d.pause_all_peers(true);
+    let frozen = d.local_id();
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
+        while c.tell(Dest::Node(frozen), 40, small()).is_ok() {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("credit towards the paused peer never ran out");
+    assert_eq!(
+        c.tell_acked(
+            Dest::Node(frozen),
+            40,
+            Bytes::from_static(b"local"),
+            Duration::from_secs(5),
+        )
+        .await,
+        Err(AckError::Busy)
+    );
+    d.pause_all_peers(false);
+    a.shutdown().await;
+    b.shutdown().await;
+    c.shutdown().await;
+    d.shutdown().await;
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

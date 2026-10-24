@@ -112,7 +112,7 @@ impl PresenceRuntime {
                 };
                 match result {
                     Ok(()) => return Ok(()),
-                    Err(AckError::Busy | AckError::Overloaded)
+                    Err(AckError::Busy | AckError::PeerBusy | AckError::Overloaded)
                         if started.elapsed() < FRAME_RETRY_LIMIT =>
                     {
                         if !self.retry_delay(next_delay()).await {

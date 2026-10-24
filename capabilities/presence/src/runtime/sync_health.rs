@@ -63,7 +63,7 @@ impl SyncFailure {
 
     pub(super) fn from_ack(error: AckError) -> Self {
         match error {
-            AckError::Busy => Self::Busy,
+            AckError::Busy | AckError::PeerBusy => Self::Busy,
             AckError::Overloaded => Self::Overloaded,
             AckError::Timeout => Self::Timeout,
             AckError::PeerDead => Self::PeerDead,

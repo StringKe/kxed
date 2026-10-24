@@ -179,12 +179,13 @@ fn ack_priority(error: &AckError) -> u8 {
     match error {
         AckError::Timeout => 0,
         AckError::Interrupted => 1,
-        AckError::Busy => 2,
-        AckError::Overloaded => 3,
-        AckError::TooLarge => 4,
-        AckError::Closed => 5,
-        AckError::PeerDead => 6,
-        AckError::NoRoute => 7,
+        AckError::PeerBusy => 2,
+        AckError::Busy => 3,
+        AckError::Overloaded => 4,
+        AckError::TooLarge => 5,
+        AckError::Closed => 6,
+        AckError::PeerDead => 7,
+        AckError::NoRoute => 8,
     }
 }
 
@@ -231,6 +232,7 @@ mod tests {
     fn may_have_executed_outcome_wins_over_retryable_failures() {
         let retryable = [
             AckError::Busy,
+            AckError::PeerBusy,
             AckError::Overloaded,
             AckError::TooLarge,
             AckError::Closed,

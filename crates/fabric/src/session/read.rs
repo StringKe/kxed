@@ -8,7 +8,9 @@ use crate::ask_table::Settle;
 use crate::budget::Budgeted;
 use crate::codec::{decode_rest, Frame};
 use crate::inbound::InboundLease;
-use crate::types::{AskError, EnvelopeParts, InboundMode, MailboxHandler, Reject, APP_INBOUND};
+use crate::types::{
+    AckError, AskError, EnvelopeParts, InboundMode, MailboxHandler, Reject, APP_INBOUND,
+};
 use flume::bounded;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
@@ -93,9 +95,12 @@ pub(super) async fn reader<R: tokio::io::AsyncRead + Unpin>(
                         .asks
                         .complete_from(session.peer, route, id, Err(reason.into()))
                 } else {
-                    session
-                        .acks
-                        .remove_from(session.peer, route, id, reason.into())
+                    session.acks.remove_from(
+                        session.peer,
+                        route,
+                        id,
+                        AckError::from_peer_reject(reason),
+                    )
                 };
                 record_settle(&session, outcome, id);
             }

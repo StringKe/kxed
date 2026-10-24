@@ -220,7 +220,7 @@ fn acked_result(seq: u64, op: &str, outcome: Result<(), AckError>) -> CommandRes
     };
     match outcome {
         Ok(()) => result.ok = 1,
-        Err(AckError::Busy | AckError::Overloaded) => result.busy = 1,
+        Err(AckError::Busy | AckError::PeerBusy | AckError::Overloaded) => result.busy = 1,
         Err(AckError::NoRoute) => result.no_route = 1,
         Err(_) => result.errors = 1,
     }

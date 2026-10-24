@@ -163,7 +163,10 @@ pub enum AskError {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AckError {
+    /// 本机拒发：出站额度或队列已满、对端标记不接纳该 kind，帧没有离开本机。
     Busy,
+    /// 对端收到帧后回了 Busy 拒收：只有它证明对端进程在这一刻还在读 session。
+    PeerBusy,
     Overloaded,
     Timeout,
     PeerDead,
@@ -197,6 +200,15 @@ impl From<Reject> for AckError {
             Reject::NoRoute => AckError::NoRoute,
             Reject::TooLarge => AckError::TooLarge,
             _ => AckError::Closed,
+        }
+    }
+}
+
+impl AckError {
+    pub(crate) fn from_peer_reject(reject: Reject) -> Self {
+        match reject {
+            Reject::Busy => AckError::PeerBusy,
+            other => other.into(),
         }
     }
 }

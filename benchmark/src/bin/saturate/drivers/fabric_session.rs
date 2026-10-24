@@ -15,7 +15,7 @@ pub(super) const KIND: u16 = 40;
 fn ack_outcome(result: Result<(), AckError>) -> Result<Outcome, String> {
     match result {
         Ok(()) => Ok(Outcome::Accepted),
-        Err(AckError::Busy | AckError::Overloaded) => Ok(Outcome::Rejected),
+        Err(AckError::Busy | AckError::PeerBusy | AckError::Overloaded) => Ok(Outcome::Rejected),
         Err(other) => Err(format!("tell_acked: {other:?}")),
     }
 }
