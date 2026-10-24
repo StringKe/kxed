@@ -238,7 +238,7 @@ impl Plugin for AuthPlugin {
                         _ = stop.cancelled() => return Ok(()),
                         _ = tokio::time::sleep_until(janitor.next_due()) => {}
                     }
-                    // WHY: drain 在 Resident 之前逐 plugin 等 managed task，卡住的存储调用不能吃掉实体 deactivate 的预算；中断的清理由下次启动重做
+                    // drain 在 Resident 之前逐 plugin 等 managed task，卡住的存储调用不能吃掉实体 deactivate 的预算；中断的清理由下次启动重做
                     let healthy = tokio::select! {
                         biased;
                         _ = stop.cancelled() => return Ok(()),

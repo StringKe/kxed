@@ -13,7 +13,7 @@ use uuid::Uuid;
 
 const POOL_SIZE: u32 = 16;
 const VALUE_BYTES: usize = 64;
-// WHY: 短于 IO_LIMIT，过载时借连接超时要在外层 5s 超时前先给出可分类的 ConnectionAcquire。
+// 短于 IO_LIMIT，过载时借连接超时要在外层 5s 超时前先给出可分类的 ConnectionAcquire。
 const ACQUIRE_TIMEOUT_MS: u64 = 1_000;
 const CREATE_SQL: &str =
     "CREATE TABLE IF NOT EXISTS kxed_surfaces_s19 (id TEXT PRIMARY KEY, value BLOB NOT NULL)";

@@ -288,7 +288,7 @@ impl SearchConfig {
             .acquire_timeout(acquire)
             .connect_lazy(true)
             .sqlx_logging(false);
-        // WHY: SQLx 自带的归还 ping 没有期限，被撤销的慢查询会让连接占着池名额直到语句结束或内核判死
+        // SQLx 自带的归还 ping 没有期限，被撤销的慢查询会让连接占着池名额直到语句结束或内核判死
         kxed_plugin_seaorm::bound_release(
             &mut options,
             acquire,

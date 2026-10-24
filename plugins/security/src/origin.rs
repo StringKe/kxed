@@ -8,7 +8,7 @@ use axum::response::{IntoResponse, Response};
 use kxed_core::plugin::PublicHttpGraphs;
 use std::sync::Arc;
 
-// WHY: CorsLayer 只决定响应头，浏览器的 WebSocket 握手根本不走 CORS，
+// CorsLayer 只决定响应头，浏览器的 WebSocket 握手根本不走 CORS，
 // 跨源 upgrade 必须在这里按 Origin 直接拒绝，否则 allowlist 挡不住 CSWSH。
 pub(crate) fn enforce(
     graphs: PublicHttpGraphs,

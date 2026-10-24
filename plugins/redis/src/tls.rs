@@ -89,7 +89,7 @@ where
     if !(url.starts_with("rediss") || url.starts_with("valkeys")) {
         return Ok(config);
     }
-    // WHY: 超时后阻塞线程仍会读完证书库，但 start 已按期限失败，不再等它
+    // 超时后阻塞线程仍会读完证书库，但 start 已按期限失败，不再等它
     let connector = match tokio::time::timeout(limit, tokio::task::spawn_blocking(load)).await {
         Ok(Ok(Ok(connector))) => connector,
         Ok(Ok(Err(error))) => {

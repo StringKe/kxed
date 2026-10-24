@@ -48,7 +48,7 @@ pub struct RedisConfig {
     pub replica: RedisReplicaConfig,
 }
 
-// WHY: replicas feature 只解锁 Pool::replicas() 的读入口，读偏好本身必须由配置决定，否则运维无法关掉 lazy 连接或 primary fallback
+// replicas feature 只解锁 Pool::replicas() 的读入口，读偏好本身必须由配置决定，否则运维无法关掉 lazy 连接或 primary fallback
 #[cfg(feature = "replicas")]
 #[derive(Deserialize)]
 pub struct RedisReplicaConfig {

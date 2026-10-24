@@ -240,7 +240,7 @@ impl Plugin for SeaOrmPlugin {
         let mut gate = HealthGate::new(config.health_check_failure_threshold);
         ctx.spawn("database-health", async move {
             loop {
-                // WHY: 先探测再等待，恢复不必先耗掉一个完整 health_check_interval
+                // 先探测再等待，恢复不必先耗掉一个完整 health_check_interval
                 let result = tokio::select! {
                     _ = stop.cancelled() => return Ok(()),
                     result = probe(&connection, &fallback, probe_timeout, writable) => result,

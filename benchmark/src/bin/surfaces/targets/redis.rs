@@ -16,7 +16,7 @@ const URL_ENV: &str = "KXED_BENCH_SURFACES_REDIS_URL";
 const POOL_SIZE: usize = 16;
 const VALUE_BYTES: usize = 64;
 const STARTUP_TIMEOUT: Duration = Duration::from_secs(10);
-// WHY: 与 RedisConfig::defaults() 的其余字段一致，让 fred 对照组只在生命周期管理上与插件不同。
+// 与 RedisConfig::defaults() 的其余字段一致，让 fred 对照组只在生命周期管理上与插件不同。
 const CONNECT_TIMEOUT_MS: u64 = 5_000;
 const COMMAND_TIMEOUT_MS: u64 = 5_000;
 const MAX_COMMAND_BUFFER_LEN: usize = 10_000;

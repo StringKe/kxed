@@ -30,7 +30,7 @@ struct ExpiryFields {
     unix_timestamp: Option<i64>,
 }
 
-// WHY: serde 的内部标签枚举把内容缓冲到 ContentDeserializer，unknown field 不会触发 serde_ignored 的
+// serde 的内部标签枚举把内容缓冲到 ContentDeserializer，unknown field 不会触发 serde_ignored 的
 // fail-closed 回调；同时 defaults 深合并必然带入 on_inactivity 的 duration，所以这里显式判定 kind 与随附字段。
 impl<'de> Deserialize<'de> for SessionExpiry {
     fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>

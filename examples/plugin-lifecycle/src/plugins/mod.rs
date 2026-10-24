@@ -106,7 +106,7 @@ impl WorkControl {
         let result = self.tasks.spawn(format!("manual-work-{id}"), async move {
             let _permit = permit;
             let _active = state.begin_work();
-            // WHY: drain 先 request_stop 再等 work，不响应 stop 的 work 会占满停机期限直到被 abort
+            // drain 先 request_stop 再等 work，不响应 stop 的 work 会占满停机期限直到被 abort
             kxed::tokio::select! {
                 _ = stop.cancelled() => {
                     state.work_cancelled.fetch_add(1, Ordering::Relaxed);

@@ -65,7 +65,7 @@ pub(crate) async fn probe(
     match timeout(duration, check(connection, writable)).await {
         Ok(Err(ProbeError::Failed(DbErr::ConnectionAcquire(ConnAcquireErr::Timeout)))) | Err(_) => {
         }
-        // WHY: 空闲期被服务端或中间设备断开的池内连接只说明这一条连接已死，由复查池判断数据库本身
+        // 空闲期被服务端或中间设备断开的池内连接只说明这一条连接已死，由复查池判断数据库本身
         Ok(Err(ProbeError::Failed(error))) if stale(&error) => {
             timeout(duration, check(fallback, writable))
                 .await

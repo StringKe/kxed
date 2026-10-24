@@ -98,13 +98,13 @@ pub(crate) struct HealthWatch {
 impl HealthWatch {
     pub(crate) async fn run(mut self) -> PluginResult {
         loop {
-            // WHY: 重连次数耗尽后 router task 结束且不再重连，pool 永久失效；返回错误让 manager 走 fail 关闭 admission
+            // 重连次数耗尽后 router task 结束且不再重连，pool 永久失效；返回错误让 manager 走 fail 关闭 admission
             if (self.connections.any_exited() || self.probe.exited()) && !self.stop.is_cancelled() {
                 return Err(redis_error(
                     "redis connection task exited; the pool no longer reconnects",
                 ));
             }
-            // WHY: 先探测再等待，恢复不必先耗掉一个完整 health_check_interval
+            // 先探测再等待，恢复不必先耗掉一个完整 health_check_interval
             let outcome = tokio::select! {
                 _ = self.stop.cancelled() => return Ok(()),
                 outcome = probe(&self.probe, self.probe_timeout) => outcome,

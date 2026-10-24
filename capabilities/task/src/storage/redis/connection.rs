@@ -57,7 +57,7 @@ impl RedisTaskStore {
         if drivers.is_empty() {
             return Ok(());
         }
-        // WHY: 重连中的 router 错过 QUIT 的 close 广播且不读命令队列，等它只会耗尽期限，直接 abort
+        // 重连中的 router 错过 QUIT 的 close 广播且不读命令队列，等它只会耗尽期限，直接 abort
         if !self
             .inner
             .pool
@@ -73,7 +73,7 @@ impl RedisTaskStore {
             }
             return Ok(());
         }
-        // WHY: Fred 先等在途命令全部回复才写出 QUIT，网络黑洞下期限内完成不了；abort 即关闭连接，属于正常完成
+        // Fred 先等在途命令全部回复才写出 QUIT，网络黑洞下期限内完成不了；abort 即关闭连接，属于正常完成
         let quit = tokio::time::timeout_at(deadline, self.inner.pool.quit()).await;
         if !matches!(quit, Ok(Ok(()))) {
             tracing::warn!(

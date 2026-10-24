@@ -30,7 +30,7 @@ pub struct RedisPlugin {
     pool: Option<Arc<Pool>>,
     /// start 时解析并加载过根证书的 Fred `Config`，ready 的探测 client 复用它，不再读盘。
     client: Option<Config>,
-    // WHY: Pool::connect() 只返回聚合 task，abort 它等于 detach 每个 client 自己的 router task
+    // Pool::connect() 只返回聚合 task，abort 它等于 detach 每个 client 自己的 router task
     connections: ConnectionTasks,
 }
 
@@ -79,7 +79,7 @@ impl Plugin for RedisPlugin {
         let client = config.client_config().await?;
         let pool = config.build_pool(client.clone())?;
         self.client = Some(client);
-        // WHY: handle 立即交给 self，start 在等待连接时被取消也会由 shutdown 或 Drop 收回
+        // handle 立即交给 self，start 在等待连接时被取消也会由 shutdown 或 Drop 收回
         self.connections.hold(pool.connect_pool());
         let connected = await_connected(
             &self.connections,
@@ -133,7 +133,7 @@ impl Plugin for RedisPlugin {
         let tasks = self.connections.take();
         let limit = ctx.slice(CLOSE_FRACTION, CLOSE_FLOOR);
         match self.pool.take() {
-            // WHY: 重连中的 router 错过 QUIT 的 close 广播且不读命令队列，等它只会耗尽期限，直接 abort
+            // 重连中的 router 错过 QUIT 的 close 广播且不读命令队列，等它只会耗尽期限，直接 abort
             Some(pool) if pool.clients().iter().all(|client| client.is_connected()) => {
                 close_pool(pool.quit(), tasks, limit).await
             }
