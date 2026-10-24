@@ -1,4 +1,5 @@
-use super::audit::{self, Emissions, Emitted};
+use super::audit::{self, Emissions};
+use super::reconcile::Accepted;
 use crate::rooms_cluster::client::Client;
 use crate::support::idempotent::{classify, Keys, Submitted, Unconfirmed};
 use anyhow::Result;
@@ -59,7 +60,7 @@ impl Stats {
     /// 200 计成功；503、连接失败与 Task 提交确认未知的 504 是故障窗口内允许的「暂不可用」；发射的 504 计为确认未知；
     /// `ctx.push` 返回 `Ok(false)` 时 `/push/{uid}` 回 404 `no_route`，计为离线；候选被冻结时 504
     /// `push_unconfirmed` 计为确认未知（`PushError::Unconfirmed`）；其余状态都是缺陷线索。
-    fn record(
+    pub(super) fn record(
         &self,
         label: &str,
         port: u16,
@@ -107,24 +108,6 @@ impl Stats {
     }
 }
 
-/// 已被接纳的持久 Task：提交返回 200 就必须在共享库里走到 succeeded。
-/// 返回 504 的提交另记键与候选 id，收敛后按原键重提对账。
-#[derive(Default)]
-pub struct Accepted {
-    ids: Mutex<Vec<String>>,
-    unconfirmed: Mutex<Vec<Unconfirmed>>,
-}
-
-impl Accepted {
-    pub fn drain(&self) -> Vec<String> {
-        std::mem::take(&mut *self.ids.lock().expect("accepted lock"))
-    }
-
-    pub fn drain_unconfirmed(&self) -> Vec<Unconfirmed> {
-        std::mem::take(&mut *self.unconfirmed.lock().expect("accepted lock"))
-    }
-}
-
 pub struct Load {
     stop: Arc<AtomicBool>,
     threads: Vec<JoinHandle<()>>,
@@ -133,11 +116,14 @@ pub struct Load {
     pub push: Arc<Stats>,
     pub accepted: Arc<Accepted>,
     pub emissions: Arc<Emissions>,
+    /// 置位时另有 `BURST_LANES` 个线程不停发射，见 `write_lock`。
+    pub burst: Arc<AtomicBool>,
 }
 
 const PAUSE: Duration = Duration::from_millis(20);
 /// 每次发射都要在检查点逐条对账，间隔放宽让单次检查有界。
 const AUDIT_PAUSE: Duration = Duration::from_millis(100);
+const BURST_LANES: usize = 6;
 
 impl Load {
     /// 每类负载两个线程，按轮转挑选存活进程：持久 Task 提交、Event 发射、跨进程 push 与 Topic 广播。
@@ -152,13 +138,14 @@ impl Load {
         let keys = Arc::new(Keys::new("mixed-cluster")?);
         let audit_keys = Arc::new(Keys::new("mixed-audit")?);
         let mut threads = Vec::new();
+        let lane_at = |lane| Lane {
+            client: Client::new(operator),
+            serving: serving.clone(),
+            stop: stop.clone(),
+            lane,
+        };
         for lane in 0..2 {
-            let context = Lane {
-                client: Client::new(operator),
-                serving: serving.clone(),
-                stop: stop.clone(),
-                lane,
-            };
+            let context = lane_at(lane);
             let (stats, accepted, keys) = (tasks.clone(), accepted.clone(), keys.clone());
             threads.push(context.clone_lane().spawn(PAUSE, move |lane, port, turn| {
                 let path = format!("/tasks/sleep?ms={}", 20 + turn % 60);
@@ -193,22 +180,7 @@ impl Load {
                 context
                     .clone_lane()
                     .spawn(AUDIT_PAUSE, move |lane, port, _| {
-                        if !emissions.begin() {
-                            return;
-                        }
-                        let key = keys.next();
-                        let started = Instant::now();
-                        let outcome = lane
-                            .client
-                            .post_json_keyed(port, "/audit", &key, audit::body(&key).as_bytes())
-                            .map(|response| (response.status, response.body));
-                        let emitted = audit::classify(&outcome).map(|outcome| Emitted {
-                            action: key.clone(),
-                            key,
-                            outcome,
-                        });
-                        stats.record("audit emit", port, started, outcome);
-                        emissions.finish(emitted);
+                        audit::emit(&lane.client, port, &stats, &emissions, &keys)
                     }),
             );
             let (stats, uids) = (push.clone(), push_uids.clone());
@@ -224,6 +196,18 @@ impl Load {
                 stats.record("push", port, started, outcome);
             }));
         }
+        let burst = Arc::new(AtomicBool::new(false));
+        for lane in 2..2 + BURST_LANES {
+            let (stats, emissions, keys) = (audit.clone(), emissions.clone(), audit_keys.clone());
+            let burst = burst.clone();
+            threads.push(lane_at(lane).spawn(Duration::ZERO, move |lane, port, _| {
+                if burst.load(Ordering::SeqCst) {
+                    audit::emit(&lane.client, port, &stats, &emissions, &keys);
+                } else {
+                    std::thread::sleep(PAUSE);
+                }
+            }));
+        }
         Ok(Self {
             stop,
             threads,
@@ -232,6 +216,7 @@ impl Load {
             push,
             accepted,
             emissions,
+            burst,
         })
     }
 

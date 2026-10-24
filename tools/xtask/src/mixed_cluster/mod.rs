@@ -1,5 +1,5 @@
 //! C6 全能力混合负载：真实 full-backend 进程上持续提交持久 Task、发射 Event、跨进程 push 与广播、
-//! 房间计分和每秒 Cron，同时逐个进程 SIGSTOP 与 SIGKILL。每次恢复后检查 WebSocket push、TCP、UDP、
+//! 房间计分和每秒 Cron，基线后外部持写锁制造发射的 503 与 504，再逐个进程 SIGSTOP 与 SIGKILL。每次恢复后检查 WebSocket push、TCP、UDP、
 //! Cron 单点触发、已接纳 Task 全部成功、504 按原键重提只落一个 Task、durable 账本恰好一次、房间不重复入账。
 
 mod audit;
@@ -7,6 +7,7 @@ mod idle;
 mod load;
 pub(crate) mod probes;
 mod reconcile;
+mod write_lock;
 
 use crate::rooms_cluster::client::Client;
 use crate::rooms_cluster::ledger::Tally;
@@ -37,6 +38,10 @@ pub fn run() -> Result<()> {
     if !cfg!(unix) {
         bail!("mixed-cluster requires POSIX signals");
     }
+    ensure!(
+        crate::doctor::probe(&[&["sqlite3", "--version"]]).is_some(),
+        "mixed-cluster needs the sqlite3 command-line shell on PATH to hold the shared write lock"
+    );
     let root = support::workspace_root();
     support::run(Command::new("cargo").current_dir(&root).args([
         "build",
@@ -124,6 +129,16 @@ impl Run<'_> {
         let window = self.score(7)?;
         self.settle(Tally::default(), window)?;
         self.check(count, load, "baseline")?;
+        let (rejected, unconfirmed) =
+            write_lock::provoke(&self.cluster.database(), &load.emissions, &load.burst)?;
+        println!(
+            "C6 N={count} sqlite write lock: audit rejected={rejected} unconfirmed={unconfirmed}"
+        );
+        let ledger = self.check(count, load, "after sqlite write lock")?;
+        ensure!(
+            ledger.rejected > 0 && ledger.resent > 0,
+            "the write lock window reconciled {ledger:?}; both rejected and resent emits are needed"
+        );
         for index in 0..count {
             self.freeze(index, count)?;
             self.check(count, load, &format!("sigstop node={index}"))?;
@@ -217,7 +232,7 @@ impl Run<'_> {
         Ok(())
     }
 
-    fn check(&mut self, count: usize, load: &Load, phase: &str) -> Result<()> {
+    fn check(&mut self, count: usize, load: &Load, phase: &str) -> Result<audit::Ledger> {
         self.round += 1;
         let round = self.round.to_string();
         probes::websocket_push(&self.client, self.signer, &self.cluster, &round)?;
@@ -242,7 +257,7 @@ impl Run<'_> {
             "C6 N={count} {phase}: tasks ok={} unavailable={} slowest={}ms succeeded={} {tally}; audit ok={} unavailable={} unconfirmed={} slowest={}ms ledger once={} resent={} rejected_empty={} every_process={every}/process; push ok={} unavailable={} offline={} unconfirmed={} slowest={}ms; cron 6s={ticks}; rooms settled unknown={}",
             tasks.ok, tasks.unavailable, tasks.slowest_ms, accepted.len(), audit.ok, audit.unavailable, audit.unconfirmed, audit.slowest_ms, ledger.delivered, ledger.resent, ledger.rejected, push.ok, push.unavailable, push.offline, push.unconfirmed, push.slowest_ms, std::mem::take(&mut self.unknown),
         );
-        Ok(())
+        Ok(ledger)
     }
 
     fn publish(&self) {

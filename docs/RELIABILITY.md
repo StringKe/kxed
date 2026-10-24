@@ -16,7 +16,7 @@
 | 数据源断连与恢复 | external 模式的 full-backend 在 PostgreSQL、MySQL、TiDB、Redis、Valkey 五个格子与 N=1、N=3 下经历数据源 stop、pause 与黑洞（黑洞需 `KXED_DB_OUTAGE_NETFILTER_IMAGE`）：请求在 12s 内以 503 失败（确认未知时提交为带 TaskId 的 504），`/readyz` 在推导上限内转 503，进程存活；数据源回来后不重启即恢复，持久 Task 各自恰好成功一次，504 按原键重提只落一个 Task，故障下维护状态保持且恢复后 `up` 跟上，session 计数不丢不重，Cron 恢复后继续接纳且每个 occurrence 只有一个 Task，带 key 的 durable 发布重发后每个订阅者恰好一行；postgres、mysql 与 tidb 格子另跑 notify outbox 的交还与恢复，以及 fly-tenant 的 cookie 登录、保存与撤销，postgres 与 mysql 另跑 Fly 仪表盘，判据见 [C4](#c4-数据源断连与恢复) | `cargo xtask db-outage` |
 | 慢盘 | full-backend 在 N=1 与 N=3 下，SQLite Task 库所在 loop ext4 卷周期 fsfreeze：冻结期间提交在 3s 内以 503 或带 TaskId 的 504 有界失败，`/healthz` 为 200，存活成员数不降；解冻后不重启即恢复，504 按原键重提只落一个 Task，503 的键换内容重提被接纳（放弃的积压不落盘）。只覆盖 Task，Livecell 慢盘路径覆盖不到；仅 Linux root，其余环境 UNKNOWN，判据见 [C5](#c5-慢盘)；SQL 与 Redis/Valkey 服务器侧慢盘没有运行，登记在 [sql-slow-disk](KNOWN-ISSUES.md#sql-slow-disk) 与 [redis-slow-disk](KNOWN-ISSUES.md#redis-slow-disk) | `cargo xtask slow-disk` |
 | 磁盘写满 | 单进程 full-backend 的 Task 存储所在卷写满后（SQLite 文件，或 PostgreSQL、MySQL、Redis、Valkey 专用容器的数据目录），提交在 2s 内以 503 或带 TaskId 的 504 立即失败，存储错误计数增加，`/healthz` 与 `/readyz` 保持 200，日志有 `Task storage backend call failed`；释放空间后不重启即恢复，504 按原键重提只落一个 Task，判据见 [C5b](#c5b-磁盘写满)；TiDB 与开 binlog 的 MySQL 登记在 [tidb-mysql-binlog-disk-full](KNOWN-ISSUES.md#tidb-mysql-binlog-disk-full) | `cargo xtask disk-full [sqlite\|pg\|mysql\|redis\|valkey]` |
-| 全能力混合负载故障 | full-backend 在持续的 Task、Event、push、广播、房间计分与 Cron 负载下，N=1 与 N=3 逐个进程 SIGSTOP 与 SIGKILL：负载只见 200、503、连接失败、Task 提交与 Event 发射的 504、离线 push 与确认未知的 push，504 按原键重提只落一个 Task，`AuditEvent` 的 durable 订阅按发射对账恰好一次、`every_process` 订阅在每个存活进程各一次；冻结跨过 WebSocket 读空闲期限后，冻结期间发过帧的连接继续收 push，没发过的被关闭；恢复后 WebSocket 跨进程 push、TCP、UDP 可用，Cron 单点触发，接纳的 Task 全部成功，房间不重复入账，判据见 [C6](#c6-全能力混合负载) | `cargo xtask mixed-cluster` |
+| 全能力混合负载故障 | full-backend 在持续的 Task、Event、push、广播、房间计分与 Cron 负载下，先由外部 `sqlite3` 持共享库写锁，让 Event 发射同时出现 503 与 504，再对 N=1 与 N=3 逐个进程 SIGSTOP 与 SIGKILL：负载只见 200、503、连接失败、Task 提交与 Event 发射的 504、离线 push 与确认未知的 push，504 按原键重提只落一个 Task，`AuditEvent` 的 durable 订阅按发射对账恰好一次、`every_process` 订阅在每个存活进程各一次；冻结跨过 WebSocket 读空闲期限后，冻结期间发过帧的连接继续收 push，没发过的被关闭；恢复后 WebSocket 跨进程 push、TCP、UDP 可用，Cron 单点触发，接纳的 Task 全部成功，房间不重复入账，判据见 [C6](#c6-全能力混合负载) | `cargo xtask mixed-cluster` |
 | Task 数据源分区 | 一个进程与数据源之间切断时，接管前旧 handler 已撤销、每个 TaskId 只有一次已提交的外部副作用、恢复后终态不变，判据见 [T-DS](#t-ds-task-数据源分区) | `kxed-task-orchestrator --datasource-partition`、`cargo xtask reliability --only task-partition` |
 | dispatch 执行进程故障 | `#[dispatch]` 调用在执行进程里跑到一半时执行进程被 SIGKILL 或 SIGSTOP：调用方在 `dispatch.timeout` 内得到「可能已执行」的错误，之后的调用按分类收敛，判据见 [D-F](#d-f-dispatch-执行进程故障) | `kxed-dispatch-orchestrator --faults` |
 
@@ -193,7 +193,7 @@ C6 全能力混合负载由 `cargo xtask mixed-cluster` 运行，对象与 C2 �
 - `AuditEvent` 发射，每次带唯一的 action 与 `Idempotency-Key`，每次请求后停 100ms，让检查点逐条对账有界。
 - 交替 push 到各进程探测 uid 与广播 `lobby`，每次请求后停 20ms。
 
-同时有每秒一次的 Cron 和 C2 的房间计分窗口，房间数为 3 × N。N=1 依次对唯一进程做 SIGSTOP 6s 和 SIGKILL 后同端口重启。N=3 对每个进程依次做两种故障：SIGSTOP 至少 6s（冻结时机同 C2，避开共享 SQLite 文件的写锁），期间房间在存活进程上接管并落账；SIGKILL 后先在存活进程上落账，再同端口重启。进程在发信号前移出负载的投递列表，恢复收敛后加回。
+同时有每秒一次的 Cron 和 C2 的房间计分窗口，房间数为 3 × N。基线检查之后、进程故障之前，外部 `sqlite3` 进程在共享库上开 IMMEDIATE 事务持写锁 4s，长于 full-backend 的 admission 期限（2s）、短于 SQLite 的 busy 期限（sqlx 缺省 5s）：持锁后每个进程 group commit 的第一批写入已开始等写锁，admission 期限到期时返回 504 `task_commit_unknown`，释放后照常提交；之后入队的写入到期时仍在排队，返回 503 `task_storage_busy`。Task 领取每 50ms 轮询一次，第一批常常只有领取，所以持锁期间另有 6 个线程不停发射，让第一批里出现发射的接纳。一次持锁后两种结局还没有各出现一次就再持一次，最多 5 次，仍不齐判失败；齐了之后等 6s，让持锁期间到期的 Cron occurrence 补发完，再进检查点的 Cron 计数窗口；随后的检查里按原键重发的与 503 的发射各至少一条。场景需要 PATH 上的 `sqlite3`。N=1 依次对唯一进程做 SIGSTOP 6s 和 SIGKILL 后同端口重启。N=3 对每个进程依次做两种故障：SIGSTOP 至少 6s（冻结时机同 C2，避开共享 SQLite 文件的写锁），期间房间在存活进程上接管并落账；SIGKILL 后先在存活进程上落账，再同端口重启。进程在发信号前移出负载的投递列表，恢复收敛后加回。
 
 每次 SIGSTOP 之前，在被冻结的进程上建两条绑定不同 uid 的 WebSocket，之后都不再读；冻结生效后其中一条发一帧文本，留在服务端内核的接收缓冲里，另一条什么都不发。冻结比读空闲期限长 1s 以上，SIGCONT 后立即判定：
 
@@ -206,7 +206,7 @@ C6 全能力混合负载由 `cargo xtask mixed-cluster` 运行，对象与 C2 �
 
 - 负载只出现 200、503、连接失败、Task 提交的 504 `task_commit_unknown` 与 Event 发射的 504 `task_commit_unknown` 或 `event_partially_admitted`。push 目标当时没有连接时 `ctx.push` 返回 `Ok(false)`，full-backend 的 `/push/{uid}` 把它转成 404 `no_route`，计为离线；候选进程被冻结、收敛期等不到确认时返回 504 `push_unconfirmed`（`PushError::Unconfirmed`，帧可能已送达），计为确认未知。
 - Task 提交带唯一 `Idempotency-Key`，收到 504 的提交在收敛后按 C4 的同键对账判据处理，重提接纳的 Task 与其他接纳的 Task 一起检查。
-- Event 发射按结局对账：返回 200 的 action，与收到 504 或没有拿到应答、在收敛后按原键原内容重发到 200 的 action，在账本里 `ledger` 与 `archive` 两个 durable 订阅者各恰好一行，任何时刻超过一行即重复投递；返回 503 的 action 两个订阅者都没有行。60s 内落定。
+- Event 发射按结局对账：返回 200 的 action，与收到 504 或没有拿到应答、在收敛后按原键原内容重发到 200 的 action，在账本里 `ledger` 与 `archive` 两个 durable 订阅者各恰好一行，任何时刻超过一行即重复投递；返回 503 的 action 两个订阅者都没有行。60s 内落定。写锁窗口之后的这次检查里两条判据都必须走到：按原键重发的与返回 503 的 action 各至少一条。
 - 暂停 Event 负载并等在途发射结束，各存活进程的 `full_backend_audit_every_process_total{source="request"}` 相隔 500ms 两次读数相同后作基线，经一个进程发射 5 次：每个存活进程的计数恰好各涨 5，再过 1s 不再变化。full-backend 的 Cron 心跳每 30s 在应用内发一条 `AuditEvent`，场景暂停不了它，它的 `every_process` 执行记在 `source="cron"`，不进这条判据。
 - 每个进程上新建 WebSocket，经另一进程 push 到它的 uid，30s 内送达。
 - 每个进程 TCP 与 UDP 回显正确。

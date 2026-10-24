@@ -2,9 +2,28 @@ use crate::rooms_cluster::client::Client;
 use crate::rooms_cluster::spawn::Cluster;
 use crate::support::idempotent::{self, Tally, Unconfirmed};
 use anyhow::Result;
+use std::sync::Mutex;
 use std::time::Duration;
 
 const WITHIN: Duration = Duration::from_secs(30);
+
+/// 已被接纳的持久 Task：提交返回 200 就必须在共享库里走到 succeeded。
+/// 返回 504 的提交另记键与候选 id，收敛后按原键重提对账。
+#[derive(Default)]
+pub struct Accepted {
+    pub(super) ids: Mutex<Vec<String>>,
+    pub(super) unconfirmed: Mutex<Vec<Unconfirmed>>,
+}
+
+impl Accepted {
+    pub fn drain(&self) -> Vec<String> {
+        std::mem::take(&mut *self.ids.lock().expect("accepted lock"))
+    }
+
+    pub fn drain_unconfirmed(&self) -> Vec<Unconfirmed> {
+        std::mem::take(&mut *self.unconfirmed.lock().expect("accepted lock"))
+    }
+}
 
 fn serving(cluster: &Cluster) -> Vec<u16> {
     cluster

@@ -1,10 +1,11 @@
 //! C6 的 `AuditEvent` 对账。负载里每次发射带唯一 action 与 `Idempotency-Key`，按结局记下：
-//! 200 与按原键重发到 200 的 action 在共享账本里 ledger 与 archive 各恰好一行，503 的 action 没有行；
+//! 200 与按原键重发到 200 的 action 在共享账本里 ledger 与 archive 各恰好一行，503 的 action 没有行（两种结局由 `write_lock` 制造）；
 //! `every_process` 订阅在安静窗口里经一个进程发射若干次，每个存活进程请求来源的计数各涨同样的次数。
 
-use super::load::has_code;
+use super::load::{has_code, Stats};
 use crate::rooms_cluster::client::{series, Client};
 use crate::rooms_cluster::spawn::Cluster;
+use crate::support::idempotent::Keys;
 use anyhow::{bail, ensure, Result};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Mutex;
@@ -48,6 +49,25 @@ pub fn classify(outcome: &Result<(u16, Vec<u8>)>) -> Option<Outcome> {
 
 pub fn is_unconfirmed(body: &[u8]) -> bool {
     has_code(body, "task_commit_unknown") || has_code(body, "event_partially_admitted")
+}
+
+/// 一次带唯一 action 与同名 `Idempotency-Key` 的发射，结局记入 `emissions` 待检查点对账。
+pub fn emit(client: &Client, port: u16, stats: &Stats, emissions: &Emissions, keys: &Keys) {
+    if !emissions.begin() {
+        return;
+    }
+    let key = keys.next();
+    let started = Instant::now();
+    let outcome = client
+        .post_json_keyed(port, "/audit", &key, body(&key).as_bytes())
+        .map(|response| (response.status, response.body));
+    let emitted = classify(&outcome).map(|outcome| Emitted {
+        action: key.clone(),
+        key,
+        outcome,
+    });
+    stats.record("audit emit", port, started, outcome);
+    emissions.finish(emitted);
 }
 
 #[derive(Default)]
@@ -94,6 +114,18 @@ impl Emissions {
 
     pub fn drain(&self) -> Vec<Emitted> {
         std::mem::take(&mut *self.records.lock().expect("emissions lock"))
+    }
+
+    /// 上次 `drain` 之后返回 503 与确认未知的发射条数。
+    pub fn outcomes(&self) -> (usize, usize) {
+        let records = self.records.lock().expect("emissions lock");
+        let count = |outcome| {
+            records
+                .iter()
+                .filter(|entry| entry.outcome == outcome)
+                .count()
+        };
+        (count(Outcome::Rejected), count(Outcome::Unconfirmed))
     }
 }
 
