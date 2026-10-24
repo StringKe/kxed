@@ -85,10 +85,11 @@ fn iptables(container: &str, image: &str, action: &str) {
     );
 }
 
-/// 黑洞后立即停机：在途命令挡在 QUIT 前面，close 在自己的期限内强制关闭连接并成功返回。
+/// 黑洞后与并发调用同时停机：QUIT 收不到回复（无论在途命令是否排在它前面），close 仍在自己的期限内强制关闭连接并成功返回，
+/// 并发调用全部失败而不是悬挂。
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 #[ignore = "requires dedicated KXED_TEST_TASK_REDIS_CONTAINER, KXED_TEST_TASK_REDIS_URL and KXED_TEST_NETFILTER_IMAGE"]
-async fn closing_right_after_a_blackhole_completes_within_its_budget() {
+async fn closing_under_a_blackhole_with_concurrent_calls_completes_within_its_budget() {
     let _exclusive = super::pause_scenario::EXCLUSIVE.lock().await;
     let container =
         super::pause_scenario::container("KXED_TEST_TASK_REDIS_CONTAINER", "kxed-task-");
@@ -107,7 +108,6 @@ async fn closing_right_after_a_blackhole_completes_within_its_budget() {
                 tokio::spawn(async move { store.health().await })
             })
             .collect::<Vec<_>>();
-        tokio::time::sleep(Duration::from_millis(200)).await;
         tokio::time::timeout(bound, store.close())
             .await
             .expect("close outlived its budget under a blackhole")
