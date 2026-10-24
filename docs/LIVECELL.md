@@ -150,7 +150,7 @@ Alpine CSP 构建不求值字符串，只解析一个表达式子集。服务端
 | `data-livecell-combobox`、`data-livecell-transfer`、`data-livecell-tree`，以及 `anchor`、`cascader`、`date-range`、`mentions`、`pin`、`mask` | SDUI 组件内部的接线，属性值与子元素结构随组件变化，不是公开接线点；自定义组件不要依赖 |
 | `data-livecell-confirm-leave` | 布尔属性，写在新建与编辑页的表单上，只读页面不写。表单有未确认改动时（live 字段在回执前，非 live 字段在带上它的动作批次回执前，回执之后看服务端写的状态 `data-kxed-unsaved`；命令超时、断线或 fatal 失败不算回执，这些改动一直算未确认，直到同一路径的后续批次收到回执），点击离开本页的链接先作废这次点击，弹出 Modal 样式的确认对话框（`role="alertdialog"`，id `lc-livecell-leave`）：文案是 `leave` 一组，按[内置提示的文案](#内置提示的文案)从表单起向上查找。焦点落在主按钮「留在此页」上，Tab 在两个按钮间循环，Esc 与点遮罩等于留下并把焦点还给链接；选「离开」后重放同一个链接，站内导航照常接手。关页签与刷新只能用浏览器原生的 `beforeunload` 提示 |
 
-命令在途时 runtime 立即给 loading 元素（触发按钮、表单或页面根）写 `aria-busy="true"` 与 `data-kxed-busy="true"`，按钮另写 `aria-disabled="true"` 并在结束后恢复原值，不设原生 `disabled`，焦点因此留在按钮上。委托层在 busy 期间吞掉该元素的 click、submit 与 update，页面根 busy 时不发起新的站内导航。外观只在往返超过 `--kxed-delay-busy` 后变化：按钮保持底色与文字，左侧出现 16px 旋转指示；页面根不变暗，视口顶端出现 2px 主色进度条。
+命令在途时 runtime 立即给 loading 元素（触发按钮、表单或页面根）写 `aria-busy="true"` 与 `data-kxed-busy="true"`，按钮另写 `aria-disabled="true"`，结束时恢复命令开始前的值；命令期间该按钮被 morph 过时（`data-kxed-busy` 已被服务端 HTML 抹掉），保留服务端本次渲染的 `aria-disabled`，不写回旧值。不设原生 `disabled`，焦点因此留在按钮上。委托层在 busy 期间吞掉该元素的 click、submit 与 update，页面根 busy 时不发起新的站内导航。外观只在往返超过 `--kxed-delay-busy` 后变化：按钮保持底色与文字，左侧出现 16px 旋转指示；页面根不变暗，视口顶端出现 2px 主色进度条。
 
 ### 主题 token
 

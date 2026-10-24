@@ -1192,6 +1192,7 @@
 
 ### 修复
 
+- Livecell 命令结束清除忙碌态时，不再把按钮的 `aria-disabled` 写回命令开始前的值：服务端在本次响应里渲染、经 morph 写入的 `aria-disabled="true"` 保留。见 [LIVECELL 第 3 节](docs/LIVECELL.md#alpine-csp-子集)。
 - N>1 下经 mesh 代理的 WebSocket 连接丢过推送后，即使之后不再有推送，浏览器也会收到 `livecell:realtime-lagged`：接入节点回推通道整条丢弃时立即补发，owner 推送泵因配额耗尽或 tell 被拒丢弃时每 500 ms 重试补发直到送出，不再要等下一条推送才补。见 [LIVECELL 8.2 节](docs/LIVECELL.md#82-跨节点透明代理与集群扇出)。
 - Livecell 对象存储上传遇镜像写失败时，HTTP 错误体与命令错误的 `code` 是 `object_store_mirror_failed`，不再是笼统的 `component_internal`；`LiveError::with_code(code)` 让组件错误在 kind 之外带具体 code，kind、状态码与文案不变。见 [LIVECELL 的组件错误](docs/LIVECELL.md#组件错误)。
 - `kxed-plugin-livecell` 单独以 `--all-features` 构建时 `fly-seaorm` 不再让 sea-orm 编译失败：没选数据库后端时 sea-schema 缺 `sqlx-dep`，与 sea-orm 的 schema 同步 shim 类型对不上，现在 `fly-seaorm` 自己替 sea-schema 打开这个 feature。
@@ -1368,6 +1369,7 @@
 
 ### 仓库
 
+- Livecell browser runtime 的 `tsconfig.json` 的 `lib` 加上 `ES2020.Promise`，`tsc --noEmit` 不再对 `Promise.allSettled` 报 TS2550。
 - facade 集成用例固定经 mesh 代理的 WebSocket 上 `append_html` 的合同：片段按 target 合并成回执里的一个 `append` effect，排在 morph 之前。见 [LIVECELL 的事件中途追加片段](docs/LIVECELL.md#事件中途追加片段)。
 - Livecell host adapter 新增进程内 WebSocket 用例：本机连接上 `append_html` 的每一段各成一帧，按调用顺序写给浏览器，全部早于事件回执。
 - 时序用例不再按本机固定窗口判定：Task storage_sql 的行锁用例经 `capabilities/task/tests/storage_sql/row_lock.rs` 读锁视图等到等待者出现，冻结进程恢复后以子进程心跳作见证，drain 与停机以外部接纳关闭作见证；Fabric、Presence、Auth 与 Search sync 的用例改用计数、状态与指标轮询；耗时上界改为断言因果。[KNOWN-ISSUES](docs/KNOWN-ISSUES.md#clock-sensitive-tests-under-load) 的时钟敏感清单与耗时上界一行只留其余目录的用例和仍需时间余量的用例；pg 上 mapper_replay 偶发 `Timeout` 一行删除，运行情况记在 [goal 收尾记录](docs/verification/2026-10-23-d4217a26-goal-backlog.md#批内运行)。
