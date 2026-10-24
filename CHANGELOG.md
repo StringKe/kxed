@@ -6,6 +6,7 @@
 
 ### 破坏性变化
 
+- Fly 通知中心的 `PanelNotification` 的 `title`、`body` 改为 `Text`，站内信正文可写 `title_key`、`body_key` 两个目录 key，Drawer 按读者的页面语言翻译；自己实现 `PanelNotificationSource` 的构造处包一层 `Text::plain`。fly-tenant 的欢迎站内信因此在中文界面显示中文。见 [fly-panel-notification-text](docs/UPGRADING.md#fly-panel-notification-text)。
 - `kxed_fabric::AckError` 新增变体 `PeerBusy`：`tell_acked` 收到对端回的 Busy 拒收时返回它，本机出站额度、队列已满或对端标记不接纳仍返回 `Busy`；`PeerBusy` 属于 `is_backpressure`。Presence 停机的最终 Empty 快照只凭 `PeerBusy` 判定对端活着，对端冻结或断电而 session 未断时到期放弃并返回 `Ok`，不再报错。对 `AckError` 做穷尽 `match` 的代码补上 `PeerBusy` 分支。见 [fabric-ack-peer-busy](docs/UPGRADING.md#fabric-ack-peer-busy)。
 - Fly 的 JSON 两步登录、自助注册与模拟登录不再要求 `SeaOrmAccountService`，改经契约工作：`AccountService` 新增缺省返回 `Denied` 的 `register(account, source)`，`AccountAdmin` 新增必填的 `find_security_stamp(user)`；`FlyTwoFactor::service()` 返回 `&SharedAccountService`，`with_registration` 不再让启动失败。自己实现 `AccountAdmin` 的 service 要补上新方法。见 [fly-account-service-contract](docs/UPGRADING.md#fly-account-service-contract)。
 - `ctx.route_url` 给普通路径参数填入含 `/` 或恰为 `.`、`..` 的值时返回 500 `http_route_not_found`，不再生成 `%2F`、`%2E` 地址；这类地址装了 Auth 或 Authz 时回 400。值要带 `/` 时改用 `{*rest}` 通配段。见 [route-url-one-segment](docs/UPGRADING.md#route-url-one-segment)。
@@ -1195,6 +1196,7 @@
 
 ### 修复
 
+- fly-tenant 未登录请求 `/favicon.ico` 由 401 改为 204：根路径运维 Panel 的 `/{record}` 会接住它，示例挂了显式路由并登记为匿名路径。
 - `kxed-plugin-inspect`：同一进程里有几个 App 各自开启记录时，每个 `InspectPlugin` 都记下它启动之后本进程的每条请求，其中一个停机只停它自己的记录；此前后启动的实例会覆盖先启动的，后者停机后先启动的实例静默停止记录。见 [inspect README](plugins/inspect/README.md)。
 - `RedisPlugin` 在网络黑洞后立即停机不再报 `redis shutdown timed out`：Fred 要等在途命令全部回复才写出 QUIT，切片内 quit 失败、超时或其后 join 超时时记 warn 日志并 abort 关闭连接，按停机完成处理，只有 connection task 失败或 panic 返回错误；在途命令的调用方拿到错误。合同见 [Redis plugin](plugins/redis/README.md)。
 - Livecell 命令结束清除忙碌态时，不再把按钮的 `aria-disabled` 写回命令开始前的值：服务端在本次响应里渲染、经 morph 写入的 `aria-disabled="true"` 保留。见 [LIVECELL 第 3 节](docs/LIVECELL.md#alpine-csp-子集)。

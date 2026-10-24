@@ -71,9 +71,9 @@ Fly 的 `ADMIN_STYLE` 只作用于 `.kxed-fly` 范围，遵守 [Fly 设计规范
 
 ### 通知中心
 
-`Panel::database_notifications(source)` 在顶栏右侧、全局搜索之后放一个铃铛：未读数写在按钮的徽标里（超过 99 写 `99+`，0 或读不到时不写数字），可访问名是「Notifications, 3 unread」这样带条数的文字；点开是右侧 Drawer，分页列出登录者的站内信。数据经 trait `PanelNotificationSource` 取得，四个方法都收可信 `Viewer`：`unread_count`、`page(viewer, after, limit)`（新的在前，`PanelNotificationPage` 带下一页游标 `next`）、`mark_read(viewer, id)` 与 `mark_all_read`；每条是 `PanelNotification`（`id`、`title`、可选的 `body` 与 `url`、`read_at`、`created_at`）。实现只读写这个 viewer 自己的站内信，浏览器回传的 id 不属于他时 `mark_read` 返回 `Ok(false)`。
+`Panel::database_notifications(source)` 在顶栏右侧、全局搜索之后放一个铃铛：未读数写在按钮的徽标里（超过 99 写 `99+`，0 或读不到时不写数字），可访问名是「Notifications, 3 unread」这样带条数的文字；点开是右侧 Drawer，分页列出登录者的站内信。数据经 trait `PanelNotificationSource` 取得，四个方法都收可信 `Viewer`：`unread_count`、`page(viewer, after, limit)`（新的在前，`PanelNotificationPage` 带下一页游标 `next`）、`mark_read(viewer, id)` 与 `mark_all_read`；每条是 `PanelNotification`（`id`、`title`（`Text`）、可选的 `body`（`Text`）与 `url`、`read_at`、`created_at`），`Text::msg(key)` 在打开 Drawer 时按页面语言取目录文案。实现只读写这个 viewer 自己的站内信，浏览器回传的 id 不属于他时 `mark_read` 返回 `Ok(false)`。
 
-kxed facade 同时开 `livecell-fly` 与 `notify` 时用 `ctx.notifications(&uid)` 实现它：收件人是 `Uid::of(viewer.guard, viewer.subject)`，与 `ctx.notify(identity.uid(), ..)` 和 Livecell 会话通知同一个值；由一个在应用 plugin 之前启动的私有 plugin 以 `Arc<dyn PanelNotificationSource>` 放进 AppState，`FlyAccountPlugin::seaorm(..).with_panels` 的回调用 `FlyPanels::notifications()` 取得。站内信正文按约定取 `title`、`body` 与 `url` 三个字符串键，没有 `title` 时显示通知名 `Notification::NAME`。站内信按账户计，不按租户分开；要按租户分开时自己实现这个 trait，收件人写成带租户的实体（见 [Notify 的收件人](../plugins/notify/README.md#站内信)）。
+kxed facade 同时开 `livecell-fly` 与 `notify` 时用 `ctx.notifications(&uid)` 实现它：收件人是 `Uid::of(viewer.guard, viewer.subject)`，与 `ctx.notify(identity.uid(), ..)` 和 Livecell 会话通知同一个值；由一个在应用 plugin 之前启动的私有 plugin 以 `Arc<dyn PanelNotificationSource>` 放进 AppState，`FlyAccountPlugin::seaorm(..).with_panels` 的回调用 `FlyPanels::notifications()` 取得。站内信正文按约定取 `title`、`body` 与 `url` 三个字符串键；写入时不知道读者语言的通知改写 `title_key`、`body_key`，值是应用文案目录的 key，优先于同名的 `title`、`body`；没有 `title` 时显示通知名 `Notification::NAME`。站内信按账户计，不按租户分开；要按租户分开时自己实现这个 trait，收件人写成带租户的实体（见 [Notify 的收件人](../plugins/notify/README.md#站内信)）。
 
 | 环节 | 规则 |
 | --- | --- |
