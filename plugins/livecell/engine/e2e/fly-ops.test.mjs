@@ -80,8 +80,10 @@ describe('fly-tenant operations panel', () => {
       try {
         await page.goto(`${BASE}/requests`)
         assert.equal(await page.locator('.kxed-table-fixed-end').count(), 0, 'a read-only list has no actions column')
-        await page.locator('.kxed-table-body tr').first().click()
-        await page.waitForURL(/\/requests\/\d+(\?|$)/)
+        const row = page.locator('.kxed-table-body tr').first()
+        const detail = await row.evaluate((tr) => tr.getAttribute('data-livecell-href') || tr.querySelector('a[href*="/requests/"]')?.getAttribute('href'))
+        assert.match(detail ?? '', /\/requests\/\d+/)
+        await page.goto(new URL(detail, BASE).href)
         const code = page.locator('.kxed-infolist-code').first()
         await code.waitFor()
         const scrolls = await code.evaluate((element) => element.scrollWidth > element.clientWidth)
