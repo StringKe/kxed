@@ -1,4 +1,4 @@
-//! 并发限额的观察面：`narrow` 队列里的 `Narrow` 停在闸门上并记同时执行的条数，`Serial` 声明 `global_concurrency = 1` 并记每次执行的起止时刻。
+//! 限额的观察面：`narrow` 队列里的 `Narrow` 停在闸门上并记同时执行的条数，`Serial` 声明 `global_concurrency = 1` 并记每次执行的起止时刻，`Metered` 声明 `rate = "2/1h"` 并记本进程开始执行的条数。
 
 use kxed::http::Router;
 use kxed::prelude::*;
@@ -17,6 +17,7 @@ pub(crate) struct Limits {
     peak: AtomicU64,
     finished: AtomicU64,
     spans: Mutex<Vec<(u64, u64)>>,
+    metered: AtomicU64,
 }
 
 impl Default for Limits {
@@ -27,6 +28,7 @@ impl Default for Limits {
             peak: AtomicU64::new(0),
             finished: AtomicU64::new(0),
             spans: Mutex::new(Vec::new()),
+            metered: AtomicU64::new(0),
         }
     }
 }
@@ -79,11 +81,27 @@ impl NormalTask for Serial {
     }
 }
 
+/// 窗口远长于用例，共用存储的全部进程合计只能开始 2 条。
+#[derive(Serialize, Deserialize)]
+pub(crate) struct Metered {
+    pub(crate) order: u64,
+}
+
+#[task(rate = "2/1h")]
+impl NormalTask for Metered {
+    async fn run(self, ctx: &TaskCtx) -> Result<(), AppErr> {
+        let limits = ctx.require_state::<Limits>()?;
+        limits.metered.fetch_add(1, Ordering::AcqRel);
+        Ok(())
+    }
+}
+
 pub(crate) fn routes(router: &mut Router) {
     router.group("/smoke", |smoke| {
         smoke
             .route("/narrow/{order}", post(narrow))
             .route("/serial/{order}", post(serial))
+            .route("/metered/{order}", post(metered))
             .route("/gate/{state}", post(set_gate))
             .route("/limits", get(report))
             .route("/queues/{name}", get(queue));
@@ -97,6 +115,11 @@ async fn narrow(ctx: AppCtx, Path(order): Path<u64>) -> Result<StatusCode, AppEr
 
 async fn serial(ctx: AppCtx, Path(order): Path<u64>) -> Result<StatusCode, AppErr> {
     ctx.submit(Serial { order }).await?;
+    Ok(StatusCode::ACCEPTED)
+}
+
+async fn metered(ctx: AppCtx, Path(order): Path<u64>) -> Result<StatusCode, AppErr> {
+    ctx.submit(Metered { order }).await?;
     Ok(StatusCode::ACCEPTED)
 }
 
@@ -118,6 +141,7 @@ async fn report(ctx: AppCtx) -> Result<Json<Value>, AppErr> {
         "peak": limits.peak.load(Ordering::Acquire),
         "finished": limits.finished.load(Ordering::Acquire),
         "spans": *spans,
+        "metered": limits.metered.load(Ordering::Acquire),
     })))
 }
 
