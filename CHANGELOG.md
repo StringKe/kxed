@@ -1192,7 +1192,7 @@
 
 ### 修复
 
-- `session_block` 是否支持租约改为在启动时按本 App 的路由图判定（在 session transform 里套上 layer 后检查），不再用进程级计数，同一进程里其他 App 的路由不再造成误判。`route_service`、`nest_service` 挂入的已建好 service 启动时看不到，经过它们的请求返回 500，handler 不执行，日志写出 backend 类型。见 [Session README 的会话锁](plugins/session/README.md#会话锁)。
+- `session_block` 是否支持租约改为在启动时按本 App 的路由图判定（在 session transform 里套上 layer 后检查），不再用进程级计数，同一进程里其他 App 的路由不再造成误判。`route_service`、`nest_service` 挂入的 service 与已 `.with_state(..)` 再经 `merge_axum`、`App::axum_router` 挂入的 axum Router 端点启动时看不到，经过它们的请求返回 500，handler 不执行，日志写出 backend 类型。见 [Session README 的会话锁](plugins/session/README.md#会话锁)。
 - `kxed-i18n`：`I18n::format_currency` 与 Fluent `NUMBER(.., style: "currency")` 遇到该语言 CLDR 没有符号的币种（如 en 的 `CHF`）时照旧输出 ISO 代码，debug 构建不再向 stderr 打印 `ICU4X data error`。
 - 组件事件与 `info` 里的 `ctx.notify` 只显示在发起它的 page，同一 session 的其他标签页不再收到推送，重连时也不再出现；跨标签页的提示用 handler 里按收件人寻址的 `ctx.livecell()?.notify(uid, ..)`。见 [LIVECELL 第 10 节](docs/LIVECELL.md#10-通知和-realtime)。
 - `load_async` 结果在导航后经推送送达新页面后，断线重连的 connect 回执不再多补发一次整页 morph。
