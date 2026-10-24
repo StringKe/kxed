@@ -129,8 +129,7 @@ async fn the_import_page_and_its_result_sit_in_the_panel_shell() {
     let rejected = route
         .import(request(), b"no-such-column\nx\n".to_vec())
         .await
-        .err()
-        .expect("a file without known columns is rejected");
+        .expect_err("a file without known columns is rejected");
     assert_eq!(rejected.status, 422);
     assert_in_shell(&rejected.document);
     assert_in_shell(&route.import_too_large(request()).await.document);
@@ -142,8 +141,7 @@ async fn a_panel_refusal_is_a_403_without_the_shell() {
     let failure = route
         .import_page(request())
         .await
-        .err()
-        .expect("the panel refuses");
+        .expect_err("the panel refuses");
     assert_eq!(failure.status, 403);
     assert!(
         !failure.document.contains("kxed-panel-sidebar"),
