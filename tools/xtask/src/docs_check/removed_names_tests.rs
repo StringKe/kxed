@@ -1,4 +1,6 @@
-use super::removed_names::{after_blocks, chained, check, is_production_rust, is_scanned};
+use super::removed_names::{
+    after_blocks, chained, check, is_production_rust, is_scanned, legacy_prose,
+};
 use super::renames::{renames, INTERNAL, REMOVED};
 use super::rust_text::comments_and_strings;
 
@@ -218,6 +220,31 @@ fn a_comment_in_the_browser_runtime_is_scanned() {
     let failures = check(&renamed, &[document]).unwrap();
     assert_eq!(names(&failures), ["EventContext"]);
     assert!(failures[0].starts_with("plugins/livecell/engine/browser/events.ts:2:"));
+}
+
+#[test]
+fn only_the_legacy_schema_check_may_spell_old_column_names_as_whole_literals() {
+    let source = "const OLD: (&str, &str) = (\"due_unix_millis\", \"due_unix_ms\");\n// 旧列 due_unix_millis\nlet message = \"column dead_unix_millis\";\n";
+    let renamed: Vec<(&str, &str)> = renames()
+        .map(|(name, current, _)| (*name, *current))
+        .collect();
+    let legacy = "capabilities/task/src/storage/sql/schema/catalog.rs";
+    let prose = legacy_prose(legacy, source).unwrap();
+    let failures = check(&renamed, &[(legacy.to_owned(), prose)]).unwrap();
+    assert_eq!(names(&failures), ["due_unix_millis", "dead_unix_millis"]);
+    assert!(failures[0].starts_with(&format!("{legacy}:2:")));
+
+    let other = "capabilities/task/src/storage/sql/control/schema.rs";
+    assert!(legacy_prose(other, source).is_none());
+    let failures = check(
+        &renamed,
+        &[(other.to_owned(), comments_and_strings(source))],
+    )
+    .unwrap();
+    assert_eq!(
+        names(&failures),
+        ["due_unix_millis", "due_unix_millis", "dead_unix_millis"]
+    );
 }
 
 #[test]

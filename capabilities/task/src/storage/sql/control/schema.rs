@@ -36,11 +36,10 @@ pub(in crate::storage::sql) async fn ensure(
 
 /// `until_unix_ms` 还是改名前的列名时读写都找不到它，拒绝启动而不是逐次报 Unavailable。
 async fn renamed(database: &DatabaseConnection, driver: &dyn Driver) -> Result<(), TaskStoreError> {
-    let current = "until_unix_ms";
-    let old = schema::before_rename(current);
+    let (old, _) = schema::RENAMED_CONTROL_COLUMN;
     let statement = Statement::from_string(
         database.get_database_backend(),
-        driver.columns(&[CONTROL], &[&old]),
+        driver.columns(&[CONTROL], &[old]),
     );
     let rows = database
         .query_all_raw(statement)
@@ -49,7 +48,10 @@ async fn renamed(database: &DatabaseConnection, driver: &dyn Driver) -> Result<(
     if rows.is_empty() {
         Ok(())
     } else {
-        Err(schema::renamed_column(CONTROL, current))
+        Err(schema::renamed_column(
+            CONTROL,
+            schema::RENAMED_CONTROL_COLUMN,
+        ))
     }
 }
 

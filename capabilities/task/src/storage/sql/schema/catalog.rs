@@ -31,16 +31,21 @@ pub(super) const RECORD_COLUMNS: [&str; 7] = [
     "exclusive_mode",
 ];
 
-/// 后缀由 `_millis` 改为 `_ms` 的列。迁移不改列名：表上还有旧列时补列会让新旧两列并存，读写又找不到现名列，只能拒绝启动。
-const RENAMED_COLUMNS: [&str; 2] = ["due_unix_ms", "dead_unix_ms"];
+/// 后缀由 `_millis` 改为 `_ms` 的列（旧名, 现名）。迁移不改列名：表上还有旧列时补列会让新旧两列并存，读写又找不到现名列，只能拒绝启动。
+const RENAMED_COLUMNS: [(&str, &str); 2] = [
+    ("due_unix_millis", "due_unix_ms"),
+    ("dead_unix_millis", "dead_unix_ms"),
+];
 
-pub(in crate::storage::sql) fn before_rename(current: &str) -> String {
-    format!("{}_millis", current.trim_end_matches("_ms"))
-}
+/// `kxed_task_control` 上同样改过名的列（旧名, 现名）。
+pub(in crate::storage::sql) const RENAMED_CONTROL_COLUMN: (&str, &str) =
+    ("until_unix_millis", "until_unix_ms");
 
 /// 表上还留着改名前的列：写一条点名表与旧列的 error 日志，返回 `SchemaMismatch`。
-pub(in crate::storage::sql) fn renamed_column(table: &str, current: &str) -> TaskStoreError {
-    let column = before_rename(current);
+pub(in crate::storage::sql) fn renamed_column(
+    table: &str,
+    (column, current): (&str, &str),
+) -> TaskStoreError {
     tracing::error!(
         table,
         column,
@@ -146,12 +151,11 @@ async fn missing_columns(
     driver: &dyn Driver,
     kind: ActorIdKind,
 ) -> Result<Vec<(&'static str, &'static str)>, TaskStoreError> {
-    let legacy = RENAMED_COLUMNS.map(before_rename);
     let probed: Vec<&str> = AUDIT_COLUMNS
         .into_iter()
         .chain(RECORD_COLUMNS)
         .chain([TRACE_COLUMN, EXCLUSIVE_COLUMN, "namespace"])
-        .chain(legacy.iter().map(String::as_str))
+        .chain(RENAMED_COLUMNS.map(|(old, _)| old))
         .collect();
     let statement = Statement::from_string(
         database.get_database_backend(),
@@ -181,11 +185,11 @@ async fn missing_columns(
         }
         // 只看是否存在：TiDB 把 BIGINT 报告成 bigint(20)，比对类型只会误判。
         if table == "kxed_task_records" {
-            if let Some(current) = RENAMED_COLUMNS
+            if let Some(renamed) = RENAMED_COLUMNS
                 .into_iter()
-                .find(|current| found.contains_key(&key(&before_rename(current))))
+                .find(|(old, _)| found.contains_key(&key(old)))
             {
-                return Err(renamed_column(table, current));
+                return Err(renamed_column(table, renamed));
             }
             let nullable = [TRACE_COLUMN, EXCLUSIVE_COLUMN];
             for column in RECORD_COLUMNS.into_iter().chain(nullable) {

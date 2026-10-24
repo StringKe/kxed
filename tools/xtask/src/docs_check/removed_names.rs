@@ -20,6 +20,11 @@ const AFTER: &str = "改后";
 const TEXT_EXTENSIONS: &[&str] = &[".sh", ".ts", ".mjs", ".json", ".toml", ".yaml", ".yml"];
 /// 不是本仓库手写的文本：上游补丁、逐字节等于上游发布物的 vendor、打包产物与锁文件。
 const GENERATED: &[&str] = &["/assets/", "/vendor/", "-lock."];
+/// 检测未改名的旧表结构要按旧列名查目录：只放行这些文件里整个字面量就是旧列名的字符串，注释与其余字面量照常检查。
+const LEGACY_SCHEMA: &[(&str, &[&str])] = &[(
+    "capabilities/task/src/storage/sql/schema/catalog.rs",
+    &["due_unix_millis", "dead_unix_millis", "until_unix_millis"],
+)];
 
 /// 一次构建的多模式匹配器：每行只扫一遍，耗时不随名单长度成倍增长。
 pub(super) struct Matcher<'a> {
@@ -101,13 +106,24 @@ pub(super) fn run(root: &Path, tracked: &Tracked, sources: &[Source]) -> Result<
         failures.extend(upgrading_duplicates::check(source, &matcher));
     }
     let after = upgrading.as_deref().map(after_blocks);
+    let legacy: Vec<(&str, String)> = sources
+        .iter()
+        .filter_map(|source| {
+            Some((
+                source.path.as_str(),
+                legacy_prose(&source.path, &source.text)?,
+            ))
+        })
+        .collect();
     let documents: Vec<(&str, &str)> = sources
         .iter()
         .filter(|source| is_scanned(&source.path))
+        .filter(|source| !legacy.iter().any(|(path, _)| *path == source.path))
         .map(|source| match &source.rust {
             Some(rust) => (source.path.as_str(), rust.prose.as_str()),
             None => (source.path.as_str(), source.text.as_str()),
         })
+        .chain(legacy.iter().map(|(path, prose)| (*path, prose.as_str())))
         .chain(after.as_deref().map(|after| (UPGRADING, after)))
         .collect();
     failures.extend(report(&Matcher::new(&scanned)?, &documents));
@@ -149,6 +165,19 @@ pub(super) fn is_scanned(path: &str) -> bool {
         .any(|extension| path.ends_with(extension))
         && !GENERATED.iter().any(|part| path.contains(part));
     path.ends_with(".md") || text || is_production_rust(path)
+}
+
+/// [`LEGACY_SCHEMA`] 登记的文件：放行的字面量换成等长空白后再取生产部分的注释与字符串，行号不变；其余文件返回 `None`。
+pub(super) fn legacy_prose(path: &str, text: &str) -> Option<String> {
+    let (_, names) = LEGACY_SCHEMA.iter().find(|(file, _)| *file == path)?;
+    let mut text = text.to_owned();
+    for name in *names {
+        text = text.replace(
+            &format!("\"{name}\""),
+            &format!("\"{}\"", " ".repeat(name.len())),
+        );
+    }
+    Some(split(&text).prose)
 }
 
 /// 只留上一个非空行以「改后」开头的代码块正文，其余行置空，报告里的行号仍是源文件行号。
