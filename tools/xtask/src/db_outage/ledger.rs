@@ -4,7 +4,7 @@
 
 use super::bounds;
 use super::client::Probe;
-use super::run::{Run, POLL};
+use super::run::{Run, BASELINE_READY, POLL};
 use anyhow::{anyhow, bail, ensure, Context, Result};
 use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
@@ -46,15 +46,15 @@ impl Run<'_> {
         }
     }
 
-    /// 故障前的发布必须成功，它在恢复后与故障中的发布一起核对账本。
+    /// 故障前的发布必须成功，它在恢复后与故障中的发布一起核对账本；限流后端偶发的 503 与 `submit_batch` 一样按原 key 重发。
     pub fn emit_before(&mut self) -> Result<CronMark> {
         let key = self.keys.next();
-        let probe = self.client.emit_audit(self.ports()[0].1, &key);
-        ensure!(
-            probe.status == Some(200),
-            "audit emit before the outage: {}",
-            probe.describe()
-        );
+        let port = self.ports()[0].1;
+        crate::protocol::retry("audit emit before the outage", BASELINE_READY, || {
+            let probe = self.client.emit_audit(port, &key);
+            ensure!(probe.status == Some(200), "{}", probe.describe());
+            Ok(())
+        })?;
         self.ledger.keys.push(key);
         let runs = self
             .cron_runs()?

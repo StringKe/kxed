@@ -7,7 +7,7 @@ use anyhow::{bail, ensure, Result};
 use std::time::{Duration, Instant};
 
 pub const POLL: Duration = Duration::from_millis(250);
-const BASELINE_READY: Duration = Duration::from_secs(30);
+pub const BASELINE_READY: Duration = Duration::from_secs(30);
 
 pub struct Task {
     pub id: String,
@@ -99,6 +99,7 @@ impl Run<'_> {
     }
 
     /// 故障前提交的一批任务按 `SLEEPS_MS` 递增，短的在故障前完成，长的跨越故障仍在执行。
+    /// 负载高时共享限流的 Redis 检查可能超过 `backend_timeout`，得到带 `Retry-After` 的 503；同键重提是幂等的。
     pub fn submit_batch(&self) -> Result<Vec<Task>> {
         let ports = self.ports();
         bounds::SLEEPS_MS
@@ -106,8 +107,10 @@ impl Run<'_> {
             .enumerate()
             .map(|(index, &millis)| {
                 let port = ports[index % ports.len()].1;
-                let probe = self.client.submit(port, millis, &self.keys.next());
-                let id = task_id(&probe)?;
+                let key = self.keys.next();
+                let id = crate::protocol::retry("task submission before the outage", BASELINE_READY, || {
+                    task_id(&self.client.submit(port, millis, &key))
+                })?;
                 Ok(Task { id, millis })
             })
             .collect()
