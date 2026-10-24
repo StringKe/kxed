@@ -419,7 +419,7 @@ prelude 只放写 handler、Task、Resident 与监听服务时常用的名字：
 | API | 用途 |
 |---|---|
 | `routes` | 使用 kxed Router 组装 axum route 和 WebSocket route |
-| `axum_router` | 合并已有 axum Router，与 `routes` 注册的路由共存（同 `Router::merge_axum`）；也收 `kxed::grpc::GrpcRoutes`，`routes` 命令为其中每个 service 列出一行 |
+| `axum_router` | 合并已有 axum Router 的路由，与 `routes` 注册的路由共存；传入 Router 自带的 fallback 被丢弃，未匹配的路径仍回应用的 `Router::fallback` 或 404，要让它的 fallback 成为应用兜底时在 `routes` 里用 `Router::merge_axum`；也收 `kxed::grpc::GrpcRoutes`，`routes` 命令为其中每个 service 列出一行 |
 | `ws` | 注册 WebSocket handler，签名 `Fn(Ws) -> Future<Output = Result<(), AppErr>>` |
 | `tcp(name, TcpService)` | 注册一个具名业务 TCP 监听，`TcpService` 持有连接 handler、分帧 codec、帧长上限与可选的代码内地址（第 6.1 节） |
 | `udp(name, UdpService)` | 注册一个具名业务 UDP 监听，`UdpService` 持有数据报 handler 与可选的代码内地址（第 6.2 节） |
@@ -1072,7 +1072,7 @@ HTTP/2（feature `http2`）由 `server.http.h2.enabled` 打开，只作用于公
 
 facade feature `grpc` 隐含 `http2`，提供 `kxed::grpc::GrpcRoutes`、`kxed::grpc::ctx` 与 `kxed::grpc::status`，框架负责流式限额与停机收尾；service 定义由应用接入。可运行示例见 [grpc](../examples/grpc/README.md)（protox 加 `tonic-prost-build`，构建不需要 protoc），三种流式调用与限额的写法见 [`grpc_calls.rs`](../crates/kxed/tests/integration/grpc_calls.rs)。
 
-- 挂入：打开 `http2`（TLS 或 h2c）后，handler 调用 tonic 0.14 `server::Grpc` 的 `unary`、`client_streaming`、`server_streaming` 或 `streaming`，路由放进 `kxed::axum::Router` 或由 tonic `Routes::into_axum_router()` 生成后经 `App::axum_router` 挂入，或写在 `routes` 里，与业务路由共用同一端口。用 `.proto` 生成的 service 写 `App::axum_router(GrpcRoutes::new(server).add_service(..))`：写法与 tonic `Routes` 相同，另记下每个 service 的 `NamedService::NAME`，`./app routes` 为每个 service 列出一行 `/<package.Service>/*`（method `POST`，kind `grpc`）；它不带 tonic `Routes::new` 的兜底路由，未登记的 service 回 HTTP 404，tonic 客户端收到 `UNIMPLEMENTED`，其余未匹配的 HTTP 路径照常 404。
+- 挂入：打开 `http2`（TLS 或 h2c）后，handler 调用 tonic 0.14 `server::Grpc` 的 `unary`、`client_streaming`、`server_streaming` 或 `streaming`，路由放进 `kxed::axum::Router` 或由 tonic `Routes::into_axum_router()` 生成后经 `App::axum_router` 挂入，或写在 `routes` 里，与业务路由共用同一端口；`App::axum_router` 丢弃 tonic `Routes::new` 自带的兜底路由，其余未匹配的 HTTP 路径照常 404，不回 200 加 `grpc-status: 12`。用 `.proto` 生成的 service 写 `App::axum_router(GrpcRoutes::new(server).add_service(..))`：写法与 tonic `Routes` 相同，另记下每个 service 的 `NamedService::NAME`，`./app routes` 为每个 service 列出一行 `/<package.Service>/*`（method `POST`，kind `grpc`）；它不带 tonic `Routes::new` 的兜底路由，未登记的 service 回 HTTP 404，tonic 客户端收到 `UNIMPLEMENTED`，其余未匹配的 HTTP 路径照常 404。
 - 上下文：方法里写 `let ctx = kxed::grpc::ctx(&request)?;` 取得与 HTTP handler 相同的 `AppCtx`。
 - 错误：经 `kxed::grpc::status` 转成 `tonic::Status`，可重发（`NotExecuted`）为 `UNAVAILABLE`，结果未知（`Indeterminate`，含 `AppErr::internal`）为 `UNKNOWN`，其余按 HTTP 状态映射，code、`Retry-After` 与 detail 写进元数据，映射表见 [gRPC 教程](guide/15-tls-grpc.md#grpc)。
 - 压缩：压缩不作用于 `application/grpc`。

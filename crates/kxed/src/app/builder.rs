@@ -150,6 +150,7 @@ impl App {
     }
 
     /// 现成的 `kxed::axum::Router` 在 `routes` 命令里是一行 `*` 挂载；`kxed::grpc::GrpcRoutes` 按 service 逐行列出。
+    /// 传入 Router 自带的 fallback 被丢弃，应用兜底用 `Router::fallback`；要保留它时在 `routes` 里用 `Router::merge_axum`。
     pub fn axum_router(mut self, router: impl crate::protocol::AxumMount) -> Self {
         router.mount(&mut self.router);
         self

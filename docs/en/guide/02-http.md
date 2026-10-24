@@ -139,7 +139,7 @@ Expected output:
 | tower or axum middleware for every business route | `layer(..)`; it wraps every business HTTP route, whichever line it is written on; startup fails when the same table has a WebSocket route (including one registered with `App::ws`) or no HTTP route, see [Route groups and scoped middleware](#route-groups-and-scoped-middleware) for the fix |
 | Rewrite the whole axum graph | `map_axum(\|routes\| ..)`; the closure receives a `kxed::axum::Router`, on which `nest`, `merge`, `with_state` and the like are called |
 | Mount an existing axum Router | `nest_axum(prefix, axum_router)`; `./app routes` lists one mount row and does not expand the routes under it |
-| Merge an existing axum router | `merge_axum(axum_router)`, or `axum_router(axum_router)` on `App` |
+| Merge an existing axum router | `merge_axum(axum_router)`, or `axum_router(axum_router)` on `App`; the latter drops the fallback the Router carries (such as the one tonic `Routes::into_axum_router()` adds, which answers UNIMPLEMENTED), the former makes it the application fallback |
 | Response for unmatched paths | `fallback(handler)` |
 
 Combinations that make axum panic, such as registering the same method on the same path twice or the same path shape with different parameter names (`/notes/{id}` and `/notes/{note}`), become a startup error whichever form you use: the per-path forms such as `route`, `get` and `post` report `conflicting HTTP route <path>: ..`, and `map_axum`, `merge_axum`, `nest_axum`, `fallback` and `App::axum_router` report `conflicting axum router: ..`. The `config check` command lists them too; see the checks in the [configuration reference](../../CONFIGURATION.md#检查项).

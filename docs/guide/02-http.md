@@ -139,7 +139,7 @@ curl --silent --output /dev/null --write-out '%{http_code}\n' \
 | 全部业务路由的 tower 或 axum 中间件 | `layer(..)`，包住全部业务 HTTP 路由，与写在哪一行无关；同一张表里有 WebSocket 路由（含 `App::ws` 登记的）或没有 HTTP 路由时启动失败，改法见 [路由分组与局部中间件](#路由分组与局部中间件) |
 | 改写整张 axum graph | `map_axum(\|routes\| ..)`，闭包拿到的是 `kxed::axum::Router`，`nest`、`merge`、`with_state` 等在它上面调用 |
 | 挂现成的 axum Router | `nest_axum(prefix, axum_router)`，`./app routes` 只列出一行挂载，不展开其下的路由 |
-| 合并现成的 axum 路由 | `merge_axum(axum_router)`，或在 `App` 上调用 `axum_router(axum_router)` |
+| 合并现成的 axum 路由 | `merge_axum(axum_router)`，或在 `App` 上调用 `axum_router(axum_router)`；后者丢弃这个 Router 自带的 fallback（例如 tonic `Routes::into_axum_router()` 回 UNIMPLEMENTED 的那个），前者把它带成应用兜底 |
 | 未匹配时的响应 | `fallback(handler)` |
 
 同一路径同一方法登记两次、同形路径的参数名不同（`/notes/{id}` 与 `/notes/{note}`）这类 axum 会 panic 的组合，不论用哪种写法都成为启动错误：`route`、`get`、`post` 等按路径登记的写法报 `conflicting HTTP route <path>: ..`，`map_axum`、`merge_axum`、`nest_axum`、`fallback` 与 `App::axum_router` 报 `conflicting axum router: ..`。`config check` 预检同样列出，检查项见 [配置手册](../CONFIGURATION.md#检查项)。

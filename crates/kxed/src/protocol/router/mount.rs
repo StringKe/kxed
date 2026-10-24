@@ -1,4 +1,5 @@
 //! `App::axum_router` 收的路由：现成的 axum Router 只列一行 `*` 挂载，`GrpcRoutes` 按 service 逐行列出。
+//! 两者都只贡献路由，不带进 fallback。
 
 use super::Router;
 use axum::Router as AxumRouter;
@@ -13,9 +14,11 @@ pub trait AxumMount {
     fn mount(self, router: &mut Router);
 }
 
+/// 只合入路由，丢弃它自带的 fallback：tonic `Routes::into_axum_router()` 带一个回 UNIMPLEMENTED 的 fallback，
+/// 合进来会接管应用全部未匹配的 HTTP 路径。应用兜底用 `Router::fallback`。
 impl AxumMount for AxumRouter {
     fn mount(self, router: &mut Router) {
-        router.merge_axum(self);
+        router.merge_axum(self.reset_fallback());
     }
 }
 

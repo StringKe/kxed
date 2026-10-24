@@ -271,5 +271,28 @@ async fn tonic_routes_mount_through_the_axum_router() {
         .await
         .expect("unary through tonic Routes");
     assert_eq!(reply.into_inner(), Bytes::from_static(b"ROUTES"));
+
+    // `Routes::new` 自带回 UNIMPLEMENTED 的 fallback，挂入后不能接管应用其余未匹配的 HTTP 路径。
+    let http = reqwest::Client::builder()
+        .no_proxy()
+        .build()
+        .expect("client");
+    let missing = http
+        .get(format!("http://{}/missing", running.http_addr()))
+        .send()
+        .await
+        .expect("unmatched request");
+    assert_eq!(missing.status(), reqwest::StatusCode::NOT_FOUND);
+    assert!(
+        missing.headers().get("grpc-status").is_none(),
+        "{:?}",
+        missing.headers()
+    );
+    let plain = http
+        .get(format!("http://{}/plain", running.http_addr()))
+        .send()
+        .await
+        .expect("plain request");
+    assert_eq!(plain.text().await.expect("plain body"), "plain");
     running.shutdown().await.expect("shutdown");
 }
