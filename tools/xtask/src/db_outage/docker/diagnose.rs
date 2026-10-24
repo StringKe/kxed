@@ -97,11 +97,12 @@ impl Container {
                 "-e",
                 &sql,
             ],
+            // tidb 格子不起 MySQL 容器，本机通常没有这个客户端镜像，缺时按 Docker Hub 镜像源拉取。
             _ => vec![
                 "run",
                 "--rm",
                 "--pull",
-                "never",
+                "missing",
                 "--network",
                 &network,
                 &client,

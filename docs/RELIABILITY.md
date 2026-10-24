@@ -149,6 +149,7 @@ Fred 连接（Redis plugin、session 与 Redis/Valkey Task 存储）在 Linux �
 - 维护状态：`down` 之后，全部进程的业务路径回 503 `maintenance`，故障期间状态保持（读取控制行失败时沿用上一次的结论），`/healthz` 回 200；`up` 之后不重启即回到 200。Task 存储承载（full-backend 的 SQL 与 Redis、Valkey 格子）与 `database.url` 业务库承载（fly-tenant 格子）各跑一格，输出 `maintenance PASS entered=.. lifted=..`。
 - notify：收件人的 WebSocket 连在第一个进程上，故障前发 3 条带 `.within` 的在线推送并等它们送达，再发 6 条后立即注入故障（输出的 `pending_at_fault` 是此刻还没收到的条数）。故障前最后一批通知发出后立即注入故障，故障时 outbox 里必须还有未投递的行（`pending_at_fault` 大于 0）。故障中新的发送在上限内回 5xx（503、语句发出后连接丢失的 504，或失效连接上的 500），不回 200，relay 的 `kxed_notify_relay_round_failure_total` 在恢复前增长；恢复后发出的每条通知都送达，按 `body.id` 去重后不缺。得到 504 的那次发送写入是否生效未知，晚到的那条以 `unconfirmed_extra` 报告。投递至少一次，推送之后、结算之前遇到数据库故障的行会重推，重复条数以 `duplicates` 报告，不判失败。
 - 504 `task_commit_unknown` 的判据以 `landed` 与 `replaced` 之和为准：整轮含 postgres 格子而两者都为 0 时 `cargo xtask db-outage` 非零退出并报 UNKNOWN，不计 PASS；只跑其他格子时不要求这条判据。
+- 主机休眠时本机单调时钟停走，墙钟与容器里数据源的时钟照走：存储时钟按休眠时长前跳，保留期与租约按存储时钟提前到期，各项期限也不再对应真实耗时。某个组合失败而它运行期间墙钟比单调时钟多走超过 5s 时，整轮报 UNKNOWN 并附原失败，不计 FAIL 也不计 PASS；同一格子里另有不跨休眠的失败时先报那条失败。
 - 故障中带 key 的 `/audit` 只得到 12s 内的 503 或 504（504 包括 `task_commit_unknown`、`PartiallyAdmitted` 与 handler timeout）。
 - 按原 key 重发后，`GET /audit/{key}` 里 `ledger` 与 `archive` 两个 durable 订阅者各恰好 1 行；任一超过 1 即同一投递被接纳两次，判失败。核对的 key 数以 `audit_keys` 报告。
 

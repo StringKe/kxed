@@ -17,6 +17,7 @@ mod outage;
 mod reconcile;
 mod recovery;
 mod run;
+mod suspension;
 mod wire;
 
 use crate::support;
@@ -29,6 +30,7 @@ use outage::Fault;
 use std::path::Path;
 use std::process::Command;
 use std::time::Duration;
+use suspension::Suspended;
 
 /// N=3 要等放置面收敛后 `/readyz` 才返回 200。
 const STARTUP: Duration = Duration::from_secs(90);
@@ -97,7 +99,7 @@ pub fn run(names: &[String]) -> Result<()> {
             println!("PASS: db-outage");
             Ok(())
         }
-        Evidence::Unknown(reason) => bail!("UNKNOWN: db-outage ran without a failure but {reason}"),
+        Evidence::Unknown(reason) => bail!("UNKNOWN: db-outage: {reason}"),
     }
 }
 
@@ -145,11 +147,8 @@ pub fn evidence(names: &[String]) -> Result<Evidence> {
     let commit_unknown_runs = selected
         .iter()
         .any(|cell| cell.tasks_on_sql && cell.sql == Kind::Postgres);
-    let mut tally = Tally::default();
-    for cell in selected {
+    let backend = |cell: &Cell| -> Result<Tally> {
         let counted = run_counts(&binary, cell, netfilter.as_deref(), &placement)?;
-        tally.landed += counted.landed;
-        tally.replaced += counted.replaced;
         if let (true, Some(fly_binary)) = (cell.fly, &fly_binary) {
             run_fly(fly_binary, cell, netfilter.as_deref(), &placement)?;
         }
@@ -159,6 +158,18 @@ pub fn evidence(names: &[String]) -> Result<Evidence> {
                     .map(|()| Tally::default())
             })?;
         }
+        Ok(counted)
+    };
+    let mut tally = Tally::default();
+    for cell in selected {
+        let counted = match backend(cell) {
+            Err(error) if error.downcast_ref::<Suspended>().is_some() => {
+                return Ok(Evidence::Unknown(format!("{error:#}")));
+            }
+            counted => counted?,
+        };
+        tally.landed += counted.landed;
+        tally.replaced += counted.replaced;
     }
     println!("C4 {tally}");
     Ok(match (netfilter, tally.landed + tally.replaced) {
@@ -211,7 +222,7 @@ fn combos(
         let handles: Vec<_> = [1, 3]
             .into_iter()
             .flat_map(|count| faults.iter().map(move |fault| (count, *fault)))
-            .map(|(count, fault)| scope.spawn(move || run(count, fault)))
+            .map(|(count, fault)| scope.spawn(move || suspension::guard(|| run(count, fault))))
             .collect();
         handles
             .into_iter()
@@ -223,7 +234,12 @@ fn combos(
             .collect()
     });
     let (counted, failed): (Vec<_>, Vec<_>) = results.into_iter().partition(Result::is_ok);
-    let mut errors = failed.into_iter().filter_map(Result::err);
+    // 真实失败优先于主机休眠造成的 UNKNOWN 报出。
+    let (suspended, real): (Vec<_>, Vec<_>) = failed
+        .into_iter()
+        .filter_map(Result::err)
+        .partition(|error| error.downcast_ref::<Suspended>().is_some());
+    let mut errors = real.into_iter().chain(suspended);
     let Some(first) = errors.next() else {
         let mut total = Tally::default();
         for tally in counted.into_iter().flatten() {
