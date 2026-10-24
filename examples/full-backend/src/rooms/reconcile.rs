@@ -14,7 +14,8 @@ pub(crate) struct Reconcile {
     room: String,
 }
 
-/// `checkpointed_by` 是写检查点那次运行的进程号，`resumed_by` 是推迟后读回检查点的那次运行的进程号。
+// `checkpointed_by` 是写检查点那次运行的进程号，`resumed_by` 是推迟后读回检查点的那次运行的进程号。
+// 不写 rustdoc：`ToSchema` 会把它当作 schema 说明写进 OpenAPI 文档。
 #[derive(Clone, Debug, Serialize, Deserialize, utoipa::ToSchema)]
 pub(crate) struct ReconcileReport {
     checkpointed_by: u32,
