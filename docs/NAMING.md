@@ -193,7 +193,7 @@ Livecell 的 WebSocket 回执与 HTTP 命令响应里的 `error.code`（`page_go
 | `kxed::config` | 配置加载报告 `configuration loaded` 与 `config.strict = false` 时的逐段 warn |
 | `kxed::plugin` | 启动回滚、停机收尾、命令进程的 Plugin 生命周期与 Plugin 托管任务 |
 | `kxed::runtime` | 监听启动、暴露策略与 TLS 证书重载，以及 Livecell 与 Fly 按来源计数时的代理部署提示 |
-| `kxed::livecell` | `plugins/livecell` 下 runtime、SDUI、Fly（含 SeaORM 数据服务与账户 service）与 host adapter 的全部日志，包括 mount、重挂、组件回收、命令超时、上传与跨节点转发；只有上面 `kxed::runtime` 那条代理部署提示与下一行的 `kxed::livecell::admin` 例外 |
+| `kxed::livecell` | `plugins/livecell` 下 runtime、SDUI、Fly（含 SeaORM 数据服务与账户 service）与 host adapter 的全部日志，包括 mount、重挂、组件回收、命令超时、上传与跨节点转发；facade 在 `livecell-fly` 下为 Fly 页面实现的数据面（`crates/kxed/src/assembly/fly_queue_admin/` 的队列与死信页、`fly_notifications/` 的通知中心）读不到存储时的 warn 也写这个 target，按 Fly 过滤时一并收到；只有上面 `kxed::runtime` 那条代理部署提示与下一行的 `kxed::livecell::admin` 例外 |
 | `kxed::livecell::admin` | Fly 用户管理页、成员页、handler 里的 `FlyAdmin` 与 `fly` 运维命令每次授予或改变访问的写入成功后各记一条的审计事件；属于 `kxed::livecell` 的子 target，按 `kxed::livecell` 过滤时一并收到 |
 | `kxed::mailbox` | mailbox 的 ask 无路由拒绝与入站 drain 超时 |
 | `kxed::webhook` | 配置了 `webhooks.<name>` 却没有登记来源的提示 |
