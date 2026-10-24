@@ -87,10 +87,11 @@ fn routes() -> axum::Router {
 | --- | --- |
 | `./app feature enable <FEATURE> [--scope <SCOPE>]` | 写入强制打开的覆盖，输出 `{feature, scope, active}` |
 | `./app feature disable <FEATURE> [--scope <SCOPE>]` | 写入强制关闭的覆盖，优先于声明的放量，可作紧急关闭 |
+| `./app feature reset <FEATURE> [--scope <SCOPE>]` | 删除这一条覆盖，回到声明的放量，输出 `{feature, scope, removed}`；`removed` 表示覆盖原来是否存在。破坏性命令，终端上确认一次，非终端带 `--force` |
 
-handler 与 Task 里用 `Features::enable(name, scope)` 与 `disable(name, scope)` 写同样的覆盖，`scope` 为 `None` 时是全局覆盖。写入是按主键 `(feature, scope)` 的 upsert，重发安全；本进程写完立即重读，读到自己的写入。
+handler 与 Task 里用 `Features::enable(name, scope)` 与 `disable(name, scope)` 写同样的覆盖，用 `Features::reset(name, scope)` 删除，`scope` 为 `None` 时是全局覆盖。写入是按主键 `(feature, scope)` 的 upsert，删除按同一主键，重发都安全；本进程写完立即重读，读到自己的写入。
 
-覆盖写下后一直有效，没有「回到声明的放量」的命令：放量调整写进代码并发布，命令用于紧急关闭与给个别 scope 开通。命令拒绝没有声明的名字与内存 SQLite 库（命令进程写的是自己的表，以 503 拒绝），名字不合规或 scope 越界时以 64 退出。
+覆盖写下后一直有效，直到 `reset` 删除它。不带 `--scope` 的 `reset` 只删全局覆盖，各 scope 的覆盖仍然生效，要逐个带 `--scope` 删除。放量调整写进代码并发布，命令用于紧急关闭、给个别 scope 开通与撤销这些覆盖。命令拒绝没有声明的名字与内存 SQLite 库（命令进程写的是自己的表，以 503 拒绝），名字不合规或 scope 越界时以 64 退出。
 
 覆盖表至多 `MAX_OVERRIDES`（10000）行，满了以后新 scope 的写入返回 409 `feature_overrides_exhausted`，已有的行照常改写；超出这个数的行（绕过命令直接写库）按主键序截掉，每个进程截在同一处。
 

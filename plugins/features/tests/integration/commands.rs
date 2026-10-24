@@ -1,4 +1,4 @@
-//! 运维命令：`feature enable` 与 `feature disable` 在命令进程里写覆盖，服务进程重读后读到；
+//! 运维命令：`feature enable`、`feature disable` 与 `feature reset` 在命令进程里写或删覆盖，服务进程重读后读到；
 //! 没有声明的名字与越界的 scope 按用法错误拒绝，内存库以 503 拒绝。
 
 use crate::support::{args, command_process, run, serving, sqlite, until_async};
@@ -54,6 +54,34 @@ async fn commands_write_overrides_that_serving_processes_pick_up() {
         .await
         .unwrap());
 
+    let reset = ["feature", "reset"];
+    let removed = run(command.app(), &reset, &args(&[("feature", "launched")]))
+        .await
+        .unwrap();
+    assert_eq!(
+        removed.to_json(),
+        json!({ "feature": "launched", "scope": null, "removed": true })
+    );
+    until_async(
+        "the serving process to fall back to the declared rollout",
+        async || watching.is_active("launched", "user:1").await.unwrap(),
+    )
+    .await;
+    let scoped = args(&[("feature", "dark"), ("scope", "user:7")]);
+    let removed = run(command.app(), &reset, &scoped).await.unwrap();
+    assert_eq!(removed.to_json()["removed"], json!(true));
+    until_async(
+        "the serving process to drop the scope override",
+        async || !watching.is_active("dark", "user:7").await.unwrap(),
+    )
+    .await;
+    let again = run(command.app(), &reset, &scoped).await.unwrap();
+    assert_eq!(again.to_json()["removed"], json!(false));
+    let unknown = run(command.app(), &reset, &args(&[("feature", "nope")]))
+        .await
+        .unwrap_err();
+    assert_eq!(unknown.code(), Some("usage"));
+
     let unknown = run(command.app(), &enable, &args(&[("feature", "nope")]))
         .await
         .unwrap_err();
@@ -74,7 +102,11 @@ async fn commands_write_overrides_that_serving_processes_pick_up() {
 #[tokio::test]
 async fn an_in_memory_database_refuses_the_feature_commands() {
     let mut running = command_process("sqlite::memory:").await;
-    for path in [["feature", "enable"], ["feature", "disable"]] {
+    for path in [
+        ["feature", "enable"],
+        ["feature", "disable"],
+        ["feature", "reset"],
+    ] {
         let mut parsed = ParsedArgs::new();
         parsed.push("feature", "dark");
         let error = run(running.app(), &path, &parsed)

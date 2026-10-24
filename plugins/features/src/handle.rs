@@ -45,6 +45,18 @@ impl Features {
         self.set(feature, scope, false).await
     }
 
+    /// 删除 `enable` 或 `disable` 写入的这一条覆盖，返回它原来是否存在。`scope` 为 `None` 时只删全局覆盖，各 scope 的覆盖仍然生效；
+    /// 没有覆盖的 scope 回到代码里声明的放量。生效时机与 [`Features::enable`] 相同。
+    pub async fn reset(&self, feature: &str, scope: Option<&str>) -> Result<bool, FeaturesError> {
+        self.validate(feature, scope)?;
+        let removed = self
+            .store
+            .remove(feature, scope.unwrap_or_default())
+            .await?;
+        self.reload_after_write(feature).await;
+        Ok(removed)
+    }
+
     /// `scope` 为 `None` 是匿名请求：只看全局覆盖与 `all`、`none` 两种放量，百分比放量按关闭处理。
     pub(crate) async fn decide(
         &self,
@@ -74,18 +86,27 @@ impl Features {
         scope: Option<&str>,
         active: bool,
     ) -> Result<(), FeaturesError> {
+        self.validate(feature, scope)?;
+        self.store
+            .write(feature, scope.unwrap_or_default(), active)
+            .await?;
+        self.reload_after_write(feature).await;
+        Ok(())
+    }
+
+    fn validate(&self, feature: &str, scope: Option<&str>) -> Result<(), FeaturesError> {
         self.rollout(feature)?;
         if let Some(scope) = scope {
             check_scope(scope)?;
         }
-        self.store
-            .write(feature, scope.unwrap_or_default(), active)
-            .await?;
-        // 写入已经提交：重读失败只让本进程晚一个间隔看到，不能把已生效的写入报成失败。
-        if let Err(error) = self.refresh().await {
-            tracing::warn!(%error, feature, "feature override written but not reloaded yet");
-        }
         Ok(())
+    }
+
+    /// 写入已经提交：重读失败只让本进程晚一个间隔看到，不能把已生效的写入报成失败。
+    async fn reload_after_write(&self, feature: &str) {
+        if let Err(error) = self.refresh().await {
+            tracing::warn!(%error, feature, "feature override changed but not reloaded yet");
+        }
     }
 
     fn rollout(&self, feature: &str) -> Result<FeatureRollout, FeaturesError> {

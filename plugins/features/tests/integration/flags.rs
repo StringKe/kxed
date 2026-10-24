@@ -71,6 +71,35 @@ async fn overrides_win_over_the_declared_rollout_and_a_scope_wins_over_global() 
     running.shutdown().await.unwrap();
 }
 
+/// `reset` 只删指定的那一条覆盖：删全局覆盖后 scope 覆盖仍然生效，再删 scope 覆盖就回到声明的放量。
+#[tokio::test]
+async fn reset_removes_one_override_and_the_declared_rollout_applies_again() {
+    let db = sqlite();
+    let mut running = serving(&db.url).boot().await.unwrap();
+    let features = running.app().features().unwrap();
+    let declared = decisions(&features, "beta").await;
+    features.disable("beta", None).await.unwrap();
+    features.enable("beta", Some("user:7")).await.unwrap();
+
+    assert!(features.reset("beta", None).await.unwrap());
+    assert!(
+        features.is_active("beta", "user:7").await.unwrap(),
+        "the scope override outlives the global reset"
+    );
+    assert!(features.reset("beta", Some("user:7")).await.unwrap());
+    assert_eq!(decisions(&features, "beta").await, declared);
+    assert!(
+        !features.reset("beta", Some("user:7")).await.unwrap(),
+        "nothing left to remove"
+    );
+
+    let unknown = features.reset("nope", None).await.unwrap_err();
+    assert_eq!(unknown, FeaturesError::UnknownFeature("nope".to_owned()));
+    assert!(features.reset("beta", Some("")).await.is_err());
+    drop(features);
+    running.shutdown().await.unwrap();
+}
+
 #[tokio::test]
 async fn undeclared_names_and_bad_scopes_are_errors() {
     let db = sqlite();
@@ -130,7 +159,7 @@ async fn two_processes_agree_per_scope_and_converge_after_a_write() {
     two.shutdown().await.unwrap();
 }
 
-/// 表满以后新 scope 的写入返回 409，已有的行照常改写。
+/// 表满以后新 scope 的写入返回 409，已有的行照常改写；`reset` 删掉一行后新 scope 又能写入。
 #[tokio::test]
 async fn a_full_override_table_refuses_new_scopes_but_rewrites_existing_rows() {
     let db = sqlite();
@@ -152,6 +181,8 @@ async fn a_full_override_table_refuses_new_scopes_but_rewrites_existing_rows() {
     features.disable("dark", Some("user:1")).await.unwrap();
     assert!(!features.is_active("dark", "user:1").await.unwrap());
     assert!(features.is_active("dark", "user:2").await.unwrap());
+    assert!(features.reset("dark", Some("user:2")).await.unwrap());
+    features.enable("dark", Some("user:0")).await.unwrap();
     drop((features, connection));
     running.shutdown().await.unwrap();
 }

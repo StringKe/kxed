@@ -96,6 +96,17 @@ impl FeatureStore {
             .map_err(failed("feature insert"))
     }
 
+    /// 返回这一行原来是否存在。
+    pub(crate) async fn remove(&self, feature: &str, scope: &str) -> Result<bool, FeaturesError> {
+        let delete = format!("DELETE FROM {FEATURES_TABLE} WHERE feature = ? AND scope = ?");
+        let deleted = self
+            .db
+            .execute_raw(self.statement(&delete, vec![feature.into(), scope.into()]))
+            .await
+            .map_err(failed("feature delete"))?;
+        Ok(deleted.rows_affected() > 0)
+    }
+
     async fn count(&self) -> Result<i64, FeaturesError> {
         let sql = format!("SELECT COUNT(*) FROM {FEATURES_TABLE}");
         let row = self
