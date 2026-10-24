@@ -981,7 +981,7 @@
 - 只有图标的按钮带 badge 时取正方形，徽标改为叠在图标右上角的角标；Panel 顶栏的面包屑在任何宽度下都不折行，当前页过长时省略。
 - `livecell.css` 把 `body` 外边距归零。
 - 对象存储本机目录失去写权限时，写入返回 500 `object_store_failed`（`Settled`），不再是 503 `object_store_unavailable`；所在卷写满仍是 503。见 [object-store README](plugins/object-store/README.md#本机目录与内存存储)。
-- 对象存储镜像暂不可用时，在这次调用内重试 3 次（100ms、200ms、400ms）；期间恢复则调用方成功、镜像与主存储一致，不计 `kxed_object_store_mirror_failure_total`。镜像挂起时一次写入最多多等 4 × `timeout` 加 700ms。见 [镜像](plugins/object-store/README.md#镜像)。
+- 对象存储镜像暂不可用或大对象分片合并结局未知（`CommitUnknown`）时，在这次调用内重试 3 次（100ms、200ms、400ms）；期间恢复则调用方成功、镜像与主存储一致，不计 `kxed_object_store_mirror_failure_total`。`put` 的重试复制主存储里这个 key 的当前内容，不把本次的旧内容盖过期间更新的写入。镜像挂起时的等待随重读主存储与对象大小增长，见 [镜像](plugins/object-store/README.md#镜像)。
 - 新变体 `ObjectStoreError::CommitUnknown`：`ObjectWriter::finish`（含 `FilePart::store` 的分片上传）在合并请求发出后超时，返回 504 `object_store_commit_unknown`（`Indeterminate`），不再报 503；等分片时超时仍是 503 `TimedOut`。后台 abort 得到 404 只记 debug。见 [分段读写](plugins/object-store/README.md#分段读写)。
 - Task SQL 表上还留着改名前以 `_millis` 结尾的旧列（`due_unix_ms`、`dead_unix_ms` 与 `kxed_task_control.until_unix_ms` 的前身）时，启动返回 `SchemaMismatch`，error 日志点名表、旧列与现名，不执行 DDL，不再另补 `dead_unix_ms` 造成两列并存；`TaskStoreError::SchemaMismatch` 的文本改为 `task storage schema does not match this version: the error log names the table and column`。见 [duration-suffixes](docs/UPGRADING.md#duration-suffixes)。
 - Redis/Valkey Task 存储：服务器回 `BUSY`（长脚本占住服务器）或 `OOM`（noeviction 实例写满）时返回确定未写入的 `TaskStoreError::Overloaded`（503 `task_storage_busy`），原来接纳按 `CommitUnknown`（504）、读取按 `Unavailable` 返回；`LOADING` 会让 Fred 把同一错误交给连接上全部在途命令，仍按 `CommitUnknown` 与 `Unavailable` 返回；`CLIENT PAUSE` 等命令已发出而服务器不应答的情形，期限到了仍是 `CommitUnknown`。分类见 [Redis 存储](capabilities/task/REDIS.md#服务器繁忙与写满)。

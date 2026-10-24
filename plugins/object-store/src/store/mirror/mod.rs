@@ -2,18 +2,15 @@
 //! 主存储失败时直接返回，不碰镜像（删除时主存储报 NotFound 除外）；主存储成功而镜像失败时不回滚主存储，按 [`ObjectStoreMirrorPolicy`] 处理。
 //! 镜像暂不可用时在这次调用内有界重试，用尽后才算失败；没有后台补写。
 
+mod store;
+#[cfg(test)]
+mod tests;
+
 use super::{ObjectStoreClient, ObjectStoreError};
-use async_trait::async_trait;
 use bytes::Bytes;
-use futures_util::stream::{BoxStream, StreamExt};
 use object_store::path::Path;
-use object_store::{
-    CopyOptions, GetOptions, GetResult, ListResult, MultipartUpload, ObjectMeta, ObjectStore,
-    ObjectStoreExt, PutMultipartOptions, PutOptions, PutPayload, PutResult, RenameOptions,
-};
 use serde::Deserialize;
 use std::future::Future;
-use std::ops::Range;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -55,6 +52,8 @@ impl ObjectStoreClient {
         self
     }
 
+    /// 第一次写本次的内容；重试时主存储里同一个 key 可能已被更新的写入覆盖，所以改为复制主存储的当前内容，
+    /// 不把旧内容盖进镜像。主存储里已没有这个 key 时由删除它的调用负责镜像。
     pub(super) async fn mirror_put(
         &self,
         path: &Path,
@@ -64,9 +63,18 @@ impl ObjectStoreClient {
             return Ok(());
         };
         let target = &mirror.target;
+        let mut first = true;
         let outcome = retried(&mirror.disk, || {
-            let payload = payload.clone();
-            async move { Box::pin(target.put(path, payload)).await.map(drop) }
+            let payload = std::mem::replace(&mut first, false).then(|| payload.clone());
+            async move {
+                match payload {
+                    Some(payload) => Box::pin(target.put(path, payload)).await.map(drop),
+                    None => match Box::pin(self.replicate(target, path)).await {
+                        Err(error) if error.is_not_found() => Ok(()),
+                        other => other,
+                    },
+                }
+            }
         })
         .await;
         self.settle(outcome)
@@ -157,7 +165,8 @@ impl ObjectStoreClient {
     }
 }
 
-/// 镜像暂不可用（超时、5xx、连接失败、额度等不到）时按这些间隔再试，其余错误重试也不会成功，直接交给 `settle`。
+/// 镜像暂不可用（超时、5xx、连接失败、额度等不到）或分片合并结局未知时按这些间隔再试：镜像上的写入与删除都是幂等覆盖，
+/// 合并可能已生效也照样重写一遍。其余错误重试也不会成功，直接交给 `settle`。
 const RETRY_DELAYS: [Duration; 3] = [
     Duration::from_millis(100),
     Duration::from_millis(200),
@@ -172,7 +181,9 @@ where
     let mut outcome = attempt().await;
     for delay in RETRY_DELAYS {
         match &outcome {
-            Err(error) if error.is_unavailable() => {
+            Err(error)
+                if error.is_unavailable() || matches!(error, ObjectStoreError::CommitUnknown) =>
+            {
                 let retry_in_ms = delay.as_millis() as u64;
                 tracing::debug!(disk, error = %error, retry_in_ms, "object_store: mirror write failed, retrying");
             }
@@ -189,136 +200,5 @@ async fn mirror_delete(target: &ObjectStoreClient, path: &Path) -> Result<(), Ob
     match Box::pin(target.delete(path)).await {
         Err(error) if error.is_not_found() => Ok(()),
         other => other,
-    }
-}
-
-impl ObjectStoreClient {
-    /// 底层存储，写入经本句柄的镜像：没配 `mirror_to` 时就是 [`Self::store`]。供只收 `Arc<dyn ObjectStore>` 的调用方（如 Livecell 上传处理器）使用，
-    /// 不支持分片上传；镜像失败按 `mirror_policy` 处理，`fail` 时以 `Generic` 错误返回，其 `source` 可 downcast 为 [`ObjectStoreError::Mirror`]，主存储已写入。
-    pub fn mirrored_store(&self) -> Arc<dyn ObjectStore> {
-        match self.mirror {
-            Some(_) => Arc::new(MirroredStore(self.clone())),
-            None => self.store.clone(),
-        }
-    }
-}
-
-#[derive(Debug)]
-struct MirroredStore(ObjectStoreClient);
-
-impl std::fmt::Display for MirroredStore {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(formatter, "Mirrored({})", self.0.store)
-    }
-}
-
-fn mirror_error(error: ObjectStoreError) -> object_store::Error {
-    object_store::Error::Generic {
-        store: "ObjectStoreMirror",
-        source: Box::new(error),
-    }
-}
-
-#[async_trait]
-impl ObjectStore for MirroredStore {
-    async fn put_opts(
-        &self,
-        location: &Path,
-        payload: PutPayload,
-        options: PutOptions,
-    ) -> object_store::Result<PutResult> {
-        let written = self
-            .0
-            .store
-            .put_opts(location, payload.clone(), options)
-            .await?;
-        self.0
-            .mirror_put(location, payload)
-            .await
-            .map_err(mirror_error)?;
-        Ok(written)
-    }
-
-    async fn put_multipart_opts(
-        &self,
-        _: &Path,
-        _: PutMultipartOptions,
-    ) -> object_store::Result<Box<dyn MultipartUpload>> {
-        Err(object_store::Error::NotSupported {
-            source: "multipart upload through a mirrored store: use ObjectStoreClient::writer"
-                .into(),
-        })
-    }
-
-    async fn get_opts(
-        &self,
-        location: &Path,
-        options: GetOptions,
-    ) -> object_store::Result<GetResult> {
-        self.0.store.get_opts(location, options).await
-    }
-
-    async fn get_ranges(
-        &self,
-        location: &Path,
-        ranges: &[Range<u64>],
-    ) -> object_store::Result<Vec<Bytes>> {
-        self.0.store.get_ranges(location, ranges).await
-    }
-
-    fn delete_stream(
-        &self,
-        locations: BoxStream<'static, object_store::Result<Path>>,
-    ) -> BoxStream<'static, object_store::Result<Path>> {
-        let client = self.0.clone();
-        locations
-            .then(move |location| {
-                let client = client.clone();
-                async move {
-                    let path = location?;
-                    let primary = client.store.delete(&path).await;
-                    if let Ok(()) | Err(object_store::Error::NotFound { .. }) = &primary {
-                        client.mirror_delete(&path).await.map_err(mirror_error)?;
-                    }
-                    primary.map(|()| path)
-                }
-            })
-            .boxed()
-    }
-
-    fn list(&self, prefix: Option<&Path>) -> BoxStream<'static, object_store::Result<ObjectMeta>> {
-        self.0.store.list(prefix)
-    }
-
-    fn list_with_offset(
-        &self,
-        prefix: Option<&Path>,
-        offset: &Path,
-    ) -> BoxStream<'static, object_store::Result<ObjectMeta>> {
-        self.0.store.list_with_offset(prefix, offset)
-    }
-
-    async fn list_with_delimiter(&self, prefix: Option<&Path>) -> object_store::Result<ListResult> {
-        self.0.store.list_with_delimiter(prefix).await
-    }
-
-    async fn copy_opts(
-        &self,
-        from: &Path,
-        to: &Path,
-        options: CopyOptions,
-    ) -> object_store::Result<()> {
-        self.0.store.copy_opts(from, to, options).await?;
-        self.0.mirror_object(to).await.map_err(mirror_error)
-    }
-
-    async fn rename_opts(
-        &self,
-        from: &Path,
-        to: &Path,
-        options: RenameOptions,
-    ) -> object_store::Result<()> {
-        self.0.store.rename_opts(from, to, options).await?;
-        self.0.mirror_rename(from, to).await.map_err(mirror_error)
     }
 }
