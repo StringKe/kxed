@@ -10,6 +10,7 @@ mod logs;
 mod mirror;
 mod mirror_config;
 mod mirror_retry;
+mod multipart_commit;
 mod paging;
 mod read_budget;
 mod topology;

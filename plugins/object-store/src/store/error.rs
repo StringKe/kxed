@@ -25,6 +25,9 @@ pub enum ObjectStoreError {
     /// `variant` 的原图不是支持的图片格式、解码失败，或超过字节与像素上限；输入问题，重试不会成功。
     #[error("object is not a supported image")]
     InvalidImage,
+    /// 分片上传的合并请求（`ObjectWriter::finish`）超过 `timeout`：存储端可能已经合并出对象，也可能没有。
+    #[error("object store commit outcome is unknown")]
+    CommitUnknown,
     #[error(transparent)]
     Store(object_store::Error),
 }
@@ -69,6 +72,8 @@ impl CallFailure for ObjectStoreError {
             "object_store_mirror_failed"
         } else if matches!(self, Self::InvalidImage) {
             "object_store_invalid_image"
+        } else if matches!(self, Self::CommitUnknown) {
+            "object_store_commit_unknown"
         } else if self.is_unavailable() {
             "object_store_unavailable"
         } else if self.is_not_found() {
@@ -81,6 +86,8 @@ impl CallFailure for ObjectStoreError {
     fn class(&self) -> FailureClass {
         if self.is_unavailable() {
             FailureClass::NotExecuted
+        } else if matches!(self, Self::CommitUnknown) {
+            FailureClass::Indeterminate
         } else {
             FailureClass::Settled
         }
@@ -101,6 +108,13 @@ impl From<ObjectStoreError> for AppErr {
             return AppErr::unprocessable("object is not a supported image")
                 .with_code(error.code())
                 .with_failure(&error);
+        } else if matches!(error, ObjectStoreError::CommitUnknown) {
+            return AppErr::new(
+                StatusCode::GATEWAY_TIMEOUT,
+                "object store commit outcome is unknown",
+            )
+            .with_code(error.code())
+            .with_failure(&error);
         } else {
             return AppErr::internal(&error)
                 .with_code(error.code())
@@ -211,6 +225,12 @@ mod tests {
                 StatusCode::UNPROCESSABLE_ENTITY,
                 "object_store_invalid_image",
                 FailureClass::Settled,
+            ),
+            (
+                ObjectStoreError::CommitUnknown,
+                StatusCode::GATEWAY_TIMEOUT,
+                "object_store_commit_unknown",
+                FailureClass::Indeterminate,
             ),
         ];
         for (error, status, code, class) in cases {

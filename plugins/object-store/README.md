@@ -181,7 +181,9 @@ plugin 发布的缺省存储与全部具名 disk 的句柄（及其克隆）读�
 
 `writer(path)` 开始一次分片上传，`write` 按 8 MiB 一片上传，最多 4 片同时在途，`finish` 合并后对象才可见。中途出错时调用 `abort` 清理已上传的分片。
 
-plugin 发布的全部句柄上的分片上传，缓冲与在途字节合计不超过写缓冲额度：配置键 `object_store.write_buffer_bytes`，缺省 256 MiB，范围、覆盖方式（`.with_write_buffer_bytes(bytes)`）与校验同读缓冲额度。一个上传的内存峰值是 4 片在途加 1 片缓冲，共 40 MiB；第一次 `write` 按这个峰值一次取足额度（整个额度小于 40 MiB 时取整个额度），之后不再追加，`finish`、`abort` 或丢弃 writer 时归还。因此内容大小未知时同时进行的上传数是额度 ÷ 40 MiB（缺省 256 MiB 时 6 个）。已知内容不超过 `n` 字节时用 `writer_bounded(path, n)` 创建 writer，准入额度改按 `min(n, 40 MiB)` 取（10 MiB 的上传同时进行 25 个），写入累计超过 `n` 时 `write` 返回错误；`FilePart::store` 在设了 `FileRule::max_bytes` 时自动这样做。多出的上传在第一次 `write` 时等额度，`timeout` 内等不到返回 `ObjectStoreError::Busy`，调用方随后 `abort`；已准入的上传不会再等额度。独自上传的大文件不会因额度停住，额度只限制同时进行的上传。一次 `write` 交来超过 8 MiB 的字节时按片依次放入，内存峰值不变。`finish` 超时或进程退出会在存储里留下未完成的分片，bucket 应配置 `AbortIncompleteMultipartUpload` 生命周期规则回收。
+plugin 发布的全部句柄上的分片上传，缓冲与在途字节合计不超过写缓冲额度：配置键 `object_store.write_buffer_bytes`，缺省 256 MiB，范围、覆盖方式（`.with_write_buffer_bytes(bytes)`）与校验同读缓冲额度。一个上传的内存峰值是 4 片在途加 1 片缓冲，共 40 MiB；第一次 `write` 按这个峰值一次取足额度（整个额度小于 40 MiB 时取整个额度），之后不再追加，`finish`、`abort` 或丢弃 writer 时归还。因此内容大小未知时同时进行的上传数是额度 ÷ 40 MiB（缺省 256 MiB 时 6 个）。已知内容不超过 `n` 字节时用 `writer_bounded(path, n)` 创建 writer，准入额度改按 `min(n, 40 MiB)` 取（10 MiB 的上传同时进行 25 个），写入累计超过 `n` 时 `write` 返回错误；`FilePart::store` 在设了 `FileRule::max_bytes` 时自动这样做。多出的上传在第一次 `write` 时等额度，`timeout` 内等不到返回 `ObjectStoreError::Busy`，调用方随后 `abort`；已准入的上传不会再等额度。独自上传的大文件不会因额度停住，额度只限制同时进行的上传。一次 `write` 交来超过 8 MiB 的字节时按片依次放入，内存峰值不变。
+
+`finish` 先等剩余分片传完，再发合并请求。等分片时超过 `timeout` 返回 `TimedOut`（503），对象不会出现；合并请求发出后超过 `timeout` 返回 `ObjectStoreError::CommitUnknown`（504 `object_store_commit_unknown`，`Indeterminate`）：存储端可能已经合并出对象，也可能没有。key 原本没有对象时用 `head` 确认；原本有对象时 `head` 分不清新旧，按没有生效处理，重传同一个 key 是覆盖写。plugin 随后在后台 abort 这次上传：合并没有生效时分片被清掉，对象不出现；abort 得到 404（S3 的 `NoSuchUpload`）说明合并已经生效，只记一条 debug，不当作清理失败。进程在上传途中退出时没有进程接手清理，plugin 启动时也不扫描未完成的上传，S3 bucket 必须配置 `AbortIncompleteMultipartUpload` 生命周期规则回收遗留的分片。
 
 ```rust
 use kxed_plugin_object_store::{ObjectPath, ObjectStoreError, ObjectStoreClient};
@@ -250,8 +252,9 @@ async fn avatar(ctx: AppCtx, mut form: Multipart) -> Result<String, AppErr> {
 | 存储超时或 5xx、本机目录所在卷写满 | 503 `object_store_unavailable`，返回前 abort |
 | 本机目录没有写权限 | 500 `object_store_failed`，返回前 abort |
 | 写缓冲额度在 `timeout` 内等不到 | 503 `object_store_busy`，返回前 abort |
-| 合并（`finish`）超时 | 503 `object_store_unavailable`；清理在后台继续，存储恢复后分片上传被 abort，对象不出现 |
-| 进程在上传途中退出 | 分片留在存储里，等 bucket 的 `AbortIncompleteMultipartUpload` 生命周期规则回收 |
+| `finish` 等剩余分片时超时 | 503 `object_store_unavailable`；后台 abort，存储恢复后分片被清掉，对象不出现 |
+| 合并请求发出后超时 | 504 `object_store_commit_unknown`，对象可能已经出现；后台 abort，合并没有生效时存储恢复后分片被清掉、对象不出现，已经生效时 abort 得到 404，不记失败 |
+| 进程在上传途中退出 | 分片留在存储里，由 bucket 必须配置的 `AbortIncompleteMultipartUpload` 生命周期规则回收 |
 
 abort 超时时清理在后台继续，仍失败只写一条 warn，不改变返回给客户端的错误。一个请求带多个文件时逐个 `store`，前面已写好的对象不会因后面的文件失败而撤销，需要整体成败的业务自己删除已写的 key。
 
@@ -303,7 +306,7 @@ root = "storage/app"
 
 本机目录与内存存储都是进程内数据面 `object_store`：别的进程读不到本进程写的对象。带 `fabric.seeds` 启动的进程里 build 与 `config check` 预检都失败，除非 `fabric.allow_process_local` 列出 `object_store`（例如 `root` 是全部进程挂载的同一个共享目录）；运行期才加入集群时写一次 warn。其他后端（GCS、Azure、自建存储）构造 `Arc<dyn ObjectStore>` 后经 `ObjectStoreClient::new` 交给 `ObjectStorePlugin::with_stores`。
 
-存储超时返回 `ObjectStoreError::TimedOut`，读缓冲额度占满或写缓冲额度等不到返回 `ObjectStoreError::Busy`，`is_unavailable()` 把超时、额度占满、存储 5xx 与连接失败归为暂不可用，本机目录所在卷写满也算；本机目录没有写权限（例如运行中目录被改成只读）重试不会成功，不算暂不可用，归入下面的 500 `object_store_failed`（`Settled`）。`is_not_found()` 判定对象不存在。`ObjectStoreError` 实现 `CallFailure` 与到 `AppErr` 的转换：额度占满 503 `object_store_busy`，其余暂不可用 503 `object_store_unavailable`（两者 `NotExecuted`），对象不存在 404 `object_store_not_found`，写到只读 disk 上 500 `object_store_write_forbidden`，`variant` 的原图不是支持的图片 422 `object_store_invalid_image`（见[图片变体](#图片变体)），主存储已写入而镜像写失败 500 `object_store_mirror_failed`（见[镜像](#镜像)），其余 500 `object_store_failed`，响应文本固定，存储原文只进日志。ready 时 plugin 对每个存储做一次有界的根目录列举，失败则启动回滚。
+存储超时返回 `ObjectStoreError::TimedOut`，读缓冲额度占满或写缓冲额度等不到返回 `ObjectStoreError::Busy`，`is_unavailable()` 把超时、额度占满、存储 5xx 与连接失败归为暂不可用，本机目录所在卷写满也算；本机目录没有写权限（例如运行中目录被改成只读）重试不会成功，不算暂不可用，归入下面的 500 `object_store_failed`（`Settled`）。`is_not_found()` 判定对象不存在。`ObjectStoreError` 实现 `CallFailure` 与到 `AppErr` 的转换：额度占满 503 `object_store_busy`，其余暂不可用 503 `object_store_unavailable`（两者 `NotExecuted`），对象不存在 404 `object_store_not_found`，写到只读 disk 上 500 `object_store_write_forbidden`，`variant` 的原图不是支持的图片 422 `object_store_invalid_image`（见[图片变体](#图片变体)），主存储已写入而镜像写失败 500 `object_store_mirror_failed`（见[镜像](#镜像)），分片上传合并超时、结局未知 504 `object_store_commit_unknown`（`Indeterminate`，见[分段读写](#分段读写)），其余 500 `object_store_failed`，响应文本固定，存储原文只进日志。ready 时 plugin 对每个存储做一次有界的根目录列举，失败则启动回滚。
 
 ## Config
 

@@ -2,18 +2,23 @@
 //! 这里让 `WriteMultipart` 和写句柄共用同一个底层上传，超时后由后台任务继续 abort。
 
 use object_store::{MultipartUpload, PutPayload, PutResult, UploadPart};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use tokio::sync::Mutex;
 
 pub(super) type Remote = Arc<Mutex<Box<dyn MultipartUpload>>>;
 
+/// 合并请求是否已经发起：`finish` 超时前还在等分片时没有合并，对象一定不出现。
+pub(super) type Committing = Arc<AtomicBool>;
+
 #[derive(Debug)]
-pub(super) struct Shared(Remote);
+pub(super) struct Shared(Remote, Committing);
 
 impl Shared {
-    pub(super) fn new(upload: Box<dyn MultipartUpload>) -> (Self, Remote) {
+    pub(super) fn new(upload: Box<dyn MultipartUpload>) -> (Self, Remote, Committing) {
         let remote = Arc::new(Mutex::new(upload));
-        (Self(remote.clone()), remote)
+        let committing = Committing::default();
+        (Self(remote.clone(), committing.clone()), remote, committing)
     }
 }
 
@@ -32,7 +37,9 @@ impl MultipartUpload for Shared {
     }
 
     async fn complete(&mut self) -> object_store::Result<PutResult> {
-        self.0.lock().await.complete().await
+        let mut upload = self.0.lock().await;
+        self.1.store(true, Ordering::SeqCst);
+        upload.complete().await
     }
 
     async fn abort(&mut self) -> object_store::Result<()> {
@@ -46,8 +53,15 @@ pub(super) fn abort_in_background(remote: Remote) {
         return;
     };
     runtime.spawn(async move {
-        if let Err(error) = remote.lock().await.abort().await {
-            tracing::warn!(%error, "object_store: aborting a timed-out multipart upload failed; its parts stay in the bucket until a lifecycle rule removes them");
+        match remote.lock().await.abort().await {
+            Ok(()) => {}
+            // S3 对已合并或已放弃的上传回 404 NoSuchUpload：合并超时之后这说明对象已经生效，没有分片可清。
+            Err(object_store::Error::NotFound { .. }) => {
+                tracing::debug!("object_store: the timed-out multipart upload was already completed or aborted");
+            }
+            Err(error) => {
+                tracing::warn!(%error, "object_store: aborting a timed-out multipart upload failed; its parts stay in the bucket until a lifecycle rule removes them");
+            }
         }
     });
 }
