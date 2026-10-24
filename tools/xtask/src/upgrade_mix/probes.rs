@@ -294,7 +294,10 @@ mod tests {
     #[test]
     fn the_expected_membership_is_the_serving_containers() {
         let two = "kxed_fabric_live_nodes 2\nkxed_placement_degraded 0\n";
-        assert!(settled(two, 2), "a rejected HEAD node leaves two base members");
+        assert!(
+            settled(two, 2),
+            "a rejected HEAD node leaves two base members"
+        );
         assert!(!settled(two, 3));
         assert!(!settled(
             "kxed_fabric_live_nodes 2\nkxed_placement_degraded 1\n",
