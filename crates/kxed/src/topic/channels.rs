@@ -11,9 +11,11 @@ type Rule = Arc<
     dyn Fn(ChannelCtx, ChannelParams) -> BoxFuture<'static, Result<bool, AppErr>> + Send + Sync,
 >;
 
+/// `fallbacks` 是框架补的规则：matchit 里静态段优先于 catch-all，放进同一张表会压过应用更宽的模式，所以只在应用规则都不匹配时才查。
 #[derive(Default)]
 pub(crate) struct ChannelRules {
     router: RwLock<matchit::Router<Rule>>,
+    fallbacks: RwLock<matchit::Router<Rule>>,
     whispers: RwLock<matchit::Router<()>>,
 }
 
@@ -30,17 +32,16 @@ impl ChannelRules {
         F: Fn(ChannelCtx, ChannelParams) -> Fut + Send + Sync + 'static,
         Fut: Future<Output = Result<bool, AppErr>> + Send + 'static,
     {
-        let rule: Rule = Arc::new(
-            move |ctx: ChannelCtx,
-                  params: ChannelParams|
-                  -> BoxFuture<'static, Result<bool, AppErr>> {
-                Box::pin(check(ctx, params))
-            },
-        );
-        self.router
-            .write()
-            .insert(route_of(pattern)?, rule)
-            .map_err(|error| format!("channel pattern {pattern:?} cannot be registered: {error}"))
+        insert_rule(&self.router, pattern, check)
+    }
+
+    /// 框架补的规则，只判定应用规则都不匹配的 topic。
+    pub(crate) fn insert_fallback<F, Fut>(&self, pattern: &str, check: F) -> Result<(), String>
+    where
+        F: Fn(ChannelCtx, ChannelParams) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = Result<bool, AppErr>> + Send + 'static,
+    {
+        insert_rule(&self.fallbacks, pattern, check)
     }
 
     /// `App::allow_whisper` 登记的模式；同一模式登记两次按冲突报错。
@@ -57,14 +58,38 @@ impl ChannelRules {
 
     fn lookup(&self, topic: &str) -> Option<(Rule, ChannelParams)> {
         let path = path_of(topic)?;
-        let router = self.router.read();
-        let matched = router.at(&path).ok()?;
-        let params = matched
-            .params
-            .iter()
-            .map(|(name, value)| (name.to_owned(), value.replace('/', ".")));
-        Some((matched.value.clone(), ChannelParams::new(params)))
+        lookup_in(&self.router, &path).or_else(|| lookup_in(&self.fallbacks, &path))
     }
+}
+
+fn insert_rule<F, Fut>(
+    router: &RwLock<matchit::Router<Rule>>,
+    pattern: &str,
+    check: F,
+) -> Result<(), String>
+where
+    F: Fn(ChannelCtx, ChannelParams) -> Fut + Send + Sync + 'static,
+    Fut: Future<Output = Result<bool, AppErr>> + Send + 'static,
+{
+    let rule: Rule = Arc::new(
+        move |ctx: ChannelCtx, params: ChannelParams| -> BoxFuture<'static, Result<bool, AppErr>> {
+            Box::pin(check(ctx, params))
+        },
+    );
+    router
+        .write()
+        .insert(route_of(pattern)?, rule)
+        .map_err(|error| format!("channel pattern {pattern:?} cannot be registered: {error}"))
+}
+
+fn lookup_in(router: &RwLock<matchit::Router<Rule>>, path: &str) -> Option<(Rule, ChannelParams)> {
+    let router = router.read();
+    let matched = router.at(path).ok()?;
+    let params = matched
+        .params
+        .iter()
+        .map(|(name, value)| (name.to_owned(), value.replace('/', ".")));
+    Some((matched.value.clone(), ChannelParams::new(params)))
 }
 
 impl ChannelAuthorizer for ChannelRules {
@@ -152,6 +177,22 @@ mod tests {
         assert_eq!(check(&rules, "invoices.1").await, Err(403));
         assert_eq!(check(&rules, "orders/42").await, Err(403));
         assert_eq!(check(&rules, "").await, Err(403));
+    }
+
+    #[tokio::test]
+    async fn a_fallback_judges_only_topics_no_application_rule_matches() {
+        let rules = ChannelRules::default();
+        rules
+            .insert_fallback("private:inbox.{*who}", |_, _| async { Ok(true) })
+            .unwrap();
+        assert_eq!(check(&rules, "private:inbox.alice").await, Ok(()));
+        rules
+            .insert("{*topic}", |_, _| async { Ok(false) })
+            .unwrap();
+        assert_eq!(check(&rules, "private:inbox.alice").await, Err(403));
+        assert!(rules
+            .insert_fallback("private:inbox.{*who}", |_, _| async { Ok(true) })
+            .is_err());
     }
 
     #[test]

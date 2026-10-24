@@ -156,6 +156,16 @@ async fn the_notification_topic_admits_its_owner_and_database_notifications_refr
 /// 应用自己登记了覆盖通知 topic 的模式时照常启动，判定用应用的规则。
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn an_application_rule_for_the_notification_topic_takes_precedence() {
+    application_rule_denies_the_inbox("private:kxed.notifications.{*who}").await;
+}
+
+/// 比通知 topic 更宽的 catch-all 同样优先，Fly 的规则不因静态前缀更长而胜出。
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_wider_application_catch_all_takes_precedence() {
+    application_rule_denies_the_inbox("{*topic}").await;
+}
+
+async fn application_rule_denies_the_inbox(pattern: &str) {
     let directory = tempfile::tempdir().expect("tempdir");
     let url = format!(
         "sqlite://{}?mode=rwc",
@@ -170,9 +180,7 @@ async fn an_application_rule_for_the_notification_topic_takes_precedence() {
         .expect("override");
     let running = App::new()
         .config(config)
-        .channel("private:kxed.notifications.{*who}", |_, _| async {
-            Ok(false)
-        })
+        .channel(pattern, |_, _| async { Ok(false) })
         .plugin(SeaOrmPlugin::new().migrate::<Migrator>(MigrationLock::new("app.migrations")))
         .plugin(NotifyPlugin::new())
         .plugin(livecell)

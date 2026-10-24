@@ -43,9 +43,9 @@ const INBOX_PATTERN: &str = "private:kxed.notifications.{*recipient}";
 
 /// 应用登记了 `App::channel` 规则表时，页面订阅的 topic 都按这张表判定，这里补上只放行本人的规则。
 /// 不在没有表时建表：表一出现，Livecell 就不再用缺省规则判定应用自己的 `private:` topic。
-/// 应用已登记覆盖这段的模式时插入冲突，保留应用的规则。
+/// 作为兜底规则插入，应用任一模式（含更宽的 catch-all）匹配到的 topic 仍按应用的规则判定。
 fn admit_own_inbox(rules: &ChannelRules) {
-    let _ = rules.insert(
+    let _ = rules.insert_fallback(
         INBOX_PATTERN,
         |ctx: ChannelCtx, params: ChannelParams| async move {
             let recipient = params.raw("recipient").unwrap_or_default();

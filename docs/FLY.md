@@ -84,7 +84,7 @@ kxed facade 同时开 `livecell-fly` 与 `notify` 时用 `ctx.notifications(&uid
 | 实时刷新 | `PanelNotificationSource::topic(viewer)` 给出 topic 时页面在 mount 时订阅它，收到消息重取未读数，Drawer 开着时重取第一页，不轮询。facade 的实现是 `private:kxed.notifications.<guard>:<subject>`，`notify` 在线推送（通知的 `via` 选了 `push`）经过 relay 时向它发布，只选 `database` 的通知在 `ctx.notify(..).await` 提交后发布，N>1 时由 Livecell 扇出到各进程；带 `.within(&txn)` 且只选 `database` 的通知提交时刻在调用方手里，在下次进入页面或打开 Drawer 时出现 |
 | 期限与故障 | 每次取数以本 Panel 的导航期限为界；失败或到期时未读数按读不到处理（铃铛不带数字），写一条合并后的 warn，原文不进页面 |
 
-页面订阅的 topic 照常经 `TopicAuthorizer` 判定。没有给 authorizer 也没有登记 `App::channel` 规则时，缺省规则放行已认证 viewer 的 `private:` topic；登记了规则表时，facade 在表里补一条 `private:kxed.notifications.{*recipient}`，只放行 `<guard>:<subject>` 等于当前身份的订阅，应用已登记覆盖这段 topic 的模式时用应用的规则。自己给的 `TopicAuthorizer` 要自己放行它，否则开了通知中心的 Panel 页面 mount 回 403，见 [LIVECELL 的 topic 授权](LIVECELL.md#topic-授权)。
+页面订阅的 topic 照常经 `TopicAuthorizer` 判定。没有给 authorizer 也没有登记 `App::channel` 规则时，缺省规则放行已认证 viewer 的 `private:` topic；登记了规则表时，facade 在表里补一条 `private:kxed.notifications.{*recipient}`，只放行 `<guard>:<subject>` 等于当前身份的订阅。这条是兜底规则：应用登记的任一模式匹配到的 topic（包括 `{*topic}` 这类更宽的 catch-all）都按应用的规则判定，只有应用规则都不匹配时才用它。自己给的 `TopicAuthorizer` 要自己放行它，否则开了通知中心的 Panel 页面 mount 回 403，见 [LIVECELL 的 topic 授权](LIVECELL.md#topic-授权)。
 
 ### 界面语言
 
