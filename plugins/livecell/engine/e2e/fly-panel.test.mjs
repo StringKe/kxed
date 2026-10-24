@@ -211,6 +211,46 @@ describe('fly-tenant panel topbar', () => {
     }
   })
 
+  test('the notification drawer and the user menu sit above the fixed columns of the orders table', async () => {
+    // 只有 carol 的站内信会被标为已读，这里只打开 bob 的抽屉。
+    const covered = (locator) =>
+      locator.evaluate((target) => {
+        const box = target.getBoundingClientRect()
+        const points = [0.1, 0.5, 0.9].flatMap((x) => [0.2, 0.5, 0.8].map((y) => [box.left + box.width * x, box.top + box.height * y]))
+        return points
+          .filter(([x, y]) => x >= 0 && y >= 0 && x < innerWidth && y < innerHeight)
+          .map(([x, y]) => {
+            const hit = document.elementFromPoint(x, y)
+            return { x: Math.round(x), y: Math.round(y), inside: Boolean(hit && target.contains(hit)), hit: hit?.className?.toString() }
+          })
+      })
+    for (const viewport of [DESKTOP, PHONE]) {
+      const { page, close } = await signIn('bob', 'acme', viewport)
+      try {
+        await page.goto(`${BASE}/t/acme/orders`)
+        await page.locator('.kxed-table-fixed-start, .kxed-table-fixed-end').first().waitFor()
+        await page.getByRole('button', { name: /^Notifications/ }).click()
+        await page.getByRole('dialog', { name: 'Notifications' }).getByText('Welcome to the order back office').waitFor()
+        await page.waitForFunction(() => {
+          const root = document.querySelector('.kxed-drawer:has(.kxed-fly-inbox)')
+          return root && !root.classList.contains('kxed-drawer-enter') && !root.classList.contains('kxed-drawer-hidden')
+        })
+        const drawer = page.getByRole('dialog', { name: 'Notifications' })
+        await drawer.evaluate((element) => Promise.allSettled(element.getAnimations({ subtree: true }).map((animation) => animation.finished)))
+        const hits = await covered(drawer)
+        assert.ok(hits.length > 0 && hits.every((hit) => hit.inside), JSON.stringify({ viewport, hits }))
+        await page.keyboard.press('Escape')
+        await drawer.waitFor({ state: 'hidden' })
+        await page.locator('.kxed-user-menu-trigger').click()
+        await page.getByRole('menuitem', { name: 'Sign out', exact: true }).waitFor()
+        const menu = await covered(page.locator('.kxed-user-menu [role="menu"]'))
+        assert.ok(menu.length > 0 && menu.every((hit) => hit.inside), JSON.stringify({ viewport, menu }))
+      } finally {
+        await close()
+      }
+    }
+  })
+
   test('escape closes the result panel and keeps the term', async () => {
     const { page, close } = await signIn('bob')
     try {

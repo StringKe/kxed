@@ -79,7 +79,7 @@
   background: var(--kxed-body);
   position: sticky;
   top: 0;
-  z-index: var(--kxed-z-sticky);
+  z-index: var(--kxed-z-topbar);
 }
 
 .kxed-panel-topbar-start,
