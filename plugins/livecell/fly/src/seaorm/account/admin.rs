@@ -207,6 +207,10 @@ impl AccountAdmin for SeaOrmAccountService {
         Self::find_by_id(self, user).await
     }
 
+    async fn find_security_stamp(&self, user: i64) -> Result<Option<String>, AccountError> {
+        Self::find_security_stamp(self, user).await
+    }
+
     async fn list_users(
         &self,
         after: Option<i64>,

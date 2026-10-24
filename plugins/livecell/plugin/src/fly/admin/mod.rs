@@ -159,6 +159,12 @@ impl FlyAdmin<'_> {
         found.map_err(|error| self.failure(error))
     }
 
+    /// 账户当前的安全戳，停用或不存在时为 `None`，见 `AccountAdmin::find_security_stamp`。
+    pub async fn find_security_stamp(&self, user: i64) -> Result<Option<String>, AppErr> {
+        let found = self.admin.find_security_stamp(user).await;
+        found.map_err(|error| self.failure(error))
+    }
+
     /// 按 id 升序列出 id 大于 `after` 的账户，至多 `limit` 个。
     pub async fn list_users(
         &self,

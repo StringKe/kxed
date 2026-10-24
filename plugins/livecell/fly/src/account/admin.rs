@@ -92,6 +92,13 @@ pub trait AccountAdmin: Send + Sync + 'static {
         user: i64,
     ) -> impl Future<Output = Result<Option<AccountRecord>, AccountError>> + Send;
 
+    /// 账户当前的安全戳，与 `AccountService::login` 交出的 `AccountPrincipal::security_stamp` 同一个值；账户不存在或已停用时为 `None`。
+    /// 模拟登录据此给目标账户签发记录，目标随后改密、停用或删除时那条记录在下一次校验时失效。
+    fn find_security_stamp(
+        &self,
+        user: i64,
+    ) -> impl Future<Output = Result<Option<String>, AccountError>> + Send;
+
     /// 按 id 升序列出 id 大于 `after` 的账户，至多 `limit` 个；下一页把上一页最后一个 id 传回 `after`。
     fn list_users(
         &self,

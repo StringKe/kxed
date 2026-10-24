@@ -1,5 +1,5 @@
 //! Fly 账户的 JSON 两步登录：`ctx.fly_two_factor()?` 的 `login`、`verify` 与 `auth_sessions` 在 `seaorm` 与 `database` 两种接线上都可用，
-//! 读写的是 `FlyAccounts` 那一份 SeaORM 账户 service，guard 只在 `FlyAccounts::with_guard` 写一次。
+//! 读写的是 `FlyAccounts` 那一份账户 service（SeaORM 参考实现或应用自己的实现），guard 只在 `FlyAccounts::with_guard` 写一次。
 
 use super::commands::scratch;
 use super::seaorm::{database, plugin, Migrator, PASSWORD, TOTP_KEY};
@@ -27,8 +27,7 @@ fn password(text: &str) -> SecretString {
 /// 两个句柄背后是同一个 service 对象，网页登录与 JSON 登录因此只有一个密码运算名额池。
 fn same_service(app: &AppCtx, accounts: &FlyAccounts) {
     let factors = app.fly_two_factor().unwrap();
-    let shared = accounts.service().unwrap().admin_ref().unwrap();
-    let panel = shared.downcast_ref::<SeaOrmAccountService>().unwrap();
+    let panel = accounts.service().unwrap();
     assert!(std::ptr::eq(factors.service().unwrap(), panel));
 }
 
@@ -203,23 +202,49 @@ async fn the_database_entry_serves_json_login_on_the_guard_written_once() {
     std::fs::remove_dir_all(directory).unwrap();
 }
 
-/// JSON 两步登录只读写 SeaORM 账户表：`database` 接的是别的 `AccountService` 时取句柄就报接线错误，不等到第二步才 503。
+/// 应用自己实现的 `AccountService` 同样走 JSON 两步登录：密码一步与第二步都经它的 `login` 与 `challenge`，签发时按它核对安全戳。
 #[tokio::test]
-async fn json_login_needs_the_seaorm_account_service() {
-    let accounts = FlyAccounts::new("/account", "/admin", Arc::new(Directory::default())).unwrap();
+async fn json_login_runs_on_an_application_account_service() {
+    let directory = Arc::new(Directory::default());
+    let accounts = FlyAccounts::new("/account", "/admin", directory.clone()).unwrap();
+    let app_key = format!("{}AQ==", "AQEB".repeat(21));
     let mut running = PluginHarness::new()
+        .config_override("app.key", app_key.as_str())
+        .config_override("audit.actor_id_type", "varchar")
         .config_override("database.url", "sqlite::memory:")
         .plugin(SeaOrmPlugin::new())
         .plugin(FlyAccountPlugin::database(Arc::new(accounts)))
         .boot()
         .await
         .unwrap();
-    let error = running
-        .app()
-        .fly_two_factor()
-        .err()
-        .expect("Directory is not SeaOrmAccountService");
-    assert_eq!(error.status(), StatusCode::INTERNAL_SERVER_ERROR);
-    assert_eq!(error.code(), Some("fly_account_service_mismatch"));
+    let factors = running.app().fly_two_factor().unwrap();
+    let refused = factors
+        .login("alice", password("not-the-password"), None)
+        .await
+        .expect_err("a wrong password is refused");
+    assert_eq!(refused.code(), Some("invalid_credentials"));
+
+    directory.require_totp();
+    let step = factors
+        .login("alice", password("correct-password"), None)
+        .await;
+    let Ok(LoginStep::Challenge(challenge)) = step else {
+        panic!("an account with TOTP gets a challenge");
+    };
+    let wrong = factors.verify(&challenge, "000000").await.unwrap_err();
+    assert_eq!(wrong.code(), Some("invalid_two_factor"));
+    let verified = factors.verify(&challenge, "recovery-code").await.unwrap();
+    assert_eq!(verified.subject, "alice");
+    let issued = factors
+        .auth_sessions()
+        .issue_token(verified, LoginOptions::default())
+        .await
+        .unwrap();
+    let identity = factors
+        .auth_sessions()
+        .authenticate_token(issued.token.expose_secret())
+        .await
+        .unwrap();
+    assert_eq!(identity.subject(), "alice");
     running.shutdown().await.unwrap();
 }

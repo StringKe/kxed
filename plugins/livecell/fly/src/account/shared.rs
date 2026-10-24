@@ -1,7 +1,7 @@
 use super::service::AccountService;
 use super::{
     AccountAdminRef, AccountError, AccountLogin, AccountPrincipal, AccountProfile, AccountTenant,
-    PendingTotp,
+    NewAccount, PendingTotp,
 };
 use kxed_livecell_sdui::{ComponentFuture, Viewer};
 use std::net::IpAddr;
@@ -71,6 +71,11 @@ trait ErasedAccountService: Send + Sync + 'static {
         viewer: &'a Viewer,
         password: &'a str,
     ) -> AccountFuture<'a, ()>;
+    fn register<'a>(
+        &'a self,
+        account: NewAccount<'a>,
+        source: Option<IpAddr>,
+    ) -> AccountFuture<'a, AccountPrincipal>;
     fn admin_ref(&self) -> Option<AccountAdminRef<'_>>;
     fn set_guard(&self, guard: &str) -> bool;
     fn clear_guard(&self, guard: &str);
@@ -182,6 +187,14 @@ impl<S: AccountService> ErasedAccountService for S {
         password: &'a str,
     ) -> AccountFuture<'a, ()> {
         Box::pin(AccountService::confirm_password(self, viewer, password))
+    }
+
+    fn register<'a>(
+        &'a self,
+        account: NewAccount<'a>,
+        source: Option<IpAddr>,
+    ) -> AccountFuture<'a, AccountPrincipal> {
+        Box::pin(AccountService::register(self, account, source))
     }
 
     fn admin_ref(&self) -> Option<AccountAdminRef<'_>> {
@@ -309,6 +322,14 @@ impl SharedAccountService {
         password: &str,
     ) -> Result<(), AccountError> {
         ErasedAccountService::confirm_password(&*self.0, viewer, password).await
+    }
+
+    pub async fn register(
+        &self,
+        account: NewAccount<'_>,
+        source: Option<IpAddr>,
+    ) -> Result<AccountPrincipal, AccountError> {
+        ErasedAccountService::register(&*self.0, account, source).await
     }
 
     pub fn admin_ref(&self) -> Option<AccountAdminRef<'_>> {

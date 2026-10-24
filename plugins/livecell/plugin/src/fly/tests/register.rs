@@ -1,17 +1,16 @@
 //! `with_registration` 的自助注册页：开户后在轮换过的 session 上登录、不加入任何租户；用户名占用、密码太短与两次密码不一致留在表单上，
-//! 注册与登录占同一份来源额度；不打开时没有这条路由，账户 service 不是 SeaORM 参考实现时预检与启动同样报错。
+//! 注册与登录占同一份来源额度；不打开时没有这条路由，开户经 `AccountService::register`，应用自己的 service 同样可用。
 
+use super::roster::Roster;
 use super::seaorm::{database, plugin, PASSWORD, TOTP_KEY};
 use super::service::Directory;
 use super::support::{Browser, Reply};
 use crate::{FlyAccountPlugin, FlyAccounts, FlyDatabaseAccountPlugin};
 use axum::body::Body;
 use axum::http::{header, Request, StatusCode};
-use kxed_core::plugin::{Plugin, PluginId, ProcessLocalProbe};
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
-use kxed_core::ConfigLoader;
 use kxed_livecell::Viewer;
-use kxed_livecell_fly::account::NewAccount;
+use kxed_livecell_fly::account::{AccountService, NewAccount};
 use kxed_livecell_fly::seaorm::account::MAX_SOURCE_FAILURES;
 use kxed_plugin_seaorm::SeaOrmPlugin;
 use std::sync::Arc;
@@ -198,31 +197,42 @@ async fn register_is_not_routed_unless_opened() {
     running.shutdown().await.unwrap();
 }
 
-/// 注册页只开户在 SeaORM 参考实现上：`database` 接别的 service 时 `config check` 与 start 给出同一条配置错误。
-#[tokio::test]
-async fn register_needs_the_seaorm_account_service_in_check_and_start() {
-    let open = || {
-        let accounts = FlyAccounts::new("/account", "/admin", Arc::new(Directory::default()));
-        FlyAccountPlugin::database(Arc::new(accounts.unwrap())).with_registration()
-    };
-    let probe = ProcessLocalProbe::new(
-        ConfigLoader::testing().load().unwrap(),
-        vec![PluginId::of::<SeaOrmPlugin>()],
-    );
-    let checked = open().check_config(&probe).unwrap_err().to_string();
-    let started = PluginHarness::new()
+async fn boot_service(service: impl AccountService) -> RunningPluginHarness {
+    let accounts = FlyAccounts::new("/account", "/admin", service).unwrap();
+    let plugin = FlyAccountPlugin::database(Arc::new(accounts)).with_registration();
+    PluginHarness::new()
         .config_override("database.url", "sqlite::memory:")
         .plugin(SeaOrmPlugin::new())
-        .plugin(open())
-        .boot()
+        .plugin(plugin)
+        .boot_http(axum::Router::new(), None)
         .await
-        .err()
-        .expect("start refuses the registration page")
-        .to_string();
-    for message in [&checked, &started] {
-        assert!(
-            message.contains("with_registration needs SeaOrmAccountService"),
-            "{message}"
-        );
-    }
+        .unwrap()
+}
+
+/// 注册经 `AccountService::register`：应用自己的 service 实现它就能注册并登录，没有实现的保持缺省 `Denied`，注册页 403 且不登录。
+#[tokio::test]
+async fn register_runs_on_any_account_service_that_implements_it() {
+    let mut running = boot_service(Roster::default()).await;
+    let mut erin = browser(&running);
+    let page = erin.get("/account/register").await;
+    assert_eq!(page.status, StatusCode::OK, "{}", page.html);
+    let created = submit(&mut erin, &page.csrf(), "erin", PASSWORD).await;
+    assert_eq!(created.status, StatusCode::SEE_OTHER, "{}", created.html);
+    let profile = erin.get("/account/profile").await;
+    assert_eq!(profile.status, StatusCode::OK, "{}", profile.html);
+    assert!(profile.html.contains("value=\"erin\""), "{}", profile.html);
+    let mut zoe = browser(&running);
+    let csrf = zoe.get("/account/register").await.csrf();
+    let short = submit(&mut zoe, &csrf, "zoe", "short").await;
+    assert_eq!(short.status, StatusCode::UNPROCESSABLE_ENTITY);
+    running.shutdown().await.unwrap();
+
+    let mut running = boot_service(Directory::default()).await;
+    let mut visitor = browser(&running);
+    let page = visitor.get("/account/register").await;
+    let refused = submit(&mut visitor, &page.csrf(), "erin", PASSWORD).await;
+    assert_eq!(refused.status, StatusCode::FORBIDDEN, "{}", refused.html);
+    let profile = visitor.get("/account/profile").await;
+    assert_ne!(profile.status, StatusCode::OK, "{}", profile.html);
+    running.shutdown().await.unwrap();
 }

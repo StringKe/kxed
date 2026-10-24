@@ -39,7 +39,11 @@ pub(super) async fn confirm(
     if let Some(denied) = refusal(&accounts, &ctx, &viewer, id).await {
         return Ok(denied);
     }
-    target_principal(&ctx, id).await?;
+    match target_principal(&accounts, id).await {
+        Ok(Some(_)) => {}
+        Ok(None) => return Err(Failure(AccountError::NotFound)),
+        Err(error) => return Ok(refused(error)),
+    }
     let found = match accounts.admin() {
         Ok(admin) => admin.find_by_id(id).await,
         Err(error) => Err(error),
@@ -77,7 +81,11 @@ pub(super) async fn submit(
     if let Some(denied) = refusal(&accounts, &ctx, &viewer, id).await {
         return Ok(denied);
     }
-    let principal = target_principal(&ctx, id).await?;
+    let principal = match target_principal(&accounts, id).await {
+        Ok(Some(principal)) => principal,
+        Ok(None) => return Err(Failure(AccountError::NotFound)),
+        Err(error) => return Ok(refused(error)),
+    };
     let auth = &accounts.installed()?.auth;
     match auth.impersonate(&ctx, &session, principal).await {
         Ok(_) => Ok(redirect(&accounts.home(None))),
@@ -129,11 +137,8 @@ pub(super) async fn stop(
     }
 }
 
-/// 账户 id 的写法是公开的，写错不透露账户在不在；没有 Fly SeaORM 账户表的宿主读不到目标的安全戳，不给这个动作。
+/// 账户 id 的写法是公开的，写错不透露账户在不在。
 fn target_id(user: Option<&str>) -> Result<i64, Failure> {
-    if !cfg!(feature = "fly-seaorm") {
-        return Err(Failure(AccountError::Denied));
-    }
     user.and_then(kxed_livecell_fly::account::account_id)
         .ok_or(Failure(AccountError::NotFound))
 }
@@ -162,27 +167,13 @@ async fn refusal(
     }
 }
 
-/// 目标账户当前的安全戳从 Fly 的 SeaORM 账户表读出，模拟会话随它改密或停用而失效；停用或不存在的账户是 404。
-#[cfg(feature = "fly-seaorm")]
-async fn target_principal(ctx: &AppCtx, id: i64) -> Result<AuthPrincipal, Failure> {
-    use kxed_livecell_fly::seaorm::account::tables::user;
-    use kxed_plugin_seaorm::sea_orm::{DatabaseConnection, EntityTrait};
-    let database = ctx
-        .state::<DatabaseConnection>()
-        .ok_or(AccountError::Unavailable)?;
-    let row = user::Entity::find_by_id(id)
-        .one(&*database)
-        .await
-        .map_err(|_| AccountError::Unavailable)?;
-    let row = row
-        .filter(|row| !row.disabled)
-        .ok_or(AccountError::NotFound)?;
-    Ok(AuthPrincipal::new(id.to_string()).with_security_stamp(row.stamp))
-}
-
-#[cfg(not(feature = "fly-seaorm"))]
-async fn target_principal(_ctx: &AppCtx, _id: i64) -> Result<AuthPrincipal, Failure> {
-    Err(Failure(AccountError::Denied))
+/// 目标账户当前的安全戳经管理面 `find_security_stamp` 读出，模拟会话随它改密或停用而失效；停用或不存在的账户是 `None`，service 没有管理面是 500。
+async fn target_principal(
+    accounts: &FlyAccounts,
+    id: i64,
+) -> Result<Option<AuthPrincipal>, AppErr> {
+    let stamp = accounts.admin()?.find_security_stamp(id).await?;
+    Ok(stamp.map(|stamp| AuthPrincipal::new(id.to_string()).with_security_stamp(stamp)))
 }
 
 /// 账户页的结论页只认 `AccountError`；Policy 未登记这类装配错误照原样回 `AppErr`。

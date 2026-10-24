@@ -2,12 +2,12 @@
 //! 第二步与网页挑战页共用账户行上的失败计数；应用不必另写 `AccountError` 到 `AppErr` 的映射。
 
 use super::account_error::{account_error_of, DENIED_CODE, UNAVAILABLE_CODE};
-use super::admin::SERVICE_MISMATCH_CODE;
 use super::FlyAccounts;
 use crate::AppCtxLivecell;
 use kxed_core::{AppCtx, AppErr, ExposeSecret, GuardName, SecretString, StatusCode};
-use kxed_livecell_fly::account::{AccountError, AccountLogin, AccountPrincipal};
-use kxed_livecell_fly::seaorm::SeaOrmAccountService;
+use kxed_livecell_fly::account::{
+    AccountError, AccountLogin, AccountPrincipal, SharedAccountService,
+};
 use kxed_plugin_auth::{AppCtxAuth, AuthPrincipal, AuthSessions, LoginStep, TwoFactorLogin};
 use std::sync::Arc;
 
@@ -46,31 +46,19 @@ pub struct FlyTwoFactor {
 }
 
 impl FlyTwoFactor {
-    /// 账户 service 不是 `SeaOrmAccountService` 时 500 `fly_account_service_mismatch`。
     pub(crate) fn bind(ctx: &AppCtx) -> Result<Self, AppErr> {
         let accounts = ctx.fly_accounts()?;
         let installed = accounts.installed().map_err(account_error_of)?;
-        let two_factor = Self {
+        Ok(Self {
             ctx: ctx.clone(),
             sessions: installed.auth.clone(),
             accounts,
-        };
-        two_factor.service()?;
-        Ok(two_factor)
+        })
     }
 
-    /// `FlyAccounts` 用的那一份账户 service；限流、两步验证的失败计数与密码运算名额与网页登录共用。
-    pub fn service(&self) -> Result<&SeaOrmAccountService, AppErr> {
-        let service = self.accounts.service().map_err(account_error_of)?;
-        service
-            .admin_ref()
-            .and_then(|admin| admin.downcast_ref::<SeaOrmAccountService>())
-            .ok_or_else(|| {
-                AppErr::wiring(
-                    "FlyTwoFactor needs SeaOrmAccountService; the AccountService in use keeps its accounts elsewhere",
-                )
-                .with_code(SERVICE_MISMATCH_CODE)
-            })
+    /// `FlyAccounts` 用的那一份账户 service，可以是应用自己实现的 `AccountService`；限流、两步验证的失败计数与密码运算名额与网页登录共用。
+    pub fn service(&self) -> Result<&SharedAccountService, AppErr> {
+        self.accounts.service().map_err(account_error_of)
     }
 
     /// 账户所属的 guard：`FlyAccounts::with_guard` 写的那个，省略时为 `auth.default_guard`。

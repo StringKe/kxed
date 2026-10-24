@@ -1,9 +1,10 @@
 //! 用户管理页的「以此用户身份」：确认页与提交都经应用的 `Policy<AuthPrincipal>`，无权 403；模拟期间请求的审计操作者是真实操作者，
 //! 「退出模拟」换回操作者自己的登录。
 
+use super::roster::Roster;
 use super::seaorm::{database, plugin, PASSWORD, TOTP_KEY};
 use super::support::Browser;
-use crate::FlyAccounts;
+use crate::{FlyAccountPlugin, FlyAccounts};
 use axum::extract::Extension;
 use axum::http::StatusCode;
 use axum::routing::get;
@@ -11,10 +12,11 @@ use axum::{Json, Router};
 use kxed_core::access::{Decision, Grants, Policy, PolicyRegistry};
 use kxed_core::audit::{current_actor, within_request};
 use kxed_core::plugin::{Plugin, PluginDeclaration, PluginResult, PluginRun};
-use kxed_core::testing::RunningPluginHarness;
+use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use kxed_core::{Identity, RequestContext};
 use kxed_livecell_fly::account::NewAccount;
 use kxed_plugin_auth::AuthPrincipal;
+use kxed_plugin_seaorm::SeaOrmPlugin;
 use serde_json::{json, Value};
 use std::sync::{Arc, Mutex};
 
@@ -58,10 +60,25 @@ struct Fixture {
 
 impl Fixture {
     async fn boot() -> Self {
-        let operator = Arc::new(Mutex::new(String::new()));
-        let running = database()
+        let harness = database()
             .config_override("fly.accounts.totp_key", TOTP_KEY)
-            .plugin(plugin())
+            .plugin(plugin());
+        Self::boot_with(harness).await
+    }
+
+    /// 账户在应用自己的 service 里，不在 SeaORM 账户表：目标的安全戳只经管理面读出。
+    async fn on_roster() -> Self {
+        let accounts = FlyAccounts::new("/account", "/admin", Roster::default()).unwrap();
+        let harness = PluginHarness::new()
+            .config_override("database.url", "sqlite::memory:")
+            .plugin(SeaOrmPlugin::new())
+            .plugin(FlyAccountPlugin::database(Arc::new(accounts)));
+        Self::boot_with(harness).await
+    }
+
+    async fn boot_with(harness: PluginHarness) -> Self {
+        let operator = Arc::new(Mutex::new(String::new()));
+        let running = harness
             .plugin(Policies(operator.clone()))
             .boot_http(Router::new().route("/acting", get(acting)), None)
             .await
@@ -109,7 +126,15 @@ async fn acting_as(browser: &mut Browser) -> (Option<String>, Option<String>) {
 
 #[tokio::test]
 async fn an_operator_acts_as_the_user_and_writes_are_recorded_as_the_operator() {
-    let mut fixture = Fixture::boot().await;
+    acts_as_the_user(Fixture::boot().await).await;
+}
+
+#[tokio::test]
+async fn impersonation_runs_on_an_application_account_service() {
+    acts_as_the_user(Fixture::on_roster().await).await;
+}
+
+async fn acts_as_the_user(mut fixture: Fixture) {
     let mut browser = fixture.signed_in("root").await;
     let (root, alice) = (fixture.root.to_string(), fixture.alice.to_string());
     let confirm = browser

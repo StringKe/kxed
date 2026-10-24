@@ -78,7 +78,7 @@ impl FlyAccountPlugin {
     }
 
     /// 打开 `{base}/register` 自助注册页，缺省关闭（没有这条路由）：用户名、密码与确认密码，提交经 [`FlyAccounts::register`] 占登录同一份来源额度、开户并登录，
-    /// 新账户不加入任何租户。账户 service 要是 `SeaOrmAccountService`，否则预检与 start 报配置错误。
+    /// 新账户不加入任何租户。开户经 `AccountService::register`，没有覆写它的 service 上注册一律 403 `fly_account_denied`。
     #[cfg(feature = "fly-seaorm")]
     #[cfg_attr(docsrs, doc(cfg(feature = "fly-seaorm")))]
     pub fn with_registration(mut self) -> Self {

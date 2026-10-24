@@ -39,6 +39,8 @@ mod register;
 mod remember;
 mod revocation;
 #[cfg(feature = "fly-seaorm")]
+mod roster;
+#[cfg(feature = "fly-seaorm")]
 mod seaorm;
 mod service;
 #[cfg(feature = "fly-seaorm")]

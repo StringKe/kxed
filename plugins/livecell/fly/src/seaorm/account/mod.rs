@@ -28,7 +28,7 @@ pub use secrets::{TotpKey, TotpKeyError};
 use super::error::log_cause;
 use crate::account::{
     AccountAdminRef, AccountError, AccountLogin, AccountPrincipal, AccountProfile, AccountService,
-    AccountTenant, GuardBinding, PendingTotp,
+    AccountTenant, GuardBinding, NewAccount, PendingTotp,
 };
 use kxed_livecell_sdui::{Viewer, WarnWindow};
 use password::Passwords;
@@ -275,6 +275,14 @@ impl AccountService for SeaOrmAccountService {
 
     async fn confirm_password(&self, viewer: &Viewer, password: &str) -> Result<(), AccountError> {
         self.recheck_password(self.user_id(viewer)?, password).await
+    }
+
+    async fn register(
+        &self,
+        account: NewAccount<'_>,
+        source: Option<IpAddr>,
+    ) -> Result<AccountPrincipal, AccountError> {
+        Self::register(self, account, source).await
     }
 
     fn admin_ref(&self) -> Option<AccountAdminRef<'_>> {

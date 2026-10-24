@@ -63,6 +63,15 @@ impl SeaOrmAccountService {
         Ok(found.map(record))
     }
 
+    /// 停用或不存在的账户为 `None`。
+    pub async fn find_security_stamp(&self, user: i64) -> Result<Option<String>, AccountError> {
+        let found = user::Entity::find_by_id(user)
+            .one(&self.db)
+            .await
+            .map_err(unavailable)?;
+        Ok(found.filter(|row| !row.disabled).map(|row| row.stamp))
+    }
+
     /// 按 id 升序、从 `after` 之后取至多 `limit` 个：账户表可以很大，一次只读一页。
     pub async fn list_users(
         &self,

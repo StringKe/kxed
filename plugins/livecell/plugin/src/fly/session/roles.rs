@@ -163,10 +163,8 @@ impl FlyAccounts {
         (!allowed.iter().any(|name| name == role)).then_some(allowed)
     }
 
-    /// 预检与 start 同一个判定：注册页要有 SeaORM 账户 service，登记的租户角色要有管理员角色；没有 `with_operators` 时不涉及用户管理页，不再往下查。
+    /// 预检与 start 同一个判定：登记的租户角色要有管理员角色；没有 `with_operators` 时不涉及用户管理页，不再往下查。
     pub(in crate::fly) fn check_registration(&self) -> Result<(), String> {
-        #[cfg(feature = "fly-seaorm")]
-        self.check_signup()?;
         if let Some(roles) = self.registered.roles {
             if self.registered.managers.is_empty() {
                 let names: Vec<&str> = roles.iter().map(TenantRole::name).collect();

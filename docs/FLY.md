@@ -182,7 +182,7 @@ start 时在 `SeaOrmPlugin` 的库上建认证记录（`kxed_auth_subjects`、`k
 - `FlyAccounts` 在 handler 里调用的方法（`admin`、`admin_for`、`admin_of`、`actor_of`、`manager_guard`、`member_role_of`、`is_session_valid`）都返回 `AppErr`；装配时调用的不在其内：`FlyAccounts::new` 与 `FlyAccountPlugin::seaorm` 的 base 或 home 不合规则时返回 `PluginError::Config`，在返回 `kxed::Result` 或 `PluginResult` 的装配代码里直接 `?`，`with_guard` 返回 `GuardNameError`。`AppErr` 的状态码与 `FlyAdmin` 同一张表（见 [AccountError 的出口](#accounterror-的出口)）：HTTP handler 里直接 `?`，Store 里写 `.map_err(into_resource_error)?` 转成 `ResourceError`。
 - 从 viewer 取账户 id 只有两条路径，都先核对 guard：handler 与业务 service 写 `accounts.actor_of(&viewer).await?` 再读 `actor.id()`，自己实现 `AccountService` 时写 `GuardBinding::account_id_of(&viewer)`。`kxed_livecell_fly::account::account_id(subject)` 只把认证 subject 解析成账户 id，只认规范十进制写法（`7`，不认 `007`、`+7` 与 `-0`），不核对 guard，留给手里只有 subject、guard 已另行核对的代码。
 
-同一批账户也给 SPA 或移动端开 JSON 登录时，handler 写 `let accounts = ctx.fly_two_factor()?;` 取 `FlyTwoFactor`。`seaorm` 与 `database` 两种接线都不必另外构造或发布它：它每次从 `FlyAccounts` 取那一份 `SeaOrmAccountService`，challenge、失败计数与签发都按 `FlyAccounts::with_guard` 写的 guard（省略时为 `auth.default_guard`，`FlyTwoFactor::guard()` 读出）取。账户 service 不是 `SeaOrmAccountService` 时取句柄就是 500 `fly_account_service_mismatch`。方法与 auth `ctx.accounts()?` 同名同形，由 doctest 编译的完整写法在 `FlyTwoFactor` 的 rustdoc（`plugins/livecell/plugin/src/fly/two_factor.rs`），步骤如下：
+同一批账户也给 SPA 或移动端开 JSON 登录时，handler 写 `let accounts = ctx.fly_two_factor()?;` 取 `FlyTwoFactor`。`seaorm` 与 `database` 两种接线都不必另外构造或发布它：它每次从 `FlyAccounts` 取那一份账户 service（`FlyTwoFactor::service()` 读出，`SeaOrmAccountService` 或应用自己实现的 `AccountService`），密码一步与第二步经它的 `login` 与 `challenge`，challenge、失败计数与签发都按 `FlyAccounts::with_guard` 写的 guard（省略时为 `auth.default_guard`，`FlyTwoFactor::guard()` 读出）取。方法与 auth `ctx.accounts()?` 同名同形，由 doctest 编译的完整写法在 `FlyTwoFactor` 的 rustdoc（`plugins/livecell/plugin/src/fly/two_factor.rs`），步骤如下：
 
 - 密码一步写 `accounts.login(username, password, Some(tenant)).await?`，`password` 是 `SecretString`：来源取 `ctx.client_ip()`，与网页登录共用库内限流，失败已是 `AppErr`（状态码见 [AccountError 的出口](#accounterror-的出口)）。返回 auth 的 `LoginStep`：`Authenticated(principal)` 是没启用 TOTP 的账户，用 `accounts.auth_sessions().issue_token(principal, options)` 签发；`Challenge(challenge)` 是启用了 TOTP 的账户，把 challenge 交给客户端，不签发。
 - 两支的 principal 都带账户当前的安全戳，改密码、停用都会撤销签出的 token。
@@ -279,6 +279,7 @@ service 必须承担以下持久化与并发合同：
 - `challenge` 收 `AccountLogin::Challenge` 给出的 `AccountPrincipal`，验证它的安全戳，并在共享存储中原子消费 TOTP 时间步或恢复码。并发请求不得重复使用同一代码；挑战默认 300 秒到期。验证失败按账户在共享存储中原子计数，超过上限返回 `AccountError::RateLimited`（HTTP 429）。计数不能只记在单个挑战或 session 上：已知密码的一方每次重新登录都得到新挑战，同一挑战的并发请求在 session 写回前也会各自通过读取。
 - `begin_totp` 验证当前密码，保存有期限的待启用密钥与恢复码；过期后 `confirm_totp` 拒绝启用并清掉待启用状态。`confirm_totp` 校验成功之前不能启用。凡是校验 TOTP 码或恢复码的入口（`challenge`、`confirm_totp`、`disable_totp`）都计入同一份每账户失败计数，超过上限返回 `RateLimited`；`disable_totp` 的密码复核成功不能清零这份计数，否则已知密码的一方每次带上正确密码就能无限次猜 6 位码。TOTP 密钥加密后落库，数据库泄露时 TOTP 密钥不随之泄露。恢复码要有足够的熵（参考实现 80 bit），只保存逐条加盐的摘要，并且逐个只能使用一次。
 - `confirm_password(viewer, password)` 核对调用者自己的密码，用户管理页在停用、重置别人的密码、清除两步验证与删除之前调用它；参考实现与改密、启用两步验证共用同一份复核失败计数，密码不符返回 `InvalidCredentials`。缺省实现返回 `Denied`，没有覆写的 service 上这几个动作一律被拒。
+- `register(account, source)` 是[自助注册](#自助注册)的开户：同 `create_user` 的名字与密码规则开户，返回带安全戳的 `AccountPrincipal`，宿主据此建立登录。每次注册都计入 `source` 的额度、成功与失败都不退，满额返回 `RateLimited`，否则同一来源能批量开户或逐个探测用户名。缺省实现返回 `Denied`，没有覆写的 service 上注册一律被拒。
 - `set_guard(guard)` 由 `FlyAccounts` 在 start 时调用，传入账户所属的 guard。两套用户体系的 subject 可能是同一个数字，按 viewer 读写账户的实现据此只认这个 guard 的 viewer；已绑定别的 guard 时返回 `false`，start 报配置错误。缺省实现返回 `true`，不核对 guard。自己实现时放一个 `kxed_livecell_fly::account::GuardBinding` 字段：`set_guard` 写 `self.guard.set(guard)`，同名重复绑定与冲突判定与参考实现相同。每个按 viewer 读写账户的方法都经 `self.guard.account_id_of(viewer)` 取账户 id：它先核对 guard，再按 `account_id` 解析 subject，绑定着别的 guard 或 subject 不是账户 id 时返回 `Denied`，全部撤回后返回 `Unavailable`（见下一项），与参考实现同一条路径；`GuardBinding` 没有单独核对 guard 的公开方法，绕过 `account_id_of` 的读写在编译期与 start 时都发现不了。
 - `clear_guard(guard)` 由 `FlyAccounts` 在 start 成功后的 shutdown 里调用，撤回一次成立的 `set_guard`；缺省实现什么也不做。用 `GuardBinding` 时写 `self.guard.clear(guard)`，同名绑定几次就要撤回几次。全部撤回后 `account_id_of` 一律是 `Unavailable`（经 `FlyAdmin` 与 `FlyAccounts` 是 503 `fly_account_unavailable`）：停机或回滚之后仍在 `FlyAccounts` 之外持有这个 service 的组件按 viewer 读写都失败，结论是 service 已停用而不是这个人无权，下一次 start 重新绑定后恢复；绑定着别的 guard 时仍是 `Denied`。从未绑定过的 `GuardBinding` 不区分 guard，只用于不经 `FlyAccounts` 的单元测试与独立用法。
 - 每次资料、密码、TOTP 与租户写入都验证可信 Viewer 和当前权限。`tenants` 的展示结果不替代 `select_tenant` 的授权。
@@ -290,15 +291,15 @@ service 必须承担以下持久化与并发合同：
 
 - 注册页与登录页、两步验证页一样由 `FlyAccountPlugin` 登记为精确匿名路径，`auth.required_paths` 收紧它或缺在 `authorization.public_paths` 里时预检与 start 报同一个配置错误。登录页在表单下方给出「Create an account」链接，注册页给出回到登录页的链接。
 - 表单是用户名、密码与确认密码，使用与其他账户表单相同的 CSRF token；SecurityPlugin 的同源检查照常作用。缺失、超长与两次密码不一致是输入问题，以 422 显示在对应字段旁，不占来源额度。
-- 提交经 `FlyAccounts::register` 在一处完成：按来源（与登录同一个 `ClientIp`）占登录同一份来源额度，开户（显示名取用户名），再建立 cookie 登录并轮换 session ID。参考实现在开户之前占额度，成功与失败都不退：窗口 300 s 内同一来源的注册与失败登录合计 20 次（`MAX_SOURCE_FAILURES`），满额后注册与登录都是 429，带 `Retry-After: 30`；登录成功退回的只是登录自己占的那一次。
+- 提交经 `FlyAccounts::register` 在一处完成：调 `AccountService::register` 按来源（与登录同一个 `ClientIp`）占登录同一份来源额度并开户（显示名取用户名），再建立 cookie 登录并轮换 session ID。参考实现在开户之前占额度，成功与失败都不退：窗口 300 s 内同一来源的注册与失败登录合计 20 次（`MAX_SOURCE_FAILURES`），满额后注册与登录都是 429，带 `Retry-After: 30`；登录成功退回的只是登录自己占的那一次。
 - 新账户不加入任何租户：把匿名访客加进已有租户等于把这个租户的数据开放给所有人。成员关系由租户管理员经成员页或 `admin_of(&viewer)` 的 `add_member` 授予。
 - 成功后的落点与登录相同：先回到注册页带来的 `return_to` 或登录页存下的原地址，没有时回到 home；home 含 `{tenant}` 而新账户没有租户时落到账户页。已登录时打开注册页直接跳到 `return_to` 或 home。
 - 失败留在注册页并保留用户名，密码要求重新输入：用户名已被占用 409，密码太短或用户名不合规 422，限流 429，存储不可用 503。409 只说明这个用户名不能用，与 `fly user create` 和用户管理页开户的结论相同；同一来源用注册探测用户名受上面的来源额度约束。
 - 认证仍只有用户名、密码与可选 TOTP，注册不收邮箱、不发邮件；新账户要启用两步验证时登录后在账户页设置。
 
-账户 service 要是 `SeaOrmAccountService`：`with_registration` 写在接了别的 `AccountService` 的 `database` 或 `new` 上时，`config check` 与 start 报同一个配置错误。
+开户只经 `AccountService::register`，账户不在 SeaORM 账户表里的应用在自己的 service 上覆写它即可打开注册页，额度要与参考实现一样按来源计、成功与失败都不退。没有覆写时是缺省的 `Denied`：注册页显示无权结论（403），`FlyAccounts::register` 返回 403 `fly_account_denied`，不开户也不登录。
 
-SPA 与移动端的 JSON 注册在应用自己的匿名路由里调同一个入口，`FlyAccounts::register(&session, source, username, password)` 返回新账户 id，并在 `session` 上建立 cookie 登录；错误已是 `AppErr`：409 `username_taken`、422 `password_too_short` 或 `fly_invalid_name`、429 `rate_limited`，service 不是 `SeaOrmAccountService` 时 500 `fly_account_service_mismatch`。写法见 [`examples/fly-tenant/src/signup.rs`](../examples/fly-tenant/src/signup.rs)，路径写进 `auth.anonymous_paths`。
+SPA 与移动端的 JSON 注册在应用自己的匿名路由里调同一个入口，`FlyAccounts::register(&session, source, username, password)` 返回新账户 id，并在 `session` 上建立 cookie 登录；错误已是 `AppErr`：409 `username_taken`、422 `password_too_short` 或 `fly_invalid_name`、429 `rate_limited`，service 没有覆写 `register` 时 403 `fly_account_denied`。写法见 [`examples/fly-tenant/src/signup.rs`](../examples/fly-tenant/src/signup.rs)，路径写进 `auth.anonymous_paths`。
 
 ### AccountError 的出口
 
@@ -340,7 +341,7 @@ SPA 与移动端的 JSON 注册在应用自己的匿名路由里调同一个入�
 | `fly_login_limits` | 登录失败分桶计数 |
 | `fly_recovery_codes` | 恢复码的盐与 HMAC-SHA256 摘要，`pending` 标记待启用 |
 
-管理面不经过登录页：`create_tenant`、开通租户（建租户连同第一个成员）的 `provision_tenant`、`find_tenant`、`create_user`、按用户名取账户 id 的 `find_user_id`、`find_by_username`、按 id 读而不经用户名规整的 `find_by_id`、`list_users`、按用户名开头搜索的 `list_users_by_prefix`、按租户列成员的 `list_members`、`set_disabled`、`set_password`、`delete_user`、`add_member`、改角色的 `update_member`、移出的 `remove_member`、取成员角色的 `find_role`、`min_password_chars`，从旧系统迁移已绑定密钥的 `import_totp`，清除两步验证的 `reset_totp`，以及换 TOTP 加密密钥后批量重新加密的 `rekey_totp`（返回 `TotpRekey { rekeyed, unreadable }`，只在库里仍是读到的那份密文时写回，并发的重新绑定不被覆盖）。
+管理面不经过登录页：`create_tenant`、开通租户（建租户连同第一个成员）的 `provision_tenant`、`find_tenant`、`create_user`、按用户名取账户 id 的 `find_user_id`、`find_by_username`、按 id 读而不经用户名规整的 `find_by_id`、读账户当前安全戳的 `find_security_stamp`（账户不存在或已停用时为 `None`，[模拟登录](#模拟登录)据此给目标签发）、`list_users`、按用户名开头搜索的 `list_users_by_prefix`、按租户列成员的 `list_members`、`set_disabled`、`set_password`、`delete_user`、`add_member`、改角色的 `update_member`、移出的 `remove_member`、取成员角色的 `find_role`、`min_password_chars`，从旧系统迁移已绑定密钥的 `import_totp`，清除两步验证的 `reset_totp`，以及换 TOTP 加密密钥后批量重新加密的 `rekey_totp`（返回 `TotpRekey { rekeyed, unreadable }`，只在库里仍是读到的那份密文时写回，并发的重新绑定不被覆盖）。
 
 这组方法也是 `account::AccountAdmin` 合同，实现方把它们写成 `async fn`；按 id 操作的名字与 auth `with_accounts()` 账户表相同，见 [LAYOUT 的两套账户表对照](LAYOUT.md#两套账户表对照)。`AccountService::admin_ref()` 返回 `Option<AccountAdminRef>`：实现了 `AccountAdmin` 的 service 返回 `Some(AccountAdminRef::new(self))`，缺省 `None`；方法名与返回类型对应，不与 `FlyAccounts::admin()` 同名。[账户运维命令](#账户运维命令)经 `FlyAccounts::admin()` 写入。
 
@@ -592,7 +593,7 @@ let accounts = FlyAccountPlugin::seaorm("/account", "/t/{tenant}/orders")?
 
 ### 模拟登录
 
-用户管理页每行有「以此用户身份」（英文 Act as this user），只给调用者自己以外、启用中、不在 `Operators` 登记的运维角色里的账户，链到 `{base}/impersonate?user=<id>` 的确认页；开了它的列表与详情每次另读一次运维租户的成员。`FlyAccounts::users_resource` 在 `fly-seaorm` 下接好它，自己构造时写 `UsersResource::with_impersonation(path)`。目标的安全戳从 Fly 的 SeaORM 账户表读出，没有这张表的宿主不给这个动作，确认页与提交都是 403。
+用户管理页每行有「以此用户身份」（英文 Act as this user），只给调用者自己以外、启用中、不在 `Operators` 登记的运维角色里的账户，链到 `{base}/impersonate?user=<id>` 的确认页；开了它的列表与详情每次另读一次运维租户的成员。`FlyAccounts::users_resource` 在 `fly-seaorm` 下接好它，自己构造时写 `UsersResource::with_impersonation(path)`。目标的安全戳经管理面 `AccountAdmin::find_security_stamp` 读出，账户可以在应用自己实现的 service 里；service 没有管理面时确认页与提交都是 500 `fly_admin_unsupported`。
 
 准入不看按钮：确认页与提交都经应用登记的 `Policy<AuthPrincipal>` 对 `"impersonate"` 判定，没有登记时 500 `policy_not_registered`。Policy 要同时约束操作者与目标：运维角色彼此平级，只判操作者时任何一个运维都能模拟另一个运维或租户所有者，等于取得对方的全部权限：
 

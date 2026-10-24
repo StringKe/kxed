@@ -14,7 +14,7 @@ pub trait AppCtxLivecell {
     fn fly_accounts(&self) -> Result<Arc<crate::FlyAccounts>, AppErr>;
 
     /// Fly 账户的 JSON 登录入口，`login` 做密码一步，`verify` 做第二步，`seaorm` 与 `database` 两种接线都能取；
-    /// 没有注册 Fly 账户 plugin 时 500 `state_not_registered`，账户 service 不是 `SeaOrmAccountService` 时 500 `fly_account_service_mismatch`。
+    /// 账户 service 可以是应用自己实现的 `AccountService`；没有注册 Fly 账户 plugin 时 500 `state_not_registered`。
     #[cfg(feature = "fly-seaorm")]
     #[cfg_attr(docsrs, doc(cfg(feature = "fly-seaorm")))]
     fn fly_two_factor(&self) -> Result<crate::FlyTwoFactor, AppErr>;

@@ -1,6 +1,6 @@
 use super::{
     AccountAdminRef, AccountError, AccountLogin, AccountPrincipal, AccountProfile, AccountTenant,
-    PendingTotp,
+    NewAccount, PendingTotp,
 };
 use kxed_livecell_sdui::Viewer;
 use std::future::Future;
@@ -122,6 +122,17 @@ pub trait AccountService: Send + Sync + 'static {
         _viewer: &Viewer,
         _password: &str,
     ) -> impl Future<Output = Result<(), AccountError>> + Send {
+        async { Err(AccountError::Denied) }
+    }
+
+    /// 自助注册：开户（显示名、密码规则同 [`super::AccountAdmin::create_user`]）并返回建立登录用的 principal，新账户不加入任何租户。
+    /// `source` 同 `login`：每次注册都要计入这个来源的额度，成功与失败都不退，否则同一来源能批量开户或逐个探测用户名；满额返回 `RateLimited`。
+    /// 缺省返回 `Denied`：没有覆写的 service 上，注册页与 `FlyAccounts::register` 一律被拒。
+    fn register(
+        &self,
+        _account: NewAccount<'_>,
+        _source: Option<IpAddr>,
+    ) -> impl Future<Output = Result<AccountPrincipal, AccountError>> + Send {
         async { Err(AccountError::Denied) }
     }
 
@@ -280,6 +291,14 @@ impl<S: AccountService> AccountService for Arc<S> {
         password: &str,
     ) -> impl Future<Output = Result<(), AccountError>> + Send {
         S::confirm_password(self, viewer, password)
+    }
+
+    fn register(
+        &self,
+        account: NewAccount<'_>,
+        source: Option<IpAddr>,
+    ) -> impl Future<Output = Result<AccountPrincipal, AccountError>> + Send {
+        S::register(self, account, source)
     }
 
     fn admin_ref(&self) -> Option<AccountAdminRef<'_>> {

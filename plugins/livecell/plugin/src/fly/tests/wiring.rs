@@ -124,6 +124,9 @@ mod elsewhere {
         async fn find_by_id(&self, _: i64) -> Result<Option<AccountRecord>, AccountError> {
             Err(UNUSED)
         }
+        async fn find_security_stamp(&self, _: i64) -> Result<Option<String>, AccountError> {
+            Err(UNUSED)
+        }
         async fn list_users(
             &self,
             _: Option<i64>,
