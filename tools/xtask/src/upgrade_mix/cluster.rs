@@ -201,6 +201,10 @@ impl Cluster {
         self.nodes.iter().filter(|node| node.serving())
     }
 
+    pub fn running(&self) -> impl Iterator<Item = &Node> {
+        self.nodes.iter().filter(|node| node.running)
+    }
+
     pub fn launch(&mut self, index: usize, image: &str) -> Result<()> {
         let node = &self.nodes[index];
         ensure!(!node.running, "node {index} is still running");

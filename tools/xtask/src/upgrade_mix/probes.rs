@@ -43,21 +43,27 @@ pub fn metric_sum(text: &str, name: &str) -> f64 {
         .sum()
 }
 
-fn joined(client: &Client, node: &Node) -> bool {
+/// 被 Hello 拒绝而排除的容器不在对方的成员视图里，所以期望的成员数是承接请求的容器数，不是 `NODES`。
+fn settled(metrics: &str, members: usize) -> bool {
+    series(metrics, "kxed_fabric_live_nodes").ok() == Some(members as f64)
+        && series(metrics, "kxed_placement_degraded").ok() == Some(0.0)
+}
+
+fn joined(client: &Client, node: &Node, members: usize) -> bool {
     client.ready(node.management)
-        && client.metrics(node.management).is_ok_and(|text| {
-            series(&text, "kxed_fabric_live_nodes").ok() == Some(NODES as f64)
-                && series(&text, "kxed_placement_degraded").ok() == Some(0.0)
-        })
+        && client
+            .metrics(node.management)
+            .is_ok_and(|text| settled(&text, members))
 }
 
 pub fn converged(client: &Client, cluster: &Cluster) -> Result<()> {
     let deadline = Instant::now() + SETTLE_WITHIN;
+    let members = cluster.serving().count();
     for node in cluster.serving() {
-        while !joined(client, node) {
+        while !joined(client, node, members) {
             ensure!(
                 Instant::now() < deadline,
-                "node {} did not become ready with {NODES} live nodes",
+                "node {} did not become ready with {members} live nodes",
                 node.index
             );
             std::thread::sleep(PAUSE);
@@ -74,7 +80,7 @@ pub fn observe(client: &Client, cluster: &Cluster, fresh: usize) -> Observation 
         .metrics(head.management)
         .map_or(0.0, |text| metric_sum(&text, MISMATCH));
     Observation {
-        joined: cluster.serving().all(|node| joined(client, node)),
+        joined: cluster.serving().all(|node| joined(client, node, NODES)),
         head_ready: client.ready(head.management),
         mismatches: mismatches as u64,
     }
@@ -206,10 +212,11 @@ pub fn schedule_cron(client: &Client, cluster: &Cluster) -> Result<String> {
 }
 
 /// 速率只作辅助：每秒一次的 Cron 6s 内至少 3 次、至多 8 次；每个 occurrence 只有一个 Task 由业务账本按 occurrence 判定。
+/// 被 Hello 拒绝的进程不承接请求，但仍从共享库领 Task 执行，它的计数也要算上。
 pub fn cron_ticks(client: &Client, cluster: &Cluster) -> Result<u64> {
     let total = || -> Result<f64> {
         let mut sum = 0.0;
-        for node in cluster.serving() {
+        for node in cluster.running() {
             sum += metric_sum(&client.metrics(node.management)?, CRON_TICKS);
         }
         Ok(sum)
@@ -282,7 +289,19 @@ fn faults(same_envelope: bool) -> &'static [&'static str] {
 
 #[cfg(test)]
 mod tests {
-    use super::{faults, metric_sum};
+    use super::{faults, metric_sum, settled};
+
+    #[test]
+    fn the_expected_membership_is_the_serving_containers() {
+        let two = "kxed_fabric_live_nodes 2\nkxed_placement_degraded 0\n";
+        assert!(settled(two, 2), "a rejected HEAD node leaves two base members");
+        assert!(!settled(two, 3));
+        assert!(!settled(
+            "kxed_fabric_live_nodes 2\nkxed_placement_degraded 1\n",
+            2
+        ));
+        assert!(!settled("kxed_placement_degraded 0\n", 2));
+    }
 
     #[test]
     fn a_foreign_envelope_format_is_a_fault_only_when_the_formats_match() {
