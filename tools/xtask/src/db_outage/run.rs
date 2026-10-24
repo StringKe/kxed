@@ -108,9 +108,11 @@ impl Run<'_> {
             .map(|(index, &millis)| {
                 let port = ports[index % ports.len()].1;
                 let key = self.keys.next();
-                let id = crate::protocol::retry("task submission before the outage", BASELINE_READY, || {
-                    task_id(&self.client.submit(port, millis, &key))
-                })?;
+                let id = crate::protocol::retry(
+                    "task submission before the outage",
+                    BASELINE_READY,
+                    || task_id(&self.client.submit(port, millis, &key)),
+                )?;
                 Ok(Task { id, millis })
             })
             .collect()

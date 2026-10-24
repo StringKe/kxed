@@ -143,8 +143,10 @@ mod tests {
         let name = format!("kxed-bench-registry-test-{}", std::process::id());
         let registry = Registry::default();
         for round in 0..5 {
-            output(&["run", "--detach", "--rm", "--name", &name, &image, "sleep", "60"])
-                .unwrap_or_else(|error| panic!("round {round}: {error}"));
+            output(&[
+                "run", "--detach", "--rm", "--name", &name, &image, "sleep", "60",
+            ])
+            .unwrap_or_else(|error| panic!("round {round}: {error}"));
             output(&["kill", &name]).unwrap_or_else(|error| panic!("round {round}: {error}"));
             let generation = registry
                 .claim(&name)

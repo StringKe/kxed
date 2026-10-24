@@ -325,7 +325,10 @@ async fn any_inbound_frame_including_pong_resets_the_idle_clock() {
     let (pump, _receiver) = pump::ReadPump::new(delayed(events), Some(IDLE));
     let started = tokio::time::Instant::now();
     assert_eq!(pump.run().await, ReadPumpExit::IdleTimeout);
-    assert_eq!(started.elapsed(), half * 3 + IDLE + crate::READ_DEADLINE_RECHECK);
+    assert_eq!(
+        started.elapsed(),
+        half * 3 + IDLE + crate::READ_DEADLINE_RECHECK
+    );
 }
 
 #[tokio::test(start_paused = true)]

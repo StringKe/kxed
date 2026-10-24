@@ -22,7 +22,8 @@ const SERVER: &str = "transport_frozen_peer::server_entry";
 const FROZEN_FOR: Duration = Duration::from_millis(2_500);
 const POLL: Duration = Duration::from_millis(20);
 const TCP_FRAME: [u8; 5] = [1, 0, 0, 0, b'x'];
-const READ_IDLE: &str = "kxed_connection_read_timeout_total{protocol=\"websocket\",reason=\"read_idle\"}";
+const READ_IDLE: &str =
+    "kxed_connection_read_timeout_total{protocol=\"websocket\",reason=\"read_idle\"}";
 
 async fn echo_ws(mut socket: Ws) -> Result<(), AppErr> {
     while let Some(frame) = socket.recv().await? {
@@ -108,7 +109,9 @@ impl Server {
             .args(["-o", "state=", "-p", &self.child.id().to_string()])
             .output()
             .expect("run ps");
-        String::from_utf8_lossy(&output.stdout).trim_start().starts_with('T')
+        String::from_utf8_lossy(&output.stdout)
+            .trim_start()
+            .starts_with('T')
     }
 
     async fn freeze(&self) {
@@ -140,7 +143,9 @@ async fn frames_sent_while_the_server_is_frozen_past_read_idle_are_read_after_si
         .expect("connect silent WebSocket");
 
     server.freeze().await;
-    ws.send(Message::text("sent while frozen")).await.expect("send WebSocket frame");
+    ws.send(Message::text("sent while frozen"))
+        .await
+        .expect("send WebSocket frame");
     tcp.write_all(&TCP_FRAME).await.expect("send TCP frame");
     tokio::time::sleep(FROZEN_FOR).await;
     server.signal("-CONT");

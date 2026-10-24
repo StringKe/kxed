@@ -150,7 +150,10 @@ impl WsClient {
         let deadline = std::time::Instant::now() + within;
         loop {
             let remaining = deadline.saturating_duration_since(std::time::Instant::now());
-            ensure!(!remaining.is_zero(), "WebSocket was still open {within:?} later");
+            ensure!(
+                !remaining.is_zero(),
+                "WebSocket was still open {within:?} later"
+            );
             self.set_read_timeout(remaining)?;
             match self.socket.read() {
                 Ok(Message::Close(_)) => {
