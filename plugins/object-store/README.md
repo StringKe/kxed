@@ -247,7 +247,8 @@ async fn avatar(ctx: AppCtx, mut form: Multipart) -> Result<String, AppErr> {
 | 超出 `max_bytes` | 413 `file_too_large`，返回前 abort |
 | 请求体读到一半出错 | 400 `invalid_body`，返回前 abort |
 | 客户端断开，handler 被取消 | 没有响应；分片上传由后台任务 abort |
-| 存储超时或 5xx | 503 `object_store_unavailable`，返回前 abort |
+| 存储超时或 5xx、本机目录所在卷写满 | 503 `object_store_unavailable`，返回前 abort |
+| 本机目录没有写权限 | 500 `object_store_failed`，返回前 abort |
 | 写缓冲额度在 `timeout` 内等不到 | 503 `object_store_busy`，返回前 abort |
 | 合并（`finish`）超时 | 503 `object_store_unavailable`；清理在后台继续，存储恢复后分片上传被 abort，对象不出现 |
 | 进程在上传途中退出 | 分片留在存储里，等 bucket 的 `AbortIncompleteMultipartUpload` 生命周期规则回收 |
@@ -302,7 +303,7 @@ root = "storage/app"
 
 本机目录与内存存储都是进程内数据面 `object_store`：别的进程读不到本进程写的对象。带 `fabric.seeds` 启动的进程里 build 与 `config check` 预检都失败，除非 `fabric.allow_process_local` 列出 `object_store`（例如 `root` 是全部进程挂载的同一个共享目录）；运行期才加入集群时写一次 warn。其他后端（GCS、Azure、自建存储）构造 `Arc<dyn ObjectStore>` 后经 `ObjectStoreClient::new` 交给 `ObjectStorePlugin::with_stores`。
 
-存储超时返回 `ObjectStoreError::TimedOut`，读缓冲额度占满或写缓冲额度等不到返回 `ObjectStoreError::Busy`，`is_unavailable()` 把超时、额度占满与存储 5xx 归为暂不可用，`is_not_found()` 判定对象不存在。`ObjectStoreError` 实现 `CallFailure` 与到 `AppErr` 的转换：额度占满 503 `object_store_busy`，其余暂不可用 503 `object_store_unavailable`（两者 `NotExecuted`），对象不存在 404 `object_store_not_found`，写到只读 disk 上 500 `object_store_write_forbidden`，`variant` 的原图不是支持的图片 422 `object_store_invalid_image`（见[图片变体](#图片变体)），主存储已写入而镜像写失败 500 `object_store_mirror_failed`（见[镜像](#镜像)），其余 500 `object_store_failed`，响应文本固定，存储原文只进日志。ready 时 plugin 对每个存储做一次有界的根目录列举，失败则启动回滚。
+存储超时返回 `ObjectStoreError::TimedOut`，读缓冲额度占满或写缓冲额度等不到返回 `ObjectStoreError::Busy`，`is_unavailable()` 把超时、额度占满、存储 5xx 与连接失败归为暂不可用，本机目录所在卷写满也算；本机目录没有写权限（例如运行中目录被改成只读）重试不会成功，不算暂不可用，归入下面的 500 `object_store_failed`（`Settled`）。`is_not_found()` 判定对象不存在。`ObjectStoreError` 实现 `CallFailure` 与到 `AppErr` 的转换：额度占满 503 `object_store_busy`，其余暂不可用 503 `object_store_unavailable`（两者 `NotExecuted`），对象不存在 404 `object_store_not_found`，写到只读 disk 上 500 `object_store_write_forbidden`，`variant` 的原图不是支持的图片 422 `object_store_invalid_image`（见[图片变体](#图片变体)），主存储已写入而镜像写失败 500 `object_store_mirror_failed`（见[镜像](#镜像)），其余 500 `object_store_failed`，响应文本固定，存储原文只进日志。ready 时 plugin 对每个存储做一次有界的根目录列举，失败则启动回滚。
 
 ## Config
 

@@ -1,9 +1,9 @@
-//! `object_store.local.root` 运行中失去写权限、所在卷写满，以及上传途中请求体出错：写入以存储错误在 `timeout` 之前失败，
+//! `object_store.local.root` 运行中失去写权限（500 终局）、所在卷写满（503 暂不可用），以及上传途中请求体出错：写入在 `timeout` 之前失败，
 //! 目录里不留下对象或 `<key>#<n>` 暂存文件。写满用例只在 macOS 上编译：`hdiutil` 不需要 root 就能挂小磁盘镜像，Linux 的小 tmpfs 与 loop 设备都要 root。
 
 use axum::http::StatusCode;
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
-use kxed_core::AppErr;
+use kxed_core::{AppErr, CallFailure, FailureClass};
 use kxed_plugin_object_store::object_store::path::Path;
 use kxed_plugin_object_store::{ObjectStoreClient, ObjectStoreError, ObjectStorePlugin};
 use std::os::unix::fs::PermissionsExt;
@@ -40,7 +40,8 @@ fn files(root: &FsPath) -> Vec<String> {
     found
 }
 
-/// 本机目录的 IO 错误是 `Generic`：按暂不可用回 503，且不是等满 `timeout` 的 `TimedOut`。
+/// 卷写满这类 IO 错误是 `Generic`：按暂不可用回 503，且不是等满 `timeout` 的 `TimedOut`。
+#[cfg(target_os = "macos")]
 fn assert_unavailable(error: ObjectStoreError) {
     assert!(
         error.is_unavailable() && !matches!(error, ObjectStoreError::TimedOut),
@@ -49,6 +50,15 @@ fn assert_unavailable(error: ObjectStoreError) {
     let response = AppErr::from(error);
     assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
     assert_eq!(response.code(), Some("object_store_unavailable"));
+}
+
+/// 没有写权限重试也不会成功：500 `object_store_failed`，`Settled`。
+fn assert_denied(error: ObjectStoreError) {
+    assert!(!error.is_unavailable(), "{error:?}");
+    let response = AppErr::from(error);
+    assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
+    assert_eq!(response.code(), Some("object_store_failed"));
+    assert_eq!(response.class(), FailureClass::Settled);
 }
 
 /// 把目录改成只读，丢弃时改回，临时目录才删得掉。
@@ -82,14 +92,14 @@ async fn a_directory_that_loses_write_permission_fails_writes_and_leaves_no_file
         std::fs::write(root.join("probe"), "x").is_err(),
         "run this case as a non-root user: root ignores directory permissions"
     );
-    assert_unavailable(stores.put(&Path::from("new.txt"), "x").await.unwrap_err());
-    assert_unavailable(
+    assert_denied(stores.put(&Path::from("new.txt"), "x").await.unwrap_err());
+    assert_denied(
         stores
             .put(&Path::from("nested/new.txt"), "x")
             .await
             .unwrap_err(),
     );
-    assert_unavailable(stores.writer(&Path::from("large.bin")).await.unwrap_err());
+    assert_denied(stores.writer(&Path::from("large.bin")).await.unwrap_err());
     assert_eq!(stores.get(&kept).await.unwrap().as_ref(), b"before");
     assert_eq!(files(&root), ["kept.txt"]);
     running.shutdown().await.unwrap();

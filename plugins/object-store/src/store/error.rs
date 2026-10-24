@@ -31,16 +31,32 @@ pub enum ObjectStoreError {
 
 impl ObjectStoreError {
     /// 超时、读缓冲额度占满与 `Generic`（5xx 与连接失败重试后都归到这里）是暂时不可用，其余是这次请求的终局结论。
+    /// 本机目录没有写权限也报 `Generic`，重试不会成功，按终局处理；卷写满仍是暂不可用。
     pub fn is_unavailable(&self) -> bool {
-        matches!(
-            self,
-            Self::TimedOut | Self::Busy | Self::Store(object_store::Error::Generic { .. })
-        )
+        match self {
+            Self::TimedOut | Self::Busy => true,
+            Self::Store(error @ object_store::Error::Generic { .. }) => {
+                !is_permission_denied(error)
+            }
+            _ => false,
+        }
     }
 
     pub fn is_not_found(&self) -> bool {
         matches!(self, Self::Store(object_store::Error::NotFound { .. }))
     }
+}
+
+/// `LocalFileSystem` 的错误类型不公开，只能沿 `source()` 链找到底层的 `io::Error`。
+fn is_permission_denied(error: &object_store::Error) -> bool {
+    let mut cause = std::error::Error::source(error);
+    while let Some(current) = cause {
+        if let Some(io) = current.downcast_ref::<std::io::Error>() {
+            return io.kind() == std::io::ErrorKind::PermissionDenied;
+        }
+        cause = current.source();
+    }
+    false
 }
 
 impl CallFailure for ObjectStoreError {
@@ -118,7 +134,27 @@ mod tests {
             path: "secret-bucket/a".to_owned(),
             source: "denied".into(),
         });
+        let unwritable = store_error(object_store::Error::Generic {
+            store: "LocalFileSystem",
+            source: Box::new(std::io::Error::from(std::io::ErrorKind::PermissionDenied)),
+        });
+        let full = store_error(object_store::Error::Generic {
+            store: "LocalFileSystem",
+            source: Box::new(std::io::Error::from(std::io::ErrorKind::StorageFull)),
+        });
         let cases = [
+            (
+                unwritable,
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "object_store_failed",
+                FailureClass::Settled,
+            ),
+            (
+                full,
+                StatusCode::SERVICE_UNAVAILABLE,
+                "object_store_unavailable",
+                FailureClass::NotExecuted,
+            ),
             (
                 ObjectStoreError::TimedOut,
                 StatusCode::SERVICE_UNAVAILABLE,
