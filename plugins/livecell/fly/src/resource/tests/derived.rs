@@ -297,6 +297,22 @@ async fn the_default_list_table_has_a_column_per_form_field() {
     );
 }
 
+/// 没有行链接与 Record 动作的资源，本页没有一行能删时不生成固定操作列，能删时才有。
+#[tokio::test]
+async fn a_list_without_any_row_operation_has_no_actions_column() {
+    for (read_only, expected) in [(true, false), (false, true)] {
+        let drafts = Drafts::seed();
+        drafts.data().read_only = read_only;
+        let mounted = runtime_for(&drafts)
+            .mount("/draft-notes", None, Viewer::anonymous())
+            .await
+            .unwrap();
+        let html = mounted.html.__rendered();
+        assert!(html.contains(">Plan<"), "{html}");
+        assert_eq!(html.contains("kxed-table-fixed-end"), expected, "{html}");
+    }
+}
+
 #[test]
 fn the_default_infolist_lists_the_form_fields() {
     let record = json!({"title": "Plan", "status": "draft", "owner": "owner-7"});

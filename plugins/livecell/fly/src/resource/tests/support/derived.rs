@@ -3,6 +3,7 @@
 
 use crate::resource::{
     ActionScope, ActionTarget, ResourceAccess, ResourceAction, ResourceContract, ResourceError,
+    ResourceOperation,
 };
 use kxed_livecell_sdui::schema::Schema;
 use kxed_livecell_sdui::table::{MemoryRecords, RecordPage, RecordSource, TableQuery};
@@ -17,6 +18,8 @@ pub struct DraftsData {
     pub updated: Vec<Value>,
     pub actions: Vec<Value>,
     pub write_failure: Option<ResourceError>,
+    /// 只给列表与查看，用来断言只读列表没有行操作。
+    pub read_only: bool,
 }
 
 #[derive(Clone, Default)]
@@ -79,6 +82,11 @@ impl ResourceContract for Drafts {
     }
 
     async fn access(&self, _: &Viewer, _: Option<&u64>) -> Result<ResourceAccess, ResourceError> {
+        if self.data().read_only {
+            return Ok(ResourceAccess::none()
+                .allow(ResourceOperation::List)
+                .allow(ResourceOperation::View));
+        }
         Ok(ResourceAccess::all())
     }
 

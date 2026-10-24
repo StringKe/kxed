@@ -135,7 +135,12 @@ impl<R: ResourceContract> ListPage<R> {
         if let Some(back) = self.back_link() {
             table = table.forbidden_actions([back.button()]);
         }
-        let delete = self.row_delete.then(|| {
+        // 本页没有一行能删时不带删除，没有其他行操作的只读列表因此不生成空的固定操作列。
+        let deletable = self
+            .row_access
+            .values()
+            .any(|access| access.allows(ResourceOperation::Delete));
+        let delete = (self.row_delete && deletable).then(|| {
             let access = self.row_access.clone();
             let recoverable = self.access.allows(ResourceOperation::Restore);
             RowDelete::new(
