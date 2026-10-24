@@ -117,11 +117,13 @@ request acquire 不逐次 ping，只对空闲满 60 秒的池内连接在借出�
 
 请求被取消时（例如 `server.http.handler_timeout` 到期或客户端断开），`db.begin()` 可能在 `BEGIN` 已发出、回复未到时被丢弃：SQLx 收到回复后才把事务计入深度，`Drop` 因此不排 ROLLBACK，服务端却已开了事务。这样的连接原样回池后，之后的 autocommit 写入会落进这个事务，连接关闭时一并回滚丢失，期间取得的行锁也不释放。归还检查按 backend 结束或丢弃这类连接：MySQL 与 TiDB 执行 `ROLLBACK`，事务外是空操作；PostgreSQL 执行 `SELECT now() = statement_timestamp(), pg_is_in_recovery()`，simple query 协议下事务外两个时刻相同，不同即关闭连接，不用 ROLLBACK 是因为它在事务外会产生 WARNING；SQLite 的 worker 自己回滚未确认的 `BEGIN`，只做 ping。开启 `database.require_writable` 时，归还检查同时发现只读节点并关闭连接。
 
-第二个数据库写成 [具名连接](#具名连接)。plugin 之外的组件自建 SeaORM 连接池时用 `kxed_plugin_seaorm::bound_release(&mut options, limit, statement_timeout)` 装上同样的归还检查（不含只读判定）与语句期限（`None` 不设期限）；SeaORM 每个 backend 只保留一个 `map_sqlx_*_pool_opts` 回调，之后再调用会替换它。
+MySQL 与 TiDB 上还有一种回包错位：SQLx 的 ping 与预处理在请求已发出、回包未到时被取消（例如健康探测在数据库冻结期间到期），不登记这份待读的回包，连接回池后每条语句读到的都是上一条语句的回复，`BEGIN` 读到不带事务标志的 OK 而报 `BeginFailed`，回给请求的是 500 `database_failed`，查询可能拿到别的请求的结果。所以归还检查在 `ROLLBACK` 之后再查一次本次递增的序号（开启 `database.require_writable` 时同一条语句一并读只读状态），读回的不是这个序号就按出错硬关闭连接。数据库冻结恢复后的第一批请求因此不会借到错位的连接。
+
+第二个数据库写成 [具名连接](#具名连接)。plugin 之外的组件自建 SeaORM 连接池时用 `kxed_plugin_seaorm::bound_release(&mut options, limit, statement_timeout)` 装上同样的归还检查（含 MySQL 的回包错位检查，不含只读判定）与语句期限（`None` 不设期限）；SeaORM 每个 backend 只保留一个 `map_sqlx_*_pool_opts` 回调，之后再调用会替换它。
 
 SQLx 0.9 在 `after_release` 通过后仍执行一次自带的归还 ping，它没有期限，`PoolOptions` 也没有关闭它的选项（`test_before_acquire` 只作用于 acquire），每次归还因此多一次数据库往返；归还在后台任务里完成，不阻塞请求。剩余窗口在归还检查与这次 ping 之间：检查刚得到应答、连接随即变成半开或数据库在这一刻停止应答时，SQLx 的 ping 会占住这个池名额，直到操作系统判定 TCP 断开。请求取消了执行中的语句时，归还检查要先读完该语句剩余的结果，所以慢库上归还检查的耗时接近被取消语句的剩余执行时间；期限默认取健康探测与 acquire 期限中较大者，不跟随更短的健康探测期限。
 
-归还检查超时或出错时连接被硬关闭，`kxed_database_release_close_total{reason="timeout"|"error"}` 加 1，SQLx 另写一条 `error from after_release` 的 `warn`；发现残留事务或只读节点时连接被正常关闭，分别记 `reason="transaction"` 与 `reason="read_only"`。硬关闭只断开客户端一侧，数据库仍在执行被取消的语句直到它结束或服务端发现断开，这段时间内服务端看到的连接数可以超过 `database.max_connections`；该计数持续增长说明语句经常在执行中被取消且数据库偏慢，应调大 `database.release_ping_timeout` 或调小 `database.statement_timeout`（默认 30s）限制语句在服务端的存续时间（MySQL 的 `max_execution_time` 只约束只读 `SELECT`），并按这部分余量预留服务端连接上限。执行中的语句卡在半开连接上时仍占用名额，直到操作系统判定 TCP 断开；服务端的 `statement_timeout` 对半开连接不起作用。
+归还检查超时或出错（含回包错位）时连接被硬关闭，`kxed_database_release_close_total{reason="timeout"|"error"}` 加 1，SQLx 另写一条 `error from after_release` 的 `warn`；发现残留事务或只读节点时连接被正常关闭，分别记 `reason="transaction"` 与 `reason="read_only"`。硬关闭只断开客户端一侧，数据库仍在执行被取消的语句直到它结束或服务端发现断开，这段时间内服务端看到的连接数可以超过 `database.max_connections`；该计数持续增长说明语句经常在执行中被取消且数据库偏慢，应调大 `database.release_ping_timeout` 或调小 `database.statement_timeout`（默认 30s）限制语句在服务端的存续时间（MySQL 的 `max_execution_time` 只约束只读 `SELECT`），并按这部分余量预留服务端连接上限。执行中的语句卡在半开连接上时仍占用名额，直到操作系统判定 TCP 断开；服务端的 `statement_timeout` 对半开连接不起作用。
 
 readiness 按连续失败 `database.health_check_failure_threshold` 次转红、一次成功恢复，降级的作用范围与 [kxed-plugin-redis](../redis/README.md) 的健康检查相同：只摘 LB 流量，不关闭 admission，也不触发 Resident 冷迁移。
 

@@ -4,7 +4,9 @@ use sea_orm::{ConnAcquireErr, ConnectionTrait, DatabaseConnection, DbBackend, Db
 use std::time::Duration;
 use tokio::time::timeout;
 
-pub(crate) const MYSQL_READ_ONLY: &str = "SELECT CAST(@@global.read_only AS SIGNED)";
+const MYSQL_READ_ONLY: &str = "SELECT CAST(@@global.read_only AS SIGNED)";
+#[cfg(feature = "mysql")]
+pub(crate) const MYSQL_READ_ONLY_FLAG: &str = "CAST(@@global.read_only AS SIGNED)";
 const POSTGRES_READ_ONLY: &str = "SELECT pg_is_in_recovery()";
 pub(crate) const POOL_CONNECTIONS: &str = "kxed_database_pool_connections";
 pub(crate) const POOL_CONNECTION_LIMIT: &str = "kxed_database_pool_connection_limit";

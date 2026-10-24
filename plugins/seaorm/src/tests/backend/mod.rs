@@ -3,6 +3,8 @@
 #![cfg(any(feature = "postgres", feature = "mysql"))]
 
 mod app_err;
+#[cfg(feature = "mysql")]
+mod desync;
 mod fence;
 mod identity;
 mod lock_version;

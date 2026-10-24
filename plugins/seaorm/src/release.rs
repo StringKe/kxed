@@ -138,22 +138,34 @@ async fn release_postgres(
 }
 
 /// ROLLBACK 结束被取消的 `BEGIN` 留下的事务，事务外执行是空操作；MySQL 与 TiDB 都没有不带副作用的事务状态查询。
+/// SQLx 的 ping 与预处理被取消时不登记待读的回包，之后每条语句读到上一条的回复；回读本次的序号对得上才算回包没有错位。
 #[cfg(feature = "mysql")]
 async fn release_mysql(
     connection: &mut sea_orm::sqlx::MySqlConnection,
     writable: bool,
 ) -> Result<Released, sea_orm::SqlxError> {
     use sea_orm::sqlx::Row;
+    use std::sync::atomic::{AtomicI64, Ordering};
+    static SEQUENCE: AtomicI64 = AtomicI64::new(1);
     sea_orm::sqlx::raw_sql("ROLLBACK")
         .execute(&mut *connection)
         .await?;
-    if !writable {
-        return Ok(Released::Clean);
-    }
-    let row = sea_orm::sqlx::raw_sql(crate::health::MYSQL_READ_ONLY)
+    let sequence = SEQUENCE.fetch_add(1, Ordering::Relaxed);
+    let read_only = if writable {
+        crate::health::MYSQL_READ_ONLY_FLAG
+    } else {
+        "0"
+    };
+    let check = format!("SELECT CAST({sequence} AS SIGNED), {read_only}");
+    let row = sea_orm::sqlx::raw_sql(sea_orm::sqlx::AssertSqlSafe(check))
         .fetch_one(connection)
         .await?;
-    Ok(if row.try_get::<i64, _>(0)? != 0 {
+    if row.try_get::<i64, _>(0)? != sequence {
+        return Err(sea_orm::SqlxError::Protocol(
+            "connection replies are out of sync".to_owned(),
+        ));
+    }
+    Ok(if row.try_get::<i64, _>(1)? != 0 {
         Released::ReadOnly
     } else {
         Released::Clean
