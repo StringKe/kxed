@@ -1340,6 +1340,7 @@
 - Fly 密码与 TOTP 密钥提示在关回显时丢弃提示前已到达的输入，预先键入或粘贴的内容不会被当成密码读走，交互期间一直不回显。
 - 宏诊断：`#[handles]` 比较 `handle` 的整个返回类型，`kxed::Result<T>` 与应用自己的别名同样报出声明不符，首条错误写出 Resident 要求的完整返回类型。
 - Livecell：owner 在 drain 中回收远端 attachment 后，经非 owner 代理的 WebSocket 在 recovery 开启时不再直接断开，而是推一条 `unavailable` remount 信号并保持连接，之后的帧不再转发、回显 `event_id` 的 `unavailable` 信号，与 [LIVECELL 第 8.3 节](docs/LIVECELL.md) 的优雅下线合同一致；recovery 关闭时仍断开。由 `cargo xtask fly-cluster` 的 owner SIGTERM 场景发现。
+- 依赖：tokio 从 1.53.2 升到 1.54.1（RUSTSEC-2026-0386，`AsyncFd::new` 等构造函数违反 I/O safety），workspace 依赖声明、根 `Cargo.lock` 与 `fuzz/Cargo.lock` 同步；应用自己的锁用 `cargo update -p tokio` 更新。
 - 依赖：`rustls-webpki` 从 0.103.15 升到 0.103.16（RUSTSEC-2026-0382，可能接受已被吊销信任的中间证书），`webpki-roots` 与 `webpki-root-certs` 从 1.0.9 升到 1.0.10（RUSTSEC-2026-0381、RUSTSEC-2026-0383，去掉 emSign 中间证书的信任），根 `Cargo.lock` 与 `fuzz/Cargo.lock` 同步；应用自己的锁用 `cargo update -p rustls-webpki -p webpki-roots -p webpki-root-certs` 更新。
 - 依赖：rustls 从 0.23.45 升到 0.23.46，修复 RUSTSEC-2026-0346 至 RUSTSEC-2026-0349，根 `Cargo.lock` 与 `fuzz/Cargo.lock` 同步。应用自己的 `Cargo.lock` 不随 kxed 的锁更新：经 git 依赖使用 kxed 的应用运行 `cargo update -p rustls` 后用 `cargo audit` 核对，步骤见 [SECURITY.md](SECURITY.md)。
 - `Cache::once`：撤销处理中标记与清掉过期残留原来先读再删，两步之间键若换成另一个进程刚写的标记，会被一并删掉，同一份投递可能处理两次。现在两处都按读到的值比较后删除，Redis 后端用一个 Lua 脚本完成，进程内后端用 Moka 的按 key 计算。
