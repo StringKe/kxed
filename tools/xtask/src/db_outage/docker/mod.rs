@@ -5,8 +5,10 @@ mod diagnose;
 mod lock;
 mod network;
 mod ready;
+mod tikv;
 
 pub use network::Placement;
+pub use tikv::{TikvCluster, TIKV_DATA, TIKV_RESERVE_MIB};
 
 use crate::support;
 use anyhow::{bail, ensure, Context, Result};
@@ -70,10 +72,11 @@ impl Kind {
     }
 }
 
-/// 数据目录挂在限容量 tmpfs 上，写满后服务器侧写入返回 ENOSPC。
+/// 数据目录挂在限容量 tmpfs 上，写满后服务器侧写入返回 ENOSPC。`binlog` 只对 MySQL 有意义。
 #[derive(Clone, Copy, Debug)]
 pub struct DataVolume {
     pub size_mib: u32,
+    pub binlog: bool,
 }
 
 pub struct Container {
@@ -121,8 +124,8 @@ impl Container {
         }
         let image = kind.image();
         args.push(image.as_str());
-        // 开 binlog 时 binlog 写不进会让提交线程等空间（每 60s 重试）而不是报错，写满场景只取 InnoDB 立即报错这一条路径。
-        if kind == Kind::Mysql && volume.is_some() {
+        // 开 binlog 时 binlog 写不进会让提交线程等空间（每 60s 重试）而不是报错，立即报错的写满形态关掉它，阻塞形态保留。
+        if kind == Kind::Mysql && volume.is_some_and(|volume| !volume.binlog) {
             args.push("--disable-log-bin");
         }
         if !kind.is_sql() {

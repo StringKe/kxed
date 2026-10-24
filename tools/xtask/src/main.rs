@@ -152,7 +152,7 @@ fn print_help() {
            mixed-cluster\n\
            {fly_cluster}\n\
            db-outage [pg|mysql|tidb|redis|valkey]...\n\
-           disk-full [sqlite|pg|mysql|redis|valkey]...\n\
+           disk-full [sqlite|pg|mysql|mysql-binlog|tidb|redis|valkey]...\n\
            slow-disk\n\
            ec2-env-contract\n\
            kustomize-contract <overlay>\n\

@@ -13,7 +13,9 @@ use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 /// admission 期限远大于断言的 ENOSPC 应答上限，写入阻塞造成的超时不会被误判为立即报错。
-pub const ADMISSION_TIMEOUT: &str = "5s";
+pub const ADMISSION: Duration = Duration::from_secs(5);
+/// 阻塞形态的提交要等满 admission 期限才应答，客户端读期限放到 handler 期限（缺省 10s）之上。
+const CLIENT_TIMEOUT: Duration = Duration::from_secs(15);
 
 pub fn sleep_path(millis: u64) -> String {
     format!("/tasks/sleep?ms={millis}")
@@ -64,7 +66,10 @@ impl Node {
             .env("KXED__TASKS__STORAGE__URL", storage_url)
             .env("KXED__TASKS__STORAGE__LEASE_DURATION", "3s")
             .env("KXED__TASKS__STORAGE__POLL_INTERVAL", "50ms")
-            .env("KXED__TASKS__ADMISSION_TIMEOUT", ADMISSION_TIMEOUT)
+            .env(
+                "KXED__TASKS__ADMISSION_TIMEOUT",
+                format!("{}s", ADMISSION.as_secs()),
+            )
             .stdout(Stdio::from(stdout))
             .stderr(Stdio::from(stderr))
             .spawn()
@@ -92,9 +97,8 @@ impl Node {
         if let Some(key) = key {
             headers.push(("Idempotency-Key", key));
         }
-        let host = "127.0.0.1";
         crate::support::rate_limit::retry_rate_limited(|| {
-            http::request_with_headers_to(host, self.port, host, method, path, &headers, None)
+            http::request_for(self.port, method, path, &headers, CLIENT_TIMEOUT)
         })
     }
 

@@ -15,7 +15,7 @@
 | Fly 多租户后台 | `examples/fly-tenant` 在 N=1 与 N=3 下经真实表单与 CSRF 登录，TOTP 码只能使用一次，同一账户按失败次数限流；订单按租户与行级规则读写，总数只统计本租户；SIGKILL 后 session 仍有效，重挂带回表单快照且重放幂等，WebSocket 可经非 owner 进程代理并收到 owner 的推送，另一进程上登出后页面收到 `unauthorized` 并关闭，SIGSTOP 期间重提同一订单只落一行；SIGTERM 的 owner 以 0 退出，代理 WebSocket 收到 remount 信号，重挂后保存只一行；owner 与其他进程 Fabric 分区时重提同一订单只一行，旧 page 在 `resume_idle_timeout` 内回收，判据见 [C3](#c3-fly-多租户后台) | `cargo xtask fly-cluster host`、`cargo xtask fly-cluster partition` |
 | 数据源断连与恢复 | external 模式的 full-backend 在 PostgreSQL、MySQL、TiDB、Redis、Valkey 五个格子与 N=1、N=3 下经历数据源 stop、pause 与黑洞（黑洞需 `KXED_DB_OUTAGE_NETFILTER_IMAGE`）：请求在 12s 内以 503 失败（确认未知时提交为带 TaskId 的 504），`/readyz` 在推导上限内转 503，进程存活；数据源回来后不重启即恢复，持久 Task 各自恰好成功一次，504 按原键重提只落一个 Task，故障下维护状态保持且恢复后 `up` 跟上，session 计数不丢不重，Cron 恢复后继续接纳且每个 occurrence 只有一个 Task，带 key 的 durable 发布重发后每个订阅者恰好一行；postgres、mysql 与 tidb 格子另跑 notify outbox 的交还与恢复，以及 fly-tenant 的 cookie 登录、保存与撤销，postgres 与 mysql 另跑 Fly 仪表盘，判据见 [C4](#c4-数据源断连与恢复) | `cargo xtask db-outage` |
 | 慢盘 | full-backend 在 N=1 与 N=3 下，SQLite Task 库所在 loop ext4 卷周期 fsfreeze：冻结期间提交在 3s 内以 503 或带 TaskId 的 504 有界失败，`/healthz` 为 200，存活成员数不降；解冻后不重启即恢复，504 按原键重提只落一个 Task，503 的键换内容重提被接纳（放弃的积压不落盘）。只覆盖 Task，Livecell 慢盘路径覆盖不到；仅 Linux root，其余环境 UNKNOWN，判据见 [C5](#c5-慢盘)；SQL 与 Redis/Valkey 服务器侧慢盘没有运行，登记在 [sql-slow-disk](KNOWN-ISSUES.md#sql-slow-disk) 与 [redis-slow-disk](KNOWN-ISSUES.md#redis-slow-disk) | `cargo xtask slow-disk` |
-| 磁盘写满 | 单进程 full-backend 的 Task 存储所在卷写满后（SQLite 文件，或 PostgreSQL、MySQL、Redis、Valkey 专用容器的数据目录），提交在 2s 内以 503 或带 TaskId 的 504 立即失败，存储错误计数增加，`/healthz` 与 `/readyz` 保持 200，日志有 `Task storage backend call failed`；释放空间后不重启即恢复，504 按原键重提只落一个 Task，判据见 [C5b](#c5b-磁盘写满)；TiDB 与开 binlog 的 MySQL 登记在 [tidb-mysql-binlog-disk-full](KNOWN-ISSUES.md#tidb-mysql-binlog-disk-full) | `cargo xtask disk-full [sqlite\|pg\|mysql\|redis\|valkey]` |
+| 磁盘写满 | 单进程 full-backend 的 Task 存储所在卷写满后（SQLite 文件，或 PostgreSQL、MySQL、Redis、Valkey 专用容器的数据目录），提交在 2s 内以 503 或带 TaskId 的 504 立即失败，存储错误计数增加，`/healthz` 与 `/readyz` 保持 200，日志有 `Task storage backend call failed`；释放空间后不重启即恢复，504 按原键重提只落一个 Task；开 binlog 的 MySQL 与 PD 加 TiKV 的 TiDB 让写入等空间，提交在 admission 期限加 3s 内有界失败，释放空间后 90s 内恢复，判据见 [C5b](#c5b-磁盘写满) | `cargo xtask disk-full [sqlite\|pg\|mysql\|mysql-binlog\|tidb\|redis\|valkey]` |
 | 全能力混合负载故障 | full-backend 在持续的 Task、Event、push、广播、房间计分与 Cron 负载下，先由外部 `sqlite3` 持共享库写锁，让 Event 发射同时出现 503 与 504，再对 N=1 与 N=3 逐个进程 SIGSTOP 与 SIGKILL：负载只见 200、503、连接失败、Task 提交与 Event 发射的 504、离线 push 与确认未知的 push，504 按原键重提只落一个 Task，`AuditEvent` 的 durable 订阅按发射对账恰好一次、`every_process` 订阅在每个存活进程各一次；冻结跨过 WebSocket 读空闲期限后，冻结期间发过帧的连接继续收 push，没发过的被关闭；恢复后 WebSocket 跨进程 push、TCP、UDP 可用，Cron 单点触发，接纳的 Task 全部成功，房间不重复入账，判据见 [C6](#c6-全能力混合负载) | `cargo xtask mixed-cluster` |
 | Task 数据源分区 | 一个进程与数据源之间切断时，接管前旧 handler 已撤销、每个 TaskId 只有一次已提交的外部副作用、恢复后终态不变，判据见 [T-DS](#t-ds-task-数据源分区) | `kxed-task-orchestrator --datasource-partition`、`cargo xtask reliability --only task-partition` |
 | dispatch 执行进程故障 | `#[dispatch]` 调用在执行进程里跑到一半时执行进程被 SIGKILL 或 SIGSTOP：调用方在 `dispatch.timeout` 内得到「可能已执行」的错误，之后的调用按分类收敛，判据见 [D-F](#d-f-dispatch-执行进程故障) | `kxed-dispatch-orchestrator --faults` |
@@ -167,21 +167,21 @@ C5 只覆盖 Task 存储。Livecell 在慢盘下的路径（慢页锁下的 deta
 
 ## C5b 磁盘写满
 
-C5b 磁盘写满由 `cargo xtask disk-full` 运行，与 C5 慢盘互补：C5 的 fsfreeze 让写入阻塞，C5b 让写入立即返回 ENOSPC。对象是单个 `KXED_ENV=testing` 的 full-backend 进程，`tasks.admission_timeout` 设为 5s，业务库保持缺省的内存 SQLite。不带参数时依次跑全部后端，带后端名（`sqlite`、`pg`、`mysql`、`redis`、`valkey`）时只跑这一个，每个后端连同起停容器在本机约 2 到 9 秒。Task 存储所在的卷按后端区分：
+C5b 磁盘写满由 `cargo xtask disk-full` 运行，与 C5 慢盘互补：C5 的 fsfreeze 让写入阻塞，C5b 写满数据卷。写满后分两种形态：SQLite、PostgreSQL、关闭 binlog 的 MySQL、Redis 与 Valkey 的写入立即返回错误；开 binlog 的 MySQL 与 TiDB 让写入等空间，由 admission 期限截断。对象是单个 `KXED_ENV=testing` 的 full-backend 进程，`tasks.admission_timeout` 设为 5s，业务库保持缺省的内存 SQLite。不带参数时依次跑全部后端，带后端名（`sqlite`、`pg`、`mysql`、`mysql-binlog`、`tidb`、`redis`、`valkey`）时只跑这一个；立即报错的后端连同起停容器在本机约 2 到 9 秒，`mysql-binlog` 约 70 秒，`tidb` 约 130 秒。Task 存储所在的卷按后端区分：
 
 - `sqlite`：放在 16 MiB 专用卷上的 SQLite 文件。Linux 挂 tmpfs，需要 root 或免密码 `sudo`；macOS 建 RAM disk，不需要 root。卷在结束或失败时卸载，不碰其他挂载点。
-- `pg`、`mysql`、`redis`、`valkey`：与 [C4](#c4-数据源断连与恢复) 同一种 `kxed-c4-` 专用容器，数据目录挂在限容量 tmpfs 上（PostgreSQL 128 MiB，MySQL 512 MiB，Redis 与 Valkey 16 MiB），填满与释放都在容器里以 root 执行，主机不需要 root。容器在结束或失败时连同 tmpfs 删除。
-- MySQL 容器关闭 binlog：开 binlog 时 binlog 写不进会让提交线程等空间（每 60s 重试）而不是报错，那是阻塞形态，不是本场景判定的立即报错；关闭后 InnoDB 扩表失败立即返回「The table is full」。
+- `pg`、`mysql`、`mysql-binlog`、`redis`、`valkey`：与 [C4](#c4-数据源断连与恢复) 同一种 `kxed-c4-` 专用容器，数据目录挂在限容量 tmpfs 上（PostgreSQL 128 MiB，MySQL 512 MiB，Redis 与 Valkey 16 MiB），填满与释放都在容器里以 root 执行，主机不需要 root。容器在结束或失败时连同 tmpfs 删除。
+- `mysql` 关闭 binlog，InnoDB 扩表失败立即返回「The table is full」。`mysql-binlog` 保留缺省的 binlog：binlog 写不进时提交线程等空间、每 60s 重试一次，提交阻塞而不是报错。
 - Redis 与 Valkey 容器用 `appendfsync everysec` 并关闭 RDB：`always` 下 AOF 写失败时服务器直接退出，等同 C4 的停机；`everysec` 下服务器对写命令回 `MISCONF`，空间释放后自行恢复写入。
-- TiDB 不在本场景：unistore 启动时预分配约 256 MiB 的 value log，卷满后小写入仍落在预分配空间里，构造不出写满错误。
+- `tidb`：PD、TiKV 与 TiDB 三个 `kxed-c4-` 容器共用 PD 的网络命名空间，只有 TiKV 的数据目录挂 512 MiB tmpfs，`storage.reserve-space` 设为 32 MiB。卷只填到剩余空间低于 `reserve-space`，TiKV 的磁盘保护随后拒绝写入，TiDB 按退避重试约 80s 才向客户端报 TiKV 磁盘已满；填到零字节时 raft engine 写不进而 TiKV 退出，那是停机，不是写满。单进程 TiDB（unistore）启动时预分配约 256 MiB 的 value log，卷满后小写入仍成功，所以写满只在 TiKV 拓扑上做。
 
 判定如下：
 
 - 基线 Task 成功，结果等于提交的毫秒数。
-- 用 1 MiB、4 KiB、1 字节递减写入填满卷，最后一字节也返回 ENOSPC。之后 30s 内至少 3 次提交失败，且每次耗时不超过 2s；失败是 503，或语句已发出后失败时带 TaskId 的 504 `task_commit_unknown`。已有 WAL、数据页里的空闲空间与 Redis 已缓冲的 AOF 可能吸收前几十次提交（本机 MySQL 30 次、PostgreSQL 13 次），所以按次数而不是按第一次判定；耗时上限远小于 5s 的 admission 期限，阻塞写入造成的超时不会被算作立即报错。
+- 用 1 MiB、4 KiB、1 字节递减写入填满卷，最后一字节也返回 ENOSPC（`tidb` 按上面填到 `reserve-space` 以下）。之后至少 3 次提交失败，失败是 503，或语句已发出后失败时带 TaskId 的 504 `task_commit_unknown`。立即报错的后端在 30s 内达到 3 次，每次耗时不超过 2s，远小于 5s 的 admission 期限，阻塞写入造成的超时不会被算作立即报错；阻塞形态在 120s 内达到 3 次，每次耗时不超过 admission 期限加 3s。已有 WAL、数据页里的空闲空间、Redis 已缓冲的 AOF 与 TiKV 下一轮磁盘检查之前的空间会吸收前若干次提交（本机 MySQL 30 次、PostgreSQL 13 次，TiDB 约 500 次、约 55s），所以按次数而不是按第一次判定。
 - 写满期间进程存活，`/healthz` 与 `/readyz` 仍为 200：运行期存储错误折叠为 `Unavailable`，不改变 readiness，见 [`STORAGE.md`](../capabilities/task/STORAGE.md)。`kxed_task_storage_error_total` 与 `kxed_task_reject_total{reason="storage"}` 之和大于写满前，与 `KxedTaskStorageFailing` 同口径。
 - 恢复检查完成后，进程日志里有 `Task storage backend call failed`。full-backend 默认以 warn 级别经有界非阻塞写入器输出到 stdout，告警手册依赖这条日志；日志里带错误分类 `kind` 与 `code`，分类不作为判据。
-- 删除填充文件后不重启进程，20s 内提交恢复为 200，新 Task 成功且结果正确；写满期间的 504 按 C4 的同键对账判据处理。`/readyz` 仍为 200，进程用 SIGTERM 在 20s 内以 0 退出。
+- 删除填充文件后不重启进程，提交恢复为 200（立即报错的后端 20s 内，阻塞形态 90s 内：MySQL 下一次重试 binlog 写入最长等 60s，TiKV 解除拒写后 TiDB 还在退避，本机两者都约 45s），新 Task 成功且结果正确；写满期间的 504 按 C4 的同键对账判据处理。`/readyz` 仍为 200，进程用 SIGTERM 在 20s 内以 0 退出。
 
 C5b 只覆盖单进程；多进程共享同盘见 C5。在写满的 PostgreSQL 上手工执行 `CHECKPOINT` 时，checkpointer 写不进 `pg_logical` 下的文件而 PANIC，服务器做一次崩溃恢复、断开全部连接；场景期间不触发 checkpoint，不经过这条路径。
 
