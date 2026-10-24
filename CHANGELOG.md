@@ -1401,6 +1401,7 @@
 - `cargo xtask db-outage` 的 postgres 与 mysql 格子新增 Fly 仪表盘一步：fixture `tools/xtask/tests/fixtures/fly-dashboard` 的账户与 session 在 SQLite 里，首页 6 块卡片读具名连接 `reports`，卡片库停机、冻结与黑洞时新进入的首页照常出页，刷新回执的卡片都带 `data-state="error"` 并在整轮期限加余量内返回，判据见 [RELIABILITY 的 C4](docs/RELIABILITY.md#c4-数据源断连与恢复)。
 - `cargo xtask db-outage` 的 tidb 格子接入 notify 一步，与 postgres、mysql 格子同一判据，见 [RELIABILITY 的 C4](docs/RELIABILITY.md#c4-数据源断连与恢复)。
 - `cargo xtask db-outage` 跨主机休眠的失败记 UNKNOWN：组合运行期间墙钟比单调时钟多走 5 s 以上时，它的失败不作 FAIL；全部格子与步骤跑完再汇总，有真实失败时按 FAIL 报出，只有休眠造成的失败时整体记 UNKNOWN。
+- `cargo xtask docs-check` 的代码路径检查认出读者工程里的路径：第一段在仓库任何层级都不是目录名的路径（如模板名 `errors/4xx.html`）不再当作仓库文件去查，第一段是现存目录名的拼错路径照常报出。
 - Livecell browser runtime 的 `tsconfig.json` 的 `lib` 加上 `ES2020.Promise`，`tsc --noEmit` 不再对 `Promise.allSettled` 报 TS2550。
 - facade 集成用例固定经 mesh 代理的 WebSocket 上 `append_html` 的合同：片段按 target 合并成回执里的一个 `append` effect，排在 morph 之前。见 [LIVECELL 的事件中途追加片段](docs/LIVECELL.md#事件中途追加片段)。
 - Livecell host adapter 新增进程内 WebSocket 用例：本机连接上 `append_html` 的每一段各成一帧，按调用顺序写给浏览器，全部早于事件回执。

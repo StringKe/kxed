@@ -71,6 +71,20 @@ fn names_keys_urls_generated_and_application_paths_are_not_checked() {
 }
 
 #[test]
+fn a_path_whose_first_segment_is_no_repository_directory_belongs_to_the_readers_project() {
+    let tracked = tree();
+    let readers = "模板 `errors/4xx.html` 与 `handlers/orders.rs:3`。\n";
+    assert_eq!(
+        code_paths::check("examples/app/README.md", readers, &tracked),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        code_paths::check("examples/app/README.md", "`ops/gone.yaml`\n", &tracked),
+        vec!["examples/app/README.md:1: `ops/gone.yaml` is not a file in the package, next to the document or under the repository root"]
+    );
+}
+
+#[test]
 fn a_cited_line_number_must_fall_on_a_non_blank_line_of_the_file() {
     let directory = tempfile::tempdir().unwrap();
     let file = directory.path().join("examples/app/src/db.rs");
