@@ -1307,8 +1307,8 @@ signal 和 `Running::shutdown()` 进入同一个 PluginManager async 路径。Pl
 | Event | 在途 `#[on]` handler | 自有切片：10%，至少 100 ms | drop handler，记 `event handler drain slice elapsed` |
 | Presence | drain 与 shutdown 的 Evict 与最终 Empty | `min(剩余, 1s)` | 对端仍在拒收时返回错误，保持 drained 未完成；到期时既没应答也没宣告离开的对端放弃并写 warn |
 | shutdown | Resident abort 后 join | `max(剩余, 250ms)` | 返回 cleanup error |
-| shutdown | Task `shutdown_for`；自建存储关闭 | `shutdown_for` 用全局剩余；Redis 存储关闭用自有切片 10%（至少 250 ms），任一 client 重连中时直接 abort；SQL 存储关池用自有切片 10%（至少 250 ms）与 `connect_timeout` 加 250 ms 中较长者，不超过剩余；默认约 5.25 s | abort driver 后 join |
-| shutdown | Redis quit 与 router join | 自有切片 10%（至少 250 ms）；任一 client 重连中时不发 quit 直接 abort；黑洞下在途命令堵住 QUIT 时用满切片 | abort 后 join，按停机完成处理，只报 task 失败或 panic |
+| shutdown | Task `shutdown_for`；自建存储关闭 | `shutdown_for` 用全局剩余；Redis 存储关闭用自有切片 10%（至少 250 ms），任一 client 重连中时直接 abort；SQL 存储关池用自有切片 10%（至少 250 ms）与 `connect_timeout` 加 250 ms 中较长者，不超过剩余；默认约 5.25 s | abort driver 后 join；Redis 存储的 QUIT 没完成按关闭完成处理，只有 driver panic 返回 `TaskStoreError::Unavailable` |
+| shutdown | `RedisPlugin` quit 与 router join | 自有切片 10%（至少 250 ms）；任一 client 重连中时不发 quit 直接 abort；黑洞下在途命令堵住 QUIT 时用满切片 | abort 后 join，按停机完成处理，只报 task 失败或 panic |
 | shutdown | SeaORM 连接池 close | 自有切片 10%（至少 250 ms）与 `database.release_ping_timeout` 加 250 ms 中较长者，不超过剩余；默认约 5.25 s | 记 `database close timed out` |
 | shutdown | cache pending task | 自有切片 10%（至少 250 ms） | 返回 `cache shutdown timed out` |
 | shutdown | Livecell 页面 `drop_component` | 自有切片 25%（至少 500 ms）；每次调用另受 `drop_timeout` 约束 | 超时计入 `drop_timeout_total`；窗口结束跳过剩余 page、取消重挂后延后摘除旧页的任务，分别计数告警 |
