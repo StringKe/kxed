@@ -20,7 +20,7 @@ const snapshot = (element) => {
   return { shift: new DOMMatrix(style.transform === 'none' ? undefined : style.transform).f, color: style.backgroundColor, image: style.backgroundImage, transition: style.transitionProperty.split(', ') }
 }
 
-const settled = (element) => Promise.all(element.getAnimations().map((animation) => animation.finished))
+const settled = (element) => Promise.allSettled(element.getAnimations().map((animation) => animation.finished))
 
 // 鼠标键在控件外松开，不触发点击。
 async function press(page, locator) {

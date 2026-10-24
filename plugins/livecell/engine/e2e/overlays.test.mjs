@@ -50,7 +50,7 @@ test('a modal on a 375px viewport fits inside it', async () => {
     const panel = page.locator('.kxed-modal-panel[aria-labelledby="kxed-modal-save-heading"]')
     await panel.waitFor()
     const box = await panel.evaluate(async (element) => {
-      await Promise.all(element.getAnimations().map((animation) => animation.finished))
+      await Promise.allSettled(element.getAnimations().map((animation) => animation.finished))
       const { left, right } = element.getBoundingClientRect()
       return { left, right, viewport: document.documentElement.clientWidth }
     })
@@ -157,7 +157,7 @@ test('a suggestion popup at the bottom of a modal shows whole', async () => {
     const popup = dialog.locator('.kxed-picker-popup')
     await popup.getByRole('option', { name: 'Germany' }).waitFor()
     const seen = await popup.evaluate(async (element) => {
-      await Promise.all(element.getAnimations().map((animation) => animation.finished))
+      await Promise.allSettled(element.getAnimations().map((animation) => animation.finished))
       const box = element.getBoundingClientRect()
       const panel = element.closest('.kxed-modal-panel').getBoundingClientRect()
       const corners = [
@@ -176,7 +176,7 @@ test('a suggestion popup at the bottom of a modal shows whole', async () => {
 function wholeOutside(locator, container, edge) {
   return locator.evaluate(
     async (element, [selector, side]) => {
-      await Promise.all(element.getAnimations().map((animation) => animation.finished))
+      await Promise.allSettled(element.getAnimations().map((animation) => animation.finished))
       await new Promise((resolve) => requestAnimationFrame(resolve))
       const box = element.getBoundingClientRect()
       const outer = element.closest(selector).getBoundingClientRect()
@@ -228,7 +228,7 @@ test('a tooltip on an entry at the page start edge stays inside the viewport', a
       const tooltip = anchor.locator(':scope > [role="tooltip"]')
       await tooltip.waitFor()
       const box = await tooltip.evaluate(async (element) => {
-        await Promise.all(element.getAnimations().map((animation) => animation.finished))
+        await Promise.allSettled(element.getAnimations().map((animation) => animation.finished))
         const { left, right } = element.getBoundingClientRect()
         return { left, right, viewport: document.documentElement.clientWidth }
       })
@@ -258,7 +258,7 @@ test('a suggestion popup at the bottom of a drawer is reachable by scrolling and
     await input.press('ArrowDown')
     const popup = dialog.locator('.kxed-picker-popup')
     await popup.getByRole('option', { name: 'FedEx' }).waitFor()
-    await popup.evaluate((element) => Promise.all(element.getAnimations().map((animation) => animation.finished)))
+    await popup.evaluate((element) => Promise.allSettled(element.getAnimations().map((animation) => animation.finished)))
     await dialog.evaluate((panel) => panel.scrollTo({ top: panel.scrollHeight }))
     const seen = await wholeOutside(popup, '.kxed-drawer-body', 'bottom')
     assert.deepEqual(seen, WHOLE, 'the popup reaches past the drawer body and every corner is the popup itself')
@@ -281,7 +281,7 @@ for (const viewport of [
         const dialog = page.getByRole('dialog', { name: heading, exact: true })
         await dialog.waitFor()
         const box = await dialog.evaluate(async (panel) => {
-          await Promise.all(panel.getAnimations().map((animation) => animation.finished))
+          await Promise.allSettled(panel.getAnimations().map((animation) => animation.finished))
           const { left, right } = panel.getBoundingClientRect()
           return { heading: panel.querySelector('.kxed-modal-heading').textContent, left, right, viewport: document.documentElement.clientWidth }
         })
