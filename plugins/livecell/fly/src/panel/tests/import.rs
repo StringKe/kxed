@@ -93,9 +93,12 @@ fn breadcrumb(html: &str) -> &str {
     &html[start..end]
 }
 
+/// 页面内联的样式表里也有这个 class 名，判据只认侧栏元素本身。
+const SIDEBAR: &str = "<aside id=\"kxed-panel-sidebar\"";
+
 fn assert_in_shell(html: &str) {
-    assert!(html.contains("kxed-panel-sidebar"), "{html}");
-    assert!(html.contains("kxed-panel-topbar"), "{html}");
+    assert!(html.contains(SIDEBAR), "{html}");
+    assert!(html.contains("class=\"kxed-panel-topbar\""), "{html}");
     let trail = breadcrumb(html);
     assert!(trail.contains("href=\"/admin/rows\""), "{trail}");
 }
@@ -143,9 +146,5 @@ async fn a_panel_refusal_is_a_403_without_the_shell() {
         .await
         .expect_err("the panel refuses");
     assert_eq!(failure.status, 403);
-    assert!(
-        !failure.document.contains("kxed-panel-sidebar"),
-        "{}",
-        failure.document
-    );
+    assert!(!failure.document.contains(SIDEBAR), "{}", failure.document);
 }
