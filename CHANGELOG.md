@@ -589,7 +589,7 @@
 - HTML 错误页：`TemplatesPlugin::with_error_pages("errors")` 把 `Accept` 首选 `text/html` 的请求得到的非 HTML 4xx、5xx（含未匹配路由的 404）换成 `errors/<status>.html`，没有时用同目录的 `4xx.html` 或 `5xx.html`；模板拿到 `status`、`code` 与 `request_id`，不拿 `AppErr` 的 message；缺模板或渲染失败时发出原响应并按状态码写一次 warn，JSON 请求不受影响。见 [templates README 的错误页](plugins/templates/README.md#错误页)。
 - 响应后执行：HTTP handler 里 `ctx.after_response(|ctx| async move { ..; Ok(()) })?` 登记的闭包在响应 body 写完后于本进程按登记顺序执行，收到的 `ctx` 沿用 request id 与身份、不随请求取消，期限从开始执行起算 `server.http.handler_timeout`，停机时计入 HTTP drain 等待；5xx、handler 超时与 panic 时丢弃不执行，每个请求至多 16 个（第 17 个 500 `http_after_response_exceeded`），不在 HTTP 请求里调用返回 500 `http_after_response_unsupported`；进程崩溃会丢失，要不丢时仍提交 Task。见 [响应进阶的响应后执行](docs/guide/22-responses.md#响应后执行)。
 - 动态响应 ETag：handler 返回 `kxed::http::Etagged<T>` 时 body 是 JSON，响应头带序列化后 body 的 blake3 弱 ETag；GET 与 HEAD 请求的 `If-None-Match` 命中时框架改回 304、不带 body，不命中照常 200，其他方法不做判定。见 [响应进阶的 ETag 与 304](docs/guide/22-responses.md#etag-与-304)。
-- session 会话锁 `session_block(lease_duration, wait)`：路由 layer，同一 session 的请求按 backend 租约串行，租约在 record 保存之后释放、到期自动失效；`wait` 内取不到返回 429 `session_busy` 加 `Retry-After: 1`；组与路由各挂一层时内层沿用本请求已持有的租约。memory、redis、database 三个内置后端都支持，`SessionBackend` 新增可选的 `supports_lease`、`try_lease` 与 `release_lease`，不支持租约的 backend 遇到这个 layer 时 plugin start 失败。见 [Session README 的会话锁](plugins/session/README.md#会话锁)。
+- session 会话锁 `session_block(lease_duration, wait)`：路由 layer，同一 session 的请求按 backend 租约串行，租约在 record 保存之后释放、到期自动失效；`wait` 内取不到返回 429 `session_busy` 加 `Retry-After: 1`；组与路由各挂一层时内层沿用本请求已持有的租约。memory、redis、database 三个内置后端都支持，`SessionBackend` 新增可选的 `supports_lease`、`try_lease` 与 `release_lease`，本 App 路由图里有这个 layer 而 backend 不支持租约时启动失败。见 [Session README 的会话锁](plugins/session/README.md#会话锁)。
 - session 闪存与表单回显：`Session::flash(key, value)` 写入只保留到下一次请求结束的值，`Session::take_flash::<T>(key)` 读出即删，session layer 在读写过 session 的请求结束时清掉上一次请求留下且没读的闪存；`Session::flash_input(&input, &error)` 闪存表单原输入与 `AppErr` 的逐字段错误，`Session::take_input::<T>()` 取回 `FlashedInput<T>`（`input`、`errors`）；名字含 `password` 的字段不写进 session，`Session::flash_input_except` 另排除列出的字段。闪存计入 `session.max_record_bytes`。见 [Session README 的闪存与表单回显](plugins/session/README.md#闪存与表单回显)。
 - Task 推迟自己：`ctx.snooze_for(delay)?` 后返回 `Ok` 时这次执行不结算，持久模式经同一租约把记录写回 `Scheduled` 并把 due 推后 `delay`，`delay` 后以同一 attempt 再运行，不计重试与接管，唯一键与互斥键照旧；显式内存模式在本进程排回重试队列。`delay` 至多 30 天，超出返回 `TaskControlError::SnoozeTooLong`（400 `task_invalid_snooze`）。见 [SPEC 第 7.4 节](docs/SPEC.md#74-deadlineretry-和幂等)。
 - Task 业务检查点：`ctx.checkpoint(&state).await?` 在租约下把可序列化的进度写进这条记录（编码后受声明的 `max_input` 约束，超出返回 `TaskControlError::TooLarge`），`ctx.last_checkpoint::<S>()?` 在重试或接管后读回；租约已丢时返回 `LeaseLost`（503 `task_lease_lost`），记录不变；显式内存模式下进度随重试留在本进程。不做自动按段拆分。见 [kxed-task 的业务检查点](capabilities/task/README.md#业务检查点) 与 [task-checkpoint-progress](docs/UPGRADING.md#task-checkpoint-progress)。
@@ -973,6 +973,10 @@
 
 ### 变更
 
+- `App::axum_router` 丢弃传入 axum Router 自带的 fallback：经它挂入的 tonic `Routes::into_axum_router()` 之外未匹配的 HTTP 路径回 404，不再回 200 加 `grpc-status: 12`。要让 Router 自带的 fallback 成为应用兜底，在 `routes` 里用 `Router::merge_axum`。
+- 分离运维端口（`server.management.bind`）上探针以外的请求（如 `/inspect/requests`）计入 `kxed_http_operation_in_flight` 与 scrape 名额，不再占业务在途名额，drain 期间照常回答。
+- HTTP drain 切片到期时，停机错误把被取消的 `ctx.after_response` 任务单独计为 `cancelled M after_response task(s)`，不再算进 `open connection(s)`；按旧字符串匹配日志或告警的规则要按新文案调整。
+- `RedisSessionStore` 释放会话锁租约时先按 SHA-1 发 `EVALSHA`；服务端回 `NOSCRIPT`（重启、`SCRIPT FLUSH`、Cluster 里另一个节点）时改发一次 `EVAL`，服务端随之重新缓存脚本。
 - SDUI 的 Menu、Popover、Popconfirm 与 HoverCard 在支持 CSS anchor positioning 的浏览器里，40rem 以下也锚定触发按钮弹出，不再贴视口底部；不支持的浏览器保持贴底。依赖窄屏浮层贴底位置写的自定义样式与用例要按锚定位置核对。见 [SDUI 的浮层](docs/SDUI.md#浮层)。
 - 只有图标的按钮带 badge 时取正方形，徽标改为叠在图标右上角的角标；Panel 顶栏的面包屑在任何宽度下都不折行，当前页过长时省略。
 - `livecell.css` 把 `body` 外边距归零。
@@ -1187,6 +1191,8 @@
 
 ### 修复
 
+- `session_block` 是否支持租约改为在启动时按本 App 的路由图判定（在 session transform 里套上 layer 后检查），不再用进程级计数，同一进程里其他 App 的路由不再造成误判。`route_service`、`nest_service` 挂入的已建好 service 启动时看不到，经过它们的请求返回 500，handler 不执行，日志写出 backend 类型。见 [Session README 的会话锁](plugins/session/README.md#会话锁)。
+- `kxed-i18n`：`I18n::format_currency` 与 Fluent `NUMBER(.., style: "currency")` 遇到该语言 CLDR 没有符号的币种（如 en 的 `CHF`）时照旧输出 ISO 代码，debug 构建不再向 stderr 打印 `ICU4X data error`。
 - 组件事件与 `info` 里的 `ctx.notify` 只显示在发起它的 page，同一 session 的其他标签页不再收到推送，重连时也不再出现；跨标签页的提示用 handler 里按收件人寻址的 `ctx.livecell()?.notify(uid, ..)`。见 [LIVECELL 第 10 节](docs/LIVECELL.md#10-通知和-realtime)。
 - `load_async` 结果在导航后经推送送达新页面后，断线重连的 connect 回执不再多补发一次整页 morph。
 - `LiveBrowser` 点击后跳转被取消（204 响应或下载）时，下一步不再等满 20 秒失败。
