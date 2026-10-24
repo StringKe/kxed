@@ -172,7 +172,7 @@ App::new()
 
 它返回组合 plugin `FlyDatabaseAccountPlugin`，依赖 `SeaOrmPlugin`：`livecell-fly-seaorm` 单独不导出 `kxed::plugins::seaorm`，经 facade 还要开任一 `seaorm-*`，没注册 `SeaOrmPlugin` 时预检与启动都报出这两个 feature。start 时用 `SeaOrmPlugin` 发布的连接、`fly.accounts.totp_key` 与 `fly.accounts.totp_issuer` 构造 `SeaOrmAccountService`，账户表的迁移由应用并进自己的 `Migrator`（见[参考实现 SeaOrmAccountService](#参考实现-seaormaccountservice)）。`totp_key` 不写时从 `app.key` 按用途 `fly totp` 派生并随 `app.previous_keys` 轮换；显式值的旧值写 `fly.accounts.previous_totp_keys`。旧 key 加密的 TOTP 密钥在本人下一次通过两步验证时按当前 key 重新加密写回；删掉旧 key 之前由运维运行 `fly totp rekey` 批量重新加密，步骤见 [账户运维命令](#账户运维命令)。`totp_key` 与 `app.key` 都没配，或取值不是 64 个十六进制字符时，预检与启动给出同一条报错，报错不回显取值。
 
-`with_panels` 的回调在服务进程与每条启动档命令的 start 里执行一次，参数 `FlyPanels` 的 `accounts()` 是账户句柄（`Arc<FlyAccounts>`，交给 `Panel::new` 的 access 参数与业务 service），`connection()` 是 `SeaOrmPlugin` 的连接池。回调返回错误时启动失败，已启动的 Session、Auth 与账户路由按回滚收尾。离线命令不执行 start，`./app routes` 列出九条账户路由（打开 `with_registration` 时另有 `register`），不列出回调里注册的 Panel 页面。
+`with_panels` 的回调在服务进程与每条启动档命令的 start 里执行一次，参数 `FlyPanels` 的 `accounts()` 是账户句柄（`Arc<FlyAccounts>`，交给 `Panel::new` 的 access 参数与业务 service），`connection()` 是 `SeaOrmPlugin` 的连接池；facade 为 Fly 内置页面提供的数据面也从它取，`notifications()`、`queue_admin()` 与 `request_log()` 在对应 feature 没开时返回 `None`，见下文的通知中心、队列页与死信页、请求记录页。回调返回错误时启动失败，已启动的 Session、Auth 与账户路由按回滚收尾。离线命令不执行 start，`./app routes` 列出九条账户路由（打开 `with_registration` 时另有 `register`），不列出回调里注册的 Panel 页面。
 
 start 时在 `SeaOrmPlugin` 的库上建认证记录（`kxed_auth_subjects`、`kxed_auth_records`）与 session（`kxed_session_records`）三张表，审计 id 列按 `audit.actor_id_type`，认证记录的 namespace 是账户所属 guard 的名字。它自带数据库 session store，`session.backend` 不写或写 `database`，写 `memory` 或 `redis` 时预检与启动都报错。
 
@@ -631,47 +631,36 @@ App::new().policy::<AuthPrincipal>(Impersonation(staff));
 
 Fly 带两个 Task 运维 Resource，对应 Laravel Horizon 的队列页与失败任务页（另一个运维页是下一节的请求记录页）：`ops::QueuesResource`（导航与标题是「队列」，地址 `{panel}/queues`）与 `ops::DeadLettersResource`（「死信」，地址 `{panel}/dead-letters`）。Fly 不依赖 kxed-task，两页的数据经 trait `ops::QueueAdmin` 取得：facade 在 `livecell-fly` feature 下用 `TaskService` 实现它，由一个在 Task 之后、应用 plugin 之前启动的私有 plugin 以 `Arc<dyn QueueAdmin>` 放进 AppState；不经 kxed 使用 Fly 的宿主自己实现这个 trait。
 
-两个类型都用 `new(admin, operators, role_of)` 构造：`operators` 是运维范围 `Operators`，`role_of` 是一个异步闭包，给出 viewer 在当前租户里的角色。`operators` 的 `roles` 为空或名字不合账户名规则时返回 `OperatorsError`。`with_panels` 回调拿不到 AppState，所以两页在应用自己的 plugin 里取得并交给一个 `Panel`，账户句柄与 runtime 同样从 AppState 取：
+两个类型都用 `new(admin, operators, role_of)` 构造：`operators` 是运维范围 `Operators`，`role_of` 是一个异步闭包，给出 viewer 在当前租户里的角色。`operators` 的 `roles` 为空或名字不合账户名规则时返回 `OperatorsError`。`with_panels` 回调里 `FlyPanels::queue_admin()` 交出这份 `Arc<dyn QueueAdmin>`，两页与账户句柄一起交给一个 `Panel`：
 
-<!-- 不编译：示意一个应用 plugin，注册在账户 plugin 之后；完整的账户接线见上文与 examples/fly-tenant -->
+<!-- 不编译：只示意 with_panels 回调，账户 plugin 与 LivecellPlugin 的完整接线见上文与 examples/fly-tenant -->
 ```rust,ignore
-use kxed::plugin::{Plugin, PluginDeclaration, PluginResult, PluginRun};
-use kxed::plugins::livecell::fly::ops::{DeadLettersResource, QueueAdmin, QueuesResource};
+use kxed::plugins::livecell::fly::ops::{DeadLettersResource, QueuesResource};
 use kxed::plugins::livecell::fly::{into_resource_error, Panel};
-use kxed::plugins::livecell::{AppCtxLivecell, FlyDatabaseAccountPlugin, LivecellRuntime, Viewer};
-use kxed::AppCtx;
-use std::sync::Arc;
+use kxed::plugins::livecell::{FlyAccountPlugin, LivecellPlugin, Viewer};
 
-struct OpsPanel;
-
-impl Plugin for OpsPanel {
-    fn declare(&self, dependencies: &mut PluginDeclaration) {
-        dependencies.require::<FlyDatabaseAccountPlugin>();
-    }
-
-    async fn start(&mut self, ctx: PluginRun) -> PluginResult {
-        let admin: Arc<dyn QueueAdmin> = (*ctx.require_state::<Arc<dyn QueueAdmin>>()?).clone();
-        let accounts = AppCtx::new(ctx.app_state()).fly_accounts().map_err(|error| error.to_string())?;
-        let runtime = ctx.require_state::<LivecellRuntime>()?;
+let livecell = LivecellPlugin::new();
+let runtime = livecell.runtime();
+let accounts = FlyAccountPlugin::seaorm("/account", "/ops")?
+    .with_operators(operators)
+    .with_panels(move |ready| {
+        let admin = ready.queue_admin().ok_or("the queue pages need the kxed `livecell-fly` feature")?;
+        let accounts = ready.accounts();
         let operators = accounts.operators().cloned().ok_or("call with_operators on the account plugin")?;
         let roles = accounts.clone();
         let role_of = move |viewer: Viewer| {
             let accounts = roles.clone();
             async move { accounts.member_role_of(&viewer).await.map_err(into_resource_error) }
         };
-        let queues = QueuesResource::new(admin.clone(), operators.clone(), role_of.clone());
-        let dead_letters = DeadLettersResource::new(admin, operators, role_of);
         Panel::new("ops", "/ops", accounts)
-            .resource(queues.map_err(|error| error.to_string())?)
-            .resource(dead_letters.map_err(|error| error.to_string())?)
-            .register(&runtime)
-            .map_err(|error| error.to_string())?;
+            .resource(QueuesResource::new(admin.clone(), operators.clone(), role_of.clone())?)
+            .resource(DeadLettersResource::new(admin, operators, role_of)?)
+            .register(&runtime)?;
         Ok(())
-    }
-}
+    });
 ```
 
-用 `FlyAccountPlugin::new` 自行接线时，`declare` 改为依赖 `FlyAccountPlugin`。
+用 `FlyAccountPlugin::new` 自行接线、没有 `with_panels` 时，在注册于它之后的应用 plugin 的 start 里用 `ctx.require_state::<Arc<dyn QueueAdmin>>()` 取得同一份。
 
 | Resource | 列表 | 动作 |
 | --- | --- | --- |
@@ -690,19 +679,21 @@ impl Plugin for OpsPanel {
 
 ## 请求记录页
 
-`ops::RequestsResource` 是只读的运维 Resource，对应 Laravel Telescope 的请求页：导航与标题是「请求记录」，地址 `{panel}/requests`。数据来自 [kxed-plugin-inspect](../plugins/inspect/README.md) 的进程内缓冲。Fly 不依赖这个 plugin，经 trait `ops::RequestLog` 取数：facade 在 `livecell-fly` 与 `inspect` 两个 feature 都开启、`InspectPlugin` 正在记录时，由一个在应用 plugin 之前启动的私有 plugin 以 `Arc<dyn RequestLog>` 放进 AppState；应用没注册 `InspectPlugin` 或记录关闭（release 构建没写 `inspect.enabled = true`）时 AppState 里没有它，应用的 plugin 据此不挂这一页。不经 kxed 使用 Fly 的宿主自己实现这个 trait。
+`ops::RequestsResource` 是只读的运维 Resource，对应 Laravel Telescope 的请求页：导航与标题是「请求记录」，地址 `{panel}/requests`。数据来自 [kxed-plugin-inspect](../plugins/inspect/README.md) 的进程内缓冲。Fly 不依赖这个 plugin，经 trait `ops::RequestLog` 取数：facade 在 `livecell-fly` 与 `inspect` 两个 feature 都开启、`InspectPlugin` 正在记录时，由一个在应用 plugin 之前启动的私有 plugin 以 `Arc<dyn RequestLog>` 放进 AppState；应用没注册 `InspectPlugin` 或记录关闭（release 构建没写 `inspect.enabled = true`）时 AppState 里没有它，`with_panels` 回调里 `FlyPanels::request_log()` 返回 `None`，应用据此不挂这一页。不经 kxed 使用 Fly 的宿主自己实现这个 trait。
 
-构造与队列页相同：`RequestsResource::new(log, operators, role_of)`，取得方式接在上面的 `OpsPanel` 里：
+构造与队列页相同：`RequestsResource::new(log, operators, role_of)`，接在上面的 `with_panels` 回调里：
 
-<!-- 不编译：接在上文 OpsPanel 的 start 里，accounts、operators、role_of 与 runtime 同上 -->
+<!-- 不编译：接在上文 with_panels 回调里，accounts、admin、operators、role_of 与 runtime 同上 -->
 ```rust,ignore
-use kxed::plugins::livecell::fly::ops::{RequestsResource, RequestLog};
+use kxed::plugins::livecell::fly::ops::RequestsResource;
 
-let mut panel = Panel::new("ops", "/ops", accounts);
-if let Some(log) = ctx.app_state().get::<Arc<dyn RequestLog>>() {
-    let requests = RequestsResource::new((*log).clone(), operators.clone(), role_of.clone());
-    panel = panel.resource(requests.map_err(|error| error.to_string())?);
+let mut panel = Panel::new("ops", "/ops", accounts)
+    .resource(QueuesResource::new(admin.clone(), operators.clone(), role_of.clone())?)
+    .resource(DeadLettersResource::new(admin, operators.clone(), role_of.clone())?);
+if let Some(log) = ready.request_log() {
+    panel = panel.resource(RequestsResource::new(log, operators, role_of)?);
 }
+panel.register(&runtime)?;
 ```
 
 | 视图 | 内容 |

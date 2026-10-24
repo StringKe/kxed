@@ -981,6 +981,7 @@
 - `Cache::acquire(key, owner, ttl)`：以 `owner` 占住 key 的租约，`SET NX` 结局未知时读回比对 `owner` 给出确定结论；命令单实例互斥写成一行。见 [cache 的 Cache 句柄](plugins/cache/README.md#cache-句柄)。
 - `IdentitySetError` 实现 `CallFailure` 与到 `AppErr` 的转换（500 `authentication_internal`，`Settled`，响应体固定为 `internal error`），自写认证中间件里 `set_identity(..)?` 直接可用；SPEC 写明 `invalid_identity` 的 400 只归因调用方输入，值来自数据库或认证方时改写 `.map_err(AppErr::internal)?`。见 [SPEC 的 AppErr 与错误响应](docs/SPEC.md#apperr-与错误响应)。
 - Livecell 的 `/metrics` 补六个计数器，与 `LivecellMetricsSnapshot` 的同名字段读同一个值：`kxed_livecell_command_timeout_total`、`kxed_livecell_command_lock_timeout_total`、`kxed_livecell_mount_timeout_total`、`kxed_livecell_navigation_unavailable_total`、`kxed_livecell_drop_timeout_total` 与 `kxed_livecell_retiring_overflow_total`。见 [LIVECELL 的组件错误](docs/LIVECELL.md#组件错误)。
+- Fly：`FlyPanels::queue_admin()` 与 `FlyPanels::request_log()` 在 `with_panels` 回调里交出 facade 发布的队列与请求记录数据面，队列页、死信页与请求记录页直接在回调里注册，不再另写一个应用 plugin 从 AppState 取。见 [FLY 的队列页与死信页](docs/FLY.md#队列页与死信页)。
 
 ### 变更
 

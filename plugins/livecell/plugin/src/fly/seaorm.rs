@@ -7,6 +7,7 @@ use kxed_core::crypto::AppConfig;
 use kxed_core::plugin::{PluginError, PluginResult, PluginRun};
 use kxed_core::{ExposeSecret, SecretString};
 use kxed_livecell_fly::account::AccountError;
+use kxed_livecell_fly::ops::{QueueAdmin, RequestLog};
 use kxed_livecell_fly::seaorm::account::TotpKey;
 use kxed_livecell_fly::seaorm::SeaOrmAccountService;
 use kxed_livecell_fly::PanelNotificationSource;
@@ -21,9 +22,21 @@ pub struct FlyPanels {
     accounts: Arc<FlyAccounts>,
     connection: DatabaseConnection,
     notifications: Option<Arc<dyn PanelNotificationSource>>,
+    queue_admin: Option<Arc<dyn QueueAdmin>>,
+    request_log: Option<Arc<dyn RequestLog>>,
 }
 
 impl FlyPanels {
+    /// 队列页与死信页的数据面，交给 `ops::QueuesResource::new` 与 `ops::DeadLettersResource::new`；kxed facade 开 `livecell-fly` 时才有。
+    pub fn queue_admin(&self) -> Option<Arc<dyn QueueAdmin>> {
+        self.queue_admin.clone()
+    }
+
+    /// 请求记录页的数据面，交给 `ops::RequestsResource::new`；kxed facade 开 `inspect` 且 `InspectPlugin` 开启记录时才有。
+    pub fn request_log(&self) -> Option<Arc<dyn RequestLog>> {
+        self.request_log.clone()
+    }
+
     /// 站内信的通知中心数据面，交给 `Panel::database_notifications`；kxed facade 同时开 `livecell-fly` 与 `notify` 时才有。
     pub fn notifications(&self) -> Option<Arc<dyn PanelNotificationSource>> {
         self.notifications.clone()
@@ -106,13 +119,16 @@ pub(super) fn register_panels(
     transfers: &super::export::TransferSlot,
 ) -> PluginResult {
     let connection = context.require_state::<DatabaseConnection>()?;
-    let notifications = context
-        .app_state()
-        .get::<Arc<dyn PanelNotificationSource>>();
+    let state = context.app_state();
+    let notifications = state.get::<Arc<dyn PanelNotificationSource>>();
+    let queue_admin = state.get::<Arc<dyn QueueAdmin>>();
+    let request_log = state.get::<Arc<dyn RequestLog>>();
     let ready = FlyPanels {
         accounts: accounts.clone(),
         connection: (*connection).clone(),
         notifications: notifications.map(|source| (*source).clone()),
+        queue_admin: queue_admin.map(|admin| (*admin).clone()),
+        request_log: request_log.map(|log| (*log).clone()),
     };
     super::export::collect(context, transfers, || {
         panels(ready).map_err(|error| PluginError::message(format!("Fly panels: {error}")))
