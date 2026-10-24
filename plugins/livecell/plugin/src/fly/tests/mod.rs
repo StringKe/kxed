@@ -27,6 +27,7 @@ mod json_login;
 mod landing;
 mod lifecycle;
 mod list_return;
+mod login_events;
 #[cfg(feature = "fly-seaorm")]
 mod member_commands;
 mod operators;

@@ -1,7 +1,7 @@
 use super::{AuthError, AuthSessions, AuthStore, RevokeScope};
 use crate::AuthEvent;
 use kxed_core::audit::Actor;
-use kxed_core::Identity;
+use kxed_core::{AppErr, Identity};
 
 impl AuthSessions {
     /// 撤销了至少一条记录时发 `AuthEvent::Revoked`。
@@ -58,6 +58,12 @@ impl AuthSessions {
             subject: subject.to_owned(),
             actor,
         });
+    }
+
+    /// 账户与失败计数不在 auth 里的登录入口（Fly 的账户页与 `FlyTwoFactor`）按这次登录的失败发事件，与 `with_accounts()` 同一口径：
+    /// 401 发 `AuthEvent::LoginFailed`，429 发 `AuthEvent::LoginRateLimited`，其余状态不是认证结论，不发。`subject` 是已知的账户 id，密码一步不透露账户是否存在时传 `None`。
+    pub fn record_login_rejection(&self, error: &AppErr, subject: Option<&str>) {
+        self.events.rejected(&self.guard, error, subject);
     }
 
     /// 签发被账户 validator 拒绝：停用、删除或安全戳已换。

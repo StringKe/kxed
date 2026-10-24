@@ -14,7 +14,7 @@ use kxed_core::{
 use kxed_livecell::{ComponentEvent, EventCtx, Html, LiveComponent, LiveResult, RenderCtx, Viewer};
 use kxed_livecell_fly::Panel;
 use kxed_livecell_sdui::i18n::Builtin;
-use kxed_plugin_auth::{AuthPlugin, AuthStore, MemoryAuthStore};
+use kxed_plugin_auth::{AuthObserver, AuthPlugin, AuthStore, MemoryAuthStore};
 use kxed_plugin_session::{Session, SessionPlugin};
 use serde_json::json;
 use std::sync::Arc;
@@ -49,7 +49,19 @@ impl Fixture {
     }
 
     pub async fn with_auth_store(store: impl AuthStore) -> Self {
-        Self::assemble(store, LivecellPlugin::new(), PluginHarness::new()).await
+        Self::assemble(store, LivecellPlugin::new(), PluginHarness::new(), |auth| {
+            auth
+        })
+        .await
+    }
+
+    /// 认证事件交给 `observer`；带 `app.key`，JSON 两步登录能签 challenge。
+    pub async fn observed(observer: impl AuthObserver) -> Self {
+        let store = Arc::new(MemoryAuthStore::new(256).unwrap());
+        let app_key = format!("{}AQ==", "AQEB".repeat(21));
+        let harness = PluginHarness::new().config_override("app.key", app_key.as_str());
+        let observe = |auth: AuthPlugin| auth.with_observer(observer);
+        Self::assemble(store, LivecellPlugin::new(), harness, observe).await
     }
 
     /// 后台在 en 与 zh-CN 之间协商，目录只有 SDUI 与 Fly 的内置文案。
@@ -62,13 +74,14 @@ impl Fixture {
         let livecell = LivecellPlugin::new().with_messages(messages).unwrap();
         let harness = PluginHarness::new().config_override("i18n.supported", json!(supported));
         let store = Arc::new(MemoryAuthStore::new(256).unwrap());
-        Self::assemble(store, livecell, harness).await
+        Self::assemble(store, livecell, harness, |auth| auth).await
     }
 
     async fn assemble(
         store: impl AuthStore,
         livecell: LivecellPlugin,
         harness: PluginHarness,
+        observe: impl FnOnce(AuthPlugin) -> AuthPlugin,
     ) -> Self {
         let directory = Arc::new(Directory::default());
         let accounts =
@@ -82,11 +95,11 @@ impl Fixture {
             .config_override("audit.actor_id_type", "varchar")
             .config_override("auth.default_policy", "anonymous")
             .plugin(SessionPlugin::new())
-            .plugin(
+            .plugin(observe(
                 AuthPlugin::new()
                     .with_store(store, accounts.clone())
                     .with_sessions(),
-            )
+            ))
             .plugin(FlyAccountPlugin::new(accounts.clone()))
             .plugin(livecell)
             .boot_http(

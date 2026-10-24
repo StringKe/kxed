@@ -25,6 +25,7 @@ struct State {
     last_source: Option<IpAddr>,
     revoke_on_accept: bool,
     deny_challenge: bool,
+    limit_logins: bool,
 }
 
 pub(super) const CHALLENGE_FAILURES: u32 = 5;
@@ -45,6 +46,7 @@ impl Default for Directory {
                 last_source: None,
                 revoke_on_accept: false,
                 deny_challenge: false,
+                limit_logins: false,
             }),
             session_checks: AtomicUsize::new(0),
             allows_in_flight: AtomicUsize::new(0),
@@ -65,6 +67,10 @@ impl Directory {
     /// 下一次 `challenge` 返回 `Denied`：service 核对时才发现安全戳已换。
     pub fn deny_next_challenge(&self) {
         self.state.lock().unwrap().deny_challenge = true;
+    }
+    /// 之后的密码登录一律 `RateLimited`：这个来源的额度已满。
+    pub fn limit_logins(&self) {
+        self.state.lock().unwrap().limit_logins = true;
     }
     pub fn revoke_tenant(&self) {
         self.state.lock().unwrap().tenant = false;
@@ -123,6 +129,9 @@ impl AccountService for Directory {
     ) -> Result<AccountLogin, AccountError> {
         let mut state = self.state.lock().unwrap();
         state.last_source = source;
+        if state.limit_logins {
+            return Err(AccountError::RateLimited);
+        }
         if username != "alice" || password != state.password {
             return Err(AccountError::InvalidCredentials);
         }

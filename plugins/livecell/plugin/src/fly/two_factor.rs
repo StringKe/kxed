@@ -8,7 +8,9 @@ use kxed_core::{AppCtx, AppErr, ExposeSecret, GuardName, SecretString, StatusCod
 use kxed_livecell_fly::account::{
     AccountError, AccountLogin, AccountPrincipal, SharedAccountService,
 };
-use kxed_plugin_auth::{AppCtxAuth, AuthPrincipal, AuthSessions, LoginStep, TwoFactorLogin};
+use kxed_plugin_auth::{
+    AppCtxAuth, AuthPrincipal, AuthSessions, LoginStep, PendingLogin, TwoFactorLogin,
+};
 use std::sync::Arc;
 
 /// `ctx.fly_two_factor()?` 每次取一份，绑定这个请求的来源与 Fly 账户所属的 guard；账户 service 就是 `FlyAccounts` 那一份，
@@ -84,8 +86,12 @@ impl FlyTwoFactor {
         let source = self.ctx.client_ip();
         let login = service
             .login(username, password.expose_secret(), source)
-            .await;
-        match login.map_err(login_failure)? {
+            .await
+            .map_err(login_failure);
+        if let Err(error) = &login {
+            self.sessions.record_login_rejection(error, None);
+        }
+        match login? {
             AccountLogin::Authenticated(account) => {
                 Ok(LoginStep::Authenticated(principal(account, tenant)))
             }
@@ -99,9 +105,19 @@ impl FlyTwoFactor {
     }
 
     /// 第二步：与网页挑战页走同一个 `AccountService::challenge`，失败计在账户行上同一份计数，两个入口合计每账户 300 秒 5 次，
-    /// 验过清零。被改过、过期或账户已变的 challenge 401 `invalid_login_challenge`，码不符或重放 401 `invalid_two_factor`，满额 429 `rate_limited`。
+    /// 验过清零。被改过、过期或账户已变的 challenge 401 `invalid_login_challenge`，码不符或重放 401 `invalid_two_factor`，满额 429 `rate_limited`；
+    /// 打开 challenge 之后的 401 与 429 同 auth `PendingLogin::verify` 各发一个 `AuthEvent`。
     pub async fn verify(&self, challenge: &str, code: &str) -> Result<AuthPrincipal, AppErr> {
         let pending = self.two_factor_login()?.open(challenge)?;
+        let verified = self.check(&pending, code).await;
+        if let Err(error) = &verified {
+            let subject = Some(pending.subject());
+            self.sessions.record_login_rejection(error, subject);
+        }
+        verified
+    }
+
+    async fn check(&self, pending: &PendingLogin, code: &str) -> Result<AuthPrincipal, AppErr> {
         let Some(stamp) = pending.security_stamp() else {
             return Err(challenge_invalid());
         };

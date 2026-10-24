@@ -186,6 +186,7 @@ start 时在 `SeaOrmPlugin` 的库上建认证记录（`kxed_auth_subjects`、`k
 
 - 密码一步写 `accounts.login(username, password, Some(tenant)).await?`，`password` 是 `SecretString`：来源取 `ctx.client_ip()`，与网页登录共用库内限流，失败已是 `AppErr`（状态码见 [AccountError 的出口](#accounterror-的出口)）。返回 auth 的 `LoginStep`：`Authenticated(principal)` 是没启用 TOTP 的账户，用 `accounts.auth_sessions().issue_token(principal, options)` 签发；`Challenge(challenge)` 是启用了 TOTP 的账户，把 challenge 交给客户端，不签发。
 - 两支的 principal 都带账户当前的安全戳，改密码、停用都会撤销签出的 token。
+- 密码或验证码不符发 auth 的 `AuthEvent::LoginFailed`，限流发 `LoginRateLimited`，网页登录页与两步验证页同样如此，都经 `AuthSessions::record_login_rejection`，口径见 [AUTH 认证事件](AUTH.md#认证事件)：密码一步的 subject 为空，不透露账户是否存在，第二步是 challenge 里的账户 id。签发时被账户 validator 拒绝的那次由 auth 自己发。
 - 角色按当前租户判定，JSON 客户端在登录请求里带上要进入的租户，`login` 把它写进 principal：challenge 签名时带着它，第二步验过后原样带回。`login` 不核对成员资格，签发时账户 validator 才核对，不是该租户成员时 `issue_token` 返回 401；签发之前 `principal.tenant` 只是客户端自报的值，不要拿它做业务判断、记审计或预取数据。传 `None` 签出的 token 没有角色，`require_role` 返回 403。
 - 第二步写 `accounts.verify(challenge, code).await?`，与网页挑战页调同一个 `AccountService::challenge`，验过才交出要签发的 principal。码不符或重放是 401 `invalid_two_factor`；challenge 被改过、过期，或签发之后改过密码、停用、删除、关闭了 TOTP 是 401 `invalid_login_challenge`，客户端回到密码那一步。
 

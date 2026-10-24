@@ -331,10 +331,12 @@ Policy 收到的 target 就是传给 `impersonate` 的 `target`，带不带安�
 | --- | --- | --- |
 | `LoggedIn` | `login` 写入认证记录并绑定 cookie 之后，带 `remember` | 当前操作者；没有登录用户时是登录的账户 |
 | `TokenIssued` | `issue_token` 写入认证记录之后，带 `device` | 同上 |
-| `LoginFailed` | `login`、`issue_token` 被账户 validator 拒绝；`with_accounts()` 账户表的 `login` 返回 401；`PendingLogin::verify` 返回 401 | 当前操作者 |
-| `LoginRateLimited` | 账户表的 `login` 或 `PendingLogin::verify` 返回 429 | 当前操作者 |
+| `LoginFailed` | `login`、`issue_token` 被账户 validator 拒绝；`with_accounts()` 账户表的 `login` 返回 401；`PendingLogin::verify` 返回 401；`record_login_rejection` 收到 401 | 当前操作者 |
+| `LoginRateLimited` | 账户表的 `login` 或 `PendingLogin::verify` 返回 429；`record_login_rejection` 收到 429 | 当前操作者 |
 | `LoggedOut` | `logout` 或 `revoke_current` 撤销了当前记录 | 当前操作者 |
 | `Revoked` | `revoke(subject, scope)` 撤销了至少一条记录，带条数；运维命令 `auth session revoke` 与账户删除也经它 | 当前操作者 |
+
+账户与失败计数不在 auth 里的登录入口用 `AuthSessions::record_login_rejection(&error, subject)` 按同一口径发这两类事件：`error` 是这次登录失败的 `AppErr`，401 与 429 各发一个，其余状态不发。Fly 的登录页、两步验证页与 `FlyTwoFactor` 的 `login`、`verify` 经它发，密码一步不透露账户是否存在，subject 为 `None`，第二步是 challenge 里签过的账户 id。
 
 事件带 guard、subject（账户 id，用户名不存在的失败与限流里为 `None`）与发生时的 `current_actor()`，`action()` 给出写日志用的动作名，不含密码、token 原文、TOTP 码、恢复码与认证记录 id。存储故障、校验输入不合法这类不是认证结论的错误不发事件。
 

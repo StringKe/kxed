@@ -7,6 +7,7 @@ use axum::{
     response::{IntoResponse, Redirect, Response},
 };
 use forms::PostedForm;
+use kxed_core::AppErr;
 use kxed_livecell_fly::account::{AccountError, AccountLogin, AccountPrincipal};
 use kxed_plugin_session::Session;
 use serde::{Deserialize, Serialize};
@@ -106,11 +107,16 @@ pub(super) async fn login(
         ))
     })();
     let result = match credentials {
-        Ok((username, password)) => accounts
-            .service()?
-            .login(username, password, source.ip)
-            .await
-            .map_err(Failure),
+        Ok((username, password)) => {
+            let login = accounts
+                .service()?
+                .login(username, password, source.ip)
+                .await;
+            if let Err(error) = &login {
+                record_rejection(&accounts, *error, None);
+            }
+            login.map_err(Failure)
+        }
         Err(error) => Err(error),
     };
     let login = match result {
@@ -198,6 +204,9 @@ pub(super) async fn challenge(
                 .map_err(pages::Feedback::Account),
             Err(issue) => Err(pages::Feedback::Field(issue)),
         };
+        if let Err(pages::Feedback::Account(error)) = &result {
+            record_rejection(&accounts, *error, Some(&challenge.subject));
+        }
         match result {
             Ok(principal) if principal.subject == challenge.subject => principal,
             Ok(_) => return Err(Failure(AccountError::Denied)),
@@ -256,6 +265,18 @@ pub(super) async fn challenge(
     Ok(redirect(
         &landing::landing(&accounts, &session, return_to).await?,
     ))
+}
+
+/// 凭据或验证码不符发 `LoginFailed`、限流发 `LoginRateLimited`，与 auth 账户表同一口径；签发时被 validator 拒绝由 auth 自己发，这里不重复。
+fn record_rejection(accounts: &FlyAccounts, error: AccountError, subject: Option<&str>) {
+    let rejection = match error {
+        AccountError::InvalidCredentials => AppErr::unauthorized(),
+        AccountError::RateLimited => crate::fly::account_error_of(error),
+        _ => return,
+    };
+    if let Ok(installed) = accounts.installed() {
+        installed.auth.record_login_rejection(&rejection, subject);
+    }
 }
 
 fn redirect(path: &str) -> Response {
