@@ -310,7 +310,10 @@ token 是提交进程内的信号，进程退出后无法继续观察它，也�
 
 - TiDB 的聚簇主键 `(id, namespace)` 能保持 `ORDER BY id` 的顺序，优化器会把 `after` 之后的一页估成主键范围扫描加逐行过滤，读到的行随其他声明与 namespace 的计划数增长。所以 TiDB 上这条查询带注释形式的提示 `/*+ USE_INDEX(kxed_cron_schedules, kxed_cron_declared) */`，旧版布局上索引不存在时提示只产生警告。
 - `task-sql` 轮次的 `cron_named::plan` 用例在新建的库里让四个 namespace 共用一张表、本 namespace 另有其他声明的计划，对同形查询执行 `EXPLAIN`：MySQL 与 TiDB 上 600 个计划的首页与 `after` 之后的页、PostgreSQL 上一万个计划的这两页都选用 `kxed_cron_declared`。
-- PostgreSQL 在几千行的表上按代价改走 `kxed_cron_expiry` 加排序。索引膨胀严重时（共用测试库上 `kxed_cron_declared` 每页不足两行）会改选主键 `(id, namespace)` 的范围扫描，按 id 顺序读到 `LIMIT` 为止，读到的行同样随其他计划数增长。
+- PostgreSQL 在几千行的表上按代价改走 `kxed_cron_expiry` 加排序。PostgreSQL 没有索引提示，计划只按代价选：每次推进游标都改写 `next_due`，它在 `kxed_cron_due` 里，这类更新不是 HOT，每个索引都多一条旧条目，只靠 vacuum 回收，回收后的空页也不还给文件。`kxed_cron_declared` 膨胀严重时（共用测试库上曾到每页不足两行）观察到过改选主键 `(id, namespace)` 的范围扫描，按 id 顺序读到 `LIMIT` 为止，读到的行随其他计划数增长。2026-10-24 在同一个库上（45675 行，`kxed_cron_declared` 64801 页，主键 42886 页）对全部 908 个声明的首页与从中位 id 开始的一页执行 `EXPLAIN`，都选用 `kxed_cron_declared`，没有复现这种退化，所以查询形状不变，退化时按下面的运维步骤修复：
+  - 核对：对列举慢的声明执行与 `list_cron` 同形的 `EXPLAIN (ANALYZE, BUFFERS) SELECT * FROM kxed_cron_schedules WHERE namespace = '<namespace>' AND kind = <kind> AND name = '<name>' AND version = 1 AND state = 0 ORDER BY id LIMIT 256`，计划里出现 `kxed_cron_schedules_pkey` 而不是 `kxed_cron_declared`，且 `pg_relation_size('kxed_cron_declared')` 远大于行数所需，就是这种情形。
+  - 修复：`REINDEX INDEX CONCURRENTLY kxed_cron_declared;` 重建索引，期间不阻塞读写，完成后用同一条 `EXPLAIN` 确认改回 `kxed_cron_declared`；主键同样膨胀时一并 `REINDEX TABLE CONCURRENTLY kxed_cron_schedules;`。
+  - 预防：计划多且触发频繁的库调低这张表的 autovacuum 阈值，例如 `ALTER TABLE kxed_cron_schedules SET (autovacuum_vacuum_scale_factor = 0.01, autovacuum_vacuum_threshold = 1000);`，让旧条目在页分裂之前被回收。
 - PostgreSQL 上一万个运行期命名计划旁的启动对账与逐页列举各在 `tasks.storage.startup_timeout`（缺省 10s）内完成，本机实测整条用例 13 到 20 秒，含建计划。
 
 `cron_catalog(CronCatalog { tasks, after, limit })` 是运维列表的一页：Active 记录按 id 升序，不论本 binary 是否还有它的声明。`tasks` 为 `None` 时列全部；给出名字表（1 到 `MAX_STORE_DECLARATIONS` 个合法名字）时只列存储名字在其中的记录，不比对键与版本，主名、别名与遗留名都按名字匹配。这个方法没有默认实现：按声明逐个读看不到遗留记录，自定义存储要能跨声明枚举。SQL 后端用一条查询取全局前 `limit` 条，条件是 `(namespace, state = 0, id > after)` 加可选的 `name IN (tasks)`，不走 `kxed_cron_declared` 的声明前缀，计划很多时的执行计划没有核对，记为 UNKNOWN。Redis/Valkey 读跨声明索引 `:cron-catalog`，见 [REDIS.md](REDIS.md)。
