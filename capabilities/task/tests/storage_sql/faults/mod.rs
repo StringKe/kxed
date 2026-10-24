@@ -32,6 +32,8 @@ mod limits;
 mod linked;
 mod remote_observe;
 mod renewal;
+#[cfg(feature = "storage-mysql")]
+mod reply_sync;
 mod results;
 mod scheduling;
 mod shutdown;

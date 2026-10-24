@@ -38,7 +38,7 @@ pub(super) fn duplicate_object(error: &sea_orm::DbErr) -> bool {
 
 /// 自建连接池在每条连接建立时设置一次会话上限，事务开始不再为它多一次往返；
 /// `wait_timeout` 会断开空闲连接，所以只对空闲过的连接在取出前探活，不再每次取出都 ping。
-/// 回池时的 ROLLBACK 结束被取消的 BEGIN 在服务器上留下、sqlx 未计深度的事务，事务外执行是空操作。
+/// 回池检查见 `release_mysql`。
 #[cfg_attr(not(feature = "storage-mysql"), allow(unused_variables))]
 pub(in crate::storage::sql) fn connect_options(options: &mut ConnectOptions, release: Duration) {
     options.test_before_acquire_if_idle_for(Duration::from_secs(1));
@@ -50,10 +50,7 @@ pub(in crate::storage::sql) fn connect_options(options: &mut ConnectOptions, rel
                 if stale {
                     return Ok(false);
                 }
-                sea_orm::sqlx::raw_sql("ROLLBACK")
-                    .execute(connection)
-                    .await
-                    .map(|_| true)
+                release_mysql(connection).await.map(|()| true)
             }))
         })
         .after_connect(|connection, _| {
@@ -73,6 +70,31 @@ pub(in crate::storage::sql) fn connect_options(options: &mut ConnectOptions, rel
             })
         })
     });
+}
+
+/// ROLLBACK 结束被取消的 BEGIN 在服务器上留下、sqlx 未计深度的事务，事务外执行是空操作。
+/// sqlx 的 ping 与预处理被取消时不登记待读的回包，之后每条语句读到上一条的回复；回读本次的序号对得上才算回包没有错位。
+#[cfg(feature = "storage-mysql")]
+async fn release_mysql(
+    connection: &mut sea_orm::sqlx::MySqlConnection,
+) -> Result<(), sea_orm::SqlxError> {
+    use sea_orm::sqlx::Row;
+    use std::sync::atomic::{AtomicI64, Ordering};
+    static SEQUENCE: AtomicI64 = AtomicI64::new(1);
+    sea_orm::sqlx::raw_sql("ROLLBACK")
+        .execute(&mut *connection)
+        .await?;
+    let sequence = SEQUENCE.fetch_add(1, Ordering::Relaxed);
+    let check = format!("SELECT CAST({sequence} AS SIGNED)");
+    let row = sea_orm::sqlx::raw_sql(sea_orm::sqlx::AssertSqlSafe(check))
+        .fetch_one(connection)
+        .await?;
+    if row.try_get::<i64, _>(0)? != sequence {
+        return Err(sea_orm::SqlxError::Protocol(
+            "connection replies are out of sync".to_owned(),
+        ));
+    }
+    Ok(())
 }
 
 pub(super) const DIALECT: Dialect = Dialect {
