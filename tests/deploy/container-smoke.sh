@@ -150,6 +150,9 @@ if ! cargo xtask protocol-smoke \
   exit 1
 fi
 
+# SQL 耗时指标在第一条语句执行后才出现；先经 /plugins 触发一次数据库探测，再取指标。
+curl --fail --silent --output /dev/null "http://127.0.0.1:$http_port/plugins"
+
 # dashboard 与服务告警引用的框架指标必须出现在真实进程的输出里，指标改名时这里失败而不是面板静默变空。
 metrics="$(curl --fail --silent "http://127.0.0.1:$management_port/metrics")"
 missing=()
