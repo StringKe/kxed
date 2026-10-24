@@ -179,20 +179,8 @@ async fn a_seedless_process_turns_degraded_once_a_peer_joins_it() {
         "运行期加入不摘 readiness，也不关掉进程"
     );
 
+    // Departing 在负载下可能丢失，membership 此刻仍把对端当成员；Presence 最终快照对不应答的对端有界放弃，停机不等它被判死。
     peer.shutdown().await;
-    // Departing 只有 50ms 发送预算，负载下可能丢失；此时 app 要等 membership 判死对端，
-    // 否则 Presence 的最终快照会一直重试到 shutdown deadline。
-    let fabric = app.state::<FabricHandle>().expect("FabricHandle state");
-    let gone = tokio::time::Instant::now() + kxed_core::testing::EVENT_LIMIT;
-    while fabric.live_node_generation(NodeId(0x70B0)).is_some()
-        && !fabric.has_peer_departed(NodeId(0x70B0))
-    {
-        assert!(
-            tokio::time::Instant::now() < gone,
-            "the stopped peer never left the membership view"
-        );
-        tokio::time::sleep(Duration::from_millis(50)).await;
-    }
     assert_eq!(degraded(&app), (true, true), "对端离开后不得退回单进程判定");
     app.shutdown().await.expect("app shutdown");
 }
