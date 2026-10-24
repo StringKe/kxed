@@ -1,12 +1,13 @@
 //! 导入页与导入结果页是 host 的原生 HTTP 页面（表单要带 session CSRF 令牌，Livecell 页面拿不到它），
-//! 外壳在这里静态渲染：准入与侧栏导航同一次裁决，没有 Livecell 连接，因此不带全局搜索、通知中心与断线提示。
+//! 外壳在这里静态渲染：准入与侧栏导航同一次裁决，没有 Livecell 连接，因此不带全局搜索、通知中心与断线提示；
+//! host 交来的 `head` 加载主题脚本、runtime 与 Alpine，账户菜单、侧栏折叠与配色切换照常可用。
 
 use super::page::{viewer_profile, Shell};
 use super::resource::tenant_admits;
 use super::{navigation, Shared};
 use kxed_livecell_sdui::{
-    Breadcrumb, ComponentFuture, Html, Language, RenderCtx, RenderOperation, ResolvedNavigation,
-    Viewer, ViewerProfile,
+    Breadcrumb, ComponentFuture, HeadTag, Html, Language, RenderCtx, RenderOperation,
+    ResolvedNavigation, Viewer, ViewerProfile,
 };
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -34,6 +35,7 @@ pub(crate) struct PanelFrame {
     navigation: ResolvedNavigation,
     profile: ViewerProfile,
     return_to: String,
+    head: Arc<[HeadTag]>,
 }
 
 pub(super) fn framer(shared: Arc<Shared>) -> PanelFramer {
@@ -57,12 +59,22 @@ pub(super) fn framer(shared: Arc<Shared>) -> PanelFramer {
                 navigation,
                 profile,
                 return_to: visit.return_to,
+                head: Arc::from([]),
             }))
         })
     })
 }
 
 impl PanelFrame {
+    pub(crate) fn with_head(mut self, head: Arc<[HeadTag]>) -> Self {
+        self.head = head;
+        self
+    }
+
+    pub(crate) fn head(&self) -> &[HeadTag] {
+        &self.head
+    }
+
     /// 面包屑是所属列表加本页标题，标题同时是页头。
     pub(crate) fn render(&self, language: &Language, heading: &str, content: Html) -> Html {
         let state = Value::Null;

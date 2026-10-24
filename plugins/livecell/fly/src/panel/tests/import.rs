@@ -5,7 +5,7 @@ use crate::panel::Panel;
 use crate::resource::transfer::{self, TransferRequest, TransferRoute};
 use crate::{ImportAction, ResourceAccess, ResourceAction, ResourceContract, ResourceError};
 use kxed_livecell_sdui::{
-    cell_text, Language, LivecellRuntime, MemoryRecords, RecordPage, RecordSource, Schema,
+    cell_text, Language, Layout, LivecellRuntime, MemoryRecords, RecordPage, RecordSource, Schema,
     TableQuery, TextInput, Viewer,
 };
 use serde_json::{json, Value};
@@ -136,6 +136,44 @@ async fn the_import_page_and_its_result_sit_in_the_panel_shell() {
     assert_eq!(rejected.status, 422);
     assert_in_shell(&rejected.document);
     assert_in_shell(&route.import_too_large(request()).await.document);
+}
+
+/// host 交来的 Layout head：脚本按主题脚本、Morph、runtime、Alpine 的顺序外链到 endpoint 下，样式仍然内联，不另外链样式表。
+#[tokio::test]
+async fn the_shell_loads_the_layout_scripts_in_order() {
+    let head = Layout::new().with_endpoint("/live").head_tags();
+    let route = route(&Rows::default(), true).with_head(head);
+    let page = match route.import_page(request()).await {
+        Ok(page) => page,
+        Err(failure) => panic!("import page failed with {}", failure.status),
+    };
+    let at = |file: &str| {
+        let pattern = format!("/{file}\"");
+        let index = page
+            .find(&pattern)
+            .unwrap_or_else(|| panic!("{file}: {page}"));
+        assert!(
+            page[..index]
+                .rfind("<script")
+                .is_some_and(|start| page[start..index].contains("src=\"/live/assets/")),
+            "{file}: {page}"
+        );
+        index
+    };
+    let order = [
+        at("theme.js"),
+        at("alpine-morph.min.js"),
+        at("runtime.js"),
+        at("alpine-csp.min.js"),
+    ];
+    assert!(order.windows(2).all(|pair| pair[0] < pair[1]), "{order:?}");
+    assert!(!page.contains("rel=\"stylesheet\""), "{page}");
+    assert_in_shell(&route.import_too_large(request()).await.document);
+    assert!(route
+        .import_too_large(request())
+        .await
+        .document
+        .contains("runtime.js"));
 }
 
 #[tokio::test]

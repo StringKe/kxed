@@ -87,6 +87,25 @@ describe('fly-tenant order export and import', () => {
     }
   })
 
+  test('the import page shell loads its scripts: the theme preference applies and the account menu opens', async () => {
+    const { page, close } = await signIn('alice')
+    try {
+      await page.evaluate(() => localStorage.setItem('kxed-theme', 'dark'))
+      await page.goto(`${BASE}/t/acme/orders/import`)
+      await page.getByRole('heading', { name: 'Import Orders' }).waitFor()
+      assert.ok((await page.evaluate(() => document.scripts.length)) > 0, 'the shell loads the Livecell scripts')
+      assert.equal(await page.evaluate(() => document.documentElement.dataset.kxedTheme), 'dark')
+      const signOut = page.getByRole('menuitem', { name: 'Sign out', exact: true })
+      assert.equal(await signOut.isVisible(), false)
+      await page.locator('.kxed-user-menu button[aria-haspopup]').first().click()
+      await signOut.waitFor({ state: 'visible' })
+      assert.ok((await signOut.boundingBox()).height > 0)
+    } finally {
+      await page.evaluate(() => localStorage.removeItem('kxed-theme'))
+      await close()
+    }
+  })
+
   test('a file over the row limit is rejected as a whole', async () => {
     const { page, close } = await signIn('alice')
     try {

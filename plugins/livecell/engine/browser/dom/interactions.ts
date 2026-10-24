@@ -107,6 +107,8 @@ export class KxedInteractions {
     if (link && this.canNavigate(link, event as MouseEvent)) {
       const url = new URL(link.href)
       if (url.origin !== window.location.origin || url.hash) return
+      // 没有 page root 的宿主页面（例如 Fly 导入页）没有页面连接，链接交给浏览器整页跳转。
+      if (!document.querySelector('[data-livecell-page]')) return
       event.preventDefault()
       if (link.closest<HTMLElement>('[data-livecell-page]')?.dataset.kxedBusy === 'true') return
       void this.host.navigate(url.pathname + url.search).catch(() => {})

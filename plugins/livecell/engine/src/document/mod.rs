@@ -49,6 +49,18 @@ impl HeadTag {
         }
     }
 
+    /// 单独渲染一个 head 元素，供没有页面连接、不经 `Document` 输出的宿主页面使用。
+    pub fn to_html(&self) -> Result<String, DocumentError> {
+        let attributes = match self {
+            Self::Meta(attributes) | Self::Link(attributes) => attributes,
+            Self::Script { attributes, .. } | Self::Style { attributes, .. } => attributes,
+        };
+        validate_attributes(attributes)?;
+        let mut output = String::new();
+        self.write(&mut output);
+        Ok(output)
+    }
+
     fn write(&self, output: &mut String) {
         match self {
             Self::Meta(attributes) => write_void_tag(output, "meta", attributes),

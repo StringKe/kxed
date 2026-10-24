@@ -1,6 +1,6 @@
 //! 导入失败行按字段标签说明原因，每个字段只给第一条不通过的规则：整数错误不再与范围错误并列。
 
-use crate::resource::transfer::{PanelGate, ResourceTransfer, Transfer, TransferRequest};
+use crate::resource::transfer::{PanelGate, ResourceTransfer, TransferRequest, TransferRoute};
 use crate::{ResourceAccess, ResourceContract, ResourceError, ResourceRoutes};
 use kxed_livecell_sdui::{Language, Rule, Schema, TextInput, Viewer};
 use serde_json::Value;
@@ -59,11 +59,12 @@ async fn a_failed_import_row_names_the_field_label_and_its_first_failed_rule() {
     let lines = Lines::default();
     let gate: PanelGate = Arc::new(|_, _, _| Box::pin(async { Ok(true) }));
     let source = lines.clone();
-    let transfer = ResourceTransfer::new(
+    let handler = ResourceTransfer::new(
         Arc::new(move || source.clone()),
         ResourceRoutes::new("/lines"),
         gate,
     );
+    let transfer = TransferRoute::new("/lines".to_owned(), false, true, Arc::new(handler));
     let request = TransferRequest {
         viewer: Viewer::anonymous(),
         params: BTreeMap::new(),

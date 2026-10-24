@@ -11,8 +11,8 @@ use kxed_livecell_sdui::elements::{
     HtmlMeta, HtmlP, HtmlStyle, HtmlTitle, HtmlUl, ToHtml,
 };
 use kxed_livecell_sdui::{
-    AssetDescriptor, AssetDescriptorSource, AssetSource, Assets, Color, Html, Language, Link,
-    ResultStatus, ResultView, Schema, Style, STYLE_CSS,
+    AssetDescriptor, AssetDescriptorSource, AssetSource, Assets, Color, HeadTag, Html, Language,
+    Link, ResultStatus, ResultView, Schema, Style, STYLE_CSS,
 };
 
 /// 一个出口：主操作在前，其余是 default 按钮。
@@ -42,7 +42,8 @@ pub(super) fn page(
     }
 }
 
-/// Panel 外壳里的页面：没有 Livecell 页面连接，不加载 runtime，样式全部内联（页面 CSP 放行内联样式）。
+/// Panel 外壳里的页面：没有 Livecell 页面连接，样式全部内联（页面 CSP 放行内联样式）；脚本按 host 交来的 head 元素同源外链，
+/// 主题脚本先于 runtime 与 Alpine，外壳的账户菜单、侧栏与配色切换才能工作。
 fn framed(language: &Language, title: &str, frame: &PanelFrame, blocks: Vec<Html>) -> String {
     let content = HtmlDiv::new()
         .class("kxed-fly-transfer")
@@ -61,6 +62,11 @@ fn framed(language: &Language, title: &str, frame: &PanelFrame, blocks: Vec<Html
         .child(HtmlStyle::new().child(Html::dangerously_from_raw(STYLE_CSS)));
     for css in inline_styles(&assets) {
         head = head.child(HtmlStyle::new().child(Html::dangerously_from_raw(css)));
+    }
+    for tag in frame.head() {
+        if let (HeadTag::Script { .. }, Ok(script)) = (tag, tag.to_html()) {
+            head = head.child(Html::dangerously_from_raw(script));
+        }
     }
     let html = HtmlHtml::new()
         .attr("lang", language.locale().to_string())

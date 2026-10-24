@@ -2,17 +2,18 @@
 
 use super::support::Notes;
 use crate::resource::transfer::sheet::MAX_IMPORT_BYTES;
-use crate::resource::transfer::{PanelGate, ResourceTransfer, Transfer, TransferRequest};
+use crate::resource::transfer::{PanelGate, ResourceTransfer, TransferRequest, TransferRoute};
 use crate::{ResourceAccess, ResourceContract, ResourceOperation};
 use futures_util::StreamExt;
 use kxed_livecell_sdui::{Language, Viewer};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-fn transfer(notes: &Notes, panel_allows: bool) -> ResourceTransfer<Notes> {
+fn transfer(notes: &Notes, panel_allows: bool) -> TransferRoute {
     let notes = notes.clone();
     let gate: PanelGate = Arc::new(move |_, _, _| Box::pin(async move { Ok(panel_allows) }));
-    ResourceTransfer::new(Arc::new(move || notes.clone()), Notes::routes(), gate)
+    let handler = ResourceTransfer::new(Arc::new(move || notes.clone()), Notes::routes(), gate);
+    TransferRoute::new("/notes".to_owned(), true, true, Arc::new(handler))
 }
 
 fn request(query: Option<&str>) -> TransferRequest {

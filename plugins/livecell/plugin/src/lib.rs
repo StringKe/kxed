@@ -219,7 +219,7 @@ impl Plugin for LivecellPlugin {
             .map_err(i18n_setup_error)?;
         // 资产覆盖与前缀必须在 build 期落地：start 期 layout 会被 clone 进
         // LivecellForward 与 http::router，晚一步两者都拿不到。
-        assets::install(&mut self.layout, section.assets())?;
+        assets::install_with_head(ctx, &mut self.layout, &self.endpoint, section.assets())?;
         let mesh = installed_mesh(&ctx.app_state());
         guard_mesh_topology(&ctx.app_state(), mesh.as_ref())?;
         cluster::forward_mode(&section, &ctx.app_state())

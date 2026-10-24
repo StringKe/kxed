@@ -29,6 +29,8 @@ pub use call_failure::into_resource_error;
 pub use config::FlyAccountConfig;
 #[cfg(feature = "fly-seaorm")]
 pub use database::FlyDatabaseAccountPlugin;
+#[cfg(feature = "fly-seaorm")]
+pub(crate) use export::LayoutHead;
 pub use resources::FlyAccountResourceError;
 #[cfg(feature = "fly-seaorm")]
 pub use seaorm::FlyPanels;

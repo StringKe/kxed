@@ -157,6 +157,13 @@ test('navigation interception leaves modified and external links to the browser'
   link.target = ''
   new KxedInteractions({ navigate: (url) => (navigations.push(url), Promise.resolve()) }).start()
 
+  // 没有 page root 的宿主页面（Fly 导入页）没有页面连接，链接交给浏览器整页跳转。
+  const detached = clickEvent(link)
+  listeners.get('click')(detached)
+  assert.equal(detached.prevented, 0)
+  assert.deepEqual(navigations, [])
+
+  document.pageRoot = page
   const ordinary = clickEvent(link)
   listeners.get('click')(ordinary)
   assert.equal(ordinary.prevented, 1)
@@ -300,7 +307,11 @@ function installInteractionGlobals(listeners, errors, timers = { setTimeout, cle
       this.detail = options.detail
     }
   }
-  globalThis.document = { addEventListener: (name, handler) => listeners.set(name, handler) }
+  globalThis.document = {
+    pageRoot: null,
+    addEventListener: (name, handler) => listeners.set(name, handler),
+    querySelector: (selector) => (selector === '[data-livecell-page]' ? globalThis.document.pageRoot : null),
+  }
   globalThis.window = {
     location: { href: 'http://example.test/a', origin: 'http://example.test' },
     dispatchEvent(event) {

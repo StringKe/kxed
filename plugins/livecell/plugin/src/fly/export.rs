@@ -36,10 +36,16 @@ pub(super) fn collect<T>(
         .get::<LivecellRuntime>()
         .ok_or("Fly export and import need LivecellPlugin registered before FlyAccountPlugin")?;
     let csp = crate::hardening::csp_layer(&*context.config::<crate::LivecellConfig>()?)?;
+    let head = context
+        .app_state()
+        .get::<LayoutHead>()
+        .ok_or("Fly export and import need LivecellPlugin registered before FlyAccountPlugin")?
+        .0
+        .clone();
     let router = routes
         .into_iter()
         .fold(Router::new(), |router, route| {
-            mount(router, route, runtime.clone())
+            mount(router, route.with_head(head.clone()), runtime.clone())
         })
         .layer(csp);
     *slot
@@ -49,6 +55,9 @@ pub(super) fn collect<T>(
 }
 
 pub(super) type TransferSlot = Arc<Mutex<Option<Router>>>;
+
+/// `LivecellPlugin` 在 build 期按生效的 Layout（endpoint、本地覆盖与资产前缀）算出的 head 元素，导入页外壳据此加载脚本。
+pub(crate) struct LayoutHead(pub(crate) Vec<kxed_livecell::HeadTag>);
 
 type Params = Option<Path<BTreeMap<String, String>>>;
 

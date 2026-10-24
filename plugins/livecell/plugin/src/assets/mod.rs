@@ -2,6 +2,7 @@ use super::config::AssetConfig;
 use super::{Layout, LivecellRuntime, STYLE_CSS};
 use axum::http::{header, HeaderValue, StatusCode};
 use axum::response::IntoResponse;
+use kxed_core::plugin::{PluginBuild, PluginResult};
 
 /// 资产交付的三层解析，优先级是 local path > binary：先用本地目录覆盖，再按覆盖后
 /// 的内容导出，最后把引用前缀交给 Layout。三步都在 build 期完成一次，页面里的 hash
@@ -33,6 +34,30 @@ pub(super) fn install(layout: &mut Layout, settings: &AssetConfig) -> Result<(),
         *layout = std::mem::take(layout).with_asset_base_url(base_url);
     }
     Ok(())
+}
+
+/// `install` 之后按生效的 Layout（endpoint、本地覆盖与资产前缀）发布 head 元素，Fly 导入页外壳据此加载脚本。
+#[cfg(feature = "fly-seaorm")]
+pub(super) fn install_with_head(
+    ctx: &mut PluginBuild,
+    layout: &mut Layout,
+    endpoint: &str,
+    settings: &AssetConfig,
+) -> PluginResult {
+    install(layout, settings)?;
+    let head = layout.clone().with_endpoint(endpoint).head_tags();
+    ctx.provide(crate::fly::LayoutHead(head))?;
+    Ok(())
+}
+
+#[cfg(not(feature = "fly-seaorm"))]
+pub(super) fn install_with_head(
+    _: &mut PluginBuild,
+    layout: &mut Layout,
+    _: &str,
+    settings: &AssetConfig,
+) -> PluginResult {
+    Ok(install(layout, settings)?)
 }
 
 /// 只看配置就能判定的部分：两个目录存在且是目录。文件内容与写权限要真正读写才知道，留在 `install`。

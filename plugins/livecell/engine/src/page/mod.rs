@@ -132,6 +132,17 @@ impl Layout {
         self
     }
 
+    /// Layout 自己的样式与脚本 head 元素，URL 按 endpoint、本地覆盖与资产前缀算出，与 `document` 里的同一份。
+    /// 没有页面连接的宿主页面（例如 Fly 导入页）据此加载主题脚本、runtime 与 Alpine，只让外壳的 Alpine 组件可用。
+    pub fn head_tags(&self) -> Vec<HeadTag> {
+        let exported = self.assets.source_keys();
+        self.assets.head_tags_with_base(&crate::asset::HeadUrls {
+            endpoint: &self.endpoint,
+            base_url: self.asset_base_url.as_deref(),
+            exported: &exported,
+        })
+    }
+
     pub fn document(&self, title: impl Into<String>, mounted: &MountedPage) -> Document {
         let mut main = Slot::new("main", "main", mounted.html.clone())
             .attribute("data-livecell-page", &mounted.page)

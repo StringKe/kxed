@@ -74,6 +74,8 @@ kxed host 拥有 listener、request pipeline、身份、连接准入、Presence 
 
 Alpine CSP 构建在模块求值那一刻把 `window` 上全部属性记成禁止访问的全局量，所以 runtime 在 `alpine:init` 时才注册 `$kxed`、`$get`、`$set`、`$theme` 四个 magic 与内置 `Alpine.data` 组件、赋值 `window.$kxed`，页面有 page root 时再启动 transport。第三方 before_alpine 脚本顶层不能读 `window.$kxed`，注册组件写成 `document.addEventListener('alpine:init', () => Alpine.data('acmeX', (args) => ({...})))`；application 脚本可以直接用 `window.$kxed`。不要把对象挂到 `window` 上再在表达式里引用；runtime 在 Alpine 之后执行时抛 `Livecell runtime must load before Alpine`。
 
+没有 page root 的宿主页面（例如 Fly 导入页）用 `Layout::head_tags()` 取同一组 head 元素：URL 按 endpoint、本地覆盖与资产前缀算出，脚本顺序同上，`HeadTag::to_html` 逐个渲染。这样的页面只用到主题、magic 与内置 Alpine 组件，不启动 transport；文档里没有 page root 时 runtime 不拦截 `data-livecell-navigate` 链接，由浏览器整页跳转。
+
 browser toolchain 统一使用 `vp run bundle`、`vp test` 和 `vp check`。bundle task 对 browser source、配置、lockfile、`runtime.js` 和 source map 做 Vite Task 缓存；一次 `vp pack` 只产生页面 IIFE，不生成也不发布类型声明；`vp test` 使用 Vite+ 内置 Vitest；`vp check` 执行 Oxfmt 和 Oxlint，Oxfmt 使用 `printWidth = 320`。`vite.config.ts` 的 pack 段固定 `dts: false`、`clean: false`、`hash: false`，不设 `globalName`，`outDir` 是与 vendor IIFE 和主题 CSS 共用的 `assets/`；类型检查用该目录唯一的 `tsconfig.json` 执行 `tsc --noEmit`，不产出任何 `.d.ts`。
 
 浏览器公开 API 统一为 `window.$kxed`，在 `alpine:init` 时同时注册 Alpine magic `$kxed`、`$get`、`$set` 与 `$theme`。`$get(path)` 与 `$set(path, value)` 读写 field store 且不发请求，`$set` 写勾选框、开关与布尔单选（`data-livecell-value="boolean"`）时与服务端 `is_truthy` 用同一套真值集合。

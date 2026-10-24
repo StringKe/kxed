@@ -4,7 +4,7 @@
 use super::document::{self, Exit};
 use super::export::{self, CsvDownload};
 use super::import;
-use super::{Transfer, TransferFailure, TransferRequest};
+use super::{Head, Transfer, TransferFailure, TransferRequest};
 use crate::panel::{FrameVisit, PanelFrame, PanelFramer};
 use crate::resource::access::authorize;
 use crate::resource::actions::transfer::{EXPORT, IMPORT};
@@ -160,12 +160,14 @@ impl<R: ResourceContract> Transfer for ResourceTransfer<R> {
     fn import_page(
         &self,
         request: TransferRequest,
+        head: Head,
     ) -> ComponentFuture<'_, Result<String, TransferFailure>> {
         Box::pin(async move {
             let (_, routes, frame) = self
                 .enter(&request, ResourceOperation::Create, IMPORT)
                 .await
                 .map_err(|error| Self::failure(&request, *error))?;
+            let frame = frame.map(|frame| frame.with_head(head));
             Ok(import::form::<R>(&import::Page {
                 routes: &routes,
                 request: &request,
@@ -177,6 +179,7 @@ impl<R: ResourceContract> Transfer for ResourceTransfer<R> {
     fn import(
         &self,
         request: TransferRequest,
+        head: Head,
         bytes: Vec<u8>,
     ) -> ComponentFuture<'_, Result<String, TransferFailure>> {
         Box::pin(async move {
@@ -184,6 +187,7 @@ impl<R: ResourceContract> Transfer for ResourceTransfer<R> {
                 .enter(&request, ResourceOperation::Create, IMPORT)
                 .await
                 .map_err(|error| Self::failure(&request, *error))?;
+            let frame = frame.map(|frame| frame.with_head(head));
             let page = import::Page {
                 routes: &routes,
                 request: &request,
@@ -193,7 +197,11 @@ impl<R: ResourceContract> Transfer for ResourceTransfer<R> {
         })
     }
 
-    fn import_too_large(&self, request: TransferRequest) -> ComponentFuture<'_, TransferFailure> {
+    fn import_too_large(
+        &self,
+        request: TransferRequest,
+        head: Head,
+    ) -> ComponentFuture<'_, TransferFailure> {
         Box::pin(async move {
             match self
                 .enter(&request, ResourceOperation::Create, IMPORT)
@@ -202,7 +210,7 @@ impl<R: ResourceContract> Transfer for ResourceTransfer<R> {
                 Ok((_, routes, frame)) => import::too_large(&import::Page {
                     routes: &routes,
                     request: &request,
-                    frame: frame.as_ref(),
+                    frame: frame.map(|frame| frame.with_head(head)).as_ref(),
                 }),
                 Err(error) => Self::failure(&request, *error),
             }
