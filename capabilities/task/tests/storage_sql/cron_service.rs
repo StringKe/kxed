@@ -1,12 +1,15 @@
 use super::service_support::{
-    settings, settled, until, until_async, Host, Probe, EVENT_LIMIT, UNTESTED_LEASE,
+    settings, settled, until, until_async, Host, Probe, ProbeState, EVENT_LIMIT, STORAGE_SETTLE,
+    UNTESTED_LEASE,
 };
 use super::support::{DatabaseFixture, UNTESTED_DEADLINE};
 use chrono::{Datelike, Timelike};
+use kxed_core::AppCtxAccess as _;
 use kxed_task::storage::{CronStore, TaskStore, TaskStoreError};
 use kxed_task::{
-    CronCancelOutcome, CronHandle, CronOccurrence, CronOccurrenceCursor, CronReadError,
-    CronSchedule, NormalTask, RetryPolicy, TaskCtx, TaskMode, TaskOrigin, TaskOutcome, TaskSpec,
+    CronCancelOutcome, CronControlError, CronHandle, CronOccurrence, CronOccurrenceCursor,
+    CronReadError, CronSchedule, CronScheduleError, NormalTask, RetryPolicy, TaskCtx, TaskMode,
+    TaskOrigin, TaskOutcome, TaskService, TaskSpec,
 };
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::Ordering;
@@ -36,6 +39,49 @@ pub(super) async fn future_once_in(fixture: &DatabaseFixture, seconds: i64) -> C
     .unwrap()
 }
 
+/// 控制期限同样约束计划写入，慢库上合同内会出现 `CronCommitUnknown`；同一表达式与载荷重发收敛到同一个计划。
+pub(super) async fn schedule_idempotently<T: TaskSpec + Clone>(
+    service: &TaskService,
+    schedule: CronSchedule,
+    task: T,
+) -> CronHandle<T> {
+    let schedule = async {
+        loop {
+            match service.schedule_cron(schedule.clone(), task.clone()).await {
+                Ok(handle) => return handle,
+                Err(CronScheduleError::Storage(
+                    TaskStoreError::CronCommitUnknown(_) | TaskStoreError::Overloaded,
+                )) => {}
+                Err(error) => panic!("{error:?}"),
+            }
+        }
+    };
+    tokio::time::timeout(STORAGE_SETTLE, schedule)
+        .await
+        .unwrap()
+}
+
+/// 取消幂等：结果未知时重发，直到存储确认；只用于不断言取消结局的收尾。
+pub(super) async fn cancel_idempotently<T: TaskSpec>(handle: &CronHandle<T>) {
+    let cancel = async {
+        loop {
+            match handle.cancel().await {
+                Ok(_) => return,
+                Err(
+                    CronControlError::Unavailable
+                    | CronControlError::Storage(
+                        TaskStoreError::CronCommitUnknown(_)
+                        | TaskStoreError::Overloaded
+                        | TaskStoreError::Unavailable,
+                    ),
+                ) => tokio::time::sleep(Duration::from_millis(10)).await,
+                Err(error) => panic!("{error:?}"),
+            }
+        }
+    };
+    tokio::time::timeout(STORAGE_SETTLE, cancel).await.unwrap()
+}
+
 pub(super) async fn wait_occurrences<T: TaskSpec>(
     handle: &CronHandle<T>,
     count: usize,
@@ -63,17 +109,15 @@ async fn restarted_service_recovers_missed_occurrences_with_bounded_catch_up() {
     let mut disabled = settings();
     disabled.scheduling_enabled = false;
     let original = Host::with_settings(Arc::new(fixture.store.clone()), 1, disabled).await;
-    let handle = original
-        .service
-        .schedule_cron(
-            every_second().with_misfire(kxed_task::CronMisfire::CatchUp),
-            Probe {
-                wait: false,
-                failures: 0,
-            },
-        )
-        .await
-        .unwrap();
+    let handle = schedule_idempotently(
+        &original.service,
+        every_second().with_misfire(kxed_task::CronMisfire::CatchUp),
+        Probe {
+            wait: false,
+            failures: 0,
+        },
+    )
+    .await;
     let first = fixture
         .store
         .get_cron(handle.id())
@@ -95,7 +139,7 @@ async fn restarted_service_recovers_missed_occurrences_with_bounded_catch_up() {
         .await
         .unwrap();
     let records = wait_occurrences(&recovered, 3).await;
-    recovered.cancel().await.unwrap();
+    cancel_idempotently(&recovered).await;
     assert_eq!(
         records
             .iter()
@@ -203,9 +247,10 @@ async fn cross_instance_cancel_preserves_accepted_work_and_old_handles_cannot_ca
     right.service.shutdown().await.unwrap();
 }
 
-/// Cron occurrence 的重试只取声明，计划本身不带选项。
+/// Cron occurrence 的重试只取声明，计划本身不带选项。第一次执行失败、之后成功，按执行次数而不是 attempt 编号判定：
+/// 慢库上租约可能在 handler 开始前到期，接管会用掉一个 attempt 编号，3 次上限给这种情况留出一次余量。
 #[derive(Clone, Serialize, Deserialize)]
-struct RetriedProbe(Probe);
+struct RetriedProbe;
 
 impl TaskSpec for RetriedProbe {
     type Output = (u32, u32);
@@ -215,12 +260,24 @@ impl TaskSpec for RetriedProbe {
     const MODE: TaskMode = TaskMode::Normal;
     const MAX_ENCODED_INPUT_BYTES: usize = 64;
     const MAX_ENCODED_RESULT_BYTES: usize = 128;
-    const RETRY: RetryPolicy = RetryPolicy::fixed(2, Duration::from_millis(30)).idempotent();
+    const RETRY: RetryPolicy = RetryPolicy::fixed(3, Duration::from_millis(30)).idempotent();
 }
 
 impl NormalTask for RetriedProbe {
     async fn run(self, ctx: &TaskCtx) -> Result<(u32, u32), String> {
-        self.0.run(ctx).await
+        let state = ctx
+            .app()
+            .state::<ProbeState>()
+            .expect("execution host state");
+        let executions = {
+            let mut attempts = state.attempts.lock().unwrap();
+            attempts.push(ctx.attempt());
+            attempts.len()
+        };
+        if executions == 1 {
+            return Err("the first execution fails".to_owned());
+        }
+        Ok((state.host, ctx.attempt()))
     }
 }
 
@@ -230,24 +287,18 @@ async fn cron_retry_derives_its_idempotency_key_and_exhausted_schedules_remain_q
     let host = Host::new(Arc::new(fixture.store.clone()), 1).await;
     host.service.register_normal::<RetriedProbe>().unwrap();
     let expression = future_once(&fixture).await;
-    let probe = || {
-        RetriedProbe(Probe {
-            wait: false,
-            failures: 1,
-        })
-    };
-    let schedule = host
-        .service
-        .schedule_cron(expression.clone(), probe())
-        .await
-        .unwrap();
+    let schedule = schedule_idempotently(&host.service, expression.clone(), RetriedProbe).await;
     let occurrences = wait_occurrences(&schedule, 1).await;
     let result = tokio::time::timeout(EVENT_LIMIT, settled(occurrences[0].handle()))
         .await
         .unwrap()
         .unwrap();
-    assert_eq!(result.as_ref(), &TaskOutcome::Succeeded((1, 1)));
-    assert_eq!(*host.state.attempts.lock().unwrap(), vec![0, 1]);
+    let attempts = host.state.attempts.lock().unwrap().clone();
+    let [failed, succeeded] = attempts[..] else {
+        panic!("one failed and one successful execution, got attempts {attempts:?}")
+    };
+    assert!(failed < succeeded, "{attempts:?}");
+    assert_eq!(result.as_ref(), &TaskOutcome::Succeeded((1, succeeded)));
     let stored = fixture
         .store
         .get_cron(schedule.id())
@@ -256,11 +307,7 @@ async fn cron_retry_derives_its_idempotency_key_and_exhausted_schedules_remain_q
         .unwrap();
     assert_eq!(stored.next_due_unix_ms, None);
     assert!(!stored.cancelled);
-    let repeated = host
-        .service
-        .schedule_cron(expression, probe())
-        .await
-        .unwrap();
+    let repeated = schedule_idempotently(&host.service, expression, RetriedProbe).await;
     assert_eq!(repeated.id(), schedule.id());
     assert_eq!(
         fixture

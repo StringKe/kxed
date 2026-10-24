@@ -1,4 +1,6 @@
-use super::cron_service::{every_second, future_once, wait_occurrences};
+use super::cron_service::{
+    cancel_idempotently, every_second, future_once, schedule_idempotently, wait_occurrences,
+};
 use super::service_support::{settings, until_async, Host, Probe, UNTESTED_LEASE};
 use super::support::{DatabaseFixture, UNTESTED_DEADLINE};
 use kxed_task::storage::{CronStore, TaskStoreError};
@@ -45,12 +47,7 @@ async fn paused(fixture: &DatabaseFixture) -> Host {
 async fn a_latest_misfire_fires_only_the_newest_missed_occurrence() {
     let fixture = DatabaseFixture::new().await;
     let original = paused(&fixture).await;
-    let schedule = every_second();
-    let handle = original
-        .service
-        .schedule_cron(schedule, probe(false))
-        .await
-        .unwrap();
+    let handle = schedule_idempotently(&original.service, every_second(), probe(false)).await;
     let first = cursor(&fixture, handle.id()).await.unwrap();
     original.service.shutdown().await.unwrap();
     until_async(async || fixture.store.clock_unix_ms().await.unwrap() >= first + 2_100).await;
@@ -61,7 +58,7 @@ async fn a_latest_misfire_fires_only_the_newest_missed_occurrence() {
         .await
         .unwrap();
     let records = wait_occurrences(&recovered, 1).await;
-    recovered.cancel().await.unwrap();
+    cancel_idempotently(&recovered).await;
     let earliest = records[0].occurrence_id().scheduled_unix_ms();
     assert!(
         earliest >= first + 2_000,
@@ -77,16 +74,10 @@ async fn a_skip_misfire_drops_an_occurrence_later_than_the_grace() {
     let fixture = DatabaseFixture::new().await;
     let original = paused(&fixture).await;
     let once = future_once(&fixture).await;
-    let skipping = original
-        .service
-        .schedule_cron(once.clone().with_misfire(CronMisfire::Skip), probe(false))
-        .await
-        .unwrap();
-    let catching_up = original
-        .service
-        .schedule_cron(once.with_misfire(CronMisfire::CatchUp), probe(false))
-        .await
-        .unwrap();
+    let skip = once.clone().with_misfire(CronMisfire::Skip);
+    let skipping = schedule_idempotently(&original.service, skip, probe(false)).await;
+    let catch_up = once.with_misfire(CronMisfire::CatchUp);
+    let catching_up = schedule_idempotently(&original.service, catch_up, probe(false)).await;
     assert_ne!(skipping.id(), catching_up.id());
     let due = cursor(&fixture, skipping.id()).await.unwrap();
     original.service.shutdown().await.unwrap();
