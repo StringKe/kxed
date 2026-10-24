@@ -45,7 +45,7 @@ async fn fault_recovery(signal: &str) {
     } else {
         first.signal(signal);
     }
-    let second = Worker::start(&fixture, directory.path(), 2).await;
+    let second = Worker::start_survivor(&fixture, directory.path(), 2).await;
     let outcome = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, settled(&task))
         .await
         .unwrap()

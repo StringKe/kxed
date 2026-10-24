@@ -89,7 +89,7 @@ async fn sigkill_owner_resumes_from_the_last_checkpoint_in_another_process() {
     .unwrap();
     first.signal("-KILL");
     let killed = first.log();
-    let second = Worker::start(&fixture, directory.path(), 2).await;
+    let second = Worker::start_survivor(&fixture, directory.path(), 2).await;
     let outcome = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, settled(&task))
         .await
         .unwrap()
