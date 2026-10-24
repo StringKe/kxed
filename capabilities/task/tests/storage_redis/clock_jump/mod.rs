@@ -7,6 +7,8 @@ use kxed_task::{ResultReadError, TaskLookupError, TaskOutcome, TaskStatusError};
 use std::sync::Arc;
 use std::time::Duration;
 
+mod misfire;
+
 const RESULT_TTL: Duration = Duration::from_secs(300);
 /// 与持久 dispatcher 的回收参数一致：宽限期等于 `result_ttl`。
 const PRUNE_LIMIT: usize = 64;
