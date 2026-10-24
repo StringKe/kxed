@@ -731,7 +731,7 @@ fn sealed_phone(ctx: &AppCtx, phone: &str) -> Result<Encrypted<String>, AppErr> 
 - 加密只用当前 `app.key`，解密也认 `app.previous_keys` 里的旧 key。没有一把 key 解得开、内容被改或 `purpose` 不对时 `open` 返回 `CryptoError::Invalid`，`?` 成 `AppErr` 是 400 `decrypt_failed`，不 panic；库里的值解不开通常是删早了旧 key。
 - 字段要写 `#[sea_orm(column_type = "Text")]`；可空列写 `Option<Encrypted<T>>`。密文不能用于等值查询、排序或唯一索引，同一明文每次加密结果都不同。
 
-轮换 `app.key` 时，新 key 写进 `app.key`、旧 key 移进 `app.previous_keys` 并滚动重启全部进程之后，对每个加密列运行一次破坏性命令 `./app db rekey <entity> <column>`（`<entity>` 是表名）。它按 `--key` 指定的主键列（缺省 `id`，支持整数、UUID 与字符串主键）每页 500 行游标分页，只有旧 key 解得开的值按当前 key 重新加密，以库里仍是读到的那份密文为条件写回，输出 `rekeyed` 与 `unreadable`；重跑不再改写。每个加密列都输出 `unreadable 0` 之后再从 `app.previous_keys` 删掉旧 key。`#[audit(history)]` 的变更历史不记加密列的值，只记列名，所以 `db rekey` 不处理 `kxed_audit_log`；加密列经类型别名声明时宏认不出，要写 `#[audit(redact)]`。
+轮换 `app.key` 时，新 key 写进 `app.key`、旧 key 移进 `app.previous_keys` 并滚动重启全部进程之后，对每个加密列运行一次破坏性命令 `./app db rekey <entity> <column>`（`<entity>` 是表名）。它按 `--key` 指定的主键列（缺省 `id`，支持整数、UUID 与字符串主键）每页 500 行游标分页，只有旧 key 解得开的值按当前 key 重新加密，以库里仍是读到的那份密文为条件写回，输出 `rekeyed` 与 `unreadable`；重跑不再改写。每个加密列都输出 `unreadable 0` 之后再从 `app.previous_keys` 删掉旧 key。`#[audit(history)]` 的变更历史不记加密列的值，只记列名（经类型别名声明的加密列也一样），所以 `db rekey` 不处理 `kxed_audit_log`。
 
 ## 附件列
 

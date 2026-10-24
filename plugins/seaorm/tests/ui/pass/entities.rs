@@ -107,7 +107,8 @@ mod entry {
     pub enum Relation {}
 }
 
-/// `#[tenant]` 写在上面时 `#[audit(history)]` 被它取走一起展开，字段上的 `#[audit(redact)]` 不留给 `DeriveEntityModel`。
+/// `#[tenant]` 写在上面时 `#[audit(history)]` 被它取走一起展开，字段上的 `#[audit(redact)]` 不留给 `DeriveEntityModel`；
+/// `#[sea_orm(ignore)]` 的字段没有 `Column` 变体，不参与加密列判断。
 mod ledger {
     use kxed_plugin_seaorm::sea_orm::{self, entity::prelude::*};
 
@@ -121,6 +122,8 @@ mod ledger {
         pub tenant_id: String,
         #[audit(redact)]
         pub account_number: String,
+        #[sea_orm(ignore)]
+        pub note: String,
     }
 
     #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]

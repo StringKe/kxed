@@ -3,6 +3,7 @@
 
 mod atomic;
 mod diff;
+mod encrypted;
 #[cfg(feature = "migration")]
 mod migration;
 mod read;
@@ -13,6 +14,7 @@ mod write;
 
 pub(crate) use atomic::{finish, recorded};
 pub use atomic::{save_recorded, update_recorded};
+pub use encrypted::{EncryptedProbe, IsEncrypted, NotEncrypted};
 #[cfg(feature = "migration")]
 pub use migration::history_migrations;
 pub use read::{history, history_in, AuditLogEntry, Recorded, TenantRecorded};

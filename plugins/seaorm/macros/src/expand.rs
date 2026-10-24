@@ -71,7 +71,7 @@ pub(crate) fn audit(
     let history = arguments.history.is_some();
     let (recorded, recorded_impl) = match history {
         true => {
-            let generated = history::tokens(&audit, &redacted.columns, tenant);
+            let generated = history::tokens(&audit, &redacted, tenant);
             (Some(generated.consts), Some(generated.items))
         }
         false => (None, None),

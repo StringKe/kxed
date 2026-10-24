@@ -108,7 +108,8 @@ fn business_columns<E: Audited>() -> impl Iterator<Item = E::Column> {
 }
 
 fn redacted<E: Audited>(column: E::Column) -> bool {
-    E::REDACTED
-        .iter()
-        .any(|hidden| hidden.as_str() == column.as_str())
+    E::is_encrypted(column)
+        || E::REDACTED
+            .iter()
+            .any(|hidden| hidden.as_str() == column.as_str())
 }

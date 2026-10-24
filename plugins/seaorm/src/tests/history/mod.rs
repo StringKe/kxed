@@ -56,6 +56,7 @@ mod plain {
     pub enum Relation {}
 }
 
+mod alias;
 mod tenant;
 
 use tenant::ledger;
@@ -71,11 +72,7 @@ fn history_declarations_reach_the_audited_impl() {
     assert_eq!(declared, [true, true, false]);
     assert!(matches!(
         <doc::Entity as Audited>::REDACTED,
-        [
-            doc::Column::Secret,
-            doc::Column::Phone,
-            doc::Column::BackupPhone
-        ]
+        [doc::Column::Secret]
     ));
     assert!(<plain::Entity as Audited>::REDACTED.is_empty());
     assert!(matches!(
@@ -288,6 +285,11 @@ mod sqlite {
     }
 
     #[tokio::test]
+    async fn history_aliased_encrypted_columns_record_only_their_names() {
+        alias::aliased_encrypted_columns_record_only_their_names(&memory().await).await;
+    }
+
+    #[tokio::test]
     async fn history_cross_tenant_update_leaves_no_line() {
         tenant::cross_tenant_update_leaves_no_line(&memory().await).await;
     }
@@ -331,6 +333,8 @@ async fn shared_database_history_contract() {
     deletes_record_the_row_before_it_goes(&db).await;
     create(&db).await;
     entities_without_history_write_no_lines(&db).await;
+    create(&db).await;
+    alias::aliased_encrypted_columns_record_only_their_names(&db).await;
     create(&db).await;
     tenant::cross_tenant_update_leaves_no_line(&db).await;
     create(&db).await;

@@ -84,8 +84,13 @@ pub trait Audited: EntityTrait {
     const COLUMNS: AuditColumns<Self::Column>;
     /// `#[audit(history)]`：update 与删除写 `kxed_audit_log`。
     const HISTORY: bool = false;
-    /// `#[audit(redact)]` 标记的列与 `Encrypted<T>`、`Option<Encrypted<T>>` 列，历史里只记列名。
+    /// `#[audit(redact)]` 标记的列，历史里只记列名。
     const REDACTED: &'static [Self::Column] = &[];
+    /// 字段类型是 `Encrypted<T>` 或 `Option<Encrypted<T>>` 的列（含经类型别名声明的），历史里同样只记列名。
+    #[doc(hidden)]
+    fn is_encrypted(_column: Self::Column) -> bool {
+        false
+    }
     /// 同时写了 `#[tenant]` 时的租户列，历史行据此记下所属租户。
     #[doc(hidden)]
     const TENANT_COLUMN: Option<Self::Column> = None;
@@ -102,8 +107,8 @@ inventory::collect!(AuditedEntity);
 #[doc(hidden)]
 pub mod __private {
     pub use super::history::{
-        recorded_save, save_recorded, update_recorded, write_log, LogLine, Recorded,
-        TenantRecorded, KIND_AUTH, KIND_ENTITY,
+        recorded_save, save_recorded, update_recorded, write_log, EncryptedProbe, IsEncrypted,
+        LogLine, NotEncrypted, Recorded, TenantRecorded, KIND_AUTH, KIND_ENTITY,
     };
     pub use crate::AsConnection;
     pub use inventory;
