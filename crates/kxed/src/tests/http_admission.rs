@@ -1,4 +1,4 @@
-use super::http_shutdown::{http_shutdown_runtime, read_until, serve_probe_http};
+use super::http_shutdown::{http_shutdown_runtime, read_until, serve_http_as, serve_probe_http};
 use super::*;
 
 static WS_PIPELINE_CALLS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
@@ -213,28 +213,56 @@ async fn operations_get(addr: SocketAddr, path: &str) -> String {
     read_until(&mut client, "\r\n\r\n").await
 }
 
-/// `/stat` 与 `/metrics` 共用 scrape 通道：运维快照占满它时再来的 `/stat` 被拒，
-/// 留给探针的名额仍在，`/readyz` 照常回答。
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn stat_requests_cannot_take_the_slots_reserved_for_probes() {
-    let runtime = http_shutdown_runtime().await;
+async fn serve_operations(runtime: &Arc<Runtime>) -> SocketAddr {
     let router = AxumRouter::new()
         .route("/stat", axum::routing::get(|| async { "stat" }))
+        .route("/inspect/requests", axum::routing::get(|| async { "[]" }))
         .route("/readyz", axum::routing::get(|| async { "ready" }));
-    let addr = serve_probe_http(&runtime, router).await;
+    serve_http_as(runtime, router, crate::runtime::HttpListener::Operations).await
+}
+
+/// 运维端口上探针以外的路径与 `/metrics` 共用 scrape 通道：运维快照占满它时再来的请求被拒，
+/// 留给探针的名额仍在，`/readyz` 照常回答。
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn operations_requests_cannot_take_the_slots_reserved_for_probes() {
+    let runtime = http_shutdown_runtime().await;
+    let addr = serve_operations(&runtime).await;
     let mut snapshots = Vec::new();
     while let Ok(snapshot) = runtime.try_admit_metrics_scrape() {
         snapshots.push(snapshot);
     }
     assert!(snapshots.len() < HTTP_OPERATIONS_CAPACITY);
 
-    let refused = operations_get(addr, "/stat").await;
-    assert!(refused.starts_with("HTTP/1.1 503"), "{refused}");
+    for path in ["/stat", "/inspect/requests"] {
+        let refused = operations_get(addr, path).await;
+        assert!(refused.starts_with("HTTP/1.1 503"), "{path}: {refused}");
+    }
     let ready = operations_get(addr, "/readyz").await;
     assert!(ready.starts_with("HTTP/1.1 200"), "{ready}");
 
     drop(snapshots);
-    let served = operations_get(addr, "/stat").await;
-    assert!(served.starts_with("HTTP/1.1 200"), "{served}");
+    for path in ["/stat", "/inspect/requests"] {
+        let served = operations_get(addr, path).await;
+        assert!(served.starts_with("HTTP/1.1 200"), "{path}: {served}");
+    }
+    runtime.shutdown().await.expect("shutdown");
+}
+
+/// drain 期间进程不再接业务流量，运维端口上的每个路径仍走运维准入并照常回答。
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn operations_paths_answer_during_drain() {
+    let runtime = http_shutdown_runtime().await;
+    let operations = serve_operations(&runtime).await;
+    let inspect =
+        || AxumRouter::new().route("/inspect/requests", axum::routing::get(|| async { "[]" }));
+    let business = serve_probe_http(&runtime, inspect()).await;
+    runtime.ready.store(false, Ordering::Release);
+
+    let refused = operations_get(business, "/inspect/requests").await;
+    assert!(refused.starts_with("HTTP/1.1 503"), "{refused}");
+    for path in ["/stat", "/inspect/requests", "/readyz"] {
+        let served = operations_get(operations, path).await;
+        assert!(served.starts_with("HTTP/1.1 200"), "{path}: {served}");
+    }
     runtime.shutdown().await.expect("shutdown");
 }

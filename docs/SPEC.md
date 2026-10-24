@@ -941,14 +941,14 @@ HTTP 请求按三个 semaphore 准入，都在最外层同步 `try_acquire`，�
 | semaphore | 容量 | 覆盖 | 满载时 |
 |---|---|---|---|
 | request | `server.http.max_in_flight`，默认 4096，范围 1..=`kxed::limits::MAX_HTTP_IN_FLIGHT_LIMIT`（65536） | 业务 HTTP 与 WebSocket upgrade，独立于 WS/TCP connection slot；admission 已关闭时同样拒绝 | 503 |
-| operations | 固定 64 | `/healthz`、`/readyz`、`/metrics`；业务满载不遮蔽运维面 | 503 |
-| scrape | 固定 48 | `/metrics` 另外持有，与 operations 一起原子获取，因此并发 scrape 至多占 48 个 operations slot，其余 16 个始终留给 `/healthz` 与 `/readyz` | 在取得 operations permit 前返回 503 |
+| operations | 固定 64 | `/healthz`、`/readyz`、`/metrics`，以及分离运维端口上的每个路径；业务满载不遮蔽运维面，drain 关闭 request 准入后照常放行 | 503 |
+| scrape | 固定 48 | `/metrics` 与分离运维端口上探针以外的路径（`/stat`、`/inspect/requests` 等 plugin 端点、未匹配的路径）另外持有，与 operations 一起原子获取，因此它们并发至多占 48 个 operations slot，其余 16 个始终留给 `/healthz` 与 `/readyz` | 在取得 operations permit 前返回 503 |
 
 request id 在取得 permit 之后才随 request context 分配，所以取得 permit 前的拒绝（三个 semaphore 满载，以及下文探针预留连接上的非探针路径）返回的 503 不带 `x-request-id`，这些请求也没有可关联的请求日志；取得 permit 后因 readiness false 返回的 503 带 `x-request-id`。permit 移入 request guard，再随最终 response body 持有到完整 body、streaming body 或 upgrade response drop；handler 返回不等于 request 完成，body drop 同步归还 permit。
 
 #### 运维端口与公网暴露检查
 
-配置 `server.management.bind` 后三个运维路径在独立运维端口提供；`server.public.enabled = true` 时同时从业务端口移除，`false` 时业务 listener 本身就是运维面，两个端口都提供。运维端口的请求仍然建立 request context、带 `x-request-id`、计入 `kxed_connection_registry_entries` 并持有同一个 operations permit，不绕过计量。plugin 在 `start` 里经 framework state `ManagementRoutes` 登记的端点（如 `kxed-plugin-inspect` 的 `GET /inspect/requests`）只挂在分离的运维端口，不经 Security、Session、Auth 与 Authz；与 `/healthz`、`/readyz`、`/metrics`、`/stat` 或已登记的路径重复时 start 失败；没有配置 `server.management.bind` 时它们不挂到任何端口，启动写一条 warn，`./app routes` 也不列出。
+配置 `server.management.bind` 后三个运维路径在独立运维端口提供；`server.public.enabled = true` 时同时从业务端口移除，`false` 时业务 listener 本身就是运维面，两个端口都提供。运维端口的请求仍然建立 request context、带 `x-request-id`、计入 `kxed_connection_registry_entries` 并持有同一个 operations permit，不绕过计量；分离运维端口上的请求不论路径都不占业务请求名额，drain 期间照常回答。plugin 在 `start` 里经 framework state `ManagementRoutes` 登记的端点（如 `kxed-plugin-inspect` 的 `GET /inspect/requests`）只挂在分离的运维端口，不经 Security、Session、Auth 与 Authz；与 `/healthz`、`/readyz`、`/metrics`、`/stat` 或已登记的路径重复时 start 失败；没有配置 `server.management.bind` 时它们不挂到任何端口，启动写一条 warn，`./app routes` 也不列出。
 
 公开连接进程的 `server.http.bind` 或 `server.websocket.bind` 不是回环地址（`0.0.0.0`、`[::]` 同样算非回环）时，绑定前检查以下各条，任一不满足即启动失败，错误原文与部署要求见 [`SECURITY.md`](../SECURITY.md)：
 

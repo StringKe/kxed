@@ -49,7 +49,12 @@ pub(super) async fn http_shutdown_runtime() -> Arc<Runtime> {
 }
 
 pub(super) async fn serve_probe_http(runtime: &Arc<Runtime>, router: AxumRouter) -> SocketAddr {
-    serve_http_as(runtime, router, crate::runtime::HttpListener::Operations).await
+    serve_http_as(
+        runtime,
+        router,
+        crate::runtime::HttpListener::BusinessWithProbes,
+    )
+    .await
 }
 
 pub(super) async fn serve_http_as(
