@@ -41,7 +41,10 @@ fn verify_all_appends_the_profile_rounds_on_each_chosen_backend_they_take() {
 
 #[test]
 fn search_engines_runs_only_the_relay_processes_on_a_mysql_protocol_database() {
-    let args = |sql| steps("search-engines", Target::Sql(sql))[0].args.join(" ");
+    let args = |sql| {
+        let steps = steps("search-engines", Target::Sql(sql));
+        steps.last().unwrap().args.join(" ")
+    };
     assert!(args(Sql::Pg).contains("--include-ignored --skip shared_database_contract"));
     for sql in [Sql::Mysql, Sql::Tidb] {
         let args = args(sql);
@@ -53,6 +56,21 @@ fn search_engines_runs_only_the_relay_processes_on_a_mysql_protocol_database() {
             args.ends_with("--skip sync_processes::relay_entry"),
             "{args}"
         );
+    }
+}
+
+#[test]
+fn search_engines_starts_every_engine_of_the_search_profile_before_its_cases() {
+    for sql in [Sql::Pg, Sql::Mysql, Sql::Tidb] {
+        let steps = steps("search-engines", Target::Sql(sql));
+        assert_eq!(steps.len(), 2);
+        assert_eq!(steps[0].program, "docker");
+        assert_eq!(
+            steps[0].args.join(" "),
+            "compose --profile search up --detach --wait meili typesense clickhouse elasticsearch opensearch"
+        );
+        assert_eq!(steps[1].program, "cargo");
+        assert!(teardown("search-engines", Target::Sql(sql)).is_empty());
     }
 }
 

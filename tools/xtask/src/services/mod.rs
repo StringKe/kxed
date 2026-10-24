@@ -20,6 +20,14 @@ const REDIS_FAKETIME_IMAGE: &str = "kxed-test-redis-faketime:local";
 const PG_FAKETIME_IMAGE: &str = "kxed-test-postgres-faketime:local";
 const MYSQL_FAKETIME_IMAGE: &str = "kxed-test-mysql-faketime:local";
 const TIDB_FAKETIME_IMAGE: &str = "kxed-test-tidb-faketime:local";
+/// `compose.yaml` 的 `search` profile，search-engines 轮次连接全部五个引擎。
+pub(crate) const SEARCH_ENGINES: [&str; 5] = [
+    "meili",
+    "typesense",
+    "clickhouse",
+    "elasticsearch",
+    "opensearch",
+];
 
 pub(crate) fn run(args: Vec<String>) -> Result<()> {
     let mut args = args.into_iter();

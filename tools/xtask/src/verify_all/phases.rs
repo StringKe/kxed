@@ -1,18 +1,9 @@
 use super::{Options, Phase};
-use crate::services::{self, Sql, Target, S3};
+use crate::services::{self, Sql, Target, S3, SEARCH_ENGINES};
 use crate::support::{self, evidence::Evidence, evidence::StepRecord};
 use crate::{fuzz, gate, readme_consumer, reliability};
 use std::process::Command;
 use std::time::Instant;
-
-/// `compose.yaml` 的 `search` profile，search-engines 轮次连接全部五个引擎。
-const SEARCH_ENGINES: [&str; 5] = [
-    "meili",
-    "typesense",
-    "clickhouse",
-    "elasticsearch",
-    "opensearch",
-];
 
 /// 阶段内部失败不打断后续阶段；阶段整体没能开始时记一条 FAIL，说明原因与复现命令。
 pub(super) fn run(phase: Phase, options: &Options) -> Vec<StepRecord> {

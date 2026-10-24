@@ -1,7 +1,7 @@
 use super::rounds::{Spec, Target};
 use super::{
     Kv, Sql, FAKETIME_IMAGE, MYSQL_FAKETIME_IMAGE, NETFILTER_IMAGE, PG_FAKETIME_IMAGE,
-    REDIS_FAKETIME_IMAGE, TIDB_FAKETIME_IMAGE,
+    REDIS_FAKETIME_IMAGE, SEARCH_ENGINES, TIDB_FAKETIME_IMAGE,
 };
 
 /// 冻结、墙钟跳变与黑洞回池用例各自起停或暂停数据库容器，单独成轮；lib 里只有这几组用例读真实库变量。
@@ -63,6 +63,17 @@ fn step(program: &'static str, args: &str) -> Step {
 
 fn cargo(args: &str) -> Step {
     step("cargo", args)
+}
+
+/// 用例连不上引擎时只报连接失败，看不出缺的是哪个容器；轮次先拉起并等健康检查通过，已在运行的不受影响。
+fn search_engines_up() -> Step {
+    step(
+        "docker",
+        &format!(
+            "compose --profile search up --detach --wait {}",
+            SEARCH_ENGINES.join(" ")
+        ),
+    )
 }
 
 fn event_durable(filter: &str) -> Step {
@@ -201,8 +212,8 @@ pub(super) fn steps(name: &str, target: Target) -> Vec<Step> {
             cargo(&format!("{SECURITY_TOPOLOGY_TEST} sentinel::")),
         ],
         // 只有 sync_processes 读 SQL 变量，MySQL 与 TiDB 业务库只跑它；引擎用例与 SQL 后端无关，在 pg 上跑一次。
-        ("search-engines", Target::Sql(Sql::Pg)) => vec![cargo(&format!("{SEARCH_ENGINES_TEST} -- --include-ignored --skip shared_database_contract --skip shared_database_sync --skip sync_processes::relay_entry"))],
-        ("search-engines", _) => vec![cargo(&format!("{SEARCH_ENGINES_TEST} sync_processes:: -- --include-ignored --skip sync_processes::relay_entry"))],
+        ("search-engines", Target::Sql(Sql::Pg)) => vec![search_engines_up(), cargo(&format!("{SEARCH_ENGINES_TEST} -- --include-ignored --skip shared_database_contract --skip shared_database_sync --skip sync_processes::relay_entry"))],
+        ("search-engines", _) => vec![search_engines_up(), cargo(&format!("{SEARCH_ENGINES_TEST} sync_processes:: -- --include-ignored --skip sync_processes::relay_entry"))],
         (other, target) => unreachable!("round {other} has no command for {}", target.label()),
     }
 }
