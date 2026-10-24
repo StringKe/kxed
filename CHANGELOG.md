@@ -558,6 +558,7 @@
 - `ObjectStoreUploads::signed_url` 签出的下载 URL 带 `response-content-disposition=attachment`，签名改走 `Signer::signed_url_opts`：经 `with_signer` 接入、只实现 `signed_url` 的自建签名器改为返回 500，要补实现 `signed_url_opts` 并签进附加查询参数；直接打开签名 URL 内联预览的用法改为同源 `inline`。见 [livecell-upload-signed-download-attachment](docs/UPGRADING.md#livecell-upload-signed-download-attachment)。
 - 运行期比对集群一致键：每个进程经 gossip kv `cluster_consistent` 发布全部登记键的摘要，与成员不同时 counter `kxed_fabric_cluster_consistent_mismatch_total` 持续增长、写限频 warn，新告警 `KxedFabricClusterConsistentMismatched` 持续 15 分钟成立；只计数不拒绝入网。Fabric `HELLO_VERSION` 由 15 升到 16，N>1 必须整批替换。见 [cluster-consistent-gossip](docs/UPGRADING.md#cluster-consistent-gossip)。
 - `App::axum_router` 丢弃传入 axum Router 自带的 fallback：经它挂入的 tonic `Routes::into_axum_router()` 之外未匹配的 HTTP 路径回 404，不再回 200 加 `grpc-status: 12`。要让 Router 自带的 fallback 成为应用兜底，在 `routes` 里改用 `Router::merge_axum`。见 [axum-router-fallback](docs/UPGRADING.md#axum-router-fallback)。
+- SecurityPlugin 的请求体上限改为 handler 读请求体时截断，不再按 `Content-Length` 先回不带页面的 413：handler 为超限给出的 413（例如 Fly 导入结果页）保留，其余状态改为 413 并带 `Connection: close`；只声明长度超限、不读 body 的请求现在会到达 handler 并执行，靠预检挡住这类请求的 handler 要在副作用之前读 body 或自己核对 `Content-Length`。见 [security-body-limit-on-read](docs/UPGRADING.md#security-body-limit-on-read)。
 
 ### 新增
 
@@ -1203,12 +1204,11 @@
 
 ### 修复
 
-- SecurityPlugin 的请求体上限改为 handler 读请求体时截断，不再按 `Content-Length` 先回不带页面的 413：handler 为超限给出的 413（例如 Fly 导入结果页）保留，其余状态改为 413 并带 `Connection: close`；只声明长度超限、不读 body 的请求现在会到达 handler。
 - Task 的 Redis/Valkey 存储在网络黑洞后立即停机时，QUIT 排在在途命令之后写不出去，`close` 超时并返回 `TaskStoreError::Unavailable`；现在 QUIT 在停机期限内没完成就 abort 连接并按关闭完成处理，只有连接 task panic 才报错。
 - auth：已有库的 `kxed_auth_records` 缺本版本的列（例如 `idle_secs` 还是改名前的旧名）时，`SqlAuthStore::migrate` 按 `store_corrupt` 返回 `AuthError::Unavailable`，日志点名表、缺的列和旧列；`AuthPlugin::with_database` 因此启动失败并给出同一说明，不再启动成功之后每次登录 503。见 [duration-suffixes](docs/UPGRADING.md#duration-suffixes)。
 - auth：`store_query` 与续期失败日志的 `error` 字段在 SQLite 上接上错误说明，写成 `<kind> code=<code>: <说明>`（如 `database code=1: no such column: idle_secs`）。PostgreSQL 和 MySQL 仍只写类别与错误码。
 - auth：`store_timeout` 的 `error` 字段由 Debug 时长改为整数毫秒 `exceeded <n> ms`。code-shape 新增拦截：整串只有一个 Debug 占位、实参是时长的 `format!` 与 `format_args!`。
-- Fly 导入的请求体在读完前超过 `server.http.max_body_bytes` 时返回 413 Fly 结果页「上传的内容超过了服务器可接收的上限」，不再是裸状态码；注册了 `SecurityPlugin` 且 `Content-Length` 已超过 `security.max_body_bytes` 的请求仍由 SecurityPlugin 直接回 413。
+- Fly 导入的请求体在读完前超过 `server.http.max_body_bytes` 时返回 413 Fly 结果页「上传的内容超过了服务器可接收的上限」，不再是裸状态码；注册了 `SecurityPlugin` 时 `security.max_body_bytes` 同样在读请求体时截断，超限得到同一个 413 结果页。
 - Fly 导入的失败行写成「字段称呼：文案」（新增 `Schema::field_label(name, page)`），同一字段只列第一条不通过的规则。
 - Fly 通知中心：应用登记了 `App::channel` 规则时，facade 在规则表里补一条只放行本人 `private:kxed.notifications.<guard>:<subject>` 的规则，开了通知中心的 Panel 页面不再 mount 回 403；它是兜底规则，应用任一模式（包括 `{*topic}` 这类更宽的 catch-all）匹配到的 topic 仍按应用的规则判定；只选 `database` 的通知在不带 `.within` 的发送提交后也刷新收件人打开着的页面，宿主经新增的 `UserPush::refresh_inbox`（缺省什么也不做）接入。见 [FLY 的通知中心](docs/FLY.md#通知中心)。
 - Fly 死信页为空时显示自己的空态「没有死信」与说明，不再用列表通用的「这里还没有记录」。见 [FLY 的队列页与死信页](docs/FLY.md#队列页与死信页)。
