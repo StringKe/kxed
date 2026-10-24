@@ -73,18 +73,33 @@ impl RedisTaskStore {
             }
             return Ok(());
         }
-        let mut result = tokio::time::timeout_at(deadline, self.inner.pool.quit())
-            .await
-            .map_err(crate::storage::backend::unavailable)
-            .and_then(|result| result.map_err(scripts::error));
+        // WHY: Fred 先等在途命令全部回复才写出 QUIT，网络黑洞下期限内完成不了；abort 即关闭连接，属于正常完成
+        let quit = tokio::time::timeout_at(deadline, self.inner.pool.quit()).await;
+        if !matches!(quit, Ok(Ok(()))) {
+            tracing::warn!(
+                ?quit,
+                "redis quit did not finish; closing the connections without it"
+            );
+            for driver in drivers.iter() {
+                driver.abort();
+            }
+        }
+        let mut result = Ok(());
         for driver in drivers.iter_mut() {
             match tokio::time::timeout_at(deadline, &mut *driver).await {
-                Ok(Ok(Ok(()))) => {}
-                Ok(_) => result = Err(TaskStoreError::Unavailable),
+                Ok(Ok(_)) => {}
+                Ok(Err(error)) if error.is_panic() => result = Err(TaskStoreError::Unavailable),
+                Ok(Err(_)) => {}
                 Err(_) => {
+                    tracing::warn!(
+                        "redis connection did not close within the shutdown budget; aborting it"
+                    );
                     driver.abort();
-                    let _ = driver.await;
-                    result = Err(TaskStoreError::Unavailable);
+                    if let Err(error) = (&mut *driver).await {
+                        if error.is_panic() {
+                            result = Err(TaskStoreError::Unavailable);
+                        }
+                    }
                 }
             }
         }

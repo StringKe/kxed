@@ -85,6 +85,43 @@ fn iptables(container: &str, image: &str, action: &str) {
     );
 }
 
+/// 黑洞后立即停机：在途命令挡在 QUIT 前面，close 在自己的期限内强制关闭连接并成功返回。
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "requires dedicated KXED_TEST_TASK_REDIS_CONTAINER, KXED_TEST_TASK_REDIS_URL and KXED_TEST_NETFILTER_IMAGE"]
+async fn closing_right_after_a_blackhole_completes_within_its_budget() {
+    let _exclusive = super::pause_scenario::EXCLUSIVE.lock().await;
+    let container =
+        super::pause_scenario::container("KXED_TEST_TASK_REDIS_CONTAINER", "kxed-task-");
+    let image = std::env::var("KXED_TEST_NETFILTER_IMAGE")
+        .expect("KXED_TEST_NETFILTER_IMAGE must name an image with iptables");
+    let baseline = clients(&container);
+    let fixture = Fixture::new().await;
+    let store = fixture.store.clone();
+    let bound = fixture.config.connect_timeout + SLACK;
+
+    {
+        let _blackhole = Blackhole::new(&container, &image);
+        let in_flight = (0..4)
+            .map(|_| {
+                let store = store.clone();
+                tokio::spawn(async move { store.health().await })
+            })
+            .collect::<Vec<_>>();
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        tokio::time::timeout(bound, store.close())
+            .await
+            .expect("close outlived its budget under a blackhole")
+            .expect("close under a blackhole is a normal completion");
+        for call in in_flight {
+            assert!(call.await.unwrap().is_err());
+        }
+    }
+
+    drop(store);
+    fixture.close().await;
+    drained(&container, baseline).await;
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 #[ignore = "requires dedicated KXED_TEST_TASK_REDIS_CONTAINER, KXED_TEST_TASK_REDIS_URL and KXED_TEST_NETFILTER_IMAGE"]
 async fn a_blackholed_server_fails_bounded_and_recovers_without_a_new_store() {
