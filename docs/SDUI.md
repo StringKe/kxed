@@ -65,6 +65,8 @@ Action::make("deleteUser")
 
 action 外观由 `ActionChrome` 一次给全：label 与 `hidden_label`、`visible`、`authorize`、`icon` 与 `icon_position`、`tooltip`、`badge` 与 `badge_color`、`keybindings`、`color`、`size`、`variant`、`disabled`、附加 class 与属性、Alpine 指令与 assets。`keybindings` 渲染为触发按钮上的 `data-livecell-shortcut`（JSON 数组，`ActionChrome::shortcut_bindings()` 给出），由 runtime 匹配按键并点击按钮；`.kxed-action` 外壳只在有 modal 或快捷键提示时出现。`.alpine(directive, expression)` 与 `extra_attribute` 写入的表达式只能用 [Alpine CSP 子集](LIVECELL.md#alpine-csp-子集)。`Button`、`Link`、`Action` 与 `ActionGroup` 都持有它，因此外观与授权只有一套实现；`authorize` 求值为假时整个 action 不渲染，不是渲染成禁用。`<a>` 没有原生 `disabled`，`disabled()` 或 `disabled_if(..)` 成立的 `Link` 与被 scheme 白名单拒绝的 URL 走同一条路径：不写 `href` 与 `data-livecell-navigate`，写 `aria-disabled="true"`、`tabindex="-1"` 与 `data-kxed-disabled`；禁用外观按 `data-kxed-disabled` 选择，忙碌态写的 `aria-disabled` 不改变外观。
 
+`badge` 缺省排在文字之后。按钮只有图标（`hidden_label` 加 `icon`）时取正方形，与其他图标按钮同宽，徽标改为叠在图标右上角、以 `badge_color` 填充的实心角标。
+
 `ActionGroup` 把一组 action 收进以分组 chrome 为触发按钮的 [Menu](#menu)，或用 `inline()` 并排渲染；页头与表格行的「更多」因此是同一个组件。`overflow(n)` 平铺前 n 个，见该节。`DeleteAction`、`EditAction`、`ViewAction`、`CreateAction`、`ReplicateAction` 是配好 label、颜色与确认文案的构造函数，不绑定任何持久化语义。按钮主次按 Ant 规范，每个区域只留一个主按钮：
 
 | 构造函数 | 按钮外观 |
@@ -882,6 +884,8 @@ SDUI 提供面板的三段式布局、导航树与仪表盘组件，Fly 在其�
 `PanelLayout` 渲染 sidebar、topbar 与 content 三段。内容最大宽度是 `ContentWidth` newtype，内置 `Narrow`、`Normal`、`Wide`、`Full` 四档，`custom(name, max)` 可以再加。它输出一个 `--kxed-content-max` 变量加一个 `data-kxed-content` 档位属性，不引入 utility 刻度。
 
 sidebar 折叠态写在 `data-kxed-sidebar` 上。服务端先写默认值，runtime 的 `kxedSidebar` 组件接管后改同一个属性并写 `data-kxed-sidebar-ready`，首帧因此不闪；sdui 不再自带面板状态脚本。折叠偏好存 localStorage，键是 `PanelLayout::SIDEBAR_STORAGE_KEY`，不回传服务端。尺寸落在 8px 网格上：侧栏展开 256px、折叠 64px，顶栏 56px（border-box 读 `--kxed-topbar-height`，外框含上下 8px 内边距与 1px 底线），侧栏分组标题按 border-box 读 `--kxed-row-height-dense`，可折叠的 button 与不可折叠的 div 同高，内容边距与区块间距 24px（窄屏 16px）。桌面折叠只留图标列，条目文字改为仅读屏可见，链接的可访问名不丢；宽度切换与窄屏侧栏滑入都使用 `--kxed-duration-mid` 过渡，减少动效偏好下为零。`topbar_start`、`topbar_end`、`sidebar_header`、`sidebar_footer` 与 `header_action` 五个插槽收 `Closure<Html>`；顶栏右侧不收缩；48rem 以下顶栏换行，右侧控件放不进同一行时换到下一行靠右，面包屑不与它们重叠；右侧控件一行也放不下时在组内折行靠右，页面不出现横向滚动；同一断点下 `ThemeSwitch` 收成图标。
+
+顶栏里的面包屑在任何宽度下都不折行：上级保持原宽，当前页放不下时省略，长面包屑下顶栏仍是 56px。
 
 可折叠侧栏在窄屏默认关闭。打开时提供遮罩、关闭按钮、Escape 与 Tab 焦点约束，内容区暂时 inert；关闭后焦点返回触发按钮。桌面折叠偏好独立保留，浏览器存储不可用时仍能操作。`fixed_sidebar` 和 `without_sidebar` 不启用这套折叠交互。
 

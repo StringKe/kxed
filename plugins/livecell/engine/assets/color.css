@@ -242,6 +242,29 @@
   line-height: 1;
 }
 
+/* 只有图标的按钮（hidden_label 写出 aria-label）放不下并排的徽标：按钮取正方形，与其他图标按钮同宽，
+   徽标按 Mantine Indicator 以实心角标叠在图标右上角。 */
+.kxed-button[aria-label]:has(> .kxed-action-icon + .kxed-action-badge) {
+  position: relative;
+  width: var(--kxed-button-height);
+  padding: 0;
+}
+
+.kxed-button[aria-label] > .kxed-action-icon + .kxed-action-badge {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 50%;
+  justify-content: center;
+  min-width: var(--kxed-pill-height-sm);
+  height: var(--kxed-pill-height-sm);
+  border: 2px solid var(--kxed-surface);
+  padding: 0 var(--kxed-space-1);
+  background: var(--kxed-role-bg, var(--kxed-danger));
+  color: var(--kxed-role-fg, var(--kxed-danger-fg));
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
 .kxed-action-icon,
 .kxed-infolist-entry-icon {
   display: inline-flex;
