@@ -1,6 +1,7 @@
 use super::super::service_support::settings;
 use super::super::support::{connect, DatabaseFixture};
 use kxed_core::plugin::PluginManager;
+use kxed_core::testing::UNTESTED_LEASE;
 use kxed_core::AppCtxAccess as _;
 use kxed_task::storage::SqlTaskStore;
 use kxed_task::{NormalTask, TaskCtx, TaskMode, TaskPlugin, TaskService, TaskSpec};
@@ -16,6 +17,9 @@ pub(super) struct HostState {
     pub host: u32,
     pub log: PathBuf,
 }
+
+/// 目录里有这个文件时，`ProcessTask` 写下 started 后停住，测试据此确定被杀的进程正持有它领到的 Task。
+pub const HOLD: &str = "hold";
 
 #[derive(Clone, Serialize, Deserialize)]
 pub struct ProcessTask {
@@ -37,6 +41,10 @@ impl NormalTask for ProcessTask {
     async fn run(self, ctx: &TaskCtx) -> Result<u32, String> {
         let state = ctx.app().state::<HostState>().unwrap();
         append(&state.log, &format!("started:{}", ctx.id()));
+        let hold = state.log.with_file_name(HOLD);
+        while hold.exists() {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
         tokio::time::sleep(Duration::from_millis(self.delay_ms)).await;
         append(&state.log, &format!("finished:{}", ctx.id()));
         Ok(state.host)
@@ -88,6 +96,10 @@ async fn worker_entry() {
         return;
     }
     let mut settings = settings();
+    if let Some(lease) = std::env::var_os("KXED_TEST_TASK_CHILD_WORKER_LEASE_MS") {
+        let millis = lease.to_str().unwrap().parse().unwrap();
+        settings.storage_lease_duration = Duration::from_millis(millis);
+    }
     settings.concurrency = 2;
     settings.map_per_root_in_flight = 2;
     manager
@@ -123,6 +135,12 @@ async fn heartbeat(path: PathBuf) {
     }
 }
 
+enum Mode {
+    Local,
+    Remote,
+    Survivor,
+}
+
 pub struct Worker {
     pub child: Child,
     pub host: u32,
@@ -131,22 +149,36 @@ pub struct Worker {
 
 impl Worker {
     pub async fn start(fixture: &DatabaseFixture, directory: &Path, host: u32) -> Self {
-        Self::start_mode(fixture, directory, host, false).await
+        Self::start_mode(fixture, directory, host, Mode::Local).await
     }
 
     pub async fn start_remote(fixture: &DatabaseFixture, directory: &Path, host: u32) -> Self {
-        Self::start_mode(fixture, directory, host, true).await
+        Self::start_mode(fixture, directory, host, Mode::Remote).await
+    }
+
+    /// 不被杀也不被暂停的进程用 `UNTESTED_LEASE`：机器过载时短租约会自行过期，多出的接管让用例结算成 `Lost`。
+    pub async fn start_survivor(fixture: &DatabaseFixture, directory: &Path, host: u32) -> Self {
+        Self::start_mode(fixture, directory, host, Mode::Survivor).await
     }
 
     async fn start_mode(
         fixture: &DatabaseFixture,
         directory: &Path,
         host: u32,
-        remote: bool,
+        mode: Mode,
     ) -> Self {
         let mut command = Command::new(std::env::current_exe().unwrap());
-        if remote {
-            command.env("KXED_TEST_TASK_CHILD_REMOTE_RECEIVER", "1");
+        match mode {
+            Mode::Local => {}
+            Mode::Remote => {
+                command.env("KXED_TEST_TASK_CHILD_REMOTE_RECEIVER", "1");
+            }
+            Mode::Survivor => {
+                command.env(
+                    "KXED_TEST_TASK_CHILD_WORKER_LEASE_MS",
+                    UNTESTED_LEASE.as_millis().to_string(),
+                );
+            }
         }
         let child = command
             .args([

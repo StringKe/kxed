@@ -44,7 +44,7 @@ async fn recover(pause: Pause, signal: &str) {
     } else {
         first.signal(signal);
     }
-    let second = Worker::start(&fixture, directory.path(), 2).await;
+    let second = Worker::start_survivor(&fixture, directory.path(), 2).await;
     let outcome = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, settled(&task))
         .await
         .unwrap_or_else(|error| {
@@ -57,7 +57,12 @@ async fn recover(pause: Pause, signal: &str) {
         })
         .unwrap();
     let TaskOutcome::Succeeded(summary) = outcome.as_ref() else {
-        panic!("{outcome:?}")
+        panic!(
+            "{} {signal}: {outcome:?}; first={} second={}",
+            pause.label(),
+            first.log(),
+            second.log()
+        )
     };
     assert_eq!(summary.offset, 110);
     assert_eq!(
@@ -149,14 +154,14 @@ async fn joining_process_executes_children_while_the_mapper_holds_its_local_slot
     let fixture = DatabaseFixture::new().await;
     let directory = tempfile::tempdir().unwrap();
     let task = submit(&fixture, Pause::Sealed, 12).await;
-    let first = Worker::start(&fixture, directory.path(), 1).await;
+    let first = Worker::start_survivor(&fixture, directory.path(), 1).await;
     until(|| {
         first
             .log()
             .contains(&format!("sealed-paused:{}", task.id()))
     })
     .await;
-    let second = Worker::start(&fixture, directory.path(), 2).await;
+    let second = Worker::start_survivor(&fixture, directory.path(), 2).await;
     until(|| second.log().contains("finished:")).await;
     let outcome = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, settled(&task))
         .await
