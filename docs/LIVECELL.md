@@ -1270,7 +1270,7 @@ Fly 的页面组装、授权、校验、保存、动作与 URL 行为由框架�
 
 ### 组件测试驱动
 
-`runtime.test(path, viewer).await` mount 一张页面并返回 `LiveTest`，`path` 可以带 `?query`；mount 被拒时返回 `MountError`。`LiveTest` 走浏览器同一条 `$batch` 命令路径：`set(path, value)` 先攒字段更新，`call(method, params)` 连同这些更新调用动作，`sync()` 只发更新。revision、csrf 与事件 id 由驱动维护，协议与授权失败返回 `RuntimeError`，组件返回的业务错误在 `response().error`。`html()` 是首屏 HTML 或最近一次整页重渲染的结果；导航后驱动换到新页面。断言有 `assert_see`、`assert_dont_see`、`assert_redirect(url)`、`assert_has_errors`、`assert_no_errors`、`assert_dispatched(name)`，失败时 panic 并带上 HTML 或 Effect。驱动只比较文本与 Effect，不做 DOM 选择器。
+`runtime.test(path, viewer).await` mount 一张页面并返回 `LiveTest`，`path` 可以带 `?query`；mount 被拒时返回 `MountError`。`LiveTest` 走浏览器同一条 `$batch` 命令路径：`set(path, value)` 先攒字段更新，`call(method, params)` 连同这些更新调用动作，`sync()` 只发更新。revision、csrf 与事件 id 由驱动维护，协议与授权失败返回 `RuntimeError`，组件返回的业务错误在 `response().error`。`html()` 是首屏 HTML 或最近一次整页重渲染的结果；导航后驱动换到新页面。页面在 `mount` 里用了 `load_async` 时，`wait_loaded(limit)` 等这一页的全部加载结果交给 `info`，再把整页按当前状态渲染进 `html()`，测试里 `limit` 传 `EVENT_LIMIT`；`limit` 内没完成或页面已摘除时 panic。断言有 `assert_see`、`assert_dont_see`、`assert_redirect(url)`、`assert_has_errors`、`assert_no_errors`、`assert_dispatched(name)`，失败时 panic 并带上 HTML 或 Effect。驱动只比较文本与 Effect，不做 DOM 选择器。
 
 <!-- 不编译：片段，runtime 是测试里构建的 LivecellRuntime，ACTION_SAVE 来自 Fly Resource -->
 ```rust,ignore

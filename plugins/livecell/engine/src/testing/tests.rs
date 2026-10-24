@@ -1,7 +1,8 @@
 use crate::{
     ComponentEvent, ComponentOperation, Effect, EventCtx, Html, LiveComponent, LiveError,
-    LiveResult, LivecellRuntime, MountCtx, MountError, RenderCtx, Viewer,
+    LiveResult, LivecellRuntime, MountCtx, MountError, RenderCtx, TopicMessage, Viewer,
 };
+use kxed_core::testing::EVENT_LIMIT;
 use serde_json::json;
 
 #[derive(Default)]
@@ -67,6 +68,50 @@ async fn a_rejected_call_reports_the_command_error() {
     let response = page.call("explode", []).await.unwrap();
     assert!(response.error.is_some(), "{response:?}");
     page.assert_see("nobody counted 0");
+}
+
+#[derive(Default)]
+struct Loading {
+    total: Option<String>,
+}
+
+impl LiveComponent for Loading {
+    async fn mount(&mut self, ctx: &mut MountCtx<'_>) -> LiveResult {
+        ctx.load_async("total", async {
+            tokio::task::yield_now().await;
+            "7".to_owned()
+        });
+        Ok(())
+    }
+
+    async fn event(&mut self, _event: ComponentEvent, _ctx: &mut EventCtx<'_>) -> LiveResult {
+        Ok(())
+    }
+
+    async fn info(&mut self, message: &TopicMessage, _ctx: &mut EventCtx<'_>) -> LiveResult {
+        self.total = Some(message.decode()?);
+        Ok(())
+    }
+
+    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
+        Html::text(&format!(
+            "total={}",
+            self.total.as_deref().unwrap_or("loading")
+        ))
+    }
+}
+
+/// `wait_loaded` 返回时 `load_async` 的结果已经交给 `info`，`html()` 是渲染后的页面。
+#[tokio::test]
+async fn wait_loaded_renders_the_async_load_results_into_the_html() {
+    let runtime = LivecellRuntime::default();
+    runtime.page("/loading", Loading::default).unwrap();
+    let mut page = runtime.test("/loading", Viewer::anonymous()).await.unwrap();
+    page.assert_see("total=loading");
+    page.wait_loaded(EVENT_LIMIT)
+        .await
+        .assert_see("total=7")
+        .assert_dont_see("loading");
 }
 
 /// mount 被拒时 `test` 返回 `MountError`，不构造驱动。

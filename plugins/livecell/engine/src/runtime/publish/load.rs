@@ -5,6 +5,7 @@ use super::super::{unwind, LivecellRuntime, PageState, RuntimeError, RuntimeInne
 use super::page::InfoRun;
 use super::{TopicMessage, Turn};
 use crate::live::{AsyncLoad, EventOutput};
+use crate::Effect;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use tokio::task::AbortHandle;
@@ -23,6 +24,11 @@ impl PageLoads {
         for task in self.tasks.drain(..) {
             task.abort();
         }
+    }
+
+    /// 没抢到收件箱认领的任务立即结束，持认领的任务清空收件箱后才结束：全部结束即全部结果已交给 `info`。
+    fn is_running(&self) -> bool {
+        self.tasks.iter().any(|task| !task.is_finished())
     }
 
     pub(in crate::runtime) fn is_unsent(&self) -> bool {
@@ -96,6 +102,31 @@ impl LivecellRuntime {
         PageLoads {
             tasks,
             unsent: false,
+        }
+    }
+
+    /// 等本页全部加载交给 `info` 后按当前状态整页渲染；检查之间放开页锁，交付任务才拿得到它。
+    pub(crate) async fn loaded_html(&self, page: &str) -> Result<String, RuntimeError> {
+        loop {
+            let cell = self
+                .inner
+                .pages
+                .lock()
+                .expect("Livecell pages")
+                .get(page)
+                .cloned()
+                .ok_or(RuntimeError::PageNotFound)?;
+            let mut state = cell.lock().await;
+            state.ensure_live()?;
+            if !state.loads.is_running() {
+                let Effect::Morph { html, .. } = self.render_published(page, &mut state).effect
+                else {
+                    unreachable!("a page render is a morph");
+                };
+                return Ok(html);
+            }
+            drop(state);
+            tokio::task::yield_now().await;
         }
     }
 

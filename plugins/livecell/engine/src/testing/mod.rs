@@ -7,6 +7,7 @@ use crate::{
 };
 use serde::Serialize;
 use serde_json::Value;
+use std::time::Duration;
 
 #[cfg(feature = "testing")]
 mod browser;
@@ -84,6 +85,19 @@ impl LiveTest<'_> {
     /// 只发出攒下的字段更新，不调用动作。
     pub async fn sync(&mut self) -> Result<&ServerMessage, RuntimeError> {
         self.send(Vec::new()).await
+    }
+
+    /// 等本页 `mount` 里登记的全部 `load_async` 结果交给 `info`，再把整页按当前状态渲染进 `html()`；`limit` 内没完成或页面已摘除时 panic。
+    pub async fn wait_loaded(&mut self, limit: Duration) -> &mut Self {
+        match tokio::time::timeout(limit, self.runtime.loaded_html(&self.page)).await {
+            Ok(Ok(html)) => self.html = html,
+            Ok(Err(error)) => panic!("the page could not finish its async loads: {error}"),
+            Err(_) => panic!(
+                "the page did not finish its async loads within {limit:?}; the HTML was: {}",
+                self.html
+            ),
+        }
+        self
     }
 
     /// 页面当前的 HTML：mount 时的首屏，之后是最近一次整页重渲染的结果。
