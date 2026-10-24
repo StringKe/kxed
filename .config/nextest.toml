@@ -44,6 +44,11 @@ filter = '''
 '''
 leak-timeout = "1s"
 
+# search 的两组共享库用例在同一个测试库里重建同一批表：nextest 每个用例一个进程，进程内的锁拦不住，所以同组串行。
+[[profile.default.overrides]]
+filter = 'package(kxed-plugin-search) & binary(integration) & test(/^sync::shared_database_/)'
+test-group = "search-sync-db"
+
 # 连真实 SQL 服务器的轮次用 `--profile sql`：nextest 每个用例一个进程，同库并发由 task-sql 组限制。
 # gate 的 SQLite 运行每个用例一个临时文件，不限并发。
 [profile.sql]
@@ -62,3 +67,4 @@ leak-timeout = "1s"
 
 [test-groups]
 task-sql = { max-threads = 6 }
+search-sync-db = { max-threads = 1 }
