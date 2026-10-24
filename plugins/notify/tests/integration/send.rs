@@ -155,6 +155,37 @@ async fn the_channels_returned_by_via_decide_what_is_written() {
     running.shutdown().await.unwrap();
 }
 
+/// 只写站内信的通知提交后请求刷新收件人的页面；带推送的由 relay 推送时刷新，实体收件人没有页面，`.within` 的提交不在这里。
+#[tokio::test]
+async fn a_database_only_notification_refreshes_the_recipients_inbox() {
+    let db = sqlite();
+    let push = FakePush::new();
+    push.always(Reply::Offline);
+    let mut running = serving(&db.url, &push).boot().await.unwrap();
+    let ctx = running.app().clone();
+    let to = user("42");
+
+    let stored = ctx.notify(&to, Paid::database(1)).await.unwrap();
+    assert_eq!(push.refreshed(), [("user:42".to_owned(), stored.id)]);
+    ctx.notify(&to, Paid::both(2)).await.unwrap();
+    ctx.notify(Recipient::entity("team", "9"), Paid::database(3))
+        .await
+        .unwrap();
+    let connection = running.require_state::<DatabaseConnection>().unwrap();
+    let transaction = connection.begin().await.unwrap();
+    ctx.notify(&to, Paid::database(4))
+        .within(&transaction)
+        .await
+        .unwrap();
+    transaction.commit().await.unwrap();
+    until_async("the push of the second notification", async || {
+        push.seen().len() == 1
+    })
+    .await;
+    assert_eq!(push.refreshed().len(), 1, "{:?}", push.refreshed());
+    running.shutdown().await.unwrap();
+}
+
 struct Huge;
 
 impl Notification for Huge {

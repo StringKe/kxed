@@ -1,6 +1,8 @@
 use kxed_core::command::CommandProcess;
 use kxed_core::plugin::AppState;
-use kxed_core::push_spi::{InstalledUserPush, UserNotice, UserPush, UserPushFuture};
+use kxed_core::push_spi::{
+    InboxRefreshFuture, InstalledUserPush, UserNotice, UserPush, UserPushFuture,
+};
 pub use kxed_core::testing::EVENT_LIMIT;
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use kxed_core::{PushError, Reject, Uid};
@@ -64,6 +66,7 @@ pub struct FakePush {
 
 struct Inner {
     seen: Mutex<Vec<(String, UserNotice)>>,
+    refreshed: Mutex<Vec<(String, String)>>,
     script: Mutex<VecDeque<Reply>>,
     always: Mutex<Reply>,
     gate: Semaphore,
@@ -80,6 +83,7 @@ impl FakePush {
         Self {
             inner: Arc::new(Inner {
                 seen: Mutex::new(Vec::new()),
+                refreshed: Mutex::new(Vec::new()),
                 script: Mutex::new(VecDeque::new()),
                 always: Mutex::new(Reply::Delivered),
                 gate: Semaphore::new(0),
@@ -108,6 +112,11 @@ impl FakePush {
     pub fn seen(&self) -> Vec<(String, UserNotice)> {
         self.inner.seen.lock().unwrap().clone()
     }
+
+    /// 按到达顺序的 `(uid, 通知 id)`：只写了站内信的通知提交后请求刷新的收件人。
+    pub fn refreshed(&self) -> Vec<(String, String)> {
+        self.inner.refreshed.lock().unwrap().clone()
+    }
 }
 
 impl UserPush for FakePush {
@@ -129,6 +138,16 @@ impl UserPush for FakePush {
                 }
             }
         })
+    }
+
+    fn refresh_inbox(&self, _state: &AppState, uid: Uid, id: &str) -> InboxRefreshFuture {
+        let uid = String::from_utf8_lossy(&uid.0).into_owned();
+        self.inner
+            .refreshed
+            .lock()
+            .unwrap()
+            .push((uid, id.to_owned()));
+        Box::pin(std::future::ready(()))
     }
 }
 

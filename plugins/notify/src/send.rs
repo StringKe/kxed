@@ -98,6 +98,10 @@ impl<'a> IntoFuture for Notify<'a> {
                     if prepared.push.is_some() || !prepared.custom.is_empty() {
                         store.wake();
                     }
+                    // 选了 push 的由 relay 推送时刷新；`.within` 的提交时刻不在这里，那些页面下次进入时才看到。
+                    if prepared.database.is_some() && prepared.push.is_none() {
+                        store.refresh_inbox(&prepared.to, &prepared.id).await;
+                    }
                 }
             }
             Ok(Sent {

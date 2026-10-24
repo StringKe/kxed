@@ -18,7 +18,9 @@ use crate::channel::ChannelRegistry;
 use crate::inbox::Notifications;
 use crate::send::Notify;
 use crate::{Notification, NotifyError, Recipient};
-use kxed_core::GuardName;
+use kxed_core::plugin::AppState;
+use kxed_core::push_spi::InstalledUserPush;
+use kxed_core::{GuardName, Uid};
 use kxed_plugin_seaorm::sea_orm::{ConnectionTrait, DatabaseConnection};
 use sql::{failed, int, statement, text};
 use std::sync::Arc;
@@ -44,6 +46,7 @@ pub struct NotifyStore {
     db: Arc<DatabaseConnection>,
     wake: Wake,
     channels: Arc<ChannelRegistry>,
+    inbox: Option<(InstalledUserPush, AppState)>,
 }
 
 impl NotifyStore {
@@ -53,12 +56,29 @@ impl NotifyStore {
             db,
             wake: Wake::new(),
             channels: Arc::default(),
+            inbox: None,
         }
     }
 
     pub(crate) fn with_channels(mut self, channels: Arc<ChannelRegistry>) -> Self {
         self.channels = channels;
         self
+    }
+
+    pub(crate) fn with_inbox_refresh(mut self, push: InstalledUserPush, state: AppState) -> Self {
+        self.inbox = Some((push, state));
+        self
+    }
+
+    /// 只写了站内信、没有在线推送的通知提交后，让收件人打开着的页面重取未读数；带 guard 的用户收件人才有页面。
+    pub(crate) async fn refresh_inbox(&self, to: &Recipient, id: &str) {
+        let Some((push, state)) = &self.inbox else {
+            return;
+        };
+        if to.is_user() && !to.is_legacy_user() {
+            push.refresh_inbox(state, Uid::from(to.id().to_owned()), id)
+                .await;
+        }
     }
 
     pub(crate) fn channels(&self) -> &ChannelRegistry {

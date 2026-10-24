@@ -1063,7 +1063,7 @@ page 的 topic 由 `TopicAuthorizer` 判定。它收 async 闭包 `|viewer: View
 | 应用的装配 | 判定规则 |
 | --- | --- |
 | `LivecellPlugin::with_topic_authorizer(TopicAuthorizer::new(..))` | 应用给的回调 |
-| 没有给 authorizer，登记了 `App::channel` 规则 | `App::channel` 的规则表，与 `Ws::subscribe`、`Sse::from_topic` 同一结论；没有规则匹配的 topic 拒绝 |
+| 没有给 authorizer，登记了 `App::channel` 规则 | `App::channel` 的规则表，与 `Ws::subscribe`、`Sse::from_topic` 同一结论；没有规则匹配的 topic 拒绝。facade 同时开 `livecell-fly` 与 `notify` 时表里另有 Fly 通知中心只放行本人的规则，见 [FLY 的通知中心](FLY.md#通知中心) |
 | 两者都没有 | engine 缺省规则：`private:` 开头的 topic 要求已认证 viewer，其余放行 |
 
 桥接到规则表时，plugin 按 viewer 的 guard、subject、tenant 与认证记录 ID 重建 `Identity`（`scheme` 是 `livecell`，没有 metadata）交给规则回调，规则里 `ctx.require_identity()` 读到它；凭据是否仍有效由 connect 的身份复查负责，不在规则里重读认证存储。规则返回 403、401 时拒绝，返回 5xx 时同样拒绝并写 warn。N>1 时 mount 与 connect 都在 page 所在进程执行，那里只有转发来的 viewer，所以两种部署的结论相同。

@@ -1210,6 +1210,7 @@
 - auth：`store_timeout` 的 `error` 字段由 Debug 时长改为整数毫秒 `exceeded <n> ms`。code-shape 新增拦截：整串只有一个 Debug 占位、实参是时长的 `format!` 与 `format_args!`。
 - Fly 导入的请求体在读完前超过 `server.http.max_body_bytes` 时返回 413 Fly 结果页「上传的内容超过了服务器可接收的上限」，不再是裸状态码；注册了 `SecurityPlugin` 且 `Content-Length` 已超过 `security.max_body_bytes` 的请求仍由 SecurityPlugin 直接回 413。
 - Fly 导入的失败行写成「字段称呼：文案」（新增 `Schema::field_label(name, page)`），同一字段只列第一条不通过的规则。
+- Fly 通知中心：应用登记了 `App::channel` 规则时，facade 在规则表里补一条只放行本人 `private:kxed.notifications.<guard>:<subject>` 的规则，开了通知中心的 Panel 页面不再 mount 回 403，应用自己登记覆盖这段的模式时用应用的规则；只选 `database` 的通知在不带 `.within` 的发送提交后也刷新收件人打开着的页面，宿主经新增的 `UserPush::refresh_inbox`（缺省什么也不做）接入。见 [FLY 的通知中心](docs/FLY.md#通知中心)。
 - Fly 死信页为空时显示自己的空态「没有死信」与说明，不再用列表通用的「这里还没有记录」。见 [FLY 的队列页与死信页](docs/FLY.md#队列页与死信页)。
 - fly-tenant 未登录请求 `/favicon.ico` 由 401 改为 204：根路径运维 Panel 的 `/{record}` 会接住它，示例挂了显式路由并登记为匿名路径。
 - `kxed-plugin-inspect`：同一进程里有几个 App 各自开启记录时，每个 `InspectPlugin` 都记下它启动之后本进程的每条请求，其中一个停机只停它自己的记录；此前后启动的实例会覆盖先启动的，后者停机后先启动的实例静默停止记录。见 [inspect README](plugins/inspect/README.md)。

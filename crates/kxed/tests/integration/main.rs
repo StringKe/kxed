@@ -52,6 +52,13 @@ mod exposure_policy;
 mod filter_outbound;
 #[cfg(all(feature = "livecell-fly", feature = "session"))]
 mod fly_accounts;
+#[cfg(all(
+    feature = "livecell-fly",
+    feature = "notify",
+    feature = "seaorm-sqlite",
+    feature = "seaorm-migration"
+))]
+mod fly_notification_topic;
 #[cfg(feature = "http2")]
 mod grpc_calls;
 #[cfg(feature = "http2")]

@@ -2,8 +2,9 @@
 //! 在应用 plugin 之前启动并以 `Arc<dyn PanelNotificationSource>` 放进 AppState。`NotifyStore` 每次调用时现取，所以不要求 `NotifyPlugin` 先启动。
 
 use crate::plugin::{Plugin, PluginResult, PluginRun};
+use crate::topic::ChannelRules;
 use kxed_core::plugin::AppState;
-use kxed_core::{AppCtx, CursorQuery, Uid};
+use kxed_core::{AppCtx, ChannelCtx, ChannelParams, CursorQuery, Uid};
 use kxed_livecell_fly::sdui::{ComponentFuture, Text, Viewer, WarnWindow};
 use kxed_livecell_fly::{
     PanelNotification, PanelNotificationPage, PanelNotificationSource, ResourceError,
@@ -25,6 +26,9 @@ impl Plugin for FlyNotificationsPlugin {
         let app = AppCtx::new(ctx.app_state());
         let source: Arc<dyn PanelNotificationSource> = Arc::new(NotifyInbox { app });
         ctx.provide(source)?;
+        if let Some(rules) = ctx.app_state().get::<ChannelRules>() {
+            admit_own_inbox(&rules);
+        }
         Ok(())
     }
 }
@@ -32,6 +36,26 @@ impl Plugin for FlyNotificationsPlugin {
 /// 收件人与 Livecell 会话通知同一个值：账户所属 guard 加 subject，即 `Identity::uid()` 的文本。
 fn notification_topic(guard: &str, subject: &str) -> String {
     format!("private:kxed.notifications.{guard}:{subject}")
+}
+
+/// subject 可能含 `.`，所以收件人用 catch-all 段匹配。
+const INBOX_PATTERN: &str = "private:kxed.notifications.{*recipient}";
+
+/// 应用登记了 `App::channel` 规则表时，页面订阅的 topic 都按这张表判定，这里补上只放行本人的规则。
+/// 不在没有表时建表：表一出现，Livecell 就不再用缺省规则判定应用自己的 `private:` topic。
+/// 应用已登记覆盖这段的模式时插入冲突，保留应用的规则。
+fn admit_own_inbox(rules: &ChannelRules) {
+    let _ = rules.insert(
+        INBOX_PATTERN,
+        |ctx: ChannelCtx, params: ChannelParams| async move {
+            let recipient = params.raw("recipient").unwrap_or_default();
+            let Some((guard, subject)) = recipient.split_once(':') else {
+                return Ok(false);
+            };
+            let identity = ctx.as_ref().require_identity_of(guard).await?;
+            Ok(identity.subject() == subject)
+        },
+    );
 }
 
 /// 在线推送经过时让收件人打开着的 Panel 页面重取未读数，返回本进程排队的页面数；N>1 时 runtime 扇出到其余进程。

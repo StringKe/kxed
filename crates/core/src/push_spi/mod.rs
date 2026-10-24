@@ -26,7 +26,15 @@ pub type UserPushFuture = Pin<Box<dyn Future<Output = Result<bool, PushError>> +
 /// 所以安装时 runtime 不必已经启动。
 pub trait UserPush: Send + Sync + 'static {
     fn push(&self, state: &AppState, uid: Uid, notice: UserNotice) -> UserPushFuture;
+
+    /// 站内信已提交、这次没有在线推送时调用，让收件人打开着的页面重取未读数；缺省什么也不做。
+    fn refresh_inbox(&self, _state: &AppState, _uid: Uid, _id: &str) -> InboxRefreshFuture {
+        Box::pin(std::future::ready(()))
+    }
 }
+
+/// [`UserPush::refresh_inbox`] 的结果；刷新是尽力而为的提示，没有失败结局。
+pub type InboxRefreshFuture = Pin<Box<dyn Future<Output = ()> + Send + 'static>>;
 
 /// framework state 里的注入位。host 在注册 plugin 之前提供它，plugin 在 `start` 里读取。
 #[derive(Clone)]
@@ -41,5 +49,9 @@ impl InstalledUserPush {
 
     pub fn push(&self, state: &AppState, uid: Uid, notice: UserNotice) -> UserPushFuture {
         self.inner.push(state, uid, notice)
+    }
+
+    pub fn refresh_inbox(&self, state: &AppState, uid: Uid, id: &str) -> InboxRefreshFuture {
+        self.inner.refresh_inbox(state, uid, id)
     }
 }

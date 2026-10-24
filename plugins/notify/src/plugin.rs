@@ -74,7 +74,10 @@ impl Plugin for NotifyPlugin {
             )
         })?;
         let channels = Arc::new(self.channels.clone());
-        let store = ctx.provide(NotifyStore::new(db).with_channels(channels))?;
+        let store = NotifyStore::new(db)
+            .with_channels(channels)
+            .with_inbox_refresh((*push).clone(), ctx.app_state());
+        let store = ctx.provide(store)?;
         // 命令进程不自动迁移，`migrate up` 自己就要先启动全部 plugin：缺表只在服务进程判定。
         let command = CommandProcess::is_active(&ctx.app_state());
         if !command {

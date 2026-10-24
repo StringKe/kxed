@@ -6,7 +6,9 @@ use crate::context::operational;
 use crate::events::push_with_runtime;
 use crate::runtime::Runtime;
 use kxed_core::plugin::AppState;
-use kxed_core::push_spi::{InstalledUserPush, UserNotice, UserPush, UserPushFuture};
+use kxed_core::push_spi::{
+    InboxRefreshFuture, InstalledUserPush, UserNotice, UserPush, UserPushFuture,
+};
 use kxed_core::{Reject, Uid};
 use std::sync::Arc;
 
@@ -40,6 +42,21 @@ impl UserPush for RuntimeUserPush {
             refreshed.await;
             delivered.await
         })
+    }
+
+    fn refresh_inbox(&self, state: &AppState, uid: Uid, id: &str) -> InboxRefreshFuture {
+        #[cfg(feature = "livecell-fly")]
+        {
+            let refreshed = super::fly_notifications::refresh(state, &uid, id);
+            Box::pin(async move {
+                refreshed.await;
+            })
+        }
+        #[cfg(not(feature = "livecell-fly"))]
+        {
+            let _ = (state, uid, id);
+            Box::pin(std::future::ready(()))
+        }
     }
 }
 
