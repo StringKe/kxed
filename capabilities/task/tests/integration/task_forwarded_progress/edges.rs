@@ -21,7 +21,7 @@ static SEEN: Mutex<Vec<(&'static str, Result<(), TaskControlError>)>> = Mutex::n
 fn seen(name: &str) -> Vec<Result<(), TaskControlError>> {
     let seen = SEEN.lock().unwrap();
     let mine = seen.iter().filter(|(seen, _)| *seen == name);
-    mine.map(|(_, result)| result.clone()).collect()
+    mine.map(|(_, result)| *result).collect()
 }
 
 /// 等测试放行后才写检查点：放行时持有方已经收尾这次 attempt。
