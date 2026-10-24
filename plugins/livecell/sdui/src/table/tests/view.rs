@@ -22,6 +22,21 @@ async fn width_alignment_and_wrapping_share_one_style_declaration() {
     assert!(grown.contains("style=\"width:100%\""));
 }
 
+/// 编号列不在词中间断开：`nowrap` 同时关掉单元格缺省的任意位置断词，`wrap` 撤销它。
+#[tokio::test]
+async fn a_nowrap_column_keeps_its_cells_on_one_line() {
+    let html = render(|table| table.column(TextColumn::make("name").nowrap())).await;
+    assert!(html.contains("style=\"white-space:nowrap;overflow-wrap:normal\""));
+    assert_eq!(
+        html.matches("white-space:nowrap").count(),
+        3,
+        "一个表头加两行单元格"
+    );
+
+    let undone = render(|table| table.column(TextColumn::make("name").nowrap().wrap())).await;
+    assert!(!undone.contains("nowrap"), "{undone}");
+}
+
 #[tokio::test]
 async fn a_width_that_could_smuggle_a_declaration_is_dropped() {
     let html = render(|table| {

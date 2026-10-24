@@ -345,6 +345,7 @@ QueryFilter::make(&filters).filter(status_filter()).visible_filter_count(2);
 - 空值（缺失、`null`、空串）显示列的 `placeholder`，缺省是 `-`；要留空时写 `placeholder("")`。
 - `NumberColumn` 默认右对齐（表头同侧）、等宽数字、整格不折行，服务端用 `format_number` 写千分位，`precision`、`group_separator`、`decimal_separator` 可调；`currency("¥")` 或 `currency("CNY ")` 固定两位小数并把货币符号写在数字前，负号在符号前（`-¥345.00`、`-CNY 345.00`），与 zh-CN、en-US 的 `Intl.NumberFormat` 货币格式一致，舍入成零的负数不带负号；`currency`、`prefix` 与 `suffix` 收 `impl IntoClosure<String>`，与 `NumberEntry` 同签名，多币种时按行取币种。计量单位写进列标题。取值不是有限数时原样显示。`viewer_locale()` 改按页面语言格式化，规则见 [界面语言](#界面语言)。
 - `DateColumn` 不设 `format_state_using` 时把 ISO 8601 日期时间写成 `YYYY-MM-DD HH:mm:ss`：`T` 换成空格、去掉小数秒，不换算时区，时区标记跟在后面（`Z` 写成 `UTC`）；`datetime` 属性保留原文，`datetime(..)` 与 `TimelineItem::datetime` 同签名，改写这个机器读值。`viewer_time_zone()` 按查看者的时区显示：服务端照常写上面的 UTC 文本，`<time>` 带 `data-livecell-local-time`（`date_only` 时取值 `date`，否则 `datetime`），browser runtime 在首屏与每次 morph 之后用 `Intl.DateTimeFormat` 按浏览器时区把它改写成同形的本地时间，后跟时区简称（`2026-09-05 19:22:33 GMT+8`），`date_only` 只写本地日期；`datetime` 不带 `Z` 或时差、JS 未执行时保留 UTC 文本，前后缀留在 `<time>` 外。`TimelineItem::viewer_time_zone()` 对时间标签做同样的换算。相对时间与其他格式由产品在 `format_state_using` 里给出，这时不做换算。
+- 文本单元格缺省按列宽换行，长词在任意位置断开；编号、单号这类断开就认不出的唯一识别信息写 `nowrap()`，整格保持一行，放不下时表格横向滚动，`wrap()` 撤销它。
 - 时间、状态药丸与行操作不折行。行内操作超过 3 个时，用 `ActionGroup::overflow(2)` 露出两个，其余收进「更多」菜单。
 
 `examples/livecell-foundation` 的 `/users` 是可运行证据：内存数据源、从 query 恢复的查询、事件应用后导航，以及排序、分页、筛选面板、列显隐、分组、汇总行、行选择、批量归档与行动作。

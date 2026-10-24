@@ -9,6 +9,9 @@ use serde_json::Value;
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
+/// 列表与回收站的行操作列贴在行尾，横向滚动时仍可见；列宽随按钮个数，不按固定值截断。
+pub(crate) const ROW_ACTIONS_WIDTH: &str = "max-content";
+
 /// 每行最多平铺的操作控件数，「More」触发按钮与删除各占一个。
 const ROW_ACTION_LIMIT: usize = 3;
 
@@ -65,11 +68,13 @@ impl ActionState {
         if record.is_empty() && delete.is_none() {
             return table;
         }
-        table.row_action(RowActions {
-            actions: record,
-            delete,
-            key_field,
-        })
+        table
+            .row_action(RowActions {
+                actions: record,
+                delete,
+                key_field,
+            })
+            .fixed_actions(ROW_ACTIONS_WIDTH)
     }
 }
 

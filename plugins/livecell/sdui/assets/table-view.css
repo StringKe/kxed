@@ -132,6 +132,11 @@ button.kxed-table-tree-toggle:hover {
   z-index: calc(var(--kxed-z-sticky) + 2);
 }
 
+/* 固定列自成叠放上下文，格子里展开的确认框与菜单要压过后面行与合计行的固定格，否则提交按钮被盖住。 */
+.kxed-table-body :is(.kxed-table-fixed-start, .kxed-table-fixed-end):has([aria-expanded="true"]) {
+  z-index: calc(var(--kxed-z-sticky) + 3);
+}
+
 .kxed-table-summary .kxed-table-fixed-start,
 .kxed-table-summary .kxed-table-fixed-end {
   background: var(--kxed-subtle);

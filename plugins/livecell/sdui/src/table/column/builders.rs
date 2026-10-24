@@ -51,9 +51,16 @@ macro_rules! column_common_builders {
                 self.column.grow = true;
                 self
             }
-            /// 允许单元格内容换行，默认单行不折。
+            /// 单元格内容按列宽换行，长词在任意位置断开。这是缺省行为，用来撤销 `nowrap`。
             pub fn wrap(mut self) -> Self {
                 self.column.wrap = true;
+                self.column.nowrap = false;
+                self
+            }
+            /// 单元格内容保持一行不折，用于编号这类断开就认不出的唯一识别信息；放不下时表格横向滚动。
+            pub fn nowrap(mut self) -> Self {
+                self.column.nowrap = true;
+                self.column.wrap = false;
                 self
             }
             /// 横向滚动时本列贴在起始侧。多列固定按 `width` 累加偏移。

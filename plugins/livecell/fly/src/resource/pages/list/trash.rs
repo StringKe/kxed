@@ -4,6 +4,7 @@
 use super::ListPage;
 use crate::i18n::{self, msg, msg_with};
 use crate::resource::access::{authorize, authorize_bounded};
+use crate::resource::actions::ROW_ACTIONS_WIDTH;
 use crate::resource::feedback::notify_error;
 use crate::resource::{ResourceContract, ResourceError, ResourceErrorKind, ResourceOperation};
 use kxed_livecell_sdui::table::MAX_PER_PAGE;
@@ -72,6 +73,7 @@ impl<R: ResourceContract> ListPage<R> {
                 allowed: allowed.clone(),
                 key_field: R::key_field(),
             })
+            .fixed_actions(ROW_ACTIONS_WIDTH)
             .selectable()
             .bulk_action(RestoreSelection { allowed })
     }

@@ -5,7 +5,7 @@ mod state;
 pub(crate) mod transfer;
 
 pub(crate) use header::PageHeader;
-pub(crate) use presentation::RowDelete;
+pub(crate) use presentation::{RowDelete, ROW_ACTIONS_WIDTH};
 pub(crate) use state::ActionState;
 pub use transfer::{ExportAction, ImportAction};
 

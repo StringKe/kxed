@@ -177,6 +177,25 @@ async fn an_empty_deleted_list_says_the_trash_is_empty_without_offering_create()
     assert!(!trash.contains("Item 1"), "{trash}");
 }
 
+/// 列表与回收站的操作列都贴在行尾：窄屏横向滚动时删除与恢复仍在视口里。
+#[tokio::test]
+async fn list_and_trash_pin_the_row_action_column_to_the_end() {
+    let bin = Bin::new(trash_access(), &[1], &[2]);
+    for query in [None, Some("trashed=1")] {
+        let (_, _, html) = open(&bin, query).await;
+        assert!(html.contains("data-overflow=\"auto\""), "{html}");
+        let actions = html
+            .split("<td")
+            .find(|cell| cell.contains("kxed-table-row-actions"))
+            .unwrap_or_else(|| panic!("{query:?} has no row actions: {html}"));
+        assert!(
+            actions.contains("kxed-table-fixed-end"),
+            "{query:?}: {html}"
+        );
+        assert!(actions.contains("width:max-content"), "{query:?}: {html}");
+    }
+}
+
 #[tokio::test]
 async fn restore_puts_the_record_back_on_the_list() {
     let bin = Bin::new(trash_access(), &[1], &[2]);

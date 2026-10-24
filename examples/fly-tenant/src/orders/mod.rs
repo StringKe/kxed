@@ -145,7 +145,11 @@ impl ResourceContract for Orders {
             .summarize()
             .summary_label(MESSAGES.label("order-tenant-total"));
         Table::make(state)
-            .column(TextColumn::make("reference").label(MESSAGES.label("order-reference")))
+            .column(
+                TextColumn::make("reference")
+                    .label(MESSAGES.label("order-reference"))
+                    .nowrap(),
+            )
             .column(title)
             .column(
                 NumberColumn::make("amount")

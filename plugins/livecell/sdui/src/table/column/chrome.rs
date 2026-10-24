@@ -74,6 +74,7 @@ pub struct Column {
     pub width: Option<String>,
     pub grow: bool,
     pub wrap: bool,
+    pub nowrap: bool,
     pub fixed: Option<ColumnFixed>,
     pub cell_kind: ElementKind,
     pub extra_classes: Vec<Closure<String>>,
@@ -124,6 +125,7 @@ impl Column {
             width: None,
             grow: false,
             wrap: false,
+            nowrap: false,
             fixed: None,
             cell_kind: kind,
             extra_classes: Vec::new(),
@@ -239,6 +241,8 @@ impl Column {
         }
         if self.wrap {
             declarations.push("white-space:normal".to_string());
+        } else if self.nowrap {
+            declarations.push("white-space:nowrap;overflow-wrap:normal".to_string());
         }
         declarations
     }
