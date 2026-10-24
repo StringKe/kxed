@@ -1,15 +1,18 @@
-//! 导入页、导入结果与失败结果页：与账户页同一个单任务外观（`AccountPage` 加后台主题），不带 Panel 导航；
-//! 出口都回到列表。导入表单是原生 multipart 提交，不经 Livecell 连接。
+//! 导入页、导入结果与失败结果页。挂在 Panel 里时带 Panel 外壳（侧栏、顶栏与面包屑）；Panel 准入之前的拒绝与导出失败
+//! 用账户页的单任务外观（`AccountPage` 加后台主题）。出口都回到列表；导入表单是原生 multipart 提交，不经 Livecell 连接。
 
 use super::TransferFailure;
 use crate::i18n;
+use crate::panel::PanelFrame;
 use crate::resource::{ResourceError, ResourceErrorKind};
 use kxed_livecell_sdui::account::AccountPage;
 use kxed_livecell_sdui::elements::{
-    HtmlButton, HtmlDiv, HtmlForm, HtmlInput, HtmlLabel, HtmlLi, HtmlP, HtmlUl, ToHtml,
+    HtmlBody, HtmlButton, HtmlDiv, HtmlForm, HtmlHead, HtmlHtml, HtmlInput, HtmlLabel, HtmlLi,
+    HtmlMeta, HtmlP, HtmlStyle, HtmlTitle, HtmlUl, ToHtml,
 };
 use kxed_livecell_sdui::{
-    AssetSource, Color, Html, Language, Link, ResultStatus, ResultView, Schema, Style,
+    AssetDescriptor, AssetDescriptorSource, AssetSource, Assets, Color, Html, Language, Link,
+    ResultStatus, ResultView, Schema, Style, STYLE_CSS,
 };
 
 /// 一个出口：主操作在前，其余是 default 按钮。
@@ -27,7 +30,62 @@ impl Exit {
     }
 }
 
-pub(super) fn page(language: &Language, title: &str, blocks: Vec<Html>) -> String {
+pub(super) fn page(
+    language: &Language,
+    title: &str,
+    frame: Option<&PanelFrame>,
+    blocks: Vec<Html>,
+) -> String {
+    match frame {
+        Some(frame) => framed(language, title, frame, blocks),
+        None => single(language, title, blocks),
+    }
+}
+
+/// Panel 外壳里的页面：没有 Livecell 页面连接，不加载 runtime，样式全部内联（页面 CSP 放行内联样式）。
+fn framed(language: &Language, title: &str, frame: &PanelFrame, blocks: Vec<Html>) -> String {
+    let content = HtmlDiv::new()
+        .class("kxed-fly-transfer")
+        .children(blocks)
+        .to_html();
+    let shell = frame.render(language, title, content);
+    let assets = shell.assets().clone().styles([crate::ADMIN_STYLE]);
+    let mut head = HtmlHead::new()
+        .child(HtmlMeta::new().charset("utf-8"))
+        .child(
+            HtmlMeta::new()
+                .name("viewport")
+                .content("width=device-width,initial-scale=1"),
+        )
+        .child(HtmlTitle::new().child(Html::text(title)))
+        .child(HtmlStyle::new().child(Html::dangerously_from_raw(STYLE_CSS)));
+    for css in inline_styles(&assets) {
+        head = head.child(HtmlStyle::new().child(Html::dangerously_from_raw(css)));
+    }
+    let html = HtmlHtml::new()
+        .attr("lang", language.locale().to_string())
+        .child(head)
+        .child(HtmlBody::new().attr("style", "margin:0").child(shell))
+        .to_html();
+    format!("<!doctype html>{}", html.into_string())
+}
+
+/// 外壳与内容各组件声明的样式文件按声明顺序取出正文；远程样式不内联。
+fn inline_styles(assets: &Assets) -> Vec<&'static str> {
+    assets
+        .descriptors()
+        .into_iter()
+        .filter_map(|descriptor| match descriptor {
+            AssetDescriptor::Style {
+                source: AssetDescriptorSource::File { url },
+                ..
+            } => assets.file(url.strip_prefix("assets/")?),
+            _ => None,
+        })
+        .collect()
+}
+
+fn single(language: &Language, title: &str, blocks: Vec<Html>) -> String {
     let feedback = ResultView::make(ResultStatus::Info).render();
     let mut page = AccountPage::new(title)
         .lang(language.locale().to_string())
@@ -145,6 +203,7 @@ pub(crate) fn failure(
     language: &Language,
     error: &ResourceError,
     exit: Option<Exit>,
+    frame: Option<&PanelFrame>,
 ) -> TransferFailure {
     let (status, view) = match error.kind() {
         ResourceErrorKind::Denied => (403, ResultStatus::Forbidden),
@@ -159,6 +218,6 @@ pub(crate) fn failure(
     let block = result(view, error.localized_message(language), None, &exits);
     TransferFailure {
         status,
-        document: page(language, &title, vec![block]),
+        document: page(language, &title, frame, vec![block]),
     }
 }

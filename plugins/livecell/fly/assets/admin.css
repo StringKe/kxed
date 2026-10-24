@@ -100,6 +100,29 @@
   margin-top: 0;
 }
 
+/* Panel 外壳里的导入页没有账户页样式：上传表单放进与表单分组同样的纸面，结果说明限同一宽度。 */
+.kxed-fly .kxed-fly-transfer {
+  display: grid;
+  gap: var(--kxed-space-4);
+  inline-size: 100%;
+  max-inline-size: var(--kxed-fly-form-width);
+}
+
+.kxed-fly .kxed-fly-transfer .kxed-account-form {
+  display: grid;
+  gap: var(--kxed-space-4);
+  margin: 0;
+  padding: var(--kxed-space-5);
+  border: 1px solid var(--kxed-divider);
+  border-radius: var(--kxed-radius-md);
+  background: var(--kxed-surface);
+}
+
+.kxed-fly .kxed-fly-transfer .kxed-account-note {
+  margin: 0;
+  color: var(--kxed-muted);
+}
+
 /* 通知 Drawer 在任何视口下都窄：时间叠在标题上方，内容独占圆点右侧的整列，不与时间分栏。 */
 .kxed-fly .kxed-fly-inbox .kxed-timeline-item {
   grid-template-areas: "rail label" "rail content";

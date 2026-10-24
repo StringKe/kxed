@@ -1,0 +1,153 @@
+//! 挂在 Panel 里的导入页与导入结果页带 Panel 外壳：侧栏导航、顶栏与链回所属列表的面包屑；Panel 拒绝时是不带外壳的 403。
+
+use super::Access;
+use crate::panel::Panel;
+use crate::resource::transfer::{self, TransferRequest, TransferRoute};
+use crate::{ImportAction, ResourceAccess, ResourceAction, ResourceContract, ResourceError};
+use kxed_livecell_sdui::{
+    cell_text, Language, LivecellRuntime, MemoryRecords, RecordPage, RecordSource, Schema,
+    TableQuery, TextInput, Viewer,
+};
+use serde_json::{json, Value};
+use std::collections::BTreeMap;
+use std::sync::atomic::AtomicBool;
+use std::sync::{Arc, Mutex};
+
+#[derive(Clone, Default)]
+struct Rows(Arc<Mutex<Vec<String>>>);
+
+impl ResourceContract for Rows {
+    type Record = Value;
+    type Id = u64;
+
+    fn label() -> String {
+        "Rows".to_owned()
+    }
+
+    fn form() -> Schema {
+        Schema::new().component(TextInput::make("title"))
+    }
+
+    async fn access(&self, _: &Viewer, _: Option<&u64>) -> Result<ResourceAccess, ResourceError> {
+        Ok(ResourceAccess::all())
+    }
+
+    async fn list(&self, _: &Viewer, query: &TableQuery) -> Result<RecordPage, ResourceError> {
+        let rows: Vec<Value> = self
+            .0
+            .lock()
+            .unwrap()
+            .iter()
+            .enumerate()
+            .map(|(id, title)| json!({"id": id + 1, "title": title}))
+            .collect();
+        Ok(MemoryRecords::new(rows).load(query).await?)
+    }
+
+    async fn find(&self, _: &Viewer, _: &u64) -> Result<Value, ResourceError> {
+        Err(ResourceError::not_found("Row not found"))
+    }
+
+    async fn create(&self, _: &Viewer, data: &Value) -> Result<u64, ResourceError> {
+        let mut rows = self.0.lock().unwrap();
+        rows.push(cell_text(data.get("title")));
+        Ok(rows.len() as u64)
+    }
+
+    fn actions() -> Vec<ResourceAction> {
+        vec![ImportAction::make()]
+    }
+
+    async fn authorize_action(
+        &self,
+        _: &Viewer,
+        _: &str,
+        _: Option<&u64>,
+    ) -> Result<bool, ResourceError> {
+        Ok(true)
+    }
+}
+
+fn route(rows: &Rows, panel_allows: bool) -> TransferRoute {
+    let runtime = LivecellRuntime::default();
+    let access = Arc::new(Access(AtomicBool::new(panel_allows)));
+    let panel = Panel::new("admin", "/admin", access).resource(rows.clone());
+    let (registered, routes) = transfer::collect(|| panel.register(&runtime));
+    registered.unwrap();
+    routes.into_iter().next().expect("import route")
+}
+
+fn request() -> TransferRequest {
+    TransferRequest {
+        viewer: Viewer::authenticated("alice"),
+        params: BTreeMap::new(),
+        query: None,
+        language: Language::default(),
+        csrf: "session-token".to_owned(),
+    }
+}
+
+fn breadcrumb(html: &str) -> &str {
+    let start = html.find("kxed-breadcrumbs").expect("breadcrumb");
+    let end = start + html[start..].find("</nav>").expect("breadcrumb end");
+    &html[start..end]
+}
+
+fn assert_in_shell(html: &str) {
+    assert!(html.contains("kxed-panel-sidebar"), "{html}");
+    assert!(html.contains("kxed-panel-topbar"), "{html}");
+    let trail = breadcrumb(html);
+    assert!(trail.contains("href=\"/admin/rows\""), "{trail}");
+}
+
+#[tokio::test]
+async fn the_import_page_and_its_result_sit_in_the_panel_shell() {
+    let rows = Rows::default();
+    let route = route(&rows, true);
+    let page = match route.import_page(request()).await {
+        Ok(page) => page,
+        Err(failure) => panic!(
+            "import page failed with {}: {}",
+            failure.status, failure.document
+        ),
+    };
+    assert_in_shell(&page);
+    assert!(page.contains("kxed-panel-heading"), "{page}");
+    assert!(page.contains("value=\"session-token\""), "{page}");
+    assert!(page.contains("action=\"/admin/rows/import\""), "{page}");
+
+    let result = match route.import(request(), b"title\nFirst\n".to_vec()).await {
+        Ok(result) => result,
+        Err(failure) => panic!(
+            "import failed with {}: {}",
+            failure.status, failure.document
+        ),
+    };
+    assert_in_shell(&result);
+    assert_eq!(*rows.0.lock().unwrap(), ["First"]);
+
+    let rejected = route
+        .import(request(), b"no-such-column\nx\n".to_vec())
+        .await
+        .err()
+        .expect("a file without known columns is rejected");
+    assert_eq!(rejected.status, 422);
+    assert_in_shell(&rejected.document);
+    assert_in_shell(&route.import_too_large(request()).await.document);
+}
+
+#[tokio::test]
+async fn a_panel_refusal_is_a_403_without_the_shell() {
+    let route = route(&Rows::default(), false);
+    let failure = route
+        .import_page(request())
+        .await
+        .err()
+        .expect("the panel refuses");
+    assert_eq!(failure.status, 403);
+    assert!(
+        !failure.document.contains("kxed-panel-sidebar"),
+        "{}",
+        failure.document
+    );
+}

@@ -5,6 +5,7 @@ use super::document::{self, Exit};
 use super::export::{self, CsvDownload};
 use super::import;
 use super::{Transfer, TransferFailure, TransferRequest};
+use crate::panel::{FrameVisit, PanelFrame, PanelFramer};
 use crate::resource::access::authorize;
 use crate::resource::actions::transfer::{EXPORT, IMPORT};
 use crate::resource::{
@@ -29,7 +30,12 @@ pub(crate) struct ResourceTransfer<R> {
     factory: Arc<dyn Fn() -> R + Send + Sync>,
     routes: ResourceRoutes,
     gate: PanelGate,
+    /// 挂在 Panel 里时导入页带 Panel 外壳，准入改由它与侧栏导航一并裁决。
+    framer: Option<PanelFramer>,
 }
+
+/// 准入通过后的 Resource、绑定后的地址与导入页外壳（不在 Panel 里或导出时没有）。
+type Entered<R> = (Arc<R>, ResourceRoutes, Option<PanelFrame>);
 
 impl<R: ResourceContract> ResourceTransfer<R> {
     pub(crate) fn new(
@@ -41,6 +47,38 @@ impl<R: ResourceContract> ResourceTransfer<R> {
             factory,
             routes,
             gate,
+            framer: None,
+        }
+    }
+
+    pub(crate) fn with_frame(mut self, framer: PanelFramer) -> Self {
+        self.framer = Some(framer);
+        self
+    }
+
+    /// Panel 准入，`Ok(None)` 是拒绝。导入页有外壳时与侧栏导航同一次裁决并带回外壳，其余只问 gate。
+    async fn admit(
+        &self,
+        request: &TransferRequest,
+        routes: &ResourceRoutes,
+        framed: bool,
+    ) -> Result<Option<Option<PanelFrame>>, String> {
+        let list = routes.index();
+        match self.framer.as_ref().filter(|_| framed) {
+            Some(framer) => {
+                let visit = FrameVisit {
+                    viewer: request.viewer.clone(),
+                    list,
+                    params: request.params.clone(),
+                    language: request.language.clone(),
+                    return_to: routes.import(),
+                };
+                Ok(framer(visit).await?.map(Some))
+            }
+            None => {
+                let gate = (self.gate)(request.viewer.clone(), list, request.params.clone());
+                Ok(gate.await?.then_some(None))
+            }
         }
     }
 
@@ -50,7 +88,7 @@ impl<R: ResourceContract> ResourceTransfer<R> {
         request: &TransferRequest,
         operation: ResourceOperation,
         action: &str,
-    ) -> Result<(Arc<R>, ResourceRoutes), Box<Refused>> {
+    ) -> Result<Entered<R>, Box<Refused>> {
         let routes = self
             .routes
             .bind_with(|name| request.params.get(name).map(String::as_str))
@@ -61,19 +99,14 @@ impl<R: ResourceContract> ResourceTransfer<R> {
                 ))
             })?;
         let back = Some(routes.index());
-        let gate = (self.gate)(
-            request.viewer.clone(),
-            routes.index(),
-            request.params.clone(),
-        );
-        match gate.await {
-            Ok(true) => {}
-            Ok(false) => return Err(Box::new((denied(), back))),
+        let frame = match self.admit(request, &routes, action == IMPORT).await {
+            Ok(Some(frame)) => frame,
+            Ok(None) => return Err(Box::new((denied(), back))),
             Err(_) => {
                 let error = ResourceError::operation(ResourceErrorKind::Failed);
                 return Err(Box::new((error, back)));
             }
-        }
+        };
         let resource = Arc::new((self.factory)());
         let viewer = &request.viewer;
         let checked = async {
@@ -89,14 +122,14 @@ impl<R: ResourceContract> ResourceTransfer<R> {
             }
         };
         match checked.await {
-            Ok(()) => Ok((resource, routes)),
+            Ok(()) => Ok((resource, routes, frame)),
             Err(error) => Err(Box::new((error, back))),
         }
     }
 
     fn failure(request: &TransferRequest, (error, back): Refused) -> TransferFailure {
         let exit = back.map(|list| Exit::to_list(&request.language, list));
-        document::failure(&request.language, &error, exit)
+        document::failure(&request.language, &error, exit, None)
     }
 }
 
@@ -113,7 +146,7 @@ impl<R: ResourceContract> Transfer for ResourceTransfer<R> {
         request: TransferRequest,
     ) -> ComponentFuture<'_, Result<CsvDownload, TransferFailure>> {
         Box::pin(async move {
-            let (resource, routes) = self
+            let (resource, routes, _) = self
                 .enter(&request, ResourceOperation::List, EXPORT)
                 .await
                 .map_err(|error| Self::failure(&request, *error))?;
@@ -129,11 +162,15 @@ impl<R: ResourceContract> Transfer for ResourceTransfer<R> {
         request: TransferRequest,
     ) -> ComponentFuture<'_, Result<String, TransferFailure>> {
         Box::pin(async move {
-            let (_, routes) = self
+            let (_, routes, frame) = self
                 .enter(&request, ResourceOperation::Create, IMPORT)
                 .await
                 .map_err(|error| Self::failure(&request, *error))?;
-            Ok(import::page::<R>(&routes, &request))
+            Ok(import::form::<R>(&import::Page {
+                routes: &routes,
+                request: &request,
+                frame: frame.as_ref(),
+            }))
         })
     }
 
@@ -143,11 +180,16 @@ impl<R: ResourceContract> Transfer for ResourceTransfer<R> {
         bytes: Vec<u8>,
     ) -> ComponentFuture<'_, Result<String, TransferFailure>> {
         Box::pin(async move {
-            let (resource, routes) = self
+            let (resource, routes, frame) = self
                 .enter(&request, ResourceOperation::Create, IMPORT)
                 .await
                 .map_err(|error| Self::failure(&request, *error))?;
-            import::run(resource.as_ref(), &routes, &request, &bytes).await
+            let page = import::Page {
+                routes: &routes,
+                request: &request,
+                frame: frame.as_ref(),
+            };
+            import::run(resource.as_ref(), &page, &bytes).await
         })
     }
 
@@ -157,7 +199,11 @@ impl<R: ResourceContract> Transfer for ResourceTransfer<R> {
                 .enter(&request, ResourceOperation::Create, IMPORT)
                 .await
             {
-                Ok((_, routes)) => import::too_large(&routes, &request),
+                Ok((_, routes, frame)) => import::too_large(&import::Page {
+                    routes: &routes,
+                    request: &request,
+                    frame: frame.as_ref(),
+                }),
                 Err(error) => Self::failure(&request, *error),
             }
         })

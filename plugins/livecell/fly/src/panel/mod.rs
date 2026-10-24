@@ -1,5 +1,6 @@
 mod access;
 mod dashboard;
+mod frame;
 mod label;
 mod navigation;
 mod notifications;
@@ -13,6 +14,7 @@ mod tests;
 mod topbar;
 
 pub use access::{AccountLinks, PanelAccess, NAVIGATION_DECISION_TIMEOUT};
+pub(crate) use frame::{FrameVisit, PanelFrame, PanelFramer};
 pub use label::{IntoLabel, Label};
 pub use notifications::{PanelNotification, PanelNotificationPage, PanelNotificationSource};
 pub use topbar::{TopbarCtx, MENU_TENANT_LIMIT};
@@ -77,9 +79,12 @@ struct Shared {
     notifications: Option<Arc<dyn PanelNotificationSource>>,
 }
 
-/// 带导出或导入动作的 Resource 等到 register 拿到 Panel 准入后才能交给 host。
+/// 带导出或导入动作的 Resource 等到 register 拿到 Panel 准入与外壳后才能交给 host。
 type PendingTransfer = Box<
-    dyn FnOnce(crate::resource::transfer::PanelGate) -> crate::resource::transfer::TransferRoute
+    dyn FnOnce(
+            crate::resource::transfer::PanelGate,
+            PanelFramer,
+        ) -> crate::resource::transfer::TransferRoute
         + Send
         + Sync,
 >;

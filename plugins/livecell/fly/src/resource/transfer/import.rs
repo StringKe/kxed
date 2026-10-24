@@ -5,6 +5,7 @@ use super::document::{self, bullet_list, Exit};
 use super::sheet::{self, Sheet, SheetError, SheetRow, MAX_IMPORT_ROWS};
 use super::{TransferFailure, TransferRequest};
 use crate::i18n;
+use crate::panel::PanelFrame;
 use crate::resource::{ResourceContract, ResourceError, ResourceRoutes};
 use kxed_livecell_sdui::{Language, MessageArg, RenderOperation, ResultStatus, Schema};
 use serde_json::{Map, Value};
@@ -23,10 +24,15 @@ struct Report {
     ignored: Vec<String>,
 }
 
-pub(super) fn page<R: ResourceContract>(
-    routes: &ResourceRoutes,
-    request: &TransferRequest,
-) -> String {
+/// 导入的一次出页：绑定后的地址、请求事实与 Panel 外壳（挂在 Panel 里时才有）。
+pub(super) struct Page<'a> {
+    pub routes: &'a ResourceRoutes,
+    pub request: &'a TransferRequest,
+    pub frame: Option<&'a PanelFrame>,
+}
+
+pub(super) fn form<R: ResourceContract>(page: &Page<'_>) -> String {
+    let (routes, request) = (page.routes, page.request);
     let language = &request.language;
     let fields = R::form().field_names().join(", ");
     let note = i18n::text(
@@ -39,18 +45,17 @@ pub(super) fn page<R: ResourceContract>(
     );
     let (action, cancel) = (routes.import(), routes.index());
     let form = document::upload_form(language, &request.csrf, &action, &note, &cancel);
-    document::page(language, &heading::<R>(language), vec![form])
+    document::page(language, &heading::<R>(language), page.frame, vec![form])
 }
 
 pub(super) async fn run<R: ResourceContract>(
     resource: &R,
-    routes: &ResourceRoutes,
-    request: &TransferRequest,
+    page: &Page<'_>,
     bytes: &[u8],
 ) -> Result<String, TransferFailure> {
+    let request = page.request;
     let language = &request.language;
-    let rejected =
-        |key: &str, args: &[(&str, MessageArg)]| Err(rejection(routes, request, key, args));
+    let rejected = |key: &str, args: &[(&str, MessageArg)]| Err(rejection(page, key, args));
     let sheet = match sheet::parse(bytes) {
         Ok(sheet) => sheet,
         Err(error) => {
@@ -84,29 +89,24 @@ pub(super) async fn run<R: ResourceContract>(
             Err(error) => report.failures.push(failure(row, &error, &form, language)),
         }
     }
-    Ok(outcome::<R>(&report, routes, language))
+    Ok(outcome::<R>(&report, page))
 }
 
-/// 状态码保持 413：host 的准入层只保留 handler 自己给出的 413，其余状态在请求体超限时换成裸 413。
-pub(super) fn too_large(routes: &ResourceRoutes, request: &TransferRequest) -> TransferFailure {
-    let mut failure = rejection(routes, request, "fly-import-upload-too-large", &[]);
+/// 状态码保持 413：host 准入层与 SecurityPlugin 只保留 handler 自己给出的 413，其余状态在请求体超限时换成裸 413。
+pub(super) fn too_large(page: &Page<'_>) -> TransferFailure {
+    let mut failure = rejection(page, "fly-import-upload-too-large", &[]);
     failure.status = 413;
     failure
 }
 
-fn rejection(
-    routes: &ResourceRoutes,
-    request: &TransferRequest,
-    key: &str,
-    args: &[(&str, MessageArg)],
-) -> TransferFailure {
-    let language = &request.language;
+fn rejection(page: &Page<'_>, key: &str, args: &[(&str, MessageArg)]) -> TransferFailure {
+    let language = &page.request.language;
     let error = ResourceError::invalid(i18n::text(language, key, args));
     let again = Exit {
         label: i18n::text(language, "fly-import-again", &[]),
-        href: routes.import(),
+        href: page.routes.import(),
     };
-    document::failure(language, &error, Some(again))
+    document::failure(language, &error, Some(again), page.frame)
 }
 
 fn unmapped(sheet: &Sheet, mapped: &[Option<&String>]) -> Vec<String> {
@@ -170,11 +170,8 @@ fn failure(row: &SheetRow, error: &ResourceError, form: &Schema, language: &Lang
     }
 }
 
-fn outcome<R: ResourceContract>(
-    report: &Report,
-    routes: &ResourceRoutes,
-    language: &Language,
-) -> String {
+fn outcome<R: ResourceContract>(report: &Report, page: &Page<'_>) -> String {
+    let (routes, language) = (page.routes, &page.request.language);
     let t = |key: &str, args: &[(&str, MessageArg)]| i18n::text(language, key, args);
     let resource = MessageArg::from(R::localized_label(language));
     let created = t(
@@ -232,7 +229,7 @@ fn outcome<R: ResourceContract>(
     if !notes.is_empty() {
         blocks.push(bullet_list(notes));
     }
-    document::page(language, &heading::<R>(language), blocks)
+    document::page(language, &heading::<R>(language), page.frame, blocks)
 }
 
 fn heading<R: ResourceContract>(language: &Language) -> String {

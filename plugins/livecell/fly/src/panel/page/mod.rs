@@ -1,5 +1,7 @@
 mod render;
 
+pub(in crate::panel) use render::Shell;
+
 use super::notifications::Inbox;
 use super::{navigation, search, Crumb, Factory, Shared};
 use kxed_livecell_sdui::{
@@ -101,6 +103,25 @@ impl PanelPage {
     }
 }
 
+/// 资料只用于显示，取不到时空资料照常出页，不为它把整页变成 503。
+pub(in crate::panel) async fn viewer_profile(shared: &Shared, viewer: &Viewer) -> ViewerProfile {
+    match shared.access.profile(viewer).await {
+        Ok(profile) => profile,
+        Err(error) => {
+            if let Some(suppressed) = PROFILE_FAILURES.admit() {
+                tracing::warn!(
+                    target: "kxed::livecell",
+                    panel = %shared.id,
+                    %error,
+                    suppressed,
+                    "Fly panel viewer profile unavailable, rendering an empty profile"
+                );
+            }
+            ViewerProfile::default()
+        }
+    }
+}
+
 impl LiveComponent for PanelPage {
     async fn mount(&mut self, ctx: &mut MountCtx<'_>) -> LiveResult {
         self.path = ctx.path().to_string();
@@ -129,22 +150,7 @@ impl LiveComponent for PanelPage {
             return Err(self.denied());
         };
         self.navigation = resolved;
-        // 资料只用于显示，取不到时空资料照常出页，不为它把整页变成 503。
-        self.profile = match self.shared.access.profile(ctx.viewer()).await {
-            Ok(profile) => profile,
-            Err(error) => {
-                if let Some(suppressed) = PROFILE_FAILURES.admit() {
-                    tracing::warn!(
-                        target: "kxed::livecell",
-                        panel = %self.shared.id,
-                        %error,
-                        suppressed,
-                        "Fly panel viewer profile unavailable, rendering an empty profile"
-                    );
-                }
-                ViewerProfile::default()
-            }
-        };
+        self.profile = viewer_profile(&self.shared, ctx.viewer()).await;
         ctx.set_viewer_profile(self.profile.clone());
         if self.shared.global_search {
             self.search = search::state(&self.shared, ctx);

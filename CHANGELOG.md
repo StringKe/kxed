@@ -561,6 +561,7 @@
 
 ### 新增
 
+- Fly 导入页与导入结果页挂进 Panel 外壳：侧栏导航、顶栏与链回所属列表的面包屑。
 - `ResourceContract::empty_heading(page)` 与 `empty_description(page)`：Resource 可以给列表首次使用的空态换上自己的标题与说明，缺省仍用 Fly 通用文案。
 - Fly 列表与回收站的行操作列固定在行尾，窄屏横向滚动时仍可见；SDUI 表格列新增 `nowrap()`，让编号这类内容保持单行。
 - `Panel::relation::<P>(pages)` 把 `RelationPages` 挂进 Panel，关联页带侧栏、顶栏与链回父记录的面包屑。

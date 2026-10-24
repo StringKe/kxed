@@ -2,20 +2,28 @@ use super::access::record_decision_timeout;
 use super::Shared;
 use crate::ResourceRoutes;
 use kxed_livecell_sdui::{
-    MountCtx, Navigation, NavigationAccess, NavigationItem, ResolvedNavigation, Viewer,
+    Language, MountCtx, Navigation, NavigationAccess, NavigationItem, ResolvedNavigation, Viewer,
 };
 use std::sync::{Arc, OnceLock};
 use tokio::time::timeout;
 
 pub(super) fn bind(shared: &Shared, ctx: &MountCtx<'_>) -> Navigation {
-    let language = ctx.language();
+    bind_with(shared, &ctx.language(), |name| ctx.param(name))
+}
+
+/// 没有 `MountCtx` 的页面（导入页）按路由参数与请求语言绑定同一份导航。
+pub(super) fn bind_with<'a>(
+    shared: &Shared,
+    language: &Language,
+    param: impl Fn(&str) -> Option<&'a str>,
+) -> Navigation {
     shared
         .entries
         .iter()
         .filter_map(|entry| {
             let label = entry.label.as_ref()?;
-            let path = ResourceRoutes::new(&entry.path).bind(ctx)?.index();
-            let mut item = NavigationItem::make(label.text(&language), path);
+            let path = ResourceRoutes::new(&entry.path).bind_with(&param)?.index();
+            let mut item = NavigationItem::make(label.text(language), path);
             // Panel 首页这类挂在别的导航条目上一级的页面只在自己的地址上激活，否则子页面会同时点亮两条菜单。
             if parents_another(shared, &entry.path) {
                 item = item.active_exact();

@@ -106,9 +106,9 @@ impl Panel {
         );
         if export || import {
             let factory: Arc<dyn Fn() -> R + Send + Sync> = factory;
-            self.transfers.push(Box::new(move |gate| {
+            self.transfers.push(Box::new(move |gate, framer| {
                 let list = routes.index_pattern();
-                let handler = ResourceTransfer::new(factory, routes, gate);
+                let handler = ResourceTransfer::new(factory, routes, gate).with_frame(framer);
                 TransferRoute::new(list, export, import, Arc::new(handler))
             }));
         }
@@ -119,7 +119,7 @@ impl Panel {
 /// host 不在收集时没有 `{list}/export` 与 `{list}/import` 路由，页头的导出与导入会落到 404，启动时说出来。
 pub(super) fn offer_transfers(shared: &Arc<Shared>, transfers: Vec<super::PendingTransfer>) {
     for pending in transfers {
-        let route = pending(gate(shared.clone()));
+        let route = pending(gate(shared.clone()), super::frame::framer(shared.clone()));
         let list = route.list_pattern().to_owned();
         if !transfer::offer(route) {
             tracing::warn!(target: "kxed::livecell", panel = %shared.id, list, "ExportAction and ImportAction need the Panel registered inside FlyAccountPlugin::with_panels; this Resource has no export or import route");

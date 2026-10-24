@@ -1,10 +1,11 @@
 //! Panel 页面的外壳：侧栏导航、面包屑、顶栏（全局搜索、应用条目与账户菜单）与内层页面内容。
 
 use super::{PanelPage, ACCESS_DENIED};
-use crate::panel::{search, TopbarCtx};
+use crate::panel::{search, Shared, TopbarCtx};
 use kxed_livecell_sdui::elements::{HtmlDiv, ToHtml};
 use kxed_livecell_sdui::{
-    Breadcrumb, Html, OfflineNotice, PanelLayout, RenderCtx, ResultView, SchemaRender,
+    Breadcrumb, Html, OfflineNotice, PanelLayout, RenderCtx, ResolvedNavigation, ResultView,
+    SchemaRender, ViewerProfile,
 };
 
 impl PanelPage {
@@ -48,16 +49,51 @@ impl PanelPage {
             || ctx.render(ResultView::forbidden().subtitle(crate::i18n::msg(ACCESS_DENIED))),
             |inner| inner.render(ctx),
         );
-        let breadcrumb = self.breadcrumb();
-        let topbar = ctx.viewer().map(|viewer| TopbarCtx {
-            viewer,
+        let mut live = Vec::new();
+        if ctx.viewer().is_some() {
+            live.extend(
+                self.search
+                    .as_ref()
+                    .map(|state| search::render(&ctx, state)),
+            );
+            live.extend(self.inbox.as_ref().map(|inbox| inbox.render(&ctx)));
+        }
+        Shell {
+            shared: &self.shared,
+            navigation: &self.navigation,
             profile: &self.profile,
             return_to: &self.return_to,
+            breadcrumb: self.breadcrumb(),
+            heading: None,
+            live: Some(live),
+        }
+        .render(&ctx, content)
+    }
+}
+
+/// 侧栏、面包屑与顶栏。Livecell 页面带断线提示与 `live` 里的全局搜索、通知中心；
+/// 不经 Livecell 连接的页面（导入页）没有它们，标题由外壳给出。
+pub(in crate::panel) struct Shell<'a> {
+    pub shared: &'a Shared,
+    pub navigation: &'a ResolvedNavigation,
+    pub profile: &'a ViewerProfile,
+    pub return_to: &'a str,
+    pub breadcrumb: Breadcrumb,
+    pub heading: Option<String>,
+    pub live: Option<Vec<Html>>,
+}
+
+impl Shell<'_> {
+    pub(in crate::panel) fn render(self, ctx: &RenderCtx<'_>, content: Html) -> Html {
+        let topbar = ctx.viewer().map(|viewer| TopbarCtx {
+            viewer,
+            profile: self.profile,
+            return_to: self.return_to,
             links: self.shared.account_links.as_ref(),
         });
         let content = match topbar
             .as_ref()
-            .and_then(|topbar| topbar.impersonation_banner(&ctx))
+            .and_then(|topbar| topbar.impersonation_banner(ctx))
         {
             Some(banner) => HtmlDiv::new().child(banner).child(content).to_html(),
             None => content,
@@ -67,29 +103,30 @@ impl PanelPage {
             .navigation(self.navigation.clone())
             .wide()
             .child(content);
-        if breadcrumb.len() > 1 {
-            layout = layout.breadcrumb(breadcrumb);
+        if let Some(heading) = self.heading {
+            layout = layout.heading(heading);
         }
+        if self.breadcrumb.len() > 1 {
+            layout = layout.breadcrumb(self.breadcrumb);
+        }
+        let offline_notice = self.live.is_some();
         if let Some(topbar) = topbar {
-            if let Some(state) = &self.search {
-                layout = layout.topbar_end(search::render(&ctx, state));
-            }
-            if let Some(inbox) = &self.inbox {
-                layout = layout.topbar_end(inbox.render(&ctx));
+            for item in self.live.into_iter().flatten() {
+                layout = layout.topbar_end(item);
             }
             for item in &self.shared.topbar_items {
-                layout = layout.topbar_end(item(&ctx, &topbar));
+                layout = layout.topbar_end(item(ctx, &topbar));
             }
             if self.shared.account_menu {
-                for slot in topbar.account_menu(&ctx) {
+                for slot in topbar.account_menu(ctx) {
                     layout = layout.topbar_end(slot);
                 }
             }
         }
-        HtmlDiv::new()
-            .class("kxed-fly")
-            .child(ctx.render(OfflineNotice::make()))
-            .child(ctx.render(layout))
-            .to_html()
+        let mut shell = HtmlDiv::new().class("kxed-fly");
+        if offline_notice {
+            shell = shell.child(ctx.render(OfflineNotice::make()));
+        }
+        shell.child(ctx.render(layout)).to_html()
     }
 }
