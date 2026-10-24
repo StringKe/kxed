@@ -297,19 +297,22 @@ mod tests {
         assert!(message.contains("refused"), "{message}");
     }
 
+    /// QUIT 期限内完成不了或失败时 abort 即完成停机，只有 task panic 才是错误。
     #[tokio::test]
-    async fn a_quit_timeout_still_reports_a_panicked_connection_task() {
+    async fn a_quit_that_cannot_finish_aborts_and_reports_only_panics() {
         let aborted = Arc::new(AtomicBool::new(false));
         let unanswered = std::future::pending::<Result<(), fred::error::Error>>();
-        let tasks = vec![pending_task(&aborted).await, panicked_task().await];
-        let error = close_pool(unanswered, tasks, Duration::from_millis(20))
+        let tasks = vec![pending_task(&aborted).await];
+        close_pool(unanswered, tasks, Duration::from_millis(20))
+            .await
+            .unwrap();
+        assert!(aborted.load(Ordering::Acquire), "the live task is aborted");
+        let failed = fred::error::Error::new(fred::error::ErrorKind::Timeout, "quit timed out");
+        let tasks = vec![panicked_task().await];
+        let error = close_pool(async { Err(failed) }, tasks, Duration::from_secs(1))
             .await
             .unwrap_err();
-        let (primary, errors) = primary_and_attached(error);
-        assert_eq!(primary.to_string(), "redis shutdown timed out");
-        assert_eq!(errors.len(), 1);
-        assert!(errors[0].to_string().contains("panicked"), "{}", errors[0]);
-        assert!(aborted.load(Ordering::Acquire), "the live task is aborted");
+        assert!(error.to_string().contains("panicked"), "{error}");
     }
 
     #[tokio::test]

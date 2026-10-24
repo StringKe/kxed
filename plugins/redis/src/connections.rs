@@ -176,7 +176,8 @@ impl Drop for AbortOnDrop {
     }
 }
 
-/// `quit` 由调用方传入 `Pool::quit()`；quit 失败时首因是 quit 错误，abort 后回收到的 task panic 作附带错误。
+/// `quit` 由调用方传入 `Pool::quit()`。Fred 先等在途命令全部回复才写出 QUIT，网络黑洞下它在期限内完成不了；
+/// 期限内没关完的连接 abort 即关闭，属于正常完成，只有 task 失败或 panic 才是停机错误。
 pub(crate) async fn close_pool(
     quit: impl Future<Output = Result<(), Error>>,
     tasks: Vec<ConnectHandle>,
@@ -185,14 +186,16 @@ pub(crate) async fn close_pool(
     let mut pending = AbortOnDrop(tasks);
     let started = Instant::now();
     let remaining = || duration.saturating_sub(started.elapsed());
-    let quit = match timeout(remaining(), quit).await {
-        Ok(Ok(())) => None,
-        Ok(Err(error)) => Some(fred_error("redis shutdown failed", &error)),
-        Err(_) => Some(redis_error("redis shutdown timed out")),
-    };
-    if let Some(primary) = quit {
-        let Reclaimed { errors, .. } = abort_and_join(std::mem::take(&mut pending.0)).await;
-        return Err(with_attached(primary, errors));
+    match timeout(remaining(), quit).await {
+        Ok(Ok(())) => {}
+        Ok(Err(error)) => {
+            tracing::warn!(error = %error, "redis quit failed; closing the connections without it");
+            return abort_on_shutdown(std::mem::take(&mut pending.0)).await;
+        }
+        Err(_) => {
+            tracing::warn!("redis quit did not finish within the shutdown budget; closing the connections without it");
+            return abort_on_shutdown(std::mem::take(&mut pending.0)).await;
+        }
     }
     let mut errors = Vec::new();
     for task in &mut pending.0 {
@@ -203,9 +206,15 @@ pub(crate) async fn close_pool(
             }
             Ok(Err(_)) => errors.push(redis_error("redis connection task panicked")),
             Err(_) => {
+                tracing::warn!(
+                    "redis connection did not close within the shutdown budget; aborting it"
+                );
                 task.abort();
-                let _ = (&mut *task).await;
-                errors.push(redis_error("redis shutdown timed out"));
+                if let Err(error) = (&mut *task).await {
+                    if error.is_panic() {
+                        errors.push(redis_error("redis connection task panicked"));
+                    }
+                }
             }
         }
     }

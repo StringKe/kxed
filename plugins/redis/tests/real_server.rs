@@ -181,6 +181,7 @@ async fn until(what: &str, mut ready: impl AsyncFnMut() -> bool) {
 
 /// 真实服务端前丢包时：命令在 `command_timeout` 量级内返回错误，unresponsive 检查断开全部业务连接，plugin readiness 转红；
 /// 规则解除后同一个 plugin 不重启即恢复 ready，命令落在服务端新分配的连接上，证明旧连接是被换掉而不是等回包恢复。
+/// 再次丢包后立即停机：QUIT 排在收不到回复的命令之后，shutdown 关闭连接即完成，不报超时。
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "needs KXED_TEST_TASK_REDIS_URL, KXED_TEST_TASK_REDIS_CONTAINER and KXED_TEST_NETFILTER_IMAGE from `cargo xtask services rounds --only redis`"]
 async fn blackholed_connections_to_a_real_server_are_replaced_and_readiness_recovers() {
@@ -240,5 +241,16 @@ async fn blackholed_connections_to_a_real_server_are_replaced_and_readiness_reco
         );
     }
     assert!(manager.readiness().failures().is_empty());
+
+    let _blackhole = Blackhole::new(&container, &image);
+    let in_flight = pool
+        .clients()
+        .iter()
+        .cloned()
+        .map(|client| tokio::spawn(async move { client.ping::<String>(None).await }))
+        .collect::<Vec<_>>();
     manager.shutdown().await.unwrap();
+    for call in in_flight {
+        assert!(call.await.unwrap().is_err());
+    }
 }

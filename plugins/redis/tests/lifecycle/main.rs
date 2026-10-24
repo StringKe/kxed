@@ -3,6 +3,7 @@ mod logs;
 mod pairing;
 mod runtime;
 mod server;
+mod shutdown;
 mod startup;
 
 use kxed_core::plugin::{PluginManager, PluginStatus};

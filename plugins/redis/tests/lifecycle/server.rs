@@ -17,6 +17,7 @@ struct Behaviour {
     accepted: AtomicUsize,
     open: AtomicUsize,
     info: AtomicUsize,
+    gets: AtomicUsize,
     list: Mutex<Vec<String>>,
 }
 
@@ -97,6 +98,11 @@ impl FakeRedis {
         self.behaviour.info.load(Ordering::SeqCst)
     }
 
+    /// 已读到的 GET 条数，静默时也计数；健康探测不发 GET，它是用例命令已写到服务端的见证。
+    pub fn gets_read(&self) -> usize {
+        self.behaviour.gets.load(Ordering::SeqCst)
+    }
+
     /// 断开已建连接但保留 listener：重连能建立 TCP，握手却等不到回复。
     pub fn stall_reconnects(&self) {
         self.go_silent();
@@ -167,10 +173,13 @@ async fn serve(stream: TcpStream, connection: OpenConnection, index: usize) {
         if index < behaviour.close_first.load(Ordering::SeqCst) {
             return;
         }
+        let name = command.first().map(|part| part.to_ascii_uppercase());
+        if name.as_deref() == Some("GET") {
+            behaviour.gets.fetch_add(1, Ordering::SeqCst);
+        }
         if behaviour.silent.load(Ordering::SeqCst) {
             continue;
         }
-        let name = command.first().map(|part| part.to_ascii_uppercase());
         let reply = match name.as_deref() {
             Some("PING") if behaviour.failing_ping.load(Ordering::SeqCst) => {
                 b"-ERR injected ping failure\r\n".to_vec()
