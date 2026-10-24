@@ -60,7 +60,12 @@ impl<E: IndexWriter> SyncRelay<E> {
             return;
         }
         let budget = STATUS_TIMEOUT.min(self.settings().lease / 4);
-        let refresh = status::publish(&**self.search.database(), &self.registry);
+        let previous = self
+            .backlogged
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone();
+        let refresh = status::publish(&**self.search.database(), &self.registry, previous);
         let refreshed = tokio::time::timeout(budget, refresh)
             .await
             .unwrap_or(Err(SearchError::Unavailable));
@@ -69,7 +74,11 @@ impl<E: IndexWriter> SyncRelay<E> {
             .lock()
             .unwrap_or_else(PoisonError::into_inner) = Some(Instant::now());
         match refreshed {
-            Ok(()) => {
+            Ok(backlogged) => {
+                *self
+                    .backlogged
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner) = backlogged;
                 metrics::gauge!("kxed_search_sync_status_last_success_timestamp_seconds")
                     .set(now_ms() as f64 / 1_000.0);
             }

@@ -217,7 +217,7 @@ Elasticsearch 与 OpenSearch 不能就地改已有字段的类型（例如 `keyw
 1. 新版本同时改字段类型和 `Searchable::INDEX`（例如 `articles` 改成 `articles_v2`）。新名字下没有旧索引，启动时按新 schema 建好，relay 从此把变更写进新索引。
 2. 部署后调用一次 `Search::import::<M>(ImportOptions::default())`，从业务表全量写入新索引，中断后再次调用从断点续传。导入完成前检索只返回已导入的行。
 3. 滚动发布期间两个版本同时运行：旧版本的 relay 领到新名字下的变更时退避、不计 attempts，由新版本写入；旧版本按旧名字写进 outbox 的变更，新版本的 relay 不认得这个名字，同样只退避，不进 dead letter。导入越过某行之后旧版本再改这一行，新索引就停在这一行的旧状态，所以旧版本全部下线后再调用一次 `Search::import::<M>(ImportOptions::default())`，上一次导入已完成时它从头完整导入一遍。
-4. 这次导入写入了这些行的最新状态。旧名字下的 outbox 行此后没有进程处理，一直计入旧名字的积压，用 `DELETE FROM kxed_search_outbox WHERE index_name = '<旧名字>'` 删除，最后手工删除旧索引。
+4. 这次导入写入了这些行的最新状态。旧名字下的 outbox 行此后没有进程处理，一直计入旧名字的积压：`./app search outbox list` 把旧名字列为 `registered` 为 `false`，`./app search outbox purge <旧名字>` 删除它下面的 outbox 行与死信，服务进程的 relay 在下一次积压统计时把旧名字的 `kxed_search_sync_pending_rows` 与 `kxed_search_sync_lag_seconds` 置零，积压告警随之消失。最后手工删除旧索引。
 
 ## dead letter
 

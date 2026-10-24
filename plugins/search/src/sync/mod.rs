@@ -15,6 +15,7 @@ mod schema;
 mod snapshot;
 mod sql;
 mod status;
+mod unregistered;
 
 pub use config::{
     SyncConfig, SyncSettings, DEFAULT_BATCH_SIZE, DEFAULT_IMPORT_PAGE_SIZE, MAX_BATCH_SIZE,
@@ -32,6 +33,7 @@ pub use sql::{
     DEAD_LETTER as DEAD_LETTER_TABLE, OUTBOX as OUTBOX_TABLE, PROGRESS as PROGRESS_TABLE,
 };
 pub use status::SyncStatus;
+pub(crate) use unregistered::{backlogs, purge, NamedBacklog, Purged};
 
 use crate::SearchError;
 use std::future::Future;

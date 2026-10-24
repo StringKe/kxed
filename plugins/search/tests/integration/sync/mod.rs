@@ -15,6 +15,7 @@ mod overload;
 mod plugin;
 mod plugin_lifecycle;
 mod poison;
+mod purge;
 mod rebuild;
 mod receipt;
 mod relay;

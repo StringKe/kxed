@@ -1,5 +1,7 @@
 //! 同步链路的运维命令。命令进程不运行后台 relay，`search relay run` 在这里手动推进一轮。
 
+mod outbox;
+
 use crate::sync::{DeadLetterReplay, RelayReport, SyncRelay, SyncStatus, MAX_REPLAY_ROWS};
 use crate::SearchPlugin;
 use kxed_core::command::{

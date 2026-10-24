@@ -43,6 +43,8 @@ pub struct SyncRelay<E = ConfiguredSearchEngine> {
     unavailable: Mutex<HashMap<String, u32>>,
     prepared: Mutex<HashSet<String>>,
     published: Mutex<Option<Instant>>,
+    /// 上次积压统计里有行的索引名：行被清除后下一次统计把它们的 gauge 置零。
+    backlogged: Mutex<HashSet<String>>,
     status_interval: Duration,
     stop_deadline: watch::Sender<Option<StopBudget>>,
     /// 托管循环与手动推进的轮次中留有租约的令牌、开始时间与仍在途的行，停止时一并交还。
@@ -64,6 +66,7 @@ impl<E: IndexWriter> SyncRelay<E> {
             unavailable: Mutex::new(HashMap::new()),
             prepared: Mutex::new(HashSet::new()),
             published: Mutex::new(None),
+            backlogged: Mutex::new(HashSet::new()),
             status_interval: STATUS_INTERVAL,
             stop_deadline: watch::channel(None).0,
             held: Mutex::new(Vec::new()),

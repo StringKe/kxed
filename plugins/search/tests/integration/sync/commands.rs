@@ -14,7 +14,7 @@ use kxed_plugin_search::sync::SyncRegistry;
 use kxed_plugin_search::{Scope, Search, SearchPlugin, SearchRequest, Searchable};
 use serde_json::json;
 
-async fn run(ctx: &AppCtx, path: &[&str], args: &ParsedArgs) -> Result<Output, AppErr> {
+pub(super) async fn run(ctx: &AppCtx, path: &[&str], args: &ParsedArgs) -> Result<Output, AppErr> {
     let registration = command_registrations()
         .into_iter()
         .find(|registration| registration.path == path)

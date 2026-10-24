@@ -3,7 +3,7 @@ use super::sql::{failed, int, now_ms, statement, text, OUTBOX};
 use super::{dead_letter, SyncRegistry};
 use crate::SearchError;
 use kxed_plugin_seaorm::sea_orm::{ConnectionTrait, QueryResult};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
 /// 一个索引的同步状态。`oldest_pending` 与 `kxed_search_sync_lag_seconds{index}` 同源。
@@ -59,11 +59,13 @@ pub(crate) async fn status<C: ConnectionTrait>(
     })
 }
 
-/// 每轮 relay 结束后刷新积压指标；已注册但没有积压的索引置零，避免指标停在旧值。
+/// 每轮 relay 结束后刷新积压指标；已注册但没有积压的索引、以及上次发布过而行已清除的未注册索引都置零，避免指标停在旧值。
+/// 返回这次仍有积压的索引名，下次调用作为 `previous` 传回。
 pub(crate) async fn publish<C: ConnectionTrait>(
     db: &C,
     registry: &SyncRegistry,
-) -> Result<(), SearchError> {
+    previous: HashSet<String>,
+) -> Result<HashSet<String>, SearchError> {
     let sql = format!(
         "SELECT index_name, COUNT(*), MIN(created_at) FROM {OUTBOX} WHERE index_name <> '' GROUP BY index_name"
     );
@@ -76,17 +78,22 @@ pub(crate) async fn publish<C: ConnectionTrait>(
     for row in &rows {
         seen.insert(text(row, 0)?, backlog(row, now, 1)?);
     }
-    for index in registry.indexes() {
-        seen.entry(index.to_owned()).or_insert(Backlog {
+    let registered = registry.indexes().map(str::to_owned);
+    for index in registered.chain(previous) {
+        seen.entry(index).or_insert(Backlog {
             pending: 0,
             oldest: None,
         });
     }
+    let mut published = HashSet::with_capacity(seen.len());
     for (index, backlog) in seen {
         let lag = backlog.oldest.map_or(0.0, |age| age.as_secs_f64());
         metrics::gauge!("kxed_search_sync_lag_seconds", "index" => index.clone()).set(lag);
-        metrics::gauge!("kxed_search_sync_pending_rows", "index" => index)
+        metrics::gauge!("kxed_search_sync_pending_rows", "index" => index.clone())
             .set(backlog.pending as f64);
+        if backlog.pending > 0 {
+            published.insert(index);
+        }
     }
-    Ok(())
+    Ok(published)
 }

@@ -880,7 +880,7 @@ impl Command for MailPending {
 - 官方 plugin 的帮助、提示与错误写英文，与框架的其余输出一致：说明写在 `about`、`long_about` 与 `#[arg(help = "..")]` 里，不取 rustdoc；组的说明用 `kxed_core::command_group!` 登记，按用户名或 `--id` 指定一条账户的命令用 `kxed_core::username_or_id_command!` 声明这两个参数。取值范围写 `#[arg(range = 1..=N)]`，只有下限时写半开的 `#[arg(range = 1..)]`，由命令行解析拒绝，不在命令体里手写判断；`#[command]` 与 `#[arg]` 的全部键见 [宏参考](../crates/macros/README.md#derivecommand)。
 - 配置 section 里嵌套结构体的 secret 不会被 `#[derive(ConfigSection)]` 识别，在结构体上写 `#[config(secret_keys = ["provider.api_key"])]`，否则 `config show` 只按键名兜底（见 [配置预检](CONFIGURATION.md#配置预检)）。
 
-官方 plugin 的写法可以对照 `plugins/search/src/commands.rs` 与 `plugins/search/src/plugin.rs`。
+官方 plugin 的写法可以对照 `plugins/search/src/commands/mod.rs` 与 `plugins/search/src/plugin.rs`。
 
 ## 14. 发布 checklist
 
