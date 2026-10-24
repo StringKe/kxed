@@ -57,6 +57,7 @@ members = [
     "examples/mailer",
     "examples/mcp",
     "tools/xtask",
+    "tools/xtask/tests/fixtures/fly-dashboard",
 ]
 
 default-members = [

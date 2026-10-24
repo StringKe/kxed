@@ -1,10 +1,11 @@
 //! C4 数据源断连与恢复：真实 full-backend 进程以 `KXED_ENV=external` 连接本轮专用的数据源容器，在 stop、pause 与黑洞下
 //! 判定请求有界失败、readiness 按合同翻转、进程存活；数据源回来后不重启即恢复，持久 Task 各自恰好成功一次，session 计数不丢不重，
-//! Cron、durable 发布、维护状态、notify 与确定性触发的 504 `task_commit_unknown` 都按各自的恢复判据核对，详见 docs/RELIABILITY.md 的 C4。
+//! Cron、durable 发布、维护状态、notify、Fly 仪表盘卡片与确定性触发的 504 `task_commit_unknown` 都按各自的恢复判据核对，详见 docs/RELIABILITY.md 的 C4。
 
 mod bounds;
 mod cell;
 mod client;
+mod dashboard;
 pub(crate) mod docker;
 mod fly;
 mod late_commit;
@@ -36,13 +37,14 @@ const NETFILTER_IMAGE: &str = "KXED_DB_OUTAGE_NETFILTER_IMAGE";
 
 /// `tasks_on_sql` 决定故障主体：SQL 格子里 SeaORM 与 Task 共用 SQL 容器，Redis 承载 session 与共享限流；
 /// KV 格子里 Task、session 与共享限流共用 Redis/Valkey，SeaORM 连 PostgreSQL。
-/// `fly` 的格子在 full-backend 之后再让 fly-tenant 连同一种 SQL 库跑三种故障。
+/// `fly` 的格子在 full-backend 之后再让 fly-tenant 连同一种 SQL 库跑三种故障，`dashboard` 的格子再让 Fly 仪表盘 fixture 的卡片库跑三种故障。
 struct Cell {
     name: &'static str,
     sql: Kind,
     kv: Kind,
     tasks_on_sql: bool,
     fly: bool,
+    dashboard: bool,
 }
 
 const CELLS: [Cell; 5] = [
@@ -52,6 +54,7 @@ const CELLS: [Cell; 5] = [
         kv: Kind::Redis,
         tasks_on_sql: true,
         fly: true,
+        dashboard: true,
     },
     Cell {
         name: "mysql",
@@ -59,6 +62,7 @@ const CELLS: [Cell; 5] = [
         kv: Kind::Redis,
         tasks_on_sql: true,
         fly: true,
+        dashboard: true,
     },
     Cell {
         name: "tidb",
@@ -66,6 +70,7 @@ const CELLS: [Cell; 5] = [
         kv: Kind::Redis,
         tasks_on_sql: true,
         fly: true,
+        dashboard: false,
     },
     Cell {
         name: "redis",
@@ -73,6 +78,7 @@ const CELLS: [Cell; 5] = [
         kv: Kind::Redis,
         tasks_on_sql: false,
         fly: false,
+        dashboard: false,
     },
     Cell {
         name: "valkey",
@@ -80,6 +86,7 @@ const CELLS: [Cell; 5] = [
         kv: Kind::Valkey,
         tasks_on_sql: false,
         fly: false,
+        dashboard: false,
     },
 ];
 
@@ -123,6 +130,10 @@ pub fn evidence(names: &[String]) -> Result<Evidence> {
         true => Some(fly::build()?),
         false => None,
     };
+    let dashboard_binary = match selected.iter().any(|cell| cell.dashboard) {
+        true => Some(dashboard::build()?),
+        false => None,
+    };
     let netfilter = std::env::var(NETFILTER_IMAGE)
         .ok()
         .filter(|image| !image.is_empty());
@@ -141,6 +152,12 @@ pub fn evidence(names: &[String]) -> Result<Evidence> {
         tally.replaced += counted.replaced;
         if let (true, Some(fly_binary)) = (cell.fly, &fly_binary) {
             run_fly(fly_binary, cell, netfilter.as_deref(), &placement)?;
+        }
+        if let (true, Some(binary)) = (cell.dashboard, &dashboard_binary) {
+            combos(cell, netfilter.as_deref(), |count, fault| {
+                dashboard::run(binary, cell.sql, count, fault, &placement)
+                    .map(|()| Tally::default())
+            })?;
         }
     }
     println!("C4 {tally}");

@@ -3519,6 +3519,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "kxed-fly-dashboard"
+version = "0.1.0"
+dependencies = [
+ "kxed",
+]
+
+[[package]]
 name = "kxed-fred"
 version = "10.1.0"
 dependencies = [

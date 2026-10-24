@@ -313,7 +313,7 @@ fn readiness(ports: &[u16], expected: u16, since: Instant, bound: Duration) -> R
     }
 }
 
-fn ensure_alive(cluster: &mut Cluster) -> Result<()> {
+pub(super) fn ensure_alive(cluster: &mut Cluster) -> Result<()> {
     for (index, node) in cluster.nodes.iter_mut().enumerate() {
         let status = node.exited().with_context(|| format!("node {index}"))?;
         if let Some(status) = status {
@@ -323,7 +323,7 @@ fn ensure_alive(cluster: &mut Cluster) -> Result<()> {
     Ok(())
 }
 
-fn body(response: &Response) -> String {
+pub(super) fn body(response: &Response) -> String {
     String::from_utf8_lossy(&response.body)
         .chars()
         .take(300)
