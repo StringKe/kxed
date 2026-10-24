@@ -33,7 +33,7 @@
 | `I18n::format_date(locale, datetime, DateLength::Medium)` | `"2026-10-22"` | `Oct 22, 2026` | `2026年10月22日` |
 
 - `format_number` 的 `fraction_digits` 为 `None` 时保留取值的最短十进制写法，`Some(n)` 时四舍五入并补零到 n 位。
-- `format_currency` 的币种是 ISO 4217 三字母代码，大小写不限，小数位取币种的标准位数（`JPY` 零位）；不是三个 ASCII 字母时返回 `I18nError::InvalidCurrency`。
+- `format_currency` 的币种是 ISO 4217 三字母代码，大小写不限，小数位取币种的标准位数（`JPY` 零位）；该语言的 CLDR 没有符号的币种写 ISO 代码（en `CHF 1,234.50`），不向 stderr 输出数据缺失提示；不是三个 ASCII 字母时返回 `I18nError::InvalidCurrency`。
 - `format_date` 收 RFC 3339 或 ISO 8601 的日期或日期时间，带时刻时连同时分秒输出；时差与时区标注只校验不换算，`2026-10-22T09:05:07+08:00` 显示 09:05:07。`DateLength` 有 `Short`、`Medium`、`Long`，无法解析时返回 `I18nError::InvalidDateTime`。
 
 每个语言的目录注册 Fluent 函数 `NUMBER` 与 `DATETIME`，按这条文案所属的语言输出：

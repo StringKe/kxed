@@ -2,20 +2,19 @@
 //! 不做时区换算，日期按调用方给出的本地时刻原样显示。
 
 pub(crate) mod fluent;
+mod icu_unstable;
+
+pub(crate) use icu_unstable::{currency_text, currency_type};
 
 use crate::{I18n, I18nError, Locale};
 use icu_calendar::Iso;
 use icu_datetime::fieldsets::{YMD, YMDT};
 use icu_datetime::input::{Date, DateTime};
-use icu_datetime::provider::names::DatetimeNamesMonthGregorianV1;
 use icu_datetime::DateTimeFormatter;
 use icu_decimal::input::Decimal;
 use icu_decimal::options::{DecimalFormatterOptions, GroupingStrategy};
 use icu_decimal::DecimalFormatter;
-use icu_experimental::dimension::currency::formatter::CurrencyFormatter;
-use icu_experimental::dimension::currency::CurrencyType;
 use icu_locale_core::locale;
-use icu_provider::prelude::*;
 use std::str::FromStr;
 
 /// [`I18n::format_date`] 与 Fluent `DATETIME` 的 `dateStyle` 对应的长度，按 CLDR 的同名格式输出。
@@ -68,34 +67,10 @@ impl I18n {
 /// ICU4X 对没有数据的语言回退到 root（`2026 M10 22`），这里改为回到 `en`，与文案目录的最终回退一致。
 pub(crate) fn icu_locale(tag: &str) -> icu_locale_core::Locale {
     match icu_locale_core::Locale::try_from_str(tag) {
-        Ok(locale) if has_data(&locale) => locale,
+        Ok(locale) if icu_unstable::has_data(&locale) => locale,
         _ => locale!("en"),
     }
 }
-
-/// 有 CLDR 数据的语言都有自己的公历月份全称，按 ICU4X 的回退链解析到 root 就说明这种语言没有数据。
-fn has_data(locale: &icu_locale_core::Locale) -> bool {
-    let data_locale = DataLocale::from(locale);
-    if data_locale.is_unknown() {
-        return false;
-    }
-    let mut request = DataRequest {
-        id: DataIdentifierBorrowed::for_marker_attributes_and_locale(MONTH_WIDE, &data_locale),
-        ..Default::default()
-    };
-    request.metadata.silent = true;
-    let response: Result<DataResponse<DatetimeNamesMonthGregorianV1>, _> =
-        icu_datetime::provider::Baked.load(request);
-    response.is_ok_and(|response| {
-        !response
-            .metadata
-            .locale
-            .is_some_and(|resolved| resolved.is_unknown())
-    })
-}
-
-/// 月份名数据里「全称」这一档的属性键。
-const MONTH_WIDE: &DataMarkerAttributes = DataMarkerAttributes::from_str_or_panic("5");
 
 pub(crate) fn number_text(
     locale: &icu_locale_core::Locale,
@@ -122,29 +97,6 @@ pub(crate) fn number_text(
     let formatter = DecimalFormatter::try_new(locale.into(), options)
         .expect("compiled decimal data covers every locale through root");
     let text = formatter.format(&decimal).to_string();
-    text
-}
-
-pub(crate) fn currency_type(code: &str) -> Result<CurrencyType, I18nError> {
-    let upper = code.trim().to_ascii_uppercase();
-    let invalid = || I18nError::InvalidCurrency(code.to_string());
-    if upper.len() != 3 || !upper.bytes().all(|byte| byte.is_ascii_uppercase()) {
-        return Err(invalid());
-    }
-    CurrencyType::try_from_str(&upper).map_err(|_| invalid())
-}
-
-pub(crate) fn currency_text(
-    locale: &icu_locale_core::Locale,
-    amount: f64,
-    currency: CurrencyType,
-) -> String {
-    let Some(decimal) = decimal(amount) else {
-        return non_finite(amount);
-    };
-    let formatter = CurrencyFormatter::try_new_symbol(locale.into(), currency, Default::default())
-        .expect("compiled currency data covers every locale through root");
-    let text = formatter.format_fixed_decimal(&decimal).to_string();
     text
 }
 

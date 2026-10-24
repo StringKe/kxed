@@ -54,6 +54,44 @@ fn format_currency_uses_the_language_symbol_and_the_currency_minor_units() {
     );
 }
 
+const SYMBOLLESS_CHILD: &str = "KXED_TEST_I18N_CHILD_SYMBOLLESS_CURRENCY";
+
+/// ICU4X 只在 debug 构建把数据错误直接写进 stderr，libtest 捕获不到，所以在子进程里格式化再看它的 stderr。
+#[test]
+fn a_currency_without_a_cldr_symbol_prints_its_code_and_writes_nothing_to_stderr() {
+    let expected = [
+        ("en", "CHF", "CHF\u{a0}1,234.50"),
+        ("zh-CN", "CHF", "CHF\u{a0}1,234.50"),
+        ("de", "XTS", "1.234,50\u{a0}XTS"),
+    ];
+    if std::env::var_os(SYMBOLLESS_CHILD).is_some() {
+        for (tag, code, _) in expected {
+            let text = I18n::format_currency(&locale(tag), 1234.5, code).unwrap();
+            println!("{tag} {code} = {text}");
+        }
+        return;
+    }
+    let output = std::process::Command::new(std::env::current_exe().unwrap())
+        .args([
+            "--exact",
+            "tests::format::a_currency_without_a_cldr_symbol_prints_its_code_and_writes_nothing_to_stderr",
+            "--nocapture",
+        ])
+        .env(SYMBOLLESS_CHILD, "1")
+        .output()
+        .unwrap();
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(output.status.success(), "{stdout}{stderr}");
+    for (tag, code, text) in expected {
+        assert!(
+            stdout.contains(&format!("{tag} {code} = {text}\n")),
+            "{stdout}"
+        );
+    }
+    assert!(!stderr.contains("ICU4X data error"), "{stderr}");
+}
+
 #[test]
 fn format_date_writes_the_date_and_the_given_time_without_zone_conversion() {
     let at = "2026-10-22T09:05:07+08:00";
