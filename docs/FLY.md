@@ -728,6 +728,7 @@ if let Some(log) = ctx.app_state().get::<Arc<dyn RequestLog>>() {
 | `routes` | 由 `plural_label` 规整成路径 | |
 | `localized_label`、`localized_plural_label` | 取 `label` 与 `plural_label`，不随 locale 变 | |
 | `icon` | `None`：Panel 侧栏条目没有图标，桌面折叠后显示 `localized_plural_label` 的首字 | |
+| `empty_heading`、`empty_description` | `None`：列表首次使用的空态用 Fly 通用文案「这里还没有记录」，说明按有无新建权限二选一 | |
 | `table` | `Table::from_schema(state, Self::form())`，`form()` 的每个顶层字段一列文本，敏感字段不成列 | |
 | `record_value` | 记录序列化成 JSON 后经 `Schema::project` 只取 `form()` 的顶层字段，再补上 `key_field`；记录的其他列（例如租户 ID、密码哈希）不进 store，因此 `Record` 要实现 `Serialize` | 序列化失败是实现错误并 panic |
 | `infolist` | `form()` 的每个顶层字段列成一条文本 entry，敏感字段与不可见字段不展示 | |
@@ -783,7 +784,7 @@ service 的二次校验失败返回 `ResourceError::invalid(message)`，用 `on_
 - `Conflict` 与首次进入时的 `Failed` 是带 `Try again` 的错误 `ResultView`，重试链接重新进入当前地址。
 - 详情、新建与编辑页另给出回到列表的 `Back to <localized_plural_label>`；列表页给出 `Up one level`，指向列表地址的上一级：Panel 下是面板首页，关联列表是父记录详情页，Panel 前缀没有注册页面时这条链接落到 404。列表挂在根路径时没有上一级，改给与账户结论页出口同一条目录文案的 `Return to your account`（`fly-account-return`），指向 `ListPage::account_url` 设的账户页，账户页不是 Livecell page，这条链接整页跳转；Panel 注册的 Resource 由 `AccountLinks::profile` 填它，没有账户地址时结果页与无权行不给出口，Panel 导航仍在。表格的无权限行用同一条出口。
 
-状态标题只出现在结果页里，页头保留资源上下文：列表是 `localized_plural_label`，新建是 `New <localized_label>`，编辑是 `Edit <localized_label>`，详情是 `<localized_label> details`，面包屑末段与它相同，不会和列表段或结果页标题重复。副标题取自 `ResourceError::localized_message(ctx)`（Fly 内置失败按 page locale 解析，应用文案原样显示，见上文「界面语言」），不能带 SQL 或内部细节。列表首次使用时（取数成功、没有记录、没有搜索与可调筛选、位于第一页）渲染 `EmptyState`，有新建权限时带新建入口。搜索或筛选后为空、取数失败与 service 拒绝仍在表格内呈现，工具条与筛选保持可用，筛选为空时空行给出 `Clear filters`；`table_defaults()` 里登记了 `TableFilter` 的默认筛选同样算筛选，结果为空时留在表格里，`Clear filters` 连它一起清掉，只有没登记筛选器的列表范围不算。Panel 在事件中失去权限后，内容区换成 403 `ResultView`。
+状态标题只出现在结果页里，页头保留资源上下文：列表是 `localized_plural_label`，新建是 `New <localized_label>`，编辑是 `Edit <localized_label>`，详情是 `<localized_label> details`，面包屑末段与它相同，不会和列表段或结果页标题重复。副标题取自 `ResourceError::localized_message(ctx)`（Fly 内置失败按 page locale 解析，应用文案原样显示，见上文「界面语言」），不能带 SQL 或内部细节。列表首次使用时（取数成功、没有记录、没有搜索与可调筛选、位于第一页）渲染 `EmptyState`，有新建权限时带新建入口；标题与说明可由 `ResourceContract::empty_heading(page)` 与 `empty_description(page)` 按 page 语言换成这个 Resource 自己的文案，例如死信页的「没有死信」，`empty_description` 返回 `Some` 时有无新建权限都用它。筛选为空与回收站为空仍用 Fly 的通用文案。搜索或筛选后为空、取数失败与 service 拒绝仍在表格内呈现，工具条与筛选保持可用，筛选为空时空行给出 `Clear filters`；`table_defaults()` 里登记了 `TableFilter` 的默认筛选同样算筛选，结果为空时留在表格里，`Clear filters` 连它一起清掉，只有没登记筛选器的列表范围不算。Panel 在事件中失去权限后，内容区换成 403 `ResultView`。
 
 所有数据操作和 `mount_form` 接收 runtime 提供的可信 `Viewer`。service 必须将 tenant 与行级条件应用于查询、总数及每次写入，不能使用表单或事件 metadata 里的身份。写入时的条件不能由先前的权限检查替代。可运行示例见 [livecell-foundation](../examples/livecell-foundation/README.md)；其中便签是公开示例，显式使用 `ResourceAccess::all()`。
 

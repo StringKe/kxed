@@ -73,14 +73,16 @@ impl<R: ResourceContract> ListPage<R> {
     /// 空态与无匹配的句子不代入资源名：复数标签是导航与标题用的名字（如「用户」「订单」），英文是复数（Users），放进句子读不通；页头已经写明是哪一页。
     fn empty_state(&self) -> EmptyState {
         let can_create = self.access.allows(ResourceOperation::Create);
-        let description = if can_create {
+        let builtin = if can_create {
             "fly-list-empty-description"
         } else {
             "fly-list-empty-readonly-description"
         };
-        let empty = EmptyState::make()
-            .title(msg("fly-list-empty-title"))
-            .description(msg(description));
+        let title = R::empty_heading(&self.language)
+            .map_or_else(|| msg("fly-list-empty-title"), Closure::value);
+        let description =
+            R::empty_description(&self.language).map_or_else(|| msg(builtin), Closure::value);
+        let empty = EmptyState::make().title(title).description(description);
         if self.create_link && can_create {
             return empty.actions([Link::make(self.create_label(), self.create_url())
                 .color(Color::Primary)

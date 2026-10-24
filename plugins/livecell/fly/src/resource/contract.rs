@@ -76,6 +76,16 @@ pub trait ResourceContract: Send + Sync + 'static {
         TableQuery::new()
     }
 
+    /// 列表首次使用空态的标题，例如死信页的「没有死信」；缺省 `None` 用 Fly 的通用文案。
+    fn empty_heading(_page: &impl PageLanguage) -> Option<String> {
+        None
+    }
+
+    /// 首次使用空态的说明，返回 `Some` 时有无新建权限都用它；缺省 `None` 按新建权限取 Fly 的通用说明。
+    fn empty_description(_page: &impl PageLanguage) -> Option<String> {
+        None
+    }
+
     /// 树形列表：返回指向父记录的字段名时，列表按 parent_id 关系渲染成树形表格，只对根行分页，
     /// 展开时经 `RecordSource::children` 懒加载子行。`records` 返回的数据源负责按 `TableQuery::tree_parent`
     /// 只取根行并实现 `children`，子行同样必须应用 viewer 的租户与行级条件。

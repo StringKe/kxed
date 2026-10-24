@@ -10,7 +10,7 @@ use kxed_livecell_sdui::schema::Schema;
 use kxed_livecell_sdui::table::{
     MemoryRecords, RecordPage, RecordSource, SelectFilter, Table, TableQuery, TableState,
 };
-use kxed_livecell_sdui::{LivecellRuntime, TextColumn, Viewer};
+use kxed_livecell_sdui::{LivecellRuntime, PageLanguage, TextColumn, Viewer};
 use serde_json::{json, Value};
 
 #[tokio::test]
@@ -150,6 +150,67 @@ async fn an_empty_list_under_a_fixed_default_scope_is_first_use() {
     assert!(html.contains("Nothing here yet"), "{html}");
     assert!(!html.contains("<table"), "{html}");
     assert!(!html.contains("Clear filters"), "{html}");
+}
+
+/// 只读死信列表自己命名首次使用的空态。
+struct DeadLetters;
+
+impl ResourceContract for DeadLetters {
+    type Record = Value;
+    type Id = u64;
+
+    fn label() -> String {
+        "Dead letter".to_owned()
+    }
+
+    fn empty_heading(_page: &impl PageLanguage) -> Option<String> {
+        Some("No dead letters".to_owned())
+    }
+
+    fn empty_description(_page: &impl PageLanguage) -> Option<String> {
+        Some("Tasks that exhaust their retries land here.".to_owned())
+    }
+
+    fn form() -> Schema {
+        Schema::new()
+    }
+
+    async fn access(&self, _: &Viewer, _: Option<&u64>) -> Result<ResourceAccess, ResourceError> {
+        Ok(ResourceAccess::none().allow(ResourceOperation::List))
+    }
+
+    async fn list(&self, _: &Viewer, query: &TableQuery) -> Result<RecordPage, ResourceError> {
+        Ok(MemoryRecords::new(Vec::new()).load(query).await?)
+    }
+
+    async fn find(&self, _: &Viewer, _: &u64) -> Result<Value, ResourceError> {
+        Err(ResourceError::not_found("Dead letter not found"))
+    }
+}
+
+#[tokio::test]
+async fn an_empty_list_uses_the_heading_and_description_its_resource_names() {
+    let runtime = LivecellRuntime::default();
+    runtime
+        .page("/dead", || {
+            ListPage::with_routes(DeadLetters, ResourceRoutes::new("/dead"))
+        })
+        .expect("dead letter route");
+    let html = runtime
+        .mount("/dead", None, Viewer::anonymous())
+        .await
+        .expect("mount dead letters")
+        .html
+        .__rendered()
+        .to_string();
+    let empty = from_marker(&html, "class=\"kxed-empty\"");
+    assert!(empty.contains("No dead letters"), "{html}");
+    assert!(
+        empty.contains("Tasks that exhaust their retries land here."),
+        "{html}"
+    );
+    assert!(!html.contains("Nothing here yet"), "{html}");
+    assert!(!html.contains("Records appear here"), "{html}");
 }
 
 async fn mount_root(notes: &Notes, account: Option<&str>) -> String {
