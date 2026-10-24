@@ -18,9 +18,21 @@ async function signIn(username, tenant, password = PASSWORD) {
   return { page, close: () => context.close() }
 }
 
+// 每行最多平铺 3 个控件，「Act as this user」排在最前，放不下的动作在行内「More」菜单里。
 async function rowAction(page, username, action) {
   const row = page.getByRole('row').filter({ hasText: username })
-  await row.getByRole('button', { name: action, exact: true }).click()
+  await row
+    .getByRole('button', { name: 'More', exact: true })
+    .or(row.getByRole('button', { name: action, exact: true }))
+    .first()
+    .waitFor()
+  const inline = row.getByRole('button', { name: action, exact: true })
+  if (await inline.isVisible()) {
+    await inline.click()
+  } else {
+    await row.getByRole('button', { name: 'More', exact: true }).click()
+    await row.getByRole('menuitem', { name: action, exact: true }).click()
+  }
   const dialog = page.getByRole('dialog')
   await dialog.waitFor()
   return dialog
