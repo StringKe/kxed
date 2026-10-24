@@ -110,6 +110,14 @@ impl ResourceContract for QueuesResource {
         text(page, "fly-queues-plural-label", &[])
     }
 
+    fn empty_heading(page: &impl PageLanguage) -> Option<String> {
+        Some(text(page, "fly-queues-empty", &[]))
+    }
+
+    fn empty_description(page: &impl PageLanguage) -> Option<String> {
+        Some(text(page, "fly-queues-empty-description", &[]))
+    }
+
     fn record_label(record: &Value, _page: &impl PageLanguage) -> String {
         cell_text(record.get("name"))
     }

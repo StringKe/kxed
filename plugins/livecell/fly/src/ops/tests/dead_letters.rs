@@ -1,8 +1,8 @@
 use super::logs::Writes;
-use super::{letter, mount, operator, operators, role_of, viewer, FakeAdmin, Store};
+use super::{letter, mount, mount_zh, operator, operators, role_of, viewer, FakeAdmin, Store};
 use crate::ops::DeadLettersResource;
-use crate::{ActionTarget, ListPage, ResourceContract, ResourceErrorKind, ResourceOperation};
-use kxed_livecell_sdui::{cell_text, Language, LivecellRuntime, Locale, RecordPage, TableQuery};
+use crate::{ActionTarget, ResourceContract, ResourceErrorKind, ResourceOperation};
+use kxed_livecell_sdui::{cell_text, Language, RecordPage, TableQuery};
 use serde_json::Value;
 
 fn seeded(count: usize) -> (FakeAdmin, DeadLettersResource) {
@@ -48,20 +48,7 @@ async fn an_empty_dead_letter_list_renders_the_first_use_empty_state() {
     assert!(!html.contains("data-status=\"403\""), "{html}");
     assert!(!html.contains("data-state=\"error\""), "{html}");
 
-    let runtime = LivecellRuntime::default();
-    let catalog = crate::i18n::catalog_builder().unwrap().build();
-    let supported = catalog.locales();
-    runtime.i18n(catalog, Locale::en(), supported).unwrap();
-    let path = DeadLettersResource::routes().index_pattern().to_owned();
-    runtime
-        .page(path.clone(), move || ListPage::make(page.clone()))
-        .unwrap();
-    let zh = Locale::parse("zh-CN").unwrap();
-    let mounted = runtime
-        .mount_localized(&path, None, operator(), None, zh)
-        .await
-        .unwrap();
-    let html = mounted.html.__rendered().to_string();
+    let html = mount_zh(&page, operator()).await;
     assert!(html.contains("没有死信"), "{html}");
     assert!(html.contains("用完重试次数的任务会显示在这里"), "{html}");
 }

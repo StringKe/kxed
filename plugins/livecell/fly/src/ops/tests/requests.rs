@@ -1,4 +1,4 @@
-use super::{mount, operator, operators, role_of, viewer};
+use super::{mount, mount_zh, operator, operators, role_of, viewer};
 use crate::ops::{
     InspectedLog, InspectedRequest, InspectedStatement, RequestLog, RequestsResource,
 };
@@ -187,8 +187,13 @@ async fn an_empty_log_shows_the_empty_state_and_a_failing_one_an_error() {
         .unwrap();
     assert!(listed.records().is_empty());
     let html = mount(&empty, operator()).await;
-    assert!(html.contains("class=\"kxed-empty\""), "{html}");
+    let state = &html[html.find("class=\"kxed-empty\"").expect("empty state")..];
+    assert!(state.contains("No requests yet"), "{html}");
+    assert!(!html.contains("Nothing here yet"), "{html}");
     assert!(!html.contains("data-state=\"error\""), "{html}");
+    let html = mount_zh(&empty, operator()).await;
+    assert!(html.contains("还没有请求记录"), "{html}");
+    assert!(html.contains("本进程最近处理的业务请求"), "{html}");
 
     let failing = page(&FakeLog {
         failing: true,

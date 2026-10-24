@@ -288,6 +288,8 @@ fly-members-role-above-yours = 不能授予比你自己更高的角色
 
 fly-queues-label = 队列
 fly-queues-plural-label = 队列
+fly-queues-empty = 没有队列
+fly-queues-empty-description = 应用声明或配置的任务队列会显示在这里，可以查看积压并暂停或恢复。
 fly-queues-name = 队列
 fly-queues-status = 状态
 fly-queues-active = 运行中
@@ -330,6 +332,8 @@ fly-dead-letters-purge-done = 已清除死信
 fly-dead-letters-purge-selected-done = 已清除所选死信
 fly-requests-label = 请求
 fly-requests-plural-label = 请求记录
+fly-requests-empty = 还没有请求记录
+fly-requests-empty-description = 本进程最近处理的业务请求会显示在这里，可以查看它执行的 SQL 与日志。
 fly-requests-started-at = 收到时间
 fly-requests-method = 方法
 fly-requests-route = 路由

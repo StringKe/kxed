@@ -1,4 +1,4 @@
-use super::{mount, operator, operators, role_of, viewer, FakeAdmin, Store};
+use super::{mount, mount_zh, operator, operators, role_of, viewer, FakeAdmin, Store};
 use crate::account::{Operators, OperatorsError};
 use crate::ops::{QueueStatus, QueuesResource};
 use crate::{ActionTarget, ResourceContract, ResourceErrorKind, ResourceOperation};
@@ -24,6 +24,19 @@ fn seeded() -> (FakeAdmin, QueuesResource) {
     });
     let page = QueuesResource::new(admin.shared(), operators(), role_of).unwrap();
     (admin, page)
+}
+
+#[tokio::test]
+async fn no_queues_render_their_own_empty_state() {
+    let admin = FakeAdmin::with(Store::default());
+    let page = QueuesResource::new(admin.shared(), operators(), role_of).unwrap();
+    let html = mount(&page, operator()).await;
+    let state = &html[html.find("class=\"kxed-empty\"").expect("empty state")..];
+    assert!(state.contains("No queues"), "{html}");
+    assert!(!html.contains("Nothing here yet"), "{html}");
+    let html = mount_zh(&page, operator()).await;
+    assert!(html.contains("没有队列"), "{html}");
+    assert!(html.contains("应用声明或配置的任务队列"), "{html}");
 }
 
 #[tokio::test]

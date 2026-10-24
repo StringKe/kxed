@@ -69,6 +69,14 @@ impl ResourceContract for RequestsResource {
         text(page, "fly-requests-plural-label", &[])
     }
 
+    fn empty_heading(page: &impl PageLanguage) -> Option<String> {
+        Some(text(page, "fly-requests-empty", &[]))
+    }
+
+    fn empty_description(page: &impl PageLanguage) -> Option<String> {
+        Some(text(page, "fly-requests-empty-description", &[]))
+    }
+
     fn record_label(record: &Value, _page: &impl PageLanguage) -> String {
         format!(
             "{} {}",

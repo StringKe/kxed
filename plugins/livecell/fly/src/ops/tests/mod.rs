@@ -8,7 +8,7 @@ mod requests;
 use super::{DeadLetter, DeadLetterPage, QueueAdmin, QueueStatus};
 use crate::account::Operators;
 use crate::{ListPage, ResourceContract, ResourceError, ResourceErrorKind};
-use kxed_livecell_sdui::{ComponentFuture, LivecellRuntime, Viewer};
+use kxed_livecell_sdui::{ComponentFuture, LivecellRuntime, Locale, Viewer};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime};
 
@@ -166,6 +166,25 @@ pub(super) async fn mount<R: ResourceContract + Clone>(resource: &R, viewer: Vie
         .expect("list route");
     let mounted = runtime
         .mount(&path, None, viewer)
+        .await
+        .expect("mount list");
+    mounted.html.__rendered().to_string()
+}
+
+/// 装上 Fly 内置目录后按 zh-CN 挂载列表页，证明空态文案两种语言都有。
+pub(super) async fn mount_zh<R: ResourceContract + Clone>(resource: &R, viewer: Viewer) -> String {
+    let runtime = LivecellRuntime::default();
+    let catalog = crate::i18n::catalog_builder().unwrap().build();
+    let supported = catalog.locales();
+    runtime.i18n(catalog, Locale::en(), supported).unwrap();
+    let page = resource.clone();
+    let path = R::routes().index_pattern().to_owned();
+    runtime
+        .page(path.clone(), move || ListPage::make(page.clone()))
+        .expect("list route");
+    let zh = Locale::parse("zh-CN").unwrap();
+    let mounted = runtime
+        .mount_localized(&path, None, viewer, None, zh)
         .await
         .expect("mount list");
     mounted.html.__rendered().to_string()

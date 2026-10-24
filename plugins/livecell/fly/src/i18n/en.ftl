@@ -300,6 +300,8 @@ fly-members-role-above-yours = You cannot grant a role higher than your own
 
 fly-queues-label = Queue
 fly-queues-plural-label = Queues
+fly-queues-empty = No queues
+fly-queues-empty-description = Task queues the application declares or configures appear here with their backlog and can be paused or resumed.
 fly-queues-name = Queue
 fly-queues-status = Status
 fly-queues-active = Active
@@ -342,6 +344,8 @@ fly-dead-letters-purge-done = Dead letter purged
 fly-dead-letters-purge-selected-done = Selected dead letters purged
 fly-requests-label = Request
 fly-requests-plural-label = Requests
+fly-requests-empty = No requests yet
+fly-requests-empty-description = Recent business requests handled by this process appear here with the SQL and logs they produced.
 fly-requests-started-at = Received at
 fly-requests-method = Method
 fly-requests-route = Route
