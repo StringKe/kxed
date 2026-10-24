@@ -1,5 +1,5 @@
 //! 发往浏览器或经代理转发的帧不是 UTF-8 时，帧之前的命令已经执行，重发也得到同一份字节：结局是 `Settled`，且可能已执行。
-//! 本机连接上的导航与推送先后。
+//! 本机连接上的导航、推送与事件中途追加片段的先后。
 
 use super::{chunks, frames, websocket, ForwardSlot};
 use crate::mesh::scripted::{
@@ -9,7 +9,9 @@ use axum::extract::ws::{Message, Utf8Bytes};
 use bytes::Bytes;
 use futures_util::future::BoxFuture;
 use kxed_core::{CallFailure, ConnectionSink, FailureClass, Reject, RequestContext, Uid, Ws};
-use kxed_livecell::{LivecellRuntime, Viewer};
+use kxed_livecell::{
+    ComponentEvent, EventCtx, Html, LiveComponent, LiveResult, LivecellRuntime, RenderCtx, Viewer,
+};
 use std::sync::Arc;
 use tokio::sync::watch;
 
@@ -98,6 +100,70 @@ async fn a_load_finished_while_a_local_navigation_is_in_flight_reaches_the_brows
     {
         index += 1;
     }
+    session.abort();
+}
+
+struct Streaming;
+
+impl LiveComponent for Streaming {
+    async fn event(&mut self, _event: ComponentEvent, ctx: &mut EventCtx<'_>) -> LiveResult {
+        for index in 0..3 {
+            ctx.append_html(
+                "log",
+                Html::dangerously_from_raw(format!("<li>{index}</li>")),
+            );
+        }
+        ctx.skip_render();
+        Ok(())
+    }
+
+    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
+        Html::dangerously_from_raw("<ol data-livecell-id=\"log\" id=\"lc-log\"></ol>")
+    }
+}
+
+/// 本机连接上 `append_html` 的每一段各成一帧，按调用顺序写给浏览器，全部早于事件回执。
+#[tokio::test]
+async fn append_html_frames_reach_a_local_socket_before_the_receipt() {
+    let runtime = Arc::new(LivecellRuntime::default());
+    runtime.page("/stream", || Streaming).unwrap();
+    let page = runtime
+        .mount("/stream", None, Viewer::anonymous())
+        .await
+        .unwrap();
+    let (_open, stop) = watch::channel(false);
+    let (socket, browser, inbound) = browser_socket(stop);
+    let session = tokio::spawn(websocket(
+        socket,
+        runtime.clone(),
+        Arc::new(ForwardSlot::new()),
+    ));
+    let connect = String::from_utf8(connect_message(&page).to_vec()).unwrap();
+    inbound.send(Message::Text(connect.into())).unwrap();
+    assert_eq!(browser.frame(0).await["event_id"], "connect");
+
+    let mut event = navigate_message(&page);
+    event["event_id"] = "stream".into();
+    inbound
+        .send(Message::Text(event.to_string().into()))
+        .unwrap();
+    for index in 0..3 {
+        let frame = browser.frame(index + 1).await;
+        assert!(frame["event_id"].is_null(), "{frame}");
+        assert_eq!(frame["effects"][0]["kind"], "append", "{frame}");
+        assert_eq!(frame["effects"][0]["target"], "log", "{frame}");
+        assert_eq!(
+            frame["effects"][0]["html"],
+            format!("<li>{index}</li>"),
+            "{frame}"
+        );
+    }
+    let receipt = browser.frame(4).await;
+    assert_eq!(receipt["event_id"], "stream", "{receipt}");
+    assert!(
+        !receipt.to_string().contains("\"append\""),
+        "every fragment went out as its own frame: {receipt}"
+    );
     session.abort();
 }
 
