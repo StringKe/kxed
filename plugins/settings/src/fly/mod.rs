@@ -10,8 +10,9 @@ use kxed_livecell_fly::sdui::elements::{HtmlDiv, ToHtml};
 use kxed_livecell_fly::sdui::i18n::Builtin;
 use kxed_livecell_fly::sdui::{
     render_form, Alert, Button, Color, ComponentEvent, ComponentFuture, ComponentOperation,
-    Dehydrator, EventCtx, FormState, Html, Link, LiveComponent, LiveError, LiveResult, MountCtx,
-    PageLanguage, RenderCtx, ResourcePage, Schema, SchemaRender, Style, Validator, Viewer,
+    Dehydrator, EventCtx, FormState, Html, Language, Link, LiveComponent, LiveError, LiveResult,
+    MountCtx, PageLanguage, RenderCtx, ResourcePage, Schema, SchemaRender, Style, Validator,
+    Viewer,
 };
 use kxed_livecell_fly::ResourceError;
 use serde_json::Value;
@@ -42,6 +43,13 @@ fn text(page: &impl PageLanguage, key: &str) -> String {
     messages().text(page, key)
 }
 
+/// 设置组标题：有 `LABEL_KEY` 时按页面语言取应用目录文案。
+fn group_label<T: SettingsGroup>(page: &impl PageLanguage) -> String {
+    form::text(T::LABEL_KEY, T::LABEL)
+        .resolve(page)
+        .into_owned()
+}
+
 struct Shared {
     app: AppCtx,
     operators: Operators,
@@ -69,6 +77,8 @@ pub struct SettingsPage<T: SettingsGroup> {
     location: String,
     error: Option<String>,
     conflict: bool,
+    /// `title` 与 `heading` 没有 ctx，按 mount 存下的页面语言取标题。
+    language: Language,
     group: PhantomData<fn() -> T>,
 }
 
@@ -102,6 +112,7 @@ impl<T: SettingsGroup> SettingsPage<T> {
             location: String::new(),
             error: None,
             conflict: false,
+            language: Language::default(),
             group: PhantomData,
         }
     }
@@ -187,8 +198,9 @@ impl<T: SettingsGroup> SettingsPage<T> {
                 self.loaded = merged;
                 self.form.fill(self.loaded.clone());
                 ctx.write_field(BASE_VERSION, Value::from(version));
+                let group = group_label::<T>(&ctx);
                 let saved =
-                    messages().text_with(&ctx, "settings-saved", &[("group", T::LABEL.into())]);
+                    messages().text_with(&ctx, "settings-saved", &[("group", group.into())]);
                 ctx.notify("success", saved);
             }
             Err(error) if error.code() == Some(VERSION_CONFLICT) => self.show_conflict(ctx),
@@ -210,15 +222,16 @@ impl<T: SettingsGroup> Clone for SettingsPage<T> {
 
 impl<T: SettingsGroup> LiveComponent for SettingsPage<T> {
     fn title(&self) -> Option<String> {
-        Some(T::LABEL.to_owned())
+        Some(group_label::<T>(&self.language))
     }
 
     fn heading(&self) -> Option<String> {
-        Some(T::LABEL.to_owned())
+        Some(group_label::<T>(&self.language))
     }
 
     /// 每次 mount 都重新判定并重读；换进程重挂时保存仍以 store 里回放的基准版本为条件。
     async fn mount(&mut self, ctx: &mut MountCtx<'_>) -> LiveResult {
+        self.language = ctx.language();
         self.location = match ctx.query() {
             Some(query) if !query.is_empty() => format!("{}?{query}", ctx.path()),
             _ => ctx.path().to_owned(),
@@ -280,8 +293,9 @@ impl<T: SettingsGroup> LiveComponent for SettingsPage<T> {
         let save = kxed_livecell_fly::i18n::builtin().text(&ctx, "fly-save");
         let submit = Button::make(save).action(SAVE).color(Color::Primary);
         body = body.child(render_form(&ctx, form::schema(T::FIELDS), submit, None));
-        ResourcePage::make(T::LABEL)
-            .title(T::LABEL)
+        let label = group_label::<T>(&ctx);
+        ResourcePage::make(label.clone())
+            .title(label)
             .render(&ctx, body.to_html())
     }
 

@@ -20,7 +20,9 @@ pub(crate) enum Kind {
 pub(crate) struct Field {
     pub name: String,
     pub label: String,
+    pub label_key: Option<String>,
     pub help: Option<String>,
+    pub help_key: Option<String>,
     pub kind: Kind,
     pub optional: bool,
 }
@@ -28,6 +30,7 @@ pub(crate) struct Field {
 pub(crate) struct Group {
     pub name: String,
     pub label: String,
+    pub label_key: Option<String>,
     pub fields: Vec<Field>,
 }
 
@@ -35,6 +38,10 @@ pub(crate) fn expand(input: &DeriveInput, root: &TokenStream) -> syn::Result<Tok
     let group = parse(input)?;
     let ident = &input.ident;
     let (name, label) = (&group.name, &group.label);
+    let label_key = match &group.label_key {
+        Some(key) => quote!(::core::option::Option::Some(#key)),
+        None => quote!(::core::option::Option::None),
+    };
     let fields = group.fields.iter().map(|field| {
         let (name, label) = (&field.name, &field.label);
         let kind = match field.kind {
@@ -45,8 +52,14 @@ pub(crate) fn expand(input: &DeriveInput, root: &TokenStream) -> syn::Result<Tok
         };
         let mut built =
             quote!(#root::SettingsField::new(#name, #label, #root::SettingsFieldKind::#kind));
+        if let Some(key) = &field.label_key {
+            built = quote!(#built.label_key(#key));
+        }
         if let Some(help) = &field.help {
             built = quote!(#built.help(#help));
+        }
+        if let Some(key) = &field.help_key {
+            built = quote!(#built.help_key(#key));
         }
         if field.optional {
             built = quote!(#built.optional());
@@ -57,6 +70,7 @@ pub(crate) fn expand(input: &DeriveInput, root: &TokenStream) -> syn::Result<Tok
         impl #root::SettingsGroup for #ident {
             const NAME: &'static str = #name;
             const LABEL: &'static str = #label;
+            const LABEL_KEY: ::core::option::Option<&'static str> = #label_key;
             const FIELDS: &'static [#root::SettingsField] = &[#(#fields),*];
         }
 
@@ -89,22 +103,27 @@ pub(crate) fn parse(input: &DeriveInput) -> syn::Result<Group> {
     let ident = input.ident.to_string();
     let mut name = None;
     let mut label = None;
+    let mut label_key = None;
     for attr in settings_attrs(&input.attrs) {
         attr.parse_nested_meta(|meta| {
             if meta.path.is_ident("name") {
                 set_once(&mut name, &meta)
             } else if meta.path.is_ident("label") {
                 set_once(&mut label, &meta)
+            } else if meta.path.is_ident("label_key") {
+                set_once(&mut label_key, &meta)
             } else {
-                Err(meta.error("unsupported #[settings] argument on the struct; expected name = \"..\" or label = \"..\""))
+                Err(meta.error("unsupported #[settings] argument on the struct; expected name = \"..\", label = \"..\" or label_key = \"..\""))
             }
         })?;
     }
+    exclusive(&label, &label_key, "label")?;
     let name = match name {
         Some(name) => checked_name(name.value(), &name)?,
         None => checked_name(snake(&ident), &input.ident)?,
     };
     let label = label.map_or_else(|| humanize(&snake(&ident)), |label| label.value());
+    let label_key = label_key.map(|key| checked_key(&key)).transpose()?;
     let mut fields = Vec::new();
     for field in &named.named {
         reject_renames(&field.attrs)?;
@@ -112,8 +131,8 @@ pub(crate) fn parse(input: &DeriveInput) -> syn::Result<Group> {
             continue;
         };
         let mut skip = false;
-        let mut field_label = None;
-        let mut help = None;
+        let (mut field_label, mut field_label_key) = (None, None);
+        let (mut help, mut help_key) = (None, None);
         for attr in settings_attrs(&field.attrs) {
             attr.parse_nested_meta(|meta| {
                 if meta.path.is_ident("skip") {
@@ -121,13 +140,19 @@ pub(crate) fn parse(input: &DeriveInput) -> syn::Result<Group> {
                     Ok(())
                 } else if meta.path.is_ident("label") {
                     set_once(&mut field_label, &meta)
+                } else if meta.path.is_ident("label_key") {
+                    set_once(&mut field_label_key, &meta)
                 } else if meta.path.is_ident("help") {
                     set_once(&mut help, &meta)
+                } else if meta.path.is_ident("help_key") {
+                    set_once(&mut help_key, &meta)
                 } else {
-                    Err(meta.error("unsupported #[settings] argument on a field; expected label = \"..\", help = \"..\" or skip"))
+                    Err(meta.error("unsupported #[settings] argument on a field; expected label = \"..\", label_key = \"..\", help = \"..\", help_key = \"..\" or skip"))
                 }
             })?;
         }
+        exclusive(&field_label, &field_label_key, "label")?;
+        exclusive(&help, &help_key, "help")?;
         if skip {
             continue;
         }
@@ -140,7 +165,9 @@ pub(crate) fn parse(input: &DeriveInput) -> syn::Result<Group> {
         };
         fields.push(Field {
             label: field_label.map_or_else(|| humanize(&field_name), |label| label.value()),
+            label_key: field_label_key.map(|key| checked_key(&key)).transpose()?,
             help: help.map(|help| help.value()),
+            help_key: help_key.map(|key| checked_key(&key)).transpose()?,
             name: field_name,
             kind,
             optional,
@@ -149,8 +176,37 @@ pub(crate) fn parse(input: &DeriveInput) -> syn::Result<Group> {
     Ok(Group {
         name,
         label,
+        label_key,
         fields,
     })
+}
+
+/// 字面文案与目录 key 只能给一个，两者都给时读者分不清设置页显示哪一个。
+fn exclusive(text: &Option<LitStr>, key: &Option<LitStr>, what: &str) -> syn::Result<()> {
+    match (text, key) {
+        (Some(_), Some(key)) => Err(syn::Error::new_spanned(
+            key,
+            format!("give either {what} = \"..\" or {what}_key = \"..\", not both"),
+        )),
+        _ => Ok(()),
+    }
+}
+
+/// Fluent 的 message id：字母开头，其后是字母、数字、`-` 与 `_`；不合规的 key 在目录里永远查不到。
+fn checked_key(key: &LitStr) -> syn::Result<String> {
+    let value = key.value();
+    let mut bytes = value.bytes();
+    let valid = bytes
+        .next()
+        .is_some_and(|first| first.is_ascii_alphabetic())
+        && bytes.all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'));
+    match valid {
+        true => Ok(value),
+        false => Err(syn::Error::new_spanned(
+            key,
+            "a message key starts with a letter and continues with letters, digits, `-` or `_`",
+        )),
+    }
 }
 
 fn settings_attrs(attrs: &[Attribute]) -> impl Iterator<Item = &Attribute> {

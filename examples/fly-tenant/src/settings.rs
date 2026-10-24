@@ -4,26 +4,26 @@ use kxed::plugins::settings::SettingsGroup;
 use kxed::prelude::*;
 
 #[derive(SettingsGroup, Serialize, Deserialize, Debug, Clone, PartialEq)]
-#[settings(name = "orders", label = "Order settings")]
+#[settings(name = "orders", label_key = "order-settings")]
 pub struct OrderSettings {
     #[settings(
-        label = "Invoice number prefix",
-        help = "Printed before the number on invoices issued for orders"
+        label_key = "order-settings-invoice-prefix",
+        help_key = "order-settings-invoice-prefix-help"
     )]
     pub invoice_prefix: String,
     #[settings(
-        label = "Payment terms (days)",
-        help = "Days a customer has to pay an invoice"
+        label_key = "order-settings-payment-terms",
+        help_key = "order-settings-payment-terms-help"
     )]
     pub payment_terms_days: u32,
     #[settings(
-        label = "Late fee (%)",
-        help = "Charged on overdue invoices; leave empty for none"
+        label_key = "order-settings-late-fee",
+        help_key = "order-settings-late-fee-help"
     )]
     pub late_fee_percent: Option<f64>,
     #[settings(
-        label = "Amounts include tax",
-        help = "Order amounts are entered with tax included"
+        label_key = "order-settings-tax-included",
+        help_key = "order-settings-tax-included-help"
     )]
     pub amounts_include_tax: bool,
 }

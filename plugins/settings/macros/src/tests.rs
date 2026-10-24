@@ -78,8 +78,63 @@ fn the_struct_attribute_renames_the_group() {
 }
 
 #[test]
+fn message_keys_are_kept_for_the_settings_page() {
+    let input: DeriveInput = parse_quote! {
+        #[settings(label_key = "settings-billing")]
+        struct Billing {
+            #[settings(label_key = "settings-trial-days", help_key = "settings-trial-days-help")]
+            trial_days: u32,
+            #[settings(label = "Prefix")]
+            prefix: String,
+        }
+    };
+    let group = parse(&input).unwrap();
+    assert_eq!(group.label_key.as_deref(), Some("settings-billing"));
+    assert_eq!(
+        group.label, "Billing",
+        "the literal label stays the derived default"
+    );
+    let trial = &group.fields[0];
+    assert_eq!(
+        (
+            trial.label_key.as_deref(),
+            trial.help_key.as_deref(),
+            trial.label.as_str()
+        ),
+        (
+            Some("settings-trial-days"),
+            Some("settings-trial-days-help"),
+            "Trial days"
+        )
+    );
+    assert_eq!(
+        (
+            group.fields[1].label_key.as_deref(),
+            group.fields[1].help_key.as_deref()
+        ),
+        (None, None)
+    );
+}
+
+#[test]
 fn unsupported_shapes_fail_to_compile() {
-    let cases: [(DeriveInput, &str); 8] = [
+    let cases: [(DeriveInput, &str); 12] = [
+        (
+            parse_quote! { #[settings(label = "Billing", label_key = "billing")] struct Billing { on: bool } },
+            "either label",
+        ),
+        (
+            parse_quote! { struct Billing { #[settings(label = "On", label_key = "on")] on: bool } },
+            "either label",
+        ),
+        (
+            parse_quote! { struct Billing { #[settings(help = "On", help_key = "on-help")] on: bool } },
+            "either help",
+        ),
+        (
+            parse_quote! { struct Billing { #[settings(label_key = "trial days")] on: bool } },
+            "a message key starts with a letter",
+        ),
         (
             parse_quote! { struct Billing { #[serde(skip)] cache: String } },
             "add #[settings(skip)]",

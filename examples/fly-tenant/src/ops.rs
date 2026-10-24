@@ -9,10 +9,10 @@ use kxed::plugins::livecell::fly::account::OperatorsError;
 use kxed::plugins::livecell::fly::ops::{
     DeadLettersResource, QueueAdmin, QueuesResource, RequestLog, RequestsResource,
 };
-use kxed::plugins::livecell::fly::{into_resource_error, Panel};
+use kxed::plugins::livecell::fly::{into_resource_error, Label, Panel};
 use kxed::plugins::livecell::sdui::Brand;
 use kxed::plugins::livecell::{FlyDatabaseAccountPlugin, LivecellRuntime, Viewer};
-use kxed::plugins::settings::{SettingsGroup, SettingsPage, SettingsPlugin};
+use kxed::plugins::settings::{SettingsPage, SettingsPlugin};
 use kxed::prelude::*;
 use std::sync::Arc;
 
@@ -77,7 +77,7 @@ impl Plugin for OpsPanel {
         panel
             .authorized_page(
                 ORDER_SETTINGS,
-                OrderSettings::LABEL,
+                Label::new(|page| MESSAGES.text(page, "order-settings")),
                 move || settings.clone(),
                 move |viewer| gate.allows(viewer),
             )

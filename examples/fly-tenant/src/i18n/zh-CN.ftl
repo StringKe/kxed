@@ -46,6 +46,18 @@ tenant-plural-label = 租户
 tenant-id = 租户 ID
 tenant-name = 名称
 
+## 运维 Panel 的订单设置页
+
+order-settings = 订单设置
+order-settings-invoice-prefix = 发票号前缀
+order-settings-invoice-prefix-help = 打印在订单发票编号之前
+order-settings-payment-terms = 付款期限（天）
+order-settings-payment-terms-help = 客户收到发票后付款的天数
+order-settings-late-fee = 逾期费率（%）
+order-settings-late-fee-help = 发票逾期时收取；留空表示不收
+order-settings-tax-included = 金额含税
+order-settings-tax-included-help = 录入的订单金额已经含税
+
 ## 后台首页
 
 order-home = 概览

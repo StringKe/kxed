@@ -18,6 +18,8 @@ pub trait SettingsGroup: Serialize + DeserializeOwned + Default + Send + Sync + 
     const NAME: &'static str;
     /// 设置页的标题。
     const LABEL: &'static str;
+    /// 标题的应用目录 key：给出时设置页按页面语言取文案，`LABEL` 只用于日志与没有语言的场合。
+    const LABEL_KEY: Option<&'static str> = None;
     /// 设置页按顺序渲染的字段；`#[settings(skip)]` 的字段不在其中，照常存取。
     const FIELDS: &'static [SettingsField];
 }
@@ -27,7 +29,9 @@ pub trait SettingsGroup: Serialize + DeserializeOwned + Default + Send + Sync + 
 pub struct SettingsField {
     name: &'static str,
     label: &'static str,
+    pub(crate) label_key: Option<&'static str>,
     help: Option<&'static str>,
+    pub(crate) help_key: Option<&'static str>,
     kind: SettingsFieldKind,
     optional: bool,
 }
@@ -47,7 +51,9 @@ impl SettingsField {
         Self {
             name,
             label,
+            label_key: None,
             help: None,
+            help_key: None,
             kind,
             optional: false,
         }
@@ -56,6 +62,20 @@ impl SettingsField {
     #[must_use]
     pub const fn help(mut self, help: &'static str) -> Self {
         self.help = Some(help);
+        self
+    }
+
+    /// 标签的应用目录 key，设置页按页面语言取文案。
+    #[must_use]
+    pub const fn label_key(mut self, key: &'static str) -> Self {
+        self.label_key = Some(key);
+        self
+    }
+
+    /// 说明的应用目录 key，设置页按页面语言取文案。
+    #[must_use]
+    pub const fn help_key(mut self, key: &'static str) -> Self {
+        self.help_key = Some(key);
         self
     }
 

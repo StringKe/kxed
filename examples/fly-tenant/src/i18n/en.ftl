@@ -46,6 +46,18 @@ tenant-plural-label = Tenants
 tenant-id = Tenant ID
 tenant-name = Name
 
+## Order settings page on the operations panel
+
+order-settings = Order settings
+order-settings-invoice-prefix = Invoice number prefix
+order-settings-invoice-prefix-help = Printed before the number on invoices issued for orders
+order-settings-payment-terms = Payment terms (days)
+order-settings-payment-terms-help = Days a customer has to pay an invoice
+order-settings-late-fee = Late fee (%)
+order-settings-late-fee-help = Charged on overdue invoices; leave empty for none
+order-settings-tax-included = Amounts include tax
+order-settings-tax-included-help = Order amounts are entered with tax included
+
 ## Admin home
 
 order-home = Overview

@@ -1,7 +1,7 @@
 //! 按 `SettingsGroup::FIELDS` 生成设置页表单，并把提交面换回设置组的 JSON：数字框提交的是文本，这里按字段类型解析。
 
 use crate::{SettingsField, SettingsFieldKind};
-use kxed_livecell_fly::sdui::{NumberInput, Schema, TextInput, Toggle};
+use kxed_livecell_fly::sdui::{NumberInput, Schema, Text, TextInput, Toggle};
 use serde_json::{Map, Number, Value};
 
 pub(super) fn schema(fields: &[SettingsField]) -> Schema {
@@ -10,8 +10,10 @@ pub(super) fn schema(fields: &[SettingsField]) -> Schema {
         let required = !field.is_optional() && field.kind() != SettingsFieldKind::Bool;
         macro_rules! dress {
             ($input:expr) => {{
-                let mut input = $input.label(field.label());
-                if let Some(help) = field.help_text() {
+                let mut input = $input.label(text(field.label_key, field.label()));
+                if let Some(help) = field.help_key.map(Text::msg) {
+                    input = input.helper_text(help);
+                } else if let Some(help) = field.help_text() {
                     input = input.helper_text(help);
                 }
                 if required {
@@ -27,6 +29,11 @@ pub(super) fn schema(fields: &[SettingsField]) -> Schema {
             SettingsFieldKind::Text => dress!(TextInput::make(name)),
         }
     })
+}
+
+/// 有目录 key 时按页面语言取文案，否则原样显示 derive 上的字面文案。
+pub(super) fn text(key: Option<&'static str>, literal: &'static str) -> Text {
+    key.map_or(Text::literal(literal), Text::msg)
 }
 
 /// 字段级的错误：字段名与文案 key。
