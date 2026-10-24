@@ -7,6 +7,7 @@ mod empty_states;
 mod errors;
 mod failure_pages;
 mod feedback;
+mod import_rows;
 mod last_page;
 mod pages;
 mod projection;

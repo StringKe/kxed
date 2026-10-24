@@ -84,6 +84,7 @@ fly-import-row-failed = 第 { $line } 行：{ $message }
 fly-import-stopped = 服务暂时不可用，导入停在第 { $line } 行，之后的行没有尝试，请稍后再导入这些行。
 fly-import-ignored-columns = 以下列不是表单字段，已忽略：{ $columns }
 fly-import-row-width = 这一行的列数与列名行不一致
+fly-import-field-error = { $field }：{ $message }
 fly-import-no-columns = 没有一列对应表单字段，列名请写成字段名：{ $fields }
 fly-import-too-large = 文件超过 2 MiB，请拆成几个较小的文件
 fly-import-upload-too-large = 上传的内容超过了服务器可接收的上限，请拆成几个较小的文件

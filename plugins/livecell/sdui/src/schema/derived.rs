@@ -3,9 +3,10 @@
 //! `.child(Html)` 里预先渲染好的字段不经过它，因此不在派生范围内。
 
 use super::dehydrate::{get_path, set_path};
+use super::field::humanize;
 use super::nested::{expand, Collector, NestedField};
 use super::{ClosureCtx, Field, IntoSchema, Schema, SchemaSource};
-use crate::{RenderOperation, Viewer};
+use crate::{PageLanguage, RenderOperation, Viewer};
 use serde_json::{Map, Value};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::PoisonError;
@@ -90,6 +91,25 @@ impl Schema {
             .into_iter()
             .map(|entry| entry.name)
             .collect()
+    }
+
+    /// `field_names` 里一个字段按 page 语言的称呼：声明了 label 取它，没声明或为空时按字段名推导，与表单上显示的一致；
+    /// 不是顶层的非敏感字段时返回 None。
+    pub fn field_label(&self, name: &str, page: &impl PageLanguage) -> Option<String> {
+        let entry = plain_fields(self.clone().into_schema())
+            .into_iter()
+            .find(|entry| entry.name == name)?;
+        let errors = BTreeMap::new();
+        let record = Value::Object(Map::new());
+        let viewer = Viewer::anonymous();
+        let ctx = ClosureCtx::for_render(&errors, &record, &viewer, RenderOperation::Direct, false)
+            .with_language(page.locale(), page.catalog());
+        let declared = entry
+            .field
+            .label
+            .map(|label| label.get(&ctx))
+            .filter(|label| !label.is_empty());
+        Some(declared.unwrap_or_else(|| humanize(name)))
     }
 
     /// 从一条记录里只取 `field_names` 列出的字段，记录里的其他键不进结果。

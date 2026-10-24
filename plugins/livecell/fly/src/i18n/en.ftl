@@ -96,6 +96,7 @@ fly-import-row-failed = Row { $line }: { $message }
 fly-import-stopped = Import stopped at row { $line } because the service is unavailable; rows after it were not tried. Import them again later.
 fly-import-ignored-columns = These columns are not form fields and were ignored: { $columns }
 fly-import-row-width = This row has a different number of columns from the header row
+fly-import-field-error = { $field }: { $message }
 fly-import-no-columns = No column matches a form field; name the columns after the fields: { $fields }
 fly-import-too-large = The file is larger than 2 MiB; split it into smaller files
 fly-import-upload-too-large = The upload is larger than the server accepts; split the file into smaller files

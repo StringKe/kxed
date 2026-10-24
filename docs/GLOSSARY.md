@@ -320,6 +320,7 @@ kxed 文档里反复出现的术语在这里各给一两句定义和主文档位
 | 列表空态文案（ResourceContract::empty_heading、empty_description） | Fly 列表首次使用时 `EmptyState` 的标题与说明，按 page 语言返回这个 Resource 自己的文案，例如死信页的「没有死信」；缺省 `None` 用 Fly 通用文案。筛选为空与回收站为空不受影响 | [FLY 的 Resource 与页面](FLY.md#resource-与页面) |
 | 界面语言（page locale） | 页面 mount 时在 `i18n.supported` 里协商一次、随 page 保存的语言，页面上的全部文案都按它取；协商顺序以主文档为准 | [LIVECELL 的界面语言](LIVECELL.md#界面语言)、[LIVECELL 的内置提示的文案](LIVECELL.md#内置提示的文案)、[FLY 的界面语言](FLY.md#界面语言) |
 | 内置提示文案 | browser runtime 自己弹出的提示（page 失效、离开未保存表单、动作批次超限、命令失败与仍在等待等）用的文案。`Layout::document` 把每一项写成 page root 上的 `data-livecell-<组>-<项>` 属性，FTL key 是 `livecell-<组>-<项>`；改全站文案在应用目录里写同名 key | [LIVECELL 的内置提示的文案](LIVECELL.md#内置提示的文案) |
+| 字段名与字段称呼（Schema::field_names、Schema::field_label） | `field_names()` 按声明顺序给出表单的顶层非敏感字段名；`field_label(name, page)` 给出其中一个字段按 page 语言的称呼，没声明 label 时按字段名推导，与表单上显示的一致，表单之外报告字段错误（例如 Fly 导入的失败行）时用它 | [SDUI 的只读详情与仪表盘](SDUI.md#只读详情与仪表盘) |
 | 派生校验 | `Validator::from_schema`：按 schema 收集渲染一遍，取回实际渲染的字段集合作为服务端校验范围。一条 `Rule` 同时决定映射成哪些 HTML 约束属性、服务端怎么判定和失败文案，写在字段旁边，用 `message` 覆盖单条文案 | [SDUI](SDUI.md#校验与提交面) |
 | 输入非法 | Fly 的 `ResourceErrorKind::Invalid`：改了输入才会成功，不可重试，与冲突和存储故障分开；service 的写法 `ResourceError::validate` 以主文档为准 | [FLY](FLY.md#resource-与页面) |
 | 提交面 | `Dehydrator` 产出、交给 Resource `create` 与 `update` 的数据。默认从表单派生，只含白名单字段 | [SDUI](SDUI.md#校验与提交面) |

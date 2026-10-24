@@ -6,7 +6,7 @@ use super::sheet::{self, Sheet, SheetError, SheetRow, MAX_IMPORT_ROWS};
 use super::{TransferFailure, TransferRequest};
 use crate::i18n;
 use crate::resource::{ResourceContract, ResourceError, ResourceRoutes};
-use kxed_livecell_sdui::{Language, MessageArg, RenderOperation, ResultStatus};
+use kxed_livecell_sdui::{Language, MessageArg, RenderOperation, ResultStatus, Schema};
 use serde_json::{Map, Value};
 
 /// 一行的失败：行号是这一行在文件里的起始行，文案按请求语言。
@@ -72,15 +72,16 @@ pub(super) async fn run<R: ResourceContract>(
         ignored: unmapped(&sheet, &mapped),
         ..Report::default()
     };
+    let form = R::form();
     for row in &sheet.rows {
         match create_row(resource, request, &sheet, &mapped, row).await {
             Ok(()) => report.created += 1,
             Err(error) if error.is_retryable() => {
                 report.stopped = Some(row.line);
-                report.failures.push(failure(row, &error, language));
+                report.failures.push(failure(row, &error, &form, language));
                 break;
             }
-            Err(error) => report.failures.push(failure(row, &error, language)),
+            Err(error) => report.failures.push(failure(row, &error, &form, language)),
         }
     }
     Ok(outcome::<R>(&report, routes, language))
@@ -143,19 +144,25 @@ async fn create_row<R: ResourceContract>(
     resource.create(viewer, &submitted).await.map(|_| ())
 }
 
-fn failure(row: &SheetRow, error: &ResourceError, language: &Language) -> Failure {
+/// 字段错误写成「称呼：文案」，每个字段只取第一条：`required` 在前、其余按声明顺序，后面的规则多半是同一处输入的连带结果。
+fn failure(row: &SheetRow, error: &ResourceError, form: &Schema, language: &Language) -> Failure {
     let message = match error.field_errors().is_empty() {
         true => error.localized_message(language),
         false => error
             .field_errors()
             .iter()
-            .flat_map(|(field, messages)| {
-                messages
-                    .iter()
-                    .map(move |message| format!("{field}: {message}"))
+            .filter_map(|(field, messages)| {
+                let label = form
+                    .field_label(field, language)
+                    .unwrap_or_else(|| field.clone());
+                let args = [
+                    ("field", MessageArg::from(label)),
+                    ("message", MessageArg::from(messages.first()?.clone())),
+                ];
+                Some(i18n::text(language, "fly-import-field-error", &args))
             })
             .collect::<Vec<_>>()
-            .join("; "),
+            .join(" / "),
     };
     Failure {
         line: row.line,

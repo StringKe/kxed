@@ -104,7 +104,7 @@ async fn import_reports_each_failed_row_by_its_line_and_keeps_the_others() {
     assert_eq!(notes.titles(), ["First", "Two\nlines"]);
     assert!(page.contains("2 records imported"), "{page}");
     assert!(page.contains("2 rows were not imported"), "{page}");
-    assert!(page.contains("Row 3: title:"), "{page}");
+    assert!(page.contains("Row 3: Title: "), "{page}");
     assert!(
         page.contains("Row 6: This row has a different number"),
         "{page}"
