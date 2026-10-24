@@ -212,7 +212,7 @@ describe('fly-tenant panel topbar', () => {
   })
 
   test('the notification drawer and the user menu sit above the fixed columns of the orders table', async () => {
-    // 只有 carol 的站内信会被标为已读，这里只打开 bob 的抽屉。
+    // 只有 carol 的站内信会被标为已读；alice 是管理员，订单行带删除，操作列才固定在行尾（bob 没有行操作，列表不生成操作列）。
     const covered = (locator) =>
       locator.evaluate((target) => {
         const box = target.getBoundingClientRect()
@@ -225,7 +225,7 @@ describe('fly-tenant panel topbar', () => {
           })
       })
     for (const viewport of [DESKTOP, PHONE]) {
-      const { page, close } = await signIn('bob', 'acme', viewport)
+      const { page, close } = await signIn('alice', 'acme', viewport)
       try {
         await page.goto(`${BASE}/t/acme/orders`)
         await page.locator('.kxed-table-fixed-start, .kxed-table-fixed-end').first().waitFor()
