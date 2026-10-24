@@ -1,6 +1,6 @@
 use super::{title_field, Notes};
 use crate::{ActionScope, ActionTarget, ResourceAction, ResourceContract, ResourceError};
-use kxed_livecell_sdui::{cell_text, Modal, Viewer};
+use kxed_livecell_sdui::{cell_text, ClosureCtx, Link, Modal, Viewer};
 use serde_json::{json, Value};
 
 pub(super) fn definitions() -> Vec<ResourceAction> {
@@ -44,6 +44,20 @@ impl Notes {
     /// 下一次改名动作成功后，接下来的 `count` 次 `access` 以可重试错误失败，模拟写后重载时连接瞬断。
     pub fn fail_access_after_action(&self, count: u32) {
         self.data().access_failures_after_action = count;
+    }
+
+    /// 让这一行显示 `row_links` 的「Open history」链接。
+    pub fn with_history(&self, id: u64) {
+        let mut data = self.data();
+        let row = data.rows.iter_mut().find(|row| row["id"] == id);
+        row.expect("seeded row")["history"] = Value::Bool(true);
+    }
+
+    /// 只在带 `history` 的行出现，种子行没有它，其余用例的行操作不变。
+    pub(super) fn history_link() -> Link {
+        let url = |ctx: &ClosureCtx<'_>| format!("/notes/{}/history", cell_text(ctx.get("id")));
+        let shown = |ctx: &ClosureCtx<'_>| ctx.get("history") == Some(&Value::Bool(true));
+        Link::make("Open history", url).visible(shown)
     }
 
     pub(super) fn apply_action(
