@@ -108,6 +108,7 @@ async fn a_directory_that_loses_write_permission_fails_writes_and_leaves_no_file
 #[cfg(target_os = "macos")]
 mod full_volume {
     use super::{assert_unavailable, boot, files, MIB};
+    use kxed_core::testing::STORAGE_SETTLE;
     use kxed_plugin_object_store::object_store::path::Path;
     use kxed_plugin_object_store::ObjectStoreClient;
     use std::path::{Path as FsPath, PathBuf};
@@ -156,6 +157,30 @@ mod full_volume {
         }
     }
 
+    fn available_kib(mountpoint: &FsPath) -> u64 {
+        let output = Command::new("df")
+            .arg("-k")
+            .arg(mountpoint)
+            .output()
+            .expect("df runs");
+        let table = String::from_utf8_lossy(&output.stdout);
+        let row = table.lines().nth(1).expect("df row");
+        row.split_whitespace().nth(3).unwrap().parse().unwrap()
+    }
+
+    /// 失败写入的暂存文件被 unlink 后，空间要等持有它的 fd 关闭才归还；以可用空间回到基线作为因果见证。
+    async fn until_space_returned(mountpoint: &FsPath, baseline: u64) {
+        let deadline = std::time::Instant::now() + STORAGE_SETTLE;
+        while available_kib(mountpoint) < baseline {
+            assert!(
+                std::time::Instant::now() < deadline,
+                "空间未归还：{} < {baseline} KiB",
+                available_kib(mountpoint)
+            );
+            tokio::task::yield_now().await;
+        }
+    }
+
     impl Drop for Volume {
         fn drop(&mut self) {
             let _ = Command::new("hdiutil")
@@ -173,6 +198,7 @@ mod full_volume {
         let root = volume.mountpoint.join("objects");
         let mut running = boot(&root).await;
         let stores = running.state::<ObjectStoreClient>().unwrap();
+        let baseline = available_kib(&volume.mountpoint);
 
         let large = vec![7u8; 4 * MIB];
         let error = stores
@@ -197,6 +223,7 @@ mod full_volume {
             assert!(files(&root).is_empty(), "{:?}", files(&root));
         }
 
+        until_space_returned(&volume.mountpoint, baseline).await;
         stores.put(&Path::from("small.txt"), "ok").await.unwrap();
         assert_eq!(files(&root), ["small.txt"]);
         running.shutdown().await.unwrap();
