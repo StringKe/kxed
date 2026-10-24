@@ -47,10 +47,11 @@ impl LiveErrorKind {
     }
 }
 
-/// 组件、query、授权、drop 与上传 handler 的错误。比较只看 kind、message 与 field，source 只服务日志。
+/// 组件、query、授权、drop 与上传 handler 的错误。比较只看 kind、code、message 与 field，source 只服务日志。
 #[non_exhaustive]
 pub struct LiveError {
     kind: LiveErrorKind,
+    code: Option<&'static str>,
     message: Cow<'static, str>,
     field: Option<String>,
     source: Option<Source>,
@@ -62,6 +63,7 @@ impl LiveError {
     fn public(kind: LiveErrorKind, message: impl Into<Cow<'static, str>>) -> Self {
         Self {
             kind,
+            code: None,
             message: message.into(),
             field: None,
             source: None,
@@ -71,6 +73,7 @@ impl LiveError {
     fn private(kind: LiveErrorKind, message: &'static str, source: impl Into<Source>) -> Self {
         Self {
             kind,
+            code: None,
             message: Cow::Borrowed(message),
             field: None,
             source: Some(source.into()),
@@ -117,12 +120,25 @@ impl LiveError {
         self
     }
 
+    /// 换掉 wire 上按 kind 给的 code，让客户端区分同一类别下的具体结局；kind、状态码与文案不变。
+    pub fn with_code(mut self, code: &'static str) -> Self {
+        debug_assert!(
+            !code.is_empty()
+                && code
+                    .bytes()
+                    .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'_'),
+            "LiveError code {code:?} must be non-empty [a-z0-9_]"
+        );
+        self.code = Some(code);
+        self
+    }
+
     pub fn kind(&self) -> LiveErrorKind {
         self.kind
     }
 
     pub fn code(&self) -> &'static str {
-        self.kind.code()
+        self.code.unwrap_or(self.kind.code())
     }
 
     /// 可以交给浏览器的文案：公开类别是组件写的 message，其余是固定文案。
@@ -148,6 +164,7 @@ impl fmt::Debug for LiveError {
         formatter
             .debug_struct("LiveError")
             .field("kind", &self.kind)
+            .field("code", &self.code())
             .field("message", &self.message)
             .field("field", &self.field)
             .field("source", &self.source.as_ref().map(ToString::to_string))
@@ -158,7 +175,7 @@ impl fmt::Debug for LiveError {
 /// Display 带 source，只能进日志；浏览器出口必须用 `message()`。
 impl fmt::Display for LiveError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(formatter, "{}: {}", self.kind.code(), self.detail())
+        write!(formatter, "{}: {}", self.code(), self.detail())
     }
 }
 
@@ -172,7 +189,10 @@ impl StdError for LiveError {
 
 impl PartialEq for LiveError {
     fn eq(&self, other: &Self) -> bool {
-        self.kind == other.kind && self.message == other.message && self.field == other.field
+        self.kind == other.kind
+            && self.code() == other.code()
+            && self.message == other.message
+            && self.field == other.field
     }
 }
 

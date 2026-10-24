@@ -440,7 +440,7 @@ server response 必须包含 `version/page/revision/assets/effects`；`connectio
 
 ### 组件错误
 
-组件在 mount、event、query、`authorize_query`、导航与上传 handler 里返回 `LiveResult<T>`，错误类型是 `LiveError`。`kxed_livecell`、`kxed_plugin_livecell` 与 `kxed::plugins::livecell` 都导出 `LiveError`、`LiveErrorKind`、`LiveResult` 与 `LiveResultExt`。构造器按 kind 选：`invalid`、`forbidden`、`not_found`、`conflict`、`unconfirmed` 接收公开文案；`unavailable` 与 `internal` 接收原因（`String`、`&str` 或任意 `Error`），原因只进日志。`.on_field(f)` 挂到字段，`.with_source(e)` 附带原因，`LiveResultExt::or_unavailable()` 把其他错误转成 `Unavailable`。`LiveError` 没有 `From<String>`。
+组件在 mount、event、query、`authorize_query`、导航与上传 handler 里返回 `LiveResult<T>`，错误类型是 `LiveError`。`kxed_livecell`、`kxed_plugin_livecell` 与 `kxed::plugins::livecell` 都导出 `LiveError`、`LiveErrorKind`、`LiveResult` 与 `LiveResultExt`。构造器按 kind 选：`invalid`、`forbidden`、`not_found`、`conflict`、`unconfirmed` 接收公开文案；`unavailable` 与 `internal` 接收原因（`String`、`&str` 或任意 `Error`），原因只进日志。`.on_field(f)` 挂到字段，`.with_source(e)` 附带原因，`.with_code(code)` 把下表按 kind 给的 wire `code` 换成同一类别下更具体的 code（`[a-z0-9_]`），kind、HTTP 状态码、文案与日志级别不变，`LiveResultExt::or_unavailable()` 把其他错误转成 `Unavailable`。`LiveError` 没有 `From<String>`。
 
 | kind | wire `code` | wire `message` | HTTP | 日志 |
 |---|---|---|---|---|
@@ -1008,7 +1008,7 @@ page 与 Resident 实体是两套独立归属：page 归属由铸造进程的 pi
 
 ### 8.4 部署硬约束
 
-1. **共享存储**：`UploadHandler` 必须写入全集群可读位置（如 S3/OSS 对象存储、NFS/EFS 共享卷或集中数据库），禁止写入单机临时目录。`kxed-plugin-livecell` 的 `object-store` feature（facade `livecell-object-store`）提供现成的 `ObjectStoreUploads`：`LivecellPlugin::with_object_store_uploads()` 复用已注册的 `ObjectStorePlugin` 的 S3 兼容连接（`KXED__OBJECT_STORE__S3__*`，没有注册它时启动失败），前缀与超时取 `livecell.uploads.prefix` 和 `livecell.uploads.timeout`，对象 key 为 `<prefix>/<page>/<uuid>-<清洗后的名字>`，以 `PutMode::Create` 写入，存储超时或 5xx 回带 `Retry-After` 的 503；缺省存储是带 `mirror_to` 的 disk 而镜像写失败时回 500，浏览器不重发，主存储上刚写的对象（直传回报还有暂存对象）随即删除，见[镜像](../plugins/object-store/README.md#镜像)。
+1. **共享存储**：`UploadHandler` 必须写入全集群可读位置（如 S3/OSS 对象存储、NFS/EFS 共享卷或集中数据库），禁止写入单机临时目录。`kxed-plugin-livecell` 的 `object-store` feature（facade `livecell-object-store`）提供现成的 `ObjectStoreUploads`：`LivecellPlugin::with_object_store_uploads()` 复用已注册的 `ObjectStorePlugin` 的 S3 兼容连接（`KXED__OBJECT_STORE__S3__*`，没有注册它时启动失败），前缀与超时取 `livecell.uploads.prefix` 和 `livecell.uploads.timeout`，对象 key 为 `<prefix>/<page>/<uuid>-<清洗后的名字>`，以 `PutMode::Create` 写入，存储超时或 5xx 回带 `Retry-After` 的 503；缺省存储是带 `mirror_to` 的 disk 而镜像写失败时回 500，`code` 是 `object_store_mirror_failed`，浏览器不重发，主存储上刚写的对象（直传回报还有暂存对象）随即删除，见[镜像](../plugins/object-store/README.md#镜像)。
 
    写入（直传回报是复制）超时回 503 时请求已经发给存储，存储恢复后它照样会落盘，留下没有 token 指向的对象。所以超时只结束这次请求，原请求交给登记为 `livecell-upload-late-write` 的 managed task 继续等结局：至多等 10 倍 `livecell.uploads.timeout`，plugin drain 开始后至多再等一个 `livecell.uploads.timeout`，然后按 key 删除一次（删除幂等，对象不在也算完成）。迟到落盘并被删掉时记一条 info，删除失败或超时记 warn，日志带对象 key。同时接管的写入至多 `max_in_flight_uploads` 个，每个仍持有这次上传的字节；名额用尽、task group 已停止接纳，或进程在删除前退出（drain 窗口耗尽时 task 被中止）时只记 warn，迟到的对象留在 `<prefix>/<page>/` 下。它与已提交的文件同前缀，bucket 生命周期规则区分不了，由应用的存储回收策略按业务记录里的 token 对账删除。不经 `with_object_store_uploads()`、用 `ObjectStoreUploads::new` 直接构造的实例没有 plugin task group，同样的等待与删除跑在当前 Tokio runtime 的普通 task 上，至多 128 个，停机不等它们。直传回报在复制之后、返回 token 之前失败时（读不到最终对象或大小不符），最终对象同样删除，暂存对象已删，浏览器无从再回报。
 

@@ -29,6 +29,18 @@ fn every_kind_has_a_stable_code_and_publicity() {
 }
 
 #[test]
+fn a_specific_code_replaces_the_kind_code_on_the_wire_only() {
+    let error = LiveError::internal(SECRET).with_code("object_store_mirror_failed");
+    assert_eq!(error.code(), "object_store_mirror_failed");
+    assert_eq!(error.kind(), LiveErrorKind::Internal);
+    assert_eq!(error.message(), "livecell component failed");
+    assert_ne!(error, LiveError::internal(SECRET));
+    let command = crate::protocol::CommandError::component(&error, 0, "save".to_string());
+    assert_eq!(command.code, "object_store_mirror_failed");
+    assert!(!serde_json::to_string(&command).unwrap().contains("hunter2"));
+}
+
+#[test]
 fn private_kinds_keep_the_source_out_of_the_public_message() {
     for error in [LiveError::unavailable(SECRET), LiveError::internal(SECRET)] {
         assert!(!error.message().contains("hunter2"), "{}", error.message());

@@ -3,12 +3,13 @@
 
 use super::{anonymous, request};
 use crate::object_upload::ObjectStoreUploads;
-use crate::LivecellPlugin;
+use crate::{runtime_error_of, LivecellPlugin};
+use axum::http::StatusCode;
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use kxed_core::AppCtx;
-use kxed_livecell::LiveErrorKind;
+use kxed_livecell::{LiveError, LiveErrorKind, RuntimeError};
 use kxed_plugin_object_store::{AppCtxObjectStore, ObjectStoreClient, ObjectStorePlugin};
 use object_store::path::Path;
 use object_store::ObjectStoreExt;
@@ -17,6 +18,7 @@ use std::sync::Arc;
 
 const PAGE: &str = "0123456789abcdef0123456789abcdef";
 const FIELD: &str = "field:attachment";
+const MIRROR_FAILED: &str = "object_store_mirror_failed";
 
 struct Mirrored {
     root: PathBuf,
@@ -82,7 +84,7 @@ async fn a_relayed_upload_whose_mirror_write_fails_is_final_and_leaves_no_object
         .put(request("a.txt", b"a"))
         .await
         .unwrap_err();
-    assert_eq!(error.kind(), LiveErrorKind::Internal, "{error:?}");
+    assert_mirror_failed(error);
     assert_eq!(mirrored.primary_uploads().await, 0);
     mirrored.finish().await;
 }
@@ -108,7 +110,16 @@ async fn a_direct_completion_whose_mirror_copy_fails_removes_the_staged_and_fina
         .complete(&token, PAGE, FIELD, "a.pdf", &viewer)
         .await
         .unwrap_err();
-    assert_eq!(error.kind(), LiveErrorKind::Internal, "{error:?}");
+    assert_mirror_failed(error);
     assert_eq!(mirrored.primary_uploads().await, 0);
     mirrored.finish().await;
+}
+
+/// 浏览器与 JSON 客户端拿到的是对象存储的具体 code，不是笼统的 `component_internal`。
+fn assert_mirror_failed(error: LiveError) {
+    assert_eq!(error.kind(), LiveErrorKind::Internal, "{error:?}");
+    assert_eq!(error.code(), MIRROR_FAILED, "{error:?}");
+    let command = runtime_error_of(RuntimeError::Upload(error));
+    assert_eq!(command.status(), StatusCode::INTERNAL_SERVER_ERROR);
+    assert_eq!(command.code(), Some(MIRROR_FAILED));
 }
