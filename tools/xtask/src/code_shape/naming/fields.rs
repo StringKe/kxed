@@ -1,6 +1,6 @@
 //! tracing 字段名：错误原文写 `error`，操作名写 `operation`，时长写整数加 `_ms` 或 `_secs`，不用 Debug 打印。
 //! `<字段> = %` 与 `<字段> = ?` 只出现在 tracing 宏里，所以按行判定，不识别宏名；改名字段的 `<字段> = <值>` 在 let、const、static 行以外同样只见于 tracing 宏。
-//! 理由见 `docs/NAMING.md` 第 7 节。
+//! 整串只有一个 Debug 时长的 `format!` 与 `format_args!` 是交给日志字段的值，同样要求整数毫秒；理由见 `docs/NAMING.md` 第 7 节。
 
 use super::types::production;
 
@@ -43,8 +43,36 @@ pub(super) fn failures(name: &str, lines: &[&str]) -> Vec<String> {
                 failures.push(format!("{at}: tracing field `{field}` prints a duration with Debug; log whole milliseconds as `<name>_ms = <duration>.as_millis() as u64`"));
             }
         }
+        if let Some(argument) = debug_duration_text(line) {
+            failures.push(format!("{at}: `{argument}` is formatted as bare Debug text, which ends up as a log field value; write whole milliseconds as `format!(\"{{}} ms\", <duration>.as_millis())`"));
+        }
     }
     failures
+}
+
+/// 整个格式串只有一个 Debug 占位的 `format!` 与 `format_args!`，实参是时长时返回实参：这样的字符串只用作日志字段值，带散文的错误文案与 `write!` 不算。
+fn debug_duration_text(line: &str) -> Option<&str> {
+    ["format!(", "format_args!("].iter().find_map(|call| {
+        let at = line.find(call)?;
+        let rest = line[at + call.len()..].trim_start().strip_prefix('"')?;
+        let (literal, after) = rest.split_once('"')?;
+        let inline = literal
+            .strip_prefix('{')?
+            .strip_suffix(":?}")
+            .or_else(|| literal.strip_prefix('{')?.strip_suffix(":#?}"))?;
+        let argument = if inline.is_empty() {
+            let after = after.trim_start().strip_prefix(',')?.trim_start();
+            let end = after.find([',', ';']).unwrap_or(after.len());
+            after[..end].trim_end().trim_end_matches(')')
+        } else {
+            inline
+        };
+        let lowered = argument.to_ascii_lowercase();
+        DURATION_WORDS
+            .iter()
+            .any(|word| lowered.contains(word))
+            .then_some(argument)
+    })
 }
 
 /// 简写字段 `%<名字>` 与 `?<名字>`：字段名就是变量名。sigil 前面（跳过空白）是行首、`(` 或 `,`，Rust 表达式里没有这种写法。

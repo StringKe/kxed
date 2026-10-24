@@ -58,3 +58,23 @@ fn bindings_named_like_renamed_fields_pass() {
     let source = "let detail = format!(\"{kind}\");\nlet mut op = Operation::Read;\nif let Some(err) = error.source() {}\npub(crate) const op = 1;\nstatic detail = \"x\";\ntracing::warn!(error = cause.detail.as_deref(), operation = name, \"x\");\ntracing::warn!(error = %detail, operation = ?op, %reason, \"50%done\");\nlet done = load(op)?;\n";
     assert_eq!(check(source), Vec::<String>::new());
 }
+
+#[test]
+fn bare_debug_duration_text_fails() {
+    let source = "    AuthError::unavailable_detailed(Cause::StoreTimeout, format_args!(\"{:?}\", self.timeout))\nlet detail = format!(\"{:?}\", self.timeout);\nlet text = format!(\"{elapsed:#?}\");\n";
+    let message = "is formatted as bare Debug text, which ends up as a log field value; write whole milliseconds as `format!(\"{} ms\", <duration>.as_millis())`";
+    assert_eq!(
+        check(source),
+        [
+            format!("crates/x/src/lib.rs:1: `self.timeout` {message}"),
+            format!("crates/x/src/lib.rs:2: `self.timeout` {message}"),
+            format!("crates/x/src/lib.rs:3: `elapsed` {message}"),
+        ]
+    );
+}
+
+#[test]
+fn millisecond_text_prose_and_other_debug_values_pass() {
+    let source = "format_args!(\"exceeded {} ms\", self.timeout.as_millis())\nformat!(\"the check timed out after {timeout:?}\")\nformat!(\"{:?}\", self.kind)\nwrite!(formatter, \"{duration:?}\")\nformat!(\"{name:?}\")\n";
+    assert_eq!(check(source), Vec::<String>::new());
+}

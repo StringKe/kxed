@@ -169,7 +169,7 @@ impl AccountTable {
         tokio::time::timeout(self.timeout, call)
             .await
             .unwrap_or_else(|_| {
-                let detail = format!("{:?}", self.timeout);
+                let detail = format!("exceeded {} ms", self.timeout.as_millis());
                 Err(AuthError::unavailable_detailed(UnavailableCause::StoreTimeout, detail).into())
             })
     }

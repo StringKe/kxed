@@ -144,7 +144,7 @@ impl SqlAuthStore {
                 Ok(Ok(Ok(()))) => record.info.last_seen_at = now,
                 Ok(Ok(Err(error))) => super::renew::failed(db_error_cause(&error)),
                 Ok(Err(_)) => super::renew::failed("renewal task did not finish"),
-                Err(_) => super::renew::failed(format_args!("exceeded {budget:?}")),
+                Err(_) => super::renew::failed(format_args!("exceeded {} ms", budget.as_millis())),
             }
         }
         Ok(Some(record))

@@ -417,7 +417,7 @@ plugin 所有的后台任务每个 `cleanup_interval` 分批删除过期认证�
 | `reason` | 含义 |
 | --- | --- |
 | `store_query` | 存储查询失败 |
-| `store_timeout` | 存储调用或 `with_accounts()` 账户表的读写超过 `operation_timeout`；AuthStore 的超时按来源另计 `kxed_auth_store_timeout_total{guard,source}` |
+| `store_timeout` | 存储调用或 `with_accounts()` 账户表的读写超过 `operation_timeout`，`error` 写整数毫秒（`exceeded 5000 ms`）；AuthStore 的超时按来源另计 `kxed_auth_store_timeout_total{guard,source}` |
 | `store_poisoned` | `MemoryAuthStore` 的锁已中毒 |
 | `store_corrupt` | 存储交回的记录无法解析、与所在行不一致或组不成身份，或 `SqlAuthStore::migrate` 发现已存在的表缺本版本的列 |
 | `foreign_guard` | 存储交回了另一个 guard 的记录 |

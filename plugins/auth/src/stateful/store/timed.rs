@@ -69,7 +69,7 @@ impl TimedAuthStore {
                 counter.fetch_add(1, Ordering::Relaxed);
                 AuthError::unavailable_detailed(
                     UnavailableCause::StoreTimeout,
-                    format_args!("{:?}", self.timeout),
+                    format_args!("exceeded {} ms", self.timeout.as_millis()),
                 )
             })?
     }
