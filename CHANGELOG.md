@@ -559,6 +559,9 @@
 
 ### 新增
 
+- `ResourceContract::empty_heading(page)` 与 `empty_description(page)`：Resource 可以给列表首次使用的空态换上自己的标题与说明，缺省仍用 Fly 通用文案。
+- Fly 列表与回收站的行操作列固定在行尾，窄屏横向滚动时仍可见；SDUI 表格列新增 `nowrap()`，让编号这类内容保持单行。
+- `Panel::relation::<P>(pages)` 把 `RelationPages` 挂进 Panel，关联页带侧栏、顶栏与链回父记录的面包屑。
 - `kxed-plugin-features` 新增 `feature reset <FEATURE> [--scope <SCOPE>]` 命令和 `Features::reset(name, scope)`，删除一条覆盖，回到代码声明的放量；不带 `--scope` 只删全局覆盖。是破坏性命令。见 [features README](plugins/features/README.md#覆盖与命令)。
 - `kxed-plugin-search` 新增 `search outbox list` 和 `search outbox purge <index>`，列出并清除未登记索引名（如改名前的旧名字）下的 outbox 行和死信；relay 在下一次积压统计时把这个名字的 `kxed_search_sync_pending_rows` 和 `kxed_search_sync_lag_seconds` 置零。见 [SYNC.md](plugins/search/SYNC.md#改字段类型)。
 - `LiveTest::wait_loaded(limit)` 等本页 `load_async` 的结果交给 `info`，再按当前状态整页渲染进 `html()`，见 [LIVECELL 的组件测试驱动](docs/LIVECELL.md#组件测试驱动)。
@@ -1196,6 +1199,8 @@
 
 ### 修复
 
+- Fly 导入的请求体在读完前超过 `server.http.max_body_bytes` 时返回 413 Fly 结果页「上传的内容超过了服务器可接收的上限」，不再是裸状态码；注册了 `SecurityPlugin` 且 `Content-Length` 已超过 `security.max_body_bytes` 的请求仍由 SecurityPlugin 直接回 413。
+- Fly 导入的失败行写成「字段称呼：文案」（新增 `Schema::field_label(name, page)`），同一字段只列第一条不通过的规则。
 - fly-tenant 未登录请求 `/favicon.ico` 由 401 改为 204：根路径运维 Panel 的 `/{record}` 会接住它，示例挂了显式路由并登记为匿名路径。
 - `kxed-plugin-inspect`：同一进程里有几个 App 各自开启记录时，每个 `InspectPlugin` 都记下它启动之后本进程的每条请求，其中一个停机只停它自己的记录；此前后启动的实例会覆盖先启动的，后者停机后先启动的实例静默停止记录。见 [inspect README](plugins/inspect/README.md)。
 - `RedisPlugin` 在网络黑洞后立即停机不再报 `redis shutdown timed out`：Fred 要等在途命令全部回复才写出 QUIT，切片内 quit 失败、超时或其后 join 超时时记 warn 日志并 abort 关闭连接，按停机完成处理，只有 connection task 失败或 panic 返回错误；在途命令的调用方拿到错误。合同见 [Redis plugin](plugins/redis/README.md)。
