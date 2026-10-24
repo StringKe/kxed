@@ -9,6 +9,8 @@ mod concurrent;
 #[cfg(all(test, feature = "storage-sqlite"))]
 mod tests;
 
+pub(super) use catalog::{before_rename, renamed_column};
+
 /// 只有终态记录的 `expires` 大于 0；回收查询带上这条字面谓词才能使用保留索引。
 pub(super) const RETAINED: &str = "expires > 0";
 

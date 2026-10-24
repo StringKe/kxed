@@ -4,6 +4,10 @@ use crate::support::admission;
 use kxed_core::audit::{Actor, ActorIdKind, AUDIT_COLUMNS};
 use kxed_task::storage::{CronStore, SqlTaskStore, TaskStore, TaskStoreError};
 use sea_orm::ConnectionTrait;
+use std::sync::{Arc, Mutex};
+use tracing::field::{Field, Visit};
+use tracing::span::{Attributes, Id, Record};
+use tracing::{Event, Level, Metadata, Subscriber};
 
 const AUDITED: [&str; 5] = [
     "kxed_task_records",
@@ -88,5 +92,90 @@ async fn audit_columns_of_another_actor_id_kind_fail_closed_without_ddl() {
         .await
         .unwrap();
     database.execute_unprepared(probe).await.unwrap();
+    isolated.close().await;
+}
+
+/// 本线程上 Task 存储写出的 error 日志正文。
+#[derive(Clone, Default)]
+struct Errors(Arc<Mutex<Vec<String>>>);
+
+struct Message(String);
+
+impl Visit for Message {
+    fn record_debug(&mut self, field: &Field, value: &dyn std::fmt::Debug) {
+        if field.name() == "message" {
+            self.0 = format!("{value:?}");
+        }
+    }
+}
+
+impl Subscriber for Errors {
+    fn enabled(&self, metadata: &Metadata<'_>) -> bool {
+        *metadata.level() == Level::ERROR && metadata.target().starts_with("kxed_task::")
+    }
+
+    fn event(&self, event: &Event<'_>) {
+        let mut message = Message(String::new());
+        event.record(&mut message);
+        self.0.lock().unwrap().push(message.0);
+    }
+
+    fn new_span(&self, _: &Attributes<'_>) -> Id {
+        Id::from_u64(1)
+    }
+
+    fn record(&self, _: &Id, _: &Record<'_>) {}
+
+    fn record_follows_from(&self, _: &Id, _: &Id) {}
+
+    fn enter(&self, _: &Id) {}
+
+    fn exit(&self, _: &Id) {}
+}
+
+/// 改名前的列还在表上：启动拒绝并点名表与旧列，不补现名列，旧列与新列不会并存；按升级指南改名后照常启动。
+#[tokio::test]
+async fn a_table_with_a_column_from_before_its_rename_fails_closed_without_adding_the_new_one() {
+    let errors = Errors::default();
+    let _subscriber = tracing::subscriber::set_default(errors.clone());
+    kxed_core::testing::pin_callsite_interest();
+    let isolated = Isolated::new().await;
+    let database = &isolated.database;
+    SqlTaskStore::migrate(database, ActorIdKind::BigInt)
+        .await
+        .unwrap();
+    let rename = async |table: &str, from: &str, to: &str| {
+        let statement = format!("ALTER TABLE {table} RENAME COLUMN {from} TO {to}");
+        database.execute_unprepared(&statement).await.unwrap();
+    };
+    for (table, current, old) in [
+        (RECORDS, "due_unix_ms", "due_unix_millis"),
+        (RECORDS, "dead_unix_ms", "dead_unix_millis"),
+        ("kxed_task_control", "until_unix_ms", "until_unix_millis"),
+    ] {
+        rename(table, current, old).await;
+        errors.0.lock().unwrap().clear();
+        let error = SqlTaskStore::migrate(database, ActorIdKind::BigInt).await;
+        assert_eq!(error, Err(TaskStoreError::SchemaMismatch), "{table}.{old}");
+        assert_eq!(
+            error.unwrap_err().to_string(),
+            "task storage schema does not match this version: the error log names the table and column"
+        );
+        let logged = std::mem::take(&mut *errors.0.lock().unwrap());
+        assert_eq!(logged.len(), 1, "{logged:?}");
+        assert!(
+            logged[0].contains(&format!("{table} still has the column {old}")),
+            "{logged:?}"
+        );
+        let probe = format!("SELECT {current} FROM {table}");
+        assert!(
+            database.execute_unprepared(&probe).await.is_err(),
+            "{probe}"
+        );
+        rename(table, old, current).await;
+        SqlTaskStore::migrate(database, ActorIdKind::BigInt)
+            .await
+            .unwrap();
+    }
     isolated.close().await;
 }

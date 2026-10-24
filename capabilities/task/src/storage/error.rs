@@ -27,7 +27,10 @@ pub enum TaskStoreError {
     CorruptRecord,
     #[error("task idempotency key conflicts with an existing admission")]
     IdempotencyConflict,
-    #[error("task storage schema does not match the configured audit columns")]
+    /// 审计列类型与 `actor_id` 不符，或表上还留着改名前的列；具体的表与列写在同时打出的 error 日志里。
+    #[error(
+        "task storage schema does not match this version: the error log names the table and column"
+    )]
     SchemaMismatch,
     /// 内容指出违规的连接配置字段与要求，不含配置值，避免连接串里的凭据进入错误文本。
     #[error("task storage configuration is invalid: {0}")]

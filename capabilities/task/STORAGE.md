@@ -352,7 +352,7 @@ SQLite 把 LIMIT 写成字面量，因为绑定的 LIMIT 参数每次换值都�
 
 默认 assembly 通过 `connect` 完成初始化，支持多个进程同时首次启动。使用应用管理连接时，由应用在注入前调用 `migrate`。
 
-迁移不删除已有数据；已有表缺少审计列或这些后加列时只追加这些列（整数列只探测是否存在，不比对类型），先补列再补建建在这些列上的后加索引，不改动其他列和已有索引；已有表上的 due 索引保持旧的列序，领取结果不变，只是 Scheduled 积压的扫描不按优先级分段；审计列类型与 `actor_id` 不符时返回 `SchemaMismatch`，不执行 DDL。`health().await` 检查数据库时钟、表访问和记录格式。
+迁移不删除已有数据；已有表缺少审计列或这些后加列时只追加这些列（整数列只探测是否存在，不比对类型），先补列再补建建在这些列上的后加索引，不改动其他列和已有索引；已有表上的 due 索引保持旧的列序，领取结果不变，只是 Scheduled 积压的扫描不按优先级分段；审计列类型与 `actor_id` 不符，或表上还留着改名前的列时返回 `SchemaMismatch`，不执行 DDL，状态清单见 [审计列](#审计列)。`health().await` 检查数据库时钟、表访问和记录格式。
 
 `kxed_task_records` 在主键 `(id, namespace)` 之外有以下索引，格式索引只在 SQLite 与 PostgreSQL 上建：
 
@@ -498,11 +498,12 @@ Task 记录不软删除，取消只改写更新者。Cron 计划的取消是软�
 
 `StoredTask.admission.actor` 与 `StoredCronSchedule.admission.actor` 从 `created_by_*` 还原：`created_by_type` 为空串的迁移回填行还原为 `Actor::system()`，id 为零值的行还原为 `Actor::anonymous(type)`。操作者的 subject 不能无损转换为配置的 id 类型时（例如 BigInt 下的 `alice`），写入在发出任何语句前返回 `InvalidRecord`，不写零值。
 
-`migrate` 与 `connect` 先读目录，按审计列区分三种状态：
+`migrate` 与 `connect` 先读目录，区分四种状态：
 
 - 表、索引与审计列都齐全：只读目录，不执行 DDL。
 - 已有表缺少审计列：逐列执行 `ALTER TABLE ... ADD COLUMN`。存量行的 `created_at` 与 `updated_at` 回填为迁移时刻，`*_by_id` 为零值，`*_by_type` 为空串，`deleted_*` 为 NULL。PostgreSQL 的时刻默认值是 `CURRENT_TIMESTAMP`，补列在 advisory lock 事务内执行，锁内的 ALTER 失败直接返回 `Unavailable`。MySQL 与 SQLite 的 ADD COLUMN 只接受常量默认值，时刻写成由数据库时钟换算的字面量；两者没有迁移锁，另一个进程先加上同一列会让本进程的 ALTER 失败，复查到该列已存在即视为成功并继续补其余列；复查到该列仍缺失时，MySQL 与 TiDB 的 1060 按补建索引的方式重发，其余返回 `Unavailable`。
 - 已有审计列的类型与 `actor_id` 不符：写一条带表名、列名、实际类型和期望类型的 error 日志，返回 `SchemaMismatch`，不执行任何 DDL。
+- 表上还是 `kxed_task_records.due_unix_ms`、`dead_unix_ms` 或 `kxed_task_control.until_unix_ms` 改名前以 `_millis` 结尾的列：写一条带表名、旧列名与现名的 error 日志，返回 `SchemaMismatch`，不执行任何 DDL，也不补现名列，表里不会出现新旧两列并存。按 [UPGRADING 的 duration-suffixes](../../docs/UPGRADING.md#duration-suffixes) 停掉全部进程、改列名后再启动。
 
 类型比较忽略大小写。PostgreSQL 按 `format_type` 报告的规范名比较，MySQL 按 `DATA_TYPE` 加长度或精度比较，SQLite 按声明类型比较。
 
@@ -758,7 +759,7 @@ Redis/Valkey 独立后端测试使用 `cargo test --locked -p kxed-task --featur
 
 Cron 测试覆盖独立连接并发注册与触发、事务中途失败回滚、取消重建后的旧代次拒绝、提交确认丢失、分页与有界清理、重启补跑和 Plugin 启动屏障。独立进程测试验证 Cron executor 的 SIGKILL 恢复、调度进程 SIGSTOP 期间由其他进程触发，以及多个进程竞争计划并分担生成的任务。旧记录认领由交错模型测试覆盖：两个 TaskService 或一个 TaskService 与一个按扫描结果推进游标的调度方，在同一旧记录上执行认领、取消、重建与推进，测试在每次存储调用前暂停并穷举两方全部可达交错，要求每次结果都能按上文状态机线性化，且无重复 occurrence、无丢失积压、取消结局正确。SQL 与 Redis/Valkey 运行同一模型。
 
-审计列测试覆盖各写入路径写下的 `created_*`、`updated_*`、`deleted_*` 与读回的操作者，BigInt、UUID、VARCHAR 三种 id 类型，旧表补列后存量行读回 `Actor::system()`，类型不符时返回 `SchemaMismatch` 且不执行 DDL，以及无法转换的 subject 返回 `InvalidRecord`。补列时 ALTER 失败的三种处理（无迁移锁且列已存在、无迁移锁且列仍缺失、持有迁移锁）由 `--lib` 单元测试在临时 SQLite 文件上验证，迁移锁分支用只替换迁移锁的 SQLite 驱动构造。改动表结构的用例在独立的 SQLite 文件、PostgreSQL schema 或 MySQL database 中运行，测试账户需要 `CREATE SCHEMA` 或 `CREATE DATABASE` 权限。
+审计列测试覆盖各写入路径写下的 `created_*`、`updated_*`、`deleted_*` 与读回的操作者，BigInt、UUID、VARCHAR 三种 id 类型，旧表补列后存量行读回 `Actor::system()`，类型不符时返回 `SchemaMismatch` 且不执行 DDL，三个改名前的列逐个改回旧名后启动返回 `SchemaMismatch`、error 日志点名表与旧列且现名列没有被补上，以及无法转换的 subject 返回 `InvalidRecord`。补列时 ALTER 失败的三种处理（无迁移锁且列已存在、无迁移锁且列仍缺失、持有迁移锁）由 `--lib` 单元测试在临时 SQLite 文件上验证，迁移锁分支用只替换迁移锁的 SQLite 驱动构造。改动表结构的用例在独立的 SQLite 文件、PostgreSQL schema 或 MySQL database 中运行，测试账户需要 `CREATE SCHEMA` 或 `CREATE DATABASE` 权限。
 
 GraphStore 测试覆盖封口后重放、输入冲突、按字节比较 key、准入容量、跨连接共享并发配额、候选截断前的重排窗口筛选、阶段与 mapper 完成态恢复、旧租约拒绝、root 与子任务原子结束、分页完整性、TaskId 复用和有界回收。TaskService 测试覆盖单槽执行、单数据库连接下多个图的持续执行、延时与 Cron 图、检查点确认丢失、取消、deadline、内存预留，以及无法提交的记录只停止自身、租约到期后重试一次。独立进程验证 mapper 在 seal 前后被 SIGKILL、reducer 读取部分结果后被 SIGKILL、mapper/reducer 在 SIGSTOP 后接管与旧 owner 恢复，以及新增进程分担图内子任务。
 
