@@ -61,6 +61,43 @@ test('a server-declared aria-disabled survives a busy round trip', () => {
   assert.equal(declared.getAttribute('aria-disabled'), 'false')
 })
 
+// morph 按服务端 HTML 同步属性：忙碌标记被抹掉，aria-disabled 换成服务端本次渲染的值。
+function morphFromServer(button, ariaDisabled) {
+  delete button.dataset.kxedBusy
+  button.removeAttribute('aria-busy')
+  if (ariaDisabled === null) button.removeAttribute('aria-disabled')
+  else button.setAttribute('aria-disabled', ariaDisabled)
+}
+
+test('aria-disabled rendered by the server during the command survives clearing busy', () => {
+  globalThis.HTMLButtonElement = FakeButton
+  const busy = new BusyState()
+  const button = new FakeButton(false)
+
+  busy.set(button, true)
+  morphFromServer(button, 'true')
+  busy.set(button, false)
+  assert.equal(button.getAttribute('aria-disabled'), 'true')
+  assert.equal(button.getAttribute('aria-busy'), 'false')
+  assert.equal(button.dataset.kxedBusy, 'false')
+})
+
+test('aria-disabled removed by the server during the command stays removed', () => {
+  globalThis.HTMLButtonElement = FakeButton
+  const busy = new BusyState()
+  const button = new FakeButton(false, 'true')
+
+  busy.set(button, true)
+  morphFromServer(button, null)
+  busy.set(button, false)
+  assert.equal(button.getAttribute('aria-disabled'), null)
+
+  busy.set(button, true)
+  assert.equal(button.getAttribute('aria-disabled'), 'true')
+  busy.set(button, false)
+  assert.equal(button.getAttribute('aria-disabled'), null)
+})
+
 test('non-button targets only carry aria-busy', () => {
   globalThis.HTMLButtonElement = FakeButton
   const busy = new BusyState()

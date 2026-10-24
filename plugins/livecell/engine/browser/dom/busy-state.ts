@@ -5,6 +5,8 @@ export class BusyState {
 
   set(target: HTMLElement | null, busy: boolean) {
     if (!target) return
+    // morph 按服务端 HTML 同步属性会抹掉 data-kxed-busy，此时 aria-disabled 已是服务端的新值，不能写回旧值。
+    const morphed = !busy && target.dataset.kxedBusy !== 'true'
     // aria-busy 是 true/false 枚举：空值按默认 false 处理，必须写字面 token。
     target.setAttribute('aria-busy', busy ? 'true' : 'false')
     target.dataset.kxedBusy = busy ? 'true' : 'false'
@@ -16,8 +18,9 @@ export class BusyState {
     }
     if (!this.ariaDisabled.has(target)) return
     const original = this.ariaDisabled.get(target)
+    this.ariaDisabled.delete(target)
+    if (morphed) return
     if (original === null || original === undefined) target.removeAttribute('aria-disabled')
     else target.setAttribute('aria-disabled', original)
-    this.ariaDisabled.delete(target)
   }
 }
