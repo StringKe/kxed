@@ -73,6 +73,10 @@ impl LivecellRuntime {
         };
         self.inner.check_response(&response)?;
         self.inner.register_delivery(delivery);
+        // 整页渲染已按送达时的状态交给连接，加载期间记下的未送达变化随之送达。
+        if rendered_at.is_some() {
+            state.loads.mark_sent();
+        }
         Ok(response)
     }
 }

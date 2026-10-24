@@ -1,7 +1,7 @@
 //! `MountCtx::load_async`：首屏不等慢加载，结果经 `info` 推送或随 connect 回执补发，页面摘除时取消，同 key 只采用最后一次。
 
-use super::{connect, loader_runtime, morphs, next_morph, until};
-use crate::{MountCtx, MountReason, Viewer};
+use super::{connect, connect_message, loader_runtime, morphs, next_morph, until, Loader};
+use crate::{ClientKind, ConnectOutcome, MountCtx, MountReason, Viewer};
 use kxed_core::testing::EVENT_LIMIT;
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
@@ -164,6 +164,63 @@ async fn load_async_delivers_a_burst_beyond_the_command_queue_limits() {
     let stats = runtime.metrics_snapshot();
     assert_eq!(stats.async_load_drop_total, 0);
     assert_eq!(stats.command_busy_reject_total, 0);
+}
+
+/// 导航后新页还没接上连接时完成的加载，经旧连接的推送送达新页；之后重连不再随回执补发一次整页。
+#[tokio::test]
+async fn load_async_delivered_after_navigation_is_not_resent_on_reconnect() {
+    let (runtime, _) = loader_runtime(|ctx| {
+        ctx.load_async("total", async { "7".to_string() });
+    });
+    runtime
+        .page("/start", || Loader {
+            setup: Arc::new(|_| {}),
+            seen: Vec::new(),
+            log: Arc::default(),
+        })
+        .unwrap();
+    let viewer = Viewer::authenticated("alice");
+    let start = runtime.mount("/start", None, viewer.clone()).await.unwrap();
+    let mut connected = connect(&runtime, &start, &viewer).await;
+    let mut navigate = connect_message(&start);
+    navigate.kind = ClientKind::Navigate;
+    navigate.target = "/load".to_string();
+    navigate.event_id = "navigate".to_string();
+    let navigated = runtime.handle(navigate, &viewer).await.unwrap();
+    let receiver = &mut connected.receiver;
+    let push = tokio::time::timeout(EVENT_LIMIT, async {
+        loop {
+            let push = receiver.recv().await.unwrap();
+            if push.applies_to(&navigated.page) {
+                return push;
+            }
+        }
+    })
+    .await
+    .expect("the load result is pushed before the deadline");
+    runtime
+        .transfer_connection(&connected.session, &start.page, &navigated.page)
+        .unwrap();
+    let delivered = runtime
+        .push_response(&connected.session, &navigated.page, &viewer, &push)
+        .await
+        .unwrap();
+    assert!(morphs(&delivered)[0].contains("total=7"), "{delivered:?}");
+    runtime.disconnect(&connected.session, &navigated.page);
+    let mut reconnect = connect_message(&start);
+    reconnect.page.clone_from(&navigated.page);
+    reconnect.connection = navigated.connection.clone().unwrap();
+    reconnect.csrf = navigated.csrf.clone().unwrap();
+    reconnect.revision = navigated.revision;
+    let reconnected = match runtime.connect(reconnect, &viewer).await.unwrap() {
+        ConnectOutcome::Attached(reconnected) => reconnected,
+        ConnectOutcome::Remount(_) => panic!("expected an attached page"),
+    };
+    assert!(
+        morphs(&reconnected.response).is_empty(),
+        "{:?}",
+        reconnected.response
+    );
 }
 
 /// 空 topic 只属于本页的加载结果，`publish` 不能冒充它。
