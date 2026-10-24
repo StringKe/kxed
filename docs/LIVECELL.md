@@ -1052,7 +1052,7 @@ page 与 Resident 实体是两套独立归属：page 归属由铸造进程的 pi
 
 ## 10. 通知和 realtime
 
-`notify` 的记录和分发属于 session，但可见性绑定通知产生时已经打开的 page。新开的并行 page 不追溯继承旧通知；站内导航也不会把旧 page 已显示的 toast 迁移到 new page，old page 从可见集合移除后，无其他可见 page 的旧通知会被清理。handler 在同一个成功 navigation event 中产生的新通知由 server 挂到 new page，并随导航响应显示；其他当时已经打开的 page 同时收到各自的通知 morph。导航后的 new page 继续属于同一 session，仍会收到之后产生的通知。关闭和已读是结构化、经过验证的 call。
+会话通知的记录和分发属于 session，可见性按来源分两种。组件 `event` 与 `info` 里的 `ctx.notify` 是对本次操作的反馈，只挂在发起它的 page 上：随本次响应显示，同一 session 里其他已打开的标签页收不到推送，重连时也看不到。按收件人寻址的 `notify`（见[事件之外通知用户](#事件之外通知用户)）挂到产生时该会话已经打开的全部 page，并推给其中在线的 page。新开的并行 page 不追溯继承旧通知；站内导航也不会把旧 page 已显示的 toast 迁移到 new page，old page 从可见集合移除后，无其他可见 page 的旧通知会被清理。handler 在同一个成功 navigation event 中产生的新通知由 server 挂到 new page，并随导航响应显示。导航后的 new page 继续属于同一 session，仍会收到之后按收件人产生的通知。关闭和已读是结构化、经过验证的 call。
 
 page 在 mount 声明 topic subscription，底座在认证后授权。显式 page drop、page lease expiry 和 plugin shutdown 释放订阅，drain 期间仍在服务的 page 保留订阅并照常接收推送；瞬时 WebSocket 断线只在有界的 resume 闲置期限 `resume_idle_timeout` 内保留对应 server page。reconnect 必须重新验证同一 identity、CSRF、revision 和服务端保存的 topic，不能盲信 client 提交的 topic 集合。
 
@@ -1163,7 +1163,7 @@ handler、Task、`#[on]` 订阅与命令里的 `ctx.livecell()?` 返回句柄 `L
 
 ### 事件之外通知用户
 
-事件里写 `ctx.notify(level, message)`，SDUI 富通知写 `notification.send(ctx)`，通知随本次响应投递到当前会话。事件之外给用户弹通知只有一种写法：handler、Task、`#[on]` 订阅与命令里写 `ctx.livecell()?.notify(to, notice).await?`，`to` 是收件人的 `Uid`，`notice` 是 `(level, message)` 或 SDUI 的 `&Notification`（两者都转成 `LiveNotice`）。`notify` 的错误已经是 `AppErr`，直接 `?`。同一个 `Uid` 值也直接交给 notify plugin 的站内信 `ctx.notify(&to, n)`，两处不必各拼一个收件人。同名的 `ctx.notify(..)` 在组件事件里是这里的会话通知，在 handler 里是 notify plugin 的站内信，几个 `notify` 的区别见 [GLOSSARY 的 notify 多义词](GLOSSARY.md#notify)。
+事件里写 `ctx.notify(level, message)`，SDUI 富通知写 `notification.send(ctx)`，通知随本次响应只显示在发起它的 page 上。事件之外给用户弹通知只有一种写法：handler、Task、`#[on]` 订阅与命令里写 `ctx.livecell()?.notify(to, notice).await?`，`to` 是收件人的 `Uid`，`notice` 是 `(level, message)` 或 SDUI 的 `&Notification`（两者都转成 `LiveNotice`）。`notify` 的错误已经是 `AppErr`，直接 `?`。同一个 `Uid` 值也直接交给 notify plugin 的站内信 `ctx.notify(&to, n)`，两处不必各拼一个收件人。同名的 `ctx.notify(..)` 在组件事件里是这里的会话通知，在 handler 里是 notify plugin 的站内信，几个 `notify` 的区别见 [GLOSSARY 的 notify 多义词](GLOSSARY.md#notify)。
 
 <!-- 不编译：三行取自 handler 与 Task 的方法体，完整可运行的写法在 crates/kxed/tests/integration/livecell_notify.rs 与 examples/livecell-cluster -->
 ```rust,ignore

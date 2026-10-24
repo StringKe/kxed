@@ -61,21 +61,10 @@ async fn notification_mailbox_survives_pages_in_the_same_session() {
         .mount_in_session("/counter", None, viewer.clone(), Some(&first.session))
         .await
         .unwrap();
-    let response = runtime
-        .handle(message(&first, ClientKind::Event, "notify"), &viewer)
-        .await
-        .unwrap();
-    let id = match &response.effects[1] {
-        Effect::Morph { target, html } if target == "livecell-notifications" => html
-            .split_once("data-notification-id=\"")
-            .unwrap()
-            .1
-            .split_once('"')
-            .unwrap()
-            .0
-            .to_string(),
-        effect => panic!("expected notification, got {effect:?}"),
-    };
+    let id = runtime
+        .notify_session(&first.session, "success", "updated")
+        .unwrap()
+        .id;
     let connected = connect_attached(
         &runtime,
         message(&second, ClientKind::Connect, "connect"),

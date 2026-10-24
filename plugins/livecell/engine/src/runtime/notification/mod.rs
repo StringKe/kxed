@@ -58,15 +58,13 @@ impl RuntimeInner {
         F: FnOnce(&EffectDelivery) -> Result<(), RuntimeError>,
     {
         let notifications = self.notifications_from_drafts(drafts)?;
-        let added = !notifications.is_empty();
-        let (lane, channel) = self.session_lane(session)?;
+        let (lane, _) = self.session_lane(session)?;
         let mut committed = lane.lock().expect("Livecell session notifications");
-        let visible_pages = self.visible_pages(session)?;
         let mut next = committed.clone();
         for notification in notifications {
             next.push_back(SessionNotification {
                 notification,
-                visible_pages: visible_pages.clone(),
+                visible_pages: [new_page.to_string()].into(),
             });
         }
         while next.len() > self.config.max_notifications_per_session {
@@ -78,21 +76,12 @@ impl RuntimeInner {
         next.retain(|notification| !notification.visible_pages.is_empty());
         let delivery = self.notification_effect_from(&next, new_page, locale)?;
         validate(&delivery)?;
-        let pushes = if added {
-            visible_pages
-                .iter()
-                .filter(|target| target.as_str() != old_page && target.as_str() != new_page)
-                .map(|target_page| self.page_push(session, &next, target_page))
-                .collect::<Result<Vec<_>, RuntimeError>>()?
-        } else {
-            Vec::new()
-        };
         *committed = next;
         self.register_delivery(&delivery);
-        self.send_page_pushes(&channel, pushes);
         Ok(delivery)
     }
 
+    /// 组件事件与 `info` 产生的提示只挂在发起它的 page 上，同一 session 的其他标签页不显示。
     pub(super) fn record_notifications(
         &self,
         session: &str,
@@ -102,17 +91,16 @@ impl RuntimeInner {
         assets: &mut Assets,
     ) -> Result<(), RuntimeError> {
         let notifications = self.notifications_from_drafts(notifications)?;
-        let (lane, channel) = self.session_lane(session)?;
+        let (lane, _) = self.session_lane(session)?;
         if notifications.is_empty() {
             return Ok(());
         }
         let mut committed = lane.lock().expect("Livecell session notifications");
-        let visible_pages = self.visible_pages(session)?;
         let mut next = committed.clone();
         for notification in notifications {
             next.push_back(SessionNotification {
                 notification,
-                visible_pages: visible_pages.clone(),
+                visible_pages: [page.to_string()].into(),
             });
         }
         while next.len() > self.config.max_notifications_per_session {
@@ -121,16 +109,10 @@ impl RuntimeInner {
         let locale = self.page_locale(session, page);
         let current = self.notification_effect_from(&next, page, &locale)?;
         self.check_delivery(&current)?;
-        let pushes = visible_pages
-            .iter()
-            .filter(|target| target.as_str() != page)
-            .map(|target_page| self.page_push(session, &next, target_page))
-            .collect::<Result<Vec<_>, RuntimeError>>()?;
         *committed = next;
         assets.extend(&current.assets);
         effects.push(current.effect.clone());
         self.register_delivery(&current);
-        self.send_page_pushes(&channel, pushes);
         Ok(())
     }
 

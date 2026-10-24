@@ -555,7 +555,7 @@ Fly 的 `kxed::plugins::livecell::fly::ops` 另有 `DeadLetter` 与 `DeadLetterP
 - Resident 的 `notify`：`ctx.resident::<R>(id).notify(message)`，给一个 Resident 单向投递消息、不等 reply，至多一次，`Ok` 只表示已交给 owner，handler 是否执行成功调用方不知道。见 [Resident 教程](guide/06-residents.md)。
 - 通知 plugin 的 `notify`：`ctx.notify(&to, notification)`，给一个收件人发一条持久通知，落库后经站内信或在线推送送达。条目是「notify（通知 plugin）」。
 - Livecell 的会话通知：`ctx.livecell()?.notify(uid, (level, message))`，在事件之外给一个登录用户的全部 Livecell 会话弹一条页面右上角的即时提示，不落库，不在线时收不到。条目是「Livecell、runtime_error_of」。
-- Livecell 事件里的 `notify`：组件 `event` 里的 `ctx.notify(level, message)`，随本次响应把提示投到当前会话的在线 page；SDUI 的 `Notification::send(ctx)` 走它。见 [LIVECELL 第 10 节](LIVECELL.md#10-通知和-realtime)。
+- Livecell 事件里的 `notify`：组件 `event` 里的 `ctx.notify(level, message)`，随本次响应把提示显示在发起它的 page 上，同一会话的其他标签页不显示；SDUI 的 `Notification::send(ctx)` 走它。见 [LIVECELL 第 10 节](LIVECELL.md#10-通知和-realtime)。
 
 ### Notification
 

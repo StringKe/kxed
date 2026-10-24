@@ -1,0 +1,97 @@
+//! 组件事件里 `ctx.notify` 的提示只属于发起它的 page，同一 session 的其他标签页既收不到推送，重连时也看不到。
+
+use super::connection::connect_attached;
+use super::session::{message, Subscribed};
+use super::*;
+use crate::Html;
+use tokio::sync::broadcast::error::TryRecvError;
+
+struct Navigator;
+
+impl LiveComponent for Navigator {
+    async fn event(&mut self, _event: ComponentEvent, ctx: &mut EventCtx<'_>) -> crate::LiveResult {
+        ctx.notify("success", "moving");
+        ctx.navigate("/b");
+        Ok(())
+    }
+
+    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
+        Html::text("Page A")
+    }
+}
+
+fn has_notification(response: &ServerMessage, text: &str) -> bool {
+    response.effects.iter().any(|effect| {
+        matches!(effect, Effect::Morph { target, html } if target == "livecell-notifications" && html.contains(text))
+    })
+}
+
+#[tokio::test]
+async fn an_event_notification_stays_on_the_page_that_raised_it() {
+    let runtime = LivecellRuntime::default();
+    runtime.page("/counter", || Subscribed).unwrap();
+    let viewer = Viewer::authenticated("alice");
+    let first = runtime
+        .mount("/counter", None, viewer.clone())
+        .await
+        .unwrap();
+    let second = runtime
+        .mount_in_session("/counter", None, viewer.clone(), Some(&first.session))
+        .await
+        .unwrap();
+    let mut other = connect_attached(
+        &runtime,
+        message(&second, ClientKind::Connect, "connect-second"),
+        &viewer,
+    )
+    .await;
+
+    let response = runtime
+        .handle(message(&first, ClientKind::Event, "notify"), &viewer)
+        .await
+        .unwrap();
+    assert!(has_notification(&response, "updated"), "{response:?}");
+    assert!(
+        matches!(other.receiver.try_recv(), Err(TryRecvError::Empty)),
+        "the other page receives no notification push"
+    );
+
+    runtime.disconnect(&second.session, &second.page);
+    let reconnect = message(&second, ClientKind::Connect, "reconnect-second");
+    let reconnected = connect_attached(&runtime, reconnect, &viewer).await;
+    assert!(
+        !has_notification(&reconnected.response, "updated"),
+        "{:?}",
+        reconnected.response
+    );
+}
+
+#[tokio::test]
+async fn a_navigation_notification_shows_only_on_the_new_page() {
+    let runtime = LivecellRuntime::default();
+    runtime.page("/a", || Navigator).unwrap();
+    runtime.page("/b", || Subscribed).unwrap();
+    let viewer = Viewer::authenticated("alice");
+    let first = runtime.mount("/a", None, viewer.clone()).await.unwrap();
+    let second = runtime
+        .mount_in_session("/b", None, viewer.clone(), Some(&first.session))
+        .await
+        .unwrap();
+    let mut other = connect_attached(
+        &runtime,
+        message(&second, ClientKind::Connect, "connect-second"),
+        &viewer,
+    )
+    .await;
+
+    let navigated = runtime
+        .handle(message(&first, ClientKind::Event, "go"), &viewer)
+        .await
+        .unwrap();
+    assert_ne!(navigated.page, first.page, "{navigated:?}");
+    assert!(has_notification(&navigated, "moving"), "{navigated:?}");
+    assert!(
+        matches!(other.receiver.try_recv(), Err(TryRecvError::Empty)),
+        "the other page receives no notification push"
+    );
+}

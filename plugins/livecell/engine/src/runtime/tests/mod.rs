@@ -22,6 +22,7 @@ mod live_error;
 mod mount;
 mod navigation;
 mod notification;
+mod notification_scope;
 mod outbound;
 mod overload;
 mod panic_boundary;
