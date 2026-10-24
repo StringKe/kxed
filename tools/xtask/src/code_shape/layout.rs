@@ -97,7 +97,7 @@ fn path_attribute(line: &str) -> Option<(&str, &str)> {
     Some((target, rest))
 }
 
-fn module_name(line: &str) -> Option<&str> {
+pub(super) fn module_name(line: &str) -> Option<&str> {
     let line = match line.strip_prefix("pub(") {
         Some(rest) => rest.split_once(')')?.1.trim_start(),
         None => line.strip_prefix("pub ").map_or(line, str::trim_start),

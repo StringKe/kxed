@@ -1,3 +1,4 @@
+mod binaries;
 mod comments;
 mod copies;
 mod css_calc;
@@ -6,6 +7,7 @@ mod layout;
 mod limits;
 pub(crate) mod naming;
 mod waits;
+mod wire_names;
 
 use crate::support;
 use anyhow::{bail, Context, Result};
@@ -56,9 +58,15 @@ pub fn run(args: Vec<String>) -> Result<()> {
     failures.extend(layout::paired_failures(&names));
     failures.extend(naming::path_failures(&names));
     failures.extend(copies::failures(&root));
+    let read = |name: &str| std::fs::read_to_string(root.join(name)).ok();
+    failures.extend(wire_names::failures(
+        &binaries::binaries(&names, &read),
+        &read,
+    ));
+    failures.extend(wire_names::stale_exemptions(&read));
     if failures.is_empty() {
         println!(
-            "PASS: {} code files are <= {MAX_FILE_LINES} lines, comment blocks are <= {MAX_COMMENT_LINES} lines, modules with submodules use mod.rs, #[path] keeps module names, shared test limits are not copied, tests do not wait under literal durations, facade/xtask copies are byte-identical, names follow docs/NAMING.md and Livecell CSS reads design tokens",
+            "PASS: {} code files are <= {MAX_FILE_LINES} lines, comment blocks are <= {MAX_COMMENT_LINES} lines, modules with submodules use mod.rs, #[path] keeps module names, shared test limits are not copied, tests do not wait under literal durations, facade/xtask copies are byte-identical, no binary declares a Task or Event name twice, names follow docs/NAMING.md and Livecell CSS reads design tokens",
             files.len()
         );
         let near = near_limit(sizes);
@@ -186,3 +194,5 @@ mod layout_tests;
 mod tests;
 #[cfg(test)]
 mod waits_tests;
+#[cfg(test)]
+mod wire_names_tests;
