@@ -68,6 +68,8 @@ impl ReplyRejected {
         unreachable!()
     }
 
+    /// 与 [`ReplyWire::probe`] 同形，宏展开对两条路径写同一个 `probe::<A, T>()`。
+    #[allow(clippy::extra_unused_type_parameters)]
     pub const fn probe<A, T>(self) -> DispatchProbe<A, ()> {
         DispatchProbe::new()
     }
