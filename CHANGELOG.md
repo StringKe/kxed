@@ -1192,6 +1192,7 @@
 
 ### 修复
 
+- `kxed-plugin-inspect`：同一进程里有几个 App 各自开启记录时，每个 `InspectPlugin` 都记下它启动之后本进程的每条请求，其中一个停机只停它自己的记录；此前后启动的实例会覆盖先启动的，后者停机后先启动的实例静默停止记录。见 [inspect README](plugins/inspect/README.md)。
 - `RedisPlugin` 在网络黑洞后立即停机不再报 `redis shutdown timed out`：Fred 要等在途命令全部回复才写出 QUIT，切片内 quit 失败、超时或其后 join 超时时记 warn 日志并 abort 关闭连接，按停机完成处理，只有 connection task 失败或 panic 返回错误；在途命令的调用方拿到错误。合同见 [Redis plugin](plugins/redis/README.md)。
 - Livecell 命令结束清除忙碌态时，不再把按钮的 `aria-disabled` 写回命令开始前的值：服务端在本次响应里渲染、经 morph 写入的 `aria-disabled="true"` 保留。见 [LIVECELL 第 3 节](docs/LIVECELL.md#alpine-csp-子集)。
 - N>1 下经 mesh 代理的 WebSocket 连接丢过推送后，即使之后不再有推送，浏览器也会收到 `livecell:realtime-lagged`：接入节点回推通道整条丢弃时立即补发，owner 推送泵因配额耗尽或 tell 被拒丢弃时每 500 ms 重试补发直到送出，不再要等下一条推送才补。见 [LIVECELL 8.2 节](docs/LIVECELL.md#82-跨节点透明代理与集群扇出)。
