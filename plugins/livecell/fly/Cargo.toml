@@ -42,6 +42,7 @@ tracing = { workspace = true, default-features = true }
 unicode-normalization = { version = "0.1", optional = true }
 
 [dev-dependencies]
+kxed-core = { workspace = true, features = ["testing"] }
 metrics-exporter-prometheus.workspace = true
 tokio = { workspace = true, default-features = true, features = ["macros", "rt", "test-util"] }
 

@@ -8,6 +8,7 @@ mod outcomes;
 use super::{DashboardContract, DashboardWidget, DashboardWidgets, WidgetData};
 use crate::panel::{Panel, PanelAccess};
 use crate::ResourceError;
+use kxed_core::testing::EVENT_LIMIT;
 use kxed_livecell_sdui::{
     ClientKind, ConnectOutcome, ConnectedPage, Effect, Html, LiveComponent, LivecellRuntime,
     MountedPage, PageLanguage, RenderCtx, ServerMessage, Stat, StatWidget, Viewer,
@@ -170,14 +171,19 @@ async fn connected(
 
 /// 下一次整页推送的 HTML。
 async fn pushed(connected: &mut ConnectedPage) -> String {
-    loop {
-        let push = connected.receiver.recv().await.unwrap();
-        if let (true, Some(Effect::Morph { html, .. })) =
-            (push.applies_to(&connected.page), push.effect())
-        {
-            return html;
+    let next = async {
+        loop {
+            let push = connected.receiver.recv().await.unwrap();
+            if let (true, Some(Effect::Morph { html, .. })) =
+                (push.applies_to(&connected.page), push.effect())
+            {
+                return html;
+            }
         }
-    }
+    };
+    tokio::time::timeout(EVENT_LIMIT, next)
+        .await
+        .unwrap_or_else(|_| panic!("no page morph was pushed within {EVENT_LIMIT:?}"))
 }
 
 /// 进入页面后各卡片在后台取数：连上页面，等到没有加载中的卡片，返回那一刻的整页 HTML。
@@ -187,8 +193,13 @@ pub(crate) async fn settled(
     viewer: &Viewer,
 ) -> String {
     let (mut html, mut connected) = connected(runtime, page, viewer).await;
-    while html.contains("data-state=\"loading\"") {
-        html = pushed(&mut connected).await;
+    let rounds = async {
+        while html.contains("data-state=\"loading\"") {
+            html = pushed(&mut connected).await;
+        }
+    };
+    if tokio::time::timeout(EVENT_LIMIT, rounds).await.is_err() {
+        panic!("dashboard cards were still loading after {EVENT_LIMIT:?}");
     }
     html
 }
