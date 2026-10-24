@@ -1,4 +1,5 @@
 mod admission;
+mod appended;
 mod hardening;
 mod streams;
 pub(crate) mod support;

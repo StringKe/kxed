@@ -1368,6 +1368,7 @@
 
 ### 仓库
 
+- facade 集成用例固定经 mesh 代理的 WebSocket 上 `append_html` 的合同：片段按 target 合并成回执里的一个 `append` effect，排在 morph 之前。见 [LIVECELL 的事件中途追加片段](docs/LIVECELL.md#事件中途追加片段)。
 - Livecell host adapter 新增进程内 WebSocket 用例：本机连接上 `append_html` 的每一段各成一帧，按调用顺序写给浏览器，全部早于事件回执。
 - 时序用例不再按本机固定窗口判定：Task storage_sql 的行锁用例经 `capabilities/task/tests/storage_sql/row_lock.rs` 读锁视图等到等待者出现，冻结进程恢复后以子进程心跳作见证，drain 与停机以外部接纳关闭作见证；Fabric、Presence、Auth 与 Search sync 的用例改用计数、状态与指标轮询；耗时上界改为断言因果。[KNOWN-ISSUES](docs/KNOWN-ISSUES.md#clock-sensitive-tests-under-load) 的时钟敏感清单与耗时上界一行只留其余目录的用例和仍需时间余量的用例；pg 上 mapper_replay 偶发 `Timeout` 一行删除，运行情况记在 [goal 收尾记录](docs/verification/2026-10-23-d4217a26-goal-backlog.md#批内运行)。
 - 其余时序用例同样不再按本机固定窗口判定：Resident tick、`PluginManager` 停机、Task supervisor 与 group commit、HTTP drain、缺省 Event 订阅者、Livecell relay 回声与外来 epoch 回推、业务 TCP 的 lingering close、只调度与关闭执行的进程、SeaORM 与 Redis 健康探测、Session 内存淘汰、Livecell sweep 与 retire、Search 停止后的交还和 Fly 共享行上的并发写，改用运行时空闲（paused time）、计数、指标、锁视图、FIN 就绪与同路径保序的后续事件作见证；被测合同本身是期限的用例在原处注释写明原因。KNOWN-ISSUES 的时钟敏感一行删除，锚点并入 [goal-backlog-pending-record](docs/KNOWN-ISSUES.md#goal-backlog-pending-record)，运行情况见 [goal 收尾记录](docs/verification/2026-10-23-d4217a26-goal-backlog.md#批内运行)，`interactions.test.mjs` 的 S22 读数移到 browser-regression-load-timeouts 的细节。

@@ -597,7 +597,7 @@ render 输出容器 `<ul data-kxed-stream="messages">`，容器的直接子元�
 |---|---|
 | 本机 WebSocket | 每次调用立即成帧，host adapter 在命令执行期间写出；命令返回后先写完剩下的帧，再写事件回执，帧总早于回执到达 |
 | 超过 256 帧之后 | 一个事件（同一条消息里的全部操作）至多单独送出 256 帧，在途帧合计不超过 `max_response_bytes`；之后的片段改随回执送达 |
-| POST、经 mesh 代理的 WebSocket、`info` | 片段按 target 合并成一个 `append` effect，排在回执或推送的 page region morph 之前 |
+| POST、经 mesh 代理的 WebSocket、`info` | 片段按 target 合并成一个 `append` effect，排在回执或推送的 page region morph 之前；代理连接的回执走 mesh ask 回程、推送走 tell，两者之间没有先后保证，所以不逐帧送出 |
 
 片段只在浏览器里，不进组件状态，也不进 store 快照与重挂回放。事件结束时默认的 page region render 会替换 `target` 所在区域：handler 要么把最终结果写进组件状态，让这次 render 输出完整内容，要么在流式输出前调用 `skip_render()` 或用 `patch` 只更新别的区域。浏览器找不到 `lc-{target}` 时派发 `livecell:error` 并跳过这一段，回执与其余 effect 照常应用。`html` 受单段 HTML 上限约束，`target` 是 1 到 256 字节的 wire 字段。
 
