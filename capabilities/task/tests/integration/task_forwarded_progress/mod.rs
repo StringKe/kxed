@@ -1,6 +1,10 @@
 //! 转发到另一个 `TaskService` 执行的 attempt 也能写检查点与推迟：进度经 `TaskControlOperation::Progress` 送回持有 attempt 的一方，
 //! 推迟随应答回到持有方，同一 attempt 再转发一次时读回检查点。持有方禁止本机执行，handler 只可能在执行方运行。
 
+#[cfg(feature = "storage-sqlite")]
+mod durable;
+mod edges;
+
 use bytes::Bytes;
 use kxed_task::{
     LocalCronPlacement, NormalTask, RemoteExecuteError, RemoteExecuteFuture, TaskAffinity,
@@ -66,18 +70,33 @@ impl NormalTask for Resume {
     }
 }
 
-/// 持有方的选路：总是转发，带上自己的 tag，执行方据此把进度送回来。
+/// 持有方怎样转发：`Detached` 把请求交给执行方后立即按结果未知返回，持有方随之收尾这次 attempt，handler 仍在执行方运行。
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Forward {
+    Remote,
+    Affine,
+    Detached,
+}
+
+/// 持有方的选路：总是转发，带上 `tag` 作为发帧进程，执行方据此把进度送回来。
+/// `claims` 为真时持有方有执行资格，持久模式下才会领取记录；选路仍然总是转发。
 struct ForwardFrom {
     executor: Arc<TaskService>,
+    tag: TaskOwnerTag,
+    mode: Forward,
+    claims: bool,
 }
 
 impl TaskRouteAdapter for ForwardFrom {
     fn route(&self, _affinity: Option<&TaskAffinity>) -> TaskRoute {
-        TaskRoute::Remote
+        match self.mode {
+            Forward::Affine => TaskRoute::Affine,
+            Forward::Remote | Forward::Detached => TaskRoute::Remote,
+        }
     }
 
     fn allows_local_execution(&self) -> bool {
-        false
+        self.claims
     }
 
     fn execute_remote(
@@ -87,9 +106,16 @@ impl TaskRouteAdapter for ForwardFrom {
         _affinity: Option<TaskAffinity>,
     ) -> RemoteExecuteFuture {
         let executor = self.executor.clone();
+        let tag = self.tag;
+        let detached = self.mode == Forward::Detached;
         Box::pin(async move {
-            executor
-                .accept_remote_execution_from(COORDINATOR, request)
+            let execution =
+                async move { executor.accept_remote_execution_from(tag, request).await };
+            if detached {
+                tokio::spawn(execution);
+                return Err(RemoteExecuteError::Indeterminate);
+            }
+            execution
                 .await
                 .map_err(|_| RemoteExecuteError::NotAttempted)
         })
@@ -129,7 +155,12 @@ impl TaskControlAdapter for BackToCoordinator {
     }
 }
 
-async fn pair() -> (TaskService, Arc<TaskService>) {
+/// 显式内存模式的一对服务；`tag` 是执行方以为的发帧进程，`register` 在两边登记同一组声明。
+fn pair(
+    tag: TaskOwnerTag,
+    mode: Forward,
+    register: impl Fn(&TaskService),
+) -> (TaskService, Arc<TaskService>) {
     let control = Arc::new(BackToCoordinator::default());
     let executor = Arc::new(
         TaskService::with_adapters(
@@ -140,22 +171,29 @@ async fn pair() -> (TaskService, Arc<TaskService>) {
         )
         .unwrap(),
     );
-    executor.register_normal::<Resume>().unwrap();
+    register(&executor);
     let coordinator = TaskService::with_adapter(
         TaskSettings::default(),
         Arc::new(ForwardFrom {
             executor: executor.clone(),
+            tag,
+            mode,
+            claims: false,
         }),
     )
     .unwrap();
-    coordinator.register_normal::<Resume>().unwrap();
+    register(&coordinator);
     assert!(control.coordinator.set(coordinator.clone()).is_ok());
     (coordinator, executor)
 }
 
+fn resume(service: &TaskService) {
+    service.register_normal::<Resume>().unwrap();
+}
+
 #[tokio::test]
 async fn a_forwarded_attempt_checkpoints_and_snoozes_through_its_coordinator() {
-    let (coordinator, executor) = pair().await;
+    let (coordinator, executor) = pair(COORDINATOR, Forward::Remote, resume);
     let task = Resume {
         tag: 1,
         fail_after_snooze: false,
@@ -175,7 +213,7 @@ async fn a_forwarded_attempt_checkpoints_and_snoozes_through_its_coordinator() {
 
 #[tokio::test]
 async fn an_error_after_a_forwarded_snooze_settles_as_a_failure() {
-    let (coordinator, executor) = pair().await;
+    let (coordinator, executor) = pair(COORDINATOR, Forward::Remote, resume);
     let task = Resume {
         tag: 2,
         fail_after_snooze: true,
