@@ -43,6 +43,8 @@ mod sql_cookies;
 mod sql_health;
 #[cfg(feature = "storage-sql")]
 mod sql_lifecycle;
+#[cfg(any(feature = "storage-postgres", feature = "storage-mysql"))]
+mod sql_probe;
 #[cfg(feature = "storage-sql")]
 mod sql_shared;
 #[cfg(feature = "storage-sql")]

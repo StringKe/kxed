@@ -1199,7 +1199,7 @@
 - 重试缺 `dead_letter` 与非幂等重试的 warn 在一次启动里只打印一次。
 - `#[audit(history)]`：经类型别名声明的 `Encrypted<T>` 与 `Option<Encrypted<T>>` 列按字段展开后的类型识别，变更历史只记列名，不再需要写 `#[audit(redact)]`；`Audited::REDACTED` 只列 `#[audit(redact)]` 标记的列。
 - SeaORM：MySQL 与 TiDB 的连接归还检查在 `ROLLBACK` 之后回读一次递增序号，被取消的 ping 或预处理造成回包错位的连接被硬关闭（`kxed_database_release_close_total{reason="error"}`），数据库冻结恢复后的第一批请求不再回 500 `database_failed`。
-- Task SQL 存储在 MySQL 与 TiDB 上自建的连接池同样在归还时的 `ROLLBACK` 之后回读一次递增序号，被取消的 ping 造成回包错位的连接直接丢弃，不再回池；此前后续语句会读到上一条语句的回复，`BEGIN` 报 `BeginFailed`，查询可能拿到别的语句的结果而读错 Task 记录或误判状态。
+- Task SQL 存储在 MySQL 与 TiDB 上自建的连接池同样在归还时的 `ROLLBACK` 之后回读一次递增序号，被取消的 ping 造成回包错位的连接直接丢弃，不再回池；此前后续语句会读到上一条语句的回复，`BEGIN` 报 `BeginFailed`，查询可能拿到别的语句的结果而读错 Task 记录或误判状态。`SqlAuthStore` 的探测连接在 MySQL 与 TiDB 上归还时也改为回读序号，不再只 ping，见 [AUTH 的存储与生命周期](docs/AUTH.md#存储与生命周期)。
 - 模拟期间 Fly 成员页与用户管理页写的 `kxed::livecell::admin` 日志另带 `impersonator` 字段记真实操作者，`actor` 仍是被模拟的账户；此前只记 `actor`，看不出是谁在模拟中做的改动。见 [SECURITY.md 的 Fly 账户](SECURITY.md#fly-账户)。
 - Fly 网页登录与两步验证、`FlyTwoFactor` 的 `login` 与 `verify` 在密码或验证码不符时发 `AuthEvent::LoginFailed`，限流时发 `LoginRateLimited`，`with_audit_log()` 的审计表随之有这些行；此前只有签发被 validator 拒绝时才有事件。auth 为此新增 `AuthSessions::record_login_rejection(&error, subject)`。见 [AUTH 认证事件](docs/AUTH.md#认证事件)。
 - Fly 注册页的密码太短与两次密码不一致改用注册自己的文案（「密码至少需要 12 个字符」「两次输入的密码不一致」），密码太短贴在密码字段旁；此前沿用账户页改密的「新密码…」。见 [FLY 的自助注册](docs/FLY.md#自助注册)。

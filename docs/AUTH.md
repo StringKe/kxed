@@ -398,7 +398,7 @@ plugin 所有的后台任务每个 `cleanup_interval` 分批删除过期认证�
 
 探测连接归 `SqlAuthStore` 所有，只沿用业务池的驱动级连接选项（URL、PG 的 `statement_timeout`、`map_sqlx_*_opts` 设定的驱动参数与 SQLite pragma），不带池级设置。`database.statement_timeout` 默认 `30s`：PostgreSQL 上它是连接参数 `statement_timeout`，探测连接同样受 30 秒约束；MySQL 与 TiDB 上它是池级 `after_connect` 执行的 `SET SESSION max_execution_time`，不在探测连接上执行。同样不在探测连接上执行的还有 SeaORM 的 `schema_search_path`（PG 上由池级 `after_connect` 执行 `SET search_path`）与 `map_sqlx_*_pool_opts` 装的连接钩子。业务连接依赖它们才能找到两张表时，池占满后的复查查不到表，这次探测会被误判为失败，复查因此不可靠。
 
-探测连接只有一条、首次复查时才建连，不占业务池名额，随存储释放；归还时在 500 毫秒内确认连接仍应答，否则直接关闭，下次复查重新建连。自定义 `AuthStore` 的 `health` 应同样只在存储本身不可用时失败。
+探测连接只有一条、首次复查时才建连，不占业务池名额，随存储释放；归还时在 500 毫秒内确认连接仍应答，否则直接关闭，下次复查重新建连。MySQL 与 TiDB 上的确认是回读一次递增序号而不是 ping：复查被期限打断时 SQLx 不登记被取消的 ping 的回包，只 ping 会读到这份迟到的 OK 而放行，之后探测连接上的每条语句都读到上一条的回复；读回的不是本次序号同样直接关闭。自定义 `AuthStore` 的 `health` 应同样只在存储本身不可用时失败。
 
 `AuthError::Unavailable` 对外只表现为 `503` 与 `Unavailable`。认证层、授权层与 session 层的存储不可用 `503` 都带 `Retry-After: 1`，客户端与负载均衡据此短暂退避，不在存储故障期间立即重试放大负载。
 

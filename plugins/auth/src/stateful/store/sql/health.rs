@@ -33,6 +33,11 @@ impl SqlAuthStore {
         stale(error)
     }
 
+    #[cfg(all(test, any(feature = "storage-postgres", feature = "storage-mysql")))]
+    pub(crate) fn probe_connection(&self) -> Option<&DatabaseConnection> {
+        self.probe.as_ref()
+    }
+
     async fn check(&self, database: &DatabaseConnection) -> Result<(), DbErr> {
         let query = self.select().columns(AUDIT_COLUMNS).limit(1).to_owned();
         // 只核对列类型、不解析 body：单条坏记录由读到它的认证报 store_corrupt，不让整个存储判为不可用。
@@ -67,18 +72,20 @@ pub(super) fn probe_pool(database: &DatabaseConnection) -> Option<DatabaseConnec
         sea_orm::DatabaseConnectionType::SqlxSqlitePoolConnection(_) => {
             Some(sea_orm::SqlxSqliteConnector::from_sqlx_sqlite_pool(single(
                 database.get_sqlite_connection_pool(),
+                ping,
             )))
         }
         #[cfg(feature = "storage-postgres")]
         sea_orm::DatabaseConnectionType::SqlxPostgresPoolConnection(_) => {
             Some(sea_orm::SqlxPostgresConnector::from_sqlx_postgres_pool(
-                single(database.get_postgres_connection_pool()),
+                single(database.get_postgres_connection_pool(), ping),
             ))
         }
         #[cfg(feature = "storage-mysql")]
         sea_orm::DatabaseConnectionType::SqlxMySqlPoolConnection(_) => {
             Some(sea_orm::SqlxMySqlConnector::from_sqlx_mysql_pool(single(
                 database.get_mysql_connection_pool(),
+                replies_in_sync,
             )))
         }
         _ => None,
@@ -90,14 +97,59 @@ pub(super) fn probe_pool(database: &DatabaseConnection) -> Option<DatabaseConnec
     feature = "storage-postgres",
     feature = "storage-mysql"
 ))]
-fn single<DB: sea_orm::sqlx::Database>(pool: &sea_orm::sqlx::Pool<DB>) -> sea_orm::sqlx::Pool<DB> {
-    use sea_orm::sqlx::Connection;
+type Checked<'c> = std::pin::Pin<
+    Box<dyn std::future::Future<Output = Result<(), sea_orm::SqlxError>> + Send + 'c>,
+>;
+
+#[cfg(any(
+    feature = "storage-sqlite",
+    feature = "storage-postgres",
+    feature = "storage-mysql"
+))]
+type ReleaseCheck<C> = for<'c> fn(&'c mut C) -> Checked<'c>;
+
+#[cfg(any(feature = "storage-sqlite", feature = "storage-postgres"))]
+fn ping<C: sea_orm::sqlx::Connection>(connection: &mut C) -> Checked<'_> {
+    Box::pin(connection.ping())
+}
+
+/// SQLx 的 ping 与预处理被取消时不登记待读的回包，之后每条语句读到上一条的回复，只 ping 会读到错位的 OK 而放行；
+/// 回读本次的序号对得上才算回包没有错位。
+#[cfg(feature = "storage-mysql")]
+fn replies_in_sync(connection: &mut sea_orm::sqlx::MySqlConnection) -> Checked<'_> {
+    use sea_orm::sqlx::Row;
+    use std::sync::atomic::{AtomicI64, Ordering};
+    static SEQUENCE: AtomicI64 = AtomicI64::new(1);
+    Box::pin(async move {
+        let sequence = SEQUENCE.fetch_add(1, Ordering::Relaxed);
+        let check = format!("SELECT CAST({sequence} AS SIGNED)");
+        let row = sea_orm::sqlx::raw_sql(sea_orm::sqlx::AssertSqlSafe(check))
+            .fetch_one(connection)
+            .await?;
+        if row.try_get::<i64, _>(0)? != sequence {
+            return Err(sea_orm::SqlxError::Protocol(
+                "connection replies are out of sync".to_owned(),
+            ));
+        }
+        Ok(())
+    })
+}
+
+#[cfg(any(
+    feature = "storage-sqlite",
+    feature = "storage-postgres",
+    feature = "storage-mysql"
+))]
+fn single<DB: sea_orm::sqlx::Database>(
+    pool: &sea_orm::sqlx::Pool<DB>,
+    check: ReleaseCheck<DB::Connection>,
+) -> sea_orm::sqlx::Pool<DB> {
     sea_orm::sqlx::pool::PoolOptions::new()
         .max_connections(1)
-        .after_release(|connection: &mut DB::Connection, _| {
+        .after_release(move |connection: &mut DB::Connection, _| {
             Box::pin(async move {
-                match tokio::time::timeout(PROBE_RELEASE, connection.ping()).await {
-                    Ok(pinged) => pinged.map(|()| true),
+                match tokio::time::timeout(PROBE_RELEASE, check(connection)).await {
+                    Ok(checked) => checked.map(|()| true),
                     Err(_) => Err(sea_orm::SqlxError::Io(std::io::Error::new(
                         std::io::ErrorKind::TimedOut,
                         "probe connection release check timed out",
