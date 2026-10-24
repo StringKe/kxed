@@ -135,7 +135,7 @@ pub(crate) fn around<L>(
     session: L,
     cookie: RotatedCookie,
     reissuer: Option<Arc<Reissuer>>,
-    leases: Option<Leases>,
+    leases: Leases,
 ) -> PublicHttpGraphs
 where
     L: Layer<Delivery<Route>> + Clone + Send + Sync + 'static,
@@ -143,6 +143,7 @@ where
         Service<Request, Response = Response, Error = Infallible> + Clone + Send + Sync + 'static,
     <L::Service as Service<Request>>::Future: Send + 'static,
 {
+    let graphs = crate::lock::reject_without_leases(graphs, &leases);
     graphs.layer_all(SessionStack {
         session,
         cookie: Arc::new(cookie),
@@ -158,7 +159,7 @@ struct SessionStack<L> {
     session: L,
     cookie: Arc<RotatedCookie>,
     reissuer: Option<Arc<Reissuer>>,
-    leases: Option<Leases>,
+    leases: Leases,
 }
 
 impl<L, S> Layer<S> for SessionStack<L>
@@ -183,7 +184,7 @@ where
 pub(crate) struct Delivery<S> {
     inner: S,
     cookie: Arc<RotatedCookie>,
-    leases: Option<Leases>,
+    leases: Leases,
 }
 
 impl<S> Service<Request> for Delivery<S>
@@ -200,9 +201,7 @@ where
     }
 
     fn call(&mut self, mut request: Request) -> Self::Future {
-        if let Some(leases) = &self.leases {
-            request.extensions_mut().insert(leases.clone());
-        }
+        request.extensions_mut().insert(self.leases.clone());
         let Some(session) = request
             .extensions()
             .get::<tower_sessions::Session>()

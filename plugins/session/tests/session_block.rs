@@ -1,5 +1,4 @@
-//! `session_block` 在进程级登记存活的 layer，plugin start 据此拒绝不支持租约的 backend；
-//! 这些用例单独成一个测试进程，不影响库内用例里不支持租约的自定义 backend。
+//! `session_block` 的串行、等待与租约到期，以及不支持租约的 backend 按 App 路由图判定启动失败。
 
 use axum::body::Body;
 use axum::extract::Request;
@@ -256,6 +255,52 @@ async fn session_block_fails_start_on_a_backend_without_leases() {
         "{error}"
     );
     assert!(error.contains("WithoutLeases"), "{error}");
+}
+
+/// 判定只看本 App 的路由图：另一个 App 挂着 `session_block` 仍在运行，不影响没挂它的 App 用不支持租约的 backend 启动。
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn another_apps_session_block_does_not_fail_a_backend_without_leases() {
+    let mut blocking = boot(&[]).await;
+    let mut plain = PluginHarness::new()
+        .plugin(SessionPlugin::backend(WithoutLeases(
+            MemorySessionStore::new(16, 16),
+        )))
+        .boot_http(Router::new().route("/", get(counter)), None)
+        .await
+        .expect("an App without session_block starts on a backend without leases");
+    let response = plain
+        .http()
+        .unwrap()
+        .oneshot(Request::builder().uri("/").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    plain.shutdown().await.unwrap();
+    blocking.running.shutdown().await.unwrap();
+}
+
+/// 定义时已物化的端点（`route_service`）启动期看不到，请求期仍不执行 handler，并点名 backend。
+#[tokio::test]
+async fn a_materialized_session_block_on_a_backend_without_leases_fails_the_request() {
+    let route = get(counter)
+        .layer(session_block(LEASE, EVENT_LIMIT))
+        .with_state::<()>(());
+    let mut running = PluginHarness::new()
+        .plugin(SessionPlugin::backend(WithoutLeases(
+            MemorySessionStore::new(16, 16),
+        )))
+        .boot_http(Router::new().route_service("/", route), None)
+        .await
+        .unwrap();
+    let response = running
+        .http()
+        .unwrap()
+        .oneshot(Request::builder().uri("/").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
+    assert!(response.headers().get(SET_COOKIE).is_none());
+    running.shutdown().await.unwrap();
 }
 
 /// 组与路由各挂一层时内层认出外层已为本请求持有的租约，不与自己竞争到 429。

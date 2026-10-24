@@ -130,7 +130,7 @@ async fn signup_page(session: Session) -> Result<String, AppErr> {
 | 取或放租约时 backend 出错或超过 `session.backend_timeout` | 取租约失败为 503 `session_unavailable`；释放失败只记 `kxed_session_backend_error_total{operation="release"}` 与限频 warn，租约到期后自动失效 |
 | handler 运行超过 `lease_duration` | 租约到期失效，同一 session 的下一个请求不再等它；租约不续期，`lease_duration` 要大于该路由最长的处理时间 |
 | 请求被 `server.http.handler_timeout` 取消、handler panic 或响应阶段保存失败 | 另起任务释放租约，不必等到期 |
-| 路由上有 `session_block` 而 backend 不支持租约 | plugin start 失败，错误写出 backend 类型；判定按本进程里仍存活的 `session_block` layer，`cargo test` 把多个 App 跑在一个进程里时，用不支持租约的自定义 backend 的测试要放进单独的测试 binary |
+| 本 App 的路由上有 `session_block` 而 backend 不支持租约 | 启动失败，错误写出 backend 类型；判定只看本 App 的路由图，同一进程里其他 App 的路由不影响。`route_service`、`nest_service` 挂入的 service 在交给 App 之前已经建好，启动时看不到，经过它的请求返回 500，handler 不执行，日志写出同一条原因 |
 | 组与路由各挂一层，同一请求经过两层 `session_block` | 内层认出外层已为本请求持有同一 session 的租约，直接放行，不重复取 |
 | handler 用同一个 session cookie 再发 HTTP 请求给本应用（子请求）且目标路由也挂了 `session_block` | 子请求是另一个请求，要等外层请求释放租约，外层又在等子请求返回：子请求等满它的 `wait` 后 429 `session_busy`。这类调用改为直接调用函数，或让目标路由不挂 `session_block` |
 | `lease_duration` 为 0 或任一时长超过 1 小时 | `session_block` panic；写在 `App::routes` 闭包里时成为启动错误 |

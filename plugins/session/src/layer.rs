@@ -24,15 +24,7 @@ pub(crate) fn build_transform(
     let metrics = SessionMetrics::new(evicted);
     let store = SessionRecords::configured(backend, config.record_limits(), metrics.clone());
     let handle = crate::SessionReader::new(store.clone());
-    if crate::lock::requested() && !store.supports_lease() {
-        return Err(PluginError::message(format!(
-            "session_block needs a session backend with leases, but {} does not implement SessionBackend::try_lease; use the memory, redis or database backend or implement the lease methods",
-            store.backend_kind()
-        )));
-    }
-    let leases = store
-        .supports_lease()
-        .then(|| crate::lock::Leases(store.clone()));
+    let leases = crate::lock::Leases::of(&store);
     let mut layer = SessionManagerLayer::new(store)
         .with_name(config.cookie.name.clone())
         .with_path(config.cookie.path.clone())

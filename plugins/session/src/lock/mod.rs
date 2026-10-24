@@ -7,12 +7,12 @@ use crate::{SessionError, SessionKey, SessionRecords};
 use axum::extract::Request;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
+use kxed_core::plugin::PublicHttpGraphs;
 use kxed_core::AppErr;
+use std::cell::Cell;
 use std::convert::Infallible;
 use std::future::Future;
 use std::pin::Pin;
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::Arc;
 use std::task::{Context, Poll};
 use std::time::Duration;
 use tokio::time::Instant;
@@ -26,40 +26,68 @@ const MAX_DURATION: Duration = Duration::from_secs(3600);
 const FIRST_POLL: Duration = Duration::from_millis(10);
 const MAX_POLL: Duration = Duration::from_millis(200);
 
-/// 进程内仍存活的 `session_block` layer 数；路由在 plugin start 之前建好，start 据此拒绝不支持租约的 backend。
-static LIVE_LAYERS: AtomicUsize = AtomicUsize::new(0);
-
-pub(crate) fn requested() -> bool {
-    LIVE_LAYERS.load(Ordering::Acquire) > 0
-}
-
-#[derive(Debug)]
-struct Registration;
-
-impl Registration {
-    fn new() -> Arc<Self> {
-        LIVE_LAYERS.fetch_add(1, Ordering::AcqRel);
-        Arc::new(Self)
-    }
-}
-
-impl Drop for Registration {
-    fn drop(&mut self) {
-        LIVE_LAYERS.fetch_sub(1, Ordering::AcqRel);
-    }
+thread_local! {
+    /// 正在物化本 App 路由图、且 backend 不支持租约时为 backend 类型。
+    static WITHOUT_LEASES: Cell<Option<&'static str>> = const { Cell::new(None) };
 }
 
 /// 本请求已持有租约的 session。
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct Holding(SessionKey);
 
-/// session 层放进请求扩展的租约入口，只在 backend 支持租约时存在。
+/// session 层放进请求扩展的租约入口。
 #[derive(Clone)]
-pub(crate) struct Leases(pub(crate) SessionRecords);
+pub(crate) enum Leases {
+    Backend(SessionRecords),
+    Missing(&'static str),
+}
+
+impl Leases {
+    pub(crate) fn of(store: &SessionRecords) -> Self {
+        if store.supports_lease() {
+            Self::Backend(store.clone())
+        } else {
+            Self::Missing(store.backend_kind())
+        }
+    }
+}
+
+/// axum 对 handler 端点的 layer 是惰性的，先物化本 App 的路由图，图里的 `session_block` 在这里 panic，
+/// host 把 transform 的 panic 收成启动错误；不读进程级状态，同进程的其他 App 不影响判定。
+pub(crate) fn reject_without_leases(graphs: PublicHttpGraphs, leases: &Leases) -> PublicHttpGraphs {
+    let Leases::Missing(backend) = *leases else {
+        return graphs;
+    };
+    let _scope = Materializing::enter(backend);
+    let (http, websocket) = graphs.into_parts();
+    PublicHttpGraphs::new(
+        http.with_state(()),
+        websocket.map(|router| router.with_state(())),
+    )
+}
+
+/// panic 穿出物化时也要清掉标记，否则同线程之后的路由构造会被误判。
+struct Materializing(Option<&'static str>);
+
+impl Materializing {
+    fn enter(backend: &'static str) -> Self {
+        Self(WITHOUT_LEASES.replace(Some(backend)))
+    }
+}
+
+impl Drop for Materializing {
+    fn drop(&mut self) {
+        WITHOUT_LEASES.set(self.0);
+    }
+}
+
+fn without_leases(backend: &str) -> String {
+    format!("session_block needs a session backend with leases, but {backend} does not implement SessionBackend::try_lease; use the memory, redis or database backend or implement the lease methods")
+}
 
 /// 路由 layer：同一 session 的请求按租约串行，`get(edit).layer(session_block(Duration::from_secs(10), Duration::from_secs(5)))`。
 /// 等 `wait` 仍拿不到租约时返回 429 `session_busy` 加 `Retry-After`；持有者超过 `lease_duration` 未释放时租约自动失效。
-/// 两个时长都不超过 1 小时，`lease_duration` 不为 0；backend 不支持租约时 plugin start 失败。
+/// 两个时长都不超过 1 小时，`lease_duration` 不为 0；本 App 路由图里有它而 backend 不支持租约时启动失败。
 #[must_use = "a route layer does nothing until passed to `.layer(..)`"]
 #[track_caller]
 pub fn session_block(lease_duration: Duration, wait: Duration) -> SessionBlock {
@@ -74,7 +102,6 @@ pub fn session_block(lease_duration: Duration, wait: Duration) -> SessionBlock {
     SessionBlock {
         lease_duration,
         wait,
-        _registration: Registration::new(),
     }
 }
 
@@ -84,13 +111,15 @@ pub fn session_block(lease_duration: Duration, wait: Duration) -> SessionBlock {
 pub struct SessionBlock {
     lease_duration: Duration,
     wait: Duration,
-    _registration: Arc<Registration>,
 }
 
 impl<S> Layer<S> for SessionBlock {
     type Service = SessionBlockService<S>;
 
     fn layer(&self, inner: S) -> Self::Service {
+        if let Some(backend) = WITHOUT_LEASES.get() {
+            panic!("{}", without_leases(backend));
+        }
         SessionBlockService {
             inner,
             block: self.clone(),
@@ -128,8 +157,12 @@ where
             .cloned();
         let leases = request.extensions().get::<Leases>().cloned();
         Box::pin(async move {
-            let (Some(session), Some(Leases(leases))) = (session, leases) else {
-                return Ok(not_installed().into_response());
+            let (session, leases) = match (session, leases) {
+                (Some(session), Some(Leases::Backend(leases))) => (session, leases),
+                (Some(_), Some(Leases::Missing(backend))) => {
+                    return Ok(AppErr::wiring(without_leases(backend)).into_response());
+                }
+                _ => return Ok(not_installed().into_response()),
             };
             // 没有 cookie 的请求会拿到新 id，不与任何请求共享 record。
             let Some(id) = session.id() else {
