@@ -192,6 +192,7 @@ SQLite 只适合同一台机器上的多个进程。跨机器部署时把 `seaor
 - `src/home.rs`：首页的 `DashboardContract` 与一块 `DashboardWidget`，`load` 经 `Orders::summary` 按可信 viewer 取出类型化的读数（`Data` 是 `Summary` 加列表地址），`build` 用它同步组装 `StatWidget`。
 - `src/db/`：`Migrator` 与迁移锁，notify 的三张表最前，账户表与设置表在订单表之前，订单明细表最后。
 - `src/roles.rs`：业务租户的 `TenantRoles` 与运维角色名，成员页与用户管理页按它们判定。
+- `src/impersonation.rs`：用户管理页「以此用户身份」的 `Policy<AuthPrincipal>`，在 `main.rs` 用 `App::policy` 登记：只给 ops 的 operator，目标不能是自己或运维租户的成员；账户句柄在 `with_panels` 回调里交给它。
 - `src/ops.rs`：应用 plugin `OpsPanel`，在 start 时注册根路径的运维 Panel，`role_of` 经 `FlyAccounts::member_role_of` 读调用者的角色交给设置页。
 - `src/settings.rs`：`#[derive(SettingsGroup)]` 声明的订单开票规则 `OrderSettings`，字段上的 `label` 与 `help` 是设置页的标签与说明。
 - `src/tenants.rs`：根路径运维 Panel 的租户目录，`routes()` 返回 `ResourceRoutes::new("/")`，`access` 每次经 `FlyAccounts::member_role_of` 重读角色，只有 ops 的 operator 放行列表。

@@ -78,6 +78,11 @@ impl PolicyRegistry {
         self.policies.is_empty() && self.before.is_empty()
     }
 
+    /// 资源类型 `R` 是否登记了 Policy；只在判定之前就要决定显不显示入口的地方用，判定本身仍经 `ctx.authorize`。
+    pub fn contains<R: 'static>(&self) -> bool {
+        self.policies.contains_key(&TypeId::of::<R>())
+    }
+
     fn policy<R: 'static>(&self) -> Option<Arc<dyn ErasedPolicy<R>>> {
         self.policies
             .get(&TypeId::of::<R>())?

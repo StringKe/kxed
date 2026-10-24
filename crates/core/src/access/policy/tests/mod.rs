@@ -240,10 +240,12 @@ fn a_resource_type_takes_one_policy() {
     let mut registry = posts();
     assert!(!registry.register::<Post>(PostPolicy));
     assert!(!registry.is_empty());
+    assert!(registry.contains::<Post>() && !registry.contains::<String>());
     assert!(PolicyRegistry::new().is_empty());
     let mut gated = PolicyRegistry::new();
     gated.before(|_, _| None);
     assert!(!gated.is_empty());
+    assert!(!gated.contains::<Post>());
 }
 
 #[test]

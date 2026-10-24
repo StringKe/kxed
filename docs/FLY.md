@@ -594,9 +594,9 @@ let accounts = FlyAccountPlugin::seaorm("/account", "/t/{tenant}/orders")?
 
 ### 模拟登录
 
-用户管理页每行有「以此用户身份」（英文 Act as this user），只给调用者自己以外、启用中、不在 `Operators` 登记的运维角色里的账户，链到 `{base}/impersonate?user=<id>` 的确认页；开了它的列表与详情每次另读一次运维租户的成员。`FlyAccounts::users_resource` 在 `fly-seaorm` 下接好它，自己构造时写 `UsersResource::with_impersonation(path)`。目标的安全戳经管理面 `AccountAdmin::find_security_stamp` 读出，账户可以在应用自己实现的 service 里；service 没有管理面时确认页与提交都是 500 `fly_admin_unsupported`。
+用户管理页每行有「以此用户身份」（英文 Act as this user），只给调用者自己以外、启用中、不在 `Operators` 登记的运维角色里的账户，链到 `{base}/impersonate?user=<id>` 的确认页；开了它的列表与详情每次另读一次运维租户的成员。`FlyAccounts::users_resource` 在 `fly-seaorm` 下、应用用 `App::policy::<AuthPrincipal>(..)` 登记了 Policy 时接好它，没有登记时用户页不出现这个动作；自己构造时写 `UsersResource::with_impersonation(path)`。目标的安全戳经管理面 `AccountAdmin::find_security_stamp` 读出，账户可以在应用自己实现的 service 里；service 没有管理面时确认页与提交都是 500 `fly_admin_unsupported`。
 
-准入不看按钮：确认页与提交都经应用登记的 `Policy<AuthPrincipal>` 对 `"impersonate"` 判定，没有登记时 500 `policy_not_registered`。Policy 要同时约束操作者与目标：运维角色彼此平级，只判操作者时任何一个运维都能模拟另一个运维或租户所有者，等于取得对方的全部权限：
+准入不看按钮：确认页与提交都经应用登记的 `Policy<AuthPrincipal>` 对 `"impersonate"` 判定，没有登记时直接请求确认页或提交得到 500 `policy_not_registered`。Policy 要同时约束操作者与目标：运维角色彼此平级，只判操作者时任何一个运维都能模拟另一个运维或租户所有者，等于取得对方的全部权限：
 
 <!-- 不编译：片段在 main 里，Staff 是应用自己的账户角色查询，is_privileged 回答目标是否运维或角色不低于操作者 -->
 ```rust,ignore

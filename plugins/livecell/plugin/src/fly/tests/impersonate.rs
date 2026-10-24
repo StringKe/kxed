@@ -11,11 +11,13 @@ use axum::routing::get;
 use axum::{Json, Router};
 use kxed_core::access::{Decision, Grants, Policy, PolicyRegistry};
 use kxed_core::audit::{current_actor, within_request};
-use kxed_core::plugin::{Plugin, PluginDeclaration, PluginResult, PluginRun};
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use kxed_core::{Identity, RequestContext};
-use kxed_livecell_fly::account::NewAccount;
-use kxed_plugin_auth::AuthPrincipal;
+use kxed_livecell::Viewer as LiveViewer;
+use kxed_livecell_fly::account::{NewAccount, Operators as OperatorScope, TenantRole, TenantRoles};
+use kxed_livecell_fly::ResourceContract;
+use kxed_livecell_sdui::table::TableQuery;
+use kxed_plugin_auth::{AppCtxAuth, AuthPrincipal};
 use kxed_plugin_seaorm::SeaOrmPlugin;
 use serde_json::{json, Value};
 use std::sync::{Arc, Mutex};
@@ -41,19 +43,6 @@ impl Policy<AuthPrincipal> for Operators {
         let seen = (target.subject.clone(), target.security_stamp.clone());
         self.targets.lock().unwrap().push(seen);
         (action == "impersonate" && who.subject() == *self.operator.lock().unwrap()).into()
-    }
-}
-
-struct Policies(Operators);
-
-impl Plugin for Policies {
-    fn declare(&self, _: &mut PluginDeclaration) {}
-
-    async fn start(&mut self, ctx: PluginRun) -> PluginResult {
-        let mut registry = PolicyRegistry::new();
-        assert!(registry.register::<AuthPrincipal>(self.0.clone()));
-        ctx.provide(registry)?;
-        Ok(())
     }
 }
 
@@ -97,8 +86,11 @@ impl Fixture {
             operator: Arc::default(),
             targets: Targets::default(),
         };
+        // 与 `App::policy` 一样在各 plugin 启动之前发布注册表。
+        let mut registry = PolicyRegistry::new();
+        assert!(registry.register::<AuthPrincipal>(policy.clone()));
         let running = harness
-            .plugin(Policies(policy.clone()))
+            .state(registry)
             .boot_http(Router::new().route("/acting", get(acting)), None)
             .await
             .unwrap();
@@ -222,6 +214,67 @@ async fn a_user_the_policy_refuses_gets_403_and_stays_themselves() {
     assert_ne!(subject, Some(alice));
     assert_eq!(subject, actor);
     fixture.running.shutdown().await.unwrap();
+}
+
+struct Roles;
+
+impl TenantRoles for Roles {
+    const ROLES: &'static [TenantRole] = &[TenantRole::manager("admin")];
+}
+
+/// 运维 `root` 打开用户管理页时 `alice` 那一行带不带「以此用户身份」的确认页地址。
+async fn offered_on_users_page(running: &RunningPluginHarness, root: i64, alice: i64) -> bool {
+    let accounts = running.require_state::<FlyAccounts>().unwrap();
+    let admin = accounts.admin().unwrap();
+    admin.create_tenant("ops", "Ops").await.unwrap();
+    admin.add_member(root, "ops", "operator").await.unwrap();
+    let page = FlyAccounts::clone(&accounts)
+        .with_roles::<Roles>()
+        .with_operators(OperatorScope::new("ops", ["operator"]))
+        .users_resource::<Roles>()
+        .unwrap();
+    let guard = running.app().default_guard().unwrap();
+    let viewer = LiveViewer::authenticated(root.to_string())
+        .with_guard(guard.as_str())
+        .with_tenant("ops");
+    let rows = page.list(&viewer, &TableQuery::default()).await.unwrap();
+    let row = rows
+        .records()
+        .iter()
+        .find(|row| row.key() == alice.to_string());
+    row.expect("alice is listed").value()["impersonate_url"].is_string()
+}
+
+/// 没有登记 `Policy<AuthPrincipal>` 时确认页只会是 500 `policy_not_registered`，用户管理页因此不给这个链接；登记了才给。
+#[tokio::test]
+async fn the_users_page_offers_acting_as_only_with_a_registered_policy() {
+    let mut fixture = Fixture::boot().await;
+    let offered = offered_on_users_page(&fixture.running, fixture.root, fixture.alice).await;
+    assert!(
+        offered,
+        "a registered Policy<AuthPrincipal> enables the link"
+    );
+    fixture.running.shutdown().await.unwrap();
+
+    let mut running = database()
+        .config_override("fly.accounts.totp_key", TOTP_KEY)
+        .plugin(plugin())
+        .boot()
+        .await
+        .unwrap();
+    let accounts = running.require_state::<FlyAccounts>().unwrap();
+    let admin = accounts.admin().unwrap();
+    let mut ids = Vec::new();
+    for username in ["root", "alice"] {
+        let account = NewAccount {
+            username,
+            display_name: username,
+            password: PASSWORD,
+        };
+        ids.push(admin.create_user(account).await.unwrap());
+    }
+    assert!(!offered_on_users_page(&running, ids[0], ids[1]).await);
+    running.shutdown().await.unwrap();
 }
 
 /// Policy 先于读账户表：无权的人探测不存在的 id 与探测存在的 id 都是 403，按 404 枚举不出账户；有权的人才看到 404。

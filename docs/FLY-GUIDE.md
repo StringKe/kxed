@@ -1094,7 +1094,7 @@ let id = accounts.register(&session, ctx.client_ip(), &signup.username, &signup.
 
 两页的规则见 [Fly 合同的内置成员页与用户管理页](FLY.md#内置成员页与用户管理页)，接线示例是 [`examples/fly-tenant/src/main.rs`](../examples/fly-tenant/src/main.rs)。
 
-用户管理页每行另有「以此用户身份」，运维排查某个用户看到的页面时用它。它只在应用登记了 `Policy<AuthPrincipal>` 并对 `"impersonate"` 放行时生效：在 `App::new()` 上加 `.policy::<AuthPrincipal>(..)`，规则同时约束两头：操作者当前租户是 `ops` 且角色是 `operator`，目标不是运维也不是角色更高的账户，否则任何一个运维都能借它取得别的运维的全部权限；运维账户那一行不出这个动作。写法见 [Fly 合同的模拟登录](FLY.md#模拟登录)。没有登记时点进去是 500 `policy_not_registered`。模拟期间每个后台页面顶部有横幅，「退出模拟」回到运维自己的账户，期间的修改在审计列里记在运维名下。
+用户管理页每行另有「以此用户身份」，运维排查某个用户看到的页面时用它。它只在应用登记了 `Policy<AuthPrincipal>` 并对 `"impersonate"` 放行时生效：在 `App::new()` 上加 `.policy::<AuthPrincipal>(..)`，规则同时约束两头：操作者当前租户是 `ops` 且角色是 `operator`，目标不是运维也不是角色更高的账户，否则任何一个运维都能借它取得别的运维的全部权限；运维账户那一行不出这个动作。写法见 [Fly 合同的模拟登录](FLY.md#模拟登录)，`examples/fly-tenant/src/impersonation.rs` 是一份完整实现。没有登记时用户页不出现这个动作，直接请求确认页是 500 `policy_not_registered`。模拟期间每个后台页面顶部有横幅，「退出模拟」回到运维自己的账户，期间的修改在审计列里记在运维名下。
 
 运维还要在后台看 Task 积压、暂停与恢复队列、重放与清除死信时，在 `with_panels` 回调里用 `ready.queue_admin()` 取得队列数据面，用 `FlyAccounts::operators()` 读出的运维范围与 `member_role_of` 构造 `QueuesResource` 与 `DeadLettersResource`，交给 `Panel::new("ops", "/ops", accounts)`。olivia 当前租户是 `ops` 时打开 `/ops/queues` 与 `/ops/dead-letters`，其他人打开得到 403 结果页。回调的完整写法与两页的规则见 [Fly 合同的队列页与死信页](FLY.md#队列页与死信页)。开发时要看某个请求执行了哪些 SQL、写了哪些告警，再开 facade feature `inspect` 并注册 `InspectPlugin`，同一个回调里 `ready.request_log()` 返回 `Some` 时把 `RequestsResource` 也交给这个 Panel，地址 `/ops/requests`，写法见 [Fly 合同的请求记录页](FLY.md#请求记录页)。
 

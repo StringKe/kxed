@@ -92,9 +92,15 @@ impl FlyAccounts {
         let operators = self.operators().cloned();
         let operators = operators.ok_or(FlyAccountResourceError::OperatorsNotRegistered)?;
         let users = UsersResource::<R>::new(service, guard, operators, revoke)?;
-        // 模拟登录要从 Fly 的 SeaORM 账户表读目标的安全戳，没有这张表时不给这个动作。
+        // 模拟登录要从 Fly 的 SeaORM 账户表读目标的安全戳，没有这张表时不给这个动作；没登记 `Policy<AuthPrincipal>` 时确认页只会是 500，也不给。
         #[cfg(feature = "fly-seaorm")]
-        let users = users.with_impersonation(self.path("impersonate"));
+        let users = match self
+            .installed()
+            .is_ok_and(|installed| installed.impersonation)
+        {
+            true => users.with_impersonation(self.path("impersonate")),
+            false => users,
+        };
         Ok(users)
     }
 

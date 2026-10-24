@@ -2,6 +2,7 @@ mod config;
 mod db;
 mod home;
 mod i18n;
+mod impersonation;
 mod invite;
 #[cfg(test)]
 mod locales;
@@ -17,6 +18,7 @@ mod tenants;
 #[cfg(test)]
 mod tests;
 
+use kxed::plugins::auth::AuthPrincipal;
 use kxed::plugins::inspect::InspectPlugin;
 use kxed::plugins::livecell::fly::account::Operators;
 use kxed::plugins::livecell::fly::Panel;
@@ -43,6 +45,9 @@ fn build_app(loader: ConfigLoader) -> kxed::Result<App> {
     // 租户 admin 管本租户成员；用户管理只给单独的运维租户 ops 里的 operator，停用与重置密码对账户的全部租户生效。
     // 两项登记在 plugin 上：`fly member` 命令据此保住租户里的 admin，`config check` 不启动就能核对运维范围。
     let operators = Operators::new(seed::OPERATIONS, [roles::OPERATOR]);
+    // 「以此用户身份」的准入；用户管理页只在登记了 `Policy<AuthPrincipal>` 时给这个链接。
+    let impersonation = impersonation::Impersonation::default();
+    let staff = impersonation.clone();
     // 账户与订单都要连上库才能构造，回调在 start 时拿到账户句柄与 `SeaOrmPlugin` 的连接。
     let accounts = FlyAccountPlugin::seaorm("/account", "/t/{tenant}/orders")?
         .with_roles::<roles::Roles>()
@@ -50,6 +55,7 @@ fn build_app(loader: ConfigLoader) -> kxed::Result<App> {
         .with_registration()
         .with_panels(move |ready| {
             let accounts = ready.accounts();
+            staff.install(accounts.clone());
             let orders = orders::Orders::new(ready.connection(), accounts.clone())?;
             // 订单明细是订单下的 HasMany 关联页，挂进 Panel 后带后台外壳，面包屑链回所属订单。
             let lines = orders::lines::pages(&orders, &ready.connection())?;
@@ -76,6 +82,7 @@ fn build_app(loader: ConfigLoader) -> kxed::Result<App> {
         });
     let app = App::new()
         .config(loader)
+        .policy::<AuthPrincipal>(impersonation)
         .routes(|router| {
             router
                 .route(FAVICON, get(no_favicon))
