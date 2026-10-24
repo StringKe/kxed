@@ -1,7 +1,7 @@
 use kxed_core::plugin::{Plugin, ProcessLocalProbe};
 use kxed_core::testing::PluginHarness;
 use kxed_core::ConfigLoader;
-use kxed_plugin_object_store::{ObjectStoreClient, ObjectStoreConfig, ObjectStorePlugin, S3Config};
+use kxed_plugin_object_store::{ObjectStoreConfig, ObjectStorePlugin, S3Config};
 use std::time::Duration;
 
 const SECRET: &str = "wJalrXUtnFEMI-super-secret";
@@ -82,7 +82,14 @@ fn credentials_never_reach_debug_output_or_errors() {
         !debug.contains(SECRET) && !debug.contains("AKIAEXAMPLE"),
         "{debug}"
     );
-    let stores = ObjectStoreClient::s3(&config).unwrap();
+    #[cfg(feature = "s3")]
+    s3_client_never_echoes_the_credentials(&config);
+}
+
+#[cfg(feature = "s3")]
+fn s3_client_never_echoes_the_credentials(config: &S3Config) {
+    use kxed_plugin_object_store::ObjectStoreClient;
+    let stores = ObjectStoreClient::s3(config).unwrap();
     assert!(stores.signer().is_some());
     let debug = format!("{stores:?}");
     assert!(
