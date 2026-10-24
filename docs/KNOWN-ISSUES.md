@@ -89,6 +89,8 @@ perf-smoke 的 S16 预算（取值见 [BENCH 第 3.9 节](BENCH.md#39-性能面)
 
 - 按绝对 p99 判定时，[命名第 g 批](verification/2026-10-17-75a1d674-naming-g.md)在 load average 9 到 13 下 7 次运行有 3 次超出 4ms（10.8、6.7、9.6ms），换回修改前的 CSS 5 次里也有 2 次超出。判据现在是同页空 morph 基线的截尾均值比值（不超过 8 倍，见 [BENCH](BENCH.md) S22）。命名第 h 批合入时在 load average 7.8 到 16.8 下 7 次运行的比值为 2.91 至 5.85，最初取的 4 倍有 5 次超出，按实测最大值加余量改为 8 倍，改后 6 次均通过。这些比值来自单次计时的空 morph 基线。
 - 基线改为每样本累计 20 次取均值后，逐批读数与拦截灵敏度只在 [BENCH 性能面](BENCH.md#39-性能面) 的 S22 维护。新基线比值在更低负载下就高于旧基线的高负载最大值，负载 9 以上 10 次连跑与空闲主机的读数仍没有记录。
+- 2026-10-24 本机连续运行 `cargo xtask gate --only browser-regression` 10 次，各次开始时 1 分钟 load average 为 12.6 至 24.9；`MORPH_RATIO` 依次为 7.29、7.23、7.20、7.21、7.11、7.04、7.01、7.06、6.90、7.39，全部通过，离 8 倍上限只有 0.6 到 1.1。第 5 次 `overlays.test.mjs` 的 `a row menu in a scrolling table reaches past the scroll area and shows whole` 因 `animation.finished` 被取消抛出 `AbortError` 失败，其余 9 次 188 个用例全部 PASS。空闲主机 3 次仍没有记录。
+- 此前一次 browser-regression 首跑时本用例曾在 load average 8 到 9 下因页面收到两次 `/_livecell` 的 HTTP 404 失败，重跑通过，当时没有留下完整 URL 与响应体。上面 10 次运行没有再出现任何 4xx 或 5xx。`/_livecell` 下产生 404 的只有两处：命令请求遇到已回收的 page（`RuntimeError::PageNotFound`，响应体 `code` 为 `page_gone`）和 `/_livecell/assets/` 下不存在的资产。再次出现时从失败输出记下完整 URL，从 gate 打印的进程日志尾部记下 `route` 与响应体的 `code`，据此区分两处来源。
 - 解除：用例通过时也打印一行 `MORPH_RATIO <比值> limit 8 p99 <毫秒>`。在空闲主机上运行 3 次、在负载 9 以上本机连续运行 `cargo xtask gate --only browser-regression` 10 次，记下每次的这一行；全部通过且离上限有余量时删除本条，逼近上限或空闲读数远低于负载读数时，先按实测调整倍数与 BENCH 的灵敏度说明。
 
 ### 缺少运行记录的验证项
