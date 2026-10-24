@@ -4,7 +4,7 @@
 use crate::plugin::{Plugin, PluginResult, PluginRun};
 use kxed_core::plugin::AppState;
 use kxed_core::{AppCtx, CursorQuery, Uid};
-use kxed_livecell_fly::sdui::{ComponentFuture, Viewer, WarnWindow};
+use kxed_livecell_fly::sdui::{ComponentFuture, Text, Viewer, WarnWindow};
 use kxed_livecell_fly::{
     PanelNotification, PanelNotificationPage, PanelNotificationSource, ResourceError,
     ResourceErrorKind,
@@ -164,7 +164,8 @@ fn cursor_query(after: Option<&str>, limit: usize) -> Result<CursorQuery, Resour
     CursorQuery::from_uri(&uri).map_err(|_| invalid())
 }
 
-/// 站内信正文按约定取 `title`、`body` 与 `url` 三个字符串键；没有 `title` 时用通知名。
+/// 站内信正文按约定取 `title`、`body` 与 `url` 三个字符串键；`title_key`、`body_key` 是目录 key，优先于同名字面文案，
+/// 由 Fly 按读者的页面语言翻译。两者都没有时标题用通知名。
 fn shown(notification: DatabaseNotification) -> PanelNotification {
     let text = |key: &str| {
         notification
@@ -173,9 +174,15 @@ fn shown(notification: DatabaseNotification) -> PanelNotification {
             .and_then(Value::as_str)
             .map(str::to_owned)
     };
+    let localized = |key: &str, literal: &str| {
+        text(key)
+            .map(|key| Text::Message(key.into()))
+            .or_else(|| text(literal).map(Text::plain))
+    };
     PanelNotification {
-        title: text("title").unwrap_or_else(|| notification.name.clone()),
-        body: text("body"),
+        title: localized("title_key", "title")
+            .unwrap_or_else(|| Text::plain(notification.name.clone())),
+        body: localized("body_key", "body"),
         url: text("url"),
         id: notification.id,
         read_at: notification.read_at.map(SystemTime::from),

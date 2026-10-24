@@ -57,3 +57,8 @@ order-amount-total = Total amount
 order-mine = Created by me
 role-admin = Administrator
 role-member = Member
+
+## Welcome notification written by db seed
+
+welcome-title = Welcome to the order back office
+welcome-body = Orders of your tenant are listed under Orders

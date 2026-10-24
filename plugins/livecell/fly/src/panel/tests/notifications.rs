@@ -4,9 +4,10 @@ use super::{Access, Counter};
 use crate::panel::{Panel, PanelNotification, PanelNotificationPage, PanelNotificationSource};
 use crate::resource::tests::{call, message, update};
 use crate::ResourceError;
+use kxed_livecell_sdui::i18n::Builtin;
 use kxed_livecell_sdui::{
     ClientKind, ClientMessage, ComponentCall, ComponentFuture, ComponentUpdate, LivecellRuntime,
-    MountedPage, Viewer, PROTOCOL_VERSION,
+    Locale, MountedPage, Text, Viewer, PROTOCOL_VERSION,
 };
 use serde_json::json;
 use std::collections::BTreeMap;
@@ -30,10 +31,14 @@ impl Inboxes {
     }
 
     fn add(&self, owner: &str, id: &str, title: &str) {
+        self.push(owner, id, Text::plain(title.to_owned()), None);
+    }
+
+    fn push(&self, owner: &str, id: &str, title: Text, body: Option<Text>) {
         let item = PanelNotification {
             id: id.to_owned(),
-            title: title.to_owned(),
-            body: None,
+            title,
+            body,
             url: None,
             read_at: None,
             created_at: SystemTime::UNIX_EPOCH,
@@ -282,6 +287,47 @@ async fn notifications_refresh_when_the_viewer_topic_is_published() {
     )
     .await;
     assert!(after.contains("Notifications, 2 unread"), "{after}");
+}
+
+/// 目录 key 在打开 Drawer 时按页面语言取应用目录，同一条站内信在中文与英文页面各显示各的文案。
+#[tokio::test]
+async fn notification_message_keys_follow_the_page_locale() {
+    let inboxes = Inboxes::with(&[]);
+    let (title, body) = (Text::msg("welcome-title"), Some(Text::msg("welcome-body")));
+    inboxes.push("alice", "a1", title, body);
+    let runtime = panel(&inboxes);
+    let messages = Builtin::new(&[
+        (
+            "en",
+            "welcome-title = Welcome\nwelcome-body = Orders are under Orders",
+        ),
+        (
+            "zh-CN",
+            "welcome-title = 欢迎\nwelcome-body = 订单在「订单」下",
+        ),
+    ])
+    .unwrap();
+    let catalog = crate::i18n::catalog_builder().unwrap();
+    let catalog = catalog
+        .override_sources(&messages.sources())
+        .unwrap()
+        .build();
+    let supported = catalog.locales();
+    runtime.i18n(catalog, Locale::en(), supported).unwrap();
+    for (locale, shown) in [
+        ("zh-CN", ["欢迎", "订单在「订单」下"]),
+        ("en", ["Welcome", "Orders are under Orders"]),
+    ] {
+        let locale = Locale::parse(locale).unwrap();
+        let mut page = runtime
+            .mount_localized("/admin/work", None, alice(), None, locale)
+            .await
+            .unwrap();
+        let open = vec![update(DRAWER, json!(true))];
+        let opened = send(&runtime, &mut page, "open", open, vec![]).await;
+        assert!(shown.iter().all(|text| opened.contains(text)), "{opened}");
+        assert!(!opened.contains("welcome-title"), "{opened}");
+    }
 }
 
 #[tokio::test]

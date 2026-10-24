@@ -170,7 +170,7 @@ alice 与 dave 用手动运行第一行存下的 `SEED_PASSWORD` 登录，不再
 
 租户后台用 `Panel::with_global_search()` 在账户菜单左边放全局搜索框，`Orders::global_search` 按引用号或标题匹配本租户未删除的订单，结果在「订单」一组里，回车打开订单详情；成员页与用户管理页没有实现 `global_search`，不参与搜索。另一个租户的人搜同一个引用号得到「没有结果」。
 
-搜索框右边是通知中心的铃铛：`main.rs` 注册 `NotifyPlugin`（`Migrator` 把 `NotifyStore::migrations()` 排在最前），`with_panels` 回调用 `FlyPanels::notifications()` 取得 facade 发布的站内信数据面，交给 `Panel::database_notifications`。`db seed` 给每个种子账户写一条欢迎站内信（只选 `database` 通道，重复执行不再写），登录后铃铛带 1 条未读；点开是右侧抽屉，「查看」打开本租户的订单列表，「全部标为已读」后数字消失。应用里用 `ctx.notify(identity.uid(), n)` 发的、选了 `push` 通道的通知会让收件人打开着的后台页面立刻刷新未读数。
+搜索框右边是通知中心的铃铛：`main.rs` 注册 `NotifyPlugin`（`Migrator` 把 `NotifyStore::migrations()` 排在最前），`with_panels` 回调用 `FlyPanels::notifications()` 取得 facade 发布的站内信数据面，交给 `Panel::database_notifications`。`db seed` 给每个种子账户写一条欢迎站内信（只选 `database` 通道，重复执行不再写；`src/seed.rs` 只存 `title_key`、`body_key` 两个目录 key，文案在 `src/i18n/` 的 `welcome-*`，中文界面显示中文），登录后铃铛带 1 条未读；点开是右侧抽屉，「查看」打开本租户的订单列表，「全部标为已读」后数字消失。应用里用 `ctx.notify(identity.uid(), n)` 发的、选了 `push` 通道的通知会让收件人打开着的后台页面立刻刷新未读数。
 
 `/t/<tenant>` 是用 `Panel::dashboard` 注册的首页「概览」（`src/home.rs`），侧栏排在「订单」之前，订单列表结果页的「返回上一级」也落在这里。卡片「本租户订单」写本租户的订单数、金额合计与本人创建的订单数，三个数来自订单表上带租户条件的一条 `COUNT` 与 `SUM` 聚合查询（`Orders::summary`），订单行不读进进程，PostgreSQL、MySQL 与 SQLite 都按整数解码；金额与列表、详情同一个 `¥1,234.00` 写法，订单数链到订单列表；页脚写取数时间，浏览器按查看者的时区显示到分钟（脚本未执行时是 UTC），页头「刷新」重新读取。读取失败或超时时这块卡片说明读取失败并给出「重试」，读数不会显示成 0；订单数为 0 是真实读数，照常显示 0。
 

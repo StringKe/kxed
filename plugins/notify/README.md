@@ -115,7 +115,7 @@ async fn mark_read(ctx: AppCtx, id: String) -> Result<(), AppErr> {
 
 `DatabaseNotification` 的字段是 `id`、`name`、`body`、`read_at` 与 `created_at`，时间序列化为 RFC 3339。站内信不自动清理，保留期由应用用自己的 Cron 按 `created_at` 删除 `kxed_notifications` 的行，`created_at` 上有索引。
 
-Fly Panel 的通知中心（铃铛与 Drawer）读的就是这里的站内信，正文里的 `title`、`body` 与 `url` 三个字符串键是它显示的标题、说明与「查看」链接；同时开 `livecell-fly` 时，在线推送经过 relay 还会刷新收件人打开着的 Panel 页面，见 [Fly 的通知中心](../../docs/FLY.md#通知中心)。
+Fly Panel 的通知中心（铃铛与 Drawer）读的就是这里的站内信，正文里的 `title`、`body` 与 `url` 三个字符串键是它显示的标题、说明与「查看」链接；写入时不知道读者语言的通知改写 `title_key`、`body_key`，值是应用文案目录的 key，打开抽屉时按读者的页面语言翻译，优先于同名的 `title`、`body`；同时开 `livecell-fly` 时，在线推送经过 relay 还会刷新收件人打开着的 Panel 页面，见 [Fly 的通知中心](../../docs/FLY.md#通知中心)。
 
 ## 客户端收到的帧
 

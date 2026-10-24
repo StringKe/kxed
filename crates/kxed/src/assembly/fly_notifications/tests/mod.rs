@@ -4,7 +4,7 @@ use super::{cursor_query, refresh, shown};
 use kxed_core::plugin::AppState;
 use kxed_core::Uid;
 use kxed_livecell_fly::sdui::{
-    Html, LiveComponent, LiveResult, LivecellRuntime, MountCtx, RenderCtx, Viewer,
+    Html, LiveComponent, LiveResult, LivecellRuntime, MountCtx, RenderCtx, Text, Viewer,
 };
 use kxed_livecell_fly::ResourceErrorKind;
 use kxed_plugin_notify::DatabaseNotification;
@@ -30,18 +30,30 @@ fn the_body_keys_title_body_and_url_become_the_shown_notification() {
         "invoice_paid",
         json!({"title": "Invoice paid", "body": "Invoice 7 was paid", "url": "/t/acme/orders/7", "invoice": 7}),
     ));
-    assert_eq!(full.title, "Invoice paid");
-    assert_eq!(full.body.as_deref(), Some("Invoice 7 was paid"));
+    assert_eq!(full.title, Text::plain("Invoice paid"));
+    assert_eq!(full.body, Some(Text::plain("Invoice 7 was paid")));
     assert_eq!(full.url.as_deref(), Some("/t/acme/orders/7"));
     assert_eq!(full.created_at, SystemTime::UNIX_EPOCH);
     assert!(full.read_at.is_none());
 
     let bare = shown(stored("invoice_paid", json!({"invoice": 7, "title": 3})));
     assert_eq!(
-        bare.title, "invoice_paid",
+        bare.title,
+        Text::plain("invoice_paid"),
         "a missing or non-text title falls back to the name"
     );
     assert_eq!((bare.body, bare.url), (None, None));
+}
+
+/// 目录 key 优先于同名字面文案，原样交给 Fly 按页面语言翻译。
+#[test]
+fn title_key_and_body_key_become_catalog_messages() {
+    let keyed = shown(stored(
+        "welcome",
+        json!({"title_key": "welcome-title", "title": "Welcome", "body_key": "welcome-body"}),
+    ));
+    assert_eq!(keyed.title, Text::msg("welcome-title"));
+    assert_eq!(keyed.body, Some(Text::msg("welcome-body")));
 }
 
 #[test]

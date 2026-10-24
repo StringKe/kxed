@@ -126,7 +126,8 @@ fn entry(ctx: &RenderCtx<'_>, item: &PanelNotification) -> TimelineItem {
         parts = parts.child(ctx.render(badge));
     }
     if let Some(body) = &item.body {
-        parts = parts.child(HtmlP::new().child(Html::text(body)));
+        let body = crate::i18n::label(ctx, body);
+        parts = parts.child(HtmlP::new().child(Html::text(&body)));
     }
     let mut actions = Vec::new();
     if let Some(url) = &item.url {
@@ -157,7 +158,7 @@ fn entry(ctx: &RenderCtx<'_>, item: &PanelNotification) -> TimelineItem {
     let datetime = iso_utc(item.created_at);
     let shown = datetime.replace('T', " ").replace('Z', " UTC");
     TimelineItem::content(parts.to_html())
-        .title(item.title.clone())
+        .title(crate::i18n::label(ctx, &item.title))
         .time(shown)
         .datetime(datetime)
         .viewer_time_zone()

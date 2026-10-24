@@ -10,7 +10,7 @@
 
 use kxed::net::Uid;
 use kxed::plugins::livecell::fly::{PanelNotificationSource, ResourceErrorKind};
-use kxed::plugins::livecell::Viewer;
+use kxed::plugins::livecell::{Text, Viewer};
 use kxed::plugins::notify::{Channels, Notification, NotifyPlugin, NotifyStore, Recipient};
 use kxed::plugins::seaorm::sea_orm_migration::{MigrationTrait, MigratorTrait};
 use kxed::plugins::seaorm::{async_trait, MigrationLock, SeaOrmPlugin};
@@ -89,11 +89,15 @@ async fn the_published_source_reads_and_marks_only_the_viewers_inbox() {
         .expect("second page");
     assert_eq!((second.notifications.len(), &second.next), (1, &None));
     // 同一毫秒里连发的三条先后不作断言，只断言两页合起来恰好是 alice 的三条、没有重复，`url` 随正文带出。
-    let mut titles: Vec<&str> = first
+    let plain = |title: &Text| match title {
+        Text::Plain(text) => text.to_string(),
+        Text::Message(key) => panic!("a literal title arrives as plain text, got key {key}"),
+    };
+    let mut titles: Vec<String> = first
         .notifications
         .iter()
         .chain(&second.notifications)
-        .map(|item| item.title.as_str())
+        .map(|item| plain(&item.title))
         .collect();
     titles.sort_unstable();
     assert_eq!(
@@ -101,8 +105,8 @@ async fn the_published_source_reads_and_marks_only_the_viewers_inbox() {
         ["Order 1 shipped", "Order 2 shipped", "Order 3 shipped"]
     );
     for item in first.notifications.iter().chain(&second.notifications) {
-        let order = item
-            .title
+        let title = plain(&item.title);
+        let order = title
             .trim_start_matches("Order ")
             .trim_end_matches(" shipped");
         assert_eq!(

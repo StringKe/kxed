@@ -7,15 +7,16 @@ mod render;
 pub(super) use inbox::Inbox;
 
 use crate::ResourceError;
-use kxed_livecell_sdui::{ComponentFuture, Viewer};
+use kxed_livecell_sdui::{ComponentFuture, Text, Viewer};
 use std::time::SystemTime;
 
 /// 一条站内信的显示内容。`title` 是列表里的一行标题，`body` 是可选的说明，`url` 是可选的「查看」链接。
+/// 站内信写入时不知道读者的语言，`Text::Message` 存目录 key，打开 Drawer 时按页面语言取文案（先应用目录，再 Fly 内置目录）。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PanelNotification {
     pub id: String,
-    pub title: String,
-    pub body: Option<String>,
+    pub title: Text,
+    pub body: Option<Text>,
     pub url: Option<String>,
     /// 第一次标为已读的时刻，未读时为 `None`。
     pub read_at: Option<SystemTime>,

@@ -57,3 +57,8 @@ order-amount-total = 金额合计
 order-mine = 我创建的
 role-admin = 管理员
 role-member = 成员
+
+## db seed 写入的欢迎站内信
+
+welcome-title = 欢迎使用订单后台
+welcome-body = 本租户的订单在「订单」菜单下

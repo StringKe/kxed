@@ -68,15 +68,18 @@ impl Notification for Welcome {
         Channels::new().database()
     }
 
-    /// 通知中心按 `title`、`body` 与 `url` 三个键显示。
+    /// `db seed` 时不知道收件人的语言，所以存 `i18n/` 目录里的 key，通知中心打开时按读者的页面语言翻译。
     fn to_database(&self) -> Value {
         json!({
-            "title": "Welcome to the order back office",
-            "body": "Orders of your tenant are listed under Orders",
+            "title_key": WELCOME_TITLE,
+            "body_key": WELCOME_BODY,
             "url": format!("/t/{}/orders", self.tenant),
         })
     }
 }
+
+const WELCOME_TITLE: &str = "welcome-title";
+const WELCOME_BODY: &str = "welcome-body";
 
 /// 已经有站内信的账户不再发，重复执行 `db seed` 只落一条。
 async fn welcome(ctx: &AppCtx, to: Uid, tenant: &'static str) -> Result<(), AppErr> {
@@ -139,6 +142,28 @@ mod tests {
 
     const PASSWORD: &str = "seed-password-for-unit-tests";
     const TOTP_KEY: &str = "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f";
+
+    /// 欢迎站内信只存 key，中文读者看到中文目录里的标题与说明。
+    #[test]
+    fn the_welcome_notification_stores_catalog_keys_both_languages_translate() {
+        use crate::i18n::MESSAGES;
+        use kxed::plugins::livecell::Language;
+        let body = Welcome { tenant: "acme" }.to_database();
+        assert_eq!(body["title_key"], WELCOME_TITLE);
+        assert_eq!(body["body_key"], WELCOME_BODY);
+        assert_eq!(body["url"], "/t/acme/orders");
+        let zh = Language::parse("zh-CN").unwrap();
+        assert_eq!(MESSAGES.text(&zh, WELCOME_TITLE), "欢迎使用订单后台");
+        assert_eq!(
+            MESSAGES.text(&zh, WELCOME_BODY),
+            "本租户的订单在「订单」菜单下"
+        );
+        let en = Language::default();
+        assert_eq!(
+            MESSAGES.text(&en, WELCOME_TITLE),
+            "Welcome to the order back office"
+        );
+    }
 
     /// 重复播种不重复建号；dave 用演示种子算出的码通过两步验证，其余账户直接登录。
     #[test]
