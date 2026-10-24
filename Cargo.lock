@@ -3802,6 +3802,7 @@ dependencies = [
  "kxed-plugin-session",
  "object_store",
  "percent-encoding",
+ "sea-schema",
  "serde",
  "serde_json",
  "time",

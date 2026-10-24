@@ -13,7 +13,7 @@ default = []
 fuzz = []
 sdui = ["dep:kxed-livecell-sdui"]
 fly = ["sdui", "dep:kxed-livecell-fly", "dep:kxed-plugin-session", "auth", "kxed-plugin-auth/session", "dep:time"]
-fly-seaorm = ["fly", "dep:kxed-plugin-seaorm", "kxed-livecell-fly/seaorm", "kxed-plugin-auth/storage-sql", "kxed-plugin-session/storage-sql"]
+fly-seaorm = ["fly", "dep:kxed-plugin-seaorm", "dep:sea-schema", "kxed-livecell-fly/seaorm", "kxed-plugin-auth/storage-sql", "kxed-plugin-session/storage-sql"]
 auth = ["dep:kxed-plugin-auth"]
 authz = ["dep:kxed-plugin-authz"]
 security = ["dep:kxed-plugin-security"]
@@ -40,6 +40,9 @@ kxed-plugin-seaorm = { workspace = true, optional = true }
 kxed-plugin-security = { workspace = true, optional = true }
 object_store = { workspace = true, features = ["aws"], optional = true }
 percent-encoding = { workspace = true, default-features = true }
+# 只为补 feature：kxed-core 给 sea-orm 开了 sqlx-dep，Fly 的 sea-orm-migration 开了 schema-sync，
+# 两者同时打开时 sea-orm 要求 sea-schema 也用真实 sqlx 类型；没选数据库后端时没人替它开。
+sea-schema = { version = "0.18.1", default-features = false, features = ["sqlx-dep"], optional = true }
 serde = { workspace = true, default-features = true, features = ["derive"] }
 serde_json = { workspace = true, default-features = true, features = ["float_roundtrip", "raw_value"] }
 time = { workspace = true, default-features = true, optional = true }
