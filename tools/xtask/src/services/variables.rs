@@ -237,6 +237,10 @@ pub(super) fn variables(round: &Round, secrets: &Secrets) -> Vec<(&'static str, 
         ("KXED_BENCH_SURFACES_REDIS_URL", redis_url(secrets)),
         ("KXED_BENCH_SATURATE_REDIS_URL", redis_url(secrets)),
         (
+            "KXED_BENCH_SATURATE_TASK_PG_URL",
+            sql_url(Sql::Pg, secrets, "kxed_bench"),
+        ),
+        (
             "KXED_BENCH_SURFACES_SEARCH_PG_URL",
             sql_url(Sql::Pg, secrets, "kxed_bench"),
         ),

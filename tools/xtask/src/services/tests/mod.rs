@@ -44,6 +44,10 @@ fn default_round_targets_postgres_and_the_dedicated_redis() {
         "redis://:kvsecret@127.0.0.1:25379/0"
     );
     assert!(!vars.contains_key("KXED_BENCH_TASK_DATABASE_URL"));
+    assert_eq!(
+        vars["KXED_BENCH_SATURATE_TASK_PG_URL"],
+        "postgres://kxed:pgsecret@127.0.0.1:25432/kxed_bench"
+    );
 }
 
 #[test]

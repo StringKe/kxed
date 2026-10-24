@@ -510,7 +510,7 @@ ignored 测试与本机诊断用的数据库、KV 和检索引擎由仓库根 `c
 
 PostgreSQL、MySQL 与 TiDB 按用途分库：`kxed_task_test`（Task 与 Fly，Fly 只认这个库名）、`kxed_search_test`、`kxed_seaorm_test`、`kxed_auth_test`、`kxed_plugin_stack_test`、`kxed_bench`，各轮次可以并行。PostgreSQL 与 MySQL 的建库脚本只在数据卷首次初始化时执行，需要新库时先 `docker compose rm -sf pg` 再 `docker volume rm kxed-test_pg-data`（MySQL 同理），然后重新 `up`。
 
-测试变量由 `cargo xtask services env` 从 `.env` 生成，输出 `export K='V'` 行。`--sql <pg|mysql|tidb>`（默认 `pg`）决定全部 SQL 测试变量，`--kv <redis|valkey>`（默认 `redis`）决定 `KXED_TEST_TASK_REDIS_URL`、`_CONTAINER` 与 `KXED_TEST_CACHE_REDIS_URL`，`KXED_TEST_REDIS_URL` 在 `redis` 下连共享的 `redis`（25379）、在 `valkey` 下连 `task-valkey`，`--bench <pg|mysql|redis|valkey>` 额外输出 `KXED_BENCH_TASK_DATABASE_URL`；检索引擎、session、netfilter 镜像、faketime 镜像与 `benchmark/` 的 `KXED_BENCH_SURFACES_*`、`KXED_BENCH_SATURATE_REDIS_URL` 每次都输出。只在子 shell 里使用，不要与 `cargo xtask gate` 共用同一个 shell：设置了 `KXED_TEST_TASK_DATABASE_URL` 后，gate 的 nextest 步会改连真实库。
+测试变量由 `cargo xtask services env` 从 `.env` 生成，输出 `export K='V'` 行。`--sql <pg|mysql|tidb>`（默认 `pg`）决定全部 SQL 测试变量，`--kv <redis|valkey>`（默认 `redis`）决定 `KXED_TEST_TASK_REDIS_URL`、`_CONTAINER` 与 `KXED_TEST_CACHE_REDIS_URL`，`KXED_TEST_REDIS_URL` 在 `redis` 下连共享的 `redis`（25379）、在 `valkey` 下连 `task-valkey`，`--bench <pg|mysql|redis|valkey>` 额外输出 `KXED_BENCH_TASK_DATABASE_URL`；检索引擎、session、netfilter 镜像、faketime 镜像与 `benchmark/` 的 `KXED_BENCH_SURFACES_*`、`KXED_BENCH_SATURATE_REDIS_URL` 与连 `kxed_bench` 库的 `KXED_BENCH_SATURATE_TASK_PG_URL` 每次都输出。只在子 shell 里使用，不要与 `cargo xtask gate` 共用同一个 shell：设置了 `KXED_TEST_TASK_DATABASE_URL` 后，gate 的 nextest 步会改连真实库。
 
 真实库轮次的唯一来源是 `cargo xtask services rounds`，它为每一轮自己生成同一组变量再运行测试，不需要先 `eval`：
 

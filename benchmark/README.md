@@ -80,7 +80,7 @@ HTTP、网络与通道对照单独运行，不与其他性能命令并行：
 | `kxed-bench-compare` | 离线比较两份基线记录，由 `cargo xtask bench-compare` 构建并运行 | [基线记录与比较](../docs/BENCH.md#51-基线记录与比较) |
 | `kxed-fabric-node`、`kxed-resident-node` | 编排拉起的被测进程，不单独运行；默认从编排 binary 的同一目录解析 | 随对应编排判定 |
 
-下面三段用到的专用数据源（`KXED_BENCH_SURFACES_*`、`KXED_BENCH_SATURATE_REDIS_URL`、`KXED_BENCH_TASK_DATABASE_URL`）在本机诊断时由仓库根 `compose.yaml` 提供，变量由 `cargo xtask services env [--bench <pg|mysql|redis|valkey>]` 输出，见 [贡献指南](../CONTRIBUTING.md#本地测试服务)；正式验收仍使用上面的 AWS 参考环境。
+下面三段用到的专用数据源（`KXED_BENCH_SURFACES_*`、`KXED_BENCH_SATURATE_REDIS_URL`、`KXED_BENCH_SATURATE_TASK_PG_URL`、`KXED_BENCH_TASK_DATABASE_URL`）在本机诊断时由仓库根 `compose.yaml` 提供，变量由 `cargo xtask services env [--bench <pg|mysql|redis|valkey>]` 输出，见 [贡献指南](../CONTRIBUTING.md#本地测试服务)；正式验收仍使用上面的 AWS 参考环境。
 
 `kxed-surfaces` 接受性能面编号（`S5 S7 ...`）或 `all`，`--list` 列出编号、面与对照模式。它逐轮输出 `SURFACE`，逐面输出 `SURFACE_SUMMARY` 与 `SURFACE_OVERLOAD`，全部通过时输出 `SURFACES PASS`。
 
