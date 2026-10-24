@@ -1,5 +1,7 @@
 //! 顶栏全局搜索：只列 viewer 能进的 Resource 与能查看的记录，被拒的 Resource 连分组都不出现，一组失败只在该组报错。
 
+mod undecided;
+
 use super::{counters, Access, Counter};
 use crate::panel::{Panel, PanelAccess};
 use crate::resource::tests::{message, update};
@@ -18,6 +20,8 @@ const TERM: &str = "field:$search.fly-global.term";
 struct ShelfData {
     rows: Vec<Value>,
     listed: bool,
+    /// 列表权限再放行这么多次之后开始返回可重试的故障。
+    lists_before_outage: Option<usize>,
     hidden: BTreeSet<u64>,
     failing: bool,
     skipped: bool,
@@ -76,7 +80,15 @@ impl<const N: u8> ResourceContract for Shelf<N> {
     }
 
     async fn access(&self, _: &Viewer, id: Option<&u64>) -> Result<ResourceAccess, ResourceError> {
-        let data = self.data();
+        let mut data = self.data();
+        if let (Some(left), None) = (data.lists_before_outage.as_mut(), id) {
+            if *left == 0 {
+                return Err(ResourceError::failed(format!(
+                    "Shelf {N} permissions are down"
+                )));
+            }
+            *left -= 1;
+        }
         Ok(match id {
             None if data.listed => ResourceAccess::all(),
             None => ResourceAccess::none(),

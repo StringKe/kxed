@@ -1,7 +1,7 @@
 //! 一个 Resource 的一组结果：Panel 准入放行列表地址之后，先核对列表权限，放行了才取 `global_search`，
 //! 每条结果另经 `access(viewer, Some(id))` 核对 `View`。
 
-use super::{BoundGroup, BoundSearcher, Group, SearchCall, Searcher};
+use super::{BoundGroup, BoundSearcher, Group, Outcome, SearchCall, Searcher};
 use crate::{authorize_bounded, ResourceContract, ResourceOperation, ResourceRoutes};
 use kxed_livecell_sdui::{MountCtx, SearchResult, WarnWindow};
 use std::sync::{Arc, LazyLock};
@@ -32,12 +32,13 @@ where
 /// 列表权限确认之前不发查询：被拒的 viewer 既不触发 `global_search`，也从耗时上看不出这个 Resource 有没有匹配。
 static UNDECIDED: LazyLock<WarnWindow> = LazyLock::new(WarnWindow::default);
 
-/// `None`：viewer 不能进这个列表、列表权限暂时无法确认或不参与，整组连同条数都不出现。查询失败、超时与记录权限故障是该组失败。
+/// viewer 不能进这个列表或它不参与时 `Hidden`，列表权限暂时无法确认时 `Undecided`，两者整组连同条数都不出现。
+/// 查询失败、超时与记录权限故障是该组失败。
 async fn search<R: ResourceContract>(
     resource: R,
     routes: ResourceRoutes,
     call: SearchCall,
-) -> Option<Group> {
+) -> Outcome {
     let SearchCall {
         viewer,
         query,
@@ -46,25 +47,25 @@ async fn search<R: ResourceContract>(
     } = call;
     match timeout_at(deadline, resource.access(&viewer, None)).await {
         Ok(Ok(access)) if access.allows(ResourceOperation::List) => {}
-        Ok(Ok(_)) => return None,
-        Ok(Err(error)) if !error.is_retryable() => return None,
-        // 拿不准能不能看时不显示这一组：失败说明本身就会透露这个 Resource 对他可见。
+        Ok(Ok(_)) => return Outcome::Hidden,
+        Ok(Err(error)) if !error.is_retryable() => return Outcome::Hidden,
+        // 拿不准能不能看时不显示这一组：带名字的失败说明本身就会透露这个 Resource 对他可见。
         Ok(Err(_)) | Err(_) => {
             if let Some(suppressed) = UNDECIDED.admit() {
                 tracing::warn!(target: "kxed::livecell", resource = %R::label(), suppressed, "Fly global search skipped a Resource whose list access could not be decided");
             }
-            return None;
+            return Outcome::Undecided;
         }
     }
     let label = R::localized_plural_label(&language);
     let failed = |label: String| {
-        Some(Group {
+        Outcome::Shown(Group {
             label,
             hits: Err(()),
         })
     };
     let records = match timeout_at(deadline, resource.global_search(&viewer, &query)).await {
-        Ok(Ok(None)) => return None,
+        Ok(Ok(None)) => return Outcome::Hidden,
         Ok(Ok(Some(records))) => records,
         Ok(Err(_)) | Err(_) => return failed(label),
     };
@@ -93,7 +94,7 @@ async fn search<R: ResourceContract>(
         }
     });
     match timeout_at(deadline, authorize_bounded(checks)).await {
-        Ok(Ok(hits)) => Some(Group {
+        Ok(Ok(hits)) => Outcome::Shown(Group {
             label,
             hits: Ok(hits.into_iter().flatten().collect()),
         }),

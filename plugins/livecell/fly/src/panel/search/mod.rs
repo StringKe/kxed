@@ -1,5 +1,6 @@
 //! Panel 顶栏的跨 Resource 全局搜索：搜索框是 SDUI `GlobalSearch`，各 Resource 的列表地址先经 Panel 准入，
-//! 放行的再按 Resource 分组并发取数；被拒的 Resource 整组不出现，一组失败只在该组里报错，其余组照常可选。
+//! 放行的再按 Resource 分组并发取数；被拒的 Resource 整组不出现，一组失败只在该组里报错，其余组照常可选，
+//! 权限没能确认的 Resource 同样不出现，结果末尾另有一条不点名的「结果可能不全」说明。
 
 mod group;
 
@@ -26,7 +27,7 @@ const RESULTS_PER_GROUP: usize = 5;
 pub(super) type Searcher = Arc<dyn Fn(&MountCtx<'_>) -> Option<BoundGroup> + Send + Sync>;
 
 pub(super) type BoundSearcher =
-    Arc<dyn Fn(SearchCall) -> ComponentFuture<'static, Option<Group>> + Send + Sync>;
+    Arc<dyn Fn(SearchCall) -> ComponentFuture<'static, Outcome> + Send + Sync>;
 
 /// `list` 是绑定后的列表地址，与导航条目、导出导入交给 `PanelAccess` 裁决的是同一个地址。
 pub(super) struct BoundGroup {
@@ -47,6 +48,12 @@ pub(super) struct SearchCall {
 pub(super) struct Group {
     label: String,
     hits: Result<Vec<SearchResult>, ()>,
+}
+
+pub(super) enum Outcome {
+    Hidden,
+    Undecided,
+    Shown(Group),
 }
 
 /// 本页的搜索状态；Panel 里没有 Resource 时为 `None`。
@@ -91,24 +98,32 @@ struct PanelSearch {
 
 impl PanelSearch {
     /// 与导航、导出导入同一个准入：租户核对之后，全部列表地址在一次 `allows_paths` 里裁决，以导航期限为界。
-    /// 拒绝、裁决失败与到期都不放行，失败与到期另写一条合并后的 warn。
-    async fn admitted(&self, viewer: &Viewer) -> Vec<bool> {
-        let denied = vec![false; self.groups.len()];
+    /// 拒绝不放行；裁决失败与到期返回 `None`，全部不放行，另写一条合并后的 warn。
+    async fn admitted(&self, viewer: &Viewer) -> Option<Vec<bool>> {
         if !tenant_admits(&self.shared, viewer, |_| self.tenant.as_deref()) {
-            return denied;
+            return Some(vec![false; self.groups.len()]);
         }
         let lists: Vec<String> = self.groups.iter().map(|group| group.list.clone()).collect();
         let shared = &self.shared;
         let decision = shared.access.allows_paths(&shared.id, viewer, &lists);
         match timeout(shared.deadlines.navigation, decision).await {
-            Ok(Ok(grants)) if grants.len() == lists.len() => grants,
+            Ok(Ok(grants)) if grants.len() == lists.len() => Some(grants),
             _ => {
                 if let Some(suppressed) = UNDECIDED.admit() {
                     tracing::warn!(target: "kxed::livecell", panel = %shared.id, suppressed, "Fly global search skipped its Resources because the panel access decision failed");
                 }
-                denied
+                None
             }
         }
+    }
+
+    /// 权限没能确认时的说明行：不点名 Resource，只告诉 viewer 结果可能不全。
+    fn incomplete(&self) -> SearchResult {
+        let text = |key| crate::i18n::text(&self.language, key, &[]);
+        SearchResult::failed(
+            text("fly-search-incomplete"),
+            text("fly-search-incomplete-detail"),
+        )
     }
 }
 
@@ -116,7 +131,9 @@ impl GlobalSearchSource for PanelSearch {
     /// 分组按 Resource 注册顺序排列，同时在途的分组至多 `AUTHORIZE_CONCURRENCY` 个。
     async fn search(&self, query: &SearchQuery) -> Result<Vec<SearchResult>, GlobalSearchError> {
         let deadline = Instant::now() + self.shared.deadlines.round;
-        let admitted = self.admitted(query.viewer()).await;
+        let Some(admitted) = self.admitted(query.viewer()).await else {
+            return Ok(vec![self.incomplete()]);
+        };
         // 先落成 Vec：把借着 `self` 的闭包 Map 直接交给 stream 会让 future 的 Send 推导卡在高阶生命周期上。
         let calls: Vec<_> = self
             .groups
@@ -134,18 +151,29 @@ impl GlobalSearchSource for PanelSearch {
                 })
             })
             .collect();
-        let groups: Vec<Option<Group>> = stream::iter(calls)
+        let outcomes: Vec<Outcome> = stream::iter(calls)
             .buffered(AUTHORIZE_CONCURRENCY)
             .collect()
             .await;
         let failed = crate::i18n::text(&self.language, "fly-search-failed", &[]);
-        Ok(groups
-            .into_iter()
-            .flatten()
-            .flat_map(|group| match group.hits {
-                Ok(hits) => hits,
-                Err(()) => vec![SearchResult::failed(group.label, failed.clone())],
-            })
-            .collect())
+        let mut results = Vec::new();
+        let mut undecided = false;
+        for outcome in outcomes {
+            match outcome {
+                Outcome::Hidden => {}
+                Outcome::Undecided => undecided = true,
+                Outcome::Shown(Group { hits: Ok(hits), .. }) => results.extend(hits),
+                Outcome::Shown(Group {
+                    label,
+                    hits: Err(()),
+                }) => {
+                    results.push(SearchResult::failed(label, failed.clone()));
+                }
+            }
+        }
+        if undecided {
+            results.push(self.incomplete());
+        }
+        Ok(results)
     }
 }

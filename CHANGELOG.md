@@ -989,6 +989,7 @@
 
 ### 变更
 
+- Fly 全局搜索里有 Resource 的列表权限因暂时故障或到期没能确认时，结果末尾显示一条不点名 Resource 的「部分结果可能缺失」说明；Panel 准入裁决失败时不再是空白结果，只显示这条说明。见 [FLY 的全局搜索](docs/FLY.md#全局搜索)。
 - 分离运维端口（`server.management.bind`）上探针以外的请求（如 `/inspect/requests`）计入 `kxed_http_operation_in_flight` 与 scrape 名额，不再占业务在途名额，drain 期间照常回答。
 - HTTP drain 切片到期时，停机错误把被取消的 `ctx.after_response` 任务单独计为 `cancelled M after_response task(s)`，不再算进 `open connection(s)`；按旧字符串匹配日志或告警的规则要按新文案调整。
 - `RedisSessionStore` 释放会话锁租约时先按 SHA-1 发 `EVALSHA`；服务端回 `NOSCRIPT`（重启、`SCRIPT FLUSH`、Cluster 里另一个节点）时改发一次 `EVAL`，服务端随之重新缓存脚本。

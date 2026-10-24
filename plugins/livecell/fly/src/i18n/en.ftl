@@ -57,6 +57,8 @@ fly-panel-denied = Panel access denied
 fly-search-label = Search records
 fly-search-placeholder = Search
 fly-search-failed = Could not search here. Try again later
+fly-search-incomplete = Some results may be missing
+fly-search-incomplete-detail = Access to some lists could not be confirmed. Try again later
 fly-notifications-title = Notifications
 fly-notifications-unread = { $count ->
     [one] Notifications, 1 unread

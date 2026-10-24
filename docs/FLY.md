@@ -60,8 +60,9 @@ Fly 的 `ADMIN_STYLE` 只作用于 `.kxed-fly` 范围，遵守 [Fly 设计规范
 | 环节 | 规则 |
 | --- | --- |
 | 取数 | 搜索词去掉首尾空白后至少 2 个字符才取数，输入静默 300 毫秒后发出（SDUI `GlobalSearch` 的缺省）；各 Resource 并发查询，同时在途至多 `AUTHORIZE_CONCURRENCY`（8）个，结果按 Resource 注册顺序分组 |
-| Panel 准入 | 各 Resource 的列表地址与导航、导出导入同一个准入：路径里的租户须是 viewer 的租户，再在一次 `PanelAccess::allows_paths` 里裁决，以导航期限为界；被拒的 Resource 整组不出现，也不调用它的 `access` 与 `global_search`。裁决失败或到期时这次搜索没有分组，写一条合并后的 warn |
+| Panel 准入 | 各 Resource 的列表地址与导航、导出导入同一个准入：路径里的租户须是 viewer 的租户，再在一次 `PanelAccess::allows_paths` 里裁决，以导航期限为界；被拒的 Resource 整组不出现，也不调用它的 `access` 与 `global_search`。裁决失败或到期时这次搜索没有分组，只显示「部分结果可能缺失」说明，写一条合并后的 warn |
 | 列表权限 | Panel 准入放行的 Resource 再调用 `access(viewer, None)`，放行 `List` 才调用 `global_search`：被拒的 viewer 不触发查询，整组与结果条数都不出现，耗时上也看不出有没有匹配；`access` 返回终局错误、可重试的故障或到期同样整组不出现，后两种写一条合并后的 warn |
+| 结果可能不全 | 有 Resource 的列表权限因可重试的故障或到期没能确认时，结果末尾加一段「Some results may be missing」说明（「部分结果可能缺失」），说明行不点名是哪个 Resource，也不是可选项；没有这类 Resource 时不出现 |
 | 记录权限 | 每条结果经 `access(viewer, Some(id))` 核对 `View`，同时在途至多 8 个；不放行或已不存在的记录不出现 |
 | 结果 | 标题取 `record_label`（为空时用 id），分组名取 `localized_plural_label`，链接是这条记录的详情页，路径参数（例如租户）取本页的值 |
 | 失败 | 一组的 `global_search` 失败、记录权限的可重试故障或超时，只在该组里显示「Could not search here. Try again later」，原文不进页面，其余组照常可选；一次搜索的全部分组以仪表盘一轮取数的期限为界（`command_timeout` 的一半） |
