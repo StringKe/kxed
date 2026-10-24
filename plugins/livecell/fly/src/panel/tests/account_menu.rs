@@ -3,7 +3,7 @@
 
 use crate::panel::{AccountLinks, Panel, PanelAccess};
 use kxed_livecell_sdui::{
-    Html, LiveComponent, LivecellRuntime, RenderCtx, Viewer, ViewerProfile, ViewerTenant,
+    Html, LiveComponent, LivecellRuntime, RenderCtx, Text, Viewer, ViewerProfile, ViewerTenant,
 };
 use std::sync::Arc;
 
@@ -36,7 +36,7 @@ impl PanelAccess for Accounts {
             .collect();
         Ok(ViewerProfile {
             display_name: Some("Ada Lovelace".to_string()),
-            roles: vec!["admin".to_string()],
+            roles: vec!["admin".to_string(), "legacy".to_string()],
             menu_tenants: tenants,
             ..ViewerProfile::default()
         })
@@ -49,6 +49,10 @@ impl PanelAccess for Accounts {
             tenant: "/account/tenant".to_string(),
             stop_impersonating: "/account/stop-impersonating".to_string(),
         })
+    }
+
+    fn role_label(&self, role: &str) -> Option<Text> {
+        (role == "admin").then(|| Text::literal("Administrator"))
     }
 }
 
@@ -106,11 +110,12 @@ async fn a_panel_with_account_links_renders_the_account_menu_and_tenant_switcher
     assert!(!html.contains("View all tenants"), "{html}");
 }
 
+/// 菜单头的角色写 `role_label` 给的称呼，没给称呼的角色写存下的名字。
 #[tokio::test]
 async fn a_single_tenant_shows_its_name_instead_of_a_switcher() {
     let html = open(1, |panel| panel, Viewer::authenticated("ada")).await;
     assert!(!html.contains("kxed-tenant-switcher"), "{html}");
-    assert!(html.contains("admin, Acme Inc"), "{html}");
+    assert!(html.contains("Administrator, legacy, Acme Inc"), "{html}");
 }
 
 /// 7 个租户只列 5 个：当前租户（资料里排最后的 wayne）在列，末尾的 stark 与 hooli 之后的不在，「查看全部」链到账户页。

@@ -23,7 +23,7 @@ use kxed::plugins::inspect::InspectPlugin;
 use kxed::plugins::livecell::fly::account::Operators;
 use kxed::plugins::livecell::fly::Panel;
 use kxed::plugins::livecell::sdui::Brand;
-use kxed::plugins::livecell::{FlyAccountPlugin, LivecellPlugin};
+use kxed::plugins::livecell::{FlyAccountPlugin, LivecellPlugin, Text};
 use kxed::plugins::notify::NotifyPlugin;
 use kxed::plugins::seaorm::SeaOrmPlugin;
 use kxed::plugins::security::SecurityPlugin;
@@ -44,7 +44,8 @@ fn build_app(loader: ConfigLoader) -> kxed::Result<App> {
     let runtime = livecell.runtime();
     // 租户 admin 管本租户成员；用户管理只给单独的运维租户 ops 里的 operator，停用与重置密码对账户的全部租户生效。
     // 两项登记在 plugin 上：`fly member` 命令据此保住租户里的 admin，`config check` 不启动就能核对运维范围。
-    let operators = Operators::new(seed::OPERATIONS, [roles::OPERATOR]);
+    let operators = Operators::new(seed::OPERATIONS, [roles::OPERATOR])
+        .label(roles::OPERATOR, Text::msg("role-operator"));
     // 「以此用户身份」的准入；用户管理页只在登记了 `Policy<AuthPrincipal>` 时给这个链接。
     let impersonation = impersonation::Impersonation::default();
     let staff = impersonation.clone();

@@ -1,5 +1,5 @@
 use crate::authorize_bounded;
-use kxed_livecell_sdui::{ComponentFuture, Viewer, ViewerProfile, WarnWindow};
+use kxed_livecell_sdui::{ComponentFuture, Text, Viewer, ViewerProfile, WarnWindow};
 use std::future::Future;
 use std::sync::LazyLock;
 use std::time::Duration;
@@ -81,6 +81,12 @@ pub trait PanelAccess: Send + Sync + 'static {
     fn account_links(&self) -> Option<AccountLinks> {
         None
     }
+
+    /// `ViewerProfile::roles` 里的角色在缺省账户菜单头上的称呼，按页面语言解析；缺省为 `None`，显示存下的角色名。
+    /// `FlyAccounts` 给出 `TenantRole::label` 与 `Operators::label` 登记的文案。
+    fn role_label(&self, _role: &str) -> Option<Text> {
+        None
+    }
 }
 
 /// Panel 以 `Arc<dyn>` 持有裁决者，而返回 `impl Future` 的 trait 不能做成 trait object，经这一层装箱。
@@ -103,6 +109,8 @@ pub(crate) trait ErasedPanelAccess: Send + Sync + 'static {
         &'a self,
         viewer: &'a Viewer,
     ) -> ComponentFuture<'a, Result<ViewerProfile, String>>;
+
+    fn role_label(&self, role: &str) -> Option<Text>;
 }
 
 impl<A: PanelAccess> ErasedPanelAccess for A {
@@ -129,5 +137,9 @@ impl<A: PanelAccess> ErasedPanelAccess for A {
         viewer: &'a Viewer,
     ) -> ComponentFuture<'a, Result<ViewerProfile, String>> {
         Box::pin(PanelAccess::profile(self, viewer))
+    }
+
+    fn role_label(&self, role: &str) -> Option<Text> {
+        PanelAccess::role_label(self, role)
     }
 }

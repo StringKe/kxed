@@ -57,6 +57,7 @@ order-amount-total = 金额合计
 order-mine = 我创建的
 role-admin = 管理员
 role-member = 成员
+role-operator = 运维人员
 
 ## db seed 写入的欢迎站内信
 

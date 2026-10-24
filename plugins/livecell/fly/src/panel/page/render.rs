@@ -90,6 +90,7 @@ impl Shell<'_> {
             profile: self.profile,
             return_to: self.return_to,
             links: self.shared.account_links.as_ref(),
+            access: &*self.shared.access,
         });
         let content = match topbar
             .as_ref()

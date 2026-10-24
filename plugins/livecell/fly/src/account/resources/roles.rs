@@ -49,6 +49,11 @@ impl TenantRole {
     pub const fn is_manager(&self) -> bool {
         self.manager
     }
+
+    /// [`Self::label`] 登记的文案，没登记时为 `None`。
+    pub const fn label_text(&self) -> Option<&Text> {
+        self.label.as_ref()
+    }
 }
 
 /// 应用的租户角色，按权限从高到低排列，至少有一个 [`TenantRole::manager`]。管理员只能授予不高于自己的角色，也只能改动、移出角色不高于自己的成员；
@@ -120,6 +125,8 @@ pub(super) fn is_manager<R: TenantRoles>(role: &str) -> bool {
 pub struct Operators {
     pub tenant: String,
     pub roles: Vec<String>,
+    /// 运维角色在页面上的称呼，由 [`Self::label`] 登记；没登记的角色显示存下的名字。
+    pub labels: Vec<(String, Text)>,
 }
 
 impl Operators {
@@ -130,7 +137,21 @@ impl Operators {
         Self {
             tenant: tenant.into(),
             roles: roles.into_iter().map(Into::into).collect(),
+            labels: Vec::new(),
         }
+    }
+
+    /// 运维角色 `role` 在页面上的称呼，与 [`TenantRole::label`] 同一种值；顶栏账户菜单的菜单头据此显示角色。
+    pub fn label(mut self, role: impl Into<String>, label: Text) -> Self {
+        self.labels.push((role.into(), label));
+        self
+    }
+
+    pub fn role_label(&self, role: &str) -> Option<&Text> {
+        self.labels
+            .iter()
+            .find(|(name, _)| name == role)
+            .map(|(_, label)| label)
     }
 
     /// 按应用的租户角色核对：`roles` 为空、名字不合账户名规则或与 `tenant_roles` 里的角色同名时返回 [`OperatorsError`]。

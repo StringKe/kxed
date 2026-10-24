@@ -14,13 +14,13 @@ use kxed::serde_json::{json, Value};
 /// dave 的固定 TOTP 种子只用于演示与 `cargo xtask fly-cluster`，真实账户的密钥由 `begin_totp` 随机生成。
 pub const DAVE_TOTP_SECRET: &[u8; 20] = b"kxed-fly-tenant-dave";
 
-/// 运维租户只放运维人员，不承载业务数据；用户管理页只对这里的 `operator` 开放。
+/// 运维租户只放运维人员，不承载业务数据；用户管理页只对这里的 `operator` 开放。租户名与 `Acme Corp` 一样是专名，菜单头上中英文界面都原样显示。
 pub const OPERATIONS: &str = "ops";
 
 pub const TENANTS: [(&str, &str); 3] = [
     ("acme", "Acme Corp"),
     ("globex", "Globex Inc"),
-    (OPERATIONS, "Operations"),
+    (OPERATIONS, "Kxed Ops"),
 ];
 
 /// （用户名, 显示名, 租户, 角色）。业务租户的角色只有 `admin` 与 `member`，订单规则据此判定；olivia 是运维租户的 `operator`。

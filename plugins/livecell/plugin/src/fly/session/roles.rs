@@ -5,7 +5,7 @@ use super::FlyAccounts;
 use crate::fly::account_error::DENIED_CODE;
 use crate::fly::{account_error_of, FlyAdmin};
 use kxed_core::{AppErr, StatusCode};
-use kxed_livecell::Viewer;
+use kxed_livecell::{Text, Viewer};
 use kxed_livecell_fly::account::{
     account_id, AccountError, FlyActor, ManagerGuard, Operators, TenantRole, TenantRoles,
 };
@@ -138,6 +138,15 @@ impl FlyAccounts {
 
     pub(in crate::fly) fn registered_roles(&self) -> Option<&'static [TenantRole]> {
         self.registered.roles
+    }
+
+    /// 菜单头上角色的称呼：先找 `with_roles` 登记的租户角色，再找 `with_operators` 登记的运维角色。
+    pub(super) fn registered_role_label(&self, role: &str) -> Option<Text> {
+        let mut tenant = self.registered.roles.into_iter().flatten();
+        match tenant.find(|known| known.name() == role) {
+            Some(known) => known.label_text().cloned(),
+            None => self.operators()?.role_label(role).cloned(),
+        }
     }
 
     /// 在租户 `tenant` 里能给的角色：登记的租户角色，运维租户里另加运维角色；没有 `with_roles` 时不限，为 `None`。

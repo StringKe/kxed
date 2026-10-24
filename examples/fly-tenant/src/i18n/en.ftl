@@ -57,6 +57,7 @@ order-amount-total = Total amount
 order-mine = Created by me
 role-admin = Administrator
 role-member = Member
+role-operator = Operator
 
 ## Welcome notification written by db seed
 

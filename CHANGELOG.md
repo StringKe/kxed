@@ -559,6 +559,7 @@
 - 运行期比对集群一致键：每个进程经 gossip kv `cluster_consistent` 发布全部登记键的摘要，与成员不同时 counter `kxed_fabric_cluster_consistent_mismatch_total` 持续增长、写限频 warn，新告警 `KxedFabricClusterConsistentMismatched` 持续 15 分钟成立；只计数不拒绝入网。Fabric `HELLO_VERSION` 由 15 升到 16，N>1 必须整批替换。见 [cluster-consistent-gossip](docs/UPGRADING.md#cluster-consistent-gossip)。
 - `App::axum_router` 丢弃传入 axum Router 自带的 fallback：经它挂入的 tonic `Routes::into_axum_router()` 之外未匹配的 HTTP 路径回 404，不再回 200 加 `grpc-status: 12`。要让 Router 自带的 fallback 成为应用兜底，在 `routes` 里改用 `Router::merge_axum`。见 [axum-router-fallback](docs/UPGRADING.md#axum-router-fallback)。
 - SecurityPlugin 的请求体上限改为 handler 读请求体时截断，不再按 `Content-Length` 先回不带页面的 413：handler 为超限给出的 413（例如 Fly 导入结果页）保留，其余状态改为 413 并带 `Connection: close`；只声明长度超限、不读 body 的请求现在会到达 handler 并执行，靠预检挡住这类请求的 handler 要在副作用之前读 body 或自己核对 `Content-Length`。见 [security-body-limit-on-read](docs/UPGRADING.md#security-body-limit-on-read)。
+- Fly 顶栏账户菜单头的角色改写称呼：新增有缺省实现的 `PanelAccess::role_label`，`FlyAccounts` 取 `TenantRole::label`（新增读回的 `label_text()`）与新增的 `Operators::label(role, text)`，中文界面不再显示 `admin`、`operator` 这样的存储名；`Operators` 因此新增公开字段 `labels`，写 `Operators { tenant, roles }` 字面量的代码要改。见 [fly-operators-labels](docs/UPGRADING.md#fly-operators-labels)。
 
 ### 新增
 

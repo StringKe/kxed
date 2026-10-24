@@ -339,4 +339,8 @@ impl PanelAccess for FlyAccounts {
             stop_impersonating: self.path("stop-impersonating"),
         })
     }
+
+    fn role_label(&self, role: &str) -> Option<kxed_livecell::Text> {
+        self.registered_role_label(role)
+    }
 }

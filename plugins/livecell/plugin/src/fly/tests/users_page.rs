@@ -5,9 +5,9 @@
 use super::commands::{booted, scratch, signed_in, PASSWORD};
 use crate::{AppCtxLivecell, FlyAccountResourceError, FlyAccounts};
 use kxed_core::{ExposeSecret, SecretString};
-use kxed_livecell::Viewer;
+use kxed_livecell::{Text, Viewer};
 use kxed_livecell_fly::account::{NewAccount, Operators, OperatorsError, TenantRole, TenantRoles};
-use kxed_livecell_fly::{ActionTarget, ResourceContract};
+use kxed_livecell_fly::{ActionTarget, PanelAccess, ResourceContract};
 use kxed_plugin_auth::{AppCtxAuth, LoginOptions, LoginStep};
 use serde_json::json;
 
@@ -121,6 +121,33 @@ async fn deleting_from_the_users_page_revokes_the_sessions_at_once() {
     let registered_page = registered(&accounts, operators()).members_resource::<Roles>();
     assert!(registered_page.is_ok());
 
+    running.shutdown().await.unwrap();
+    std::fs::remove_dir_all(directory).unwrap();
+}
+
+struct Labelled;
+
+impl TenantRoles for Labelled {
+    const ROLES: &'static [TenantRole] = &[
+        TenantRole::manager("admin").label(Text::literal("Administrator")),
+        TenantRole::new("member"),
+    ];
+}
+
+/// 菜单头上角色的称呼来自 `with_roles` 的 `TenantRole::label` 与 `Operators::label`，两处都没登记时为 `None`，菜单写存下的名字。
+#[tokio::test]
+async fn role_labels_come_from_the_tenant_roles_and_the_operators() {
+    let directory = scratch();
+    let mut running = booted(&directory).await;
+    let accounts = running.require_state::<FlyAccounts>().unwrap();
+    let operators = operators().label("operator", Text::literal("Operator"));
+    let labelled = FlyAccounts::clone(&accounts)
+        .with_roles::<Labelled>()
+        .with_operators(operators);
+    let label = |role| PanelAccess::role_label(&labelled, role);
+    assert_eq!(label("admin"), Some(Text::literal("Administrator")));
+    assert_eq!(label("operator"), Some(Text::literal("Operator")));
+    assert_eq!((label("member"), label("legacy")), (None, None));
     running.shutdown().await.unwrap();
     std::fs::remove_dir_all(directory).unwrap();
 }

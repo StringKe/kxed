@@ -43,7 +43,7 @@ Resource 的记录级与动作级权限仍由其 `access` 和 `authorize_action`
 
 `tenant_parameter("tenant")` 要求每条页面路径都包含该参数，并在挂载与操作时将其与可信 `Viewer::tenant()` 比较。Resource 路由自动保留 Panel 前缀及绑定参数。切换租户必须先通过账户 service 变更可信身份，不能只改地址。service 的 SQL 和写入条件仍须约束数据归属。
 
-`brand` 配置品牌。顶栏末端缺省是账户菜单：`PanelAccess::account_links` 给出 `AccountLinks`（账户页、退出确认页与租户切换确认页的地址，缺省实现为 `None`）且页面 viewer 已登录时，Panel 渲染 `UserMenu::from_profile`，菜单头是成员角色，条目是「Account」与「Sign out」；成员租户多于一个时左边另挂租户切换器，触发器是当前租户名，条目整页打开 `AccountLinks::tenant` 的地址加 `?tenant=<id>&return_to=<当前页>`，最多列 `MENU_TENANT_LIMIT`（5）个租户（当前租户排最前），更多时末项「View all tenants」链到账户页；只有一个租户时租户名写在菜单头。「Account」与「Sign out」打开 `AccountLinks::profile` 与 `AccountLinks::logout` 的地址加 `?return_to=<当前页>`。`AccountLinks` 的字段与 `FlyAccounts` 的路由段同名：`profile`、`logout` 与 `tenant`，即 `{base}/profile`、`{base}/logout` 与 `{base}/tenant`。
+`brand` 配置品牌。顶栏末端缺省是账户菜单：`PanelAccess::account_links` 给出 `AccountLinks`（账户页、退出确认页与租户切换确认页的地址，缺省实现为 `None`）且页面 viewer 已登录时，Panel 渲染 `UserMenu::from_profile`，菜单头是成员角色的称呼（`PanelAccess::role_label` 按页面语言给出，缺省实现为 `None` 时写存下的角色名；`FlyAccounts` 取 `TenantRole::label` 与 `Operators::label`），条目是「Account」与「Sign out」；成员租户多于一个时左边另挂租户切换器，触发器是当前租户名，条目整页打开 `AccountLinks::tenant` 的地址加 `?tenant=<id>&return_to=<当前页>`，最多列 `MENU_TENANT_LIMIT`（5）个租户（当前租户排最前），更多时末项「View all tenants」链到账户页；只有一个租户时租户名写在菜单头。「Account」与「Sign out」打开 `AccountLinks::profile` 与 `AccountLinks::logout` 的地址加 `?return_to=<当前页>`。`AccountLinks` 的字段与 `FlyAccounts` 的路由段同名：`profile`、`logout` 与 `tenant`，即 `{base}/profile`、`{base}/logout` 与 `{base}/tenant`。
 
 Livecell 页面拿不到账户表单的 session CSRF 令牌，所以退出与切换租户都先到账户页的确认表单，由那里的 POST 完成。确认页与账户页的「Back to panel」回到 `return_to` 给出的页面，它先经 `kxed_core::local_return_path` 校验，再排除账户路由本身，不合格时回落到当前租户的首页；会话已失效时这三个页面转到登录页，校验通过的 `return_to` 一并交给登录页，登录后回到原页。切换确认页写出当前租户与目标租户，只经 `AccountService::find_member_tenant` 核对这两个租户的成员资格，不取全部成员租户；管理面的 `find_tenant(id)` 只看租户是否存在，不核对成员资格。
 
@@ -524,7 +524,7 @@ impl TenantRoles for Roles {
     ];
 }
 
-let operators = Operators::new("ops", ["operator"]);
+let operators = Operators::new("ops", ["operator"]).label("operator", Text::msg("role-operator"));
 let accounts = FlyAccountPlugin::seaorm("/account", "/t/{tenant}/orders")?
     .with_roles::<Roles>()
     .with_operators(operators)
@@ -540,7 +540,7 @@ let accounts = FlyAccountPlugin::seaorm("/account", "/t/{tenant}/orders")?
     });
 ```
 
-应用目录里写角色名，例如 `role-admin = 管理员` 与 `role-member = 成员`（英文目录写 `Administrator` 与 `Member`）。`FlyAccountPlugin::new(accounts)` 的入口把同样两项写在 `FlyAccounts::with_roles::<R>()` 与 `with_operators(..)` 上。`Operators::new(tenant, roles)` 收 `impl Into<String>` 的租户与任意 `impl Into<String>` 的角色序列，运维租户与角色可以直接取自应用自己的配置节：
+应用目录里写角色名，例如 `role-admin = 管理员`、`role-member = 成员` 与 `role-operator = 运维人员`（英文目录写 `Administrator`、`Member` 与 `Operator`）；运维角色不在 `TenantRoles` 里，称呼经 `Operators::label(role, text)` 登记，没登记的角色在页面上显示存下的名字。`FlyAccountPlugin::new(accounts)` 的入口把同样两项写在 `FlyAccounts::with_roles::<R>()` 与 `with_operators(..)` 上。`Operators::new(tenant, roles)` 收 `impl Into<String>` 的租户与任意 `impl Into<String>` 的角色序列，运维租户与角色可以直接取自应用自己的配置节：
 
 <!-- 不编译：片段在 main 里，config 是应用的 ConfigSection，ops_tenant 与 ops_roles 是其中的 String 与 Vec<String> -->
 ```rust,ignore

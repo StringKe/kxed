@@ -1,6 +1,7 @@
 //! 顶栏末端：`Panel::topbar_item` 追加的条目与缺省账户菜单。用户菜单链到账户页与退出确认页，成员租户多于一个时另挂租户切换器。
 //! Livecell 页面拿不到账户表单的 session CSRF 令牌，切换与退出都落到账户页的确认表单上，由那里的 POST 完成。
 
+use super::access::ErasedPanelAccess;
 use super::AccountLinks;
 use kxed_livecell_sdui::{
     Alert, Html, Link, MessageArg, RenderCtx, SchemaRender, TenantChoice, TenantSwitcher, UserMenu,
@@ -24,6 +25,7 @@ pub struct TopbarCtx<'a> {
     pub(super) profile: &'a ViewerProfile,
     pub(super) return_to: &'a str,
     pub(super) links: Option<&'a AccountLinks>,
+    pub(super) access: &'a dyn ErasedPanelAccess,
 }
 
 impl<'a> TopbarCtx<'a> {
@@ -49,10 +51,21 @@ impl<'a> TopbarCtx<'a> {
     pub fn account_menu(&self, ctx: &RenderCtx<'_>) -> Vec<Html> {
         match self.links {
             Some(links) if self.viewer.is_authenticated() => {
-                links.menu(ctx, self.profile, self.return_to)
+                links.menu(ctx, &self.labelled_profile(ctx), self.return_to)
             }
             _ => Vec::new(),
         }
+    }
+
+    /// 菜单头显示角色的称呼：`PanelAccess::role_label` 给了文案时按页面语言解析，没给时是存下的角色名。
+    fn labelled_profile(&self, ctx: &RenderCtx<'_>) -> ViewerProfile {
+        let mut profile = self.profile.clone();
+        for role in &mut profile.roles {
+            if let Some(label) = self.access.role_label(role) {
+                *role = crate::i18n::label(ctx, &label);
+            }
+        }
+        profile
     }
 
     /// 模拟登录期间放在内容区最上方的横幅：写出正在以谁的身份操作，带「退出模拟」链到确认页；不在模拟或没有账户地址时为 `None`。
