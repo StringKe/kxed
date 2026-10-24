@@ -68,8 +68,8 @@ pub enum AccountError {
     /// 账户状态已被别处改动，例如待启用的 TOTP 已过期或已被确认。
     Conflict,
     UsernameTaken,
-    /// 新密码不合所用 service 的长度要求。登录页文案按参考实现 `MIN_PASSWORD_CHARS` 的 12 个字符写出，
-    /// 让用户知道下一步；运维命令的报错另按 service 实际的最短长度写。
+    /// 新密码不合所用 service 的长度要求。账户页文案按参考实现 `MIN_PASSWORD_CHARS` 的 12 个字符写出，让用户知道下一步；
+    /// 注册页另用不带「新」字的文案，运维命令的报错另按 service 实际的最短长度写。
     PasswordRejected,
     /// 用户名或显示名为空、过长，或含控制字符、双向控制符与零宽等不显示的字符。
     InvalidName,

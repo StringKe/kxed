@@ -7,7 +7,7 @@ use axum::extract::{Query, State};
 use axum::http::StatusCode;
 use axum::response::Response;
 use forms::{FieldIssue, PostedForm};
-use kxed_livecell_fly::account::{AccountForm, AccountInput};
+use kxed_livecell_fly::account::{AccountError, AccountForm, AccountInput};
 use kxed_plugin_session::Session;
 use pages::Feedback;
 use std::sync::Arc;
@@ -50,6 +50,12 @@ pub(in crate::fly::http) async fn submit(
                     let target = landing::landing(&accounts, &session, target).await?;
                     return Ok(redirect(&target));
                 }
+                // 账户页的同一结论说的是「新密码」，注册页另用自己的文案，就近报在密码字段旁。
+                Err(AccountError::PasswordRejected) => Feedback::Field(FieldIssue::new(
+                    "register",
+                    "password",
+                    "fly-account-register-password-rejected",
+                )),
                 Err(error) => Feedback::Account(error),
             }
         }
@@ -76,7 +82,7 @@ fn credentials(fields: &forms::Fields, limit: usize) -> Result<(&str, &str), Fie
         return Err(FieldIssue::new(
             "register",
             "password_confirmation",
-            "fly-account-password-mismatch",
+            "fly-account-register-password-mismatch",
         ));
     }
     Ok((username, password))

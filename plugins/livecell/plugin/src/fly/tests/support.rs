@@ -140,13 +140,20 @@ impl Browser {
     }
 
     pub async fn post(&mut self, path: &str, csrf: &str, fields: &[(&str, &str)]) -> Reply {
-        let mut pairs = vec![format!("csrf={}", encode(csrf))];
-        pairs.extend(
-            fields
-                .iter()
-                .map(|(name, value)| format!("{}={}", encode(name), encode(value))),
-        );
-        self.request("POST", path, pairs.join("&")).await
+        self.request("POST", path, form_body(csrf, fields)).await
+    }
+
+    /// 带 `Accept-Language` 的表单提交。
+    pub async fn post_in(
+        &mut self,
+        path: &str,
+        csrf: &str,
+        fields: &[(&str, &str)],
+        language: &str,
+    ) -> Reply {
+        let headers = [(header::ACCEPT_LANGUAGE, language)];
+        self.send("POST", path, form_body(csrf, fields), &headers)
+            .await
     }
 
     pub async fn login(&mut self) -> Reply {
@@ -237,6 +244,16 @@ impl Reply {
             .unwrap()
             .to_string()
     }
+}
+
+fn form_body(csrf: &str, fields: &[(&str, &str)]) -> String {
+    let mut pairs = vec![format!("csrf={}", encode(csrf))];
+    pairs.extend(
+        fields
+            .iter()
+            .map(|(name, value)| format!("{}={}", encode(name), encode(value))),
+    );
+    pairs.join("&")
 }
 
 fn encode(value: &str) -> String {

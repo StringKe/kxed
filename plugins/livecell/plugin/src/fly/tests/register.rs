@@ -161,6 +161,80 @@ async fn register_failures_keep_the_form_and_share_the_login_source_quota() {
     running.shutdown().await.unwrap();
 }
 
+/// 注册页说「密码」，账户页改密仍说「新密码」：同一个 `PasswordRejected` 两处文案不同，两种语言都如此。
+#[tokio::test]
+async fn register_names_the_password_where_the_account_page_names_the_new_one() {
+    let mut running = database()
+        .config_override("fly.accounts.totp_key", TOTP_KEY)
+        .config_override("i18n.supported", serde_json::json!(["en", "zh-CN"]))
+        .plugin(plugin().with_registration())
+        .plugin(crate::LivecellPlugin::new())
+        .boot_http(axum::Router::new(), None)
+        .await
+        .unwrap();
+    let mut visitor = browser(&running);
+    let csrf = visitor.get("/account/register").await.csrf();
+    let short = [
+        ("username", "zoe"),
+        ("password", "short"),
+        ("password_confirmation", "short"),
+    ];
+    let english = visitor.post("/account/register", &csrf, &short).await;
+    assert_eq!(english.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert!(
+        english
+            .html
+            .contains("The password must have at least 12 characters"),
+        "{}",
+        english.html
+    );
+    assert!(
+        !english.html.contains("The new password"),
+        "{}",
+        english.html
+    );
+    let chinese = visitor
+        .post_in("/account/register", &csrf, &short, "zh-CN")
+        .await;
+    assert!(
+        chinese.html.contains("密码至少需要 12 个字符"),
+        "{}",
+        chinese.html
+    );
+    assert!(!chinese.html.contains("新密码"), "{}", chinese.html);
+    let mismatch = [
+        ("username", "zoe"),
+        ("password", PASSWORD),
+        ("password_confirmation", "a different password"),
+    ];
+    let chinese = visitor
+        .post_in("/account/register", &csrf, &mismatch, "zh-CN")
+        .await;
+    assert!(
+        chinese.html.contains("两次输入的密码不一致"),
+        "{}",
+        chinese.html
+    );
+
+    let created = submit(&mut visitor, &csrf, "erin", PASSWORD).await;
+    assert_eq!(created.status, StatusCode::SEE_OTHER, "{}", created.html);
+    let profile = visitor.get("/account/profile").await;
+    let fields = [
+        ("current_password", PASSWORD),
+        ("password", "short"),
+        ("password_confirmation", "short"),
+    ];
+    let changed = visitor
+        .post_in("/account/password", &profile.csrf(), &fields, "zh-CN")
+        .await;
+    assert!(
+        changed.html.contains("新密码至少需要 12 个字符"),
+        "{}",
+        changed.html
+    );
+    running.shutdown().await.unwrap();
+}
+
 #[tokio::test]
 async fn register_is_not_routed_unless_opened() {
     let mut running = boot(plugin()).await;

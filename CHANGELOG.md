@@ -1179,6 +1179,7 @@
 
 ### 修复
 
+- Fly 注册页的密码太短与两次密码不一致改用注册自己的文案（「密码至少需要 12 个字符」「两次输入的密码不一致」），密码太短贴在密码字段旁；此前沿用账户页改密的「新密码…」。见 [FLY 的自助注册](docs/FLY.md#自助注册)。
 - Fly 模拟登录的两次 `Policy<AuthPrincipal>` 判定拿到同一个 target：确认页与提交时 Fly 自己的判定也带目标当前的安全戳，此前只带账户 id，`AuthSessions::impersonate` 里的判定却带安全戳，按 target 字段判定的 Policy 两次结论可能不同。无权的人仍不论 id 是否存在都得到 403。见 [FLY 的模拟登录](docs/FLY.md#模拟登录)。
 - `SettingsPlugin` 的 `settings-refresh` 与 `FeaturesPlugin` 的 `features-refresh` 在停机时放弃进行中的重读：此前只在两次重读之间看 stop，数据库被黑洞时一次重读挂在不回包的连接上，drain 等满托管任务期限才中止它，`SeaOrmPlugin` 关池时剩余预算为 0、借出的连接也没归还，进程以 1 退出（`cargo xtask db-outage` 的 fly-tenant 黑洞格 FAIL）。见 [settings README 的 N>1 的一致性](plugins/settings/README.md#n1-的一致性)。
 - 具名 disk 的 `object_store.disks.<name>.prefix` 与 `read_only` 登记为集群一致键：前缀决定 key 的位置，各进程取值不同时一台写入的对象另一台按同一个 disk 读不到，此前 `config check` 的指纹与 gossip 摘要都发现不了。见 [集群一致键](docs/CONFIGURATION.md#集群一致键)。
