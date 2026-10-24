@@ -76,7 +76,7 @@ impl Plugin for TemplatesPlugin {
         ctx.provide(templates)?;
         if let Some(dir) = &self.error_pages {
             let pages = Arc::new(ErrorPages::new(dir, ctx.require_state::<Templates>()?));
-            ctx.http_transform(HttpStage::ApplicationHooks, move |graphs| {
+            ctx.http_transform(HttpStage::ErrorPages, move |graphs| {
                 let layer = from_fn(move |request: Request, next: Next| {
                     ErrorPages::layer(pages.clone(), request, next)
                 });

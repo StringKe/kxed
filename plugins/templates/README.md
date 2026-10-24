@@ -58,7 +58,7 @@ let plugin = TemplatesPlugin::new().with_env(|env| {
 <p>出错时请把编号 {{ request_id }} 发给我们。</p>
 ```
 
-替换在 `ApplicationHooks` stage 进行，覆盖 handler 与 extractor 返回的错误、方法不符的 405 与没有匹配路由的 404；经过它的错误响应（换成页面的与原样返回的）都追加 `Vary: Accept`，缓存按 `Accept` 分开存两种表示。SecurityPlugin、认证与授权中间件在更外层拒绝的响应不经过它，仍是 JSON；框架准入层直接给出的响应也不经过它：handler panic 的 500、handler 超时的 504、请求体超时或超限的 408 与 413、过载与停机的 503，以及维护模式的 503。`router.fallback(handler)` 自己返回 HTML 页面时同样原样发出。
+替换在最外层的 `HttpStage::ErrorPages` 进行（同一进程只有一个提供者），覆盖 handler 与 extractor 返回的错误、方法不符的 405、没有匹配路由的 404，以及 SecurityPlugin、认证与授权中间件拒绝的 401、403、429 等；经过它的错误响应（换成页面的与原样返回的）都追加 `Vary: Accept`，缓存按 `Accept` 分开存两种表示。框架准入层直接给出的响应也不经过它：handler panic 的 500、handler 超时的 504、请求体超时或超限的 408 与 413、过载与停机的 503，以及维护模式的 503。`router.fallback(handler)` 自己返回 HTML 页面时同样原样发出。
 
 ## 表单校验失败后重渲染
 

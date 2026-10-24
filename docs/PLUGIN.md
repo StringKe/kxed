@@ -327,13 +327,14 @@ stage 决定顺序，与注册代码的书写位置无关：
 
 | stage | 用途 | 同一进程内可注册次数 |
 |---|---|---|
+| `HttpStage::ErrorPages` | 套在 Security 外侧，改写下层返回的错误响应（如 `TemplatesPlugin::with_error_pages`） | 1 |
 | `HttpStage::Security` | header、CORS、body limit、timeout、rate limit | 1 |
 | `HttpStage::Session` | session store | 1 |
 | `HttpStage::Authentication` | 认证并写入 `Identity` | 1 |
 | `HttpStage::Authorization` | 授权 | 1 |
 | `HttpStage::ApplicationHooks` | 业务路由与业务 middleware | 每个 plugin 各 1 次 |
 
-前四个是 singleton stage：两个 plugin 抢同一个 stage 返回 `PluginError::DuplicateHttpStage { stage, first, second }`。同一个 plugin 对 `ApplicationHooks` 注册两次返回 `PluginError::DuplicateHttpRegistration { plugin, stage }`。pipeline 已被 seal 之后再注册返回 `PluginError::HttpPipelineSealed { plugin }`。
+前五个是 singleton stage：两个 plugin 抢同一个 stage 返回 `PluginError::DuplicateHttpStage { stage, first, second }`。同一个 plugin 对 `ApplicationHooks` 注册两次返回 `PluginError::DuplicateHttpRegistration { plugin, stage }`。pipeline 已被 seal 之后再注册返回 `PluginError::HttpPipelineSealed { plugin }`。
 
 多个 plugin 的 `ApplicationHooks` 按依赖 rank 叠放：被依赖的 plugin 后应用，它的 `layer_all` 在外层。`layer_all` 只包裹应用时 graph 里已有的路由，所以一个 plugin 的业务 middleware 要覆盖另一个 plugin `merge_main` 加入的路由时，路由所在的 plugin 必须对 middleware 所在的 plugin 声明 `require` 或 `after`。两者没有依赖边时相对顺序不作保证，覆盖结果也不作保证。
 

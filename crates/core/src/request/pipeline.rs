@@ -10,6 +10,8 @@ use tower::{Layer, Service};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum HttpStage {
+    /// 套在 `Security` 外侧，让 Security、认证与授权在外层返回的 4xx 也能被改写成错误页。
+    ErrorPages,
     Security,
     Session,
     Authentication,

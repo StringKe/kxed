@@ -182,10 +182,10 @@ Fabric 不在默认集合内。`FabricKernel` 在任何 plugin hook 之前 boot�
 `kxed-core` 内部的 HTTP pipeline registry 让 plugin 经 `PluginRun::http_transform` 在 start/ready 阶段提交一次性 Router transform。stage 顺序固定为：
 
 ```text
-Security -> Session -> Authentication -> Authorization -> ApplicationHooks
+ErrorPages -> Security -> Session -> Authentication -> Authorization -> ApplicationHooks
 ```
 
-前四个 stage 是 singleton，第二个 provider 直接形成启动错误。`ApplicationHooks` 允许多个 plugin，但同一 plugin 只能注册一次。registration 保存 graph rank，seal 时按 stage 与 rank 排序，逆序应用 transform，随后构建主 HTTP Router 和可选独立 WebSocket Router。逆序让前面的 stage 和被依赖的 plugin 成为外层；axum 的 layer 只包裹已存在的路由，因此 ApplicationHooks 之间的 middleware 覆盖只由依赖边保证，没有依赖边时不作保证。Transport ready 后 registry 永久 sealed；request 热路径只经过生成的 Axum/Tower graph，不查 plugin registry，不取得 pipeline mutex。
+前五个 stage 是 singleton，第二个 provider 直接形成启动错误。`ApplicationHooks` 允许多个 plugin，但同一 plugin 只能注册一次。registration 保存 graph rank，seal 时按 stage 与 rank 排序，逆序应用 transform，随后构建主 HTTP Router 和可选独立 WebSocket Router。逆序让前面的 stage 和被依赖的 plugin 成为外层；axum 的 layer 只包裹已存在的路由，因此 ApplicationHooks 之间的 middleware 覆盖只由依赖边保证，没有依赖边时不作保证。Transport ready 后 registry 永久 sealed；request 热路径只经过生成的 Axum/Tower graph，不查 plugin registry，不取得 pipeline mutex。
 
 框架最外层 request guard 分配短期 request id，创建 `RequestContext`，并在 response、error 或 cancellation 时释放连接计数。这一层是手写的 tower `Layer` 与 `Service`，不用 `axum::middleware::from_fn`：准入、guard 与 context 在 `call` 内同步完成，下游 `call` 与每次 poll 都在请求操作者作用域和 panic 边界内执行，handler future 取消时也在该作用域内析构；每个请求只为下游 future 装箱一次，不再克隆并装箱下游 service。
 
