@@ -168,11 +168,20 @@ impl SessionBackend for RedisSessionStore {
     /// 比对 owner 再删要原子执行；先按 SHA-1 发 `EVALSHA`，`NOSCRIPT`（重启、`SCRIPT FLUSH`、Cluster 另一节点）说明脚本没执行，
     /// 改发一次 `EVAL` 并让服务端缓存。两者都按第 3 个参数（键名）选 Cluster 槽位。
     async fn release_lease(&self, session: SessionKey, owner: u128) -> session_store::Result<()> {
+        self.release_by(RELEASE_SHA1, session, owner).await
+    }
+}
+
+impl RedisSessionStore {
+    /// 用例把 `sha1` 换成服务端没缓存过的值来走 `NOSCRIPT` 回退，不必清空共享实例上的全局脚本缓存。
+    pub(crate) async fn release_by(
+        &self,
+        sha1: &str,
+        session: SessionKey,
+        owner: u128,
+    ) -> session_store::Result<()> {
         let (key, owner) = (lease_key(session), owner_text(owner));
-        match self
-            .release_script("EVALSHA", RELEASE_SHA1, &key, &owner)
-            .await
-        {
+        match self.release_script("EVALSHA", sha1, &key, &owner).await {
             Err(error) if error.details().starts_with("NOSCRIPT") => {
                 self.release_script("EVAL", RELEASE, &key, &owner).await
             }
@@ -181,9 +190,7 @@ impl SessionBackend for RedisSessionStore {
         .map(|_| ())
         .map_err(backend_error)
     }
-}
 
-impl RedisSessionStore {
     async fn release_script(
         &self,
         command: &'static str,

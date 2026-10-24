@@ -283,21 +283,26 @@ async fn script(pool: &RedisPool, args: Vec<&str>) -> Value {
     pool.custom(command("SCRIPT"), args).await.unwrap()
 }
 
-/// 服务端执行过的 `EVALSHA` 次数；同库并发用例只会让它更大。
-async fn evalsha_calls(pool: &RedisPool) -> u64 {
+/// 服务端执行过的 `command`（小写，如 `evalsha`）次数；同库并发用例只会让它更大。
+async fn calls(pool: &RedisPool, command_name: &str) -> u64 {
     let info: String = pool
         .custom(command("INFO"), vec!["commandstats"])
         .await
         .unwrap();
+    let prefix = format!("cmdstat_{command_name}:calls=");
     info.lines()
-        .find_map(|line| line.strip_prefix("cmdstat_evalsha:calls="))
+        .find_map(|line| line.strip_prefix(prefix.as_str()))
         .map_or(0, |rest| rest.split(',').next().unwrap().parse().unwrap())
 }
 
-/// 写死的 SHA-1 与服务端一致，释放按 `EVALSHA` 执行；`SCRIPT FLUSH` 之后释放回退 `EVAL`，租约键确实删掉，脚本重新进入缓存。
+/// 没有脚本的 SHA-1 恰为全零，`EVALSHA` 必得 `NOSCRIPT`。
+const UNCACHED_SHA1: &str = "0000000000000000000000000000000000000000";
+
+/// 写死的 SHA-1 与服务端一致，释放按 `EVALSHA` 执行；服务端没缓存这个 SHA-1 时释放回退 `EVAL`，租约键确实删掉。
+/// 不用 `SCRIPT FLUSH` 制造 `NOSCRIPT`：它清空的是整个实例的脚本缓存，同实例上的其他用户会收到 `NOSCRIPT`。
 #[tokio::test]
 #[ignore = "requires KXED_TEST_SESSION_REDIS_URL pointing to a dedicated Redis or Valkey"]
-async fn redis_release_lease_runs_by_sha1_and_falls_back_after_a_flush() {
+async fn redis_release_lease_runs_by_sha1_and_falls_back_on_noscript() {
     use crate::redis::{RELEASE, RELEASE_SHA1};
     use crate::SessionBackend;
     use kxed_core::testing::UNTESTED_LEASE;
@@ -316,18 +321,21 @@ async fn redis_release_lease_runs_by_sha1_and_falls_back_after_a_flush() {
     let key = SessionKey::of(&Id::default());
 
     assert!(store.try_lease(key, 1, UNTESTED_LEASE).await.unwrap());
-    let before = evalsha_calls(&pool).await;
+    let before = calls(&pool, "evalsha").await;
     store.release_lease(key, 1).await.unwrap();
-    assert!(evalsha_calls(&pool).await > before, "release ran EVALSHA");
+    assert!(
+        calls(&pool, "evalsha").await > before,
+        "release ran EVALSHA"
+    );
     assert!(store.try_lease(key, 2, UNTESTED_LEASE).await.unwrap());
 
-    script(&pool, vec!["FLUSH"]).await;
-    store.release_lease(key, 2).await.unwrap();
-    let cached = script(&pool, vec!["EXISTS", RELEASE_SHA1]).await;
-    assert_eq!(
-        cached.into_array(),
-        [Value::Integer(1)],
-        "the EVAL fallback cached the script again"
+    let uncached = script(&pool, vec!["EXISTS", UNCACHED_SHA1]).await;
+    assert_eq!(uncached.into_array(), [Value::Integer(0)]);
+    let before = calls(&pool, "eval").await;
+    store.release_by(UNCACHED_SHA1, key, 2).await.unwrap();
+    assert!(
+        calls(&pool, "eval").await > before,
+        "NOSCRIPT fell back to EVAL"
     );
     assert!(store.try_lease(key, 3, UNTESTED_LEASE).await.unwrap());
     store.release_lease(key, 3).await.unwrap();

@@ -236,12 +236,13 @@ mod redis {
         running.shutdown().await.unwrap();
     }
 
-    /// 写死的 SHA-1 与服务端算出的一致；脚本缓存清空后第一次走 `EVAL` 回退，之后服务端又能按 SHA-1 执行。
+    /// 写死的 SHA-1 与服务端算出的一致；服务端没缓存的 SHA-1 回 `NOSCRIPT` 时走 `EVAL` 回退，脚本照样执行。
+    /// 不用 `SCRIPT FLUSH` 制造 `NOSCRIPT`：它清空整个实例的脚本缓存，同实例上的其他用户会收到 `NOSCRIPT`。
     #[tokio::test]
     #[ignore = "requires KXED_TEST_CACHE_REDIS_URL pointing to a dedicated Redis or Valkey"]
-    async fn scripts_run_by_sha1_and_reload_after_a_flush() {
-        use crate::redis::script::{REMOVE_IF_EQUAL, UNLOCK};
-        use kxed_plugin_redis::fred::prelude::{ClientLike, LuaInterface};
+    async fn scripts_run_by_sha1_and_fall_back_on_noscript() {
+        use crate::redis::script::{Script, REMOVE_IF_EQUAL, UNLOCK};
+        use kxed_plugin_redis::fred::prelude::{ClientLike, KeysInterface, LuaInterface};
         let url = std::env::var("KXED_TEST_CACHE_REDIS_URL")
             .expect("set KXED_TEST_CACHE_REDIS_URL to a dedicated Redis or Valkey");
         let mut running = PluginHarness::new()
@@ -262,20 +263,29 @@ mod redis {
             assert_eq!(sha1, script.sha1);
         }
         let cache = running.require_state::<crate::Cache>().unwrap();
-        let _: String = pool
-            .custom(kxed_plugin_redis::fred::cmd!("SCRIPT"), vec!["FLUSH"])
-            .await
-            .unwrap();
         let lock = cache.try_lock("job", kxed_core::testing::UNTESTED_LEASE);
         assert!(lock.await.unwrap().expect("free").release().await.unwrap());
-        let cached: Vec<i64> = pool
+        let uncached = Script {
+            lua: UNLOCK.lua,
+            sha1: "0000000000000000000000000000000000000000",
+        };
+        let exists: Vec<i64> = pool
             .custom(
                 kxed_plugin_redis::fred::cmd!("SCRIPT"),
-                vec!["EXISTS", UNLOCK.sha1],
+                vec!["EXISTS", uncached.sha1],
             )
             .await
             .unwrap();
-        assert_eq!(cached, [1], "the EVAL fallback cached the script again");
+        assert_eq!(exists, [0]);
+        let key = format!("lib-scripts-{}:noscript", std::process::id());
+        let _: () = pool.set(&key, "token", None, None, false).await.unwrap();
+        let deleted = uncached.delete_if_equal(&pool, key.clone(), "token").await;
+        assert!(
+            deleted.unwrap(),
+            "NOSCRIPT fell back to EVAL and deleted the key"
+        );
+        let left: Option<String> = pool.get(&key).await.unwrap();
+        assert_eq!(left, None);
         running.shutdown().await.unwrap();
     }
 }
