@@ -149,7 +149,7 @@ kxed 门禁顺序、依赖 advisory 成立条件和证据词汇
 
 部署变化使用 `deploy-verify` skill；性能或 Fabric 变化使用 `bench-gate` skill。
 
-本地测试服务由仓库根 `compose.yaml` 提供，启动命令与轮次表见 `CONTRIBUTING.md` 的「本地测试服务」。真实库轮次的统一入口是 `cargo xtask services rounds`（`--sql <pg|mysql|tidb>`、`--kv <redis|valkey>`、`--s3 rustfs`、`--only <round>`、`--affected <rev>`、`--list`），它为每一轮自己生成测试变量，轮次以 `tools/xtask/src/services/rounds.rs`、命令以同目录 `commands.rs`、触发路径以 `affected.rs` 为准。收口时用 `--affected <上一份收口记录的代码身份> --list` 选出受影响的轮次；收口记录的「未运行」表逐轮列出全部轮次，受影响而没跑的记 UNKNOWN，不受影响的记 SKIP，各写理由。手工调试单个用例时才用 `cargo xtask services env` 生成变量，只在子 shell 里 `eval`，不与 gate 共用 shell。
+本地测试服务由仓库根 `compose.yaml` 提供，启动命令与轮次表见 `CONTRIBUTING.md` 的「本地测试服务」。真实库轮次的统一入口是 `cargo xtask services rounds`（`--sql <pg|mysql|tidb>`、`--kv <redis|valkey>`、`--s3 rustfs`、`--only <round>`、`--affected <rev>`、`--list`），它为每一轮自己生成测试变量，轮次以 `tools/xtask/src/services/rounds/mod.rs`、命令以 `tools/xtask/src/services/commands.rs`、触发路径以同目录 `affected.rs` 为准。收口时用 `--affected <上一份收口记录的代码身份> --list` 选出受影响的轮次；收口记录的「未运行」表逐轮列出全部轮次，受影响而没跑的记 UNKNOWN，不受影响的记 SKIP，各写理由。手工调试单个用例时才用 `cargo xtask services env` 生成变量，只在子 shell 里 `eval`，不与 gate 共用 shell。
 
 Task 持久化变化还要分别使用专用 PostgreSQL、MySQL 和 TiDB 测试库：运行 `cargo xtask services rounds --sql pg --only task-sql`、`--sql mysql --only task-sql` 与 `--sql tidb --only task-sql`，冻结用例另跑 `--only task-sql-pause`，服务器时钟跳变另跑 `--only task-sql-clock`（faketime 库镜像），连接回池黑洞另跑 `--only task-sql-blackhole`（netfilter 镜像）；这三轮在 pg、mysql 与 tidb 上运行，镜像先用 `docker compose --profile tools build netfilter valkey-faketime redis-faketime postgres-faketime mysql-faketime tidb-faketime` 构建。
 
