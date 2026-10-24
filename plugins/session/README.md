@@ -135,7 +135,7 @@ async fn signup_page(session: Session) -> Result<String, AppErr> {
 | handler 用同一个 session cookie 再发 HTTP 请求给本应用（子请求）且目标路由也挂了 `session_block` | 子请求是另一个请求，要等外层请求释放租约，外层又在等子请求返回：子请求等满它的 `wait` 后 429 `session_busy`。这类调用改为直接调用函数，或让目标路由不挂 `session_block` |
 | `lease_duration` 为 0 或任一时长超过 1 小时 | `session_block` panic；写在 `App::routes` 闭包里时成为启动错误 |
 
-等待按 10ms 起、倍增到 200ms 的间隔轮询，不占连接。三个内置后端都支持租约：`MemorySessionStore` 存在进程内（memory 后端本来就只在单进程内共享 session）；`RedisSessionStore` 用键 `kxed:session_lease:<SessionKey>`，`SET NX PX` 只发一次，释放用比对 owner 再删除的 `EVAL`，这些键不在 `session stat` 的 `kxed:session:*` 扫描范围内；`SqlSessionStore` 用 `kxed_session_leases` 表（`id`、`owner`、`expires_unix_ms`），按应用时钟判定到期，过期行随 create 前的清理分批删除。自定义 `SessionBackend` 要支持时实现 `supports_lease`（返回 `true`）、`try_lease(key, owner, lease_duration)` 与 `release_lease(key, owner)`：`try_lease` 只在没有未到期租约时占用并返回 `true`，`release_lease` 只删 `owner` 自己的租约。
+等待按 10ms 起、倍增到 200ms 的间隔轮询，不占连接。三个内置后端都支持租约：`MemorySessionStore` 存在进程内（memory 后端本来就只在单进程内共享 session）；`RedisSessionStore` 用键 `kxed:session_lease:<SessionKey>`，`SET NX PX` 只发一次，释放用比对 owner 再删除的 Lua 脚本，先按 SHA-1 发 `EVALSHA`，服务端没有缓存这段脚本（重启、`SCRIPT FLUSH`、Cluster 里另一个节点）回 `NOSCRIPT` 时改发一次 `EVAL`，这些键不在 `session stat` 的 `kxed:session:*` 扫描范围内；`SqlSessionStore` 用 `kxed_session_leases` 表（`id`、`owner`、`expires_unix_ms`），按应用时钟判定到期，过期行随 create 前的清理分批删除。自定义 `SessionBackend` 要支持时实现 `supports_lease`（返回 `true`）、`try_lease(key, owner, lease_duration)` 与 `release_lease(key, owner)`：`try_lease` 只在没有未到期租约时占用并返回 `true`，`release_lease` 只删 `owner` 自己的租约。
 
 ```rust
 use kxed_core::AppErr;

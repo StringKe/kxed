@@ -10,7 +10,8 @@ use axum::routing::get;
 use axum::Router;
 use http_body_util::BodyExt;
 use kxed_core::testing::PluginHarness;
-use kxed_plugin_redis::fred::prelude::{Expiration, KeysInterface};
+use kxed_plugin_redis::fred::prelude::{ClientLike, Expiration, KeysInterface, Value};
+use kxed_plugin_redis::fred::types::{ClusterHash, CustomCommand};
 use kxed_plugin_redis::{RedisPlugin, RedisPool};
 use serde_json::json;
 use std::sync::{Arc, OnceLock};
@@ -271,5 +272,64 @@ async fn redis_store_session_block_lease_contract() {
     let pool = running.state::<RedisPool>().unwrap();
     let store = crate::RedisSessionStore::new(pool.as_ref().clone());
     super::lease::lease_contract(&store).await;
+    running.shutdown().await.unwrap();
+}
+
+fn command(name: &'static str) -> CustomCommand {
+    CustomCommand::new_static(name, ClusterHash::Random, false)
+}
+
+async fn script(pool: &RedisPool, args: Vec<&str>) -> Value {
+    pool.custom(command("SCRIPT"), args).await.unwrap()
+}
+
+/// 服务端执行过的 `EVALSHA` 次数；同库并发用例只会让它更大。
+async fn evalsha_calls(pool: &RedisPool) -> u64 {
+    let info: String = pool
+        .custom(command("INFO"), vec!["commandstats"])
+        .await
+        .unwrap();
+    info.lines()
+        .find_map(|line| line.strip_prefix("cmdstat_evalsha:calls="))
+        .map_or(0, |rest| rest.split(',').next().unwrap().parse().unwrap())
+}
+
+/// 写死的 SHA-1 与服务端一致，释放按 `EVALSHA` 执行；`SCRIPT FLUSH` 之后释放回退 `EVAL`，租约键确实删掉，脚本重新进入缓存。
+#[tokio::test]
+#[ignore = "requires KXED_TEST_SESSION_REDIS_URL pointing to a dedicated Redis or Valkey"]
+async fn redis_release_lease_runs_by_sha1_and_falls_back_after_a_flush() {
+    use crate::redis::{RELEASE, RELEASE_SHA1};
+    use crate::SessionBackend;
+    use kxed_core::testing::UNTESTED_LEASE;
+    let url = std::env::var("KXED_TEST_SESSION_REDIS_URL")
+        .expect("set KXED_TEST_SESSION_REDIS_URL to a dedicated Redis or Valkey");
+    let mut running = PluginHarness::new()
+        .config_override("redis.url", url)
+        .plugin(RedisPlugin::new())
+        .boot()
+        .await
+        .unwrap();
+    let pool = running.state::<RedisPool>().unwrap();
+    let store = crate::RedisSessionStore::new(pool.as_ref().clone());
+    let loaded = script(&pool, vec!["LOAD", RELEASE]).await;
+    assert_eq!(loaded.as_str().as_deref(), Some(RELEASE_SHA1));
+    let key = SessionKey::of(&Id::default());
+
+    assert!(store.try_lease(key, 1, UNTESTED_LEASE).await.unwrap());
+    let before = evalsha_calls(&pool).await;
+    store.release_lease(key, 1).await.unwrap();
+    assert!(evalsha_calls(&pool).await > before, "release ran EVALSHA");
+    assert!(store.try_lease(key, 2, UNTESTED_LEASE).await.unwrap());
+
+    script(&pool, vec!["FLUSH"]).await;
+    store.release_lease(key, 2).await.unwrap();
+    let cached = script(&pool, vec!["EXISTS", RELEASE_SHA1]).await;
+    assert_eq!(
+        cached.into_array(),
+        [Value::Integer(1)],
+        "the EVAL fallback cached the script again"
+    );
+    assert!(store.try_lease(key, 3, UNTESTED_LEASE).await.unwrap());
+    store.release_lease(key, 3).await.unwrap();
     running.shutdown().await.unwrap();
 }

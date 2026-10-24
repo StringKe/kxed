@@ -13,7 +13,9 @@ const SCAN_PATTERN: &str = "kxed:session:*";
 const SCAN_PAGE: u32 = 1_000;
 /// 不落在 `SCAN_PATTERN` 里，`session stat` 不把租约数成 session。
 const LEASE_PREFIX: &str = "kxed:session_lease:";
-const RELEASE: &str = r#"if redis.call("GET", KEYS[1]) == ARGV[1] then return redis.call("DEL", KEYS[1]) end return 0"#;
+pub(crate) const RELEASE: &str = r#"if redis.call("GET", KEYS[1]) == ARGV[1] then return redis.call("DEL", KEYS[1]) end return 0"#;
+/// `RELEASE` 的 SHA-1，由 Redis 用例按 `SCRIPT LOAD` 的返回值核对。
+pub(crate) const RELEASE_SHA1: &str = "bb69021340f0876bd55888dfc77dd19b7caf5a78";
 
 /// 经官方 Redis pool 保存 session record。读取用 `GETRANGE` 最多取 `max_bytes + 1` 字节，
 /// 超限记录不会整条进入进程内存；record 按 `EXAT` 到期，不按容量淘汰。
@@ -163,20 +165,40 @@ impl SessionBackend for RedisSessionStore {
         Ok(reply.is_some())
     }
 
-    /// 比对 owner 再删要原子执行，用 `EVAL`；按第 3 个参数（键名）选 Cluster 槽位。
+    /// 比对 owner 再删要原子执行；先按 SHA-1 发 `EVALSHA`，`NOSCRIPT`（重启、`SCRIPT FLUSH`、Cluster 另一节点）说明脚本没执行，
+    /// 改发一次 `EVAL` 并让服务端缓存。两者都按第 3 个参数（键名）选 Cluster 槽位。
     async fn release_lease(&self, session: SessionKey, owner: u128) -> session_store::Result<()> {
-        let eval = CustomCommand::new_static("EVAL", ClusterHash::Offset(2), false);
-        let args = vec![
-            RELEASE.to_owned(),
-            "1".to_owned(),
-            lease_key(session),
-            owner_text(owner),
-        ];
-        self.pool
-            .custom::<i64, _>(eval, args)
+        let (key, owner) = (lease_key(session), owner_text(owner));
+        match self
+            .release_script("EVALSHA", RELEASE_SHA1, &key, &owner)
             .await
-            .map(|_| ())
-            .map_err(backend_error)
+        {
+            Err(error) if error.details().starts_with("NOSCRIPT") => {
+                self.release_script("EVAL", RELEASE, &key, &owner).await
+            }
+            sent => sent,
+        }
+        .map(|_| ())
+        .map_err(backend_error)
+    }
+}
+
+impl RedisSessionStore {
+    async fn release_script(
+        &self,
+        command: &'static str,
+        script: &str,
+        key: &str,
+        owner: &str,
+    ) -> Result<i64, kxed_plugin_redis::fred::error::Error> {
+        let command = CustomCommand::new_static(command, ClusterHash::Offset(2), false);
+        let args = vec![
+            script.to_owned(),
+            "1".to_owned(),
+            key.to_owned(),
+            owner.to_owned(),
+        ];
+        self.pool.custom::<i64, _>(command, args).await
     }
 }
 
