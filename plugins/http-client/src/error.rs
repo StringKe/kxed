@@ -39,9 +39,13 @@ pub enum HttpClientError {
     /// 2xx 回包超过 [`MAX_RESPONSE_BYTES`](crate::MAX_RESPONSE_BYTES)；其余状态的回包截到上限，按状态码分类。
     #[error("outbound request {target} returned more than {limit} bytes")]
     TooLarge { target: String, limit: usize },
-    /// 回包不是期望的 JSON 结构。
-    #[error("outbound request {target} returned an unexpected body: {reason}")]
-    Decode { target: String, reason: String },
+    /// 回包不是期望的 JSON 结构；`status` 是该回包的状态码，只有 2xx 表示对方已经执行，其余状态按同一状态的 [`HttpClientError::Status`] 分类。
+    #[error("outbound request {target} returned an unexpected {status} body: {reason}")]
+    Decode {
+        target: String,
+        status: StatusCode,
+        reason: String,
+    },
     /// `HttpFake` 没有路由匹配这次请求，且没有 `allow_stray`。
     #[error("outbound request {target} matches no HttpFake route; call allow_stray() to send it")]
     Stray { target: String },
@@ -164,11 +168,11 @@ impl CallFailure for HttpClientError {
             Self::Status { response, .. } => {
                 status_class(response.status()).unwrap_or(FailureClass::Settled)
             }
+            Self::Decode { status, .. } => status_class(*status).unwrap_or(FailureClass::Settled),
             Self::InvalidRequest { .. }
             | Self::PrivateTarget { .. }
             | Self::PrivateUpstream { .. }
             | Self::TooLarge { .. }
-            | Self::Decode { .. }
             | Self::Stray { .. } => FailureClass::Settled,
         }
     }
@@ -176,7 +180,8 @@ impl CallFailure for HttpClientError {
     /// 2xx 回包过大或解不开时对方已经执行完；4xx 是对方拒绝，按没有执行处理。
     fn may_have_executed(&self) -> bool {
         match self {
-            Self::TooLarge { .. } | Self::Decode { .. } => true,
+            Self::TooLarge { .. } => true,
+            Self::Decode { status, .. } if status.is_success() => true,
             _ => self.class() == FailureClass::Indeterminate,
         }
     }

@@ -1,6 +1,7 @@
 mod classification;
 mod config;
 mod deadline;
+mod decode;
 mod fake;
 mod in_flight;
 mod lifecycle;

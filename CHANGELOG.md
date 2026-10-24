@@ -6,6 +6,7 @@
 
 ### 破坏性变化
 
+- `HttpClientError::Decode` 增加 `status` 字段：非 2xx 回包被 `json()` 解析失败时，分类与 `may_have_executed()` 按该状态码走（4xx 不再记为对方已执行），只有 2xx 解不开才算已执行。见 [http-client-decode-status](docs/UPGRADING.md#http-client-decode-status)。
 - Fly 通知中心的 `PanelNotification` 的 `title`、`body` 改为 `Text`，站内信正文可写 `title_key`、`body_key` 两个目录 key，Drawer 按读者的页面语言翻译；自己实现 `PanelNotificationSource` 的构造处包一层 `Text::plain`。fly-tenant 的欢迎站内信因此在中文界面显示中文。见 [fly-panel-notification-text](docs/UPGRADING.md#fly-panel-notification-text)。
 - `kxed_fabric::AckError` 新增变体 `PeerBusy`：`tell_acked` 收到对端回的 Busy 拒收时返回它，本机出站额度、队列已满或对端标记不接纳仍返回 `Busy`；`PeerBusy` 属于 `is_backpressure`。Presence 停机的最终 Empty 快照只凭 `PeerBusy` 判定对端活着，对端冻结或断电而 session 未断时到期放弃并返回 `Ok`，不再报错。对 `AckError` 做穷尽 `match` 的代码补上 `PeerBusy` 分支。见 [fabric-ack-peer-busy](docs/UPGRADING.md#fabric-ack-peer-busy)。
 - Fly 的 JSON 两步登录、自助注册与模拟登录不再要求 `SeaOrmAccountService`，改经契约工作：`AccountService` 新增缺省返回 `Denied` 的 `register(account, source)`，`AccountAdmin` 新增必填的 `find_security_stamp(user)`；`FlyTwoFactor::service()` 返回 `&SharedAccountService`，`with_registration` 不再让启动失败。自己实现 `AccountAdmin` 的 service 要补上新方法。见 [fly-account-service-contract](docs/UPGRADING.md#fly-account-service-contract)。

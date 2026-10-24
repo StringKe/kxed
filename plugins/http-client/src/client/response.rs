@@ -123,10 +123,12 @@ impl HttpResponse {
     }
 
     /// 按 JSON 解析回包；结构不符返回 [`HttpClientError::Decode`]，转成 `AppErr` 是 502。
+    /// 错误带回包状态码：非 2xx 回包解不开时按该状态分类，4xx 不算对方已执行。
     /// 原因只记错误类别与行列：serde_json 的原文会带上游字段值，可能是令牌或个人信息。
     pub fn json<T: DeserializeOwned>(&self) -> Result<T, HttpClientError> {
         serde_json::from_slice(&self.body).map_err(|error| HttpClientError::Decode {
             target: self.target.clone(),
+            status: self.status,
             reason: format!(
                 "{:?} error at line {} column {}",
                 error.classify(),

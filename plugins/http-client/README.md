@@ -110,6 +110,7 @@ async fn preview(ctx: AppCtx, url: &str) -> Result<String, AppErr> {
 | 对方回其余 4xx（含 401、403、404），或 `receive_*` 收到没有跟随的 3xx | `Status` | `Settled` | 502 | `http_client_rejected` |
 | 2xx 回包超过上限 | `TooLarge` | `Settled`，已执行 | 502 | `http_client_response_too_large` |
 | 2xx 回包不是期望的 JSON | `Decode` | `Settled`，已执行 | 502 | `http_client_invalid_response` |
+| 非 2xx 回包被 `json()` 解析失败 | `Decode`（带该回包的状态码） | 按同一状态的 `Status` 分类：4xx `Settled` 且未执行，5xx 同 `Status` | 同对应的 `Status` | `http_client_invalid_response` |
 | URL、header 或请求体不合法 | `InvalidRequest` | `Settled` | 500 | `http_client_invalid_request` |
 | 经 `only_public_targets()` 发出、目标不是公网地址 | `PrivateTarget` | `Settled`，未发出 | 422 | `http_client_private_target_denied` |
 | 只由 `http_client.only_public_targets` 过滤、目标不是公网地址 | `PrivateUpstream` | `Settled`，未发出 | 500 | `http_client_private_upstream_denied` |
