@@ -126,7 +126,7 @@ impl TaskPlugin {
         }
     }
 
-    /// 只看构造参数与 Task 声明，build 与预检共用。
+    /// 只看构造参数与 Task 声明，build 与预检共用；启动在 build 前重跑预检，声明层面的 warn 只在预检里写。
     fn check_settings(&self) -> kxed_core::plugin::PluginResult {
         if self.durable() {
             self.settings.validate_durable()
@@ -148,7 +148,6 @@ impl TaskPlugin {
                 .refuse_without_storage()
                 .map_err(|error| error.to_string())?;
         }
-        tasks.warn_retention(self.durable());
         tasks
             .check_queues(&self.settings)
             .map_err(|error| error.to_string().into())
@@ -170,6 +169,9 @@ impl kxed_core::plugin::Plugin for TaskPlugin {
         probe: &kxed_core::plugin::ProcessLocalProbe,
     ) -> kxed_core::plugin::PluginResult {
         self.check_settings()?;
+        crate::validate_registry()
+            .map_err(|error| error.to_string())?
+            .warn_retention(self.durable());
         check_encryption(|| probe.config::<kxed_core::crypto::AppConfig>())
     }
 
