@@ -30,7 +30,7 @@ use outage::Fault;
 use std::path::Path;
 use std::process::Command;
 use std::time::Duration;
-use suspension::Suspended;
+use suspension::{settle, Suspended};
 
 /// N=3 要等放置面收敛后 `/readyz` 才返回 200。
 const STARTUP: Duration = Duration::from_secs(90);
@@ -147,30 +147,26 @@ pub fn evidence(names: &[String]) -> Result<Evidence> {
     let commit_unknown_runs = selected
         .iter()
         .any(|cell| cell.tasks_on_sql && cell.sql == Kind::Postgres);
+    // 每一步与每个格子都跑完再汇总：一处休眠不跳过其余步骤，真实失败不被休眠的 UNKNOWN 盖住。
     let backend = |cell: &Cell| -> Result<Tally> {
-        let counted = run_counts(&binary, cell, netfilter.as_deref(), &placement)?;
+        let mut steps = vec![run_counts(&binary, cell, netfilter.as_deref(), &placement)];
         if let (true, Some(fly_binary)) = (cell.fly, &fly_binary) {
-            run_fly(fly_binary, cell, netfilter.as_deref(), &placement)?;
+            steps.push(run_fly(fly_binary, cell, netfilter.as_deref(), &placement));
         }
         if let (true, Some(binary)) = (cell.dashboard, &dashboard_binary) {
-            combos(cell, netfilter.as_deref(), |count, fault| {
+            steps.push(combos(cell, netfilter.as_deref(), |count, fault| {
                 dashboard::run(binary, cell.sql, count, fault, &placement)
                     .map(|()| Tally::default())
-            })?;
+            }));
         }
-        Ok(counted)
+        settle(steps)
     };
-    let mut tally = Tally::default();
-    for cell in selected {
-        let counted = match backend(cell) {
-            Err(error) if error.downcast_ref::<Suspended>().is_some() => {
-                return Ok(Evidence::Unknown(format!("{error:#}")));
-            }
-            counted => counted?,
-        };
-        tally.landed += counted.landed;
-        tally.replaced += counted.replaced;
-    }
+    let tally = match settle(selected.into_iter().map(backend).collect()) {
+        Err(error) if error.downcast_ref::<Suspended>().is_some() => {
+            return Ok(Evidence::Unknown(format!("{error:#}")));
+        }
+        tally => tally?,
+    };
     println!("C4 {tally}");
     Ok(match (netfilter, tally.landed + tally.replaced) {
         (None, _) => Evidence::Unknown(format!("blackhole needs {NETFILTER_IMAGE}")),
@@ -233,23 +229,5 @@ fn combos(
             })
             .collect()
     });
-    let (counted, failed): (Vec<_>, Vec<_>) = results.into_iter().partition(Result::is_ok);
-    // 真实失败优先于主机休眠造成的 UNKNOWN 报出。
-    let (suspended, real): (Vec<_>, Vec<_>) = failed
-        .into_iter()
-        .filter_map(Result::err)
-        .partition(|error| error.downcast_ref::<Suspended>().is_some());
-    let mut errors = real.into_iter().chain(suspended);
-    let Some(first) = errors.next() else {
-        let mut total = Tally::default();
-        for tally in counted.into_iter().flatten() {
-            total.landed += tally.landed;
-            total.replaced += tally.replaced;
-        }
-        return Ok(total);
-    };
-    for other in errors {
-        eprintln!("{other:?}");
-    }
-    Err(first)
+    settle(results)
 }

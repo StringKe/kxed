@@ -1,5 +1,6 @@
 //! 主机休眠时本机单调时钟停走，墙钟与容器里数据源的时钟照走：期限判据与存储时钟都不再可信，失败的组合记 UNKNOWN 而不是 FAIL。
 
+use crate::support::idempotent::Tally;
 use anyhow::Result;
 use std::fmt;
 use std::time::{Duration, Instant, SystemTime};
@@ -39,6 +40,31 @@ fn judge<T>(result: Result<T>, slept: Duration) -> Result<T> {
     }
 }
 
+/// 汇总已经全部跑完的组合或格子：真实失败优先于休眠造成的 UNKNOWN 报出，其余失败写到 stderr，全部通过时累加计数。
+pub fn settle(results: Vec<Result<Tally>>) -> Result<Tally> {
+    let mut total = Tally::default();
+    let (mut real, mut suspended) = (Vec::new(), Vec::new());
+    for result in results {
+        match result {
+            Ok(tally) => {
+                total.landed += tally.landed;
+                total.replaced += tally.replaced;
+            }
+            Err(error) if error.downcast_ref::<Suspended>().is_some() => suspended.push(error),
+            Err(error) => real.push(error),
+        }
+    }
+    real.append(&mut suspended);
+    let mut errors = real.into_iter();
+    let Some(first) = errors.next() else {
+        return Ok(total);
+    };
+    for other in errors {
+        eprintln!("{other:?}");
+    }
+    Err(first)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -62,5 +88,33 @@ mod tests {
         let error = judge::<()>(Err(anyhow!("submission 200")), SLEPT).unwrap_err();
         assert!(error.downcast_ref::<Suspended>().is_none());
         assert_eq!(judge(Ok(7), Duration::from_secs(600)).unwrap(), 7);
+    }
+
+    fn slept(cause: &str) -> Result<Tally> {
+        judge(Err(anyhow!(cause.to_owned())), Duration::from_secs(600))
+    }
+
+    fn counted(landed: usize, replaced: usize) -> Result<Tally> {
+        Ok(Tally { landed, replaced })
+    }
+
+    #[test]
+    fn a_real_failure_after_a_suspended_one_is_reported_first() {
+        let error = settle(vec![
+            slept("pg stop"),
+            counted(1, 0),
+            Err(anyhow!("mysql readiness 200")),
+        ])
+        .unwrap_err();
+        assert!(error.downcast_ref::<Suspended>().is_none());
+        assert_eq!(error.to_string(), "mysql readiness 200");
+    }
+
+    #[test]
+    fn only_suspended_failures_settle_as_suspended_and_passes_add_up() {
+        let error = settle(vec![counted(1, 0), slept("pg stop")]).unwrap_err();
+        assert!(error.downcast_ref::<Suspended>().is_some());
+        let total = settle(vec![counted(1, 2), counted(3, 0)]).unwrap();
+        assert_eq!((total.landed, total.replaced), (4, 2));
     }
 }
