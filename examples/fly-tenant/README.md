@@ -211,7 +211,7 @@ cargo xtask fly-cluster
 cargo xtask browser-regression
 ```
 
-第一条含 `tests/commands/` 的进程级命令用例，以及需要本机 Chrome 的 `src/tests/browser.rs`：没有 Chrome 时这条用例 panic 而不跳过，Chrome 不在默认位置时用 `KXED_BROWSER_CHROME` 指定，查找顺序见 [Livecell 的浏览器测试驱动](../../docs/LIVECELL.md#浏览器测试驱动)。第二条用多个真实进程覆盖登录、TOTP、CRUD、行级授权、跨节点转发与 WebSocket 重挂，以及 SIGSTOP、SIGKILL 下的幂等，判据见 [RELIABILITY 的 C3](../../docs/RELIABILITY.md#c3-fly-多租户后台)；子命令与输出见 [xtask README 的 fly-cluster](../../tools/xtask/README.md#fly-cluster)。第三条迁移、写种子并启动本示例，再用真实 Chrome 跑 `plugins/livecell/engine/e2e/` 下以 `fly-` 开头的用例与 `dashboard-loading.test.mjs`；订单设置页的保存与读回、超出范围的取值不保存、版本冲突提示、非运维的 403 与 1440、375 宽下的布局在 `fly-settings.test.mjs`。
+第一条含 `tests/commands/` 的进程级命令用例，以及需要本机 Chrome 的 `src/tests/browser.rs`：没有 Chrome 时这条用例 panic 而不跳过，Chrome 不在默认位置时用 `KXED_BROWSER_CHROME` 指定，查找顺序见 [Livecell 的浏览器测试驱动](../../docs/LIVECELL.md#浏览器测试驱动)。第二条用多个真实进程覆盖登录、TOTP、CRUD、行级授权、跨节点转发与 WebSocket 重挂，以及 SIGSTOP、SIGKILL 下的幂等，判据见 [RELIABILITY 的 C3](../../docs/RELIABILITY.md#c3-fly-多租户后台)；子命令与输出见 [xtask README 的 fly-cluster](../../tools/xtask/README.md#fly-cluster)。第三条迁移、写种子并启动本示例，再用真实 Chrome 跑 `plugins/livecell/engine/e2e/` 下以 `fly-` 开头的用例与 `dashboard-loading.test.mjs`；订单设置页的保存与读回、超出范围的取值不保存、版本冲突提示、非运维的 403 与 1440、375 宽下的布局在 `fly-settings.test.mjs`；模拟登录的确认、进入与退出落点，以及 1440、375 宽下模拟横幅与页面的间距和文字宽度在 `fly-impersonation.test.mjs`。
 
 ## 相关教程
 
