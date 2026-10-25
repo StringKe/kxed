@@ -68,18 +68,22 @@ fn rate_limits_two_processes_to_one_window_quota_in_total() {
         metered(&first) + metered(&second) >= RATE
     });
 
-    // 每个进程都执行过一条在全部 Metered 之后提交的 Remind，说明两边的 dispatcher 都已轮过剩余的 Metered。
-    let mut order = 0;
+    // 每个进程都执行过一条额度用完后提交的 Settle。它与 Metered 同在 default 队列，SQL 与 Redis 都在领到它的同一次领取里
+    // 按余量尝试过 Metered，限额失效时多出的 Metered 已在那次领取中被领走；只等已提交的都执行完再补交，在途不超过两条。
+    let mut submitted = 0;
     until(
-        "each process ran a Remind submitted after every Metered",
+        "each process ran a Settle submitted after the window quota was used up",
         || {
-            for service in [&first, &second] {
-                if service.reminded() == 0 {
-                    service.remind(order);
-                    order += 1;
+            let (one, two) = (first.settled(), second.settled());
+            if one + two == submitted {
+                for (service, settled) in [(&first, one), (&second, two)] {
+                    if settled == 0 {
+                        service.settle(submitted);
+                        submitted += 1;
+                    }
                 }
             }
-            first.reminded() > 0 && second.reminded() > 0
+            one > 0 && two > 0
         },
     );
     let (one, two) = (metered(&first), metered(&second));
