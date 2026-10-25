@@ -10,7 +10,7 @@ pub fn read_deadline_recheck(period: Duration) -> Duration {
     READ_DEADLINE_RECHECK.min(period / 10)
 }
 
-/// `period` 是 `deadline` 所代表的期限长度，期限到期后同一个读 future 再等 [`read_deadline_recheck`]：Linux 上被 stop 信号停住的进程
+/// `period` 是 `deadline` 所代表的期限长度，期限到期后同一个读 future 再等 [`READ_DEADLINE_RECHECK`] 与期限十分之一中较小的时长：Linux 上被 stop 信号停住的进程
 /// SIGCONT 后首次 `epoll_wait` 返回 EINTR，tokio driver 这一轮不派发就绪事件就处理过期计时器，冻结期间已进内核缓冲的数据会被误判为空闲。
 /// 进入时已过期只 poll 一次不复查，否则固定期限（TCP 首帧）会被每次读到的残帧无限顺延。
 pub async fn read_before_deadline<F: Future>(
