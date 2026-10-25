@@ -114,6 +114,35 @@ fn the_locale_cookie_round_trips_through_set_cookie_and_cookie_headers() {
     assert_eq!(cookie_locale(""), None);
 }
 
+/// fuzz `i18n_locale` 的回归样本：首位是数字的 4 字符 variant 曾放过任意字符，不查可协商集合就把 `Locale` 交给 `locale_set_cookie` 的调用方会写出额外的 cookie 属性。
+#[test]
+fn a_tag_with_characters_outside_bcp47_is_rejected() {
+    for tag in [
+        "zha-1;q=",
+        "zha-1;Q=",
+        "en-1;Do",
+        "en-1 x=",
+        "en-1\"<>",
+        "en-1é",
+        "zh_CN",
+        "en-US-abcd",
+        "en--US",
+        "en-",
+    ] {
+        assert!(
+            matches!(Locale::parse(tag), Err(I18nError::InvalidLocale(_))),
+            "{tag}"
+        );
+    }
+    let supported = [locale("en"), locale("zh-CN")];
+    let inputs = LocaleInputs {
+        cookie: Some("zha-1;q="),
+        viewer: Some("zh-CN"),
+        accept_language: None,
+    };
+    assert_eq!(negotiate(inputs, &supported, &supported[0]), supported[1]);
+}
+
 /// fuzz `i18n_locale` 的回归样本：这类标签的规范写法再解析会改变大小写，必须整体拒绝。
 #[test]
 fn a_tag_whose_canonical_form_is_not_stable_is_rejected() {
@@ -126,6 +155,9 @@ fn a_tag_whose_canonical_form_is_not_stable_is_rejected() {
         assert_eq!(Locale::parse(parsed.as_str()).unwrap(), parsed, "{tag}");
     }
     assert_eq!(locale(" EN-us ").as_str(), "en-US");
+    for tag in ["de-1996", "sl-IT-nedis", "ca-ES-valencia"] {
+        assert_eq!(locale(tag).as_str(), tag);
+    }
     let oversized = "a".repeat(MAX_LOCALE_BYTES + 1);
     assert!(matches!(
         Locale::parse(&oversized),

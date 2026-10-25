@@ -6,6 +6,7 @@
 
 ### 破坏性变化
 
+- `Locale::parse` 只接受 ASCII 字母数字与 `-` 组成、variant 符合 BCP 47 的标签：原来 `unic-langid` 放过 `zha-1;q=` 这类含 `;`、`=`、空格或引号的值，也接受 `_` 分隔。`kxed_locale` cookie、账户偏好与 `Accept-Language` 里的非法值落到下一个来源，最后是默认语言；`i18n.*` 里写 `zh_CN` 的配置与目录名改为 `zh-CN`。见 [locale-tag-characters](docs/UPGRADING.md#locale-tag-characters)。
 - 字段全部公开的 `pub struct *Config` 都改为 `#[non_exhaustive]`，其他 crate 不能再写结构体字面量：`SqlTaskStoreConfig`、`RedisTaskStoreConfig`、`StatefulAuthConfig`、`HttpClientConfig` 与 `S3Config` 改用 `Default` 加 `with_<字段>` 构造（`S3Config` 新增 `Default`），其余配置段类型从配置加载。见 [config-structs-non-exhaustive](docs/UPGRADING.md#config-structs-non-exhaustive)。
 - `HttpClientError::Decode` 增加 `status` 字段：非 2xx 回包被 `json()` 解析失败时，分类与 `may_have_executed()` 按该状态码走（4xx 不再记为对方已执行），只有 2xx 解不开才算已执行。见 [http-client-decode-status](docs/UPGRADING.md#http-client-decode-status)。
 - 转发到另一进程执行的 Task attempt（带 `.affinity(..)`，或显式内存模式 N>1 按负载转发）也能 `ctx.checkpoint`、`ctx.last_checkpoint` 与 `ctx.snooze_for`，不再返回 `Unsupported`：进度经新的 Fabric kind `KIND_TASK_PROGRESS`（24，原保留名 `KIND_TASK_CRON_OCCURRENCES`）送回持有 attempt 的进程写入，推迟随新应答 `RemoteExecuteReply::Snoozed` 带回。`RemoteExecuteRequest` 新增尾字段 `progress`，`TaskControlOperation` 新增 `Progress`，`TaskService` 新增 `accept_remote_execution_from`，`MAX_TASK_INPUT_BYTES` 减少 1 字节；Fabric `HELLO_VERSION` 由 16 升到 17，N>1 整批替换，没有存储迁移。见 [task-forwarded-checkpoint](docs/UPGRADING.md#task-forwarded-checkpoint)。

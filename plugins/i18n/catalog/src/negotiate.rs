@@ -1,3 +1,4 @@
+use crate::locale::language_id;
 use crate::{Locale, MAX_LOCALE_BYTES};
 use fluent_langneg::{negotiate_languages, NegotiationStrategy};
 use unic_langid::LanguageIdentifier;
@@ -20,7 +21,7 @@ pub fn negotiate(inputs: LocaleInputs<'_>, supported: &[Locale], default: &Local
         .into_iter()
         .flatten()
         .filter(|tag| tag.len() <= MAX_LOCALE_BYTES)
-        .filter_map(|tag| tag.trim().parse::<LanguageIdentifier>().ok());
+        .filter_map(language_id);
     for requested in explicit {
         if let Some(found) = best(&[requested], &available) {
             return found;
@@ -44,7 +45,7 @@ fn accepted(header: &str) -> Vec<LanguageIdentifier> {
         .split(',')
         .filter_map(|range| {
             let mut parts = range.split(';');
-            let tag = parts.next()?.trim().parse::<LanguageIdentifier>().ok()?;
+            let tag = language_id(parts.next()?)?;
             let weight = match parts.find_map(|part| {
                 let part = part.trim();
                 part.strip_prefix("q=").or_else(|| part.strip_prefix("Q="))

@@ -3,6 +3,7 @@
 `kxed-i18n` 是不依赖 kxed runtime 的文案目录与语言协商。普通 HTTP 的 [`kxed-plugin-i18n`](../README.md) 与 Livecell 的 `kxed-livecell` 都用这一份实现，`Locale`、`Catalog`、协商与回退规则在两边是同一个类型、同一套代码。
 
 - `Catalog` 用 [Fluent](https://projectfluent.org/)（FTL）书写文案，语法错误与重复定义在构建时失败。`CatalogBuilder::override_sources` 是唯一允许同名的入口：它加入的条目替换同一语言里已有的同名 key，Livecell 用它让应用文案覆盖组件库预装的内置文案。
+- `Locale::parse` 是语言标签的唯一入口：标签只由 ASCII 字母数字与 `-` 组成，不超过 `MAX_LOCALE_BYTES`（64 字节），子标签按 BCP 47 校验（variant 是 5 到 8 个字母数字，或数字开头的 4 个字符），结果是规范写法（`EN-us` -> `en-US`）。协商对 cookie、账户偏好与 `Accept-Language` 的每个标签用同一规则，不合法的值不参与协商。
 - `load_dir` 读取 `<dir>/<locale>/*.ftl` 目录树，子目录名是 BCP 47 语言标签。
 - `negotiate` 按显式 cookie、账户偏好、`Accept-Language` 的顺序协商，每个来源不在可协商集合里就落到下一个，最后是默认语言。`Accept-Language` 按 q 值从高到低尝试，同权重保持请求头里的顺序，`q=0` 的范围不用，超过 `MAX_ACCEPT_LANGUAGE_BYTES`（1024 字节）的请求头整条不用。
 - `I18n` 组合目录、默认语言与可协商集合，构造时用 `check_setup` 校验：默认语言必须在集合里，目录非空时集合里每种语言都要有目录，目录为空时集合只能有一种语言。`admit` 把集合外的语言换成默认语言。
