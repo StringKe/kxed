@@ -1,4 +1,5 @@
 use super::{builds, ADDED_INDEXES};
+use crate::storage::sql::control::CONTROL;
 use crate::storage::sql::driver::{Driver, Index};
 use crate::storage::TaskStoreError;
 use kxed_core::audit::{actor_id_type, timestamp_type, ActorIdKind, SqlDialect, AUDIT_COLUMNS};
@@ -156,10 +157,12 @@ async fn missing_columns(
         .chain(RECORD_COLUMNS)
         .chain([TRACE_COLUMN, EXCLUSIVE_COLUMN, "namespace"])
         .chain(RENAMED_COLUMNS.map(|(old, _)| old))
+        .chain([RENAMED_CONTROL_COLUMN.0])
         .collect();
+    let tables: Vec<&str> = AUDITED.into_iter().chain([CONTROL]).collect();
     let statement = Statement::from_string(
         database.get_database_backend(),
-        driver.columns(&AUDITED, &probed),
+        driver.columns(&tables, &probed),
     );
     let mut found = HashMap::new();
     for row in database
@@ -175,6 +178,10 @@ async fn missing_columns(
             (text("table_name")?, text("column_name")?),
             text("column_type")?,
         );
+    }
+    // 控制表在其余表补列与补索引之后才建或核对，旧列要在这里一并拦下，否则 MySQL 与 TiDB 上已隐式提交的 DDL 收不回。
+    if found.contains_key(&(CONTROL.to_owned(), RENAMED_CONTROL_COLUMN.0.to_owned())) {
+        return Err(renamed_column(CONTROL, RENAMED_CONTROL_COLUMN));
     }
     let dialect = driver.dialect().audit;
     let mut missing = Vec::new();

@@ -1217,6 +1217,7 @@
 - Fly 导入页（`{list}/import` 与它的结果页）的基础样式改经 Layout 的 head 链接，与 Panel 页一样跟随 `livecell.assets.local_dir` 覆盖与资产前缀；此前内联编译期的那一份，覆盖的 `tokens.css` 等主题文件在导入页不生效。见 [FLY 的导出与导入](docs/FLY.md#导出与导入)。
 - SDUI 表格的固定列偏移只累加数值宽度：行动作列用 `fixed_actions("max-content")`（Fly 的 Resource 列表与回收站都这样设）时，`fixed_end()` 列的偏移原来拼成无效的 `calc(0px + max-content)` 而失去固定，现在读 runtime 实测后写在滚动区上的 `--kxed-table-actions-width`，横向滚动时贴在行动作列左侧；固定列写 `auto` 这类关键字宽度时不再让后面固定列的偏移整条失效。见 [SDUI 的表格](docs/SDUI.md#表格)。
 - Fly 模拟登录的确认页在目标是自己时与提交一样回 403 结论页，此前确认页先给出 200 表单、提交才 403。见 [FLY 的模拟登录](docs/FLY.md#模拟登录)。
+- Task SQL：`kxed_task_control` 还是旧列 `until_unix_millis` 而 `kxed_task_records` 缺后加列时，`migrate` 在补列与补索引之前就返回 `SchemaMismatch`，不再先改 `kxed_task_records`（MySQL 与 TiDB 上 DDL 隐式提交）再拒绝。见 [Task 存储的审计列](capabilities/task/STORAGE.md#审计列)。
 - Fly 设置页拒绝非运维时的 403 原因与运维角色读不出时的 503 原因按页面语言显示（`settings-operators-only`、`settings-role-unavailable`），zh-CN 下不再显示写死的英文。
 - Fly 模拟登录的落点：确认页的「返回后台」在没有 `return_to` 时、退出模拟提交后以及不在模拟时打开退出确认页，都回到不带租户的后台首页，不再落到运维租户的 home（常是运维无权的业务页，如 fly-tenant 的 `/t/ops/orders`）；进入模拟后落在账户页，账户页页首同样显示模拟横幅与「退出模拟」。见 [FLY 的模拟登录](docs/FLY.md#模拟登录)。
 - Fly 模拟横幅与下方页面之间留出页体间距；SDUI `Alert` 在不超过 40rem 的视口里把动作换到正文下方，标题与正文整词换行，375 宽下横幅文字不再被按钮挤成窄条、英文不再从单词中间断开。见 [SDUI 的反馈](docs/SDUI.md#反馈)。

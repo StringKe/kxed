@@ -179,3 +179,45 @@ async fn a_table_with_a_column_from_before_its_rename_fails_closed_without_addin
     }
     isolated.close().await;
 }
+
+/// 控制表的旧列在补其余表的后加列之前拦下：MySQL 与 TiDB 的 ALTER 隐式提交，先补列再拒绝就收不回。
+#[tokio::test]
+async fn a_renamed_control_column_fails_closed_before_records_gain_a_missing_column() {
+    let errors = Errors::default();
+    let _subscriber = tracing::subscriber::set_default(errors.clone());
+    kxed_core::testing::pin_callsite_interest();
+    let isolated = Isolated::new().await;
+    let database = &isolated.database;
+    SqlTaskStore::migrate(database, ActorIdKind::BigInt)
+        .await
+        .unwrap();
+    for statement in [
+        format!("ALTER TABLE {RECORDS} DROP COLUMN unexplained"),
+        "ALTER TABLE kxed_task_control RENAME COLUMN until_unix_ms TO until_unix_millis".to_owned(),
+    ] {
+        database.execute_unprepared(&statement).await.unwrap();
+    }
+    errors.0.lock().unwrap().clear();
+
+    let error = SqlTaskStore::migrate(database, ActorIdKind::BigInt).await;
+    assert_eq!(error, Err(TaskStoreError::SchemaMismatch));
+    let logged = std::mem::take(&mut *errors.0.lock().unwrap());
+    assert_eq!(logged.len(), 1, "{logged:?}");
+    assert!(
+        logged[0].contains("kxed_task_control still has the column until_unix_millis"),
+        "{logged:?}"
+    );
+    let probe = format!("SELECT unexplained FROM {RECORDS}");
+    assert!(
+        database.execute_unprepared(&probe).await.is_err(),
+        "{probe}"
+    );
+
+    let restore = "ALTER TABLE kxed_task_control RENAME COLUMN until_unix_millis TO until_unix_ms";
+    database.execute_unprepared(restore).await.unwrap();
+    SqlTaskStore::migrate(database, ActorIdKind::BigInt)
+        .await
+        .unwrap();
+    database.execute_unprepared(&probe).await.unwrap();
+    isolated.close().await;
+}
