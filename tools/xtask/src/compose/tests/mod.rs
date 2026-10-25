@@ -1,6 +1,7 @@
+mod secret_env;
 mod split;
 
-use super::{validate_model, validate_uninterpolated_keys};
+use super::validate_model;
 use serde_json::{json, Value};
 use split::split_model;
 
@@ -238,30 +239,6 @@ fn accepts_every_process_bootstrap_variable_and_rejects_other_single_underscore_
         error.to_string().contains("unsupported configuration key"),
         "{error}"
     );
-}
-
-#[test]
-fn the_credentials_key_is_only_interpolated_from_the_runner_environment() {
-    for accepted in [
-        json!({"services": {"app": {"environment": ["KXED_CREDENTIALS_KEY=${KXED_CREDENTIALS_KEY:-}", "KXED_ENV=production"]}}}),
-        json!({"services": {"app": {"environment": ["KXED_CREDENTIALS_KEY="]}}}),
-        json!({"services": {"app": {"environment": ["KXED_CREDENTIALS_KEY"]}}}),
-        json!({"services": {"app": {"environment": {"KXED_CREDENTIALS_KEY": null}}}}),
-    ] {
-        validate_uninterpolated_keys("n1", &accepted).unwrap();
-    }
-    for literal in [
-        json!({"services": {"app": {"environment": ["KXED_CREDENTIALS_KEY=c2VjcmV0LWtleQ=="]}}}),
-        json!({"services": {"app": {"environment": ["KXED_CREDENTIALS_KEY=${A}literal${B}"]}}}),
-        json!({"services": {"app": {"environment": ["KXED_CREDENTIALS_KEY=${KXED_CREDENTIALS_KEY:-c2VjcmV0}"]}}}),
-        json!({"services": {"app": {"environment": {"KXED_CREDENTIALS_KEY": "q+8/Zm9v="}}}}),
-    ] {
-        let error = validate_uninterpolated_keys("n1", &literal).unwrap_err();
-        assert!(
-            error.to_string().contains("KXED_CREDENTIALS_KEY"),
-            "{error}"
-        );
-    }
 }
 
 #[test]

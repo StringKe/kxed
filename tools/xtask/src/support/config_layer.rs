@@ -11,6 +11,16 @@ pub fn shadows_config_base(target: &str) -> bool {
     ancestor || (inside_base && !inside_overlay)
 }
 
+/// 部署文件随仓库提交，这些密钥的取值只能由运行者环境或部署平台的 secret 在运行时注入。
+pub const RUNTIME_SECRETS: [&str; 4] = [
+    "KXED_CREDENTIALS_KEY",
+    "KXED__AUTH__JWT__SECRET",
+    "KXED__APP__KEY",
+    "KXED__SESSION__COOKIE__PROTECTION__KEY",
+];
+/// Fabric 共享密钥只经挂载的 `fabric.toml` 提供，部署文件的环境变量里不能出现。
+pub const MESH_SECRETS: [&str; 2] = ["KXED__FABRIC__PSK", "KXED__FABRIC__PSK_ACCEPT"];
+
 /// N>1 进程承认按进程分裂的实现面；取值与 `kxed_fabric::allowed_process_local` 相同，未知名字启动失败。
 pub const PROCESS_LOCAL_KEY: &str = "KXED__FABRIC__ALLOW_PROCESS_LOCAL";
 const PROCESS_LOCAL_SURFACES: [&str; 7] = [

@@ -4,7 +4,7 @@ mod tests;
 use crate::docs_check::env_names::BOOTSTRAP;
 use crate::kustomize::rollout::{effective_quorum, EXPECTED_KEY, QUORUM_KEY};
 use crate::support;
-use crate::support::config_layer::PROCESS_LOCAL_KEY;
+use crate::support::config_layer::{MESH_SECRETS, PROCESS_LOCAL_KEY, RUNTIME_SECRETS};
 use anyhow::{bail, Context, Result};
 use std::collections::BTreeMap;
 use std::fs;
@@ -155,12 +155,13 @@ fn validate(env: &Environment, preset: &Preset) -> Result<()> {
     Ok(())
 }
 
-/// PSK 与加密配置文件的密钥写进 `EnvironmentFile` 会同时落进仓库和 `/proc/<pid>/environ`；
-/// PSK 由运维写进挂载目录的 `environments/production/fabric.toml`，`KXED_CREDENTIALS_KEY` 由部署平台的 secret 注入。
+/// 密钥写进 `EnvironmentFile` 会同时落进仓库和 `/proc/<pid>/environ`；PSK 由运维写进挂载目录的
+/// `environments/production/fabric.toml`，其余密钥由部署平台的 secret 注入。
 /// 每个 preset 都把 ops endpoint 放到只监听 loopback 的运维端口，代理与 liveness 脚本只认这一个地址。
 fn validate_operations(env: &Environment, preset: &Preset) -> Result<()> {
-    absent(env, "KXED__FABRIC__PSK")?;
-    absent(env, "KXED_CREDENTIALS_KEY")?;
+    for key in MESH_SECRETS.iter().chain(&RUNTIME_SECRETS) {
+        absent(env, key)?;
+    }
     expect(env, "KXED_CONFIG_DIR", "/etc/kxed/config")?;
     expect(env, "KXED__SERVER__MANAGEMENT__BIND", "127.0.0.1:9090")?;
     validate_resources(env, preset)

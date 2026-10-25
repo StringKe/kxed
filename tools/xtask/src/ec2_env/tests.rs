@@ -149,6 +149,18 @@ fn rejects_a_literal_credentials_key_in_the_environment_file() {
 }
 
 #[test]
+fn rejects_every_deployment_secret_in_the_environment_file() {
+    use crate::support::config_layer::{MESH_SECRETS, RUNTIME_SECRETS};
+    for key in MESH_SECRETS.iter().chain(&RUNTIME_SECRETS) {
+        let error = background_check(&format!(
+            "KXED__FABRIC__PLACEMENT__EXPECTED_NODES=4\n{key}=c2VjcmV0LWtleQ\n"
+        ))
+        .unwrap_err();
+        assert!(error.to_string().contains(key), "{error}");
+    }
+}
+
+#[test]
 fn a_proxied_preset_must_rate_limit_by_the_forwarded_client_address() {
     let source = "KXED_ENV=production\n\
          KXED_CONFIG_DIR=/etc/kxed/config\n\

@@ -78,10 +78,13 @@ fn rejects_a_split_mesh_without_a_mounted_fabric_secret() {
 
 #[test]
 fn rejects_a_literal_psk_in_the_process_environment() {
-    let mut model = split_model();
-    model["services"]["public"]["environment"]["KXED__FABRIC__PSK"] = json!("shared");
-    let error = validate_model("split", &model, "application:test").unwrap_err();
-    assert!(error.to_string().contains("mounted secret"), "{error}");
+    for key in ["KXED__FABRIC__PSK", "KXED__FABRIC__PSK_ACCEPT"] {
+        let mut model = split_model();
+        model["services"]["public"]["environment"][key] = json!("shared");
+        let error = validate_model("split", &model, "application:test").unwrap_err();
+        assert!(error.to_string().contains("mounted secret"), "{error}");
+        assert!(error.to_string().contains(key), "{error}");
+    }
 }
 
 #[test]

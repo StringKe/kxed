@@ -1,5 +1,5 @@
 use super::{contract, text};
-use crate::support::config_layer::{process_local_surfaces, PROCESS_LOCAL_KEY};
+use crate::support::config_layer::{process_local_surfaces, MESH_SECRETS, PROCESS_LOCAL_KEY};
 use anyhow::Result;
 use serde_json::{Map, Value};
 
@@ -7,7 +7,6 @@ pub(super) const MANAGEMENT_BIND: &str = "0.0.0.0:9090";
 pub(super) const FABRIC_SECRET: &str = "/etc/kxed/environments/production/fabric.toml";
 
 const MANAGEMENT_KEY: &str = "KXED__SERVER__MANAGEMENT__BIND";
-const PSK_KEY: &str = "KXED__FABRIC__PSK";
 const PROBE: &str = "http://127.0.0.1:9090/readyz";
 
 /// 非回环 HTTP 绑定的进程不带 management 端口就拒绝启动，所以每个拓扑都把运维 endpoint
@@ -20,10 +19,12 @@ pub(super) fn validate(
     env: &Map<String, Value>,
     clustered: bool,
 ) -> Result<()> {
-    contract(
-        !env.contains_key(PSK_KEY),
-        format!("{topology}/{name} must read the Fabric PSK from a mounted secret, not {PSK_KEY}"),
-    )?;
+    for key in MESH_SECRETS {
+        contract(
+            !env.contains_key(key),
+            format!("{topology}/{name} must read the Fabric PSK from a mounted secret, not {key}"),
+        )?;
+    }
     contract(
         env.get(MANAGEMENT_KEY).and_then(Value::as_str) == Some(MANAGEMENT_BIND),
         format!("{topology}/{name} must bind the operations port to {MANAGEMENT_BIND}"),
