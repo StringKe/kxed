@@ -14219,7 +14219,7 @@ rg -n 'route_url\(' -g '*.rs'
 
 ## fly-account-service-contract
 
-引入提交：Unreleased
+引入提交：`931f3764`（2026-10-24）
 
 Fly 的 JSON 两步登录、自助注册与模拟登录原来都要求账户 service 是 `SeaOrmAccountService`：`ctx.fly_two_factor()` 与 `FlyAccounts::register` 遇到别的 service 是 500 `fly_account_service_mismatch`，`with_registration` 让预检与 start 报配置错误，模拟登录直接读 SeaORM 账户表。三处现在都只经契约：开户是新的 `AccountService::register(account, source)`，目标账户的安全戳是新的 `AccountAdmin::find_security_stamp(user)`。合同见 [FLY 的账户与会话](FLY.md#账户与会话)，没有配置与存储迁移。
 
@@ -14235,7 +14235,7 @@ rg -n 'impl AccountAdmin for|fly_two_factor\(\)\?\.service|fly_account_service_m
 
 ## axum-router-fallback
 
-引入提交：Unreleased
+引入提交：`8531b60c`（2026-10-24）
 
 `App::axum_router(router)` 只合入传入 axum Router 的路由，丢弃它自带的 fallback。此前 fallback 一起合入、接管应用全部未匹配的 HTTP 路径：经它挂入的 tonic `Routes::into_axum_router()` 让任意未知路径回 200 加 `grpc-status: 12`，现在回 404。`kxed::grpc::GrpcRoutes` 同样不带兜底。写法见 [HTTP 教程](guide/02-http.md)，没有配置与存储迁移。
 
@@ -14265,7 +14265,7 @@ rg -n 'axum_router\(|into_axum_router|\.fallback\(' -g '*.rs'
 
 ## fabric-ack-peer-busy
 
-引入提交：Unreleased
+引入提交：`20ebe0f5`（2026-10-24）
 
 `kxed_fabric::AckError` 新增变体 `PeerBusy`，只由对端回的 wire Busy reject 产生；本机拒发（对该 peer 的出站 credit、字节预算或发送队列已满，或 peer 标记不接纳该 kind）仍是 `Busy`。`PeerBusy` 属于 `is_backpressure`，多目标聚合时排在 `Busy` 前。Presence 停机的最终 Empty 快照只把 `PeerBusy` 当作对端活着的证据，本机 `Busy` 与 `Overloaded` 不再算：对端冻结或断电而 session 未断、到期既没应答也没宣告离开时放弃这个目标，drain 与 shutdown 返回 `Ok`，此前返回 `PresenceShutdownError::FinalSnapshot`。wire 格式不变，没有配置与存储迁移。
 
@@ -14280,7 +14280,7 @@ rg -n 'AckError::Busy' -g '*.rs'
 
 ## fly-panel-notification-text
 
-引入提交：Unreleased
+引入提交：`246b0827`（2026-10-24）
 
 Fly 通知中心的 `PanelNotification` 的 `title` 由 `String` 改为 `Text`，`body` 由 `Option<String>` 改为 `Option<Text>`（`kxed::plugins::livecell::Text`）：站内信写入时不知道读者的语言，`Text::msg(key)` 存目录 key，打开 Drawer 时按页面语言取文案（先应用目录，再 Fly 内置目录），`Text::plain(..)` 原样显示。facade 的站内信数据面同时认正文里的 `title_key` 与 `body_key`，值是目录 key，优先于同名的 `title`、`body`；只写 `title`、`body` 的站内信显示不变。规则见 [Fly 的通知中心](FLY.md#通知中心)。
 
@@ -14309,7 +14309,7 @@ PanelNotification { id, title: Text::plain(row.title), body: row.body.map(Text::
 
 ## http-client-decode-status
 
-引入提交：Unreleased
+引入提交：`83ec4bd2`（2026-10-24）
 
 匹配 `HttpClientError::Decode { target, reason }` 的代码改为 `Decode { target, reason, .. }`，需要状态码时读新增的 `status`。对非 2xx 回包调用 `HttpResponse::json()` 失败时，`class()` 与 `may_have_executed()` 与同状态的 `Status` 一致：4xx 为 `Settled` 且未执行，5xx 为 `Indeterminate` 且已执行，503、429、408 为 `NotExecuted`。2xx 回包的行为不变。
 
@@ -14319,7 +14319,7 @@ rg -n 'HttpClientError::Decode'
 
 ## task-forwarded-checkpoint
 
-引入提交：Unreleased
+引入提交：`2e457bed`（2026-10-24）
 
 转发到另一进程执行的 attempt（带 `.affinity(..)` 的 Task 落在另一进程，或显式内存模式 N>1 按负载转发）原来调 `ctx.checkpoint`、`ctx.last_checkpoint` 与 `ctx.snooze_for` 都返回 `TaskControlError::Unsupported`，现在与本机执行一样可用：进度经新的 Fabric kind `KIND_TASK_PROGRESS`（24，原保留的 `KIND_TASK_CRON_OCCURRENCES`）送回发帧进程写入，推迟随新应答 `RemoteExecuteReply::Snoozed(Duration)` 带回。远端执行请求末尾多了显式内存模式的进度字段，带租约的帧版本由 4 升到 5，Fabric `HELLO_VERSION` 由 16 升到 17。合同见 [SPEC 第 7.4 节](SPEC.md#74-deadlineretry-和幂等)。
 
@@ -14359,7 +14359,7 @@ router.register_ask(KIND_TASK_EXECUTE, owner, move |envelope| async move {
 
 ## security-body-limit-on-read
 
-引入提交：Unreleased
+引入提交：`02bd53a7`（2026-10-24）
 
 `SecurityPlugin` 的 `security.max_body_bytes` 不再按 `Content-Length` 预先拒绝，改为 handler 读请求体时按实际字节截断。原来声明长度超限的请求在进入 handler 之前就得到不带页面的 413，handler 不执行；现在这类请求照常到达 handler，handler 读 body 读到上限时才失败。handler 为超限给出的 413 保留（例如 Fly 导入结果页），给出其他状态时改写成 413 并带 `Connection: close`。分块传输与带 `Content-Length` 的请求体受同一上限约束。规则见 [Security plugin 的 HTTP graph](../plugins/security/README.md#http-graph)。
 
@@ -14393,7 +14393,7 @@ async fn touch(Path(id): Path<i64>, ctx: AppCtx, body: Bytes) -> AppResult<Statu
 
 ## fly-operators-labels
 
-引入提交：Unreleased
+引入提交：`a688df89`（2026-10-25）
 
 Fly 顶栏账户菜单头原来直接写 `ViewerProfile::roles` 里存下的角色名，中文界面上是 `admin`、`operator`。现在菜单头经新增的 `PanelAccess::role_label(role)` 取称呼并按页面语言解析，缺省实现返回 `None`，照旧写存下的名字；`FlyAccounts` 取 `TenantRole::label` 与新增的 `Operators::label(role, text)`。为此 `Operators`（facade 写 `kxed::plugins::livecell::fly::account::Operators`）新增公开字段 `labels: Vec<(String, Text)>`。
 
@@ -14408,7 +14408,7 @@ rg -n 'Operators \{|impl PanelAccess for' -g '*.rs'
 
 ## http-stage-error-pages
 
-引入提交：Unreleased
+引入提交：`61426639`（2026-10-24）
 
 `TemplatesPlugin::with_error_pages` 的 HTML 错误页原来在 `ApplicationHooks` stage 替换，SecurityPlugin、认证与授权中间件在更外层拒绝的响应不经过它，浏览器拿到的是 JSON。现在替换改在新增的最外层 `HttpStage::ErrorPages` 进行，pipeline 顺序为 `ErrorPages -> Security -> Session -> Authentication -> Authorization -> ApplicationHooks`；`Accept` 首选 `text/html` 的请求被拒绝的 401、403、429 等也渲染 `errors/<status>.html`，状态码与 `WWW-Authenticate` 等响应头保留。`ErrorPages` 与其余 stage 一样每进程只有一个提供者。规则见 [templates README 的错误页](../plugins/templates/README.md#错误页)。
 
@@ -14424,7 +14424,7 @@ rg -n 'HttpStage::' -g '*.rs'
 
 ## config-structs-non-exhaustive
 
-引入提交：Unreleased
+引入提交：`d5f72f24`（2026-10-25）
 
 字段全部公开的 `pub struct *Config` 都加上 `#[non_exhaustive]`，与已经带属性的 `SecurityConfig`、`DatabaseConfig` 一致：其他 crate 里的结构体字面量与 `..X::default()` 补齐写法不再编译，以后新增配置键也不再破坏应用代码。读写字段的代码不受影响。docs-check 拒绝新增不带属性的这类类型。
 
