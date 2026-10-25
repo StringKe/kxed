@@ -149,6 +149,8 @@ HTTP 阶段启动完整 `kxed::App`，通过同一条 keep-alive TCP connection 
 | O4b | SIGSTOP 一个进程后立即开始持续 6s 的 tell | phi removal ≤ 10000ms，SIGSTOP 之后的负载 `ok>0` |
 | O6 | 向剩余进程发 stop 并等待退出 | ≤ 2000ms，全部退出码为 0 |
 
+O1 从首个进程（seed）写出启动通告、其余 N-1 个进程开始启动时起算，到全部进程报告 `live=N`、`sessions=N-1` 为止，包含 N-1 个成员进程的启动、gossip 汇合与 mesh 建连，不包含 seed 进程自身的启动。seed 从 spawn 到通告的耗时另打 `O1_SEED_BOOT` 行，只作 `INFO`：macOS 首次 exec 刚写出的二进制要先过系统评估，本机实测这一段从 11-25ms 变成 550-860ms，verify-all 的 bench 阶段每次先重建再运行，算进 O1 会让它稳定超限而与汇合无关；成员进程复用已评估过的同一二进制，没有这段开销。seed 通告等待是防挂死的就绪守护，上限 5000ms，不是 PASS 条件。O1c 与 O4b 重新加入从 spawn 起算，此时二进制已运行过，启动只有十几毫秒。
+
 表中的时限是本机放置的值。docker 与 ssh 放置在首个进程的启动通告等待与 O1、O1c、O4b 重新加入、O6 的上限上各加 5000ms 启动余量（`benchmark/src/launch/mod.rs` 的 `ISOLATED_STARTUP_ALLOWANCE`），用于容器启动、ssh 建连与网络接入，O1、O1c 与 O6 的实际上限因此是 7000ms；O2 至 O5 与 O4b 的 phi 摘除时限不加余量。实际取值写在 `ORCH_CONFIG` 的 `startup_allowance_ms`。
 
 TCP EOF 后 session teardown 只作为 `INFO` 输出，不能替代 O4 的 membership death 证据。`received_delta` 必须来自本次命令前后的新差值，历史累计量不能通过 O2 或 O5。

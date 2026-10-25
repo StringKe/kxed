@@ -1415,6 +1415,7 @@
 
 ### 仓库
 
+- `kxed-fabric-orchestrator` 的 O1 从 seed 进程写出启动通告时起算，不再包含 seed 进程自身的启动：macOS 首次 exec 刚写出的二进制要先过系统评估，本机实测 seed 启动从 11-25ms 变成 550-860ms，verify-all 的 bench 阶段每次先重建再运行，O1 因此稳定多出约 600ms（2300-2700ms）而 FAIL，汇合本身仍是约 1650-1770ms。seed 启动耗时另打 `O1_SEED_BOOT` 行，seed 通告等待的守护上限从 1s 改为 5s（隔离放置另加启动余量），2000ms 上限不变。见 [BENCH 的多进程 Fabric 门禁](docs/BENCH.md#34-多进程-fabric-门禁)。
 - `.config/nextest.toml` 删除 default 与 `sql` 两个 profile 里的 `leak-timeout = "1s"` 放宽名单：Linux 上并发运行报过 LEAK 的两组用例各 20 轮没有 LEAK，LEAK 只出现在 macOS，来源与点名约定见 [KNOWN-ISSUES](docs/KNOWN-ISSUES.md#nextest-leak)。
 - `cargo xtask db-outage` 的 postgres 与 mysql 格子新增 Fly 仪表盘一步：fixture `tools/xtask/tests/fixtures/fly-dashboard` 的账户与 session 在 SQLite 里，首页 6 块卡片读具名连接 `reports`，卡片库停机、冻结与黑洞时新进入的首页照常出页，刷新回执的卡片都带 `data-state="error"` 并在整轮期限加余量内返回，判据见 [RELIABILITY 的 C4](docs/RELIABILITY.md#c4-数据源断连与恢复)。
 - `cargo xtask db-outage` 的 tidb 格子接入 notify 一步，与 postgres、mysql 格子同一判据，见 [RELIABILITY 的 C4](docs/RELIABILITY.md#c4-数据源断连与恢复)。
