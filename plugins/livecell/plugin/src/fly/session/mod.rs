@@ -32,6 +32,7 @@ pub(super) struct Installed {
     /// 账户页的语言协商与文案目录；没有注册 `LivecellPlugin` 时为 None。
     pub runtime: Option<Arc<crate::LivecellRuntime>>,
     /// 应用登记了 `Policy<AuthPrincipal>`：用户管理页据此才给「以此用户身份」，没登记时它的确认页只会是 500。
+    #[cfg(feature = "fly-seaorm")]
     pub impersonation: bool,
 }
 

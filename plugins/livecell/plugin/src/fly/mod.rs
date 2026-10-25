@@ -37,13 +37,16 @@ pub use seaorm::FlyPanels;
 pub use session::{FlyAccounts, FlyActor};
 pub use two_factor::FlyTwoFactor;
 
+#[cfg(feature = "fly-seaorm")]
 use kxed_core::access::PolicyRegistry;
 use kxed_core::command::RouteInfo;
 use kxed_core::plugin::{
     HttpStage, Plugin, PluginBuild, PluginDeclaration, PluginError, PluginResult, PluginRun,
     PluginStop, ProcessLocalProbe,
 };
-use kxed_plugin_auth::{AnonymousPaths, AuthCapability, AuthGuards, AuthPrincipal};
+#[cfg(feature = "fly-seaorm")]
+use kxed_plugin_auth::AuthPrincipal;
+use kxed_plugin_auth::{AnonymousPaths, AuthCapability, AuthGuards};
 use kxed_plugin_session::SessionCapability;
 use std::sync::Arc;
 
@@ -161,15 +164,15 @@ impl Plugin for FlyAccountPlugin {
         let csp = crate::hardening::csp_layer(&livecell)?;
         // runtime 在 LivecellPlugin 的 build 里装进 app state，全部 build 先于任何 start。
         let runtime = context.app_state().get::<crate::LivecellRuntime>();
-        let impersonation = context
-            .app_state()
-            .get::<PolicyRegistry>()
-            .is_some_and(|policies| policies.contains::<AuthPrincipal>());
         self.accounts.install(session::Installed {
             auth: sessions,
             config: config.clone(),
             runtime,
-            impersonation,
+            #[cfg(feature = "fly-seaorm")]
+            impersonation: context
+                .app_state()
+                .get::<PolicyRegistry>()
+                .is_some_and(|policies| policies.contains::<AuthPrincipal>()),
         })?;
         if let Err(error) = context.provide(self.accounts.as_ref().clone()) {
             self.accounts
