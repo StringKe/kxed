@@ -158,7 +158,10 @@ async fn admitted(
         _ => AuthPrincipal::new(id.to_string()),
     };
     let identity = ctx.require_identity_of(&guard).await?;
-    if !ctx.can_as(&identity, ACTION, &target).await? || viewer.impersonator().is_some() {
+    if !ctx.can_as(&identity, ACTION, &target).await?
+        || viewer.impersonator().is_some()
+        || identity.subject() == target.subject
+    {
         return Err(account_error_of(AccountError::Denied));
     }
     read?.ok_or_else(|| account_error_of(AccountError::NotFound))

@@ -216,6 +216,25 @@ async fn a_user_the_policy_refuses_gets_403_and_stays_themselves() {
     fixture.running.shutdown().await.unwrap();
 }
 
+/// 目标是自己时确认页与提交同一个 403 结论，不先给出确认页。
+#[tokio::test]
+async fn acting_as_yourself_is_refused_on_the_confirmation_page() {
+    let mut fixture = Fixture::boot().await;
+    let mut browser = fixture.signed_in("root").await;
+    let root = fixture.root.to_string();
+    let confirm = browser
+        .get(&format!("/account/impersonate?user={root}"))
+        .await;
+    assert_eq!(confirm.status, StatusCode::FORBIDDEN, "{}", confirm.html);
+    let profile = browser.get("/account/profile").await;
+    let fields = [("user", root.as_str())];
+    let refused = browser
+        .post("/account/impersonate", &profile.csrf(), &fields)
+        .await;
+    assert_eq!(refused.status, StatusCode::FORBIDDEN, "{}", refused.html);
+    fixture.running.shutdown().await.unwrap();
+}
+
 struct Roles;
 
 impl TenantRoles for Roles {
