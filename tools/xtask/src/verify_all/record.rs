@@ -1,17 +1,20 @@
-//! verify-all 的验收记录：每次运行写一份 `docs/verification/<日期>-<rev8>-verify-all.md`，附 perf-smoke 与 bench 明细，
-//! 并在 `docs/verification/README.md` 的「verify-all 运行」节表头之后插入一行；README 的其余部分不由代码改动。
+//! verify-all 的验收记录：运行中每个阶段结束后写到 `target/verify-all/`，全部阶段结束后写一份 `docs/verification/<日期>-<rev8>-<kind>.md`，
+//! 附 perf-smoke 与 bench 明细，并由 `index` 在索引里按运行范围选节登记；docs 树里因此不会出现 docs-check 拦下的半成品。
 
 use super::Phase;
 use crate::doctor;
 use crate::support::evidence::{StepRecord, Verdict};
-use anyhow::{bail, Context, Result};
+use anyhow::{Context, Result};
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-const DIRECTORY: &str = "docs/verification";
-/// 索引按记录种类分节，verify-all 只往自己那一节的表里登记。
-pub(super) const INDEX_SECTION: &str = "## verify-all 运行";
+pub(super) const DIRECTORY: &str = "docs/verification";
+const PROGRESS: &str = "target/verify-all";
+/// 记录里的 FAIL、UNKNOWN 等行必须链到 KNOWN-ISSUES 的行锚点；verify-all 的未通过项统一登记在这一行。
+pub(super) const KNOWN_ISSUE: &str = "../KNOWN-ISSUES.md#release-and-verify-all";
+/// 出现这些词的行由 docs-check 要求链到已知问题行。
+const OPEN_WORDS: &[&str] = &["FAIL", "UNKNOWN", "LEAK", "来源未定", "预算", "上限"];
 const TOOLS: &[(&str, &[&str])] = &[
     ("rustc", &["rustc", "--version"]),
     ("cargo", &["cargo", "--version"]),
@@ -55,20 +58,25 @@ pub(super) struct Run {
 }
 
 impl Run {
-    /// 局部运行的文件名带上阶段名，不覆盖同一 revision 的完整记录。
+    /// 局部运行的文件名带上阶段名，不覆盖同一 revision 的完整记录；多阶段的局部运行按跳过的阶段命名，
+    /// 文件名以 `-skipped.md` 结尾，不会被当成只跑 readme-consumer 的记录。
     pub(super) fn file_name(&self) -> String {
-        match self.partial() {
-            true => format!(
-                "{}-{}-verify-all-{}.md",
-                self.date,
-                self.short(),
-                names(&self.scope, "-")
-            ),
-            false => format!("{}-{}-verify-all.md", self.date, self.short()),
-        }
+        let kind = match self.scope.as_slice() {
+            _ if !self.partial() => "verify-all".to_owned(),
+            [only] => format!("verify-all-{}", only.name()),
+            _ => format!("verify-all-{}-skipped", names(&self.excluded(), "-")),
+        };
+        format!("{}-{}-{kind}.md", self.date, self.short())
     }
 
-    fn short(&self) -> &str {
+    fn excluded(&self) -> Vec<Phase> {
+        Phase::ALL
+            .into_iter()
+            .filter(|phase| !self.scope.contains(phase))
+            .collect()
+    }
+
+    pub(super) fn short(&self) -> &str {
         &self.revision[..self.revision.len().min(8)]
     }
 
@@ -80,7 +88,8 @@ impl Run {
         names(&self.scope, "、")
     }
 
-    /// 结论前缀：未完成与局部运行都写在 tally 之前，引用时不会被当成整体通过。
+    /// 结论前缀：未完成与局部运行都写在 tally 之前，引用时不会被当成整体通过；
+    /// 格子不以状态词开头，docs-check 按第二列数状态时不会把这一格算进去。
     fn summary(&self) -> String {
         let mut summary = String::new();
         if !self.pending.is_empty() {
@@ -90,15 +99,28 @@ impl Run {
                 names(&self.pending, "、")
             );
         }
-        if self.partial() {
-            let _ = write!(
-                summary,
-                "局部运行（只含 {}，其余阶段 SKIP，不是完整 verify-all）：",
-                self.scope_names()
-            );
+        match self.partial() {
+            true => {
+                let _ = write!(
+                    summary,
+                    "局部运行（只含 {}，其余阶段 SKIP，不是完整 verify-all）：",
+                    self.scope_names()
+                );
+            }
+            false => summary.push_str("完整运行："),
         }
         summary.push_str(&self.tally());
         summary
+    }
+
+    /// 索引「结果计数」列的写法，与 docs-check 按记录各表第二列数出的结果一致。
+    pub(super) fn counts(&self) -> String {
+        format!(
+            "PASS {}，FAIL {}，UNKNOWN {}",
+            self.count(Verdict::Pass),
+            self.count(Verdict::Fail),
+            self.count(Verdict::Unknown)
+        )
     }
 
     pub(super) fn count(&self, verdict: Verdict) -> usize {
@@ -162,7 +184,19 @@ pub(super) fn image_digests() -> Vec<(String, String)> {
         .collect()
 }
 
-pub(super) fn write(root: &Path, run: &Run) -> Result<PathBuf> {
+/// 运行中的记录：每个阶段结束后覆盖一次，中断时这份文件保留已完成阶段的结论。
+pub(super) fn write_progress(root: &Path, run: &Run) -> Result<PathBuf> {
+    let directory = root.join(PROGRESS);
+    std::fs::create_dir_all(&directory)
+        .with_context(|| format!("could not create {}", directory.display()))?;
+    let path = directory.join(run.file_name());
+    std::fs::write(&path, render(run))
+        .with_context(|| format!("could not write {}", path.display()))?;
+    Ok(path)
+}
+
+/// 全部阶段结束后写进 `docs/verification/` 并登记索引。
+pub(super) fn publish(root: &Path, run: &Run) -> Result<PathBuf> {
     let directory = root.join(DIRECTORY);
     let path = directory.join(run.file_name());
     std::fs::write(&path, render(run))
@@ -170,7 +204,7 @@ pub(super) fn write(root: &Path, run: &Run) -> Result<PathBuf> {
     let index = directory.join("README.md");
     let readme = std::fs::read_to_string(&index)
         .with_context(|| format!("could not read {}", index.display()))?;
-    std::fs::write(&index, insert_index(&readme, run)?)?;
+    std::fs::write(&index, super::index::insert(&readme, run)?)?;
     Ok(path)
 }
 
@@ -182,6 +216,17 @@ fn cell(text: &str) -> String {
     }
 }
 
+/// 行里出现 docs-check 要求登记的词时，在末格后附上已知问题行的链接。
+fn noted(texts: &[&str], last: String) -> String {
+    match texts
+        .iter()
+        .any(|text| OPEN_WORDS.iter().any(|word| text.contains(word)))
+    {
+        true => format!("{last} [已知问题]({KNOWN_ISSUE})"),
+        false => last,
+    }
+}
+
 pub(super) fn render(run: &Run) -> String {
     let mut out = format!("# {} 本机 {} verify-all\n\n", run.date, run.short());
     let identity = if run.dirty {
@@ -189,12 +234,14 @@ pub(super) fn render(run: &Run) -> String {
     } else {
         format!("`{}`", run.revision)
     };
+    let mut summary = run.summary();
+    if run.count(Verdict::Fail) + run.count(Verdict::Unknown) > 0 {
+        let _ = write!(summary, " [已知问题]({KNOWN_ISSUE})");
+    }
     let _ = write!(
         out,
-        "| 项 | 值 |\n| --- | --- |\n| 代码身份 | {identity} |\n| 命令 | `{}` |\n| 总耗时 | {:.0}s |\n| 结论 | {} |\n\n",
-        run.command,
-        run.seconds,
-        run.summary()
+        "| 项 | 值 |\n| --- | --- |\n| 代码身份 | {identity} |\n| 命令 | `{}` |\n| 总耗时 | {:.0}s |\n| 结论 | {summary} |\n\n",
+        run.command, run.seconds,
     );
     out.push_str("## 工具版本\n\n| 工具 | 版本 |\n| --- | --- |\n");
     for (name, version) in &run.tools {
@@ -204,24 +251,28 @@ pub(super) fn render(run: &Run) -> String {
     for (image, id) in &run.images {
         let _ = writeln!(out, "| `{image}` | `{id}` |");
     }
-    for (phase, records) in &run.results {
+    let (selected, excluded): (Vec<_>, Vec<_>) = run
+        .results
+        .iter()
+        .partition(|(phase, _)| run.scope.contains(phase));
+    for (phase, records) in selected {
         let _ = write!(
             out,
-            "\n## {}\n\n| 结论 | 步骤 | 耗时 | 说明 | 复现 |\n| --- | --- | --- | --- | --- |\n",
+            "\n## {}\n\n| 步骤 | 结论 | 耗时 | 说明 | 复现 |\n| --- | --- | --- | --- | --- |\n",
             phase.name()
         );
         for record in records {
+            let (name, detail) = (cell(&record.name), cell(&record.detail));
+            let verdict = record.verdict.label();
+            let detail = noted(&[&name, verdict, &detail], detail.clone());
             let _ = writeln!(
                 out,
-                "| {} | {} | {:.0}s | {} | `{}` |",
-                record.verdict.label(),
-                cell(&record.name),
-                record.seconds,
-                cell(&record.detail),
-                record.command
+                "| {name} | {verdict} | {:.0}s | {detail} | `{}` |",
+                record.seconds, record.command
             );
         }
     }
+    render_excluded(&mut out, &excluded);
     render_perf_smoke(&mut out, run.perf_smoke.as_ref());
     for (name, lines) in &run.bench {
         let _ = write!(out, "\n## bench 明细：{name}\n\n```text\n");
@@ -233,21 +284,47 @@ pub(super) fn render(run: &Run) -> String {
     out
 }
 
-/// 比值与预算逐项写出，跨 revision 能看趋势，失败时不必重跑就能定位是哪一项。
+/// 没选中的阶段不各开一节，记录的阶段标题因此只列实际运行的阶段，索引按它判断该登记在哪一节。
+fn render_excluded(out: &mut String, excluded: &[&(Phase, Vec<StepRecord>)]) {
+    if excluded.is_empty() {
+        return;
+    }
+    out.push_str("\n## 未选中的阶段\n\n| 阶段 | 结论 | 说明 | 复现 |\n| --- | --- | --- | --- |\n");
+    for (phase, records) in excluded {
+        for record in records {
+            let _ = writeln!(
+                out,
+                "| {} | {} | {} | `{}` |",
+                phase.name(),
+                record.verdict.label(),
+                cell(&record.detail),
+                record.command
+            );
+        }
+    }
+}
+
+/// 比值与预算逐项写出，跨 revision 能看趋势，失败时不必重跑就能定位是哪一项；
+/// 结论在第一列，索引的结果计数只数阶段步骤，不重复计入这些明细。
 fn render_perf_smoke(out: &mut String, report: Option<&crate::perf_smoke::Report>) {
     let Some(report) = report else {
         return;
     };
     out.push_str("\n## perf-smoke 明细\n\n| 结论 | 项 | 实测 | 上限 | 口径 |\n| --- | --- | ---: | ---: | --- |\n");
     for check in &report.checks {
-        let _ = writeln!(
-            out,
-            "| {} | {} | {} | {} | {} |",
-            check.verdict,
+        let texts = [
             cell(&check.name),
             cell(&check.measured),
             cell(&check.limit),
-            cell(&check.basis)
+            cell(&check.basis),
+        ];
+        let [name, measured, limit, basis] = &texts;
+        let all = [check.verdict, name, measured, limit, basis];
+        let basis = noted(&all, basis.clone());
+        let _ = writeln!(
+            out,
+            "| {} | {name} | {measured} | {limit} | {basis} |",
+            check.verdict
         );
     }
     if !report.failures.is_empty() {
@@ -256,56 +333,4 @@ fn render_perf_smoke(out: &mut String, report: Option<&crate::perf_smoke::Report
     for failure in &report.failures {
         let _ = writeln!(out, "- FAIL：{}", cell(failure));
     }
-}
-
-/// 只在「verify-all 运行」节的表头分隔行之后插入一行；同一份记录再次写入时原地更新那一行，不重复登记。
-pub(super) fn insert_index(readme: &str, run: &Run) -> Result<String> {
-    let file = run.file_name();
-    let failed: Vec<String> = run
-        .results
-        .iter()
-        .flat_map(|(phase, records)| records.iter().map(move |record| (phase, record)))
-        .filter(|(_, record)| matches!(record.verdict, Verdict::Fail | Verdict::Unknown))
-        .map(|(phase, record)| format!("{} {}", phase.name(), record.name))
-        .collect();
-    let lead = if run.partial() {
-        "verify-all "
-    } else {
-        "verify-all 完整运行："
-    };
-    let mut summary = format!("{lead}{}", run.summary());
-    if !failed.is_empty() {
-        let _ = write!(summary, "；未通过：{}", failed.join("、"));
-    }
-    let row = format!(
-        "| [{} 本机 {} verify-all]({file}) | `{}` | {} |",
-        run.date,
-        run.short(),
-        run.short(),
-        cell(&summary)
-    );
-    let mut lines: Vec<&str> = readme.lines().collect();
-    let link = format!("]({file})");
-    if let Some(existing) = lines.iter().position(|line| line.contains(&link)) {
-        lines[existing] = &row;
-    } else {
-        let Some(heading) = lines.iter().position(|line| *line == INDEX_SECTION) else {
-            bail!("docs/verification/README.md has no `{INDEX_SECTION}` section");
-        };
-        let Some(separator) = lines[heading + 1..]
-            .iter()
-            .take_while(|line| !line.starts_with('#'))
-            .position(|line| line.starts_with("| --- |"))
-        else {
-            bail!(
-                "the `{INDEX_SECTION}` section of docs/verification/README.md has no index table"
-            );
-        };
-        lines.insert(heading + separator + 2, &row);
-    }
-    let mut updated = lines.join("\n");
-    if readme.ends_with('\n') {
-        updated.push('\n');
-    }
-    Ok(updated)
 }

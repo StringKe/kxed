@@ -35,7 +35,7 @@ mod config_names;
 mod curl;
 mod diagnostics;
 mod doc_index;
-mod doc_names;
+pub(crate) mod doc_names;
 mod documents;
 mod enum_tables;
 #[cfg(test)]
@@ -44,7 +44,7 @@ pub(crate) mod env_names;
 mod excerpts;
 #[cfg(test)]
 mod excerpts_tests;
-mod fault_matrix;
+pub(crate) mod fault_matrix;
 #[cfg(test)]
 mod fault_matrix_tests;
 mod features;
@@ -149,14 +149,14 @@ mod upgrading_links;
 #[cfg(test)]
 mod upgrading_links_tests;
 mod upgrading_trace;
-mod verification_claims;
+pub(crate) mod verification_claims;
 #[cfg(test)]
 mod verification_claims_tests;
-mod verification_counts;
-mod verification_index;
+pub(crate) mod verification_counts;
+pub(crate) mod verification_index;
 #[cfg(test)]
 mod verification_index_tests;
-mod verification_unknowns;
+pub(crate) mod verification_unknowns;
 #[cfg(test)]
 mod verification_unknowns_tests;
 

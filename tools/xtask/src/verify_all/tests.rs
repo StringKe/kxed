@@ -1,4 +1,5 @@
-use super::record::{insert_index, render, Run};
+use super::index::insert;
+use super::record::{render, Run};
 use super::{initial_results, outcome, phases, require_clean, Options, Phase};
 use crate::services::{Kv, Sql, Target, S3};
 use crate::support::evidence::{StepRecord, Verdict};
@@ -213,7 +214,7 @@ fn the_record_lists_tools_images_and_every_step_with_its_replay_command() {
         "{record}"
     );
     assert!(
-        record.contains("| 结论 | PASS 1，FAIL 1，UNKNOWN 0，SKIP 1 |"),
+        record.contains("| 结论 | 完整运行：PASS 1，FAIL 1，UNKNOWN 0，SKIP 1 [已知问题](../KNOWN-ISSUES.md#release-and-verify-all) |"),
         "{record}"
     );
     assert!(record.contains("| rustc | rustc 1.98.1 |"), "{record}");
@@ -226,8 +227,11 @@ fn the_record_lists_tools_images_and_every_step_with_its_replay_command() {
         "{record}"
     );
     assert!(
-        record
-            .contains("| FAIL | test | 1s | exit \\| status 1 | `cargo xtask gate --only test` |"),
+        record.contains("| test | FAIL | 1s | exit \\| status 1 [已知问题](../KNOWN-ISSUES.md#release-and-verify-all) | `cargo xtask gate --only test` |"),
+        "{record}"
+    );
+    assert!(
+        record.contains("| fmt | PASS | 1s |  | `cargo xtask gate --only fmt` |"),
         "{record}"
     );
 }
@@ -258,7 +262,7 @@ fn the_record_lists_every_perf_smoke_ratio_and_the_bench_verdict_lines() {
     let rendered = render(&finished);
     assert!(rendered.contains("\n## perf-smoke 明细\n"), "{rendered}");
     assert!(
-        rendered.contains("| FAIL | S16 cpu_us_per_op | 75.09 | 75.00 | SURFACE_BUDGET median |\n"),
+        rendered.contains("| FAIL | S16 cpu_us_per_op | 75.09 | 75.00 | SURFACE_BUDGET median [已知问题](../KNOWN-ISSUES.md#release-and-verify-all) |\n"),
         "{rendered}"
     );
     assert!(
@@ -285,14 +289,31 @@ fn a_partial_run_is_named_and_concluded_as_partial_and_never_as_a_full_pass() {
     );
     let rendered = render(&partial);
     assert!(rendered.contains("| 结论 | 局部运行（只含 gate，其余阶段 SKIP，不是完整 verify-all）：PASS 1，FAIL 0，UNKNOWN 0，SKIP 8 |"), "{rendered}");
+    assert!(rendered.contains("\n## 未选中的阶段\n"), "{rendered}");
+    assert!(!rendered.contains("\n## release\n"), "{rendered}");
     outcome(&partial).unwrap();
-    let readme = "## verify-all 运行\n\n| 日期 | 代码身份 | 覆盖范围 |\n| --- | --- | --- |\n";
-    let row = insert_index(readme, &partial).unwrap();
-    assert!(row.contains("verify-all 局部运行（只含 gate"), "{row}");
-    assert!(!row.contains("完整运行"), "{row}");
+    let readme = "## verify-all 运行\n\n| 日期 | 代码身份 | 结果计数 |\n| --- | --- | --- |\n";
+    let row = insert(readme, &partial).unwrap();
+    assert!(
+        row.ends_with("| `01234567` | PASS 1，FAIL 0，UNKNOWN 0 |\n"),
+        "{row}"
+    );
     assert_eq!(
         run(Vec::new()).file_name(),
         "2026-10-06-01234567-verify-all.md"
+    );
+    partial.scope = Phase::ALL.to_vec();
+    partial.scope.retain(|phase| *phase != Phase::Reliability);
+    assert_eq!(
+        partial.file_name(),
+        "2026-10-06-01234567-verify-all-reliability-skipped.md"
+    );
+    partial
+        .scope
+        .retain(|phase| *phase != Phase::ReadmeConsumer);
+    assert_eq!(
+        partial.file_name(),
+        "2026-10-06-01234567-verify-all-reliability-readme-consumer-skipped.md"
     );
 }
 
@@ -303,21 +324,8 @@ fn an_interrupted_run_keeps_finished_phases_and_marks_the_rest_unknown_until_the
     let mut interrupted = run(results);
     interrupted.pending = Phase::ALL[1..].to_vec();
     let rendered = render(&interrupted);
-    assert!(rendered.contains("| 结论 | 未完成（release、bench、deploy、services-up、rounds、fuzz、reliability、readme-consumer 尚未结束，记为 UNKNOWN）；PASS 1，FAIL 0，UNKNOWN 8，SKIP 0 |"), "{rendered}");
-    assert!(rendered.contains("| PASS | fmt | 1s |"), "{rendered}");
-    assert!(rendered.contains("| UNKNOWN | rounds | 0s | not finished: the phase had not completed when this record was written | `cargo xtask verify-all --only rounds` |"), "{rendered}");
+    assert!(rendered.contains("| 结论 | 未完成（release、bench、deploy、services-up、rounds、fuzz、reliability、readme-consumer 尚未结束，记为 UNKNOWN）；完整运行：PASS 1，FAIL 0，UNKNOWN 8，SKIP 0 [已知问题](../KNOWN-ISSUES.md#release-and-verify-all) |"), "{rendered}");
+    assert!(rendered.contains("| fmt | PASS | 1s |"), "{rendered}");
+    assert!(rendered.contains("| rounds | UNKNOWN | 0s | not finished: the phase had not completed when this record was written [已知问题](../KNOWN-ISSUES.md#release-and-verify-all) | `cargo xtask verify-all --only rounds` |"), "{rendered}");
     assert!(outcome(&interrupted).is_err());
-    let readme = "## verify-all 运行\n\n| 日期 | 代码身份 | 覆盖范围 |\n| --- | --- | --- |\n| [old](old.md) | `x` | y |\n";
-    let first = insert_index(readme, &interrupted).unwrap();
-    assert!(first.contains("未完成（release"), "{first}");
-    let finished = run(Phase::ALL
-        .map(|phase| (phase, vec![record(phase.name(), Verdict::Pass)]))
-        .to_vec());
-    let updated = insert_index(&first, &finished).unwrap();
-    assert_eq!(updated.lines().count(), first.lines().count(), "{updated}");
-    assert!(
-        updated.contains("verify-all 完整运行：PASS 9，FAIL 0，UNKNOWN 0，SKIP 0 |"),
-        "{updated}"
-    );
-    assert!(!updated.contains("未完成"), "{updated}");
 }

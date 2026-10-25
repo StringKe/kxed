@@ -1,9 +1,10 @@
 //! 发布前与定时运行的收尾入口：gate、release、本机 bench、部署 smoke、测试服务、真实库轮次、fuzz、可靠性场景与 README consumer 依次各跑一遍，
-//! 不在首个失败处停止，结果按 revision 写进 `docs/verification/` 并登记到索引，每个阶段结束后即更新，
-//! 中断时已完成阶段的结论留在记录里；有 FAIL 或 UNKNOWN 时以非零退出。
+//! 不在首个失败处停止；运行中的记录在 `target/verify-all/`，每个阶段结束后即更新，中断时已完成阶段的结论留在那里，
+//! 全部阶段结束后按 revision 写进 `docs/verification/` 并登记到索引；有 FAIL 或 UNKNOWN 时以非零退出。
 
 mod bench;
 mod deploy;
+mod index;
 mod phases;
 mod record;
 #[cfg(test)]
@@ -171,8 +172,8 @@ pub fn run(args: Vec<String>) -> Result<()> {
         perf_smoke: None,
         bench: Vec::new(),
     };
-    let path = record::write(&root, &run)?;
-    println!("verify-all record: {}", path.display());
+    let progress = record::write_progress(&root, &run)?;
+    println!("verify-all record in progress: {}", progress.display());
     for (index, phase) in Phase::ALL.into_iter().enumerate() {
         if !run.pending.contains(&phase) {
             continue;
@@ -192,13 +193,14 @@ pub fn run(args: Vec<String>) -> Result<()> {
         run.pending.retain(|pending| *pending != phase);
         run.seconds = started.elapsed().as_secs_f64();
         run.images = record::image_digests();
-        record::write(&root, &run)?;
+        record::write_progress(&root, &run)?;
     }
+    let path = record::publish(&root, &run)?;
     println!("verify-all record: {}", path.display());
     outcome(&run)
 }
 
-/// 选中的阶段先记为 UNKNOWN 写进记录，中断时已完成阶段的结论保留，未结束的阶段不会被读成通过。
+/// 选中的阶段先记为 UNKNOWN 写进 `target/verify-all/` 的记录，中断时已完成阶段的结论保留，未结束的阶段不会被读成通过。
 fn initial_results(scope: &[Phase]) -> Vec<(Phase, Vec<StepRecord>)> {
     Phase::ALL
         .into_iter()

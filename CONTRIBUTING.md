@@ -44,7 +44,7 @@
 
 每类细节的主参考见 [细节归属](docs/README.md#细节归属)。README 保留用途、最短接入和导航；设计解释机制与选择理由；配置和 API 细节只在主参考文档维护（plugin 配置键的主参考是该 plugin README），别处写名字加链接。教程每篇先给能运行的完整工程，再写操作与预期结果，某次测试结果单独存入 `docs/verification/`。不得把工作日志、修订过程或未采用方案追加进产品文档。
 
-验收记录按被验证代码所在的提交命名：文件名写 `YYYY-MM-DD-<提交前 8 位>-<主题>.md`，主题用小写 kebab，记录里的「代码身份」写同一个提交。在未提交的工作区上运行的验证，等改动提交后、记录入库前，把文件名与代码身份改成包含这些改动的提交，并确认验证时的工作区与该提交的代码一致（验证之后又改过代码时，重跑受影响的项）；不写「基线加未提交改动」。`cargo xtask verify-all` 拒绝不干净的工作区，它写的记录天然符合，`--allow-dirty` 的运行在代码身份里写明。新记录登记到 [验收记录索引](docs/verification/README.md) 里同类记录的那一节，verify-all 由 xtask 自动登记到「verify-all 运行」一节。
+验收记录按被验证代码所在的提交命名：文件名写 `YYYY-MM-DD-<提交前 8 位>-<主题>.md`，主题用小写 kebab，记录里的「代码身份」写同一个提交。在未提交的工作区上运行的验证，等改动提交后、记录入库前，把文件名与代码身份改成包含这些改动的提交，并确认验证时的工作区与该提交的代码一致（验证之后又改过代码时，重跑受影响的项）；不写「基线加未提交改动」。`cargo xtask verify-all` 拒绝不干净的工作区，它写的记录天然符合，`--allow-dirty` 的运行在代码身份里写明。新记录登记到 [验收记录索引](docs/verification/README.md) 里同类记录的那一节，verify-all 全部阶段结束后由 xtask 按运行范围自动登记到对应一节。
 
 移动或拆分文档时同步目录入口、相对链接、标题锚点、PR 模板和 `.stdai/standards/` reference。带 stdagent marker 的文件只通过源生成。仓库只启用 `claude-code` 与 `codex`；改源后执行 `stdagent sync --strict`、`stdagent status` 和 `stdagent budget --rendered`。`stdagent` 由 mise 从 GitHub 仓库 [StringKe/std-agent](https://github.com/StringKe/std-agent) 的 release 安装：`mise use -g github:StringKe/std-agent`，只在修改 `.stdai/standards/` 时需要，不影响 gate。
 
@@ -467,7 +467,9 @@ cargo xtask verify-all
 | `--fuzz-seconds <n>` | 每个 fuzz target 的运行秒数 |
 | `--allow-dirty` | 工作区有未提交改动时仍运行，记录里注明工作区不干净；不给时直接拒绝，结论不会归到错误的 revision |
 
-开跑时先把记录写成 `docs/verification/<日期>-<短 revision>-verify-all.md` 并登记到索引，选中的阶段先记 `UNKNOWN`，每个阶段结束后用该阶段的结果更新记录与索引行，完整运行的索引行以「verify-all 完整运行：」开头；运行中断时，已完成阶段的结论留在记录里，结论栏写明哪些阶段未完成。每步一行 `PASS`、`FAIL`、`UNKNOWN` 或 `SKIP`，附工具版本与镜像 ID；有 FAIL 或 UNKNOWN 时以非零退出。用 `--only` 或 `--skip` 只跑部分阶段时是局部运行：记录文件名带上所跑阶段（如 `-verify-all-rounds.md`），不覆盖同一 revision 的完整记录，结论栏与索引行写明「局部运行」与所含阶段，退出时打印的也不是整体 PASS。同一时刻只能有一个 verify-all 运行，锁文件是 `target/verify-all.lock`。
+运行中的记录写在 `target/verify-all/`，开跑时选中的阶段先记 `UNKNOWN`，每个阶段结束后用该阶段的结果更新；运行中断时，开跑时打印的那份文件保留已完成阶段的结论，结论栏写明哪些阶段未完成，`docs/` 下不留半成品，gate 的 docs-check 不会扫到它。全部阶段结束后才写成 `docs/verification/<日期>-<短 revision>-verify-all.md` 并登记到索引。每步一行 `PASS`、`FAIL`、`UNKNOWN` 或 `SKIP`（步骤名在第一列、结论在第二列），附工具版本与镜像 ID；FAIL、UNKNOWN 等行与结论栏链到 [已知问题](docs/KNOWN-ISSUES.md#release-and-verify-all) 的 verify-all 一行；有 FAIL 或 UNKNOWN 时以非零退出。索引行只写 revision 与「结果计数」，计数按记录各表第二列数出，未通过的步骤留在记录里。
+
+用 `--only` 或 `--skip` 只跑部分阶段时是局部运行：`--only` 的记录文件名带上所跑阶段（如 `-verify-all-rounds.md`），多阶段的局部运行按跳过的阶段命名（如 `-verify-all-reliability-skipped.md`），都不覆盖同一 revision 的完整记录；结论栏写明「局部运行」与所含阶段，没选中的阶段并入「未选中的阶段」一表，退出时打印的也不是整体 PASS。含 gate 或 release 的运行登记在索引的「verify-all 运行」节，只跑 readme-consumer 的登记在「readme-consumer 局部运行」节，其余局部运行登记在「其他 verify-all 局部运行」节。同一时刻只能有一个 verify-all 运行，锁文件是 `target/verify-all.lock`。
 
 定时运行用本机调度器。Linux 的 crontab，每天凌晨 3 点：
 

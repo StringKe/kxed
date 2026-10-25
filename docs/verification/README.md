@@ -44,7 +44,7 @@
 
 ## 其他 verify-all 局部运行
 
-这些运行只含 deploy 或 rounds 阶段，不含 gate 与 release。
+这些局部运行不含 gate 与 release，也不是只跑 readme-consumer。
 
 | 日期 | 代码身份 | 结果计数 |
 | --- | --- | --- |
