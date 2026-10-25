@@ -471,6 +471,8 @@ cargo xtask verify-all
 
 用 `--only` 或 `--skip` 只跑部分阶段时是局部运行：`--only` 的记录文件名带上所跑阶段（如 `-verify-all-rounds.md`），多阶段的局部运行按跳过的阶段命名（如 `-verify-all-reliability-skipped.md`），都不覆盖同一 revision 的完整记录；结论栏写明「局部运行」与所含阶段，没选中的阶段并入「未选中的阶段」一表，退出时打印的也不是整体 PASS。含 gate 或 release 的运行登记在索引的「verify-all 运行」节，只跑 readme-consumer 的登记在「readme-consumer 局部运行」节，其余局部运行登记在「其他 verify-all 局部运行」节。同一时刻只能有一个 verify-all 运行，锁文件是 `target/verify-all.lock`。
 
+提交发布出的记录时，`docs/FAULT-MATRIX.md` 中首列点名了记录里已 PASS 的步骤（如 `browser-regression`、`task-sql`）、仍链着更早记录的格子，要在同一提交里改链到新记录，否则 docs-check 的「链最新 PASS 证据」规则失败。
+
 定时运行用本机调度器。Linux 的 crontab，每天凌晨 3 点：
 
 ```bash
