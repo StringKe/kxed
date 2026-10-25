@@ -6,3 +6,5 @@ settings-save-failed =The settings could not be saved. Try again.
 settings-invalid-integer = Enter a whole number
 settings-invalid-number = Enter a number
 settings-invalid-value = These values do not fit the settings; check each field.
+settings-operators-only = Only operators can open the settings page.
+settings-role-unavailable = Your operator role could not be checked right now. Try again later.

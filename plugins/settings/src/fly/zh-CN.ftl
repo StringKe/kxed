@@ -6,3 +6,5 @@ settings-save-failed =设置没有保存成功，请重试。
 settings-invalid-integer = 请输入整数
 settings-invalid-number = 请输入数字
 settings-invalid-value = 这些取值不符合设置的要求，请逐项检查。
+settings-operators-only = 设置页只对运维开放。
+settings-role-unavailable = 暂时无法核对你的运维角色，请稍后重试。

@@ -21,6 +21,7 @@ use std::marker::PhantomData;
 use std::sync::{Arc, OnceLock};
 
 const SAVE: &str = "$settings.save";
+const OPERATORS_ONLY: &str = "settings-operators-only";
 const SOURCES: &[(&str, &str)] = &[
     ("en", include_str!("en.ftl")),
     ("zh-CN", include_str!("zh-CN.ftl")),
@@ -137,7 +138,7 @@ impl<T: SettingsGroup> SettingsPage<T> {
         self.shared
             .is_operator(viewer)
             .await
-            .map_err(|_| LiveError::unavailable("the operator role could not be read"))
+            .map_err(|_| LiveError::unavailable(text(&self.language, "settings-role-unavailable")))
     }
 
     async fn load(&mut self) -> Result<(), LiveError> {
@@ -237,9 +238,7 @@ impl<T: SettingsGroup> LiveComponent for SettingsPage<T> {
             _ => ctx.path().to_owned(),
         };
         if !self.allowed(ctx.viewer()).await? {
-            return Err(LiveError::forbidden(
-                "the settings page is open to operators only",
-            ));
+            return Err(LiveError::forbidden(text(&ctx, OPERATORS_ONLY)));
         }
         self.load().await
     }
@@ -247,11 +246,7 @@ impl<T: SettingsGroup> LiveComponent for SettingsPage<T> {
     async fn event(&mut self, event: ComponentEvent, ctx: &mut EventCtx<'_>) -> LiveResult {
         match self.allowed(ctx.viewer()).await {
             Ok(true) => {}
-            Ok(false) => {
-                return Err(LiveError::forbidden(
-                    "the settings page is open to operators only",
-                ))
-            }
+            Ok(false) => return Err(LiveError::forbidden(text(&ctx, OPERATORS_ONLY))),
             Err(_) => {
                 self.error = Some(text(&ctx, "settings-save-failed"));
                 return Ok(());
