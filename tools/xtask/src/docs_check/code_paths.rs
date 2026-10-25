@@ -16,6 +16,8 @@ const EXTENSIONS: &[&str] = &[
 const SKIPPED_ROOTS: &[&str] = &["target/"];
 /// 包外文档里以这些目录开头的路径指读者应用的标准布局，包内文档仍按包目录解析。
 const APPLICATION_ROOTS: &[&str] = &["src/", "config/", "secrets/", "environments/"];
+/// 不论文档在哪，以这些目录开头的路径都指读者工程里的文件（如模板名 `errors/4xx.html`）。
+const READER_ROOTS: &[&str] = &["errors/"];
 
 pub fn skipped(document: &str, readers_projects: &[String]) -> bool {
     document == "CHANGELOG.md"
@@ -31,7 +33,7 @@ pub fn check(document: &str, source: &str, tracked: &Tracked) -> Vec<String> {
         let Some(path) = repository_path(&code) else {
             continue;
         };
-        if in_readers_project(package.as_deref(), path, tracked) {
+        if in_readers_project(package.as_deref(), path) {
             continue;
         }
         let found = candidates(package.as_deref(), dir, path)
@@ -57,7 +59,7 @@ pub fn check_lines(
         let (Some(path), Some(cited)) = (repository_path(&code), cited_line(&code)) else {
             continue;
         };
-        if in_readers_project(package.as_deref(), path, tracked) {
+        if in_readers_project(package.as_deref(), path) {
             continue;
         }
         let file = candidates(package.as_deref(), dir, path).find(|file| tracked.is_file(file));
@@ -75,15 +77,10 @@ pub fn check_lines(
     Ok(failures)
 }
 
-/// 第一段在仓库任何层级都不是目录名时（模板名 `errors/4xx.html`、读者的 `handlers/orders.rs`），
-/// 路径只能指读者工程；第一段是现存目录名的拼错路径照常报出。
-fn in_readers_project(package: Option<&str>, path: &str, tracked: &Tracked) -> bool {
-    if package.is_none() && APPLICATION_ROOTS.iter().any(|root| path.starts_with(root)) {
-        return true;
-    }
-    path.split('/')
-        .find(|part| !matches!(*part, "" | "." | ".."))
-        .is_some_and(|first| !tracked.has_dir_named(first))
+/// 读者路径按显式白名单认，拼错的首段与已删目录的旧路径因此照常报出。
+fn in_readers_project(package: Option<&str>, path: &str) -> bool {
+    package.is_none() && APPLICATION_ROOTS.iter().any(|root| path.starts_with(root))
+        || READER_ROOTS.iter().any(|root| path.starts_with(root))
 }
 
 fn candidates<'a>(

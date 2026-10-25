@@ -71,17 +71,20 @@ fn names_keys_urls_generated_and_application_paths_are_not_checked() {
 }
 
 #[test]
-fn a_path_whose_first_segment_is_no_repository_directory_belongs_to_the_readers_project() {
+fn only_listed_reader_roots_skip_the_check_and_misspelled_first_segments_fail() {
     let tracked = tree();
-    let readers = "模板 `errors/4xx.html` 与 `handlers/orders.rs:3`。\n";
-    assert_eq!(
-        code_paths::check("examples/app/README.md", readers, &tracked),
-        Vec::<String>::new()
-    );
-    assert_eq!(
-        code_paths::check("examples/app/README.md", "`ops/gone.yaml`\n", &tracked),
-        vec!["examples/app/README.md:1: `ops/gone.yaml` is not a file in the package, next to the document or under the repository root"]
-    );
+    for document in ["examples/app/README.md", "docs/README.md"] {
+        assert_eq!(
+            code_paths::check(document, "模板 `errors/4xx.html`。\n", &tracked),
+            Vec::<String>::new()
+        );
+    }
+    let misspelled = "`exmaples/app/src/db.rs` `capabilites/task/README.md` `retired/gone.yaml`\n";
+    let found = code_paths::check("docs/README.md", misspelled, &tracked);
+    assert_eq!(found.len(), 3, "{found:?}");
+    for (failure, path) in found.iter().zip(["exmaples/", "capabilites/", "retired/"]) {
+        assert!(failure.contains(path), "{failure}");
+    }
 }
 
 #[test]

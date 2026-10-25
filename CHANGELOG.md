@@ -1408,7 +1408,7 @@
 - gate 的 `fuzz-check` 增加 fuzz workspace 的格式检查（`cargo fmt --manifest-path fuzz/Cargo.toml --all -- --check`，根 `fmt` 步不覆盖被 exclude 的 `fuzz/`），`fuzz/src/lib.rs` 与 `fuzz/src/text.rs` 按 rustfmt 重新格式化。见 [CONTRIBUTING 的本地门禁](CONTRIBUTING.md#本地门禁)。
 - `cargo xtask compose-contract` 与 `cargo xtask ec2-env-contract` 放行的单下划线变量改读 `docs-check` 的进程引导变量表，部署环境带 `KXED_LOG_FORMAT` 时不再被当作统一配置之外的键拒绝。加密配置文件的密钥 `KXED_CREDENTIALS_KEY` 不进仓库：compose 文件里它只能留空或写不带默认值的 `${...}` 插值（按 `docker compose config --no-interpolate` 的未插值模型检查），EC2 环境文件与 `KXED__FABRIC__PSK` 同样不能写它，由部署平台的 secret 注入。
 - `cargo xtask code-shape` 新增 Task 与 Event 重名检查：同一个编译目标（测试二进制、example、bin 或 lib 单测）里 `#[task]` 的名字与别名、或 `#[event]` 的名字出现两次时失败，指出两处声明的文件与行号，不必等到该二进制的 `App::start` 全部失败才发现。规则见 [CONTRIBUTING 的仓库规则](CONTRIBUTING.md#仓库规则)。
-- `cargo xtask docs-check` 的代码路径检查认出读者工程里的路径：第一段在仓库任何层级都不是目录名的路径（如模板名 `errors/4xx.html`）不再当作仓库文件去查，第一段是现存目录名的拼错路径照常报出。
+- `cargo xtask docs-check` 的代码路径检查认出读者工程里的路径：以白名单 `READER_ROOTS` 里的目录开头的路径（目前是模板名所在的 `errors/`）不再当作仓库文件去查，拼错首段的路径（`exmaples/...`）与已删目录的旧路径照常报出。
 - `cargo xtask mixed-cluster` 在基线检查之后由外部 `sqlite3` 持共享库写锁 4s，持锁期间另开 6 个线程不停发射 `AuditEvent`，让 Event 发射同时出现 503 `task_storage_busy` 与 504 `task_commit_unknown`；随后的检查里按原键重发到 200 的与返回 503 的发射各至少一条，「恰好一行」与「503 没有行」两条判据都有运行证据。场景需要 PATH 上的 `sqlite3`，见 [RELIABILITY 的 C6](docs/RELIABILITY.md#c6-全能力混合负载)。
 - `cargo xtask disk-full` 新增后端 `mysql-binlog`（保留 binlog 的 MySQL）与 `tidb`（PD、TiKV 与 TiDB 三个 `kxed-c4-*` 容器，写满 TiKV 的数据卷到 `reserve-space` 以下）。两者让写入等空间：提交在 admission 期限加 3s 内以 503 或带 TaskId 的 504 有界失败，释放空间后 90s 内不重启恢复，见 [RELIABILITY 的 C5b](docs/RELIABILITY.md#c5b-磁盘写满)。
 - Livecell browser runtime 的 `tsconfig.json` 的 `lib` 加上 `ES2020.Promise`，`tsc --noEmit` 不再对 `Promise.allSettled` 报 TS2550。

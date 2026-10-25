@@ -13,7 +13,6 @@ const COPIES: &str = "third_party/";
 pub struct Tracked {
     files: BTreeSet<String>,
     dirs: BTreeSet<String>,
-    dir_names: BTreeSet<String>,
 }
 
 impl Tracked {
@@ -27,17 +26,7 @@ impl Tracked {
                 current = parent;
             }
         }
-        let dir_names = dirs
-            .iter()
-            .filter_map(|dir| dir.rsplit('/').next())
-            .filter(|name| !name.is_empty())
-            .map(str::to_owned)
-            .collect();
-        Self {
-            files,
-            dirs,
-            dir_names,
-        }
+        Self { files, dirs }
     }
 
     pub(super) fn from_git(root: &Path) -> Result<Self> {
@@ -72,11 +61,6 @@ impl Tracked {
 
     pub fn is_dir(&self, path: &str) -> bool {
         self.dirs.contains(path.trim_end_matches('/'))
-    }
-
-    /// 仓库任一层级有叫 `name` 的目录。
-    pub fn has_dir_named(&self, name: &str) -> bool {
-        self.dir_names.contains(name)
     }
 
     /// `dir` 的直接子目录名（不含隐藏目录）；`dir` 为空串表示仓库根。
