@@ -6,6 +6,7 @@ pub(crate) mod parse;
 pub(crate) mod prepare;
 pub(crate) mod rollout;
 mod routes;
+mod secrets;
 mod services;
 mod workloads;
 
@@ -26,6 +27,7 @@ pub fn run(overlay: &str) -> Result<()> {
     validate_namespaces(&documents)?;
     validate_labels(&documents)?;
     validate_mesh(&documents)?;
+    secrets::validate(&documents)?;
     network::validate(&documents)?;
     workloads::validate(&documents, overlay)?;
     routes::validate(&documents, overlay)?;

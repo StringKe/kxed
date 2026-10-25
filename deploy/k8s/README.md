@@ -59,6 +59,7 @@ Secret 引用不是 optional，缺失时 Pod 不能启动；配置错误时 imag
 应用还把 `kxed-resources` Secret 挂到 `/etc/kxed/environments/production`。`KXED_ENV=production` 下它是 image 内 `/etc/kxed` 基础层的 overlay，文件只覆盖写出的 key，其余取值与 compose `n1` 相同。
 
 - Deployment 不设置 `KXED_CONFIG_DIR`，不用 `envFrom` 从 ConfigMap 或 Secret 批量引入环境变量（其中的键绕过环境变量合同），也不把卷挂到 `/etc/kxed`、`/etc/kxed/environments` 或用 subPath 挂到 production overlay 之外的 `/etc/kxed/<name>.toml`，否则基础层被整体或逐文件替换。`cargo xtask kustomize-contract` 拒绝这些写法，并要求该挂载点只来自 `kxed-resources` Secret。
+- 密钥环境变量 `KXED_CREDENTIALS_KEY`、`KXED__AUTH__JWT__SECRET`、`KXED__APP__KEY`、`KXED__SESSION__COOKIE__PROTECTION__KEY`、`KXED__FABRIC__PSK` 与 `KXED__FABRIC__PSK_ACCEPT` 出现在任一容器（含 init 容器）的 `env` 里时只能写 `valueFrom.secretKeyRef`，字面 `value` 会把密钥提交进仓库；ConfigMap 的 `data` 与 `binaryData` 也不能带这些键。`cargo xtask kustomize-contract` 拒绝这两种写法，报错不带取值。
 - kind runtime smoke 在 Pod 内请求 `/plugins`，断言 Set-Cookie 名是基础层的 `kxed_full_backend`。
 - 基础层的 `database.toml` 按单连接 SQLite 设置连接池，Secret 里的 `database.toml` 必须同时写出连接池字段，external 示例已经包含。
 - Secret 的 `app.toml`（`key = ".."`，即 `app.key`）提供全集群一致的应用主密钥，Session cookie 密钥由它派生，不另外配置；`session.toml` 只写 cookie 名、`secure` 与保护模式等非密钥项，显式写 `session.cookie.protection.key` 时 session 只用它。`database.toml` 与 `redis.toml` 分别提供业务数据库和共享 Redis；`full-backend` component 与 `split` 的两个 Deployment 在 env 里把 session、cache 与限流的 backend 显式写成 `redis`，三者都用 `redis.toml` 的 `url` 指向的 Redis。`auth.toml` 的 `[jwt] secret`（即 `auth.jwt.secret`）提供全集群一致的 HS256 JWT 签名密钥。
