@@ -124,6 +124,9 @@ where
 
 /// 尾随字节按解码失败处理：一帧只能携带一个值。
 pub fn decode_payload<T: DeserializeOwned>(bytes: &[u8]) -> Option<T> {
+    if kxed_core::__private::has_indefinite_bignum(bytes) {
+        return None;
+    }
     let mut rest = bytes;
     let value =
         with_scratch(|scratch| ciborium::de::from_reader_with_buffer(&mut rest, scratch)).ok()?;
@@ -251,6 +254,21 @@ mod tests {
         assert_eq!(decode_payload::<u32>(&bytes), None);
         let text = payload_bytes(&Before { room: "a".into() }).unwrap();
         assert_eq!(decode_payload::<u64>(&text), None);
+    }
+
+    #[test]
+    fn a_bignum_with_indefinite_content_is_rejected() {
+        let mut high_bit = vec![0xc3, 0x5f, 0x50, 0x80];
+        high_bit.extend([0; 15]);
+        high_bit.push(0xff);
+        for wire in [&[0xc3, 0x5f, 0xff][..], &high_bit] {
+            assert_eq!(decode_payload::<ciborium::Value>(wire), None);
+            assert_eq!(decode_payload::<i128>(wire), None);
+        }
+        assert_eq!(
+            decode_payload::<i64>(&[0xc3, 0x42, 0xb0, 0xff]),
+            Some(-0xb100)
+        );
     }
 
     #[test]

@@ -202,6 +202,7 @@ crates/core/src/
   testing/                 feature-gated Plugin、request 与 WebSocket 路由 harness，共享测试期限常量（limits.rs）、TestClock（clock.rs）与恶意回跳样本 HOSTILE_RETURN_PATHS（return_paths.rs）
   transport/               ConnectionSink 写入面 SPI、Ws/WsFrame handler 句柄、WsRoutes 路由表与运维端口的 ManagementRoutes
   capability.rs            ProcessCapabilities 进程 capability 开关
+  cbor.rs                  Task、Event、Resident 的 CBOR 业务载荷共用的解码前拒绝规则（内容不定长的 bignum）
   clock.rs                 应用读到的当前时间 now() 与 instant()，测试的 TestClock 在进程内前移或冻结它
   ctx.rs                   kernel 的扩展 trait：全部上下文共用的 AppCtxAccess 与取 Crypto、Signer、Webhook 的 AppCtxCrypto
   ctx_tests.rs             AppCtxAccess 对任意 AsRef<AppCtx> 上下文的行为测试

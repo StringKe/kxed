@@ -2,7 +2,7 @@
 
 对 kxed 接收不可信字节的解码入口做覆盖引导的 fuzz，入口按字节的来源分四组：
 
-- 节点之间：Fabric 帧与握手、gossip 报文、Task 与 Resident 的跨节点 wire、跨进程 dispatch 的帧头键与信封（`dispatch_envelope`）、业务载荷的 CBOR 解码（Task 的 `task_payload` 与 Resident 的 `resident_payload`）、随 reply 回传的业务错误（`app_err_wire`）、`stat` 命令读回的远端节点快照（`node_stat`）。
+- 节点之间：Fabric 帧与握手、gossip 报文、Task 与 Resident 的跨节点 wire、跨进程 dispatch 的帧头键与信封（`dispatch_envelope`）、业务载荷的 CBOR 解码（Task 的 `task_payload`、Resident 的 `resident_payload`，Event payload 与 `#[dispatch]` 参数、应答的 `event_payload`）、随 reply 回传的业务错误（`app_err_wire`）、`stat` 命令读回的远端节点快照（`node_stat`）。
 - 存储读回：存储记录、session backend 读回的记录字节（`session_record`）、认证 SQL 存储读回的认证记录 body（`auth_stored_session`）、加密配置文件 `<config-dir>/credentials/<environment>.toml.enc` 的内容（`config_credentials`）、外部检索引擎写入后的回包（`search_engine_reply`）。
 - 客户端连接：SeaORM keyset 分页回传的 `after` 游标（`seaorm_keyset_cursor`）、业务 TCP 切帧、流式 gRPC 请求的单条消息上限（`grpc_message_limit`）、HTTP 请求头、`Host` 与 URI authority 的主机名解析（`http_host`）、请求路径规范化（`canonical_path`）、可信代理来源头（`forwarded_headers`）与多层可信代理链（`forwarded_chain`）、维护放行 cookie 与放行路径（`maintenance_bypass`）、登录后回跳的 `return_to`（`local_return_path`）、对象下载的 `Range` 请求头（`object_range_header`）、生成图片变体时读到的上传图片（`object_image_variant`）、bearer JWT 的校验与 claims 解析（`auth_jwt_claims`）、URL 文本、客户端带回的签名 token、签名 URL、带用途的 `decrypt` 密文与 signed、private cookie（`app_signed_token`）、入站 webhook 四种签名格式的签名头、时间戳头、消息 id 与原始 body（`webhook_signature`）、浏览器 channels 订阅的控制帧（`channel_request`）、客户端提交的 Cron 表达式、Task 与 Cron id 文本和死信翻页游标（`task_cron_and_ids`）、检索过滤值写进 Meilisearch、Typesense 与 Lake 查询时的转义（`search_filter_literal`）。
 - Livecell 与 Fly：Livecell 浏览器消息与跨节点转发、组成员送来的 morph 标记检查（`livecell_relay_markup`）、Fly 账户表单的 POST 体（`fly_account_form`）、Fly 记录路由的主键段（`fly_record_key`）、Fly 详情、编辑与新建页带回列表的 `return_to`（`fly_return_to`）、Fly 列表导入的 CSV 文件（`fly_import_csv`）、用户写的 Markdown（`sdui_markdown`）、浏览器提交的富文本 HTML（`sdui_rich_text`）、通知通道里的富通知载荷（`sdui_notification_payload`）、浏览器回传的表格游标（`sdui_table_cursor`、`fly_table_cursor`）。
@@ -31,7 +31,7 @@
 
 ## 不变式
 
-- postcard 接受冗长 varint，CBOR 接受不定长与非最短整数，同一个值有多种字节形式，所以 postcard 与 CBOR 类 target 断言「重编码后能解开且编码幂等」，不断言重编码与原输入逐字节相等；CBOR 解码后有尾随字节按解码失败处理。
+- postcard 接受冗长 varint，CBOR 接受不定长与非最短整数，同一个值有多种字节形式，所以 postcard 与 CBOR 类 target 断言「重编码后能解开且编码幂等」，不断言重编码与原输入逐字节相等；CBOR 解码后有尾随字节按解码失败处理，内容不定长的 bignum 在解码时拒绝，所以业务载荷第一次重编码即幂等。
 - 每字段都按位校验的格式（Fabric Hello、gossip kv 值）断言逐字节相等。
 - `dispatch_envelope` 走执行侧同一条拆键与解码路径，解不开的帧在 handler 之前按 schema mismatch 拒绝；解出的信封重编码后帧头键、名字、版本、参数与操作者都不变。
 - 加密层断言伪造或篡改的密文一律被拒绝，重放窗口与参照模型逐条一致。

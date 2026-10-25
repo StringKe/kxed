@@ -34,6 +34,7 @@ pub const TARGETS: &[(&str, Entry)] = &[
     ("config_values", text::config_values),
     ("dispatch_envelope", kxed::fuzz_entry::dispatch_envelope),
     ("event_frame", wire::event_frame),
+    ("event_payload", wire::event_payload),
     ("fabric_frame", kxed_fabric::fuzz_entry::frame),
     ("fabric_gossip", kxed_fabric::fuzz_entry::gossip),
     (

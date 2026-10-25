@@ -7,6 +7,7 @@
 pub mod access;
 pub mod audit;
 mod capability;
+mod cbor;
 pub mod clock;
 pub mod command;
 mod config;
@@ -123,8 +124,9 @@ pub use wire::{Reject, Uid};
 #[doc(hidden)]
 pub use wire_shape::{fnv1a64, wire_shapes, WireShape, WireSurface};
 
-/// 只给 kxed-task 与 kxed-resident 的 payload 解码用，不属于公开 API；应用代码调用它会让请求体自报 `TaskIdentity`。
+/// 只给 capability 的业务载荷解码用，不属于公开 API；应用代码调用 `decode_framework_payload` 会让请求体自报 `TaskIdentity`。
 #[doc(hidden)]
 pub mod __private {
+    pub use crate::cbor::has_indefinite_bignum;
     pub use crate::request::decode_framework_payload;
 }

@@ -24,6 +24,7 @@ base64 = { workspace = true, default-features = true }
 bitflags = "2"
 blake3 = { workspace = true }
 bytes = { workspace = true, default-features = true, features = ["serde"] }
+ciborium-ll.workspace = true
 const-hex = { workspace = true, default-features = true }
 cookie = { version = "0.18.2", default-features = false, features = ["percent-encode"] }
 dotenvy = "0.15"

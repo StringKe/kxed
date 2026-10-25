@@ -2847,6 +2847,7 @@ dependencies = [
  "bitflags 2.13.2",
  "blake3",
  "bytes",
+ "ciborium-ll",
  "config",
  "const-hex",
  "cookie",
@@ -2961,6 +2962,7 @@ name = "kxed-fuzz"
 version = "0.0.0"
 dependencies = [
  "bytes",
+ "ciborium",
  "kxed",
  "kxed-core",
  "kxed-event",
@@ -3307,7 +3309,6 @@ dependencies = [
  "bytes",
  "chrono",
  "ciborium",
- "ciborium-ll",
  "const-hex",
  "cron",
  "futures-util",

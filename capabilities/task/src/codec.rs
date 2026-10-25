@@ -48,7 +48,7 @@ pub(crate) fn encode_payload<T: Serialize + ?Sized>(
 
 /// 业务载荷只来自本应用写下的 Task 记录，所以 `TaskIdentity` 只在这里能解出。
 pub(crate) fn decode_payload<T: DeserializeOwned>(bytes: &[u8]) -> Result<T, PayloadError> {
-    if has_indefinite_bignum(bytes) {
+    if kxed_core::__private::has_indefinite_bignum(bytes) {
         return Err(PayloadError::Invalid);
     }
     let mut reader = bytes;
@@ -60,36 +60,6 @@ pub(crate) fn decode_payload<T: DeserializeOwned>(bytes: &[u8]) -> Result<T, Pay
         return Err(PayloadError::Invalid);
     }
     Ok(value)
-}
-
-/// ciborium 把内容不定长的 bignum（tag 2/3）按 `deserialize_any` 读成 `Tag`，重编码为定长后再读却成了整数，
-/// 16 字节且最高位为 1 的负数第二次还解不开，往返一次值就变；本仓库的编码器只写定长，所以整份载荷拒绝。
-fn has_indefinite_bignum(bytes: &[u8]) -> bool {
-    use ciborium_ll::{Decoder, Header};
-    let tag_then_indefinite = |pair: &[u8]| matches!(pair, [0x02 | 0x03 | 0xc2 | 0xc3, 0x5f]);
-    if !bytes.windows(2).any(tag_then_indefinite) {
-        return false;
-    }
-    let mut rest = bytes;
-    let mut after_bignum_tag = false;
-    while !rest.is_empty() {
-        let mut decoder = Decoder::from(rest);
-        let Ok(header) = decoder.pull() else {
-            return false;
-        };
-        let content = match header {
-            Header::Bytes(None) if after_bignum_tag => return true,
-            Header::Bytes(Some(length)) | Header::Text(Some(length)) => length,
-            _ => 0,
-        };
-        after_bignum_tag = matches!(header, Header::Tag(2 | 3));
-        let next = decoder.offset().checked_add(content);
-        let Some(remaining) = next.and_then(|end| rest.get(end..)) else {
-            return false;
-        };
-        rest = remaining;
-    }
-    false
 }
 
 /// `ciborium::de::from_reader` 每次解码都清零一块 4KiB 栈缓冲，热路径上占解码耗时的一半以上；

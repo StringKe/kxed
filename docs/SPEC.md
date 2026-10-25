@@ -2113,7 +2113,7 @@ payload 的有界编码区分容量耗尽和无法编码：只有输出超过 bu
 
 业务载荷用 CBOR（ciborium）编码：Task 的输入、结果、业务错误与 reducer 状态，Event payload（含 durable 投递记录与客户端 Event body），Resident 的消息、reply 与业务错误，`#[dispatch]` 的参数与应答。CBOR 按字段名编码，`#[serde(flatten)]`、`serde_json::Value` 这类依赖自描述格式的写法都能用。框架自己的信封、Fabric 控制帧与持久记录的外层结构仍用 postcard，形状由框架掌握。
 
-Task 载荷里内容为不定长字节串的大整数（CBOR tag 2/3）按解码失败处理：ciborium 把它读成 `ciborium::Value::Tag`，重编码成定长后再读却成了整数，最高位为 1 的 16 字节负数第二次还解不开，存储往返或转发一次值就变。kxed 的编码器只写定长形式，所以这条只拒绝外部写入的字节。
+上面列出的全部业务载荷（Task、Event 与 dispatch、Resident）里，内容为不定长字节串的大整数（CBOR tag 2/3）按解码失败处理，整份载荷拒绝：ciborium 把它读成 `ciborium::Value::Tag`，重编码成定长后再读却成了整数，最高位为 1 的 16 字节负数第二次还解不开，存储往返或转发一次值就变。kxed 的编码器只写定长形式，所以这条只拒绝外部写入的字节。
 
 新旧进程能否互通只按 serde 规则判断，不需要声明版本号：
 

@@ -10,6 +10,7 @@ bin = [
     { name = "config_values", path = "fuzz_targets/config_values.rs", test = false, doc = false, bench = false },
     { name = "dispatch_envelope", path = "fuzz_targets/dispatch_envelope.rs", test = false, doc = false, bench = false },
     { name = "event_frame", path = "fuzz_targets/event_frame.rs", test = false, doc = false, bench = false },
+    { name = "event_payload", path = "fuzz_targets/event_payload.rs", test = false, doc = false, bench = false },
     { name = "fabric_frame", path = "fuzz_targets/fabric_frame.rs", test = false, doc = false, bench = false },
     { name = "fabric_gossip", path = "fuzz_targets/fabric_gossip.rs", test = false, doc = false, bench = false },
     { name = "fabric_gossip_values", path = "fuzz_targets/fabric_gossip_values.rs", test = false, doc = false, bench = false },
@@ -101,7 +102,8 @@ tcp_length_prefix = 70000
 
 [dependencies]
 bytes = "1"
-kxed = { path = "../crates/kxed", features = ["fuzz"] }
+ciborium = "0.2.2"
+kxed ={ path = "../crates/kxed", features = ["fuzz"] }
 kxed-core = { path = "../crates/core", features = ["fuzz", "multipart"] }
 kxed-event = { path = "../capabilities/event" }
 kxed-fabric = { path = "../crates/fabric", features = ["fuzz"] }

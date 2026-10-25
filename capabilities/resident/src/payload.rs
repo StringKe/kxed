@@ -68,6 +68,9 @@ pub(crate) fn encoded_len<T: Serialize + ?Sized>(
 
 /// 尾随字节说明两侧类型不一致，按 `Codec` 拒绝而不是静默截断。
 pub(crate) fn decode<T: DeserializeOwned>(bytes: &[u8]) -> Result<T, WireError> {
+    if kxed_core::__private::has_indefinite_bignum(bytes) {
+        return Err(WireError::Codec);
+    }
     let mut rest = bytes;
     let value = kxed_core::__private::decode_framework_payload(|| {
         with_scratch(|scratch| ciborium::de::from_reader_with_buffer(&mut rest, scratch))
@@ -168,6 +171,18 @@ mod tests {
         extended.push(0);
         assert_eq!(decode::<After>(&extended), Err(WireError::Codec));
         assert_eq!(decode::<u64>(&encoded), Err(WireError::Codec));
+    }
+
+    #[test]
+    fn a_bignum_with_indefinite_content_is_rejected() {
+        let mut high_bit = vec![0xc3, 0x5f, 0x50, 0x80];
+        high_bit.extend([0; 15]);
+        high_bit.push(0xff);
+        for wire in [&[0xc3, 0x5f, 0xff][..], &high_bit] {
+            assert_eq!(decode::<ciborium::Value>(wire), Err(WireError::Codec));
+            assert_eq!(decode::<i128>(wire), Err(WireError::Codec));
+        }
+        assert_eq!(decode::<i64>(&[0xc3, 0x42, 0xb0, 0xff]), Ok(-0xb100));
     }
 
     #[test]

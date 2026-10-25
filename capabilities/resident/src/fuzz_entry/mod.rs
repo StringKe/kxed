@@ -8,7 +8,6 @@ use crate::payload::{decode, encode};
 pub use seeds::seeds;
 
 /// NaN 不等于自身，所以按重编码字节比较；解出的载荷带上尾随字节必须被拒绝。
-/// 第一次重编码保留 bignum 标签，再解码时放得进整数的 bignum 变成整数，所以从第二次起比较。
 pub fn payload(wire: &[u8]) -> bool {
     let Ok(value) = decode::<ciborium::Value>(wire) else {
         return false;
@@ -19,20 +18,10 @@ pub fn payload(wire: &[u8]) -> bool {
         "trailing bytes are rejected"
     );
     let first = encode(&value, usize::MAX).expect("a decoded payload re-encodes");
-    let canonical = reencode(&first);
-    assert_eq!(
-        canonical,
-        reencode(&canonical),
-        "payload encoding is not idempotent"
-    );
+    let again = decode::<ciborium::Value>(&first).expect("re-encoded payload decodes");
+    let second = encode(&again, usize::MAX).expect("a decoded payload re-encodes");
+    assert_eq!(first, second, "payload encoding is not idempotent");
     true
-}
-
-fn reencode(wire: &[u8]) -> Vec<u8> {
-    let value = decode::<ciborium::Value>(wire).expect("re-encoded payload decodes");
-    encode(&value, usize::MAX)
-        .expect("a decoded payload re-encodes")
-        .to_vec()
 }
 
 #[cfg(test)]
@@ -40,9 +29,18 @@ mod tests {
     use super::payload;
 
     #[test]
-    fn a_small_bignum_settles_as_an_integer_after_one_round() {
+    fn a_definite_bignum_is_stable_from_the_first_round() {
         assert!(payload(&[0xc3, 0x42, 0xb0, 0xff]));
-        assert!(payload(&[
+    }
+
+    #[test]
+    fn indefinite_bignum_content_is_rejected_before_the_round_trip() {
+        let mut high_bit = vec![0xc3, 0x5f, 0x50, 0x80];
+        high_bit.extend([0; 15]);
+        high_bit.push(0xff);
+        assert!(!payload(&high_bit));
+        assert!(!payload(&[0xc3, 0x5f, 0xff]));
+        assert!(!payload(&[
             0xc3, 0x5f, 0x5f, 0x5f, 0x5f, 0x5f, 0x41, 0xb0, 0x41, 0xff, 0xff, 0xff, 0xff, 0xff,
             0xff
         ]));

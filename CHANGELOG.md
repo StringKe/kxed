@@ -1212,7 +1212,7 @@
 
 ### 修复
 
-- Task 的输入、结果、业务错误与 reducer 状态解码时拒绝内容为不定长字节串的大整数（CBOR tag 2/3）：ciborium 把它读成 `ciborium::Value::Tag`，重编码后再读成了整数，最高位为 1 的 16 字节负数第二次解不开，载荷往返一次值就变。kxed 自己写的载荷只用定长形式，不受影响。fuzz target `task_payload` 的崩溃样本进入 `fuzz/regressions/task_payload/`。见 [SPEC 的载荷编码与兼容](docs/SPEC.md#710-载荷编码与兼容)。
+- 全部 CBOR 业务载荷解码时拒绝内容为不定长字节串的大整数（CBOR tag 2/3）：Task 的输入、结果、业务错误与 reducer 状态，Event payload（含 durable 投递记录）与 `#[dispatch]` 的参数、应答，Resident 的消息、reply 与业务错误。ciborium 把它读成 `ciborium::Value::Tag`，重编码后再读成了整数，最高位为 1 的 16 字节负数第二次解不开，载荷往返一次值就变。kxed 自己写的载荷只用定长形式，不受影响。fuzz target `resident_payload` 的不变式改回与 `task_payload` 一致的「第一次重编码即幂等」，新增 `event_payload` target，崩溃样本进入 `fuzz/regressions/` 下三个 target 的目录。见 [SPEC 的载荷编码与兼容](docs/SPEC.md#710-载荷编码与兼容)。
 - 停机的 HTTP drain 在三个 tracker 都关闭且为空时才算收敛：drain 开始时 `ctx.after_response` tracker 常是空的，之后在途请求写完响应才登记的任务以前不被等待，plugin `shutdown` 可能在它跑完前执行；连接结束时才落进的 lingering close 同理。
 - 业务 TCP 首帧期限不再被细流顺延：期限到期后读到残帧再读时只 poll 一次、不给复查窗口，对端每隔不到 100ms 送 1 字节不能让连接一直停在首帧等待里（`server.tcp.first_frame_timeout`）。
 - SDUI 表格固定格里的确认框与菜单展开期间，格子从 `--kxed-z-sticky` 加一抬到 `--kxed-z-dropdown`：页面滚到首行贴着 Panel sticky 顶栏时，行内删除确认（`OverlayPlacement::Start`）的标题不再被顶栏盖住。只有带 `aria-haspopup` 的浮层触发器展开时才抬，树节点与行详情的展开按钮常驻 `aria-expanded="true"` 不算，展开过的固定格不会一直盖住顶栏、窄屏侧栏与 Modal 遮罩。见 [LIVECELL 的主题 token](docs/LIVECELL.md#主题-token)。

@@ -27,6 +27,28 @@ pub fn event_frame(data: &[u8]) -> bool {
     true
 }
 
+/// Event payload（含 durable 投递记录）与 `#[dispatch]` 参数、应答的 CBOR 解码。CBOR 接受不定长与非最短整数，
+/// 所以断言第一次重编码即幂等；NaN 不等于自身，按重编码字节比较；带上尾随字节必须解码失败。
+pub fn event_payload(data: &[u8]) -> bool {
+    let Some(value) = kxed_event::decode_payload::<ciborium::Value>(data) else {
+        return false;
+    };
+    let trailing = [data, &[0]].concat();
+    assert!(
+        kxed_event::decode_payload::<ciborium::Value>(&trailing).is_none(),
+        "trailing bytes are rejected"
+    );
+    let first = kxed_event::payload_bytes(&value).expect("a decoded payload re-encodes");
+    let again =
+        kxed_event::decode_payload::<ciborium::Value>(&first).expect("re-encoded payload decodes");
+    assert_eq!(
+        kxed_event::payload_bytes(&again).ok(),
+        Some(first),
+        "payload encoding is not idempotent"
+    );
+    true
+}
+
 /// 冗长 varint 让逐字节相等不成立，只断言编码幂等；解出的帧带上尾随字节必须解码失败。
 pub fn presence_client_frame(data: &[u8]) -> bool {
     let Ok(frame) = kxed_presence::ClientFrame::decode(data) else {
@@ -119,6 +141,13 @@ pub(crate) fn seeds() -> Vec<(&'static str, Vec<u8>)> {
     for (name, payload) in [("OrderCreated", Bytes::new()), ("orders.created", order)] {
         let frame = kxed_event::encode_event_frame(name, &payload).expect("seed event frame");
         seeds.push(("event_frame", frame.to_vec()));
+    }
+    let durable = serde_json::json!({ "order": 7, "amount": -12.5, "tags": ["a", null] });
+    for payload in [
+        kxed_event::payload_bytes(&durable).expect("seed payload"),
+        kxed_event::payload_bytes(&(7u64, "EUR", u128::MAX)).expect("seed arguments"),
+    ] {
+        seeds.push(("event_payload", payload.to_vec()));
     }
     let bytes_frame = kxed_presence::ClientFrame::Bytes(Bytes::from_static(b"hello"));
     seeds.push((
