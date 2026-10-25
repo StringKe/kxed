@@ -36,6 +36,7 @@ impl ChannelRules {
     }
 
     /// 框架补的规则，只判定应用规则都不匹配的 topic。
+    #[cfg(any(test, all(feature = "livecell-fly", feature = "notify")))]
     pub(crate) fn insert_fallback<F, Fut>(&self, pattern: &str, check: F) -> Result<(), String>
     where
         F: Fn(ChannelCtx, ChannelParams) -> Fut + Send + Sync + 'static,
