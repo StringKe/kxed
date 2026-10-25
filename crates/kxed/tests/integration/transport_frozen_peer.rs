@@ -1,5 +1,5 @@
 //! 服务端进程被 SIGSTOP 跨过读空闲期限，冻结期间对端发了一帧：SIGCONT 之后服务端先读到这一帧并回显，连接不按读空闲关闭。
-//! Linux 上 SIGCONT 后第一次 `epoll_wait` 返回 EINTR，driver 这一轮没有派发就绪事件就处理了已过期的计时器。
+//! Linux 上 SIGCONT 后第一次 `epoll_wait` 返回 EINTR（signal(7)），driver 这一轮没有派发就绪事件就处理了已过期的计时器；macOS 没有这种 EINTR，那里通过不构成复查生效的证据。
 //! 子进程是本测试 binary 的 `server_entry` 用例。
 
 use crate::transport_limits::{metric, transport_config};
@@ -137,6 +137,16 @@ async fn frames_sent_while_the_server_is_frozen_past_read_idle_are_read_after_si
     let mut tcp = tokio::net::TcpStream::connect(server.addrs.tcp["main"])
         .await
         .expect("connect TCP");
+    // 先完成一次帧往返：之后的等待按 1s 读空闲计时，冻结才越过它；否则生效的是 10s 首帧期限。
+    tcp.write_all(&TCP_FRAME)
+        .await
+        .expect("send first TCP frame");
+    let mut first = [0_u8; TCP_FRAME.len()];
+    tokio::time::timeout(EVENT_LIMIT, tcp.read_exact(&mut first))
+        .await
+        .expect("the first TCP frame is echoed")
+        .expect("read the first TCP echo");
+    assert_eq!(first, TCP_FRAME);
     // 不发也不读：不读就不会回应恢复后补发的 Ping，这条连接在复查后按读空闲关闭。
     let (mut silent, _) = tokio_tungstenite::connect_async(format!("ws://{ws_addr}/echo"))
         .await
