@@ -47,12 +47,7 @@ pub use tower_http;
 pub use tracing;
 
 /// Tokio 原样再导出，`main` 与 `test` 换成自带 `crate = "kxed::tokio"` 的包装：不启动 App 的进程也能直接写 `#[kxed::tokio::main]`；启动 App 的进程写 `#[kxed::main]`。
-pub mod tokio {
-    pub use ::tokio::*;
-    #[doc(hidden)]
-    pub use ::tokio::{main as __main, test as __test};
-    pub use kxed_macros::{tokio_main as main, tokio_test as test};
-}
+pub mod tokio;
 
 /// 与 [`http::extract::Valid`] 配套的 garde；它的 derive 展开引用 `::garde`，
 /// 写 `#[derive(garde::Validate)]` 的应用要在 Cargo.toml 直接依赖同版本的 `garde`。
@@ -297,51 +292,7 @@ pub use kxed_macros::{event, handles, on, resident, task};
 
 /// 宏展开的实现入口，不属于公开 API，任何版本都可能变化。与 capability crate 根路径同名的项让同一份宏展开既能落在 `kxed::__private`，也能落在直接依赖的 capability crate 上。
 #[doc(hidden)]
-pub mod __private {
-    pub use crate::app::cli::{exit_code, record_argv};
-    pub use crate::app::supervised::run_main;
-    pub use crate::mailbox::{
-        dispatch_error_from_reject, dispatch_local_until, dispatch_remote, dispatch_remote_until,
-        dispatch_remote_until_detailed, dispatch_reply_bytes, dispatch_request,
-        dispatch_request_bytes, dispatch_route, DispatchCall, DispatchError, DispatchFuture,
-        DispatchProbe, DispatchRegistration, DispatchRemoteError, DispatchReply, DispatchRequest,
-        DispatchRoute, EncodedLocal, ExactLocal, ReplyChecked, ReplyProbe, ReplyRejected,
-        ReplyUnchecked, ReplyWire, SelectEncoded, SelectExact, WireExact, DISPATCH_KIND,
-    };
-    pub use crate::serialization::postcard_bytes_prefixed;
-    pub use bytes::Bytes;
-    pub use inventory;
-    pub use kxed_core::command;
-    pub use kxed_core::{config_section, ConfigCheckOutcome, ConfigError, ConfigSection};
-    pub use kxed_core::{
-        key_of, AppCtx, AppErr, CallFailure, FailureClass, SectionCheck, SideEffectFailure,
-        WireShape, WireSurface,
-    };
-    pub use kxed_core::{
-        AppCtx as __AppCtx, AppErr as __AppErr, WireShape as __WireShape,
-        WireSurface as __WireSurface,
-    };
-    pub use kxed_event::__inventory;
-    pub use kxed_event::{
-        __event_codec, decode_payload, event_json_result, payload_bytes, postcard_from,
-        DurableOnName, Event, EventCodecRegistration, EventJsonError, EventJsonResult, EventOn,
-        EventOnOutcome, OnCall, OnDelivery, OnFuture,
-    };
-    pub use kxed_fabric::AskHandlerError;
-    pub use kxed_resident::{
-        __ResidentResult, accepts_message, decode_reply, decodes, dispatch_message, encode_message,
-        erased_handle, erased_resident, resident_wire_shape, validate_residents, HandlesAttribute,
-        MessageHandlerRegistration, Resident, ResidentCall, ResidentCallError, ResidentCtx,
-        ResidentMessage, ResidentRegistration, ResidentReply, MAX_RESIDENT_MESSAGE_BYTES,
-    };
-    pub use kxed_task::{
-        __TaskResult, ExclusivePolicy, MapReduceTask, MapReport, MapTask, RetryPolicy, TaskMode,
-        TaskPriority, TaskRate, TaskRegistration, TaskSpec, UniquePolicy, DEFAULT_TASK_INPUT_BYTES,
-        DEFAULT_TASK_RESULT_BYTES,
-    };
-    pub use serde as __serde;
-    pub use serde_json as __serde_json;
-}
+pub mod __private;
 
 #[cfg(doctest)]
 #[doc = include_str!("../../../docs/PLUGIN.md")]

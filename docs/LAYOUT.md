@@ -379,6 +379,7 @@ crates/kxed/src/
   testing/                 PluginHarness 再导出与在临时端口启动整个应用的 TestApp：HTTP（http.rs 的匿名请求、client.rs 的 TestClient 与 TestRequest、response.rs 的 TestResponse 断言、auth.rs 的 acting_as）、WebSocket（ws.rs 的 JSON 收发与断言）、TCP 客户端，Task 提交、Event 发布与 broadcast、push 记录（record.rs），提交断言、tasks()、drain_tasks()、perform()（tasks.rs），Event、broadcast 与 push 断言（events.rs），clock()
   tests/                   facade 行为测试
   topic/                   connection topic membership 与 fanout snapshot；`channels.rs` 是 `App::channel` 的频道规则表，`subscription.rs` 是服务端订阅 `subscribe_topic` 的消息流，`filtered.rs` 在扇出时执行出站过滤
+  __private.rs             `#[doc(hidden)]` 的 `kxed::__private`：宏展开引用的实现入口
   api.rs                   framework Result 与 kxed-core AppErr re-export
   ctx.rs                   facade 的扩展 trait：AppCtxPush（push、broadcast、subscribe_topic）、AppCtxPresence（在线查询与 disconnect_user）、AppCtxEvent（emit）
   events.rs                Event websocket frame、push 与 broadcast 适配
@@ -389,6 +390,7 @@ crates/kxed/src/
   maintenance.rs           `kxed::maintenance`：维护模式类型的再导出，状态在 Task 共享控制行，没有打开 Task 存储时在业务库的共享控制表，也没有业务库时在工作目录的 `kxed-maintenance` 文件
   prelude.rs               普通 backend 常用类型：TaskCtx、AppCtx 扩展 trait、CronSchedule、具名监听服务
   serialization.rs         框架信封的 postcard 与业务载荷的 CBOR 编码 helper
+  tokio.rs                 `kxed::tokio`：整体再导出 tokio，`main` 与 `test` 换成自带 `crate = "kxed::tokio"` 的包装
   lib.rs                   facade public surface
 ```
 
