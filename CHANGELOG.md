@@ -1212,6 +1212,7 @@
 
 - Fly 设置页拒绝非运维时的 403 原因与运维角色读不出时的 503 原因按页面语言显示（`settings-operators-only`、`settings-role-unavailable`），zh-CN 下不再显示写死的英文。
 - Fly 模拟登录的落点：确认页的「返回后台」在没有 `return_to` 时、退出模拟提交后以及不在模拟时打开退出确认页，都回到不带租户的后台首页，不再落到运维租户的 home（常是运维无权的业务页，如 fly-tenant 的 `/t/ops/orders`）；进入模拟后落在账户页，账户页页首同样显示模拟横幅与「退出模拟」。见 [FLY 的模拟登录](docs/FLY.md#模拟登录)。
+- Fly 模拟横幅与下方页面之间留出页体间距；SDUI `Alert` 在不超过 40rem 的视口里把动作换到正文下方，标题与正文整词换行，375 宽下横幅文字不再被按钮挤成窄条、英文不再从单词中间断开。见 [SDUI 的反馈](docs/SDUI.md#反馈)。
 - Fly 设置页的表单与新建、编辑页同样限宽（`--kxed-fly-form-width`），宽屏下不再撑满内容区；提示与表单直接放进页体。
 - SDUI Infolist 的代码条目长行只在代码块里横向滚动：条目的单列轨道与值都允许收窄到容器宽度，Fly 请求记录详情页的长 SQL 不再把整页撑出横向滚动。见 [SDUI 的只读详情与仪表盘](docs/SDUI.md#只读详情与仪表盘)。
 - Task 的 Redis/Valkey 存储在网络黑洞后立即停机时，QUIT 排在在途命令之后写不出去，`close` 超时并返回 `TaskStoreError::Unavailable`；现在 QUIT 在停机期限内没完成就 abort 连接并按关闭完成处理，只有连接 task panic 才报错。

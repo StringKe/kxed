@@ -48,6 +48,13 @@
   padding: var(--kxed-space-5);
 }
 
+/* 模拟登录横幅与下方页面之间留出与页体相同的间距。 */
+.kxed-fly .kxed-fly-impersonating {
+  display: grid;
+  gap: var(--kxed-space-4);
+  min-width: 0;
+}
+
 /* 表单页单列阅读：限宽让标签、输入与提交区落在同一条视线上，长表单靠分组而不是加列。 */
 .kxed-fly .kxed-resource-page-body > .kxed-resource-form {
   inline-size: 100%;

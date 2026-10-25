@@ -96,7 +96,11 @@ impl Shell<'_> {
             .as_ref()
             .and_then(|topbar| topbar.impersonation_banner(ctx))
         {
-            Some(banner) => HtmlDiv::new().child(banner).child(content).to_html(),
+            Some(banner) => HtmlDiv::new()
+                .class("kxed-fly-impersonating")
+                .child(banner)
+                .child(content)
+                .to_html(),
             None => content,
         };
         let mut layout = PanelLayout::make()

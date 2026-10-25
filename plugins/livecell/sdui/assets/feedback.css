@@ -259,23 +259,45 @@
   min-width: 0;
 }
 
+/* break-word 不计入最小内容宽度之外的断点：动作挤占空间时整词换行，只有超长的单个词才在词中折断。 */
 .kxed-alert-title {
   margin: 0;
   font-weight: var(--kxed-font-weight-semibold);
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
 .kxed-alert-description {
   margin: 0;
   color: var(--kxed-bright);
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
 .kxed-alert-actions {
   display: flex;
   flex: none;
+  flex-wrap: wrap;
   align-self: center;
   gap: var(--kxed-space-2);
+}
+
+/* 窄屏下正文占满图标右侧整行，动作换到正文下方并与正文左缘对齐，文字不被按钮挤成窄条。 */
+@media (max-width: 40rem) {
+  .kxed-alert:has(> .kxed-alert-actions) {
+    flex-wrap: wrap;
+  }
+
+  .kxed-alert:has(> .kxed-alert-actions) > .kxed-alert-body {
+    flex-basis: 100%;
+  }
+
+  .kxed-alert:has(> .kxed-alert-icon):has(> .kxed-alert-actions) > .kxed-alert-body {
+    flex-basis: calc(100% - var(--kxed-icon-size-lg) - var(--kxed-space-4));
+  }
+
+  .kxed-alert-icon ~ .kxed-alert-actions {
+    align-self: auto;
+    margin-inline-start: calc(var(--kxed-icon-size-lg) + var(--kxed-space-4));
+  }
 }
 
 /* 关闭键取 md 图标按钮，上下负边距抵掉它比文字行高出的部分，Alert 的高度不随它变。 */
