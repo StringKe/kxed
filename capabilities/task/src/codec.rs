@@ -26,7 +26,7 @@ pub(crate) fn decode_bounded<T: DeserializeOwned>(bytes: &[u8]) -> Result<T, pos
 pub(crate) enum PayloadError {
     /// 编码结果超过调用方给的上限；写到上限就停，不先编完整个载荷再比长度。
     TooLarge,
-    /// 值无法编码，或字节解不成目标类型（字段类型变了、未知枚举变体、尾随字节）。
+    /// 值无法编码，或字节解不成目标类型（字段类型变了、未知枚举变体、尾随字节、内容不定长的 bignum）。
     Invalid,
 }
 
@@ -48,6 +48,9 @@ pub(crate) fn encode_payload<T: Serialize + ?Sized>(
 
 /// 业务载荷只来自本应用写下的 Task 记录，所以 `TaskIdentity` 只在这里能解出。
 pub(crate) fn decode_payload<T: DeserializeOwned>(bytes: &[u8]) -> Result<T, PayloadError> {
+    if has_indefinite_bignum(bytes) {
+        return Err(PayloadError::Invalid);
+    }
     let mut reader = bytes;
     let value = kxed_core::__private::decode_framework_payload(|| {
         with_scratch(|scratch| ciborium::de::from_reader_with_buffer(&mut reader, scratch))
@@ -57,6 +60,36 @@ pub(crate) fn decode_payload<T: DeserializeOwned>(bytes: &[u8]) -> Result<T, Pay
         return Err(PayloadError::Invalid);
     }
     Ok(value)
+}
+
+/// ciborium 把内容不定长的 bignum（tag 2/3）按 `deserialize_any` 读成 `Tag`，重编码为定长后再读却成了整数，
+/// 16 字节且最高位为 1 的负数第二次还解不开，往返一次值就变；本仓库的编码器只写定长，所以整份载荷拒绝。
+fn has_indefinite_bignum(bytes: &[u8]) -> bool {
+    use ciborium_ll::{Decoder, Header};
+    let tag_then_indefinite = |pair: &[u8]| matches!(pair, [0x02 | 0x03 | 0xc2 | 0xc3, 0x5f]);
+    if !bytes.windows(2).any(tag_then_indefinite) {
+        return false;
+    }
+    let mut rest = bytes;
+    let mut after_bignum_tag = false;
+    while !rest.is_empty() {
+        let mut decoder = Decoder::from(rest);
+        let Ok(header) = decoder.pull() else {
+            return false;
+        };
+        let content = match header {
+            Header::Bytes(None) if after_bignum_tag => return true,
+            Header::Bytes(Some(length)) | Header::Text(Some(length)) => length,
+            _ => 0,
+        };
+        after_bignum_tag = matches!(header, Header::Tag(2 | 3));
+        let next = decoder.offset().checked_add(content);
+        let Some(remaining) = next.and_then(|end| rest.get(end..)) else {
+            return false;
+        };
+        rest = remaining;
+    }
+    false
 }
 
 /// `ciborium::de::from_reader` 每次解码都清零一块 4KiB 栈缓冲，热路径上占解码耗时的一半以上；
@@ -233,6 +266,39 @@ mod tests {
         assert_eq!(decode_payload::<PublishPost>(&wire), Ok(task));
         let body = r#"{"who":{"guard":"user","subject":"1","tenant":null,"scheme":"session","metadata":[]},"post":3}"#;
         assert!(serde_json::from_str::<PublishPost>(body).is_err());
+    }
+
+    #[test]
+    fn a_bignum_with_indefinite_content_is_rejected() {
+        let mut high_bit = vec![0xc3, 0x5f, 0x50, 0x80];
+        high_bit.extend([0; 15]);
+        high_bit.push(0xff);
+        for wire in [
+            &[0xc3, 0x5f, 0xff][..],
+            &[0xd8, 0x03, 0x5f, 0xff],
+            &[0xc7, 0xc2, 0x5f, 0x41, 0x01, 0xff],
+            &high_bit,
+        ] {
+            assert_eq!(
+                decode_payload::<ciborium::Value>(wire),
+                Err(PayloadError::Invalid)
+            );
+            assert_eq!(decode_payload::<i128>(wire), Err(PayloadError::Invalid));
+        }
+    }
+
+    #[test]
+    fn definite_bignums_and_byte_content_still_decode() {
+        assert_eq!(decode_payload::<i64>(&[0xc3, 0x40]), Ok(-1));
+        assert_eq!(decode_payload::<u64>(&[0xc2, 0x42, 0x00, 0x07]), Ok(7));
+        let content = decode_payload::<bytes::Bytes>(&[0x42, 0x02, 0x5f]);
+        assert_eq!(content.as_deref(), Ok(&[0x02, 0x5f][..]));
+        let nested = [0x82, 0x02, 0x5f, 0x41, 0x09, 0xff];
+        let value = decode_payload::<ciborium::Value>(&nested).unwrap();
+        assert_eq!(
+            encode_payload(&value, 64).unwrap()[..],
+            [0x82, 0x02, 0x41, 0x09]
+        );
     }
 
     #[test]
