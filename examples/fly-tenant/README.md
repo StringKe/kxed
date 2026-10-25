@@ -100,7 +100,7 @@ target/debug/kxed-example-fly-tenant fly user disable bob
 
 - 「租户」（`src/tenants.rs`）：全部租户的 ID 与名称，只读。olivia 打开 `/` 看到 acme、globex 与 ops 三行；业务租户的账户打开 `/` 得到 403 无权页，这张列表就在根路径，没有「返回上一级」，结果页的出口是「返回账户页」（en `Return to your account`），整页跳到 `/account/profile`。
 - 「队列」（`/queues`）、「死信」（`/dead-letters`）与「请求记录」（`/requests`）：Fly 内置的 Task 与请求运维页，olivia 登录后从 `/` 的侧栏进入，判定与设置页同一套运维范围，其他人在导航里看不到，直接打开得到 403。请求记录来自 `InspectPlugin`，debug 构建缺省记录，release 构建写 `inspect.enabled = true` 才有这一项。页面合同见 [Fly 的队列页与死信页](../../docs/FLY.md#队列页与死信页) 与 [请求记录页](../../docs/FLY.md#请求记录页)。
-- 「Order settings」（`/settings/orders`）：`src/settings.rs` 的 `OrderSettings` 是一组 `#[derive(SettingsGroup)]` 声明的开票规则，发票号前缀与付款期限天数是必填的文本框与整数框，逾期费率是可以留空的数字框，金额是否含税是开关；没有保存过时显示 `Default` 的值（`INV`、30 天、不收逾期费、含税）。示例自身不开票，开票等业务代码用 `ctx.settings::<OrderSettings>()` 读取这组值。页面是 `SettingsPage<OrderSettings>`，每次打开读取当前值与版本，保存以这个版本为条件：别人在此期间保存过时，提交区上方提示冲突并给出「Reload」，重新加载后在对方的值上修改。权限按 `with_operators` 登记的运维范围判定，保存前重读角色；页面经 `Panel::authorized_page` 注册，导航条目只对运维显示，业务租户的账户看不到这一项，直接打开地址得到 403 无权页。标题、字段名与说明用 derive 上的 `label_key`、`help_key` 指向 `src/i18n` 目录里的文案，侧栏条目用 `Label::new` 取同一条标题，随页面语言切换（中文是「订单设置」）。
+- 「Order settings」（`/settings/orders`）：`src/settings.rs` 的 `OrderSettings` 是一组 `#[derive(SettingsGroup)]` 声明的开票规则，发票号前缀与付款期限天数是必填的文本框与整数框，逾期费率是可以留空的数字框，金额是否含税是开关。付款期限限 0 到 365 天、逾期费率限 0 到 100，范围写在字段的 `#[serde(deserialize_with = ..)]` 里，设置页保存前按同一份反序列化检查，超出时整组不保存并提示逐项检查；没有保存过时显示 `Default` 的值（`INV`、30 天、不收逾期费、含税）。示例自身不开票，开票等业务代码用 `ctx.settings::<OrderSettings>()` 读取这组值。页面是 `SettingsPage<OrderSettings>`，每次打开读取当前值与版本，保存以这个版本为条件：别人在此期间保存过时，提交区上方提示冲突并给出「Reload」，重新加载后在对方的值上修改。权限按 `with_operators` 登记的运维范围判定，保存前重读角色；页面经 `Panel::authorized_page` 注册，导航条目只对运维显示，业务租户的账户看不到这一项，直接打开地址得到 403 无权页。标题、字段名与说明用 derive 上的 `label_key`、`help_key` 指向 `src/i18n` 目录里的文案，侧栏条目用 `Label::new` 取同一条标题，随页面语言切换（中文是「订单设置」）。
 
 `SettingsPage` 构造时要应用的 `AppCtx`，账户 plugin 的 `with_panels` 回调拿不到 AppState，所以运维 Panel 不写在回调里，由 `OpsPanel` 在 start 时从 AppState 取账户句柄、连接池与 `LivecellRuntime` 注册；它声明依赖 `FlyDatabaseAccountPlugin` 与 `SettingsPlugin`，启动排在两者之后。
 
@@ -211,7 +211,7 @@ cargo xtask fly-cluster
 cargo xtask browser-regression
 ```
 
-第一条含 `tests/commands/` 的进程级命令用例，以及需要本机 Chrome 的 `src/tests/browser.rs`：没有 Chrome 时这条用例 panic 而不跳过，Chrome 不在默认位置时用 `KXED_BROWSER_CHROME` 指定，查找顺序见 [Livecell 的浏览器测试驱动](../../docs/LIVECELL.md#浏览器测试驱动)。第二条用多个真实进程覆盖登录、TOTP、CRUD、行级授权、跨节点转发与 WebSocket 重挂，以及 SIGSTOP、SIGKILL 下的幂等，判据见 [RELIABILITY 的 C3](../../docs/RELIABILITY.md#c3-fly-多租户后台)；子命令与输出见 [xtask README 的 fly-cluster](../../tools/xtask/README.md#fly-cluster)。第三条迁移、写种子并启动本示例，再用真实 Chrome 跑 `plugins/livecell/engine/e2e/` 下以 `fly-` 开头的用例与 `dashboard-loading.test.mjs`；订单设置页的保存与读回、版本冲突提示、非运维的 403 与 1440、375 宽下的布局在 `fly-settings.test.mjs`。
+第一条含 `tests/commands/` 的进程级命令用例，以及需要本机 Chrome 的 `src/tests/browser.rs`：没有 Chrome 时这条用例 panic 而不跳过，Chrome 不在默认位置时用 `KXED_BROWSER_CHROME` 指定，查找顺序见 [Livecell 的浏览器测试驱动](../../docs/LIVECELL.md#浏览器测试驱动)。第二条用多个真实进程覆盖登录、TOTP、CRUD、行级授权、跨节点转发与 WebSocket 重挂，以及 SIGSTOP、SIGKILL 下的幂等，判据见 [RELIABILITY 的 C3](../../docs/RELIABILITY.md#c3-fly-多租户后台)；子命令与输出见 [xtask README 的 fly-cluster](../../tools/xtask/README.md#fly-cluster)。第三条迁移、写种子并启动本示例，再用真实 Chrome 跑 `plugins/livecell/engine/e2e/` 下以 `fly-` 开头的用例与 `dashboard-loading.test.mjs`；订单设置页的保存与读回、超出范围的取值不保存、版本冲突提示、非运维的 403 与 1440、375 宽下的布局在 `fly-settings.test.mjs`。
 
 ## 相关教程
 

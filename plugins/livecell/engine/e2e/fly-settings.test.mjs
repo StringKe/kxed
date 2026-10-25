@@ -93,6 +93,28 @@ describe('fly-tenant order settings page', () => {
     }
   })
 
+  test('out-of-range payment terms or late fee are not saved', async () => {
+    const { page, close } = await signIn('olivia')
+    try {
+      await openSettings(page)
+      const kept = await terms(page).inputValue()
+      for (const [field, value] of [
+        [terms, '9999'],
+        [lateFee, '-3'],
+      ]) {
+        await openSettings(page)
+        await field(page).fill(value)
+        await save(page)
+        await page.getByText('These values do not fit the settings').waitFor()
+      }
+      await page.reload()
+      await page.getByRole('heading', { name: 'Order settings', exact: true }).waitFor()
+      assert.equal(await terms(page).inputValue(), kept)
+    } finally {
+      await close()
+    }
+  })
+
   test('a save after another page saved shows the version conflict and reload brings their values', async () => {
     const { context, page, close } = await signIn('olivia')
     try {
