@@ -59,6 +59,49 @@ fn rejects_a_secret_that_only_an_env_file_supplies() {
     check(&model, &raw).unwrap();
 }
 
+/// 不带值的写法取自 project 目录的 `.env` 或同服务 `env_file`；渲染前已移除运行者环境里的密钥，插值后非空只能来自文件。
+#[test]
+fn rejects_a_passed_through_secret_that_a_file_supplies() {
+    for key in [
+        "KXED_CREDENTIALS_KEY",
+        "KXED__AUTH__JWT__SECRET",
+        "KXED__FABRIC__PSK",
+    ] {
+        let model = json!({"services": {"app": {"environment": {key: "literal"}}}});
+        for (raw, dotenv) in [
+            (
+                json!({"services": {"app": {"environment": [key], "env_file": ["app.env"]}}}),
+                BTreeSet::new(),
+            ),
+            (
+                json!({"services": {"app": {"environment": {key: null}}}}),
+                BTreeSet::from([key.to_owned()]),
+            ),
+            (
+                json!({"services": {"app": {"environment": [format!("{key}=")]}}}),
+                BTreeSet::new(),
+            ),
+        ] {
+            let error = validate("n1", &model, &raw, &dotenv)
+                .unwrap_err()
+                .to_string();
+            assert!(
+                error.contains(key) && error.contains("without a value"),
+                "{error}"
+            );
+            assert!(!error.contains("literal"), "{error}");
+        }
+        for rendered in [json!({key: null}), json!({key: ""}), json!({})] {
+            let model = json!({"services": {"app": {"environment": rendered}}});
+            check(
+                &model,
+                &json!({"services": {"app": {"environment": [key]}}}),
+            )
+            .unwrap();
+        }
+    }
+}
+
 #[test]
 fn rejects_interpolating_a_secret_from_a_committed_dotenv() {
     let raw =

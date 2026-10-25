@@ -1,5 +1,5 @@
 //! 密钥环境变量的来源：compose 文件、`env_file` 与 project 目录的 `.env` 都会进插值后的模型，只有运行者环境不随仓库提交。
-//! 插值后的模型分不出取值来自哪里，所以按未插值的模型核对写法，再对照两份模型找出 `env_file` 带进来的键。
+//! 插值后的模型分不出取值来自哪里，所以按未插值的模型核对写法，再对照两份模型找出 `env_file` 或 `.env` 带进来的键：运行者环境里的密钥在渲染前已移除，未插值为空而插值后非空的取值只能来自文件。
 
 use super::contract;
 use crate::support;
@@ -23,6 +23,7 @@ pub(super) fn validate(
 ) -> Result<()> {
     for (name, service) in services(raw) {
         let written = environment(service);
+        let rendered = service_environment(model, name);
         for key in keys() {
             let Some(value) = written.get(key) else {
                 continue;
@@ -30,6 +31,10 @@ pub(super) fn validate(
             contract(
                 value.is_empty() || interpolated_without_default(value),
                 format!("{label}/{name} must leave {key} empty or interpolate it with ${{...}}, a literal key would be committed"),
+            )?;
+            contract(
+                !value.is_empty() || rendered.get(key).is_none_or(|value| value.is_empty()),
+                format!("{label}/{name} passes {key} through without a value, yet the rendered model sets it; the key would come from a .env or env_file next to the compose project, not the runtime environment"),
             )?;
             if let Some((variable, _)) = interpolation(value) {
                 contract(
@@ -41,11 +46,7 @@ pub(super) fn validate(
     }
     for (name, service) in services(model) {
         let rendered = environment(service);
-        let written = raw
-            .get("services")
-            .and_then(|services| services.get(name))
-            .map(environment)
-            .unwrap_or_default();
+        let written = service_environment(raw, name);
         for key in keys().filter(|key| rendered.contains_key(key)) {
             contract(
                 written.contains_key(key),
@@ -95,6 +96,14 @@ fn services(model: &Value) -> impl Iterator<Item = (&String, &Value)> {
         .and_then(Value::as_object)
         .into_iter()
         .flatten()
+}
+
+fn service_environment<'a>(model: &'a Value, name: &str) -> BTreeMap<&'a str, &'a str> {
+    model
+        .get("services")
+        .and_then(|services| services.get(name))
+        .map(environment)
+        .unwrap_or_default()
 }
 
 /// 数组写法里不带 `=` 的条目与映射写法的 `null` 都表示从运行者环境透传，按空值处理。
