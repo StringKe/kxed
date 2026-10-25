@@ -417,7 +417,7 @@ current="$(KXED_CREDENTIALS_KEY="$OLD_KEY" ./app --env production credentials sh
 | `server.http.grpc.max_message_bytes` | `KXED__SERVER__HTTP__GRPC__MAX_MESSAGE_BYTES` | `4194304`（4MiB），范围 1..=1073741824；gRPC 请求用它代替 `max_body_bytes`。非流式（`server.http.grpc.streaming = false`）按整个请求体计，超限回 HTTP 413，不带 `grpc-status`，tonic 客户端看到 `INTERNAL` 或 `UNKNOWN`；流式按单条消息计，超限回 `grpc-status: 8`（RESOURCE_EXHAUSTED） |
 | `server.tcp.bind` | `KXED__SERVER__TCP__BIND` | `127.0.0.1:9443`；全部具名业务 TCP 监听的缺省地址，没有 `App::tcp` 注册时不绑定 |
 | `server.tcp.listeners.<name>.bind` | `KXED__SERVER__TCP__LISTENERS__<NAME>__BIND` | 缺省取 `server.tcp.bind`；名字只能用 `[a-z0-9_]`，长度 1..=64，环境变量里写大写；配置了却没有同名 `App::tcp` 注册时启动失败。`TcpService::with_bind_addr(addr)` 优先于它 |
-| `server.tcp.first_frame_timeout` | `KXED__SERVER__TCP__FIRST_FRAME_TIMEOUT` | `10s`，范围 `100ms`..=`10m`；只在 handler 调用 `Tcp::recv` 等待第一帧时计时，到期关闭连接，`recv` 返回 `None` |
+| `server.tcp.first_frame_timeout` | `KXED__SERVER__TCP__FIRST_FRAME_TIMEOUT` | `10s`，范围 `100ms`..=`10m`；只在 handler 调用 `Tcp::recv` 等待第一帧时计时，从第一次 `recv` 起算，读到残帧不顺延，到期关闭连接，`recv` 返回 `None` |
 | `server.tcp.read_idle_timeout` | `KXED__SERVER__TCP__READ_IDLE_TIMEOUT` | `5m`，范围 `1s`..=`24h`；只在 handler 调用 `Tcp::recv` 等待入站数据时计时，到期关闭连接；两项计入 `kxed_connection_read_timeout_total{protocol="tcp",reason="first_frame"\|"read_idle"}` |
 | `server.udp.bind` | `KXED__SERVER__UDP__BIND` | `127.0.0.1:9444`；全部具名业务 UDP 监听的缺省地址，没有 `App::udp` 注册时不绑定 |
 | `server.udp.listeners.<name>.bind` | `KXED__SERVER__UDP__LISTENERS__<NAME>__BIND` | 缺省取 `server.udp.bind`；名字规则与未注册时的处理同 TCP |

@@ -6,12 +6,15 @@ use kxed::app::Running;
 use kxed::net::{Tcp, TcpService};
 use kxed::prelude::*;
 use kxed::serde_json::json;
-use kxed_core::testing::EVENT_LIMIT;
+use kxed_core::testing::{geometric_midpoint, EVENT_LIMIT};
 use std::time::{Duration, Instant};
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWriteExt};
 
 /// 观察窗口跨过三个 1s 读空闲期限，只推送的连接在窗口内必须一直开着。
 const PAST_READ_IDLE: Duration = Duration::from_secs(3);
+/// 1s 首帧期限的复查窗口是 100ms，细流间隔短于它，修复前每个残帧都会让期限再顺延一个窗口。
+const TRICKLE_FIRST_FRAME: Duration = Duration::from_secs(1);
+const TRICKLE_INTERVAL: Duration = Duration::from_millis(40);
 
 pub(crate) async fn echo_tcp(mut socket: Tcp) -> Result<(), AppErr> {
     while let Some(frame) = socket.recv().await? {
@@ -27,7 +30,7 @@ async fn push_tcp(socket: Tcp) -> Result<(), AppErr> {
     }
 }
 
-async fn eof_within(stream: &mut tokio::net::TcpStream, limit: Duration) -> Duration {
+async fn eof_within(stream: &mut (impl AsyncRead + Unpin), limit: Duration) -> Duration {
     let started = Instant::now();
     let mut buffer = [0_u8; 64];
     loop {
@@ -69,6 +72,50 @@ async fn tcp_deadlines_close_silent_peers_but_not_push_only_handlers() {
     );
     let read_idle = "kxed_connection_read_timeout_total{protocol=\"tcp\",reason=\"read_idle\"}";
     assert_eq!(metric(running.http, read_idle).await, 1);
+    running.shutdown().await.expect("shutdown");
+}
+
+/// 首帧声明 65535 字节、之后每次只送 1 字节：残帧不顺延首帧期限，连接在期限加复查窗口后关闭。
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_trickling_peer_cannot_extend_the_first_frame_deadline() {
+    let running = App::new()
+        .config(transport_config(&[(
+            "server.tcp.first_frame_timeout",
+            json!("1s"),
+        )]))
+        .tcp("main", TcpService::new(echo_tcp))
+        .start()
+        .await
+        .expect("start");
+    let stream = tokio::net::TcpStream::connect(running.tcp_addr("main").unwrap())
+        .await
+        .unwrap();
+    let (mut reader, mut writer) = stream.into_split();
+    let trickle = tokio::spawn(async move {
+        if writer.write_all(&[0xFF, 0xFF, 0, 0]).await.is_err() {
+            return;
+        }
+        let mut tick = tokio::time::interval(TRICKLE_INTERVAL);
+        loop {
+            tick.tick().await;
+            if writer.write_all(b"x").await.is_err() {
+                return;
+            }
+        }
+    });
+
+    let elapsed = eof_within(&mut reader, EVENT_LIMIT).await;
+    trickle.abort();
+    assert!(
+        elapsed
+            < geometric_midpoint(
+                TRICKLE_FIRST_FRAME + kxed_core::READ_DEADLINE_RECHECK,
+                EVENT_LIMIT
+            ),
+        "a trickling peer held the first frame open for {elapsed:?}"
+    );
+    let first_frame = "kxed_connection_read_timeout_total{protocol=\"tcp\",reason=\"first_frame\"}";
+    assert_eq!(metric(running.http, first_frame).await, 1);
     running.shutdown().await.expect("shutdown");
 }
 
